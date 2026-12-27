@@ -1,5 +1,7 @@
 #include "behaviour/personality.h"
 
+#include "proto/kilo_protocol.h"
+
 namespace kilo {
 namespace behaviour {
 
@@ -10,71 +12,74 @@ constexpr Weight w(Term a, Term b, double weight) { return {2, {a, b}, weight}; 
 
 }  // namespace
 
-// Rates are per second; drives live in [0, 1].
+// The numbers: spec [loops.drives], [loops.choose], [loops.behave], [loops.alive] and [battery].
 const Personality kPersonality = {
     .name = "kilo",
 
-    .initial_energy = 0.8,
-    .initial_curiosity = 0.2,
-    .initial_sociability = 0.3,
-    .initial_arousal = 0.0,
+    .initial_energy = KILO_LOOP_DRIVES_INITIAL_ENERGY,
+    .initial_curiosity = KILO_LOOP_DRIVES_INITIAL_CURIOSITY,
+    .initial_sociability = KILO_LOOP_DRIVES_INITIAL_SOCIABILITY,
+    .initial_arousal = KILO_LOOP_DRIVES_INITIAL_AROUSAL,
 
-    .drain_active = 0.004,       // while moving, exploring or greeting
-    .drain_idle = 0.0008,        // while awake but still
-    .recover_rest = 0.004,       // while napping or resting
-    .battery_full_mv = 7750,     // the pack at rest at or above this: the battery does not cap energy
-    .battery_empty_mv = 7150,    // ... at or below this: energy is capped at 0 (linear between)
-    .curiosity_growth = 0.003,   // while not exploring
-    .curiosity_satisfy = 0.02,   // while exploring
-    .sociability_growth = 0.002,  // while alone
-    .sociability_satisfy = 0.05,  // while a face is seen or Kilo is petted
-    .arousal_startle = 0.9,      // the level a startle spikes to
-    .arousal_approach = 0.6,     // the level a fast approach spikes to
-    .arousal_half_life_s = 3.0,
+    .drain_active = KILO_LOOP_DRIVES_DRAIN_ACTIVE,
+    .drain_idle = KILO_LOOP_DRIVES_DRAIN_IDLE,
+    .recover_rest = KILO_LOOP_DRIVES_RECOVER_REST,
+    .battery_lively_mv = KILO_BATTERY_LIVELY_MV,
+    .battery_weary_mv = KILO_BATTERY_WEARY_MV,
+    .curiosity_growth = KILO_LOOP_DRIVES_CURIOSITY_GROWTH,
+    .curiosity_satisfy = KILO_LOOP_DRIVES_CURIOSITY_SATISFY,
+    .sociability_growth = KILO_LOOP_DRIVES_SOCIABILITY_GROWTH,
+    .sociability_satisfy = KILO_LOOP_DRIVES_SOCIABILITY_SATISFY,
+    .arousal_startle = KILO_LOOP_DRIVES_AROUSAL_STARTLE,
+    .arousal_approach = KILO_LOOP_DRIVES_AROUSAL_APPROACH,
+    .arousal_half_life_s = KILO_LOOP_DRIVES_AROUSAL_HALF_LIFE_S,
 
     // The utility of each behaviour (BehaviourId order): the sum of weight x term.
     .weights = {
-        /* idle    */ {w(kBase, 0.35)},
-        /* explore */ {w(kCuriosity, 1.0), w(kEnergy, 0.2), w(kFatigue, -0.4)},
-        /* nap     */ {w(kFatigue, 1.0), w(kCalm, 0.1), w(kBase, -0.2)},
-        /* greet   */ {w(kFace, 0.5), w(kSociability, kFace, 0.6), w(kPet, 0.5)},  // lonely and a face
-        /* startle */ {w(kArousal, 1.2), w(kBase, -0.3)},
+        /* idle    */ {w(kBase, KILO_LOOP_CHOOSE_IDLE_BASE)},
+        /* explore */ {w(kCuriosity, KILO_LOOP_CHOOSE_EXPLORE_CURIOSITY), w(kEnergy, KILO_LOOP_CHOOSE_EXPLORE_ENERGY),
+                       w(kFatigue, KILO_LOOP_CHOOSE_EXPLORE_FATIGUE)},
+        /* nap     */ {w(kFatigue, KILO_LOOP_CHOOSE_NAP_FATIGUE), w(kCalm, KILO_LOOP_CHOOSE_NAP_CALM),
+                       w(kBase, KILO_LOOP_CHOOSE_NAP_BASE)},
+        /* greet   */ {w(kFace, KILO_LOOP_CHOOSE_GREET_FACE), w(kSociability, kFace, KILO_LOOP_CHOOSE_GREET_LONELY_FACE),
+                       w(kPet, KILO_LOOP_CHOOSE_GREET_PET)},
+        /* startle */ {w(kArousal, KILO_LOOP_CHOOSE_STARTLE_AROUSAL), w(kBase, KILO_LOOP_CHOOSE_STARTLE_BASE)},
     },
 
-    .sel_noise = 0.04,          // amplitude of a per-behaviour uniform offset ...
-    .sel_noise_period_s = 8.0,  // ... redrawn this often (keep the noise under half the margin)
-    .sel_margin = 0.1,          // a challenger must beat the current score by this
-    .sel_min_dwell_s = 6.0,     // in a behaviour before a switch that is not urgent
+    .sel_noise = KILO_LOOP_CHOOSE_NOISE,
+    .sel_noise_period_s = KILO_LOOP_CHOOSE_NOISE_PERIOD_S,
+    .sel_margin = KILO_LOOP_CHOOSE_MARGIN,
+    .sel_min_dwell_s = KILO_LOOP_CHOOSE_MIN_DWELL_S,
     .urgent = 1u << kStartle | 1u << kGreet,  // may preempt before the dwell (still need the margin)
 
     // The battery's marks are the mind's (protocol/model.toml [battery]): tired, he rests (balance off) until
     // it recovers, the eyes orange; empty, he winds down and the Pi shuts down.
-    .wind_down_s = 5.0,      // rest this long before asking for poweroff
-    .fallen_settle_s = 2.0,  // after a fall clears, wait this long before standing
+    .wind_down_s = KILO_LOOP_BEHAVE_WIND_DOWN_S,
+    .fallen_settle_s = KILO_LOOP_BEHAVE_FALLEN_SETTLE_S,
 
     .idle_posture = "sit",
-    .idle_look_every_s = 6.0,
-    .idle_look_chance = 0.5,
-    .idle_look_pan_deg = 40,
-    .idle_look_tilt_deg = 20,
+    .idle_look_every_s = KILO_LOOP_BEHAVE_IDLE_LOOK_EVERY_S,
+    .idle_look_chance = KILO_LOOP_BEHAVE_IDLE_LOOK_CHANCE,
+    .idle_look_pan_deg = KILO_LOOP_BEHAVE_IDLE_LOOK_PAN_DEG,
+    .idle_look_tilt_deg = KILO_LOOP_BEHAVE_IDLE_LOOK_TILT_DEG,
     .explore_posture = "stand",
-    .explore_look_every_s = 1.5,
-    .explore_looks = 12,
-    .explore_look_pan_deg = 70,
-    .explore_look_tilt_deg = 30,
+    .explore_look_every_s = KILO_LOOP_BEHAVE_EXPLORE_LOOK_EVERY_S,
+    .explore_looks = KILO_LOOP_BEHAVE_EXPLORE_LOOKS,
+    .explore_look_pan_deg = KILO_LOOP_BEHAVE_EXPLORE_LOOK_PAN_DEG,
+    .explore_look_tilt_deg = KILO_LOOP_BEHAVE_EXPLORE_LOOK_TILT_DEG,
     .nap_posture = "rest",
-    .nap_min_s = 40.0,  // once asleep, stay at least this long (a longer dwell)
+    .nap_min_s = KILO_LOOP_BEHAVE_NAP_MIN_S,
     .greet_trick = "hi",
-    .greet_cooldown_s = 30.0,
-    .startle_hold_s = 2.0,
+    .greet_cooldown_s = KILO_LOOP_BEHAVE_GREET_COOLDOWN_S,
+    .startle_hold_s = KILO_LOOP_BEHAVE_STARTLE_HOLD_S,
 
     // The alive layer (behaviour/alive.h): the small moves while Kilo idles (sitting) or explores (standing)
     // in the random mode, the remote's A5. Now and then a trick instead: one of these, or one of the original
     // Nybble's that the model passes (engine/skill.h), each made by the movement engine from the posture he
     // holds and back to it (sitting, the face wash and the pee stand up first); A5 pressed while the random
     // mode runs plays one at once.
-    .alive_trick_every_s = 40.0,  // the mean wait between two tricks (drawn from 0.5x to 1.5x of it each time)
-    .alive_trick_speed = 0.75,    // the engine's moves at this tempo (1.0: their own pace)
+    .alive_trick_every_s = KILO_LOOP_ALIVE_TRICK_EVERY_S,
+    .alive_trick_speed = KILO_LOOP_ALIVE_TRICK_SPEED,
     .n_alive_tricks = 5,
     .alive_tricks = {"stretch", "wash_face", "pee", "sniff", "check_around"},  // never the same twice in a row
 };

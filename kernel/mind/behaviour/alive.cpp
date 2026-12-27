@@ -17,13 +17,15 @@ namespace behaviour {
 
 namespace {
 
-constexpr double kSettleS = 1.2;        // after the posture is latched, before the first move
-constexpr double kStandPauseMinS = 2.0, kStandPauseMaxS = 6.0;  // standing: between two moves (calm)
-// sitting (livelier): mostly short pauses, now and then a longer rest
-constexpr double kSitPauseMinS = 0.3, kSitPauseMaxS = 2.0, kSitRestChance = 0.2, kSitRestMinS = 3.0, kSitRestMaxS = 5.0;
-constexpr double kLookMinS = 0.8, kLookMaxS = 3.0;  // sitting: a new look this often
-constexpr double kSitLookPanDeg = 45;               // ... this far to each side
-constexpr double kSitLookTiltLo = -32, kSitLookTiltHi = -5;  // ... around SIT's -20 (- = down)
+// spec [loops.alive]
+constexpr double kSettleS = KILO_LOOP_ALIVE_SETTLE_S;
+constexpr double kStandPauseMinS = KILO_LOOP_ALIVE_STAND_PAUSE_MIN_S, kStandPauseMaxS = KILO_LOOP_ALIVE_STAND_PAUSE_MAX_S;
+constexpr double kSitPauseMinS = KILO_LOOP_ALIVE_SIT_PAUSE_MIN_S, kSitPauseMaxS = KILO_LOOP_ALIVE_SIT_PAUSE_MAX_S;
+constexpr double kSitRestChance = KILO_LOOP_ALIVE_SIT_REST_CHANCE;
+constexpr double kSitRestMinS = KILO_LOOP_ALIVE_SIT_REST_MIN_S, kSitRestMaxS = KILO_LOOP_ALIVE_SIT_REST_MAX_S;
+constexpr double kLookMinS = KILO_LOOP_ALIVE_SIT_LOOK_MIN_S, kLookMaxS = KILO_LOOP_ALIVE_SIT_LOOK_MAX_S;
+constexpr double kSitLookPanDeg = KILO_LOOP_ALIVE_SIT_LOOK_PAN_DEG;
+constexpr double kSitLookTiltLo = KILO_LOOP_ALIVE_SIT_LOOK_TILT_LO_DEG, kSitLookTiltHi = KILO_LOOP_ALIVE_SIT_LOOK_TILT_HI_DEG;
 // SIT as the body holds it (spec [[postures]] sit), canonical order: pan, tilt, tail, shoulders LF RF RB LB,
 // knees LF RF RB LB.
 const int8_t (&kSit)[KILO_JOINT_COUNT] = engine::kPostureRows[KILO_POSTURE_ROW_SIT].ang;
@@ -310,17 +312,16 @@ bool Alive::play_trick(double now) {
 
 void Alive::leave() { stop(); }
 
-AliveMove Alive::pick(bool standing) {
-  // weights: shift, lean, height, dip, sway, look, stretch, hips, tail, paw, shrug, flinch (the guard's only),
-  // glance, scan, cock, wave, twitch, tail_side. Standing:
-  // mostly the head (looks, glances, a slow scan, a cock of the
-  // head) and the tail (a swish, a slow wave, a twitch, held to a side); a body move about one in six, and
-  // it carries a look with it (plan_stand).
-  static const double kStandW[] = {1.0, 0.6, 0.3, 0.3, 0.4, 3.0, 0.3, 0, 2.0, 0, 0, 0, 2.5, 2.0, 1.5, 2.0, 1.5, 1.0};
-  static const double kSitW[] = {3, 2.5, 0, 2, 2, 0, 1, 1.5, 3, 1.5, 1.5, 0, 0, 0, 0, 0, 0, 0};
+const double* alive_weights(bool standing) {
+  static const double kStandW[] = KILO_LOOP_ALIVE_STAND_WEIGHTS_INIT;
+  static const double kSitW[] = KILO_LOOP_ALIVE_SIT_WEIGHTS_INIT;
   static_assert(sizeof kStandW / sizeof kStandW[0] == (int)AliveMove::kCount, "a weight for every move");
   static_assert(sizeof kSitW / sizeof kSitW[0] == (int)AliveMove::kCount, "a weight for every move");
-  const double* w = standing ? kStandW : kSitW;
+  return standing ? kStandW : kSitW;
+}
+
+AliveMove Alive::pick(bool standing) {
+  const double* w = alive_weights(standing);
   double total = 0;
   for (int i = 0; i < (int)AliveMove::kCount; i++)
     if (i != (int)last_) total += w[i];

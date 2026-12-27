@@ -662,7 +662,7 @@ def validate_shared(spec: dict) -> None:
             raise SpecError(f"designs.{name}: a design number, 1..65535")
     bt = spec["battery"]
     if set(bt) != {"curve_mv", "curve_pct", "flash_min_mv", "measure_min_mv", "tired_margin_mv", "tired_clear_mv",
-                   "cell_floor_mv", "move_floor_mv", "floor_from", "pack", "bounds"}:
+                   "lively_mv", "weary_mv", "cell_floor_mv", "move_floor_mv", "floor_from", "pack", "bounds"}:
         raise SpecError("battery: unexpected or missing keys")
     mv, pct = bt["curve_mv"], bt["curve_pct"]
     if len(mv) != len(pct) or len(mv) < 2 or not all(isinstance(v, int) for v in mv + pct):
@@ -679,6 +679,9 @@ def validate_shared(spec: dict) -> None:
     for k in ("tired_margin_mv", "tired_clear_mv"):
         if not (isinstance(bt[k], int) and not isinstance(bt[k], bool) and 0 <= bt[k] <= 2000):
             raise SpecError(f"battery: {k} an integer mV, 0..2000")
+    if not (isinstance(bt["lively_mv"], int) and isinstance(bt["weary_mv"], int)
+            and mv[0] <= bt["weary_mv"] < bt["lively_mv"] <= 0xFFFF):
+        raise SpecError("battery: weary_mv at or above empty (curve_mv's first point), below lively_mv, u16")
     crit = next(p["default"] for p in spec["params"] if p["name"] == "BATT_CRIT_MV")
     cell, floor = bt["cell_floor_mv"], bt["move_floor_mv"]
     if not (isinstance(cell, int) and cell == crit):
@@ -1227,6 +1230,9 @@ def gen_c_shared(spec: dict, w) -> None:
     w(f"#define KILO_BATTERY_MEASURE_MIN_MV {bt['measure_min_mv']}u")
     w(f"#define KILO_BATTERY_TIRED_MARGIN_MV {bt['tired_margin_mv']}u")
     w(f"#define KILO_BATTERY_TIRED_CLEAR_MV {bt['tired_clear_mv']}u")
+    w("/* The behaviour's energy: not capped with the pack at rest at LIVELY_MV, 0 at WEARY_MV. */")
+    w(f"#define KILO_BATTERY_LIVELY_MV {bt['lively_mv']}u")
+    w(f"#define KILO_BATTERY_WEARY_MV {bt['weary_mv']}u")
     w(f"#define KILO_BATTERY_PACK_SINCE_BOOT {bt['pack']['since_boot']}u")
     w(f"#define KILO_BATTERY_MOVE_COUNT {len(mvs)}")
     w("#define KILO_BATTERY_MOVES_INIT { "

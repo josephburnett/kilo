@@ -21,7 +21,7 @@ Drives Drives::from_personality(const Personality& p) {
 
 double Drives::battery_cap(const Personality& p, uint16_t battery_mv) const {
   if (battery_mv == 0) return 1.0;
-  double lo = p.battery_empty_mv, hi = p.battery_full_mv;
+  double lo = p.battery_weary_mv, hi = p.battery_lively_mv;
   return d_clamp(((double)battery_mv - lo) / (hi - lo), 0.0, 1.0);
 }
 
