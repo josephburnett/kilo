@@ -759,7 +759,11 @@ behaviour, then the idle moves.
   of the sensor's pixels to one, small enough to keep every one; the newest
   few stay in memory for the stages after it. Every 5 s `raw_pack` keeps one
   frame whole. Both go into the recording with the frame's number and
-  nothing else: which way the head pointed is in the body's streams, at the
+  nothing else. How the sensor exposes, which it chooses by itself, is a
+  reading of its own (`EXPOSURE`): once a frame, after the stages, the same
+  core asks the sensor over its control bus, for at most 5 ms and only when the
+  next frame is further off than that, and records the answer when it changed.
+  Which way the head pointed is in the body's streams, at the
   same time. `kilo.logs pictures` says how the stages kept to their time and
   what was left out, and `--export` writes the pictures as PNG files.
 - **Pictures and the repository.** The repository is public and keeps no

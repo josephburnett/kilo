@@ -26,6 +26,13 @@ struct Frame {
   int buffer = -1;    // the camera's own
 };
 
+// How the sensor exposes, as it says itself: it sets both by itself, picture by picture.
+struct Exposure {
+  uint32_t lines_q4 = 0;  // how long a line gathers light, in 1/16 of a line's time; 0: it did not answer
+  uint16_t gain_q4 = 0;   // the analogue gain, in 1/16
+  uint16_t line_ns = 0;   // a line's time
+};
+
 struct Counters {
   uint64_t started_us = 0;  // the sensor was started
   uint64_t first_us = 0;    // the first whole frame's end; 0: none yet
@@ -44,6 +51,9 @@ class Camera {
   // The newest whole frame with a seq above after (0: any); false if there is none, or too many are held.
   virtual bool hold(uint32_t after, Frame* out) = 0;
   virtual void release(const Frame& f) = 0;
+  // Ask the sensor how it exposes now: up to limit_us on its control bus, so never from the control loop. False: it
+  // did not answer (out is all 0).
+  virtual bool exposure(uint32_t limit_us, Exposure* out) = 0;
 
  protected:
   ~Camera() = default;

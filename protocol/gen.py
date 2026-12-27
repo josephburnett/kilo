@@ -553,7 +553,8 @@ def gen_streams_h(spec: dict) -> str:
           "constexpr uint32_t giver(uint8_t kind) {",
           "  return " + " : ".join(f"kind == KILO_WALK_RECORD_{k} ? {i}" for i, (_, k) in enumerate(ways)) + " : kGivers;", "}", ""]
     by_id = sorted(run.values(), key=lambda s: s["id"])
-    L += [f"constexpr uint32_t kStages = {len(run)};",
+    L += [f"constexpr uint32_t kRecordKinds = {max(spec['enums']['walk_record'].values()) + 1};  // enum walk_record's, 0 with them",
+          f"constexpr uint32_t kStages = {len(run)};",
           "constexpr bool kLoop[kStages] = {" + ", ".join("true" if s.get("loop") else "false" for s in by_id) + "};",
           "constexpr uint32_t kBudgetUs[kStages] = {" +
           ", ".join(str(s["budget_us"]) for s in by_id) + "};", "",

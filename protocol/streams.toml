@@ -197,6 +197,7 @@ ACTIVITY = { kind = "belief", from = "arbiter", of = ["BOARD_MODE", "REQUEST"], 
 WANT = { kind = "belief", from = "mind", rec = "WANT", hz = 0, mind = ["mind/state/want.cpp", "mind/remote/remote.cpp"], laptop = ["core/run_card.cpp"] }
 CAMERA = { kind = "belief", from = "camera_now", of = ["FRAME"], rec = "CAMERA", hz = 0, mind = ["mind/mind.cpp"] }
 FRAME = { kind = "reading", from = "camera", rec = "FRAME", hz = 15, slot = "camera::Frame", mind = ["mind/vision/worker.cpp"], laptop = ["logs/events.py", "logs/pictures.py", "core/run_card.cpp"] }
+EXPOSURE = { kind = "reading", from = "camera", rec = "EXPOSURE", hz = 0, laptop = ["logs/events.py", "logs/pictures.py"] }
 REDUCED = { kind = "belief", from = "reduce", of = ["FRAME"], rec = "REDUCED", hz = 15, bytes = 4828, slot = "vision::Reduced", repository = "DIGEST", gives_way = 2, mind = ["mind/vision/worker.cpp"], laptop = ["logs/events.py", "logs/pictures.py"] }
 RAW = { kind = "reading", from = "raw_pack", of = ["FRAME"], rec = "RAW", hz = 0.2, bytes = 385344, slot = "vision::Packed", card = "EVERY", network = "EVERY", repository = "DIGEST", every = "raw_every_s", gives_way = 1, laptop = ["logs/events.py", "logs/pictures.py"] }
 MOTION = { kind = "belief", from = "self_motion", of = ["REDUCED", "REDUCED"], rec = "MOTION", hz = 15, slot = "vision::SelfMotionResult", laptop = ["logs/pictures.py", "logs/stages.py"] }

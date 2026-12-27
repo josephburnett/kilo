@@ -527,14 +527,15 @@ Where the code is not yet one path, one model and one stream.
       boot with it and one without; then decide when it runs.
 
 53. **The camera's picture is as the sensor makes it.**
-    - Gap: exposure, gain and white balance are the sensor's own, within
-      the limits the driver writes; the colours are not corrected; the
+    - Gap: exposure, gain (both recorded, item 62) and white balance (not) are
+      the sensor's own, within the limits the driver writes; the colours are not corrected; the
       time of a frame has not been compared with the body's readings.
     - Why: code that sees needs to know the light and where he was looking.
     - To close: when the first use of the pictures says what it needs.
 
 54. **A camera that hangs its bus could stop the boot.**
-    - Gap: Circle's I2C calls have no timeout. The start looks first
+    - Gap: the start uses Circle's I2C calls, which have no timeout (asking for
+      the exposure afterwards has its own, `CKiloCamera::ReadRegister`). The start looks first
       whether the lines idle high and sends nothing if they do not, but a
       line that is pulled low in the middle of a transfer would hold it.
     - Why: a camera must never keep Kilo from starting.
@@ -693,14 +694,17 @@ Where the code is not yet one path, one model and one stream.
     - Why: a reader must know the codes to know whose reading it is.
     - To close: a stream for each source; a log line made from its record.
 
-62. **The camera's exposure and gain are not recorded.**
-    - Gap: the sensor sets both itself, frame by frame. Reading them takes
-      about 2.5 ms on its control bus (worked out, not measured), and the
-      values apply two frames later; the camera library offers neither.
-    - Why: a brighter picture cannot be told from a brighter room, and
-      motion blur has no known shutter time.
-    - To close: read the registers from the sight core once a frame, as a
-      stream of their own with the lag in the model.
+62. **Which picture an exposure belongs to is not measured.**
+    - Gap: the sensor's exposure and gain are recorded (`EXPOSURE`) after the
+      frame they were asked for in, but the sensor applies what it chooses
+      some frames later (two is usual for such a sensor), and the model has no such
+      lag. Asking has not run on Kilo: it should take about 0.8 ms of the
+      5 ms it may (`[loops.sight] exposure_us`), worked out from the bus's
+      clock.
+    - Why: a brighter picture cannot be told from a brighter room, nor a blur
+      put to its shutter time, while the frame is not known.
+    - To close: `took_us` and the changes in the first boot with the camera;
+      the lag that best explains the pictures' brightness, in the model.
 
 63. **Sight's budgets and picture size are not set from what was measured.**
     - Gap: on Kilo `reduce` takes 1.3 ms of the 12 it may and `raw_pack`

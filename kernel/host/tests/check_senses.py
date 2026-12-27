@@ -1,0 +1,48 @@
+"""For kernel/host/test.sh: what he senses is whole in the recording of a run with the real board core and the camera.
+
+    check_senses.py RECORDING
+
+The motion sensor's raw sample of every tick of the board's, standing and walking, each with its tick and its time; how
+still he is and how far off what is ahead of him is, the same when the stage runs over the recording; how the camera
+exposed. What each costs is printed: bytes a second in the recording, on the link, and the time it took."""
+
+import sys
+from pathlib import Path
+
+from kilo.logs import card, events, flight, stages
+from kilo.logs.pictures import exposure
+from kilo.protocol import kilo_protocol as P
+
+K, LONG = P.WalkRecord, P.WalkRecordLongHeader.SIZE
+data = Path(sys.argv[1]).read_bytes()
+s = flight.parse_blocks(data)
+
+raw = [(f.t_us, f.msg) for f in s.frames if f.direction == "rx" and isinstance(f.msg, P.ImuRaw)]
+tel = [(f.t_us, f.msg) for f in s.frames if f.direction == "rx" and isinstance(f.msg, P.Telemetry)]
+ticks = [m.tick for _, m in raw]
+assert ticks == list(range(ticks[0], ticks[0] + len(ticks))) and len(ticks) > 500, "a sample of every tick, in order"
+assert tel[-1][1].tick - ticks[-1] <= 0 and tel[0][1].tick <= ticks[0] < tel[0][1].tick + P.TICK_HZ, "from the start to the end"
+assert {m.accel_z for _, m in raw} == {16384}, "as the sensor gave them"
+steps = {b.tick - a.tick for (_, a), (_, b) in zip(tel, tel[1:])}
+assert steps >= {1, 2}, f"TELEMETRY at rest and in a walk: {steps}"
+late = [t - raw[0][0] - (m.tick - ticks[0]) * P.TICK_MS * 1000 for t, m in raw]
+assert max(late) - min(late) < 2 * P.TICK_MS * 1000, "each with its time"
+c = card.of_stream(s)
+missed = next(h for h in c["health"] if h["what"] == "motion samples missed")
+assert missed["count"] == 0 and missed["of"] == len(raw), missed
+
+again = stages.report(data)
+assert not again["unlike"], again["unlike"][:5]
+assert again["records"]["STILL"] > 3 and again["records"]["RANGE"] >= 1, again["records"]
+assert stages.report(data, {"loops.still.held_dps": 0.0})["unlike"], "other numbers, another stillness: it is compared"
+
+x = exposure(s)
+assert x and x["changes"] >= 3 and x["unanswered"] == 0 and x["shutter_ms"][0] < x["shutter_ms"][1], x
+assert [e.seq for e in events.exposures(s)] == sorted({e.seq for e in events.exposures(s)})
+
+span = (raw[-1][0] - raw[0][0]) / 1e6
+print(f"over {span:.1f} s:")
+for name, n, size in (("IMU_RAW", len(raw), 6 + 2 + P.ImuRaw.MAX_LEN), ("STILL", len(s.of(K.STILL)), LONG + P.RecStill.SIZE),
+                      ("RANGE", len(s.of(K.RANGE)), LONG + P.RecRange.SIZE), ("EXPOSURE", len(s.of(K.EXPOSURE)), LONG + P.RecExposure.SIZE)):
+    print(f"  {name}: {n} records of {size} B, {n * size / span:.0f} B/s in the recording")
+print(f"  the whole recording: {sum(b.used for b in s.blocks) / span:.0f} B/s")

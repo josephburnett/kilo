@@ -811,7 +811,7 @@ flash_baud = 115200            # optiboot's UART rate (the link's is link.baud)
 update_max_image = 4194304     # B: the largest mind kernel UPDATE_BEGIN.image_size may give (the Circle kernel's buffer, 4 MB)
 update_chunk_max = 200         # UPDATE_DATA data bytes per frame (as FLASH_DATA)
 update_marker = "KILO-MIND-KERNEL-1"  # must be in an image UPDATE_COMMIT installs unless FORCE: the mind kernel embeds it (kernel/src/kernel.cpp), no other file does
-walk_format = 18               # WALK_DATA's bytes: flight-recorder blocks (record_block_header + records); 3: the typed records (walk_record PLAY_BEGIN..) beside the text ones; 4: REQUEST; 5: the battery's (BATTERY); 6: the posture's and the activity's (POSTURE in place of STATE, ACTIVITY); 7: the wish (WANT), a key's REPLACED, a stop's REPLACED; 8: the camera's (CAMERA); 9: the camera's frames and pictures, the stages' timing, what was shed (FRAME .. RAW, long records); 10: the watch's streams (EXPECTED, RESIDUAL, JUDGED in place of WATCH; VERDICT in place of PLAY_VERDICT), the loop's stages' times (TIMES); 11: what the state estimate was told (PRIOR), the picture's own motion (MOTION, BLOCKS); 12: what the watch was given (PATH, WAY, the hold in EXPECTED), its fitted growth in RESIDUAL; 13: nothing decided is said in words only (START, TRICK_CHOICE .. FLASH; no MARK is written); 14: a REQUEST for the end of what had the body (RELEASE) and for the self-measurement, a walk's id, the holders FROZEN and MAINTENANCE; 15: a rise that did not come (NOT_UP in JUDGED); 16: what the recorded plays say of a move (VERDICT limit); 17: whether something comes at him, or his own motion hides it (APPROACH); 18: whose body it is (START body), a get-up of his own refused because nobody has moved him yet (LEFT_LYING); 19: how still he is and how far off what is ahead of him is (STILL, RANGE); bump on any change
+walk_format = 18               # WALK_DATA's bytes: flight-recorder blocks (record_block_header + records); 3: the typed records (walk_record PLAY_BEGIN..) beside the text ones; 4: REQUEST; 5: the battery's (BATTERY); 6: the posture's and the activity's (POSTURE in place of STATE, ACTIVITY); 7: the wish (WANT), a key's REPLACED, a stop's REPLACED; 8: the camera's (CAMERA); 9: the camera's frames and pictures, the stages' timing, what was shed (FRAME .. RAW, long records); 10: the watch's streams (EXPECTED, RESIDUAL, JUDGED in place of WATCH; VERDICT in place of PLAY_VERDICT), the loop's stages' times (TIMES); 11: what the state estimate was told (PRIOR), the picture's own motion (MOTION, BLOCKS); 12: what the watch was given (PATH, WAY, the hold in EXPECTED), its fitted growth in RESIDUAL; 13: nothing decided is said in words only (START, TRICK_CHOICE .. FLASH; no MARK is written); 14: a REQUEST for the end of what had the body (RELEASE) and for the self-measurement, a walk's id, the holders FROZEN and MAINTENANCE; 15: a rise that did not come (NOT_UP in JUDGED); 16: what the recorded plays say of a move (VERDICT limit); 17: whether something comes at him, or his own motion hides it (APPROACH); 18: whose body it is (START body), a get-up of his own refused because nobody has moved him yet (LEFT_LYING); 19: how still he is and how far off what is ahead of him is (STILL, RANGE), and how the camera exposes (EXPOSURE); bump on any change
 walk_text_max = 120            # WALK_INFO text bytes
 walk_chunk_max = 200           # WALK_DATA data bytes per frame
 camera_chunk_max = 230         # CAMERA_DATA data bytes per frame: whole groups of 4 pixels (5 bytes) of GBRG10P
@@ -1012,6 +1012,7 @@ BLOCKS = 66                    # rec_blocks: what each block of a pair of pictur
 # (small ones too: the numbers below record_long_kind are all taken)
 STILL = 67                     # rec_still: by which bounds he is still changed
 RANGE = 68                     # rec_range: how far off what is ahead of him is, or its zones, changed
+EXPOSURE = 69                  # rec_exposure: how the camera's sensor exposes changed
 
 [enums.trick_choice]           # rec_trick_choice.event
 DRAWN = 0                      # the next to play
@@ -1485,13 +1486,25 @@ fields = [
   { name = "reserved", type = "u8", note = "0" },
 ]
 
-[structs.rec_frame]            # 12 B: FRAME. The sensor's own exposure and gain are not here: its driver does not give them
+[structs.rec_frame]            # 12 B: FRAME. The sensor's own exposure and gain: EXPOSURE
 record = "FRAME"
 texts = []
 fields = [
   { name = "seq", type = "u32", note = "1.., counting every frame the sensor sent" },
   { name = "t_us_lo", type = "u32", unit = "us", note = "the mind's clock when its last pixel had arrived, low half" },
   { name = "t_us_hi", type = "u32", unit = "us", note = "... high half" },
+]
+
+[structs.rec_exposure]         # 18 B: EXPOSURE, with the first frame and when it changed: what the sensor chose for itself, as its registers say
+record = "EXPOSURE"
+texts = []
+fields = [
+  { name = "seq", type = "u32", note = "the frame after which the sensor was asked (rec_frame.seq). Which frame is the first exposed so has not been measured" },
+  { name = "asked_us", type = "u32", unit = "us", note = "the mind's clock then, low half" },
+  { name = "took_us", type = "u16", unit = "us", note = "how long the answer took" },
+  { name = "lines", type = "u32", scale = 0.0625, note = "how long a line of the picture gathers light, in lines; 0: the sensor did not answer" },
+  { name = "gain", type = "u16", scale = 0.0625, note = "the analogue gain: 1 is none" },
+  { name = "line_ns", type = "u16", unit = "ns", note = "one line's time in the driver's format" },
 ]
 
 [structs.rec_timing]           # 14 B: TIMING

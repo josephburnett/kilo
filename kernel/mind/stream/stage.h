@@ -27,13 +27,12 @@ namespace stream {
 struct Note {
   uint8_t kind;  // enum walk_record
   uint8_t len;
-  uint8_t data[sizeof(kilo_rec_timing_t) > sizeof(kilo_rec_frame_t) ? sizeof(kilo_rec_timing_t)
-                                                                     : sizeof(kilo_rec_frame_t)];
+  uint8_t data[sizeof(kilo_rec_exposure_t)];  // the longest there is
 };
 
 class Notes {
  public:
-  static constexpr uint32_t kKinds = KILO_HOST_RECORD_LONG_KIND;  // a note is a short record
+  static constexpr uint32_t kKinds = streams::kRecordKinds;
   template <typename S>
   void put(uint8_t kind, const S& s) {
     static_assert(sizeof s <= sizeof(Note::data), "a note is small");

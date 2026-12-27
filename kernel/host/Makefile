@@ -89,6 +89,8 @@ TESTS += test_camera
 TESTS += test_vision
 # What he senses and makes of it, whole in the recording: how still, how far off (tests/check_senses.py: with the board).
 TESTS += test_senses
+# How the camera exposes, in the recording.
+TESTS += test_exposure
 # The picture's own motion (vision/self_motion): made pictures moved by known amounts, at both sizes.
 TESTS += test_self_motion
 # Kilo measures himself (measure/): the script, its poses' safety, its sweeps on the model, C5 twice in the Mind.

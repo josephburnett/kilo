@@ -361,11 +361,28 @@ def frames(s: flight.Stream) -> list[tuple[int, int]]:
     return [(r.rec.t_us_hi << 32 | r.rec.t_us_lo, r.rec.seq) for r in s.of(R.FRAME)]
 
 
-def timings(s: flight.Stream) -> list[TimingEvent]:
-    def begun(t: int, start: int) -> int:  # the record's u32 on the recording's clock: the time next to t
-        return t + ((start - t + (1 << 31)) & 0xFFFFFFFF) - (1 << 31)
+def _next_to(t: int, low: int) -> int:
+    """A time a record gives as a u32, on the recording's clock: the one next to t."""
+    return t + ((low - t + (1 << 31)) & 0xFFFFFFFF) - (1 << 31)
 
-    return [TimingEvent(begun(r.t_us, r.rec.start_us), _name(P.Stage, r.rec.stage).lower(),
+
+@dataclass
+class ExposureEvent:
+    """How the camera's sensor exposed from here on, as it said when asked (EXPOSURE); both None: it did not answer."""
+    t_us: int
+    seq: int                   # the frame after which it was asked
+    shutter_ms: float | None   # how long a line of the picture gathers light
+    gain: float | None
+    took_us: int               # how long the asking took
+
+
+def exposures(s: flight.Stream) -> list[ExposureEvent]:
+    return [ExposureEvent(_next_to(r["t_us"], r["asked_us"]), r["seq"], r["lines"] * r["line_ns"] / 1e6 if r["lines"] else None,
+                          r["gain"] if r["lines"] else None, r["took_us"]) for r in s.records("EXPOSURE")]
+
+
+def timings(s: flight.Stream) -> list[TimingEvent]:
+    return [TimingEvent(_next_to(r.t_us, r.rec.start_us), _name(P.Stage, r.rec.stage).lower(),
                         _name(P.StageResult, r.rec.result), r.rec.seq, r.rec.took_us) for r in s.of(R.TIMING)]
 
 
