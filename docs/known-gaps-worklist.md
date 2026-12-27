@@ -237,7 +237,10 @@ numbers and titles).
       tried that stops a fall sooner than the room does also stops that
       play or a `butt_up` that held, and none stops the second fall sooner.
       On three feet the room alone is watched, and it stops a "hi" that
-      goes over late. There are five recorded plays of it.
+      goes over late: the first of the two was stopped at 2.34 s, 11° off,
+      by the watch he had then, which took a rougher rate, and still went
+      over; today's had not stopped it by then. There are five recorded
+      plays of it.
     - Why: a late stop is a fall.
     - To close: which feet carry him, which nothing on him senses: "hi"
       held for some ten seconds a few times and filmed from the front, the
