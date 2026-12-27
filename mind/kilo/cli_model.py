@@ -13,22 +13,21 @@
                                             the self-calibration's own numbers (each leg's give, the
                                             sway, which way the head and the tail go:
                                             kilo.measure.calib) with their +-, and the change to
-                                            protocol/spec.toml they propose, written as a diff
-                                            (--apply: written into the spec and regenerated)
+                                            protocol/learned.toml they propose, written as a
+                                            diff (--apply: written into it)
     kilo model scale --weight G --reading SIDE,GRAMS,ROLL ...
                                             the kitchen-scale run's centre of mass height (and how far
                                             to the side) from the scale's readings (kilo.measure.scale)
     kilo model apply FILE.fit.json [--dry-run]
                                             write what a self-measurement found (kilo measure fit)
-                                            into protocol/spec.toml, regenerate everything made from
-                                            it, and say what changed for Kilo
+                                            into protocol/learned.toml, remake what is made from it
+                                            and committed, and say what changed for Kilo
 
-Everything about Kilo's body is in protocol/spec.toml ([model] and the LEG_*
-params); the code reads it through the generated bindings and
-kilo.planner.model.BodyModel. ``apply`` is the only way a measurement gets
-in: it edits that one file and regenerates the bindings, the vendored
-copies (the moves, the state estimate's table and the rest the mind makes
-from the model as it is built). It never commits and never touches Kilo or his
+Everything about Kilo's body is in the spec: protocol/model.toml, kept by hand, and
+protocol/learned.toml, what his recordings teach. The code reads it through the generated bindings and
+kilo.planner.model.BodyModel. ``apply`` is the only way a self-measurement gets
+in: it edits learned.toml (the moves, the state estimate's table and the rest the
+mind makes from the model it is built with). It never commits and never touches Kilo or his
 card: the owner looks at ``git diff``, runs the test suites and decides.
 ``--dry-run`` does all of it in a temporary copy of the checkout and changes
 nothing here.
@@ -46,9 +45,9 @@ limit of the fit, and inside what is plausible for Kilo):
                           one servo's own (JOINT a joint name, e.g. lag_d_ms:lb_knee): [model.correction]
                           servo_lag_d_ms, servo_tau_d_ms (ms, later / slower than the robot's) and
                           servo_give (times the legs' sag), at that joint's legacy id
-    length, track         the LEG_LB_MM and LEG_W_MM params' defaults (whole mm). These are also the
-                          BODY's parameters: its firmware changes, and a body that has saved its own
-                          values keeps them until they are set (kilo param).
+    length, track         listed, not applied: they are the LEG_LB_MM and LEG_W_MM params of model.toml,
+                          which is kept by hand. The board's firmware changes with them, and a board that
+                          has saved its own values keeps them until they are set (kilo param).
     anything else         no place in the model: listed, not applied
 """
 
@@ -68,9 +67,11 @@ from pathlib import Path
 from typing import Any
 
 from kilo import EXIT_ERR, EXIT_OK
+from kilo.protocol import kilo_protocol as P
+from kilo.protocol import kilo_spec
 
 REPO = Path(__file__).resolve().parents[2]
-SPEC = Path("protocol") / "spec.toml"
+LEARNED = Path("protocol") / kilo_spec.LEARNED.name  # in a checkout
 LEG_NAMES = ("left front", "right front", "right back", "left back")
 # What is plausible for Kilo, by what is written: outside it a fitted number is left out (a fit that ran into
 # its own limit, or a run that went wrong).
@@ -89,8 +90,9 @@ def add_parser(sub: Any) -> None:
     sh = ms.add_parser("show", help="every number of the model and where it came from")
     sh.add_argument("--fit", metavar="FILE", help="a self-measurement's numbers (kilo measure fit: FILE.fit.json) "
                                                   "to compare with")
-    ap = ms.add_parser("apply", help="write a self-measurement's numbers into protocol/spec.toml, regenerate, and "
-                                     "report what changed for Kilo (never commits, never touches the card)")
+    ap = ms.add_parser("apply", help="write a self-measurement's numbers into protocol/learned.toml, remake what is "
+                                     "made from it, and report what changed for Kilo (never commits, never touches "
+                                     "the card)")
     ap.add_argument("fit", metavar="FILE.fit.json")
     ap.add_argument("--dry-run", action="store_true", help="in a temporary copy of the checkout: nothing changes here")
     ap.add_argument("--repo", type=Path, default=None, help=argparse.SUPPRESS)
@@ -116,7 +118,7 @@ def add_parser(sub: Any) -> None:
     fp.add_argument("--names", default=None, help="the numbers to fit (default: kilo.measure.calib FIT_NAMES)")
     fp.add_argument("--out", type=Path, default=None, help="where to write FILE.model-fit.json and FILE.model.diff "
                                                            "(default: next to the first recording)")
-    fp.add_argument("--apply", action="store_true", help="also write the proposed change into protocol/spec.toml "
+    fp.add_argument("--apply", action="store_true", help="also write the proposed change into protocol/learned.toml "
                                                          "and regenerate what is made from it (never commits)")
     fp.add_argument("--simulate", action="store_true", help="instead: made-up runs with known numbers, fitted")
     fp.add_argument("-n", type=int, default=2, help="--simulate: how many runs")
@@ -131,8 +133,6 @@ def add_parser(sub: Any) -> None:
 
 # ---- the model, in words -------------------------------------------------------------------------
 def _value(key: str) -> Any:
-    from kilo.protocol import kilo_protocol as P
-
     return getattr(P, "MODEL_" + key.replace(".", "_").upper())
 
 
@@ -164,10 +164,10 @@ def load_fit(path: str | Path) -> dict:
 
 def show(fit: dict | None = None) -> str:
     from kilo.planner.model import BodyModel
-    from kilo.protocol import kilo_protocol as P
 
     m = BodyModel()
-    L = ["Kilo's body model (protocol/spec.toml; the code reads it from there and nowhere else)", ""]
+    L = ["Kilo's body model (protocol/model.toml, protocol/learned.toml; the code reads it from there and nowhere else)",
+         ""]
 
     def row(name: str, val: str, unit: str, what: str, src: str) -> None:
         L.append(f"  {name:<28} {val + (' ' + unit if unit else ''):<26} {what}  [{src}]")
@@ -190,7 +190,7 @@ def show(fit: dict | None = None) -> str:
           f"{cy:+.1f} mm to the left, {ch:.1f} mm above the floor"]
     if fit is not None:
         L += ["", "THE MEASUREMENT AGAINST THE MODEL  (" + ", ".join(Path(p).name for p in fit.get("inputs", [])) + ")"]
-        for ch_ in plan_changes(fit, (REPO / SPEC).read_text()):
+        for ch_ in plan_changes(fit, (REPO / LEARNED).read_text()):
             L.append("  " + ch_.line())
         L += ["  (kilo model apply FILE.fit.json --dry-run shows what applying it would change for Kilo)"]
     return "\n".join(L)
@@ -200,7 +200,7 @@ def show(fit: dict | None = None) -> str:
 @dataclass
 class Change:
     fit: str                 # the fit's parameter
-    where: str               # the place in protocol/spec.toml, in words
+    where: str               # the place in protocol/learned.toml, in words
     old: Any = None
     new: Any = None
     sd: float = 0.0
@@ -221,7 +221,7 @@ class Change:
 def _section(text: str, table: str) -> tuple[int, int]:
     m = re.search(rf"^\[{re.escape(table)}\]\s*$", text, re.M)
     if not m:
-        raise ValueError(f"protocol/spec.toml: no [{table}]")
+        raise ValueError(f"no [{table}] in the text")
     nxt = re.compile(r"^\[", re.M).search(text, m.end())
     return m.end(), nxt.start() if nxt else len(text)
 
@@ -230,7 +230,7 @@ def toml_get(text: str, table: str, key: str) -> str:
     a, b = _section(text, table)
     m = re.search(rf"^{re.escape(key)} = (.*)$", text[a:b], re.M)
     if not m:
-        raise ValueError(f"protocol/spec.toml: no {key} in [{table}]")
+        raise ValueError(f"no {key} in [{table}]")
     return m.group(1).strip()
 
 
@@ -238,29 +238,8 @@ def toml_set(text: str, table: str, key: str, value: str) -> str:
     a, b = _section(text, table)
     body, n = re.subn(rf"^{re.escape(key)} = .*$", f"{key} = {value}", text[a:b], count=1, flags=re.M)
     if n != 1:
-        raise ValueError(f"protocol/spec.toml: no {key} in [{table}]")
+        raise ValueError(f"no {key} in [{table}]")
     return text[:a] + body + text[b:]
-
-
-def _param_span(text: str, name: str) -> tuple[int, int]:
-    m = re.search(rf'^name = "{re.escape(name)}"\s*$', text, re.M)
-    if not m:
-        raise ValueError(f"protocol/spec.toml: no param {name}")
-    d = re.compile(r"^default = (.*)$", re.M).search(text, m.end())
-    nxt = re.compile(r"^\[\[", re.M).search(text, m.end())
-    if not d or (nxt and d.start() > nxt.start()):
-        raise ValueError(f"protocol/spec.toml: param {name} has no default")
-    return d.start(1), d.end(1)
-
-
-def param_get(text: str, name: str) -> str:
-    a, b = _param_span(text, name)
-    return text[a:b].strip()
-
-
-def param_set(text: str, name: str, value: str) -> str:
-    a, b = _param_span(text, name)
-    return text[:a] + value + text[b:]
 
 
 def about_set(text: str, key: str, source: str) -> str:
@@ -270,7 +249,7 @@ def about_set(text: str, key: str, source: str) -> str:
     body, n = re.subn(rf'^({re.escape(k)} = \[".*", ".*", )".*"\]$', lambda m: f'{m.group(1)}"{source}"]',
                       text[a:b], count=1, flags=re.M)
     if n != 1:
-        raise ValueError(f"protocol/spec.toml: no {key} in [model.about]")
+        raise ValueError(f"no {key} in [model.about]")
     return text[:a] + body + text[b:]
 
 
@@ -285,7 +264,7 @@ def _joint_id(name: str) -> int | None:
     return JOINT_IDS.get(name)
 
 
-def plan_changes(fit: dict, spec_text: str) -> list[Change]:
+def plan_changes(fit: dict, learned: str) -> list[Change]:
     """What applying ``fit`` would write, parameter by parameter (nothing is written here)."""
     fp = fit["parameters"]
     out: list[Change] = []
@@ -309,7 +288,7 @@ def plan_changes(fit: dict, spec_text: str) -> list[Change]:
         if name not in fp:
             continue
         p = fp[name]
-        old = float(toml_get(spec_text, "model.correction", key))
+        old = float(toml_get(learned, "model.correction", key))
         new = round(old + float(p["value"]) - float(p["model"]), 1)
         out.append(Change(name, f"centre of mass correction {key}", old, new, float(p.get("sd", 0.0)),
                           take(name, "com", new)))
@@ -319,24 +298,24 @@ def plan_changes(fit: dict, spec_text: str) -> list[Change]:
             continue
         p = fp[name]
         new = round(float(p["value"]), nd)
-        out.append(Change(name, f"correction {key}", float(toml_get(spec_text, "model.correction", key)), new,
+        out.append(Change(name, f"correction {key}", float(toml_get(learned, "model.correction", key)), new,
                           float(p.get("sd", 0.0)), take(name, kind, new)))
     if "twist" in fp:
         p = fp["twist"]
         t = float(p["value"])
         new = [round(s * t / 2, 2) + 0.0 for s in (1, -1, 1, -1)]
         out.append(Change("twist", "leg lengths' correction leg_dz_mm (" + ", ".join(LEG_NAMES) + ")",
-                          _floats(toml_get(spec_text, "model.correction", "leg_dz_mm")), new,
+                          _floats(toml_get(learned, "model.correction", "leg_dz_mm")), new,
                           float(p.get("sd", 0.0)), take("twist", "twist", t)))
     for name, key, kind in (("lag_ms", "servo_lag_ms", "lag"), ("tau_ms", "servo_tau_ms", "tau")):
         if name not in fp:
             continue
         p = fp[name]
         new = int(round(float(p["value"])))
-        out.append(Change(name, f"servo timing {key}", int(float(toml_get(spec_text, "model", key))), new,
+        out.append(Change(name, f"servo timing {key}", int(float(toml_get(learned, "model", key))), new,
                           float(p.get("sd", 0.0)), take(name, kind, new)))
     for kind, (key, nd) in PER_SERVO.items():
-        old = _floats(toml_get(spec_text, "model.correction", key))
+        old = _floats(toml_get(learned, "model.correction", key))
         new, sds, why = list(old), [], []
         for name in fp:
             k, _, joint = name.partition(":")
@@ -359,9 +338,11 @@ def plan_changes(fit: dict, spec_text: str) -> list[Change]:
             continue
         p = fp[name]
         new = int(round(float(p["value"])))
-        out.append(Change(name, f"the feet's spacing {param} (also the body's own parameter)",
-                          int(float(param_get(spec_text, param))), new, float(p.get("sd", 0.0)),
-                          take(name, name, new)))
+        old = P.PARAMS_BY_NAME[param].default
+        why = take(name, name, new) or ("" if new == old else
+              f"set {param}'s default in protocol/model.toml to {new} by hand (it is {old}, the board's own "
+              "parameter too: flash the board with it)")
+        out.append(Change(name, f"the feet's spacing {param}", old, new, float(p.get("sd", 0.0)), why))
     known = {c.fit for c in out}
     for name in fp:
         if name not in known and name.partition(":")[0] not in known:
@@ -369,8 +350,8 @@ def plan_changes(fit: dict, spec_text: str) -> list[Change]:
     return out
 
 
-def edit_spec(text: str, changes: list[Change], source: str) -> str:
-    """protocol/spec.toml with the applied changes written (comments and layout kept)."""
+def edit_learned(text: str, changes: list[Change], source: str) -> str:
+    """protocol/learned.toml with the applied changes written (comments and layout kept)."""
     for c in changes:
         if not c.applied:
             continue
@@ -392,8 +373,6 @@ def edit_spec(text: str, changes: list[Change], source: str) -> str:
             text = about_set(toml_set(text, "model.correction", key,
                                       "[" + ", ".join(repr(float(v)) for v in c.new) + "]"),
                              f"correction.{key}", source)
-        elif c.fit in ("length", "track"):
-            text = param_set(text, {"length": "LEG_LB_MM", "track": "LEG_W_MM"}[c.fit], str(int(c.new)))
     return text
 
 
@@ -447,20 +426,11 @@ def _metrics_of(tree: Path) -> dict:
 
 
 def regenerate(tree: Path, say=print) -> list[str]:
-    """Everything made from the spec, rebuilt in ``tree``. Returns what failed. (The mind makes its moves and
-    tables from the model it is built with: nothing else to regenerate.)"""
-    failed: list[str] = []
-
-    def step(what: str, r: subprocess.CompletedProcess) -> bool:
-        if r.returncode != 0:
-            failed.append(f"{what}: " + (r.stderr or r.stdout).strip().splitlines()[-1][:300])
-        return r.returncode == 0
-
-    say("  the bindings (protocol/gen.py) and their copies (protocol/vendor.py)")
-    if not step("protocol/gen.py", _run(tree, ["protocol/gen.py"])):
-        return failed
-    step("protocol/vendor.py", _run(tree, ["protocol/vendor.py"]))
-    return failed
+    """The bindings made from the spec, remade in ``tree``. Returns what failed. (The mind makes its moves and tables
+    from the model it is built with: nothing else to regenerate.)"""
+    say("  the bindings (protocol/gen.py)")
+    r = _run(tree, ["protocol/gen.py"])
+    return [] if r.returncode == 0 else ["protocol/gen.py: " + (r.stderr or r.stdout).strip().splitlines()[-1][:300]]
 
 
 def _copy_tree(src: Path, dst: Path) -> None:
@@ -473,18 +443,18 @@ def _copy_tree(src: Path, dst: Path) -> None:
     if names:
         for n in names:
             f = src / n
-            if n and f.is_file():
+            if n and (f.is_file() or f.is_symlink()):  # a link stays one: the proto folders are links to protocol/c
                 (dst / n).parent.mkdir(parents=True, exist_ok=True)
-                shutil.copy2(f, dst / n)
+                shutil.copy2(f, dst / n, follow_symlinks=False)
         return
-    shutil.copytree(src, dst, dirs_exist_ok=True,
+    shutil.copytree(src, dst, dirs_exist_ok=True, symlinks=True,
                     ignore=shutil.ignore_patterns(".git", ".venv", "build", "__pycache__", ".pytest_cache", "circle"))
 
 
 def apply(fit_path: str | Path, repo: Path = REPO, dry_run: bool = False, say=print) -> int:
     fit = load_fit(fit_path)
-    spec0 = (repo / SPEC).read_text()
-    changes = plan_changes(fit, spec0)
+    old = (repo / LEARNED).read_text()
+    changes = plan_changes(fit, old)
     say(f"What the measurement ({', '.join(Path(p).name for p in fit.get('inputs', [])) or Path(fit_path).name}) "
         "changes in the model:")
     for c in changes:
@@ -493,9 +463,6 @@ def apply(fit_path: str | Path, repo: Path = REPO, dry_run: bool = False, say=pr
     if not todo:
         say("Nothing to apply: the model stays as it is.")
         return EXIT_OK
-    if any(c.fit in ("length", "track") for c in todo):
-        say("  NOTE: LEG_LB_MM / LEG_W_MM are also the body's parameters: the body firmware changes with them "
-            "(flash it), and a body that saved its own values keeps those until they are set.")
     source = f"self-measurement {Path(fit_path).name}, applied {datetime.date.today().isoformat()}"
     before = _metrics_of(repo)
     tmp = None
@@ -505,7 +472,7 @@ def apply(fit_path: str | Path, repo: Path = REPO, dry_run: bool = False, say=pr
             tmp = tempfile.mkdtemp(prefix="kilo-model-")
             tree = Path(tmp)
             _copy_tree(repo, tree)
-        (tree / SPEC).write_text(edit_spec(spec0, changes, source))
+        (tree / LEARNED).write_text(edit_learned(old, changes, source))
         say("Regenerating what is made from the model" + (" (in a temporary copy: --dry-run)" if dry_run else "")
             + ":")
         failed = regenerate(tree, say)
@@ -521,7 +488,7 @@ def apply(fit_path: str | Path, repo: Path = REPO, dry_run: bool = False, say=pr
     if dry_run:
         say("Dry run: nothing was changed. Without --dry-run the same is written into this checkout.")
     else:
-        say("Written (not committed): " + (", ".join(changed) if changed else "protocol/spec.toml and what is "
+        say("Written (not committed): " + (", ".join(changed) if changed else "protocol/learned.toml and what is "
                                                                              "made from it"))
         say("Next: git diff; the suites (protocol/test.sh, kernel/host/test.sh, body/tools/host_tests.sh, "
             "body/tools/size_check.sh, pytest in mind/); then decide. Nothing has gone to Kilo.")
@@ -623,22 +590,22 @@ def fit_cmd(args: argparse.Namespace) -> int:
     names = tuple(n.strip() for n in args.names.split(",")) if args.names else CB.FIT_NAMES
     res = CB.fit(segs, names=names, procs=args.procs, say=print)
     res.signs = signs
-    spec = (REPO / SPEC).read_text()
-    new, notes = CB.proposal(res, spec)
+    old = (REPO / LEARNED).read_text()
+    new, notes = CB.proposal(res, old)
     print(CB.format_result(res, notes))
     out = args.out or Path(args.files[0])
-    j, d = CB.write(res, notes, new, spec, out)
+    j, d = CB.write(res, notes, new, old, out)
     print(f"wrote {j} and {d} (the proposed change)")
-    if args.apply and new != spec:
-        (REPO / SPEC).write_text(new)
-        print("protocol/spec.toml changed; regenerating what is made from it:")
+    if args.apply and new != old:
+        (REPO / LEARNED).write_text(new)
+        print("protocol/learned.toml changed; remaking what is made from it:")
         failed = regenerate(REPO)
         for f in failed:
             print(f"  FAILED: {f}")
         print("look at `git diff`, run the test suites, and commit or `git checkout protocol` as you decide")
         return EXIT_ERR if failed else EXIT_OK
     if not args.apply:
-        print("nothing changed here; `kilo model fit ... --apply` writes it into protocol/spec.toml")
+        print("nothing changed here; `kilo model fit ... --apply` writes it into protocol/learned.toml")
     return EXIT_OK
 
 

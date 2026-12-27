@@ -454,7 +454,7 @@ def test_cli_simulate_write_and_fit(tmp_path, capsys):
     assert cli.main(["measure", "fit", str(p), "--out", str(out)]) == 0
     text = capsys.readouterr().out
     assert "com_x" in text and "significant" in text and "Nothing here changes the walks' model" in text
-    assert "against the model (protocol/spec.toml)" in text and "LEG_LB_MM" in text
+    assert "against the model (protocol/model.toml, learned.toml)" in text and "LEG_LB_MM" in text
     d = json.loads(out.read_text())
     truth = runs[0].meta["truth"]
     assert d["format"] == 2 and abs(d["parameters"]["com_y"]["value"] - truth["com_y"]) < 1.0

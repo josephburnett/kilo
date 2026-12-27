@@ -481,10 +481,12 @@ struct FakeBody : BodyIface {
 struct FakeSource : PerceptSource {
   bool on = false;     // a face, a little to his left
   double startle = 0;  // a bump the IMU saw
+  bool rushed = false;  // something near, coming fast
   void provide(BehaviourPercepts& p, double* s) override {
     p.face = on;
     p.has_face_pan = on;
     p.face_pan = 12;
+    p.near = p.approaching = rushed;
     *s = startle;
   }
 };
@@ -640,11 +642,9 @@ void test_fall_startle_battery() {
   while (up < (int)d.hist.size() && d.hist[up].chosen == "fallen") up++;
   CHECKF(d.hist[up - 1].t >= 13.75 && d.hist[up - 1].t < 14.2, "settled until %.1f", d.hist[up - 1].t);
   CHECK(d.body.of("posture", 10).size() > 0 && d.body.of("posture", 10)[0].t > 13.75);  // none while he is down
-  d.body.snap.has_dist = d.body.snap.has_approach = true;
-  d.body.snap.dist_mm = 150;
-  d.body.snap.approach_mm_s = 600;
+  d.source.rushed = true;
   d.until(20.5);
-  d.body.snap.has_dist = d.body.snap.has_approach = false;
+  d.source.rushed = false;
   d.until(30);
   int rushed = 0;
   while (d.hist[rushed].t < 20 - 1e-6) rushed++;

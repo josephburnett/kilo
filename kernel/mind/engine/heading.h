@@ -9,7 +9,7 @@
 // - The gyro's offset (GyroBias): the gyro reads a small rate when nothing
 //   turns, and it wanders (-0.75 deg/s just after power-on, +0.19
 //   four minutes later). It is learned whenever he is still between walks
-//   (the pitch and roll rates under kStillDps), the latest seconds counting
+//   (perception/stillness.h Level), the latest seconds counting
 //   most, and taken off every reading.
 // - The plan's rate (hold_plan()): walking straight 0; turning in place the
 //   model's: [model.travel] *_turn_frac of what two wheels LEG_W_MM apart turn
@@ -48,7 +48,6 @@
 namespace kilo {
 namespace engine {
 
-constexpr real kStillDps = 2;         // pitch and roll rates under this (deg/s): he is still
 // The loop's numbers (spec [loops.heading], which says what each is).
 constexpr real kBiasStep = (real)KILO_LOOP_HEADING_OFFSET_STEP;
 constexpr real kBiasClip = (real)KILO_LOOP_HEADING_OFFSET_CLIP_DPS;
@@ -78,8 +77,9 @@ constexpr real kSettledMinS = (real)KILO_LOOP_HEADING_SETTLED_MIN_S;
 // deg left while the hold said -1.6).
 class GyroBias {
  public:
-  // One TELEMETRY's rates (deg/s), outside a walk; normal: the board in its normal running (mode IDLE).
-  void add(real yaw, real pitch_rate, real roll_rate, bool normal = true);
+  // One TELEMETRY's yaw rate (deg/s), outside a walk; still: he is still (Kilo::now.still, Still::Level) with
+  // the board in its normal running (mode IDLE).
+  void add(real yaw, bool still);
   bool known() const { return n_ >= kBiasKnown; }
   real bias() const { return bias_; }
   uint32_t reseeds() const { return reseeds_; }

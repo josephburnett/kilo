@@ -33,21 +33,21 @@ Mind::Mind(Serial& serial, Clock& clock, Log& platform_log, Listener* listener, 
       link_(serial, clock, log_),
       listener_(listener),
       host_(listener != nullptr ? *listener : no_listener_, link_, clock, log_, log_, cfg.mind_build),
-      walker_(link_, clock, log_, kilo_.body),
-      player_(link_, clock, log_, kilo_.body),
+      walker_(link_, clock, log_, kilo_.body, kilo_.now.still),
+      player_(link_, clock, log_, kilo_.body, kilo_.now.still),
       req_(link_, walker_, player_, log_),
       body_(*this),
       runner_(body_, personality(cfg), log_, cfg.seed),
       runner_hook_(*this),
       remote_(link_, req_, clock, log_),
-      measure_(link_, req_, clock, log_, kilo_.body),
+      measure_(link_, req_, clock, log_, kilo_.body, kilo_.now.still),
       measure_hook_(*this),
       intent_(link_, clock, log_, req_, kilo_.now.posture.estimator()),
       posture_hook_(*this),
       host_posture_hook_(*this),
       righting_hook_(*this),
       sleep_(link_, req_, clock, log_, kilo_.now.battery),
-      guard_(link_, req_, clock, log_),
+      guard_(link_, req_, clock, log_, kilo_.now.range),
       alive_(link_, req_, log_, cfg.seed, personality(cfg)),
       sound_(clock, log_, cfg.seed),
       chatter_(cfg.seed),
@@ -216,8 +216,8 @@ void Mind::start() {
        (unsigned)(kAutoRightStillUs / 1000000u), intent::Intent::kMaxRightings);
   logf(log_, LogLevel::Info,
        "distance guard %s (walking forward BLUE from %d mm, RED below %d mm; otherwise BLUE below %d, RED below %d)",
-       guard_.enabled() ? "on" : "off", (int)guard::kBlueMinMm, (int)guard::kRedMm, (int)guard::kBlueStillMm,
-       (int)guard::kRedStillMm);
+       guard_.enabled() ? "on" : "off", (int)perception::kAheadMinMm, (int)perception::kNearMm, (int)perception::kStandBlueMm,
+       (int)perception::kStandRedMm);
   {
     uint32_t ms = sound_.total_ms();
     if (sound_.count() == 0)
@@ -346,7 +346,7 @@ void Mind::poll() {
     const state::Activity& a = kilo_.now.activity;
     act.lying_rest = link_.state().has_telemetry && link_.connected() && !a.walking() &&
                      !a.has(KILO_ACTIVITY_FLAGS_TRICK | KILO_ACTIVITY_FLAGS_IDLE_MOVE) &&
-                     kilo_.now.posture.rest_held(clock_.now_us());
+                     kilo_.now.posture.rest_held(clock_.now_us(), kilo_.now.range);
   }
   sleep_.poll(act);
   sound_events();
@@ -674,7 +674,7 @@ void Mind::posture_step(const kilo_telemetry_t& t) {
   state::Posture& pos = kilo_.now.posture;
   posture_asked();
   intent::State before = pos.is();
-  bool changed = pos.on_telemetry(link_.state().telemetry_at_us, t);
+  bool changed = pos.on_telemetry(link_.state().telemetry_at_us, t, kilo_.now.still);
   if (pos.is() != before) {
     const intent::Estimate& e = pos.estimate();
     if ((int)e.state < intent::kStates) state_entered_[(int)e.state]++;
@@ -758,12 +758,21 @@ const char* Mind::get_up_held(bool* wait) {
   if (!pos.down()) return nullptr;
   if (e.state == intent::State::OnEnd) return "he is on his end: there is no get-up from there";
   *wait = true;
-  if (!intent::get_up_from(e.state) || lie_still_since_ == 0 || !pos.estimator().settled())
+  if (!intent::get_up_from(e.state) || lie_from_us_ == 0 ||
+      !kilo_.now.still.still(perception::Still::Floor) || !pos.estimator().settled())
     return "not lying still (carried or held?)";
   if (e.confidence < kAutoRightConfidence) return "the state estimate is not sure";
-  if (clock_.now_us() - lie_still_since_ < kAutoRightStillUs) return "lying still, not long enough yet";
+  if (lying_still_us() < kAutoRightStillUs) return "lying still, not long enough yet";
   *wait = false;
   return nullptr;
+}
+
+// How long he has lain on this side or his back as still as on a floor.
+uint64_t Mind::lying_still_us() const {
+  if (lie_from_us_ == 0) return 0;
+  const uint64_t now = clock_.now_us(), lain = now - lie_from_us_;
+  const uint64_t still = kilo_.now.still.for_us(perception::Still::Floor, now);
+  return still < lain ? still : lain;
 }
 
 // Automatic righting, once a pass: down (Kilo::now.posture down()) on a side or his back, settled, as still
@@ -782,26 +791,10 @@ void Mind::righting_step() {
       lie_spent_ = false;  // up again: the next fall's get-up is his own again
       lie_held_ = nullptr;
     }
-    lie_still_since_ = 0;
+    lie_from_us_ = 0;
     return;
   }
-  // stillness as on a floor: every rate small and the attitude steady, every TELEMETRY
-  const state::Measured& t = kilo_.now.pose.measured();
-  if (t.has && t.count != lie_tel_) {
-    lie_tel_ = t.count;
-    auto small = [](int16_t v, int16_t lim) { return v < lim && v > -lim; };
-    bool still = small(t.rate_pitch, kAutoRightRateA16) && small(t.rate_roll, kAutoRightRateA16) &&
-                 small(t.rate_yaw, kAutoRightRateA16);
-    if (still && lie_still_since_ != 0)
-      still = small((int16_t)(t.pitch - lie_pitch_), kAutoRightDriftA16) &&
-              small((int16_t)(t.roll - lie_roll_), kAutoRightDriftA16);
-    if (!still) lie_still_since_ = 0;
-    else if (lie_still_since_ == 0) {
-      lie_still_since_ = now;
-      lie_pitch_ = t.pitch;
-      lie_roll_ = t.roll;
-    }
-  }
+  if (lie_from_us_ == 0) lie_from_us_ = now;
   bool wait = false;
   const char* held = lie_spent_                               ? "this spell's get-up is over: B1 or any move key asks again"
                      : now - started_us_ < kAutoRightBootUs   ? "just after the start"
@@ -819,7 +812,7 @@ void Mind::righting_step() {
     return;
   }
   logf(log_, LogLevel::Info, "righting: he has lain %s and still for %u ms: he gets up by himself (as B1)",
-       intent::state_name(e.state), (unsigned)((now - lie_still_since_) / 1000u));
+       intent::state_name(e.state), (unsigned)(lying_still_us() / 1000u));
   request::Answer a = req_.get_up(request::Asker::Mind, "automatic");
   if (!a.accepted) {
     logf(log_, LogLevel::Warn, "righting: the automatic get-up did not start: %s", a.detail[0] != 0 ? a.detail : "refused");
@@ -837,21 +830,16 @@ void Mind::on_frame(bool tx, uint8_t type, uint8_t seq, const uint8_t* payload, 
 
 void Mind::on_telemetry(const kilo_telemetry_t& t) {
   kilo_.now.pose.on_telemetry(link_.state().telemetry_at_us, t);
+  kilo_.now.still.on_telemetry(link_.state().telemetry_at_us, t);
   posture_step(t);
   player_.on_telemetry(t);
   walker_.on_telemetry(t);
   measure_.on_telemetry(t);
   if (kilo_.now.battery.on_telemetry(clock_.now_us(), t)) battery_changed();
   double tilt = head_tilt_now();
-  guard_.on_telemetry(t, tilt, floor_lying());
+  guard_.on_telemetry(t, tilt, floor_lying());  // feeds Kilo::now.range: the floor is no reading
   // every TELEMETRY, at its arrival time
-  // the distance sensor sees the floor when the head points down (a trick's head, SIT's, a look): where the
-  // model has the floor, the reading is the floor, not someone near (wave_head startled him and
-  // was cut after 0.45 s); the guard ignores it the same way (guard.h)
-  kilo_telemetry_t tp = t;
-  double floor = guard_.floor_mm();
-  if (tp.dist_mm != 0 && (floor < 0 || (floor > 0 && tp.dist_mm >= floor))) tp.dist_mm = 0;
-  const perception::PerceptEvents& ev = percepts_.update(tp, (double)link_.state().telemetry_at_us / 1e6);
+  const perception::PerceptEvents& ev = percepts_.update(t, (double)link_.state().telemetry_at_us / 1e6, kilo_.now.range, kilo_.now.still);
   for (int i = 0; i < ev.n; i++) {
     const perception::PerceptEvent& e = ev.e[i];
     // Status: a hand near the sensor makes these several times a second (in the ring while a laptop reads it)
@@ -1361,8 +1349,6 @@ void Mind::Body::snapshot(behaviour::Snapshot& out) {
   // walk's sag does not send him to rest
   out.battery_level = m_.kilo_.now.battery.level();
   out.battery_mv = m_.kilo_.now.battery.now().rested_mv;
-  out.has_dist = s.distance_mm(&out.dist_mm);
-  out.has_approach = s.approach_mm_s(&out.approach_mm_s);
   for (int i = 0; i < m_.n_events_; i++) out.events[i] = m_.events_[i];
   out.n_events = m_.n_events_;
   out.event_count = m_.event_count_;

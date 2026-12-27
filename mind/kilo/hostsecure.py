@@ -1,4 +1,4 @@
-"""The host channel's secure layer, the laptop's side (protocol/spec.toml
+"""The host channel's secure layer, the laptop's side (protocol/wire.toml
 [host] comments).
 
 On a fresh TCP connection to the mind, ``open_channel()`` sends the clear

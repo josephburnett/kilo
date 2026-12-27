@@ -1,5 +1,5 @@
 """The protocol's names and numbers as the log readers and the virtual body use them, derived from the generated
-module (kilo.protocol.kilo_protocol, from protocol/spec.toml).
+module (kilo.protocol.kilo_protocol, from protocol/wire.toml and model.toml).
 """
 
 from __future__ import annotations

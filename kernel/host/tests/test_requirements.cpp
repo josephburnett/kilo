@@ -1,4 +1,4 @@
-// What Kilo needs of the live model: his body as he has learned it (protocol/spec.toml [model]). Every other
+// What Kilo needs of the live model: his body as he has learned it (protocol/model.toml [model]). Every other
 // unit test is built on the frozen model (protocol/frozen_model.toml, kernel/host/Makefile) and tests a
 // property of the code on a body that does not change; a true change to the live model breaks none of them.
 // A check here that goes red after a model update is a finding about Kilo for the owner (a key that would
@@ -34,7 +34,7 @@ using namespace kilo::engine;
 
 namespace {
 
-const planner::BodyModel kLive;  // the one model as built: protocol/spec.toml [model]
+const planner::BodyModel kLive;  // the one model as built: protocol/model.toml [model]
 
 // ---- 1. every remote key's move is made ---------------------------------------------------------------------
 // The trick keys (remote/keys.h; A1 with the rear-up key on, as Kilo's builds have it), the posture keys'
@@ -290,7 +290,7 @@ void requirement_the_estimate_names_his_postures() {
   } recorded[] = {{intent::Cmd::Stand, intent::State::Standing, 2.4, 0.2},
                   {intent::Cmd::Sit, intent::State::Sitting, -25.7, 2.1},
                   {intent::Cmd::Rest, intent::State::Resting, 0.7, -1.7}};
-  const double spread = 3 * intent::kSpreadDeg;
+  const double spread = intent::kSpreadsDeg;
   for (const auto& c : recorded)
     for (double dp : {-spread, 0.0, spread})
       for (double dr : {-spread, 0.0, spread}) {

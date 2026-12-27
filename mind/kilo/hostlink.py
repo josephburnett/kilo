@@ -3,9 +3,9 @@
 The mind (the Circle kernel on the Pi, or ``kilo-mind-host --listen`` on the
 laptop, kernel/mind/net/host_server.h) serves one TCP port; ``kilo --host
 <ip[:port]>`` talks to it through ``HostLink``. The messages and framing are
-in protocol/spec.toml ``[host]`` and ``[[host_messages]]``; the dataclasses
+in protocol/wire.toml ``[host]`` and ``[[host_messages]]``; the dataclasses
 (``P.HostStatus``, ...) and the framing (``C.build_host_frame``,
-``C.HostStreamDecoder``) are generated and vendored like the body link's.
+``C.HostStreamDecoder``) are generated like the body link's.
 
     hl = HostLink.connect("169.254.75.73")      # port 5300 unless given; this laptop's key (kilo.hostkey)
     st = hl.status()                            # P.HostStatus

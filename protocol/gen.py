@@ -1,31 +1,37 @@
 #!/usr/bin/env python3
-"""Generate the Kilo protocol bindings from protocol/spec.toml.
+"""Generate everything the code reads of the spec (protocol/py/kilo_spec.py: its files, loaded as one).
 
-Outputs (all committed):
-  protocol/gen/kilo_protocol.h    C99/C++ header: ids, enums, packed structs, constants
-  protocol/gen/kilo_names.h       C99/C++ header: message and enum value names (the mind's only)
-  protocol/gen/kilo_protocol.py   Python dataclasses with pack/unpack, enums, constants
-  protocol/gen/kilo_streams.h     the stages the mind runs: their calls and budgets (the mind's only)
-  protocol/gen/kilo_streams.py    the table of streams: sources, stages, filters, byte rates (the laptop's)
-  docs/how-it-works.md            the account of streams, between its two marks
-  protocol/vectors/frames.json    framed test vectors (cases in vector_cases.py)
-  protocol/vectors/cobs.json      COBS-only vectors
-  protocol/vectors/host_frames.json  the laptop channel's frames (spec [host_messages])
+Nothing generated is committed. Every build and every import of kilo.protocol calls this one entry point first
+(`python3 protocol/gen.py`, or generate()), which writes only what changed: so a change to a source reaches every
+consumer, make rebuilds what includes it, and nothing stale is used. When the sources and the outputs are as it
+left them it only reads them (protocol/build/generated.json).
+
+  protocol/c/kilo_protocol.h      C99/C++: ids, enums, packed structs, the model's and the loops' numbers as macros
+  protocol/c/kilo_model.h         C++: every number of model.toml and learned.toml as a field of one struct
+  protocol/c/kilo_names.h         C99/C++: message and enum value names (the mind's only)
+  protocol/c/kilo_streams.h       C++: the stages the mind runs, their calls and budgets (the mind's only)
+  protocol/py/kilo_protocol.py    Python: dataclasses with pack/unpack, enums, constants, the numbers
+  protocol/py/kilo_streams.py     Python: the table of streams
+  protocol/vectors/frames.json, cobs.json, host_frames.json  test vectors (cases in vector_cases.py)
+
+body/src/proto and kernel/mind/proto are links to protocol/c; the package kilo.protocol has protocol/py on its path.
 
 Usage:
-  python3 protocol/gen.py           regenerate in place
-  python3 protocol/gen.py --check   exit 1 if any committed output is stale
+  python3 protocol/gen.py           what is above, where it changed
   python3 protocol/gen.py --frozen DIR
                                     DIR/kilo_protocol.h and DIR/kilo_protocol.py from the spec with the
                                     frozen model (protocol/frozen_model.toml) for [model]: the tests' body
-                                    (not committed; kernel/host/Makefile and protocol/frozen.py make them)
+                                    (kernel/host/Makefile and protocol/frozen.py make them)
 
 Standard library only (Python 3.11+ for tomllib). Output is deterministic.
 """
 from __future__ import annotations
 
 import argparse
+import fcntl
+import hashlib
 import json
+import os
 import re
 import sys
 import tomllib
@@ -33,18 +39,33 @@ import types
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
-SPEC = HERE / "spec.toml"
+
+
+def _load_file_module(name: str, path: Path) -> types.ModuleType:
+    import importlib.util
+    spec = importlib.util.spec_from_file_location(name, path)
+    mod = importlib.util.module_from_spec(spec)
+    sys.modules[name] = mod  # dataclasses look the module up while building classes
+    try:
+        spec.loader.exec_module(mod)
+    finally:
+        del sys.modules[name]
+    return mod
+
+
+kilo_spec = _load_file_module("_kilo_gen_spec", HERE / "py" / "kilo_spec.py")
+SpecError = kilo_spec.SpecError
 FROZEN = HERE / "frozen_model.toml"
-OUT_H = HERE / "gen" / "kilo_protocol.h"
-OUT_NAMES = HERE / "gen" / "kilo_names.h"
-OUT_PY = HERE / "gen" / "kilo_protocol.py"
-OUT_STREAMS_H = HERE / "gen" / "kilo_streams.h"
-OUT_STREAMS_PY = HERE / "gen" / "kilo_streams.py"
-OUT_DOC = HERE.parent / "docs" / "how-it-works.md"
-DOC_BEGIN, DOC_END = "<!-- the account of streams: protocol/gen.py -->", "<!-- end of the account -->"
+OUT_H = HERE / "c" / "kilo_protocol.h"
+OUT_MODEL_H = HERE / "c" / "kilo_model.h"
+OUT_NAMES = HERE / "c" / "kilo_names.h"
+OUT_STREAMS_H = HERE / "c" / "kilo_streams.h"
+OUT_PY = HERE / "py" / "kilo_protocol.py"
+OUT_STREAMS_PY = HERE / "py" / "kilo_streams.py"
 OUT_FRAMES = HERE / "vectors" / "frames.json"
 OUT_COBS = HERE / "vectors" / "cobs.json"
 OUT_HOST = HERE / "vectors" / "host_frames.json"
+STAMP = HERE / "build" / "generated.json"
 
 SCALARS = {
     # name: (size, signed, struct char, C type)
@@ -61,15 +82,11 @@ C_KEYWORDS = {"default", "int", "char", "short", "long", "signed", "unsigned",
               "const", "volatile", "register", "auto", "extern", "typedef",
               "void", "float", "double", "sizeof", "inline", "restrict",
               "class", "new", "delete", "this", "template", "bool", "true", "false"}
-HEADER_NOTE = "GENERATED by protocol/gen.py from protocol/spec.toml. Do not edit."
+HEADER_NOTE = "GENERATED by protocol/gen.py from the spec (its files: protocol/py/kilo_spec.py). Do not edit."
 
 
 # The kinds of failure on a low pack ([battery.bounds], kilo.logs.lowpack).
 BATTERY_FAILURE_KINDS = ("board_limp", "board_restart", "pi_undervoltage", "pi_restart", "servo_gave_way")
-
-
-class SpecError(Exception):
-    pass
 
 
 # ---------------------------------------------------------------------------
@@ -83,29 +100,27 @@ def c_ident(name: str) -> str:
     return name + "_" if name in C_KEYWORDS else name
 
 
-def load_spec(path: Path = SPEC) -> dict:
-    with open(path, "rb") as f:
-        spec = tomllib.load(f)
+def load_spec() -> dict:
+    return whole(kilo_spec.load())
+
+
+def whole(spec: dict) -> dict:
+    """The spec as the renderers read it: [enums.stage] made from the stages, and validated."""
     stage_enum(spec)
     validate(spec)
     return spec
 
 
-def frozen_spec(path: Path = SPEC, frozen: Path = FROZEN) -> dict:
+def frozen_spec() -> dict:
     """The spec with the frozen model's numbers (protocol/frozen_model.toml) for [model]'s; [model.about]
     stays the live one's. Validated as the live spec is: a key missing from the frozen model, or one the
     live model no longer has, is refused."""
-    with open(path, "rb") as f:
-        spec = tomllib.load(f)
-    with open(frozen, "rb") as f:
-        md = tomllib.load(f)["model"]
-    spec["model"] = {**md, "about": spec["model"]["about"]}
-    stage_enum(spec)
+    spec = kilo_spec.load()
+    spec["model"] = {**tomllib.loads(FROZEN.read_text())["model"], "about": spec["model"]["about"]}
     try:
-        validate(spec)
+        return whole(spec)
     except SpecError as e:
-        raise SpecError(f"{frozen.name}: {e} (its keys must be the live [model]'s)") from None
-    return spec
+        raise SpecError(f"{FROZEN.name}: {e} (its keys must be the live [model]'s)") from None
 
 
 def struct_size(spec: dict, sname: str) -> int:
@@ -352,7 +367,7 @@ def validate_host(spec: dict) -> None:
 # ---- the table of streams -------------------------------------------------------------------
 
 STREAM_KEYS = {"kind", "from", "of", "rec", "msg", "field", "hz", "card", "network", "repository", "gives_way",
-               "mind", "laptop", "gap", "slot", "every", "bytes"}
+               "mind", "laptop", "slot", "every", "bytes"}
 STAGE_KEYS = {"code", "doc", "id", "fn", "budget_us", "lossless"}
 SINKS = ("card", "network", "repository")
 
@@ -405,8 +420,6 @@ def validate_streams(spec: dict) -> None:
             raise SpecError(f"stream {n}: the filter EVERY names its period, a number of [host]")
         if "every" in r and abs(r["hz"] * spec["host"][r["every"]] - 1) > 1e-9:
             raise SpecError(f"stream {n}: hz is one in host.{r['every']}")
-        if not r.get("mind") and not r.get("laptop") and not r.get("gap"):
-            raise SpecError(f"stream {n}: nothing reads it: say so in `gap`")
         if r["rec"] not in spec["enums"]["walk_record"]:
             raise SpecError(f"stream {n}: no record kind {r['rec']!r}")
         if (r["rec"] in ("RX", "TX")) != ("msg" in r):
@@ -483,7 +496,7 @@ def gen_streams_h(spec: dict) -> str:
 
 
 def gen_streams_py(spec: dict) -> str:
-    L = [f"# {HEADER_NOTE}", '"""The table of streams (protocol/spec.toml [streams], [stages], [stream_sources])."""',
+    L = [f"# {HEADER_NOTE}", '"""The table of streams (protocol/streams.toml)."""',
          "from __future__ import annotations", "", "from dataclasses import dataclass", "", "",
          "@dataclass(frozen=True)", "class Stream:", "    name: str", "    kind: str",
          "    source: str               # a row of SOURCES, or the stage of STAGES that makes it",
@@ -495,7 +508,7 @@ def gen_streams_py(spec: dict) -> str:
          "    repository: str",
          "    every: str                # EVERY's period: the number of [host]",
          "    gives_way: int            # when there is no room: 1 first; 0 never", "    mind: tuple[str, ...]",
-         "    laptop: tuple[str, ...]", "    gap: str", "", "", "@dataclass(frozen=True)", "class Stage:",
+         "    laptop: tuple[str, ...]", "", "", "@dataclass(frozen=True)", "class Stage:",
          "    name: str", "    code: str", "    doc: str",
          "    budget_us: int            # 0: not in the mechanism, no budget and no timing", "", "",
          "SOURCES: dict[str, str] = {"]
@@ -515,33 +528,9 @@ def gen_streams_py(spec: dict) -> str:
           f"{r.get('msg', '')!r}, {r.get('field', '')!r}, {r['hz']!r}, {stream_bytes(spec, n)}, "
           f"{r.get('card', 'ALL')!r}, {r.get('network', 'ALL')!r}, {r.get('repository', 'ALL')!r}, "
           f"{r.get('every', '')!r}, {r.get('gives_way', 0)}, {tuple(r.get('mind', ()))!r}, "
-          f"{tuple(r.get('laptop', ()))!r}, {r.get('gap', '')!r}),")
+          f"{tuple(r.get('laptop', ()))!r}),")
     w(")}")
     return "\n".join(L) + "\n"
-
-
-def gen_streams_doc(spec: dict, doc: str) -> str:
-    """docs/how-it-works.md with the account of streams between its two marks."""
-    if doc.count(DOC_BEGIN) != 1 or doc.count(DOC_END) != 1:
-        raise SpecError(f"{OUT_DOC.name}: the account of streams goes between one {DOC_BEGIN} and one {DOC_END}")
-    L = ["", "| Stream | Kind | From | Recorded as | A second | Sinks | Read by the mind | Read on the laptop | What is wrong with it |",
-         "|---|---|---|---|---|---|---|---|---|"]
-    for n, r in spec["streams"].items():
-        where = r["rec"] + (f" {r['msg']}" if "msg" in r else "") + (f".{r['field']}" if "field" in r else "")
-        made = f"`{r['from']}` of " + ", ".join(r["of"]) if "of" in r else r["from"]
-        by = {}
-        for k in SINKS:
-            by.setdefault(r.get(k, "ALL"), []).append(k)
-        sinks = "all" if list(by) == ["ALL"] else "; ".join(f"{', '.join(v)}: {k.lower()}" for k, v in by.items())
-        short = lambda ps, cut: ", ".join(p.removeprefix(cut) for p in ps) or "-"
-        L.append(f"| {n} | {r['kind']} | {made} | {where} | {r['hz'] or 'on change'} | {sinks} "
-                 f"| {short(r.get('mind', []), 'mind/')} | {short(r.get('laptop', []), '')} | {r.get('gap', '')} |")
-    rate = {n: r["hz"] * stream_bytes(spec, n) for n, r in spec["streams"].items() if r.get("card", "ALL") in ("ALL", "EVERY")}
-    pictures = sum(v for n, v in rate.items() if spec["streams"][n].get("gives_way"))
-    L += ["", f"The streams with a rate of their own come to {sum(rate.values()) / 1000:.0f} KB a second on the card, "
-              f"{pictures / 1000:.0f} of them pictures (`mind/kilo/streams.py` works it out from the table).", ""]
-    a, rest = doc.split(DOC_BEGIN)
-    return a + DOC_BEGIN + "\n".join(L) + "\n" + DOC_END + rest.split(DOC_END)[1]
 
 
 def field_range(spec: dict, msg: str, name: str) -> tuple[int, int]:
@@ -730,7 +719,7 @@ def validate_shared(spec: dict) -> None:
             raise SpecError(f"battery.pack.moves.{name}: its plays from boot {e['first_boot']}, before the pack "
                             f"(since_boot {pack['since_boot']}): a new pack empties moves")
     md = spec["model"]
-    if set(md) != MODEL_KEYS | set(MODEL_TABLES) | {"about"}:
+    if set(md) != set(MODEL_KEYS) | set(MODEL_TABLES) | {"about"}:
         raise SpecError("model: unexpected or missing keys")
     for t, keys in MODEL_TABLES.items():
         if set(md[t]) != set(keys):
@@ -772,8 +761,9 @@ def a16(deg: float) -> int:
     v = abs(deg) * 16
     return int(v + 0.5) * (1 if deg >= 0 else -1)
 
-MODEL_KEYS = {"foot_r_mm", "reach_frac", "knee_max_deg", "stand_com_x_mm", "body_mass", "battery_mass", "pi_mass",
-              "upper_leg_g", "upper_leg_at", "lower_leg_g", "lower_leg_at", "servo_lag_ms", "servo_tau_ms"}
+# [model]'s numbers in the order they are emitted (their two files give none).
+MODEL_KEYS = ("foot_r_mm", "reach_frac", "knee_max_deg", "stand_com_x_mm", "body_mass", "battery_mass", "pi_mass",
+              "upper_leg_g", "upper_leg_at", "lower_leg_g", "lower_leg_at", "servo_lag_ms", "servo_tau_ms")
 # [model.<table>]: key -> 0 for a number, n for a list of n numbers. [model.about] has [what, unit, source]
 # for every number (Python only).
 MODEL_TABLES = {
@@ -807,11 +797,10 @@ MODEL_TABLES = {
 
 
 def model_flat(md: dict) -> list[tuple[str, object]]:
-    """[model]'s numbers as (NAME, value) in the spec's order: the top-level keys, then TABLE_KEY for
-    each table of MODEL_TABLES."""
-    out = [(k.upper(), v) for k, v in md.items() if k in MODEL_KEYS]
-    for t in MODEL_TABLES:
-        out += [(f"{t}_{k}".upper(), v) for k, v in md[t].items()]
+    """[model]'s numbers as (NAME, value): MODEL_KEYS, then TABLE_KEY for each table of MODEL_TABLES."""
+    out = [(k.upper(), md[k]) for k in MODEL_KEYS]
+    for t, keys in MODEL_TABLES.items():
+        out += [(f"{t}_{k}".upper(), md[t][k]) for k in keys]
     return out
 
 
@@ -1215,7 +1204,7 @@ def gen_c_shared(spec: dict, w) -> None:
             w(f"#define KILO_{table.upper()}_{k.upper()} {v}")
     w("/* The alive layer: a standing idle move keeps every leg servo at or under this load (kg cm; chosen). */")
     w(f"#define KILO_ALIVE_STAND_LOAD_KGCM {spec['alive']['stand_load_kgcm']}")
-    w("/* The mind's motion loops: what each number is and its unit, spec [loops.*]. */")
+    w("/* The mind's loops and beliefs: what each number is and its unit, spec [loops.*]. */")
     for k, v in loops_flat(spec):
         if isinstance(v, list):
             w(f"#define KILO_LOOP_{k}_INIT {{{', '.join(num(x) for x in v)}}}")
@@ -1367,11 +1356,71 @@ def gen_c_host(spec: dict, w) -> None:
 
 
 # ---------------------------------------------------------------------------
+# The model's numbers as a struct
+
+def gen_model_h(spec: dict) -> str:
+    """kilo_model.h: every number of model.toml and learned.toml as a field of one struct whose defaults are the
+    spec's, a struct per table, a row of an array of tables under its name; and each(f), which hands f the
+    spec's key and the field of every one. Code handed a Numbers can be run on other numbers (the laptop over a
+    recording); code that reads a macro of kilo_protocol.h cannot."""
+    rows = lambda table, fields: {r["name"].lower(): {k: r[k] for k in fields if k in r} for r in spec[table]}
+    md = spec["model"]
+    tables: dict = {
+        "params": {n: p["default"] for n, p in ((p["name"].lower(), p) for p in spec["params"])},
+        "postures": rows("postures", ("angles", "pitch_deg", "roll_deg")),
+        "joints": rows("joints", ("lo", "hi")),
+        **{t: spec[t] for t in ("gait", "balance", "body_pose", "fall", "reflex", "head", "alive", "loops", "designs",
+                                "board_battery", "battery")},
+        "model": {**{k: md[k] for k in MODEL_KEYS}, **{t: {k: md[t][k] for k in keys} for t, keys in MODEL_TABLES.items()}}}
+    # a number of [model] is the planner's real; elsewhere an integer is an integer
+    fields: list[str] = []
+    calls: list[str] = []
+
+    def lit(v: object, real: bool) -> str:
+        if isinstance(v, bool):
+            return "true" if v else "false"
+        return f"(Real){v!r}" if real else str(v)
+
+    def table(d: dict, key: str, path: str, depth: int) -> None:
+        pad = "  " * depth
+        for k, v in d.items():
+            name, at, full = c_ident(k), f"{path}{c_ident(k)}", f"{key}{k}"
+            if isinstance(v, dict):
+                fields.append(f"{pad}struct {camel(k)} {{")
+                table(v, full + ".", at + ".", depth + 1)
+                fields.append(f"{pad}}} {name};")
+                continue
+            flat = [x for r in v for x in (r if isinstance(r, list) else [r])] if isinstance(v, list) else [v]
+            if any(isinstance(x, str) for x in flat):
+                continue  # a name, not a number (battery.floor_from, a bound's failed_move)
+            real = key.startswith("model.") or any(isinstance(x, float) for x in flat)
+            ctype = "Real" if real else "bool" if all(isinstance(x, bool) for x in flat) else "int32_t"
+            if not isinstance(v, list):
+                fields.append(f"{pad}{ctype} {name} = {lit(v, real)};")
+            elif isinstance(v[0], list):
+                fields.append(f"{pad}{ctype} {name}[{len(v)}][{len(v[0])}] = {{"
+                              + ", ".join("{" + ", ".join(lit(x, real) for x in r) + "}" for r in v) + "};")
+            else:
+                fields.append(f"{pad}{ctype} {name}[{len(v)}] = {{{', '.join(lit(x, real) for x in v)}}};")
+            calls.append(f'    f("{full}", {at});')
+
+    table(tables, "", "", 1)
+    return "\n".join([
+        f"// {HEADER_NOTE}", "//",
+        "// Every number of the model of Kilo (protocol/model.toml, protocol/learned.toml) as a field of one struct,",
+        "// a struct per table; the defaults are the spec's. What each is, its unit and its source: those files.",
+        "#ifndef KILO_MODEL_H", "#define KILO_MODEL_H", "#include <stdint.h>", "", "namespace kilo {", "",
+        "// Real: the planner's (planner/fmath.h), float on Kilo.", "template <class Real>", "struct Numbers {", *fields, "",
+        "  // Every number: f(the spec's key, the field), an array as one field.", "  template <class F>",
+        "  constexpr void each(F&& f) {", *calls, "  }", "};", "", "}  // namespace kilo", "", "#endif", ""])
+
+
+# ---------------------------------------------------------------------------
 # C names (the mind's only)
 
 def gen_names(spec: dict) -> str:
     """kilo_names.h: the printable name of every message and enum value, for
-    the mind's log lines. A separate header that only the mind vendors: the
+    the mind's log lines. A separate header that only the mind includes: the
     body has no flash for the strings."""
     L = []
     w = L.append
@@ -1379,7 +1428,7 @@ def gen_names(spec: dict) -> str:
     w(" *")
     w(" * Printable names of the spec's messages and enum values (as the spec writes")
     w(" * them), for the mind's log lines; \"?\" for a value the spec does not name.")
-    w(" * Not for the body (protocol/vendor.py copies it to the mind only). */")
+    w(" * Not for the body (only the mind includes it). */")
     w("#ifndef KILO_NAMES_H")
     w("#define KILO_NAMES_H")
     w("")
@@ -1929,7 +1978,7 @@ def gen_py_shared(spec: dict, w) -> None:
             w(f"{table.upper()}_{k.upper()} = {v}")
     w("# The alive layer: a standing idle move keeps every leg servo at or under this load (kg cm; chosen).")
     w(f"ALIVE_STAND_LOAD_KGCM = {spec['alive']['stand_load_kgcm']}")
-    w("# The mind's motion loops: what each number is and its unit, spec [loops.*].")
+    w("# The mind's loops and beliefs: what each number is and its unit, spec [loops.*].")
     for k, v in loops_flat(spec):
         w(f"LOOP_{k} = {tuple(v) if isinstance(v, list) else v!r}")
     w("# Each move's design number by its name (spec [designs]).")
@@ -1962,8 +2011,8 @@ def gen_py_shared(spec: dict, w) -> None:
             w("# inertia box, sensor and travel; MODEL_ABOUT: key -> (what, unit, source).")
         w(f"MODEL_{k} = {tuple(v)!r}" if isinstance(v, list) else f"MODEL_{k} = {v!r}")
     w("MODEL_ABOUT: dict[str, tuple[str, str, str]] = {")
-    for k, v in md["about"].items():
-        w(f"    {k!r}: {tuple(v)!r},")
+    for k in [*MODEL_KEYS, *(f"{t}.{k}" for t, keys in MODEL_TABLES.items() for k in keys)]:
+        w(f"    {k!r}: {tuple(md['about'][k])!r},")
     w("}")
     w("")
     w("")
@@ -1971,18 +2020,6 @@ def gen_py_shared(spec: dict, w) -> None:
 
 # ---------------------------------------------------------------------------
 # Vectors
-
-def _load_file_module(name: str, path: Path) -> types.ModuleType:
-    import importlib.util
-    spec = importlib.util.spec_from_file_location(name, path)
-    mod = importlib.util.module_from_spec(spec)
-    sys.modules[name] = mod  # dataclasses look the module up while building classes
-    try:
-        spec.loader.exec_module(mod)
-    finally:
-        del sys.modules[name]
-    return mod
-
 
 def gen_vectors(py_src: str) -> tuple[str, str, str]:
     """Build vectors with the freshly generated bindings and the Python codec.
@@ -2008,44 +2045,78 @@ def gen_vectors(py_src: str) -> tuple[str, str, str]:
 # ---------------------------------------------------------------------------
 
 def render() -> dict[Path, str]:
+    """Every output's text."""
     spec = load_spec()
-    h = gen_c(spec)
     py = gen_py(spec)
     frames, cobs, host = gen_vectors(py)
-    doc = gen_streams_doc(spec, OUT_DOC.read_text())
-    return {OUT_STREAMS_H: gen_streams_h(spec), OUT_STREAMS_PY: gen_streams_py(spec), OUT_DOC: doc, OUT_H: h, OUT_NAMES: gen_names(spec), OUT_PY: py, OUT_FRAMES: frames, OUT_COBS: cobs, OUT_HOST: host}
+    return {OUT_H: gen_c(spec), OUT_MODEL_H: gen_model_h(spec), OUT_NAMES: gen_names(spec), OUT_STREAMS_H: gen_streams_h(spec),
+            OUT_PY: py, OUT_STREAMS_PY: gen_streams_py(spec), OUT_FRAMES: frames, OUT_COBS: cobs, OUT_HOST: host}
+
+
+def _digest(data: bytes) -> str:
+    return hashlib.sha256(data).hexdigest()
+
+
+def _sources() -> str:
+    """One digest of all the outputs are made of: the spec's files and the code that renders them."""
+    code = [Path(__file__).resolve(), HERE / "vector_cases.py", HERE / "py" / "kilo_spec.py",
+            HERE / "py" / "kilo_link_codec.py"]
+    return _digest("".join(_digest(p.read_bytes()) for p in [*kilo_spec.paths(), *code]).encode())
+
+
+def _is_current(sources: str) -> bool:
+    """The last generation was from these sources, and what it wrote is still there as it wrote it."""
+    try:
+        stamp = json.loads(STAMP.read_text())
+        return stamp["sources"] == sources and all(
+            _digest((HERE / name).read_bytes()) == d for name, d in stamp["outputs"].items())
+    except (OSError, ValueError, KeyError):
+        return False
+
+
+def _write_changed(path: Path, text: str) -> bool:
+    """The text into the file, whole or not at all; an unchanged file is not touched (make goes by its time)."""
+    if path.exists() and path.read_text() == text:
+        return False
+    path.parent.mkdir(parents=True, exist_ok=True)
+    tmp = path.with_name(f"{path.name}.{os.getpid()}.tmp")
+    tmp.write_text(text)
+    os.replace(tmp, path)
+    return True
+
+
+def generate() -> list[Path]:
+    """Bring every output up to date with the sources; what it wrote. Safe from several processes at once."""
+    if _is_current(_sources()):
+        return []
+    STAMP.parent.mkdir(parents=True, exist_ok=True)
+    with open(STAMP.with_suffix(".lock"), "w") as lock:
+        fcntl.flock(lock, fcntl.LOCK_EX)
+        sources = _sources()  # read again: another process may have generated while this one waited
+        if _is_current(sources):
+            return []
+        outputs = render()
+        wrote = [p for p, text in outputs.items() if _write_changed(p, text)]
+        _write_changed(STAMP, json.dumps({"sources": sources, "outputs": {
+            str(p.relative_to(HERE)): _digest(text.encode()) for p, text in outputs.items()}}, indent=1) + "\n")
+    return wrote
 
 
 def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    ap.add_argument("--check", action="store_true", help="fail if outputs are stale")
     ap.add_argument("--frozen", metavar="DIR", help="write the frozen model's protocol (the tests') into DIR")
     args = ap.parse_args(argv)
-    if args.frozen:
-        spec = frozen_spec()
-        out = Path(args.frozen)
-        out.mkdir(parents=True, exist_ok=True)
-        for name, text in (("kilo_protocol.h", gen_c(spec)), ("kilo_protocol.py", gen_py(spec))):
-            if not (out / name).exists() or (out / name).read_text() != text:
-                (out / name).write_text(text)
-        return 0
-    outputs = render()
-    stale = []
-    for path, text in outputs.items():
-        old = path.read_text() if path.exists() else None
-        if old != text:
-            stale.append(path)
-            if not args.check:
-                path.parent.mkdir(parents=True, exist_ok=True)
-                path.write_text(text)
-    rel = [str(p.relative_to(HERE.parent)) for p in stale]
-    if args.check:
-        if stale:
-            print("stale generated files (run python3 protocol/gen.py):", *rel, sep="\n  ")
-            return 1
-        print("generated files are up to date")
-        return 0
-    print("wrote:" if rel else "no changes", *rel, sep="\n  " if rel else "")
+    try:
+        if args.frozen:
+            spec, out = frozen_spec(), Path(args.frozen)
+            for name, text in ((OUT_H.name, gen_c(spec)), (OUT_PY.name, gen_py(spec))):
+                _write_changed(out / name, text)
+        else:
+            for p in generate():
+                print(f"generated {p.relative_to(HERE.parent)}", file=sys.stderr)
+    except SpecError as e:
+        print(f"protocol/gen.py: {e}", file=sys.stderr)
+        return 1
     return 0
 
 

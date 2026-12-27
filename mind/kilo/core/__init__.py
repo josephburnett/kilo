@@ -79,7 +79,7 @@ def lib() -> C.CDLL:
     so.kc_head_clear.restype = f
     so.kc_state_name.restype = so.kc_asked_name.restype = C.c_char_p
     for name, args in {
-            "kc_walk_error": [p, i, p], "kc_percepts": [p, i, p, i], "kc_states": [p, p, i, p],
+            "kc_walk_error": [p, i, p], "kc_percepts": [p, p, i, p, i], "kc_states": [p, p, i, p],
             "kc_classify": [p, i, i, i, i, p], "kc_measure_script": [p, p, p, i, i, p, i],
             "kc_walk_new": [p, p, p, p], "kc_walk_free": [p], "kc_walk_speed": [p, f], "kc_walk_steer": [p, f],
             "kc_walk_dir": [p, i], "kc_walk_gait": [p, i], "kc_walk_stop": [p], "kc_walk_halt": [p],

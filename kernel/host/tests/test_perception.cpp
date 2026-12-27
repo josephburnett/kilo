@@ -1,14 +1,15 @@
 // Perception: the ultrasonic's and the IMU's detectors on made-up traces of a quiet robot (attitude +-0.3 deg
 // and gyro +-2 deg/s at 25 Hz, ranges +-5 mm at 12.5 Hz) that is approached, tilted, tapped, stroked, lifted
-// and bumped: which events come, when, and what state is left. Then the flag view (Percepts) and the derived
-// values of link/body_state.
+// and bumped: which events come, when, and what state is left. The one range and the one stillness are fed with
+// them, as the mind feeds them. Then the flag view (Percepts), the stillness and the range by hand.
 #include <cmath>
 #include <cstdio>
 #include <functional>
 #include <string>
 #include <vector>
-#include "link/body_state.h"
 #include "perception/percepts.h"
+#include "perception/range.h"
+#include "perception/stillness.h"
 #include "tests/check.h"
 #include "util/seeded_random.h"
 
@@ -42,6 +43,22 @@ bool are(const Events& ev, std::vector<Percept> want) {
 
 void take(Events& out, const PerceptEvents& e) { out.insert(out.end(), e.e, e.e + e.n); }
 
+const planner::BodyModel& model() {
+  static const planner::BodyModel m;
+  return m;
+}
+
+// The stillness fed an attitude sample, as its TELEMETRY.
+void feed_still(Stillness& still, const ImuSample& s) {
+  kilo_telemetry_t m = {};
+  m.pitch = (int16_t)std::lround(s.pitch * 16);
+  m.roll = (int16_t)std::lround(s.roll * 16);
+  m.rate_pitch = (int16_t)std::lround(s.rates[0] * 16);
+  m.rate_roll = (int16_t)std::lround(s.rates[1] * 16);
+  m.rate_yaw = (int16_t)std::lround(s.rates[2] * 16);
+  still.on_telemetry((uint64_t)std::llround(s.t * 1e6), m);
+}
+
 // ---- the ultrasonic ----------------------------------------------------------------------------
 
 struct Ranges {
@@ -60,11 +77,18 @@ struct Ranges {
   }
 };
 
-Events feed(UltrasonicDetector& det, const std::vector<double>& d) {
+// The detector on the one range.
+struct Us : UltrasonicDetector {
+  Range range;
+};
+
+Events feed(Us& det, const std::vector<double>& d) {
   Events out;
   for (size_t i = 0; i < d.size(); i++) {
     PerceptEvents e;
-    det.feed((double)i * kUsDt, d[i] != kNoEcho, d[i] != kNoEcho ? d[i] : 0, e);
+    const double t = (double)i * kUsDt;
+    det.range.feed(t, d[i] != kNoEcho ? (uint16_t)std::lround(d[i]) : 0, true, 0);
+    static_cast<UltrasonicDetector&>(det).feed(t, det.range, e);
     take(out, e);
   }
   return out;
@@ -73,14 +97,14 @@ Events feed(UltrasonicDetector& det, const std::vector<double>& d) {
 void test_ranges() {
   for (double base : {800.0, 300.0, 1500.0}) {  // nothing moves
     Ranges r(1);
-    UltrasonicDetector det;
+    Us det;
     CHECK(feed(det, r.hold(base, 400).d).empty() && !det.approaching() && !det.near());
-    CHECK(std::fabs(det.approach_mm_s()) < 60 && std::fabs(det.distance_mm() - base) < 5);
+    CHECK(std::fabs(det.range.mm() - base) < 5);
   }
   {  // a hand comes at 400 mm/s, stays, and is withdrawn
     Ranges r(2);
     r.hold(1200, 30).to(1200, 100, 400).hold(100, 20).hold(800, 20);
-    UltrasonicDetector det;
+    Us det;
     Events ev = feed(det, r.d);
     CHECK(are(ev, {Percept::Approaching, Percept::Near, Percept::Clear}));
     CHECK(ev[0].t < 30 * kUsDt + 1.0 && ev[0].has_b && ev[0].b > 250 && ev[0].b < 550);  // the speed
@@ -88,12 +112,12 @@ void test_ranges() {
   }
   {  // slowly (50 mm/s): no approach
     Ranges r(3);
-    UltrasonicDetector det;
+    Us det;
     CHECK(count(feed(det, r.to(1000, 400, 50).d), Percept::Approaching) == 0);
   }
   {  // somebody steps across: a jump, not an approach
     Ranges r(4);
-    UltrasonicDetector det;
+    Us det;
     Events ev = feed(det, r.hold(2000, 30).hold(500, 8).hold(2000, 30).d);
     CHECK(count(ev, Percept::Approaching) == 0 && count(ev, Percept::Near) == 0);
   }
@@ -101,36 +125,27 @@ void test_ranges() {
     Ranges r(5);
     r.hold(700, 200);
     for (int i = 0; i < 200; i++) r.d[i] = i % 17 == 0 ? kNoEcho : i % 23 == 0 ? 60 : r.d[i];
-    UltrasonicDetector det;
+    Us det;
     CHECK(feed(det, r.d).empty());
   }
   {  // dropouts while near: near holds until a second without any echo
     std::vector<double> d(10, 100.0);
     d.insert(d.end(), {kNoEcho, 100, kNoEcho, kNoEcho, 100});
     d.insert(d.end(), 20, kNoEcho);
-    UltrasonicDetector det;
+    Us det;
     Events ev = feed(det, d);
     CHECK(are(ev, {Percept::Near, Percept::Clear}));
     CHECK(ev[1].no_echo && !ev[1].has_a && ev[1].t - 14 * kUsDt >= 1.0 - 1e-9 && ev[1].t - 14 * kUsDt < 1.2);
   }
   {  // between near's two thresholds: no chatter
     Ranges r(6);
-    UltrasonicDetector det;
+    Us det;
     CHECK(are(feed(det, r.hold(120, 10).hold(175, 100).d), {Percept::Near}) && det.near());
-  }
-  {  // other thresholds
-    UltrasonicConfig cfg;
-    cfg.near_mm = 300;
-    cfg.near_exit_mm = 350;
-    UltrasonicDetector det(cfg);
-    std::vector<double> d(5, 1000.0);
-    d.insert(d.end(), 5, 250.0);
-    CHECK(are(feed(det, d), {Percept::Near}));
   }
   {  // three approaches in a row: an event each, no two within the cooldown
     Ranges r(7);
     for (int k = 0; k < 3; k++) r.hold(1500, 10).to(1500, 1050, 300);
-    UltrasonicDetector det;
+    Us det;
     Events ev = feed(det, r.d);
     double last = -10;
     for (const PerceptEvent& e : ev)
@@ -170,9 +185,11 @@ struct Trace {
   }
   Events run(ImuDetector& det) const {
     Events out;
+    Stillness still(model());
     for (const ImuSample& s : rows) {
       PerceptEvents e;
-      det.feed(s, e);
+      feed_still(still, s);
+      det.feed(s, still, e);
       take(out, e);
     }
     return out;
@@ -230,6 +247,7 @@ void test_quiet_and_tilts() {
   }
   {  // one sample a second, no rates, flags or mode: tilts alone
     ImuDetector det;
+    Stillness still(model());
     Events ev;
     for (int i = 0; i < 40; i++) {
       ImuSample s = {};
@@ -238,7 +256,8 @@ void test_quiet_and_tilts() {
       s.roll = i >= 24 && i <= 28 ? -88 : -2.7;
       s.mode = -1;
       PerceptEvents e;
-      det.feed(s, e);
+      feed_still(still, s);
+      det.feed(s, still, e);
       take(ev, e);
     }
     CHECK(tilts(ev) == kNoseThenLeft && ev.size() == 4);
@@ -312,9 +331,18 @@ void test_percepts() {
     m.mode = KILO_MODE_IDLE;
     m.flags = KILO_TELEMETRY_FLAGS_SERVOS_POWERED | KILO_TELEMETRY_FLAGS_DIST_FRESH;
     Sample s = sample_from_telemetry(m, 1.0);
-    CHECK(s.t == 1 && s.pitch == 3 && s.roll == -2 && s.has_rates && s.rates[0] == 2 && !s.has_dist && s.dist_fresh == 1);
+    CHECK(s.t == 1 && s.pitch == 3 && s.roll == -2 && s.has_rates && s.rates[0] == 2);
   }
-  Percepts pc;
+  struct Fed : Percepts {
+    Range range;
+    Stillness still{model()};
+    const PerceptEvents& tell(const kilo_telemetry_t& m, double t) {
+      range.feed(t, m.dist_mm, (m.flags & KILO_TELEMETRY_FLAGS_DIST_FRESH) != 0, 0);
+      still.on_telemetry((uint64_t)std::llround(t * 1e6), m);
+      return update(m, t, range, still);
+    }
+  };
+  Fed pc;
   CHECK(!pc.has_t() && !pc.near() && !pc.tap() && !pc.startle());
   // a hand comes to 80 mm; the board has a new range every second TELEMETRY
   Events ev;
@@ -328,47 +356,97 @@ void test_percepts() {
     if (fresh && i > 50) d = d - 30 > 80 ? d - 30 : 80;
     m.dist_mm = (uint16_t)d;
     m.flags = (uint16_t)(KILO_TELEMETRY_FLAGS_SERVOS_POWERED | (fresh ? KILO_TELEMETRY_FLAGS_DIST_FRESH : 0));
-    take(ev, pc.update(m, i * kImuDt));
-    CHECK(pc.update(m, i * kImuDt).n == 0);  // the same TELEMETRY again adds nothing
+    take(ev, pc.tell(m, i * kImuDt));
+    CHECK(pc.update(m, i * kImuDt, pc.range, pc.still).n == 0);  // the same TELEMETRY again adds nothing
   }
   CHECK(are(ev, {Percept::Approaching, Percept::Near}) && pc.near() && !pc.clear());
-  CHECK(pc.ultrasonic().distance_mm() == 80 && pc.recent_count() == 2 && pc.recent_event(1).kind == Percept::Near);
+  CHECK(pc.range.mm() == 80 && pc.recent_count() == 2 && pc.recent_event(1).kind == Percept::Near);
   double at;
   CHECK(pc.last_event_time(Percept::Near, &at) && at == ev[1].t && !pc.last_event_time(Percept::Tap, &at));
   // a startle reads true for a second
-  Percepts st;
+  Fed st;
   m.dist_mm = 0;
   for (int i = 0; i < 120; i++) {
     m.rate_yaw = i == 60 ? 300 * 16 : 0;
     m.batt_mv = (uint16_t)(7000 + i);  // (each a TELEMETRY of its own)
-    const PerceptEvents& e = st.update(m, i * kImuDt);
+    const PerceptEvents& e = st.tell(m, i * kImuDt);
     CHECK((e.n == 1) == (i == 60));
     if (i == 60 || i == 80) CHECK(st.startle());
   }
   CHECK(!st.startle() && st.last_event_time(Percept::Startle, &at) && std::fabs(at - 60 * kImuDt) < 1e-9);
 }
 
-// ---- body_state's derived values ---------------------------------------------------------------
+// ---- the stillness and the range by hand -------------------------------------------------------
 
-void test_body_state_derived() {
-  BodyState st;
-  double v;
-  CHECK(!st.distance_mm(&v) && !st.approach_mm_s(&v));
-  kilo_telemetry_t t = {};
-  int16_t prev;
-  t.mode = KILO_MODE_IDLE;
-  t.batt_mv = 7700;
-  t.flags = KILO_TELEMETRY_FLAGS_SERVOS_POWERED;
-  const uint16_t d[6] = {500, 0, 480, 900, 440, 420};  // 0 = no echo, skipped; 900 a spike
-  for (int i = 0; i < 6; i++) {
-    t.dist_mm = d[i];
-    st.on_telemetry(t, 1000000u + i * 100000u, &prev);
-  }
-  CHECK(st.distance_mm(&v) && v == 440.0);  // median of 900, 440, 420
-  // medians 500 (t 1.0), 490 (1.2), 500 (1.3), 480 (1.4), 440 (1.5): (500 - 440) / 0.5 s
-  CHECK(st.approach_mm_s(&v) && std::fabs(v - 120.0) < 1e-9);
-  st.reset_session();
-  CHECK(!st.distance_mm(&v) && !st.approach_mm_s(&v));
+// The one stillness: each bound on its own rates, runs that break and begin again, the floor's drift, and the
+// attitude's movement over the window.
+void test_stillness() {
+  const planner::BodyModel m;
+  const int16_t rest = (int16_t)(m.fall.still_dps * 16), floor = (int16_t)kFloorStillA16, level = (int16_t)kLevelStillA16;
+  Stillness s(m);
+  CHECK(!s.still(Still::Rest) && s.for_us(Still::Rest, 1000000) == 0);
+  uint64_t t = 1000000;
+  auto feed = [&](int16_t rp, int16_t rr, int16_t ry, int16_t pitch = 0, int16_t roll = 0) {
+    kilo_telemetry_t tm{};
+    tm.rate_pitch = rp, tm.rate_roll = rr, tm.rate_yaw = ry, tm.pitch = pitch, tm.roll = roll;
+    s.on_telemetry(t += 40000, tm);
+  };
+  for (int i = 0; i < 5; i++) feed(0, 0, 0);
+  for (int k = 0; k < (int)Still::kCount; k++)
+    CHECKF(s.readings((Still)k) == 5 && s.for_us((Still)k, t) == 160000, "bound %d: %u", k, s.readings((Still)k));
+  CHECK(s.for_us(Still::Rest, t + 7000) == 167000);  // up to when it is asked
+  feed(0, 0, rest);  // turning only: neither at rest nor as on a floor; the roll and the level do not ask the yaw
+  CHECK(!s.still(Still::Rest) && !s.still(Still::Floor) && s.readings(Still::Roll) == 6 && s.readings(Still::Level) == 6);
+  CHECK(s.rate_a16() == rest);
+  feed((int16_t)-rest, 0, 0);
+  CHECK(!s.still(Still::Rest) && !s.still(Still::Level) && s.still(Still::Roll));
+  feed(0, (int16_t)-rest, 0);
+  CHECK(!s.still(Still::Roll));
+  feed((int16_t)(rest - 1), 0, 0);  // at rest, not as on a floor
+  CHECK(s.readings(Still::Rest) == 1 && s.for_us(Still::Rest, t) == 0 && !s.still(Still::Floor));
+  feed((int16_t)(floor - 1), 0, 0);
+  CHECK(s.still(Still::Floor) && (floor <= level || !s.still(Still::Level)));
+  // a slow lean, every rate small: at rest all along, and no floor's stillness once it is past the drift
+  Stillness fresh(m);
+  s = fresh;
+  int16_t step = (int16_t)(kFloorDriftA16 / 4);
+  for (int i = 0; i < 4; i++) feed(0, 0, 0, (int16_t)(i * step));
+  CHECK(s.readings(Still::Floor) == 4);
+  feed(0, 0, 0, (int16_t)(4 * step));
+  CHECK(!s.still(Still::Floor) && s.readings(Still::Rest) == 5);
+  feed(0, 0, 0, (int16_t)(4 * step));  // from where he is now
+  CHECK(s.readings(Still::Floor) == 1);
+  // how far the attitude moved, over the window only
+  s = fresh;
+  feed(0, 0, 0, 500, 0);
+  CHECK(s.moved(t, kMovedWindowUs).readings == 1 && !s.calm(t, kMovedWindowUs));  // too few to say
+  t += kMovedWindowUs;
+  for (uint32_t i = 0; i < kMovedMinReadings; i++) feed(0, 0, 0, (int16_t)(i % 2 ? 10 : -10), (int16_t)(i == 1 ? 35 : 0));
+  const Moved m1 = s.moved(t, kMovedWindowUs);
+  CHECKF(m1.readings == kMovedMinReadings && m1.a16 == 35 && m1.span_us == (kMovedMinReadings - 1) * 40000u, "moved %d",
+         (int)m1.a16);
+  CHECK(s.moved(t + 2 * kMovedWindowUs, kMovedWindowUs).readings == 0);
+  // calm: under the bound over nearly the whole of the time asked, not over a part of it nor at the bound
+  s = fresh;
+  for (int i = 0; i <= 25; i++) feed(0, 0, 0, (int16_t)(i % 2 ? kCalmA16 - 1 : 0));
+  CHECK(s.calm(t, 1000000) && !s.calm(t, 1500000));
+  feed(0, 0, 0, (int16_t)kCalmA16);
+  CHECK(!s.calm(t, 1000000));
+}
+
+// Every echo's median beside the range: lying, the floor is no range and is read here; a lone echo is not
+// enough, a missed one does not take it away, and it ages.
+void test_the_floor_under_his_nose() {
+  Range r;
+  double mm = 0;
+  r.feed(0, 57, true, -1);
+  CHECK(!r.echo(0, 2, &mm));
+  r.feed(0.08, 59, true, -1);
+  CHECK(r.echo(0.08, 2, &mm) && mm == 59 && !r.has() && r.last() == Seen::Floor);
+  r.feed(0.16, 300, true, -1);  // one stray echo
+  CHECK(r.echo(0.16, 2, &mm) && mm == 59);
+  for (int i = 3; i < 13; i++) r.feed(i * 0.08, 0, true, -1);
+  CHECK(r.echo(0.96, 2, &mm) && mm > 0 && !r.echo(3.0, 2, &mm));
 }
 
 }  // namespace
@@ -378,6 +456,7 @@ int main() {
   test_quiet_and_tilts();
   test_touches();
   test_percepts();
-  test_body_state_derived();
+  test_stillness();
+  test_the_floor_under_his_nose();
   return report("perception");
 }

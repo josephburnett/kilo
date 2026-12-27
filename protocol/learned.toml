@@ -1,0 +1,306 @@
+# The one model of Kilo, the part learned from his recordings. Tools write it, in place, keeping these comments:
+#   python -m kilo.logs refresh          [battery] below and, with --write, [model.travel] *_yaw_dps (every fetch
+#                                        ends with it)
+#   kilo model apply, kilo model fit --apply   what a self-measurement found: [model] servo_*, [model.correction],
+#                                        the tail's and the head's sign
+# and each writes [model.about]'s source of the number with it. The others are typed here from what a command
+# reports (`kilo log wall`, `kilo log learn`, `kilo model score`). A tool writes no other file of the spec.
+#
+# The rest of each table is in model.toml, never the same key. The spec's files are listed in
+# protocol/py/kilo_spec.py, which loads them as one.
+
+# ---- the battery (the rest of [battery] is in model.toml) ----
+#   move_floor_mv the floor of the move rule: cell_floor_mv, or the highest true voltage
+#                 (the board's filter undone) at which a failure of a kind in floor_from
+#                 happened ([battery.bounds]), whichever is higher. Written by
+#                 `kilo log battery --write`; no margin is added.
+# [battery.pack]  the pack in Kilo and what each move took from it.
+#   since_boot    the boot the pack went in (the card's boot count, the boot number of
+#                 every recording): a recording from an earlier boot does not count.
+#   floor_mv      the move_floor_mv the limits were written against: when the floor
+#                 moves, `--write` moves every limit by as much.
+#   moves         per move (the name the key table and the log use): limit_mv, the
+#                 battery at rest it needs; plays, how many recorded plays it rests on;
+#                 first_boot, last_boot and last_ms (the mind's clock at the start), the
+#                 first and the last of them; design, the move's design ([designs]) they
+#                 were all of. Each play that had the move's hardest part (it ran to
+#                 its end, or it played past the frame of the move's peak servo load
+#                 before it was stopped or fell) moves the limit halfway toward
+#                 move_floor_mv plus the dip measured in it, from empty; a play
+#                 stopped before that took less than the whole move and does not count,
+#                 nor does a play of another design.
+#                 An entry of a design older than the move's in [designs] is not used:
+#                 the move is unrun, and the next write starts its entry again.
+#                 Written by `kilo log battery --write RECORDINGS` (kilo.logs.battery:
+#                 how a dip is measured), which adds only plays after last_ms.
+#                 A new pack: `kilo log battery --new-pack BOOT --write`, which sets
+#                 since_boot and empties moves. A card whose count started again (a new
+#                 or emptied card) with the same pack: `--card-reset BOOT --write`.
+# [battery.bounds] what the hardware has survived and where it failed, per kind of failure
+#                 (kilo.logs.lowpack: how each shows in a recording): board_limp (the
+#                 board's CRITICAL trip), board_restart (the board started again while the
+#                 Pi ran), pi_undervoltage (the Pi's firmware flagged its supply low),
+#                 pi_restart (the Pi started again while the board kept power),
+#                 servo_gave_way (a play sagged below the model's path). survived_mv: the
+#                 lowest true voltage any recording reached with no failure of that kind
+#                 within lowpack.REACH_S of it (survived_boot: where; 0: no recording);
+#                 failed_mv: the highest true voltage at a failure of that kind (0: none
+#                 yet), with failed_boot, failed_ms (the mind's clock) and failed_move
+#                 (what played). Written by `kilo log battery --write` from the recordings
+#                 given, of any pack: the hardware's limits are not the pack's.
+[battery]
+move_floor_mv = 5000
+
+[battery.pack]
+since_boot = 36
+floor_mv = 5000
+
+[battery.pack.moves]
+butt_up = { limit_mv = 5831, plays = 1, design = 1, first_boot = 37, last_boot = 37, last_ms = 43244 }
+come_here = { limit_mv = 5862, plays = 1, design = 1, first_boot = 44, last_boot = 44, last_ms = 190740 }
+handshake = { limit_mv = 5838, plays = 1, design = 1, first_boot = 44, last_boot = 44, last_ms = 169216 }
+hi = { limit_mv = 5849, plays = 1, design = 1, first_boot = 44, last_boot = 44, last_ms = 153566 }
+kick = { limit_mv = 5278, plays = 3, design = 1, first_boot = 44, last_boot = 44, last_ms = 198845 }
+pop = { limit_mv = 5836, plays = 1, design = 1, first_boot = 44, last_boot = 44, last_ms = 214452 }
+rear_up = { limit_mv = 5306, plays = 3, design = 4, first_boot = 37, last_boot = 44, last_ms = 203043 }
+scratch = { limit_mv = 5881, plays = 1, design = 1, first_boot = 44, last_boot = 44, last_ms = 174197 }
+table = { limit_mv = 5873, plays = 1, design = 1, first_boot = 44, last_boot = 44, last_ms = 161783 }
+
+[battery.bounds]
+board_limp = { survived_mv = 6067, survived_boot = 16, failed_mv = 0, failed_boot = 0, failed_ms = 0, failed_move = "" }
+board_restart = { survived_mv = 6067, survived_boot = 16, failed_mv = 0, failed_boot = 0, failed_ms = 0, failed_move = "" }
+pi_undervoltage = { survived_mv = 6104, survived_boot = 35, failed_mv = 6152, failed_boot = 35, failed_ms = 23999, failed_move = "rear_up frame 4 (rear), 2.89 s in" }
+pi_restart = { survived_mv = 6104, survived_boot = 35, failed_mv = 0, failed_boot = 0, failed_ms = 0, failed_move = "" }
+servo_gave_way = { survived_mv = 6152, survived_boot = 35, failed_mv = 7638, failed_boot = 21, failed_ms = 82189, failed_move = "rear_up frame 6 (rise2), 3.18 s in" }
+
+# ---- the servos' response, and which way the head and the tail turn (the rest of [model] is in model.toml) ----
+#   servo_lag_ms, servo_tau_ms  fitted to the floor recordings: the
+#                   attitude follows the legs' commands as a dead time then a
+#                   first-order lag (50 + 70 ms
+#                   fits at rms 1.15 deg, the best pure delay, 140 ms, at 1.55)
+[model]
+servo_lag_ms = 50
+servo_tau_ms = 70
+
+# The tail (its other numbers: model.toml [model.tail]):
+#   sign        +1: a positive servo angle swings the tip LEFT, -1 RIGHT. NOT MEASURED, and +1 is
+#               CONTRADICTED by what was seen: sitting (SIT, tail -60) the tip lies on
+#               HIS LEFT, which is -1 (and what boot 22's roll needed). Left
+#               at +1 for now: at -1 the posture planner no longer finds REST -> STAND (the REST tail,
+#               -45, then on his lower, right side; kernel/host/tests/test_intent.cpp), which needs its own
+#               look. The rear-up keeps the tail straight back (servo 0), so it does not depend on it.
+[model.tail]
+sign = 1.0
+
+# The head (its other numbers: model.toml [model.head]):
+#   pan_sign  +1: a positive pan turns the nose LEFT, -1 right; 0: not known
+#             (the get-up then keeps the head clear either way). +1 is
+#             INFERRED, not seen: fitting the lying simulator to the
+#             recorded get-ups of the old firmware, every variant that got
+#             him up from his back as it did on Kilo (13 of 574) has it
+[model.head]
+pan_sign = 1.0
+
+# Corrections to the model above for this robot: what a self-measurement
+# finds (`kilo model apply FIT.json` writes them), or what predicts the floor
+# recordings best (`kilo model score`: the values
+# below). BodyModel adds them (com() moves by com_d*).
+# imu_*_deg are what TELEMETRY reads, for everything in the mind that predicts
+# a reading; the board does not correct its sensor (IMU_OFFSETS_SET is not
+# sent): whether the 2.3 deg is the sensor's mounting or the front legs is not
+# known yet. If the board is ever told, these go to 0 (correct it in one place).
+#   com_d*_mm          the whole robot's centre of mass, moved forward / to the
+#                      left / up (body frame). Up: 3.4, FITTED to the get-ups on
+#                      the floor: his roll
+#                      over a side hangs on it (at 0 the pop's left try of boot 20
+#                      gets him up; Kilo stalled); the standing recordings cannot
+#                      see it. Left: 0, NOT the recordings' value: they bound it
+#                      to -4..-3 (3 to 4 mm to his RIGHT) by the
+#                      predictor's verdict (its corners 3 mm about it) on every
+#                      recorded play near the edge (kilo log learn, margin): the
+#                      pee went over to his right in all three plays (refused at
+#                      0 and below, played at +1), the scratch held in all three
+#                      (refused from -2 up, played at -3 and -4), the paw wash
+#                      held (refused at -5 and below), the kick held (refused at
+#                      +3): -4 to -3. The rear-up's falls and its stand on the
+#                      trick dynamics (2.5 right, mind/tests/test_engine_rear.py)
+#                      say the same side and size. No held attitude sees it (the
+#                      rigid rest's lean on three or four feet is the feet's
+#                      geometry): the kitchen scale under the left and right
+#                      feet measures it. Not yet applied: at -3.5 the rear-up's
+#                      plan and the walks change (the kernel's tests of their
+#                      loads and joint speeds), to be taken with them
+#   sag_deg_per_kg_cm  how much every leg servo gives under load
+#   leg_dz_mm          each leg longer than commanded, LF RF RB LB (a twist t
+#                      is +t/2 on LF and RB, -t/2 on RF and LB)
+#   imu_*_deg          what TELEMETRY reads standing level (pitch nose down +,
+#                      roll right side up +)
+# Each servo's own performance, by legacy joint id 0..15 (as [model.servo] czp;
+# ids 3..7 are not driven). Nothing measured per servo yet: every servo is
+# taken as the whole robot's (servo_lag_ms, servo_tau_ms, sag_deg_per_kg_cm),
+# which is what the defaults below say.
+#   servo_lag_d_ms     this servo starts moving this much later than servo_lag_ms
+#   servo_tau_d_ms     ...and closes the gap this much slower than servo_tau_ms
+#   servo_give         it gives under load this many times sag_deg_per_kg_cm
+#                      (1 = like the others; 1.5 = half as stiff again). All 1:
+#                      the get-ups on the floor would take the left hind's (11,
+#                      15) at 1.3 to 2.1 (boot 20's pop over his left stalled 88.6
+#                      short of upright; the model, 91 with 1.9, 58 with 1), but
+#                      boot 20's rear-up rules that out (on the tripod 1.9 rolls
+#                      him 16 deg where he rolled 3.5: mind/tests/test_engine_rear.py)
+# How the body comes to rest on its feet (the virtual body's judge, kilo.measure.score):
+#   sway_*_hz, sway_*_damp  standing, the body goes to the plane of its feet as a damped
+#                      oscillator of this natural frequency and damping ratio, nose up
+#                      and down (pitch) and side to side (roll); 0 Hz: at once (not
+#                      measured yet: the self-calibration's quick lifts, kilo model fit)
+# What the rigid model does not have on the narrowest support he stands on:
+#   tripod_lean_deg    on the hind feet and the tail tip alone he stands leaned
+#                      up to this far off the model's level, to either side
+#                      (the rigid model: level). MEASURED: the rear-up's stand
+#                      (mind/tests/fixtures/rear_up_stand_2026_12_10_b28.json)
+#                      settled 1.7, 2.7 and 3.7 deg to his right in its three
+#                      plays; an older design's tripod, 1.1 and 3.0 to his left.
+#                      Why is not known (the centre of mass aside, a hind servo
+#                      softer or its zero off: docs/known-gaps-worklist.md,
+#                      "Centre of mass to the side"). The servo load counts it
+#                      (engine/rest.h leg_load): each hind foot carries what it
+#                      does with his centre of mass leaned that far toward it,
+#                      and the rear-up's stand keeps its hind joints room for the
+#                      board's balance to take that lean back (engine/rear.h).
+[model.correction]
+com_dx_mm = -3.0
+com_dy_mm = 0.0
+com_dz_mm = 3.4
+sag_deg_per_kg_cm = 4.0
+leg_dz_mm = [0.17, -0.17, 0.17, -0.17]
+imu_pitch_deg = 2.3
+imu_roll_deg = 0.5
+servo_lag_d_ms = [0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0]
+servo_tau_d_ms = [0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0]
+servo_give = [1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0]
+sway_pitch_hz = 0.0
+sway_pitch_damp = 1.0
+sway_roll_hz = 0.0
+sway_roll_damp = 1.0
+tripod_lean_deg = 3.7
+
+# How far the body really goes for the plan's push: the share of the support
+# feet's travel under the hips (POSE, tick by tick) that the body goes over
+# the floor, by gait (the walker's odometry; nothing drives by it). `kilo log
+# wall FILE.krec` measures it on a walk toward a wall, and `kilo log learn`
+# (kilo.logs.walks) lists every such walk. The walk: 0.76, the mean of three
+# of the step clock's walks at 58 mm/s over 560 to 1690 mm (0.806, 0.779,
+# 0.687; sd 0.06). The trot and the crawl: no clean measurement of the step
+# clock's gaits (the tuned planner's 8-tick trot went 0.52 at 144 mm/s; one
+# crawl went 1.06 over 120 mm): 1.
+#
+# How he turns (the heading hold, kernel/mind/engine/heading.h).
+# "Wheels": what a pair of wheels as far apart as his feet (LEG_W_MM) would
+# turn for the left and right feet's push, (v_right - v_left) / LEG_W_MM.
+# kilo.logs.walks reads the wheels each stretch of a walk asked from the
+# streamed feet (the support feet's travel under the hips, side by side), so a
+# steer, the heading hold's trim and a turn in place are read alike, and sets
+# the gyro's yaw against them over every walk in data/;
+# mind/tests/test_logs_walks.py holds these numbers to them. The step clock's
+# walks only: the tuned planner's gaits had other shapes.
+#
+# *_steer_frac: walking forward or back, a stride difference turns him this
+# share of what it turns wheels. The trot: 0.10 (0.102 +- 0.012 over the
+# boots drawn again; 22 stretches in 8 boots, steers both ways). The walk's
+# straight stretches spread too little in their wheels to read a share apart
+# from the own turn (the heading hold keeps them close to one trim): 0.20, its
+# share turning in place, which they agree with (a free fit 0.27 +- 0.1).
+# The crawl: the walk's (the same legs' order; never steered with the step
+# clock).
+#
+# *_turn_frac: turning in place (A6, C6 from standing; each side's stride
+# engine/gait.h kTurnFrac of the gait's, one side forward, the other back),
+# he turns this share of what it turns wheels. The walk: 0.20 (fitted
+# 0.196 +- 0.003, two left and three right turns at 58 mm/s). The trot: 0.14
+# (0.140 +- 0.006, two left and seven right turns at 144 mm/s). The crawl:
+# never turned in place with the step clock: the walk's.
+#
+# *_yaw_dps and *_turn_yaw_dps: the gait's own turn (deg/s, + left), what he
+# turns that his strides do not ask for, walking straight and turning in place:
+# each stretch's yaw less the share above of its wheels, averaged per boot,
+# then over the boots. The heading hold starts each walk from these and
+# learns its own ("walk heading: ... own"), and steers it off within its
+# bound (a trim of -own / the gain). `kilo log refresh --write` sets each to
+# the mean over boots and its [model.about] source to the boots it rests on.
+# The walk's left pull walking straight shows no trend with speed (23 to
+# 64 mm/s), nor the trot's own turn with speed or the pack; one boot's trot
+# turned left in place twice as fast as another's on the same plan. The
+# crawl has never turned in place.
+#
+# trot_rock_extra_ms: on a diagonal pair the trot falls sideways about the line
+# between its two feet, an inverted pendulum (kernel/mind/engine/gait.h
+# Pendulum) whose mass is the model's centre of mass at the trot's height. Each
+# diagonal rocks him as if it lasted this much longer than the plan's two-foot
+# ticks: the rotation runs on through the touchdown. The trot lands each pair
+# where this pendulum ends the diagonal upright. FITTED to the tip each
+# diagonal ends with in every recorded trot with an 8-tick swing lifting the
+# feet 8 mm (mind/tests/fixtures/trot_rock.json, mind/tests/test_model_score.py;
+# `kilo log learn` reads it from new recordings): eleven groups of three
+# kernels' trots, 0.86 deg rms; 78 fits best (0.84), and resampling the boots
+# puts the best between 67 and 90, because the boots disagree with each other
+# at one speed by up to 4 deg. It is not the servos' dead time and response
+# (50 + 70 ms): with 120 the pendulum misses by 1.5 deg rms. The fit trades it
+# against where the centre of mass is: 1 mm further forward fits about 35 ms
+# less. No value fits the longer swings (9 to 11 ticks): they end tipped
+# 2.3 to 2.9 deg away from the front foot in the air, where the pendulum says
+# up to 1.9 toward it (docs/known-gaps-worklist.md, "The trot's rock").
+[model.travel]
+walk_ground_frac = 0.76
+trot_ground_frac = 1.0
+crawl_ground_frac = 1.0
+walk_steer_frac = 0.20
+trot_steer_frac = 0.10
+crawl_steer_frac = 0.20
+walk_turn_frac = 0.20
+trot_turn_frac = 0.14
+crawl_turn_frac = 0.20
+walk_yaw_dps = 4.3
+trot_yaw_dps = 0.0
+crawl_yaw_dps = 1.1
+walk_turn_yaw_dps = 3.8
+trot_turn_yaw_dps = 3.8
+crawl_turn_yaw_dps = 0.0
+trot_rock_extra_ms = 86.0
+
+# What each number above is, as in model.toml's [model.about]: [what, unit, where it comes from].
+[model.about]
+servo_lag_ms = ["a leg starts moving this long after it is told", "ms", "fitted to the floor recordings of 2026-11-15"]
+servo_tau_ms = ["...and then closes 63 % of the gap in this time", "ms", "fitted to the floor recordings of 2026-11-15"]
+"correction.com_dx_mm" = ["centre of mass further forward than the model above", "mm", "fitted by prediction to the floor recordings, 2026-11-22"]
+"correction.com_dy_mm" = ["centre of mass further to the left", "mm", "0, not applied: the predictor's verdict on the recorded pee (went over), scratch, paw wash and kick (held), boots 20 to 27, bounds it -4 to -3 (kilo log learn); not weighed"]
+"correction.com_dz_mm" = ["centre of mass higher", "mm", "fitted to the get-ups on the floor, 2026-12-01; the standing recordings cannot separate it"]
+"correction.sag_deg_per_kg_cm" = ["how much the leg servos give under load", "deg per kg cm", "fitted by prediction to the floor recordings, 2026-11-22"]
+"correction.leg_dz_mm" = ["each leg longer than commanded (left front, right front, right back, left back)", "mm", "a twist of 0.34 mm (LF and RB longer): fitted by prediction to the floor recordings, 2026-12-02"]
+"correction.imu_pitch_deg" = ["what the tilt sensor reads nose-down when he stands level", "deg", "fitted by prediction to the floor recordings, 2026-11-22"]
+"correction.imu_roll_deg" = ["...and rolled (right side up +)", "deg", "fitted by prediction to the floor recordings, 2026-11-22"]
+"correction.servo_lag_d_ms" = ["each servo (joint id 0..15) starts this much later than servo_lag_ms", "ms", "nothing measured per servo yet"]
+"correction.servo_tau_d_ms" = ["...and closes the gap this much slower than servo_tau_ms", "ms", "nothing measured per servo yet"]
+"correction.servo_give" = ["...and gives under load this many times sag_deg_per_kg_cm", "", "all alike: the floor recordings cannot tell the legs apart (the rear-up of boot 20 rules out a much softer left hind); the self-calibration's quick lifts measure them (kilo model fit)"]
+"correction.sway_pitch_hz" = ["standing, the body comes to its feet's plane nose up and down as an oscillator of this frequency (0: at once)", "Hz", "not measured: the self-calibration's quick lifts (kilo model fit)"]
+"correction.sway_pitch_damp" = ["...with this damping ratio (1: no overshoot)", "", "not measured"]
+"correction.sway_roll_hz" = ["...and side to side at this frequency (0: at once)", "Hz", "not measured: the stairs of 2026-11-22 ring at about 5 Hz, but no sway predicts the floor recordings better"]
+"correction.sway_roll_damp" = ["...with this damping ratio", "", "not measured"]
+"correction.tripod_lean_deg" = ["on the hind feet and the tail tip alone he stands leaned up to this far off the model's level, either side", "deg", "measured: the rear-up's stand settled 1.7 to 3.7 to his right (three plays, mind/tests/fixtures/rear_up_stand_2026_12_10_b28.json); an older tripod 1.1 to 3.0 to his left"]
+"tail.sign" = ["+1: a positive tail angle swings the tip left, -1 right", "", "NOT KNOWN; the owner's report (2026-12-04, in SIT at -60 the tip lies on his left) says -1"]
+"head.pan_sign" = ["+1: a positive head turn looks left, -1 right, 0 not known", "", "inferred from the lying fit to the recorded get-ups (2026-12-01), not seen"]
+"travel.walk_ground_frac" = ["the walk: the share of the feet's push the body really goes (1 = no slip)", "", "kilo log wall on three walks at 58 mm/s (0.81, 0.78, 0.69; sd 0.06; kilo.logs.walks over data/)"]
+"travel.trot_ground_frac" = ["the trot: the same", "", "assumed: no clean wall measurement of the step clock's trot (the tuned planner's went 0.52)"]
+"travel.crawl_ground_frac" = ["the crawl: the same", "", "assumed: one short crawl toward a wall went 1.06 over 120 mm"]
+"travel.walk_steer_frac" = ["the walk, forward or back: a stride difference turns him this share of what it would turn two wheels his feet apart", "", "the walk's share turning in place; its straight walks agree (0.27 +- 0.1) but cannot fix it alone (kilo.logs.walks)"]
+"travel.trot_steer_frac" = ["the trot: the same", "", "fitted to 22 straight stretches in 8 boots: 0.102 +- 0.012 (kilo.logs.walks)"]
+"travel.crawl_steer_frac" = ["the crawl: the same", "", "not measured: the walk's (the same legs' order)"]
+"travel.walk_turn_frac" = ["the walk turning in place: he turns this share of what two wheels his feet apart turn", "", "fitted to five turns at 58 mm/s in three boots: 0.196 +- 0.003 (kilo.logs.walks)"]
+"travel.trot_turn_frac" = ["the trot: the same", "", "fitted to nine turns at 144 mm/s in five boots: 0.140 +- 0.006 (kilo.logs.walks)"]
+"travel.crawl_turn_frac" = ["the crawl: the same", "", "not measured: the walk's (the same legs' order)"]
+"travel.walk_yaw_dps" = ["the walk's own turn walking straight (+ left): what the heading hold steers off", "deg/s", "18 stretches in six boots: +0.9 to +6.9 by boot, sd 2.0 (kilo.logs.walks)"]
+"travel.trot_yaw_dps" = ["the trot: the same", "deg/s", "31 straight stretches in 13 boots: -2.2 to +4.0 by boot, sd 1.7; the mean over boots (kilo.logs.walks over data/)"]
+"travel.crawl_yaw_dps" = ["the crawl: the same", "deg/s", "6 straight stretches in 3 boots: -0.2 to +1.9 by boot, sd 1.1; the mean over boots (kilo.logs.walks over data/)"]
+"travel.walk_turn_yaw_dps" = ["the walk's own turn turning in place (+ left)", "deg/s", "six turns in four boots: +2.6 to +5.9 by boot (kilo.logs.walks)"]
+"travel.trot_turn_yaw_dps" = ["the trot: the same", "deg/s", "11 turns in place in 7 boots: -0.7 to +9.2 by boot, sd 4.0; the mean over boots (kilo.logs.walks over data/)"]
+"travel.crawl_turn_yaw_dps" = ["the crawl: the same", "deg/s", "not measured"]
+"travel.trot_rock_extra_ms" = ["the trot's rock: each diagonal rocks him as if it lasted this much longer than the plan's two-foot ticks", "ms", "fitted with the model's centre of mass to the tips of 355 diagonals of 8-tick trots in eleven groups (mind/tests/fixtures/trot_rock.json): 0.86 deg rms; best 78, 67 to 90 between boots; the longer swings not fitted"]

@@ -4,6 +4,7 @@
 #define KILO_MIND_INTENT_TABLE_H
 #include <stdint.h>
 #include "planner/model.h"
+#include "proto/kilo_protocol.h"
 
 namespace kilo {
 namespace intent {
@@ -49,20 +50,19 @@ struct Row {
   int16_t tol;  // each way, pitch and roll alike
 };
 
-// How far a reading may be from the model's attitude and still fit the state: kModelErrorDeg, the largest
-// difference between the model's attitude and the mean of what Kilo's recordings show for a posture he was
-// told to hold (`python -m kilo.logs states` tabulates it: REST's roll, where the left front knee stops
-// short of its angle, is the worst), and three times kSpreadDeg, how much one posture's reading varies from
-// one time to the next in those recordings (the sd of REST's roll, the largest). When a self-measurement
-// has put the IMU's offsets and the legs' give into the model, kModelErrorDeg is the number to bring down.
-constexpr double kModelErrorDeg = 8.0;
-constexpr double kSpreadDeg = 1.3;
+// How far a reading may be from the model's attitude and still fit the state (spec [loops.posture]): the
+// largest difference between the model's attitude and the mean of what Kilo's recordings show for a posture he
+// was told to hold (`python -m kilo.logs states` tabulates it: REST's roll, where the left front knee stops
+// short of its angle, is the worst), and spreads times how much one posture's reading varies from one time to
+// the next. When a self-measurement has put the IMU's offsets and the legs' give into the model, model_error_deg
+// is the number to bring down.
+constexpr double kSpreadsDeg = KILO_LOOP_POSTURE_SPREADS * KILO_LOOP_POSTURE_SPREAD_DEG;
+constexpr double kFitDeg = KILO_LOOP_POSTURE_MODEL_ERROR_DEG + kSpreadsDeg;
 
 // The upright states as the body model predicts them: each posture's joints on the rest finder
 // (engine/rest.h), as the IMU would read them. Worked out once, when the mind builds what he is.
 struct Table {
   Row rows[kGoals];  // kGoalStates' order
-  int16_t still_a16;  // every rate under this (a16/s): still (the fall reflex's)
   explicit Table(const planner::BodyModel& m);
 };
 

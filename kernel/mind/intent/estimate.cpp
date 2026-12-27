@@ -54,9 +54,9 @@ bool attitude_class(int16_t pitch, int16_t roll, State* out) {
 Answer classify(int16_t pitch, int16_t roll, Cmd cmd, State prev, const Table& table) {
   State f;
   if (attitude_class(pitch, roll, &f)) {
-    if (f == State::OnEnd || f == State::OnBack) return {f, 90, 0, 0};
+    if (f == State::OnEnd || f == State::OnBack) return {f, kFallenPct, 0, 0};
     int32_t want = roll > 0 ? 90 * kA16 : -90 * kA16;
-    return {f, 90, 0, (int16_t)(roll - want)};
+    return {f, kFallenPct, 0, (int16_t)(roll - want)};
   }
   // the rows that fit: their score (the worse error as a part of its tolerance, x1000) and errors
   const Row* rows = table.rows;
@@ -80,34 +80,47 @@ Answer classify(int16_t pitch, int16_t roll, Cmd cmd, State prev, const Table& t
   if (has_asked) {
     for (int k = 0; k < fits; k++)
       if (rows[fit_row[k]].state == asked)
-        return {asked, (uint8_t)(100 - fit_score[k] / 20), (int16_t)fit_dp[k], (int16_t)fit_dr[k]};
+        return {asked, (uint8_t)(kAskedPct - fit_score[k] * kAskedLossPct / 1000), (int16_t)fit_dp[k], (int16_t)fit_dr[k]};
     int best = 0;  // the nearest of the others (the first of equals: the table's order)
     for (int k = 1; k < fits; k++)
       if (fit_score[k] < fit_score[best]) best = k;
-    return {rows[fit_row[best]].state, (uint8_t)(50 - fit_score[best] / 40), (int16_t)fit_dp[best],
+    return {rows[fit_row[best]].state, (uint8_t)(kOtherPct - fit_score[best] * kOtherLossPct / 1000), (int16_t)fit_dp[best],
             (int16_t)fit_dr[best]};
   }
   if (fits == 1)
-    return {rows[fit_row[0]].state, (uint8_t)(60 - fit_score[0] / 50), (int16_t)fit_dp[0], (int16_t)fit_dr[0]};
+    return {rows[fit_row[0]].state, (uint8_t)(kAlonePct - fit_score[0] * kAloneLossPct / 1000), (int16_t)fit_dp[0], (int16_t)fit_dr[0]};
   for (int k = 0; k < fits; k++)
-    if (rows[fit_row[k]].state == prev) return {prev, 40, (int16_t)fit_dp[k], (int16_t)fit_dr[k]};
+    if (rows[fit_row[k]].state == prev) return {prev, kBeforePct, (int16_t)fit_dp[k], (int16_t)fit_dr[k]};
   return {State::Unknown, 0, 0, 0};
 }
 
-bool Estimator::feed(const Sample& s) {
-  const int16_t lim = table_.still_a16;
-  bool still = iabs(s.rate_pitch) < lim && iabs(s.rate_roll) < lim && iabs(s.rate_yaw) < lim;
-  if (!still) {
-    still_ = false;
-  } else if (!still_) {
-    still_ = true;
-    still_since_ = s.t_us;
+void Estimator::residual(const Sample& s, const Answer& ans) {
+  residual_ = Residual();
+  residual_.at_us = s.t_us;
+  if (ans.state == State::OnLeftSide || ans.state == State::OnRightSide) {
+    residual_.against = ans.state;
+    residual_.err_roll = ans.err_roll;
+    return;
   }
-  settled_ = still_ && s.t_us - still_since_ >= kStillUs;
+  State who = ans.state;
+  if (who == State::Unknown && !cmd_state(s.cmd, &who)) return;
+  for (const Row& row : table_.rows) {
+    if (row.state != who) continue;
+    residual_.against = who;
+    residual_.has_pitch = true;
+    residual_.err_pitch = (int16_t)(s.pitch - row.pitch);
+    residual_.err_roll = (int16_t)(s.roll - row.roll);
+    return;
+  }
+}
+
+bool Estimator::feed(const Sample& s) {
+  settled_ = s.still_us >= kStillUs;
   Answer ans;
   bool moving_mode = s.mode == KILO_MODE_BOOT || s.mode == KILO_MODE_STREAM;
   if (moving_mode || !settled_) ans = {State::Moving, 0, 0, 0};
   else ans = classify(s.pitch, s.roll, s.cmd == Cmd::None && s.mode == KILO_MODE_LIMP ? Cmd::Limp : s.cmd, resting_, table_);
+  residual(s, ans);
   if (!started_) {
     started_ = true;
     est_ = Estimate();

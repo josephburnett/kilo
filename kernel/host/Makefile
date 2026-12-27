@@ -20,6 +20,9 @@ CXX ?= g++
 CC ?= gcc
 PYTHON ?= python3
 B := build
+# The protocol's headers, Python and vectors, from the spec.
+PROTOCOL := $(REPO)/protocol
+include $(PROTOCOL)/gen.mk
 
 WARN := -Wall -Wextra -Werror
 # -ffp-contract=off: no fused multiply-add, so the solver's look-ahead
@@ -99,9 +102,12 @@ all: $(B)/kilo-mind-host $(B)/walk-demo
 # Kilo learns his own; tests/test_requirements.cpp tests what Kilo needs of the live model.
 FROZEN_H := $(B)/frozen/kilo_protocol.h
 FROZEN := -include $(FROZEN_H) -DKILO_MODEL_FROZEN
-$(FROZEN_H): $(REPO)/protocol/spec.toml $(REPO)/protocol/frozen_model.toml $(REPO)/protocol/gen.py
+# (gen.py leaves an unchanged header alone, so what includes it is rebuilt only when it changed.)
+$(FROZEN_H): $(B)/frozen/made
+	@:
+$(B)/frozen/made: $(wildcard $(PROTOCOL)/*.toml) $(PROTOCOL)/gen.py $(PROTOCOL)/py/kilo_spec.py
 	@mkdir -p $(dir $@)
-	$(PYTHON) $(REPO)/protocol/gen.py --frozen $(dir $@)
+	$(PYTHON) $(PROTOCOL)/gen.py --frozen $(dir $@)
 	@touch $@
 
 # ---- the program ----------------------------------------------------------
@@ -147,7 +153,8 @@ $(B)/walk-demo: $(CORE_OBJS) $(B)/obj/host/walk_demo.o $(B)/obj/host/body_port.o
 # independent objects of their own; nothing of it is in the Pi's image.
 # The model again in double precision, for the laptop's fits (core/exact.cpp) and the trick dynamics
 # (mind/sim, core/play.cpp): the same sources, compiled into a namespace of their own.
-EXACT_SRCS := mind/planner/model.cpp mind/engine/rest.cpp mind/tricks/model.cpp mind/util/fmt.cpp mind/sim/dynamics.cpp mind/sim/rigid.cpp
+EXACT_SRCS := mind/planner/model.cpp mind/engine/rest.cpp mind/tricks/model.cpp mind/tricks/gate.cpp mind/perception/stillness.cpp \
+              mind/util/fmt.cpp mind/sim/dynamics.cpp mind/sim/rigid.cpp
 DBL := -DKILO_PLANNER_DOUBLE -Dkilo=kilo_exact
 LIB_OBJS := $(CORE_CXX:%.cpp=$(B)/pic/%.o) $(CORE_C:%.c=$(B)/pic/%.o) $(B)/pic/host/core/core.o $(B)/pic/host/core/sense.o \
             $(B)/pic/dbl/host/core/exact.o $(B)/pic/dbl/host/core/play.o $(EXACT_SRCS:%.cpp=$(B)/pic/dbl/%.o)
@@ -209,7 +216,7 @@ $(B)/test_requirements: tests/test_requirements.cpp $(CORE_OBJS)
 	$(CXX) $(CXXFLAGS) -MMD $< $(CORE_OBJS) -o $@
 
 # The JSON vectors flattened to lines a C++ test reads without a JSON parser.
-$(B)/vectors.txt: tests/flatten_vectors.py $(wildcard $(REPO)/protocol/vectors/*.json) $(REPO)/protocol/gen/kilo_protocol.py
+$(B)/vectors.txt: tests/flatten_vectors.py $(wildcard $(PROTOCOL)/vectors/*.json) $(PROTOCOL)/py/kilo_protocol.py
 	@mkdir -p $(B)
 	$(PYTHON) tests/flatten_vectors.py $(REPO) > $@
 

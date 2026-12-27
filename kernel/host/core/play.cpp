@@ -1,4 +1,5 @@
 // The trick dynamics and the rigid check (kernel/mind/sim) for the laptop, on the double-precision model (exact.cpp).
+#include <math.h>
 #include <string.h>
 #include "core.h"
 #include "sim/dynamics.h"
@@ -34,7 +35,8 @@ void* kcd_play(const void* b, const kcd_play_ask* a, const double* frames, int n
   ask.t_end = a->t_end;
   ask.R0 = a->from_R ? (const double(*)[3])a->R : nullptr;
   for (int i = 0; i < a->n_gates; i++)
-    ask.gates.push_back({a->gate_frame[i], a->gate_kind[i], a->gate_past_deg[i], a->gate_lead_ms[i], a->gate_max_ticks[i]});
+    ask.gates.push_back({(uint8_t)a->gate_frame[i], (uint8_t)a->gate_kind[i], (int16_t)lrint(a->gate_past_deg[i] * 16),
+                         (uint16_t)a->gate_lead_ms[i], (uint8_t)a->gate_max_ticks[i]});
   ask.gate_mirror = a->gate_mirror != 0;
   ask.tripod = a->tripod;
   ask.board = board;

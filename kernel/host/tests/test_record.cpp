@@ -20,7 +20,7 @@
 #include "record/flight.h"
 #include "record/recorder.h"
 #include "record/saver.h"
-#include "tests/blocks.h"
+#include "tests/records.h"
 #include "tests/check.h"
 #include "tests/fake_card.h"
 #include "tests/mind_rig.h"

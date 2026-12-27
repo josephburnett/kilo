@@ -353,11 +353,6 @@ def follow(a, b, R, servos: str = "reseated", deg_per_sample: float = 2.0, body:
     return dict(d, contacts=core.points_in(d["contacts"]), R=list(r))
 
 
-def joints_of(d: dict) -> list[float]:
-    """{joint name: angle} as eleven angles in canonical order."""
-    return [float(d[JOINT_NAMES[j]]) for j in CANONICAL]
-
-
 def changed(body: BodyModel | None = None, **kw) -> BodyModel:
     """The model with fields changed for a study, a part's as ``tail__len_mm=...``."""
     m = body or BODY

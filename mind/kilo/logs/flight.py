@@ -1,4 +1,4 @@
-"""The flight recorder's data (kernel/mind/record/, protocol/spec.toml [host]
+"""The flight recorder's data (kernel/mind/record/, protocol/wire.toml [host]
 "The flight recorder"): read, split into runs, write.
 
 From boot the mind records, in RAM, every body link frame both ways (all
@@ -282,10 +282,6 @@ def _parse_block_records(s: Stream, body: bytes, t0: int) -> None:
                 s.bad_records += 1
         except (IndexError, P.PayloadError, struct.error):
             s.bad_records += 1
-
-
-# MARK words whose last field takes the rest of the line (it may hold spaces).
-TAIL_KEYS = ("reason", "why", "text")
 
 
 def parse_mark(text: str) -> tuple[str, dict[str, str]]:

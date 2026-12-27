@@ -265,7 +265,7 @@ void test_full_run() {
   r.start();
   r.measure_keys();
   CHECKF(r.measuring(), "not measuring");
-  CHECK(r.keys(0x90, KILO_KEY_OUTCOME_DONE) == 2);  // the calibration posture, then the routine
+  CHECK(r.recs().key("C5", KILO_KEY_OUTCOME_DONE) == 2);  // the calibration posture, then the routine
   r.run_ms(1000);
   const Goal* b = r.goal(KILO_MSG_SET_BALANCE);
   CHECK(b != nullptr && b->payload[0] == 0);  // the balance off while it measures
@@ -356,10 +356,11 @@ void test_stops() {
     r.run_ms(4000);
     CHECK(r.measuring());
     size_t feet = r.body.count(KILO_MSG_POSE);
-    const int before = r.keys(c.key, c.outcome);
+    const char* grid = remote::key_for((uint8_t)c.key)->grid;
+    const size_t before = r.recs().key(grid, c.outcome);
     r.key(c.key, 60);
-    for (int i = 0; i < 100 && r.keys(c.key, c.outcome) == before; i++) r.run_ms(80);  // (a trick is made first)
-    CHECKF(r.keys(c.key, c.outcome) == before + 1, "key 0x%02x: no outcome %d", c.key, c.outcome);
+    for (int i = 0; i < 100 && r.recs().key(grid, c.outcome) == before; i++) r.run_ms(80);  // (a trick is made first)
+    CHECKF(r.recs().key(grid, c.outcome) == before + 1, "key 0x%02x: no outcome %d", c.key, c.outcome);
     CHECKF(!r.measuring(), "key 0x%02x: still measuring", c.key);
     CHECK(std::strncmp(r.mind.measure().ended(), "stopped by ", 11) == 0 && !r.mind.measure().ended_ok());
     CHECK(r.marked("end reason=STOPPED"));
@@ -448,7 +449,7 @@ void test_refusals() {
     r.key(0x90, 1500);  // C5 twice: the calibration posture, then STAND and the routine asked until it gives up
     r.key(0x90, 100);
     r.run_ms(7000);
-    CHECKF(!r.measuring() && r.keys(0x90, KILO_KEY_OUTCOME_REFUSED, c.reason) == 1, "%s: not refused for %d", c.name,
+    CHECKF(!r.measuring() && r.recs().key("C5", KILO_KEY_OUTCOME_REFUSED, c.reason) == 1, "%s: not refused for %d", c.name,
            c.reason);
     CHECK(r.body.count(KILO_MSG_POSE) == 0 && r.mind.recorder().runs_total() == 0);
     CHECK(r.mind.measure().refused_battery() == (c.reason == KILO_KEY_REASON_BATTERY));
@@ -459,7 +460,7 @@ void test_refusals() {
     r.start();
     r.stand();
     r.measure_keys();
-    CHECK(r.measuring() && r.keys(0x90, KILO_KEY_OUTCOME_REFUSED) == 0);
+    CHECK(r.measuring() && r.recs().key("C5", KILO_KEY_OUTCOME_REFUSED) == 0);
   }
   {  // C5 once: the calibration posture, nothing measured
     Rig r(cfg());

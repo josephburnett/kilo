@@ -1,4 +1,4 @@
-// host_frame: the laptop channel's framing (protocol/spec.toml [host]):
+// host_frame: the laptop channel's framing (protocol/wire.toml [host]):
 //
 //     len u16 LE | type u8 | seq u8 | payload (0..KILO_HOST_MAX_PAYLOAD) | crc16 u16 LE
 //

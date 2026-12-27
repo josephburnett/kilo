@@ -10,7 +10,7 @@ files per walk:
   ``start_wall``: the walk's start as wall time, estimated from the mind's
   uptime), then the records. This is the raw data: every link frame both
   ways with the mind's clock in microseconds, each planned tick, the
-  planner's counters, and the MARK lines (protocol/spec.toml [host] "Walk
+  planner's counters, and the MARK lines (protocol/wire.toml [host] "Walk
   recordings").
 - ``walk-<time>-<id>.kilolog``: the same frames as a ``.kilolog``
   (kilo.logs.kilolog, version 1, ms stamps), so ``kilo log summary|replay|plot``

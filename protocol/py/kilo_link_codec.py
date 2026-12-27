@@ -4,9 +4,9 @@
     wire:    COBS(decoded) | 0x00                                (<= 66 B)
     crc16 = CRC-16/CCITT-FALSE over type, seq, payload.
 
-Standard library only. Needs the generated `kilo_protocol` module (from
-protocol/gen/) for per-type length rules; it is imported as a sibling when this
-file is vendored into a package, or from sys.path otherwise.
+Standard library only. Needs the generated `kilo_protocol` module (beside
+it) for per-type length rules: as a sibling in the package kilo.protocol, or from
+sys.path.
 """
 from __future__ import annotations
 
@@ -14,7 +14,7 @@ import binascii
 from dataclasses import dataclass
 from typing import Iterator
 
-try:  # vendored next to kilo_protocol inside a package
+try:  # in the package kilo.protocol
     from . import kilo_protocol as _P  # type: ignore[attr-defined]
 except ImportError:  # plain module on sys.path
     import kilo_protocol as _P  # type: ignore[no-redef]

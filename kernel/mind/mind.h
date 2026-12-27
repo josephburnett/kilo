@@ -436,21 +436,18 @@ class Mind final : public LinkListener,
   void signal_events();             // the remote's refusals, the righting's end, the saves: once a pass
   void righting_began();            // a get-up started (whoever asked): the eyes busy, this spell's used
   // Automatic righting: lying still on a side or his back, he rights himself (righting_step, once a pass).
-  // (spec [loops.righting]; how still is as on a floor is typed here)
+  // (spec [loops.righting]; how still is as on a floor: perception/stillness.h Floor)
   static constexpr uint64_t kAutoRightBootUs = KILO_LOOP_RIGHTING_BOOT_MS * 1000u;  // not this soon after the start
   static constexpr uint64_t kAutoRightStillUs = KILO_LOOP_RIGHTING_LIE_MS * 1000u;  // lying this long, still as on a floor ...
-  static constexpr int16_t kAutoRightRateA16 = 4 * 16;    // ... every rate under 4 deg/s (a16/s) ...
-  static constexpr int16_t kAutoRightDriftA16 = 2 * 16;   // ... and the attitude within 2 deg of where it began
   static constexpr uint8_t kAutoRightConfidence = KILO_LOOP_RIGHTING_CONFIDENCE_PCT;     // the state estimate this sure of where he lies
   void righting_step();
   const char* get_up_held(bool* wait);  // the guards every get-up keeps (lying still, sure; not on his end)
-  uint64_t lie_still_since_ = 0;    // the strict stillness began (0: not lying still)
+  uint64_t lie_from_us_ = 0;        // he is down on a side or his back since (0: he is not)
+  uint64_t lying_still_us() const;
   // the alive layer's Standing mode (idle_standing()): nothing asked of him since (0: not yet looked), and
   // the keys pressed then
   uint64_t idle_since_us_ = 0;
   uint32_t idle_keys_ = 0;
-  int16_t lie_pitch_ = 0, lie_roll_ = 0;  // ... the attitude then
-  uint32_t lie_tel_ = 0;            // the TELEMETRY count it last looked at
   bool lie_spent_ = false;          // this lying spell's automatic get-up is used (tried, refused or stopped)
   const char* lie_held_ = nullptr;  // why it waits (logged once a spell, on a change)
   uint32_t auto_rightings_ = 0;     // automatic get-ups started

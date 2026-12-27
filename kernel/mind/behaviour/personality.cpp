@@ -47,13 +47,10 @@ const Personality kPersonality = {
     .sel_min_dwell_s = 6.0,     // in a behaviour before a switch that is not urgent
     .urgent = 1u << kStartle | 1u << kGreet,  // may preempt before the dwell (still need the margin)
 
-    // The battery's marks are the mind's (protocol/spec.toml [battery]): tired, he rests (balance off) until
+    // The battery's marks are the mind's (protocol/model.toml [battery]): tired, he rests (balance off) until
     // it recovers, the eyes orange; empty, he winds down and the Pi shuts down.
     .wind_down_s = 5.0,      // rest this long before asking for poweroff
     .fallen_settle_s = 2.0,  // after a fall clears, wait this long before standing
-
-    .near_mm = 250,        // ultrasonic: something is near
-    .approach_mm_s = 400,  // ultrasonic: a fast approach is a startle
 
     .idle_posture = "sit",
     .idle_look_every_s = 6.0,

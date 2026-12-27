@@ -1,3 +1,13 @@
+# What protocol/gen.py writes (never committed: every build and import makes it from the spec)
+c/kilo_protocol.h
+c/kilo_model.h
+c/kilo_names.h
+c/kilo_streams.h
+py/kilo_protocol.py
+py/kilo_streams.py
+vectors/
+*.tmp
+
 build/
 __pycache__/
 .pytest_cache/

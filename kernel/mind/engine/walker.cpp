@@ -103,8 +103,9 @@ void pack_pose(uint8_t epoch, const TickPlan& tp, const BodyModel& m, kilo_pose_
 
 // ---- the walker -----------------------------------------------------------------------
 
-Walker::Walker(SerialLink& link, Clock& clock, Log& log, const BodyModel& model, const SolverConfig& config)
-    : link_(link), clock_(clock), log_(log), solver_(model, config) {
+Walker::Walker(SerialLink& link, Clock& clock, Log& log, const BodyModel& model, const perception::Stillness& still,
+               const SolverConfig& config)
+    : link_(link), clock_(clock), log_(log), still_(still), solver_(model, config) {
   for (int g = 0; g < kGaits; g++)
     for (int mo = 0; mo < 2; mo++) learned_[g][mo] = model_own_dps(model, g, (Motion)mo);
 }
@@ -146,8 +147,7 @@ void Walker::on_telemetry(const kilo_telemetry_t& t) {
   if (seen_n_ < kClockWindow) seen_n_++;
   else seen_head_ = (seen_head_ + 1) % kClockWindow;
   if (phase_ != WalkPhase::Streaming) {  // still between walks: the gyro's offset
-    bias_.add(from_a16((real)t.rate_yaw), from_a16((real)t.rate_pitch), from_a16((real)t.rate_roll),
-              t.mode == KILO_MODE_IDLE);
+    bias_.add(from_a16((real)t.rate_yaw), still_.still(perception::Still::Level) && t.mode == KILO_MODE_IDLE);
     return;
   }
   if (tel_n_ == kQueue) {  // a wake very late: the oldest goes (BodyState.history keeps the newest too)

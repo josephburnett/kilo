@@ -48,14 +48,6 @@ class TrickFlags(enum.IntFlag):
     FALL_OK = 1 << 1
 
 
-class TrickDoneReason(enum.IntEnum):
-    """How a play ended."""
-    DONE = 0
-    STOPPED = 1
-    PREEMPTED = 2
-    FELL = 3
-
-
 @dataclass
 class WireKeyframe:
     """One packed frame, 14 B: dur, hold, flags (bits 0-1 easing), ang[11] (whole degrees, canonical order, -128 unchanged)."""
@@ -128,7 +120,6 @@ MAX_FRAMES = 24          # frames per trick (the body's old store)
 TICK_MS = P.TICK_MS      # 50 Hz body tick
 REPEAT_FOREVER = 255
 SPEED_UNITY_Q6 = 64      # a play's speed, Q6: 64 = 1x
-SPEED_MIN_Q6 = 16        # 0.25x
 
 
 class TrickError(ValueError):

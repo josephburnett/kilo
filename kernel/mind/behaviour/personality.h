@@ -43,8 +43,6 @@ struct Personality {
   uint8_t urgent;  // bit per BehaviourId
   // safety
   double wind_down_s, fallen_settle_s;
-  // percepts (the snapshot's ultrasonic fields)
-  double near_mm, approach_mm_s;
   // behaviours
   const char* idle_posture;
   double idle_look_every_s, idle_look_chance, idle_look_pan_deg, idle_look_tilt_deg;

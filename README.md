@@ -8,7 +8,7 @@ NyBoard. This repository is his software.
 | `body/` | Firmware for the NyBoard's ATmega328P. A 50 Hz loop that reaches the poses it is sent, balances, and keeps him safe when the Pi is silent. |
 | `kernel/` | A bare-metal kernel for the Pi, built on Circle. It plans every move on a model of the body, streams it to the board and watches it; it handles the IR remote, the distance guard, the behaviour and the flight recorder. `kernel/mind/` is the portable core, `kernel/src/` the Pi glue, `kernel/host/` the Linux build and its tests. |
 | `mind/` | Python for the laptop: the `kilo` command, the simulator and the log analysis. What the mind works out they ask the mind's own code, loaded as a library. |
-| `protocol/` | `spec.toml`: the messages between board and Pi, and the one model of Kilo's body. C and Python bindings are generated from it. |
+| `protocol/` | The spec: the messages between board and Pi (`wire.toml`), the one model of Kilo (`model.toml`, and `learned.toml` from his recordings) and the table of streams (`streams.toml`). Every build makes its C and Python bindings from it. |
 | `tools/` | The SD card script for Windows, and a Claude Code status mod. |
 | `legacy/` | Files from Petoi's original OpenCat firmware that the build and tests still read. |
 

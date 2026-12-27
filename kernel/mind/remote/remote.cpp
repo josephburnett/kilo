@@ -192,8 +192,9 @@ void RemoteControl::take(const Key& key, uint16_t arg, bool laptop) {
     freeze(key, arg);
     return;
   }
-  if (phase_ == Phase::MeasureStand) done("measure cancelled (a key was pressed): standing", false);
-  if (phase_ != Phase::Idle) {
+  if (phase_ == Phase::MeasureStand) {  // any key, C5 too, ends the wait to measure
+    replaced(key);
+  } else if (phase_ != Phase::Idle) {
     // the same key again while its own wish is on its way: it is the wish already (no restart)
     if (key_ != nullptr && laptop == laptop_ && str_eq(key.grid, key_->grid) && str_eq(key.name, key_->name)) {
       char d[48];

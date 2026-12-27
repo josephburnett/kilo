@@ -1,6 +1,6 @@
 // Framing against protocol/vectors (flattened by flatten_vectors.py), the
-// way protocol/c/test_protocol.cpp and protocol/py/test_codec.py use them,
-// but through the kernel's vendored copies and the link: every frame
+// way protocol/tests/test_protocol.cpp and test_codec.py use them,
+// but through the kernel's link: every frame
 // vector round-trips (encode == wire, decode == type/seq/payload), every
 // body->mind vector fed to a SerialLink is received without a decode error,
 // every error vector lands in the right decode_errors counter, and the

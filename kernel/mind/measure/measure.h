@@ -12,7 +12,7 @@
 // is under its self-measurement mark (spec [battery] measure_min_mv,
 // refused_battery()); it is not IDLE in STAND or
 // STANCE; it is not level and still (|pitch|, |roll| over kLevelMaxDeg, or
-// either moved more than kStillPtpDeg over the last second's TELEMETRY:
+// either moved more than kMovedMaxDeg over the last second's TELEMETRY:
 // picked up, on a slope, still settling).
 //
 // A run:
@@ -74,14 +74,15 @@ class Measure {
   // (the stream's waits are the pose feed's: engine/walker.h, spec [loops.feed])
   static constexpr uint64_t kEndWaitUs = KILO_LOOP_FEED_MEASURE_END_MS * 1000u;
   static constexpr real kLevelMaxDeg = 10;    // start: |pitch| and |roll| at most this
-  static constexpr real kStillPtpDeg = 3;     // ...and moved at most this over the last second
+  static constexpr real kMovedMaxDeg = (real)KILO_LOOP_STILL_MEASURE_MOVED_DEG;  // ...and moved at most this (Stillness::moved)
   static constexpr real kAbortTiltDeg = 25;   // stop: a tilt past this (the body's fall reflex: 75)
   static constexpr real kAbortOffDeg = 10;    // stop: this far from the model's prediction (less the start's offset)
 
   // Its STANCE before the stream and its STAND at the end are asked of the request path (request/request.h)
   // as the Measure's: the board's own changes, unchecked.
   Measure(SerialLink& link, request::Requests& requests, Clock& clock, Log& log,
-          const planner::BodyModel& model);  // Kilo's body (state/kilo.h Body): it outlives the Measure
+          const planner::BodyModel& model,        // Kilo's body and how still he is (state/kilo.h Body,
+          const perception::Stillness& still);    // Now): they outlive the Measure
   void set_observer(MeasureObserver* o) { obs_ = o; }
 
   // From the owner's LinkListener.
@@ -111,11 +112,6 @@ class Measure {
   int64_t tick0() const { return tick0_; }
 
  private:
-  struct Seen {
-    uint64_t rx_us;
-    int16_t pitch, roll;
-  };
-  static constexpr int kSeen = 32;
   static constexpr int kRing = 256;  // script ticks remembered (predictions, steps)
 
   void abort(const char* why, const char* reason);
@@ -132,6 +128,7 @@ class Measure {
   Clock& clock_;
   Log& log_;
   const planner::BodyModel& model_;
+  const perception::Stillness& still_;
   MeasureObserver* obs_ = nullptr;
   Script script_;
   engine::BodyClock clock_est_;
@@ -182,9 +179,6 @@ class Measure {
   static constexpr int kRel = 16;
   Rel rel_[kRel] = {};
   int last_mark_step_ = -1;
-
-  Seen seen_[kSeen] = {};
-  int seen_head_ = 0, seen_n_ = 0;
 
   const char* abort_why_ = nullptr;  // set from a callback, acted on in poll()
   const char* abort_reason_ = nullptr;

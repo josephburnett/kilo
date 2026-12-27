@@ -34,6 +34,8 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Callable, Sequence
 
+from kilo import protocol
+
 MIND_DIR = Path(__file__).resolve().parents[2]
 REPO_DIR = MIND_DIR.parent
 DEFAULT_SKETCH = REPO_DIR / "body"
@@ -106,6 +108,7 @@ def build_body(sketch: Path, build_dir: Path, size_check: bool, sh: Callable[[Se
     if not (sketch / f"{sketch.name}.ino").exists() and not dry_run:
         raise FlashError(f"no sketch at {sketch} (use --sketch or --no-build --hex)")
     build_dir.mkdir(parents=True, exist_ok=True)
+    protocol.generate()  # body/src/proto's header, from the spec as it is now
     build_hash = git_hash()
     sh(compile_cmd(sketch, build_dir, build_hash), "arduino-cli compile")
     size_sh = REPO_DIR / "body" / "tools" / "size_check.sh"

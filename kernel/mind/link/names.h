@@ -1,7 +1,7 @@
 // names: printable names for message types and the spec's enums, for log
 // lines, from the generated proto/kilo_names.h
 // (kernel/host/tests/test_names.cpp checks them against
-// protocol/gen/kilo_protocol.py).
+// protocol/py/kilo_protocol.py).
 //
 // Every function returns a static string; unknown values give "?".
 #ifndef KILO_MIND_LINK_NAMES_H

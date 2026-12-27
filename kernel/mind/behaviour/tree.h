@@ -50,10 +50,6 @@ struct Snapshot {
   // the battery as the mind judges it (Kilo::now.battery): its level (enum pack_level) and the pack at rest
   uint8_t battery_level = KILO_PACK_LEVEL_UNKNOWN;
   uint16_t battery_mv = 0;  // 0: none
-  bool has_dist = false;
-  double dist_mm = 0;
-  bool has_approach = false;
-  double approach_mm_s = 0;
   // the last EVENTs (newest last)
   struct Event {
     uint8_t code;

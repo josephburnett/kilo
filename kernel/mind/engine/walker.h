@@ -49,6 +49,7 @@
 #include <stdint.h>
 #include "link/serial_link.h"
 #include "engine/heading.h"
+#include "perception/stillness.h"
 #include "engine/solve.h"
 #include "planner/errors.h"
 #include "platform.h"
@@ -197,8 +198,9 @@ class Walker {
   // A walk starts from standing (its STANCE): from a sit or rest its asker takes him to standing first (the
   // planned stand).
   static bool starts_from(uint8_t at) { return at == KILO_POSTURE_STAND || at == KILO_POSTURE_STANCE; }
-  // model: Kilo's body (state/kilo.h Body), which outlives the walker.
-  Walker(SerialLink& link, Clock& clock, Log& log, const BodyModel& model, const SolverConfig& config = SolverConfig());
+  // model, still: Kilo's body and how still he is (state/kilo.h Body, Now), which outlive the walker.
+  Walker(SerialLink& link, Clock& clock, Log& log, const BodyModel& model, const perception::Stillness& still,
+         const SolverConfig& config = SolverConfig());
 
   // From the owner's LinkListener.
   void on_telemetry(const kilo_telemetry_t& t);
@@ -279,6 +281,7 @@ class Walker {
   SerialLink& link_;
   Clock& clock_;
   Log& log_;
+  const perception::Stillness& still_;
   WalkObserver* obs_ = nullptr;
   Solver solver_;
   ErrorTracker tracker_;

@@ -9,10 +9,8 @@ OUT="${TMPDIR:-/tmp}/kilo-host-tests"
 mkdir -p "$OUT"
 fail=0
 
-# 0. src/proto is protocol/'s output, copied by protocol/vendor.py: a stale or
-#    hand-edited copy fails here as well as in protocol/test.sh.
-echo "== vendored protocol copies up to date"
-python3 "$REPO/protocol/vendor.py" --check || fail=$((fail + 1))
+# 0. The protocol's header, from the spec.
+kilo_generate || exit 1
 
 # 1. Lint: core/ uses fixed-width types only (on AVR int is 16 bits, on the
 #    host 32; a bare int/unsigned/long hides that). Comments are stripped
@@ -36,8 +34,7 @@ if [ -n "$bad" ]; then echo "$bad"; echo "lint FAILED"; fail=$((fail + 1)); else
 CXX="${CXX:-g++}"
 FLAGS=(-std=c++17 -Wall -Wextra -Werror -O1 -g -fsanitize=address,undefined -fno-sanitize-recover=undefined
        -ffp-contract=off -DREPO_ROOT="\"$REPO\"")
-# The vendored protocol C files (src/proto, kept identical to protocol/ by
-# protocol/vendor.py) are C99: compile them with the C compiler.
+# The protocol's C files (src/proto) are C99: compile them with the C compiler.
 CC="${CC:-gcc}"
 PROTO=()
 for f in "$BODY"/src/proto/*.c; do

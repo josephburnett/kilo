@@ -182,7 +182,6 @@ class Candidates:
 
 
 CANDIDATES = ((1, 1, 1, 1), (0, 1, 1, 1), (1, 0, 1, 1), (1, 1, 0, 1), (1, 1, 1, 0))
-CANDIDATE_SUPPORT = tuple(sum(1 << i for i in range(4) if c[i]) for c in CANDIDATES)
 BAD_TOL = 1e-3
 
 

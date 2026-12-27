@@ -51,7 +51,7 @@ each trot diagonal counted once) and says when they are too few to fit.
 5. **poses**: every held pose of every trick, posture move and small move against today's model: per play, each
    run of frames on one support (four feet, a foot up, the hind feet and the tail) held RUN_MIN_S or more, the
    measured nose up and roll over it less the predictor's (asked again with the play's keys from the posture he
-   started in: kilo.engine.predict, the model in protocol/spec.toml now), by move and support: the residual
+   started in: kilo.engine.predict, today's model), by move and support: the residual
    that the centre of mass to the side, the tilt sensor's offset and the servos' give must account for
    (docs/known-gaps-worklist.md, "Centre of mass to the side", "Tilt sensor offset", "The predictor's legs
    do not give").
@@ -84,12 +84,13 @@ from pathlib import Path
 from typing import Any
 
 from kilo.logs import battery, events
+from kilo.protocol import kilo_protocol as P
+from kilo.protocol import kilo_spec
 
 A16 = 16.0
 POSE_REF_MAX_A16 = 480  # POSE pitch and roll go out within +-30 deg (spec POSE: range -480..480): its end is no reference
 SERVOS = 1 << 2        # TELEMETRY flags SERVOS_POWERED
 NO_BATTERY = 1 << 9
-STREAM_FLAG = 1 << 3
 FIXTURES = Path(__file__).resolve().parents[2] / "tests" / "fixtures"
 JOINT = ("pan", "tilt", "tail", "lf shoulder", "rf shoulder", "rb shoulder", "lb shoulder", "lf knee", "rf knee",
          "rb knee", "lb knee")  # canonical ids 0..10, as the mind's watch MARK and the predictor give them
@@ -113,7 +114,7 @@ BOOTSTRAP_MIN = 5      # with fewer boots there is no spread
 SETTLE_S = 1.5         # a posture counts as held this long after the last move or posture change
 WALK_SETTLE_S = 1.0    # a walk's first second (and after each change) is its start, not its stance
 HOLD_MIN_S = 0.6       # a hold shorter than this is not counted
-STILL_DPS = 8.0        # held still: both rates under this
+STILL_DPS = P.LOOP_STILL_HELD_DPS  # held still: both rates under this
 MIN_HOLDS = 3          # a pose's mean is judged with this many holds or more
 MIN_OFF_DEG = 0.3      # and only when its mean is at least this (the readings are 1/16 degree)
 # poses
@@ -176,7 +177,6 @@ def plays_of(s: Any, source: str = "", judged: list[tuple[Any, dict[str, Any]]] 
     """Every trick play in a recording (kilo.logs.watch's plays, the alive layer's small moves too) with what
     the strength and margin readings need. ``judged``: the watch's judgements when the caller has them."""
     from kilo.logs import watch
-    from kilo.protocol import kilo_protocol as P
 
     boot = boot_of(s)
     if boot is None:
@@ -579,7 +579,6 @@ def states_of(s: Any) -> list[tuple[int, str, int]]:
     attitude (nearest the posture the model has). The posture asked comes first: Kilo has lain in REST level,
     as he stands (the model has him rolled 8 deg), and the attitude alone counts that as standing."""
     from kilo.logs import proto2, watch
-    from kilo.protocol import kilo_protocol as P
 
     asked = {int(P.Posture.REST): "lying", int(P.Posture.SIT): "sitting", int(P.Posture.STAND): "standing",
              int(P.Posture.STANCE): "standing"}
@@ -889,7 +888,6 @@ def holds_of(s: Any, source: str = "") -> list[Hold]:
     speed (its first WALK_SETTLE_S and after each change left out), a trick's held frame (the hold of a
     frame of HOLD_MIN_S or more, from its move's end plus 0.3 s)."""
     from kilo.logs import proto2, trickrec, watch
-    from kilo.protocol import kilo_protocol as P
 
     boot = boot_of(s)
     if boot is None:
@@ -1061,7 +1059,6 @@ def held_runs(s: Any, source: str = "") -> list[HeldRun]:
     the mean of his readings over it (from its first key, the servos' lag on, to its last) less the mean of the
     predictor's frames in it. A play that went over is cut where it left the model's band."""
     from kilo.logs import watch
-    from kilo.protocol import kilo_protocol as P
 
     boot = boot_of(s)
     if boot is None:
@@ -1405,15 +1402,13 @@ def once_each(holds: list[Hold]) -> list[Hold]:
     return sorted(kept, key=lambda h: (h.boot, h.t_us, h.pose))
 
 
-def spec_numbers(spec: Path | None = None) -> dict[str, Any]:
-    import tomllib
-
-    d = tomllib.loads((spec or battery.SPEC).read_text())
+def spec_numbers() -> dict[str, Any]:
+    d = kilo_spec.load()
     return {"hold_kgcm": d["model"]["servo"]["hold_kgcm"], "battery": d["battery"]}
 
 
-def report(r: Readings, fixtures: bool = True, spec: Path | None = None) -> dict[str, Any]:
-    nums = spec_numbers(spec)
+def report(r: Readings, fixtures: bool = True) -> dict[str, Any]:
+    nums = spec_numbers()
     plays = r.plays
     fx_bad: list[str] = []
     if fixtures:
@@ -1610,7 +1605,7 @@ def format_report(d: dict[str, Any], sections: tuple[str, ...] = SECTIONS) -> st
 
 def main(args: Any) -> int:
     r = collect(args.files)
-    d = report(r, fixtures=not args.no_fixtures, spec=Path(args.spec) if args.spec else None)
+    d = report(r, fixtures=not args.no_fixtures)
     if args.json:
         print(json.dumps(d, indent=1, default=str))
     else:

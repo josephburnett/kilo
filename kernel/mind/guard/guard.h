@@ -3,37 +3,21 @@
 // but light sleep and a laptop holding him. The eyes show the zone: green
 // clear, blue too close, red very close.
 //
-// 1. The filter (DistanceFilter). The body measures every 80 ms (12.5 Hz,
-//    TELEMETRY flag DIST_FRESH). Only fresh readings count. No echo (0) or a
-//    reading beyond kMaxRangeMm is not a reading; a reading at or beyond
-//    where the beam meets the floor is the floor, not a reading: with the
-//    beam tilted down more than the body's sensor.floor_tilt_deg (the head held down plus the
-//    body's nose-down pitch) the floor is sensor.height_mm / sin(tilt) away,
-//    and readings from kFloorShare of that on are dropped (a hand closer
-//    than the floor still counts); lying in REST or LIMP every reading is
-//    the floor. The filtered range is the median of the readings of the last
-//    kWindowS (at most 3), and needs two of them: one short echo never acts.
-//    Without a reading for kStaleS there is no range (green), except right
-//    after something very close (under kRedMm): then no echo means
-//    closer than the sensor measures, and the range holds for kCloseHoldS.
-// 2. Zones with hysteresis. Two sets of thresholds, each tracked with its
-//    own hysteresis on every reading:
-//    - walking forward: RED below kRedMm (left above kRedExitMm); BLUE
-//      below blue_mm(v) (left above it + kBlueExitMm), v the forward walk's
+// 1. The range (perception/range.h Range, Kilo::now.range): the guard feeds it every TELEMETRY, with the two
+//    things it knows. Where the floor is in view: with the beam tilted down more than the body's
+//    sensor.floor_tilt_deg (the head held down plus the body's nose-down pitch) the floor is
+//    sensor.height_mm / sin(tilt) away, and readings from kFloorShare of that on are the floor; lying in REST
+//    or LIMP every reading is. And the room a forward walk needs. No range: green.
+// 2. The zones are the range's. The one in force (zone(), the eyes, the reactions):
+//    - walking forward, its ahead(): RED near; BLUE below blue_mm(v), v the forward walk's
 //      speed: the gap left after the stop (kStopGapMm), the way travelled
-//      while the reading comes in and the quick stop starts (v x kReactS),
+//      while the reading comes in and the quick stop starts (v x react_s()),
 //      and the quick stop's own way (v^2 / 2a, a by gait: stop_way_mm()).
-//      Never below kBlueMinMm. These hold through the guard's own stop and
+//      Never below kAheadMinMm. These hold through the guard's own stop and
 //      back-off of a forward walk (at the speed it had when the guard acted);
-//    - not walking forward (standing, sitting, turning in place, walking
-//      backward, after the walk has ended): closer, he does not move into
-//      it. BLUE below kBlueStillMm (left above it + kBlueStillExitMm), RED
-//      below kRedStillMm (left above kRedStillExitMm). The sensor reads down
-//      to about 30 mm (lying it reads the floor at 55-63 mm), so RED at 80 mm
-//      is read, not guessed.
-//    The zone in force (zone(), the eyes, the reactions) is the walking one
-//    while walking forward, else the still one; the walking one at the
-//    speed held (kBlueMinMm when none) is also kept while still (walk_zone()):
+//    - not walking forward (standing, sitting, turning in place, walking backward, after the walk has ended),
+//      its stand(): closer, he does not move into it.
+//    The one ahead, at the speed held (kAheadMinMm when none), counts while still too (walk_zone()):
 //    a forward key is refused while it is not green (refuses_forward()), so a
 //    walk never starts into something it would stop for at once, and after a
 //    stop for something ahead the hold lasts until the way is clear for
@@ -44,7 +28,7 @@
 //    - walking forward (any gait, also steering): BLUE: the quick stop
 //      (Walker::halt), then sit and the behaviour runner's sitting variant
 //      (GuardHost::sit_and_behave). RED: back off (the walk turns backward
-//      at kBackSpeedMmS for kBackS, about kBackMm; no rear sensor, so short
+//      at kBackSpeedMmS for kBackS; no rear sensor, so short
 //      and slow), the quick stop, then as BLUE; the crawl and the trot
 //      only stop (their strides turn round at 0.5 and 0.75 mm a tick: 4 s,
 //      and 0.7 to 1.5 s, before they would go back; the trot's quick stop
@@ -81,6 +65,7 @@
 #define KILO_MIND_GUARD_GUARD_H
 #include <stdint.h>
 #include "link/serial_link.h"
+#include "perception/range.h"
 #include "planner/model.h"
 #include "platform.h"
 #include "power/battery.h"
@@ -91,35 +76,23 @@
 namespace kilo {
 namespace guard {
 
-// ---- the thresholds, all in one place --------------------------------------------------
+// ---- the thresholds (spec [loops.guard]; the range's and its zones': perception/range.h) ----
 constexpr bool kDefaultOn = true;         // the kernel's default (kilo guard on|off --host)
-constexpr double kMaxRangeMm = 2500;      // beyond: not a reading (the recordings: echoes to 3.4 m, outliers)
-constexpr double kWindowS = 0.30;         // readings this recent make the median (3 at 12.5 Hz)
-constexpr double kStaleS = 0.40;          // no reading for this long: no range (green)
-constexpr double kFloorShare = 0.75;      // ... readings from this share of the floor's distance on are the floor
-constexpr double kCloseHoldS = 1.0;       // no echo right after something very close: the range holds this long
-constexpr double kStopGapMm = 100;        // left between the sensor and the obstacle after the stop
-constexpr double kReactS = 0.40;          // reading (80 ms + the median's 80 ms), link, the re-planned POSE
-                                          //   (40 ms), the servos (120 ms), and a margin
-constexpr double kBlueMinMm = 200;        // walking forward: BLUE never below this (forward keys need this clear)
-constexpr double kBlueExitMm = 80;        // BLUE is left this far above its threshold
-constexpr double kRedMm = 150;            // walking forward: RED, back off
-constexpr double kRedExitMm = 200;
-constexpr double kBlueStillMm = 120;      // not walking forward: BLUE below this (190 mm sat him down
-constexpr double kBlueStillExitMm = 40;   //   after B6 each time), left this far above it
-constexpr double kRedStillMm = 80;        // not walking forward: RED below this (the sensor reads to about 30 mm)
-constexpr double kRedStillExitMm = 120;
-constexpr double kBackSpeedMmS = 40;      // backing off: slow ...
-constexpr double kBackS = 2.0;            // ... and short (the reversal and about kBackMm)
-constexpr double kBackMm = 50;
-constexpr double kClearS = 1.0;           // green this long releases the hold
-constexpr int kMaxBacks = 2;              // RED reactions until green for kClearS; then the eyes only
+constexpr double kStopGapMm = KILO_LOOP_GUARD_STOP_GAP_MM;
+constexpr double kReactMarginMs = KILO_LOOP_GUARD_REACT_MARGIN_MS;
+constexpr double kBackSpeedMmS = KILO_LOOP_GUARD_BACK_MM_S;
+constexpr double kBackS = KILO_LOOP_GUARD_BACK_S;
+constexpr double kClearS = KILO_LOOP_GUARD_CLEAR_S;
+constexpr int kMaxBacks = KILO_LOOP_GUARD_BACKS_MAX;
 // The eyes (SET_EYES all six LEDs; the legacy firmware's dim 0x22 levels, a little brighter).
 constexpr uint8_t kEyeLevel = 0x30;
 // Orange (low battery): red at kEyeLevel, green a third of it, no blue.
 constexpr uint8_t kOrangeGreen = kEyeLevel / 3;
 
-enum class Zone : uint8_t { Green = KILO_GUARD_ZONE_GREEN, Blue = KILO_GUARD_ZONE_BLUE, Red = KILO_GUARD_ZONE_RED };
+using perception::Range;
+using perception::Seen;
+using perception::Zone;
+using perception::zone_name;
 enum class Action : uint8_t {
   Watch = KILO_GUARD_ACTION_WATCH,
   Stopping = KILO_GUARD_ACTION_STOPPING,
@@ -132,61 +105,21 @@ enum class Eyes : uint8_t {
   Red = KILO_GUARD_EYES_RED,
   Orange = KILO_GUARD_EYES_ORANGE,
 };
-const char* zone_name(Zone z);
 const char* eyes_name(Eyes e);
 const char* action_name(Action a);
 
+// From something coming too close to his legs slowing down, in seconds: each delay once, from the number that
+// is it. The readings the range needs (perception::kRangeReadings of them, the board's US_PERIOD_TICKS
+// apart), the link ([model.servo] link_ms), the keys already sent (kReplanAheadTicks), the servos ([model] servo_lag_ms and
+// servo_tau_ms: the stop's own way, stop_way_mm, is the commanded feet's and has no servo in it), and the
+// margin over them (spec [loops.guard] react_margin_ms).
+double react_s(const planner::BodyModel& m);
 // The quick stop's way at v mm/s in this gait, by the body m (state/kilo.h Body: its stop, spec
 // [model.travel]: slack_mm + v^2 / 2a, a the gait's deceleration; the crawl's crawl_mm, its lean as the
 // legs square up).
 double stop_way_mm(const planner::BodyModel& m, const char* gait, double v_mm_s);
 // BLUE's threshold at v (0: not walking forward).
 double blue_mm(const planner::BodyModel& m, const char* gait, double v_mm_s);
-
-// Where the beam meets the floor (1. above): 0 when it does not (tilted down the body's
-// sensor.floor_tilt_deg or less); readings from the return on are the floor (the sensor sensor.height_mm
-// above it standing, spec [model.sensor]).
-double floor_from_mm(const planner::BodyModel& m, double tilt_down_deg);
-
-// What the last fresh reading was.
-enum class Seen : uint8_t { None, Reading, NoEcho, TooFar, Floor };
-const char* seen_name(Seen s);
-
-// Step 1 above.
-class DistanceFilter {
- public:
-  // One TELEMETRY: its range, whether it is a new reading, and from where on
-  // a reading is the floor (0: no floor in view; < 0: every reading). t in
-  // seconds.
-  void feed(double t, uint16_t raw_mm, bool fresh, double floor_mm);
-  bool has() const { return has_; }
-  double mm() const { return mm_; }
-  uint16_t raw() const { return raw_; }
-  uint32_t readings() const { return readings_; }
-  uint32_t dropouts() const { return dropouts_; }
-  uint32_t floor_ignored() const { return floor_; }
-  Seen last() const { return last_; }
-  bool close_hold() const { return hold_; }  // no echo after something very close: holding the range
-
- private:
-  struct Pt {
-    double t, mm;
-  };
-  Pt pts_[3] = {};
-  int n_ = 0;
-  bool has_ = false;
-  double mm_ = 0;
-  uint16_t raw_ = 0;
-  uint32_t readings_ = 0, dropouts_ = 0, floor_ = 0;
-  Seen last_ = Seen::None;
-  bool hold_ = false;
-  double hold_until_ = 0;
-};
-
-// Step 2: the zone for a filtered range (has false: none) at thresholds blue, red; BLUE is left
-// above blue + blue_exit, RED above red_exit.
-Zone next_zone(Zone now, bool has, double mm, double blue, double red, double blue_exit = kBlueExitMm,
-               double red_exit = kRedExitMm);
 
 // Kilo when the walker is idle (GuardHost::still(): what the state estimate has him, intent/table.h State),
 // in the guard's words: standing, sitting, lying (RESTING), else moving (between postures).
@@ -217,7 +150,8 @@ class GuardHost {
 class DistanceGuard {
  public:
   // Its stops and walks back are asked of the request path (request/request.h) as the Guard's.
-  DistanceGuard(SerialLink& link, request::Requests& requests, Clock& clock, Log& log);
+  // range: Kilo::now.range, which the guard feeds.
+  DistanceGuard(SerialLink& link, request::Requests& requests, Clock& clock, Log& log, Range& range);
   void set_host(GuardHost* host) { host_ = host; }
   void set_enabled(bool on);
   bool enabled() const { return on_; }
@@ -239,10 +173,10 @@ class DistanceGuard {
   bool refuses_forward(char* why, uint32_t n) const;
 
   Zone zone() const { return zone_; }       // the zone in force (the eyes, the reactions)
-  Zone walk_zone() const { return walk_zone_; }  // the zone at the walking thresholds
+  Zone walk_zone() const { return range_.ahead(); }  // the zone a forward walk would be in
   bool walking_thresholds() const { return walking_; }
   Action action() const { return action_; }
-  const DistanceFilter& filter() const { return filter_; }
+  const Range& range() const { return range_; }
   double blue_now() const { return blue_; }  // the thresholds in force
   double floor_mm() const { return floor_mm_; }  // where the floor is in view now (0: not; < 0: every reading)
   double red_now() const { return red_; }
@@ -287,14 +221,12 @@ class DistanceGuard {
   Log& log_;
   GuardHost* host_ = nullptr;
   bool on_ = kDefaultOn;
-  DistanceFilter filter_;
-  Zone zone_ = Zone::Green;       // in force: walk_zone_ or still_zone_
-  Zone walk_zone_ = Zone::Green;  // at the walking thresholds (blue_walk_, kRedMm)
-  Zone still_zone_ = Zone::Green; // at the still thresholds
+  Range& range_;
+  Zone zone_ = Zone::Green;       // in force: the range's ahead() or stand()
   bool walking_ = false;          // the walking thresholds are in force
   Action action_ = Action::Watch;
-  double blue_ = kBlueStillMm, red_ = kRedStillMm;  // in force
-  double blue_walk_ = kBlueMinMm;
+  double blue_ = perception::kStandBlueMm, red_ = perception::kStandRedMm;  // in force
+  double blue_walk_ = perception::kAheadMinMm;
   double v_ = 0;           // the forward walk's speed (held through the guard's actions)
   const char* gait_ = "";  // ... and its gait
   uint64_t action_at_ = 0;

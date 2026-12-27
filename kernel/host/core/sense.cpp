@@ -33,6 +33,8 @@ ValueNames value_names(perception::Percept p) {
   return {{"", "", ""}};
 }
 
+int16_t a16(double deg) { return (int16_t)planner::round_i((planner::real)(deg * 16)); }
+
 void put(const perception::PerceptEvent& e, kc_percept* o) {
   *o = {};
   o->t = e.t;
@@ -67,8 +69,11 @@ int kc_walk_error(const kc_error_sample* in, int n, kc_error* out) {
   return 1;
 }
 
-int kc_percepts(const kc_reading* in, int n, kc_percept* out, int max) {
+int kc_percepts(const kc_body* b, const kc_reading* in, int n, kc_percept* out, int max) {
   perception::Percepts p;
+  perception::Stillness still(*b);
+  perception::Range range;  // (where the floor is in view the recording does not say: every reading counts)
+  bool marks_fresh = false;  // the board has been seen to say which readings are new
   int k = 0;
   for (int i = 0; i < n; i++) {
     const kc_reading& r = in[i];
@@ -78,13 +83,20 @@ int kc_percepts(const kc_reading* in, int n, kc_percept* out, int max) {
     s.roll = r.roll;
     s.has_rates = r.has_rates != 0;
     for (int j = 0; j < 3; j++) s.rates[j] = r.rates[j];
-    s.has_dist = r.dist_mm > 0;
-    s.dist_mm = r.dist_mm;
     s.mode = r.mode;
     s.has_flags = r.flags >= 0;
     s.flags = s.has_flags ? (uint16_t)r.flags : (uint16_t)0;
-    s.dist_fresh = !s.has_flags ? (int8_t)-1 : (int8_t)((s.flags & KILO_TELEMETRY_FLAGS_DIST_FRESH) != 0);
-    const perception::PerceptEvents& ev = p.update(s);
+    const bool fresh = (s.flags & KILO_TELEMETRY_FLAGS_DIST_FRESH) != 0;
+    marks_fresh = marks_fresh || fresh;
+    range.feed(r.t, r.dist_mm > 0 ? (uint16_t)r.dist_mm : (uint16_t)0, fresh || !marks_fresh, 0);
+    kilo_telemetry_t m = {};
+    m.pitch = a16(r.pitch);
+    m.roll = a16(r.roll);
+    m.rate_pitch = a16(s.rates[0]);
+    m.rate_roll = a16(s.rates[1]);
+    m.rate_yaw = a16(s.rates[2]);
+    still.on_telemetry((uint64_t)(r.t * 1e6 + 0.5), m);
+    const perception::PerceptEvents& ev = p.update(s, range, still);
     for (int j = 0; j < ev.n; j++, k++)
       if (k < max) put(ev.e[j], &out[k]);
   }
@@ -93,10 +105,18 @@ int kc_percepts(const kc_reading* in, int n, kc_percept* out, int max) {
 
 void kc_states(const kc_body* b, const kc_seen* in, int n, kc_state* out) {
   intent::Estimator est{intent::Table(*b)};
+  perception::Stillness still(*b);
   for (int i = 0; i < n; i++) {
     const kc_seen& s = in[i];
-    const bool changed =
-        est.feed({s.t_us, s.pitch, s.roll, s.rate_pitch, s.rate_roll, s.rate_yaw, s.mode, (intent::Cmd)s.asked});
+    kilo_telemetry_t m = {};
+    m.pitch = s.pitch;
+    m.roll = s.roll;
+    m.rate_pitch = s.rate_pitch;
+    m.rate_roll = s.rate_roll;
+    m.rate_yaw = s.rate_yaw;
+    still.on_telemetry(s.t_us, m);
+    const bool changed = est.feed({s.t_us, s.pitch, s.roll, still.for_us(perception::Still::Rest, s.t_us), s.mode,
+                                   (intent::Cmd)s.asked});
     const intent::Estimate& e = est.estimate();
     out[i] = {(uint8_t)e.state, e.confidence, changed, est.settled(), e.err_pitch, e.err_roll};
   }

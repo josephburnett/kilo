@@ -1,4 +1,5 @@
 #include "perception/imu.h"
+#include "link/consts.h"
 #include "proto/kilo_protocol.h"
 #include "util/dmath.h"
 
@@ -8,6 +9,8 @@ namespace perception {
 namespace {
 
 constexpr uint16_t kSelfMotionFlags = KILO_TELEMETRY_FLAGS_STREAM;
+
+uint64_t us(double s) { return (uint64_t)(s * 1e6 + 0.5); }
 
 bool self_motion_mode(int mode) {
   return mode == KILO_MODE_STREAM || mode == KILO_MODE_CALIB || mode == KILO_MODE_BOOT;
@@ -90,24 +93,11 @@ int ImuDetector::window_start(double t, double seconds) const {
   return i;
 }
 
-double ImuDetector::excursion(int from) const {
-  if (n_ - from < 2) return 0.0;
-  double pmin = buf(from).p, pmax = pmin, rmin = buf(from).r, rmax = rmin;
-  for (int i = from + 1; i < n_; i++) {
-    const S& s = buf(i);
-    pmin = d_min(pmin, s.p);
-    pmax = d_max(pmax, s.p);
-    rmin = d_min(rmin, s.r);
-    rmax = d_max(rmax, s.r);
-  }
-  return d_max(pmax - pmin, rmax - rmin);
-}
-
 bool ImuDetector::cooldown_ok(Percept p, double t, double cooldown) const {
   return !has_last_[(int)p] || t - last_[(int)p] >= cooldown;
 }
 
-void ImuDetector::feed(const ImuSample& s, PerceptEvents& out) {
+void ImuDetector::feed(const ImuSample& s, const Stillness& still, PerceptEvents& out) {
   const ImuConfig& c = cfg_;
   const double t = s.t;
   int first_event = out.n;
@@ -147,7 +137,7 @@ void ImuDetector::feed(const ImuSample& s, PerceptEvents& out) {
     n_--;
   }
 
-  learn(t);
+  learn(t, still);
   tilt(t, out);
   bool has_rate = s.has_rates;
   double rate_mag = 0;
@@ -157,9 +147,9 @@ void ImuDetector::feed(const ImuSample& s, PerceptEvents& out) {
     rate_mag = d_sqrt(sq);
   }
   bool powered = !s.has_flags || (s.flags & KILO_TELEMETRY_FLAGS_SERVOS_POWERED) != 0;
-  pickup(t, powered, out);
+  pickup(t, powered, still, out);
   double d = 0;
-  bool has_d = impulse(t, &d);
+  bool has_d = impulse(t, still, &d);
   startle(t, has_d, d, has_rate, rate_mag, out);
   tap(t, has_d, d, out);
   pet_step(t, out);
@@ -171,14 +161,13 @@ void ImuDetector::feed(const ImuSample& s, PerceptEvents& out) {
 
 // ---- detectors ------------------------------------------------------------------------
 
-void ImuDetector::learn(double t) {
+void ImuDetector::learn(double t, const Stillness& still) {
   const ImuConfig& c = cfg_;
   if (ref_fixed_ || !has_relearn_ || picked_up_) return;
   if (t < d_max(quiet_from_, relearn_from_ + c.settle_s) || self_moving_) return;
-  int w = window_start(t, c.settle_s);
-  if (w >= n_ || buf(n_ - 1).t - buf(w).t < c.settle_s * 0.8 - 1e-9 || excursion(w) >= c.calm_deg) return;
+  if (!still.calm(us(t), us(c.settle_s))) return;
   int k = 0;
-  for (int i = w; i < n_; i++, k++) {
+  for (int i = window_start(t, c.settle_s); i < n_; i++, k++) {
     x_[k] = buf(i).p;
     tmp_[k] = buf(i).r;
   }
@@ -220,12 +209,12 @@ void ImuDetector::tilt(double t, PerceptEvents& out) {
   }
 }
 
-void ImuDetector::pickup(double t, bool powered, PerceptEvents& out) {
+void ImuDetector::pickup(double t, bool powered, const Stillness& still, PerceptEvents& out) {
   const ImuConfig& c = cfg_;
   if (!picked_up_) {
     double thr = powered ? c.pickup_deg : c.pickup_unpowered_deg;
-    int w = window_start(t, c.pickup_window_s);
-    if (!active() || n_ - w < c.pickup_min_samples || excursion(w) < thr) {
+    const Moved m = still.moved(us(t), us(c.pickup_window_s));
+    if (!active() || m.readings < c.pickup_min_samples || from_a16((double)m.a16) < thr) {
       has_pick_since_ = false;
       return;
     }
@@ -244,10 +233,8 @@ void ImuDetector::pickup(double t, bool powered, PerceptEvents& out) {
     e.servos_powered = powered;
     return;
   }
-  int w = window_start(t, c.put_down_calm_s);
-  bool span_ok = n_ - w >= 2 && buf(n_ - 1).t - buf(w).t >= c.put_down_calm_s * 0.9;
   bool near_ref = d_max(d_fabs(pitch_ - ref_p_), d_fabs(roll_ - ref_r_)) < c.tilt_deg;
-  if (span_ok && near_ref && excursion(w) < c.calm_deg) {
+  if (near_ref && still.calm(us(t), us(c.put_down_calm_s))) {
     picked_up_ = false;
     if (!ref_fixed_) {
       has_relearn_ = true;
@@ -260,24 +247,14 @@ void ImuDetector::pickup(double t, bool powered, PerceptEvents& out) {
   }
 }
 
-bool ImuDetector::impulse(double t, double* d_out) {
+bool ImuDetector::impulse(double t, const Stillness& still, double* d_out) {
   const ImuConfig& c = cfg_;
   // the samples in [t - pre_gap - pre_window, t - pre_gap]
   double lo = t - c.pre_gap_s - c.pre_window_s, hi = t - c.pre_gap_s;
   int k = 0;
-  double pmin = 0, pmax = 0, rmin = 0, rmax = 0;
   for (int i = 0; i < n_; i++) {
     const S& s = buf(i);
     if (s.t < lo || s.t > hi) continue;
-    if (k == 0) {
-      pmin = pmax = s.p;
-      rmin = rmax = s.r;
-    } else {
-      pmin = d_min(pmin, s.p);
-      pmax = d_max(pmax, s.p);
-      rmin = d_min(rmin, s.r);
-      rmax = d_max(rmax, s.r);
-    }
     x_[k] = s.p;
     tmp_[k] = s.r;
     k++;
@@ -288,7 +265,7 @@ bool ImuDetector::impulse(double t, double* d_out) {
   }
   double pp = median(x_, k), pr = median(tmp_, k);
   double d = d_max(d_fabs(pitch_ - pp), d_fabs(roll_ - pr));
-  pre_quiet_ = d_max(pmax - pmin, rmax - rmin) < c.tap_quiet_deg;
+  pre_quiet_ = from_a16((double)still.moved(us(hi), us(c.pre_window_s)).a16) < c.tap_quiet_deg;
   if (d_n_ == kD) {
     d_head_ = (d_head_ + 1) % kD;
     d_n_--;
@@ -314,7 +291,7 @@ bool ImuDetector::rose_from(double t, double below, double within) const {
 void ImuDetector::startle(double t, bool has_d, double d, bool has_rate, double rate, PerceptEvents& out) {
   const ImuConfig& c = cfg_;
   if (!active() || !cooldown_ok(Percept::Startle, t, c.startle_cooldown_s)) return;
-  bool by_angle = has_d && d >= c.startle_deg && rose_from(t, c.calm_deg, c.startle_rise_s);
+  bool by_angle = has_d && d >= c.startle_deg && rose_from(t, from_a16((double)kCalmA16), c.startle_rise_s);
   bool by_rate = has_rate && rate >= c.startle_rate_dps;
   if (!(by_angle || by_rate)) return;
   PerceptEvent& e = out.add(t, Percept::Startle);

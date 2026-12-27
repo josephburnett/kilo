@@ -2,8 +2,7 @@
 
 What the virtual bodies and the log readers take the wire apart with. The real
 framing (COBS + CRC-16/CCITT-FALSE) is protocol/'s
-``kilo_link_codec.py``, vendored byte for byte into ``kilo.protocol`` by
-``protocol/vendor.py``; ``KiloCodec`` adapts it to this interface.
+``kilo_link_codec.py`` (``kilo.protocol`` has it); ``KiloCodec`` adapts it to this interface.
 
 Interface (structural, any object with these methods works)::
 

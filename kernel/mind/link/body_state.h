@@ -1,10 +1,8 @@
 // body_state: the mind's view of the body as the link sees it: what the link updates
 // (latest TELEMETRY with the tick unwrapped, the epoch, the last HELLO and
-// protocol check, reboots, events) and its derived values (distance median
-// and approach speed), which the behaviour runner reads. Fallen, upright and
-// moving are Kilo's posture and activity (state/posture.h, state/activity.h),
-// defined there once. The detectors (near with hysteresis, tilt, tap...)
-// are perception/'s.
+// protocol check, reboots, events). What it means is Kilo's state, defined
+// there once (state/kilo.h: posture, activity, stillness, range); the
+// detectors (tilt, tap...) are perception/'s.
 #ifndef KILO_MIND_LINK_BODY_STATE_H
 #define KILO_MIND_LINK_BODY_STATE_H
 #include <stdint.h>
@@ -46,22 +44,6 @@ struct BodyState {
   void reset_session();
   // Connected, and a TELEMETRY less than lost_us old.
   bool alive(uint64_t now_us, uint32_t lost_us) const;
-
-  // ---- derived ----------------------------------------------
-  // Median of the last 3 echoes (0 = no echo is skipped); false before any.
-  bool distance_mm(double* mm) const;
-  // Closing speed (mm/s, positive = closer) over the last 8 medians; false
-  // with fewer than 2 or no time between them.
-  bool approach_mm_s(double* v) const;
-
-  struct DistPoint {
-    uint64_t at_us;
-    double median;
-  };
-  uint16_t dist_[3] = {};  // the last echoes
-  uint8_t dist_n_ = 0;
-  DistPoint dist_hist_[8] = {};  // (arrival, median)
-  uint8_t dist_hist_head_ = 0, dist_hist_n_ = 0;
 };
 
 }  // namespace kilo

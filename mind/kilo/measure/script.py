@@ -77,7 +77,6 @@ SCRIPT_VERSION = 3
 HOME_Z = 76                 # mm: STANCE's height (spec gait.stance_h_256 205 of L1 + L2 = 76.07)
 LIFT_MM = 5                 # a lifted foot's height: how far Kilo can tip before the floor catches him
 TICKS_PER_MM = 6            # a sweep's pace: 1 mm every 6 ticks (8.3 mm/s)
-TIP_FRACTION = 0.4          # script 1's rule: tipped once the tilt had moved this much of the model's tip
 TIP_EXTRA_MM = 3            # a sweep goes on this far past the tip
 TIP_SEEN_LAG_TICKS = 7      # kilo.measure.simulate: the newest TELEMETRY the routine has when it plans a tick
 TIP_BASE_TICKS = 10         # script 2: the baseline is the mean of the lifted hold's last ticks
@@ -113,7 +112,6 @@ HEAD_REPEATS = 3            # ...each way this many times
 TICK_MS = P.TICK_MS
 
 MOVE, HOLD, SWEEP = 0, 1, 2
-KIND_NAMES = ("move", "hold", "sweep")
 
 
 @dataclass(frozen=True)

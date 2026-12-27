@@ -1,5 +1,5 @@
 """One model: every number that describes
-Kilo's body is in protocol/spec.toml and reaches code through the generated
+Kilo's body is in protocol/model.toml and learned.toml and reaches code through the generated
 bindings and kilo.planner.model.BodyModel.
 
 - no body number is typed again in code;
@@ -16,7 +16,6 @@ import math
 import re
 import shutil
 import subprocess
-import tomllib
 from dataclasses import replace
 from pathlib import Path
 
@@ -26,6 +25,7 @@ from kilo.measure import script as measure_script
 from kilo.planner import model as PM
 from kilo.planner.model import BodyModel
 from kilo.protocol import kilo_protocol as P
+from kilo.protocol import kilo_spec
 from kilo.tricks import dynamics as D
 
 REPO = Path(__file__).resolve().parents[2]
@@ -44,7 +44,7 @@ TYPED_AGAIN = {
     "mind/kilo/tricks/dynamics.py": [r"(com_d[xyz]|sag|lag_ms|tau_ms|mu)\w*: float = -?\d", r"^STAND = \{", r"^SIT = \{"],
     "kernel/mind/engine/gait.h": [r"kFit\w+", r"(com_x_mm|com_h_mm|extra_ms) = \(?\w*\)?\d"],
     "kernel/mind/engine/gait.cpp": [r"(com_x_mm|com_h_mm|extra_ms) = \(?\w*\)?\d", r"Pendulum\{\(?\w*\)?\d"],
-    "kernel/mind/guard/guard.h": [r"kSensorHeightMm = \d", r"kFloorTiltDeg = \d"],
+    "kernel/mind/guard/guard.h": [r"kSensorHeightMm = \d", r"kFloorTiltDeg = \d", r"kReact\w* = \d"],
 }
 
 
@@ -53,7 +53,7 @@ def test_no_body_number_is_typed_again(path):
     text = code(path)
     for pat in TYPED_AGAIN[path]:
         m = re.search(pat, text, re.M)
-        assert m is None, f"{path}: {m.group(0)!r}: a body number belongs in protocol/spec.toml [model]"
+        assert m is None, f"{path}: {m.group(0)!r}: a body number belongs in protocol/model.toml [model]"
 
 
 # The kernel's and the laptop's own sources (not the generated bindings, not third-party code).
@@ -110,7 +110,7 @@ def _words(name: str) -> set[str]:
 @functools.cache
 def _by_value() -> dict[float, list[tuple[str, str]]]:
     """The [model] numbers: value -> (table, key) of each that has it."""
-    spec = tomllib.loads(code("protocol/spec.toml"))["model"]
+    spec = kilo_spec.load()["model"]
     by_value: dict[float, list[tuple[str, str]]] = {}
     for k, v in spec.items():
         for table, key, x in ([(k, kk, vv) for kk, vv in v.items()] if isinstance(v, dict) else [("", k, v)]):
@@ -152,16 +152,41 @@ def test_no_model_number_is_typed_again():
 
 def test_every_loop_number_has_one_reader_and_says_what_it_is():
     """[loops.*]: each number's line in the spec says what it is, and the kernel reads each in one place (its
-    loop's own named constant; everything else reads that)."""
-    spec = code("protocol/spec.toml")
+    loop's own named constant; everything else reads that). One the kernel does not need is read in one place
+    on the laptop."""
+    spec = code("protocol/model.toml")
     text = "\n".join(p.read_text() for p in sources() if p.suffix in (".cpp", ".h"))
-    for loop, numbers in tomllib.loads(spec)["loops"].items():
+    python = "\n".join(p.read_text() for p in sources() if p.suffix == ".py")
+    for loop, numbers in kilo_spec.load()["loops"].items():
         table = spec.split(f"[loops.{loop}]\n", 1)[1].split("\n\n", 1)[0]
         for name, value in numbers.items():
             assert re.search(rf"^{name} = [^#]+# \S", table, re.M), f"loops.{loop}.{name}: no comment saying what it is"
             macro = f"KILO_LOOP_{loop}_{name}".upper() + ("_INIT" if isinstance(value, list) else "")
             n = len(re.findall(rf"\b{macro}\b", text))
+            if n == 0:
+                macro = f"LOOP_{loop}_{name}".upper()
+                n = len(re.findall(rf"\b{macro}\b", python))
             assert n == 1, f"{macro}: read in {n} places"
+
+
+# Where the rates decide that he is still, and where the distance sensor is filtered: nowhere else, the trick
+# dynamics included.
+STILLNESS, RANGE = ("kernel/mind/perception/stillness.cpp", "kernel/mind/perception/stillness.h",
+                    "kernel/mind/planner/model.h"), "kernel/mind/perception/range.cpp"
+RATES_JUDGED = re.compile(r"rate_(?:pitch|roll|yaw)\)?\s*(?:<|>)|abs\(\w+\.rate_\w+\)|(?i:still_?(?:dps|a16))")
+DISTANCE_READ = re.compile(r"\bt\w*\.dist_mm\b")
+
+
+def test_still_and_near_are_worked_out_in_one_place():
+    """The gyro's rates are compared with a bound in the stillness percept alone (the bound of "at rest" comes
+    to it through the body model), and the distance sensor's reading goes into the range alone, by the guard."""
+    mind = {str(p.relative_to(REPO)): p.read_text() for p in (REPO / "kernel/mind").rglob("*.[ch]*")
+            if p.suffix in (".h", ".cpp") and "proto" not in p.parts and "third_party" not in p.parts}
+    assert "kernel/mind/sim/dynamics.cpp" in mind
+    judged = {f for f, t in mind.items() if RATES_JUDGED.search(re.sub(r"//.*", "", t))}
+    assert judged == set(STILLNESS)
+    assert [f for f, t in mind.items() if DISTANCE_READ.search(t)] == ["kernel/mind/guard/guard.cpp"]
+    assert mind["kernel/mind/guard/guard.cpp"].count("t.dist_mm") == 1 and "Range::filter" in mind[RANGE]
 
 
 def test_the_scan_finds_a_copy():
@@ -173,6 +198,8 @@ def test_the_scan_finds_a_copy():
         "kSensorHeightMm", "kPopLinkMs", "kRearShankMm", "kDecelWalkMmS2", "kPopOnBackPitch"]
     py = "lag_ms: float = 50\ntail_len: float = 94.0\nSTILL_YAW_DPS = 3.0\nHEAD_PAN_DEG = 45\n"
     assert [h[0] for h in typed_model_numbers(py, True)] == ["lag_ms", "tail_len"]
+    for copy in ("bool quiet = fabs(degrees(b.x)) < still_dps;", "constexpr real kStillDps = 2;", "t.rate_roll < 40"):
+        assert RATES_JUDGED.search(copy), copy
     stand = "const int8_t kStand[11] = {0, 0, 0, 30, 30, -30, -30, 30, 30, -30, -30};"
     m = JOINT_LITERAL.search(stand)
     assert m and tuple(float(v) for v in re.findall(r"-?\d+", m.group(0))[:]) in {
@@ -213,7 +240,7 @@ def test_the_consumers_read_the_model():
     assert "KILO_MODEL_TRAVEL_TROT_ROCK_EXTRA_MS" in code("kernel/mind/planner/model.h")
     assert M.trot_rock_extra_ms == P.MODEL_TRAVEL_TROT_ROCK_EXTRA_MS
     # no part of the mind keeps numbers of its own beside the model
-    assert "views" not in tomllib.loads(code("protocol/spec.toml"))["model"]
+    assert "views" not in kilo_spec.load()["model"]
     assert not any(k.startswith("MODEL_VIEW") for k in dir(P))
     # the measurement's home height is the model's STANCE
     assert M.stance_z_mm() == measure_script.HOME_Z
@@ -289,13 +316,12 @@ def test_model_show_says_where_every_number_comes_from():
 
 def test_model_changes_from_the_first_run_and_from_a_script_2_fit():
     import json
-    import tomllib
 
     from kilo import cli_model as CM
 
-    spec = (REPO / "protocol" / "spec.toml").read_text()
-    live = tomllib.loads(spec)["model"]["correction"]  # the spec the change is planned on, not the tests' model
-    ch = {c.fit: c for c in CM.plan_changes(CM.load_fit(FIT), spec)}
+    learned = kilo_spec.LEARNED.read_text()
+    live = kilo_spec.load()["model"]["correction"]  # the spec the change is planned on, not the tests' model
+    ch = {c.fit: c for c in CM.plan_changes(CM.load_fit(FIT), learned)}
     assert ch["com_x"].applied and ch["com_x"].new == pytest.approx(live["com_dx_mm"] - 3.1, abs=0.05)
     assert "plausible" in ch["com_z"].why_not      # -40: the fit's limit (format 1 has no at_limit flag)
     assert "error" in ch["lag_ms"].why_not and "no place" in ch["tip_ms"].why_not
@@ -308,14 +334,16 @@ def test_model_changes_from_the_first_run_and_from_a_script_2_fit():
     fp["com_z"] = dict(fp["com_z"], value=-6.0, at_limit=True)
     fp["sag"] = dict(fp["sag"], value=2.6, sd=0.4, significant=True)
     fp["lag_ms"] = dict(fp["lag_ms"], value=61.4, sd=2.0, significant=True)
-    changes = CM.plan_changes(fit, spec)
+    changes = CM.plan_changes(fit, learned)
     ch = {c.fit: c for c in changes}
-    assert (ch["length"].new, ch["track"].new, ch["lag_ms"].new, ch["sag"].new) == (133, 69, 61, 2.6)
+    assert (ch["lag_ms"].new, ch["sag"].new) == (61, 2.6)
+    # the board's own parameters are model.toml's, kept by hand: named with the value to type, not written
+    for name, param, mm in (("length", "LEG_LB_MM", 133), ("track", "LEG_W_MM", 69)):
+        assert ch[name].new == mm and not ch[name].applied and param in ch[name].why_not
     assert "limit" in ch["com_z"].why_not and "no place" in ch["x_scale"].why_not
-    new = tomllib.loads(CM.edit_spec(spec, changes, "self-measurement test, applied today"))
-    old = tomllib.loads(spec)
-    params = {p["name"]: p["default"] for p in new["params"]}
-    assert (params["LEG_LB_MM"], params["LEG_W_MM"]) == (133, 69)
+    new = kilo_spec.load(CM.edit_learned(learned, changes, "self-measurement test, applied today"))
+    old = kilo_spec.load()
+    assert new["params"] == old["params"]
     c = new["model"]["correction"]
     assert (c["com_dx_mm"], c["com_dy_mm"], c["com_dz_mm"], c["sag_deg_per_kg_cm"]) == (
         pytest.approx(live["com_dx_mm"] - 3.1, abs=0.05), pytest.approx(live["com_dy_mm"] - 0.7, abs=0.05),
@@ -334,17 +362,17 @@ def test_each_servo_is_the_robots_until_measured_and_apply_sets_one():
     m = PM.BodyModel()
     assert m.servos_alike and len(m.servo_give) == len(m.servo_lag_d_ms) == len(m.servo_tau_d_ms) == 16
     assert all(m.joint_lag_ms(j) == m.servo_lag_ms and m.joint_tau_ms(j) == m.servo_tau_ms for j in range(16))
-    spec = (REPO / "protocol" / "spec.toml").read_text()
+    learned = kilo_spec.LEARNED.read_text()
     fit = {"parameters": {
         "lag_d_ms:lb_knee": {"value": 38.4, "sd": 9.0, "model": 0.0, "fitted": True, "significant": True},
         "give:lb_shoulder": {"value": 1.62, "sd": 0.2, "model": 1.0, "fitted": True, "significant": True},
         "give:rb_shoulder": {"value": 1.05, "sd": 0.2, "model": 1.0, "fitted": True, "significant": False},
         "give:no_such": {"value": 2.0, "sd": 0.2, "model": 1.0, "fitted": True, "significant": True}}}
-    ch = {c.fit: c for c in CM.plan_changes(fit, spec)}
+    ch = {c.fit: c for c in CM.plan_changes(fit, learned)}
     lb_knee, lb_sh = 15, 11  # legacy ids (kilo.tricks.model.JOINT_IDS)
     assert ch["lag_d_ms"].new[lb_knee] == 38.0 and sum(ch["lag_d_ms"].new) == 38.0
     assert ch["give"].new[lb_sh] == 1.62 and ch["give"].new[10] == 1.0  # not significant: left as it is
-    new = tomllib.loads(CM.edit_spec(spec, list(ch.values()), "test"))["model"]["correction"]
+    new = kilo_spec.load(CM.edit_learned(learned, list(ch.values()), "test"))["model"]["correction"]
     assert new["servo_lag_d_ms"][lb_knee] == 38.0 and new["servo_give"][lb_sh] == 1.62
     b = replace(m, servo_give=tuple(new["servo_give"]), servo_lag_d_ms=tuple(new["servo_lag_d_ms"]))
     assert not b.servos_alike and b.joint_lag_ms(lb_knee) == m.servo_lag_ms + 38.0
@@ -354,11 +382,11 @@ def test_each_servo_is_the_robots_until_measured_and_apply_sets_one():
 @pytest.mark.slow
 def test_model_apply_dry_run_changes_nothing_and_reports():
     """The first run's fit through the whole of ``kilo model apply --dry-run``:
-    the spec and the bindings are rebuilt in a temporary
+    the spec and what is made from it are rebuilt in a temporary
     copy, the report says what changed for Kilo, and this checkout is untouched."""
     from kilo import cli_model as CM
 
-    watched = [REPO / "protocol" / "spec.toml", REPO / "mind" / "kilo" / "protocol" / "kilo_protocol.py"]
+    watched = [*kilo_spec.paths(), Path(P.__file__)]
     before = [p.read_bytes() for p in watched]
     lines: list[str] = []
     rc = CM.apply(FIT, dry_run=True, say=lines.append)
@@ -368,7 +396,7 @@ def test_model_apply_dry_run_changes_nothing_and_reports():
     assert "centre of mass, standing: 4.4 -> 1.3 mm ahead" in text
     assert "crawl" in text
     assert "Dry run: nothing was changed" in text and "FAILED" not in text
-    assert "the bindings (protocol/gen.py) and their copies" in text
+    assert "the bindings (protocol/gen.py)" in text
 
 
 def test_the_boards_loop_numbers_are_the_specs():

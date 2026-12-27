@@ -266,7 +266,7 @@ float kc_head_clear(const kc_body* b, const float* joints);  // engine/pop.h hea
 // The walk's errors over n samples, oldest first; 0: too few.
 int kc_walk_error(const kc_error_sample* in, int n, kc_error* out);
 // The detectors over n readings, oldest first: how many events, the first `max` of them in out.
-int kc_percepts(const kc_reading* in, int n, kc_percept* out, int max);
+int kc_percepts(const kc_body* b, const kc_reading* in, int n, kc_percept* out, int max);
 // The state estimate over n TELEMETRY, oldest first: what it says after each.
 void kc_states(const kc_body* b, const kc_seen* in, int n, kc_state* out);
 // What a still body's attitude says (1/16 deg), with what was asked and the resting state before.
