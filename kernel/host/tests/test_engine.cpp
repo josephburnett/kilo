@@ -7,7 +7,7 @@
 // a catch lands the foot; a copy of a solver solves the same ticks (the
 // walker's quick stop relies on it); the paw wash and the get-up are made; the heading hold
 // bends the strides against a turn, within its bounds. How well the
-// walks rock and predict is the judge's (mind/tests/enginejudge.py), not
+// walks rock and predict is the simulator's (mind/tests/walksim.py), not
 // this file's.
 #include <cmath>
 #include <cstdio>

@@ -932,12 +932,6 @@ Where the code is not yet one path, one model and one stream.
     - Why: the heading hold is tested on less than it has to steer off.
     - To close: item 68, each foot by itself.
 
-148. **`enginejudge.py` is a simulator of a walk, not a judge.**
-    - Gap: the name (`mind/tests/enginejudge.py`) is of a program that is
-      gone.
-    - Why: the next reader looks for the wrong thing.
-    - To close: renamed for what it does.
-
 149. **One recorded rear-up is far off the model.**
     - Gap: replayed on the dynamics, boot 20's rear-up is 6.6° rms off
       Kilo in pitch; boot 34's is 1.5°. The test's bound on it

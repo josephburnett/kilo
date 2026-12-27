@@ -1,9 +1,9 @@
-"""The engine's judge: the walks the kernel's own C++ plans (kilo.engine.Walk), sent as POSE keys to the board's
+"""A walk simulated: the walks the kernel's own C++ plans (kilo.engine.Walk), sent as POSE keys to the board's
 own code with its balance on, standing on the dynamics (kilo.vbody.core ``floor``), and what comes of them.
 
-    PYTHONPATH=mind python mind/tests/enginejudge.py table          # every gait at the remote's speeds
-    PYTHONPATH=mind python mind/tests/enginejudge.py changes        # speed changes, stops, quick stops, steer
-    PYTHONPATH=mind python mind/tests/enginejudge.py heading        # what the heading hold does on a slipping side
+    PYTHONPATH=mind python mind/tests/walksim.py table          # every gait at the remote's speeds
+    PYTHONPATH=mind python mind/tests/walksim.py changes        # speed changes, stops, quick stops, steer
+    PYTHONPATH=mind python mind/tests/walksim.py heading        # what the heading hold does on a slipping side
     ... --study 'NAME;margin_mm=8'                                   # the gait's or the solver's numbers changed
 
 What each number is, over the judged ticks:

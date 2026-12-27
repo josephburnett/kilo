@@ -1,7 +1,7 @@
 """The body model's geometry and sign conventions (kilo.planner.model), its
 support margin, and the model's error from the telemetry (kilo.engine.walk_error).
 Pure computation: no body. (The walks themselves are the engine's, in C++:
-kernel/host/tests/test_engine.cpp, judged by mind/tests/enginejudge.py.)"""
+kernel/host/tests/test_engine.cpp, and simulated by mind/tests/walksim.py.)"""
 
 import math
 
