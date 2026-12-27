@@ -225,7 +225,6 @@ void test_choice_and_state_records() {
     if (x.kind == KILO_WALK_RECORD_LOG && x.payload.find("behaviour: ") == 1 && x.payload.find(" energy ") != std::string::npos)
       choice_lines++;
     if (x.kind == KILO_WALK_RECORD_LOG && x.payload.find("state: ") == 1) state_lines++;
-    CHECK(!(x.kind == KILO_WALK_RECORD_MARK && x.payload.rfind("state ", 0) == 0));  // the old MARK: gone
   }
   CHECKF(choices >= 1 && choices == choice_lines && idle, "%zu CHOICE, %zu lines", choices, choice_lines);
   CHECKF(states >= 1 && states == state_lines, "%zu POSTURE state changes, %zu lines", states, state_lines);
@@ -345,16 +344,28 @@ void test_walk_run() {
   uint32_t a, b;
   CHECK(rec.span(*run, &a, &b) && a <= b);
   std::vector<Rec> rs = r.records();
-  const Rec* w = mark(rs, "walk");
-  CHECK(w != nullptr && w->payload.find("walk id=1 format=" + std::to_string(KILO_HOST_WALK_FORMAT) + " t0_us_hi=") == 0 &&
-        w->payload.find("mind_build=12345678") != std::string::npos);
-  const char* words[] = {"setup", "stream", "config", "model", "masses", "change", "timing", "stop", "result", "error", "end"};
-  for (const char* x : words) CHECKF(mark(rs, x) != nullptr, "no MARK %s", x);
-  CHECK(mark(rs, "end")->payload == "end ok=1 streamed=1 reason=stopped");
+  // the walk as records of its run: what was asked, what the planner chose at its start and at the change, the stop, the sums
+  const auto begun = all<kilo_rec_walk_begin_t>(rs, KILO_WALK_RECORD_WALK_BEGIN);
+  CHECK(begun.size() == 1 && begun[0].v.run == 1 && begun[0].v.mind_build == 0x12345678 && begun[0].v.battery_mv == 8000);
+  const auto goals = all<kilo_rec_walk_goal_t>(rs, KILO_WALK_RECORD_WALK_GOAL);
+  CHECK(goals.size() >= 2 && goals[0].v.step == KILO_WALK_GOAL_STEP_SETUP && goals[0].text.at(0) == "trot" &&
+        goals[0].v.direction == KILO_WALK_DIRECTION_FORWARD && goals[1].v.step == KILO_WALK_GOAL_STEP_CHANGE);
+  const auto timed = all<kilo_rec_walk_timing_t>(rs, KILO_WALK_RECORD_WALK_TIMING);
+  CHECK(timed.size() >= 2 && timed[0].v.begins == 1 && timed[1].v.begins == 0 && timed.back().v.speed_set > timed[0].v.speed_set);
+  const auto ends = all<kilo_rec_walk_end_t>(rs, KILO_WALK_RECORD_WALK_END);
+  CHECK(ends.size() == 1 && ends[0].v.run == 1 && ends[0].v.ok == 1 && ends[0].v.streamed == 1 && ends[0].text.at(0) == "stopped");
+  CHECK(count_kind(rs, KILO_WALK_RECORD_WALK_ODOMETRY) == 2);  // so far at the change, and at the end
+  CHECK(count_kind(rs, KILO_WALK_RECORD_WALK_STOP) >= 1);  // (planned again when the timing changes under it)
+  for (const uint8_t kind : {KILO_WALK_RECORD_WALK_ERROR,
+                             KILO_WALK_RECORD_WALK_HEADING})
+    CHECKF(count_kind(rs, kind) == 1, "%zu of kind %u", count_kind(rs, kind), kind);
+  CHECK(all<kilo_rec_walk_error_t>(rs, KILO_WALK_RECORD_WALK_ERROR).at(0).v.samples > 0);
+  const auto start = all<kilo_rec_start_t>(rs, KILO_WALK_RECORD_START);
+  CHECK(start.size() == 1 && start[0].v.walk_format == KILO_HOST_WALK_FORMAT);
   CHECK(count_kind(rs, KILO_WALK_RECORD_RUN) == 2);
   const engine::StreamStats& ss = r.mind.walker().stream_stats();
   CHECK(count_kind(rs, KILO_WALK_RECORD_PLAN) == ss.sent + ss.skipped && run->feet == ss.sent &&
-        count_kind(rs, KILO_WALK_RECORD_TX, KILO_MSG_POSE) == ss.sent);
+        count_kind(rs, KILO_WALK_RECORD_TX, KILO_MSG_POSE) == ss.sent && ends[0].v.sent == ss.sent);
   // the keys that drove it are marked in the run, and the walk's summary is in the log
   const Rec* k = typed(rs, KILO_WALK_RECORD_KEY);
   bool b7 = false;  // B7 arrived (ACCEPTED), then its outcome DONE
@@ -376,7 +387,7 @@ void test_walk_run() {
 }
 
 
-// A trot run: its label and its marks (+4: the timing mark at the change says speed_set=180.0 and the
+// A trot run: its label and its records (+4: the timing at the change has the speed set to 180 and the
 // swing it has then: the swing grows a tick a step from there).
 void test_trot_runs() {
   MindConfig cfg;
@@ -398,13 +409,11 @@ void test_trot_runs() {
   CHECKF(text.find("gait=trot dir=forward speed=180.0") == 0 && text.find(" end=stopped") != std::string::npos,
          "%s", text.c_str());
   std::vector<Rec> rs = r.records();
-  const Rec* st = mark(rs, "stream");
-  CHECKF(st != nullptr && st->payload.find("pattern=trot") != std::string::npos, "%s", st ? st->payload.c_str() : "-");
   bool at_180 = false;
-  for (const Rec& m : rs)
-    if (m.payload.compare(0, 7, "timing ") == 0 && m.payload.find(" speed_set=180.0 ") != std::string::npos &&
-        m.payload.find(" swing_ticks=") != std::string::npos)
-      at_180 = true;
+  for (const auto& t : all<kilo_rec_walk_timing_t>(rs, KILO_WALK_RECORD_WALK_TIMING)) {
+    CHECK(t.text.at(0) == "trot");
+    at_180 = at_180 || (!t.v.begins && t.v.speed_set == 1800 && t.v.swing_ticks > 0);
+  }
   CHECK(at_180);
   CHECK(r.ring_has("walk trot forward at 144.0 mm/s"));
 }
@@ -445,16 +454,15 @@ void test_trick_runs() {
     // the move's design number (spec [designs]), as kilo log battery reads it
     CHECK(h.design == tricks::move_design("rear_up"));
   }
-  const Rec* fr = mark(rs, "frames");
   const tricks::Trick* trick = r.mind.player().trick();  // the engine's
-  CHECK(fr != nullptr && fr->payload.find("frames dur=" + std::to_string(trick->frames[0].dur) + ",") == 0);
-  // the holds and the loop on a line of their own (a MARK holds 255 B; a trick has up to kMaxFrames)
-  bool holds = false;
-  for (const Rec& x : rs) holds = holds || (x.payload.find("frames hold=") == 0 && x.payload.find(" loop=") != std::string::npos);
-  CHECK(holds);
-  const Rec* play = mark(rs, "play");
+  const auto frames = all<kilo_rec_play_frame_t>(rs, KILO_WALK_RECORD_PLAY_FRAME);
+  CHECKF(frames.size() == trick->n_frames, "%zu frames of %u", frames.size(), (unsigned)trick->n_frames);
+  for (size_t i = 0; i < frames.size() && i < trick->n_frames; i++)
+    CHECK(frames[i].v.run == 1 && frames[i].v.frame == i && frames[i].v.dur == trick->frames[i].dur &&
+          frames[i].v.hold == trick->frames[i].hold);
+  const Rec* play = typed(rs, KILO_WALK_RECORD_PLAY_START);
   const Rec* end = typed(rs, KILO_WALK_RECORD_PLAY_END);
-  CHECK(play != nullptr && play->payload.rfind("play speed=64 tick=", 0) == 0 && play->t_us == r.mind.player().played_at_us());
+  CHECK(play != nullptr && fields<kilo_rec_play_start_t>(*play).run == 1 && fields<kilo_rec_play_start_t>(*play).speed == 64 && play->t_us == r.mind.player().played_at_us());
   CHECK(end != nullptr && fields<kilo_rec_play_end_t>(*end).reason == KILO_PLAY_END_DONE &&
         fields<kilo_rec_play_end_t>(*end).battery_mv == 8000 && fields<kilo_rec_play_end_t>(*end).elapsed_ms > 0 &&
         texts(*end, sizeof(kilo_rec_play_end_t)).at(0) == "rear_up");
@@ -577,17 +585,11 @@ void stats_lines(Mind& m) {
 }
 
 // The rear-up from the remote (engine/rear.h): its run is labelled "trick=rear_up" and
-// carries the path the model predicts (MARKs "path names=..", "path predicted=..", "path band=.."), which the
-// laptop's analysis reads against the measured pitch. The battery at rest decides the refusal: a sag
+// carries its frames' names (PLAY_FRAME) and the path the model predicts (PATH, WAY); no MARK. The battery at rest decides the refusal: a sag
 // right after a walk does not refuse it.
 void test_rear_up_run() {
   MindConfig cfg;
   cfg.remote = true;
-  auto has_mark = [](const std::vector<Rec>& rs, const char* text) {
-    for (const Rec& x : rs)
-      if (x.kind == KILO_WALK_RECORD_MARK && x.payload.find(text) != std::string::npos) return true;
-    return false;
-  };
   auto label = [](Rig& r) {  // the newest rear-up run's text (B6's stand after it is a run of its own)
     for (uint32_t id = r.mind.recorder().runs_total(); id >= 1; id--) {
       const record::Run* x = r.mind.recorder().find(id);
@@ -614,8 +616,10 @@ void test_rear_up_run() {
   CHECK(same_watch_again(rs) >= 30);  // (the play's and, stopped, the way down's)
   CHECK(typed(rs, KILO_WALK_RECORD_PLAY_BEGIN) != nullptr &&
         texts(*typed(rs, KILO_WALK_RECORD_PLAY_BEGIN), sizeof(kilo_rec_play_begin_t)).at(0) == "rear_up");
-  CHECK(has_mark(rs, "path names=look,crouch,settle,gather,rear,"));
-  CHECK(has_mark(rs, "path predicted=0,") || has_mark(rs, "path predicted=-"));
+  const char* names[] = {"look", "crouch", "settle", "gather", "rear"};
+  const auto frames = all<kilo_rec_play_frame_t>(rs, KILO_WALK_RECORD_PLAY_FRAME);
+  for (size_t i = 0; i < 5; i++) CHECK(i < frames.size() && frames[i].text.at(0) == names[i]);
+  CHECK(typed(rs, KILO_WALK_RECORD_MARK) == nullptr);  // (nothing is said in words only)
   CHECK(typed(rs, KILO_WALK_RECORD_PATH) != nullptr && typed(rs, KILO_WALK_RECORD_PLAY_END) != nullptr &&
         fields<kilo_rec_play_end_t>(*typed(rs, KILO_WALK_RECORD_PLAY_END)).reason == KILO_PLAY_END_STOPPED);
   CHECKF(label(r) == "trick=rear_up end=STOPPED", "%s", label(r).c_str());

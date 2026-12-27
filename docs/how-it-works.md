@@ -554,24 +554,29 @@ behaviour and the idle moves.
   flash result, and refresh `data/index.json` (`mind/kilo/logs/index.py`);
   `kilo runs --fetch` takes one run. The data is committed, so both
   machines and every later analysis have it (`data/README.md`).
-  What the mind decides goes into the same stream as typed records, data
-  the tools read rather than sentences they parse (`protocol/wire.toml`,
-  "The typed records"): each move asked of the request module with its
-  asker and answer, each play's begin, stop, verdict and end, each
-  remote key's arrival and outcome with the reason for a refusal, his
-  posture (asked and is), who has the body and the wish on each change, the
-  behaviour's choices, the loop's and the link's
-  second, the build, the Pi's supply, and on every reading during a move
-  or a walk what the model expected, how far off he was and, for a move,
-  what the watch made of it. The log lines say the same for a person. One reader
-  opens every recording: `kernel/mind/record/reader.h`, C++ beside the
-  writer and sharing its structs, which the laptop's tools call through the
-  core library (`mind/kilo/core/recording.py`). It gives the blocks and
-  what is wrong with them, every record, any named stream as times and
-  values, and the plays (`record/plays.h`). A struct only grows at its end,
-  so an older recording's missing fields read as 0. For a recording made
-  before the typed records, `record/old_text.cpp` makes them from the log's
+  What the mind decides goes into the same stream as typed records, data the
+  tools read rather than sentences they parse (`protocol/wire.toml`, "The
+  typed records"): each move asked of the request module with its asker and
+  answer, each play's begin, frames, start, stop, verdict and end, each
+  walk's goal, timing, stop and end, the self-measurement's steps, the
+  distance guard's zones and actions, the random mode's choices, the board
+  flash's result, a restart that was asked for, each remote key's arrival
+  and outcome with the reason for a refusal, his posture (asked and is), who
+  has the body and the wish on each change, the behaviour's choices, the
+  loop's and the link's second, the build, the Pi's supply, and on every
+  reading during a move or a walk what the model expected, how far off he
+  was and, for a move, what the watch made of it. The log lines say the same
+  for a person. One reader opens every recording:
+  `kernel/mind/record/reader.h`, C++ beside the writer and sharing its
+  structs, which the laptop's tools call through the core library
+  (`mind/kilo/core/recording.py`). It gives the blocks and what is wrong
+  with them, every record, any named stream as times and values, the plays
+  and what the watch made of each reading (`record/plays.h`), and it writes
+  the file a recording is kept in. A struct only grows at its end, so an
+  older recording's missing fields read as 0. For a recording made before
+  the typed records, `record/old_text.cpp` makes them from the log's
   sentences, marked as made; it is the only place that reads sentences.
+  What the mind decides costs 40 to 100 bytes a second while he moves.
   The watch's records cost about 1.6 kB a second while a move
   plays and 2.1 kB a second in a walk (0.05 of it the stages' timing), the
   path 19 bytes and 38 for each of its keys at the start of a move, and

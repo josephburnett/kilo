@@ -198,10 +198,11 @@ struct Rig : MindRig {
   }
   // The intents' moves played: from one state to another, or meaning to.
   int played(const char* move) { return (int)recs().accepted(KILO_REQUEST_ASKER_INTENT, KILO_REQUEST_WHAT_PLAY, move); }
-  // A MARK of the intent: its words after "intent ".
-  bool marked(const std::string& words) {
-    for (const Rec& x : records())
-      if (x.kind == KILO_WALK_RECORD_MARK && x.payload.rfind("intent " + words, 0) == 0) return true;
+  // An intent recorded as ended so (INTENT; steps, failed -1: any).
+  bool ended(uint8_t event, State goal, int steps = -1, int failed = -1) {
+    for (const auto& i : all<kilo_rec_intent_t>(records(), KILO_WALK_RECORD_INTENT))
+      if (i.v.event == event && i.v.goal == (uint8_t)goal && (steps < 0 || i.v.steps == steps) && (failed < 0 || i.v.failed == failed))
+        return true;
     return false;
   }
   // The get-up's tries this run.
@@ -209,11 +210,8 @@ struct Rig : MindRig {
   // ... and as recorded: the side each threw him over.
   std::vector<std::string> tries() {
     std::vector<std::string> out;
-    for (const Rec& x : records())
-      if (x.kind == KILO_WALK_RECORD_MARK && x.payload.rfind("intent pop result=", 0) == 0) {
-        size_t a = x.payload.find("side=") + 5;
-        out.push_back(x.payload.substr(a, x.payload.find(' ', a) - a));
-      }
+    for (const auto& g : all<kilo_rec_get_up_t>(records(), KILO_WALK_RECORD_GET_UP))
+      if (g.v.judged) out.push_back(g.v.left ? "left" : "right");
     return out;
   }
   void attitude_of(uint8_t posture) {
@@ -569,7 +567,7 @@ void test_rest_to_stand() {
   CHECKF(!r.mind.intent().active() && r.mind.intent().reached(), "phase %d, ended %s", (int)r.mind.intent().phase(),
          r.mind.intent().ended() != nullptr ? r.mind.intent().ended() : "-");
   CHECK(r.state() == State::Standing && r.posture_goal() == KILO_POSTURE_STAND);
-  CHECK(r.marked("end=reached goal=STANDING steps=1 failed=0"));
+  CHECK(r.ended(KILO_INTENT_EVENT_REACHED, State::Standing, 1, 0));
   // sit from there (the behaviour's posture goes the same way, here quicker), then rest: one move,
   // through standing
   r.mind.requests().posture(request::Asker::Key, "sit", -1, "test", 1.5).accepted;
@@ -580,7 +578,7 @@ void test_rest_to_stand() {
   r.run_ms(8000);
   CHECKF(r.state() == State::Resting && r.plays == 3 && r.mind.intent().reached(), "state %s plays %d",
          state_name(r.state()), r.plays);
-  CHECK(r.played("be_resting") == 1 && r.marked("end=reached goal=RESTING steps=1 failed=0"));
+  CHECK(r.played("be_resting") == 1 && r.ended(KILO_INTENT_EVENT_REACHED, State::Resting, 1, 0));
   CHECK(std::string(r.mind.intent().posture_move().plan_text()).rfind("all at once; stand; front shoulders", 0) == 0);
   const Intent::Counters& c = r.mind.intent().counters();
   CHECKF(c.asked == 3 && c.reached == 3 && c.moves == 3 && c.gave_up == 0 && c.failed_steps == 0,
@@ -605,7 +603,10 @@ void test_failed_steps() {
   r.run_ms(20000);
   CHECKF(!r.mind.intent().active() && !r.mind.intent().reached() && r.plays == KILO_LOOP_INTENT_FAILS_MAX, "plays %d active %d", r.plays,
          (int)r.mind.intent().active());
-  CHECK(r.marked("step=1 ended=SITTING meant=STANDING") && r.marked("end=gave_up goal=STANDING"));
+  bool sat = false;  // the first step ended sitting, meant standing
+  for (const auto& s : all<kilo_rec_intent_step_t>(r.records(), KILO_WALK_RECORD_INTENT_STEP))
+    sat = sat || (s.v.ended && s.v.step == 1 && s.v.state == (uint8_t)State::Sitting && s.v.to == (uint8_t)State::Standing);
+  CHECK(sat && r.ended(KILO_INTENT_EVENT_GAVE_UP, State::Standing));
   CHECK(r.state() == State::Sitting);
   CHECK(r.mind.intent().counters().failed_steps == KILO_LOOP_INTENT_FAILS_MAX && r.mind.intent().counters().gave_up == 1);
 }
@@ -839,7 +840,9 @@ void test_getup_side() {
   for (int i = 0; i < 400 && (r.mind.remote().busy() || r.mind.intent().active()); i++) r.run_ms(50);
   CHECK(r.plays >= 1);
   CHECKF(r.state() == State::Standing && r.mind.intent().reached(), "state %s", state_name(r.state()));
-  CHECK(r.tries() == std::vector<std::string>{"right"} && r.marked("pop result=up side=right try=1"));
+  CHECK(r.tries() == std::vector<std::string>{"right"});
+  const auto up = all<kilo_rec_get_up_t>(r.records(), KILO_WALK_RECORD_GET_UP);
+  CHECK(up.size() == 2 && !up[0].v.judged && up[0].v.best <= up[0].v.start && up[1].v.up == 1 && up[1].v.try_n == 1);
   // the throw asks no joint past what it reaches
   static engine::Pop pop;
   const planner::BodyModel m;
@@ -903,7 +906,7 @@ void test_dropped_by_another_trick() {
   CHECK(hi != nullptr && test::play(r.mind.player(), *hi, false, tricks::kSpeedUnity, &why) != 0);
   r.run_ms(200);
   CHECK(!r.mind.intent().active() && r.mind.intent().counters().cancelled == 1 &&
-        r.marked("end=cancelled goal=STANDING"));
+        r.ended(KILO_INTENT_EVENT_CANCELLED, State::Standing));
   // asked while that trick still plays: the posture waits for its end (as a SET_POSTURE goal always has),
   // then the intent goes
   r.body.rate_roll = 0;

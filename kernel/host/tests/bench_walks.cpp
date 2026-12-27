@@ -67,7 +67,7 @@ int main() {
   std::vector<uint8_t> mem(record::kStoreBytes);
   Rig r;
   record::Recorder rec(r.clock, r.link);
-  rec.attach(mem.data(), (uint32_t)mem.size(), 0);
+  rec.attach(mem.data(), (uint32_t)mem.size(), 0, 0);
   record::FlightStore& f = rec.flight();
 
   // a walk tick's recording: TELEMETRY in, POSE out (the tap), a PLAN record

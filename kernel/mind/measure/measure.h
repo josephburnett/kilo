@@ -57,11 +57,14 @@ namespace measure {
 // Who records the run (the Mind: the flight recorder). Not pure (as remote::BehaviourHook).
 class MeasureObserver {
  public:
-  // The run begins: its header fields ("script=1 tick0=.. ..."), then MARK lines, then its end
-  // (the end line; reason DONE, STOPPED, FELL or ABORTED).
-  virtual void measure_begin(const char* /*fields*/) {}
-  virtual void measure_line(const char* /*line*/) {}
-  virtual void measure_end(const char* /*line*/, const char* /*reason*/, bool /*ok*/) {}
+  // The run begins, its steps, baselines and tips as they come, then its end (which may come without a beginning:
+  // it ended before its stream began).
+  virtual void measure_begin(const kilo_rec_measure_begin_t& /*b*/) {}
+  virtual void measure_step(const kilo_rec_measure_step_t& /*s*/, const char* /*experiment*/, const char* /*phase*/) {}
+  virtual void measure_base(const kilo_rec_measure_base_t& /*b*/, const char* /*experiment*/) {}
+  virtual void measure_tip(const kilo_rec_measure_tip_t& /*t*/, const char* /*experiment*/, const char* /*phase*/,
+                           const char* /*how*/) {}
+  virtual void measure_end(const kilo_rec_measure_end_t& /*e*/, const char* /*why*/) {}
 
  protected:
   ~MeasureObserver() = default;
@@ -114,12 +117,11 @@ class Measure {
  private:
   static constexpr int kRing = 256;  // script ticks remembered (predictions, steps)
 
-  void abort(const char* why, const char* reason);
+  void abort(const char* why, uint8_t reason);  // enum measure_end
   void begin_stream(uint64_t now);
   void wake(uint64_t now);
-  void finish(const char* reason, const char* why, bool ok);
+  void finish(uint8_t reason, const char* why);
   void ending(uint64_t now);
-  void line(const char* text);
   void send_stance();
   void watch(const kilo_telemetry_t& t, int64_t tick);
 
@@ -181,7 +183,7 @@ class Measure {
   int last_mark_step_ = -1;
 
   const char* abort_why_ = nullptr;  // set from a callback, acted on in poll()
-  const char* abort_reason_ = nullptr;
+  uint8_t abort_reason_ = KILO_MEASURE_END_ABORTED;  // with abort_why_
   char abort_buf_[96] = {};
   const char* ended_ = nullptr;
   char ended_buf_[112] = {};

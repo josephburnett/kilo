@@ -1,5 +1,5 @@
 """Walk recordings: kilo.logs.walkrec (the parser, the per-tick table, the
-summary, the .kilolog and CSV) on a synthetic recording whose error is
+summary and CSV) on a synthetic recording whose error is
 known, and `kilo walks --host` (WALK_LIST, WALK_FETCH) against a fake mind.
 The real recorder and server are tested in kernel/host/tests/test_record.cpp
 and test_host.cpp, and all of it on the virtual body in kernel/host/test.sh."""
@@ -14,6 +14,7 @@ from typing import Any
 import pytest
 
 from kilo import cli
+from kilo.core import recording
 from kilo.hostlink import HostError, HostLink
 from kilo.logs import flight, proto2, reader, walkrec
 from kilo.engine import pack_pose_feet
@@ -88,7 +89,7 @@ def test_the_summary_finds_the_error_put_in(old):
     tx = [f.msg for f in w.frames if f.direction == "tx"]
     assert all(isinstance(m, proto2.Feet if old else P.Pose) for m in tx) and len(tx) == 400
     assert {f.name for f in w.frames if f.direction == "tx"} == {"FEET" if old else "POSE"}
-    assert w.bad == 0 and len(w.plans) == 400 and w.t0_us == 1000000 and len(w.planner) == 4
+    assert w.bad == 0 and len(w.plans) == 400 and len(w.planner) == 4
     rows = walkrec.tick_table(w)
     assert [r["tick"] for r in rows] == list(range(FIRST, FIRST + 400))  # unwrapped across 65535
     s = walkrec.summarize(w, rows)
@@ -106,31 +107,26 @@ def test_the_summary_finds_the_error_put_in(old):
     assert s["margin"]["min_one_leg_up_mm"] == 10.0 and s["margin"]["planner_min_mm"] == 10.0
     assert s["lead_ms"] == {"min": 90.0, "mean": 90.0, "max": 90.0}
     assert s["planner"]["holds"] == 3 and len(s["planner"]["events"]) == 4
-    assert s["end"]["reason"].startswith("stopped (no STREAM_STOPPED") and s["stream"]["pattern"] == "walk"
+    assert s["end"]["reason"].startswith("stopped (no STREAM_STOPPED") and s["walked"]["gait"] == "walk"
     text = walkrec.format_summary(s)
     assert "pitch rms 2.00" in text and "offset +2.00" in text and "LF" in text and "+40 ms vs the model" in text
 
 
-def test_files_csv_kilolog_and_the_existing_tools(tmp_path):
+def test_files_csv_and_the_existing_tools(tmp_path):
     data = synthetic(200)
-    kw = walkrec.write_file(tmp_path / "w.kwalk", {"walk": {"id": 7}, "start_wall": 1.0e9}, data)
-    assert walkrec.is_kwalk(kw) and flight.read_file(kw) == ({"start_wall": 1.0e9, "walk": {"id": 7}}, data)
+    kw = tmp_path / "w.kwalk"
+    kw.write_bytes(built.walk_file(data, '{"walk": {"id": 7}, "start_wall": 1.0e9}'))
+    assert recording.file_kind(kw) == "kwalk" and flight.read_file(kw) == ({"start_wall": 1.0e9, "walk": {"id": 7}}, data)
     w = walkrec.load(kw)
     rows = walkrec.tick_table(w)
     out = walkrec.write_csv(rows, tmp_path / "w.csv")
     got = list(csv.DictReader(open(out)))
     assert len(got) == 200 and set(walkrec.TABLE_FIELDS) == set(got[0])
     assert float(got[0]["err_pitch"]) == pytest.approx(2.0) and got[5]["lifting"] == "LF" and got[5]["held"] == "1"
-    # the .kilolog: kilo log summary reads it unchanged
-    kl = walkrec.to_kilolog(w, tmp_path / "w.kilolog")
-    d = reader.load(kl)
-    assert d.format == "kilolog" and len(d.samples) == 200 and d.tx_types["POSE"] == 200
-    assert d.meta["walk"] == {"id": 7} and d.meta["start_wall"] == 1.0e9
-    assert d.samples[0].t == pytest.approx(0.09, abs=0.002)  # ms since t0
-    # ... and the .kwalk itself
-    d2 = reader.load(kw)
-    assert d2.format == "kwalk" and len(d2.samples) == 200 and d2.samples[0].mode == "STREAM"
-    assert cli.main(["log", "summary", str(kl)]) == 0
+    d = reader.load(kw)  # kilo log summary reads it as any log
+    assert d.format == "recording" and len(d.samples) == 200 and d.samples[0].mode == "STREAM" and d.tx_types["POSE"] == 200
+    assert d.samples[0].t == pytest.approx(0.09, abs=0.002)
+    assert cli.main(["log", "summary", str(kw)]) == 0
     assert cli.main(["log", "walk", str(kw), "--csv", str(tmp_path / "x.csv"), "--plot", str(tmp_path / "x.png")]) == 0
     assert (tmp_path / "x.csv").exists() and ((tmp_path / "x.png").exists() or (tmp_path / "x.csv").exists())
 
@@ -138,7 +134,7 @@ def test_files_csv_kilolog_and_the_existing_tools(tmp_path):
 def test_a_cut_off_recording_parses_to_its_last_whole_record():
     data = synthetic(50)
     w = built.bare_walk(data[:-7])
-    assert w.bad == 1 and w.mark("end") is None and len(w.plans) == 50
+    assert w.bad == 1 and w.one("WALK_END") is None and len(w.plans) == 50
     assert walkrec.summarize(w)["error"]["samples"] == 50
 
 
@@ -149,7 +145,8 @@ class WalkMind(FakeMind):
 
     def __init__(self, keys: list[bytes]) -> None:
         super().__init__(keys)
-        self.walk = synthetic(300)
+        self.walk = built.blocks([built.run_mark(0, 1, P.RunKind.WALK, P.RunEvent.BEGIN)] + walk_records(300)
+                                 + [built.run_mark(300 * TICK_US + 100_000, 1, P.RunKind.WALK, P.RunEvent.END)])
         self.gone_after: int | None = None  # GONE after this many bytes
         self.supported = True
 
@@ -221,8 +218,8 @@ def test_cli_walks_list_and_fetch(wmind, tmp_path, capsys):
     # --fetch (all): walk 1 written, walk 2 still recording: said, exit 0 (nothing failed)
     assert cli.main(["--host", wmind.addr, "walks", "--fetch", "--out", str(tmp_path)]) == 0
     out = capsys.readouterr().out
-    kw = sorted(tmp_path.glob("walk-*-1.kwalk"))
-    assert len(kw) == 1 and kw[0].with_suffix(".kilolog").exists() and "walk 1: " in out
+    kw = sorted(tmp_path.glob("run-*-walk-1.krec"))
+    assert len(kw) == 1 and "walk 1: " in out
     assert "pitch rms 2.00" in out  # the summary
     meta, data = flight.read_file(kw[0])
     assert data == wmind.walk and meta["walk"]["id"] == 1 and meta["mind_build"] == "1e1405f0"

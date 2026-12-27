@@ -1,22 +1,9 @@
-"""Walk recordings from a C++ mind (kernel/mind/record/recorder.h): read,
-convert and analyse.
+"""A walk out of a recording: per tick, what the plan predicted and what the body measured.
 
-``kilo walks --host IP --fetch`` downloads each recorded walk and writes two
-files per walk:
+``load(FILE)`` gives the walk in a flight recording (.krec: kilo.logs.flight), or in a .kwalk, what minds before
+the flight recorder (host.walk_format 1) made: one walk's records alone, its times from its start.
 
-- ``walk-<time>-<id>.kwalk``: what the mind sent, byte for byte, behind a
-  small header: magic ``b"KILOWALK\\n"``, u16 LE meta_len, meta (UTF-8 JSON:
-  the WALK_INFO fields, the mind's address and build, when it was fetched,
-  ``start_wall``: the walk's start as wall time, estimated from the mind's
-  uptime), then the records. This is the raw data: every link frame both
-  ways with the mind's clock in microseconds, each planned tick, the
-  planner's counters, and the MARK lines (protocol/wire.toml [host] "Walk
-  recordings").
-- ``walk-<time>-<id>.kilolog``: the same frames as a ``.kilolog``
-  (kilo.logs.kilolog, version 1, ms stamps), so ``kilo log summary|replay|plot``
-  read it.
-
-``kilo log walk FILE.kwalk [--csv OUT] [--plot OUT.png] [--json]`` is the
+``kilo log walk FILE [--csv OUT] [--plot OUT.png] [--json]`` is the
 analysis: per tick (``tick_table``) what the plan predicted and what the
 body measured, the difference, the body's correction, the support and held
 flags, the legs in the air, the stability margin and how early each POSE
@@ -36,7 +23,6 @@ while its balance is on.
 from __future__ import annotations
 
 import csv
-import json
 import math
 from collections import Counter, defaultdict
 from dataclasses import dataclass, field
@@ -46,44 +32,10 @@ from typing import Any
 from kilo.core import recording
 from kilo.logs import proto2
 from kilo.planner.model import LEG_NAMES
-from kilo.protocol import kilo_link_codec as C
 from kilo.protocol import kilo_protocol as P
 
-MAGIC = b"KILOWALK\n"
 A16 = 16.0
 LEGS = LEG_NAMES
-
-
-# ---- the file ---------------------------------------------------------------------
-
-# A recording file (.kwalk here, .krec in kilo.logs.flight): the magic, the meta's length (u16 LE), the
-# meta as compact JSON, then the data.
-
-def write_container(path: str | Path, magic: bytes, meta: dict[str, Any], data: bytes, what: str) -> Path:
-    path = Path(path)
-    path.parent.mkdir(parents=True, exist_ok=True)
-    m = json.dumps(meta, separators=(",", ":"), sort_keys=True).encode()
-    if len(m) > 0xFFFF:
-        raise ValueError(f"{what} meta too long")
-    path.write_bytes(magic + len(m).to_bytes(2, "little") + m + bytes(data))
-    return path
-
-
-def has_magic(path: str | Path, magic: bytes) -> bool:
-    try:
-        with open(path, "rb") as f:
-            return f.read(len(magic)) == magic
-    except OSError:
-        return False
-
-
-def write_file(path: str | Path, meta: dict[str, Any], records: bytes) -> Path:
-    return write_container(path, MAGIC, meta, records, "kwalk")
-
-
-def is_kwalk(path: str | Path) -> bool:
-    return has_magic(path, MAGIC)
-
 
 
 # ---- records ----------------------------------------------------------------------
@@ -104,40 +56,39 @@ class Frame:
 
 
 @dataclass
-class Mark:
-    t_us: int
-    word: str
-    fields: dict[str, str]
-
-    def num(self, key: str, default: float | None = None) -> float | None:
-        v = self.fields.get(key)
-        try:
-            return float(v) if v is not None else default
-        except ValueError:
-            return default
-
-
-@dataclass
 class Walk:
     meta: dict[str, Any] = field(default_factory=dict)
     frames: list[Frame] = field(default_factory=list)
     plans: list[tuple[int, Any]] = field(default_factory=list)     # (t_us, P.WalkPlan)
     planner: list[tuple[int, Any]] = field(default_factory=list)   # (t_us, P.WalkPlanner)
-    marks: list[Mark] = field(default_factory=list)
+    stream: Any = None        # the kilo.logs.flight Stream it is in, its span
+    run: int | None = None    # None: the recording is this walk's alone
+    lo_us: int = 0            # its times count from here
     bad: int = 0  # records that did not parse (a cut-off tail)
 
-    def mark(self, word: str) -> Mark | None:
-        return next((m for m in self.marks if m.word == word), None)
+    def of(self, name: str) -> list[dict[str, Any]]:
+        """Its records of a kind by name (WALK_BEGIN, WALK_GOAL, WALK_TIMING ...), as kilo.logs.flight records()."""
+        return [] if self.stream is None else [dict(r, t_us=r["t_us"] - self.lo_us) for r in self.stream.records(name, self.run)]
 
-    def marks_of(self, word: str) -> list[Mark]:
-        return [m for m in self.marks if m.word == word]
+    def one(self, name: str) -> dict[str, Any] | None:
+        """The last of them."""
+        return next(reversed(self.of(name)), None)
 
     @property
-    def t0_us(self) -> int:
-        m = self.mark("walk")
-        if m is None:
-            return 0
-        return (int(m.fields.get("t0_us_hi", 0)) << 32) | int(m.fields.get("t0_us_lo", 0))
+    def build(self) -> str:
+        """The mind that walked him."""
+        b = self.one("WALK_BEGIN")
+        return f"{b['mind_build']:08x}" if b and b["mind_build"] else str(self.meta.get("mind_build", "?"))
+
+    def settings(self) -> list[tuple[int, dict[str, Any] | None]]:
+        """What the plan walked with, from which tick on, in tick order (WALK_TIMING); None: from there it stopped."""
+        return sorted([(r["tick"], r) for r in self.of("WALK_TIMING")] + [(r["tick"], None) for r in self.of("WALK_STOP")],
+                      key=lambda s: s[0])
+
+
+def way(r: dict[str, Any]) -> str:
+    """A WALK_GOAL's or WALK_TIMING's direction, as it is asked for ("forward")."""
+    return P.WalkDirection(r["direction"]).name.lower()
 
 
 def walk_in(s: Any) -> Walk:
@@ -146,7 +97,7 @@ def walk_in(s: Any) -> Walk:
     from kilo.logs import flight
 
     if s.rec.says["bare"]:
-        return Walk(dict(s.meta), s.frames, s.plans, s.planner, s.marks, s.bad_records)
+        return Walk(dict(s.meta), s.frames, s.plans, s.planner, s, bad=s.bad_records)
     want = (s.meta.get("walk") or {}).get("id")
     return flight.walk_of(s, next((r for r in s.runs if r.kind == "walk" and (want is None or r.id == (want & 0xFFFFF))), None))
 
@@ -158,31 +109,12 @@ def load(path: str | Path) -> Walk:
     return walk_in(flight.load(path))
 
 
-# ---- the .kilolog ----------------------------------------------------------------------
-
-def to_kilolog(w: Walk, path: str | Path) -> Path:
-    """Every frame as a .kilolog (version 1): rx/tx records with ms since t0.
-    The meta carries the walk's MARK lines' first words and its WALK_INFO."""
-    from kilo.logs.kilolog import KilologWriter
-
-    meta = {"source": "kilo walks (a C++ mind's walk recording)", "walk": w.meta.get("walk"),
-            "start_wall": w.meta.get("start_wall"), "marks": [m.word for m in w.marks]}
-    wr = KilologWriter(path, meta=meta, clock=lambda: 0.0)
-    try:
-        for f in w.frames:
-            wr.write_wire(C.build_frame(f.type, f.seq, f.payload), f.direction, f.t_us / 1e6)
-    finally:
-        wr.close()
-    return Path(path)
-
-
 def to_logdata(w: Walk, path: str | Path) -> Any:
-    """A kilo.logs.reader.LogData of the walk (TELEMETRY samples and EVENTs),
-    so reader.load() takes a .kwalk too."""
+    """A kilo.logs.reader.LogData of the walk (TELEMETRY samples and EVENTs)."""
     from kilo.link import consts
     from kilo.logs.reader import LogData, LogEvent, sample_from_fields
 
-    data = LogData(Path(path), "kwalk", meta=dict(w.meta))
+    data = LogData(Path(path), "recording", meta=dict(w.meta))
     for f in w.frames:
         data.kinds[f.direction] += 1
         (data.rx_types if f.direction == "rx" else data.tx_types)[f.name] += 1
@@ -313,18 +245,19 @@ def summarize(w: Walk, rows: list[dict[str, Any]] | None = None) -> dict[str, An
     from kilo import engine
 
     rows = tick_table(w) if rows is None else rows
-    walk_m, setup, stream, end = w.mark("walk"), w.mark("setup"), w.mark("stream"), w.mark("end")
-    result, err_m, model = w.mark("result"), w.mark("error"), w.mark("model")
+    goals, begin, end = w.of("WALK_GOAL"), w.one("WALK_BEGIN"), w.one("WALK_END")
+    timings = w.of("WALK_TIMING")
     gait = [r for r in rows if r["mode"] == "STREAM" and r["err_pitch"] is not None]
     out: dict[str, Any] = {
-        "path": w.meta.get("path"), "walk": walk_m.fields if walk_m else {},
-        "setup": setup.fields if setup else {}, "stream": stream.fields if stream else {},
-        "config": (w.mark("config").fields if w.mark("config") else {}),
-        "model": model.fields if model else {}, "masses": (w.mark("masses").fields if w.mark("masses") else {}),
-        "changes": [dict(m.fields, t_s=round(m.t_us / 1e6, 3), what=m.word) for m in w.marks
-                    if m.word in ("change", "stop", "queued", "timing")],
-        "end": end.fields if end else {}, "result": result.fields if result else {},
-        "tracker": err_m.fields if err_m else {},
+        "path": w.meta.get("path"), "id": w.run, "build": w.build, "begin": begin,
+        "asked": next((g for g in goals if g["step"] == P.WalkGoalStep.SETUP), None),
+        "walked": next((t for t in timings if t["begins"]), None),
+        "changes": sorted([dict(r, what=what, t_s=round(r["t_us"] / 1e6, 3)) for what, rs in (
+            ("change", [g for g in goals if g["step"] == P.WalkGoalStep.CHANGE]),
+            ("queued", [g for g in goals if g["step"] == P.WalkGoalStep.QUEUED]),
+            ("timing", [t for t in timings if not t["begins"]]), ("stop", w.of("WALK_STOP"))) for r in rs],
+            key=lambda c: c["t_us"]),
+        "end": end, "tracker": w.one("WALK_ERROR"),
         "frames": dict(Counter(f"{f.direction} {f.name}" for f in w.frames)),
         "ticks_planned": len(w.plans), "ticks_sent": sum(1 for _, p in w.plans if p.sent),
         "ticks_gait": len(gait), "bad_records": w.bad,
@@ -353,7 +286,7 @@ def summarize(w: Walk, rows: list[dict[str, Any]] | None = None) -> dict[str, An
     est = engine.walk_error((r["tick"], r["meas_pitch"], r["meas_roll"], r["pred_pitch"], r["pred_roll"],
                              r["corr_pitch"] or 0.0, r["corr_roll"] or 0.0) for r in gait)
     out["estimate"] = est
-    lag_model = model.num("servo_lag_ms") if model else None
+    lag_model = begin["servo_lag"] if begin else None
     # the servo lag outright: the attitude without lag (plan_*) against the measured one
     kr, qr = engine.lag_ticks([(r["tick"], r["meas_roll"], r["plan_roll"]) for r in gait if r["plan_roll"] is not None])
     kp, qp = engine.lag_ticks([(r["tick"], r["meas_pitch"], r["plan_pitch"]) for r in gait
@@ -388,41 +321,43 @@ def summarize(w: Walk, rows: list[dict[str, Any]] | None = None) -> dict[str, An
                          "max_roll": _r(max(cr, key=abs)) if cr else None}
     one_up = [p.margin / 10.0 for _, p in w.plans if p.margin != -32768 and bin(p.lifting).count("1") == 1]
     out["margin"] = {"min_one_leg_up_mm": _r(min(one_up), 1) if one_up else None,
-                     "planner_min_mm": result.num("min_margin_mm") if result else None}
+                     "planner_min_mm": end["min_margin"] if end and end["min_margin"] > -3276 else None}
     leads = [r["lead_ms"] for r in gait if r["lead_ms"] is not None]
     if leads:
         out["lead_ms"] = {"min": _r(min(leads), 1), "mean": _r(sum(leads) / len(leads), 1), "max": _r(max(leads), 1)}
-    if result:
-        out["planner"] = {k: int(result.fields[k]) for k in ("holds", "catches", "waits") if k in result.fields}
+    if end:
+        out["planner"] = {k: end[k] for k in ("holds", "catches", "waits")}
         out["planner"]["events"] = [{"t_s": round(t / 1e6, 3), "tick": q.tick, "holds": q.holds, "catches": q.catches,
                                      "waits": q.waits} for t, q in w.planner[:200]]
     return out
 
 
 def format_summary(s: dict[str, Any]) -> str:
-    st, su, en, res = s.get("stream", {}), s.get("setup", {}), s.get("end", {}), s.get("result", {})
-    wk = s.get("walk", {})
-    L = [f"{s.get('path') or 'walk'}: walk {wk.get('id', '?')} (mind {wk.get('mind_build', '?')}, "
-         f"body {wk.get('body_build', '?')})"]
-    L.append(f"  asked   {su.get('pattern', '?')} {su.get('dir', '?')} speed {su.get('speed_asked', '?')} "
-             f"balance {su.get('balance', '?')}")
+    begin, asked, st, en = s["begin"] or {}, s["asked"], s["walked"], s["end"]
+    L = [f"{s.get('path') or 'walk'}: walk {s['id'] if s['id'] is not None else '?'} (mind {s['build']}, "
+         f"body {begin.get('body_build', 0):08x})"]
+
+    def goal(g: dict[str, Any]) -> str:
+        speed = f"{g['speed_asked']:g} mm/s" if g["speed_asked"] >= 0 else "the gait's own"
+        return f"{g['gait']} {way(g)} speed {speed}" + (f" steer {g['steer']:+g}" if g["steer"] else "")
+
+    def timing(t: dict[str, Any]) -> str:
+        return (f"{t['gait']} {way(t)} {t['speed']:g} mm/s" + (f" steer {t['steer']:+g}" if t["steer"] else "")
+                + f", stride {t['stride']:g} mm, period {t['period']:g} ms, swing {t['swing_ticks']} ticks"
+                + (f" (going over to {t['pending']})" if t["pending"] else ""))
+    if asked:
+        L.append(f"  asked   {goal(asked)}, balance {'on' if asked['balance'] else 'off'}")
     if st:
-        L.append(f"  walked  {st.get('pattern')} {st.get('dir')} {st.get('speed')} mm/s, stride {st.get('stride_mm')} "
-                 f"mm, period {st.get('period_ms')} ms, swing {st.get('swing_ticks')} ticks")
-    cfg = s.get("config", {})
-    if cfg:
-        L.append("  config  " + " ".join(f"{k}={cfg[k]}" for k in ("margin_mm", "gate_deg", "catch_deg", "hold_max",
-                                                                     "lean") if k in cfg))
-    mo = s.get("model", {})
-    if mo:
-        tau = f" + {mo['servo_tau_ms']} ms first-order" if "servo_tau_ms" in mo else ""
-        L.append(f"  model   servo lag {mo.get('servo_lag_ms')} ms{tau}, total {mo.get('total_g')} g")
-    for c in s.get("changes", []):
-        L.append(f"  {c['t_s']:7.2f}s {c['what']}: " + " ".join(f"{k}={v}" for k, v in c.items()
-                                                             if k not in ("t_s", "what")))
-    L.append(f"  end     {en.get('reason', '?')} (ok {en.get('ok', '?')}); sent {res.get('sent', '?')} skipped "
-             f"{res.get('skipped', '?')} underruns {res.get('underruns', '?')}; holds {res.get('holds', '-')} catches "
-             f"{res.get('catches', '-')} waits {res.get('waits', '-')}")
+        L.append(f"  walked  {timing(st)}")
+    if begin:
+        L.append(f"  model   servo lag {begin['servo_lag']:g} ms + {begin['servo_tau']:g} ms first-order")
+    for c in s["changes"]:
+        said = timing(c) if c["what"] == "timing" else f"tick {c['tick']}{', the quick stop' if c['quick'] else ''}" \
+            if c["what"] == "stop" else goal(c)
+        L.append(f"  {c['t_s']:7.2f}s {c['what']}: {said}")
+    L.append("  end     not in the recording" if not en else
+             f"  end     {en['reason'] or '?'} ({'ok' if en['ok'] else 'not ok'}); sent {en['sent']} skipped {en['skipped']} "
+             f"underruns {en['underruns']}; holds {en['holds']} catches {en['catches']} waits {en['waits']}")
     L.append(f"  ticks   {s['ticks_planned']} planned, {s['ticks_sent']} sent, {s['ticks_gait']} measured in STREAM"
              + (f"; {s['duration_s']:.1f} s recorded" if "duration_s" in s else ""))
     e = s.get("error")
@@ -446,7 +381,7 @@ def format_summary(s: dict[str, Any]) -> str:
              f"{'-' if lag.get('from_plan_pitch_ms') is None else lag['from_plan_pitch_ms']} ms (r {lag.get('quality_pitch')})")
     tr = s.get("tracker") or {}
     if tr:
-        L.append("  tracker (the mind's, last 4 s) " + " ".join(f"{k}={v}" for k, v in tr.items()))
+        L.append("  tracker (the mind's, last 4 s) " + " ".join(f"{k}={v:g}" for k, v in tr.items() if k not in ("t_us", "run")))
     L.append("  by phase (legs in the air): ticks, mean / rms error pitch, roll; mean correction pitch, roll")
     for k, v in s.get("by_phase", {}).items():
         L.append(f"    {k:8s} {v['ticks']:5d}  {v['mean_pitch']:+6.2f} / {v['rms_pitch']:5.2f}  "

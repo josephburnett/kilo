@@ -189,15 +189,11 @@ def pose_of(msg: Any) -> P.Pose:
                   roll=msg.roll)
 
 
-def _patterns(marks) -> str:
-    out = []
-    for m in marks:
-        p = m.fields.get("pattern")
-        if m.word in ("stream", "timing", "change") and p:
-            p = "trot" if p == "longtrot" else p
-            if p not in out:
-                out.append(p)
-    return "+".join(out) or "?"
+def _patterns(s: flight.Stream, run: int) -> str:
+    """The gaits a run's stream walked with, the long trot as the trot."""
+    out = [(r["t_us"], r["gait"]) for r in s.records("WALK_TIMING", run) + s.records("WALK_GOAL", run)
+           if r.get("step") in (None, P.WalkGoalStep.CHANGE)]
+    return "+".join(dict.fromkeys("trot" if g == "longtrot" else g for _, g in sorted(out))) or "?"
 
 
 def segments_of(boot: int, s: flight.Stream, min_ticks: int = 50, tricks: bool = False) -> list[Segment]:
@@ -207,12 +203,8 @@ def segments_of(boot: int, s: flight.Stream, min_ticks: int = 50, tricks: bool =
     names = {p.run: p.trick for p in events.plays(s)} if tricks else {}
     for run in s.runs:
         lo, hi = flight.span_of(s, run)
-        begin = run.begin_us if run.begin_us is not None else lo
-        end = run.end_us if run.end_us is not None else hi
-        marks = [m for m in s.marks if begin <= m.t_us <= end]
-        # the self-measurement is recorded as a run of kind TRICK (kernel/mind/record/recorder.cpp
-        # measure_begin) but streams four feet a tick, as a walk does: its "measure" MARK says which it is
-        measuring = any(m.word == "measure" for m in marks)
+        # the self-measurement is a run of kind TRICK but streams four feet a tick, as a walk does
+        measuring = bool(s.records("MEASURE_BEGIN", run.id))
         is_trick = run.kind == "trick" and not measuring
         if is_trick and not tricks:
             continue
@@ -252,7 +244,7 @@ def segments_of(boot: int, s: flight.Stream, min_ticks: int = 50, tricks: bool =
         if is_trick:
             what = f"trick:{names.get(run.id, '?')}"
         else:
-            what = "measure" if measuring else _patterns(marks)
+            what = "measure" if measuring else _patterns(s, run.id)
         out.append(Segment(f"b{boot} {run.kind} {run.id}", boot, run.id, what, k0, keys, meas, corr))
     return out
 

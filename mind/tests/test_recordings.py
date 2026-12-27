@@ -151,7 +151,7 @@ def test_card_and_network_give_the_same_files(setup, tmp_path, capsys):
         (4, "network", False), (5, "network", False), (6, "network", True)]
     assert ia["boots"][0]["files"] == {n: len(v) for n, v in a.items() if "-b4" in n}
     assert set(a) >= {"rec-card-b4.krec", "kilo-card-b4.log", "rec-card-b5.krec", "kilo-card-b5.log"}
-    assert sum(n.endswith(".kilolog") for n in a) == 2 and sum(n.startswith("run-b4-") for n in a) == 3
+    assert sum(n.startswith("run-b4-") for n in a) == 2
     meta, data = flight.read_file(by_net / "rec-card-b4.krec")
     assert data == boots[4] and meta == {"boot": 4, "format": P.HOST_WALK_FORMAT, "what": "blocks"}
     meta, data = flight.read_file(by_net / "rec-card-b6.krec")

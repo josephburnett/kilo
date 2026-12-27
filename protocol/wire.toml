@@ -833,9 +833,8 @@ fields = [
 # EVENT, JOINTS in; POSE, goals, commands out; HEARTBEAT only counted, in
 # record_block_header.skipped), every log line (LOG, the status lines
 # included), and during a walk each planned tick (walk_plan), the planner's
-# counters when they move (walk_planner) and MARK lines (the walk's
-# parameters, changes, its end); during a trick MARK lines (the trick, its
-# keyframes' timing, the end). A block is a record_block_header and records
+# counters when they move (walk_planner), and everything the mind decides as
+# typed records ("The typed records" below). A block is a record_block_header and records
 # (walk_record_header: kind, len, t_us since the block's t0, then the
 # payload); when the ring is full the oldest block goes. A run (a walk or a
 # trick) is a span of this one stream: RUN records (run_mark) open and close
@@ -904,7 +903,7 @@ flash_baud = 115200            # optiboot's UART rate (the link's is link.baud)
 update_max_image = 4194304     # B: the largest mind kernel UPDATE_BEGIN.image_size may give (the Circle kernel's buffer, 4 MB)
 update_chunk_max = 200         # UPDATE_DATA data bytes per frame (as FLASH_DATA)
 update_marker = "KILO-MIND-KERNEL-1"  # must be in an image UPDATE_COMMIT installs unless FORCE: the mind kernel embeds it (kernel/src/kernel.cpp), no other file does
-walk_format = 12               # WALK_DATA's bytes: flight-recorder blocks (record_block_header + records); 3: the typed records (walk_record PLAY_BEGIN..) beside the text ones; 4: REQUEST; 5: the battery's (BATTERY); 6: the posture's and the activity's (POSTURE in place of STATE, ACTIVITY); 7: the wish (WANT), a key's REPLACED, a stop's REPLACED; 8: the camera's (CAMERA); 9: the camera's frames and pictures, the stages' timing, what was shed (FRAME .. RAW, long records); 10: the watch's streams (EXPECTED, RESIDUAL, JUDGED in place of WATCH; VERDICT in place of PLAY_VERDICT), the loop's stages' times (TIMES); 11: what the state estimate was told (PRIOR), the picture's own motion (MOTION, BLOCKS); 12: what the watch was given (PATH, WAY, the hold in EXPECTED), its fitted growth in RESIDUAL; bump on any change
+walk_format = 13               # WALK_DATA's bytes: flight-recorder blocks (record_block_header + records); 3: the typed records (walk_record PLAY_BEGIN..) beside the text ones; 4: REQUEST; 5: the battery's (BATTERY); 6: the posture's and the activity's (POSTURE in place of STATE, ACTIVITY); 7: the wish (WANT), a key's REPLACED, a stop's REPLACED; 8: the camera's (CAMERA); 9: the camera's frames and pictures, the stages' timing, what was shed (FRAME .. RAW, long records); 10: the watch's streams (EXPECTED, RESIDUAL, JUDGED in place of WATCH; VERDICT in place of PLAY_VERDICT), the loop's stages' times (TIMES); 11: what the state estimate was told (PRIOR), the picture's own motion (MOTION, BLOCKS); 12: what the watch was given (PATH, WAY, the hold in EXPECTED), its fitted growth in RESIDUAL; 13: nothing decided is said in words only (START, TRICK_CHOICE .. FLASH; no MARK is written); bump on any change
 walk_text_max = 120            # WALK_INFO text bytes
 save_wait_ms = 2000            # CAL SAVE and PARAM_SET persist: the wait for the body's EEPROM_SAVED before the answer (CAL_STATUS saved 0, "save not confirmed" after it)
 walk_chunk_max = 200           # WALK_DATA data bytes per frame
@@ -1037,7 +1036,7 @@ RX = 1                         # a body link frame the mind received: type u8, s
 TX = 2                         # a body link frame the mind wrote (POSE, goals, commands, HEARTBEAT): type, seq, payload
 PLAN = 3                       # walk_plan: one tick the planner planned, sent as POSE or skipped
 PLANNER = 4                    # walk_planner: the planner's hold, catch or wait counters moved
-MARK = 5                       # ASCII "word key=value ...": walk, setup, stream, config, model, change, stop, end, result; frames, path, play, model; measure
+MARK = 5                       # ASCII "word key=value ...": the facts of a run (before host.walk_format 13; a typed record for each since)
 LOG = 6                        # one log line: level u8 (enum log_level), then its text (no null)
 RUN = 7                        # run_mark: a run began or ended
 # The typed records: what the mind decided, as data (each a [structs.rec_*] below, its `record` naming the
@@ -1071,10 +1070,93 @@ JUDGED = 33                    # rec_judged: what the watch made of it, for a mo
 VERDICT = 34                   # rec_verdict: what the mind concludes of a play that is over or was refused, and its servo load
 PATH = 35                      # rec_path: the watch compares him with another path from here on: what it is, before its WAYs
 WAY = 36                       # rec_way: one way of that path and the stay after it, in order
+START = 38                     # rec_start: the mind's start on its own clock: 0 of its log's times; which says how the rest is written
+TRICK_CHOICE = 39              # rec_trick_choice: the random mode drew a trick, for a key or by itself, or let one go
+PLAY_START = 40                # rec_play_start: a play began on the body: its record's time is the first key's
+PLAY_FRAME = 41                # rec_play_frame: one keyframe of the trick that is about to play, in order
+WALK_BEGIN = 42                # rec_walk_begin: a walk's setup: what it runs on
+WALK_GOAL = 43                 # rec_walk_goal: what walk was asked for
+WALK_TIMING = 44               # rec_walk_timing: the steps' timing from this tick on: as the stream begins and as it changes
+WALK_STOP = 45                 # rec_walk_stop: the walk's stop begins
+WALK_ODOMETRY = 46             # rec_walk_odometry: how far the walk has gone, by the feet's push and the model's share of it on the ground
+WALK_ERROR = 47                # rec_walk_error: the walk's measured attitude against its plan, estimated at its end (kernel/mind/planner/errors.h)
+WALK_HEADING = 48              # rec_walk_heading: what the walk's heading hold learned (kernel/mind/engine/heading.h)
+WALK_END = 49                  # rec_walk_end: how the walk ended, and its stream's counts
+MEASURE_BEGIN = 50             # rec_measure_begin: the self-measurement's stream begins: its script and the model it is held against
+MEASURE_STEP = 51              # rec_measure_step: a step of its script begins
+MEASURE_BASE = 52              # rec_measure_base: the two baselines a sweep's tip is judged from
+MEASURE_TIP = 53               # rec_measure_tip: a sweep's tip
+MEASURE_END = 54               # rec_measure_end: the self-measurement is over
+GUARD = 55                     # rec_guard: the distance guard: its zone, what it decided and what it did changed
+SIGNAL = 56                    # rec_signal: a signal to the person beside him (kernel/mind/signal/signal.h)
+SOUND = 57                     # rec_sound: a sound began to play
+INTENT = 58                    # rec_intent: a posture asked of the intents (kernel/mind/intent/intent.h), and how it ended
+INTENT_STEP = 59               # rec_intent_step: a step on the way began, or ended
+GET_UP = 60                    # rec_get_up: a try of the get-up is over, and whether it got him up
+TRAVEL = 61                    # rec_travel: a move about to play asks a joint past its servo's travel
+RESTART = 62                   # rec_restart: the mind is about to start again because it was asked to: the recording's end is meant
+FLASH = 63                     # rec_flash: what became of the board's image
 # Kinds from host.record_long_kind up have the long header (walk_record_long_header).
 REDUCED = 64                   # rec_picture, then its bytes: the grey reduced picture of a frame
 RAW = 65                       # rec_picture, then a part of the frame as the sensor sent it, packed
 BLOCKS = 66                    # rec_blocks: what each block of a pair of pictures did, one pair in [loops.sight] blocks_every_s
+
+[enums.trick_choice]           # rec_trick_choice.event
+DRAWN = 0                      # the next to play
+QUEUED = 1                     # after the one asked for before it
+DROPPED = 2                    # not played (why)
+
+[enums.walk_goal_step]         # rec_walk_goal.step
+SETUP = 0                      # the walk begins with it
+CHANGE = 1                     # asked while he walks
+QUEUED = 2                     # waits for the walk to end
+
+[enums.walk_direction]         # rec_walk_goal.direction, rec_walk_timing.direction (kernel/mind/engine/gait.h Direction)
+FORWARD = 0
+BACK = 1
+LEFT = 2
+RIGHT = 3
+MARCH = 4                      # on the spot
+
+[enums.measure_end]            # rec_measure_end.reason
+DONE = 0
+STOPPED = 1                    # asked
+FELL = 2
+ABORTED = 3                    # something was not as it must be
+
+[enums.guard_event]            # rec_guard.event
+SWITCHED = 0                   # on or off
+ZONE = 1                       # another zone
+DECIDED = 2                    # another state or reason
+ACTED = 3                      # another action
+
+[enums.range_seen]             # rec_guard.seen (kernel/mind/perception/range.h Seen)
+NONE = 0                       # no reading yet
+READING = 1
+NO_ECHO = 2
+TOO_FAR = 3
+FLOOR = 4
+
+[enums.intent_event]           # rec_intent.event
+ASKED = 0
+REACHED = 1
+GAVE_UP = 2
+CANCELLED = 3
+
+[enums.restart_by]             # rec_restart.by
+LAPTOP = 0                     # its REBOOT
+UPDATE = 1                     # a new kernel is on the card
+
+[enums.flash_by]               # rec_flash.by
+CARD = 0                       # the card's image at boot (kernel/mind/flash/cardflash.h)
+LAPTOP = 1                     # FLASH_COMMIT
+
+[enums.flash_outcome]          # rec_flash.outcome
+NOTHING = 0                    # no image to compare
+FLASHED = 1
+FAILED = 2
+REFUSED = 3
+SAME = 4                       # the board runs it already
 
 [enums.watch_move]             # rec_expected.move: what moves him
 NONE = 0
@@ -1156,7 +1238,7 @@ REMOTE = 1                     # a remote key in the 5 s before it
 LAPTOP = 2                     # the laptop's TRICK (through the remote) in the 5 s before it
 
 [enums.stop_cause]             # rec_play_stop.cause
-ASKED = 0                      # a stop asked for (a key, the distance guard, the laptop, a new play): the KEY or MARK near it says which
+ASKED = 0                      # a stop asked for (a key, the distance guard, the laptop, a new play): the KEY near it says which
 WATCH = 1                      # the watch fired (texts why: off the model's path, the room passed)
 REPLACED = 2                   # a newer key (or the laptop) asked for another move: this one ended the safe way to make room (host.walk_format 7)
 
@@ -1439,7 +1521,7 @@ fields = [
 fields = [
   { name = "kind", type = "u8", note = "enum walk_record" },
   { name = "len", type = "u8", unit = "B", note = "payload bytes after this header" },
-  { name = "t_us", type = "u32", unit = "us", note = "mind time since the walk's t0 (its first MARK: t0_us)" },
+  { name = "t_us", type = "u32", unit = "us", note = "mind time since the block's t0" },
 ]
 
 [structs.walk_record_long_header]  # 8 B: the same for kinds from host.record_long_kind up
@@ -1833,6 +1915,342 @@ fields = [
   { name = "load", type = "u16", unit = "0.01 kg cm", note = "the most any leg servo carries" },
   { name = "over", type = "u16", unit = "0.01 s", note = "seconds past [model.servo] hold_kgcm" },
   { name = "margin", type = "i16", unit = "0.1 mm", note = "the model's least margin of his weight inside what carries him" },
+]
+
+[structs.rec_start]            # 10 B: START
+record = "START"
+texts = []
+fields = [
+  { name = "clock_lo", type = "u32", unit = "us", note = "the mind's clock then, low half" },
+  { name = "clock_hi", type = "u32" },
+  { name = "walk_format", type = "u16", note = "host.walk_format" },
+]
+
+[structs.rec_trick_choice]     # 2 B: TRICK_CHOICE
+record = "TRICK_CHOICE"
+texts = ["trick", "why"]
+fields = [
+  { name = "event", type = "u8", enum = "trick_choice" },
+  { name = "asked", type = "u8", note = "1: a key asked for it; 0: it was due" },
+]
+
+[structs.rec_play_start]       # 10 B: PLAY_START
+record = "PLAY_START"
+texts = []
+fields = [
+  { name = "run", type = "u32", note = "the run's id (run_mark.id)" },
+  { name = "tick", type = "u16", unit = "tick", note = "the body tick its keys count from" },
+  { name = "speed", type = "u8", unit = "1/64" },
+  { name = "loop_start", type = "u8", note = "frames loop_start..loop_end play repeats times more" },
+  { name = "loop_end", type = "u8" },
+  { name = "repeats", type = "u8" },
+]
+
+[structs.rec_play_frame]       # 9 B: PLAY_FRAME
+record = "PLAY_FRAME"
+texts = ["name"]
+fields = [
+  { name = "run", type = "u32", note = "the run's id (run_mark.id)" },
+  { name = "frame", type = "u8" },
+  { name = "dur", type = "u16", unit = "tick", note = "the way to it, at speed 1" },
+  { name = "hold", type = "u16", unit = "tick" },
+]
+
+[structs.rec_walk_begin]       # 22 B: WALK_BEGIN
+record = "WALK_BEGIN"
+texts = []
+fields = [
+  { name = "run", type = "u32", note = "the run's id (run_mark.id)" },
+  { name = "epoch", type = "i16", note = "the body's; -1: none yet" },
+  { name = "battery_mv", type = "u16", unit = "mV", note = "0: no TELEMETRY" },
+  { name = "mind_build", type = "u32" },
+  { name = "body_build", type = "u32", note = "0: no HELLO yet" },
+  { name = "proto", type = "u16", note = "the body's, major x 100 + minor" },
+  { name = "servo_lag", type = "u16", unit = "0.1 ms", note = "the model's, that the walk's measured lag is beside" },
+  { name = "servo_tau", type = "u16", unit = "0.1 ms" },
+]
+
+[structs.rec_walk_goal]        # 11 B: WALK_GOAL
+record = "WALK_GOAL"
+texts = ["gait"]
+fields = [
+  { name = "run", type = "u32", note = "the run's id (run_mark.id)" },
+  { name = "step", type = "u8", enum = "walk_goal_step" },
+  { name = "direction", type = "u8", enum = "walk_direction" },
+  { name = "balance", type = "u8" },
+  { name = "speed_asked", type = "i16", unit = "0.1 mm/s", note = "-1: the gait's own" },
+  { name = "steer", type = "i16", unit = "0.01", note = "+ left" },
+]
+
+[structs.rec_walk_timing]      # 26 B: WALK_TIMING
+record = "WALK_TIMING"
+texts = ["gait", "pending"]
+fields = [
+  { name = "run", type = "u32", note = "the run's id (run_mark.id)" },
+  { name = "tick", type = "u32", unit = "tick" },
+  { name = "begins", type = "u8", note = "1: the stream's first" },
+  { name = "stopping", type = "u8" },
+  { name = "direction", type = "u8", enum = "walk_direction" },
+  { name = "swing_ticks", type = "u8", unit = "tick" },
+  { name = "steer", type = "i16", unit = "0.01", note = "+ left" },
+  { name = "speed", type = "i16", unit = "0.1 mm/s" },
+  { name = "speed_set", type = "i16", unit = "0.1 mm/s" },
+  { name = "stride", type = "i16", unit = "0.1 mm" },
+  { name = "period", type = "u16", unit = "0.1 ms" },
+  { name = "stance", type = "u16", unit = "0.1 ms" },
+  { name = "cadence", type = "u16", unit = "0.01" },
+]
+
+[structs.rec_walk_stop]        # 13 B: WALK_STOP
+record = "WALK_STOP"
+texts = []
+fields = [
+  { name = "run", type = "u32", note = "the run's id (run_mark.id)" },
+  { name = "tick", type = "u32", unit = "tick" },
+  { name = "quick", type = "u8", note = "1: the quick stop" },
+  { name = "replanned", type = "u32", unit = "tick", note = "ticks planned again for it" },
+]
+
+[structs.rec_walk_odometry]    # 30 B: WALK_ODOMETRY
+record = "WALK_ODOMETRY"
+texts = []
+fields = [
+  { name = "run", type = "u32", note = "the run's id (run_mark.id)" },
+  { name = "tick", type = "u32", unit = "tick" },
+  { name = "ticks", type = "u32", unit = "tick" },
+  { name = "pushed", type = "i32", unit = "0.1 mm" },
+  { name = "ground_frac", type = "u16", unit = "0.001" },
+  { name = "travel", type = "i32", unit = "0.1 mm" },
+  { name = "x", type = "i32", unit = "0.1 mm" },
+  { name = "y", type = "i32", unit = "0.1 mm" },
+]
+
+[structs.rec_walk_error]       # 23 B: WALK_ERROR
+record = "WALK_ERROR"
+texts = []
+fields = [
+  { name = "run", type = "u32", note = "the run's id (run_mark.id)" },
+  { name = "samples", type = "u32" },
+  { name = "offset_pitch", type = "i16", unit = "0.01 deg" },
+  { name = "offset_roll", type = "i16", unit = "0.01 deg" },
+  { name = "has_lag", type = "u8", note = "1: lag and lag_quality hold" },
+  { name = "lag", type = "i16", unit = "0.1 ms" },
+  { name = "lag_quality", type = "i16", unit = "0.01" },
+  { name = "spike", type = "i16", unit = "0.01 deg" },
+  { name = "corr_pitch", type = "i16", unit = "0.01 deg" },
+  { name = "corr_roll", type = "i16", unit = "0.01 deg" },
+]
+
+[structs.rec_walk_heading]     # 26 B: WALK_HEADING
+record = "WALK_HEADING"
+texts = ["gait"]
+fields = [
+  { name = "run", type = "u32", note = "the run's id (run_mark.id)" },
+  { name = "turning", type = "u8", note = "1: a turn on the spot" },
+  { name = "settled", type = "u8", note = "1: settled_rate and plan_rate hold" },
+  { name = "offset_known", type = "u8", note = "1: the gyro's offset is measured" },
+  { name = "at_bound", type = "u8" },
+  { name = "turned", type = "i32", unit = "0.1 deg" },
+  { name = "held", type = "u32", unit = "0.1 s" },
+  { name = "settled_rate", type = "i16", unit = "0.01 deg/s" },
+  { name = "plan_rate", type = "i16", unit = "0.01 deg/s" },
+  { name = "trim", type = "i16", unit = "0.001" },
+  { name = "own_rate", type = "i16", unit = "0.01 deg/s", note = "the turn it learned he makes by himself" },
+  { name = "gyro_offset", type = "i16", unit = "0.001 deg/s" },
+]
+
+[structs.rec_walk_end]         # 48 B: WALK_END
+record = "WALK_END"
+texts = ["reason"]
+fields = [
+  { name = "run", type = "u32", note = "the run's id (run_mark.id)" },
+  { name = "ok", type = "u8", note = "1: as planned" },
+  { name = "streamed", type = "u8", note = "1: he walked; 0: the planner's counts are 0" },
+  { name = "tick", type = "u32", unit = "tick" },
+  { name = "sent", type = "u32", note = "POSE frames" },
+  { name = "skipped", type = "u32", note = "ticks planned too late to send" },
+  { name = "underruns", type = "u32" },
+  { name = "max_behind", type = "u32", unit = "tick" },
+  { name = "dropped_rx", type = "u32" },
+  { name = "holds", type = "u32" },
+  { name = "catches", type = "u32" },
+  { name = "waits", type = "u32" },
+  { name = "min_margin", type = "i16", unit = "0.1 mm" },
+  { name = "clock_resets", type = "u32" },
+]
+
+[structs.rec_measure_begin]    # 48 B: MEASURE_BEGIN
+record = "MEASURE_BEGIN"
+texts = []
+fields = [
+  { name = "run", type = "u32", note = "the run's id (run_mark.id)" },
+  { name = "script", type = "u8", note = "the script's version" },
+  { name = "tick0", type = "u16", unit = "tick" },
+  { name = "steps", type = "u16" },
+  { name = "max_ticks", type = "u32", unit = "tick" },
+  { name = "home_z", type = "u16", unit = "mm" },
+  { name = "lift", type = "u16", unit = "mm" },
+  { name = "ticks_per_mm", type = "u8" },
+  { name = "tip_rise", type = "u16", unit = "0.01 deg" },
+  { name = "tip_jump", type = "u16", unit = "0.01 deg" },
+  { name = "tip_jump_ticks", type = "u8", unit = "tick" },
+  { name = "tip_base_ticks", type = "u8", unit = "tick" },
+  { name = "tip_up_pct", type = "u8", unit = "%" },
+  { name = "tip_extra", type = "u8", unit = "mm" },
+  { name = "battery_mv", type = "u16", unit = "mV" },
+  { name = "mind_build", type = "u32" },
+  { name = "body_build", type = "u32" },
+  { name = "com_x", type = "i16", unit = "0.01 mm" },
+  { name = "com_y", type = "i16", unit = "0.01 mm" },
+  { name = "com_z", type = "i16", unit = "0.01 mm" },
+  { name = "mass", type = "u16", unit = "0.01 g" },
+  { name = "servo_lag", type = "u16", unit = "ms" },
+  { name = "servo_tau", type = "u16", unit = "ms" },
+]
+
+[structs.rec_measure_step]     # 12 B: MEASURE_STEP
+record = "MEASURE_STEP"
+texts = ["experiment", "phase"]
+fields = [
+  { name = "run", type = "u32", note = "the run's id (run_mark.id)" },
+  { name = "step", type = "u16" },
+  { name = "at", type = "u32", unit = "tick", note = "since tick0" },
+  { name = "tick", type = "u16", unit = "tick", note = "the body's" },
+]
+
+[structs.rec_measure_base]     # 14 B: MEASURE_BASE
+record = "MEASURE_BASE"
+texts = ["experiment"]
+fields = [
+  { name = "run", type = "u32", note = "the run's id (run_mark.id)" },
+  { name = "settle_pitch", type = "i16", unit = "0.01 deg" },
+  { name = "settle_roll", type = "i16", unit = "0.01 deg" },
+  { name = "lifted_pitch", type = "i16", unit = "0.01 deg" },
+  { name = "lifted_roll", type = "i16", unit = "0.01 deg" },
+  { name = "readings", type = "u16" },
+]
+
+[structs.rec_measure_tip]      # 12 B: MEASURE_TIP
+record = "MEASURE_TIP"
+texts = ["experiment", "phase", "how"]
+fields = [
+  { name = "run", type = "u32", note = "the run's id (run_mark.id)" },
+  { name = "at", type = "u32", unit = "tick", note = "since tick0" },
+  { name = "x", type = "i16", unit = "mm", note = "the foot's then" },
+  { name = "rise", type = "i16", unit = "0.01 deg" },
+]
+
+[structs.rec_measure_end]      # 21 B: MEASURE_END
+record = "MEASURE_END"
+texts = ["why"]
+fields = [
+  { name = "run", type = "u32", note = "the run's id (run_mark.id)" },
+  { name = "reason", type = "u8", enum = "measure_end" },
+  { name = "streamed", type = "u8", note = "0: it ended before its stream began" },
+  { name = "ticks", type = "u32", unit = "tick" },
+  { name = "sent", type = "u32" },
+  { name = "late", type = "u32" },
+  { name = "tips", type = "u8" },
+  { name = "battery_mv", type = "u16", unit = "mV" },
+]
+
+[structs.rec_guard]            # 18 B: GUARD
+record = "GUARD"
+texts = ["why", "gait"]
+fields = [
+  { name = "event", type = "u8", enum = "guard_event" },
+  { name = "on", type = "u8" },
+  { name = "zone", type = "u8", enum = "guard_zone" },
+  { name = "action", type = "u8", enum = "guard_action" },
+  { name = "seen", type = "u8", enum = "range_seen" },
+  { name = "close", type = "u8", note = "1: held near, no echo after something very close" },
+  { name = "range", type = "i16", unit = "mm", note = "-1: none" },
+  { name = "raw", type = "u16", unit = "mm" },
+  { name = "blue", type = "i16", unit = "mm", note = "the zones' bounds in force" },
+  { name = "red", type = "i16", unit = "mm" },
+  { name = "floor_from", type = "i16", unit = "mm", note = "readings from here on are the floor; 0: none in view" },
+  { name = "speed", type = "i16", unit = "mm/s", note = "the forward walk's" },
+]
+
+[structs.rec_signal]           # 1 B: SIGNAL
+record = "SIGNAL"
+texts = ["name", "why"]
+fields = [
+  { name = "sounds", type = "u8", note = "1: a sound goes with it" },
+]
+
+[structs.rec_sound]            # 3 B: SOUND
+record = "SOUND"
+texts = ["name", "asked", "why"]
+fields = [
+  { name = "volume", type = "u8" },
+  { name = "length", type = "u16", unit = "ms" },
+]
+
+[structs.rec_intent]           # 9 B: INTENT
+record = "INTENT"
+texts = ["why"]
+fields = [
+  { name = "event", type = "u8", enum = "intent_event" },
+  { name = "goal", type = "u8", enum = "estimate_state" },
+  { name = "state", type = "u8", enum = "estimate_state", note = "what he is then" },
+  { name = "steps", type = "u8" },
+  { name = "failed", type = "u8", note = "steps that ended elsewhere than meant" },
+  { name = "took", type = "u32", unit = "ms" },
+]
+
+[structs.rec_intent_step]      # 8 B: INTENT_STEP
+record = "INTENT_STEP"
+texts = ["move"]
+fields = [
+  { name = "ended", type = "u8", note = "0: it begins" },
+  { name = "step", type = "u8" },
+  { name = "state", type = "u8", enum = "estimate_state", note = "from; ended: what he is" },
+  { name = "to", type = "u8", enum = "estimate_state", note = "meant" },
+  { name = "play", type = "u32", note = "the move's play; 0: the board's own posture change" },
+]
+
+[structs.rec_get_up]           # 11 B: GET_UP
+record = "GET_UP"
+texts = ["still", "catch"]
+fields = [
+  { name = "judged", type = "u8", note = "0: thrown, the numbers hold; 1: up holds" },
+  { name = "try_n", type = "u8" },
+  { name = "left", type = "u8", note = "1: over his left side" },
+  { name = "up", type = "u8" },
+  { name = "windup", type = "u8", unit = "%" },
+  { name = "start", type = "i16", unit = "deg", note = "short of upright through that side, at the start" },
+  { name = "best", type = "i16", unit = "deg", note = "... at best" },
+  { name = "catch_wait", type = "u16", unit = "ms" },
+]
+
+[structs.rec_travel]           # 6 B: TRAVEL
+record = "TRAVEL"
+texts = ["move"]
+fields = [
+  { name = "frame", type = "u8" },
+  { name = "joint", type = "u8" },
+  { name = "asked", type = "i16", unit = "deg" },
+  { name = "reached", type = "i16", unit = "0.1 deg" },
+]
+
+[structs.rec_restart]          # 2 B: RESTART
+record = "RESTART"
+texts = []
+fields = [
+  { name = "by", type = "u8", enum = "restart_by" },
+  { name = "rest", type = "u8", note = "1: REST went to the board first" },
+]
+
+[structs.rec_flash]            # 11 B: FLASH
+record = "FLASH"
+texts = ["why"]
+fields = [
+  { name = "by", type = "u8", enum = "flash_by" },
+  { name = "outcome", type = "u8", enum = "flash_outcome" },
+  { name = "error", type = "u8", enum = "flash_error" },
+  { name = "image_build", type = "u32", note = "0: none" },
+  { name = "body_build", type = "u32", note = "the board's afterwards; 0: no HELLO" },
 ]
 
 [structs.rec_loop]             # 92 B: LOOP, once a second

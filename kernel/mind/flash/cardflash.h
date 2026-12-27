@@ -107,6 +107,8 @@ class CardFlashHost {
   virtual void card_signal(signals::Signal s, const char* why) = 0;
   // Right before the flasher takes the UART (a walk the remote started in the first seconds ends first).
   virtual void card_before_flash() {}
+  // What became of the card's image, for the flight recorder (FLASH).
+  virtual void card_flash_over(const kilo_rec_flash_t& /*f*/, const char* /*why*/) {}
 
  protected:
   ~CardFlashHost() = default;
@@ -158,6 +160,7 @@ class CardFlash {
   void start_flash();
   void finish_flash();
   void record(CardOutcome outcome, const char* why);
+  void over(CardOutcome outcome, const char* why);  // told once a boot, whatever was decided
   bool write_result();
   void tell(signals::Signal s, const char* why);
   uint32_t ms_since_begin() const { return (uint32_t)((clock_.now_us() - begin_us_) / 1000u); }

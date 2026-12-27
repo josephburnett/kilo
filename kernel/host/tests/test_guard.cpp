@@ -352,6 +352,13 @@ void test_red_backs_off_then_sits() {  // the walk: the one gait that backs off 
   CHECK(r.mind.requests().asked(request::Asker::Guard) >= 2 && r.mind.requests().refused(request::Asker::Guard) == 0);
   std::printf("guard: RED at walk: backed off %.0f mm, then sat (final gap %.0f mm)\n", r.back_travel,
               r.wall_mm - r.travel);
+  // the zones he came through and what the guard did, as recorded: RED, and the walk back
+  bool red = false, backing = false;
+  for (const auto& g : all<kilo_rec_guard_t>(r.records(), KILO_WALK_RECORD_GUARD)) {
+    red = red || (g.v.event == KILO_GUARD_EVENT_ZONE && g.v.zone == KILO_GUARD_ZONE_RED && g.v.range > 0 && g.v.range < 200);
+    backing = backing || (g.v.event == KILO_GUARD_EVENT_ACTED && g.v.action == KILO_GUARD_ACTION_BACKING && !g.text.at(0).empty());
+  }
+  CHECK(red && backing);
   // the runner the guard started is the random mode too: A5 plays one of its tricks
   uint32_t played = r.mind.alive().tricks_played();
   r.key(A5);
@@ -360,6 +367,8 @@ void test_red_backs_off_then_sits() {  // the walk: the one gait that backs off 
   CHECKF(r.mind.alive().tricks_played() == played + 1 &&  // the personality's sitting variant, or one of the original's
              (std::strstr(r.mind.alive().last_trick(), "_sit") != nullptr || engine::find_skill(r.mind.alive().last_trick()) >= 0),
          "%u tricks, last %s", r.mind.alive().tricks_played(), r.mind.alive().last_trick());
+  const auto drawn = all<kilo_rec_trick_choice_t>(r.records(), KILO_WALK_RECORD_TRICK_CHOICE);
+  CHECK(!drawn.empty() && drawn[0].v.event == KILO_TRICK_CHOICE_DRAWN && drawn[0].v.asked == 1 && !drawn[0].text.at(0).empty());
 }
 
 void test_hold_refuses_forward_allows_turning_and_releases() {

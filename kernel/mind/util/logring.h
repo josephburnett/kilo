@@ -64,6 +64,7 @@ class LogRing final : public Log {
   void set_watched(bool watched) { watched_ = watched; }
   bool watched() const { return watched_; }
 
+  uint64_t start_us() const { return start_us_; }  // the clock at 0 of its lines' times
   uint32_t capacity() const { return cap_; }
   uint32_t next_seq() const { return next_seq_; }  // the seq the next history line gets: lines logged so far
   uint32_t first_seq() const {

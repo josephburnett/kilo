@@ -12,8 +12,7 @@ Formats, detected from the content:
   with ``tick``, ``mode``, ``pitch_deg``, ``roll_deg``, ``batt_mv``... and no
   ``kind``. Time is ``t`` if present, else ``tick / TICK_HZ``.
 - **.kilolog** raw frames (``kilo.logs.kilolog``), optionally gzipped.
-- **.kwalk** a C++ mind's walk recording (``kilo walks --fetch``;
-  ``kilo.logs.walkrec``): its TELEMETRY and EVENTs, t from the recording's t0.
+- a **recording** (``.krec``, or an older ``.kwalk``): its TELEMETRY and EVENTs, t from its first record.
 
 Times in the result are seconds relative to the first record.
 """
@@ -79,7 +78,7 @@ class LogEvent:
 @dataclass
 class LogData:
     path: Path
-    format: str  # jsonl-link, jsonl-monitor, kilolog
+    format: str  # jsonl-link, jsonl-monitor, kilolog, recording
     meta: dict[str, Any] = field(default_factory=dict)
     samples: list[TelemetrySample] = field(default_factory=list)
     events: list[LogEvent] = field(default_factory=list)
@@ -272,13 +271,9 @@ def _rebase(data: LogData) -> None:
 def load(path: str | os.PathLike) -> LogData:
     """Read a log of any supported format."""
     p = Path(path)
-    from kilo.logs import flight, walkrec
+    from kilo.logs import walkrec
 
-    if flight.is_krec(p):  # every frame of a flight recording (kilo runs/record fetch)
-        s = flight.load(p)
-        w = walkrec.Walk(meta=dict(s.meta), frames=list(s.frames))
-        return walkrec.to_logdata(w, p)
-    if walkrec.is_kwalk(p):
+    if recording.file_kind(p):
         return walkrec.to_logdata(walkrec.load(p), p)
     if kilolog.is_kilolog(p):
         return _read_kilolog(p)

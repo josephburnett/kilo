@@ -4,7 +4,7 @@
 // requests, off, asleep, no sounds), the behaviour's chatter, and the
 // Mind's hooks on a scripted body: the first HELLO's mew, a sound asked, light
 // sleep silencing the output and the wake's mew, the guard's hiss when it
-// backs off, the purr while the A5 behaviour sits, each start a MARK in
+// backs off, the purr while the A5 behaviour sits, each start a SOUND record in
 // the flight recorder, and the metrics line after the power lines. The
 // sounds are synthetic tones made here (kernel/sounds/ is not read).
 #include <cmath>
@@ -18,6 +18,7 @@
 #include "sound/sound.h"
 #include "tests/body_rig.h"
 #include "tests/check.h"
+#include "tests/records.h"
 
 using namespace kilo;
 using namespace kilo::sound;
@@ -479,13 +480,10 @@ struct Rig {
     for (const std::string& l : log.lines) n += l.find("sound play name=") == 0 && l.find(w) != std::string::npos;
     return n;
   }
-  // A MARK with this text in the flight recorder's RAM.
-  bool marked(const char* text) {
-    const record::FlightStore& f = mind.recorder().flight();
-    for (uint32_t s = f.first_seq(); !f.empty() && s <= f.last_seq(); s++) {
-      std::string b((const char*)f.block(s), f.used(s));
-      if (b.find(text) != std::string::npos) return true;
-    }
+  // A sound recorded as started (SOUND), for this reason.
+  bool recorded(const char* asked, const char* why) {
+    for (const auto& s : all<kilo_rec_sound_t>(ram_records(mind.recorder().flight()), KILO_WALK_RECORD_SOUND))
+      if (s.text.at(1) == asked && s.text.at(2) == why) return true;
     return false;
   }
 };
@@ -494,13 +492,13 @@ void test_mind_ready_and_b2() {
   Rig r(Rig::remote_cfg());
   CHECK(r.played("ready") == 1 && r.log.has("sound play name=mew asked=mew why=ready "));
   CHECK(r.log.has("sound: 7 sounds (3.9 s) in the image, on, volume 70"));
-  CHECK(r.marked("sound play name=mew asked=mew why=ready"));
+  CHECK(r.recorded("mew", "ready"));
   r.run_ms(2000);
   // (no key meows: B2 is a trick, the speaker not wired; a sound asked as the events ask)
   uint8_t asked = r.mind.sound().request("meow", "test");
   CHECK(asked == KILO_SOUND_RESULT_OK || asked == KILO_SOUND_RESULT_QUEUED);
   r.run_ms(1500);
-  CHECK(r.played("test") == 1 && r.marked("why=test"));
+  CHECK(r.played("test") == 1 && r.recorded("meow", "test"));
   // the remote's own state is untouched: no walk, no posture
   CHECK(!r.mind.walker().active() && !r.mind.remote().busy());
   // the metrics line, after the power lines
@@ -555,7 +553,7 @@ void test_mind_guard_hiss() {
   r.run_ms(1000);
   CHECKF(r.mind.guard().pullbacks() == 1, "pullbacks %u", (unsigned)r.mind.guard().pullbacks());
   r.run_ms(800);
-  CHECK(r.played("guard red") == 1 && r.marked("name=hiss asked=hiss why=guard red"));
+  CHECK(r.played("guard red") == 1 && r.recorded("hiss", "guard red"));
   r.run_ms(8000);
   CHECK(r.played("guard red") == 1);  // once per event
 }

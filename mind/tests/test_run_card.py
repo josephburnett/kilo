@@ -32,7 +32,8 @@ def health(c: dict, what: str) -> dict:
 def test_boot_44_shows_its_fall_the_stop_the_near_miss_the_get_up_and_the_overload():
     c = of_boot(44)
     (f,) = c["falls"]
-    assert f["t_us"] / 1e6 == pytest.approx(207.4, abs=0.05) and f["board"] and f["mind"]
+    assert f["t_us"] / 1e6 == pytest.approx(207.4, abs=0.05) and f["mind"]
+    assert f["fells"] == 2 and len(c["fells"]) == 2  # one tumble, the reflex twice
     assert f["move"] == "rear_up" and f["lay"] == "ON_BACK"
     assert (f["up_by"], f["up_as"], f["tries"], f["over_left"]) == ("HIMSELF", "STANDING", 1, 0)
     assert f["up_us"] / 1e6 == pytest.approx(216.7, abs=0.1)
@@ -40,14 +41,15 @@ def test_boot_44_shows_its_fall_the_stop_the_near_miss_the_get_up_and_the_overlo
     assert s["move"] == "rear_up" and s["move_us"] == f["move_us"]  # the second one
     assert (s["t_us"] - s["move_us"]) / 1e6 == pytest.approx(4.65, abs=0.01)
     assert s["off_deg"] == pytest.approx(-22.9, abs=0.05) and s["room_deg"] == pytest.approx(27.6, abs=0.05)
-    (n,) = c["near"]
-    assert n["move"] == "rear_up" and n["move_us"] < s["move_us"] and n["off_deg"] == pytest.approx(-10.5, abs=0.05)
-    assert c["near_share"] < n["share"] < 1
+    assert s["rule"] == "ROOM" and s["share"] == pytest.approx(1.11, abs=0.01)
+    n, other = c["near"]
+    assert other["move"] == "hi" and other["rule"] == "LOSING" and other["share"] < 1
+    assert n["move"] == "rear_up" and n["move_us"] < s["move_us"] and n["rule"] == "LOSING"
+    assert n["share"] >= c["near_share"] and n["grown_deg"] >= n["grown_room_deg"] > 0
     assert [(o["move"], round(o["load_kgcm"], 2)) for o in c["loads"]] == [("rear_up", 1.43)] * 2
     assert {card._joint(o["joint"]) for o in c["loads"]} == {"right hind shoulder"}
     (o,) = [o for o in c["observations"] if o["file"].startswith("b44-")]
-    assert len(o["says"]) >= 2 and all(ok for _, ok in o["says"])
-
+    assert o["speaks_of_a_fall"]
 
 @pytest.mark.parametrize("boot", BOOTS)
 def test_every_boot_fits_one_screen_and_no_board_fall_is_missing(boot):
@@ -56,25 +58,46 @@ def test_every_boot_fits_one_screen_and_no_board_fall_is_missing(boot):
     lines = card.text(c).splitlines()
     assert len(lines) <= card.LINES and max(map(len, lines)) <= card.WIDTH
     felt = sum(f.type == P.MsgId.EVENT and f.direction == "rx" and f.msg.code == P.EventCode.FELL for f in s.frames)
-    assert sum(f["board"] + f["more"] for f in c["falls"]) == felt
+    assert len(c["fells"]) == sum(f["fells"] for f in c["falls"]) == felt
+    line = next(ln for ln in lines if ln.startswith("falls"))
+    assert not felt or f"{felt} FELL" in line
     # every section is there whatever it holds
     for title in ("battery", "falls", "stopped", "near misses", "refused", "overloads", "data health", "surprises",
                   "observations"):
         assert sum(ln.startswith(title) for ln in lines) == 1, title
 
 
-def test_the_observations_are_held_against_the_recording():
-    said = {o["file"]: o["says"] for o in of_boot(31)["observations"]}
-    assert [ok for _, ok in said["b31-rear-up-stand-held.md"]] == [True, True]  # its play is there; he did not fall
-    c = of_boot(31)
-    c["falls"] = of_boot(44)["falls"]  # a recording with a fall in that play: the file's "did not fall over" is wrong
-    c["falls"][0]["t_us"] = 33 * S
-    (o,) = card.observations(c, [DATA / "observations" / "b31-rear-up-stand-held.md"])
-    assert [ok for _, ok in o["says"]] == [True, False]
-    c = of_boot(44)
-    c["falls"] = []
-    (o,) = card.observations(c, [DATA / "observations" / "b44-rear-up-fell.md"])
-    assert not any(ok for _, ok in o["says"])
+def test_a_boot_with_many_fells_in_one_tumble_shows_each():
+    c = of_boot(16)
+    assert len(c["fells"]) == 10 and len(c["falls"]) == 1
+    text = card.text(c).replace("\n", " ")
+    assert all(card._s(f["t_us"]) in text for f in c["fells"])
+
+
+def test_an_observation_is_named_not_judged():
+    (o,) = [o for o in of_boot(31)["observations"] if o["file"] == "b31-rear-up-stand-held.md"]
+    assert set(o) == {"file", "speaks_of_a_fall", "at_s", "plays"} and o["plays"] == ["rear_up"]
+
+
+def test_blocks_missing_from_a_recording_are_counted_and_every_none_says_so():
+    """The boot's middle cut out: what fell in it is not known, and no line may read as if it were."""
+    s = flight.load(DATA / "rec-card-b20.krec")
+    data, n = s.rec.blocks_data, P.HOST_RECORD_BLOCK_BYTES
+    at = [i for i in range(0, len(data)) if data.startswith(MAGIC, i)] if len(data) % n else list(range(0, len(data), n))
+    whole = len(s.rec.blocks)
+    lo, hi = at[whole // 3], at[whole // 3 + 7]
+    c = card.of_stream(flight.parse_blocks(data[:lo] + data[hi:]))
+    assert c["blocks_missing"] == 7 and c["blocks_read"] == whole - 7
+    h = health(c, "blocks missing")
+    assert (h["count"], h["of"]) == (7, whole)
+    assert c["health"][0] is h or c["health"][0] == h  # first of all
+    lines = card.text(c).splitlines()
+    none = [ln for ln in lines if "none in " in ln]
+    assert none and all("7 MISSING" in ln for ln in none) and any("7" in ln and "MISSING" in ln for ln in lines[:3])
+    assert "MISSING" not in card.text(of_boot(20))
+
+
+HIND = 0b1100  # on the hind feet (POSE support bits)
 
 
 # ---- built recordings -----------------------------------------------------------------------------------
@@ -83,7 +106,7 @@ def _watched(ahead: float, count: int = 1, end: str = "DONE") -> Tape:
     """A play of 2 s, readings on the model, the watch seeing `ahead` deg coming of 20 of room in `count` of them."""
     t = Tape(boot=5)
     t.typed(10 * S, P.WalkRecord.PLAY_BEGIN, P.RecPlayBegin(run=1, by=int(P.PlayBy.REMOTE), battery_mv=8000), {"trick": "hi"})
-    t.mark(10 * S, "play", {"speed": 64, "tick": 100})
+    t.typed(10 * S, P.WalkRecord.PLAY_START, P.RecPlayStart(run=1, tick=100, speed=64))
     for i in range(50):
         t.frame(10 * S + i * 40_000, "rx", P.Telemetry(tick=100 + 2 * i, batt_mv=8000))
         t.typed(10 * S + i * 40_000 + 1, P.WalkRecord.WATCH, P.RecWatch(
@@ -91,6 +114,51 @@ def _watched(ahead: float, count: int = 1, end: str = "DONE") -> Tape:
             ahead_roll=round(ahead * 16) if i < count else 0, room_roll=20 * 16, room_pitch=20 * 16))
     t.typed(12 * S, P.WalkRecord.PLAY_END, P.RecPlayEnd(run=1, reason=int(P.PlayEnd[end])), {"trick": "hi"})
     return t
+
+
+def _judged(grown: list[float], off: float, lost: bool = False) -> Tape:
+    """A play the watch let go on, his error grown by so many degrees at each reading while the board acted; lost: one RESIDUAL and the VERDICT
+    name a reading that is not there."""
+    t = Tape(boot=5)
+    t.typed(9 * S, P.WalkRecord.START, P.RecStart(walk_format=P.HOST_WALK_FORMAT))
+    t.typed(10 * S, P.WalkRecord.PLAY_BEGIN, P.RecPlayBegin(run=1, by=int(P.PlayBy.REMOTE), battery_mv=8000), {"trick": "rear_up"})
+    t.typed(10 * S, P.WalkRecord.PLAY_START, P.RecPlayStart(run=1, tick=100, speed=64))
+    both = int(P.ExpectedFlags.ROLL | P.ExpectedFlags.PITCH)
+    t.typed(10 * S, P.WalkRecord.PATH, P.RecPath(
+        n=1, move=int(P.WatchMove.PLAY), flags=int(P.PathFlags.ROLL | P.PathFlags.PITCH | P.PathFlags.ROOMS)))
+    t.typed(10 * S, P.WalkRecord.WAY, P.RecWay(support=HIND, stay_ms=5000))
+    for i, g in enumerate(grown):
+        at, tick = 10 * S + i * 40_000, 100 + 2 * i
+        here = off if i else 0.0  # (his way starts where he was at the first)
+        t.frame(at, "rx", P.Telemetry(tick=tick, batt_mv=8000, roll=round(here * 16), support=HIND))
+        t.typed(at + 1, P.WalkRecord.EXPECTED, P.RecExpected(tick=tick, at_ms=40 * i, move=int(P.WatchMove.PLAY), frame=6, flags=both))
+        t.typed(at + 2, P.WalkRecord.RESIDUAL, P.RecResidual(tick=tick, roll=round(here * 16), grown_roll=round(g * 16)))
+        t.typed(at + 3, P.WalkRecord.JUDGED, P.RecJudged(tick=tick, flags=int(P.JudgedFlags.WATCHED), room_roll=60 * 16, room_pitch=60 * 16))
+    if lost:
+        t.typed(at + 4, P.WalkRecord.RESIDUAL, P.RecResidual(tick=9999))
+    t.typed(at + 5, P.WalkRecord.VERDICT, P.RecVerdict(run=1, has_worst=1, worst=round(off * 16), worst_tick=9999 if lost else tick),
+            {"trick": "rear_up"})
+    t.typed(at + 6, P.WalkRecord.PLAY_END, P.RecPlayEnd(run=1, reason=int(P.PlayEnd.DONE)), {"trick": "rear_up"})
+    return t
+
+
+def test_a_near_miss_by_the_rule_that_he_is_losing_it():
+    """Far inside the room, past the losing band, his error growing by most of what the rule allows: its own numbers."""
+    c = card.of_stream(_judged([0], 0).stream())
+    band, least = P.LOOP_WATCH_BAND_DEG, P.LOOP_WATCH_LOSING_GROWN_DEG
+    (n,) = card.of_stream(_judged([0, 0.5, 3 * least], 2 * band).stream())["near"]
+    assert n["rule"] == "LOSING" and (n["grown_deg"], n["grown_room_deg"]) == (3 * least, least)
+    assert n["share"] == pytest.approx(2) and n["room_deg"] == pytest.approx(band)
+    for most, off in ((least, 2 * band), (3 * least, None)):  # either of the two short of the share: no near miss
+        for share, near in ((c["near_share"] - 0.1, 0), (c["near_share"] + 0.1, 1)):
+            t = _judged([0, 0, least * share if off else most], off or band * share)
+            assert len(card.of_stream(t.stream())["near"]) == near, (share, off)
+
+
+def test_a_record_that_names_a_reading_that_is_not_there_is_counted():
+    named = "watch readings not found"
+    assert health(card.of_stream(_judged([0, 0], 2).stream()), named)["count"] == 0
+    assert health(card.of_stream(_judged([0, 0], 2, lost=True).stream()), named)["count"] == 2
 
 
 def test_a_near_miss_is_a_large_share_of_the_room():
@@ -103,13 +171,16 @@ def test_a_stop_is_shown_at_the_reading_the_watch_stopped_it_on():
     """EXPECTED, JUDGED and VERDICT: losing him on the hind feet, inside the room."""
     t = Tape(boot=5)
     t.typed(10 * S, P.WalkRecord.PLAY_BEGIN, P.RecPlayBegin(run=1, by=int(P.PlayBy.REMOTE), battery_mv=8000), {"trick": "rear_up"})
-    t.mark(10 * S, "play", {"speed": 64, "tick": 100})
+    t.typed(10 * S, P.WalkRecord.PLAY_START, P.RecPlayStart(run=1, tick=100, speed=64))
+    t.typed(10 * S, P.WalkRecord.PATH, P.RecPath(n=1, move=int(P.WatchMove.PLAY), flags=int(P.PathFlags.ROLL | P.PathFlags.PITCH | P.PathFlags.ROOMS)))
+    t.typed(10 * S, P.WalkRecord.WAY, P.RecWay(support=HIND, stay_ms=5000))
     for i in range(5):
         at, tick = 10 * S + i * 40_000, 100 + 2 * i
         stop = i == 3
-        t.frame(at, "rx", P.Telemetry(tick=tick, batt_mv=8000, roll=-i * 3 * 16))
+        t.frame(at, "rx", P.Telemetry(tick=tick, batt_mv=8000, roll=-i * 3 * 16, support=HIND))
         t.typed(at + 1, P.WalkRecord.EXPECTED, P.RecExpected(
             tick=tick, at_ms=40 * i, move=int(P.WatchMove.PLAY), frame=7, flags=int(P.ExpectedFlags.ROLL | P.ExpectedFlags.PITCH)))
+        t.typed(at + 1, P.WalkRecord.RESIDUAL, P.RecResidual(tick=tick, roll=-i * 3 * 16, grown_roll=i * 16))
         t.typed(at + 2, P.WalkRecord.JUDGED, P.RecJudged(
             tick=tick, action=int(P.WatchAction.STOP if stop else P.WatchAction.NONE), rule=int(P.WatchRule.LOSING if stop else 0),
             flags=int(P.JudgedFlags.WATCHED), ahead_roll=-i * 4 * 16, room_roll=27 * 16, room_pitch=27 * 16))
@@ -119,7 +190,8 @@ def test_a_stop_is_shown_at_the_reading_the_watch_stopped_it_on():
     t.typed(at + 5, P.WalkRecord.PLAY_END, P.RecPlayEnd(run=1, reason=int(P.PlayEnd.STOPPED)), {"trick": "rear_up"})
     c = card.of_stream(t.stream())
     (o,) = c["stops"]
-    assert (o["frame"], o["off_deg"], o["ahead_deg"], o["room_deg"], o["worst_deg"]) == (7, -9, -12, 27, 9)
+    assert (o["rule"], o["frame"], o["off_deg"], o["worst_deg"]) == ("LOSING", 7, -9, 9)
+    assert o["room_deg"] == pytest.approx(P.LOOP_WATCH_BAND_DEG)  # the rule's own band, not the room
     assert c["plays_watched"] == 1 and not c["near"]
 
 
@@ -162,7 +234,7 @@ def test_a_fetch_prints_the_card_of_each_new_boot(tmp_path, capsys):
     fetch = lambda: test_card.kcard(str(sd), "--force-dir", "--fetch", "--out", str(tmp_path / "logs"))  # noqa: E731
     assert fetch() == 0
     out = capsys.readouterr().out
-    assert out.count("RUN CARD boot 4:") == 1 and "\nfalls        1\n" in out  # (the built play ends in one)
+    assert out.count("RUN CARD boot 4:") == 1 and "\nfalls        1 FELL" in out  # (the built play ends in one)
     assert fetch() == 0
     assert "RUN CARD" not in capsys.readouterr().out, "not again for a boot already there"
     assert MAGIC in (tmp_path / "logs" / "rec-card-b4.krec").read_bytes()

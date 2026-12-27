@@ -1,7 +1,10 @@
 #include "recording.h"
+#include <math.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <algorithm>
+#include <map>
 #include "camera/camera.h"
 #include "record/old_text.h"
 #include "record/pictures.h"
@@ -60,7 +63,9 @@ void kr_say(const void* h, kr_says_t* o) {
   o->meta_bytes = (int32_t)r.meta().size();
   o->typed = r.typed();
   o->bare = r.bare();
-  o->restart_asked = restart_asked(r);
+  o->start_us = -1;
+  for (const auto& s : r.of<kilo_rec_start_t>(KILO_WALK_RECORD_START)) o->start_us = (int64_t)((uint64_t)s.v.clock_hi << 32 | s.v.clock_lo);
+  o->restart_asked = !r.of<kilo_rec_restart_t>(KILO_WALK_RECORD_RESTART).empty();
 }
 
 const char* kr_meta(const void* r) { return rec(r).meta().c_str(); }
@@ -191,15 +196,15 @@ int kr_plays(const void* h, int64_t lo, int64_t hi, kr_play* o, int cap) {
     x.landing = p.landing, x.land_from = p.land_from, x.land_to = p.land_to;
     const auto& v = p.verdict;
     x.has_verdict = p.has_verdict;
-    x.off_balance = v.off_balance, x.refused = v.refused, x.reached = v.reached == 0xFF ? -1 : v.reached;
-    x.has_worst = v.has_worst;
-    x.worst_deg = v.worst / 16.0, x.worst_at_ms = (int32_t)v.worst_at_ms, x.worst_frame = v.worst_frame;
-    x.roll = v.roll / 16.0, x.model_roll = v.model_roll / 16.0;
-    x.nose_up = v.nose_up / 16.0, x.model_nose_up = v.model_nose_up / 16.0;
-    x.predicted = v.predicted, x.load_kgcm = v.load / 100.0, x.over_s = v.over / 100.0, x.overload = v.overload;
-    x.adapted = v.adapted, x.load_joint = v.load_joint, x.load_frame = v.load_frame == 0xFF ? -1 : v.load_frame;
+    x.off_balance = v.off_balance, x.refused = v.refused, x.reached = v.reached;
+    x.has_worst = v.has_worst, x.worst_found = v.found;
+    x.worst_deg = abs(v.worst) / 16.0, x.worst_at_ms = (int32_t)v.worst_at_ms, x.worst_frame = v.worst_frame;
+    x.roll = v.measured[0] / 16.0, x.model_roll = v.model[0] / 16.0;
+    x.nose_up = -v.measured[1] / 16.0, x.model_nose_up = -v.model[1] / 16.0;
+    x.predicted = v.loaded, x.load_kgcm = v.load / 100.0, x.over_s = v.over / 100.0;
+    x.adapted = v.adapted, x.load_joint = v.load_joint, x.load_frame = v.load_frame;
     x.margin_mm = v.margin / 10.0;
-    x.refused_by = p.refused_by;
+    x.refused_by = v.refused_by;
   }
   return n;
 }
@@ -210,12 +215,62 @@ int kr_watch(const void* h, int64_t lo, int64_t hi, kr_watched* o, int cap) {
     if (n++ >= cap) continue;
     kr_watched& x = o[n - 1];
     x = {};
-    x.t_us = w.t_us, x.tick = w.tick, x.at_ms = (int32_t)w.at_ms, x.frame = w.frame;
-    for (int a = 0; a < 2; a++)
-      x.expected[a] = w.expected[a] / 16.0, x.ahead[a] = w.ahead[a] / 16.0, x.room[a] = w.room[a] / 16.0, x.takes[a] = w.takes[a];
-    x.watched = w.watched, x.past = w.past, x.over = w.over, x.action = w.action, x.rule = w.rule, x.axis = w.axis;
+    x.t_us = w.t_us, x.move = w.move, x.tick = w.tick, x.at_ms = (int32_t)w.at_ms, x.frame = w.frame, x.support = w.support;
+    for (int a = 0; a < 2; a++) {
+      x.expected[a] = w.expected[a] / 16.0, x.off[a] = w.off[a] / 16.0, x.ahead[a] = w.ahead[a] / 16.0, x.room[a] = w.room[a] / 16.0;
+      x.rate[a] = w.rate[a] / 16.0, x.grown[a] = w.grown[a] / 16.0, x.predicted[a] = w.predicted[a], x.takes[a] = w.takes[a];
+    }
+    x.losing = w.losing, x.watched = w.watched, x.past = w.past, x.over = w.over, x.action = w.action, x.rule = w.rule, x.axis = w.axis;
   }
   return n;
+}
+
+int kr_tally(const kr_watched* w, int n, kr_tally_t* o, kr_tally_frame* frames, int cap) {
+  *o = {};
+  o->top = o->stop = -1;
+  std::map<int32_t, kr_tally_frame> by;
+  double square[2] = {}, farthest = -1;
+  for (int i = 0; i < n; i++) {
+    const kr_watched& x = w[i];
+    const double off[2] = {x.off[0], -x.off[1]};
+    for (int a = 0; a < 2; a++) {
+      o->mean[a] += off[a], square[a] += off[a] * off[a];
+      if (i == 0 || fabs(off[a]) > fabs(o->worst[a])) o->worst[a] = off[a], o->worst_us[a] = x.t_us;
+    }
+    const double far = std::max(fabs(off[0]), fabs(off[1]));
+    if (x.watched && far > farthest) farthest = far, o->top = i;
+    if (o->stop >= 0) continue;
+    kr_tally_frame& f = by[x.frame];
+    f.frame = x.frame, f.readings++;
+    for (int a = 0; a < 2; a++) f.mean[a] += off[a];
+    if (x.action != KILO_WATCH_ACTION_STOP) continue;
+    o->stop = i;
+  }
+  o->readings = n;
+  for (int a = 0; a < 2 && n > 0; a++) {
+    o->mean[a] /= n, o->rms[a] = sqrt(square[a] / n);
+    o->rms_less_mean[a] = sqrt(std::max(0.0, square[a] / n - o->mean[a] * o->mean[a]));
+  }
+  int k = 0;
+  for (auto& [frame, f] : by) {
+    for (double& m : f.mean) m /= f.readings;
+    if (k++ < cap) frames[k - 1] = f;
+  }
+  return k;
+}
+
+int kr_file_kind(const uint8_t* data, uint64_t n) {
+  const std::string_view kind = kind_of_file(data, n);
+  return kind == ".krec" ? 1 : kind == ".kwalk" ? 2 : 0;
+}
+
+uint8_t* kr_as_file(const char* meta, uint32_t n_meta, const uint8_t* data, uint64_t n, uint64_t* n_out) {
+  const std::vector<uint8_t> file = as_file({meta, n_meta}, data, n);
+  if (file.empty()) return nullptr;
+  uint8_t* out = (uint8_t*)malloc(file.size());
+  memcpy(out, file.data(), file.size());
+  *n_out = file.size();
+  return out;
 }
 
 uint8_t* kr_without_pictures(const uint8_t* blocks, uint32_t n, kr_put_fn put, uint32_t* n_out) {

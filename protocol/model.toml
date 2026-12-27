@@ -570,6 +570,16 @@ adapt_settle_readings = 3      # ...this many readings in a row lets it go on
 adapt_max_ms = 1000            # ms: a hold lasts at most this
 adapt_max_holds = 3            # holds in one play at most
 
+# The run card (kernel/host/core/run_card.cpp): from where on what a recording holds is told.
+[loops.card]
+near_share = 0.8               # of what stops a move (its room, its band, how much farther off he may get): a near miss from here on. In the recordings the plays stay below it but for those that lurched
+near_deg = 10.0                # deg: ...and where a recording has no room to hold the error against
+surprise_share = 0.25          # of the room: a smaller error is not listed
+match_deg = 4.0                # deg: a move whose every reading is within this of the model matches it
+start_ms = 15000               # ms: the loop's passes before this are the start's (the card, the USB scan)
+told_ms = 500                  # ms: a refusal told twice (the key, the wish, the request) is told within this
+after_ms = 3000                # ms: a fall this soon after a move's end is that move's
+
 # Walking (engine/solve.h, engine/gait.h, engine/clock.h, planner/errors.h): when a lift waits, when a
 # swinging foot lands early, how the weight is brought over the feet, and the steps' timing. Each gait's
 # own cycle, stride, lift and margin are the gaits' table (engine/gait.cpp).

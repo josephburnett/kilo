@@ -1,20 +1,23 @@
 // run_card: what mattered in one boot, worst first, from every record of it (kr_card and its lists,
 // recording.h). It reads what the board and the mind recorded, never their sentences; mind/kilo/logs/card.py
-// lays it out on one screen.
+// lays it out on one screen. Its thresholds are [loops.card] (protocol/model.toml).
 //
-//   falls     the board's FELL, or the mind's "down" (POSTURE; STATE in older recordings) with no FELL before it.
-//             What comes while he is still down (the reflex tripping again as he is turned) belongs to the same
-//             fall, which lasts until the mind has him standing, sitting or resting; a recording without the
-//             mind's state: until the gyro has him within kUprightDeg of level for kUprightUs.
+//   blocks    the recording's blocks are numbered: one that is not there is a stretch nothing is known of, and no
+//             count of zero is a "none" then.
+//   falls     every FELL of the board's; what comes while he is still down (the reflex tripping again as he is
+//             turned) belongs to the same fall, which lasts until he is upright (intent::upright) by the mind's own
+//             account (POSTURE, STATE), or by the state estimate run over the recording where it has none. And
+//             the mind's "down" with no FELL.
 //   loads     plays whose servo load, as the model gives it, is more than a servo holds (it lets a move play while
 //             that does not last: model.servo.hold_over_s).
-//   stopped   plays the watch stopped (at the reading it stopped them on), and walks that ended against the plan.
-//   near      moves that finished but came close. The watch stops him when the error it sees coming (`ahead`) is
-//             past the room his support gives him, for some readings in a row; the share is the largest error,
-//             seen or coming, over that room, where the board cannot take it back by itself. From kNearShare on it
-//             is a near miss: in the recordings the plays lie under 0.8 but for the ones that lurched. A play
-//             recorded before the watch's readings has no room to hold it against: from kNearDeg off the
-//             model on. A walk: when he tipped far enough that a swinging leg was landed at once (PLANNER catches).
+//   stopped   plays the watch stopped (at the reading it stopped them on, by which rule), how far off he was on
+//             the way down, and walks that ended against the plan.
+//   near      moves that finished but came close to one of the watch's rules (watch/stages.h): the share of what the
+//             rule allows. ROOM: the error seen or coming over the room, where the board does not take it back by
+//             itself. GET_UP_BAND: the error over the get-up's band. LOSING: on fewer than four feet, how far his roll is
+//             past the move's way over the band, or how much farther off he got over the growth allowed, whichever
+//             is less (both must be past for a stop). A play recorded before the watch's readings has no room to hold it against: near_deg.
+//             A walk: when he tipped far enough that a swinging leg was landed at once (PLANNER catches).
 //   surprise  the largest measured less modelled of each move, as a share of the same room (a walk: of the tilt
 //             that lands a leg at once), so that a small error in a narrow stand outranks a large one in a wide
 //             one. What the board takes back by itself comes after what it does not.
@@ -23,24 +26,30 @@
 #include <string.h>
 #include <algorithm>
 #include <map>
+#include <memory>
 #include "proto/kilo_names.h"
+#include "asked.h"
+#include "engine/solve.h"
 #include "recording.h"
+#include "remote/keys.h"
+#include "replay.h"
 #include "util/pass_watch.h"
+#include "watch/records.h"
+#include "watch/stages.h"
 
+using namespace kilo;
 using namespace kilo::recording;
 
 namespace {
 
-constexpr double kNearShare = 0.8, kNearDeg = 10.0;
-constexpr int32_t kUprightDeg = 45;
-constexpr int64_t kUprightUs = 500000;
-constexpr int64_t kStartUs = 15000000;     // the loop's first seconds are the start's: the card, the USB scan
-constexpr int64_t kSameUs = 500000;        // a refusal told twice (the key, the wish, the request) within this
-constexpr int64_t kFellAfterUs = 3000000;  // a fall this soon after a move's end is that move's
+constexpr int64_t kStartUs = KILO_LOOP_CARD_START_MS * 1000ll;
+constexpr int64_t kSameUs = KILO_LOOP_CARD_TOLD_MS * 1000ll;
+constexpr int64_t kAfterUs = KILO_LOOP_CARD_AFTER_MS * 1000ll;
 constexpr double kA16 = 1 / 16.0;
 
 struct Card {
   kr_card head{};
+  std::vector<kr_fell> fells;
   std::vector<kr_fall> falls;
   std::vector<kr_off> stops, near, surprises;
   std::vector<kr_refused> refused;
@@ -55,37 +64,47 @@ void say(char (&to)[N], std::string_view s) {
   to[n] = 0;
 }
 
-bool lying(uint8_t state) { return state >= KILO_ESTIMATE_STATE_ON_LEFT_SIDE && state <= KILO_ESTIMATE_STATE_ON_END; }
-bool up(uint8_t state) { return state >= KILO_ESTIMATE_STATE_STANDING && state <= KILO_ESTIMATE_STATE_RESTING; }
-bool gets_up(const std::string& trick) { return trick == "pop" || trick.find("righting") != std::string::npos; }
+std::string lower(std::string s) {
+  for (char& x : s) x = x >= 'A' && x <= 'Z' ? (char)(x + 32) : x;
+  return s;
+}
 
-// One walk, with its name.
+// One walk, with its name and its end.
 struct Walk {
   Run run;
   std::string name;
+  const At<kilo_rec_walk_end_t>* end;
 };
 
 class Maker {
  public:
   Maker(const Recording& r, int64_t t0) : r_(r) {
+    goals_ = r.of<kilo_rec_walk_goal_t>(KILO_WALK_RECORD_WALK_GOAL);
+    ends_ = r.of<kilo_rec_walk_end_t>(KILO_WALK_RECORD_WALK_END);
     tel_ = r.of<kilo_telemetry_t>(KILO_WALK_RECORD_RX, KILO_MSG_TELEMETRY);
     events_ = r.of<kilo_event_t>(KILO_WALK_RECORD_RX, KILO_MSG_EVENT);
-    watch_ = watched(r);
+    watch_ = watched(r, INT64_MIN, INT64_MAX, &lost_);
+    for (const Item& i : r.items()) {
+      if (i.kind == KILO_WALK_RECORD_PATH) {
+        ways_.push_back({i.t_us, std::make_unique<watch::Path>()});
+        watch::begin_path(r.as<kilo_rec_path_t>(i), ways_.back().path.get());
+      } else if (i.kind == KILO_WALK_RECORD_WAY && !ways_.empty()) {
+        watch::add_way(r.as<kilo_rec_way_t>(i), ways_.back().path.get());
+      }
+    }
     keys_ = r.of<kilo_rec_key_t>(KILO_WALK_RECORD_KEY);
     for (const Play& p : plays(r))
       if (p.play_us != kNoTime && p.reason != "REFUSED") plays_.push_back(p);
       else not_played_.push_back(p);
     for (const Run& w : runs(r)) {
       if (w.kind != KILO_RUN_KIND_WALK || w.begin_us == kNoTime) continue;
-      std::string name = "walk";
-      for (const Item& i : r.items())
-        if (i.kind == KILO_WALK_RECORD_MARK && i.t_us >= w.begin_us && (w.end_us == kNoTime || i.t_us <= w.end_us)) {
-          const MarkLine m = parse_mark(r.chars(i));
-          if (m.word != "setup") continue;
-          name = std::string(m.get("pattern")) + " " + std::string(m.get("dir"));
-          break;
-        }
-      walks_.push_back({w, name});
+      Walk x{w, "walk", nullptr};
+      for (const auto& g : goals_)
+        if (g.v.run == w.id && g.v.step == KILO_WALK_GOAL_STEP_SETUP)
+          x.name = std::string(r.text(*g.item, 0)) + " " + lower(kilo_walk_direction_name(g.v.direction));
+      for (const auto& e : ends_)
+        if (e.v.run == w.id) x.end = &e;
+      walks_.push_back(x);
     }
     head(t0);
   }
@@ -134,6 +153,16 @@ class Maker {
       h.body_proto = x.v.proto_major * 100 + x.v.proto_minor;
       if (x.v.reset_cause == KILO_RESET_CAUSE_FLASHED) h.flashed = 1;
     }
+    for (const Block& b : r_.blocks())
+      if (b.read()) h.blocks_read++, h.heartbeats += (int32_t)b.skipped;
+    for (const auto& g : r_.gaps()) h.blocks_missing += (int32_t)g.n;
+    h.flash_us = kNoTime;
+    for (const auto& f : r_.of<kilo_rec_flash_t>(KILO_WALK_RECORD_FLASH)) {
+      h.flash_us = at(f.t_us);
+      say(h.flash, kilo_flash_outcome_name(f.v.outcome));
+      say(h.flash_why, r_.text(*f.item, 0));
+      if (f.v.outcome == KILO_FLASH_OUTCOME_FLASHED) h.flashed = 1;
+    }
     h.battery_low_us = kNoTime;
     for (const auto& t : tel_) {
       const int32_t mv = t.v.batt_mv;
@@ -147,58 +176,50 @@ class Maker {
     h.plays = (int32_t)plays_.size();
     h.walks = (int32_t)walks_.size();
     h.watch_samples = (int32_t)watch_.size();
-    h.near_share = kNearShare;
-    h.near_deg = kNearDeg;
+    h.near_share = KILO_LOOP_CARD_NEAR_SHARE;
+    h.near_deg = KILO_LOOP_CARD_NEAR_DEG;
+    h.surprise_share = KILO_LOOP_CARD_SURPRISE_SHARE;
     h.hold_kgcm = KILO_MODEL_SERVO_HOLD_KGCM;
   }
 
   // ---- the falls --------------------------------------------------------------------------------------
   struct Moment {
     int64_t t_us;
-    uint8_t state, before;
-    bool down, upright;
+    intent::State state;
+    bool down;
+    bool upright() const { return !down && intent::upright(state); }
   };
 
-  // The mind's own account of him: POSTURE, else STATE.
+  // The mind's own account of him: POSTURE, else STATE; else the state estimate, run over the recording.
   std::vector<Moment> moments() const {
     std::vector<Moment> out;
     for (const auto& p : r_.of<kilo_now_posture_t>(KILO_WALK_RECORD_POSTURE))
-      out.push_back({p.t_us, p.v.state, p.v.before, p.v.down != 0, !p.v.down && up(p.v.state)});
+      out.push_back({p.t_us, (intent::State)p.v.state, p.v.down != 0});
     if (out.empty())
       for (const auto& s : r_.of<kilo_rec_state_t>(KILO_WALK_RECORD_STATE))
-        out.push_back({s.t_us, s.v.state, s.v.before, lying(s.v.state), up(s.v.state)});
-    return out;
-  }
-
-  // From the readings: the first moment after t he is within kUprightDeg of level and stays so.
-  int64_t level_after(int64_t t) const {
-    int64_t since = kNoTime;
-    for (const auto& x : tel_) {
-      if (x.t_us <= t) continue;
-      const bool level = abs(x.v.roll) < kUprightDeg * 16 && abs(x.v.pitch) < kUprightDeg * 16 && x.v.mode != KILO_MODE_FALLEN;
-      if (!level) since = kNoTime;
-      else if (since == kNoTime) since = x.t_us;
-      if (since != kNoTime && x.t_us - since >= kUprightUs) return since;
+        out.push_back({s.t_us, (intent::State)s.v.state, intent::fallen((intent::State)s.v.state)});
+    if (!out.empty()) return out;
+    auto over = std::make_unique<Replay>();
+    const auto ran = [&]() {
+      const state::Sensed& s = over->sensed();
+      const Moment now = {(int64_t)over->reading().at_us, s.is(), s.down()};
+      if (out.empty() || out.back().state != now.state || out.back().down != now.down) out.push_back(now);
+    };
+    for (const Item& i : r_.items()) {
+      const bool frame = i.kind == KILO_WALK_RECORD_RX || i.kind == KILO_WALK_RECORD_TX;
+      if (i.kind != KILO_WALK_RECORD_PRIOR && !frame) continue;
+      if (frame && (i.flags != 0 || i.t_us < 0)) continue;  // (a frame's type and number are before its payload)
+      if (over->feed(i.kind, (uint64_t)i.t_us, r_.payload(i) - (frame ? 2 : 0), i.len + (frame ? 2 : 0))) ran();
     }
-    return kNoTime;
-  }
-
-  uint8_t lies_at(int64_t t) const {
-    const kilo_telemetry_t* v = nullptr;
-    for (const auto& x : tel_)
-      if (x.t_us <= t) v = &x.v;
-    if (v == nullptr) return KILO_ESTIMATE_STATE_UNKNOWN;
-    if (abs(v->roll) > 135 * 16 || abs(v->pitch) > 135 * 16) return KILO_ESTIMATE_STATE_ON_BACK;
-    if (v->roll > kUprightDeg * 16) return KILO_ESTIMATE_STATE_ON_LEFT_SIDE;  // (+: his right side up)
-    if (v->roll < -kUprightDeg * 16) return KILO_ESTIMATE_STATE_ON_RIGHT_SIDE;
-    return abs(v->pitch) > kUprightDeg * 16 ? KILO_ESTIMATE_STATE_ON_END : KILO_ESTIMATE_STATE_UNKNOWN;
+    if (over->finish()) ran();
+    return out;
   }
 
   void what_he_did(int64_t t, kr_fall* f) const {
     f->move_us = f->stop_us = kNoTime;
     f->frame = -1;
     for (const Play& p : plays_) {
-      if (p.play_us > t || (p.end_us != kNoTime && t > p.end_us + kFellAfterUs) || gets_up(p.trick)) continue;
+      if (p.play_us > t || (p.end_us != kNoTime && t > p.end_us + kAfterUs) || p.get_up) continue;
       say(f->move, p.trick);
       f->move_us = at(p.play_us);
       f->stop_us = at(p.watch_stop_us);
@@ -206,7 +227,7 @@ class Maker {
         if (w.t_us >= p.play_us && w.t_us <= t) f->frame = w.frame;
     }
     for (const Walk& w : walks_)
-      if (w.run.begin_us <= t && (w.run.end_us == kNoTime || t <= w.run.end_us + kFellAfterUs)) {
+      if (w.run.begin_us <= t && (w.run.end_us == kNoTime || t <= w.run.end_us + kAfterUs)) {
         say(f->move, w.name);
         f->move_us = at(w.run.begin_us);
       }
@@ -228,58 +249,47 @@ class Maker {
     std::stable_sort(begins.begin(), begins.end(), [](const Begin& a, const Begin& b) { return a.t < b.t; });
     int64_t down_till = INT64_MIN;
     for (const Begin& b : begins) {
-      if (b.t < down_till) {
-        kr_fall& f = c_.falls.back();
-        if (b.board && !f.board && at(b.t) - f.t_us < kSameUs * 2) {  // the mind saw him down first
-          f.board = 1;
-          f.axis = b.arg;
-        } else if (b.board) {
-          f.more++;
-        } else {
-          f.mind = 1;
+      if (b.t >= down_till) {
+        kr_fall f{};
+        f.t_us = at(b.t);
+        f.up_us = kNoTime;
+        what_he_did(b.t, &f);
+        int64_t up_us = kNoTime;
+        intent::State lay = intent::State::Unknown;
+        for (const Moment& m : ms) {
+          if (m.t_us <= b.t) continue;
+          if (lay == intent::State::Unknown && intent::fallen(m.state)) lay = m.state;
+          if (!m.upright()) continue;
+          up_us = m.t_us;
+          say(f.up_as, kilo_estimate_state_name((uint8_t)m.state));
+          break;
         }
+        if (lay != intent::State::Unknown) say(f.lay, kilo_estimate_state_name((uint8_t)lay));
+        f.up_us = at(up_us);
+        down_till = up_us == kNoTime ? INT64_MAX : up_us;
+        f.last = up_us == kNoTime;
+        got_up(b.t, down_till, &f);
+        c_.falls.push_back(f);
+      }
+      kr_fall& f = c_.falls.back();
+      if (!b.board) {
+        f.mind = 1;
         continue;
       }
-      kr_fall f{};
-      f.t_us = at(b.t);
-      f.board = b.board;
-      f.mind = !b.board;
-      f.axis = b.arg;
-      f.up_us = kNoTime;
-      what_he_did(b.t, &f);
-      int64_t up_us = kNoTime;
-      uint8_t state = KILO_ESTIMATE_STATE_UNKNOWN, lay = KILO_ESTIMATE_STATE_UNKNOWN;
-      bool seen = false;
-      for (const Moment& m : ms) {
-        if (m.t_us <= b.t || up_us != kNoTime) continue;
-        seen = true;
-        if (lay == KILO_ESTIMATE_STATE_UNKNOWN && lying(m.state)) lay = m.state;
-        if (m.upright) up_us = m.t_us, state = m.state;
-      }
-      if (!seen) up_us = level_after(b.t);
-      if (lay == KILO_ESTIMATE_STATE_UNKNOWN) {
-        int64_t still = b.t + 1000000;
-        for (const auto& e : events_)
-          if (e.v.code == KILO_EVENT_LYING && e.t_us >= b.t && (up_us == kNoTime || e.t_us < up_us)) {
-            still = e.t_us;
-            break;
-          }
-        lay = lies_at(still);
-      }
-      if (lay != KILO_ESTIMATE_STATE_UNKNOWN) say(f.lay, kilo_estimate_state_name(lay));
-      f.up_us = at(up_us);
-      if (state != KILO_ESTIMATE_STATE_UNKNOWN) say(f.up_as, kilo_estimate_state_name(state));
-      down_till = up_us == kNoTime ? INT64_MAX : up_us;
-      f.last = up_us == kNoTime;
-      got_up(b.t, down_till, &f);
-      c_.falls.push_back(f);
+      if (f.fells++ == 0) f.axis = b.arg;
+      c_.fells.push_back({at(b.t), b.arg, (int32_t)c_.falls.size() - 1});
     }
+  }
+
+  static bool rights(uint16_t arg) {
+    const remote::Key* k = remote::key_for((uint8_t)arg);
+    return k != nullptr && k->kind == remote::Kind::Righting;
   }
 
   // Whether and how he got up between his fall and his standing again.
   void got_up(int64_t from, int64_t to, kr_fall* f) const {
     for (const Play& p : plays_)
-      if (gets_up(p.trick) && p.begin_us >= from && p.begin_us <= to) f->tries++, f->over_left = p.mirror;
+      if (p.get_up && p.begin_us >= from && p.begin_us <= to) f->tries++, f->over_left = p.mirror;
     if (f->tries == 0) {
       if (to != INT64_MAX) say(f->up_by, "NO MOVE");  // turned by a hand, or by the board's own recovery of old
       return;
@@ -289,41 +299,89 @@ class Maker {
       if (a.t_us >= from && a.t_us <= to && a.v.holder == KILO_ACTIVITY_GET_UP && a.v.asker != KILO_REQUEST_ASKER_MIND)
         by = kilo_request_asker_name(a.v.asker);
     for (const auto& k : keys_)
-      if (k.t_us >= from && k.t_us <= to && k.v.outcome == KILO_KEY_OUTCOME_DONE && r_.text(*k.item, 0) == "B1") by = "KEY";
+      if (k.t_us >= from && k.t_us <= to && k.v.outcome == KILO_KEY_OUTCOME_DONE && rights(k.v.arg)) by = "KEY";
     say(f->up_by, by);
   }
 
   // ---- the plays against the model --------------------------------------------------------------------
-  // The measured less the modelled at one watched reading, and the error the watch sees coming.
+  // One reading against one of the watch's rules, on one axis (nose up, not TELEMETRY's pitch).
   struct Look {
     const Watched* w;
-    int64_t t_us;
-    bool roll;
-    double off, ahead, room, measured, model;
-    bool takes;
-    double share() const { return fabs(off) / room; }
-    double coming() const { return std::max(fabs(off), fabs(ahead)) / room; }
+    uint8_t rule;  // enum watch_rule
+    bool roll, takes;
+    double off, ahead, room, model;  // room 0: the recording has none
+    double share;                    // of what the rule allows
+    double grown = 0, least = 0;     // LOSING: how much farther off he got, how much is allowed
+    double seen() const { return room > 0 ? fabs(off) / room : 0; }  // of the room, by the error alone
   };
+
+  static bool on_the_way_down(const Watched& w) { return w.move == KILO_WATCH_MOVE_LANDING || w.move == KILO_WATCH_MOVE_WAY_BACK; }
+
+  // A play's way on the model: as the recording has it (PATH), else its keys put to the predictor again.
+  struct Way {
+    int64_t from_us;
+    std::unique_ptr<watch::Path> path;
+  };
+
+  // What LOSING made of a reading; start: his first one's attitude in this play.
+  watch::Losing losing(const watch::Path& path, uint32_t us, const Watched& w, const int16_t start[2]) const {
+    watch::Expected e;
+    watch::Residual r;
+    state::Reading reading;
+    const uint32_t dead = watch::servo_dead_us(body_);
+    float at;
+    if (path.move != KILO_WATCH_MOVE_PLAY || !watch::path_at(path, start, us > dead ? us - dead : 0, watch::kRoll, &at, &e.seg) ||
+        path.seg[e.seg].down)
+      return {};
+    for (int a = 0; a < 2; a++)
+      e.start[a] = start[a], e.predicted[a] = w.predicted[a], r.off[a] = w.off[a], r.rate[a] = w.rate[a], r.grown[a] = w.grown[a];
+    reading.t.roll = (int16_t)watch::wrap_a16(w.expected[watch::kRoll] + w.off[watch::kRoll]);
+    return watch::losing(body_, path, reading, e, r);
+  }
 
   std::vector<Look> looks(const Play& p) const {
     std::vector<Look> out;
+    std::unique_ptr<watch::Path> asked;
+    kr_asked says{};
+    if (ways_.empty()) {
+      std::vector<kr_asked_frame> frames(watch::kMaxSegments);
+      std::vector<const Item*> tel;
+      asked = asked_path(r_, p, true, &says, frames.data(), (int)frames.size(), &tel);
+    }
+    size_t way = 0;
+    const Watched* first = nullptr;
+    int16_t start[2] = {};
     const int64_t end = p.end_us != kNoTime ? p.end_us : INT64_MAX;
-    size_t k = 0;
-    for (const auto& w : watch_) {
-      if (w.t_us < p.play_us || w.t_us > end) continue;
-      if (!w.watched || w.own_band) continue;
-      while (k + 1 < tel_.size() && tel_[k + 1].t_us <= w.t_us) k++;
-      size_t j = k;
-      while (j > 0 && k - j < 8 && tel_[j].v.tick != w.tick) j--;
-      if (tel_.empty() || tel_[j].v.tick != w.tick) continue;
-      const kilo_telemetry_t& t = tel_[j].v;
-      const auto add = [&](bool roll, double measured, double model, int axis) {
-        const int16_t ahead = w.ahead[axis], room = w.room[axis];
-        if (room <= 0) return;
-        out.push_back({&w, w.t_us, roll, remainder(measured - model, 360), ahead * kA16, room * kA16, measured, model, w.takes[axis]});
-      };
-      if (w.predicted[0]) add(true, t.roll * kA16, w.expected[0] * kA16, 0);
-      if (w.predicted[1]) add(false, -t.pitch * kA16, -w.expected[1] * kA16, 1);
+    for (const Watched& w : watch_) {
+      if (w.t_us < p.play_us || w.t_us > end || w.move != KILO_WATCH_MOVE_PLAY) continue;
+      if (first == nullptr) {
+        first = &w;
+        for (int a = 0; a < 2; a++) start[a] = (int16_t)watch::wrap_a16(w.expected[a] + w.off[a]);
+      }
+      while (way + 1 < ways_.size() && ways_[way + 1].from_us <= w.t_us) way++;
+      const watch::Path* path = ways_.empty() ? asked.get() : ways_[way].path.get();
+      const uint32_t us = ways_.empty() ? (uint32_t)std::max(0, (int)(int16_t)(uint16_t)(w.tick - (uint16_t)says.base_tick)) * KILO_TICK_MS * 1000u
+                                        : w.at_ms * 1000u;
+      for (const int a : {watch::kRoll, watch::kPitch}) {
+        if (!w.predicted[a]) continue;
+        const double up = a == watch::kRoll ? 1 : -1;  // (nose up: TELEMETRY's pitch turned round)
+        Look l{&w, KILO_WATCH_RULE_NONE, a == watch::kRoll, w.takes[a], up * w.off[a] * kA16, up * w.ahead[a] * kA16,
+               w.room[a] * kA16, up * w.expected[a] * kA16, 0};
+        if (w.watched && l.room > 0) {
+          l.rule = w.own_band ? KILO_WATCH_RULE_GET_UP_BAND : KILO_WATCH_RULE_ROOM;
+          l.share = w.own_band ? l.seen() : l.takes ? 0 : std::max(fabs(l.off), fabs(l.ahead)) / l.room;
+        } else {
+          l.room = 0;
+        }
+        out.push_back(l);
+        if (!l.roll || !w.watched || w.own_band || path == nullptr) continue;
+        const watch::Losing q = losing(*path, us, w, start);
+        if (!q.may) continue;
+        l.rule = KILO_WATCH_RULE_LOSING;
+        l.room = q.band * kA16, l.takes = false, l.ahead = q.lost * kA16;
+        l.share = q.share(), l.grown = q.grown * kA16, l.least = q.least * kA16;
+        out.push_back(l);
+      }
     }
     return out;
   }
@@ -334,25 +392,31 @@ class Maker {
     o.move_us = o.t_us = at(move_us);
     o.frame = -1;
     if (l == nullptr) return o;
-    o.t_us = at(l->t_us);
+    o.t_us = at(l->w->t_us);
     o.frame = l->w->frame;
     o.roll_axis = l->roll;
-    o.off_deg = l->off, o.ahead_deg = l->ahead, o.room_deg = l->room, o.share = l->share();
-    o.measured_deg = l->measured, o.model_deg = l->model;
+    o.off_deg = l->off, o.ahead_deg = l->ahead, o.room_deg = l->room, o.share = l->share;
+    o.measured_deg = l->model + l->off, o.model_deg = l->model;
     o.board_takes = l->takes;
+    if (l->rule != KILO_WATCH_RULE_NONE) say(o.rule, kilo_watch_rule_name(l->rule));
+    o.grown_deg = l->grown, o.grown_room_deg = l->least;
     return o;
   }
 
-  // A play's row from its verdict alone (no reading of the watch's in the recording).
+  // A play's row from its verdict alone (no reading of the watch's in the recording, or not the one it names).
   kr_off verdict_row(const Play& p) const {
     kr_off o = row(p.trick, p.play_us, nullptr);
     if (!p.has_verdict || !p.verdict.has_worst) return o;
     const auto& v = p.verdict;
-    const double dr = (v.roll - v.model_roll) * kA16, dn = (v.nose_up - v.model_nose_up) * kA16;
-    o.roll_axis = fabs(remainder(dr, 360)) >= fabs(remainder(dn, 360));
-    o.off_deg = remainder(o.roll_axis ? dr : dn, 360);  // (past his back the angle wraps)
-    o.measured_deg = (o.roll_axis ? v.roll : v.nose_up) * kA16;
-    o.model_deg = (o.roll_axis ? v.model_roll : v.model_nose_up) * kA16;
+    const int a = v.worst_axis;
+    const double up = a == watch::kRoll ? 1 : -1;
+    o.roll_axis = a == watch::kRoll;
+    if (v.found) {
+      o.off_deg = up * watch::wrap_a16(v.measured[a] - v.model[a]) * kA16;
+      o.measured_deg = up * v.measured[a] * kA16, o.model_deg = up * v.model[a] * kA16;
+    } else {
+      o.off_deg = up * v.worst * kA16;
+    }
     o.t_us = o.move_us + (int64_t)v.worst_at_ms * 1000;
     o.frame = v.worst_frame;
     return o;
@@ -360,8 +424,8 @@ class Maker {
 
   void moves() {
     for (const Play& p : plays_) {
-      const double worst = p.has_verdict && p.verdict.has_worst ? p.verdict.worst * kA16 : 0;
-      if (p.has_verdict && p.verdict.predicted && p.verdict.load / 100.0 > KILO_MODEL_SERVO_HOLD_KGCM) {
+      const double worst = p.has_verdict && p.verdict.has_worst ? abs(p.verdict.worst) * kA16 : 0;
+      if (p.has_verdict && p.verdict.loaded && p.verdict.load / 100.0 > c_.head.hold_kgcm) {
         kr_load l{};
         say(l.move, p.trick);
         l.move_us = at(p.play_us);
@@ -369,23 +433,29 @@ class Maker {
         l.joint = p.verdict.load_joint, l.frame = p.verdict.load_frame;
         c_.loads.push_back(l);
       }
+      if (p.verdict.adapted > 0) c_.head.held_plays++, c_.head.holds += p.verdict.adapted;
       const std::vector<Look> ls = looks(p);
-      c_.head.plays_watched += !ls.empty();
-      if (ls.empty()) (worst > 0 ? c_.head.plays_verdict : c_.head.plays_bare)++;
-      // the largest surprise: what the board cannot take back before what it can
+      const bool judged = std::any_of(ls.begin(), ls.end(), [](const Look& l) { return l.rule != KILO_WATCH_RULE_NONE; });
+      if (judged) c_.head.plays_watched++;
+      else (worst > 0 || !ls.empty() ? c_.head.plays_verdict : c_.head.plays_bare)++;
+      // the largest surprise: what the board cannot take back before what it can; where nothing judged it, the largest
       const Look *big = nullptr, *close = nullptr, *past = nullptr;
+      const auto more = [&](const Look& a, const Look& b) {
+        return a.takes != b.takes ? !a.takes : judged ? a.seen() > b.seen() : fabs(a.off) > fabs(b.off);
+      };
       for (const Look& l : ls) {
-        if (big == nullptr || (l.takes != big->takes ? !l.takes : l.share() > big->share())) big = &l;
-        if (!l.takes && (close == nullptr || l.coming() > close->coming())) close = &l;
-        if (l.t_us > p.watch_stop_us) continue;
-        if (l.w->action < 0 ? !l.takes && l.w->past && fabs(l.ahead) > l.room  // (a recording that does not say which)
-                            : l.w->action == KILO_WATCH_ACTION_STOP && l.roll == (l.w->axis == 0))
+        if (l.rule != KILO_WATCH_RULE_LOSING && (l.rule != KILO_WATCH_RULE_NONE || !judged) && (big == nullptr || more(l, *big))) big = &l;
+        if (l.rule != KILO_WATCH_RULE_NONE && (close == nullptr || l.share > close->share)) close = &l;
+        if (l.w->t_us > p.watch_stop_us || l.rule == KILO_WATCH_RULE_NONE) continue;
+        if (l.w->action < 0 ? l.rule != KILO_WATCH_RULE_LOSING && !l.takes && l.w->past && l.share > 1  // (a recording that does not say which)
+                            : l.w->action == KILO_WATCH_ACTION_STOP && l.rule == l.w->rule && l.roll == (l.w->axis == watch::kRoll))
           past = &l;
       }
       kr_off v = verdict_row(p);
       v.worst_deg = worst;
       if (big != nullptr) {
         kr_off o = row(p.trick, p.play_us, big);
+        o.share = big->seen();
         o.worst_deg = worst;
         c_.surprises.push_back(o);
       } else if (worst > 0) {
@@ -393,72 +463,69 @@ class Maker {
       }
       if (p.watch_stop_us != kNoTime) {
         kr_off o = past != nullptr ? row(p.trick, p.play_us, past) : v;
-        if (past != nullptr) o.share = past->coming();
         o.t_us = at(p.watch_stop_us);
+        for (const Watched& w : watch_)  // (its rule holds where the reading's numbers for it are not there)
+          if (past == nullptr && w.action == KILO_WATCH_ACTION_STOP && w.t_us >= p.play_us && w.t_us <= p.watch_stop_us)
+            say(o.rule, kilo_watch_rule_name(w.rule));
         o.worst_deg = worst;
+        for (const Watched& w : watch_)
+          if (w.t_us >= p.watch_stop_us && (p.end_us == kNoTime || w.t_us <= p.end_us) && on_the_way_down(w))
+            for (const int a : {watch::kRoll, watch::kPitch}) o.down_deg = std::max(o.down_deg, abs(w.off[a]) * kA16);
         say(o.why, p.stop_why);
         c_.stops.push_back(o);
         continue;
       }
       if (p.reason == "FELL" || p.reason == "FAILED") continue;
-      if (close != nullptr && close->coming() >= kNearShare) {
+      if (close != nullptr && close->share >= c_.head.near_share) {
         kr_off o = row(p.trick, p.play_us, close);
-        o.share = close->coming();
         o.worst_deg = worst;
-        for (const Look& l : ls) o.count += !l.takes && l.coming() >= kNearShare;
+        for (const Look& l : ls) o.count += l.rule == close->rule && l.share >= c_.head.near_share;
         c_.near.push_back(o);
-      } else if (ls.empty() && worst >= kNearDeg) {
+      } else if (!judged && worst >= c_.head.near_deg) {
         c_.near.push_back(v);
       }
     }
   }
 
   void walks() {
-    const auto plans = r_.of<kilo_walk_plan_t>(KILO_WALK_RECORD_PLAN);
     const auto counts = r_.of<kilo_walk_planner_t>(KILO_WALK_RECORD_PLANNER);
-    const double catch_deg = KILO_LOOP_WALK_CATCH_DEG;
+    const double catch_deg = engine::SolverConfig().catch_deg;
     for (const Walk& w : walks_) {
       const int64_t from = w.run.begin_us, to = w.run.end_us != kNoTime ? w.run.end_us : INT64_MAX;
-      std::map<uint16_t, kilo_walk_plan_t> plan;
-      for (const auto& p : plans)
-        if (p.t_us >= from && p.t_us <= to) plan[(uint16_t)p.v.tick] = p.v;
       kr_off big = row(w.name, from, nullptr);
       big.room_deg = catch_deg;
       big.walk = 1;
-      for (const auto& t : tel_) {
-        if (t.t_us < from || t.t_us > to) continue;
-        const auto p = plan.find(t.v.tick);
-        if (p == plan.end()) continue;
-        for (const bool roll : {true, false}) {
-          const double measured = (roll ? t.v.roll : -t.v.pitch) * kA16, model = (roll ? p->second.roll : -p->second.pitch) * kA16;
-          if (fabs(measured - model) <= fabs(big.off_deg)) continue;
-          big.off_deg = measured - model, big.measured_deg = measured, big.model_deg = model;
-          big.roll_axis = roll;
-          big.t_us = at(t.t_us);
+      for (const Watched& x : watch_) {
+        if (x.move != KILO_WATCH_MOVE_WALK || x.t_us < from || x.t_us > to) continue;
+        const double roll = (x.expected[watch::kRoll] + x.off[watch::kRoll]) * kA16;
+        if (!x.predicted[watch::kRoll] && fabs(roll) > fabs(big.lean_deg)) big.lean_deg = roll;
+        for (const int a : {watch::kRoll, watch::kPitch}) {
+          if (!x.predicted[a] || abs(x.off[a]) * kA16 <= fabs(big.off_deg)) continue;
+          const double up = a == watch::kRoll ? 1 : -1;
+          big.off_deg = up * x.off[a] * kA16, big.model_deg = up * x.expected[a] * kA16;
+          big.measured_deg = big.model_deg + big.off_deg;
+          big.roll_axis = a == watch::kRoll;
+          big.t_us = at(x.t_us);
           big.share = fabs(big.off_deg) / catch_deg;
         }
       }
       big.worst_deg = fabs(big.off_deg);
-      if (big.off_deg != 0) c_.surprises.push_back(big);
+      if (big.off_deg != 0 || big.lean_deg != 0) c_.surprises.push_back(big);
       kr_off caught = big;
       for (const auto& p : counts)
         if (p.t_us >= from && p.t_us <= to && (int32_t)p.v.catches > caught.count) {
           if (caught.count == 0) caught.t_us = at(p.t_us);
           caught.count = (int32_t)p.v.catches;
         }
-      bool stopped = false;
-      for (const Item& i : r_.items()) {
-        if (i.kind != KILO_WALK_RECORD_MARK || i.t_us < from || i.t_us > to) continue;
-        const MarkLine m = parse_mark(r_.chars(i));
-        if (m.word != "end" || m.get("ok") != "0") continue;
+      const bool stopped = w.end != nullptr && !w.end->v.ok;
+      if (stopped) {
         kr_off o = big;
-        o.t_us = at(i.t_us);
+        o.t_us = at(w.end->t_us);
         o.share = o.room_deg = 0;
-        say(o.why, m.get("reason"));
+        say(o.why, r_.text(*w.end->item, 0));
         c_.stops.push_back(o);
-        stopped = true;
       }
-      if (caught.count > 0 && !stopped) c_.near.push_back(caught);
+      if (!stopped && (caught.count > 0 || fabs(caught.lean_deg) >= c_.head.near_deg)) c_.near.push_back(caught);
     }
   }
 
@@ -513,6 +580,9 @@ class Maker {
         refuse(q.t_us, kilo_request_asker_name(q.v.asker), r_.text(*q.item, 0), "REFUSED", kilo_key_reason_name(q.v.reason),
                r_.text(*q.item, 1));
     }
+    for (const auto& i : r_.of<kilo_rec_intent_t>(KILO_WALK_RECORD_INTENT))
+      if (i.v.event == KILO_INTENT_EVENT_GAVE_UP)
+        refuse(i.t_us, "", "to " + lower(kilo_estimate_state_name(i.v.goal)), "GAVE UP", "NONE", r_.text(*i.item, 0));
     for (const std::vector<Play>* list : {&not_played_, &plays_})
       for (const Play& p : *list)
         if ((p.reason == "REFUSED" || p.reason == "FAILED") && !told(p.begin_us))
@@ -553,6 +623,10 @@ class Maker {
 
   void health() {
     c_.health.reserve(32);
+    {
+      kr_health& h = count("blocks missing", c_.head.blocks_read + c_.head.blocks_missing, "blocks");
+      for (const auto& g : r_.gaps()) one(&h, g.from_us != INT64_MIN ? g.from_us : g.to_us, g.n);
+    }
     const int64_t records = c_.head.records;
     {
       kr_health& h = count("records damaged", records, "records");
@@ -560,6 +634,13 @@ class Maker {
       for (const Block& b : r_.blocks())
         if (!b.read()) one(&h, b.t0_us, b.records);
       if (r_.garbage() > 0) snprintf(h.detail, sizeof h.detail, "%u bytes between blocks", r_.garbage());
+    }
+    {
+      // the watch's records and a play's verdict name the reading they are about
+      kr_health& h = count("watch readings not found", c_.head.watch_samples, "readings");
+      h.count = lost_;
+      for (const Play& p : plays_)
+        if (p.has_verdict && p.verdict.has_worst && !p.verdict.found) one(&h, p.play_us + (int64_t)p.verdict.worst_at_ms * 1000);
     }
     const auto sheds = r_.of<kilo_rec_shed_t>(KILO_WALK_RECORD_SHED);
     for (const bool pictures : {false, true}) {
@@ -665,9 +746,14 @@ class Maker {
   std::vector<At<kilo_telemetry_t>> tel_;
   std::vector<At<kilo_event_t>> events_;
   std::vector<Watched> watch_;
+  std::vector<Way> ways_;
   std::vector<At<kilo_rec_key_t>> keys_;
   std::vector<Play> plays_, not_played_;
   std::vector<Walk> walks_;
+  std::vector<At<kilo_rec_walk_goal_t>> goals_;
+  std::vector<At<kilo_rec_walk_end_t>> ends_;
+  int lost_ = 0;  // the watch's records that name a reading that is not here
+  const state::Body body_{power::spec_moves()};
 };
 
 template <class T>
@@ -690,7 +776,8 @@ const void* kr_card_list(const void* h, const char* name, int* n) {
   const Card& c = *static_cast<const Card*>(h);
   const std::string_view s = name;
   *n = 0;
-  return s == "kr_fall"       ? list(c.falls, n)
+  return s == "kr_fell"       ? list(c.fells, n)
+         : s == "kr_fall"     ? list(c.falls, n)
          : s == "kr_stop"     ? list(c.stops, n)
          : s == "kr_near"     ? list(c.near, n)
          : s == "kr_surprise" ? list(c.surprises, n)

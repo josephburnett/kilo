@@ -35,6 +35,7 @@
 #ifndef KILO_MIND_WATCH_STAGES_H
 #define KILO_MIND_WATCH_STAGES_H
 #include <stdint.h>
+#include "planner/fmath.h"
 #include "planner/model.h"
 #include "proto/kilo_protocol.h"
 
@@ -135,6 +136,17 @@ void residual(const state::Body& body, const At& at, const state::Reading& readi
               const Residual& before, Residual* out);
 void judge(const state::Body& body, const Path& path, const At& at, const state::Reading& reading,
            const Expected& expected, const Residual& residual, const Judged& before, Judged* out);
+
+// What LOSING holds his roll against (a16): both past, it is losing. share(): how much of what it allows.
+struct Losing {
+  bool may = false;           // it looks here: fewer than four feet, the roll predicted, a path with rooms
+  real lost = 0, band = 0;    // how far past what the way passes through, on the side he is off (0: not past it)
+  real grown = 0, least = 0;  // how much farther off he got in the time a correction takes
+  bool past() const { return may && (lost < 0 ? -lost : lost) > band && grown > least; }
+  real share() const { return may ? planner::m_max(planner::m_min((lost < 0 ? -lost : lost) / band, grown / least), (real)0) : 0; }
+};
+Losing losing(const state::Body& body, const Path& path, const state::Reading& reading, const Expected& expected,
+              const Residual& residual);
 
 // The path's attitude on an axis at t_us as commanded, no servo between; false: past where it is cut.
 bool path_at(const Path& p, const int16_t start[2], uint32_t t_us, int axis, real* a16, uint8_t* seg);

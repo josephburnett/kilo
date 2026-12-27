@@ -1,8 +1,8 @@
-"""The ``.kilolog`` raw frame log.
+"""The ``.kilolog`` raw frame log, read.
 
-A binary file of wire frames exactly as they crossed the UART, so a session
-can be replayed through the codec. ``kilo runs --fetch`` writes one per walk
-(kilo.logs.walkrec.to_kilolog); ``kilo.logs.reader`` reads it.
+A binary file of wire frames exactly as they crossed the UART. The walks in
+``data/`` fetched by older tools have one each; nothing writes them now, the
+recording holds the same frames. ``kilo.logs.reader`` reads it.
 
 Format, version 1 (all integers little-endian)::
 
@@ -18,8 +18,7 @@ Format, version 1 (all integers little-endian)::
 
 A record is 6 B + the frame: a TELEMETRY frame is 32-33 B on the wire, so
 25 Hz telemetry is ≈39 B x 25 x 3600 ≈ 3.5 MB/h raw. Gzip brings that to
-≈1 MB/h; the writer and reader handle ``*.kilolog.gz``
-transparently. A truncated last record (crash mid-write) is ignored.
+≈1 MB/h; ``*.kilolog.gz`` is read too. A truncated last record (crash mid-write) is ignored.
 """
 
 from __future__ import annotations
@@ -28,73 +27,29 @@ import gzip
 import json
 import os
 import struct
-import time
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, BinaryIO, Iterator
 
 from kilo.protocol import kilo_link_codec as C
-from kilo.protocol import kilo_protocol as P
 
 MAGIC = b"KILOLOG\n"
 VERSION = 1
 _REC = struct.Struct("<BIB")
-DIR_RX, DIR_TX = 0, 1
 
 
-def _open(path: Path, mode: str) -> BinaryIO:
+def _open(path: Path) -> BinaryIO:
     if path.suffix == ".gz":
-        return gzip.open(path, mode)  # type: ignore[return-value]
-    return open(path, mode)
+        return gzip.open(path, "rb")  # type: ignore[return-value]
+    return open(path, "rb")
 
 
 def is_kilolog(path: str | os.PathLike) -> bool:
     try:
-        with _open(Path(path), "rb") as f:
+        with _open(Path(path)) as f:
             return f.read(len(MAGIC)) == MAGIC
     except (OSError, EOFError, gzip.BadGzipFile):
         return False
-
-
-class KilologWriter:
-    """Append wire frames to a .kilolog; ``close()`` when done."""
-
-    def __init__(self, path: str | os.PathLike, meta: dict[str, Any] | None = None, clock=time.monotonic):
-        self.path = Path(path)
-        self.path.parent.mkdir(parents=True, exist_ok=True)
-        self.clock = clock
-        self.start_mono = clock()
-        self.meta = {"version": VERSION, "proto": [P.PROTO_MAJOR, P.PROTO_MINOR],
-                     "start_wall": time.time(), "start_mono": self.start_mono,
-                     "tick_hz": P.TICK_HZ, **(meta or {})}
-        m = json.dumps(self.meta, separators=(",", ":")).encode()
-        self._f = _open(self.path, "wb")
-        self._f.write(MAGIC + struct.pack("<H", len(m)) + m)
-
-    def write_wire(self, wire: bytes, direction: str = "rx", t: float | None = None) -> None:
-        wire = bytes(wire)
-        if len(wire) > 255:
-            raise ValueError("frame longer than 255 B")
-        t = self.clock() if t is None else t
-        t_ms = int(round((t - self.start_mono) * 1000)) & 0xFFFFFFFF
-        self._f.write(_REC.pack(DIR_TX if direction == "tx" else DIR_RX, t_ms, len(wire)) + wire)
-
-    def write_frame(self, type: int, seq: int, payload: bytes, direction: str = "rx",
-                    t: float | None = None) -> None:
-        self.write_wire(C.build_frame(type, seq, payload), direction, t)
-
-    def write_message(self, msg: Any, seq: int = 0, direction: str = "rx", t: float | None = None) -> None:
-        """A generated kilo_protocol dataclass instance."""
-        self.write_wire(C.encode_message(msg, seq), direction, t)
-
-    def close(self) -> None:
-        self._f.close()
-
-    def __enter__(self) -> "KilologWriter":
-        return self
-
-    def __exit__(self, *exc: Any) -> None:
-        self.close()
 
 
 @dataclass
@@ -109,7 +64,7 @@ class KilologRecord:
 def read_kilolog(path: str | os.PathLike) -> tuple[dict[str, Any], Iterator[KilologRecord]]:
     """(meta, records). Records are parsed through the reference codec."""
     path = Path(path)
-    f = _open(path, "rb")
+    f = _open(path)
     head = f.read(len(MAGIC) + 2)
     if head[:len(MAGIC)] != MAGIC or len(head) < len(MAGIC) + 2:
         f.close()

@@ -86,7 +86,11 @@ class IntentHost {
   // A step begins: Kilo is about to move himself (the perception's self-motion window).
   virtual void intent_moves() {}
   // A line for the flight recorder ("intent goal=STANDING ...").
-  virtual void intent_mark(const char* /*line*/) {}
+  // For the flight recorder (INTENT, INTENT_STEP, GET_UP, TRAVEL).
+  virtual void intent_did(const kilo_rec_intent_t& /*i*/, const char* /*why*/) {}
+  virtual void intent_step(const kilo_rec_intent_step_t& /*s*/, const char* /*move*/) {}
+  virtual void get_up_tried(const kilo_rec_get_up_t& /*g*/, const char* /*still*/, const char* /*caught*/) {}
+  virtual void travel_cut(const kilo_rec_travel_t& /*t*/, const char* /*move*/) {}
   // The get-up gave up and left him limp: a signal for the person beside him.
   virtual void intent_gave_up_down() {}
   // The battery for the move `move` (the rule of every named move, Requests::battery_allows): false (and why, for
@@ -174,7 +178,8 @@ class Intent {
   void body_posture(State to, uint64_t now, const char* why);
   void finish(bool reached, const char* why);
   void give_up(State st, const char* why);
-  void mark(const char* line);
+  void did(uint8_t event, const char* why, uint32_t took_ms = 0);  // enum intent_event
+  void step_did(bool ended, State state, uint32_t play, const char* move);
   void pop_tried(const tricks::PlayResult& r);
   void pop_judged(State st);
   void travel_check();  // the move about to play against what each joint reaches (engine::travel_cut)

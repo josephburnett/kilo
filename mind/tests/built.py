@@ -113,6 +113,10 @@ class Tape:
         return bare_walk(b"".join(packed(kind, t, p) for t, kind, p in sorted(self.records, key=lambda x: x[0])))
 
 
+def walk_file(records: bytes, meta: str = "{}") -> bytes:
+    """One walk's records alone, their times from its start (host.walk_format 1), as older tools kept them (.kwalk)."""
+    return b"KILOWALK\n" + struct.pack("<H", len(meta)) + meta.encode() + records
+
+
 def bare_walk(records: bytes) -> walkrec.Walk:
-    """One walk's records alone, their times from its start (host.walk_format 1)."""
-    return walkrec.walk_in(flight.Stream(recording.Recording(walkrec.MAGIC + b"\2\0{}" + records)))
+    return walkrec.walk_in(flight.Stream(recording.Recording(walk_file(records))))

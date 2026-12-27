@@ -42,12 +42,12 @@
                               it); --check only says what is stale (kilo.logs.refresh)
 
 FILE is a link JSONL log, a ``kilo monitor`` JSONL capture,
-a ``.kilolog`` (optionally ``.gz``), or a walk recording (``.kwalk``, from
-``kilo walks --host IP --fetch``; kilo.logs.walkrec), or a flight recording
+a ``.kilolog`` (optionally ``.gz``), one walk's records (``.kwalk``, as older tools kept them;
+kilo.logs.walkrec), or a flight recording
 (``.krec``, from ``kilo runs --fetch`` or ``kilo record fetch``;
 kilo.logs.flight). ``walk`` analyses one walk: predicted against measured
-attitude, tick by tick; ``trick`` one trick run against its design's
-predicted pitch (kilo.logs.trickrec); ``run`` either.
+attitude, tick by tick; ``trick`` one trick run against what the
+watch expected (kilo.logs.trickrec); ``run`` either.
 """
 
 from __future__ import annotations
@@ -78,7 +78,7 @@ def build_parser() -> argparse.ArgumentParser:
     pl.add_argument("--fields", default="pitch,roll", help="comma-separated (default pitch,roll)")
     pl.add_argument("--out", help="output .png or .csv (default next to the log)")
     pl.add_argument("--csv", action="store_true", help="write CSV even if matplotlib is available")
-    wk = sub.add_parser("walk", help="a walk recording (.kwalk): predicted vs measured, per tick and summed up")
+    wk = sub.add_parser("walk", help="a walk in a recording: predicted vs measured, per tick and summed up")
     wk.add_argument("file")
     wk.add_argument("--csv", metavar="OUT", help="write the per-tick table as CSV")
     wk.add_argument("--plot", metavar="OUT", help="plot predicted vs measured, error, correction, held (PNG)")
@@ -101,7 +101,7 @@ def build_parser() -> argparse.ArgumentParser:
     bt = sub.add_parser("boot", help="a whole boot (.krec): every move against the model in one table, every key, "
                                      "the link and the loop (kilo.logs.boot)")
     bt.add_argument("file")
-    bt.add_argument("--card-log", metavar="LOG", help="the boot's card log (kilo-card-bNN.log): its session counts")
+    bt.add_argument("--card-log", metavar="LOG", help="the boot's card log (kilo-card-bNN.log): an older recording's clock")
     bt.add_argument("--json", action="store_true")
     tw = sub.add_parser("tricks", help="every trick in a .krec against the model's attitude: OFF BALANCE loudly")
     tw.add_argument("file")
