@@ -640,7 +640,7 @@ stream is not yet what it should be; the worklist has the items.
 | PCA_COUNTS | command | board | RX PCA_COUNTS | on change | all | - | - | asked for only by a laptop on the board's own cable; nothing reads it in a recording |
 | BOARD_LOG | belief | board | RX LOG | on change | all | - | - | debug builds of the board only; nothing reads it |
 | POSE | command | `engine` of TICK, PITCH, ROLL, REF_PITCH, REF_ROLL, CORR_PITCH, CORR_ROLL | TX POSE | on change | all | state/pose.cpp | logs/watch.py, logs/learn.py, logs/walkrec.py | one frame carries a command (the feet or joints) and a prediction (the attitude and the support) |
-| SET_POSTURE | command | mind | TX SET_POSTURE | on change | all | - | logs/boot.py, logs/learn.py, intent/replay.py |  |
+| SET_POSTURE | command | mind | TX SET_POSTURE | on change | all | - | logs/boot.py, logs/learn.py, logs/states.py |  |
 | SET_HEAD | command | mind | TX SET_HEAD | on change | all | - | logs/wall.py |  |
 | SET_BODY_POSE | command | mind | TX SET_BODY_POSE | on change | all | - | - | the mind never sends it |
 | SET_BALANCE | command | mind | TX SET_BALANCE | on change | all | - | logs/errors.py |  |
@@ -679,7 +679,7 @@ stream is not yet what it should be; the worklist has the items.
 | PI_POWER | reading | pi | PI_POWER | on change | all | mind.cpp | logs/lowpack.py | RESTARTED holds a copy of STATS' uptime |
 | REQUEST | command | mind | REQUEST | on change | all | - | - | nothing reads it but a test |
 | BATTERY | belief | `battery_now` of BATTERY_MV, BOARD_MODE, EVENT | BATTERY | on change | all | request/request.cpp, power/battery.cpp | logs/battery.py, logs/learn.py | holds a copy of BATTERY_MV, and the model's marks (need, tired, clear), which do not change |
-| POSTURE | belief | `state_estimate` of PITCH, ROLL, RATE_PITCH, RATE_ROLL, RATE_YAW, BOARD_MODE, SET_POSTURE | POSTURE | on change | all | state/posture.cpp, request/request.cpp | logs/watch.py, intent/replay.py | holds a copy of PITCH and ROLL |
+| POSTURE | belief | `state_estimate` of PITCH, ROLL, RATE_PITCH, RATE_ROLL, RATE_YAW, BOARD_MODE, SET_POSTURE | POSTURE | on change | all | state/posture.cpp, request/request.cpp | logs/watch.py, logs/states.py | holds a copy of PITCH and ROLL |
 | ACTIVITY | belief | `activity_now` of BOARD_MODE, REQUEST | ACTIVITY | on change | all | state/activity.cpp, mind.cpp | - | nothing on the laptop reads it but a test |
 | WANT | belief | mind | WANT | on change | all | state/want.cpp, remote/remote.cpp | - | nothing on the laptop reads it but a test; a key's outcome is in KEY as well |
 | CAMERA | belief | `camera_now` of FRAME | CAMERA | on change | all | mind.cpp | - | nothing on the laptop reads it but a test |

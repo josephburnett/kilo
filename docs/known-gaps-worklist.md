@@ -323,9 +323,10 @@ Where the code is not yet one path, one model and one stream.
     - To close: typed records; the stamp taken on arrival.
 
 42. **Parts of the mind and the model exist again in Python.**
-    - Gap: behaviour, perception, the state estimate, the link client, a
-      Python board, the watch's band and the trick recordings' reader
-      repeat the kernel. The virtual body and the self-measurement each
+    - Gap: a Python board (`kilo/vbody/sim.py`), the watch's band, the
+      trick recordings' reader and the self-measurement's script and
+      rigid rest (`kilo/measure/script.py`, `statics.py`: a test holds
+      them to the mind's) repeat the kernel. The virtual body and the self-measurement each
       step a physics of their own beside the trick dynamics
       (`kernel/mind/sim/`): `kilo/vbody/physics.py`,
       `kilo/measure/simulate.py`, `kilo/measure/statics.py`.
@@ -414,9 +415,7 @@ Where the code is not yet one path, one model and one stream.
       walking bench on the Pi has no body to plan on when built in; the
       remote keeps its own last posture asked as a fallback; distance
       zones exist three times and the personality's do nothing; the tick
-      and the servo's response are typed again on the laptop; the
-      laptop's behaviour and body copies still call him fallen by the
-      board's mode alone; the board's REST support is its own table, not
+      and the servo's response are typed again on the laptop; the board's REST support is its own table, not
       the model's (making it the model's costs board bytes); recordings
       before POSTURE have their start posture guessed from the first
       reading.
@@ -575,7 +574,9 @@ Where the code is not yet one path, one model and one stream.
       stages run as stages. The older derivations (the state estimate, the
       watch, the battery, the planner's prediction) are still classes that
       write their own records, with no budget and no timing of their own.
-      The laptop runs none of the mind's code over a recording (item 42).
+      The laptop runs three of them over a recording (`kilo.logs states`,
+      `replay` and the walk's error), not the rest, and does not compare
+      them with what was recorded.
     - Why: a derived value that cannot be derived again cannot be checked.
     - To close: each of them made a stage in the table, and one program on
       the laptop that runs the stages over a recording and compares.

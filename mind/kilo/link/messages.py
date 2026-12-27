@@ -1,6 +1,6 @@
 """Messages adapter: names <-> type codes, fields <-> payload bytes.
 
-The link and the BodyClient never touch payload layouts directly; they go
+The virtual body never touches payload layouts directly; it goes
 through this adapter over the generated dataclasses in
 ``kilo.protocol.kilo_protocol`` (protocol/spec.toml is the single source of
 truth; the module is vendored by protocol/vendor.py).

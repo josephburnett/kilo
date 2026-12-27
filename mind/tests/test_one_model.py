@@ -354,12 +354,11 @@ def test_each_servo_is_the_robots_until_measured_and_apply_sets_one():
 @pytest.mark.slow
 def test_model_apply_dry_run_changes_nothing_and_reports():
     """The first run's fit through the whole of ``kilo model apply --dry-run``:
-    the spec, the bindings and the vectors are rebuilt in a temporary
+    the spec and the bindings are rebuilt in a temporary
     copy, the report says what changed for Kilo, and this checkout is untouched."""
     from kilo import cli_model as CM
 
-    watched = [REPO / "protocol" / "spec.toml", REPO / "mind" / "kilo" / "protocol" / "kilo_protocol.py",
-               REPO / "kernel" / "host" / "tests" / "measure_vectors.txt"]
+    watched = [REPO / "protocol" / "spec.toml", REPO / "mind" / "kilo" / "protocol" / "kilo_protocol.py"]
     before = [p.read_bytes() for p in watched]
     lines: list[str] = []
     rc = CM.apply(FIT, dry_run=True, say=lines.append)
@@ -369,8 +368,7 @@ def test_model_apply_dry_run_changes_nothing_and_reports():
     assert "centre of mass, standing: 4.4 -> 1.3 mm ahead" in text
     assert "crawl" in text
     assert "Dry run: nothing was changed" in text and "FAILED" not in text
-    # the intent layer is made from the model too (kernel/host/test.sh checks gen_intent.py and its vectors)
-    assert "gen_intent.py" in text and "the intent golden vectors" in text
+    assert "the bindings (protocol/gen.py) and their copies" in text
 
 
 def test_the_boards_loop_numbers_are_the_specs():

@@ -1,7 +1,6 @@
 """The self-measurement routine's script: which poses, in which order, for
-how long. kernel/mind/measure/script.cpp is its
-port, tick for tick (kernel/host/tests/measure_vectors.txt, made by
-gen_measure_vectors.py from this module, checks they agree).
+how long. kernel/mind/measure/script.cpp plays
+the same one on Kilo (mind/tests/test_measure.py checks they agree, tick for tick).
 
 A pose is where the four feet are, as a POSE key in foot mode gives them: ``x`` mm fore-aft
 from under the shoulder (+ forward) and ``z`` mm below it, whole mm (the

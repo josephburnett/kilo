@@ -935,7 +935,7 @@ model = true
 
 # ---------------------------------------------------------------------------
 # Shared defaults and limits. Not wire layout: numbers that the body, the mind
-# (kilo.body.client, kilo.tricks.model) and the virtual body (kilo.vbody.sim)
+# (kernel/mind, kilo.tricks.model) and the virtual body (kilo.vbody.sim)
 # all use.
 # gen.py emits them as #defines and flash-table initializers (C, so they cost
 # no RAM) and as plain data (Python); protocol/doc_check.py fails when the
@@ -1176,8 +1176,8 @@ trim_mm_per_tick = 1
 #                     roll trips the reflex. Chosen, not measured: no play has passed 75 nose up.
 #   still_dps         still: every body rate under this (deg/s). The one "still" of the fall: the reflex
 #                     lays him down once he is still after a fall (body/src/core/reflex.h), the state
-#                     estimate calls him settled after he is still for a moment (kernel intent/estimate.h,
-#                     mind/kilo/intent/estimate.py), the get-up's gates wait for it (tricks/model.h).
+#                     estimate calls him settled after he is still for a moment (kernel intent/estimate.h),
+#                     the get-up's gates wait for it (tricks/model.h).
 #   samples           this many samples in a row past the limit trip it (one a tick: 120 ms). One sample
 #                     never does: a single handled sample has read -70 deg.
 #   still_ticks       still for this many samples in a row: he lies down (REST)
@@ -1458,8 +1458,7 @@ no_battery_above_mv = 5000
 #   curve_mv, curve_pct  the resting curve, pack mV -> percent, interpolated
 #                 linearly and clamped at both ends (est.; replace with a measured
 #                 curve for Kilo's ZCF503060 pack): a percent only to show
-#                 (kilo.body.state.battery_percent, kernel power/battery.h
-#                 battery_percent), never a mark.
+#                 (kernel power/battery.h battery_percent), never a mark.
 #                 Its first point is empty: no move asked for by name starts with the
 #                 pack at rest below it, and at or below it the behaviour winds down
 #                 and asks for the Pi to shut down (the cells must not sit discharged).
@@ -3108,7 +3107,7 @@ fields = [
   { name = "id", type = "u32", note = "PLAY: the player's play; MAKE: the maker's ticket; else 0" },
 ]
 
-[structs.host_link_stats]      # 80 B: the mind's link counters (kernel/mind/link/stats.h; kilo/body/state.py LinkStats)
+[structs.host_link_stats]      # 80 B: the mind's link counters (kernel/mind/link/stats.h)
 fields = [
   { name = "frames_rx", type = "u32" },
   { name = "frames_tx", type = "u32" },
@@ -3915,7 +3914,7 @@ PCA_COUNTS = { kind = "command", from = "board", rec = "RX", msg = "PCA_COUNTS",
 BOARD_LOG = { kind = "belief", from = "board", rec = "RX", msg = "LOG", hz = 0, gap = "debug builds of the board only; nothing reads it" }
 # --- what the mind sends the board
 POSE = { kind = "command", from = "engine", of = ["TICK", "PITCH", "ROLL", "REF_PITCH", "REF_ROLL", "CORR_PITCH", "CORR_ROLL"], rec = "TX", msg = "POSE", hz = 0, mind = ["mind/state/pose.cpp"], laptop = ["logs/watch.py", "logs/learn.py", "logs/walkrec.py"], gap = "one frame carries a command (the feet or joints) and a prediction (the attitude and the support)" }
-SET_POSTURE = { kind = "command", from = "mind", rec = "TX", msg = "SET_POSTURE", hz = 0, laptop = ["logs/boot.py", "logs/learn.py", "intent/replay.py"] }
+SET_POSTURE = { kind = "command", from = "mind", rec = "TX", msg = "SET_POSTURE", hz = 0, laptop = ["logs/boot.py", "logs/learn.py", "logs/states.py"] }
 SET_HEAD = { kind = "command", from = "mind", rec = "TX", msg = "SET_HEAD", hz = 0, laptop = ["logs/wall.py"] }
 SET_BODY_POSE = { kind = "command", from = "mind", rec = "TX", msg = "SET_BODY_POSE", hz = 0, gap = "the mind never sends it" }
 SET_BALANCE = { kind = "command", from = "mind", rec = "TX", msg = "SET_BALANCE", hz = 0, laptop = ["logs/errors.py"] }
@@ -3955,7 +3954,7 @@ BOOT = { kind = "belief", from = "mind", rec = "BOOT", hz = 0, laptop = ["logs/b
 PI_POWER = { kind = "reading", from = "pi", rec = "PI_POWER", hz = 0, mind = ["mind/mind.cpp"], laptop = ["logs/lowpack.py"], gap = "RESTARTED holds a copy of STATS' uptime" }
 REQUEST = { kind = "command", from = "mind", rec = "REQUEST", hz = 0, gap = "nothing reads it but a test" }
 BATTERY = { kind = "belief", from = "battery_now", of = ["BATTERY_MV", "BOARD_MODE", "EVENT"], rec = "BATTERY", hz = 0, mind = ["mind/request/request.cpp", "mind/power/battery.cpp"], laptop = ["logs/battery.py", "logs/learn.py"], gap = "holds a copy of BATTERY_MV, and the model's marks (need, tired, clear), which do not change" }
-POSTURE = { kind = "belief", from = "state_estimate", of = ["PITCH", "ROLL", "RATE_PITCH", "RATE_ROLL", "RATE_YAW", "BOARD_MODE", "SET_POSTURE"], rec = "POSTURE", hz = 0, mind = ["mind/state/posture.cpp", "mind/request/request.cpp"], laptop = ["logs/watch.py", "intent/replay.py"], gap = "holds a copy of PITCH and ROLL" }
+POSTURE = { kind = "belief", from = "state_estimate", of = ["PITCH", "ROLL", "RATE_PITCH", "RATE_ROLL", "RATE_YAW", "BOARD_MODE", "SET_POSTURE"], rec = "POSTURE", hz = 0, mind = ["mind/state/posture.cpp", "mind/request/request.cpp"], laptop = ["logs/watch.py", "logs/states.py"], gap = "holds a copy of PITCH and ROLL" }
 ACTIVITY = { kind = "belief", from = "activity_now", of = ["BOARD_MODE", "REQUEST"], rec = "ACTIVITY", hz = 0, mind = ["mind/state/activity.cpp", "mind/mind.cpp"], gap = "nothing on the laptop reads it but a test" }
 WANT = { kind = "belief", from = "mind", rec = "WANT", hz = 0, mind = ["mind/state/want.cpp", "mind/remote/remote.cpp"], gap = "nothing on the laptop reads it but a test; a key's outcome is in KEY as well" }
 CAMERA = { kind = "belief", from = "camera_now", of = ["FRAME"], rec = "CAMERA", hz = 0, mind = ["mind/mind.cpp"], gap = "nothing on the laptop reads it but a test" }

@@ -4,7 +4,7 @@ The older recordings in data/ were made with protocol 2: the mind
 streamed FEET (type 0x11, 16 B) where it now streams POSE (0x11, 31 B), and
 the body kept a trick store (TRICK_BEGIN .. TRICK_STOP, 0x20..0x24). This
 module is the one place that knows those layouts and numbers, for the
-readers of old data files (kilo.logs, kilo.intent.replay, the study scripts);
+readers of old data files (kilo.logs, the study scripts);
 nothing that talks to a body uses it.
 
 - ``decode_payload(type, payload)``: as ``P.decode_payload``, but type 0x11

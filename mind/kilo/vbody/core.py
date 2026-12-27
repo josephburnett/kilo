@@ -4,8 +4,8 @@
 dispatch, reflexes, POSE stream player and arbiter that run on Kilo) with
 the host fakes of its hardware seams and drives it from stdin, one command
 per line (see that file). This module runs it as a subprocess and presents it
-to the mind as a transport, so ``SerialLink``/``BodyClient`` talk to the real
-body logic instead of the Python re-implementation in ``kilo.vbody.sim``.
+to the mind (kernel/mind, on a pty or in lockstep) and to the tests, in place of the
+Python re-implementation in ``kilo.vbody.sim``.
 
 Bytes the mind writes are fed to the core as they arrive (``rx``: link_poll,
 as the AVR's main loop polls the UART between ticks); every byte the core
@@ -14,21 +14,9 @@ writes goes back to the mind. Ticks (20 ms of body time each) run main.cpp's
 
 Three clocks:
 
-- **stepped** (tests; the default): body time only moves when the caller runs
-  ``step(n)``. The mind's ``SerialLink`` gets the same ``SimClock`` (its
-  ``clock`` argument) and talks over an in-process transport
-  (``CoreBody.transport``), and every tick is in lockstep with it: advance the
-  clock 20 ms, stamp the mind's liveness (``alive=True``), wait for one full
-  pass of the link's writer (the heartbeat and the 5 Hz goal refresh due at
-  the new time are written), feed those bytes, run the tick, and wait until
-  the link's reader has handled everything the tick sent. So a 12.5 s
-  watchdog timeline takes about a second, the order of mind and body actions
-  per tick is fixed, and nothing depends on how loaded the machine is.
-  Commands (``request()``) are answered at once without advancing body time,
-  like the real body answering between ticks. Caveat: anything in the mind
-  that waits on the link's clock with a timeout (``wait_until``,
-  ``wait_ready``, ``stop_walk(wait_s)``) never times out while nobody steps;
-  use ``run_until`` instead.
+- **stepped** (the default; ``pump=False``): body time only moves when the caller
+  runs ``step(n)``. Each tick: the clock 20 ms on, the bytes given to ``feed()``
+  since the last one, then the tick. What the core sent is in ``sent``.
 - **real time** (``start_realtime()``; ``open_pty()`` for ``kilo-mind-host --port``):
   a thread runs one tick every 20 ms of wall time, for a mind in another
   process used by hand.
@@ -71,7 +59,6 @@ REPO = Path(__file__).resolve().parents[3]
 BODY = REPO / "body"
 BUILD_SCRIPT = BODY / "tools" / "build_link_harness.sh"
 CORE_BUILD = 0x45524F43  # HELLO.fw_build of the host core ("CORE")
-LOCKSTEP_TIMEOUT_S = 5.0
 BOOT_S = 0.3  # reset to HELLO on the AVR: mostly the DMP firmware upload
 
 
@@ -106,20 +93,15 @@ class SimClock:
 
 
 class _Pipe:
-    """One direction of the in-process transport. ``writes`` counts writes;
-    ``idle_mark`` is ``writes`` as of the last time the reader came back for
-    more with nothing left (so it had handled everything before)."""
+    """Bytes one way between the mind and the core."""
 
     def __init__(self) -> None:
         self.buf: deque[bytes] = deque()
         self.cond = threading.Condition()
-        self.writes = 0
-        self.idle_mark = 0
 
     def put(self, data: bytes) -> None:
         with self.cond:
             self.buf.append(bytes(data))
-            self.writes += 1
             self.cond.notify_all()
 
     def take_all(self) -> bytes:
@@ -133,38 +115,6 @@ class _Pipe:
             if not self.buf:
                 self.cond.wait(timeout)
             return bool(self.buf)
-
-
-class CoreEnd:
-    """The mind's end of the in-process transport (the Transport interface)."""
-
-    def __init__(self, rx: _Pipe, tx: _Pipe):
-        self._rx, self._tx = rx, tx
-        self.closed = False
-
-    def read(self, n: int) -> bytes:
-        if self.closed:
-            raise OSError("closed")
-        with self._rx.cond:
-            if not self._rx.buf:
-                self._rx.idle_mark = self._rx.writes  # everything before was handled
-                self._rx.cond.wait(READ_TIMEOUT_S)
-            out = bytearray()
-            while self._rx.buf and len(out) < n:
-                chunk = self._rx.buf.popleft()
-                take = n - len(out)
-                out += chunk[:take]
-                if len(chunk) > take:
-                    self._rx.buf.appendleft(chunk[take:])
-            return bytes(out)
-
-    def write(self, data: bytes) -> None:
-        if self.closed:
-            raise OSError("closed")
-        self._tx.put(data)
-
-    def close(self) -> None:
-        self.closed = True
 
 
 class CoreBody:
@@ -185,7 +135,6 @@ class CoreBody:
         self._hlock = threading.RLock()
         self._decoder = default_codec().new_decoder()
         self.sent: list[tuple[float, str, Any]] = []
-        self.link: Any = None  # the SerialLink kept in lockstep (attach())
         self._to_body, self._to_mind = _Pipe(), _Pipe()
         self._port: FdTransport | None = None  # pty mode
         self._running = True
@@ -212,16 +161,10 @@ class CoreBody:
         if self._pump_t is not None:
             self._pump_t.start()
 
-    # ---- transports ----------------------------------------------------------------
-    def transport(self) -> CoreEnd:
-        """A transport for SerialLink (pass ``lambda: core.transport()`` as the factory)."""
-        return CoreEnd(self._to_mind, self._to_body)
-
-    def attach(self, link: Any) -> Any:
-        """Keep ``link`` (a SerialLink on ``transport()`` with ``clock=core.clock``)
-        in lockstep with ``step()``. Returns it."""
-        self.link = link
-        return link
+    # ---- the mind's end ------------------------------------------------------------
+    def feed(self, data: bytes) -> None:
+        """Bytes from the mind, as they come out of the UART."""
+        self._to_body.put(data)
 
     def open_pty(self) -> str:
         """Serve the core on a pty (real time: call ``start_realtime()``).
@@ -391,58 +334,21 @@ class CoreBody:
         self._cmd(f"supply {int(counts)}")
 
     # ---- time --------------------------------------------------------------------------
-    def step(self, n: int = 1, *, alive: bool = True) -> None:
-        """Run ``n`` ticks in lockstep with the attached link. ``alive``:
-        stamp the mind's liveness each tick (False = a stalled mind)."""
+    def step(self, n: int = 1) -> None:
+        """Run ``n`` ticks, each after the bytes fed since the last."""
         assert isinstance(self.clock, SimClock), "step() needs the stepped clock"
         for _ in range(n):
             self.clock.advance(TICK_S)
-            link = self.link
-            if link is not None and link.running:
-                if alive:
-                    link.mark_alive()
-                self._wait_writer(link)
-            with self._hlock:
-                if self._booting():
-                    continue  # no tick until the init is done
-                self._forward_rx()
-                self._cmd("tick 1")
-            if link is not None and link.running:
-                self._wait_reader()
-
-    def run_until(self, pred: Callable[[], bool], timeout_s: float, *, alive: bool = True) -> int | None:
-        """Step until ``pred()``; returns the ticks run, or None after ``timeout_s`` of body time."""
-        for i in range(int(round(timeout_s / TICK_S)) + 1):
-            if pred():
-                return i
-            self.step(alive=alive)
-        return None
-
-    def _wait_writer(self, link: Any) -> None:
-        p0 = link.writer_passes
-        end = time.monotonic() + LOCKSTEP_TIMEOUT_S
-        while link.writer_passes < p0 + 2:  # one whole pass that started after the advance
-            if time.monotonic() > end:
-                raise RuntimeError("link writer did not run")
-            time.sleep(0.0002)
-
-    def _wait_reader(self) -> None:
-        p = self._to_mind
-        end = time.monotonic() + LOCKSTEP_TIMEOUT_S
-        while True:
-            with p.cond:
-                if not p.buf and p.idle_mark == p.writes:
-                    return
-            if time.monotonic() > end:
-                raise RuntimeError("link reader did not drain")
-            time.sleep(0.0002)
+            self.free_tick()
 
     def free_tick(self) -> None:
-        """One tick for a mind in another process: no link to wait for; the IMU follows the model (above)."""
+        """The next tick, after the bytes from the mind; the IMU follows the model (above) in real time."""
         with self._hlock:
             if self._booting():
                 return
             self._forward_rx()
+            if self._booting():
+                return  # a REBOOT was in them: no tick until the init is done
             if self._follow is not None:
                 f, self._follow = self._follow, None
                 self._following = f != (0.0, 0.0)

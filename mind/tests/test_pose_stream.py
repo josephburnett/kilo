@@ -1,7 +1,4 @@
-"""The walk's plumbing on the laptop: SerialLink's POSE path and the walk in
-the log summary. (The walker itself is the C++ mind's: kernel/host/tests/test_walker.cpp.)"""
-
-import time
+"""The walk in the log summary. (The walker itself is the C++ mind's: kernel/host/tests/test_walker.cpp.)"""
 
 from kilo.logs.analysis import format_summary, gait_summary
 from kilo.logs.reader import LogEvent, TelemetrySample
@@ -9,23 +6,6 @@ from kilo.protocol import kilo_protocol as P
 
 R = P.GoalRefusedReason
 M = P.MsgId
-
-
-def test_send_stream_bypasses_the_goal_machinery(make_link):
-    link, peer = make_link()
-    payload = P.Pose(epoch=0, tick=5, leg=[0, 304] * 4).pack()
-    assert link.send_stream("POSE", payload) is False  # the body not heard yet: nothing goes out
-    peer.hello(epoch=0)
-    peer.telemetry(tick=1, epoch=0)
-    assert link.wait_until(lambda: link._contact, 1)
-    assert link.send_stream("POSE", payload) is True
-    assert peer.wait_for(lambda: peer.of("POSE"), 1)
-    assert "POSE" not in link.goals()
-    time.sleep(0.5)
-    assert len(peer.of("POSE")) == 1  # never refreshed, never retried
-    assert link.send_stream("SET_POSTURE", payload) is False  # only Pi->body streams
-    link.go_silent()
-    assert link.send_stream("POSE", payload) is False
 
 
 def test_log_summary_renders_the_walk():

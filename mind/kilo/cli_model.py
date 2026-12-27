@@ -27,9 +27,8 @@ Everything about Kilo's body is in protocol/spec.toml ([model] and the LEG_*
 params); the code reads it through the generated bindings and
 kilo.planner.model.BodyModel. ``apply`` is the only way a measurement gets
 in: it edits that one file and regenerates the bindings, the vendored
-copies, the golden vectors made from the live model
-and the mind's trick table, and the intent layer's state estimate's table and
-steps (the moves themselves the engine makes in the mind from the model). It never commits and never touches Kilo or his
+copies (the moves, the state estimate's table and the rest the mind makes
+from the model as it is built). It never commits and never touches Kilo or his
 card: the owner looks at ``git diff``, runs the test suites and decides.
 ``--dry-run`` does all of it in a temporary copy of the checkout and changes
 nothing here.
@@ -447,13 +446,9 @@ def _metrics_of(tree: Path) -> dict:
     return json.loads(r.stdout)
 
 
-# (the measure vectors are made on the frozen model, as their test is built: a change to the live model leaves them)
-VECTORS = ("behaviour", "perception", "intent")
-
-
 def regenerate(tree: Path, say=print) -> list[str]:
-    """Everything made from the spec, rebuilt in ``tree``. Returns what failed. (The rear-up is made from
-    the model on the robot each time, kernel/mind/engine/rear.h: nothing to regenerate.)"""
+    """Everything made from the spec, rebuilt in ``tree``. Returns what failed. (The mind makes its moves and
+    tables from the model it is built with: nothing else to regenerate.)"""
     failed: list[str] = []
 
     def step(what: str, r: subprocess.CompletedProcess) -> bool:
@@ -465,13 +460,6 @@ def regenerate(tree: Path, say=print) -> list[str]:
     if not step("protocol/gen.py", _run(tree, ["protocol/gen.py"])):
         return failed
     step("protocol/vendor.py", _run(tree, ["protocol/vendor.py"]))
-    say("  the state estimate's table and the intents (kernel/mind/intent/gen_intent.py)")
-    step("gen_intent.py", _run(tree, ["kernel/mind/intent/gen_intent.py"]))
-    for name in VECTORS:
-        gen = tree / "kernel" / "host" / "tests" / f"gen_{name}_vectors.py"
-        if gen.exists():
-            say(f"  the {name} golden vectors")
-            step(gen.name, _run(tree, [str(gen)], stdout=gen.with_name(f"{name}_vectors.txt")))
     return failed
 
 

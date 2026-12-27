@@ -1,4 +1,4 @@
-"""Byte transports for the link: a raw fd (ptys) and an in-memory loopback.
+"""The body link's bytes on a raw fd (ptys): the virtual bodies' end.
 
 Interface (structural)::
 
@@ -7,20 +7,14 @@ Interface (structural)::
                                       the device is gone
     transport.write(data: bytes) -> None   raises OSError on failure
     transport.close() -> None
-
-A TransportFactory is a zero-argument callable returning an open transport;
-SerialLink calls it again to reconnect.
 """
 
 from __future__ import annotations
 
 import os
 import select
-import threading
-import time
 import tty
-from collections import deque
-from typing import Callable, Protocol
+from typing import Protocol
 
 READ_TIMEOUT_S = 0.02
 
@@ -32,8 +26,6 @@ class Transport(Protocol):
 
     def close(self) -> None: ...
 
-
-TransportFactory = Callable[[], Transport]
 
 
 class FdTransport:
@@ -81,77 +73,3 @@ class FdTransport:
                 os.close(self.fd)
             except OSError:
                 pass
-
-
-class _Pipe:
-    def __init__(self) -> None:
-        self.buf: deque[bytes] = deque()
-        self.cond = threading.Condition()
-        self.written = 0  # bytes ever written into this pipe (tests: has the reader caught up?)
-
-
-class LoopbackEnd:
-    """One end of an in-memory duplex byte pipe. Test transport.
-
-    ``fail()`` makes subsequent reads and writes raise OSError, to simulate an
-    unplugged adapter. ``drop_tx`` is a hook ``f(data) -> bool``; returning True
-    drops the write (lossy link).
-    """
-
-    def __init__(self, rx: _Pipe, tx: _Pipe):
-        self._rx, self._tx = rx, tx
-        self.failed = False
-        self.closed = False
-        self.drop_tx: Callable[[bytes], bool] | None = None
-
-    def read(self, n: int) -> bytes:
-        if self.failed or self.closed:
-            time.sleep(READ_TIMEOUT_S)
-            raise OSError("loopback failed")
-        with self._rx.cond:
-            if not self._rx.buf:
-                self._rx.cond.wait(READ_TIMEOUT_S)
-            if not self._rx.buf:
-                return b""
-            out = bytearray()
-            while self._rx.buf and len(out) < n:
-                chunk = self._rx.buf.popleft()
-                take = n - len(out)
-                out += chunk[:take]
-                if len(chunk) > take:
-                    self._rx.buf.appendleft(chunk[take:])
-            return bytes(out)
-
-    def write(self, data: bytes) -> None:
-        if self.failed or self.closed:
-            raise OSError("loopback failed")
-        if self.drop_tx and self.drop_tx(data):
-            return
-        with self._tx.cond:
-            self._tx.buf.append(bytes(data))
-            self._tx.written += len(data)
-            self._tx.cond.notify_all()
-
-    @property
-    def rx_written(self) -> int:
-        """Bytes the other end has written to this end so far."""
-        with self._rx.cond:
-            return self._rx.written
-
-    def wake(self) -> None:
-        """End a read() blocked on an empty pipe now (it returns b"")."""
-        with self._rx.cond:
-            self._rx.cond.notify_all()
-
-    def close(self) -> None:
-        self.closed = True
-
-    def fail(self) -> None:
-        self.failed = True
-
-
-def loopback_pair() -> tuple[LoopbackEnd, LoopbackEnd]:
-    """Two connected ends: what one writes, the other reads."""
-    a, b = _Pipe(), _Pipe()
-    return LoopbackEnd(a, b), LoopbackEnd(b, a)
-

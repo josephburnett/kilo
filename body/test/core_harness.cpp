@@ -1,7 +1,7 @@
 // The body's real core (core/ + core/link.cpp) on the host as a virtual
 // body (the real core on stub HALs). Driven line by
-// line from stdin by mind/kilo/vbody/core.py, which puts it on a pty or an
-// in-process transport for the mind's SerialLink.
+// line from stdin by mind/kilo/vbody/core.py, which puts it on a pty or a
+// socket for the mind, or steps it for the tests.
 //
 // It runs what app/main.cpp runs, minus the hardware: each tick is
 // run_tick() (link_poll, body_tick, link_poll, PCA write, link_tick) with

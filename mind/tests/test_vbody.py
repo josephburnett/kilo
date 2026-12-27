@@ -1,263 +1,16 @@
-"""Link + client against the virtual body (real codec and messages over a
-loopback), and the virtual body's dispatch contract driven synchronously.
+"""The virtual body's dispatch contract, driven synchronously, and its pty."""
 
-``rig(stepped=True)``: the link and the virtual body share one StepClock;
-``link.clock.step(dt)`` returns once the link's writer has run at the new
-time and the virtual body has done its ticks and read what the link wrote.
-Stepped tests first step 10 ms so that later steps of 20 ms never land on
-the body's 50 Hz tick boundaries."""
-
+import os
 import time
 
-import pytest
-
-from kilo.body.client import BodyClient
 from kilo.link import consts
-from kilo.link.serial_link import CommandError, LinkConfig, SerialLink
-from kilo.link.transport import FdTransport, loopback_pair
 from kilo.protocol import kilo_link_codec as C
 from kilo.protocol import kilo_protocol as P
-from kilo.stepclock import StepClock
 from kilo.vbody.sim import VirtualBody, open_pty
-
-from conftest import FAST, keep_alive, stepped_alive
 
 EV = consts.EventCode
 S = P.AckStatus
 R = P.GoalRefusedReason
-
-
-@pytest.fixture
-def rig():
-    made = []
-
-    def make(stepped=False, **vb_kw):
-        a, b = loopback_pair()
-        clock = StepClock() if stepped else time.monotonic
-        vb = VirtualBody(b, clock=clock, **vb_kw).start()
-        link = SerialLink(lambda: a, config=LinkConfig(**FAST), port_name="loopback", clock=clock)
-        link.mark_alive()
-        link.start()
-        client = BodyClient(link)
-        if stepped:
-            clock.attach(link.sync)
-            clock.attach(vb.sync)
-        made.append((link, vb))
-        return client, vb
-
-    yield make
-    for link, vb in made:
-        link.stop()
-        vb.stop()
-
-
-def _events(client, name):
-    return [e for _, e in client.state.events if e.code == consts.EV[name]]
-
-
-def _until(link, pred, seconds, dt=0.02):
-    """The stepped ``wait_until``: step (mind alive) until ``pred()`` or
-    ``seconds`` of clock time; the link's reader gets a real-time grace."""
-    end = link.clock() + seconds
-    while not pred() and link.clock() < end:
-        link.mark_alive()
-        link.clock.step(dt)
-    return link.wait_until(pred, 0.5)
-
-
-def _ready_stepped(client):
-    """wait_ready on a stepped rig: HELLO comes at boot, telemetry needs ticks."""
-    link = client.link
-    hello = client.wait_ready(2, require_telemetry=False)
-    stepped_alive(link, 0.01)  # off the 20 ms tick grid from here on
-    stepped_alive(link, 0.04, 0.02)
-    assert link.wait_until(lambda: link.state.alive, 1)
-    return hello
-
-
-# ---- link + client against the running vbody ----------------------------------------
-
-def test_ready_telemetry_and_posture(rig):
-    client, vb = rig(stepped=True)
-    hello = _ready_stepped(client)
-    assert hello.reset_cause == P.ResetCause.COLD and client.state.reset_cause == "COLD"
-    assert hello.proto_major == P.PROTO_MAJOR and hello.joint_count == P.JOINT_COUNT
-    k0 = vb.tick
-    stepped_alive(client.link, 0.4, 0.02)
-    k1 = vb.tick
-    assert k1 - k0 == 20  # 50 Hz ticks
-    assert client.link.wait_until(lambda: client.state.tick >= k1 - 1, 1)
-    n = len([m for _, m in client.state.history if k0 < m.tick <= k1])
-    assert n == 10, n  # TELEM_DIV 2: 25 Hz
-    link = client.link
-    client.stand()
-    assert _until(link, lambda: vb.posture == "STAND", 1)
-    client.sit()
-    assert _until(link, lambda: vb.posture == "SIT", 1)
-    assert _until(link, lambda: client.state.mode == "IDLE", 0.5)
-    client.balance()
-    assert _until(link, lambda: vb.posture == "STAND", 1)
-    assert link.goals()["SET_POSTURE"].fields["flags"] == 1
-    assert _until(link, lambda: client.state.snapshot()["balance"], 1)
-
-
-def test_balance_goal_and_flag(rig):
-    client, vb = rig()
-    client.wait_ready(2)
-    client.stand()
-    assert client.link.wait_until(lambda: vb.posture == "STAND", 1)
-    keep_alive(client.link, 0.2)
-    assert not client.state.snapshot()["balance"]
-    # SET_BALANCE enable turns it on without the posture flag; gains go live.
-    f = client.set_balance(True, kp=0.75, kd_s=0.05, deadband_deg=3, clamp_deg=10)
-    assert f == {"enable": 1, "kp_q8": 192, "kd_ms": 50, "deadband_deg": 3, "max_corr_deg": 10}
-    assert client.link.wait_until(lambda: vb.balance == f, 1)
-    assert client.link.wait_until(lambda: "balance_active" in client.state.flags, 1)
-    # Not in REST (lying down), back on in SIT.
-    client.rest()
-    assert client.link.wait_until(lambda: "balance_active" not in client.state.flags, 1)
-    client.sit()
-    assert client.link.wait_until(lambda: "balance_active" in client.state.flags, 1)
-    client.set_balance(False)
-    assert client.link.wait_until(lambda: "balance_active" not in client.state.flags, 1)
-    with pytest.raises(ValueError):
-        client.set_balance(True, kp=1.0)
-    with pytest.raises(ValueError):
-        client.set_balance(True, clamp_deg=31)
-
-
-def test_every_client_command(rig):
-    client, vb = rig()
-    client.wait_ready(2)
-    assert client.ping(0xBEEF) < 0.5
-    st = client.stats()
-    assert st.dmp_rate_hz == 100 and client.state.last_stats is st
-    assert client.cal_get() == [0] * 16
-    client.cal_set(8, -40)
-    assert client.cal_get()[8] == -40
-    assert client.cal_save(wait_saved=1.0) is True
-    client.cal_set(8, 16)
-    client.cal_revert()
-    assert client.cal_get()[8] == -40
-    with pytest.raises(ValueError):
-        client.cal_set(16, 0)
-    pv = client.param_get("wd_stop_ms")
-    assert (pv.id, pv.value, pv.min, pv.max, pv.default) == (0, 500, 100, 5000, 500)
-    client.param_set("WD_STOP_MS", 600)
-    assert client.param_get(0).value == 600
-    with pytest.raises(ValueError):
-        client.param_set("WD_STOP_MS", 99)  # client-side bounds
-    n_saved = len(_events(client, "EEPROM_SAVED"))
-    client.param_set("TELEM_DIV", 3, persist=True)
-    assert client.link.wait_until(lambda: len(_events(client, "EEPROM_SAVED")) > n_saved, 1)
-    assert [p.id for p in client.param_list()] == sorted(consts.PARAMS)
-    with pytest.raises(CommandError) as ei:
-        client.param_get(99)
-    assert ei.value.status_name == "BAD_ARG"
-    assert client.eeprom_read(0, 8) == b"\xff" * 8
-    assert client.pca_counts() == [P.PCA_FULL_OFF_BIT] * 16
-    client.imu_offsets_set([1, 2, 3, 4, 5, 6])
-    assert vb.imu_offsets == [1, 2, 3, 4, 5, 6]
-    client.set_stream(telem_div=5)
-    assert vb.telem_div == 5
-    reboots = []
-    client.link.subscribe("reboot", lambda h, why: reboots.append(h))
-    keep_alive(client.link, 0.4)  # past the HELLO solicitation window
-    client.reboot()
-    assert client.link.wait_until(lambda: bool(reboots), 1)
-    assert client.state.reset_cause == "REQUESTED"
-
-
-def test_ack_dedup_against_vbody(rig):
-    client, vb = rig(stepped=True)
-    _ready_stepped(client)
-    link = client.link
-    seq = 200
-    for _ in range(2):  # a retry after a lost ACK: same seq and type
-        link._txq.put((consts.TYPES["CAL_SAVE"], seq, b"", "CAL_SAVE"))
-    stepped_alive(link, 0.4, 0.02)  # the save takes 0.1 s
-    assert link.wait_until(lambda: link.state.stats.dup_acks + link.state.stats.unmatched_acks == 2, 1)
-    assert link.wait_until(lambda: _events(client, "EEPROM_SAVED"), 1)
-    stepped_alive(link, 0.2, 0.02)
-    assert len(_events(client, "EEPROM_SAVED")) == 1  # executed once, acked twice
-    assert link.state.stats.dup_acks + link.state.stats.unmatched_acks == 2
-
-
-def test_fall_clears_goals_and_bumps_epoch(rig):
-    client, vb = rig(stepped=True)
-    link = client.link
-    clock = link.clock
-    _ready_stepped(client)
-    client.stand()
-    stepped_alive(link, 0.1, 0.02)
-    e0 = client.state.epoch
-    cleared = []
-    link.subscribe("goals_cleared", lambda r, n: cleared.append(r))
-    t_fall = clock()
-    vb.trigger_fall(-1)
-    assert link.wait_until(lambda: bool(cleared), 1)
-    assert cleared[0] == "FELL"
-    assert client.state.epoch == (e0 + 1) & 0xFF
-    assert "SET_POSTURE" not in link.goals()
-    assert _until(link, lambda: client.state.fallen, 0.5)
-    # a goal from the old epoch is refused as STALE by the body and dropped by the link
-    link.set_goal("SET_POSTURE", posture=3, transition_ticks=0, flags=0)
-    link._goals["SET_POSTURE"].epoch = e0
-    assert link.wait_until(lambda: "SET_POSTURE" not in link.goals(), 1)
-    # 1 s FALLEN, then LYING (REST, EVENT LYING) and LIMP 3 s later: the body does not get up
-    stepped_alive(link, t_fall + 0.98 - clock(), 0.02)
-    assert vb.fall_until is not None and not _events(client, "LYING")
-    stepped_alive(link, 0.08, 0.02)
-    assert vb.fall_until is None and vb.lying_until is not None and vb.posture == "REST"
-    assert link.wait_until(lambda: _events(client, "LYING"), 1)
-    assert [e.arg for e in _events(client, "LYING")] == [-1]  # the FELL arg
-    stepped_alive(link, 3.0, 0.02)
-    assert not vb.fallen and vb.posture == "LIMP"
-
-
-def test_watchdog_when_mind_stalls(rig):
-    client, vb = rig(stepped=True)
-    link = client.link
-    clock = link.clock
-    _ready_stepped(client)
-    client.stand()
-    stepped_alive(link, 0.2, 0.02)
-    assert vb.posture == "STAND"
-    cleared = []
-    link.subscribe("goals_cleared", lambda r, n: cleared.append(r))
-    # stall: no mark_alive from m. The link goes quiet at the end of its
-    # liveness window (0.3 s here); the body's watchdog stops it 0.5 s after
-    # the last frame it got (WD_STOP_MS).
-    link.mark_alive()
-    m = clock()
-    clock.run(0.32, 0.02)
-    last = link.last_tx[0]
-    assert m < last < m + 0.3
-    assert vb.last_rx_at == last  # the body got it in the same step
-    clock.run(last + 0.49 - clock(), 0.02)  # small steps: the body keeps streaming telemetry
-    assert link.last_tx[0] == last  # nothing more from a stalled mind
-    assert vb.wd_stage == 0  # silent for 0.49 s
-    clock.step(0.03)  # a body tick at last+0.51 has run
-    assert vb.wd_stage >= 1
-    assert link.wait_until(lambda: cleared == ["WATCHDOG"], 1), cleared
-    clock.step(0.02)  # the next telemetry (25 Hz) reports it
-    assert link.wait_until(lambda: client.state.mode == "LINK_LOST", 1)
-    # mind resumes: heartbeats flow, body reports LINK_RESTORED
-    stepped_alive(link, 0.3, 0.02)
-    assert vb.wd_stage == 0
-    assert link.wait_until(lambda: _events(client, "LINK_RESTORED"), 1)
-    assert "SET_POSTURE" not in link.goals()
-
-
-def test_reboot_detected(rig):
-    client, vb = rig(stepped=True)
-    _ready_stepped(client)
-    stepped_alive(client.link, 0.4, 0.02)  # past the HELLO solicitation window (0.3 s here)
-    reboots = []
-    client.link.subscribe("reboot", lambda h, why: reboots.append(why))
-    vb.reboot(P.ResetCause.WARM_UNEXPECTED)
-    assert _until(client.link, lambda: bool(reboots), 0.2)
-    assert client.state.reset_cause == "WARM_UNEXPECTED"
 
 
 def test_reboot_starts_a_new_epoch():
@@ -280,22 +33,28 @@ def test_reboot_starts_a_new_epoch():
     vb.reboot(P.ResetCause.REQUESTED, boot_delay=0)
     assert vb.epoch == boot_epoch(old)
 
-def test_pty_round_trip():
+
+def test_a_frame_each_way_on_a_pty():
     transport, path, slave = open_pty()
     vb = VirtualBody(transport).start()
-    link = SerialLink(lambda: FdTransport.open(path), config=LinkConfig(**FAST), port_name=path)
-    link.mark_alive()
-    link.start()
+    fd = os.open(path, os.O_RDWR | os.O_NOCTTY)
+    os.set_blocking(fd, False)
     try:
-        client = BodyClient(link)
-        client.wait_ready(2)
-        assert client.cal_save(1.0)
-        assert link.state.stats.decode_errors.total() == 0
+        os.write(fd, C.build_frame(P.MsgId.PING, 7, P.Ping(token=0xBEEF).pack()))
+        dec, got, end = C.StreamDecoder(check_type=True), [], time.monotonic() + 5
+        while P.MsgId.PONG not in [f.type for f in got] and time.monotonic() < end:
+            try:
+                got += dec.feed(os.read(fd, 256))
+            except BlockingIOError:
+                time.sleep(0.005)
+        assert all(isinstance(f, C.Frame) for f in got)
+        assert P.MsgId.HELLO in [f.type for f in got]  # the boot's
+        pong, = [P.decode_payload(f.type, f.payload) for f in got if f.type == P.MsgId.PONG]
+        assert pong.token == 0xBEEF
     finally:
-        link.stop()
         vb.stop()
+        os.close(fd)
         transport.close()
-        import os
         os.close(slave)
 
 
@@ -542,3 +301,43 @@ def test_contract_h_boot_and_telemetry_divider():
         vb._tick(100.0 + i * 0.02)
     tel = [t for t, _, _ in vb.take_sent() if t == P.MsgId.TELEMETRY]
     assert len(tel) == 10 // P.PARAMS[P.ParamId.TELEM_DIV].default
+
+
+def _telemetry(vb):
+    vb._send_telemetry(100.0)
+    return [P.decode_payload(t, p) for t, _, p in vb.take_sent() if t == P.MsgId.TELEMETRY][-1]
+
+
+def test_balance_acts_standing_and_sitting_not_lying():
+    s = Sync()
+    F = P.TelemetryFlags.BALANCE_ACTIVE
+    s.send("SET_POSTURE", epoch=0, posture=P.Posture.STAND)
+    assert not _telemetry(s.vb).flags & F
+    s.send("SET_BALANCE", enable=1, kp_q8=192, kd_ms=50, deadband_deg=3, max_corr_deg=10)  # no posture flag needed
+    assert _telemetry(s.vb).flags & F
+    s.send("SET_POSTURE", epoch=0, posture=P.Posture.REST)
+    assert not _telemetry(s.vb).flags & F
+    s.send("SET_POSTURE", epoch=0, posture=P.Posture.SIT)
+    assert _telemetry(s.vb).flags & F
+    s.send("SET_BALANCE", enable=0)
+    assert not _telemetry(s.vb).flags & F
+
+
+def test_a_fall_ends_lying_and_limp():
+    """1 s FALLEN, LYING (REST, the FELL arg) and LIMP 3 s later: the body does not get up."""
+    now = [100.0]
+    vb = VirtualBody(None, clock=lambda: now[0])
+    vb.process(C.build_frame(P.MsgId.SET_POSTURE, 1, P.SetPosture(epoch=0, posture=P.Posture.STAND).pack()), now[0])
+    vb.params[P.ParamId.WD_STOP_MS], vb.params[P.ParamId.WD_REST_MS] = 5000, 10000
+    vb.trigger_fall(-1)
+    vb.take_sent()
+    assert vb.epoch == 1
+
+    def at(t):
+        now[0] = 100.0 + t
+        vb._tick(now[0])
+        return [e for e in events([(t, P.decode_payload(t, p)) for t, _, p in vb.take_sent()])]
+    assert at(0.98) == [] and vb.fallen
+    assert at(1.02) == [(EV.LYING, -1)] and vb.posture == "REST" and vb.fallen
+    at(4.1)
+    assert not vb.fallen and vb.posture == "LIMP"
