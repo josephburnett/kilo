@@ -47,7 +47,7 @@ from collections import OrderedDict
 from pathlib import Path
 from typing import Any, Iterable
 
-from kilo.logs import events, flight
+from kilo.logs import events, flight, walkrec
 from kilo.protocol import kilo_protocol as P
 
 INDEX = "index.json"
@@ -59,9 +59,7 @@ FIELDS = ("calibration", "params")
 
 _BOOT_FILE = re.compile(r"^(?:rec-card-|kilo-card-|card-|run-)b(\d+)[-.]")
 _OBSERVATION = re.compile(r"^observations/b(\d+)-[^/]+\.md$")
-_RUN_MARKS = ("trick", "measure", "setup")
-NEAR_US = 50_000       # a run's own marks lie within this of its begin and end
-OUTSIDE_US = 1_000_000  # a log line this close to a run is that run's
+OUTSIDE_US = 1_000_000  # a play this close to a run is that run's
 
 
 def default_dir() -> Path:
@@ -133,10 +131,8 @@ def _one_run(meta: dict[str, Any]) -> int | None:
 def moves(s: flight.Stream) -> list[dict[str, Any]]:
     """Each move by name, in the order first played: its kind, how many times, and how each ended.
 
-    The recorder's runs (each walk, trick and self-measurement: the head MARK names it, the ``end`` MARK says
-    how it ended; a run whose end is not in the data: "NOT RECORDED"), then the tricks the log shows played
-    outside every run (a mind that ran them without a run), and the moves a key asked for that were refused
-    before they started."""
+    The recorder's runs (each walk, trick and self-measurement; a run whose end is not in the data: "NOT RECORDED")
+    and the tricks played outside every run (the alive layer's small moves)."""
     rows: list[tuple[int, str, str, str]] = []
     spans: list[tuple[int, int]] = []
     only = _one_run(s.meta)
@@ -147,22 +143,20 @@ def moves(s: flight.Stream) -> list[dict[str, Any]]:
             continue
         hi = r.end_us if r.end_us is not None else (s.t_last_us or r.begin_us)
         spans.append((r.begin_us, hi))
-        near = [m for m in s.marks if r.begin_us - NEAR_US <= m.t_us <= hi + NEAR_US]
-        head = next((m for m in near if m.word in _RUN_MARKS
-                     and (m.word == "setup" or m.fields.get("id") in (None, str(r.id)))), None)
-        kind, name = r.kind, r.kind
+        kind, name, why = r.kind, r.kind, None
         if r.kind == "trick" and r.id in by_run:
             p = by_run[r.id]
             name = p.trick
             how = "NOT RECORDED" if r.end_us is None or p.end_us is None else _ended(p.reason)
             rows.append((r.begin_us, kind, name, how))
             continue
-        if head is not None and head.word == "measure":
+        if s.records("MEASURE_BEGIN", r.id):
             kind, name = "measure", "self-measurement"
-        elif head is not None:
-            name = " ".join(x for x in (head.fields.get("pattern"), head.fields.get("dir")) if x) or "walk"
-        end = [m for m in near if m.word == "end" and m.t_us >= r.begin_us - NEAR_US]
-        how = "NOT RECORDED" if r.end_us is None else _ended(end[-1].fields.get("reason") if end else None)
+            why = next((P.MeasureEnd(e["reason"]).name for e in s.records("MEASURE_END", r.id)), None)
+        elif goals := s.records("WALK_GOAL", r.id):
+            name = f"{goals[0]['gait']} {walkrec.way(goals[0])}"
+            why = next((e["reason"] for e in s.records("WALK_END", r.id)), None)
+        how = "NOT RECORDED" if r.end_us is None else _ended(why)
         rows.append((r.begin_us, kind, name, how))
 
     def inside(t: int) -> bool:
@@ -173,12 +167,6 @@ def moves(s: flight.Stream) -> list[dict[str, Any]]:
         for p in plays:
             if not p.run and p.play_us is not None and not inside(p.begin_us):  # (asked and not played: no move)
                 rows.append((p.begin_us, "trick", p.trick, "UNKNOWN" if p.end_us is None else _ended(p.reason)))
-    # the moves a key asked for, refused before they started (a mind that made no run of them: older ones)
-    if only is None and not events.typed(s):
-        for k in events.keys(s):
-            if k.outcome == "REFUSED" and (w := k.detail.split(" refused", 1)) and len(w) == 2 and " " not in w[0] \
-                    and w[0] and not inside(k.t_us):
-                rows.append((k.t_us, "trick", w[0], "REFUSED"))
     out: "OrderedDict[tuple[str, str], dict[str, Any]]" = OrderedDict()
     for t, kind, name, how in sorted(rows, key=lambda r: r[0]):
         e = out.setdefault((kind, name), {"move": name, "kind": kind, "plays": 0, "ended": {}})
@@ -224,17 +212,15 @@ def describe(rec: Path | None, log: Path | None, kwalk: Path | None = None) -> d
     if s is not None and d["mind_build"] is None and not d["body"]:  # no saved log: the recording's own
         d.update(_builds(s))
     if s is not None:
-        if not d["body"]:  # no HELLO in the data: the run's own MARK names the builds
-            for m in s.marks:
-                if m.fields.get("body_build"):
-                    p = m.fields.get("proto")
-                    proto = f"{int(p) // 100}.{int(p) % 100}" if p and p.isdigit() else None
-                    d["body"] = [{"build": m.fields["body_build"], "protocol": proto}]
-                    d["protocol"] = proto
+        begins = [b for k in ("WALK_BEGIN", "PLAY_BEGIN", "MEASURE_BEGIN") for b in s.records(k)]
+        if not d["body"]:  # no HELLO in the data: the run's own begin names the builds
+            for b in begins:
+                if b["body_build"]:
+                    proto = f"{b['proto'] // 100}.{b['proto'] % 100}" if b.get("proto") else None
+                    d["body"], d["protocol"] = [{"build": f"{b['body_build']:08x}", "protocol": proto}], proto
                     break
         if d["mind_build"] is None:
-            d["mind_build"] = next((m.fields["mind_build"] for m in s.marks if m.fields.get("mind_build")),
-                                   meta.get("mind_build"))
+            d["mind_build"] = next((f"{b['mind_build']:08x}" for b in begins if b["mind_build"]), meta.get("mind_build"))
         one = _one_run(meta)
         run = s.run(one) if one is not None else None
         if run is not None and run.begin_us is not None and run.end_us is not None:

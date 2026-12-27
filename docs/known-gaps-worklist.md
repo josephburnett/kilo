@@ -369,26 +369,23 @@ Where the code is not yet one path, one model and one stream.
     - Why: these moves are never checked for tipping.
     - To close: every posture through the planner.
 
-40. **What the Pi decides is recorded as sentences.**
-    - Gap: restarts and the random mode's order are log text;
-      a trick's frames, path and model are MARK text. A
-      frame is stamped up to a loop pass late.
-    - Why: a reworded line drops facts from the learning.
-    - To close: typed records; the stamp taken on arrival.
+40. **A frame from the board is stamped up to a loop pass late.**
+    - Gap: its time is when the Pi reads it from the line, not when its bytes
+      arrived; how much later is not recorded.
+    - Why: a lag learned from the recordings includes it.
+    - To close: the stamp taken on arrival.
 
 42. **Python still computes what the mind should.**
     - Gap: about 6,000 lines of the laptop's Python work things out and do
       not only ask, tabulate and draw. The trick recordings' reader
-      (`logs/trickrec.py`) repeats the kernel's player and draws its own
-      straight-line path from the `path` MARKs, a second comparison with the
-      model beside the watch's `EXPECTED` and `RESIDUAL`; the mind writes
-      those MARKs only for it, a copy of `WAY`. `walkrec.write_container` and
-      `logs/kilolog.py` write recordings as the kernel's recorder does. The fits and estimators are Python alone
+      (`logs/trickrec.py`) works out the keyframes' times as the kernel's
+      player does. The fits and estimators are Python alone
       (`logs/learn.py`, `logs/walks.py`, `logs/wall.py`, `logs/battery.py`,
       `logs/lowpack.py`, `measure/score.py`, `measure/calib.py`,
       `measure/hold.py`, `scale.py`), and so are the readings of a move
-      (`tricks/model.py`, `tricks/righting.py`, `logs/watch.py`,
-      `logs/errors.py`). `calibration.py` types the remote's and the gaits'
+      (`tricks/model.py`, `tricks/righting.py`, `logs/errors.py`).
+      `logs/boot.py` works out a walk's turn from the gyro and the board's own
+      posture moves. `calibration.py` types the remote's and the gaits'
       speeds; `logs/watch.py` (`OWN_PATH`) and `logs/battery.py` (`GATED`)
       type lists of moves. The compiler checks the library's structs as
       Python reads them (`core/header.py`), not its calls' arguments.
@@ -663,18 +660,12 @@ Where the code is not yet one path, one model and one stream.
     - To close: each record cut to what its source is the authority on;
       readers relate streams by time.
 
-61. **`EVENT`, `MARK` and `LOG` carry facts as text or many sources in one.**
+61. **`EVENT` carries many sources in one, and `LOG` repeats records.**
     - Gap: `EVENT` is one stream of many sources: the remote's keys (`KEY`
       has only what became of each) and the board's falls, resets, limits
-      and battery marks. Some facts are in `MARK` and `LOG` text alone: a
-      walk's goal, timing and end, the names of a move's frames, the guard's
-      zones, the self-measurement, the board flash's result, a restart that
-      was asked for, the random mode's choices, and when the mind started
-      on its own clock (only the saved log beside a recording gives it, so
-      a boot fetched without one has its times from the Pi's start). Many
-      `LOG` lines repeat a typed record.
-    - Why: a reworded line breaks a reader without a test noticing.
-    - To close: a typed record for each fact a tool parses.
+      and battery marks. Many `LOG` lines repeat a typed record.
+    - Why: a reader must know the codes to know whose reading it is.
+    - To close: a stream for each source; a log line made from its record.
 
 62. **The camera's exposure and gain are not recorded.**
     - Gap: the sensor sets both itself, frame by frame. Reading them takes

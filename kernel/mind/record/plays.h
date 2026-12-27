@@ -19,6 +19,26 @@ struct Run {
 };
 std::vector<Run> runs(const Recording& r, int64_t lo = INT64_MIN, int64_t hi = INT64_MAX);
 
+// What the mind concluded of a play (VERDICT; PLAY_VERDICT before host.walk_format 10), its worst reading's own
+// numbers beside it: the TELEMETRY and the EXPECTED it names. Angles a16, TELEMETRY's; pairs: the roll, the pitch.
+struct Verdict {
+  bool off_balance = false, refused = false;
+  uint8_t refused_by = KILO_MOVE_CHECK_NONE;  // (NONE with refused: a recording that does not say)
+  int16_t reached = -1;                       // the furthest frame begun before a stop
+  bool has_worst = false;                     // readings were compared: the worst_* hold
+  bool found = false;                         // the reading it names is in the recording: measured and model hold
+  int16_t worst = 0;                          // the largest residual (PLAY_VERDICT: without its sign)
+  uint8_t worst_axis = 0, worst_frame = 0;
+  uint32_t worst_at_ms = 0;
+  int16_t measured[2] = {}, model[2] = {};
+  bool loaded = false;                        // the model gives its servo load
+  uint8_t adapted = 0;                        // holds the watch asked for
+  int8_t load_joint = -1;
+  int16_t load_frame = -1;
+  uint16_t load = 0, over = 0;                // 0.01 kg cm; 0.01 s
+  int16_t margin = 0;                         // 0.1 mm; INT16_MIN: not said
+};
+
 struct Play {
   std::string trick;
   uint32_t run = 0;             // the run's id; 0: a play without a run (the alive layer's small moves)
@@ -42,39 +62,41 @@ struct Play {
   std::string stop_why;
   int32_t landing = 0;              // it went on into the planned way down
   int32_t land_from = -1, land_to = -1;  // the frame playing then, the frame the landing went on from
-  bool has_verdict = false;  // PLAY_VERDICT, or VERDICT with its worst reading's own numbers put beside it
-  uint8_t refused_by = KILO_MOVE_CHECK_NONE;
-  // margin: INT16_MIN not said. reached, load_frame: 255 not said (an older play's own lines may say them without a verdict)
-  kilo_rec_play_verdict_t verdict = none();
-  static kilo_rec_play_verdict_t none() {
-    kilo_rec_play_verdict_t v{};
-    v.reached = v.load_frame = 0xFF;
-    v.load_joint = -1;
-    return v;
-  }
+  bool get_up = false;       // the get-up's move
+  bool has_verdict = false;  // (reached and load_frame may hold without it: an older play's own lines say them)
+  Verdict verdict;
 };
-// What the watch made of one reading of a play, whichever records say it: EXPECTED and, by its tick, JUDGED; WATCH
-// before host.walk_format 10. A stop's way down and the walks are not among them. Pairs: the roll, TELEMETRY's pitch.
+
+// What the watch made of one reading, whichever records say it: EXPECTED and, by its tick, RESIDUAL and JUDGED.
+// A recording from before them (host.walk_format 10) has a play's readings in WATCH and a walk's in PLAN: their
+// residual is made here, by the watch's own stage (watch/stages.h residual), and so is `grown` before PATH (12).
 struct Watched {
   int64_t t_us;
+  uint8_t move;              // enum watch_move
   uint16_t tick;             // the TELEMETRY's
-  uint32_t at_ms;            // the watch's clock (the play's, less holds)
+  uint32_t at_ms;            // the watch's clock (the play's, less holds; a walk's since it began)
   uint8_t frame;
-  int16_t expected[2], ahead[2], room[2];  // a16
-  bool predicted[2], takes[2];             // the model predicts it; the board takes the error back
-  bool watched, past, own_band;            // a rule judged it; past the room; judged by a get-up's band
-  uint8_t over;                            // readings past the room in a row
-  int16_t action;                          // enum watch_action; -1: a recording that does not say (WATCH)
-  uint8_t rule, axis;                      // enum watch_rule, and the axis it is about
+  int16_t expected[2], off[2], ahead[2], room[2];  // a16; off: the reading less expected
+  float rate[2];                                   // a16/s: how fast that changes
+  int16_t grown[2];                                // a16: how much farther off he got while the board's correction acts
+  uint8_t support;                                 // what he stood on (TELEMETRY support)
+  bool predicted[2], takes[2];                     // the model predicts it; the board takes the error back
+  bool watched, past, own_band, losing;            // a rule judged it; past the room; judged by a get-up's band; flags LOSING
+  uint8_t over;                                    // readings past the room in a row
+  int16_t action;                                  // enum watch_action; -1: a recording that does not say (WATCH, PLAN)
+  uint8_t rule, axis;                              // enum watch_rule, and the axis it is about
 };
-std::vector<Watched> watched(const Recording& r, int64_t lo = INT64_MIN, int64_t hi = INT64_MAX);
+// lost: how many RESIDUAL and JUDGED records name a reading that is not in the recording, or EXPECTED ones have no RESIDUAL.
+std::vector<Watched> watched(const Recording& r, int64_t lo = INT64_MIN, int64_t hi = INT64_MAX, int* lost = nullptr);
 
-// Light sleep's starts (true) and ends: ACTIVITY's ASLEEP; before that record, the sleep's own lines.
-struct SleepChange {
-  int64_t t_us;
-  bool asleep;
+// A stretch of the recording, from ACTIVITY's records: light sleep (its flag ASLEEP); maintenance (its holder), when
+// nothing may move him, no picture is recorded and the battery reads the charger as much as the pack.
+struct Span {
+  int64_t from_us, to_us;  // to_us kNoTime: not over in it
+  bool has(int64_t t) const { return t >= from_us && (to_us == kNoTime || t < to_us); }
 };
-std::vector<SleepChange> sleeps(const Recording& r, int64_t lo = INT64_MIN, int64_t hi = INT64_MAX);
+std::vector<Span> sleeps(const Recording& r, int64_t lo = INT64_MIN, int64_t hi = INT64_MAX);
+std::vector<Span> maintenance(const Recording& r, int64_t lo = INT64_MIN, int64_t hi = INT64_MAX);
 
 // Every play that begins in lo..hi, by its begin.
 std::vector<Play> plays(const Recording& r, int64_t lo = INT64_MIN, int64_t hi = INT64_MAX);

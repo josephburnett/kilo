@@ -56,7 +56,7 @@ def _verdict(run: int, v: dict) -> P.RecPlayVerdict:
 
 def _typed_twin(s: flight.Stream) -> flight.Stream:
     """The recording as a mind with the typed records would have written the same events: its frames, its
-    PLAY_* KEY POSTURE CHOICE records, and the "play" MARK with its tick; none of the sentences or MARKs the old
+    PLAY_* KEY POSTURE CHOICE records, PLAY_START among them; none of the sentences or MARKs the old
     reader takes them from."""
     out = []
     for f in s.frames:
@@ -68,8 +68,7 @@ def _typed_twin(s: flight.Stream) -> flight.Stream:
             run=p.run, play=1, tid=0, frames=0, speed=p.speed or 0, mirror=int(p.mirror), crc=0, design=p.design or 0,
             by=int(by), mode=mode, battery_mv=p.battery_mv or 0, mind_build=0, body_build=0), p.trick))
         if p.play_us is not None:
-            tick = f" tick={p.base_tick}" if p.base_tick is not None else ""
-            out.append(rec(R.MARK, p.play_us, f"play speed={p.speed or 64}{tick}".encode()))
+            out.append(_typed(R.PLAY_START, p.play_us, P.RecPlayStart(run=p.run, tick=p.base_tick or 0, speed=p.speed or 64)))
         if p.stop_us is not None or p.watch_stop_us is not None:
             cause = P.StopCause.WATCH if p.stop_cause == "WATCH" else P.StopCause.ASKED
             at = p.watch_stop_us if cause == P.StopCause.WATCH and p.watch_stop_us is not None else p.stop_us
@@ -247,7 +246,7 @@ def test_the_wish_and_a_replaced_trick_read_back() -> None:
         _typed(R.PLAY_BEGIN, 1000, P.RecPlayBegin(run=1, play=1, tid=0, frames=0, speed=64, mirror=0, crc=0, design=0,
                                                    by=int(P.PlayBy.REMOTE), mode=0xFF, battery_mv=0, mind_build=0,
                                                    body_build=0), "hi"),
-        rec(R.MARK, 1100, b"play speed=64 tick=10"),
+        _typed(R.PLAY_START, 1100, P.RecPlayStart(run=1, tick=10, speed=64)),
         _typed(R.WANT, 2000, want("ASKED", "TRICK", 0x30, 2), "A3", "hi", ""),
         _typed(R.WANT, 2100, want("REPLACED", "TRICK", 0x30, 2), "A3", "hi", "replaced by B3"),
         _typed(R.KEY, 2100, P.RecKey(arg=0x30, outcome=int(P.KeyOutcome.REPLACED), reason=0), "A3", "hi (wave)",

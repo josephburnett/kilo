@@ -31,9 +31,7 @@ bool Sensed::down() const {
   return intent::fallen(is()) || (is() == intent::State::Moving && intent::fallen(estimator.resting()));
 }
 
-bool Sensed::upright() const {
-  return is() == intent::State::Standing || is() == intent::State::Sitting || is() == intent::State::Resting;
-}
+bool Sensed::upright() const { return intent::upright(is()); }
 
 uint8_t Sensed::where() const {
   switch (is()) {

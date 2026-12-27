@@ -280,16 +280,13 @@ def to_json(res: Result, notes: list[str]) -> dict:
 
 # ---- recordings ------------------------------------------------------------------------------------------
 def steps_of(seg: S.Segment, s: flight.Stream) -> tuple[list, list]:
-    """The experiment and its phase at every tick of a self-measurement's segment, by the "step" MARKs."""
+    """The experiment and its phase at every tick of a self-measurement's segment, as its MEASURE_STEP records have them."""
     names, phases = [""] * seg.n, [""] * seg.n
-    run = next(r for r in s.runs if r.id == seg.run)
-    lo, hi = flight.span_of(s, run)
-    for m in s.marks:
-        if m.word == "step" and lo <= m.t_us <= hi and "tick" in m.fields:
-            i = max(0, (int(m.fields["tick"]) - seg.k0) & 0xFFFF)
-            if i < seg.n:
-                names[i:] = [m.fields["exp"]] * (seg.n - i)
-                phases[i:] = [m.fields["phase"]] * (seg.n - i)
+    for m in s.records("MEASURE_STEP", seg.run):
+        i = max(0, (m["tick"] - seg.k0) & 0xFFFF)
+        if i < seg.n:
+            names[i:] = [m["experiment"]] * (seg.n - i)
+            phases[i:] = [m["phase"]] * (seg.n - i)
     return names, phases
 
 

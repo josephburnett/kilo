@@ -17,10 +17,10 @@
 // things are older than that rule:
 //   protocol 2's frames (before 3.0): POSE's type was FEET, told by its 16 bytes, and 0x20 to 0x24 were the
 //             trick store's commands. Item::kOld marks them; their layouts are the spec's `old_msg` structs.
-//   recordings without the typed records (host.walk_format 1 and 2) hold what the mind decided as sentences in
-//             LOG and MARK. record/old_text.h makes the typed records those sentences stand for, once, as the
-//             file is opened, so that whoever reads KEY, STATE or BOOT reads them from every recording.
-//             Item::kMade marks them. A recording with typed records is never read for its sentences.
+//   recordings of host.walk_format under 13 (they have none of START to FLASH) hold some or all of what the mind did
+//             as words in LOG and MARK. record/old_text.h makes the typed records those words stand for, once, as
+//             the file is opened, so that whoever reads KEY, WALK_GOAL or BOOT reads them from every recording.
+//             Item::kMade marks them. A recording with those records is never read for its words.
 //
 // Damage: a block whose CRC does not match is left out, one cut short is read as far as it goes, and bytes
 // between blocks are counted.
@@ -50,6 +50,11 @@ struct Item {
   uint8_t seq;     // ... its sequence number
   uint8_t flags;   // kOld, kMade
 };
+
+// A file's kind by its first bytes: ".krec", ".kwalk", "" neither (its blocks may still open).
+std::string_view kind_of_file(const uint8_t* data, size_t n);
+// A recording as the file it is kept in (.krec), which open() reads. Empty: the meta is over 64 KB.
+std::vector<uint8_t> as_file(std::string_view meta, const uint8_t* data, size_t n);
 
 // A frame of protocol 2 whose type number means something else now, or nothing (kOld).
 bool is_old_frame(uint8_t msg, uint32_t len);
@@ -98,11 +103,19 @@ class Recording {
   const uint8_t* blocks_bytes() const { return bytes_.data() + data_at_; }
   size_t blocks_size() const { return data_end_ - data_at_; }
   const std::vector<Block>& blocks() const { return blocks_; }
+  // The blocks that should be there and are not: a boot's are numbered from 0, one by one. Lost before they were
+  // saved, damaged past reading, or left out when a stretch was cut from a longer recording.
+  struct Gap {
+    uint32_t boot, seq, n;
+    int64_t from_us, to_us;  // between the blocks beside it (INT64_MIN: before the first, or after the last)
+  };
+  std::vector<Gap> gaps() const;
   const std::vector<Item>& items() const { return items_; }  // by time; what came first of one moment, first
   const std::vector<uint8_t>& bytes() const { return bytes_; }
   uint32_t bad_records() const { return bad_records_; }
   uint32_t garbage() const { return garbage_; }  // bytes between blocks
   bool typed() const { return typed_; }          // it holds typed records of its own
+  bool facts() const { return facts_; }          // ... and those that say what words said before (START to FLASH)
   bool bare() const { return bare_; }            // host.walk_format 1
 
   const uint8_t* payload(const Item& i) const { return bytes_.data() + i.at; }
@@ -130,9 +143,10 @@ class Recording {
   int64_t first_us() const;  // the first block's start
   int64_t last_us() const;   // the last record's time
 
-  // A record made from sentences (record/old_text.h): put in order by settle().
+  // A record made from words (record/old_text.h): put in order by settle().
   void make(int64_t t_us, uint8_t kind, const void* rec, uint32_t size, std::initializer_list<std::string_view> texts,
             uint8_t msg = 0);
+  uint8_t* raw(size_t item) { return bytes_.data() + items_[item].at; }  // a made one's bytes
 
  private:
   void read_blocks();
@@ -146,7 +160,7 @@ class Recording {
   std::vector<Block> blocks_;
   std::vector<Item> items_;
   uint32_t bad_records_ = 0, garbage_ = 0;
-  bool typed_ = false, bare_ = false;
+  bool typed_ = false, facts_ = false, bare_ = false;
 };
 
 // ---- the layouts -------------------------------------------------------------------------------------------

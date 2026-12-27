@@ -115,9 +115,7 @@ def test_the_fixture_is_the_recording(fx, rec):
     assert np.allclose(np.array(got), rec[:, [0, 1, 2, 5, 8, 9]], atol=1e-3)
     keys = [f.msg for f in s.frames if type(f.msg).__name__ == "Pose"]
     assert [(k.flags, k.support, list(k.leg)) for k in keys] == [(k[2], k[3], k[4]) for k in fx["plays"][0]["keys"]]
-    assert [f["dur"] for f in fx["frames"]] == [int(x) for x in tr.frames_mark["dur"].split(",")]
-    assert [f["name"] for f in fx["frames"]] == tr.path["names"].split(",")
-
+    assert [(f["name"], f["dur"]) for f in fx["frames"]] == [(f["name"], f["dur"]) for f in tr.frames]
 
 def test_the_play_as_recorded(fx, rec):
     """Recorded. The rise ended turning to his left (5 to 9 deg) as the lean to his left came (roll -0.9 at 2.75 s

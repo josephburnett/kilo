@@ -6,12 +6,13 @@ import csv
 import gzip
 import json
 import random
+import struct
 from pathlib import Path
 
 import pytest
 
 from kilo.link import consts
-from kilo.logs import KilologWriter, analysis, load, read_kilolog
+from kilo.logs import analysis, load, read_kilolog
 from kilo.logs.__main__ import main as logs_main
 from kilo.protocol import kilo_link_codec as C
 from kilo.protocol import kilo_protocol as P
@@ -95,12 +96,17 @@ def write_jsonl(path: Path, frames) -> Path:
     return path
 
 
+def kilolog(records, **meta) -> bytes:
+    """The older fetches' raw frame log (kilo.logs.kilolog says its bytes): (seconds, direction, the frame on the wire)."""
+    m = json.dumps(dict({"version": 1, "proto": [P.PROTO_MAJOR, P.PROTO_MINOR], "start_mono": 0.0, "tick_hz": P.TICK_HZ}, **meta)).encode()
+    return b"KILOLOG\n" + struct.pack("<H", len(m)) + m + b"".join(
+        struct.pack("<BIB", direction == "tx", round(t * 1000), len(wire)) + wire for t, direction, wire in records)
+
+
 def write_kilolog(path: Path, frames) -> Path:
     t0 = frames[0][0]
-    with KilologWriter(path, {"source": "test"}, clock=lambda: t0) as w:
-        for t, direction, msg, seq in frames:
-            w.write_message(msg, seq, direction, t)
-        w.write_wire(b"\x05\x01\x02\x03\x00", "rx", frames[-1][0])  # garbage
+    path.write_bytes(kilolog([(t - t0, d, C.encode_message(msg, seq)) for t, d, msg, seq in frames]
+                             + [(frames[-1][0] - t0, "rx", b"\x05\x01\x02\x03\x00")], source="test"))  # (the last: garbage)
     return path
 
 
@@ -141,11 +147,9 @@ def test_kilolog_roundtrip_matches_jsonl(session_logs):
 
 def test_kilolog_records_are_wire_frames(tmp_path):
     p = tmp_path / "x.kilolog.gz"
-    with KilologWriter(p, clock=lambda: 0.0) as w:
-        w.write_frame(int(P.MsgId.TELEMETRY), 7, P.Telemetry(tick=1).pack(), "rx", 0.25)
-        w.write_frame(int(P.MsgId.PING), 8, P.Ping().pack(), "tx", 0.5)
-    with gzip.open(p, "rb") as fh:
-        assert fh.read(8) == b"KILOLOG\n"
+    with gzip.open(p, "wb") as fh:
+        fh.write(kilolog([(0.25, "rx", C.build_frame(int(P.MsgId.TELEMETRY), 7, P.Telemetry(tick=1).pack())),
+                          (0.5, "tx", C.build_frame(int(P.MsgId.PING), 8, P.Ping().pack()))]))
     meta, recs = read_kilolog(p)
     recs = list(recs)
     assert meta["version"] == 1 and meta["tick_hz"] == 50

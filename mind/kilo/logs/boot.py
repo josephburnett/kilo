@@ -5,10 +5,11 @@ question: a tipped trick that nobody was looking at would otherwise go unnoticed
 
     python -m kilo.logs boot rec-card-bNN.krec [--card-log kilo-card-bNN.log] [--json]
 
-What it prints, from the boot's flight recording (and the card log's session lines when given):
+What it prints, from the boot's flight recording (--card-log: the log saved with it):
 
 1. the run card (kilo.logs.card): the falls, what the watch stopped, the near misses, what was refused, the
-   data's health, the surprises, on one screen; then the warnings in the mind's log, and the pack
+   data's health, the surprises, on one screen; then the warnings in the mind's log, what the mind did of itself
+   (its wishes for a posture, the get-up's tries, the distance guard, the signals and sounds), and the pack
    (kilo.logs.lowpack): the lowest true voltage (the board's filter undone) and what played then, every failure
    sign on a low pack (the board's trips and restarts, the Pi's under-voltage flag and restarts, a servo giving
    way) with its voltages, the move and its frame, and how the boot ended (at rest or mid-move, the last
@@ -16,7 +17,7 @@ What it prints, from the boot's flight recording (and the card log's session lin
 2. keys: every key press (repeats counted, not listed) and what the mind did with it; a press that was
    ignored, refused or at its end is marked;
 3. moves: every trick and posture move (kilo.logs.watch: the mind's own prediction per key) and every walk
-   (kilo.logs.walkrec: the gait's predicted attitude per tick), each with measured - model nose up and roll
+   (the gait's predicted attitude), each with measured - model nose up and roll as the watch's readings have them
    (the largest and the rms), how it ended and why, the board's JOINT_TRAVEL, POSE_UNDERRUN and
    `limited` ticks during it, its largest balance correction; and SET_POSTUREs outside them (the body's own
    posture moves, which the model does not predict);
@@ -32,7 +33,7 @@ What it prints, from the boot's flight recording (and the card log's session lin
    when it has an index.json, else data/), each with the model numbers it bears on, and the areas whose score
    moved out of the earlier boots' range. ``python -m kilo.logs errors --boot N`` lists every residual.
 
-Verdicts: "matches" (every reading within MATCH_DEG of the model), "off but inside band" (more, but never
+Verdicts: "matches" (every reading within `[loops.card]` match_deg of the model), "off but inside band" (more, but never
 OFF BALANCE: the watch's rule, kilo.logs.watch), "OFF BALANCE". How each play ended
 (DONE / STOPPED and why) is its own column. The walks' prediction is the gait's level body: their "nose up"
 error includes the tilt sensor's own offset (about 2 degrees, `[model.correction]`), given as the offset.
@@ -48,9 +49,6 @@ from typing import Any
 from kilo.logs import card, errors, events, flight, learn, lowpack, walkrec, watch
 from kilo.core.recording import joint_travel
 from kilo.protocol import kilo_protocol as P
-
-MATCH_DEG = 4.0   # every reading within this of the model: "matches"
-
 
 def _deg(a16: int) -> float:
     return a16 / 16
@@ -126,50 +124,40 @@ def trick_moves(s: flight.Stream, judged: list[tuple[watch.Play, dict[str, Any]]
 
 def walk_moves(s: flight.Stream) -> list[dict[str, Any]]:
     out = []
+    seen = events.watch(s, P.WatchMove.WALK)
     for r in s.runs:
         if r.kind != "walk" or r.begin_us is None:
             continue
-        try:
-            w = flight.walk_of(s, r)
-            sm = walkrec.summarize(w, walkrec.tick_table(w))
-        except (ValueError, KeyError, IndexError):
+        end_us = r.end_us or s.t_last_us or r.begin_us
+        goals = [g for g in s.records("WALK_GOAL", r.id) if g["step"] != P.WalkGoalStep.QUEUED]
+        if not goals:
             continue
-        setup = sm.get("setup") or {}
-        dirs = [setup.get("dir", "?")] + [c.get("dir") for c in sm.get("changes", []) if c.get("dir")]
-        dirs = list(OrderedDict.fromkeys(d for d in dirs if d))
-        speeds = [setup.get("speed_asked")] + [c.get("speed_asked") for c in sm.get("changes", [])]
-        speeds = list(OrderedDict.fromkeys(str(v) for v in speeds if v))
-        e = sm.get("error") or {}
-        res = sm.get("result") or {}
-        name = f"{setup.get('pattern', 'walk')} {' then '.join(dirs)}"
-        row = {"kind": "walk", "move": name, "walk": r.id, "t_s": round(s.uptime_s(r.begin_us), 2),
-               "ended": (sm.get("end") or {}).get("reason", "?"), "off_balance": False,
-               "speeds": speeds, "seconds": sm.get("duration_s"),
-               "nose_up": {"worst": e.get("max_pitch"), "rms": e.get("rms_pitch"), "offset": e.get("offset_pitch"),
-                           "rms_less_offset": e.get("rms_pitch_less_offset")},
-               "roll": {"worst": e.get("max_roll"), "rms": e.get("rms_roll"), "offset": e.get("offset_roll"),
-                        "rms_less_offset": e.get("rms_roll_less_offset")},
-               "holds": res.get("holds"), "catches": res.get("catches"), "walk_underruns": res.get("underruns"),
-               "turned_deg": None}
-        hm = w.mark("heading")  # the heading hold's own account (engine/heading.h): the turn against the plan
-        # the gyro's resting offset the mind learned (-0.24 deg/s is 8.6 deg over a walk of 36 s):
-        # taken off when the walk's heading mark has it
-        offset = None
-        if hm is not None and hm.fields.get("offset_known") == "1" and hm.fields.get("gyro_offset_dps"):
-            offset = float(hm.fields["gyro_offset_dps"])
-        row["turned_deg"] = _yaw(s, r.begin_us, r.end_us or r.begin_us, offset or 0.0)
-        row["turned_raw"] = offset is None
-        if hm is not None:
-            row["heading"] = {k: hm.fields.get(k) for k in ("motion", "settled_dps", "plan_dps", "own_dps", "trim",
-                                                            "at_bound")}
-        row.update(_span_events(s, r.begin_us, r.end_us or r.begin_us))
+        mine = [w for w in seen if r.begin_us <= w.t_us <= end_us]
+        said, _ = events.tally(mine)
+        end = next(iter(s.records("WALK_END", r.id)), {})
+        hd = next(iter(s.records("WALK_HEADING", r.id)), None)
+        # the gyro's resting offset the mind learned (-0.24 deg/s is 8.6 deg over a walk of 36 s) is taken off the turn
+        known = hd is not None and hd["offset_known"]
+        row = {"kind": "walk", "move": f"{goals[0]['gait']} {' then '.join(dict.fromkeys(map(walkrec.way, goals)))}", "walk": r.id,
+               "t_s": round(s.uptime_s(r.begin_us), 2), "ended": end.get("reason") or "?", "off_balance": False,
+               "seconds": round((end_us - r.begin_us) / 1e6, 1), "holds": end.get("holds"), "catches": end.get("catches"),
+               "walk_underruns": end.get("underruns"),
+               "turned_deg": _yaw(s, r.begin_us, end_us, hd["gyro_offset"] if known else 0.0), "turned_raw": not known}
+        if said["readings"]:
+            for a, ax in ((1, "nose_up"), (0, "roll")):
+                row[ax] = {"worst": round(said["worst"][a], 2), "rms": round(said["rms"][a], 2), "offset": round(said["mean"][a], 2),
+                           "rms_less_offset": round(said["rms_less_mean"][a], 2),
+                           "predicted": any(w.predicted[a] for w in mine)}
+        if hd is not None:
+            row["heading"] = {k: hd[k] for k in ("turning", "settled", "settled_rate", "plan_rate", "own_rate", "trim", "at_bound")}
+        row.update(_span_events(s, r.begin_us, end_us))
         out.append(row)
     return out
 
 
 def _yaw(s: flight.Stream, lo: int, hi: int, offset_dps: float = 0.0) -> float:
     """The gyro's turn over a span, degrees (+ = the nose to the left), less its resting offset (deg/s: the
-    mind's GyroBias, from the walk's heading mark; 0 when not known)."""
+    mind's GyroBias; 0 when not known)."""
     y, prev = 0.0, None
     for t, m in s.telemetry():
         if lo <= t <= hi:
@@ -186,7 +174,7 @@ def posture_moves(s: flight.Stream, busy: list[tuple[int, int]]) -> list[dict[st
     out: list[dict[str, Any]] = []
     tel = s.telemetry()
     last: tuple[int, int] | None = None
-    names = {v: k for k, v in P.Posture.__members__.items()} if hasattr(P, "Posture") else {}
+    names = {v: k for k, v in P.Posture.__members__.items()}
     for f in s.frames:
         if f.direction != "tx" or not isinstance(f.msg, P.SetPosture):
             continue
@@ -239,15 +227,49 @@ def warnings(s: flight.Stream) -> dict[str, int]:
     return dict(Counter(shape(g.text) for g in s.logs if g.level >= 2))
 
 
-def session_lines(path: str) -> dict[str, str]:
-    """The card log's `M` lines (the session's counts at its end), by their first word."""
-    out: dict[str, str] = {}
-    with open(path, encoding="utf-8", errors="replace") as fh:
-        for line in fh:
-            parts = line.rstrip("\n").split(" ", 3)
-            if len(parts) == 4 and parts[1] == "M":
-                out[parts[2].rstrip(":")] = parts[3]
-    return out
+def account(s: flight.Stream) -> list[str]:
+    """What the mind did of itself, a line for each kind of thing it did: how often, and each time it did not come off."""
+    def low(e: Any, v: int) -> str:
+        return e(v).name.lower().replace("_", " ")
+
+    def at(r: dict[str, Any]) -> str:
+        return f"{s.uptime_s(r['t_us']):.1f} s"
+
+    def tally(names: Any) -> str:
+        return ", ".join(f"{n} x{k}" for n, k in Counter(names).most_common())
+    L = []
+    ends = [r for r in s.records("INTENT") if r["event"] != P.IntentEvent.ASKED]
+    if ends:
+        L.append("postures he went to: " + tally(f"{low(P.EstimateState, r['goal'])} {low(P.IntentEvent, r['event'])}" for r in ends))
+        L += [f"  {at(r)} to {low(P.EstimateState, r['goal'])}: gave up as {low(P.EstimateState, r['state'])} after "
+              f"{r['steps']} steps: {r['why']}" for r in ends if r["event"] == P.IntentEvent.GAVE_UP]
+    L += [f"  {at(r)} step {r['step']} ({r['move'] or 'the board'}) ended {low(P.EstimateState, r['state'])}, meant "
+          f"{low(P.EstimateState, r['to'])}" for r in s.records("INTENT_STEP") if r["ended"] and r["state"] != r["to"]]
+    for r in s.records("GET_UP"):
+        side = "left" if r["left"] else "right"
+        L.append(f"get-up {at(r)} try {r['try_n']} over his {side} side: " + (("up" if r["up"] else "not up") if r["judged"] else
+                 f"{r['start']} deg to go, {r['best']} at best; still {r['still']}, catch {r['catch']} +{r['catch_wait']} ms"))
+    L += [f"joint past its travel {at(r)} {r['move']} frame {r['frame']}: joint {r['joint']} asked {r['asked']} deg, reaches "
+          f"{r['reached']:g}" for r in s.records("TRAVEL")]
+    guard = s.records("GUARD")
+    if guard:
+        zones = tally(low(P.GuardZone, r["zone"]) for r in guard if r["event"] == P.GuardEvent.ZONE)
+        L.append("distance guard: " + "; ".join(x for x in (zones and f"into {zones}", "" if zones else "no zone entered") if x))
+        L += [f"  {at(r)} {low(P.GuardAction, r['action'])} at {r['range']} mm"
+              + "".join(f", {k} {r[k]}" for k in ("why", "gait") if r[k]) for r in guard
+              if r["event"] == P.GuardEvent.ACTED or (r["event"] == P.GuardEvent.DECIDED and r["action"] != P.GuardAction.WATCH)]
+        L += [f"  {at(r)} switched {'on' if r['on'] else 'off'}" for r in guard if r["event"] == P.GuardEvent.SWITCHED]
+    tricks = s.records("TRICK_CHOICE")
+    if tricks:
+        L.append("random tricks: " + tally(f"{r['trick']} {low(P.TrickChoice, r['event'])}" + (f" ({r['why']})" if r["why"] else "") for r in tricks))
+    signals = s.records("SIGNAL")
+    if signals:
+        L.append("eye signals: " + tally(r["name"] for r in signals))
+    sounds = s.records("SOUND")
+    if sounds:
+        L.append("sounds: " + tally(r["name"] or r["asked"] for r in sounds))
+    L += [f"restart {at(r)} asked by {low(P.RestartBy, r['by'])}{', at rest first' if r['rest'] else ''}" for r in s.records("RESTART")]
+    return L
 
 
 def verdict(rows: list[dict[str, Any]]) -> str:
@@ -256,7 +278,7 @@ def verdict(rows: list[dict[str, Any]]) -> str:
     w = worst(rows)
     if w is None:
         return "not modelled"
-    return "matches" if max(w) <= MATCH_DEG else "off but inside band"
+    return "matches" if max(w) <= P.LOOP_CARD_MATCH_DEG else "off but inside band"
 
 
 def worst(rows: list[dict[str, Any]]) -> tuple[float, float] | None:
@@ -286,7 +308,7 @@ def check(s: flight.Stream, history: Path | None = None) -> dict[str, Any]:
     readings = learn.read_stream(s, judged=judged)
     lessons = learn.report(readings, fixtures=False)
     pk = lowpack.of_stream(s)
-    return {"card": card.of_stream(s), "warnings": warnings(s), "pack": None if pk is None else pk.to_dict(), "keys": keys(s), "moves": moves,
+    return {"card": card.of_stream(s), "warnings": warnings(s), "account": account(s), "pack": None if pk is None else pk.to_dict(), "keys": keys(s), "moves": moves,
             "table": table(moves), "learn": lessons, "errors": errors.boot_section(s, judged, readings, history)}
 
 
@@ -313,7 +335,7 @@ def table(moves: list[dict[str, Any]]) -> list[dict[str, Any]]:
         if corr >= 3:
             note.append(f"balance correction up to {corr:.1f}")
         if rows[0]["kind"] == "walk":
-            off = [r["nose_up"].get("offset") for r in rows if r["nose_up"].get("offset") is not None]
+            off = [r["nose_up"]["offset"] for r in rows if "nose_up" in r]
             if off:
                 note.append(f"nose-up offset {sum(off) / len(off):+.1f}")
             note.append("turned " + ", ".join(f"{r['turned_deg']:+.0f}" for r in rows) + " deg")
@@ -331,15 +353,13 @@ def table(moves: list[dict[str, Any]]) -> list[dict[str, Any]]:
     return out
 
 
-def format_check(c: dict[str, Any], path: str = "", session: dict[str, str] | None = None) -> str:
+def format_check(c: dict[str, Any], path: str = "") -> str:
     L = [f"{path}: the boot checked, every move against the model (kilo.logs.boot)", "", card.text(c["card"]), "",
          f"warnings in the mind's log: {sum(c['warnings'].values()) or 'none'}"]
     for w, n in sorted(c["warnings"].items(), key=lambda x: -x[1]):
         L.append(f"  x{n}: {w[:110]}")
-    if session:
-        for k in ("keys", "tricks", "refusals", "body", "link", "record", "intents"):
-            if k in session:
-                L.append(f"  session {k}: {session[k][:150]}")
+    if c["account"]:
+        L += ["", "what the mind did of itself"] + [f"  {x}" for x in c["account"]]
     if c.get("pack"):
         L += ["", "the pack (true = the board's filter undone; every failure sign; how the boot ended: kilo.logs.lowpack)"]
         L += lowpack.format_boot(lowpack.from_dict(c["pack"]))[1:]
@@ -358,7 +378,7 @@ def format_check(c: dict[str, Any], path: str = "", session: dict[str, str] | No
             if a and a.get("worst") is not None:
                 at = f" at {a['at_s']:+.2f}" if a.get("at_s") is not None else ""
                 rms = f" rms {a['rms']:.2f}" if a.get("rms") is not None else ""
-                line += f" {ax} {a['worst']:+.1f}{at}{rms};"
+                line += f" {ax} {a['worst']:+.1f}{at}{rms}{'' if a.get('predicted', True) else ' (not predicted)'};"
         if r["kind"] == "posture":
             line += (f" from nose up {r['from']['nose_up']:+.1f} roll {r['from']['roll']:+.1f} to "
                      f"{r['to']['nose_up']:+.1f} / {r['to']['roll']:+.1f} in {r['transition_ticks']} ticks (no model)")
@@ -366,9 +386,9 @@ def format_check(c: dict[str, Any], path: str = "", session: dict[str, str] | No
             line += (f" turned {r['turned_deg']:+.0f} deg{' (raw gyro)' if r.get('turned_raw') else ''}; "
                      f"holds {r['holds']} catches {r['catches']};")
             hd = r.get("heading") or {}
-            if hd.get("settled_dps") is not None and hd.get("plan_dps") is not None:
-                line += (f" held at {hd['settled_dps']} deg/s (plan {hd['plan_dps']}), own {hd.get('own_dps')}"
-                         + (", AT ITS BOUND" if hd.get("at_bound") == "1" else "") + ";")
+            if hd.get("settled"):
+                line += (f" held at {hd['settled_rate']:g} deg/s (plan {hd['plan_rate']:g}), own {hd['own_rate']:g}"
+                         + (", AT ITS BOUND" if hd["at_bound"] else "") + ";")
         if r.get("why"):
             line += f" stopped: {r['why']};"
         ev = []
@@ -420,9 +440,8 @@ def main(args) -> int:
         print(f"cannot read {args.file}: {e}", file=sys.stderr)
         return 1
     c = check(s, history_of(args.file))
-    sess = session_lines(args.card_log) if args.card_log else None
     if args.json:
-        print(json.dumps(dict(c, session=sess), indent=1, default=str))
+        print(json.dumps(c, indent=1, default=str))
     else:
-        print(format_check(c, args.file, sess))
+        print(format_check(c, args.file))
     return 0

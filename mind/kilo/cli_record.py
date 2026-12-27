@@ -49,7 +49,7 @@ def add_parsers(sub: Any) -> None:
         description="The mind records everything from boot (the flight recorder: every link frame, every log "
                     "line); a run is a walk or a trick in it. Without --fetch: the list, this boot's from RAM "
                     "and earlier boots' from the SD card. --fetch downloads a run (2 s before to 2 s after) as "
-                    "DIR/run-bN-<s>s-<kind>-<id>.krec (and a .kilolog for a walk), the file kilo fetch writes for "
+                    "DIR/run-bN-<s>s-<kind>-<id>.krec, the file kilo fetch writes for "
                     "it (one of a boot DIR holds whole is not downloaded again), and prints its analysis (kilo log "
                     "run FILE prints it again); with no boot number (no card) the name is this computer's time. "
                     "kilo fetch brings everything. --delete removes an earlier boot's recordings from the card.")
@@ -68,7 +68,7 @@ def add_parsers(sub: Any) -> None:
         description="What kilo card PATH --fetch does with the SD card in a reader, over the network: every earlier "
                     "boot on the mind's card that DIR does not hold whole yet, with its saved log, then the boot "
                     "Kilo is in (RAM and card; written again at every fetch), as rec-card-bN.krec, "
-                    "kilo-card-bN.log and a run-bN-<s>s-<kind>-<id>.krec (+ .kilolog for a walk) per run: the same "
+                    "kilo-card-bN.log and a run-bN-<s>s-<kind>-<id>.krec per run: the same "
                     "files, byte for byte, as the card route's for the same boot (kilo.recordings). A boot is "
                     "kept only whole: if the link drops, fetch again and it goes on from that boot. It says which "
                     "boots are no longer on the card and which runs the mind lists that the recording lacks. Then the "
@@ -161,7 +161,6 @@ def _meta(hl: HostLink, st: Any, rs: Any | None, now: float) -> dict[str, Any]:
     if rs is not None:
         m["clock_ms"] = rs.clock_ms
         m["boot"] = rs.boot
-        # the clock at the mind's start: uptimes in the analysis count from it
         # the clock at the mind's start, in ms mod 2^32 as REC_STATUS gives it
         # (the host program's clock can be past 49.7 days of ms): uptimes in the
         # analysis count from it
@@ -203,10 +202,7 @@ def _row(info: Any, when: float | None) -> str:
     if d["kind"] == "measure":
         what = "self-measurement (C5 twice)"
     elif d["kind"] == "trick":
-        if d.get("of"):  # the stage allowed in the run: "rear_up stage 1 of 3"
-            what = trickrec.trick_label(d.get("trick", "?"), d.get("stage"), d.get("of"), d.get("reached"))
-        else:  # an older mind: the build's stage
-            what = d.get("trick", "?") + (f" stage {d['stage']}" if d.get("stage") else "")
+        what = d.get("trick", "?")
     else:
         what = f"{d.get('gait', '?')} {d.get('dir', '?')} {d.get('speed', '?')}"
     started = (time.strftime("%Y-%m-%d %H:%M:%S", time.localtime(when)) if when is not None
@@ -325,14 +321,14 @@ def fetch_one(hl: HostLink, w: Any, st: Any, rs: Any | None, now: float, out: Pa
         s = flight.parse_blocks(data, R.boot_meta(boot))
         run = s.run(d["run"])
         if run is not None:
-            paths, note = R.write_run(out, boot, run, data, live=not d["boot"])
-            s = flight.load(paths[0])
-            print(f"{d['kind']} {w.id}: {len(data)} bytes in {took:.1f} s -> {paths[0]}{note}", flush=True)
+            path, note = R.write_run(out, boot, run, data, live=not d["boot"])
+            s = flight.load(path)
+            print(f"{d['kind']} {w.id}: {len(data)} bytes in {took:.1f} s -> {path}{note}", flush=True)
             if s.bad_blocks:
                 print(f"  {len(s.bad_blocks)} damaged blocks skipped", flush=True)
             if not quiet:
                 print(analysis_text(s, s.run(d["run"]), d["kind"]), flush=True)
-            return paths[0]
+            return path
     # No boot number (the mind has not read its card, or has none), or the run's marks are not in the data:
     # named by this computer's clock, never a name the recordings folder's layout gives.
     meta = dict(_meta(hl, st, rs, now), walk=walkrec.info_dict(w), kind=d["kind"])
@@ -341,30 +337,14 @@ def fetch_one(hl: HostLink, w: Any, st: Any, rs: Any | None, now: float, out: Pa
     if d["boot"]:
         meta["boot"] = d["boot"]
         meta.pop("mind_t0_ms", None)  # another boot's clock
-    if not flight.is_blocks(data):  # a mind of host.walk_format 1: a walk's records, as before
-        stamp = time.strftime("%Y%m%d-%H%M%S", time.localtime(when if when is not None else now))
-        stem = out / f"walk-{stamp}-{w.id}"
-        meta["format"] = 1
-        kw = walkrec.write_file(stem.with_suffix(".kwalk"), meta, data)
-        rec = walkrec.load(kw)
-        kl = walkrec.to_kilolog(rec, stem.with_suffix(".kilolog"))
-        print(f"walk {w.id}: {len(data)} bytes in {took:.1f} s -> {kw} (+ {kl.name})", flush=True)
-        if not quiet:
-            print(walkrec.format_summary(walkrec.summarize(rec)), flush=True)
-        return kw
     stamp = time.strftime("%Y%m%d-%H%M%S", time.localtime(when if when is not None else now))
     stem = out / f"run-{stamp}-{d['kind']}-{d['run']}"
     path = stem.with_suffix(".krec")
     data = R.write_blocks(path, meta, data)
     s = flight.parse_blocks(data, meta)
     s.meta["path"] = str(path)
-    extra = ""
     run = s.run(d["run"])
-    if d["kind"] == "walk" and run is not None:
-        wk = flight.walk_of(s, run)
-        kl = walkrec.to_kilolog(wk, stem.with_suffix(".kilolog"))
-        extra = f" (+ {kl.name})"
-    print(f"{d['kind']} {w.id}: {len(data)} bytes in {took:.1f} s -> {path}{extra}", flush=True)
+    print(f"{d['kind']} {w.id}: {len(data)} bytes in {took:.1f} s -> {path}", flush=True)
     if s.bad_blocks:
         print(f"  {len(s.bad_blocks)} damaged blocks skipped", flush=True)
     if not quiet:
@@ -489,10 +469,15 @@ def analysis_text(s: flight.Stream, run: flight.RunSpan | None, kind: str) -> st
     if run is None:
         return "  (the run's start and end marks are not in the data)"
     if kind == "measure":
-        lo, hi = flight.span_of(s, run)
-        end = next((m.fields for m in s.marks if m.word == "end" and lo <= m.t_us <= hi), {})
-        return (f"  self-measurement: {end.get('ticks', '?')} ticks, {end.get('tips', '?')} tips; end "
-                f"{end.get('reason', '?')}: {end.get('why', '?')}\n  fit it: kilo model fit FILE.krec")
+        ends = s.records("MEASURE_END", run.id)
+        said = (f"{ends[0]['ticks']} ticks, {ends[0]['tips']} tips; end {P.MeasureEnd(ends[0]['reason']).name}: {ends[0]['why']}"
+                if ends else "its end is not in the data")
+        L = [f"  self-measurement: {said}"]
+        L += [f"  {b['experiment']}: settled at pitch {b['settle_pitch']:+.2f} roll {b['settle_roll']:+.2f}, foot lifted "
+              f"{b['lifted_pitch']:+.2f} {b['lifted_roll']:+.2f} ({b['readings']} readings)" for b in s.records("MEASURE_BASE", run.id)]
+        L += [f"  {t['experiment']} {t['phase']}: tipped with the foot at {t['x']} mm, {t['rise']:.2f} deg ({t['how']})"
+              for t in s.records("MEASURE_TIP", run.id)]
+        return "\n".join(L + ["  fit it: kilo model fit FILE.krec"])
     if kind == "trick":
         return trickrec.format_analysis(trickrec.analyze(trickrec.trick_run(s, run)))
     w = flight.walk_of(s, run)

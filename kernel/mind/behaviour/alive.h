@@ -107,7 +107,7 @@
 #include "link/serial_link.h"
 #include "planner/model.h"
 #include "platform.h"
-#include "proto/kilo_protocol.h"
+#include "record/events.h"
 #include "request/request.h"
 #include "state/asked.h"
 #include "util/logring.h"
@@ -168,6 +168,7 @@ class Alive {
   // Its moves and tricks are asked of the request path (request/request.h) as the Idle layer's.
   Alive(SerialLink& link, request::Requests& requests, LogRing& log, uint64_t seed,
         const Personality& personality = kPersonality);
+  void set_events(record::EventLog* events) { events_ = events; }
 
   // Every pass. mode: Random (the runner on, no laptop client holding the body), Standing (the Mind's idle
   // standing), Off; moving: a posture move (an intent), a walk or a key's action has the body, the layer
@@ -256,6 +257,8 @@ class Alive {
   bool trick_due(double now) const;
 
   SerialLink& link_;
+  record::EventLog* events_ = nullptr;
+  void chose(uint8_t event, bool asked, int k, const char* why = "");  // enum trick_choice
   request::Requests& req_;
   const state::Owner& owner_;  // who has the body
   const tricks::TrickPlayer& player_;

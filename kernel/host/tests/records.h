@@ -38,16 +38,19 @@ inline const Rec* typed(const std::vector<Rec>& rs, uint8_t kind, size_t from = 
   return nullptr;
 }
 
-// The first MARK whose first word is `word`, from `from` on.
-inline const Rec* mark(const std::vector<Rec>& rs, const char* word, size_t from = 0) {
-  size_t n = std::strlen(word);
-  for (size_t i = from; i < rs.size(); i++) {
-    const Rec& r = rs[i];
-    if (r.kind == KILO_WALK_RECORD_MARK && r.payload.size() >= n && r.payload.compare(0, n, word) == 0 &&
-        (r.payload.size() == n || r.payload[n] == ' '))
-      return &r;
-  }
-  return nullptr;
+// Every record of a kind, its struct and its texts.
+template <class T>
+struct Found {
+  uint64_t t_us;
+  T v;
+  std::vector<std::string> text;
+};
+template <class T>
+std::vector<Found<T>> all(const std::vector<Rec>& rs, uint8_t kind) {
+  std::vector<Found<T>> out;
+  for (const Rec& r : rs)
+    if (r.kind == kind) out.push_back({r.t_us, fields<T>(r), texts(r, sizeof(T))});
+  return out;
 }
 
 // Records of kind; type: of frames, this message.
@@ -203,6 +206,7 @@ struct EventTap final : record::EventLog {
     recs.had.push_back({a, name != nullptr ? name : ""});
   }
   void move_refused(const char*, const char*) override {}
+  void trick_choice(uint8_t, bool, const char*, const char*) override {}
   void choice(const char* chosen, const char*, uint8_t, uint8_t, uint8_t, uint8_t) override {
     recs.choices.push_back(chosen);
   }

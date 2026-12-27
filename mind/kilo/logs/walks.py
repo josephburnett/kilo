@@ -1,7 +1,7 @@
 """What every recorded walk says against the model's travel (``[model.travel]``): one row per stretch of a walk
 at one setting, and the fits those rows give.
 
-Per stretch (a walk's ``stream`` or ``timing`` mark to the next mark, from SETTLE_TICKS after it):
+Per stretch (from one WALK_TIMING to the next or to the stop, from SETTLE_TICKS after it):
 
 - what was asked: the gait, the direction, the speed, the steer, the swing, its seconds, and the build;
 - the pack: the pack at rest before the walk (battery.PackAtRest) and the lowest reading during the stretch;
@@ -106,17 +106,10 @@ class WalkFact:
     heading: dict[str, Any] | None = None
 
 
-def _num(v: Any, default: float = 0.0) -> float:
-    try:
-        return float(v)
-    except (TypeError, ValueError):
-        return default
-
-
-def kernel_of(stream_fields: dict[str, Any]) -> str:
-    """Which mind made a walk: "engine" (the step clock, whose stream marks give the cadence: the gaits the
-    model is for) or "planner" (the tuned planner before it: other gaits, other shapes)."""
-    return "engine" if "cadence" in stream_fields else "planner"
+def kernel_of(timing: dict[str, Any]) -> str:
+    """Which mind made a walk: "engine" (the step clock, whose stream has a cadence: the gaits the model is for) or
+    "planner" (the tuned planner before it: other gaits, other shapes)."""
+    return "engine" if timing["cadence"] else "planner"
 
 
 def model_yaw(model: Any, gait: str, motion: str, wheels_dps: float) -> float | None:
@@ -156,16 +149,15 @@ def walk_fact(s: Any, run: Any, model: Any = None, boot: int | None = None) -> W
 
     m = model or BodyModel()
     w = flight.walk_of(s, run)
-    wm = w.mark("walk")
-    if wm is None or not w.plans:
+    begin, streams = w.one("WALK_BEGIN"), w.of("WALK_TIMING")
+    if begin is None or not w.plans:
         return None
-    build = wm.fields.get("mind_build") or str(w.meta.get("mind_build", "?"))
-    sm = w.mark("stream")
-    fact = WalkFact(boot, build, kernel_of(sm.fields if sm else {}), run.id)
-    hm = w.marks_of("heading")
-    if hm:
-        fact.heading = {k: hm[-1].fields.get(k) for k in ("gait", "motion", "turned_deg", "held_s", "settled_dps",
-                                                          "plan_dps", "trim", "own_dps", "at_bound")}
+    build = w.build
+    fact = WalkFact(boot, build, kernel_of(streams[0]) if streams else "planner", run.id)
+    hd = w.one("WALK_HEADING")
+    if hd:
+        fact.heading = {k: hd[k] for k in ("gait", "turning", "turned", "held", "settled_rate", "plan_rate", "trim", "own_rate",
+                                           "at_bound")}
     ww = None
     try:
         ww = wall.analyse_walk(w, run.id, m)
@@ -188,26 +180,23 @@ def walk_fact(s: Any, run: Any, model: Any = None, boot: int | None = None) -> W
             last = walkrec._unwrap(f.msg.tick, last)
             tel[last] = f.msg
     whole = s.telemetry()
-    t_walk = w.t0_us or (run.begin_us or 0)
-    bias = _bias(whole, run.begin_us if run.begin_us is not None else t_walk)
-    hb = fact.heading and hm[-1].fields.get("gyro_offset_dps")
-    if bias is None and hb is not None and hm[-1].fields.get("offset_known") == "1":
-        bias = _num(hb)
+    bias = _bias(whole, run.begin_us) if run.begin_us is not None else None
+    if bias is None and hd and hd["offset_known"]:
+        bias = hd["gyro_offset"]
     rested = learn.rested_at(battery.PackAtRest(s), run.begin_us) if run.begin_us is not None else None
     if rested is None:
-        rested = int(_num(wm.fields.get("battery_mv"), 0)) or None
+        rested = begin["battery_mv"] or None
 
-    marks = sorted([(walkrec._unwrap(int(mk.fields["tick"]), w.plans[0][1].tick), mk) for mk in w.marks
-                    if mk.word in ("stream", "timing", "stop") and "tick" in mk.fields], key=lambda x: x[0])
+    marks = [(walkrec._unwrap(k, w.plans[0][1].tick), t) for k, t in w.settings()]
     end_all = max(tel, default=0)
     for i, (k0, mk) in enumerate(marks):
-        if mk.word == "stop" or mk.fields.get("pending"):
+        if mk is None or mk["pending"]:
             continue
         k1 = marks[i + 1][0] if i + 1 < len(marks) else end_all
         ks = [k for k in range(k0 + SETTLE_TICKS, k1) if k in tel and k in by and by[k]["mode"] == "STREAM"]
         if len(ks) < MIN_TICKS:
             continue
-        gait, d = mk.fields.get("pattern", "?"), mk.fields.get("dir", "?")
+        gait, d = mk["gait"], walkrec.way(mk)
         # the wheels: each side's support feet's backward travel under the hips, tick by tick
         dv = []
         for k in ks:
@@ -227,13 +216,12 @@ def walk_fact(s: Any, run: Any, model: Any = None, boot: int | None = None) -> W
         for r in seg:
             r["nose_up"] = None if r["meas_pitch"] is None else -r["meas_pitch"]
             r["nose_up_model"] = None if r["pred_pitch"] is None else -r["pred_pitch"]
-        period = int(round(_num(mk.fields.get("period_ms")) / 1000 / TICK_S))
+        period = int(round(mk["period"] / 1000 / TICK_S))
         low = [tel[k].batt_mv for k in ks if tel[k].batt_mv and not (learn._flags(tel[k]) & learn.NO_BATTERY)]
         corr = [(tel[k].corr_roll / 16, tel[k].corr_pitch / 16) for k in ks]
         t_s = s.uptime_s(run.begin_us) + (ks[0] - marks[0][0]) * TICK_S if run.begin_us is not None else 0.0
         fact.rows.append(Row(
-            boot, build, kernel_of(mk.fields), run.id, round(t_s, 1), gait, d, _num(mk.fields.get("speed")),
-            _num(mk.fields.get("steer")), int(_num(mk.fields.get("swing_ticks"))), _num(mk.fields.get("period_ms")),
+            boot, build, kernel_of(mk), run.id, round(t_s, 1), gait, d, mk["speed"], mk["steer"], mk["swing_ticks"], mk["period"],
             round(len(ks) * TICK_S, 2), rested, min(low) if low else None,
             None if bias is None else round(bias, 3), None if yaw is None else round(yaw, 2),
             None if wheels is None else round(wheels, 2),

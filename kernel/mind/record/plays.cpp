@@ -1,8 +1,12 @@
 #include "record/plays.h"
 #include <stdlib.h>
 #include <algorithm>
+#include <memory>
+#include "engine/pop.h"
 #include "proto/kilo_names.h"
 #include "record/old_text.h"
+#include "state/kilo.h"
+#include "watch/records.h"
 
 namespace kilo {
 namespace recording {
@@ -28,6 +32,7 @@ std::string mode_name(uint8_t v) {
   return n[0] == '?' ? std::to_string(v) : n;
 }
 
+constexpr int64_t kStartUs = 150000;  // a play's path is said at its start, this much before at most
 constexpr int64_t kNearUs = 1000000;  // a tick is 16 bits: a record names the reading of about its own time
 
 template <class T>
@@ -38,17 +43,32 @@ const T* of_tick(const std::vector<At<T>>& v, uint16_t tick, int64_t lo, int64_t
   return nullptr;
 }
 
-// VERDICT as PLAY_VERDICT's fields; the worst reading's own numbers from the TELEMETRY and the EXPECTED it names.
-kilo_rec_play_verdict_t verdict_of(const kilo_rec_verdict_t& v, const kilo_telemetry_t* t, const kilo_rec_expected_t* e) {
-  kilo_rec_play_verdict_t o = Play::none();
-  o.run = v.run, o.off_balance = v.off_balance, o.refused = v.refused != KILO_MOVE_CHECK_NONE, o.reached = v.reached;
-  o.has_worst = v.has_worst && t != nullptr && e != nullptr;
-  if (o.has_worst) {
-    o.worst = (int16_t)abs(v.worst), o.worst_roll_axis = v.worst_axis == 0;
-    o.worst_frame = v.worst_frame, o.worst_at_ms = v.worst_at_ms;
-    o.roll = t->roll, o.model_roll = e->roll, o.nose_up = (int16_t)-t->pitch, o.model_nose_up = (int16_t)-e->pitch;
+Verdict verdict_of(const kilo_rec_verdict_t& v, const kilo_telemetry_t* t, const kilo_rec_expected_t* e) {
+  Verdict o;
+  o.off_balance = v.off_balance, o.refused = v.refused != KILO_MOVE_CHECK_NONE, o.refused_by = v.refused, o.reached = v.reached;
+  o.has_worst = v.has_worst;
+  o.found = v.has_worst && t != nullptr && e != nullptr;
+  o.worst = v.worst, o.worst_axis = v.worst_axis, o.worst_frame = v.worst_frame, o.worst_at_ms = v.worst_at_ms;
+  if (o.found) {
+    o.measured[watch::kRoll] = t->roll, o.measured[watch::kPitch] = t->pitch;
+    o.model[watch::kRoll] = e->roll, o.model[watch::kPitch] = e->pitch;
   }
-  o.predicted = v.loaded, o.adapted = v.adapted, o.load_joint = v.load_joint, o.load_frame = v.load_frame;
+  o.loaded = v.loaded, o.adapted = v.adapted, o.load_joint = v.load_joint;
+  if (v.loaded) o.load_frame = v.load_frame;
+  o.load = v.load, o.over = v.over, o.margin = v.margin;
+  return o;
+}
+
+Verdict verdict_of(const kilo_rec_play_verdict_t& v) {
+  Verdict o;
+  o.off_balance = v.off_balance, o.refused = v.refused, o.reached = v.reached;
+  o.has_worst = o.found = v.has_worst;
+  o.worst = v.worst, o.worst_axis = v.worst_roll_axis ? watch::kRoll : watch::kPitch;
+  o.worst_frame = v.worst_frame, o.worst_at_ms = v.worst_at_ms;
+  o.measured[watch::kRoll] = v.roll, o.measured[watch::kPitch] = (int16_t)-v.nose_up;
+  o.model[watch::kRoll] = v.model_roll, o.model[watch::kPitch] = (int16_t)-v.model_nose_up;
+  o.loaded = v.predicted, o.adapted = v.adapted, o.load_joint = v.load_joint;
+  if (v.predicted) o.load_frame = v.load_frame;
   o.load = v.load, o.over = v.over, o.margin = v.margin;
   return o;
 }
@@ -98,13 +118,12 @@ std::vector<Play> plays_from_records(const Recording& r, int64_t lo, int64_t hi)
       p.landing = s.landing;
       if (s.landing) p.land_from = s.land_from, p.land_to = s.land_to;
     } else if (i.kind == KILO_WALK_RECORD_PLAY_VERDICT) {
-      p.verdict = r.as<kilo_rec_play_verdict_t>(i);
+      p.verdict = verdict_of(r.as<kilo_rec_play_verdict_t>(i));
       p.has_verdict = true;
     } else if (i.kind == KILO_WALK_RECORD_VERDICT) {
       const auto v = r.as<kilo_rec_verdict_t>(i);
       p.verdict = verdict_of(v, of_tick(tel, v.worst_tick, p.begin_us, i.t_us), of_tick(expected, v.worst_tick, p.begin_us, i.t_us));
       p.has_verdict = true;
-      p.refused_by = v.refused;
     } else {
       const auto e = r.as<kilo_rec_play_end_t>(i);
       p.end_us = i.t_us;
@@ -116,17 +135,15 @@ std::vector<Play> plays_from_records(const Recording& r, int64_t lo, int64_t hi)
       open.erase(k);
     }
   }
-  // the start on the body: the "play" MARK, and the tick its keys count from
+  // the start on the body, and the tick its keys count from
   for (Play& p : out) {
-    const int64_t end = p.end_us != kNoTime ? p.end_us : p.begin_us + 60000000;
     for (const Item& i : r.items()) {
-      if (i.t_us > end || i.t_us > hi) break;
-      if (i.kind != KILO_WALK_RECORD_MARK || i.t_us < p.begin_us || i.t_us < lo) continue;
-      const std::string_view line = r.chars(i);
-      if (line.substr(0, line.find(' ')) != "play") continue;
-      const std::string tick(parse_mark(line).get("tick"));
+      if (i.kind != KILO_WALK_RECORD_PLAY_START || i.t_us < p.begin_us) continue;
+      const auto s = r.as<kilo_rec_play_start_t>(i);
+      if (i.t_us > hi || (p.end_us != kNoTime && i.t_us > p.end_us)) break;
+      if (s.run != p.run) continue;
       p.play_us = i.t_us;
-      if (!tick.empty()) p.base_tick = atoi(tick.c_str());
+      if (r.facts() || s.tick != 0) p.base_tick = s.tick;  // (an older mind did not always say it)
       break;
     }
     if (p.run == 0 && p.play_us == kNoTime) p.play_us = p.begin_us;
@@ -136,29 +153,154 @@ std::vector<Play> plays_from_records(const Recording& r, int64_t lo, int64_t hi)
 
 }  // namespace
 
-std::vector<Watched> watched(const Recording& r, int64_t lo, int64_t hi) {
-  std::vector<Watched> out;
-  for (const auto& x : r.of<kilo_rec_watch_t>(KILO_WALK_RECORD_WATCH)) {
-    const auto& w = x.v;
-    const auto on = [&](uint8_t f) { return (w.flags & f) != 0; };
-    if (x.t_us < lo || x.t_us > hi) continue;
-    out.push_back({x.t_us, w.tick, w.watch_ms, w.frame, {w.roll_model, (int16_t)-w.nose_model}, {w.ahead_roll, w.ahead_pitch},
-                   {w.room_roll, w.room_pitch}, {on(KILO_WATCH_FLAGS_ROLL_MODELLED), true},
-                   {on(KILO_WATCH_FLAGS_TAKES_ROLL), on(KILO_WATCH_FLAGS_TAKES_PITCH)}, on(KILO_WATCH_FLAGS_WATCHED),
-                   on(KILO_WATCH_FLAGS_PAST), on(KILO_WATCH_FLAGS_OWN_BAND), w.over, -1, KILO_WATCH_RULE_NONE, 0});
+namespace {
+
+// The older recordings' readings (WATCH, PLAN) through the watch's own stage, one after the other.
+struct Residuals {
+  state::Body body{power::MoveTable{nullptr, 0, 0}};
+  watch::Residual had;
+  watch::Expected before;
+
+  // The reading against e, its rate the change since the one before it where e has none.
+  void next(const kilo_telemetry_t& t, watch::Expected e, const watch::At& at, bool rated, Watched* w) {
+    if (at.us() <= had.us) had = watch::Residual();  // another move
+    if (!rated && had.any)
+      for (int a = 0; a < 2; a++) e.rate[a] = (float)watch::wrap_a16(e.at[a] - before.at[a]) * 1e6f / (float)(at.us() - had.us);
+    state::Reading reading;
+    reading.t = t;
+    watch::Residual now;
+    watch::residual(body, at, reading, e, had, &now);
+    had = now, before = e;
+    for (int a = 0; a < 2; a++) w->off[a] = now.off[a], w->rate[a] = (float)now.rate[a], w->grown[a] = now.grown[a];
   }
+};
+
+void old_plays(const Recording& r, const std::vector<At<kilo_telemetry_t>>& tel, int64_t lo, int64_t hi, std::vector<Watched>* out) {
+  const auto recs = r.of<kilo_rec_watch_t>(KILO_WALK_RECORD_WATCH);
+  if (recs.empty()) return;
+  auto stage = std::make_unique<Residuals>();
+  for (const auto& x : recs) {
+    const auto& v = x.v;
+    const auto on = [&](uint8_t f) { return (v.flags & f) != 0; };
+    if (x.t_us < lo || x.t_us > hi) continue;
+    Watched w{};
+    w.t_us = x.t_us, w.move = KILO_WATCH_MOVE_PLAY, w.tick = v.tick, w.at_ms = v.watch_ms, w.frame = v.frame;
+    w.expected[0] = v.roll_model, w.expected[1] = (int16_t)-v.nose_model;
+    w.ahead[0] = v.ahead_roll, w.ahead[1] = v.ahead_pitch, w.room[0] = v.room_roll, w.room[1] = v.room_pitch;
+    w.predicted[0] = on(KILO_WATCH_FLAGS_ROLL_MODELLED), w.predicted[1] = true;
+    w.takes[0] = on(KILO_WATCH_FLAGS_TAKES_ROLL), w.takes[1] = on(KILO_WATCH_FLAGS_TAKES_PITCH);
+    w.watched = on(KILO_WATCH_FLAGS_WATCHED), w.past = on(KILO_WATCH_FLAGS_PAST), w.own_band = on(KILO_WATCH_FLAGS_OWN_BAND);
+    w.over = v.over;
+    w.action = -1;
+    if (const kilo_telemetry_t* t = of_tick(tel, v.tick, x.t_us - kNearUs, x.t_us)) {
+      watch::Expected e;
+      e.any = true;
+      for (int a = 0; a < 2; a++) e.at[a] = w.expected[a], e.predicted[a] = w.predicted[a];
+      w.support = t->support;
+      watch::At at;
+      at.tick = v.tick, at.ms = v.watch_ms;
+      stage->next(*t, e, at, false, &w);
+      out->push_back(w);
+    }
+  }
+}
+
+// A walk's readings, as the walk itself hands them to the watch (engine/walker.cpp watch_reading): the plan's pitch
+// of the tick the servos show then; of the roll the model says nothing.
+void old_walks(const Recording& r, const std::vector<At<kilo_telemetry_t>>& tel, int64_t lo, int64_t hi, std::vector<Watched>* out) {
+  const auto plans = r.of<kilo_walk_plan_t>(KILO_WALK_RECORD_PLAN);
+  if (plans.empty()) return;
+  auto stage = std::make_unique<Residuals>();
+  auto path = std::make_unique<watch::Path>();
+  path->move = KILO_WATCH_MOVE_WALK;
+  path->predicted[watch::kPitch] = true;
+  path->n = 1;
+  for (const Run& run : runs(r)) {
+    if (run.kind != KILO_RUN_KIND_WALK || run.begin_us == kNoTime) continue;
+    const int64_t from = std::max(run.begin_us, lo), to = std::min(run.end_us != kNoTime ? run.end_us : INT64_MAX, hi);
+    std::vector<const At<kilo_walk_plan_t>*> plan(1u << 16);
+    bool any = false;
+    for (const auto& p : plans)
+      if (p.t_us >= run.begin_us && p.t_us <= to) plan[(uint16_t)p.v.tick] = &p, any = true;
+    if (!any) continue;
+    watch::Expected e;
+    int64_t t0 = kNoTime;
+    stage->had = watch::Residual();
+    for (const auto& t : tel) {
+      if (t.t_us < from) continue;
+      if (t.t_us > to) break;
+      const auto* p = plan[watch::plan_tick(stage->body, t.v.tick)];
+      if (p == nullptr || llabs(p->t_us - t.t_us) > kNearUs) continue;
+      if (t0 == kNoTime) t0 = t.t_us;
+      path->seg[0].at[watch::kPitch] = watch::walk_pitch(stage->body, p->v.pitch);
+      watch::At at;
+      at.tick = t.v.tick, at.ms = (uint32_t)((t.t_us - t0) / 1000);
+      state::Reading reading;
+      reading.t = t.v;
+      const watch::Expected before = e;
+      watch::expect(stage->body, *path, at, reading, before, &e);
+      Watched w{};
+      w.t_us = t.t_us, w.move = KILO_WATCH_MOVE_WALK, w.tick = t.v.tick, w.at_ms = at.ms;
+      w.predicted[1] = true;
+      w.support = t.v.support;
+      w.action = -1;
+      for (int a = 0; a < 2; a++) w.expected[a] = e.at[a];
+      stage->next(t.v, e, at, true, &w);
+      out->push_back(w);
+    }
+  }
+}
+
+}  // namespace
+
+std::vector<Watched> watched(const Recording& r, int64_t lo, int64_t hi, int* lost) {
+  std::vector<Watched> out;
+  const auto tel = r.of<kilo_telemetry_t>(KILO_WALK_RECORD_RX, KILO_MSG_TELEMETRY);
+  const auto expected = r.of<kilo_rec_expected_t>(KILO_WALK_RECORD_EXPECTED);
+  old_plays(r, tel, lo, hi, &out);
+  if (expected.empty()) {
+    old_walks(r, tel, lo, hi, &out);
+    std::stable_sort(out.begin(), out.end(), [](const Watched& a, const Watched& b) { return a.t_us < b.t_us; });
+  }
+  const auto residuals = r.of<kilo_rec_residual_t>(KILO_WALK_RECORD_RESIDUAL);
   const auto judged = r.of<kilo_rec_judged_t>(KILO_WALK_RECORD_JUDGED);
-  for (const auto& x : r.of<kilo_rec_expected_t>(KILO_WALK_RECORD_EXPECTED)) {
-    const auto& e = x.v;
-    if (x.t_us < lo || x.t_us > hi || e.move != KILO_WATCH_MOVE_PLAY) continue;
-    Watched w{x.t_us, e.tick, e.at_ms, e.frame, {e.roll, e.pitch}, {0, 0}, {0, 0},
-              {(e.flags & KILO_EXPECTED_FLAGS_ROLL) != 0, (e.flags & KILO_EXPECTED_FLAGS_PITCH) != 0}, {false, false},
-              false, false, false, 0, KILO_WATCH_ACTION_NONE, KILO_WATCH_RULE_NONE, 0};
-    if (const auto* j = of_tick(judged, e.tick, x.t_us, x.t_us + kNearUs)) {
+  if (lost != nullptr) {
+    *lost = 0;
+    for (const auto& x : residuals) *lost += of_tick(expected, x.v.tick, x.t_us - kNearUs, x.t_us) == nullptr;
+    for (const auto& x : judged) *lost += of_tick(expected, x.v.tick, x.t_us - kNearUs, x.t_us) == nullptr;
+  }
+  auto stage = std::make_unique<Residuals>();
+  const bool grown_said = !r.of<kilo_rec_path_t>(KILO_WALK_RECORD_PATH).empty();
+  for (const Item& i : r.items()) {
+    if (i.kind != KILO_WALK_RECORD_EXPECTED || i.t_us < lo || i.t_us > hi) continue;
+    const auto e = r.as<kilo_rec_expected_t>(i);
+    Watched w{};
+    w.t_us = i.t_us, w.move = e.move, w.tick = e.tick, w.at_ms = e.at_ms, w.frame = e.frame;
+    w.expected[0] = e.roll, w.expected[1] = e.pitch;
+    w.predicted[0] = (e.flags & KILO_EXPECTED_FLAGS_ROLL) != 0, w.predicted[1] = (e.flags & KILO_EXPECTED_FLAGS_PITCH) != 0;
+    const watch::At at = watch::at_of(e);
+    const auto* t = of_tick(tel, e.tick, i.t_us - kNearUs, i.t_us);
+    if (t != nullptr) {
+      w.support = t->support;
+      watch::Expected is;
+      is.any = true;
+      for (int a = 0; a < 2; a++) is.at[a] = w.expected[a], is.predicted[a] = w.predicted[a];
+      if (!grown_said) stage->next(*t, is, at, false, &w);
+    }
+    const auto* d = of_tick(residuals, e.tick, i.t_us, i.t_us + kNearUs);
+    if (d == nullptr) {
+      if (lost != nullptr) ++*lost;
+      continue;
+    }
+    w.off[0] = d->roll, w.off[1] = d->pitch;
+    w.rate[0] = d->rate_roll, w.rate[1] = d->rate_pitch;
+    if (grown_said) w.grown[0] = d->grown_roll, w.grown[1] = d->grown_pitch;
+    if (const auto* j = of_tick(judged, e.tick, i.t_us, i.t_us + kNearUs)) {
       const auto on = [&](uint8_t f) { return (j->flags & f) != 0; };
       w.ahead[0] = j->ahead_roll, w.ahead[1] = j->ahead_pitch, w.room[0] = j->room_roll, w.room[1] = j->room_pitch;
       w.takes[0] = on(KILO_JUDGED_FLAGS_TAKES_ROLL), w.takes[1] = on(KILO_JUDGED_FLAGS_TAKES_PITCH);
       w.watched = on(KILO_JUDGED_FLAGS_WATCHED), w.past = on(KILO_JUDGED_FLAGS_PAST), w.own_band = on(KILO_JUDGED_FLAGS_GET_UP);
+      w.losing = on(KILO_JUDGED_FLAGS_LOSING);
       w.over = j->over, w.action = j->action, w.rule = j->rule, w.axis = j->axis;
     }
     out.push_back(w);
@@ -166,27 +308,33 @@ std::vector<Watched> watched(const Recording& r, int64_t lo, int64_t hi) {
   return out;
 }
 
-std::vector<SleepChange> sleeps(const Recording& r, int64_t lo, int64_t hi) {
-  std::vector<SleepChange> recorded, said;
-  bool activity = false, was = false;
-  for (const Item& i : r.items()) {
-    if (i.t_us < lo || i.t_us > hi) continue;
-    if (i.kind == KILO_WALK_RECORD_ACTIVITY) {
-      activity = true;
-      const bool now = (r.as<kilo_now_activity_t>(i).flags & KILO_ACTIVITY_FLAGS_ASLEEP) != 0;
-      if (now != was) recorded.push_back({i.t_us, now});
-      was = now;
-    } else if (i.kind == KILO_WALK_RECORD_LOG) {
-      const std::string_view line = r.chars(i, 1);
-      if (line.substr(0, 20) == "power: light sleep (") said.push_back({i.t_us, true});
-      if (line.substr(0, 14) == "power: awake (") said.push_back({i.t_us, false});
-    }
+namespace {
+template <class Is>
+std::vector<Span> spans(const Recording& r, int64_t lo, int64_t hi, Is is) {
+  std::vector<Span> out;
+  bool was = false;
+  for (const auto& a : r.of<kilo_now_activity_t>(KILO_WALK_RECORD_ACTIVITY)) {
+    if (a.t_us < lo || a.t_us > hi) continue;
+    const bool now = is(a.v);
+    if (now && !was) out.push_back({a.t_us, kNoTime});
+    if (!now && was) out.back().to_us = a.t_us;
+    was = now;
   }
-  return activity ? recorded : said;
+  return out;
+}
+}  // namespace
+
+std::vector<Span> sleeps(const Recording& r, int64_t lo, int64_t hi) {
+  return spans(r, lo, hi, [](const kilo_now_activity_t& a) { return (a.flags & KILO_ACTIVITY_FLAGS_ASLEEP) != 0; });
+}
+std::vector<Span> maintenance(const Recording& r, int64_t lo, int64_t hi) {
+  return spans(r, lo, hi, [](const kilo_now_activity_t& a) { return a.holder == KILO_ACTIVITY_MAINTENANCE; });
 }
 
 std::vector<Play> plays(const Recording& r, int64_t lo, int64_t hi) {
-  return r.typed() ? plays_from_records(r, lo, hi) : plays_from_text(r, lo, hi);
+  std::vector<Play> out = r.typed() ? plays_from_records(r, lo, hi) : plays_from_text(r, lo, hi);
+  for (Play& p : out) p.get_up = p.trick == engine::kPopName || old_get_up(p.trick);
+  return out;
 }
 
 }  // namespace recording

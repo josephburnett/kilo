@@ -116,7 +116,7 @@ const char* Requests::refusal(const Request& r, uint8_t* reason) const {
     *reason = o.maintenance() ? KILO_KEY_REASON_MAINTENANCE : KILO_KEY_REASON_FROZEN;
     return state::Owner::words(o.maintenance() ? KILO_ACTIVITY_MAINTENANCE : KILO_ACTIVITY_FROZEN);
   }
-  if (o.laptop() && r.who != Asker::Laptop) {
+  if (o.laptop() && r.who != Asker::Laptop && !o.maintenance()) {  // (maintenance lays him down whoever has him)
     *reason = KILO_KEY_REASON_LAPTOP;
     return state::Owner::words(KILO_ACTIVITY_LAPTOP);
   }
@@ -453,8 +453,11 @@ Answer Requests::pose(const Request& r, intent::State goal, int8_t balance, cons
 Answer Requests::be(Asker who, intent::State goal, int8_t balance, const char* words, double tempo) {
   Request r = Request::goal(who, intent::posture_of(goal), Check::Planned, balance == 1 ? KILO_POSTURE_FLAGS_BALANCE : 0);
   Answer a;
+  uint8_t reason = KILO_KEY_REASON_NONE;
+  const char* held = refusal(r, &reason);
   const char* down = down_refusal();
-  if (intent_ == nullptr) a = refuse(KILO_KEY_REASON_OTHER, "no posture intents");
+  if (held != nullptr) a = refuse(reason, held);
+  else if (intent_ == nullptr) a = refuse(KILO_KEY_REASON_OTHER, "no posture intents");
   else if (down != nullptr) a = refuse(KILO_KEY_REASON_FALLEN, down);
   else a = pose(r, goal, balance, words, tempo, false);
   record(r, a, name_of(r));

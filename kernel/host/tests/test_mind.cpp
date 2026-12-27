@@ -650,7 +650,7 @@ void test_a_laptop_stops_a_keys_walk() {
   KeyRig r(cfg);
   CHECK(stand_up(r));
   r.press(0xB0);  // C4
-  CHECK(r.until([](KeyRig& k) { return k.mind.walker().stats().sent > 0 && !k.mind.remote().busy(); }, 6000));
+  CHECK(r.until([](KeyRig& k) { return k.mind.walker().phase() == engine::WalkPhase::Streaming && !k.mind.remote().busy(); }, 6000));
   r.run_ms(1500);
   const size_t from = r.recs().asks.size();
   r.mind.requests().mode(KILO_ACTIVITY_LAPTOP, true);
@@ -719,6 +719,7 @@ void test_maintenance_from(const Mode& m) {
   const size_t asks = r.recs().asks.size();
   st = maintain(r, 1);
   CHECK(st.on == 1);
+  r.body.flags &= (uint8_t)~KILO_TELEMETRY_FLAGS_STREAM;  // the board's own stream ends some time
   bool held = true;
   for (int i = 0; i < 60000 / 4 && !(o.limp() && o.mover() == KILO_ACTIVITY_IDLE); i++) {
     r.pass();
@@ -735,7 +736,9 @@ void test_maintenance_from(const Mode& m) {
   for (size_t i = asks; i < recs.asks.size(); i++) {
     const kilo_rec_request_t& q = recs.asks[i].r;
     CHECKF(!(q.accepted && q.what == KILO_REQUEST_WHAT_WALK), "%s: a walk granted", m.name);
-    CHECKF(!(q.accepted && q.what == KILO_REQUEST_WHAT_POSTURE && q.check == KILO_REQUEST_CHECK_UNCHECKED),
+    // (a posture move's own first step from a pose the model has no way from, and the self-measurement's end, are)
+    const bool step = q.asker == KILO_REQUEST_ASKER_INTENT || q.asker == KILO_REQUEST_ASKER_MEASURE;
+    CHECKF(step || !(q.accepted && q.what == KILO_REQUEST_WHAT_POSTURE && q.check == KILO_REQUEST_CHECK_UNCHECKED),
            "%s: %s unchecked", m.name, recs.asks[i].name.c_str());
   }
   st = maintain(r, 0);

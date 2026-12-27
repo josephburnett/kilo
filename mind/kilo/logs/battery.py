@@ -7,7 +7,7 @@ discharged); a move with no play on this pack needs only that. Each limit starts
 recorded play the move's limit moves halfway toward the floor (``move_floor_mv``) plus the dip measured in that play,
 when the play has had the move's hardest part: it ran to its end (DONE), or it ended otherwise (stopped by a
 key or the watch, fell) after it had played past the frame where the model puts the move's peak servo load
-(the watch MARK's ``load_frame``, ``reached``: how far it got). The draw is the servos' load, so such a play
+(its verdict's ``load_frame``, ``reached``: how far it got). The draw is the servos' load, so such a play
 has dipped the pack as far as the whole move does. A play that ended before that frame is listed, not
 counted. The table holds per move its limit, how
 many plays it rests on and the move's design they were of; it belongs to one pack ([battery.pack]
@@ -27,17 +27,15 @@ every failure sign and how the boot ended (kilo.logs.lowpack).
 
 A play's dip, from a flight recording (.krec, kilo.logs.flight):
 
-- the play: a trick run (its ``trick`` MARK names the move, as the key table, the log and the battery gate
-  name it: ``hi``, ``rear_up``, ``pop``; the face wash, the pee and the stretch by their variant's name,
-  ``paw_wash_sit``, counted under the name they are asked for, ``wash_face``; and carries its design,
-  ``design=N``; a MARK without the field is of design 1, but the rear-up on the tail, design 2, told by its
-  frames' names) that reached its ``play`` MARK and whose end is in the recording;
+- the play: a trick run (its PLAY_BEGIN names the move, as the key table and the battery gate name it: ``hi``,
+  ``rear_up``, ``pop``; the face wash, the pee and the stretch by their variant's name, ``paw_wash_sit``, counted
+  under the name they are asked for, ``wash_face``; and carries its design: none recorded is design 1, but the
+  rear-up on the tail, design 2, told by its frames' names) that started on the body (PLAY_START) and whose end is in
+  the recording;
 - at rest before it: the pack at rest the mind judged it by (``PackAtRest``: the mind's BATTERY records;
   in an older recording, the highest TELEMETRY ``batt_mv`` of the 20 s before its start, as the kernel's
   RestedBattery took it, and the recording must hold those 20 s or the boot's start);
-- how far it got: the watch MARK's ``reached`` and ``load_frame``; in recordings from before those fields,
-  the frame the player's landing went from (its log "landing: from NAME") and the frame its load line names
-  ("servo load: ... frame N");
+- how far it got: the verdict's ``reached`` and ``load_frame`` (the reader has them of older recordings too);
 - the lowest: the lowest ``batt_mv`` from the start to ``POST_S`` after the end, or to the next move's start
   if that comes sooner. ``batt_mv`` is the body's filtered reading: the pack sampled 10 times a second (the
   value changes every 0.10 s; TELEMETRY carries it 25 times a second, each frame with its tick) through an
@@ -48,7 +46,7 @@ A play's dip, from a flight recording (.krec, kilo.logs.flight):
   later play's draw is not this one's.
 
 What each part of a move draws: the play's phases (each keyframe's move and hold at its time from the play's
-``play`` MARK, as ``kilo log trick`` times them; from a stop, the landing; after the end, until the window's
+start on the body, as ``kilo log trick`` times them; from a stop, the landing; after the end, until the window's
 end), each with the reading's mean and lowest and the pack's voltage under that phase's load: the mean of the
 pack's own samples in it (``pack``). Its draw is the pack at rest less that. Shown, not used by the rule.
 
@@ -80,6 +78,7 @@ from pathlib import Path
 from typing import Any
 
 from kilo import core
+from kilo.core import recording
 from kilo.protocol import kilo_protocol as P
 from kilo.protocol import kilo_spec
 from kilo.tricks.skills import ENGINE_MOVE_VARIANTS, ENGINE_MOVES, ENGINE_SKILLS
@@ -87,7 +86,7 @@ from kilo.tricks.skills import ENGINE_MOVE_VARIANTS, ENGINE_MOVES, ENGINE_SKILLS
 RESTED_S = P.LOOP_BATTERY_RESTED_WINDOW_S  # the pack at rest: the highest reading of this long, as on Kilo
 POST_S = 4.0       # after the end: the filtered reading's lag (2.5 x its 1.6 s time constant)
 # The rear-up on the hind feet and the tail tip (its frames: look, crouch, settle, gather, rear, ...) is design 2;
-# its first plays came from a build whose trick MARK has no design field.
+# its first plays came from a build that did not record a design.
 REAR_STAND_DESIGN = 2
 FOREVER = 1 << 62  # us: later than any recording
 COVER_SLACK_S = 1  # the 20 s before a start count as held from 19 s on (TELEMETRY's own spacing)
@@ -100,19 +99,9 @@ GATED = frozenset(ENGINE_SKILLS) | frozenset(ENGINE_MOVES) | {"rear_up", "pop"}
 
 
 def maintenance(s: Any) -> list[tuple[int, int]]:
-    """The spans (from, to; us) Kilo was in maintenance (ACTIVITY's holder; one still on at the recording's end goes on
-    for ever): charged or worked on, so what the battery reads then is the charger's as much as the pack's.
-    readings() and pack() leave them out, and so does everything learned from those."""
-    out: list[tuple[int, int]] = []
-    since = None
-    for r in s.of(P.WalkRecord.ACTIVITY):
-        on = r.rec.holder == P.Activity.MAINTENANCE
-        if on and since is None:
-            since = r.t_us
-        elif not on and since is not None:
-            out.append((since, r.t_us))
-            since = None
-    return out if since is None else [*out, (since, FOREVER)]
+    """The spans (from, to; us) Kilo was in maintenance (record/plays.h; to: FOREVER when it was still on at the
+    recording's end): charged or worked on. readings() and pack() leave them out, and so does all learned from those."""
+    return [(x["begin_us"], FOREVER if x["end_us"] == recording.NO_TIME else x["end_us"]) for x in s.rec.maintenance()]
 
 
 def outside(spans: list[tuple[int, int]], series: list[tuple[int, int]]) -> list[tuple[int, int]]:
@@ -321,8 +310,7 @@ def plays_of(s: Any, source: str = "") -> tuple[list[Play], list[Skip]]:
         reason = e.reason
         design = e.design if e.design is not None else 1  # none recorded: design 1
         if e.design is None and name == "rear_up" and any(
-                "gather" in p.fields.get("names", "").split(",") for p in s.marks
-                if p.word == "path" and begin <= p.t_us <= end):
+                f["name"] == "gather" for f in s.records("PLAY_FRAME", e.run)):
             design = REAR_STAND_DESIGN  # the stand on the tail, played by builds that did not record it
         plays.append(Play(name, boot, begin, end, reason, rested, low, round((t_low - end) / 1e6, 2), cut,
                           source, design, e.reached, e.load_frame,

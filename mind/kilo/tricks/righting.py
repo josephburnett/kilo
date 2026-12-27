@@ -6,7 +6,6 @@ getting him up.
     python -m kilo.tricks.righting --pop        the engine's get-up (kernel/mind/engine/pop.h) from each recorded
                                                 start, over each side, on the model
     python -m kilo.tricks.righting --falls      every recorded fall and each try of rc after it
-    python -m kilo.tricks.righting --pops F.krec   the get-up's tries in a recording, as POPS's entries
 
 WHAT THIS IS. The movement engine makes the get-up (the pop) from the one body model (protocol/model.toml
 [model]) and checks it there quasi-statically: the lying rest he starts from and winds up in, the standing
@@ -277,37 +276,6 @@ POP_TRACE_S = tuple(round(0.04 * i, 2) for i in range(23))   # 0..0.88 s after t
 POP_PUSH_S = 0.64        # the throw's own push: before the catch's legs move in any recorded try
 
 
-def pops_in(path, date: str = "") -> list[dict]:
-    """Every try of the engine's get-up in a flight recording (the trick player's and the intent's log lines)."""
-    from kilo.logs import flight
-    s = flight.load(path)
-    tel = s.telemetry()
-    logs = [(g.t_us, g.text) for g in s.logs]
-    out = []
-    for i, (t, text) in enumerate(logs):
-        if not text.startswith("trick pop: playing"):
-            continue
-        left = "mirrored" in text
-        g0 = next((tt for tt, x in logs[i + 1:] if x.startswith("trick pop: gate 0")), None)
-        said = next((x for tt, x in logs[i + 1:] if x.startswith("intent: get-up try")), "")
-        if g0 is None:
-            continue
-        before = [m for tt, m in tel if tt <= t][-1]
-        after = min(tel, key=lambda x: abs(x[0] - (g0 + 2_000_000)))[1]
-        trace = [[round((tt - g0) / 1e6, 3), round(m.pitch / 16, 1), round(m.roll / 16, 1), round(m.rate_roll / 16)]
-                 for tt, m in tel if g0 - 200_000 <= tt <= g0 + 1_200_000]
-        best = min(E.roll_to_go(r, left) for tt, _, r, _ in trace if tt >= 0)
-        # the pack: the most it read in the 3 s before the try (lying, the servos holding), the least in the 2 s after
-        rest_mv = max((m.batt_mv for tt, m in tel if t - 3_000_000 <= tt <= t), default=0)
-        low_mv = min((m.batt_mv for tt, m in tel if t <= tt <= g0 + 2_000_000), default=0)
-        out.append({"file": Path(path).name, "date": date, "uptime_s": round(s.uptime_s(t), 2), "left": left,
-                    "batt_mv": [int(rest_mv), int(low_mv)],
-                    "start": [round(before.pitch / 16, 1), round(before.roll / 16, 1)], "said": said,
-                    "best_to_go": round(best, 1),
-                    "righted": not E.fallen(after.pitch / 16, after.roll / 16), "trace": trace})
-    return out
-
-
 def pops(path: Path = POPS) -> list[dict]:
     return json.loads(path.read_text())["pops"]
 
@@ -451,15 +419,7 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--check", action="store_true", help="the model against every recorded floor try")
     ap.add_argument("--pop", action="store_true", help="the engine's get-up from each recorded start on the model")
     ap.add_argument("--falls", action="store_true", help="every recorded fall and each try of rc after it")
-    ap.add_argument("--pops", nargs="+", metavar="FILE.krec", help="instead: the get-up's tries in these flight "
-                    "recordings as JSON (POPS's entries)")
-    ap.add_argument("--date", default="")
     a = ap.parse_args(argv)
-    if a.pops:
-        out = [p for path in a.pops for p in pops_in(path, a.date)]
-        json.dump({"pops": out}, sys.stdout, separators=(",", ":"))
-        print()
-        return 0
     if a.check:
         print(check_table(check()))
     if a.pop:

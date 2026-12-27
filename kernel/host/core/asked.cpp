@@ -2,7 +2,7 @@
 // (before host.walk_format 12), or with what today's model says of its keys: the frames its POSE keys were, the
 // predictor asked again (engine/predict.h) from the posture he started in, on the watch's clock by the board's
 // ticks. The replay (replay.h) then runs the watch on them as on any recording. What an old recording says of its
-// own model it says in MARK text ("model pitch=", "model knot=", "path predicted=", "path names="), read here only.
+// own model the reader says (record/old_text.h paths).
 #include <math.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -11,6 +11,8 @@
 #include <memory>
 #include "engine/posture.h"
 #include "engine/predict.h"
+#include "record/old_text.h"
+#include "asked.h"
 #include "recording.h"
 #include "state/kilo.h"
 #include "watch/records.h"
@@ -33,61 +35,6 @@ struct Frame {
   int8_t ang[engine::kJoints] = {};
   int16_t pitch = 0, roll = 0;  // as its key carried them
 };
-
-std::vector<double> numbers(std::string_view s) {
-  std::vector<double> out;
-  std::string all(s);
-  for (char *at = all.data(), *end; *at != 0; at = *end == ',' ? end + 1 : end) {
-    double v = strtod(at, &end);
-    if (end == at) break;
-    out.push_back(v / 10);
-  }
-  return out;
-}
-
-// What the recording's MARKs say of the model it went by (degrees).
-struct Said {
-  std::vector<double> pitch, roll, path;
-  bool knots = false;
-  struct Knot {
-    int frame;
-    double u, pitch, roll;
-  };
-  std::vector<Knot> knot;
-  std::vector<std::string> names;
-};
-
-Said said(const Recording& r, int64_t lo, int64_t hi) {
-  Said s;
-  for (const Item& i : r.items()) {
-    if (i.t_us > hi) break;
-    if (i.kind != KILO_WALK_RECORD_MARK || i.t_us < lo) continue;
-    const MarkLine m = parse_mark(r.chars(i));
-    if (m.word == "model") {
-      if (m.has("pitch")) s.pitch = numbers(m.get("pitch"));
-      if (m.has("roll")) s.roll = numbers(m.get("roll"));
-      if (m.has("knot")) {
-        s.knots = true;
-        std::string all(m.get("knot"));
-        int f, u, p, q, n = 0;
-        for (const char* at = all.c_str(); sscanf(at, "%d:%d:%d:%d%n", &f, &u, &p, &q, &n) == 4; at += n + (at[n] == ','))
-          s.knot.push_back({f, u / 1000.0, p / 10.0, q / 10.0});
-      }
-    } else if (m.word == "path") {
-      if (m.has("predicted")) s.path = numbers(m.get("predicted"));
-      if (m.has("names")) {
-        s.names.clear();
-        std::string_view v = m.get("names");
-        for (size_t at = 0; at <= v.size();) {
-          const size_t to = std::min(v.find(',', at), v.size());
-          s.names.emplace_back(v.substr(at, to - at));
-          at = to + 1;
-        }
-      }
-    }
-  }
-  return s;
-}
 
 // The posture he starts from: as the mind held it, else the one whose attitude is nearest his first reading.
 uint8_t posture_before(const Recording& r, int64_t t_us) {
@@ -121,9 +68,7 @@ struct Rows {
 
 }  // namespace
 
-extern "C" {
-
-int kr_nearest_posture(double nose_up, double roll) {
+extern "C" int kr_nearest_posture(double nose_up, double roll) {
   int best = KILO_POSTURE_STAND;
   double least = 1e9;
   for (int p : {KILO_POSTURE_STAND, KILO_POSTURE_SIT, KILO_POSTURE_REST}) {
@@ -135,42 +80,41 @@ int kr_nearest_posture(double nose_up, double roll) {
   return best;
 }
 
-uint8_t* kr_ask(const void* h, int64_t play_us, int own, kr_asked* o, kr_asked_frame* frames, int cap, uint32_t* n_out) {
+namespace kilo {
+namespace recording {
+
+std::unique_ptr<watch::Path> asked_path(const Recording& r, const Play& play, bool own, kr_asked* o, kr_asked_frame* frames, int cap,
+                                        std::vector<const Item*>* tel) {
   *o = {};
-  *n_out = 0;
-  const Recording& r = *static_cast<const Recording*>(h);
-  const std::vector<Play> all = plays(r);
-  const auto play = std::find_if(all.begin(), all.end(), [&](const Play& p) { return p.play_us == play_us; });
-  if (play == all.end()) return nullptr;
+  const int64_t play_us = play.play_us;
   // to where he was stopped: the keys from there on are the way down or back, which the watch is given anew
-  int64_t end = play->end_us != kNoTime ? play->end_us : play_us + kNoEndUs;
+  int64_t end = play.end_us != kNoTime ? play.end_us : play_us + kNoEndUs;
   bool stopped = false;
-  for (int64_t at : {play->stop_us, play->watch_stop_us})
+  for (int64_t at : {play.stop_us, play.watch_stop_us})
     if (at != kNoTime && at < end) end = at, stopped = true;
 
   // his readings, and the keys as the frames they were (a hold's key: the pose again)
-  std::vector<const Item*> tel;
   std::vector<At<kilo_pose_t>> keys;
   for (const Item& i : r.items()) {
     if (i.t_us > end) break;
-    if (i.kind == KILO_WALK_RECORD_RX && i.msg == KILO_MSG_TELEMETRY && i.t_us >= play_us && !(i.flags & Item::kOld)) tel.push_back(&i);
+    if (i.kind == KILO_WALK_RECORD_RX && i.msg == KILO_MSG_TELEMETRY && i.t_us >= play_us && !(i.flags & Item::kOld)) tel->push_back(&i);
     if (i.kind != KILO_WALK_RECORD_TX || i.msg != KILO_MSG_POSE || i.t_us < play_us - kKeyBeforeUs || (i.flags & Item::kOld)) continue;
     const kilo_pose_t k = r.as<kilo_pose_t>(i);
     if ((k.flags & 0x0F) == 0x0F) keys.push_back({i.t_us, k, &i});  // (else a walk's feet)
   }
   o->keys = (int32_t)keys.size();
-  if (keys.empty() || tel.empty()) return nullptr;
+  if (keys.empty() || tel->empty()) return nullptr;
   for (const auto& k : keys)
     if (k.v.flags & KILO_POSE_FLAGS_FALL_OK) o->get_up = 1;
   if (o->get_up) return nullptr;  // (no predictor: its gates are its closed loop)
-  const auto first = r.as<kilo_telemetry_t>(*tel[0]);
+  const auto first = r.as<kilo_telemetry_t>(*(*tel)[0]);
   int32_t tick = first.tick;
   std::vector<Frame> fs;
   for (size_t i = 0; i < keys.size(); i++) {
     const kilo_pose_t& k = keys[i].v;
     const int32_t at = unwrap(k.tick, tick);
     if (i == 0) {
-      tick = play->base_tick >= 0 ? unwrap((uint16_t)play->base_tick, at) : at - 1;
+      tick = play.base_tick >= 0 ? unwrap((uint16_t)play.base_tick, at) : at - 1;
       o->base_tick = tick;
     }
     Frame f;
@@ -238,14 +182,20 @@ uint8_t* kr_ask(const void* h, int64_t play_us, int own, kr_asked* o, kr_asked_f
   }
 
   // the path; own: with the attitudes of the mind's own model where the recording has them
-  const Said s = said(r, play_us - kKeyBeforeUs - 1000000, end + kKeyBeforeUs);
-  own = own && !s.pitch.empty() && (fs[0].pitch != 0 || fs[0].roll != 0);
+  const int64_t from_us = std::min(play.begin_us, play_us) - kKeyBeforeUs;
+  const std::vector<PathFrame> said = paths(r, from_us, end + kKeyBeforeUs);
+  const auto modelled = std::count_if(said.begin(), said.end(), [](const PathFrame& f) { return f.modelled & 1; });
+  own = own && modelled != 0 && (fs[0].pitch != 0 || fs[0].roll != 0);
   o->own = own;
-  const double stand = s.path.empty() ? 0 : *std::max_element(s.path.begin(), s.path.end());
+  double stand = 0;
+  for (const PathFrame& f : said) stand = std::max(stand, f.nose_up);
+  std::vector<std::string> names;
+  for (const auto& f : r.of<kilo_rec_play_frame_t>(KILO_WALK_RECORD_PLAY_FRAME))
+    if (f.v.run == play.run && f.t_us >= from_us && f.t_us <= end && !r.text(*f.item, 0).empty()) names.emplace_back(r.text(*f.item, 0));
   // its landing: the frames of its own way down by their names (engine/rear.h; a design without "lower" had none)
-  const bool rear = play->trick == "rear_up";
-  const int lower = (int)(std::find(s.names.begin(), s.names.end(), "lower") - s.names.begin());
-  o->named = !rear || (stopped ? n <= (int)s.names.size() : n == (int)s.names.size());
+  const bool rear = play.trick == "rear_up";
+  const int lower = (int)(std::find(names.begin(), names.end(), "lower") - names.begin());
+  o->named = !rear || (stopped ? n <= (int)names.size() : n == (int)names.size());
   auto path = std::make_unique<watch::Path>();
   path->move = KILO_WATCH_MOVE_PLAY;
   path->predicted[0] = path->predicted[1] = path->rooms = true;
@@ -271,11 +221,12 @@ uint8_t* kr_ask(const void* h, int64_t play_us, int own, kr_asked* o, kr_asked_f
       // (POSE carried at most 30 deg once: the stand's keys have the path's instead)
       pitch = stand > 30 && abs(fs[f].pitch) == 30 * 16 ? a16((real)-stand) : fs[f].pitch;
       roll = fs[f].roll;
-      if (s.knots) {  // (a loop played out: its frames are not the trick's one to one)
+      if (said[0].modelled & 2) {  // (a loop played out: its frames are not the trick's one to one)
         u = 0;
-        if (n == (int)s.pitch.size())
-          for (const auto& x : s.knot)
-            if (x.frame == f) u = (uint8_t)planner::round_i((real)x.u * 255), kp = a16((real)x.pitch), kr = a16((real)x.roll);
+        if (n == modelled && said[(size_t)f].bent) {
+          const PathFrame& x = said[(size_t)f];
+          u = (uint8_t)planner::round_i((real)x.knot_u * 255), kp = a16((real)x.knot_pitch), kr = a16((real)x.knot_roll);
+        }
       }
     }
     w.at[watch::kPitch] = pitch;
@@ -290,6 +241,22 @@ uint8_t* kr_ask(const void* h, int64_t play_us, int own, kr_asked* o, kr_asked_f
     if (n > 1 && !path->cut) path->watch_until_us = path->seg[n - 1].from_us;
   }
   o->n = n;
+  return path;
+}
+
+}  // namespace recording
+}  // namespace kilo
+
+extern "C" uint8_t* kr_ask(const void* h, int64_t play_us, int own, kr_asked* o, kr_asked_frame* frames, int cap, uint32_t* n_out) {
+  *n_out = 0;
+  const Recording& r = *static_cast<const Recording*>(h);
+  const std::vector<Play> all = plays(r);
+  const auto play = std::find_if(all.begin(), all.end(), [&](const Play& p) { return p.play_us == play_us; });
+  std::vector<const Item*> tel;
+  *o = {};
+  const auto path = play == all.end() ? nullptr : asked_path(r, *play, own != 0, o, frames, cap, &tel);
+  if (path == nullptr) return nullptr;
+  const int n = o->n;
 
   Rows rows;
   rows.put(KILO_WALK_RECORD_PATH, play_us, watch::path_record(*path, true));
@@ -312,5 +279,3 @@ uint8_t* kr_ask(const void* h, int64_t play_us, int own, kr_asked* o, kr_asked_f
   *n_out = (uint32_t)rows.v.size();
   return out;
 }
-
-}  // extern "C"

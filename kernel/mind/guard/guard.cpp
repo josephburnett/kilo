@@ -1,4 +1,5 @@
 #include "guard/guard.h"
+#include "proto/kilo_names.h"
 #include "remote/remote.h"
 #include "util/dmath.h"
 #include "util/fmt.h"
@@ -73,9 +74,7 @@ void DistanceGuard::set_enabled(bool on) {
   if (on == on_) return;
   on_ = on;
   if (!on && action_ != Action::Watch) set_action(Action::Watch, "the guard was switched off");
-  char line[64];
-  format(line, sizeof line, "guard %s", on ? "on" : "off");
-  note(line);
+  did(KILO_GUARD_EVENT_SWITCHED, "");
 }
 
 // What the walker does now, as the guard sees it: the forward walk's speed and gait in *v, *gait.
@@ -101,29 +100,31 @@ DistanceGuard::Walk DistanceGuard::walk_kind(double* v, const char** gait) const
 
 bool DistanceGuard::forward_walk(double* v, const char** gait) const { return walk_kind(v, gait) == Walk::Forward; }
 
-void DistanceGuard::note(const char* what) {
-  logf(log_, LogLevel::Info, "%s", what);
-  if (host_ != nullptr) host_->mark(what);
+void DistanceGuard::did(uint8_t event, const char* why) {
+  kilo_rec_guard_t r = {};
+  r.event = event;
+  r.on = on_ ? 1 : 0;
+  r.zone = (uint8_t)zone_, r.action = (uint8_t)action_, r.seen = (uint8_t)range_.last();
+  r.close = range_.close_hold() ? 1 : 0;
+  r.range = range_.has() ? (int16_t)d_iround(range_.mm()) : (int16_t)-1;
+  r.raw = range_.raw();
+  r.blue = (int16_t)d_iround(blue_), r.red = (int16_t)d_iround(red_), r.floor_from = (int16_t)d_iround(sensed_.floor_mm);
+  r.speed = (int16_t)d_iround(v_);
+  logf(log_, LogLevel::Info, "guard %s: zone=%s mm=%d raw=%u seen=%s%s blue=%d red=%d floor_from=%d v=%d gait=%s action=%s %s",
+       on_ ? kilo_guard_event_name(event) : "off", zone_name(zone_), (int)r.range, (unsigned)r.raw, seen_name(range_.last()),
+       r.close ? " (holding: no echo after very close)" : "", (int)r.blue, (int)r.red, (int)r.floor_from, (int)r.speed,
+       gait_[0] ? gait_ : "-", action_name(action_), why);
+  if (host_ != nullptr) host_->guard_did(r, why, gait_);
 }
 
-// One compact line each time what the guard makes of it changes: the state and the reason (not the
+// Said each time what the guard makes of it changes: the state and the reason (not the
 // readings themselves, which change every sample).
 void DistanceGuard::decide(const char* state, const char* reason) {
   char key[sizeof decided_];
   format(key, sizeof key, "%s: %s", state, reason);
   if (str_eq(key, decided_)) return;
   format(decided_, sizeof decided_, "%s", key);
-  char line[192];
-  if (range_.has())
-    format(line, sizeof line, "guard decides: zone=%s mm=%d raw=%u seen=%s%s blue=%d floor_from=%d action=%s state=%s",
-           zone_name(zone_), d_iround(range_.mm()), (unsigned)range_.raw(), seen_name(range_.last()),
-           range_.close_hold() ? " (holding: no echo after very close)" : "", d_iround(blue_), d_iround(sensed_.floor_mm),
-           action_name(action_), key);
-  else
-    format(line, sizeof line, "guard decides: zone=%s mm=none raw=%u seen=%s blue=%d floor_from=%d action=%s state=%s",
-           zone_name(zone_), (unsigned)range_.raw(), seen_name(range_.last()), d_iround(blue_), d_iround(sensed_.floor_mm),
-           action_name(action_), key);
-  note(line);
+  did(KILO_GUARD_EVENT_DECIDED, key);
 }
 
 double DistanceGuard::ahead_mm() {
@@ -144,8 +145,6 @@ double DistanceGuard::ahead_mm() {
 void DistanceGuard::on_telemetry() {
   blue_ = walking_ ? blue_walk_ : range_.numbers().stand_blue_mm;
   red_ = walking_ ? range_.numbers().near_mm : range_.numbers().stand_red_mm;
-  const double v = v_;
-  const char* gait = gait_;
   double fv;
   const char* fg;
   const bool fwd = forward_walk(&fv, &fg);
@@ -161,15 +160,7 @@ void DistanceGuard::on_telemetry() {
     if (z == Zone::Green) blue_new_ = red_new_ = false;
     if (z == Zone::Blue) red_new_ = false;
     zone_ = z;
-    char line[128];
-    if (range_.has())
-      format(line, sizeof line, "guard zone=%s mm=%d raw=%u blue=%d red=%d v=%d gait=%s action=%s", zone_name(z),
-             d_iround(range_.mm()), (unsigned)range_.raw(), d_iround(blue_), d_iround(red_), d_iround(v), gait[0] ? gait : "-",
-             action_name(action_));
-    else
-      format(line, sizeof line, "guard zone=%s mm=none raw=%u blue=%d red=%d v=%d action=%s", zone_name(z),
-             (unsigned)range_.raw(), d_iround(blue_), d_iround(red_), d_iround(v), action_name(action_));
-    note(line);
+    did(KILO_GUARD_EVENT_ZONE, "");
   }
   uint64_t us = clock_.now_us();
   bool green = range_.ahead() == Zone::Green;  // the hold releases once the way is clear for walking forward
@@ -180,10 +171,7 @@ void DistanceGuard::on_telemetry() {
 void DistanceGuard::set_action(Action a, const char* why) {
   action_ = a;
   action_at_ = clock_.now_us();
-  char line[160];
-  format(line, sizeof line, "guard action=%s zone=%s mm=%d blue=%d v=%d gait=%s: %s", action_name(a), zone_name(zone_),
-         range_.has() ? d_iround(range_.mm()) : 0, d_iround(blue_), d_iround(v_), gait_[0] ? gait_ : "-", why);
-  note(line);
+  did(KILO_GUARD_EVENT_ACTED, why);
 }
 
 // The quick stop of whatever walk runs, then (Stopping) sit and the sitting variant.

@@ -250,8 +250,8 @@ bool Pop::build(const BodyModel& m, const PopGoal& goal, real start_pitch, real 
   gates_[1] = {2, tricks::kGateRollPast, (int16_t)round_i(kPopCatchDeg * 16),
                (uint16_t)round_i(m.servo_lag_ms + (real)m.link_ms), (uint8_t)kPopCatchWaitTicks};
   trick_ = {};
-  trick_.name = "pop";
-  trick_.design = tricks::move_design("pop");
+  trick_.name = kPopName;
+  trick_.design = tricks::move_design(kPopName);
   trick_.legacy = "";
   trick_.n_frames = kPopFrames;
   trick_.loop_start = 0;

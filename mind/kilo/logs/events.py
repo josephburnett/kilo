@@ -74,7 +74,7 @@ class PlayEvent:
     elapsed_ms: int | None = None
     expected_ticks: int | None = None
     stop_us: int | None = None    # stopped (the watch, or a stop asked): from here the keys are the way down
-    #                               (its PLAY_STOP, or an older run's "stop" MARK; none before those)
+    #                               (its PLAY_STOP)
     watch_stop_us: int | None = None  # the watch stopped it, here (its PLAY_STOP, or its "stopping" line)
     stop_cause: str | None = None  # WATCH, ASKED, REPLACED (a newer key's move: host.walk_format 7)
     stop_why: str = ""
@@ -96,10 +96,10 @@ def _verdict(p: dict[str, Any]) -> dict[str, Any] | None:
     if p["refused_by"]:
         d["refused_by"] = P.MoveCheck(p["refused_by"]).name
     if p["has_worst"]:
-        d.update(at_ms=p["worst_at_ms"], frame=p["worst_frame"],
-                 **{k: p[k] for k in ("worst_deg", "roll", "model_roll", "nose_up", "model_nose_up")})
+        d.update({k: p[k] for k in ("worst_deg", "roll", "model_roll", "nose_up", "model_nose_up") if p["worst_found"] or k == "worst_deg"},
+                 at_ms=p["worst_at_ms"], frame=p["worst_frame"])
     if p["predicted"]:
-        d.update(overload=bool(p["overload"]), joint=p["load_joint"] if p["load_joint"] >= 0 else None,
+        d.update(joint=p["load_joint"] if p["load_joint"] >= 0 else None,
                  load_frame=p["load_frame"] if p["load_frame"] >= 0 else None,
                  margin_mm=p["margin_mm"] if p["margin_mm"] > -3276.8 else None,
                  **{k: p[k] for k in ("load_kgcm", "over_s", "adapted")})
@@ -546,14 +546,15 @@ def sleeps(s: flight.Stream) -> list[tuple[int, bool]]:
 
 @dataclass
 class WatchSample:
-    """What the watch made of one reading of a play. Pairs: the roll, TELEMETRY's pitch (nose down +), deg."""
+    """What the watch made of one reading of a move. Pairs: the roll, TELEMETRY's pitch (nose down +), deg."""
     t_us: int
     tick: int            # the TELEMETRY's it judged
     at_ms: int           # the watch's clock (the play's, less holds)
     frame: int
     expected: tuple[float, float]
-    off: tuple[float, float]    # the reading less that (RESIDUAL), and how fast it changes, deg/s
-    rate: tuple[float, float]
+    off: tuple[float, float]    # the reading less that (RESIDUAL), how fast it changes (deg/s), and how much farther
+    rate: tuple[float, float]   # off he got while the board's correction acts
+    grown: tuple[float, float]
     ahead: tuple[float, float]  # past the attitudes the move passes through, after the projection
     room: tuple[float, float]
     takes: tuple[bool, bool]    # the board takes the error back that way
@@ -563,69 +564,33 @@ class WatchSample:
     action: str | None = None   # enum watch_action; None: a recording that does not say (WATCH)
     rule: str = "NONE"          # enum watch_rule, and the axis it is about
     axis: int = 0
+    predicted: tuple[bool, bool] = (True, True)  # the model says anything of that axis
+    move: str = "PLAY"          # enum watch_move
 
 
-@dataclass
-class Off:
-    """One RESIDUAL, with what its EXPECTED says of the moment: how far off the model he was, whatever moved him."""
-    t_us: int
-    tick: int
-    move: str            # enum watch_move: PLAY LANDING WAY_BACK WALK
-    frame: int
-    predicted: tuple[bool, bool]  # the model predicts that axis (a walk's roll it does not)
-    off: tuple[float, float]      # the roll, TELEMETRY's pitch: deg
-    rate: tuple[float, float]     # deg/s
-    grown: tuple[float, float]    # deg, while the board's correction acts
+def watch(s: flight.Stream, move: P.WatchMove | None = P.WatchMove.PLAY) -> list[WatchSample]:
+    """Each reading of such a move (None: whatever moved him) that the mind's watch compared (kernel/mind/record/
+    plays.h Watched); none in a recording before the typed records."""
+    return [WatchSample(w["t_us"], w["tick"], w["at_ms"], w["frame"], tuple(w["expected"]), tuple(w["off"]), tuple(w["rate"]),
+                        tuple(w["grown"]), tuple(w["ahead"]), tuple(w["room"]), tuple(map(bool, w["takes"])), bool(w["watched"]),
+                        bool(w["past"]), w["over"], P.WatchAction(w["action"]).name if w["action"] >= 0 else None,
+                        P.WatchRule(w["rule"]).name, w["axis"], tuple(map(bool, w["predicted"])), P.WatchMove(w["move"]).name)
+            for w in s.rec.watched(s._lo, s._hi) if move is None or w["move"] == move]
 
 
-def offs(s: flight.Stream) -> list[Off]:
-    """Every RESIDUAL, in time order; none before host.walk_format 10."""
-    out, e, t = [], None, 0
-    for r in s.typed:
-        if r.kind == R.EXPECTED:
-            e, t = r.rec, r.t_us
-        elif r.kind == R.RESIDUAL and e is not None and e.tick == r.rec.tick:
-            q = r.rec
-            out.append(Off(t, q.tick, P.WatchMove(e.move).name, e.frame,
-                           (bool(e.flags & P.ExpectedFlags.ROLL), bool(e.flags & P.ExpectedFlags.PITCH)),
-                           (q.roll / A16, q.pitch / A16), (q.rate_roll / A16, q.rate_pitch / A16),
-                           (q.grown_roll / A16, q.grown_pitch / A16)))
-    return out
-
-
-def watch(s: flight.Stream) -> list[WatchSample]:
-    """Each reading of a play the mind's watch compared (kernel/mind/record/plays.h Watched); none in a recording
-    before the typed records. Before RESIDUAL (WATCH) how far off he was is the TELEMETRY less what was expected."""
-    recorded = {(o.t_us, o.tick): o for o in offs(s)}
-    tel = [] if recorded else s.telemetry()
-    out: list[WatchSample] = []
-    n = 0
-    for w in s.rec.watched(s._lo, s._hi):
-        o = recorded.get((w["t_us"], w["tick"]))
-        while n < len(tel) and tel[n][0] <= w["t_us"]:
-            n += 1
-        m = next((m for _, m in reversed(tel[max(0, n - 5):n]) if m.tick == w["tick"]), None)
-        if o is not None:
-            off, rate = o.off, o.rate
-        elif m is not None:
-            off = (m.roll / A16 - w["expected"][0], m.pitch / A16 - w["expected"][1])
-            b = out[-1] if out else None
-            dt = (w["t_us"] - b.t_us) / 1e6 if b is not None and w["t_us"] - b.t_us < 200_000 else 0.0
-            rate = ((off[0] - b.off[0]) / dt, (off[1] - b.off[1]) / dt) if b is not None and dt > 0 else (0.0, 0.0)
-        else:
-            continue
-        out.append(WatchSample(w["t_us"], w["tick"], w["at_ms"], w["frame"], tuple(w["expected"]), off, rate,
-                               tuple(w["ahead"]), tuple(w["room"]), tuple(map(bool, w["takes"])), bool(w["watched"]),
-                               bool(w["past"]), w["over"], P.WatchAction(w["action"]).name if w["action"] >= 0 else None,
-                               P.WatchRule(w["rule"]).name, w["axis"]))
-    return out
+def tally(samples: list[WatchSample]) -> tuple[dict[str, Any], list[dict[str, Any]]]:
+    """The readings of a move put together, and each frame's (kernel/host/core/recording.h kr_tally)."""
+    return recording.tally(recording.watched_rows([
+        {"t_us": w.t_us, "frame": w.frame, "off": w.off, "watched": w.watched, "axis": w.axis,
+         "action": P.WatchAction[w.action or "NONE"]} for w in samples]))
 
 
 def watched_again(seen: Iterable[tuple[int, P.RecExpected, P.RecResidual, P.RecJudged]]) -> list[WatchSample]:
     """The same of the watch run again (kilo.logs.stages.watched)."""
     G = P.JudgedFlags
     return [WatchSample(t, e.tick, e.at_ms, e.frame, (e.roll / A16, e.pitch / A16), (r.roll / A16, r.pitch / A16),
-                        (r.rate_roll / A16, r.rate_pitch / A16), (j.ahead_roll / A16, j.ahead_pitch / A16),
-                        (j.room_roll / A16, j.room_pitch / A16), (bool(j.flags & G.TAKES_ROLL), bool(j.flags & G.TAKES_PITCH)),
+                        (r.rate_roll / A16, r.rate_pitch / A16), (r.grown_roll / A16, r.grown_pitch / A16),
+                        (j.ahead_roll / A16, j.ahead_pitch / A16), (j.room_roll / A16, j.room_pitch / A16),
+                        (bool(j.flags & G.TAKES_ROLL), bool(j.flags & G.TAKES_PITCH)),
                         bool(j.flags & G.WATCHED), bool(j.flags & G.PAST), j.over, P.WatchAction(j.action).name,
                         P.WatchRule(j.rule).name, j.axis) for t, e, r, j in seen]

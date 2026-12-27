@@ -23,7 +23,7 @@
 // steps sound about even. Neither on/off nor the volume is kept over a
 // reboot (the distance guard's switch is not either).
 //
-// Every sound started is a log line and a MARK in the flight recorder
+// Every sound started is a log line and a SOUND record in the flight recorder
 // ("sound play name=meow2 asked=meow why=key:B2 volume=70 ms=1020").
 #ifndef KILO_MIND_SOUND_PLAYER_H
 #define KILO_MIND_SOUND_PLAYER_H
@@ -46,10 +46,10 @@ constexpr uint32_t kQueue = 1;          // requests that wait while a sound play
 // The gain for a volume (Q16).
 uint32_t gain_q16(uint8_t volume);
 
-// Who hears of each sound started (the Mind: a MARK into the flight recorder).
+// Who hears of each sound started (the Mind: SOUND into the flight recorder).
 class SoundHost {
  public:
-  virtual void mark(const char* /*line*/) {}
+  virtual void sound_began(const kilo_rec_sound_t& /*s*/, const char* /*name*/, const char* /*asked*/, const char* /*why*/) {}
 
  protected:
   ~SoundHost() = default;

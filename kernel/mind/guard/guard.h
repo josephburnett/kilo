@@ -53,7 +53,7 @@
 // names the colour (eyes()); the Mind's eye language (signal/signal.h,
 // docs/keys-and-signals.md) sends it, blue and red over every other signal.
 // The log and the flight recorder: every zone change and action is a line
-// and a MARK ("guard zone=blue mm=287 ...", "guard action=stopping ..."),
+// and a GUARD record,
 // and every change of what the guard makes of it (the state Kilo is in and
 // why it acts or not) one compact line: "guard decides: zone=red mm=89
 // raw=91 seen=reading state=sitting: lean back" or "... state=lying: eyes
@@ -139,8 +139,8 @@ class GuardHost {
   virtual void notice() {}
   // RED while sitting: lean back. False if it could not.
   virtual bool flinch() { return false; }
-  // A MARK line into the flight recorder.
-  virtual void mark(const char* /*line*/) {}
+  // For the flight recorder (GUARD): why and the forward walk's gait ("": none) with it.
+  virtual void guard_did(const kilo_rec_guard_t& /*g*/, const char* /*why*/, const char* /*gait*/) {}
 
  protected:
   ~GuardHost() = default;
@@ -209,7 +209,7 @@ class DistanceGuard {
   bool react_still(uint64_t now, intent::State s);
   void decide(const char* state, const char* reason);
   void set_action(Action a, const char* why);
-  void note(const char* what);
+  void did(uint8_t event, const char* why);  // enum guard_event
   void eyes_step();
 
   SerialLink& link_;

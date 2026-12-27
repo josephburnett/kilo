@@ -14,8 +14,14 @@ const char* posture_word(uint8_t posture) {
 }
 }  // namespace
 
-void Intent::mark(const char* line) {
-  if (host_ != nullptr) host_->intent_mark(line);
+void Intent::did(uint8_t event, const char* why, uint32_t took_ms) {
+  if (host_ == nullptr) return;
+  host_->intent_did({event, (uint8_t)goal_, (uint8_t)est_.state(), (uint8_t)steps_, (uint8_t)fails_, took_ms}, why);
+}
+
+void Intent::step_did(bool ended, State state, uint32_t play, const char* move) {
+  if (host_ == nullptr) return;
+  host_->intent_step({(uint8_t)(ended ? 1 : 0), (uint8_t)steps_, (uint8_t)state, (uint8_t)to_, play}, move);
 }
 
 // The move about to play, against what each joint reaches (the joint limits and the end of each servo's
@@ -30,10 +36,8 @@ void Intent::travel_check() {
   int id = tricks::kCanonical[c.k], reach10 = planner::round_i(c.reached * 10);
   logf(log_, LogLevel::Info, "intent: the move %s asks joint %d for %d deg in frame %d: it reaches %d tenths", move_->name,
        id, planner::round_i(c.asked), c.frame, reach10);
-  char l[120];
-  format(l, sizeof l, "intent travel move=%s frame=%d joint=%d asked=%d reaches_x10=%d", move_->name, c.frame, id,
-         planner::round_i(c.asked), reach10);
-  mark(l);
+  if (host_ != nullptr)
+    host_->travel_cut({(uint8_t)c.frame, (uint8_t)id, (int16_t)planner::round_i(c.asked), (int16_t)reach10}, move_->name);
 }
 
 void Intent::enter(Phase p, uint64_t now) {
@@ -78,10 +82,7 @@ bool Intent::be(State goal, int8_t balance, const char* who, const char** why, p
   }
   // (a new goal while a step runs: the step ends, then Check goes on toward the new goal)
   logf(log_, LogLevel::Info, "intent: be %s (%s; he is %s)", state_name(goal), who_, state_name(est_.state()));
-  char l[96];
-  format(l, sizeof l, "intent goal=%s who=%s state=%s", state_name(goal), who_[0] != 0 ? who_ : "-",
-         state_name(est_.state()));
-  mark(l);
+  did(KILO_INTENT_EVENT_ASKED, who_);
   return true;
 }
 
@@ -93,9 +94,7 @@ void Intent::cancel(const char* why, uint8_t reason) {
   format(ended_buf_, sizeof ended_buf_, "dropped: %s", why);
   ended_ = ended_buf_;
   reached_ = false;
-  char l[96];
-  format(l, sizeof l, "intent end=cancelled goal=%s why=%s", state_name(goal_), why);
-  mark(l);
+  did(KILO_INTENT_EVENT_CANCELLED, why, (uint32_t)((clock_.now_us() - asked_at_) / 1000u));
   phase_ = Phase::Idle;
   req_.release_posture(reason, why);
 }
@@ -115,10 +114,7 @@ void Intent::finish(bool reached, const char* why) {
     logf(log_, LogLevel::Warn, "intent: %s given up: %s (%d step%s, %d failed, %u ms)", state_name(goal_), why, steps_,
          steps_ == 1 ? "" : "s", fails_, ms);
   }
-  char l[120];
-  format(l, sizeof l, "intent end=%s goal=%s steps=%d failed=%d ms=%u why=%s", reached ? "reached" : "gave_up",
-         state_name(goal_), steps_, fails_, ms, why);
-  mark(l);
+  did(reached ? KILO_INTENT_EVENT_REACHED : KILO_INTENT_EVENT_GAVE_UP, why, ms);
   phase_ = Phase::Idle;
   req_.release_posture(reached ? KILO_KEY_REASON_NONE : KILO_KEY_REASON_OTHER, reached ? "" : ended_buf_);
 }
@@ -151,9 +147,7 @@ void Intent::body_posture(State to, uint64_t now, request::Check check, const ch
   bool ok = latch(posture, to == goal_ && balance_, check);
   logf(log_, ok ? LogLevel::Info : LogLevel::Warn, "intent: step %d: the body's own change to %s (%s)%s", steps_,
        posture_word(posture), why, ok ? "" : ": REFUSED by the link");
-  char l[96];
-  format(l, sizeof l, "intent step=%d kind=posture to=%s from=%s", steps_, state_name(to), state_name(from_));
-  mark(l);
+  step_did(false, from_, 0, "");
   enter(Phase::Posture, now);
 }
 
@@ -179,7 +173,7 @@ void Intent::start_step(const Step& e, State st, uint64_t now) {
       }
       // the battery for this try (a move's battery, as every key's trick)
       char why[96] = "";
-      if (host_ != nullptr && !host_->battery_allows("pop", why, sizeof why)) {
+      if (host_ != nullptr && !host_->battery_allows(engine::kPopName, why, sizeof why)) {
         n_.battery_refused++;
         logf(log_, LogLevel::Warn, "intent: the get-up refused: %s; he stays as he lies", why);
         finish(false, "the battery is too low for the get-up");
@@ -272,11 +266,10 @@ void Intent::pop_tried(const tricks::PlayResult& r) {
   logf(log_, LogLevel::Info, "intent: get-up try %d over his %s side: %d deg to go at the start, %d at best; catch %s +%u ms",
        rightings_, mirror_ ? "left" : "right", from, best, tricks::gate_how_name(r.gate_how[1]),
        (unsigned)r.gate_wait_ms[1]);
-  char l[120];
-  format(l, sizeof l, "intent pop try=%d side=%s windup=%d from=%d best=%d still=%s catch=%s catch_ms=%u", rightings_,
-         mirror_ ? "left" : "right", planner::round_i(pop_goal_.windup * 100), from, best,
-         tricks::gate_how_name(r.gate_how[0]), tricks::gate_how_name(r.gate_how[1]), (unsigned)r.gate_wait_ms[1]);
-  mark(l);
+  if (host_ != nullptr)
+    host_->get_up_tried({0, (uint8_t)rightings_, (uint8_t)(mirror_ ? 1 : 0), 0, (uint8_t)planner::round_i(pop_goal_.windup * 100),
+                         (int16_t)from, (int16_t)best, r.gate_wait_ms[1]},
+                        tricks::gate_how_name(r.gate_how[0]), tricks::gate_how_name(r.gate_how[1]));
 }
 
 // A try's outcome: he is up when the estimate no longer says he lies.
@@ -285,10 +278,8 @@ void Intent::pop_judged(State st) {
   const bool up = !fallen(st) && st != State::Moving && st != State::Unknown;
   logf(log_, LogLevel::Info, "intent: get-up try %d over his %s side: %s (he is %s)", rightings_,
        mirror_ ? "left" : "right", up ? "up" : "not up", state_name(st));
-  char l[96];
-  format(l, sizeof l, "intent pop result=%s side=%s try=%d", up ? "up" : "down", mirror_ ? "left" : "right",
-         rightings_);
-  mark(l);
+  if (host_ != nullptr)
+    host_->get_up_tried({1, (uint8_t)rightings_, (uint8_t)(mirror_ ? 1 : 0), (uint8_t)(up ? 1 : 0), 0, 0, 0, 0}, "", "");
 }
 
 void Intent::decide(State st, uint64_t now) {
@@ -391,10 +382,7 @@ void Intent::poll() {
                "its worst, %d all at once)",
                steps_, state_name(from_), state_name(to_), posture_.plan_text(), planner::round_i(tempo_ * 100),
                (int)planner::round_i(posture_.margin()), (int)planner::round_i(posture_.direct_margin()));
-        char l[120];
-        format(l, sizeof l, "intent step=%d kind=move move=%s from=%s to=%s play=%u", steps_, move_->name,
-               state_name(from_), state_name(to_), (unsigned)play_);
-        mark(l);
+        step_did(false, from_, play_, move_->name);
         travel_check();
         return;
       }
@@ -429,9 +417,7 @@ void Intent::poll() {
         logf(log_, LogLevel::Warn, "intent: step %d meant to end %s; he is %s", steps_, state_name(to_),
              state_name(st));
       }
-      char l[96];
-      format(l, sizeof l, "intent step=%d ended=%s meant=%s", steps_, state_name(st), state_name(to_));
-      mark(l);
+      step_did(true, st, 0, "");
       if (pop_judge_) pop_judged(st);
       if (st == State::Moving) {  // never settled: nothing to plan from
         give_up(st, "he did not come to rest");

@@ -7,6 +7,7 @@
 #include <algorithm>
 #include <map>
 #include "proto/kilo_names.h"
+#include "watch/stages.h"
 
 namespace kilo {
 namespace recording {
@@ -93,31 +94,29 @@ std::vector<Mark> marks(const Recording& r, int64_t lo, int64_t hi) {
 constexpr int64_t kNearUs = 50000;  // an older recorder wrote a run's trick MARK just after the player's line
 constexpr int64_t kEndMarkUs = 1000;
 
-kilo_rec_play_verdict_t verdict_of(const MarkLine& m) {
+Verdict verdict_of(const MarkLine& m) {
   auto num = [&](string_view key, int32_t none = 0) { return number(m.get(key), none); };
   auto tenths = [&](string_view key) { return a16(num(key) / 10.0); };
-  kilo_rec_play_verdict_t v{};
+  Verdict v;
   v.off_balance = m.get("off_balance") == "1";
   v.refused = m.get("refused") == "1";
-  v.reached = (uint8_t)num("reached", 0xFF);
+  v.reached = (int16_t)num("reached", -1);
   if (m.has("worst")) {
-    v.has_worst = 1;
+    v.has_worst = v.found = true;
     v.worst = tenths("worst");
     v.worst_at_ms = (uint32_t)num("at_ms");
     v.worst_frame = (uint8_t)num("frame");
-    v.roll = tenths("roll");
-    v.model_roll = tenths("model_roll");
-    v.nose_up = tenths("nose_up");
-    v.model_nose_up = tenths("model_nose_up");
+    v.measured[0] = tenths("roll"), v.model[0] = tenths("model_roll");
+    v.measured[1] = (int16_t)-tenths("nose_up"), v.model[1] = (int16_t)-tenths("model_nose_up");
+    v.worst_axis = abs(watch::wrap_a16(v.measured[0] - v.model[0])) >= abs(watch::wrap_a16(v.measured[1] - v.model[1])) ? 0 : 1;
   }
   if (m.has("load")) {
-    v.predicted = 1;
+    v.loaded = true;
     v.load = (uint16_t)num("load");
     v.over = (uint16_t)num("over");
-    v.overload = m.get("overload") == "1";
     v.adapted = (uint8_t)num("adapted");
     v.load_joint = (int8_t)num("joint", -1);
-    v.load_frame = (uint8_t)num("load_frame", 0xFF);
+    v.load_frame = (int16_t)num("load_frame", -1);
     v.margin = (int16_t)num("margin", INT16_MIN);
   }
   return v;
@@ -218,18 +217,18 @@ void by_begin(std::vector<Play>* out) {
 // frame it had reached (the one its landing left, by the names in its path MARK).
 void fill_frames(const std::vector<Line>& in, const std::vector<Mark>& ms, std::vector<Play>* out) {
   for (Play& p : *out) {
-    if (p.play_us == kNoTime || (p.has_verdict && p.verdict.reached != 0xFF && p.verdict.load_frame != 0xFF)) continue;
+    if (p.play_us == kNoTime || (p.has_verdict && p.verdict.reached >= 0 && p.verdict.load_frame >= 0)) continue;
     const int64_t end = p.end_us != kNoTime ? p.end_us : INT64_MAX;
     string_view names;
     for (const Mark& m : ms)
       if (names.empty() && m.t_us >= p.begin_us && m.t_us <= end && m.m.word == "path") names = m.m.get("names");
-    bool load = p.verdict.load_frame != 0xFF, landed = p.verdict.reached != 0xFF;
+    bool load = p.verdict.load_frame >= 0, landed = p.verdict.reached >= 0;
     for (const Line& g : in) {
       if (g.t_us < p.begin_us || g.t_us > end) continue;
       string_view s = g.text, frame, skip;
       uint32_t n;
       if (!load && take_to(&s, "servo load: ", &skip) && take_to(&s, ", frame ", &skip) && take(&s, &n) && starts(s, ")"))
-        p.verdict.load_frame = (uint8_t)n, load = true;
+        p.verdict.load_frame = (int16_t)n, load = true;
       s = g.text;
       if (landed || !take_to(&s, "landing: from ", &skip) || !take_to(&s, " the planned way down", &frame)) continue;
       landed = true;
@@ -246,6 +245,47 @@ void fill_frames(const std::vector<Line>& in, const std::vector<Mark>& ms, std::
 }
 
 }  // namespace
+
+std::vector<PathFrame> paths(const Recording& r, int64_t lo, int64_t hi) {
+  std::vector<PathFrame> out;
+  double own_band = 0, band = 0;
+  const auto each = [&](const Mark& m, string_view key, auto put) {
+    string_view s = m.m.get(key), one;
+    for (size_t k = 0; !s.empty(); k++) {
+      if (!take_to(&s, ",", &one)) one = s, s = {};
+      while (out.size() <= k) {
+        PathFrame f{};
+        f.t_us = m.t_us, f.frame = (int32_t)out.size();
+        out.push_back(f);
+      }
+      put(&out[k], number(one, 0) / 10.0);
+    }
+  };
+  for (const Mark& m : marks(r, lo, hi)) {
+    if (m.m.word == "path") {
+      each(m, "predicted", [](PathFrame* f, double v) { f->own = 1, f->nose_up = v; });
+      each(m, "roll", [](PathFrame* f, double v) { f->own_roll = v; });
+      if (m.m.has("band")) own_band = number(m.m.get("band"), 0) / 10.0;
+    } else if (m.m.word == "model" && !m.m.has("l1_mm") && !m.m.has("com_x")) {
+      each(m, "pitch", [](PathFrame* f, double v) { f->modelled = 1, f->pitch = v; });
+      each(m, "roll", [](PathFrame* f, double v) { f->roll = v; });
+      each(m, "wide", [](PathFrame* f, double v) { f->wide = v; });
+      if (m.m.has("band")) band = number(m.m.get("band"), 0) / 10.0;
+      string_view s = m.m.get("knot"), one;
+      while (!s.empty()) {
+        if (!take_to(&s, ",", &one)) one = s, s = {};
+        int f, u, p, q;
+        if (sscanf(string(one).c_str(), "%d:%d:%d:%d", &f, &u, &p, &q) != 4 || f < 0 || (size_t)f >= out.size()) continue;
+        out[(size_t)f].bent = 1, out[(size_t)f].knot_u = u / 1000.0, out[(size_t)f].knot_pitch = p / 10.0, out[(size_t)f].knot_roll = q / 10.0;
+      }
+      for (PathFrame& f : out) f.modelled |= m.m.has("knot") ? 2 : 0;  // (2: it says which moves bend)
+    }
+  }
+  for (PathFrame& f : out) f.own_band = own_band, f.band = band;
+  return out;
+}
+
+bool old_get_up(string_view trick) { return has(trick, "righting"); }
 
 int guard_sagged(string_view why) {
   if (has(why, "short of")) return 1;
@@ -276,19 +316,6 @@ int64_t start_by_log(const Recording& r, const Recording& log) {
   if (later.empty()) return -1;
   std::nth_element(later.begin(), later.begin() + (long)later.size() / 2, later.end());
   return later[later.size() / 2];
-}
-
-bool restart_asked(const Recording& r) {
-  constexpr size_t kLast = 40;
-  std::vector<Line> ls = lines(r, INT64_MIN, INT64_MAX);
-  for (size_t k = ls.size() > kLast ? ls.size() - kLast : 0; k < ls.size(); k++) {
-    const string low = lower(ls[k].text);
-    const size_t update = low.find("update");
-    if (has(low, "asked for a reboot") || starts(low, "rebooting (") ||
-        (update != kNone && (low.find("done", update) != kNone || low.find("reboot", update) != kNone)))
-      return true;
-  }
-  return false;
 }
 
 std::vector<Play> plays_from_text(const Recording& r, int64_t lo, int64_t hi) {
@@ -594,42 +621,336 @@ bool stats_line(const Line& g, kilo_stats_t* v) {
   return true;
 }
 
+// ---- the MARKs of runs, and of what the mind did ------------------------------------------------------------
+// Each word stood for a record: its keys, and the record's fields they became.
+struct Key {
+  enum As : uint8_t { Number, Hex, Raw, Text };  // Raw: in the record's own steps; Text: one of its strings, in their order
+  const char* key;
+  const char* field = "";
+  As as = Number;
+  const char* (*names)(unsigned) = nullptr;  // an enum's value, by its name
+};
+struct Word {
+  const char* word;
+  const char* tells;  // the key that tells it from another line of the same word
+  uint8_t kind;
+  std::initializer_list<Key> keys;
+};
+using U8 = std::initializer_list<Key>;
+const U8 kGoal = {{"pattern", "", Key::Text}, {"dir", "direction", Key::Number, kilo_walk_direction_name}, {"balance", "balance"},
+                  {"speed_asked", "speed_asked"}, {"steer", "steer"}};
+const U8 kTiming = {{"pattern", "", Key::Text}, {"pending", "", Key::Text}, {"tick", "tick"}, {"stopping", "stopping"},
+                    {"dir", "direction", Key::Number, kilo_walk_direction_name}, {"swing_ticks", "swing_ticks"}, {"steer", "steer"},
+                    {"speed", "speed"}, {"speed_set", "speed_set"}, {"stride_mm", "stride"}, {"period_ms", "period"},
+                    {"stance_ms", "stance"}, {"cadence", "cadence"}};
+// (in a recording without the typed records alone: the plays of those are plays_from_text's, their builds in no other line)
+const Word kTrick = {"trick", "id", KILO_WALK_RECORD_PLAY_BEGIN,
+                     {{"trick", "", Key::Text}, {"tid", "tid"}, {"frames", "frames"}, {"speed", "speed", Key::Raw}, {"mirror", "mirror"},
+                      {"crc", "crc", Key::Hex}, {"design", "design"}, {"by", "by", Key::Number, kilo_play_by_name},
+                      {"mode", "mode", Key::Number, kilo_mode_name}, {"battery_mv", "battery_mv"},
+                      {"mind_build", "mind_build", Key::Hex}, {"body_build", "body_build", Key::Hex}}};
+const Word kWords[] = {
+    {"walk", "", KILO_WALK_RECORD_WALK_BEGIN,
+     {{"epoch", "epoch"}, {"battery_mv", "battery_mv"}, {"mind_build", "mind_build", Key::Hex}, {"body_build", "body_build", Key::Hex},
+      {"proto", "proto"}, {"servo_lag_ms", "servo_lag"}, {"servo_tau_ms", "servo_tau"}}},
+    {"setup", "", KILO_WALK_RECORD_WALK_GOAL, kGoal},
+    {"change", "", KILO_WALK_RECORD_WALK_GOAL, kGoal},
+    {"queued", "", KILO_WALK_RECORD_WALK_GOAL, kGoal},
+    {"stream", "", KILO_WALK_RECORD_WALK_TIMING, kTiming},
+    {"timing", "", KILO_WALK_RECORD_WALK_TIMING, kTiming},
+    {"stop", "tick", KILO_WALK_RECORD_WALK_STOP, {{"tick", "tick"}, {"quick", "quick"}, {"replanned", "replanned"}}},
+    {"odometry", "", KILO_WALK_RECORD_WALK_ODOMETRY,
+     {{"tick", "tick"}, {"ticks", "ticks"}, {"pushed_mm", "pushed"}, {"ground_frac", "ground_frac"}, {"travel_mm", "travel"},
+      {"x_mm", "x"}, {"y_mm", "y"}}},
+    {"error", "", KILO_WALK_RECORD_WALK_ERROR,
+     {{"samples", "samples"}, {"offset_pitch_deg", "offset_pitch"}, {"offset_roll_deg", "offset_roll"}, {"lag_ms", "lag"},
+      {"lag_quality", "lag_quality"}, {"spike_deg", "spike"}, {"corr_pitch_deg", "corr_pitch"}, {"corr_roll_deg", "corr_roll"}}},
+    {"heading", "", KILO_WALK_RECORD_WALK_HEADING,
+     {{"gait", "", Key::Text}, {"offset_known", "offset_known"}, {"at_bound", "at_bound"}, {"turned_deg", "turned"},
+      {"held_s", "held"}, {"settled_dps", "settled_rate"}, {"plan_dps", "plan_rate"}, {"trim", "trim"}, {"own_dps", "own_rate"},
+      {"gyro_offset_dps", "gyro_offset"}}},
+    {"end", "ok", KILO_WALK_RECORD_WALK_END,
+     {{"reason", "", Key::Text}, {"ok", "ok"}, {"streamed", "streamed"}, {"tick", "tick"}, {"sent", "sent"}, {"skipped", "skipped"},
+      {"underruns", "underruns"}, {"max_behind", "max_behind"}, {"dropped_rx", "dropped_rx"}, {"holds", "holds"},
+      {"catches", "catches"}, {"waits", "waits"}, {"min_margin_mm", "min_margin"}, {"clock_resets", "clock_resets"}}},
+    {"measure", "", KILO_WALK_RECORD_MEASURE_BEGIN,
+     {{"script", "script"}, {"tick0", "tick0"}, {"steps", "steps"}, {"max_ticks", "max_ticks"}, {"home_z", "home_z"},
+      {"lift_mm", "lift"}, {"ticks_per_mm", "ticks_per_mm"}, {"battery_mv", "battery_mv"}, {"mind_build", "mind_build", Key::Hex},
+      {"body_build", "body_build", Key::Hex}, {"com_x", "com_x"}, {"com_y", "com_y"}, {"com_z", "com_z"}, {"mass_g", "mass"},
+      {"lag_ms", "servo_lag"}, {"tau_ms", "servo_tau"}}},
+    {"step", "exp", KILO_WALK_RECORD_MEASURE_STEP, {{"exp", "", Key::Text}, {"phase", "", Key::Text}, {"i", "step"}, {"t", "at"}, {"tick", "tick"}}},
+    {"base", "exp", KILO_WALK_RECORD_MEASURE_BASE,
+     {{"exp", "", Key::Text}, {"settle_p", "settle_pitch"}, {"settle_r", "settle_roll"}, {"lifted_p", "lifted_pitch"},
+      {"lifted_r", "lifted_roll"}, {"n", "readings"}}},
+    {"tip", "exp", KILO_WALK_RECORD_MEASURE_TIP,
+     {{"exp", "", Key::Text}, {"phase", "", Key::Text}, {"how", "", Key::Text}, {"seen", "at"}, {"x", "x"}, {"rise", "rise"}}},
+    {"end", "tips", KILO_WALK_RECORD_MEASURE_END,
+     {{"why", "", Key::Text}, {"reason", "reason", Key::Number, kilo_measure_end_name}, {"ticks", "ticks"}, {"sent", "sent"},
+      {"late", "late"}, {"tips", "tips"}, {"battery_mv", "battery_mv"}}},
+    {"sound", "name", KILO_WALK_RECORD_SOUND,
+     {{"name", "", Key::Text}, {"asked", "", Key::Text}, {"why", "", Key::Text}, {"volume", "volume"}, {"ms", "length"}}},
+    {"guard", "zone", KILO_WALK_RECORD_GUARD,
+     {{"why", "", Key::Text}, {"gait", "", Key::Text}, {"zone", "zone", Key::Number, kilo_guard_zone_name},
+      {"action", "action", Key::Number, kilo_guard_action_name}, {"mm", "range"}, {"raw", "raw"}, {"blue", "blue"}, {"red", "red"},
+      {"floor_from", "floor_from"}, {"v", "speed"}}},
+    {"intent", "goal", KILO_WALK_RECORD_INTENT,
+     {{"why", "", Key::Text}, {"goal", "goal", Key::Number, kilo_estimate_state_name},
+      {"state", "state", Key::Number, kilo_estimate_state_name}, {"steps", "steps"}, {"failed", "failed"}, {"ms", "took"}}},
+    {"intent", "step", KILO_WALK_RECORD_INTENT_STEP,
+     {{"move", "", Key::Text}, {"step", "step"}, {"from", "state", Key::Number, kilo_estimate_state_name},
+      {"ended", "state", Key::Number, kilo_estimate_state_name}, {"to", "to", Key::Number, kilo_estimate_state_name},
+      {"meant", "to", Key::Number, kilo_estimate_state_name}, {"play", "play"}}},
+    {"intent", "try", KILO_WALK_RECORD_GET_UP,
+     {{"still", "", Key::Text}, {"catch", "", Key::Text}, {"try", "try_n"}, {"windup", "windup"}, {"from", "start"},
+      {"best", "best"}, {"catch_ms", "catch_wait"}}},
+    {"intent", "joint", KILO_WALK_RECORD_TRAVEL,
+     {{"move", "", Key::Text}, {"frame", "frame"}, {"joint", "joint"}, {"asked", "asked"}, {"reaches_x10", "reached", Key::Raw}}},
+};
+
+// A record's fields by name, as the spec lays them out.
+struct Fields {
+  const LayoutRow* l;
+  uint8_t b[128] = {};
+  explicit Fields(uint8_t kind) : l(layout_of(kind)) {}
+  void raw(const char* name, double v) {
+    for (int k = 0; k < l->n; k++) {
+      const FieldRow& f = l->fields[k];
+      if (strcmp(f.name, name) != 0) continue;
+      const int64_t n = llround(v);
+      memcpy(b + f.at, &n, f.type == 'b' || f.type == 'B' ? 1 : f.type == 'h' || f.type == 'H' ? 2 : 4);
+    }
+  }
+  void set(const char* name, double v) {
+    for (int k = 0; k < l->n; k++)
+      if (strcmp(l->fields[k].name, name) == 0) raw(name, v / l->fields[k].factor);
+  }
+};
+
+void put_word(Recording* r, int64_t t_us, uint32_t run, const Word& w, const MarkLine& m) {
+  Fields f(w.kind);
+  std::vector<string_view> texts;
+  f.raw("run", run);
+  if (w.kind == KILO_WALK_RECORD_WALK_GOAL) {
+    f.raw("step", m.word == "setup" ? KILO_WALK_GOAL_STEP_SETUP : m.word == "change" ? KILO_WALK_GOAL_STEP_CHANGE : KILO_WALK_GOAL_STEP_QUEUED);
+    f.raw("speed_asked", -1);
+  } else if (w.kind == KILO_WALK_RECORD_WALK_TIMING) {
+    f.raw("begins", m.word == "stream");
+  } else if (w.kind == KILO_WALK_RECORD_WALK_ERROR) {
+    f.raw("has_lag", m.has("lag_ms"));
+  } else if (w.kind == KILO_WALK_RECORD_WALK_HEADING) {
+    f.raw("turning", m.get("motion") == "turning"), f.raw("settled", m.has("settled_dps") && m.has("plan_dps"));
+  } else if (w.kind == KILO_WALK_RECORD_WALK_END) {
+    f.raw("min_margin", INT16_MIN);
+  } else if (w.kind == KILO_WALK_RECORD_WALK_BEGIN) {
+    f.raw("epoch", -1);
+  } else if (w.kind == KILO_WALK_RECORD_PLAY_BEGIN) {
+    f.raw("by", KILO_PLAY_BY_OTHER), f.raw("mode", 0xFF);
+  } else if (w.kind == KILO_WALK_RECORD_MEASURE_END) {
+    f.raw("streamed", 1);
+  } else if (w.kind == KILO_WALK_RECORD_GUARD) {
+    f.raw("on", 1), f.raw("range", -1);
+  } else if (w.kind == KILO_WALK_RECORD_INTENT_STEP) {
+    f.raw("ended", m.has("ended"));
+  } else if (w.kind == KILO_WALK_RECORD_GET_UP) {
+    f.raw("judged", m.has("result")), f.raw("up", m.get("result") == "up"), f.raw("left", m.get("side") == "left");
+  }
+  for (const Key& k : w.keys) {
+    const string v(m.get(k.key));
+    char* e;
+    if (k.as == Key::Text) {
+      texts.push_back(m.get(k.key));
+    } else if (k.as == Key::Hex) {
+      f.raw(k.field, (double)strtoul(v.c_str(), nullptr, 16));
+    } else if (k.names != nullptr) {
+      if (m.has(k.key)) f.raw(k.field, named(k.names, v, 0));
+    } else if (const double n = strtod(v.c_str(), &e); e != v.c_str() && *e == 0 && isfinite(n)) {
+      k.as == Key::Raw ? f.raw(k.field, n) : f.set(k.field, n);
+    }
+  }
+  string joined;
+  for (size_t k = 0; k < texts.size(); k++) joined += (k ? string(1, 0) : string()) + string(texts[k]);
+  r->make(t_us, w.kind, f.b, f.l->size, {joined});
+}
+
+// "intent pop try=1 ..", "sound play name=..", "guard decides: zone=.. .. state=why": a word or two before the keys, and
+// the reason after its colon or at "state=" or "who=".
+string plain(string_view text) {
+  string s(text);
+  if (starts(s, "guard zone=") || starts(s, "guard decides: ") || starts(s, "guard action=")) {
+    size_t why = s.find(" state=");
+    if (starts(s, "guard decides: ")) s.replace(0, 15, "guard "), why = s.find(" state=");
+    if (why != kNone) s.replace(why, 7, " why=");
+    else if (starts(s, "guard action=") && (why = s.find(": ")) != kNone) s.replace(why, 2, " why=");
+    return s;
+  }
+  const size_t eq = s.find('='), from = s.rfind(' ', eq);
+  if (eq != kNone && from != kNone && (starts(s, "sound ") || starts(s, "intent "))) s.erase(s.find(' '), from - s.find(' '));
+  if (starts(s, "intent goal=") && (s.find(" who=") != kNone)) {
+    const size_t who = s.find(" who="), end = s.find(" state=", who);
+    if (end != kNone) s = s.substr(0, who) + s.substr(end) + " why=" + s.substr(who + 5, end - who - 5);
+  }
+  return s;
+}
+
+// The records the runs' MARKs, and the mind's lines of what it did, stand for.
+void words(Recording* r, const std::vector<std::pair<int64_t, string>>& marks, bool any_marks) {
+  struct Frames {  // one play's
+    uint32_t run;
+    string dur, hold, loop, names;
+    int64_t t_us = kNoTime, play_us = kNoTime;
+    int32_t tick = 0, speed = 64;
+  };
+  std::vector<Frames> frames;
+  std::map<uint32_t, string> with;  // a run's fields told on lines of their own: the walk's result, the model's
+  std::vector<Run> begun;
+  for (const Run& x : runs(*r))
+    if (x.begin_us != kNoTime) begun.push_back(x);
+  std::sort(begun.begin(), begun.end(), [](const Run& a, const Run& b) { return a.begin_us < b.begin_us; });
+  size_t b = 0;
+  uint32_t run = 0;
+  struct Waits {
+    int64_t t_us;
+    uint32_t run;
+    string text;
+  };
+  std::vector<Waits> begins;  // (the model's numbers follow them)
+  const auto add = [&](int64_t t, uint32_t in, const string& text) {
+    const MarkLine m = parse_mark(text);
+    for (const Word& w : kWords)
+      if (m.word == w.word && (w.tells[0] == 0 || m.has(w.tells))) {
+        put_word(r, t, in, w, m);
+        return;
+      }
+  };
+  // A play's own, its run's or none (the alive layer's small moves, between the runs).
+  const auto play = [&](int64_t t) -> Frames& {
+    const bool over = b > 0 && begun[b - 1].id == run && begun[b - 1].end_us != kNoTime && t > begun[b - 1].end_us;
+    const uint32_t in = over ? 0 : run;
+    if (frames.empty() || frames.back().run != in || frames.back().play_us != kNoTime) frames.push_back({in, {}, {}, {}, {}});
+    return frames.back();
+  };
+  for (const auto& [t, text] : marks) {
+    for (; b < begun.size() && begun[b].begin_us <= t; b++) run = begun[b].id;
+    const MarkLine m = parse_mark(text);
+    const string_view word = m.word;
+    if ((word == "walk" || word == "trick" || word == "measure") && m.has("id")) run = (uint32_t)number(m.get("id"), 0);
+    if (!any_marks && word != "sound" && word != "guard" && word != "intent" && word != "signal") continue;
+    if (word == "walk" || word == "measure") {
+      begins.push_back({t, run, text});
+    } else if (word == "model" || word == "result") {
+      if (word == "result" || m.has("servo_lag_ms") || m.has("com_x")) with[run] += text.substr(word.size());
+    } else if (word == "frames" || word == "path") {
+      Frames& f = play(t);
+      if (f.t_us == kNoTime) f.t_us = t;
+      for (auto [key, to] : {std::pair{"dur", &f.dur}, {"hold", &f.hold}, {"loop", &f.loop}, {"names", &f.names}})
+        if (m.has(key)) *to = m.get(key);
+    } else if (word == "play") {
+      Frames& f = play(t);
+      f.play_us = t, f.tick = number(m.get("tick"), 0), f.speed = number(m.get("speed"), 64);
+    } else if (word == "end" && m.has("ok")) {
+      add(t, run, "end" + with[run] + text.substr(3));
+    } else if (word == "signal") {
+      const string_view rest = string_view(text).substr(7);
+      const kilo_rec_signal_t s{};
+      put(r, t, KILO_WALK_RECORD_SIGNAL, s, {rest.substr(0, rest.find(' ')), m.get("why")});
+    } else if (text == "guard on" || text == "guard off") {
+      kilo_rec_guard_t g{};
+      g.event = KILO_GUARD_EVENT_SWITCHED, g.on = text == "guard on", g.range = -1;
+      put(r, t, KILO_WALK_RECORD_GUARD, g);
+    } else {
+      const uint32_t at = (uint32_t)r->items().size();
+      add(t, run, plain(text));
+      if (r->items().size() == at) continue;
+      if (word == "guard") r->raw(at)[0] = starts(text, "guard zone") ? KILO_GUARD_EVENT_ZONE : starts(text, "guard decides") ? KILO_GUARD_EVENT_DECIDED : KILO_GUARD_EVENT_ACTED;
+      if (starts(text, "intent end="))
+        r->raw(at)[0] = starts(text, "intent end=reached") ? KILO_INTENT_EVENT_REACHED
+                         : starts(text, "intent end=cancelled") ? KILO_INTENT_EVENT_CANCELLED : KILO_INTENT_EVENT_GAVE_UP;
+    }
+  }
+  for (const Waits& w : begins) add(w.t_us, w.run, w.text + with[w.run]);
+  for (const Frames& f : frames) {
+    const auto list = [](string_view s) {
+      std::vector<string> out;
+      for (string_view one; !s.empty(); out.push_back(string(one)))
+        if (!take_to(&s, ",", &one)) one = s, s = {};
+      return out;
+    };
+    const auto dur = list(f.dur), hold = list(f.hold), loop = list(f.loop);
+    auto names = list(f.names);
+    if (names.size() == 1 && dur.size() > 1) names.clear();  // (names with spaces in them: the line lost the rest)
+    for (size_t k = 0; k < dur.size(); k++) {
+      const kilo_rec_play_frame_t p = {f.run, (uint8_t)k, (uint16_t)number(dur[k], 0), (uint16_t)(k < hold.size() ? number(hold[k], 0) : 0)};
+      put(r, f.t_us, KILO_WALK_RECORD_PLAY_FRAME, p, {k < names.size() ? string_view(names[k]) : string_view()});
+    }
+    if (f.play_us == kNoTime) continue;
+    kilo_rec_play_start_t p = {f.run, (uint16_t)f.tick, (uint8_t)f.speed, 0, 0, 0};
+    if (loop.size() == 3) p.loop_start = (uint8_t)number(loop[0], 0), p.loop_end = (uint8_t)number(loop[1], 0), p.repeats = (uint8_t)number(loop[2], 0);
+    put(r, f.play_us, KILO_WALK_RECORD_PLAY_START, p);
+  }
+}
+
+// Light sleep, a restart asked for, the board's flash: the lines that say them.
+void other_lines(Recording* r, const std::vector<Line>& ls, bool activity) {
+  constexpr size_t kLast = 40;  // a restart is asked for in a boot's last lines
+  for (size_t k = 0; k < ls.size(); k++) {
+    const string_view s = ls[k].text;
+    const string low = lower(s);
+    if (!activity && (starts(s, "power: light sleep (") || starts(s, "power: awake ("))) {
+      kilo_now_activity_t a{};
+      if (starts(s, "power: light")) a.flags = KILO_ACTIVITY_FLAGS_ASLEEP;
+      put(r, ls[k].t_us, KILO_WALK_RECORD_ACTIVITY, a);
+    }
+    const size_t update = low.find("update");
+    const bool updated = update != kNone && (low.find("done", update) != kNone || low.find("reboot", update) != kNone);
+    if (k + kLast >= ls.size() && (has(low, "asked for a reboot") || starts(low, "rebooting (") || updated)) {
+      const kilo_rec_restart_t v = {(uint8_t)(updated ? KILO_RESTART_BY_UPDATE : KILO_RESTART_BY_LAPTOP), 0};
+      put(r, ls[k].t_us, KILO_WALK_RECORD_RESTART, v);
+    }
+    if (starts(s, "boot flash check: ")) {
+      const uint8_t outcome = has(s, "nothing to do")     ? KILO_FLASH_OUTCOME_NOTHING
+                              : has(s, ": no flash")      ? KILO_FLASH_OUTCOME_SAME
+                              : has(s, "NOT flashing:")   ? KILO_FLASH_OUTCOME_REFUSED
+                              : has(s, "the flash FAILED") ? KILO_FLASH_OUTCOME_FAILED
+                              : has(s, "flashed build ")  ? KILO_FLASH_OUTCOME_FLASHED
+                                                          : 255;
+      if (outcome == 255) continue;
+      kilo_rec_flash_t f{};
+      f.by = KILO_FLASH_BY_CARD, f.outcome = outcome;
+      put(r, ls[k].t_us, KILO_WALK_RECORD_FLASH, f, {s.substr(18)});
+    }
+  }
+}
+
 }  // namespace
 
 void make_typed_records(Recording* r) {
   const std::vector<Line> ls = lines(*r, INT64_MIN, INT64_MAX);
-  bool hellos = false, stats = false, state_marks = false, booted = false;
+  bool hellos = false, stats = false, state_marks = false, booted = false, activity = false;
+  std::vector<std::pair<int64_t, string>> ms;  // (copied out: making a record moves the bytes)
   for (const Item& i : r->items()) {
     hellos = hellos || (i.kind == KILO_WALK_RECORD_RX && i.msg == KILO_MSG_HELLO);
     stats = stats || (i.kind == KILO_WALK_RECORD_RX && i.msg == KILO_MSG_STATS);
+    activity = activity || i.kind == KILO_WALK_RECORD_ACTIVITY;
+    if (i.kind == KILO_WALK_RECORD_MARK) ms.push_back({i.t_us, string(r->chars(i))});
   }
-  std::vector<Mark> ms;
-  for (Mark& m : marks(*r, INT64_MIN, INT64_MAX)) {
-    // (copied out: making a record moves the bytes the MARKs are views of)
-    if (m.m.word == "state" && m.m.has("to")) state_marks = true;
-    if (m.m.word == "state" || m.m.word == "key") ms.push_back(m);
-  }
-  std::vector<std::vector<string>> kept;
-  for (Mark& m : ms) {
-    kept.emplace_back();
-    kept.back().reserve(1 + 2 * m.m.fields.size());
-    auto keep = [&](string_view* v) {
-      kept.back().emplace_back(*v);
-      *v = kept.back().back();
-    };
-    keep(&m.m.word);
-    for (Pair& p : m.m.fields) keep(&p.key), keep(&p.value);
-  }
-  for (const Mark& m : ms) {
-    if (m.m.word == "state" && m.m.has("to")) state_mark(r, m);
-    if (m.m.word != "key") continue;  // a key's arrival inside a run
+  const bool any_marks = !ms.empty();
+  if (!any_marks)
+    for (const Line& g : ls) ms.push_back({g.t_us, g.text});
+  words(r, ms, any_marks);
+  other_lines(r, ls, activity);
+  if (r->typed()) return;
+  for (const auto& [t, text] : ms) {
+    const MarkLine m = parse_mark(text);
+    if (m.word == "state" && m.has("to")) state_mark(r, {t, m}), state_marks = true;
+    if (any_marks && m.word == kTrick.word && m.has(kTrick.tells)) put_word(r, t, (uint32_t)number(m.get("id"), 0), kTrick, m);
+    if (!any_marks || m.word != "key") continue;  // a key's arrival inside a run
     string_view grid, label, rest;
     uint16_t arg;
-    if (!key_words(m.m.get("text"), "", &grid, &arg, &label, &rest)) continue;
+    if (!key_words(m.get("text"), "", &grid, &arg, &label, &rest)) continue;
     kilo_rec_key_t k{};
     k.arg = arg;
     k.outcome = KILO_KEY_OUTCOME_ACCEPTED;
-    put(r, m.t_us, KILO_WALK_RECORD_KEY, k, {grid, label, ""});
+    put(r, t, KILO_WALK_RECORD_KEY, k, {grid, label, ""});
   }
   LoopLines loop;
   for (const Line& g : ls) {

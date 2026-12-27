@@ -223,17 +223,42 @@ class Mind final : public LinkListener,
   const char* change_refusal() override;
   // TrickHook: the laptop's TRICK (the original firmware's tricks, engine/skill.h) goes to the remote as a key would
   const char* laptop_trick(const char* name) override;
-  void mark(const char* line) override { recorder_.note(line); }  // guard::GuardHost, sound::SoundHost
+  void guard_did(const kilo_rec_guard_t& g, const char* why, const char* gait) override {
+    recorder_.typed(KILO_WALK_RECORD_GUARD, &g, sizeof g, why, gait);
+  }
+  // sound::SoundHost
+  void sound_began(const kilo_rec_sound_t& s, const char* name, const char* asked, const char* why) override {
+    recorder_.typed(KILO_WALK_RECORD_SOUND, &s, sizeof s, name, asked, why);
+  }
   // measure::MeasureObserver: the run into the flight recorder
-  void measure_begin(const char* fields) override { recorder_.measure_begin(fields); }
-  void measure_line(const char* line) override { recorder_.note(line); }
-  void measure_end(const char* line, const char* reason, bool ok) override;
+  void measure_begin(const kilo_rec_measure_begin_t& b) override { recorder_.measure_begin(b); }
+  void measure_step(const kilo_rec_measure_step_t& s, const char* experiment, const char* phase) override {
+    recorder_.measure_step(s, experiment, phase);
+  }
+  void measure_base(const kilo_rec_measure_base_t& b, const char* experiment) override {
+    recorder_.measure_base(b, experiment);
+  }
+  void measure_tip(const kilo_rec_measure_tip_t& t, const char* experiment, const char* phase, const char* how) override {
+    recorder_.measure_tip(t, experiment, phase, how);
+  }
+  void measure_end(const kilo_rec_measure_end_t& e, const char* why) override;
   measure::Measure& measure() { return measure_; }
   // intent::IntentHost
   void intent_moves() override;
   void intent_gave_up_down() override;
   bool battery_allows(const char* move, char* why, uint32_t n) override;
-  void intent_mark(const char* line) override { recorder_.note(line); }
+  void intent_did(const kilo_rec_intent_t& i, const char* why) override {
+    recorder_.typed(KILO_WALK_RECORD_INTENT, &i, sizeof i, why);
+  }
+  void intent_step(const kilo_rec_intent_step_t& s, const char* move) override {
+    recorder_.typed(KILO_WALK_RECORD_INTENT_STEP, &s, sizeof s, move);
+  }
+  void get_up_tried(const kilo_rec_get_up_t& g, const char* still, const char* caught) override {
+    recorder_.typed(KILO_WALK_RECORD_GET_UP, &g, sizeof g, still, caught);
+  }
+  void travel_cut(const kilo_rec_travel_t& t, const char* move) override {
+    recorder_.typed(KILO_WALK_RECORD_TRAVEL, &t, sizeof t, move);
+  }
   const intent::Estimator& estimator() const { return kilo_.now.sensed.estimator; }
   intent::Intent& intent() { return intent_; }
 

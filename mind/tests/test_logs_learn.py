@@ -280,10 +280,11 @@ def _trot(n: int = 120, speed: float = 144.0, land: float = 13.0, amp: float = 2
     import math
 
     w = Tape()
-    w.mark(0, "walk", {"mind_build": "test"})
-    w.mark(0, "stream", {"tick": "0", "pattern": "trot", "dir": "forward", "speed": str(speed),
-           "stride_mm": "27.4", "swing_ticks": "8", **({"steer": steer} if steer else {})})
-    w.mark(n * 20_000, "stop", {"tick": str(n)})
+    w.typed(0, P.WalkRecord.WALK_BEGIN, P.RecWalkBegin(mind_build=0x7E57))
+    w.typed(0, P.WalkRecord.WALK_TIMING, P.RecWalkTiming(
+        begins=1, direction=int(P.WalkDirection.FORWARD), speed=round(speed * 10), stride=274, swing_ticks=8,
+        steer=round(float(steer or 0) * 100)), {"gait": "trot"})
+    w.typed(n * 20_000, P.WalkRecord.WALK_STOP, P.RecWalkStop(tick=n))
     down_at = [0, 0, 0, 0]
     for t in range(n):
         ph = t % 18
@@ -318,7 +319,7 @@ def test_a_trot_s_diagonals_and_their_tip_against_the_model():
     # the diagonals from 30 ticks on whose window (k-1 .. k+11) ends before the stop's last 10 ticks
     assert len(ds) == 9 and {d.sign for d in ds} == {1, -1}
     d = ds[0]
-    assert (d.direction, d.speed_mm_s, d.swing_ticks, d.boot, d.build) == ("forward", 144.0, 8, 9, "test")
+    assert (d.direction, d.speed_mm_s, d.swing_ticks, d.boot, d.build) == ("forward", 144.0, 8, 9, "00007e57")
     assert d.land_mm == pytest.approx(13.0) and d.lift_mm == pytest.approx(8.0, abs=0.01) and len(d.roll) == 12
     # every diagonal rocks alike: the signed roll is the same sine from its tick before
     k = d.tick
@@ -331,14 +332,14 @@ def test_a_trot_s_diagonals_and_their_tip_against_the_model():
     assert learn.diagonals_of(_trot(steer="0.25")) == []
     rk = learn.rock(ds)
     (g,) = rk["groups"]
-    assert (g["build"], g["boots"], g["diagonals"], g["swing_ticks"], g["lift_mm"]) == ("test", [9], 9, 8, 8)
+    assert (g["build"], g["boots"], g["diagonals"], g["swing_ticks"], g["lift_mm"]) == ("00007e57", [9], 9, 8, 8)
     assert g["tip_deg"] == pytest.approx(learn.rock_tip(ds), abs=0.005)
     from kilo import engine
     c = rk["catch_deg"]
     assert g["model_deg"] == pytest.approx(c * math.tanh(engine.trot_tip_deg(8, 144.0, 13.0) / c), abs=0.01)
     assert "needs 3" in rk["why"] and "short_best_extra_ms" not in rk
     text = learn.format_report({"rock": rk}, ("rock",))
-    assert "the trot's rock" in text and "| test | 9 | forward | 144.0 |" in text
+    assert "the trot's rock" in text and "| 00007e57 | 9 | forward | 144.0 |" in text
 
 
 def test_the_boot_check_prints_the_five_readings():

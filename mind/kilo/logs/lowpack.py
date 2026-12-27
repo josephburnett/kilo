@@ -125,10 +125,8 @@ def playing(s: Any, t_us: int) -> str:
         if r.begin_us is None or t_us < r.begin_us or (r.end_us is not None and t_us > r.end_us):
             continue
         if r.kind == "walk":
-            w = next((m for m in s.marks if m.word == "walk" and r.begin_us - 1_000_000 <= m.t_us <= r.begin_us + 1_000_000),
-                     None)
-            pat = w.fields.get("pattern") if w is not None else None
-            return f"a walk ({pat})" if pat else "a walk"
+            goals = s.records("WALK_GOAL", r.id)
+            return f"a walk ({goals[0]['gait']})" if goals else "a walk"
         name = _trick_name(s, r.id)
         try:
             from kilo.logs import trickrec

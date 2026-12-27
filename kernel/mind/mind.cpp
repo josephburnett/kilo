@@ -71,6 +71,7 @@ Mind::Mind(Serial& serial, Clock& clock, Log& platform_log, Listener* listener, 
   remote_.set_behaviour(&runner_hook_);
   remote_.set_events(&recorder_);
   runner_.set_events(&recorder_);
+  alive_.set_events(&recorder_);
   remote_.set_trick_notes(this);
   remote_.set_measure(&measure_hook_);
   measure_.set_observer(this);
@@ -101,7 +102,7 @@ Mind::Mind(Serial& serial, Clock& clock, Log& platform_log, Listener* listener, 
 }
 
 void Mind::attach_recorder(uint8_t* storage, uint32_t bytes) {
-  recorder_.attach(storage, bytes, cfg_.mind_build);
+  recorder_.attach(storage, bytes, cfg_.mind_build, log_.start_us());
   if (!recorder_.attached()) {
     logf(log_, LogLevel::Warn, "flight recorder: %u bytes is too small: nothing is recorded", (unsigned)bytes);
     return;
@@ -512,12 +513,11 @@ void Mind::sound_events() {
 // ---- the signals: the eyes first, the sound if a speaker is connected ----
 
 void Mind::signal(signals::Signal s, const char* why) {
-  char l[80];
-  format(l, sizeof l, "signal %s why=%s", signals::signal_name(s), why);
-  logf(log_, LogLevel::Info, "%s", l);
-  recorder_.note(l);
-  eyes_.show(s, clock_.now_us());
   const char* sound = signals::signal_sound(s);
+  logf(log_, LogLevel::Info, "signal %s why=%s", signals::signal_name(s), why);
+  const kilo_rec_signal_t r = {(uint8_t)(sound != nullptr ? 1 : 0)};
+  recorder_.typed(KILO_WALK_RECORD_SIGNAL, &r, sizeof r, signals::signal_name(s), why);
+  eyes_.show(s, clock_.now_us());
   if (sound != nullptr) say(sound, why, true);
 }
 
@@ -551,8 +551,8 @@ void Mind::signal_events() {
 }
 
 // Maintenance, from the laptop: the mode first, so that nothing else is granted, then he is laid down as A7 lays him
-// down, whatever he was doing; light sleep's part takes the servos off once he lies still (power/sleep.h). Down on a
-// side or his back he is not got up for it: limp where he lies. Asked again while it is on, he is laid down again
+// down, whatever he was doing (a get-up under way ends first); light sleep's part takes the servos off once he lies
+// still (power/sleep.h). Down on a side or his back he is not got up for it: limp where he lies. Asked again while it is on, he is laid down again
 // (C7 stopped him on the way).
 const char* Mind::maintenance(uint8_t mode, kilo_host_maintenance_status_t* st) {
   const state::Owner& o = kilo_.now.owner;
@@ -564,7 +564,7 @@ const char* Mind::maintenance(uint8_t mode, kilo_host_maintenance_status_t* st) 
       logf(log_, LogLevel::Info, "maintenance on: he lies down and goes limp; nothing may move him");
     }
     req_.mode(KILO_ACTIVITY_MAINTENANCE, true);
-    if (kilo_.now.sensed.down_words() != nullptr) {
+    if (kilo_.now.sensed.down_words() != nullptr && !o.getting_up()) {
       if (behaviour_active()) runner_hook_.stop();
       const request::Answer a = req_.posture(request::Asker::Laptop, "limp", -1, "maintenance");
       if (!a.accepted) why = a.detail;
@@ -592,10 +592,11 @@ void Mind::eyes_step() {
   eye_driver_.poll(eyes_.look(st, now), guard_.eyes_driven(), now);
 }
 
-void Mind::measure_end(const char* line, const char* reason, bool ok) {
-  recorder_.measure_end(line, reason, ok);
-  if (ok) signal(signals::Signal::Done, "measurement done");
-  else if (!str_eq(reason, "STOPPED")) signal(signals::Signal::Failed, "measurement stopped itself");
+void Mind::measure_end(const kilo_rec_measure_end_t& e, const char* why) {
+  recorder_.measure_end(e, why);
+  if (!e.streamed) return;
+  if (e.reason == KILO_MEASURE_END_DONE) signal(signals::Signal::Done, "measurement done");
+  else if (e.reason != KILO_MEASURE_END_STOPPED) signal(signals::Signal::Failed, "measurement stopped itself");
 }
 
 void Mind::stats(uint64_t now) {
@@ -934,7 +935,13 @@ void Mind::ir_key(const kilo_event_t& e) {
   for (int k = 0; k < remote::kKeys && k < 32; k++)
     if (&remote::kKeyTable[k] == key) metrics_.key_counts[k]++;
   remote_.key_seen(*key);  // C5's second press must follow C5 with no other key between (remote.h)
-  if (kilo_.now.owner.measuring() && !kilo_.now.owner.laptop()) {  // every key stops the self-measurement first (remote.h, C5 twice)
+  const state::Owner& o = kilo_.now.owner;
+  if (o.maintenance() && !o.linkless()) {  // A7 acts, and C7 while something moves him; the remote refuses the rest
+    recorder_.key_arrived(arg, key->grid, key->label);
+    remote_.perform(*key, arg);
+    return;
+  }
+  if (o.measuring() && !o.laptop()) {  // every key stops the self-measurement first (remote.h, C5 twice)
     metrics_.keys_acted++;
     recorder_.key_arrived(arg, key->grid, key->label);
     remote_.perform(*key, arg);
@@ -944,12 +951,6 @@ void Mind::ir_key(const kilo_event_t& e) {
     logf(log_, LogLevel::Info, "remote %s: no action on this key", text);
     recorder_.key_outcome(arg, key->grid, key->label, KILO_KEY_OUTCOME_NO_ACTION, KILO_KEY_REASON_NONE, "");
     metrics_.keys_no_action++;
-    return;
-  }
-  const state::Owner& o = kilo_.now.owner;
-  if (o.maintenance() && !o.linkless()) {  // A7 acts, and C7 while something moves him; the remote refuses the rest
-    recorder_.key_arrived(arg, key->grid, key->label);
-    remote_.perform(*key, arg);
     return;
   }
   // the laptop's side has the body (its controller, a flash, an update): refused, and the person beside him sees it;

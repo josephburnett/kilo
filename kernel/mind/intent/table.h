@@ -25,6 +25,7 @@ enum class State : uint8_t {
 constexpr int kStates = 9;
 const char* state_name(State s);  // "STANDING", "ON_LEFT_SIDE"
 inline bool fallen(State s) { return s >= State::OnLeftSide; }
+inline bool upright(State s) { return s == State::Standing || s == State::Sitting || s == State::Resting; }
 
 // What the mind last asked the body for, as far as the attitude goes.
 enum class Cmd : uint8_t {

@@ -6,51 +6,28 @@
 // closed by RUN records and listed in the run index (WALK_LIST); the laptop
 // fetches a run's span or any time range (kilo runs --host --fetch, kilo
 // record fetch) and analyses it afterwards (kilo log walk|trick FILE).
-// A walk's frames also download as a .kilolog (kilo/logs/kilolog.py, the
-// raw frame format kilo log reads).
 //
-// A walk's records (protocol/wire.toml "The flight recorder", host.walk_format):
-//   RUN BEGIN, MARK "walk id=N format=2 t0_us_hi=.. t0_us_lo=.. setup_us=0 mind_build=.. body_build=.."
-//   MARK "setup ..."        the goal asked: pattern, direction, speed, balance
-//   MARK "stream ..."       the stream began: the timing the planner chose
-//   MARK "config ...", "model ...", "masses ..."   the planner's config, the body model
-//   PLAN                    each tick planned (walk_plan)
-//   PLANNER                 the hold, catch and wait counters, when they move
-//   MARK "change ..." / "timing ..." / "stop ..." / "queued ..."
-//   MARK "result ..." "error ..." "end ok=.. reason=..", RUN END
-// A trick's (the trick player, polled), typed records (protocol/wire.toml "The typed records"):
-//   RUN BEGIN, PLAY_BEGIN (the trick, its id, crc, design, speed, mirror, who asked, battery, mode, builds)
-//   MARK "frames dur=a,b,.. hold=x,y,.. loop=start,end,repeats"   each keyframe's ticks at 1x
-//   MARK "path names=a,b,.."  MARK "path predicted=p,q,.. band=B"   a move the model predicts the path of
-//                           (the rear-up, engine/rear.h): each frame's name, the TELEMETRY nose up it
-//                           predicts at the frame's end (tenths of a degree), the band the player holds
-//   MARK "play speed=.. tick=.."  at the trick's start on the body: the keyframes' times count from here
-//                           (tick: the body tick they count from, its low 16 bits)
-//   (what the watch compares him with and what it makes of each reading, a play or not: watch/watch.h)
-//   PLAY_STOP               the play stopped (the watch, or a stop asked; the landing): from here its keys
-//                           are the landing's or the way back's, not the frames at their times from the play
-//   PLAY_VERDICT            what the watch saw at worst, the servo load, how far it got
-//   PLAY_END (DONE|STOPPED|PREEMPTED|FELL|FAILED|REFUSED, elapsed, expected ticks, battery, mode, why), RUN END
-// The alive layer's small moves (alive_sit, alive_stand) are plays without a run: the same records, run 0.
-// Anywhere in the stream: REQUEST (every move asked of the request path, its asker and its answer: request/
-// request.h), KEY (a remote key: ACCEPTED when it goes to its action, then its outcome), STATE
-// (the state estimate changed), CHOICE (the behaviour's), LOOP (the loop and link once a second), BOOT,
-// PI_POWER. The log lines say the same for a person; the tools read these.
-// The self-measurement (C5 twice, measure/measure.h): a run of kind TRICK (the
-// host protocol has walks and tricks; its label tells it apart), label "measure=self end=REASON":
-//   RUN BEGIN, MARK "measure id=N format=1 mind_build=.. body_build=.. script=1 tick0=.. ..."
-//   MARK "model ...", "step i=.. exp=.. phase=.. t=.. tick=..", "tip exp=.. seen=.. x=..", "key ..."
-//   MARK "end reason=DONE|STOPPED|FELL|ABORTED ticks=.. sent=.. ... why=..", RUN END
-// The POSE it sent (each tick's feet and the model's attitude) and the TELEMETRY are in the stream.
-// The run's label (WALK_INFO.text): "trick=NAME [stage=S of=N [reached=R]] end=REASON", S the
-// highest stage allowed in the run, reached=R only when the play did not get to S's top.
+// What the mind decided goes in as typed records (protocol/wire.toml "The typed records": their structs, and
+// protocol/streams.toml: who reads each); the log lines say the same for a person, and no tool reads them. All of a
+// run's carry its id:
+//   a walk       RUN BEGIN, WALK_BEGIN (the pack, the builds, the servos' lag in the model), WALK_GOAL (asked,
+//                changed, queued), WALK_TIMING (what the planner chose, at the stream's start and at each change),
+//                PLAN on each tick planned, PLANNER when its counters move, WALK_STOP; at its end WALK_ERROR,
+//                WALK_HEADING, WALK_ODOMETRY, WALK_END, RUN END
+//   a trick      (the player, polled) RUN BEGIN, PLAY_BEGIN, PLAY_FRAME for each keyframe, PLAY_START at its start on
+//                the body: the keyframes' times count from there; the watch's streams on each reading; PLAY_STOP: from
+//                there its keys are the landing's or the way back's; VERDICT, PLAY_END, RUN END. The alive layer's
+//                small moves are plays without a run: the same records, run 0.
+//   the self-    a run of kind TRICK (the host protocol has walks and tricks; its label tells it apart), label
+//   measurement  "measure=self end=REASON": MEASURE_BEGIN, MEASURE_STEP, MEASURE_BASE, MEASURE_TIP, MEASURE_END
+// Anywhere: START first of all, REQUEST, KEY, INTENT, CHOICE, TRICK_CHOICE, GUARD, SIGNAL, SOUND, LOOP once a second,
+// BOOT, FLASH, RESTART, PI_POWER, and the beliefs on each change (kNow).
 // The frames themselves (TELEMETRY: the measured pitch and roll at every
 // tick; the POSE keys and the end posture's SET_POSTURE) are in the stream anyway.
 // A run stays RECORDING for KILO_HOST_WALK_POSTROLL_MS after its end, so
 // its fetch (from KILO_HOST_WALK_PREROLL_MS before its start) has both rolls.
 //
-// Cost: an append is a header and a copy of at most 255 bytes (no
-// allocation); a MARK line is formatted a handful of times per run.
+// Cost: an append is a header and a copy of at most 255 bytes (no allocation).
 #ifndef KILO_MIND_RECORD_RECORDER_H
 #define KILO_MIND_RECORD_RECORDER_H
 #include <stdint.h>
@@ -91,7 +68,8 @@ class Recorder final : public FrameTap, public engine::WalkObserver, public Log,
   Recorder(Clock& clock, const SerialLink& link);
 
   // storage: the platform's block (kStoreBytes). Without it nothing is recorded.
-  void attach(uint8_t* storage, uint32_t bytes, uint32_t mind_build);
+  // start_us: the clock at the mind's start (0 of its log's times).
+  void attach(uint8_t* storage, uint32_t bytes, uint32_t mind_build, uint64_t start_us);
   bool attached() const { return flight_.ready(); }
   FlightStore& flight() { return flight_; }
   const FlightStore& flight() const { return flight_; }
@@ -114,6 +92,10 @@ class Recorder final : public FrameTap, public engine::WalkObserver, public Log,
                const char* name, const char* detail) override;
   void choice(const char* chosen, const char* reason, uint8_t energy, uint8_t curiosity, uint8_t sociability,
               uint8_t arousal) override;
+  void trick_choice(uint8_t event, bool asked, const char* trick, const char* why) override {
+    const kilo_rec_trick_choice_t c = {event, (uint8_t)(asked ? 1 : 0)};
+    typed(KILO_WALK_RECORD_TRICK_CHOICE, &c, sizeof c, trick, why);
+  }
   // Kilo's posture as the mind holds it, whenever it changed (state/sensed.h: what was asked, what he is).
   void posture(const kilo_now_posture_t& p) { typed(KILO_WALK_RECORD_POSTURE, &p, sizeof p); }
   // Who has the body, whenever it changed (state/owner.h); name: the move under way.
@@ -152,11 +134,13 @@ class Recorder final : public FrameTap, public engine::WalkObserver, public Log,
   // Items of the kind not recorded since boot (always 0 for a kind that never gives way).
   uint32_t shed(uint8_t kind) const { return streams::giver(kind) < streams::kGivers ? shed_[streams::giver(kind)].count : 0; }
 
-  // A MARK line into the stream, run or not (the distance guard's zone changes and actions).
-  void note(const char* line) { mark_line(line, clock_.now_us()); }
-  // The self-measurement's run (above): opened with its header's fields, closed with its end line.
-  void measure_begin(const char* fields);
-  void measure_end(const char* line, const char* reason, bool ok);
+  // The self-measurement's run: opened with its script and model, closed with its end (each: its run and builds are
+  // filled in here).
+  void measure_begin(kilo_rec_measure_begin_t m);
+  void measure_step(kilo_rec_measure_step_t s, const char* experiment, const char* phase);
+  void measure_base(kilo_rec_measure_base_t b, const char* experiment);
+  void measure_tip(kilo_rec_measure_tip_t t, const char* experiment, const char* phase, const char* how);
+  void measure_end(kilo_rec_measure_end_t e, const char* why);
 
   // A run is open or in its post-roll.
   bool recording() const { return walk_ != 0 || trick_ != 0 || measure_ != 0 || tail_end_us_ != 0; }
@@ -188,13 +172,12 @@ class Recorder final : public FrameTap, public engine::WalkObserver, public Log,
   Run* begin_run(uint8_t kind, uint64_t now);
   void end_run(uint32_t id, uint64_t now);
   Run* run(uint32_t id);
-  void mark_line(const char* line, uint64_t now);
   void run_mark(uint32_t id, uint8_t kind, uint8_t event, uint64_t now);
   void set_text(Run* r, const char* text);
   void walk_text(const engine::Walker& w, const char* end);
-  void goal_line(const char* word, const engine::WalkGoal& g, uint64_t now);
-  void timing_line(const char* word, const engine::Walker& w, uint64_t now);
-  void odometry_line(const engine::Walker& w, uint64_t now);
+  void goal(uint8_t step, const engine::WalkGoal& g, uint64_t now);  // enum walk_goal_step
+  void timing(bool begins, const engine::Walker& w, uint64_t now);
+  void odometry(const engine::Walker& w, uint64_t now);
   void begin_trick(const tricks::TrickPlayer& p, uint64_t now);
   void end_trick(uint8_t reason, const char* why, uint32_t elapsed_ms, uint32_t expected, uint64_t now);
   void trick_header(const tricks::Trick& t, uint32_t id, uint32_t play, uint8_t speed, bool mirror, uint64_t now);

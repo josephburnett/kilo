@@ -42,8 +42,8 @@ while it walks):
 
 --json rows have "type": "telemetry" (the fields above), "log" (t_s,
 level, text), "key" (t_s, code, outcome), "event" (t_s, name, arg; a
-JOINT_TRAVEL also joint, cut_deg), "command" (t_s, name, fields), "mark"
-(t_s, word, fields), "run" (t_s, id, kind, event).
+JOINT_TRAVEL also joint, cut_deg), "command" (t_s, name, fields), "record"
+(t_s, kind, fields: the mind's own), "run" (t_s, id, kind, event).
 
 The summary lists every EVENT JOINT_TRAVEL: a joint the body was asked to
 turn past the end of its servo's travel (the pulse range after Kilo's
@@ -172,20 +172,17 @@ def rows(s: flight.Stream) -> Iterator[dict[str, Any]]:
                 run = r.label
                 if tr is not None:
                     trick = tr.name
-                    if tr.play_us is not None and kfs:
-                        pred, idx = trickrec.predicted_at(kfs, (t - tr.play_us) / 1e6)
-                        kf = None if idx is None else kfs[idx].index
+                    at, (nose_up, _) = trickrec.playing(tr, kfs, t), tr.against(t, m)
+                    kf = None if at is None else at.index
+                    pred, err = nose_up if nose_up is not None else (None, None)
                 break
         nose = -m.pitch / A16
-        if pred is not None:
-            err = round(nose - pred, 3)
-            pred = round(pred, 3)
         yield {"t_s": round((t - t0) / 1e6, 3), "uptime_s": round(s.uptime_s(t), 3), "mode": _mode(m.mode),
                "flags": _flags(m.flags), "pitch_deg": m.pitch / A16, "nose_up_deg": nose, "roll_deg": m.roll / A16,
                "rate_pitch_dps": m.rate_pitch / A16, "rate_roll_dps": m.rate_roll / A16, "batt_mv": m.batt_mv,
                "dist_mm": m.dist_mm, "body_keyframe": proto2.body_keyframe(m, old),
-               "command": command, "run": run, "trick": trick, "keyframe": kf, "pred_nose_up_deg": pred,
-               "err_deg": err, "key": "; ".join(key_txt) or None, "event": "+".join(pending_events) or None,
+               "command": command, "run": run, "trick": trick, "keyframe": kf, "pred_nose_up_deg": None if pred is None else round(pred, 3),
+               "err_deg": None if err is None else round(err, 3), "key": "; ".join(key_txt) or None, "event": "+".join(pending_events) or None,
                "limited": None if old else _limited(m.limited)}
         pending_events = []
 
@@ -210,9 +207,6 @@ def json_rows(s: flight.Stream) -> Iterator[dict[str, Any]]:
         elif f.direction == "tx":
             fields = P.to_dict(f.msg) if f.msg is not None else {"payload": f.payload.hex()}
             out.append((f.t_us, {"type": "command", "t_s": t_s, "name": f.name, "fields": fields}))
-    for m in s.marks:
-        out.append((m.t_us, {"type": "mark", "t_s": round((m.t_us - t0) / 1e6, 3), "word": m.word,
-                             "fields": m.fields}))
     for x in s.typed:  # what the mind decided (spec "The typed records"), as they are
         if x.kind != P.WalkRecord.KEY and not x.made:  # (the keys: above, with their EVENT)
             out.append((x.t_us, {"type": "record", "t_s": round((x.t_us - t0) / 1e6, 3), "kind": P.WalkRecord(x.kind).name,
@@ -244,7 +238,7 @@ def summary(s: flight.Stream) -> str:
             else "")]
     tel = sum(1 for f in s.frames if f.direction == "rx" and isinstance(f.msg, P.Telemetry))
     L.append(f"  {tel} TELEMETRY, {len(s.frames) - tel} other frames, {s.skipped} heartbeats counted, "
-             f"{len(s.logs)} log lines, {len(s.marks)} marks")
+             f"{len(s.logs)} log lines, {len(s.typed)} records of the mind's")
     if s.bad_blocks:
         L.append(f"  {len(s.bad_blocks)} bad blocks skipped: "
                  + ", ".join(f"#{b.seq} ({b.problem})" for b in s.bad_blocks[:8]))

@@ -1,4 +1,5 @@
 #include "remote/keys.h"
+#include "engine/pop.h"
 #include "util/fmt.h"
 #include "util/str.h"
 
@@ -44,7 +45,7 @@ bool on_a_key(const char* trick) {
 
 const char* key_move(const Key& k) {
   if (k.kind == Kind::Trick) return k.name;
-  if (k.kind == Kind::Righting) return "pop";
+  if (k.kind == Kind::Righting) return engine::kPopName;
   return nullptr;
 }
 

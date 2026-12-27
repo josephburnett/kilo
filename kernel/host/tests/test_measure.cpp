@@ -166,27 +166,24 @@ struct Rig : MindRig {
     }
     return false;
   }
-  // every MARK the flight recorder holds, in order
-  std::vector<std::string> marks() {
-    std::vector<std::string> out;
-    const record::FlightStore& f = mind.recorder().flight();
-    if (f.empty()) return out;
-    for (uint32_t s = f.first_seq(); s <= f.last_seq(); s++) {
-      const uint8_t* b = f.block(s);
-      uint32_t used = f.used(s), p = KILO_RECORD_BLOCK_HEADER_SIZE;
-      while (p + KILO_WALK_RECORD_HEADER_SIZE <= used) {
-        kilo_walk_record_header_t rh;
-        std::memcpy(&rh, b + p, sizeof rh);
-        p += sizeof rh;
-        if (rh.kind == KILO_WALK_RECORD_MARK) out.push_back(std::string((const char*)b + p, rh.len));
-        p += rh.len;
-      }
-    }
-    return out;
+  // What the flight recorder holds of a kind.
+  template <class T>
+  std::vector<Found<T>> found(uint8_t kind) {
+    return all<T>(records(), kind);
   }
-  bool marked(const char* prefix) {
-    for (const std::string& m : marks())
-      if (m.compare(0, std::strlen(prefix), prefix) == 0) return true;
+  bool ended(uint8_t reason) {
+    const auto e = found<kilo_rec_measure_end_t>(KILO_WALK_RECORD_MEASURE_END);
+    return !e.empty() && e.back().v.reason == reason;
+  }
+  // The first baseline is of the front left foot, settled level; how far he leaned with it lifted, 0.01 deg of pitch.
+  int lifted_pitch() {
+    const auto b = found<kilo_rec_measure_base_t>(KILO_WALK_RECORD_MEASURE_BASE);
+    if (b.empty() || b[0].text.at(0) != "edge_lf" || b[0].v.settle_pitch != 0 || b[0].v.settle_roll != 0) return -1;
+    return b[0].v.lifted_pitch;
+  }
+  bool tipped_lf() {
+    for (const auto& t : found<kilo_rec_measure_tip_t>(KILO_WALK_RECORD_MEASURE_TIP))
+      if (t.text.at(0) == "edge_lf") return true;
     return false;
   }
   void stand() {  // B6, then a second of standing still
@@ -259,25 +256,22 @@ void test_full_run() {
   CHECK(run != nullptr && run->kind == KILO_RUN_KIND_TRICK && (run->flags & KILO_WALK_FLAGS_ENDED_OK) &&
         !(run->flags & KILO_WALK_FLAGS_RECORDING));
   if (run != nullptr) CHECKF(std::string(run->text, run->text_len) == "measure=self end=DONE", "%.*s", run->text_len, run->text);
-  CHECK(r.marked("measure id=1 format=1") && r.marked("model com_x=") && r.marked("step i=0 exp=level phase=level t=0") &&
-        r.marked("step i=") && r.marked("end reason=DONE"));
-  // the header says which script and its tip rule; each sweep left its two baselines and its tip
-  bool script3 = false;
-  int bases = 0, tip_lines = 0;
-  for (const std::string& m : r.marks()) {
-    if (m.compare(0, 8, "measure ") == 0)
-      script3 = m.find(" script=3 ") != std::string::npos && m.find(" tip_rise_c=150 ") != std::string::npos &&
-                m.find(" tip_jump_c=100 tip_jump_t=8 tip_base_t=10 tip_up_pct=60 ") != std::string::npos &&
-                m.find(" battery_mv=") != std::string::npos;
-    bases += m.compare(0, 9, "base exp=") == 0;
-    tip_lines += m.compare(0, 8, "tip exp=") == 0 && m.find(" how=tip ") != std::string::npos;
+  // which script and its tip rule; every step with the tick it began on; each sweep's two baselines and its tip
+  const auto begun = r.found<kilo_rec_measure_begin_t>(KILO_WALK_RECORD_MEASURE_BEGIN);
+  CHECK(begun.size() == 1);
+  if (begun.size() == 1) {
+    const kilo_rec_measure_begin_t& m = begun[0].v;
+    CHECK(m.run == 1 && m.script == 3 && m.tip_rise == 150 && m.tip_jump == 100 && m.tip_jump_ticks == 8 &&
+          m.tip_base_ticks == 10 && m.tip_up_pct == 60 && m.battery_mv > 0 && m.mass > 0);
   }
-  CHECKF(script3 && bases == 8 && tip_lines == 8, "script3 %d, %d base lines, %d tip lines", (int)script3, bases,
-         tip_lines);
-  int steps = 0;
-  for (const std::string& m : r.marks()) steps += m.compare(0, 5, "step ") == 0;
   const Step* st;
-  CHECK(steps == measure::steps(&st));
+  const auto steps = r.found<kilo_rec_measure_step_t>(KILO_WALK_RECORD_MEASURE_STEP);
+  CHECK((int)steps.size() == measure::steps(&st) && steps[0].v.step == 0 && steps[0].v.at == 0 &&
+        steps[0].text.at(0) == "level" && steps[0].text.at(1) == "level");
+  const auto tips = r.found<kilo_rec_measure_tip_t>(KILO_WALK_RECORD_MEASURE_TIP);
+  CHECK(tips.size() == 8 && r.found<kilo_rec_measure_base_t>(KILO_WALK_RECORD_MEASURE_BASE).size() == 8);
+  for (const auto& t : tips) CHECK(t.text.at(2) == "tip");
+  CHECK(r.ended(KILO_MEASURE_END_DONE));
   CHECK(r.ring_has("measure: done"));
 }
 
@@ -309,7 +303,7 @@ void test_stops() {
     CHECKF(r.ring_has(c.line), "key 0x%02x: no '%s'", c.key, c.line);
     CHECKF(!r.measuring(), "key 0x%02x: still measuring", c.key);
     CHECK(std::strncmp(r.mind.measure().ended(), "stopped by ", 11) == 0 && !r.mind.measure().ended_ok());
-    CHECK(r.marked("end reason=STOPPED"));
+    CHECK(r.ended(KILO_MEASURE_END_STOPPED));
     if (c.posture == -1) {  // the walk key: walking
       CHECK(r.mind.walker().active());
       continue;
@@ -325,7 +319,7 @@ void test_stops() {
     const Goal* p = r.goal(KILO_MSG_SET_POSTURE);
     CHECKF(p != nullptr && p->payload[1] == c.posture, "key 0x%02x: posture %d", c.key, p ? p->payload[1] : -1);
     CHECK(std::strncmp(r.mind.measure().ended(), "stopped by ", 11) == 0 && !r.mind.measure().ended_ok());
-    CHECK(r.marked("end reason=STOPPED"));
+    CHECK(r.ended(KILO_MEASURE_END_STOPPED));
   }
 }
 
@@ -339,7 +333,7 @@ void test_fall_and_tilt() {
     r.run_ms(100);
     CHECK(!r.measuring() || r.mind.measure().phase() == Phase::Ending);
     r.run_ms(1600);
-    CHECK(!r.measuring() && r.marked("end reason=FELL"));
+    CHECK(!r.measuring() && r.ended(KILO_MEASURE_END_FELL));
   }
   {
     Rig r(cfg());
@@ -350,7 +344,7 @@ void test_fall_and_tilt() {
     r.body.roll = 30 * 16;  // picked up, or over
     r.run_ms(200);
     r.run_ms(1600);
-    CHECK(!r.measuring() && r.marked("end reason=ABORTED") && r.ring_has("tilted past 25 deg"));
+    CHECK(!r.measuring() && r.ended(KILO_MEASURE_END_ABORTED) && r.ring_has("tilted past 25 deg"));
     const Goal* p = r.goal(KILO_MSG_SET_POSTURE);
     CHECK(p != nullptr && p->payload[1] == KILO_POSTURE_STAND);
   }
@@ -445,7 +439,7 @@ void test_tip() {
   r.measure_keys();
   for (int i = 0; i < 1500 && r.measuring(); i++) r.run_ms(100);
   CHECK(!r.measuring() && r.mind.measure().ended_ok() && r.mind.measure().tips() == 1);
-  CHECK(r.marked("tip exp=edge_lf") && r.marked("base exp=edge_lf settle_p=0.00 settle_r=0.00 lifted_p=0.00"));
+  CHECK(r.tipped_lf() && r.lifted_pitch() == 0);
   CHECKF(r.mind.measure().script().tick() < max_ticks() - 100, "%u of %u ticks", r.mind.measure().script().tick(),
          max_ticks());
 }
@@ -483,12 +477,12 @@ void test_lean_is_not_a_tip() {
     r.measure_keys();
     for (int i = 0; i < 1500 && r.measuring(); i++) r.run_ms(100);
     CHECK(!r.measuring() && r.mind.measure().ended_ok());
-    CHECK(r.marked("base exp=edge_lf settle_p=0.00 settle_r=0.00 lifted_p=0.8"));
+    CHECK(r.lifted_pitch() >= 80 && r.lifted_pitch() < 90);
     if (jump) {
-      CHECKF(r.mind.measure().tips() == 1 && r.marked("tip exp=edge_lf") && sweep_ticks < 100, "%u tips, %u ticks",
+      CHECKF(r.mind.measure().tips() == 1 && r.tipped_lf() && sweep_ticks < 100, "%u tips, %u ticks",
              r.mind.measure().tips(), sweep_ticks);
     } else {
-      CHECKF(r.mind.measure().tips() == 0 && !r.marked("tip exp=") && sweep_ticks >= 235, "%u tips, %u ticks",
+      CHECKF(r.mind.measure().tips() == 0 && r.found<kilo_rec_measure_tip_t>(KILO_WALK_RECORD_MEASURE_TIP).empty() && sweep_ticks >= 235, "%u tips, %u ticks",
              r.mind.measure().tips(), sweep_ticks);
       CHECK(r.mind.measure().script().tick() == max_ticks());
     }

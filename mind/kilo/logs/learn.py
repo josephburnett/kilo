@@ -96,7 +96,7 @@ SERVOS = 1 << 2        # TELEMETRY flags SERVOS_POWERED
 NO_BATTERY = 1 << 9
 FIXTURES = Path(__file__).resolve().parents[2] / "tests" / "fixtures"
 JOINT = ("pan", "tilt", "tail", "lf shoulder", "rf shoulder", "rb shoulder", "lb shoulder", "lf knee", "rf knee",
-         "rb knee", "lb knee")  # canonical ids 0..10, as the mind's watch MARK and the predictor give them
+         "rb knee", "lb knee")  # canonical ids 0..10, as the mind's VERDICT and the predictor give them
 
 # strength: a fit needs this many plays that held and that gave way at more than HIGH_LOAD of hold_kgcm,
 # over voltages at least SPAN_MV apart
@@ -153,7 +153,7 @@ class PlayFact:
     outcome: str                # held, off balance (the watch), fell, replaced (a newer key's move ended it the
     #                             safe way), stopped (asked: a key, the guard, the behaviour, the battery), failed
     why: str = ""
-    run: int | None = None      # the run id (the trick MARK's), when known
+    run: int | None = None      # the run id (its PLAY_BEGIN's), when known
     rested_mv: int | None = None
     low_mv: int | None = None
     load_kgcm: float | None = None
@@ -864,7 +864,7 @@ def holds_of(s: Any, source: str = "") -> list[Hold]:
     nearest by attitude; SETTLE_S after the last move, servos on, still), a walk's stance by gait and asked
     speed (its first WALK_SETTLE_S and after each change left out), a trick's held frame (the hold of a
     frame of HOLD_MIN_S or more, from its move's end plus 0.3 s)."""
-    from kilo.logs import proto2, trickrec, watch
+    from kilo.logs import proto2, trickrec, walkrec, watch
 
     boot = boot_of(s)
     if boot is None:
@@ -872,21 +872,17 @@ def holds_of(s: Any, source: str = "") -> list[Hold]:
     tel = s.telemetry()
     label: dict[int, tuple[str, str]] = {}
     busy: list[tuple[int, int]] = []
-    # walks: gait and speed from the setup and change MARKs
+    # walks: the gait and speed asked
     for r in s.runs:
         if r.kind != "walk" or r.begin_us is None:
             continue
         end = r.end_us if r.end_us is not None else (s.t_last_us or r.begin_us)
         busy.append((r.begin_us - 200_000, end + 1_000_000))
-        steps = sorted((m.t_us, m.fields) for m in s.marks
-                       if m.word in ("setup", "change") and r.begin_us - 100_000 <= m.t_us <= end)
-        for i, (t0, f) in enumerate(steps):
-            t1 = steps[i + 1][0] if i + 1 < len(steps) else end
-            try:
-                spd = f"{float(f.get('speed_asked', '0')):.0f} mm/s"
-            except ValueError:
-                spd = "?"
-            name = f"walk {f.get('pattern', '?')} {f.get('dir', '')} {spd}".replace("  ", " ")
+        steps = [g for g in s.records("WALK_GOAL", r.id) if g["step"] != P.WalkGoalStep.QUEUED]
+        for i, g in enumerate(steps):
+            t0, t1 = g["t_us"], steps[i + 1]["t_us"] if i + 1 < len(steps) else end
+            spd = f"{g['speed_asked']:.0f} mm/s" if g["speed_asked"] >= 0 else "?"
+            name = f"walk {g['gait']} {walkrec.way(g)} {spd}"
             for t, m in tel:
                 if t0 + WALK_SETTLE_S * 1e6 <= t <= t1 - 300_000:
                     label[t] = (name, "walk")
@@ -902,7 +898,7 @@ def holds_of(s: Any, source: str = "") -> list[Hold]:
             continue
         if tr.play_us is None:
             continue
-        name = tr.start.get("trick", "trick")
+        name = tr.name
         stop = tr.stop_us or tr.end_us or end
         for kf in trickrec.keyframes(tr):
             a = tr.play_us + int((kf.move_end_s + 0.3) * 1e6)
@@ -1155,11 +1151,7 @@ def diagonals_of(w: Any, boot: int | None = None, source: str = "") -> list[Diag
     if not rows:
         return []
     feet = _feet_by_tick(w)
-    wm = w.mark("walk")
-    build = (wm.fields.get("mind_build") if wm else None) or str(w.meta.get("mind_build", "?"))
-    segs: list[tuple[int, dict[str, str] | None]] = sorted(
-        [(int(m.fields["tick"]), m.fields) for m in w.marks if m.word in ("stream", "timing")]
-        + [(int(m.fields["tick"]), None) for m in w.marks if m.word == "stop"], key=lambda s: s[0])
+    build, segs = w.build, w.settings()
     by = {r["tick"]: r for r in rows}
     out: list[Diagonal] = []
     for r in rows:
@@ -1172,8 +1164,7 @@ def diagonals_of(w: Any, boot: int | None = None, source: str = "") -> list[Diag
             end = segs[i + 1][0] if i + 1 < len(segs) else 1 << 62
             if t + ROCK_SETTLE_TICKS <= k and k + 10 < end:
                 lab = f
-        if (lab is None or lab.get("pattern") not in ("trot", "longtrot") or lab.get("dir") not in ("forward", "back")
-                or float(lab.get("steer", 0) or 0) != 0):
+        if lab is None or lab["gait"] not in ("trot", "longtrot") or walkrec.way(lab) not in ("forward", "back") or lab["steer"]:
             continue
         two = 0
         while by.get(k + two) is not None and by[k + two]["support_plan"] == sup:
@@ -1190,7 +1181,7 @@ def diagonals_of(w: Any, boot: int | None = None, source: str = "") -> list[Diag
                 or any(v is None for v in touch[0] + before[1]) or any(f[1][i] is None for f in lifted for i in air):
             continue
         out.append(Diagonal(
-            boot, build, source, k, lab["dir"], float(lab.get("speed", 0)), float(lab.get("stride_mm", 0)), swing,
+            boot, build, source, k, walkrec.way(lab), lab["speed"], lab["stride"], swing,
             sum(before[1][i] - min(f[1][i] for f in lifted) for i in air) / len(air),
             sum(touch[0][i] for i in down) / len(down),
             1 if sup == AIR_LF_RB else -1, [s["meas_roll"] for s in seg]))
@@ -1286,12 +1277,15 @@ class Readings:
     walks: list[Any] = field(default_factory=list)   # kilo.logs.walks.WalkFact
     runs: list[HeldRun] = field(default_factory=list)
     bad: list[str] = field(default_factory=list)
+    maintenance: list[int] = field(default_factory=list)  # the boots with some, left out of what the battery teaches
     files: int = 0
 
 
 def read_stream(s: Any, source: str = "", judged: list | None = None) -> Readings:
     r = Readings(files=1)
     r.plays = plays_of(s, source, judged)
+    if battery.maintenance(s):
+        r.maintenance.append(boot_of(s) or 0)
     bc = charge_of(s, source)
     if bc is not None:
         r.charges.append(bc)
@@ -1340,6 +1334,7 @@ def collect(paths: list[str | Path]) -> Readings:
             if b.boot not in charges or b.span_s > charges[b.boot].span_s:
                 charges[b.boot] = b
         holds += r.holds
+        out.maintenance = sorted({*out.maintenance, *r.maintenance})
         for d in r.diagonals:
             diagonals.setdefault(d.key, d)
         for f in r.walks:   # a walk by its boot and run (a whole boot and the run's own file hold the same)
@@ -1581,5 +1576,7 @@ def main(args: Any) -> int:
         print(f"{r.files} recordings, {len(r.plays)} plays, {len(r.charges)} whole boots, {len(r.holds)} held poses, "
               f"{len(r.diagonals)} trot diagonals, {len(r.walks)} walks"
               + (" (and the fixtures' plays)" if not args.no_fixtures else ""))
+        if r.maintenance:
+            print(f"maintenance in boots {', '.join(map(str, r.maintenance))}: the battery's readings then left out")
         print(format_report(d, only))
     return 0

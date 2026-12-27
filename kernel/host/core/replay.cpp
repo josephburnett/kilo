@@ -61,8 +61,6 @@ float kc_trot_tip(const kc_body* b, int swing_ticks, float speed_mm_s, float lan
                                   speed_mm_s, land_mm);
 }
 
-float kc_eased(float u) { return tricks::eased(u); }
-
 int kc_phase_ticks(int n, int speed_q6) { return (int)tricks::phase_ticks((uint32_t)n, (uint8_t)speed_q6); }
 
 float kc_floor_mm(float tilt_down_deg) { return (float)perception::Range(ModelNumbers()).floor_from(tilt_down_deg); }

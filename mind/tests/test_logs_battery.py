@@ -96,15 +96,15 @@ def _holder(s: Tape, t: float, holder: P.Activity) -> None:
 
 
 def test_maintenance_teaches_nothing_about_the_pack():
-    """What the battery reads in maintenance is left out, in every series and at rest; the rest of the boot stays."""
+    """What the battery reads in maintenance is left out, reading by reading and at rest; the rest of the boot stays."""
     s = _stream()
     _tel(s, 0, 100, lambda t: 8400 if 30 <= t < 60 else 7900)
     _holder(s, 30, P.Activity.MAINTENANCE)
     _holder(s, 60, P.Activity.IDLE)
     x = s.stream()
     assert B.maintenance(x) == [(30 * S, 60 * S)]
-    for series in (B.readings(x), B.pack(x)):
-        assert series[0][0] < 30 * S and series[-1][0] > 60 * S and not any(30 * S <= t < 60 * S for t, _ in series)
+    ts = [t for t, _ in B.readings(x)]
+    assert ts[0] < 30 * S and ts[-1] > 60 * S and not any(30 * S <= t < 60 * S for t in ts)
     rest = B.PackAtRest(x)
     assert rest.at(29 * S) == 7900 and rest.at(90 * S) == 7900
     assert rest.at(45 * S) is None and rest.at(65 * S) is None  # (its 20 s reach back into it)

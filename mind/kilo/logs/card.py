@@ -8,8 +8,10 @@ WIDTH columns, always the same sections in the same order, each a count over the
 instance (seconds of the mind's uptime, as its log counts), and a count of zero said with what it was looked for in.
 When a boot has more to say than fits, a section lists its worst and gives the others' times.
 
-The observations: what data/observations/ says of the boot in words, held against the recording as far as words can
-be: that he fell or did not, which side, that he got up by himself, and that the play it is about is there.
+A boot with blocks missing says so at its top and beside every "none": nothing is known of what was in them.
+
+The observations: which files of data/observations/ are about the boot, and, where one speaks of a fall, how many the
+recording has. What the words mean is for whoever reads them: the card decides nothing from prose.
 """
 
 from __future__ import annotations
@@ -26,7 +28,6 @@ from kilo.logs import flight
 from kilo.logs.learn import JOINT
 
 LINES, WIDTH = 40, 110
-SURPRISE_MIN = 0.25  # of the room: smaller ones are not listed
 LAY = {"ON_LEFT_SIDE": "on his left side", "ON_RIGHT_SIDE": "on his right side", "ON_BACK": "on his back", "ON_END": "on end"}
 # EVENT FELL's arg (protocol/wire.toml enum event): + roll is his right side up
 WAY = {1: "to his left", -1: "to his right", 2: "forward", -2: "backward"}
@@ -52,7 +53,7 @@ def _there(us: int) -> bool:
 def of_stream(s: flight.Stream) -> dict[str, Any]:
     c = recording.card(s.rec, s.mind_t0_ms * 1000)
     c["boot"] = c["boot"] or s.meta.get("boot") or 0
-    c["log_clock"] = "mind_t0_ms" in s.meta
+    c["log_clock"] = s.log_clock
     files = observation_files()
     c["observations"], c["observation_files"] = observations(c, files), len(files)
     return c
@@ -61,9 +62,6 @@ def of_stream(s: flight.Stream) -> dict[str, Any]:
 # ---- the observations --------------------------------------------------------------------------------
 
 _FALL = re.compile(r"\b(fell|falls?|falling|fallen|toppled|tipped over)\b", re.I)
-_NO_FALL = re.compile(r"\b(not|never|no|without|didn't)\s+(\w+\s+)?(fall|falling|fallen|falls)\b", re.I)
-_UP = re.compile(r"\b(righted himself|got (himself )?up by himself|get-up by himself)\b", re.I)
-_SIDE = re.compile(r"\bfell\b[^.]*\bhis (own )?(right|left)\b", re.I)
 _BOOTS = re.compile(r"\bboots?\s+((?:\d+(?:\s*(?:,|and|to|-|, and)\s*)?)+)", re.I)
 
 
@@ -85,38 +83,23 @@ def observation_files() -> list[Path]:
 
 
 def observations(c: dict[str, Any], files: list[Path]) -> list[dict[str, Any]]:
-    """What each file says of the boot, and whether the recording has it: [{file, says: [(what, confirmed)]}]."""
+    """Each file about the boot: its name, whether it speaks of a fall, and the plays then, by the times it gives."""
     out = []
     for path in files:
         text = path.read_text(encoding="utf-8", errors="replace")
         if c["boot"] not in _names(path, text):
             continue
-        says = []
-        words = " ".join(text.split())
-        falls = c["falls"]
-        if (m := re.search(r"^play: (.*)$", text, re.M)) and (times := re.findall(r"([\d.]+) s\b", m.group(1))):
-            at = [float(t) * 1e6 for t in times]
-            plays = [p for p in c["surprises"] + c["stops"] if any(abs(p["move_us"] - t) < 2e6 for t in at)]
-            says.append(("its play is there" if plays else "NOT CONFIRMED: no such play then", bool(plays)))
-            falls = [f for f in falls if any(-2e6 < f["t_us"] - t < 30e6 for t in at)]
-        denied = len(_NO_FALL.findall(words))
-        told = len(_FALL.findall(words)) > denied
-        if told or denied:
-            word = "a fall" if told else "no fall"
-            when = ", ".join(_s(f["t_us"]) for f in falls) or "none recorded"
-            says.append((f"{word} ({when})", bool(falls) == told))
-        if m := _SIDE.search(words):
-            way = WAY.get(falls[0]["axis"]) if falls else None
-            says.append((f"to his {m.group(2).lower()}", way == f"to his {m.group(2).lower()}"))
-        if _UP.search(words):
-            says.append(("he got up by himself", any(f["up_by"] == "HIMSELF" for f in c["falls"])))
-        out.append({"file": path.name, "says": says})
+        play = re.search(r"^play: (.*)$", text, re.M)
+        at = [float(t) for t in re.findall(r"([\d.]+) s\b", play.group(1))] if play else []
+        moves = {o["move_us"]: o["move"] for o in c["surprises"] + c["stops"]}
+        out.append({"file": path.name, "speaks_of_a_fall": bool(_FALL.search(text)), "at_s": at,
+                    "plays": [name for t, name in sorted(moves.items()) if any(abs(t / 1e6 - a) < 2 for a in at)]})
     return out
 
 
 # ---- the screen -----------------------------------------------------------------------------------------
 
-def _fall(f: dict[str, Any]) -> str:
+def _fall(f: dict[str, Any], fells: list[dict[str, Any]]) -> str:
     way = WAY.get(f["axis"], "")
     doing = f["move"] or "no move under way"
     if f["move"]:
@@ -131,7 +114,11 @@ def _fall(f: dict[str, Any]) -> str:
             f["up_by"], f"asked by {f['up_by'].lower()}")
         turn = f" over his {'left' if f['over_left'] else 'right'} side, try {f['tries']}" if f["tries"] else ""
         end = f"up {(f['up_us'] - f['t_us']) / 1e6:.1f} s later {how}{turn}" + (f" ({f['up_as'].lower()})" if f["up_as"] else "")
-    who = "" if f["board"] else "lying, the board felt no fall; "
+    again = [x for x in fells if x["t_us"] != f["t_us"]]
+    if again:  # the reflex tripping again before he was up
+        end += f"; one tumble, FELL {f['fells']} times: also " + ", ".join(
+            f"{_s(x['t_us'])} {WAY.get(x['axis'], '')}".strip() for x in again)
+    who = "" if f["fells"] else "lying, the board felt no fall; "
     return f"{who}{doing}; {', '.join(x for x in (way, lay) if x) or '-'}; {end}"
 
 
@@ -141,9 +128,15 @@ def _off(o: dict[str, Any], coming: bool = True) -> str:
     if o["off_deg"]:
         t += f": {axis} {o['off_deg']:+.1f} deg off ({o['measured_deg']:.1f}, model {o['model_deg']:.1f})"
     if o["ahead_deg"] and coming:
-        t += f", {o['ahead_deg']:+.1f} coming"
+        t += f", {o['ahead_deg']:+.1f} " + ("past the move's way" if o["rule"] == "LOSING" else "coming")
     if o["room_deg"]:
-        t += f", room {o['room_deg']:.1f}: {o['share']:.0%}"
+        t += f", {'band' if o['rule'] in ('LOSING', 'GET_UP_BAND') else 'room'} {o['room_deg']:.1f}"
+    if o["grown_room_deg"]:
+        t += f", {o['grown_deg']:+.1f} more while the board acted (allowed {o['grown_room_deg']:.1f})"
+    if o["room_deg"]:
+        t += f": {o['share']:.0%}" + (f" of {o['rule']}" if o["rule"] else "")
+    if o["lean_deg"]:
+        t += f"; leaned {abs(o['lean_deg']):.1f} deg to his {'left' if o['lean_deg'] > 0 else 'right'} at most (not predicted)"
     if o["count"]:
         what = ("catch", "catches") if o["walk"] else ("reading", "readings")
         t += f"; {o['count']} {what[o['count'] != 1]}"
@@ -151,7 +144,8 @@ def _off(o: dict[str, Any], coming: bool = True) -> str:
 
 
 def _stop(o: dict[str, Any]) -> str:
-    return _off(o) if o["room_deg"] else _off(o) + (f"; {o['why']}" if o["why"] else "")
+    t = _off(o) if o["room_deg"] else _off(o) + (f"; {o['why']}" if o["why"] else "")
+    return t + (f"; {o['down_deg']:.1f} off at most on the way down" if o["down_deg"] else "")
 
 
 def _times(us: list[int]) -> str:
@@ -162,6 +156,7 @@ class _Section:
     def __init__(self, title: str, count: str, rows: list[tuple[int, str]], least: int = 1) -> None:
         self.title, self.count, self.rows, self.least = title, count, rows, least
         self.shown = len(rows)
+        self.times = [[t] for t, _ in rows]  # every moment a row stands for: told also when the row is not
 
     def lines(self) -> list[str]:
         out = [_cut(f"{self.title:<13}{self.count}")]
@@ -172,8 +167,8 @@ class _Section:
         if rest and not any(_there(t) for t, _ in rest):
             out.append(_cut("  also " + "; ".join(text.split(" of ")[0] for _, text in rest)))
         elif rest:
-            at = _times(sorted(t for t, _ in rest if _there(t)))
-            out.append(_cut(f"  and {len(rest)} more" + (f" at {at} s" if at else "")))
+            at = _times(sorted(t for ts in self.times[self.shown:] for t in ts if _there(t)))
+            out += textwrap.wrap(f"  and {len(rest)} more" + (f" at {at} s" if at else ""), WIDTH, subsequent_indent="    ")
         return out
 
 
@@ -218,30 +213,46 @@ def _health(hs: list[dict[str, Any]]) -> tuple[list[tuple[int, str]], list[str]]
 def text(c: dict[str, Any]) -> str:
     n = f"boot {c['boot']}"
 
+    # "none" is of the blocks that were read, and says so when some are not there
+    gone = c["blocks_missing"]
+    where = f"{n}'s {c['blocks_read']} blocks read; {gone} MISSING" if gone else n
+    serviced = [(m["begin_us"], m["end_us"]) for m in c["maintenance"]]
+    skipped = "; maintenance left out" if serviced else ""
+
     def sect(title: str, rows: list, of: int, what: str, more: str = "", least: int = 1) -> _Section:
-        return _Section(title, (str(len(rows)) if rows else f"none in {n} (0 of {of} {what})") + more, rows, least)
+        return _Section(title, (str(len(rows)) if rows else f"none in {where} (0 of {of} {what})") + more, rows, least)
 
     span = (c["last_us"] - min(0, c["first_us"])) / 1e6
     build = f"mind {c['mind_build']:08x}, board {c['body_build']:08x}" if c["mind_build"] else f"board {c['body_build']:08x}"
     head = [_cut(f"RUN CARD {n}: {build} (protocol {c['body_proto'] // 100}.{c['body_proto'] % 100}); "
                  f"{int(span // 60)} min {span % 60:.0f} s, {c['records']} records; "
                  f"board {'flashed' if c['flashed'] else 'not flashed'}"
+                 + (f" ({c['flash'].lower()})" if c["flash"] in ("FAILED", "REFUSED") else "")
                  + ("" if c["log_clock"] else "; no saved log: times up to 1 s late")),
             _cut("battery      " + (f"{c['battery_first_mv'] / 1000:.2f} V first, {c['battery_low_mv'] / 1000:.2f} V lowest at "
-                                    f"{_s(c['battery_low_us'])}, {c['battery_last_mv'] / 1000:.2f} V last"
-                                    if c["battery_first_mv"] else f"no reading in {n} (0 of {c['telemetry']} TELEMETRY)"))]
+                                    f"{_s(c['battery_low_us'])}, {c['battery_last_mv'] / 1000:.2f} V last{skipped}"
+                                    if c["battery_first_mv"] else f"no reading in {where} (0 of {c['telemetry']} TELEMETRY){skipped}"))]
+    if serviced:
+        head.append(_cut("maintenance  " + ", ".join(f"{_s(a)} to {_s(b) if _there(b) else 'the end'}" for a, b in serviced)
+                         + ": nothing might move him; no pictures, no battery learning"))
+    if gone:
+        at = next(h for h in c["health"] if h["what"] == "blocks missing")
+        head.insert(1, _cut(f"MISSING      {gone} of {gone + c['blocks_read']} blocks are not in the recording, by "
+                            f"{_times(at['at_us'][:at['n_at']])} s: what happened in them is not here"))
     moves = f"{c['plays']} plays, {c['walks']} walks"
     blind = c["plays_verdict"] + c["plays_bare"]
     unwatched = "" if not blind else f"; {blind} plays unwatched, {c['plays_bare']} with no verdict"
     rows, clean = _health(c["health"])
-    big = [o for o in c["surprises"] if o["share"] >= SURPRISE_MIN or (not o["room_deg"] and abs(o["off_deg"]) >= c["near_deg"])]
-    obs = [(recording.NO_TIME, f"{o['file']}: " + ("; ".join(
-        ("confirmed: " if ok else "CONTRADICTED: ") + what for what, ok in o["says"]) or "nothing the recording can decide"))
-        for o in c["observations"]]
+    big = [o for o in c["surprises"] if o["share"] >= c["surprise_share"] or (not o["room_deg"] and abs(o["off_deg"]) >= c["near_deg"])]
+    obs = [(recording.NO_TIME, f"{o['file']}: " + "; ".join(
+        ([f"about {', '.join(o['plays'])} (in the recording)" if o["plays"] else "about a play the card does not list"] if o["at_s"] else [])
+        + ([f"speaks of a fall; the recording has {len(c['fells']) or 'no'} FELL"] if o["speaks_of_a_fall"] else [])
+        + ["read it: the card cannot tell what it says"])) for o in c["observations"]]
+    held = f"; the watch held {c['held_plays']} plays back {c['holds']} times" if c["holds"] else ""
     ss = [
-        sect("falls", [(f["t_us"], _fall(f)) for f in c["falls"]], c["events"], f"board events, {c['states']} states", least=6),
+        sect("falls", [(f["t_us"], _fall(f, [x for x in c["fells"] if x["fall"] == i])) for i, f in enumerate(c["falls"])], c["events"], f"board events, {c['states']} states", least=6),
         sect("stopped", [(o["t_us"], _stop(o)) for o in c["stops"]], c["plays"] + c["walks"], f"moves: {moves}", least=3),
-        sect("near misses", [(o["t_us"], _off(o)) for o in c["near"]], c["plays"] + c["walks"], f"moves: {moves}", unwatched,
+        sect("near misses", [(o["t_us"], _off(o)) for o in c["near"]], c["plays"] + c["walks"], f"moves: {moves}", unwatched + held,
              least=3),
         sect("refused", _refused(c["refused"]), c["presses"], f"key presses, {c['requests']} requests"),
         sect("overloads", [(o["move_us"], f"{o['move']}: {o['load_kgcm']:.2f} kg cm on the "
@@ -253,11 +264,14 @@ def text(c: dict[str, Any]) -> str:
     ]
     if c["refused"]:
         ss[3].count = f"{len(c['refused'])} of {c['presses']} key presses and {c['requests']} requests"
-    felt = sum(f["board"] for f in c["falls"])
-    if felt < len(c["falls"]):
-        ss[0].count = f"{felt or 'none'}, and {len(c['falls']) - felt} x lying with no FELL from the board (set down by hand?)"
+    felt, lying = len(c["fells"]), sum(not f["fells"] for f in c["falls"])
+    if c["falls"]:
+        tumbles = len(c["falls"]) - lying
+        ss[0].count = (f"{felt} FELL in {tumbles} tumble{'s' if tumbles != 1 else ''}" if felt else "none felt by the board") + (
+            f", and {lying} x lying with no FELL from the board (set down by hand?)" if lying else "")
+        ss[0].times = [sorted(x["t_us"] for x in c["fells"] if x["fall"] == i) or [f["t_us"]] for i, f in enumerate(c["falls"])]
     if big:
-        ss[6].count = f"{len(big)} of {len(c['surprises'])} moves over {SURPRISE_MIN:.0%} of the room; the least room left first"
+        ss[6].count = f"{len(big)} of {len(c['surprises'])} moves over {c['surprise_share']:.0%} of the room; the least room left first"
 
     def lay_out() -> list[str]:
         out = list(head)

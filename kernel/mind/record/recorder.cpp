@@ -12,15 +12,10 @@ namespace {
 
 using planner::real;
 
-// One MARK line, "word key=value key=value ...", built a field at a time.
-// Out of line: a walk's start writes some sixty fields, which inlined cost
-// the image tens of KB.
+// A run's label, "word key=value key=value ...", built a field at a time.
 class Line {
  public:
   explicit Line(const char* word) __attribute__((noinline));
-  void num(const char* key, int v) __attribute__((noinline));
-  void unum(const char* key, unsigned v) __attribute__((noinline));
-  void hex(const char* key, unsigned v) __attribute__((noinline));
   void str(const char* key, const char* v) __attribute__((noinline));
   // A real with this many decimals (1..3); "nan", "inf", "-inf" past +-2e6.
   void fixed(const char* key, real v, int decimals) __attribute__((noinline));
@@ -32,9 +27,6 @@ class Line {
 };
 
 Line::Line(const char* word) { n_ = format(buf_, sizeof buf_, "%s", word); }
-void Line::num(const char* key, int v) { n_ += format(buf_ + n_, sizeof buf_ - n_, " %s=%d", key, v); }
-void Line::unum(const char* key, unsigned v) { n_ += format(buf_ + n_, sizeof buf_ - n_, " %s=%u", key, v); }
-void Line::hex(const char* key, unsigned v) { n_ += format(buf_ + n_, sizeof buf_ - n_, " %s=%08x", key, v); }
 void Line::str(const char* key, const char* v) { n_ += format(buf_ + n_, sizeof buf_ - n_, " %s=%s", key, v); }
 
 void Line::fixed(const char* key, real v, int decimals) {
@@ -49,10 +41,16 @@ int16_t a16(real deg) {
   return (int16_t)(v < -32767 ? -32767 : v > 32767 ? 32767 : v);
 }
 
-int16_t mm10(real mm) {
-  if (mm != mm || mm > (real)3276 || mm < (real)-3276) return -32768;  // none, or off the scale
-  return (int16_t)planner::round_i(mm * 10);
+// A number in a record's unit, `per` of them to one; none, or off the scale: -32768 (un: 65535).
+int16_t in(real v, real per) {
+  v *= per;
+  return v != v || v > (real)32767 || v < (real)-32767 ? (int16_t)-32768 : (int16_t)planner::round_i(v);
 }
+uint16_t un(real v, real per) {
+  v *= per;
+  return v != v || v > (real)65534 || v < 0 ? (uint16_t)65535 : (uint16_t)planner::round_i(v);
+}
+int16_t mm10(real mm) { return in(mm, 10); }
 
 // the player's DoneReason is the record's play_end (spec enums.play_end)
 static_assert((int)tricks::kDone == KILO_PLAY_END_DONE && (int)tricks::kStopped == KILO_PLAY_END_STOPPED &&
@@ -93,9 +91,11 @@ void NamedCounts::add(const char* name) {
 
 Recorder::Recorder(Clock& clock, const SerialLink& link) : clock_(clock), link_(link) {}
 
-void Recorder::attach(uint8_t* storage, uint32_t bytes, uint32_t mind_build) {
+void Recorder::attach(uint8_t* storage, uint32_t bytes, uint32_t mind_build, uint64_t start_us) {
   mind_build_ = mind_build;
   flight_.attach(storage, bytes);
+  const kilo_rec_start_t s = {(uint32_t)start_us, (uint32_t)(start_us >> 32), KILO_HOST_WALK_FORMAT};
+  typed(KILO_WALK_RECORD_START, &s, sizeof s);
 }
 
 // ---- runs ---------------------------------------------------------------------------------
@@ -240,14 +240,14 @@ void Recorder::poll(const tricks::TrickPlayer& p) {
     bool acked = p.playing() || (r.state == tricks::PlayState::Done);
     if (acked && !play_marked_) {
       play_marked_ = true;
-      Line l("play");
-      l.unum("speed", p.speed());
-      l.unum("tick", p.base_tick());
       Run* run_ = run(trick_);
       // (the play may have begun in the pass that opened the run: never before the run's start)
       uint64_t at = p.played_at_us() != 0 ? p.played_at_us() : now;
       if (run_ != nullptr && at < run_->start_us) at = run_->start_us;
-      mark_line(l.text(), at);
+      const tricks::Trick* t = p.trick();
+      kilo_rec_play_start_t s = {trick_, (uint16_t)p.base_tick(), p.speed(), 0, 0, 0};
+      if (t != nullptr) s.loop_start = t->loop_start, s.loop_end = t->loop_end, s.repeats = t->repeats;
+      typed_at(at, KILO_WALK_RECORD_PLAY_START, &s, sizeof s);
       if (run_ != nullptr) run_->flags |= KILO_WALK_FLAGS_STREAMED;
     }
     if (play_marked_ && !stop_marked_ && p.stopped()) {
@@ -305,36 +305,9 @@ void Recorder::play_begin(const char* trick, uint32_t run, uint32_t play, uint64
 void Recorder::trick_header(const tricks::Trick& t, uint32_t id, uint32_t play, uint8_t speed, bool mirror,
                             uint64_t now) {
   play_begin(t.name, id, play, now, &t, speed, mirror);
-  char buf[256];
-  size_t n;
-  // each keyframe's ticks at 1x, and the loop (two lines: a MARK holds 255 B, a trick up to kMaxFrames)
-  n = format(buf, sizeof buf, "frames dur=");
-  for (uint8_t i = 0; i < t.n_frames; i++) n += format(buf + n, sizeof buf - n, i ? ",%u" : "%u", (unsigned)t.frames[i].dur);
-  mark_line(buf, now);
-  n = format(buf, sizeof buf, "frames hold=");
-  for (uint8_t i = 0; i < t.n_frames; i++) n += format(buf + n, sizeof buf - n, i ? ",%u" : "%u", (unsigned)t.frames[i].hold);
-  format(buf + n, sizeof buf - n, " loop=%u,%u,%u", (unsigned)t.loop_start, (unsigned)t.loop_end, (unsigned)t.repeats);
-  mark_line(buf, now);
-  // a move the model predicts the path of (engine/rear.h, engine/skill.h): each frame's name and its
-  // predicted TELEMETRY nose up (and roll, when it has one) at the frame's end, tenths of a degree
-  if (t.track_a16 != nullptr) {
-    if (t.frame_names != nullptr) {
-      n = format(buf, sizeof buf, "path names=");
-      for (uint8_t i = 0; i < t.n_frames; i++) n += format(buf + n, sizeof buf - n, i ? ",%s" : "%s", t.frame_names[i]);
-      mark_line(buf, now);
-    }
-    n = format(buf, sizeof buf, "path predicted=");
-    for (uint8_t i = 0; i < t.n_frames; i++)
-      n += format(buf + n, sizeof buf - n, i ? ",%d" : "%d", (int)t.track_a16[i] * 10 / 16);
-    mark_line(buf, now);
-    if (t.track_roll_a16 != nullptr) {
-      n = format(buf, sizeof buf, "path roll=");
-      for (uint8_t i = 0; i < t.n_frames; i++)
-        n += format(buf + n, sizeof buf - n, i ? ",%d" : "%d", (int)(mirror ? -t.track_roll_a16[i] : t.track_roll_a16[i]) * 10 / 16);
-      mark_line(buf, now);
-    }
-    format(buf, sizeof buf, "path band=%d", (int)t.track_band_a16 * 10 / 16);
-    mark_line(buf, now);
+  for (uint8_t i = 0; i < t.n_frames; i++) {
+    const kilo_rec_play_frame_t f = {id, i, t.frames[i].dur, t.frames[i].hold};
+    typed_at(now, KILO_WALK_RECORD_PLAY_FRAME, &f, sizeof f, t.frame_names != nullptr ? t.frame_names[i] : "");
   }
 }
 
@@ -419,31 +392,50 @@ void Recorder::trick_refused(const char* trick, const char* why) {
   end_trick(KILO_PLAY_END_REFUSED, why, 0, 0, now);
 }
 
-void Recorder::measure_begin(const char* fields) {
+void Recorder::measure_begin(kilo_rec_measure_begin_t m) {
   if (!attached()) return;
   uint64_t now = clock_.now_us();
-  if (measure_ != 0) measure_end("end reason=ABORTED why=another measurement began", "ABORTED", false);
+  if (measure_ != 0) {
+    kilo_rec_measure_end_t e = {};
+    e.reason = KILO_MEASURE_END_ABORTED;
+    measure_end(e, "another measurement began");
+  }
   Run* r = begin_run(KILO_RUN_KIND_TRICK, now);
   measure_ = r->id;
   const BodyState& b = link_.state();
-  char line[250];
-  size_t n = format(line, sizeof line, "measure id=%u format=1 mind_build=%08x", (unsigned)r->id, (unsigned)mind_build_);
-  if (b.has_hello) n += format(line + n, sizeof line - n, " body_build=%08x", (unsigned)b.hello.fw_build);
-  format(line + n, sizeof line - n, " %s", fields);
-  mark_line(line, now);
+  m.run = measure_;
+  m.mind_build = mind_build_;
+  m.body_build = b.has_hello ? b.hello.fw_build : 0;
+  typed_at(now, KILO_WALK_RECORD_MEASURE_BEGIN, &m, sizeof m);
   set_text(r, "measure=self");
   r->flags |= KILO_WALK_FLAGS_STREAMED;
 }
 
-void Recorder::measure_end(const char* line, const char* reason, bool ok) {
-  if (measure_ == 0) return;
+void Recorder::measure_step(kilo_rec_measure_step_t s, const char* experiment, const char* phase) {
+  s.run = measure_;
+  typed(KILO_WALK_RECORD_MEASURE_STEP, &s, sizeof s, experiment, phase);
+}
+
+void Recorder::measure_base(kilo_rec_measure_base_t b, const char* experiment) {
+  b.run = measure_;
+  typed(KILO_WALK_RECORD_MEASURE_BASE, &b, sizeof b, experiment);
+}
+
+void Recorder::measure_tip(kilo_rec_measure_tip_t t, const char* experiment, const char* phase, const char* how) {
+  t.run = measure_;
+  typed(KILO_WALK_RECORD_MEASURE_TIP, &t, sizeof t, experiment, phase, how);
+}
+
+void Recorder::measure_end(kilo_rec_measure_end_t e, const char* why) {
   uint64_t now = clock_.now_us();
-  mark_line(line, now);
+  e.run = measure_;
+  typed_at(now, KILO_WALK_RECORD_MEASURE_END, &e, sizeof e, why);
+  if (measure_ == 0) return;  // (it ended before its stream began)
   Run* r = run(measure_);
   if (r != nullptr) {
-    if (ok) r->flags |= KILO_WALK_FLAGS_ENDED_OK;
+    if (e.reason == KILO_MEASURE_END_DONE) r->flags |= KILO_WALK_FLAGS_ENDED_OK;
     char text[KILO_HOST_WALK_TEXT_MAX + 1];
-    format(text, sizeof text, "measure=self end=%s", reason);
+    format(text, sizeof text, "measure=self end=%s", kilo_measure_end_name(e.reason));
     set_text(r, text);
   }
   end_run(measure_, now);
@@ -562,12 +554,6 @@ void Recorder::typed_at(uint64_t now, uint8_t kind, const void* s, uint32_t n, c
   flight_.append(kind, now, buf, n);
 }
 
-void Recorder::mark_line(const char* line, uint64_t now) {
-  uint32_t n = 0;
-  while (line[n] != '\0' && n < 255) n++;
-  flight_.append(KILO_WALK_RECORD_MARK, now, line, n);
-}
-
 void Recorder::set_text(Run* r, const char* text) {
   if (r == nullptr) return;
   uint32_t n = 0;
@@ -615,53 +601,55 @@ void Recorder::walk_text(const engine::Walker& w, const char* end) {
   set_text(r, s.text() + 1);  // without the leading space
 }
 
-void Recorder::goal_line(const char* word, const engine::WalkGoal& g, uint64_t now) {
-  Line l(word);
-  l.str("pattern", g.gait->name);
-  l.str("dir", engine::direction_name(g.direction));
-  if (g.steer != 0) l.fixed("steer", g.steer, 2);  // the remote's A6 / C6 while walking (+ left)
-  if (g.speed_mm_s >= 0) l.fixed("speed_asked", g.speed_mm_s, 1);
-  else l.str("speed_asked", "default");
-  mark_line(l.text(), now);
+void Recorder::goal(uint8_t step, const engine::WalkGoal& g, uint64_t now) {
+  kilo_rec_walk_goal_t r = {};
+  r.run = walk_;
+  r.step = step;
+  r.direction = (uint8_t)g.direction;
+  r.balance = 1;  // it is on in every walk; only older recordings have some without
+  r.speed_asked = g.speed_mm_s >= 0 ? in(g.speed_mm_s, 10) : (int16_t)-1;
+  r.steer = in(g.steer, 100);
+  typed_at(now, KILO_WALK_RECORD_WALK_GOAL, &r, sizeof r, g.gait->name);
 }
 
-void Recorder::timing_line(const char* word, const engine::Walker& w, uint64_t now) {
+void Recorder::timing(bool begins, const engine::Walker& w, uint64_t now) {
   const engine::Solver& p = w.solver();
-  engine::Timing tm = p.timing();
-  Line l(word);
-  l.unum("tick", (unsigned)p.tick());
-  l.str("pattern", p.gait().name);
-  l.str("dir", engine::direction_name(p.direction()));
-  if (p.steer() != 0) l.fixed("steer", p.steer(), 2);
-  l.fixed("speed", tm.speed_mm_s, 1);
-  l.fixed("speed_set", p.speed_mm_s(), 1);
-  l.fixed("stride_mm", tm.stride_mm, 1);
-  l.fixed("period_ms", tm.period_ms, 1);
-  l.fixed("stance_ms", tm.stance_ticks * (real)KILO_TICK_MS, 1);
-  l.num("swing_ticks", tm.swing_ticks);
-  l.fixed("cadence", tm.cadence, 2);
-  if (p.changing()) l.str("pending", p.pending_gait()->name);
-  if (p.stopping()) l.unum("stopping", 1);
-  mark_line(l.text(), now);
+  const engine::Timing tm = p.timing();
+  kilo_rec_walk_timing_t r = {};
+  r.run = walk_;
+  r.tick = (uint32_t)p.tick();
+  r.begins = begins ? 1 : 0;
+  r.stopping = p.stopping() ? 1 : 0;
+  r.direction = (uint8_t)p.direction();
+  r.swing_ticks = (uint8_t)tm.swing_ticks;
+  r.steer = in(p.steer(), 100);
+  r.speed = in(tm.speed_mm_s, 10);
+  r.speed_set = in(p.speed_mm_s(), 10);
+  r.stride = in(tm.stride_mm, 10);
+  r.period = un(tm.period_ms, 10);
+  r.stance = un(tm.stance_ticks * (real)KILO_TICK_MS, 10);
+  r.cadence = un(tm.cadence, 100);
+  typed_at(now, KILO_WALK_RECORD_WALK_TIMING, &r, sizeof r, p.gait().name, p.changing() ? p.pending_gait()->name : "");
 }
 
 // The walk's odometry so far (engine::Odometer): the feet's push, the model's ground fraction, the
 // estimate of how far he went and where, at the solver's tick.
-void Recorder::odometry_line(const engine::Walker& w, uint64_t now) {
+void Recorder::odometry(const engine::Walker& w, uint64_t now) {
   const engine::Odometer& o = w.odometry();
   const engine::Solver& p = w.solver();
   int gi = 0;
   for (int i = 0; i < engine::kGaits; i++)
     if (&engine::kGaitTable[i] == &p.gait()) gi = i;
-  Line l("odometry");
-  l.unum("tick", (unsigned)p.tick());
-  l.unum("ticks", o.ticks());
-  l.fixed("pushed_mm", o.pushed_mm(), 1);
-  l.fixed("ground_frac", p.model().ground_frac[gi], 3);
-  l.fixed("travel_mm", o.travel_mm(), 1);
-  l.fixed("x_mm", o.x_mm(), 1);
-  l.fixed("y_mm", o.y_mm(), 1);
-  mark_line(l.text(), now);
+  kilo_rec_walk_odometry_t r = {};
+  r.run = walk_;
+  r.tick = (uint32_t)p.tick();
+  r.ticks = o.ticks();
+  r.pushed = planner::round_i(o.pushed_mm() * 10);
+  r.ground_frac = un(p.model().ground_frac[gi], 1000);
+  r.travel = planner::round_i(o.travel_mm() * 10);
+  r.x = planner::round_i(o.x_mm() * 10);
+  r.y = planner::round_i(o.y_mm() * 10);
+  typed_at(now, KILO_WALK_RECORD_WALK_ODOMETRY, &r, sizeof r);
 }
 
 void Recorder::on_walk_mark(const engine::Walker& w, engine::WalkMark mark) {
@@ -674,23 +662,17 @@ void Recorder::on_walk_mark(const engine::Walker& w, engine::WalkMark mark) {
     walk_ = r->id;
     last_ = {};
     const BodyState& b = link_.state();
-    Line l("walk");
-    l.unum("id", (unsigned)r->id);
-    l.unum("format", KILO_HOST_WALK_FORMAT);
-    // t0 on the mind's clock, in two 32-bit halves of microseconds (fmt has no 64-bit conversion)
-    l.unum("t0_us_hi", (unsigned)(now >> 32));
-    l.unum("t0_us_lo", (unsigned)(now & 0xFFFFFFFFu));
-    l.unum("setup_us", 0);
-    l.hex("mind_build", (unsigned)mind_build_);
-    if (b.has_hello) {
-      l.hex("body_build", (unsigned)b.hello.fw_build);
-      l.unum("proto", (unsigned)b.hello.proto_major * 100u + b.hello.proto_minor);
-    }
-    l.num("epoch", b.epoch);
-    l.unum("tick_ms", KILO_TICK_MS);
-    if (b.has_telemetry) l.unum("battery_mv", b.telemetry.batt_mv);
-    mark_line(l.text(), now);
-    goal_line("setup", w.goal(), now);
+    const planner::BodyModel& m = w.solver().model();
+    kilo_rec_walk_begin_t h = {};
+    h.run = walk_;
+    h.epoch = (int16_t)b.epoch;
+    h.battery_mv = b.has_telemetry ? b.telemetry.batt_mv : 0;
+    h.mind_build = mind_build_;
+    if (b.has_hello) h.body_build = b.hello.fw_build, h.proto = (uint16_t)(b.hello.proto_major * 100u + b.hello.proto_minor);
+    h.servo_lag = un(m.servo_lag_ms, 10);
+    h.servo_tau = un(m.servo_tau_ms, 10);
+    typed_at(now, KILO_WALK_RECORD_WALK_BEGIN, &h, sizeof h);
+    goal(KILO_WALK_GOAL_STEP_SETUP, w.goal(), now);
     walk_text(w, nullptr);
     if (metrics_ != nullptr) metrics_->walks++;
     return;
@@ -700,141 +682,72 @@ void Recorder::on_walk_mark(const engine::Walker& w, engine::WalkMark mark) {
   switch (mark) {
     case WalkMark::Setup:
       break;
-    case WalkMark::Stream: {
+    case WalkMark::Stream:
       if (r != nullptr) r->flags |= KILO_WALK_FLAGS_STREAMED;
-      timing_line("stream", w, now);
-      const engine::SolverConfig& c = w.solver().config();
-      const engine::Gait& gt = w.solver().gait();
-      Line l("config");
-      l.fixed("margin_mm", gt.margin_mm, 1);
-      l.fixed("roll_max_deg", gt.roll_max_deg, 1);
-      l.fixed("roll_cost", gt.roll_cost, 1);
-      l.fixed("dx_max_mm", c.dx_max_mm, 1);
-      l.fixed("dx_step_mm", c.dx_step_mm, 2);
-      l.fixed("roll_step_deg", c.roll_step_deg, 2);
-      l.fixed("smooth", c.smooth, 1);
-      l.fixed("smooth2", c.smooth2, 1);
-      l.fixed("lean_tol_mm", c.lean_tol_mm, 2);
-      l.fixed("gate_deg", c.gate_deg, 1);
-      l.num("hold_max", c.hold_max);
-      l.fixed("catch_deg", c.catch_deg, 1);
-      l.unum("lean", c.lean ? 1u : 0u);
-      mark_line(l.text(), now);
-      const planner::BodyModel& m = w.solver().model();
-      Line g("model");
-      g.fixed("l1_mm", m.l1_mm, 1);
-      g.fixed("l2_mm", m.l2_mm, 1);
-      g.fixed("foot_r_mm", m.foot_r_mm, 1);
-      g.fixed("length_mm", m.length_mm, 1);
-      g.fixed("track_mm", m.track_mm, 1);
-      g.fixed("servo_lag_ms", m.servo_lag_ms, 1);
-      g.fixed("servo_tau_ms", m.servo_tau_ms, 1);
-      g.fixed("slew_deg_per_tick", m.slew_deg_per_tick, 1);
-      g.fixed("reach_frac", m.reach_frac, 3);
-      g.fixed("knee_max_deg", m.knee_max_deg, 1);
-      g.fixed("total_g", m.total_g(), 1);
-      mark_line(g.text(), now);
-      // the lumped masses: grams at x, y, z (mm, body frame)
-      Line ms("masses");
-      const planner::Mass* mass[3] = {&m.body, &m.battery, &m.pi};
-      const char* names[3][4] = {{"body_g", "body_x", "body_y", "body_z"},
-                                 {"battery_g", "battery_x", "battery_y", "battery_z"},
-                                 {"pi_g", "pi_x", "pi_y", "pi_z"}};
-      for (int i = 0; i < 3; i++) {
-        ms.fixed(names[i][0], mass[i]->grams, 1);
-        ms.fixed(names[i][1], mass[i]->x, 1);
-        ms.fixed(names[i][2], mass[i]->y, 1);
-        ms.fixed(names[i][3], mass[i]->z, 1);
-      }
-      ms.fixed("upper_leg_g", m.upper_leg_g, 1);
-      ms.fixed("upper_leg_at", m.upper_leg_at, 2);
-      ms.fixed("lower_leg_g", m.lower_leg_g, 1);
-      ms.fixed("lower_leg_at", m.lower_leg_at, 2);
-      mark_line(ms.text(), now);
+      timing(true, w, now);
       walk_text(w, nullptr);
       break;
-    }
     case WalkMark::Change:
-      goal_line("change", w.goal(), now);
+      goal(KILO_WALK_GOAL_STEP_CHANGE, w.goal(), now);
       if (w.phase() == engine::WalkPhase::Streaming) {
-        odometry_line(w, now);  // so far, at the speed before the change
-        timing_line("timing", w, now);
+        odometry(w, now);  // so far, at the speed before the change
+        timing(false, w, now);
       }
       walk_text(w, nullptr);
       break;
     case WalkMark::Stop: {
-      Line l("stop");
-      l.unum("tick", (unsigned)w.solver().tick());
-      if (w.solver().halting()) {  // the quick stop: from this tick on, the ticks before it planned again
-        l.unum("quick", 1);
-        l.unum("replanned", w.replanned());
-      }
-      mark_line(l.text(), now);
+      const bool quick = w.solver().halting();  // the quick stop: from this tick on, the ticks before it planned again
+      const kilo_rec_walk_stop_t x = {walk_, (uint32_t)w.solver().tick(), (uint8_t)(quick ? 1 : 0), quick ? w.replanned() : 0};
+      typed_at(now, KILO_WALK_RECORD_WALK_STOP, &x, sizeof x);
       break;
     }
     case WalkMark::Queued:
-      goal_line("queued", w.queued_goal(), now);
+      goal(KILO_WALK_GOAL_STEP_QUEUED, w.queued_goal(), now);
       break;
     case WalkMark::End: {
       bool streamed = r != nullptr && (r->flags & KILO_WALK_FLAGS_STREAMED);
       const char* why = w.ended() != nullptr ? w.ended() : "?";
       const engine::StreamStats& s = w.stream_stats();
       const engine::SolverStats& ps = w.solver().stats();
-      Line res("result");
-      res.unum("sent", s.sent);
-      res.unum("skipped", s.skipped);
-      res.unum("underruns", s.underruns);
-      res.unum("max_behind", s.max_behind);
-      res.unum("dropped_rx", s.dropped_rx);
-      if (streamed) {
-        res.unum("holds", ps.holds);
-        res.unum("catches", ps.catches);
-        res.unum("waits", ps.waits);
-        res.fixed("min_margin_mm", ps.min_margin, 1);
-        res.unum("tick", (unsigned)w.solver().tick());
-      }
-      res.unum("clock_resets", w.body_clock().resets());
-      mark_line(res.text(), now);
       planner::ErrorEstimate est;
       if (streamed && w.tracker().estimate(&est)) {
-        Line x("error");
-        x.unum("samples", est.samples);
-        x.fixed("offset_pitch_deg", est.offset_pitch_deg, 2);
-        x.fixed("offset_roll_deg", est.offset_roll_deg, 2);
-        if (est.has_lag) {
-          x.fixed("lag_ms", est.lag_ms, 1);
-          x.fixed("lag_quality", est.lag_quality, 2);
-        }
-        x.fixed("spike_deg", est.spike_deg, 2);
-        x.fixed("corr_pitch_deg", est.corr_pitch_deg, 2);
-        x.fixed("corr_roll_deg", est.corr_roll_deg, 2);
-        mark_line(x.text(), now);
+        kilo_rec_walk_error_t x = {};
+        x.run = walk_;
+        x.samples = est.samples;
+        x.offset_pitch = in(est.offset_pitch_deg, 100), x.offset_roll = in(est.offset_roll_deg, 100);
+        if (est.has_lag) x.has_lag = 1, x.lag = in(est.lag_ms, 10), x.lag_quality = in(est.lag_quality, 100);
+        x.spike = in(est.spike_deg, 100);
+        x.corr_pitch = in(est.corr_pitch_deg, 100), x.corr_roll = in(est.corr_roll_deg, 100);
+        typed_at(now, KILO_WALK_RECORD_WALK_ERROR, &x, sizeof x);
       }
       if (streamed) {  // the heading hold (engine/heading.h): what it learned, how far he turned
         const engine::HeadingHold& h = w.heading();
-        Line x("heading");
-        x.str("gait", w.solver().gait().name);
-        x.str("motion", h.motion() == engine::Motion::Turn ? "turning" : "straight");
-        x.fixed("turned_deg", h.heading(), 1);
-        x.fixed("held_s", h.held_s(), 1);
+        kilo_rec_walk_heading_t x = {};
+        x.run = walk_;
+        x.turning = h.motion() == engine::Motion::Turn ? 1 : 0;
+        x.turned = planner::round_i(h.heading() * 10);
+        x.held = (uint32_t)planner::round_i(h.held_s() * 10);
         real rate, plan;
-        if (h.settled_rate(&rate, &plan)) {
-          x.fixed("settled_dps", rate, 2);
-          x.fixed("plan_dps", plan, 2);
-        }
-        x.fixed("trim", h.trim(), 3);
-        x.fixed("own_dps", h.learned(), 2);
-        x.fixed("gyro_offset_dps", w.gyro_bias().bias(), 3);
-        x.unum("offset_known", w.gyro_bias().known() ? 1u : 0u);
-        x.unum("at_bound", h.at_bound() ? 1u : 0u);
-        mark_line(x.text(), now);
+        if (h.settled_rate(&rate, &plan)) x.settled = 1, x.settled_rate = in(rate, 100), x.plan_rate = in(plan, 100);
+        x.trim = in(h.trim(), 1000);
+        x.own_rate = in(h.learned(), 100);
+        x.gyro_offset = in(w.gyro_bias().bias(), 1000);
+        x.offset_known = w.gyro_bias().known() ? 1 : 0;
+        x.at_bound = h.at_bound() ? 1 : 0;
+        typed_at(now, KILO_WALK_RECORD_WALK_HEADING, &x, sizeof x, w.solver().gait().name);
+        odometry(w, now);
       }
-      if (streamed) odometry_line(w, now);
-      Line l("end");
-      l.unum("ok", w.ended_ok() ? 1u : 0u);
-      l.unum("streamed", streamed ? 1u : 0u);
-      l.str("reason", why);  // last: it may hold spaces
-      mark_line(l.text(), now);
+      kilo_rec_walk_end_t e = {};
+      e.run = walk_;
+      e.ok = w.ended_ok() ? 1 : 0;
+      e.streamed = streamed ? 1 : 0;
+      e.sent = s.sent, e.skipped = s.skipped, e.underruns = s.underruns, e.max_behind = s.max_behind, e.dropped_rx = s.dropped_rx;
+      if (streamed) {
+        e.tick = (uint32_t)w.solver().tick();
+        e.holds = ps.holds, e.catches = ps.catches, e.waits = ps.waits, e.min_margin = in(ps.min_margin, 10);
+      }
+      e.clock_resets = w.body_clock().resets();
+      typed_at(now, KILO_WALK_RECORD_WALK_END, &e, sizeof e, why);
       if (r != nullptr && w.ended_ok()) r->flags |= KILO_WALK_FLAGS_ENDED_OK;
       walk_text(w, why);
       if (metrics_ != nullptr) {

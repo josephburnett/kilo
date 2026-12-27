@@ -158,11 +158,17 @@ bool Alive::trick_due(double now) const {
   return pending_ || (trick_at_ > 0 && now >= trick_at_ && pers_.n_alive_tricks > 0);
 }
 
+void Alive::chose(uint8_t event, bool asked, int k, const char* why) {
+  if (events_ != nullptr && k >= 0) events_->trick_choice(event, asked, trick_name(k), why);
+}
+
 // refused: the asked tricks' end is a refusal the key gives (not the random mode ended).
 void Alive::drop_asked(const char* why, bool refused) {
   if (!pending_ && !queued_) return;
   logf(log_, LogLevel::Info, "alive: the trick%s asked for %s dropped (%s)", queued_ ? "s" : "", queued_ ? "are" : "is",
        why);
+  if (pending_) chose(KILO_TRICK_CHOICE_DROPPED, true, pending_k_, why);
+  if (queued_) chose(KILO_TRICK_CHOICE_DROPPED, true, queued_k_, why);
   if (refused) refuse_asked(trick_name(pending_k_), why, false);
   pending_ = queued_ = false;
 }
@@ -199,6 +205,7 @@ bool Alive::request_trick(double now, const char** what) {
   if (pending_) {  // the one asked before is not playing yet (he is getting up, or a move ends): this one after it
     queued_k_ = pick_trick(pending_k_);
     queued_ = true;
+    chose(KILO_TRICK_CHOICE_QUEUED, true, queued_k_);
     format(what_, sizeof what_, "random mode: %s after the %s asked for", trick_name(queued_k_),
            trick_name(pending_k_));
     *what = what_;
@@ -207,6 +214,7 @@ bool Alive::request_trick(double now, const char** what) {
   pending_k_ = pick_trick(last_trick_);
   pending_ = true;
   pending_at_ = now;
+  chose(KILO_TRICK_CHOICE_DRAWN, true, pending_k_);
   const char* name = trick_name(pending_k_);
   if (playing)
     format(what_, sizeof what_, "random mode: %s after the %s playing", name, last_trick());
@@ -228,7 +236,9 @@ double Alive::trick_speed() const {
 // Plays the trick asked for or due: its variant for the pose held. False: none played (or, making_k_ set,
 // it is still being made).
 bool Alive::play_trick(double now) {
-  int k = pending_ ? pending_k_ : making_k_ >= 0 ? making_k_ : pick_trick(last_trick_);
+  const bool drawn = !pending_ && making_k_ < 0;
+  int k = pending_ ? pending_k_ : drawn ? pick_trick(last_trick_) : making_k_;
+  if (drawn) chose(KILO_TRICK_CHOICE_DRAWN, false, k);
   making_k_ = -1;
   // every one the maker's (engine/maker.h), from the pose he holds and back to it, at the personality's pace
   engine::MoveAsk a;
@@ -292,6 +302,7 @@ bool Alive::play_trick(double now) {
     trick_at_ = every > 0 ? now + every * trick_rng_.uniform(0.5, 1.5) : 0;
     logf(log_, LogLevel::Warn, "alive: trick %s not played: %s%s", name, why != nullptr ? why : "?",
          asked ? " (asked for)" : "");
+    chose(KILO_TRICK_CHOICE_DROPPED, asked, k, why != nullptr ? why : "?");
     if (asked) refuse_asked(name, why, battery);  // the key's refusal; one the layer drew itself: silent
     return false;
   }
