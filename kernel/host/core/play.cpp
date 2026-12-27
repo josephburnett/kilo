@@ -90,6 +90,17 @@ void kcd_rigid(const void* b, int servos, const double* poses, int n, kcd_rigid_
         c.along.pitch_hi, c.along.load_hi,      c.head_mm,    c.along.contacts, c.along.samples};
 }
 
+void kcd_orientation(double pitch, double roll, double* R) {
+  engine::Rest r;
+  engine::orientation_of(pitch, roll, &r);
+  memcpy(R, r.R, sizeof r.R);
+}
+
+void kcd_stance_joints(const void* b, double* joints) {
+  const auto& m = *(const planner::BodyModel*)b;
+  memcpy(joints, engine::stance_joints(m, m.stance_height(KILO_GAIT_STANCE_H_256)).a, sizeof(double) * kJoints);
+}
+
 uint64_t kcd_shape(const void* b, int lying, const double* joints, double* points, double* com, double* inertia) {
   Shape s;
   shape(Params(*(const BodyModel*)b, lying != 0), joints, &s);

@@ -51,9 +51,9 @@ from typing import Any
 from kilo.logs import flight, proto2, walkrec
 from kilo.planner.model import BodyModel
 from kilo.protocol import kilo_protocol as P
+from kilo.tricks.model import TICK_S
 
 A16 = 16.0
-TICK_S = 0.02                # the body's tick (TELEMETRY.tick, POSE.tick)
 MAX_RANGE_MM = 2500          # the distance guard's: farther is not a wall in a room
 JUMP_MM = 40.0               # a reading this far off its neighbours' median is a stray echo
 HEAD_SETTLE_S = 0.3          # the head reaches straight ahead this long after the hold (120 deg/s, a 28 deg look)

@@ -19,6 +19,7 @@ import pytest
 from kilo.logs import boot, errors, flight, walkrec, watch
 from kilo.logs import __main__ as logs_main
 from kilo.protocol import kilo_protocol as P
+from onmodel import expected
 
 REPO = Path(__file__).resolve().parents[2]
 DATA = REPO / "data"
@@ -58,17 +59,6 @@ def _tel(tick: int, nose_up: float, roll: float) -> P.Telemetry:
                        tick_load=0, rx_err=0, epoch=7)
 
 
-def _model_at(at: float) -> float:
-    """The model's nose up at tick `at` after the start, as the watch reads the keys: straight from one to the
-    next (no EASE), from the start's attitude (0)."""
-    prev_t, prev_v = 0, 0.0
-    for t, v, _ in KEYS:
-        if at < t:
-            return prev_v + (v - prev_v) * max(0.0, at - prev_t) / (t - prev_t)
-        prev_t, prev_v = t, v
-    return prev_v
-
-
 def _offset_stream(tick0: int = 1000) -> flight.Stream:
     """One play: its keys carry the model's attitude (the mind's own, as from 2026-12-02 on), the readings are
     the body's answer to that path (the servos' dead time, then their first-order lag) less NOSE_OFF nose up
@@ -83,15 +73,10 @@ def _offset_stream(tick0: int = 1000) -> flight.Stream:
         s.frames.append(walkrec.Frame(t0 + 1000, "tx", 0, 0, b"", P.Pose(
             epoch=7, tick=tick0 + t, flags=0x1F, leg=[a * 16] * 8, head=[0, 0, 0], pitch=round(-v * 16), roll=1,
             support=0xF)))
-    dead = watch.DEAD_TICKS
-    y = 0.0
-    x_prev = -dead
-    for i in range(0, 161, 2):
-        x = i - dead
-        while x_prev < x:  # the lag, stepped finely
-            dt = min(0.05, x - x_prev)
-            x_prev += dt
-            y += (_model_at(x_prev) - y) * (1 - math.exp(-dt * P.TICK_MS / P.MODEL_SERVO_TAU_MS))
+    ticks = range(0, 161, 2)
+    frames = [{"dur": 25, "hold": 50, "eased": 0, "pitch": -10.0, "roll": 0.0},
+              {"dur": 25, "hold": 50, "eased": 0, "pitch": 0.0, "roll": 0.0}]
+    for i, (y, _) in zip(ticks, expected(frames, ticks, 0.0, 0.0)):
         n, r = (y + NOSE_OFF, ROLL_OFF) if i else (0.0, 0.0)
         s.frames.append(walkrec.Frame(t0 + i * 20_000, "rx", 0, 0, b"", _tel(tick0 + i, n, r)))
     s.logs.append(flight.LogRec(t0 + 160 * 20_000, 1, "trick be_standing: DONE after 3200 ms (expected 150 ticks)"))

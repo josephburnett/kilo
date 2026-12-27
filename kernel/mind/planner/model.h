@@ -265,6 +265,9 @@ struct BodyModel {
   void fk(real t1, real t2, real* x, real* z) const;
   // Centre of mass in the body frame for feet (xs, zs).
   V3 com(const real xs[kLegs], const real zs[kLegs]) const;
+  // ...standing with the feet under the shoulders at a gait's height: mm ahead of the shoulders' middle, to the
+  // left, and above the floor.
+  V3 stance_com(int h_256) const;
 };
 
 // (a, b) of the support plane for an attitude.

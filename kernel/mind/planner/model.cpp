@@ -71,6 +71,14 @@ V3 BodyModel::com(const real xs[kLegs], const real zs[kLegs]) const {
   return {sx / m + com_dx_mm, sy / m + com_dy_mm, sz / m + com_dz_mm};
 }
 
+V3 BodyModel::stance_com(int h_256) const {
+  const real xs[kLegs] = {0, 0, 0, 0};
+  const real z = stance_height(h_256);
+  const real zs[kLegs] = {z, z, z, z};
+  V3 c = com(xs, zs);
+  return {c.x, c.y, z + foot_r_mm + c.z};
+}
+
 void plane_coeffs(real pitch_deg, real roll_deg, real* a, real* b) {
   real p = radians(pitch_deg), r = radians(roll_deg);
   *a = m_tan(p) / m_cos(r);

@@ -47,6 +47,7 @@ from kilo.protocol import kilo_protocol as P
 from kilo.tricks.model import CANONICAL as DRIVEN
 from kilo.tricks.model import JOINT_LIMITS
 from kilo.tricks.model import JOINT_NAMES as NAMES
+from kilo.tricks.model import TICK_S
 
 # ---- the body's joint table (body/src/core/joints.cpp JOINTS: dir, mid) --------------------------
 JOINT_DIR = {j: int(P.MODEL_SERVO_DIR[j]) for j in DRIVEN}  # the one model's (spec [model.servo] dir)
@@ -151,7 +152,7 @@ def _note(acc: dict, j: int, a: float, by: str) -> None:
 # only to -3 (kTrotBackSteps) and steering one level at +4 and +5 (kTrotLongFrom, kTrotFastSteerSteps).
 SPEED_FACTORS = {"walk": (0.4, 0.6, 0.8, 1.0, 1.1), "crawl": (0.4, 0.6, 0.8, 1.0, 1.15)}
 # each gait's default speed (kernel/mind/engine/gait.cpp: the crawl's, its stride over its stance)
-DEFAULT_SPEED = {"walk": 58.0, "trot": 144.0, "crawl": 50.0 / ((127.5 - 15) * 0.02)}
+DEFAULT_SPEED = {"walk": 58.0, "trot": 144.0, "crawl": 50.0 / ((127.5 - 15) * TICK_S)}
 TROT_SPEED_FACTORS = (0.4, 0.7, 1.0, 1.25, 1.4)
 STEER_LEVELS = (0.25, 0.5, 1.0)
 

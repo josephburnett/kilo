@@ -213,6 +213,7 @@ class GuardWatch {
     return have_pred_;
   }
   bool fired() const { return fired_; }
+  void go_on() { fired_ = false; }  // compare on past where it fired (the laptop's, over a recording)
   const char* why() const { return why_; }
   // The last reading's distance from the model's path (a16, the larger axis) and the adaptation's band
   // there; false when that reading was not watched (the player adapts on it: tricks/player.h).

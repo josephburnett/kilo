@@ -24,7 +24,7 @@ from kilo.planner.model import BodyModel
 
 from . import model as M
 
-TICK_S = M.TICK_MS / 1000.0
+TICK_S = M.TICK_S
 JOINTS = tuple(M.JOINT_NAMES[j] for j in M.CANONICAL)  # the 11 driven joints, wire order
 LEGS = ("lf", "rf", "rb", "lb")
 BODY = BodyModel()
@@ -283,6 +283,20 @@ def attitude(R: np.ndarray) -> tuple[float, float]:
     """(nose up, left side down), deg, of a body -> world R (as the IMU reads them, less its offsets)."""
     return (float(np.degrees(np.arcsin(np.clip(R[2, 0], -1.0, 1.0)))),
             float(np.degrees(np.arctan2(-R[2, 1], R[2, 2]))))
+
+
+def lying_at(pitch: float, roll: float) -> np.ndarray:
+    """Body -> world (its last row the world's up in the body frame) at TELEMETRY's pitch and roll, any way up."""
+    R = np.zeros((3, 3))
+    core.lib().kcd_orientation(pitch, roll, R.ctypes.data)
+    return R
+
+
+def stance_joints(p: Params = NOMINAL) -> dict:
+    """STANCE's joint angles (the feet under the shoulders at the stance height), the head and the tail level."""
+    a = np.zeros(core.JOINTS)
+    core.lib().kcd_stance_joints(p.body._p, a.ctypes.data)
+    return dict(zip(JOINTS, a.tolist()))
 
 
 def turn_rate(nose_up: np.ndarray, roll: np.ndarray, gyro: np.ndarray) -> np.ndarray:

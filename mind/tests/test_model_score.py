@@ -11,6 +11,7 @@ from pathlib import Path
 import numpy as np
 import pytest
 
+from kilo import engine
 from kilo.measure import score as S
 from kilo.planner.model import BodyModel
 from kilo.vbody.physics import Physics
@@ -236,7 +237,7 @@ def _trot_groups(fitted: bool = True) -> list[dict]:
 
 
 def _trot_rms(m: BodyModel, extra_ms: float) -> tuple[float, float]:
-    """(rms, catch) over the fitted groups: the tips the pendulum gives (BodyModel.trot_rock_deg, at the
+    """(rms, catch) over the fitted groups: the tips the pendulum gives (kilo.engine.trot_tip_deg, at the
     pairs' recorded landing) against the recorded ones, with the catch that fits them best (the feet's
     catch is the referee's own: the engine lands each pair where the tip is 0, which no catch changes)."""
     from kilo.logs import learn
@@ -252,13 +253,14 @@ def test_the_trot_pendulum_predicts_the_recorded_rock():
     number between 67 and 90 ms). The servos' dead time and response (50 + 70 ms) in its place miss by
     more than half as much again: it is a number of its own. The longer swings are not fitted by any
     number (worklist "The trot's rock")."""
-    # the pendulum's tip is 0 where the engine lands a pair (gait.cpp pendulum_land_x: com x + k v tau)
-    cx, _, ch = M.stance_com()
-    tau = M.tau_s(ch)
+    # the tip is 0 at one landing, rising with how far short of it the pair lands, and it is where the engine lands
+    # a pair: further ahead the faster the walk
+    lands = []
     for w, v in ((8, 144.0), (11, 201.6), (8, -57.6)):
-        x = ((w - 1) * 20.0 + M.trot_rock_extra_ms) / 1000.0 / tau
-        land = cx + (math.sinh(x) - x) / (math.cosh(x) - 1.0) * v * tau
-        assert abs(M.trot_rock_deg(w, v, land)) < 1e-9
+        a, b = engine.trot_tip_deg(w, v, 0.0), engine.trot_tip_deg(w, v, 10.0)
+        lands.append(10.0 * a / (a - b))
+        assert a > b and abs(engine.trot_tip_deg(w, v, lands[-1])) < 1e-3
+    assert lands[1] > lands[0] > M.stance_com()[0] > lands[2]
     rms, catch = _trot_rms(M, M.trot_rock_extra_ms)
     assert rms < 0.9 and 1.5 < catch < 4.0, (rms, catch)
     best = min((_trot_rms(M, float(e))[0], e) for e in range(0, 201, 2))

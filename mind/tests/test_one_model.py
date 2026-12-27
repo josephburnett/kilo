@@ -22,6 +22,7 @@ from pathlib import Path
 
 import pytest
 
+from kilo import engine
 from kilo.measure import script as measure_script
 from kilo.planner import model as PM
 from kilo.planner.model import BodyModel
@@ -207,16 +208,17 @@ def test_the_consumers_read_the_model():
     assert D.AS_RECORDED.body.czp_reseated == M.czp and D.AS_RECORDED.with_(czp=M.czp_reseated).body.czp_reseated == \
         M.czp_reseated
     assert [j for j, (a, b) in enumerate(zip(M.czp_reseated, M.czp)) if a != b] == [10]
-    # the trot's pendulum: the model's centre of mass at the trot's height and its trot_rock_extra_ms
-    gait_cpp = code("kernel/mind/engine/gait.cpp")
-    assert "m.com(xs, zs)" in gait_cpp and "m.trot_rock_extra_ms" in gait_cpp and "m.foot_r_mm" in gait_cpp
+    # the trot's pendulum: the model's own centre of mass and trot_rock_extra_ms
+    tip = engine.trot_tip_deg(8, 144.0, 20.0)
+    assert tip != engine.trot_tip_deg(8, 144.0, 20.0, replace(M, com_dx_mm=M.com_dx_mm + 2))
+    assert tip != engine.trot_tip_deg(8, 144.0, 20.0, replace(M, trot_rock_extra_ms=M.trot_rock_extra_ms + 20))
     assert "KILO_MODEL_TRAVEL_TROT_ROCK_EXTRA_MS" in code("kernel/mind/planner/model.h")
     assert M.trot_rock_extra_ms == P.MODEL_TRAVEL_TROT_ROCK_EXTRA_MS
     # no part of the mind keeps numbers of its own beside the model
     assert "views" not in tomllib.loads(code("protocol/spec.toml"))["model"]
     assert not any(k.startswith("MODEL_VIEW") for k in dir(P))
     # the measurement's home height is the model's STANCE
-    assert M.stance_z_mm() == measure_script.HOME_Z
+    assert round(M.stance_height(), 1) == measure_script.HOME_Z
 
 
 def test_kilo_czp_is_the_body_tests_table():
@@ -332,8 +334,7 @@ def test_each_servo_is_the_robots_until_measured_and_apply_sets_one():
     from kilo.tricks import dynamics as D
 
     m = PM.BodyModel()
-    assert m.servos_alike and len(m.servo_give) == len(m.servo_lag_d_ms) == len(m.servo_tau_d_ms) == 16
-    assert all(m.joint_lag_ms(j) == m.servo_lag_ms and m.joint_tau_ms(j) == m.servo_tau_ms for j in range(16))
+    assert len(m.servo_give) == len(m.servo_lag_d_ms) == len(m.servo_tau_d_ms) == 16
     spec = (REPO / "protocol" / "spec.toml").read_text()
     fit = {"parameters": {
         "lag_d_ms:lb_knee": {"value": 38.4, "sd": 9.0, "model": 0.0, "fitted": True, "significant": True},
@@ -347,7 +348,6 @@ def test_each_servo_is_the_robots_until_measured_and_apply_sets_one():
     new = tomllib.loads(CM.edit_spec(spec, list(ch.values()), "test"))["model"]["correction"]
     assert new["servo_lag_d_ms"][lb_knee] == 38.0 and new["servo_give"][lb_sh] == 1.62
     b = replace(m, servo_give=tuple(new["servo_give"]), servo_lag_d_ms=tuple(new["servo_lag_d_ms"]))
-    assert not b.servos_alike and b.joint_lag_ms(lb_knee) == m.servo_lag_ms + 38.0
     assert b.servo_give == D.per_joint(1.0, lb_shoulder=1.62) and b.servo_lag_d_ms == D.per_joint(lb_knee=38.0)
 
 

@@ -42,7 +42,8 @@ from dataclasses import asdict, dataclass, field, replace
 from pathlib import Path
 from typing import Any
 
-TICK_S = 0.02
+from kilo.tricks.model import TICK_S
+
 SETTLE_TICKS = 50        # a stretch is measured from this long after its mark (the strides come to the new ones)
 MIN_TICKS = 40           # ...and only when it lasts this long after that
 STILL_DPS = 2.0          # the gyro's offset: still readings (pitch and roll rates under this, as the kernel's)

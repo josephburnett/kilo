@@ -126,6 +126,7 @@ MIRROR_PAIRS = ((8, 9), (10, 11), (12, 13), (14, 15))
 
 MAX_FRAMES = 24          # frames per trick (the body's old store)
 TICK_MS = P.TICK_MS      # 50 Hz body tick
+TICK_S = P.TICK_MS / 1000
 REPEAT_FOREVER = 255
 SPEED_UNITY_Q6 = 64      # a play's speed, Q6: 64 = 1x
 SPEED_MIN_Q6 = 16        # 0.25x
@@ -449,7 +450,6 @@ def trick_id_for(trick: Trick) -> int:
 
 
 # ---- the timing of a play at a speed ----------------------------------------------------------
-TICK_S = P.TICK_MS / 1000
 
 
 def phase_ticks(n: int, speed_q6: int = SPEED_UNITY_Q6) -> int:

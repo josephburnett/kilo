@@ -37,7 +37,6 @@ NEAR_ROLL_DEG, NEAR_PATH_DEG, NEAR_TOP_DEG = 9, 12, 10
 
 def _pitch_most(info) -> float:
     return info["predicted"][info["top_frame"]] + NEAR_TOP_DEG
-LAG_S = 0.12  # the servos' dead time and lag, 50 + 70 ms (tricks/model.h servo_dead_us, servo_us)
 SOFT_LEFT = D.per_joint(1.0, lb_shoulder=1.5, lb_knee=1.5, rb_shoulder=0.5, rb_knee=0.5)
 MODEL = BodyModel()
 # A study: the body model without the lean on the hind feet and the tail ([model.correction] tripod_lean_deg 0):
@@ -53,23 +52,9 @@ def rear():
 
 
 def predicted(t: Trick, info: dict, ts: np.ndarray, start: float) -> np.ndarray:
-    """The path watch's prediction (GuardWatch::predicted): each frame's predicted nose up at its move's
-    end, eased as the frame is, held over its hold, LAG_S late; before frame 0 the first reading."""
-    st = D.starts(t)
-    out = np.empty_like(ts)
-    for i, x in enumerate(ts - LAG_S):
-        for f, kf in enumerate(t.frames):
-            if x >= st[f + 1] and f + 1 < len(t.frames):
-                continue
-            a = start if f == 0 else info["predicted"][f - 1]
-            b = info["predicted"][f]
-            mv = kf.dur * D.TICK_S
-            u = 1.0 if x >= st[f] + mv or mv <= 0 else max(0.0, (x - st[f]) / mv)
-            if int(kf.easing) == 1:
-                u = (1 - math.cos(math.pi * u)) / 2
-            out[i] = a + (b - a) * u
-            break
-    return out
+    """The nose up the mind's watch expects over the trick (kilo.engine.expected_nose_up)."""
+    return np.array(E.expected_nose_up([(kf.dur, kf.hold, int(kf.easing) == 1, n)
+                                        for kf, n in zip(t.frames, info["predicted"])], ts, start))
 
 
 def play(t: Trick, p) -> D.Prediction:

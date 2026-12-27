@@ -17,6 +17,13 @@ extern "C" {
 void kcd_body_init(void* b) { *(BodyModel*)b = BodyModel(); }
 double kcd_total_g(const void* b) { return M(b).total_g(); }
 double kcd_min_reach(const void* b) { return M(b).min_reach_mm(); }
+int kcd_reachable(const void* b, double x, double z) { return M(b).reachable(x, z); }
+double kcd_stance_height(const void* b, int h_256) { return M(b).stance_height(h_256); }
+void kcd_stance_com(const void* b, int h_256, double* out) {
+  V3 c = M(b).stance_com(h_256);
+  memcpy(out, &c, sizeof c);
+}
+double kcd_tau(const void* b, double h) { return M(b).tau_s(h); }
 void kcd_com(const void* b, const double* xs, const double* zs, double* out) {
   V3 c = M(b).com(xs, zs);
   out[0] = c.x;

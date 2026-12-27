@@ -161,6 +161,34 @@ struct kc_along {
   int32_t load_joint, samples, over;
 };
 
+// A move as a recording holds it, for the watch: per frame its ticks, where the model has him at its end
+// (TELEMETRY degrees), the bend on the way (knot_u of the way along; 0: none), what he stands on (POSE support
+// bits) and the room each way (tricks/model.h Rooms).
+struct kc_watch_frame {
+  int32_t dur, hold, eased, support;
+  float pitch, roll, knot_u, knot_pitch, knot_roll, room[4];
+};
+// A reading: ticks since the play began on the body; TELEMETRY's tick and a16.
+struct kc_reading {
+  int32_t at, tick, pitch_a16, roll_a16;
+};
+// What the watch compared on a reading: a WATCH record's fields (spec rec_watch).
+struct kc_watched {
+  int32_t tick, watch_ms, frame, flags, over, nose_model, roll_model, ahead_roll, ahead_pitch, room_roll,
+      room_pitch;
+};
+
+// A tick of a walk for the model's error: measured, predicted and corrected (degrees).
+struct kc_walk_reading {
+  int64_t tick;
+  float pitch, roll, ref_pitch, ref_roll, corr_pitch, corr_roll;
+};
+// planner/errors.h ErrorEstimate.
+struct kc_walk_error_says {
+  int32_t samples, has_lag;
+  float offset_pitch_deg, offset_roll_deg, lag_ms, lag_quality, spike_deg, corr_pitch_deg, corr_roll_deg;
+};
+
 // A play on the trick dynamics (sim/dynamics.h Ask and Params, whose names these are). from_R: 1 when he starts
 // in the attitude R (body -> world). t_end < 0: to the commands' end.
 constexpr int kKcSimPoints = 33;  // sim::kSimPoints (play.cpp asserts it)
@@ -241,12 +269,36 @@ void kc_follow(const kc_body* b, int servos, const float* a, const float* to, fl
 void kc_points(const kc_body* b, int servos, const float* joints, float* xyz, float* radius, float* com);
 float kc_head_clear(const kc_body* b, const float* joints);  // engine/pop.h head_clear_mm
 
+// ---- what the mind judges as it runs, over a recording (replay.cpp)
+// The watch (tricks/model.h GuardWatch) on the frames of a move: out one per reading, going on after it would
+// have stopped him. 0: not a move it can hold, why says so.
+int kc_watch(const kc_body* b, const kc_watch_frame* frames, int n, const kc_reading* in, int n_in, kc_watched* out,
+             char why[160]);
+// How long after it is asked anything acts (tricks/model.h): the servos, the board's correction, a stop (s).
+struct kc_acts_in {
+  float servo_s, board_s, stop_s;
+};
+void kc_acts(const kc_body* b, kc_acts_in* out);
+// The walk's error over all its readings, and the lag of its roll behind the prediction, 0 to max_ticks
+// (planner/errors.h). 0: too few, or a prediction that hardly moves.
+int kc_walk_error(const kc_walk_reading* in, int n, kc_walk_error_says* out);
+int kc_walk_lag(const kc_walk_reading* in, int n, int max_ticks, int* ticks, float* quality);
+// The state the attitude (TELEMETRY degrees) alone names, still: intent/table.h state_name(), "UNKNOWN" for none.
+const char* kc_lies(float pitch, float roll);
+// Degrees still to turn to upright through the side the get-up throws over (tricks/model.h roll_to_go_a16).
+float kc_roll_to_go(float roll, int left);
+float kc_trot_tip(const kc_body* b, int swing_ticks, float speed_mm_s, float land_mm);  // engine/gait.h pendulum_tip_deg
+
 // ---- the same model in double (exact.cpp: the same source, compiled with KILO_PLANNER_DOUBLE): what the
 // laptop computes with, whose fits take differences the Pi's float cannot carry. A body here is
 // planner/model.h's BodyModel with double for its numbers.
 void kcd_body_init(void* b);
 double kcd_total_g(const void* b);
 double kcd_min_reach(const void* b);
+int kcd_reachable(const void* b, double x, double z);
+double kcd_stance_height(const void* b, int h_256);
+void kcd_stance_com(const void* b, int h_256, double* out);
+double kcd_tau(const void* b, double com_height_mm);
 void kcd_com(const void* b, const double* xs, const double* zs, double* out);
 void kcd_ik(const void* b, int leg, double x, double z, double* out);  // theta1, theta2, radians
 void kcd_fk(const void* b, double t1, double t2, double* out);         // x, z
@@ -278,6 +330,9 @@ const void* kcd_column(const void* played, const char* name, int* n);
 void kcd_event_at(const void* played, int i, kcd_event* out);
 // A move on the rigid model (sim/rigid.h), from rest in the first of n poses (11 joints each); servos as kc_rest.
 void kcd_rigid(const void* b, int servos, const double* poses, int n, kcd_rigid_says* out);
+// Body -> world (rows) at TELEMETRY's pitch and roll, any way up (engine/rest.h orientation_of); STANCE's joints.
+void kcd_orientation(double pitch, double roll, double* R);
+void kcd_stance_joints(const void* b, double* joints);
 // The points (x, y, z, radius each), those that can touch as bits, the centre of mass and the inertia about it.
 uint64_t kcd_shape(const void* b, int lying, const double* joints, double* points, double* com, double* inertia);
 }
