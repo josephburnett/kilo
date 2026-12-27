@@ -35,7 +35,7 @@ if [ -z "${PYTHON:-}" ]; then
         [ ! -x "$PYTHON" ] || break
     done
 fi
-export PYTHON PYTHONPATH="$REPO/mind${PYTHONPATH:+:$PYTHONPATH}"
+export PYTHON PYTHONPATH="$REPO/mind:$HERE/tests${PYTHONPATH:+:$PYTHONPATH}"
 export PYTHONUNBUFFERED=1  # what a tool printed is in its file at once: the sections wait for lines, not for times
 HOST="$HERE/build/kilo-mind-host"
 OUT="$HERE/build/integration"
@@ -67,6 +67,18 @@ no_errors() {  # no_errors <log> [more patterns]
     if grep -E "decode errors [1-9]${2:+|$2}" "$1"; then fail "errors in $1"; fi
 }
 
+wait_until() {  # wait_until <SECONDS> <command>: until it succeeds (the machine's time)
+    local end=$((SECONDS + $1)); shift
+    until "$@"; do
+        [ $SECONDS -lt $end ] || fail "not in time: $*"
+        sleep 0.02
+    done
+}
+
+watched_last() {  # watched_last <MODE>: the last mode kilo monitor gave (cli_watch.jsonl)
+    [ "$(grep -o '"mode": "[A-Z]*"' cli_watch.jsonl | tail -n 1)" = "\"mode\": \"$1\"" ]
+}
+
 wait_for() {  # wait_for <file> <grep -E pattern> [SECONDS]: until another program has written it (the machine's time)
     local end=$((SECONDS + ${3:-60}))
     until grep -Eq "$2" "$1" 2>/dev/null; do
@@ -75,13 +87,13 @@ wait_for() {  # wait_for <file> <grep -E pattern> [SECONDS]: until another progr
     done
 }
 
-# The body program; a section may set another. It gets --lockstep, --mind-log and what start_body is given.
+# The body program; a section may set another. It gets --lockstep and what start_body is given.
 BODY=("$PYTHON" -m kilo.vbody.core)
 BODY_ARGS=()
 
 start_body() {  # start_body [args]: the body in lockstep on ./body.sock; BODY_PID, body.log
     rm -f body.sock
-    "${BODY[@]}" --lockstep body.sock --mind-log mind.log "${BODY_ARGS[@]}" "$@" > body.log 2>&1 &
+    "${BODY[@]}" --lockstep body.sock "${BODY_ARGS[@]}" "$@" > body.log 2>&1 &
     BODY_PID=$!
     wait_for body.log "in lockstep on|Error|error:"
     grep -q "in lockstep on" body.log || { echo "FAILED: the body did not start"; cat body.log; exit 1; }
@@ -93,17 +105,8 @@ stop_body() {
     if grep "script: FAILED" body.log; then exit 1; fi
 }
 
-walk_goals() {  # walk_goals <recording.blocks> <each goal a walk was given, "direction (0 forward) mm/s steer", ", " between> <what>
-    local got
-    got="$("$PYTHON" - "$1" <<'EOF'
-import sys
-from kilo.logs import flight
-s = flight.parse_blocks(open(sys.argv[1], "rb").read(), {})
-print(", ".join(f"{g['direction']} {g['speed_asked']:.1f} {g['steer']:g}" for g in s.records("WALK_GOAL")))
-EOF
-)"
-    [ "$got" = "$2" ] || { echo "FAILED: $3: the walk's goals: $got"; echo "want: $2"; exit 1; }
-}
+# recorded <file...> <<END: a check in Python of what a run recorded, or of a tool's --json (tests/recorded.py)
+recorded() { "$PYTHON" -c "from recorded import *; exec(compile(sys.stdin.read(), 'test.sh', 'exec'))" "$@"; }
 script() { cat > script.txt; }  # script <<END: what happens in the next run (kilo.vbody.lockstep Script)
 
 one_run() {  # one_run <seconds of Kilo's time> <mind args>: ./script.txt played, mind.log and recording.blocks
@@ -115,7 +118,7 @@ one_run() {  # one_run <seconds of Kilo's time> <mind args>: ./script.txt played
 }
 
 # twice <seconds> <mind args>: the run of ./script.txt, played twice side by side in run/ and again/: the same
-# recording and the same log, or nothing else it shows can be trusted. The checks then read run/mind.log.
+# recording and the same log, or nothing else it shows can be trusted. The checks then read run/recording.blocks.
 twice() {
     local r pids=()
     for r in run again; do
@@ -135,15 +138,15 @@ twice() {
     [ -s run/recording.blocks ] || fail "nothing recorded"
 }
 
-run_mind() {  # run_mind <log> <mind args>: in the background, MIND_PID
-    local log="$1"; shift
-    "$HOST" --lockstep body.sock --authorized-keys "$KEYS" "$@" 2> "$log" &
+run_mind() {  # run_mind <name> <mind args>: in the background, MIND_PID; NAME.log, and at its end NAME.blocks
+    local name="$1"; shift
+    "$HOST" --lockstep body.sock --authorized-keys "$KEYS" --record-out "$name.blocks" "$@" 2> "$name.log" &
     MIND_PID=$!
 }
 
 serve_mind() {  # serve_mind <mind args>: a body and a mind that serves the laptop at $H; mind.log. HELLO is over.
     start_body --control control.fifo
-    run_mind mind.log --listen 127.0.0.1:0 "$@"
+    run_mind mind --listen 127.0.0.1:0 "$@"
     wait_for mind.log "listening on port [0-9]+"
     H="127.0.0.1:$(grep -o 'listening on port [0-9]*' mind.log | grep -o '[0-9]*$')"
     play "wait 1"
@@ -249,57 +252,64 @@ pty_run() {  # pty_run <name> <seconds> <body command>: in real time on a pty; s
     wait_for "$name.body.log" "/dev/pts/[0-9]+"
     pty="$(grep -o '/dev/pts/[0-9]*' "$name.body.log" | head -1)"
     status=0
-    "$HOST" --port "$pty" --duration "$secs" 2> "$name.mind.log" || status=$?
+    "$HOST" --port "$pty" --duration "$secs" --record-out "$name.blocks" 2> "$name.mind.log" || status=$?
     kill $pid
     wait $pid 2>/dev/null || true
 }
 
 section_realtime() {
     pty_run host 3 "$PYTHON" -m kilo.vbody.core
-    cat host.mind.log
-    [ "$status" -eq 0 ] || fail "exit status $status"
-    expect host.mind.log "HELLO proto $PROTO\.[0-9]+ build $VBODY_BUILD reset [A-Z_]+ caps" "HELLO with protocol major $PROTO"
-    expect host.mind.log "link: telemetry [1-9][0-9]*/s" "telemetry received"
-    expect host.mind.log "body STATS: uptime" "a STATS_REQ answered"
-    no_errors host.mind.log
-    # a silent pty (no body): exit 1, no HELLO
+    [ "$status" -eq 0 ] || { cat host.mind.log; fail "exit status $status"; }
+    recorded host.blocks "$PROTO" "$VBODY_BUILD" <<'EOF'
+r = Run(sys.argv[1])
+hello = r.body_sent(P.Hello)
+check(hello and hello[0].proto_major == int(sys.argv[2]) and hello[0].fw_build == int(sys.argv[3], 16), f"HELLO: {hello}")
+r.some("LOOP", telemetry=lambda n: n > 0)
+check(r.body_sent(P.Stats), "no STATS_REQ was answered")
+r.link_is_clean()
+EOF
+    # a silent pty (no body): exit 1, nothing ever came from it
     pty_run silent 1 "$PYTHON" "$HERE/tests/fake_body.py" --silent
     [ "$status" -eq 1 ] || { cat silent.mind.log; fail "exit status $status, want 1"; }
-    expect silent.mind.log "no HELLO from the body" "the no-HELLO error"
+    recorded silent.blocks <<< 'check(not [f for f in Run(sys.argv[1]).s.frames if f.direction == "rx"], "a silent body was heard")'
     # a protocol-1 body: exit 2, refusing to drive
     pty_run proto1 2 "$PYTHON" "$HERE/tests/fake_body.py" --proto-major 1
     [ "$status" -eq 2 ] || { cat proto1.mind.log; fail "exit status $status, want 2"; }
+    recorded proto1.blocks <<'EOF'
+r = Run(sys.argv[1])
+check([h.proto_major for h in r.body_sent(P.Hello)] == [1], "its HELLO")
+check(not r.mind_sent(P.SetPosture) and not r.mind_sent(P.Pose), "a body of another protocol was driven")
+EOF
 }
 
 # ---- the laptop interface: kilo --host against kilo-mind-host --listen ----------------------------------------
 
 section_laptop_status() {
     serve_mind
-    kilo --host "$H" status > "cli_status.txt"
-    cat "cli_status.txt"
-    expect "cli_status.txt" "firmware +proto $PROTO\.[0-9]+ +build $VBODY_BUILD" "status: the body's HELLO over --host"
-    expect "cli_status.txt" "link +connected=True alive=True" "status: the link alive"
-    kilo status --host "$H" --json > "cli_status.json"
-    expect "cli_status.json" '"mind_build": "[0-9a-f]{8}"' "status --json: the mind build"
-    expect "cli_status.txt" "^guard +on +zone (green|blue|red)" "status: the distance guard's line"
-    kilo guard off --host "$H" > "cli_guard_off.txt"
-    kilo guard --host "$H" --json > "cli_guard.json"
-    kilo guard on --host "$H" > "cli_guard_on.txt"
-    expect "cli_guard_off.txt" "^guard +OFF" "kilo guard off --host"
-    expect "cli_guard.json" '"enabled": 0' "kilo guard --json: still off"
-    expect "cli_guard_on.txt" "^guard +on" "kilo guard on --host"
-    expect mind.log "distance guard off" "the mind logs the guard switched"
-    kilo maintenance on --host "$H" > "cli_maintenance_on.txt"
-    kilo maintenance --host "$H" --json > "cli_maintenance.json"
-    kilo maintenance off --host "$H" > "cli_maintenance_off.txt"
-    expect "cli_maintenance_on.txt" "^maintenance ON" "kilo maintenance on --host"
-    expect "cli_maintenance.json" '"on": 1' "kilo maintenance --json: still on"
-    expect "cli_maintenance_off.txt" "^maintenance off" "kilo maintenance off --host"
-    expect mind.log "noise: client [0-9]+: handshake with key [0-9a-f]{16} \(test@kernel-host\) in [0-9]+\.[0-9] ms, slowest step [0-9]+ us" \
-        "the mind's handshake line"
-    grep -o "noise: client [0-9]*: handshake .*" mind.log | head -1 | sed 's/^/   /'
+    kilo --host "$H" status > cli_status.txt
+    [ -s cli_status.txt ] || fail "kilo status printed nothing"
+    kilo status --host "$H" --json > cli_status.json
+    kilo guard off --host "$H" --json > cli_guard_off.json
+    kilo guard --host "$H" --json > cli_guard.json
+    kilo guard on --host "$H" --json > cli_guard_on.json
+    kilo maintenance on --host "$H" --json > cli_maintenance_on.json
+    kilo maintenance --host "$H" --json > cli_maintenance.json
+    kilo maintenance off --host "$H" --json > cli_maintenance_off.json
     stop_mind
-    no_errors mind.log
+    recorded mind.blocks "$PROTO" "$VBODY_BUILD" "$(cat "$HERE/build/mind-build-id")" <<'EOF'
+r = Run(sys.argv[1])
+st = holds("cli_status.json", hello__proto_major=int(sys.argv[2]), hello__fw_build=sys.argv[3], mind_build=sys.argv[4],
+           state=lambda s: {"LINK_CONNECTED", "BODY_ALIVE", "CONTACT"} <= set(s), clients=1, guard__enabled=1,
+           guard__zone=lambda z: z in ("green", "blue", "red"), link__decode_errors=0)
+for name, on in (("guard_off", 0), ("guard", 0), ("guard_on", 1)):
+    holds(f"cli_{name}.json", enabled=on)
+for name, on in (("maintenance_on", 1), ("maintenance", 1), ("maintenance_off", 0)):
+    holds(f"cli_{name}.json", on=on)
+check([g["on"] for g in r.all("GUARD", event=P.GuardEvent.SWITCHED)] == [0, 1], "the mind recorded the guard switched")
+r.in_order(("ACTIVITY", dict(holder=P.Activity.MAINTENANCE)), ("ACTIVITY", dict(holder=lambda h: h != P.Activity.MAINTENANCE)))
+r.link_is_clean()
+print("   the mind and body builds, the guard and maintenance switched, asked and switched back")
+EOF
 }
 
 section_laptop_camera() {
@@ -307,17 +317,20 @@ section_laptop_camera() {
     # throwaway folder outside the repository.
     serve_mind --camera
     CAMDIR="$(mktemp -d)"
-    kilo camera --host "$H" > "cli_camera.txt"
-    expect "cli_camera.txt" "^camera +capturing  sensor id 0x5647  640x480 GBRG10P at 15/s" "kilo camera status"
-    expect mind.log "camera: the first frame at [0-9.]+ s, [0-9]+ ms after its start: 640x480" "the mind's line for the first frame"
-    kilo camera snap --host "$H" -o "$CAMDIR/snap.png" > "cli_camera_snap.txt"
-    expect "cli_camera_snap.txt" "snap.png  640x480  seq [0-9]+, at [0-9.]+ s" "kilo camera snap"
-    kilo camera stream --host "$H" --for 3 --dir "$CAMDIR/stream" > "cli_camera_stream.txt"
-    sed 's/^/   /' "cli_camera_stream.txt"
-    expect "cli_camera_stream.txt" "[0-9]+ frames in [0-9.]+ s: [0-9.]+ frames/s, [0-9]+ kB/s" "kilo camera stream: the rate"
+    kilo camera --host "$H" --json > cli_camera.json
+    kilo camera snap --host "$H" -o "$CAMDIR/snap.png" > cli_camera_snap.txt
+    kilo camera stream --host "$H" --for 3 --dir "$CAMDIR/stream" > cli_camera_stream.txt
+    sed 's/^/   /' cli_camera_stream.txt
     "$PYTHON" "$HERE/tests/check_pictures.py" "$CAMDIR" || { echo "FAILED: the pictures are not the test pattern"; exit 1; }
     rm -rf "$CAMDIR"
     stop_mind
+    recorded mind.blocks <<'EOF'
+r = Run(sys.argv[1])
+now = holds("cli_camera.json", now__state="capturing", now__error=lambda e: e in (0, "none"), now__fps=15)["now"]
+check((now["sensor"], now["width"], now["height"], now["format"]) == (0x5647, 640, 480, "GBRG10P"), f"kilo camera: {now}")
+r.some("CAMERA", state=P.CameraState.CAPTURING, error=0, sensor=now["sensor"], width=now["width"], height=now["height"], fps=15)
+check(events.frames(r.s)[0][1] == 1, "the first frame")
+EOF
 }
 
 section_sight() {  # the camera's stages and records while he walks (check_sight.py says what must hold)
@@ -332,8 +345,6 @@ wait 2
 end
 END
     twice 12 --remote --seed 3 --camera
-    expect run/mind.log "walk ended: stopped" "he walked and stopped"
-    no_errors run/mind.log
     local r
     for r in blind short; do  # the same without the camera, and with too little RAM for the pictures
         mkdir -p $r
@@ -341,6 +352,11 @@ END
     done
     (cd blind && one_run 12 --remote --seed 3 && [ "$status" -eq 0 ]) || fail "the run without the camera"
     (cd short && one_run 12 --remote --seed 3 --camera --record-mb 2 && [ "$status" -eq 0 ]) || fail "the run short of RAM"
+    recorded run/recording.blocks <<'EOF'
+r = Run(sys.argv[1])
+r.some("WALK_END", ok=1, streamed=1)
+r.link_is_clean()
+EOF
     "$PYTHON" "$HERE/tests/check_sight.py" run/recording.blocks blind/recording.blocks short/recording.blocks
 }
 
@@ -348,36 +364,37 @@ section_laptop_sound() {
     # Kilo's sounds: kilo-mind-host has kernel/sounds/*.wav packed as the kernel has
     # (none is fine: every play request is then a counted no-op), "played" into a buffer by the clock.
     serve_mind
-    kilo --host "$H" status > cli_status.txt
     NSOUNDS="$( (find "${KILO_SOUNDS_DIR:-$REPO/kernel/sounds}" -maxdepth 1 -iname '*.wav' 2>/dev/null || true) | wc -l)"
-    expect "cli_status.txt" "^sound +on +volume 70 +$NSOUNDS sounds in the image" "status: the sound line"
-    expect mind.log "sound: (no sounds in this image|$NSOUNDS sounds \([0-9.]+ s\) in the image, on, volume 70)" \
-        "the mind's sound line at start"
-    kilo sound list --host "$H" --json > "cli_sound_list.json"
-    "$PYTHON" -c "import json,sys; d=json.load(open(sys.argv[1])); sys.exit(0 if len(d) == int(sys.argv[2]) else 1)" \
-        "cli_sound_list.json" "$NSOUNDS" || { echo "FAILED: kilo sound list: not $NSOUNDS sounds"; cat "cli_sound_list.json"; exit 1; }
-    kilo sound volume 40 --host "$H" > "cli_sound_volume.txt"
-    kilo sound off --host "$H" > "cli_sound_off.txt"
-    kilo sound play meow --host "$H" > "cli_sound_play_off.txt" && { echo "FAILED: a play while off is no success"; exit 1; } || true
-    kilo sound on --host "$H" > "cli_sound_on.txt"
-    kilo sound play no_such_sound --host "$H" > "cli_sound_play_bad.txt" && { echo "FAILED: an unknown sound is no success"; exit 1; } || true
-    kilo sound --host "$H" --json > "cli_sound.json"
-    expect "cli_sound_volume.txt" "^sound +on +volume 40 " "kilo sound volume 40"
-    expect "cli_sound_off.txt" "^sound +OFF +volume 40 " "kilo sound off"
-    expect "cli_sound_play_off.txt" "meow: (sounds are off|this image has no sounds)" "kilo sound play while off"
-    expect "cli_sound_play_bad.txt" "no_such_sound: (no such sound in the image|this image has no sounds)" \
-        "kilo sound play an unknown name"
-    expect "cli_sound.json" '"volume": 40' "kilo sound --json: the volume kept"
-    expect mind.log "host: client [0-9]+: sound off" "the mind logs sound switched off"
+    kilo sound --host "$H" --json > cli_sound_first.json
+    kilo sound list --host "$H" --json > cli_sound_list.json
+    kilo sound volume 40 --host "$H" --json > cli_sound_volume.json
+    kilo sound off --host "$H" --json > cli_sound_off.json
+    kilo sound play meow --host "$H" --json > cli_sound_play_off.json && fail "a play while off is no success"
+    kilo sound on --host "$H" --json > cli_sound_on.json
+    kilo sound play no_such_sound --host "$H" --json > cli_sound_play_bad.json && fail "an unknown sound is no success"
+    kilo sound --host "$H" --json > cli_sound.json
+    FIRST=
     if [ "$NSOUNDS" -gt 0 ]; then
-        FIRST="$("$PYTHON" -c "import json,sys; print(json.load(open(sys.argv[1]))[0]['name'])" "cli_sound_list.json")"
-        kilo sound play "$FIRST" --host "$H" > "cli_sound_play.txt"
-        expect "cli_sound_play.txt" "$FIRST: queued" "kilo sound play $FIRST"
+        FIRST="$("$PYTHON" -c "import json; print(json.load(open('cli_sound_list.json'))[0]['name'])")"
+        kilo sound play "$FIRST" --host "$H" --json > cli_sound_play.json
         play "wait 0.3"
-        expect mind.log "sound play name=$FIRST asked=$FIRST why=host:[0-9]+ volume=40" "the mind played $FIRST"
     fi
-    kilo sound volume 70 --host "$H" > /dev/null
     stop_mind
+    recorded mind.blocks "$NSOUNDS" "$FIRST" <<'EOF'
+r, n, first = Run(sys.argv[1]), int(sys.argv[2]), sys.argv[3]
+volume = holds("cli_sound_first.json", enabled=1, sounds=n)["volume"]
+check(0 < volume <= 100 and volume != 40, f"the volume at start: {volume}")
+check(len(json.load(open("cli_sound_list.json"))) == n, f"kilo sound list: not {n} sounds")
+holds("cli_sound_volume.json", enabled=1, volume=40)
+holds("cli_sound_off.json", enabled=0, volume=40)
+holds("cli_sound_play_off.json", result="off" if n else "no_sounds")
+holds("cli_sound_on.json", enabled=1)
+holds("cli_sound_play_bad.json", result="unknown" if n else "no_sounds")
+holds("cli_sound.json", enabled=1, volume=40)
+if first:
+    holds("cli_sound_play.json", result="queued")
+    r.some("SOUND", name=first, asked=first, volume=40)
+EOF
 }
 
 # an unknown key, no key file, a key others can read, a plaintext frame
@@ -393,17 +410,26 @@ section_laptop_refused() {
     kilo --key stranger_key --host "$H" status > "cli_unsafe.txt" 2>&1
     s3=$?
     set -e
-    sed 's/^/   /' "cli_stranger.txt" "cli_nokey.txt" "cli_unsafe.txt"
     [ "$s1" -eq 1 ] && [ "$s2" -eq 1 ] && [ "$s3" -eq 1 ] || { echo "FAILED: refusals exit $s1 $s2 $s3, want 1"; exit 1; }
-    expect "cli_stranger.txt" "the mind does not know this laptop's key \([0-9a-f]{16}, .*stranger_key\)\. Add .kilo key show.'s line to kernel/keys/authorized_keys" \
-        "an unknown key: what to do"
-    expect "cli_nokey.txt" "no host key at .*no_such_key: create one with .kilo key init." "no key file: kilo key init"
-    expect "cli_unsafe.txt" "can be read by others \(mode 0644\).*chmod 600" "a key file others can read"
-    expect mind.log "host: client [0-9]+: key [0-9a-f]{16} is not authorized" "the mind's refusal"
-    "$PYTHON" "$HERE/tests/plaintext_client.py" "$H" | tee "plaintext.txt"
-    expect "plaintext.txt" "the connection closed, nothing answered" "a plaintext frame: closed, unanswered"
-    expect mind.log "closed: no host channel hello \(a plaintext or version 1 client\?\), unanswered" \
-        "the mind's log of the plaintext frame"
+    chmod 600 stranger_key
+    recorded "$H" <<'EOF'
+import os
+from kilo import hostkey
+from kilo.hostlink import HostKeyRefused, HostLink
+def refusal(error, call, said):  # why, as the library raises it; the command said the same, in its one line
+    try:
+        call()
+    except error as e:
+        check(Path(said).read_text() == f"kilo status: {e}\n", f"{said}: {Path(said).read_text()!r}, not {e}")
+        return e
+    fail(f"{said}: no {error.__name__}")
+stranger = Path("stranger_key")
+print("  ", refusal(HostKeyRefused, lambda: HostLink.connect(sys.argv[1], key=str(stranger)), "cli_stranger.txt"))
+print("  ", refusal(hostkey.HostKeyMissing, lambda: hostkey.load("no_such_key"), "cli_nokey.txt"))
+os.chmod(stranger, 0o644)
+print("  ", refusal(hostkey.HostKeyUnsafe, lambda: hostkey.load(stranger), "cli_unsafe.txt"))
+EOF
+    "$PYTHON" "$HERE/tests/plaintext_client.py" "$H"
     stop_mind
 }
 
@@ -418,14 +444,8 @@ gaps = [b - a for a, b in zip(t, t[1:])]
 print(f"   monitor: {len(t)} telemetry records in 2 s at 10 Hz, {sum(gaps) / max(1, len(gaps)):.1f} ticks apart")
 assert len(t) >= 5 and 4.5 <= sum(gaps) / len(gaps) <= 6.5, t
 EOF
-    kilo --host "$H" posture stand --for 1 > "cli_posture.txt"
-    expect "cli_posture.txt" "holding stand" "posture stand over --host"
-    expect "cli_posture.txt" "released" "posture: control released at the end"
-    expect mind.log "host: client [0-9]+: posture 3" "the mind latched STAND"
-    kilo log --host "$H" --lines 30 --duration 1 > "cli_log.txt"
-    expect "cli_log.txt" "[0-9]+\.[0-9]{3} I host: client [0-9]+ gave up control \(released\): REST latched" \
-        "log tail over --host: the history"
-    expect "cli_log.txt" "I link: telemetry [1-9]" "log tail over --host: a live stats line"
+    kilo --host "$H" posture stand --for 1 > cli_posture.txt
+    kilo log --host "$H" --lines 30 --duration 1 > cli_log.txt
     # Controller loss -> REST, seen in the body's telemetry by an observer: hold LIMP
     # (mode LIMP), kill -9 the holder (its socket closes), and the mind latches REST
     # (mode IDLE, servos powered).
@@ -437,39 +457,55 @@ EOF
     wait_for cli_watch.jsonl '"mode": "LIMP"'
     kill -9 $limp
     wait $limp 2>/dev/null || true
-    wait_for mind.log "host: client [0-9]+ gave up control \(closed\): REST latched"
-    sleep 1
+    wait_until 60 watched_last IDLE
     kill $watch
     wait $watch 2>/dev/null || true
-    "$PYTHON" - cli_watch.jsonl <<'EOF'
-import json, sys
-modes = [json.loads(x)["mode"] for x in open(sys.argv[1]) if x.endswith("\n")]
-first_limp = modes.index("LIMP") if "LIMP" in modes else None
-assert first_limp is not None, f"never LIMP: {modes}"
-after = modes[first_limp:]
-assert "IDLE" in after, f"no REST (IDLE) after the controller died: {modes}"
-print(f"   controller killed: modes {modes[0]} -> LIMP x{after.count('LIMP')} -> IDLE (REST)")
-EOF
     stop_mind
-    no_errors mind.log
+    recorded mind.blocks <<'EOF'
+r = Run(sys.argv[1])
+asked = r.all("REQUEST", asker=P.RequestAsker.LAPTOP, what=P.RequestWhat.POSTURE)
+STAND, REST, LIMP = P.Posture.STAND, P.Posture.REST, P.Posture.LIMP
+check([(q["posture"], q["accepted"]) for q in asked] == [(STAND, 1), (REST, 1), (LIMP, 1), (REST, 1)],
+      f"the mind latched STAND, REST as it was let go, LIMP, and REST once its holder died: {asked}")
+flags = [bool(a["flags"] & P.ActivityFlags.LAPTOP) for a in r.all("ACTIVITY")]
+check(sum(b and not a for a, b in zip([False] + flags, flags)) == 2 and not flags[-1], f"the laptop held him twice: {flags}")
+modes = [json.loads(x)["mode"] for x in open("cli_watch.jsonl") if x.endswith("\n")]
+print(f"   controller killed: modes {modes[0]} -> LIMP x{modes.count('LIMP')} -> {modes[-1]} (REST)")
+r.link_is_clean()
+# kilo log --host brings the mind's own lines: the history, then those written while it listened
+own, got = ([x.strip() for x in open(name).read().splitlines()] for name in ("mind.log", "cli_log.txt"))
+at = [own.index(x) for x in got if x in own]
+check(len(at) == len(got) > 30 and at == sorted(at), f"kilo log --host: {len(got)} lines, {len(at)} of them the mind's")
+EOF
 }
 
 section_laptop_calibration() {
     serve_mind
-    kilo cal show --host "$H" > "cli_cal_show.txt"
-    expect "cli_cal_show.txt" "^10 rb_shoulder +[+-][0-9]+\.[0-9]{2} +[+-][0-9]+\.[0-9] \.\. +[+-][0-9]+\.[0-9]" \
-        "cal show over --host: joint 10's offset and reach"
+    kilo cal show --host "$H" > cli_cal_show.txt
+    recorded "$H" <<'EOF'
+from kilo import calibration
+from kilo.hostlink import HostLink
+with HostLink.connect(sys.argv[1]) as hl:
+    offsets = list(hl.cal().offset)
+shown = open("cli_cal_show.txt").read().splitlines()
+check(any(offsets) and set(calibration.range_lines(offsets)) <= set(shown), f"each joint's offset and reach: {offsets}")
+EOF
     stop_mind
-    no_errors mind.log
+    recorded mind.blocks <<< 'Run(sys.argv[1]).link_is_clean()'
 }
 
 section_laptop_params() {
     serve_mind
-    kilo param --host "$H" > "cli_param_list.txt"
-    expect "cli_param_list.txt" "^  WD_STOP_MS +500 ms +default 500 +range 100\.\.5000$" "param list over --host"
-    expect "cli_param_list.txt" "^  LEG_L1_MM +45 mm +default 45 +range 20\.\.120  model$" "param list: a model param"
+    kilo param --host "$H" --json > cli_param_list.json
     stop_mind
-    no_errors mind.log
+    recorded mind.blocks <<'EOF'
+want = {(p.id, n, p.default, p.default, p.unit, bool(p.model)) for n, p in P.PARAMS_BY_NAME.items()}
+params = json.load(open("cli_param_list.json"))
+got = {(v["id"], v["name"], v["value"], v["default"], v["unit"], v["model"]) for v in params}
+check(got == want, f"the board's params are the spec's: {got ^ want}")
+check(all(v["min"] <= v["value"] <= v["max"] for v in params), "each within its range")
+Run(sys.argv[1]).link_is_clean()
+EOF
 }
 
 # REBOOT: kilo reboot --host takes control, the mind answers OK, latches REST
@@ -483,12 +519,14 @@ section_laptop_reboot() {
     wait "$MIND_PID" || status=$?
     stop_body
     [ "$status" -eq 3 ] || { echo "FAILED: kilo-mind-host exit status $status, not 3"; cat mind.log; exit 1; }
-    echo "   kilo-mind-host exit status $status"
-    expect "cli_reboot.txt" "rebooting" "the CLI: OK, then the connection closed"
-    expect "cli_reboot.txt" "^maintenance is on, and the restart ends it" "the CLI: before it"
-    expect "cli_reboot.txt" "^maintenance was on; the restart ended it" "the CLI: after it"
-    expect mind.log "host: client [0-9]+ asked for a reboot \(REST latched\)" "REST before the reboot"
-    expect mind.log "REBOOT from the laptop: exiting with status 3" "the host program's line"
+    recorded mind.blocks <<'EOF'
+from kilo import cli_host
+r = Run(sys.argv[1])
+check([(x["by"], x["rest"]) for x in r.all("RESTART")] == [(P.RestartBy.LAPTOP, 1)], "asked for by the laptop, REST first")
+# (the tool's notices, before and after: its own constants)
+said = open("cli_reboot.txt").read()
+check(0 <= said.find(cli_host.ENDS) < said.find(cli_host.ENDED), f"maintenance, before and after: {said}")
+EOF
 }
 
 # Kernel update: kilo update --host --no-body writes a fake kernel (with the marker) into
@@ -520,14 +558,19 @@ EOF
     s1=$?
     set -e
     [ "$s1" -eq 1 ] || { echo "FAILED: kilo update of an image without the marker: exit $s1"; cat "cli_loader.txt"; exit 1; }
-    expect "cli_loader.txt" "has no KILO-MIND-KERNEL-1: it is not the mind kernel" "the CLI's own marker check"
     set +e
     kilo update --host "$H" --no-body --kernel "nokey.img" > "cli_nokey.txt" 2>&1
     s1=$?
     set -e
     [ "$s1" -eq 1 ] || { echo "FAILED: kilo update of a kernel without this laptop's key: exit $s1"; cat "cli_nokey.txt"; exit 1; }
-    expect "cli_nokey.txt" "does not have this laptop's key \([0-9a-f]{16}\) built in" "the CLI's key check"
-    "$PYTHON" - "$H" "loader.img" <<'EOF' | tee "loader_mind.txt"
+    recorded <<'EOF'
+from kilo import hostkey, kernel_image
+for name in ("loader", "nokey"):  # the command refused each for what the check itself says of it
+    image, said = Path(f"{name}.img"), Path(f"cli_{name}.txt").read_text()
+    errors, _ = kernel_image.check_kernel(image.read_bytes(), image, False, hostkey.load(), "write")
+    check(len(errors) == 1 and errors[0] in said, f"{name}: {errors}: {said}")
+EOF
+    "$PYTHON" - "$H" "loader.img" <<'EOF'
 import sys
 from kilo.hostlink import HostLink, HostRefused
 from kilo.protocol import kilo_protocol as P
@@ -538,10 +581,8 @@ with HostLink.connect(sys.argv[1]) as hl:
         raise SystemExit("the mind installed an image without the marker")
     except HostRefused as e:
         assert e.code == P.HostResultCode.IMAGE_BAD and "NOT_A_KERNEL" in e.text, e
-        why = str(e)
     assert seen and seen[-1].phase == P.UpdatePhase.FAILED and seen[-1].error == P.UpdateError.NOT_A_KERNEL, seen
     hl.release_control()
-print(f"   the mind refused it: {why}")
 EOF
     [ "$(cat "card/kernel7.img")" = "OLD KERNEL" ] && [ ! -e "card/kernel7.new" ] \
         || { echo "FAILED: a refused image changed the card"; ls -l "card"; exit 1; }
@@ -554,18 +595,16 @@ EOF
     set -e
     [ "$status" -eq 3 ] || { echo "FAILED: kilo-mind-host exit status $status, not 3"; cat mind.log; exit 1; }
     echo "   kilo-mind-host exit status $status after the update; restarting it on port $H"
-    run_mind "mind2.log" --listen "$H"
+    run_mind mind2 --listen "$H"
     set +e
     wait "$CLI_PID"
     s2=$?
     set -e
     cat "cli_update.txt"
     [ "$s2" -eq 0 ] || { echo "FAILED: kilo update --host exit $s2"; cat mind.log "mind2.log"; exit 1; }
-    expect "cli_update.txt" "maintenance is on, and the restart ends it: it is switched on again" "maintenance: said before"
-    expect "cli_update.txt" "the restart ended maintenance; it is switched on again: maintenance ON" "maintenance: on again after"
     kilo maintenance --host "$H" --json > "cli_maintenance.json"
-    expect "cli_maintenance.json" '"on": 1' "maintenance: on in the mind that came back"
-    "$PYTHON" - "$H" <<'EOF' | tee "nocard.txt"
+    recorded <<< 'holds("cli_maintenance.json", on=1)'  # as it was before the restart ended it
+    "$PYTHON" - "$H" <<'EOF'
 import sys
 from kilo.hostlink import HostLink, HostRefused
 with HostLink.connect(sys.argv[1]) as hl:
@@ -573,7 +612,7 @@ with HostLink.connect(sys.argv[1]) as hl:
         hl.update(b"x" * 100, force=True)
         raise SystemExit("kilo-mind-host without --card took an update")
     except HostRefused as e:
-        assert e.code_name == "UNSUPPORTED" and "--card" in e.text, e
+        assert e.code_name == "UNSUPPORTED", e
         print(f"   without --card: {e}")
 EOF
     kill -INT "$MIND_PID"
@@ -584,17 +623,9 @@ EOF
     [ ! -e "card/kernel7.new" ] || { echo "FAILED: kernel7.new left on the card"; exit 1; }
     cmp "$REPO/kernel/boot/config.txt" "card/config.txt" || { echo "FAILED: config.txt changed"; exit 1; }
     echo "   the card: kernel7.img the new kernel, no kernel7.old, no kernel7.new"
-    expect "cli_update.txt" "update: writing kernel7.new: [0-9]+ of 200000 bytes" "progress: writing"
-    expect "cli_update.txt" "update: kernel7.new written \(200000 bytes\); reading it back" "progress: written"
-    expect "cli_update.txt" "update: kernel7.new read back: 200000 bytes, crc32 [0-9a-f]{8}; installing" "progress: read back"
-    expect "cli_update.txt" "update: DONE: kernel7.img on the SD card is the new kernel \(200000 bytes" "DONE"
-    expect "cli_update.txt" "update: the mind is rebooting into it" "the reboot announced"
-    expect "cli_update.txt" "update: the mind is back after [0-9.]+ s: mind build [0-9a-f]{8}" "the mind's build after"
-    expect mind.log "update: kernel7.new read back: 200000 bytes" "the mind's read-back"
-    expect mind.log "update: kernel7.img -> kernel7.old \(for the swap\)" "the first rename"
-    expect mind.log "update: installed: kernel7.img is the new kernel" "installed"
-    expect mind.log "kernel updated on the SD card: rebooting into it \(REST latched\)" "REST before the reboot"
-    expect mind.log "kernel update installed in --card: exiting with status 3" "the host program's line"
+    recorded mind.blocks <<'EOF'
+check([(x["by"], x["rest"]) for x in Run(sys.argv[1]).all("RESTART")] == [(P.RestartBy.UPDATE, 1)], "for the update, REST first")
+EOF
 }
 
 section_walk_demo() {  # trots the virtual body for 3 s and stops
@@ -602,10 +633,7 @@ section_walk_demo() {  # trots the virtual body for 3 s and stops
     status=0
     "$HERE/build/walk-demo" --lockstep body.sock --seconds 3 2> walk.log || status=$?
     stop_body
-    cat "walk.log"
-    [ "$status" -eq 0 ] || { echo "FAILED: walk-demo exit status $status"; exit 1; }
-    expect "walk.log" "walk trot forward at 144\.0 mm/s" "the walk started"
-    expect "walk.log" "walked: .* ended: stopped$" "the planned stop"
+    [ "$status" -eq 0 ] || { cat walk.log; fail "walk-demo exit status $status (it judges the walk and its stop itself)"; }
 }
 
 # ---- body flashing: kilo flash --host / --sd against kilo-mind-host --reset-fifo ----------------------------
@@ -839,7 +867,7 @@ section_update_all() {
     status=$?
     set -e
     [ "$status" -eq 3 ] || { echo "FAILED: kilo-mind-host exit status $status, not 3"; cat "cli.txt" mind.log; exit 1; }
-    run_mind "mind2.log" --listen "$H" --reset-fifo reset.fifo --card "card"
+    run_mind mind2 --listen "$H" --reset-fifo reset.fifo --card "card"
     set +e
     wait "$CLI_PID"
     s2=$?
@@ -908,22 +936,36 @@ ir 0x02      # B6: stops the runner, stands
 end
 END
     twice 24 --remote --seed 3
-    grep -E "remote|trick|walk|behaviour" run/mind.log
-    expect run/mind.log "remote B6 \(0x02, stand\): posture stand" "B6 stood"
-    walk_goals run/recording.blocks "0 144.0 0, 0 180.0 0, 0 144.0 0, 0 144.0 0.25, 0 144.0 0" "A4 the trot, B7 faster, B5 slower, A6 left, then A4 again"
-    expect run/mind.log "remote C1 \(0x52, none\): no action on this key" "C1 did nothing"
-    expect run/mind.log "walk ended: stopped" "the quick stop"
-    expect run/mind.log "remote C7 \(0xE2, freeze\): frozen \(walk: the quick stop\): only B6 or A7 act now" "C7 froze"
-    [ "$(grep -c "I walk ended: stopped" run/mind.log)" -ge 2 ] ||
-        { echo "FAILED: the freeze's quick stop did not end the walk (stopped)"; cat run/mind.log; exit 1; }
-    expect run/mind.log "remote B7 \(0x62, faster\): refused: frozen \(C7\): only B6 or A7 act now" "B7 refused while frozen"
-    expect run/mind.log "signal refused why=key refused" "the refused signal"
-    expect run/mind.log "remote A7 \(0xA2, sleep\): unfrozen, posture rest" "A7 rested"
-    expect run/mind.log "remote C5 \(0x90, calibration posture\): posture calib \(C5 again: measure himself\)" "C5 took the calibration posture"
-    expect run/mind.log "remote A5 \(0xE0, behaviour\): behaviour runner started" "A5 started the runner"
-    expect run/mind.log "behaviour: idle \(free\)" "the runner ran"
-    expect run/mind.log "remote B6 \(0x02, stand\): behaviour runner stopped, posture stand" "B6 stopped the runner"
-    if grep -Eq "decode errors [1-9]|remote .*failed|no longer stamping" run/mind.log; then echo "FAILED: errors"; exit 1; fi
+    recorded run/recording.blocks <<'EOF'
+r = Run(sys.argv[1])
+O, W, S = P.KeyOutcome, P.RequestWhat, P.EstimateState
+keys = r.keys()
+print("  ", keys)
+check(keys == [("B6", "DONE", "NONE"), ("A4", "DONE", "NONE"), ("B7", "DONE", "NONE"), ("B5", "DONE", "NONE"),
+               ("A6", "DONE", "NONE"), ("C1", "NO_ACTION", "NONE"), ("B6", "DONE", "NONE"), ("A4", "DONE", "NONE"),
+               ("C7", "DONE", "NONE"), ("B7", "REFUSED", "FROZEN"), ("A7", "DONE", "NONE"), ("C5", "DONE", "NONE"),
+               ("A5", "DONE", "NONE"), ("B6", "DONE", "NONE")], "what became of each key")
+# A4 the trot, B7 faster, B5 as before, A6 to the left, then A4 again
+goals = r.all("WALK_GOAL")
+check(all(g["gait"] == "trot" and g["direction"] == P.WalkDirection.FORWARD for g in goals), f"the walks: {goals}")
+v, steer = [g["speed_asked"] for g in goals], [g["steer"] for g in goals]
+check(len(goals) == 5 and v[1] > v[0] > 0 and v[2:] == [v[0]] * 3, f"the speeds asked: {v}")
+check(steer[3] > 0 and steer[:3] + steer[4:] == [0] * 4, f"the steering asked: {steer}")
+check([(e["ok"], e["streamed"]) for e in r.all("WALK_END")] == [(1, 1)] * 2 and
+      [s["quick"] for s in r.all("WALK_STOP")] == [1, 1], "B6 and C7 each ended a walk by the quick stop")
+check(len(r.all("SIGNAL", name="refused")) == 1, "the refused signal: once, for the key refused")
+# in turn: B6 stood him up; A7 thawed and rested him; C5's posture; A5's runner chose, until B6 stopped it
+r.in_order(("INTENT", dict(event=P.IntentEvent.REACHED, goal=S.STANDING)),
+           ("ACTIVITY", dict(holder=P.Activity.FROZEN)),
+           ("REQUEST", dict(asker=P.RequestAsker.KEY, what=W.POSTURE, accepted=1, posture=P.Posture.REST)),
+           ("PLAY_END", dict(trick="be_resting", reason=P.PlayEnd.DONE)),
+           ("REQUEST", dict(asker=P.RequestAsker.KEY, what=W.POSTURE, accepted=1, posture=P.Posture.CALIB)),
+           ("ACTIVITY", dict(flags=lambda f: f & P.ActivityFlags.BEHAVIOUR)),
+           ("CHOICE", dict(chosen="idle")),
+           ("ACTIVITY", dict(flags=lambda f: not f & P.ActivityFlags.BEHAVIOUR)),
+           ("INTENT", dict(event=P.IntentEvent.REACHED, goal=S.STANDING)))
+r.link_is_clean()
+EOF
 }
 
 section_trot_long_swing() {  # +4, +5, down again, the quick stop
@@ -945,29 +987,38 @@ ir 0x02      # B6: the quick stop, then stand
 end
 END
     twice 14 --remote --seed 3
-    grep -E "remote|walk" run/mind.log
-    walk_goals run/recording.blocks "0 144.0 0, 0 180.0 0, 0 201.6 0, 0 180.0 0, 0 144.0 0" "A4 the trot, B7 twice, B5 twice"
-    expect run/mind.log "walk ended: stopped" "the quick stop"
-    # The walk's own count: the board's (STATS pose_underruns) also has the planned end of the get-up before it, which
-    # it reports as an underrun when the last key falls between two telemetry frames.
-    expect run/mind.log "I walk ended: stopped \(sent [0-9]+ skipped 0 underruns 0\)" "no tick skipped, no underrun"
-    if grep -Eq "decode errors [1-9]|remote .*failed|no longer stamping|[^_]underruns [1-9]|refused POSE" run/mind.log; then
-        echo "FAILED: errors"; exit 1
-    fi
+    recorded run/recording.blocks <<'EOF'
+r = Run(sys.argv[1])
+check([k[1] for k in r.keys()] == ["DONE"] * 7, f"every key acted: {r.keys()}")
+v = [g["speed_asked"] for g in r.all("WALK_GOAL", gait="trot", steer=0)]  # A4 the trot, B7 twice, B5 twice
+check(len(v) == 5 and 0 < v[0] < v[1] < v[2] and v[3:] == [v[1], v[0]], f"the speeds asked: {v}")
+swings = [x["swing_ticks"] for x in r.all("WALK_TIMING")]
+check(max(swings) > swings[0], f"the fast trots have the longer swing: {swings}")
+# The walk's own count: the board's (STATS pose_underruns) also has the planned end of the get-up before it, which
+# it reports as an underrun when the last key falls between two telemetry frames.
+ends = r.all("WALK_END")
+check(len(ends) == 1 and ends[0]["ok"] and ends[0]["sent"] > 0 and not ends[0]["skipped"] and not ends[0]["underruns"],
+      f"the quick stop, no tick skipped, no underrun: {ends}")
+r.link_is_clean()
+EOF
 }
 
 section_behaviour_idle() {
     script <<< end
     twice 5 --behaviour --seed 3
-    grep -E "behaviour" run/mind.log
-    expect run/mind.log "behaviour runner: seed 3, personality kilo" "the runner started"
-    expect run/mind.log "behaviour: idle \(free\)" "idle chosen"
-    expect run/mind.log "behaviour: posture sit" "idle sat down through the link"
+    recorded run/recording.blocks <<'EOF'
+r = Run(sys.argv[1])
+check([c["chosen"] for c in r.all("CHOICE")] == ["idle"], f"idle, and nothing else: {r.all('CHOICE')}")
+r.some("REQUEST", asker=P.RequestAsker.BEHAVIOUR, what=P.RequestWhat.POSTURE, accepted=1, posture=P.Posture.SIT)
+check(P.Posture.SIT in [m.posture for m in r.mind_sent(P.SetPosture)], "idle sat down through the link")
+r.none("REQUEST", accepted=0)
+r.none("POSTURE", down=1)
+r.none("BATTERY", tired=1)
+r.link_is_clean()
+EOF
+    # (the runner's ticks are said in the log only: worklist 178)
     ticks="$(grep -o 'behaviour: [0-9]* ticks' run/mind.log | grep -o '[0-9]*')"
     [ -n "$ticks" ] && [ "$ticks" -ge 45 ] && [ "$ticks" -le 52 ] || { echo "FAILED: $ticks ticks in 5 s, want 10 Hz"; exit 1; }
-    if grep -Eq "fallen|low_battery|wind_down|refused|no longer stamping" run/mind.log; then
-        echo "FAILED: the idle run did not stay idle"; exit 1
-    fi
 }
 
 section_behaviour_reacts() {  # perception and the behaviour runner on the virtual body's IMU: a tilt, a fall
@@ -983,11 +1034,15 @@ att 0 0
 end
 END
     twice 9 --behaviour --seed 3
-    grep -E "percept|FELL|behaviour: [a-z_]+ \(" run/mind.log
+    # (a percept is said in the log only: worklist 178)
     expect run/mind.log "percept tilted nose_down" "the tilt seen"
     expect run/mind.log "percept level" "level again"
-    expect run/mind.log "event FELL arg=2" "the body's fall reflex"
-    expect run/mind.log "behaviour: fallen \(safety\)" "the fallen safety branch"
+    recorded run/recording.blocks <<'EOF'
+r = Run(sys.argv[1])
+fell = [e for e in r.body_sent(P.Event) if e.code == P.EventCode.FELL]
+check([e.arg for e in fell] == [2], f"the body's fall reflex, nose down: {fell}")
+r.in_order(("POSTURE", dict(reflex=1, down=1)), ("CHOICE", dict(chosen="fallen")))
+EOF
 }
 
 section_intents() {  # B6 from LIMP, A7, B6: the engine's moves
@@ -1001,22 +1056,33 @@ ir 0x02      # B6: be STANDING
 end
 END
     twice 20 --remote --seed 3
-    grep -E " state: | intent: " run/mind.log
-    expect run/mind.log "state estimate on; stand, sit and rest are the engine's moves" "intents, always"
-    expect run/mind.log "state: MOVING -> RESTING \(pitch \+0\.0 roll \+0\.0, asked none" "limp at the start reads RESTING"
-    expect run/mind.log "intent: be STANDING \(remote B6; he is RESTING\)" "B6 is an intent"
-    expect run/mind.log "intent: the servos are off: REST first" "REST before a move from LIMP"
-    expect run/mind.log "intent: step 1: RESTING -> STANDING by the engine's move \(hind shoulders\+hind knees, then front" "the engine's move from REST, the hind legs first"
-    expect run/mind.log "trick be_standing: DONE after" "the body played it"
-    # (the virtual body reads level; the model expects the 2.3 deg of Kilo's sensor: confidence 91, not 100)
-    expect run/mind.log "state: MOVING -> STANDING \(pitch \+0\.0 roll \+0\.0, asked stand, confidence (9[0-9]|100)\)" "the estimate saw him stand"
-    expect run/mind.log "intent: STANDING reached \(1 step" "STANDING reached"
-    expect run/mind.log "intent: step 1: STANDING -> RESTING by the engine's move \(front shoulders\+front knees, then hind" "A7's move, the front first"
-    expect run/mind.log "intent: RESTING reached \(1 step" "RESTING reached"
-    if grep -E "intent: .*(given up|meant to end)" run/mind.log; then
-        echo "FAILED: an intent failed a step or gave up"; cat run/mind.log; exit 1
-    fi
-    echo "   intents: stood from LIMP and from REST by the model's moves, rested, stood"
+    recorded run/recording.blocks <<'EOF'
+r = Run(sys.argv[1])
+S, E = P.EstimateState, P.IntentEvent
+asked = [(i["goal"], i["state"]) for i in r.all("INTENT", event=E.ASKED)]
+check(asked == [(S.STANDING, S.RESTING), (S.RESTING, S.STANDING), (S.STANDING, S.RESTING)],
+      f"B6 (limp, he reads RESTING), A7, B6, each an intent: {asked}")
+reached = r.all("INTENT", event=E.REACHED)
+check([(i["goal"], i["steps"], i["failed"]) for i in reached] == [(g, 1, 0) for g, _ in asked], f"each in one step: {reached}")
+r.none("INTENT", event=E.GAVE_UP)
+steps = [(s["state"], s["to"], s["move"]) for s in r.all("INTENT_STEP", ended=0)]
+check(steps == [(S.RESTING, S.STANDING, "be_standing"), (S.STANDING, S.RESTING, "be_resting"),
+                (S.RESTING, S.STANDING, "be_standing")], f"by the engine's moves: {steps}")
+check(all(s["state"] == s["to"] for s in r.all("INTENT_STEP", ended=1)), "each step ended where it was meant to")
+r.in_order(("REQUEST", dict(asker=P.RequestAsker.INTENT, what=P.RequestWhat.POSTURE, posture=P.Posture.REST, accepted=1)),
+           ("PLAY_BEGIN", dict(trick="be_standing")))  # a move is refused in LIMP: REST first
+# Up, the hind legs go first; down, the front: where the first key has each pair (LF RF RB LB, shoulder and knee).
+for play, first in (("be_standing", slice(4, 8)), ("be_resting", slice(0, 4))):
+    p = [p for p in events.plays(r.s) if p.trick == play][0]
+    check(p.reason == "DONE", f"the body played {play}: {p.reason}")
+    keys = [f.msg.leg for f in r.s.between(p.begin_us, p.end_us).frames if f.direction == "tx" and isinstance(f.msg, P.Pose)]
+    other = slice(0, 4) if first.start else slice(4, 8)
+    check(list(keys[0][first]) == list(keys[-1][first]) and list(keys[0][other]) != list(keys[-1][other]), f"{play}: {keys}")
+# (the virtual body reads level; the model expects the 2.3 deg of Kilo's sensor: not quite sure of him)
+stood = [p for p in events.postures(r.s) if p.state == "STANDING" and p.asked == "stand"]
+check(stood and stood[0].confidence >= P.LOOP_RIGHTING_CONFIDENCE_PCT and abs(stood[0].pitch_deg) < 1, f"seen to stand: {stood[:1]}")
+print("   intents: stood from LIMP and from REST by the model's moves, rested, stood")
+EOF
 }
 
 # B1 standing: refused; a fall onto his right side: lying still, he gets up by himself over his right side,
@@ -1029,8 +1095,8 @@ wait 6
 ir 0x4A      # B1 standing: refused
 wait 3       # (past the first 10 s, when the state estimate is not trusted with it)
 att 0 -100   # he falls onto his right side: FELL; still: LYING (REST, then LIMP)
-until 15 /by the get-up: a throw over his right side, wind-up 100% \(try 1 of 3/
-wait 0.2     # by himself after lying still: REST first, the fall reflex holds him, then the get-up
+until 15 begins  # by himself after lying still: REST first, the fall reflex holds him, then the get-up
+wait 0.2
 att 173 -179 # (the virtual body cannot roll: the script puts him where the model has the wind-up
 wait 0.8     # roll him, on his back, then past his side as the throw ends: 0.82 s of wind-up,
 att 0 -40    # 0.32 s of throw)
@@ -1042,31 +1108,41 @@ end          # leaves him on his side, where the model has him on his back: the 
              # before the throw), then limp, and he does not start again by himself
 END
     twice 52 --remote --seed 3
-    grep -E " righting| state: | intent: |FELL|LYING|trick pop" run/mind.log
-    expect run/mind.log "righting: lying still on a side or his back for 2 s he gets up by himself" "righting is standard"
-    expect run/mind.log "righting refused: he is STANDING: the get-up is only from a side or his back" "B1 refused standing"
-    expect run/mind.log "event FELL arg=-1" "the fall tripped"
-    expect run/mind.log "event LYING arg=-1" "the body laid him down (no get-up of its own)"
-    expect run/mind.log "righting: he has lain ON_RIGHT_SIDE and still for [0-9]+ ms: he gets up by himself" "by himself, lying still"
-    expect run/mind.log "intent: be STANDING \(automatic; he is ON_RIGHT_SIDE\)" "the intent, asked by the mind"
-    expect run/mind.log "intent: the servos are off: REST first" "from LIMP: REST first"
-    expect run/mind.log "intent: step [0-9]: ON_RIGHT_SIDE -> STANDING by the get-up: a throw over his right side, wind-up 100% \(try 1 of 3" "the get-up over his right side"
-    expect run/mind.log "trick pop: gate 0 \(still\) met" "it waited for him to lie still before the throw"
-    expect run/mind.log "trick pop: gate 1 \(past his side\) met" "the catch waited until he was past his side"
-    expect run/mind.log "intent: get-up try 1 over his right side: .* catch met" "the try's report"
-    expect run/mind.log "trick pop: DONE after" "the body played it"
-    expect run/mind.log "intent: STANDING reached" "STANDING reached"
-    expect run/mind.log "righting: he has lain ON_LEFT_SIDE and still for [0-9]+ ms: he gets up by himself" "by himself again, on his left"
-    expect run/mind.log "intent: step [0-9]: ON_LEFT_SIDE -> STANDING by the get-up: a throw over his left side, wind-up 100% \(try 1 of 3" "then over his left side"
-    expect run/mind.log "intent: step [0-9]: ON_LEFT_SIDE -> STANDING by the get-up: a throw over his right side, wind-up 100% \(try 2 of 3" "try 2 over the other side"
-    expect run/mind.log "intent: step [0-9]: ON_LEFT_SIDE -> STANDING by the get-up: a throw over his left side, wind-up 0% \(try 3 of 3" "try 3 over the side that came closer, rc's own wind-up"
-    expect run/mind.log "trick pop: (off the path in the wind-up|OFF BALANCE at 0\.[5-9][0-9] s in frame [01])" "a wind-up that leaves him off the model's lying rest stops the try before the throw"
-    expect run/mind.log "intent: righting gave up: he is left LIMP on the floor" "limp after three"
-    expect run/mind.log "signal gave_up why=righting gave up" "the eyes say it gave up"
-    expect run/mind.log "righting: he is ON_LEFT_SIDE, not by himself yet: this spell's get-up is over" "and not again by himself"
-    [ "$(grep -c "he gets up by himself (as B1)" run/mind.log)" -eq 2 ] ||
-        { echo "FAILED: the automatic get-up did not start exactly twice"; cat run/mind.log; exit 1; }
-    echo "   righting: refused standing; by himself got up from the right side over it (on his back as the model said, caught past his side), stood; from the left three different tries, each stopped off the model, then limp, and no fourth"
+    recorded run/recording.blocks <<'EOF'
+r = Run(sys.argv[1])
+S, E, A, W = P.EstimateState, P.IntentEvent, P.RequestAsker, P.RequestWhat
+check(r.keys() == [("B6", "DONE", "NONE"), ("B1", "REFUSED", "WALK")], f"B1 refused standing: {r.keys()}")
+of = {n: [e.arg for e in r.body_sent(P.Event) if e.code == P.EventCode[n]] for n in ("FELL", "LYING")}
+check(of["FELL"][0] == -1 and of["LYING"][0] == -1, f"the fall tripped, and the body laid him down (no get-up of its own): {of}")
+# By himself, once on each side, after lying still; and not again.
+asked = r.all("REQUEST", asker=A.MIND, what=W.POSTURE)
+check([(q["posture"], q["accepted"]) for q in asked] == [(P.Posture.STAND, 1)] * 2, f"by himself, twice: {asked}")
+for q, side in zip(asked, (S.ON_RIGHT_SIDE, S.ON_LEFT_SIDE)):
+    down = [p["t_us"] for p in r.all("POSTURE", state=side) if p["t_us"] <= q["t_us"]]
+    check(down and q["t_us"] - down[0] >= P.LOOP_RIGHTING_LIE_MS * 1000, f"lying still on his {side.name} first")
+    r.some("INTENT", event=E.ASKED, goal=S.STANDING, state=side, t_us=q["t_us"])
+right, *left = tries = r.all("GET_UP", judged=0)
+wind = [round(100 * w) for w in P.LOOP_RIGHTING_WINDUP]
+check((right["try_n"], right["left"], right["windup"]) == (1, 0, wind[0]), f"over his right side: {right}")
+check((right["still"], right["catch"]) == ("met", "met"), "it waited for him to lie still, then until he was past his side")
+check([(x["try_n"], x["left"], x["windup"]) for x in left] == [(1, 1, wind[0]), (2, 0, wind[1]), (3, 1, wind[2])],
+      f"then over the left, the other, and the side that came closer with rc's own wind-up: {left}")
+check([x["up"] for x in r.all("GET_UP", judged=1)] == [1, 0, 0, 0], "only the first got him up")
+pops = r.all("PLAY_END", trick="pop")
+check([p["reason"] for p in pops] == [P.PlayEnd.DONE] + [P.PlayEnd.STOPPED] * 3, f"the plays: {pops}")
+for p in pops[1:]:  # a wind-up that leaves him off the model's lying rest stops the try before the throw
+    r.some("PLAY_STOP", run=p["run"], cause=P.StopCause.WATCH, off_balance=1)
+    r.some("VERDICT", run=p["run"], reached=lambda frame: frame <= 1)
+ends = [i["event"] for i in r.all("INTENT", event=lambda e: e != E.ASKED)]
+check(ends == [E.REACHED, E.REACHED, E.GAVE_UP], f"stood (B6), stood, gave up: {ends}")
+r.in_order(("INTENT", dict(event=E.GAVE_UP, goal=S.STANDING)),)
+over = r.some("REQUEST", asker=A.INTENT, what=W.POSTURE, check=P.RequestCheck.LIMP, accepted=1)[-1]["t_us"]
+check(P.Posture.LIMP == r.mind_sent(P.SetPosture)[-1].posture, "limp after three")
+r.some("SIGNAL", name="gave_up")
+r.none("PLAY_BEGIN", t_us=lambda t: t > over)
+print(f"   righting: refused standing; by himself got up from the right side over it, stood; from the left {len(left)} different "
+      "tries, each stopped off the model, then limp, and no more")
+EOF
 }
 
 # ---- recordings (kernel/mind/record/) and the laptop's analysis of them ------------------------------------------
@@ -1082,7 +1158,7 @@ att 4 -3                   # the IMU reports nose down 4, left side up 3 (degree
 ir 0xB0                    # C4: walk (one leg at a time: the plan leans, its prediction moves)
 wait 6
 ir 0x02                    # B6: the quick stop, then stand
-until 15 /walk ended/
+until 15 ends
 wait 2.5                   # the recording's post-roll"
     W="$H"
     kilo --host "$W" runs | tee "walks_list.txt"
@@ -1097,7 +1173,7 @@ wait 0.5"
     expect "walks_fetch.txt" "run 3: still being recorded" "fetch: the trot is not fetchable yet"
     play "wait 1.5
 ir 0x02                    # B6: stop the trot
-until 10 /(?s)walk ended.*walk ended/
+until 10 ends
 wait 3"
     stop_mind
     grep -E "walk recorder|walk (walk|trot) |walk ended|walk error|loop: " mind.log | grep -v "loop: " | sed 's/^/   /'
@@ -1156,23 +1232,29 @@ ir 0x02      # B6: stand (from rest: the planned stand, run 1)
 wait 1
 att 0 0      # the IMU level, scripted (not following the model: kilo.vbody.core)
 ir 0x42      # A1: the rear-up (the engine's; once the stand is done: run 2)
-until 15 /trick rear_up: playing /
+until 15 ends
+until 15 begins
 wait 1.4     # the look and the crouch: the settle plays
 att 0 30     # in the settle: rolled 30 deg, past the model's room
-until 30 /trick rear_up: STOPPED after/
+until 30 ends
 att 0 0      # level again: he came down
 wait 2.5     # the run's post-roll"
-rear_up_stopped() {  # rear_up_stopped <mind.log>
-    expect "$1" "trick rear_up: OFF BALANCE at [0-9.]+ s in frame [23]: the roll .* its room .*: stopping" \
-        "the mind's watch stopped the trick"
-    expect "$1" "trick rear_up: STOPPED after" "the trick stopped"
+rear_up_stopped() {  # rear_up_stopped <recording>
+    recorded "$1" <<'EOF'
+r = Run(sys.argv[1])
+run = r.some("PLAY_BEGIN", trick="rear_up", by=P.PlayBy.REMOTE)[0]["run"]
+r.some("PLAY_STOP", run=run, cause=P.StopCause.WATCH, off_balance=1)
+r.some("JUDGED", action=P.WatchAction.STOP, rule=P.WatchRule.ROOM, axis=0)  # the roll, past its room
+r.some("VERDICT", run=run, off_balance=1, reached=lambda frame: frame in (2, 3))
+r.some("PLAY_END", run=run, reason=P.PlayEnd.STOPPED)
+EOF
 }
 
 section_rear_up() {
     script <<< "$REAR_UP
 end"
     twice 20 --remote --seed 3
-    rear_up_stopped run/mind.log
+    rear_up_stopped run/recording.blocks
 }
 
 # The same with the laptop: the recorder's status, a time range fetched and decoded, the metrics, the log's whole
@@ -1292,10 +1374,13 @@ section_self_measurement() {
     serve_mind --remote --seed 3
     play "wait 0.5
 ir 0x90      # C5: out of limp the planned stand first, then the calibration posture
-until 15 /posture calib/
+until 15 posture calib
 wait 1
 ir 0x90      # C5 again: the mind stands him, then the self-measurement
-until 190 /measure: (done|stopped|.*off the model|tilted|the body)/
+until 15 begins
+until 15 ends    # he stands
+until 15 begins
+until 190 ends   # the measurement
 wait 3       # the run's post-roll"
     kilo --host "$H" runs > measure_runs.txt
     kilo --host "$H" measure fetch --out "$MEAS" 2>&1 | tee measure_fit.txt

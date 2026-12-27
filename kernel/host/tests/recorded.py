@@ -1,0 +1,83 @@
+"""What a run of kilo-mind-host recorded (--record-out), as test.sh's sections ask for it. The records are read by
+the laptop's reader (kilo.logs), every field in its unit and by the spec's name; a section says which it wants.
+
+    from recorded import P, Run, check
+    r = Run("run/recording.blocks")
+    r.some("INTENT", event=P.IntentEvent.REACHED, goal=P.EstimateState.STANDING)     # at least one, or it fails
+"""
+
+import json
+import sys
+from pathlib import Path
+from typing import Any, NoReturn
+
+from kilo.logs import events, flight
+from kilo.protocol import kilo_protocol as P
+
+__all__ = ["P", "Path", "Run", "check", "events", "fail", "flight", "holds", "json", "sys"]
+
+
+def fail(what: str) -> NoReturn:
+    sys.exit(f"FAILED: {what}")
+
+
+def check(cond: object, what: str) -> None:
+    if not cond:
+        fail(what)
+
+
+def holds(path: str, **want: Any) -> dict[str, Any]:
+    """The object in a tool's --json output, which has these values (a__b: b in a; a function: true of the value)."""
+    top = json.loads(Path(path).read_text())
+    for name, value in want.items():
+        got: Any = top
+        for part in name.split("__"):
+            got = got[part]
+        check(value(got) if callable(value) else got == value, f"{path}: {name} is {got!r}")
+    return top
+
+
+class Run:
+    def __init__(self, path: str) -> None:
+        self.path = path
+        self.s = flight.load(path)
+        check(not self.s.bad_blocks and not self.s.garbage and not self.s.bad_records, f"{path}: damaged")
+
+    def all(self, kind: str, **want: Any) -> list[dict[str, Any]]:
+        """The records of a kind whose fields have these values (a function: true of the value)."""
+        return [x for x in self.s.records(kind)
+                if all(v(x[k]) if callable(v) else x[k] == v for k, v in want.items())]
+
+    def some(self, kind: str, **want: Any) -> list[dict[str, Any]]:
+        got = self.all(kind, **want)
+        if not got:
+            fail(f"{self.path}: no {kind} with {want}; there are:" + "".join(f"\n  {x}" for x in self.s.records(kind)))
+        return got
+
+    def none(self, kind: str, **want: Any) -> None:
+        got = self.all(kind, **want)
+        check(not got, f"{self.path}: {kind} with {want}:" + "".join(f"\n  {x}" for x in got))
+
+    def in_order(self, *asked: tuple[str, dict[str, Any]]) -> None:
+        """Such records one after another in time (others may lie between)."""
+        t = -1
+        for kind, want in asked:
+            t = min((x["t_us"] for x in self.some(kind, **want) if x["t_us"] >= t), default=None) or fail(
+                f"{self.path}: no {kind} with {want} after {t} us: " + "".join(f"\n  {x}" for x in self.all(kind, **want)))
+
+    def keys(self) -> list[tuple[str, str, str]]:
+        """Each key's outcome in turn: which key, what became of it, why."""
+        return [(k.grid, k.outcome, k.reason) for k in events.keys(self.s) if k.outcome != "ACCEPTED"]
+
+    def body_sent(self, message: type) -> list[Any]:
+        return [f.msg for f in self.s.frames if f.direction == "rx" and isinstance(f.msg, message)]
+
+    def mind_sent(self, message: type) -> list[Any]:
+        return [f.msg for f in self.s.frames if f.direction == "tx" and isinstance(f.msg, message)]
+
+    def link_is_clean(self) -> None:
+        """Every byte from the board was a good frame, and the board took every one of the mind's."""
+        check(self.s.records("LOOP"), f"{self.path}: no LOOP")
+        self.none("LOOP", decode_errors=lambda n: n != 0)
+        refused = [a for a in self.body_sent(P.Ack) if a.status != P.AckStatus.OK]
+        check(not refused, f"{self.path}: the board refused {refused}")
