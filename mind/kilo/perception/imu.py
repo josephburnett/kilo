@@ -74,7 +74,7 @@ class ImuConfig:
     auto_reference: bool = True
     # self motion
     settle_s: float = P.LOOP_PERCEPTS_SETTLE_S
-    calm_deg: float = P.LOOP_PERCEPTS_CALM_DEG
+    calm_deg: float = P.LOOP_STILL_CALM_DEG
     # pickup
     pickup_window_s: float = P.LOOP_PERCEPTS_PICKUP_WINDOW_S
     pickup_deg: float = P.LOOP_PERCEPTS_PICKUP_DEG

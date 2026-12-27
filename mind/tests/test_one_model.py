@@ -169,21 +169,23 @@ def test_every_loop_number_has_one_reader_and_says_what_it_is():
             assert n == 1, f"{macro}: read in {n} places"
 
 
-# Where the rates decide that he is still, and where the distance sensor is filtered: nowhere else.
-STILLNESS, RANGE = "kernel/mind/perception/stillness.cpp", "kernel/mind/perception/range.cpp"
-RATES_JUDGED = re.compile(r"rate_(?:pitch|roll|yaw)\)?\s*(?:<|>)|abs\(\w+\.rate_\w+\)")
-DISTANCE_READ = re.compile(r"\bt\.dist_mm\b")
+# Where the rates decide that he is still, and where the distance sensor is filtered: nowhere else, the trick
+# dynamics included.
+STILLNESS, RANGE = ("kernel/mind/perception/stillness.cpp", "kernel/mind/perception/stillness.h",
+                    "kernel/mind/planner/model.h"), "kernel/mind/perception/range.cpp"
+RATES_JUDGED = re.compile(r"rate_(?:pitch|roll|yaw)\)?\s*(?:<|>)|abs\(\w+\.rate_\w+\)|(?i:still_?(?:dps|a16))")
+DISTANCE_READ = re.compile(r"\bt\w*\.dist_mm\b")
 
 
 def test_still_and_near_are_worked_out_in_one_place():
-    """The mind's gyro rates are compared with a bound in the stillness percept alone, and the distance sensor's
-    reading is filtered in the range alone (the guard hands it over; the posture asks only whether the floor is
-    under his nose)."""
-    mind = {str(p.relative_to(REPO)): p.read_text() for p in (REPO / "kernel/mind").rglob("*.cpp")
-            if "proto" not in p.parts and "third_party" not in p.parts}
-    assert sorted(f for f, t in mind.items() if RATES_JUDGED.search(t)) == [STILLNESS]
-    assert sorted(f for f, t in mind.items() if DISTANCE_READ.search(t)) == [
-        "kernel/mind/guard/guard.cpp", "kernel/mind/state/posture.cpp"]
+    """The gyro's rates are compared with a bound in the stillness percept alone (the bound of "at rest" comes
+    to it through the body model), and the distance sensor's reading goes into the range alone, by the guard."""
+    mind = {str(p.relative_to(REPO)): p.read_text() for p in (REPO / "kernel/mind").rglob("*.[ch]*")
+            if p.suffix in (".h", ".cpp") and "proto" not in p.parts and "third_party" not in p.parts}
+    assert "kernel/mind/sim/dynamics.cpp" in mind
+    judged = {f for f, t in mind.items() if RATES_JUDGED.search(re.sub(r"//.*", "", t))}
+    assert judged == set(STILLNESS)
+    assert [f for f, t in mind.items() if DISTANCE_READ.search(t)] == ["kernel/mind/guard/guard.cpp"]
     assert mind["kernel/mind/guard/guard.cpp"].count("t.dist_mm") == 1 and "Range::filter" in mind[RANGE]
 
 
@@ -196,6 +198,8 @@ def test_the_scan_finds_a_copy():
         "kSensorHeightMm", "kPopLinkMs", "kRearShankMm", "kDecelWalkMmS2", "kPopOnBackPitch"]
     py = "lag_ms: float = 50\ntail_len: float = 94.0\nSTILL_YAW_DPS = 3.0\nHEAD_PAN_DEG = 45\n"
     assert [h[0] for h in typed_model_numbers(py, True)] == ["lag_ms", "tail_len"]
+    for copy in ("bool quiet = fabs(degrees(b.x)) < still_dps;", "constexpr real kStillDps = 2;", "t.rate_roll < 40"):
+        assert RATES_JUDGED.search(copy), copy
     stand = "const int8_t kStand[11] = {0, 0, 0, 30, 30, -30, -30, 30, 30, -30, -30};"
     m = JOINT_LITERAL.search(stand)
     assert m and tuple(float(v) for v in re.findall(r"-?\d+", m.group(0))[:]) in {

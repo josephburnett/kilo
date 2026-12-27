@@ -169,8 +169,10 @@ numbers and titles).
 
 21. **Getting up from his back.**
     - Gap: every throw over his left stopped on his side, every throw over
-      his right got him up; the model's throw is faster than his. No one
-      change explains both kinds of get-up.
+      his right got him up; the model's throw is faster than his. Over his
+      left the model has the catch's wait met and him stopping nearer
+      upright, where Kilo's wait timed out. No one change explains both
+      kinds of get-up.
     - Why: the left throw lands on the edge.
     - To close: left throws filmed from the front; items 1 and 5.
 
@@ -660,15 +662,11 @@ Where the code is not yet one path, one model and one stream.
 80. **What counts as still is chosen, not measured.**
     - Gap: the bounds of `[loops.still]` and `[fall] still_dps` were set by
       hand; the gyro's own noise when nothing moves him, on a floor and in
-      a hand, has not been taken from the recordings. The attitude
-      percepts (`perception/imu.h`) keep a calm of their own, how far the
-      attitude strayed over their window, for being put down and for
-      learning a posture's attitude.
+      a hand, has not been taken from the recordings.
     - Why: too loose, he gets up in a hand or learns an offset from a
       turn; too tight, he lies waiting.
     - To close: the rates and the drift of the recorded stretches known to
-      be on the floor and in a hand, each bound set between them; the calm
-      made one more reading of the one stillness.
+      be on the floor and in a hand, each bound set between them.
 
 81. **The guard's margin over the delays stands for nothing measured.**
     - Gap: the way he goes before a stop begins is the sum of the delays
@@ -699,13 +697,3 @@ Where the code is not yet one path, one model and one stream.
       a copy can be mistaken for a second witness.
     - To close: the fields dropped, their readers taking the board's
       frame at the record's time.
-
-84. **The floor under his nose is read past the one range.**
-    - Gap: whether he lies on the floor in light sleep is taken from the
-      distance sensor's raw reading being in a band (`state/posture.cpp`),
-      because the range (`perception/range.h`) calls every reading the
-      floor while he lies and keeps none of them. One stray echo in the
-      band counts.
-    - Why: a second reading of the same sensor with a rule of its own.
-    - To close: the range keeps the floor's distance as it keeps what is
-      ahead, filtered the same way, and the posture reads that.

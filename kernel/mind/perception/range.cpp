@@ -40,16 +40,45 @@ Zone next_zone(Zone now, bool has, double mm, double blue, double red, double bl
   return Zone::Green;
 }
 
+void Range::Median::age(double t) {
+  int k = 0;
+  for (int i = 0; i < n; i++)
+    if (t - pts[i].t <= kRangeWindowS) pts[k++] = pts[i];
+  n = k;
+}
+
+void Range::Median::add(double t, double reading) {
+  if (n == 3) {
+    pts[0] = pts[1];
+    pts[1] = pts[2];
+    n = 2;
+  }
+  pts[n++] = {t, reading};
+}
+
+bool Range::Median::settle() {
+  if (n < kRangeReadings) return false;
+  const double a = pts[0].mm, b = pts[1].mm;
+  if (n == 2) {
+    mm = a > b ? a : b;  // both must be close: the farther counts
+  } else {
+    const double c = pts[2].mm;
+    mm = a > b ? (b > c ? b : (a > c ? c : a)) : (a > c ? a : (b > c ? c : b));
+  }
+  at = pts[n - 1].t;
+  any = true;
+  return true;
+}
+
 void Range::filter(double t, uint16_t raw_mm, bool fresh, double floor_mm) {
   renewed_ = false;
-  // the window: readings older than kRangeWindowS leave it
-  int k = 0;
-  for (int i = 0; i < n_; i++)
-    if (t - pts_[i].t <= kRangeWindowS) pts_[k++] = pts_[i];
-  n_ = k;
+  ranged_.age(t);
+  echo_.age(t);
   if (fresh) {
     raw_ = raw_mm;
-    if (raw_mm == 0 || raw_mm > kRangeMaxMm) {
+    const bool none = raw_mm == 0 || raw_mm > kRangeMaxMm;
+    if (!none) echo_.add(t, raw_mm);
+    if (none) {
       dropouts_++;
       last_ = raw_mm == 0 ? Seen::NoEcho : Seen::TooFar;
       // right after something very close, no echo is closer than the sensor measures: the range holds
@@ -64,28 +93,18 @@ void Range::filter(double t, uint16_t raw_mm, bool fresh, double floor_mm) {
       readings_++;
       last_ = Seen::Reading;
       hold_ = false;
-      if (n_ == 3) {
-        pts_[0] = pts_[1];
-        pts_[1] = pts_[2];
-        n_ = 2;
-      }
-      pts_[n_++] = {t, (double)raw_mm};
+      ranged_.add(t, raw_mm);
     }
   }
+  echo_.settle();
   if (hold_ && t >= hold_until_) hold_ = false;
-  if (n_ >= kRangeReadings) {
-    double a = pts_[0].mm, b = pts_[1].mm;
-    if (n_ == 2) {
-      mm_ = a > b ? a : b;  // both must be close: the farther counts
-    } else {
-      double c = pts_[2].mm;
-      mm_ = a > b ? (b > c ? b : (a > c ? c : a)) : (a > c ? a : (b > c ? c : b));
-    }
+  if (ranged_.settle()) {
+    mm_ = ranged_.mm;
     has_ = true;
     renewed_ = last_ == Seen::Reading && fresh;
   } else if (hold_) {
     // no echo after something very close: the last range holds (kCloseHoldS)
-  } else if (n_ == 0 || (has_ && t - pts_[n_ - 1].t > kRangeStaleS)) {
+  } else if (ranged_.n == 0 || (has_ && t - ranged_.pts[ranged_.n - 1].t > kRangeStaleS)) {
     has_ = false;
   }
   // one reading left in the window: the last range holds until kRangeStaleS

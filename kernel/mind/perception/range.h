@@ -9,7 +9,8 @@
 //    the median of the readings of the last kRangeWindowS (at most 3), and needs kRangeReadings of them:
 //    one short echo never acts. Without a reading for kRangeStaleS there is no range, except right after
 //    something near: then no echo means closer than the sensor measures, and the range holds for
-//    kCloseHoldS.
+//    kCloseHoldS. What the sensor reads whether it is the floor or not is kept beside it, through the same
+//    median (echo()): lying, that is the floor under his nose.
 // 2. The zones, each with its hysteresis, followed on every reading:
 //    - ahead: as walking forward needs it. RED is near: below kNearMm (left above kNearExitMm). BLUE below
 //      the room his walk needs (the feeder's ahead_mm, at least kAheadMinMm; left kAheadExitMm above it);
@@ -74,6 +75,12 @@ class Range {
   bool clear() const { return clear_; }
   // The last feed brought a new reading into the range.
   bool renewed() const { return renewed_; }
+  // The median of what the sensor read, the floor included, up to its last echo; false: none in the last
+  // within_s before t.
+  bool echo(double t, double within_s, double* mm) const {
+    *mm = echo_.mm;
+    return echo_.any && t - echo_.at <= within_s;
+  }
 
   uint16_t raw() const { return raw_; }
   Seen last() const { return last_; }
@@ -85,11 +92,20 @@ class Range {
  private:
   void filter(double t, uint16_t raw_mm, bool fresh, double floor_mm);
 
-  struct Pt {
-    double t, mm;
+  // The median of the readings of the last kRangeWindowS, at most three; it needs kRangeReadings.
+  struct Median {
+    struct Pt {
+      double t, mm;
+    };
+    Pt pts[3] = {};
+    int n = 0;
+    double mm = 0, at = 0;  // the last median, and the time of the last reading in it
+    bool any = false;       // there has been one
+    void age(double t);     // readings older than the window leave it
+    void add(double t, double reading);
+    bool settle();          // true: a median now
   };
-  Pt pts_[3] = {};
-  int n_ = 0;
+  Median ranged_, echo_;  // what is ahead, the floor left out; every echo
   bool has_ = false;
   double mm_ = 0;
   uint16_t raw_ = 0;

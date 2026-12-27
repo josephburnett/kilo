@@ -410,6 +410,7 @@ void test_idle_sleep() {
   CHECK(power::kIdleSleepUs == 120000000);
   {  // the mind restarted while the body kept REST: no goal on record, TELEMETRY support 0
     Rig r(sleep_cfg(), true);
+    r.body.flags |= KILO_TELEMETRY_FLAGS_DIST_FRESH;  // the sensor measures
     r.body.dist_mm = 59;  // the floor under his nose
     r.start();
     CHECK(r.posture_goal() == -1);
@@ -428,6 +429,7 @@ void test_idle_sleep() {
     CHECK(r.state() == State::Asleep);
     r.key(kB6);  // B6 stands him up: awake, and standing he never sleeps on his own
     r.body.support = 0xF;
+    r.body.dist_mm = 400;  // his nose off the floor
     r.run_ms(300000);
     // (standing, the alive layer's idle moves clear the posture goal while one plays: behaviour/alive.h)
     CHECK(r.state() == State::Awake && (r.posture_goal() == KILO_POSTURE_STAND || r.mind.alive().move_playing()) &&
@@ -444,6 +446,7 @@ void test_idle_sleep() {
   }
   {  // no goal on record and no floor in view (a warm reboot's held pose, perhaps standing): never
     Rig r(sleep_cfg());
+    r.body.flags |= KILO_TELEMETRY_FLAGS_DIST_FRESH;
     r.body.dist_mm = 400;
     r.start();
     r.run_ms(300000);
@@ -451,6 +454,7 @@ void test_idle_sleep() {
   }
   {  // the floor with a missed echo now and then (0 mm, every 0.5 s) still counts
     Rig r(sleep_cfg());
+    r.body.flags |= KILO_TELEMETRY_FLAGS_DIST_FRESH;
     r.start();
     for (int i = 0; i < 130 * 2; i++) {
       r.body.dist_mm = 0;
@@ -462,6 +466,7 @@ void test_idle_sleep() {
   }
   {  // a key within the 2 min starts them again, any key (a do-nothing one, a repeat)
     Rig r(sleep_cfg());
+    r.body.flags |= KILO_TELEMETRY_FLAGS_DIST_FRESH;
     r.body.dist_mm = 59;
     r.start();
     r.run_ms(100000);

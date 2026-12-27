@@ -44,10 +44,10 @@ class Percepts {
   // The mind starts a posture move or similar: the IMU detectors stand down.
   void notify_self_motion(double t, double seconds) { imu_.notify_self_motion(t, seconds); }
   // One sample; returns the events it produced (none for the same sample twice).
-  // range: Kilo::now.range, fed this sample already.
-  const PerceptEvents& update(const Sample& s, const Range& range);
-  const PerceptEvents& update(const kilo_telemetry_t& m, double t, const Range& range) {
-    return update(sample_from_telemetry(m, t), range);
+  // range, still: Kilo::now's, fed this sample already.
+  const PerceptEvents& update(const Sample& s, const Range& range, const Stillness& still);
+  const PerceptEvents& update(const kilo_telemetry_t& m, double t, const Range& range, const Stillness& still) {
+    return update(sample_from_telemetry(m, t), range, still);
   }
 
   bool has_t() const { return has_t_; }

@@ -10,6 +10,7 @@
 #include <string>
 #include <vector>
 #include "perception/percepts.h"
+#include "perception/range.h"
 #include "perception/stillness.h"
 #include "tests/check.h"
 
@@ -42,7 +43,9 @@ bool close(double a, double b, double tol) { return std::fabs(a - b) <= tol; }
 struct Replay {
   enum Kind { None, Us, Imu, Pc } kind = None;
   std::string name;
-  Range range;  // the scenario's one range, fed before its detector or its percepts
+  Range range;  // the scenario's one range and stillness, fed before its detector or its percepts
+  planner::BodyModel body;
+  Stillness still{body};
   UltrasonicDetector* us = nullptr;
   ImuDetector* imu = nullptr;
   Percepts* pc = nullptr;
@@ -71,6 +74,7 @@ struct Replay {
     drop();
     kind = k;
     range = Range();
+    still = Stillness(body);
     name = w.size() > 1 ? w[1] : "?";
     scenarios++;
     ImuConfig ic;
@@ -221,7 +225,11 @@ int replay(const char* path) {
         im.has_flags = w[5] != "-";
         im.flags = (uint16_t)std::atoi(w[5].c_str());
         im.mode = std::atoi(w[6].c_str());
-        r.imu->feed(im, r.got);
+        kilo_telemetry_t m = {};
+        m.pitch = (int16_t)std::atoi(w[2].c_str());
+        m.roll = (int16_t)std::atoi(w[3].c_str());
+        r.still.on_telemetry((uint64_t)std::llround(t * 1e6), m);
+        r.imu->feed(im, r.still, r.got);
       } else {
         kilo_telemetry_t m = {};
         m.pitch = (int16_t)std::atoi(w[2].c_str());
@@ -234,10 +242,11 @@ int replay(const char* path) {
         m.mode = (uint8_t)std::atoi(w[9].c_str());
         m.flags = (uint16_t)std::atoi(w[10].c_str());
         r.range.feed(t, m.dist_mm, (m.flags & KILO_TELEMETRY_FLAGS_DIST_FRESH) != 0, 0);
-        const PerceptEvents& ev = r.pc->update(m, t, r.range);
+        r.still.on_telemetry((uint64_t)std::llround(t * 1e6), m);
+        const PerceptEvents& ev = r.pc->update(m, t, r.range, r.still);
         r.got = ev;
         // the same telemetry polled twice adds nothing
-        CHECK(r.pc->update(m, t, r.range).n == 0);
+        CHECK(r.pc->update(m, t, r.range, r.still).n == 0);
       }
     } else {
       CHECKF(false, "line %d: unknown %s", r.line, c.c_str());
@@ -258,9 +267,12 @@ void test_percepts_flags() {
   m.flags = KILO_TELEMETRY_FLAGS_SERVOS_POWERED | KILO_TELEMETRY_FLAGS_DIST_FRESH;
   m.dist_mm = 100;
   Range range;
+  const planner::BodyModel body;
+  Stillness still(body);
   for (int i = 0; i < 4; i++) {
     range.feed(i * 0.08, m.dist_mm, true, 0);
-    pc.update(m, i * 0.08, range);
+    still.on_telemetry((uint64_t)i * 80000, m);
+    pc.update(m, i * 0.08, range, still);
   }
   CHECK(pc.near() && pc.recent_count() == 1 && pc.recent_event(0).kind == Percept::Near);
   double t;
@@ -307,13 +319,35 @@ void test_stillness() {
   CHECK(s.readings(Still::Floor) == 1);
   // how far the attitude moved, over the window only
   s = fresh;
-  int32_t moved = 0;
   feed(0, 0, 0, 500, 0);
-  CHECK(!s.moved(t, &moved));  // too few to say
+  CHECK(s.moved(t, kMovedWindowUs).readings == 1 && !s.calm(t, kMovedWindowUs));  // too few to say
   t += kMovedWindowUs;
-  for (int i = 0; i < kMovedMinReadings; i++) feed(0, 0, 0, (int16_t)(i % 2 ? 10 : -10), (int16_t)(i == 1 ? 35 : 0));
-  CHECKF(s.moved(t, &moved) && moved == 35, "moved %d", (int)moved);
-  CHECK(!s.moved(t + 2 * kMovedWindowUs, &moved));
+  for (uint32_t i = 0; i < kMovedMinReadings; i++) feed(0, 0, 0, (int16_t)(i % 2 ? 10 : -10), (int16_t)(i == 1 ? 35 : 0));
+  const Moved m1 = s.moved(t, kMovedWindowUs);
+  CHECKF(m1.readings == kMovedMinReadings && m1.a16 == 35 && m1.span_us == (kMovedMinReadings - 1) * 40000u, "moved %d",
+         (int)m1.a16);
+  CHECK(s.moved(t + 2 * kMovedWindowUs, kMovedWindowUs).readings == 0);
+  // calm: under the bound over nearly the whole of the time asked, not over a part of it nor at the bound
+  s = fresh;
+  for (int i = 0; i <= 25; i++) feed(0, 0, 0, (int16_t)(i % 2 ? kCalmA16 - 1 : 0));
+  CHECK(s.calm(t, 1000000) && !s.calm(t, 1500000));
+  feed(0, 0, 0, (int16_t)kCalmA16);
+  CHECK(!s.calm(t, 1000000));
+}
+
+// Every echo's median beside the range: lying, the floor is no range and is read here; a lone echo is not
+// enough, a missed one does not take it away, and it ages.
+void test_the_floor_under_his_nose() {
+  Range r;
+  double mm = 0;
+  r.feed(0, 57, true, -1);
+  CHECK(!r.echo(0, 2, &mm));
+  r.feed(0.08, 59, true, -1);
+  CHECK(r.echo(0.08, 2, &mm) && mm == 59 && !r.has() && r.last() == Seen::Floor);
+  r.feed(0.16, 300, true, -1);  // one stray echo
+  CHECK(r.echo(0.16, 2, &mm) && mm == 59);
+  for (int i = 3; i < 13; i++) r.feed(i * 0.08, 0, true, -1);
+  CHECK(r.echo(0.96, 2, &mm) && mm > 0 && !r.echo(3.0, 2, &mm));
 }
 
 }  // namespace
@@ -325,5 +359,6 @@ int main(int argc, char** argv) {
   replay(vectors);
   test_percepts_flags();
   test_stillness();
+  test_the_floor_under_his_nose();
   return report("perception");
 }

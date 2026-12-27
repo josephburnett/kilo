@@ -212,12 +212,14 @@ fitted to recordings yet.
 
 What several parts ask about is worked out once and held in Kilo's one state
 (`state/kilo.h`), and each part reads it. How still he is
-(`perception/stillness.h`) comes from the gyro, by a few named bounds: at
-rest, as still as on a floor, level enough to learn the gyro's offset. The
-posture belief, the get-up, the walker and the self-measurement each ask with
-a bound and a time of their own. How far off what is ahead of him is
+(`perception/stillness.h`) comes from the gyro and the attitude, by a few
+named bounds: at rest, as still as on a floor, level enough to learn the
+gyro's offset, calm. The posture belief, the get-up, the walker, the percepts
+and the self-measurement each ask with a bound and a time of their own, and so
+does the simulated get-up. How far off what is ahead of him is
 (`perception/range.h`) is one filter of the distance sensor and one set of
-zones, which the guard and the behaviour's percepts both read.
+zones, which the guard and the behaviour's percepts both read; the floor under
+his nose while he lies comes through the same filter.
 
 No other file may hold a body number. `mind/tests/test_one_model.py` fails
 if one does. When Kilo does something the model did not predict, the fix is
@@ -623,7 +625,7 @@ stream is not yet what it should be; the worklist has the items.
 | RATE_PITCH | reading | gyro | RX TELEMETRY.rate_pitch | 25 | all | state/pose.cpp, tricks/player.cpp, engine/walker.cpp | logs/learn.py, logs/walks.py |  |
 | RATE_ROLL | reading | gyro | RX TELEMETRY.rate_roll | 25 | all | state/pose.cpp, tricks/player.cpp, engine/walker.cpp | logs/learn.py, logs/walks.py |  |
 | RATE_YAW | reading | gyro | RX TELEMETRY.rate_yaw | 25 | all | engine/walker.cpp, state/pose.cpp | logs/walks.py, logs/wall.py |  |
-| DISTANCE | reading | ultrasonic | RX TELEMETRY.dist_mm | 25 | all | guard/guard.cpp, link/body_state.cpp | logs/wall.py |  |
+| DISTANCE | reading | ultrasonic | RX TELEMETRY.dist_mm | 25 | all | guard/guard.cpp | logs/wall.py |  |
 | BATTERY_MV | belief | `pack_filter` of BATTERY_RAW | RX TELEMETRY.batt_mv | 25 | all | power/battery.cpp | logs/battery.py, logs/lowpack.py, logs/learn.py | scaled and smoothed on the board; the raw counts it is made from are in BATTERY_RAW, but the readers here still take this one |
 | BOARD_MODE | belief | board | RX TELEMETRY.mode | 25 | all | state/posture.cpp, tricks/player.cpp, intent/intent.cpp | logs/errors.py, logs/lowpack.py, logs/learn.py |  |
 | OWNERS | belief | board | RX TELEMETRY.owners | 25 | all | - | - | nothing reads it: only `kilo status` prints it |

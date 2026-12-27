@@ -27,7 +27,7 @@ Sample sample_from_telemetry(const kilo_telemetry_t& m, double t) {
   return s;
 }
 
-const PerceptEvents& Percepts::update(const Sample& s, const Range& range) {
+const PerceptEvents& Percepts::update(const Sample& s, const Range& range, const Stillness& still) {
   new_.n = 0;
   double now = s.t;
   if (has_t_ && now <= t_ && has_sample_ && s.same(sample_)) return new_;  // the same telemetry polled twice
@@ -45,7 +45,7 @@ const PerceptEvents& Percepts::update(const Sample& s, const Range& range) {
   im.has_flags = s.has_flags;
   im.flags = s.flags;
   im.mode = s.mode;
-  imu_.feed(im, new_);
+  imu_.feed(im, still, new_);
   for (int i = 0; i < new_.n; i++) {
     const PerceptEvent& e = new_.e[i];
     has_last_[(int)e.kind] = true;

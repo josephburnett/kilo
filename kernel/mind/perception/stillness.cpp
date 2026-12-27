@@ -38,13 +38,15 @@ void Stillness::on_telemetry(uint64_t at_us, const kilo_telemetry_t& t) {
   else seen_head_ = (seen_head_ + 1) % kSeen;
 }
 
-bool Stillness::moved(uint64_t now_us, int32_t* a16) const {
+Moved Stillness::moved(uint64_t at_us, uint64_t window_us) const {
+  Moved m;
   int32_t lo_p = 0, hi_p = 0, lo_r = 0, hi_r = 0;
-  int n = 0;
+  uint64_t first = 0;
   for (int i = 0; i < seen_n_; i++) {
     const Seen& s = seen_[(seen_head_ + i) % kSeen];
-    if (now_us - s.at_us > kMovedWindowUs) continue;
-    if (n++ == 0) {
+    if (s.at_us > at_us || at_us - s.at_us > window_us) continue;
+    if (m.readings++ == 0) {
+      first = s.at_us;
       lo_p = hi_p = s.pitch;
       lo_r = hi_r = s.roll;
     }
@@ -52,9 +54,15 @@ bool Stillness::moved(uint64_t now_us, int32_t* a16) const {
     hi_p = imax(hi_p, s.pitch);
     lo_r = s.roll < lo_r ? s.roll : lo_r;
     hi_r = imax(hi_r, s.roll);
+    m.span_us = s.at_us - first;
   }
-  *a16 = imax(hi_p - lo_p, hi_r - lo_r);
-  return n >= kMovedMinReadings;
+  m.a16 = imax(hi_p - lo_p, hi_r - lo_r);
+  return m;
+}
+
+bool Stillness::calm(uint64_t at_us, uint64_t window_us) const {
+  const Moved m = moved(at_us, window_us);
+  return m.readings >= 2 && (double)m.span_us >= kCalmSpan * (double)window_us && m.a16 < kCalmA16;
 }
 
 }  // namespace perception

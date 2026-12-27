@@ -10,7 +10,9 @@
 //           stillness began: as still as on a floor, no hand holding him. The get-up by himself;
 //   Level   pitch and roll rates under level_dps: the yaw rate then is the gyro's own offset, so the yaw is
 //           not asked (engine/heading.h GyroBias).
-// moved() is how far the attitude went over the last window_ms: the self-measurement's start.
+// moved() is how far the attitude went over a window of the reader's own: the self-measurement's start, a
+// pick-up, the quiet before a tap. calm() is that under the one bound calm_deg over nearly all of the window:
+// what an attitude is learned from, and what ends a pick-up (perception/imu.h).
 #ifndef KILO_MIND_PERCEPTION_STILLNESS_H
 #define KILO_MIND_PERCEPTION_STILLNESS_H
 #include <stdint.h>
@@ -25,8 +27,17 @@ enum class Still : uint8_t { Rest, Roll, Floor, Level, kCount };
 constexpr int32_t kFloorStillA16 = (int32_t)(KILO_LOOP_STILL_FLOOR_DPS * 16);
 constexpr int32_t kFloorDriftA16 = (int32_t)(KILO_LOOP_STILL_FLOOR_DRIFT_DEG * 16);
 constexpr int32_t kLevelStillA16 = (int32_t)(KILO_LOOP_STILL_LEVEL_DPS * 16);
+constexpr int32_t kCalmA16 = (int32_t)(KILO_LOOP_STILL_CALM_DEG * 16);
+constexpr double kCalmSpan = KILO_LOOP_STILL_CALM_SPAN;
 constexpr uint64_t kMovedWindowUs = KILO_LOOP_STILL_WINDOW_MS * 1000u;
-constexpr int kMovedMinReadings = KILO_LOOP_STILL_WINDOW_MIN_READINGS;
+constexpr uint32_t kMovedMinReadings = KILO_LOOP_STILL_WINDOW_MIN_READINGS;
+
+// How far the attitude moved over a window, peak to peak: the larger of pitch's and roll's.
+struct Moved {
+  int32_t a16 = 0;
+  uint32_t readings = 0;  // in the window
+  uint64_t span_us = 0;   // from its first reading to its last
+};
 
 class Stillness {
  public:
@@ -46,9 +57,10 @@ class Stillness {
   }
   // The largest of the last reading's three rates (a16/s).
   int32_t rate_a16() const { return rate_a16_; }
-  // The attitude's movement, peak to peak, the larger of pitch's and roll's (a16), over the kMovedWindowUs
-  // up to now_us; false: too few readings to say.
-  bool moved(uint64_t now_us, int32_t* a16) const;
+  // The attitude's movement over the window_us up to at_us (at most 2.5 s back from the last reading).
+  Moved moved(uint64_t at_us, uint64_t window_us) const;
+  // It moved less than calm_deg over them, with readings for calm_span of them.
+  bool calm(uint64_t at_us, uint64_t window_us) const;
 
  private:
   struct Run {
@@ -59,7 +71,7 @@ class Stillness {
     uint64_t at_us;
     int16_t pitch, roll;
   };
-  static constexpr int kSeen = 64;  // more than kMovedWindowUs of them at 50 a second
+  static constexpr int kSeen = 128;  // 2.5 s of them at 50 a second
   void step(Still s, bool still, uint64_t at_us);
 
   int32_t rest_a16_;

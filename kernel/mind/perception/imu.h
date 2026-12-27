@@ -1,30 +1,24 @@
-// imu: percepts from the TELEMETRY attitude: tilted, picked_up, tap, pet,
-// startle. A port of kilo/perception/imu.py with the same detectors,
-// thresholds (ImuConfig) and windows. Attitude convention as measured on
-// Kilo: nose down = +pitch, right side up = +roll, degrees.
+// imu: percepts from the TELEMETRY attitude: tilted, picked_up, tap, pet, startle. The numbers are spec
+// [loops.percepts]. Attitude convention: nose down = +pitch, right side up = +roll, degrees. How far the
+// attitude moved, and whether that is calm, is the one stillness's to say (perception/stillness.h).
 //
-// - tilted / level: more than tilt_deg (25) from the reference for
-//   tilt_confirm_s (0.5 s), released below tilt_exit_deg (18). The
-//   reference is set_reference()'s, else learned once the attitude has been
-//   calm for settle_s after start-up and after each mode change.
-// - picked_up / put_down: attitude excursion over pickup_window_s >= 12 deg
-//   (6 with the servos off) for 0.5 s while the body is not moving itself;
-//   released once calm and back near the reference.
-// - tap: a short impulse on a still body (vs the median of the preceding
-//   window), up within 0.12 s and gone within 0.35 s.
-// - pet: gentle periodic rocking over 4 s (1.5-10 deg peak to peak, >= 4
-//   half cycles of 0.2-1.5 s, never faster than 30 deg/s).
-// - startle: >= 10 deg from calm within 0.2 s, or a gyro rate >= 250 deg/s.
-// While the body moves itself (STREAM, CALIB, BOOT, the
-// gait/trick flags) and for settle_s after a mode change, only tilt runs.
-//
-// What differs: the attitude history is a fixed ring of kBuf samples (4.5 s
-// at up to 56 Hz; the oldest are dropped beyond, Python keeps all of
-// them); the cooldown bookkeeping is per event kind instead of a dict.
+// - tilted / level: more than tilt_deg from the reference for tilt_confirm_s, released below tilt_exit_deg.
+//   The reference is set_reference()'s, else learned once the attitude has been calm for settle_s after
+//   start-up and after each mode change.
+// - picked_up / put_down: the attitude moved by pickup_deg over pickup_window_s (pickup_unpowered_deg with
+//   the servos off) for pickup_confirm_s while the body is not moving itself; released once calm and back
+//   near the reference.
+// - tap: a short impulse on a still body (against the median of the window before it), up within tap_rise_s
+//   and gone within tap_max_s.
+// - pet: gentle periodic rocking over pet_window_s.
+// - startle: startle_deg from calm within startle_rise_s, or a gyro rate of startle_rate_dps.
+// While the body moves itself (STREAM, CALIB, BOOT, the gait/trick flags) and for settle_s after a mode
+// change, only tilt runs. The history is a fixed ring of kBuf samples (4.5 s at up to 56 Hz).
 #ifndef KILO_MIND_PERCEPTION_IMU_H
 #define KILO_MIND_PERCEPTION_IMU_H
 #include <stdint.h>
 #include "perception/events.h"
+#include "perception/stillness.h"
 #include "proto/kilo_protocol.h"
 
 namespace kilo {
@@ -39,13 +33,12 @@ struct ImuConfig {
   double max_ref_deg = KILO_LOOP_PERCEPTS_REFERENCE_MAX_DEG;
   // self motion
   double settle_s = KILO_LOOP_PERCEPTS_SETTLE_S;
-  double calm_deg = KILO_LOOP_PERCEPTS_CALM_DEG;
   // pickup
   double pickup_window_s = KILO_LOOP_PERCEPTS_PICKUP_WINDOW_S;
   double pickup_deg = KILO_LOOP_PERCEPTS_PICKUP_DEG;
   double pickup_unpowered_deg = KILO_LOOP_PERCEPTS_PICKUP_UNPOWERED_DEG;
   double pickup_confirm_s = KILO_LOOP_PERCEPTS_PICKUP_CONFIRM_S;
-  int pickup_min_samples = KILO_LOOP_PERCEPTS_PICKUP_MIN_READINGS;
+  uint32_t pickup_min_samples = KILO_LOOP_PERCEPTS_PICKUP_MIN_READINGS;
   double put_down_calm_s = KILO_LOOP_PERCEPTS_PUT_DOWN_CALM_S;
   // impulses
   double pre_window_s = KILO_LOOP_PERCEPTS_BEFORE_WINDOW_S;
@@ -94,7 +87,8 @@ class ImuDetector {
   void set_reference(double pitch, double roll);
   // The mind moves the body (a posture move...): quiet until t + seconds + settle_s.
   void notify_self_motion(double t, double seconds);
-  void feed(const ImuSample& s, PerceptEvents& out);
+  // still: fed this sample's TELEMETRY already.
+  void feed(const ImuSample& s, const Stillness& still, PerceptEvents& out);
 
   bool active() const;
   bool pet() const;
@@ -118,12 +112,11 @@ class ImuDetector {
   static constexpr int kD = 32;
   const S& buf(int i) const { return buf_[(head_ + i) % kBuf]; }
   int window_start(double t, double seconds) const;  // index of the first sample in the last `seconds`
-  double excursion(int from) const;                    // from index `from` to the newest
   bool cooldown_ok(Percept p, double t, double cooldown) const;
-  void learn(double t);
+  void learn(double t, const Stillness& still);
   void tilt(double t, PerceptEvents& out);
-  void pickup(double t, bool powered, PerceptEvents& out);
-  bool impulse(double t, double* d);
+  void pickup(double t, bool powered, const Stillness& still, PerceptEvents& out);
+  bool impulse(double t, const Stillness& still, double* d);
   bool rose_from(double t, double below, double within) const;
   void startle(double t, bool has_d, double d, bool has_rate, double rate, PerceptEvents& out);
   void tap(double t, bool has_d, double d, PerceptEvents& out);

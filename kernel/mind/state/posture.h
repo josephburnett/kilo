@@ -23,6 +23,7 @@
 #define KILO_MIND_STATE_POSTURE_H
 #include <stdint.h>
 #include "intent/estimate.h"
+#include "perception/range.h"
 #include "perception/stillness.h"
 #include "proto/kilo_protocol.h"
 
@@ -83,9 +84,10 @@ class Posture {
   // feet in SIT, STAND and STANCE, none in REST, LIMP, CALIB and ZERO), and REST the goal asked. With no goal
   // (after a mind restart the board kept the REST its watchdog took, or the last one asked) TELEMETRY alone
   // must say it; support 0 is also the pose held after a warm reboot and the calibration postures, so then
-  // the ultrasonic must also have read the floor under his nose (40-90 mm: 54-63 lying) within the last 2 s
-  // of now_us (a missed echo does not count against it). A walk or a trick is the caller's (Kilo::now.activity).
-  bool rest_held(uint64_t now_us) const;
+  // the range (Kilo::now.range echo(): every echo's median) must also have had the floor under his nose, from
+  // [loops.posture] floor_min_mm to floor_max_mm, within floor_fresh_ms of now_us (a missed echo does not
+  // count against it). A walk or a trick is the caller's (Kilo::now.activity).
+  bool rest_held(uint64_t now_us, const perception::Range& range) const;
 
   // The record of it now (spec now_posture), and whether it changed since recorded() last.
   const kilo_now_posture_t& now() const { return rec_; }
@@ -102,8 +104,6 @@ class Posture {
   uint8_t asker_ = kNoAsker;
   bool reflex_ = false;
   bool board_rest_ = false;    // the last TELEMETRY: IDLE, powered, no stream, support 0
-  bool floor_seen_ = false;    // the ultrasonic read the floor under his nose, at floor_us_
-  uint64_t floor_us_ = 0;
   kilo_now_posture_t rec_{};
   kilo_now_posture_t last_{};
   bool recorded_once_ = false;

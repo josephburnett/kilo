@@ -346,7 +346,7 @@ void Mind::poll() {
     const state::Activity& a = kilo_.now.activity;
     act.lying_rest = link_.state().has_telemetry && link_.connected() && !a.walking() &&
                      !a.has(KILO_ACTIVITY_FLAGS_TRICK | KILO_ACTIVITY_FLAGS_IDLE_MOVE) &&
-                     kilo_.now.posture.rest_held(clock_.now_us());
+                     kilo_.now.posture.rest_held(clock_.now_us(), kilo_.now.range);
   }
   sleep_.poll(act);
   sound_events();
@@ -839,7 +839,7 @@ void Mind::on_telemetry(const kilo_telemetry_t& t) {
   double tilt = head_tilt_now();
   guard_.on_telemetry(t, tilt, floor_lying());  // feeds Kilo::now.range: the floor is no reading
   // every TELEMETRY, at its arrival time
-  const perception::PerceptEvents& ev = percepts_.update(t, (double)link_.state().telemetry_at_us / 1e6, kilo_.now.range);
+  const perception::PerceptEvents& ev = percepts_.update(t, (double)link_.state().telemetry_at_us / 1e6, kilo_.now.range, kilo_.now.still);
   for (int i = 0; i < ev.n; i++) {
     const perception::PerceptEvent& e = ev.e[i];
     // Status: a hand near the sensor makes these several times a second (in the ring while a laptop reads it)
