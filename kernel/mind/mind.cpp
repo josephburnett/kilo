@@ -1104,6 +1104,7 @@ void Mind::metric_line(uint32_t i, char* out, uint32_t n) {
         len = format(out, n, "stages: frames=%u", (unsigned)vision_->frames());
         for (uint8_t k = 0; k < streams::kStages && len < n; k++) {
           const camera::Vision::Stage& s = vision_->stage(k);
+          if (s.runs + s.skipped == 0) continue;  // another's stage (the watch's), or no picture yet
           len += format(out + len, n - len, " %s=%u over=%u skipped=%u max_us=%u", kilo_stage_name(k), (unsigned)s.runs,
                         (unsigned)s.over, (unsigned)s.skipped, (unsigned)s.max_us);
         }
