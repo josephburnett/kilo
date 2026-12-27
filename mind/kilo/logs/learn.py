@@ -84,6 +84,7 @@ from pathlib import Path
 from typing import Any
 
 from kilo import engine
+from kilo.core import recording
 from kilo.logs import battery, events
 from kilo.protocol import kilo_protocol as P
 from kilo.protocol import kilo_spec
@@ -397,11 +398,9 @@ def held_or_sagged(p: PlayFact) -> str:
         return "held"
     if p.outcome not in ("off balance", "fell"):
         return "-"
-    if "short of" in p.why:
-        return "sagged"
-    got = events.off_path_words(p.why)
-    if got is not None:
-        return "sagged" if got[0] < got[1] else "held"
+    said = recording.guard_sagged(p.why)
+    if said is not None:
+        return "sagged" if said else "held"
     if (p.outcome == "off balance" and p.worst_nose_up is not None and p.worst_roll is not None
             and p.worst_nose_up < 0 and abs(p.worst_nose_up) >= abs(p.worst_roll)):
         return "sagged"

@@ -49,12 +49,12 @@ from __future__ import annotations
 import json
 import os
 import re
-import struct
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Callable
 
 from kilo import pictures
+from kilo.core import recording
 from kilo.logs import flight, walkrec
 from kilo.protocol import kilo_protocol as P
 
@@ -105,15 +105,11 @@ def run_stem(out: Path, boot: int, start_s: int, kind: str, run: int) -> Path:
 
 
 def read_meta(path: Path) -> dict | None:
-    """A .krec's meta, reading only its header; None if it is not one."""
+    """A .krec's meta, reading only the file's start (its length is two bytes); None if it is not one."""
     try:
         with open(path, "rb") as f:
-            head = f.read(len(flight.FILE_MAGIC) + 2)
-            if len(head) < len(flight.FILE_MAGIC) + 2 or head[:len(flight.FILE_MAGIC)] != flight.FILE_MAGIC:
-                return None
-            (n,) = struct.unpack("<H", head[len(flight.FILE_MAGIC):])
-            return json.loads(f.read(n))
-    except (OSError, ValueError, struct.error):
+            return json.loads(recording.Recording(f.read(1 << 17)).meta_json)
+    except (OSError, ValueError):
         return None
 
 
@@ -125,10 +121,11 @@ def have_boot(out: Path, boot: int) -> bool:
 
 def first_block(data: bytes) -> bytes:
     """The first block's bytes (its header and records): what tells one boot from another of the same number."""
-    if not flight.is_blocks(data) or len(data) < flight.HDR:
+    try:
+        b = recording.Recording(data[:2 * P.HOST_RECORD_BLOCK_BYTES]).blocks[0]
+    except (ValueError, IndexError):
         return b""
-    h = P.RecordBlockHeader.unpack(data[:flight.HDR])
-    return data[:min(len(data), max(flight.HDR, h.used))]
+    return data[b["offset"]:b["offset"] + b["have"]]
 
 
 def same_boot(out: Path, boot: int, first: bytes) -> bool:

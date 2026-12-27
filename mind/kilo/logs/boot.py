@@ -7,11 +7,12 @@ question: a tipped trick that nobody was looking at would otherwise go unnoticed
 
 What it prints, from the boot's flight recording (and the card log's session lines when given):
 
-1. health: the builds, the boot flash, the body's WATCHDOG events, the link's bad frames and overruns, the
-   Pi's loop after start-up, the board's tick, the battery; then the pack (kilo.logs.lowpack): the lowest true
-   voltage (the board's filter undone) and what played then, every failure sign on a low pack (the board's
-   trips and restarts, the Pi's under-voltage flag and restarts, a servo giving way) with its voltages, the
-   move and its frame, and how the boot ended (at rest or mid-move, the last voltages and move);
+1. the run card (kilo.logs.card): the falls, what the watch stopped, the near misses, what was refused, the
+   data's health, the surprises, on one screen; then the warnings in the mind's log, and the pack
+   (kilo.logs.lowpack): the lowest true voltage (the board's filter undone) and what played then, every failure
+   sign on a low pack (the board's trips and restarts, the Pi's under-voltage flag and restarts, a servo giving
+   way) with its voltages, the move and its frame, and how the boot ended (at rest or mid-move, the last
+   voltages and move);
 2. keys: every key press (repeats counted, not listed) and what the mind did with it; a press that was
    ignored, refused or at its end is marked;
 3. moves: every trick and posture move (kilo.logs.watch: the mind's own prediction per key) and every walk
@@ -40,32 +41,15 @@ error includes the tilt sensor's own offset (about 2 degrees, `[model.correction
 from __future__ import annotations
 
 import json
-import re
 from collections import Counter, OrderedDict
 from pathlib import Path
 from typing import Any
 
-from kilo.logs import errors, events, flight, learn, lowpack, walkrec, watch
-from kilo.logs.decode import joint_travel
+from kilo.logs import card, errors, events, flight, learn, lowpack, walkrec, watch
+from kilo.core.recording import joint_travel
 from kilo.protocol import kilo_protocol as P
-from kilo.protocol.kilo_streams import STAGES
 
 MATCH_DEG = 4.0   # every reading within this of the model: "matches"
-STARTUP_S = 15.0  # the loop's numbers before this are the boot's (the card's mount, the USB scan)
-
-def _spans(secs: list[float]) -> list[tuple[float, float]]:
-    """Seconds (one loop line a second) as stretches: a gap over 1.5 s starts a new one."""
-    out: list[tuple[float, float]] = []
-    for x in secs:
-        if out and x - out[-1][1] <= 1.5:
-            out[-1] = (out[-1][0], x)
-        else:
-            out.append((x, x))
-    return out
-
-
-# the random mode's trick in its key's words (the detail of A5's outcome: a sentence for a person)
-_ORDER = re.compile(r"random mode: (\w+) (now|after .*)$")
 
 
 def _deg(a16: int) -> float:
@@ -244,74 +228,15 @@ def keys(s: flight.Stream) -> dict[str, Any]:
             flag = "at its end"
         presses.append({"t_s": round(s.uptime_s(k.t_us), 2), "key": k.grid, "what": k.label, "did": did, "flag": flag,
                         "reason": k.reason})
-    orders = []
-    for pr in presses:
-        m = _ORDER.search(pr["did"])
-        if m:
-            orders.append(m.group(1))
-    return {"presses": presses, "repeats": dict(repeats), "random_mode_asked": orders}
+    return {"presses": presses, "repeats": dict(repeats)}
 
 
-def health(s: flight.Stream) -> dict[str, Any]:
-    # the build: the one its runs carry, else its BOOT record (or first line)
-    mind = next((m.fields.get("mind_build") for m in s.marks if m.word in ("trick", "walk") and m.fields.get("mind_build")),
-                None) or next((f"{r.rec.mind_build:08x}" for r in s.of(P.WalkRecord.PLAY_BEGIN)), None)
-    if mind is None and (bi := events.boot(s)) is not None:
-        mind = bi.build
-    h: dict[str, Any] = {"mind": mind, "hellos": [], "flash": [], "watchdog_s": [], "warnings": Counter()}
-    h["hellos"] = [f"{x.proto} {x.build} {x.reset_cause}" for x in events.hellos(s)]
-    loop_max = (0, 0.0)
-    work_max = (0, 0.0)
-    slow_s: list[float] = []
-    sleep_s: list[float] = []
-    for lp in events.loops(s):
-        u = s.uptime_s(lp.t_us)
-        if u > STARTUP_S and lp.light_sleep:
-            # the loop idles 10 ms a pass by design (power/sleep.h): about 100 passes a second, not slow
-            sleep_s.append(round(u, 1))
-        elif u > STARTUP_S:
-            if lp.period_max_us > loop_max[0]:
-                loop_max = (lp.period_max_us, u)
-            if lp.work_max_us > work_max[0]:
-                work_max = (lp.work_max_us, u)
-            if lp.passes < 800:
-                slow_s.append(round(u, 1))
-        if lp.decode_errors is not None:
-            h["link"] = {"decode_errors": lp.decode_errors, "crc": lp.crc_errors, "cobs": lp.cobs_errors,
-                         "overflow": lp.overflow_errors}
-        if lp.line_breaks is not None and (lp.line_breaks or lp.line_overruns):
-            h["line"] = {"breaks": lp.line_breaks, "overruns": lp.line_overruns}
-    st = events.body_stats(s)
-    if st:
-        b = st[-1]
-        h["board"] = {"overruns": b.overruns, "max_tick_us": b.max_tick_us, "pose_dropped": b.pose_dropped,
-                      "pose_underruns": b.pose_underruns}
-    for g in s.logs:
-        u = s.uptime_s(g.t_us)
-        t = g.text
-        if t.startswith(("flash: done", "boot flash check", "body flashed")) or "flash: " in t and "attempt 2" in t:
-            h["flash"].append(f"{u:.1f}s {t}")
-        if g.level >= 2 and "JOINT_TRAVEL" not in t:
-            h["warnings"][re.sub(r"[-+]?\d+(\.\d+)?", "N", t)] += 1
-        if "no answer" in t:
-            h["warnings"][re.sub(r"\d+", "N", t)] += 1
-    for f in s.frames:
-        if f.direction == "rx" and isinstance(f.msg, P.Event) and f.msg.code == P.EventCode.WATCHDOG:
-            h["watchdog_s"].append(round(s.uptime_s(f.t_us), 1))
-    h["loop_after_startup"] = {"period_max_us": loop_max[0], "at_s": round(loop_max[1], 1),
-                               "work_max_us": work_max[0], "work_at_s": round(work_max[1], 1),
-                               "seconds_below_800_passes": slow_s, "light_sleep_s": _spans(sleep_s)}
-    for x in events.times(s):
-        a = h.setdefault("stages", {}).setdefault(x.stage, {"runs": 0, "sum_us": 0, "max_us": 0, "over": 0})
-        a["runs"], a["sum_us"], a["max_us"] = a["runs"] + x.runs, a["sum_us"] + x.sum_us, max(a["max_us"], x.max_us)
-    for x in events.timings(s):
-        if x.stage in h.get("stages", {}) and x.result == "OVERRAN":
-            h["stages"][x.stage]["over"] += 1
-    bat = [m.batt_mv for _, m in s.telemetry() if m.batt_mv]
-    if bat:
-        h["battery_mv"] = {"first": bat[0], "min": min(bat), "last": bat[-1]}
-    h["warnings"] = dict(h["warnings"])
-    return h
+def warnings(s: flight.Stream) -> dict[str, int]:
+    """The warnings and errors in the mind's log, how often each came (their numbers left out)."""
+    def shape(t: str) -> str:
+        return "".join("N" if c.isdigit() else c for c in t).replace("NN", "N")
+
+    return dict(Counter(shape(g.text) for g in s.logs if g.level >= 2))
 
 
 def session_lines(path: str) -> dict[str, str]:
@@ -361,7 +286,7 @@ def check(s: flight.Stream, history: Path | None = None) -> dict[str, Any]:
     readings = learn.read_stream(s, judged=judged)
     lessons = learn.report(readings, fixtures=False)
     pk = lowpack.of_stream(s)
-    return {"health": health(s), "pack": None if pk is None else pk.to_dict(), "keys": keys(s), "moves": moves,
+    return {"card": card.of_stream(s), "warnings": warnings(s), "pack": None if pk is None else pk.to_dict(), "keys": keys(s), "moves": moves,
             "table": table(moves), "learn": lessons, "errors": errors.boot_section(s, judged, readings, history)}
 
 
@@ -407,33 +332,10 @@ def table(moves: list[dict[str, Any]]) -> list[dict[str, Any]]:
 
 
 def format_check(c: dict[str, Any], path: str = "", session: dict[str, str] | None = None) -> str:
-    h = c["health"]
-    L = [f"{path}: the boot checked, every move against the model (kilo.logs.boot)", "", "health"]
-    L.append(f"  mind {h.get('mind')}; body HELLOs: {' | '.join(h['hellos']) or '-'}")
-    for x in h["flash"]:
-        L.append(f"  {x}")
-    L.append(f"  WATCHDOG events at {h['watchdog_s'] or 'none'} s")
-    if "link" in h:
-        L.append(f"  link: decode errors {h['link']['decode_errors']} (crc {h['link']['crc']}), "
-                 f"line breaks {h.get('line', {}).get('breaks')} overruns {h.get('line', {}).get('overruns')}")
-    lp = h["loop_after_startup"]
-    L.append(f"  Pi loop after {STARTUP_S:.0f} s: longest pass period {lp['period_max_us']} us at {lp['at_s']} s, "
-             f"work {lp['work_max_us']} us at {lp['work_at_s']} s; seconds under 800 passes: "
-             f"{lp['seconds_below_800_passes'] or 'none'}"
-             + (f"; light sleep (10 ms a pass by design, not counted): "
-                + ", ".join(f"{a:.1f}-{b:.1f} s" for a, b in lp["light_sleep_s"]) if lp.get("light_sleep_s") else ""))
-    for name, a in h.get("stages", {}).items():
-        L.append(f"  stage {name}: {a['runs']} runs, mean {a['sum_us'] / a['runs']:.0f} us, longest {a['max_us']} us, "
-                 f"{a['over']} over its budget {STAGES[name].budget_us} us")
-    if "board" in h:
-        b = h["board"]
-        L.append(f"  board: tick at most {b['max_tick_us']} us of 20000, overruns {b['overruns']}, "
-                 f"poses dropped {b['pose_dropped']}, underruns {b['pose_underruns']}")
-    if "battery_mv" in h:
-        b = h["battery_mv"]
-        L.append(f"  battery {b['first']} mV first, {b['min']} lowest, {b['last']} last")
-    for w, n in sorted(h["warnings"].items(), key=lambda x: -x[1]):
-        L.append(f"  warning x{n}: {w[:110]}")
+    L = [f"{path}: the boot checked, every move against the model (kilo.logs.boot)", "", card.text(c["card"]), "",
+         f"warnings in the mind's log: {sum(c['warnings'].values()) or 'none'}"]
+    for w, n in sorted(c["warnings"].items(), key=lambda x: -x[1]):
+        L.append(f"  x{n}: {w[:110]}")
     if session:
         for k in ("keys", "tricks", "refusals", "body", "link", "record", "intents"):
             if k in session:
@@ -446,8 +348,6 @@ def format_check(c: dict[str, Any], path: str = "", session: dict[str, str] | No
               f"{', '.join(f'{a} {n}' for a, n in sorted(k['repeats'].items())) or 'none'})"]
     for p in k["presses"]:
         L.append(f"  {p['t_s']:8.2f}s {p['key']} {p['what']:12s} {p['did'][:90]}" + (f"   <-- {p['flag']}" if p["flag"] else ""))
-    if k["random_mode_asked"]:
-        L.append(f"  the random mode asked for: {', '.join(k['random_mode_asked'])}")
     if any(p["key"] == "C5" for p in k["presses"]):
         L.append("  C5 pressed: if the self-measurement ran, fit it (kilo model fit)")
     L += ["", "moves (measured - model, deg: largest signed at +s, rms)"]
@@ -515,12 +415,12 @@ def main(args) -> int:
     import sys
 
     try:
-        s = flight.load(args.file)
+        s = flight.load_boot(args.file, args.card_log)
     except (OSError, ValueError) as e:
         print(f"cannot read {args.file}: {e}", file=sys.stderr)
         return 1
     c = check(s, history_of(args.file))
-    sess = session_lines(args.card_log) if getattr(args, "card_log", None) else None
+    sess = session_lines(args.card_log) if args.card_log else None
     if args.json:
         print(json.dumps(dict(c, session=sess), indent=1, default=str))
     else:

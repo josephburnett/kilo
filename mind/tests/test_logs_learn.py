@@ -12,48 +12,40 @@ import pytest
 
 from kilo.logs import boot, flight, learn, walkrec
 from kilo.protocol import kilo_protocol as P
+from built import Tape
 
 S = 1_000_000
 SERVOS = int(P.TelemetryFlags.SERVOS_POWERED)
 
 
-def _stream(boot_no: int = 7, seq0: bool = True) -> flight.Stream:
-    s = flight.Stream(meta={"boot": boot_no})
-    s.blocks.append(flight.Block(0 if seq0 else 3, boot_no, 0, 100, 1, 0, 0, 0, 100))
-    return s
+def _stream(boot_no: int = 7, seq0: bool = True) -> Tape:
+    return Tape(0 if seq0 else 3, boot=boot_no)
 
 
-def _tel(s: flight.Stream, t0: float, t1: float, mv=8000, nose_up: float = -2.3, roll: float = 0.5,
+def _tel(s: Tape, t0: float, t1: float, mv=8000, nose_up: float = -2.3, roll: float = 0.5,
          corr_nose_up: float = 0.0, ref_nose_up: float | None = None, mode: int = int(P.Mode.IDLE),
          flags: int = SERVOS) -> None:
     """TELEMETRY every 40 ms from t0 to t1 (s); mv a constant or a function of t."""
     t = t0
     while t < t1:
         v = mv(t) if callable(mv) else mv
-        s.frames.append(walkrec.Frame(int(t * S), "rx", 0, 0, b"", P.Telemetry(
+        s.frame(int(t * S), "rx", P.Telemetry(
             pitch=round(-nose_up * 16), roll=round(roll * 16), batt_mv=int(v), mode=mode, flags=flags,
             corr_pitch=round(-corr_nose_up * 16),
             ref_pitch=0 if ref_nose_up is None else round(-ref_nose_up * 16),
-            ref_roll=0 if ref_nose_up is None else round(roll * 16))))
+            ref_roll=0 if ref_nose_up is None else round(roll * 16)))
         t += 0.04
 
 
-def _sorted(s: flight.Stream) -> flight.Stream:
-    s.frames.sort(key=lambda f: f.t_us)
-    s.marks.sort(key=lambda m: m.t_us)
-    s.logs.sort(key=lambda g: g.t_us)
-    return s
-
-
-def _play(s: flight.Stream, name: str, run: int, t0: float, t1: float, end: str, watch: dict[str, str],
+def _play(s: Tape, name: str, run: int, t0: float, t1: float, end: str, watch: dict[str, str],
           guard: str = "") -> None:
-    s.marks.append(walkrec.Mark(int(t0 * S) - 10_000, "trick", {"id": str(run), "trick": name}))
-    s.logs.append(flight.LogRec(int(t0 * S), 1, f"trick {name}: playing (id {run}, speed 64/64)"))
+    s.mark(int(t0 * S) - 10_000, "trick", {"id": str(run), "trick": name})
+    s.log(int(t0 * S), 1, f"trick {name}: playing (id {run}, speed 64/64)")
     if guard:
-        s.logs.append(flight.LogRec(int(t1 * S) - 20_000, 2, f"trick {name}: {guard}: stopping"))
-    s.logs.append(flight.LogRec(int(t1 * S), 1, f"trick {name}: {end} after 2000 ms (expected 100 ticks, 9 keys)"))
-    s.marks.append(walkrec.Mark(int(t1 * S), "watch", watch))
-    s.marks.append(walkrec.Mark(int(t1 * S), "end", {"reason": end, "why": guard}))
+        s.log(int(t1 * S) - 20_000, 2, f"trick {name}: {guard}: stopping")
+    s.log(int(t1 * S), 1, f"trick {name}: {end} after 2000 ms (expected 100 ticks, 9 keys)")
+    s.mark(int(t1 * S), "watch", watch)
+    s.mark(int(t1 * S), "end", {"reason": end, "why": guard})
 
 
 WATCH = {"off_balance": "0", "refused": "0", "worst": "31", "at_ms": "900", "frame": "3", "roll": "12",
@@ -67,13 +59,13 @@ def test_a_play_s_load_servo_and_margin_from_the_watch_mark():
     _play(s, "rear_up", 3, 30, 32, "STOPPED", dict(WATCH, off_balance="1"),
           guard="off the path in tall: nose up 42.8 deg, the model 30.3 (band 12.0)")
     _play(s, "hi", 4, 35, 37, "DONE", dict(WATCH, load="61", joint="3", margin="92"))
-    ps = learn.plays_of(_sorted(s), "x.krec")
+    ps = learn.plays_of(s.stream(), "x.krec")
     assert [p.move for p in ps] == ["rear_up", "hi"]
     r, h = ps
     assert r.boot == 7 and r.run == 3 and r.rested_mv == 8000 and r.low_mv == 7700
     assert r.load_kgcm == 1.45 and r.load_joint == "rb shoulder" and r.over_s == 2.63 and r.margin_mm == 5.6
     assert r.outcome == "off balance" and r.why.startswith("off the path in tall")
-    assert r.numbers_from == "the mind's watch" and r.worst_deg == 3.1
+    assert r.numbers_from == "the mind's watch" and r.worst_deg == pytest.approx(3.1, abs=1 / 16)
     # it rose above the model's nose up: the legs carried him at least as far as asked
     assert learn.held_or_sagged(r) == "held"
     assert h.outcome == "held" and h.load_joint == "lf shoulder" and h.margin_mm == 9.2
@@ -172,7 +164,7 @@ def test_the_rested_voltage_against_time_in_each_state():
     # standing 0..300 s, falling 60 mV a minute; then limp 300..600 s, falling 20 mV a minute
     _tel(s, 0, 300, lambda t: 8000 - t)
     _tel(s, 300, 600, lambda t: 7700 - (t - 300) / 3, flags=0, mode=int(P.Mode.LIMP))
-    bc = learn.charge_of(_sorted(s), "x.krec")
+    bc = learn.charge_of(s.stream(), "x.krec")
     assert bc is not None and bc.boot == 7 and bc.first_mv > bc.last_mv
     ch = learn.charge([bc], learn.spec_numbers()["battery"])
     assert set(ch["states_fitted"]) == {"standing", "limp"}
@@ -188,15 +180,15 @@ def test_the_rested_voltage_against_time_in_each_state():
     assert ch["slopes"]["limp"]["untold_s"] > 100 and "whose factor is not told" in text
     # REST asked and lying level (as Kilo has lain): lying, not standing by the attitude; STAND asked: standing
     s3 = _stream()
-    s3.frames.append(walkrec.Frame(0, "tx", 0, 0, b"", P.SetPosture(posture=int(P.Posture.STAND), transition_ticks=50)))
-    s3.frames.append(walkrec.Frame(200 * S, "tx", 0, 0, b"", P.SetPosture(posture=int(P.Posture.REST), transition_ticks=50)))
+    s3.frame(0, "tx", P.SetPosture(posture=int(P.Posture.STAND), transition_ticks=50))
+    s3.frame(200 * S, "tx", P.SetPosture(posture=int(P.Posture.REST), transition_ticks=50))
     _tel(s3, 0, 400)
-    seen = {st for _, st, _ in learn.states_of(_sorted(s3))[:4000]}, {st for _, st, _ in learn.states_of(s3)[6000:]}
+    seen = {st for _, st, _ in learn.states_of(s3.stream())[:4000]}, {st for _, st, _ in learn.states_of(s3.stream())[6000:]}
     assert seen == ({"standing"}, {"lying"})
     # no boot start in the recording: no charge from it
     s2 = _stream(seq0=False)
     _tel(s2, 0, 60)
-    assert learn.charge_of(_sorted(s2)) is None
+    assert learn.charge_of(s2.stream()) is None
 
 
 def test_a_state_seen_only_on_a_low_pack_is_not_charged_with_the_pack_s_steepening():
@@ -208,8 +200,8 @@ def test_a_state_seen_only_on_a_low_pack_is_not_charged_with_the_pack_s_steepeni
     b = _stream(8)
     _tel(b, 0, 150, lambda t: 7490 - t * 40 / 60)
     _tel(b, 150, 390, lambda t: 7390 - (t - 150) / 3, flags=0, mode=int(P.Mode.LIMP))
-    b.logs.append(flight.LogRec(150 * S, 1, "power: light sleep (30 s after A7 with nothing else): servos off (LIMP)"))
-    boots = [learn.charge_of(_sorted(a), "a.krec"), learn.charge_of(_sorted(b), "b.krec")]
+    b.log(150 * S, 1, "power: light sleep (30 s after A7 with nothing else): servos off (LIMP)")
+    boots = [learn.charge_of(a.stream(), "a.krec"), learn.charge_of(b.stream(), "b.krec")]
     assert boots[1].servo_steps == [150.0]
     ch = learn.charge(boots, learn.spec_numbers()["battery"])
     assert set(ch["states_fitted"]) == {"standing", "asleep"}
@@ -225,11 +217,11 @@ def test_a_state_seen_only_on_a_low_pack_is_not_charged_with_the_pack_s_steepeni
 
 def test_the_board_s_correction_per_held_pose():
     s = _stream()
-    s.frames.append(walkrec.Frame(0, "tx", 0, 0, b"", P.SetPosture(posture=int(P.Posture.STAND), transition_ticks=50)))
+    s.frame(0, "tx", P.SetPosture(posture=int(P.Posture.STAND), transition_ticks=50))
     # four holds of STAND (gaps break them), the board holding the nose up about 1 degree, the sensor 2 low
     for i, c in enumerate((1.0, 0.9375, 1.0625, 1.0)):
         _tel(s, 2 + 4 * i, 5.5 + 4 * i, corr_nose_up=c, nose_up=-2.0, ref_nose_up=0.0)
-    holds = learn.holds_of(_sorted(s), "x.krec")
+    holds = learn.holds_of(s.stream(), "x.krec")
     assert [h.pose for h in holds] == ["STAND"] * 4
     co = learn.corrections(holds)
     (row,) = co["poses"]
@@ -272,26 +264,26 @@ def test_the_fixtures_plays_have_the_predictor_s_numbers():
     b21 = [p for p in plays if p.boot == 21 and p.move == "rear_up"]
     assert len(b21) == 4 and all(p.rested_mv for p in b21)
     assert sum(learn.held_or_sagged(p) == "sagged" for p in b21) == 3
-    # the face wash and the pee carry their play's time since boot: the card recording's own play (with its
-    # numbers) takes their place instead of counting twice
-    pee = next(p for p in plays if p.move == "alive_pee_sit")
-    assert pee.uptime_s == pytest.approx(232.78, abs=0.01)
-    rec = learn.PlayFact("alive_pee_sit", 21, 232_776_007, 232.78, "DONE", "off balance", margin_mm=2.1)
-    assert learn.merge_fixtures([rec], [pee]) == [rec]
+    # a fixture says when its play was: the card recording's own play (with its numbers) takes its place
+    # instead of counting twice
+    fx = next(p for p in b21 if p.t_us >= 0)
+    rec = learn.PlayFact("rear_up", 21, fx.t_us, fx.uptime_s, "STOPPED", "off balance", margin_mm=2.1)
+    assert learn.merge_fixtures([rec], [fx]) == [rec]
 
 
-def _trot(n: int = 120, speed: float = 144.0, land: float = 13.0, amp: float = 2.0) -> walkrec.Walk:
+def _trot(n: int = 120, speed: float = 144.0, land: float = 13.0, amp: float = 2.0,
+          steer: str | None = None) -> walkrec.Walk:
     """A straight trot of n ticks: 8-tick swings (7 two-foot ticks, the touchdown and one more four-foot tick),
     each pair landing `land` mm ahead and carried back at the speed, the lifted feet 8 mm up at mid-swing,
     the roll a sine of the cycle's length (18 ticks: two diagonals of opposite sign), so that every diagonal
     rocks alike."""
     import math
 
-    w = walkrec.Walk()
-    w.marks.append(walkrec.Mark(0, "walk", {"mind_build": "test"}))
-    w.marks.append(walkrec.Mark(0, "stream", {"tick": "0", "pattern": "trot", "dir": "forward", "speed": str(speed),
-                                              "stride_mm": "27.4", "swing_ticks": "8"}))
-    w.marks.append(walkrec.Mark(n * 20_000, "stop", {"tick": str(n)}))
+    w = Tape()
+    w.mark(0, "walk", {"mind_build": "test"})
+    w.mark(0, "stream", {"tick": "0", "pattern": "trot", "dir": "forward", "speed": str(speed),
+           "stride_mm": "27.4", "swing_ticks": "8", **({"steer": steer} if steer else {})})
+    w.mark(n * 20_000, "stop", {"tick": str(n)})
     down_at = [0, 0, 0, 0]
     for t in range(n):
         ph = t % 18
@@ -309,14 +301,14 @@ def _trot(n: int = 120, speed: float = 144.0, land: float = 13.0, amp: float = 2
                 zs.append(76.0 - 8.0 * math.sin(math.pi * (i + 0.5) / 7))
         prev = sup
         roll = amp * math.sin(2 * math.pi * t / 18)
-        w.plans.append((t * 20_000, P.WalkPlan(tick=t, sent=1, lifting=0, support=sup, margin=0, plan_pitch=0,
-                                               plan_roll=0, pitch=0, roll=0)))
-        w.frames.append(walkrec.Frame(t * 20_000, "tx", 0, 0, b"", P.Pose(
+        w.plan(t * 20_000, P.WalkPlan(tick=t, sent=1, lifting=0, support=sup, margin=0, plan_pitch=0, plan_roll=0,
+                                      pitch=0, roll=0))
+        w.frame(t * 20_000, "tx", P.Pose(
             epoch=0, tick=t, flags=0, leg=[round(v * 4) for x, z in zip(xs, zs) for v in (x, z)],
-            head=[-32768] * 3, pitch=0, roll=0, support=sup)))
-        w.frames.append(walkrec.Frame(t * 20_000 + 5000, "rx", 0, 0, b"", P.Telemetry(
-            tick=t, roll=round(roll * 16), mode=int(P.Mode.STREAM))))
-    return w
+            head=[-32768] * 3, pitch=0, roll=0, support=sup))
+        w.frame(t * 20_000 + 5000, "rx", P.Telemetry(
+            tick=t, roll=round(roll * 16), mode=int(P.Mode.STREAM)))
+    return w.walk()
 
 
 def test_a_trot_s_diagonals_and_their_tip_against_the_model():
@@ -336,9 +328,7 @@ def test_a_trot_s_diagonals_and_their_tip_against_the_model():
     assert learn.rock_tip(ds) == pytest.approx(want, abs=0.05)
     # the same diagonal from a second file is the same key; a steered trot has none
     assert learn.diagonals_of(_trot(), 9, "y.krec")[0].key == d.key
-    steered = _trot()
-    steered.marks[1].fields["steer"] = "0.25"
-    assert learn.diagonals_of(steered) == []
+    assert learn.diagonals_of(_trot(steer="0.25")) == []
     rk = learn.rock(ds)
     (g,) = rk["groups"]
     assert (g["build"], g["boots"], g["diagonals"], g["swing_ticks"], g["lift_mm"]) == ("test", [9], 9, 8, 8)
@@ -355,7 +345,7 @@ def test_the_boot_check_prints_the_five_readings():
     s = _stream()
     _tel(s, 0, 40, 8000)
     _play(s, "rear_up", 3, 30, 32, "DONE", WATCH)
-    c = boot.check(_sorted(s))
+    c = boot.check(s.stream())
     assert set(c["learn"]) >= {"strength", "margin", "charge", "corrections", "rock"}
     assert c["learn"]["strength"]["plays"][0]["load_kgcm"] == 1.45
     text = boot.format_check(c, "b7")

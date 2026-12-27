@@ -2,8 +2,7 @@
 .krec file), kilo.logs.trickrec (a trick against its design's prediction,
 the tip-over onset), kilo.logs.decode (the readable rows), and the CLI
 over a fake mind (kilo runs, record, bench sd, metrics, status, log).
-The blocks here are built byte for byte as protocol/wire.toml [host] "The
-flight recorder" says; the kernel's own are checked in kernel/host/test.sh."""
+The recordings are built (built.py)."""
 
 from __future__ import annotations
 
@@ -11,8 +10,6 @@ import csv
 import json
 import math
 import socket
-import struct
-import zlib
 from typing import Any
 
 import pytest
@@ -23,65 +20,15 @@ from kilo.protocol import kilo_protocol as P
 from pathlib import Path
 
 from kilo.tricks.model import Keyframe, Trick, phase_ticks, pose
+from built import HEADER, bare_walk, blocks, frame, log, mark, rec, run_mark
 from test_hostlink import FakeMind
-from test_walks import synthetic
+from test_walks import synthetic, walk_records
 
 T0 = 5_000_000  # the mind's clock at the first block, us
 TEL_US = 20000
 
 
 # ---- building blocks as the mind does --------------------------------------------------
-
-def rec(kind: int, t_us: int, payload: bytes) -> tuple[int, int, bytes]:
-    return (t_us, kind, payload)
-
-
-def frame(kind: int, t_us: int, msg: Any, seq: int = 0) -> tuple[int, int, bytes]:
-    return rec(kind, t_us, bytes([msg.ID, seq & 0xFF]) + msg.pack())
-
-
-def mark(t_us: int, text: str) -> tuple[int, int, bytes]:
-    return rec(P.WalkRecord.MARK, t_us, text.encode())
-
-
-def log(t_us: int, text: str, level: int = 1) -> tuple[int, int, bytes]:
-    return rec(P.WalkRecord.LOG, t_us, bytes([level]) + text.encode())
-
-
-def run_mark(t_us: int, run_id: int, kind: int, event: int) -> tuple[int, int, bytes]:
-    return rec(P.WalkRecord.RUN, t_us, P.RunMark(id=run_id, kind=kind, event=event).pack())
-
-
-def blocks(records: list[tuple[int, int, bytes]], boot: int = 0, seq0: int = 0, crc: bool = True,
-           open_last: bool = True, skipped: int = 3) -> bytes:
-    """Records (absolute us) into blocks of host.record_block_bytes; each
-    block's t0 is its first record's time; the last one open (crc 0)."""
-    out, cur, t0, seq = [], [], None, seq0
-    size = flight.HDR
-
-    def seal(last: bool) -> None:
-        nonlocal cur, size, seq, t0
-        body = b"".join(struct.pack("<BBI", k, len(p), t - t0) + p for t, k, p in cur)
-        c = 0 if (last and open_last) or not crc else zlib.crc32(body)
-        h = P.RecordBlockHeader(magic=flight.BLOCK_MAGIC, boot=boot, seq=seq, used=flight.HDR + len(body),
-                                t0_us_lo=t0 & 0xFFFFFFFF, t0_us_hi=t0 >> 32, records=len(cur), skipped=skipped,
-                                crc32=c)
-        out.append(h.pack() + body)
-        seq += 1
-        cur, size, t0 = [], flight.HDR, None
-
-    for r in sorted(records, key=lambda x: x[0]):
-        n = 6 + len(r[2])
-        if size + n > flight.BLOCK_BYTES:
-            seal(False)
-        if t0 is None:
-            t0 = r[0]
-        cur.append(r)
-        size += n
-    if cur:
-        seal(True)
-    return b"".join(out)
-
 
 def tel(t_us: int, tick: int, nose_up: float = 0.0, roll: float = 0.0, mode: int = P.Mode.IDLE, batt: int = 7900,
         frame_k: int = 0xFF, rate_pitch: float = 0.0) -> tuple[int, int, bytes]:
@@ -199,7 +146,7 @@ def test_blocks_parse_times_crc_and_a_cut_last_block():
     assert s.skipped == 3 * len(s.blocks)
     # a damaged block: skipped, named; the others still read
     bad = bytearray(data)
-    bad[flight.HDR + 40] ^= 0xFF
+    bad[HEADER + 40] ^= 0xFF
     s2 = flight.parse_blocks(bytes(bad))
     assert [b.problem for b in s2.bad_blocks] == ["CRC mismatch"] and len(s2.telemetry()) < 2000
     # the last block cut short (it was still being written): read as far as it goes
@@ -210,30 +157,15 @@ def test_blocks_parse_times_crc_and_a_cut_last_block():
     assert s4.garbage == 17 and len(s4.telemetry()) == 2000
 
 
-def test_mark_fields():
-    assert flight.parse_mark("end reason=FELL elapsed_ms=900 why=the body fell over") == (
-        "end", {"reason": "FELL", "elapsed_ms": "900", "why": "the body fell over"})
-    assert flight.parse_mark("end ok=0 streamed=1 reason=the body left STREAM (mode STANCE)")[1]["reason"] == \
-        "the body left STREAM (mode STANCE)"
-    assert flight.parse_mark("key remote B6 (0x02, stand): trick stopped") == (
-        "key", {"text": "remote B6 (0x02, stand): trick stopped"})
-
-
 def test_a_walk_in_blocks_reads_as_before():
     """The synthetic walk of test_walks, as format-2 blocks with RUN marks:
     the same summary as from its format-1 records."""
-    one = synthetic(300)
-    w1 = walkrec.parse_records(one)
+    w1 = bare_walk(synthetic(300))
     recs = [run_mark(T0 + 1_000_000, 4, P.RunKind.WALK, P.RunEvent.BEGIN)]
-    i = 0
-    while i + 6 <= len(one):
-        k, ln, t = struct.unpack_from("<BBI", one, i)
-        recs.append((T0 + 1_000_000 + t, k, one[i + 6:i + 6 + ln]))
-        i += 6 + ln
+    recs += [rec(kind, T0 + 1_000_000 + t, payload) for t, kind, payload in walk_records(300)]
     recs.append(run_mark(recs[-1][0] + 1, 4, P.RunKind.WALK, P.RunEvent.END))
     recs += [tel(T0 + j * TEL_US, j) for j in range(40)]  # the pre-roll's idle telemetry
-    data = blocks(recs)
-    w2 = walkrec.parse_records(data)
+    w2 = walkrec.walk_in(flight.parse_blocks(blocks(recs)))
     s1, s2 = walkrec.summarize(w1), walkrec.summarize(w2)
     assert s2["error"]["rms_pitch"] == s1["error"]["rms_pitch"] == 2.0
     assert s2["error"]["offset_roll"] == s1["error"]["offset_roll"] and s2["ticks_planned"] == 300
@@ -451,7 +383,7 @@ def test_joint_travel_decoded(tmp_path, capsys):
     assert decode.joint_travel((9 << 12) | (0x1000 - 35)) == (9, -8.75)
     assert decode.event_text(P.EventCode.JOINT_TRAVEL, (11 << 12) | 22) == "JOINT_TRAVEL(joint 11 +5.50 deg)"
     assert decode.event_text(P.EventCode.FELL, 1) == "FELL"
-    arg = struct.unpack("<h", struct.pack("<H", (11 << 12) | 22))[0]
+    arg = ((11 << 12) | 22) - 0x10000
     begin = T0 + 100_000
     recs = [run_mark(begin, 4, P.RunKind.TRICK, P.RunEvent.BEGIN),
             mark(begin, "trick id=4 format=2 trick=pop tid=9 crc=0 frames=3 speed=64 mirror=1 mind_build=1 "

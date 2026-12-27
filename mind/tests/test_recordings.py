@@ -9,7 +9,6 @@ from __future__ import annotations
 
 import json
 import socket
-import struct
 from pathlib import Path
 from typing import Any
 
@@ -19,20 +18,16 @@ from kilo import cli, recordings as R
 from kilo.logs import flight
 from kilo.protocol import kilo_protocol as P
 from kilo.tools import body_image as BI
+from built import MAGIC
 from test_card import make_card
 from test_flight import T0, TEL_US, blocks, log, run_mark, tel, trick_records
 from test_hostlink import FakeMind
-from test_walks import synthetic
+import test_walks
 
 
 def walk_records(run_id: int, t0: int) -> list:
-    one = synthetic(200)
     recs = [run_mark(t0, run_id, P.RunKind.WALK, P.RunEvent.BEGIN)]
-    i = 0
-    while i + 6 <= len(one):
-        k, ln, t = struct.unpack_from("<BBI", one, i)
-        recs.append((t0 + t, k, one[i + 6:i + 6 + ln]))
-        i += 6 + ln
+    recs += [(t0 + t, kind, payload) for t, kind, payload in test_walks.walk_records(200)]
     recs.append(run_mark(recs[-1][0] + 1, run_id, P.RunKind.WALK, P.RunEvent.END))
     return recs
 
@@ -51,7 +46,7 @@ def card_with(tmp_path: Path, boots: dict[int, bytes]) -> Path:
     rec = card / "kilorec"
     rec.mkdir()
     for b, data in boots.items():
-        cut = data.index(flight._MAGIC_BYTES, len(data) // 2)  # two block files, split at a block
+        cut = data.index(MAGIC, len(data) // 2)  # two block files, split at a block
         (rec / f"b{b:05d}-s{0:07d}.krc").write_bytes(data[:cut])
         (rec / f"b{b:05d}-s{1:07d}.krc").write_bytes(data[cut:])
         (rec / f"b{b:05d}.log").write_text(f"1000 I boot {b}\n2000 M keys: total=0\n")

@@ -60,7 +60,7 @@ def test_the_code_a_row_names_is_there():
         assert s.source in SOURCES or s.source in STAGES
         for paths, base in ((s.mind, "kernel"), (s.laptop, "mind/kilo")):
             for p in paths:
-                f = REPO / base / p
+                f = REPO / ("kernel/host" if s.laptop is paths and p.endswith(".cpp") else base) / p
                 assert f.is_file(), f"{s.name}: {f}"
                 if s.field:  # a value of a frame is read by its name
                     assert s.field in f.read_text(), f"{s.name}: {p} does not name {s.field}"

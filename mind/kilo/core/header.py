@@ -18,10 +18,12 @@ from pathlib import Path
 
 REPO = Path(__file__).resolve().parents[3]
 CORE = "kernel/host/core/core.h"
+RECORDING = "kernel/host/core/recording.h"
 BOARD = "body/test/virtual_board.h"
 # where each struct the laptop has is declared: header -> the structs (None: all of them)
 HEADERS = {CORE: None, "kernel/mind/planner/model.h": ("Mass", "BodyModel"), "kernel/mind/engine/gait.h": ("Gait",),
-           "kernel/mind/engine/solve.h": ("SolverConfig",)}
+           "kernel/mind/engine/solve.h": ("SolverConfig",), "kernel/mind/record/reader.h": ("Item", "Block"),
+           RECORDING: None}
 NUMBERS = "protocol/c/kilo_model.h"  # the spec's numbers (Numbers<real>), whose groups the model has as members
 SCALARS = {"float": C.c_float, "double": C.c_double, "char": C.c_char, "bool": C.c_bool, "int": C.c_int,
            "int8_t": C.c_int8, "uint8_t": C.c_uint8, "int16_t": C.c_int16, "uint16_t": C.c_uint16,
@@ -178,8 +180,8 @@ if __name__ == "__main__":  # the build's: python header.py core|board FILE
     if sys.argv[1] == "board":
         made = '#include "virtual_board.h"\n' + layout({"1": [Header(BOARD)]})
     else:
-        made = ('#include "core/core.h"\n#include "engine/solve.h"\nusing namespace kilo::planner;\n'
-                "#ifndef KILO_PLANNER_DOUBLE\nusing namespace kilo::engine;\n#endif\n"
+        made = ('#include "core/core.h"\n#include "core/recording.h"\n#include "engine/solve.h"\nusing namespace kilo::planner;\n'
+                "#ifndef KILO_PLANNER_DOUBLE\nusing namespace kilo::engine;\nusing namespace kilo::recording;\n#endif\n"
                 + layout({"defined(KILO_PLANNER_DOUBLE)": headers(C.c_double)[:2],
                           "!defined(KILO_PLANNER_DOUBLE)": headers(C.c_float)}))
     out = Path(sys.argv[2])

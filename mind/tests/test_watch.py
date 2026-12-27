@@ -145,5 +145,5 @@ def test_the_play_line_with_and_without_its_design():
         ("trick rear_up: playing (id 4, speed 64/64, mirrored, design 2), from body tick 9", "rear_up", True, 2, 9),
         ("trick be_standing: playing (id 215, speed 64/64), from body tick 7", "be_standing", False, None, 7),
     ]:
-        (p,) = events.plays_in_log([(1000, text)])
+        (p,) = events.plays(flight.of_log(f"1 I {text}\n"))
         assert (p.trick, p.mirror, p.design, p.base_tick) == (name, mirrored, design, tick)

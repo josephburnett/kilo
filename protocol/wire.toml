@@ -1504,6 +1504,45 @@ fields = [
   { name = "min_margin", type = "i16", unit = "0.1 mm", note = "the smallest margin so far; -32768 = none yet" },
 ]
 
+# Protocol 2's body link frames (`old_msg`: their type, which a recording made before protocol 3.0 holds): the
+# walk's tick as four feet, and two commands of the board's trick store. Nothing sends them; the reader of
+# recordings (kernel/mind/record/reader.h) and what it is read with know them from here.
+[structs.old_feet]             # 16 B: type 0x11 is POSE since (31 B): the length tells
+old_msg = 0x11
+fields = [
+  { name = "epoch", type = "u8" },
+  { name = "tick", type = "u16", unit = "tick" },
+  { name = "x_mm", type = "i8", count = 4, unit = "mm", note = "per leg LF RF RB LB, forward of the hip" },
+  { name = "z_mm", type = "u8", count = 4, unit = "mm", note = "below the hip" },
+  { name = "pitch", type = "i16", unit = "a16" },
+  { name = "roll", type = "i16", unit = "a16" },
+  { name = "support", type = "u8", flags = "support_flags" },
+]
+
+[structs.old_trick_begin]      # 11 B
+old_msg = 0x20
+fields = [
+  { name = "trick_id", type = "u8" },
+  { name = "n_frames", type = "u8" },
+  { name = "loop_start", type = "u8" },
+  { name = "loop_end", type = "u8" },
+  { name = "repeats", type = "u8" },
+  { name = "joint_mask", type = "u16" },
+  { name = "flags", type = "u8" },
+  { name = "end_posture", type = "u8" },
+  { name = "exp_roll", type = "i8" },
+  { name = "exp_pitch", type = "i8" },
+]
+
+[structs.old_trick_play]       # 4 B
+old_msg = 0x23
+fields = [
+  { name = "epoch", type = "u8" },
+  { name = "trick_id", type = "u8" },
+  { name = "speed_q6", type = "u8", unit = "1/64" },
+  { name = "flags", type = "u8", note = "bit 0: mirrored" },
+]
+
 # The typed records (enum walk_record PLAY_BEGIN..): `record` names the kind, `texts` the strings that
 # follow the struct (each ended by a 0 byte; the last by the record's end). Angles a16 (1/16 deg).
 [structs.rec_play_begin]       # 28 B: PLAY_BEGIN

@@ -2,23 +2,22 @@
 calls each attitude is tested on the mind's side (kernel/host/tests/test_intent.cpp)."""
 
 from kilo.logs import flight, proto2, states
-from kilo.logs.walkrec import Frame
 from kilo.protocol import kilo_protocol as P
+from built import Tape
 
 
 def _stream(*parts) -> flight.Stream:
-    """(seconds, attitude) of TELEMETRY at 25 Hz, or a message sent at that moment."""
-    frames, t, tick = [], 1_000_000, 0
+    """(seconds, attitude) of TELEMETRY at 25 Hz, or a message sent (the board's EVENT: received) at that moment."""
+    tape, t, tick = Tape(), 1_000_000, 0
     for part in parts:
         if not isinstance(part, tuple):
-            frames.append(Frame(t, "tx", int(part.ID), 0, part.pack(), part))
+            tape.frame(t, "rx" if isinstance(part, P.Event) else "tx", part)
             continue
         seconds, (pitch, roll) = part
         for _ in range(round(seconds * 25)):
             t, tick = t + 40_000, tick + 2
-            m = P.Telemetry(tick=tick, mode=P.Mode.IDLE, pitch=round(pitch * 16), roll=round(roll * 16))
-            frames.append(Frame(t, "rx", int(m.ID), 0, m.pack(), m))
-    return flight.Stream(frames=frames)
+            tape.frame(t, "rx", P.Telemetry(tick=tick, mode=P.Mode.IDLE, pitch=round(pitch * 16), roll=round(roll * 16)))
+    return tape.stream()
 
 
 def _rest(posture: str, asked: str) -> tuple[float, float]:
@@ -54,9 +53,6 @@ def test_a_posture_asked_and_held_and_one_he_fell_out_of():
 def test_a_protocol_2_tricks_end_posture_is_what_was_asked():
     done = P.Event(code=proto2.EVENT_TRICK_DONE, arg=0)
     begin = proto2.TrickBegin(end_posture=int(P.Posture.SIT))
-    s = _stream((1.0, (0.0, 0.0)))
-    s.frames.append(Frame(s.frames[-1].t_us, "tx", 0x20, 0, b"", begin))
-    s.frames.append(Frame(s.frames[-1].t_us, "rx", int(done.ID), 0, done.pack(), done))
-    s.frames += [Frame(f.t_us + 1_000_000, f.direction, f.type, 0, f.payload, f.msg) for f in s.frames[:25]]
+    s = _stream((1.0, (0.0, 0.0)), begin, done, (1.0, (0.0, 0.0)))
     rows = states.said(s)
     assert (rows[0].asked, rows[-1].asked) == ("none", "sit")
