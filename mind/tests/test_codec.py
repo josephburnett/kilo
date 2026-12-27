@@ -1,4 +1,4 @@
-"""The mind's codec and messages adapters against protocol/vectors (kilo_link_codec
+"""The laptop's codec and the generated messages against protocol/vectors (kilo_link_codec
 and kilo_protocol must reproduce them byte for byte)."""
 
 import json
@@ -8,7 +8,6 @@ from pathlib import Path
 import pytest
 
 from kilo.link.codec import Codec, DecodeError, Frame, KiloCodec, default_codec
-from kilo.link.messages import KiloMessages, default_messages, fields_of
 from kilo.protocol import kilo_protocol as P
 
 VECTORS = Path(__file__).resolve().parents[2] / "protocol" / "vectors" / "frames.json"
@@ -23,8 +22,15 @@ def vectors():
 
 def test_defaults_are_real():
     assert isinstance(default_codec(), KiloCodec) and isinstance(default_codec(), Codec)
-    assert isinstance(default_messages(), KiloMessages)
-    assert default_messages().PROTO_MAJOR == P.PROTO_MAJOR
+
+
+def message(name, fields):
+    """The generated message of the vectors' JSON: its arrays' elements built, its bytes from hex."""
+    kw = dict(fields)
+    if name == "BEEP":
+        kw["notes"] = [P.Note(**n) for n in kw["notes"]]
+    cls = P.MESSAGES[P.MsgId[name]]
+    return cls(**{k: bytes.fromhex(v) if isinstance(v, str) else v for k, v in kw.items()})
 
 
 def test_worked_frame_appendix_e():
@@ -32,15 +38,14 @@ def test_worked_frame_appendix_e():
 
 
 def test_frame_vectors_both_ways(vectors):
-    c, m = KiloCodec(), KiloMessages()
+    c = KiloCodec()
     for v in vectors["frames"]:
-        payload = m.pack(v["msg"], **{k: x for k, x in v["fields"].items()
-                                      if k not in ("n", "count")})
+        payload = message(v["msg"], {k: x for k, x in v["fields"].items() if k not in ("n", "count")}).pack()
         assert payload.hex() == v["payload"], v["name"]
         assert c.encode(v["type"], v["seq"], payload).hex() == v["wire"], v["name"]
         out = c.new_decoder().feed(bytes.fromhex(v["wire"]))
         assert out == [Frame(v["type"], v["seq"], payload)], v["name"]
-        assert fields_of(m.unpack(v["type"], payload)) == v["fields"], v["name"]
+        assert P.to_dict(P.decode_payload(v["type"], payload)) == v["fields"], v["name"]
 
 
 def test_error_vectors(vectors):
@@ -67,11 +72,10 @@ def test_stream_vectors(vectors):
 def test_split_feed_round_trip():
     c = KiloCodec()
     rnd = random.Random(1)
-    m = KiloMessages()
     frames = []
     for i in range(200):
         tok = rnd.randrange(65536)
-        frames.append(Frame(P.MsgId.PING, i & 0xFF, m.pack("PING", token=tok)))
+        frames.append(Frame(P.MsgId.PING, i & 0xFF, P.Ping(token=tok).pack()))
     wire = b"".join(c.encode(*f) for f in frames)
     d = c.new_decoder()
     out = []
@@ -84,18 +88,12 @@ def test_split_feed_round_trip():
 
 
 def test_messages_pack_errors_and_implied_counts():
-    m = KiloMessages()
-    with pytest.raises(ValueError):
-        m.pack("SET_POSTURE", epoch=0, posture=3, bogus=1)
-    with pytest.raises(ValueError):
-        m.pack("PING", token=70000)
-    with pytest.raises(ValueError):
-        m.pack("NOPE")
-    beep = m.pack("BEEP", notes=[{"note": 12, "dur_10ms": 10}, P.Note(note=0, dur_10ms=5)])
+    with pytest.raises(P.PayloadError):
+        P.Ping(token=70000).pack()
+    beep = P.Beep(notes=[P.Note(note=12, dur_10ms=10), P.Note(note=0, dur_10ms=5)]).pack()
     assert beep == bytes([2, 12, 10, 0, 5])
-    assert m.name_of(0x7D) == "0x7D" and m.type_of("ACK") == 0x84
-    with pytest.raises(ValueError):
-        m.unpack(0x84, b"\x00")
+    with pytest.raises(P.PayloadError):
+        P.decode_payload(0x84, b"\x00")
 
 
 def test_encode_limits():
