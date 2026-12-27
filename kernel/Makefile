@@ -40,6 +40,10 @@ CIRCLE_LIBS := \
 CAMERA_LIB := $(CAMERAHOME)/lib/libcamera.a
 CIRCLE_LIBDIRS := lib lib/usb lib/input lib/fs lib/sched lib/net addon/fatfs addon/SDCard
 
+# The protocol's headers, from the spec (mind/proto is a link to ../protocol/c).
+PROTOCOL := ../protocol
+include $(PROTOCOL)/gen.mk
+
 # The portable mind core lists its sources in mind/sources.mk as MIND_SRCS,
 # paths relative to this directory (.cpp or .c).
 -include mind/sources.mk

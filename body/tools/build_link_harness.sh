@@ -7,6 +7,7 @@
 set -eu
 BODY="$(cd "$(dirname "$0")/.." && pwd)"
 . "$BODY/tools/common.sh"
+kilo_generate
 OUT="${1:?usage: build_link_harness.sh OUTPUT_BINARY [link_harness|core_harness]}"
 MAIN="${2:-link_harness}"
 DIR="$(dirname "$OUT")"

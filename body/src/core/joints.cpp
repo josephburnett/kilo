@@ -4,7 +4,7 @@
 
 // One row per legacy joint id, straight from the legacy src/OpenCat.h (git history; pwm_pin[],
 // rotationDirection[], middleShift[]); the limits (angleLimit[], whole
-// degrees, int8) come from the spec's [[joints]] (protocol/spec.toml), which
+// degrees, int8) come from the spec's [[joints]] (protocol/model.toml), which
 // the mind's trick validator reads too. test_joints.cpp checks every row's
 // limits against KILO_JOINT_LIMITS_INIT (id order). Rows 3-7 are the unused
 // 12-DoF slots: kept so the legacy EEPROM arrays can be cross-checked in

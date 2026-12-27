@@ -130,7 +130,7 @@ class Param:
     lo: float = -math.inf
     hi: float = math.inf
     statics: bool = True    # it changes the statics (they are cached otherwise)
-    where: str = "not a number of the model"  # where the model keeps it (protocol/spec.toml)
+    where: str = "not a number of the model"  # where the model keeps it (protocol/model.toml, learned.toml)
     lo_is_value: bool = False  # its lower limit is a value it can have (rigid legs), not "not measured"
     fine: float = math.inf  # a +- wider than this resolves nothing worth having: "not resolved", not "matches"
 
@@ -169,7 +169,7 @@ TIP_DEG = math.hypot(37, 70) / 16.0  # the model's tip onto a lifted foot (LIFT_
 
 
 def model_values(model: BodyModel | None = None) -> dict[str, float]:
-    """What the one model (protocol/spec.toml [model], its [model.correction] included) says today for each
+    """What the one model (protocol/model.toml [model], its [model.correction] included) says today for each
     parameter (tip_ms: its servo alone, a step's response half way; no pendulum). The twist is the
     diagonal part of leg_dz_mm (LF - RF + RB - LB, halved: 0.34 for 0.17 each way)."""
     m = model or BodyModel()
@@ -1148,7 +1148,7 @@ def format_table(res: FitResult) -> str:
             "at limit" if res.at_limit.get(n) else "yes" if res.significant(n) else "no"
         L.append(f"{n:10s} {unit:10s} {mv:8.2f} {res.values[n]:8.2f} {res.sd.get(n, 0.0):6.2f}  {sig:11s}  {what}")
     L.append("")
-    L.append("against the model (protocol/spec.toml); the fit changes none of it:")
+    L.append("against the model (protocol/model.toml, learned.toml); the fit changes none of it:")
     for n in ROWS:
         L.append(f"  {n:10s} {BY_NAME[n].where:32s} {res.verdict(n)}")
     L.append("")

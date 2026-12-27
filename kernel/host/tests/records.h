@@ -1,4 +1,4 @@
-// What the mind recorded, for the tests: the typed records (protocol/spec.toml "The typed records") as values.
+// What the mind recorded, for the tests: the typed records (protocol/wire.toml "The typed records") as values.
 // The Mind's come out of its flight recorder (mind_rig.h MindRig::recs()); a part tested without a Mind hands
 // its events straight to an EventTap (record/events.h).
 #ifndef KILO_HOST_TESTS_RECORDS_H

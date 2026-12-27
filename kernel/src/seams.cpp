@@ -29,7 +29,7 @@ Pl011Serial::Pl011Serial (CInterruptSystem *pInterrupt)
 boolean Pl011Serial::Initialize (unsigned nBaud)
 {
 	// Circle's divisor: UARTCLK / (16 * baud) = 48 MHz / 4 MHz = 12, remainder
-	// 0, so IBRD 12, FBRD 0: exactly 250000 (protocol/spec.toml). UARTCLK is
+	// 0, so IBRD 12, FBRD 0: exactly 250000 (protocol/wire.toml). UARTCLK is
 	// the firmware's measured rate rounded to 1 MHz (CMachineInfo).
 	if (!m_Device.Initialize (nBaud, 8, 1, CSerialDevice::ParityNone))
 	{

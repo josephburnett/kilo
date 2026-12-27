@@ -1,5 +1,5 @@
 // events: what the parts of the mind that are not the recorder's own tell the flight recorder, as
-// typed records (protocol/spec.toml "The typed records": enum walk_record PLAY_BEGIN.., structs
+// typed records (protocol/wire.toml "The typed records": enum walk_record PLAY_BEGIN.., structs
 // rec_*). The remote, the wish (state/want.h), the behaviour runner and the request path (request/request.h) hold a pointer to it (null: nothing recorded); the
 // recorder (record/recorder.h) writes each call as one record with the mind's clock.
 #ifndef KILO_MIND_RECORD_EVENTS_H

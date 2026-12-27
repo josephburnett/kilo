@@ -31,7 +31,7 @@ enum PostureId : uint8_t {
 int16_t posture_angle(uint8_t id, uint8_t k);
 
 // The attitude the one body model predicts TELEMETRY reads in the posture
-// (protocol/spec.toml [[postures]]; STANCE's too), a16: the balance
+// (protocol/model.toml [[postures]]; STANCE's too), a16: the balance
 // reference there and TELEMETRY ref_* while the body holds it. Nose DOWN =
 // +pitch, RIGHT side up = +roll: "sit" (nose
 // up) expects about -26 deg. The gain signs live in balance.h. LIMP: 0.

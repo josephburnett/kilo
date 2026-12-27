@@ -1,5 +1,5 @@
 """The virtual body's POSE player: the mind's stream of poses as the firmware
-plays it (protocol/spec.toml POSE;
+plays it (protocol/wire.toml POSE;
 body/src/core/stream.h and body.cpp body_tick), on kilo.vbody.physics.
 
 - **Queue.** Up to ``POSE_DEPTH`` keys in tick order. A key for tick T

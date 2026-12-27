@@ -1,6 +1,6 @@
 // stage: the mechanism that runs the stages of the one model (docs/how-it-works.md, "Streams, stages and
 // loops"). A stage is a plain function: the body, its inputs, its one output. Which inputs, which output and
-// what it may cost are its row in protocol/spec.toml ([stages], [streams]); the generated proto/kilo_streams.h
+// what it may cost are its row in protocol/streams.toml ([stages], [streams]); the generated proto/kilo_streams.h
 // has a type for each (streams::Reduce ...), so a call is direct, and one given another stream does not compile.
 // A stage knows no clock, no hardware and no other stage: the same function runs over a recording.
 //

@@ -45,7 +45,7 @@ def main() -> int:
     out += [f"hcheck {v['name']} {v['wire']} {v['status']}" for v in host["checks"]]
     out += [f"crc32 {v['name']} {v['data'] or '-'} {v['crc']}" for v in host["crc32"]]
 
-    spec = importlib.util.spec_from_file_location("kilo_protocol", repo / "protocol" / "gen" / "kilo_protocol.py")
+    spec = importlib.util.spec_from_file_location("kilo_protocol", repo / "protocol" / "py" / "kilo_protocol.py")
     P = importlib.util.module_from_spec(spec)
     sys.modules["kilo_protocol"] = P  # dataclasses look their module up while the class is built
     spec.loader.exec_module(P)

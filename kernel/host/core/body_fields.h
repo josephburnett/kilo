@@ -1,6 +1,6 @@
 // The one body model's fields, for the laptop: included inside a namespace that has `BodyModel` (core.cpp's
 // float one, the Pi's; exact.cpp's double one).
-// The one body model, its fields named as protocol/spec.toml's [model] keys ([model.correction]'s without
+// The one body model, its fields named as the spec's [model] keys ([model.correction]'s without
 // their table; the LEG_* params as the model has them). Each gait's numbers in the gaits' order.
 #define B(label, member) KC_MEMBER(BodyModel, label, member)
 #define S(member) KC_MEMBER(BodyModel, #member, member)

@@ -1,6 +1,6 @@
 # Working on Kilo
 
-Kilo is the owner's robot cat, a Petoi Nybble. The board in his body (ATmega328P, `body/`) drives the servos and keeps him balanced. A Raspberry Pi 2 with no operating system (`kernel/`) is his mind: it plans every move, reads the remote, runs his behaviour and records what happened. `mind/` holds the laptop tools (the `kilo` command, the simulator, log analysis, tests). `protocol/spec.toml` defines the link between board and Pi and holds the one body model. The docs in `docs/` explain how it works to any reader. This file is for the agent working with the owner.
+Kilo is the owner's robot cat, a Petoi Nybble. The board in his body (ATmega328P, `body/`) drives the servos and keeps him balanced. A Raspberry Pi 2 with no operating system (`kernel/`) is his mind: it plans every move, reads the remote, runs his behaviour and records what happened. `mind/` holds the laptop tools (the `kilo` command, the simulator, log analysis, tests). `protocol/` holds the spec in four files loaded as one: `wire.toml` (the link and the records), `model.toml` (the one model of Kilo, kept by hand), `learned.toml` (the part of it his recordings teach, the only one a tool writes) and `streams.toml` (every stream and stage). The docs in `docs/` explain how it works to any reader. This file is for the agent working with the owner.
 
 ## The strategy: everything rests on evidence that agrees
 
@@ -39,7 +39,7 @@ The owner does not read the code, so the architecture is yours to keep. At every
 
 ## Rules for the system
 
-- Every move is planned on the model in `protocol/spec.toml`, checked for tipping and servo load, watched against the model while it plays, and logged. There are no moves outside this path and no constants that exist to make one move pass. If Kilo disagrees with the model, fix the model, or add the gap to `docs/known-gaps-worklist.md`.
+- Every move is planned on the one model (`protocol/model.toml` and `protocol/learned.toml`), checked for tipping and servo load, watched against the model while it plays, and logged. There are no moves outside this path and no constants that exist to make one move pass. If Kilo disagrees with the model, fix the model, or add the gap to `docs/known-gaps-worklist.md`.
 - Balance is always on. Every pose in every move says what he stands on, taken from the model, and the board balances through it. The only exception is when nothing that can push is on the floor. The Pi judges when the error is past what the board can take back, and then stops and lands.
 - A remote key always does what it says, in every mode. If it cannot, Kilo gives the refused signal and the log says why. A new mode must be checked against every key.
 - Keys, the laptop, his behaviour and the distance guard all ask for moves through the same request path. Do not build a second one.
@@ -64,7 +64,7 @@ The owner runs sessions in two places. Find out which one you are before you tou
 - **On the laptop** (Debian in WSL2), Kilo is updated through his SD card. The owner takes the card out of Kilo and puts it in the laptop's reader, where it is Windows drive `E:`. The card may be written without asking when it is in the reader and the merged work passes every suite. Fetch recordings first, write, then report the build. Use `tools/card-via-windows.sh fetch` and `tools/card-via-windows.sh write`. The laptop session does not reach Kilo over the network.
 - **On the server**, Kilo is reached over the network (`--host IP`, or `kilo.local` found by name). Ask the owner before each update, reboot or other action on Kilo; a yes covers that one occasion. Fetch first: `kilo fetch --host IP` brings every boot `data/` lacks, the same files the card gives, and `kilo status --host IP` shows both builds, the card's last flash result and the saved boots. Update with `kilo update --host IP`: it builds both, flashes the board, installs the kernel and checks both builds when he is back. Then report the build. Kilo keeps no fallback kernel: if he does not come back, the owner puts the card in a reader and `kilo card` writes it.
 - Both sessions share `main` on GitHub. Pull before starting work and push after every merge, so the other place never works on stale code. Paths in this file (`/home/joe/kilo`) are the laptop's; check them on the server.
-- Everything the repository derives from `data/` is refreshed by one command, `python -m kilo.logs refresh`, which every fetch (`tools/card-via-windows.sh fetch`, `kilo fetch --host`) runs at its end: it rebuilds `data/index.json`, writes the learned battery table and bounds into `protocol/spec.toml`, regenerates and vendors the protocol files, and reports each learned travel number the recordings now put elsewhere (`--write` sets those too). Run it again after adding an observation or editing the spec, before a card write or update, and commit what it changed with the data. The test `test_data_is_refreshed` names whatever was missed.
+- Everything the repository derives from `data/` is refreshed by one command, `python -m kilo.logs refresh`, which every fetch (`tools/card-via-windows.sh fetch`, `kilo fetch --host`) runs at its end: it rebuilds `data/index.json`, writes the learned battery table and bounds into `protocol/learned.toml`, and reports each learned travel number the recordings now put elsewhere (`--write` sets those too). Run it again after adding an observation, before a card write or update, and commit what it changed with the data. The test `test_data_is_refreshed` names whatever was missed. What is generated from the spec is never committed: every build and import makes it (`protocol/gen.py`).
 - Kilo's data lives in the repository, in `data/` (`data/README.md` says what goes there). On both machines: pull, fetch (card or network), check what the fetch's refresh reported, commit the new data, push. Keep everything Kilo records, whether or not anything learns from it yet. Never edit a recording. What the owner saw, and anything taken from a photo or video, goes into `data/observations/` as text; photos and videos never go into the repository.
 - The SD card is ephemeral: it may be replaced at any time, and a fresh card written from the repository must give back the same Kilo. What is known about this hardware (offsets, weights, learned limits) is a file in the source, compiled in. Nothing is kept only on the card: no settings, no learned values; recordings wait there only until they are fetched into `data/`.
 - Ask before touching any other machine.
@@ -76,7 +76,7 @@ The owner runs sessions in two places. Find out which one you are before you tou
 - Heavy work goes to sub-agents in their own worktrees, each with a complete written brief. The main session reviews, merges, runs every suite, writes the card and talks to the owner.
 - Nothing is reported as done on the builder's word, the main session's included. A reviewer who did not build it, a fresh agent on the strongest model, checks the claim against the code: is the old code gone, is there one definition, do the tests check data, what remains. What it finds unfinished is fixed or goes on the worklist before the work is called done. Papering over a problem is the failure this exists to catch.
 - A sub-agent does not push, merge, or touch the card or any machine. It does not start agents of its own.
-- Run long jobs in the background and wait for the notification. Do not write polling loops. Do not run two full test runs at once.
+- Run long jobs in the background and wait for the notification. Do not write polling loops. Do not run two full test runs at once. The laptop has about 6 GB for Linux and has killed whole sessions when agents ran big jobs together: sub-agents run only the tests their change touches, at most 4 build jobs and 2 test workers, and the main session runs `tools/check-all.sh`.
 
 ## Commands
 
@@ -84,12 +84,13 @@ Python is `/home/joe/kilo/.venv/bin/python` with `PYTHONPATH=$PWD/mind`. In a fr
 
 | What | Command | Time |
 |---|---|---|
+| Every suite, before a merge | `tools/check-all.sh` (one at a time on a machine; it takes no more jobs than the free memory holds) | 9 min |
 | Protocol tests | `bash protocol/test.sh` | seconds |
-| Board tests | `bash body/tools/host_tests.sh` | seconds |
+| Board tests | `bash body/tools/host_tests.sh` | 2 min |
 | Board size and stack | `bash body/tools/size_check.sh` | seconds |
-| Kernel tests on the laptop | `PYTHON=/home/joe/kilo/.venv/bin/python bash kernel/host/test.sh` | minutes |
-| Python tests | `cd mind && python -m pytest -q -n 8` | 7 min; once, at the end |
-| Pi kernel, clean | `rm -rf kernel/build && make -C kernel` | minutes |
+| Kernel tests on the laptop | `bash kernel/host/test.sh` (`NAME...`: only those sections) | 3 min |
+| Python tests | `tools/check-all.sh kernel python` (the Python suite uses the kernel tests' build) | 3 min after the kernel's |
+| Pi kernel, clean | `rm -rf kernel/build && make -C kernel -j4` | seconds |
 
 Recordings from the card or the network land in `data/` and are committed. To check a whole run against the model:
 `python -m kilo.logs boot data/rec-card-bNN.krec --card-log data/kilo-card-bNN.log`

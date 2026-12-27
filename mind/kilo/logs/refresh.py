@@ -6,16 +6,17 @@ In this order:
 1. **the index** (``DIR/index.json``, kilo.logs.index): every file listed, the observations too; the entries of
    files that did not change kept as they are, the notes always;
 2. **the battery table and the hardware's bounds** (``[battery.pack]``, ``[battery.bounds]`` and
-   ``move_floor_mv`` in protocol/spec.toml): exactly what ``kilo log battery --write DIR`` writes (it is run
+   ``move_floor_mv`` in protocol/learned.toml): exactly what ``kilo log battery --write DIR`` writes (it is run
    here), refused as it refuses: when the recordings are behind the table (a new card or pack: that command's
    ``--card-reset`` or ``--new-pack``);
 3. **each gait's own turn** (``[model.travel]`` ``*_yaw_dps`` walking straight, ``*_turn_yaw_dps`` turning in
    place, kilo.logs.walks): the mean over boots of what the walks show, against the spec's. One that differs
    by more than OWN_TOL is reported; with ``--write`` its new value (one decimal) and its ``[model.about]``
    source are written, when it is measured in MIN_BOOTS boots or more (fewer: reported, not written, and not
-   counted as stale);
-4. **the generated protocol files and their copies** (protocol/gen.py, protocol/vendor.py), when the spec
-   changed or they are stale.
+   counted as stale).
+
+It writes no file of the spec but learned.toml. What is generated from the spec is not its business: every build
+and every import makes that (protocol/gen.py).
 
 Idempotent: a second run finds nothing to do. ``--check`` writes nothing and exits 1 when any of it is stale
 (``test_data_is_refreshed`` runs it). What it derives from the folder is cached (CACHE_DIR) under the folder's
@@ -30,19 +31,19 @@ import contextlib
 import hashlib
 import io
 import json
-import subprocess
 import sys
 import tempfile
-import tomllib
 from dataclasses import asdict, dataclass, field
 from pathlib import Path
 from typing import Any, Callable
 
+from kilo import protocol
+from kilo.protocol import kilo_spec
+
 REPO = Path(__file__).resolve().parents[3]
-SPEC = REPO / "protocol" / "spec.toml"
 OWN_TOL = 0.1          # deg/s: an own turn this close to the mean over boots is the mean
 MIN_BOOTS = 2          # an own turn is written only from this many boots or more
-CACHE_VERSION = 1
+CACHE_VERSION = 2
 CACHE_DIR = Path.home() / ".cache" / "kilo" / "refresh"
 HINT = "run python -m kilo.logs refresh"
 
@@ -96,21 +97,21 @@ class OwnTurn:
 class Derived:
     """What the folder gives, before anything is written."""
     index: str                       # index.json's text
-    spec: str                        # the spec with the battery table and bounds the recordings give
+    learned: str                     # learned.toml with the battery table and bounds the recordings give
     battery_held: str | None         # why the battery table is not written (the recordings behind it)
     own: list[OwnTurn] = field(default_factory=list)
 
 
 # ---- deriving ----------------------------------------------------------------------------------
 
-def _battery(folder: Path, spec_text: str) -> tuple[str, str | None]:
-    """The spec as ``kilo log battery --write folder`` leaves it (run on a copy), and why it would not write."""
+def _battery(folder: Path, learned: str) -> tuple[str, str | None]:
+    """learned.toml as ``kilo log battery --write folder`` leaves it (run on a copy), and why it would not write."""
     from kilo.logs import battery
 
     with tempfile.TemporaryDirectory() as tmp:
-        spec = Path(tmp) / "spec.toml"
-        spec.write_text(spec_text)
-        args = argparse.Namespace(spec=str(spec), files=[str(folder)], new_pack=None, card_reset=None, json=False,
+        copy = Path(tmp) / kilo_spec.LEARNED.name
+        copy.write_text(learned)
+        args = argparse.Namespace(learned=str(copy), files=[str(folder)], new_pack=None, card_reset=None, json=False,
                                   write=True)
         err = io.StringIO()
         with contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(err):
@@ -118,17 +119,17 @@ def _battery(folder: Path, spec_text: str) -> tuple[str, str | None]:
         if rc != 0:
             why = next((ln for ln in err.getvalue().splitlines() if ln.startswith("not written")),
                        err.getvalue().strip() or f"kilo log battery exited {rc}")
-            return spec_text, why
-        return spec.read_text(), None
+            return learned, why
+        return copy.read_text(), None
 
 
-def own_turns(folder: Path, spec_text: str) -> list[OwnTurn]:
+def own_turns(folder: Path, learned: str) -> list[OwnTurn]:
     """Each gait and motion the engine's walks in the folder show, its own turn against the spec's."""
     from kilo.logs import walks
 
-    travel = tomllib.loads(spec_text)["model"]["travel"]
+    travel = kilo_spec.load(learned)["model"]["travel"]
     out = []
-    for g in walks.turning(walks.data_facts(folder), walks.live_model(spec_text)):
+    for g in walks.turning(walks.data_facts(folder), walks.live_model(learned)):
         if not g["stretches"]:
             continue
         key = f"{g['gait']}_{'yaw_dps' if g['motion'] == 'straight' else 'turn_yaw_dps'}"
@@ -137,12 +138,13 @@ def own_turns(folder: Path, spec_text: str) -> list[OwnTurn]:
     return out
 
 
-def _key(folder: Path, spec_text: str) -> str:
+def _key(folder: Path, learned: str) -> str:
     """The cache's key: the folder's files (names, sizes, times), its index, the spec, the mind's code."""
     from kilo.logs import index
 
     h = hashlib.sha1(f"{CACHE_VERSION}:{folder.resolve()}".encode())
-    h.update(spec_text.encode())
+    for text in (learned, *(p.read_text() for p in kilo_spec.paths() if p != kilo_spec.LEARNED)):
+        h.update(text.encode())
     for rel in sorted(index.data_files(folder)):
         st = (folder / rel).stat()
         h.update(f"{rel}:{st.st_size}:{st.st_mtime_ns}\n".encode())
@@ -154,20 +156,20 @@ def _key(folder: Path, spec_text: str) -> str:
     return h.hexdigest()[:24]
 
 
-def derive(folder: Path, spec_text: str, cache: bool = True) -> Derived:
-    """What the folder gives: the index, the spec's battery sections, the own turns (cached)."""
+def derive(folder: Path, learned: str, cache: bool = True) -> Derived:
+    """What the folder gives: the index, learned.toml's battery sections, the own turns (cached)."""
     from kilo.logs import index
 
-    cp = CACHE_DIR / f"{_key(folder, spec_text)}.json"
+    cp = CACHE_DIR / f"{_key(folder, learned)}.json"
     if cache and cp.exists():
         try:
             d = json.loads(cp.read_text())
-            return Derived(d["index"], d["spec"], d["battery_held"], [OwnTurn(**o) for o in d["own"]])
+            return Derived(d["index"], d["learned"], d["battery_held"], [OwnTurn(**o) for o in d["own"]])
         except (ValueError, TypeError, KeyError):
             pass
     ix = index.text(index.build(folder, index.load(folder)))
-    spec, held = _battery(folder, spec_text)
-    d = Derived(ix, spec, held, own_turns(folder, spec_text))
+    new, held = _battery(folder, learned)
+    d = Derived(ix, new, held, own_turns(folder, learned))
     if cache:
         CACHE_DIR.mkdir(parents=True, exist_ok=True)
         tmp = cp.with_suffix(".part")
@@ -228,17 +230,6 @@ def _battery_lines(old: str, new: str) -> list[str]:
     return out or ["battery: changed"]
 
 
-def _generated_stale(run: Callable[..., Any]) -> list[str]:
-    """protocol/gen.py --check and vendor.py --check: the stale ones' complaints."""
-    out = []
-    for script in ("gen.py", "vendor.py"):
-        r = run([sys.executable, str(REPO / "protocol" / script), "--check"], cwd=REPO, capture_output=True,
-                text=True)
-        if r.returncode != 0:
-            out.append(f"protocol/{script}: " + ((r.stdout + r.stderr).strip().splitlines() or ["stale"])[-1])
-    return out
-
-
 @dataclass
 class Result:
     stale: list[str] = field(default_factory=list)     # what is not what the folder gives (and could be)
@@ -248,16 +239,15 @@ class Result:
 
 
 def refresh(folder: Path, write: bool = True, write_model: bool = False, cache: bool = True,
-            run: Callable[..., Any] = subprocess.run, spec_path: Path | None = None) -> Result:
+            path: Path = kilo_spec.LEARNED) -> Result:
     """Everything derived from the folder: what is stale, what changed; written unless not write (and the own
-    turns only with write_model). spec_path: the spec (default the repository's)."""
+    turns only with write_model). path: the learned.toml (default the repository's)."""
     from kilo.cli_model import about_set, toml_set
     from kilo.logs import index
 
     res = Result()
-    spec_path = spec_path or SPEC
-    spec_text = spec_path.read_text()
-    d = derive(folder, spec_text, cache)
+    old = path.read_text()
+    d = derive(folder, old, cache)
     ix_path = folder / index.INDEX
     old_ix = ix_path.read_text(encoding="utf-8") if ix_path.exists() else ""
     if d.index != old_ix:
@@ -266,13 +256,13 @@ def refresh(folder: Path, write: bool = True, write_model: bool = False, cache: 
         if write:
             index.refresh(folder)
             res.wrote.append(str(ix_path))
-    spec = spec_text
+    new = old
     if d.battery_held:
         res.held.append(f"battery: {d.battery_held}")
-    elif d.spec != spec_text:
-        res.stale.append("the battery table or bounds in protocol/spec.toml are not what the recordings give")
-        res.lines += _battery_lines(spec_text, d.spec)
-        spec = d.spec
+    elif d.learned != old:
+        res.stale.append("the battery table or bounds in protocol/learned.toml are not what the recordings give")
+        res.lines += _battery_lines(old, d.learned)
+        new = d.learned
     for o in d.own:
         if not o.differs:
             continue
@@ -285,19 +275,12 @@ def refresh(folder: Path, write: bool = True, write_model: bool = False, cache: 
                          "(python -m kilo.logs refresh --write)")
         res.lines.append(line + ("" if write_model else ": --write sets it"))
         if write_model:
-            spec = about_set(toml_set(spec, "model.travel", o.key, o.value), f"travel.{o.key}", o.source())
-    if write and spec != spec_text:
-        spec_path.write_text(spec)
-        res.wrote.append(str(spec_path))
-    gen = _generated_stale(run)
-    if gen and not (write and spec != spec_text):
-        res.stale += gen
-    if write and (gen or spec != spec_text):
-        for script in ("gen.py", "vendor.py"):
-            r = run([sys.executable, str(REPO / "protocol" / script)], cwd=REPO, capture_output=True, text=True)
-            if r.returncode != 0:
-                raise RuntimeError(f"protocol/{script} failed: {(r.stdout + r.stderr).strip()}")
-        res.wrote.append("the generated protocol files and their copies (protocol/gen.py, vendor.py)")
+            new = about_set(toml_set(new, "model.travel", o.key, o.value), f"travel.{o.key}", o.source())
+    if write and new != old:
+        path.write_text(new)
+        if path == kilo_spec.LEARNED:
+            protocol.generate()  # refuses a spec that does not hold together
+        res.wrote.append(str(path))
     return res
 
 
@@ -314,7 +297,7 @@ def report(res: Result, write: bool) -> str:
 
 
 def check(folder: Path | None = None) -> list[str]:
-    """What is stale (nothing is written): empty when the folder, the spec and the generated files agree."""
+    """What is stale (nothing is written): empty when the folder and the spec agree."""
     from kilo.logs import index
 
     return refresh(folder or index.default_dir(), write=False).stale

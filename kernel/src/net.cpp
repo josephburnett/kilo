@@ -14,7 +14,7 @@
 // about a second (est.), after the body's first HELLO and the boot-time
 // flash check (CKiloNet::BringUp).
 //
-// Addressing (protocol/spec.toml [host]): Circle asks DHCP as "kilo"; when
+// Addressing (protocol/wire.toml [host]): Circle asks DHCP as "kilo"; when
 // no lease came KILO_HOST_DHCP_TIMEOUT_MS after the Ethernet link came up,
 // the task writes the fixed link-local address into CNetConfig. Circle
 // chooses DHCP or a static address at construction and cannot stop its DHCP

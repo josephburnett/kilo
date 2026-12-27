@@ -13,7 +13,7 @@
 // - With every support foot on flat ground,
 //     z_i + r = H - a X_i - b Y_i,  a = tan(pitch) / cos(roll),  b = tan(roll).
 //
-// The numbers are protocol/spec.toml's ([model] and the LEG_* params), from
+// The numbers are the spec's (protocol/model.toml, learned.toml: [model] and the LEG_* params), from
 // the generated header: change them there and regenerate.
 #ifndef KILO_MIND_PLANNER_MODEL_H
 #define KILO_MIND_PLANNER_MODEL_H
@@ -45,7 +45,7 @@ struct Attitude {
 };
 
 struct BodyModel {
-  // The defaults are protocol/spec.toml's (the LEG_* and SLEW_MAX_A16 params,
+  // The defaults are the spec's (the LEG_* and SLEW_MAX_A16 params,
   // [model]): geometry, measured
   real l1_mm = KILO_PARAM_LEG_L1_MM_DEFAULT;
   real l2_mm = KILO_PARAM_LEG_L2_MM_DEFAULT;

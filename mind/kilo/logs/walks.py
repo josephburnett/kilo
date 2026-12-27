@@ -37,12 +37,12 @@ import functools
 import json
 import math
 import statistics
-import tomllib
 from dataclasses import asdict, dataclass, field, replace
 from pathlib import Path
 from typing import Any
 
 from kilo.protocol import kilo_protocol as P
+from kilo.protocol import kilo_spec
 
 TICK_S = 0.02
 SETTLE_TICKS = 50        # a stretch is measured from this long after its mark (the strides come to the new ones)
@@ -283,16 +283,14 @@ TRAVEL_KEYS = (("ground_frac", "ground_frac"), ("steer_frac", "steer_frac"), ("t
                ("yaw_dps", "yaw_dps"), ("turn_yaw_dps", "turn_yaw_dps"))
 
 
-def live_model(spec_text: str | None = None) -> Any:
-    """The model with this spec's [model.travel] (default the repository's spec as it is now): what Kilo has
+def live_model(learned: str | None = None) -> Any:
+    """The model with [model.travel] as this learned.toml has it (default the repository's as it is now): what Kilo has
     learned of his travel is held to the recordings, so it is read from the spec itself, not the generated
     constants the BodyModel defaults to (which a refresh may not have regenerated yet) or the tests' frozen
     body."""
     from kilo.planner.model import BodyModel
 
-    if spec_text is None:
-        spec_text = (Path(__file__).resolve().parents[3] / "protocol" / "spec.toml").read_text()
-    t = tomllib.loads(spec_text)["model"]["travel"]
+    t = kilo_spec.load(learned)["model"]["travel"]
     m = BodyModel()
     return replace(m, **{fld: tuple((g, float(t[f"{g}_{key}"])) for g, _ in getattr(m, fld))
                          for fld, key in TRAVEL_KEYS})

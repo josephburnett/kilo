@@ -337,12 +337,14 @@ Where the code is not yet one path, one model and one stream.
       (`mind/kilo/core/`); the virtual body and the self-measurement play
       on `kernel/mind/sim/`; the copies deleted.
 
-43. **Learned numbers sit in the protocol.**
-    - Gap: each learned number means generate, vendor, rebuild, commit;
-      the intent table is generated and committed; the live model's fit to
-      old plays is not reported.
-    - Why: it slows the learning.
-    - To close: learned tables read at build; those fits in `kilo.logs
+43. **A learned number still leaves made files to commit.**
+    - Gap: the intent layer's table (`kernel/mind/intent/gen_intent.py`)
+      and the golden vectors made on the live model are generated from it
+      and committed, so a learned number is not in until they are remade;
+      the live model's fit to old plays is not reported.
+    - Why: it slows the learning, and a file can lag the model.
+    - To close: the intent table made at build, as the protocol's files
+      are; the vectors on the frozen model; those fits in `kilo.logs
       errors`.
 
 44. **Body numbers typed outside the spec.**
@@ -391,8 +393,9 @@ Where the code is not yet one path, one model and one stream.
       supply (`BATTERY_RAW`, 10 a second), and the boot's check replays the
       reading's filter from them; no boot has run it. The replay takes the
       spec's scale for the one stored on the board, which nothing records.
-      The laptop's true voltage under load still comes from undoing the
-      filter by its slope, not from these samples.
+      The mind and the laptop still act on the smoothed reading
+      (`BATTERY_MV`); the laptop's true voltage under load comes from
+      undoing the filter by its slope, not from these samples.
     - Why: the filter lags a dip by a second and a half, and every limit
       rests on the dips.
     - To close: a boot with a move in it; the replay within a few mV of
@@ -582,16 +585,20 @@ Where the code is not yet one path, one model and one stream.
       the laptop that runs the stages over a recording and compares.
 
 58. **Streams nothing on the laptop reads.**
-    - Gap: `OWNERS`, `LAST_RX_SEQ`, `SET_EYES`, `REQUEST`, `ACTIVITY`,
-      `WANT`, `CAMERA`, `CAL_SET`, `PARAM_SET` and several command frames
-      are recorded and read by nothing but a test or a print; in `STATS`,
-      `stack_free_min`, `i2c_err`, `imu_stale` and `dmp_rate_hz`. `LIMITED`
-      is not used by the mind.
+    - Gap: recorded, and read by nothing but a test or a print: `OWNERS`,
+      `LAST_RX_SEQ` (it would give the link's delay), `BOARD_RX_ERR`, what
+      the eyes showed (`SET_EYES`), `REQUEST`, `ACTIVITY`, `WANT`,
+      `CAMERA`, and the commands whose answer alone is read: `HELLO_REQ`,
+      `STATS_REQ`, `SET_STREAM`, `CAL_GET`, `CAL_SET`, `CAL_SAVE`,
+      `CAL_REVERT`, `PARAM_GET`, `PARAM_SET`; in `STATS`,
+      `stack_free_min`, `i2c_err`, `imu_stale` and `dmp_rate_hz`. The mind
+      does not use `LIMITED`, so a leg cut short in a move is seen only on
+      the laptop.
     - Why: a stream nothing reads is a defect: it is unproven, and what it
       could show is missed.
     - To close: a reader for each in the boot report (what was asked against
-      what was done; the board's health), or the stream removed. The account
-      in `docs/how-it-works.md` marks them.
+      what was done; the board's health), or the stream removed.
+      `python -m kilo.streams` marks each stream nothing reads.
 
 59. **The accelerometer and the joints' own report are in no recording.**
     - Gap: `IMU_RAW` and `JOINTS` are never asked for, so no recording has
@@ -603,11 +610,13 @@ Where the code is not yet one path, one model and one stream.
 60. **Derived values recorded as readings, and values recorded twice.**
     - Gap: pitch and roll are worked out on the board but are all that is
       kept of what they came from. `REF_*` and `SUPPORT` are worked out
-      there from the `POSE` keys and never checked against them; `PLAN`
-      repeats the `POSE`'s prediction; `POSTURE` and `STATE` copy
+      there from the `POSE` keys and never checked against them; a `POSE`
+      is a command (feet or joints) and a prediction (attitude, support) in
+      one frame, and `PLAN` repeats the prediction; `POSTURE` and `STATE` copy
       pitch and roll; `BATTERY` and `PLAY_BEGIN`/`PLAY_END` copy the
-      voltage and the mode; `WATCH` holds the model's path beside the
-      residual; `PLAY_VERDICT` mixes both; `LOOP` mixes the loop's timing
+      voltage and the mode (and `BATTERY` the model's marks, `PLAY_BEGIN`
+      both builds); `WATCH` holds the model's path beside the residual,
+      and the prediction has no stream of its own; `PLAY_VERDICT` mixes both; `LOOP` mixes the loop's timing
       with the link's errors; `PI_POWER` copies an uptime. `STATE` is
       written by no mind. `BOOT.record_save` never varies.
     - Why: two copies can disagree, and a sum hides which part was wrong.
@@ -615,8 +624,12 @@ Where the code is not yet one path, one model and one stream.
       readers relate streams by time.
 
 61. **`EVENT`, `MARK` and `LOG` carry facts as text or many sources in one.**
-    - Gap: `EVENT` is one stream of many sources, and tools still parse
-      `MARK` and `LOG` lines for facts that have no typed record.
+    - Gap: `EVENT` is one stream of many sources: the remote's keys (`KEY`
+      has only what became of each) and the board's falls, resets, limits
+      and battery marks. Tools still parse `MARK` and `LOG` lines for facts
+      that have no typed record: a walk's goal, timing and end, a move's
+      path on the model, the guard's zones, the self-measurement; light
+      sleep and flashing. Many `LOG` lines repeat a typed record.
     - Why: a reworded line breaks a reader without a test noticing.
     - To close: a typed record for each fact a tool parses.
 
@@ -697,3 +710,29 @@ Where the code is not yet one path, one model and one stream.
       a copy can be mistaken for a second witness.
     - To close: the fields dropped, their readers taking the board's
       frame at the record's time.
+
+100. **Messages on the board's link that Kilo never sends.**
+    - Gap: `SET_BODY_POSE`, `BEEP`, `PING`, `PCA_READ`, `IMU_OFFSETS_SET`,
+      `EEPROM_READ` and `REBOOT` are sent by nothing on Kilo, so their
+      answers `PONG`, `PCA_COUNTS` and `EEPROM_DATA` come only to a laptop
+      on the board's own cable; `BOARD_LOG` comes only from debug builds.
+      Each has a row in the table of streams and code on the board.
+    - Why: the board has about a kilobyte of flash left (item 46), and a
+      stream that never comes looks like one that is missing.
+    - To close: for each, a use on Kilo or its removal from the link and
+      the board.
+
+101. **Most of the model's numbers reach the mind's code as constants.**
+    - Gap: the mind's motion loops read their numbers as macros
+      (`KILO_LOOP_*`), as do the gait, head, idle layer, battery and
+      camera, and some settings of the pictures and the trick player are in
+      `[host]` in `protocol/wire.toml`. Only the body (`planner/model.h
+      BodyModel`) is handed to the code that uses it. The generated
+      `kilo_model.h` has every number in one struct, `Numbers`, and nothing
+      reads it yet.
+    - Why: the laptop cannot run the mind's code over a recording with
+      other numbers, so no loop's number can be fitted (item 75).
+    - To close: each reader given the `Numbers` it uses, `BodyModel`'s
+      hand-written fields and `kernel/host/core/body_fields.h` replaced by
+      it, the `[host]` settings moved to `protocol/model.toml`, then the
+      macros gone.

@@ -1,4 +1,4 @@
-"""The flight recorder's data (kernel/mind/record/, protocol/spec.toml [host]
+"""The flight recorder's data (kernel/mind/record/, protocol/wire.toml [host]
 "The flight recorder"): read, split into runs, write.
 
 From boot the mind records, in RAM, every body link frame both ways (all

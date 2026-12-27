@@ -200,9 +200,8 @@ Both write into the repository's `data/` folder and end with the refresh,
 `data/` brought up to date in one step, so the tests pass on what was
 fetched. It rebuilds the index, `data/index.json` (which build each boot
 ran, what was played and how it ended), writes the battery table and the
-hardware's bounds into `protocol/spec.toml` and regenerates the protocol
-files from it; it reports each gait's own turn that the walks now put
-elsewhere, and `--write` sets those too. Run it again after adding an
+hardware's bounds into `protocol/learned.toml`; it reports each gait's own
+turn that the walks now put elsewhere, and `--write` sets those too. Run it again after adding an
 observation. Commit and push what they brought and changed, so the other
 machine has it; `data/README.md` says what belongs there.
 
@@ -231,7 +230,7 @@ Servo calibration lives in the board's EEPROM. `kilo cal show` prints it,
 it.
 
 The board's live parameters (its watchdog times, battery trips, slew limit,
-leg geometry: `[[params]]` in `protocol/spec.toml`) are read with `kilo
+leg geometry: `[[params]]` in `protocol/model.toml`) are read with `kilo
 param` and set with `kilo param set NAME VALUE`, in the board's RAM until it
 restarts, or kept with `--save`. Setting one takes control, so Kilo lies down
 afterwards. The leg geometry, the slew limit and the posture and crossfade

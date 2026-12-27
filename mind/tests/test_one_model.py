@@ -1,5 +1,5 @@
 """One model: every number that describes
-Kilo's body is in protocol/spec.toml and reaches code through the generated
+Kilo's body is in protocol/model.toml and learned.toml and reaches code through the generated
 bindings and kilo.planner.model.BodyModel.
 
 - no body number is typed again in code;
@@ -16,7 +16,6 @@ import math
 import re
 import shutil
 import subprocess
-import tomllib
 from dataclasses import replace
 from pathlib import Path
 
@@ -26,6 +25,7 @@ from kilo.measure import script as measure_script
 from kilo.planner import model as PM
 from kilo.planner.model import BodyModel
 from kilo.protocol import kilo_protocol as P
+from kilo.protocol import kilo_spec
 from kilo.tricks import dynamics as D
 
 REPO = Path(__file__).resolve().parents[2]
@@ -53,7 +53,7 @@ def test_no_body_number_is_typed_again(path):
     text = code(path)
     for pat in TYPED_AGAIN[path]:
         m = re.search(pat, text, re.M)
-        assert m is None, f"{path}: {m.group(0)!r}: a body number belongs in protocol/spec.toml [model]"
+        assert m is None, f"{path}: {m.group(0)!r}: a body number belongs in protocol/model.toml [model]"
 
 
 # The kernel's and the laptop's own sources (not the generated bindings, not third-party code).
@@ -110,7 +110,7 @@ def _words(name: str) -> set[str]:
 @functools.cache
 def _by_value() -> dict[float, list[tuple[str, str]]]:
     """The [model] numbers: value -> (table, key) of each that has it."""
-    spec = tomllib.loads(code("protocol/spec.toml"))["model"]
+    spec = kilo_spec.load()["model"]
     by_value: dict[float, list[tuple[str, str]]] = {}
     for k, v in spec.items():
         for table, key, x in ([(k, kk, vv) for kk, vv in v.items()] if isinstance(v, dict) else [("", k, v)]):
@@ -154,10 +154,10 @@ def test_every_loop_number_has_one_reader_and_says_what_it_is():
     """[loops.*]: each number's line in the spec says what it is, and the kernel reads each in one place (its
     loop's own named constant; everything else reads that). One the kernel does not need is read in one place
     on the laptop."""
-    spec = code("protocol/spec.toml")
+    spec = code("protocol/model.toml")
     text = "\n".join(p.read_text() for p in sources() if p.suffix in (".cpp", ".h"))
     python = "\n".join(p.read_text() for p in sources() if p.suffix == ".py")
-    for loop, numbers in tomllib.loads(spec)["loops"].items():
+    for loop, numbers in kilo_spec.load()["loops"].items():
         table = spec.split(f"[loops.{loop}]\n", 1)[1].split("\n\n", 1)[0]
         for name, value in numbers.items():
             assert re.search(rf"^{name} = [^#]+# \S", table, re.M), f"loops.{loop}.{name}: no comment saying what it is"
@@ -240,7 +240,7 @@ def test_the_consumers_read_the_model():
     assert "KILO_MODEL_TRAVEL_TROT_ROCK_EXTRA_MS" in code("kernel/mind/planner/model.h")
     assert M.trot_rock_extra_ms == P.MODEL_TRAVEL_TROT_ROCK_EXTRA_MS
     # no part of the mind keeps numbers of its own beside the model
-    assert "views" not in tomllib.loads(code("protocol/spec.toml"))["model"]
+    assert "views" not in kilo_spec.load()["model"]
     assert not any(k.startswith("MODEL_VIEW") for k in dir(P))
     # the measurement's home height is the model's STANCE
     assert M.stance_z_mm() == measure_script.HOME_Z
@@ -316,13 +316,12 @@ def test_model_show_says_where_every_number_comes_from():
 
 def test_model_changes_from_the_first_run_and_from_a_script_2_fit():
     import json
-    import tomllib
 
     from kilo import cli_model as CM
 
-    spec = (REPO / "protocol" / "spec.toml").read_text()
-    live = tomllib.loads(spec)["model"]["correction"]  # the spec the change is planned on, not the tests' model
-    ch = {c.fit: c for c in CM.plan_changes(CM.load_fit(FIT), spec)}
+    learned = kilo_spec.LEARNED.read_text()
+    live = kilo_spec.load()["model"]["correction"]  # the spec the change is planned on, not the tests' model
+    ch = {c.fit: c for c in CM.plan_changes(CM.load_fit(FIT), learned)}
     assert ch["com_x"].applied and ch["com_x"].new == pytest.approx(live["com_dx_mm"] - 3.1, abs=0.05)
     assert "plausible" in ch["com_z"].why_not      # -40: the fit's limit (format 1 has no at_limit flag)
     assert "error" in ch["lag_ms"].why_not and "no place" in ch["tip_ms"].why_not
@@ -335,14 +334,16 @@ def test_model_changes_from_the_first_run_and_from_a_script_2_fit():
     fp["com_z"] = dict(fp["com_z"], value=-6.0, at_limit=True)
     fp["sag"] = dict(fp["sag"], value=2.6, sd=0.4, significant=True)
     fp["lag_ms"] = dict(fp["lag_ms"], value=61.4, sd=2.0, significant=True)
-    changes = CM.plan_changes(fit, spec)
+    changes = CM.plan_changes(fit, learned)
     ch = {c.fit: c for c in changes}
-    assert (ch["length"].new, ch["track"].new, ch["lag_ms"].new, ch["sag"].new) == (133, 69, 61, 2.6)
+    assert (ch["lag_ms"].new, ch["sag"].new) == (61, 2.6)
+    # the board's own parameters are model.toml's, kept by hand: named with the value to type, not written
+    for name, param, mm in (("length", "LEG_LB_MM", 133), ("track", "LEG_W_MM", 69)):
+        assert ch[name].new == mm and not ch[name].applied and param in ch[name].why_not
     assert "limit" in ch["com_z"].why_not and "no place" in ch["x_scale"].why_not
-    new = tomllib.loads(CM.edit_spec(spec, changes, "self-measurement test, applied today"))
-    old = tomllib.loads(spec)
-    params = {p["name"]: p["default"] for p in new["params"]}
-    assert (params["LEG_LB_MM"], params["LEG_W_MM"]) == (133, 69)
+    new = kilo_spec.load(CM.edit_learned(learned, changes, "self-measurement test, applied today"))
+    old = kilo_spec.load()
+    assert new["params"] == old["params"]
     c = new["model"]["correction"]
     assert (c["com_dx_mm"], c["com_dy_mm"], c["com_dz_mm"], c["sag_deg_per_kg_cm"]) == (
         pytest.approx(live["com_dx_mm"] - 3.1, abs=0.05), pytest.approx(live["com_dy_mm"] - 0.7, abs=0.05),
@@ -361,17 +362,17 @@ def test_each_servo_is_the_robots_until_measured_and_apply_sets_one():
     m = PM.BodyModel()
     assert m.servos_alike and len(m.servo_give) == len(m.servo_lag_d_ms) == len(m.servo_tau_d_ms) == 16
     assert all(m.joint_lag_ms(j) == m.servo_lag_ms and m.joint_tau_ms(j) == m.servo_tau_ms for j in range(16))
-    spec = (REPO / "protocol" / "spec.toml").read_text()
+    learned = kilo_spec.LEARNED.read_text()
     fit = {"parameters": {
         "lag_d_ms:lb_knee": {"value": 38.4, "sd": 9.0, "model": 0.0, "fitted": True, "significant": True},
         "give:lb_shoulder": {"value": 1.62, "sd": 0.2, "model": 1.0, "fitted": True, "significant": True},
         "give:rb_shoulder": {"value": 1.05, "sd": 0.2, "model": 1.0, "fitted": True, "significant": False},
         "give:no_such": {"value": 2.0, "sd": 0.2, "model": 1.0, "fitted": True, "significant": True}}}
-    ch = {c.fit: c for c in CM.plan_changes(fit, spec)}
+    ch = {c.fit: c for c in CM.plan_changes(fit, learned)}
     lb_knee, lb_sh = 15, 11  # legacy ids (kilo.tricks.model.JOINT_IDS)
     assert ch["lag_d_ms"].new[lb_knee] == 38.0 and sum(ch["lag_d_ms"].new) == 38.0
     assert ch["give"].new[lb_sh] == 1.62 and ch["give"].new[10] == 1.0  # not significant: left as it is
-    new = tomllib.loads(CM.edit_spec(spec, list(ch.values()), "test"))["model"]["correction"]
+    new = kilo_spec.load(CM.edit_learned(learned, list(ch.values()), "test"))["model"]["correction"]
     assert new["servo_lag_d_ms"][lb_knee] == 38.0 and new["servo_give"][lb_sh] == 1.62
     b = replace(m, servo_give=tuple(new["servo_give"]), servo_lag_d_ms=tuple(new["servo_lag_d_ms"]))
     assert not b.servos_alike and b.joint_lag_ms(lb_knee) == m.servo_lag_ms + 38.0
@@ -381,11 +382,11 @@ def test_each_servo_is_the_robots_until_measured_and_apply_sets_one():
 @pytest.mark.slow
 def test_model_apply_dry_run_changes_nothing_and_reports():
     """The first run's fit through the whole of ``kilo model apply --dry-run``:
-    the spec, the bindings and the vectors are rebuilt in a temporary
+    the spec and what is made from it are rebuilt in a temporary
     copy, the report says what changed for Kilo, and this checkout is untouched."""
     from kilo import cli_model as CM
 
-    watched = [REPO / "protocol" / "spec.toml", REPO / "mind" / "kilo" / "protocol" / "kilo_protocol.py",
+    watched = [*kilo_spec.paths(), Path(P.__file__),
                REPO / "kernel" / "host" / "tests" / "measure_vectors.txt"]
     before = [p.read_bytes() for p in watched]
     lines: list[str] = []

@@ -2,7 +2,7 @@
 #include "joints.h"
 #include "pgm.h"
 
-// The table is the spec's (protocol/spec.toml [[postures]], KILO_POSTURE_TABLE_INIT): whole degrees,
+// The table is the spec's (protocol/model.toml [[postures]], KILO_POSTURE_TABLE_INIT): whole degrees,
 // canonical joint order [0,1,2,8,9,10,11,12,13,14,15] (pan, tilt, tail, 4 shoulders LF RF RB LB, 4 knees
 // LF RF RB LB), then the attitude the one body model predicts TELEMETRY reads there (a16, roll then
 // pitch): the balance reference in that posture, and what TELEMETRY ref_* reports while the body holds

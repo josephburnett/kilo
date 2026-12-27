@@ -20,7 +20,7 @@ import tty
 from pathlib import Path
 
 REPO = Path(__file__).resolve().parents[3]
-sys.path[:0] = [str(REPO / "protocol" / "py"), str(REPO / "protocol" / "gen")]
+sys.path.insert(0, str(REPO / "protocol" / "py"))
 import kilo_link_codec as C  # noqa: E402
 import kilo_protocol as P  # noqa: E402
 
