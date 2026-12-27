@@ -43,7 +43,7 @@
 #                 board's CRITICAL trip), board_restart (the board started again while the
 #                 Pi ran), pi_undervoltage (the Pi's firmware flagged its supply low),
 #                 pi_restart (the Pi started again while the board kept power),
-#                 servo_gave_way (a play sagged below the model's path). survived_mv: the
+#                 servo_gave_way (he did not rise: the watch's NOT_UP). survived_mv: the
 #                 lowest true voltage any recording reached with no failure of that kind
 #                 within lowpack.REACH_S of it (survived_boot: where; 0: no recording);
 #                 failed_mv: the highest true voltage at a failure of that kind (0: none
@@ -78,7 +78,7 @@ board_limp = { survived_mv = 6023, survived_boot = 35, failed_mv = 0, failed_boo
 board_restart = { survived_mv = 6023, survived_boot = 35, failed_mv = 0, failed_boot = 0, failed_ms = 0, failed_move = "" }
 pi_undervoltage = { survived_mv = 6023, survived_boot = 35, failed_mv = 6079, failed_boot = 35, failed_ms = 23999, failed_move = "rear_up frame 4 (rear), 2.89 s in" }
 pi_restart = { survived_mv = 6023, survived_boot = 35, failed_mv = 0, failed_boot = 0, failed_ms = 0, failed_move = "" }
-servo_gave_way = { survived_mv = 6079, survived_boot = 35, failed_mv = 7593, failed_boot = 21, failed_ms = 82189, failed_move = "rear_up frame 6 (rise2), 3.18 s in" }
+servo_gave_way = { survived_mv = 6079, survived_boot = 35, failed_mv = 7428, failed_boot = 20, failed_ms = 252394, failed_move = "rear_up frame 5 (frame 5), 3.66 s in" }
 
 # ---- the servos' response, and which way the head and the tail turn (the rest of [model] is in model.toml) ----
 #   servo_lag_ms, servo_tau_ms  fitted to the floor recordings: the
@@ -304,7 +304,7 @@ servo_tau_ms = ["...and then closes 63 % of the gap in this time", "ms", "fitted
 #   load_held       plays that ran to their end where the model said: past_s, the seconds the group of servos (enum
 #                   servo_group) carried more than each of [model.servo] load_levels_kgcm; plays, how many had this
 #                   curve; first_boot, last_boot, the first and last of them; move, which it was
-#   load_gave       plays in which the group gave way: his nose stayed under the model's
+#   load_gave       plays in which the group gave way: he did not rise (the watch's rule NOT_UP)
 # [limits.balance]  per move, of its design now ([designs]): how many plays ended with him on his feet (held), were
 #                   stopped by the watch as off balance (off), or had him go over (fell)
 [limits]
@@ -329,8 +329,6 @@ load_held = [
   { move = "scratch", group = "HIND_KNEE", plays = 4, first_boot = 26, last_boot = 44, past_s = [1.15, 0.00, 0.00, 0.00, 0.00, 0.00, 0.00, 0.00, 0.00, 0.00, 0.00] },
 ]
 load_gave = [
-  { move = "rear_up", group = "HIND_SHOULDER", plays = 1, first_boot = 25, last_boot = 25, past_s = [1.56, 0.50, 0.40, 0.00, 0.00, 0.00, 0.00, 0.00, 0.00, 0.00, 0.00] },
-  { move = "rear_up", group = "HIND_SHOULDER", plays = 3, first_boot = 21, last_boot = 21, past_s = [2.72, 2.69, 2.65, 2.63, 2.49, 2.44, 2.39, 2.37, 2.37, 1.54, 0.00] },
   { move = "rear_up", group = "HIND_SHOULDER", plays = 3, first_boot = 20, last_boot = 20, past_s = [4.42, 4.39, 4.35, 4.33, 4.11, 4.06, 4.01, 3.99, 3.99, 1.86, 0.00] },
 ]
 

@@ -100,7 +100,7 @@ bool Recording::open(const uint8_t* data, size_t n) {
     read_blocks();
   }
   settle();
-  if (!facts_) {
+  if (!facts()) {
     make_typed_records(this);
     settle();
   }
@@ -205,7 +205,7 @@ void Recording::read_body(uint32_t start, uint32_t n, int64_t t0) {
       }
     } else if (r.kind >= KILO_WALK_RECORD_PLAY_BEGIN) {
       typed_ = true;
-      facts_ = facts_ || (r.kind >= KILO_WALK_RECORD_START && r.kind <= KILO_WALK_RECORD_FLASH);
+      if (r.kind == KILO_WALK_RECORD_START) format_ = as<kilo_rec_start_t>(it).walk_format;
     }
     items_.push_back(it);
   }

@@ -274,8 +274,8 @@ bool Pop::build(const BodyModel& m, const PopGoal& goal, real start_pitch, real 
   trick_.track_a16 = track_a16_;
   trick_.track_roll_a16 = track_roll_;
   trick_.track_band_a16 = (int16_t)round_i(kPopWatchBandDeg * 16);
-  trick_.watch_from = 1;
-  trick_.watch_until = 2;
+  trick_.watch_from = kPopWatchFrom;
+  trick_.watch_until = kPopWatchUntil;
   trick_.frame_names = kNames;
   trick_.load = &load_;
   trick_.track_support = support_;

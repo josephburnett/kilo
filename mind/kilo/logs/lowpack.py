@@ -21,7 +21,7 @@ The signs, by kind (the kinds of [battery.bounds]; ``board_low`` and ``board_war
   its voltage is the last that boot's recording holds, up to a second before the failure (a kernel that
   wrote the card only between moves left nothing from the move that dropped the Pi): the true voltage at
   the failure was lower;
-- ``servo_gave_way``: a play that sagged below the model's path (kilo.logs.learn.held_or_sagged); its
+- ``servo_gave_way``: a play in which he did not rise (kilo.logs.learn.legs); its
   voltage is the lowest during the play.
 
 How a boot ended: every boot ends by a power cut (Kilo has no shutdown), so an end alone is not a sign. The
@@ -202,16 +202,14 @@ def of_stream(s: Any, source: str = "") -> BootLowPack | None:
         from kilo.logs import learn
 
         runs = {r.id: r for r in s.runs}
-        stops = {e.play_us: e.watch_stop_us for e in events.plays(s) if e.play_us is not None}
         for p in learn.plays_of(s, source):
             r = runs.get(p.run) if p.run is not None else None
             end = r.end_us if r is not None and r.end_us is not None else p.t_us + int(REACH_S * 1e6)
             v = min((x for t, x in tru if p.t_us <= t <= end), default=None)
-            hs = learn.held_or_sagged(p)
-            if hs == "sagged":
-                at = stops.get(p.t_us) or end  # the watch's stop, else the play's end
-                sign("servo_gave_way", at, f"{p.move} sagged below the model's path: {p.why or p.outcome}", v)
-            elif hs == "held" and v is not None and (out.held_low_mv is None or v < out.held_low_mv):
+            legs = learn.legs(p)
+            if legs == "gave way":
+                sign("servo_gave_way", p.t_us + int(p.rule_s * 1e6), f"{p.move} did not rise: {p.why or p.outcome}", v)
+            elif legs == "held" and v is not None and (out.held_low_mv is None or v < out.held_low_mv):
                 out.held_low_mv = v
     except (ValueError, KeyError, IndexError, AttributeError):
         pass

@@ -32,6 +32,7 @@ struct Layer {
   uint32_t acc;
   int before;  // the frame before (-1: from where he started, -2: a frame the prediction has no way from)
   watch::Path* out;
+  uint8_t on = 0;  // its frames are numbered from here
 
   void begin(uint8_t move) {
     *out = watch::Path();
@@ -50,26 +51,25 @@ struct Layer {
 
   void add(uint8_t f) {
     watch::Segment s;
-    s.frame = f;
+    s.frame = (uint8_t)(on + f);
     s.eased = (t.frames[f].flags & kEasingMask) == kCosine;
     s.down = t.land_to != nullptr && t.land_to[f] == f;
-    if (t.track_a16 != nullptr) s.at[kPitch] = (int16_t)-t.track_a16[f];
-    else if (p != nullptr) s.at[kPitch] = p->pitch[f];
-    if (t.track_roll_a16 != nullptr) s.at[kRoll] = (int16_t)(mirror ? -t.track_roll_a16[f] : t.track_roll_a16[f]);
-    else if (p != nullptr) s.at[kRoll] = p->roll[f];
-    if (p != nullptr) {
-      // the bend is of the predictor's own attitudes, on the way from the frame before
-      if (before == (int)f - 1) {
-        if (t.track_a16 == nullptr) s.knot_u[kPitch] = p->knot_u[f];
-        if (t.track_roll_a16 == nullptr) s.knot_u[kRoll] = p->knot_u[f];
+    if (p == nullptr) {
+      if (t.track_a16 != nullptr) s.at[kPitch] = (int16_t)-t.track_a16[f];
+      if (t.track_roll_a16 != nullptr) s.at[kRoll] = (int16_t)(mirror ? -t.track_roll_a16[f] : t.track_roll_a16[f]);
+    } else {
+      s.at[kPitch] = p->pitch[f];
+      s.at[kRoll] = p->roll[f];
+      if (before == (int)f - 1) {  // the bend is on the way from the frame before
+        s.knot_u[kPitch] = s.knot_u[kRoll] = p->knot_u[f];
         s.knot[kPitch] = p->knot_pitch[f];
         s.knot[kRoll] = p->knot_roll[f];
       }
       s.support = p->support[f];
+      s.wide = p->wide[f];
       for (int w = 0; w < 2; w++)
         for (int k = 0; k < 2; k++) s.room[w][k] = p->room[f][2 * w + k];
     }
-    if (p != nullptr) s.wide = p->wide[f];
     lay(s, phase_ticks(t.frames[f].dur, speed), phase_ticks(t.frames[f].hold, speed), &acc, out);
     before = f;
   }
@@ -94,6 +94,13 @@ void play_path(const Trick& t, uint8_t speed_q6, bool mirror, const engine::Pred
   };
   out->watch_from_us = first(t.watch_from < t.n_frames ? t.watch_from : (uint8_t)(t.n_frames - 1));
   if (t.watch_until != 0 && t.watch_until < t.n_frames) out->watch_until_us = first(t.watch_until);
+}
+
+void play_on(const Trick& t, uint8_t speed_q6, const engine::Prediction& p, watch::Path* out) {
+  if (out->n == 0) return;
+  const watch::Segment& last = out->seg[out->n - 1];
+  Layer l = {t, speed_q6, false, &p, last.end_us / us(1), -1, out, (uint8_t)(last.frame + 1)};
+  for (uint8_t f = 0; f < t.n_frames; f++) l.add(f);
 }
 
 void landing_path(const Trick& t, uint8_t speed_q6, bool mirror, const engine::Prediction* p,

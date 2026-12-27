@@ -6,8 +6,8 @@ A limit that refuses a move is not typed: it is what the recorded plays show.
 - **Load** ([limits] load_held, load_gave): each play's keys, as they went to the board, are put to the one predictor,
   which says how long each group of leg servos (enum servo_group) carried more than each of [model.servo]
   load_levels_kgcm. A play that ran to its end with him where the model said shows that every group HOLDS its curve.
-  A play in which his nose stayed under the model's while the hind legs carried him (learn.held_or_sagged) shows that
-  the group that carried the most GAVE under its curve, counted up to the stop. A play that rolled off or was stopped
+  A play in which he did not rise by the watch's own rule (NOT_UP, kernel/mind/watch/stages.h; learn.legs) shows that
+  the group that carried the most GAVE under its curve, counted up to that reading. A play stopped for anything else
   says nothing of the servos. Plays with the same curve are one row, with how many they are.
 - **Balance** ([limits.balance]): per move, of its design now, how often it ended with him on his feet, how often the
   watch stopped it as off balance, and how often he went over.
@@ -110,12 +110,12 @@ def _loads(ev: Evidence, s: Any, p: Any, fact: Any, body: Any) -> None:
         return
     if not p.keys or not p.asked().frames:
         return
-    if learn.held_or_sagged(fact) == "sagged":
-        end = p.event.watch_stop_us or p.event.stop_us or p.end_us or p.t_us
-        c = curve(*keys(s, p, (end - p.t_us) / 1e6), body)
+    legs = learn.legs(fact)
+    if legs == "gave way":
+        c = curve(*keys(s, p, fact.rule_s), body)
         g = max(GROUPS, key=lambda g: c[g][::-1])  # the one with the most time at the heaviest level reached
         _add(ev.gave, p.name, g, c[g], fact.boot)
-    elif fact.outcome == "held":
+    elif legs == "held":
         c = curve(*keys(s, p, None), body)
         for g in GROUPS:
             _add(ev.held, p.name, g, c[g], fact.boot)

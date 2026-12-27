@@ -4,7 +4,9 @@
 namespace kilo {
 namespace record {
 
-void FlightStore::attach(uint8_t* storage, uint32_t bytes) {
+void FlightStore::attach(uint8_t* storage, uint32_t bytes, const kilo_rec_start_t* start) {
+  has_start_ = start != nullptr;
+  if (has_start_) start_ = *start;
   mem_ = storage;
   slots_ = storage != nullptr ? bytes / kBlockBytes : 0;
   if (slots_ < 2) slots_ = 0;
@@ -68,6 +70,7 @@ void FlightStore::open_block(uint64_t now_us) {
   t0_ = now_us;
   crc_.reset();
   open_ = true;
+  if (has_start_) put(KILO_WALK_RECORD_START, now_us, &start_, sizeof start_, nullptr, 0);
 }
 
 void FlightStore::seal() {
@@ -97,8 +100,13 @@ bool FlightStore::append(uint8_t kind, uint64_t now_us, const void* a, uint32_t 
     if (u + need > kBlockBytes || now_us < t0_ || now_us - t0_ > kMaxSpanUs) seal();
   }
   if (!open_) open_block(now_us);
-  uint32_t seq = next_ - 1;
-  uint8_t* blk = slot(seq);
+  put(kind, now_us, a, na, b, nb);
+  return true;
+}
+
+void FlightStore::put(uint8_t kind, uint64_t now_us, const void* a, uint32_t na, const void* b, uint32_t nb) {
+  const uint32_t len = na + nb, head = kind >= KILO_HOST_RECORD_LONG_KIND ? kLongHeader : kRecordHeader;
+  uint8_t* blk = slot(next_ - 1);
   kilo_record_block_header_t h;
   mem_copy(&h, blk, sizeof h);
   // (the long header is the short one and two bytes more)
@@ -112,12 +120,11 @@ bool FlightStore::append(uint8_t kind, uint64_t now_us, const void* a, uint32_t 
   mem_copy(p, &r, head);
   mem_copy(p + head, a, na);
   mem_copy(p + head + na, b, nb);
-  crc_.update(p, need);
-  h.used += need;
+  crc_.update(p, head + len);
+  h.used += head + len;
   h.records++;
   mem_copy(blk, &h, sizeof h);
   records_++;
-  return true;
 }
 
 void FlightStore::count_skipped(uint64_t now_us) {

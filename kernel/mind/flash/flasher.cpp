@@ -35,6 +35,9 @@ constexpr uint64_t kQuietUs = (KILO_TELEMETRY_DEFAULT_DIV + 1) * KILO_TICK_MS * 
 // 115200 (11.5 ms) and a page erase and write (2 x 4.5 ms at most, the
 // 328P datasheet's tWD_FLASH). Well inside optiboot's 1 s watchdog.
 constexpr uint64_t kReplyUs = 200000;
+// What is left of a command while the UART takes none of it. Its 2 KiB ring takes the longest command (133 bytes)
+// at once, so this passes only when nothing leaves the ring. Optiboot is lost by then: the attempt is over.
+constexpr uint64_t kWriteStallUs = 200000;
 // After LEAVE_PROGMODE's answer: optiboot's 16 ms watchdog reset, then the
 // firmware's start; bytes meanwhile are optiboot's last or line noise.
 constexpr uint64_t kLeaveSettleUs = 50000;
@@ -116,7 +119,7 @@ void Flasher::poll() {
       send_sync(now);
       return;
     case Step::Sync: {
-      if (!pump_tx()) return;
+      if (!pump_tx(now)) return;
       // Optiboot says INSYNC OK for each GET_SYNC and nothing else. Any other
       // byte means the firmware is talking (a board with no bootloader), and
       // an INSYNC OK beside it is two bytes of a frame.
@@ -147,7 +150,7 @@ void Flasher::poll() {
       return;
     }
     case Step::Command: {
-      if (!pump_tx()) return;
+      if (!pump_tx(now)) return;
       int32_t r = read_reply();
       if (r < 0) return;  // failed (read_reply said why)
       if (r == 0) {
@@ -195,6 +198,7 @@ void Flasher::send_sync(uint64_t now) {
   tx_[1] = stk::kCrcEop;
   tx_len_ = 2;
   tx_done_ = 0;
+  tx_at_us_ = now;
   rx_len_ = 0;
   sync_foreign_ = false;
   step_ = Step::Sync;
@@ -241,6 +245,7 @@ void Flasher::exchange(Part part, uint32_t expect_data, uint64_t now) {
   tx_[n++] = stk::kCrcEop;
   tx_len_ = n;
   tx_done_ = 0;
+  tx_at_us_ = now;
   rx_len_ = 0;
   rx_want_ = 2 + expect_data;
   step_ = Step::Command;
@@ -306,7 +311,7 @@ void Flasher::next_part(uint64_t now) {
 }
 
 // Write what is left of the command. True once all of it went out.
-bool Flasher::pump_tx() {
+bool Flasher::pump_tx(uint64_t now) {
   if (tx_done_ < tx_len_) {
     int32_t w = serial_.write(tx_ + tx_done_, tx_len_ - tx_done_);
     if (w < 0) {
@@ -314,6 +319,13 @@ bool Flasher::pump_tx() {
       return false;
     }
     tx_done_ += (uint32_t)w;
+    if (w > 0) {
+      tx_at_us_ = now;
+    } else if (now - tx_at_us_ >= kWriteStallUs) {
+      status_.stk_cmd = tx_[0];
+      attempt_failed(KILO_FLASH_ERROR_WRITE_STALLED, now);
+      return false;
+    }
   }
   return tx_done_ == tx_len_;
 }

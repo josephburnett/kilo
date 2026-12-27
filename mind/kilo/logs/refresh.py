@@ -43,7 +43,7 @@ from kilo.protocol import kilo_spec
 REPO = Path(__file__).resolve().parents[3]
 OWN_TOL = 0.1          # deg/s: an own turn this close to the mean over boots is the mean
 MIN_BOOTS = 2          # an own turn is written only from this many boots or more
-CACHE_VERSION = 3
+CACHE_VERSION = 4
 CACHE_DIR = Path.home() / ".cache" / "kilo" / "refresh"
 HINT = "run python -m kilo.logs refresh"
 

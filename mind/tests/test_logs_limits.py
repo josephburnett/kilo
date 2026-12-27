@@ -14,14 +14,20 @@ LEVELS = len(P.MODEL_SERVO_LOAD_LEVELS_KGCM)
 
 
 def test_plays_whose_legs_gave_are_evidence_against():
-    """Boot 21's rear-ups (seen, and recorded): three sagged. The hind shoulders are what gave, and no play of it is
-    evidence that they hold."""
-    ev = limits.evidence(sorted(DATA.glob("run-b21-*-trick-*.krec")))
+    """Boot 20's rear-ups: in three he did not rise (the watch's NOT_UP). The hind shoulders are what gave, and no play
+    of it is evidence that they hold."""
+    ev = limits.evidence(sorted(DATA.glob("run-b20-*-trick-*.krec")))
     assert {(r.move, r.group) for r in ev.gave} == {("rear_up", HIND)}
-    assert sum(len(r.boots) for r in ev.gave) == 3 and {b for r in ev.gave for b in r.boots} == {21}
+    assert sum(len(r.boots) for r in ev.gave) == 3 and {b for r in ev.gave for b in r.boots} == {20}
     assert not any(r.move == "rear_up" for r in ev.held)
     for r in ev.gave + ev.held:
         assert len(r.past_s) == LEVELS and list(r.past_s) == sorted(r.past_s, reverse=True) and r.past_s[0] > 0
+
+
+def test_a_play_stopped_on_the_way_up_says_nothing_of_the_servos():
+    """Boot 21's rear-ups were stopped before the rise was over: no evidence of what the hind shoulders hold."""
+    ev = limits.evidence(sorted(DATA.glob("run-b21-*-trick-*.krec")))
+    assert not ev.gave and not any(r.move == "rear_up" for r in ev.held)
 
 
 def test_a_play_that_ran_to_its_end_is_evidence_for():

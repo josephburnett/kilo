@@ -10,8 +10,8 @@ When a boot has more to say than fits, a section lists its worst and gives the o
 
 A boot with blocks missing says so at its top and beside every "none": nothing is known of what was in them.
 
-The observations: which files of data/observations/ are about the boot, and, where one speaks of a fall, how many the
-recording has. What the words mean is for whoever reads them: the card decides nothing from prose.
+The observations: which files of data/observations/ say in their head that they are about the boot, beside how many
+falls the recording has. What the words mean is for whoever reads them: the card decides nothing from prose.
 """
 
 from __future__ import annotations
@@ -26,6 +26,7 @@ from typing import Any, Iterable
 from kilo.core import recording
 from kilo.logs import flight
 from kilo.logs.learn import JOINT
+from kilo.protocol import kilo_protocol as P
 
 LINES, WIDTH = 40, 110
 LAY = {"ON_LEFT_SIDE": "on his left side", "ON_RIGHT_SIDE": "on his right side", "ON_BACK": "on his back", "ON_END": "on end"}
@@ -61,21 +62,6 @@ def of_stream(s: flight.Stream) -> dict[str, Any]:
 
 # ---- the observations --------------------------------------------------------------------------------
 
-_FALL = re.compile(r"\b(fell|falls?|falling|fallen|toppled|tipped over)\b", re.I)
-_BOOTS = re.compile(r"\bboots?\s+((?:\d+(?:\s*(?:,|and|to|-|, and)\s*)?)+)", re.I)
-
-
-def _names(path: Path, text: str) -> set[int]:
-    """The boots a file is about: its name's, else those its text names."""
-    if m := re.match(r"b(\d+)-", path.name):
-        return {int(m.group(1))}
-    out: set[int] = set()
-    for m in _BOOTS.finditer(text):
-        ns = [int(x) for x in re.findall(r"\d+", m.group(1))]
-        out.update(range(ns[0], ns[1] + 1) if re.fullmatch(r"\d+\s*(to|-)\s*\d+\s*", m.group(1)) else ns)
-    return out
-
-
 def observation_files() -> list[Path]:
     from kilo.log import DEFAULT_DIR
 
@@ -83,18 +69,11 @@ def observation_files() -> list[Path]:
 
 
 def observations(c: dict[str, Any], files: list[Path]) -> list[dict[str, Any]]:
-    """Each file about the boot: its name, whether it speaks of a fall, and the plays then, by the times it gives."""
-    out = []
-    for path in files:
-        text = path.read_text(encoding="utf-8", errors="replace")
-        if c["boot"] not in _names(path, text):
-            continue
-        play = re.search(r"^play: (.*)$", text, re.M)
-        at = [float(t) for t in re.findall(r"([\d.]+) s\b", play.group(1))] if play else []
-        moves = {o["move_us"]: o["move"] for o in c["surprises"] + c["stops"]}
-        out.append({"file": path.name, "speaks_of_a_fall": bool(_FALL.search(text)), "at_s": at,
-                    "plays": [name for t, name in sorted(moves.items()) if any(abs(t / 1e6 - a) < 2 for a in at)]})
-    return out
+    """Each file whose head says it is about the boot, with its "play:" line as it is written."""
+    from kilo.logs import index
+
+    heads = [index.observation(p.parent, p.name, 0) for p in files]
+    return [{"file": h["file"], "play": h["play"]} for h in heads if h["boot"] == c["boot"]]
 
 
 # ---- the screen -----------------------------------------------------------------------------------------
@@ -122,19 +101,19 @@ def _fall(f: dict[str, Any], fells: list[dict[str, Any]]) -> str:
     return f"{who}{doing}; {', '.join(x for x in (way, lay) if x) or '-'}; {end}"
 
 
-def _off(o: dict[str, Any], coming: bool = True) -> str:
+def _off(o: dict[str, Any]) -> str:
     axis = "roll" if o["roll_axis"] else "nose up"
     t = f"{o['move']} {(o['t_us'] - o['move_us']) / 1e6:+.2f} s" + (f" frame {o['frame']}" if o["frame"] >= 0 else "")
     if o["off_deg"]:
         t += f": {axis} {o['off_deg']:+.1f} deg off ({o['measured_deg']:.1f}, model {o['model_deg']:.1f})"
-    if o["ahead_deg"] and coming:
+    if o["ahead_deg"]:
         t += f", {o['ahead_deg']:+.1f} " + ("past the move's way" if o["rule"] == "LOSING" else "coming")
     if o["room_deg"]:
         t += f", {'band' if o['rule'] in ('LOSING', 'GET_UP_BAND') else 'room'} {o['room_deg']:.1f}"
     if o["grown_room_deg"]:
         t += f", {o['grown_deg']:+.1f} more while the board acted (allowed {o['grown_room_deg']:.1f})"
     if o["room_deg"]:
-        t += f": {o['share']:.0%}" + (f" of {o['rule']}" if o["rule"] else "")
+        t += f": {o['share']:.0%}" + (f" of {o['rule']}" if o["rule"] else "") + (" by today's watch" if o["todays"] else "")
     if o["lean_deg"]:
         t += f"; leaned {abs(o['lean_deg']):.1f} deg to his {'left' if o['lean_deg'] > 0 else 'right'} at most (not predicted)"
     if o["count"]:
@@ -176,6 +155,20 @@ def _cut(line: str) -> str:
     return line if len(line) <= WIDTH else line[:WIDTH - 3].rstrip() + "..."
 
 
+GROUP = {P.ServoGroup.FRONT_SHOULDER: "front shoulders", P.ServoGroup.HIND_SHOULDER: "hind shoulders",
+         P.ServoGroup.FRONT_KNEE: "front knees", P.ServoGroup.HIND_KNEE: "hind knees"}
+
+
+def _evidence(o: dict[str, Any], falls: bool = False) -> str:
+    """What a probe or a refusal rested on: what it asks, and the recorded plays that asked as much."""
+    if falls:
+        return f"fell in {o['limit_gave']} of its recorded plays, held in {o['limit_held']}"
+    if not o["limit_s"]:
+        return "he tips in the model with his weight off by what it may be"
+    return (f"{GROUP[P.ServoGroup(o['limit_group'])]} past {o['limit_kgcm']:.2f} kg cm for {o['limit_s']:.2f} s; as much "
+            f"held in {o['limit_held']} recorded plays, gave way in {o['limit_gave']}")
+
+
 def _refused(rs: list[dict[str, Any]]) -> list[tuple[int, str]]:
     """The same refusal many times as one row; the most often first."""
     by: dict[tuple[str, ...], list[dict[str, Any]]] = {}
@@ -185,6 +178,9 @@ def _refused(rs: list[dict[str, Any]]) -> list[tuple[int, str]]:
     for (key, what, how, reason), xs in sorted(by.items(), key=lambda kv: (-len(kv[1]), kv[1][0]["t_us"])):
         why = xs[0]["detail"]
         why = why[len(how):].lstrip(": ") if why.lower().startswith(how.lower()) else why
+        if xs[0]["limit"] != P.LimitSays.NONE:  # (else a check that rests on no recorded play)
+            why = P.MoveCheck(xs[0]["check"]).name.replace("_", " ").lower() + ": " + _evidence(
+                xs[0], xs[0]["check"] == P.MoveCheck.FALLS)
         text = f"{key} {what}".strip() + f": {how.lower()}" + ("" if reason in ("NONE", "OTHER") else f" ({reason.lower()})")
         if len(xs) > 1:
             text += f" x{len(xs)} (to {_s(xs[-1]['t_us'])})"
@@ -244,10 +240,8 @@ def text(c: dict[str, Any]) -> str:
     unwatched = "" if not blind else f"; {blind} plays unwatched, {c['plays_bare']} with no verdict"
     rows, clean = _health(c["health"])
     big = [o for o in c["surprises"] if o["share"] >= c["surprise_share"] or (not o["room_deg"] and abs(o["off_deg"]) >= c["near_deg"])]
-    obs = [(recording.NO_TIME, f"{o['file']}: " + "; ".join(
-        ([f"about {', '.join(o['plays'])} (in the recording)" if o["plays"] else "about a play the card does not list"] if o["at_s"] else [])
-        + ([f"speaks of a fall; the recording has {len(c['fells']) or 'no'} FELL"] if o["speaks_of_a_fall"] else [])
-        + ["read it: the card cannot tell what it says"])) for o in c["observations"]]
+    obs = [(recording.NO_TIME, f"{o['file']} (\"{o['play']}\"): the recording has {len(c['fells']) or 'no'} FELL; read it: "
+            "the card cannot tell what it says") for o in c["observations"]]
     held = f"; the watch held {c['held_plays']} plays back {c['holds']} times" if c["holds"] else ""
     ss = [
         sect("falls", [(f["t_us"], _fall(f, [x for x in c["fells"] if x["fall"] == i])) for i, f in enumerate(c["falls"])], c["events"], f"board events, {c['states']} states", least=6),
@@ -257,9 +251,11 @@ def text(c: dict[str, Any]) -> str:
         sect("refused", _refused(c["refused"]), c["presses"], f"key presses, {c['requests']} requests"),
         sect("overloads", [(o["move_us"], f"{o['move']}: {o['load_kgcm']:.2f} kg cm on the "
                             f"{_joint(o['joint'])} (a servo holds {c['hold_kgcm']:.2f}) "
-                            f"for {o['over_s']:.2f} s: played") for o in c["loads"]], c["plays"], "plays"),
+                            f"for {o['over_s']:.2f} s: {'a probe, ' if o['limit'] == P.LimitSays.PROBE else ''}{o['end']}") for o in c["loads"]],
+             c["plays"], "plays"),
+        sect("probes", [(o["move_us"], f"{o['move']}: {_evidence(o)}: {o['end']}") for o in c["probes"]], c["plays"], "plays"),
         _Section("data health", f"{len(rows)} of {len(c['health'])} counts are not zero", rows, 3),
-        sect("surprises", [(o["t_us"], _off(o, coming=False)) for o in big], c["plays"] + c["walks"], f"moves: {moves}", least=3),
+        sect("surprises", [(o["t_us"], _off(o)) for o in big], c["plays"] + c["walks"], f"moves: {moves}", least=3),
         sect("observations", obs, c["observation_files"], "files", least=3),
     ]
     if c["refused"]:
@@ -271,13 +267,13 @@ def text(c: dict[str, Any]) -> str:
             f", and {lying} x lying with no FELL from the board (set down by hand?)" if lying else "")
         ss[0].times = [sorted(x["t_us"] for x in c["fells"] if x["fall"] == i) or [f["t_us"]] for i, f in enumerate(c["falls"])]
     if big:
-        ss[6].count = f"{len(big)} of {len(c['surprises'])} moves over {c['surprise_share']:.0%} of the room; the least room left first"
+        ss[7].count = f"{len(big)} of {len(c['surprises'])} moves over {c['surprise_share']:.0%} of the room; the least room left first"
 
     def lay_out() -> list[str]:
         out = list(head)
         for s in ss:
             out += s.lines()
-            if s is ss[5]:
+            if s is ss[6]:
                 out += clean
         return out
 

@@ -34,6 +34,7 @@ std::string mode_name(uint8_t v) {
 
 constexpr int64_t kStartUs = 150000;  // a play's path is said at its start, this much before at most
 constexpr int64_t kNearUs = 1000000;  // a tick is 16 bits: a record names the reading of about its own time
+constexpr int64_t kBodyFromUs = KILO_LOOP_CARD_BODY_FROM_MS * 1000ll;
 
 template <class T>
 const T* of_tick(const std::vector<At<T>>& v, uint16_t tick, int64_t lo, int64_t hi) {
@@ -336,6 +337,68 @@ std::vector<Span> maintenance(const Recording& r, int64_t lo, int64_t hi) {
 std::vector<Play> plays(const Recording& r, int64_t lo, int64_t hi) {
   std::vector<Play> out = r.typed() ? plays_from_records(r, lo, hi) : plays_from_text(r, lo, hi);
   for (Play& p : out) p.get_up = p.trick == engine::kPopName || old_get_up(p.trick);
+  return out;
+}
+
+Turn turn_of(const Recording& r, const Run& walk) {
+  Turn out;
+  if (walk.begin_us == kNoTime) return out;
+  double offset = 0;
+  for (const auto& h : r.of<kilo_rec_walk_heading_t>(KILO_WALK_RECORD_WALK_HEADING)) {
+    if (h.v.run != walk.id) continue;
+    out.offset_known = h.v.offset_known;
+    if (out.offset_known) offset = h.v.gyro_offset / 1000.0;
+    break;
+  }
+  const int64_t end = walk.end_us != kNoTime ? walk.end_us : r.last_us();
+  int64_t before = kNoTime;
+  for (const auto& t : r.of<kilo_telemetry_t>(KILO_WALK_RECORD_RX, KILO_MSG_TELEMETRY)) {
+    if (t.t_us < walk.begin_us || t.t_us > end) continue;
+    if (before != kNoTime) out.deg += (t.v.rate_yaw / 16.0 - offset) * (double)(t.t_us - before) / 1e6;
+    before = t.t_us;
+  }
+  return out;
+}
+
+std::vector<BodyMove> body_moves(const Recording& r) {
+  struct Span {
+    int64_t from, to;
+  };
+  std::vector<Span> busy;
+  for (const Play& p : plays(r)) {
+    if (p.play_us == kNoTime) continue;
+    const int64_t end = p.end_us != kNoTime ? p.end_us : p.play_us;
+    busy.push_back({p.play_us - kBodyFromUs, end - KILO_LOOP_CARD_BODY_PLAY_MS * 1000ll});
+  }
+  for (const Run& w : runs(r)) {
+    if (w.kind != KILO_RUN_KIND_WALK || w.begin_us == kNoTime) continue;
+    const int64_t end = w.end_us != kNoTime ? w.end_us : w.begin_us;
+    busy.push_back({w.begin_us - kBodyFromUs, end + KILO_LOOP_CARD_BODY_WALK_MS * 1000ll});
+  }
+  const auto tel = r.of<kilo_telemetry_t>(KILO_WALK_RECORD_RX, KILO_MSG_TELEMETRY);
+  std::vector<BodyMove> out;
+  int asked = -1;
+  int64_t asked_us = kNoTime;
+  for (const auto& p : r.of<kilo_set_posture_t>(KILO_WALK_RECORD_TX, KILO_MSG_SET_POSTURE)) {
+    if (std::any_of(busy.begin(), busy.end(), [&](const Span& b) { return p.t_us >= b.from && p.t_us <= b.to; })) continue;
+    const bool again = asked == p.v.posture && p.t_us - asked_us < KILO_LOOP_CARD_BODY_AGAIN_MS * 1000ll;
+    asked = p.v.posture, asked_us = p.t_us;
+    if (again) continue;
+    BodyMove m{p.t_us, p.t_us + KILO_LOOP_CARD_BODY_MS * 1000ll, p.v.posture, p.v.transition_ticks, {}, {}};
+    for (const Span& b : busy)
+      if (b.from > p.t_us) m.until_us = std::min(m.until_us, b.from);
+    const kilo_telemetry_t *first = nullptr, *last = nullptr;
+    for (const auto& t : tel) {
+      if (t.t_us < p.t_us - kBodyFromUs || t.t_us > m.until_us) continue;
+      if (first == nullptr) first = &t.v;
+      last = &t.v;
+    }
+    if (first == nullptr) continue;
+    m.from[watch::kRoll] = first->roll, m.from[watch::kPitch] = first->pitch;
+    m.to[watch::kRoll] = last->roll, m.to[watch::kPitch] = last->pitch;
+    const int moved = std::max(abs(m.to[0] - m.from[0]), abs(m.to[1] - m.from[1]));
+    if (moved >= KILO_LOOP_CARD_BODY_DEG * 16) out.push_back(m);
+  }
   return out;
 }
 

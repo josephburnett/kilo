@@ -1,11 +1,11 @@
 """kilo.logs.learn: what every recording can still teach the model, on small made-up recordings: a play's
 servo load, servo and margin from the mind's watch MARK and its outcome; the strength fit and its refusal
 when the plays are too few; the margin's separation or overlap; the rested voltage against the time in each
-state; the board's correction per held pose; a trot's diagonals and their tip against the model's pendulum;
-the fixtures' plays and their place beside the recordings'."""
+state; the board's correction per held pose; a trot's diagonals and their tip against the model's pendulum."""
 
 from __future__ import annotations
 
+import dataclasses
 import re
 
 import pytest
@@ -66,8 +66,7 @@ def test_a_play_s_load_servo_and_margin_from_the_watch_mark():
     assert r.load_kgcm == 1.45 and r.load_joint == "rb shoulder" and r.over_s == 2.63 and r.margin_mm == 5.6
     assert r.outcome == "off balance" and r.why.startswith("off the path in tall")
     assert r.numbers_from == "the mind's watch" and r.worst_deg == pytest.approx(3.1, abs=1 / 16)
-    # it rose above the model's nose up: the legs carried him at least as far as asked
-    assert learn.held_or_sagged(r) == "held"
+    assert learn.legs(r) == "-" and learn.legs(h) == "held"  # stopped, and not for a rise that did not come
     assert h.outcome == "held" and h.load_joint == "lf shoulder" and h.margin_mm == 9.2
 
 
@@ -76,26 +75,28 @@ def _fact(load: float, mv: int, outcome: str, why: str = "", margin: float | Non
                           margin_mm=margin)
 
 
+def _gave(load: float, mv: int, t: int = 0):
+    return dataclasses.replace(_fact(load, mv, "off balance", t=t), rule="NOT_UP", rule_s=3.7)
+
+
 def test_what_a_play_says_of_strength():
-    assert learn.held_or_sagged(_fact(1.4, 7900, "off balance", "off the path in rise2: 11.8, the model 24.0")) == "sagged"
-    assert learn.held_or_sagged(_fact(1.4, 7900, "off balance", "its guard 'up': nose up short of its window")) == "sagged"
-    assert learn.held_or_sagged(_fact(1.4, 7900, "off balance", "roll -12.6 deg past 9.0")) == "-"
-    assert learn.held_or_sagged(_fact(1.4, 7900, "stopped")) == "-"
-    f = _fact(1.0, 7900, "off balance")
-    f.worst_nose_up, f.worst_roll = -9.0, 2.0
-    assert learn.held_or_sagged(f) == "sagged"
-    f.worst_nose_up = 9.0
-    assert learn.held_or_sagged(f) == "-"
+    """The watch's rule for a rise that did not come is the one definition of a leg that gave way."""
+    assert learn.legs(_gave(1.4, 7900)) == "gave way"
+    assert learn.legs(dataclasses.replace(_gave(1.4, 7900), outcome="fell")) == "gave way"
+    assert learn.legs(_fact(1.4, 7900, "held")) == "held"
+    for rule in ("", "LOSING", "ROOM"):
+        assert learn.legs(dataclasses.replace(_fact(1.4, 7900, "off balance"), rule=rule)) == "-"
+    assert learn.legs(_fact(1.4, 7900, "stopped")) == "-"
 
 
 def test_strength_too_few_then_a_fit():
-    few = [_fact(1.2, 7800, "held"), _fact(1.4, 7600, "off balance", "nose up short of its window")]
+    few = [_fact(1.2, 7800, "held"), _gave(1.4, 7600)]
     st = learn.strength(few, 0.9)
     assert st["fit"] is None and "too few to fit" in st["why"]
     assert st["bounds"] == {"held_most_kgcm": 1.2, "gave_least_kgcm": 1.4}
-    # enough of each, but every play that held carried less than every one that sagged: the bracket, no fit
+    # enough of each, but every play that held carried less than every one that gave way: the bracket, no fit
     parted = [_fact(0.7 + 0.08 * i, 7300 + 100 * i, "held", t=i) for i in range(5)] + \
-        [_fact(1.43, 7800 + 30 * i, "off balance", "nose up short of its window", t=10 + i) for i in range(5)]
+        [_gave(1.43, 7800 + 30 * i, 10 + i) for i in range(5)]
     st = learn.strength(parted, 0.9)
     assert st["fit"] == {"separates": True} and st["bounds"] == {"held_most_kgcm": 1.02, "gave_least_kgcm": 1.43}
     # gives way past 1.0 kg cm at 7400 mV, 0.5 kg cm more per volt; the plays straddle it
@@ -105,8 +106,8 @@ def test_strength_too_few_then_a_fit():
         for d in (-0.3, -0.15, -0.05, 0.05, 0.15, 0.3):
             t += 1
             gave = d > 0 if abs(d) > 0.1 else d < 0  # a little overlap: a finite fit
-            plays.append(_fact(round(edge + d, 3), mv, "off balance" if gave else "held",
-                               "nose up short of its window" if gave else "", t=t))
+            load = round(edge + d, 3)
+            plays.append(_gave(load, mv, t) if gave else _fact(load, mv, "held", t=t))
     st = learn.strength(plays, 0.9)
     f = st["fit"]
     assert f is not None and not f["separates"]
@@ -243,32 +244,6 @@ def test_a_stretch_held_in_several_files_counts_once():
     other_boot = hold("STAND", 100, 6.0, 150, boot=8)
     kept = learn.once_each([run, later, whole, other_boot, whole])
     assert kept == [whole, later, other_boot]
-
-
-def test_a_recording_s_play_replaces_the_fixture_s():
-    fx = learn.PlayFact("rear_up", 21, 47 * S, 47.0, "?", "off balance", margin_mm=1.4, load_kgcm=1.4)
-    rec = learn.PlayFact("rear_up", 21, 47_300_000, 47.3, "STOPPED", "off balance")
-    assert learn.merge_fixtures([rec], [fx]) == [fx]  # the recording has no numbers: the fixture's
-    rec.margin_mm = 1.6
-    assert learn.merge_fixtures([rec], [fx]) == [rec]
-    other = learn.PlayFact("rear_up", 22, 47 * S, 47.0, "?", "fell")
-    assert len(learn.merge_fixtures([other], [fx])) == 2
-
-
-def test_the_fixtures_plays_have_the_predictor_s_numbers():
-    plays, bad = learn.fixture_plays()
-    assert not bad
-    boots = {p.boot for p in plays}
-    assert {2, 20, 21, 22, 25} <= boots
-    assert all(p.margin_mm is not None and p.load_kgcm is not None for p in plays)
-    b21 = [p for p in plays if p.boot == 21 and p.move == "rear_up"]
-    assert len(b21) == 4 and all(p.rested_mv for p in b21)
-    assert sum(learn.held_or_sagged(p) == "sagged" for p in b21) == 3
-    # a fixture says when its play was: the card recording's own play (with its numbers) takes its place
-    # instead of counting twice
-    fx = next(p for p in b21 if p.t_us >= 0)
-    rec = learn.PlayFact("rear_up", 21, fx.t_us, fx.uptime_s, "STOPPED", "off balance", margin_mm=2.1)
-    assert learn.merge_fixtures([rec], [fx]) == [rec]
 
 
 def _trot(n: int = 120, speed: float = 144.0, land: float = 13.0, amp: float = 2.0,

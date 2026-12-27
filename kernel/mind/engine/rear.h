@@ -86,6 +86,9 @@ namespace engine {
 // stand stays that far under the reflex, and he must pitch back kRearBackMarginDeg before going over the tail
 // tip (stand_ok). On Kilo the stand stood 4 deg under the model's (the legs' give) and the rise passed it by
 // under 1 deg (the stand's three recorded plays).
+constexpr char kRearName[] = "rear_up";
+constexpr char kRearDown[] = "lower";    // the first frame of its way down
+constexpr uint8_t kRearWatchFrom = 1;    // watched from the crouch on
 constexpr real kRearBackMarginDeg = 10, kRearFallRoomDeg = 5;
 inline real rear_pitch_cap(const BodyModel& m) {
   return (real)m.fall.tripod_pitch_deg - kRearBackMarginDeg - kRearFallRoomDeg;

@@ -28,6 +28,13 @@ struct kr_run {
   int64_t begin_us, end_us;
 };
 
+// A posture that moved him outside every play and walk (record/plays.h BodyMove), in degrees.
+struct kr_body_move {
+  int64_t t_us, until_us;
+  int32_t posture, transition_ticks;
+  double from_nose_up, from_roll, to_nose_up, to_roll;
+};
+
 // A play (record/plays.h Play): -1 (margin_mm: -3276.8) where a number is not said, and its verdict in degrees,
 // kg cm, s and mm.
 struct kr_play {
@@ -81,10 +88,11 @@ struct kr_tally_frame {
 
 // A play's keys put to today's predictor (asked.cpp): the posture he starts from (KILO_POSTURE_*), the board's tick its
 // clock counts from, its frames, whether the model says it tips him, the least margin, and the most a leg servo carries.
-// own: the attitudes are the recording's own model's; named: its landing's frames are known (a rear-up without its
-// frames' names: none is taken for the way down). get_up, or no keys: nothing is asked.
+// own: the attitudes are the recording's own model's; named: the recording says the trick's frames, so its way down is
+// known (else the frames are the keys' poses, and none is taken for the way down); own_checks: the corners' verdict
+// (tips) is not the mind's. No keys: nothing is asked; a get_up: the predictor is not, what it expected of itself is taken.
 struct kr_asked {
-  int32_t keys, get_up, start, base_tick, n, own, named, tips;
+  int32_t keys, get_up, start, base_tick, n, own, named, own_checks, tips;
   double margin_mm;
   int32_t margin_frame, load_joint;
   double load_kgcm, over_s;
@@ -145,7 +153,7 @@ struct kr_off {
   int64_t move_us, t_us;
   int32_t frame, roll_axis;
   double off_deg, ahead_deg, room_deg, share, measured_deg, model_deg;
-  int32_t board_takes, walk, count;
+  int32_t board_takes, walk, count, todays;  // todays: the mind that made the recording had no such rule
   double grown_deg, grown_room_deg;
   double worst_deg;
   double lean_deg;  // a walk's largest roll, which the watch's model of a walk does not predict
@@ -158,6 +166,9 @@ struct kr_off {
 struct kr_refused {
   int64_t t_us;
   char key[12], what[48], how[16], reason[20], detail[160];
+  // when a check on the model refused the move (enum move_check, else 0): the evidence it rested on, as kr_load's
+  int32_t check, limit, limit_group, limit_held, limit_gave;
+  double limit_kgcm, limit_s;
 };
 
 struct kr_load {
@@ -205,11 +216,12 @@ int kr_stream(const void* r, const char* name, int64_t* t_us, double* v, int cap
 // a key's MARK does not write. How many spans.
 int kr_mark(const char* text, int n, kr_span* o, int cap);
 int kr_runs(const void* r, int64_t lo, int64_t hi, kr_run* o, int cap);
+double kr_turned(const void* r, uint32_t walk, int* offset_known);  // record/plays.h turn_of, of the run of that id
+int kr_body_moves(const void* r, kr_body_move* o, int cap);
 // EVENT JOINT_TRAVEL's arg: the joint, and what the servo's travel cut off it (deg, asked less reached).
 double kr_joint_travel(int arg, int* joint);
 int kr_is_old_frame(int msg, int len);  // record/reader.h is_old_frame
 int64_t kr_start_by_log(const void* r, const void* log);  // record/old_text.h
-int kr_guard_sagged(const char* why);  // record/old_text.h
 // Light sleep's and maintenance's spans (record/plays.h) as kr_run's: begin_us the start, end_us the end (kNoTime: not
 // in the stretch).
 int kr_sleeps(const void* r, int64_t lo, int64_t hi, kr_run* o, int cap);
@@ -220,6 +232,7 @@ int kr_plays(const void* r, int64_t lo, int64_t hi, kr_play* o, int cap);
 // (8), length (4) and payload. own: with the attitudes of the recording's own model where it has them, else today's.
 // Freed by kr_free; null: nothing to compare (o says what there is).
 uint8_t* kr_ask(const void* r, int64_t play_us, int own, kr_asked* o, kr_asked_frame* frames, int cap, uint32_t* n);
+int kr_own_checks(const char* name);  // engine/maker.h checks_of: by its own (the rear-up, the get-up)
 int kr_nearest_posture(double nose_up, double roll);  // the posture whose attitude by the model is nearest
 int kr_watch(const void* r, int64_t lo, int64_t hi, kr_watched* o, int cap);
 int kr_tally(const kr_watched* w, int n, kr_tally_t* o, kr_tally_frame* frames, int cap);  // how many frames

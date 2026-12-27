@@ -287,21 +287,6 @@ std::vector<PathFrame> paths(const Recording& r, int64_t lo, int64_t hi) {
 
 bool old_get_up(string_view trick) { return has(trick, "righting"); }
 
-int guard_sagged(string_view why) {
-  if (has(why, "short of")) return 1;
-  size_t at = why.find("off the path in ");
-  if (at == kNone) return -1;
-  const string s(why.substr(at));
-  const char* colon = strstr(s.c_str(), ": ");
-  if (colon == nullptr) return -1;
-  float nose, model;
-  if (sscanf(colon, ": nose up %f deg, the model %f", &nose, &model) != 2 &&
-      sscanf(colon, ": nose up %f, the model %f", &nose, &model) != 2 &&
-      sscanf(colon, ": %f deg, the model %f", &nose, &model) != 2 && sscanf(colon, ": %f, the model %f", &nose, &model) != 2)
-    return -1;
-  return nose < model;
-}
-
 int64_t start_by_log(const Recording& r, const Recording& log) {
   struct Seen {
     int in_record = 0, in_log = 0;

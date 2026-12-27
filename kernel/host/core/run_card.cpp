@@ -8,9 +8,10 @@
 //             turned) belongs to the same fall, which lasts until he is upright (intent::upright) by the mind's own
 //             account (POSTURE, STATE), or by the state estimate run over the recording where it has none. And
 //             the mind's "down" with no FELL.
-//   loads     plays whose servo load, as the model gives it, is past what the planners keep a held pose under, and
-//             every probe (limits/limits.h): what the recorded plays said of it, and how it ended. A move refused
-//             for what they say is under refused, with why.
+//   loads     plays whose servo load, as the model gives it, is past what the planners keep a held pose under.
+//   probes    plays a step past what he has been shown to do (limits/limits.h): what the recorded plays said of it,
+//             and how it ended.
+//   refused   what was asked and did not become; a move the model's check refused, with the evidence of its VERDICT.
 //   stopped   plays the watch stopped (at the reading it stopped them on, by which rule), how far off he was on
 //             the way down, and walks that ended against the plan.
 //   near      moves that finished but came close to one of the watch's rules (watch/stages.h): the share of what the
@@ -21,9 +22,9 @@
 //             A walk: when he tipped far enough that a swinging leg was landed at once (PLANNER catches).
 //   maintenance  when nothing might move him. The battery's readings then are the charger's as much as the pack's,
 //             and no picture is recorded: neither counts here.
-//   surprise  the largest measured less modelled of each move, as a share of the same room (a walk: of the tilt
-//             that lands a leg at once), so that a small error in a narrow stand outranks a large one in a wide
-//             one. What the board takes back by itself comes after what it does not.
+//   surprise  the largest measured less modelled of each move, by the same share (a walk: of the tilt that lands a
+//             leg at once), so that a small error in a narrow stand outranks a large one in a wide one. What the
+//             board takes back by itself comes after what it does not.
 #include <math.h>
 #include <stdio.h>
 #include <string.h>
@@ -56,7 +57,7 @@ struct Card {
   std::vector<kr_fall> falls;
   std::vector<kr_off> stops, near, surprises;
   std::vector<kr_refused> refused;
-  std::vector<kr_load> loads;
+  std::vector<kr_load> loads, probes;
   std::vector<kr_health> health;
   std::vector<kr_run> maintenance;
 };
@@ -316,9 +317,8 @@ class Maker {
     uint8_t rule;  // enum watch_rule
     bool roll, takes;
     double off, ahead, room, model;  // room 0: the recording has none
-    double share;                    // of what the rule allows
+    double share;                    // of what the rule allows: of the room, by the error seen or coming, the larger
     double grown = 0, least = 0;     // LOSING: how much farther off he got, how much is allowed
-    double seen() const { return room > 0 ? fabs(off) / room : 0; }  // of the room, by the error alone
   };
 
   static bool on_the_way_down(const Watched& w) { return w.move == KILO_WATCH_MOVE_LANDING || w.move == KILO_WATCH_MOVE_WAY_BACK; }
@@ -375,7 +375,7 @@ class Maker {
                w.room[a] * kA16, up * w.expected[a] * kA16, 0};
         if (w.watched && l.room > 0) {
           l.rule = w.own_band ? KILO_WATCH_RULE_GET_UP_BAND : KILO_WATCH_RULE_ROOM;
-          l.share = w.own_band ? l.seen() : l.takes ? 0 : std::max(fabs(l.off), fabs(l.ahead)) / l.room;
+          l.share = (w.own_band ? fabs(l.off) : std::max(fabs(l.off), fabs(l.ahead))) / l.room;
         } else {
           l.room = 0;
         }
@@ -406,6 +406,7 @@ class Maker {
     o.board_takes = l->takes;
     if (l->rule != KILO_WATCH_RULE_NONE) say(o.rule, kilo_watch_rule_name(l->rule));
     o.grown_deg = l->grown, o.grown_room_deg = l->least;
+    o.todays = l->rule == KILO_WATCH_RULE_LOSING && l->w->action < 0;  // (LOSING came with JUDGED)
     return o;
   }
 
@@ -428,20 +429,28 @@ class Maker {
     return o;
   }
 
+  // What the recorded plays said of a move, as its verdict has it.
+  template <class Verdict, class Row>
+  static void evidence(const Verdict& of, Row* o) {
+    o->limit = of.limit, o->limit_group = of.limit_group, o->limit_held = of.limit_held, o->limit_gave = of.limit_gave;
+    o->limit_kgcm = of.limit_level / 100.0, o->limit_s = of.limit_asks / 100.0;
+  }
+
   void moves() {
     for (const Play& p : plays_) {
       const double worst = p.has_verdict && p.verdict.has_worst ? abs(p.verdict.worst) * kA16 : 0;
       const auto& of = p.verdict;
-      if (p.has_verdict && !of.refused && ((of.loaded && of.load / 100.0 > c_.head.hold_kgcm) || of.limit == KILO_LIMIT_SAYS_PROBE)) {
+      const bool over = of.loaded && of.load / 100.0 > c_.head.hold_kgcm, probe = of.limit == KILO_LIMIT_SAYS_PROBE;
+      if (p.has_verdict && !of.refused && (over || probe)) {
         kr_load l{};
         say(l.move, p.trick);
         l.move_us = at(p.play_us);
         l.load_kgcm = of.load / 100.0, l.over_s = of.over / 100.0;
         l.joint = of.load_joint, l.frame = of.load_frame;
-        l.limit = of.limit, l.limit_group = of.limit_group, l.limit_held = of.limit_held, l.limit_gave = of.limit_gave;
-        l.limit_kgcm = of.limit_level / 100.0, l.limit_s = of.limit_asks / 100.0;
+        evidence(of, &l);
         say(l.end, p.reason);
-        c_.loads.push_back(l);
+        if (over) c_.loads.push_back(l);
+        if (probe) c_.probes.push_back(l);
       }
       if (p.verdict.adapted > 0) c_.head.held_plays++, c_.head.holds += p.verdict.adapted;
       const std::vector<Look> ls = looks(p);
@@ -451,11 +460,11 @@ class Maker {
       // the largest surprise: what the board cannot take back before what it can; where nothing judged it, the largest
       const Look *big = nullptr, *close = nullptr, *past = nullptr;
       const auto more = [&](const Look& a, const Look& b) {
-        return a.takes != b.takes ? !a.takes : judged ? a.seen() > b.seen() : fabs(a.off) > fabs(b.off);
+        return a.takes != b.takes ? !a.takes : judged ? a.share > b.share : fabs(a.off) > fabs(b.off);
       };
       for (const Look& l : ls) {
         if (l.rule != KILO_WATCH_RULE_LOSING && (l.rule != KILO_WATCH_RULE_NONE || !judged) && (big == nullptr || more(l, *big))) big = &l;
-        if (l.rule != KILO_WATCH_RULE_NONE && (close == nullptr || l.share > close->share)) close = &l;
+        if (l.rule != KILO_WATCH_RULE_NONE && !l.takes && (close == nullptr || l.share > close->share)) close = &l;
         if (l.w->t_us > p.watch_stop_us || l.rule == KILO_WATCH_RULE_NONE) continue;
         if (l.w->action < 0 ? l.rule != KILO_WATCH_RULE_LOSING && !l.takes && l.w->past && l.share > 1  // (a recording that does not say which)
                             : l.w->action == KILO_WATCH_ACTION_STOP && l.rule == l.w->rule && l.roll == (l.w->axis == watch::kRoll))
@@ -465,7 +474,6 @@ class Maker {
       v.worst_deg = worst;
       if (big != nullptr) {
         kr_off o = row(p.trick, p.play_us, big);
-        o.share = big->seen();
         o.worst_deg = worst;
         c_.surprises.push_back(o);
       } else if (worst > 0) {
@@ -489,7 +497,7 @@ class Maker {
       if (close != nullptr && close->share >= c_.head.near_share) {
         kr_off o = row(p.trick, p.play_us, close);
         o.worst_deg = worst;
-        for (const Look& l : ls) o.count += l.rule == close->rule && l.share >= c_.head.near_share;
+        for (const Look& l : ls) o.count += l.rule == close->rule && !l.takes && l.share >= c_.head.near_share;
         c_.near.push_back(o);
       } else if (!judged && worst >= c_.head.near_deg) {
         c_.near.push_back(v);
@@ -554,6 +562,15 @@ class Maker {
     say(x.how, how);
     say(x.reason, reason);
     say(x.detail, detail);
+    // the verdict of the move it is about: the nearest one refused at that moment
+    int64_t nearest = kSameUs;
+    for (const std::vector<Play>* list : {&not_played_, &plays_})
+      for (const Play& p : *list)
+        if (p.has_verdict && p.verdict.refused_by != KILO_MOVE_CHECK_NONE && llabs(p.begin_us - t) <= nearest) {
+          nearest = llabs(p.begin_us - t);
+          x.check = p.verdict.refused_by;
+          evidence(p.verdict, &x);
+        }
     c_.refused.push_back(x);
   }
 
@@ -795,6 +812,7 @@ const void* kr_card_list(const void* h, const char* name, int* n) {
          : s == "kr_surprise" ? list(c.surprises, n)
          : s == "kr_refused"  ? list(c.refused, n)
          : s == "kr_load"     ? list(c.loads, n)
+         : s == "kr_probe"    ? list(c.probes, n)
          : s == "kr_health"   ? list(c.health, n)
          : s == "kr_maintenance" ? list(c.maintenance, n)
                               : nullptr;

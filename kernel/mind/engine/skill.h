@@ -62,6 +62,8 @@
 namespace kilo {
 namespace engine {
 
+bool is_row(const char* frame_name);  // a frame of a skill is one of the original's rows ("r0", "r1", ...)
+
 // One of the original's skills.
 struct SkillInfo {
   const char* name;    // Kilo's name ("push_up"): the key table's, the laptop's, the log's

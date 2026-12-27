@@ -74,6 +74,8 @@ const char* say(const Watch& w, char* buf, uint32_t cap) {
                       deg(a, r.off[j.axis]), deg(b, r.rate[j.axis]));
   if (j.rule == KILO_WATCH_RULE_LOSING)
     format(buf + n, cap - n, "%s farther in the time the board's correction takes", deg(c, r.grown[j.axis]));
+  else if (j.rule == KILO_WATCH_RULE_NOT_UP)
+    format(buf + n, cap - n, "he did not rise off his front feet");
   else if (j.rule == KILO_WATCH_RULE_GET_UP_BAND)
     format(buf + n, cap - n, "past the get-up's band %s", deg(d, j.room[j.axis]));
   else

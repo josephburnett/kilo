@@ -343,6 +343,8 @@ bool Skills::screen_all(const BodyModel& m, uint32_t steps) {
   return true;
 }
 
+bool is_row(const char* s) { return s[0] == 'r' && s[1] >= '0' && s[1] <= '9'; }
+
 PlanState Skills::fail(const char* why) {
   why_ = why;
   return state_ = PlanState::Failed;
