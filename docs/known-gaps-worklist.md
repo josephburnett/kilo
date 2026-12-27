@@ -362,8 +362,8 @@ Where the code is not yet one path, one model and one stream.
       not only ask, tabulate and draw. The trick recordings' reader
       (`logs/trickrec.py`) repeats the kernel's player, and
       `walkrec.write_container` writes a recording cut from another as the
-      kernel's recorder does. The fits and estimators are Python alone (`logs/learn.py`,
-      `logs/walks.py`, `logs/wall.py`, `logs/battery.py`,
+      kernel's recorder does. The fits and estimators are Python alone
+      (`logs/learn.py`, `logs/walks.py`, `logs/wall.py`, `logs/battery.py`,
       `logs/lowpack.py`, `measure/score.py`, `measure/calib.py`,
       `measure/hold.py`, `scale.py`), and so are the readings of a move
       (`tricks/model.py`, `tricks/righting.py`, `logs/watch.py`,
@@ -760,8 +760,8 @@ Where the code is not yet one path, one model and one stream.
 101. **Most of the model's numbers reach the mind's code as constants.**
     - Gap: the stages (what he is, his battery, sight) are handed the
       model's numbers, and the watch and the behaviour. The rest of the
-      mind reads them as constants: the walk, the heading, the feed, the guard, the righting, the
-      percepts, the gait, the head and the idle layer ([loops.alive]). `planner/model.h
+      mind reads them as constants: the walk, the heading, the feed, the
+      guard, the righting, the percepts, the gait, the head and the idle layer ([loops.alive]). `planner/model.h
       BodyModel` copies part of `[model]` by hand beside the generated
       struct that has all of it (`kilo_model.h` `Numbers`).
     - Why: the laptop cannot run the mind's code over a recording with

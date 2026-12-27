@@ -75,8 +75,8 @@ the loop.
 **Real time.** This runs on a small computer beside a control loop that must
 not be delayed. A stage run by the mechanism below has a time budget and
 records how long it took; that timing is a stream. A stage that overruns
-skips and says so. The control loop's core is never borrowed. Nothing is copied or allocated while
-running: buffers are fixed, a stage reads its input in place and writes its
+skips and says so. The control loop's core is never borrowed. Nothing is
+copied or allocated while running: buffers are fixed, a stage reads its input in place and writes its
 output once. The graph of streams and stages is fixed when the program is
 built: names are for people, and in the program a stream is a fixed slot and
 a stage a direct call, generated from one table. Each stream has a stated
