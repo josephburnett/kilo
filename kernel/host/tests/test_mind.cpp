@@ -276,6 +276,14 @@ bool laptop_side(KeyRig& r) {
   return true;
 }
 
+// Maintenance switched on as the laptop does (net/host_server.h).
+kilo_host_maintenance_status_t maintain(KeyRig& r, uint8_t mode) {
+  kilo_host_maintenance_status_t st = {};
+  const char* why = r.mind.maintenance(mode, &st);
+  CHECKF(why == nullptr, "maintenance %u: %s", mode, why);
+  return st;
+}
+
 // Standing, then over onto his right side (the board's fall reflex): the state estimate has him there.
 bool on_his_side(KeyRig& r) {
   if (!stand_up(r)) return false;
@@ -359,6 +367,12 @@ const Mode kModes[] = {
     {"a laptop holds the body", KILO_ACTIVITY_LAPTOP, laptop_side<KILO_ACTIVITY_LAPTOP>},
     {"a body flash", KILO_ACTIVITY_FLASH, laptop_side<KILO_ACTIVITY_FLASH>},
     {"a kernel update", KILO_ACTIVITY_UPDATE, laptop_side<KILO_ACTIVITY_UPDATE>},
+    {"maintenance", KILO_ACTIVITY_MAINTENANCE,
+     [](KeyRig& r) {
+       if (!stand_up(r)) return false;
+       maintain(r, 1);
+       return r.until([](KeyRig& k) { return k.mind.kilo().now.owner.limp(); }, 30000);
+     }},
     {"a posture move playing", KILO_ACTIVITY_POSTURE_MOVE,
      [](KeyRig& r) {
        if (!stand_up(r)) return false;
@@ -424,6 +438,7 @@ constexpr Gates kGates[] = {
     /* STREAM        */ {false, false, false, false},
     /* POSTURE_CHECK */ {true, false, false, true},
     /* FROZEN        */ {false, false, false, false},
+    /* MAINTENANCE   */ {false, false, false, false},
 };
 constexpr int kHolders = sizeof kGates / sizeof kGates[0];
 
@@ -502,7 +517,9 @@ void test_every_key_in_every_mode(const Mode& m, int k) {
   CHECKF(out != nullptr, "%s, %s: no outcome recorded", m.name, key.grid);
   if (out == nullptr) return;
   const bool signalled = refusals() > signals;
-  const bool no_action = key.kind == remote::Kind::Ignore;
+  const bool serviced = m.holder == KILO_ACTIVITY_MAINTENANCE;  // only A7 acts then
+  const bool no_action = key.kind == remote::Kind::Ignore && !serviced;
+  const bool c7_stops = m.holder == KILO_ACTIVITY_LAPTOP && key.kind == remote::Kind::Freeze;  // whoever has him
   const bool refusal = out->outcome == KILO_KEY_OUTCOME_REFUSED || signalled;
   // out of the calibration pose no pose of ours is sent before a posture has led him out (the board refuses it)
   if (std::strcmp(m.name, "the calibration pose") == 0)
@@ -513,7 +530,13 @@ void test_every_key_in_every_mode(const Mode& m, int k) {
     CHECKF(q.what == KILO_REQUEST_WHAT_RELEASE ? q.accepted == 1 : q.accepted == 1 || q.reason != KILO_KEY_REASON_NONE,
            "%s, %s: request %u of %u: accepted %u reason %u", m.name, key.grid, q.what, q.asker, q.accepted, q.reason);
   }
-  if (owner.laptop() && !no_action)
+  if (serviced) {
+    const bool a7 = std::strcmp(key.grid, "A7") == 0;
+    CHECKF(refusal == !a7 && out->reason == (a7 ? KILO_KEY_REASON_NONE : KILO_KEY_REASON_MAINTENANCE) &&
+               owner.holder() == KILO_ACTIVITY_MAINTENANCE,
+           "%s, %s: outcome %u reason %u", m.name, key.grid, out->outcome, out->reason);
+  }
+  if (owner.laptop() && !no_action && !c7_stops)
     CHECKF(out->reason == (m.holder == KILO_ACTIVITY_LAPTOP ? KILO_KEY_REASON_LAPTOP : KILO_KEY_REASON_HELD),
            "%s, %s: reason %u", m.name, key.grid, out->reason);
   CHECKF(out->outcome != KILO_KEY_OUTCOME_IGNORED, "%s, %s: silent", m.name, key.grid);
@@ -525,7 +548,7 @@ void test_every_key_in_every_mode(const Mode& m, int k) {
     CHECKF(signalled, "%s, %s: refused without the refused signal: reason %u", m.name, key.grid, out->reason);
     CHECKF(out->reason != KILO_KEY_REASON_NONE, "%s, %s: refused without a reason", m.name, key.grid);
   } else {
-    CHECKF(!owner.laptop(), "%s, %s: it acted while the laptop's side has the body", m.name, key.grid);
+    CHECKF(!owner.laptop() || c7_stops, "%s, %s: it acted while the laptop's side has the body", m.name, key.grid);
     __atomic_fetch_add(&g_keys->acted, 1, __ATOMIC_SEQ_CST);
     if (key.kind == remote::Kind::Trick)
       CHECKF(same_trick || (out->outcome == KILO_KEY_OUTCOME_DONE && r.mind.player().busy() &&
@@ -617,6 +640,128 @@ void test_the_laptops_posture_after_its_take() {
   CHECK(r.until([](KeyRig& k) { return k.mind.intent().active(); }, 100));
   CHECK(r.until([](KeyRig& k) { return !k.mind.intent().active(); }, 15000));
   CHECKF(r.mind.kilo().now.asked.now().posture == KILO_POSTURE_SIT, "asked %u", r.mind.kilo().now.asked.now().posture);
+}
+
+// A laptop that takes him while he walks by a key: the walk is stopped by its quick stop, and the recording says that
+// it gave way (RELEASE, REPLACED). C7 stops what the laptop has him do; the laptop still holds him.
+void test_a_laptop_stops_a_keys_walk() {
+  MindConfig cfg = MindRig::remote_cfg();
+  cfg.seed = 7;
+  KeyRig r(cfg);
+  CHECK(stand_up(r));
+  r.press(0xB0);  // C4
+  CHECK(r.until([](KeyRig& k) { return k.mind.walker().stats().sent > 0 && !k.mind.remote().busy(); }, 6000));
+  r.run_ms(1500);
+  const size_t from = r.recs().asks.size();
+  r.mind.requests().mode(KILO_ACTIVITY_LAPTOP, true);
+  CHECK(r.until([](KeyRig& k) { return !k.mind.walker().active(); }, 4000));
+  const Records recs = r.recs();
+  bool gave_way = false;
+  for (size_t i = from; i < recs.asks.size(); i++)
+    gave_way = gave_way || (recs.asks[i].r.what == KILO_REQUEST_WHAT_RELEASE && recs.asks[i].r.reason == KILO_KEY_REASON_REPLACED);
+  CHECK(gave_way);
+
+  CHECK(r.mind.requests().posture(request::Asker::Laptop, "sit", -1, "laptop").accepted);
+  CHECK(r.until([](KeyRig& k) { return k.mind.player().playing(); }, 4000));
+  r.press(0xE2);  // C7
+  r.run_ms(200);
+  CHECK(!r.mind.intent().active() && r.mind.kilo().now.owner.frozen() && r.mind.kilo().now.owner.laptop());
+}
+
+// The guard's lean back over one of the sitting moves: that is stopped, and he leans back once it has ended.
+void test_the_lean_back_waits() {
+  MindConfig cfg = MindRig::remote_cfg();
+  cfg.seed = 7;
+  KeyRig r(cfg);
+  r.press(0xE0);  // A5
+  CHECK(r.until([](KeyRig& k) { return k.mind.alive().sitting() && k.mind.alive().move_playing() && k.mind.player().playing(); }, 60000));
+  CHECK(r.mind.requests().lean_back());
+  CHECK(r.mind.alive().moves_of(behaviour::AliveMove::Flinch) == 0);
+  CHECK(r.until([](KeyRig& k) { return k.mind.alive().moves_of(behaviour::AliveMove::Flinch) == 1; }, 3000));
+}
+
+// Frozen (state/owner.h): nothing that is not a person moves him, but he may be laid down.
+void test_frozen_holds_everybody_else() {
+  MindConfig cfg = MindRig::remote_cfg();
+  cfg.seed = 7;
+  KeyRig r(cfg);
+  CHECK(stand_up(r));
+  r.press(0xE2);  // C7
+  CHECK(r.until([](KeyRig& k) { return k.mind.remote().frozen(); }, 1000));
+  const state::Owner& o = r.mind.kilo().now.owner;
+  CHECK(o.guard_not_now() != nullptr && r.mind.requests().self_get_up_held() != nullptr);
+  for (request::Asker who : {request::Asker::Guard, request::Asker::Mind, request::Asker::Behaviour, request::Asker::Idle})
+    CHECKF(!r.mind.requests().posture(who, "sit", -1, "test").accepted &&
+               r.mind.requests().last().reason == KILO_KEY_REASON_FROZEN,
+           "asker %d: reason %u", (int)who, r.mind.requests().last().reason);
+  CHECK(r.mind.requests().ask(request::Request::goal(request::Asker::Sleep, KILO_POSTURE_LIMP, request::Check::Limp)).accepted);
+}
+
+// Maintenance from every state: he is laid down by checked moves and ends limp, the holder says so from the first to
+// the last, nobody else is granted anything; after it he stays as he is until a key moves him. Not during a flash or
+// an update.
+void test_maintenance_from(const Mode& m) {
+  MindConfig cfg = MindRig::remote_cfg();
+  cfg.seed = 7;
+  cfg.light_sleep = true;
+  cfg.battery_moves = MindRig::kFreshPack;
+  KeyRig r(cfg);
+  const bool in_mode = m.enter(r);
+  CHECKF(in_mode, "%s: the mode not reached", m.name);
+  if (!in_mode) return;
+  const state::Owner& o = r.mind.kilo().now.owner;
+  kilo_host_maintenance_status_t st = {};
+  if (o.linkless()) {
+    CHECKF(r.mind.maintenance(1, &st) != nullptr && !o.maintenance(), "%s: maintenance under it", m.name);
+    return;
+  }
+  const bool down = r.mind.kilo().now.sensed.down_words() != nullptr;
+  const size_t asks = r.recs().asks.size();
+  st = maintain(r, 1);
+  CHECK(st.on == 1);
+  bool held = true;
+  for (int i = 0; i < 60000 / 4 && !(o.limp() && o.mover() == KILO_ACTIVITY_IDLE); i++) {
+    r.pass();
+    held = held && o.holder() == KILO_ACTIVITY_MAINTENANCE;
+  }
+  st = maintain(r, 2);
+  CHECKF(held && st.on == 1 && st.limp == 1 && st.mover == KILO_ACTIVITY_IDLE, "%s: held %d limp %u, %s moves him", m.name,
+         (int)held, st.limp, kilo_activity_name(st.mover));
+  for (request::Asker who : {request::Asker::Guard, request::Asker::Mind, request::Asker::Behaviour, request::Asker::Laptop})
+    CHECKF(!r.mind.requests().posture(who, "stand", -1, "test").accepted &&
+               r.mind.requests().last().reason == KILO_KEY_REASON_MAINTENANCE,
+           "%s: asker %d, reason %u", m.name, (int)who, r.mind.requests().last().reason);
+  const Records recs = r.recs();
+  for (size_t i = asks; i < recs.asks.size(); i++) {
+    const kilo_rec_request_t& q = recs.asks[i].r;
+    CHECKF(!(q.accepted && q.what == KILO_REQUEST_WHAT_WALK), "%s: a walk granted", m.name);
+    CHECKF(!(q.accepted && q.what == KILO_REQUEST_WHAT_POSTURE && q.check == KILO_REQUEST_CHECK_UNCHECKED),
+           "%s: %s unchecked", m.name, recs.asks[i].name.c_str());
+  }
+  st = maintain(r, 0);
+  r.run_ms(3000);
+  CHECKF(st.on == 0 && o.limp() && !o.maintenance(), "%s: after it: limp %d", m.name, (int)o.limp());
+  if (down || o.laptop()) return;
+  r.press(0x02);  // B6
+  CHECKF(r.until([](KeyRig& k) { return k.posture_goal() == KILO_POSTURE_STAND && !k.mind.intent().active(); }, 15000),
+         "%s: B6 after it does not stand him up", m.name);
+}
+
+// C7 on the way down stops him as he is; asked again, he is laid down.
+void test_c7_in_maintenance() {
+  MindConfig cfg = MindRig::remote_cfg();
+  cfg.seed = 7;
+  cfg.light_sleep = true;
+  KeyRig r(cfg);
+  CHECK(stand_up(r));
+  maintain(r, 1);
+  CHECK(r.until([](KeyRig& k) { return k.mind.player().playing(); }, 4000));
+  r.press(0xE2);
+  r.run_ms(10000);
+  const state::Owner& o = r.mind.kilo().now.owner;
+  CHECK(o.maintenance() && o.frozen() && !o.limp() && !r.mind.intent().active());
+  maintain(r, 1);
+  CHECK(r.until([](KeyRig& k) { return k.mind.kilo().now.owner.limp(); }, 30000));
 }
 
 // Keys in quick succession: only the last is done, every earlier one says it was replaced (none dropped, none
@@ -974,10 +1119,15 @@ int main() {
       CASE(test_every_owner_has_a_mode),
       CASE(test_the_way_out_is_checked),
       CASE(test_the_laptops_posture_after_its_take),
+      CASE(test_a_laptop_stops_a_keys_walk),
+      CASE(test_the_lean_back_waits),
+      CASE(test_frozen_holds_everybody_else),
+      CASE(test_c7_in_maintenance),
       CASE(test_the_newest_key_wins),
       CASE(test_battery_judges_every_asker),
       CASE(test_pose_from_the_stream),
   };
+  for (const Mode& m : kModes) cases.push_back({std::string("maintenance from ") + m.name, [&m] { test_maintenance_from(m); }});
   for (const Mode& m : kModes)
     for (int k = 0; k < remote::kKeys; k++)
       cases.push_back({std::string(m.name) + ", " + remote::kKeyTable[k].grid,

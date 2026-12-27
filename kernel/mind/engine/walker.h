@@ -211,7 +211,8 @@ class Walker {
   void stop();
   // The quick stop (5. above): also during the planned stop; nothing once
   // the solver is done. The ticks it planned again: replanned().
-  void halt();
+  // as: how a walk so ended is told (enum key_reason).
+  void halt(uint8_t as = KILO_KEY_REASON_STOPPED);
   uint32_t replanned() const { return replanned_; }
   // End the stream now, without the planned stop: the body holds the last
   // pose, then settles on its own. why: the end's reason; asked: the
@@ -350,7 +351,7 @@ class Walker {
   char ended_buf_[96] = {};
   char why_[96] = {};  // an end reason being formatted
   bool ok_ = false;
-  uint8_t ended_as_ = KILO_KEY_REASON_NONE;
+  uint8_t ended_as_ = KILO_KEY_REASON_NONE, halted_as_ = KILO_KEY_REASON_NONE;
   request::MoveEnds* ends_ = nullptr;
   struct Pred {
     bool used;

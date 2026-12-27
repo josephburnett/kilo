@@ -345,7 +345,8 @@ class RemoteControl {
   bool walking();
   void reset_motion();
   engine::Direction dir() const;
-  void take(const Key& key, uint16_t arg, bool laptop);  // perform()'s, the laptop's too
+  // False: maintenance lets nobody but A7 (and C7, while something still moves him) at him; the wish stays as it is.
+  bool take(const Key& key, uint16_t arg, bool laptop);  // perform()'s, the laptop's too
   void begin(const Key& key, uint16_t arg, bool laptop = false);
   void dispatch(uint64_t now);  // the key's own action, once a lock it met (the self-measurement) is undone
   void freeze(const Key& key, uint16_t arg);

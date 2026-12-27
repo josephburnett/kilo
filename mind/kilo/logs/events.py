@@ -176,7 +176,7 @@ def requests(s: flight.Stream) -> list[RequestEvent]:
     return out
 
 
-# ---- Kilo's posture and who has the body (kernel state/sensed.h, state/activity.h) -----------------
+# ---- Kilo's posture and who has the body (kernel state/sensed.h, state/owner.h) -----------------
 
 @dataclass
 class PostureEvent:

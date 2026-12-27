@@ -479,7 +479,9 @@ doing. At any moment that is:
   walk, a trick or a small idle move. A posture move plays its steps as
   moves of its own and has him until he is where it goes.
 - **The modes that decide who may ask**: a body flash, a kernel update, a
-  laptop holding him, C7's freeze, the behaviour, light sleep.
+  laptop holding him, C7's freeze, maintenance, the behaviour, light sleep.
+  Frozen, only a person moves him; in maintenance nobody does. Both let him
+  be laid down (`state/owner.h` says what each allows).
 - **What the board says of itself**: moving by itself, limp, streaming.
 
 A request is granted, or refused with a reason, against that. A person and
@@ -521,7 +523,8 @@ behaviour, then the idle moves.
   (`kernel/host/tests/test_mind.cpp`) presses every key in every mode and
   checks this, and `test_the_newest_key_wins` presses keys in quick
   succession.
-- **Refusals.** C7's freeze (only B6 and A7 act), a laptop holding the body,
+- **Refusals.** C7's freeze (only B6 and A7 act), maintenance (only A7 acts),
+  a laptop holding the body (only C7 acts),
   a move the model says tips him, too little battery, a get-up that is not
   possible (on his nose or tail) or does not get him up, and a forward walk
   into something the guard sees ahead.
@@ -542,8 +545,16 @@ behaviour, then the idle moves.
   someone earlier has a move being made or not yet played. A made move waits
   for its asker to play it, also while the trick before it lands, and the
   trick that plays or lands is never written over.
-- **The laptop.** A laptop that takes control owns the body: keys are
-  refused and the behaviour pauses until it lets go.
+- **The laptop.** A laptop that takes control owns the body: a walk or a
+  posture move under way is stopped, keys but C7 are refused and the
+  behaviour pauses until it lets go.
+- **Maintenance.** The laptop switches it on while he is charged or worked
+  on. He is laid down by the checked path and goes limp, every request to
+  move is refused, and the sight worker takes no pictures; the battery, the
+  link and the timing are recorded as ever. `ACTIVITY` names it as the
+  holder from its first moment to its last, so a reader knows the span, and
+  the battery's readings in it teach nothing (`maintenance()` in
+  `mind/kilo/logs/battery.py`). It is kept nowhere: a restart ends it.
 
 `docs/keys-and-signals.md` lists the keys and what the eyes show.
 

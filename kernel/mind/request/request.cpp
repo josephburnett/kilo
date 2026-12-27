@@ -95,6 +95,12 @@ int rank(uint8_t asker) {
     default: return 2;  // a person (a key, the laptop, the self-measurement he asked for) and the guard
   }
 }
+
+// It lays him down and no more: what goes in maintenance, and while he is frozen.
+bool settles(const Request& r) {
+  if (r.what != What::Posture || r.get_up) return false;
+  return r.posture == KILO_POSTURE_LIMP || (r.posture == KILO_POSTURE_REST && state::Owner::person((uint8_t)r.who));
+}
 }  // namespace
 
 const char* Requests::refusal(const Request& r, uint8_t* reason) const {
@@ -105,7 +111,11 @@ const char* Requests::refusal(const Request& r, uint8_t* reason) const {
   if (r.who == Asker::Measure && r.what == What::Posture && o.measuring()) return nullptr;
   *reason = KILO_KEY_REASON_HELD;
   if (r.who == Asker::Intent || (r.who == Asker::Measure && r.what == What::Posture)) return "it has the body no more";
-  if (o.linkless()) return state::Owner::words(o.holder());
+  if (o.linkless()) return state::Owner::words(o.has(KILO_ACTIVITY_FLAGS_FLASH) ? KILO_ACTIVITY_FLASH : KILO_ACTIVITY_UPDATE);
+  if ((o.maintenance() || (o.frozen() && !state::Owner::person((uint8_t)r.who))) && !settles(r)) {
+    *reason = o.maintenance() ? KILO_KEY_REASON_MAINTENANCE : KILO_KEY_REASON_FROZEN;
+    return state::Owner::words(o.maintenance() ? KILO_ACTIVITY_MAINTENANCE : KILO_ACTIVITY_FROZEN);
+  }
   if (o.laptop() && r.who != Asker::Laptop) {
     *reason = KILO_KEY_REASON_LAPTOP;
     return state::Owner::words(KILO_ACTIVITY_LAPTOP);
@@ -233,12 +243,15 @@ void Requests::mode(uint8_t what, bool on) {
                       : what == KILO_ACTIVITY_LAPTOP    ? state::Owner::kLaptop
                       : what == KILO_ACTIVITY_FROZEN    ? state::Owner::kFrozen
                       : what == KILO_ACTIVITY_BEHAVIOUR ? state::Owner::kBehaviour
+                      : what == KILO_ACTIVITY_MAINTENANCE ? state::Owner::kMaintenance
                                                         : state::Owner::kAsleep;
   if (((owner_.modes_ & bit) != 0) == on) return;
   const bool was = owner_.laptop();
   owner_.modes_ = (uint8_t)(on ? owner_.modes_ | bit : owner_.modes_ & ~bit);
   if (!was && owner_.laptop() && (owner_.measuring() || (owner_.posing() && owner_.asker() != KILO_REQUEST_ASKER_LAPTOP)))
     take("a laptop client took the body");
+  if (!was && owner_.laptop() && owner_.walking() && owner_.asker() != KILO_REQUEST_ASKER_LAPTOP)
+    walker_.halt(KILO_KEY_REASON_REPLACED);  // no key could stop it
   note();
 }
 
@@ -480,7 +493,7 @@ Answer Requests::posture(Asker who, const char* name, int8_t balance, const char
     // is stopped for it at once (back to its posture over a few ticks)
     if (alive_ != nullptr && owner_.small_move()) alive_->stop();
     if (owner_.playing() && !owner_.posing()) {
-      deferred_ = {true, who, goal, balance, tempo};
+      deferred_ = {true, false, who, goal, balance, tempo};
       format(deferred_words_, sizeof deferred_words_, "%s", words != nullptr ? words : "");
       Request r = Request::goal(who, intent::posture_of(goal), Check::Planned,
                                 balance == 1 ? KILO_POSTURE_FLAGS_BALANCE : 0);
@@ -513,10 +526,19 @@ Answer Requests::posture(Asker who, const char* name, int8_t balance, const char
   return ask(r);
 }
 
+bool Requests::lean_back() {
+  if (alive_ == nullptr) return false;
+  if (!owner_.small_move()) return alive_->flinch();
+  stop_play();
+  deferred_ = {true, true, Asker::Guard, intent::State::Unknown, -1, 1.0};
+  return true;
+}
+
 void Requests::poll() {
   if (deferred_.on && !owner_.playing()) {  // a posture asked while a trick played: now
     deferred_.on = false;
-    be(deferred_.who, deferred_.goal, deferred_.balance, deferred_words_, deferred_.tempo);
+    if (deferred_.lean) alive_->flinch();
+    else be(deferred_.who, deferred_.goal, deferred_.balance, deferred_words_, deferred_.tempo);
   }
   note();
 }

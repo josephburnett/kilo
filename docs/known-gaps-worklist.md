@@ -581,7 +581,9 @@ Where the code is not yet one path, one model and one stream.
 
 51. **He does not know he is on the charger.**
     - Gap: a boot run on the charger reads the charger's voltage, and he
-      will move with the charger connected. Nothing senses the charger;
+      will move with the charger connected, unless he was told
+      (`kilo maintenance on`: he does not move, and the readings teach
+      nothing). Nothing senses the charger;
       the pack's voltage at rest can show it (a climb, the ceiling, a
       step with nothing moving), not while he moves and not once the
       charger has finished.
@@ -589,7 +591,10 @@ Where the code is not yet one path, one model and one stream.
       the charger is a risk the owner wants refused.
     - To close: charging as a state of Kilo's battery now, judged only at
       rest from marks measured on this pack and charger; moves refused
-      while it holds; its boots kept out of the battery learning.
+      while it holds; its time kept out of the battery learning as
+      maintenance is. The recordings made on the charger without
+      maintenance (`data/observations/new-battery-and-camera.md`) are
+      still read as the pack's own.
 
 52. **The laptop borrows him where a key sets what he does.**
     - Gap: the laptop's posture command holds him while it stays

@@ -287,6 +287,12 @@ section_laptop_status() {
     expect "cli_guard.json" '"enabled": 0' "kilo guard --json: still off"
     expect "cli_guard_on.txt" "^guard +on" "kilo guard on --host"
     expect mind.log "distance guard off" "the mind logs the guard switched"
+    kilo maintenance on --host "$H" > "cli_maintenance_on.txt"
+    kilo maintenance --host "$H" --json > "cli_maintenance.json"
+    kilo maintenance off --host "$H" > "cli_maintenance_off.txt"
+    expect "cli_maintenance_on.txt" "^maintenance ON" "kilo maintenance on --host"
+    expect "cli_maintenance.json" '"on": 1' "kilo maintenance --json: still on"
+    expect "cli_maintenance_off.txt" "^maintenance off" "kilo maintenance off --host"
     expect mind.log "noise: client [0-9]+: handshake with key [0-9a-f]{16} \(test@kernel-host\) in [0-9]+\.[0-9] ms, slowest step [0-9]+ us" \
         "the mind's handshake line"
     grep -o "noise: client [0-9]*: handshake .*" mind.log | head -1 | sed 's/^/   /'

@@ -14,6 +14,8 @@
 // else. A request is judged against who has him (refusal()):
 //   - a step of the move that has him (a posture move's play, the self-measurement's posture) goes;
 //   - the laptop's side holding the body refuses everybody else (LAPTOP); a flash or an update everybody (HELD);
+//   - maintenance refuses everybody (MAINTENANCE), frozen everybody who does not ask as a person (FROZEN), but for
+//     what lays him down: a person's REST, LIMP, the REST before a restart;
 //   - out of LIMP and the calibration pose only a posture leads: the board takes no pose there;
 //   - a trick playing is never cut short by a start: a play, a walk and the get-up are refused (HELD), a named
 //     posture waits for its end and is asked then (the newest one);
@@ -190,6 +192,9 @@ class Requests final : public engine::BatteryJudge, public MoveEnds {
   // The get-up: from a side or his back (or moving since he lay so) to standing, the intent's Right step.
   // Asked by the Mind's righting (its guards), and for a wish (a key, the laptop) while he is down.
   Answer get_up(Asker who, const char* words);
+  // The guard's lean back (behaviour/alive.h flinch): one of the alive layer's small moves on is stopped for it, and
+  // it is asked once that has ended (poll(), as a posture that waits; the newest of them goes).
+  bool lean_back();
   // The posture intent under way (a posture move, the get-up) dropped: a move under way stopped (C7).
   void cancel_intent(const char* why);
   // Once a pass, after the player's: a posture asked while a trick played is asked once it has ended; a wish that
@@ -203,7 +208,8 @@ class Requests final : public engine::BatteryJudge, public MoveEnds {
   // Why the get-up he starts by himself would be refused now (who has him), or null.
   const char* self_get_up_held() const;
   // A mode begins or ends, said by the part it is of (what: enum activity FLASH, UPDATE, LAPTOP, FROZEN, BEHAVIOUR,
-  // ASLEEP). As the laptop's side takes the body, the self-measurement and any posture move not its own are stopped.
+  // ASLEEP, MAINTENANCE). As the laptop's side takes the body, the self-measurement, a walk and any posture move not
+  // its own are stopped (a walk by its quick stop; released REPLACED).
   void mode(uint8_t what, bool on);
   // What the board says of itself, after the link's poll.
   void board(bool connected);
@@ -284,11 +290,12 @@ class Requests final : public engine::BatteryJudge, public MoveEnds {
   char down_why_[96] = {};
   struct Deferred {
     bool on;
+    bool lean;  // the guard's lean back, not a posture
     Asker who;
     intent::State goal;
     int8_t balance;
     double tempo;
-  } deferred_ = {false, Asker::Key, intent::State::Unknown, -1, 1.0};
+  } deferred_ = {false, false, Asker::Key, intent::State::Unknown, -1, 1.0};
   char deferred_words_[24] = {};
   uint32_t asked_[kAskers] = {};
   uint32_t refused_[kAskers] = {};

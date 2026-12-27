@@ -904,7 +904,7 @@ flash_baud = 115200            # optiboot's UART rate (the link's is link.baud)
 update_max_image = 4194304     # B: the largest mind kernel UPDATE_BEGIN.image_size may give (the Circle kernel's buffer, 4 MB)
 update_chunk_max = 200         # UPDATE_DATA data bytes per frame (as FLASH_DATA)
 update_marker = "KILO-MIND-KERNEL-1"  # must be in an image UPDATE_COMMIT installs unless FORCE: the mind kernel embeds it (kernel/src/kernel.cpp), no other file does
-walk_format = 13               # WALK_DATA's bytes: flight-recorder blocks (record_block_header + records); 3: the typed records (walk_record PLAY_BEGIN..) beside the text ones; 4: REQUEST; 5: the battery's (BATTERY); 6: the posture's and the activity's (POSTURE in place of STATE, ACTIVITY); 7: the wish (WANT), a key's REPLACED, a stop's REPLACED; 8: the camera's (CAMERA); 9: the camera's frames and pictures, the stages' timing, what was shed (FRAME .. RAW, long records); 10: the watch's streams (EXPECTED, RESIDUAL, JUDGED in place of WATCH; VERDICT in place of PLAY_VERDICT), the loop's stages' times (TIMES); 11: what the state estimate was told (PRIOR), the picture's own motion (MOTION, BLOCKS); 12: what the watch was given (PATH, WAY, the hold in EXPECTED), its fitted growth in RESIDUAL; 13: a REQUEST for the end of what had the body (RELEASE) and for the self-measurement, a walk's id, the holder FROZEN; bump on any change
+walk_format = 13               # WALK_DATA's bytes: flight-recorder blocks (record_block_header + records); 3: the typed records (walk_record PLAY_BEGIN..) beside the text ones; 4: REQUEST; 5: the battery's (BATTERY); 6: the posture's and the activity's (POSTURE in place of STATE, ACTIVITY); 7: the wish (WANT), a key's REPLACED, a stop's REPLACED; 8: the camera's (CAMERA); 9: the camera's frames and pictures, the stages' timing, what was shed (FRAME .. RAW, long records); 10: the watch's streams (EXPECTED, RESIDUAL, JUDGED in place of WATCH; VERDICT in place of PLAY_VERDICT), the loop's stages' times (TIMES); 11: what the state estimate was told (PRIOR), the picture's own motion (MOTION, BLOCKS); 12: what the watch was given (PATH, WAY, the hold in EXPECTED), its fitted growth in RESIDUAL; 13: a REQUEST for the end of what had the body (RELEASE) and for the self-measurement, a walk's id, the holders FROZEN and MAINTENANCE; bump on any change
 walk_text_max = 120            # WALK_INFO text bytes
 save_wait_ms = 2000            # CAL SAVE and PARAM_SET persist: the wait for the body's EEPROM_SAVED before the answer (CAL_STATUS saved 0, "save not confirmed" after it)
 walk_chunk_max = 200           # WALK_DATA data bytes per frame
@@ -1186,6 +1186,7 @@ HELD = 11                      # another move has the body and this asker does n
 REPLACED = 12                  # RELEASE: another request took the body
 STOPPED = 13                   # RELEASE: stopped as asked (B6, C7, the guard)
 BOARD = 14                     # RELEASE: the board ended it (its reflex, a posture, a restart, an epoch bump)
+MAINTENANCE = 15               # Kilo is in maintenance: nothing may move him
 
 [enums.want_kind]              # now_want.kind: what the wish is (kernel state/want.h)
 NONE = 0                       # no wish
@@ -1268,7 +1269,8 @@ ASLEEP = 13
 LIMP = 14
 STREAM = 15
 POSTURE_CHECK = 16
-FROZEN = 17                    # C7's hold, nothing moving him (no flag of its own: they are all taken)
+FROZEN = 17                    # C7's hold, nothing moving him. No flag of its own: a standing mode is told by the holder alone
+MAINTENANCE = 18               # maintenance (the laptop's MAINTENANCE): the holder for as long as it lasts, whatever else flags say; no flag of its own. Readers leave these spans out of what they learn
 
 [flags.activity_flags]         # now_activity.flags: everything that has the body, in the order of enum activity (bit n: activity n + 1)
 FLASH = 0                      # a body flash: the flasher has the link
@@ -1928,7 +1930,7 @@ fields = [
 record = "ACTIVITY"
 texts = ["name"]
 fields = [
-  { name = "holder", type = "u8", enum = "activity", note = "who has the body: the first of flags" },
+  { name = "holder", type = "u8", enum = "activity", note = "who has the body: MAINTENANCE while it lasts, else the first of flags, or FROZEN" },
   { name = "asker", type = "u8", note = "who asked the move under way (enum request_asker; 255: none)" },
   { name = "flags", type = "u16", flags = "activity_flags", note = "everything that has the body" },
 ]
@@ -2252,6 +2254,17 @@ fields = [
 ]
 
 [[host_messages]]
+name = "MAINTENANCE"
+id = 0x5F
+dir = "client_to_mind"
+kind = "command"
+query = true
+doc = "Maintenance, while he is charged or worked on: mode 0 off, 1 on, 2 only ask. On: he lies down by the checked path and goes limp, then nothing may move him and the camera's pictures are not recorded. A restart ends it. Answered by MAINTENANCE_STATUS; BUSY during a flash or an update. Any client (kilo maintenance on|off|status --host)."
+fields = [
+  { name = "mode", type = "u8", range = [0, 2] },
+]
+
+[[host_messages]]
 name = "GUARD"
 id = 0x58
 dir = "client_to_mind"
@@ -2464,6 +2477,20 @@ fields = [
   { name = "sync_us", type = "u32", unit = "us", note = "f_sync after this size's writes" },
   { name = "close_us", type = "u32", unit = "us", note = "the scratch file's close (write_bytes 0 only)" },
   { name = "remove_us", type = "u32", unit = "us", note = "write_bytes 0 only: the scratch file's delete" },
+]
+
+[[host_messages]]
+name = "MAINTENANCE_STATUS"
+id = 0x93
+dir = "mind_to_client"
+kind = "event"
+reply_to = "MAINTENANCE"
+doc = "Whether Kilo is in maintenance, and whether he has come to rest in it."
+fields = [
+  { name = "on", type = "u8" },
+  { name = "limp", type = "u8", note = "1: the servos are off" },
+  { name = "mover", type = "u8", enum = "activity", note = "what still moves him (IDLE: nothing)" },
+  { name = "for_s", type = "u32", unit = "s", note = "how long it has been on; 0 while off" },
 ]
 
 [[host_messages]]

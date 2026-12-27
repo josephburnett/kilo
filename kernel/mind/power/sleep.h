@@ -146,6 +146,7 @@ struct Activity {
   uint32_t host_clients = 0;  // clients connected now
   bool host_holds = false;    // a laptop client holds (controls) the body
   bool lying_rest = false;    // lying in REST, the servos powered (Kilo::rest_held(), no walk or trick)
+  bool maintenance = false;   // he lies down for it and goes limp once he lies still, as after A7 (light sleep off too)
   bool board_moving = false;  // the board moves him by itself (Kilo::now.owner board_moving())
 };
 

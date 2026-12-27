@@ -67,7 +67,18 @@ stop resets the level, the heading and the steer.
 
 **Freeze.** C7 clears the wish and stops a walk, a trick, a posture move,
 the get-up and the random mode at once, and keeps the posture he is in.
-Then every key but B6 and A7 is refused until one of them is pressed.
+Then every key but B6 and A7 is refused until one of them is pressed, and
+nothing he would do by himself moves him: not the guard, not the get-up, not
+the random mode. C7 also stops him while a laptop has him, when every other
+key is refused.
+
+**Maintenance.** For charging him or working on him, from the laptop:
+`kilo maintenance on --host IP` (`off`, `status`). He lies down, goes limp
+and then nothing moves him. Every key is refused but A7, which rests him and
+makes him limp again, and C7 while he is still on his way down, which stops
+him where he is. No pictures are recorded, and the battery tools leave the
+time out. After `off` he lies as he is until a key moves him. A restart ends
+it.
 
 **Random mode.** A5 starts the behaviour. A5 again asks for one of its
 tricks. A trick key plays its trick and the random mode goes on after. Any
@@ -119,6 +130,7 @@ What the eyes show, highest priority first:
 | steady white | The board is being reprogrammed from the SD card. Do not switch him off. |
 | steady blue | Something is too close in front. |
 | steady red | Something is very close in front. |
+| steady dim cyan | Maintenance: he is charged or worked on and will not move. |
 | three quick green flashes | A job finished well (measured, got up). |
 | three quick purple flashes | Refused: the key or request did not start. |
 | three quick orange flashes | Refused because the battery is too low for it. |
@@ -129,7 +141,8 @@ What the eyes show, highest priority first:
 | steady green | Ready, nothing in front. |
 | steady orange | Ready, nothing in front, and the battery is low: just above where the keys' moves would be refused for it. The random mode rests then too. |
 
-Blue and red show in every state once he is ready. A flash waits up to 3 s
+Blue and red show in every state once he is ready, but not in maintenance;
+there a flash shows over the dim cyan. Otherwise a flash waits up to 3 s
 for the guard's colour to clear and is dropped after that.
 
 Each signal also names a sound (`signal_sound()`), but no speaker is wired.

@@ -165,7 +165,19 @@ void Sleep::poll(const Activity& a) {
     trend_seen_ = battery_.readings();
     trend_.add(now, battery_.reading_mv(), trend_state(state_));
   }
-  if (!enabled_) return;
+  if (!enabled_ && !a.maintenance) {
+    if (state_ != State::Awake) call_off("maintenance over", now);
+    return;
+  }
+  if (a.maintenance && state_ == State::Awake && a.lying_rest) {
+    set_state(State::Drowsy, now);
+    limp_ = false;
+    limp_pending_ = true;
+    unmoved_since_us_ = quiet_since_us_ = now;
+    flush_asked_ = false;
+    logf(log_, LogLevel::Info, "power: maintenance: the servos off once he lies still (%u s)",
+         (unsigned)(kLimpSettleUs / 1000000u));
+  }
   // nothing moving, and no laptop holding the body (it may pose him: the mind sends nothing under it)
   bool nothing_moves = !a.busy && !a.board_moving && !a.host_holds;
   switch (state_) {
@@ -206,7 +218,7 @@ void Sleep::poll(const Activity& a) {
             call_off("no longer lying in REST", now);
             break;
           }
-          send_limp("A7, lying still");
+          send_limp(a.maintenance ? "maintenance, lying still" : "A7, lying still");
         }
       }
       if (a.busy || host || a.host_clients > 0 || a.board_moving) {

@@ -259,6 +259,9 @@ class Mind final : public LinkListener,
   // The behaviour runner's sitting variant (the guard started it): every stand the tree asks for is a sit.
   bool sitting_variant() const { return sitting_variant_; }
 
+  // The laptop's MAINTENANCE (net/host_server.h).
+  const char* maintenance(uint8_t mode, kilo_host_maintenance_status_t* st);
+
  private:
   // the behaviour layer's body (behaviour/body.h BodyIface) and percepts (behaviour/runner.h PerceptSource)
   class Body final : public behaviour::BodyIface, public behaviour::PerceptSource {
@@ -327,6 +330,7 @@ class Mind final : public LinkListener,
       return m_.req_.ask(request::Request::goal(request::Asker::Laptop, KILO_POSTURE_REST, request::Check::Unchecked))
           .accepted;
     }
+    const char* maintenance(uint8_t mode, kilo_host_maintenance_status_t* st) override { return m_.maintenance(mode, st); }
     void holds(bool control, bool flash, bool update) override {
       m_.req_.mode(KILO_ACTIVITY_FLASH, flash);
       m_.req_.mode(KILO_ACTIVITY_UPDATE, update);
@@ -464,7 +468,7 @@ class Mind final : public LinkListener,
   uint32_t auto_rightings_ = 0;     // automatic get-ups started
   void eyes_step();
   bool head_centred_ = false;     // the head held straight ahead for a walk (head_for_walk)
-  bool flinch_pending_ = false;   // the guard's lean back, once the sitting move it stopped has ended
+  uint64_t maintenance_since_us_ = 0;
   void head_for_walk();
   bool alive_wake(bool calm);
   uint16_t posture_seen_ = 0xFFFFu;  // the SET_POSTURE goal last seen (code, flags): a change moves the body

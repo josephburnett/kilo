@@ -91,6 +91,27 @@ def test_the_pack_at_rest_is_the_mind_s_record_when_the_recording_has_one():
     assert B.PackAtRest(s.stream()).at(41 * S) is None
 
 
+def _holder(s: Tape, t: float, holder: P.Activity) -> None:
+    s.typed(int(t * S), int(P.WalkRecord.ACTIVITY), P.NowActivity(holder=int(holder)))
+
+
+def test_maintenance_teaches_nothing_about_the_pack():
+    """What the battery reads in maintenance is left out, in every series and at rest; the rest of the boot stays."""
+    s = _stream()
+    _tel(s, 0, 100, lambda t: 8400 if 30 <= t < 60 else 7900)
+    _holder(s, 30, P.Activity.MAINTENANCE)
+    _holder(s, 60, P.Activity.IDLE)
+    x = s.stream()
+    assert B.maintenance(x) == [(30 * S, 60 * S)]
+    for series in (B.readings(x), B.pack(x)):
+        assert series[0][0] < 30 * S and series[-1][0] > 60 * S and not any(30 * S <= t < 60 * S for t, _ in series)
+    rest = B.PackAtRest(x)
+    assert rest.at(29 * S) == 7900 and rest.at(90 * S) == 7900
+    assert rest.at(45 * S) is None and rest.at(65 * S) is None  # (its 20 s reach back into it)
+    _holder(s, 90, P.Activity.MAINTENANCE)  # on to the recording's end
+    assert B.maintenance(s.stream())[-1] == (90 * S, B.FOREVER)
+
+
 def test_the_window_ends_post_s_after_the_end_or_at_the_next_move():
     s = _stream()
     # the reading falls until 40 s: only what falls within POST_S of the end counts

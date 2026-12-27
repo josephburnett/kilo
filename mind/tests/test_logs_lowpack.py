@@ -8,7 +8,7 @@ from kilo.logs import battery as B
 from kilo.logs import flight, lowpack
 from kilo.protocol import kilo_protocol as P
 from kilo.protocol import kilo_spec
-from built import HEADER, Tape
+from built import HEADER, Tape, typed
 from kilo.vbody.core import CoreBody
 from test_flight import T0, blocks, event, frame, log, tel
 
@@ -77,6 +77,12 @@ def test_a_boots_lowest():
     assert b.boot == 7 and b.low is not None and 6300 < b.low.true_mv < 6600 and b.low.filtered_mv > 6800
     assert b.low.playing == "at rest" and not b.signs
     assert b.ending is not None and not b.ending.mid_move and b.ending.last_move == "none"
+
+
+def test_a_boot_that_ends_in_maintenance_says_nothing_of_its_end():
+    recs = [typed(T0 + 3_000_000, P.WalkRecord.ACTIVITY, P.NowActivity(holder=int(P.Activity.MAINTENANCE)))]
+    b = lowpack.of_stream(_boot([7400] * 30 + [6000] * 30, recs))
+    assert b.low.true_mv > 7300 and b.ending.true_mv is None
 
 
 def _hello(t_us: int, cause: int) -> tuple[int, int, bytes]:

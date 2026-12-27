@@ -7,7 +7,14 @@
 //              plays its steps in the trick player: that play is its own and goes with it. A posture move dropped
 //              while its play still brings him down leaves the play the owner until he is down.
 //   the modes  what decides who may ask at all, each on until the part that is it says it is over: a body flash,
-//              a kernel update, a laptop holding the body, frozen (C7), the behaviour runner, light sleep.
+//              a kernel update, a laptop holding the body, frozen (C7), maintenance, the behaviour runner, light
+//              sleep.
+//                frozen       C7: he holds still until B6 or A7. Nothing moves him by itself: the guard, the get-up
+//                             he starts alone, the behaviour and the idle moves are refused; only what lays him
+//                             down (settles()) goes.
+//                maintenance  the laptop's, while he is charged or worked on, until the laptop ends it or a restart:
+//                             everybody is refused, a person too; only what lays him down goes.
+//              Neither has a flag (activity_flags): the holder alone tells them.
 //   the board  what TELEMETRY says of it: moving him by itself, limp, streaming. Readings, nobody's grant.
 //   the wish   a key's or the laptop's, on its way (state/want.h): the move that comes next.
 //
@@ -75,9 +82,10 @@ class Owner {
   bool laptop() const { return (modes_ & (kFlash | kUpdate | kLaptop)) != 0; }
   bool linkless() const { return (modes_ & (kFlash | kUpdate)) != 0; }
   bool behaviour() const { return (modes_ & kBehaviour) != 0; }
-  bool random() const { return behaviour() && !laptop(); }  // the behaviour runner runs and is not held off
+  bool random() const { return behaviour() && !laptop() && !maintenance(); }  // the behaviour runner runs and is not held off
   bool frozen() const { return (modes_ & kFrozen) != 0; }
   bool asleep() const { return (modes_ & kAsleep) != 0; }
+  bool maintenance() const { return (modes_ & kMaintenance) != 0; }
 
   // ---- the board ---------------------------------------------------------------------------------------
   // The modes of the board's that move him by themselves: a POSE stream, the fall reflex, the calibration, its boot.
@@ -104,9 +112,9 @@ class Owner {
   bool idle_busy() const {
     return has((kMoves & ~KILO_ACTIVITY_FLAGS_IDLE_MOVE) | kPosture | KILO_ACTIVITY_FLAGS_LAPTOP | KILO_ACTIVITY_FLAGS_FLASH |
                KILO_ACTIVITY_FLAGS_UPDATE | KILO_ACTIVITY_FLAGS_BEHAVIOUR | KILO_ACTIVITY_FLAGS_LIMP) ||
-           frozen();
+           frozen() || maintenance();
   }
-  // "laptop", "paused", "asleep", "measuring", "trick" (not a small move); null: it may.
+  // "laptop", "paused", "maintenance", "frozen", "asleep", "measuring", "trick" (not a small move); null: it may.
   const char* guard_not_now() const;
 
   // The record of it now (spec now_activity; name: its text).
@@ -137,7 +145,8 @@ class Owner {
     bool small = false;  // one of the alive layer's small moves
     char name[24] = {};
   };
-  static constexpr uint8_t kFlash = 1, kUpdate = 2, kLaptop = 4, kFrozen = 8, kBehaviour = 16, kAsleep = 32;
+  static constexpr uint8_t kFlash = 1, kUpdate = 2, kLaptop = 4, kFrozen = 8, kBehaviour = 16, kAsleep = 32,
+                           kMaintenance = 64;
 
   const Want& want_;
   Body body_;

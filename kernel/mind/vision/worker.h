@@ -40,8 +40,9 @@ class Worker {
   // ---- the loop's side ----
   // Every small record waiting, and at most one part of a picture. unsaved_seq, card_pct: Recorder::admit's.
   void record(record::Recorder& rec, uint64_t now_us, uint32_t unsaved_seq, uint32_t card_pct);
-  // Nothing more to be done by the worker (a restart comes): idle() once the frame under way is done.
-  void close() { __atomic_store_n(&closed_, 1u, __ATOMIC_SEQ_CST); }
+  // Nothing more to be done by the worker (a restart comes; maintenance: until it is over): idle() once the frame
+  // under way is done. What it had made is still recorded.
+  void close(bool on = true) { __atomic_store_n(&closed_, on ? 1u : 0u, __ATOMIC_SEQ_CST); }
   bool idle() const { return __atomic_load_n(&busy_, __ATOMIC_SEQ_CST) == 0; }
 
   // What the stages' records said so far.

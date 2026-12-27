@@ -144,6 +144,8 @@ class HostPostureHook {
   // Who of the laptop's side has the body: a client's control, a body flash, a kernel update. Told as it changes,
   // before anything is asked under it.
   virtual void holds(bool /*control*/, bool /*flash*/, bool /*update*/) {}
+  // MAINTENANCE: 0 off, 1 on, 2 only ask; how it stands then in *st. Why not, or null.
+  virtual const char* maintenance(uint8_t /*mode*/, kilo_host_maintenance_status_t* /*st*/) { return "no maintenance"; }
 
  protected:
   ~HostPostureHook() = default;

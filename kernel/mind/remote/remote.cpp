@@ -178,10 +178,18 @@ void RemoteControl::reset_motion() {
 
 void RemoteControl::perform(const Key& key, uint16_t arg) { take(key, arg, false); }
 
-void RemoteControl::take(const Key& key, uint16_t arg, bool laptop) {
-  if (key.kind == Kind::Freeze) {  // at once, ahead of everything: the wish cleared
+bool RemoteControl::take(const Key& key, uint16_t arg, bool laptop) {
+  const bool stops = key.kind == Kind::Freeze;
+  if (owner_.maintenance() && !(stops ? owner_.mover() != KILO_ACTIVITY_IDLE || phase_ != Phase::Idle
+                                      : key.kind == Kind::Posture && str_eq(key.name, "rest"))) {
+    failures_++;
+    logf(log_, LogLevel::Info, "remote %s: refused (maintenance)", laptop ? "laptop" : key.grid);
+    outcome(&key, arg, KILO_KEY_OUTCOME_REFUSED, KILO_KEY_REASON_MAINTENANCE, "maintenance: nothing may move him");
+    return false;
+  }
+  if (stops) {  // at once, ahead of everything: the wish cleared
     freeze(key, arg);
-    return;
+    return true;
   }
   if (phase_ == Phase::MeasureStand) {  // any key, C5 too, ends the wait to measure
     replaced(key);
@@ -193,11 +201,12 @@ void RemoteControl::take(const Key& key, uint16_t arg, bool laptop) {
       else describe(arg, d, sizeof d);
       logf(log_, LogLevel::Info, "remote %s: already on its way (the first press goes on)", d);
       outcome(&key, arg, KILO_KEY_OUTCOME_DONE, KILO_KEY_REASON_NONE, "already on its way (the first press goes on)");
-      return;
+      return true;
     }
     replaced(key);
   }
   begin(key, arg, laptop);
+  return true;
 }
 
 // The key on its way (not started yet) gives way to a newer one: its outcome REPLACED (the wish's own end is
@@ -812,8 +821,7 @@ bool RemoteControl::laptop_trick(const char* name) {
     return false;
   }
   laptop_key_ = {0, "laptop", "", Kind::Trick, engine::kSkills[i].name, "trick"};
-  take(laptop_key_, 0, true);
-  return true;
+  return take(laptop_key_, 0, true);
 }
 
 bool RemoteControl::laptop_posture(const char* name, int8_t balance) {
@@ -827,7 +835,7 @@ bool RemoteControl::laptop_posture(const char* name, int8_t balance) {
   laptop_key_ = {0, "laptop", "", Kind::Posture, n, "posture"};
   balance_ = str_eq(name, "balance") && balance < 0 ? (int8_t)1 : balance;
   const uint32_t before = actions_;
-  take(laptop_key_, 0, true);
+  if (!take(laptop_key_, 0, true)) return false;
   return !(phase_ == Phase::Idle && actions_ != before && last_failed_);
 }
 

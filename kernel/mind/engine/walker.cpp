@@ -225,14 +225,16 @@ void Walker::stop() {
   }
 }
 
-void Walker::halt() {
+void Walker::halt(uint8_t as) {
   queued_ = false;
   if (phase_ == WalkPhase::Streaming) {
     if (solver_.halting() || solver_.done() || handover_) return;
+    halted_as_ = as;
     replanned_ = replan_from_now();
     solver_.halt();
     mark(WalkMark::Stop);
   } else if (phase_ != WalkPhase::Idle) {  // not streaming yet: no walk at all
+    halted_as_ = as;
     end("stopped before the stream started", true);
     teardown(false);
   }
@@ -265,6 +267,7 @@ void Walker::abort(const char* why, bool asked) {
 
 void Walker::begin_setup(const WalkGoal& goal, uint64_t now) {
   goal_ = goal;
+  halted_as_ = KILO_KEY_REASON_NONE;
   ended_ = nullptr;
   ok_ = false;
   if (!restore_divs_) telem_div_before_ = divs_[0];  // else the previous walk's rate is still to be put back
@@ -372,7 +375,7 @@ bool Walker::begin_stream(uint64_t now) {
 
 void Walker::end(const char* why, bool ok, uint8_t as) {
   if (ended_ != nullptr) return;
-  ended_as_ = ok ? (uint8_t)KILO_KEY_REASON_NONE : as;
+  ended_as_ = ok ? halted_as_ : as;
   format(ended_buf_, sizeof ended_buf_, "%s", why);
   ended_ = ended_buf_;
   ok_ = ok;

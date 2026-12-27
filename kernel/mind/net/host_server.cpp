@@ -199,7 +199,12 @@ void HostServer::lose_control(const char* why) {
   if (receiving_) drop_image("the controller let go");
   if (updater_ != nullptr && updater_->receiving()) drop_update("the controller let go");
   stats_.control_lost++;
-  // A client's hold ends with REST (the engine's move there).
+  // A client's hold ends with REST (the engine's move there); in maintenance he lies limp already.
+  kilo_host_maintenance_status_t m = {};
+  if (posture_hook_ != nullptr && posture_hook_->maintenance(2, &m) == nullptr && m.on) {
+    logf(log_, LogLevel::Info, "host: client %d no longer has control (%s): maintenance goes on", (int)was, why);
+    return;
+  }
   bool ok = posture(KILO_POSTURE_REST, 0);
   logf(log_, LogLevel::Info, "host: client %d gave up control (%s): %s", (int)was, why,
        ok ? "REST latched" : "REST refused by the link");
@@ -349,6 +354,14 @@ void HostServer::handle(uint32_t i, const HostFrame& f, uint64_t now) {
       return rec_delete(i, f.seq, p);
     case KILO_HOST_MSG_CAL:
       return cal_request(i, f.seq, p);
+    case KILO_HOST_MSG_MAINTENANCE: {
+      if (p[0] > 2) return result(i, f.seq, f.type, KILO_HOST_RESULT_CODE_BAD_ARG, "mode: 0 off, 1 on, 2 ask");
+      kilo_host_maintenance_status_t st = {};
+      const char* why = posture_hook_ != nullptr ? posture_hook_->maintenance(p[0], &st) : "no postures";
+      if (why != nullptr) return result(i, f.seq, f.type, KILO_HOST_RESULT_CODE_BUSY, why);
+      reply(i, f.seq, &st, sizeof st, KILO_HOST_MSG_MAINTENANCE_STATUS);
+      return;
+    }
     case KILO_HOST_MSG_GUARD: {
       if (guard_ == nullptr) return result(i, f.seq, f.type, KILO_HOST_RESULT_CODE_UNSUPPORTED, "no distance guard");
       if (p[0] > 2) return result(i, f.seq, f.type, KILO_HOST_RESULT_CODE_BAD_ARG, "mode: 0 off, 1 on, 2 ask");

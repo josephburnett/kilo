@@ -594,7 +594,9 @@ def charge_of(s: Any, source: str = "") -> BootCharge | None:
     boot = boot_of(s)
     if boot is None or not any(b.seq == 0 and (not b.problem or b.problem == "cut") for b in s.blocks):
         return None
-    st = states_of(s)
+    # up to maintenance: a pack charged in the boot no longer falls with the time since its start
+    until = min((a for a, _ in battery.maintenance(s)), default=battery.FOREVER)
+    st = [x for x in states_of(s) if x[0] < until]
     if not st:
         return None
     t_boot = st[0][0] - int(s.uptime_s(st[0][0]) * 1e6)  # the mind's start

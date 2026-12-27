@@ -253,10 +253,6 @@ void Mind::poll() {
   lap("the intent (a posture move worked out)");
   intent_.warm();
   lap("the posture moves worked out ahead");
-  if (flinch_pending_ && !kilo_.now.owner.playing()) {
-    flinch_pending_ = false;
-    if (!alive_.flinch()) logf(log_, LogLevel::Warn, "guard: the lean back was not played");
-  }
   req_.maker().poll();  // the trick being made, a slice; then the stretch made ahead and the skills screened
   lap("the maker (a trick made)");
   remote_.poll();  // (the keys only with cfg_.remote; the laptop's tricks and postures always)
@@ -306,7 +302,8 @@ void Mind::poll() {
   act.board_moving = kilo_.now.owner.board_moving();
   act.host_events = host_.stats().accepted + host_.stats().requests;
   act.host_clients = listener_ != nullptr ? host_.clients() : 0;
-  act.host_holds = kilo_.now.owner.laptop();
+  act.maintenance = kilo_.now.owner.maintenance();
+  act.host_holds = kilo_.now.owner.laptop() && !act.maintenance;  // (in maintenance nobody poses him)
   {  // lying in REST, powered, and no walk or trick
     const state::Owner& a = kilo_.now.owner;
     act.lying_rest = link_.state().has_telemetry && link_.connected() && !a.walking() &&
@@ -553,11 +550,45 @@ void Mind::signal_events() {
   }
 }
 
+// Maintenance, from the laptop: the mode first, so that nothing else is granted, then he is laid down as A7 lays him
+// down, whatever he was doing; light sleep's part takes the servos off once he lies still (power/sleep.h). Down on a
+// side or his back he is not got up for it: limp where he lies. Asked again while it is on, he is laid down again
+// (C7 stopped him on the way).
+const char* Mind::maintenance(uint8_t mode, kilo_host_maintenance_status_t* st) {
+  const state::Owner& o = kilo_.now.owner;
+  const char* why = nullptr;
+  if (mode == 1 && o.linkless()) return "the body is being flashed or the kernel updated";
+  if (mode == 1) {
+    if (!o.maintenance()) {
+      maintenance_since_us_ = clock_.now_us();
+      logf(log_, LogLevel::Info, "maintenance on: he lies down and goes limp; nothing may move him");
+    }
+    req_.mode(KILO_ACTIVITY_MAINTENANCE, true);
+    if (kilo_.now.sensed.down_words() != nullptr) {
+      if (behaviour_active()) runner_hook_.stop();
+      const request::Answer a = req_.posture(request::Asker::Laptop, "limp", -1, "maintenance");
+      if (!a.accepted) why = a.detail;
+    } else if (!o.limp()) {
+      if (!remote_.laptop_posture("rest", -1)) why = req_.last().detail;
+    }
+  } else if (mode == 0 && o.maintenance()) {
+    req_.mode(KILO_ACTIVITY_MAINTENANCE, false);
+    logf(log_, LogLevel::Info, "maintenance off: he lies as he is until he is asked to move");
+  }
+  if (vision_ != nullptr && mode != 2) vision_->close(o.maintenance());
+  if (why != nullptr) logf(log_, LogLevel::Warn, "maintenance: he was not laid down: %s", why);
+  st->on = o.maintenance();
+  st->limp = o.limp();
+  st->mover = o.mover();
+  st->for_s = o.maintenance() ? (uint32_t)((clock_.now_us() - maintenance_since_us_) / 1000000u) : 0;
+  return nullptr;
+}
+
 // The eyes: what the eye language says now, as SET_EYES (when the body has eyes).
 void Mind::eyes_step() {
   uint64_t now = clock_.now_us();
   bool busy = kilo_.now.owner.measuring() || remote_.measure_pending() || (righting_on_ && kilo_.now.owner.getting_up());
-  signals::State st = {guard_.eyes(), sleep_.asleep(), busy};
+  signals::State st = {guard_.eyes(), sleep_.asleep(), busy, kilo_.now.owner.maintenance()};
   eye_driver_.poll(eyes_.look(st, now), guard_.eyes_driven(), now);
 }
 
@@ -843,7 +874,12 @@ void Mind::on_event(const kilo_event_t& e) {
     board_said_.critical = true;
     judge_battery(kilo_.now.reading.count);
   }
-  if (e.code == KILO_EVENT_IR_KEY) sleep_.key((uint16_t)e.arg, cfg_.remote && !kilo_.now.owner.laptop());
+  if (e.code == KILO_EVENT_IR_KEY) {
+    const state::Owner& o = kilo_.now.owner;
+    const remote::Key* k = remote::action_for((uint16_t)e.arg);
+    const bool rest = k != nullptr && k->kind == remote::Kind::Posture && str_eq(k->name, "rest");
+    sleep_.key((uint16_t)e.arg, cfg_.remote && (o.maintenance() ? rest && !o.linkless() : !o.laptop()));
+  }
   if (e.code == KILO_EVENT_IR_KEY) ir_key(e);
   if (tap_ != nullptr) tap_->on_event(e);
 }
@@ -910,8 +946,15 @@ void Mind::ir_key(const kilo_event_t& e) {
     metrics_.keys_no_action++;
     return;
   }
-  if (kilo_.now.owner.laptop()) {  // the laptop's side has the body (its controller, a flash, an update): refused, and the person beside him sees it
-    const state::Owner& o = kilo_.now.owner;
+  const state::Owner& o = kilo_.now.owner;
+  if (o.maintenance() && !o.linkless()) {  // A7 acts, and C7 while something moves him; the remote refuses the rest
+    recorder_.key_arrived(arg, key->grid, key->label);
+    remote_.perform(*key, arg);
+    return;
+  }
+  // the laptop's side has the body (its controller, a flash, an update): refused, and the person beside him sees it;
+  // but C7 stops him whoever has him
+  if (o.laptop() && (o.linkless() || key->kind != remote::Kind::Freeze)) {
     const char* who = state::Owner::words(o.linkless() ? o.holder() : (uint8_t)KILO_ACTIVITY_LAPTOP);
     logf(log_, LogLevel::Info, "remote %s: refused (%s)", text, who);
     recorder_.key_outcome(arg, key->grid, key->label, KILO_KEY_OUTCOME_REFUSED,
@@ -1155,6 +1198,10 @@ bool Mind::forward_key(const remote::Key& key) const {
 // TRICK over the host channel: one of the original firmware's tricks, through the remote as a row 2-3 key
 // (remote.h: made from the model, played, logged and recorded the same), the risky ones too.
 const char* Mind::laptop_trick(const char* name) {
+  if (kilo_.now.owner.maintenance() && engine::find_skill(name) >= 0) {
+    remote_.laptop_trick(name);  // recorded as refused
+    return state::Owner::words(KILO_ACTIVITY_MAINTENANCE);
+  }
   if (!cfg_.remote) return "the remote is off in this build (the tricks go through it)";
   if (kilo_.now.owner.laptop()) return "a laptop client holds the body";
   if (engine::find_skill(name) < 0) return "no such trick";
@@ -1201,13 +1248,7 @@ void Mind::notice() {
 // RED while sitting: the alive layer's lean back (a short trick on the legs, the head and the tail).
 bool Mind::flinch() {
   percepts_.notify_self_motion(seconds(this), kTrickMoveS);
-  if (kilo_.now.owner.small_move() && player_.trick() == &alive_.sit_trick()) {  // a sitting move under way: stopped, then the lean
-    req_.stop_play();
-    flinch_pending_ = true;
-    logf(log_, LogLevel::Info, "guard: leans back (after the sitting move it stopped)");
-    return true;
-  }
-  bool ok = alive_.flinch();
+  bool ok = req_.lean_back();
   logf(log_, ok ? LogLevel::Info : LogLevel::Warn, "guard: leans back%s", ok ? "" : ": not played");
   return ok;
 }

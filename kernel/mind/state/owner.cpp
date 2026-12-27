@@ -24,9 +24,10 @@ uint16_t Owner::flags() const {
 }
 
 uint8_t Owner::holder() const {
+  if (maintenance()) return KILO_ACTIVITY_MAINTENANCE;  // for as long as it lasts: a reader finds its span by it
   const uint16_t f = flags();
   for (int b = 0; b < 16; b++) {
-    // (frozen has no flag, they are all taken: it comes after whoever moves him, before the board by itself)
+    // (frozen has no flag: it comes after whoever moves him, before the board by itself)
     if (frozen() && b + 1 == KILO_ACTIVITY_BOARD) return KILO_ACTIVITY_FROZEN;
     if (f & (1u << b)) return (uint8_t)(b + 1);  // enum activity: flag bit n is activity n + 1
   }
@@ -60,6 +61,7 @@ const char* Owner::words(uint8_t holder) {
     case KILO_ACTIVITY_STREAM: return "a POSE stream";
     case KILO_ACTIVITY_POSTURE_CHECK: return "a posture move's checks";
     case KILO_ACTIVITY_FROZEN: return "frozen (C7)";
+    case KILO_ACTIVITY_MAINTENANCE: return "maintenance";
     default: return "nobody";
   }
 }
@@ -90,6 +92,8 @@ const char* Owner::change_refusal() const {
 const char* Owner::guard_not_now() const {
   if (modes_ & kLaptop) return "laptop";
   if (linkless()) return "paused";
+  if (maintenance()) return "maintenance";
+  if (frozen()) return "frozen";
   if (asleep()) return "asleep";
   if (measuring()) return "measuring";
   if (trick()) return "trick";

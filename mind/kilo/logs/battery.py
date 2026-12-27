@@ -89,6 +89,7 @@ POST_S = 4.0       # after the end: the filtered reading's lag (2.5 x its 1.6 s 
 # The rear-up on the hind feet and the tail tip (its frames: look, crouch, settle, gather, rear, ...) is design 2;
 # its first plays came from a build whose trick MARK has no design field.
 REAR_STAND_DESIGN = 2
+FOREVER = 1 << 62  # us: later than any recording
 COVER_SLACK_S = 1  # the 20 s before a start count as held from 19 s on (TELEMETRY's own spacing)
 # The moves the battery gate judges (kernel request/request.h Requests::battery_allows), by the names it judges them by: every move
 # asked for by name, whoever asks (a key, the laptop, the behaviour, the random mode): the original's tricks,
@@ -96,6 +97,27 @@ COVER_SLACK_S = 1  # the 20 s before a start count as held from 19 s on (TELEMET
 # their variant's name (ENGINE_MOVE_VARIANTS) and count under the name they are asked for. Other plays (the
 # postures, the random mode's small moves) are shown, not tabled.
 GATED = frozenset(ENGINE_SKILLS) | frozenset(ENGINE_MOVES) | {"rear_up", "pop"}
+
+
+def maintenance(s: Any) -> list[tuple[int, int]]:
+    """The spans (from, to; us) Kilo was in maintenance (ACTIVITY's holder; one still on at the recording's end goes on
+    for ever): charged or worked on, so what the battery reads then is the charger's as much as the pack's.
+    readings() and pack() leave them out, and so does everything learned from those."""
+    out: list[tuple[int, int]] = []
+    since = None
+    for r in s.of(P.WalkRecord.ACTIVITY):
+        on = r.rec.holder == P.Activity.MAINTENANCE
+        if on and since is None:
+            since = r.t_us
+        elif not on and since is not None:
+            out.append((since, r.t_us))
+            since = None
+    return out if since is None else [*out, (since, FOREVER)]
+
+
+def outside(spans: list[tuple[int, int]], series: list[tuple[int, int]]) -> list[tuple[int, int]]:
+    """The series (t_us, value) without what is in the spans."""
+    return [(t, v) for t, v in series if not any(a <= t < b for a, b in spans)] if spans else series
 
 
 class PackAtRest:
@@ -111,9 +133,12 @@ class PackAtRest:
         self._mv = [int(r.rec.rested_mv) for r in recs]
         self._bat = [] if self.recorded else readings(s)
         self._first = self._bat[0][0] if self._bat else None
+        self._out = maintenance(s)
 
     def at(self, t_us: int) -> int | None:
-        """The pack at rest just before t_us; None if not known."""
+        """The pack at rest just before t_us; None if not known (or it rests on readings from maintenance)."""
+        if any(a < t_us and b > t_us - RESTED_S * 1_000_000 for a, b in self._out):
+            return None
         if self.recorded:
             i = bisect.bisect_right(self._t, t_us) - 1
             return (self._mv[i] or None) if i >= 0 else None
@@ -131,9 +156,9 @@ class PackAtRest:
 
 
 def readings(s: Any) -> list[tuple[int, int]]:
-    """Each TELEMETRY's battery reading (t_us, mV), USB power and no reading left out."""
-    return [(t, int(m.batt_mv)) for t, m in s.telemetry()
-            if m.batt_mv and not (int(m.flags) & int(P.TelemetryFlags.NO_BATTERY))]
+    """Each TELEMETRY's battery reading (t_us, mV), USB power, no reading and maintenance left out."""
+    return outside(maintenance(s), [(t, int(m.batt_mv)) for t, m in s.telemetry()
+                                    if m.batt_mv and not (int(m.flags) & int(P.TelemetryFlags.NO_BATTERY))])
 
 
 def _array(name: str, rows: list[tuple]) -> Any:
@@ -151,14 +176,15 @@ def replayed(s: Any) -> Any:
 
 def pack(s: Any) -> list[tuple[int, int]]:
     """The pack's own voltage (t_us, mV) at each of the board's samples, before its filter: from BATTERY_RAW; in a
-    recording from before that record, the filter undone over TELEMETRY's readings. USB power left out."""
+    recording from before that record, the filter undone over TELEMETRY's readings. USB power and maintenance left
+    out."""
     at, a = replayed(s)
     if at:
-        return [(t, x.mv) for t, x in zip(at, a) if x.mv >= P.BOARD_BATTERY_NO_BATTERY_BELOW_MV]
+        return outside(maintenance(s), [(t, x.mv) for t, x in zip(at, a) if x.mv >= P.BOARD_BATTERY_NO_BATTERY_BELOW_MV])
     tel = [(t, m) for t, m in s.telemetry() if m.batt_mv and not int(m.flags) & int(P.TelemetryFlags.NO_BATTERY)]
     a = _array("vb_battery_reading", [(m.tick, m.batt_mv) for _, m in tel])
     core.board().vb_battery_undo(a, len(a))
-    return [(t, x.mv) for (t, _), x in zip(tel, a) if x.mv >= 0]
+    return outside(maintenance(s), [(t, x.mv) for (t, _), x in zip(tel, a) if x.mv >= 0])
 
 
 def against_reported(s: Any) -> list[int]:
