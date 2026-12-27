@@ -42,6 +42,7 @@ MODEL = BodyModel()
 # A study: the body model without the lean on the hind feet and the tail ([model.correction] tripod_lean_deg 0):
 # his weight shared level, as the trick dynamics stands him.
 STUDY = E.changed(tripod_lean_deg=0.0)
+ALIKE = D.NOMINAL.with_(leg_dz_mm=(0.0,) * 4)  # his legs alike, as the kernel's rest finder has them
 
 
 @pytest.fixture(scope="module")
@@ -295,7 +296,7 @@ def test_the_dynamics_load_is_the_kernels_at_rest(rear):
     th = math.radians(r["pitch"])
     R0 = np.array([[math.cos(th), 0, -math.sin(th)], [0, 1, 0], [math.sin(th), 0, math.cos(th)]])
     pose = dict(zip(D.JOINTS, top))
-    pr = D.simulate([(pose, 1, 50)], start=pose, end=pose, settle_s=1.5, t_end=1.0, R0=R0)
+    pr = D.simulate([(pose, 1, 50)], ALIKE, start=pose, end=pose, settle_s=1.5, t_end=1.0, R0=R0)
     assert pr.contacts[-1] == {"rb_foot", "lb_foot", "tail"} and pr.fell is None
     assert -0.2 < pr.torque["rb_shoulder"][0] - r["hind"][1] < -0.08
     for a, start_pitch in poses:
@@ -304,7 +305,7 @@ def test_the_dynamics_load_is_the_kernels_at_rest(rear):
         th = math.radians(r["pitch"])
         R0 = np.array([[math.cos(th), 0, -math.sin(th)], [0, 1, 0], [math.sin(th), 0, math.cos(th)]])
         pose = dict(zip(D.JOINTS, a))
-        pr = D.simulate([(pose, 1, 50)], start=pose, end=pose, settle_s=1.5, t_end=1.0, R0=R0)
+        pr = D.simulate([(pose, 1, 50)], ALIKE, start=pose, end=pose, settle_s=1.5, t_end=1.0, R0=R0)
         assert pr.contacts[-1] == {"rb_foot", "lb_foot", "tail"} and pr.fell is None
         for side in ("rb", "lb"):
             for joint, kernel in (("shoulder", r["hind"][1]), ("knee", r["hind"][2])):

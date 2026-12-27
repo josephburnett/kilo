@@ -1,10 +1,8 @@
 // The self-measurement routine (measure/): the script against the model it was laid out on (the frozen one, as
 // this test is built; its poses' safety on Kilo's own body is a requirement: test_requirements.cpp), and C5 twice in
-// the whole Mind on a scripted body: a run to its end (the stream, the balance off and back, the run in
-// the flight recorder, STAND), every key stopping it, a fall, the
-// refusals (battery, USB, not standing, not level, not still), a tip
-// cutting a sweep short, a tripod's lean that is not a tip, and the stop on
-// a tilt.
+// the whole Mind on a scripted body: a run to its end (the stream, the balance off and back, the run in the flight
+// recorder, STAND), every key stopping it, a fall, the refusals (battery, USB, not standing, not level, not still),
+// a tip cutting a sweep short, a tripod's lean that is not a tip, and the stop on a tilt.
 #include <cmath>
 #include <cstdio>
 #include <cstdlib>

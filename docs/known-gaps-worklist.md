@@ -98,8 +98,8 @@ numbers and titles).
 
 12. **The predictor's legs do not give.**
     - Gap: its rest stands on rigid legs. On three legs he leans off it by
-      up to 6.5° of roll, more than any leg zero explains; the laptop's
-      compliant statics fits worse (2.1 against 1.4° rms).
+      up to 6.5° of roll, more than any leg zero explains; one give for
+      every leg fitted worse (2.1 against 1.4° rms).
     - Why: the margin, the watch's room and every lean rest on it.
     - To close: a give per joint in the kernel's rest, fitted to the held
       poses `kilo log learn` lists, checked on plays left out.
@@ -693,3 +693,13 @@ Where the code is not yet one path, one model and one stream.
       hand-written fields replaced by
       it, the `[host]` settings moved to `protocol/model.toml`, then the
       macros gone.
+
+102. **The planner takes his legs as alike in length.**
+    - Gap: `[model.correction] leg_dz_mm` says the left front and right
+      hind legs are 0.34 mm longer than the other two. The replay of
+      recordings and the trick dynamics have it; the walk's planner, the
+      rest finder and the predictor do not. On the rear-up's stand it
+      leans him about 0.6°.
+    - Why: a lean of his own body is seen as an error of the move.
+    - To close: the feet's heights in `planner/model.h` and
+      `engine/rest.h` with it; the walks' recorded roll predicted no worse.
