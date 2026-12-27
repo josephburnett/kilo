@@ -1,17 +1,11 @@
-"""The body model: Kilo's geometry and masses, in one place.
+"""The body model: Kilo's geometry and masses, in one place: the mind's own (kernel/mind/planner/model.h
+BodyModel), read through the core library (kilo.core). Its fields, their defaults and every calculation on
+them are that code's; there is no second model here.
 
-Everything the mind knows about Kilo's body is a field of ``BodyModel``: the
-engine (kernel/mind/engine, through the generated header), the virtual body's physics (kilo.vbody.physics),
-the self-measurement (kilo.measure) and the tricks' models (kilo.tricks:
-sagittal, stance, dynamics, rear_up) read it and keep no body number of
-their own (mind/tests/test_one_model.py).
-The lengths are measured, the total mass and the centre of
-gravity too (with the Pi mounted; the split into parts is a
-fit, see below). The servo lag is an ESTIMATE until a servo step test with
-the IMU recording. The numbers are
-protocol/spec.toml's (the LEG_* params and [model]), which this and its C++
-port kernel/mind/planner/model.h read from the generated bindings: change
-them there and regenerate.
+``BodyModel()`` is the one model as built (protocol/spec.toml [model] and the LEG_* params; in the tests the
+frozen one). ``dataclasses.replace(m, com_dx_mm=1.0)`` is the model changed for a study. The laptop computes
+in double with the same source; ``on_the_pi()`` is the struct in the Pi's float, which the engine's calls take
+(kilo.engine).
 
 Frames and conventions:
 
@@ -29,21 +23,16 @@ Frames and conventions:
   link's angle from straight down (+ = foot forward), theta2 the knee bend
   relative to it; the front knees point back (sigma +1), the back knees
   forward (sigma -1), as in body/src/core/ik.h.
-
-Leg lengths and attitude, exactly: with every support foot on flat ground,
-  z_i + r = H - a X_i - b Y_i,   a = tan(pitch) / cos(roll),  b = tan(roll)
-where (X_i, Y_i) is foot i in the body frame and r the foot radius. The
-planner sets z from a planned attitude with it, and recovers the attitude
-the body will take from the z of the feet that are down (a plane through
-three or four feet; on two feet the plane is underdetermined and the
-previous attitude fills in).
 """
 
 from __future__ import annotations
 
+import ctypes as C
+import functools
 import math
-from dataclasses import dataclass
+from dataclasses import field, make_dataclass
 
+from kilo import core
 from kilo.protocol import kilo_protocol as P
 
 LF, RF, RB, LB = 0, 1, 2, 3
@@ -52,187 +41,103 @@ LEG_NAMES = ("LF", "RF", "RB", "LB")
 FRONT = (True, True, False, False)
 LEFT = (True, False, False, True)
 G_MM_S2 = 9810.0
+GAITS = ("walk", "trot", "crawl")  # the order of the model's numbers by gait (kernel/mind/engine/gait.h)
+BY_GAIT = ("ground_frac", "steer_frac", "turn_frac", "yaw_dps", "turn_yaw_dps")
+
+_Exact = core.struct("body_exact")
+_Pi = core.struct("body")
 
 
-@dataclass(frozen=True)
-class Mass:
-    """A lumped mass (grams) at a point of the body frame (mm)."""
-    grams: float
-    x: float
-    y: float
-    z: float
+def _defaults() -> _Exact:
+    b = _Exact()
+    core.lib().kcd_body_init(C.byref(b))
+    return b
 
 
-def _param(name: str) -> float:
-    return float(P.PARAMS_BY_NAME[name].default)
+def _groups() -> dict:
+    """The model's fields as the library names them: {name: value}, and {group: {name: value}} for "group.name"."""
+    out: dict = {}
+    b = _defaults()
+    for name, _, count in core.fields("body_exact"):
+        v = getattr(b, name)
+        v = tuple(v) if count > 1 else v
+        g, _, k = name.rpartition(".")
+        if g:
+            out.setdefault(g, {})[k] = v
+        else:
+            out[name] = tuple(zip(GAITS, v)) if name in BY_GAIT else v
+    return out
 
 
-def _mass(v: tuple) -> Mass:
-    return Mass(*(float(x) for x in v))
+def _data(name: str, values: dict) -> type:
+    return make_dataclass(name, [(k, type(v), field(default=v)) for k, v in values.items()], frozen=True)
 
 
-@dataclass(frozen=True)
-class Tail:
-    """The tail (spec [model.tail]; kilo.tricks.sagittal.tail_point has the
-    geometry): a straight lever on a servo whose axis is tipped back, mm and
-    degrees in the body frame."""
-    pivot_x_mm: float = float(P.MODEL_TAIL_PIVOT_X_MM)   # where the servo's axis meets the mid-plane
-    pivot_z_mm: float = float(P.MODEL_TAIL_PIVOT_Z_MM)
-    len_mm: float = float(P.MODEL_TAIL_LEN_MM)           # pivot to the tip
-    droop_deg: float = float(P.MODEL_TAIL_DROOP_DEG)     # below straight back at servo 0
-    axis_deg: float = float(P.MODEL_TAIL_AXIS_DEG)       # the servo's axis above straight back
-    sign: float = float(P.MODEL_TAIL_SIGN)               # +1: a positive servo angle swings the tip LEFT. NOT KNOWN (seen on Kilo: -1)
-    g: float = float(P.MODEL_TAIL_G)                     # the moving part (ESTIMATE)
-    com_frac: float = float(P.MODEL_TAIL_COM_FRAC)
-    servo_kgcm: float = float(P.MODEL_TAIL_SERVO_KGCM)   # what its servo holds turned aside (ESTIMATE)
-    mu: float = float(P.MODEL_TAIL_MU)                   # the tip's friction on the floor (ESTIMATE)
+_G = _groups()
+Tail, Outline, Head, Contact = (_data(n, _G[n.lower()]) for n in ("Tail", "Outline", "Head", "Contact"))
+Mass = make_dataclass("Mass", [(k, float) for k in _G["body"]], frozen=True)  # grams at x, y, z (body frame, mm)
+_KINDS = {"tail": Tail, "outline": Outline, "head": Head, "contact": Contact, "body": Mass, "battery": Mass, "pi": Mass}
+_Fields = _data("_Fields", {k: _KINDS[k](**v) if k in _KINDS else v for k, v in _G.items()})
 
 
-@dataclass(frozen=True)
-class Outline:
-    """The frame's outline (spec [model.outline]): what may touch the floor. ESTIMATES, but the top edges,
-    the servos' housings and the friction under him: fitted to how he rolled on the floor."""
-    rear_x_mm: float = float(P.MODEL_OUTLINE_REAR_X_MM)        # the back end of the frame
-    belly_z_mm: float = float(P.MODEL_OUTLINE_BELLY_Z_MM)      # the underside (battery pack), at the front
-    haunch_z_mm: float = float(P.MODEL_OUTLINE_HAUNCH_Z_MM)    # its rear corners, the haunches (FITTED)
-    back_z_mm: float = float(P.MODEL_OUTLINE_BACK_Z_MM)        # the top of the frame at the rear
-    pi_rear_x_mm: float = float(P.MODEL_OUTLINE_PI_REAR_X_MM)  # the Pi's rear edge
-    pi_top_z_mm: float = float(P.MODEL_OUTLINE_PI_TOP_Z_MM)    # the top edges he rolls over (the Pi's, the front's)
-    top_half_width_mm: float = float(P.MODEL_OUTLINE_TOP_HALF_WIDTH_MM)  # ...how far out to each side
-    nose_x_mm: float = float(P.MODEL_OUTLINE_NOSE_X_MM)
-    nose_z_mm: float = float(P.MODEL_OUTLINE_NOSE_Z_MM)
-    half_width_mm: float = float(P.MODEL_OUTLINE_HALF_WIDTH_MM)  # half the frame's width
-    hip_r_mm: float = float(P.MODEL_OUTLINE_HIP_R_MM)  # the shoulder servo's housing about its axle's end
-    knee_r_mm: float = float(P.MODEL_OUTLINE_KNEE_R_MM)  # the knee servo about the knee
-    floor_mu: float = float(P.MODEL_OUTLINE_FLOOR_MU)    # his frame, head and feet sliding on what he lies on
+def _d4(v) -> C.Array:
+    return (C.c_double * 4)(*v)
 
 
-@dataclass(frozen=True)
-class Head:
-    """The head (spec [model.head]): what the get-up keeps clear of the front legs, and what he lies and rolls
-    on. ESTIMATES, but the neck's and the ears' height and the head's grams: fitted to the get-ups."""
-    neck_x_mm: float = float(P.MODEL_HEAD_NECK_X_MM)  # the pan axis, forward of the shoulders' middle
-    neck_z_mm: float = float(P.MODEL_HEAD_NECK_Z_MM)  # ...and above the axles
-    len_mm: float = float(P.MODEL_HEAD_LEN_MM)        # neck to the end of the muzzle
-    half_width_mm: float = float(P.MODEL_HEAD_HALF_WIDTH_MM)
-    pan_sign: float = float(P.MODEL_HEAD_PAN_SIGN)    # +1 a positive pan looks left, -1 right, 0 NOT KNOWN
-    ear_x_mm: float = float(P.MODEL_HEAD_EAR_X_MM)    # the tops of the ears, ahead of the neck
-    ear_z_mm: float = float(P.MODEL_HEAD_EAR_Z_MM)    # ...and above it
-    chin_z_mm: float = float(P.MODEL_HEAD_CHIN_Z_MM)  # the underside of the chin, below the neck (negative)
-    g: float = float(P.MODEL_HEAD_G)                  # the head's moving part, out of body_mass's frame
-    com_x_mm: float = float(P.MODEL_HEAD_COM_X_MM)    # ...its centre ahead of the neck
-    com_z_mm: float = float(P.MODEL_HEAD_COM_Z_MM)    # ...and above it
+class BodyModel(_Fields):
+    """Kilo's body. Everything it computes is kernel/mind/planner/model.h's."""
 
+    def _fill(self, b: C.Structure) -> C.Structure:
+        for name, _, count in core.fields("body_exact"):
+            g, _, k = name.rpartition(".")
+            v = getattr(getattr(self, g), k) if g else getattr(self, name)
+            if name in BY_GAIT:
+                v = [x for _, x in v]
+            setattr(b, name, tuple(v) if count > 1 else int(v) if name == "link_ms" else v)
+        return b
 
+    @functools.cached_property
+    def _c(self) -> C.Structure:
+        return self._fill(_defaults())
 
-@dataclass(frozen=True)
-class BodyModel:
-    # The defaults are protocol/spec.toml's: the LEG_* and SLEW_MAX_A16 params
-    # and [model], where their provenance is (measured, fitted or estimated).
-    # ---- geometry: measured ----
-    l1_mm: float = _param("LEG_L1_MM")      # upper link, shoulder axle to knee axle
-    l2_mm: float = _param("LEG_L2_MM")      # lower link, knee axle to the foot disc's centre
-    foot_r_mm: float = float(P.MODEL_FOOT_R_MM)  # the floor is this far below the foot disc's centre
-    length_mm: float = _param("LEG_LB_MM")  # front to back shoulder axle
-    track_mm: float = _param("LEG_W_MM")    # left to right foot centre
-    # ---- masses: a fit to the measured centre of gravity ----
-    stand_com_x_mm: float = float(P.MODEL_STAND_COM_X_MM)  # measured: ahead of the origin at STAND
-    body: Mass = _mass(P.MODEL_BODY_MASS)        # frame, NyBoard, shoulder, head and tail servos
-    battery: Mass = _mass(P.MODEL_BATTERY_MASS)  # the 2S pack under the belly
-    pi: Mass = _mass(P.MODEL_PI_MASS)            # the Pi 2 B on the NyBoard's socket, on the back
-    upper_leg_g: float = float(P.MODEL_UPPER_LEG_G)    # upper link with the knee servo (est.)
-    upper_leg_at: float = float(P.MODEL_UPPER_LEG_AT)  # ...its centre this fraction of L1 from the shoulder
-    lower_leg_g: float = float(P.MODEL_LOWER_LEG_G)    # lower link and foot (est.)
-    lower_leg_at: float = float(P.MODEL_LOWER_LEG_AT)
-    # ---- servos: fitted to the floor recordings ----
-    servo_lag_ms: float = float(P.MODEL_SERVO_LAG_MS)  # dead time, command to the start of the motion
-    servo_tau_ms: float = float(P.MODEL_SERVO_TAU_MS)  # then a first-order response with this time constant
-    slew_deg_per_tick: float = _param("SLEW_MAX_A16") / 16  # the body's safety slew
-    reach_frac: float = float(P.MODEL_REACH_FRAC)      # the IK keeps d <= reach_frac (L1 + L2) (core/ik.h)
-    knee_max_deg: float = float(P.MODEL_KNEE_MAX_DEG)  # ...and the knee bend <= this
-    # ---- corrections for this robot (spec [model.correction]): what a self-measurement finds;
-    # all zero until one is applied (kilo model apply). com() adds com_d*; the rest is read by
-    # the models that have legs that give and an IMU (kilo.tricks) ----
-    com_dx_mm: float = float(P.MODEL_CORRECTION_COM_DX_MM)  # the whole robot's centre of mass, forward
-    com_dy_mm: float = float(P.MODEL_CORRECTION_COM_DY_MM)  # ...to the left
-    com_dz_mm: float = float(P.MODEL_CORRECTION_COM_DZ_MM)  # ...up
-    sag_deg_per_kg_cm: float = float(P.MODEL_CORRECTION_SAG_DEG_PER_KG_CM)  # every leg servo's give under load
-    leg_dz_mm: tuple = tuple(float(v) for v in P.MODEL_CORRECTION_LEG_DZ_MM)  # each leg longer than commanded
-    imu_pitch_deg: float = float(P.MODEL_CORRECTION_IMU_PITCH_DEG)  # TELEMETRY standing level (nose down +)
-    imu_roll_deg: float = float(P.MODEL_CORRECTION_IMU_ROLL_DEG)    # ...(right side up +)
-    # each servo's own performance, by legacy joint id 0..15 (none measured yet: all as the whole robot's)
-    servo_lag_d_ms: tuple = tuple(float(v) for v in P.MODEL_CORRECTION_SERVO_LAG_D_MS)  # later than servo_lag_ms
-    servo_tau_d_ms: tuple = tuple(float(v) for v in P.MODEL_CORRECTION_SERVO_TAU_D_MS)  # slower than servo_tau_ms
-    servo_give: tuple = tuple(float(v) for v in P.MODEL_CORRECTION_SERVO_GIVE)  # times sag_deg_per_kg_cm
-    # the body's sway on its feet: standing, it comes to the feet's plane as a damped oscillator of this
-    # natural frequency and damping ratio, nose up and down and side to side (0 Hz: at once; kilo.vbody.physics)
-    sway_pitch_hz: float = float(P.MODEL_CORRECTION_SWAY_PITCH_HZ)
-    sway_pitch_damp: float = float(P.MODEL_CORRECTION_SWAY_PITCH_DAMP)
-    sway_roll_hz: float = float(P.MODEL_CORRECTION_SWAY_ROLL_HZ)
-    sway_roll_damp: float = float(P.MODEL_CORRECTION_SWAY_ROLL_DAMP)
-    # on the hind feet and the tail tip alone he stands leaned up to this far to either side (the kernel's
-    # servo load counts it, engine/rest.h leg_load)
-    tripod_lean_deg: float = float(P.MODEL_CORRECTION_TRIPOD_LEAN_DEG)
-    # ---- the rest of the body (spec [model.servo], .tail, .outline, .inertia, .sensor) ----
-    czp: tuple = tuple(P.MODEL_SERVO_CZP)  # Kilo's servo zeros by legacy joint id (EEPROM)
-    reseated_rb_shoulder_czp: int = P.MODEL_SERVO_RESEATED_RB_SHOULDER_CZP  # ...the right hind shoulder's, re-seated
-    hold_kgcm: float = float(P.MODEL_SERVO_HOLD_KGCM)      # what a leg servo holds for as long as asked (ESTIMATE)
-    hold_over_s: float = float(P.MODEL_SERVO_HOLD_OVER_S)  # ...past it, how long before it gives way
-    tail: Tail = Tail()
-    outline: Outline = Outline()
-    head: Head = Head()
-    frame_box_mm: tuple = tuple(float(v) for v in P.MODEL_INERTIA_FRAME_BOX_MM)  # the frame lump's inertia box
-    ultrasonic_height_mm: float = float(P.MODEL_SENSOR_ULTRASONIC_HEIGHT_MM)
-    ultrasonic_floor_tilt_deg: float = float(P.MODEL_SENSOR_ULTRASONIC_FLOOR_TILT_DEG)
-    # [model.travel]: the share of the support feet's push the body really goes, by gait (1 = no slip;
-    # not measured yet: kilo log wall)
-    ground_frac: tuple = (("walk", float(P.MODEL_TRAVEL_WALK_GROUND_FRAC)),
-                          ("trot", float(P.MODEL_TRAVEL_TROT_GROUND_FRAC)),
-                          ("crawl", float(P.MODEL_TRAVEL_CRAWL_GROUND_FRAC)))
+    @functools.cached_property
+    def _p(self):
+        return C.byref(self._c)  # (holds the struct while a call has it)
 
-    # ...how he turns (kernel/mind/engine/heading.h), by gait: walking straight a steer turns him this share of
-    # what the feet's stride difference would turn two wheels track_mm apart; turning in place, this share;
-    # and each gait's own turn (deg/s, + left) walking straight and turning in place, which the heading hold
-    # steers off (kilo.logs.walks reads all four from every walk)
-    steer_frac: tuple = (("walk", float(P.MODEL_TRAVEL_WALK_STEER_FRAC)),
-                         ("trot", float(P.MODEL_TRAVEL_TROT_STEER_FRAC)),
-                         ("crawl", float(P.MODEL_TRAVEL_CRAWL_STEER_FRAC)))
-    turn_frac: tuple = (("walk", float(P.MODEL_TRAVEL_WALK_TURN_FRAC)),
-                        ("trot", float(P.MODEL_TRAVEL_TROT_TURN_FRAC)),
-                        ("crawl", float(P.MODEL_TRAVEL_CRAWL_TURN_FRAC)))
-    yaw_dps: tuple = (("walk", float(P.MODEL_TRAVEL_WALK_YAW_DPS)),
-                      ("trot", float(P.MODEL_TRAVEL_TROT_YAW_DPS)),
-                      ("crawl", float(P.MODEL_TRAVEL_CRAWL_YAW_DPS)))
-    turn_yaw_dps: tuple = (("walk", float(P.MODEL_TRAVEL_WALK_TURN_YAW_DPS)),
-                           ("trot", float(P.MODEL_TRAVEL_TROT_TURN_YAW_DPS)),
-                           ("crawl", float(P.MODEL_TRAVEL_CRAWL_TURN_YAW_DPS)))
-    # the trot's rock (kernel/mind/engine/gait.h Pendulum): each diagonal rocks him as if it lasted this
-    # much longer than the plan's two-foot ticks
-    trot_rock_extra_ms: float = float(P.MODEL_TRAVEL_TROT_ROCK_EXTRA_MS)
+    @functools.cached_property
+    def _pi(self) -> C.Structure:
+        b = _Pi()
+        core.lib().kc_body_init(C.byref(b))
+        return self._fill(b)
+
+    def on_the_pi(self):
+        """The model as the Pi has it (float), for the engine's calls."""
+        return C.byref(self._pi)
+
+    def by_gait(self, name: str, gait: str) -> float | None:
+        """One of the model's numbers by gait ([model.travel]; None: not a gait)."""
+        return dict(getattr(self, name)).get(gait)
 
     def ground_frac_of(self, gait: str) -> float | None:
         """[model.travel]: the share of the feet's push the body goes in this gait (None: not a gait)."""
-        return dict(self.ground_frac).get(gait)
+        return self.by_gait("ground_frac", gait)
 
-    # ---- derived -------------------------------------------------------------------
-    @property
+    @functools.cached_property
     def total_g(self) -> float:
-        return (self.body.grams + self.battery.grams + self.pi.grams
-                + 4 * (self.upper_leg_g + self.lower_leg_g))
+        return core.lib().kcd_total_g(self._p)
 
     def hip(self, leg: int) -> tuple[float, float]:
         """Shoulder axle (x, y) in the body frame."""
         return (self.length_mm / 2 if FRONT[leg] else -self.length_mm / 2,
                 self.track_mm / 2 if LEFT[leg] else -self.track_mm / 2)
 
-    @property
+    @functools.cached_property
     def reach_mm(self) -> float:
         return self.reach_frac * (self.l1_mm + self.l2_mm)
 
-    @property
+    @functools.cached_property
     def min_reach_mm(self) -> float:
-        c = math.cos(math.radians(self.knee_max_deg))
-        return math.sqrt(self.l1_mm ** 2 + self.l2_mm ** 2 + 2 * self.l1_mm * self.l2_mm * c)
+        return core.lib().kcd_min_reach(self._p)
 
     def stance_height(self, h_256: int) -> float:
         """A body height given as /256 of L1 + L2 (spec [gait] stance_h_256)."""
@@ -254,17 +159,6 @@ class BodyModel:
         """The servo zeros with the right hind shoulder's as re-seated (legacy joint id 10)."""
         return tuple(self.reseated_rb_shoulder_czp if j == 10 else v for j, v in enumerate(self.czp))
 
-    def drop_accel(self, lever_mm: float, com_height_mm: float) -> float:
-        """rad/s^2 a side (or an end) of the body can drop at under gravity
-        when its legs shorten: the body pivots on the far feet, ``lever_mm``
-        away from the mass, like a pendulum (shortening a leg cannot pull the
-        body down faster)."""
-        return G_MM_S2 * lever_mm / (com_height_mm ** 2 + lever_mm ** 2)
-
-    def lag_ticks(self, tick_ms: float = 20.0) -> float:
-        """The dead time in ticks."""
-        return self.servo_lag_ms / tick_ms
-
     # ---- each servo (spec [model.correction] servo_*; legacy joint id 0..15) ----
     def joint_lag_ms(self, joint: int) -> float:
         """This servo's dead time: the robot's plus its own difference."""
@@ -282,18 +176,6 @@ class BodyModel:
     def servos_alike(self) -> bool:
         """No servo measured as different from the others (the defaults)."""
         return not any(self.servo_lag_d_ms) and not any(self.servo_tau_d_ms) and all(g == 1.0 for g in self.servo_give)
-
-    def settle_ticks(self, tick_ms: float = 20.0) -> int:
-        """Ticks until a commanded move has nearly arrived (the dead time and
-        1.5 time constants: 78 %, the rest under a degree for the moves the
-        planner makes): a level-out finishes this long before what follows."""
-        return int(math.ceil((self.servo_lag_ms + 1.5 * self.servo_tau_ms) / tick_ms - 1e-9))
-
-    def response_alpha(self, tick_ms: float = 20.0) -> float:
-        """The first-order response's step per tick: y += (u - y) * alpha."""
-        if self.servo_tau_ms <= 0:
-            return 1.0
-        return 1.0 - math.exp(-tick_ms / self.servo_tau_ms)
 
     def trot_rock_deg(self, swing_ticks: int, speed_mm_s: float, land_mm: float, extra_ms: float | None = None,
                       tick_ms: float = 20.0) -> float:
@@ -320,76 +202,54 @@ class BodyModel:
         d = math.hypot(x, z)
         return self.min_reach_mm - 1e-6 <= d <= self.reach_mm + 1e-6 and z > 0
 
-    def ik(self, leg: int, x: float, z: float, reach_mm: float | None = None) -> tuple[float, float]:
-        """Foot (x, z) -> (theta1, theta2) in radians, the distance clamped to
-        the workspace like the body's IK. ``reach_mm``: the longest the leg
-        may be instead of the body's reach_frac (L1 + L2): a trick's frames
-        are joint angles, which the body's IK and its cap never see
-        (a trick may stretch the leg further than a walk may)."""
-        l1, l2 = self.l1_mm, self.l2_mm
-        d = math.hypot(x, z)
-        d = min(max(d, self.min_reach_mm), self.reach_mm if reach_mm is None else reach_mm)
-        c = (d * d - l1 * l1 - l2 * l2) / (2 * l1 * l2)
-        c = min(1.0, max(-1.0, c))
-        s = math.sqrt(1.0 - c * c) * (1.0 if FRONT[leg] else -1.0)
-        t2 = math.atan2(s, c)
-        t1 = math.atan2(x, z) - math.atan2(l2 * s, l1 + l2 * c)
-        return t1, t2
+    def ik(self, leg: int, x: float, z: float) -> tuple[float, float]:
+        """Foot (x, z) -> (theta1, theta2) in radians, the distance clamped to the workspace like the
+        body's IK."""
+        o = (C.c_double * 2)()
+        core.lib().kcd_ik(self._p, leg, x, z, o)
+        return o[0], o[1]
 
     def fk(self, t1: float, t2: float) -> tuple[float, float]:
         """(theta1, theta2) -> foot (x, z)."""
-        return (self.l1_mm * math.sin(t1) + self.l2_mm * math.sin(t1 + t2),
-                self.l1_mm * math.cos(t1) + self.l2_mm * math.cos(t1 + t2))
+        o = (C.c_double * 2)()
+        core.lib().kcd_fk(self._p, t1, t2, o)
+        return o[0], o[1]
 
-    # ---- mass ------------------------------------------------------------------------
+    def joint_reach(self, joint: int, czp: float | None = None) -> tuple[float, float]:
+        """The angles joint ``joint`` (legacy id) really reaches: its limits and its servo's pulse window,
+        with the servo zero ``czp`` instead of the model's."""
+        o = (C.c_double * 2)()
+        core.lib().kcd_reach(self._p, joint, self.czp[joint] if czp is None else czp, o)
+        return o[0], o[1]
+
     def com(self, xs, zs) -> tuple[float, float, float]:
         """Centre of mass (x, y, z) in the body frame for feet (xs, zs)."""
-        m = self.body.grams + self.battery.grams + self.pi.grams
-        sx = self.body.grams * self.body.x + self.battery.grams * self.battery.x + self.pi.grams * self.pi.x
-        sy = self.body.grams * self.body.y + self.battery.grams * self.battery.y + self.pi.grams * self.pi.y
-        sz = self.body.grams * self.body.z + self.battery.grams * self.battery.z + self.pi.grams * self.pi.z
-        mu, ml = self.upper_leg_g, self.lower_leg_g
-        for leg in LEGS:
-            hx, hy = self.hip(leg)
-            t1, t2 = self.ik(leg, xs[leg], zs[leg])
-            kx, kz = self.l1_mm * math.sin(t1), self.l1_mm * math.cos(t1)  # knee, z down
-            fx, fz = xs[leg], zs[leg]
-            ux, uz = kx * self.upper_leg_at, kz * self.upper_leg_at
-            lx, lz = kx + (fx - kx) * self.lower_leg_at, kz + (fz - kz) * self.lower_leg_at
-            sx += mu * (hx + ux) + ml * (hx + lx)
-            sy += (mu + ml) * hy
-            sz -= mu * uz + ml * lz
-            m += mu + ml
-        return sx / m + self.com_dx_mm, sy / m + self.com_dy_mm, sz / m + self.com_dz_mm
+        o = (C.c_double * 3)()
+        core.lib().kcd_com(self._p, _d4(xs), _d4(zs), o)
+        return o[0], o[1], o[2]
 
 
-# ---- attitude and leg lengths -------------------------------------------------------------
-def plane_coeffs(pitch_deg: float, roll_deg: float) -> tuple[float, float]:
-    """(a, b) of the support plane for an attitude (module docstring)."""
-    p, r = math.radians(pitch_deg), math.radians(roll_deg)
-    return math.tan(p) / math.cos(r), math.tan(r)
-
-
+# ---- attitude and leg lengths (kernel/mind/planner/model.h) -------------------------------
 def attitude_of(a: float, b: float) -> tuple[float, float]:
-    """(pitch, roll) in degrees from the plane's (a, b)."""
-    roll = math.atan(b)
-    return math.degrees(math.atan(a * math.cos(roll))), math.degrees(roll)
+    """(pitch, roll) in degrees from the support plane's (a, b)."""
+    o = (C.c_double * 2)()
+    core.lib().kcd_attitude_of(a, b, o)
+    return o[0], o[1]
 
 
-def leg_lengths(model: BodyModel, xs, height: float, pitch_deg: float, roll_deg: float, out=None):
+def plane_coeffs(pitch_deg: float, roll_deg: float) -> tuple[float, float]:
+    """(a, b) of the support plane for an attitude."""
+    o = (C.c_double * 2)()
+    core.lib().kcd_plane_coeffs(pitch_deg, roll_deg, o)
+    return o[0], o[1]
+
+
+def leg_lengths(model: BodyModel, xs, height: float, pitch_deg: float, roll_deg: float) -> list[float]:
     """z for every leg so that all four feet stand on flat ground with the
     body at ``pitch``/``roll`` and the legs' mean length ``height``."""
-    a, b = plane_coeffs(pitch_deg, roll_deg)
-    zs = out if out is not None else [0.0] * 4
-    tot = 0.0
-    for leg in LEGS:
-        hx, hy = model.hip(leg)
-        zs[leg] = -a * (hx + xs[leg]) - b * hy
-        tot += zs[leg]
-    off = height - tot / 4
-    for leg in LEGS:
-        zs[leg] += off
-    return zs
+    o = (C.c_double * 4)()
+    core.lib().kcd_leg_lengths(model._p, _d4(xs), height, pitch_deg, roll_deg, o)
+    return list(o)
 
 
 def fit_attitude(model: BodyModel, xs, zs, support: int, prev: tuple[float, float] = (0.0, 0.0),
@@ -398,104 +258,41 @@ def fit_attitude(model: BodyModel, xs, zs, support: int, prev: tuple[float, floa
     feet in ``support`` (bit i = leg i): least squares of the plane through
     them, pulled toward ``prev`` (pitch, roll) with weight ``reg`` (mm^2),
     which only matters on fewer than three feet."""
-    a0, b0 = plane_coeffs(*prev)
-    # unknowns (a, b, H): a X + b Y - H = -(z + r); normal equations + reg on a, b
-    saa = sab = sah = sbb = sbh = shh = 0.0
-    ra = rb = rh = 0.0
-    r = model.foot_r_mm
-    for leg in LEGS:
-        if not support >> leg & 1:
-            continue
-        hx, hy = model.hip(leg)
-        X, Y = hx + xs[leg], hy
-        t = -(zs[leg] + r)
-        saa += X * X
-        sab += X * Y
-        sah -= X
-        sbb += Y * Y
-        sbh -= Y
-        shh += 1.0
-        ra += X * t
-        rb += Y * t
-        rh -= t
-    saa += reg
-    sbb += reg
-    ra += reg * a0
-    rb += reg * b0
-    if shh == 0:
-        return prev
-    # solve the symmetric 3x3 [[saa sab sah] [sab sbb sbh] [sah sbh shh]] (a b H) = (ra rb rh)
-    m = ((saa, sab, sah), (sab, sbb, sbh), (sah, sbh, shh))
-    sol = _solve3(m, (ra, rb, rh))
-    if sol is None:
-        return prev
-    return attitude_of(sol[0], sol[1])
+    o = (C.c_double * 2)()
+    core.lib().kcd_fit_attitude(model._p, _d4(xs), _d4(zs), support, prev[0], prev[1], reg, o)
+    return o[0], o[1]
 
 
-def _solve3(m, v):
-    (a, b, c), (d, e, f), (g, h, i) = m
-    det = a * (e * i - f * h) - b * (d * i - f * g) + c * (d * h - e * g)
-    if abs(det) < 1e-12:
-        return None
-    x = (v[0] * (e * i - f * h) - b * (v[1] * i - f * v[2]) + c * (v[1] * h - e * v[2])) / det
-    y = (a * (v[1] * i - f * v[2]) - v[0] * (d * i - f * g) + c * (d * v[2] - v[1] * g)) / det
-    z = (a * (e * v[2] - v[1] * h) - b * (d * v[2] - v[1] * g) + v[0] * (d * h - e * g)) / det
-    return x, y, z
+def solve3(m, v) -> tuple[float, float, float] | None:
+    """x of the 3 x 3 system m x = v (None: singular)."""
+    o = (C.c_double * 3)()
+    ok = core.lib().kcd_solve3((C.c_double * 9)(*m[0], *m[1], *m[2]), (C.c_double * 3)(*v), o)
+    return (o[0], o[1], o[2]) if ok & 1 else None
 
 
 def rotation(pitch_deg: float, roll_deg: float):
     """Rows of R = Ry(pitch) Rx(-roll) (module docstring)."""
-    t, f = math.radians(pitch_deg), math.radians(roll_deg)
-    ct, st, cf, sf = math.cos(t), math.sin(t), math.cos(f), math.sin(f)
-    return ((ct, -st * sf, st * cf), (0.0, cf, sf), (-st, -ct * sf, ct * cf))
+    o = (C.c_double * 9)()
+    core.lib().kcd_rotation(pitch_deg, roll_deg, o)
+    return tuple(o[0:3]), tuple(o[3:6]), tuple(o[6:9])
 
 
 def world_points(model: BodyModel, xs, zs, pitch_deg: float, roll_deg: float):
     """World (x, y, height) of the COM and of the four feet's ground points,
     rotated by the attitude (origin: the body frame's)."""
-    R = rotation(pitch_deg, roll_deg)
-    cx, cy, cz = model.com(xs, zs)
-    com = _rot(R, cx, cy, cz)
-    feet = []
-    for leg in LEGS:
-        hx, hy = model.hip(leg)
-        feet.append(_rot(R, hx + xs[leg], hy, -(zs[leg] + model.foot_r_mm)))
-    return com, feet
-
-
-def _rot(R, x, y, z):
-    return (R[0][0] * x + R[0][1] * y + R[0][2] * z,
-            R[1][0] * x + R[1][1] * y + R[1][2] * z,
-            R[2][0] * x + R[2][1] * y + R[2][2] * z)
+    o = (C.c_double * 15)()
+    core.lib().kcd_world_points(model._p, _d4(xs), _d4(zs), pitch_deg, roll_deg, o)
+    return tuple(o[0:3]), [tuple(o[i:i + 3]) for i in range(3, 15, 3)]
 
 
 # ---- support polygon ------------------------------------------------------------------------
-def hull(points):
-    """Convex hull (counter-clockwise) of a few 2D points."""
-    pts = sorted(set((round(p[0], 6), round(p[1], 6)) for p in points))
-    if len(pts) <= 2:
-        return pts
-
-    def cross(o, a, b):
-        return (a[0] - o[0]) * (b[1] - o[1]) - (a[1] - o[1]) * (b[0] - o[0])
-
-    lower, upper = [], []
-    for p in pts:
-        while len(lower) >= 2 and cross(lower[-2], lower[-1], p) <= 1e-9:
-            lower.pop()
-        lower.append(p)
-    for p in reversed(pts):
-        while len(upper) >= 2 and cross(upper[-2], upper[-1], p) <= 1e-9:
-            upper.pop()
-        upper.append(p)
-    return lower[:-1] + upper[:-1]
-
-
-def _seg_dist(p, a, b) -> float:
-    dx, dy = b[0] - a[0], b[1] - a[1]
-    L2 = dx * dx + dy * dy
-    t = 0.0 if L2 == 0 else max(0.0, min(1.0, ((p[0] - a[0]) * dx + (p[1] - a[1]) * dy) / L2))
-    return math.hypot(p[0] - a[0] - t * dx, p[1] - a[1] - t * dy)
+def hull(points) -> list[tuple[float, float]]:
+    """Convex hull (counter-clockwise) of at most four 2D points."""
+    n = len(points)
+    o = (C.c_double * 8)()
+    k = core.lib().kcd_hull((C.c_double * 8)(*(v for p in points for v in p)), n, o)
+    assert k >= 0, "more than four points"
+    return [(o[2 * i], o[2 * i + 1]) for i in range(k)]
 
 
 def margin(p, poly) -> float:
@@ -503,30 +300,10 @@ def margin(p, poly) -> float:
     positive inside. A segment (two feet) or a point (one foot) has no
     inside: minus the distance to it."""
     n = len(poly)
-    if n == 0:
-        return -math.inf
-    if n == 1:
-        return -math.hypot(p[0] - poly[0][0], p[1] - poly[0][1])
-    if n == 2:
-        return -_seg_dist(p, poly[0], poly[1])
-    inside = True
-    best = math.inf
-    for i in range(n):
-        a, b = poly[i], poly[(i + 1) % n]
-        ex, ey = b[0] - a[0], b[1] - a[1]
-        L = math.hypot(ex, ey)
-        d = (ex * (p[1] - a[1]) - ey * (p[0] - a[0])) / L  # left of a->b (inside for CCW) is +
-        if d < 0:
-            inside = False
-        best = min(best, d)
-    if inside:
-        return best
-    return -min(_seg_dist(p, poly[i], poly[(i + 1) % n]) for i in range(n))
+    return core.lib().kcd_margin(p[0], p[1], (C.c_double * (2 * n))(*(v for q in poly for v in q)), n)
 
 
 def stability(model: BodyModel, xs, zs, support: int, pitch_deg: float, roll_deg: float) -> float:
     """Margin (mm) of the COM's projection inside the polygon of the support
     feet, with the body at that attitude."""
-    com, feet = world_points(model, xs, zs, pitch_deg, roll_deg)
-    poly = hull([(f[0], f[1]) for leg, f in enumerate(feet) if support >> leg & 1])
-    return margin((com[0], com[1]), poly)
+    return core.lib().kcd_stability(model._p, _d4(xs), _d4(zs), support, pitch_deg, roll_deg)

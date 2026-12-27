@@ -12,9 +12,10 @@
 #                                   worktree belongs to)
 #
 # Every suite but the Python one has a build folder of its own, so TOGETHER runs those side by side. The Python suite
-# comes after the kernel's tests: it builds and reads engine-judge and their recordings in the same folder
-# (kernel/host/build). The memory is what limits it all, so one check-all runs at a time over every worktree of this
-# repository: a second waits for the first.
+# comes after the kernel's tests: it brings the core library (make core) up to date in their folder
+# (kernel/host/build), once, before its processes start, and reads their recordings there. The memory is
+# what limits it all, so one check-all runs at a time over every worktree of this repository: a second waits for
+# the first.
 set -uo pipefail
 
 REPO="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"

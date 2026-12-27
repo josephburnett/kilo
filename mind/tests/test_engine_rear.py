@@ -1,4 +1,4 @@
-"""The rear-up as the mind's engine makes it (kernel/mind/engine/rear.h, through kernel/host's engine-judge,
+"""The rear-up as the mind's engine makes it (kernel/mind/engine/rear.h, through
 kilo.engine.rear), judged on the trick dynamics (kilo.tricks.dynamics: the servos' lag, the legs' give,
 friction, every contact including the tail tip and the haunches), and the body model with the servo load
 ([model.servo] hold_kgcm, hold_over_s; kilo.measure.hold) held against the recorded plays of the designs it
@@ -38,11 +38,11 @@ NEAR_ROLL_DEG, NEAR_PATH_DEG, NEAR_TOP_DEG = 9, 12, 10
 def _pitch_most(info) -> float:
     return info["predicted"][info["top_frame"]] + NEAR_TOP_DEG
 LAG_S = 0.12  # the servos' dead time and lag, 50 + 70 ms (tricks/model.h servo_dead_us, servo_us)
-SOFT_LEFT = (("lb_shoulder", 1.5), ("lb_knee", 1.5), ("rb_shoulder", 0.5), ("rb_knee", 0.5))
+SOFT_LEFT = D.per_joint(1.0, lb_shoulder=1.5, lb_knee=1.5, rb_shoulder=0.5, rb_knee=0.5)
 MODEL = BodyModel()
 # A study: the body model without the lean on the hind feet and the tail ([model.correction] tripod_lean_deg 0):
 # his weight shared level, as the trick dynamics stands him.
-STUDY = {"tripod_lean": 0}
+STUDY = E.changed(tripod_lean_deg=0.0)
 
 
 @pytest.fixture(scope="module")
@@ -113,7 +113,7 @@ def test_the_move_as_made(rear):
     # every eased move inside the body's slew at its fastest (pi/2 x its mean): boot 22's "up" was cut
     for a, b in zip(t.frames, t.frames[1:]):
         big = max(abs((b.angles[j] or 0) - (a.angles[j] or 0)) for j in CANONICAL)
-        assert math.pi / 2 * big / b.dur <= D.SLEW_DEG_TICK + 1e-6, (b, big)
+        assert math.pi / 2 * big / b.dur <= D.BODY.slew_deg_per_tick + 1e-6, (b, big)
 
 
 def test_the_one_predictor_plays_it():
@@ -154,7 +154,7 @@ def _on_the_stand(t, info, pr):
     return pr.contacts[int(np.argmin(np.abs(pr.t - (st[k + 1] - 0.05))))]
 
 
-@pytest.mark.parametrize("band", ["fitted", "com_dx+4", "com_dy+3", "com_dz-10", "sag+1.5", "slow servos 70+100ms",
+@pytest.mark.parametrize("band", ["fitted", "com_dx_mm+4", "com_dy_mm+3", "com_dz_mm-10", "sag_deg_per_kg_cm+1.5", "slow servos 70+100ms",
                                   "softer, further right"])
 def test_played_on_the_dynamics(rear, band):
     """No fall, the roll inside NEAR_ROLL_DEG, the path within NEAR_PATH_DEG of the plan, on the hind feet and the tail tip alone at the end of the stand's hold, the hind servos at most
@@ -168,8 +168,8 @@ def test_played_on_the_dynamics(rear, band):
     assert off.max() < NEAR_PATH_DEG, (band, off.max())
     assert pr.nose_up.max() < _pitch_most(info)
     c = _on_the_stand(t, info, pr)
-    assert {"rb_foot", "lb_foot", "tail"} <= c and not (c & {"lf_foot", "rf_foot", "lf_knee", "rf_knee", "butt_l",
-                                                            "butt_r"}), c
+    assert {"rb_foot", "lb_foot", "tail"} <= c and not (c & {"lf_foot", "rf_foot", "lf_knee", "rf_knee", "haunch_l",
+                                                            "haunch_r"}), c
     # the kernel's peak load 1.25 (both sides alike); the dynamics up to 1.54 with the centre of mass aside
     assert max(v[0] for kk, v in pr.torque.items() if "b_" in kk) < 1.6
     assert {"lf_foot", "rf_foot", "rb_foot", "lb_foot"} <= pr.contacts[-1]
@@ -306,7 +306,7 @@ def test_the_dynamics_load_is_the_kernels_at_rest(rear):
     near = {"back": 9.0, "rise1": 17.0, "rise2": 26.0, "top": 44.0}
     poses = [(f.angles, near[f.name]) for f in _boot_frames(21) if f.name in near]
     poses += [(next(f.angles for f in _boot_frames(20) if f.name == "up"), 23.0), (old_stand, 57.0)]
-    r = E.rest(top, "reseated", start_pitch=68.0, sets=STUDY)
+    r = E.rest(top, "reseated", start_pitch=68.0, body=STUDY)
     th = math.radians(r["pitch"])
     R0 = np.array([[math.cos(th), 0, -math.sin(th)], [0, 1, 0], [math.sin(th), 0, math.cos(th)]])
     pose = dict(zip(D.JOINTS, top))
@@ -314,7 +314,7 @@ def test_the_dynamics_load_is_the_kernels_at_rest(rear):
     assert pr.contacts[-1] == {"rb_foot", "lb_foot", "tail"} and pr.fell is None
     assert -0.2 < pr.torque["rb_shoulder"][0] - r["hind"][1] < -0.08
     for a, start_pitch in poses:
-        r = E.rest(a, "reseated", start_pitch=start_pitch, sets=STUDY)
+        r = E.rest(a, "reseated", start_pitch=start_pitch, body=STUDY)
         assert r["contacts"] == {"rb_foot", "lb_foot", "tail"}, r["contacts"]
         th = math.radians(r["pitch"])
         R0 = np.array([[math.cos(th), 0, -math.sin(th)], [0, 1, 0], [math.sin(th), 0, math.cos(th)]])
@@ -375,7 +375,7 @@ def test_boot22_the_model_rolls_him_right_only_with_the_tail_on_his_left():
 
 @pytest.mark.slow
 def test_boot22_the_tail_on_his_right_does_not_roll_him_right():
-    right = H.boot22(**{**H.B22_TAIL_LEFT, "tail_sign": 1.0})
+    right = H.boot22(**{**H.B22_TAIL_LEFT, "tail__sign": 1.0})
     assert right["roll_min"] > -1 and right["roll_rms"] > 9
 
 
@@ -387,7 +387,7 @@ def test_the_new_move_on_the_boot22_bodies(rear, band):
     t, info = rear
     p = D.NOMINAL.with_(**H.B22_TAIL_LEFT)
     if band != "tail on his left":
-        p = p.with_(tail_sign=1.0, com_dy=-3.0)
+        p = p.with_(tail__sign=1.0, com_dy_mm=-3.0)
     pr = play(t, p)
     off, up = _path_and_contacts(t, info, pr)
     assert pr.fell is None and np.max(np.abs(pr.roll[up])) < NEAR_ROLL_DEG
@@ -429,7 +429,7 @@ def test_boot25_the_corrected_model_predicts_how_far_back_he_sat():
     (at the battery's underside); +39.6 (on the hind servos' housings) and +59.8 with them 24 mm higher
     ([model.outline] haunch_z_mm): recorded +43..45 and +59.6. On the trick dynamics, the plays from the
     crouch to the end of "up": nose up rms 7.2 deg before, 4.3 now."""
-    old = H.b25_static({"haunch_z": -24})
+    old = H.b25_static(E.changed(outline__haunch_z_mm=-24.0))
     now = H.b25_static()
     assert abs(old["tall"] - 30.3) < 1 and abs(old["up"] - 52.1) < 1
     assert 38 < now["tall"] < 45 and abs(now["up"] - 59.6) < 1.5
@@ -498,7 +498,7 @@ def test_boot20_roll_rejects_a_much_softer_left_hind_leg(boot20):
     +14 there: boot 20 rules that out. Both legs alike (the model) reads +0.5 throughout: Kilo leans a
     little more to the left than that, 1 to 3 degrees."""
     t, fx = boot20
-    soft = D.simulate(t, D.NOMINAL.with_(give=SOFT_LEFT), t_end=3.5)
+    soft = D.simulate(t, D.NOMINAL.with_(servo_give=SOFT_LEFT), t_end=3.5)
     alike = D.simulate(t, D.NOMINAL, t_end=3.5)
     for p in fx["plays"]:
         rec = _rec_at(p, 3.3, 2)
@@ -580,10 +580,10 @@ def test_the_stand_the_corrected_model_holds(stand_plays):
     knees -105 (69.1, 0.60) are passed over for want of that room."""
     fx, _ = stand_plays
     t, info = E.rear(pitch_max=58)
-    assert t is None and info["why"] == "no rear-up: no stand on the hind feet and the tail that the servos hold"
+    assert t is None and info["why"] == "no stand on the hind feet and the tail that the servos hold"
     played = fx["frames"][4]["angles"]
     leaned = E.rest(played, "reseated", start_pitch=55.0)
-    level = E.rest(played, "reseated", start_pitch=55.0, sets=STUDY)
+    level = E.rest(played, "reseated", start_pitch=55.0, body=STUDY)
     assert leaned["contacts"] == level["contacts"] == {"rb_foot", "lb_foot", "tail"}
     assert abs(level["hind"][1] - 0.709) < 0.005 and MODEL.hold_kgcm < leaned["hind"][1] < 0.94
     assert leaned["hind"][0] == pytest.approx(level["hind"][0])  # the two feet carry what they do level
@@ -615,7 +615,7 @@ def test_the_corrected_model_gives_way_where_two_plays_went_over(stand_plays):
     k = [f["name"] for f in fx["frames"]].index("rear")
     whole = E.predict(frames=fr, start="stand")
     assert whole["over_s"] > 3 and whole["load_joint"] == 5  # the rb shoulder
-    level = E.predict(frames=fr, start="stand", sets=STUDY)
+    level = E.predict(frames=fr, start="stand", body=STUDY)
     assert abs(level["over_s"] - 0.64) < 0.02
     move = E.predict(frames=fr[:k] + [(fr[k][0], 0, fr[k][2], fr[k][3])], start="stand")
     starts = np.cumsum([0] + [(f["dur"] + f["hold"]) * D.TICK_S for f in fx["frames"]])
@@ -646,7 +646,7 @@ def test_the_lean_on_the_tripod_has_no_one_cause(stand_plays):
     b20 = json.loads(FIXTURE.read_text())
     t20 = Trick.from_dict(b20["trick"])
     assert min(_rec_at(p, 3.3, 2) for p in b20["plays"]) > 1.0
-    for p in (D.NOMINAL.with_(com_dy=-2.5), D.NOMINAL.with_(give=(("rb_shoulder", 1.3),)),
+    for p in (D.NOMINAL.with_(com_dy_mm=-2.5), D.NOMINAL.with_(servo_give=D.per_joint(1.0, rb_shoulder=1.3)),
               D.NOMINAL.with_(offsets=(("rb_shoulder", -1.0),))):
         pr = D.simulate(_played(fx, 5), p, t_end=3.4)
         assert -3.6 < float(np.interp(3.3, pr.t, pr.roll)) < -1.0

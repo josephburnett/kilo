@@ -1,8 +1,9 @@
 #!/usr/bin/env bash
 # Every check of the mind core on the Linux host, each a section with a folder of its own
 # (build/integration/NAME), many at once:
-#   built         the program, the unit tests, the benches and the freestanding core (no libc or libstdc++ beyond
-#                 memcpy/memset/memcmp, libm's float functions), whatever changed since the last run;
+#   built         the program, the core library for Python, the unit tests, the benches and the freestanding core (no
+#                 libc or libstdc++ beyond memcpy/memset/memcmp, libm's float functions), whatever changed since
+#                 the last run;
 #   test_*        the C++ unit tests (sanitizers); test_record's recordings are then read by the laptop's reader;
 #   generated     the vendored protocol, the generated tables and the golden vectors are current;
 #   the rest      kilo-mind-host, the mind as a program, against the virtual body (the real body core), a silent
@@ -177,7 +178,9 @@ EOF
 # ---- built before the sections -----------------------------------------------------------------------------
 
 prepare() {
-    make -s -C "$HERE" -j"$JOBS" all tests benches freestanding
+    make -s -C "$HERE" -j"$JOBS" all core tests benches freestanding
+    KILO_CORE_BUILT="$("$PYTHON" -c "from kilo import core; print(core.HOST)")"  # (no Python here builds it again)
+    export KILO_CORE_BUILT
     "$PYTHON" -c "from kilo.vbody.core import build_harness; build_harness()"  # once, not once a section
     # The key: kilo key init makes it, kilo key show gives the line kilo-mind-host --authorized-keys reads, as
     # the kernel build does.

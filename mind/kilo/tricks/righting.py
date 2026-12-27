@@ -19,9 +19,9 @@ servos ([model.head]), the centre of mass and each servo's give ([model.correcti
 ([model.servo]). There is no separate fit file: what the recordings fitted is in [model],
 each number with where it came from, and ``check`` holds the model to the recordings again.
 
-WHAT IT ADDS TO kilo.tricks.dynamics (``KinLying``): a start in any attitude (dynamics.simulate ``R0``);
-the head, its points and its mass moving on the pan and tilt servos; the shoulder servos' housings; the
-moving parts' momentum (a leg, the head or the tail swung one way turns the frame the other way).
+Lying, the dynamics (``simulate(lying=True)``) start in any attitude (``R0``) and have the head, its points
+and its mass moving on the pan and tilt servos, the shoulder servos' housings on the floor, and the moving
+parts' momentum (a leg, the head or the tail swung one way turns the frame the other way).
 
 Conventions: kilo.tricks.dynamics's (body x forward, y LEFT, z up, mm; the world's z up). ``up`` is the
 world's up in the body frame, a unit vector: (0, 0, 1) standing, (0, 0, -1) on his back, (0, -1, 0) on his
@@ -46,7 +46,6 @@ from kilo.planner.model import LF, LB, RB, RF, BodyModel
 
 from . import dynamics as D
 from . import model as M
-from . import stance as T
 
 FIXTURE = Path(__file__).resolve().parents[2] / "tests" / "fixtures" / "falls_2026_11.json"
 JOINTS = D.JOINTS
@@ -149,97 +148,9 @@ def r0_for(up: np.ndarray) -> np.ndarray:
     return np.vstack([x, y, z])
 
 
-# ---- the head, as the model has it -----------------------------------------------------------------
-_BODY = BodyModel()
-_HEAD = _BODY.head
-
-
-@dataclass(frozen=True)
-class Lying:
-    """The head as [model.head] has it (mm, body frame; from the neck at pan 0 and tilt 0), the knee servo's
-    size ([model.outline]), and which way the head's servos turn it."""
-    neck_x: float = _HEAD.neck_x_mm  # the neck, ahead of the middle of the shoulders
-    neck_z: float = _HEAD.neck_z_mm  # ...and above the axles
-    head_len: float = _HEAD.len_mm   # neck to the muzzle's end
-    head_half_w: float = _HEAD.half_width_mm
-    ear_z: float = _HEAD.ear_z_mm    # the top of the ears above the neck
-    ear_x: float = _HEAD.ear_x_mm    # ...and ahead of it
-    chin_z: float = _HEAD.chin_z_mm  # the underside of the muzzle below the neck
-    head_g: float = _HEAD.g          # the head's moving part, out of the frame's lump
-    head_com_x: float = _HEAD.com_x_mm  # ...its centre ahead of the neck
-    head_com_z: float = _HEAD.com_z_mm  # ...and above it
-    knee_r: float = _BODY.outline.knee_r_mm  # the knee servo, as a ball about the knee
-    pan_sign: float = _HEAD.pan_sign or 1.0  # +1: a positive pan turns the nose LEFT ([model.head]: inferred)
-    tilt_sign: float = 1.0     # +1: a positive tilt lifts the nose (REST has -80 and the head down)
-
-    def with_(self, **kw) -> "Lying":
-        return replace(self, **kw)
-
-    def head_points(self) -> list[tuple[str, tuple, float]]:
-        """(label, point from the neck at pan 0 and tilt 0, radius)."""
-        w, L = self.head_half_w, self.head_len
-        return [("ear_l", (self.ear_x, w * 0.8, self.ear_z), 0.0), ("ear_r", (self.ear_x, -w * 0.8, self.ear_z), 0.0),
-                ("cheek_l", (L * 0.4, w, 8.0), 0.0), ("cheek_r", (L * 0.4, -w, 8.0), 0.0),
-                ("muzzle_l", (L, w * 0.6, 0.0), 0.0), ("muzzle_r", (L, -w * 0.6, 0.0), 0.0),
-                ("chin_l", (L * 0.8, w * 0.6, self.chin_z), 0.0), ("chin_r", (L * 0.8, -w * 0.6, self.chin_z), 0.0)]
-
-
-HEAD_LABELS = tuple(lb for lb, _, _ in Lying().head_points())
-
 # The dynamics' parameters lying down: the one model's, with the friction of what he lies on.
+_BODY = BodyModel()
 LYING = D.NOMINAL.with_(mu=_BODY.outline.floor_mu)
-
-
-class KinLying(D.Kin):
-    """dynamics.Kin with the head moving on its two servos and the shoulder servos' housings: the fixed nose
-    points of the standing outline are replaced by the head's."""
-
-    def __init__(self, p: D.Params, ly: Lying | None = None):
-        super().__init__(p)
-        self.ly = ly or Lying()
-        ly = self.ly
-        fixed = [(lb, q.copy(), rr) for lb, q, rr in self.fixed_pts if not lb.startswith("nose_")]
-        # the shoulder servos' housings (dynamics.Kin leaves stance's hip points out: on his feet they never touch)
-        for leg in D.LEGS:
-            hx = self.hx if T.FRONT[leg] else -self.hx
-            fixed.append((f"{leg}_hip", np.array([hx, self.ty if T.LEFT[leg] else -self.ty, 0.0]),
-                          _BODY.outline.hip_r_mm))
-        self.fixed_pts = fixed
-        self.fixed_P = np.array([q for _, q, _ in fixed])
-        self.head = [(lb, np.array(q, float), rr) for lb, q, rr in ly.head_points()]
-        self.labels = ([f"{leg}_foot" for leg in D.LEGS] + [f"{leg}_knee" for leg in D.LEGS] + [T.TAIL]
-                       + [lb for lb, _, _ in fixed] + [lb for lb, _, _ in self.head])
-        self.radius = np.array([self.r] * 4 + [ly.knee_r] * 4 + [0.0] + [rr for _, _, rr in fixed]
-                               + [rr for _, _, rr in self.head])
-        self.n = len(self.labels)
-        self.neck = np.array([ly.neck_x, 0.0, ly.neck_z])
-        self.head_P = np.array([q for _, q, _ in self.head])
-        # the head's mass moves with the head: taken out of the frame's lump where it sits at pan 0, tilt 0
-        self.head_c = np.array([ly.head_com_x, 0.0, ly.head_com_z])
-        w0, x0 = self.fixed_m[0]
-        hp = self.neck + self.head_c
-        self.fixed_m[0] = (w0 - ly.head_g, (w0 * x0 - ly.head_g * hp) / (w0 - ly.head_g))
-        self.internal = True       # the moving parts' momentum turns the frame (dynamics.simulate)
-
-    def state(self, q: Mapping):
-        P, c, I = super().state(q)       # feet, knees, tail, then the side view's fixed points (nose among them)
-        n_lead = 9
-        a = math.radians(self.ly.pan_sign * q["head_pan"])
-        b = math.radians(self.ly.tilt_sign * q["head_tilt"])
-        Rz = np.array([[math.cos(a), -math.sin(a), 0.0], [math.sin(a), math.cos(a), 0.0], [0.0, 0.0, 1.0]])
-        Ry = np.array([[math.cos(b), 0.0, -math.sin(b)], [0.0, 1.0, 0.0], [math.sin(b), 0.0, math.cos(b)]])
-        Rh = Rz @ Ry
-        head = self.neck + self.head_P @ Rh.T
-        # the head's lump back in: the centre of mass and the inertia about it
-        m_h = self.ly.head_g
-        h = self.neck + Rh @ self.head_c
-        m0 = self.total - m_h
-        cn = (m0 * c + m_h * h) / self.total
-        d0, dh = c - cn, h - cn
-        E3 = np.eye(3)
-        I = I + m0 * (np.dot(d0, d0) * E3 - np.outer(d0, d0)) + m_h * (np.dot(dh, dh) * E3 - np.outer(dh, dh))
-        self.pm = list(self.pm) + [(m_h, h)]
-        return np.vstack([P[:n_lead], self.fixed_P, head]), cn, I
 
 
 # ---- rc, as the body plays it ----------------------------------------------------------------------
@@ -317,17 +228,17 @@ def label_of(fall: dict, n: int) -> str:
     return f"{fall['file'].replace('rec-card-', '').replace('.krec', '')}@{fall['uptime_s']:.0f}s try {n}"
 
 
-def replay(fall: dict, n: int, p: D.Params = LYING, ly: Lying | None = None, settle_s: float = 1.0) -> Replay:
+def replay(fall: dict, n: int, p: D.Params = LYING, settle_s: float = 1.0) -> Replay:
     """Try ``n`` (1..) of a recorded fall in the model: from the recorded attitude with the joints
     of start_joints, settled, then rc as the body mirrored it; against the recording."""
     if fall["file"] in PRE_RESEAT:
-        p = p.with_(czp=tuple(BodyModel().czp))
+        p = p.with_(czp=_BODY.czp)
     tr = fall["tries"][n - 1]
     rec = np.array(tr["trace"], float)
     up0 = up_of(*tr["start"])
     pr = D.simulate(rc_frames(tr["mirrored"]), p, start=start_joints(fall, n), settle_s=settle_s,
-                    t_end=RC_MOVES_S + CHECK_S, R0=r0_for(up0), kin=KinLying(p, ly))
-    up = np.array(pr.up)
+                    t_end=RC_MOVES_S + CHECK_S, R0=r0_for(up0), lying=True)
+    up = pr.up
     ok = np.array([upright(u) for u in up])
     righted = False
     run = 0.0
@@ -443,7 +354,7 @@ def falls_table(fx: dict | None = None) -> str:
     return "\n".join(out)
 
 
-def kick_replay(p: D.Params = LYING, ly: Lying | None = None) -> tuple[float, float]:
+def kick_replay(p: D.Params = LYING) -> tuple[float, float]:
     """Boots 16 and 19's kick in the model from his back (KICK_ROWS): (how far it turned him toward his right
     side past his back at most, deg; the roll angle at the end)."""
     fr = [(dict(zip(JOINTS, (float(v) for v in row))), d, h) for row, (d, h) in zip(KICK_ROWS, KICK_TICKS)]
@@ -451,7 +362,7 @@ def kick_replay(p: D.Params = LYING, ly: Lying | None = None) -> tuple[float, fl
     rest = dict(zip(JOINTS, (float(v) for v in POSTURES["rest"])))
     a = math.radians(KICK_START_ROLL)
     pr = D.simulate(fr, p, start=rest, settle_s=1.0, t_end=total + 1.0, R0=r0_for(np.array([0.0, -math.sin(a),
-                    math.cos(a)])), kin=KinLying(p, ly))
+                    math.cos(a)])), lying=True)
     rx = [roll_angle(u) for u in pr.up]
     turn = max(-(((180.0 - x + 180.0) % 360.0) - 180.0) for x in rx)
     return float(turn), float(rx[-1])
@@ -469,16 +380,17 @@ class PopRun:
     up: np.ndarray = field(default_factory=lambda: np.zeros((0, 3)))
 
 
-def pop_frames(left: bool = False, windup: float = 0.0, gated: bool = True, pan_sign: float | None = None,
-               czp: dict | None = None, as_boot20: bool = False):
+def pop_frames(left: bool = False, windup: float = 0.0, gated: bool = True, body: BodyModel | None = None,
+               as_boot20: bool = False):
     """The engine's get-up as the trick player plays it: (frames as (joints, dur, hold, easing), the gates
-    or () for none, mirrored). Without the gates every frame plays at its own time (rc's way); ``pan_sign``
-    and ``czp`` as kilo.engine.pop's. ``as_boot20``: as the recordings of boot 20 hold it, built over his right side and
-    mirrored as it stood (both sides with the right legs' reach: over his left it asks the left hind
-    shoulder for 97, which its servo stops at 91.3, and the left front for -90, which could go to -99)."""
+    or () for none, mirrored). Without the gates every frame plays at its own time (rc's way); ``body``: the
+    model the engine builds it on (default the one model). ``as_boot20``: as the recordings of boot 20 hold it,
+    built over his right side and mirrored as it stood (both sides with the right legs' reach: over his left it
+    asks the left hind shoulder for 97, which its servo stops at 91.3, and the left front for -90, which could
+    go to -99)."""
     from kilo import engine as E
 
-    info = E.pop(False if as_boot20 else left, windup, pan_sign, czp)
+    info = E.pop(False if as_boot20 else left, windup, body=body)
     if as_boot20:
         info["mirror"] = left
     frames = []
@@ -489,7 +401,7 @@ def pop_frames(left: bool = False, windup: float = 0.0, gated: bool = True, pan_
     return frames, (tuple(info["gates"]) if gated else ()), info["mirror"]
 
 
-def play_pop(start_up: np.ndarray, start_js: Mapping, p: D.Params = LYING, ly: Lying | None = None,
+def play_pop(start_up: np.ndarray, start_js: Mapping, p: D.Params = LYING,
              left: bool = False, windup: float = 0.0, gated: bool = True, after_s: float = 1.5,
              frames=None) -> PopRun:
     """The get-up from attitude ``start_up`` with the joints ``start_js`` (settled first), in the lying model;
@@ -497,8 +409,8 @@ def play_pop(start_up: np.ndarray, start_js: Mapping, p: D.Params = LYING, ly: L
     fr, gates, mir = frames if frames is not None else pop_frames(left, windup, gated)
     total = sum(d + h for _, d, h, _ in fr) * TICK_S + sum(g[4] for g in gates) * TICK_S
     pr = D.simulate(fr, p, start=start_js, settle_s=1.0, t_end=total + after_s, R0=r0_for(start_up),
-                    kin=KinLying(p, ly), gates=gates, gate_mirror=mir)
-    up = np.array(pr.up)
+                    lying=True, gates=gates, gate_mirror=mir)
+    up = pr.up
     rx = np.array([roll_angle(u) for u in up])
     r = -rx if mir else rx
     to_go = np.where(r <= 0, -r, 360.0 - r)
@@ -577,12 +489,12 @@ def push_rate(ts: Sequence[float], to_go: Sequence[float]) -> float:
     return max(d) if d else 0.0
 
 
-def pop_replay(pop: dict, p: D.Params = LYING, ly: Lying | None = None) -> dict:
+def pop_replay(pop: dict, p: D.Params = LYING) -> dict:
     """A recorded try of the get-up in the model: from where he lay, the joints in REST ("REST first"), the
     same side, the full wind-up, the poses as boot 20 played them (pop_frames as_boot20); his roll to go at
     POP_TRACE_S from the throw's start."""
     rest = dict(zip(JOINTS, (float(v) for v in POSTURES["rest"])))
-    r = play_pop(up_of(*pop["start"]), rest, p, ly, frames=pop_frames(pop["left"], 1.0, as_boot20=True))
+    r = play_pop(up_of(*pop["start"]), rest, p, frames=pop_frames(pop["left"], 1.0, as_boot20=True))
     t0 = next((e[0] for e in r.events if e[1].startswith("gate 0")), 0.82)
     rx = [roll_angle(u) for u in r.up]
     tg = [to_go_of(rx[min(int(np.searchsorted(r.t, t0 + t)), len(rx) - 1)], pop["left"]) for t in POP_TRACE_S]
@@ -591,17 +503,14 @@ def pop_replay(pop: dict, p: D.Params = LYING, ly: Lying | None = None) -> dict:
 
 
 # ---- the model against every recorded floor try --------------------------------------------------------
-def check(workers: int = 4) -> dict:
+def check() -> dict:
     """The one model against what was recorded on the floor: rc's six floor tries (upright or not, the roll
     after each of its poses), the slow kick of boots 16 and 19 (how far it turned him, where he ended), and
     each recorded try of the pop (POPS: upright or not, the closest he came, the fastest turn in the push, the
     roll still to go through the throw against Kilo's, 40 ms at a time)."""
-    import multiprocessing as mp
-    with mp.get_context("fork").Pool(workers) as pool:
-        rc = pool.starmap(replay, tries(), chunksize=1)
-        kick = pool.apply_async(kick_replay)
-        pr = pool.map(pop_replay, pops(), chunksize=1)
-        turn, end = kick.get()
+    rc = [replay(f, n) for f, n in tries()]
+    turn, end = kick_replay()
+    pr = [pop_replay(p) for p in pops()]
     out = {"rc": rc, "kick": (turn, end), "pops": []}
     for x, pp in zip(pr, pops()):
         k = kilo_pop_to_go(pp)
@@ -649,30 +558,38 @@ POP_CASES = ("pop", "no gates", "head unknown", "left hind 97")
 LB_97_CZP = 76           # [model.servo] czp of joint 11 that ends its window at 97 (Kilo's: 82, which ends it at 91.3)
 
 
+def left_hind_97() -> BodyModel:
+    """The one model with the left hind shoulder's servo zero at LB_97_CZP."""
+    return replace(_BODY, czp=tuple(LB_97_CZP if j == 11 else c for j, c in enumerate(_BODY.czp)))
+
+
+def pan_unknown() -> BodyModel:
+    """The one model with which way a positive pan turns him not known."""
+    return replace(_BODY, head=replace(_BODY.head, pan_sign=0.0))
+
+
 def _pop_job(a) -> dict:
     sname, pitch, roll, case, windup, left = a
-    p, ly = LYING, None
+    p = LYING
     up0 = up_of(pitch, roll)
     rest = dict(zip(JOINTS, (float(v) for v in POSTURES["rest"])))
-    czp = None
+    body = None
     if case == "left hind 97":  # the servo and the engine's model both: the engine builds the throw to its reach
-        p = p.with_(czp=tuple(LB_97_CZP if j == 11 else c for j, c in enumerate(p.czp)))
-        czp = {11: LB_97_CZP}
-    frames = pop_frames(left, windup, gated=case != "no gates", pan_sign=0.0 if case == "head unknown" else None,
-                        czp=czp)
-    r = play_pop(up0, rest, p, ly, frames=frames)
+        body = left_hind_97()
+        p = p.with_(body=body)
+    elif case == "head unknown":
+        body = pan_unknown()
+    frames = pop_frames(left, windup, gated=case != "no gates", body=body)
+    r = play_pop(up0, rest, p, frames=frames)
     return {"start": sname, "case": case, "windup": windup, "left": left, "righted": r.righted,
             "end": round(r.end_roll), "best": round(r.best_to_go), "torque": round(r.torque, 2),
             "gates": [e[1] for e in r.events]}
 
 
-def pop_check(workers: int = 4, windups=(0.0,), cases=POP_CASES, sides=(False, True)) -> list[dict]:
+def pop_check(windups=(0.0,), cases=POP_CASES, sides=(False, True)) -> list[dict]:
     """The get-up from every POP_STARTS over each side on the model, for each case (POP_CASES) and wind-up."""
-    import multiprocessing as mp
-    jobs = [(sn, pt, roll, c, w, left) for sn, pt, roll in POP_STARTS for c in cases for w in windups
+    return [_pop_job((sn, pt, roll, c, w, left)) for sn, pt, roll in POP_STARTS for c in cases for w in windups
             for left in sides]
-    with mp.get_context("fork").Pool(workers) as pool:
-        return pool.map(_pop_job, jobs, chunksize=1)
 
 
 def pop_table(rows: list[dict]) -> str:
@@ -707,7 +624,6 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--date", default="")
     ap.add_argument("--doing", default="")
     ap.add_argument("--saw", default="nothing reported", help="with --extract: what the owner saw")
-    ap.add_argument("--workers", type=int, default=4)
     a = ap.parse_args(argv)
     if a.pops:
         out = [p for path in a.pops for p in pops_in(path, a.date)]
@@ -721,9 +637,9 @@ def main(argv: list[str] | None = None) -> int:
         print(falls_table({"falls": falls}), file=sys.stderr)
         return 0
     if a.check:
-        print(check_table(check(a.workers)))
+        print(check_table(check()))
     if a.pop:
-        print(pop_table(pop_check(a.workers, windups=(1.0, 0.0))))
+        print(pop_table(pop_check(windups=(1.0, 0.0))))
     if a.falls or not (a.check or a.pop):
         print(falls_table())
     return 0

@@ -793,6 +793,7 @@ MODEL_TABLES = {
     "lying": {"on_back_pitch_deg": 0, "on_back_roll_deg": 0},
     "moves": {"rear_shank_mm": 0},
     "inertia": {"frame_box_mm": 3},
+    "contact": {"foot_mu": 0, "stiffness_g_s2": 0, "damping_g_s": 0},
     "sensor": {"ultrasonic_height_mm": 0, "ultrasonic_floor_tilt_deg": 0},
     "camera_motion": {"cols": 0, "rows": 0, "search_pct": 0, "search_deg": 0, "search_turns": 0, "contrast_min": 0,
                       "texture_min": 0, "match_pct": 0, "agree_width_pct": 0, "blocks": 2, "fit_pct": 2, "margin_pct": 2,

@@ -1,10 +1,10 @@
 """The movement engine's postures as goals, as the mind makes them
-(kernel/mind/engine/rest.h and posture.h, through kernel/host's engine-judge, kilo.engine):
+(kernel/mind/engine/rest.h and posture.h, through kilo.engine):
 
 - the engine's rest finder (where the body comes to rest on its feet, knees, haunches, belly or tail)
-  is the tricks' (kilo.tricks.stance): the same attitude, margin and contacts for the postures and
-  for poses on the way between them, with the servos as asked, as Kilo's EEPROM has them and with
-  the right hind shoulder re-seated;
+  gives the attitude, margin and contacts of the Python rest finder it was ported
+  from (fixtures/rests.json) for the postures and for poses on the way between them, with the servos as asked, as
+  Kilo's EEPROM has them and with the right hind shoulder re-seated;
 - its moves between STAND, SIT and REST, at every tempo it allows: from the posture and exactly to
   the other one, the weight further inside what carries him than the body's own all-at-once change
   all along (the rigid model, Kilo as designed), nothing but the feet, knees, haunches, belly and
@@ -19,13 +19,16 @@ Simulation only: nothing here was tried on Kilo.
 
 from __future__ import annotations
 
+import json
+from pathlib import Path
+
 import numpy as np
 import pytest
 
 from kilo import engine as EN
 from kilo.intent import estimate as E
 from kilo.tricks import dynamics as D
-from kilo.tricks import stance as T
+from kilo.tricks import checks as A
 from kilo.protocol import kilo_protocol as P
 from kilo.tricks.model import CANONICAL, JOINT_NAMES, Keyframe, Trick
 
@@ -37,10 +40,8 @@ TEMPOS = (0.5, 1.0, 1.5)
 MARGIN_MM = 7.5      # engine/posture.h kPostureMarginMm
 ROLL_MAX = 25.0      # a posture move on the dynamics rolls him under this less 10 deg
 TORQUE_MAX = 2.4     # kg cm on a leg servo (rear_up.TORQUE_MAX: 80 % of the estimated stall)
-# what may carry him (rest.h kMayCarry; stance's labels)
-ALLOWED = set(T.FEET) | set(T.KNEE.values()) | {T.TAIL, "butt_l", "butt_r", "belly_l", "belly_r"}
-NAME = {"haunch_l": "butt_l", "haunch_r": "butt_r"}  # the engine's labels -> stance's
-SERVOS = {"asked": None, "eeprom": T.KILO_CZP, "reseated": D.DESIGN_CZP}
+ALLOWED = A.ALLOWED | {"belly_l", "belly_r"}  # what may carry him (rest.h kMayCarry)
+RESTS = json.loads((Path(__file__).parent / "fixtures" / "rests.json").read_text())["rests"]
 
 
 def angles(name: str) -> list[float]:
@@ -58,23 +59,15 @@ def moves():
 
 
 # ---- the rest finder -------------------------------------------------------------------------------
-def _poses():
-    out = [angles(p) for p in POSTURES]
-    for a, b in PAIRS:  # on the way between, all at once
-        pa, pb = np.array(angles(a)), np.array(angles(b))
-        out += [list(pa + (pb - pa) * s) for s in (0.25, 0.5, 0.75)]
-    return out
-
-
-@pytest.mark.parametrize("servos", SERVOS)
-def test_rest_finder_is_the_tricks(servos):
-    g3 = T.Geometry3(czp=SERVOS[servos])
-    for a in _poses():
-        mine = EN.rest(a, servos)
-        ref = T.rest(g3, joints(a))
-        assert abs(mine["pitch"] - ref.pitch) < 0.1 and abs(mine["roll"] - ref.roll) < 0.1, (a, mine, ref)
-        assert abs(mine["margin"] - ref.margin) < 0.2, (a, mine["margin"], ref.margin)
-        assert {NAME.get(c, c) for c in mine["contacts"]} == set(ref.contacts), (a, mine, ref.contacts)
+@pytest.mark.parametrize("servos", ("asked", "eeprom", "reseated"))
+def test_rest_finder(servos):
+    rows = [r for r in RESTS if r["servos"] == servos]
+    assert len(rows) == 21  # the postures, and three poses on the way between each two
+    for ref in rows:
+        mine = EN.rest(ref["joints"], servos)
+        assert abs(mine["pitch"] - ref["pitch"]) < 0.1 and abs(mine["roll"] - ref["roll"]) < 0.1, (ref, mine)
+        assert abs(mine["margin"] - ref["margin"]) < 0.2, (ref, mine["margin"])
+        assert mine["contacts"] == set(ref["contacts"]), (ref, mine)
 
 
 def test_sitting_and_lying_as_the_recordings_have_them():
@@ -118,12 +111,6 @@ def test_the_ways_the_engine_chose(moves):
     assert info[("sit", "rest")]["via"] == "stand" and info[("rest", "sit")]["via"] == "stand"
 
 
-def _statics(t: Trick, start: str, g3) -> tuple[float, set]:
-    frames = [joints([f.angles[j] for j in CANONICAL]) for f in t.frames]
-    ss = T.follow(g3, frames, joints(angles(start)), steps=40)
-    return min(s.rest.margin for s in ss), set().union(*(s.rest.contacts for s in ss))
-
-
 def _all_at_once(a: str, b: str) -> Trick:
     """The body's own posture change: every joint straight to the posture over POSTURE_TICKS, eased."""
     return Trick(f"body_{a}_to_{b}", (Keyframe.from_joints(joints(angles(b)), dur=25, hold=5),))
@@ -131,11 +118,11 @@ def _all_at_once(a: str, b: str) -> Trick:
 
 @pytest.mark.parametrize("geometry", ["as designed", "as recorded"])
 def test_statically_further_inside_than_the_bodys_own_change(moves, geometry):
-    g3 = D.DESIGN if geometry == "as designed" else D.AS_RECORDED
+    servos = "reseated" if geometry == "as designed" else "eeprom"
     for a, b in PAIRS:
         t, _ = moves[(a, b, 1.0)]
-        m, touched = _statics(t, a, g3)
-        old, _ = _statics(_all_at_once(a, b), a, g3)
+        way = A.check(t, a, servos)
+        m, touched, old = way.margin, way.contacts, A.check(_all_at_once(a, b), a, servos).margin
         assert touched <= ALLOWED, (a, b, touched - ALLOWED)
         assert m >= old - 0.05, (a, b, m, old)
         if geometry == "as designed":

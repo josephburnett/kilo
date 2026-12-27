@@ -44,8 +44,8 @@ class Board:
     recorded play's mind sent, each at the time it sent it (``_recorded``): the play as it was. Call ``tick``
     once per 20 ms from the play's first tick."""
 
-    def __init__(self, trick, pred: dict | None, track=None, kp: float | None = P.BALANCE_DEFAULTS["kp_q8"] / 256, start: str = "STAND", czp=None,
-                 sent: list | None = None):
+    def __init__(self, trick, pred: dict | None, track=None, kp: float | None = P.BALANCE_DEFAULTS["kp_q8"] / 256,
+                 start: str = "STAND", czp=None, sent: list | None = None):
         self.core = CoreBody()
         self.seq = 0
         self.keys: list[tuple[int, P.Pose]] = []

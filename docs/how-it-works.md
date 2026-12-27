@@ -103,7 +103,7 @@ waits at. Only the loop writes the recording.
 |---|---|---|
 | Body | ATmega328P on the NyBoard, `body/` | The 50 Hz loop: reads the IMU, reaches the poses the mind sends, balances, enforces joint limits and slew, runs the reflexes, times the ultrasonic echo, decodes the IR remote, drives the eyes and buzzer. |
 | Mind | Pi 2 B, bare-metal C++ on Circle, `kernel/` | Plans every move on the body model, streams it, watches it, maps remote keys to actions, runs the distance guard and the behaviour, records everything, serves the laptop. |
-| Laptop | `mind/`, the `kilo` command | Talks to the mind over TCP, writes the SD card, reads recordings, holds the simulator and the reference code the kernel's tests are checked against. |
+| Laptop | `mind/`, the `kilo` command | Talks to the mind over TCP, writes the SD card, reads recordings, holds the simulator. It calls the mind's own code, the body model and the engine, as a library (`mind/kilo/core/`). |
 
 Anything that must react within about 100 ms, or must still work when the Pi
 hangs, runs on the body.
@@ -111,7 +111,9 @@ hangs, runs on the body.
 The mind's portable core is `kernel/mind/`. It builds into the Pi kernel
 (`kernel/src/` holds the Circle glue) and into a Linux program,
 `kilo-mind-host` (`kernel/host/`), which the tests run against a virtual
-body built from the body's own C++ core.
+body built from the body's own C++ core. The laptop's Python loads the same
+code as a library (`kernel/host/core/`, `mind/kilo/core/`): what the engine
+makes, the predictor says and the body model gives there is the mind's own.
 
 ## The board is an independent layer
 
@@ -251,9 +253,9 @@ Every move takes the same path, whoever asked for it.
    when, in any of those models,
    he comes to rest on something he only touches once he has gone over: his
    nose, back, the Pi, a top edge or a front shoulder. The trick dynamics on
-   the laptop (`mind/kilo/tricks/dynamics.py`: momentum, the servos' lag,
-   the legs' give) give the same verdict on every one of the original
-   Nybble's tricks. A topple onto the next foot, or a corner that rocks onto
+   the laptop (`kernel/mind/sim/dynamics.h`, not in the Pi's image: momentum,
+   the servos' lag, the legs' give) give the same verdict on every one of the
+   original Nybble's tricks. A topple onto the next foot, or a corner that rocks onto
    another stance, is a rock: reported, and kept out of the small idle moves,
    not refused (Kilo made such rocks in scratch and come here and held). The
    posture planner asks the predictor before it takes a way: a way that tips
