@@ -12,7 +12,6 @@ from pathlib import Path
 
 import pytest
 
-import gen  # protocol/gen.py
 import kilo_link_codec as C
 import kilo_protocol as P
 
@@ -21,12 +20,7 @@ FRAMES = json.loads((ROOT / "vectors" / "frames.json").read_text())
 COBS = json.loads((ROOT / "vectors" / "cobs.json").read_text())
 
 
-# --- generator ---------------------------------------------------------------
-
-def test_generated_files_are_fresh():
-    for path, text in gen.render().items():
-        assert path.read_text() == text, f"{path} is stale: run python3 protocol/gen.py"
-
+# --- the constants -----------------------------------------------------------
 
 def test_spec_constants():
     assert P.BAUD == 250000

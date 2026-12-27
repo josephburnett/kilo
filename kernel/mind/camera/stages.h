@@ -1,4 +1,4 @@
-// stages: the first stages of sight (protocol/spec.toml [stages]), each a function of its declared inputs:
+// stages: the first stages of sight (protocol/streams.toml [stages]), each a function of its declared inputs:
 // no clock, no hardware, nothing kept from one frame to the next.
 #ifndef KILO_MIND_CAMERA_STAGES_H
 #define KILO_MIND_CAMERA_STAGES_H

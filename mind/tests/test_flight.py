@@ -2,7 +2,7 @@
 .krec file), kilo.logs.trickrec (a trick against its design's prediction,
 the tip-over onset), kilo.logs.decode (the readable rows), and the CLI
 over a fake mind (kilo runs, record, bench sd, metrics, status, log).
-The blocks here are built byte for byte as protocol/spec.toml [host] "The
+The blocks here are built byte for byte as protocol/wire.toml [host] "The
 flight recorder" says; the kernel's own are checked in kernel/host/test.sh."""
 
 from __future__ import annotations

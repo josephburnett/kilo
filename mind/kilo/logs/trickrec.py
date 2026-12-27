@@ -5,7 +5,7 @@ did against what its design predicted, and the metrics of the run.
 analysis for a trick; ``kilo log trick FILE [--csv OUT] [--json] [--plot
 OUT.png]`` prints it again (``kilo log run FILE`` picks walk or trick).
 
-What the mind records for a trick (protocol/spec.toml [host] "The flight
+What the mind records for a trick (protocol/wire.toml [host] "The flight
 recorder"): RUN begin/end around it, the MARK lines ``trick`` (which trick,
 its id and CRC, the battery and the body's mode at the start, who started
 it; recordings before 2026-12-01: the staged rear-up's stage), ``stage``

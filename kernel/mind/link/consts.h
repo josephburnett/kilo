@@ -12,7 +12,7 @@ namespace kilo {
 // The data reply that answers a query (HELLO_REQ -> HELLO, ...), 0 for
 // none. The C header lacks consts.REPLIES (protocol/gen.py emits it for
 // Python only), so it is listed here; kernel/host/tests/test_names.cpp
-// checks it against protocol/gen/kilo_protocol.py's QUERY_REPLY.
+// checks it against protocol/py/kilo_protocol.py's QUERY_REPLY.
 uint8_t query_reply(uint8_t type);
 
 // A goal latched by the link and refreshed (every goal but HEARTBEAT).

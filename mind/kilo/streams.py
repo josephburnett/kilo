@@ -1,5 +1,9 @@
-"""What the table of streams (protocol/spec.toml [streams]) says of the recording's size: bytes a second to a
-sink, and how long the card's room lasts at that."""
+"""The account of the streams, from their table (protocol/streams.toml): what each is, where it is recorded and what
+reads it; and what the table says of the recording's size: bytes a second to a sink, and how long the card's room
+lasts at that.
+
+    python -m kilo.streams      the account, a row a stream
+"""
 
 from __future__ import annotations
 
@@ -31,3 +35,30 @@ def card_minutes(partition: int) -> tuple[float, float]:
     pictures = sum(r.get(n, 0) for n in PICTURES)
     room = card_room(partition)
     return room * P.HOST_RECORD_SHED_REDUCED_PCT / 100 / whole / 60, room / (whole - pictures) / 60
+
+
+def unread() -> list[str]:
+    """The streams no code reads: each a defect (docs/known-gaps-worklist.md)."""
+    return [n for n, s in STREAMS.items() if not s.mind and not s.laptop]
+
+
+def account() -> str:
+    """Every stream in a line: what makes it, its record, its rate, where it goes and what reads it."""
+    out = []
+    for s in STREAMS.values():
+        made = f"{s.source} of {', '.join(s.of)}" if s.of else s.source
+        record = s.record + (f" {s.msg}" if s.msg else "") + (f".{s.field}" if s.field else "")
+        sinks = {k: getattr(s, k).lower() for k in ("card", "network", "repository") if getattr(s, k) != "ALL"}
+        readers = ", ".join([*s.mind, *(f"laptop {p}" for p in s.laptop)])
+        out.append(f"{s.name}: {s.kind}, from {made}; recorded as {record}, "
+                   + (f"{s.hz:g} a second" if s.hz else "on a change")
+                   + "".join(f"; {k}: {v}" for k, v in sinks.items()) + f"; read by {readers or 'NOTHING'}")
+    r = rates()
+    pictures = sum(r.get(n, 0) for n in PICTURES)
+    out += ["", f"The streams with a rate of their own come to {sum(r.values()) / 1000:.0f} KB a second on the card, "
+                f"{pictures / 1000:.0f} of them pictures."]
+    return "\n".join(out)
+
+
+if __name__ == "__main__":
+    print(account())

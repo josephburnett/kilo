@@ -1,6 +1,6 @@
 // pop: getting up from his back or a side by a throw that uses momentum (engine step 5,
 // "a get-up that reacts"). An engine move like every other: made from the one body
-// model (protocol/spec.toml [model]) each time it is asked, each pose with the attitude the model predicts
+// model (protocol/model.toml [model]) each time it is asked, each pose with the attitude the model predicts
 // there, watched against the readings, its servo load logged at the start.
 //
 // The only move ever seen to get Kilo up is the original firmware's `rc` (deleted with protocol 3): it

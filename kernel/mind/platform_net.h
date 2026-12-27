@@ -10,7 +10,7 @@
 // Addressing is the platform's: the server only sees connections. On the Pi
 // the kernel asks DHCP for KILO_HOST_DHCP_TIMEOUT_MS and otherwise takes the
 // fixed link-local KILO_HOST_FALLBACK_IP_INIT/KILO_HOST_FALLBACK_PREFIX
-// (protocol/spec.toml [host]); on the laptop it is the bound address and port.
+// (protocol/wire.toml [host]); on the laptop it is the bound address and port.
 #ifndef KILO_MIND_PLATFORM_NET_H
 #define KILO_MIND_PLATFORM_NET_H
 #include <stdint.h>

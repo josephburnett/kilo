@@ -52,7 +52,7 @@ def install() -> None:
     v = values()
     stale = sorted(set(k for k in vars(P) if k.startswith("MODEL_")) - set(v))
     if stale:
-        raise RuntimeError(f"the frozen model has no {', '.join(stale)}: is kilo_protocol.py vendored?")
+        raise RuntimeError(f"the frozen model has no {', '.join(stale)}: protocol/gen.py makes both from one spec")
     for k, x in v.items():
         setattr(P, k, x)
     P.MODEL_FROZEN = True

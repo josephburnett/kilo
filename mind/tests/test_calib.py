@@ -12,6 +12,7 @@ from kilo.measure import calib as CB
 from kilo.measure import scale as SK
 from kilo.measure import script as SC
 from kilo.planner.model import BodyModel
+from kilo.protocol import kilo_spec
 from kilo.vbody.physics import Physics
 
 M = BodyModel()
@@ -69,15 +70,15 @@ def test_synthetic_run_carries_the_planted_signs():
 
 
 def test_proposal_writes_only_what_is_significant():
-    spec = CB.SPEC.read_text()
+    learned = kilo_spec.LEARNED.read_text()
     res = CB.Result(["give_lf", "give_rb", "sway_r_hz", "lag"], {"give_lf": 1.0, "give_rb": 1.0, "sway_r_hz": 0.0,
                                                                 "lag": 50.0},
                     {"give_lf": 1.6, "give_rb": 1.05, "sway_r_hz": 4.6, "lag": 52.0},
                     {"give_lf": 0.1, "give_rb": 0.1, "sway_r_hz": 0.3, "lag": 4.0}, 1.0, 0.5, {}, {},
                     signs={"head": {"sign": -1, "diff_deg": -0.1, "pm": 0.01, "verdict": "x"},
                            "tail": {"sign": 0, "diff_deg": 0.0, "pm": 0.01, "verdict": "not called"}})
-    new, notes = CB.proposal(res, spec)
-    d = CB.spec_diff(spec, new)
+    new, notes = CB.proposal(res, learned)
+    d = CB.learned_diff(learned, new)
     assert "+servo_give = [1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.6, 1.0, 1.0, 1.0, 1.6, 1.0, 1.0, 1.0]" in d
     assert "+sway_roll_hz = 4.6" in d and "+pan_sign = -1.0" in d
     assert "servo_lag_ms" not in d and "\n+sign =" not in d  # within 2 +-, and the tail not called

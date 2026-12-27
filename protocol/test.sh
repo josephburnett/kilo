@@ -1,6 +1,5 @@
 #!/usr/bin/env bash
-# Run every protocol check: generator staleness, vendored copies,
-# C tests (ASan/UBSan), Python tests, the
+# Run every protocol check: the generator, C tests (ASan/UBSan), Python tests, the
 # C<->Python cross round trip, and (if installed) an avr-gcc build.
 #
 #   protocol/test.sh            full run (1e6 fuzz iterations)
@@ -22,24 +21,21 @@ mkdir -p "$BUILD"
 . "$HERE/../body/tools/common.sh"
 LDLIBS="$(kilo_sanitizer_ldlibs "$CXX" "$BUILD")"
 
-echo "== generator up to date"
-"$PYTHON" "$HERE/gen.py" --check
+echo "== generate"
+"$PYTHON" "$HERE/gen.py"
 
 echo "== the frozen model (the tests' body) has the live model's keys"
 "$PYTHON" "$HERE/gen.py" --frozen "$BUILD/frozen"
 
-echo "== vendored copies (body/src/proto, kernel/mind/proto, mind/kilo/protocol) up to date"
-"$PYTHON" "$HERE/vendor.py" --check
-
 echo "== C build (host, sanitizers)"
 for f in cobs crc16 kilo_frame; do
-    "$CC" -std=c99 -pedantic $WARN $SAN -g -O1 -I"$HERE/gen" -c "$HERE/c/$f.c" -o "$BUILD/$f.o"
+    "$CC" -std=c99 -pedantic $WARN $SAN -g -O1 -c "$HERE/c/$f.c" -o "$BUILD/$f.o"
 done
 # The generated header must also compile as plain C99 and as C++ on its own.
 printf '#include "kilo_protocol.h"\n#include "kilo_names.h"\nint kilo_dummy;\n' > "$BUILD/hdr_c99.c"
-"$CC" -std=c99 -pedantic $WARN -I"$HERE/gen" -c "$BUILD/hdr_c99.c" -o "$BUILD/hdr_c99.o"
-"$CXX" -std=c++17 $WARN $SAN -g -O1 -I"$HERE/gen" -I"$HERE/c" \
-    "$HERE/c/test_protocol.cpp" "$BUILD/cobs.o" "$BUILD/crc16.o" "$BUILD/kilo_frame.o" \
+"$CC" -std=c99 -pedantic $WARN -I"$HERE/c" -c "$BUILD/hdr_c99.c" -o "$BUILD/hdr_c99.o"
+"$CXX" -std=c++17 $WARN $SAN -g -O1 -I"$HERE/c" \
+    "$HERE/tests/test_protocol.cpp" "$BUILD/cobs.o" "$BUILD/crc16.o" "$BUILD/kilo_frame.o" \
     -o "$BUILD/test_protocol" $LDLIBS
 
 echo "== C tests"
@@ -47,18 +43,18 @@ echo "== C tests"
 
 echo "== Python tests (+ C<->Python round trip)"
 KILO_C_TEST_BIN="$BUILD/test_protocol" KILO_REQUIRE_C=1 \
-    "$PYTHON" -m pytest -q "$HERE/py"
+    "$PYTHON" -m pytest -q "$HERE/tests"
 
 AVR_BIN="$(ls -d "$HOME"/.arduino15/packages/arduino/tools/avr-gcc/*/bin 2>/dev/null | head -1 || true)"
 if [ -n "$AVR_BIN" ] && [ -x "$AVR_BIN/avr-gcc" ]; then
     echo "== avr-gcc (atmega328p, -Os)"
     for f in cobs crc16 kilo_frame; do
-        "$AVR_BIN/avr-gcc" -mmcu=atmega328p -Os -std=c99 $WARN -I"$HERE/gen" \
+        "$AVR_BIN/avr-gcc" -mmcu=atmega328p -Os -std=c99 $WARN \
             -c "$HERE/c/$f.c" -o "$BUILD/avr_$f.o"
     done
     "$AVR_BIN/avr-gcc" -mmcu=atmega328p -Os -std=c99 $WARN -DKILO_CRC16_USE_AVR_LIBC \
         -c "$HERE/c/crc16.c" -o "$BUILD/avr_crc16_libc.o"
-    "$AVR_BIN/avr-gcc" -mmcu=atmega328p -Os -std=c99 -pedantic $WARN -I"$HERE/gen" \
+    "$AVR_BIN/avr-gcc" -mmcu=atmega328p -Os -std=c99 -pedantic $WARN -I"$HERE/c" \
         -c "$BUILD/hdr_c99.c" -o "$BUILD/avr_hdr.o"
     # The body sketch is C++: the headers must also build with avr-g++ (gnu++11).
     printf '%s\n' '#include "kilo_frame.h"' '#include "cobs.h"' '#include "crc16.h"' \
@@ -66,7 +62,7 @@ if [ -n "$AVR_BIN" ] && [ -x "$AVR_BIN/avr-gcc" ]; then
         '    kilo_pose_t g; (void)g;' \
         '    return kilo_payload_len_check(t, p, l) + kilo_msg_kind(t) + kilo_msg_has_epoch(t); }' \
         > "$BUILD/hdr_avr.cpp"
-    "$AVR_BIN/avr-g++" -mmcu=atmega328p -Os -std=gnu++11 $WARN -I"$HERE/gen" -I"$HERE/c" \
+    "$AVR_BIN/avr-g++" -mmcu=atmega328p -Os -std=gnu++11 $WARN -I"$HERE/c" \
         -c "$BUILD/hdr_avr.cpp" -o "$BUILD/avr_hdr_cpp.o"
     "$AVR_BIN/avr-size" "$BUILD"/avr_cobs.o "$BUILD"/avr_crc16.o "$BUILD"/avr_crc16_libc.o "$BUILD"/avr_kilo_frame.o
 else

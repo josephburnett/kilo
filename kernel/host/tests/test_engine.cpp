@@ -319,7 +319,7 @@ void test_the_paw_wash_from_sit() {
   CHECK(!w.build(m, g));
 }
 
-// The postures' attitudes in the spec (protocol/spec.toml [[postures]]: the board's reference while it holds
+// The postures' attitudes in the spec (protocol/model.toml [[postures]]: the board's reference while it holds
 // them, the error's zero) are the one model's: the rest finder's TELEMETRY reading in each, with the servos as
 // Kilo's calibration reaches them, within a tenth and a half of a degree (the spec keeps one decimal). STANCE:
 // four feet at one height, level: the sensor's level reading.

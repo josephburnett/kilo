@@ -1,5 +1,5 @@
 """``kilo log battery FILE|DIR ...``: what each play of a move took from the pack, and the battery each move
-needs to start (protocol/spec.toml [battery] move_*, [battery.pack]).
+needs to start (protocol/learned.toml [battery.pack]).
 
 The rule (kernel power/battery.h move_min_mv): a move may start if the pack at rest is at or above its limit
 and at or above empty (the resting curve's first point, ``curve_mv[0]``: the cells must not sit
@@ -83,9 +83,9 @@ from pathlib import Path
 from typing import Any
 
 from kilo.protocol import kilo_protocol as P
+from kilo.protocol import kilo_spec
 from kilo.tricks.skills import ENGINE_MOVE_VARIANTS, ENGINE_MOVES, ENGINE_SKILLS
 
-SPEC = Path(__file__).resolve().parents[3] / "protocol" / "spec.toml"
 RESTED_S = 20      # the kernel's RestedBattery::kWindowS
 POST_S = 4.0       # after the end: the filtered reading's lag (2.5 x its 1.6 s time constant)
 # The rear-up on the hind feet and the tail tip (its frames: look, crouch, settle, gather, rear, ...) is design 2;
@@ -467,24 +467,21 @@ def behind(table: Table, newest: int | None) -> str | None:
             "--new-pack BOOT.")
 
 
-# ---- the spec ----------------------------------------------------------------------------------
+# ---- the spec: learned.toml, which this writes ---------------------------------------------------
 
-def read_table(spec_text: str) -> Table:
-    import tomllib
-
-    bt = tomllib.loads(spec_text)["battery"]
+def read_table(learned: str | None = None) -> Table:
+    """The table of the spec, with this learned.toml or as it is now."""
+    bt = kilo_spec.load(learned)["battery"]
     pack = bt["pack"]
     moves = {k: Entry(**v) for k, v in pack.get("moves", {}).items()}
     return Table(bt["move_floor_mv"], bt["curve_mv"][0], pack["since_boot"], moves, pack["floor_mv"])
 
 
-def read_bounds(spec_text: str) -> tuple[int, list[str], dict[str, Any]]:
+def read_bounds(learned: str) -> tuple[int, list[str], dict[str, Any]]:
     """The spec's cell_floor_mv, floor_from and [battery.bounds] (kilo.logs.lowpack.Bound per kind)."""
-    import tomllib
-
     from kilo.logs import lowpack
 
-    bt = tomllib.loads(spec_text)["battery"]
+    bt = kilo_spec.load(learned)["battery"]
     return (bt["cell_floor_mv"], list(bt["floor_from"]),
             {k: lowpack.Bound(**v) for k, v in bt.get("bounds", {}).items()})
 
@@ -495,7 +492,7 @@ _FLOOR = re.compile(r"^move_floor_mv = \d+$", re.M)
 
 
 def bounds_text(bnd: dict[str, Any]) -> str:
-    """[battery.bounds] as the spec holds it."""
+    """[battery.bounds] as learned.toml holds it."""
     lines = ["[battery.bounds]"]
     for k, o in bnd.items():
         lines.append(f"{k} = {{ survived_mv = {o.survived_mv}, survived_boot = {o.survived_boot}, failed_mv = "
@@ -504,17 +501,17 @@ def bounds_text(bnd: dict[str, Any]) -> str:
     return "\n".join(lines) + "\n"
 
 
-def with_bounds(spec_text: str, bnd: dict[str, Any], floor_mv: int) -> str:
-    """The spec with its [battery.bounds] and move_floor_mv replaced."""
-    m = _BOUNDS.search(spec_text)
-    if m is None or len(_FLOOR.findall(spec_text)) != 1:
-        raise ValueError("no [battery.bounds], or not one move_floor_mv, in the spec")
-    out = spec_text[:m.start()] + bounds_text(bnd) + spec_text[m.end():]
+def with_bounds(learned: str, bnd: dict[str, Any], floor_mv: int) -> str:
+    """learned.toml with its [battery.bounds] and move_floor_mv replaced."""
+    m = _BOUNDS.search(learned)
+    if m is None or len(_FLOOR.findall(learned)) != 1:
+        raise ValueError("no [battery.bounds], or not one move_floor_mv, in learned.toml")
+    out = learned[:m.start()] + bounds_text(bnd) + learned[m.end():]
     return _FLOOR.sub(f"move_floor_mv = {floor_mv}", out)
 
 
 def table_text(t: Table) -> str:
-    """[battery.pack] as the spec holds it."""
+    """[battery.pack] as learned.toml holds it."""
     lines = ["[battery.pack]", f"since_boot = {t.since_boot}", f"floor_mv = {t.pack_floor_mv or t.floor_mv}", "",
              "[battery.pack.moves]"]
     for name, e in t.moves.items():
@@ -523,12 +520,12 @@ def table_text(t: Table) -> str:
     return "\n".join(lines) + "\n"
 
 
-def with_table(spec_text: str, t: Table) -> str:
-    """The spec with its [battery.pack] (and [battery.pack.moves]) replaced by this table."""
-    m = _PACK.search(spec_text)
+def with_table(learned: str, t: Table) -> str:
+    """learned.toml with its [battery.pack] (and [battery.pack.moves]) replaced by this table."""
+    m = _PACK.search(learned)
     if m is None:
-        raise ValueError("no [battery.pack] followed by [battery.pack.moves] in the spec")
-    return spec_text[:m.start()] + table_text(t) + spec_text[m.end():]
+        raise ValueError("no [battery.pack] followed by [battery.pack.moves] in learned.toml")
+    return learned[:m.start()] + table_text(t) + learned[m.end():]
 
 
 # ---- the command -------------------------------------------------------------------------------
@@ -579,7 +576,7 @@ def format_report(table: Table, new: Table, applied: list[tuple[Play, int | None
     out.append("")
     if changed is None:
         changed = new.moves != table.moves
-    out.append("the table (protocol/spec.toml):" + ("" if changed else " unchanged"))
+    out.append("the table (protocol/learned.toml):" + ("" if changed else " unchanged"))
     out.append(table_text(new).rstrip())
     return "\n".join(out)
 
@@ -587,8 +584,8 @@ def format_report(table: Table, new: Table, applied: list[tuple[Play, int | None
 def main(args: Any) -> int:
     from kilo.logs import lowpack
 
-    spec = Path(args.spec) if args.spec else SPEC
-    text = spec.read_text()
+    learned = Path(args.learned) if args.learned else kilo_spec.LEARNED
+    text = learned.read_text()
     table = read_table(text)
     cell, floor_from, had = read_bounds(text)
     card_boot = args.card_reset
@@ -635,8 +632,8 @@ def main(args: Any) -> int:
     if args.write:
         out = with_bounds(with_table(text, new), bnd, floor_mv)
         if out != text:
-            spec.write_text(out)
-            print(f"wrote {spec}: regenerate the bindings (python protocol/gen.py) and rebuild", file=sys.stderr)
+            learned.write_text(out)
+            print(f"wrote {learned}: rebuild for Kilo to have it", file=sys.stderr)
         else:
-            print(f"{spec}: the table is unchanged", file=sys.stderr)
+            print(f"{learned}: the table is unchanged", file=sys.stderr)
     return 0
