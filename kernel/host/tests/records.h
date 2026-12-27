@@ -70,6 +70,10 @@ struct Records {
     kilo_now_want_t w;
     std::string grid, name;
   };
+  struct Has {
+    kilo_now_activity_t a;
+    std::string name;
+  };
   struct Play {
     std::string name;
     uint32_t run;
@@ -78,6 +82,7 @@ struct Records {
   std::vector<Key> keys;  // the outcomes (ACCEPTED, a key's arrival, left out)
   std::vector<Ask> asks;
   std::vector<Wish> wishes;
+  std::vector<Has> had;  // who had the body, as it changed
   std::vector<std::string> choices;
   std::vector<Play> plays;
   std::vector<kilo_now_posture_t> postures;
@@ -103,6 +108,9 @@ struct Records {
         case KILO_WALK_RECORD_WANT:
           wishes.push_back({fields<kilo_now_want_t>(r), text(sizeof(kilo_now_want_t), 0), text(sizeof(kilo_now_want_t), 1)});
           break;
+        case KILO_WALK_RECORD_ACTIVITY:
+          had.push_back({fields<kilo_now_activity_t>(r), text(sizeof(kilo_now_activity_t), 0)});
+          break;
         case KILO_WALK_RECORD_CHOICE: choices.push_back(text(sizeof(kilo_rec_choice_t), 0)); break;
         case KILO_WALK_RECORD_PLAY_BEGIN:
           plays.push_back({text(sizeof(kilo_rec_play_begin_t), 0), fields<kilo_rec_play_begin_t>(r).run, -1});
@@ -124,6 +132,13 @@ struct Records {
     size_t n = 0;
     for (const Key& k : keys)
       n += (grid == nullptr || k.grid == grid) && k.outcome == outcome && (reason < 0 || k.reason == reason);
+    return n;
+  }
+  // The request path said this of what (enum request_what), accepted or not; reason -1: any.
+  size_t asked(int what, bool accepted, int reason = -1, size_t from = 0) const {
+    size_t n = 0;
+    for (size_t i = from; i < asks.size(); i++)
+      n += asks[i].r.what == what && (asks[i].r.accepted != 0) == accepted && (reason < 0 || asks[i].r.reason == reason);
     return n;
   }
   bool done(const char* grid) const { return key(grid, KILO_KEY_OUTCOME_DONE) != 0; }
@@ -183,6 +198,9 @@ struct EventTap final : record::EventLog {
   }
   void want(const kilo_now_want_t& w, const char* grid, const char* name, const char*) override {
     recs.wishes.push_back({w, grid != nullptr ? grid : "", name != nullptr ? name : ""});
+  }
+  void activity(const kilo_now_activity_t& a, const char* name) override {
+    recs.had.push_back({a, name != nullptr ? name : ""});
   }
   void move_refused(const char*, const char*) override {}
   void choice(const char* chosen, const char*, uint8_t, uint8_t, uint8_t, uint8_t) override {

@@ -109,20 +109,17 @@ class Intent {
   static constexpr uint64_t kPostureMinUs = KILO_LOOP_INTENT_POSTURE_MS * 1000u;   // the body's own posture change: at least this before Check
   static constexpr uint64_t kCheckMinUs = KILO_LOOP_INTENT_CHECK_MIN_MS * 1000u;      // Check: at least this (the estimate's still + confirm times)
   static constexpr uint64_t kCheckWaitUs = KILO_LOOP_INTENT_CHECK_MAX_MS * 1000u;    // ...and at most this for a settled estimate
-  static constexpr uint64_t kPlayerWaitUs = KILO_LOOP_INTENT_PLAYER_MS * 1000u;   // a move waits this long for the trick player to be free
   static constexpr int kMaxFails = KILO_LOOP_INTENT_FAILS_MAX;                  // failed steps before it gives up
   static constexpr int kMaxSteps = KILO_LOOP_INTENT_STEPS_MAX;                  // steps in all
   static constexpr int kMaxRightings = engine::kPopTries;  // get-up tries per intent
 
   // Its moves and the postures it latches are asked of the request path (request/request.h) as Intent's.
   Intent(SerialLink& link, Clock& clock, Log& log, request::Requests& requests, const Estimator& estimator)
-      : link_(link), clock_(clock), log_(log), req_(requests), player_(requests.player()), walker_(requests.walker()),
+      : link_(link), clock_(clock), log_(log), req_(requests), owner_(requests.owner()), player_(requests.player()),
         est_(estimator), model_(requests.body()) {}
   void set_host(IntentHost* h) { host_ = h; }
   // A righting move is playing or about to.
   bool righting_now() const { return active() && fallen(from_) && phase_ == Phase::Move; }
-  // The intent is the get-up (asked as one: a try under way or the next one coming).
-  bool righting() const { return active() && get_up_; }
 
   // Be in goal (Standing, Sitting or Resting). balance: the posture's balance flag once there (1 on, else
   // off). who: for the log ("remote B6", "behaviour"). False (and *why) when the goal is none of the three or
@@ -134,8 +131,8 @@ class Intent {
   // The engine's last move (its way, margin and trick), for the tests and the log.
   const engine::PostureMove& posture_move() const { return posture_; }
   void forget_moves() { posture_.forget(); }  // (for the tests) the moves worked out ahead forgotten
-  // Someone else takes the body: stop a move under way, forget the intent.
-  void cancel(const char* why);
+  // Someone else takes the body, or C7: stop a move under way, forget the intent. reason: enum key_reason.
+  void cancel(const char* why, uint8_t reason = KILO_KEY_REASON_REPLACED);
   // The intent's work. Never blocks. After the trick player's collect() and poll().
   void poll();
   // Between moves: the engine's moves between the postures worked out ahead of time, a slice a pass.
@@ -149,10 +146,6 @@ class Intent {
   State goal() const { return goal_; }
   // The play (tricks::TrickPlayer::start's number) of the move under way, 0 for none.
   uint32_t play() const { return phase_ == Phase::Move ? play_ : 0; }
-  // The trick player's last play this intent knows of: the one before it was asked (a trick still being
-  // stopped then is waited for, not a reason to drop the intent), then its own moves. Another play
-  // since: someone else started a trick.
-  uint32_t known_play() const { return known_play_; }
   // How the last intent ended: null while one runs or before any; reached() says whether at the goal.
   const char* ended() const { return ended_; }
   bool reached() const { return reached_; }
@@ -171,7 +164,7 @@ class Intent {
   void planned(engine::PlanState ps, uint64_t now);
   // The posture goal (check: where he is already, the board's own change, or LIMP).
   bool latch(uint8_t posture, bool balance, request::Check check);
-  void body_posture(State to, uint64_t now, const char* why);
+  void body_posture(State to, uint64_t now, request::Check check, const char* why);
   void finish(bool reached, const char* why);
   void give_up(State st, const char* why);
   void mark(const char* line);
@@ -183,8 +176,8 @@ class Intent {
   Clock& clock_;
   Log& log_;
   request::Requests& req_;
+  const state::Owner& owner_;
   const tricks::TrickPlayer& player_;
-  const engine::Walker& walker_;
   const Estimator& est_;
   IntentHost* host_ = nullptr;
 
@@ -200,6 +193,7 @@ class Intent {
   engine::PostureMove posture_;     // the engine's move under way (an Engine step)
   const planner::BodyModel& model_;  // Kilo's body (state/kilo.h Body), the request path's
   planner::real tempo_ = 1;
+  bool from_calib_ = false;         // the way being worked out is the board's own, out of the calibration pose
   bool mirror_ = false;             // the move plays mirrored (the get-up over his left side)
   engine::Pop pop_;                 // the get-up under way (a Right step)
   engine::PopGoal pop_goal_;
@@ -208,7 +202,6 @@ class Intent {
   int rightings_ = 0;               // righting moves this intent
   bool move_started_ = false;       // the trick player took the move
   uint32_t play_ = 0;
-  uint32_t known_play_ = 0;
   int steps_ = 0, fails_ = 0;
   const char* ended_ = nullptr;
   bool reached_ = false;

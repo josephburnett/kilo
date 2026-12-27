@@ -258,7 +258,7 @@ void Walker::abort(const char* why, bool asked) {
   queued_ = false;
   if (phase_ == WalkPhase::Idle) return;
   bool streamed = phase_ == WalkPhase::Streaming;
-  end(why, asked);
+  end(why, asked, KILO_KEY_REASON_REPLACED);
   teardown(streamed);
 }
 
@@ -268,7 +268,6 @@ void Walker::begin_setup(const WalkGoal& goal, uint64_t now) {
   ok_ = false;
   if (!restore_divs_) telem_div_before_ = divs_[0];  // else the previous walk's rate is still to be put back
   restore_divs_ = false;
-  balance_changed_ = false;
   stream_req_sent_ = false;
   phase_ = WalkPhase::SetStream;
   phase_at_ = now;
@@ -306,17 +305,9 @@ void Walker::setup_step(uint64_t now) {
     const Goal* g = link_.goal(KILO_MSG_SET_POSTURE);
     if (g != nullptr)  // the posture's balance flag, carried through the walk and its end
       posture_balance_ = (g->payload[3] & KILO_POSTURE_FLAGS_BALANCE) != 0;
-    if (!goal_.balance) {
-      g = link_.goal(KILO_MSG_SET_BALANCE);
-      restore_balance_ = g != nullptr;
-      if (g != nullptr) mem_copy(balance_before_, g->payload, sizeof balance_before_);
-      kilo_set_balance_t b = solver_.model().balance.goal(false);
-      link_.set_goal(KILO_MSG_SET_BALANCE, (const uint8_t*)&b, sizeof b);
-      balance_changed_ = true;
-    }
     // STANCE, also when the body still holds a stream that ended
     // without the planned stop: the posture ends that.
-    posture_stance(goal_.balance && posture_balance_);
+    posture_stance(posture_balance_);
     phase_ = WalkPhase::Stance;
     phase_at_ = now;
     return;
@@ -378,8 +369,9 @@ bool Walker::begin_stream(uint64_t now) {
   return true;
 }
 
-void Walker::end(const char* why, bool ok) {
+void Walker::end(const char* why, bool ok, uint8_t as) {
   if (ended_ != nullptr) return;
+  ended_as_ = ok ? (uint8_t)KILO_KEY_REASON_NONE : as;
   format(ended_buf_, sizeof ended_buf_, "%s", why);
   ended_ = ended_buf_;
   ok_ = ok;
@@ -401,14 +393,9 @@ void Walker::teardown(bool streamed) {
   }
   restore_divs_ = true;  // JOINTS / IMU_RAW go on once a second (kRecordStreamDiv)
   send_stream_divs_step();
-  if (balance_changed_) {
-    balance_changed_ = false;
-    if (restore_balance_) link_.set_goal(KILO_MSG_SET_BALANCE, balance_before_, sizeof balance_before_);
-    else link_.clear_goal(KILO_MSG_SET_BALANCE);
-    restore_balance_ = false;
-  }
   phase_ = WalkPhase::Idle;
   if (watch_.path().move == KILO_WATCH_MOVE_WALK) watch_.end();
+  if (!queued_ && ends_ != nullptr) ends_->walk_ended(ended_as_, ended_ != nullptr ? ended_ : "");
 }
 
 void Walker::send_stream_divs_step() {
@@ -506,7 +493,7 @@ void Walker::ingest() {
     if (e.code == KILO_EVENT_STREAM_STOPPED) {
       if (handover_) end("stopped", true);
       else if (e.arg == 1) end("the body settled after a POSE underrun (the stream was late)", false);
-      else end("the body stopped the stream (a posture or an epoch bump took the legs)", false);
+      else end("the body stopped the stream (a posture or an epoch bump took the legs)", false, KILO_KEY_REASON_BOARD);
     } else if (e.code == KILO_EVENT_POSE_UNDERRUN) {
       stats_.underruns++;
     } else if (e.code == KILO_EVENT_GOAL_REFUSED) {
@@ -516,7 +503,7 @@ void Walker::ingest() {
         end(why_, false);
       }
     } else if (e.code == KILO_EVENT_FELL) {
-      end("Kilo fell", false);
+      end("Kilo fell", false, KILO_KEY_REASON_FALLEN);
     }
   }
   for (; tel_n_ > 0; tel_head_ = (tel_head_ + 1) % kQueue, tel_n_--) {
@@ -542,7 +529,7 @@ void Walker::ingest() {
       yaw_tick_ = tick;
     } else if (gait_seen_ && !handover_ && ended_ == nullptr) {
       format(why_, sizeof why_, "the body left the stream (mode %s)", mode_name(m.mode));
-      end(why_, false);
+      end(why_, false, m.mode == KILO_MODE_FALLEN ? KILO_KEY_REASON_FALLEN : KILO_KEY_REASON_BOARD);
     }
   }
 }
@@ -554,12 +541,12 @@ bool Walker::wake(uint64_t now) {
   if (ended_ != nullptr) return false;
   const BodyState& st = link_.state();
   if (st.reboots != reboots_) {
-    end("the body rebooted", false);
+    end("the body rebooted", false, KILO_KEY_REASON_BOARD);
     return false;
   }
   if (st.epoch != epoch_) {
     format(why_, sizeof why_, "the body's epoch changed (%d -> %d)", epoch_, st.epoch);
-    end(why_, false);
+    end(why_, false, KILO_KEY_REASON_BOARD);
     return false;
   }
   if (handover_) {
@@ -668,8 +655,12 @@ void Walker::poll() {
   if (phase_ == WalkPhase::Idle && queued_) {
     queued_ = false;
     const char* err = check_can_walk();
-    if (err != nullptr) logf(log_, LogLevel::Warn, "walk: the queued walk cannot start: %s", err);
-    else begin_setup(queued_goal_, now);
+    if (err == nullptr) {
+      begin_setup(queued_goal_, now);
+      return;
+    }
+    logf(log_, LogLevel::Warn, "walk: the queued walk cannot start: %s", err);
+    if (ends_ != nullptr) ends_->walk_ended(KILO_KEY_REASON_WALK, err);
   }
 }
 

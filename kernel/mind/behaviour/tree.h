@@ -46,7 +46,7 @@ struct Snapshot {
   bool alive = true;
   int mode = -1;  // KILO_MODE_*, -1 none
   bool fallen = false;  // down: Kilo::now.sensed down() (state/sensed.h), the mind's one "fallen"
-  bool moving = false;  // the board reports a POSE stream (Kilo::now.activity streaming())
+  bool moving = false;  // the board reports a POSE stream (state/owner.h streaming())
   // the battery as the mind judges it (Kilo::now.battery): its level (enum pack_level) and the pack at rest
   uint8_t battery_level = KILO_PACK_LEVEL_UNKNOWN;
   uint16_t battery_mv = 0;  // 0: none
@@ -79,8 +79,6 @@ struct Scratch {
   bool has_posture = false;
   const char* posture = nullptr;  // the cached posture goal (name, balance)
   int8_t posture_balance = -1;    // -1 None, 0, 1
-  bool has_balance = false;
-  bool balance = false;
   bool has_head = false;
   double head_pan = 0, head_tilt = 0;
   bool has_settle_until = false;
@@ -88,10 +86,7 @@ struct Scratch {
   bool winding_down = false;
   bool shutdown_requested = false;
   bool poweroff = false;
-  void forget_goals() {
-    has_posture = false;
-    has_balance = false;
-  }
+  void forget_goals() { has_posture = false; }
 };
 
 struct Context {

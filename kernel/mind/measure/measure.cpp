@@ -216,6 +216,12 @@ const char* Measure::start(const power::Battery& battery) {
            (int)kLevelMaxDeg, (int)n.measure_moved_deg);
     return why_;
   }
+  request::Answer body = req_.ask(request::Request::measuring(request::Asker::Measure));
+  if (!body.accepted) {
+    format(why_, sizeof why_, "%s", body.detail);
+    return why_;
+  }
+  grant_ = body.id;
   // go
   script_.reset();
   for (Planned& pl : ring_) pl.tick = -1;
@@ -422,8 +428,13 @@ void Measure::finish(const char* reason, const char* why, bool ok) {
     if (streamed) obs_->measure_end(l, reason, ok);
     else obs_->measure_line(l);
   }
+  ended_as_ = ok                         ? KILO_KEY_REASON_NONE
+              : str_eq(reason, "STOPPED") ? KILO_KEY_REASON_STOPPED
+              : str_eq(reason, "FELL")    ? KILO_KEY_REASON_FALLEN
+                                          : KILO_KEY_REASON_OTHER;
   phase_ = Phase::Ending;
   phase_at_ = clock_.now_us();
+  req_.leaving(grant_);  // standing: whoever asks next may have him
 }
 
 void Measure::ending(uint64_t now) {
@@ -434,7 +445,10 @@ void Measure::ending(uint64_t now) {
   }
   const BodyState& st = link_.state();
   bool left = !st.has_telemetry || st.telemetry.mode != KILO_MODE_STREAM;
-  if ((left && !restore_divs_) || now - phase_at_ > kEndWaitUs) phase_ = Phase::Idle;
+  if ((left && !restore_divs_) || now - phase_at_ > kEndWaitUs) {
+    phase_ = Phase::Idle;
+    req_.release(grant_, ended_as_, ended_);
+  }
 }
 
 void Measure::poll() {

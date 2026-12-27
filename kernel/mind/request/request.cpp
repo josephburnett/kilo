@@ -1,6 +1,7 @@
 #include "request/request.h"
 #include "behaviour/alive.h"
 #include "intent/intent.h"
+#include "measure/measure.h"
 #include "proto/kilo_names.h"
 #include "remote/client.h"
 #include "util/fmt.h"
@@ -42,7 +43,7 @@ Request Request::walking(Asker who, const engine::WalkGoal& g) {
   return r;
 }
 
-Request Request::goal(Asker who, uint8_t posture, Check check, uint8_t flags, uint8_t ticks, bool end_walk) {
+Request Request::goal(Asker who, uint8_t posture, Check check, uint8_t flags, uint8_t ticks) {
   Request r;
   r.who = who;
   r.what = What::Posture;
@@ -50,7 +51,6 @@ Request Request::goal(Asker who, uint8_t posture, Check check, uint8_t flags, ui
   r.posture = posture;
   r.flags = flags;
   r.ticks = ticks;
-  r.end_walk = end_walk;
   return r;
 }
 
@@ -62,10 +62,213 @@ Request Request::making(Asker who, const engine::MoveAsk& a) {
   return r;
 }
 
-Requests::Requests(SerialLink& link, engine::Walker& walker, tricks::TrickPlayer& player, Log& log)
-    : link_(link), player_(player), log_(log), walker_(walker), maker_(player, &log) {
-  maker_.set_battery(this);
+Request Request::small_move(Asker who, const tricks::Trick& t) {
+  Request r = play(who, t);
+  r.small = true;
+  return r;
 }
+
+Request Request::measuring(Asker who) {
+  Request r;
+  r.who = who;
+  r.what = What::Measure;
+  return r;
+}
+
+Requests::Requests(SerialLink& link, engine::Walker& walker, tricks::TrickPlayer& player, state::Owner& owner, Log& log)
+    : link_(link), player_(player), log_(log), walker_(walker), maker_(player, &log), owner_(owner) {
+  maker_.set_battery(this);
+  player_.set_ends(this);
+  walker_.set_ends(this);
+}
+
+// ---- who has the body ---------------------------------------------------------------------------------
+
+namespace {
+// Who gives way to whom: equal or higher takes the body, lower waits for it to be free.
+int rank(uint8_t asker) {
+  switch (asker) {
+    case KILO_REQUEST_ASKER_IDLE:
+    case KILO_REQUEST_ASKER_SLEEP: return 0;
+    case KILO_REQUEST_ASKER_BEHAVIOUR:
+    case KILO_REQUEST_ASKER_MIND: return 1;
+    default: return 2;  // a person (a key, the laptop, the self-measurement he asked for) and the guard
+  }
+}
+}  // namespace
+
+const char* Requests::refusal(const Request& r, uint8_t* reason) const {
+  const state::Owner& o = owner_;
+  if (r.what == What::Make) return nullptr;  // working a move out moves nothing
+  // a step of the move that has him
+  if (r.who == Asker::Intent && o.posing()) return nullptr;
+  if (r.who == Asker::Measure && r.what == What::Posture && o.measuring()) return nullptr;
+  *reason = KILO_KEY_REASON_HELD;
+  if (r.who == Asker::Intent || (r.who == Asker::Measure && r.what == What::Posture)) return "it has the body no more";
+  if (o.linkless()) return state::Owner::words(o.holder());
+  if (o.laptop() && r.who != Asker::Laptop) {
+    *reason = KILO_KEY_REASON_LAPTOP;
+    return state::Owner::words(KILO_ACTIVITY_LAPTOP);
+  }
+  const BodyState& b = link_.state();
+  const int mode = b.has_telemetry ? b.telemetry.mode : -1;
+  if (r.what == What::Play || r.what == What::Walk) {
+    if (mode == KILO_MODE_LIMP) return "the servos are off: a posture first";
+    if (calib()) return "he holds the calibration pose: a posture first";
+  }
+  // the board's own change (REST, where he lies in LIMP and before a restart, apart): not from there either
+  if (r.what == What::Posture && r.check == Check::Unchecked && r.posture != KILO_POSTURE_REST) {
+    if (mode == KILO_MODE_LIMP) return "the servos are off: stand, sit or rest first";
+    if (calib() && r.posture != KILO_POSTURE_CALIB) return "he holds the calibration pose: stand first";
+  }
+  const bool get_up = r.what == What::Posture && r.get_up;
+  if (o.playing() && (r.what != What::Posture || get_up)) return "a trick is still playing: stop it first";
+  if (o.mover() == KILO_ACTIVITY_IDLE)
+    return get_up && r.who == Asker::Mind && o.want_.pending() ? "a wish on its way (it asks the get-up itself)" : nullptr;
+  if (o.measuring()) return o.body_.leaving ? nullptr : "the self-measurement is running";
+  if (get_up && r.who == Asker::Mind) return state::Owner::words(o.mover());
+  // where he is on his way to already: the same wish
+  if (r.what == What::Posture && r.check == Check::Planned && o.posing_to(r.posture)) return nullptr;
+  if (rank((uint8_t)r.who) < rank(o.asker())) return state::Owner::words(o.mover());
+  return nullptr;
+}
+
+const char* Requests::self_get_up_held() const {
+  Request r = Request::goal(Asker::Mind, KILO_POSTURE_STAND, Check::Planned);
+  r.get_up = true;
+  uint8_t reason = 0;
+  return refusal(r, &reason);
+}
+
+uint32_t Requests::grant(uint8_t what, uint8_t asker, const char* name, uint8_t posture) {
+  state::Owner::Body& b = owner_.body_;
+  b = state::Owner::Body();
+  b.id = ++grants_;
+  b.what = what;
+  b.asker = asker;
+  b.posture = posture;
+  format(b.name, sizeof b.name, "%s", name != nullptr ? name : "");
+  return b.id;
+}
+
+void Requests::take(const char* why) {
+  switch (owner_.body_.id != 0 ? owner_.body_.what : (uint8_t)KILO_ACTIVITY_IDLE) {
+    case KILO_ACTIVITY_WALK: walker_.abort(); break;  // the stream under him ends, so none restarts it
+    case KILO_ACTIVITY_GET_UP:
+    case KILO_ACTIVITY_POSTURE_MOVE:
+      if (intent_ != nullptr) intent_->cancel(why);
+      break;
+    case KILO_ACTIVITY_MEASURE:
+      if (owner_.body_.leaving) release(owner_.body_.id, KILO_KEY_REASON_NONE, "");
+      else if (measure_ != nullptr) measure_->stop(why);
+      break;
+    default: break;
+  }
+}
+
+void Requests::released(uint8_t asker, uint32_t id, uint8_t reason, const char* name, const char* why) {
+  if (events_ != nullptr)
+    events_->request(asker, KILO_REQUEST_WHAT_RELEASE, true, reason, KILO_REQUEST_CHECK_PLANNED, 255, id, name,
+                     why != nullptr ? why : "");
+  note();
+}
+
+void Requests::release(uint32_t grant, uint8_t reason, const char* why) {
+  if (!owner_.holds(grant)) return;  // somebody has taken him since
+  const state::Owner::Body was = owner_.body_;
+  owner_.body_ = state::Owner::Body();
+  released(was.asker, was.id, reason, was.name, why);
+}
+
+void Requests::release_posture(uint8_t reason, const char* why) {
+  if (owner_.posing()) release(owner_.body_.id, reason, why);
+}
+
+void Requests::walk_ended(uint8_t reason, const char* why) {
+  if (owner_.walking()) release(owner_.body_.id, reason, why);
+}
+
+void Requests::play_ended(const tricks::PlayResult& r, uint8_t end_posture) {
+  const state::Owner::Play was = owner_.play_;
+  const bool ours = owner_.plays(r.play);
+  // done or stopped it left him in its end posture: what was asked, for the posture
+  const bool there = r.state == tricks::PlayState::Done && (r.reason == tricks::kDone || r.reason == tricks::kStopped);
+  if (asking_ != nullptr)
+    asking_->play_ended(there, there ? end_posture : state::kNoPosture, ours ? was.asker : state::kNobody);
+  if (!ours) return;
+  owner_.play_ = state::Owner::Play();
+  if (owner_.body_.id != 0) {  // a step of a posture move: he is still the move's
+    note();
+    return;
+  }
+  uint8_t reason = KILO_KEY_REASON_NONE;
+  const char* why = "";
+  if (r.state != tricks::PlayState::Done) {
+    reason = KILO_KEY_REASON_OTHER;
+    why = r.error;
+  } else if (r.reason != tricks::kDone) {
+    reason = r.reason == tricks::kFell                         ? KILO_KEY_REASON_FALLEN
+             : r.reason != tricks::kStopped                    ? KILO_KEY_REASON_BOARD
+             : r.off_balance                                   ? KILO_KEY_REASON_MODEL
+             : r.stop_cause == KILO_STOP_CAUSE_REPLACED        ? KILO_KEY_REASON_REPLACED
+                                                               : KILO_KEY_REASON_STOPPED;
+    why = r.guard != nullptr ? r.guard : tricks::done_reason_name(r.reason);
+  }
+  released(was.asker, was.id, reason, was.name, why);
+}
+
+void Requests::leaving(uint32_t grant) {
+  if (owner_.holds(grant)) owner_.body_.leaving = true;
+}
+
+void Requests::posture_still(bool still) {
+  if (!owner_.posing()) return;
+  owner_.body_.still = still;
+  note();
+}
+
+void Requests::mode(uint8_t what, bool on) {
+  const uint8_t bit = what == KILO_ACTIVITY_FLASH       ? state::Owner::kFlash
+                      : what == KILO_ACTIVITY_UPDATE    ? state::Owner::kUpdate
+                      : what == KILO_ACTIVITY_LAPTOP    ? state::Owner::kLaptop
+                      : what == KILO_ACTIVITY_FROZEN    ? state::Owner::kFrozen
+                      : what == KILO_ACTIVITY_BEHAVIOUR ? state::Owner::kBehaviour
+                                                        : state::Owner::kAsleep;
+  if (((owner_.modes_ & bit) != 0) == on) return;
+  const bool was = owner_.laptop();
+  owner_.modes_ = (uint8_t)(on ? owner_.modes_ | bit : owner_.modes_ & ~bit);
+  if (!was && owner_.laptop() && (owner_.measuring() || (owner_.posing() && owner_.asker() != KILO_REQUEST_ASKER_LAPTOP)))
+    take("a laptop client took the body");
+  note();
+}
+
+void Requests::board(bool connected) {
+  const BodyState& b = link_.state();
+  const uint8_t mode = b.telemetry.mode;
+  const uint16_t t = b.telemetry.flags;
+  uint16_t f = 0;
+  if (b.has_telemetry && state::Owner::board_moves(mode)) f |= KILO_ACTIVITY_FLAGS_BOARD;
+  if (!b.has_telemetry || !connected || mode == KILO_MODE_LIMP || !(t & KILO_TELEMETRY_FLAGS_SERVOS_POWERED))
+    f |= KILO_ACTIVITY_FLAGS_LIMP;
+  if (b.has_telemetry && ((t & KILO_TELEMETRY_FLAGS_STREAM) || mode == KILO_MODE_STREAM)) f |= KILO_ACTIVITY_FLAGS_STREAM;
+  owner_.board_ = f;
+  note();
+}
+
+void Requests::note() {
+  if (events_ == nullptr) return;
+  const kilo_now_activity_t a = owner_.now();
+  const char* name = owner_.name();
+  if (noted_once_ && a.holder == noted_.holder && a.asker == noted_.asker && a.flags == noted_.flags &&
+      str_eq(name, noted_name_))
+    return;
+  noted_once_ = true;
+  noted_ = a;
+  format(noted_name_, sizeof noted_name_, "%s", name);
+  events_->activity(a, noted_name_);
+}
+
+// ---- the requests -------------------------------------------------------------------------------------
 
 uint16_t Requests::move_min_mv(const char* move, uint16_t* plays) const {
   if (moves_ == nullptr) {
@@ -101,7 +304,12 @@ Answer Requests::start_play(const Request& r) {
   const char* why = nullptr;
   uint32_t play = r.trick != nullptr ? player_.start(*r.trick, r.mirror, r.speed_q6, &why) : 0;
   if (play == 0) return refuse(KILO_KEY_REASON_OTHER, r.trick == nullptr ? "no trick" : why);
-  play_asker_ = r.who;
+  owner_.play_ = state::Owner::Play();
+  owner_.play_.id = play;
+  owner_.play_.asker = (uint8_t)r.who;
+  owner_.play_.small = r.small;
+  format(owner_.play_.name, sizeof owner_.play_.name, "%s", r.trick->name);
+  if (r.who != Asker::Intent) take("a trick started");
   if (asking_ != nullptr) asking_->asked_by((uint8_t)r.who);
   Answer a;
   a.accepted = true;
@@ -112,23 +320,39 @@ Answer Requests::start_play(const Request& r) {
 Answer Requests::start_walk(const Request& r) {
   const char* why = walker_.start(r.walk);
   if (why != nullptr) return refuse(KILO_KEY_REASON_WALK, why);
-  walk_asker_ = r.who;
+  const char* name = r.walk.gait != nullptr ? r.walk.gait->name : "walk";
+  if (owner_.walking()) {  // the same walk, changed: whoever changed it answers for it now
+    owner_.body_.asker = (uint8_t)r.who;
+    format(owner_.body_.name, sizeof owner_.body_.name, "%s", name);
+  } else {
+    take("a walk started");
+    grant(KILO_ACTIVITY_WALK, (uint8_t)r.who, name);
+  }
   if (asking_ != nullptr) asking_->asked_by((uint8_t)r.who);
   Answer a;
   a.accepted = true;
+  a.id = owner_.body_.id;
   return a;
 }
 
 Answer Requests::latch(const Request& r) {
   if (link_.state().proto_ok == 0) return refuse(KILO_KEY_REASON_NO_BODY, "protocol mismatch: refusing to drive");
-  // a posture takes the legs from the stream: end it first, so no POSE restarts the stream under it
-  if (r.end_walk && walker_.active()) walker_.abort();
+  // the board's own change takes the legs from whatever had them
+  if (r.who != Asker::Intent && r.who != Asker::Measure) take("another posture was asked for");
   if (!send_posture(link_, r.posture, r.ticks, r.flags)) return refuse(KILO_KEY_REASON_OTHER, "the link refused SET_POSTURE");
   if (r.check == Check::Unchecked) unchecked_++;
   // an intent's own goal: who asked the intent
-  if (asking_ != nullptr) asking_->asked_by((uint8_t)(r.who == Asker::Intent ? intent_asker_ : r.who));
+  if (asking_ != nullptr) asking_->asked_by(r.who == Asker::Intent ? owner_.asker() : (uint8_t)r.who);
   Answer a;
   a.accepted = true;
+  return a;
+}
+
+Answer Requests::start_measure(const Request& r) {
+  take("the self-measurement started");
+  Answer a;
+  a.accepted = true;
+  a.id = grant(KILO_ACTIVITY_MEASURE, (uint8_t)r.who, "measure");
   return a;
 }
 
@@ -150,6 +374,8 @@ const char* Requests::name_of(const Request& r) const {
     case What::Walk: return r.walk.gait != nullptr ? r.walk.gait->name : "";
     case What::Posture: return kilo_posture_name(r.posture);
     case What::Make: return r.make.name;
+    case What::Measure: return "measure";
+    case What::Release: break;
   }
   return "";
 }
@@ -165,13 +391,19 @@ void Requests::record(const Request& r, const Answer& a, const char* name) {
 
 Answer Requests::ask(const Request& r) {
   Answer a;
-  switch (r.what) {
+  uint8_t reason = KILO_KEY_REASON_NONE;
+  const char* held = refusal(r, &reason);
+  if (held != nullptr) a = refuse(reason, held);
+  else switch (r.what) {
     case What::Play: a = start_play(r); break;
     case What::Walk: a = start_walk(r); break;
     case What::Posture: a = latch(r); break;
     case What::Make: a = start_make(r); break;
+    case What::Measure: a = start_measure(r); break;
+    case What::Release: a = refuse(KILO_KEY_REASON_OTHER, "not something to ask for"); break;
   }
   record(r, a, name_of(r));
+  note();
   return a;
 }
 
@@ -183,27 +415,44 @@ const char* Requests::down_refusal() {
   return down_why_;
 }
 
+Answer Requests::pose(const Request& r, intent::State goal, int8_t balance, const char* words, double tempo, bool get_up) {
+  uint8_t reason = KILO_KEY_REASON_NONE;
+  const char* why = refusal(r, &reason);
+  if (why != nullptr) return refuse(reason, why);
+  if (!intent_->be(goal, balance, words, &why, (planner::real)tempo, get_up)) return refuse(KILO_KEY_REASON_OTHER, why);
+  const uint8_t posture = intent::posture_of(goal);
+  if (owner_.posing()) {  // the same move, going there now
+    if (get_up) owner_.body_.what = KILO_ACTIVITY_GET_UP;
+    owner_.body_.posture = posture;
+    format(owner_.body_.name, sizeof owner_.body_.name, "%s", intent::state_name(goal));
+    if (rank((uint8_t)r.who) >= rank(owner_.body_.asker)) owner_.body_.asker = (uint8_t)r.who;
+  } else {
+    take("a posture was asked for");
+    grant(get_up ? KILO_ACTIVITY_GET_UP : KILO_ACTIVITY_POSTURE_MOVE, (uint8_t)r.who, intent::state_name(goal), posture);
+    owner_.body_.still = true;  // it settles first
+  }
+  Answer a;
+  a.accepted = true;
+  a.id = owner_.body_.id;
+  return a;
+}
+
 Answer Requests::be(Asker who, intent::State goal, int8_t balance, const char* words, double tempo) {
   Request r = Request::goal(who, intent::posture_of(goal), Check::Planned, balance == 1 ? KILO_POSTURE_FLAGS_BALANCE : 0);
   Answer a;
-  const char* why = nullptr;
   const char* down = down_refusal();
   if (intent_ == nullptr) a = refuse(KILO_KEY_REASON_OTHER, "no posture intents");
   else if (down != nullptr) a = refuse(KILO_KEY_REASON_FALLEN, down);
-  else if (!intent_->be(goal, balance, words, &why, (planner::real)tempo)) a = refuse(KILO_KEY_REASON_OTHER, why);
-  else {
-    a.accepted = true;
-    laptop_intent_ = who == Asker::Laptop;
-    intent_asker_ = who;
-  }
+  else a = pose(r, goal, balance, words, tempo, false);
   record(r, a, name_of(r));
+  note();
   return a;
 }
 
 Answer Requests::get_up(Asker who, const char* words) {
   Request r = Request::goal(who, KILO_POSTURE_STAND, Check::Planned);
+  r.get_up = true;
   Answer a;
-  const char* why = nullptr;
   intent::State st = sensed_ != nullptr ? sensed_->is() : intent::State::Unknown;
   intent::State from = st == intent::State::Moving && sensed_ != nullptr ? sensed_->estimator.resting() : st;
   if (intent_ == nullptr) {
@@ -211,14 +460,11 @@ Answer Requests::get_up(Asker who, const char* words) {
   } else if (sensed_ == nullptr || !sensed_->down() || !intent::get_up_from(from)) {
     format(down_why_, sizeof down_why_, "he is %s: the get-up is only from a side or his back", intent::state_name(st));
     a = refuse(KILO_KEY_REASON_OTHER, down_why_);
-  } else if (!intent_->be(intent::State::Standing, -1, words, &why, 1, true)) {
-    a = refuse(KILO_KEY_REASON_OTHER, why);
   } else {
-    a.accepted = true;
-    laptop_intent_ = who == Asker::Laptop;
-    intent_asker_ = who;
+    a = pose(r, intent::State::Standing, -1, words, 1, true);
   }
   record(r, a, name_of(r));
+  note();
   return a;
 }
 
@@ -232,8 +478,8 @@ Answer Requests::posture(Asker who, const char* name, int8_t balance, const char
     // a trick playing (not an intent's move): the posture waits for its end, as a SET_POSTURE goal always
     // has (the player holds it back), then goes the same way (poll()); one of the alive layer's small moves
     // is stopped for it at once (back to its posture over a few ticks)
-    if (alive_ != nullptr && alive_->move_playing()) alive_->stop();
-    if (player_.busy() && (intent_ == nullptr || !intent_->active())) {
+    if (alive_ != nullptr && owner_.small_move()) alive_->stop();
+    if (owner_.playing() && !owner_.posing()) {
       deferred_ = {true, who, goal, balance, tempo};
       format(deferred_words_, sizeof deferred_words_, "%s", words != nullptr ? words : "");
       Request r = Request::goal(who, intent::posture_of(goal), Check::Planned,
@@ -248,12 +494,11 @@ Answer Requests::posture(Asker who, const char* name, int8_t balance, const char
     return be(who, goal, balance, words, tempo);
   }
   // the board's own state: its own transition, unchecked (LIMP: nothing pushes)
-  if (intent_ != nullptr) intent_->cancel("another posture was asked for");
   int code = posture_code(name);
   bool flag = balance == 1;
   Request r = Request::goal(who, code < 0 ? (uint8_t)255 : (uint8_t)code,
                             code == KILO_POSTURE_LIMP ? Check::Limp : Check::Unchecked,
-                            flag ? KILO_POSTURE_FLAGS_BALANCE : 0, 0, true);
+                            flag ? KILO_POSTURE_FLAGS_BALANCE : 0);
   if (code < 0) {
     Answer a = refuse(KILO_KEY_REASON_OTHER, "no such posture");
     record(r, a, name);
@@ -268,40 +513,23 @@ Answer Requests::posture(Asker who, const char* name, int8_t balance, const char
   return ask(r);
 }
 
-void Requests::poll(bool laptop, bool measuring) {
-  {
-    // A trick that ended (or was stopped) left the body in its end posture: what was asked, for the posture.
-    const tricks::PlayResult& pr = player_.result();
-    if (pr.play != ended_play_ && (pr.state == tricks::PlayState::Done || pr.state == tricks::PlayState::Failed)) {
-      ended_play_ = pr.play;
-      bool ended = pr.state == tricks::PlayState::Done && (pr.reason == tricks::kDone || pr.reason == tricks::kStopped) &&
-                   player_.trick() != nullptr;
-      if (asking_ != nullptr)
-        asking_->play_ended(ended, ended ? player_.trick()->end_posture : state::kNoPosture, (uint8_t)play_asker_);
-    }
-  }
-  if (intent_ != nullptr && intent_->active()) {
-    // someone else took the body: the intent is dropped (a move under way is stopped)
-    if (laptop && !laptop_intent_) intent_->cancel("a laptop client took the body");
-    else if (measuring) intent_->cancel("the self-measurement started");
-    else if (walker_.active()) intent_->cancel("a walk started");
-    else if (player_.busy() && player_.result().play != intent_->known_play()) intent_->cancel("a trick started");
-  }
-  if (deferred_.on && !player_.busy()) {  // a posture asked while a trick played: now
+void Requests::poll() {
+  if (deferred_.on && !owner_.playing()) {  // a posture asked while a trick played: now
     deferred_.on = false;
     be(deferred_.who, deferred_.goal, deferred_.balance, deferred_words_, deferred_.tempo);
   }
+  note();
 }
 
 void Requests::what_plays(char* out, uint32_t n, uint64_t now) const {
-  if (player_.busy() && player_.trick() != nullptr)
-    format(out, n, "playing %s (%u ms in)", player_.trick()->name,
+  if (owner_.playing())
+    format(out, n, "playing %s (%u ms in)", owner_.play_.name,
            player_.played_at_us() != 0 && now > player_.played_at_us()
                ? (unsigned)((now - player_.played_at_us()) / 1000u)
                : 0u);
-  else if (walker_.active())
+  else if (owner_.walking())
     format(out, n, "walking");
-  else if (intent_ != nullptr && intent_->moving())
+  else if (owner_.posing() && !owner_.body_.still)
     format(out, n, "a posture move");
   else
     format(out, n, "at rest");
@@ -313,10 +541,8 @@ void Requests::abort_walk(const char* why, bool asked) { walker_.abort(why, aske
 
 void Requests::stop_play(int transition_ticks, uint8_t cause) { player_.stop(transition_ticks, cause); }
 
-bool Requests::intent_active() const { return intent_ != nullptr && intent_->active(); }
-
 void Requests::cancel_intent(const char* why) {
-  if (intent_ != nullptr && intent_->active()) intent_->cancel(why);
+  if (owner_.posing()) intent_->cancel(why, KILO_KEY_REASON_STOPPED);
 }
 
 void Requests::cancel_play() { player_.cancel(); }

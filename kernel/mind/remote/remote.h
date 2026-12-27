@@ -112,7 +112,7 @@
 //   play, the battery under its limit or the model saying it tips, is the
 //   key's refusal as it comes: trick_refused()); a trick key (rows 2, 3, A1) plays
 //   its trick and the random mode goes on after it (the tree and the alive
-//   layer hold off while it is under way: trick_under_way()); every other key
+//   layer hold off while it is under way: state/owner.h asked_trick()); every other key
 //   stops the runner first and then does its own action (B6 stands, a walk
 //   key walks, C5 the calibration posture, B1 the get-up).
 // - A1 rear up (Kind::Trick): a trick key as rows 2 and 3 (below), its move the rear-up made from the
@@ -197,7 +197,6 @@ enum class Heading : uint8_t { Straight, Left, Right };
 // Not pure: a pure virtual would need __cxa_pure_virtual (behaviour/tree.h).
 class BehaviourHook {
  public:
-  virtual bool active() { return false; }
   // Start it: true (and *what: "seed 3, personality kilo", or null), or
   // false and *what says why not.
   virtual bool start(const char** what) {
@@ -219,14 +218,11 @@ class BehaviourHook {
   ~BehaviourHook() = default;
 };
 
-// A posture key's action, the Mind's (stand, sit and rest are intents): in place of the
-// SET_POSTURE goal the remote latches itself. False: refused. on_its_way(name): the engine's move to that
-// posture plays now (the key again changes nothing: it is not stopped for the body's own change).
+// A posture key's action, the Mind's (stand, sit and rest are intents), and where the state estimate has him.
 class PostureHook {
  public:
   // The request path's answer (refused: its reason and words); balance -1: the name's.
   virtual request::Answer posture(request::Asker who, const char* name, int8_t balance, const char* words) = 0;
-  virtual bool on_its_way(const char* /*name*/) { return false; }
   // The posture the state estimate has him in now (KILO_POSTURE_STAND, _SIT, _REST), else 0 (moving, fallen,
   // not known): where a trick starts from, over the last posture key (after the rear-up, which
   // ends sitting, hi was made from standing).
@@ -241,7 +237,6 @@ class PostureHook {
 // The self-measurement routine, as the remote starts and stops it (the Mind's). Not pure (as BehaviourHook).
 class MeasureHook {
  public:
-  virtual bool active() { return false; }
   // Start it: null, or why not.
   virtual const char* start() { return "no self-measurement"; }
   // The last start() refused for the battery.
@@ -259,8 +254,6 @@ class RightingHook {
   // Start it: null, or why not (he is not lying on a side or his back, he is on his end) and *wait: ask again, the guards may yet let it (he is not lying still yet, the estimate is not
   // sure). then: a move follows it (the wish's outcome is the signal, not the get-up's own).
   virtual const char* start(request::Asker who, bool then, bool* wait) = 0;
-  // A get-up runs (whoever asked it: the automatic righting too).
-  virtual bool running() = 0;
   // After one ran: null when it got him up; else why not, and *battery when the battery refused a try.
   virtual const char* failed(bool* battery) = 0;
 
@@ -293,8 +286,7 @@ class RemoteControl {
   void set_events(record::EventLog* events) { events_ = events; }
   void set_measure(MeasureHook* hook) { measure_ = hook; }
   void set_righting(RightingHook* hook) { righting_ = hook; }
-  // The posture keys' action goes to hook (null, the default: the board's own posture change, unchecked,
-  // through the request path).
+  // Before the first key: the posture keys' action, and where he is.
   void set_posture_hook(PostureHook* hook) { posture_hook_ = hook; }
   // The wish it keeps (Kilo::now.want; null: none kept).
   void set_want(state::Want* want) { want_ = want; }
@@ -307,15 +299,12 @@ class RemoteControl {
   // The laptop asks for one of the original's tricks by name (host TRICK, kilo trick NAME --host): as a
   // row 2-3 key, risky ones too. False (a log line) when there is no such trick.
   bool laptop_trick(const char* name);
-  // The laptop asks for a named posture (host POSTURE stand, sit, rest; balance 1: with the board's
-  // balance): as B6 or A7, the wish the same. False when refused at once.
+  // The laptop asks for a named posture (host POSTURE stand, sit, rest, calib; balance 1: with the
+  // board's balance): as B6, A7 or C5, the wish the same. False when refused at once.
   bool laptop_posture(const char* name, int8_t balance);
   void poll();
   // A key's wish is on its way.
   bool busy() const { return phase_ != Phase::Idle; }
-  // A trick a key (or the laptop) asked for is under way: being made, waited for, or playing. The behaviour
-  // runner's tree and the alive layer hold off meanwhile (Mind::paused): the random mode goes on after it.
-  bool trick_under_way() const;
   // The second C5's stand: waiting for him to be still before the self-measurement starts (the eyes: busy).
   bool measure_pending() const { return phase_ == Phase::MeasureStand; }
 
@@ -325,7 +314,7 @@ class RemoteControl {
   int steer() const { return steer_; }  // -3..+3, + left
   // The planner's steer for the steer level (-1..1, + left; 0 turning in place).
   double steer_value() const;
-  bool frozen() const { return frozen_; }
+  bool frozen() const { return owner_.frozen(); }
   // The walk the remote started; false when not walking.
   bool direction(engine::Direction* d) const;
   // The last action's outcome ("walk forward (trot) 55.6 mm/s", "posture stand") and whether it failed.
@@ -347,19 +336,18 @@ class RemoteControl {
   void replaced(const Key& by);  // the key on its way: REPLACED by a newer one
   void after_stops(uint64_t now);  // a trick stopped and settled, then arrive()
   void arrive();                   // down: the get-up; sitting or resting: the stand; then act()
-  bool getting_up() const;         // a get-up runs (never stopped for a key)
-  bool needs_stand(uint8_t* where) const;  // the key's move starts from standing and he sits or rests (*where)
+  // The posture the key's move needs first (STAND, REST; 0: none) and where he is: it starts from standing and he
+  // sits or rests, or the board takes no pose where it is (the servos off, the calibration pose).
+  uint8_t needs_posture(uint8_t* where) const;
   void set_step(uint8_t step);     // the wish's step on its way
   void start_trick();
   int mode() const;
-  bool body_walking() const;
   bool walking();
   void reset_motion();
   engine::Direction dir() const;
   void take(const Key& key, uint16_t arg, bool laptop);  // perform()'s, the laptop's too
   void begin(const Key& key, uint16_t arg, bool laptop = false);
   void dispatch(uint64_t now);  // the key's own action, once a lock it met (the self-measurement) is undone
-  void played(uint32_t play);   // a trick of a key's started: what trick_under_way() follows
   void freeze(const Key& key, uint16_t arg);
   void step();
   void act();
@@ -369,7 +357,6 @@ class RemoteControl {
   engine::Timing timing_now() const;
   int forward_most() const;
   int back_most() const;
-  bool calib_held() const;  // the last action was C5's calibration posture, and the posture goal is still CALIB
   request::Answer take_posture(const char* name);
   // ", steering left 2", or "" when straight.
   void steer_text(char* buf, uint32_t cap) const;
@@ -383,6 +370,7 @@ class RemoteControl {
 
   SerialLink& link_;
   request::Requests& req_;  // every move the keys ask for (request/request.h)
+  const state::Owner& owner_;  // who has the body
   const engine::Walker& walker_;
   const tricks::TrickPlayer& player_;
   const engine::Maker& maker_;
@@ -394,8 +382,7 @@ class RemoteControl {
   int level_ = 4;  // the walk's 1 x (default_level())
   Heading heading_ = Heading::Straight;
   int steer_ = 0;
-  bool walking_ = false;  // the remote started the walker's walk
-  bool frozen_ = false;
+  uint32_t walk_ = 0;  // the grant of the walk the remote started
   uint32_t ticket_ = 0;  // the maker's ticket for the trick being made or made (0: none)
   uint8_t at_ = KILO_POSTURE_STAND;  // the posture he was last put in (a trick starts there and comes back)
   Key laptop_key_ = {0, "laptop", "", Kind::Trick, "", "trick"};
@@ -407,6 +394,7 @@ class RemoteControl {
   int8_t balance_ = -1;         // ... the laptop's posture with the board's balance (1), else -1
   bool up_started_ = false;     // Phase::GetUp: the get-up started (or ran already)
   bool got_up_ = false;         // ... and got him up once for this wish
+  uint8_t first_ = KILO_POSTURE_STAND;  // Phase::StandFirst: the posture on the way
   uint64_t settle_until_ = 0;   // a stopped trick's crossfade ends then (Phase::Settle)
   state::Want* want_ = nullptr;
   uint16_t arg_ = 0;

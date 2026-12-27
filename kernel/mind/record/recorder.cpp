@@ -653,7 +653,6 @@ void Recorder::goal_line(const char* word, const engine::WalkGoal& g, uint64_t n
   if (g.steer != 0) l.fixed("steer", g.steer, 2);  // the remote's A6 / C6 while walking (+ left)
   if (g.speed_mm_s >= 0) l.fixed("speed_asked", g.speed_mm_s, 1);
   else l.str("speed_asked", "default");
-  l.unum("balance", g.balance ? 1u : 0u);
   mark_line(l.text(), now);
 }
 

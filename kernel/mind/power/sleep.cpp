@@ -64,6 +64,7 @@ void Sleep::set_state(State s, uint64_t now) {
   time_us_[(int)state_] += now - since_us_;
   since_us_ = now;
   state_ = s;
+  req_.mode(KILO_ACTIVITY_ASLEEP, asleep());
   if (was_asleep != asleep()) trend_.state_changed(now, trend_state(s));
 }
 
@@ -107,11 +108,6 @@ void Sleep::key(uint16_t arg, bool acts) {
   }
   if (moves) {
     if (state_ == State::Awake) return;
-    if (limp_ && k->kind != remote::Kind::Posture) {
-      // a walk, a trick or the runner from LIMP: the servos take REST first (POSE is refused BUSY in LIMP)
-      // (the board's own change out of LIMP: no prediction, no watch)
-      req_.ask(request::Request::goal(request::Asker::Sleep, KILO_POSTURE_REST, request::Check::Unchecked, 0, 0, true));
-    }
     limp_ = false;
     limp_pending_ = false;
     if (state_ == State::Asleep) wake(State::Awake, why, now);
@@ -129,7 +125,7 @@ void Sleep::key(uint16_t arg, bool acts) {
 }
 
 bool Sleep::send_limp(const char* why) {
-  bool ok = req_.ask(request::Request::goal(request::Asker::Sleep, KILO_POSTURE_LIMP, request::Check::Limp, 0, 0, true))
+  bool ok = req_.ask(request::Request::goal(request::Asker::Sleep, KILO_POSTURE_LIMP, request::Check::Limp))
                 .accepted;
   limp_pending_ = false;
   limp_ = ok;  // refused: enter() tries again

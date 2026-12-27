@@ -904,7 +904,7 @@ flash_baud = 115200            # optiboot's UART rate (the link's is link.baud)
 update_max_image = 4194304     # B: the largest mind kernel UPDATE_BEGIN.image_size may give (the Circle kernel's buffer, 4 MB)
 update_chunk_max = 200         # UPDATE_DATA data bytes per frame (as FLASH_DATA)
 update_marker = "KILO-MIND-KERNEL-1"  # must be in an image UPDATE_COMMIT installs unless FORCE: the mind kernel embeds it (kernel/src/kernel.cpp), no other file does
-walk_format = 11               # WALK_DATA's bytes: flight-recorder blocks (record_block_header + records); 3: the typed records (walk_record PLAY_BEGIN..) beside the text ones; 4: REQUEST; 5: the battery's (BATTERY); 6: the posture's and the activity's (POSTURE in place of STATE, ACTIVITY); 7: the wish (WANT), a key's REPLACED, a stop's REPLACED; 8: the camera's (CAMERA); 9: the camera's frames and pictures, the stages' timing, what was shed (FRAME .. RAW, long records); 10: the watch's streams (EXPECTED, RESIDUAL, JUDGED in place of WATCH; VERDICT in place of PLAY_VERDICT), the loop's stages' times (TIMES); 11: what the state estimate was told (PRIOR), the picture's own motion (MOTION, BLOCKS); bump on any change
+walk_format = 12               # WALK_DATA's bytes: flight-recorder blocks (record_block_header + records); 3: the typed records (walk_record PLAY_BEGIN..) beside the text ones; 4: REQUEST; 5: the battery's (BATTERY); 6: the posture's and the activity's (POSTURE in place of STATE, ACTIVITY); 7: the wish (WANT), a key's REPLACED, a stop's REPLACED; 8: the camera's (CAMERA); 9: the camera's frames and pictures, the stages' timing, what was shed (FRAME .. RAW, long records); 10: the watch's streams (EXPECTED, RESIDUAL, JUDGED in place of WATCH; VERDICT in place of PLAY_VERDICT), the loop's stages' times (TIMES); 11: what the state estimate was told (PRIOR), the picture's own motion (MOTION, BLOCKS); 12: a REQUEST for the end of what had the body (RELEASE) and for the self-measurement, a walk's id, the holder FROZEN; bump on any change
 walk_text_max = 120            # WALK_INFO text bytes
 save_wait_ms = 2000            # CAL SAVE and PARAM_SET persist: the wait for the body's EEPROM_SAVED before the answer (CAL_STATUS saved 0, "save not confirmed" after it)
 walk_chunk_max = 200           # WALK_DATA data bytes per frame
@@ -1168,8 +1168,8 @@ CANCELLED = 5                  # on its way when C7 froze Kilo
 ACCEPTED = 6                   # the key arrived and goes to its action: its outcome follows (DONE, REFUSED, ...)
 REPLACED = 7                   # on its way (not started yet) when a newer key replaced it: the newest key wins (detail: which)
 
-[enums.key_reason]             # rec_key.reason: why a key was refused
-NONE = 0                       # not refused
+[enums.key_reason]             # rec_key.reason: why a key was refused; rec_request.reason: why a request was, or (RELEASE) why it is over
+NONE = 0                       # not refused; RELEASE: it ended by itself, done
 OTHER = 1                      # the detail says
 LAPTOP = 2                     # a laptop client holds the body
 DISTANCE_GUARD = 3             # a forward key while the distance guard holds
@@ -1180,6 +1180,10 @@ FALLEN = 7                     # a move off his feet while he lies on a side or 
 MODEL = 8                      # the model refused the move (tipping, servo load) or it could not be made
 NO_BODY = 9                    # no TELEMETRY from the body, or no link
 WALK = 10                      # the walk could not start or change
+HELD = 11                      # another move has the body and this asker does not take it from it (detail: which)
+REPLACED = 12                  # RELEASE: another request took the body
+STOPPED = 13                   # RELEASE: stopped as asked (B6, C7, the guard)
+BOARD = 14                     # RELEASE: the board ended it (its reflex, a posture, a restart, an epoch bump)
 
 [enums.want_kind]              # now_want.kind: what the wish is (kernel state/want.h)
 NONE = 0                       # no wish
@@ -1205,10 +1209,10 @@ CLEARED = 9                    # C7 cleared it
 KEY = 0                        # a remote key (kernel/mind/remote/remote.h)
 LAPTOP = 1                     # the laptop (its TRICK through the remote, its POSTURE, the REST before a restart)
 BEHAVIOUR = 2                  # the behaviour tree (its postures and tricks)
-IDLE = 3                       # the alive layer (its small moves and tricks; the guard's lean back)
+IDLE = 3                       # the alive layer (its small moves and tricks)
 INTENT = 4                     # the posture intents (their moves, the get-up, the postures they latch)
-GUARD = 5                      # the distance guard (its stop and walk back)
-SLEEP = 6                      # light sleep (REST before a move out of LIMP, LIMP)
+GUARD = 5                      # the distance guard (its walk back, its sit, its lean back)
+SLEEP = 6                      # light sleep (LIMP)
 MEASURE = 7                    # the self-measurement (its STANCE before the stream, STAND at its end)
 MIND = 8                       # the mind's own (the get-up once he has lain still)
 
@@ -1217,12 +1221,15 @@ PLAY = 0                       # a trick into the trick player (id: the play)
 WALK = 1                       # a walk started or changed
 POSTURE = 2                    # a SET_POSTURE goal (posture: which)
 MAKE = 3                       # a move asked of the maker (id: the ticket); its play is a PLAY
+RELEASE = 4                    # what had the body has it no more (asker: whose it was; id: the PLAY's, or the grant's its request was given; reason: why)
+MEASURE = 5                    # the self-measurement
 
 [enums.request_check]          # rec_request.check: what judged the motion the request produces
 PLANNED = 0                    # planned on the model, checked for tipping and load, watched while it plays
 HELD = 1                       # a posture goal where he already is (the end of a planned move, the posture reached)
 UNCHECKED = 2                  # the board's own change to the posture: no prediction, no watch, no support
 LIMP = 3                       # the servos off: nothing pushes, not a move
+JUDGED = 4                     # the board's own change, its path followed on the model first (out of the calibration pose): no watch while it goes
 
 [enums.estimate_state]         # rec_state: the state estimate (kernel/mind/intent/table.h State)
 UNKNOWN = 0
@@ -1241,7 +1248,7 @@ GOAL = 1                       # the SET_POSTURE goal latched (its asker: now_po
 PLAY_END = 2                   # no goal: a trick that ended DONE or STOPPED left him in its end posture
 REFLEX = 3                     # no goal: the board's fall reflex laid him down (EVENT LYING: REST, then LIMP)
 
-[enums.activity]               # now_activity.holder: who has the body, the first of activity_flags set (kernel state/activity.h)
+[enums.activity]               # now_activity.holder: who has the body, the first of activity_flags set (kernel state/owner.h), written by the request path as it grants and releases
 IDLE = 0                       # nothing has him
 FLASH = 1
 UPDATE = 2
@@ -1259,8 +1266,9 @@ ASLEEP = 13
 LIMP = 14
 STREAM = 15
 POSTURE_CHECK = 16
+FROZEN = 17                    # C7's hold, nothing moving him (no flag of its own: they are all taken)
 
-[flags.activity_flags]         # now_activity.flags: everything that has the body this pass, in the order of enum activity (bit n: activity n + 1)
+[flags.activity_flags]         # now_activity.flags: everything that has the body, in the order of enum activity (bit n: activity n + 1)
 FLASH = 0                      # a body flash: the flasher has the link
 UPDATE = 1                     # a kernel update
 LAPTOP = 2                     # a laptop client holds the body (CONTROL take)
@@ -1863,7 +1871,7 @@ fields = [
   { name = "roll", type = "i16", unit = "a16" },
 ]
 
-[structs.now_activity]         # 4 B: ACTIVITY, and who has the body now (kernel state/activity.h Activity)
+[structs.now_activity]         # 4 B: ACTIVITY, and who has the body now (kernel state/owner.h Owner)
 record = "ACTIVITY"
 texts = ["name"]
 fields = [
@@ -1915,10 +1923,10 @@ fields = [
   { name = "asker", type = "u8", enum = "request_asker" },
   { name = "what", type = "u8", enum = "request_what" },
   { name = "accepted", type = "u8", note = "1: accepted; 0: refused (reason, detail)" },
-  { name = "reason", type = "u8", enum = "key_reason", note = "refused: why" },
+  { name = "reason", type = "u8", enum = "key_reason", note = "refused: why; RELEASE: how it ended" },
   { name = "check", type = "u8", enum = "request_check" },
   { name = "posture", type = "u8", note = "POSTURE: enum posture; else 255" },
-  { name = "id", type = "u32", note = "PLAY: the player's play; MAKE: the maker's ticket; else 0" },
+  { name = "id", type = "u32", note = "PLAY: the player's play; MAKE: the maker's ticket; WALK, MEASURE, a planned POSTURE: the grant; RELEASE: of what; else 0" },
 ]
 
 [structs.host_link_stats]      # 80 B: the mind's link counters (kernel/mind/link/stats.h)

@@ -43,18 +43,6 @@ Status PostureAction::run(Context& ctx) {
   return Status::Success;
 }
 
-Status SetBalanceAction::run(Context& ctx) {
-  Scratch& d = ctx.data;
-  if (d.has_balance && d.balance == enable_) return Status::Success;
-  if (!ctx.body->set_balance(enable_)) {
-    ctx.error(name(), "SET_BALANCE was refused");
-    return Status::Failure;
-  }
-  d.has_balance = true;
-  d.balance = enable_;
-  return Status::Success;
-}
-
 static Status look_at(Context& ctx, const char* node, double pan, double tilt) {
   if (!ctx.body->look(pan, tilt)) {
     ctx.error(node, "the look was refused");
@@ -173,12 +161,11 @@ Library::Library(const Personality& cfg)
       explore_center_(0, 0, "look_center"),
       explore_seq_("explore_seq", explore_c_, 3),
       // nap
-      nap_balance_(false),
       nap_posture_(cfg.nap_posture, -1),
       head_down_(0, -10, "head_down"),
       nap_hold_(1.0, "hold"),
       nap_forever_(&nap_hold_, 0, "Forever"),
-      nap_seq_("nap_seq", nap_c_, 4),
+      nap_seq_("nap_seq", nap_c_, 3),
       // greet
       greet_stand_("stand", -1),
       greet_play_(cfg.greet_trick),
@@ -194,17 +181,15 @@ Library::Library(const Personality& cfg)
       // safety
       sad_beep_(kSadBeep, 3, "sad_beep"),
       sad_force_(&sad_beep_),
-      wd_balance_(false),
       wd_rest_("rest", -1),
       wd_settle_(cfg.wind_down_s, "settle"),
       wd_hold_(1.0, "hold"),
       wd_forever_(&wd_hold_, 0, "Forever"),
-      wind_down_seq_("wind_down_seq", wd_c_, 6),
-      lb_balance_(false),
+      wind_down_seq_("wind_down_seq", wd_c_, 5),
       lb_rest_("rest", -1),
       lb_hold_(1.0, "hold"),
       lb_forever_(&lb_hold_, 0, "Forever"),
-      rest_low_battery_("rest_low_battery", lb_c_, 3),
+      rest_low_battery_("rest_low_battery", lb_c_, 2),
       root_(behaviours_, safety_, 3, cfg) {
   glance_c_[0] = &glance_look_;
   glance_c_[1] = &glance_wait_;
@@ -218,10 +203,9 @@ Library::Library(const Personality& cfg)
   explore_c_[0] = &explore_posture_;
   explore_c_[1] = &scan_repeat_;
   explore_c_[2] = &explore_center_;
-  nap_c_[0] = &nap_balance_;
-  nap_c_[1] = &nap_posture_;
-  nap_c_[2] = &head_down_;
-  nap_c_[3] = &nap_forever_;
+  nap_c_[0] = &nap_posture_;
+  nap_c_[1] = &head_down_;
+  nap_c_[2] = &nap_forever_;
   greet_c_[0] = &greet_stand_;
   greet_c_[1] = &greet_look_;
   greet_c_[2] = &greet_play_;
@@ -232,14 +216,12 @@ Library::Library(const Personality& cfg)
   startle_c_[1] = &startle_look_;
   startle_c_[2] = &startle_wait_;
   wd_c_[0] = &sad_force_;
-  wd_c_[1] = &wd_balance_;
-  wd_c_[2] = &wd_rest_;
-  wd_c_[3] = &wd_settle_;
-  wd_c_[4] = &poweroff_;
-  wd_c_[5] = &wd_forever_;
-  lb_c_[0] = &lb_balance_;
-  lb_c_[1] = &lb_rest_;
-  lb_c_[2] = &lb_forever_;
+  wd_c_[1] = &wd_rest_;
+  wd_c_[2] = &wd_settle_;
+  wd_c_[3] = &poweroff_;
+  wd_c_[4] = &wd_forever_;
+  lb_c_[0] = &lb_rest_;
+  lb_c_[1] = &lb_forever_;
 
   behaviours_[kIdle] = {"idle", &idle_seq_, Activity::Idle, 0.0};
   behaviours_[kExplore] = {"explore", &explore_seq_, Activity::Explore, 0.0};

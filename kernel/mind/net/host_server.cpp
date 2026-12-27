@@ -76,10 +76,12 @@ void HostServer::poll() {
   relay_step(now);
   if (flasher_ != nullptr) {
     flasher_->poll();
+    say_holds();
     flash_status();
   }
   if (updater_ != nullptr) {
     updater_->poll();
+    say_holds();
     update_status();
   }
   streams(now);
@@ -185,10 +187,15 @@ bool HostServer::rest_before_restart() {
   return link_.connected() && posture_hook_ != nullptr && posture_hook_->rest_before_restart();
 }
 
+void HostServer::say_holds() {
+  if (posture_hook_ != nullptr) posture_hook_->holds(controller_ >= 0, flashing() || (link_paused() && !updating()), updating());
+}
+
 void HostServer::lose_control(const char* why) {
   if (controller_ < 0) return;
   int32_t was = controller_;
   controller_ = -1;
+  say_holds();
   if (receiving_) drop_image("the controller let go");
   if (updater_ != nullptr && updater_->receiving()) drop_update("the controller let go");
   stats_.control_lost++;
@@ -255,6 +262,7 @@ void HostServer::handle(uint32_t i, const HostFrame& f, uint64_t now) {
         return result(i, f.seq, f.type, KILO_HOST_RESULT_CODE_BUSY, "another client has control");
       if (!is_controller) logf(log_, LogLevel::Info, "host: client %d has control%s", (int)i, keepalive ? " (keepalive)" : "");
       controller_ = (int32_t)i;
+      say_holds();
       c.keepalive = keepalive != 0;
       return result(i, f.seq, f.type, KILO_HOST_RESULT_CODE_OK);
     }
@@ -270,7 +278,7 @@ void HostServer::handle(uint32_t i, const HostFrame& f, uint64_t now) {
       if (!link_.connected() || link_.state().proto_ok == 0)
         return result(i, f.seq, f.type, KILO_HOST_RESULT_CODE_NO_BODY, "no body to drive");
       if (!posture(q.posture, q.flags))
-        return result(i, f.seq, f.type, KILO_HOST_RESULT_CODE_NO_BODY, "the link refused the goal");
+        return result(i, f.seq, f.type, KILO_HOST_RESULT_CODE_BUSY, posture_hook_ != nullptr ? posture_hook_->refused() : "no postures");
       logf(log_, LogLevel::Info, "host: client %d: posture %u", (int)i, (unsigned)q.posture);
       return result(i, f.seq, f.type, KILO_HOST_RESULT_CODE_OK);
     }

@@ -117,8 +117,8 @@ class Recorder final : public FrameTap, public engine::WalkObserver, public Log,
               uint8_t arousal) override;
   // Kilo's posture as the mind holds it, whenever it changed (state/sensed.h: what was asked, what he is).
   void posture(const kilo_now_posture_t& p) { typed(KILO_WALK_RECORD_POSTURE, &p, sizeof p); }
-  // Who has the body, whenever it changed (state/activity.h); name: the move under way.
-  void activity(const kilo_now_activity_t& a, const char* name) {
+  // Who has the body, whenever it changed (state/owner.h); name: the move under way.
+  void activity(const kilo_now_activity_t& a, const char* name) override {
     typed(KILO_WALK_RECORD_ACTIVITY, &a, sizeof a, name != nullptr ? name : "");
   }
   // The wish, on every change (state/want.h).

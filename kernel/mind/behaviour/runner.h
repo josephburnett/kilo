@@ -2,7 +2,7 @@
 //
 // 1. body.on_tick() and body.snapshot();
 // 2. on an epoch change, a body reboot or a connection change the cached
-//    posture/balance goals are forgotten (the body or the link dropped
+//    posture goals are forgotten (the body or the link dropped
 //    them) and the running behaviour starts afresh, which asks for them
 //    again. While paused() (a laptop
 //    client holds control) only this runs: the

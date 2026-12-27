@@ -16,11 +16,14 @@ class EventLog {
   // no action table entry), outcome enum key_outcome, reason enum key_reason, detail the log line's words.
   virtual void key_outcome(uint16_t arg, const char* grid, const char* label, uint8_t outcome, uint8_t reason,
                            const char* detail) = 0;
-  // A move asked of the request path and its answer (rec_request): asker enum request_asker, what enum
+  // A move asked of the request path and its answer, or the end of one that had the body (what RELEASE: reason
+  // why, NONE when it ended by itself) (rec_request): asker enum request_asker, what enum
   // request_what, reason enum key_reason (refused), check enum request_check, posture enum posture (255:
   // none), id the play or the maker's ticket; name what was asked, detail why it was refused.
   virtual void request(uint8_t asker, uint8_t what, bool accepted, uint8_t reason, uint8_t check, uint8_t posture,
                        uint32_t id, const char* name, const char* detail) = 0;
+  // Who has the body changed (state/owner.h, now_activity): granted, released or taken; name the move under way.
+  virtual void activity(const kilo_now_activity_t& a, const char* name) = 0;
   // The wish changed (state/want.h, now_want): grid the key's ("laptop"), name what was asked, detail why it
   // ended (refused, replaced by ...).
   virtual void want(const kilo_now_want_t& w, const char* grid, const char* name, const char* detail) = 0;

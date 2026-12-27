@@ -27,6 +27,7 @@
 #include "link/names.h"
 #include "net/host_server.h"
 #include "proto/kilo_names.h"
+#include "request/goal.h"
 #include "util/fmt.h"
 #include "util/log.h"
 #include "util/mem.h"
@@ -90,9 +91,7 @@ void HostServer::cal_request(uint32_t i, uint8_t seq, const uint8_t* p) {
     return result(i, seq, type, KILO_HOST_RESULT_CODE_BAD_ARG,
                   "offset outside -25..+25 deg (the body's CAL_SET range)");
   if (q.op != KILO_CAL_OP_GET) {
-    const Goal* g = link_.goal(KILO_MSG_SET_POSTURE);
-    bool calib = g != nullptr && g->len >= 2 && g->payload[1] == KILO_POSTURE_CALIB;
-    if (controller_ != (int32_t)i && !calib)
+    if (controller_ != (int32_t)i && !request::holds_calib(link_))
       return result(i, seq, type, KILO_HOST_RESULT_CODE_NOT_CONTROLLER,
                     "take control, or hold the calibration posture (kilo posture calib --host)");
     const char* why = change_gate_ != nullptr ? change_gate_->change_refusal() : nullptr;

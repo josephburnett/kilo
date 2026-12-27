@@ -38,7 +38,7 @@ Mind::Mind(Serial& serial, Clock& clock, Log& platform_log, Listener* listener, 
       move_watch_(clock, loop_),
       walker_(link_, clock, log_, kilo_.body, kilo_.now.sensed.still, move_watch_),
       player_(link_, clock, log_, kilo_.body, kilo_.now.sensed.still, move_watch_),
-      req_(link_, walker_, player_, log_),
+      req_(link_, walker_, player_, kilo_.now.owner, log_),
       body_(*this),
       runner_(body_, personality(cfg), log_, cfg.seed),
       runner_hook_(*this),
@@ -66,6 +66,7 @@ Mind::Mind(Serial& serial, Clock& clock, Log& platform_log, Listener* listener, 
   req_.set_events(&recorder_);
   req_.set_intent(&intent_);
   req_.set_alive(&alive_);
+  req_.set_measure(&measure_);
   req_.set_posture(&kilo_.now.sensed, &kilo_.now.asked);
   remote_.set_behaviour(&runner_hook_);
   remote_.set_events(&recorder_);
@@ -124,50 +125,8 @@ void Mind::attach_camera(camera::Camera& c) {
   host_.attach_camera(c, kilo_.now.camera);
 }
 
-// Who has the body, from the parts: the request path's (its walker, player and intents), the ones that take
-// the body themselves (the self-measurement, a key's action, the laptop, a flash or an update, light sleep,
-// the behaviour runner) and the board's own report.
-void Mind::activity_step() {
-  const BodyState& b = link_.state();
-  state::Activity::Parts p;
-  p.update = host_.updating();
-  p.flash = host_.flashing() || (host_.link_paused() && !p.update);
-  p.laptop = listener_ != nullptr && host_.controller() >= 0;
-  p.measure = measure_.active();
-  p.get_up = intent_.righting();
-  p.posture_move = intent_.moving();
-  p.posture_check = intent_.active() && !p.posture_move;
-  p.walk = walker_.active();
-  p.idle_move = alive_.move_playing();
-  p.trick = player_.busy() && !p.idle_move;
-  p.key = remote_.busy() || remote_.trick_under_way();
-  p.behaviour = behaviour_active() && !host_controls();
-  p.asleep = sleep_.asleep();
-  p.has_telemetry = b.has_telemetry;
-  p.mode = b.telemetry.mode;
-  p.tflags = b.telemetry.flags;
-  p.connected = link_.connected();
-  if (p.measure) {
-    p.asker = KILO_REQUEST_ASKER_MEASURE;
-    p.name = "measure";
-  } else if (intent_.active()) {
-    p.asker = (uint8_t)req_.intent_asker();
-    p.name = intent::state_name(intent_.goal());
-  } else if (p.walk) {
-    p.asker = (uint8_t)req_.walk_asker();
-    p.name = walker_.goal().gait != nullptr ? walker_.goal().gait->name : "walk";
-  } else if (player_.busy()) {
-    p.asker = (uint8_t)req_.play_asker();
-    p.name = player_.trick() != nullptr ? player_.trick()->name : "";
-  } else if (p.key) {
-    p.asker = KILO_REQUEST_ASKER_KEY;
-    p.name = "key";
-  }
-  state::Activity& a = kilo_.now.activity;
-  if (!a.update(p)) return;
-  recorder_.activity(a.now(), a.name());
-  a.recorded();
-}
+// Behaviour's mode of who has the body (Kilo::now.owner).
+void Mind::behaviour_mode() { req_.mode(KILO_ACTIVITY_BEHAVIOUR, behaviour_active()); }
 
 void Mind::attach_vision(vision::Worker& v, bool own_core) {
   vision_ = &v;
@@ -185,14 +144,14 @@ record::Saver::Moment Mind::card_moment(uint64_t now) {
   // Not before the body's first HELLO (or 3 s without one): the card's first call mounts it,
   // which stalls the loop (1.5 s on the Pi), and the HELLO's answer was lost in that stall.
   bool booting = !b.has_hello && now - started_us_ < kCardHelloWaitUs;
-  const char* moves = kilo_.now.activity.card_busy();
+  const char* moves = kilo_.now.owner.card_busy();
   const char* busy = booting ? "waiting for the body's HELLO" : moves != nullptr ? moves : recorder_.in_run() ? "a run" : nullptr;
   if (busy != nullptr) unsafe_at_us_ = now;
   record::Saver::Moment m;
   m.safe = busy == nullptr && now - unsafe_at_us_ >= kCardQuietUs;
   m.taken = host_.updating() ? "a kernel update" : host_.flashing() ? "a body flash" : nullptr;
   m.card_free = m.taken == nullptr;
-  m.limp = kilo_.now.activity.limp();
+  m.limp = kilo_.now.owner.limp();
   m.busy = busy != nullptr ? busy : "settling after a move";
   return m;
 }
@@ -206,6 +165,7 @@ void Mind::start() {
          ok ? "" : ": refused");
   }
   behaviour_on_ = cfg_.behaviour;
+  behaviour_mode();
   runner_started_us_ = started_us_;
   if (cfg_.behaviour)
     logf(log_, LogLevel::Info, "behaviour runner: seed %u, personality %s", (unsigned)cfg_.seed,
@@ -274,28 +234,26 @@ void Mind::poll() {
   }
   if (paused_) {  // a walk cut off by the pause cannot resume: end it now that the UART is ours again
     paused_ = false;
-    if (walker_.active()) req_.abort_walk();
+    if (kilo_.now.owner.walking()) req_.abort_walk();
   }
   link_.poll();
+  req_.board(link_.connected());
   host_.collect();  // a relayed CAL or PARAM_*: the body's answer, before anyone else uses the command slot
   reading_.poll(!walker_.active() && !measure_.active());  // the slot is theirs while they set up
   stats(now);
   lap("the link");
   walker_.poll();
   lap("the walker");
-  if (measure_.active() && host_controls()) measure_.stop("a laptop client taking the body");
   measure_.poll();
   lap("the self-measurement");
   player_.poll();
   lap("the trick player");
-  // a play's end posture as what was asked; whoever took the body drops an intent under way; a posture asked
-  // while a trick played is asked now
-  req_.poll(host_controls(), measure_.active() && measure_.phase() != measure::Phase::Ending);
+  req_.poll();  // a posture asked while a trick played is asked once it has ended
   intent_.poll();
   lap("the intent (a posture move worked out)");
   intent_.warm();
   lap("the posture moves worked out ahead");
-  if (flinch_pending_ && !player_.busy()) {
+  if (flinch_pending_ && !kilo_.now.owner.playing()) {
     flinch_pending_ = false;
     if (!alive_.flinch()) logf(log_, LogLevel::Warn, "guard: the lean back was not played");
   }
@@ -304,24 +262,23 @@ void Mind::poll() {
   remote_.poll();  // (the keys only with cfg_.remote; the laptop's tricks and postures always)
   lap("the remote");
   if (clock_.now_us() - battery_at_us_ >= kBatteryEveryUs) judge_battery(kilo_.now.reading.count);
-  activity_step();  // ... and who has the body
-  if (intent_.righting() && !righting_on_) righting_began();
+  if (kilo_.now.owner.getting_up() && !righting_on_) righting_began();
   body_.poll();  // a trick the tree asked for, made by the maker
   if (behaviour_on_) runner_.poll((double)clock_.now_us() / 1e6);
+  behaviour_mode();
   lap("the behaviour runner");
   {
     const behaviour::Choice* c = runner_.record().choice;
     bool calm = c != nullptr && (c->chosen == behaviour::kIdle || c->chosen == behaviour::kExplore);
     calm = alive_wake(calm);
-    activity_step();  // what the runner started this pass
-    ask_posture();  // ... and what was asked
+    ask_posture();  // what the runner asked this pass
     record_posture();
-    behaviour::Alive::Mode mode = behaviour_active() && !host_controls() ? behaviour::Alive::Mode::Random
+    behaviour::Alive::Mode mode = kilo_.now.owner.random() ? behaviour::Alive::Mode::Random
                                   : idle_standing()                     ? behaviour::Alive::Mode::Standing
                                                                         : behaviour::Alive::Mode::Off;
     // what was asked and where the estimate has him; a posture move, the get-up, a walk or a key's action
     // (a trick being made, a walk being stopped ...) has the body: the layer waits
-    alive_.poll((double)clock_.now_us() / 1e6, mode, kilo_.now.activity.alive_waits(), calm, head_held(2),
+    alive_.poll((double)clock_.now_us() / 1e6, mode, kilo_.now.owner.alive_waits(), calm, head_held(2),
                 head_held(4), kilo_.now.asked.now().posture, kilo_.now.sensed.where());
   }
   lap("the alive layer (a trick made)");
@@ -332,14 +289,13 @@ void Mind::poll() {
   righting_step();
   // something close while a standing move of the alive layer plays: the move gives way first (back to
   // standing over a few ticks), and the guard reacts to him standing still (still(): not while it stops)
-  if (player_.busy() && player_.trick() == &alive_.stand_trick() && guard_.zone() != guard::Zone::Green &&
+  if (kilo_.now.owner.small_move() && player_.trick() == &alive_.stand_trick() && guard_.zone() != guard::Zone::Green &&
       !player_.stopping())
     alive_.stop();
   guard_.poll();
   lap("the guard");
   move_watch_.record(recorder_);
   recorder_.poll(player_);
-  activity_step();  // what this pass started, for the card saver and light sleep
   {
     record::Saver::Moment cm = card_moment(clock_.now_us());
     card_safe_ = cm.safe;
@@ -347,15 +303,15 @@ void Mind::poll() {
   }
   lap("the card saver");
   power::Activity act;  // after the saver: a save it was asked for has started by now
-  act.busy = kilo_.now.activity.sleep_busy();
-  act.board_moving = kilo_.now.activity.board_moving();
+  act.busy = kilo_.now.owner.sleep_busy();
+  act.board_moving = kilo_.now.owner.board_moving();
   act.host_events = host_.stats().accepted + host_.stats().requests;
   act.host_clients = listener_ != nullptr ? host_.clients() : 0;
-  act.host_holds = host_controls();
-  {  // lying in REST, powered, and no walk or trick (Kilo::now.activity)
-    const state::Activity& a = kilo_.now.activity;
+  act.host_holds = kilo_.now.owner.laptop();
+  {  // lying in REST, powered, and no walk or trick
+    const state::Owner& a = kilo_.now.owner;
     act.lying_rest = link_.state().has_telemetry && link_.connected() && !a.walking() &&
-                     !a.has(KILO_ACTIVITY_FLAGS_TRICK | KILO_ACTIVITY_FLAGS_IDLE_MOVE) &&
+                     !a.playing() &&
                      kilo_.rest_held(clock_.now_us());
   }
   sleep_.poll(act);
@@ -523,7 +479,7 @@ void Mind::supply_step(uint64_t now) {
 bool Mind::idle_standing() {
   uint64_t now = clock_.now_us();
   uint32_t keys = metrics_.keys + metrics_.key_repeats;
-  bool busy = keys != idle_keys_ || kilo_.now.activity.idle_busy() || remote_.frozen() ||
+  bool busy = keys != idle_keys_ || kilo_.now.owner.idle_busy() ||
               guard_.action() != guard::Action::Watch || sleep_.state() != power::State::Awake ||
               guard_.zone() != guard::Zone::Green;
   idle_keys_ = keys;
@@ -532,7 +488,7 @@ bool Mind::idle_standing() {
 }
 
 uint8_t Mind::say(const char* name, const char* why, bool always) {
-  if (!always && (kilo_.now.activity.trick() || host_controls())) return KILO_SOUND_RESULT_OK;  // quiet now: not asked
+  if (!always && (kilo_.now.owner.trick() || kilo_.now.owner.laptop())) return KILO_SOUND_RESULT_OK;  // quiet now: not asked
   return sound_.request(name, why);
 }
 
@@ -549,11 +505,11 @@ void Mind::sound_events() {
     signal(signals::Signal::GuardRed, "guard red");
   }
   sound::Chatter::Mode mode = sound::Chatter::Mode::None;
-  if (behaviour_active() && !host_controls()) {
+  if (kilo_.now.owner.random()) {
     if (alive_.sitting() || sitting_variant_) mode = sound::Chatter::Mode::Sitting;
     else if (alive_.standing()) mode = sound::Chatter::Mode::Standing;
   }
-  const char* what = chatter_.poll((double)clock_.now_us() / 1e6, mode, kilo_.now.activity.trick() || sound_.busy());
+  const char* what = chatter_.poll((double)clock_.now_us() / 1e6, mode, kilo_.now.owner.trick() || sound_.busy());
   if (what != nullptr) say(what, "behaviour");
 }
 
@@ -588,7 +544,7 @@ void Mind::signal_events() {
     else signal(signals::Signal::Refused, "key refused");
     key_battery_seen_ = remote_.battery_refusals();
   }
-  if (righting_on_ && !intent_.active()) {
+  if (righting_on_ && !kilo_.now.owner.posing()) {
     righting_on_ = false;
     if (righting_quiet_) righting_quiet_ = false;
     else if (intent_.reached()) signal(signals::Signal::Done, "righting done");
@@ -601,7 +557,7 @@ void Mind::signal_events() {
 // The eyes: what the eye language says now, as SET_EYES (when the body has eyes).
 void Mind::eyes_step() {
   uint64_t now = clock_.now_us();
-  bool busy = measure_.active() || remote_.measure_pending() || (righting_on_ && intent_.righting());
+  bool busy = kilo_.now.owner.measuring() || remote_.measure_pending() || (righting_on_ && kilo_.now.owner.getting_up());
   signals::State st = {guard_.eyes(), sleep_.asleep(), busy};
   eye_driver_.poll(eyes_.look(st, now), guard_.eyes_driven(), now);
 }
@@ -667,7 +623,8 @@ void Mind::ask_posture() {
   const Goal* g = link_.goal(KILO_MSG_SET_POSTURE);
   const bool held = g != nullptr && g->len >= 4;
   const uint8_t goal[2] = {held ? g->payload[1] : (uint8_t)0, held ? g->payload[3] : (uint8_t)0};
-  kilo_.now.asked.ask(held ? goal : nullptr, walker_.active() || measure_.active() || player_.busy());
+  const state::Owner& o = kilo_.now.owner;
+  kilo_.now.asked.ask(held ? goal : nullptr, o.walking() || o.measuring() || o.playing());
 }
 
 // His posture (what he is and what was asked) as a POSTURE record, whenever it changed.
@@ -750,8 +707,6 @@ const char* Mind::RightingHookImpl::start(request::Asker who, bool then, bool* w
   return why_;
 }
 
-bool Mind::RightingHookImpl::running() { return m_.intent_.righting(); }
-
 const char* Mind::RightingHookImpl::failed(bool* battery) {
   *battery = m_.righting_battery_;
   if (m_.intent_.reached() && !m_.kilo_.now.sensed.down()) return nullptr;
@@ -822,15 +777,12 @@ void Mind::righting_step() {
   bool wait = false;
   const char* held = lie_spent_                               ? "this spell's get-up is over: B1 or any move key asks again"
                      : now - started_us_ < kAutoRightBootUs   ? "just after the start"
-                     : measure_.active() || remote_.measure_pending() ? "the self-measurement"
-                     : host_controls()                        ? "a laptop holds control"
-                     : intent_.active() || player_.busy() || walker_.active() ? "another move"
-                     : remote_.busy()                         ? "a key's wish (it asks the get-up itself)"
+                     : req_.self_get_up_held() != nullptr     ? req_.self_get_up_held()
                                                               : get_up_held(&wait);
   if (held != nullptr) {
     // (the spell's own get-up under way is not "over")
-    bool quiet = held == lie_held_ || str_starts(held, "lying still") || (lie_spent_ && intent_.active());
-    if (quiet && lie_spent_ && intent_.active()) return;  // said once it has ended, if he is still down
+    bool quiet = held == lie_held_ || str_starts(held, "lying still") || (lie_spent_ && kilo_.now.owner.posing());
+    if (quiet && lie_spent_ && kilo_.now.owner.posing()) return;  // said once it has ended, if he is still down
     if (!quiet) logf(log_, LogLevel::Info, "righting: he is %s, not by himself yet: %s", intent::state_name(e.state), held);
     lie_held_ = held;
     return;
@@ -892,7 +844,7 @@ void Mind::on_event(const kilo_event_t& e) {
     board_said_.critical = true;
     judge_battery(kilo_.now.reading.count);
   }
-  if (e.code == KILO_EVENT_IR_KEY) sleep_.key((uint16_t)e.arg, cfg_.remote && !host_controls());  // wakes first
+  if (e.code == KILO_EVENT_IR_KEY) sleep_.key((uint16_t)e.arg, cfg_.remote && !kilo_.now.owner.laptop());
   if (e.code == KILO_EVENT_IR_KEY) ir_key(e);
   if (tap_ != nullptr) tap_->on_event(e);
 }
@@ -947,7 +899,7 @@ void Mind::ir_key(const kilo_event_t& e) {
   for (int k = 0; k < remote::kKeys && k < 32; k++)
     if (&remote::kKeyTable[k] == key) metrics_.key_counts[k]++;
   remote_.key_seen(*key);  // C5's second press must follow C5 with no other key between (remote.h)
-  if (measure_.active() && !host_controls()) {  // every key stops the self-measurement first (remote.h, C5 twice)
+  if (kilo_.now.owner.measuring() && !kilo_.now.owner.laptop()) {  // every key stops the self-measurement first (remote.h, C5 twice)
     metrics_.keys_acted++;
     recorder_.key_arrived(arg, key->grid, key->label);
     remote_.perform(*key, arg);
@@ -959,12 +911,14 @@ void Mind::ir_key(const kilo_event_t& e) {
     metrics_.keys_no_action++;
     return;
   }
-  if (host_controls()) {  // the laptop's controller has the body: refused, and the person beside him sees it
-    logf(log_, LogLevel::Info, "remote %s: refused (a laptop client holds the body)", text);
-    recorder_.key_outcome(arg, key->grid, key->label, KILO_KEY_OUTCOME_REFUSED, KILO_KEY_REASON_LAPTOP,
-                          "a laptop client holds the body");
+  if (kilo_.now.owner.laptop()) {  // the laptop's side has the body (its controller, a flash, an update): refused, and the person beside him sees it
+    const state::Owner& o = kilo_.now.owner;
+    const char* who = state::Owner::words(o.linkless() ? o.holder() : (uint8_t)KILO_ACTIVITY_LAPTOP);
+    logf(log_, LogLevel::Info, "remote %s: refused (%s)", text, who);
+    recorder_.key_outcome(arg, key->grid, key->label, KILO_KEY_OUTCOME_REFUSED,
+                          o.linkless() ? KILO_KEY_REASON_HELD : KILO_KEY_REASON_LAPTOP, who);
     metrics_.keys_laptop++;
-    signal(signals::Signal::Refused, "key refused: a laptop client holds the body");
+    signal(signals::Signal::Refused, "key refused: the laptop has the body");
     return;
   }
   char guard_why[112];
@@ -1156,7 +1110,7 @@ void Mind::metric_line(uint32_t i, char* out, uint32_t n) {
 // else the SET_HEAD hold, else the posture's own (SIT -20, REST -80: spec [[postures]]).
 double Mind::head_tilt_now() const {
   double d = 0;
-  if (player_.busy() && player_.head_tilt(&d)) return d;
+  if (kilo_.now.owner.playing() && player_.head_tilt(&d)) return d;
   const Goal* h = const_cast<SerialLink&>(link_).goal(KILO_MSG_SET_HEAD);
   if (h != nullptr && h->payload[1] == KILO_HEAD_MODE_HOLD) {
     int16_t v = (int16_t)(h->payload[4] | (h->payload[5] << 8));
@@ -1177,9 +1131,9 @@ double Mind::head_held(int field) const {
 
 // Lying with the head down, for the guard (the ultrasonic reads the floor then, 54-63 mm): by what was asked
 // (Kilo::now.asked lying(): REST or LIMP, A7, light sleep, the fall reflex's REST) and no walk, or
-// the body limp by itself (Kilo::now.activity).
+// the body limp by itself.
 bool Mind::floor_lying() const {
-  const state::Activity& a = kilo_.now.activity;
+  const state::Owner& a = kilo_.now.owner;
   return a.limp() || (kilo_.now.asked.now().lying() && !a.walking());
 }
 
@@ -1203,37 +1157,36 @@ bool Mind::forward_key(const remote::Key& key) const {
 // (remote.h: made from the model, played, logged and recorded the same), the risky ones too.
 const char* Mind::laptop_trick(const char* name) {
   if (!cfg_.remote) return "the remote is off in this build (the tricks go through it)";
-  if (host_controls()) return "a laptop client holds the body";
+  if (kilo_.now.owner.laptop()) return "a laptop client holds the body";
   if (engine::find_skill(name) < 0) return "no such trick";
   if (!remote_.laptop_trick(name)) return "no such trick";
   recorder_.laptop_asked();
   return nullptr;
 }
 
-// Who has the body (Kilo::now.activity): a move, the behaviour runner.
-const char* Mind::change_refusal() { return kilo_.now.activity.change_refusal(); }
+const char* Mind::change_refusal() { return kilo_.now.owner.change_refusal(); }
 
 // Why the guard must not act now (guard.h GuardHost::not_now), or null: who has the body
-// (Kilo::now.activity; the alive layer's small sitting moves are not a trick here: the guard leans him back
+// (Kilo::now.owner; the alive layer's small sitting moves are not a trick here: the guard leans him back
 // over them), or he is picked up.
 const char* Mind::not_now() {
-  if (const char* why = kilo_.now.activity.guard_not_now()) return why;
-  if (paused_) return "paused";
+  if (const char* why = kilo_.now.owner.guard_not_now()) return why;
   if (percepts_.picked_up()) return "picked-up";
   return nullptr;
 }
 
 // How Kilo is when the walker is idle, by what he is (Kilo::now.sensed: the state estimate, so that held or
 // pushed he is neither standing nor sitting); the alive layer's small moves (the estimate says MOVING over
-// them) by the posture the layer moves from.
+// them) by the posture the layer moves from. A standing one gives way to something close (poll()): not standing
+// still until it is over.
 intent::State Mind::still() {
-  if (walker_.active()) return intent::State::Unknown;
+  if (kilo_.now.owner.walking()) return intent::State::Unknown;
   const BodyState& b = link_.state();
   if (!b.has_telemetry) return intent::State::Unknown;
-  if (player_.busy())  // the alive layer's small moves: he sits or stands still all the same
+  if (kilo_.now.owner.playing())  // the alive layer's small moves: he sits or stands still all the same
     return player_.trick() == &alive_.sit_trick()                             ? intent::State::Sitting
-           : player_.trick() == &alive_.stand_trick() && !player_.stopping() ? intent::State::Standing
-                                                                              : intent::State::Unknown;
+           : player_.trick() == &alive_.stand_trick() && guard_.zone() == guard::Zone::Green ? intent::State::Standing
+                                                                                              : intent::State::Unknown;
   if (b.telemetry.mode != KILO_MODE_IDLE) return intent::State::Unknown;
   const state::Sensed& s = kilo_.now.sensed;
   return s.upright() ? s.is() : intent::State::Unknown;
@@ -1249,7 +1202,7 @@ void Mind::notice() {
 // RED while sitting: the alive layer's lean back (a short trick on the legs, the head and the tail).
 bool Mind::flinch() {
   percepts_.notify_self_motion(seconds(this), kTrickMoveS);
-  if (player_.busy() && player_.trick() == &alive_.sit_trick()) {  // a sitting move under way: stopped, then the lean
+  if (kilo_.now.owner.small_move() && player_.trick() == &alive_.sit_trick()) {  // a sitting move under way: stopped, then the lean
     req_.stop_play();
     flinch_pending_ = true;
     logf(log_, LogLevel::Info, "guard: leans back (after the sitting move it stopped)");
@@ -1276,7 +1229,7 @@ void Mind::posture_moves() {
 // on it, and a head left tilted or turned by the runner's last look (SET_HEAD is held until changed)
 // sends the beam at the floor or to the side, and the guard would not see what is ahead.
 void Mind::head_for_walk() {
-  if (!walker_.active() || behaviour_active() || host_controls()) {
+  if (!kilo_.now.owner.walking() || kilo_.now.owner.behaviour() || kilo_.now.owner.laptop()) {
     head_centred_ = false;
     return;
   }
@@ -1296,18 +1249,18 @@ void Mind::head_for_walk() {
 // waits and is dropped (behaviour/alive.h). Returns whether the alive layer may treat the tree as calm.
 bool Mind::alive_wake(bool calm) {
   if (trick_wake_) {
-    if (behaviour_active() && !host_controls() && alive_.trick_asked()) return true;
+    if (kilo_.now.owner.random() && alive_.trick_asked()) return true;
     trick_wake_ = false;  // the runner resumes afresh: its behaviour asserts its posture again
     logf(log_, LogLevel::Info, "random mode: the tricks asked for are over: the behaviour goes on");
     return calm;
   }
   const behaviour::Choice* c = runner_.record().choice;
-  if (calm || c == nullptr || !alive_.trick_waiting() || !behaviour_active() || host_controls()) return calm;
+  if (calm || c == nullptr || !alive_.trick_waiting() || !kilo_.now.owner.random()) return calm;
   if (c->chosen != behaviour::kNap && c->chosen != behaviour::kGreet && c->chosen != behaviour::kStartle) return calm;
   trick_wake_ = true;
   // standing and staying so (not on his way down for a nap): he stays up; else he sits
   bool standing = kilo_.now.sensed.is() == intent::State::Standing &&
-                  (!intent_.active() || intent_.goal() == intent::State::Standing);
+                  (!kilo_.now.owner.posing() || kilo_.now.owner.posing_to(KILO_POSTURE_STAND));
   bool ok = req_.posture(request::Asker::Behaviour, standing ? "stand" : "sit", -1, "random mode").accepted;
   logf(log_, ok ? LogLevel::Info : LogLevel::Warn, "random mode: up for the trick asked for: the behaviour paused, %s%s",
        standing ? "standing" : "sitting", ok ? "" : " (refused)");
@@ -1346,6 +1299,7 @@ bool Mind::RunnerHook::start(const char** what) {
   }
   if (m.behaviour_on_) m.runner_.restart();  // stopped before (by the remote): a fresh run
   m.behaviour_on_ = true;
+  m.behaviour_mode();
   m.runner_started_us_ = m.clock_.now_us();
   format(what_, sizeof what_, "seed %u, personality %s", (unsigned)m.cfg_.seed, personality(m.cfg_).name);
   *what = what_;  // in the remote's line (one line per key)
@@ -1354,6 +1308,7 @@ bool Mind::RunnerHook::start(const char** what) {
 
 void Mind::RunnerHook::stop() {
   m_.runner_.stop();
+  m_.behaviour_mode();
   m_.alive_.stop();
   m_.sitting_variant_ = false;
 }
@@ -1378,7 +1333,7 @@ void Mind::Body::snapshot(behaviour::Snapshot& out) {
   out.alive = s.alive(m_.clock_.now_us(), kBodyLostUs);
   out.mode = s.has_telemetry ? s.telemetry.mode : -1;
   out.fallen = m_.kilo_.now.sensed.down();  // the one down (state/sensed.h)
-  out.moving = m_.kilo_.now.activity.streaming();
+  out.moving = m_.kilo_.now.owner.streaming();
   // the battery as Kilo::now.battery judged it this pass (before the runner's tick): at rest, a
   // walk's sag does not send him to rest
   out.battery_level = m_.kilo_.now.battery.level();
@@ -1397,13 +1352,6 @@ bool Mind::Body::posture(const char* name, int8_t balance) {
   }
   bool ok = m_.req_.posture(request::Asker::Behaviour, name, balance, "behaviour").accepted;
   logf(m_.log_, ok ? LogLevel::Info : LogLevel::Warn, "behaviour: posture %s%s%s", name, balance == 1 ? " +balance" : "",
-       ok ? "" : ": refused");
-  return ok;
-}
-
-bool Mind::Body::set_balance(bool enable) {
-  bool ok = client_set_balance(m_.link_, m_.kilo_.body, enable);
-  logf(m_.log_, ok ? LogLevel::Info : LogLevel::Warn, "behaviour: balance %s%s", enable ? "on" : "off",
        ok ? "" : ": refused");
   return ok;
 }

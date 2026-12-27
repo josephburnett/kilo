@@ -95,7 +95,7 @@ MIND_SRCS += \
 	mind/state/kilo.cpp \
 	mind/state/sensed.cpp \
 	mind/state/pose.cpp \
-	mind/state/activity.cpp \
+	mind/state/owner.cpp \
 	mind/state/want.cpp \
 	mind/mind.cpp
 

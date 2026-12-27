@@ -249,8 +249,8 @@ void test_full_run() {
   // the end: STAND, the balance goal as it was
   const Goal* p = r.goal(KILO_MSG_SET_POSTURE);
   CHECK(p != nullptr && p->payload[1] == KILO_POSTURE_STAND);
-  // its STANCE and its STAND asked of the one request path as the self-measurement's, unchecked
-  CHECK(r.mind.requests().asked(request::Asker::Measure) == 2 && r.mind.requests().unchecked() >= 2);
+  // the body, its STANCE and its STAND asked of the one request path as the self-measurement's, the postures unchecked
+  CHECK(r.mind.requests().asked(request::Asker::Measure) == 3 && r.mind.requests().unchecked() >= 2);
   b = r.goal(KILO_MSG_SET_BALANCE);
   CHECK(b != nullptr && b->payload[0] == 1);
   // the run in the flight recorder

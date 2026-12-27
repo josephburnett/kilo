@@ -28,6 +28,8 @@ struct FakeBody {
   uint16_t batt_mv = 8000;
   bool telemetry_on = true;
   bool eyes = false;  // HELLO caps EYES (the body firmware on)
+  unsigned pose_refused = 0;   // POSEs refused in LIMP and the calibration pose
+  bool calib = false;          // the calibration pose is held
   bool posture_pitch = false;  // SET_POSTURE SIT tips the nose up (TELEMETRY pitch -26 deg), the others level
   uint32_t streams = 0;        // POSE streams started (a walk, a trick: the first POSE from IDLE)
   int drop_hellos = 0;
@@ -159,6 +161,11 @@ struct FakeBody {
   void react() {
     for (const Sent& s : serial.take_sent()) {
       sent.push_back(s);
+      if (s.type == KILO_MSG_POSE && (mode == KILO_MODE_LIMP || calib)) {  // no pose is taken there
+        pose_refused++;
+        event(KILO_EVENT_GOAL_REFUSED, (int16_t)((KILO_MSG_POSE << 8) | KILO_GOAL_REFUSED_REASON_BUSY));
+        continue;
+      }
       if (s.type == KILO_MSG_POSE && mode == KILO_MODE_IDLE) {
         mode = KILO_MODE_STREAM;
         streams++;
@@ -185,6 +192,14 @@ struct FakeBody {
       if (s.type == KILO_MSG_SET_POSTURE && s.payload.size() == 4 && mode == KILO_MODE_STREAM) {
         mode = KILO_MODE_IDLE;
         event(KILO_EVENT_STREAM_STOPPED, 0);
+      }
+      // the servos off, the calibration pose (no mode of it is told): the board takes no POSE there
+      // (body/src/core/body.cpp body_pose); any other posture leaves them; the fall reflex lets go of him for LIMP alone
+      if (s.type == KILO_MSG_SET_POSTURE && s.payload.size() == 4) {
+        const uint8_t code = s.payload[1];
+        if (mode != KILO_MODE_FALLEN) calib = code == KILO_POSTURE_CALIB;
+        if (code == KILO_POSTURE_LIMP) mode = KILO_MODE_LIMP;
+        else if (mode == KILO_MODE_LIMP) mode = KILO_MODE_IDLE;
       }
       if (s.type == 0xFF || kilo_msg_kind(s.type) != KILO_KIND_COMMAND) continue;
       if (s.type == KILO_MSG_HELLO_REQ) {

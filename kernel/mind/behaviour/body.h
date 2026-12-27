@@ -20,7 +20,6 @@ class BodyIface {
   // Latch a posture (rest, sit, stand, balance = stand with the flag);
   // balance 0 or 1, or -1: the name decides. False: refused.
   virtual bool posture(const char* /*name*/, int8_t /*balance*/) { return false; }
-  virtual bool set_balance(bool /*enable*/) { return false; }
   virtual bool look(double /*pan_deg*/, double /*tilt_deg*/) { return false; }
   // Start a library trick: a handle > 0, or 0 when it cannot start.
   virtual uint32_t play(const char* /*trick*/) { return 0; }

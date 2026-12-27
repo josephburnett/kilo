@@ -65,7 +65,7 @@ double blue_mm(const planner::BodyModel& m, const RangeNumbers& r, const char* g
 
 DistanceGuard::DistanceGuard(SerialLink& link, request::Requests& requests, Clock& clock, Log& log,
                              const state::Sensed& sensed)
-    : link_(link), req_(requests), walker_(requests.walker()), clock_(clock), log_(log), sensed_(sensed),
+    : link_(link), req_(requests), owner_(requests.owner()), walker_(requests.walker()), clock_(clock), log_(log), sensed_(sensed),
       range_(sensed.range), blue_(range_.numbers().stand_blue_mm), red_(range_.numbers().stand_red_mm),
       blue_walk_(range_.numbers().ahead_min_mm) {}
 
@@ -80,7 +80,7 @@ void DistanceGuard::set_enabled(bool on) {
 
 // What the walker does now, as the guard sees it: the forward walk's speed and gait in *v, *gait.
 DistanceGuard::Walk DistanceGuard::walk_kind(double* v, const char** gait) const {
-  if (!walker_.active()) return Walk::None;
+  if (!owner_.walking()) return Walk::None;
   if (walker_.solver().stopping() && walker_.phase() == engine::WalkPhase::Streaming) return Walk::Stopping;
   const engine::WalkGoal& g = walker_.goal();
   switch (g.direction) {
@@ -199,14 +199,14 @@ void DistanceGuard::back_off(uint64_t now, const char* why) {
   hisses_++;
   backs_++;
   engine::WalkGoal g = walker_.goal();
-  if (!walker_.active()) {  // standing: a slow walk (the walk pattern: three feet down at every tick)
+  if (!owner_.walking()) {  // standing: a slow walk (the walk pattern: three feet down at every tick)
     g = engine::WalkGoal();
     g.gait = engine::find_gait("walk");
   }
   g.direction = engine::Direction::Back;
   g.speed_mm_s = (planner::real)kBackSpeedMmS;
   g.steer = 0;
-  bool streaming = walker_.active() && walker_.phase() == engine::WalkPhase::Streaming && !walker_.solver().stopping();
+  bool streaming = owner_.walking() && walker_.phase() == engine::WalkPhase::Streaming && !walker_.solver().stopping();
   if (req_.ask(request::Request::walking(request::Asker::Guard, g)).accepted) {
     back_started_ = streaming;  // a walk already streaming turns backward at once (the strides slew through zero)
     deadline_ = now + (uint64_t)((streaming ? kBackS : remote::stop_timeout_s(0) + 1) * 1e6);
@@ -330,7 +330,7 @@ void DistanceGuard::poll() {
       return;
     }
     case Action::Stopping:
-      if (zone_ == Zone::Red && backs_ < kMaxBacks && walker_.active() && !turns_slowly(gait_) &&
+      if (zone_ == Zone::Red && backs_ < kMaxBacks && owner_.walking() && !turns_slowly(gait_) &&
           walker_.goal().direction == engine::Direction::Forward) {
         // RED during BLUE's stop: back off once it has stopped (the back walk waits for the stop)
         red_new_ = false;
@@ -349,28 +349,28 @@ void DistanceGuard::poll() {
         }
       }
       decide(state, "stopping");
-      if (walker_.active() && now < deadline_) return;
-      if (walker_.active()) req_.abort_walk("the guard's stop took too long");
+      if (owner_.walking() && now < deadline_) return;
+      if (owner_.walking()) req_.abort_walk("the guard's stop took too long");
       if (host_ != nullptr) host_->sit_and_behave();
       set_action(Action::Holding, "stopped: sitting, the behaviour runner's sitting variant");
       return;
     case Action::Backing:
       decide(state, "backing off");
       if (!back_started_) {  // a back walk queued behind the stop or still in its setup: kBackS once it walks back
-        bool back = walker_.active() && walker_.phase() == engine::WalkPhase::Streaming &&
+        bool back = owner_.walking() && walker_.phase() == engine::WalkPhase::Streaming &&
                     walker_.goal().direction == engine::Direction::Back && !walker_.solver().stopping();
         if (back) {
           back_started_ = true;
           deadline_ = now + (uint64_t)(kBackS * 1e6);
           return;
         }
-        if (now < deadline_ && walker_.active()) return;
-        if (walker_.active()) req_.halt_walk();
+        if (now < deadline_ && owner_.walking()) return;
+        if (owner_.walking()) req_.halt_walk();
         if (host_ != nullptr) host_->sit_and_behave();
         set_action(Action::Holding, "backing did not start: sitting");
         return;
       }
-      if (!walker_.active()) {  // ended by itself (a key, a fall): sit
+      if (!owner_.walking()) {  // ended by itself (a key, a fall): sit
         if (host_ != nullptr) host_->sit_and_behave();
         set_action(Action::Holding, "backing ended: sitting");
         return;

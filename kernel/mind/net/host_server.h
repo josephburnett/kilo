@@ -137,8 +137,13 @@ class TrickHook {
 class HostPostureHook {
  public:
   virtual bool posture(const char* name, int8_t balance) = 0;
+  // Why the last one was refused.
+  virtual const char* refused() { return "the link refused the goal"; }
   // REST at once, before a restart (REBOOT, an update's reboot): the board's own change.
   virtual bool rest_before_restart() = 0;
+  // Who of the laptop's side has the body: a client's control, a body flash, a kernel update. Told as it changes,
+  // before anything is asked under it.
+  virtual void holds(bool /*control*/, bool /*flash*/, bool /*update*/) {}
 
  protected:
   ~HostPostureHook() = default;
@@ -331,6 +336,7 @@ class HostServer final : public record::BenchSink {
   bool seal(uint32_t i);
   void handle(uint32_t i, const HostFrame& f, uint64_t now);
   void drop(uint32_t i, const char* why);
+  void say_holds();
   void lose_control(const char* why);
   void streams(uint64_t now);
   void reboot(uint32_t i, uint8_t seq);

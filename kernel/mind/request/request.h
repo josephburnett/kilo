@@ -5,22 +5,39 @@
 //   - a trick into the trick player (tricks/player.h): its start() is private, this module its friend;
 //   - a walk started or changed (engine/walker.h): the same;
 //   - a move made by the maker (engine/maker.h, which this module owns): its ask() is the same;
+//   - the self-measurement (measure/measure.h), which streams its own poses once it has the body;
 //   - a SET_POSTURE goal: send_posture() below is the only code that writes one, and only this module, the
 //     walker (the STANCE a walk it started begins from) and the trick player (the end posture of a play it
 //     started) call it. kernel/host/tests/test_mind.cpp test_one_path scans the sources for any other.
+//
+// It is the arbiter: who has the body (Kilo::now.owner, state/owner.h) is granted and taken back here and nowhere
+// else. A request is judged against who has him (refusal()):
+//   - a step of the move that has him (a posture move's play, the self-measurement's posture) goes;
+//   - the laptop's side holding the body refuses everybody else (LAPTOP); a flash or an update everybody (HELD);
+//   - out of LIMP and the calibration pose only a posture leads: the board takes no pose there;
+//   - a trick playing is never cut short by a start: a play, a walk and the get-up are refused (HELD), a named
+//     posture waits for its end and is asked then (the newest one);
+//   - otherwise rank decides (rank(): a person and the guard, then the behaviour's tree, then the alive layer
+//     and light sleep): equal or higher takes the body, and what had it is stopped here; lower is refused (HELD).
+//     The get-up he starts by himself takes it from nobody, nor before a wish on its way.
+// So who may act does not hang on who asks first in a pass. The owner says when it has ended (play_ended(),
+// walk_ended(), release_posture(), release()), and a mode is told on and off by the part it is of (mode()).
+// Every grant and release is an ACTIVITY record as it happens, and every release a REQUEST record with why.
+//
 // The battery: every named move the maker makes, and each try of the get-up, is judged here (battery_allows:
 // the one rule, spec [battery] move_*, on Kilo's battery now, state/kilo.h) as it is asked for.
 // Every request is recorded (rec_request: the asker, what, the answer, and for a posture goal what judged
 // the motion it makes: request_check). A posture goal that makes the board move by its own transition (no
 // prediction, no watch, no support) is UNCHECKED: the calibration pose, waking from LIMP to REST, the REST
 // before a restart, the self-measurement's STANCE and its STAND at the end, the intent's own change from
-// UNKNOWN. LIMP is not a move (nothing pushes).
+// UNKNOWN. Out of LIMP the REST he lies in is HELD; out of the calibration pose the board's change to STAND is
+// JUDGED, its path followed on the model first (intent/intent.h). LIMP is not a move (nothing pushes).
 //
 // The named postures (posture()): stand, sit and rest (balance: stand with the board's balance on) are the
 // posture intents (intent/intent.h: the engine's moves from the model); a trick playing that is not an
 // intent's move is waited for first (as a SET_POSTURE goal always waited for its end: the player holds it
 // back), one of the alive layer's small moves is stopped for it at once. The board's own states (calib,
-// zero, stance, limp) are posture goals. Whoever takes the body drops an intent under way (poll()).
+// zero, stance, limp) are posture goals.
 //
 // Down (Kilo::now.sensed down(): on a side, his back or his end, or the fall reflex holding him) the only
 // move off the floor is the get-up (get_up(): the intent's Right step, engine/pop.h), which the Mind's
@@ -40,8 +57,10 @@
 #include "link/serial_link.h"
 #include "power/battery.h"
 #include "record/events.h"
+#include "request/ends.h"
 #include "request/goal.h"
 #include "state/asked.h"
+#include "state/owner.h"
 #include "state/sensed.h"
 #include "tricks/player.h"
 #include "util/log.h"
@@ -52,6 +71,9 @@ class Intent;
 }
 namespace behaviour {
 class Alive;
+}
+namespace measure {
+class Measure;
 }
 
 namespace request {
@@ -77,6 +99,8 @@ enum class What : uint8_t {
   Walk = KILO_REQUEST_WHAT_WALK,
   Posture = KILO_REQUEST_WHAT_POSTURE,
   Make = KILO_REQUEST_WHAT_MAKE,
+  Release = KILO_REQUEST_WHAT_RELEASE,  // (recorded, never asked)
+  Measure = KILO_REQUEST_WHAT_MEASURE,
 };
 
 // What judged the motion (enum request_check).
@@ -85,6 +109,7 @@ enum class Check : uint8_t {
   Held = KILO_REQUEST_CHECK_HELD,
   Unchecked = KILO_REQUEST_CHECK_UNCHECKED,
   Limp = KILO_REQUEST_CHECK_LIMP,
+  Judged = KILO_REQUEST_CHECK_JUDGED,
 };
 
 struct Request {
@@ -95,35 +120,37 @@ struct Request {
   const tricks::Trick* trick = nullptr;
   bool mirror = false;
   uint8_t speed_q6 = tricks::kSpeedUnity;
+  bool small = false;  // one of the alive layer's small moves
   // Walk
   engine::WalkGoal walk;
-  // Posture: the code (enum posture), its transition (0: the board's default) and flags; end_walk: a walk
-  // under way is ended first (no POSE restarts the stream under the posture)
+  // Posture: the code (enum posture), its transition (0: the board's default) and flags; get_up: the get-up
   uint8_t posture = 0;
   uint8_t ticks = 0;
   uint8_t flags = 0;
-  bool end_walk = false;
+  bool get_up = false;
   // Make
   engine::MoveAsk make;
 
   static Request play(Asker who, const tricks::Trick& t, bool mirror = false,
                       uint8_t speed_q6 = tricks::kSpeedUnity);
   static Request walking(Asker who, const engine::WalkGoal& g);
-  static Request goal(Asker who, uint8_t posture, Check check, uint8_t flags = 0, uint8_t ticks = 0,
-                      bool end_walk = false);
+  static Request goal(Asker who, uint8_t posture, Check check, uint8_t flags = 0, uint8_t ticks = 0);
+  static Request small_move(Asker who, const tricks::Trick& t);  // the alive layer's; its lean back the guard asks
   static Request making(Asker who, const engine::MoveAsk& a);
+  static Request measuring(Asker who);
 };
 
 struct Answer {
   bool accepted = false;
   uint8_t reason = KILO_KEY_REASON_NONE;  // refused: enum key_reason
   const char* detail = "";                // refused: why
-  uint32_t id = 0;                        // Play: the player's play (0 refused); Make: the maker's ticket
+  uint32_t id = 0;                        // Play: the player's play (0 refused); Make: the maker's ticket; a walk, a posture
+                                          // move, the self-measurement: the grant (state::Owner::holds)
 };
 
-class Requests final : public engine::BatteryJudge {
+class Requests final : public engine::BatteryJudge, public MoveEnds {
  public:
-  Requests(SerialLink& link, engine::Walker& walker, tricks::TrickPlayer& player, Log& log);
+  Requests(SerialLink& link, engine::Walker& walker, tricks::TrickPlayer& player, state::Owner& owner, Log& log);
   void set_events(record::EventLog* events) { events_ = events; }
   // Kilo's battery now (Kilo::now.battery) and the table of what each named move needs (MindConfig's).
   // Without them no move is judged for the battery.
@@ -143,6 +170,8 @@ class Requests final : public engine::BatteryJudge {
   // The named postures' executors (the Mind's): the intents, and the alive layer whose small moves give way.
   void set_intent(intent::Intent* intent) { intent_ = intent; }
   void set_alive(behaviour::Alive* alive) { alive_ = alive; }
+  // ... and the self-measurement, stopped when a laptop takes the body.
+  void set_measure(measure::Measure* measure) { measure_ = measure; }
   // What he is (Kilo::now.sensed), for the rule while he is down; and what is asked of him (Kilo::now.asked),
   // told who asked and how each play ended. Without them nobody is down and nothing is told.
   void set_posture(const state::Sensed* sensed, state::Asking* asked) {
@@ -163,12 +192,30 @@ class Requests final : public engine::BatteryJudge {
   Answer get_up(Asker who, const char* words);
   // The posture intent under way (a posture move, the get-up) dropped: a move under way stopped (C7).
   void cancel_intent(const char* why);
-  bool intent_active() const;
-  // Once a pass, after the player's: a play that ended is told to Kilo's posture (its end posture as what
-  // was asked); whoever took the body drops an intent under way (laptop: a laptop client holds it;
-  // measuring: the self-measurement runs and is not ending); then a posture asked while a trick played is
-  // asked now that it has ended.
-  void poll(bool laptop, bool measuring);
+  // Once a pass, after the player's: a posture asked while a trick played is asked once it has ended; a wish that
+  // came or went is in the record of who has the body.
+  void poll();
+
+  // ---- who has the body (Kilo::now.owner) ----
+  const state::Owner& owner() const { return owner_; }
+  // The board holds the calibration pose (request/goal.h).
+  bool calib() const { return holds_calib(link_); }
+  // Why the get-up he starts by himself would be refused now (who has him), or null.
+  const char* self_get_up_held() const;
+  // A mode begins or ends, said by the part it is of (what: enum activity FLASH, UPDATE, LAPTOP, FROZEN, BEHAVIOUR,
+  // ASLEEP). As the laptop's side takes the body, the self-measurement and any posture move not its own are stopped.
+  void mode(uint8_t what, bool on);
+  // What the board says of itself, after the link's poll.
+  void board(bool connected);
+  // The owner's end, said by itself: the trick player and the walker (MoveEnds), the posture move, a grant's holder.
+  void play_ended(const tricks::PlayResult& r, uint8_t end_posture) override;
+  void walk_ended(uint8_t reason, const char* why) override;
+  void release_posture(uint8_t reason, const char* why);
+  void release(uint32_t grant, uint8_t reason, const char* why);
+  // The self-measurement is at its end: whoever asks next may have him before it has released him.
+  void leaving(uint32_t grant);
+  // The posture move is between its steps (nothing moves, the estimate settles), or moves him.
+  void posture_still(bool still);
 
   // What plays now, for a warning: "playing rear_up (1840 ms in)", "walking", "a posture move", "at rest".
   void what_plays(char* out, uint32_t n, uint64_t now) const;
@@ -188,10 +235,6 @@ class Requests final : public engine::BatteryJudge {
   const engine::Maker& maker() const { return maker_; }
   engine::Maker& maker() { return maker_; }  // its poll and warm-up (ask() is this module's alone)
 
-  // The asker of the last play, walk and posture intent started (who asked the move under way).
-  Asker play_asker() const { return play_asker_; }
-  Asker walk_asker() const { return walk_asker_; }
-  Asker intent_asker() const { return intent_asker_; }
   // Requests by asker since start, accepted and refused (the tests; every one is in the recording).
   uint32_t asked(Asker who) const { return asked_[(int)who]; }
   uint32_t refused(Asker who) const { return refused_[(int)who]; }
@@ -204,6 +247,16 @@ class Requests final : public engine::BatteryJudge {
   Answer start_walk(const Request& r);
   Answer latch(const Request& r);
   Answer start_make(const Request& r);
+  Answer start_measure(const Request& r);
+  // Why who has him now refuses r (reason: enum key_reason), or null: it may be granted.
+  const char* refusal(const Request& r, uint8_t* reason) const;
+  // The posture intent asked for goal by who (get_up: as the get-up), granted: what be() and get_up() share.
+  Answer pose(const Request& r, intent::State goal, int8_t balance, const char* words, double tempo, bool get_up);
+  uint32_t grant(uint8_t what, uint8_t asker, const char* name, uint8_t posture = 255);
+  // What has him, if it is not a trick, stopped for a request that takes his body.
+  void take(const char* why);
+  void released(uint8_t asker, uint32_t id, uint8_t reason, const char* name, const char* why);
+  void note();  // an ACTIVITY record, when who has him changed
   const char* name_of(const Request& r) const;
   void record(const Request& r, const Answer& a, const char* name);
   Answer refuse(uint8_t reason, const char* why);
@@ -222,12 +275,13 @@ class Requests final : public engine::BatteryJudge {
   behaviour::Alive* alive_ = nullptr;
   const state::Sensed* sensed_ = nullptr;
   state::Asking* asking_ = nullptr;
-  Asker play_asker_ = Asker::Key;
-  Asker walk_asker_ = Asker::Key;
-  Asker intent_asker_ = Asker::Key;
-  uint32_t ended_play_ = 0;  // the trick play whose end was told to the posture last
+  measure::Measure* measure_ = nullptr;
+  state::Owner& owner_;
+  uint32_t grants_ = 0;                 // the last grant's number
+  kilo_now_activity_t noted_ = {};      // who had him, as last recorded
+  char noted_name_[24] = {};
+  bool noted_once_ = false;
   char down_why_[96] = {};
-  bool laptop_intent_ = false;  // the intent under way is the laptop's (its hold does not cancel it)
   struct Deferred {
     bool on;
     Asker who;

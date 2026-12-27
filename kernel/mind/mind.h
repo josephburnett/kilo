@@ -26,8 +26,8 @@
 //   Kilo         what he is and is now (state/kilo.h): the body, the battery, the pose (the last
 //                TELEMETRY and the last POSE sent), the posture (what
 //                was asked, and what he is: the state estimate, intent/estimate.h,
-//                from every TELEMETRY), the activity (who has the body, once a
-//                pass); each a typed record when it changes
+//                from every TELEMETRY), who has the body (state/owner.h, written by
+//                Requests alone); each a typed record when it changes
 //   BodyReading  after each body boot: its calibration and params into the log and the
 //                recording, JOINTS and IMU_RAW once a second (link/body_reading.h)
 //   Intent       "be standing / sitting / resting" (intent/intent.h): the
@@ -46,7 +46,8 @@
 // (unless the flasher or an update has the UART) poll the link, collect the command
 // slot's answer for its owner (the trick player, the STATS poll) before
 // anyone may send another, and run the walker, the trick player, the
-// remote and the behaviour runner.
+// remote and the behaviour runner. Who may move him does not hang on that
+// order: each asks the request path, which judges by rank (request/request.h).
 //
 // Liveness: poll()
 // stamps link.mark_alive() once per pass. One cooperative loop runs every
@@ -57,9 +58,9 @@
 // with a runner the stamp also needs a tick within kRunnerStallUs (10 s of
 // grace before the first).
 //
-// Who drives the body: the laptop's controller (CONTROL take=1) owns it;
-// the remote's keys are refused (the refused signal) and the behaviour
-// runner paused meanwhile. The runner runs from the start with
+// Who has the body is the request path's to say (request/request.h). While the
+// laptop's controller holds it (CONTROL take=1) the remote's keys are refused (the
+// refused signal) and the behaviour runner is paused. The runner runs from the start with
 // MindConfig.behaviour, and the remote's A5 starts it at run time; while it
 // runs a trick key plays its trick (the runner paused meanwhile) and every
 // other key but A5 stops it and does its own action (remote/remote.h).
@@ -189,8 +190,6 @@ class Mind final : public LinkListener,
   bool poweroff_requested() const { return runner_.poweroff_requested(); }
   // A laptop's controller sent REBOOT (and has its OK): restart the platform.
   bool reboot_requested() const { return host_.reboot_requested(); }
-  // A laptop client holds control (or a flash or update has the link).
-  bool host_controls() const { return listener_ != nullptr && (host_.controller() >= 0 || host_.link_paused()); }
   // Whether the last pass stamped the link's liveness.
   bool stamping() const { return stamping_; }
 
@@ -267,7 +266,6 @@ class Mind final : public LinkListener,
     explicit Body(Mind& m) : m_(m) {}
     void snapshot(behaviour::Snapshot& out) override;
     bool posture(const char* name, int8_t balance) override;
-    bool set_balance(bool enable) override;
     bool look(double pan, double tilt) override;
     uint32_t play(const char* trick) override;
     behaviour::Status play_status(uint32_t handle) override;
@@ -290,7 +288,6 @@ class Mind final : public LinkListener,
   class RunnerHook final : public remote::BehaviourHook {
    public:
     explicit RunnerHook(Mind& m) : m_(m) {}
-    bool active() override { return m_.behaviour_active(); }
     bool start(const char** what) override;
     void stop() override;
     bool trick(const char** what) override;
@@ -307,11 +304,6 @@ class Mind final : public LinkListener,
     request::Answer posture(request::Asker who, const char* name, int8_t balance, const char* words) override {
       return m_.req_.posture(who, name, balance, words);
     }
-    bool on_its_way(const char* name) override {
-      intent::State g = str_eq(name, "stand") ? intent::State::Standing : str_eq(name, "rest") ? intent::State::Resting
-                        : str_eq(name, "sit") ? intent::State::Sitting : intent::State::Unknown;
-      return g != intent::State::Unknown && m_.intent_.active() && m_.intent_.goal() == g;
-    }
     uint8_t where() override { return m_.kilo_.now.sensed.where(); }
     const char* down() override { return m_.kilo_.now.sensed.down_words(); }
 
@@ -319,19 +311,26 @@ class Mind final : public LinkListener,
     Mind& m_;
   };
   // the laptop's POSTURE, the end of its hold, the REST before a restart (net/host_server.h PostureHook):
-  // through the request path as the laptop's; stand, sit and rest set the wish as B6 and A7 do (the get-up
+  // through the request path as the laptop's; stand, sit, rest and calib set the wish as B6, A7 and C5 do (the get-up
   // first while he is down), the board's own states go straight to the request path
   class HostPostureHookImpl final : public HostPostureHook {
    public:
     explicit HostPostureHookImpl(Mind& m) : m_(m) {}
     bool posture(const char* name, int8_t balance) override {
-      if (str_eq(name, "stand") || str_eq(name, "sit") || str_eq(name, "rest") || str_eq(name, "balance"))
+      if (str_eq(name, "stand") || str_eq(name, "sit") || str_eq(name, "rest") || str_eq(name, "balance") ||
+          str_eq(name, "calib"))
         return m_.remote_.laptop_posture(name, balance);
       return m_.req_.posture(request::Asker::Laptop, name, balance, "laptop").accepted;
     }
+    const char* refused() override { return m_.req_.last().detail; }
     bool rest_before_restart() override {
       return m_.req_.ask(request::Request::goal(request::Asker::Laptop, KILO_POSTURE_REST, request::Check::Unchecked))
           .accepted;
+    }
+    void holds(bool control, bool flash, bool update) override {
+      m_.req_.mode(KILO_ACTIVITY_FLASH, flash);
+      m_.req_.mode(KILO_ACTIVITY_UPDATE, update);
+      m_.req_.mode(KILO_ACTIVITY_LAPTOP, control);
     }
 
    private:
@@ -341,7 +340,6 @@ class Mind final : public LinkListener,
   class MeasureHookImpl final : public remote::MeasureHook {
    public:
     explicit MeasureHookImpl(Mind& m) : m_(m) {}
-    bool active() override { return m_.measure_.active(); }
     const char* start() override;
     bool refused_battery() override { return m_.measure_.refused_battery(); }
     void stop(const char* why) override { m_.measure_.stop(why); }
@@ -354,7 +352,6 @@ class Mind final : public LinkListener,
    public:
     explicit RightingHookImpl(Mind& m) : m_(m) {}
     const char* start(request::Asker who, bool then, bool* wait) override;
-    bool running() override;
     const char* failed(bool* battery) override;
 
    private:
@@ -372,7 +369,7 @@ class Mind final : public LinkListener,
   // (alive_wake), and while a trick a key asked for is under way (the random mode goes on after it).
   static bool paused(void* arg) {
     const Mind* m = static_cast<Mind*>(arg);
-    return m->host_controls() || m->trick_wake_ || m->remote_.trick_under_way();
+    return m->kilo_.now.owner.laptop() || m->trick_wake_ || m->kilo_.now.owner.asked_trick();
   }
   static double seconds(void* arg) { return (double)static_cast<Mind*>(arg)->clock_.now_us() / 1e6; }
   bool liveness(uint64_t now);
@@ -380,14 +377,12 @@ class Mind final : public LinkListener,
   bool forward_key(const remote::Key& key) const;
   bool floor_lying() const;
   double head_held(int field) const;  // the SET_HEAD goal's pan (2) or tilt (4) in degrees, 0 when not held
+  void behaviour_mode();  // the behaviour runner began or stopped: told to the request path
   double head_tilt_now() const;      // where the head's tilt is now: a trick's, the hold's, the posture's
   void stats(uint64_t now);
   void lap(const char* what);  // the part of the pass called `what` ends now (watch_)
   void pass_end();
   record::Saver::Moment card_moment(uint64_t now);
-  // Who has the body (Kilo::now.activity) from the parts, at the points of the pass the gates read it; a
-  // change is an ACTIVITY record.
-  void activity_step();
 
   Clock& clock_;
   MindConfig cfg_;

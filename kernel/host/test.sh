@@ -458,6 +458,7 @@ section_laptop_calibration() {
     "$PYTHON" -m kilo.cli --host "$H" posture calib > cli_calib.txt &
     local calib=$!
     wait_for cli_calib.txt "holding calib"
+    wait_for mind.log "posture calib$"  # out of limp he stands first
     kilo cal set 10 16 --host "$H" > "cli_cal_set.txt"
     expect "cli_cal_set.txt" "joint 10 \(right hind upper leg\): offset [+-][0-9.]+ -> \+16\.00 deg" "cal set over --host"
     kilo cal nudge 10 -2.5 --host "$H" > "cli_cal_nudge.txt"
@@ -1316,8 +1317,9 @@ section_self_measurement() {
     MEAS=measure
     serve_mind --remote --seed 3
     play "wait 0.5
-ir 0x90      # C5: the calibration posture
-wait 2.5
+ir 0x90      # C5: out of limp the planned stand first, then the calibration posture
+until 15 /posture calib/
+wait 1
 ir 0x90      # C5 again: the mind stands him, then the self-measurement
 until 190 /measure: (done|stopped|.*off the model|tilted|the body)/
 wait 3       # the run's post-roll"

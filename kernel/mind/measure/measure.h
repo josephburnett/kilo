@@ -134,6 +134,8 @@ class Measure {
   engine::BodyClock clock_est_;
 
   Phase phase_ = Phase::Idle;
+  uint32_t grant_ = 0;  // its hold of the body (state/owner.h)
+  uint8_t ended_as_ = KILO_KEY_REASON_NONE;
   uint64_t phase_at_ = 0;
   uint64_t next_wake_ = 0;
   bool req_sent_ = false;

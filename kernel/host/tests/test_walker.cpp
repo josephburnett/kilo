@@ -271,22 +271,6 @@ void test_stream_handover_on_the_planned_stop() {
   CHECK(last.support == 0xF);
 }
 
-void test_balance_off_for_the_walk_and_restored() {
-  Rig r;
-  r.up();
-  kilo_set_balance_t before = {1, 100, 20, 3, 12};
-  r.link.set_goal(KILO_MSG_SET_BALANCE, (const uint8_t*)&before, sizeof before);
-  WalkGoal g;
-  g.balance = false;
-  r.walk(g);
-  const Goal* b = r.link.goal(KILO_MSG_SET_BALANCE);
-  CHECK(b != nullptr && b->payload[0] == 0 && b->payload[1] == KILO_BALANCE_KP_Q8);
-  r.walker.abort();
-  b = r.link.goal(KILO_MSG_SET_BALANCE);
-  CHECK(b != nullptr && std::memcmp(b->payload, &before, sizeof before) == 0);
-  CHECK(r.walker.ended() && std::strcmp(r.walker.ended(), "aborted") == 0 && !r.walker.active());
-}
-
 void test_changes_while_walking_and_a_start_during_the_stop() {
   Rig r;
   r.up();
@@ -476,7 +460,6 @@ int main() {
   test_stream_ends_when_gait_never_comes_or_goes_away();
   test_stream_stops_sending_while_the_mind_stalls();
   test_stream_handover_on_the_planned_stop();
-  test_balance_off_for_the_walk_and_restored();
   test_changes_while_walking_and_a_start_during_the_stop();
   test_refusals();
   test_heading_hold();

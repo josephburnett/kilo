@@ -338,6 +338,7 @@ void TrickPlayer::fail(const char* why) {
   if (why != error_) format(error_, sizeof error_, "%s", why);
   result_.error = error_;
   logf(log_, LogLevel::Warn, "trick %s: %s", trick_ != nullptr ? trick_->name : "?", error_);
+  if (ends_ != nullptr && trick_ != nullptr) ends_->play_ended(result_, trick_->end_posture);
 }
 
 int64_t TrickPlayer::body_tick_now(uint64_t now) const {
@@ -394,6 +395,7 @@ void TrickPlayer::finish() {
   logf(log_, result_.off_balance ? LogLevel::Warn : LogLevel::Info, "trick %s: %s after %u ms (expected %u ticks, %u keys)%s",
        trick_->name, done_reason_name(reason_), (unsigned)result_.elapsed_ms, (unsigned)result_.expected_ticks,
        (unsigned)sent_, off);
+  if (ends_ != nullptr) ends_->play_ended(result_, trick_->end_posture);
 }
 
 // The prediction, a slice a pass; once there: a trick the model says tips him is refused. True when the

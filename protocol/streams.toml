@@ -84,7 +84,7 @@ board_reference = { code = "body/src/core/balance.cpp", doc = "the attitude the 
 board_balance = { code = "body/src/core/balance.cpp", doc = "the correction through the legs on the floor" }
 board_limits = { code = "body/src/core/arbiter.cpp", doc = "which joints a limit cut" }
 engine = { code = "kernel/mind/engine/solve.cpp", doc = "a walk's tick planned on the model" }
-activity_now = { code = "kernel/mind/state/activity.cpp", doc = "who has the body" }
+arbiter = { code = "kernel/mind/request/request.cpp", doc = "who has the body: granted and released as it is asked for" }
 camera_now = { code = "kernel/mind/camera/camera.cpp", doc = "whether the camera sends pictures, or why not" }
 
 [streams]
@@ -169,7 +169,7 @@ REQUEST = { kind = "command", from = "mind", rec = "REQUEST", hz = 0, laptop = [
 BATTERY = { kind = "belief", from = "battery_now", of = ["BATTERY_MV", "BOARD_MODE", "BOARD_FLAGS", "EVENT"], rec = "BATTERY", hz = 0, slot = "power::Battery", mind = ["mind/request/request.cpp", "mind/power/battery.cpp"], laptop = ["logs/battery.py", "logs/learn.py"] }
 POSTURE = { kind = "belief", from = "state_estimate", of = ["PITCH", "ROLL", "RATE_PITCH", "RATE_ROLL", "RATE_YAW", "BOARD_MODE", "BOARD_FLAGS", "SUPPORT", "DISTANCE", "PRIOR"], rec = "POSTURE", hz = 0, slot = "state::Sensed", mind = ["mind/request/request.cpp"], laptop = ["logs/watch.py", "logs/states.py", "core/run_card.cpp"] }
 PRIOR = { kind = "command", from = "mind", rec = "PRIOR", hz = 0, slot = "state::Prior", mind = ["mind/state/sensed.cpp"], laptop = ["logs/stages.py", "logs/states.py"] }
-ACTIVITY = { kind = "belief", from = "activity_now", of = ["BOARD_MODE", "REQUEST"], rec = "ACTIVITY", hz = 0, mind = ["mind/state/activity.cpp", "mind/mind.cpp"], laptop = ["core/run_card.cpp"] }
+ACTIVITY = { kind = "belief", from = "arbiter", of = ["BOARD_MODE", "REQUEST"], rec = "ACTIVITY", hz = 0, mind = ["mind/state/owner.cpp", "mind/mind.cpp"], laptop = ["core/run_card.cpp"] }
 WANT = { kind = "belief", from = "mind", rec = "WANT", hz = 0, mind = ["mind/state/want.cpp", "mind/remote/remote.cpp"], laptop = ["core/run_card.cpp"] }
 CAMERA = { kind = "belief", from = "camera_now", of = ["FRAME"], rec = "CAMERA", hz = 0, mind = ["mind/mind.cpp"] }
 FRAME = { kind = "reading", from = "camera", rec = "FRAME", hz = 15, slot = "camera::Frame", mind = ["mind/vision/worker.cpp"], laptop = ["logs/events.py", "logs/pictures.py", "core/run_card.cpp"] }

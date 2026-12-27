@@ -196,7 +196,7 @@ class Alive {
   // One of the tricks plays (the player busy with it).
   bool trick_playing() const;
   // One of the small moves plays (sitting, standing or the flinch).
-  bool move_playing() const { return player_.busy() && (player_.trick() == &trick_ || player_.trick() == &stand_); }
+  bool move_playing() const { return owner_.small_move(); }
   // The last trick started (its name, "" before the first), how many, how many failed.
   const char* last_trick() const { return lib_name_; }
   uint32_t tricks_played() const { return tricks_; }
@@ -257,6 +257,7 @@ class Alive {
 
   SerialLink& link_;
   request::Requests& req_;
+  const state::Owner& owner_;  // who has the body
   const tricks::TrickPlayer& player_;
   engine::Maker& maker_;  // makes the tricks (engine/maker.h), asked through req_ as for every other asker
   LogRing& log_;

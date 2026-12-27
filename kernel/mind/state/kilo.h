@@ -16,8 +16,9 @@
 //           sensed    state/sensed.h Sensed: what he is, made of the readings by the stage state_estimate: how
 //                     still and since when, how far off what is ahead of him is, the posture he is in, down;
 //           asked     state/asked.h Asking: the posture asked of him, and by whom;
-//           activity  state/activity.h Activity: who has the body this pass (a trick, a walk, a posture
-//                     move, the get-up, the self-measurement, the laptop, ...), which every gate reads;
+//           owner     state/owner.h Owner: who has the body (a trick, a walk, a posture move, the get-up,
+//                     the self-measurement, the laptop, ...), granted and released by the request path
+//                     alone, read by every gate; recorded as ACTIVITY;
 //           sent      state/pose.h Sent: the last POSE key sent: the joints or feet commanded, the attitude the
 //                     model expects there, what the model has him stand on (no record of its own: it is a
 //                     recorded frame);
@@ -31,8 +32,8 @@
 #include "planner/model.h"
 #include "power/battery.h"
 #include "proto/kilo_model.h"
-#include "state/activity.h"
 #include "state/asked.h"
+#include "state/owner.h"
 #include "state/pose.h"
 #include "state/reading.h"
 #include "state/sensed.h"
@@ -58,10 +59,10 @@ struct Now {
   Sensed sensed;
   Asking asked;
   Sent sent;
-  Activity activity;
   camera::State camera;
   Want want;
-  explicit Now(const Body& b) : battery(b.numbers, b.battery), sensed(b, b.numbers) {}
+  Owner owner;
+  explicit Now(const Body& b) : battery(b.numbers, b.battery), sensed(b, b.numbers), owner(want) {}
 };
 
 // Kilo's posture as it is recorded (spec now_posture): what he is and what was asked, in one.
@@ -81,7 +82,7 @@ struct Kilo {
   // pose held after a warm reboot and the calibration postures, so then the range (echo(): every echo's median)
   // must also have had the floor under his nose, from [loops.posture] floor_min_mm to floor_max_mm, within
   // floor_fresh_ms of now_us (a missed echo does not count against it). A walk or a trick is the caller's
-  // (Kilo::now.activity).
+  // (Kilo::now.owner).
   bool rest_held(uint64_t now_us) const;
 };
 

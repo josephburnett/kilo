@@ -69,6 +69,7 @@
 #include "link/serial_link.h"
 #include "engine/predict.h"
 #include "engine/walker.h"
+#include "request/ends.h"
 #include "platform.h"
 #include "tricks/gate.h"
 #include "tricks/model.h"
@@ -169,6 +170,8 @@ class TrickPlayer {
   void poll();
 
   // A play is running (starting, playing or ending).
+  // Who hears that a play is over (the request path, which granted it the body).
+  void set_ends(request::MoveEnds* ends) { ends_ = ends; }
   bool busy() const { return step_ != Step::Idle; }
   // The head's tilt (degrees) of the last key sent that holds it; false when none does.
   bool head_tilt(double* deg) const {
@@ -209,6 +212,7 @@ class TrickPlayer {
   }
 
  private:
+  request::MoveEnds* ends_ = nullptr;
   // Play trick. Returns the play's number (> 0), or 0 with *why set: an
   // invalid trick or speed, or a play still running (stop or cancel it first). Only the request path
   // starts a play (request/request.h); the host tests of the player itself through EngineTestAccess.
