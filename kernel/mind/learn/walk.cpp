@@ -8,16 +8,13 @@ using recording::Item;
 
 namespace {
 
-Sent of_pose(int64_t t_us, int64_t tick, const kilo_pose_t& p) {
-  Sent s = {t_us, tick, {}, {}, {}, p.support, p.pitch / 16.0, p.roll / 16.0};
-  for (int i = 0; i < 4; i++) s.foot[i] = !(p.flags >> i & 1), s.x[i] = p.leg[2 * i] / 4.0, s.z[i] = p.leg[2 * i + 1] / 4.0;
-  return s;
-}
-
-Sent of_feet(int64_t t_us, int64_t tick, const kilo_old_feet_t& p) {
-  Sent s = {t_us, tick, {true, true, true, true}, {}, {}, p.support, p.pitch / 16.0, p.roll / 16.0};
-  for (int i = 0; i < 4; i++) s.x[i] = p.x_mm[i], s.z[i] = p.z_mm[i];
-  return s;
+// A FEET of protocol 2 as a POSE: whole mm, the head left to the posture.
+kilo_pose_t pose_of(const kilo_old_feet_t& f) {
+  kilo_pose_t p = {};
+  p.epoch = f.epoch, p.tick = f.tick, p.support = f.support, p.pitch = f.pitch, p.roll = f.roll;
+  for (int i = 0; i < 4; i++) p.leg[2 * i] = (int16_t)(f.x_mm[i] * 4), p.leg[2 * i + 1] = (int16_t)(f.z_mm[i] * 4);
+  for (int i = 0; i < 3; i++) p.head[i] = INT16_MIN;
+  return p;
 }
 
 }  // namespace
@@ -35,11 +32,8 @@ Walk::Walk(const Recording& rec, const Run& of_run, const recording::Span& of_sp
       last = last < 0 ? t.tick : unwrap(t.tick, last);
       read.push_back({i.t_us, last, t});
     } else if (i.kind == KILO_WALK_RECORD_TX && i.msg == KILO_MSG_POSE) {
-      const kilo_pose_t p = old ? kilo_pose_t() : r.as<kilo_pose_t>(i);
-      const kilo_old_feet_t f = old ? r.as<kilo_old_feet_t>(i) : kilo_old_feet_t();
-      const uint16_t raw = old ? f.tick : p.tick;
-      const int64_t tick = last < 0 ? raw : unwrap(raw, last);
-      sent.push_back(old ? of_feet(i.t_us, tick, f) : of_pose(i.t_us, tick, p));
+      const kilo_pose_t p = old ? pose_of(r.as<kilo_old_feet_t>(i)) : r.as<kilo_pose_t>(i);
+      sent.push_back({i.t_us, last < 0 ? p.tick : unwrap(p.tick, last), p});
     }
   }
   const int64_t near = planned >= 0 ? planned : read.empty() ? 0 : read.front().tick;
@@ -79,7 +73,7 @@ std::map<int64_t, double> pushed(const std::map<int64_t, Sent>& feet) {
       double sum = 0;
       int n = 0;
       for (int i = 0; i < 4; i++)
-        if (s.support & before->support & (1 << i)) sum += before->x[i] - s.x[i], n++;
+        if (s.support() & before->support() & (1 << i)) sum += before->x(i) - s.x(i), n++;
       if (n > 0) x += sum / n;
     }
     out[tick] = x;

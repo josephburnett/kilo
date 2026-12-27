@@ -1,6 +1,7 @@
 // What the recordings teach (learn/), on readings made with known numbers in them: the middles and lines the fits count
 // with, a range reading corrected for how he stands, the push of the plan's feet.
 #include <string.h>
+#include "learn/segment.h"
 #include "learn/stats.h"
 #include "learn/travel.h"
 #include "learn/walk.h"
@@ -69,8 +70,9 @@ void test_a_reading_corrected_for_pitch_place_and_heading() {
 std::map<int64_t, Sent> two_feet_back_a_mm_a_tick() {
   std::map<int64_t, Sent> feet;
   for (int k = 0; k < 10; k++) {
-    Sent s = {k * 20000, k, {true, true, true, true}, {10.0 - k, 10.0 - k, 0, 0}, {76, 76, 76, 76}, 0b0011, 0, 0};
-    feet[k] = s;
+    Sent& s = feet[k] = {k * 20000, k, {}};
+    s.pose.leg[0] = s.pose.leg[2] = (int16_t)(4 * (10 - k));
+    s.pose.support = 0b0011;
   }
   return feet;
 }
@@ -79,8 +81,8 @@ void test_the_push_is_the_feet_on_the_floor_travelling_back() {
   auto feet = two_feet_back_a_mm_a_tick();
   CHECK(near(pushed(feet).at(9), 9));
   // a foot in the air does not push; one that just landed starts to on its next tick
-  feet[5].x[1] = 30;
-  feet[5].support = 0b0001;
+  feet[5].pose.leg[2] = 30 * 4;
+  feet[5].pose.support = 0b0001;
   CHECK(near(pushed(feet).at(9), 9));
   // nothing is known of a tick the plan did not send
   feet.erase(5);
@@ -150,6 +152,7 @@ void a_turn(double push, double yaw, double offset, Recording* r) {
       tape.typed(KILO_WALK_RECORD_PLAN, at(k) - 60000, plan);
       kilo_pose_t p{};
       p.tick = (uint16_t)(kFirst + k), p.support = 0xF, p.roll = (int16_t)lrint(32 * wave);
+      p.flags = 1u << 4;  // (protocol 3.0's BALANCE)
       const int q = (int)lrint(-push * 4) * (k % 10);  // (they step forward again every tenth tick: no foot is that long)
       p.leg[2] = p.leg[4] = (int16_t)q;
       tape.frame(KILO_WALK_RECORD_TX, at(k) - 60000, KILO_MSG_POSE, p);
@@ -181,6 +184,20 @@ void test_a_stretch_says_the_turn_asked_and_the_turn_made() {
   CHECK(near(s.corr_roll, -0.5) && s.low_mv == 7900 - (kWalkTicks - 2));
   CHECK(near(own_yaw(m, s) + model_yaw(m, "walk", Motion::Turn, s.wheels) - engine::model_own_dps(m, 0, Motion::Turn), s.yaw, 1e-4));
   CHECK(isnan(model_yaw(m, "longtrot", Motion::Turn, 1)));
+}
+
+void test_a_run_as_the_model_is_judged_on_it() {
+  Recording r;
+  a_turn(1, 12, 1.5, &r);
+  const auto runs = recording::runs(r);
+  Segment s;
+  CHECK(segment_of(r, runs[0], false, 50, &s));
+  CHECK(s.what == "walk" && s.from == kFirst && s.steps.empty());
+  CHECK(s.keys.size() == kWalkTicks && s.ticks.size() == kWalkTicks);
+  // the board of today refuses a key with protocol 3.0's flag: the replay asks for the pose without it
+  for (const auto& [tick, key] : s.keys) CHECK(key.flags == 0 && key.support == 0xF && key.tick == (uint16_t)tick);
+  CHECK(s.ticks[5].roll == 3 && s.ticks[5].corr_roll == -0.5 && s.ticks[5].corr_pitch == 0);
+  CHECK(!segment_of(r, runs[0], false, kWalkTicks + 1, &s));  // too short to count
 }
 
 // Stretches of a gait that turns `share` of its wheels and `own` by itself, in `boots` boots.
@@ -239,6 +256,7 @@ int main() {
   test_the_push_is_the_feet_on_the_floor_travelling_back();
   test_a_tick_is_counted_on_past_the_boards_16_bits();
   test_a_stretch_says_the_turn_asked_and_the_turn_made();
+  test_a_run_as_the_model_is_judged_on_it();
   test_the_share_and_the_own_turn_are_found();
   test_what_counts_of_the_ground();
   test_the_swing_by_gait_and_speed();

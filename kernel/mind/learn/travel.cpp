@@ -51,9 +51,9 @@ bool sides(const Tick& a, const Tick& b, double* out) {
   double back[2] = {};
   int n[2] = {};
   for (int leg = 0; leg < 4; leg++) {
-    if (!(down >> leg & 1) || !a.sent->foot[leg] || !b.sent->foot[leg]) continue;
+    if (!(down >> leg & 1) || !a.sent->foot(leg) || !b.sent->foot(leg)) continue;
     const int side = planner::kLeft[leg] ? 0 : 1;
-    back[side] += a.sent->x[leg] - b.sent->x[leg], n[side]++;
+    back[side] += a.sent->x(leg) - b.sent->x(leg), n[side]++;
   }
   if (n[0] == 0 || n[1] == 0) return false;
   *out = back[1] / n[1] - back[0] / n[0];

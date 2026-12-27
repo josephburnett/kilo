@@ -159,14 +159,14 @@ PLAY_START = { kind = "command", from = "mind", rec = "PLAY_START", hz = 0, lapt
 PLAY_FRAME = { kind = "command", from = "mind", rec = "PLAY_FRAME", hz = 0, laptop = ["logs/trickrec.py", "logs/battery.py"] }
 WALK_BEGIN = { kind = "belief", from = "mind", rec = "WALK_BEGIN", hz = 0, laptop = ["logs/walkrec.py", "logs/walks.py", "logs/index.py"] }
 WALK_GOAL = { kind = "command", from = "mind", rec = "WALK_GOAL", hz = 0, laptop = ["core/run_card.cpp", "logs/walkrec.py", "logs/learn.py", "logs/index.py", "logs/boot.py"] }
-WALK_TIMING = { kind = "command", from = "mind", rec = "WALK_TIMING", hz = 0, laptop = ["logs/walkrec.py", "mind/learn/walk.cpp", "mind/learn/travel.cpp", "logs/learn.py", "measure/score.py"] }
+WALK_TIMING = { kind = "command", from = "mind", rec = "WALK_TIMING", hz = 0, laptop = ["logs/walkrec.py", "mind/learn/walk.cpp", "mind/learn/travel.cpp", "logs/learn.py", "mind/learn/segment.cpp"] }
 WALK_STOP = { kind = "command", from = "mind", rec = "WALK_STOP", hz = 0, laptop = ["logs/walkrec.py", "mind/learn/walk.cpp", "mind/learn/travel.cpp"] }
 WALK_ODOMETRY = { kind = "prediction", from = "mind", rec = "WALK_ODOMETRY", hz = 0, laptop = ["mind/learn/wall.cpp"] }
 WALK_ERROR = { kind = "residual", from = "mind", rec = "WALK_ERROR", hz = 0, laptop = ["logs/walkrec.py"] }
 WALK_HEADING = { kind = "belief", from = "mind", rec = "WALK_HEADING", hz = 0, laptop = ["mind/learn/travel.cpp", "logs/boot.py"] }
 WALK_END = { kind = "belief", from = "mind", rec = "WALK_END", hz = 0, laptop = ["core/run_card.cpp", "logs/walkrec.py", "logs/boot.py", "logs/index.py"] }
-MEASURE_BEGIN = { kind = "command", from = "mind", rec = "MEASURE_BEGIN", hz = 0, laptop = ["measure/score.py", "logs/index.py"] }
-MEASURE_STEP = { kind = "command", from = "mind", rec = "MEASURE_STEP", hz = 0, laptop = ["measure/calib.py"] }
+MEASURE_BEGIN = { kind = "command", from = "mind", rec = "MEASURE_BEGIN", hz = 0, laptop = ["mind/learn/segment.cpp", "logs/index.py"] }
+MEASURE_STEP = { kind = "command", from = "mind", rec = "MEASURE_STEP", hz = 0, laptop = ["mind/learn/segment.cpp"] }
 MEASURE_BASE = { kind = "belief", from = "mind", rec = "MEASURE_BASE", hz = 0, laptop = ["cli_record.py"] }
 MEASURE_TIP = { kind = "belief", from = "mind", rec = "MEASURE_TIP", hz = 0, laptop = ["cli_record.py"] }
 MEASURE_END = { kind = "belief", from = "mind", rec = "MEASURE_END", hz = 0, laptop = ["cli_record.py", "logs/index.py", "logs/trickrec.py"] }

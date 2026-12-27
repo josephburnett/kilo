@@ -29,7 +29,7 @@ from __future__ import annotations
 
 import ctypes as C
 import functools
-from dataclasses import field, make_dataclass
+from dataclasses import field, make_dataclass, replace
 
 from kilo import core
 from kilo.protocol import kilo_protocol as P
@@ -110,6 +110,13 @@ class BodyModel(_Fields):
     def on_the_pi(self):
         """The model as the Pi has it (float), for the engine's calls."""
         return C.byref(self._pi)
+
+    def changed(self, change) -> BodyModel:
+        """The model as ``change`` leaves it, a call of the library's on where its struct is."""
+        b = _Exact.from_buffer_copy(self._c)
+        change(C.byref(b))
+        now = {k: _value(k, getattr(b, k)) for k, _ in b._fields_}
+        return replace(self, **{k: v for k, v in now.items() if v != getattr(self, k)})
 
     def by_gait(self, name: str, gait: str) -> float | None:
         """One of the model's numbers by gait ([model.travel]; None: not a gait)."""

@@ -376,13 +376,12 @@ Where the code is not yet one path, one model and one stream.
     - To close: the stamp taken on arrival.
 
 42. **Python still computes what the mind should.**
-    - Gap: about 5,000 lines of the laptop's Python work things out and do
+    - Gap: about 4,500 lines of the laptop's Python work things out and do
       not only ask, tabulate and draw. The trick recordings' reader
       (`logs/trickrec.py`) works out the keyframes' times as the kernel's
       player does. The fits and estimators are Python alone
       (`logs/learn.py`, `logs/battery.py`, `logs/lowpack.py`,
-      `measure/score.py`, `measure/calib.py`,
-      `measure/hold.py`, `scale.py`), and so are the readings of a move
+      `measure/hold.py`, `measure/scale.py`), and so are the readings of a move
       (`tricks/model.py`, `tricks/righting.py`, `logs/errors.py`).
       `calibration.py` types the remote's and the gaits'
       speeds; `logs/battery.py` (`GATED`) types a list of moves.

@@ -625,6 +625,39 @@ draws = 200                    # a line's spread is that of the same line over t
 draws_min_share = 0.9          # ...when this share of the draws has a line
 draws_min_boots = 3            # ...of this many boots at least
 
+# The model's numbers found by prediction: what he was sent replayed on the dynamics against what the tilt sensor read
+# (kernel/mind/learn/fit.h, on the laptop only). First each number a fit may change: the step its slope is taken over
+# either side, and the least and the most that is plausible for him. All chosen by hand; block_pm_scale from made-up runs.
+[loops.fit]
+com_x = [0.5, -20.0, 20.0]     # mm: the centre of mass forward (com_dx_mm)
+com_y = [0.5, -20.0, 20.0]     # mm: ...to the left
+com_z = [2.0, -20.0, 20.0]     # mm: ...up
+length = [1.0, 100.0, 150.0]   # mm: the feet front to back
+track = [1.0, 55.0, 80.0]      # mm: ...left to right
+imu_pitch = [0.1, -10.0, 10.0] # deg: what the tilt sensor reads level
+imu_roll = [0.1, -10.0, 10.0]  # deg: ...
+lag = [5.0, 10.0, 200.0]       # ms: the servos' dead time
+tau = [5.0, 10.0, 300.0]       # ms: ...and time constant
+sag = [0.5, 0.0, 10.0]         # deg per kg cm: the leg servos' give
+twist = [0.2, -4.0, 4.0]       # mm: the LF and RB legs longer than the RF and LB
+leg_dz = [0.3, -4.0, 4.0]      # mm: one leg longer than commanded
+leg_give = [0.25, 0.2, 5.0]    # one leg's servos give this many times the others
+leg_lag = [10.0, -40.0, 150.0] # ms: one leg's servos start this much later
+skip_ticks = 25                # ticks: a run's first are not judged (the replay starts standing still)
+tilt_max_deg = 20.0            # deg: a reading past this is a fall or a hand, not a pose the model is for
+lost_deg = 30.0                # deg: a prediction that fell where he did not counts as this far off
+run_max_ticks = 1000           # ticks: in the fit a run counts as at most this many (the self-measurement's 4000 would swamp the walks)
+ridge = 1e-4                   # of the misfit: what a step of a number costs, so one the readings hardly show stays near where it is
+halvings = 3                   # the slopes' steps are halved this many times before the fit has ended
+block_ticks = 250              # ticks: a run is cut in blocks of this many, each with a best value of its own
+block_pm_scale = 4.0           # the blocks' +- times this: on made-up runs with known numbers their spread was 2 to 8 times too small
+differs_pms = 2.0              # a number found this many +- from the model's is another
+swing_skip_ticks = 8           # ticks: a turn of the head or the tail is read from this long into its hold ...
+swing_readings = 5             # ...over at least this many readings
+swing_sigmas = 3.0             # a turn's side is told at this many +- of the roll between its two sides ...
+swing_min_deg = 0.02           # deg: ...and at least this much of it
+reading_noise_deg = 0.03       # deg: one reading's noise, standing still
+
 # Walking (engine/solve.h, engine/gait.h, engine/clock.h, planner/errors.h): when a lift waits, when a
 # swinging foot lands early, how the weight is brought over the feet, and the steps' timing. Each gait's
 # own cycle, stride, lift and margin are the gaits' table (engine/gait.cpp).

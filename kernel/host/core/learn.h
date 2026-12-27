@@ -67,6 +67,49 @@ struct kl_rock {
   double speed, seconds, roll, roll_plan, nose, nose_plan;
 };
 
+// A run as the model is judged on it (learn/segment.h Segment): its keys (POSE's own units), its ticks, its steps.
+struct kl_segment {
+  char what[64];
+  int64_t k0;  // its first tick
+  int32_t n_keys, n_ticks, n_steps;
+};
+struct kl_key {
+  int64_t tick;
+  int16_t leg[8], head[3], pitch, roll;
+  uint8_t flags, support;
+};
+struct kl_segment_tick {
+  double pitch, roll, corr_pitch, corr_roll;
+};
+struct kl_segment_step {
+  int32_t at;
+  char experiment[20], phase[20];
+};
+
+// The model against a run (learn/fit.h Score), a number a fit may change (Param), how well one is known (Known, and each
+// part's best), and what a turn of the head or the tail does (Swing).
+struct kcd_score_says {
+  int32_t n;
+  double rms_pitch, rms_roll, bias_pitch, bias_roll, shape_pitch, shape_roll;
+};
+struct kcd_param_says {
+  char name[16], what[96];
+  double step, least, most;
+};
+struct kcd_known {
+  double middle, pm;
+  int32_t parts;
+};
+struct kcd_best {
+  uint32_t part;
+  double value;
+};
+struct kcd_swing_says {
+  int32_t pairs, sign;
+  double diff, pm;
+};
+typedef void (*kcd_round_fn)(int round, double cost, double cost0, const double* values);
+
 extern "C" {
 // The walk of that run id: how many stretches it has (the first cap of them in s), -1: no walk forward with planned steps.
 int kl_wall_walk(const void* r, const void* body, uint32_t run, int taped, kl_wall* o, kl_wall_stretch* s, int cap);
@@ -84,6 +127,29 @@ int kl_turnings(const void* body, const kl_stretch* s, int n, kl_turning* o, int
 int kl_rocks(const kl_stretch* s, int n, kl_rock* o, int cap, uint32_t* boots, int boots_cap);
 int kl_ground_counts(double commanded_mm, double ground_err);
 void kl_ground_of(const double* counted, int n, kl_ground* o);
+
+// A run in which the mind streamed poses (learn/segment.h segment_of), and its lists, as long as it says; null: none.
+void* kl_segment_of(const void* r, uint32_t run, int tricks, int min_ticks, kl_segment* o);
+void kl_segment_read(const void* segment, kl_key* keys, kl_segment_tick* ticks, kl_segment_step* steps);
+void kl_segment_free(void* segment);
+
+// ---- the model judged and fitted by the dynamics (learn/fit.h; fit.cpp), on core.h's body in double. Attitudes are rows
+// of TELEMETRY's pitch and roll (deg), NAN: none; joints rows of 11 (deg).
+void* kcd_runs_new(int threads);
+void kcd_runs_free(void* runs);
+void kcd_runs_add(void* runs, uint32_t boot, const double* start, const double* sent, const double* read, int n);
+void kcd_predict(const void* runs, const void* body, double* out);  // every run's ticks, one run after the other
+void kcd_score(const double* read, const double* predicted, int n, kcd_score_says* o);
+int kcd_param(int i, kcd_param_says* o);  // 0: no such
+double kcd_value_of(const void* body, int param);
+void kcd_set_value(void* body, int param, double v);
+void kcd_fit(const void* runs, const void* body, const int32_t* numbers, int n, int rounds, kcd_round_fn say, double* start, double* values,
+             double* cost0, double* cost);
+void kcd_known_by_boots(const void* runs, const void* body, int param, const double* at, int n, kcd_known* o, kcd_best* parts, int cap);
+void kcd_known_by_blocks(const void* runs, const void* body, int param, kcd_known* o, kcd_best* parts, int cap);
+int kcd_differs(double was, double found, double pm);
+void kcd_share_give(double* sag, double* give);
+void kcd_swing(const int32_t* side, const double* roll, int n, kcd_swing_says* o);
 }
 
 #endif

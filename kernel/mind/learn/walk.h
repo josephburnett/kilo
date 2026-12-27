@@ -17,15 +17,17 @@ using recording::At;
 using recording::Recording;
 using recording::Run;
 
-// The feet the plan sent for a tick (mm, LF RF RB LB; a leg sent as joint angles has none), what stands, and the
-// attitude it predicts (deg).
+// What the plan sent for a tick, as the POSE the board takes today: the legs (LF RF RB LB) as feet (mm) or joint angles,
+// what stands, and the attitude it predicts (deg).
 struct Sent {
   int64_t t_us, tick;
-  bool foot[4];
-  double x[4], z[4];
-  uint8_t support;
-  double pitch, roll;
-  bool four_feet() const { return foot[0] && foot[1] && foot[2] && foot[3]; }
+  kilo_pose_t pose;
+  bool foot(int leg) const { return !(pose.flags >> leg & 1); }
+  bool four_feet() const { return foot(0) && foot(1) && foot(2) && foot(3); }
+  double x(int leg) const { return pose.leg[2 * leg] / 4.0; }
+  uint8_t support() const { return pose.support; }
+  double pitch() const { return pose.pitch / 16.0; }
+  double roll() const { return pose.roll / 16.0; }
 };
 struct Read {
   int64_t t_us, tick;
@@ -50,9 +52,9 @@ struct Tick {
   const Read* read = nullptr;
   bool planned() const { return sent != nullptr || plan != nullptr; }
   // As sent (the attitude clamped to the field's range), else as planned. TELEMETRY's deg.
-  uint8_t support() const { return sent != nullptr ? sent->support : plan->support; }
-  double pitch() const { return sent != nullptr ? sent->pitch : plan->pitch / 16.0; }
-  double roll() const { return sent != nullptr ? sent->roll : plan->roll / 16.0; }
+  uint8_t support() const { return sent != nullptr ? sent->support() : plan->support; }
+  double pitch() const { return sent != nullptr ? sent->pitch() : plan->pitch / 16.0; }
+  double roll() const { return sent != nullptr ? sent->roll() : plan->roll / 16.0; }
 };
 
 struct Walk {
