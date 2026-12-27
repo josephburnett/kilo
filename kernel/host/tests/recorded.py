@@ -14,7 +14,7 @@ from typing import Any, NoReturn
 from kilo.logs import events, flight
 from kilo.protocol import kilo_protocol as P
 
-__all__ = ["P", "Path", "Run", "check", "events", "fail", "flight", "holds", "json", "sys"]
+__all__ = ["P", "Path", "Run", "brought", "check", "events", "fail", "flight", "holds", "json", "sys"]
 
 
 def fail(what: str) -> NoReturn:
@@ -35,6 +35,19 @@ def holds(path: str, **want: Any) -> dict[str, Any]:
             got = got[part]
         check(value(got) if callable(value) else got == value, f"{path}: {name} is {got!r}")
     return top
+
+
+def brought(own: str, got: str, ms: bool = False) -> None:
+    """The log a tool brought is the mind's own (its stderr): the same lines in the same order. ms: the times are the
+    saved log's (ms, no point); its lines of metrics (M) are its own."""
+    lines = [" ".join(x.split()) for x in Path(own).read_text().splitlines()]
+    has = [x.split(None, 2) for x in Path(got).read_text().splitlines()]
+    if ms:
+        has = [[f"{int(x[0]) / 1000:.3f}", *x[1:]] for x in has if x[0].isdigit() and x[1] != "M"]
+    at = {x: i for i, x in enumerate(lines)}
+    where = [at.get(" ".join(" ".join(x).split())) for x in has]
+    lost = [" ".join(x) for x, i in zip(has, where) if i is None]
+    check(len(has) >= 30 and not lost and where == sorted(where), f"{got}: {len(has)} lines, not in {own}: {lost[:5]}")
 
 
 class Run:

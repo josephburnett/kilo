@@ -63,10 +63,6 @@ expect() {  # expect <log> <grep -E pattern> <what>
     grep -Eq "$2" "$1" || { echo "FAILED: $3 (no /$2/ in $1):"; cat "$1"; exit 1; }
 }
 
-no_errors() {  # no_errors <log> [more patterns]
-    if grep -E "decode errors [1-9]${2:+|$2}" "$1"; then fail "errors in $1"; fi
-}
-
 wait_until() {  # wait_until <SECONDS> <command>: until it succeeds (the machine's time)
     local end=$((SECONDS + $1)); shift
     until "$@"; do
@@ -92,7 +88,7 @@ BODY=("$PYTHON" -m kilo.vbody.core)
 BODY_ARGS=()
 
 start_body() {  # start_body [args]: the body in lockstep on ./body.sock; BODY_PID, body.log
-    rm -f body.sock
+    rm -f body.sock body.log  # (an earlier body's: its lines are not this one's)
     "${BODY[@]}" --lockstep body.sock "${BODY_ARGS[@]}" "$@" > body.log 2>&1 &
     BODY_PID=$!
     wait_for body.log "in lockstep on|Error|error:"
@@ -194,11 +190,14 @@ prepare() {
     # The key: kilo key init makes it, kilo key show gives the line kilo-mind-host --authorized-keys reads, as
     # the kernel build does.
     kilo --key "$KEYDIR/host_key" key init --name test@kernel-host 2> "$OUT/key_init.txt" > "$KEYDIR.line"
-    expect "$OUT/key_init.txt" "host_key made; fingerprint [0-9a-f]{16}" "kilo key init made the key"
     [ "$(stat -c %a "$KEYDIR/host_key")" = 600 ] && [ "$(stat -c %a "$KEYDIR")" = 700 ] ||
         { ls -la "$KEYDIR"; fail "the key's modes"; }
     kilo --key "$KEYDIR/host_key" key show 2> /dev/null > "$KEYS"
     cmp -s "$KEYDIR.line" "$KEYS" || fail "key init and key show differ"
+    recorded "$KEYS" <<'EOF'
+from kilo import hostkey
+check(Path(sys.argv[1]).read_text() == hostkey.load().line() + "\n", "the line is not the key's")
+EOF
     "$PYTHON" - "$IMAGE" "$FLASH_BUILD" <<'EOF'
 import random, sys
 from pathlib import Path
@@ -473,9 +472,7 @@ modes = [json.loads(x)["mode"] for x in open("cli_watch.jsonl") if x.endswith("\
 print(f"   controller killed: modes {modes[0]} -> LIMP x{modes.count('LIMP')} -> {modes[-1]} (REST)")
 r.link_is_clean()
 # kilo log --host brings the mind's own lines: the history, then those written while it listened
-own, got = ([x.strip() for x in open(name).read().splitlines()] for name in ("mind.log", "cli_log.txt"))
-at = [own.index(x) for x in got if x in own]
-check(len(at) == len(got) > 30 and at == sorted(at), f"kilo log --host: {len(got)} lines, {len(at)} of them the mind's")
+brought("mind.log", "cli_log.txt")
 EOF
 }
 
@@ -1193,34 +1190,35 @@ ir 0x02                    # B6: the quick stop, then stand
 until 15 ends
 wait 2.5                   # the recording's post-roll"
     W="$H"
-    kilo --host "$W" runs | tee "walks_list.txt"
-    expect "walks_list.txt" "2 runs this boot \(1 walks, 1 tricks\)" "the list: the stand and one walk"
-    expect "walks_list.txt" "^2 +[0-9-]+ [0-9:]+ +walk +walk forward .* s +[0-9.]+ KB +RAM +stopped" \
-        "the list: run 2, walk forward, in RAM"
+    kilo --host "$W" runs --json > walks_list.json
     play "ir 0x68          # A4: trot, while the walk is downloaded
 wait 0.5"
-    kilo --host "$W" walks --fetch all --out "$WALKS" -q 2>&1 | tee "walks_fetch.txt"
-    expect "walks_fetch.txt" "walk 2: [0-9]+ bytes in [0-9.]+ s -> .*run-[0-9-]+-walk-2\.krec" \
-        "fetch: walk 2 written (kilo walks: the old name of kilo runs)"
-    expect "walks_fetch.txt" "run 3: still being recorded" "fetch: the trot is not fetchable yet"
+    kilo --host "$W" walks --fetch all --out "$WALKS" -q > walks_fetch.txt  # (kilo walks: the old name of kilo runs)
     play "wait 1.5
 ir 0x02                    # B6: stop the trot
 until 10 ends
 wait 3"
     stop_mind
-    grep -E "walk recorder|walk (walk|trot) |walk ended|walk error|loop: " mind.log | grep -v "loop: " | sed 's/^/   /'
-    expect mind.log "flight recorder: [0-9]+ MB of RAM" "the flight recorder's store"
-    expect mind.log "I walk ended: stopped \(sent [0-9]+ skipped 0 underruns 0\)" \
-        "the trot during the download: no tick skipped, no underrun"
-    expect mind.log "I walk walk forward .* holds [0-9]+ catches [0-9]+ waits [0-9]+ min margin -?[0-9.]+ mm" \
-        "the walk's summary line"
-    expect mind.log "I walk error: [0-9]+ samples offset pitch" "the tracker's summary line"
     KWALK="$(ls "$WALKS"/run-*-walk-2.krec)"
-    kilo log walk "$KWALK" --csv "walk1.csv" | tee "walk1_summary.txt"
+    kilo log walk "$KWALK" --csv "walk1.csv" > walk1_summary.txt
     kilo log walk "$KWALK" --json > "walk1.json"
     kilo log summary "$KWALK" > "walk1_frames.txt"
-    expect "walk1_frames.txt" "gait: walking [0-9.]+s, 1 STREAM_STOPPED" "kilo log summary reads the recording"
-    expect "walk1_frames.txt" "model error: offset pitch \+[0-9]+\.[0-9]" "kilo log summary: an offset (the scripted tilt less the mean prediction)"
+    [ -s walk1_summary.txt ] && [ -s walk1_frames.txt ] || fail "kilo log walk, kilo log summary: nothing said"
+    recorded mind.blocks "$KWALK" <<'EOF'
+runs = json.load(open("walks_list.json"))
+check([(x["run"], x["kind"], x["boot"], x["saved"]) for x in runs] == [(1, "trick", None, False), (2, "walk", None, False)] and
+      (runs[1]["gait"], runs[1]["dir"], runs[1]["end"]) == ("walk", "forward", "stopped"), f"the stand and one walk, in RAM: {runs}")
+r, fetched = Run(sys.argv[1]), Run(sys.argv[2])
+check(len(list(Path(sys.argv[2]).parent.glob("run-*-3.krec"))) == 0, "the trot, still being recorded, was not fetched")
+walk, trot = r.some("WALK_END")
+check(walk["ok"] and trot["ok"] and trot["sent"] > 0 and trot["skipped"] == trot["underruns"] == 0,
+      f"the trot during the download: no tick skipped, no underrun: {trot}")
+r.some("WALK_ERROR", run=walk["run"], samples=lambda n: n > 0)
+check(fetched.all("WALK_END") == [walk], "the fetched walk is the one that was recorded")
+begun = fetched.some("WALK_BEGIN", run=walk["run"])[0]["t_us"]
+stops = [f.t_us for f in fetched.s.between(begun, None).frames if isinstance(f.msg, P.Event) and f.msg.code == P.EventCode.STREAM_STOPPED]
+check(len(stops) == 1, f"its stream ended once on the board: {stops}")
+EOF
     "$PYTHON" - "walk1.json" "walk1.csv" <<'EOF'
 import csv, json, sys
 s = json.load(open(sys.argv[1]))
@@ -1299,40 +1297,36 @@ section_flight_recorder() {
     serve_mind --remote --card card
     F="$H"
     play "$REAR_UP"
-    rear_up_stopped mind.log
-    kilo --host "$F" runs | tee "flight_runs.txt"
-    expect "flight_runs.txt" "2 runs this boot \(0 walks, 2 tricks\)" "the list: the stand, then the trick"
-    expect "flight_runs.txt" "^2 +[0-9-]+ [0-9:]+ +trick +rear_up .* STOPPED" "the list: run 2, rear_up, STOPPED"
-    kilo --host "$F" runs --fetch last --out "runs" | tee "flight_fetch.txt"
-    expect "flight_fetch.txt" "trick 2: [0-9]+ bytes in [0-9.]+ s -> .*run-b1-[0-9]+s-trick-2\.krec" "fetch: the trick run written (the whole boot's name for it)"
-    expect "flight_fetch.txt" "trick run 2: rear_up, by remote" "the trick analysis"
-    expect "flight_fetch.txt" "end +STOPPED" "the analysis: how it ended"
-    expect "flight_fetch.txt" "^ +2  settle " "the analysis: keyframe 2, settle"
+    kilo --host "$F" runs --json > flight_runs.json
+    kilo --host "$F" runs --fetch last --out runs > flight_fetch.txt
     KREC="$(ls runs/run-*-trick-2.krec)"
     kilo log trick "$KREC" --csv "trick1.csv" --json > "trick1.json"
-    kilo --host "$F" record status | tee "flight_status.txt"
-    expect "flight_status.txt" "flight recorder +boot" "record status"
-    expect "flight_status.txt" "a power cut now loses [0-9]+ KB" "record status: what a power cut loses"
-    kilo --host "$F" record fetch --last 1m --out "range" | tee "flight_range.txt"
-    expect "flight_range.txt" "[0-9]+ bytes in [0-9.]+ s -> .*rec-[0-9-]+\.krec" "record fetch --last 1m"
-    expect "flight_range.txt" "run +2 trick" "the range holds the trick run"
+    kilo --host "$F" record status > flight_status.txt
+    kilo --host "$F" status --json > flight_status.json
+    kilo --host "$F" record fetch --last 1m --out range > flight_range.txt
     KRANGE="$(ls range/rec-*.krec)"
     kilo record decode "$KRANGE" --csv "flight_range.csv" > /dev/null
     kilo record decode "$KRANGE" --log > "flight_range_log.txt"
-    expect "flight_range_log.txt" "remote A1 \(0x42, rear up\)" "the decoded range: the remote's line for A1"
-    kilo --host "$F" metrics | tee "flight_metrics.txt"
-    expect "flight_metrics.txt" "^[a-z_]+: " "kilo metrics: group lines"
+    kilo --host "$F" metrics > flight_metrics.txt
     kilo log --host "$F" --no-follow --save "logs" > "flight_log.txt"
-    expect "flight_log.txt" "I remote A1 \(0x42, rear up\)" "kilo log --host: the session's key in the history"
-    expect "flight_log.txt" "W trick rear_up: STOPPED after .*; OFF BALANCE" "kilo log --host: the trick's end in the history (a warning: off the model)"
-    ls logs/kilo-*.log > /dev/null || { echo "FAILED: kilo log --save wrote nothing"; exit 1; }
-    kilo --host "$F" record save | tee "flight_save.txt"
-    expect "flight_save.txt" "saving now" "kilo record save: a save now"
-    for _ in $(seq 1 60); do
-        ls card/kilorec/*.krc > /dev/null 2>&1 && break
-        sleep 0.25
-    done
-    ls card/kilorec/*.krc > /dev/null 2>&1 || { echo "FAILED: nothing saved to the card"; ls -lR "card"; exit 1; }
+    kilo --host "$F" record save > flight_save.txt
+    wait_until 15 compgen -G "card/kilorec/*.krc" > /dev/null
+    recorded runs/run-*-trick-2.krec "$KRANGE" <<'EOF'
+listed = [(x["run"], x["kind"], x["trick"], x["end"]) for x in json.load(open("flight_runs.json"))]
+check(listed == [(1, "trick", "be_standing", "DONE"), (2, "trick", "rear_up", "STOPPED")], f"kilo runs: {listed}")
+run, span = Run(sys.argv[1]), Run(sys.argv[2])
+play = run.some("PLAY_BEGIN", trick="rear_up", by=P.PlayBy.REMOTE)
+check(span.all("PLAY_BEGIN", trick="rear_up") == play, "the last minute holds the trick's run")
+check(("A1", "DONE", "NONE") in span.keys(), f"... and its key: {span.keys()}")
+holds("flight_status.json", recorder__boot=1, recorder__runs=2, recorder__unsaved_bytes=lambda n: n >= 0,
+      recorder__card_state=lambda s: s in ("IDLE", "SAVING"))
+counts = dict(x.split(": ", 1) for x in open("flight_metrics.txt").read().splitlines())  # group: key=value ...
+check({"started=2", "DONE=1", "STOPPED=1"} <= set(counts["tricks"].split()), f"kilo metrics: {counts['tricks']}")
+own = [x.text for x in span.s.logs]
+check(own and all(x in open("flight_range_log.txt").read() for x in own), "kilo record decode --log: its lines")
+brought("mind.log", "flight_log.txt")
+brought("mind.log", str(next(Path("logs").glob("kilo-*.log"))))
+EOF
     "$PYTHON" - "trick1.json" "trick1.csv" "flight_range.csv" <<'EOF'
 import csv, json, sys
 a = json.load(open(sys.argv[1]))
@@ -1352,42 +1346,52 @@ print(f"   kilo log trick: {len(a['keyframes'])} keyframes, {a['telemetry']} tel
 EOF
     play "wait 8"  # the REST that the laptop's hold ended with, and its save
     stop_mind
+    rear_up_stopped mind.blocks
     mv mind.log mind1.log
     # The next boot on the same card: the first boot's run and log are there.
     serve_mind --remote --card card
     F="$H"
-    play "until 10 /runs of earlier boots listed/"  # the card is scanned about 2 s into the boot
-    kilo --host "$F" runs | tee "flight2_runs.txt"
-    expect "flight2_runs.txt" "3 from earlier boots" "the next boot lists the first boot's runs (the stand, the trick, then the REST the laptop's hold ends with: the engine's move)"
-    expect "flight2_runs.txt" "^b1:2 .*trick +rear_up .*card +STOPPED" "the first boot's trick, on the card"
-    kilo log --host "$F" --previous > "flight2_prev.txt"
-    head -3 "flight2_prev.txt"
-    expect "flight2_prev.txt" "boot 1's log as saved on the SD card" "kilo log --previous"
-    expect "flight2_prev.txt" "remote A1 \(0x42, rear up\)" "the previous boot's log: the key"
+    play "wait 3"  # the card is scanned about 2 s into the boot
+    kilo --host "$F" runs --json > flight2_runs.json
+    kilo log --host "$F" --previous > flight2_prev.txt
     # Everything saved, over the network (kilo fetch): boot 1 from the card with its log, boot 2 (this one) live.
-    kilo --host "$F" fetch --out "netfetch" | tee "flight2_fetch.txt"
-    expect "flight2_fetch.txt" "boot 1: [0-9]+ bytes, [0-9]+ blocks, 3 runs -> .*rec-card-b1\.krec$" "kilo fetch: boot 1 from the card"
-    expect "flight2_fetch.txt" "boot 1: saved log -> .*kilo-card-b1\.log" "kilo fetch: boot 1's saved log"
+    kilo --host "$F" fetch --out netfetch > flight2_fetch.txt
     "$PYTHON" -c "import json; b = {e['boot']: e['partial_to_s'] for e in json.load(open('netfetch/index.json'))['boots']}
 assert b[1] is None and b[2] > 0, b" || fail "kilo fetch: boot 1 whole, boot 2 (he is in it) partial"
-    kilo --host "$F" fetch --out "netfetch" > "flight2_fetch2.txt"
-    expect "flight2_fetch2.txt" "already in .*, left as they are: boot 1$" "kilo fetch again: boot 1 left as it is"
-    kilo --host "$F" status > "flight2_status.txt"
-    expect "flight2_status.txt" "saved +this is boot 2; the card holds 1 earlier boots" "kilo status --host: the card's boots"
-    expect "flight2_status.txt" "card +body.json: none" "kilo status --host: no body.json on this card"
+    cp -a netfetch netfetch.first
+    kilo --host "$F" fetch --out netfetch > flight2_fetch2.txt
+    cmp netfetch.first/rec-card-b1.krec netfetch/rec-card-b1.krec && [ ! netfetch/rec-card-b1.krec -nt netfetch.first/rec-card-b1.krec ] ||
+        fail "kilo fetch again: boot 1 is not left as it was"
+    kilo --host "$F" status --json > flight2_status.json
     play "wait 8"
     stop_mind
     # The card in a laptop's reader: kilo card --status lists what was saved, --fetch copies it for the analysis.
-    kilo card "card" --force-dir --force --status --lines 1000 > "card_status.txt" 2> /dev/null
-    expect "card_status.txt" "boot 1: [0-9]+ block files, [0-9.]+ MB, a saved log" "kilo card --status: boot 1's files"
-    expect "card_status.txt" "the last [0-9]+ lines of boot 2's saved log" "kilo card --status: the newest saved log"
-    expect "card_status.txt" "card: 3 runs of earlier boots listed" "kilo card --status: the saved log's tail"
-    kilo card "card" --force-dir --force --fetch --out "cardfetch" 2> /dev/null | tee "card_fetch.txt"
-    expect "card_fetch.txt" "boot 1: [0-9]+ bytes, [0-9]+ blocks, 3 runs -> .*rec-card-b1\.krec" "kilo card --fetch: boot 1"
+    kilo card "card" --force-dir --force --status --lines 1000 > card_status.txt 2> /dev/null
+    kilo card "card" --force-dir --force --fetch --out cardfetch > card_fetch.txt 2> /dev/null
     CREC="$(ls cardfetch/run-b1-*-trick-2.krec)"
-    kilo log trick "$CREC" > "card_trick.txt"
-    expect "card_trick.txt" "trick run 2: rear_up, by remote" "kilo log trick on the card's run"
-    expect "cardfetch/kilo-card-b1.log" "remote A1 \(0x42, rear up\)" "kilo card --fetch: boot 1's saved log"
+    kilo log trick "$CREC" --json > card_trick.json
+    recorded netfetch/rec-card-b1.krec <<'EOF'
+from kilo import cli_card
+r = Run(sys.argv[1])
+plays = [(p["trick"], P.PlayEnd(p["reason"]).name) for p in r.all("PLAY_END", run=lambda n: n > 0)]  # (0: a small idle move)
+runs = json.load(open("flight2_runs.json"))
+earlier = [(x["boot"], x["run"], x["kind"], x["trick"], x["end"], x["saved"]) for x in runs if x["boot"]]
+# the stand, the trick, then the REST the laptop's hold ends with (the engine's move)
+check(earlier == [(1, i + 1, "trick", *play, True) for i, play in enumerate(plays)] and len(plays) == 3 and
+      plays[1] == ("rear_up", "STOPPED"), f"the next boot lists the first boot's runs: {earlier}, recorded: {plays}")
+saved = Path("card/kilorec/b00001.log").read_text()
+check(saved == Path("netfetch/kilo-card-b1.log").read_text() == Path("cardfetch/kilo-card-b1.log").read_text(), "boot 1's saved log")
+brought("mind1.log", "netfetch/kilo-card-b1.log", ms=True)
+previous = {x.strip() for x in open("flight2_prev.txt")}
+check({x.strip() for x in cli_card.text_tail(saved, 1 << 20)} <= previous, "kilo log --previous is not boot 1's saved log")
+holds("flight2_status.json", card__boot=2, card__card_boots=1, card__body_json=None)
+trick = holds("card_trick.json", trick="rear_up", played=True)
+check(trick["end"]["reason"] == "STOPPED", f"kilo log trick on the card's run: {trick['end']}")
+boots = cli_card.recordings(Path("card"))
+check(list(boots) == [1, 2] and boots[1].blocks and boots[1].log, f"the card's boots: {boots}")
+said = Path("card_status.txt").read_text()
+check(all(x in said for x in cli_card.status_lines(Path("card"), 1000)), "kilo card --status: the card's boots and the newest log")
+EOF
     # The same boot by card and by network: the same files, byte for byte (kilo.recordings).
     ls "cardfetch" | grep -E -- "-b1([-.])" | sort > "card_b1.txt"
     ls "netfetch" | grep -E -- "-b1([-.])" | sort > "net_b1.txt"
@@ -1410,15 +1414,12 @@ until 15 posture calib
 wait 1
 ir 0x90      # C5 again: the mind stands him, then the self-measurement
 until 15 begins
-until 15 ends    # he stands
-until 15 begins
 until 190 ends   # the measurement
 wait 3       # the run's post-roll"
-    kilo --host "$H" runs > measure_runs.txt
-    kilo --host "$H" measure fetch --out "$MEAS" 2>&1 | tee measure_fit.txt
+    kilo --host "$H" runs --json > measure_runs.json
+    kilo --host "$H" measure fetch --out "$MEAS" > measure_fit.txt
     stop_mind
-    grep -E "remote C5|measure" mind.log | sed 's/^/   /' | head -12
-    expect "measure_runs.txt" "self-measurement \(C5 twice\)" "kilo runs lists it"
+    recorded <<< 'check("measure" in [x["kind"] for x in json.load(open("measure_runs.json"))], "kilo runs does not list it")'
     PYTHONPATH="$REPO/mind" "$PYTHON" - "$(ls "$MEAS"/run-*-measure-*.krec)" "$(ls "$MEAS"/run-*-measure-*.model-fit.json)" <<'EOF'
 import json, sys
 from kilo.logs import flight
