@@ -353,6 +353,11 @@ std::vector<Play> plays(const Recording& r, int64_t lo, int64_t hi) {
   return out;
 }
 
+Span span_of(const Recording& r, const Run& run) {
+  const int64_t from = run.begin_us != kNoTime ? run.begin_us - KILO_HOST_WALK_PREROLL_MS * 1000ll : r.first_us();
+  return {std::max(from, r.first_us()), run.end_us != kNoTime ? run.end_us + KILO_HOST_WALK_POSTROLL_MS * 1000ll : r.last_us()};
+}
+
 Turn turn_of(const Recording& r, const Run& walk) {
   Turn out;
   if (walk.begin_us == kNoTime) return out;

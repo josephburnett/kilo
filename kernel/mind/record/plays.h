@@ -103,6 +103,10 @@ std::vector<Span> sleeps(const Recording& r, int64_t lo = INT64_MIN, int64_t hi 
 std::vector<Span> maintenance(const Recording& r, int64_t lo = INT64_MIN, int64_t hi = INT64_MAX);
 std::vector<Span> maintenance_not_limp(const Recording& r);  // ... with the servos still on (no flag LIMP)
 
+// A run's records with what came just before and after (host.walk_preroll_ms, walk_postroll_ms), to_us among them; the
+// recording's own ends where the run's are not in it.
+Span span_of(const Recording& r, const Run& run);
+
 // Every play that begins in lo..hi, by its begin.
 std::vector<Play> plays(const Recording& r, int64_t lo = INT64_MIN, int64_t hi = INT64_MAX);
 

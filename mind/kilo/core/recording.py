@@ -166,6 +166,12 @@ class Recording:
     def sleeps(self, lo: int = FROM, hi: int = TO) -> list[dict[str, Any]]:
         return self._asked(core.lib().kr_sleeps, "kr_run", lo, hi)
 
+    def span_of(self, begin_us: int, end_us: int) -> tuple[int, int]:
+        """The records of a run of those times (NO_TIME: not in the data), with what came just before and after it."""
+        run, o = core.struct("kr_run")(begin_us=begin_us, end_us=end_us), core.struct("kr_run")()
+        core.lib().kr_span_of(self._h, C.byref(run), C.byref(o))
+        return o.begin_us, o.end_us
+
     def turned(self, walk: int) -> tuple[float, bool]:
         """How far the walk of that run id turned him (deg, + = the nose to the left), and whether the gyro's own
         offset is taken off it."""

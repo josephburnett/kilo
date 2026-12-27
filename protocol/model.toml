@@ -583,6 +583,48 @@ body_from_ms = 100             # ms: a play or walk has him from this long befor
 body_play_ms = 60              # ms: ...a play until this long before its end, for the posture that ends it is sent before the end is recorded
 body_walk_ms = 300             # ms: ...a walk until this long after its end, for the stand it ends in is sent after it
 
+# How far a walk really went, measured against a wall with the distance sensor (kernel/mind/learn/wall.h, on the laptop
+# only): which readings count, and how well they are known. Chosen by hand from the walks recorded.
+[loops.wall]
+head_settle_ms = 300           # ms: the head points straight ahead this long after it was told to
+stand_ms = 1000                # ms: he stands this long after a STAND was asked
+still_window_s = 1.5           # s: readings standing still this long before the first step say where he began ...
+end_window_s = 1.5             # s: ...and up to this long after the last one, where he ended
+still_min_readings = 3         # readings standing still that say an end; with fewer the line through all of them does
+min_readings = 6               # readings of a walk below which nothing is measured
+jump_mm = 40.0                 # mm: a reading this far off its neighbours' median is a stray echo
+stray_mm = 5.0                 # mm: a line's fit leaves out what lies further off than this and three times the rest
+one_wall_noises = 2.5          # the readings are of one flat wall when they stray from it by less than this many times one reading's noise ...
+one_wall_mm = 10.0             # mm: ...and this
+heading_max_deg = 15.0         # deg: turned further than this from the start, a flat wall's echo is not trusted
+start_square_deg = 3.0         # deg: how far off square to the wall he may have started
+sound_share = 0.015            # the speed of sound the sensor assumes is right to this share (about 10 degrees C of air)
+no_heading_share = 0.02        # of the travel: the error of not knowing the heading
+offset_min_readings = 20       # readings standing still that say the gyro's offset
+offset_err_min_dps = 0.05      # deg/s: the gyro's offset is known no better than this (it wanders)
+steady_skip_s = 0.5            # s: a stretch at one speed is measured from this long after it starts ...
+stretch_min_s = 1.5            # s: ...over at least this long ...
+stretch_min_readings = 8       # ...and this many readings
+
+# What the recorded walks teach of his travel ([model.travel]; kernel/mind/learn/travel.h, on the laptop only): which
+# stretches count and when they say enough. Chosen by hand from the walks recorded.
+[loops.travel]
+settle_ticks = 50              # ticks: a stretch is measured from this long after it was set (the strides come to the new ones) ...
+min_ticks = 40                 # ticks: ...and only when it lasts this long after that
+offset_window_s = 60.0         # s: the gyro's offset is the median of the still readings of this long before the walk ...
+offset_readings = 20           # ...at least this many of them
+swing_min_share = 0.8          # a step cycle's swing is read with this share of its readings
+wall_readings = 20             # readings that count, for a walk toward a wall to say a gait's ground fraction ...
+ground_push_min_mm = 200.0     # mm: ...pushed this far or more ...
+ground_err_max = 0.05          # ...and known this well or better
+weight_max_s = 10.0            # s: a stretch weighs its seconds, at most this many (one long turn does not outweigh the rest)
+spread_min_dps = 15.0          # deg/s: the share of the wheels is read only from wheels spread at least this much (rms about their mean)
+spread_min_mm_s = 10.0         # mm/s: ...a slope against speed from speeds spread this much
+spread_min_v = 0.1             # V: ...and against the pack from packs spread this much
+draws = 200                    # a line's spread is that of the same line over the boots drawn again this many times ...
+draws_min_share = 0.9          # ...when this share of the draws has a line
+draws_min_boots = 3            # ...of this many boots at least
+
 # Walking (engine/solve.h, engine/gait.h, engine/clock.h, planner/errors.h): when a lift waits, when a
 # swinging foot lands early, how the weight is brought over the feet, and the steps' timing. Each gait's
 # own cycle, stride, lift and margin are the gaits' table (engine/gait.cpp).

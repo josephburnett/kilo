@@ -29,6 +29,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
+from kilo import core
 from kilo.core import recording
 from kilo.logs import proto2
 from kilo.planner.model import LEG_NAMES
@@ -149,73 +150,34 @@ TABLE_FIELDS = (
 )
 
 
+_SAME = ("pred_pitch", "pred_roll", "plan_pitch", "plan_roll", "ref_pitch", "ref_roll", "corr_pitch", "corr_roll", "rate_pitch",
+         "rate_roll")  # the library's names for them too (kernel/host/core/learn.h kl_tick)
+
+
 def tick_table(w: Walk) -> list[dict[str, Any]]:
-    """One row per body tick from the first planned tick to the last
-    TELEMETRY: the plan (PLAN, POSE; FEET in protocol 2) joined with what the body reported for
-    that tick (TELEMETRY.tick). Missing parts are None (a tick planned but
-    skipped, a TELEMETRY dropped)."""
-    if not w.plans:
-        return []
-    ref = w.plans[0][1].tick
-    plan: dict[int, tuple[int, Any]] = {}
-    for t, p in w.plans:
-        plan[p.tick] = (t, p)
-    feet: dict[int, tuple[int, Any]] = {}
-    tel: dict[int, tuple[int, Any]] = {}
-    last = ref
-    for f in w.frames:
-        if f.msg is None:
-            continue
-        if f.direction == "tx" and proto2.is_stream(f.msg):
-            k = _unwrap(f.msg.tick, last)
-            feet.setdefault(k, (f.t_us, f.msg))
-        elif f.direction == "rx" and isinstance(f.msg, P.Telemetry):
-            k = _unwrap(f.msg.tick, last)
-            last = k
-            tel[k] = (f.t_us, f.msg)
-    first = min(plan)
-    end = max([k for k in tel if k >= first] + [max(plan)])
+    """One row per body tick from the first planned tick to the last TELEMETRY: the plan (PLAN, POSE; FEET in protocol
+    2) joined with what the body reported for that tick (kernel/mind/learn/walk.h). Missing parts are None (a tick
+    planned but skipped, a TELEMETRY dropped)."""
+    span = (w.stream._lo, w.stream._hi)
+    so, h = core.lib(), w.stream.rec._h
+    ticks = (core.struct("kl_tick") * so.kl_ticks(h, *span, None, 0))()
+    so.kl_ticks(h, *span, ticks, len(ticks))
+
+    def ms(t_us: int) -> float | None:
+        return None if t_us == recording.NO_TIME else round((t_us - w.lo_us) / 1000, 3)
+
     rows = []
-    for k in range(first, end + 1):
-        pt = plan.get(k)
-        ft = feet.get(k)
-        tt = tel.get(k)
-        if pt is None and tt is None:
-            continue
-        p = pt[1] if pt else None
-        fm = ft[1] if ft else None
-        tm = tt[1] if tt else None
-        r: dict[str, Any] = {k2: None for k2 in TABLE_FIELDS}
-        r["tick"] = k
-        if p is not None:
-            r["lifting"] = _legs(p.lifting)
-            r["support_plan"] = p.support
-            r["plan_pitch"], r["plan_roll"] = p.plan_pitch / A16, p.plan_roll / A16
-            r["margin_mm"] = None if p.margin == -32768 else p.margin / 10.0
-            r["pred_pitch"], r["pred_roll"] = p.pitch / A16, p.roll / A16
-        if fm is not None:  # what the body was sent (clamped to the field's range)
-            r["pred_pitch"], r["pred_roll"] = fm.pitch / A16, fm.roll / A16
-            r["support_plan"] = fm.support
-            r["pose_sent_ms"] = round(ft[0] / 1000, 3)
-        if tm is not None:
-            flags = P.TelemetryFlags(tm.flags)
-            r["t_ms"] = r["telem_ms"] = round(tt[0] / 1000, 3)
-            r["mode"] = proto2.mode_name(tm.mode)
-            r["meas_pitch"], r["meas_roll"] = tm.pitch / A16, tm.roll / A16
-            r["ref_pitch"], r["ref_roll"] = tm.ref_pitch / A16, tm.ref_roll / A16
-            r["corr_pitch"], r["corr_roll"] = tm.corr_pitch / A16, tm.corr_roll / A16
-            r["rate_pitch"], r["rate_roll"] = tm.rate_pitch / A16, tm.rate_roll / A16
-            r["support_body"] = tm.support
-            r["held"] = int(bool(flags & P.TelemetryFlags.BALANCE_HELD))
-            r["balance"] = int(bool(flags & P.TelemetryFlags.BALANCE_ACTIVE))
-            r["pose_queued"] = tm.pose_queued
-            if r["pred_pitch"] is not None:
-                r["err_pitch"] = r["meas_pitch"] - r["pred_pitch"]
-                r["err_roll"] = r["meas_roll"] - r["pred_roll"]
-            if r["pose_sent_ms"] is not None:
-                r["lead_ms"] = round(r["telem_ms"] - r["pose_sent_ms"], 3)
-        elif r["pose_sent_ms"] is not None:
-            r["t_ms"] = r["pose_sent_ms"]
+    for t in ticks:
+        t = {n: None if v != v or (v == -1 and isinstance(v, int)) else v for n, v in core.as_dict(t).items()}
+        r: dict[str, Any] = dict.fromkeys(TABLE_FIELDS)
+        r.update({k: t[k] for k in ("tick", "held", "balance", "pose_queued", *_SAME)}, support_plan=t["support"], support_body=t["stands"],
+                 meas_pitch=t["pitch"], meas_roll=t["roll"], margin_mm=t["margin"], pose_sent_ms=ms(t["sent_us"]), telem_ms=ms(t["read_us"]),
+                 lifting=None if t["lifting"] is None else _legs(t["lifting"]), mode=None if t["mode"] is None else proto2.mode_name(t["mode"]))
+        r["t_ms"] = r["pose_sent_ms"] if r["telem_ms"] is None else r["telem_ms"]
+        if r["telem_ms"] is not None and r["pred_pitch"] is not None:
+            r["err_pitch"], r["err_roll"] = r["meas_pitch"] - r["pred_pitch"], r["meas_roll"] - r["pred_roll"]
+        if r["telem_ms"] is not None and r["pose_sent_ms"] is not None:
+            r["lead_ms"] = round(r["telem_ms"] - r["pose_sent_ms"], 3)
         rows.append(r)
     return rows
 

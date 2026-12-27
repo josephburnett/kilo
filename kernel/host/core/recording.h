@@ -227,6 +227,8 @@ int kr_stream(const void* r, const char* name, int64_t* t_us, double* v, int cap
 // a key's MARK does not write. How many spans.
 int kr_mark(const char* text, int n, kr_span* o, int cap);
 int kr_runs(const void* r, int64_t lo, int64_t hi, kr_run* o, int cap);
+// A run's records with what came just before and after it (record/plays.h span_of), for a run of those times.
+void kr_span_of(const void* r, const kr_run* run, kr_run* o);
 double kr_turned(const void* r, uint32_t walk, int* offset_known);  // record/plays.h turn_of, of the run of that id
 int kr_body_moves(const void* r, kr_body_move* o, int cap);
 // EVENT JOINT_TRAVEL's arg: the joint, and what the servo's travel cut off it (deg, asked less reached).

@@ -46,7 +46,7 @@ void GyroBias::add(real yaw, bool still) {
   n_++;
 }
 
-static real wheels_dps(const planner::BodyModel& m, real v) {  // two wheels track_mm apart, sides at +-v
+real wheels_dps(const planner::BodyModel& m, real v) {
   return m.track_mm > 0 ? 2 * v / m.track_mm * ((real)180.0 / kPi) : 0;
 }
 
@@ -57,7 +57,11 @@ static int gait_of(const Gait& g) {
 }
 
 real straight_gain_dps(const planner::BodyModel& m, const Gait& g, real v) {
-  return m.steer_frac[gait_of(g)] * wheels_dps(m, v);
+  return model_wheel_share(m, gait_of(g), Motion::Straight) * wheels_dps(m, v);
+}
+
+real model_wheel_share(const planner::BodyModel& m, int gait, Motion mo) {
+  return mo == Motion::Turn ? m.turn_frac[gait] : m.steer_frac[gait];
 }
 
 real model_own_dps(const planner::BodyModel& m, int gait, Motion mo) {
@@ -81,7 +85,7 @@ HoldPlan hold_plan(const Solver& s) {
     p.gain_dps = straight_gain_dps(m, s.gait(), tm.speed_mm_s);
     p.hold = moving && s.steer() == 0 && p.gain_dps > 0;
   } else if (p.motion == Motion::Turn) {
-    real frac = m.turn_frac[gait_of(s.gait())];
+    real frac = model_wheel_share(m, gait_of(s.gait()), Motion::Turn);
     real full = frac * wheels_dps(m, kTurnFrac * tm.speed_mm_s);
     p.gain_dps = full;
     p.hold = moving && full > 0;

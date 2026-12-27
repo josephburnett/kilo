@@ -1,31 +1,23 @@
 """What every recorded walk says against the model's travel (``[model.travel]``): one row per stretch of a walk
 at one setting, and the fits those rows give.
 
-Per stretch (from one WALK_TIMING to the next or to the stop, from SETTLE_TICKS after it):
+What a stretch says and what many say together is the mind's library's to work out (kernel/mind/learn/travel.h and
+wall.h, which say how; their numbers are ``[loops.travel]`` and ``[loops.wall]``). This asks it of every walk, keeps
+each walk once, and prints. Per stretch:
 
 - what was asked: the gait, the direction, the speed, the steer, the swing, its seconds, and the build;
 - the pack: the pack at rest before the walk (battery.PackAtRest) and the lowest reading during the stretch;
-- the turn: the gyro's yaw rate (TELEMETRY rate_yaw less the gyro's resting offset; + = the nose turning left)
-  against what the plan's feet ask. The feet ask "wheels": the support feet's backward travel under the hips,
-  each side's mean tick by tick, the right side's less the left's over the track (``track_mm``), what two
-  wheels his feet apart would turn (deg/s, + left). That reads the steer, the heading hold's trim and a turn
-  in place alike, in every build, from what was streamed. The model's turn is its share of the wheels
-  (``*_steer_frac`` walking forward or back, ``*_turn_frac`` turning in place) plus the gait's own turn
-  (``*_yaw_dps``, ``*_turn_yaw_dps``);
-- the rock: the roll and the pitch's swing per step cycle (the most less the least over each cycle of the
-  plan's period, the mean over the cycles), measured and as the plan's prediction (the POSE's pitch and roll)
-  had it;
-- the board's mean balance correction (corr_pitch, corr_roll);
+- the turn: the gyro's yaw rate (+ = the nose turning left) against what the plan's feet ask as two wheels would, and
+  the gait's own turn it leaves;
+- the rock: the roll and the pitch's swing per step cycle, measured and as the plan's prediction had it;
+- the board's mean balance correction;
 - per walk: the wall's ground fraction (kilo.logs.wall) when the walk was one gait straight toward a wall the
   sensor followed, and the heading hold's own report (its learned own turn, trim, bound).
 
 The fits (``fit``) are over the engine's walks (the step clock's gaits, the ones the model is for; the tuned
 planner's walk, trot and crawl before it had other periods and shapes, and its rows are kept and counted
-apart): per gait and motion (straight, turning in place) the line measured yaw = frac x wheels + own where
-the wheels spread enough to read a slope, and the own turn at the model's frac by boot, its mean and spread
-over the boots, and its trend with speed and the pack, each with its spread over the boots drawn again
-(the stretches of one boot are not independent: the floor, the pack and the heading hold's state are
-shared); the ground fraction per gait; the swing per cycle per gait and speed.
+apart): per gait and motion (straight, turning in place) the line measured yaw = frac x wheels + own, the own turn by
+boot, and its trend with speed and the pack; the ground fraction per gait; the swing per cycle per gait and speed.
 
 ``data_facts`` reads every walk in the repository's data/ (once a process); the tests hold the model's numbers
 to them, and ``python -m kilo.logs refresh`` sets each gait's own turn in the spec to their mean over boots.
@@ -33,26 +25,27 @@ to them, and ``python -m kilo.logs refresh`` sets each gait's own turn in the sp
 
 from __future__ import annotations
 
+import ctypes as C
 import functools
 import json
 import math
-import statistics
 from dataclasses import asdict, dataclass, field, replace
 from pathlib import Path
 from typing import Any
 
-from kilo.logs import stages
+from kilo import core
 from kilo.protocol import kilo_protocol as P
 from kilo.protocol import kilo_spec
-from kilo.tricks.model import TICK_S
 
-SETTLE_TICKS = 50        # a stretch is measured from this long after its mark (the strides come to the new ones)
-MIN_TICKS = 40           # ...and only when it lasts this long after that
-STILL_YAW_DPS = P.LOOP_HEADING_OFFSET_TURN_DPS  # the gyro's offset: readings still by the mind's Level bound, and no turn
-BIAS_WINDOW_S = 60.0     # ...within this long before the walk
-BIAS_MIN = 20            # ...this many of them
-LEFT, RIGHT = (0, 3), (1, 2)   # the legs (LF RF RB LB) of each side
 GAITS = ("walk", "trot", "crawl")
+
+
+def _known(v: Any) -> Any:
+    return None if isinstance(v, float) and math.isnan(v) else v
+
+
+def _nan(v: Any) -> float:
+    return math.nan if v is None else v
 
 
 @dataclass
@@ -88,10 +81,7 @@ class Row:
 
     def own_dps(self, model: Any) -> float | None:
         """The gait's own turn this stretch shows: its yaw less the model's share of its wheels (+ left)."""
-        if self.yaw_dps is None or self.wheels_dps is None or self.gait not in GAITS:
-            return None
-        frac = dict(model.turn_frac if self.motion == "turn" else model.steer_frac)[self.gait]
-        return self.yaw_dps - frac * self.wheels_dps
+        return _known(core.lib().kl_own_yaw(model.on_the_pi(), _stretches([self])))
 
 
 @dataclass
@@ -106,128 +96,54 @@ class WalkFact:
     heading: dict[str, Any] | None = None
 
 
-def kernel_of(timing: dict[str, Any]) -> str:
-    """Which mind made a walk: "engine" (the step clock, whose stream has a cadence: the gaits the model is for) or
-    "planner" (the tuned planner before it: other gaits, other shapes)."""
-    return "engine" if timing["cadence"] else "planner"
-
-
 def model_yaw(model: Any, gait: str, motion: str, wheels_dps: float) -> float | None:
     """The model's turn (deg/s, + left) for the feet's wheels in this gait and motion; None: not a gait."""
-    if gait not in GAITS:
-        return None
-    if motion == "turn":
-        return dict(model.turn_frac)[gait] * wheels_dps + dict(model.turn_yaw_dps)[gait]
-    return dict(model.steer_frac)[gait] * wheels_dps + dict(model.yaw_dps)[gait]
+    return _known(core.lib().kl_model_yaw(model.on_the_pi(), gait.encode(), motion == "turn", wheels_dps))
 
 
-def _bias(tel: list[tuple[int, Any]], t0_us: int) -> float | None:
-    """The gyro's resting offset (deg/s): the median of the still readings in the BIAS_WINDOW_S before t0_us."""
-    lo = t0_us - BIAS_WINDOW_S * 1e6
-    before = [(t, m) for t, m in tel if lo <= t < t0_us]
-    still = [m.rate_yaw / 16 for (_, m), r in zip(before, stages.readings(before), strict=True)
-             if r.still_level and abs(m.rate_yaw) < STILL_YAW_DPS * 16]
-    return statistics.median(still) if len(still) >= BIAS_MIN else None
-
-
-def _swing(rows: list[dict], key: str, period_ticks: int) -> float | None:
-    """The mean over whole cycles of (most - least) of rows[key]."""
-    if period_ticks < 2:
-        return None
-    sw = []
-    for i in range(0, len(rows) - period_ticks + 1, period_ticks):
-        xs = [r[key] for r in rows[i:i + period_ticks] if r[key] is not None]
-        if len(xs) >= period_ticks * 0.8:
-            sw.append(max(xs) - min(xs))
-    return round(statistics.mean(sw), 2) if sw else None
+def _stretches(rows: list[Row]) -> Any:
+    """The rows as the library has them (kernel/host/core/learn.h kl_stretch), for its fits."""
+    T = core.struct("kl_stretch")
+    return (T * len(rows))(*(T(
+        gait=r.gait.encode(), boot=r.boot or 0, clocked=r.kernel == "engine", direction=P.WalkDirection[r.dir.upper()],
+        swing_ticks=r.swing_ticks, rested_mv=_nan(r.rested_mv or None), speed=r.speed, steer=r.steer, period_ms=r.period_ms,
+        seconds=r.seconds, low_mv=_nan(r.low_mv), offset=_nan(r.bias_dps), yaw=_nan(r.yaw_dps), wheels=_nan(r.wheels_dps),
+        roll_swing=_nan(r.roll_swing), roll_swing_plan=_nan(r.roll_swing_model), nose_swing=_nan(r.pitch_swing),
+        nose_swing_plan=_nan(r.pitch_swing_model), corr_roll=_nan(r.corr_roll), corr_nose=_nan(r.corr_pitch)) for r in rows))
 
 
 def walk_fact(s: Any, run: Any, model: Any = None, boot: int | None = None) -> WalkFact | None:
     """One walk run of a boot's Stream (kilo.logs.flight) as its rows."""
-    from kilo.logs import battery, flight, learn, wall, walkrec
+    from kilo.logs import battery, flight, learn, wall
     from kilo.planner.model import BodyModel
 
     m = model or BodyModel()
     w = flight.walk_of(s, run)
-    begin, streams = w.one("WALK_BEGIN"), w.of("WALK_TIMING")
+    begin, timing = w.one("WALK_BEGIN"), w.of("WALK_TIMING")
     if begin is None or not w.plans:
         return None
-    build = w.build
-    fact = WalkFact(boot, build, kernel_of(streams[0]) if streams else "planner", run.id)
-    hd = w.one("WALK_HEADING")
-    if hd:
+    fact = WalkFact(boot, w.build, "engine" if timing and timing[0]["cadence"] else "planner", run.id)
+    if hd := w.one("WALK_HEADING"):
         fact.heading = {k: hd[k] for k in ("gait", "turning", "turned", "held", "settled_rate", "plan_rate", "trim", "own_rate",
                                            "at_bound")}
-    ww = None
-    try:
-        ww = wall.analyse_walk(w, run.id, m)
-    except (ValueError, ZeroDivisionError, statistics.StatisticsError):
-        ww = None
-    if ww is not None and not ww.quality and ww.ground_frac is not None and ww.used >= 20 \
-            and len({st.pattern for st in ww.stretches}) == 1 and not ww.steered:
+    ww = wall.of_walk(s, run.id, m)
+    if ww is not None and ww.one_gait:
         fact.wall = {"gait": ww.pattern, "speed": ww.speed_set, "travel_mm": ww.travel_mm,
                      "commanded_mm": round(ww.commanded_mm, 1), "ground_frac": ww.ground_frac,
                      "ground_frac_err": ww.ground_frac_err, "fit_ground_frac": ww.fit_ground_frac,
                      "readings": ww.used}
-
-    rows = walkrec.tick_table(w)
-    by = {r["tick"]: r for r in rows}
-    feet = learn._feet_by_tick(w)
-    tel: dict[int, Any] = {}
-    last = w.plans[0][1].tick
-    for f in w.frames:
-        if f.direction == "rx" and isinstance(f.msg, P.Telemetry):
-            last = walkrec._unwrap(f.msg.tick, last)
-            tel[last] = f.msg
-    whole = s.telemetry()
-    bias = _bias(whole, run.begin_us) if run.begin_us is not None else None
-    if bias is None and hd and hd["offset_known"]:
-        bias = hd["gyro_offset"]
     rested = learn.rested_at(battery.PackAtRest(s), run.begin_us) if run.begin_us is not None else None
     if rested is None:
         rested = begin["battery_mv"] or None
-
-    marks = [(walkrec._unwrap(k, w.plans[0][1].tick), t) for k, t in w.settings()]
-    end_all = max(tel, default=0)
-    for i, (k0, mk) in enumerate(marks):
-        if mk is None or mk["pending"]:
-            continue
-        k1 = marks[i + 1][0] if i + 1 < len(marks) else end_all
-        ks = [k for k in range(k0 + SETTLE_TICKS, k1) if k in tel and k in by and by[k]["mode"] == "STREAM"]
-        if len(ks) < MIN_TICKS:
-            continue
-        gait, d = mk["gait"], walkrec.way(mk)
-        # the wheels: each side's support feet's backward travel under the hips, tick by tick
-        dv = []
-        for k in ks:
-            a, b, ra, rb = feet.get(k - 1), feet.get(k), by.get(k - 1), by.get(k)
-            if a is None or b is None or ra is None or ra["support_plan"] is None or rb["support_plan"] is None:
-                continue
-            sup = ra["support_plan"] & rb["support_plan"]
-            side = []
-            for legs in (LEFT, RIGHT):
-                on = [i for i in legs if sup >> i & 1 and a[0][i] is not None and b[0][i] is not None]
-                side.append(sum(a[0][i] - b[0][i] for i in on) / len(on) if on else None)
-            if None not in side:
-                dv.append(side[1] - side[0])
-        wheels = math.degrees(statistics.mean(dv) / TICK_S / m.track_mm) if len(dv) >= MIN_TICKS / 2 else None
-        yaw = None if bias is None else statistics.mean(tel[k].rate_yaw / 16 - bias for k in ks)
-        seg = [by[k] for k in range(ks[0], ks[-1] + 1) if k in by]
-        for r in seg:
-            r["nose_up"] = None if r["meas_pitch"] is None else -r["meas_pitch"]
-            r["nose_up_model"] = None if r["pred_pitch"] is None else -r["pred_pitch"]
-        period = int(round(mk["period"] / 1000 / TICK_S))
-        low = [tel[k].batt_mv for k in ks if tel[k].batt_mv and not (learn._flags(tel[k]) & learn.NO_BATTERY)]
-        corr = [(tel[k].corr_roll / 16, tel[k].corr_pitch / 16) for k in ks]
-        t_s = s.uptime_s(run.begin_us) + (ks[0] - marks[0][0]) * TICK_S if run.begin_us is not None else 0.0
+    at_s = s.uptime_s(run.begin_us) if run.begin_us is not None else 0.0
+    rows = (core.struct("kl_stretch") * max(1, len(timing)))()
+    for x in rows[:core.lib().kl_stretches(s.rec._h, m.on_the_pi(), run.id, rows, len(rows))]:
         fact.rows.append(Row(
-            boot, build, kernel_of(mk), run.id, round(t_s, 1), gait, d, mk["speed"], mk["steer"], mk["swing_ticks"], mk["period"],
-            round(len(ks) * TICK_S, 2), rested, min(low) if low else None,
-            None if bias is None else round(bias, 3), None if yaw is None else round(yaw, 2),
-            None if wheels is None else round(wheels, 2),
-            _swing(seg, "meas_roll", period), _swing(seg, "pred_roll", period),
-            _swing(seg, "nose_up", period), _swing(seg, "nose_up_model", period),
-            round(statistics.mean(c[0] for c in corr), 2), round(statistics.mean(c[1] for c in corr), 2)))
+            boot, w.build, "engine" if x.clocked else "planner", run.id, round(at_s + x.from_s, 1), x.gait.decode(),
+            P.WalkDirection(x.direction).name.lower(), x.speed, x.steer, x.swing_ticks, x.period_ms, x.seconds, rested,
+            None if math.isnan(x.low_mv) else int(x.low_mv), _known(x.offset), _known(x.yaw), _known(x.wheels),
+            _known(x.roll_swing), _known(x.roll_swing_plan), _known(x.nose_swing), _known(x.nose_swing_plan),
+            _known(x.corr_roll), _known(x.corr_nose)))
     return fact
 
 
@@ -298,113 +214,47 @@ def collect(paths: list[str | Path], model: Any = None) -> list[WalkFact]:
 
 # ---- the fits ---------------------------------------------------------------------------------------------
 
-WEIGHT_CAP_S = 10.0      # a stretch weighs its seconds, at most this many (one long turn does not outweigh the rest)
-RESAMPLE = 200           # the fits' spread: the same fit over the boots drawn again this many times
-MIN_SPREAD_DPS = 15.0    # a slope is read only from wheels spread at least this much (rms about their mean)
-
-
-MIN_SPREAD_MM_S = 10.0   # ...a slope against speed from speeds spread this much (mm/s)
-MIN_SPREAD_MV = 100.0    # ...against the pack from packs spread this much (mV)
-
-
-def _line(pts: list[tuple[float, float, float]], min_spread: float) -> tuple[float, float] | None:
-    """Weighted least squares y = a x + b over (x, y, weight): (a, b); None when x spreads less than
-    min_spread (rms about its mean)."""
-    sw = sum(p[2] for p in pts)
-    if len(pts) < 2 or sw <= 0:
+def _trend(t: Any, names: tuple[str, str]) -> dict[str, Any] | None:
+    """A line of the library's (kl_trend) by the names of its slope and of where it is at 0; None: no line. Its spreads
+    (_sd) are given only when nearly every draw of the boots has one."""
+    if math.isnan(t.rms):
         return None
-    mx = sum(p[0] * p[2] for p in pts) / sw
-    my = sum(p[1] * p[2] for p in pts) / sw
-    sxx = sum(p[2] * (p[0] - mx) ** 2 for p in pts)
-    if sxx < sw * min_spread ** 2:
-        return None
-    a = sum(p[2] * (p[0] - mx) * (p[1] - my) for p in pts) / sxx
-    return a, my - a * mx
-
-
-def _fit(rs: list[Row], pts: list[tuple[float, float, float]], min_spread: float,
-         names: tuple[str, str] = ("frac", "own_dps"), digits: tuple[int, int] = (3, 2)) -> dict[str, Any] | None:
-    """y = a x + b over the rows' points (x, y, weight), and the spread of a and b over the boots drawn
-    again (RESAMPLE times; given only when nearly every draw keeps x's spread)."""
-    import random
-
-    ab = _line(pts, min_spread)
-    if ab is None:
-        return None
-    sw = sum(p[2] for p in pts)
-    rms = math.sqrt(sum(p[2] * (p[1] - ab[0] * p[0] - ab[1]) ** 2 for p in pts) / sw)
-    boots = sorted({r.boot or 0 for r in rs})
-    out: dict[str, Any] = {names[0]: round(ab[0], digits[0]), names[1]: round(ab[1], digits[1]),
-                           "rms": round(rms, 2)}
-    if len(boots) >= 3:
-        rng = random.Random(1)
-        draws = []
-        for _ in range(RESAMPLE):
-            pick = [rng.choice(boots) for _ in boots]
-            d = _line([p for b in pick for r, p in zip(rs, pts) if (r.boot or 0) == b], min_spread)
-            if d is not None:
-                draws.append(d)
-        if len(draws) >= RESAMPLE * 0.9:
-            for i in (0, 1):
-                mu = sum(d[i] for d in draws) / len(draws)
-                out[names[i] + "_sd"] = round(math.sqrt(sum((d[i] - mu) ** 2 for d in draws) / len(draws)), digits[i])
+    out = {names[0]: t.slope, names[1]: t.at0, "rms": t.rms}
+    if not math.isnan(t.slope_sd):
+        out |= {f"{names[0]}_sd": t.slope_sd, f"{names[1]}_sd": t.at0_sd}
     return out
 
 
 def turning(facts: list[WalkFact], model: Any = None) -> list[dict[str, Any]]:
-    """Per gait and motion, over the engine's stretches (the gaits the model is for): measured yaw against
-    the wheels, fitted as frac x wheels + own (weighted by seconds, at most WEIGHT_CAP_S), beside the model's
-    frac and own, and the model's mean misfit and its rms there. The planner's stretches are counted apart."""
+    """Per gait and motion, over the engine's stretches (the gaits the model is for): measured yaw against the wheels,
+    fitted as frac x wheels + own, beside the model's frac and own, and the model's mean misfit and its rms there. The
+    planner's stretches are counted apart."""
     from kilo.planner.model import BodyModel
 
     m = model or BodyModel()
+    rows = [r for f in facts for r in f.rows]
+    says, boots = (core.struct("kl_turning") * (2 * len(GAITS)))(), (core.struct("kl_boot_own") * (len(rows) + 1))()
+    n = core.lib().kl_turnings(m.on_the_pi(), _stretches(rows), len(rows), says, len(says), boots, len(boots))
     out = []
-    rows = [r for f in facts for r in f.rows if r.yaw_dps is not None and r.wheels_dps is not None
-            and r.gait in GAITS]
-    for gait in GAITS:
-        for motion in ("straight", "turn"):
-            rs = [r for r in rows if r.gait == gait and r.motion == motion and r.kernel == "engine"]
-            old = [r for r in rows if r.gait == gait and r.motion == motion and r.kernel != "engine"]
-            if not rs and not old:
-                continue
-            g: dict[str, Any] = {
-                "gait": gait, "motion": motion, "stretches": len(rs), "planner_stretches": len(old),
-                "model_frac": dict(m.steer_frac if motion == "straight" else m.turn_frac)[gait],
-                "model_own_dps": dict(m.yaw_dps if motion == "straight" else m.turn_yaw_dps)[gait]}
-            if rs:
-                w = [min(r.seconds, WEIGHT_CAP_S) for r in rs]
-                offs = [r.yaw_dps - model_yaw(m, gait, motion, r.wheels_dps) for r in rs]
-                # the own turn at the model's frac, per boot: what the heading hold learns
-                own = [r.own_dps(m) for r in rs]
-                per_boot: dict[int, list[tuple[float, float]]] = {}
-                for r, o, x in zip(rs, own, w):
-                    per_boot.setdefault(r.boot or 0, []).append((o, x))
-                own_b = {b: sum(o * x for o, x in v) / sum(x for _, x in v) for b, v in per_boot.items()}
-                volts = [(r, o, x) for r, o, x in zip(rs, own, w) if r.rested_mv]
-                g.update(seconds=round(sum(r.seconds for r in rs), 1), boots=sorted(per_boot),
-                         wheels=[min(r.wheels_dps for r in rs), max(r.wheels_dps for r in rs)],
-                         fit=_fit(rs, [(r.wheels_dps, r.yaw_dps, x) for r, x in zip(rs, w)], MIN_SPREAD_DPS),
-                         own_by_boot={str(b): round(v, 2) for b, v in sorted(own_b.items())},
-                         own_mean_dps=round(sum(own_b.values()) / len(own_b), 2),
-                         own_sd_dps=round(statistics.stdev(own_b.values()), 2) if len(own_b) > 1 else None,
-                         own_by_speed=_fit(rs, [(r.speed, o, x) for r, o, x in zip(rs, own, w)], MIN_SPREAD_MM_S,
-                                           ("dps_per_mm_s", "at_0"), (4, 2)),
-                         own_by_pack=_fit([r for r, _, _ in volts], [(r.rested_mv / 1000, o, x) for r, o, x in volts],
-                                          MIN_SPREAD_MV / 1000, ("dps_per_volt", "at_0v"), (2, 1)),
-                         model_off_dps=round(sum(o * x for o, x in zip(offs, w)) / sum(w), 2),
-                         model_rms_dps=round(math.sqrt(sum(o * o * x for o, x in zip(offs, w)) / sum(w)), 2))
-            out.append(g)
+    for t in says[:n]:
+        gait = t.gait.decode()
+        g: dict[str, Any] = {"gait": gait, "motion": "turn" if t.turn else "straight", "stretches": t.stretches,
+                             "planner_stretches": t.unclocked,
+                             "model_frac": dict(m.turn_frac if t.turn else m.steer_frac)[gait],
+                             "model_own_dps": dict(m.turn_yaw_dps if t.turn else m.yaw_dps)[gait]}
+        if t.stretches:
+            own = boots[t.boots_at:t.boots_at + t.n_boots]
+            g.update(seconds=t.seconds, boots=[b.boot for b in own], wheels=[t.wheels_least, t.wheels_most],
+                     fit=_trend(t.by_wheels, ("frac", "own_dps")), own_by_boot={str(b.boot): b.own for b in own},
+                     own_mean_dps=t.own, own_sd_dps=_known(t.own_sd), own_by_speed=_trend(t.by_speed, ("dps_per_mm_s", "at_0")),
+                     own_by_pack=_trend(t.by_pack, ("dps_per_volt", "at_0v")), model_off_dps=t.off, model_rms_dps=t.off_rms)
+        out.append(g)
     return out
-
-
-GROUND_MIN_MM = 200.0    # a wall's ground fraction counts over this much commanded push or more
-GROUND_MAX_ERR = 0.05    # ...known this well or better
 
 
 def counts(wall: dict[str, Any]) -> bool:
     """A wall measurement that counts toward its gait's ground fraction."""
-    return (wall["commanded_mm"] >= GROUND_MIN_MM and wall["ground_frac_err"] is not None
-            and wall["ground_frac_err"] <= GROUND_MAX_ERR)
+    return bool(core.lib().kl_ground_counts(wall["commanded_mm"], _nan(wall["ground_frac_err"])))
 
 
 def ground(facts: list[WalkFact], model: Any = None) -> list[dict[str, Any]]:
@@ -415,41 +265,28 @@ def ground(facts: list[WalkFact], model: Any = None) -> list[dict[str, Any]]:
     m = model or BodyModel()
     out = []
     for gait in GAITS:
-        ws = [f for f in facts if f.wall and f.wall["gait"] == gait]
-        if not ws:
+        walks = [{"boot": f.boot, "kernel": f.kernel, "run": f.run, "speed": f.wall["speed"], "ground_frac": f.wall["ground_frac"],
+                  "err": f.wall["ground_frac_err"], "commanded_mm": f.wall["commanded_mm"],
+                  "counted": f.kernel == "engine" and counts(f.wall)} for f in facts if f.wall and f.wall["gait"] == gait]
+        if not walks:
             continue
-        use = [f.wall["ground_frac"] for f in ws if f.kernel == "engine" and counts(f.wall)]
-        out.append({"gait": gait, "model": m.ground_frac_of(gait),
-                    "walks": [{"boot": f.boot, "kernel": f.kernel, "run": f.run, "speed": f.wall["speed"],
-                               "ground_frac": f.wall["ground_frac"], "err": f.wall["ground_frac_err"],
-                               "commanded_mm": f.wall["commanded_mm"],
-                               "counted": f.kernel == "engine" and counts(f.wall)} for f in ws],
-                    "counted": len(use), "mean": round(statistics.mean(use), 3) if use else None,
-                    "sd": round(statistics.stdev(use), 3) if len(use) > 1 else None})
+        use, g = [w["ground_frac"] for w in walks if w["counted"]], core.struct("kl_ground")()
+        core.lib().kl_ground_of(core.doubles(use), len(use), C.byref(g))
+        out.append({"gait": gait, "model": m.ground_frac_of(gait), "walks": walks, "counted": g.n, "mean": _known(g.mean),
+                    "sd": _known(g.sd)})
     return out
 
 
 def rock(facts: list[WalkFact]) -> list[dict[str, Any]]:
     """The roll's and the nose-up's swing per cycle, measured against the plan's prediction, per mind, gait
     and speed (straight)."""
-    by: dict[tuple, list[Row]] = {}
-    for f in facts:
-        for r in f.rows:
-            if r.motion == "straight" and r.roll_swing is not None and r.roll_swing_model is not None:
-                by.setdefault((r.kernel, r.gait, r.speed), []).append(r)
-    out = []
-    for (kernel, gait, v), rs in sorted(by.items()):
-        secs = sum(r.seconds for r in rs)
-
-        def wm(key: str) -> float | None:
-            if any(getattr(r, key) is None for r in rs):
-                return None
-            return round(sum(getattr(r, key) * r.seconds for r in rs) / secs, 2)
-        out.append({"kernel": kernel, "gait": gait, "speed": v, "stretches": len(rs), "seconds": round(secs, 1),
-                    "boots": sorted({r.boot or 0 for r in rs}), "roll_swing": wm("roll_swing"),
-                    "roll_swing_model": wm("roll_swing_model"), "pitch_swing": wm("pitch_swing"),
-                    "pitch_swing_model": wm("pitch_swing_model")})
-    return out
+    rows = [r for f in facts for r in f.rows]
+    says, boots = (core.struct("kl_rock") * (len(rows) + 1))(), (C.c_uint32 * (len(rows) + 1))()
+    n = core.lib().kl_rocks(_stretches(rows), len(rows), says, len(says), boots, len(boots))
+    return [{"kernel": "engine" if r.clocked else "planner", "gait": r.gait.decode(), "speed": r.speed, "stretches": r.stretches,
+             "seconds": r.seconds, "boots": boots[r.boots_at:r.boots_at + r.n_boots], "roll_swing": _known(r.roll),
+             "roll_swing_model": _known(r.roll_plan), "pitch_swing": _known(r.nose), "pitch_swing_model": _known(r.nose_plan)}
+            for r in says[:n]]
 
 
 def fit(facts: list[WalkFact], model: Any = None) -> dict[str, Any]:
@@ -524,8 +361,8 @@ def format_report(d: dict[str, Any]) -> str:
                      f"{g['model_off_dps']:+.2f} ({g['model_rms_dps']:.2f}) |")
     gr = d["ground"]
     if gr:
-        L += ["", f"ground travel against a wall (kilo.logs.wall; the engine's walks over {GROUND_MIN_MM:.0f} mm "
-                  f"known to {GROUND_MAX_ERR} count):"]
+        L += ["", f"ground travel against a wall (kilo.logs.wall; the engine's walks over {P.LOOP_TRAVEL_GROUND_PUSH_MIN_MM:.0f} mm "
+                  f"known to {P.LOOP_TRAVEL_GROUND_ERR_MAX} count):"]
         for g in gr:
             walks_ = "; ".join(f"b{w['boot']} {w['kernel']} {w['speed']:.0f} mm/s {w['ground_frac']:.3f}"
                                + ("" if w["err"] is None else f" +- {w['err']:.3f}") + ("" if w["counted"] else " (not counted)")

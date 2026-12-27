@@ -41,7 +41,6 @@ def test_the_wheels_read_the_turn_and_the_hold_s_trim_from_the_feet():
 def test_only_the_step_clock_s_walks_are_fitted():
     """The tuned planner's gaits (no cadence in their WALK_TIMING) had other periods: their stretches are
     in the table, counted apart, and fit nothing."""
-    assert walks.kernel_of({"cadence": 1.0}) == "engine" and walks.kernel_of({"cadence": 0}) == "planner"
     kinds = {r.kernel for f in FACTS for r in f.rows}
     assert kinds == {"engine", "planner"}
     for g in FIT["turning"]:

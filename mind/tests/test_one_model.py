@@ -200,13 +200,15 @@ DISTANCE_READ = re.compile(r"\bt\w*\.dist_mm\b")
 
 def test_still_and_near_are_worked_out_in_one_place():
     """The gyro's rates are compared with a bound in the stillness percept alone (the bound of "at rest" comes
-    to it through the body model), and the distance sensor's reading goes into the range alone, by the state estimate."""
+    to it through the body model), and the distance sensor's reading goes into the range alone, by the state estimate.
+    (A fit over a recording has the raw readings of a whole walk to fit: learn/wall.h.)"""
     mind = {str(p.relative_to(REPO)): p.read_text() for p in (REPO / "kernel/mind").rglob("*.[ch]*")
             if p.suffix in (".h", ".cpp") and "proto" not in p.parts and "third_party" not in p.parts}
     assert "kernel/mind/sim/dynamics.cpp" in mind
     judged = {f for f, t in mind.items() if RATES_JUDGED.search(re.sub(r"//.*", "", t))}
     assert judged == set(STILLNESS)
-    assert [f for f, t in mind.items() if DISTANCE_READ.search(t)] == ["kernel/mind/state/sensed.cpp"]
+    assert {f for f, t in mind.items() if DISTANCE_READ.search(t)} == {
+        "kernel/mind/state/sensed.cpp", "kernel/mind/learn/wall.cpp"}
     assert mind["kernel/mind/state/sensed.cpp"].count("t.dist_mm") == 1 and "Range::filter" in mind[RANGE]
 
 
