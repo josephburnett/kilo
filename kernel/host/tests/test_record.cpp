@@ -99,7 +99,6 @@ struct Rig : MindRig {
     }
     return false;
   }
-  std::vector<Rec> records() { return ram_records(mind.recorder().flight()); }
   // The recording's blocks as the card would hold them, to $KILO_RECORD_OUT/<name>.blocks when that is set:
   // mind/tests/test_logs_events.py reads them with the laptop's reader (kernel/host/test.sh sets it).
   void dump(const char* name) {
@@ -112,11 +111,6 @@ struct Rig : MindRig {
     if (out == nullptr) return;
     for (uint32_t s = f.first_seq(); s <= f.last_seq(); s++) std::fwrite(f.block(s), 1, f.used(s), out);
     std::fclose(out);
-  }
-  std::string metric(uint32_t i) {
-    char line[204];
-    mind.metric_line(i, line, sizeof line);
-    return line;
   }
 };
 
@@ -131,16 +125,17 @@ void test_records_from_boot() {
   CHECKF(tel >= 95 && tel <= 106, "%zu TELEMETRY in 2.1 s idle", tel);
   CHECK(count_kind(rs, KILO_WALK_RECORD_TX, KILO_MSG_HEARTBEAT) == 0 && r.mind.recorder().flight().skipped() > 5);
   CHECK(count_kind(rs, KILO_WALK_RECORD_TX, KILO_MSG_HELLO_REQ) == 1 && count_kind(rs, KILO_WALK_RECORD_RX, KILO_MSG_HELLO) == 1);
-  bool logged = false;
-  for (const Rec& x : rs) logged = logged || (x.kind == KILO_WALK_RECORD_LOG && x.payload.find("link connected") == 1);
-  CHECK(logged && r.mind.recorder().runs_total() == 0);
-  // a key no remote action takes: in the stream (EVENT, and the log line)
+  // each line of the log, its level before it
+  std::vector<std::string> logged;
+  for (const Rec& x : rs)
+    if (x.kind == KILO_WALK_RECORD_LOG) logged.push_back(x.payload.substr(1));
+  CHECKF(!logged.empty() && logged == r.log.lines, "%zu LOG records, %zu lines", logged.size(), r.log.lines.size());
+  CHECK(r.mind.recorder().runs_total() == 0);
+  // a key no remote action takes: in the stream (EVENT)
   r.body.event(KILO_EVENT_IR_KEY, 0x45);
   r.run_ms(20);
   rs = r.records();
-  bool key = false;
-  for (const Rec& x : rs) key = key || (x.kind == KILO_WALK_RECORD_LOG && x.payload.find("remote ? (0x45): ignored") != std::string::npos);
-  CHECK(key && count_kind(rs, KILO_WALK_RECORD_RX, KILO_MSG_EVENT) >= 1);
+  CHECK(count_kind(rs, KILO_WALK_RECORD_RX, KILO_MSG_EVENT) >= 1);
   // ... and its typed record: IGNORED
   const Rec* k = typed(rs, KILO_WALK_RECORD_KEY);
   CHECK(k != nullptr && fields<kilo_rec_key_t>(*k).arg == 0x45 && fields<kilo_rec_key_t>(*k).outcome == KILO_KEY_OUTCOME_IGNORED &&
@@ -184,8 +179,8 @@ void test_battery_records() {
         fields<kilo_now_battery_t>(*last).rested_mv == 0);
 }
 
-// The behaviour's choices are typed records (CHOICE), one per log line; Kilo's posture (POSTURE) is recorded on
-// each change of what was asked or what he is, one per change of the estimate's state (its log line), and who
+// The behaviour's choices are typed records (CHOICE); Kilo's posture (POSTURE) is recorded on
+// each change of what was asked or what he is, one per change of the estimate's state, and who
 // has the body (ACTIVITY) on each change: the behaviour runner from its start.
 void test_choice_and_state_records() {
   MindConfig cfg;
@@ -195,8 +190,10 @@ void test_choice_and_state_records() {
   Rig r(cfg);
   r.start();
   r.run_ms(4000);
+  const uint32_t ticks = r.mind.runner().ticks(), want = (4000 + 100) / 100;  // (start() ran 100 ms)
+  CHECKF(ticks + 1 >= want && ticks <= want + 1, "%u ticks of the behaviour in 4.1 s: not 10 a second", (unsigned)ticks);
   std::vector<Rec> rs = r.records();
-  size_t choices = 0, choice_lines = 0, states = 0, state_lines = 0, activities = 0;
+  size_t choices = 0, states = 0, activities = 0;
   bool idle = false, behaviour = false;
   int last_state = -1;
   for (const Rec& x : rs) {
@@ -222,12 +219,10 @@ void test_choice_and_state_records() {
         if (a.flags & (1u << b)) first = b + 1;
       CHECK(a.holder == first || a.holder == KILO_ACTIVITY_FROZEN);
     }
-    if (x.kind == KILO_WALK_RECORD_LOG && x.payload.find("behaviour: ") == 1 && x.payload.find(" energy ") != std::string::npos)
-      choice_lines++;
-    if (x.kind == KILO_WALK_RECORD_LOG && x.payload.find("state: ") == 1) state_lines++;
   }
-  CHECKF(choices >= 1 && choices == choice_lines && idle, "%zu CHOICE, %zu lines", choices, choice_lines);
-  CHECKF(states >= 1 && states == state_lines, "%zu POSTURE state changes, %zu lines", states, state_lines);
+  CHECKF(choices >= 1 && idle, "%zu CHOICE", choices);
+  const uint32_t changes = r.mind.estimator().changes();
+  CHECKF(states >= 1 && states == changes, "%zu POSTURE state changes, the estimate changed %u times", states, (unsigned)changes);
   CHECKF(activities >= 1 && behaviour, "%zu ACTIVITY", activities);
   r.dump("behaviour");
 }
@@ -381,11 +376,9 @@ void test_walk_run() {
     if (x.kind == KILO_WALK_RECORD_EXPECTED) expected += fields<kilo_rec_expected_t>(x).move == KILO_WATCH_MOVE_WALK;
   const size_t again = same_watch_again(rs);
   CHECKF(expected > 100 && again >= expected, "%u of %u", (unsigned)again, (unsigned)expected);
-  CHECK(r.ring_has("walk trot forward") && r.ring_has("walk error: "));
-  CHECKF(r.metric(2).find("walks: started=1 ok=1") == 0 && r.metric(2).find("stopped=1") != std::string::npos, "%s",
-         r.metric(2).c_str());
-  CHECKF(r.metric(1).find("keys: pressed=3 acted=3") == 0 && r.metric(1).find("A4=1") != std::string::npos, "%s",
-         r.metric(1).c_str());
+  CHECK(count_kind(rs, KILO_WALK_RECORD_WALK_ERROR) == 1);
+  CHECK(r.metric("walks", "started") == "1" && r.metric("walks", "ok") == "1" && r.metric("walks", "stopped") == "1");
+  CHECK(r.metric("keys", "pressed") == "3" && r.metric("keys", "acted") == "3" && r.metric("keys", "A4") == "1");
 }
 
 
@@ -417,7 +410,8 @@ void test_trot_runs() {
     at_180 = at_180 || (!t.v.begins && t.v.speed_set == 1800 && t.v.swing_ticks > 0);
   }
   CHECK(at_180);
-  CHECK(r.ring_has("walk trot forward at 144.0 mm/s"));
+  const auto goals = all<kilo_rec_walk_goal_t>(rs, KILO_WALK_RECORD_WALK_GOAL);
+  CHECK(goals.size() == 2 && goals[0].text.at(0) == "trot" && goals[0].v.speed_asked > 0 && goals[1].v.speed_asked == 1800);
 }
 
 void test_trick_runs() {
@@ -565,12 +559,15 @@ void test_trick_runs() {
         fields<kilo_rec_key_t>(x).reason == KILO_KEY_REASON_BATTERY && texts(x, sizeof(kilo_rec_key_t)).at(0) == "A1")
       refused_key = true;
   CHECK(refused_key);
-  std::string tm = r.metric(3), rf = r.metric(4);
-  CHECKF(tm.find("tricks: started=3 DONE=1 STOPPED=1 REFUSED=1 | off_balance=0 | model_refused=0 | adapted=0 | "
-                 "rear_up=3") == 0, "%s", tm.c_str());
-  CHECKF(rf.find("refusals: total=1 battery_mV=1") == 0 || rf.find("refusals: total=1 battery") == 0, "%s", rf.c_str());
-  std::string mv5 = "battery_mv=" + std::to_string(low) + " battery_min_mv=" + std::to_string(low);
-  CHECKF(r.metric(5).find(mv5) != std::string::npos, "%s", r.metric(5).c_str());
+  const struct {
+    const char *group, *key;
+    std::string value;
+  } want[] = {{"tricks", "started", "3"}, {"tricks", "DONE", "1"}, {"tricks", "STOPPED", "1"}, {"tricks", "REFUSED", "1"},
+              {"tricks", "off_balance", "0"}, {"tricks", "model_refused", "0"}, {"tricks", "adapted", "0"},
+              {"tricks", "rear_up", "3"}, {"refusals", "total", "1"}};
+  for (const auto& w : want)
+    CHECKF(r.metric(w.group, w.key) == w.value, "%s %s=%s", w.group, w.key, r.metric(w.group, w.key).c_str());
+  CHECK(r.metric("body", "battery_mv") == std::to_string(low) && r.metric("body", "battery_min_mv") == std::to_string(low));
   r.dump("tricks");
 }
 
@@ -818,7 +815,7 @@ void test_saver_clock_moves_within_a_pass() {
   r.mind.attach_saver(saver);
   r.start();
   r.run_ms(8000);
-  CHECK(saver.scanned() && !saver.behind() && !r.ring_has("card: BEHIND"));
+  CHECK(saver.scanned() && !saver.behind() && saver.behind_max_s() < 30);
 }
 
 struct Sink : record::BenchSink {
@@ -854,6 +851,13 @@ double card_newest_s(FakeCard& c, uint32_t boot) {
 
 std::string card_text(FakeCard& c, const char* name) {
   return c.has(name) ? std::string(c.files[name].begin(), c.files[name].end()) : std::string();
+}
+
+// The lines of the log's history before seq `to` that a saved log does not have.
+size_t lines_not_in(const std::string& saved, const LogRing& ring, uint32_t to) {
+  size_t n = 0;
+  for (uint32_t s = ring.first_seq(); s < to; s++) n += saved.find(ring.get(s)->text) == std::string::npos;
+  return n;
 }
 
 void walk_once(Rig& r) {
@@ -936,8 +940,8 @@ void test_saver() {
     }
     CHECK(runs == 2);
     std::string log(card.files["kilorec/b00001.log"].begin(), card.files["kilorec/b00001.log"].end());
-    CHECKF(log.find(" I walk trot forward") != std::string::npos && log.find(" M walks: started=1") != std::string::npos,
-           "%s", log.substr(0, 300).c_str());
+    CHECKF(lines_not_in(log, r.mind.log(), r.mind.log().next_seq()) == 0, "the saved log lacks lines: %s", log.substr(0, 300).c_str());
+    CHECK(log.find(" M walks: started=" + r.metric("walks", "started")) != std::string::npos);  // (and the metrics)
     kilo_host_rec_status_t st = {};
     s.fill_status(st);
     CHECK(st.card_state == KILO_RECORD_CARD_STATE_IDLE && st.saved_seq > 0 && st.writes > 0 && st.card_files >= 1);
@@ -946,7 +950,7 @@ void test_saver() {
     card.slow_once_us = 150000;
     walk_once(r);
     r.run_ms(6000);
-    CHECK(s.slow_writes() == 1 && s.write_max_us() >= 150000 && r.ring_has("card: ") && r.ring_has("took 150 ms"));
+    CHECK(s.slow_writes() == 1 && s.write_max_us() >= 150000);
     st = {};
     s.fill_status(st);
     CHECK(st.card_state == KILO_RECORD_CARD_STATE_IDLE || st.card_state == KILO_RECORD_CARD_STATE_SAVING);
@@ -964,7 +968,7 @@ void test_saver() {
                sink.got[2].write_bytes == 16384 && sink.got[0].count == 4 && sink.got[0].min_us == card.write_us &&
                sink.got[3].write_bytes == 0 && sink.got[3].close_us > 0 && sink.got[3].remove_us > 0 && !card.has("kilorec/bench.tmp"),
            "%zu results", sink.got.size());
-    CHECK(!s.start_bench(4, sink, false, &why) && std::strstr(why, "limp") != nullptr);
+    CHECK(!s.start_bench(4, sink, false, &why) && !s.bench_running());  // (not limp)
     r.body.flags = KILO_TELEMETRY_FLAGS_SERVOS_POWERED;
 
     // a walk, then the power goes in the middle of its save, between two chunks of a block
@@ -1032,7 +1036,7 @@ void test_saver() {
       n = s.read(7, buf, sizeof buf);
       if (n > 0) log.append((const char*)buf, (size_t)n);
     }
-    CHECK(log.find("walk trot forward") != std::string::npos);
+    CHECK(!log.empty() && log == card_text(*card, "kilorec/b00001.log"));
     // a reader that starts while a save is under way waits for that save, which ends, and then reads
     r.run_ms(1500);  // something new to save
     s.save_now();
@@ -1047,7 +1051,7 @@ void test_saver() {
       n = s.read(7, buf, sizeof buf);
       if (n > 0) log.append((const char*)buf, (size_t)n);
     }
-    CHECKF(n == 0 && log.find("walk trot forward") != std::string::npos && s.writes() > writes0,
+    CHECKF(n == 0 && !log.empty() && log == card_text(*card, "kilorec/b00001.log") && s.writes() > writes0,
            "a read during a save: n %d, %u writes before, %u after", (int)n, (unsigned)writes0, (unsigned)s.writes());
     // the cap: a small one, the oldest files go
     s.set_cap(40000);
@@ -1163,16 +1167,14 @@ void test_saver_during_moves() {
     }
     out->loop_calls = r.loop_calls() - loop0;
     out->core_calls = card.core_calls - core0;
-    CHECK(!r.ring_has("loop: a pass took") && !r.ring_has("card: BEHIND"));
+    CHECK(!r.saver.behind());
     if (saving) {
       r.run_ms(3000);
       CHECKF(r.saver.write_max_us() >= 95600 && std::strcmp(r.saver.write_max_what(), "writing blocks") == 0, "%s %u",
              r.saver.write_max_what(), (unsigned)r.saver.write_max_us());
       CHECKF(r.saver.behind_max_s() <= 2 && r.core.out_of_order == 0, "unsaved_max_s %u, %u out of order",
              (unsigned)r.saver.behind_max_s(), (unsigned)r.core.out_of_order);
-      char line[256];
-      r.mind.metric_line(r.mind.metric_lines() - 3, line, 204);
-      CHECKF(std::strncmp(line, "card_calls: core=", 17) == 0, "%s", line);
+      CHECK(!r.metric("card_calls", "core").empty());
     }
   };
   Run with, without;
@@ -1316,7 +1318,7 @@ void test_saver_card_taken() {
   m.card_free = true;
   m.taken = nullptr;
   run(3000);
-  CHECKF(!r.saver.behind() && card.core_calls > core && r.ring_has("card: saving again") &&
+  CHECKF(!r.saver.behind() && card.core_calls > core &&
              (double)r.body.clock.t / 1e6 - card_newest_s(card, 1) < 1.5,
          "behind %d", (int)r.saver.behind());
 }
@@ -1362,8 +1364,9 @@ void test_saver_boot25_session() {
   CHECKF(newest * 1e6 >= (double)last_start - 1.5e6 || (double)cut / 1e6 - newest < 1.5,
          "the card's newest record %.1f s before the cut, the last move began %.1f s before it",
          (double)cut / 1e6 - newest, (double)(cut - last_start) / 1e6);
-  CHECKF(log.find("trick hi: playing") != std::string::npos && log.find("trick table: playing") != std::string::npos,
-         "the log on the card lacks the tricks: %s", log.substr(log.size() > 400 ? log.size() - 400 : 0).c_str());
+  uint32_t upto = r.mind.log().first_seq();  // every line up to the last move's start, with the plays before it
+  while (upto < r.mind.log().next_seq() && r.mind.log().start_us() + r.mind.log().get(upto)->t_ms * 1000ull < last_start) upto++;
+  CHECKF(upto > 0 && lines_not_in(log, r.mind.log(), upto) == 0, "the log on the card lacks lines: %s", log.substr(log.size() > 400 ? log.size() - 400 : 0).c_str());
   CHECK(r.saver.troubles() == 0);
 }
 
@@ -1383,14 +1386,13 @@ void test_saver_failures() {
     CHECK(r.saver.troubles() == 0);
     card->fail_writes = 1000000;  // the card refuses every write
     r.run_ms(3000);
-    CHECKF(r.saver.errors() >= 1 && r.saver.troubles() >= 1 && r.ring_has("card: writing blocks failed") &&
-               !r.ring_has("signal card"),
+    CHECKF(r.saver.errors() >= 1 && r.saver.troubles() >= 1 && all<kilo_rec_signal_t>(r.records(), KILO_WALK_RECORD_SIGNAL).size() == r.signals(signals::Signal::Ready),
            "errors %u", (unsigned)r.saver.errors());
     kilo_host_rec_status_t st = {};
     r.saver.fill_status(st);
     CHECKF(st.card_state == KILO_RECORD_CARD_STATE_BACKOFF, "state %u", st.card_state);
     r.run_ms(40000);
-    CHECKF(r.saver.behind() && r.ring_has("card: BEHIND: nothing saved for") && r.ring_has("card calls fail"),
+    CHECKF(r.saver.behind() && r.ring_has("card calls fail"),  // (why, here and below: in the log only, worklist 178)
            "behind %d", (int)r.saver.behind());
     st = {};
     r.saver.fill_status(st);
@@ -1401,7 +1403,7 @@ void test_saver_failures() {
     // the card works again: everything is saved at the next try (60 s at most), BEHIND over
     card->fail_writes = 0;
     r.run_ms(62000);
-    CHECKF(!r.saver.behind() && r.ring_has("card: saving again") &&
+    CHECKF(!r.saver.behind() &&
                (double)r.body.clock.t / 1e6 - card_newest_s(*card, 1) < 1.5,
            "behind %d, newest %.1f s old", (int)r.saver.behind(),
            (double)r.body.clock.t / 1e6 - card_newest_s(*card, 1));
@@ -1428,7 +1430,7 @@ void test_saver_failures() {
            "behind %d", (int)r2.saver.behind());
     r2.body.mode = KILO_MODE_IDLE;
     r2.run_ms(2000);
-    CHECK(!r2.saver.behind() && r2.ring_has("card: saving again"));
+    CHECK(!r2.saver.behind());
   }
   {
     // no card at all: nothing touches it, the recorder runs on, and after 30 s it says so

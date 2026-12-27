@@ -658,13 +658,9 @@ void test_recorder_flushed_first() {
   CHECK(r.state() == State::Asleep && !saving_at_sleep);
   CHECKF(saw_saving && card.writes > writes_before, "saving %d writes %u -> %u", (int)saw_saving,
          (unsigned)writes_before, (unsigned)card.writes);
-  // the sleep is in the flight recorder: its log line is in the RAM blocks (a LOG record holds the text)
-  const record::FlightStore& f = r.mind.recorder().flight();
-  std::string all;
-  for (uint32_t s = f.first_seq(); !f.empty() && s <= f.last_seq(); s++)
-    all.append((const char*)f.block(s), f.used(s));
-  CHECK(all.find("power: A7: light sleep in 30 s") != std::string::npos &&
-        all.find("power: light sleep (") != std::string::npos);
+  // the sleep is in the flight recorder
+  const auto had = r.recs().had;
+  CHECK(!had.empty() && had.back().a.holder == KILO_ACTIVITY_ASLEEP);
 }
 
 void test_battery_trend() {
@@ -872,25 +868,27 @@ void test_metric_lines() {
   r.key(kB6);
   uint32_t n = r.mind.metric_lines();
   CHECK(n == 11 + power::Sleep::kMetricLines + 6);  // then the sound line (test_sound), state and intents (test_intent), the card calls (test_record), the stages (test_vision)
-  std::vector<std::string> got;
   for (uint32_t i = 0; i < n; i++) {
     char line[256];
     r.mind.metric_line(i, line, 201);
     CHECKF(std::strlen(line) <= 200 && std::strlen(line) > 0, "line %u: %zu bytes", (unsigned)i, std::strlen(line));
-    got.push_back(line);
   }
-  CHECKF(got[15].find("sound: on=1 ") == 0, "%s", got[15].c_str());
-  const std::string& p = got[11];
-  CHECKF(p.find("power: state=awake ") == 0 && p.find(" sleeps=1 wakes=1 last_wake=key:B6 ") != std::string::npos &&
-             p.find(" asleep_s=12") != std::string::npos && p.find("light_sleep=on") != std::string::npos &&
-             p.find(" servos=on limps=1 idle_sleeps=0") != std::string::npos,
-         "%s", p.c_str());
-  CHECKF(got[12].find("power_hw: net=on net_device=yes net_saves=1 ") == 0 &&
-             got[12].find("arm_mhz=600 temp_c=41 throttled=0x0") != std::string::npos,
-         "%s", got[12].c_str());
-  CHECKF(got[13].find("battery: mv=7600 min_mv=7600 mv_per_min_1m=0.0 5m=0.0 ") == 0, "%s", got[13].c_str());
-  CHECKF(got[14].find("power_segments: asleep:12") == 0 && got[14].find("7600-7600mV:0.0") != std::string::npos,
-         "%s", got[14].c_str());
+  const struct {
+    const char *group, *key, *value;
+  } want[] = {{"sound", "on", "1"},         {"power", "state", "awake"},      {"power", "sleeps", "1"},
+              {"power", "wakes", "1"},      {"power", "last_wake", "key:B6"}, {"power", "light_sleep", "on"},
+              {"power", "servos", "on"},    {"power", "limps", "1"},          {"power", "idle_sleeps", "0"},
+              {"power_hw", "net", "on"},    {"power_hw", "net_device", "yes"}, {"power_hw", "net_saves", "1"},
+              {"power_hw", "arm_mhz", "600"}, {"power_hw", "temp_c", "41"},   {"power_hw", "throttled", "0x0"},
+              {"battery", "mv", "7600"},    {"battery", "min_mv", "7600"},    {"battery", "mv_per_min_1m", "0.0"},
+              {"battery", "5m", "0.0"}};
+  for (const auto& w : want)
+    CHECKF(r.metric(w.group, w.key) == w.value, "%s %s=%s", w.group, w.key, r.metric(w.group, w.key).c_str());
+  const int asleep = std::atoi(r.metric("power", "asleep_s").c_str());
+  CHECKF(asleep >= 119 && asleep <= 122, "asleep %d s of the 2 minutes", asleep);
+  char seg[256];
+  r.mind.metric_line(14, seg, 201);  // the pack over each stretch of a state: "state:seconds(from-to mV:mV a minute)"
+  CHECKF(std::strstr(seg, " asleep:12") != nullptr && std::strstr(seg, "7600-7600mV:0.0") != nullptr, "%s", seg);
 }
 
 // The Pi's supply flag (GET_THROTTLED), read once a second: recorded when first read, when under-voltage

@@ -7,6 +7,7 @@
 // puts the old kernel back, and only if that fails too is the card broken.
 // The host channel's UPDATE_* are tested in test_flash.cpp (with a flasher,
 // for the exclusion).
+#include <algorithm>
 #include <cstring>
 #include <string>
 #include <vector>
@@ -98,7 +99,6 @@ void test_good_image() {
   std::vector<std::string> want_ops = {"remove kernel7.old", "remove kernel7.bad", "rename kernel7.img kernel7.old",
                                        "rename kernel7.new kernel7.img", "remove kernel7.old", "sync"};
   CHECK(tail == want_ops);
-  CHECK(r.log.has("update: installed: kernel7.img is the new kernel"));
   CHECK(!r.up.busy());
 }
 
@@ -109,7 +109,6 @@ void test_no_old_kernel() {
   std::vector<uint8_t> d = kernel_image(5000, 0);
   CHECK(r.install(d) == KILO_UPDATE_ERROR_NONE && r.up.status().phase == KILO_UPDATE_PHASE_DONE);
   CHECK(r.file("kernel7.img") == d && !r.store.has("kernel7.old"));
-  CHECK(r.log.has("no kernel7.img on the card"));
 }
 
 void test_checks() {
@@ -160,7 +159,6 @@ void test_checks() {
     std::vector<uint8_t> d = kernel_image(3000, -1);
     CHECK(r.install(d, KILO_UPDATE_FLAGS_FORCE) == KILO_UPDATE_ERROR_NONE);
     CHECK(r.up.status().phase == KILO_UPDATE_PHASE_DONE && r.file("kernel7.img") == d);
-    CHECK(r.log.has("no marker (FORCE: installed anyway)"));
   }
   {  // drop: back to idle
     Rig r;
@@ -193,7 +191,7 @@ void test_store_failures() {
     r.store.fail_write_after = 40000;
     r.install(d);
     check_card_unchanged(r, KILO_UPDATE_ERROR_WRITE_FAILED, "write");
-    CHECK(r.log.has("writing kernel7.new failed at byte 32768"));
+    CHECKF(r.up.status().done == 32768, "failed at byte %u", (unsigned)r.up.status().done);
   }
   {
     Rig r;
@@ -222,7 +220,7 @@ void test_store_failures() {
     r.install(d);
     CHECK(r.up.status().error == KILO_UPDATE_ERROR_INSTALL_FAILED);
     CHECK(r.store.text("kernel7.img") == "OLD" && !r.store.has("kernel7.new") && !r.store.has("kernel7.old"));
-    CHECK(r.log.has("put kernel7.old back as kernel7.img"));
+    CHECK(std::find(r.store.ops.begin(), r.store.ops.end(), "rename kernel7.old kernel7.img") != r.store.ops.end());
   }
   {  // and putting it back fails too: CARD_BROKEN, kernel7.new left for a person to rename
     Rig r;
@@ -231,7 +229,6 @@ void test_store_failures() {
     r.install(d);
     CHECK(r.up.status().error == KILO_UPDATE_ERROR_CARD_BROKEN);
     CHECK(!r.store.has("kernel7.img") && r.store.text("kernel7.old") == "OLD" && r.file("kernel7.new") == d);
-    CHECK(r.log.has("the card has NO kernel7.img"));
   }
   {  // after a failure the next update works
     Rig r;

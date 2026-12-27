@@ -158,14 +158,6 @@ struct Rig : MindRig {
     }
     if (each) each(*this);
   }
-  bool ring_has(const char* t) {
-    LogRing& r = mind.log();
-    for (uint32_t s = r.first_seq(); s < r.next_seq(); s++) {
-      const LogEntry* e = r.get(s);
-      if (e != nullptr && std::strstr(e->text, t) != nullptr) return true;
-    }
-    return false;
-  }
   // What the flight recorder holds of a kind.
   template <class T>
   std::vector<Found<T>> found(uint8_t kind) {
@@ -174,6 +166,10 @@ struct Rig : MindRig {
   bool ended(uint8_t reason) {
     const auto e = found<kilo_rec_measure_end_t>(KILO_WALK_RECORD_MEASURE_END);
     return !e.empty() && e.back().v.reason == reason;
+  }
+  bool end_why(const char* part) {  // (its reasons share ABORTED, told apart by the record's words: worklist 178)
+    const auto e = found<kilo_rec_measure_end_t>(KILO_WALK_RECORD_MEASURE_END);
+    return !e.empty() && e.back().text.at(0).find(part) != std::string::npos;
   }
   // The first baseline is of the front left foot, settled level; how far he leaned with it lifted, 0.01 deg of pitch.
   int lifted_pitch() {
@@ -210,8 +206,7 @@ void test_full_run() {
   r.start();
   r.measure_keys();
   CHECKF(r.measuring(), "not measuring");
-  CHECK(r.ring_has("remote C5 (0x90, calibration posture): posture calib (C5 again: measure himself)"));
-  CHECK(r.ring_has("remote C5 (0x90, calibration posture): standing, measuring (about 2 minutes; any key stops it)"));
+  CHECK(r.recs().key("C5", KILO_KEY_OUTCOME_DONE) == 2 && r.recs().asked(KILO_REQUEST_WHAT_MEASURE, true) == 1);
   r.run_ms(1000);
   const Goal* b = r.goal(KILO_MSG_SET_BALANCE);
   CHECK(b != nullptr && b->payload[0] == 0);  // the balance off while it measures
@@ -272,24 +267,23 @@ void test_full_run() {
   CHECK(tips.size() == 8 && r.found<kilo_rec_measure_base_t>(KILO_WALK_RECORD_MEASURE_BASE).size() == 8);
   for (const auto& t : tips) CHECK(t.text.at(2) == "tip");
   CHECK(r.ended(KILO_MEASURE_END_DONE));
-  CHECK(r.ring_has("measure: done"));
 }
 
 void test_stops() {
   struct Case {
     uint16_t key;
-    const char* line;
+    const char* grid;
     int posture;  // the posture goal after
   } cases[] = {
-      {0x02, "remote B6 (0x02, stand): measurement stopped, posture stand", KILO_POSTURE_STAND},
-      {0x90, "remote C5 (0x90, calibration posture): measurement stopped: standing", KILO_POSTURE_STAND},
-      {0xA2, "remote A7 (0xA2, sleep): measurement stopped, posture rest", KILO_POSTURE_REST},
-      {0xE2, "remote C7 (0xE2, freeze): frozen (measurement stopped: standing)", KILO_POSTURE_STAND},
+      {0x02, "B6", KILO_POSTURE_STAND},
+      {0x90, "C5", KILO_POSTURE_STAND},
+      {0xA2, "A7", KILO_POSTURE_REST},
+      {0xE2, "C7", KILO_POSTURE_STAND},
       // every other key stops it too, then does its own action once it has ended (a key always
       // does what it says): A4 walks (no posture goal: -1), C1 has none, B2 kicks
-      {0x68, "remote A4 (0x68, trot): measurement stopped, walk forward (trot) 144.0 mm/s", -1},
-      {0x52, "remote C1 (0x52, none): measurement stopped, no action on this key", KILO_POSTURE_STAND},
-      {0x38, "remote B2 (0x38, kick): measurement stopped, kick started: from stand", -2},
+      {0x68, "A4", -1},
+      {0x52, "C1", KILO_POSTURE_STAND},
+      {0x38, "B2", -2},
   };
   for (const Case& c : cases) {
     Rig r(cfg());
@@ -299,10 +293,11 @@ void test_stops() {
     CHECK(r.measuring());
     size_t feet = r.body.count(KILO_MSG_POSE);
     r.key(c.key, 60);
-    for (int i = 0; i < 2000 && !r.ring_has(c.line); i++) r.pass();  // (after its end; a trick is made first)
-    CHECKF(r.ring_has(c.line), "key 0x%02x: no '%s'", c.key, c.line);
+    auto over = [&] { return r.recs().keys.back().grid == c.grid && r.recs().last(c.grid, KILO_KEY_OUTCOME_DONE); };
+    for (int i = 0; i < 200 && (r.mind.remote().busy() || !over()); i++) r.run_ms(40);  // (after its end; a trick is made first)
+    CHECKF(over(), "key %s: its outcome", c.grid);
     CHECKF(!r.measuring(), "key 0x%02x: still measuring", c.key);
-    CHECK(std::strncmp(r.mind.measure().ended(), "stopped by ", 11) == 0 && !r.mind.measure().ended_ok());
+    CHECK(!r.mind.measure().ended_ok());
     CHECK(r.ended(KILO_MEASURE_END_STOPPED));
     if (c.posture == -1) {  // the walk key: walking
       CHECK(r.mind.walker().active());
@@ -318,7 +313,7 @@ void test_stops() {
     r.until_posture(c.posture);
     const Goal* p = r.goal(KILO_MSG_SET_POSTURE);
     CHECKF(p != nullptr && p->payload[1] == c.posture, "key 0x%02x: posture %d", c.key, p ? p->payload[1] : -1);
-    CHECK(std::strncmp(r.mind.measure().ended(), "stopped by ", 11) == 0 && !r.mind.measure().ended_ok());
+    CHECK(!r.mind.measure().ended_ok());
     CHECK(r.ended(KILO_MEASURE_END_STOPPED));
   }
 }
@@ -344,7 +339,7 @@ void test_fall_and_tilt() {
     r.body.roll = 30 * 16;  // picked up, or over
     r.run_ms(200);
     r.run_ms(1600);
-    CHECK(!r.measuring() && r.ended(KILO_MEASURE_END_ABORTED) && r.ring_has("tilted past 25 deg"));
+    CHECK(!r.measuring() && r.ended(KILO_MEASURE_END_ABORTED) && r.end_why("tilted past 25 deg"));
     const Goal* p = r.goal(KILO_MSG_SET_POSTURE);
     CHECK(p != nullptr && p->payload[1] == KILO_POSTURE_STAND);
   }
@@ -356,7 +351,7 @@ void test_fall_and_tilt() {
     r.follow = false;
     r.body.pitch = 12 * 16;  // 12 deg off the model's level
     r.run_ms(1800);
-    CHECK(!r.measuring() && r.ring_has("deg off the model's prediction"));
+    CHECK(!r.measuring() && r.ended(KILO_MEASURE_END_ABORTED) && r.end_why("deg off the model's prediction"));
   }
 }
 
@@ -365,19 +360,20 @@ void test_refusals() {
     const char* name;
     std::function<void(Rig&)> before;  // before the start (the battery at rest is the last 20 s' highest)
     std::function<void(Rig&)> set;     // after standing
-    const char* why;
+    int reason;
+    const char* why;  // (the reasons under OTHER are told apart by the record's words: worklist 178)
   } cases[] = {
-      {"battery", [](Rig& r) { r.body.batt_mv = 7300; }, [](Rig&) {}, "measure refused: battery 7300 mV at rest (needs 7400)"},
+      {"battery", [](Rig& r) { r.body.batt_mv = 7300; }, [](Rig&) {}, KILO_KEY_REASON_BATTERY, "battery"},
       {"usb", [](Rig& r) { r.body.flags |= KILO_TELEMETRY_FLAGS_NO_BATTERY; }, [](Rig&) {},
-       "measure refused: on USB power (no battery)"},
+       KILO_KEY_REASON_OTHER, "USB power"},
       {"tilted", [](Rig&) {}, [](Rig& r) { r.body.pitch = 12 * 16; r.run_ms(1100); },
-       "measure refused: not level and still (pitch 12.00 roll 0.00"},
+       KILO_KEY_REASON_OTHER, "not level and still"},
       {"moving", [](Rig&) {},
        [](Rig& r) {
          r.each = [](Rig& q) { q.body.roll = (int16_t)((q.body.tick / 5) % 2 ? 4 * 16 : 0); };
          r.run_ms(1100);
        },
-       "measure refused: not level and still"},
+       KILO_KEY_REASON_OTHER, "not level and still"},
   };
   for (const Case& c : cases) {
     Rig r(cfg());
@@ -389,14 +385,14 @@ void test_refusals() {
     r.key(0x90, 1500);  // C5 twice: the calibration posture, then STAND and the routine asked until it gives up
     r.key(0x90, 100);
     r.run_ms(7000);
-    CHECKF(!r.measuring() && r.ring_has(c.why), "%s: no '%s'", c.name, c.why);
-    if (!r.ring_has(c.why))
-      for (const std::string& l : r.log.lines)
-        if (l.find("remote B") != std::string::npos) std::printf("    %s\n", l.c_str());
+    const auto last = r.found<kilo_rec_key_t>(KILO_WALK_RECORD_KEY).back();
+    CHECKF(!r.measuring() && last.text.at(0) == "C5" && last.v.outcome == KILO_KEY_OUTCOME_REFUSED &&
+               last.v.reason == c.reason && last.text.at(2).find(c.why) != std::string::npos,
+           "%s: %s", c.name, last.text.at(2).c_str());
     CHECK(r.body.count(KILO_MSG_POSE) == 0 && r.mind.recorder().runs_total() == 0);
     // the battery's refusal has its own eye signal (three orange flashes); the others the plain purple
     bool battery = std::string(c.name) == "battery";
-    CHECKF(r.ring_has(battery ? "signal refused_battery why=key refused: battery" : "signal refused why=key refused"),
+    CHECKF(r.signals(signals::Signal::RefusedBattery) == battery && r.signals(signals::Signal::Refused) == !battery,
            "%s: its signal", c.name);
   }
   {  // C5 once: the calibration posture, nothing measured

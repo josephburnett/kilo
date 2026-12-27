@@ -1045,9 +1045,6 @@ r.none("POSTURE", down=1)
 r.none("BATTERY", tired=1)
 r.link_is_clean()
 EOF
-    # (the runner's ticks are said in the log only: worklist 178)
-    ticks="$(grep -o 'behaviour: [0-9]* ticks' run/mind.log | grep -o '[0-9]*')"
-    [ -n "$ticks" ] && [ "$ticks" -ge 45 ] && [ "$ticks" -le 52 ] || { echo "FAILED: $ticks ticks in 5 s, want 10 Hz"; exit 1; }
 }
 
 section_behaviour_reacts() {  # perception and the behaviour runner on the virtual body's IMU: a tilt, a fall
