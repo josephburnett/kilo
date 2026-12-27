@@ -205,7 +205,9 @@ numbers and titles).
 24. **What the balance cannot take back.**
     - Gap: the watch stops a move past the room the rigid model gives him:
       22 to 28° of roll on the stand, where he went over near 13°. "Lower"
-      pitches faster than the correction follows. Not yet run on Kilo.
+      pitches faster than the correction follows. On Kilo, a stop on the
+      stand with the roll 22.9° off, inside that room, still ended in a
+      fall.
     - Why: one rule for every move works only if the room is his.
     - To close: items 10 and 12, then the falls replayed.
 
@@ -630,8 +632,8 @@ Where the code is not yet one path, one model and one stream.
       zones, the self-measurement, the board flash's result, a restart that
       was asked for, the random mode's choices, and when the mind started
       on its own clock (only the saved log beside a recording gives it, so
-      a boot fetched without one has its times from the Pi's start). Many `LOG` lines
-      repeat a typed record.
+      a boot fetched without one has its times from the Pi's start). Many
+      `LOG` lines repeat a typed record.
     - Why: a reworded line breaks a reader without a test noticing.
     - To close: a typed record for each fact a tool parses.
 
