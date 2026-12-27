@@ -274,7 +274,7 @@ boolean CKernel::Initialize (void)
 	m_pCamera->Start ();
 	m_pMind->attach_camera (*m_pCamera);
 	// What looks at its frames, on core 2 (cores.h, started last below).
-	m_pVision = new camera::Vision (m_Clock, *m_pCamera, m_pMind->kilo ().body);
+	m_pVision = new vision::Worker (m_Clock, *m_pCamera, m_pMind->kilo ().body);
 	m_pMind->attach_vision (*m_pVision, true);
 
 	kilo::Serial *pSerial = OpenSerial ();

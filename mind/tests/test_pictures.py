@@ -227,9 +227,9 @@ def test_the_rates_and_the_cards_room():
     head = P.WalkRecordLongHeader.SIZE + P.RecPicture.SIZE
     size = lambda n: n + -(-n // part) * head
     assert STREAMS["RAW"].bytes == size(w * h * 5 // 4)
-    assert STREAMS["REDUCED"].bytes == size((w // P.HOST_PICTURE_BIN) * (h // P.HOST_PICTURE_BIN))
+    assert STREAMS["REDUCED"].bytes == size((w // P.LOOP_SIGHT_PICTURE_BIN) * (h // P.LOOP_SIGHT_PICTURE_BIN))
     r = streams.rates()
-    assert r["RAW"] == pytest.approx(STREAMS["RAW"].bytes / P.HOST_CAMERA_RAW_EVERY_S)
+    assert r["RAW"] == pytest.approx(STREAMS["RAW"].bytes / P.LOOP_SIGHT_RAW_EVERY_S)
     assert "HEARTBEAT" not in r, "counted, not stored"
     small, large = streams.card_minutes(512 << 20), streams.card_minutes(16 << 30)
     assert 30 < small[0] < 70 and small[1] > 50 * small[0] and large[0] > 30 * small[0]

@@ -1,10 +1,12 @@
-// replay: a recording run through the stages of the control loop, the same code that ran on Kilo
-// (protocol/streams.toml: state_estimate, battery_now), with the model's numbers as they are or others. It takes
+// replay: a recording run through the stages, the same code that ran on Kilo (protocol/streams.toml: state_estimate
+// and battery_now of the control loop, self_motion of sight), with the model's numbers as they are or others. It takes
 // the recording's records one by one, in their order: the TELEMETRY, EVENTs and HELLOs received, and PRIOR, which
 // lies after the TELEMETRY it was first told with and before the next frame received; so a TELEMETRY is run once
 // the next of them has come, or at finish(). A POSTURE or a BATTERY record lies after what it was made of; of a
 // BATTERY's making only the time is taken, for the pack at rest's window moves on with it; of a POSTURE only what
 // was asked, in a recording from before PRIOR (its head and its lying are not told then).
+// The reduced pictures are put together from their parts (a recording with their bytes: kilo.pictures rebuild) and
+// each run against the one before it: moved().
 #ifndef KILO_HOST_CORE_REPLAY_H
 #define KILO_HOST_CORE_REPLAY_H
 #include <string.h>
@@ -21,6 +23,11 @@ class Replay {
 
   // A record (kind: enum walk_record; data: its payload). True: the stages ran, on reading().
   bool feed(uint8_t kind, uint64_t t_us, const uint8_t* data, uint32_t n) {
+    moved_ = false;
+    if (kind == KILO_WALK_RECORD_REDUCED) {
+      picture(data, n);
+      return false;
+    }
     if (kind == KILO_WALK_RECORD_PRIOR && n >= sizeof prior_) {
       memcpy(&prior_, data, sizeof prior_);
       told_ = true;
@@ -82,7 +89,31 @@ class Replay {
   const state::Sensed& sensed() const { return sensed_; }
   const power::Battery& battery() const { return battery_; }
 
+ // How the picture moved, when the last record fed made one whole that has one before it; else null.
+  const vision::SelfMotionResult* moved() const { return moved_ ? &motion_ : nullptr; }
+
  private:
+  void picture(const uint8_t* data, uint32_t n) {
+    kilo_rec_picture_t h;
+    if (n < sizeof h) return;
+    memcpy(&h, data, sizeof h);
+    n -= sizeof h;
+    vision::Reduced& p = pictures_[newest_ ^ 1];
+    if (h.offset == 0) got_ = 0;
+    if (h.flags != 0 || h.bytes > sizeof p.px || (uint32_t)h.width * h.height != h.bytes || h.offset != got_ || n > h.bytes - got_)
+      return;  // its bytes are not here, or a part is missing
+    memcpy(p.px + got_, data + sizeof h, n);
+    got_ += n;
+    if (got_ != h.bytes) return;
+    p.seq = h.seq;
+    p.width = h.width;
+    p.height = h.height;
+    newest_ ^= 1;
+    if (whole_++ == 0) return;
+    streams::SelfMotion::run(body_, p, pictures_[newest_ ^ 1], work_, &motion_);
+    moved_ = true;
+  }
+
   state::Body body_;
   state::Sensed sensed_;
   power::Battery battery_;
@@ -90,6 +121,11 @@ class Replay {
   state::Prior prior_ = {};
   power::BoardSaid said_;
   bool waiting_ = false, told_ = false, had_hello_ = false, hello_asked_ = false;
+  vision::Reduced pictures_[2] = {};
+  uint32_t newest_ = 0, got_ = 0, whole_ = 0;
+  bool moved_ = false;
+  vision::SelfMotionWork work_;
+  vision::SelfMotionResult motion_ = {};
 };
 
 }  // namespace kilo

@@ -29,12 +29,12 @@ def card_room(partition: int) -> int:
 
 def card_minutes(partition: int) -> tuple[float, float]:
     """How long a run the room holds: until reduced pictures stop (those not fetched have taken
-    host.record_shed_reduced_pct of it), and without a camera."""
+    loops.sight.shed_reduced_pct of it), and without a camera."""
     r = rates()
     whole = sum(r.values())
     pictures = sum(r.get(n, 0) for n in PICTURES)
     room = card_room(partition)
-    return room * P.HOST_RECORD_SHED_REDUCED_PCT / 100 / whole / 60, room / (whole - pictures) / 60
+    return room * P.LOOP_SIGHT_SHED_REDUCED_PCT / 100 / whole / 60, room / (whole - pictures) / 60
 
 
 def unread() -> list[str]:

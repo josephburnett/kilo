@@ -168,7 +168,7 @@ void Mind::activity_step() {
   a.recorded();
 }
 
-void Mind::attach_vision(camera::Vision& v, bool own_core) {
+void Mind::attach_vision(vision::Worker& v, bool own_core) {
   vision_ = &v;
   vision_own_core_ = own_core;
 }
@@ -398,7 +398,8 @@ void Mind::camera_step(uint64_t now) {
   camera_->counters(&c);
   camera::State& cam = kilo_.now.camera;
   bool was_failed = cam.now().state == KILO_CAMERA_STATE_FAILED;
-  if (cam.step(camera_->found(), c, now)) {
+  const uint32_t quiet_ms = (uint32_t)kilo_.body.numbers.loops.sight.quiet_ms;
+  if (cam.step(camera_->found(), c, now, quiet_ms)) {
     const kilo_now_camera_t& n = cam.now();
     if (n.state == KILO_CAMERA_STATE_CAPTURING && !was_failed)
       logf(log_, LogLevel::Info, "camera: the first frame at %u.%03u s, %u ms after its start: %ux%u, seq %u",
@@ -410,7 +411,7 @@ void Mind::camera_step(uint64_t now) {
       logf(log_, LogLevel::Warn,
            "camera: no whole frame for %u ms: %u whole, %u short (last %u B), %u dropped, %u interrupts, %u with "
            "errors, status 0x%x",
-           (unsigned)KILO_HOST_CAMERA_QUIET_MS, (unsigned)c.frames, (unsigned)c.short_frames, (unsigned)c.short_at,
+           (unsigned)quiet_ms, (unsigned)c.frames, (unsigned)c.short_frames, (unsigned)c.short_at,
            (unsigned)c.dropped, (unsigned)c.interrupts, (unsigned)c.rx_errors, (unsigned)c.rx_status);
     recorder_.camera(n);  // (absent, or not started: the platform's start said why in the log)
   }

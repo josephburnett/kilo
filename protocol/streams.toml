@@ -42,7 +42,7 @@ TIMING = 5
 ALL = 0                        # every record
 NONE = 1                       # nothing
 COUNT = 2                      # how many there were (record_block_header.skipped)
-EVERY = 3                      # one in the period `every` names (a number of [host])
+EVERY = 3                      # one in the period `every` names (a number of [loops.sight])
 DIGEST = 4                     # a picture's size and SHA-256 in place of its bytes (picture_digest)
 
 [stream_sources]
@@ -63,12 +63,14 @@ TELEMETRY = "state::Reading"
 # `fn` in `code`, called through the generated type with the slots its streams name, its budget, its time
 # recorded. `loop`: it runs in the control loop, on every item (one over its budget is recorded, the next still
 # runs), and its times are recorded a second at a time (TIMES). `lossless`: it only packs a reading, so what it
-# makes is still one.
+# makes is still one. `work`: the type of the memory it works in, the caller's; nothing in it is kept. An input named
+# twice in `of` is its newest item and the one before it. A stage may make several streams, all in one slot.
 [stages]
 state_estimate = { code = "kernel/mind/state/sensed.cpp", doc = "what he is from what the board senses: how still, how far off what is ahead of him is, standing, sitting, lying or fallen", fn = "state::state_estimate", id = 2, budget_us = 1000, loop = true }
 battery_now = { code = "kernel/mind/power/battery.cpp", doc = "the pack at rest, its level, tired", fn = "power::battery_now", id = 3, budget_us = 500, loop = true }
-reduce = { code = "kernel/mind/camera/stages.cpp", doc = "each square of raw pixels to one grey one, its mean", fn = "camera::reduce", id = 0, budget_us = 12000 }
-raw_pack = { code = "kernel/mind/camera/stages.cpp", doc = "a whole frame's 10-bit pixels packed, four in five bytes", fn = "camera::pack_raw", id = 1, budget_us = 20000, lossless = true }
+reduce = { code = "kernel/mind/vision/stages.cpp", doc = "each square of raw pixels to one grey one, its mean", fn = "vision::reduce", id = 0, budget_us = 12000 }
+raw_pack = { code = "kernel/mind/vision/stages.cpp", doc = "a whole frame's 10-bit pixels packed, four in five bytes", fn = "vision::pack_raw", id = 1, budget_us = 20000, lossless = true }
+self_motion = { code = "kernel/mind/vision/self_motion.cpp", doc = "how the picture moved since the one before it, and what each block of it did", fn = "vision::self_motion", work = "vision::SelfMotionWork", id = 4, budget_us = 15000 }
 
 # What else makes one stream of others: a part of a program that does more than that. No stage: the mechanism does
 # not run it, it has no budget and no time of its own, and a recording cannot be played through it by itself.
@@ -168,9 +170,11 @@ PRIOR = { kind = "command", from = "mind", rec = "PRIOR", hz = 0, slot = "state:
 ACTIVITY = { kind = "belief", from = "activity_now", of = ["BOARD_MODE", "REQUEST"], rec = "ACTIVITY", hz = 0, mind = ["mind/state/activity.cpp", "mind/mind.cpp"] }
 WANT = { kind = "belief", from = "mind", rec = "WANT", hz = 0, mind = ["mind/state/want.cpp", "mind/remote/remote.cpp"] }
 CAMERA = { kind = "belief", from = "camera_now", of = ["FRAME"], rec = "CAMERA", hz = 0, mind = ["mind/mind.cpp"] }
-FRAME = { kind = "reading", from = "camera", rec = "FRAME", hz = 15, slot = "camera::Frame", mind = ["mind/camera/vision.cpp"], laptop = ["logs/events.py", "logs/pictures.py"] }
-REDUCED = { kind = "belief", from = "reduce", of = ["FRAME"], rec = "REDUCED", hz = 15, bytes = 4828, slot = "camera::Reduced", repository = "DIGEST", gives_way = 2, laptop = ["logs/events.py", "logs/pictures.py"] }
-RAW = { kind = "reading", from = "raw_pack", of = ["FRAME"], rec = "RAW", hz = 0.2, bytes = 385344, slot = "camera::Packed", card = "EVERY", network = "EVERY", repository = "DIGEST", every = "camera_raw_every_s", gives_way = 1, laptop = ["logs/events.py", "logs/pictures.py"] }
+FRAME = { kind = "reading", from = "camera", rec = "FRAME", hz = 15, slot = "camera::Frame", mind = ["mind/vision/worker.cpp"], laptop = ["logs/events.py", "logs/pictures.py"] }
+REDUCED = { kind = "belief", from = "reduce", of = ["FRAME"], rec = "REDUCED", hz = 15, bytes = 4828, slot = "vision::Reduced", repository = "DIGEST", gives_way = 2, mind = ["mind/vision/worker.cpp"], laptop = ["logs/events.py", "logs/pictures.py"] }
+RAW = { kind = "reading", from = "raw_pack", of = ["FRAME"], rec = "RAW", hz = 0.2, bytes = 385344, slot = "vision::Packed", card = "EVERY", network = "EVERY", repository = "DIGEST", every = "raw_every_s", gives_way = 1, laptop = ["logs/events.py", "logs/pictures.py"] }
+MOTION = { kind = "belief", from = "self_motion", of = ["REDUCED", "REDUCED"], rec = "MOTION", hz = 15, slot = "vision::SelfMotionResult", laptop = ["logs/pictures.py", "logs/stages.py"] }
+BLOCKS = { kind = "belief", from = "self_motion", of = ["REDUCED", "REDUCED"], rec = "BLOCKS", hz = 1, slot = "vision::SelfMotionResult", card = "EVERY", network = "EVERY", every = "blocks_every_s", gives_way = 2, laptop = ["logs/stages.py"] }
 TIMING = { kind = "timing", from = "mind", rec = "TIMING", hz = 15, laptop = ["logs/events.py", "logs/pictures.py"] }
 TIMES = { kind = "timing", from = "mind", rec = "TIMES", hz = 2, laptop = ["logs/stages.py"] }
 SHED = { kind = "timing", from = "mind", rec = "SHED", hz = 0, laptop = ["logs/events.py", "logs/pictures.py"] }

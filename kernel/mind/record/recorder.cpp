@@ -577,21 +577,21 @@ void Recorder::run_mark(uint32_t id, uint8_t kind, uint8_t event, uint64_t now) 
   flight_.append(KILO_WALK_RECORD_RUN, now, &m, sizeof m);
 }
 
-bool Recorder::admit(uint8_t kind, uint32_t seq, uint32_t unsaved_seq, uint32_t card_pct) {
-  static constexpr struct {
-    uint32_t ram_kb, ring_part, card_pct;
-  } kLimit[2] = {{KILO_HOST_RECORD_SHED_RAW_KB, 4, KILO_HOST_RECORD_SHED_RAW_PCT},
-                 {KILO_HOST_RECORD_SHED_REDUCED_KB, 2, KILO_HOST_RECORD_SHED_REDUCED_PCT}};
+bool Recorder::admit(const ModelNumbers& numbers, uint8_t kind, uint32_t seq, uint32_t unsaved_seq, uint32_t card_pct) {
   if (!flight_.ready()) return false;
   uint32_t way = streams::gives_way(kind);
   if (way == 0) return true;
-  const auto& l = kLimit[way - 1];
-  Shed& s = shed_[way - 1];
+  const auto& sight = numbers.loops.sight;
+  const struct {
+    int32_t ram_kb, card_pct;
+    uint32_t ring_part;
+  } l = way == 1 ? decltype(l){sight.shed_raw_kb, sight.shed_raw_pct, 4} : decltype(l){sight.shed_reduced_kb, sight.shed_reduced_pct, 2};
+  Shed& s = shed_[streams::giver(kind)];
   uint32_t from = unsaved_seq > flight_.first_seq() ? unsaved_seq : flight_.first_seq();
   uint32_t waiting = flight_.next_seq() > from ? (flight_.next_seq() - from) * (kBlockBytes >> 10) : 0;  // KB
   uint32_t part = (flight_.capacity() >> 10) / l.ring_part;
-  uint8_t why = waiting >= (part < l.ram_kb ? part : l.ram_kb) ? KILO_SHED_WHY_RAM
-                : card_pct >= l.card_pct                       ? KILO_SHED_WHY_CARD
+  uint8_t why = waiting >= (part < (uint32_t)l.ram_kb ? part : (uint32_t)l.ram_kb) ? KILO_SHED_WHY_RAM
+                : card_pct >= (uint32_t)l.card_pct                       ? KILO_SHED_WHY_CARD
                                                                : KILO_SHED_WHY_RECORDED_AGAIN;
   if (why != KILO_SHED_WHY_RECORDED_AGAIN) s.count++;
   uint64_t now = clock_.now_us();

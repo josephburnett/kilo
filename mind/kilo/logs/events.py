@@ -1,6 +1,6 @@
 """What the mind decided, as typed events, from any flight recording: the one place that reads it.
 
-A recording made by a mind with the typed records (host.walk_format 3 or later, 4 adding each request, 5 the battery (read by kilo.logs.battery.PackAtRest), 6 Kilo's posture and who has the body, 7 the wish, 8 the camera, 9 its frames and pictures, the stages' timing and what was shed:
+A recording made by a mind with the typed records (host.walk_format 3 or later, 4 adding each request, 5 the battery (read by kilo.logs.battery.PackAtRest), 6 Kilo's posture and who has the body, 7 the wish, 8 the camera, 9 its frames and pictures, the stages' timing and what was shed, 10 what the stages of the loop were told and took (kilo.logs.stages) and the picture's own motion (kilo.logs.pictures):
 protocol/wire.toml "The typed records", kernel/mind/record/recorder.h) holds each decision as data: each
 request and its answer, a play's begin, stop, verdict and
 end, each remote key's arrival and outcome, the state estimate's changes, the behaviour's choices, the
@@ -423,7 +423,7 @@ def requests(s: flight.Stream) -> list[RequestEvent]:
     return out
 
 
-# ---- Kilo's posture and who has the body (kernel state/posture.h, state/activity.h) -----------------
+# ---- Kilo's posture and who has the body (kernel state/sensed.h, state/activity.h) -----------------
 
 @dataclass
 class PostureEvent:
@@ -433,7 +433,7 @@ class PostureEvent:
     before: str              # ... the one before (at the change that set it)
     confidence: int
     resting: str             # ... the last upright or fallen state it held
-    down: bool               # the mind's one "down" (state/posture.h down())
+    down: bool               # the mind's one "down" (state/sensed.h down())
     reflex: bool             # the board's fall reflex holds him
     posture: str | None      # asked: the posture (enum posture), None for none
     asked: str               # ... as the estimate's prior: none stand sit rest limp

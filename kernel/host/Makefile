@@ -80,7 +80,7 @@ TESTS += test_sound
 TESTS += test_signal
 # The camera (camera/): which buffer does what, the packing, its state, and a frame over the host channel.
 TESTS += test_camera
-# The stages and the worker that runs them (stream/, camera/stages.h, camera/vision.h), their records and what
+# The stages and the worker that runs them (stream/, vision/stages.h, vision/worker.h), their records and what
 # is dropped when there is no room.
 TESTS += test_vision
 # The picture's own motion (vision/self_motion): made pictures moved by known amounts, at both sizes.
@@ -294,7 +294,7 @@ ALLOWED += exp log sin cos sincos
 # remote's keys and the saver), the distance guard, the alive layer, the sounds and the Mind use the planner's
 # float types: the double-planner builds (the vector test's twin, the bench) leave them out
 # (their recipes expand these at run time).
-FLOAT_ONLY := mind/camera/vision.o mind/remote/% mind/record/% mind/net/host_% mind/power/% mind/mind.o mind/guard/% mind/behaviour/alive.o \
+FLOAT_ONLY := mind/vision/worker.o mind/remote/% mind/record/% mind/net/host_% mind/power/% mind/mind.o mind/guard/% mind/behaviour/alive.o \
               mind/measure/% \
               mind/intent/% \
               mind/sound/%

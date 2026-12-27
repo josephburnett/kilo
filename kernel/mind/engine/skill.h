@@ -82,7 +82,7 @@ constexpr int kSkillPostureHold = 100;   // a posture skill (buttUp) is held 2 s
 // The original firmware's pace.
 constexpr int kLegacyStepUs = 7400;      // one transform() pass
 constexpr int kLegacyDelayMs = 50;       // the delay byte's unit
-constexpr int kPacePct = KILO_HOST_TRICK_PACE_PCT;  // the share of the original's speed the tricks play at
+constexpr int kPacePct = KILO_LOOP_TRICKS_PACE_PCT;  // the share of the original's speed the tricks play at
 
 // A skill converted to this body: its rows in play order.
 struct Converted {

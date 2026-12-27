@@ -139,18 +139,19 @@ class Recorder final : public FrameTap, public engine::WalkObserver, public Log,
              const char* c = nullptr) {
     typed_at(clock_.now_us(), kind, s, n, a, b, c);
   }
-  // ---- the pictures (camera/vision.h) ----
-  // Is there room for picture `seq` of this kind (one the table lets give way, streams::gives_way)? Not when too
+  // ---- sight (vision/worker.h) ----
+  // Is there room for item `seq` of this kind, a picture or its blocks (one the table lets give way, streams::gives_way)? Not when too
   // much waits for the card (unsaved_seq: the first block not on it), nor when the card's room is nearly all
-  // taken by boots nobody has fetched (card_pct). A picture turned away is counted and said (SHED), and so is
+  // taken by boots nobody has fetched (card_pct); the limits: [loops.sight] shed_*. One turned away is counted and said (SHED), and so is
   // the end of it. What the body, the mind and he himself did is never asked: it always goes in.
-  bool admit(uint8_t kind, uint32_t seq, uint32_t unsaved_seq, uint32_t card_pct);
-  // One part of it: h, then n bytes.
+  bool admit(const ModelNumbers& n, uint8_t kind, uint32_t seq, uint32_t unsaved_seq, uint32_t card_pct);
+  // One part of a picture: h, then n bytes.
   void picture(uint8_t kind, const kilo_rec_picture_t& h, const uint8_t* data, uint32_t n) {
     flight_.append(kind, clock_.now_us(), &h, sizeof h, data, n);
   }
-  // Pictures of the kind not recorded since boot.
-  uint32_t shed(uint8_t kind) const { return streams::gives_way(kind) == 0 ? 0 : shed_[streams::gives_way(kind) - 1].count; }
+  void blocks(const kilo_rec_blocks_t& b) { flight_.append(KILO_WALK_RECORD_BLOCKS, clock_.now_us(), &b, sizeof b); }
+  // Items of the kind not recorded since boot (always 0 for a kind that never gives way).
+  uint32_t shed(uint8_t kind) const { return streams::giver(kind) < streams::kGivers ? shed_[streams::giver(kind)].count : 0; }
 
   // A MARK line into the stream, run or not (the distance guard's zone changes and actions).
   void note(const char* line) { mark_line(line, clock_.now_us()); }
@@ -242,7 +243,7 @@ class Recorder final : public FrameTap, public engine::WalkObserver, public Log,
     uint32_t count = 0;
     uint64_t said_us = 0;
   };
-  Shed shed_[2];  // by streams::gives_way
+  Shed shed_[streams::kGivers];  // by streams::giver
 };
 
 }  // namespace record

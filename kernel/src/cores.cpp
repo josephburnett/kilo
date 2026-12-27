@@ -6,7 +6,7 @@
 #include <circle/timer.h>
 
 CKiloCores::CKiloCores (CMemorySystem *pMemorySystem, kilo::record::CardHand *pHand, CRecordCard *pCard,
-			kilo::camera::Vision *pVision)
+			kilo::vision::Worker *pVision)
 :	CMultiCoreSupport (pMemorySystem),
 	m_pHand (pHand),
 	m_pCard (pCard),

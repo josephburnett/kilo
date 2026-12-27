@@ -235,7 +235,7 @@ void kc_follow(const kc_body* b, int servos, const float* a, const float* to, fl
 void kc_points(const kc_body* b, int servos, const float* joints, float* xyz, float* radius, float* com);
 float kc_head_clear(const kc_body* b, const float* joints);  // engine/pop.h head_clear_mm
 
-// ---- a recording through the stages of the control loop (replay.h)
+// ---- a recording through the stages (replay.h)
 struct kc_replay;
 // With the model's numbers, but the n named (protocol/model.toml's tables, "loops.posture.side_deg") at values.
 // Null: a name is not one of them (why).
@@ -244,6 +244,9 @@ void kc_replay_free(kc_replay* r);
 // Its records one by one, in their order; 1: the stages ran on a reading, and says has what they made of it.
 int kc_replay_feed(kc_replay* r, int kind, uint64_t t_us, const uint8_t* data, int n, kc_stages_says* says);
 int kc_replay_finish(kc_replay* r, kc_stages_says* says);
+// 1: the record just fed made a reduced picture whole, with one before it: how it moved, as the payloads of the MOTION
+// and the BLOCKS record of it (rec_motion, rec_blocks of the spec).
+int kc_replay_moved(const kc_replay* r, uint8_t* motion, uint8_t* blocks);
 
 // ---- the same model in double (exact.cpp: the same source, compiled with KILO_PLANNER_DOUBLE): what the
 // laptop computes with, whose fits take differences the Pi's float cannot carry. A body here is the struct

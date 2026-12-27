@@ -19,7 +19,7 @@ namespace camera {
 
 class FrameKeeper {
  public:
-  static constexpr int kHolds = 2;  // the laptop's fetch, and the stages of sight (camera/vision.h)
+  static constexpr int kHolds = 2;  // the laptop's fetch, and the stages of sight (vision/worker.h)
   static constexpr int kBuffers = 3 + kHolds;
   static constexpr int kNone = -1;
 

@@ -63,8 +63,9 @@ class Runner {
 
   // Run stage S on the item `seq` of its inputs. deadline_us: when the next one comes. out: null when its last
   // outputs are all still waiting. True: out is written.
+  // (in: its inputs, then the memory it works in, when the table gives it any.)
   template <typename S, typename... In>
-  bool run(uint32_t seq, uint64_t deadline_us, typename S::Out* out, const In&... in) {
+  bool run(uint32_t seq, uint64_t deadline_us, typename S::Out* out, In&&... in) {
     uint64_t start = clock_.now_us();
     uint8_t skip = out == nullptr                       ? KILO_STAGE_RESULT_SKIPPED_FULL
                    : S::kLoop                           ? KILO_STAGE_RESULT_RAN

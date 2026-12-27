@@ -82,7 +82,7 @@
 #include "power/battery.h"
 #include "power/sleep.h"
 #include "record/metrics.h"
-#include "camera/vision.h"
+#include "vision/worker.h"
 #include "record/recorder.h"
 #include "record/saver.h"
 #include "remote/remote.h"
@@ -162,9 +162,9 @@ class Mind final : public LinkListener,
   // The camera (it outlives the Mind; already started, or found missing). Before start(). Nothing here looks at
   // its pictures: the Mind watches whether they arrive and serves them to the laptop.
   void attach_camera(camera::Camera& c);
-  // The worker that looks at the camera's frames (camera/vision.h), made on that camera and on kilo().body; it
+  // The worker that looks at the camera's frames (vision/worker.h), made on that camera and on kilo().body; it
   // outlives the Mind. own_core: someone else runs its step(); else the loop does, a frame a pass. Before start().
-  void attach_vision(camera::Vision& v, bool own_core);
+  void attach_vision(vision::Worker& v, bool own_core);
   record::Saver* saver() { return saver_; }
   record::Metrics& metrics() { return metrics_; }
   // Nothing moves and nothing needs the loop: the card may be written.
@@ -482,7 +482,7 @@ class Mind final : public LinkListener,
   void camera_step(uint64_t now);
   void sight_step();
   camera::Camera* camera_ = nullptr;
-  camera::Vision* vision_ = nullptr;
+  vision::Worker* vision_ = nullptr;
   bool vision_own_core_ = false;
   uint64_t camera_next_us_ = 0, camera_line_us_ = 0;
   uint64_t camera_pass_us_ = 0;  // the longest pass since the last line

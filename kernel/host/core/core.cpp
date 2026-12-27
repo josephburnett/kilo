@@ -185,6 +185,15 @@ int kc_replay_feed(kc_replay* r, int kind, uint64_t t_us, const uint8_t* data, i
   return says_of(r, r->run.feed((uint8_t)kind, t_us, data, (uint32_t)n), says);
 }
 int kc_replay_finish(kc_replay* r, kc_stages_says* says) { return says_of(r, r->run.finish(), says); }
+int kc_replay_moved(const kc_replay* r, uint8_t* motion, uint8_t* blocks) {
+  const kilo::vision::SelfMotionResult* m = r->run.moved();
+  if (m == nullptr) return 0;
+  kilo_rec_blocks_t b;
+  record_of(*m, &b);
+  memcpy(motion, &m->motion, sizeof m->motion);
+  memcpy(blocks, &b, sizeof b);
+  return 1;
+}
 
 int kc_struct_count() { return kNStructs + kcd_struct_count(); }
 const kc_struct* kc_struct_at(int i) { return i < kNStructs ? &kStructs[i] : kcd_struct_at(i - kNStructs); }

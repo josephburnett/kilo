@@ -94,17 +94,17 @@ int main() {
     fr.pixels = px.data();
     fr.stride = fr.width = camera::kWidth;
     fr.height = camera::kHeight;
-    static camera::Reduced small;
-    static camera::Packed raw;
+    static vision::Reduced small;
+    static vision::Packed raw;
     static const state::Body body(power::MoveTable{nullptr, 0, 7400});
     kilo_rec_picture_t h = {};
     Stat reduce, pack, part;
     for (int k = 0; k < 500; k++) {
       px[(size_t)k] = (uint16_t)k;
       double a = now_us();
-      camera::reduce(body, fr, &small);
+      vision::reduce(body, fr, &small);
       double b = now_us();
-      camera::pack_raw(body, fr, &raw);
+      vision::pack_raw(body, fr, &raw);
       double c = now_us();
       rec.picture(KILO_WALK_RECORD_RAW, h, raw.data, KILO_HOST_RECORD_PICTURE_PART);
       reduce.add(b - a);

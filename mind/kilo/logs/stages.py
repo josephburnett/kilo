@@ -1,12 +1,13 @@
-"""A recording run through the stages of the control loop again: what he is (state_estimate) and his battery
-(battery_now), by the mind's own code (kernel/host/core/replay.h) over the recorded TELEMETRY, EVENT and PRIOR.
+"""A recording run through the stages again: what he is (state_estimate), his battery (battery_now) and how his
+picture moved (self_motion), by the mind's own code (kernel/host/core/replay.h) over the recorded TELEMETRY, EVENT,
+PRIOR and REDUCED pictures. The pictures come from the store outside the repository (kilo.pictures).
 
     python -m kilo.logs stages FILE.krec [--set loops.posture.side_deg=50 ...] [--json]
 
-With the source's numbers it says where the recording's POSTURE and BATTERY records differ from what the stages
+With the source's numbers it says where the recording's POSTURE, BATTERY, MOTION and BLOCKS records differ from what the stages
 make of the same readings today; with --set, what other numbers of the model (protocol/model.toml, by table and
 name) would have made of them. The marks of the battery (what a key's move needs) are today's. Then what the
-stages cost on Kilo (TIMES). In a recording from before PRIOR the
+control loop's stages cost on Kilo (TIMES; sight's: kilo.logs pictures). In a recording from before PRIOR the
 posture asked is that of its POSTURE records, and where the head was held is not known.
 """
 
@@ -19,7 +20,7 @@ import sys
 from collections import Counter
 from typing import Any, Iterator
 
-from kilo import core
+from kilo import core, pictures
 from kilo.logs import flight
 from kilo.protocol import kilo_protocol as P
 from kilo.protocol.kilo_streams import STAGES
@@ -40,8 +41,9 @@ def records(data: bytes) -> Iterator[tuple[int, int, bytes]]:
                 yield kind, b.t0_us + t, bytes(body[at:at + ln])
 
 
-def replay(data: bytes, numbers: dict[str, float] | None = None) -> Iterator[tuple[int, int, bytes, Any | None]]:
-    """The records, each with what the stages say after it (a kc_stages_says; None before the first reading)."""
+def replay(data: bytes, numbers: dict[str, float] | None = None) -> Iterator[tuple[int, int, bytes, Any | None, tuple[bytes, bytes] | None]]:
+    """The records, each with what the stages say after it (a kc_stages_says; None before the first reading), and, for
+    one that makes a reduced picture whole, the MOTION and the BLOCKS records of it."""
     so, numbers = core.lib(), numbers or {}
     names = (C.c_char_p * len(numbers))(*(n.encode() for n in numbers))
     why = C.create_string_buffer(160)
@@ -49,18 +51,29 @@ def replay(data: bytes, numbers: dict[str, float] | None = None) -> Iterator[tup
     if not run:
         raise ValueError(why.value.decode())
     says, any_ = core.struct("kc_stages_says")(), False
+    motion, blocks = C.create_string_buffer(P.RecMotion.SIZE), C.create_string_buffer(P.RecBlocks.SIZE)
     try:
         for kind, t, p in records(data):
             any_ = bool(so.kc_replay_feed(run, int(kind), t, p, len(p), C.byref(says))) or any_
-            yield kind, t, p, says if any_ else None
+            moved = (motion.raw, blocks.raw) if so.kc_replay_moved(run, motion, blocks) else None
+            yield kind, t, p, says if any_ else None, moved
     finally:
         so.kc_replay_free(run)
 
 
 def report(data: bytes, numbers: dict[str, float] | None = None) -> dict[str, Any]:
-    out: dict[str, Any] = {"readings": 0, "priors": 0, "records": Counter(), "unlike": [], "times": {}}
+    out: dict[str, Any] = {"readings": 0, "priors": 0, "records": Counter(), "unlike": [], "times": {}, "moved": 0, "doubts": Counter()}
     at = None
-    for kind, t, p, says in replay(data, numbers):
+    seen: dict[tuple[int, int], tuple[int, bytes]] = {}  # (kind, the picture's frame): the record
+    made: dict[tuple[int, int], bytes] = {}
+    for kind, t, p, says, moved in replay(data, numbers):
+        if moved is not None:
+            m = P.RecMotion.unpack(moved[0])
+            made[R.MOTION, m.seq], made[R.BLOCKS, m.seq] = moved
+            out["moved"] += 1
+            out["doubts"][P.MotionDoubt(m.doubt).name if m.quality == 0 else "used"] += 1
+        if kind in (R.MOTION, R.BLOCKS):
+            seen[kind, P.RECORDS[kind][0].unpack(p).seq] = t, p
         out["priors"] += kind == R.PRIOR
         if says is not None and says.at_us != at:
             at = says.at_us
@@ -74,11 +87,20 @@ def report(data: bytes, numbers: dict[str, float] | None = None) -> dict[str, An
                 out["unlike"].append({"t_us": t, "record": name, "recorded_replayed": d})
         elif kind == R.TIMES:
             r = P.RecTimes.unpack(p)
-            name = P.Stage(r.stage).name
+            name = P.Stage(r.stage).name.lower()
             x = out["times"].setdefault(name, {"runs": 0, "sum_us": 0, "worst_us": 0, "budget_us": STAGES[name].budget_us})
             x["runs"] += r.runs
             x["sum_us"] += r.sum_us
             x["worst_us"] = max(x["worst_us"], r.max_us)
+    for (kind, seq), (t, p) in seen.items():
+        cls, again = P.RECORDS[kind][0], made.get((kind, seq))
+        a, b = cls.unpack(p), cls.unpack(again) if again is not None else None
+        if b is None or a.before != b.before:
+            continue  # one of its two pictures is not in the recording
+        out["records"][P.WalkRecord(kind).name] += 1
+        if p != again:
+            out["unlike"].append({"t_us": t, "record": P.WalkRecord(kind).name, "recorded_replayed": {
+                f: (getattr(a, f), getattr(b, f)) for f in cls.__dataclass_fields__ if getattr(a, f) != getattr(b, f)}})
     return out
 
 
@@ -86,14 +108,19 @@ def _words(d: dict[str, tuple[int, int]]) -> str:
     def say(f: str, v: int) -> str:
         e = {"state": P.EstimateState, "resting": P.EstimateState, "level": P.PackLevel}.get(f)
         return e(v).name if e is not None and v in e._value2member_map_ else str(v)
-    return ", ".join(f"{f} {say(f, a)} recorded, {say(f, b)} replayed" for f, (a, b) in d.items())
+    return ", ".join(f"{f} differs" if isinstance(a, list) else f"{f} {say(f, a)} recorded, {say(f, b)} replayed" for f, (a, b) in d.items())
 
 
 def report_text(r: dict[str, Any], most: int = 20) -> str:
     n = sum(r["records"].values())
     out = [f"readings    {r['readings']} through the stages, {r['priors']} changes of what was asked",
-           f"records     {r['records']['POSTURE']} POSTURE, {r['records']['BATTERY']} BATTERY: {n - len(r['unlike'])} alike, "
-           f"{len(r['unlike'])} not"]
+           f"records     {', '.join(f'{r["records"][k]} {k}' for k in ('POSTURE', 'BATTERY', 'MOTION', 'BLOCKS'))}: "
+           f"{n - len(r['unlike'])} alike, {len(r['unlike'])} not"]
+    if r["moved"]:
+        out.append(f"pictures    {r['moved']} against the one before: {r['doubts']['used']} motions to be used; not: "
+                   + (", ".join(f"{k} {v}" for k, v in r["doubts"].most_common() if k != "used") or "none"))
+    if r.get("missing"):
+        out.append(f"pictures    not run: {r['missing']}")
     if not r["priors"]:
         out.append("no PRIOR    the posture asked is that of the POSTURE records; the head's tilt is not known")
     for u in r["unlike"][:most]:
@@ -109,7 +136,12 @@ def report_text(r: dict[str, Any], most: int = 20) -> str:
 def main(args: argparse.Namespace) -> int:
     try:
         numbers = {k: float(v) for k, _, v in (s.partition("=") for s in args.set)}
-        r = report(flight.read_file(args.file)[1], numbers)
+        data, missing = flight.read_file(args.file)[1], ""
+        try:
+            data = pictures.rebuild(data, pictures.Store())
+        except pictures.Missing as e:
+            missing = str(e)
+        r = {**report(data, numbers), "missing": missing}
     except (OSError, ValueError) as e:
         print(f"stages: {e}", file=sys.stderr)
         return 1

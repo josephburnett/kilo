@@ -84,7 +84,7 @@ def lib() -> C.CDLL:
             "kc_paw_wash": [p, f, i, i, p, p], "kc_pee": [p, f, i, i, p, p], "kc_stretch": [p, f, f, i, p, p],
             "kc_posture": [p, p, i, f, p, p], "kc_pop": [p, i, f, f, f, p, p], "kc_rear": [p, f, f, i, p, p],
             "kc_replay_new": [p, p, i, p], "kc_replay_free": [p], "kc_replay_feed": [p, i, C.c_uint64, C.c_char_p, i, p],
-            "kc_replay_finish": [p, p],
+            "kc_replay_finish": [p, p], "kc_replay_moved": [p, C.c_char_p, C.c_char_p],
             "kc_skill": [p, p, i, p, p], "kc_predict": [p, p, p, i, p], "kc_rest": [p, i, p, p, p], "kc_follow": [p, i, p, p, p, f, p],
             "kcd_ik": [p, i, d, d, p], "kcd_fk": [p, d, d, p], "kcd_reach": [p, i, d, p],
             "kcd_leg_lengths": [p, p, d, d, d, p], "kcd_fit_attitude": [p, p, p, i, d, d, d, p],

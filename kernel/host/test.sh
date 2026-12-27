@@ -303,7 +303,7 @@ section_laptop_status() {
 }
 
 section_laptop_camera() {
-    # Kilo's camera: kilo-mind-host --camera sends a generated test pattern (pattern_camera.h). The pictures go to a
+    # Kilo's camera: kilo-mind-host --camera sends a generated test pattern (made_pictures.h). The pictures go to a
     # throwaway folder outside the repository.
     serve_mind --camera
     CAMDIR="$(mktemp -d)"
