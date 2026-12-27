@@ -523,7 +523,7 @@ Where the code is not yet one path, one model and one stream.
       come and while one is sent, and the frames a second the network
       carries. It runs all the time, in light sleep too.
     - Why: the pack is small, and a late pass is a late pose.
-    - To close: the once-a-minute camera line and the loop's record from a
+    - To close: `CAMERA_COUNTERS` and the loop's record from a
       boot with it and one without; then decide when it runs.
 
 53. **The camera's picture is as the sensor makes it.**
@@ -890,11 +890,12 @@ Where the code is not yet one path, one model and one stream.
       are recorded, and the percepts (picked up, tapped, petted, startled)
       can be run over a recording with where his head was held. When the mind
       tells them to look away because he is about to move himself
-      (`notify_self_motion`) is in no record, nor are the events they gave.
+      (`notify_self_motion`) is in no record, nor are the events they gave
+      (item 180).
     - Why: over a recording a move of his own may read as a touch he did not
       feel, and what he did feel can only be guessed.
-    - To close: each event a record, with the standing down; compared by
-      `kilo.logs stages` as the others are.
+    - To close: the standing down recorded with item 180's events, and both
+      compared by `kilo.logs stages` as the others are.
 
 144. **Parts of the mind and the board run without a budget or a time.**
     - Gap: eight stages run in the mechanism (`kernel/mind/stream/`); eight
@@ -1144,8 +1145,7 @@ Where the code is not yet one path, one model and one stream.
       them and the tests that guard them still compare wording (each marked
       with this number): what he perceives (tilted, level, picked up,
       startled), why nothing is saved to the card, that the flash's result
-      could not be written to the card, the camera driver's counters over
-      time, why the self-measurement ended early (`MEASURE_END` `ABORTED`) or
+      could not be written to the card, why the self-measurement ended early (`MEASURE_END` `ABORTED`) or
       was refused (`KEY` `OTHER`: on USB power, not level), and why a body
       image was refused (`FLASH` `REFUSED`). Reasons given to a caller as a
       sentence: a bad `body.json`, a rear-up with no stand, a play the body
@@ -1155,8 +1155,7 @@ Where the code is not yet one path, one model and one stream.
       behaviour behind an unchanged sentence goes unseen.
     - To close: a `PERCEPT` record (which, begun or over); the card's state
       and its reason as a record on change; a reason code in `FLASH`,
-      `MEASURE_END` and the refused `KEY` of C5 (there is one for USB power);
-      the camera's counters in the once-a-second record; then the marked
+      `MEASURE_END` and the refused `KEY` of C5 (there is one for USB power); then the marked
       assertions read them.
 
 181. **B1 refused while he stands is recorded as a walk that could not start.**

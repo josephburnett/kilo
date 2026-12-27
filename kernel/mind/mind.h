@@ -506,17 +506,17 @@ class Mind final : public LinkListener,
   // The battery (Kilo::now.battery): the stage battery_now on every TELEMETRY, on what the board says of its
   // supply besides, and every kBatteryEveryUs without either; a change is the log's line for tired and a record.
   void judge_battery(uint32_t seq);
-  // The camera (Kilo::now.camera), kCameraEveryUs apart: a change in the log and as the CAMERA record, and its
-  // counters in the log once a minute, with the loop's longest pass since the line before.
+  // The camera (Kilo::now.camera), kCameraEveryUs apart: a change in the log and as the CAMERA record, and what
+  // its receiver counted as CAMERA_COUNTERS: with the first frame, once a minute, and when a frame was spoiled.
   static constexpr uint64_t kCameraEveryUs = 100000;
-  static constexpr uint64_t kCameraLineUs = 60000000;
+  static constexpr uint64_t kCameraCountersUs = 60000000;
   void camera_step(uint64_t now);
   void sight_step();
   camera::Camera* camera_ = nullptr;
   vision::Worker* vision_ = nullptr;
   bool vision_own_core_ = false;
-  uint64_t camera_next_us_ = 0, camera_line_us_ = 0;
-  uint64_t camera_pass_us_ = 0;  // the longest pass since the last line
+  uint64_t camera_next_us_ = 0, camera_counted_us_ = 0;
+  uint32_t camera_spoiled_ = 0;  // frames dropped, short or with errors, as recorded last
   // Signs of a failing supply (docs/how-it-works.md, the battery), each a warning with the pack's voltage and
   // what played: the Pi's own under-voltage flag (asked once a second), the board restarting while the Pi
   // ran (on_reboot), and the board up much longer than this mind at the first STATS (the Pi restarted while

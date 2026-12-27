@@ -434,28 +434,11 @@ struct CameraRig : MindRig {
   // The CAMERA records so far.
   std::vector<kilo_now_camera_t> records() {
     std::vector<kilo_now_camera_t> out;
-    const record::FlightStore& f = mind.recorder().flight();
-    for (uint32_t s = f.first_seq(); s < f.next_seq(); s++) {
-      const uint8_t* b = f.block(s);
-      for (uint32_t at = sizeof(kilo_record_block_header_t); at + sizeof(kilo_walk_record_header_t) <= f.used(s);) {
-        kilo_walk_record_header_t h;
-        std::memcpy(&h, b + at, sizeof h);
-        at += (uint32_t)sizeof h;
-        if (h.kind == KILO_WALK_RECORD_CAMERA) {
-          CHECK(h.len == sizeof(kilo_now_camera_t));
-          kilo_now_camera_t n;
-          std::memcpy(&n, b + at, sizeof n);
-          out.push_back(n);
-        }
-        at += h.len;
-      }
-    }
+    for (const auto& r : all<kilo_now_camera_t>(MindRig::records(), KILO_WALK_RECORD_CAMERA)) out.push_back(r.v);
     return out;
   }
-  int lines(const char* part) {
-    int n = 0;
-    for (const auto& l : log.lines) n += l.find(part) != std::string::npos;
-    return n;
+  std::vector<Found<kilo_rec_camera_counters_t>> counters() {
+    return all<kilo_rec_camera_counters_t>(MindRig::records(), KILO_WALK_RECORD_CAMERA_COUNTERS);
   }
 };
 
@@ -474,10 +457,16 @@ void test_mind() {
   r.run_ms(500);
   rec = r.records();
   CHECK(rec.size() == 4 && rec[2].error == KILO_CAMERA_ERROR_NO_FRAMES && rec[3].state == KILO_CAMERA_STATE_CAPTURING);
+  size_t n = r.counters().size();
+  CHECKF(n == 1 && r.counters()[0].v.frames > 0, "with the first frame: %zu", n);
   r.run_ms(60000);
-  // (the driver's counters over time are said in the log only: worklist 180)
-  CHECKF(r.lines("the loop's longest pass this minute") >= 1, "the counters once a minute");
-  CHECKF(r.lines("pass this minute") < 3 && r.records().size() == 4, "and no more than that");
+  const auto cs = r.counters();
+  CHECKF(cs.size() == 2 && cs[1].v.seq > cs[0].v.seq + 800 && cs[1].v.short_frames == 0, "once a minute: %zu", cs.size());
+  r.cam.broken = 3;
+  r.run_ms(1000);
+  n = r.counters().size();
+  CHECKF(n == 3 && r.counters()[2].v.short_frames == 3, "a spoiled frame at once, and once: %zu", n);
+  CHECK(r.records().size() == 4);
 }
 
 void test_mind_without() {

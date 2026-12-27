@@ -9,13 +9,16 @@ exposed. What each costs is printed: bytes a second in the recording, on the lin
 import sys
 from pathlib import Path
 
-from kilo.logs import card, events, flight, stages
+from kilo.logs import card, events, stages
 from kilo.logs.pictures import exposure
-from kilo.protocol import kilo_protocol as P
+from recorded import P, Run
 
 K, LONG = P.WalkRecord, P.WalkRecordLongHeader.SIZE
 data = Path(sys.argv[1]).read_bytes()
-s = flight.parse_blocks(data)
+r = Run(sys.argv[1])
+r.link_is_clean()
+r.some("WALK_END", ok=1, streamed=1)
+s = r.s
 
 raw = [(f.t_us, f.msg) for f in s.frames if f.direction == "rx" and isinstance(f.msg, P.ImuRaw)]
 tel = [(f.t_us, f.msg) for f in s.frames if f.direction == "rx" and isinstance(f.msg, P.Telemetry)]
@@ -39,6 +42,9 @@ assert stages.report(data, {"loops.still.held_dps": 0.0})["unlike"], "other numb
 x = exposure(s)
 assert x and x["changes"] >= 3 and x["unanswered"] == 0 and x["shutter_ms"][0] < x["shutter_ms"][1], x
 assert [e.seq for e in events.exposures(s)] == sorted({e.seq for e in events.exposures(s)})
+
+counted = r.some("CAMERA_COUNTERS", short_frames=0, rx_errors=0)
+assert len(counted) == 1 and counted[0]["frames"] > 0, counted
 
 span = (raw[-1][0] - raw[0][0]) / 1e6
 print(f"over {span:.1f} s:")

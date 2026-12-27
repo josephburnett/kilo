@@ -59,13 +59,13 @@ prints them all, with what reads each. Of what he senses:
 | gyro and accelerometer | `IMU_RAW`: every sample the board takes, 50 a second, with the board's tick | the attitude and the rates (`TELEMETRY`), how still he is (`STILL`) |
 | distance sensor | `TELEMETRY` `dist_mm`, 25 or 50 a second (a new reading: `DIST_FRESH`) | how far off what is ahead is, and its zone (`RANGE`); whether it comes at him (`APPROACH`) |
 | battery | `BATTERY_RAW`, 10 a second | `TELEMETRY` `batt_mv`, `BATTERY` |
-| camera | `FRAME` each picture's time, `RAW` one whole picture in 5 s, `EXPOSURE` the shutter time and gain the sensor chose | `REDUCED`, `MOTION`, `BLOCKS` |
+| camera | `FRAME` each picture's time, `RAW` one whole picture in 5 s, `EXPOSURE` the shutter time and gain the sensor chose, `CAMERA_COUNTERS` the frames whole and spoiled | `REDUCED`, `MOTION`, `BLOCKS` |
 
 `STILL`, `RANGE`, `APPROACH` and `EXPOSURE` are written with the first reading
 and then when they change: the last one before a moment holds then.
 
-Older boots have less, and no tool fills it in. `STILL`, `RANGE` and
-`EXPOSURE` begin with recording format 19 (`host.walk_format`, which each
+Older boots have less, and no tool fills it in. `STILL`, `RANGE`,
+`EXPOSURE` and `CAMERA_COUNTERS` begin with recording format 19 (`host.walk_format`, which each
 block's `START` says). Before it `kilo.logs stages` still works out stillness
 and range from the readings but has none of his own to compare, and
 `kilo.logs pictures` says the exposure was not recorded. `IMU_RAW` is once a

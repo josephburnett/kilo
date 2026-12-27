@@ -327,7 +327,6 @@ void Mind::lap(const char* what) { watch_.part(what, clock_.now_us()); }
 // In a quiet pass (the card saver's: nothing streams or moves) only one longer than the saver's own limit.
 void Mind::pass_end() {
   uint64_t now = clock_.now_us();
-  if (now - watch_.start_us() > camera_pass_us_) camera_pass_us_ = now - watch_.start_us();
   const BodyState& b = link_.state();
   if (!watch_.end(now, b.has_hello && b.alive(now, kBodyLostUs), card_safe_)) return;
   if (card_safe_)
@@ -371,18 +370,13 @@ void Mind::camera_step(uint64_t now) {
     recorder_.camera(n);  // (absent, or not started: the platform's start said why in the log)
   }
   if (cam.now().state != KILO_CAMERA_STATE_CAPTURING) return;
-  if (camera_line_us_ == 0) {  // the longest pass is counted from the first frame on
-    camera_line_us_ = now + kCameraLineUs;
-    camera_pass_us_ = 0;
-  }
-  if (now < camera_line_us_) return;
-  camera_line_us_ = now + kCameraLineUs;
-  logf(log_, LogLevel::Debug,
-       "camera: seq %u, %u whole, %u dropped, %u short, %u with errors; interrupt max %u us, hold max %u us; the "
-       "loop's longest pass this minute %u us",
-       (unsigned)c.seq, (unsigned)c.frames, (unsigned)c.dropped, (unsigned)c.short_frames, (unsigned)c.rx_errors,
-       (unsigned)c.isr_max_us, (unsigned)c.hold_max_us, (unsigned)camera_pass_us_);
-  camera_pass_us_ = 0;
+  const uint32_t spoiled = c.dropped + c.short_frames + c.rx_errors;
+  if (now < camera_counted_us_ && spoiled == camera_spoiled_) return;
+  camera_counted_us_ = now + kCameraCountersUs;
+  camera_spoiled_ = spoiled;
+  const kilo_rec_camera_counters_t r = {c.seq,       c.frames,     c.dropped,    c.short_frames, c.short_at,
+                                        c.rx_errors, c.rx_status, c.interrupts, c.isr_max_us,   c.hold_max_us};
+  recorder_.typed(KILO_WALK_RECORD_CAMERA_COUNTERS, &r, sizeof r);
 }
 
 // ---- low battery ----------------------------------------------------------------------------

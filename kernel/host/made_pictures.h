@@ -145,6 +145,7 @@ class MadeCamera final : public kilo::camera::Camera {
     return kilo::camera::Exposure{(200 + 100 * (k % 5)) * 16, (uint16_t)(16 + 8 * (k % 3)), 31749};
   };
 
+  uint32_t broken = 0;  // short frames its receiver says it had
   bool silent = false;  // a test's: it started, but sends nothing from now on
   uint32_t held = 0;    // frames held now
 
@@ -152,6 +153,7 @@ class MadeCamera final : public kilo::camera::Camera {
   void counters(kilo::camera::Counters* out) override {
     *out = kilo::camera::Counters();
     out->started_us = start_us_;
+    out->short_frames = broken;
     out->seq = out->frames = seq();
     out->t_us = out->seq != 0 ? end_us(out->seq) : 0;
     out->first_us = out->seq != 0 ? end_us(1) : 0;

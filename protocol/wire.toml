@@ -811,7 +811,7 @@ flash_baud = 115200            # optiboot's UART rate (the link's is link.baud)
 update_max_image = 4194304     # B: the largest mind kernel UPDATE_BEGIN.image_size may give (the Circle kernel's buffer, 4 MB)
 update_chunk_max = 200         # UPDATE_DATA data bytes per frame (as FLASH_DATA)
 update_marker = "KILO-MIND-KERNEL-1"  # must be in an image UPDATE_COMMIT installs unless FORCE: the mind kernel embeds it (kernel/src/kernel.cpp), no other file does
-walk_format = 18               # WALK_DATA's bytes: flight-recorder blocks (record_block_header + records); 3: the typed records (walk_record PLAY_BEGIN..) beside the text ones; 4: REQUEST; 5: the battery's (BATTERY); 6: the posture's and the activity's (POSTURE in place of STATE, ACTIVITY); 7: the wish (WANT), a key's REPLACED, a stop's REPLACED; 8: the camera's (CAMERA); 9: the camera's frames and pictures, the stages' timing, what was shed (FRAME .. RAW, long records); 10: the watch's streams (EXPECTED, RESIDUAL, JUDGED in place of WATCH; VERDICT in place of PLAY_VERDICT), the loop's stages' times (TIMES); 11: what the state estimate was told (PRIOR), the picture's own motion (MOTION, BLOCKS); 12: what the watch was given (PATH, WAY, the hold in EXPECTED), its fitted growth in RESIDUAL; 13: nothing decided is said in words only (START, TRICK_CHOICE .. FLASH; no MARK is written); 14: a REQUEST for the end of what had the body (RELEASE) and for the self-measurement, a walk's id, the holders FROZEN and MAINTENANCE; 15: a rise that did not come (NOT_UP in JUDGED); 16: what the recorded plays say of a move (VERDICT limit); 17: whether something comes at him, or his own motion hides it (APPROACH); 18: whose body it is (START body), a get-up of his own refused because nobody has moved him yet (LEFT_LYING); 19: how still he is and how far off what is ahead of him is (STILL, RANGE), and how the camera exposes (EXPOSURE); bump on any change
+walk_format = 18               # WALK_DATA's bytes: flight-recorder blocks (record_block_header + records); 3: the typed records (walk_record PLAY_BEGIN..) beside the text ones; 4: REQUEST; 5: the battery's (BATTERY); 6: the posture's and the activity's (POSTURE in place of STATE, ACTIVITY); 7: the wish (WANT), a key's REPLACED, a stop's REPLACED; 8: the camera's (CAMERA); 9: the camera's frames and pictures, the stages' timing, what was shed (FRAME .. RAW, long records); 10: the watch's streams (EXPECTED, RESIDUAL, JUDGED in place of WATCH; VERDICT in place of PLAY_VERDICT), the loop's stages' times (TIMES); 11: what the state estimate was told (PRIOR), the picture's own motion (MOTION, BLOCKS); 12: what the watch was given (PATH, WAY, the hold in EXPECTED), its fitted growth in RESIDUAL; 13: nothing decided is said in words only (START, TRICK_CHOICE .. FLASH; no MARK is written); 14: a REQUEST for the end of what had the body (RELEASE) and for the self-measurement, a walk's id, the holders FROZEN and MAINTENANCE; 15: a rise that did not come (NOT_UP in JUDGED); 16: what the recorded plays say of a move (VERDICT limit); 17: whether something comes at him, or his own motion hides it (APPROACH); 18: whose body it is (START body), a get-up of his own refused because nobody has moved him yet (LEFT_LYING); 19: how still he is and how far off what is ahead of him is (STILL, RANGE), how the camera exposes and what its receiver counts (EXPOSURE, CAMERA_COUNTERS); bump on any change
 walk_text_max = 120            # WALK_INFO text bytes
 walk_chunk_max = 200           # WALK_DATA data bytes per frame
 camera_chunk_max = 230         # CAMERA_DATA data bytes per frame: whole groups of 4 pixels (5 bytes) of GBRG10P
@@ -1013,6 +1013,7 @@ BLOCKS = 66                    # rec_blocks: what each block of a pair of pictur
 STILL = 67                     # rec_still: by which bounds he is still changed
 RANGE = 68                     # rec_range: how far off what is ahead of him is, or its zones, changed
 EXPOSURE = 69                  # rec_exposure: how the camera's sensor exposes changed
+CAMERA_COUNTERS = 70           # rec_camera_counters: what the camera's receiver has counted since the start
 
 [enums.trick_choice]           # rec_trick_choice.event
 DRAWN = 0                      # the next to play
@@ -2463,6 +2464,22 @@ fields = [
   { name = "fps", type = "u8", note = "frames a second the sensor is set to" },
   { name = "width", type = "u16", unit = "px" },
   { name = "height", type = "u16", unit = "px" },
+]
+
+[structs.rec_camera_counters]  # 40 B: CAMERA_COUNTERS, all since the start: with the first frame, once a minute, and when a frame was spoiled
+record = "CAMERA_COUNTERS"
+texts = []
+fields = [
+  { name = "seq", type = "u32", note = "the newest whole frame (rec_frame.seq)" },
+  { name = "frames", type = "u32", note = "whole ones" },
+  { name = "dropped", type = "u32", note = "frames no buffer was free for" },
+  { name = "short_frames", type = "u32", note = "frames that ended before all of them had arrived" },
+  { name = "short_at", type = "u32", unit = "B", note = "how much of the last one had" },
+  { name = "rx_errors", type = "u32", note = "interrupts with an error of the receiver's" },
+  { name = "rx_status", type = "u32", note = "every status bit it has shown" },
+  { name = "interrupts", type = "u32" },
+  { name = "isr_max_us", type = "u32", unit = "us", note = "the longest interrupt" },
+  { name = "hold_max_us", type = "u32", unit = "us", note = "the longest a reader took to get a frame" },
 ]
 
 [structs.rec_pi_power]         # 13 B: PI_POWER

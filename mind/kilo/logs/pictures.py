@@ -79,6 +79,12 @@ def exposure(s: flight.Stream) -> dict[str, Any] | None:
             "took_worst_us": max(e.took_us for e in es)}
 
 
+def receiver(s: flight.Stream) -> dict[str, Any] | None:
+    """What the camera's receiver had counted by the last of CAMERA_COUNTERS (since the boot began). None: not recorded."""
+    cs = s.records("CAMERA_COUNTERS")
+    return {k: v for k, v in cs[-1].items() if k != "t_us"} if cs else None
+
+
 def report(s: flight.Stream, against: flight.Stream | None = None) -> dict[str, Any]:
     fr = events.frames(s)
     missed = fr[-1][1] - fr[0][1] + 1 - len(fr) if fr else 0
@@ -94,7 +100,7 @@ def report(s: flight.Stream, against: flight.Stream | None = None) -> dict[str, 
         ps = events.pictures(s, kind)
         pics[name] = {"pictures": len(ps), "whole": sum(p.whole for p in ps), "bytes": sum(p.bytes for p in ps)}
     return {"frames": len(fr), "missed": missed, "between_ms": round(mean(gaps) / 1000, 2) if gaps else None,
-            "stages": stages(s), "motion": motion(s), "exposure": exposure(s), "pictures": pics,
+            "stages": stages(s), "motion": motion(s), "exposure": exposure(s), "receiver": receiver(s), "pictures": pics,
             "shed": {k: {"count": n, "why": why.get(k, [])} for k, n in shed.items()},
             "loop_with": loop(s, True), "loop_without": loop(against) if against is not None else loop(s, False)}
 
@@ -111,6 +117,9 @@ def report_text(r: dict[str, Any], against: str = "") -> str:
     if (m := r["motion"])["pairs"]:
         out.append(f"motion      {m['pairs']} pictures against the one before: {m['used']} to be used; not: "
                    + (", ".join(f"{k} {v}" for k, v in m["doubts"].items()) or "none"))
+    if (c := r["receiver"]) is not None:
+        out.append(f"receiver    {c['frames']} whole frames since the boot, {c['dropped']} dropped, {c['short_frames']} short, "
+                   f"{c['rx_errors']} errors; the longest interrupt {c['isr_max_us']} us")
     if (e := r["exposure"]) is None:
         out.append("exposure    not recorded")
     else:
