@@ -43,7 +43,7 @@ from kilo.protocol import kilo_spec
 REPO = Path(__file__).resolve().parents[3]
 OWN_TOL = 0.1          # deg/s: an own turn this close to the mean over boots is the mean
 MIN_BOOTS = 2          # an own turn is written only from this many boots or more
-CACHE_VERSION = 4
+CACHE_VERSION = 5
 CACHE_DIR = Path.home() / ".cache" / "kilo" / "refresh"
 HINT = "run python -m kilo.logs refresh"
 
@@ -246,8 +246,10 @@ def _limit_lines(old: str, new: str) -> list[str]:
         x, y = ({(r["move"], r["group"], tuple(r["past_s"])): r["plays"] for r in t[table]} for t in (a, b))
         out += [f"limits: {k[0]}, {k[1].lower().replace('_', ' ')} {table[5:]}: {x.get(k, 0)} -> {y.get(k, 0)} plays"
                 for k in {**x, **y} if x.get(k) != y.get(k)]
-    out += [f"limits: balance of {k}: {a['balance'].get(k)} -> {b['balance'].get(k)}"
-            for k in {**a["balance"], **b["balance"]} if a["balance"].get(k) != b["balance"].get(k)]
+    x, y = ({(r["move"], r["body"], r["design"]): r for r in t["plays"]} for t in (a, b))
+    count = lambda r: "none" if r is None else f"held {r['held']}, off {r['off']}, fell {r['fell']}"  # noqa: E731
+    out += [f"limits: {k[0]} on body {k[1]}, design {k[2]}: {count(x.get(k))} -> {count(y.get(k))}"
+            for k in {**x, **y} if x.get(k) != y.get(k)]
     return out
 
 

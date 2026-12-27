@@ -1,3 +1,4 @@
+#include "falls.h"
 #include "recording.h"
 #include <math.h>
 #include <stdio.h>
@@ -5,6 +6,7 @@
 #include <string.h>
 #include <algorithm>
 #include <map>
+#include <memory>
 #include "camera/camera.h"
 #include "record/old_text.h"
 #include "record/pictures.h"
@@ -70,6 +72,7 @@ void kr_say(const void* h, kr_says_t* o) {
   o->bare = r.bare();
   o->start_us = -1;
   for (const auto& s : r.of<kilo_rec_start_t>(KILO_WALK_RECORD_START)) o->start_us = (int64_t)((uint64_t)s.v.clock_hi << 32 | s.v.clock_lo);
+  o->body = r.body();
   o->restart_asked = !r.of<kilo_rec_restart_t>(KILO_WALK_RECORD_RESTART).empty();
 }
 
@@ -182,8 +185,10 @@ int kr_maintenance(const void* h, int64_t lo, int64_t hi, kr_run* o, int cap) { 
 
 int kr_plays(const void* h, int64_t lo, int64_t hi, kr_play* o, int cap) {
   int n = 0;
+  std::unique_ptr<Falls> falls;
   for (const Play& p : plays(rec(h), lo, hi)) {
     if (n++ >= cap) continue;
+    if (falls == nullptr) falls = std::make_unique<Falls>(rec(h));
     kr_play& x = o[n - 1];
     x = {};
     say(x.trick, p.trick);
@@ -191,6 +196,8 @@ int kr_plays(const void* h, int64_t lo, int64_t hi, kr_play* o, int cap) {
     x.made = p.made;
     x.begin_us = p.begin_us, x.play_us = p.play_us, x.end_us = p.end_us;
     x.stop_us = p.stop_us, x.watch_stop_us = p.watch_stop_us;
+    x.fell_us = p.play_us == kNoTime ? kNoTime : falls->in(p.play_us, p.end_us);
+    if (x.fell_us == kNoTime && p.reason == "FELL") x.fell_us = p.end_us;  // (the mind's word, the board's not here)
     x.base_tick = p.base_tick;
     say(x.reason, p.reason);
     say(x.why, p.why);

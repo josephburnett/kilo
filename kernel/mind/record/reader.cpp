@@ -205,10 +205,22 @@ void Recording::read_body(uint32_t start, uint32_t n, int64_t t0) {
       }
     } else if (r.kind >= KILO_WALK_RECORD_PLAY_BEGIN) {
       typed_ = true;
-      if (r.kind == KILO_WALK_RECORD_START) format_ = as<kilo_rec_start_t>(it).walk_format;
+      if (r.kind == KILO_WALK_RECORD_START) {
+        const auto s = as<kilo_rec_start_t>(it);
+        format_ = s.walk_format, body_ = s.body;
+      }
     }
     items_.push_back(it);
   }
+}
+
+uint16_t Recording::body() const {
+  static constexpr uint16_t kBodies[][2] = KILO_BODIES_INIT;  // {id, first boot (0: not known)}
+  uint16_t body = body_;
+  for (const Block& b : blocks_)
+    for (const auto& k : kBodies)
+      if (b.read() && k[1] != 0 && b.boot >= k[1] && k[0] > body) body = k[0];
+  return body;
 }
 
 void Recording::make(int64_t t_us, uint8_t kind, const void* rec, uint32_t size,

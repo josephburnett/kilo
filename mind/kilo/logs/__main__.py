@@ -130,6 +130,9 @@ def build_parser() -> argparse.ArgumentParser:
     le.add_argument("--only", default=None, metavar="LIST",
                     help="these tables: strength,margin,charge,corrections,poses,rock,walks")
     le.add_argument("--json", action="store_true")
+    lm = sub.add_parser("limits", help="each move: what it asks of him, whether he may play it by what his recordings show "
+                                       "(plays, probe, refused), and its plays on this body and before (kilo.logs.limits)")
+    lm.add_argument("--json", action="store_true")
     wk = sub.add_parser("walks", help="every walk against the model's travel: turning, the own turn, ground travel "
                                       "against a wall, the swing per step, and the fits (kilo.logs.walks)")
     wk.add_argument("files", nargs="*", metavar="FILE|DIR", help=".krec recordings or folders (default: data/)")
@@ -297,6 +300,10 @@ def main(argv: list[str] | None = None) -> int:
         from kilo.logs import learn
 
         return learn.main(args)
+    if args.cmd == "limits":
+        from kilo.logs import limits
+
+        return limits.main(args)
     if args.cmd == "walks":
         from kilo.logs import walks
 

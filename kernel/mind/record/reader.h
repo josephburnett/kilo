@@ -116,6 +116,9 @@ class Recording {
   uint32_t garbage() const { return garbage_; }  // bytes between blocks
   bool typed() const { return typed_; }          // it holds typed records of its own
   uint32_t format() const { return format_; }    // host.walk_format, as its blocks' START says it; 0: older than START
+  // Whose recording it is ([[bodies]]): the body its START says the build was for, or a later one its boot is dated to
+  // (first_boot: a recording from before START, or a build that did not know of the change yet). 0: no boot in it.
+  uint16_t body() const;
   bool facts() const { return format_ >= 13; }   // everything the mind did is a record: no words are read
   bool bare() const { return bare_; }            // host.walk_format 1
 
@@ -163,6 +166,7 @@ class Recording {
   uint32_t bad_records_ = 0, garbage_ = 0;
   bool typed_ = false, bare_ = false;
   uint32_t format_ = 0;
+  uint16_t body_ = 0;  // START's
 };
 
 // ---- the layouts -------------------------------------------------------------------------------------------

@@ -34,9 +34,10 @@
 #include "proto/kilo_names.h"
 #include "asked.h"
 #include "engine/solve.h"
+#include "falls.h"
 #include "recording.h"
 #include "remote/keys.h"
-#include "replay.h"
+#include "state/kilo.h"
 #include "util/pass_watch.h"
 #include "watch/records.h"
 #include "watch/stages.h"
@@ -48,7 +49,6 @@ namespace {
 
 constexpr int64_t kStartUs = KILO_LOOP_CARD_START_MS * 1000ll;
 constexpr int64_t kSameUs = KILO_LOOP_CARD_TOLD_MS * 1000ll;
-constexpr int64_t kAfterUs = KILO_LOOP_CARD_AFTER_MS * 1000ll;
 constexpr double kA16 = 1 / 16.0;
 
 struct Card {
@@ -83,7 +83,7 @@ struct Walk {
 
 class Maker {
  public:
-  Maker(const Recording& r, int64_t t0) : r_(r) {
+  Maker(const Recording& r, int64_t t0) : r_(r), falls_(r) {
     goals_ = r.of<kilo_rec_walk_goal_t>(KILO_WALK_RECORD_WALK_GOAL);
     ends_ = r.of<kilo_rec_walk_end_t>(KILO_WALK_RECORD_WALK_END);
     tel_ = r.of<kilo_telemetry_t>(KILO_WALK_RECORD_RX, KILO_MSG_TELEMETRY);
@@ -190,43 +190,11 @@ class Maker {
   }
 
   // ---- the falls --------------------------------------------------------------------------------------
-  struct Moment {
-    int64_t t_us;
-    intent::State state;
-    bool down;
-    bool upright() const { return !down && intent::upright(state); }
-  };
-
-  // The mind's own account of him: POSTURE, else STATE; else the state estimate, run over the recording.
-  std::vector<Moment> moments() const {
-    std::vector<Moment> out;
-    for (const auto& p : r_.of<kilo_now_posture_t>(KILO_WALK_RECORD_POSTURE))
-      out.push_back({p.t_us, (intent::State)p.v.state, p.v.down != 0});
-    if (out.empty())
-      for (const auto& s : r_.of<kilo_rec_state_t>(KILO_WALK_RECORD_STATE))
-        out.push_back({s.t_us, (intent::State)s.v.state, intent::fallen((intent::State)s.v.state)});
-    if (!out.empty()) return out;
-    auto over = std::make_unique<Replay>();
-    const auto ran = [&]() {
-      const state::Sensed& s = over->sensed();
-      const Moment now = {(int64_t)over->reading().at_us, s.is(), s.down()};
-      if (out.empty() || out.back().state != now.state || out.back().down != now.down) out.push_back(now);
-    };
-    for (const Item& i : r_.items()) {
-      const bool frame = i.kind == KILO_WALK_RECORD_RX || i.kind == KILO_WALK_RECORD_TX;
-      if (i.kind != KILO_WALK_RECORD_PRIOR && !frame) continue;
-      if (frame && (i.flags != 0 || i.t_us < 0)) continue;  // (a frame's type and number are before its payload)
-      if (over->feed(i.kind, (uint64_t)i.t_us, r_.payload(i) - (frame ? 2 : 0), i.len + (frame ? 2 : 0))) ran();
-    }
-    if (over->finish()) ran();
-    return out;
-  }
-
   void what_he_did(int64_t t, kr_fall* f) const {
     f->move_us = f->stop_us = kNoTime;
     f->frame = -1;
     for (const Play& p : plays_) {
-      if (p.play_us > t || (p.end_us != kNoTime && t > p.end_us + kAfterUs) || p.get_up) continue;
+      if (p.play_us > t || t > falls_.until(p.play_us, p.end_us) || p.get_up) continue;
       say(f->move, p.trick);
       f->move_us = at(p.play_us);
       f->stop_us = at(p.watch_stop_us);
@@ -234,14 +202,14 @@ class Maker {
         if (w.t_us >= p.play_us && w.t_us <= t) f->frame = w.frame;
     }
     for (const Walk& w : walks_)
-      if (w.run.begin_us <= t && (w.run.end_us == kNoTime || t <= w.run.end_us + kAfterUs)) {
+      if (w.run.begin_us <= t && t <= falls_.until(w.run.begin_us, w.run.end_us)) {
         say(f->move, w.name);
         f->move_us = at(w.run.begin_us);
       }
   }
 
   void falls() {
-    const std::vector<Moment> ms = moments();
+    const std::vector<Moment>& ms = falls_.moments();
     c_.head.states = (int32_t)ms.size();
     struct Begin {
       int64_t t;
@@ -769,6 +737,7 @@ class Maker {
   }
 
   const Recording& r_;
+  const Falls falls_;
   Card c_;
   uint8_t last_cause_ = 0xFF;
   std::vector<At<kilo_telemetry_t>> tel_;

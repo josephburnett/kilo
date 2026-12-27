@@ -76,6 +76,7 @@ class PlayEvent:
     stop_us: int | None = None    # stopped (the watch, or a stop asked): from here the keys are the way down
     #                               (its PLAY_STOP)
     watch_stop_us: int | None = None  # the watch stopped it, here (its PLAY_STOP, or its "stopping" line)
+    fell_us: int | None = None    # he fell in it, here (kernel/host/core/falls.h says whose a fall is)
     stop_cause: str | None = None  # WATCH, ASKED, REPLACED (a newer key's move: host.walk_format 7)
     stop_why: str = ""
     landing: tuple[int, int] | None = None  # the frame playing when it stopped, the frame the landing went on from
@@ -119,7 +120,7 @@ def plays(s: flight.Stream) -> list[PlayEvent]:
         p["trick"], p["run"], p["begin_us"], known(p["play_us"]), there(p["base_tick"]), known(p["end_us"]), p["reason"],
         p["why"], there(p["speed"]), bool(p["mirror"]), there(p["design"]), _name(P.PlayBy, p["by"]).lower(),
         there(p["battery_mv"]), p["mode"] or None, there(p["end_battery_mv"]), there(p["elapsed_ms"]),
-        there(p["expected_ticks"]), known(p["stop_us"]), known(p["watch_stop_us"]),
+        there(p["expected_ticks"]), known(p["stop_us"]), known(p["watch_stop_us"]), known(p["fell_us"]),
         P.StopCause(p["stop_cause"]).name if p["stop_cause"] >= 0 else None, p["stop_why"],
         (p["land_from"], p["land_to"]) if p["landing"] else None, _verdict(p), p["reached"], p["load_frame"])
         for p in s.rec.plays(s._lo, s._hi)]

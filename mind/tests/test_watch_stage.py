@@ -52,14 +52,11 @@ def boots():
 
 @pytest.fixture(scope="module")
 def replayed():
-    """(boot, play, when he fell in it or in the 2 s after, the watch's first stop) of every play, us on the clock."""
+    """(boot, play, when he fell in it (kernel/host/core/falls.h), the watch's first stop) of every play, us on the clock."""
     out = []
     for boot, s, ps in boots():
-        falls = [f.t_us for f in s.frames
-                 if f.direction == "rx" and isinstance(f.msg, P.Event) and f.msg.code == P.EventCode.FELL]
         for p in ps:
-            fell = next((t for t in falls if p.t_us < t < (p.end_us or p.t_us) + 2_000_000), None)
-            out.append((boot, p, fell, S.first_stop(p.asked().run())))
+            out.append((boot, p, p.event.fell_us, S.first_stop(p.asked().run())))
     return out
 
 

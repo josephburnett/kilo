@@ -903,7 +903,7 @@ flash_baud = 115200            # optiboot's UART rate (the link's is link.baud)
 update_max_image = 4194304     # B: the largest mind kernel UPDATE_BEGIN.image_size may give (the Circle kernel's buffer, 4 MB)
 update_chunk_max = 200         # UPDATE_DATA data bytes per frame (as FLASH_DATA)
 update_marker = "KILO-MIND-KERNEL-1"  # must be in an image UPDATE_COMMIT installs unless FORCE: the mind kernel embeds it (kernel/src/kernel.cpp), no other file does
-walk_format = 16               # WALK_DATA's bytes: flight-recorder blocks (record_block_header + records); 3: the typed records (walk_record PLAY_BEGIN..) beside the text ones; 4: REQUEST; 5: the battery's (BATTERY); 6: the posture's and the activity's (POSTURE in place of STATE, ACTIVITY); 7: the wish (WANT), a key's REPLACED, a stop's REPLACED; 8: the camera's (CAMERA); 9: the camera's frames and pictures, the stages' timing, what was shed (FRAME .. RAW, long records); 10: the watch's streams (EXPECTED, RESIDUAL, JUDGED in place of WATCH; VERDICT in place of PLAY_VERDICT), the loop's stages' times (TIMES); 11: what the state estimate was told (PRIOR), the picture's own motion (MOTION, BLOCKS); 12: what the watch was given (PATH, WAY, the hold in EXPECTED), its fitted growth in RESIDUAL; 13: nothing decided is said in words only (START, TRICK_CHOICE .. FLASH; no MARK is written); 14: a REQUEST for the end of what had the body (RELEASE) and for the self-measurement, a walk's id, the holders FROZEN and MAINTENANCE; 15: a rise that did not come (NOT_UP in JUDGED); 16: what the recorded plays say of a move (VERDICT limit); bump on any change
+walk_format = 17               # WALK_DATA's bytes: flight-recorder blocks (record_block_header + records); 3: the typed records (walk_record PLAY_BEGIN..) beside the text ones; 4: REQUEST; 5: the battery's (BATTERY); 6: the posture's and the activity's (POSTURE in place of STATE, ACTIVITY); 7: the wish (WANT), a key's REPLACED, a stop's REPLACED; 8: the camera's (CAMERA); 9: the camera's frames and pictures, the stages' timing, what was shed (FRAME .. RAW, long records); 10: the watch's streams (EXPECTED, RESIDUAL, JUDGED in place of WATCH; VERDICT in place of PLAY_VERDICT), the loop's stages' times (TIMES); 11: what the state estimate was told (PRIOR), the picture's own motion (MOTION, BLOCKS); 12: what the watch was given (PATH, WAY, the hold in EXPECTED), its fitted growth in RESIDUAL; 13: nothing decided is said in words only (START, TRICK_CHOICE .. FLASH; no MARK is written); 14: a REQUEST for the end of what had the body (RELEASE) and for the self-measurement, a walk's id, the holders FROZEN and MAINTENANCE; 15: a rise that did not come (NOT_UP in JUDGED); 16: what the recorded plays say of a move (VERDICT limit); 17: whose body it is (START body); bump on any change
 walk_text_max = 120            # WALK_INFO text bytes
 save_wait_ms = 2000            # CAL SAVE and PARAM_SET persist: the wait for the body's EEPROM_SAVED before the answer (CAL_STATUS saved 0, "save not confirmed" after it)
 walk_chunk_max = 200           # WALK_DATA data bytes per frame
@@ -1191,12 +1191,12 @@ NO_PREDICTION = 1              # the model gives no attitude for it
 TIPS = 2                       # he goes over in it
 SERVO_LOAD = 3                 # leg servos asked so much gave way in the recordings (before host.walk_format 16: past a typed limit)
 UNTRIED = 4                    # more of a leg servo than a step past anything he has been shown to hold
-FALLS = 5                      # he fell in as many of its recorded plays as he held, or more
+FALLS = 5                      # he fell in as many of its recorded plays, on this body and of this design, as he held, or more
 
 [enums.limit_says]             # rec_verdict.limit: what the evidence says of a move (kernel/mind/limits/limits.h)
 NONE = 0                       # not asked, or it asks nothing a limit is about
 HELD = 1                       # he has been shown to hold as much
-PROBE = 2                      # a step past that: played to find out
+PROBE = 2                      # a step past that, or its first play on this body and of this design: played to find out
 UNTRIED = 3                    # further
 FAILS = 4                      # what has been shown to fail
 
@@ -1951,13 +1951,14 @@ fields = [
   { name = "limit_asks", type = "u16", unit = "0.01 s", note = "... for so long" },
 ]
 
-[structs.rec_start]            # 10 B: START
+[structs.rec_start]            # 12 B: START
 record = "START"
 texts = []
 fields = [
   { name = "clock_lo", type = "u32", unit = "us", note = "the mind's clock then, low half" },
   { name = "clock_hi", type = "u32" },
   { name = "walk_format", type = "u16", note = "host.walk_format" },
+  { name = "body", type = "u16", note = "the body the build is for: the last of [[bodies]] (host.walk_format 17; 0: older)" },
 ]
 
 [structs.rec_trick_choice]     # 2 B: TRICK_CHOICE

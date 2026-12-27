@@ -147,7 +147,7 @@ def test_the_held_poses_against_today_s_model():
     """Each run of frames on one support held, measured - model, by move and support: the mean and spread
     between runs, the model's attitude, the boots."""
     def run(move, boot, sup, d_roll, t=0):
-        return learn.HeldRun(move, boot, t, (1, 4), sup, 1.2, 30, 26.0, -9.0, 0.2, d_roll, "held")
+        return learn.HeldRun(move, boot, t, (1, 4), sup, 1.2, 30, 26.0, -9.0, 0.2, d_roll)
 
     po = learn.poses([run("hi", 26, 0b01110, 6.2), run("hi", 26, 0b01110, 7.2, 1), run("scratch", 27, 0b00111, -3.4)])
     assert po["runs"] == 3 and [(p["move"], p["support"], p["runs"]) for p in po["poses"]] == \

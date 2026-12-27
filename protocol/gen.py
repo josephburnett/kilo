@@ -115,13 +115,13 @@ def whole(spec: dict) -> dict:
 
 
 def frozen_spec() -> dict:
-    """The spec with the frozen model's numbers (protocol/frozen_model.toml) for [model]'s and [limits]'; [model.about]
+    """The spec with the frozen model's numbers (protocol/frozen_model.toml) for [model]'s, [limits]' and [[bodies]]'; [model.about]
     stays the live one's. Validated as the live spec is: a key missing from the frozen model, or one the
     live model no longer has, is refused."""
     spec = kilo_spec.load()
     frozen = tomllib.loads(FROZEN.read_text())
     spec["model"] = {**frozen["model"], "about": spec["model"]["about"]}
-    spec["limits"] = frozen["limits"]
+    spec["limits"], spec["bodies"] = frozen["limits"], frozen["bodies"]
     try:
         return whole(spec)
     except SpecError as e:
@@ -385,8 +385,9 @@ SINKS = ("card", "network", "repository")
 def check_limits(spec: dict) -> None:
     """[limits]: what the recordings show he can do (kilo.logs.limits writes it)."""
     lim, designs = spec["limits"], spec["designs"]
-    if set(lim) != {"load_held", "load_gave", "balance"}:
-        raise SpecError("limits: load_held, load_gave and balance")
+    ids = [b["id"] for b in spec["bodies"]]
+    if set(lim) != {"body", "load_held", "load_gave", "plays"} or lim["body"] not in ids:
+        raise SpecError("limits: body (one of [[bodies]]), load_held, load_gave and plays")
     levels = len(spec["model"]["servo"]["load_levels_kgcm"])
     for table in ("load_held", "load_gave"):
         for r in lim[table]:
@@ -397,12 +398,17 @@ def check_limits(spec: dict) -> None:
                 raise SpecError(f"limits.{table}: {r['move']}: a group of enums.servo_group, plays 1..65535")
             if len(past) != levels or not 600 > past[0] > 0 or past != sorted(past, reverse=True) or past[-1] < 0:
                 raise SpecError(f"limits.{table}: {r['move']}: past_s, a time per load level, never longer at a heavier one")
-    for name, b in lim["balance"].items():
-        if set(b) != {"design", "held", "off", "fell", "first_boot", "last_boot"} or not all(
-                isinstance(v, int) and 0 <= v <= 0xFFFF for v in b.values()):
-            raise SpecError(f"limits.balance.{name}: design, held, off, fell, first_boot, last_boot (integers)")
-        if name not in designs or not 1 <= b["design"] <= designs[name]:
-            raise SpecError(f"limits.balance.{name}: a move of [designs], its design 1..its number there")
+    keys = ("body", "design", "held", "off", "fell", "gave", "first_boot", "last_boot")
+    seen = set()
+    for b in lim["plays"]:
+        name = b.get("move")
+        if set(b) != {"move", *keys} or not all(isinstance(b[k], int) and 0 <= b[k] <= 0xFFFF for k in keys):
+            raise SpecError(f"limits.plays: {name}: move, {', '.join(keys)} (integers)")
+        if name in designs and b["design"] > designs[name] or b["body"] not in ids:
+            raise SpecError(f"limits.plays: {name}: a body of [[bodies]], its design at most its number in [designs]")
+        if (name, b["body"], b["design"]) in seen:
+            raise SpecError(f"limits.plays: {name}: one row for a body and a design")
+        seen.add((name, b["body"], b["design"]))
 
 
 def stage_enum(spec: dict) -> None:
@@ -785,6 +791,13 @@ def validate_shared(spec: dict) -> None:
             raise SpecError(f"designs.{name}: a move's name (lower case, digits, _)")
         if not isinstance(d, int) or isinstance(d, bool) or not 1 <= d <= 0xFFFF:
             raise SpecError(f"designs.{name}: a design number, 1..65535")
+    bodies = spec["bodies"]
+    if not bodies or [b.get("id") for b in bodies] != list(range(1, len(bodies) + 1)):
+        raise SpecError("bodies: ids 1 up, in order")
+    firsts = [b["first_boot"] for b in bodies if "first_boot" in b]
+    if any(not set(b) - {"first_boot"} == {"id", "what"} for b in bodies) or firsts != sorted(set(firsts)) or \
+            "first_boot" not in bodies[0] or not all(isinstance(f, int) and 1 <= f <= 0xFFFF for f in firsts):
+        raise SpecError("bodies: id, what, and first_boot where it is known (the first's is), each later than the last")
     bt = spec["battery"]
     if set(bt) != {"curve_mv", "curve_pct", "flash_min_mv", "measure_min_mv", "tired_margin_mv", "tired_clear_mv",
                    "cell_floor_mv", "move_floor_mv", "floor_from", "pack", "bounds"}:
@@ -1350,6 +1363,9 @@ def gen_c_shared(spec: dict, w) -> None:
     w(f"#define KILO_MOVE_DESIGN_COUNT {len(spec['designs'])}")
     w("#define KILO_MOVE_DESIGNS_INIT { "
       + ", ".join(f"{{\"{k}\", {d}u}}" for k, d in spec["designs"].items()) + " }")
+    w("/* His bodies (spec [[bodies]]): BODY the one this build is for; {id, first boot (0: not known)} each. */")
+    w(f"#define KILO_BODY {spec['bodies'][-1]['id']}u")
+    w("#define KILO_BODIES_INIT { " + ", ".join(f"{{{b['id']}u, {b.get('first_boot', 0)}u}}" for b in spec["bodies"]) + " }")
     bt = spec["battery"]
     mvs = bt["pack"]["moves"]
     w("/* The battery's moves by their names (the mind's other battery numbers: kilo_model.h): {name, the mV at")
@@ -1361,17 +1377,18 @@ def gen_c_shared(spec: dict, w) -> None:
       + ", ".join(f"{{\"{k}\", {e['limit_mv']}u, {e['plays']}u, {e['design']}u}}" for k, e in mvs.items())
       + " }")
     groups = spec["enums"]["servo_group"]
-    lim = spec["limits"]
-    loads = [(r, gave) for gave, t in ((0, "load_held"), (1, "load_gave")) for r in lim[t]]
-    w("/* What he has been shown to do (spec [limits], limits/limits.h): {move, servo group, gave way, plays, first and")
+    lim, body = spec["limits"], spec["bodies"][-1]["id"]
+    loads = [] if lim["body"] != body else [(r, gave) for gave, t in ((0, "load_held"), (1, "load_gave")) for r in lim[t]]
+    plays = [r for r in lim["plays"] if r["body"] == body and r["design"] != 0]
+    w("/* What this body has been shown to do (spec [limits], limits/limits.h): {move, servo group, gave way, plays, first and")
     w("   last boot, the 0.01 s past each load level} per curve; {move, design, held, off balance, fell} per move. */")
     w(f"#define KILO_LIMITS_LOAD_COUNT {len(loads)}")
     w("#define KILO_LIMITS_LOADS_INIT { " + ", ".join(
         f"{{\"{r['move']}\", {groups[r['group']]}, {gave}, {r['plays']}u, {r['first_boot']}u, {r['last_boot']}u, "
         + "{" + ", ".join(f"{round(x * 100)}u" for x in r["past_s"]) + "}}" for r, gave in loads) + " }")
-    w(f"#define KILO_LIMITS_BALANCE_COUNT {len(lim['balance'])}")
+    w(f"#define KILO_LIMITS_BALANCE_COUNT {len(plays)}")
     w("#define KILO_LIMITS_BALANCE_INIT { " + ", ".join(
-        f"{{\"{k}\", {b['design']}u, {b['held']}u, {b['off']}u, {b['fell']}u}}" for k, b in lim["balance"].items()) + " }")
+        f"{{\"{b['move']}\", {b['design']}u, {b['held']}u, {b['off']}u, {b['fell']}u}}" for b in plays) + " }")
     md = spec["model"]
     w("/* The body model (spec [model]; the leg lengths are the LEG_* params' defaults): the mind's planner")
     w("   (planner/model.h), a mass as a {grams, x, y, z} initializer. The only floats in this header. */")
@@ -2128,6 +2145,9 @@ def gen_py_shared(spec: dict, w) -> None:
         w(f"LOOP_{k} = {tuple(v) if isinstance(v, list) else v!r}")
     w("# Each move's design number by its name (spec [designs]).")
     w("MOVE_DESIGNS: dict[str, int] = {" + ", ".join(f"{k!r}: {d}" for k, d in spec["designs"].items()) + "}")
+    w("# His body now (spec [[bodies]]), and each: id -> what it is.")
+    w(f"BODY = {spec['bodies'][-1]['id']}")
+    w("BODIES: dict[int, str] = {" + ", ".join(f"{b['id']}: {b['what']!r}" for b in spec["bodies"]) + "}")
     bt = spec["battery"]
     w("# Battery, the mind's side (the body's trips are the BATT_* params): a move named starts if the pack")
     w("# at rest is at or above its limit and at or above EMPTY_MV (the resting curve's first point; a move")
