@@ -1,0 +1,73 @@
+"""For kernel/host/test.sh: what kilo-mind-host --camera recorded of its test pattern (kernel/host/pattern_camera.h).
+
+    check_sight.py WITH WITHOUT SHORT    three recordings of one script: with the camera, without, and with it
+                                         but too little RAM for the pictures
+
+Every reduced picture is the pattern averaged square by square and every raw one is the pattern; none is missing.
+What the body was sent and answered, and every planned tick, is the same with pictures, without and with some left
+out. Through the repository's filter and back the recording is the same bytes, and the copy holds no picture."""
+
+import sys
+import tempfile
+from collections import Counter
+from pathlib import Path
+
+import numpy as np
+
+from kilo import camera, pictures
+from kilo.logs import events, flight
+from kilo.logs.pictures import report, report_text
+from kilo.protocol import kilo_protocol as P
+
+W, H, BIN = 640, 480, P.HOST_PICTURE_BIN
+K = P.WalkRecord
+OF_SIGHT = (K.CAMERA, K.FRAME, K.TIMING, K.SHED, K.REDUCED, K.RAW, K.LOG, K.LOOP)
+
+
+def pattern(seq: int) -> np.ndarray:
+    px = np.repeat((np.arange(H) * 1023 // 479)[:, None], W, 1)
+    px[1::2, ::2] = (np.arange(W) * 1023 // 639)[::2]
+    px[::2, 1::2] = seq * 16 % 1024
+    return px
+
+
+def others(data: bytes) -> list[tuple]:
+    """Every record that is not of the camera or of a line of text: when, what kind, its bytes."""
+    out, at = [], 0
+    while at < len(data):
+        h = P.RecordBlockHeader.unpack(data[at:at + flight.HDR])
+        body, t0 = data[at + flight.HDR:at + h.used], h.t0_us_hi << 32 | h.t0_us_lo
+        out += [(t0 + t, kind, body[a:a + n]) for _, kind, t, a, n, _ in flight.raw_records(body) if kind not in OF_SIGHT]
+        at += h.used
+    return out
+
+
+def compare(name: str, a: list[tuple], b: list[tuple]) -> None:
+    for x, y in zip(a, b):
+        assert x == y, f"{name}: {x} is {y}"
+    assert len(a) == len(b), f"{name}: {len(a)} records, {len(b)}"
+
+
+seen, blind, short = (Path(p).read_bytes() for p in sys.argv[1:4])
+s = flight.parse_blocks(seen)
+frames = events.frames(s)
+assert len(frames) > 100 and [q for _, q in frames] == list(range(1, len(frames) + 1)), "every frame, once"
+small, raw = events.pictures(s, K.REDUCED), events.pictures(s, K.RAW)
+assert [p.seq for p in small] == [q for _, q in frames] and not events.sheds(s)
+assert [p.seq for p in raw] == list(range(1, len(frames) + 1, P.HOST_CAMERA_RAW_EVERY_S * 15)), [p.seq for p in raw]
+for p in small:
+    want = pattern(p.seq).reshape(H // BIN, BIN, W // BIN, BIN).sum((1, 3)) // (BIN * BIN * 4)
+    assert np.array_equal(np.frombuffer(p.data(None), np.uint8).reshape(p.height, p.width), want), f"reduced {p.seq}"
+for p in raw:
+    assert np.array_equal(camera.unpack(p.data(None), p.width, p.height), pattern(p.seq)), f"raw {p.seq}"
+
+compare("with and without the camera", others(seen), others(blind))
+compare("with and without room for the pictures", others(seen), others(short))
+shed = Counter(e.kind for e in events.sheds(flight.parse_blocks(short)) if e.why == "RAM")
+assert shed["RAW"] and shed["REDUCED"], f"left out for want of room: {dict(shed)}"
+
+with tempfile.TemporaryDirectory() as d:
+    store = pictures.Store(Path(d))
+    kept = pictures.to_repository(seen, store)
+    assert pictures.rebuild(kept, store) == seen and small[0].data(None) not in kept
+print(report_text(report(s)))

@@ -1,6 +1,7 @@
 // kilo-mind-host: the portable mind core (mind/mind.h) on Linux, for the
 // virtual body (python -m kilo.vbody.core prints its pty) or a NyBoard on a
-// USB adapter. It runs what the Circle kernel runs: the link (HELLO,
+// USB adapter, or, with --lockstep, a virtual body that shares one simulated
+// clock with it (body_port.h; the tests). It runs what the Circle kernel runs: the link (HELLO,
 // HEARTBEAT, goals), the walker, the trick player and perception, and with
 // --remote the IR remote, with --behaviour the behaviour runner; it logs
 // link statistics once a second, with a STATS_REQ to the body each second
@@ -24,9 +25,11 @@
 // --authorized-keys FILE (default: the checkout's kernel/keys/authorized_keys,
 // which the Circle kernel builds in), so the tests use throwaway keys.
 //
-//   kilo-mind-host --port /dev/pts/N [--listen [ADDR:]PORT] [--authorized-keys FILE] [--reset-fifo PATH]
+//   kilo-mind-host --port /dev/pts/N | --lockstep SOCKET [--listen [ADDR:]PORT] [--authorized-keys FILE] [--reset-fifo PATH]
 //                  [--card DIR] [--duration S] [--verbose] [--remote] [--behaviour] [--seed N] [--balance KP]
-//                  [--camera]
+//                  [--camera] [--record-out FILE]
+//
+// --record-out: at the end, the flight recorder's blocks as they are in RAM, to FILE (the tests compare runs).
 //
 // --camera: a camera that sends a generated test pattern (pattern_camera.h); without it, no camera, as on a
 // Pi with nothing in the connector.
@@ -37,6 +40,7 @@
 // update was installed in --card DIR (the Circle kernel restarts the Pi
 // there; this program stops); 64 bad usage.
 #include <poll.h>
+#include <memory>
 #include <signal.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -51,6 +55,7 @@
 #include "net/noise.h"
 #include "update/updater.h"
 
+#include "body_port.h"
 #include "mind.h"
 #include "net_posix.h"
 #include "pattern_camera.h"
@@ -147,14 +152,16 @@ void log_stats(Log& log, const SerialLink& link, const Window& w) {
 
 int usage() {
   fprintf(stderr,
-          "usage: kilo-mind-host --port PATH [--listen [ADDR:]PORT] [--authorized-keys FILE] [--reset-fifo PATH]\n"
+          "usage: kilo-mind-host --port PATH | --lockstep SOCKET [--listen [ADDR:]PORT] [--authorized-keys FILE] [--reset-fifo PATH]\n"
           "                      [--card DIR] [--duration SECONDS] [--verbose] [--remote] [--behaviour] [--seed N]\n"
-          "                      [--balance KP] [--record-mb N] [--light-sleep] [--camera]\n"
+          "                      [--balance KP] [--record-mb N] [--light-sleep] [--camera] [--record-out FILE]\n"
+          "  --lockstep SOCKET  a virtual body on one simulated clock with this program (kilo.vbody.core --lockstep)\n"
+          "  --record-out FILE  the flight recorder's blocks at the end\n"
           "  --camera       a camera that sends a generated test pattern (else: no camera)\n"
           "  --light-sleep  the remote's A7: LIMP once he lies still, the sleep 30 s of nothing later\n"
           "                 (mind/power/sleep.h; the loop\n"
           "                 itself does not slow down here; KILO_LIGHT_SLEEP on the Pi)\n"
-          "  --record-mb N  the flight recorder's RAM, MB (default 16; the Pi has 64)\n"
+          "  --record-mb N  the flight recorder's RAM, MB (default 16; the Pi has 256)\n"
           "  --authorized-keys FILE  the laptops' public keys --listen accepts (default %s)\n"
           "  --card DIR  take kernel updates (kilo update --host) into DIR as if it were the SD card, and\n"
           "              flash DIR/body.bin at start if the body runs another build (DIR/body-result.txt)\n"
@@ -163,6 +170,15 @@ int usage() {
           "             update installed in --card DIR (kilo update --host), 64 bad usage\n",
           KILO_AUTHORIZED_KEYS);
   return 64;
+}
+
+bool write_blocks(const char* path, const record::FlightStore& f) {
+  FILE* out = fopen(path, "wb");
+  if (out == nullptr) return false;
+  bool ok = true;
+  for (uint32_t s = f.first_seq(); !f.empty() && s <= f.last_seq(); s++)
+    ok = fwrite(f.block(s), 1, f.used(s), out) == f.used(s) && ok;
+  return fclose(out) == 0 && ok;
 }
 
 // The boot-time flash check's signals and the walk it stops (as the Circle kernel's CCardFlashHost).
@@ -180,6 +196,8 @@ class CardHost final : public CardFlashHost {
 
 int main(int argc, char** argv) {
   const char* port = nullptr;
+  bool lockstep = false;
+  const char* record_out = nullptr;
   const char* listen = nullptr;
   const char* reset_fifo = nullptr;
   const char* card = nullptr;
@@ -196,6 +214,11 @@ int main(int argc, char** argv) {
     char* end;
     if (strcmp(argv[i], "--port") == 0 && i + 1 < argc) {
       port = argv[++i];
+    } else if (strcmp(argv[i], "--lockstep") == 0 && i + 1 < argc) {
+      port = argv[++i];
+      lockstep = true;
+    } else if (strcmp(argv[i], "--record-out") == 0 && i + 1 < argc) {
+      record_out = argv[++i];
     } else if (strcmp(argv[i], "--listen") == 0 && i + 1 < argc) {
       listen = argv[++i];
     } else if (strcmp(argv[i], "--reset-fifo") == 0 && i + 1 < argc) {
@@ -240,10 +263,15 @@ int main(int argc, char** argv) {
   sigaction(SIGTERM, &sa, nullptr);
   signal(SIGPIPE, SIG_IGN);  // a --reset-fifo reader that went away: write() fails with EPIPE instead
 
-  MonotonicClock clock;
+  std::unique_ptr<BodyPort> body;
+  if (lockstep) body.reset(new LockstepPort);
+  else body.reset(new RealPort);
+  // Opened first: in lockstep the body gives the time everything below starts at.
+  const bool opened = body->open(port);
+  Serial& serial = body->serial();
+  Clock& clock = body->clock();
   StderrLog stderr_log(clock, verbose ? LogLevel::Debug : LogLevel::Info);
   if (!seeded) cfg.seed = clock.now_us() ^ ((uint64_t)getpid() << 20);  // Python: a random seed, logged
-  PosixSerial serial;
   PosixListener listener;
   static PosixRandom random;
   static AuthorizedKey keys[kMaxKeys];
@@ -268,8 +296,8 @@ int main(int argc, char** argv) {
   static Mind mind(serial, clock, stderr_log, listen != nullptr ? &listener : nullptr, cfg);
   Log& log = mind.log();  // every line: the RAM ring (`kilo log --host`), then stderr
   mind.attach_log(new LogEntry[LogRing::kLines], LogRing::kLines);
-  if (!serial.open(port)) {
-    logf(log, LogLevel::Error, "%s", serial.error());
+  if (!opened) {
+    logf(log, LogLevel::Error, "%s", body->error());
     return 1;
   }
   if (!serial.set_baud(KILO_BAUD)) logf(log, LogLevel::Warn, "cannot set %u baud on %s", (unsigned)KILO_BAUD, port);
@@ -379,9 +407,8 @@ int main(int argc, char** argv) {
       log_stats(log, link, window);
       window.reset();
     }
-    struct pollfd p[2 + PosixListener::kSlots];
-    nfds_t np = 0;
-    p[np++] = {serial.fd(), POLLIN, 0};
+    struct pollfd p[1 + PosixListener::kSlots];
+    uint32_t np = 0;
     if (listen != nullptr) {
       p[np++] = {listener.fd(), POLLIN, 0};
       for (uint32_t s = 0; s < PosixListener::kSlots; s++) {
@@ -389,7 +416,7 @@ int main(int argc, char** argv) {
         if (c->is_open()) p[np++] = {c->fd(), POLLIN, 0};
       }
     }
-    poll(p, np, 2);  // wake on input, else every 2 ms for the timers
+    body->wait(p, np);  // wake on input, else every 2 ms for the timers
   }
   if (status == 0 && !link.state().has_hello) {
     logf(log, LogLevel::Error, "no HELLO from the body");
@@ -399,7 +426,11 @@ int main(int argc, char** argv) {
   if (cfg.behaviour || mind.runner().ticks() > 0)  // from the start, or the remote's A5
     logf(log, LogLevel::Info, "behaviour: %u ticks, %u overruns%s", (unsigned)mind.runner().ticks(),
          (unsigned)mind.runner().overruns(), mind.poweroff_requested() ? ", poweroff requested" : "");
+  if (record_out != nullptr && !write_blocks(record_out, mind.recorder().flight())) {
+    logf(log, LogLevel::Error, "cannot write %s", record_out);
+    status = 1;
+  }
   listener.close();
-  serial.close();
+  body->close();
   return status;
 }

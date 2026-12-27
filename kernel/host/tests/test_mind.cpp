@@ -334,91 +334,91 @@ const Mode kModes[] = {
      }},
 };
 
-void test_every_key_in_every_mode() {
-  int cells = 0, acted = 0, refused = 0;
-  for (const Mode& m : kModes) {
-    for (int k = 0; k < remote::kKeys; k++) {
-      const remote::Key& key = remote::kKeyTable[k];
-      MindConfig cfg = MindRig::remote_cfg();
-      cfg.seed = 7;
-      cfg.battery_moves = MindRig::kFreshPack;  // the low-battery mode's 6300 mV is under every move's 7400
-      KeyRig r(cfg);
-      bool in_mode = m.enter(r);
-      CHECKF(in_mode, "%s: the mode not reached", m.name);
-      if (!in_mode) continue;
-      size_t from = r.log.lines.size();
-      char head[24];
-      std::snprintf(head, sizeof head, "remote %s (", key.grid);
-      auto asked_all = [&r]() {
-        uint32_t n = 0;
-        for (int w = 0; w < request::kAskers; w++) n += r.mind.requests().asked((request::Asker)w);
-        return n;
-      };
-      const uint32_t asked = asked_all();
-      r.press(key.command);
-      // its outcome: the remote's last line once its wish has ended (a trick is made a slice a pass, a walk's
-      // stop waited for, the get-up or the stand first ...)
-      long at = -1;
-      for (int i = 0; i < 40000 / 4; i++) {
-        r.pass();
-        if (r.mind.remote().busy()) continue;
-        for (size_t j = from; j < r.log.lines.size(); j++)
-          if (r.log.lines[j].find(head) != std::string::npos && r.log.lines[j].find(" repeat") == std::string::npos &&
-              r.log.lines[j].find("standing, then the self-measurement") == std::string::npos)
-            at = (long)j;
-        if (at >= 0) break;
-      }
-      r.run_ms(100);  // the signal: once a pass after the outcome
-      cells++;
-      const std::string outcome = at >= 0 ? r.log.lines[(size_t)at] : std::string();
-      const std::string* line = at >= 0 ? &outcome : nullptr;
-      CHECKF(line != nullptr, "%s, %s: no outcome logged", m.name, key.grid);
-      if (line == nullptr) continue;
-      bool signalled = false;
-      for (size_t j = from; j < r.log.lines.size(); j++)
-        if (r.log.lines[j].find("signal refused") != std::string::npos) signalled = true;
-      const bool no_action = key.kind == remote::Kind::Ignore;
-      const bool worded = line->find("refused") != std::string::npos || line->find("failed") != std::string::npos;
-      const bool refusal = worded || signalled;
-      CHECKF(line->find("ignored") == std::string::npos, "%s, %s: silent: %s", m.name, key.grid, line->c_str());
-      if (no_action) {
-        CHECKF(line->find("no action on this key") != std::string::npos, "%s, %s: %s", m.name, key.grid, line->c_str());
-      } else if (refusal) {
-        refused++;
-        CHECKF(signalled, "%s, %s: refused without the refused signal: %s", m.name, key.grid, line->c_str());
-      } else {
-        acted++;
-        if (key.kind == remote::Kind::Trick)
-          CHECKF(line->find("started") != std::string::npos || line->find("playing already") != std::string::npos,
-                 "%s, %s: a trick key that neither played nor was refused: %s", m.name, key.grid, line->c_str());
-        // a key that moved him asked the one request path for it (request/request.h), itself or through
-        // what it stopped (C5 in the self-measurement: the measurement's own end STAND): a trick, a walk, a
-        // posture, the get-up (not one that left a move going on: "playing already", "unchanged", "already")
-        const bool kept = line->find("already") != std::string::npos || line->find("unchanged") != std::string::npos;
-        // ... and he ends doing what it asked: a walk key walks, B6 and A7 end standing and resting
-        if ((key.kind == remote::Kind::Gait || key.kind == remote::Kind::Turn || key.kind == remote::Kind::Speed) &&
-            line->find("measurement stopped") == std::string::npos)
-          CHECKF(r.mind.walker().active(), "%s, %s: a walk key, and no walk: %s", m.name, key.grid, line->c_str());
-        if (key.kind == remote::Kind::Posture && (std::strcmp(key.name, "stand") == 0 || std::strcmp(key.name, "rest") == 0)) {
-          // the posture goal, or the get-up's own end standing (B6 while the get-up plays: it goes on)
-          const bool stand = std::strcmp(key.name, "stand") == 0;
-          r.until([](KeyRig& k) { return !k.mind.intent().active(); }, 15000);
-          const bool there = r.posture_goal() == (stand ? KILO_POSTURE_STAND : KILO_POSTURE_REST) ||
-                             r.mind.estimator().state() == (stand ? intent::State::Standing : intent::State::Resting);
-          CHECKF(there, "%s, %s: ends in posture %d, state %d: %s", m.name, key.grid, r.posture_goal(),
-                 (int)r.mind.estimator().state(), line->c_str());
-        }
-        const bool moved = !kept && (key.kind == remote::Kind::Trick || key.kind == remote::Kind::Gait ||
-                                     key.kind == remote::Kind::Turn || key.kind == remote::Kind::Speed ||
-                                     key.kind == remote::Kind::Posture || key.kind == remote::Kind::Righting);
-        if (moved)
-          CHECKF(asked_all() > asked, "%s, %s: moved him without a request: %s",
-                 m.name, key.grid, line->c_str());
-      }
-    }
+// How the presses of every key in every mode came out, over the processes that share them.
+struct KeyTally {
+  int cells, acted, refused;
+};
+KeyTally* g_keys;
+
+// Key k pressed in mode m: it acts, or it is refused with the signal, never silent.
+void test_every_key_in_every_mode(const Mode& m, int k) {
+  const remote::Key& key = remote::kKeyTable[k];
+  MindConfig cfg = MindRig::remote_cfg();
+  cfg.seed = 7;
+  cfg.battery_moves = MindRig::kFreshPack;  // the low-battery mode's 6300 mV is under every move's 7400
+  KeyRig r(cfg);
+  bool in_mode = m.enter(r);
+  CHECKF(in_mode, "%s: the mode not reached", m.name);
+  if (!in_mode) return;
+  size_t from = r.log.lines.size();
+  char head[24];
+  std::snprintf(head, sizeof head, "remote %s (", key.grid);
+  auto asked_all = [&r]() {
+    uint32_t n = 0;
+    for (int w = 0; w < request::kAskers; w++) n += r.mind.requests().asked((request::Asker)w);
+    return n;
+  };
+  const uint32_t asked = asked_all();
+  r.press(key.command);
+  // its outcome: the remote's last line once its wish has ended (a trick is made a slice a pass, a walk's
+  // stop waited for, the get-up or the stand first ...)
+  long at = -1;
+  for (int i = 0; i < 40000 / 4; i++) {
+    r.pass();
+    if (r.mind.remote().busy()) continue;
+    for (size_t j = from; j < r.log.lines.size(); j++)
+      if (r.log.lines[j].find(head) != std::string::npos && r.log.lines[j].find(" repeat") == std::string::npos &&
+          r.log.lines[j].find("standing, then the self-measurement") == std::string::npos)
+        at = (long)j;
+    if (at >= 0) break;
   }
-  std::printf("keys: %d presses (%zu modes x %d keys): %d acted, %d refused with the signal, none silent\n", cells,
-              sizeof kModes / sizeof kModes[0], remote::kKeys, acted, refused);
+  r.run_ms(100);  // the signal: once a pass after the outcome
+  __atomic_fetch_add(&g_keys->cells, 1, __ATOMIC_SEQ_CST);
+  const std::string outcome = at >= 0 ? r.log.lines[(size_t)at] : std::string();
+  const std::string* line = at >= 0 ? &outcome : nullptr;
+  CHECKF(line != nullptr, "%s, %s: no outcome logged", m.name, key.grid);
+  if (line == nullptr) return;
+  bool signalled = false;
+  for (size_t j = from; j < r.log.lines.size(); j++)
+    if (r.log.lines[j].find("signal refused") != std::string::npos) signalled = true;
+  const bool no_action = key.kind == remote::Kind::Ignore;
+  const bool worded = line->find("refused") != std::string::npos || line->find("failed") != std::string::npos;
+  const bool refusal = worded || signalled;
+  CHECKF(line->find("ignored") == std::string::npos, "%s, %s: silent: %s", m.name, key.grid, line->c_str());
+  if (no_action) {
+    CHECKF(line->find("no action on this key") != std::string::npos, "%s, %s: %s", m.name, key.grid, line->c_str());
+  } else if (refusal) {
+    __atomic_fetch_add(&g_keys->refused, 1, __ATOMIC_SEQ_CST);
+    CHECKF(signalled, "%s, %s: refused without the refused signal: %s", m.name, key.grid, line->c_str());
+  } else {
+    __atomic_fetch_add(&g_keys->acted, 1, __ATOMIC_SEQ_CST);
+    if (key.kind == remote::Kind::Trick)
+      CHECKF(line->find("started") != std::string::npos || line->find("playing already") != std::string::npos,
+             "%s, %s: a trick key that neither played nor was refused: %s", m.name, key.grid, line->c_str());
+    // a key that moved him asked the one request path for it (request/request.h), itself or through
+    // what it stopped (C5 in the self-measurement: the measurement's own end STAND): a trick, a walk, a
+    // posture, the get-up (not one that left a move going on: "playing already", "unchanged", "already")
+    const bool kept = line->find("already") != std::string::npos || line->find("unchanged") != std::string::npos;
+    // ... and he ends doing what it asked: a walk key walks, B6 and A7 end standing and resting
+    if ((key.kind == remote::Kind::Gait || key.kind == remote::Kind::Turn || key.kind == remote::Kind::Speed) &&
+        line->find("measurement stopped") == std::string::npos)
+      CHECKF(r.mind.walker().active(), "%s, %s: a walk key, and no walk: %s", m.name, key.grid, line->c_str());
+    if (key.kind == remote::Kind::Posture && (std::strcmp(key.name, "stand") == 0 || std::strcmp(key.name, "rest") == 0)) {
+      // the posture goal, or the get-up's own end standing (B6 while the get-up plays: it goes on)
+      const bool stand = std::strcmp(key.name, "stand") == 0;
+      r.until([](KeyRig& k) { return !k.mind.intent().active(); }, 15000);
+      const bool there = r.posture_goal() == (stand ? KILO_POSTURE_STAND : KILO_POSTURE_REST) ||
+                         r.mind.estimator().state() == (stand ? intent::State::Standing : intent::State::Resting);
+      CHECKF(there, "%s, %s: ends in posture %d, state %d: %s", m.name, key.grid, r.posture_goal(),
+             (int)r.mind.estimator().state(), line->c_str());
+    }
+    const bool moved = !kept && (key.kind == remote::Kind::Trick || key.kind == remote::Kind::Gait ||
+                                 key.kind == remote::Kind::Turn || key.kind == remote::Kind::Speed ||
+                                 key.kind == remote::Kind::Posture || key.kind == remote::Kind::Righting);
+    if (moved)
+      CHECKF(asked_all() > asked, "%s, %s: moved him without a request: %s",
+             m.name, key.grid, line->c_str());
+  }
 }
 
 // ---- the wish: a key sets what he should end up doing, the newest wins --------------------------
@@ -778,16 +778,25 @@ void test_pose_from_the_stream() {
 }  // namespace
 
 int main() {
-  test_body_reading_after_each_boot();
-  test_remote_through_the_mind();
-  test_behaviour_through_the_mind();
-  test_behaviour_from_the_remote();
-  test_percepts_and_snapshot();
-  test_pass_watch();
-  test_every_key_in_every_mode();
-  test_the_newest_key_wins();
-  test_battery_judges_every_asker();
-  test_pose_from_the_stream();
   std::printf("sizeof(Mind) %zu B\n", sizeof(Mind));
-  return report("mind");
+  g_keys = shared_by_cases<KeyTally>();
+  std::vector<Case> cases = {
+      CASE(test_body_reading_after_each_boot),
+      CASE(test_remote_through_the_mind),
+      CASE(test_behaviour_through_the_mind),
+      CASE(test_behaviour_from_the_remote),
+      CASE(test_percepts_and_snapshot),
+      CASE(test_pass_watch),
+      CASE(test_the_newest_key_wins),
+      CASE(test_battery_judges_every_asker),
+      CASE(test_pose_from_the_stream),
+  };
+  for (const Mode& m : kModes)
+    for (int k = 0; k < remote::kKeys; k++)
+      cases.push_back({std::string(m.name) + ", " + remote::kKeyTable[k].grid,
+                       [&m, k] { test_every_key_in_every_mode(m, k); }});
+  int failed = run_cases("mind", cases);
+  std::printf("keys: %d presses (%zu modes x %d keys): %d acted, %d refused with the signal, none silent\n",
+              g_keys->cells, sizeof kModes / sizeof kModes[0], remote::kKeys, g_keys->acted, g_keys->refused);
+  return failed;
 }

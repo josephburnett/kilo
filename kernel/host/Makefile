@@ -8,7 +8,8 @@
 #   make bench        the engine's cost per tick, the Noise handshake's (no sanitizers)
 #   make freestanding the core built and linked with -ffreestanding -nostdlib
 #
-# kernel/host/test.sh runs all three and the integration run against vbody.
+# kernel/host/test.sh runs all three and the program against its virtual bodies. It builds with `make all tests
+# benches freestanding`, which makes only what changed, and runs the tests itself, many at once.
 
 KERNEL := ..
 REPO := ../..
@@ -29,7 +30,7 @@ SAN := -fsanitize=address,undefined -fno-sanitize-recover=all -g
 
 CORE_CXX := $(filter %.cpp,$(MIND_SRCS))
 CORE_C := $(filter %.c,$(MIND_SRCS))
-HOST_SRCS := main.cpp posix.cpp baud.cpp
+HOST_SRCS := main.cpp body_port.cpp posix.cpp baud.cpp
 TESTS := test_fmt test_frames test_link test_names test_engine test_walker
 # What Kilo needs of the live model (the others are built on the frozen one: below).
 TESTS += test_requirements
@@ -85,7 +86,7 @@ TESTS += test_intent
 # The original firmware's skills as engine moves (engine/skill.h): the conversion, the prediction, the keys, a play each.
 TESTS += test_skills
 
-.PHONY: all check bench freestanding clean
+.PHONY: all check bench freestanding clean tests benches list-tests
 all: $(B)/kilo-mind-host $(B)/walk-demo $(B)/engine-judge
 
 # ---- the program ----------------------------------------------------------
@@ -121,7 +122,7 @@ $(B)/obj/gen/sounds.gen.o: $(SOUNDS_GEN)
 	$(CXX) $(CXXFLAGS) -c $< -o $@
 
 # The walk against the virtual body (kernel/host/test.sh).
-$(B)/walk-demo: $(CORE_OBJS) $(B)/obj/host/walk_demo.o $(B)/obj/host/posix.o $(B)/obj/host/baud.o
+$(B)/walk-demo: $(CORE_OBJS) $(B)/obj/host/walk_demo.o $(B)/obj/host/body_port.o $(B)/obj/host/posix.o $(B)/obj/host/baud.o
 	$(CXX) $^ -o $@
 
 # The engine's walks, planned with no body, for the judge (mind/tests/enginejudge.py); on the frozen
@@ -172,7 +173,10 @@ $(B)/vectors.txt: tests/flatten_vectors.py $(wildcard $(REPO)/protocol/vectors/*
 	@mkdir -p $(B)
 	$(PYTHON) tests/flatten_vectors.py $(REPO) > $@
 
-check: $(TESTS:%=$(B)/%) $(B)/vectors.txt $(B)/test_noise
+tests: $(TESTS:%=$(B)/%) $(B)/vectors.txt $(B)/test_noise
+list-tests:
+	@echo $(TESTS) test_noise
+check: tests
 	@fail=0; for t in $(TESTS); do \
 		run=; [ $$t = test_card_hand ] && run="setarch $$(uname -m) -R"; \
 		$$run $(B)/$$t $(B)/vectors.txt || fail=1; done; \
@@ -187,7 +191,8 @@ $(B)/bench_noise: tests/bench_noise.cpp $(CORE_OBJS)
 # The flight recorder's per-tick cost and a host pass during a download.
 $(B)/bench_walks: tests/bench_walks.cpp $(CORE_OBJS)
 	$(CXX) $(CXXFLAGS) $< $(CORE_OBJS) -o $@
-bench: $(B)/bench_engine $(B)/bench_noise $(B)/bench_walks
+benches: $(B)/bench_engine $(B)/bench_noise $(B)/bench_walks
+bench: benches
 	$(B)/bench_engine
 	$(B)/bench_noise
 	$(B)/bench_walks

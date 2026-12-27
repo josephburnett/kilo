@@ -388,6 +388,20 @@ Where the code is not yet one path, one model and one stream.
       the predicted one, the engine reads the pose; the laptop's copies
       reading the recorded posture; then items 41 and 42.
 
+57. **The board calls a move's planned end an underrun.**
+    - Gap: a move of keys (a get-up, a trick) ends by reaching its last
+      key with none queued, which is also how the board sees a stream
+      that came late. When the last key's tick falls between two
+      telemetry frames, the board gets there before the mind closes the
+      stream and sends `POSE_UNDERRUN`; one tick to the side it does not.
+    - Why: `STATS.pose_underruns` counts ordinary endings and late
+      streams together, so a recording cannot show how many poses were
+      late.
+    - To close: the last key of a move says that it is the last (a flag
+      on `POSE`), and the board counts an underrun only after a key that
+      is not. Closed when moves that all ended as planned leave the
+      count at 0.
+
 ## The camera
 
 48. **The camera has not run on Kilo.**
@@ -476,7 +490,7 @@ Where the code is not yet one path, one model and one stream.
     - To close: each of them made a stage in the table, and one program on
       the laptop that runs the stages over a recording and compares.
 
-57. **Streams nothing on the laptop reads.**
+58. **Streams nothing on the laptop reads.**
     - Gap: `OWNERS`, `LAST_RX_SEQ`, `SET_EYES`, `REQUEST`, `ACTIVITY`,
       `WANT`, `CAMERA`, `CAL_SET`, `PARAM_SET` and several command frames
       are recorded and read by nothing but a test or a print; in `STATS`,
@@ -488,14 +502,14 @@ Where the code is not yet one path, one model and one stream.
       what was done; the board's health), or the stream removed. The account
       in `docs/how-it-works.md` marks them.
 
-58. **The accelerometer and the joints' own report are in no recording.**
+59. **The accelerometer and the joints' own report are in no recording.**
     - Gap: `IMU_RAW` and `JOINTS` are never asked for, so no recording has
       the accelerometer or where the board thinks each joint is.
     - Why: the attitude is the board's sum of gyro and accelerometer; with
       only the sum, neither can be checked against the other.
     - To close: ask for both at a rate the link has room for, and read them.
 
-59. **Derived values recorded as readings, and values recorded twice.**
+60. **Derived values recorded as readings, and values recorded twice.**
     - Gap: `BATTERY_MV` and pitch and roll are worked out on the board but
       are all that is kept of what they came from. `REF_*` and `SUPPORT`
       repeat the `POSE`; `PLAN` its prediction; `POSTURE` and `STATE` copy
@@ -508,13 +522,13 @@ Where the code is not yet one path, one model and one stream.
     - To close: each record cut to what its source is the authority on;
       readers relate streams by time.
 
-60. **`EVENT`, `MARK` and `LOG` carry facts as text or many sources in one.**
+61. **`EVENT`, `MARK` and `LOG` carry facts as text or many sources in one.**
     - Gap: `EVENT` is one stream of many sources, and tools still parse
       `MARK` and `LOG` lines for facts that have no typed record.
     - Why: a reworded line breaks a reader without a test noticing.
     - To close: a typed record for each fact a tool parses.
 
-61. **The camera's exposure and gain are not recorded.**
+62. **The camera's exposure and gain are not recorded.**
     - Gap: the sensor sets both itself, frame by frame. Reading them takes
       about 2.5 ms on its control bus (worked out, not measured), and the
       values apply two frames later; the camera library offers neither.
@@ -523,7 +537,7 @@ Where the code is not yet one path, one model and one stream.
     - To close: read the registers from the sight core once a frame, as a
       stream of their own with the lag in the model.
 
-62. **Sight has only run on the laptop.**
+63. **Sight has only run on the laptop.**
     - Gap: the stages' times on the Pi, the card's speed with pictures and
       the recorder's share of the loop are estimates. The reduced picture's
       80x60 was chosen from the card's measured speed.
@@ -532,7 +546,7 @@ Where the code is not yet one path, one model and one stream.
       budgets, and `host.picture_bin` if the card has room for finer
       pictures.
 
-63. **A card fetched only over the network fills up.**
+64. **A card fetched only over the network fills up.**
     - Gap: `bN.known`, which says what is fetched, is written by `kilo card`
       alone, so after network fetches the mind still counts those boots as
       not fetched and leaves pictures out when they fill the card. A network

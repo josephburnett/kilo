@@ -1025,23 +1025,24 @@ int main(int argc, char** argv) {
   const char* path = "tests/intent_vectors.txt";
   for (int i = 1; i < argc; i++)
     if (std::strstr(argv[i], "intent_vectors")) path = argv[i];
-  test_vectors(path);
-  test_table();
-  test_getup_side();
-  test_estimate_in_the_mind();
-  test_engine_moves();
-  test_sliced_planning();
-  test_the_way_holds_in_every_model();
-  test_plan_phase_in_the_mind();
-  test_rest_to_stand();
-  test_failed_steps();
-  test_on_his_side();
-  test_automatic_righting();
-  test_activity_gates();
-  test_posture_now();
-  test_from_limp();
-  test_cancelled_by_a_walk();
-  test_dropped_by_another_trick();
-  test_random_mode_trick_per_press();
-  return report("intent");
+  return run_cases("intent", {
+      {"test_vectors", [path] { test_vectors(path); }},
+      CASE(test_table),
+      CASE(test_getup_side),
+      CASE(test_estimate_in_the_mind),
+      CASE(test_engine_moves),
+      CASE(test_sliced_planning),
+      CASE(test_the_way_holds_in_every_model),
+      CASE(test_plan_phase_in_the_mind),
+      CASE(test_rest_to_stand),
+      CASE(test_failed_steps),
+      CASE(test_on_his_side),
+      CASE(test_automatic_righting),
+      CASE(test_activity_gates),
+      CASE(test_posture_now),
+      CASE(test_from_limp),
+      CASE(test_cancelled_by_a_walk),
+      CASE(test_dropped_by_another_trick),
+      CASE(test_random_mode_trick_per_press),
+  });
 }

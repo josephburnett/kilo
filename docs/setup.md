@@ -60,7 +60,8 @@ objects disagreed about a header.
 
 ## Test
 
-Run all five before merging.
+Run all of them before merging. `tools/check-all.sh` does, with the clean Pi build, and prints one PASS or FAIL
+line for each. It takes no more jobs at once than the free memory holds. By hand:
 
 ```sh
 protocol/test.sh               # spec, generated files, codecs
@@ -69,6 +70,12 @@ body/tools/size_check.sh       # the board image's size, symbols and stack
 kernel/host/test.sh            # the mind's unit tests and kilo-mind-host against the virtual body
 (cd mind && ../.venv/bin/python -m pytest -q)   # the laptop tools and the simulator; about 20 minutes
 ```
+
+`kernel/host/test.sh NAME...` runs only the sections named (patterns are allowed, as in `'laptop_*'`). In it the
+mind and the virtual body run on one simulated clock, which the body keeps: nothing waits for real time, a busy
+laptop changes nothing, and each scripted run is made twice and must give the same recording, byte for byte. Runs
+with a laptop command in them keep to the wall clock while the command talks, so those are checked by what
+they do. By hand, `kilo-mind-host --port` runs against the virtual body in real time.
 
 `protocol/test.sh` and `kernel/host/test.sh` take `PYTHON=/path/to/python`
 for an interpreter that has pytest and the `kilo` package's dependencies.

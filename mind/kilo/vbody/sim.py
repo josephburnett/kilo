@@ -438,8 +438,7 @@ class VirtualBody:
     # ---- loop ------------------------------------------------------------------
     def run(self) -> None:
         self._running.set()
-        with self.lock:
-            self._boot()
+        self.power_up()
         next_tick = self.clock()
         while self._running.is_set():
             now = self.clock()
@@ -463,12 +462,21 @@ class VirtualBody:
             next_tick += TICK_S
             if now - next_tick > 0.2:
                 next_tick = now  # we were suspended; do not burst
-            with self.lock:
-                if self.booting_until is not None:
-                    if now < self.booting_until:
-                        continue  # still initialising: no tick, no telemetry
-                    self._finish_boot()
-                self._tick(now)
+            self.run_tick(now)
+
+    def power_up(self) -> None:
+        """The power-on HELLO and EVENT BOOT (run()'s start, and a stepped body's: kilo.vbody.lockstep)."""
+        with self.lock:
+            self._boot()
+
+    def run_tick(self, now: float) -> None:
+        """The tick due at ``now``."""
+        with self.lock:
+            if self.booting_until is not None:
+                if now < self.booting_until:
+                    return  # still initialising: no tick, no telemetry
+                self._finish_boot()
+            self._tick(now)
 
     def _boot(self) -> None:
         self._send_hello()

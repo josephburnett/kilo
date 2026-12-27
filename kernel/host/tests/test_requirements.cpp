@@ -279,9 +279,10 @@ void requirement_the_self_measurement_is_safe() {
 }  // namespace
 
 int main() {
-  requirement_every_key_move_is_made();
-  requirement_every_walk_level_stays_inside_the_body();
-  requirement_the_guard_stops_in_time();
-  requirement_the_self_measurement_is_safe();
-  return report("requirements");
+  return run_cases("requirements", {
+      CASE(requirement_every_key_move_is_made),
+      CASE(requirement_every_walk_level_stays_inside_the_body),
+      CASE(requirement_the_guard_stops_in_time),
+      CASE(requirement_the_self_measurement_is_safe),
+  });
 }
