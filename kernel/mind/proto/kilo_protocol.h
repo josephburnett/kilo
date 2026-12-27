@@ -2379,8 +2379,8 @@ enum kilo_param_id {
 #define KILO_BATTERY_TIRED_MARGIN_MV 100u
 #define KILO_BATTERY_TIRED_CLEAR_MV 50u
 #define KILO_BATTERY_PACK_SINCE_BOOT 36u
-#define KILO_BATTERY_MOVE_COUNT 2
-#define KILO_BATTERY_MOVES_INIT { {"butt_up", 5831u, 1u, 1u}, {"rear_up", 5883u, 1u, 4u} }
+#define KILO_BATTERY_MOVE_COUNT 9
+#define KILO_BATTERY_MOVES_INIT { {"butt_up", 5831u, 1u, 1u}, {"come_here", 5862u, 1u, 1u}, {"handshake", 5838u, 1u, 1u}, {"hi", 5849u, 1u, 1u}, {"kick", 5278u, 3u, 1u}, {"pop", 5836u, 1u, 1u}, {"rear_up", 5306u, 3u, 4u}, {"scratch", 5881u, 1u, 1u}, {"table", 5873u, 1u, 1u} }
 #define KILO_BATTERY_FLASH_MIN_MV 6600u
 #define KILO_BATTERY_CURVE_LEN 11
 /* Initializer for a {mV, percent} [KILO_BATTERY_CURVE_LEN] table, mV ascending. */

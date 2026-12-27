@@ -1550,7 +1550,14 @@ floor_mv = 5000
 
 [battery.pack.moves]
 butt_up = { limit_mv = 5831, plays = 1, design = 1, first_boot = 37, last_boot = 37, last_ms = 43244 }
-rear_up = { limit_mv = 5883, plays = 1, design = 4, first_boot = 37, last_boot = 37, last_ms = 18473 }
+come_here = { limit_mv = 5862, plays = 1, design = 1, first_boot = 44, last_boot = 44, last_ms = 190740 }
+handshake = { limit_mv = 5838, plays = 1, design = 1, first_boot = 44, last_boot = 44, last_ms = 169216 }
+hi = { limit_mv = 5849, plays = 1, design = 1, first_boot = 44, last_boot = 44, last_ms = 153566 }
+kick = { limit_mv = 5278, plays = 3, design = 1, first_boot = 44, last_boot = 44, last_ms = 198845 }
+pop = { limit_mv = 5836, plays = 1, design = 1, first_boot = 44, last_boot = 44, last_ms = 214452 }
+rear_up = { limit_mv = 5306, plays = 3, design = 4, first_boot = 37, last_boot = 44, last_ms = 203043 }
+scratch = { limit_mv = 5881, plays = 1, design = 1, first_boot = 44, last_boot = 44, last_ms = 174197 }
+table = { limit_mv = 5873, plays = 1, design = 1, first_boot = 44, last_boot = 44, last_ms = 161783 }
 
 [battery.bounds]
 board_limp = { survived_mv = 6067, survived_boot = 16, failed_mv = 0, failed_boot = 0, failed_ms = 0, failed_move = "" }

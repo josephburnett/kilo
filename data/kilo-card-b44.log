@@ -1,0 +1,1294 @@
+0 I Kilo mind, build 656aa704 (KILO-MIND-KERNEL-1), options BEHAVIOUR=0 LIGHT_SLEEP=1 SOUND=1 MDNS=1 BOOT_PROBE=1 PLANNER_BENCH=0
+2 I host: authorized key 1 of 1: 1d104bb805e1b051 joe@rtb
+3 I sound: PWM on the 3.5 mm jack, 44100 Hz, range 5669, chunks of 512 frames, idle stopped
+5 I power: ARM 600 MHz, SoC 18 C, throttled 0x0; light sleep on (A7: servos off 3 s after, the Pi after 30 s of nothing)
+29 I camera: the sensor answers at I2C address 0x36, chip id 0x5647 (OV5647), try 1
+30 I camera: the receiver's power: the firmware answered (state 1)
+55 I camera: format 640x480, 10-bit Bayer GBRG, 15 frames/s; exposure, gain and white balance the sensor's own
+73 I camera: started, waiting for frames; 5 buffers, 3000 KB of memory (their cache cleaned in 563 us)
+76 I body link on ttyS1 (PL011, GPIO14/15), 250000 baud
+77 I flight recorder: 256 MB of RAM, 16 KB blocks; log history 4096 lines
+78 I balance on by default (Kp 253/256)
+79 I IR remote on
+79 I state estimate on; stand, sit and rest are the engine's moves from the model
+84 I righting: lying still on a side or his back for 2 s he gets up by himself (the engine's get-up, 3 tries, then limp); B1 asks for it too
+89 I distance guard on (walking forward BLUE from 200 mm, RED below 150 mm; otherwise BLUE below 120, RED below 80)
+95 I sound: 7 sounds (11.2 s) in the image, on, volume 70
+99 I link connected
+110 I camera: core 2 looks at its frames (core 3 halted)
+117 I card: core 1 runs the saver's card calls
+128 I power: the Pi's supply: no under-voltage (get_throttled 0x0), its flag read once a second
+128 I guard decides: zone=green mm=none raw=0 seen=none blue=120 floor_from=0 action=watch state=moving: clear
+128 I logger: Circle 51.1.1 started on Raspberry Pi 2 Model B 1GB
+128 I timer: SpeedFactor is 1.51
+128 I camera1: Camera Module 1 initialized
+162 I body alive
+204 I guard decides: zone=green mm=none raw=1378 seen=floor blue=120 floor_from=-1 action=watch state=moving: nothing seen (lying: every reading is the floor)
+229 I camera: the first frame at 0.915 s, 72 ms after its start: 640x480, seq 3
+482 I state: UNKNOWN -> MOVING (pitch +1.8 roll -2.0, asked none, confidence 0)
+922 I state: MOVING -> RESTING (pitch +0.8 roll -3.1, asked none, confidence 81)
+1127 W PL011 line errors: break 1 overrun 1 (FIFO 1, RX ring full 0) framing 0 parity 0 other 0; baud switches with bytes still queued 0; RX ring at most 54 of 2047 b
+1132 I HELLO proto 3.5 build 9b2272aa reset COLD config OK caps 0x1f epoch 6
+1132 I first HELLO 1.893 s after the kernel started (answering HELLO_REQ)
+1666 I SD: FAT partition mounted in 530 ms (card 529 ms; the main loop waited)
+1681 I boot flash check: the body runs build 9b2272aa, the card has build 656aa704 (29660 bytes), battery 8443 mV at rest: flashing
+1682 I signal flashing why=card flash
+1682 I emmc: Found a valid version 4.xx SD card
+1683 I event WATCHDOG arg=0 epoch=7
+1688 I body calibration (deg, joints 0-15): -17.00 +6.00 -5.00 +0.00 +0.00 +0.00 +0.00 +0.00 +11.00 -3.00 +14.00 +2.00 -21.00 +7.00 +7.00 +1.00
+1693 I card: kilorec/ has 0 files (0 KB) of earlier boots; this is boot 44
+1693 I card: room for 16384 MB of recordings; 0% of it is boots nobody has fetched (after boot 43)
+1700 I event LINK_RESTORED arg=0 epoch=7
+1833 I flash: build 656aa704, 29660 bytes, 232 pages; the body ran 9b2272aa
+1834 D flash: resetting (attempt 1)
+2034 D flash: syncing (attempt 1)
+2125 W PL011 line errors: break 2 overrun 1 (FIFO 1, RX ring full 0) framing 0 parity 0 other 0; baud switches with bytes still queued 0; RX ring at most 645 of 2047 
+2400 I flash: optiboot in sync 466 ms after release (attempt 1)
+2404 D flash: programming (attempt 1)
+7117 I flash: programmed 232 pages in 4716 ms
+7117 D flash: verifying (attempt 1)
+10622 I flash: verified 232 pages, 8222 ms in all
+10675 I link disconnected
+10675 I link connected
+10675 D flash: booting (attempt 1)
+10675 I body lost (no telemetry for 300 ms)
+10678 I guard decides: zone=green mm=none raw=1383 seen=floor blue=120 floor_from=-1 action=watch state=paused: eyes only
+10726 D PARAM_GET seq=104: no answer, retry 1
+10780 D PARAM_GET seq=105: no answer, retry 2
+10834 D PARAM_GET seq=106: no answer, retry 3
+10885 W PARAM_GET: no answer after 4 tries
+10885 W body reading: PARAM_GET BATT_WARN_MV (id 6) no answer
+10937 D PARAM_GET seq=109: no answer, retry 1
+10987 D PARAM_GET seq=110: no answer, retry 2
+11039 D PARAM_GET seq=111: no answer, retry 3
+11092 W PARAM_GET: no answer after 4 tries
+11092 W body reading: PARAM_GET BATT_WARN_CLEAR_MV (id 7) no answer
+11125 W PL011 line errors: break 3 overrun 1 (FIFO 1, RX ring full 0) framing 0 parity 0 other 0; baud switches with bytes still queued 0; RX ring at most 645 of 2047 
+11142 D PARAM_GET seq=114: no answer, retry 1
+11194 D PARAM_GET seq=115: no answer, retry 2
+11201 W body rebooted: new HELLO (reset cause FLASHED)
+11201 I HELLO proto 3.6 build 656aa704 reset FLASHED config OK caps 0x1f epoch 6
+11205 I flash: done in 9371 ms: HELLO build 656aa704 reset FLASHED
+11207 I guard decides: zone=green mm=none raw=1383 seen=floor blue=120 floor_from=-1 action=watch state=moving: nothing seen (lying: every reading is the floor)
+11207 I body flashed from the SD card (boot): build 656aa704, HELLO build 656aa704 reset FLASHED
+11225 I boot flash check: wrote body-result.txt (outcome flashed, 3223 bytes)
+12857 I USB scan for Ethernet: done, 1625 ms (the main loop waited)
+12857 I network: asking DHCP as kilo; 169.254.75.73 if no lease 3000 ms after the link is up
+12857 W no Ethernet link after 10 s: is the cable in?
+12859 I HELLO proto 3.6 build 656aa704 reset FLASHED config OK caps 0x1f epoch 6 (unsolicited)
+12859 I event BOOT arg=1 epoch=6
+12859 I event WATCHDOG arg=0 epoch=7
+12859 I body alive
+12862 I signal ready why=ready
+12863 I sound play name=mew asked=mew why=ready volume=70 ms=950
+12863 I usbdev0-1: Device ven424-9514, dev9-0-2 found (HS)
+12863 I usbdev0-1: Interface int9-0-1 found
+12863 W usbdev0-1: Function is not supported
+12863 I usbdev0-1: Interface int9-0-2 found
+12864 I event LINK_RESTORED arg=0 epoch=7
+12864 I body calibration (deg, joints 0-15): -17.00 +6.00 -5.00 +0.00 +0.00 +0.00 +0.00 +0.00 +11.00 -3.00 +14.00 +2.00 -21.00 +7.00 +7.00 +1.00
+12867 I usbdev0-1: Using device/interface int9-0-2
+12867 I usbdev0-1: Device ven424-ec00 found (HS)
+12867 I usbdev0-1: Using device/interface ven424-ec00
+13281 I body params: 19 of 19 read, 0 off the spec's default
+14105 M session: uptime_s=13 mind_build=656aa704 boot=44
+14105 M keys: pressed=0 acted=0 ignored=0 no_action=0 laptop_held=0 repeats=0 failed=0
+14105 M walks: started=0 ok=0 holds=0 catches=0
+14105 M tricks: started=0 | off_balance=0 | model_refused=0 | overload=0 | adapted=0 |
+14105 M refusals: total=0
+14105 M body: falls=0 lying=0 watchdog=2 low_battery=0 events=5 reboots=1 battery_mv=8391 battery_min_mv=8388
+14105 M link: rx=169 tx=73 heartbeats=5 decode_errors=2 crc=2 cobs=0 overflow=0 tx_deferred=0 tx_short=0
+14105 M record: ram_used=1522418 ram_capacity=268435456 blocks=93 dropped_blocks=0 records=875 heartbeats=5 runs=0 loop_max_us=4779 period_max_us=1653782 long_passes=0 quiet_stalls=0
+14105 M card: state=saving save_on=1 boot=44 saved_seq=92 unsaved=15090 bytes=1401480 files=1 writes=95 write_max_us=10228 write_max_what=writing_blocks slow=0 errors=0 troubles=0 unsaved_max_s=0
+14105 M guard: on=1 zone=green action=watch eyes=green eyes_driven=1 zone_changes=0 stops=0 pullbacks=0 refused=0 releases=0 reactions=0 hisses=0 readings=0 dropouts=0 floor_ignored=47 min_mm=-1
+14105 M alive: moves=0 looks=0 sit_failures=0 redraws=0 tricks=0 trick_failures=0
+14105 M power: state=awake for_s=14 light_sleep=on sleeps=0 wakes=0 last_wake=- awake_s=14 drowsy_s=0 asleep_s=0 servos=off limps=0 idle_sleeps=0
+14105 M power_hw: net=on net_device=yes net_saves=0 net_looks=0 net_errors=0 card_flushes=0 arm_mhz=600 temp_c=21 throttled=0x0
+14105 M battery: mv=8391 min_mv=8388 mv_per_min_1m=? 5m=? 15m=? 30m=? this_state=? samples=1 rested_mv=8443
+14105 M power_segments: none
+14105 M sound: on=1 volume=70 sounds=7 state=playing played=1 requests=1 unknown=0 dropped=0 replaced=0 stale=0 last=mew starts=1 late=0 interval_max_us=11613 callback_max_us=71 callback_mean_us=59
+14105 M state: now=RESTING confidence=85 changes=2 MOVING=1 RESTING=1
+14105 M intents: asked=0 reached=0 gave_up=0 cancelled=0 moves=0 body_postures=0 failed_steps=0 get_ups=0 automatic=0 left_limp=0 battery_refused=0
+14105 M card_calls: core=99 loop=3 loop_max_us=465
+14105 M stages: frames=135 REDUCE=48 over=0 skipped=86 max_us=1323 RAW_PACK=3 over=0 skipped=4 max_us=5949 shed_raw=0 shed_reduced=0
+60261 D camera: seq 976, 975 whole, 0 dropped, 0 short, 0 with errors; interrupt max 4 us, hold max 114 us; the loop's longest pass this minute 4777 us
+74118 M session: uptime_s=73 mind_build=656aa704 boot=44
+74118 M keys: pressed=0 acted=0 ignored=0 no_action=0 laptop_held=0 repeats=0 failed=0
+74118 M walks: started=0 ok=0 holds=0 catches=0
+74118 M tricks: started=0 | off_balance=0 | model_refused=0 | overload=0 | adapted=0 |
+74118 M refusals: total=0
+74118 M body: falls=0 lying=0 watchdog=2 low_battery=0 events=5 reboots=1 battery_mv=8369 battery_min_mv=8367
+74118 M link: rx=2449 tx=1030 heartbeats=304 decode_errors=2 crc=2 cobs=0 overflow=0 tx_deferred=0 tx_short=0
+74118 M record: ram_used=13210463 ram_capacity=268435456 blocks=807 dropped_blocks=0 records=7697 heartbeats=304 runs=0 loop_max_us=4779 period_max_us=1653782 long_passes=0 quiet_stalls=0
+74118 M card: state=saving save_on=1 boot=44 saved_seq=807 unsaved=0 bytes=10932129 files=1 writes=963 write_max_us=23146 write_max_what=writing_blocks slow=0 errors=0 troubles=0 unsaved_max_s=13
+74118 M guard: on=1 zone=green action=watch eyes=green eyes_driven=1 zone_changes=0 stops=0 pullbacks=0 refused=0 releases=0 reactions=0 hisses=0 readings=0 dropouts=0 floor_ignored=797 min_mm=-1
+74118 M alive: moves=0 looks=0 sit_failures=0 redraws=0 tricks=0 trick_failures=0
+74118 M power: state=awake for_s=74 light_sleep=on sleeps=0 wakes=0 last_wake=- awake_s=74 drowsy_s=0 asleep_s=0 servos=off limps=0 idle_sleeps=0
+74118 M power_hw: net=on net_device=yes net_saves=0 net_looks=0 net_errors=0 card_flushes=0 arm_mhz=600 temp_c=27 throttled=0x0
+74118 M battery: mv=8369 min_mv=8367 mv_per_min_1m=-23.1 5m=-50.3 15m=-50.3 30m=-50.3 this_state=? samples=7 rested_mv=8378
+74118 M power_segments: none
+74118 M sound: on=1 volume=70 sounds=7 state=idle played=1 requests=1 unknown=0 dropped=0 replaced=0 stale=0 last=mew starts=1 late=0 interval_max_us=11614 callback_max_us=71 callback_mean_us=59
+74118 M state: now=RESTING confidence=84 changes=2 MOVING=1 RESTING=1
+74118 M intents: asked=0 reached=0 gave_up=0 cancelled=0 moves=0 body_postures=0 failed_steps=0 get_ups=0 automatic=0 left_limp=0 battery_refused=0
+74118 M card_calls: core=1118 loop=3 loop_max_us=465
+74118 M stages: frames=1108 REDUCE=1021 over=0 skipped=86 max_us=1323 RAW_PACK=15 over=0 skipped=4 max_us=5971 shed_raw=0 shed_reduced=0
+83807 I event IR_KEY 0x0002 epoch=7
+83807 I intent: be STANDING (remote B6; he is RESTING)
+83807 I remote B6 (0x02, stand): posture stand
+83807 I intent: the servos are off: REST first
+83849 W event JOINT_TRAVEL joint 12 asked 12.75 deg past the low end of its servo's travel epoch=7
+83851 I guard decides: zone=green mm=none raw=1051 seen=floor blue=120 floor_from=-1 action=watch state=lying: nothing seen (lying: every reading is the floor)
+84251 I state: RESTING -> MOVING (pitch +0.5 roll -6.5, asked rest, confidence 0)
+84251 I guard decides: zone=green mm=none raw=1370 seen=floor blue=120 floor_from=-1 action=watch state=moving: nothing seen (lying: every reading is the floor)
+84450 I guard decides: zone=green mm=none raw=3010 seen=too-far blue=120 floor_from=-1 action=watch state=moving: clear
+84530 I guard decides: zone=green mm=none raw=63 seen=floor blue=120 floor_from=-1 action=watch state=moving: nothing seen (lying: every reading is the floor)
+84730 I state: MOVING -> RESTING (pitch +0.5 roll -6.5, asked rest, confidence 93)
+84730 I guard decides: zone=green mm=none raw=72 seen=floor blue=120 floor_from=-1 action=watch state=lying: nothing seen (lying: every reading is the floor)
+85309 I intent: step 1: RESTING -> STANDING by the engine's move (hind shoulders+hind knees, then front shoulders+front knees; tempo 100%; the weight 8 mm inside at it
+85309 I intent: the move be_standing asks joint 12 for -45 deg in frame 0: it reaches -323 tenths
+85309 I guard decides: zone=green mm=none raw=72 seen=floor blue=120 floor_from=-1 action=watch state=trick: eyes only
+85358 I trick be_standing: servo load: at most 0.78 kg cm (the rb knee, frame 0); past 0.90 for 0.00 s
+85358 I trick be_standing: faster than the balance follows (50 deg/s): 1 nose up 60 deg/s
+85358 I trick be_standing: playing (id 196, speed 64/64), from body tick 3707
+85490 I guard zone=red mm=72 raw=72 blue=120 red=80 v=0 gait=- action=watch
+85690 I state: RESTING -> MOVING (pitch +10.6 roll -6.5, asked none, confidence 0)
+85811 I guard zone=green mm=539 raw=609 blue=120 red=80 v=0 gait=- action=watch
+86609 I event POSE_UNDERRUN arg=9 epoch=7
+86630 I event STREAM_STOPPED arg=0 epoch=7
+86652 I trick be_standing: DONE after 1252 ms (expected 62 ticks, 4 keys); off the model at most 2.5 deg at 0.89 s (roll 1.3/-1.1, nose up -16.5/-17.1)
+86652 I guard decides: zone=green mm=none raw=3426 seen=too-far blue=120 floor_from=0 action=watch state=moving: clear
+87458 M session: uptime_s=86 mind_build=656aa704 boot=44
+87458 M keys: pressed=1 acted=1 ignored=0 no_action=0 laptop_held=0 repeats=1 failed=0 B6=1
+87458 M walks: started=0 ok=0 holds=0 catches=0
+87458 M tricks: started=1 DONE=1 | off_balance=0 | model_refused=0 | overload=0 | adapted=0 | be_standing=1
+87458 M refusals: total=0
+87458 M body: falls=0 lying=0 watchdog=2 low_battery=0 events=10 reboots=1 battery_mv=8293 battery_min_mv=8267
+87458 M link: rx=2959 tx=1263 heartbeats=371 decode_errors=2 crc=2 cobs=0 overflow=0 tx_deferred=0 tx_short=0
+87458 M record: ram_used=15536946 ram_capacity=268435456 blocks=949 dropped_blocks=0 records=9310 heartbeats=371 runs=1 loop_max_us=4779 period_max_us=1653782 long_passes=0 quiet_stalls=0
+87458 M card: state=saving save_on=1 boot=44 saved_seq=948 unsaved=4914 bytes=12788995 files=1 writes=1151 write_max_us=23146 write_max_what=writing_blocks slow=0 errors=0 troubles=0 unsaved_max_s=13
+87458 M guard: on=1 zone=green action=watch eyes=green eyes_driven=1 zone_changes=2 stops=0 pullbacks=0 refused=0 releases=0 reactions=0 hisses=0 readings=4 dropouts=6 floor_ignored=953 min_mm=-1
+87458 M alive: moves=0 looks=0 sit_failures=0 redraws=0 tricks=0 trick_failures=0
+87458 M power: state=awake for_s=87 light_sleep=on sleeps=0 wakes=0 last_wake=- awake_s=87 drowsy_s=0 asleep_s=0 servos=on limps=0 idle_sleeps=0
+87458 M power_hw: net=on net_device=yes net_saves=0 net_looks=0 net_errors=0 card_flushes=0 arm_mhz=600 temp_c=27 throttled=0x0
+87458 M battery: mv=8293 min_mv=8267 mv_per_min_1m=-23.7 5m=-45.0 15m=-45.0 30m=-45.0 this_state=-30.0 samples=8 rested_mv=8372
+87458 M power_segments: none
+87458 M sound: on=1 volume=70 sounds=7 state=idle played=1 requests=1 unknown=0 dropped=0 replaced=0 stale=0 last=mew starts=1 late=0 interval_max_us=11614 callback_max_us=71 callback_mean_us=59
+87458 M state: now=MOVING confidence=0 changes=5 MOVING=3 RESTING=2
+87458 M intents: asked=1 reached=0 gave_up=0 cancelled=0 moves=1 body_postures=0 failed_steps=0 get_ups=0 automatic=0 left_limp=0 battery_refused=0
+87458 M card_calls: core=1347 loop=3 loop_max_us=465
+87458 M stages: frames=1324 REDUCE=1237 over=0 skipped=86 max_us=1323 RAW_PACK=17 over=0 skipped=4 max_us=5975 shed_raw=0 shed_reduced=0
+87251 I state: MOVING -> STANDING (pitch +2.8 roll +0.7, asked stand, confidence 98)
+87251 I guard decides: zone=green mm=none raw=3426 seen=too-far blue=120 floor_from=0 action=watch state=standing: clear
+87452 I intent: STANDING reached (1 step, 3644 ms)
+88229 I event IR_KEY 0x0062 epoch=7
+88229 I remote B7 (0x62, faster): walk forward (walk) 23.2 mm/s
+88229 I guard decides: zone=green mm=none raw=3426 seen=too-far blue=120 floor_from=0 action=watch state=walk-forward: clear
+88470 I event IR_KEY 0x0062 epoch=7
+88470 I remote B7 (0x62, faster): speed 0.6x (walk 34.8 mm/s forward)
+88651 I event IR_KEY 0x0062 epoch=7
+88651 I remote B7 (0x62, faster): speed 0.8x (walk 46.4 mm/s forward)
+88830 I walk walk forward at 46.4 mm/s
+88830 I walk walk: servo load standing 0.27 kg cm (joint 8; a servo holds 0.90)
+88893 I event IR_KEY 0x0062 epoch=7
+88893 I remote B7 (0x62, faster): speed 1x (walk 58.0 mm/s forward)
+89173 I state: STANDING -> MOVING (pitch +2.5 roll +0.5, asked none, confidence 0)
+89690 I event IR_KEY 0x0068 epoch=7
+89690 I remote A4 (0x68, trot): walk forward (trot) 144.0 mm/s
+89970 I event IR_KEY 0x0068 epoch=7
+89970 I remote A4 (0x68, trot): walk forward (trot) 144.0 mm/s: unchanged
+90250 I event IR_KEY 0x0068 epoch=7
+90250 I remote A4 (0x68, trot): walk forward (trot) 144.0 mm/s: unchanged
+90530 I event IR_KEY 0x0068 epoch=7
+90530 I remote A4 (0x68, trot): walk forward (trot) 144.0 mm/s: unchanged
+92671 I event IR_KEY 0x0068 epoch=7
+92671 I remote A4 (0x68, trot): walk forward (trot) 144.0 mm/s: unchanged
+93130 I event IR_KEY 0x0062 epoch=7
+93131 I remote B7 (0x62, faster): speed 1.25x (trot 180.0 mm/s forward)
+93351 I event IR_KEY 0x0062 epoch=7
+93351 I remote B7 (0x62, faster): speed 1.4x (trot 201.6 mm/s forward)
+93570 I event IR_KEY 0x0062 epoch=7
+93570 I remote B7 (0x62, faster): speed 1.4x (trot 201.6 mm/s forward): already the fastest forward
+93811 I event IR_KEY 0x0062 epoch=7
+93811 I remote B7 (0x62, faster): speed 1.4x (trot 201.6 mm/s forward): already the fastest forward
+94050 I event IR_KEY 0x0062 epoch=7
+94050 I remote B7 (0x62, faster): speed 1.4x (trot 201.6 mm/s forward): already the fastest forward
+94330 I event IR_KEY 0x0062 epoch=7
+94330 I remote B7 (0x62, faster): speed 1.4x (trot 201.6 mm/s forward): already the fastest forward
+94590 I event IR_KEY 0x0062 epoch=7
+94590 I remote B7 (0x62, faster): speed 1.4x (trot 201.6 mm/s forward): already the fastest forward
+97590 I event IR_KEY 0x0002 epoch=7
+97591 I guard decides: zone=green mm=589 raw=587 seen=reading blue=215 floor_from=0 action=watch state=stopping: clear
+98131 I event STREAM_STOPPED arg=0 epoch=7
+98131 I walk ended: stopped (sent 465 skipped 0 underruns 0)
+98131 I walk trot forward 201.6 mm/s stride 50.4 mm period 480 ms stopping: max behind 2 holds 0 catches 0 waits 4 min margin 2.9 mm
+98131 I walk error: 200 samples offset pitch 1.93 roll 1.43 deg, lag -, spike 3.63 deg
+98131 I walk heading: trot straight turned -1.0 deg, held 6 s at -2.71 deg/s (plan 0.00); trim -0.10, own 3.22 (model -0.10); gyro offset 0.01
+98131 I walk odometry: feet pushed 1022.167 mm in 9 s, x 1.00 (model) = went 1013.937 mm, 109.5 mm/s; at 1012.628 ahead 1.599 left
+98131 I intent: be STANDING (remote B6; he is MOVING)
+98131 I remote B6 (0x02, stand): posture stand
+98131 I guard decides: zone=green mm=554 raw=554 seen=reading blue=120 floor_from=0 action=watch state=moving: clear
+98937 M session: uptime_s=98 mind_build=656aa704 boot=44
+98937 M keys: pressed=18 acted=18 ignored=0 no_action=0 laptop_held=0 repeats=14 failed=0 B7=11 B6=2 A4=5
+98937 M walks: started=1 ok=1 holds=0 catches=0 stopped=1
+98937 M tricks: started=1 DONE=1 | off_balance=0 | model_refused=0 | overload=0 | adapted=0 | be_standing=1
+98937 M refusals: total=0
+98937 M body: falls=0 lying=0 watchdog=2 low_battery=0 events=41 reboots=1 battery_mv=8206 battery_min_mv=8142
+98937 M link: rx=3675 tx=1882 heartbeats=382 decode_errors=2 crc=2 cobs=0 overflow=0 tx_deferred=0 tx_short=0
+98937 M record: ram_used=18109333 ram_capacity=268435456 blocks=1106 dropped_blocks=0 records=12083 heartbeats=382 runs=2 loop_max_us=4779 period_max_us=1653782 long_passes=0 quiet_stalls=0
+98937 M card: state=saving save_on=1 boot=44 saved_seq=1105 unsaved=5013 bytes=14932824 files=1 writes=1374 write_max_us=23146 write_max_what=writing_blocks slow=0 errors=0 troubles=0 unsaved_max_s=13
+98937 M guard: on=1 zone=green action=watch eyes=green eyes_driven=1 zone_changes=2 stops=0 pullbacks=0 refused=0 releases=0 reactions=0 hisses=0 readings=103 dropouts=51 floor_ignored=953 min_mm=589
+98937 M alive: moves=0 looks=0 sit_failures=0 redraws=0 tricks=0 trick_failures=0
+98937 M power: state=awake for_s=98 light_sleep=on sleeps=0 wakes=0 last_wake=- awake_s=98 drowsy_s=0 asleep_s=0 servos=on limps=0 idle_sleeps=0
+98937 M power_hw: net=on net_device=yes net_saves=0 net_looks=0 net_errors=0 card_flushes=0 arm_mhz=600 temp_c=28 throttled=0x0
+98937 M battery: mv=8206 min_mv=8142 mv_per_min_1m=-75.6 5m=-64.0 15m=-64.0 30m=-64.0 this_state=-134.4 samples=9 rested_mv=8372
+98937 M power_segments: none
+98937 M sound: on=1 volume=70 sounds=7 state=idle played=1 requests=1 unknown=0 dropped=0 replaced=0 stale=0 last=mew starts=1 late=0 interval_max_us=11614 callback_max_us=71 callback_mean_us=59
+98937 M state: now=MOVING confidence=0 changes=7 MOVING=4 STANDING=1 RESTING=2
+98937 M intents: asked=2 reached=1 gave_up=0 cancelled=0 moves=1 body_postures=0 failed_steps=0 get_ups=0 automatic=0 left_limp=0 battery_refused=0
+98937 M card_calls: core=1622 loop=3 loop_max_us=465
+98937 M stages: frames=1510 REDUCE=1423 over=0 skipped=86 max_us=1323 RAW_PACK=20 over=0 skipped=4 max_us=5975 shed_raw=0 shed_reduced=0
+98431 I event IR_KEY 0x00c2 epoch=7
+98431 I remote C6 (0xC2, turn right): walk right (trot) 144.0 mm/s
+98431 I intent: STANDING dropped (a walk started)
+98431 I guard decides: zone=green mm=555 raw=566 seen=reading blue=120 floor_from=0 action=watch state=turn-in-place: clear
+99032 I walk trot right at 144.0 mm/s
+99032 I walk trot: servo load standing 0.27 kg cm (joint 8; a servo holds 0.90)
+99150 I event IR_KEY 0x00c2 epoch=7
+99151 I remote C6 (0xC2, turn right): walk right (trot) 144.0 mm/s: unchanged
+104131 I event IR_KEY 0x0002 epoch=7
+104131 I guard decides: zone=green mm=464 raw=464 seen=reading blue=120 floor_from=0 action=watch state=stopping: clear
+105091 I event STREAM_STOPPED arg=0 epoch=7
+105093 I walk ended: stopped (sent 305 skipped 0 underruns 0)
+105093 I walk trot right 144.0 mm/s stride 27.4 mm period 360 ms stopping: max behind 3 holds 0 catches 0 waits 0 min margin 2.2 mm
+105093 I walk error: 200 samples offset pitch 2.27 roll 1.41 deg, lag -, spike 3.54 deg
+105093 I walk heading: trot turning turned -132.0 deg, held 5 s at -23.68 deg/s (plan -26.40); trim -0.03, own 0.80 (model 4.60); gyro offset 0.01
+105093 I walk odometry: feet pushed 0.250 mm in 6 s, x 1.00 (model) = went 0.250 mm, 0.0 mm/s; at -0.036 ahead -0.274 left
+105093 I intent: be STANDING (remote B6; he is MOVING)
+105093 I remote B6 (0x02, stand): posture stand
+105093 I guard decides: zone=green mm=462 raw=480 seen=reading blue=120 floor_from=0 action=watch state=moving: clear
+105899 M session: uptime_s=105 mind_build=656aa704 boot=44
+105899 M keys: pressed=21 acted=21 ignored=0 no_action=0 laptop_held=0 repeats=17 failed=0 B7=11 B6=3 C6=2 A4=5
+105899 M walks: started=2 ok=2 holds=0 catches=0 stopped=2
+105899 M tricks: started=1 DONE=1 | off_balance=0 | model_refused=0 | overload=0 | adapted=0 | be_standing=1
+105899 M refusals: total=0
+105899 M body: falls=0 lying=0 watchdog=2 low_battery=0 events=48 reboots=1 battery_mv=8223 battery_min_mv=8142
+105899 M link: rx=4114 tx=2273 heartbeats=386 decode_errors=2 crc=2 cobs=0 overflow=0 tx_deferred=0 tx_short=0
+105899 M record: ram_used=19322251 ram_capacity=268435456 blocks=1180 dropped_blocks=0 records=13714 heartbeats=386 runs=3 loop_max_us=4779 period_max_us=1653782 long_passes=0 quiet_stalls=0
+105899 M card: state=saving save_on=1 boot=44 saved_seq=1179 unsaved=5515 bytes=15916094 files=1 writes=1481 write_max_us=23146 write_max_what=writing_blocks slow=0 errors=0 troubles=0 unsaved_max_s=13
+105899 M guard: on=1 zone=green action=watch eyes=green eyes_driven=1 zone_changes=2 stops=0 pullbacks=0 refused=0 releases=0 reactions=0 hisses=0 readings=190 dropouts=51 floor_ignored=953 min_mm=589
+105899 M alive: moves=0 looks=0 sit_failures=0 redraws=0 tricks=0 trick_failures=0
+105899 M power: state=awake for_s=105 light_sleep=on sleeps=0 wakes=0 last_wake=- awake_s=105 drowsy_s=0 asleep_s=0 servos=on limps=0 idle_sleeps=0
+105899 M power_hw: net=on net_device=yes net_saves=0 net_looks=0 net_errors=0 card_flushes=0 arm_mhz=600 temp_c=28 throttled=0x0
+105899 M battery: mv=8223 min_mv=8142 mv_per_min_1m=-178.1 5m=-98.4 15m=-98.4 30m=-98.4 this_state=-234.0 samples=10 rested_mv=8329
+105899 M power_segments: none
+105899 M sound: on=1 volume=70 sounds=7 state=idle played=1 requests=1 unknown=0 dropped=0 replaced=0 stale=0 last=mew starts=1 late=0 interval_max_us=11614 callback_max_us=71 callback_mean_us=59
+105899 M state: now=MOVING confidence=0 changes=7 MOVING=4 STANDING=1 RESTING=2
+105899 M intents: asked=3 reached=1 gave_up=0 cancelled=1 moves=1 body_postures=0 failed_steps=0 get_ups=0 automatic=0 left_limp=0 battery_refused=0
+105899 M card_calls: core=1756 loop=3 loop_max_us=465
+105899 M stages: frames=1623 REDUCE=1536 over=0 skipped=86 max_us=1323 RAW_PACK=21 over=0 skipped=4 max_us=5975 shed_raw=0 shed_reduced=0
+105412 I state: MOVING -> STANDING (pitch +2.0 roll +1.0, asked none, confidence 40)
+105412 I intent: STANDING reached (0 steps, 318 ms)
+105412 I guard decides: zone=green mm=466 raw=468 seen=reading blue=120 floor_from=0 action=watch state=standing: clear
+106869 I event IR_KEY 0x0042 epoch=7
+107068 I rear_up loads (the model): at most 1.43 kg cm (hind shoulders, in rear); 301 ms past 0.90 on the way up, 508 ms down
+107068 I rear_up stand (the model): 69 deg nose up, the paws 257 mm up (281 stretched), hind shoulders 0.64, knees 0.26 kg cm, the tail tip carries 76 g
+107068 I rear_up margins (the model): nearest an edge 4 mm (in resettle), the largest topple 2 mm (in lower), on a stop 3 mm
+107069 I remote A1 (0x42, rear up): rear_up started: up to 68.5 deg nose up (the model), 8 s; B6 or C7 stop it
+107069 I guard decides: zone=green mm=477 raw=450 seen=reading blue=120 floor_from=0 action=watch state=trick: eyes only
+107126 W trick rear_up: servo load: at most 1.43 kg cm (the rb shoulder, frame 4): MORE THAN A SERVO HOLDS; past 0.90 for 0.81 s
+107126 I trick rear_up: faster than the balance follows (50 deg/s): rear nose up 202 deg/s, lower nose down 120 deg/s
+107126 I trick rear_up: playing (id 96, speed 64/64, design 4), from body tick 4795
+107132 I trick rear_up: 0.00 s look: nose up -2.2 (model -2.2), roll 0.2, nose rising -0.1 deg/s
+107332 I trick rear_up: 0.20 s look: nose up -2.2 (model -2.2), roll 0.1, nose rising -0.2 deg/s
+107492 I state: STANDING -> MOVING (pitch +2.2 roll +0.1, asked none, confidence 0)
+107532 I trick rear_up: 0.40 s look: nose up -2.2 (model -2.3), roll 0.1, nose rising -0.4 deg/s
+107732 I trick rear_up: 0.60 s crouch: nose up -2.1 (model -1.6), roll 0.0, nose rising 7.8 deg/s
+107932 I trick rear_up: 0.80 s crouch: nose up 0.6 (model 2.0), roll -0.2, nose rising 28.8 deg/s
+108132 I trick rear_up: 1.00 s crouch: nose up 6.8 (model 7.1), roll 0.0, nose rising 31.9 deg/s
+108332 I trick rear_up: 1.20 s crouch: nose up 11.8 (model 10.4), roll 0.4, nose rising 7.4 deg/s
+108532 I trick rear_up: 1.40 s settle: nose up 11.8 (model 11.0), roll 0.1, nose rising 6.6 deg/s
+108731 I trick rear_up: 1.60 s settle: nose up 15.9 (model 13.1), roll 0.6, nose rising 37.4 deg/s
+108932 I trick rear_up: 1.80 s settle: nose up 23.5 (model 17.1), roll 1.0, nose rising 19.6 deg/s
+109132 I trick rear_up: 2.00 s settle: nose up 26.4 (model 20.9), roll 1.1, nose rising 7.3 deg/s
+109332 I trick rear_up: 2.20 s settle: nose up 27.0 (model 22.5), roll 1.3, nose rising -0.5 deg/s
+109531 I trick rear_up: 2.40 s gather: nose up 23.3 (model 21.0), roll 0.0, nose rising -11.5 deg/s
+109732 I trick rear_up: 2.60 s rear: nose up 26.6 (model 31.6), roll -2.6, nose rising 197.3 deg/s
+109932 I trick rear_up: 2.80 s rear: nose up 65.8 (model 62.4), roll -4.5, nose rising -19.8 deg/s
+110132 I trick rear_up: 3.00 s rear: nose up 65.3 (model 68.1), roll -2.4, nose rising -6.0 deg/s
+110333 I trick rear_up: 3.20 s rear: nose up 65.5 (model 68.5), roll -3.7, nose rising 6.8 deg/s
+110533 I trick rear_up: 3.40 s rear: nose up 65.8 (model 68.5), roll -4.3, nose rising -0.3 deg/s
+110732 I trick rear_up: 3.60 s rear: nose up 66.0 (model 68.5), roll -4.6, nose rising -5.3 deg/s
+110933 I trick rear_up: 3.80 s rear: nose up 65.8 (model 68.5), roll -4.2, nose rising -0.6 deg/s
+111132 I trick rear_up: 4.00 s stretch: nose up 65.9 (model 68.5), roll -2.6, nose rising -1.7 deg/s
+111332 I trick rear_up: 4.20 s stretch: nose up 66.5 (model 68.5), roll -3.6, nose rising -2.4 deg/s
+111532 I trick rear_up: 4.40 s stretch: nose up 66.4 (model 68.5), roll -3.0, nose rising 3.1 deg/s
+111732 I trick rear_up: 4.60 s unbat: nose up 66.4 (model 68.5), roll -3.7, nose rising 3.0 deg/s
+111932 I trick rear_up: 4.80 s unbat: nose up 66.6 (model 68.5), roll -3.9, nose rising 1.4 deg/s
+112132 I trick rear_up: 5.00 s unbat: nose up 66.6 (model 68.5), roll -3.7, nose rising 2.1 deg/s
+112332 I trick rear_up: 5.20 s unbat: nose up 67.0 (model 68.5), roll -4.3, nose rising -2.8 deg/s
+112532 I trick rear_up: 5.40 s fold: nose up 67.0 (model 68.5), roll -4.0, nose rising 0.0 deg/s
+112733 I trick rear_up: 5.60 s lower: nose up 67.0 (model 68.3), roll -3.9, nose rising -11.5 deg/s
+112933 I trick rear_up: 5.80 s lower: nose up 52.1 (model 57.6), roll 0.4, nose rising -108.1 deg/s
+113133 I trick rear_up: 6.00 s lower: nose up 29.7 (model 35.9), roll -6.7, nose rising -97.6 deg/s
+113333 I trick rear_up: 6.20 s resettle: nose up 26.2 (model 21.6), roll 0.5, nose rising 16.8 deg/s
+113531 I trick rear_up: 6.40 s resettle: nose up 28.8 (model 22.3), roll 0.7, nose rising -17.6 deg/s
+113732 I trick rear_up: 6.60 s recrouch: nose up 28.0 (model 22.4), roll 1.1, nose rising -3.3 deg/s
+113932 I trick rear_up: 6.80 s recrouch: nose up 26.3 (model 19.8), roll 0.1, nose rising -18.7 deg/s
+114132 I trick rear_up: 7.00 s recrouch: nose up 21.6 (model 15.7), roll 1.3, nose rising -21.5 deg/s
+114333 I trick rear_up: 7.20 s recrouch: nose up 14.9 (model 12.2), roll 0.5, nose rising -10.1 deg/s
+114532 I trick rear_up: 7.40 s recrouch: nose up 13.8 (model 11.0), roll 0.8, nose rising 0.3 deg/s
+114732 I trick rear_up: 7.60 s stand: nose up 13.5 (model 9.7), roll 1.5, nose rising -19.5 deg/s
+114932 I trick rear_up: 7.80 s stand: nose up 4.7 (model 5.5), roll 0.4, nose rising -49.4 deg/s
+115132 I trick rear_up: 8.00 s stand: nose up -0.1 (model 0.5), roll 0.0, nose rising -19.5 deg/s
+115332 I trick rear_up: 8.20 s stand: nose up -1.8 (model -2.0), roll 0.1, nose rising -2.1 deg/s
+115450 I event POSE_UNDERRUN arg=14 epoch=7
+115471 I event STREAM_STOPPED arg=0 epoch=7
+115493 I trick rear_up: DONE after 8328 ms (expected 416 ticks, 28 keys); off the model at most 10.5 deg at 6.04 s (roll -10.0/0.5, nose up 26.1/31.8)
+115493 I guard decides: zone=green mm=685 raw=685 seen=reading blue=120 floor_from=0 action=watch state=moving: clear
+116304 M session: uptime_s=115 mind_build=656aa704 boot=44
+116304 M keys: pressed=22 acted=22 ignored=0 no_action=0 laptop_held=0 repeats=19 failed=0 B7=11 B6=3 C6=2 A4=5 A1=1
+116304 M walks: started=2 ok=2 holds=0 catches=0 stopped=2
+116304 M tricks: started=2 DONE=2 | off_balance=0 | model_refused=0 | overload=0 | adapted=0 | be_standing=1 rear_up=1
+116304 M refusals: total=0
+116304 M body: falls=0 lying=0 watchdog=2 low_battery=0 events=53 reboots=1 battery_mv=8224 battery_min_mv=8142
+116304 M link: rx=4517 tx=2475 heartbeats=436 decode_errors=2 crc=2 cobs=0 overflow=0 tx_deferred=0 tx_short=0
+116304 M record: ram_used=21304159 ram_capacity=268435456 blocks=1301 dropped_blocks=0 records=15250 heartbeats=436 runs=4 loop_max_us=4779 period_max_us=1653782 long_passes=0 quiet_stalls=0
+116304 M card: state=saving save_on=1 boot=44 saved_seq=1300 unsaved=4959 bytes=17551214 files=2 writes=1653 write_max_us=23146 write_max_what=writing_blocks slow=0 errors=0 troubles=0 unsaved_max_s=13
+116304 M guard: on=1 zone=green action=watch eyes=green eyes_driven=1 zone_changes=2 stops=0 pullbacks=0 refused=0 releases=0 reactions=0 hisses=0 readings=290 dropouts=80 floor_ignored=954 min_mm=589
+116304 M alive: moves=0 looks=0 sit_failures=0 redraws=0 tricks=0 trick_failures=0
+116304 M power: state=awake for_s=116 light_sleep=on sleeps=0 wakes=0 last_wake=- awake_s=116 drowsy_s=0 asleep_s=0 servos=on limps=0 idle_sleeps=0
+116304 M power_hw: net=on net_device=yes net_saves=0 net_looks=0 net_errors=0 card_flushes=0 arm_mhz=600 temp_c=29 throttled=0x0
+116304 M battery: mv=8224 min_mv=8142 mv_per_min_1m=-199.9 5m=-104.0 15m=-104.0 30m=-104.0 this_state=-199.9 samples=11 rested_mv=8320
+116304 M power_segments: none
+116304 M sound: on=1 volume=70 sounds=7 state=idle played=1 requests=1 unknown=0 dropped=0 replaced=0 stale=0 last=mew starts=1 late=0 interval_max_us=11614 callback_max_us=71 callback_mean_us=59
+116304 M state: now=MOVING confidence=0 changes=9 MOVING=5 STANDING=2 RESTING=2
+116304 M intents: asked=3 reached=2 gave_up=0 cancelled=1 moves=1 body_postures=0 failed_steps=0 get_ups=0 automatic=0 left_limp=0 battery_refused=0
+116304 M card_calls: core=1967 loop=3 loop_max_us=465
+116304 M stages: frames=1792 REDUCE=1705 over=0 skipped=86 max_us=1323 RAW_PACK=23 over=0 skipped=4 max_us=5975 shed_raw=0 shed_reduced=0
+115892 I state: MOVING -> STANDING (pitch +2.0 roll +0.0, asked stand, confidence 99)
+115892 I guard decides: zone=green mm=691 raw=679 seen=reading blue=120 floor_from=0 action=watch state=standing: clear
+117010 I event IR_KEY 0x00e0 epoch=7
+117010 I remote A5 (0xE0, behaviour): behaviour runner started (seed 2085345066, personality kilo)
+117010 I intent: be SITTING (behaviour; he is STANDING)
+117010 I behaviour: posture sit
+117010 I behaviour: idle (free) energy 80% curiosity 20% sociability 30% arousal 0%
+117012 I intent: step 1: STANDING -> SITTING by the engine's move (all at once; tempo 100%; the weight 34 mm inside at its worst, 34 all at once)
+117012 I guard decides: zone=green mm=685 raw=685 seen=reading blue=120 floor_from=0 action=watch state=trick: eyes only
+117014 I trick be_sitting: servo load: at most 0.27 kg cm (the rb knee, frame 0); past 0.90 for 0.00 s
+117014 I trick be_sitting: playing (id 34, speed 64/64), from body tick 5290
+117372 I state: STANDING -> MOVING (pitch -12.5 roll -0.4, asked none, confidence 0)
+117631 I event STREAM_STOPPED arg=0 epoch=7
+117654 I trick be_sitting: DONE after 598 ms (expected 30 ticks, 2 keys); off the model at most 2.3 deg at 0.47 s (roll -0.5/0.4, nose up 22.8/20.5)
+117654 I guard decides: zone=green mm=1084 raw=1084 seen=reading blue=120 floor_from=0 action=watch state=moving: clear
+118332 I state: MOVING -> SITTING (pitch -25.9 roll -0.3, asked sit, confidence 97)
+118332 I guard decides: zone=green mm=735 raw=749 seen=reading blue=120 floor_from=0 action=watch state=sitting: clear
+118455 I intent: SITTING reached (1 step, 1444 ms)
+118455 I alive: sitting
+120060 I trick alive_sit: servo load: at most 0.27 kg cm (the rb knee, frame 2); past 0.90 for 0.00 s
+120060 I trick alive_sit: playing (id 152, speed 64/64), from body tick 5442
+120304 D camera: seq 1949, 1948 whole, 0 dropped, 0 short, 0 with errors; interrupt max 5 us, hold max 114 us; the loop's longest pass this minute 3730 us
+120412 I state: SITTING -> MOVING (pitch -26.4 roll +0.0, asked none, confidence 0)
+124850 I event POSE_UNDERRUN arg=59 epoch=7
+124872 I event STREAM_STOPPED arg=0 epoch=7
+124894 I trick alive_sit: DONE after 4794 ms (expected 239 ticks, 5 keys); off the model at most 1.0 deg at 4.43 s (roll -0.5/0.5, nose up 27.0/26.4)
+124894 I guard decides: zone=green mm=155 raw=89 seen=reading blue=120 floor_from=0 action=watch state=moving: clear
+125011 I intent: be STANDING (behaviour; he is MOVING)
+125011 I behaviour: posture stand +balance
+125011 I behaviour: startle (switch) energy 78% curiosity 22% sociability 32% arousal 60%
+125013 I guard zone=blue mm=89 raw=89 blue=120 red=80 v=0 gait=- action=watch
+125013 I guard decides: zone=blue mm=89 raw=89 seen=reading blue=120 floor_from=0 action=watch state=moving: eyes only (between postures)
+125173 I guard zone=red mm=54 raw=54 blue=120 red=80 v=0 gait=- action=watch
+125213 I state: MOVING -> SITTING (pitch -26.8 roll -0.4, asked sit, confidence 97)
+125213 I guard: leans back
+125213 I guard action=holding zone=red mm=54 blue=120 v=0 gait=-: very close while sitting: leaning back
+125213 I guard decides: zone=red mm=54 raw=54 seen=reading blue=120 floor_from=0 action=holding state=sitting: react
+125213 I signal guard_red why=guard red
+125213 I sound play name=hiss asked=hiss why=guard red volume=70 ms=1750
+125216 I intent: STANDING dropped (a trick started)
+125216 I guard decides: zone=red mm=54 raw=54 seen=reading blue=120 floor_from=0 action=holding state=sitting: holding: eyes only
+125222 I trick alive_sit: servo load: at most 0.30 kg cm (the rb knee, frame 0); past 0.90 for 0.00 s
+125222 I trick alive_sit: playing (id 65, speed 64/64), from body tick 5700
+125492 I guard zone=blue mm=145 raw=145 blue=120 red=80 v=0 gait=- action=holding
+125573 I state: SITTING -> MOVING (pitch -23.8 roll -0.4, asked none, confidence 0)
+125812 I guard zone=green mm=574 raw=574 blue=120 red=80 v=0 gait=- action=holding
+125813 I guard decides: zone=green mm=574 raw=574 seen=reading blue=120 floor_from=0 action=holding state=sitting: holding (clear soon)
+125892 I guard zone=red mm=63 raw=63 blue=120 red=80 v=0 gait=- action=holding
+125892 I trick alive_sit: 1 key queued on the body replaced by where it is
+125893 I trick alive_sit: stopping: back to sit over 24 ticks (the model: pitch -261, roll 5 tenths)
+125893 I guard: leans back (after the sitting move it stopped)
+125893 I guard action=holding zone=red mm=63 blue=120 v=0 gait=-: very close while sitting: leaning back
+125893 I guard decides: zone=red mm=63 raw=63 seen=reading blue=120 floor_from=0 action=holding state=sitting: react (holding)
+125893 I signal guard_red why=guard red
+125894 I guard decides: zone=red mm=63 raw=63 seen=reading blue=120 floor_from=0 action=holding state=sitting: holding: eyes only
+126373 I guard zone=blue mm=133 raw=133 blue=120 red=80 v=0 gait=- action=holding
+126392 I event STREAM_STOPPED arg=0 epoch=7
+126414 I trick alive_sit: STOPPED after 1151 ms (expected 107 ticks, 3 keys); off the model at most 1.2 deg at 0.47 s (roll -0.7/0.5, nose up 23.6/23.0)
+126415 I trick alive_sit: servo load: at most 0.30 kg cm (the rb knee, frame 0); past 0.90 for 0.00 s
+126415 I trick alive_sit: playing (id 65, speed 64/64), from body tick 5760
+126533 I guard zone=red mm=75 raw=48 blue=120 red=80 v=0 gait=- action=holding
+126533 I guard decides: zone=red mm=75 raw=48 seen=reading blue=120 floor_from=0 action=holding state=sitting: eyes only (backed off twice: clear for 1 s first)
+126533 I guard decides: zone=red mm=75 raw=48 seen=reading blue=120 floor_from=0 action=holding state=sitting: holding: eyes only
+127211 I trick alive_sit: 1 key queued on the body replaced by where it is
+127211 I trick alive_sit: stopping: back to sit over 19 ticks (the model: pitch -261, roll 5 tenths)
+127211 I behaviour: posture stand
+127211 I behaviour: explore (free) energy 77% curiosity 23% sociability 32% arousal 42%
+127211 I alive: sitting
+127332 I guard zone=green mm=564 raw=620 blue=120 red=80 v=0 gait=- action=holding
+127332 I guard decides: zone=green mm=564 raw=620 seen=reading blue=120 floor_from=0 action=holding state=sitting: holding (clear soon)
+127413 I guard zone=blue mm=92 raw=92 blue=120 red=80 v=0 gait=- action=holding
+127413 I guard: looks at it (the head ahead)
+127413 I guard action=holding zone=blue mm=92 blue=120 v=0 gait=-: something close while sitting: looks at it
+127413 I guard decides: zone=blue mm=92 raw=92 seen=reading blue=120 floor_from=0 action=holding state=sitting: react (holding)
+127414 I guard decides: zone=blue mm=92 raw=92 seen=reading blue=120 floor_from=0 action=holding state=sitting: holding: eyes only
+127573 I guard zone=red mm=63 raw=63 blue=120 red=80 v=0 gait=- action=holding
+127573 I guard decides: zone=red mm=63 raw=63 seen=reading blue=120 floor_from=0 action=holding state=sitting: eyes only (backed off twice: clear for 1 s first)
+127573 I guard decides: zone=red mm=63 raw=63 seen=reading blue=120 floor_from=0 action=holding state=sitting: holding: eyes only
+127592 I event STREAM_STOPPED arg=0 epoch=7
+127614 I trick alive_sit: STOPPED after 1157 ms (expected 107 ticks, 3 keys); off the model at most 1.2 deg at 0.47 s (roll -0.7/0.5, nose up 23.6/23.0)
+127614 I intent: be STANDING (behaviour; he is MOVING)
+127614 I guard decides: zone=red mm=63 raw=63 seen=reading blue=120 floor_from=0 action=holding state=moving: holding: eyes only
+127893 I sound: hiss (guard red) dropped: waited over 2000 ms
+127911 I behaviour: posture stand +balance
+127911 I behaviour: startle (urgent) energy 76% curiosity 22% sociability 32% arousal 60%
+128453 I state: MOVING -> SITTING (pitch -25.9 roll +0.0, asked sit, confidence 99)
+128453 I guard decides: zone=red mm=51 raw=51 seen=reading blue=120 floor_from=0 action=holding state=sitting: holding: eyes only
+128454 I intent: step 1: SITTING -> STANDING by the engine's move (all at once; tempo 100%; the weight 34 mm inside at its worst, 34 all at once)
+128454 I guard decides: zone=red mm=51 raw=51 seen=reading blue=120 floor_from=0 action=holding state=trick: eyes only
+128456 I trick be_standing: servo load: at most 0.24 kg cm (the rf knee, frame 0); past 0.90 for 0.00 s
+128456 I trick be_standing: playing (id 215, speed 64/64), from body tick 5862
+128612 I guard zone=green mm=541 raw=541 blue=120 red=80 v=0 gait=- action=holding
+128813 I state: SITTING -> MOVING (pitch -12.8 roll +0.3, asked none, confidence 0)
+128853 I guard zone=red mm=42 raw=42 blue=120 red=80 v=0 gait=- action=holding
+128933 I guard zone=green mm=562 raw=562 blue=120 red=80 v=0 gait=- action=holding
+129013 I guard zone=red mm=60 raw=60 blue=120 red=80 v=0 gait=- action=holding
+129072 I event STREAM_STOPPED arg=0 epoch=7
+129094 I trick be_standing: DONE after 597 ms (expected 30 ticks, 2 keys); off the model at most 6.9 deg at 0.51 s (roll 0.8/0.4, nose up 8.0/1.1)
+129094 I guard decides: zone=red mm=66 raw=66 seen=reading blue=120 floor_from=0 action=holding state=moving: holding: eyes only
+129902 M session: uptime_s=129 mind_build=656aa704 boot=44
+129902 M keys: pressed=23 acted=23 ignored=0 no_action=0 laptop_held=0 repeats=20 failed=0 B7=11 B6=3 C6=2 A5=1 A4=5 A1=1
+129902 M walks: started=2 ok=2 holds=0 catches=0 stopped=2
+129902 M tricks: started=4 DONE=4 | off_balance=0 | model_refused=0 | overload=0 | adapted=0 | be_standing=2 rear_up=1 be_sitting=1
+129902 M refusals: total=0
+129902 M body: falls=0 lying=0 watchdog=2 low_battery=0 events=61 reboots=1 battery_mv=8241 battery_min_mv=8142
+129902 M link: rx=5039 tx=2820 heartbeats=496 decode_errors=2 crc=2 cobs=0 overflow=0 tx_deferred=0 tx_short=0
+129902 M record: ram_used=24008088 ram_capacity=268435456 blocks=1466 dropped_blocks=0 records=17411 heartbeats=496 runs=6 loop_max_us=4779 period_max_us=1653782 long_passes=0 quiet_stalls=0
+129902 M card: state=saving save_on=1 boot=44 saved_seq=1465 unsaved=5528 bytes=19837424 files=2 writes=1883 write_max_us=23146 write_max_what=writing_blocks slow=0 errors=0 troubles=0 unsaved_max_s=13
+129902 M guard: on=1 zone=red action=holding eyes=red eyes_driven=1 zone_changes=16 stops=0 pullbacks=0 refused=0 releases=0 reactions=3 hisses=2 readings=456 dropouts=81 floor_ignored=957 min_mm=589
+129902 M alive: moves=3 looks=4 sit_failures=0 redraws=0 tricks=0 trick_failures=0 shrug=1 flinch=2
+129902 M power: state=awake for_s=129 light_sleep=on sleeps=0 wakes=0 last_wake=- awake_s=129 drowsy_s=0 asleep_s=0 servos=on limps=0 idle_sleeps=0
+129902 M power_hw: net=on net_device=yes net_saves=0 net_looks=0 net_errors=0 card_flushes=0 arm_mhz=600 temp_c=29 throttled=0x0
+129902 M battery: mv=8241 min_mv=8142 mv_per_min_1m=-162.7 5m=-98.8 15m=-98.8 30m=-98.8 this_state=-153.4 samples=12 rested_mv=8322
+129902 M power_segments: none
+129902 M sound: on=1 volume=70 sounds=7 state=idle played=2 requests=3 unknown=0 dropped=1 replaced=0 stale=1 last=hiss starts=2 late=0 interval_max_us=11614 callback_max_us=73 callback_mean_us=61
+129902 M state: now=MOVING confidence=0 changes=17 MOVING=9 STANDING=3 SITTING=3 RESTING=2
+129902 M intents: asked=6 reached=3 gave_up=0 cancelled=2 moves=3 body_postures=0 failed_steps=0 get_ups=0 automatic=0 left_limp=0 battery_refused=0
+129902 M card_calls: core=2248 loop=3 loop_max_us=465
+129902 M stages: frames=2012 REDUCE=1925 over=0 skipped=86 max_us=1371 RAW_PACK=26 over=0 skipped=4 max_us=5975 shed_raw=0 shed_reduced=0
+129492 I guard zone=green mm=364 raw=372 blue=120 red=80 v=0 gait=- action=holding
+129493 I guard decides: zone=green mm=364 raw=372 seen=reading blue=120 floor_from=0 action=holding state=moving: holding (clear soon)
+129893 I state: MOVING -> STANDING (pitch +2.3 roll +0.3, asked stand, confidence 100)
+129893 I guard decides: zone=green mm=359 raw=349 seen=reading blue=120 floor_from=0 action=holding state=standing: holding (clear soon)
+129894 I intent: STANDING reached (1 step, 2280 ms)
+130010 I intent: be SITTING (behaviour; he is STANDING)
+130010 I behaviour: posture sit
+130010 I behaviour: idle (free) energy 76% curiosity 22% sociability 33% arousal 41%
+130013 I intent: step 1: STANDING -> SITTING by the engine's move (all at once; tempo 100%; the weight 34 mm inside at its worst, 34 all at once)
+130013 I guard decides: zone=green mm=375 raw=476 seen=reading blue=120 floor_from=0 action=holding state=trick: eyes only
+130035 I trick be_sitting: servo load: at most 0.27 kg cm (the rb knee, frame 0); past 0.90 for 0.00 s
+130035 I trick be_sitting: playing (id 34, speed 64/64), from body tick 5941
+130373 I state: STANDING -> MOVING (pitch -10.2 roll +0.1, asked none, confidence 0)
+130651 I event POSE_UNDERRUN arg=9 epoch=7
+130672 I event STREAM_STOPPED arg=0 epoch=7
+130693 I trick be_sitting: DONE after 619 ms (expected 30 ticks, 2 keys); off the model at most 2.3 deg at 0.50 s (roll 0.0/0.5, nose up 23.6/21.3)
+130693 I guard action=watch zone=green mm=307 blue=120 v=0 gait=-: clear: forward walking allowed again
+130693 I guard decides: zone=green mm=307 raw=307 seen=reading blue=120 floor_from=0 action=watch state=moving: clear
+131502 M session: uptime_s=130 mind_build=656aa704 boot=44
+131502 M keys: pressed=23 acted=23 ignored=0 no_action=0 laptop_held=0 repeats=20 failed=0 B7=11 B6=3 C6=2 A5=1 A4=5 A1=1
+131502 M walks: started=2 ok=2 holds=0 catches=0 stopped=2
+131502 M tricks: started=5 DONE=5 | off_balance=0 | model_refused=0 | overload=0 | adapted=0 | be_standing=2 rear_up=1 be_sitting=2
+131502 M refusals: total=0
+131502 M body: falls=0 lying=0 watchdog=2 low_battery=0 events=63 reboots=1 battery_mv=8269 battery_min_mv=8142
+131502 M link: rx=5102 tx=2864 heartbeats=503 decode_errors=2 crc=2 cobs=0 overflow=0 tx_deferred=0 tx_short=0
+131502 M record: ram_used=24187698 ram_capacity=268435456 blocks=1477 dropped_blocks=0 records=17668 heartbeats=503 runs=7 loop_max_us=4779 period_max_us=1653782 long_passes=0 quiet_stalls=0
+131502 M card: state=saving save_on=1 boot=44 saved_seq=1476 unsaved=4914 bytes=19971978 files=2 writes=1908 write_max_us=23146 write_max_what=writing_blocks slow=0 errors=0 troubles=0 unsaved_max_s=13
+131502 M guard: on=1 zone=green action=watch eyes=green eyes_driven=1 zone_changes=17 stops=0 pullbacks=0 refused=0 releases=1 reactions=3 hisses=2 readings=472 dropouts=81 floor_ignored=961 min_mm=589
+131502 M alive: moves=3 looks=4 sit_failures=0 redraws=0 tricks=0 trick_failures=0 shrug=1 flinch=2
+131502 M power: state=awake for_s=131 light_sleep=on sleeps=0 wakes=0 last_wake=- awake_s=131 drowsy_s=0 asleep_s=0 servos=on limps=0 idle_sleeps=0
+131502 M power_hw: net=on net_device=yes net_saves=0 net_looks=0 net_errors=0 card_flushes=0 arm_mhz=600 temp_c=29 throttled=0x0
+131502 M battery: mv=8269 min_mv=8142 mv_per_min_1m=-162.7 5m=-98.8 15m=-98.8 30m=-98.8 this_state=-153.4 samples=12 rested_mv=8322
+131502 M power_segments: none
+131502 M sound: on=1 volume=70 sounds=7 state=idle played=2 requests=3 unknown=0 dropped=1 replaced=0 stale=1 last=hiss starts=2 late=0 interval_max_us=11614 callback_max_us=73 callback_mean_us=61
+131502 M state: now=MOVING confidence=0 changes=19 MOVING=10 STANDING=4 SITTING=3 RESTING=2
+131502 M intents: asked=7 reached=4 gave_up=0 cancelled=2 moves=4 body_postures=0 failed_steps=0 get_ups=0 automatic=0 left_limp=0 battery_refused=0
+131502 M card_calls: core=2283 loop=3 loop_max_us=465
+131502 M stages: frames=2038 REDUCE=1951 over=0 skipped=86 max_us=1371 RAW_PACK=26 over=0 skipped=4 max_us=5975 shed_raw=0 shed_reduced=0
+131010 I intent: be STANDING (behaviour; he is MOVING)
+131010 I behaviour: posture stand +balance
+131010 I behaviour: startle (urgent) energy 75% curiosity 23% sociability 33% arousal 60%
+131373 I state: MOVING -> SITTING (pitch -25.8 roll +0.1, asked sit, confidence 99)
+131373 I guard decides: zone=green mm=211 raw=196 seen=reading blue=120 floor_from=0 action=watch state=sitting: clear
+131495 I intent: step 2: SITTING -> STANDING by the engine's move (all at once; tempo 100%; the weight 34 mm inside at its worst, 34 all at once)
+131496 I guard decides: zone=green mm=196 raw=137 seen=reading blue=120 floor_from=0 action=watch state=trick: eyes only
+131517 I trick be_standing: servo load: at most 0.27 kg cm (the rb knee, frame 0); past 0.90 for 0.00 s
+131517 I trick be_standing: playing (id 215, speed 64/64), from body tick 6015
+131733 I guard zone=red mm=74 raw=51 blue=120 red=80 v=0 gait=- action=watch
+131852 I state: SITTING -> MOVING (pitch -10.7 roll +0.1, asked none, confidence 0)
+132131 I event POSE_UNDERRUN arg=9 epoch=7
+132152 I event STREAM_STOPPED arg=0 epoch=7
+132174 I trick be_standing: DONE after 617 ms (expected 30 ticks, 2 keys); off the model at most 2.2 deg at 0.37 s (roll -0.3/0.4, nose up 7.1/9.4)
+132174 I guard decides: zone=red mm=72 raw=122 seen=reading blue=120 floor_from=0 action=watch state=moving: eyes only (between postures)
+132979 M session: uptime_s=132 mind_build=656aa704 boot=44
+132979 M keys: pressed=23 acted=23 ignored=0 no_action=0 laptop_held=0 repeats=20 failed=0 B7=11 B6=3 C6=2 A5=1 A4=5 A1=1
+132979 M walks: started=2 ok=2 holds=0 catches=0 stopped=2
+132979 M tricks: started=6 DONE=6 | off_balance=0 | model_refused=0 | overload=0 | adapted=0 | be_standing=3 rear_up=1 be_sitting=2
+132979 M refusals: total=0
+132979 M body: falls=0 lying=0 watchdog=2 low_battery=0 events=65 reboots=1 battery_mv=8284 battery_min_mv=8142
+132979 M link: rx=5160 tx=2906 heartbeats=510 decode_errors=2 crc=2 cobs=0 overflow=0 tx_deferred=0 tx_short=0
+132979 M record: ram_used=24400690 ram_capacity=268435456 blocks=1490 dropped_blocks=0 records=17913 heartbeats=510 runs=8 loop_max_us=4779 period_max_us=1653782 long_passes=0 quiet_stalls=0
+132979 M card: state=saving save_on=1 boot=44 saved_seq=1489 unsaved=4914 bytes=20096278 files=2 writes=1938 write_max_us=23146 write_max_what=writing_blocks slow=0 errors=0 troubles=0 unsaved_max_s=13
+132979 M guard: on=1 zone=red action=watch eyes=red eyes_driven=1 zone_changes=18 stops=0 pullbacks=0 refused=0 releases=1 reactions=3 hisses=2 readings=490 dropouts=81 floor_ignored=961 min_mm=589
+132979 M alive: moves=3 looks=4 sit_failures=0 redraws=0 tricks=0 trick_failures=0 shrug=1 flinch=2
+132979 M power: state=awake for_s=132 light_sleep=on sleeps=0 wakes=0 last_wake=- awake_s=132 drowsy_s=0 asleep_s=0 servos=on limps=0 idle_sleeps=0
+132979 M power_hw: net=on net_device=yes net_saves=0 net_looks=0 net_errors=0 card_flushes=0 arm_mhz=600 temp_c=29 throttled=0x0
+132979 M battery: mv=8284 min_mv=8142 mv_per_min_1m=-162.7 5m=-98.8 15m=-98.8 30m=-98.8 this_state=-153.4 samples=12 rested_mv=8322
+132979 M power_segments: none
+132979 M sound: on=1 volume=70 sounds=7 state=idle played=2 requests=3 unknown=0 dropped=1 replaced=0 stale=1 last=hiss starts=2 late=0 interval_max_us=11614 callback_max_us=73 callback_mean_us=61
+132979 M state: now=MOVING confidence=0 changes=21 MOVING=11 STANDING=4 SITTING=4 RESTING=2
+132979 M intents: asked=8 reached=4 gave_up=0 cancelled=2 moves=5 body_postures=0 failed_steps=0 get_ups=0 automatic=0 left_limp=0 battery_refused=0
+132979 M card_calls: core=2326 loop=3 loop_max_us=465
+132979 M stages: frames=2062 REDUCE=1975 over=0 skipped=86 max_us=1371 RAW_PACK=26 over=0 skipped=4 max_us=5975 shed_raw=0 shed_reduced=0
+132214 I guard zone=blue mm=122 raw=456 blue=120 red=80 v=0 gait=- action=watch
+132294 I guard zone=green mm=402 raw=402 blue=120 red=80 v=0 gait=- action=watch
+132294 I guard decides: zone=green mm=402 raw=402 seen=reading blue=120 floor_from=0 action=watch state=moving: clear
+132812 I state: MOVING -> STANDING (pitch +2.0 roll -0.1, asked stand, confidence 98)
+132812 I guard decides: zone=green mm=439 raw=565 seen=reading blue=120 floor_from=0 action=watch state=standing: clear
+132974 I intent: STANDING reached (2 steps, 2963 ms)
+133111 I intent: be SITTING (behaviour; he is STANDING)
+133111 I behaviour: posture sit
+133111 I behaviour: idle (free) energy 75% curiosity 23% sociability 33% arousal 50%
+133113 I intent: step 1: STANDING -> SITTING by the engine's move (all at once; tempo 100%; the weight 34 mm inside at its worst, 34 all at once)
+133113 I guard decides: zone=green mm=465 raw=476 seen=reading blue=120 floor_from=0 action=watch state=trick: eyes only
+133114 I trick be_sitting: servo load: at most 0.27 kg cm (the rb knee, frame 0); past 0.90 for 0.00 s
+133114 I trick be_sitting: playing (id 34, speed 64/64), from body tick 6095
+133452 I state: STANDING -> MOVING (pitch -10.1 roll -0.2, asked none, confidence 0)
+133731 I event POSE_UNDERRUN arg=9 epoch=7
+133753 I event STREAM_STOPPED arg=0 epoch=7
+133774 I trick be_sitting: DONE after 618 ms (expected 30 ticks, 2 keys); off the model at most 2.5 deg at 0.45 s (roll -0.1/0.5, nose up 21.0/18.5)
+133774 I guard decides: zone=green mm=622 raw=710 seen=reading blue=120 floor_from=0 action=watch state=moving: clear
+134578 M session: uptime_s=133 mind_build=656aa704 boot=44
+134578 M keys: pressed=23 acted=23 ignored=0 no_action=0 laptop_held=0 repeats=20 failed=0 B7=11 B6=3 C6=2 A5=1 A4=5 A1=1
+134578 M walks: started=2 ok=2 holds=0 catches=0 stopped=2
+134578 M tricks: started=7 DONE=7 | off_balance=0 | model_refused=0 | overload=0 | adapted=0 | be_standing=3 rear_up=1 be_sitting=3
+134578 M refusals: total=0
+134578 M body: falls=0 lying=0 watchdog=2 low_battery=0 events=67 reboots=1 battery_mv=8297 battery_min_mv=8142
+134578 M link: rx=5223 tx=2951 heartbeats=516 decode_errors=2 crc=2 cobs=0 overflow=0 tx_deferred=0 tx_short=0
+134578 M record: ram_used=25006898 ram_capacity=268435456 blocks=1527 dropped_blocks=0 records=18222 heartbeats=516 runs=9 loop_max_us=4779 period_max_us=1653782 long_passes=0 quiet_stalls=0
+134578 M card: state=saving save_on=1 boot=44 saved_seq=1526 unsaved=4914 bytes=20616436 files=2 writes=1994 write_max_us=23146 write_max_what=writing_blocks slow=0 errors=0 troubles=0 unsaved_max_s=13
+134578 M guard: on=1 zone=green action=watch eyes=green eyes_driven=1 zone_changes=20 stops=0 pullbacks=0 refused=0 releases=1 reactions=3 hisses=2 readings=506 dropouts=81 floor_ignored=965 min_mm=589
+134578 M alive: moves=3 looks=4 sit_failures=0 redraws=0 tricks=0 trick_failures=0 shrug=1 flinch=2
+134578 M power: state=awake for_s=134 light_sleep=on sleeps=0 wakes=0 last_wake=- awake_s=134 drowsy_s=0 asleep_s=0 servos=on limps=0 idle_sleeps=0
+134578 M power_hw: net=on net_device=yes net_saves=0 net_looks=0 net_errors=0 card_flushes=0 arm_mhz=600 temp_c=29 throttled=0x0
+134578 M battery: mv=8297 min_mv=8142 mv_per_min_1m=-75.9 5m=-88.1 15m=-88.1 30m=-88.1 this_state=-110.3 samples=13 rested_mv=8322
+134578 M power_segments: none
+134578 M sound: on=1 volume=70 sounds=7 state=idle played=2 requests=3 unknown=0 dropped=1 replaced=0 stale=1 last=hiss starts=2 late=0 interval_max_us=11614 callback_max_us=73 callback_mean_us=61
+134578 M state: now=MOVING confidence=0 changes=23 MOVING=12 STANDING=5 SITTING=4 RESTING=2
+134578 M intents: asked=9 reached=5 gave_up=0 cancelled=2 moves=6 body_postures=0 failed_steps=0 get_ups=0 automatic=0 left_limp=0 battery_refused=0
+134578 M card_calls: core=2396 loop=3 loop_max_us=465
+134578 M stages: frames=2088 REDUCE=2001 over=0 skipped=86 max_us=1371 RAW_PACK=27 over=0 skipped=4 max_us=5975 shed_raw=0 shed_reduced=0
+134453 I state: MOVING -> SITTING (pitch -25.9 roll +0.0, asked sit, confidence 99)
+134453 I guard decides: zone=green mm=651 raw=634 seen=reading blue=120 floor_from=0 action=watch state=sitting: clear
+134574 I intent: SITTING reached (1 step, 1463 ms)
+134574 I alive: sitting
+136182 I trick alive_sit: servo load: at most 0.38 kg cm (the lb knee, frame 0); past 0.90 for 0.00 s
+136182 I trick alive_sit: playing (id 173, speed 64/64), from body tick 6248
+136533 I state: SITTING -> MOVING (pitch -26.2 roll +0.5, asked none, confidence 0)
+138571 I event IR_KEY 0x0068 epoch=7
+138571 I trick alive_sit: 1 key queued on the body replaced by where it is
+138571 I trick alive_sit: stopping: back to sit over 29 ticks (the model: pitch -261, roll 5 tenths)
+139152 I event STREAM_STOPPED arg=0 epoch=7
+139174 I trick alive_sit: STOPPED after 2951 ms (expected 147 ticks, 4 keys); off the model at most 1.0 deg at 0.47 s (roll 1.3/0.3, nose up 26.0/26.8)
+139175 I remote A4 (0x68, trot): behaviour runner stopped, walk forward (trot) 144.0 mm/s
+139175 I guard decides: zone=green mm=760 raw=723 seen=reading blue=120 floor_from=0 action=watch state=walk-forward: clear
+139776 I walk trot forward at 144.0 mm/s
+139776 I walk trot: servo load standing 0.27 kg cm (joint 8; a servo holds 0.90)
+142513 I event IR_KEY 0x0002 epoch=7
+142513 I guard decides: zone=green mm=423 raw=400 seen=reading blue=200 floor_from=0 action=watch state=stopping: clear
+143493 I event STREAM_STOPPED arg=0 epoch=7
+143496 I walk ended: stopped (sent 188 skipped 0 underruns 0)
+143496 I walk trot forward 144.0 mm/s stride 27.4 mm period 360 ms stopping: max behind 3 holds 0 catches 0 waits 0 min margin - mm
+143496 I walk error: 185 samples offset pitch 2.32 roll 0.57 deg, lag -, spike 3.14 deg
+143496 I walk heading: trot straight turned -0.3 deg, held 3 s at - deg/s (plan -); trim -0.11, own 2.49 (model -0.10); gyro offset 0.13
+143496 I walk odometry: feet pushed 343.875 mm in 4 s, x 1.00 (model) = went 343.875 mm, 92.9 mm/s; at 343.753 ahead -7.995 left
+143497 I intent: be STANDING (remote B6; he is MOVING)
+143497 I remote B6 (0x02, stand): posture stand
+143497 I guard decides: zone=green mm=426 raw=426 seen=reading blue=120 floor_from=0 action=watch state=moving: clear
+143935 I state: MOVING -> UNKNOWN (pitch +2.7 roll +0.6, asked none, confidence 0)
+143935 I intent: step 1: the body's own change to stand (no pose the model knows)
+144293 I state: UNKNOWN -> STANDING (pitch +2.6 roll -0.1, asked stand, confidence 98)
+144293 I guard decides: zone=green mm=407 raw=400 seen=reading blue=120 floor_from=0 action=watch state=standing: clear
+144492 I event IR_KEY 0x0098 epoch=7
+144492 I remote B4 (0x98, crawl): walk forward (crawl) 22.2 mm/s
+144492 I intent: STANDING dropped (a walk started)
+144492 I guard decides: zone=green mm=421 raw=436 seen=reading blue=120 floor_from=0 action=watch state=walk-forward: clear
+145094 I walk crawl forward at 22.2 mm/s
+145094 I walk crawl: servo load standing 0.32 kg cm (joint 8; a servo holds 0.90)
+145435 I state: STANDING -> MOVING (pitch +2.6 roll -2.5, asked none, confidence 0)
+147813 W event JOINT_TRAVEL joint 8 asked 3.50 deg past the high end of its servo's travel epoch=7
+147853 I event IR_KEY 0x0002 epoch=7
+147853 I guard decides: zone=green mm=435 raw=412 seen=reading blue=200 floor_from=0 action=watch state=stopping: clear
+149733 I event IR_KEY 0x0030 epoch=7
+149733 I remote B6 (0x02, stand): replaced by A3
+150534 I event STREAM_STOPPED arg=0 epoch=7
+150535 I walk ended: stopped (sent 274 skipped 0 underruns 0)
+150535 I walk crawl forward 22.2 mm/s stride 48.2 mm period 2468 ms stopping: max behind 3 holds 0 catches 0 waits 10 min margin 4.7 mm
+150536 I walk error: 200 samples offset pitch 2.86 roll -0.57 deg, lag 120 ms, spike 4.14 deg
+150536 I walk heading: crawl straight turned -3.2 deg, held 3 s at - deg/s (plan -); trim -0.25, own 1.79 (model 1.70); gyro offset 0.20
+150536 I walk odometry: feet pushed 33.354 mm in 5 s, x 1.00 (model) = went 33.354 mm, 6.2 mm/s; at 33.342 ahead -0.601 left
+150537 I guard decides: zone=green mm=361 raw=361 seen=reading blue=120 floor_from=0 action=watch state=moving: clear
+150577 I skill hi: 6 angles of its rows past what the joint reaches, clamped there (the most: canonical joint 9, 137 tenths of a degree)
+151369 M session: uptime_s=150 mind_build=656aa704 boot=44
+151369 M keys: pressed=28 acted=28 ignored=0 no_action=0 laptop_held=0 repeats=26 failed=0 B7=11 B6=5 C6=2 A5=1 A4=6 B4=1 A3=1 A1=1
+151369 M walks: started=4 ok=4 holds=0 catches=0 stopped=4
+151369 M tricks: started=7 DONE=7 | off_balance=0 | model_refused=0 | overload=0 | adapted=0 | be_standing=3 rear_up=1 be_sitting=3
+151369 M refusals: total=0
+151369 M body: falls=0 lying=0 watchdog=2 low_battery=0 events=82 reboots=1 battery_mv=8291 battery_min_mv=8142
+151369 M link: rx=6140 tx=3759 heartbeats=553 decode_errors=2 crc=2 cobs=0 overflow=0 tx_deferred=0 tx_short=0
+151369 M record: ram_used=28136432 ram_capacity=268435456 blocks=1718 dropped_blocks=0 records=21687 heartbeats=553 runs=11 loop_max_us=4779 period_max_us=1653782 long_passes=0 quiet_stalls=0
+151369 M card: state=saving save_on=1 boot=44 saved_seq=1717 unsaved=5104 bytes=23194623 files=2 writes=2271 write_max_us=23146 write_max_what=writing_blocks slow=0 errors=0 troubles=0 unsaved_max_s=13
+151369 M guard: on=1 zone=green action=watch eyes=green eyes_driven=1 zone_changes=20 stops=0 pullbacks=0 refused=0 releases=1 reactions=3 hisses=2 readings=715 dropouts=82 floor_ignored=965 min_mm=400
+151369 M alive: moves=4 looks=7 sit_failures=0 redraws=0 tricks=0 trick_failures=0 shift=1 shrug=1 flinch=2
+151369 M power: state=awake for_s=151 light_sleep=on sleeps=0 wakes=0 last_wake=- awake_s=151 drowsy_s=0 asleep_s=0 servos=on limps=0 idle_sleeps=0
+151369 M power_hw: net=on net_device=yes net_saves=0 net_looks=0 net_errors=0 card_flushes=0 arm_mhz=600 temp_c=30 throttled=0x0
+151369 M battery: mv=8291 min_mv=8142 mv_per_min_1m=4.8 5m=-84.3 15m=-84.3 30m=-84.3 this_state=-95.6 samples=14 rested_mv=8324
+151369 M power_segments: none
+151369 M sound: on=1 volume=70 sounds=7 state=idle played=2 requests=3 unknown=0 dropped=1 replaced=0 stale=1 last=hiss starts=2 late=0 interval_max_us=11614 callback_max_us=73 callback_mean_us=61
+151369 M state: now=MOVING confidence=0 changes=28 UNKNOWN=1 MOVING=14 STANDING=6 SITTING=5 RESTING=2
+151369 M intents: asked=10 reached=6 gave_up=0 cancelled=3 moves=6 body_postures=1 failed_steps=0 get_ups=0 automatic=0 left_limp=0 battery_refused=0
+151369 M card_calls: core=2741 loop=3 loop_max_us=465
+151369 M stages: frames=2360 REDUCE=2273 over=0 skipped=86 max_us=1371 RAW_PACK=30 over=0 skipped=4 max_us=5975 shed_raw=0 shed_reduced=0
+151134 I state: MOVING -> STANDING (pitch +2.7 roll +0.2, asked none, confidence 40)
+151137 I guard decides: zone=green mm=410 raw=410 seen=reading blue=120 floor_from=0 action=watch state=standing: clear
+151517 I skill hi: its row r9, the original's way back, keeps 3.9 mm in the model (the posture margin 7.5): the engine's way back from r8 keeps 12.5, played that way
+152154 I event IR_KEY 0x0030 epoch=7
+152154 I remote A3 (0x30, hi (wave)): already on its way (the first press goes on)
+152795 I remote A3 (0x30, hi (wave)): hi started: from stand (the model's worst lean 29.0 deg), 5 s; B6 or C7 stop it
+152796 I guard decides: zone=green mm=389 raw=436 seen=reading blue=120 floor_from=0 action=watch state=trick: eyes only
+152836 I trick hi: servo load: at most 0.63 kg cm (the lb shoulder, frame 2); past 0.90 for 0.00 s
+152836 I trick hi: faster than the balance follows (50 deg/s): back roll right side up 68 deg/s, back nose down 89 deg/s
+152836 I trick hi: playing (id 251, speed 64/64, design 1), from body tick 7081
+152854 I trick hi: 0.01 s in: nose up -2.7 (model -2.7), roll 0.1 (model 0.5)
+153054 I trick hi: 0.21 s in: nose up 1.1 (model 1.0), roll -0.1 (model 0.5)
+153173 I state: STANDING -> MOVING (pitch -11.1 roll -0.3, asked none, confidence 0)
+153254 I trick hi: 0.41 s in: nose up 18.4 (model 16.1), roll -0.5 (model 0.5)
+153454 I trick hi: 0.61 s in: nose up 25.3 (model 25.2), roll -0.2 (model 0.5)
+153653 I trick hi: 0.81 s r1: nose up 25.3 (model 26.0), roll -0.4 (model -8.5)
+153853 I trick hi: 1.01 s r1: nose up 24.3 (model 25.2), roll -5.1 (model -8.5)
+154054 I trick hi: 1.21 s r1: nose up 24.6 (model 24.7), roll -2.8 (model -8.5)
+154254 I trick hi: 1.41 s r2: nose up 24.6 (model 24.8), roll -3.0 (model -9.8)
+154454 I trick hi: 1.61 s r2: nose up 24.8 (model 25.1), roll -2.8 (model -9.8)
+154654 I trick hi: 1.81 s r2: nose up 25.5 (model 25.6), roll -2.5 (model -9.8)
+154773 W trick hi: ADAPT: holding at 1.93 s in frame 3: off the model 7.3 deg (band 8.4): waiting for it to settle
+154854 I trick hi: 2.01 s r2: nose up 26.2 (model 26.1), roll -2.2 (model -9.8)
+154892 I event POSE_UNDERRUN arg=44 epoch=7
+155054 I trick hi: 2.04 s r2: nose up 26.3 (model 26.1), roll -2.1 (model -9.8)
+155254 I trick hi: 2.04 s r2: nose up 26.3 (model 26.1), roll -1.6 (model -9.8)
+155453 I trick hi: 2.04 s r2: nose up 26.3 (model 26.1), roll -1.5 (model -9.8)
+155654 I trick hi: 2.04 s r2: nose up 26.3 (model 26.1), roll -1.5 (model -9.8)
+155774 I trick hi: ADAPT: not settled after 1000 ms (off the model 8.1 deg): going on
+155854 I trick hi: 2.11 s r3: nose up 26.3 (model 26.2), roll -1.5 (model -8.8)
+155974 W trick hi: ADAPT: holding at 3.13 s in frame 4: off the model 8.0 deg (band 8.2): waiting for it to settle
+156054 I trick hi: 2.31 s r3: nose up 26.3 (model 26.3), roll -1.5 (model -8.8)
+156132 I event POSE_UNDERRUN arg=18 epoch=7
+156254 I trick hi: 2.38 s r3: nose up 26.2 (model 26.3), roll -1.5 (model -8.8)
+156454 I trick hi: 2.38 s r3: nose up 26.2 (model 26.3), roll -1.5 (model -8.8)
+156654 I trick hi: 2.38 s r3: nose up 26.2 (model 26.3), roll -1.5 (model -8.8)
+156854 I trick hi: 2.38 s r3: nose up 26.2 (model 26.3), roll -1.5 (model -8.8)
+157014 I trick hi: ADAPT: not settled after 1040 ms (off the model 7.6 deg): going on
+157054 I trick hi: 2.41 s r3: nose up 26.2 (model 26.3), roll -1.5 (model -8.8)
+157214 W trick hi: ADAPT: holding at 4.37 s in frame 6: off the model 7.9 deg (band 8.4): waiting for it to settle
+157253 I trick hi: 2.61 s r5: nose up 26.3 (model 26.6), roll -1.5 (model -8.8)
+157454 I trick hi: 2.81 s r5: nose up 26.3 (model 26.5), roll -1.6 (model -8.8)
+157552 I event POSE_UNDERRUN arg=21 epoch=7
+157653 I trick hi: 2.90 s r5: nose up 26.3 (model 26.5), roll -1.6 (model -8.8)
+157853 I trick hi: 2.90 s r5: nose up 26.3 (model 26.5), roll -1.5 (model -8.8)
+158053 I trick hi: 2.90 s r5: nose up 26.3 (model 26.5), roll -1.5 (model -8.8)
+158253 I trick hi: 2.90 s r5: nose up 26.3 (model 26.5), roll -1.5 (model -8.8)
+158253 I trick hi: ADAPT: not settled after 1039 ms (off the model 7.5 deg): going on
+158454 I trick hi: 3.09 s r6: nose up 26.2 (model 26.3), roll -1.4 (model -9.8)
+158654 I trick hi: 3.29 s r7: nose up 26.3 (model 26.3), roll -1.5 (model -8.6)
+158854 I trick hi: 3.49 s r8: nose up 26.1 (model 26.3), roll -1.5 (model -9.8)
+159054 I trick hi: 3.69 s r8: nose up 27.5 (model 26.0), roll -1.9 (model -9.8)
+159255 I trick hi: 3.89 s r8: nose up 24.7 (model 25.2), roll -1.4 (model -9.8)
+159454 I trick hi: 4.09 s r8: nose up 24.8 (model 24.5), roll -2.3 (model -9.8)
+159654 I trick hi: 4.29 s back: nose up 23.6 (model 23.3), roll -4.1 (model -10.6)
+159854 I trick hi: 4.49 s back: nose up 22.3 (model 22.2), roll -6.8 (model 0.5)
+160054 I trick hi: 4.69 s back: nose up 24.9 (model 25.0), roll -2.3 (model 0.5)
+160254 I trick hi: 4.89 s back: nose up 25.3 (model 25.1), roll -0.5 (model 0.5)
+160455 I trick hi: 5.09 s back: nose up 10.5 (model 13.8), roll -0.4 (model 0.5)
+160654 I trick hi: 5.29 s back: nose up -1.5 (model 0.3), roll -0.6 (model 0.5)
+160732 I event POSE_UNDERRUN arg=9 epoch=7
+160753 I event STREAM_STOPPED arg=0 epoch=7
+160775 I trick hi: DONE after 7899 ms (expected 268 ticks, 19 keys); off the model at most 8.5 deg at 3.85 s (roll -0.6/-9.2, nose up 25.3/25.4); adapted 3 times (3079 
+160775 I guard decides: zone=green mm=410 raw=363 seen=reading blue=120 floor_from=0 action=watch state=moving: clear
+161585 M session: uptime_s=160 mind_build=656aa704 boot=44
+161585 M keys: pressed=29 acted=29 ignored=0 no_action=0 laptop_held=0 repeats=27 failed=0 B7=11 B6=5 C6=2 A5=1 A4=6 B4=1 A3=2 A1=1
+161585 M walks: started=4 ok=4 holds=0 catches=0 stopped=4
+161585 M tricks: started=8 DONE=8 | off_balance=0 | model_refused=0 | overload=0 | adapted=3 hi=3 | be_standing=3 rear_up=1 be_sitting=3 hi=1
+161585 M refusals: total=0
+161585 M body: falls=0 lying=0 watchdog=2 low_battery=0 events=89 reboots=1 battery_mv=8233 battery_min_mv=8142
+161585 M link: rx=6535 tx=3992 heartbeats=603 decode_errors=2 crc=2 cobs=0 overflow=0 tx_deferred=0 tx_short=0
+161585 M record: ram_used=30097487 ram_capacity=268435456 blocks=1838 dropped_blocks=0 records=23222 heartbeats=603 runs=12 loop_max_us=4779 period_max_us=1653782 long_passes=0 quiet_stalls=0
+161585 M card: state=saving save_on=1 boot=44 saved_seq=1837 unsaved=79 bytes=24814051 files=2 writes=2443 write_max_us=23146 write_max_what=writing_blocks slow=0 errors=0 troubles=0 unsaved_max_s=13
+161585 M guard: on=1 zone=green action=watch eyes=green eyes_driven=1 zone_changes=20 stops=0 pullbacks=0 refused=0 releases=1 reactions=3 hisses=2 readings=839 dropouts=82 floor_ignored=969 min_mm=400
+161585 M alive: moves=4 looks=7 sit_failures=0 redraws=0 tricks=0 trick_failures=0 shift=1 shrug=1 flinch=2
+161585 M power: state=awake for_s=161 light_sleep=on sleeps=0 wakes=0 last_wake=- awake_s=161 drowsy_s=0 asleep_s=0 servos=on limps=0 idle_sleeps=0
+161585 M power_hw: net=on net_device=yes net_saves=0 net_looks=0 net_errors=0 card_flushes=0 arm_mhz=600 temp_c=30 throttled=0x0
+161585 M battery: mv=8233 min_mv=8142 mv_per_min_1m=62.1 5m=-77.1 15m=-77.1 30m=-77.1 this_state=-77.0 samples=15 rested_mv=8318
+161585 M power_segments: none
+161585 M sound: on=1 volume=70 sounds=7 state=idle played=2 requests=3 unknown=0 dropped=1 replaced=0 stale=1 last=hiss starts=2 late=0 interval_max_us=11614 callback_max_us=73 callback_mean_us=61
+161585 M state: now=MOVING confidence=0 changes=30 UNKNOWN=1 MOVING=15 STANDING=7 SITTING=5 RESTING=2
+161585 M intents: asked=10 reached=6 gave_up=0 cancelled=3 moves=6 body_postures=1 failed_steps=0 get_ups=0 automatic=0 left_limp=0 battery_refused=0
+161585 M card_calls: core=2952 loop=3 loop_max_us=465
+161585 M stages: frames=2525 REDUCE=2438 over=0 skipped=86 max_us=1371 RAW_PACK=32 over=0 skipped=4 max_us=5975 shed_raw=0 shed_reduced=0
+160952 I event IR_KEY 0x0018 epoch=7
+161013 I remote B3 (0x18, table): table started: from stand (the model's worst lean 0.2 deg), 6 s; B6 or C7 stop it
+161013 I guard decides: zone=green mm=363 raw=430 seen=reading blue=120 floor_from=0 action=watch state=trick: eyes only
+161046 I trick table: servo load: at most 0.36 kg cm (the rf knee, frame 2); past 0.90 for 0.00 s
+161046 I trick table: playing (id 107, speed 64/64, design 1), from body tick 7491
+161055 I trick table: 0.01 s in: nose up -2.1 (model -2.1), roll -0.5 (model 0.5)
+161254 I trick table: 0.20 s in: nose up -2.3 (model -2.2), roll -0.5 (model 0.5)
+161454 I trick table: 0.40 s in: nose up -2.3 (model -2.3), roll -0.5 (model 0.5)
+161654 I trick table: 0.60 s r1: nose up -2.8 (model -2.3), roll -0.5 (model 0.5)
+161854 I trick table: 0.80 s r1: nose up -2.5 (model -2.3), roll -0.3 (model 0.5)
+162055 I trick table: 1.01 s r1: nose up -2.7 (model -2.3), roll -0.6 (model 0.5)
+162254 I trick table: 1.20 s r2: nose up -2.5 (model -2.3), roll 0.0 (model 0.5)
+162454 I trick table: 1.40 s r2: nose up -2.3 (model -2.3), roll 0.0 (model 0.5)
+162654 I trick table: 1.60 s r2: nose up -2.5 (model -2.3), roll 0.4 (model 0.5)
+162854 I trick table: 1.80 s r2: nose up -2.6 (model -2.3), roll 0.0 (model 0.5)
+163055 I trick table: 2.01 s r3: nose up -2.6 (model -2.3), roll 0.1 (model 0.5)
+163254 I trick table: 2.20 s r3: nose up -2.6 (model -2.3), roll 0.0 (model 0.5)
+163454 I trick table: 2.40 s r3: nose up -2.8 (model -2.3), roll 0.0 (model 0.5)
+163655 I trick table: 2.61 s r4: nose up -2.6 (model -2.3), roll 0.2 (model 0.5)
+163855 I trick table: 2.81 s r4: nose up -2.9 (model -2.4), roll 0.0 (model 0.5)
+164054 I trick table: 3.00 s r4: nose up -2.6 (model -2.5), roll 0.6 (model 0.5)
+164254 I trick table: 3.20 s r4: nose up -2.7 (model -2.5), roll 0.7 (model 0.5)
+164454 I trick table: 3.40 s r4: nose up -2.8 (model -2.5), roll 0.7 (model 0.5)
+164655 I trick table: 3.61 s r4: nose up -2.8 (model -2.5), roll 0.6 (model 0.5)
+164855 I trick table: 3.81 s r4: nose up -2.8 (model -2.5), roll 0.6 (model 0.5)
+165055 I trick table: 4.01 s r4: nose up -2.9 (model -2.5), roll 0.6 (model 0.5)
+165254 I trick table: 4.20 s r4: nose up -2.9 (model -2.5), roll 0.6 (model 0.5)
+165454 I trick table: 4.40 s r4: nose up -3.0 (model -2.5), roll 0.5 (model 0.5)
+165654 I trick table: 4.60 s r4: nose up -3.0 (model -2.5), roll 0.5 (model 0.5)
+165854 I trick table: 4.80 s r4: nose up -3.0 (model -2.5), roll 0.5 (model 0.5)
+166054 I trick table: 5.00 s back: nose up -3.0 (model -2.5), roll 0.5 (model 0.5)
+166255 I trick table: 5.21 s back: nose up -3.1 (model -2.4), roll 0.2 (model 0.5)
+166454 I trick table: 5.40 s back: nose up -2.9 (model -2.3), roll -0.6 (model 0.5)
+166553 I event STREAM_STOPPED arg=0 epoch=7
+166576 I trick table: DONE after 5490 ms (expected 275 ticks, 10 keys); off the model at most 1.3 deg at 5.45 s (roll -0.8/0.5, nose up -3.1/-2.3)
+166576 I guard decides: zone=green mm=294 raw=294 seen=reading blue=120 floor_from=0 action=watch state=moving: clear
+167381 M session: uptime_s=166 mind_build=656aa704 boot=44
+167381 M keys: pressed=30 acted=30 ignored=0 no_action=0 laptop_held=0 repeats=28 failed=0 B7=11 B6=5 C6=2 A5=1 A4=6 B4=1 A3=2 B3=1 A1=1
+167381 M walks: started=4 ok=4 holds=0 catches=0 stopped=4
+167381 M tricks: started=9 DONE=9 | off_balance=0 | model_refused=0 | overload=0 | adapted=3 hi=3 | be_standing=3 rear_up=1 be_sitting=3 hi=1 table=1
+167381 M refusals: total=0
+167381 M body: falls=0 lying=0 watchdog=2 low_battery=0 events=92 reboots=1 battery_mv=8248 battery_min_mv=8142
+167381 M link: rx=6758 tx=4124 heartbeats=631 decode_errors=2 crc=2 cobs=0 overflow=0 tx_deferred=0 tx_short=0
+167381 M record: ram_used=31205616 ram_capacity=268435456 blocks=1905 dropped_blocks=0 records=24128 heartbeats=631 runs=13 loop_max_us=4779 period_max_us=1653782 long_passes=0 quiet_stalls=0
+167381 M card: state=saving save_on=1 boot=44 saved_seq=1905 unsaved=0 bytes=25681036 files=2 writes=2549 write_max_us=25364 write_max_what=writing_blocks slow=0 errors=0 troubles=0 unsaved_max_s=13
+167381 M guard: on=1 zone=green action=watch eyes=green eyes_driven=1 zone_changes=20 stops=0 pullbacks=0 refused=0 releases=1 reactions=3 hisses=2 readings=869 dropouts=82 floor_ignored=1011 min_mm=400
+167381 M alive: moves=4 looks=7 sit_failures=0 redraws=0 tricks=0 trick_failures=0 shift=1 shrug=1 flinch=2
+167381 M power: state=awake for_s=167 light_sleep=on sleeps=0 wakes=0 last_wake=- awake_s=167 drowsy_s=0 asleep_s=0 servos=on limps=0 idle_sleeps=0
+167381 M power_hw: net=on net_device=yes net_saves=0 net_looks=0 net_errors=0 card_flushes=0 arm_mhz=600 temp_c=30 throttled=0x0
+167381 M battery: mv=8248 min_mv=8142 mv_per_min_1m=9.8 5m=-72.5 15m=-72.5 30m=-72.5 this_state=-67.5 samples=16 rested_mv=8318
+167381 M power_segments: none
+167381 M sound: on=1 volume=70 sounds=7 state=idle played=2 requests=3 unknown=0 dropped=1 replaced=0 stale=1 last=hiss starts=2 late=0 interval_max_us=11614 callback_max_us=73 callback_mean_us=61
+167381 M state: now=MOVING confidence=0 changes=30 UNKNOWN=1 MOVING=15 STANDING=7 SITTING=5 RESTING=2
+167381 M intents: asked=10 reached=6 gave_up=0 cancelled=3 moves=6 body_postures=1 failed_steps=0 get_ups=0 automatic=0 left_limp=0 battery_refused=0
+167381 M card_calls: core=3087 loop=3 loop_max_us=465
+167381 M stages: frames=2619 REDUCE=2532 over=0 skipped=86 max_us=1371 RAW_PACK=33 over=0 skipped=4 max_us=5975 shed_raw=0 shed_reduced=0
+166894 I state: MOVING -> STANDING (pitch +3.0 roll -0.5, asked stand, confidence 96)
+166894 I guard decides: zone=green mm=294 raw=294 seen=reading blue=120 floor_from=0 action=watch state=standing: clear
+167432 I event IR_KEY 0x007a epoch=7
+168446 I remote C3 (0x7A, handshake): handshake started: from stand (the model's worst lean 28.6 deg), 4 s; B6 or C7 stop it
+168446 I guard decides: zone=green mm=288 raw=288 seen=reading blue=120 floor_from=0 action=watch state=trick: eyes only
+168480 I trick handshake: servo load: at most 0.55 kg cm (the lb shoulder, frame 2); past 0.90 for 0.00 s
+168480 I trick handshake: faster than the balance follows (50 deg/s): back nose down 90 deg/s
+168480 I trick handshake: playing (id 144, speed 64/64, design 1), from body tick 7863
+168495 I trick handshake: 0.01 s in: nose up -2.8 (model -2.8), roll -0.5 (model 0.5)
+168533 I event IR_KEY 0x007a epoch=7
+168533 I remote C3 (0x7A, handshake): handshake is playing already (B6 or C7 stop it)
+168694 I trick handshake: 0.21 s in: nose up 0.8 (model 0.6), roll -0.3 (model 0.5)
+168815 I state: STANDING -> MOVING (pitch -10.8 roll -0.1, asked none, confidence 0)
+168895 I trick handshake: 0.41 s in: nose up 18.1 (model 15.7), roll -0.4 (model 0.5)
+169094 I trick handshake: 0.61 s in: nose up 25.1 (model 25.1), roll -0.3 (model 0.5)
+169295 I trick handshake: 0.81 s r1: nose up 24.3 (model 26.0), roll -2.0 (model -4.0)
+169495 I trick handshake: 1.01 s r2: nose up 24.6 (model 26.1), roll -2.5 (model -4.0)
+169695 I trick handshake: 1.21 s r2: nose up 24.7 (model 26.1), roll -2.6 (model -4.0)
+169894 I trick handshake: 1.41 s r2: nose up 24.8 (model 26.1), roll -2.6 (model -4.0)
+170095 I trick handshake: 1.61 s r3: nose up 24.9 (model 26.1), roll -2.6 (model -4.0)
+170295 I trick handshake: 1.81 s r4: nose up 24.8 (model 26.1), roll -2.5 (model -4.0)
+170495 I trick handshake: 2.01 s r4: nose up 25.0 (model 26.1), roll -2.4 (model -4.0)
+170694 I trick handshake: 2.21 s r5: nose up 25.0 (model 26.1), roll -2.3 (model -4.0)
+170895 I trick handshake: 2.41 s r6: nose up 25.1 (model 26.1), roll -2.3 (model -4.0)
+171095 I trick handshake: 2.61 s r7: nose up 25.1 (model 26.1), roll -2.3 (model -4.0)
+171295 I trick handshake: 2.81 s r8: nose up 25.1 (model 26.1), roll -2.3 (model 0.3)
+171494 I trick handshake: 3.01 s r8: nose up 25.2 (model 26.1), roll -1.6 (model 0.3)
+171695 I trick handshake: 3.21 s r8: nose up 25.3 (model 26.1), roll 0.8 (model 0.3)
+171895 I trick handshake: 3.41 s back: nose up 21.8 (model 23.5), roll 0.8 (model 0.3)
+172095 I trick handshake: 3.61 s back: nose up 5.0 (model 9.3), roll -0.3 (model 0.3)
+172294 I trick handshake: 3.81 s back: nose up -2.1 (model -1.1), roll -0.4 (model 0.3)
+172314 I event STREAM_STOPPED arg=0 epoch=7
+172335 I trick handshake: DONE after 3814 ms (expected 191 ticks, 13 keys); off the model at most 4.3 deg at 3.57 s (roll 0.0/0.3, nose up 8.3/12.6)
+172335 I guard decides: zone=green mm=435 raw=458 seen=reading blue=120 floor_from=0 action=watch state=moving: clear
+173141 M session: uptime_s=172 mind_build=656aa704 boot=44
+173141 M keys: pressed=32 acted=32 ignored=0 no_action=0 laptop_held=0 repeats=30 failed=0 B7=11 B6=5 C6=2 A5=1 A4=6 B4=1 A3=2 B3=1 C3=2 A1=1
+173141 M walks: started=4 ok=4 holds=0 catches=0 stopped=4
+173141 M tricks: started=10 DONE=10 | off_balance=0 | model_refused=0 | overload=0 | adapted=3 hi=3 | be_standing=3 rear_up=1 be_sitting=3 hi=1 table=1 handshake=1
+173141 M refusals: total=0
+173141 M body: falls=0 lying=0 watchdog=2 low_battery=0 events=97 reboots=1 battery_mv=8267 battery_min_mv=8142
+173141 M link: rx=6983 tx=4259 heartbeats=659 decode_errors=2 crc=2 cobs=0 overflow=0 tx_deferred=0 tx_short=0
+173141 M record: ram_used=32232287 ram_capacity=268435456 blocks=1968 dropped_blocks=0 records=25005 heartbeats=659 runs=14 loop_max_us=4779 period_max_us=1653782 long_passes=0 quiet_stalls=0
+173141 M card: state=saving save_on=1 boot=44 saved_seq=1967 unsaved=4959 bytes=26542523 files=2 writes=2641 write_max_us=25364 write_max_what=writing_blocks slow=0 errors=0 troubles=0 unsaved_max_s=13
+173141 M guard: on=1 zone=green action=watch eyes=green eyes_driven=1 zone_changes=20 stops=0 pullbacks=0 refused=0 releases=1 reactions=3 hisses=2 readings=937 dropouts=82 floor_ignored=1015 min_mm=400
+173141 M alive: moves=4 looks=7 sit_failures=0 redraws=0 tricks=0 trick_failures=0 shift=1 shrug=1 flinch=2
+173141 M power: state=awake for_s=173 light_sleep=on sleeps=0 wakes=0 last_wake=- awake_s=173 drowsy_s=0 asleep_s=0 servos=on limps=0 idle_sleeps=0
+173141 M power_hw: net=on net_device=yes net_saves=0 net_looks=0 net_errors=0 card_flushes=0 arm_mhz=600 temp_c=31 throttled=0x0
+173141 M battery: mv=8267 min_mv=8142 mv_per_min_1m=9.8 5m=-72.5 15m=-72.5 30m=-72.5 this_state=-67.5 samples=16 rested_mv=8300
+173141 M power_segments: none
+173141 M sound: on=1 volume=70 sounds=7 state=idle played=2 requests=3 unknown=0 dropped=1 replaced=0 stale=1 last=hiss starts=2 late=0 interval_max_us=11614 callback_max_us=73 callback_mean_us=61
+173141 M state: now=MOVING confidence=0 changes=32 UNKNOWN=1 MOVING=16 STANDING=8 SITTING=5 RESTING=2
+173141 M intents: asked=10 reached=6 gave_up=0 cancelled=3 moves=6 body_postures=1 failed_steps=0 get_ups=0 automatic=0 left_limp=0 battery_refused=0
+173141 M card_calls: core=3201 loop=3 loop_max_us=465
+173141 M stages: frames=2713 REDUCE=2626 over=0 skipped=86 max_us=1371 RAW_PACK=34 over=0 skipped=4 max_us=5975 shed_raw=0 shed_reduced=0
+172935 I state: MOVING -> STANDING (pitch +2.2 roll -0.4, asked stand, confidence 97)
+172935 I guard decides: zone=green mm=393 raw=393 seen=reading blue=120 floor_from=0 action=watch state=standing: clear
+173373 I event IR_KEY 0x0010 epoch=7
+173377 I skill scratch: 11 angles of its rows past what the joint reaches, clamped there (the most: canonical joint 9, 107 tenths of a degree)
+173427 I remote A2 (0x10, scratch): scratch started: from stand (the model's worst lean 28.4 deg), 3 s; B6 or C7 stop it
+173427 I guard decides: zone=green mm=373 raw=417 seen=reading blue=120 floor_from=0 action=watch state=trick: eyes only
+173467 I trick scratch: servo load: at most 0.62 kg cm (the rb knee, frame 3); past 0.90 for 0.00 s
+173467 I trick scratch: faster than the balance follows (50 deg/s): r1 nose up 77 deg/s
+173467 I trick scratch: playing (id 2, speed 64/64, design 1), from body tick 8112
+173495 I trick scratch: 0.02 s in: nose up -2.3 (model -2.3), roll -0.5 (model 0.5)
+173695 I trick scratch: 0.22 s in: nose up -2.4 (model -2.3), roll -0.5 (model 0.5)
+173815 I state: STANDING -> MOVING (pitch +2.4 roll -0.5, asked none, confidence 0)
+173895 I trick scratch: 0.42 s r1: nose up -2.3 (model -2.1), roll -0.5 (model 0.5)
+174094 I trick scratch: 0.62 s r1: nose up 5.6 (model 5.2), roll -0.3 (model 0.5)
+174295 I trick scratch: 0.82 s r1: nose up 21.2 (model 19.0), roll -0.3 (model 0.5)
+174495 I trick scratch: 1.02 s r2: nose up 25.1 (model 25.3), roll -0.1 (model -12.6)
+174695 I trick scratch: 1.22 s r2: nose up 24.8 (model 23.8), roll -3.3 (model -12.6)
+174895 I trick scratch: 1.42 s r2: nose up 24.5 (model 20.4), roll -6.4 (model -12.6)
+174954 W event JOINT_TRAVEL joint 14 asked 0.00 deg past the high end of its servo's travel epoch=7
+175095 I trick scratch: 1.62 s r3: nose up 18.8 (model 18.6), roll -14.9 (model -12.6)
+175295 I trick scratch: 1.82 s r4: nose up 19.8 (model 18.4), roll -13.8 (model -12.6)
+175495 I trick scratch: 2.02 s r6: nose up 19.5 (model 18.4), roll -14.3 (model -12.6)
+175694 I trick scratch: 2.22 s r9: nose up 19.4 (model 18.4), roll -14.5 (model -12.6)
+175895 I trick scratch: 2.42 s r11: nose up 19.6 (model 18.4), roll -14.4 (model -12.6)
+176095 I trick scratch: 2.62 s r13: nose up 19.4 (model 18.0), roll -14.3 (model 0.5)
+176295 I trick scratch: 2.82 s r13: nose up 10.7 (model 12.4), roll -10.8 (model 0.5)
+176495 I trick scratch: 3.02 s r13: nose up 0.5 (model 3.3), roll -5.1 (model 0.5)
+176695 I trick scratch: 3.22 s back: nose up -2.0 (model -1.6), roll -0.5 (model 0.5)
+176895 I trick scratch: 3.42 s back: nose up -2.1 (model -2.2), roll -0.6 (model 0.5)
+176914 I event STREAM_STOPPED arg=0 epoch=7
+176936 I trick scratch: DONE after 3429 ms (expected 172 ticks, 18 keys); off the model at most 4.2 deg at 1.46 s (roll -7.3/-10.2, nose up 24.0/19.8)
+176936 I guard decides: zone=green mm=386 raw=363 seen=reading blue=120 floor_from=0 action=watch state=moving: clear
+177739 M session: uptime_s=176 mind_build=656aa704 boot=44
+177739 M keys: pressed=33 acted=33 ignored=0 no_action=0 laptop_held=0 repeats=31 failed=0 B7=11 B6=5 C6=2 A5=1 A4=6 B4=1 A3=2 B3=1 C3=2 A2=1 A1=1
+177739 M walks: started=4 ok=4 holds=0 catches=0 stopped=4
+177739 M tricks: started=11 DONE=11 | off_balance=0 | model_refused=0 | overload=0 | adapted=3 hi=3 | be_standing=3 rear_up=1 be_sitting=3 hi=1 table=1 handshake=1 scratch=1
+177739 M refusals: total=0
+177739 M body: falls=0 lying=0 watchdog=2 low_battery=0 events=101 reboots=1 battery_mv=8169 battery_min_mv=8138
+177739 M link: rx=7161 tx=4370 heartbeats=677 decode_errors=2 crc=2 cobs=0 overflow=0 tx_deferred=0 tx_short=0
+177739 M record: ram_used=33161295 ram_capacity=268435456 blocks=2025 dropped_blocks=0 records=25731 heartbeats=677 runs=15 loop_max_us=4779 period_max_us=1653782 long_passes=0 quiet_stalls=0
+177739 M card: state=saving save_on=1 boot=44 saved_seq=2024 unsaved=79 bytes=27312873 files=2 writes=2730 write_max_us=25364 write_max_what=writing_blocks slow=0 errors=0 troubles=0 unsaved_max_s=13
+177739 M guard: on=1 zone=green action=watch eyes=green eyes_driven=1 zone_changes=20 stops=0 pullbacks=0 refused=0 releases=1 reactions=3 hisses=2 readings=971 dropouts=82 floor_ignored=1039 min_mm=400
+177739 M alive: moves=4 looks=7 sit_failures=0 redraws=0 tricks=0 trick_failures=0 shift=1 shrug=1 flinch=2
+177739 M power: state=awake for_s=177 light_sleep=on sleeps=0 wakes=0 last_wake=- awake_s=177 drowsy_s=0 asleep_s=0 servos=on limps=0 idle_sleeps=0
+177739 M power_hw: net=on net_device=yes net_saves=0 net_looks=0 net_errors=0 card_flushes=0 arm_mhz=600 temp_c=31 throttled=0x0
+177739 M battery: mv=8169 min_mv=8138 mv_per_min_1m=-28.1 5m=-69.3 15m=-69.3 30m=-69.3 this_state=-62.1 samples=17 rested_mv=8300
+177739 M power_segments: none
+177739 M sound: on=1 volume=70 sounds=7 state=idle played=2 requests=3 unknown=0 dropped=1 replaced=0 stale=1 last=hiss starts=2 late=0 interval_max_us=11614 callback_max_us=73 callback_mean_us=61
+177739 M state: now=MOVING confidence=0 changes=34 UNKNOWN=1 MOVING=17 STANDING=9 SITTING=5 RESTING=2
+177739 M intents: asked=10 reached=6 gave_up=0 cancelled=3 moves=6 body_postures=1 failed_steps=0 get_ups=0 automatic=0 left_limp=0 battery_refused=0
+177739 M card_calls: core=3314 loop=3 loop_max_us=465
+177739 M stages: frames=2787 REDUCE=2700 over=0 skipped=86 max_us=1371 RAW_PACK=35 over=0 skipped=4 max_us=5975 shed_raw=0 shed_reduced=0
+177375 I state: MOVING -> STANDING (pitch +2.2 roll -0.5, asked stand, confidence 96)
+177375 I guard decides: zone=green mm=368 raw=368 seen=reading blue=120 floor_from=0 action=watch state=standing: clear
+177633 I event IR_KEY 0x0038 epoch=7
+177634 I skill kick: 1 angle of its rows past what the joint reaches, clamped there (the most: canonical joint 7, 277 tenths of a degree)
+178082 I remote B2 (0x38, kick): kick started: from stand (the model's worst lean 12.5 deg), 3 s; B6 or C7 stop it
+178082 I guard decides: zone=green mm=364 raw=364 seen=reading blue=120 floor_from=0 action=watch state=trick: eyes only
+178116 I trick kick: servo load: at most 0.68 kg cm (the lf shoulder, frame 8); past 0.90 for 0.00 s
+178116 I trick kick: faster than the balance follows (50 deg/s): r1 nose down 140 deg/s
+178116 I trick kick: playing (id 107, speed 64/64, design 1), from body tick 8345
+178135 I trick kick: 0.01 s in: nose up -2.4 (model -2.4), roll -0.5 (model 0.5)
+178335 I trick kick: 0.21 s in: nose up -2.4 (model -2.3), roll -0.5 (model 0.5)
+178454 I state: STANDING -> MOVING (pitch +2.4 roll -0.5, asked none, confidence 0)
+178535 I trick kick: 0.41 s r1: nose up -3.4 (model -3.1), roll -0.2 (model 0.5)
+178735 I trick kick: 0.61 s r2: nose up -12.7 (model -12.5), roll 1.6 (model 0.5)
+178935 I trick kick: 0.81 s r3: nose up -9.0 (model -9.8), roll 0.8 (model -0.7)
+179135 I trick kick: 1.01 s r4: nose up -12.5 (model -10.1), roll 1.9 (model -1.5)
+179213 W event JOINT_TRAVEL joint 2 asked 1.50 deg past the high end of its servo's travel epoch=7
+179335 I trick kick: 1.21 s r5: nose up -14.6 (model -13.3), roll 0.5 (model -0.8)
+179535 I trick kick: 1.41 s r5: nose up -15.3 (model -14.5), roll 1.3 (model -0.8)
+179735 I trick kick: 1.61 s r5: nose up -15.3 (model -14.5), roll 1.2 (model -0.8)
+179935 I trick kick: 1.81 s r6: nose up -14.5 (model -14.3), roll 1.5 (model -1.2)
+180135 I trick kick: 2.01 s r6: nose up -7.8 (model -8.0), roll 0.2 (model -1.2)
+180335 I trick kick: 2.21 s r8: nose up -6.8 (model -6.4), roll -0.3 (model 0.1)
+180403 D camera: seq 2923, 2922 whole, 0 dropped, 0 short, 0 with errors; interrupt max 5 us, hold max 114 us; the loop's longest pass this minute 4661 us
+180535 I trick kick: 2.41 s r8: nose up -3.4 (model -3.9), roll -0.5 (model 0.1)
+180735 I trick kick: 2.61 s back: nose up -3.0 (model -2.4), roll 0.3 (model 0.1)
+180854 I event POSE_UNDERRUN arg=9 epoch=7
+180875 I event STREAM_STOPPED arg=0 epoch=7
+180896 I trick kick: DONE after 2738 ms (expected 136 ticks, 17 keys); off the model at most 4.0 deg at 1.05 s (roll 2.8/-1.1, nose up -14.0/-10.7)
+180896 I guard decides: zone=green mm=373 raw=373 seen=reading blue=120 floor_from=0 action=watch state=moving: clear
+181707 M session: uptime_s=180 mind_build=656aa704 boot=44
+181707 M keys: pressed=34 acted=34 ignored=0 no_action=0 laptop_held=0 repeats=32 failed=0 B7=11 B6=5 C6=2 A5=1 A4=6 B4=1 A3=2 B3=1 C3=2 A2=1 B2=1 A1=1
+181707 M walks: started=4 ok=4 holds=0 catches=0 stopped=4
+181707 M tricks: started=12 DONE=12 | off_balance=0 | model_refused=0 | overload=0 | adapted=3 hi=3 | be_standing=3 rear_up=1 be_sitting=3 hi=1 table=1 handshake=1 scratch=1 kick=1
+181707 M refusals: total=0
+181707 M body: falls=0 lying=0 watchdog=2 low_battery=0 events=106 reboots=1 battery_mv=8246 battery_min_mv=8138
+181707 M link: rx=7318 tx=4465 heartbeats=693 decode_errors=2 crc=2 cobs=0 overflow=0 tx_deferred=0 tx_short=0
+181707 M record: ram_used=34078813 ram_capacity=268435456 blocks=2081 dropped_blocks=0 records=26371 heartbeats=693 runs=16 loop_max_us=4779 period_max_us=1653782 long_passes=0 quiet_stalls=0
+181707 M card: state=saving save_on=1 boot=44 saved_seq=2080 unsaved=93 bytes=28027616 files=2 writes=2817 write_max_us=25364 write_max_what=writing_blocks slow=0 errors=0 troubles=0 unsaved_max_s=13
+181707 M guard: on=1 zone=green action=watch eyes=green eyes_driven=1 zone_changes=20 stops=0 pullbacks=0 refused=0 releases=1 reactions=3 hisses=2 readings=998 dropouts=82 floor_ignored=1062 min_mm=400
+181707 M alive: moves=4 looks=7 sit_failures=0 redraws=0 tricks=0 trick_failures=0 shift=1 shrug=1 flinch=2
+181707 M power: state=awake for_s=181 light_sleep=on sleeps=0 wakes=0 last_wake=- awake_s=181 drowsy_s=0 asleep_s=0 servos=on limps=0 idle_sleeps=0
+181707 M power_hw: net=on net_device=yes net_saves=0 net_looks=0 net_errors=0 card_flushes=0 arm_mhz=600 temp_c=31 throttled=0x0
+181707 M battery: mv=8246 min_mv=8138 mv_per_min_1m=-28.1 5m=-69.3 15m=-69.3 30m=-69.3 this_state=-62.1 samples=17 rested_mv=8285
+181707 M power_segments: none
+181707 M sound: on=1 volume=70 sounds=7 state=idle played=2 requests=3 unknown=0 dropped=1 replaced=0 stale=1 last=hiss starts=2 late=0 interval_max_us=11614 callback_max_us=73 callback_mean_us=61
+181707 M state: now=MOVING confidence=0 changes=36 UNKNOWN=1 MOVING=18 STANDING=10 SITTING=5 RESTING=2
+181707 M intents: asked=10 reached=6 gave_up=0 cancelled=3 moves=6 body_postures=1 failed_steps=0 get_ups=0 automatic=0 left_limp=0 battery_refused=0
+181707 M card_calls: core=3425 loop=3 loop_max_us=465
+181707 M stages: frames=2851 REDUCE=2764 over=0 skipped=86 max_us=1371 RAW_PACK=36 over=0 skipped=4 max_us=5975 shed_raw=0 shed_reduced=0
+181415 I state: MOVING -> STANDING (pitch +2.9 roll +0.1, asked stand, confidence 98)
+181415 I guard decides: zone=green mm=377 raw=377 seen=reading blue=120 floor_from=0 action=watch state=standing: clear
+184754 I event IR_KEY 0x0038 epoch=7
+184754 I remote B2 (0x38, kick): kick started: from stand (the model's worst lean 12.5 deg), 3 s; B6 or C7 stop it
+184754 I guard decides: zone=green mm=384 raw=371 seen=reading blue=120 floor_from=0 action=watch state=trick: eyes only
+184755 I trick kick: servo load: at most 0.68 kg cm (the lf shoulder, frame 8); past 0.90 for 0.00 s
+184755 I trick kick: faster than the balance follows (50 deg/s): r1 nose down 140 deg/s
+184755 I trick kick: playing (id 107, speed 64/64, design 1), from body tick 8677
+184775 I trick kick: 0.02 s in: nose up -2.8 (model -2.8), roll 0.0 (model 0.5)
+184975 I trick kick: 0.22 s in: nose up -2.8 (model -2.5), roll 0.0 (model 0.5)
+185095 I state: STANDING -> MOVING (pitch +2.8 roll +0.0, asked none, confidence 0)
+185175 I trick kick: 0.41 s r1: nose up -3.5 (model -3.1), roll 0.1 (model 0.5)
+185375 I trick kick: 0.62 s r2: nose up -12.0 (model -12.5), roll 1.1 (model 0.5)
+185575 I trick kick: 0.82 s r3: nose up -9.1 (model -9.8), roll 0.1 (model -0.7)
+185776 I trick kick: 1.02 s r4: nose up -11.8 (model -10.1), roll 1.5 (model -1.5)
+185854 W event JOINT_TRAVEL joint 2 asked 1.50 deg past the high end of its servo's travel epoch=7
+185976 I trick kick: 1.22 s r5: nose up -14.8 (model -13.4), roll 1.2 (model -0.8)
+186175 I trick kick: 1.41 s r5: nose up -15.3 (model -14.5), roll 1.6 (model -0.8)
+186375 I trick kick: 1.62 s r5: nose up -15.3 (model -14.5), roll 1.6 (model -0.8)
+186575 I trick kick: 1.82 s r6: nose up -14.6 (model -14.2), roll 2.0 (model -1.2)
+186775 I trick kick: 2.02 s r6: nose up -7.8 (model -8.0), roll 0.4 (model -1.2)
+186976 I trick kick: 2.22 s r8: nose up -6.5 (model -6.4), roll 0.0 (model 0.1)
+187175 I trick kick: 2.42 s r8: nose up -3.2 (model -3.9), roll -0.3 (model 0.1)
+187375 I trick kick: 2.62 s back: nose up -2.9 (model -2.3), roll 0.5 (model 0.1)
+187494 I event POSE_UNDERRUN arg=9 epoch=7
+187515 I event STREAM_STOPPED arg=0 epoch=7
+187537 I trick kick: DONE after 2740 ms (expected 136 ticks, 17 keys); off the model at most 3.6 deg at 1.90 s (roll 0.8/-0.9, nose up -8.6/-12.2)
+187537 I guard decides: zone=green mm=498 raw=498 seen=reading blue=120 floor_from=0 action=watch state=moving: clear
+188335 M session: uptime_s=187 mind_build=656aa704 boot=44
+188335 M keys: pressed=35 acted=35 ignored=0 no_action=0 laptop_held=0 repeats=33 failed=0 B7=11 B6=5 C6=2 A5=1 A4=6 B4=1 A3=2 B3=1 C3=2 A2=1 B2=2 A1=1
+188335 M walks: started=4 ok=4 holds=0 catches=0 stopped=4
+188335 M tricks: started=13 DONE=13 | off_balance=0 | model_refused=0 | overload=0 | adapted=3 hi=3 | be_standing=3 rear_up=1 be_sitting=3 hi=1 table=1 handshake=1 scratch=1 kick=2
+188335 M refusals: total=0
+188335 M body: falls=0 lying=0 watchdog=2 low_battery=0 events=111 reboots=1 battery_mv=8223 battery_min_mv=8138
+188335 M link: rx=7574 tx=4620 heartbeats=725 decode_errors=2 crc=2 cobs=0 overflow=0 tx_deferred=0 tx_short=0
+188335 M record: ram_used=35230502 ram_capacity=268435456 blocks=2151 dropped_blocks=0 records=27299 heartbeats=725 runs=17 loop_max_us=4779 period_max_us=1653782 long_passes=0 quiet_stalls=0
+188335 M card: state=saving save_on=1 boot=44 saved_seq=2150 unsaved=4902 bytes=28957934 files=2 writes=2923 write_max_us=25364 write_max_what=writing_blocks slow=0 errors=0 troubles=0 unsaved_max_s=13
+188335 M guard: on=1 zone=green action=watch eyes=green eyes_driven=1 zone_changes=20 stops=0 pullbacks=0 refused=0 releases=1 reactions=3 hisses=2 readings=1057 dropouts=82 floor_ignored=1085 min_mm=400
+188335 M alive: moves=4 looks=7 sit_failures=0 redraws=0 tricks=0 trick_failures=0 shift=1 shrug=1 flinch=2
+188335 M power: state=awake for_s=188 light_sleep=on sleeps=0 wakes=0 last_wake=- awake_s=188 drowsy_s=0 asleep_s=0 servos=on limps=0 idle_sleeps=0
+188335 M power_hw: net=on net_device=yes net_saves=0 net_looks=0 net_errors=0 card_flushes=0 arm_mhz=600 temp_c=31 throttled=0x0
+188335 M battery: mv=8223 min_mv=8138 mv_per_min_1m=-59.5 5m=-68.0 15m=-68.0 30m=-68.0 this_state=-60.8 samples=18 rested_mv=8285
+188335 M power_segments: none
+188335 M sound: on=1 volume=70 sounds=7 state=idle played=2 requests=3 unknown=0 dropped=1 replaced=0 stale=1 last=hiss starts=2 late=0 interval_max_us=11614 callback_max_us=73 callback_mean_us=61
+188335 M state: now=MOVING confidence=0 changes=38 UNKNOWN=1 MOVING=19 STANDING=11 SITTING=5 RESTING=2
+188335 M intents: asked=10 reached=6 gave_up=0 cancelled=3 moves=6 body_postures=1 failed_steps=0 get_ups=0 automatic=0 left_limp=0 battery_refused=0
+188335 M card_calls: core=3559 loop=3 loop_max_us=465
+188335 M stages: frames=2959 REDUCE=2872 over=0 skipped=86 max_us=1371 RAW_PACK=37 over=0 skipped=4 max_us=5975 shed_raw=0 shed_reduced=0
+188056 I state: MOVING -> STANDING (pitch +2.8 roll +0.2, asked stand, confidence 98)
+188056 I guard decides: zone=green mm=386 raw=386 seen=reading blue=120 floor_from=0 action=watch state=standing: clear
+188433 I event IR_KEY 0x005a epoch=7
+189354 I event IR_KEY 0x005a epoch=7
+189354 I remote C2 (0x5A, come here): already on its way (the first press goes on)
+189970 I skill come_here: its way back to stand keeps 3.9 mm in the model, less than a posture move keeps (7.5): no planned way does; the straight line, as the original
+189970 I remote C2 (0x5A, come here): come_here started: from stand (the model's worst lean 5.4 deg), 6 s; B6 or C7 stop it
+189970 I guard decides: zone=green mm=478 raw=478 seen=reading blue=120 floor_from=0 action=watch state=trick: eyes only
+190012 I trick come_here: servo load: at most 0.48 kg cm (the rb knee, frame 4); past 0.90 for 0.00 s
+190012 I trick come_here: faster than the balance follows (50 deg/s): r2 roll left side up 84 deg/s, r4 roll right side up 59 deg/s, r5 roll right side up 256 deg/s, r6
+190012 I trick come_here: playing (id 36, speed 64/64, design 1), from body tick 8939
+190015 I trick come_here: 0.00 s r0: nose up -2.8 (model -2.8), roll 0.0 (model -2.1)
+190215 I trick come_here: 0.20 s r3: nose up -4.0 (model -3.7), roll -2.0 (model -4.4)
+190375 I state: STANDING -> MOVING (pitch +2.9 roll -0.3, asked none, confidence 0)
+190415 I trick come_here: 0.40 s r11: nose up -3.1 (model -3.9), roll 0.5 (model 2.1)
+190616 I trick come_here: 0.60 s r16: nose up -3.0 (model -3.6), roll -0.5 (model -2.9)
+190815 I trick come_here: 0.80 s r18: nose up -4.1 (model -4.0), roll -2.6 (model -1.2)
+191016 I trick come_here: 1.00 s r0: nose up -4.3 (model -3.5), roll -3.5 (model -2.1)
+191216 I trick come_here: 1.20 s r6: nose up -3.0 (model -3.9), roll -3.1 (model 5.8)
+191415 I trick come_here: 1.40 s r14: nose up -2.9 (model -4.0), roll -0.1 (model 2.4)
+191616 I trick come_here: 1.60 s r17: nose up -3.9 (model -4.2), roll -2.4 (model -1.5)
+191815 I trick come_here: 1.80 s r20: nose up -4.1 (model -3.7), roll -3.1 (model -1.3)
+192016 I trick come_here: 2.00 s r1: nose up -4.2 (model -3.6), roll -3.9 (model -2.1)
+192215 I trick come_here: 2.20 s r9: nose up -2.7 (model -4.1), roll 0.2 (model 3.1)
+192416 I trick come_here: 2.40 s r15: nose up -2.5 (model -3.5), roll -0.9 (model 0.1)
+192616 I trick come_here: 2.60 s r18: nose up -3.7 (model -4.1), roll -2.8 (model -1.2)
+192816 I trick come_here: 2.80 s r20: nose up -3.8 (model -3.6), roll -3.6 (model -1.3)
+193016 I trick come_here: 3.00 s r0: nose up -4.4 (model -3.6), roll -5.6 (model -2.1)
+193216 I trick come_here: 3.20 s r0: nose up -2.6 (model -3.6), roll 0.5 (model -2.1)
+193417 I trick come_here: 3.40 s r0: nose up -3.4 (model -3.6), roll -2.1 (model -2.1)
+193616 I trick come_here: 3.60 s r0: nose up -4.0 (model -3.6), roll -3.1 (model -2.1)
+193816 I trick come_here: 3.80 s r0: nose up -4.0 (model -3.6), roll -3.8 (model -2.1)
+194016 I trick come_here: 4.00 s r0: nose up -2.5 (model -3.6), roll -0.7 (model -2.1)
+194217 I trick come_here: 4.20 s r0: nose up -2.5 (model -3.6), roll -0.7 (model -2.1)
+194354 I event IR_KEY 0x0002 epoch=7
+194354 I trick come_here: 1 key queued on the body replaced by where it is
+194354 I trick come_here: stopping: back to stand over 40 ticks (the model: pitch 23, roll 5 tenths)
+195155 I event STREAM_STOPPED arg=0 epoch=7
+195177 I trick come_here: STOPPED after 5124 ms (expected 279 ticks, 148 keys); off the model at most 3.5 deg at 3.00 s (roll -5.6/-2.0, nose up -4.4/-3.6)
+195177 I intent: be STANDING (remote B6; he is MOVING)
+195177 I remote B6 (0x02, stand): posture stand
+195177 I guard decides: zone=green mm=322 raw=325 seen=reading blue=120 floor_from=0 action=watch state=moving: clear
+195990 M session: uptime_s=195 mind_build=656aa704 boot=44
+195990 M keys: pressed=38 acted=38 ignored=0 no_action=0 laptop_held=0 repeats=36 failed=0 B7=11 B6=6 C6=2 A5=1 A4=6 B4=1 A3=2 B3=1 C3=2 A2=1 B2=2 C2=2 A1=1
+195990 M walks: started=4 ok=4 holds=0 catches=0 stopped=4
+195990 M tricks: started=14 DONE=13 STOPPED=1 | off_balance=0 | model_refused=0 | overload=0 | adapted=3 hi=3 | be_standing=3 rear_up=1 be_sitting=3 hi=1 table=1 handshake=1 scratch=1 kick=2 come_here=1
+195990 M refusals: total=0
+195990 M body: falls=0 lying=0 watchdog=2 low_battery=0 events=118 reboots=1 battery_mv=8229 battery_min_mv=8138
+195990 M link: rx=7873 tx=4913 heartbeats=743 decode_errors=2 crc=2 cobs=0 overflow=0 tx_deferred=0 tx_short=0
+195990 M record: ram_used=36967346 ram_capacity=268435456 blocks=2257 dropped_blocks=0 records=28598 heartbeats=743 runs=18 loop_max_us=4779 period_max_us=1653782 long_passes=0 quiet_stalls=0
+195990 M card: state=saving save_on=1 boot=44 saved_seq=2256 unsaved=5042 bytes=30368434 files=2 writes=3082 write_max_us=25364 write_max_what=writing_blocks slow=0 errors=0 troubles=0 unsaved_max_s=13
+195990 M guard: on=1 zone=green action=watch eyes=green eyes_driven=1 zone_changes=20 stops=0 pullbacks=0 refused=0 releases=1 reactions=3 hisses=2 readings=1153 dropouts=82 floor_ignored=1085 min_mm=400
+195990 M alive: moves=4 looks=7 sit_failures=0 redraws=0 tricks=0 trick_failures=0 shift=1 shrug=1 flinch=2
+195990 M power: state=awake for_s=195 light_sleep=on sleeps=0 wakes=0 last_wake=- awake_s=195 drowsy_s=0 asleep_s=0 servos=on limps=0 idle_sleeps=0
+195990 M power_hw: net=on net_device=yes net_saves=0 net_looks=0 net_errors=0 card_flushes=0 arm_mhz=600 temp_c=31 throttled=0x0
+195990 M battery: mv=8229 min_mv=8138 mv_per_min_1m=-45.1 5m=-65.3 15m=-65.3 30m=-65.3 this_state=-57.1 samples=19 rested_mv=8288
+195990 M power_segments: none
+195990 M sound: on=1 volume=70 sounds=7 state=idle played=2 requests=3 unknown=0 dropped=1 replaced=0 stale=1 last=hiss starts=2 late=0 interval_max_us=11614 callback_max_us=73 callback_mean_us=61
+195990 M state: now=MOVING confidence=0 changes=40 UNKNOWN=1 MOVING=20 STANDING=12 SITTING=5 RESTING=2
+195990 M intents: asked=11 reached=6 gave_up=0 cancelled=3 moves=6 body_postures=1 failed_steps=0 get_ups=0 automatic=0 left_limp=0 battery_refused=0
+195990 M card_calls: core=3759 loop=3 loop_max_us=465
+195990 M stages: frames=3083 REDUCE=2996 over=0 skipped=86 max_us=1371 RAW_PACK=39 over=0 skipped=4 max_us=5975 shed_raw=0 shed_reduced=0
+195496 I state: MOVING -> STANDING (pitch +2.1 roll +0.0, asked stand, confidence 98)
+195496 I intent: STANDING reached (0 steps, 319 ms)
+195496 I guard decides: zone=green mm=335 raw=335 seen=reading blue=120 floor_from=0 action=watch state=standing: clear
+198074 I event IR_KEY 0x0038 epoch=7
+198075 I remote B2 (0x38, kick): kick started: from stand (the model's worst lean 12.5 deg), 3 s; B6 or C7 stop it
+198075 I guard decides: zone=green mm=410 raw=410 seen=reading blue=120 floor_from=0 action=watch state=trick: eyes only
+198107 I trick kick: servo load: at most 0.68 kg cm (the lf shoulder, frame 8); past 0.90 for 0.00 s
+198107 I trick kick: faster than the balance follows (50 deg/s): r1 nose down 140 deg/s
+198107 I trick kick: playing (id 107, speed 64/64, design 1), from body tick 9344
+198136 I trick kick: 0.02 s in: nose up -2.5 (model -2.5), roll -0.1 (model 0.5)
+198336 I trick kick: 0.22 s in: nose up -2.5 (model -2.3), roll -0.1 (model 0.5)
+198456 I state: STANDING -> MOVING (pitch +2.5 roll -0.1, asked none, confidence 0)
+198535 I trick kick: 0.42 s r1: nose up -3.8 (model -3.5), roll 0.6 (model 0.5)
+198736 I trick kick: 0.62 s r2: nose up -12.2 (model -12.5), roll 1.8 (model 0.5)
+198936 I trick kick: 0.82 s r3: nose up -9.1 (model -9.6), roll 0.6 (model -0.7)
+199136 I trick kick: 1.02 s r4: nose up -13.2 (model -10.3), roll 2.1 (model -1.5)
+199194 W event JOINT_TRAVEL joint 2 asked 1.50 deg past the high end of its servo's travel epoch=7
+199335 I trick kick: 1.22 s r5: nose up -14.6 (model -13.5), roll 1.1 (model -0.8)
+199535 I trick kick: 1.42 s r5: nose up -15.1 (model -14.5), roll 1.5 (model -0.8)
+199736 I trick kick: 1.62 s r5: nose up -15.1 (model -14.5), roll 1.5 (model -0.8)
+199936 I trick kick: 1.82 s r6: nose up -13.0 (model -14.1), roll 1.6 (model -1.2)
+200136 I trick kick: 2.02 s r6: nose up -7.6 (model -7.8), roll 0.2 (model -1.2)
+200336 I trick kick: 2.22 s r8: nose up -6.3 (model -6.3), roll -0.3 (model 0.1)
+200537 I trick kick: 2.42 s r8: nose up -3.1 (model -3.7), roll -0.2 (model 0.1)
+200736 I trick kick: 2.62 s back: nose up -3.0 (model -2.3), roll 0.4 (model 0.1)
+200836 I event STREAM_STOPPED arg=0 epoch=7
+200857 I trick kick: DONE after 2708 ms (expected 136 ticks, 17 keys); off the model at most 4.0 deg at 1.06 s (roll 2.7/-1.2, nose up -14.1/-10.8)
+200857 I guard decides: zone=green mm=375 raw=375 seen=reading blue=120 floor_from=0 action=watch state=moving: clear
+201661 M session: uptime_s=200 mind_build=656aa704 boot=44
+201661 M keys: pressed=39 acted=39 ignored=0 no_action=0 laptop_held=0 repeats=37 failed=0 B7=11 B6=6 C6=2 A5=1 A4=6 B4=1 A3=2 B3=1 C3=2 A2=1 B2=3 C2=2 A1=1
+201661 M walks: started=4 ok=4 holds=0 catches=0 stopped=4
+201661 M tricks: started=15 DONE=14 STOPPED=1 | off_balance=0 | model_refused=0 | overload=0 | adapted=3 hi=3 | be_standing=3 rear_up=1 be_sitting=3 hi=1 table=1 handshake=1 scratch=1 kick=3 come_here=1
+201661 M refusals: total=0
+201661 M body: falls=0 lying=0 watchdog=2 low_battery=0 events=122 reboots=1 battery_mv=8201 battery_min_mv=8138
+201661 M link: rx=8091 tx=5063 heartbeats=770 decode_errors=2 crc=2 cobs=0 overflow=0 tx_deferred=0 tx_short=0
+201661 M record: ram_used=38048729 ram_capacity=268435456 blocks=2323 dropped_blocks=0 records=29435 heartbeats=770 runs=19 loop_max_us=4779 period_max_us=1653782 long_passes=0 quiet_stalls=0
+201661 M card: state=saving save_on=1 boot=44 saved_seq=2322 unsaved=5081 bytes=31223149 files=2 writes=3185 write_max_us=25364 write_max_what=writing_blocks slow=0 errors=0 troubles=0 unsaved_max_s=13
+201661 M guard: on=1 zone=green action=watch eyes=green eyes_driven=1 zone_changes=20 stops=0 pullbacks=0 refused=0 releases=1 reactions=3 hisses=2 readings=1201 dropouts=82 floor_ignored=1108 min_mm=400
+201661 M alive: moves=4 looks=7 sit_failures=0 redraws=0 tricks=0 trick_failures=0 shift=1 shrug=1 flinch=2
+201661 M power: state=awake for_s=201 light_sleep=on sleeps=0 wakes=0 last_wake=- awake_s=201 drowsy_s=0 asleep_s=0 servos=on limps=0 idle_sleeps=0
+201661 M power_hw: net=on net_device=yes net_saves=0 net_looks=0 net_errors=0 card_flushes=0 arm_mhz=600 temp_c=31 throttled=0x0
+201661 M battery: mv=8201 min_mv=8138 mv_per_min_1m=-45.1 5m=-65.3 15m=-65.3 30m=-65.3 this_state=-57.1 samples=19 rested_mv=8288
+201661 M power_segments: none
+201661 M sound: on=1 volume=70 sounds=7 state=idle played=2 requests=3 unknown=0 dropped=1 replaced=0 stale=1 last=hiss starts=2 late=0 interval_max_us=11614 callback_max_us=73 callback_mean_us=61
+201661 M state: now=MOVING confidence=0 changes=42 UNKNOWN=1 MOVING=21 STANDING=13 SITTING=5 RESTING=2
+201661 M intents: asked=11 reached=7 gave_up=0 cancelled=3 moves=6 body_postures=1 failed_steps=0 get_ups=0 automatic=0 left_limp=0 battery_refused=0
+201661 M card_calls: core=3890 loop=3 loop_max_us=465
+201661 M stages: frames=3175 REDUCE=3088 over=0 skipped=86 max_us=1371 RAW_PACK=40 over=0 skipped=4 max_us=5975 shed_raw=0 shed_reduced=0
+201376 I state: MOVING -> STANDING (pitch +2.8 roll +0.3, asked stand, confidence 98)
+201376 I guard decides: zone=green mm=363 raw=363 seen=reading blue=120 floor_from=0 action=watch state=standing: clear
+202075 I event IR_KEY 0x0042 epoch=7
+202273 I rear_up loads (the model): at most 1.43 kg cm (hind shoulders, in rear); 301 ms past 0.90 on the way up, 508 ms down
+202273 I rear_up stand (the model): 69 deg nose up, the paws 257 mm up (281 stretched), hind shoulders 0.64, knees 0.26 kg cm, the tail tip carries 76 g
+202273 I rear_up margins (the model): nearest an edge 4 mm (in resettle), the largest topple 2 mm (in lower), on a stop 3 mm
+202273 I remote A1 (0x42, rear up): rear_up started: up to 68.5 deg nose up (the model), 8 s; B6 or C7 stop it
+202273 I guard decides: zone=green mm=506 raw=511 seen=reading blue=120 floor_from=0 action=watch state=trick: eyes only
+202327 W trick rear_up: servo load: at most 1.43 kg cm (the rb shoulder, frame 4): MORE THAN A SERVO HOLDS; past 0.90 for 0.81 s
+202327 I trick rear_up: faster than the balance follows (50 deg/s): rear nose up 202 deg/s, lower nose down 120 deg/s
+202327 I trick rear_up: playing (id 96, speed 64/64, design 4), from body tick 9555
+202337 I trick rear_up: 0.01 s look: nose up -2.7 (model -2.7), roll 0.1, nose rising -0.2 deg/s
+202536 I trick rear_up: 0.21 s look: nose up -2.7 (model -2.6), roll 0.1, nose rising -0.3 deg/s
+202656 I state: STANDING -> MOVING (pitch +2.6 roll +0.1, asked none, confidence 0)
+202736 I trick rear_up: 0.41 s look: nose up -2.6 (model -2.3), roll 0.1, nose rising 0.0 deg/s
+202936 I trick rear_up: 0.61 s crouch: nose up -2.3 (model -1.6), roll 0.1, nose rising 8.3 deg/s
+203136 I trick rear_up: 0.81 s crouch: nose up 0.1 (model 2.1), roll 0.5, nose rising 22.6 deg/s
+203336 I trick rear_up: 1.01 s crouch: nose up 6.1 (model 7.2), roll 1.2, nose rising 36.1 deg/s
+203537 I trick rear_up: 1.21 s crouch: nose up 12.3 (model 10.4), roll 1.3, nose rising 2.5 deg/s
+203737 I trick rear_up: 1.41 s settle: nose up 12.4 (model 11.0), roll 1.1, nose rising 4.6 deg/s
+203936 I trick rear_up: 1.61 s settle: nose up 16.1 (model 13.1), roll 1.6, nose rising 30.8 deg/s
+204137 I trick rear_up: 1.81 s settle: nose up 23.2 (model 17.1), roll 2.0, nose rising 14.1 deg/s
+204337 I trick rear_up: 2.01 s settle: nose up 26.5 (model 20.9), roll 1.4, nose rising 6.8 deg/s
+204537 I trick rear_up: 2.21 s settle: nose up 26.6 (model 22.6), roll 1.6, nose rising 1.1 deg/s
+204736 I trick rear_up: 2.41 s gather: nose up 23.4 (model 20.9), roll 0.3, nose rising -0.6 deg/s
+204937 I trick rear_up: 2.61 s rear: nose up 26.3 (model 32.3), roll -2.1, nose rising 201.6 deg/s
+205137 I trick rear_up: 2.81 s rear: nose up 65.6 (model 62.7), roll -3.8, nose rising -15.9 deg/s
+205337 I trick rear_up: 3.01 s rear: nose up 64.8 (model 68.2), roll -1.6, nose rising 7.0 deg/s
+205537 I trick rear_up: 3.21 s rear: nose up 64.6 (model 68.5), roll -2.0, nose rising -4.1 deg/s
+205737 I trick rear_up: 3.41 s rear: nose up 65.1 (model 68.5), roll -3.6, nose rising 4.2 deg/s
+205937 I trick rear_up: 3.61 s rear: nose up 65.2 (model 68.5), roll -6.2, nose rising -1.8 deg/s
+206137 I trick rear_up: 3.81 s stretch: nose up 65.2 (model 68.5), roll -5.0, nose rising 3.1 deg/s
+206337 I trick rear_up: 4.01 s stretch: nose up 65.0 (model 68.5), roll -6.0, nose rising -5.2 deg/s
+206536 I trick rear_up: 4.21 s stretch: nose up 64.0 (model 68.5), roll -9.1, nose rising -10.0 deg/s
+206737 I trick rear_up: 4.41 s bat_l: nose up 61.0 (model 68.5), roll -14.2, nose rising -15.6 deg/s
+206937 I trick rear_up: 4.61 s unbat: nose up 55.1 (model 68.5), roll -20.7, nose rising -19.0 deg/s
+206977 W trick rear_up: OFF BALANCE at 4.65 s in frame 7: the roll -22.9 off at -42.5 deg/s, -30.5 past in 180 ms, its room 27.6 (support 28): stopping
+206977 I trick rear_up: 1 key queued on the body replaced by where it is
+206977 I trick rear_up: landing: from unbat the planned way down, from lower
+207394 I event STREAM_STOPPED arg=0 epoch=8
+207394 I cleared goals SET_HEAD (epoch 7->8 (STREAM_STOPPED))
+207394 W trick rear_up: PREEMPTED after 5069 ms (expected 416 ticks, 16 keys); OFF BALANCE, off the model at most 22.9 deg at 4.65 s (roll -22.4/0.5, nose up 53.8/68.5)
+207394 I event FELL arg=-1 epoch=8
+207395 I guard decides: zone=green mm=692 raw=686 seen=reading blue=120 floor_from=0 action=watch state=moving: clear
+208193 M session: uptime_s=207 mind_build=656aa704 boot=44
+208193 M keys: pressed=40 acted=40 ignored=0 no_action=0 laptop_held=0 repeats=38 failed=0 B7=11 B6=6 C6=2 A5=1 A4=6 B4=1 A3=2 B3=1 C3=2 A2=1 B2=3 C2=2 A1=2
+208193 M walks: started=4 ok=4 holds=0 catches=0 stopped=4
+208193 M tricks: started=16 DONE=14 STOPPED=1 PREEMPTED=1 | off_balance=1 rear_up=1 | model_refused=0 | overload=0 | adapted=3 hi=3 | be_standing=3 rear_up=2 be_sitting=3 hi=1 table=1 handshake=1 scratch=1 kick=3
+208193 M refusals: total=0
+208193 M body: falls=1 lying=0 watchdog=2 low_battery=0 events=126 reboots=1 battery_mv=8267 battery_min_mv=8138
+208193 M link: rx=8344 tx=5213 heartbeats=801 decode_errors=2 crc=2 cobs=0 overflow=0 tx_deferred=0 tx_short=0
+208193 M record: ram_used=39293809 ram_capacity=268435456 blocks=2399 dropped_blocks=0 records=30418 heartbeats=801 runs=20 loop_max_us=4779 period_max_us=1653782 long_passes=0 quiet_stalls=0
+208193 M card: state=saving save_on=1 boot=44 saved_seq=2398 unsaved=4977 bytes=32152510 files=2 writes=3302 write_max_us=25364 write_max_what=writing_blocks slow=0 errors=0 troubles=0 unsaved_max_s=13
+208193 M guard: on=1 zone=green action=watch eyes=green eyes_driven=1 zone_changes=20 stops=0 pullbacks=0 refused=0 releases=1 reactions=3 hisses=2 readings=1282 dropouts=82 floor_ignored=1109 min_mm=400
+208193 M alive: moves=4 looks=7 sit_failures=0 redraws=0 tricks=0 trick_failures=0 shift=1 shrug=1 flinch=2
+208193 M power: state=awake for_s=208 light_sleep=on sleeps=0 wakes=0 last_wake=- awake_s=208 drowsy_s=0 asleep_s=0 servos=on limps=0 idle_sleeps=0
+208193 M power_hw: net=on net_device=yes net_saves=0 net_looks=0 net_errors=0 card_flushes=0 arm_mhz=600 temp_c=31 throttled=0x0
+208193 M battery: mv=8267 min_mv=8138 mv_per_min_1m=-58.3 5m=-63.2 15m=-63.2 30m=-63.2 this_state=-54.5 samples=20 rested_mv=8288
+208193 M power_segments: none
+208193 M sound: on=1 volume=70 sounds=7 state=idle played=2 requests=3 unknown=0 dropped=1 replaced=0 stale=1 last=hiss starts=2 late=0 interval_max_us=11614 callback_max_us=73 callback_mean_us=61
+208193 M state: now=MOVING confidence=0 changes=44 UNKNOWN=1 MOVING=22 STANDING=14 SITTING=5 RESTING=2
+208193 M intents: asked=11 reached=7 gave_up=0 cancelled=3 moves=6 body_postures=1 failed_steps=0 get_ups=0 automatic=0 left_limp=0 battery_refused=0
+208193 M card_calls: core=4039 loop=3 loop_max_us=465
+208193 M stages: frames=3281 REDUCE=3194 over=0 skipped=86 max_us=1371 RAW_PACK=41 over=0 skipped=4 max_us=5975 shed_raw=0 shed_reduced=0
+208495 I event LYING arg=-1 epoch=8
+208537 I guard decides: zone=green mm=395 raw=396 seen=floor blue=120 floor_from=-1 action=watch state=moving: nothing seen (lying: every reading is the floor)
+209417 I guard decides: zone=green mm=none raw=2843 seen=too-far blue=120 floor_from=-1 action=watch state=moving: clear
+209494 W event JOINT_TRAVEL joint 12 asked 12.75 deg past the low end of its servo's travel epoch=8
+209496 I guard decides: zone=green mm=none raw=874 seen=floor blue=120 floor_from=-1 action=watch state=moving: nothing seen (lying: every reading is the floor)
+209656 I guard decides: zone=green mm=none raw=2835 seen=too-far blue=120 floor_from=-1 action=watch state=moving: clear
+210176 I state: MOVING -> ON_BACK (pitch -179.0 roll +175.0, asked rest, confidence 90)
+212177 I righting: he has lain ON_BACK and still for 2000 ms: he gets up by himself (as B1)
+212177 I intent: be STANDING (automatic; he is ON_BACK)
+212178 I intent: the servos are off: REST first
+212214 W event JOINT_TRAVEL joint 12 asked 12.75 deg past the low end of its servo's travel epoch=8
+212294 I event FELL arg=1 epoch=9
+212294 I cleared goals SET_POSTURE (FELL)
+212495 I event LYING arg=1 epoch=9
+213682 I intent: step 1: ON_BACK -> STANDING by the get-up: a throw over his right side, wind-up 100% (try 1 of 3)
+213682 I guard decides: zone=green mm=none raw=2835 seen=too-far blue=120 floor_from=-1 action=watch state=trick: eyes only
+213683 W trick pop: servo load: at most 1.06 kg cm (the rf shoulder, frame 2): MORE THAN A SERVO HOLDS; past 0.90 for 0.02 s
+213683 I trick pop: playing (id 153, speed 64/64, design 1), from body tick 10123
+213697 I trick pop: 0.01 s the wind-up: nose up 179.2 (model 179.2), roll 175.0 (model -179.5)
+213897 I trick pop: 0.21 s the wind-up: nose up 179.0 (model -177.2), roll 174.5 (model -179.5)
+214017 I state: ON_BACK -> MOVING (pitch -178.2 roll +177.3, asked none, confidence 0)
+214097 I trick pop: 0.41 s the wind-up: nose up 178.7 (model -173.7), roll -178.7 (model -179.5)
+214297 I trick pop: 0.61 s the wind-up, settling: nose up 178.4 (model -173.5), roll 179.1 (model -179.5)
+214495 I trick pop: gate 0 (still) met after 0 ms
+214496 I trick pop: 0.81 s the wind-up, settling: nose up 178.5 (model -173.5), roll 179.8 (model -179.5)
+214697 I trick pop: 1.01 s the throw: nose up 174.3 (model -128.1), roll -173.1 (model -85.0)
+214835 I event POSE_UNDERRUN arg=17 epoch=9
+214835 W event JOINT_TRAVEL joint 10 asked 1.75 deg past the high end of its servo's travel epoch=9
+214896 I trick pop: 1.21 s the catch: nose up 175.5 (model -28.1), roll -166.4 (model 0.5)
+215097 I trick pop: 1.41 s the catch: nose up -178.1 (model -3.7), roll -134.3 (model 0.5)
+215177 I trick pop: gate 1 (past his side) met after 360 ms
+215297 I trick pop: 1.61 s the catch: nose up -2.1 (model -2.3), roll -76.0 (model 0.5)
+215497 I trick pop: 1.81 s the catch: nose up -2.0 (model -2.3), roll -22.2 (model 0.5)
+215556 I event STREAM_STOPPED arg=0 epoch=9
+215577 I trick pop: DONE after 1853 ms (expected 75 ticks, 6 keys); off the model at most 8.0 deg at 0.57 s (roll 179.0/-179.5, nose up 178.4/-173.5)
+215577 I intent: get-up try 1 over his right side: 185 deg to go at the start, 17 at best; catch met +360 ms
+215577 I guard decides: zone=green mm=428 raw=428 seen=reading blue=120 floor_from=0 action=watch state=moving: clear
+216395 M session: uptime_s=215 mind_build=656aa704 boot=44
+216395 M keys: pressed=40 acted=40 ignored=0 no_action=0 laptop_held=0 repeats=38 failed=0 B7=11 B6=6 C6=2 A5=1 A4=6 B4=1 A3=2 B3=1 C3=2 A2=1 B2=3 C2=2 A1=2
+216395 M walks: started=4 ok=4 holds=0 catches=0 stopped=4
+216395 M tricks: started=17 DONE=15 STOPPED=1 PREEMPTED=1 | off_balance=1 rear_up=1 | model_refused=0 | overload=0 | adapted=3 hi=3 | be_standing=3 rear_up=2 be_sitting=3 hi=1 table=1 handshake=1 scratch=1 kick=3
+216395 M refusals: total=0
+216395 M body: falls=2 lying=2 watchdog=2 low_battery=0 events=134 reboots=1 battery_mv=8234 battery_min_mv=8138
+216395 M link: rx=8663 tx=5372 heartbeats=837 decode_errors=2 crc=2 cobs=0 overflow=0 tx_deferred=0 tx_short=0
+216395 M record: ram_used=41063261 ram_capacity=268435456 blocks=2507 dropped_blocks=0 records=31547 heartbeats=837 runs=21 loop_max_us=4779 period_max_us=1653782 long_passes=0 quiet_stalls=0
+216395 M card: state=saving save_on=1 boot=44 saved_seq=2506 unsaved=4957 bytes=33599763 files=3 writes=3459 write_max_us=25364 write_max_what=writing_blocks slow=0 errors=0 troubles=0 unsaved_max_s=13
+216395 M guard: on=1 zone=green action=watch eyes=green eyes_driven=1 zone_changes=20 stops=0 pullbacks=0 refused=0 releases=1 reactions=3 hisses=2 readings=1313 dropouts=138 floor_ignored=1124 min_mm=400
+216395 M alive: moves=4 looks=7 sit_failures=0 redraws=0 tricks=0 trick_failures=0 shift=1 shrug=1 flinch=2
+216395 M power: state=awake for_s=216 light_sleep=on sleeps=0 wakes=0 last_wake=- awake_s=216 drowsy_s=0 asleep_s=0 servos=on limps=0 idle_sleeps=0
+216395 M power_hw: net=on net_device=yes net_saves=0 net_looks=0 net_errors=0 card_flushes=0 arm_mhz=600 temp_c=32 throttled=0x0
+216395 M battery: mv=8234 min_mv=8138 mv_per_min_1m=-23.8 5m=-59.4 15m=-59.4 30m=-59.4 this_state=-49.3 samples=21 rested_mv=8290
+216395 M power_segments: none
+216395 M sound: on=1 volume=70 sounds=7 state=idle played=2 requests=3 unknown=0 dropped=1 replaced=0 stale=1 last=hiss starts=2 late=0 interval_max_us=11614 callback_max_us=73 callback_mean_us=61
+216395 M state: now=MOVING confidence=0 changes=46 UNKNOWN=1 MOVING=23 STANDING=14 SITTING=5 RESTING=2 ON_BACK=1
+216395 M intents: asked=12 reached=7 gave_up=0 cancelled=3 moves=7 body_postures=1 failed_steps=0 get_ups=1 automatic=1 left_limp=0 battery_refused=0
+216395 M card_calls: core=4234 loop=3 loop_max_us=465
+216395 M stages: frames=3414 REDUCE=3327 over=0 skipped=86 max_us=1371 RAW_PACK=43 over=0 skipped=4 max_us=5975 shed_raw=0 shed_reduced=0
+216737 I state: MOVING -> STANDING (pitch +2.5 roll -0.2, asked stand, confidence 97)
+216737 I intent: get-up try 1 over his right side: up (he is STANDING)
+216737 I intent: STANDING reached (1 step, 4559 ms)
+216737 I guard decides: zone=green mm=414 raw=414 seen=reading blue=120 floor_from=0 action=watch state=standing: clear
+216737 I signal done why=righting done
+216737 I sound play name=trill asked=trill why=righting done volume=70 ms=1000
+220737 I alive: standing (idle)
+220835 I event IR_KEY 0x00a2 epoch=9
+220835 I power: A7: light sleep in 30 s unless something happens; the servos off once he lies still (3 s)
+220835 I intent: be RESTING (remote A7; he is STANDING)
+220835 I remote A7 (0xA2, sleep): posture rest
+220836 I intent: step 1: STANDING -> RESTING by the engine's move (front shoulders+front knees, then hind shoulders+hind knees; tempo 100%; the weight 9 mm inside at it
+220836 I intent: the move be_resting asks joint 12 for -45 deg in frame 0: it reaches -323 tenths
+220836 I guard decides: zone=green mm=419 raw=419 seen=reading blue=120 floor_from=0 action=watch state=trick: eyes only
+220882 I trick be_resting: servo load: at most 0.79 kg cm (the rb knee, frame 1); past 0.90 for 0.00 s
+220882 I trick be_resting: faster than the balance follows (50 deg/s): 1 nose up 60 deg/s
+220882 I trick be_resting: playing (id 27, speed 64/64), from body tick 10483
+221216 I state: STANDING -> MOVING (pitch +9.7 roll -0.1, asked none, confidence 0)
+221436 W event JOINT_TRAVEL joint 12 asked 12.75 deg past the low end of its servo's travel epoch=9
+221496 I guard zone=red mm=45 raw=43 blue=120 red=80 v=0 gait=- action=watch
+222135 I event POSE_UNDERRUN arg=9 epoch=9
+222157 I event STREAM_STOPPED arg=0 epoch=9
+222178 I trick be_resting: DONE after 1256 ms (expected 62 ticks, 4 keys); off the model at most 2.0 deg at 1.13 s (roll -7.6/-7.9, nose up -3.6/-5.6)
+222178 I guard decides: zone=red mm=54 raw=54 seen=reading blue=120 floor_from=-1 action=watch state=moving: eyes only (between postures)
+222981 M session: uptime_s=222 mind_build=656aa704 boot=44
+222981 M keys: pressed=41 acted=41 ignored=0 no_action=0 laptop_held=0 repeats=40 failed=0 A7=1 B7=11 B6=6 C6=2 A5=1 A4=6 B4=1 A3=2 B3=1 C3=2 A2=1 B2=3 C2=2 A1=2
+222981 M walks: started=4 ok=4 holds=0 catches=0 stopped=4
+222981 M tricks: started=18 DONE=16 STOPPED=1 PREEMPTED=1 | off_balance=1 rear_up=1 | model_refused=0 | overload=0 | adapted=3 hi=3 | be_standing=3 rear_up=2 be_sitting=3 hi=1 table=1 handshake=1 scratch=1 kick=3
+222981 M refusals: total=0
+222981 M body: falls=2 lying=2 watchdog=2 low_battery=0 events=140 reboots=1 battery_mv=8267 battery_min_mv=8138
+222981 M link: rx=8918 tx=5533 heartbeats=862 decode_errors=2 crc=2 cobs=0 overflow=0 tx_deferred=0 tx_short=0
+222981 M record: ram_used=42205232 ram_capacity=268435456 blocks=2577 dropped_blocks=0 records=32456 heartbeats=862 runs=22 loop_max_us=4779 period_max_us=1653782 long_passes=0 quiet_stalls=0
+222981 M card: state=saving save_on=1 boot=44 saved_seq=2576 unsaved=48 bytes=34528785 files=3 writes=3561 write_max_us=25364 write_max_what=writing_blocks slow=0 errors=0 troubles=0 unsaved_max_s=13
+222981 M guard: on=1 zone=red action=watch eyes=red eyes_driven=1 zone_changes=21 stops=0 pullbacks=0 refused=0 releases=1 reactions=3 hisses=2 readings=1389 dropouts=138 floor_ignored=1130 min_mm=400
+222981 M alive: moves=4 looks=7 sit_failures=0 redraws=0 tricks=0 trick_failures=0 shift=1 shrug=1 flinch=2
+222981 M power: state=drowsy for_s=1 light_sleep=on sleeps=0 wakes=0 last_wake=- awake_s=221 drowsy_s=1 asleep_s=0 servos=on limps=0 idle_sleeps=0
+222981 M power_hw: net=on net_device=yes net_saves=0 net_looks=0 net_errors=0 card_flushes=0 arm_mhz=600 temp_c=32 throttled=0x0
+222981 M battery: mv=8267 min_mv=8138 mv_per_min_1m=-23.8 5m=-59.4 15m=-59.4 30m=-59.4 this_state=-49.3 samples=21 rested_mv=8297
+222981 M power_segments: none
+222981 M sound: on=1 volume=70 sounds=7 state=idle played=3 requests=4 unknown=0 dropped=1 replaced=0 stale=1 last=trill starts=3 late=0 interval_max_us=11614 callback_max_us=73 callback_mean_us=61
+222981 M state: now=MOVING confidence=0 changes=48 UNKNOWN=1 MOVING=24 STANDING=15 SITTING=5 RESTING=2 ON_BACK=1
+222981 M intents: asked=13 reached=8 gave_up=0 cancelled=3 moves=8 body_postures=1 failed_steps=0 get_ups=1 automatic=1 left_limp=0 battery_refused=0
+222981 M card_calls: core=4361 loop=3 loop_max_us=465
+222981 M stages: frames=3520 REDUCE=3433 over=0 skipped=86 max_us=1371 RAW_PACK=44 over=0 skipped=4 max_us=5975 shed_raw=0 shed_reduced=0
+222457 I guard zone=green mm=none raw=54 blue=120 red=80 v=0 action=watch
+222457 I guard decides: zone=green mm=none raw=54 seen=floor blue=120 floor_from=-1 action=watch state=moving: nothing seen (lying: every reading is the floor)
+222817 I state: MOVING -> RESTING (pitch +1.6 roll -8.0, asked rest, confidence 98)
+222817 I guard decides: zone=green mm=none raw=54 seen=floor blue=120 floor_from=-1 action=watch state=lying: nothing seen (lying: every reading is the floor)
+222979 I intent: RESTING reached (1 step, 2143 ms)
+225177 I power: A7, lying still: servos off (LIMP): inert until a key moves him
+225216 I guard decides: zone=green mm=none raw=54 seen=floor blue=120 floor_from=-1 action=watch state=moving: nothing seen (lying: every reading is the floor)

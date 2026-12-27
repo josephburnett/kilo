@@ -4458,7 +4458,7 @@ BATTERY_MEASURE_MIN_MV = 7400
 BATTERY_TIRED_MARGIN_MV = 100
 BATTERY_TIRED_CLEAR_MV = 50
 BATTERY_PACK_SINCE_BOOT = 36
-BATTERY_MOVES: dict[str, tuple[int, int, int]] = {'butt_up': (5831, 1, 1), 'rear_up': (5883, 1, 4)}
+BATTERY_MOVES: dict[str, tuple[int, int, int]] = {'butt_up': (5831, 1, 1), 'come_here': (5862, 1, 1), 'handshake': (5838, 1, 1), 'hi': (5849, 1, 1), 'kick': (5278, 3, 1), 'pop': (5836, 1, 1), 'rear_up': (5306, 3, 4), 'scratch': (5881, 1, 1), 'table': (5873, 1, 1)}
 BATTERY_FLASH_MIN_MV = 6600
 BATTERY_CURVE: tuple[tuple[int, int], ...] = ((6600, 0), (7000, 5), (7200, 12), (7300, 20), (7400, 30), (7500, 40), (7600, 50), (7800, 65), (8000, 80), (8200, 90), (8400, 100))
 # The body model (spec [model]; the leg lengths are the LEG_* params' defaults): kilo.planner.model.BodyModel;
