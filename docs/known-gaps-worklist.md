@@ -129,6 +129,24 @@ numbers and titles).
     - Why: it is how he learns his body.
     - To close: lifts that reach the tip, then a fit the walks agree with.
 
+178. **The right hind shoulder's zero in boots 6 to 25 is known only in part.**
+    - Gap: the board reports 116 in boot 5 and 86 from boot 32 on
+      (`[[old_zeros]]`). In boots 26 and 28 it cut a 97° ask by 1.75°, which
+      only 86 gives. Sitting shows which side of the re-seat a boot is on:
+      the model has him roll 5.5° with 116 and 0.5° with 86; he read 6.3° in
+      boot 5, and -1.8 to 0.1° in the eleven boots from 8 to 27 with a held
+      sit (inference: the joint reached the sit, so its zero was about 96 or
+      less, not that it was 86). Boots 6 and 7 hold no sit and nothing else
+      that tells. All are read with 86. Boot 2's one sit read 2.0°, which
+      neither zero gives; it is read with 116.
+    - Why: a fall or a stance of those boots replayed with a wrong zero
+      blames the model for it.
+    - To close: the joint is moved since, so no new measurement of him
+      settles them. The owner's account of when the leg was re-seated, and
+      whether its offset was adjusted afterwards, checked against the sits;
+      or the zero that best fits each boot's standing roll and sits, with
+      boots 32 on as the control.
+
 ## Walking
 
 14. **Ground travel of the trot and the crawl.**
@@ -1085,3 +1103,20 @@ Where the code is not yet one path, one model and one stream.
       tried the moves. (b) It probes only when a person asked, with A5 again
       or a trick key; what he picks by himself is only what he has held.
       (c) As now: he learns most, and may fall with nobody near.
+
+179. **Built to start in the random mode, he does not get up from a fall.**
+    - Gap: with `KILO_BEHAVIOUR=1` the random mode starts with nobody asking,
+      so he stays "left lying" (`state/owner.h`) while he sits, stands and
+      plays by himself. If he falls, the get-up he would start is refused
+      once (`LEFT_LYING`) and he lies there with the servos on. A5 does not
+      help: the mode is on already, so the key asks for a trick, which he
+      cannot do lying. B1, B6 or the laptop gets him up. The default build,
+      where A5 starts the mode, is not affected.
+    - Why: a robot that moves by itself but cannot get up by itself; and the
+      rule that he stays as he lies from every start covers only the get-up,
+      not the random mode's own first moves.
+    - To close: the owner picks. (a) The option goes: the random mode starts
+      only with A5. (b) Choosing that build counts as a person starting the
+      mode, so he gets up by himself, also when he was switched on lying on
+      his side. (c) The mode waits, lying still, until a key or the laptop
+      first moves him, and then runs as after A5.
