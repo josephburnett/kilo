@@ -23,7 +23,7 @@ from kilo.protocol import kilo_protocol as P
 
 W, H, BIN = 640, 480, P.LOOP_SIGHT_PICTURE_BIN
 K = P.WalkRecord
-OF_SIGHT = (K.CAMERA, K.FRAME, K.TIMING, K.SHED, K.REDUCED, K.RAW, K.MOTION, K.BLOCKS, K.LOG, K.LOOP)
+OF_SIGHT = (K.CAMERA, K.FRAME, K.EXPOSURE, K.CAMERA_COUNTERS, K.TIMING, K.SHED, K.REDUCED, K.RAW, K.MOTION, K.BLOCKS, K.LOG, K.LOOP)
 
 
 def pattern(seq: int) -> np.ndarray:

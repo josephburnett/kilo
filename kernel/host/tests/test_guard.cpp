@@ -52,7 +52,8 @@ using namespace kilo::perception;
 
 static const kilo::state::Body kBody{kilo::power::MoveTable{nullptr, 0, 7400}};  // Kilo's body: the (frozen) model as built
 static const kilo::ModelNumbers kNumbers;     // ... and its numbers
-static const RangeNumbers& kRange = kNumbers.loops.range;
+static const ModelNumbers::Loops::Range& kRange = kNumbers.loops.range;
+static const int32_t kBacksMax = kNumbers.loops.guard.backs_max;
 static const uint16_t kEmptyMv = (uint16_t)kNumbers.battery.curve_mv[0];
 
 namespace {
@@ -105,7 +106,7 @@ void test_filter() {
 }
 
 void test_zones() {
-  const RangeNumbers& n = kRange;
+  const ModelNumbers::Loops::Range& n = kRange;
   const double blue = 316, red = n.near_mm;
   Zone z = Zone::Green;
   z = next_zone(z, true, 400, blue, red, n.ahead_exit_mm, n.near_exit_mm);
@@ -134,11 +135,11 @@ void test_zones() {
   CHECK(still(Zone::Red, 120) == Zone::Red && still(Zone::Red, 121) == Zone::Blue);
   CHECK(still(Zone::Green, 60) == Zone::Red);
   // the thresholds: never below ahead_min_mm; faster is further
-  CHECK(blue_mm(kBody, n, "trot", 0) == n.ahead_min_mm && blue_mm(kBody, n, "trot", 201.6) > blue_mm(kBody, n, "trot", 180.0));
-  CHECK(blue_mm(kBody, n, "walk", 97) <= blue_mm(kBody, n, "trot", 201.6) && blue_mm(kBody, n, "crawl", 27) == n.ahead_min_mm);
+  CHECK(blue_mm(kBody, kNumbers, "trot", 0) == n.ahead_min_mm && blue_mm(kBody, kNumbers, "trot", 201.6) > blue_mm(kBody, kNumbers, "trot", 180.0));
+  CHECK(blue_mm(kBody, kNumbers, "walk", 97) <= blue_mm(kBody, kNumbers, "trot", 201.6) && blue_mm(kBody, kNumbers, "crawl", 27) == n.ahead_min_mm);
   std::printf("guard: BLUE at walk 97 mm/s %.0f, trot 144 %.0f, trot 180 %.0f, trot 200 %.0f, crawl 27 %.0f mm\n",
-              blue_mm(kBody, n, "walk", 97), blue_mm(kBody, n, "trot", 144), blue_mm(kBody, n, "trot", 180), blue_mm(kBody, n, "trot", 200),
-              blue_mm(kBody, n, "crawl", 27));
+              blue_mm(kBody, kNumbers, "walk", 97), blue_mm(kBody, kNumbers, "trot", 144), blue_mm(kBody, kNumbers, "trot", 180), blue_mm(kBody, kNumbers, "trot", 200),
+              blue_mm(kBody, kNumbers, "crawl", 27));
 }
 
 // ---- the Mind walking at a wall ----------------------------------------------------------
@@ -718,7 +719,7 @@ void test_hand_in_face_turning_backward_standing_sitting_lying() {
     CHECK(r.mind.sitting_variant());
     std::printf("guard: standing, a hand very close (RED): backs off after %.2f s (%.0f mm), sits\n", t, r.back_travel);
   }
-  {  // the release rule: a hand that comes and goes while he sits backs him off at most kMaxBacks times
+  {  // the release rule: a hand that comes and goes while he sits backs him off at most kBacksMax times
     WallRig r(WallRig::remote_cfg());
     r.wall = false;
     CHECK(test::latch_posture(r.mind.link(), "sit"));
@@ -729,15 +730,15 @@ void test_hand_in_face_turning_backward_standing_sitting_lying() {
       r.fixed_mm = 140;  // the hand pulled back a little: blue, not green
       r.run_ms(2500);
     }
-    CHECKF(r.mind.guard().hisses() == (uint32_t)kMaxBacks, "%u hisses (%s)", (unsigned)r.mind.guard().hisses(),
+    CHECKF(r.mind.guard().hisses() == (uint32_t)kBacksMax, "%u hisses (%s)", (unsigned)r.mind.guard().hisses(),
            r.mind.guard().decision());
-    CHECK(r.mind.guard().backs() == kMaxBacks);
+    CHECK(r.mind.guard().backs() == kBacksMax);
     r.fixed_mm = -1;  // gone: green for a second releases it
     r.run_ms(2500);
     CHECK(r.mind.guard().action() == Action::Watch && r.mind.guard().backs() == 0);
     r.fixed_mm = 60;
     r.run_ms(700);
-    CHECK(r.mind.guard().hisses() == (uint32_t)kMaxBacks + 1);
+    CHECK(r.mind.guard().hisses() == (uint32_t)kBacksMax + 1);
   }
   {  // lying (A7, REST): the floor under his nose and a hand alike are the floor: the eyes stay green
     WallRig r(WallRig::remote_cfg());

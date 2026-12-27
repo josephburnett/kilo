@@ -1,13 +1,12 @@
 // What the recordings teach (learn/), on readings made with known numbers in them: the middles and lines the fits count
 // with, a range reading corrected for how he stands, the push of the plan's feet.
-#include <string.h>
 #include "learn/segment.h"
 #include "learn/stats.h"
 #include "learn/travel.h"
 #include "learn/walk.h"
 #include "learn/wall.h"
-#include "record/flight.h"
 #include "tests/check.h"
+#include "tests/tape.h"
 
 using namespace kilo;
 using namespace kilo::learn;
@@ -100,34 +99,10 @@ void test_a_tick_is_counted_on_past_the_boards_16_bits() {
 // A walk as the mind records it: on the spot for two seconds, then turning left, the right side's feet going back
 // `push` mm a tick further than the left's (kept on the floor all the time), and the gyro reading `yaw` deg/s over an
 // offset; the roll swings +-3 deg over a cycle of 20 ticks and the plan says +-2.
-struct Tape {
-  std::vector<uint8_t> mem = std::vector<uint8_t>(16 * record::kBlockBytes);
-  record::FlightStore f;
-  Tape() {
-    const kilo_rec_start_t s = {1000000, 0, 13, 0};
-    f.attach(mem.data(), (uint32_t)mem.size(), &s);
-    f.set_boot(7);
-  }
-  template <class T>
-  void typed(uint8_t kind, int64_t t, const T& v, const std::string& more = "") {
-    const std::string all = std::string((const char*)&v, sizeof v) + more;
-    CHECK(f.append(kind, (uint64_t)t, all.data(), (uint32_t)all.size()));
-  }
-  template <class T>
-  void frame(uint8_t kind, int64_t t, uint8_t msg, const T& v) {
-    const std::string all = std::string({(char)msg, (char)0}) + std::string((const char*)&v, sizeof v);
-    CHECK(f.append(kind, (uint64_t)t, all.data(), (uint32_t)all.size()));
-  }
-  void open(Recording* r) const {
-    std::vector<uint8_t> out;
-    for (uint32_t s = f.first_seq(); s <= f.last_seq(); s++) out.insert(out.end(), f.block(s), f.block(s) + f.used(s));
-    CHECK(r->open(out.data(), out.size()));
-  }
-};
 constexpr int kStillTicks = 100, kWalkTicks = 300, kFirst = 65500;  // the board's count wraps on the way
 
 void a_turn(double push, double yaw, double offset, Recording* r) {
-  Tape tape;
+  Tape tape(13);
   const int64_t t0 = 10000000;
   auto at = [t0](int k) { return t0 + (k + kStillTicks) * 20000ll; };
   tape.typed(KILO_WALK_RECORD_RUN, at(0), kilo_run_mark_t{3, KILO_RUN_KIND_WALK, KILO_RUN_EVENT_BEGIN});
@@ -155,12 +130,13 @@ void a_turn(double push, double yaw, double offset, Recording* r) {
       p.flags = 1u << 4;  // (protocol 3.0's BALANCE)
       const int q = (int)lrint(-push * 4) * (k % 10);  // (they step forward again every tenth tick: no foot is that long)
       p.leg[2] = p.leg[4] = (int16_t)q;
-      tape.frame(KILO_WALK_RECORD_TX, at(k) - 60000, KILO_MSG_POSE, p);
+      tape.frame(at(k) - 60000, KILO_MSG_POSE, p, sizeof p, KILO_WALK_RECORD_TX);
     }
-    tape.frame(KILO_WALK_RECORD_RX, at(k), KILO_MSG_TELEMETRY, t);
+    tape.frame(at(k), KILO_MSG_TELEMETRY, t);
   }
   tape.typed(KILO_WALK_RECORD_RUN, at(kWalkTicks), kilo_run_mark_t{3, KILO_RUN_KIND_WALK, KILO_RUN_EVENT_END});
-  tape.open(r);
+  const std::vector<uint8_t> bytes = tape.bytes();
+  CHECK(r->open(bytes.data(), bytes.size()));
 }
 
 void test_a_stretch_says_the_turn_asked_and_the_turn_made() {

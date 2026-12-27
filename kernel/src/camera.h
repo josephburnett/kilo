@@ -14,7 +14,8 @@
 // What it takes from the SoC, none of it used by anything else here:
 //   GPIO28, 29   SDA, SCL to the sensor (BSC0, ALT0), on the CSI connector
 //   GPIO41       the sensor's power-down line, on the CSI connector (high: on)
-//   BSC0         the I2C controller (the header's GPIO2/3 are BSC1)
+//   BSC0         the I2C controller (the header's GPIO2/3 are BSC1): the start's, then core 2's, which asks the
+//                sensor how it exposes once a frame (mind/vision/worker.h)
 //   GPIO32       the camera's light: never switched on
 //   CAM1 clock   its own clock generator, 100 MHz (the sound's PWM clock is another)
 //   Unicam 1     with its own DMA: no channel of the DMA controller is used
@@ -60,11 +61,13 @@ public:
 	void counters (kilo::camera::Counters *pOut) override;
 	bool hold (uint32_t nAfter, kilo::camera::Frame *pOut) override;
 	void release (const kilo::camera::Frame &rFrame) override;
+	bool exposure (uint32_t nLimitUs, kilo::camera::Exposure *pOut) override;
 
 private:
 	bool Find (void);		// the sensor answers with its chip id
 	bool Setup (void);		// the format, the buffers, the interrupt, frames on
 	void Fail (uint8_t uchState, uint8_t uchError);
+	bool ReadRegister (u16 usRegister, u8 *pValue, unsigned nStart, unsigned nLimitUs);
 
 	void InterruptHandler (void);
 	static void InterruptStub (void *pParam);

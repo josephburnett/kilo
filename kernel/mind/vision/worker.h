@@ -9,6 +9,8 @@
 //   MOTION     how each picture moved since the one before it; BLOCKS what every block of it did, for one pair in
 //              [loops.sight] blocks_every_s
 //   RAW        one whole frame in [loops.sight] raw_every_s, as the sensor sent it
+//   EXPOSURE   how the sensor exposes, when that changed: asked once a frame after everything else, and not when the
+//              next frame is too near ([loops.sight] exposure_us)
 //   TIMING     each stage's every run, or why it did not run
 //
 // A picture is larger than a record may be: it goes in parts of KILO_HOST_RECORD_PICTURE_PART (rec_picture's
@@ -54,6 +56,9 @@ class Worker {
   bool send(record::Recorder& rec, C& from, uint32_t* at, uint8_t kind, uint8_t format, uint32_t unsaved_seq,
             uint32_t card_pct);
 
+  void ask_exposure(uint32_t seq, uint64_t next_us);
+
+  Clock& clock_;
   camera::Camera& camera_;
   const ModelNumbers& numbers_;
   stream::Notes notes_;
@@ -64,6 +69,8 @@ class Worker {
   SelfMotionWork work_;
   stream::Every raw_every_{numbers_.loops.sight.raw_every_s * 1000000ull};
   uint32_t last_seq_ = 0;  // the worker's
+  camera::Exposure exposed_;  // as recorded last
+  bool asked_ = false;
   uint32_t busy_ = 0, closed_ = 0;
 
   uint32_t reduced_at_ = 0, raw_at_ = 0;  // the loop's from here on

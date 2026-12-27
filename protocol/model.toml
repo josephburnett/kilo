@@ -886,6 +886,7 @@ trend_segments = 4             # finished stretches kept
 [loops.sight]
 picture_bin = 8                # px: a REDUCED pixel is the mean of a square of this many raw ones a side: 8 or 4 (640x480 gives 80x60 or 160x120)
 quiet_ms = 2000                # a started camera with no whole frame for this long is FAILED, NO_FRAMES (it is CAPTURING again with the next one)
+exposure_us = 5000             # us: the sensor is asked how it exposes for at most this long, and only when the next frame is further off. A guess: six short transfers at 400 kHz come to about 800 (EXPOSURE took_us says)
 raw_every_s = 5                # s: the RAW stream's filter: one whole raw picture in this long
 blocks_every_s = 1             # s: the BLOCKS stream's filter: they can be made again from the REDUCED pictures; this many tell whether that gives the same
 shed_raw_kb = 4096             # KB of RAM waiting for the card (at most 1/4 of the ring) from which RAW pictures are not recorded ...

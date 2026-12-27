@@ -341,3 +341,26 @@ def test_the_readers_streams_by_name():
     with pytest.raises((KeyError, ValueError)):
         s.stream("NO_SUCH")
     assert recording.joint_travel((11 << 12) | 22) == (11, 5.5)
+
+
+def test_the_motion_samples_missing_and_clipped():
+    """Every sample due by the rate the board was asked for; none is due before it is asked, across a restart of the
+    board, or at another rate than an old mind's."""
+    def card_of(ticks, div, clipped=(), restart=None):
+        t = Tape(boot=9)
+        t.frame(S, "tx", P.SetStream(telem_div=2, joints_div=50, imu_raw_div=div))
+        for k in ticks:
+            x = 32767 if k in clipped else 100
+            t.frame(2 * S + 20_000 * k, "rx", P.ImuRaw(tick=k if restart is None or k < restart else k - restart, gyro_x=x))
+        c = card.of_stream(t.stream())
+        return health(c, "motion samples missed"), health(c, "motion samples clipped")
+
+    missed, clipped = card_of(range(100), 1)
+    assert (missed["count"], missed["of"], clipped["count"], clipped["of"]) == (0, 100, 0, 100)
+    missed, clipped = card_of([k for k in range(100) if k not in (40, 41, 70)], 1, clipped=(5, 6))
+    assert (missed["count"], missed["of"], clipped["count"]) == (3, 100, 2)
+    assert missed["at_us"][:missed["n_at"]] == [2 * S + 20_000 * 42, 2 * S + 20_000 * 71]
+    assert card_of(range(0, 1000, 50), 50)[0]["count"] == 0  # (once a second, as older minds asked)
+    assert card_of([k for k in range(100) if k != 50], 1, restart=51)[0]["count"] == 0
+    missed, _ = card_of([], 1)
+    assert missed["of"] == 0

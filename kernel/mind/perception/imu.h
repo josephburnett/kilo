@@ -19,53 +19,14 @@
 #include <stdint.h>
 #include "perception/events.h"
 #include "perception/stillness.h"
+#include "proto/kilo_model.h"
 #include "proto/kilo_protocol.h"
 
 namespace kilo {
 namespace perception {
 
-// The thresholds (spec [loops.percepts], which says what each is).
-struct ImuConfig {
-  // tilt
-  double tilt_deg = KILO_LOOP_PERCEPTS_TILT_DEG;
-  double tilt_exit_deg = KILO_LOOP_PERCEPTS_TILT_EXIT_DEG;
-  double tilt_confirm_s = KILO_LOOP_PERCEPTS_TILT_CONFIRM_S;
-  double max_ref_deg = KILO_LOOP_PERCEPTS_REFERENCE_MAX_DEG;
-  // self motion
-  double settle_s = KILO_LOOP_PERCEPTS_SETTLE_S;
-  // pickup
-  double pickup_window_s = KILO_LOOP_PERCEPTS_PICKUP_WINDOW_S;
-  double pickup_deg = KILO_LOOP_PERCEPTS_PICKUP_DEG;
-  double pickup_unpowered_deg = KILO_LOOP_PERCEPTS_PICKUP_UNPOWERED_DEG;
-  double pickup_confirm_s = KILO_LOOP_PERCEPTS_PICKUP_CONFIRM_S;
-  uint32_t pickup_min_samples = KILO_LOOP_PERCEPTS_PICKUP_MIN_READINGS;
-  double put_down_calm_s = KILO_LOOP_PERCEPTS_PUT_DOWN_CALM_S;
-  // impulses
-  double pre_window_s = KILO_LOOP_PERCEPTS_BEFORE_WINDOW_S;
-  double pre_gap_s = KILO_LOOP_PERCEPTS_BEFORE_GAP_S;
-  double tap_min_deg = KILO_LOOP_PERCEPTS_TAP_MIN_DEG;
-  double tap_quiet_deg = KILO_LOOP_PERCEPTS_TAP_QUIET_DEG;
-  double tap_rise_s = KILO_LOOP_PERCEPTS_TAP_RISE_S;
-  double tap_return_deg = KILO_LOOP_PERCEPTS_TAP_RETURN_DEG;
-  double tap_max_s = KILO_LOOP_PERCEPTS_TAP_MAX_S;
-  double tap_cooldown_s = KILO_LOOP_PERCEPTS_TAP_COOLDOWN_S;
-  double startle_deg = KILO_LOOP_PERCEPTS_STARTLE_DEG;
-  double startle_rise_s = KILO_LOOP_PERCEPTS_STARTLE_RISE_S;
-  double startle_rate_dps = KILO_LOOP_PERCEPTS_STARTLE_RATE_DPS;
-  double startle_cooldown_s = KILO_LOOP_PERCEPTS_STARTLE_COOLDOWN_S;
-  // pet
-  double pet_window_s = KILO_LOOP_PERCEPTS_PET_WINDOW_S;
-  double pet_min_pp = KILO_LOOP_PERCEPTS_PET_MIN_DEG;
-  double pet_max_pp = KILO_LOOP_PERCEPTS_PET_MAX_DEG;
-  double pet_band_frac = KILO_LOOP_PERCEPTS_PET_BAND_FRAC;
-  double pet_min_band = KILO_LOOP_PERCEPTS_PET_BAND_MIN_DEG;
-  int pet_min_half_cycles = KILO_LOOP_PERCEPTS_PET_MIN_HALF_CYCLES;
-  double pet_half_period_lo_s = KILO_LOOP_PERCEPTS_PET_HALF_MIN_S;
-  double pet_half_period_hi_s = KILO_LOOP_PERCEPTS_PET_HALF_MAX_S;
-  double pet_max_rate_dps = KILO_LOOP_PERCEPTS_PET_MAX_RATE_DPS;
-  double pet_cooldown_s = KILO_LOOP_PERCEPTS_PET_COOLDOWN_S;
-  double pet_hold_s = KILO_LOOP_PERCEPTS_PET_HOLD_S;
-};
+// The model's numbers for it (spec [loops.percepts], which says what each is).
+using ImuConfig = ModelNumbers::Loops::Percepts;
 
 // One attitude sample. Unknown flags (has_flags false) count as powered and
 // not moving; mode -1 is unknown.

@@ -360,6 +360,25 @@ EOF
     "$PYTHON" "$HERE/tests/check_sight.py" run/recording.blocks blind/recording.blocks short/recording.blocks
 }
 
+section_senses() {  # what he senses is whole in the recording (check_senses.py says what must hold)
+    script <<'END'
+wait 1
+ir 0x02      # B6: stand
+wait 3
+ir 0x68      # A4: trot forward
+wait 3
+ir 0xE2      # C7: freeze (the quick stop)
+wait 2
+att 0 0 60 0 0   # shaken
+wait 0.3
+att 0 0
+wait 2
+end
+END
+    twice 13 --remote --seed 3 --camera
+    "$PYTHON" "$HERE/tests/check_senses.py" run/recording.blocks
+}
+
 section_laptop_sound() {
     # Kilo's sounds: kilo-mind-host has kernel/sounds/*.wav packed as the kernel has
     # (none is fine: every play request is then a counted no-op), "played" into a buffer by the clock.
@@ -1459,7 +1478,7 @@ section_bench() { make -s -C "$HERE" bench; }
 # ---- run them ----------------------------------------------------------------------------------------------------
 
 # Longest first, so that none is left alone at the end.
-SECTIONS=(self_measurement flight_recorder walk_recordings laptop_params laptop_calibration laptop_drive
+SECTIONS=(self_measurement senses flight_recorder walk_recordings laptop_params laptop_calibration laptop_drive
           laptop_camera laptop_sound laptop_refused laptop_status laptop_reboot sight update_kernel update_all
           card_route card_fresh flash flash_no_bootloader realtime righting remote_keys trot_long_swing
           behaviour_idle behaviour_reacts intents rear_up walk_demo find_by_name generated)

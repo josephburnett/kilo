@@ -44,7 +44,7 @@ namespace kilo {
 namespace record {
 
 // The storage the platforms allocate, of the Pi's 1 GB: about half an hour with the camera's pictures (157 KB/s
-// of them), a day without (3 KB/s of link idle, 6 KB/s walking).
+// of them), most of a day without (4 KB/s idle, 7 KB/s walking).
 constexpr uint32_t kStoreBytes = 256u << 20;
 
 struct Run {

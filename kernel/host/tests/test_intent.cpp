@@ -604,14 +604,14 @@ void test_failed_steps() {
   r.stuck_roll = table().rows[1].roll;  // SITTING's attitude
   r.key(0x02, 200);
   r.run_ms(20000);
-  CHECKF(!r.mind.intent().active() && !r.mind.intent().reached() && r.plays == KILO_LOOP_INTENT_FAILS_MAX, "plays %d active %d", r.plays,
+  CHECKF(!r.mind.intent().active() && !r.mind.intent().reached() && r.plays == kNumbers.loops.intent.fails_max, "plays %d active %d", r.plays,
          (int)r.mind.intent().active());
   bool sat = false;  // the first step ended sitting, meant standing
   for (const auto& s : all<kilo_rec_intent_step_t>(r.records(), KILO_WALK_RECORD_INTENT_STEP))
     sat = sat || (s.v.ended && s.v.step == 1 && s.v.state == (uint8_t)State::Sitting && s.v.to == (uint8_t)State::Standing);
   CHECK(sat && r.ended(KILO_INTENT_EVENT_GAVE_UP, State::Standing));
   CHECK(r.state() == State::Sitting);
-  CHECK(r.mind.intent().counters().failed_steps == KILO_LOOP_INTENT_FAILS_MAX && r.mind.intent().counters().gave_up == 1);
+  CHECK(r.mind.intent().counters().failed_steps == (uint32_t)kNumbers.loops.intent.fails_max && r.mind.intent().counters().gave_up == 1);
 }
 
 // On his side: the estimate says so although STAND was asked, and B6 (the wish: stand) gets him up with the

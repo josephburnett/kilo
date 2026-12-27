@@ -4,7 +4,8 @@
     python -m kilo.logs pictures FILE.krec --export [--out DIR] [--kind raw|reduced]
 
 The report: how many frames came and how many the worker missed; how many of the pictures' motions (MOTION) can be
-used and what was wrong with the others; each stage's runs, its time against its budget
+used and what was wrong with the others; how the sensor exposed (EXPOSURE: how long a line gathers light, so how far a
+moving picture smears, and the gain) and how long it took to ask it; each stage's runs, its time against its budget
 (protocol/streams.toml [stages]) and the runs it skipped, by reason; the pictures there was no room for; and whether the
 mind's loop is slower for it (the LOOP record: the seconds with stages running against the seconds without, or
 against another recording's).
@@ -65,6 +66,25 @@ def motion(s: flight.Stream) -> dict[str, Any]:
             "doubts": dict(Counter(P.MotionDoubt(m.doubt).name for m in ms if m.quality == 0).most_common())}
 
 
+def exposure(s: flight.Stream) -> dict[str, Any] | None:
+    """The sensor's own exposure: its least and most over the recording. None: a recording from before EXPOSURE, or no
+    camera: how it exposed is not known, and nothing is made up for it."""
+    es = events.exposures(s)
+    if not es:
+        return None
+    said = [e for e in es if e.shutter_ms is not None]
+    return {"changes": len(es) - 1, "unanswered": len(es) - len(said),
+            "shutter_ms": [round(f(e.shutter_ms for e in said), 2) for f in (min, max)] if said else None,
+            "gain": [round(f(e.gain for e in said), 2) for f in (min, max)] if said else None,
+            "took_worst_us": max(e.took_us for e in es)}
+
+
+def receiver(s: flight.Stream) -> dict[str, Any] | None:
+    """What the camera's receiver had counted by the last of CAMERA_COUNTERS (since the boot began). None: not recorded."""
+    cs = s.records("CAMERA_COUNTERS")
+    return {k: v for k, v in cs[-1].items() if k != "t_us"} if cs else None
+
+
 def report(s: flight.Stream, against: flight.Stream | None = None) -> dict[str, Any]:
     fr = events.frames(s)
     missed = fr[-1][1] - fr[0][1] + 1 - len(fr) if fr else 0
@@ -80,7 +100,7 @@ def report(s: flight.Stream, against: flight.Stream | None = None) -> dict[str, 
         ps = events.pictures(s, kind)
         pics[name] = {"pictures": len(ps), "whole": sum(p.whole for p in ps), "bytes": sum(p.bytes for p in ps)}
     return {"frames": len(fr), "missed": missed, "between_ms": round(mean(gaps) / 1000, 2) if gaps else None,
-            "stages": stages(s), "motion": motion(s), "pictures": pics,
+            "stages": stages(s), "motion": motion(s), "exposure": exposure(s), "receiver": receiver(s), "pictures": pics,
             "shed": {k: {"count": n, "why": why.get(k, [])} for k, n in shed.items()},
             "loop_with": loop(s, True), "loop_without": loop(against) if against is not None else loop(s, False)}
 
@@ -97,6 +117,16 @@ def report_text(r: dict[str, Any], against: str = "") -> str:
     if (m := r["motion"])["pairs"]:
         out.append(f"motion      {m['pairs']} pictures against the one before: {m['used']} to be used; not: "
                    + (", ".join(f"{k} {v}" for k, v in m["doubts"].items()) or "none"))
+    if (c := r["receiver"]) is not None:
+        out.append(f"receiver    {c['frames']} whole frames since the boot, {c['dropped']} dropped, {c['short_frames']} short, "
+                   f"{c['rx_errors']} errors; the longest interrupt {c['isr_max_us']} us")
+    if (e := r["exposure"]) is None:
+        out.append("exposure    not recorded")
+    else:
+        out.append("exposure    " + ("{} to {} ms, gain {} to {}".format(*e["shutter_ms"], *e["gain"]) if e["shutter_ms"] else
+                                      "the sensor never answered")
+                   + f"; {e['changes']} changes, {e['unanswered']} not answered; asked in at most {e['took_worst_us']} us of "
+                   f"{P.LOOP_SIGHT_EXPOSURE_US}")
     for n, p in r["pictures"].items():
         out.append(f"pictures    {n}: {p['pictures']} ({p['whole']} whole), {p['bytes'] / 1e6:.1f} MB")
     for k, e in r["shed"].items():

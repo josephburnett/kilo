@@ -138,6 +138,14 @@ class MadeCamera final : public kilo::camera::Camera {
     found_.height = kHeight;
   }
 
+  // How the sensor says it exposes: another way every kExposedFrames frames, as if the light changed (or as a test says).
+  static constexpr uint32_t kExposedFrames = 30;
+  std::function<kilo::camera::Exposure(uint32_t seq)> exposes = [](uint32_t seq) {
+    const uint32_t k = seq / kExposedFrames;
+    return kilo::camera::Exposure{(200 + 100 * (k % 5)) * 16, (uint16_t)(16 + 8 * (k % 3)), 31749};
+  };
+
+  uint32_t broken = 0;  // short frames its receiver says it had
   bool silent = false;  // a test's: it started, but sends nothing from now on
   uint32_t held = 0;    // frames held now
 
@@ -145,6 +153,7 @@ class MadeCamera final : public kilo::camera::Camera {
   void counters(kilo::camera::Counters* out) override {
     *out = kilo::camera::Counters();
     out->started_us = start_us_;
+    out->short_frames = broken;
     out->seq = out->frames = seq();
     out->t_us = out->seq != 0 ? end_us(out->seq) : 0;
     out->first_us = out->seq != 0 ? end_us(1) : 0;
@@ -167,6 +176,10 @@ class MadeCamera final : public kilo::camera::Camera {
     out->t_us = end_us(s);
     out->buffer = b;
     return true;
+  }
+  bool exposure(uint32_t, kilo::camera::Exposure* out) override {
+    *out = exposes(seq());
+    return out->lines_q4 != 0;
   }
   void release(const kilo::camera::Frame& f) override {
     held--;

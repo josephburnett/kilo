@@ -187,6 +187,22 @@ def test_the_readers_and_the_report(store, tmp_path, capsys):
     assert logs_main.main(["pictures", str(f), "--against", str(f), "--json"]) == 0
 
 
+def test_how_the_sensor_exposed(tmp_path):
+    """The shutter time and the gain of each answer in their units; one that never came says so; a recording without
+    the stream is not given one."""
+    say = lambda seq, lines, gain: (K.EXPOSURE, P.RecExposure(seq=seq, asked_us=T0 + seq * 66_667, took_us=800 + seq,  # noqa: E731
+                                                              lines=lines, gain=gain, line_ns=31749).pack())
+    f = tmp_path / "x.krec"
+    R.write_blocks(f, R.boot_meta(BOOT), block(1, [say(1, 200 * 16, 16), say(9, 1000 * 16 + 8, 40), say(12, 0, 0)], T0 + 900_000))
+    es = events.exposures(flight.load(f))
+    assert [(e.seq, e.gain, e.t_us) for e in es] == [(1, 1.0, T0 + 66_667), (9, 2.5, T0 + 9 * 66_667), (12, None, T0 + 12 * 66_667)]
+    assert es[0].shutter_ms == pytest.approx(6.35, abs=0.001) and es[1].shutter_ms == pytest.approx(31.765, abs=0.001)
+    assert LP.exposure(flight.load(f)) == {"changes": 2, "unanswered": 1, "shutter_ms": [6.35, 31.76], "gain": [1.0, 2.5],
+                                           "took_worst_us": 812}
+    R.write_blocks(f, R.boot_meta(BOOT), seen())
+    assert LP.exposure(flight.load(f)) is None
+
+
 def test_the_pictures_as_png(store, tmp_path, capsys):
     px = (np.arange(640 * 480, dtype=np.uint16) % 1024).reshape(480, 640)
     grey = pattern(1, 4800)
@@ -218,7 +234,7 @@ def test_the_rates_and_the_cards_room():
     assert r["RAW"] == pytest.approx(STREAMS["RAW"].bytes / P.LOOP_SIGHT_RAW_EVERY_S)
     assert "HEARTBEAT" not in r, "counted, not stored"
     small, large = streams.card_minutes(512 << 20), streams.card_minutes(16 << 30)
-    assert 30 < small[0] < 70 and small[1] > 50 * small[0] and large[0] > 30 * small[0]
+    assert 30 < small[0] < 70 and small[1] > 40 * small[0] and large[0] > 30 * small[0]
     assert streams.card_room(16 << 20) == P.HOST_RECORD_CARD_CAP_MB << 20
     line = cli_card.space_line(512 << 20)
     assert "512 MB, 448 MB of it" in line and f"about {small[0]:.0f} minutes" in line

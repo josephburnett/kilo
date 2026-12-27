@@ -4,8 +4,8 @@
 // through the link's one command slot, one request at a time:
 //
 //   1. SET_STREAM: TELEMETRY at the body's default rate (25 a second), and
-//      the body's own joint angles (JOINTS) and raw IMU (IMU_RAW) once a
-//      second (kRecordStreamDiv, link/consts.h); the walker and the
+//      the body's own joint angles (JOINTS) once a second and its raw IMU
+//      (IMU_RAW) every tick (link/consts.h); the walker and the
 //      self-measurement keep these two when they raise TELEMETRY to 50 a
 //      second.
 //   2. CAL_GET: the 16 calibration offsets (CAL_VALUES), so a re-seated

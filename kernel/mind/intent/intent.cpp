@@ -285,7 +285,7 @@ void Intent::pop_judged(State st) {
 void Intent::decide(State st, uint64_t now) {
   const BodyState& b = link_.state();
   const int mode = b.has_telemetry ? b.telemetry.mode : -1;
-  if (req_.calib() && steps_ < kMaxSteps) {
+  if (req_.calib() && steps_ < numbers_.steps_max) {
     engine::PostureGoal pg;
     pg.posture = KILO_POSTURE_STAND;
     from_ = st;
@@ -305,11 +305,11 @@ void Intent::decide(State st, uint64_t now) {
     finish(ok, ok ? "there" : "the link refused SET_POSTURE");
     return;
   }
-  if (steps_ >= kMaxSteps) {
+  if (steps_ >= numbers_.steps_max) {
     give_up(st, "too many steps");
     return;
   }
-  if (fails_ >= kMaxFails) {
+  if (fails_ >= numbers_.fails_max) {
     give_up(st, "too many steps did not end where the model said");
     return;
   }
@@ -346,14 +346,14 @@ void Intent::poll() {
       return;
     case Phase::Settle:
       if (st == State::Moving) {
-        if (now - phase_at_ < kSettleWaitUs) return;
+        if (now - phase_at_ < us(numbers_.settle_ms)) return;
         give_up(st, "he did not come to rest: nothing to plan a move from");
         return;
       }
       decide(st, now);
       return;
     case Phase::Wake:
-      if (now - phase_at_ < kWakeUs) return;
+      if (now - phase_at_ < us(numbers_.wake_ms)) return;
       enter(Phase::Settle, now);
       return;
     case Phase::Plan:
@@ -404,12 +404,12 @@ void Intent::poll() {
       return;
     }
     case Phase::Posture:
-      if (now - phase_at_ < kPostureMinUs) return;
+      if (now - phase_at_ < us(numbers_.posture_ms)) return;
       enter(Phase::Check, now);
       return;
     case Phase::Check: {
-      if (now - phase_at_ < kCheckMinUs) return;  // the estimate needs this long to follow
-      bool timeout = now - phase_at_ >= kCheckWaitUs;
+      if (now - phase_at_ < us(numbers_.check_min_ms)) return;  // the estimate needs this long to follow
+      bool timeout = now - phase_at_ >= us(numbers_.check_max_ms);
       if (st == State::Moving && !timeout) return;
       if (st != to_) {
         fails_++;
