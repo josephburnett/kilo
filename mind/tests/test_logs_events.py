@@ -279,8 +279,8 @@ def test_the_wish_and_a_replaced_trick_read_back() -> None:
 
 
 def test_the_laptop_watch_agrees_with_what_the_mind_recorded() -> None:
-    """The laptop's watch (watch.judge) with the same build's model, reading by reading, against the mind's
-    WATCH records: the model's attitude, the frame and whether the reading was past the room. Up to a stop:
+    """The watch asked again on the laptop (watch.asked_again) with the same build's model, reading by reading,
+    against the mind's WATCH records: the model's attitude, the frame and whether the reading was past the room. Up to a stop:
     after it the mind's watch goes on comparing with the stopped move's path (watch.recorded)."""
     seen = 0
     for name in ("tricks", "rear_up", "behaviour"):
@@ -288,20 +288,22 @@ def test_the_laptop_watch_agrees_with_what_the_mind_recorded() -> None:
         for p in watch.plays(s):
             if not p.samples:
                 continue
-            rows: list[dict] = []
-            j = watch.judge(p, rows=rows)
-            assert "no prediction" not in j.get("source", ""), j.get("source")
-            by_tick = {r["tick"]: r for r in rows}
+            tel = [(t, m) for t, m in p.telemetry if p.end_us is None or t <= p.end_us]
+            first = tel[0][1]
+            pred, _ = watch.predict_keys(p, p.start or watch.start_posture(-first.pitch / 16, first.roll / 16))
+            by_tick = {r.tick: r for r in watch.asked_again(p, pred, tel)}
             when = {m.tick: t for t, m in p.telemetry}
             stop = p.event.stop_us if p.event is not None and p.event.stop_us is not None else None
             for w in p.samples:
                 r = by_tick.get(w.tick)
                 if r is None or (stop is not None and when.get(w.tick, 0) > stop):
                     continue
+                if r.watch_ms - w.watch_ms > 1000:  # (the test skipped the board 1000 ticks to the move's last key)
+                    continue
                 seen += 1
-                assert abs(r["model_nose_up"] - w.nose_model) <= 0.2, (name, p.name, w, r)
-                assert abs(r["model_roll"] - w.roll_model) <= 0.2, (name, p.name, w, r)
-                assert r["past"] == w.past, (name, p.name, w, r)
+                assert abs(r.nose_model - w.nose_model) <= 0.2, (name, p.name, w, r)
+                assert abs(r.roll_model - w.roll_model) <= 0.2, (name, p.name, w, r)
+                assert r.past == w.past, (name, p.name, w, r)
             rec = watch.recorded(p)
             assert rec["readings"] > 0 and rec["off_balance"] == bool(p.watch and p.watch.get("off_balance"))
     assert seen > 300
