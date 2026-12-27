@@ -46,7 +46,7 @@
 // leaves him to the righting.
 //
 // be(goal):
-//   Settle   wait (up to kSettleWaitUs) for the estimate to leave MOVING;
+//   Settle   wait (up to settle_ms) for the estimate to leave MOVING;
 //            still moving then: given up (nothing to plan from).
 //   decide   there already: the goal's posture is latched (SET_POSTURE, as
 //            the remote's key does today) and it is done. The body LIMP
@@ -59,10 +59,10 @@
 //            between the postures are worked out ahead of time (warm()), so
 //            this is short or skipped.
 //   Move / Posture   the step runs.
-//   Check    wait (kCheckMinUs to kCheckWaitUs) for a settled estimate. Where the
+//   Check    wait (check_min_ms to check_max_ms) for a settled estimate. Where the
 //            step meant to end: go on. Somewhere else: a failed step; go on
 //            from there all the same.
-//   It gives up after kMaxFails failed steps or kMaxSteps steps in all: a
+//   It gives up after fails_max failed steps or steps_max steps in all: a
 //   log line says why, and he is left as he is (fallen: LIMP).
 //
 // cancel(): someone else takes the body (a walk, a trick, the laptop): a
@@ -107,19 +107,13 @@ enum class Phase : uint8_t { Idle, Settle, Wake, Move, Posture, Check, Plan };
 
 class Intent {
  public:
-  // (spec [loops.intent])
-  static constexpr uint64_t kSettleWaitUs = KILO_LOOP_INTENT_SETTLE_MS * 1000u;   // Settle: this long for the estimate to leave MOVING
-  static constexpr uint64_t kWakeUs = KILO_LOOP_INTENT_WAKE_MS * 1000u;         // from LIMP: REST held this long before a move
-  static constexpr uint64_t kPostureMinUs = KILO_LOOP_INTENT_POSTURE_MS * 1000u;   // the body's own posture change: at least this before Check
-  static constexpr uint64_t kCheckMinUs = KILO_LOOP_INTENT_CHECK_MIN_MS * 1000u;      // Check: at least this (the estimate's still + confirm times)
-  static constexpr uint64_t kCheckWaitUs = KILO_LOOP_INTENT_CHECK_MAX_MS * 1000u;    // ...and at most this for a settled estimate
-  static constexpr int kMaxFails = KILO_LOOP_INTENT_FAILS_MAX;                  // failed steps before it gives up
-  static constexpr int kMaxSteps = KILO_LOOP_INTENT_STEPS_MAX;                  // steps in all
   static constexpr int kMaxRightings = engine::kPopTries;  // get-up tries per intent
 
   // Its moves and the postures it latches are asked of the request path (request/request.h) as Intent's.
-  Intent(SerialLink& link, Clock& clock, Log& log, request::Requests& requests, const Estimator& estimator)
-      : link_(link), clock_(clock), log_(log), req_(requests), owner_(requests.owner()), player_(requests.player()),
+  // n: the model's numbers, [loops.intent].
+  Intent(SerialLink& link, Clock& clock, Log& log, request::Requests& requests, const Estimator& estimator,
+         const ModelNumbers::Loops::Intent& n)
+      : numbers_(n), link_(link), clock_(clock), log_(log), req_(requests), owner_(requests.owner()), player_(requests.player()),
         est_(estimator), model_(requests.body()) {}
   void set_host(IntentHost* h) { host_ = h; }
   // A righting move is playing or about to.
@@ -177,6 +171,9 @@ class Intent {
   void pop_judged(State st);
   void travel_check();  // the move about to play against what each joint reaches (engine::travel_cut)
 
+  static uint64_t us(int32_t ms) { return (uint64_t)ms * 1000u; }
+
+  const ModelNumbers::Loops::Intent numbers_;
   SerialLink& link_;
   Clock& clock_;
   Log& log_;

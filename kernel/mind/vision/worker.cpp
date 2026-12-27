@@ -19,7 +19,7 @@ const uint8_t* bytes(const Packed& p, uint32_t* n) {
 }  // namespace
 
 Worker::Worker(Clock& clock, camera::Camera& camera, const state::Body& body)
-    : camera_(camera), numbers_(body.numbers), runner_(clock, body, notes_) {}
+    : clock_(clock), camera_(camera), numbers_(body.numbers), runner_(clock, body, notes_) {}
 
 bool Worker::step() {
   // busy first, then the look at closed: a close() that finds it idle knows no frame is taken after it
@@ -42,9 +42,24 @@ bool Worker::step() {
       raw_every_.took(f.t_us);
     }
     camera_.release(f);
+    ask_exposure(f.seq, next);
   }
   __atomic_store_n(&busy_, 0u, __ATOMIC_SEQ_CST);
   return any;
+}
+
+void Worker::ask_exposure(uint32_t seq, uint64_t next_us) {
+  const uint64_t start = clock_.now_us();
+  const uint32_t limit_us = numbers_.loops.sight.exposure_us;
+  if (start + limit_us > next_us) return;
+  camera::Exposure e;
+  camera_.exposure(limit_us, &e);
+  if (asked_ && e.lines_q4 == exposed_.lines_q4 && e.gain_q4 == exposed_.gain_q4) return;
+  const uint64_t took = clock_.now_us() - start;
+  notes_.put(KILO_WALK_RECORD_EXPOSURE, kilo_rec_exposure_t{seq, (uint32_t)start, (uint16_t)(took < 0xFFFF ? took : 0xFFFF),
+                                                            e.lines_q4, e.gain_q4, e.line_ns});
+  asked_ = true;
+  exposed_ = e;
 }
 
 // One part of the oldest picture waiting; false when there is none (or it had no room: it is let go).

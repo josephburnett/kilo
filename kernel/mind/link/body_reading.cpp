@@ -60,8 +60,8 @@ bool BodyReading::send(uint64_t now) {
   if (step_ == kSetStream) {
     type = KILO_MSG_SET_STREAM;
     payload[0] = KILO_TELEMETRY_DEFAULT_DIV;
-    payload[1] = kRecordStreamDiv;
-    payload[2] = kRecordStreamDiv;
+    payload[1] = kJointsDiv;
+    payload[2] = kImuRawDiv;
     len = 3;
   } else if (step_ == kCal) {
     type = KILO_MSG_CAL_GET;
@@ -83,7 +83,7 @@ void BodyReading::answered(const Request& r) {
   const char* why = r.state == RequestState::TimedOut ? "no answer" : ack_status_name(r.status);
   if (step_ == kSetStream) {
     if (!ok)
-      logf(log_, LogLevel::Warn, "body reading: SET_STREAM (JOINTS and IMU_RAW once a second) %s: not streamed", why);
+      logf(log_, LogLevel::Warn, "body reading: SET_STREAM (JOINTS once a second, IMU_RAW every tick) %s: not streamed", why);
     return;
   }
   if (step_ == kCal) {

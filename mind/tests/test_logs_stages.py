@@ -56,3 +56,60 @@ def test_the_floor_is_no_reading_where_the_head_was_held_down():
         assert says.count == 100 and (says.floor_mm > 0) == floor and says.range_mm == (0 if floor else 400)
         said = states.said(s)
         assert len(said) == 100 and {r.asked for r in said} == {"stand"} and said[-1].state == "STANDING"
+
+
+def test_a_change_he_did_not_record_is_told():
+    """STILL and RANGE on a change only: one missing, or one that says something else than the stage, is unlike; a
+    recording from before them has none to miss."""
+    def tape(*leave_out: int, wrong: bool = False, none: bool = False) -> dict:
+        t, n = Tape(), 60
+        for i in range(n):
+            at = 1_000_000 + 40_000 * i
+            t.frame(at, "rx", P.Telemetry(tick=2 * i, mode=P.Mode.IDLE, dist_mm=60 if 30 <= i else 1000,
+                                          rate_roll=1600 if 10 <= i < 20 else 0, flags=P.TelemetryFlags.DIST_FRESH))
+        if none:
+            return stages.report(t.stream().rec.blocks_data)
+        last: dict[int, bytes] = {}
+        at_of: dict[int, tuple[int, bytes]] = {}
+        for _, _, _, says, _ in stages.replay(stages.records(t.stream().rec)):
+            for k in (P.WalkRecord.STILL, P.WalkRecord.RANGE):
+                p = bytes(getattr(says, stages.SENSED[k])) if says is not None else b""
+                if p[2:] != last.get(k, b""):
+                    last[k] = p[2:]
+                    at_of[len(at_of)] = (says.at_us + 1, int(k), p)
+        for i, (at, k, p) in at_of.items():
+            if i not in leave_out:
+                rec = P.RECORDS[k][0].unpack(p)
+                if wrong and k == P.WalkRecord.STILL:
+                    rec.still ^= 1
+                t.typed(at, k, rec)
+        r = stages.report(t.stream().rec.blocks_data)
+        r["made"] = len(at_of)
+        return r
+
+    whole = tape()
+    assert not whole["unlike"] and whole["records"]["STILL"] >= 3 and whole["records"]["RANGE"] >= 3
+    (gone,) = tape(whole["made"] - 1)["unlike"]
+    assert gone["record"] in ("STILL", "RANGE") and gone["recorded_replayed"]
+    assert {u["record"] for u in tape(wrong=True)["unlike"]} == {"STILL"}
+    old = tape(none=True)
+    assert not old["unlike"] and old["readings"] == 60 and not old["records"]["STILL"]
+
+
+def test_the_percepts_know_where_the_head_was_held(tmp_path):
+    """The same readings: something near with the head level, the floor with it held down."""
+    from kilo.logs import analysis, reader
+
+    for tilt, near in ((0, 1), (-40, 0)):
+        t = Tape()
+        for i in range(100):
+            t.frame(1_000_000 + 40_000 * i, "rx", P.Telemetry(tick=2 * i, mode=P.Mode.IDLE, dist_mm=140 if i >= 50 else 0,
+                                                              flags=P.TelemetryFlags.DIST_FRESH))
+            if i == 0:
+                t.typed(1_000_001, P.WalkRecord.PRIOR, P.RecPrior(asked=P.EstimateCmd.STAND, head_tilt=tilt * 16))
+        f = tmp_path / f"{tilt}.krec"
+        f.write_bytes(t.stream().rec.blocks_data)
+        d = reader.LogData(f, "recording")
+        d.samples = [reader.sample_from_fields(m[0] / 1e6, m[1]) for m in t.stream().telemetry()]
+        ev = analysis.replay(d)
+        assert sum(e.name == "near" for e in ev) == near and all(e.t >= 1.0 for e in ev)

@@ -45,12 +45,12 @@ Mind::Mind(Serial& serial, Clock& clock, Log& platform_log, Listener* listener, 
       remote_(link_, req_, clock, log_),
       measure_(link_, req_, clock, log_, kilo_.body, kilo_.now.sensed.still),
       measure_hook_(*this),
-      intent_(link_, clock, log_, req_, kilo_.now.sensed.estimator),
+      intent_(link_, clock, log_, req_, kilo_.now.sensed.estimator, kilo_.body.numbers.loops.intent),
       posture_hook_(*this),
       host_posture_hook_(*this),
       righting_hook_(*this),
       sleep_(link_, req_, clock, log_, kilo_.now.battery),
-      guard_(link_, req_, clock, log_, kilo_.now.sensed),
+      guard_(link_, req_, clock, log_, kilo_.now.sensed, kilo_.body.numbers),
       alive_(link_, req_, log_, cfg.seed, personality(cfg)),
       sound_(clock, log_, cfg.seed),
       chatter_(cfg.seed),
@@ -327,7 +327,6 @@ void Mind::lap(const char* what) { watch_.part(what, clock_.now_us()); }
 // In a quiet pass (the card saver's: nothing streams or moves) only one longer than the saver's own limit.
 void Mind::pass_end() {
   uint64_t now = clock_.now_us();
-  if (now - watch_.start_us() > camera_pass_us_) camera_pass_us_ = now - watch_.start_us();
   const BodyState& b = link_.state();
   if (!watch_.end(now, b.has_hello && b.alive(now, kBodyLostUs), card_safe_)) return;
   if (card_safe_)
@@ -371,18 +370,13 @@ void Mind::camera_step(uint64_t now) {
     recorder_.camera(n);  // (absent, or not started: the platform's start said why in the log)
   }
   if (cam.now().state != KILO_CAMERA_STATE_CAPTURING) return;
-  if (camera_line_us_ == 0) {  // the longest pass is counted from the first frame on
-    camera_line_us_ = now + kCameraLineUs;
-    camera_pass_us_ = 0;
-  }
-  if (now < camera_line_us_) return;
-  camera_line_us_ = now + kCameraLineUs;
-  logf(log_, LogLevel::Debug,
-       "camera: seq %u, %u whole, %u dropped, %u short, %u with errors; interrupt max %u us, hold max %u us; the "
-       "loop's longest pass this minute %u us",
-       (unsigned)c.seq, (unsigned)c.frames, (unsigned)c.dropped, (unsigned)c.short_frames, (unsigned)c.rx_errors,
-       (unsigned)c.isr_max_us, (unsigned)c.hold_max_us, (unsigned)camera_pass_us_);
-  camera_pass_us_ = 0;
+  const uint32_t spoiled = c.dropped + c.short_frames + c.rx_errors;
+  if (now < camera_counted_us_ && spoiled == camera_spoiled_) return;
+  camera_counted_us_ = now + kCameraCountersUs;
+  camera_spoiled_ = spoiled;
+  const kilo_rec_camera_counters_t r = {c.seq,       c.frames,     c.dropped,    c.short_frames, c.short_at,
+                                        c.rx_errors, c.rx_status, c.interrupts, c.isr_max_us,   c.hold_max_us};
+  recorder_.typed(KILO_WALK_RECORD_CAMERA_COUNTERS, &r, sizeof r);
 }
 
 // ---- low battery ----------------------------------------------------------------------------
@@ -705,6 +699,12 @@ void Mind::sense(const kilo_telemetry_t& t) {
   const intent::State before = s.is();
   const uint8_t came = s.approach.state();
   loop_.run<streams::StateEstimate>(r.count, 0, &kilo_.now.sensed, r, p, kilo_.now.sent);
+  const kilo_rec_still_t still = state::still_record(r, s);
+  if (r.count == 1 || state::says_else(still, still_said_)) recorder_.typed(KILO_WALK_RECORD_STILL, &still, sizeof still);
+  still_said_ = still;
+  const kilo_rec_range_t range = state::range_record(r, s);
+  if (r.count == 1 || state::says_else(range, range_said_)) recorder_.typed(KILO_WALK_RECORD_RANGE, &range, sizeof range);
+  range_said_ = range;
   if (s.approach.state() != came) {
     const kilo_rec_approach_t a = state::approach_record(r, s);
     recorder_.typed(KILO_WALK_RECORD_APPROACH, &a, sizeof a);

@@ -51,6 +51,7 @@ namespace {
 constexpr int64_t kStartUs = KILO_LOOP_CARD_START_MS * 1000ll;
 constexpr int64_t kSameUs = KILO_LOOP_CARD_TOLD_MS * 1000ll;
 constexpr double kA16 = 1 / 16.0;
+constexpr int64_t kLostUs = KILO_BODY_LOST_MS * 1000ll;
 
 struct Card {
   kr_card head{};
@@ -638,6 +639,39 @@ class Maker {
     return (int)h.count;
   }
 
+  // The motion sensor's raw samples: one is due every so many ticks as the board was asked for them (SET_STREAM; older
+  // minds asked for one a second). Not counted: across a restart of the board, a change of the rate, a lost block.
+  // Clipped: at the end of a count's 16 bits (2000 deg/s, 2 g), so he may have turned or been knocked harder.
+  void raw_imu() {
+    const auto raw = r_.of<kilo_imu_raw_t>(KILO_WALK_RECORD_RX, KILO_MSG_IMU_RAW);
+    const auto asked = r_.of<kilo_set_stream_t>(KILO_WALK_RECORD_TX, KILO_MSG_SET_STREAM);
+    const auto lost = r_.gaps();
+    kr_health& h = count("motion samples missed", 0, "motion samples due");
+    kr_health& full = count("motion samples clipped", (int64_t)raw.size(), "motion samples");
+    size_t k = 0;
+    for (size_t i = 0; i < raw.size(); i++) {
+      const auto& v = raw[i].v;
+      for (const int16_t x : {v.accel_x, v.accel_y, v.accel_z, v.gyro_x, v.gyro_y, v.gyro_z})
+        if (x == INT16_MAX || x == INT16_MIN) {
+          one(&full, raw[i].t_us);
+          break;
+        }
+      h.of++;
+      const size_t was = k;
+      while (k < asked.size() && asked[k].t_us < raw[i].t_us) k++;
+      const bool same = std::all_of(asked.begin() + (long)was, asked.begin() + (long)k, [&](const auto& a) {
+        return was > 0 && a.v.imu_raw_div == asked[was - 1].v.imu_raw_div;
+      });
+      if (i == 0 || k == 0 || !same || asked[k - 1].v.imu_raw_div == 0) continue;
+      const int64_t since = raw[i].t_us - raw[i - 1].t_us, ticks = (uint16_t)(v.tick - raw[i - 1].v.tick);
+      if (llabs(ticks * KILO_TICK_MS * 1000 - since) > kLostUs ||
+          std::any_of(lost.begin(), lost.end(), [&](const auto& g) { return g.from_us < raw[i].t_us && g.to_us > raw[i - 1].t_us; }))
+        continue;
+      const int64_t n = ticks / asked[k - 1].v.imu_raw_div - 1;
+      if (n > 0) h.of += n, one(&h, raw[i].t_us, n);
+    }
+  }
+
   void health() {
     c_.health.reserve(32);
     {
@@ -747,6 +781,7 @@ class Maker {
     event_count("board refused a goal", KILO_EVENT_GOAL_REFUSED);
     event_count("board's low battery", KILO_EVENT_LOW_BATTERY);
     event_count("gyro faults", KILO_EVENT_IMU_FAULT);
+    raw_imu();
     {
       const auto power = r_.of<kilo_rec_pi_power_t>(KILO_WALK_RECORD_PI_POWER);
       kr_health& h = count("Pi's supply too low", (int64_t)power.size(), "looks");

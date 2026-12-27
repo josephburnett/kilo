@@ -26,12 +26,19 @@ static const unsigned I2CConfig = 1;	// ... on GPIO28/29
 static const u8 SensorAddress = 0x36;	// the OV5647's
 static const u16 RegChipId = 0x300A;	// ... and 0x300B
 static const u16 OV5647Id = 0x5647;
+// How long a line gathers light, 20 bits in 1/16 lines, and the analogue gain, 10 bits in 1/16: its automatics write
+// here what they chose.
+static const u16 RegExposure = 0x3500;	// ... to 0x3502
+static const u16 RegGain = 0x350A;	// ... and 0x350B
 static const unsigned WakeMs = 20;	// from its power-down line to its first answer
 static const unsigned Tries = 3;	// ... tried this often, WakeMs apart
 
 // The sensor's clocking in the driver's 640x480 mode: lines a second. The
 // frame rate is set by the lines in a frame, most of them blank.
-static const unsigned LinesPerSecond = 58333000 / 1852;
+static const unsigned PixelsPerSecond = 58333000;
+static const unsigned PixelsPerLine = 1852;
+static const unsigned LinesPerSecond = PixelsPerSecond / PixelsPerLine;
+static const unsigned LineNs = PixelsPerLine * 1000000ull * 1000 / PixelsPerSecond;
 
 // A 10-bit pixel is at most 0x3FF.
 static const u16 MarkValue = 0xFFFF;
@@ -42,6 +49,11 @@ static const unsigned SettleUs = 20;
 
 static const u32 ReceiverErrors = UNICAM_SBE | UNICAM_PBE | UNICAM_HOE | UNICAM_PLE | UNICAM_SSC
 				| UNICAM_CRCE | UNICAM_IFO | UNICAM_OFO | UNICAM_BFO | UNICAM_DL;
+
+// The I2C controller of I2CDevice, for ReadRegister().
+static const uintptr I2CBase = ARM_BSC0_BASE;
+static const u32 I2COn = 1 << 15, I2CStart = 1 << 7, I2CClear = 1 << 5, I2CRead = 1 << 0;	// its control
+static const u32 I2CStretched = 1 << 9, I2CNoAnswer = 1 << 8, I2CHasByte = 1 << 5, I2CDone = 1 << 1;	// its status
 
 static inline u32 ReadReg (u32 nOffset)			{ return read32 (ARM_CSI1_BASE + nOffset); }
 static inline void WriteReg (u32 nOffset, u32 nValue)	{ write32 (ARM_CSI1_BASE + nOffset, nValue); }
@@ -296,6 +308,79 @@ void CKiloCamera::release (const camera::Frame &rFrame)
 	m_Lock.Acquire ();
 	m_Frames.release (rFrame.buffer);
 	m_Lock.Release ();
+}
+
+// One of the sensor's registers, at the clock the driver left the bus at (400 kHz). With a limit, which Circle's I2C
+// does not have: a line held low must not hold core 2 for ever. False: no answer by then.
+bool CKiloCamera::ReadRegister (u16 usRegister, u8 *pValue, unsigned nStart, unsigned nLimitUs)
+{
+	PeripheralEntry ();
+	bool bOK = true;
+	for (unsigned nPart = 0; bOK && nPart < 2; nPart++)	// which register; then its byte
+	{
+		write32 (I2CBase + ARM_BSC_A__OFFSET, SensorAddress);
+		write32 (I2CBase + ARM_BSC_C__OFFSET, I2CClear);
+		write32 (I2CBase + ARM_BSC_S__OFFSET, I2CStretched | I2CNoAnswer | I2CDone);
+		write32 (I2CBase + ARM_BSC_DLEN__OFFSET, nPart == 0 ? 2 : 1);
+		if (nPart == 0)
+		{
+			write32 (I2CBase + ARM_BSC_FIFO__OFFSET, usRegister >> 8);
+			write32 (I2CBase + ARM_BSC_FIFO__OFFSET, usRegister & 0xFF);
+		}
+		write32 (I2CBase + ARM_BSC_C__OFFSET, I2COn | I2CStart | (nPart == 0 ? 0 : I2CRead));
+
+		u32 nStatus;
+		do
+		{
+			nStatus = read32 (I2CBase + ARM_BSC_S__OFFSET);
+			bOK = CTimer::GetClockTicks () - nStart < nLimitUs;
+		}
+		while (bOK && !(nStatus & I2CDone));
+		bOK = (nStatus & I2CDone) && !(nStatus & (I2CNoAnswer | I2CStretched));
+		if (bOK && nPart == 1)
+		{
+			bOK = nStatus & I2CHasByte;
+			*pValue = (u8) read32 (I2CBase + ARM_BSC_FIFO__OFFSET);
+		}
+	}
+	if (!bOK)
+	{
+		write32 (I2CBase + ARM_BSC_C__OFFSET, I2CClear);	// the controller off: what it was sending ends here
+	}
+	write32 (I2CBase + ARM_BSC_S__OFFSET, I2CStretched | I2CNoAnswer | I2CDone);
+	PeripheralExit ();
+
+	return bOK;
+}
+
+bool CKiloCamera::exposure (uint32_t nLimitUs, camera::Exposure *pOut)
+{
+	*pOut = camera::Exposure ();
+	if (!m_bOn)
+	{
+		return false;
+	}
+
+	// The exposure's middle byte twice: another one the second time, and the sensor changed it in between: again.
+	static const u16 Registers[] = {RegExposure, RegExposure + 1, RegExposure + 2, RegGain, RegGain + 1, RegExposure + 1};
+	u8 Value[sizeof Registers / sizeof Registers[0]];
+	unsigned nStart = CTimer::GetClockTicks ();
+	do
+	{
+		for (unsigned i = 0; i < sizeof Value; i++)
+		{
+			if (!ReadRegister (Registers[i], &Value[i], nStart, nLimitUs))
+			{
+				return false;
+			}
+		}
+	}
+	while (Value[5] != Value[1]);
+	pOut->lines_q4 = (u32) (Value[0] & 0xF) << 16 | (u32) Value[1] << 8 | Value[2];
+	pOut->gain_q4 = (u16) ((Value[3] & 3) << 8 | Value[4]);
+	pOut->line_ns = (u16) LineNs;
+
+	return true;
 }
 
 void CKiloCamera::Mark (int nBuffer)

@@ -45,7 +45,7 @@ double mean(const double* v, int n) {
 
 void ImuDetector::reset() {
   const ImuConfig& c = cfg_;
-  keep_s_ = d_max(d_max(d_max(c.pet_window_s, c.pre_window_s), c.put_down_calm_s), c.pickup_window_s) + 0.5;
+  keep_s_ = d_max(d_max(d_max(c.pet_window_s, c.before_window_s), c.put_down_calm_s), c.pickup_window_s) + 0.5;
   head_ = n_ = 0;
   d_head_ = d_n_ = 0;
   ref_p_ = ref_r_ = 0;
@@ -172,7 +172,7 @@ void ImuDetector::learn(double t, const Stillness& still) {
     tmp_[k] = buf(i).r;
   }
   double p = mean(x_, k), r = mean(tmp_, k);
-  if (d_max(d_fabs(p), d_fabs(r)) <= c.max_ref_deg) {
+  if (d_max(d_fabs(p), d_fabs(r)) <= c.reference_max_deg) {
     ref_p_ = p;
     ref_r_ = r;
   }
@@ -214,7 +214,7 @@ void ImuDetector::pickup(double t, bool powered, const Stillness& still, Percept
   if (!picked_up_) {
     double thr = powered ? c.pickup_deg : c.pickup_unpowered_deg;
     const Moved m = still.moved(us(t), us(c.pickup_window_s));
-    if (!active() || m.readings < c.pickup_min_samples || from_a16((double)m.a16) < thr) {
+    if (!active() || m.readings < (uint32_t)c.pickup_min_readings || from_a16((double)m.a16) < thr) {
       has_pick_since_ = false;
       return;
     }
@@ -249,8 +249,8 @@ void ImuDetector::pickup(double t, bool powered, const Stillness& still, Percept
 
 bool ImuDetector::impulse(double t, const Stillness& still, double* d_out) {
   const ImuConfig& c = cfg_;
-  // the samples in [t - pre_gap - pre_window, t - pre_gap]
-  double lo = t - c.pre_gap_s - c.pre_window_s, hi = t - c.pre_gap_s;
+  // the samples in [t - before_gap - before_window, t - before_gap]
+  double lo = t - c.before_gap_s - c.before_window_s, hi = t - c.before_gap_s;
   int k = 0;
   for (int i = 0; i < n_; i++) {
     const S& s = buf(i);
@@ -265,7 +265,7 @@ bool ImuDetector::impulse(double t, const Stillness& still, double* d_out) {
   }
   double pp = median(x_, k), pr = median(tmp_, k);
   double d = d_max(d_fabs(pitch_ - pp), d_fabs(roll_ - pr));
-  pre_quiet_ = from_a16((double)still.moved(us(hi), us(c.pre_window_s)).a16) < c.tap_quiet_deg;
+  pre_quiet_ = from_a16((double)still.moved(us(hi), us(c.before_window_s)).a16) < c.tap_quiet_deg;
   if (d_n_ == kD) {
     d_head_ = (d_head_ + 1) % kD;
     d_n_--;
@@ -369,7 +369,7 @@ void ImuDetector::pet_step(double t, PerceptEvents& out) {
   }
   double pp = best_pp;
   const double* x = best_;
-  if (!(c.pet_min_pp <= pp && pp <= c.pet_max_pp)) return;
+  if (!(c.pet_min_deg <= pp && pp <= c.pet_max_deg)) return;
   double rate = 0;
   for (int i = 0; i < n - 1; i++) {
     double r = d_fabs(x[i + 1] - x[i]) / d_max(ts_[i + 1] - ts_[i], 1e-3);
@@ -377,7 +377,7 @@ void ImuDetector::pet_step(double t, PerceptEvents& out) {
   }
   if (rate > c.pet_max_rate_dps) return;
   double m = mean(x, n);
-  double band = d_max(c.pet_min_band, c.pet_band_frac * pp);
+  double band = d_max(c.pet_band_min_deg, c.pet_band_frac * pp);
   int side = 0, ncross = 0;
   for (int i = 0; i < n; i++) {
     int s = x[i] > m + band ? 1 : (x[i] < m - band ? -1 : 0);
@@ -390,7 +390,7 @@ void ImuDetector::pet_step(double t, PerceptEvents& out) {
   if (ncross >= 2) {
     for (int i = 0; i + 1 < ncross; i++) x_[i] = tmp_[i + 1] - tmp_[i];  // half periods
     double h = median(x_, ncross - 1);
-    if (!(c.pet_half_period_lo_s <= h && h <= c.pet_half_period_hi_s)) return;
+    if (!(c.pet_half_min_s <= h && h <= c.pet_half_max_s)) return;
   }
   has_pet_seen_ = true;
   pet_seen_ = t;

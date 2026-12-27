@@ -114,9 +114,10 @@ part, not a stage: the walking engine, who has the body (decided, not
 worked out from readings: the request module's), the camera's state, and
 the board's own fusion and balance.
 
-How still he is and how far off what is ahead of him is are worked out inside
-the state estimate's stage, from its recorded inputs; they are not recorded
-themselves (`docs/known-gaps-worklist.md`).
+The state estimate's stage makes several streams at once: his posture
+(`POSTURE`), how still he is (`STILL`), how far off what is ahead of him is and
+in which zone (`RANGE`), and whether it comes at him (`APPROACH`). Each is
+recorded when it changes, so the last record before a moment holds then.
 
 ## The layers
 
@@ -678,7 +679,7 @@ behaviour, then the idle moves.
   The watch's records cost about 1.6 kB a second while a move
   plays and 2.1 kB a second in a walk (0.05 of it the stages' timing), the
   path 19 bytes and 38 for each of its keys at the start of a move, and
-  the loop's 0.1 kB a second, against 3 to 4 kB a second for the rest of the
+  the loop's 0.1 kB a second, against 4 to 5 kB a second for the rest of the
   recording. Every record carries the Pi's time when it was written; a
   frame from the board is stamped when the Pi reads it from the line, at
   most one pass of the main loop (a few milliseconds, at worst a pass that
@@ -689,13 +690,15 @@ behaviour, then the idle moves.
   another param of a new build shows in the boot it came with; a model param off the
   spec's default is a warning. It also turns on the board's own joint
   angles (`JOINTS`, the angles it drives after its limits, slew and balance)
-  and raw accelerometer and gyro counts (`IMU_RAW`) once a second each:
-  about 50 bytes a second on the link and 54 in the recording, against
-  about 3.4 kB a second the recording takes at rest. At every tick they
-  would cost 2.5 kB a second on the link (a tenth of its 25 kB a second)
-  and 2.7 kB a second in the recording, nearly doubling it, and with
-  `TELEMETRY` they would fill the board's 96-byte send buffer each walking
-  tick. The mind's first log line names its build and every build option.
+  once a second, and the raw accelerometer and gyro counts (`IMU_RAW`) of
+  every sample the board takes, one a tick, 50 a second, standing or walking:
+  1 kB a second of the link's 25 and 1.1 kB a second in the recording, which
+  takes about 3.4 kB a second at rest without it. The motion sensor makes
+  more samples than that; the board keeps the newest one of each tick and the
+  others never leave it. `JOINTS` at every tick would cost half as much again
+  as the raw counts, and with them and `TELEMETRY` would fill the board's
+  96-byte send buffer each walking tick. When the buffer is full the raw
+  counts are what is dropped, and the run card counts the samples missing. The mind's first log line names its build and every build option.
   The Pi has no clock: the index dates a boot by the laptop's clock, beside
   the mind's uptime when a network fetch reaches him during the boot, or as
   an upper bound by when the boot was first fetched.
@@ -756,7 +759,11 @@ behaviour, then the idle moves.
   of the sensor's pixels to one, small enough to keep every one; the newest
   few stay in memory for the stages after it. Every 5 s `raw_pack` keeps one
   frame whole. Both go into the recording with the frame's number and
-  nothing else: which way the head pointed is in the body's streams, at the
+  nothing else. How the sensor exposes, which it chooses by itself, is a
+  reading of its own (`EXPOSURE`): once a frame, after the stages, the same
+  core asks the sensor over its control bus, for at most 5 ms and only when the
+  next frame is further off than that, and records the answer when it changed.
+  Which way the head pointed is in the body's streams, at the
   same time. `kilo.logs pictures` says how the stages kept to their time and
   what was left out, and `--export` writes the pictures as PNG files.
 - **Pictures and the repository.** The repository is public and keeps no

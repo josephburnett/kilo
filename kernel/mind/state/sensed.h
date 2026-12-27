@@ -65,8 +65,17 @@ struct Sensed {
 
 // The stage. sensed: what it made of the readings before.
 void state_estimate(const Body& body, const Reading& reading, const Prior& prior, const Sent& sent, Sensed* sensed);
-// What the stage says of what is ahead at that reading, as it is recorded (APPROACH) when it changes.
+// What the stage says at that reading, as it is recorded: how still he is (STILL), how far off what is ahead is
+// (RANGE), whether it comes at him (APPROACH: when its state changes).
+kilo_rec_still_t still_record(const Reading& reading, const Sensed& sensed);
+kilo_rec_range_t range_record(const Reading& reading, const Sensed& sensed);
 kilo_rec_approach_t approach_record(const Reading& reading, const Sensed& sensed);
+// A record that says something else than the one before it (STILL, RANGE: a change), whatever its tick.
+template <class T>
+bool says_else(const T& a, T b) {
+  b.tick = a.tick;
+  return __builtin_memcmp(&a, &b, sizeof a) != 0;
+}
 
 }  // namespace state
 }  // namespace kilo

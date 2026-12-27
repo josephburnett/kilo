@@ -227,7 +227,18 @@ _NOTES = {"tilted": "direction"}
 
 
 def replay(data: LogData) -> list[Percept]:
-    """The events the mind's detectors (kernel/mind/perception) make of the log's telemetry."""
+    """The events the mind's detectors (kernel/mind/perception) make of the log's telemetry. A recording says besides
+    where the head was held and what was asked of him, so in one the floor under a head held down is not something
+    ahead of him; of another log that is not known."""
+    if data.format == "recording":
+        from kilo.logs import flight, stages
+
+        rec = flight.load(data.path).rec
+        felt: list[dict[str, Any]] = []
+        for _ in stages.replay(stages.records(rec), felt=felt):
+            pass
+        lo, hi = (data.samples[0].t, data.samples[-1].t) if data.samples else (0.0, 0.0)  # (the stretch the log is of)
+        return [p for p in (_percept(e, data.t0) for e in felt) if lo <= p.t <= hi]
     ss = [s for s in data.samples if s.pitch_deg is not None and s.roll_deg is not None]
     flags = {f.name.lower(): int(f) for f in P.TelemetryFlags}
     rows = (core.struct("kc_sensed") * len(ss))()
@@ -242,13 +253,15 @@ def replay(data: LogData) -> list[Percept]:
     n = core.lib().kc_percepts(rows, len(ss), None, 0)
     out = (core.struct("kc_percept") * n)()
     core.lib().kc_percepts(rows, len(ss), out, n)
-    evs = []
-    for e in out:
-        d = core.as_dict(e)
-        names = [d["value_name"][16 * i:16 * (i + 1)].rstrip("\0") for i in range(3)]
-        extra = {_NOTES.get(d["name"], "note"): d["note"]} if d["note"] else {}
-        evs.append(Percept(e.t, d["name"], extra | {k: round(v, 3) for k, v in zip(names, d["value"]) if k}))
-    return evs
+    return [_percept(core.as_dict(e)) for e in out]
+
+
+def _percept(d: dict[str, Any], t0: float = 0.0) -> Percept:
+    """A kc_percept as a Percept, its times from t0."""
+    names = [d["value_name"][16 * i:16 * (i + 1)].rstrip("\0") for i in range(3)]
+    extra = {_NOTES.get(d["name"], "note"): d["note"]} if d["note"] else {}
+    return Percept(d["t"] - t0, d["name"], extra | {
+        k: round(v - (t0 if k == "onset" else 0), 3) for k, v in zip(names, d["value"]) if k})
 
 
 def resolve_fields(fields: list[str], samples: list[TelemetrySample]) -> list[str]:

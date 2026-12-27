@@ -31,6 +31,30 @@ void state_estimate(const Body& body, const Reading& r, const Prior& prior, cons
     s->turn = {before, s->estimator.estimate().confidence, t.pitch, t.roll};
 }
 
+kilo_rec_still_t still_record(const Reading& r, const Sensed& s) {
+  using perception::Still;
+  static_assert(KILO_STILL_FLAGS_REST == 1u << (int)Still::Rest && KILO_STILL_FLAGS_ROLL == 1u << (int)Still::Roll &&
+                    KILO_STILL_FLAGS_FLOOR == 1u << (int)Still::Floor && KILO_STILL_FLAGS_LEVEL == 1u << (int)Still::Level &&
+                    KILO_STILL_FLAGS_HELD == 1u << (int)Still::Held && (int)Still::kCount == 5,
+                "still_flags are Still's bounds");
+  kilo_rec_still_t o = {r.t.tick, 0};
+  for (int i = 0; i < (int)Still::kCount; i++)
+    if (s.still.still((Still)i)) o.still = (uint8_t)(o.still | 1u << i);
+  return o;
+}
+
+kilo_rec_range_t range_record(const Reading& r, const Sensed& s) {
+  const perception::Range& a = s.range;
+  kilo_rec_range_t o = {};
+  o.tick = r.t.tick;
+  o.range_mm = a.has() ? (uint16_t)d_iround(a.mm()) : (uint16_t)0;
+  o.seen = (uint8_t)a.last();
+  o.ahead = (uint8_t)a.ahead();
+  o.stand = (uint8_t)a.stand();
+  o.flags = (uint8_t)((a.clear() ? KILO_RANGE_FLAGS_CLEAR : 0) | (a.close_hold() ? KILO_RANGE_FLAGS_CLOSE_HOLD : 0));
+  return o;
+}
+
 kilo_rec_approach_t approach_record(const Reading& r, const Sensed& s) {
   const perception::Approach& a = s.approach;
   kilo_rec_approach_t o = {};
