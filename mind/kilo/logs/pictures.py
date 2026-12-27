@@ -67,8 +67,8 @@ def motion(s: flight.Stream) -> dict[str, Any]:
 
 
 def exposure(s: flight.Stream) -> dict[str, Any] | None:
-    """The sensor's own exposure: its least and most over the recording. None: a recording from before EXPOSURE, or no
-    camera: how it exposed is not known, and nothing is made up for it."""
+    """The sensor's own exposure: its least and most over the recording. None: no EXPOSURE in it (report() says why not):
+    how it exposed is not known, and nothing is made up for it."""
     es = events.exposures(s)
     if not es:
         return None
@@ -99,8 +99,12 @@ def report(s: flight.Stream, against: flight.Stream | None = None) -> dict[str, 
     for name, kind in KINDS.items():
         ps = events.pictures(s, kind)
         pics[name] = {"pictures": len(ps), "whole": sum(p.whole for p in ps), "bytes": sum(p.bytes for p in ps)}
+    exposed, none = exposure(s), None
+    if fr and exposed is None:  # its format is from before EXPOSURE; he should have recorded it; or no change in this stretch
+        none = "BEFORE" if not s.rec.says["senses"] else "MISSING" if s.rec.must_sense else "NO_CHANGE"
     return {"frames": len(fr), "missed": missed, "between_ms": round(mean(gaps) / 1000, 2) if gaps else None,
-            "stages": stages(s), "motion": motion(s), "exposure": exposure(s), "receiver": receiver(s), "pictures": pics,
+            "stages": stages(s), "motion": motion(s), "exposure": exposed, "exposure_none": none, "receiver": receiver(s),
+            "pictures": pics,
             "shed": {k: {"count": n, "why": why.get(k, [])} for k, n in shed.items()},
             "loop_with": loop(s, True), "loop_without": loop(against) if against is not None else loop(s, False)}
 
@@ -121,7 +125,8 @@ def report_text(r: dict[str, Any], against: str = "") -> str:
         out.append(f"receiver    {c['frames']} whole frames since the boot, {c['dropped']} dropped, {c['short_frames']} short, "
                    f"{c['rx_errors']} errors; the longest interrupt {c['isr_max_us']} us")
     if (e := r["exposure"]) is None:
-        out.append("exposure    not recorded")
+        out.append("exposure    " + {"BEFORE": "not recorded: the recording is from before it was", "MISSING": "MISSING: he records it, and "
+                                     "there is none", "NO_CHANGE": "no change in this stretch"}.get(r["exposure_none"], "none"))
     else:
         out.append("exposure    " + ("{} to {} ms, gain {} to {}".format(*e["shutter_ms"], *e["gain"]) if e["shutter_ms"] else
                                       "the sensor never answered")

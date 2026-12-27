@@ -120,6 +120,7 @@ class Recording {
   // (first_boot: a recording from before START, or a build that did not know of the change yet). 0: no boot in it.
   uint16_t body() const;
   bool facts() const { return format_ >= 13; }   // everything the mind did is a record: no words are read
+  bool senses() const { return format_ >= 19; }  // STILL, RANGE, EXPOSURE, CAMERA_COUNTERS: he records them himself
   bool bare() const { return bare_; }            // host.walk_format 1
 
   const uint8_t* payload(const Item& i) const { return bytes_.data() + i.at; }

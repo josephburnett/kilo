@@ -73,6 +73,7 @@ void kr_say(const void* h, kr_says_t* o) {
   o->start_us = -1;
   for (const auto& s : r.of<kilo_rec_start_t>(KILO_WALK_RECORD_START)) o->start_us = (int64_t)((uint64_t)s.v.clock_hi << 32 | s.v.clock_lo);
   o->body = r.body();
+  o->senses = r.senses();
   o->restart_asked = !r.of<kilo_rec_restart_t>(KILO_WALK_RECORD_RESTART).empty();
 }
 

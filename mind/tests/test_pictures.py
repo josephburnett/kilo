@@ -201,6 +201,14 @@ def test_how_the_sensor_exposed(tmp_path):
                                            "took_worst_us": 812}
     R.write_blocks(f, R.boot_meta(BOOT), seen())
     assert LP.exposure(flight.load(f)) is None
+    # why there is none: the format (START) is from before it, or he should have recorded it, or no change in a stretch
+    start = lambda fmt: (K.START, P.RecStart(walk_format=fmt).pack())  # noqa: E731
+    for fmt, seq, why in ((18, 0, "BEFORE"), (19, 0, "MISSING"), (19, 5, "NO_CHANGE")):
+        R.write_blocks(f, R.boot_meta(BOOT), block(seq, [start(fmt), (K.FRAME, P.RecFrame(seq=1).pack())], T0))
+        r = LP.report(flight.load(f))
+        assert (r["exposure"], r["exposure_none"]) == (None, why) and LP.report_text(r)
+    R.write_blocks(f, R.boot_meta(BOOT), block(0, [start(19), say(1, 200 * 16, 16)], T0))
+    assert LP.report(flight.load(f))["exposure_none"] is None
 
 
 def test_the_pictures_as_png(store, tmp_path, capsys):

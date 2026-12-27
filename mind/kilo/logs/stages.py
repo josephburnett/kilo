@@ -6,7 +6,7 @@ mind's own code (kernel/host/core/replay.h) over the recorded TELEMETRY, POSE, S
 
 With the source's numbers it says where the recording's POSTURE, STILL, RANGE, APPROACH, BATTERY, EXPECTED, RESIDUAL,
 JUDGED, MOTION and BLOCKS records differ from what the stages make of the same readings today (of STILL and RANGE also
-a change he should have recorded and did not; a recording from before them has none to compare); with --set, what other numbers of the model (protocol/model.toml, by table and
+a change he should have recorded and did not; a recording whose format is from before them has none to compare); with --set, what other numbers of the model (protocol/model.toml, by table and
 name) would have made of them. The marks of the battery (what a key's move needs) are today's. Then what the
 control loop's stages cost on Kilo (TIMES; sight's: kilo.logs pictures). In a recording from before PRIOR the
 posture asked is that of its POSTURE records, and where the head was held is not known.
@@ -144,15 +144,17 @@ def report(data: bytes, numbers: dict[str, float] | None = None) -> dict[str, An
     watch: dict[int, bytes] = {}  # the watch's records of the reading at hand
     said: dict[int, tuple[int, bytes]] = {}  # STILL, RANGE as recorded last: at which reading, the record
     now: dict[int, tuple[int, bytes, bytes]] = {}  # ... and as the stages have it: when, the record, the one before it
+    source = recording.Recording(data)
+    out["senses"], must = bool(source.says["senses"]), source.must_sense
 
     def untold() -> None:
         """A change the stages make at the reading just done, that is in no record of it."""
         for k, (when, p, before) in now.items():
-            if k in said and said[k][0] != at and p[2:] != before[2:]:
+            if (k in said or must) and said.get(k, (0,))[0] != at and p[2:] != before[2:]:
                 out["unlike"].append({"t_us": when, "record": R(k).name, "recorded_replayed": _apart(
-                    *(P.RECORDS[k][0].unpack(x) for x in (said[k][1], p)))})
+                    *(P.RECORDS[k][0].unpack(x) if x else None for x in (said.get(k, (0, b""))[1], p)))})
 
-    for kind, t, p, says, again in replay(records(recording.Recording(data)), numbers):
+    for kind, t, p, says, again in replay(records(source), numbers):
         if kind == R.EXPECTED:
             watch = again or {}
             out["unwatched"] += again is None  # its PATH, its PLAN or its reading is not there
@@ -170,7 +172,7 @@ def report(data: bytes, numbers: dict[str, float] | None = None) -> dict[str, An
             out["readings"] += 1
             for k in (R.STILL, R.RANGE):
                 p_ = bytes(getattr(says, SENSED[k]))
-                now[k] = (says.at_us, p_, now[k][1] if k in now else p_)
+                now[k] = (says.at_us, p_, now[k][1] if k in now else b"" if must else p_)  # (the first is recorded)
         if kind in (R.POSTURE, R.BATTERY) and says is not None:
             name, fields = ("POSTURE", POSTURE) if kind == R.POSTURE else ("BATTERY", BATTERY)
             rec = P.RECORDS[kind][0].unpack(p)
@@ -210,7 +212,8 @@ def report(data: bytes, numbers: dict[str, float] | None = None) -> dict[str, An
 
 
 def _apart(a: Any, b: Any) -> dict[str, tuple[Any, Any]]:
-    return {f: (getattr(a, f), getattr(b, f)) for f in a.__dataclass_fields__ if getattr(a, f) != getattr(b, f)}
+    """The fields that differ (a None: no such record)."""
+    return {f: (getattr(a, f, None), getattr(b, f)) for f in b.__dataclass_fields__ if getattr(a, f, None) != getattr(b, f)}
 
 
 def _words(d: dict[str, tuple[int, int]]) -> str:
@@ -225,6 +228,8 @@ def report_text(r: dict[str, Any], most: int = 20) -> str:
     out = [f"readings    {r['readings']} through the stages, {r['priors']} changes of what was asked",
            f"records     {', '.join(f'{r["records"][k]} {k}' for k in ('POSTURE', 'STILL', 'RANGE', 'APPROACH', 'BATTERY', 'EXPECTED', 'RESIDUAL', 'JUDGED', 'MOTION', 'BLOCKS'))}: "
            f"{n - len(r['unlike'])} alike, {len(r['unlike'])} not"]
+    if not r["senses"]:
+        out.append("no STILL, RANGE   the recording is from before them: worked out here, with none of his own to compare")
     if r["moved"]:
         out.append(f"pictures    {r['moved']} against the one before: {r['doubts']['used']} motions to be used; not: "
                    + (", ".join(f"{k} {v}" for k, v in r["doubts"].most_common() if k != "used") or "none"))

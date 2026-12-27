@@ -17,6 +17,7 @@ struct kr_says_t {
   int32_t meta_bytes, typed, bare, restart_asked;
   int64_t start_us;  // the mind's start on its clock (START); -1: not in the data
   int32_t body;      // whose it is ([[bodies]]; record/reader.h body()); 0: not known
+  int32_t senses;    // its format has STILL, RANGE, EXPOSURE and CAMERA_COUNTERS (record/reader.h senses())
 };
 
 // A stretch of the recording's bytes (a MARK's word, key or value: of the text it was given).

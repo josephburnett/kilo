@@ -245,7 +245,7 @@ void every_block_says(uint16_t format) {
   for (const size_t from : {(size_t)0, (size_t)w.f.used(0)}) {
     Recording r;
     CHECK(r.open(b.data() + from, b.size() - from));
-    CHECK(r.format() == format && r.facts() && r.of<kilo_rec_restart_t>(KILO_WALK_RECORD_RESTART).empty());
+    CHECK(r.format() == format && r.facts() && r.senses() == (format >= 19) && r.of<kilo_rec_restart_t>(KILO_WALK_RECORD_RESTART).empty());
     const auto starts = r.of<kilo_rec_start_t>(KILO_WALK_RECORD_START);
     CHECK(starts.size() == r.blocks().size() && starts.back().v.clock_lo == 1000000);
     CHECKF(starts.back().v.body == body && r.body() == whose, "format %u: body %u", format, r.body());
