@@ -86,7 +86,7 @@ DISTANCE = { kind = "reading", from = "ultrasonic", rec = "RX", msg = "TELEMETRY
 BATTERY_MV = { kind = "belief", from = "pack_filter", of = ["BATTERY_RAW"], rec = "RX", msg = "TELEMETRY", field = "batt_mv", hz = 25, mind = ["mind/power/battery.cpp"], laptop = ["logs/battery.py", "logs/lowpack.py", "logs/learn.py"] }
 BOARD_MODE = { kind = "belief", from = "board", rec = "RX", msg = "TELEMETRY", field = "mode", hz = 25, mind = ["mind/state/posture.cpp", "mind/tricks/player.cpp", "mind/intent/intent.cpp"], laptop = ["logs/errors.py", "logs/lowpack.py", "logs/learn.py"] }
 OWNERS = { kind = "belief", from = "board", rec = "RX", msg = "TELEMETRY", field = "owners", hz = 25 }
-BOARD_FLAGS = { kind = "belief", from = "board", rec = "RX", msg = "TELEMETRY", field = "flags", hz = 25, mind = ["mind/state/posture.cpp", "mind/tricks/player.cpp"], laptop = ["logs/errors.py", "logs/learn.py", "logs/lowpack.py"] }
+BOARD_FLAGS = { kind = "belief", from = "board", rec = "RX", msg = "TELEMETRY", field = "flags", hz = 25, mind = ["mind/state/posture.cpp", "mind/tricks/player.cpp"], laptop = ["logs/errors.py", "logs/learn.py"] }
 LAST_RX_SEQ = { kind = "timing", from = "board", rec = "RX", msg = "TELEMETRY", field = "last_rx_seq", hz = 25 }
 LIMITED = { kind = "residual", from = "board_limits", of = ["POSE"], rec = "RX", msg = "TELEMETRY", field = "limited", hz = 25, laptop = ["logs/boot.py", "logs/decode.py"] }
 REF_PITCH = { kind = "prediction", from = "board_reference", of = ["POSE"], rec = "RX", msg = "TELEMETRY", field = "ref_pitch", hz = 25, mind = ["mind/state/pose.cpp", "mind/engine/walker.cpp"], laptop = ["logs/errors.py", "logs/walkrec.py"] }
