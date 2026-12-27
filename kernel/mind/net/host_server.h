@@ -368,7 +368,7 @@ class HostServer final : public record::BenchSink {
   void rec_delete(uint32_t i, uint8_t seq, const uint8_t* p);
   // Plan a fetch of [from_us, to_us] of boot (0: this one): false if nothing is there.
   bool plan_fetch(uint32_t i, uint32_t id, uint32_t boot, uint64_t from_us, uint64_t to_us);
-  bool plan_ram(Client& c, uint64_t from_us, uint64_t to_us, uint32_t min_seq);
+  bool plan_ram(Client& c, uint64_t from_us, uint64_t to_us, uint32_t next);
   void stop_fetch(uint32_t i);
   void pump_fetch(uint32_t i);
   // The camera (net/host_camera.cpp).

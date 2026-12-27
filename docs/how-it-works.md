@@ -600,7 +600,11 @@ behaviour, then the idle moves.
   saved boot the repository's `data/` folder does not have yet, into the
   same files byte for byte (`mind/kilo/recordings.py`), with the card's
   flash result, and refresh `data/index.json` (`mind/kilo/logs/index.py`);
-  `kilo runs --fetch` takes one run. The data is committed, so both
+  `kilo runs --fetch` takes one run. The network also gives the boot he is
+  in, as far as it goes: up to when it is asked for, or, once RAM no longer
+  holds all of it, at least up to the last block saved by then. Its file says it is
+  partial and up to when, and the next fetch replaces it. A fetch reads the
+  card between saves and never holds one up. The data is committed, so both
   machines and every later analysis have it (`data/README.md`).
   What the mind decides goes into the same stream as typed records, data the
   tools read rather than sentences they parse (`protocol/wire.toml`, "The

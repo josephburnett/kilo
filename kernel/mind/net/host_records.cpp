@@ -85,12 +85,11 @@ void HostServer::walk_list(uint32_t i, uint8_t seq, const uint8_t* p, uint64_t n
   reply(i, seq, &w, len, KILO_HOST_MSG_WALK_INFO);
 }
 
-// RAM: the blocks of [from_us, to_us] from min_seq on.
-bool HostServer::plan_ram(Client& c, uint64_t from_us, uint64_t to_us, uint32_t min_seq) {
+// RAM: the blocks of [from_us, to_us]; next, not 0: from that block on, and none if RAM does not have it.
+bool HostServer::plan_ram(Client& c, uint64_t from_us, uint64_t to_us, uint32_t next) {
   const record::FlightStore& f = rec_->flight();
   if (f.empty()) return false;
-  uint32_t a = f.seq_at(from_us), b = f.seq_at(to_us);
-  if (a < min_seq) a = min_seq;
+  uint32_t a = next != 0 ? next : f.seq_at(from_us), b = f.seq_at(to_us);
   if (b < a || !f.has(a)) return false;
   c.fetch_ram = true;
   c.fetch_seq = a;
@@ -115,10 +114,12 @@ bool HostServer::plan_fetch(uint32_t i, uint32_t id, uint32_t boot, uint64_t fro
     if (saver_ == nullptr || !saver_->read_blocks(boot, from_us, to_us, 0xFFFFFFFFu, i)) return false;
     c.fetch_card = true;
   } else {
-    // what RAM no longer has, from the card (if saved), then RAM
+    // What RAM no longer has all of: everything saved so far, from the card, then RAM from there on. RAM goes on
+    // losing its oldest blocks while the card's are sent, so it is asked for the newest only; where a long fetch
+    // has let even those go, the fetch ends at the last block sent: never a gap.
     bool older = f.empty() || from_us < f.t0(f.first_seq());
     if (older && saver_ != nullptr && f.first_seq() > 0 &&
-        saver_->read_blocks(saver_->boot(), from_us, to_us, f.empty() ? 0xFFFFFFFFu : f.first_seq(), i))
+        saver_->read_blocks(saver_->boot(), from_us, to_us, saver_->saved_seq(), i))
       c.fetch_card = true;
     if (!c.fetch_card) {
       if (!plan_ram(c, from_us, to_us, 0)) return false;
@@ -249,8 +250,7 @@ void HostServer::pump_fetch(uint32_t i) {
       if (n == 0 && c.fetch_ram) {  // the card part is over: RAM from the next block on
         c.fetch_card = false;
         uint32_t last = saver_->read_last_seq();
-        uint32_t min_seq = last == 0xFFFFFFFFu ? 0 : last + 1;
-        if (!plan_ram(c, c.fetch_from_us, c.fetch_to_us, min_seq)) c.fetch_ram = false;
+        if (!plan_ram(c, c.fetch_from_us, c.fetch_to_us, last == 0xFFFFFFFFu ? 0 : last + 1)) c.fetch_ram = false;
         k--;
         continue;
       }

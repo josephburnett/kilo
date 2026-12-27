@@ -16,8 +16,10 @@
 #include "link/serial_link.h"
 #include "net/host_frame.h"
 #include "net/host_server.h"
+#include "record/saver.h"
 #include "state/kilo.h"
 #include "tests/check.h"
+#include "tests/fake_card.h"
 #include "tests/fake_net.h"
 #include "tests/fakes.h"
 #include "tests/host_rig.h"
@@ -758,6 +760,164 @@ int passes_to_answer(Rig& r, FakeConn& c, int max = 20) {
   return -1;
 }
 
+// A mind that records as much a second as Kilo sitting on the cable did in boot 45 (126 KB: a raw picture of
+// 384 KB every 5 s while the recorder admits it, 50 KB a second of the rest), saves it to a card, and serves a
+// laptop. A pass is 2 ms, so that a fetch from the card runs at about half a megabyte a second. He moves for a
+// second in every five: the loop makes no card call then.
+struct RecordingRig : Rig {
+  FakeCard& card;
+  std::vector<uint8_t> mem;
+  record::Recorder rec{clock, link};
+  record::CardHand hand;
+  SimCardCore core;
+  record::Saver saver;
+  ModelNumbers numbers;
+  FakeConn* laptop = nullptr;
+  uint32_t passes = 0, raw = 0, raw_shed = 0;
+  uint32_t cap_after = 0;        // passes until the card may hold only 1 MB: its oldest file goes
+  bool save_often = false;       // a save every 0.1 s, not every second
+
+  RecordingRig(FakeCard& c, uint32_t ram)
+      : card(c), mem(ram), core(hand, c, clock), saver(clock, ring, rec, ring, c, hand) {
+    c.set_clock(clock);
+    rec.attach(mem.data(), ram, 0x12345678u, 0);
+    server.attach_recorder(rec);
+    server.attach_saver(saver);
+    laptop = &connect(0);
+    laptop->take();
+    for (int k = 0; k < 200 && !saver.scanned(); k++) step();
+  }
+  void step() {
+    clock.advance_ms(2);
+    pass();
+    record(100);
+    if (++passes % 2500 == 0) {
+      raw++;
+      if (rec.admit(numbers, KILO_WALK_RECORD_RAW, raw, saver.saved_seq(), 0)) record(384000);
+      else raw_shed++;
+    }
+    bool moves = passes % 2500 < 500;
+    uint32_t calls = card.calls - card.core_calls;
+    saver.poll({!moves, true, false, moves ? "a walk" : nullptr, nullptr});
+    if (moves) CHECK(card.calls - card.core_calls == calls);
+    core.step();
+    if (cap_after != 0 && --cap_after == 0) saver.set_cap(1u << 20);
+    if (save_often && passes % 50 == 0) saver.save_now();
+  }
+  void record(uint32_t bytes) {
+    static const uint8_t data[250] = {};
+    for (; bytes != 0; bytes -= bytes < sizeof data ? bytes : (uint32_t)sizeof data)
+      rec.flight().append(KILO_WALK_RECORD_MARK, clock.now_us(), data, bytes < sizeof data ? bytes : sizeof data);
+  }
+  // Recording as fast as the card takes it, until it holds bytes.
+  void fill(uint32_t bytes) {
+    while (saver.card_bytes() < bytes) {
+      if (rec.flight().next_seq() < saver.saved_seq() + 8) record(32u << 10);
+      saver.save_now();
+      step();
+    }
+  }
+  // What a REC_FETCH of the whole of boot (its blocks, or its log) brings; *status how it ended.
+  std::vector<uint8_t> fetch(uint32_t boot, int* status, uint8_t what = KILO_REC_FETCH_WHAT_BLOCKS) {
+    kilo_host_rec_fetch_t q = {boot, 0, 0xFFFFFFFFu, what};
+    laptop->send(KILO_HOST_MSG_REC_FETCH, 9, &q, sizeof q);
+    std::vector<uint8_t> got;
+    *status = -1;
+    for (int k = 0; k < 100000 && *status < 0; k++) {
+      step();
+      for (const HostFrame& fr : laptop->take()) {
+        if (fr.type != KILO_HOST_MSG_WALK_DATA) continue;
+        kilo_host_walk_data_t d;
+        std::memcpy(&d, fr.payload, fr.len);
+        if (d.status != KILO_WALK_DATA_STATUS_DATA) *status = d.status;
+        else got.insert(got.end(), d.data, d.data + (fr.len - KILO_HOST_WALK_DATA_MIN_LEN));
+      }
+    }
+    return got;
+  }
+};
+
+// The seqs of whole blocks, one after another from 0 on without a gap: how many, -1 if they are not.
+int whole_from_0(const std::vector<uint8_t>& b, uint64_t* last_us) {
+  std::vector<BRec> rs;
+  if (!parse_blocks(b, &rs) || rs.empty()) return -1;
+  *last_us = rs.back().t_us;
+  int n = 0;
+  for (size_t at = 0; at < b.size(); n++) {
+    kilo_record_block_header_t h;
+    std::memcpy(&h, b.data() + at, sizeof h);
+    if (h.seq != (uint32_t)n) return -1;
+    at += h.used;
+  }
+  return n;
+}
+
+// What a fetch costs the recorder: saving goes on through it, about a second behind as at any time, and no
+// picture is left out for it.
+void test_a_fetch_and_the_recorder() {
+  FakeCard card;
+  std::vector<uint8_t> on_card;
+  {
+    RecordingRig r(card, 32u << 20);
+    r.fill(6u << 20);
+    card.power_cut();
+  }
+  for (const auto& kv : card.files)
+    if (kv.first.compare(0, 16, "kilorec/b00001-s") == 0) on_card.insert(on_card.end(), kv.second.begin(), kv.second.end());
+  std::vector<uint8_t>& log = card.files["kilorec/b00001.log"];
+  for (int i = 0; log.size() < 200000; i++) log.push_back((uint8_t)('0' + i % 75));
+  RecordingRig r(card, 32u << 20);
+  for (int k = 0; k < 3000; k++) r.step();
+  uint32_t raw0 = r.raw;
+  uint64_t t0 = r.clock.now_us();
+  int status;
+  std::vector<uint8_t> got = r.fetch(1, &status);
+  double took = (double)(r.clock.now_us() - t0) / 1e6;
+  for (int k = 0; k < 1000; k++) r.step();
+  std::printf("  a fetch of %zu KB in %.0f s: saving at most %u s behind, %u of %u raw pictures left out\n",
+              got.size() >> 10, took, (unsigned)r.saver.behind_max_s(), (unsigned)r.raw_shed, (unsigned)(r.raw - raw0));
+  CHECKF(status == KILO_WALK_DATA_STATUS_END && got == on_card, "status %d, %zu B of %zu", status, got.size(), on_card.size());
+  CHECKF(took > 10 && r.saver.behind_max_s() <= 2 && r.raw_shed == 0, "%u s behind, %u left out",
+         (unsigned)r.saver.behind_max_s(), (unsigned)r.raw_shed);
+  // a log read in pieces, a save between them, is the log
+  r.save_often = true;
+  got = r.fetch(1, &status, KILO_REC_FETCH_WHAT_LOG);
+  CHECKF(status == KILO_WALK_DATA_STATUS_END && got == card.files["kilorec/b00001.log"], "status %d, %zu B", status, got.size());
+  r.save_often = false;
+  // the card needs the room and lets go of the file being read: the fetch says GONE, and what it sent is that file's
+  r.cap_after = 2000;
+  got = r.fetch(1, &status);
+  CHECKF(status == KILO_WALK_DATA_STATUS_GONE && got.size() < on_card.size() && std::equal(got.begin(), got.end(), on_card.begin()),
+         "status %d, %zu B", status, got.size());
+}
+
+// The boot he is in, longer than RAM holds, fetched while he goes on recording: whole blocks from the first
+// on without a gap, at least to what was saved when it was asked for; and to the moment it was asked for,
+// where RAM still has the rest when the card's part has been sent.
+void test_fetch_of_the_running_boot() {
+  for (uint32_t ram_kb : {512u, 3072u}) {
+    FakeCard card;
+    RecordingRig r(card, ram_kb << 10);
+    r.fill(4u << 20);
+    CHECK(r.rec.flight().first_seq() > 0);
+    uint64_t asked = r.clock.now_us();
+    uint32_t saved = r.saver.saved_seq();
+    int status;
+    uint64_t last = 0;
+    std::vector<uint8_t> got = r.fetch(0, &status);
+    int n = whole_from_0(got, &last);
+    CHECKF(status == KILO_WALK_DATA_STATUS_END && n >= (int)saved, "RAM %u KB: status %d, %d whole blocks in a row of %u",
+           (unsigned)ram_kb, status, n, (unsigned)saved);
+    CHECKF(last + (ram_kb > 1024u ? 100000u : 3000000u) >= asked, "RAM %u KB: ends %.1f s before it was asked for",
+           (unsigned)ram_kb, (double)(asked - last) / 1e6);
+    // a later one has that and the rest
+    for (int k = 0; k < 1500; k++) r.step();
+    uint64_t later = 0;
+    std::vector<uint8_t> more = r.fetch(0, &status);
+    CHECK(status == KILO_WALK_DATA_STATUS_END && whole_from_0(more, &later) > n && later > last);
+  }
+}
+
 void test_handshake_and_records() {
   Rig r;
   FakeConn& c = r.connect(0);
@@ -1143,6 +1303,8 @@ int main(int argc, char** argv) {
   test_reboot();
   test_slow_client_dropped();
   test_runs();
+  test_a_fetch_and_the_recorder();
+  test_fetch_of_the_running_boot();
   test_handshake_and_records();
   test_one_x25519_per_pass();
   test_no_hello_timeout();

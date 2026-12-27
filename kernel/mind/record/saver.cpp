@@ -99,6 +99,9 @@ void Saver::drop_file(uint32_t i) {
   card_bytes_ -= files_[i].size;
   for (uint32_t k = i; k + 1 < n_files_; k++) files_[k] = files_[k + 1];
   n_files_--;
+  // the reader's place in the table: the same file, or (it was the one removed) a file that is not there: it fails
+  if (rd_.on && !rd_.log && i < rd_.file) rd_.file--;
+  else if (rd_.on && !rd_.log && i == rd_.file && !rd_.done_files) rd_.lost = true;
   count_unfetched();
 }
 
@@ -201,15 +204,13 @@ void Saver::poll(const Moment& m) {
     return;
   }
   if (bench_.on) return step_bench(m.limp);
-  // A job under way goes on to its end even when a reader has started meanwhile: the reader waits for it
-  // (read() makes no card call while a job runs or a file is open), so neither holds the other forever.
-  // A reader that has the card holds off every new job.
-  if (rd_.on && job_ == Job::None) return;
+  // A reader takes the card's time between saves (read() makes no card call while a job runs): a save that is
+  // due closes its file first (Job::ReaderClose), and the reader opens it again where it was.
   // A save's calls: to the card's core, moving or not, while no one else has the card.
   if (!m.card_free) return;
   if (job_ != Job::None) return issue_save();
   // A delete: the loop's, a file a quiet pass between saves.
-  if (delete_on_ && m.safe) return step_delete();
+  if (delete_on_ && m.safe && !rd_.on) return step_delete();
   if (want_save(now)) {
     begin_save();
     if (job_ != Job::None) issue_save();
@@ -384,7 +385,8 @@ void Saver::begin_save() {
   bool run_new = rec_.last_run_end_us() > last_run_saved_us_;
   metrics_due_ = metrics_due_ || save_now_ || run_new || last_metrics_us_ == 0 || now - last_metrics_us_ >= kMetricsEveryUs;
   cap_done_ = false;
-  next_save_part();
+  if (rd_.opened) job_ = Job::ReaderClose;
+  else next_save_part();
 }
 
 // The blocks into the block file, the run index, the log, the cap, done.
@@ -466,8 +468,7 @@ void Saver::watch_behind(const Moment& m, uint64_t now) {
   } else if (!m.card_free) {
     format(busy, sizeof busy, "the card is taken (%s)", m.taken != nullptr ? m.taken : "busy");
     why = busy;
-  } else if (rd_.on) why = "a laptop is reading the card";
-  else if (bench_.on) why = "the card bench runs";
+  } else if (bench_.on) why = "the card bench runs";
   else why = "a save that does not end";
   behind_ = true;
   behind_said_us_ = now;
@@ -532,6 +533,10 @@ void Saver::issue_save() {
   char name[48], to[48];
   for (int step = 0; step < 16; step++) {
     switch (job_) {
+      case Job::ReaderClose:
+        rd_.opened = false;  // the core has it from here: neither a read nor a cancel touches it
+        hand_over(CardCall::Op::Close, nullptr, nullptr, 0, "closing a recording being read");
+        return;
       case Job::BlocksOpen: {
         // The block file of this boot grows by each save (appended, closed: its size on the card is what the
         // last close left, so a power cut keeps every save before it whole); a new one once it holds kFileBytes.
@@ -691,6 +696,9 @@ void Saver::complete_save() {
     return;
   }
   switch (job_) {
+    case Job::ReaderClose:
+      next_save_part();
+      return;
     case Job::BlocksOpen:
       if (pend_fresh_) {
         file_seq_ = pend_seq_;
@@ -1011,8 +1019,9 @@ int32_t Saver::read(uint32_t owner, uint8_t* out, uint32_t n) {
 int32_t Saver::rd_step(uint8_t* out, uint32_t n) {
   Reader& d = rd_;
   if (d.log) {
-    if (!d.opened) return rd_open(0) ? -2 : -1;
+    if (!d.opened) return rd_open(0) && card_.seek(d.off) == RecordCard::Result::Ok ? -2 : -1;
     int32_t got = card_.read(out, n);
+    if (got > 0) d.off += (uint32_t)got;
     return got < 0 ? -1 : got;
   }
   if (d.streaming) {
@@ -1029,6 +1038,7 @@ int32_t Saver::rd_step(uint8_t* out, uint32_t n) {
     return got;
   }
   // the next header decides about the pending block
+  if (d.lost) return -1;
   bool have_next = false;
   kilo_record_block_header_t h = {};
   uint32_t h_file_seq = 0, h_off = 0;

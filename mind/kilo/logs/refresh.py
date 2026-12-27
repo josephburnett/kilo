@@ -236,6 +236,7 @@ class Result:
     lines: list[str] = field(default_factory=list)     # what changed, or would
     held: list[str] = field(default_factory=list)      # what the folder says that is not written, and why
     wrote: list[str] = field(default_factory=list)     # the files written
+    partial: list[str] = field(default_factory=list)   # the boots the folder holds only a part of
 
 
 def refresh(folder: Path, write: bool = True, write_model: bool = False, cache: bool = True,
@@ -248,6 +249,8 @@ def refresh(folder: Path, write: bool = True, write_model: bool = False, cache: 
     res = Result()
     old = path.read_text()
     d = derive(folder, old, cache)
+    res.partial = [f"boot {b['boot']}: partial, up to {b['partial_to_s']} s (Kilo was still in it at the fetch; the next "
+                   "fetch replaces it)" for b in json.loads(d.index).get("boots", []) if b["partial_to_s"] is not None]
     ix_path = folder / index.INDEX
     old_ix = ix_path.read_text(encoding="utf-8") if ix_path.exists() else ""
     if d.index != old_ix:
@@ -286,6 +289,7 @@ def refresh(folder: Path, write: bool = True, write_model: bool = False, cache: 
 
 def report(res: Result, write: bool) -> str:
     L = list(res.lines)
+    L += res.partial
     L += [f"not written: {h}" for h in res.held]
     if res.wrote:
         L += [f"wrote {w}" for w in res.wrote]

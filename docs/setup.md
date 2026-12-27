@@ -192,8 +192,9 @@ kilo update --host IP [NAME=VALUE ...]     # build both programs, flash the boar
 
 `kilo fetch` writes the same files, byte for byte, that `kilo card --fetch`
 writes for the same boot, so the checks below read them alike. A boot is
-kept only whole: if the link drops, run it again. The boot Kilo is in is
-fetched again every time, until it has ended.
+kept only as it was sent whole: if the link drops, run it again. The boot
+Kilo is in is fetched as far as it goes; its file, the index and the refresh
+say it is partial and up to when, and the next fetch replaces it.
 
 Both write into the repository's `data/` folder and end with the refresh,
 `python -m kilo.logs refresh`: everything the repository derives from

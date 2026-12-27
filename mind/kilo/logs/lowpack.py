@@ -217,7 +217,8 @@ def of_stream(s: Any, source: str = "") -> BootLowPack | None:
         pass
     out.signs.sort(key=lambda x: x.t_us)
     ended_in = any(b == FOREVER for _, b in maintenance(s))  # on the charger or worked on: its end says nothing of the pack
-    out.ending = ending(s, [], []) if ended_in else ending(s, bat, tru)
+    if not s.meta.get("live"):  # a boot fetched while Kilo was in it had not ended (kilo.recordings)
+        out.ending = ending(s, [], []) if ended_in else ending(s, bat, tru)
     return out
 
 

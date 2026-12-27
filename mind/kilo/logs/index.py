@@ -26,11 +26,11 @@ HELLO's), ``started`` (wall time, UTC, only when something dates it: the data, o
 mind's clock at the last thing recorded; a run's file: the run's own length), ``battery_mv`` (the first and last TELEMETRY reading), ``pack`` (a whole boot's: the lowest true voltage, the
 board's filter undone, and what played then; every failure sign with its voltages; how the boot ended: at
 rest or mid-move, the last voltages and the last move: kilo.logs.lowpack), ``moves`` (each move by name: how many times,
-and how each ended, in the mind's own words: DONE, STOPPED, FELL, REFUSED, ...), ``live`` (a boot fetched while
-Kilo was in it), ``fetched_by`` (card or network, when known), ``notes`` (free text, kept across rebuilds),
+and how each ended, in the mind's own words: DONE, STOPPED, FELL, REFUSED, ...), ``partial_to_s`` (a boot fetched while
+Kilo was in it: the recording goes up to here on the mind's clock, and the next fetch replaces it; null: whole), ``fetched_by`` (card or network, when known), ``notes`` (free text, kept across rebuilds),
 ``observations`` (a boot's: each observations/bN-<name>.md, with its "source:" and "play:" lines; data/README.md
 says what one holds), ``fetched_at`` (the laptop's clock, UTC, when the boot was first fetched: it started, and
-unless live ended, before then) and ``laptop_clock`` (a network fetch during the boot: the laptop's clock beside the
+unless partial ended, before then) and ``laptop_clock`` (a network fetch during the boot: the laptop's clock beside the
 mind's uptime then, ``{"laptop": ISO time, "uptime_s": s}``, which dates the boot's start). The Pi has no clock, so
 the recordings hold no date: these two, kept across rebuilds, are what dates a boot. Whatever the files do not say
 is null.
@@ -55,7 +55,7 @@ NOT_DATA = ("README.md", INDEX, ".gitattributes")  # the folder's own files, not
 SUFFIXES = (".fit.json", ".krec", ".kwalk", ".kilolog", ".log", ".txt", ".json", ".jsonl")
 KEPT = ("notes", "fetched_by", "fetched_at", "laptop_clock")  # what no file says: carried over from the index
 # fields a kept entry must have, else it is described again from its files (an index written before they were)
-FIELDS = ("calibration", "params")
+FIELDS = ("calibration", "params", "partial_to_s")
 
 _BOOT_FILE = re.compile(r"^(?:rec-card-|kilo-card-|card-|run-)b(\d+)[-.]")
 _OBSERVATION = re.compile(r"^observations/b(\d+)-[^/]+\.md$")
@@ -192,7 +192,7 @@ def describe(rec: Path | None, log: Path | None, kwalk: Path | None = None) -> d
     """What a recording (.krec), a saved log and a format-1 walk (.kwalk) say: every field but files and notes."""
     d: dict[str, Any] = {"boot": None, "mind_build": None, "options": None, "calibration": None, "params": None,
                          "body": [], "protocol": None, "started": None, "started_from": None, "duration_s": None,
-                         "battery_mv": None, "pack": None, "moves": [], "live": False, "fetched_by": None, "fetched_at": None,
+                         "battery_mv": None, "pack": None, "moves": [], "partial_to_s": None, "fetched_by": None, "fetched_at": None,
                          "laptop_clock": None}
     s = saved = None
     if log is not None:
@@ -233,7 +233,8 @@ def describe(rec: Path | None, log: Path | None, kwalk: Path | None = None) -> d
             d["battery_mv"] = {"first": bat[0], "last": bat[-1]}
         if one is None:  # a whole boot: the pack's lowest, every failure sign, how it ended (kilo.logs.lowpack)
             d["pack"] = pack_of(s)
-        d["live"] = bool(meta.get("live"))
+        if meta.get("live") and one is None:
+            d["partial_to_s"] = d["duration_s"]
         d["boot"] = meta.get("boot") or next((b.boot for b in s.blocks if b.boot), None)
         if meta.get("start_wall") is not None:
             d["started"], d["started_from"] = _iso(meta["start_wall"]), "the run's start on the fetching computer's clock"

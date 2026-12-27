@@ -42,7 +42,7 @@ def test_the_index_of_a_small_folder(tmp_path):
     assert b["boot"] == 4 and b["mind_build"] == "1cbe6def"
     assert b["options"] == ["rear-up key A1 on: one continuous rear-up"]
     assert b["body"] == [{"build": "e5fef4ae", "protocol": "3.1"}, {"build": "1cbe6def", "protocol": "3.1"}]
-    assert b["protocol"] == "3.1" and b["started"] is None and b["live"] is False and b["fetched_by"] is None
+    assert b["protocol"] == "3.1" and b["started"] is None and b["partial_to_s"] is None and b["fetched_by"] is None
     assert b["battery_mv"]["first"] > 0 and b["duration_s"] > 0
     names = {m["move"]: m for m in b["moves"]}
     assert names["rear_up_2"]["plays"] == 1 and names["rear_up_2"]["kind"] == "trick"

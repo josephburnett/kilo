@@ -45,8 +45,9 @@ For boot N (the number Kilo's card gives each boot):
 | `observations/bN-<name>.md` | what someone saw, written down (below) |
 | `older/` | copies made by earlier versions of the fetch: a folder of one day's network fetches, one machine's copy of the other's folder, the conflicting copies of an earlier card fetch, and the walk files (`.kwalk`) from before boots were numbered. Their headers say which boot each is from; the index lists them. |
 
-A boot fetched over the network while Kilo was still in it is marked live;
-the next fetch writes it again.
+A boot fetched over the network while Kilo was still in it is partial: its
+file and the index say so, and up to when it goes. The next fetch replaces
+it with the longer one.
 
 ## The index
 
@@ -64,7 +65,8 @@ the files here.
   flashed the board) and the `protocol`, `started` (only when something
   dates it, with `started_from` saying how), `duration_s`, `battery_mv`
   first and last, `moves` (each move by name: how many times and how each
-  ended, in the mind's words: DONE, STOPPED, FELL, REFUSED, ...), `live`,
+  ended, in the mind's words: DONE, STOPPED, FELL, REFUSED, ...),
+  `partial_to_s` (a partial boot: how far it goes; else null),
   `fetched_by` (card or network, when known), `fetched_at` (the laptop's
   clock when the boot was first fetched: it started before then),
   `laptop_clock` (a network fetch during the boot: the laptop's clock beside
