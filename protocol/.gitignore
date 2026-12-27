@@ -2,6 +2,7 @@
 c/kilo_protocol.h
 c/kilo_model.h
 c/kilo_names.h
+c/kilo_records.h
 c/kilo_streams.h
 py/kilo_protocol.py
 py/kilo_streams.py

@@ -28,7 +28,7 @@ from pathlib import Path
 from typing import Any, Iterator
 
 from kilo import core
-from kilo.logs import events, flight, proto2, stages
+from kilo.logs import flight, proto2, stages
 from kilo.planner.model import BodyModel
 from kilo.protocol import kilo_protocol as P
 
@@ -92,27 +92,10 @@ class Said:
         return self.judged and want is not None and self.state not in (want, "MOVING")
 
 
-def _told(s: flight.Stream) -> Iterator[tuple[int, Any, int, P.RecPrior, int]]:
-    """(t_us, TELEMETRY, mode, what the estimate was told with it, since when that was asked) for every TELEMETRY
-    of the stream."""
-    told = [(r.t_us, r.rec) for r in s.of(P.WalkRecord.PRIOR)] or [
-        (p.t_us, P.RecPrior(asked=asked_names().index(p.asked.lower()))) for p in events.postures(s)]
-    if not told:
-        yield from _rebuilt(s)
-        return
-    prior, since, i = P.RecPrior(), 0, 0
-    for t, m in s.telemetry():
-        while i < len(told) and told[i][0] <= t:
-            if told[i][1].asked != prior.asked:
-                since = told[i][0]
-            prior = told[i][1]
-            i += 1
-        yield t, m, m.mode, prior, since
-
-
-def _rebuilt(s: flight.Stream) -> Iterator[tuple[int, Any, int, P.RecPrior, int]]:
-    """_told for a recording that does not say."""
-    asked, since = "none", 0
+def _rebuilt(s: flight.Stream) -> Iterator[tuple[int, int, bytes]]:
+    """The records the estimate needs of a recording that does not say what was asked: each TELEMETRY, then the PRIOR
+    the mind of today would have made with it."""
+    asked = "none"
     trick_end = None
     for f in s.frames:
         m, a = f.msg, None
@@ -136,25 +119,21 @@ def _rebuilt(s: flight.Stream) -> Iterator[tuple[int, Any, int, P.RecPrior, int]
         elif isinstance(m, P.Telemetry):
             # (protocol 2: a trick played by the body)
             mode = int(P.Mode.STREAM) if m.mode == proto2.MODE_TRICK else m.mode
-            yield f.t_us, m, mode, P.RecPrior(asked=asked_names().index(asked)), since
-        if a is not None and a != asked:
-            asked, since = a, f.t_us
+            yield P.WalkRecord.RX, f.t_us, bytes((m.ID, 0)) + replace(m, mode=mode).pack()
+            yield P.WalkRecord.PRIOR, f.t_us, P.RecPrior(asked=asked_names().index(asked)).pack()
+        asked = a or asked
 
 
 def said(s: flight.Stream) -> list[Said]:
-    """What the estimate says of every TELEMETRY of the stream."""
-    rows, names, out = list(_told(s)), state_names(), []
-
-    def records() -> Iterator[tuple[int, int, bytes]]:
-        for t, m, mode, prior, _ in rows:
-            yield P.WalkRecord.RX, t, bytes((P.Telemetry.ID, 0)) + replace(m, mode=mode).pack()
-            yield P.WalkRecord.PRIOR, t, prior.pack()
-
-    for *_, o, _ in stages.replay(records()):
-        if o is not None and o.count > len(out):
-            t, m, mode, prior, since = rows[len(out)]
-            out.append(Said(t, m, mode, asked_names()[prior.asked], since, names[o.state], o.confidence, bool(o.changed),
-                            o.err_pitch / 16, o.err_roll / 16))
+    """What the estimate says of every TELEMETRY of the recording."""
+    told = s.of(P.WalkRecord.PRIOR) or s.of(P.WalkRecord.POSTURE)
+    tel, states, asked, out = s.telemetry(), state_names(), asked_names(), []
+    for *_, o, _ in stages.replay(stages.records(s.rec) if told else _rebuilt(s)):
+        if o is None or o.count == len(out):
+            continue
+        a, (t, m) = asked[o.asked], tel[len(out)]
+        out.append(Said(t, m, o.mode, a, out[-1].asked_us if out and out[-1].asked == a else t, states[o.state],
+                        o.confidence, bool(o.changed), o.err_pitch / 16, o.err_roll / 16))
     return out
 
 

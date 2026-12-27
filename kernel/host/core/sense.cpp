@@ -1,5 +1,5 @@
-// The library's calls for what the mind makes of the body's reports (core.h): the detectors over
-// a log, on what the stage state_estimate makes of it, and what the states are called.
+// The library's calls for what the mind makes of the body's reports (core.h): the detectors over a log, on what
+// the stage state_estimate makes of it, and what the states are called.
 #include <stdio.h>
 #include "core.h"
 #include "intent/estimate.h"

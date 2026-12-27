@@ -16,6 +16,7 @@ from pathlib import Path
 import numpy as np
 
 from kilo import camera, pictures
+from kilo.core import recording
 from kilo.logs import events, flight, stages
 from kilo.logs.pictures import report, report_text
 from kilo.protocol import kilo_protocol as P
@@ -34,13 +35,9 @@ def pattern(seq: int) -> np.ndarray:
 
 def others(data: bytes) -> list[tuple]:
     """Every record that is not of the camera or of a line of text: when, what kind, its bytes."""
-    out, at = [], 0
-    while at < len(data):
-        h = P.RecordBlockHeader.unpack(data[at:at + flight.HDR])
-        body, t0 = data[at + flight.HDR:at + h.used], h.t0_us_hi << 32 | h.t0_us_lo
-        out += [(t0 + t, kind, body[a:a + n]) for _, kind, t, a, n, _ in flight.raw_records(body) if kind not in OF_SIGHT]
-        at += h.used
-    return out
+    r = recording.Recording(data)
+    return [(i["t_us"], i["kind"], i["msg"], i["seq"], r.bytes[i["at"]:i["at"] + i["len"]])
+            for i in r.items if i["kind"] not in OF_SIGHT]
 
 
 def compare(name: str, a: list[tuple], b: list[tuple]) -> None:

@@ -1062,9 +1062,9 @@ CAMERA = 24                    # now_camera: the camera's state changed (found o
 FRAME = 25                     # rec_frame: a frame the camera sent: its seq and when; a gap in seq is a frame the worker did not get to
 TIMING = 26                    # rec_timing: one run of a stage (enum stage), or why it did not run
 SHED = 27                      # rec_shed: records of a kind not recorded for want of room
-PRIOR = 32                     # rec_prior: what the state estimate is told besides TELEMETRY changed; it holds from the reading it follows on
-TIMES = 33                     # rec_times: a second's runs of a stage of the control loop, added up (one over its budget is a TIMING besides)
-MOTION = 34                    # rec_motion: how the picture moved since the one before it
+PRIOR = 28                     # rec_prior: what the state estimate is told besides TELEMETRY changed; it holds from the reading it follows on
+TIMES = 29                     # rec_times: a second's runs of a stage of the control loop, added up (one over its budget is a TIMING besides)
+MOTION = 30                    # rec_motion: how the picture moved since the one before it
 # Kinds from host.record_long_kind up have the long header (walk_record_long_header).
 REDUCED = 64                   # rec_picture, then its bytes: the grey reduced picture of a frame
 RAW = 65                       # rec_picture, then a part of the frame as the sensor sent it, packed
@@ -1515,6 +1515,45 @@ fields = [
   { name = "catches", type = "u32", note = "swinging legs landed at once: the body tipped toward them by catch_deg" },
   { name = "waits", type = "u32", note = "ticks a slot waited for its lean's solve to finish" },
   { name = "min_margin", type = "i16", unit = "0.1 mm", note = "the smallest margin so far; -32768 = none yet" },
+]
+
+# Protocol 2's body link frames (`old_msg`: their type, which a recording made before protocol 3.0 holds): the
+# walk's tick as four feet, and two commands of the board's trick store. Nothing sends them; the reader of
+# recordings (kernel/mind/record/reader.h) and what it is read with know them from here.
+[structs.old_feet]             # 16 B: type 0x11 is POSE since (31 B): the length tells
+old_msg = 0x11
+fields = [
+  { name = "epoch", type = "u8" },
+  { name = "tick", type = "u16", unit = "tick" },
+  { name = "x_mm", type = "i8", count = 4, unit = "mm", note = "per leg LF RF RB LB, forward of the hip" },
+  { name = "z_mm", type = "u8", count = 4, unit = "mm", note = "below the hip" },
+  { name = "pitch", type = "i16", unit = "a16" },
+  { name = "roll", type = "i16", unit = "a16" },
+  { name = "support", type = "u8", flags = "support_flags" },
+]
+
+[structs.old_trick_begin]      # 11 B
+old_msg = 0x20
+fields = [
+  { name = "trick_id", type = "u8" },
+  { name = "n_frames", type = "u8" },
+  { name = "loop_start", type = "u8" },
+  { name = "loop_end", type = "u8" },
+  { name = "repeats", type = "u8" },
+  { name = "joint_mask", type = "u16" },
+  { name = "flags", type = "u8" },
+  { name = "end_posture", type = "u8" },
+  { name = "exp_roll", type = "i8" },
+  { name = "exp_pitch", type = "i8" },
+]
+
+[structs.old_trick_play]       # 4 B
+old_msg = 0x23
+fields = [
+  { name = "epoch", type = "u8" },
+  { name = "trick_id", type = "u8" },
+  { name = "speed_q6", type = "u8", unit = "1/64" },
+  { name = "flags", type = "u8", note = "bit 0: mirrored" },
 ]
 
 # The typed records (enum walk_record PLAY_BEGIN..): `record` names the kind, `texts` the strings that

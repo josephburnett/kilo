@@ -28,6 +28,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
+from kilo.core import recording
 from kilo.link import consts
 from kilo.logs import kilolog, proto2
 from kilo.protocol import kilo_protocol as P
@@ -238,7 +239,7 @@ def _read_kilolog(path: Path) -> LogData:
         if r.frame is None:
             data.rx_errors[r.error] += 1
             continue
-        name = proto2.type_name(r.frame.type, r.frame.payload)
+        name = proto2.type_name(r.frame.type, recording.is_old_frame(r.frame.type, len(r.frame.payload)))
         if r.direction == "tx":
             data.tx_types[name] += 1
             continue

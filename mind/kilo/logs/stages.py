@@ -20,7 +20,10 @@ import sys
 from collections import Counter
 from typing import Any, Iterable, Iterator
 
+import numpy as np
+
 from kilo import core, pictures
+from kilo.core import recording
 from kilo.logs import flight
 from kilo.protocol import kilo_protocol as P
 from kilo.protocol.kilo_streams import STAGES
@@ -30,15 +33,13 @@ POSTURE = ("state", "resting", "down", "reflex")
 BATTERY = ("level", "tired", "board_low", "board_critical", "rested_mv")
 
 
-def records(data: bytes) -> Iterator[tuple[int, int, bytes]]:
-    """(kind, t_us, payload) of every whole record, in the order they were made."""
-    for b in flight.parse_blocks(data).blocks:
-        if b.problem and b.problem != "cut":
-            continue
-        body = data[b.offset + flight.HDR:b.offset + b.have]
-        for _, kind, t, at, ln, have in flight.raw_records(body):
-            if have == ln:
-                yield kind, b.t0_us + t, bytes(body[at:at + ln])
+def records(rec: recording.Recording) -> Iterator[tuple[int, int, bytes]]:
+    """(kind, t_us, payload) of every record in the order they were made (a frame's: its type and sequence number,
+    then its payload), without what a mind of before the typed records said otherwise."""
+    items, raw = rec.items[rec.items["flags"] == 0], rec.bytes
+    for i in items[np.argsort(items["at"])].tolist():
+        t, at, n, kind = i[:4]
+        yield kind, t, raw[at - 2 * (kind in (R.RX, R.TX)):at + n]
 
 
 def replay(recs: Iterable[tuple[int, int, bytes]], numbers: dict[str, float] | None = None) -> Iterator[
@@ -81,7 +82,7 @@ def report(data: bytes, numbers: dict[str, float] | None = None) -> dict[str, An
     at = 0
     seen: dict[tuple[int, int], tuple[int, bytes]] = {}  # (kind, the picture's frame): the record
     made: dict[tuple[int, int], bytes] = {}
-    for kind, t, p, says, moved in replay(records(data), numbers):
+    for kind, t, p, says, moved in replay(records(recording.Recording(data)), numbers):
         if moved is not None:
             m = P.RecMotion.unpack(moved[0])
             made[R.MOTION, m.seq], made[R.BLOCKS, m.seq] = moved

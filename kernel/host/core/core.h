@@ -211,14 +211,14 @@ struct kcd_event {
   int32_t kind, gate, how, waited_ticks;
 };
 
-// What the stages of the control loop made of a reading (state/sensed.h Sensed, power/battery.h Battery): count,
-// which reading; the state and its fields as enum estimate_state has them, err_*: 1/16 deg, measured less the
-// model's for the state; the zones as perception/range.h Zone; the battery as spec now_battery; still_*: perception/stillness.h Level and
-// Held. range_mm, floor_mm:
-// mm (range_mm 0: none; floor_mm as Sensed::floor_mm).
+// What the stages of the control loop made of a reading (state/sensed.h Sensed, power/battery.h Battery). count:
+// which reading; mode: the board's in it; asked: what the mind had asked (enum estimate_cmd). The state and its
+// fields as enum estimate_state has them; err_*: 1/16 deg, measured less the model's for the state; still_*:
+// perception/stillness.h Level and Held; the zones as perception/range.h Zone; the battery as spec now_battery;
+// range_mm (0: none) and floor_mm (as Sensed::floor_mm) in mm.
 struct kc_stages_says {
   uint64_t at_us, count, still_us;
-  uint8_t state, resting, confidence, changed, settled, down, reflex, ahead, stand, still_level, still_held;
+  uint8_t mode, asked, state, resting, confidence, changed, settled, down, reflex, ahead, stand, still_level, still_held;
   uint8_t level, tired, board_low, board_critical;
   uint16_t rested_mv, need_mv;
   int16_t err_pitch, err_roll;

@@ -38,12 +38,12 @@ from __future__ import annotations
 import csv
 import json
 import math
-import struct
 from collections import Counter, defaultdict
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
+from kilo.core import recording
 from kilo.logs import proto2
 from kilo.planner.model import LEG_NAMES
 from kilo.protocol import kilo_link_codec as C
@@ -52,8 +52,6 @@ from kilo.protocol import kilo_protocol as P
 MAGIC = b"KILOWALK\n"
 A16 = 16.0
 LEGS = LEG_NAMES
-_HDR = struct.Struct("<BBI")
-assert _HDR.size == P.WalkRecordHeader.SIZE
 
 
 # ---- the file ---------------------------------------------------------------------
@@ -67,7 +65,7 @@ def write_container(path: str | Path, magic: bytes, meta: dict[str, Any], data: 
     m = json.dumps(meta, separators=(",", ":"), sort_keys=True).encode()
     if len(m) > 0xFFFF:
         raise ValueError(f"{what} meta too long")
-    path.write_bytes(magic + struct.pack("<H", len(m)) + m + bytes(data))
+    path.write_bytes(magic + len(m).to_bytes(2, "little") + m + bytes(data))
     return path
 
 
@@ -79,15 +77,6 @@ def has_magic(path: str | Path, magic: bytes) -> bool:
         return False
 
 
-def split_container(data: bytes, magic: bytes) -> tuple[dict[str, Any], bytes] | None:
-    """(meta, data) of a container's bytes, None if they do not start with magic and a length."""
-    if not data.startswith(magic) or len(data) < len(magic) + 2:
-        return None
-    (n,) = struct.unpack_from("<H", data, len(magic))
-    start = len(magic) + 2
-    return json.loads(data[start:start + n].decode()), data[start + n:]
-
-
 def write_file(path: str | Path, meta: dict[str, Any], records: bytes) -> Path:
     return write_container(path, MAGIC, meta, records, "kwalk")
 
@@ -95,12 +84,6 @@ def write_file(path: str | Path, meta: dict[str, Any], records: bytes) -> Path:
 def is_kwalk(path: str | Path) -> bool:
     return has_magic(path, MAGIC)
 
-
-def read_file(path: str | Path) -> tuple[dict[str, Any], bytes]:
-    got = split_container(Path(path).read_bytes(), MAGIC)
-    if got is None:
-        raise ValueError(f"{path}: not a walk recording (.kwalk)")
-    return got
 
 
 # ---- records ----------------------------------------------------------------------
@@ -112,11 +95,12 @@ class Frame:
     type: int
     seq: int
     payload: bytes
-    msg: Any = None  # decoded, or None (unknown type, bad length)
+    msg: Any = None    # decoded, or None (unknown type, bad length)
+    old: bool = False  # protocol 2's (kilo.logs.proto2)
 
     @property
     def name(self) -> str:
-        return proto2.type_name(self.type, self.payload)
+        return proto2.type_name(self.type, self.old)
 
 
 @dataclass
@@ -156,77 +140,22 @@ class Walk:
         return (int(m.fields.get("t0_us_hi", 0)) << 32) | int(m.fields.get("t0_us_lo", 0))
 
 
-def parse_mark(text: str) -> tuple[str, dict[str, str]]:
-    """'end ok=1 streamed=1 reason=the body fell' -> ('end', {...}); a
-    ``reason`` takes the rest of the line (it may hold spaces)."""
-    word, _, rest = text.partition(" ")
-    out: dict[str, str] = {}
-    while rest:
-        rest = rest.lstrip(" ")
-        key, eq, tail = rest.partition("=")
-        if not eq:
-            break
-        if key == "reason":
-            out[key] = tail
-            break
-        value, _, rest = tail.partition(" ")
-        out[key] = value
-    return word, out
-
-
-def parse_records(data: bytes, meta: dict[str, Any] | None = None) -> Walk:
-    """A walk's records: host.walk_format 1 (a walk's records alone, t_us
-    from its t0), or 2 (flight-recorder blocks, kilo.logs.flight: the walk
-    run in them, the meta's ``walk.id`` if it names one)."""
+def walk_in(s: Any) -> Walk:
+    """The walk a recording holds (kilo.logs.flight.Stream): host.walk_format 1 is a walk's records alone, its
+    times from its start; else the run the meta's ``walk.id`` names, or the first walk."""
     from kilo.logs import flight
 
-    if flight.is_blocks(data):
-        s = flight.parse_blocks(data, meta)
-        want = ((meta or {}).get("walk") or {}).get("id")
-        run = next((r for r in s.runs if r.kind == "walk" and (want is None or r.id == (want & 0xFFFFF))), None)
-        return flight.walk_of(s, run)
-    w = Walk(meta=dict(meta or {}))
-    i, n = 0, len(data)
-    while i + _HDR.size <= n:
-        kind, ln, t = _HDR.unpack_from(data, i)
-        body = data[i + _HDR.size:i + _HDR.size + ln]
-        if len(body) < ln:
-            w.bad += 1
-            break
-        i += _HDR.size + ln
-        try:
-            if kind in (P.WalkRecord.RX, P.WalkRecord.TX):
-                typ, seq, payload = body[0], body[1], bytes(body[2:])
-                try:
-                    msg = proto2.decode_payload(typ, payload)
-                except (KeyError, ValueError, P.PayloadError, struct.error):
-                    msg = None
-                w.frames.append(Frame(t, "rx" if kind == P.WalkRecord.RX else "tx", typ, seq, payload, msg))
-            elif kind == P.WalkRecord.PLAN:
-                w.plans.append((t, P.WalkPlan.unpack(body)))
-            elif kind == P.WalkRecord.PLANNER:
-                w.planner.append((t, P.WalkPlanner.unpack(body)))
-            elif kind == P.WalkRecord.MARK:
-                word, fields = parse_mark(body.decode("ascii", "replace"))
-                w.marks.append(Mark(t, word, fields))
-            else:
-                w.bad += 1
-        except (IndexError, P.PayloadError):
-            w.bad += 1
-    return w
+    if s.rec.says["bare"]:
+        return Walk(dict(s.meta), s.frames, s.plans, s.planner, s.marks, s.bad_records)
+    want = (s.meta.get("walk") or {}).get("id")
+    return flight.walk_of(s, next((r for r in s.runs if r.kind == "walk" and (want is None or r.id == (want & 0xFFFFF))), None))
 
 
 def load(path: str | Path) -> Walk:
-    """A .kwalk (format 1 or 2) or a .krec (kilo.logs.flight) holding a walk."""
+    """The walk in a .kwalk or a .krec."""
     from kilo.logs import flight
 
-    if flight.is_krec(path):
-        meta, data = flight.read_file(path)
-    else:
-        meta, data = read_file(path)
-    w = parse_records(data, meta)
-    w.meta.setdefault("path", str(path))
-    return w
+    return walk_in(flight.load(path))
 
 
 # ---- the .kilolog ----------------------------------------------------------------------
@@ -585,7 +514,7 @@ def info_dict(info: Any) -> dict[str, Any]:
     """A P.HostWalkInfo as plain data, its text split into its key=value fields."""
     d = {k: v for k, v in P.to_dict(info).items() if k != "text"}
     text = bytes(info.text).decode("ascii", "replace")
-    word, fields = parse_mark("x " + text.replace("end=", "reason=", 1))
+    word, fields = recording.mark(("x " + text.replace("end=", "reason=", 1)).encode())
     if "reason" in fields:
         fields["end"] = fields.pop("reason")
     d["text"] = text

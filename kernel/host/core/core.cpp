@@ -107,6 +107,8 @@ int says_of(const kc_replay* r, bool ran, kc_stages_says* o) {
   const kilo::intent::Estimate& e = s.estimator.estimate();
   o->at_us = r->run.reading().at_us;
   o->count = r->run.reading().count;
+  o->mode = r->run.reading().t.mode;
+  o->asked = r->run.prior().asked;
   o->state = (uint8_t)s.is();
   o->resting = (uint8_t)s.estimator.resting();
   o->confidence = e.confidence;

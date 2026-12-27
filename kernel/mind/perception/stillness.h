@@ -1,7 +1,6 @@
 // stillness: how still Kilo is, and for how long he has been: one percept, worked out here from every
 // TELEMETRY's gyro rates and attitude, part of what the stage state_estimate makes (Kilo::now.sensed.still,
-// state/sensed.h). Whoever asks reads it with a
-// bound and a duration of its own from the model; nothing else looks at the rates to decide it.
+// state/sensed.h). Whoever asks reads it with a bound and a duration of its own from the model; nothing else looks at the rates to decide it.
 //
 // The bounds (Still), each with a reason of its own:
 //   Rest    every rate under the board's own still ([fall] still_dps): he has come to rest. The state

@@ -370,9 +370,16 @@ Every move takes the same path, whoever asked for it.
    board's balance can follow (50 degrees a second).
 6. **Log.** Every move leaves a log line saying how far off the model it
    got, the peak servo load and the least margin from the tipping edge the model
-   gave it, and the flight recorder keeps every frame. After a floor run,
-   `python -m kilo.logs boot FILE.krec` checks every move of the boot against
-   the model in one table, and `kilo log battery --write RECORDINGS` adds
+   gave it, and the flight recorder keeps every frame. Every fetch prints
+   each new boot's run card (`python -m kilo.logs card FILE.krec`): one
+   screen, worst first, of falls, stops, near misses, refusals, overloads,
+   the health of the data and the largest surprises, each counted over the
+   whole boot, and "none" said with what was looked through. It also holds
+   what the owner reported of the boot against the recording. A move nearly
+   went wrong when a reading used 80 % or more of the room the watch gave
+   it (`kernel/host/core/run_card.cpp` says how each line is judged).
+   `python -m kilo.logs boot FILE.krec` prints the card, then checks every
+   move of the boot against the model in one table, and `kilo log battery --write RECORDINGS` adds
    each play's dip to the battery table. The boot check also prints what the
    boot teaches the model, one table each: each play's peak servo load against
    the pack's voltage and whether it held or sagged; the margin each play
@@ -513,10 +520,15 @@ behaviour and the idle moves.
   behaviour's choices, the loop's and the link's
   second, the build, the Pi's supply, and on every reading during a move
   what the watch expected, how far ahead it projected and the room it
-  allowed. The log lines say the same for a person. On the laptop
-  `mind/kilo/logs/events.py` is the one reader: it gives the same events
-  from these records or, for recordings made before them, from the log's
-  sentences. The watch's records cost about 1.3 kB a second while a move
+  allowed. The log lines say the same for a person. One reader
+  opens every recording: `kernel/mind/record/reader.h`, C++ beside the
+  writer and sharing its structs, which the laptop's tools call through the
+  core library (`mind/kilo/core/recording.py`). It gives the blocks and
+  what is wrong with them, every record, any named stream as times and
+  values, and the plays (`record/plays.h`). A struct only grows at its end,
+  so an older recording's missing fields read as 0. For a recording made
+  before the typed records, `record/old_text.cpp` makes them from the log's
+  sentences, marked as made; it is the only place that reads sentences. The watch's records cost about 1.3 kB a second while a move
   plays and the loop's 0.1 kB a second, against 3 to 4 kB a second for the
   whole recording. Every record carries the Pi's time when it was written; a
   frame from the board is stamped when the Pi reads it from the line, at
@@ -599,8 +611,8 @@ behaviour and the idle moves.
   same time. `kilo.logs pictures` says how the stages kept to their time and
   what was left out, and `--export` writes the pictures as PNG files.
 - **Pictures and the repository.** The repository is public and keeps no
-  picture. Its filter (`mind/kilo/pictures.py`), which every fetch goes
-  through, puts each picture's size and SHA-256 in its place; the pictures
+  picture. Its filter (`kernel/mind/record/pictures.h`; the store is
+  `mind/kilo/pictures.py`), which every fetch goes through, puts each picture's size and SHA-256 in its place; the pictures
   go to a store outside the repository (`~/kilo-logs/pictures/`), and the two
   together give the recording back byte for byte.
 - **The picture's own motion** (`vision/self_motion.h`). From two

@@ -282,7 +282,8 @@ void requirement_the_self_measurement_is_safe() {
 // What Kilo's IMU read, still, in each posture he was told to hold: the recordings' means (`python -m kilo.logs
 // states` tabulates them), and three times their spread each way.
 void requirement_the_estimate_names_his_postures() {
-  const intent::Table table(kLive);
+  const ModelNumbers n;
+  const intent::Estimator judge(kLive, n);
   const struct {
     intent::Cmd cmd;
     intent::State state;
@@ -290,13 +291,12 @@ void requirement_the_estimate_names_his_postures() {
   } recorded[] = {{intent::Cmd::Stand, intent::State::Standing, 2.4, 0.2},
                   {intent::Cmd::Sit, intent::State::Sitting, -25.7, 2.1},
                   {intent::Cmd::Rest, intent::State::Resting, 0.7, -1.7}};
-  const double spread = intent::kSpreadsDeg;
+  const double spread = n.loops.posture.spreads * n.loops.posture.spread_deg;
   for (const auto& c : recorded)
     for (double dp : {-spread, 0.0, spread})
       for (double dr : {-spread, 0.0, spread}) {
-        intent::Answer a = intent::classify((int16_t)std::lround((c.pitch + dp) * 16),
-                                            (int16_t)std::lround((c.roll + dr) * 16), c.cmd, intent::State::Unknown,
-                                            table);
+        intent::Answer a = judge.classify((int16_t)std::lround((c.pitch + dp) * 16), (int16_t)std::lround((c.roll + dr) * 16),
+                                          c.cmd, intent::State::Unknown);
         CHECKF(a.state == c.state && a.confidence >= 50, "%s at %+.1f %+.1f: %s, confidence %d",
                intent::state_name(c.state), dp, dr, intent::state_name(a.state), (int)a.confidence);
       }

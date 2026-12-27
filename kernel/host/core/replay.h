@@ -55,10 +55,11 @@ class Replay {
     data += 2;  // type, seq
     n -= 2;
     said_.at_us = t_us;
-    if (type == KILO_MSG_TELEMETRY && n == sizeof(kilo_telemetry_t)) {
+    if (type == KILO_MSG_TELEMETRY && n != 0) {
       next_.at_us = t_us;
       next_.count = reading_.count + 1;
-      memcpy(&next_.t, data, sizeof next_.t);
+      next_.t = {};  // (what an older board did not send reads as 0)
+      memcpy(&next_.t, data, n < sizeof next_.t ? n : sizeof next_.t);
       waiting_ = true;
     } else if (type == KILO_MSG_EVENT && n == sizeof(kilo_event_t)) {
       kilo_event_t e;
@@ -86,10 +87,11 @@ class Replay {
   }
 
   const state::Reading& reading() const { return reading_; }
+  const state::Prior& prior() const { return prior_; }  // what the mind told the estimate with it
   const state::Sensed& sensed() const { return sensed_; }
   const power::Battery& battery() const { return battery_; }
 
- // How the picture moved, when the last record fed made one whole that has one before it; else null.
+  // How the picture moved, when the last record fed made one whole that has one before it; else null.
   const vision::SelfMotionResult* moved() const { return moved_ ? &motion_ : nullptr; }
 
  private:

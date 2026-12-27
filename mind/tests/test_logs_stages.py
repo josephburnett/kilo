@@ -5,8 +5,9 @@ from pathlib import Path
 
 import pytest
 
-from kilo.logs import flight, stages
+from kilo.logs import flight, stages, states
 from kilo.protocol import kilo_protocol as P
+from built import Tape
 
 BOOT = Path(__file__).resolve().parents[2] / "data" / "rec-card-b45.krec"
 
@@ -37,3 +38,21 @@ def test_how_still_he_is_is_the_minds_word(data):
     says = [(bool(r.still_level), bool(r.still_held)) for r in stages.readings(tel)]
     tilt = [max(abs(m.rate_pitch), abs(m.rate_roll)) / 16 for _, m in tel]
     assert says == [(x < P.LOOP_STILL_LEVEL_DPS, x < P.LOOP_STILL_HELD_DPS) for x in tilt] and len(set(says)) == 3
+
+
+def test_the_floor_is_no_reading_where_the_head_was_held_down():
+    """The recorded PRIOR reaches the stage: the same readings are something ahead with the head level, the floor
+    with it held down, and what was asked is what kilo.logs.states says it was."""
+    for tilt, floor in ((0, False), (-40, True)):
+        tape = Tape()
+        for i in range(100):
+            tape.frame(1_000_000 + 40_000 * i, "rx", P.Telemetry(tick=2 * i, mode=P.Mode.IDLE, dist_mm=400,
+                                                                 flags=P.TelemetryFlags.DIST_FRESH))
+            if i == 0:
+                tape.typed(1_000_001, P.WalkRecord.PRIOR, P.RecPrior(asked=P.EstimateCmd.STAND, head_tilt=tilt * 16))
+        s = tape.stream()
+        *_, last = stages.replay(stages.records(s.rec))
+        says = last[3]
+        assert says.count == 100 and (says.floor_mm > 0) == floor and says.range_mm == (0 if floor else 400)
+        said = states.said(s)
+        assert len(said) == 100 and {r.asked for r in said} == {"stand"} and said[-1].state == "STANDING"
