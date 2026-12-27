@@ -7,7 +7,7 @@
 //    how much room ahead a forward walk needs now (ahead_mm()), which its zones go by. No range: green.
 // 2. The zones are the range's. The one in force (zone(), the eyes, the reactions):
 //    - walking forward, its ahead(): RED near; BLUE below blue_mm(v), v the forward walk's
-//      speed: the gap left after the stop (kStopGapMm), the way travelled
+//      speed: the gap left after the stop (stop_gap_mm), the way travelled
 //      while the reading comes in and the quick stop starts (v x react_s()),
 //      and the quick stop's own way (v^2 / 2a, a by gait: stop_way_mm()).
 //      Never below ahead_min_mm. These hold through the guard's own stop and
@@ -25,7 +25,7 @@
 //    - walking forward (any gait, also steering): BLUE: the quick stop
 //      (Walker::halt), then sit and the behaviour runner's sitting variant
 //      (GuardHost::sit_and_behave). RED: back off (the walk turns backward
-//      at kBackSpeedMmS for kBackS; no rear sensor, so short
+//      at back_mm_s for back_s; no rear sensor, so short
 //      and slow), the quick stop, then as BLUE; the crawl and the trot
 //      only stop (their strides turn round at 0.5 and 0.75 mm a tick: 4 s,
 //      and 0.7 to 1.5 s, before they would go back; the trot's quick stop
@@ -41,10 +41,10 @@
 //    refused (refuses_forward()); turning, backward and the posture keys
 //    work, and B6 next to what stopped him stands him up for good (only a
 //    new entry into the zone in force makes him react). It releases after
-//    kClearS of green in the walking zone.
-//    The release rule: at most kMaxBacks RED reactions (backing off,
+//    clear_s of green in the walking zone.
+//    The release rule: at most backs_max RED reactions (backing off,
 //    leaning back, a stopped turn) until the walking zone has been green
-//    for kClearS; after that only the eyes. A hand reaching for him or the floor
+//    for clear_s; after that only the eyes. A hand reaching for him or the floor
 //    seen with the head down never backs him off over and over.
 // The eyes show the zone; while the zone is green and Kilo is tired they
 // are a dim orange instead (it reads Kilo's battery, set_battery():
@@ -74,21 +74,14 @@
 namespace kilo {
 namespace guard {
 
-// ---- the thresholds (spec [loops.guard]; the range's and its zones': perception/range.h) ----
+// Its numbers: spec [loops.guard]; the range's and its zones': perception/range.h.
 constexpr bool kDefaultOn = true;         // the kernel's default (kilo guard on|off --host)
-constexpr double kStopGapMm = KILO_LOOP_GUARD_STOP_GAP_MM;
-constexpr double kReactMarginMs = KILO_LOOP_GUARD_REACT_MARGIN_MS;
-constexpr double kBackSpeedMmS = KILO_LOOP_GUARD_BACK_MM_S;
-constexpr double kBackS = KILO_LOOP_GUARD_BACK_S;
-constexpr double kClearS = KILO_LOOP_GUARD_CLEAR_S;
-constexpr int kMaxBacks = KILO_LOOP_GUARD_BACKS_MAX;
 // The eyes (SET_EYES all six LEDs; the legacy firmware's dim 0x22 levels, a little brighter).
 constexpr uint8_t kEyeLevel = 0x30;
 // Orange (low battery): red at kEyeLevel, green a third of it, no blue.
 constexpr uint8_t kOrangeGreen = kEyeLevel / 3;
 
 using perception::Range;
-using RangeNumbers = ModelNumbers::Loops::Range;
 using perception::Seen;
 using perception::Zone;
 using perception::zone_name;
@@ -112,13 +105,13 @@ const char* action_name(Action a);
 // apart), the link ([model.servo] link_ms), the keys already sent (kReplanAheadTicks), the servos ([model] servo_lag_ms and
 // servo_tau_ms: the stop's own way, stop_way_mm, is the commanded feet's and has no servo in it), and the
 // margin over them (spec [loops.guard] react_margin_ms).
-double react_s(const planner::BodyModel& m, const RangeNumbers& r);
+double react_s(const planner::BodyModel& m, const ModelNumbers& n);
 // The quick stop's way at v mm/s in this gait, by the body m (state/kilo.h Body: its stop, spec
 // [model.travel]: slack_mm + v^2 / 2a, a the gait's deceleration; the crawl's crawl_mm, its lean as the
 // legs square up).
 double stop_way_mm(const planner::BodyModel& m, const char* gait, double v_mm_s);
 // BLUE's threshold at v (0: not walking forward).
-double blue_mm(const planner::BodyModel& m, const RangeNumbers& r, const char* gait, double v_mm_s);
+double blue_mm(const planner::BodyModel& m, const ModelNumbers& n, const char* gait, double v_mm_s);
 
 // Kilo when the walker is idle (GuardHost::still(): what the state estimate has him, intent/table.h State),
 // in the guard's words: standing, sitting, lying (RESTING), else moving (between postures).
@@ -149,8 +142,9 @@ class GuardHost {
 class DistanceGuard {
  public:
   // Its stops and walks back are asked of the request path (request/request.h) as the Guard's.
-  // sensed: Kilo::now.sensed, whose range it acts on.
-  DistanceGuard(SerialLink& link, request::Requests& requests, Clock& clock, Log& log, const state::Sensed& sensed);
+  // sensed: Kilo::now.sensed, whose range it acts on. n: the model's numbers, Kilo::body's (it keeps the reference).
+  DistanceGuard(SerialLink& link, request::Requests& requests, Clock& clock, Log& log, const state::Sensed& sensed,
+                const ModelNumbers& n);
   void set_host(GuardHost* host) { host_ = host; }
   void set_enabled(bool on);
   bool enabled() const { return on_; }
@@ -197,7 +191,7 @@ class DistanceGuard {
   uint32_t pullbacks() const { return pullbacks_; }
   uint32_t hisses() const { return hisses_; }  // RED reactions (the Mind hisses once for each)
   uint32_t reactions() const { return reactions_; }  // reactions while still or turning (looks, sits, leans back)
-  int backs() const { return backs_; }  // RED reactions since the last release (kMaxBacks)
+  int backs() const { return backs_; }  // RED reactions since the last release (backs_max)
   const char* decision() const { return decided_; }  // the last "guard decides" line's state and reason
 
  private:
@@ -221,6 +215,8 @@ class DistanceGuard {
   GuardHost* host_ = nullptr;
   bool on_ = kDefaultOn;
   const state::Sensed& sensed_;
+  const ModelNumbers& numbers_;
+  const ModelNumbers::Loops::Guard& n_;
   const Range& range_;
   Zone zone_ = Zone::Green;       // in force: the range's ahead() or stand()
   bool walking_ = false;          // the walking thresholds are in force
@@ -231,7 +227,7 @@ class DistanceGuard {
   const char* gait_ = "";  // ... and its gait
   uint64_t action_at_ = 0;
   uint64_t deadline_ = 0;
-  bool back_started_ = false;  // Backing: the walk goes backward now (kBackS runs from then)
+  bool back_started_ = false;  // Backing: the walk goes backward now (back_s runs from then)
   uint64_t green_since_ = 0;
   bool green_ = true;
   Eyes eyes_ = Eyes::Green;

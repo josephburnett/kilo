@@ -431,7 +431,7 @@ class Mind final : public LinkListener,
   engine::Walker walker_;
   tricks::TrickPlayer player_;
   request::Requests req_;  // every move asked (request/request.h): the maker's, the player's, the walker's, the postures
-  perception::Percepts percepts_;
+  perception::Percepts percepts_{kilo_.body.numbers.loops.percepts};
   Body body_;
   behaviour::Runner runner_;
   RunnerHook runner_hook_;

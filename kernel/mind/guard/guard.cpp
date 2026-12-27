@@ -51,23 +51,24 @@ double stop_way_mm(const planner::BodyModel& m, const char* gait, double v) {
   return m.stop.slack_mm + v * v / (2 * a);
 }
 
-double react_s(const planner::BodyModel& m, const RangeNumbers& r) {
-  double ms = r.min_readings * KILO_PARAM_US_PERIOD_TICKS_DEFAULT * KILO_TICK_MS + (double)m.link_ms +
-              engine::kReplanAheadTicks * KILO_TICK_MS + (double)m.servo_lag_ms + (double)m.servo_tau_ms + kReactMarginMs;
+double react_s(const planner::BodyModel& m, const ModelNumbers& n) {
+  double ms = n.loops.range.min_readings * n.params.us_period_ticks * KILO_TICK_MS + (double)m.link_ms +
+              engine::kReplanAheadTicks * KILO_TICK_MS + (double)m.servo_lag_ms + (double)m.servo_tau_ms +
+              n.loops.guard.react_margin_ms;
   return ms / 1000;
 }
 
-double blue_mm(const planner::BodyModel& m, const RangeNumbers& r, const char* gait, double v) {
-  double b = kStopGapMm + (v > 0 ? v * react_s(m, r) + stop_way_mm(m, gait, v) : 0);
-  return b < r.ahead_min_mm ? r.ahead_min_mm : b;
+double blue_mm(const planner::BodyModel& m, const ModelNumbers& n, const char* gait, double v) {
+  double b = n.loops.guard.stop_gap_mm + (v > 0 ? v * react_s(m, n) + stop_way_mm(m, gait, v) : 0);
+  return b < n.loops.range.ahead_min_mm ? n.loops.range.ahead_min_mm : b;
 }
 
 // ---- the guard ------------------------------------------------------------------------------
 
 DistanceGuard::DistanceGuard(SerialLink& link, request::Requests& requests, Clock& clock, Log& log,
-                             const state::Sensed& sensed)
+                             const state::Sensed& sensed, const ModelNumbers& n)
     : link_(link), req_(requests), owner_(requests.owner()), walker_(requests.walker()), clock_(clock), log_(log), sensed_(sensed),
-      range_(sensed.range), blue_(range_.numbers().stand_blue_mm), red_(range_.numbers().stand_red_mm),
+      numbers_(n), n_(n.loops.guard), range_(sensed.range), blue_(range_.numbers().stand_blue_mm), red_(range_.numbers().stand_red_mm),
       blue_walk_(range_.numbers().ahead_min_mm) {}
 
 void DistanceGuard::set_enabled(bool on) {
@@ -138,7 +139,7 @@ double DistanceGuard::ahead_mm() {
   // the walking thresholds are in force while walking forward, and through the guard's own stop and back-off
   // of a forward walk; once the walk has ended (holding, standing, sitting), and turning or backward, the still ones
   walking_ = (action_ == Action::Watch || action_ == Action::Holding) ? fwd : v_ > 0;
-  blue_walk_ = blue_mm(req_.body(), range_.numbers(), gait_, v_);
+  blue_walk_ = blue_mm(req_.body(), numbers_, gait_, v_);
   return blue_walk_;
 }
 
@@ -181,7 +182,7 @@ void DistanceGuard::quick_stop(uint64_t now, const char* why) {
   set_action(Action::Stopping, why);
 }
 
-// Back off: the walk running turns backward, or (standing) a backward walk starts; kBackS once it walks back.
+// Back off: the walk running turns backward, or (standing) a backward walk starts; back_s once it walks back.
 void DistanceGuard::back_off(uint64_t now, const char* why) {
   pullbacks_++;
   hisses_++;
@@ -192,12 +193,12 @@ void DistanceGuard::back_off(uint64_t now, const char* why) {
     g.gait = engine::find_gait("walk");
   }
   g.direction = engine::Direction::Back;
-  g.speed_mm_s = (planner::real)kBackSpeedMmS;
+  g.speed_mm_s = (planner::real)n_.back_mm_s;
   g.steer = 0;
   bool streaming = owner_.walking() && walker_.phase() == engine::WalkPhase::Streaming && !walker_.solver().stopping();
   if (req_.ask(request::Request::walking(request::Asker::Guard, g)).accepted) {
     back_started_ = streaming;  // a walk already streaming turns backward at once (the strides slew through zero)
-    deadline_ = now + (uint64_t)((streaming ? kBackS : remote::stop_timeout_s(0) + 1) * 1e6);
+    deadline_ = now + (uint64_t)((streaming ? n_.back_s : remote::stop_timeout_s(0) + 1) * 1e6);
     set_action(Action::Backing, why);
     return;
   }
@@ -209,7 +210,7 @@ bool DistanceGuard::react_still(uint64_t now, intent::State s) {
   if (s != intent::State::Standing && s != intent::State::Sitting) return false;
   if (red_new_) {
     red_new_ = blue_new_ = false;
-    if (backs_ >= kMaxBacks) {
+    if (backs_ >= n_.backs_max) {
       decide(still_name(s), "eyes only (backed off twice: clear for 1 s first)");
       return false;
     }
@@ -274,13 +275,13 @@ void DistanceGuard::poll() {
         v_ = v;
         gait_ = gait;
         // the crawl and the trot turn round slowly (turns_slowly): they only stop
-        if (zone_ == Zone::Red && backs_ < kMaxBacks && !turns_slowly(gait)) {
+        if (zone_ == Zone::Red && backs_ < n_.backs_max && !turns_slowly(gait)) {
           red_new_ = blue_new_ = false;
           decide(state, "back off");
           back_off(now, "very close: backing off");
           return;
         }
-        if (zone_ == Zone::Red && backs_ < kMaxBacks) {  // the crawl or the trot, very close: stop (the hiss, counted)
+        if (zone_ == Zone::Red && backs_ < n_.backs_max) {  // the crawl or the trot, very close: stop (the hiss, counted)
           hisses_++;
           backs_++;
         }
@@ -291,7 +292,7 @@ void DistanceGuard::poll() {
         return;
       }
       if (wk == Walk::Turn) {
-        if (zone_ == Zone::Red && red_new_ && backs_ < kMaxBacks) {
+        if (zone_ == Zone::Red && red_new_ && backs_ < n_.backs_max) {
           red_new_ = blue_new_ = false;
           stops_++;
           hisses_++;
@@ -318,7 +319,7 @@ void DistanceGuard::poll() {
       return;
     }
     case Action::Stopping:
-      if (zone_ == Zone::Red && backs_ < kMaxBacks && owner_.walking() && !turns_slowly(gait_) &&
+      if (zone_ == Zone::Red && backs_ < n_.backs_max && owner_.walking() && !turns_slowly(gait_) &&
           walker_.goal().direction == engine::Direction::Forward) {
         // RED during BLUE's stop: back off once it has stopped (the back walk waits for the stop)
         red_new_ = false;
@@ -327,9 +328,9 @@ void DistanceGuard::poll() {
         backs_++;
         engine::WalkGoal g = walker_.goal();
         g.direction = engine::Direction::Back;
-        g.speed_mm_s = (planner::real)kBackSpeedMmS;
+        g.speed_mm_s = (planner::real)n_.back_mm_s;
         g.steer = 0;
-        if (req_.ask(request::Request::walking(request::Asker::Guard, g)).accepted) {  // queued after the stop: kBackS from when it walks back
+        if (req_.ask(request::Request::walking(request::Asker::Guard, g)).accepted) {  // queued after the stop: back_s from when it walks back
           back_started_ = false;
           deadline_ = now + (uint64_t)((remote::stop_timeout_s((double)walker_.solver().timing().period_ms) + 1) * 1e6);
           set_action(Action::Backing, "very close while stopping: backing off");
@@ -344,12 +345,12 @@ void DistanceGuard::poll() {
       return;
     case Action::Backing:
       decide(state, "backing off");
-      if (!back_started_) {  // a back walk queued behind the stop or still in its setup: kBackS once it walks back
+      if (!back_started_) {  // a back walk queued behind the stop or still in its setup: back_s once it walks back
         bool back = owner_.walking() && walker_.phase() == engine::WalkPhase::Streaming &&
                     walker_.goal().direction == engine::Direction::Back && !walker_.solver().stopping();
         if (back) {
           back_started_ = true;
-          deadline_ = now + (uint64_t)(kBackS * 1e6);
+          deadline_ = now + (uint64_t)(n_.back_s * 1e6);
           return;
         }
         if (now < deadline_ && owner_.walking()) return;
@@ -377,7 +378,7 @@ void DistanceGuard::poll() {
         quick_stop(now, "a forward walk while holding: the quick stop");
         return;
       }
-      if (wk == Walk::Turn && zone_ == Zone::Red && red_new_ && backs_ < kMaxBacks) {
+      if (wk == Walk::Turn && zone_ == Zone::Red && red_new_ && backs_ < n_.backs_max) {
         red_new_ = blue_new_ = false;
         stops_++;
         hisses_++;
@@ -391,7 +392,7 @@ void DistanceGuard::poll() {
         decide(state, "react (holding)");
         return;
       }
-      if (green_ && now - green_since_ >= (uint64_t)(kClearS * 1e6)) {
+      if (green_ && now - green_since_ >= (uint64_t)(n_.clear_s * 1e6)) {
         releases_++;
         backs_ = 0;
         v_ = 0;

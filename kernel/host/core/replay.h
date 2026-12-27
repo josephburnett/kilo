@@ -195,7 +195,7 @@ class Replay {
   state::Body body_;
   state::Sensed sensed_;
   power::Battery battery_;
-  perception::Percepts percepts_;
+  perception::Percepts percepts_{body_.numbers.loops.percepts};
   const perception::PerceptEvents* felt_ = nullptr;
   state::Reading reading_, next_;
   state::Prior prior_ = {};

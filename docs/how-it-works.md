@@ -679,7 +679,7 @@ behaviour, then the idle moves.
   The watch's records cost about 1.6 kB a second while a move
   plays and 2.1 kB a second in a walk (0.05 of it the stages' timing), the
   path 19 bytes and 38 for each of its keys at the start of a move, and
-  the loop's 0.1 kB a second, against 3 to 4 kB a second for the rest of the
+  the loop's 0.1 kB a second, against 4 to 5 kB a second for the rest of the
   recording. Every record carries the Pi's time when it was written; a
   frame from the board is stamped when the Pi reads it from the line, at
   most one pass of the main loop (a few milliseconds, at worst a pass that

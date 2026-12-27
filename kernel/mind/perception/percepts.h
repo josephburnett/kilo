@@ -35,8 +35,7 @@ class Percepts {
  public:
   static constexpr int kRecent = 16;
 
-  explicit Percepts(const ImuConfig& imu = ImuConfig(), double event_hold_s = KILO_LOOP_PERCEPTS_EVENT_HOLD_S)
-      : imu_(imu), hold_s_(event_hold_s) {}
+  explicit Percepts(const ImuConfig& n = ImuConfig()) : imu_(n), hold_s_(n.event_hold_s) {}
   // The mind starts a posture move or similar: the IMU detectors stand down.
   void notify_self_motion(double t, double seconds) { imu_.notify_self_motion(t, seconds); }
   // One sample; returns the events it produced (none for the same sample twice).

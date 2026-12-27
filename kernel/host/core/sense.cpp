@@ -65,8 +65,8 @@ int kc_replay_felt(const kc_replay* r, kc_percept* out, int max) {
 }
 
 int kc_percepts(const kc_sensed* in, int n, kc_percept* out, int max) {
-  perception::Percepts p;
   const state::Body body(power::spec_moves());
+  perception::Percepts p(body.numbers.loops.percepts);
   state::Sensed sensed(body, body.numbers);
   const state::Prior prior = {};  // (what was asked and what was commanded, such a log does not say; a recording: kc_replay_felt)
   const state::Sent sent;

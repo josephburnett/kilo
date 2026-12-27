@@ -956,7 +956,7 @@ def model_flat(md: dict, but: tuple[str, ...] = ()) -> list[tuple[str, object]]:
 # The tables of [loops] and [model] whose readers are all handed the Numbers (kilo_model.h: the stages): no macro
 # of them is made. A table belongs here once nothing reads its macros: mind/tests/test_one_model.py has every macro read.
 HANDED = ("loops.still", "loops.posture", "loops.range", "loops.battery", "loops.sight", "loops.watch", "loops.drives",
-          "loops.choose", "loops.behave", "model.sensor", "model.camera", "model.camera_motion")
+          "loops.choose", "loops.behave", "loops.percepts", "loops.intent", "loops.guard", "model.sensor", "model.camera", "model.camera_motion")
 
 
 def loops_flat(spec: dict, but: tuple[str, ...] = ()) -> list[tuple[str, object]]:

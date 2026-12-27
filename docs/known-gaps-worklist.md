@@ -788,17 +788,23 @@ Where the code is not yet one path, one model and one stream.
     - To close: for each, a use on Kilo or its removal from the link and
       the board.
 
-101. **Most of the model's numbers reach the mind's code as constants.**
-    - Gap: the stages (what he is, his battery, sight) are handed the
-      model's numbers, and the watch and the behaviour. The rest of the
-      mind reads them as constants: the walk, the heading, the feed, the
-      guard, the righting, the percepts, the gait, the head and the idle layer ([loops.alive]). `planner/model.h
+101. **Much of the model still reaches the mind's code as constants.**
+    - Gap: the stages, the watch, the behaviour's choices, the percepts, the
+      intents and the distance guard are handed the model's numbers
+      (`HANDED` in `protocol/gen.py`). Read as constants still: `[loops.walk]`,
+      `[loops.heading]`, `[loops.feed]`, `[loops.righting]`,
+      `[loops.tricks]`, `[loops.alive]`, `[loops.card]`
+      and `[model]` but for the sensor and the camera. `planner/model.h
       BodyModel` copies part of `[model]` by hand beside the generated
-      struct that has all of it (`kilo_model.h` `Numbers`).
+      struct that has all of it (`kilo_model.h` `Numbers`), and the engine is
+      handed only that copy.
     - Why: the laptop cannot run the mind's code over a recording with
       other numbers, so no loop's number can be fitted (item 75).
-    - To close: each reader given the `Numbers` it uses, `BodyModel`'s
-      hand-written fields replaced by it, then the macros gone.
+    - To close: `BodyModel` holds the `Numbers` in place of its hand-written
+      fields, which hands them to the engine; then the walk, the heading, the
+      righting and the feed read them from it, and the idle layer from the
+      Mind's; then the macros gone. The laptop's fits set `BodyModel`'s fields by
+      name (`kilo.planner.model`), so they change with it.
 
 102. **The planner takes his legs as alike in length.**
     - Gap: `[model.correction] leg_dz_mm` says the left front and right
