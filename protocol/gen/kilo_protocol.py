@@ -335,6 +335,26 @@ class WalkRecord(enum.IntEnum):
     ACTIVITY = 22
     WANT = 23
     CAMERA = 24
+    FRAME = 25
+    TIMING = 26
+    SHED = 27
+    REDUCED = 64
+    RAW = 65
+
+
+class StageResult(enum.IntEnum):
+    RAN = 0
+    OVERRAN = 1
+    SKIPPED_LATE = 2
+    SKIPPED_OVER = 3
+    SKIPPED_FULL = 4
+
+
+class ShedWhy(enum.IntEnum):
+    RECORDED_AGAIN = 0
+    RAM = 1
+    CARD = 2
+    NOTES = 3
 
 
 class RunKind(enum.IntEnum):
@@ -584,6 +604,7 @@ class CameraError(enum.IntEnum):
 class CameraFormat(enum.IntEnum):
     NONE = 0
     GBRG10P = 1
+    GREY8 = 2
 
 
 class CameraFetchResult(enum.IntEnum):
@@ -605,6 +626,13 @@ class SinkFilter(enum.IntEnum):
     ALL = 0
     NONE = 1
     COUNT = 2
+    EVERY = 3
+    DIGEST = 4
+
+
+class Stage(enum.IntEnum):
+    REDUCE = 0
+    RAW_PACK = 1
 
 
 class TelemetryFlags(enum.IntFlag):
@@ -694,6 +722,11 @@ class WalkFlags(enum.IntFlag):
     TRICK = 1 << 4
     SAVED = 1 << 5
     EARLIER_BOOT = 1 << 6
+
+
+class PictureFlags(enum.IntFlag):
+    DIGEST = 1 << 0
+    BLOCK = 1 << 1
 
 
 class ActivityFlags(enum.IntFlag):
@@ -881,6 +914,257 @@ class WalkRecordHeader:
         kw['kind'] = v[0]
         kw['len'] = v[1]
         kw['t_us'] = v[2]
+        kw.update(extra)
+        return cls(**kw)
+
+    def pack(self) -> bytes:
+        try:
+            return self._FMT.pack(*self._fixed_values())
+        except struct.error as e:
+            raise PayloadError(f'{type(self).__name__}: {e}') from None
+
+    @classmethod
+    def unpack(cls, data: bytes):
+        if len(data) != cls._FMT.size:
+            raise PayloadError(f'{cls.__name__}: length {len(data)} != {cls._FMT.size}')
+        return cls._from_fixed(cls._FMT.unpack(bytes(data)))
+
+
+@dataclass
+class WalkRecordLongHeader:
+    SIZE: ClassVar[int] = 8
+    _FMT: ClassVar[struct.Struct] = struct.Struct('<BBIBB')
+    kind: int = 0  # enum walk_record
+    len_lo: int = 0  # B; payload bytes after this header, low byte
+    t_us: int = 0  # us; as walk_record_header
+    len_hi: int = 0  # ... high byte
+    reserved: int = 0  # 0
+
+    def _fixed_values(self) -> list:
+        v: list = []
+        v.append(self.kind)
+        v.append(self.len_lo)
+        v.append(self.t_us)
+        v.append(self.len_hi)
+        v.append(self.reserved)
+        return v
+
+    @classmethod
+    def _from_fixed(cls, v: tuple, **extra):
+        kw: dict = {}
+        kw['kind'] = v[0]
+        kw['len_lo'] = v[1]
+        kw['t_us'] = v[2]
+        kw['len_hi'] = v[3]
+        kw['reserved'] = v[4]
+        kw.update(extra)
+        return cls(**kw)
+
+    def pack(self) -> bytes:
+        try:
+            return self._FMT.pack(*self._fixed_values())
+        except struct.error as e:
+            raise PayloadError(f'{type(self).__name__}: {e}') from None
+
+    @classmethod
+    def unpack(cls, data: bytes):
+        if len(data) != cls._FMT.size:
+            raise PayloadError(f'{cls.__name__}: length {len(data)} != {cls._FMT.size}')
+        return cls._from_fixed(cls._FMT.unpack(bytes(data)))
+
+
+@dataclass
+class RecFrame:
+    SIZE: ClassVar[int] = 12
+    _FMT: ClassVar[struct.Struct] = struct.Struct('<III')
+    seq: int = 0  # 1.., counting every frame the sensor sent
+    t_us_lo: int = 0  # us; the mind's clock when its last pixel had arrived, low half
+    t_us_hi: int = 0  # us; ... high half
+
+    def _fixed_values(self) -> list:
+        v: list = []
+        v.append(self.seq)
+        v.append(self.t_us_lo)
+        v.append(self.t_us_hi)
+        return v
+
+    @classmethod
+    def _from_fixed(cls, v: tuple, **extra):
+        kw: dict = {}
+        kw['seq'] = v[0]
+        kw['t_us_lo'] = v[1]
+        kw['t_us_hi'] = v[2]
+        kw.update(extra)
+        return cls(**kw)
+
+    def pack(self) -> bytes:
+        try:
+            return self._FMT.pack(*self._fixed_values())
+        except struct.error as e:
+            raise PayloadError(f'{type(self).__name__}: {e}') from None
+
+    @classmethod
+    def unpack(cls, data: bytes):
+        if len(data) != cls._FMT.size:
+            raise PayloadError(f'{cls.__name__}: length {len(data)} != {cls._FMT.size}')
+        return cls._from_fixed(cls._FMT.unpack(bytes(data)))
+
+
+@dataclass
+class RecTiming:
+    SIZE: ClassVar[int] = 14
+    _FMT: ClassVar[struct.Struct] = struct.Struct('<BBIII')
+    stage: int = 0  # enum stage
+    result: int = 0  # enum stage_result
+    seq: int = 0  # of its input (a frame's seq)
+    start_us: int = 0  # us; the mind's clock when it began (or would have), low half
+    took_us: int = 0  # us; 0: it did not run
+
+    def _fixed_values(self) -> list:
+        v: list = []
+        v.append(self.stage)
+        v.append(self.result)
+        v.append(self.seq)
+        v.append(self.start_us)
+        v.append(self.took_us)
+        return v
+
+    @classmethod
+    def _from_fixed(cls, v: tuple, **extra):
+        kw: dict = {}
+        kw['stage'] = v[0]
+        kw['result'] = v[1]
+        kw['seq'] = v[2]
+        kw['start_us'] = v[3]
+        kw['took_us'] = v[4]
+        kw.update(extra)
+        return cls(**kw)
+
+    def pack(self) -> bytes:
+        try:
+            return self._FMT.pack(*self._fixed_values())
+        except struct.error as e:
+            raise PayloadError(f'{type(self).__name__}: {e}') from None
+
+    @classmethod
+    def unpack(cls, data: bytes):
+        if len(data) != cls._FMT.size:
+            raise PayloadError(f'{cls.__name__}: length {len(data)} != {cls._FMT.size}')
+        return cls._from_fixed(cls._FMT.unpack(bytes(data)))
+
+
+@dataclass
+class RecShed:
+    SIZE: ClassVar[int] = 10
+    _FMT: ClassVar[struct.Struct] = struct.Struct('<BBII')
+    kind: int = 0  # enum walk_record; what was not recorded
+    why: int = 0  # enum shed_why
+    seq: int = 0  # the last one's (a frame's seq); 0: not known
+    count: int = 0  # of that kind since boot (pictures, not their parts)
+
+    def _fixed_values(self) -> list:
+        v: list = []
+        v.append(self.kind)
+        v.append(self.why)
+        v.append(self.seq)
+        v.append(self.count)
+        return v
+
+    @classmethod
+    def _from_fixed(cls, v: tuple, **extra):
+        kw: dict = {}
+        kw['kind'] = v[0]
+        kw['why'] = v[1]
+        kw['seq'] = v[2]
+        kw['count'] = v[3]
+        kw.update(extra)
+        return cls(**kw)
+
+    def pack(self) -> bytes:
+        try:
+            return self._FMT.pack(*self._fixed_values())
+        except struct.error as e:
+            raise PayloadError(f'{type(self).__name__}: {e}') from None
+
+    @classmethod
+    def unpack(cls, data: bytes):
+        if len(data) != cls._FMT.size:
+            raise PayloadError(f'{cls.__name__}: length {len(data)} != {cls._FMT.size}')
+        return cls._from_fixed(cls._FMT.unpack(bytes(data)))
+
+
+@dataclass
+class RecPicture:
+    SIZE: ClassVar[int] = 20
+    _FMT: ClassVar[struct.Struct] = struct.Struct('<IIIHHBBH')
+    seq: int = 0  # the frame it is of (FRAME)
+    offset: int = 0  # B
+    bytes: int = 0  # B; the whole picture's
+    width: int = 0  # px
+    height: int = 0  # px
+    format: int = 0  # enum camera_format
+    flags: int = 0  # flags picture_flags
+    was_len: int = 0  # B; DIGEST: the record's payload before (more than it held when the recording ends within it); 0 from the mind
+
+    def _fixed_values(self) -> list:
+        v: list = []
+        v.append(self.seq)
+        v.append(self.offset)
+        v.append(self.bytes)
+        v.append(self.width)
+        v.append(self.height)
+        v.append(self.format)
+        v.append(self.flags)
+        v.append(self.was_len)
+        return v
+
+    @classmethod
+    def _from_fixed(cls, v: tuple, **extra):
+        kw: dict = {}
+        kw['seq'] = v[0]
+        kw['offset'] = v[1]
+        kw['bytes'] = v[2]
+        kw['width'] = v[3]
+        kw['height'] = v[4]
+        kw['format'] = v[5]
+        kw['flags'] = v[6]
+        kw['was_len'] = v[7]
+        kw.update(extra)
+        return cls(**kw)
+
+    def pack(self) -> bytes:
+        try:
+            return self._FMT.pack(*self._fixed_values())
+        except struct.error as e:
+            raise PayloadError(f'{type(self).__name__}: {e}') from None
+
+    @classmethod
+    def unpack(cls, data: bytes):
+        if len(data) != cls._FMT.size:
+            raise PayloadError(f'{cls.__name__}: length {len(data)} != {cls._FMT.size}')
+        return cls._from_fixed(cls._FMT.unpack(bytes(data)))
+
+
+@dataclass
+class PictureDigest:
+    SIZE: ClassVar[int] = 36
+    _FMT: ClassVar[struct.Struct] = struct.Struct('<IBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB')
+    bytes: int = 0  # B; how many were there
+    sha256: list[int] = field(default_factory=lambda: [0] * 32)  # of them: they are in the picture store under it
+
+    def _fixed_values(self) -> list:
+        v: list = []
+        v.append(self.bytes)
+        if len(self.sha256) != 32:
+            raise PayloadError('sha256: expected 32 elements')
+        v.extend(self.sha256)
+        return v
+
+    @classmethod
+    def _from_fixed(cls, v: tuple, **extra):
+        kw: dict = {}
+        kw['bytes'] = v[0]
+        kw['sha256'] = list(v[1:33])
         kw.update(extra)
         return cls(**kw)
 
@@ -2025,6 +2309,9 @@ class HostLinkStats:
 
 
 RECORDS: dict[int, tuple[type, tuple[str, ...]]] = {
+    WalkRecord.FRAME: (RecFrame, ()),
+    WalkRecord.TIMING: (RecTiming, ()),
+    WalkRecord.SHED: (RecShed, ()),
     WalkRecord.PLAY_BEGIN: (RecPlayBegin, ('trick',)),
     WalkRecord.PLAY_END: (RecPlayEnd, ('trick', 'why',)),
     WalkRecord.PLAY_STOP: (RecPlayStop, ('trick', 'why',)),
@@ -4312,7 +4599,7 @@ HOST_FLASH_BAUD = 115200
 HOST_UPDATE_MAX_IMAGE = 4194304
 HOST_UPDATE_CHUNK_MAX = 200
 HOST_UPDATE_MARKER = 'KILO-MIND-KERNEL-1'
-HOST_WALK_FORMAT = 8
+HOST_WALK_FORMAT = 9
 HOST_WALK_TEXT_MAX = 120
 HOST_SAVE_WAIT_MS = 2000
 HOST_WALK_CHUNK_MAX = 200
@@ -4322,9 +4609,19 @@ HOST_WALK_PREROLL_MS = 2000
 HOST_WALK_POSTROLL_MS = 2000
 HOST_RECORD_BLOCK_BYTES = 16384
 HOST_RECORD_BLOCK_MAGIC = 826427979
-HOST_RECORD_WRITE_CHUNK = 4096
+HOST_RECORD_WRITE_CHUNK = 16384
 HOST_RECORD_SLOW_WRITE_MS = 100
+HOST_RECORD_CARD_RESERVE_MB = 64
+HOST_RECORD_CARD_MAX_MB = 16384
 HOST_RECORD_CARD_CAP_MB = 64
+HOST_RECORD_LONG_KIND = 64
+HOST_RECORD_PICTURE_PART = 8000
+HOST_RECORD_SHED_RAW_KB = 4096
+HOST_RECORD_SHED_REDUCED_KB = 8192
+HOST_RECORD_SHED_RAW_PCT = 75
+HOST_RECORD_SHED_REDUCED_PCT = 90
+HOST_CAMERA_RAW_EVERY_S = 5
+HOST_PICTURE_BIN = 8
 HOST_TRICK_PACE_PCT = 50
 
 

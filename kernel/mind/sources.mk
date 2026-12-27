@@ -85,6 +85,8 @@ MIND_SRCS += \
 	mind/power/sleep.cpp \
 	mind/request/request.cpp \
 	mind/camera/camera.cpp \
+	mind/camera/stages.cpp \
+	mind/camera/vision.cpp \
 	mind/camera/frames.cpp \
 	mind/state/posture.cpp \
 	mind/state/pose.cpp \

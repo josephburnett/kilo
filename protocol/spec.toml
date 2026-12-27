@@ -1953,6 +1953,9 @@ servo_tau_ms = ["...and then closes 63 % of the gap in this time", "ms", "fitted
 # blocks, the run index and the log go to the card from the card's own core,
 # moving or not, host.record_write_chunk at most a card call; REC_SAVE saves
 # at once. A write slower than host.record_slow_write_ms is a warning.
+# The camera's pictures are in the same stream (REDUCED, RAW: walk_record_long_header, a picture in parts of
+# host.record_picture_part). They alone give way when there is no room (host.record_shed_*), counted in SHED;
+# the repository's copy has their digests (picture_digest) in place of their bytes.
 # A run being recorded is not fetchable (RECORDING), and while one is
 # recorded a download goes at one chunk a pass.
 #
@@ -2002,7 +2005,7 @@ flash_baud = 115200            # optiboot's UART rate (the link's is link.baud)
 update_max_image = 4194304     # B: the largest mind kernel UPDATE_BEGIN.image_size may give (the Circle kernel's buffer, 4 MB)
 update_chunk_max = 200         # UPDATE_DATA data bytes per frame (as FLASH_DATA)
 update_marker = "KILO-MIND-KERNEL-1"  # must be in an image UPDATE_COMMIT installs unless FORCE: the mind kernel embeds it (kernel/src/kernel.cpp), no other file does
-walk_format = 8                # WALK_DATA's bytes: flight-recorder blocks (record_block_header + records); 3: the typed records (walk_record PLAY_BEGIN..) beside the text ones; 4: REQUEST; 5: the battery's (BATTERY); 6: the posture's and the activity's (POSTURE in place of STATE, ACTIVITY); 7: the wish (WANT), a key's REPLACED, a stop's REPLACED; 8: the camera's (CAMERA); bump on any change
+walk_format = 9                # WALK_DATA's bytes: flight-recorder blocks (record_block_header + records); 3: the typed records (walk_record PLAY_BEGIN..) beside the text ones; 4: REQUEST; 5: the battery's (BATTERY); 6: the posture's and the activity's (POSTURE in place of STATE, ACTIVITY); 7: the wish (WANT), a key's REPLACED, a stop's REPLACED; 8: the camera's (CAMERA); 9: the camera's frames and pictures, the stages' timing, what was shed (FRAME .. RAW, long records); bump on any change
 walk_text_max = 120            # WALK_INFO text bytes
 save_wait_ms = 2000            # CAL SAVE and PARAM_SET persist: the wait for the body's EEPROM_SAVED before the answer (CAL_STATUS saved 0, "save not confirmed" after it)
 walk_chunk_max = 200           # WALK_DATA data bytes per frame
@@ -2012,9 +2015,19 @@ walk_preroll_ms = 2000         # a recording starts with this much of the link's
 walk_postroll_ms = 2000        # ... and runs on this long after the walk ended
 record_block_bytes = 16384     # B: one flight-recorder block, its header included
 record_block_magic = 826427979 # record_block_header.magic: 0x3152464B, "KFR1" little-endian
-record_write_chunk = 4096      # B: the most the card saver writes in one pass of the main loop
+record_write_chunk = 16384     # B: the most the card saver writes in one card call (a block: the bigger the call, the more a second the card takes)
 record_slow_write_ms = 100     # a card write (or sync, close) slower than this: a warning, and saving backs off
-record_card_cap_mb = 64        # MB of recordings the card keeps (the oldest blocks' files go first)
+record_card_reserve_mb = 64    # MB of the card's partition the recordings leave free (the kernels, the body images, the logs); the rest is theirs, the oldest blocks' files go first
+record_card_max_mb = 16384     # MB of recordings kept at most, however large the partition (the saver's table: 1024 files of 16 MB)
+record_card_cap_mb = 64        # MB of recordings kept on a card whose size is not known
+record_long_kind = 64          # walk_record kinds from this one up have the long header (walk_record_long_header): a payload over 255 B
+record_picture_part = 8000     # B of a picture in one record at most (a multiple of 5: whole groups of GBRG10P); a larger picture is several records, two to a block
+record_shed_raw_kb = 4096      # KB of RAM waiting for the card (at most 1/4 of the ring) from which RAW pictures are not recorded ...
+record_shed_reduced_kb = 8192  # ... and REDUCED ones (at most 1/2 of it), so that the body's records always have room and a power-off loses little of them
+record_shed_raw_pct = 75       # of the card's room taken by boots nobody has fetched: from here no RAW ...
+record_shed_reduced_pct = 90   # ... and from here no REDUCED, so pictures never push out the body's records
+camera_raw_every_s = 5         # s: the RAW stream's filter: one whole raw picture in this long
+picture_bin = 8                # px: a REDUCED pixel is the mean of a square of this many raw ones a side (even: whole Bayer groups); 640x480 gives 80x60
 trick_pace_pct = 50            # the original firmware's tricks (kernel/mind/engine/skill.h) play at this % of its speed: 100 = its transform() pace, 50 = every move and pause twice as long (its own pace is too fast for him)
 
 [enums.host_result_code]       # RESULT.code
@@ -2155,6 +2168,29 @@ POSTURE = 21                   # now_posture: the posture as the mind holds it c
 ACTIVITY = 22                  # now_activity: who has the body changed (a trick, a walk, a posture move, the get-up, ...)
 WANT = 23                      # now_want: the wish (what a key or the laptop asked him to end up doing) changed: asked, a step on its way, started, refused, replaced, cleared
 CAMERA = 24                    # now_camera: the camera's state changed (found or not, its format, capturing, failed); no image data, nothing per frame
+FRAME = 25                     # rec_frame: a frame the camera sent: its seq and when; a gap in seq is a frame the worker did not get to
+TIMING = 26                    # rec_timing: one run of a stage (enum stage), or why it did not run
+SHED = 27                      # rec_shed: records of a kind not recorded for want of room
+# Kinds from host.record_long_kind up have the long header (walk_record_long_header).
+REDUCED = 64                   # rec_picture, then its bytes: the grey reduced picture of a frame
+RAW = 65                       # rec_picture, then a part of the frame as the sensor sent it, packed
+
+[enums.stage_result]           # rec_timing.result
+RAN = 0
+OVERRAN = 1                    # it ran, longer than its budget; its next run is skipped
+SKIPPED_LATE = 2               # not run: it could have run into the next input
+SKIPPED_OVER = 3               # not run: the run before went over its budget
+SKIPPED_FULL = 4               # not run: its last outputs are still waiting for the reader
+
+[enums.shed_why]               # rec_shed.why
+RECORDED_AGAIN = 0             # there is room again
+RAM = 1                        # too much waits for the card (host.record_shed_*_kb)
+CARD = 2                       # the card is nearly full of recordings nobody has fetched (host.record_shed_*_pct)
+NOTES = 3                      # the worker's small records came faster than the loop took them
+
+[flags.picture_flags]          # rec_picture.flags
+DIGEST = 0                     # the bytes are not here: a picture_digest in their place (the repository's filter)
+BLOCK = 1                      # with DIGEST: the bytes are all the records of a damaged block, or (block seq 0xFFFFFFFF) what lay between two blocks: either may hold pieces of pictures
 
 [enums.run_kind]               # run_mark.kind
 WALK = 1
@@ -2405,6 +2441,7 @@ NO_FRAMES = 7                  # started, but no whole frame for host.camera_qui
 [enums.camera_format]          # now_camera.format, CAMERA_FRAME.format: what the frame's bytes are
 NONE = 0
 GBRG10P = 1                    # raw Bayer, 10 bits a pixel, rows top to bottom with no padding: even rows G B G B .., odd rows R G R G ..; each 4 pixels are 5 bytes: the high 8 bits of pixels 0..3, then their low 2 bits (pixel 0 in bits 0..1, pixel 3 in bits 6..7), as MIPI RAW10. A frame is width * height * 5 / 4 bytes
+GREY8 = 2                      # brightness, one byte a pixel, rows top to bottom with no padding
 
 [enums.camera_fetch_result]    # CAMERA_FRAME.result
 OK = 0                         # the frame's bytes follow as CAMERA_DATA
@@ -2436,6 +2473,63 @@ fields = [
   { name = "kind", type = "u8", note = "enum walk_record" },
   { name = "len", type = "u8", unit = "B", note = "payload bytes after this header" },
   { name = "t_us", type = "u32", unit = "us", note = "mind time since the walk's t0 (its first MARK: t0_us)" },
+]
+
+[structs.walk_record_long_header]  # 8 B: the same for kinds from host.record_long_kind up
+fields = [
+  { name = "kind", type = "u8", note = "enum walk_record" },
+  { name = "len_lo", type = "u8", unit = "B", note = "payload bytes after this header, low byte" },
+  { name = "t_us", type = "u32", unit = "us", note = "as walk_record_header" },
+  { name = "len_hi", type = "u8", note = "... high byte" },
+  { name = "reserved", type = "u8", note = "0" },
+]
+
+[structs.rec_frame]            # 12 B: FRAME. The sensor's own exposure and gain are not here: its driver does not give them
+record = "FRAME"
+texts = []
+fields = [
+  { name = "seq", type = "u32", note = "1.., counting every frame the sensor sent" },
+  { name = "t_us_lo", type = "u32", unit = "us", note = "the mind's clock when its last pixel had arrived, low half" },
+  { name = "t_us_hi", type = "u32", unit = "us", note = "... high half" },
+]
+
+[structs.rec_timing]           # 14 B: TIMING
+record = "TIMING"
+texts = []
+fields = [
+  { name = "stage", type = "u8", enum = "stage" },
+  { name = "result", type = "u8", enum = "stage_result" },
+  { name = "seq", type = "u32", note = "of its input (a frame's seq)" },
+  { name = "start_us", type = "u32", unit = "us", note = "the mind's clock when it began (or would have), low half" },
+  { name = "took_us", type = "u32", unit = "us", note = "0: it did not run" },
+]
+
+[structs.rec_shed]             # 10 B: SHED, when it begins, once a second while it lasts, and when it is over
+record = "SHED"
+texts = []
+fields = [
+  { name = "kind", type = "u8", enum = "walk_record", note = "what was not recorded" },
+  { name = "why", type = "u8", enum = "shed_why" },
+  { name = "seq", type = "u32", note = "the last one's (a frame's seq); 0: not known" },
+  { name = "count", type = "u32", note = "of that kind since boot (pictures, not their parts)" },
+]
+
+[structs.rec_picture]          # 20 B: REDUCED, RAW: then len - 20 bytes of the picture from `offset` on
+fields = [
+  { name = "seq", type = "u32", note = "the frame it is of (FRAME)" },
+  { name = "offset", type = "u32", unit = "B" },
+  { name = "bytes", type = "u32", unit = "B", note = "the whole picture's" },
+  { name = "width", type = "u16", unit = "px" },
+  { name = "height", type = "u16", unit = "px" },
+  { name = "format", type = "u8", enum = "camera_format" },
+  { name = "flags", type = "u8", flags = "picture_flags" },
+  { name = "was_len", type = "u16", unit = "B", note = "DIGEST: the record's payload before (more than it held when the recording ends within it); 0 from the mind" },
+]
+
+[structs.picture_digest]       # 36 B: in place of a picture record's bytes in the repository (picture_flags DIGEST)
+fields = [
+  { name = "bytes", type = "u32", unit = "B", note = "how many were there" },
+  { name = "sha256", type = "u8", count = 32, note = "of them: they are in the picture store under it" },
 ]
 
 [structs.walk_plan]            # 17 B: PLAN, what the planner made of one tick (the POSE frame carries the rest)
@@ -3434,6 +3528,9 @@ fields = [
 #             `msg` and, for one value of it, `field` say where
 #   hz        how often: records a second as a rule (the rate at rest); 0: when it changes or is asked for
 #   card, network, repository    the filter to each sink (enum sink_filter); ALL when not said
+#   every     the filter EVERY's period
+#   bytes     one record's (all the parts of a picture's), when no struct says it
+#   slot      the C++ type a stage's input or output lies in memory as
 #   gives_way when there is no room: 1 goes first, then 2; not said: never dropped
 #   mind, laptop   the code that reads it (paths under kernel/ and mind/kilo/); neither: a defect, and `gap`
 #             says so. Printing it for a person is not reading it.
@@ -3451,6 +3548,8 @@ TIMING = 5
 ALL = 0                        # every record
 NONE = 1                       # nothing
 COUNT = 2                      # how many there were (record_block_header.skipped)
+EVERY = 3                      # one in the period `every` names (a number of [host])
+DIGEST = 4                     # a picture's size and SHA-256 in place of its bytes (picture_digest)
 
 [stream_sources]
 gyro = "the gyro in the IMU (MPU-6050), on the board"
@@ -3464,7 +3563,8 @@ camera = "the ribbon camera in his head"
 
 # The stages: each turns streams into one stream. `code` is where it is today. One with `fn` runs in the
 # mechanism (kernel/mind/stream/): the generated call, its budget, its timing recorded; the others do the same
-# work inside older code, without a budget or timing of their own.
+# work inside older code, without a budget or timing of their own. `lossless`: it only packs a reading, so
+# what it makes is still one.
 [stages]
 imu_fusion = { code = "body/src/hal/mpu6050.cpp", doc = "the IMU's own processor: gyro and accelerometer into an attitude" }
 pack_filter = { code = "body/src/core/battery.h", doc = "the pack's samples scaled for the board's supply and smoothed over 1.55 s" }
@@ -3477,6 +3577,8 @@ state_estimate = { code = "kernel/mind/state/posture.cpp", doc = "what he is: st
 activity_now = { code = "kernel/mind/state/activity.cpp", doc = "who has the body" }
 battery_now = { code = "kernel/mind/power/battery.cpp", doc = "the pack at rest, its level, tired" }
 camera_now = { code = "kernel/mind/camera/camera.cpp", doc = "whether the camera sends pictures, or why not" }
+reduce = { code = "kernel/mind/camera/stages.cpp", doc = "each square of raw pixels to one grey one, its mean", fn = "camera::reduce", id = 0, budget_us = 12000 }
+raw_pack = { code = "kernel/mind/camera/stages.cpp", doc = "a whole frame's 10-bit pixels packed, four in five bytes", fn = "camera::pack_raw", id = 1, budget_us = 20000, lossless = true }
 
 [streams]
 # --- the board's TELEMETRY, a value at a time (50 a second while a stream of poses plays)
@@ -3560,4 +3662,9 @@ BATTERY = { kind = "belief", from = "battery_now", of = ["BATTERY_MV", "BOARD_MO
 POSTURE = { kind = "belief", from = "state_estimate", of = ["PITCH", "ROLL", "RATE_PITCH", "RATE_ROLL", "RATE_YAW", "BOARD_MODE", "SET_POSTURE"], rec = "POSTURE", hz = 0, mind = ["mind/state/posture.cpp", "mind/request/request.cpp"], laptop = ["logs/watch.py", "intent/replay.py"], gap = "holds a copy of PITCH and ROLL" }
 ACTIVITY = { kind = "belief", from = "activity_now", of = ["BOARD_MODE", "REQUEST"], rec = "ACTIVITY", hz = 0, mind = ["mind/state/activity.cpp", "mind/mind.cpp"], gap = "nothing on the laptop reads it but a test" }
 WANT = { kind = "belief", from = "mind", rec = "WANT", hz = 0, mind = ["mind/state/want.cpp", "mind/remote/remote.cpp"], gap = "nothing on the laptop reads it but a test; a key's outcome is in KEY as well" }
-CAMERA = { kind = "belief", from = "camera_now", of = ["camera"], rec = "CAMERA", hz = 0, mind = ["mind/mind.cpp"], gap = "nothing on the laptop reads it but a test" }
+CAMERA = { kind = "belief", from = "camera_now", of = ["FRAME"], rec = "CAMERA", hz = 0, mind = ["mind/mind.cpp"], gap = "nothing on the laptop reads it but a test" }
+FRAME = { kind = "reading", from = "camera", rec = "FRAME", hz = 15, slot = "camera::Frame", mind = ["mind/camera/vision.cpp"], laptop = ["logs/events.py", "logs/pictures.py"], gap = "the sensor's own exposure and gain are not in it" }
+REDUCED = { kind = "belief", from = "reduce", of = ["FRAME"], rec = "REDUCED", hz = 15, bytes = 4828, slot = "camera::Reduced", repository = "DIGEST", gives_way = 2, laptop = ["logs/events.py", "logs/pictures.py"] }
+RAW = { kind = "reading", from = "raw_pack", of = ["FRAME"], rec = "RAW", hz = 0.2, bytes = 385344, slot = "camera::Packed", card = "EVERY", network = "EVERY", repository = "DIGEST", every = "camera_raw_every_s", gives_way = 1, laptop = ["logs/events.py", "logs/pictures.py"] }
+TIMING = { kind = "timing", from = "mind", rec = "TIMING", hz = 15, laptop = ["logs/events.py", "logs/pictures.py"] }
+SHED = { kind = "timing", from = "mind", rec = "SHED", hz = 0, laptop = ["logs/events.py", "logs/pictures.py"] }

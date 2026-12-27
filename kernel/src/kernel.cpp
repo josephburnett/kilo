@@ -156,6 +156,7 @@ CKernel::CKernel (void)
 	m_pBench (0),
 	m_pPower (0),
 	m_pCamera (0),
+	m_pVision (0),
 #if KILO_SOUND
 	m_pSound (0),
 #endif
@@ -167,7 +168,7 @@ CKernel::CKernel (void)
 	m_pKeeper (0),
 	m_pUpdater (0),
 	m_pCardHand (0),
-	m_pCardCore (0),
+	m_pCores (0),
 	m_bGoAhead (FALSE),
 	m_bWasFlashing (FALSE),
 	m_bPoweroffLogged (FALSE),
@@ -272,6 +273,9 @@ boolean CKernel::Initialize (void)
 	m_pCamera = new CKiloCamera (&m_Interrupt, &m_Clock, m_pLog);
 	m_pCamera->Start ();
 	m_pMind->attach_camera (*m_pCamera);
+	// What looks at its frames, on core 2 (cores.h, started last below).
+	m_pVision = new camera::Vision (m_Clock, *m_pCamera, m_pMind->kilo ().body);
+	m_pMind->attach_vision (*m_pVision, true);
 
 	kilo::Serial *pSerial = OpenSerial ();
 	if (pSerial == 0)
@@ -316,12 +320,12 @@ boolean CKernel::Initialize (void)
 	m_pMind->host ().attach_updater (*m_pUpdater);
 
 	// The flight recorder (mind/record/recorder.h): from here on every link
-	// frame, log line, walk and trick, in 64 MB of RAM (hours: the oldest
+	// frame, log line, walk and trick, in RAM (record::kStoreBytes: the oldest
 	// 16 KB blocks go first), for `kilo runs --host` and `kilo record fetch
 	// --host`. Its saver writes it to the card's kilorec/ once a second,
 	// moving or not, always (nothing on the card switches it: the card is
-	// disposable): a save's card calls run on core 1 (cardcore.h, started last
-	// below), handed over 4 KB at a time; the loop only reads the card
+	// disposable): a save's card calls run on core 1 (cores.h, started last
+	// below), handed over a block at a time; the loop only reads the card
 	// itself (the scan, a laptop's fetch) in quiet passes.
 	m_pMind->attach_recorder (new u8[record::kStoreBytes], record::kStoreBytes);
 	{	// the build line's facts as data (rec_boot), the stream's first typed record
@@ -340,7 +344,7 @@ boolean CKernel::Initialize (void)
 	m_pCardHand = new record::CardHand;
 	m_pMind->attach_saver (*new record::Saver (m_Clock, *m_pLog, m_pMind->recorder (), m_pMind->log (),
 						   *pRecordCard, *m_pCardHand));
-	m_pCardCore = new CCardCore (CMemorySystem::Get (), m_pCardHand, pRecordCard);
+	m_pCores = new CKiloCores (CMemorySystem::Get (), m_pCardHand, pRecordCard, m_pVision);
 
 	// The clock reads nearly the same at every boot, so the core's
 	// clock-based seed would repeat (seq, type) pairs inside the body's
@@ -360,12 +364,22 @@ boolean CKernel::Initialize (void)
 	// first.
 	m_pNetTask = new CKiloNet (&m_Net, &m_USBHCI, &m_bGoAhead, m_pLog, m_pListener, (u32) KILO_BUILD);
 
-	// The card saver's core, truly last (Circle starts the other cores after
-	// everything else is set up). If core 1 does not start, the hand-over is
-	// closed: nothing is saved, and the saver's BEHIND says so in the log.
-	if (m_pCardCore->Start ())
+	// The other cores, truly last (Circle starts them after everything else
+	// is set up). If core 1 does not start, the hand-over is closed: nothing
+	// is saved, and the saver's BEHIND says so in the log. If core 2 does
+	// not, nothing looks at the camera's frames: the loop never does it itself.
+	m_pCores->Start ();
+	if (m_pCores->VisionRuns ())
 	{
-		logf (*m_pLog, LogLevel::Info, "card: core 1 runs the saver's card calls (cores 2 and 3 halted)");
+		logf (*m_pLog, LogLevel::Info, "camera: core 2 looks at its frames (core 3 halted)");
+	}
+	else
+	{
+		logf (*m_pLog, LogLevel::Error, "camera: core 2 did not start: no picture is looked at or recorded");
+	}
+	if (m_pCores->CardRuns ())
+	{
+		logf (*m_pLog, LogLevel::Info, "card: core 1 runs the saver's card calls");
 	}
 	else
 	{
@@ -487,10 +501,10 @@ TShutdownMode CKernel::Run (void)
 				// No restart in the middle of a card call on core 1: no more
 				// are handed over, and one under way ends first (a call takes
 				// 100 ms at the most seen; 2 s is a card that hangs).
-				if (!m_pCardCore->Quiesce (2000000))
+				if (!m_pCores->Quiesce (2000000))
 				{
-					logf (*m_pLog, LogLevel::Warn, "rebooting with a card call of the saver's still "
-					      "under way after 2 s");
+					logf (*m_pLog, LogLevel::Warn, "rebooting with a card call of the saver's or a "
+					      "picture still under way after 2 s");
 				}
 				m_pCamera->Stop ();	// nothing writes to memory across the restart
 				logf (*m_pLog, LogLevel::Warn, "rebooting (%s)",

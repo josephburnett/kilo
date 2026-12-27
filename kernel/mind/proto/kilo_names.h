@@ -414,6 +414,34 @@ static inline const char *kilo_walk_record_name(unsigned v)
     case KILO_WALK_RECORD_ACTIVITY: return "ACTIVITY";
     case KILO_WALK_RECORD_WANT: return "WANT";
     case KILO_WALK_RECORD_CAMERA: return "CAMERA";
+    case KILO_WALK_RECORD_FRAME: return "FRAME";
+    case KILO_WALK_RECORD_TIMING: return "TIMING";
+    case KILO_WALK_RECORD_SHED: return "SHED";
+    case KILO_WALK_RECORD_REDUCED: return "REDUCED";
+    case KILO_WALK_RECORD_RAW: return "RAW";
+    default: return "?";
+    }
+}
+
+static inline const char *kilo_stage_result_name(unsigned v)
+{
+    switch (v) {
+    case KILO_STAGE_RESULT_RAN: return "RAN";
+    case KILO_STAGE_RESULT_OVERRAN: return "OVERRAN";
+    case KILO_STAGE_RESULT_SKIPPED_LATE: return "SKIPPED_LATE";
+    case KILO_STAGE_RESULT_SKIPPED_OVER: return "SKIPPED_OVER";
+    case KILO_STAGE_RESULT_SKIPPED_FULL: return "SKIPPED_FULL";
+    default: return "?";
+    }
+}
+
+static inline const char *kilo_shed_why_name(unsigned v)
+{
+    switch (v) {
+    case KILO_SHED_WHY_RECORDED_AGAIN: return "RECORDED_AGAIN";
+    case KILO_SHED_WHY_RAM: return "RAM";
+    case KILO_SHED_WHY_CARD: return "CARD";
+    case KILO_SHED_WHY_NOTES: return "NOTES";
     default: return "?";
     }
 }
@@ -779,6 +807,7 @@ static inline const char *kilo_camera_format_name(unsigned v)
     switch (v) {
     case KILO_CAMERA_FORMAT_NONE: return "NONE";
     case KILO_CAMERA_FORMAT_GBRG10P: return "GBRG10P";
+    case KILO_CAMERA_FORMAT_GREY8: return "GREY8";
     default: return "?";
     }
 }
@@ -812,6 +841,17 @@ static inline const char *kilo_sink_filter_name(unsigned v)
     case KILO_SINK_FILTER_ALL: return "ALL";
     case KILO_SINK_FILTER_NONE: return "NONE";
     case KILO_SINK_FILTER_COUNT: return "COUNT";
+    case KILO_SINK_FILTER_EVERY: return "EVERY";
+    case KILO_SINK_FILTER_DIGEST: return "DIGEST";
+    default: return "?";
+    }
+}
+
+static inline const char *kilo_stage_name(unsigned v)
+{
+    switch (v) {
+    case KILO_STAGE_REDUCE: return "REDUCE";
+    case KILO_STAGE_RAW_PACK: return "RAW_PACK";
     default: return "?";
     }
 }

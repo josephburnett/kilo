@@ -57,6 +57,8 @@ STAGES: dict[str, Stage] = {s.name: s for s in (
     Stage('activity_now', 'kernel/mind/state/activity.cpp', 'who has the body', 0),
     Stage('battery_now', 'kernel/mind/power/battery.cpp', 'the pack at rest, its level, tired', 0),
     Stage('camera_now', 'kernel/mind/camera/camera.cpp', 'whether the camera sends pictures, or why not', 0),
+    Stage('reduce', 'kernel/mind/camera/stages.cpp', 'each square of raw pixels to one grey one, its mean', 12000),
+    Stage('raw_pack', 'kernel/mind/camera/stages.cpp', "a whole frame's 10-bit pixels packed, four in five bytes", 20000),
 )}
 
 STREAMS: dict[str, Stream] = {s.name: s for s in (
@@ -137,5 +139,10 @@ STREAMS: dict[str, Stream] = {s.name: s for s in (
     Stream('POSTURE', 'belief', 'state_estimate', ('PITCH', 'ROLL', 'RATE_PITCH', 'RATE_ROLL', 'RATE_YAW', 'BOARD_MODE', 'SET_POSTURE'), 'POSTURE', '', '', 0, 22, 'ALL', 'ALL', 'ALL', '', 0, ('mind/state/posture.cpp', 'mind/request/request.cpp'), ('logs/watch.py', 'intent/replay.py'), 'holds a copy of PITCH and ROLL'),
     Stream('ACTIVITY', 'belief', 'activity_now', ('BOARD_MODE', 'REQUEST'), 'ACTIVITY', '', '', 0, 10, 'ALL', 'ALL', 'ALL', '', 0, ('mind/state/activity.cpp', 'mind/mind.cpp'), (), 'nothing on the laptop reads it but a test'),
     Stream('WANT', 'belief', 'mind', (), 'WANT', '', '', 0, 18, 'ALL', 'ALL', 'ALL', '', 0, ('mind/state/want.cpp', 'mind/remote/remote.cpp'), (), "nothing on the laptop reads it but a test; a key's outcome is in KEY as well"),
-    Stream('CAMERA', 'belief', 'camera_now', ('camera',), 'CAMERA', '', '', 0, 16, 'ALL', 'ALL', 'ALL', '', 0, ('mind/mind.cpp',), (), 'nothing on the laptop reads it but a test'),
+    Stream('CAMERA', 'belief', 'camera_now', ('FRAME',), 'CAMERA', '', '', 0, 16, 'ALL', 'ALL', 'ALL', '', 0, ('mind/mind.cpp',), (), 'nothing on the laptop reads it but a test'),
+    Stream('FRAME', 'reading', 'camera', (), 'FRAME', '', '', 15, 18, 'ALL', 'ALL', 'ALL', '', 0, ('mind/camera/vision.cpp',), ('logs/events.py', 'logs/pictures.py'), "the sensor's own exposure and gain are not in it"),
+    Stream('REDUCED', 'belief', 'reduce', ('FRAME',), 'REDUCED', '', '', 15, 4828, 'ALL', 'ALL', 'DIGEST', '', 2, (), ('logs/events.py', 'logs/pictures.py'), ''),
+    Stream('RAW', 'reading', 'raw_pack', ('FRAME',), 'RAW', '', '', 0.2, 385344, 'EVERY', 'EVERY', 'DIGEST', 'camera_raw_every_s', 1, (), ('logs/events.py', 'logs/pictures.py'), ''),
+    Stream('TIMING', 'timing', 'mind', (), 'TIMING', '', '', 15, 20, 'ALL', 'ALL', 'ALL', '', 0, (), ('logs/events.py', 'logs/pictures.py'), ''),
+    Stream('SHED', 'timing', 'mind', (), 'SHED', '', '', 0, 16, 'ALL', 'ALL', 'ALL', '', 0, (), ('logs/events.py', 'logs/pictures.py'), ''),
 )}

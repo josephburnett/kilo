@@ -5,7 +5,7 @@
 // (and why the old 64-line ring lost it), and the card saver on a fake card
 // with a simulated second core for its saves (fake_card.h SimCardCore): saves
 // during walks and tricks with the loop never waiting and the board's
-// look-ahead untouched, 4 KB writes, a slow write, a power cut at any pass, a
+// look-ahead untouched, writes of a block at most, a slow write, a power cut at any pass, a
 // card that falls behind, the card taken by an update, the next boot's scan,
 // the cap, the bench, reading back, deleting.
 #include <cstdio>
@@ -20,6 +20,7 @@
 #include "record/flight.h"
 #include "record/recorder.h"
 #include "record/saver.h"
+#include "tests/blocks.h"
 #include "tests/check.h"
 #include "tests/fake_card.h"
 #include "tests/mind_rig.h"
@@ -29,59 +30,6 @@ using namespace kilo;
 using record::FlightStore;
 
 namespace {
-
-struct Rec {
-  uint8_t kind;
-  uint64_t t_us;
-  std::string payload;
-};
-
-struct Block {
-  kilo_record_block_header_t h;
-  std::vector<Rec> recs;
-};
-
-// Blocks back to back; false if a block is malformed or its CRC is wrong.
-bool parse_blocks(const uint8_t* b, size_t n, std::vector<Block>* out) {
-  size_t at = 0;
-  while (at + KILO_RECORD_BLOCK_HEADER_SIZE <= n) {
-    Block blk;
-    std::memcpy(&blk.h, b + at, sizeof blk.h);
-    const kilo_record_block_header_t& h = blk.h;
-    if (h.magic != record::kBlockMagic || h.used < sizeof h || at + h.used > n) return false;
-    if (h.crc32 != 0) {
-      uint32_t c = crc32(b + at + sizeof h, h.used - (uint32_t)sizeof h);
-      if (c == 0) c = 1;
-      if (c != h.crc32) return false;
-    }
-    uint64_t t0 = ((uint64_t)h.t0_us_hi << 32) | h.t0_us_lo;
-    size_t p = at + sizeof h;
-    while (p + KILO_WALK_RECORD_HEADER_SIZE <= at + h.used) {
-      kilo_walk_record_header_t rh;
-      std::memcpy(&rh, b + p, sizeof rh);
-      p += sizeof rh;
-      if (p + rh.len > at + h.used) return false;
-      blk.recs.push_back({rh.kind, t0 + rh.t_us, std::string((const char*)b + p, rh.len)});
-      p += rh.len;
-    }
-    if (p != at + h.used || blk.recs.size() != h.records) return false;
-    at += h.used;
-    out->push_back(blk);
-  }
-  return at == n;
-}
-
-// Every record in RAM, in order.
-std::vector<Rec> ram_records(const FlightStore& f) {
-  std::vector<Rec> out;
-  if (f.empty()) return out;
-  for (uint32_t s = f.first_seq(); s <= f.last_seq(); s++) {
-    std::vector<Block> bs;
-    CHECK(parse_blocks(f.block(s), f.used(s), &bs) && bs.size() == 1);
-    for (Block& b : bs) out.insert(out.end(), b.recs.begin(), b.recs.end());
-  }
-  return out;
-}
 
 const Rec* mark(const std::vector<Rec>& rs, const char* word, size_t from = 0) {
   size_t n = std::strlen(word);
@@ -1127,7 +1075,7 @@ void test_saver_during_moves() {
       CHECKF(r.saver.behind_max_s() <= 2 && r.core.out_of_order == 0, "unsaved_max_s %u, %u out of order",
              (unsigned)r.saver.behind_max_s(), (unsigned)r.core.out_of_order);
       char line[256];
-      r.mind.metric_line(r.mind.metric_lines() - 1, line, 204);
+      r.mind.metric_line(r.mind.metric_lines() - 2, line, 204);
       CHECKF(std::strncmp(line, "card_calls: core=", 17) == 0, "%s", line);
     }
   };
@@ -1152,7 +1100,7 @@ void test_saver_during_moves() {
          with.lead.least, without.lead.least);
 }
 
-// A card slower than the recorder fills it (every call 400 ms more) through a long walk: the save falls
+// A card slower than the recorder fills it (every call a second more) through a long walk: the save falls
 // behind and catches up once he stands; nothing is lost or written twice (the card's blocks are every seq
 // from the first, once each, byte for byte what RAM holds), and the calls reached the card's core in order.
 // Then a RAM ring so small that blocks are overwritten before the slow card has them: the saver says so,
@@ -1165,7 +1113,7 @@ void test_saver_falls_behind() {
     CardRig r(cfg, card);
     r.start();
     r.run_ms(3000);
-    r.core.extra_us = 400000;
+    r.core.extra_us = 1000000;
     r.body.event(KILO_EVENT_IR_KEY, 0x68);
     r.run_ms(20000);
     double behind_walking = (double)r.body.clock.t / 1e6 - card_newest_s(card, 1);
@@ -1184,7 +1132,7 @@ void test_saver_falls_behind() {
       if (f.has(s) && f.sealed(s) && (f.used(s) != bs[i].h.used || bs[i].h.crc32 != ((const kilo_record_block_header_t*)f.block(s))->crc32))
         differ++;
     }
-    std::printf("  a card 400 ms a call slower: %.1f s behind after 20 s of walking; then %zu blocks on the card, "
+    std::printf("  a card 1 s a call slower: %.1f s behind after 20 s of walking; then %zu blocks on the card, "
                 "seq %u..%u, %u written twice, %u gaps, %u unlike RAM\n",
                 behind_walking, bs.size(), (unsigned)bs.front().h.seq, (unsigned)bs.back().h.seq, (unsigned)dup,
                 (unsigned)gap, (unsigned)differ);
@@ -1194,18 +1142,18 @@ void test_saver_falls_behind() {
     CHECK(r.core.out_of_order == 0 && r.core.served == r.hand.posted());
   }
   {
-    // 64 KB of RAM: four blocks; the card's core 2 s a call
+    // 64 KB of RAM: four blocks; the card's core 12 s a call
     FakeCard card;
     CardRig r(cfg, card, true, 4 * record::kBlockBytes);
     r.start();
     r.run_ms(3000);
-    r.core.extra_us = 2000000;
+    r.core.extra_us = 12000000;
     r.body.event(KILO_EVENT_IR_KEY, 0x68);
     r.run_ms(30000);
     r.body.event(KILO_EVENT_IR_KEY, 0x02);
     for (int k = 0; k < 400 && r.mind.walker().active(); k++) r.run_ms(20);
     r.core.extra_us = 0;
-    r.run_ms(10000);
+    r.run_ms(30000);
     // each file's whole blocks (a block the ring took back while it was being written ends its file cut short:
     // its CRC tells the reader, and nothing after it is in that file)
     std::vector<Block> bs;
@@ -1228,7 +1176,7 @@ void test_saver_falls_behind() {
     }
     uint32_t dup = 0;
     for (size_t i = 1; i < bs.size(); i++) dup += bs[i].h.seq <= bs[i - 1].h.seq;
-    std::printf("  64 KB of RAM, the card 2 s a call: %zu whole blocks on the card in %zu files, %u cut short, %u "
+    std::printf("  64 KB of RAM, the card 12 s a call: %zu whole blocks on the card in %zu files, %u cut short, %u "
                 "written twice\n", bs.size(), names(card, ".krc").size(), (unsigned)cut_short, (unsigned)dup);
     CHECKF(r.ring_has("were overwritten in RAM before they could be saved") && dup == 0 && !bs.empty() &&
                names(card, ".krc").size() >= 2,

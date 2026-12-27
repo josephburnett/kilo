@@ -46,7 +46,7 @@ CIRCLE_LIBDIRS := lib lib/usb lib/input lib/fs lib/sched lib/net addon/fatfs add
 MIND_OBJS := $(patsubst %.c,$(BUILD)/%.o,$(patsubst %.cpp,$(BUILD)/%.o,$(MIND_SRCS)))
 
 OBJS := $(BUILD)/src/main.o $(BUILD)/src/kernel.o $(BUILD)/src/seams.o $(BUILD)/src/bootprobe.o \
-	$(BUILD)/src/net.o $(BUILD)/src/camera.o $(BUILD)/src/plannerbench.o $(BUILD)/src/bootcard.o $(BUILD)/src/cardcore.o $(BUILD)/src/power.o \
+	$(BUILD)/src/net.o $(BUILD)/src/camera.o $(BUILD)/src/plannerbench.o $(BUILD)/src/bootcard.o $(BUILD)/src/cores.o $(BUILD)/src/power.o \
 	$(MIND_OBJS)
 
 # Build options:
@@ -166,7 +166,7 @@ toolchain:
 # rewritten only when its content changes; then every Circle library is
 # built again (Circle's own makefiles do not depend on Config.mk, and a
 # library built with other options would not match the kernel's headers).
-# The options (src/cardcore.h says why):
+# The options (src/cores.h says why):
 #   ARM_ALLOW_MULTI_CORE  core 1 runs the card saver's SD card calls
 #   NO_SDHOST             the SD card through the EMMC controller, whose driver
 #                         polls from the calling core: with SDHOST the data

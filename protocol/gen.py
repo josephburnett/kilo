@@ -5,6 +5,7 @@ Outputs (all committed):
   protocol/gen/kilo_protocol.h    C99/C++ header: ids, enums, packed structs, constants
   protocol/gen/kilo_names.h       C99/C++ header: message and enum value names (the mind's only)
   protocol/gen/kilo_protocol.py   Python dataclasses with pack/unpack, enums, constants
+  protocol/gen/kilo_streams.h     the stages the mind runs: their calls and budgets (the mind's only)
   protocol/gen/kilo_streams.py    the table of streams: sources, stages, filters, byte rates (the laptop's)
   docs/how-it-works.md            the account of streams, between its two marks
   protocol/vectors/frames.json    framed test vectors (cases in vector_cases.py)
@@ -37,6 +38,7 @@ FROZEN = HERE / "frozen_model.toml"
 OUT_H = HERE / "gen" / "kilo_protocol.h"
 OUT_NAMES = HERE / "gen" / "kilo_names.h"
 OUT_PY = HERE / "gen" / "kilo_protocol.py"
+OUT_STREAMS_H = HERE / "gen" / "kilo_streams.h"
 OUT_STREAMS_PY = HERE / "gen" / "kilo_streams.py"
 OUT_DOC = HERE.parent / "docs" / "how-it-works.md"
 DOC_BEGIN, DOC_END = "<!-- the account of streams: protocol/gen.py -->", "<!-- end of the account -->"
@@ -340,6 +342,9 @@ def validate_host(spec: dict) -> None:
     cd = next(m for m in spec["host_messages"] if m["name"] == "CAMERA_DATA")
     if cd["fields"][-1]["max"] != h["camera_chunk_max"] or h["camera_chunk_max"] % 5:
         raise SpecError("host: CAMERA_DATA data max != host.camera_chunk_max, or not whole 5-byte pixel groups")
+    part = 36 + 2 * (struct_size(spec, "walk_record_long_header") + struct_size(spec, "rec_picture") + h["record_picture_part"])
+    if part > h["record_block_bytes"] or h["record_picture_part"] % 5 or h["picture_bin"] % 2:
+        raise SpecError("host: two picture parts go into a block; a part is whole groups of 5 bytes; picture_bin is even")
     if struct_size(spec, "walk_record_header") != 6:
         raise SpecError("host: walk_record_header is kind u8, len u8, t_us u32 (6 B)")
 
@@ -348,7 +353,7 @@ def validate_host(spec: dict) -> None:
 
 STREAM_KEYS = {"kind", "from", "of", "rec", "msg", "field", "hz", "card", "network", "repository", "gives_way",
                "mind", "laptop", "gap", "slot", "every", "bytes"}
-STAGE_KEYS = {"code", "doc", "id", "fn", "budget_us"}
+STAGE_KEYS = {"code", "doc", "id", "fn", "budget_us", "lossless"}
 SINKS = ("card", "network", "repository")
 
 
@@ -389,7 +394,7 @@ def validate_streams(spec: dict) -> None:
             bad = [i for i in r.get("of", []) if i not in rows and i not in sources]
             if not r.get("of") or bad:
                 raise SpecError(f"stream {n}: a derived stream names what it is made of (unknown: {bad})")
-            if r["kind"] == "reading":
+            if r["kind"] == "reading" and not stages[r["from"]].get("lossless"):
                 raise SpecError(f"stream {n}: a stage makes it, so it is not a reading")
         elif r["from"] not in sources or "of" in r:
             raise SpecError(f"stream {n}: from is a source or a stage (which has `of`), not {r['from']!r}")
@@ -398,6 +403,8 @@ def validate_streams(spec: dict) -> None:
                 raise SpecError(f"stream {n}: {k} is one of {list(filters)}")
         if ("every" in r) != ("EVERY" in [r.get(k) for k in SINKS]) or r.get("every", "record_max") not in spec["host"]:
             raise SpecError(f"stream {n}: the filter EVERY names its period, a number of [host]")
+        if "every" in r and abs(r["hz"] * spec["host"][r["every"]] - 1) > 1e-9:
+            raise SpecError(f"stream {n}: hz is one in host.{r['every']}")
         if not r.get("mind") and not r.get("laptop") and not r.get("gap"):
             raise SpecError(f"stream {n}: nothing reads it: say so in `gap`")
         if r["rec"] not in spec["enums"]["walk_record"]:
@@ -424,7 +431,7 @@ def validate_streams(spec: dict) -> None:
 
 def record_struct(spec: dict, kind: str) -> str | None:
     """The struct a record of this kind starts with (None: text, or a body link frame)."""
-    fixed = {"PLAN": "walk_plan", "PLANNER": "walk_planner", "RUN": "run_mark"}
+    fixed = {"PLAN": "walk_plan", "PLANNER": "walk_planner", "RUN": "run_mark", "REDUCED": "rec_picture", "RAW": "rec_picture"}
     return fixed.get(kind) or next((n for n, s in spec["structs"].items() if s.get("record") == kind), None)
 
 
@@ -443,6 +450,36 @@ def stream_bytes(spec: dict, n: str) -> int:
         return head + layout(spec, next(m for m in spec["messages"] if m["name"] == r["msg"]))["min"]
     s = record_struct(spec, r["rec"])
     return head + (struct_size(spec, s) if s is not None else 0)
+
+
+def gen_streams_h(spec: dict) -> str:
+    """kilo_streams.h: a type per stage of the mechanism, its budget and its call with the inputs and the output
+    the table declares, so that a stage given another stream does not compile."""
+    run = {n: s for n, s in spec["stages"].items() if "fn" in s}
+    L = [f"// {HEADER_NOTE}", "//", "// The stages the mechanism runs (kernel/mind/stream/stage.h), from [stages] and [streams].",
+         "#ifndef KILO_STREAMS_H", "#define KILO_STREAMS_H", "#include <stdint.h>", '#include "proto/kilo_protocol.h"']
+    L += sorted({f'#include "{s["code"].removeprefix("kernel/mind/").replace(".cpp", ".h")}"' for s in run.values()})
+    L += ["", "namespace kilo {", "namespace streams {", ""]
+    for n, s in run.items():
+        out, row = next((k, r) for k, r in spec["streams"].items() if r["from"] == n)
+        ins = [(spec["streams"][i]["slot"], i.lower()) for i in row["of"]]
+        args = ", ".join(f"const {t}& {v}" for t, v in ins)
+        L += [f"// {s['doc']}: {', '.join(row['of'])} to {out}", f"struct {camel(n)} {{",
+              f"  static constexpr uint8_t kId = KILO_STAGE_{n.upper()};",
+              f"  static constexpr uint32_t kBudgetUs = {s['budget_us']};",
+              f"  using Out = {row['slot']};",
+              f"  static void run(const state::Body& body, {args}, Out* out) {{ {s['fn']}(body, "
+              f"{', '.join(v for _, v in ins)}, out); }}", "};", ""]
+    ways = sorted((r["gives_way"], r["rec"]) for r in spec["streams"].values() if r.get("gives_way"))
+    L += ["// When there is no room: 1 is dropped first, then 2; 0 never.", "constexpr uint8_t gives_way(uint8_t kind) {",
+          "  return " + " : ".join(f"kind == KILO_WALK_RECORD_{k} ? {g}" for g, k in ways) + " : 0;", "}", ""]
+    L += [f"constexpr uint32_t kStages = {len(run)};",
+          "constexpr uint32_t kBudgetUs[kStages] = {" +
+          ", ".join(str(s["budget_us"]) for s in sorted(run.values(), key=lambda s: s["id"])) + "};", "",
+          "}  // namespace streams", "}  // namespace kilo", "", "#endif", ""]
+    if sorted(s["id"] for s in run.values()) != list(range(len(run))):
+        raise SpecError("stages: ids count from 0")
+    return "\n".join(L)
 
 
 def gen_streams_py(spec: dict) -> str:
@@ -499,7 +536,10 @@ def gen_streams_doc(spec: dict, doc: str) -> str:
         short = lambda ps, cut: ", ".join(p.removeprefix(cut) for p in ps) or "-"
         L.append(f"| {n} | {r['kind']} | {made} | {where} | {r['hz'] or 'on change'} | {sinks} "
                  f"| {short(r.get('mind', []), 'mind/')} | {short(r.get('laptop', []), '')} | {r.get('gap', '')} |")
-    L.append("")
+    rate = {n: r["hz"] * stream_bytes(spec, n) for n, r in spec["streams"].items() if r.get("card", "ALL") in ("ALL", "EVERY")}
+    pictures = sum(v for n, v in rate.items() if spec["streams"][n].get("gives_way"))
+    L += ["", f"The streams with a rate of their own come to {sum(rate.values()) / 1000:.0f} KB a second on the card, "
+              f"{pictures / 1000:.0f} of them pictures (`mind/kilo/streams.py` works it out from the table).", ""]
     a, rest = doc.split(DOC_BEGIN)
     return a + DOC_BEGIN + "\n".join(L) + "\n" + DOC_END + rest.split(DOC_END)[1]
 
@@ -1892,7 +1932,7 @@ def render() -> dict[Path, str]:
     py = gen_py(spec)
     frames, cobs, host = gen_vectors(py)
     doc = gen_streams_doc(spec, OUT_DOC.read_text())
-    return {OUT_STREAMS_PY: gen_streams_py(spec), OUT_DOC: doc, OUT_H: h, OUT_NAMES: gen_names(spec), OUT_PY: py, OUT_FRAMES: frames, OUT_COBS: cobs, OUT_HOST: host}
+    return {OUT_STREAMS_H: gen_streams_h(spec), OUT_STREAMS_PY: gen_streams_py(spec), OUT_DOC: doc, OUT_H: h, OUT_NAMES: gen_names(spec), OUT_PY: py, OUT_FRAMES: frames, OUT_COBS: cobs, OUT_HOST: host}
 
 
 def main(argv: list[str] | None = None) -> int:

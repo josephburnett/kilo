@@ -183,7 +183,7 @@ int main(int argc, char** argv) {
   const char* listen = nullptr;
   const char* reset_fifo = nullptr;
   const char* card = nullptr;
-  unsigned long record_mb = 16;  // the flight recorder's RAM here (the Pi's is record::kStoreBytes, 64 MB)
+  unsigned long record_mb = 16;  // the flight recorder's RAM here (the Pi's is record::kStoreBytes)
   const char* keys_path = KILO_AUTHORIZED_KEYS;
   double duration_s = -1;
   bool verbose = false;
@@ -334,6 +334,8 @@ int main(int argc, char** argv) {
   }
   static PatternCamera pattern(clock, with_camera);
   mind.attach_camera(pattern);
+  static camera::Vision vision(clock, pattern, mind.kilo().body);  // the loop runs it here (camera/vision.h)
+  if (with_camera) mind.attach_vision(vision, false);
   mind.start();
   if (card_flash != nullptr) {
     mind.hold_ready(true);  // not ready until the check is over (as on the Pi)

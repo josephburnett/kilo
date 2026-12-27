@@ -75,6 +75,9 @@ TESTS += test_sound
 TESTS += test_signal
 # The camera (camera/): which buffer does what, the packing, its state, and a frame over the host channel.
 TESTS += test_camera
+# The stages and the worker that runs them (stream/, camera/stages.h, camera/vision.h), their records and what
+# is dropped when there is no room.
+TESTS += test_vision
 # Kilo measures himself (measure/): the script against the Python, its poses' safety, C5 twice in the Mind.
 TESTS += test_measure
 # The state estimate and the intents (intent/): the Python reference's vectors, the tables, B6 and A7 in the Mind.
@@ -234,7 +237,7 @@ ALLOWED += exp log sin cos sincos
 # remote's keys and the saver), the distance guard, the alive layer, the sounds and the Mind use the planner's
 # float types: the double-planner builds (the vector test's twin, the bench) leave them out
 # (their recipes expand these at run time).
-FLOAT_ONLY := mind/remote/% mind/record/% mind/net/host_% mind/power/% mind/mind.o mind/guard/% mind/behaviour/alive.o \
+FLOAT_ONLY := mind/camera/vision.o mind/remote/% mind/record/% mind/net/host_% mind/power/% mind/mind.o mind/guard/% mind/behaviour/alive.o \
               mind/measure/% \
               mind/intent/% \
               mind/sound/%

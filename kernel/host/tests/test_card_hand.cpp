@@ -11,6 +11,7 @@
 #include <vector>
 #include "platform.h"
 #include "record/card_hand.h"
+#include "stream/channel.h"
 #include "tests/check.h"
 
 using namespace kilo;
@@ -28,6 +29,7 @@ struct CountingCard final : RecordCard {
   std::vector<uint32_t> got;  // the number each write's bytes named
   uint32_t torn = 0;          // a write whose bytes do not all name the same number
   bool ready() override { return true; }
+  uint64_t capacity() override { return 0; }
   Result make_dir(const char*) override { return Result::Ok; }
   Result create(const char*) override { return Result::Ok; }
   Result append(const char*) override { return Result::Ok; }
@@ -107,6 +109,52 @@ void test_two_threads() {
   CHECK(wakes.load() == kCalls && hand.posted() == kCalls);
 }
 
+// A stream between two cores (stream/channel.h): every item read is whole, in order and once; an item the writer
+// had no slot for is known to it, and neither side waits.
+void test_channel() {
+  struct Item {
+    uint32_t n[64];
+  };
+  static stream::Channel<Item, 4> ch;
+  std::atomic<bool> stop{false};
+  constexpr uint32_t kItems = 200000;
+  uint32_t published = 0, full = 0, back_wrong = 0;
+  std::thread writer([&] {
+    for (uint32_t i = 1; i <= kItems; i++) {
+      Item* it = ch.claim();
+      if (it == nullptr) {
+        full++;
+        if (full % 64 == 0) std::this_thread::yield();
+        continue;
+      }
+      for (uint32_t& w : it->n) w = i;
+      ch.publish();
+      published++;
+      const Item* before = ch.back(1);  // the writer's own look back, while the reader reads
+      back_wrong += ch.back(0)->n[0] != i || (before != nullptr && before->n[63] >= i);
+    }
+    stop.store(true);
+  });
+  uint32_t got = 0, torn = 0, order = 0, last = 0;
+  for (;;) {
+    bool over = stop.load();
+    const Item* it = ch.front();
+    if (it == nullptr) {
+      if (over) break;
+      continue;
+    }
+    for (uint32_t w : it->n) torn += w != it->n[0];
+    order += it->n[0] <= last;
+    last = it->n[0];
+    ch.pop();
+    got++;
+  }
+  writer.join();
+  std::printf("  a channel: %u items, %u had no slot, %u read, %u torn, %u out of order\n", (unsigned)kItems,
+              (unsigned)full, (unsigned)got, (unsigned)torn, (unsigned)order);
+  CHECK(got == published && published + full == kItems && torn == 0 && order == 0 && back_wrong == 0 && got > 0);
+}
+
 // One call under way when the hand-over is closed: it ends, its result is there to take.
 void test_close_with_a_call_under_way() {
   CardHand hand;
@@ -130,6 +178,7 @@ void test_close_with_a_call_under_way() {
 
 int main() {
   test_two_threads();
+  test_channel();
   test_close_with_a_call_under_way();
   return report("card_hand");
 }

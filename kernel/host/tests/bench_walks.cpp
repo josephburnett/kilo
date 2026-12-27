@@ -12,6 +12,7 @@
 #include <vector>
 #include "net/host_server.h"
 #include "record/recorder.h"
+#include "state/kilo.h"
 #include "tests/check.h"
 #include "tests/fake_net.h"
 #include "tests/fakes.h"
@@ -86,6 +87,35 @@ int main() {
               "20 minutes of walking: %.1f MB\n",
               (unsigned)(ticks / (f.next_seq() ? f.next_seq() : 1)), tick.mean(), tick.max,
               (double)f.used_bytes() / 1048576.0);
+  // the stages of sight on one frame, and a picture's part into the recorder
+  {
+    std::vector<uint16_t> px((size_t)camera::kWidth * camera::kHeight, 500);
+    camera::Frame fr;
+    fr.pixels = px.data();
+    fr.stride = fr.width = camera::kWidth;
+    fr.height = camera::kHeight;
+    static camera::Reduced small;
+    static camera::Packed raw;
+    static const state::Body body(power::MoveTable{nullptr, 0, 7400});
+    kilo_rec_picture_t h = {};
+    Stat reduce, pack, part;
+    for (int k = 0; k < 500; k++) {
+      px[(size_t)k] = (uint16_t)k;
+      double a = now_us();
+      camera::reduce(body, fr, &small);
+      double b = now_us();
+      camera::pack_raw(body, fr, &raw);
+      double c = now_us();
+      rec.picture(KILO_WALK_RECORD_RAW, h, raw.data, KILO_HOST_RECORD_PICTURE_PART);
+      reduce.add(b - a);
+      pack.add(c - b);
+      part.add(now_us() - c);
+    }
+    std::printf("sight: a reduced picture %.0f us mean, %.0f us max (budget %u); a raw one packed %.0f us mean, %.0f us "
+                "max (budget %u); a part of one into the recorder %.1f us mean, %.0f us max\n",
+                reduce.mean(), reduce.max, (unsigned)streams::kBudgetUs[KILO_STAGE_REDUCE], pack.mean(), pack.max,
+                (unsigned)streams::kBudgetUs[KILO_STAGE_RAW_PACK], part.mean(), part.max);
+  }
   r.clock.t = 1000000 + (uint64_t)ticks * 20000;
   r.server.attach_recorder(rec);
   FakeConn& c = connect_client(r.listener, 0, [&r] { r.pass(); });

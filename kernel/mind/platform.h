@@ -129,6 +129,8 @@ class RecordCard {
 
   // The card is there and mounted (it mounts it the first time).
   virtual bool ready() = 0;
+  // The size of the partition it writes to, in bytes, once ready; 0: not known.
+  virtual uint64_t capacity() = 0;
   // Ok if it exists already.
   virtual Result make_dir(const char* path) = 0;
   // Open for writing, created or emptied.

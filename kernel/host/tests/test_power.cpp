@@ -857,7 +857,7 @@ void test_metric_lines() {
   r.run_ms(120000);
   r.key(kB6);
   uint32_t n = r.mind.metric_lines();
-  CHECK(n == 11 + power::Sleep::kMetricLines + 4);  // then the sound line (test_sound), state and intents (test_intent), the card calls (test_record)
+  CHECK(n == 11 + power::Sleep::kMetricLines + 5);  // then the sound line (test_sound), state and intents (test_intent), the card calls (test_record), the stages (test_vision)
   std::vector<std::string> got;
   for (uint32_t i = 0; i < n; i++) {
     char line[256];

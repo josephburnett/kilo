@@ -348,6 +348,26 @@ enum kilo_walk_record {
     KILO_WALK_RECORD_ACTIVITY = 22,
     KILO_WALK_RECORD_WANT = 23,
     KILO_WALK_RECORD_CAMERA = 24,
+    KILO_WALK_RECORD_FRAME = 25,
+    KILO_WALK_RECORD_TIMING = 26,
+    KILO_WALK_RECORD_SHED = 27,
+    KILO_WALK_RECORD_REDUCED = 64,
+    KILO_WALK_RECORD_RAW = 65,
+};
+
+enum kilo_stage_result {
+    KILO_STAGE_RESULT_RAN = 0,
+    KILO_STAGE_RESULT_OVERRAN = 1,
+    KILO_STAGE_RESULT_SKIPPED_LATE = 2,
+    KILO_STAGE_RESULT_SKIPPED_OVER = 3,
+    KILO_STAGE_RESULT_SKIPPED_FULL = 4,
+};
+
+enum kilo_shed_why {
+    KILO_SHED_WHY_RECORDED_AGAIN = 0,
+    KILO_SHED_WHY_RAM = 1,
+    KILO_SHED_WHY_CARD = 2,
+    KILO_SHED_WHY_NOTES = 3,
 };
 
 enum kilo_run_kind {
@@ -597,6 +617,7 @@ enum kilo_camera_error {
 enum kilo_camera_format {
     KILO_CAMERA_FORMAT_NONE = 0,
     KILO_CAMERA_FORMAT_GBRG10P = 1,
+    KILO_CAMERA_FORMAT_GREY8 = 2,
 };
 
 enum kilo_camera_fetch_result {
@@ -618,6 +639,13 @@ enum kilo_sink_filter {
     KILO_SINK_FILTER_ALL = 0,
     KILO_SINK_FILTER_NONE = 1,
     KILO_SINK_FILTER_COUNT = 2,
+    KILO_SINK_FILTER_EVERY = 3,
+    KILO_SINK_FILTER_DIGEST = 4,
+};
+
+enum kilo_stage {
+    KILO_STAGE_REDUCE = 0,
+    KILO_STAGE_RAW_PACK = 1,
 };
 
 /* ---- Bit flags (masks) ---- */
@@ -687,6 +715,9 @@ enum kilo_sink_filter {
 #define KILO_WALK_FLAGS_TRICK (1u << 4)
 #define KILO_WALK_FLAGS_SAVED (1u << 5)
 #define KILO_WALK_FLAGS_EARLIER_BOOT (1u << 6)
+
+#define KILO_PICTURE_FLAGS_DIGEST (1u << 0)
+#define KILO_PICTURE_FLAGS_BLOCK (1u << 1)
 
 #define KILO_ACTIVITY_FLAGS_FLASH (1u << 0)
 #define KILO_ACTIVITY_FLAGS_UPDATE (1u << 1)
@@ -769,6 +800,90 @@ KILO_STATIC_ASSERT(sizeof(kilo_walk_record_header_t) == 6, kilo_sa_walk_record_h
 KILO_STATIC_ASSERT(offsetof(kilo_walk_record_header_t, kind) == 0, kilo_sa_walk_record_header_kind);
 KILO_STATIC_ASSERT(offsetof(kilo_walk_record_header_t, len) == 1, kilo_sa_walk_record_header_len);
 KILO_STATIC_ASSERT(offsetof(kilo_walk_record_header_t, t_us) == 2, kilo_sa_walk_record_header_t_us);
+
+typedef struct KILO_PACKED kilo_walk_record_long_header_s {
+    uint8_t kind; /* enum walk_record */
+    uint8_t len_lo; /* B; payload bytes after this header, low byte */
+    uint32_t t_us; /* us; as walk_record_header */
+    uint8_t len_hi; /* ... high byte */
+    uint8_t reserved; /* 0 */
+} kilo_walk_record_long_header_t;
+#define KILO_WALK_RECORD_LONG_HEADER_SIZE 8u
+KILO_STATIC_ASSERT(sizeof(kilo_walk_record_long_header_t) == 8, kilo_sa_walk_record_long_header_size);
+KILO_STATIC_ASSERT(offsetof(kilo_walk_record_long_header_t, kind) == 0, kilo_sa_walk_record_long_header_kind);
+KILO_STATIC_ASSERT(offsetof(kilo_walk_record_long_header_t, len_lo) == 1, kilo_sa_walk_record_long_header_len_lo);
+KILO_STATIC_ASSERT(offsetof(kilo_walk_record_long_header_t, t_us) == 2, kilo_sa_walk_record_long_header_t_us);
+KILO_STATIC_ASSERT(offsetof(kilo_walk_record_long_header_t, len_hi) == 6, kilo_sa_walk_record_long_header_len_hi);
+KILO_STATIC_ASSERT(offsetof(kilo_walk_record_long_header_t, reserved) == 7, kilo_sa_walk_record_long_header_reserved);
+
+typedef struct KILO_PACKED kilo_rec_frame_s {
+    uint32_t seq; /* 1.., counting every frame the sensor sent */
+    uint32_t t_us_lo; /* us; the mind's clock when its last pixel had arrived, low half */
+    uint32_t t_us_hi; /* us; ... high half */
+} kilo_rec_frame_t;
+#define KILO_REC_FRAME_SIZE 12u
+KILO_STATIC_ASSERT(sizeof(kilo_rec_frame_t) == 12, kilo_sa_rec_frame_size);
+KILO_STATIC_ASSERT(offsetof(kilo_rec_frame_t, seq) == 0, kilo_sa_rec_frame_seq);
+KILO_STATIC_ASSERT(offsetof(kilo_rec_frame_t, t_us_lo) == 4, kilo_sa_rec_frame_t_us_lo);
+KILO_STATIC_ASSERT(offsetof(kilo_rec_frame_t, t_us_hi) == 8, kilo_sa_rec_frame_t_us_hi);
+
+typedef struct KILO_PACKED kilo_rec_timing_s {
+    uint8_t stage; /* enum stage */
+    uint8_t result; /* enum stage_result */
+    uint32_t seq; /* of its input (a frame's seq) */
+    uint32_t start_us; /* us; the mind's clock when it began (or would have), low half */
+    uint32_t took_us; /* us; 0: it did not run */
+} kilo_rec_timing_t;
+#define KILO_REC_TIMING_SIZE 14u
+KILO_STATIC_ASSERT(sizeof(kilo_rec_timing_t) == 14, kilo_sa_rec_timing_size);
+KILO_STATIC_ASSERT(offsetof(kilo_rec_timing_t, stage) == 0, kilo_sa_rec_timing_stage);
+KILO_STATIC_ASSERT(offsetof(kilo_rec_timing_t, result) == 1, kilo_sa_rec_timing_result);
+KILO_STATIC_ASSERT(offsetof(kilo_rec_timing_t, seq) == 2, kilo_sa_rec_timing_seq);
+KILO_STATIC_ASSERT(offsetof(kilo_rec_timing_t, start_us) == 6, kilo_sa_rec_timing_start_us);
+KILO_STATIC_ASSERT(offsetof(kilo_rec_timing_t, took_us) == 10, kilo_sa_rec_timing_took_us);
+
+typedef struct KILO_PACKED kilo_rec_shed_s {
+    uint8_t kind; /* enum walk_record; what was not recorded */
+    uint8_t why; /* enum shed_why */
+    uint32_t seq; /* the last one's (a frame's seq); 0: not known */
+    uint32_t count; /* of that kind since boot (pictures, not their parts) */
+} kilo_rec_shed_t;
+#define KILO_REC_SHED_SIZE 10u
+KILO_STATIC_ASSERT(sizeof(kilo_rec_shed_t) == 10, kilo_sa_rec_shed_size);
+KILO_STATIC_ASSERT(offsetof(kilo_rec_shed_t, kind) == 0, kilo_sa_rec_shed_kind);
+KILO_STATIC_ASSERT(offsetof(kilo_rec_shed_t, why) == 1, kilo_sa_rec_shed_why);
+KILO_STATIC_ASSERT(offsetof(kilo_rec_shed_t, seq) == 2, kilo_sa_rec_shed_seq);
+KILO_STATIC_ASSERT(offsetof(kilo_rec_shed_t, count) == 6, kilo_sa_rec_shed_count);
+
+typedef struct KILO_PACKED kilo_rec_picture_s {
+    uint32_t seq; /* the frame it is of (FRAME) */
+    uint32_t offset; /* B */
+    uint32_t bytes; /* B; the whole picture's */
+    uint16_t width; /* px */
+    uint16_t height; /* px */
+    uint8_t format; /* enum camera_format */
+    uint8_t flags; /* flags picture_flags */
+    uint16_t was_len; /* B; DIGEST: the record's payload before (more than it held when the recording ends within it); 0 from the mind */
+} kilo_rec_picture_t;
+#define KILO_REC_PICTURE_SIZE 20u
+KILO_STATIC_ASSERT(sizeof(kilo_rec_picture_t) == 20, kilo_sa_rec_picture_size);
+KILO_STATIC_ASSERT(offsetof(kilo_rec_picture_t, seq) == 0, kilo_sa_rec_picture_seq);
+KILO_STATIC_ASSERT(offsetof(kilo_rec_picture_t, offset) == 4, kilo_sa_rec_picture_offset);
+KILO_STATIC_ASSERT(offsetof(kilo_rec_picture_t, bytes) == 8, kilo_sa_rec_picture_bytes);
+KILO_STATIC_ASSERT(offsetof(kilo_rec_picture_t, width) == 12, kilo_sa_rec_picture_width);
+KILO_STATIC_ASSERT(offsetof(kilo_rec_picture_t, height) == 14, kilo_sa_rec_picture_height);
+KILO_STATIC_ASSERT(offsetof(kilo_rec_picture_t, format) == 16, kilo_sa_rec_picture_format);
+KILO_STATIC_ASSERT(offsetof(kilo_rec_picture_t, flags) == 17, kilo_sa_rec_picture_flags);
+KILO_STATIC_ASSERT(offsetof(kilo_rec_picture_t, was_len) == 18, kilo_sa_rec_picture_was_len);
+
+typedef struct KILO_PACKED kilo_picture_digest_s {
+    uint32_t bytes; /* B; how many were there */
+    uint8_t sha256[32]; /* of them: they are in the picture store under it */
+} kilo_picture_digest_t;
+#define KILO_PICTURE_DIGEST_SIZE 36u
+KILO_STATIC_ASSERT(sizeof(kilo_picture_digest_t) == 36, kilo_sa_picture_digest_size);
+KILO_STATIC_ASSERT(offsetof(kilo_picture_digest_t, bytes) == 0, kilo_sa_picture_digest_bytes);
+KILO_STATIC_ASSERT(offsetof(kilo_picture_digest_t, sha256) == 4, kilo_sa_picture_digest_sha256);
 
 typedef struct KILO_PACKED kilo_walk_plan_s {
     uint32_t tick; /* tick; the body tick, unwrapped (POSE.tick is its low 16 bits) */
@@ -2226,7 +2341,7 @@ enum kilo_param_id {
 #define KILO_HOST_UPDATE_MAX_IMAGE 4194304UL
 #define KILO_HOST_UPDATE_CHUNK_MAX 200u
 #define KILO_HOST_UPDATE_MARKER "KILO-MIND-KERNEL-1"
-#define KILO_HOST_WALK_FORMAT 8u
+#define KILO_HOST_WALK_FORMAT 9u
 #define KILO_HOST_WALK_TEXT_MAX 120u
 #define KILO_HOST_SAVE_WAIT_MS 2000u
 #define KILO_HOST_WALK_CHUNK_MAX 200u
@@ -2236,9 +2351,19 @@ enum kilo_param_id {
 #define KILO_HOST_WALK_POSTROLL_MS 2000u
 #define KILO_HOST_RECORD_BLOCK_BYTES 16384u
 #define KILO_HOST_RECORD_BLOCK_MAGIC 826427979UL
-#define KILO_HOST_RECORD_WRITE_CHUNK 4096u
+#define KILO_HOST_RECORD_WRITE_CHUNK 16384u
 #define KILO_HOST_RECORD_SLOW_WRITE_MS 100u
+#define KILO_HOST_RECORD_CARD_RESERVE_MB 64u
+#define KILO_HOST_RECORD_CARD_MAX_MB 16384u
 #define KILO_HOST_RECORD_CARD_CAP_MB 64u
+#define KILO_HOST_RECORD_LONG_KIND 64u
+#define KILO_HOST_RECORD_PICTURE_PART 8000u
+#define KILO_HOST_RECORD_SHED_RAW_KB 4096u
+#define KILO_HOST_RECORD_SHED_REDUCED_KB 8192u
+#define KILO_HOST_RECORD_SHED_RAW_PCT 75u
+#define KILO_HOST_RECORD_SHED_REDUCED_PCT 90u
+#define KILO_HOST_CAMERA_RAW_EVERY_S 5u
+#define KILO_HOST_PICTURE_BIN 8u
 #define KILO_HOST_TRICK_PACE_PCT 50u
 
 enum kilo_host_msg_id {

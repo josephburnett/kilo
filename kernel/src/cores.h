@@ -1,8 +1,9 @@
 //
-// cardcore.h: the card saver's own core. Core 1 runs the save's SD card
-// calls the main loop hands it (mind/record/card_hand.h), so the loop on
-// core 0 never waits for the card while Kilo moves. Cores 2 and 3 are not
-// used: they halt at once.
+// cores.h: the work that is not the control loop's, each on a core of its
+// own, so that the loop on core 0 never waits for it while Kilo moves:
+//   core 1   the save's SD card calls the loop hands it (mind/record/card_hand.h)
+//   core 2   the stages of sight on each of the camera's frames (mind/camera/vision.h)
+//   core 3   not used: it halts at once
 //
 // What makes this safe on Circle (built with ARM_ALLOW_MULTI_CORE and
 // NO_SDHOST, kernel/Makefile):
@@ -21,31 +22,40 @@
 // - Core 1 touches the card and the hand-over only: no log of the Mind's,
 //   no other device. CRecordCard never logs; the card was mounted on core 0
 //   before the saver hands over its first call.
-// - Idle, core 1 waits in wfe; core 0 wakes it with sev after a post.
-// - Before a restart the hand-over is closed and the loop waits for a call
-//   under way to end (Quiesce), so no restart cuts a card call short.
+// - Core 2 touches the camera's frames (camera.h's lock, held for a few
+//   instructions) and its own side of the channels to the loop
+//   (mind/stream/channel.h). No log, no device.
+// - Idle, both wait in wfe; a post (Wake) or the end of a frame (the
+//   camera's interrupt) wakes them with sev, which every core sees: one
+//   woken for nothing looks and waits again.
+// - Before a restart both hand-overs are closed and the loop waits for what
+//   is under way to end (Quiesce), so no restart cuts a card call short.
 //
-#ifndef KILO_SRC_CARDCORE_H
-#define KILO_SRC_CARDCORE_H
+#ifndef KILO_SRC_CORES_H
+#define KILO_SRC_CORES_H
 
 #include "bootcard.h"
 #include "seams.h"
+#include "camera/vision.h"
 #include "record/card_hand.h"
 #include <circle/memory.h>
 #include <circle/multicore.h>
 #include <circle/types.h>
 
-class CCardCore : public CMultiCoreSupport
+class CKiloCores : public CMultiCoreSupport
 {
 public:
-	CCardCore (CMemorySystem *pMemorySystem, kilo::record::CardHand *pHand, CRecordCard *pCard);
+	CKiloCores (CMemorySystem *pMemorySystem, kilo::record::CardHand *pHand, CRecordCard *pCard,
+		    kilo::camera::Vision *pVision);
 
 	// Starts cores 1 to 3 (CMultiCoreSupport::Initialize): last in
-	// CKernel::Initialize. FALSE if core 1 did not start.
-	boolean Start (void);
+	// CKernel::Initialize. Then which of them run.
+	void Start (void);
+	boolean CardRuns (void) const	{ return m_bCardRuns; }
+	boolean VisionRuns (void) const	{ return m_bVisionRuns; }
 
-	// No more calls; wait up to nTimeoutUs for one under way to end. TRUE
-	// if none is left.
+	// No more card calls and no more frames; wait up to nTimeoutUs for what
+	// is under way to end. TRUE if nothing is left.
 	boolean Quiesce (unsigned nTimeoutUs);
 
 	void Run (unsigned nCore) override;
@@ -53,14 +63,16 @@ public:
 	// The hand-over's wake (CardHand::set_wake): sev.
 	static void Wake (void *pParam);
 
-	unsigned Served (void) const	{ return m_nServed; }
-
 private:
+	void RunCard (void);
+	void RunVision (void);
+
 	kilo::record::CardHand *m_pHand;
 	CRecordCard *m_pCard;
 	CircleClock m_Clock;		// stateless: the physical counter, as on core 0
-	volatile unsigned m_nServed;
-	volatile boolean m_bRunning;	// core 1 is in its loop
+	kilo::camera::Vision *m_pVision;
+	volatile boolean m_bCardRuns;	// core 1 is in its loop
+	volatile boolean m_bVisionRuns;	// core 2 is
 };
 
 #endif
