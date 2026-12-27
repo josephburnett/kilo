@@ -756,6 +756,10 @@ class Maker {
       for (const Item& i : r_.items()) frames += i.kind == KILO_WALK_RECORD_RX && !(i.flags & Item::kMade);
       kr_health& h = count("link frames damaged", frames, "frames");
       kr_health& l = count("serial line errors", frames, "frames");
+      // left out by the board, its line full: an EVENT for each second that had some, its arg how many
+      kr_health& d = count("frames the board dropped", frames, "frames");
+      for (const auto& e : events_)
+        if (e.v.code == KILO_EVENT_TX_DROPPED) one(&d, e.t_us, e.v.arg);
       uint32_t had = 0, line = 0;
       for (const auto& x : loops) {
         const uint32_t e = x.v.decode_errors, b = x.v.line_break, o = x.v.fifo_overruns;
