@@ -24,6 +24,8 @@ struct BodyModel;
 
 constexpr int kKcFrames = 48;  // tricks::kMaxFrames (core.cpp asserts it)
 constexpr int kKcAngles = kKcFrames * 11;
+constexpr int kKcLevels = 11;  // engine/servo_load.h kLoadLevels
+constexpr int kKcPast = 4 * kKcLevels;  // engine/servo_load.h ServoLoad::past_s (core.cpp asserts it)
 
 // A walk asked for: gait and dir as kc_find_gait() and kc_find_direction() number them; speed < 0: the
 // gait's own. learned_dps: the own turn the heading hold starts from (engine/heading.h).
@@ -87,7 +89,8 @@ struct kc_pop_says {
   int32_t lead_ms;
   float lie_pitch, lie_roll, load_kgcm;
   int32_t load_joint, load_frame;
-  float over_s, pitch[kKcFrames], roll[kKcFrames];
+  float past_s[kKcPast];  // engine/servo_load.h
+  float pitch[kKcFrames], roll[kKcFrames];
   uint8_t support[kKcFrames];
   char why[160];
 };
@@ -102,7 +105,7 @@ struct kc_rear_says {
       load_peak;
   int32_t load_joint;
   char load_at[16];
-  float over_up, over_down, hold, hold_over, edge;
+  float over_up, over_down, hold, edge;
   char edge_at[16];
   float drop;
   char drop_at[16];
@@ -131,6 +134,7 @@ struct kc_prediction {
   float load_kgcm;
   int32_t load_joint, load_frame;
   float over_s;
+  float past_s[kKcPast];  // engine/servo_load.h ServoLoad, a group of servos after the other
   uint32_t steps;
   float pitch[kKcFrames], roll[kKcFrames], wide[kKcFrames];
   uint8_t four_feet[kKcFrames], tripod[kKcFrames], support[kKcFrames];
@@ -158,7 +162,7 @@ struct kc_along {
   float margin, share_margin, drop;
   uint32_t contacts;
   float roll_max, pitch_lo, pitch_hi, load_hi;
-  int32_t load_joint, samples, over;
+  int32_t load_joint, samples;
 };
 
 // A tick of a walk for the model's error: measured, predicted and corrected (degrees).
@@ -266,6 +270,18 @@ int kc_pop(const kc_body* b, int left, float windup, float lie_pitch, float lie_
 int kc_rear(const kc_body* b, float tempo, float pitch_max, int paw, kc_trick* t, kc_rear_says* says);
 // at: the posture it starts from and comes back to, KILO_POSTURE_*; < 0: its own.
 int kc_skill(const kc_body* b, const char* name, int at, kc_trick* t, char why[160]);
+
+// ---- the limits (limits/limits.h)
+// A row of evidence on a group of servos, and what the rows say of a load. n < 0: the spec's rows.
+struct kc_load_row {
+  int32_t group, gave, plays;
+  float past_s[kKcLevels];
+};
+struct kc_limit_says {
+  int32_t says, group, held, gave;
+  float kgcm, asks_s;
+};
+void kc_limit(const kc_body* b, const float* past_s, const kc_load_row* rows, int n, kc_limit_says* out);
 
 // ---- the predictor and the rest finder
 // from: the pose he starts in, or null (frame 0's own rest). 0: the predictor could not follow it.

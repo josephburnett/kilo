@@ -3,9 +3,8 @@
     python -m kilo.logs index [DIR]        rebuild DIR/index.json (default the repository's data/)
 
 Every fetch (``kilo card PATH --fetch``, ``kilo fetch --host``, ``kilo runs --fetch``, ``kilo record fetch``)
-refreshes it; the command rebuilds it from the files. Either way an entry whose files (names and sizes) are
-the ones it lists is kept as it is, and the fields no file can give (``notes``, and ``fetched_by`` once known)
-are carried over from the index already there.
+refreshes it, as the command does: every entry from its files, by the code of now; the fields no file can give
+(``notes``, and ``fetched_by`` once known) are carried over from the index already there.
 
 Two lists:
 
@@ -54,9 +53,6 @@ from kilo.protocol import kilo_protocol as P
 INDEX = "index.json"
 NOT_DATA = ("README.md", INDEX, ".gitattributes")  # the folder's own files, not data
 SUFFIXES = (".fit.json", ".krec", ".kwalk", ".kilolog", ".log", ".txt", ".json", ".jsonl")
-KEPT = ("notes", "fetched_by", "fetched_at", "laptop_clock")  # what no file says: carried over from the index
-# fields a kept entry must have, else it is described again from its files (an index written before they were)
-FIELDS = ("calibration", "params", "partial_to_s")
 
 _BOOT_FILE = re.compile(r"^(?:rec-card-|kilo-card-|card-|run-)b(\d+)[-.]")
 OUTSIDE_US = 1_000_000  # a play this close to a run is that run's
@@ -203,7 +199,7 @@ def describe(rec: Path | None, log: Path | None, kwalk: Path | None = None) -> d
     meta: dict[str, Any] = {}
     if rec is not None:
         try:
-            s = flight.load(rec)
+            s = flight.load_boot(rec, log)  # (its uptimes the run card's)
             meta = s.meta
         except (OSError, ValueError):
             s = None
@@ -361,8 +357,8 @@ def _entry(folder: Path, files: dict[str, int], boot: int | None) -> dict[str, A
 
 def build(folder: Path, old: dict[str, Any] | None = None, fetched: dict[int, str] | None = None,
           when: dict[str, Any] | None = None) -> dict[str, Any]:
-    """The index of folder: old's entries kept where their files are unchanged, old's notes, routes and clocks
-    carried over, fetched ({boot: "card" | "network"}) the route of the boots this fetch wrote, when the fetch's
+    """The index of folder, every entry described from its files (kilo.logs.refresh caches the whole); old's
+    notes, routes and clocks carried over, fetched ({boot: "card" | "network"}) the route of the boots this fetch wrote, when the fetch's
     clock (refresh())."""
     old = old or {}
     was_boots = {e["boot"]: e for e in old.get("boots", []) if e.get("boot") is not None}
@@ -372,21 +368,14 @@ def build(folder: Path, old: dict[str, Any] | None = None, fetched: dict[int, st
     for b in sorted(set(boots) | set(seen)):
         files = boots.get(b, {})
         prev = was_boots.get(b)
-        e = prev if _same(prev, files) else _entry(folder, files, b)
-        e = _carry(e, prev, (fetched or {}).get(b), when if b in (fetched or {}) else None, b)
+        e = _carry(_entry(folder, files, b), prev, (fetched or {}).get(b), when if b in (fetched or {}) else None, b)
         e["observations"] = seen.get(b, [])
         out_boots.append(e)
     for key, files in sorted(sets.items()):
         prev = was_sets.get(key)
-        e = prev if _same(prev, files) else dict({"set": key}, **_entry(folder, files, None))
-        out_sets.append(_carry(e, prev, None))
+        out_sets.append(_carry(dict({"set": key}, **_entry(folder, files, None)), prev, None))
     return {"about": "which build every data set in this folder is from and what is in it: README.md",
             "boots": out_boots, "sets": out_sets}
-
-
-def _same(prev: dict[str, Any] | None, files: dict[str, int]) -> bool:
-    """Whether an old entry still describes these files (and has every field this index writes)."""
-    return prev is not None and prev.get("files") == dict(sorted(files.items())) and all(k in prev for k in FIELDS)
 
 
 def _wall(iso: str) -> float:
@@ -439,20 +428,20 @@ def highest_boot(folder: Path) -> int:
     return max(known, default=0)
 
 
-def refresh(folder: Path, fetched: dict[int, str] | None = None, fresh: bool = False,
-            when: dict[str, Any] | None = None) -> Path:
-    """Write folder/index.json (only if it changes): unchanged entries kept unless fresh, notes always kept.
+def refresh(folder: Path, fetched: dict[int, str] | None = None, when: dict[str, Any] | None = None) -> Path:
+    """Write folder/index.json (only if it changes).
 
     fetched: the boots this fetch wrote and how ({boot: "card" | "network"}); each gets ``fetched_at``.
     when: the fetch's clock, ``{"wall": laptop time, "boot": the boot Kilo is in, "uptime_s": the mind's uptime}``
     (a network fetch: that boot also gets ``laptop_clock``); default the laptop's clock now, for fetched."""
     if fetched and when is None:
         when = {"wall": time.time()}
-    old = load(folder)
-    if fresh and old is not None:  # every entry from its files again; only what no file says carried over
-        old = {"boots": [{"boot": e.get("boot"), **{k: e.get(k) for k in KEPT}} for e in old.get("boots", [])],
-               "sets": [{"set": e.get("set"), **{k: e.get(k) for k in KEPT}} for e in old.get("sets", [])]}
-    new = text(build(folder, old, fetched, when))
+    new = text(build(folder, load(folder), fetched, when))
+    return write(folder, new)
+
+
+def write(folder: Path, new: str) -> Path:
+    """folder/index.json as this text says (untouched when it says so already)."""
     path = folder / INDEX
     try:
         same = path.read_text(encoding="utf-8") == new
@@ -472,7 +461,7 @@ def main(args) -> int:
         print(f"no folder {folder}", file=sys.stderr)
         return 1
     t = time.monotonic()
-    path = refresh(folder, fresh=True)
+    path = refresh(folder)
     ix = load(folder) or {}
     print(f"{path}: {len(ix.get('boots', []))} boots, {len(ix.get('sets', []))} other sets, "
           f"{sum(len(e['files']) for e in ix.get('boots', []) + ix.get('sets', []))} files "

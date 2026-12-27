@@ -28,7 +28,8 @@
 // walk_ended(), release_posture(), release()), and a mode is told on and off by the part it is of (mode()).
 // Every grant and release is an ACTIVITY record as it happens, and every release a REQUEST record with why.
 //
-// The battery: every named move the maker makes, and each try of the get-up, is judged here (battery_allows:
+// The battery: every named move the maker makes, a walk as it begins (by its gait), the way to standing or sitting,
+// and each try of the get-up, is judged here (battery_allows:
 // the one rule, spec [battery] move_*, on Kilo's battery now, state/kilo.h) as it is asked for.
 // Every request is recorded (rec_request: the asker, what, the answer, and for a posture goal what judged
 // the motion it makes: request_check). A posture goal that makes the board move by its own transition (no
@@ -295,7 +296,10 @@ class Requests final : public engine::BatteryJudge, public MoveEnds {
   kilo_now_activity_t noted_ = {};      // who had him, as last recorded
   char noted_name_[24] = {};
   bool noted_once_ = false;
-  char down_why_[96] = {};
+  char down_why_[96] = {}, battery_why_[96] = {};
+  // A walk or a posture move under its battery (why: battery_why_). Before the first TELEMETRY nothing is known of
+  // the battery, and both wait for the body themselves: not judged.
+  bool battery_low_for(const char* move);
   struct Deferred {
     bool on;
     bool lean;  // the guard's lean back, not a posture

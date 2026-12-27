@@ -27,6 +27,7 @@ MIND_SRCS = \
 	mind/engine/pee.cpp \
 	mind/engine/heading.cpp \
 	mind/engine/walker.cpp \
+	mind/limits/limits.cpp \
 	mind/request/goal.cpp \
 	mind/proto/crc16.c \
 	mind/proto/kilo_frame.c

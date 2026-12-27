@@ -1,7 +1,7 @@
 """The rear-up as the mind's engine makes it (kernel/mind/engine/rear.h, through
 kilo.engine.rear), judged on the trick dynamics (kilo.tricks.dynamics: the servos' lag, the legs' give,
 friction, every contact including the tail tip and the haunches), and the body model with the servo load
-([model.servo] hold_kgcm, hold_over_s; kilo.measure.hold) held against the recorded plays of the designs it
+([model.servo] hold_kgcm; kilo.measure.hold) held against the recorded plays of the designs it
 replaced: boot 20's staged rear-up, boot 21's continuous one, boot 22's and boot 25's (mind/tests/fixtures).
 The move now: onto the hind feet with the tail centred under him as a prop, a stretch and two
 bats, and down the way it went up, ending standing. The three plays of its first stand on the floor
@@ -90,11 +90,11 @@ def test_the_move_as_made(rear):
     # front legs reach down, the weight goes back over the hind feet and the tail tip)
     assert abs(top["gather_pitch"] - top["settle_pitch"]) < 5 and top["gather_margin"] >= 12
     # along the whole move: never nearer than 3 mm (the centre of mass's uncertainty) to the edge of what
-    # carries him, no topple over the posture moves' 6 mm, the servos past hold_kgcm at most hold_over_s in
-    # all (the quick gather and lower), the most a hind shoulder in those
+    # carries him, no topple over the posture moves' 6 mm, the servos past hold_kgcm only in the
+    # quick gather and lower, the most a hind shoulder in those
     assert info["edge"] >= 3 and info["drop"] <= 6 and info["stop_drop"] <= 6
-    assert info["load_peak"] > MODEL.hold_kgcm  # the quick rise and lower: past it, within hold_over_s in all
-    assert 0 < info["over_up"] + info["over_down"] <= MODEL.hold_over_s
+    assert info["load_peak"] > MODEL.hold_kgcm  # the quick rise and lower: past it
+    assert info["over_up"] > 0 and info["over_down"] > 0
     assert info["pawed"] and {"stretch", "bat_l", "bat_r"} <= set(names)
     assert info["watch"]["from"] == 1
     # every eased move inside the body's slew at its fastest (pi/2 x its mean): boot 22's "up" was cut
@@ -205,15 +205,15 @@ def test_a_stop_before_the_settle_stands(rear, frm):
 def test_the_servo_load_predicts_boot_20_and_21():
     """Seven recorded plays (boot 20's staged rear-up, boot 21's continuous one), from the paws folding to
     the guard's stop. Without the servo load the model holds him up where his hind legs gave way (rms 5.5
-    deg; boot 20 7.0); with it (hold_kgcm, and hold_over_s fitted here: 1.0 s) within 2.7 deg rms, boot 21
+    deg; boot 20 7.0); with it (hold_kgcm, and the time to giving way fitted here: 1.0 s) within 2.7 deg rms, boot 21
     within 2.3 (before the rear corners went up 24 mm for boots 22 and 25: 1.9 and 1.6). The fit's best is
     still the model's value."""
     before = H.score(None)
-    now = H.score(MODEL.hold_over_s)
+    now = H.score(H.GIVES_AFTER_S)
     assert before["all"] > 5 and before[20] > 6
     assert now["all"] < 3.0 and now[20] < 3.5 and now[21] < 2.6
     h, best = H.fit(np.arange(0.6, 1.41, 0.1))
-    assert abs(h - MODEL.hold_over_s) < 0.15
+    assert abs(h - H.GIVES_AFTER_S) < 0.15
 
 
 def test_boot21_the_hind_legs_gave_way_in_rise2():
@@ -593,8 +593,8 @@ def test_the_stand_the_corrected_model_holds(stand_plays):
 
 def test_the_corrected_model_gives_way_where_two_plays_went_over(stand_plays):
     """The body model's predictor on the frames as played: the right hind shoulder (the side he leaned to)
-    past what it holds from the rise on, 3.6 s in all (the planner and the player refuse
-    it). By hold_over_s it gives way 0.65 s into the stand's hold, 3.39 s into the play: within 0.1 s of
+    past what it holds from the rise on, 3.6 s in all (more than he
+    has been shown to hold). By H.GIVES_AFTER_S it gives way 0.65 s into the stand's hold, 3.39 s into the play: within 0.1 s of
     where A's and C's runaway began. B held at its own lean (1.7 deg off the model's level: 0.81 kg cm by the
     model): the lean differs from play to play, and the model's is the most seen."""
     fx, plays = stand_plays
@@ -606,7 +606,7 @@ def test_the_corrected_model_gives_way_where_two_plays_went_over(stand_plays):
     assert abs(level["over_s"] - 0.64) < 0.02
     move = E.predict(frames=fr[:k] + [(fr[k][0], 0, fr[k][2], fr[k][3])], start="stand")
     starts = np.cumsum([0] + [(f["dur"] + f["hold"]) * D.TICK_S for f in fx["frames"]])
-    gives = starts[k] + fx["frames"][k]["dur"] * D.TICK_S + (MODEL.hold_over_s - move["over_s"])
+    gives = starts[k] + fx["frames"][k]["dur"] * D.TICK_S + (H.GIVES_AFTER_S - move["over_s"])
     for name in ("A", "C"):
         assert abs(gives - _onset(plays[name][0])) < 0.1, (name, gives, _onset(plays[name][0]))
 

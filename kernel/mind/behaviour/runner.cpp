@@ -158,7 +158,6 @@ const TickRecord& Runner::step() {
   DriveInputs in;
   in.activity = lib_.root().last().activity;
   in.moving = snap.moving;
-  in.battery_mv = snap.battery_mv;
   in.social = ctx_.percepts.face || ctx_.percepts.pet;
   in.startle = ctx_.percepts.startle;
   ctx_.drives.update(dt, in, cfg_);

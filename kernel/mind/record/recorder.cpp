@@ -154,13 +154,13 @@ bool Recorder::span(const Run& r, uint32_t* first_seq, uint32_t* last_seq) const
 }
 
 // What the mind concludes of a play that is over (VERDICT): how far off the model he got at most and at which
-// reading, whether the watch stopped it, or the check on the model that refused it; the servo load the model gives
+// reading, whether the watch stopped it, or the check that refused it, and what the recorded plays say of it; the servo load the model gives
 // it (the seconds past hold_kgcm), which servo (canonical id, as played), in the move into which frame, and its
 // least margin; how far the play got (the furthest frame begun before a stop). kilo.logs.learn reads them: the
 // servos' strength against the pack's voltage, the margin that separates the plays that held from those that fell;
 // kilo.logs.battery counts the dip of a play stopped past the load's frame.
 void Recorder::verdict(const tricks::PlayResult& r, uint64_t now) {
-  if (!r.worst.any && r.refused == KILO_MOVE_CHECK_NONE) return;
+  if (!r.worst.any && r.refused == KILO_MOVE_CHECK_NONE && r.limit.says == KILO_LIMIT_SAYS_NONE) return;
   kilo_rec_verdict_t v = {};
   v.run = trick_;
   v.off_balance = r.off_balance ? 1 : 0;
@@ -183,6 +183,12 @@ void Recorder::verdict(const tricks::PlayResult& r, uint64_t now) {
     v.load_frame = r.load_frame;
     v.margin = (int16_t)planner::round_i(r.margin_mm * 10);
   }
+  v.limit = r.limit.says;
+  v.limit_group = r.limit.group;
+  v.limit_held = r.limit.held;
+  v.limit_gave = r.limit.gave;
+  v.limit_level = (uint16_t)(r.limit.kgcm * 100 + 0.5f);
+  v.limit_asks = (uint16_t)(r.limit.asks_s * 100 + 0.5f);
   typed_at(now, KILO_WALK_RECORD_VERDICT, &v, sizeof v, trick_name_);
 }
 

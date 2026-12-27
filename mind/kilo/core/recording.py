@@ -255,12 +255,6 @@ def is_old_frame(msg_type: int, size: int) -> bool:
     return bool(core.lib().kr_is_old_frame(msg_type, size))
 
 
-def guard_sagged(why: str) -> bool | None:
-    """Whether an older rear-up guard's words say he sagged below the model; None: no such words."""
-    said = core.lib().kr_guard_sagged(why.encode())
-    return None if said < 0 else bool(said)
-
-
 def mark(text: bytes) -> tuple[str, dict[str, str]]:
     """A MARK line as its word and its fields."""
     n = 1 + 2 * text.count(b"=") + 2
@@ -281,7 +275,7 @@ def card(r: Recording, t0_us: int = 0) -> dict[str, Any]:
         for key, name, struct in (("fells", "kr_fell", "kr_fell"), ("falls", "kr_fall", "kr_fall"),
                                   ("stops", "kr_stop", "kr_off"), ("near", "kr_near", "kr_off"),
                                   ("surprises", "kr_surprise", "kr_off"), ("refused", "kr_refused", "kr_refused"),
-                                  ("loads", "kr_load", "kr_load"), ("health", "kr_health", "kr_health"),
+                                  ("loads", "kr_load", "kr_load"), ("probes", "kr_probe", "kr_load"), ("health", "kr_health", "kr_health"),
                                   ("maintenance", "kr_maintenance", "kr_run")):
             n = C.c_int()
             at = so.kr_card_list(h, name.encode(), C.byref(n))

@@ -961,6 +961,12 @@ void test_tired_marks() {
   t[3].design = tricks::move_design("pop");
   CHECK(power::keys_need_mv(power::MoveTable{t, 3}, kEmptyMv) == 7300);
   CHECK(power::keys_need_mv(power::MoveTable{t, 4}, kEmptyMv) == 7350);
+  // ... as do a gait key's and B6's way to standing; the way to sitting, on no key, does not
+  for (const char* move : {"walk", "crawl", "trot", "be_standing", "be_sitting"}) {
+    const power::MoveLimit one = {move, 7300, 1, tricks::move_design(move)};
+    CHECKF(power::keys_need_mv(power::MoveTable{&one, 1}, kEmptyMv) == (std::strcmp(move, "be_sitting") != 0 ? 7300 : kEmptyMv), "%s",
+           move);
+  }
   // the marks: tired under need + margin; once tired, until need + margin + clear
   const power::BatteryMarks need = power::battery_marks(kNumbers, power::MoveTable{t, 3});
   const uint16_t under = (uint16_t)(7300 + kNumbers.battery.tired_margin_mv);
@@ -1708,12 +1714,8 @@ void test_alive_tricks_through_the_mind() {
 // capped by the battery (drives.energy.battery_*_mv), so the tree stays awake and the layer draws as often
 // as it ever does (with the personality's own cap he naps most of the time at this charge).
 void test_random_mode_on_a_low_battery() {
-  static behaviour::Personality awake = behaviour::kPersonality;
-  awake.battery_weary_mv = 0;
-  awake.battery_lively_mv = 1;
   MindConfig cfg = WallRig::remote_cfg();
   cfg.seed = 5;
-  cfg.personality = &awake;
   cfg.battery_moves = MindRig::keys_played_pack();
   WallRig r(cfg);
   uint16_t low = (uint16_t)(r.mind.requests().move_min_mv("stretch") - 100);  // above the tired mark: the keys' moves need empty
@@ -1746,12 +1748,8 @@ void test_random_mode_on_a_low_battery() {
 // three orange flashes once, the remote's line naming the trick and why; the tricks the layer draws itself on
 // the same pack afterwards are refused without a signal.
 void test_asked_trick_refused_for_the_battery() {
-  static behaviour::Personality awake = behaviour::kPersonality;
-  awake.battery_weary_mv = 0;  // the tree stays awake at this charge (test_random_mode_on_a_low_battery)
-  awake.battery_lively_mv = 1;
   MindConfig cfg = WallRig::remote_cfg();
   cfg.seed = 5;
-  cfg.personality = &awake;
   cfg.battery_moves = MindRig::keys_played_pack();
   WallRig r(cfg);
   r.wall = false;

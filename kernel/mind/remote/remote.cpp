@@ -238,7 +238,6 @@ void RemoteControl::poll() {
   const char* refused = behaviour_ != nullptr ? behaviour_->trick_refused(&battery) : nullptr;
   if (refused != nullptr) {  // the trick A5 asked for did not play: the key refused, as it comes
     failures_++;
-    if (battery) battery_refusals_++;
     logf(log_, LogLevel::Warn, "remote %s: %s", asked_text_, refused);
     outcome(key_for(key_command(asked_arg_)), asked_arg_, KILO_KEY_OUTCOME_REFUSED,
             battery ? KILO_KEY_REASON_BATTERY : KILO_KEY_REASON_MODEL, refused);
@@ -271,6 +270,7 @@ void RemoteControl::refuse(const char* what, uint8_t reason) {
 }
 
 void RemoteControl::outcome(const Key* key, uint16_t arg, uint8_t outcome, uint8_t reason, const char* detail) {
+  if (outcome == KILO_KEY_OUTCOME_REFUSED && reason == KILO_KEY_REASON_BATTERY) battery_refusals_++;  // (the Mind's eyes)
   if (events_ == nullptr) return;
   events_->key_outcome(arg, key != nullptr ? key->grid : "?", key != nullptr ? key->label : "", outcome, reason,
                        detail);
@@ -672,7 +672,6 @@ void RemoteControl::step() {
           return;
         }
         format(what, sizeof what, "%s refused: the get-up did not get him up: %s", name, why);
-        if (battery) battery_refusals_++;
         refuse(what, battery ? KILO_KEY_REASON_BATTERY : KILO_KEY_REASON_FALLEN);
         return;
       }
@@ -723,7 +722,6 @@ void RemoteControl::step() {
       } else if (now >= deadline_) {
         format(what, sizeof what, "standing, measure refused: %s", why);
         bool battery = measure_ != nullptr && measure_->refused_battery();
-        if (battery) battery_refusals_++;
         refuse(what, battery ? KILO_KEY_REASON_BATTERY : KILO_KEY_REASON_OTHER);
       }
       return;
@@ -739,12 +737,11 @@ void RemoteControl::stop_trick(uint8_t cause) {
   settle_us_ = !player_.stopping() && ticks != 0 ? ticks_to_us(ticks) + 100000u : 0;
 }
 
-// "<trick> refused: <why>": the key refused. A battery refusal counts in battery_refusals() (the Mind's eyes;
-// the maker's judge recorded the refused trick); any other why is recorded here.
+// "<trick> refused: <why>": the key refused. For the battery the maker's judge recorded the refused trick; any other
+// why is recorded here.
 void RemoteControl::refused_trick(const char* why, uint8_t reason) {
   char what[160];
-  if (reason == KILO_KEY_REASON_BATTERY) battery_refusals_++;
-  else if (notes_ != nullptr) notes_->refused(key_->name, why);
+  if (reason != KILO_KEY_REASON_BATTERY && notes_ != nullptr) notes_->refused(key_->name, why);
   format(what, sizeof what, "%s refused: %s", key_->name, why);
   refuse(what, reason);
 }
@@ -894,7 +891,7 @@ void RemoteControl::act() {
       if (why != nullptr) {
         reset_motion();
         format(what, sizeof what, "walk failed: %s", why);
-        refuse(what, KILO_KEY_REASON_WALK);
+        refuse(what, w.reason);
         return;
       }
       walk_ = w.id;

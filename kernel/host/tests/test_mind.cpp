@@ -868,7 +868,14 @@ void test_maintenance_from(const Mode& m) {
   r.run_ms(3000);
   CHECKF(st.on == 0 && o.limp() && !o.maintenance(), "%s: after it: limp %d", m.name, (int)o.limp());
   if (down || o.laptop()) return;
+  char why[96];
+  const bool may = r.mind.requests().battery_allows("be_standing", why, sizeof why);
   r.press(0x02);  // B6
+  if (!may) {  // the battery too low for the move: refused as any named move is, and he stays limp
+    CHECKF(r.until([](KeyRig& k) { return k.recs().last("B6", KILO_KEY_OUTCOME_REFUSED, KILO_KEY_REASON_BATTERY); }, 3000) && o.limp(),
+           "%s: B6 not refused for the battery", m.name);
+    return;
+  }
   CHECKF(r.until([](KeyRig& k) { return k.posture_goal() == KILO_POSTURE_STAND && !k.mind.intent().active(); }, 15000),
          "%s: B6 after it does not stand him up", m.name);
 }
@@ -1027,14 +1034,15 @@ std::string last_run(MindRig& r) {
 }
 
 // Every named move is judged by the one rule (Requests::battery_allows), whoever asks: a key (A3's hi, A1's
-// rear-up), the laptop (its TRICK, through the remote: judged once), the behaviour tree (Body::play), the
+// rear-up, a walk, a posture), the laptop (its TRICK, through the remote: judged once), the behaviour tree (Body::play), the
 // idle layer (the maker's Asker::Idle), the get-up (test_intent.cpp). Under the move's limit at rest each
 // is refused with the same why (power::battery_refusal) and a REFUSED trick run; the keys' and the
 // laptop's refusal flashes the battery's signal, the behaviour's and the idle layer's none. At the limit each
 // starts. On USB power the battery passes every move (a key is refused for USB power by the remote itself).
 void test_battery_judges_every_asker() {
   MindConfig cfg = MindRig::remote_cfg();
-  cfg.battery_moves = MindRig::kFreshPack;
+  static const power::MoveLimit kStands = {"be_standing", 5000, 1, tricks::move_design("be_standing")};
+  cfg.battery_moves = power::MoveTable{&kStands, 1, 7400};  // (he has to stand for the rest)
   MindRig r(cfg);
   uint16_t hi_need = r.mind.requests().move_min_mv("hi"), rear_need = r.mind.requests().move_min_mv("rear_up");
   uint16_t wash_need = r.mind.requests().move_min_mv("wash_face");
@@ -1043,11 +1051,25 @@ void test_battery_judges_every_asker() {
   low = (uint16_t)(low - 100);
   r.body.batt_mv = low;  // from the start: the battery at rest is this
   r.start();
-  r.key(0x02, 3000);  // B6: stand (a posture: not judged)
+  r.key(0x02, 3000);  // B6: stand
   CHECKF(r.posture_goal() == KILO_POSTURE_STAND, "posture %d", r.posture_goal());
   auto signals = [&]() { return r.signals(signals::Signal::RefusedBattery); };
   const std::string hi_why = battery_why(r.mind, "hi", low);
 
+  // a walk, by its gait (B4's crawl), and the way to sitting; lying down is never refused
+  {
+    const uint32_t before = signals();
+    r.key(0x98, 1000);
+    const Records recs = r.recs();
+    CHECK(signals() == before + 1 && r.signals(signals::Signal::Refused) == 0);  // (the orange one, as a trick key's)
+    CHECK(!r.mind.walker().active() && recs.last("B4", KILO_KEY_OUTCOME_REFUSED, KILO_KEY_REASON_BATTERY) &&
+          recs.asked(KILO_REQUEST_WHAT_WALK, false, KILO_KEY_REASON_BATTERY) == 1);
+    const request::Answer sit = r.mind.requests().posture(request::Asker::Laptop, "sit", -1, "test");
+    CHECK(!sit.accepted && sit.reason == KILO_KEY_REASON_BATTERY);
+    CHECK(r.mind.requests().posture(request::Asker::Laptop, "rest", -1, "test").accepted);
+    r.run_ms(5000);
+    r.key(0x02, 5000);
+  }
   // a key: A3's hi and A1's rear-up
   uint32_t sig0 = signals();
   uint32_t runs0 = r.mind.recorder().runs_total();

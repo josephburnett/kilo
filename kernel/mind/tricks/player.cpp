@@ -96,7 +96,8 @@ uint32_t TrickPlayer::start(const Trick& trick, bool mirror, uint8_t speed_q6, c
     pred_.load_kgcm = trick.load->kgcm;
     pred_.load_joint = trick.load->joint;
     pred_.load_frame = trick.load->frame;
-    pred_.over_s = trick.load->over_s;
+    pred_.load = trick.load->load;
+    pred_.over_s = pred_.load.past(model_.hold_kgcm);
   }
   predicting_ = false;
   from_posture_ = 0;
@@ -426,21 +427,40 @@ bool TrickPlayer::predict_step(uint64_t now) {
     fail(error_);
     return false;
   }
-  if (result_.predicted && pred_.tips && trick_->track_a16 == nullptr) {
-    result_.refused = KILO_MOVE_CHECK_TIPS;
-    format(error_, sizeof error_, "refused: the model says he tips over: %s", pred_.why != nullptr ? pred_.why : "?");
-    fail(error_);
-    return false;
-  }
-  return result_.predicted || trick_->load != nullptr ? load_check() : true;
+  return balance_check() && (!(result_.predicted || trick_->load != nullptr) || load_check());
 }
 
-// The servo load the model gives the move (engine/predict.h, a get-up its own): refused past [model.servo]
-// hold_kgcm for longer than hold_over_s. True when it may play.
+// His balance in it: what its recorded plays show (limits/limits.h), and for a move whose maker did not check its
+// attitudes itself, the predictor's tips. A named move that tips only with the model's centre of mass off by what
+// it may be is a probe; one that has been shown to hold plays.
+bool TrickPlayer::balance_check() {
+  if (trick_->flags & kTrickFallOk) return true;  // he lies
+  const uint16_t design = move_design(trick_->name);
+  limits::Verdict v = design != 0 ? limits::balance(evidence_, trick_->name, design) : limits::Verdict();
+  const bool tips = result_.predicted && pred_.tips && trick_->track_a16 == nullptr;
+  if (tips && v.says == KILO_LIMIT_SAYS_NONE && design != 0 && pred_.tip_model > 0) v.says = KILO_LIMIT_SAYS_PROBE;
+  if (v.refuses()) {
+    result_.refused = KILO_MOVE_CHECK_FALLS;
+    result_.limit = v;
+    format(error_, sizeof error_, "refused: he fell in %u of its plays and held in %u", (unsigned)v.gave, (unsigned)v.held);
+  } else if (tips && v.says == KILO_LIMIT_SAYS_NONE) {
+    result_.refused = KILO_MOVE_CHECK_TIPS;
+    format(error_, sizeof error_, "refused: the model says he tips over: %s", pred_.why != nullptr ? pred_.why : "?");
+  } else {
+    if (v.says == KILO_LIMIT_SAYS_PROBE) result_.limit = v;
+    return true;
+  }
+  fail(error_);
+  return false;
+}
+
+// The servo load the model gives the move (engine/predict.h, a get-up its own) against what his servos have been shown
+// to carry. True when it may play: a get-up always does (nothing is safer than to try; what it asked is recorded).
 bool TrickPlayer::load_check() {
-  const planner::BodyModel& m = model_;
   static const char* const kJoint[] = {"pan", "tilt", "tail", "lf shoulder", "rf shoulder", "rb shoulder",
                                        "lb shoulder", "lf knee", "rf knee", "rb knee", "lb knee"};
+  static const char* const kGroup[] = {"front shoulders", "hind shoulders", "front knees", "hind knees"};
+  static const char* const kSays[] = {"nothing a limit is about", "held before", "a probe", "untried", "gave way before"};
   int j = pred_.load_joint;
   if (mirror_ && j >= 3) j = (j - 3) % 2 == 0 ? j + 1 : j - 1;  // the other side's servo of the same kind
   const char* joint = j >= 0 && j < (int)KILO_JOINT_COUNT ? kJoint[j] : "?";
@@ -449,20 +469,26 @@ bool TrickPlayer::load_check() {
   result_.load_joint = (int8_t)j;
   result_.load_frame = (uint8_t)pred_.load_frame;
   result_.margin_mm = pred_.margin;
-  int load = planner::round_i(pred_.load_kgcm * 100), hold = planner::round_i(m.hold_kgcm * 100);
-  int over = planner::round_i(pred_.over_s * 100), most = planner::round_i(m.hold_over_s * 100);
-  if (pred_.over_s > m.hold_over_s) {
-    result_.refused = KILO_MOVE_CHECK_SERVO_LOAD;
-    format(error_, sizeof error_,
-           "refused: the model says a servo gives way: the %s holds %d.%02d kg cm, past %d.%02d for %d.%02d s (it holds "
-           "%d.%02d s)",
-           joint, load / 100, load % 100, hold / 100, hold % 100, over / 100, over % 100, most / 100, most % 100);
+  engine::ServoLoad asks;
+  asks.add(pred_.load, (engine::real)kSpeedUnity / speed_);  // (slower holds longer)
+  const limits::Verdict v = limits::load(evidence_, asks, model_.probe_step_s);
+  if (v.says > result_.limit.says) result_.limit = v;
+  const int load = planner::round_i(pred_.load_kgcm * 100), level = planner::round_i(v.kgcm * 100);
+  const int s = planner::round_i(v.asks_s * 100);
+  char asked[120] = "";
+  if (v.says != KILO_LIMIT_SAYS_NONE)
+    format(asked, sizeof asked, ": the %s past %d.%02d for %d.%02d s, %u plays held as much, %u gave way", kGroup[v.group],
+           level / 100, level % 100, s / 100, s % 100, (unsigned)v.held, (unsigned)v.gave);
+  logf(log_, LogLevel::Info, "trick %s: servo load: at most %d.%02d kg cm (the %s, frame %d), %s%s", trick_->name,
+       load / 100, load % 100, joint, pred_.load_frame, kSays[v.says], asked);
+  if (v.refuses() && !(trick_->flags & kTrickFallOk)) {
+    const bool untried = v.says == KILO_LIMIT_SAYS_UNTRIED;
+    result_.refused = untried ? KILO_MOVE_CHECK_UNTRIED : KILO_MOVE_CHECK_SERVO_LOAD;
+    format(error_, sizeof error_, "refused: %s%s", untried ? "untested, beyond what he has been shown to hold" : "it gave way before",
+           asked);
     fail(error_);
     return false;
   }
-  logf(log_, LogLevel::Info,
-       "trick %s: servo load: at most %d.%02d kg cm (the %s, frame %d); past %d.%02d for %d.%02d s, of %d.%02d it may", trick_->name,
-       load / 100, load % 100, joint, pred_.load_frame, hold / 100, hold % 100, over / 100, over % 100, most / 100, most % 100);
   // the moves that turn him faster than the board's balance follows: named, played as planned
   char fast[200];
   int nf = result_.predicted ? too_fast(model_, *trick_, speed_, pred_.pitch, pred_.roll, fast, sizeof fast) : 0;

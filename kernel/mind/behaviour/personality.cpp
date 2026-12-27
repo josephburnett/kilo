@@ -26,8 +26,6 @@ constexpr Personality made_of(const ModelNumbers& n) {
       .drain_active = n.loops.drives.drain_active,
       .drain_idle = n.loops.drives.drain_idle,
       .recover_rest = n.loops.drives.recover_rest,
-      .battery_lively_mv = (double)n.battery.lively_mv,
-      .battery_weary_mv = (double)n.battery.weary_mv,
       .curiosity_growth = n.loops.drives.curiosity_growth,
       .curiosity_satisfy = n.loops.drives.curiosity_satisfy,
       .sociability_growth = n.loops.drives.sociability_growth,

@@ -253,17 +253,6 @@ void test_drives() {
   in.moving = true;
   run_drives(d4, 10, in);
   CHECK(d4.energy < 0.5);
-  // energy tied to the battery
-  Drives b;
-  b.energy = 1.0;
-  in = DriveInputs();
-  in.activity = Activity::Rest;
-  in.battery_mv = (uint16_t)((kPersonality.battery_weary_mv + kPersonality.battery_lively_mv) / 2);  // halfway
-  b.update(0.1, in, kPersonality);
-  CHECK(std::fabs(b.energy - 0.5) < 1e-9);
-  in.battery_mv = (uint16_t)kPersonality.battery_weary_mv;
-  b.update(0.1, in, kPersonality);
-  CHECK(b.energy == 0.0);
   // arousal: spike, half-life
   Drives a;
   a.arousal = 0;
@@ -682,7 +671,7 @@ void test_fall_startle_battery() {
   d.until(60);
   int low = d.first("low_battery");
   CHECK(low >= 0 && d.hist[low].t < 40.15 && d.hist.back().chosen == "low_battery");
-  for (size_t k = (size_t)low; k < d.hist.size(); k++) CHECK(d.hist[k].drives.energy == 0);  // the pack caps it
+  for (size_t k = (size_t)low; k < d.hist.size(); k++) CHECK(d.hist[k].chosen == "low_battery");  // tired, he rests
   CHECK(d.body.of("posture").back().name == "rest" && !d.runner.poweroff_requested());
   d.body.snap.battery_mv = 6600;
   d.body.snap.battery_level = KILO_PACK_LEVEL_EMPTY;

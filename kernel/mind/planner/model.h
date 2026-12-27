@@ -31,6 +31,10 @@ constexpr bool kFront[kLegs] = {true, true, false, false};
 constexpr bool kLeft[kLegs] = {true, false, false, true};
 constexpr real kGmmS2 = (real)9810.0;
 
+// The loads (kg cm) a move's time is counted at (engine/servo_load.h).
+constexpr real kLoadLevelsKgcm[] = KILO_MODEL_SERVO_LOAD_LEVELS_KGCM_INIT;
+constexpr int kLoadLevels = (int)(sizeof kLoadLevelsKgcm / sizeof kLoadLevelsKgcm[0]);
+
 struct Mass {
   real grams, x, y, z;  // a lumped mass at a point of the body frame
 };
@@ -129,8 +133,10 @@ struct BodyModel {
   real a2p_x1000 = KILO_MODEL_SERVO_A2P_X1000;
   real b_us = KILO_MODEL_SERVO_B_US;
   real pulse_us[2] = KILO_MODEL_SERVO_PULSE_US_INIT;
-  // what a leg servo holds for as long as asked (kg cm), and how long it holds more before it gives way (s)
-  real hold_kgcm = (real)KILO_MODEL_SERVO_HOLD_KGCM, hold_over_s = (real)KILO_MODEL_SERVO_HOLD_OVER_S;
+  // what the planners keep a pose he is to hold under (kg cm)
+  real hold_kgcm = (real)KILO_MODEL_SERVO_HOLD_KGCM;
+  // how much longer than he has been shown to a servo may be asked to hold a load, to find out (s; limits/limits.h)
+  real probe_step_s = (real)KILO_MODEL_SERVO_PROBE_STEP_S;
   // The angles joint `id` (legacy id 0..15) really reaches with servo zero `zero` (czp[id]: Kilo's):
   // its limits and its pulse window. A joint the body does not drive: its
   // limits.

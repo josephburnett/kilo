@@ -27,6 +27,7 @@
 #ifndef KILO_MIND_ENGINE_REST_H
 #define KILO_MIND_ENGINE_REST_H
 #include <stdint.h>
+#include "engine/servo_load.h"
 #include "planner/model.h"
 #include "proto/kilo_protocol.h"
 
@@ -171,8 +172,8 @@ struct LegLoad {
 };
 LegLoad leg_load(const BodyModel& m, Servos s, const Joints& j, const Rest& r, bool front);
 // The servo load check every move can use: the most any leg servo carries at rest r, kg cm, and which
-// joint (canonical index: shoulders 3..6, knees 7..10). Compare it with BodyModel::hold_kgcm (what a servo
-// holds as long as asked) and hold_over_s (how long it holds more).
+// joint (canonical index: shoulders 3..6, knees 7..10). BodyModel::hold_kgcm is
+// what the planners keep a held pose under.
 // How far the centre of mass is inside what carries him at rest r, counting what may carry him (feet, knees,
 // haunches, belly, tail) within kShareMm of the floor as on it, as leg_load() does (mm; < 0: outside). The
 // rigid rest finder stops toppling as soon as the centre of mass is inside three points, so standing square
@@ -200,10 +201,6 @@ Room tilt_room(const BodyModel& m, Servos s, const Joints& j, const Rest& r);
 // rest() call's work.
 constexpr real kTipPastDeg = 2;
 real landed_room(const BodyModel& m, Servos s, const Joints& j, const Rest& r, const Room& room, int way);
-struct WorstLoad {
-  real kgcm = 0;
-  int joint = 0;
-};
 WorstLoad worst_load(const BodyModel& m, Servos s, const Joints& j, const Rest& r);
 // The same standing on all four feet under the shoulders at body height h (mm; STANCE's IK stand, a walk's
 // stance): the load a walk starts from (the walker logs it at each start against hold_kgcm).
@@ -246,10 +243,13 @@ struct Along {
   real pitch_lo = 1e9f, pitch_hi = -1e9f;
   real load_hi = 0;      // the most any leg servo carries (worst_load), kg cm
   int load_joint = 0;    // ...which joint
-  int samples = 0, over = 0;  // the samples, and those with a servo past BodyModel::hold_kgcm
+  int samples = 0;       // of the load ...
+  ServoLoad load;        // ... each counted as one second (load_over: the way taken in s seconds)
   void add(const Rest& r);
-  void add_load(const WorstLoad& w, real hold);
-  real over_frac() const { return samples > 0 ? (real)over / (real)samples : 0; }
+  void add_load(const WorstLoad& w);
+  void load_over(real s, real times, ServoLoad* to) const {
+    if (samples > 0) to->add(load, s * times / (real)samples);
+  }
 };
 // From joints a to b, sampled every deg_per_sample degrees of the largest joint change (at least two
 // samples), each rest from the one before (*cur in and out: the orientation carried). Adds to *along.

@@ -652,8 +652,10 @@ WorstLoad worst_load(const BodyModel& m, Servos s, const Joints& j, const Rest& 
   WorstLoad w;
   for (int f = 0; f < 2; f++) {
     LegLoad l = leg_load(m, s, j, r, f == 1);
-    if (l.sh_kgcm > w.kgcm) w = {l.sh_kgcm, shoulder(l.sh_leg)};
-    if (l.kn_kgcm > w.kgcm) w = {l.kn_kgcm, knee(l.kn_leg)};
+    if (l.sh_kgcm > w.kgcm) w.kgcm = l.sh_kgcm, w.joint = shoulder(l.sh_leg);
+    if (l.kn_kgcm > w.kgcm) w.kgcm = l.kn_kgcm, w.joint = knee(l.kn_leg);
+    w.of[f == 1 ? KILO_SERVO_GROUP_FRONT_SHOULDER : KILO_SERVO_GROUP_HIND_SHOULDER] = l.sh_kgcm;
+    w.of[f == 1 ? KILO_SERVO_GROUP_FRONT_KNEE : KILO_SERVO_GROUP_HIND_KNEE] = l.kn_kgcm;
   }
   return w;
 }
@@ -676,9 +678,9 @@ WorstLoad stance_load(const BodyModel& m, real h) {
   return worst_load(m, Servos::Reseated, j, r);
 }
 
-void Along::add_load(const WorstLoad& w, real hold) {
+void Along::add_load(const WorstLoad& w) {
   samples++;
-  if (w.kgcm > hold) over++;
+  load.add(w, 1);
   if (w.kgcm > load_hi) {
     load_hi = w.kgcm;
     load_joint = w.joint;
@@ -763,7 +765,7 @@ void follow_sample(const BodyModel& m, Servos s, const Joints& a, const Joints& 
   // where that is under kEdgeMm)
   if (cur->topples == 0)
     along->share_margin = m_min(along->share_margin, cur->margin >= kEdgeMm ? cur->margin : support_margin(m, s, j, *cur));
-  along->add_load(worst_load(m, s, j, *cur), m.hold_kgcm);
+  along->add_load(worst_load(m, s, j, *cur));
 }
 
 void follow(const BodyModel& m, Servos s, const Joints& a, const Joints& b, Rest* cur, Along* along,

@@ -22,7 +22,7 @@ unit. Each is read by the code that already reads it (nothing here computes a re
 - **board** (here: the board's law, body/src/core/balance.cpp, replayed): per stretch of the board's balance,
   the rms of its reported correction less what its law gives from the tilt, the reference and the rate it
   reported;
-- **strength** (kilo.logs.learn.held_or_sagged): at a give-way, the peak servo load less ``hold_kgcm``.
+- **strength** (kilo.logs.learn.legs): at a give-way, the peak servo load less ``hold_kgcm``.
 
 Every boot is predicted again with today's model (the spec as it is now, the predictor built from
 this checkout), as ``kilo log learn`` does. Where the recording carries its own build's prediction (the trick
@@ -156,8 +156,8 @@ QUANTITIES: dict[str, Q] = {
         "board_battery.supply_slack_q4"), (
         (67, "The battery's raw counts have not come from Kilo"),
         (31, "The battery reading rises when the servos go on"))),
-    "give_way": Q("strength", "kg cm", "the peak servo load of a play that sagged, against hold_kgcm", (
-        "model.servo.hold_kgcm", "model.servo.hold_over_s"), ((10, "What a leg servo holds, and at what voltage"),)),
+    "give_way": Q("strength", "kg cm", "the peak servo load of a play that gave way, against hold_kgcm", (
+        "model.servo.hold_kgcm", "limits.load_held", "limits.load_gave"), ((10, "What a leg servo holds, and at what voltage"),)),
 }
 AREAS = ("tricks", "way down", "room", "poses", "walk pose", "walk turn", "walk swing", "ground", "battery", "verdicts", "board", "strength")
 
@@ -366,9 +366,9 @@ def play_residuals(s: Any, r: learn.Readings, bp: list[Any], boot: int, hold_kgc
             out.append(Residual(boot, "verdict", f"{p.move} design {d}",
                                 f"{p.move} at {t:.0f} s: {'tips' if p.tips else 'plays'} today, {p.outcome}",
                                 1.0 if wrong else 0.0, None, t))
-        if p.load_kgcm is not None and learn.held_or_sagged(p) == "sagged":
+        if p.load_kgcm is not None and learn.legs(p) == "gave way":
             out.append(Residual(boot, "give_way", f"{p.move} design {d}",
-                                f"{p.move} at {t:.0f} s: sagged at a peak of {p.load_kgcm:.2f} kg cm "
+                                f"{p.move} at {t:.0f} s: gave way at a peak of {p.load_kgcm:.2f} kg cm "
                                 f"({p.load_joint or '?'}), {p.rested_mv or '?'} mV at rest",
                                 round(p.load_kgcm - hold_kgcm, 2), None, t))
     return out

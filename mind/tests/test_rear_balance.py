@@ -130,7 +130,7 @@ def test_the_model_exact_the_balance_does_nothing(planned):
 def test_the_lean_he_stands_with_is_taken_back(planned, case):
     """The centre of mass 6 mm aside: without the balance he stands leaned about 4.3 deg off level (more than
     tripod_lean_deg) for the whole stand, and the hind shoulder he leans to carries 0.92 kg cm, past hold_kgcm
-    for 2.7 s (on Kilo it would give way: hold_over_s). With the balance the raised side's foot comes up, the
+    for 2.7 s (on Kilo it would give way). With the balance the raised side's foot comes up, the
     lean is taken back by about half (to about 2 deg: the dead band), never past level by more than a degree,
     the knee never runs to the end of its travel, the shoulder he leans to carries 0.65 once settled and is
     past hold_kgcm only in the rise's last 0.3 s; nothing stops the play and the board's reflex never trips."""
@@ -142,7 +142,7 @@ def test_the_lean_he_stands_with_is_taken_back(planned, case):
     assert lean_on < lean_off * 0.6 and lean_on > 0.5, (lean_on, lean_off)
     assert side * (on["stand_roll"] - LEVEL).min() > -1.0  # no overshoot past level
     assert not np.any(on["cut_lb"]) and np.all(on["support"] == int(TRIPOD))
-    assert off["over_s"][loaded] > MODEL.hold_over_s and off["settled"][loaded] > MODEL.hold_kgcm
+    assert off["over_s"][loaded] > 1.0 and off["settled"][loaded] > MODEL.hold_kgcm
     assert on["over_s"][loaded] < 0.4 and on["settled"][loaded] < MODEL.hold_kgcm - 0.15
     for r in (on, off):
         assert r["pr"].fell is None and r["board_fell"] == 0

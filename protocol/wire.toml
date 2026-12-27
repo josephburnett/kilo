@@ -811,7 +811,7 @@ flash_baud = 115200            # optiboot's UART rate (the link's is link.baud)
 update_max_image = 4194304     # B: the largest mind kernel UPDATE_BEGIN.image_size may give (the Circle kernel's buffer, 4 MB)
 update_chunk_max = 200         # UPDATE_DATA data bytes per frame (as FLASH_DATA)
 update_marker = "KILO-MIND-KERNEL-1"  # must be in an image UPDATE_COMMIT installs unless FORCE: the mind kernel embeds it (kernel/src/kernel.cpp), no other file does
-walk_format = 17               # WALK_DATA's bytes: flight-recorder blocks (record_block_header + records); 3: the typed records (walk_record PLAY_BEGIN..) beside the text ones; 4: REQUEST; 5: the battery's (BATTERY); 6: the posture's and the activity's (POSTURE in place of STATE, ACTIVITY); 7: the wish (WANT), a key's REPLACED, a stop's REPLACED; 8: the camera's (CAMERA); 9: the camera's frames and pictures, the stages' timing, what was shed (FRAME .. RAW, long records); 10: the watch's streams (EXPECTED, RESIDUAL, JUDGED in place of WATCH; VERDICT in place of PLAY_VERDICT), the loop's stages' times (TIMES); 11: what the state estimate was told (PRIOR), the picture's own motion (MOTION, BLOCKS); 12: what the watch was given (PATH, WAY, the hold in EXPECTED), its fitted growth in RESIDUAL; 13: nothing decided is said in words only (START, TRICK_CHOICE .. FLASH; no MARK is written); 14: a REQUEST for the end of what had the body (RELEASE) and for the self-measurement, a walk's id, the holders FROZEN and MAINTENANCE; 15: a rise that did not come (NOT_UP in JUDGED); 17: whether something comes at him, or his own motion hides it (APPROACH); bump on any change
+walk_format = 17               # WALK_DATA's bytes: flight-recorder blocks (record_block_header + records); 3: the typed records (walk_record PLAY_BEGIN..) beside the text ones; 4: REQUEST; 5: the battery's (BATTERY); 6: the posture's and the activity's (POSTURE in place of STATE, ACTIVITY); 7: the wish (WANT), a key's REPLACED, a stop's REPLACED; 8: the camera's (CAMERA); 9: the camera's frames and pictures, the stages' timing, what was shed (FRAME .. RAW, long records); 10: the watch's streams (EXPECTED, RESIDUAL, JUDGED in place of WATCH; VERDICT in place of PLAY_VERDICT), the loop's stages' times (TIMES); 11: what the state estimate was told (PRIOR), the picture's own motion (MOTION, BLOCKS); 12: what the watch was given (PATH, WAY, the hold in EXPECTED), its fitted growth in RESIDUAL; 13: nothing decided is said in words only (START, TRICK_CHOICE .. FLASH; no MARK is written); 14: a REQUEST for the end of what had the body (RELEASE) and for the self-measurement, a walk's id, the holders FROZEN and MAINTENANCE; 15: a rise that did not come (NOT_UP in JUDGED); 16: what the recorded plays say of a move (VERDICT limit); 17: whether something comes at him, or his own motion hides it (APPROACH); bump on any change
 walk_text_max = 120            # WALK_INFO text bytes
 walk_chunk_max = 200           # WALK_DATA data bytes per frame
 camera_chunk_max = 230         # CAMERA_DATA data bytes per frame: whole groups of 4 pixels (5 bytes) of GBRG10P
@@ -1087,11 +1087,26 @@ LOSING = 2                     # on fewer than four feet, his roll past the band
 GET_UP_BAND = 3                # a get-up off its path
 NOT_UP = 4                     # he did not rise off his front feet as the frame's end has him
 
+[enums.servo_group]            # the leg servos that do the same work, either side (engine/servo_load.h)
+FRONT_SHOULDER = 0
+HIND_SHOULDER = 1
+FRONT_KNEE = 2
+HIND_KNEE = 3
+
 [enums.move_check]             # rec_verdict.refused: the check on the model that refused a move
 NONE = 0                       # not refused
 NO_PREDICTION = 1              # the model gives no attitude for it
 TIPS = 2                       # he goes over in it
-SERVO_LOAD = 3                 # a leg servo past [model.servo] hold_kgcm for longer than hold_over_s
+SERVO_LOAD = 3                 # leg servos asked so much gave way in the recordings (before host.walk_format 16: past a typed limit)
+UNTRIED = 4                    # more of a leg servo than a step past anything he has been shown to hold
+FALLS = 5                      # he fell in as many of its recorded plays as he held, or more
+
+[enums.limit_says]             # rec_verdict.limit: what the evidence says of a move (kernel/mind/limits/limits.h)
+NONE = 0                       # not asked, or it asks nothing a limit is about
+HELD = 1                       # he has been shown to hold as much
+PROBE = 2                      # a step past that: played to find out
+UNTRIED = 3                    # further
+FAILS = 4                      # what has been shown to fail
 
 [enums.stage_result]           # rec_timing.result
 RAN = 0
@@ -1783,7 +1798,7 @@ fields = [
   { name = "nose_up", type = "i16", unit = "a16" },
   { name = "model_nose_up", type = "i16", unit = "a16" },
   { name = "predicted", type = "u8", note = "1: the predictor followed it (the load fields hold)" },
-  { name = "overload", type = "u8", note = "played though past hold_over_s (a warning move)" },
+  { name = "overload", type = "u8", note = "played though more than the model then allowed (a warning move)" },
   { name = "adapted", type = "u8", note = "holds the error stream asked for" },
   { name = "load_joint", type = "i8", note = "canonical joint carrying the most" },
   { name = "load_frame", type = "u8", note = "in the move into this frame" },
@@ -1920,7 +1935,7 @@ fields = [
   { name = "room_pitch", type = "i16", unit = "a16" },
 ]
 
-[structs.rec_verdict]          # 28 B: VERDICT
+[structs.rec_verdict]          # 38 B: VERDICT
 record = "VERDICT"
 texts = ["trick"]
 fields = [
@@ -1941,6 +1956,12 @@ fields = [
   { name = "load", type = "u16", unit = "0.01 kg cm", note = "the most any leg servo carries" },
   { name = "over", type = "u16", unit = "0.01 s", note = "seconds past [model.servo] hold_kgcm" },
   { name = "margin", type = "i16", unit = "0.1 mm", note = "the model's least margin of his weight inside what carries him" },
+  { name = "limit", type = "u8", enum = "limit_says", note = "what the recorded plays say of it" },
+  { name = "limit_group", type = "u8", enum = "servo_group", note = "the servos it is about" },
+  { name = "limit_held", type = "u16", note = "recorded plays that held as much" },
+  { name = "limit_gave", type = "u16", note = "recorded plays that gave way (that he fell in: refused FALLS) under no more" },
+  { name = "limit_level", type = "u16", unit = "0.01 kg cm", note = "where it is furthest past what they held: more than this" },
+  { name = "limit_asks", type = "u16", unit = "0.01 s", note = "... for so long" },
 ]
 
 [structs.rec_start]            # 10 B: START

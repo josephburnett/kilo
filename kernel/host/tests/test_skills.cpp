@@ -124,21 +124,18 @@ void test_the_screen_decides() {
     CHECK(s.done);
     // the verdict is the prediction's: recomputed from its numbers here
     bool r = (s.contacts & ~kMayCarry) != 0 || s.roll_most > kRiskRollDeg || s.nose_up_lo < -kRiskNoseDownDeg ||
-             s.nose_up_hi > kRiskNoseUpDeg || s.drop > kRiskDropMm || s.over_s > m.hold_over_s;
+             s.nose_up_hi > kRiskNoseUpDeg || s.drop > kRiskDropMm;
     CHECKF(r == s.risky && (s.why[0] != 0) == r, "%s", kSkills[i].name);
     if (s.risky) risky += std::string(kSkills[i].name) + " ";
-    std::printf("skills: %-13s %-5s worst lean %5.1f deg, topple %4.1f mm, servo load %.2f kg cm for %.1f s past "
-                "what it holds%s%s\n", kSkills[i].name, s.from == KILO_POSTURE_SIT ? "sit" : "stand", (double)s.worst(),
-                (double)s.drop, (double)s.load, (double)s.over_s, s.risky ? ", risky: " : "", s.why);
+    std::printf("skills: %-13s %-5s worst lean %5.1f deg, topple %4.1f mm, servo load %.2f kg cm"
+                "%s%s\n", kSkills[i].name, s.from == KILO_POSTURE_SIT ? "sit" : "stand", (double)s.worst(),
+                (double)s.drop, (double)s.load, s.risky ? ", risky: " : "", s.why);
   }
   // what the model says today: play dead and the handstand among them
   CHECK(sk.screen(find_skill("play_dead")).risky && sk.screen(find_skill("handstand")).risky);
-  // high five: risky (it tips on the way, and sits back on more than his feet, knees and haunches); sitting
-  // back with one paw up, the hind foot on the side the weight goes to carries the more (engine/rest.h
-  // leg_load), and its shoulder is past hold_kgcm for over hold_over_s: too heavy for a servo
+  // high five: risky (it tips on the way, and sits back on more than his feet, knees and haunches)
   const Screen& five = sk.screen(find_skill("high_five"));
-  CHECKF(five.risky && five.load > m.hold_kgcm && five.over_s > m.hold_over_s && five.drop > kRiskDropMm, "%s %.2f",
-         five.why, (double)five.over_s);
+  CHECKF(five.risky && five.drop > kRiskDropMm, "%s", five.why);
   // every key of rows 2 and 3 plays a trick the model passes
   int keyed = 0;
   for (const remote::Key& k : remote::kKeyTable) {
@@ -233,18 +230,6 @@ bool play_out(Rig& r, uint32_t ms) {
 // Every trick through the laptop's way in (TRICK: the remote, as a key), from standing (from sitting: made in
 // test_each_is_made), played to its end and back to the posture it started from.
 void test_every_trick_plays_to_its_end() {
-  {  // the servo load's check, on a model whose servos give way almost at once: the same trick is refused before a
-     // key goes out, and the result says by which check
-    Rig r(remote_on());
-    r.mind.body_for_test().hold_over_s = (real)0.01;
-    r.key(0x02, 40);
-    r.run_ms(200);
-    CHECK(r.mind.laptop_trick("hands_up") == nullptr);
-    CHECK(play_out(r, 60000));
-    const tricks::PlayResult& p = r.mind.player().result();
-    CHECKF(p.state == tricks::PlayState::Failed && p.refused == KILO_MOVE_CHECK_SERVO_LOAD, "state %d refused %d over %.2f",
-           (int)p.state, (int)p.refused, (double)p.over_s);
-  }
   {
 
     for (int i = 0; i < kSkillCount; i++) {
@@ -260,14 +245,11 @@ void test_every_trick_plays_to_its_end() {
       // mind's watch finds it off the model there and stops it, as it should a body that did not go where the
       // model said. On Kilo the body goes there (or the watch stops it).
       const tricks::Trick* tr = r.mind.player().trick();
-      // A move the model says a servo cannot hold (past [model.servo] hold_kgcm for longer than hold_over_s) is
-      // refused, the laptop's too: the three whose weight goes onto one hind foot (engine/rest.h leg_load: each foot
-      // its own share), high five (sitting back, one paw up), the handstand and the push-up (rolled onto one side).
-      bool heavy = !std::strcmp(name, "high_five") || !std::strcmp(name, "handstand") || !std::strcmp(name, "push_up");
-      std::printf("skills: %s past hold_kgcm for %.2f s by the model\n", name, (double)p.over_s);
-      const real may = r.mind.body_for_test().hold_over_s;
-      CHECKF(heavy == (p.over_s > may) && p.refused == (heavy ? KILO_MOVE_CHECK_SERVO_LOAD : KILO_MOVE_CHECK_NONE),
-             "%s: refused %d over %.2f", name, (int)p.refused, (double)p.over_s);
+      // What asks more of his servos than a step past anything he has been shown to hold is refused, the laptop's too
+      const bool heavy = p.limit.says == KILO_LIMIT_SAYS_UNTRIED;
+      std::printf("skills: %s: limit_says %d, held %u\n", name, (int)p.limit.says, (unsigned)p.limit.held);
+      CHECKF(p.refused == (heavy ? KILO_MOVE_CHECK_UNTRIED : KILO_MOVE_CHECK_NONE), "%s: refused %d", name, (int)p.refused);
+      if (!std::strcmp(name, "high_five") || !std::strcmp(name, "handstand") || !std::strcmp(name, "push_up")) CHECKF(heavy, "%s", name);
       if (heavy) continue;
       bool beyond = false;
       for (int f = 0; tr != nullptr && tr->track_a16 != nullptr && f < tr->n_frames; f++)
@@ -594,13 +576,13 @@ void test_one_maker_for_every_asker() {
   CHECK(r.maker.state(test::ask(r.maker, paw)) == PlanState::Failed);
 }
 
-// Every move the maker makes, and the get-up, carries its design number (spec [designs]: the battery table
+// Every move the maker makes, the get-up, the walks and the ways to stand and sit have their design number (spec [designs]: the battery table
 // and kilo log battery count a play toward its own design only); the spec names exactly those moves.
 void test_every_move_carries_its_design() {
-  CHECK(KILO_MOVE_DESIGN_COUNT == kSkillCount + 5);
-  for (const char* name : {"rear_up", "wash_face", "pee", "stretch", "pop"})
+  CHECK(KILO_MOVE_DESIGN_COUNT == kSkillCount + 10);
+  for (const char* name : {"rear_up", "wash_face", "pee", "stretch", "pop", "walk", "trot", "crawl", "be_standing", "be_sitting"})
     CHECKF(tricks::move_design(name) != 0, "%s", name);
-  CHECK(tricks::move_design("be_standing") == 0 && tricks::move_design(nullptr) == 0);
+  CHECK(tricks::move_design("be_resting") == 0 && tricks::move_design(nullptr) == 0);
   MakerRig r;
   for (const char* name : {"rear_up", "wash_face", "pee", "stretch", "hi"}) {
     MoveAsk a;

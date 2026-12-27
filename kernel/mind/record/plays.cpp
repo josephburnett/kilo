@@ -57,6 +57,8 @@ Verdict verdict_of(const kilo_rec_verdict_t& v, const kilo_telemetry_t* t, const
   o.loaded = v.loaded, o.adapted = v.adapted, o.load_joint = v.load_joint;
   if (v.loaded) o.load_frame = v.load_frame;
   o.load = v.load, o.over = v.over, o.margin = v.margin;
+  o.limit = v.limit, o.limit_group = v.limit_group, o.limit_held = v.limit_held, o.limit_gave = v.limit_gave;
+  o.limit_level = v.limit_level, o.limit_asks = v.limit_asks;
   return o;
 }
 
