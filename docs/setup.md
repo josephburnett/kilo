@@ -60,8 +60,8 @@ objects disagreed about a header.
 
 ## Test
 
-Run all of them before merging. `tools/check-all.sh` does, with the clean Pi build, as many at once as can run
-together, and prints one PASS or FAIL line for each. One at a time:
+Run all of them before merging. `tools/check-all.sh` does, with the clean Pi build, and prints one PASS or FAIL
+line for each. It takes no more jobs at once than the free memory holds. By hand:
 
 ```sh
 protocol/test.sh               # spec, generated files, codecs

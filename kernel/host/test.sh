@@ -16,7 +16,8 @@
 # One section (realtime) runs in real time on a pty, as a tool used by hand does.
 #
 #   kernel/host/test.sh [NAME...]    every section, or those named (a name or a shell pattern: test_* , laptop_*)
-#   JOBS=N                   sections at once (default: the processors)
+#   JOBS=N                   sections at once, compilers at once, and processes in one unit test (default: one for
+#                            each 1200 MB of memory free, at most one a processor: tools/jobs.sh)
 #   PYTHON=/path/to/python   interpreter with the mind's dependencies (default: this checkout's
 #                            .venv/bin/python, else that of the checkout a git worktree belongs to, else
 #                            ~/OpenCat/.venv/bin/python). The kilo package is always this checkout's mind/.
@@ -37,7 +38,8 @@ export PYTHON PYTHONPATH="$REPO/mind${PYTHONPATH:+:$PYTHONPATH}"
 export PYTHONUNBUFFERED=1  # what a tool printed is in its file at once: the sections wait for lines, not for times
 HOST="$HERE/build/kilo-mind-host"
 OUT="$HERE/build/integration"
-JOBS="${JOBS:-$(nproc 2>/dev/null || echo 2)}"
+JOBS="${JOBS:-$(bash "$REPO/tools/jobs.sh" 1200)}"
+export KILO_TEST_JOBS="${KILO_TEST_JOBS:-$JOBS}"
 PROTO="$(sed -n 's/^#define KILO_PROTO_MAJOR \([0-9]*\)u$/\1/p' "$REPO/kernel/mind/proto/kilo_protocol.h")"
 [ -n "$PROTO" ] || { echo "FAILED: no KILO_PROTO_MAJOR in kernel/mind/proto/kilo_protocol.h"; exit 1; }
 VBODY_BUILD=45524f43  # the virtual body's HELLO.fw_build (kilo.vbody.core CORE_BUILD, "CORE")
@@ -175,7 +177,7 @@ EOF
 # ---- built before the sections -----------------------------------------------------------------------------
 
 prepare() {
-    make -s -C "$HERE" -j"$(nproc)" all tests benches freestanding
+    make -s -C "$HERE" -j"$JOBS" all tests benches freestanding
     "$PYTHON" -c "from kilo.vbody.core import build_harness; build_harness()"  # once, not once a section
     # The key: kilo key init makes it, kilo key show gives the line kilo-mind-host --authorized-keys reads, as
     # the kernel build does.
