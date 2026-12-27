@@ -1,6 +1,6 @@
 """The self-calibration's own numbers (script 3): what
 the quick lifts, the head's turns and the tail's swings say about Kilo, fitted
-from the recording with errors, and the change to protocol/spec.toml [model]
+from the recording with errors, and the change to protocol/model.toml [model]
 they propose (written as a diff, never applied).
 
     kilo model fit RUN.krec [RUN2.krec ...] [--walks]   the numbers, their +-, the proposed diff
@@ -71,7 +71,6 @@ SIGN_SIGMAS = 3.0           # a head or tail sign is called at this many +- ...
 SIGN_MIN_DEG = 0.02         # ...and at least this much roll between the two sides
 SWING_SKIP = 8              # a head or tail hold is read from this many ticks in (the turn settled)
 IMU_NOISE_DEG = 0.03        # kilo.measure.simulate's
-SPEC = Path(__file__).resolve().parents[3] / "protocol" / "spec.toml"
 
 
 # ---- the head and the tail -------------------------------------------------------------------------------
@@ -201,12 +200,12 @@ def _fmt_list(v) -> str:
     return "[" + ", ".join(f"{x:.1f}" if abs(x - round(x, 1)) < 1e-9 else f"{x:.2f}" for x in v) + "]"
 
 
-def proposal(res: Result, spec_text: str) -> tuple[str, list[str]]:
-    """protocol/spec.toml with the significant numbers in place (and the head's and tail's signs, if
+def proposal(res: Result, learned: str) -> tuple[str, list[str]]:
+    """protocol/learned.toml with the significant numbers in place (and the head's and tail's signs, if
     called), and one line per number saying what it does with it."""
     from kilo.cli_model import toml_get, toml_set
 
-    text = spec_text
+    text = learned
     notes = []
     give = [float(x) for x in toml_get(text, "model.correction", "servo_give").strip("[]").split(",")]
     give_changed = False
@@ -245,9 +244,9 @@ def proposal(res: Result, spec_text: str) -> tuple[str, list[str]]:
     return text, notes
 
 
-def spec_diff(old: str, new: str) -> str:
-    return "".join(difflib.unified_diff(old.splitlines(True), new.splitlines(True), "a/protocol/spec.toml",
-                                        "b/protocol/spec.toml"))
+def learned_diff(old: str, new: str) -> str:
+    return "".join(difflib.unified_diff(old.splitlines(True), new.splitlines(True), "a/protocol/learned.toml",
+                                        "b/protocol/learned.toml"))
 
 
 def format_result(res: Result, notes: list[str]) -> str:
@@ -363,9 +362,9 @@ def format_check(rows: list[dict]) -> str:
     return "\n".join(L)
 
 
-def write(res: Result, notes: list[str], new_spec: str, old_spec: str, out: Path) -> tuple[Path, Path]:
+def write(res: Result, notes: list[str], new: str, old: str, out: Path) -> tuple[Path, Path]:
     j = out.with_suffix(".model-fit.json")
     j.write_text(json.dumps(to_json(res, notes), indent=1))
     d = out.with_suffix(".model.diff")
-    d.write_text(spec_diff(old_spec, new_spec))
+    d.write_text(learned_diff(old, new))
     return j, d

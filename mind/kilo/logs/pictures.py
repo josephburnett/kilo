@@ -4,7 +4,7 @@
     python -m kilo.logs pictures FILE.krec --export [--out DIR] [--kind raw|reduced]
 
 The report: how many frames came and how many the worker missed; each stage's runs, its time against its budget
-(protocol/spec.toml [stages]) and the runs it skipped, by reason; the pictures there was no room for; and whether the
+(protocol/streams.toml [stages]) and the runs it skipped, by reason; the pictures there was no room for; and whether the
 mind's loop is slower for it (the LOOP record: the seconds with stages running against the seconds without, or
 against another recording's).
 

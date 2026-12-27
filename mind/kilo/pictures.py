@@ -1,7 +1,7 @@
 """The repository's filter on the picture streams, and the store that holds what it takes out.
 
 A recording as Kilo made it has pictures in it (REDUCED, RAW). The repository is public and keeps none: the
-sink "repository" of those streams has the filter DIGEST (protocol/spec.toml [streams]), and this is that filter.
+sink "repository" of those streams has the filter DIGEST (protocol/streams.toml [streams]), and this is that filter.
 Everything written from a fetch goes through ``to_repository``: each picture record's bytes are replaced by their
 size and SHA-256 (``P.PictureDigest``), everything else stays as it is, and the bytes go into the store, a folder
 outside the repository (STORE_DIR). ``rebuild`` puts them back: the recording byte for byte as it was.

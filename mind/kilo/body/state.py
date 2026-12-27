@@ -31,7 +31,7 @@ A16 = 16.0  # a16: 1/16 degree
 TELEMETRY_TIMEOUT_S = 0.300
 UPRIGHT_DEG = 30.0
 
-# Resting 2S Li-ion curve, pack mV -> percent (est.): protocol/spec.toml [battery].
+# Resting 2S Li-ion curve, pack mV -> percent (est.): protocol/model.toml [battery].
 BATTERY_CURVE: tuple[tuple[int, float], ...] = tuple((mv, float(pct)) for mv, pct in P.BATTERY_CURVE)
 
 

@@ -1,4 +1,4 @@
-// The flight recorder's blocks read back (protocol/spec.toml "The flight recorder"), for the tests: every
+// The flight recorder's blocks read back (protocol/wire.toml "The flight recorder"), for the tests: every
 // record of every block, the CRCs checked.
 #ifndef KILO_HOST_TESTS_BLOCKS_H
 #define KILO_HOST_TESTS_BLOCKS_H

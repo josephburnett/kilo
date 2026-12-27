@@ -11,7 +11,6 @@ import json
 import math
 import re
 import shutil
-import tomllib
 from pathlib import Path
 
 import pytest
@@ -19,6 +18,7 @@ import pytest
 from kilo.logs import boot, errors, flight, walkrec, watch
 from kilo.logs import __main__ as logs_main
 from kilo.protocol import kilo_protocol as P
+from kilo.protocol import kilo_spec
 
 REPO = Path(__file__).resolve().parents[2]
 DATA = REPO / "data"
@@ -28,7 +28,7 @@ S = 1_000_000
 # ---- the map ---------------------------------------------------------------------------------------
 
 def test_every_quantity_points_at_numbers_the_spec_has_and_items_the_worklist_has():
-    spec = tomllib.loads((REPO / "protocol" / "spec.toml").read_text())
+    spec = kilo_spec.load()
     worklist = (REPO / "docs" / "known-gaps-worklist.md").read_text()
     for name, q in errors.QUANTITIES.items():
         assert q.area in errors.AREAS, name
@@ -37,7 +37,7 @@ def test_every_quantity_points_at_numbers_the_spec_has_and_items_the_worklist_ha
             for k in ([key.replace("{gait}", g) for g in errors.GAITS] if "{gait}" in key else [key]):
                 d = spec
                 for part in k.split("."):
-                    assert isinstance(d, dict) and part in d, f"{name}: {k} is not in protocol/spec.toml"
+                    assert isinstance(d, dict) and part in d, f"{name}: {k} is not in the spec"
                     d = d[part]
         for n, title in q.items:
             assert re.search(rf"^{n}\. \*\*{re.escape(title)}\.?\*\*", worklist, re.M), \

@@ -4,7 +4,7 @@ Thin and synchronous: goals go through ``SerialLink.set_goal`` (latched,
 refreshed at 5 Hz, epoch-stamped, cleared on an epoch change); commands go
 through ``SerialLink.request`` (seq, 50 ms wait, 3 retries; queries answered
 by their data reply, other commands by an ACK, de-dup safe). Message layouts
-and field names are the generated ones (protocol/spec.toml).
+and field names are the generated ones (protocol/wire.toml).
 
 Movement beyond the postures is a stream of POSE keys: the walker streams them (the C++ engine's,
 ``SerialLink.send_stream``); the C++ mind plays tricks the same way. The
@@ -286,7 +286,7 @@ class BodyClient:
         self.link.request("PARAM_SET", {"id": i, "value": int(value), "persist": 1 if persist else 0})
 
     def param_list(self) -> list[Any]:
-        """PARAM_VALUE for every param the mind knows (spec.toml table)."""
+        """PARAM_VALUE for every param the mind knows (the spec's [[params]])."""
         return [self.param_get(i) for i in sorted(consts.PARAMS)]
 
     # ---- misc -------------------------------------------------------------------

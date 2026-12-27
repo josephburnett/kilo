@@ -5,7 +5,7 @@ PARAM_GET and PARAM_SET to the body).
     kilo param get NAME --host IP [--json]     one param (NAME, or its id)
     kilo param set NAME VALUE --host IP [--save]   set one on the body
 
-The params are the spec's [[params]] (protocol/spec.toml): the body's
+The params are the spec's [[params]] (protocol/model.toml): the body's
 watchdog, crossfade, slew limit, battery trips, telemetry and ultrasonic
 cadence, and the leg geometry. The body checks every value against the
 spec's range and refuses one outside it; nothing here checks another.
@@ -40,7 +40,7 @@ ACTIONS = ("list", "get", "set")
 def add_parser(sub: Any) -> None:
     s = sub.add_parser(
         "param", help="the body's live parameters over --host: list, get NAME, set NAME VALUE [--save]",
-        description="The body's live parameters (protocol/spec.toml [[params]]), read and set through the mind. "
+        description="The body's live parameters (protocol/model.toml [[params]]), read and set through the mind. "
                     "The body checks the range. `set` takes control (Kilo lies down when it lets go) and changes "
                     "the body's RAM only, unless --save also writes its EEPROM. A param marked model is one whose "
                     "default the mind's model uses: setting it on the body makes the two disagree. Params: "
@@ -85,7 +85,7 @@ def _model_warning(v: Any) -> str | None:
         return None
     return (f"warning: the mind's model and planner use {p.name}'s default {v.default} {p.unit}, not the body's "
             f"{v.value}: the body and the model now disagree. Set it back (kilo param set {p.name} {v.default}), "
-            "or change the default in protocol/spec.toml and rebuild both.")
+            "or change the default in protocol/model.toml and rebuild both.")
 
 
 def cmd_param(args: argparse.Namespace, hl: Any) -> int:

@@ -1,7 +1,7 @@
 """What the mind decided, as typed events, from any flight recording: the one place that reads it.
 
 A recording made by a mind with the typed records (host.walk_format 3 or later, 4 adding each request, 5 the battery (read by kilo.logs.battery.PackAtRest), 6 Kilo's posture and who has the body, 7 the wish, 8 the camera, 9 its frames and pictures, the stages' timing and what was shed:
-protocol/spec.toml "The typed records", kernel/mind/record/recorder.h) holds each decision as data: each
+protocol/wire.toml "The typed records", kernel/mind/record/recorder.h) holds each decision as data: each
 request and its answer, a play's begin, stop, verdict and
 end, each remote key's arrival and outcome, the state estimate's changes, the behaviour's choices, the
 loop's second, the build, the Pi's supply, and what the watch compared on every reading. A recording made

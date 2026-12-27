@@ -1,5 +1,5 @@
 """kilo.hostlink and kilo.cli_host against a fake mind: a TCP server speaking
-the host channel (protocol/spec.toml [host_messages]) with the generated
+the host channel (protocol/wire.toml [host_messages]) with the generated
 dataclasses and framing, the way kernel/mind/net/host_server.cpp does, over
 the secure layer (the hello, Noise KN, records: tests/noise_mind.py, built
 from noiseprotocol as the mind's end).

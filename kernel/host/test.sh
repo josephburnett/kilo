@@ -5,7 +5,7 @@
 #                 libc or libstdc++ beyond memcpy/memset/memcmp, libm's float functions), whatever changed since
 #                 the last run;
 #   test_*        the C++ unit tests (sanitizers); test_record's recordings are then read by the laptop's reader;
-#   generated     the vendored protocol, the generated tables and the golden vectors are current;
+#   generated     the generated tables and the golden vectors are current;
 #   the rest      kilo-mind-host, the mind as a program, against the virtual body (the real body core), a silent
 #                 body, a protocol-1 body, a fake optiboot, and the laptop's `kilo` commands against it;
 #   bench         last and alone: the engine's cost per tick on this machine.
@@ -41,6 +41,7 @@ HOST="$HERE/build/kilo-mind-host"
 OUT="$HERE/build/integration"
 JOBS="${JOBS:-$(bash "$REPO/tools/jobs.sh" 1200)}"
 export KILO_TEST_JOBS="${KILO_TEST_JOBS:-$JOBS}"
+"$PYTHON" "$REPO/protocol/gen.py" || exit 1
 PROTO="$(sed -n 's/^#define KILO_PROTO_MAJOR \([0-9]*\)u$/\1/p' "$REPO/kernel/mind/proto/kilo_protocol.h")"
 [ -n "$PROTO" ] || { echo "FAILED: no KILO_PROTO_MAJOR in kernel/mind/proto/kilo_protocol.h"; exit 1; }
 VBODY_BUILD=45524f43  # the virtual body's HELLO.fw_build (kilo.vbody.core CORE_BUILD, "CORE")
@@ -229,12 +230,11 @@ section_generated() {
     # objects compiled against old class layouts, which is the kernel that stood unasked on Kilo.
     grep -Eq '^\s*@\$\(CPP\) \$\(CPPFLAGS\) -MMD -MP -c -o \$@ \$<' "$REPO/kernel/Makefile" ||
         fail "kernel/Makefile's %.cpp rule has no -MMD -MP: incremental Pi builds would go stale"
-    "$PYTHON" "$REPO/protocol/vendor.py" --check
     "$PYTHON" "$REPO/kernel/mind/behaviour/gen_personality.py" --check  # (each generator imports this checkout's mind/)
     "$PYTHON" "$REPO/kernel/mind/intent/gen_intent.py" --check
     local v
     for v in noise perception behaviour measure intent; do vectors_current "$v"; done
-    echo "   vendored protocol, personality, intents and the golden vectors: current"
+    echo "   personality, intents and the golden vectors: current"
 }
 
 # ---- the program and a body: start, no body, another protocol --------------------------------------------------

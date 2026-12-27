@@ -5,7 +5,7 @@ From the Python reference in mind/kilo/intent:
 
 - the state estimate's table: the attitude the body model predicts for each
   upright state and its tolerance (kilo.intent.estimate.table(), computed
-  here from the model: protocol/spec.toml through BodyModel and the 3-D rest
+  here from the model: the spec through BodyModel and the 3-D rest
   finder), and its thresholds;
 - the edges (kilo.intent.graph.edges()) and the first step from every state
   to every goal (graph.next_table()). Between standing, sitting and resting

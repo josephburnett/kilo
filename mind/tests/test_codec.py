@@ -1,5 +1,5 @@
-"""The mind's codec and messages adapters against protocol/vectors (the
-vendored kilo_link_codec / kilo_protocol must reproduce them byte for byte)."""
+"""The mind's codec and messages adapters against protocol/vectors (kilo_link_codec
+and kilo_protocol must reproduce them byte for byte)."""
 
 import json
 import random
@@ -12,8 +12,6 @@ from kilo.link.messages import KiloMessages, default_messages, fields_of
 from kilo.protocol import kilo_protocol as P
 
 VECTORS = Path(__file__).resolve().parents[2] / "protocol" / "vectors" / "frames.json"
-VENDORED = Path(__file__).resolve().parents[1] / "kilo" / "protocol"
-PROTOCOL = Path(__file__).resolve().parents[2] / "protocol"
 
 
 @pytest.fixture(scope="module")
@@ -27,13 +25,6 @@ def test_defaults_are_real():
     assert isinstance(default_codec(), KiloCodec) and isinstance(default_codec(), Codec)
     assert isinstance(default_messages(), KiloMessages)
     assert default_messages().PROTO_MAJOR == P.PROTO_MAJOR
-
-
-def test_vendored_copies_match_protocol():
-    if not PROTOCOL.exists():
-        pytest.skip("protocol/ not present")
-    assert (VENDORED / "kilo_protocol.py").read_bytes() == (PROTOCOL / "gen" / "kilo_protocol.py").read_bytes()
-    assert (VENDORED / "kilo_link_codec.py").read_bytes() == (PROTOCOL / "py" / "kilo_link_codec.py").read_bytes()
 
 
 def test_worked_frame_appendix_e():

@@ -1,7 +1,7 @@
 """Protocol constants for the link, state model and CLI, derived from the
-generated module (kilo.protocol.kilo_protocol, from protocol/spec.toml).
+generated module (kilo.protocol.kilo_protocol, from protocol/wire.toml and model.toml).
 
-Nothing here is transcribed by hand: change spec.toml, regenerate, re-vendor.
+Nothing here is transcribed by hand: change the spec.
 """
 
 from __future__ import annotations
@@ -72,7 +72,7 @@ PARAMS_BY_NAME = P.PARAMS_BY_NAME
 
 
 # --- field ranges ------------------------------------------------------------------
-# spec.toml's `range = [lo, hi]` reaches the generated dataclasses only as the
+# wire.toml's `range = [lo, hi]` reaches the generated dataclasses only as the
 # field comment "range lo..hi" (protocol/gen.py); read it from there so no range
 # is transcribed by hand. Fields without one get their wire type's range.
 _RANGE_RE = re.compile(r"^\s+(\w+): \w+ = [^#\n]*#[^\n]*?\brange (-?\d+)\.\.(-?\d+)", re.M)

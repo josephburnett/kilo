@@ -32,6 +32,7 @@ BODY="$(cd "$(dirname "$0")/.." && pwd)"
 CLI="${ARDUINO_CLI:-$HOME/.local/bin/arduino-cli}"
 FLASH_MAX="${FLASH_MAX:-30720}"
 . "$BODY/tools/build_flags.sh"  # CFLAGS, LDFLAGS: the same as kilo flash
+. "$BODY/tools/common.sh"
 GLOBALS_MAX="${GLOBALS_MAX:-1540}"
 
 if [ "${1:-}" = "--elf" ]; then
@@ -39,6 +40,7 @@ if [ "${1:-}" = "--elf" ]; then
   [ -f "$ELF" ] || { echo "size_check: no such ELF: $ELF"; exit 1; }
 else
   BUILD="${1:-${TMPDIR:-/tmp}/kilo-body-build}"
+  kilo_generate || { echo "size_check: BUILD FAILED"; exit 1; }
   mkdir -p "$BUILD"
   args=(compile --fqbn arduino:avr:uno --build-path "$BUILD"
         --build-property "compiler.cpp.extra_flags=$CFLAGS${EXTRA_FLAGS:+ $EXTRA_FLAGS}"

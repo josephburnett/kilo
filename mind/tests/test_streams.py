@@ -1,15 +1,17 @@
-"""The table of streams (protocol/spec.toml [streams], generated into kilo.protocol.kilo_streams). That every
+"""The table of streams (protocol/streams.toml [streams], generated into kilo.protocol.kilo_streams). That every
 record kind, body link message and TELEMETRY field has a row is protocol/gen.py's to refuse (validate_streams,
 tested here on spoilt tables); here also that the code each row names as its reader or stage is there."""
 
 from __future__ import annotations
 
 import copy
+import re
 import sys
 from pathlib import Path
 
 import pytest
 
+from kilo import streams
 from kilo.protocol.kilo_streams import SOURCES, STAGES, STREAMS
 
 REPO = Path(__file__).resolve().parents[2]
@@ -40,9 +42,15 @@ def test_a_stream_without_a_row_is_refused(spec):
 def test_a_row_may_not_pretend(spec):
     assert "not a reading" in spoilt(spec, lambda s: s["streams"]["PITCH"].update(kind="reading"))
     assert "made of" in spoilt(spec, lambda s: s["streams"]["WATCH"].update(of=["NO_SUCH"]))
-    assert "gap" in spoilt(spec, lambda s: s["streams"]["OWNERS"].pop("gap"))
+    assert "its keys are" in spoilt(spec, lambda s: s["streams"]["OWNERS"].update(gap="the worklist states defects"))
     assert "same record" in spoilt(spec, lambda s: s["streams"].update(AGAIN=dict(s["streams"]["PITCH"])))
     assert "source or a stage" in spoilt(spec, lambda s: s["streams"]["KEY"].update({"from": "hearsay"}))
+
+
+def test_a_stream_nothing_reads_is_on_the_worklist():
+    worklist = (REPO / "docs" / "known-gaps-worklist.md").read_text()
+    missing = [n for n in streams.unread() if not re.search(rf"\b{n}\b", worklist)]
+    assert not missing, f"nothing reads {missing}, and docs/known-gaps-worklist.md does not say so"
 
 
 def test_the_code_a_row_names_is_there():

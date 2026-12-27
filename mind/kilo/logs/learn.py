@@ -51,7 +51,7 @@ each trot diagonal counted once) and says when they are too few to fit.
 5. **poses**: every held pose of every trick, posture move and small move against today's model: per play, each
    run of frames on one support (four feet, a foot up, the hind feet and the tail) held RUN_MIN_S or more, the
    measured nose up and roll over it less the predictor's (asked again with the play's keys from the posture he
-   started in: kilo.engine.predict, the model in protocol/spec.toml now), by move and support: the residual
+   started in: kilo.engine.predict, today's model), by move and support: the residual
    that the centre of mass to the side, the tilt sensor's offset and the servos' give must account for
    (docs/known-gaps-worklist.md, "Centre of mass to the side", "Tilt sensor offset", "The predictor's legs
    do not give").
@@ -84,6 +84,7 @@ from pathlib import Path
 from typing import Any
 
 from kilo.logs import battery, events
+from kilo.protocol import kilo_spec
 
 A16 = 16.0
 POSE_REF_MAX_A16 = 480  # POSE pitch and roll go out within +-30 deg (spec POSE: range -480..480): its end is no reference
@@ -1405,15 +1406,13 @@ def once_each(holds: list[Hold]) -> list[Hold]:
     return sorted(kept, key=lambda h: (h.boot, h.t_us, h.pose))
 
 
-def spec_numbers(spec: Path | None = None) -> dict[str, Any]:
-    import tomllib
-
-    d = tomllib.loads((spec or battery.SPEC).read_text())
+def spec_numbers() -> dict[str, Any]:
+    d = kilo_spec.load()
     return {"hold_kgcm": d["model"]["servo"]["hold_kgcm"], "battery": d["battery"]}
 
 
-def report(r: Readings, fixtures: bool = True, spec: Path | None = None) -> dict[str, Any]:
-    nums = spec_numbers(spec)
+def report(r: Readings, fixtures: bool = True) -> dict[str, Any]:
+    nums = spec_numbers()
     plays = r.plays
     fx_bad: list[str] = []
     if fixtures:
@@ -1610,7 +1609,7 @@ def format_report(d: dict[str, Any], sections: tuple[str, ...] = SECTIONS) -> st
 
 def main(args: Any) -> int:
     r = collect(args.files)
-    d = report(r, fixtures=not args.no_fixtures, spec=Path(args.spec) if args.spec else None)
+    d = report(r, fixtures=not args.no_fixtures)
     if args.json:
         print(json.dumps(d, indent=1, default=str))
     else:

@@ -9,7 +9,7 @@
 // A walk's frames also download as a .kilolog (kilo/logs/kilolog.py, the
 // raw frame format kilo log reads).
 //
-// A walk's records (protocol/spec.toml "The flight recorder", host.walk_format):
+// A walk's records (protocol/wire.toml "The flight recorder", host.walk_format):
 //   RUN BEGIN, MARK "walk id=N format=2 t0_us_hi=.. t0_us_lo=.. setup_us=0 mind_build=.. body_build=.."
 //   MARK "setup ..."        the goal asked: pattern, direction, speed, balance
 //   MARK "stream ..."       the stream began: the timing the planner chose
@@ -18,7 +18,7 @@
 //   PLANNER                 the hold, catch and wait counters, when they move
 //   MARK "change ..." / "timing ..." / "stop ..." / "queued ..."
 //   MARK "result ..." "error ..." "end ok=.. reason=..", RUN END
-// A trick's (the trick player, polled), typed records (protocol/spec.toml "The typed records"):
+// A trick's (the trick player, polled), typed records (protocol/wire.toml "The typed records"):
 //   RUN BEGIN, PLAY_BEGIN (the trick, its id, crc, design, speed, mirror, who asked, battery, mode, builds)
 //   MARK "frames dur=a,b,.. hold=x,y,.. loop=start,end,repeats"   each keyframe's ticks at 1x
 //   MARK "path names=a,b,.."  MARK "path predicted=p,q,.. band=B"   a move the model predicts the path of

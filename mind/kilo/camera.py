@@ -1,4 +1,4 @@
-"""Pictures from Kilo's camera, on the laptop: the bytes the mind sends (protocol/spec.toml enum camera_format)
+"""Pictures from Kilo's camera, on the laptop: the bytes the mind sends (protocol/wire.toml enum camera_format)
 into pixels, colours and a PNG file. kilo.cli_camera is the command; HostLink.camera_frame() gets the bytes.
 
     px = unpack(frame.data, frame.width, frame.height)   # uint16, rows x columns, 0..1023: what the sensor saw

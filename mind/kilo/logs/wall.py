@@ -579,7 +579,7 @@ def format_walk(w: WallWalk) -> str:
                      f"= went {w.mind_travel_mm:.0f} mm"
                      + (f" (measured here: {w.travel_mm:.0f} +- {_f(w.travel_err_mm)})" if w.travel_mm is not None else ""))
     if w.ground_frac is not None and not w.quality and w.model_ground_frac is not None:
-        lines.append(f"  for the model: [model.travel] {w.pattern}_ground_frac = {w.ground_frac:.2f} (protocol/spec.toml; "
+        lines.append(f"  for the model: [model.travel] {w.pattern}_ground_frac = {w.ground_frac:.2f} (protocol/learned.toml; "
                      "the mean of a few such walks, and say where it comes from in [model.about])")
     if w.heading_deg is not None:
         lines.append(f"  heading at the last step {w.heading_deg:+.1f} +- {w.heading_err_deg:.1f} deg (+ = left; gyro "
