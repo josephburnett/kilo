@@ -41,14 +41,22 @@ def test_boot_44_shows_its_fall_the_stop_the_near_miss_the_get_up_and_the_overlo
     assert s["move"] == "rear_up" and s["move_us"] == f["move_us"]  # the second one
     assert (s["t_us"] - s["move_us"]) / 1e6 == pytest.approx(4.65, abs=0.01)
     assert s["off_deg"] == pytest.approx(-22.9, abs=0.05) and s["room_deg"] == pytest.approx(27.6, abs=0.05)
-    assert s["rule"] == "ROOM" and s["share"] == pytest.approx(1.11, abs=0.01)
+    assert s["rule"] == "ROOM" and s["share"] == pytest.approx(1.11, abs=0.01) and not s["todays"]
     (n,) = c["near"]  # (the "hi" leaned 8.6 deg past its way as well: on its way down, where LOSING does not look)
     assert n["move"] == "rear_up" and n["move_us"] < s["move_us"] and n["rule"] == "LOSING"
     assert n["share"] >= c["near_share"] and n["grown_deg"] >= n["grown_room_deg"] > 0
+    assert n["todays"]  # that build's watch had no such rule
+    # one share: the same moment has the same one in every list, and it is what the numbers beside it say
+    (same,) = [o for o in c["surprises"] if o["t_us"] == s["t_us"]]
+    assert same["share"] == s["share"]
+    for o in c["stops"] + c["surprises"]:
+        if o["rule"] in ("", "ROOM") and o["room_deg"]:
+            assert o["share"] == pytest.approx(max(abs(o["off_deg"]), abs(o["ahead_deg"])) / o["room_deg"], abs=0.01)
     assert [(o["move"], round(o["load_kgcm"], 2)) for o in c["loads"]] == [("rear_up", 1.43)] * 2
     assert {card._joint(o["joint"]) for o in c["loads"]} == {"right hind shoulder"}
     (o,) = [o for o in c["observations"] if o["file"].startswith("b44-")]
-    assert o["speaks_of_a_fall"]
+    assert o["play"] == "202.3 s, rear_up"
+
 
 @pytest.mark.parametrize("boot", BOOTS)
 def test_every_boot_fits_one_screen_and_no_board_fall_is_missing(boot):
@@ -75,7 +83,7 @@ def test_a_boot_with_many_fells_in_one_tumble_shows_each():
 
 def test_an_observation_is_named_not_judged():
     (o,) = [o for o in of_boot(31)["observations"] if o["file"] == "b31-rear-up-stand-held.md"]
-    assert set(o) == {"file", "speaks_of_a_fall", "at_s", "plays"} and o["plays"] == ["rear_up"]
+    assert set(o) == {"file", "play"} and o["play"] == "26.9 s, rear_up"
 
 
 def test_blocks_missing_from_a_recording_are_counted_and_every_none_says_so():
@@ -119,7 +127,7 @@ def _judged(grown: list[float], off: float, lost: bool = False) -> Tape:
     """A play the watch let go on, his error grown by so many degrees at each reading while the board acted; lost: one RESIDUAL and the VERDICT
     name a reading that is not there."""
     t = Tape(boot=5)
-    t.typed(9 * S, P.WalkRecord.START, P.RecStart(walk_format=P.HOST_WALK_FORMAT))
+    t.typed(9 * S, P.WalkRecord.START, P.RecStart(walk_format=P.HOST_WALK_FORMAT))  # (every block's first record)
     t.typed(10 * S, P.WalkRecord.PLAY_BEGIN, P.RecPlayBegin(run=1, by=int(P.PlayBy.REMOTE), battery_mv=8000), {"trick": "rear_up"})
     t.typed(10 * S, P.WalkRecord.PLAY_START, P.RecPlayStart(run=1, tick=100, speed=64))
     both = int(P.ExpectedFlags.ROLL | P.ExpectedFlags.PITCH)

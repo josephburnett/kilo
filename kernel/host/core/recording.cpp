@@ -148,6 +148,24 @@ int kr_runs(const void* h, int64_t lo, int64_t hi, kr_run* o, int cap) {
   return n;
 }
 
+double kr_turned(const void* h, uint32_t walk, int* offset_known) {
+  Turn t;
+  for (const Run& x : runs(rec(h)))
+    if (x.id == walk) t = turn_of(rec(h), x);
+  *offset_known = t.offset_known;
+  return t.deg;
+}
+
+int kr_body_moves(const void* h, kr_body_move* o, int cap) {
+  int n = 0;
+  for (const BodyMove& m : body_moves(rec(h))) {
+    if (n < cap)
+      o[n] = {m.t_us, m.until_us, m.posture, m.transition_ticks, -m.from[1] / 16.0, m.from[0] / 16.0, -m.to[1] / 16.0, m.to[0] / 16.0};
+    n++;
+  }
+  return n;
+}
+
 int kr_is_old_frame(int msg, int len) { return is_old_frame((uint8_t)msg, (uint32_t)len); }
 
 double kr_joint_travel(int arg, int* joint) {

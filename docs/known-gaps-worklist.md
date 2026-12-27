@@ -385,10 +385,9 @@ Where the code is not yet one path, one model and one stream.
       `logs/lowpack.py`, `measure/score.py`, `measure/calib.py`,
       `measure/hold.py`, `scale.py`), and so are the readings of a move
       (`tricks/model.py`, `tricks/righting.py`, `logs/errors.py`).
-      `logs/boot.py` works out a walk's turn from the gyro and the board's own
-      posture moves. `calibration.py` types the remote's and the gaits'
-      speeds; `logs/battery.py` (`GATED`) types a list of
-      moves. The compiler checks the library's structs as
+      `calibration.py` types the remote's and the gaits'
+      speeds; `logs/battery.py` (`GATED`) types a list of moves.
+      The compiler checks the library's structs as
       Python reads them (`core/header.py`), not its calls' arguments.
     - Why: each change is made twice or the copy goes stale, and an
       estimator in Python cannot run on Kilo.
@@ -926,15 +925,18 @@ Where the code is not yet one path, one model and one stream.
     - To close: the board sends the mode (a few bytes of its flash), or the
       value leaves the spec.
 
-161. **The reports do not show all the watch recorded.**
-    - Gap: the run card's near misses are of plays only: landings, ways back
-      and walks are recorded and not listed. A stop by `NOT_UP` is named
-      there without how far short he was. `kilo.logs.boot` and
-      `kilo.logs.watch` count off-balance plays a second time beside the
-      card.
-    - Why: a feature of a run that no report shows is missed.
-    - To close: the card lists every move the watch looked at, and the other
-      reports read the card's numbers.
+161. **Off-balance plays are counted in three places.**
+    - Gap: `kilo.logs.boot` and `kilo.logs.watch` judge each play again in
+      Python beside the run card.
+    - Why: three counts of one thing can disagree.
+    - To close: both read the card's numbers.
+
+168. **The run card does not say how far short a rise was.**
+    - Gap: a stop by `NOT_UP` is named on the card without its numbers: how
+      far his nose was from where the frame has it.
+    - Why: whether the stop was needed cannot be told from the card.
+    - To close: the card takes them from the watch's own rule, as it takes
+      `LOSING`'s.
 
 162. **Three moves are refused for what they ask of a servo.**
     - Gap: the high five, the handstand and the push-up hold a leg servo past

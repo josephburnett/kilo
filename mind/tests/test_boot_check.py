@@ -92,13 +92,31 @@ def test_a_run_file_is_read_for_its_own_run():
     assert logs_main._default_run(s, s.runs).id == 10  # the first that begins in the file, not run 9's end
 
 
-def test_a_walks_turn_less_the_gyro_offset():
-    """Boot 25's walk: the raw gyro summed to -3 deg, the mind (its resting offset -0.24 deg/s taken off) +5.7:
-    the turn is the gyro less the offset the walk's heading mark carries."""
+def test_a_walks_turn_is_the_gyro_less_its_offset():
+    """The gyro reads -0.25 deg/s for 10 s while he turns 0: the walk's WALK_HEADING says the offset, or that it is
+    not known, and then nothing is taken off."""
+    for known, turned in ((1, 0.0), (0, -2.5)):
+        s = Tape(boot=99)
+        s.run(0, 4, P.RunKind.WALK, P.RunEvent.BEGIN)
+        for i in range(0, 501):
+            m = _tel(100 + i, 0.0)
+            m.rate_yaw = -4
+            s.frame(i * 20_000, "rx", m)
+        s.typed(10 * S, P.WalkRecord.WALK_HEADING, P.RecWalkHeading(run=4, offset_known=known, gyro_offset=-250), {"gait": "walk"})
+        s.run(10 * S, 4, P.RunKind.WALK, P.RunEvent.END)
+        deg, said = s.stream().rec.turned(4)
+        assert round(deg, 6) == turned and said == bool(known)
+
+
+def test_the_boards_own_moves_are_the_postures_that_moved_him():
     s = Tape(boot=99)
-    for i in range(0, 501):  # 10 s at 50 Hz, the gyro reading -0.25 deg/s (-4 a16) while he turns 0
-        m = _tel(100 + i, 0.0)
-        m.rate_yaw = -4
-        s.frame(i * 20_000, "rx", m)
-    assert boot._yaw(s.stream(), 0, 10 * S) == -2.5
-    assert boot._yaw(s.stream(), 0, 10 * S, -0.25) == 0.0
+    tilt = lambda t: 0 if t < 5 * S else 30 if t < 20 * S else 0
+    for i in range(0, 1500):
+        s.frame(i * 20_000, "rx", _tel(100 + i, tilt(i * 20_000)))
+    s.run(19 * S, 3, P.RunKind.WALK, P.RunEvent.BEGIN)
+    s.run(21 * S, 3, P.RunKind.WALK, P.RunEvent.END)
+    for at in (2.0, 4.9, 5.5, 20.0):  # he holds it already; it moves him; asked again; inside a walk
+        s.frame(int(at * S), "tx", P.SetPosture(posture=P.Posture.SIT, transition_ticks=25))
+    (m,) = s.stream().rec.body_moves()
+    assert m["t_us"] == int(4.9 * S) and m["until_us"] == int(6.4 * S) and m["posture"] == P.Posture.SIT
+    assert m["transition_ticks"] == 25 and abs(m["to_nose_up"] - m["from_nose_up"]) == 30 and m["from_roll"] == m["to_roll"]
