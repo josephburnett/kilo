@@ -287,6 +287,12 @@ section_laptop_status() {
     expect "cli_guard.json" '"enabled": 0' "kilo guard --json: still off"
     expect "cli_guard_on.txt" "^guard +on" "kilo guard on --host"
     expect mind.log "distance guard off" "the mind logs the guard switched"
+    kilo maintenance on --host "$H" > "cli_maintenance_on.txt"
+    kilo maintenance --host "$H" --json > "cli_maintenance.json"
+    kilo maintenance off --host "$H" > "cli_maintenance_off.txt"
+    expect "cli_maintenance_on.txt" "^maintenance ON" "kilo maintenance on --host"
+    expect "cli_maintenance.json" '"on": 1' "kilo maintenance --json: still on"
+    expect "cli_maintenance_off.txt" "^maintenance off" "kilo maintenance off --host"
     expect mind.log "noise: client [0-9]+: handshake with key [0-9a-f]{16} \(test@kernel-host\) in [0-9]+\.[0-9] ms, slowest step [0-9]+ us" \
         "the mind's handshake line"
     grep -o "noise: client [0-9]*: handshake .*" mind.log | head -1 | sed 's/^/   /'
@@ -458,6 +464,7 @@ section_laptop_calibration() {
     "$PYTHON" -m kilo.cli --host "$H" posture calib > cli_calib.txt &
     local calib=$!
     wait_for cli_calib.txt "holding calib"
+    wait_for mind.log "posture calib$"  # out of limp he stands first
     kilo cal set 10 16 --host "$H" > "cli_cal_set.txt"
     expect "cli_cal_set.txt" "joint 10 \(right hind upper leg\): offset [+-][0-9.]+ -> \+16\.00 deg" "cal set over --host"
     kilo cal nudge 10 -2.5 --host "$H" > "cli_cal_nudge.txt"
@@ -1316,8 +1323,9 @@ section_self_measurement() {
     MEAS=measure
     serve_mind --remote --seed 3
     play "wait 0.5
-ir 0x90      # C5: the calibration posture
-wait 2.5
+ir 0x90      # C5: out of limp the planned stand first, then the calibration posture
+until 15 /posture calib/
+wait 1
 ir 0x90      # C5 again: the mind stands him, then the self-measurement
 until 190 /measure: (done|stopped|.*off the model|tilted|the body)/
 wait 3       # the run's post-roll"

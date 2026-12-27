@@ -13,6 +13,10 @@ namespace request {
 // False: the link refused it (not our protocol, the goal table full).
 bool send_posture(SerialLink& link, uint8_t posture, uint8_t ticks, uint8_t flags);
 
+// The board holds the calibration pose, where it takes no POSE: the goal on the link is it (the board tells no mode
+// of it).
+bool holds_calib(SerialLink& link);
+
 }  // namespace request
 }  // namespace kilo
 

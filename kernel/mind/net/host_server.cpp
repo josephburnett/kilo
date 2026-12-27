@@ -76,10 +76,12 @@ void HostServer::poll() {
   relay_step(now);
   if (flasher_ != nullptr) {
     flasher_->poll();
+    say_holds();
     flash_status();
   }
   if (updater_ != nullptr) {
     updater_->poll();
+    say_holds();
     update_status();
   }
   streams(now);
@@ -185,14 +187,24 @@ bool HostServer::rest_before_restart() {
   return link_.connected() && posture_hook_ != nullptr && posture_hook_->rest_before_restart();
 }
 
+void HostServer::say_holds() {
+  if (posture_hook_ != nullptr) posture_hook_->holds(controller_ >= 0, flashing() || (link_paused() && !updating()), updating());
+}
+
 void HostServer::lose_control(const char* why) {
   if (controller_ < 0) return;
   int32_t was = controller_;
   controller_ = -1;
+  say_holds();
   if (receiving_) drop_image("the controller let go");
   if (updater_ != nullptr && updater_->receiving()) drop_update("the controller let go");
   stats_.control_lost++;
-  // A client's hold ends with REST (the engine's move there).
+  // A client's hold ends with REST (the engine's move there); in maintenance he lies limp already.
+  kilo_host_maintenance_status_t m = {};
+  if (posture_hook_ != nullptr && posture_hook_->maintenance(2, &m) == nullptr && m.on) {
+    logf(log_, LogLevel::Info, "host: client %d no longer has control (%s): maintenance goes on", (int)was, why);
+    return;
+  }
   bool ok = posture(KILO_POSTURE_REST, 0);
   logf(log_, LogLevel::Info, "host: client %d gave up control (%s): %s", (int)was, why,
        ok ? "REST latched" : "REST refused by the link");
@@ -255,6 +267,7 @@ void HostServer::handle(uint32_t i, const HostFrame& f, uint64_t now) {
         return result(i, f.seq, f.type, KILO_HOST_RESULT_CODE_BUSY, "another client has control");
       if (!is_controller) logf(log_, LogLevel::Info, "host: client %d has control%s", (int)i, keepalive ? " (keepalive)" : "");
       controller_ = (int32_t)i;
+      say_holds();
       c.keepalive = keepalive != 0;
       return result(i, f.seq, f.type, KILO_HOST_RESULT_CODE_OK);
     }
@@ -270,7 +283,7 @@ void HostServer::handle(uint32_t i, const HostFrame& f, uint64_t now) {
       if (!link_.connected() || link_.state().proto_ok == 0)
         return result(i, f.seq, f.type, KILO_HOST_RESULT_CODE_NO_BODY, "no body to drive");
       if (!posture(q.posture, q.flags))
-        return result(i, f.seq, f.type, KILO_HOST_RESULT_CODE_NO_BODY, "the link refused the goal");
+        return result(i, f.seq, f.type, KILO_HOST_RESULT_CODE_BUSY, posture_hook_ != nullptr ? posture_hook_->refused() : "no postures");
       logf(log_, LogLevel::Info, "host: client %d: posture %u", (int)i, (unsigned)q.posture);
       return result(i, f.seq, f.type, KILO_HOST_RESULT_CODE_OK);
     }
@@ -341,6 +354,14 @@ void HostServer::handle(uint32_t i, const HostFrame& f, uint64_t now) {
       return rec_delete(i, f.seq, p);
     case KILO_HOST_MSG_CAL:
       return cal_request(i, f.seq, p);
+    case KILO_HOST_MSG_MAINTENANCE: {
+      if (p[0] > 2) return result(i, f.seq, f.type, KILO_HOST_RESULT_CODE_BAD_ARG, "mode: 0 off, 1 on, 2 ask");
+      kilo_host_maintenance_status_t st = {};
+      const char* why = posture_hook_ != nullptr ? posture_hook_->maintenance(p[0], &st) : "no postures";
+      if (why != nullptr) return result(i, f.seq, f.type, KILO_HOST_RESULT_CODE_BUSY, why);
+      reply(i, f.seq, &st, sizeof st, KILO_HOST_MSG_MAINTENANCE_STATUS);
+      return;
+    }
     case KILO_HOST_MSG_GUARD: {
       if (guard_ == nullptr) return result(i, f.seq, f.type, KILO_HOST_RESULT_CODE_UNSUPPORTED, "no distance guard");
       if (p[0] > 2) return result(i, f.seq, f.type, KILO_HOST_RESULT_CODE_BAD_ARG, "mode: 0 off, 1 on, 2 ask");

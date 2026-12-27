@@ -203,8 +203,10 @@ double kr_joint_travel(int arg, int* joint);
 int kr_is_old_frame(int msg, int len);  // record/reader.h is_old_frame
 int64_t kr_start_by_log(const void* r, const void* log);  // record/old_text.h
 int kr_guard_sagged(const char* why);  // record/old_text.h
-// Light sleep's changes as kr_run's: begin_us the start, end_us the end (kNoTime: not in the stretch).
+// Light sleep's and maintenance's spans (record/plays.h) as kr_run's: begin_us the start, end_us the end (kNoTime: not
+// in the stretch).
 int kr_sleeps(const void* r, int64_t lo, int64_t hi, kr_run* o, int cap);
+int kr_maintenance(const void* r, int64_t lo, int64_t hi, kr_run* o, int cap);
 int kr_plays(const void* r, int64_t lo, int64_t hi, kr_play* o, int cap);
 // The records of the watch's inputs for the play that began at play_us (kr_play), up to a stop, which the replay (core.h kc_replay_*)
 // takes: PATH, its WAYs, and each TELEMETRY with an EXPECTED that has only its clock; each as its kind (1 byte), t_us
@@ -231,7 +233,8 @@ void kr_unpack(const uint8_t* packed, uint32_t n, uint16_t* px);  // camera/came
 void* kr_card_of(const void* r, int64_t t0_us);
 void kr_card_close(void* c);
 void kr_card_say(const void* c, kr_card* o);
-// A list of the card's by its struct's name ("kr_fall"); "kr_stop", "kr_near" and "kr_surprise" are kr_off's.
+// A list of the card's by its struct's name ("kr_fall"); "kr_stop", "kr_near" and "kr_surprise" are kr_off's,
+// "kr_maintenance" kr_run's.
 const void* kr_card_list(const void* c, const char* name, int* n);
 }
 

@@ -89,12 +89,14 @@ struct Watched {
 // lost: how many RESIDUAL and JUDGED records name a reading that is not in the recording, or EXPECTED ones have no RESIDUAL.
 std::vector<Watched> watched(const Recording& r, int64_t lo = INT64_MIN, int64_t hi = INT64_MAX, int* lost = nullptr);
 
-// Light sleep's starts (true) and ends: ACTIVITY's ASLEEP.
-struct SleepChange {
-  int64_t t_us;
-  bool asleep;
+// A stretch of the recording, from ACTIVITY's records: light sleep (its flag ASLEEP); maintenance (its holder), when
+// nothing may move him, no picture is recorded and the battery reads the charger as much as the pack.
+struct Span {
+  int64_t from_us, to_us;  // to_us kNoTime: not over in it
+  bool has(int64_t t) const { return t >= from_us && (to_us == kNoTime || t < to_us); }
 };
-std::vector<SleepChange> sleeps(const Recording& r, int64_t lo = INT64_MIN, int64_t hi = INT64_MAX);
+std::vector<Span> sleeps(const Recording& r, int64_t lo = INT64_MIN, int64_t hi = INT64_MAX);
+std::vector<Span> maintenance(const Recording& r, int64_t lo = INT64_MIN, int64_t hi = INT64_MAX);
 
 // Every play that begins in lo..hi, by its begin.
 std::vector<Play> plays(const Recording& r, int64_t lo = INT64_MIN, int64_t hi = INT64_MAX);

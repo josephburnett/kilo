@@ -166,6 +166,9 @@ class Recording:
     def sleeps(self, lo: int = FROM, hi: int = TO) -> list[dict[str, Any]]:
         return self._asked(core.lib().kr_sleeps, "kr_run", lo, hi)
 
+    def maintenance(self, lo: int = FROM, hi: int = TO) -> list[dict[str, Any]]:
+        return self._asked(core.lib().kr_maintenance, "kr_run", lo, hi)
+
     def plays(self, lo: int = FROM, hi: int = TO) -> list[dict[str, Any]]:
         return self._asked(core.lib().kr_plays, "kr_play", lo, hi)
 
@@ -268,7 +271,8 @@ def card(r: Recording, t0_us: int = 0) -> dict[str, Any]:
         for key, name, struct in (("fells", "kr_fell", "kr_fell"), ("falls", "kr_fall", "kr_fall"),
                                   ("stops", "kr_stop", "kr_off"), ("near", "kr_near", "kr_off"),
                                   ("surprises", "kr_surprise", "kr_off"), ("refused", "kr_refused", "kr_refused"),
-                                  ("loads", "kr_load", "kr_load"), ("health", "kr_health", "kr_health")):
+                                  ("loads", "kr_load", "kr_load"), ("health", "kr_health", "kr_health"),
+                                  ("maintenance", "kr_maintenance", "kr_run")):
             n = C.c_int()
             at = so.kr_card_list(h, name.encode(), C.byref(n))
             out[key] = _dicts(_view(at, n.value, struct))

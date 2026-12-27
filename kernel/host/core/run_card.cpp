@@ -18,6 +18,8 @@
 //             past the move's way over the band, or how much farther off he got over the growth allowed, whichever
 //             is less (both must be past for a stop). A play recorded before the watch's readings has no room to hold it against: near_deg.
 //             A walk: when he tipped far enough that a swinging leg was landed at once (PLANNER catches).
+//   maintenance  when nothing might move him. The battery's readings then are the charger's as much as the pack's,
+//             and no picture is recorded: neither counts here.
 //   surprise  the largest measured less modelled of each move, as a share of the same room (a walk: of the tilt
 //             that lands a leg at once), so that a small error in a narrow stand outranks a large one in a wide
 //             one. What the board takes back by itself comes after what it does not.
@@ -55,6 +57,7 @@ struct Card {
   std::vector<kr_refused> refused;
   std::vector<kr_load> loads;
   std::vector<kr_health> health;
+  std::vector<kr_run> maintenance;
 };
 
 template <int N>
@@ -106,7 +109,9 @@ class Maker {
         if (e.v.run == w.id) x.end = &e;
       walks_.push_back(x);
     }
+    serviced_ = maintenance(r);
     head(t0);
+    for (const Span& s : serviced_) c_.maintenance.push_back({0, 0, at(s.from_us), at(s.to_us)});
   }
 
   Card make() {
@@ -166,7 +171,7 @@ class Maker {
     h.battery_low_us = kNoTime;
     for (const auto& t : tel_) {
       const int32_t mv = t.v.batt_mv;
-      if (mv == 0) continue;
+      if (mv == 0 || std::any_of(serviced_.begin(), serviced_.end(), [&](const Span& s) { return s.has(t.t_us); })) continue;
       if (h.battery_first_mv == 0) h.battery_first_mv = mv;
       h.battery_last_mv = mv;
       if (h.battery_low_mv == 0 || mv < h.battery_low_mv) h.battery_low_mv = mv, h.battery_low_us = at(t.t_us);
@@ -575,6 +580,7 @@ class Maker {
       if (w.v.step == KILO_WANT_STEP_REFUSED && !told(w.t_us))
         refuse(w.t_us, r_.text(*w.item, 0), r_.text(*w.item, 1), "REFUSED", kilo_key_reason_name(w.v.reason), r_.text(*w.item, 2));
     for (const auto& q : r_.of<kilo_rec_request_t>(KILO_WALK_RECORD_REQUEST)) {
+      if (q.v.what == KILO_REQUEST_WHAT_RELEASE) continue;  // the end of a hold, not something asked
       c_.head.requests++;
       if (!q.v.accepted && !told(q.t_us))
         refuse(q.t_us, kilo_request_asker_name(q.v.asker), r_.text(*q.item, 0), "REFUSED", kilo_key_reason_name(q.v.reason),
@@ -683,17 +689,17 @@ class Maker {
       const auto frames = r_.of<kilo_rec_frame_t>(KILO_WALK_RECORD_FRAME);
       kr_health& h = count("camera frames missed", frames.empty() ? 0 : frames.back().v.seq - frames.front().v.seq + 1, "camera frames");
       for (size_t i = 1; i < frames.size(); i++)
-        if (frames[i].v.seq > frames[i - 1].v.seq + 1) one(&h, frames[i].t_us, frames[i].v.seq - frames[i - 1].v.seq - 1);
+        if (frames[i].v.seq > frames[i - 1].v.seq + 1 &&
+            std::none_of(serviced_.begin(), serviced_.end(), [&](const Span& s) { return s.from_us < frames[i].t_us && !s.has(frames[i].t_us) && s.to_us > frames[i - 1].t_us; }))
+          one(&h, frames[i].t_us, frames[i].v.seq - frames[i - 1].v.seq - 1);
     }
     const auto loops = r_.of<kilo_rec_loop_t>(KILO_WALK_RECORD_LOOP);
     {
       kr_health& h = count("seconds with a loop pass over 20 ms", 0, "seconds awake");
       static_assert(kilo::PassWatch::kLongUs == 20000);
-      const std::vector<SleepChange> changes = sleeps(r_);  // asleep, a pass waits longer by design
-      size_t k = 0;
+      const std::vector<Span> asleep = sleeps(r_);  // a pass waits longer then by design
       for (const auto& l : loops) {
-        while (k < changes.size() && changes[k].t_us <= l.t_us) k++;
-        if (at(l.t_us) < kStartUs || (k > 0 && changes[k - 1].asleep)) continue;
+        if (at(l.t_us) < kStartUs || std::any_of(asleep.begin(), asleep.end(), [&](const Span& s) { return s.has(l.t_us); })) continue;
         h.of++;
         if (l.v.period_max <= kilo::PassWatch::kLongUs) continue;
         one(&h, l.t_us);
@@ -750,6 +756,7 @@ class Maker {
   std::vector<At<kilo_rec_key_t>> keys_;
   std::vector<Play> plays_, not_played_;
   std::vector<Walk> walks_;
+  std::vector<Span> serviced_;
   std::vector<At<kilo_rec_walk_goal_t>> goals_;
   std::vector<At<kilo_rec_walk_end_t>> ends_;
   int lost_ = 0;  // the watch's records that name a reading that is not here
@@ -784,6 +791,7 @@ const void* kr_card_list(const void* h, const char* name, int* n) {
          : s == "kr_refused"  ? list(c.refused, n)
          : s == "kr_load"     ? list(c.loads, n)
          : s == "kr_health"   ? list(c.health, n)
+         : s == "kr_maintenance" ? list(c.maintenance, n)
                               : nullptr;
 }
 

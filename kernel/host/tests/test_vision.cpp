@@ -182,6 +182,32 @@ std::map<uint32_t, Picture> pictures(const std::vector<Rec>& rs, uint8_t kind) {
   return out;
 }
 
+// Maintenance: no picture and nothing worked out from one is recorded; the rest of the recording goes on, and the
+// pictures come again after it.
+void test_no_pictures_in_maintenance() {
+  VisionRig r;
+  r.start();
+  r.run_ms(3000);
+  kilo_host_maintenance_status_t st = {};
+  CHECK(r.mind.maintenance(1, &st) == nullptr && st.on == 1);
+  r.run_ms(500);  // the frame under way
+  auto counts = [&r](std::initializer_list<uint8_t> kinds) {
+    std::vector<Rec> rs = ram_records(r.mind.recorder().flight());
+    size_t n = 0;
+    for (uint8_t k : kinds) n += count_kind(rs, k);
+    return n;
+  };
+  const std::initializer_list<uint8_t> sight = {KILO_WALK_RECORD_FRAME, KILO_WALK_RECORD_REDUCED, KILO_WALK_RECORD_RAW,
+                                                KILO_WALK_RECORD_MOTION, KILO_WALK_RECORD_BLOCKS};
+  const size_t seen = counts(sight), heard = counts({KILO_WALK_RECORD_RX});
+  CHECK(seen > 0);
+  r.run_ms(10000);
+  CHECKF(counts(sight) == seen && counts({KILO_WALK_RECORD_RX}) > heard, "%zu -> %zu sight records", seen, counts(sight));
+  CHECK(r.mind.maintenance(0, &st) == nullptr && st.on == 0);
+  r.run_ms(2000);
+  CHECK(counts(sight) > seen);
+}
+
 void test_the_streams() {
   VisionRig r;
   r.start();
@@ -497,6 +523,7 @@ int main() {
   test_every();
   test_reduce();
   test_the_streams();
+  test_no_pictures_in_maintenance();
   test_the_picture_moves();
   test_while_the_board_is_flashed();
   test_no_camera();

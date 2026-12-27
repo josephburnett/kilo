@@ -39,7 +39,7 @@ void test_names_and_sounds() {
   CHECK(signal_sound(Signal::Flashing) == nullptr && std::strcmp(signal_sound(Signal::RefusedBattery), "hiss") == 0);
   CHECK(std::strcmp(signal_name(Signal::GaveUp), "gave_up") == 0);
   // the colours: the guard's own levels, every one distinct
-  const Look all[] = {kOff, kGreen, kBlue, kRed, kOrange, kWhite, kPurple, kDimGreen};
+  const Look all[] = {kOff, kGreen, kBlue, kRed, kOrange, kWhite, kPurple, kDimGreen, kDimCyan};
   for (const Look& a : all)
     for (const Look& b : all) CHECK(&a == &b || !same(a, b));
   CHECK(kGreen.g == guard::kEyeLevel && kOrange.g == guard::kOrangeGreen && kWhite.mask == 0x3F);
@@ -72,6 +72,14 @@ void test_patterns() {
     int blink_ms = 0;
     for (uint64_t t = 0; t < 10000 * kMs; t += kMs) blink_ms += same(e.look(asleep, t), kDimGreen) ? 1 : 0;
     CHECK(blink_ms == 200 && same(e.look(asleep, 2000 * kMs), kOff));
+  }
+  {  // maintenance: steady dim cyan whatever the guard, sleep or busy say; a refused key's flash shows over it at once
+    EyeLanguage e;
+    e.show(Signal::Ready, 0);
+    const State st = {guard::Eyes::Red, true, true, true};
+    CHECK(looks(e, st, 0, 6000 * kMs) == std::vector<std::string>({look_name(kDimCyan)}));
+    e.show(Signal::Refused, 6000 * kMs);
+    CHECK(same(e.look(st, 6000 * kMs), kPurple) && same(e.look(st, 7000 * kMs), kDimCyan));
   }
   {  // three quick flashes, then the state again
     struct C {

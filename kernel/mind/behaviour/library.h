@@ -3,7 +3,7 @@
 //
 // Behaviours: idle (sit; every look_every_s maybe glance around), explore
 // (a stub until autonomous walking is allowed: stand and look around N
-// times), nap (balance off, rest, head down; a longer dwell), greet (when a
+// times), nap (rest, head down; a longer dwell), greet (when a
 // face or petting is present: stand, look at it, play the greet trick;
 // cooldown), startle (stand with balance, look toward the stimulus, hold).
 // Safety, in priority order: fallen (while he is down, Kilo::now.sensed
@@ -11,8 +11,8 @@
 // a posture of the tree's), wind_down (the battery empty: the snapshot's level from
 // the mind's one battery, Kilo::now.battery; or a shutdown request: sad
 // beep, rest, wait wind_down_s, then ask for poweroff; latched),
-// low_battery (balance off, rest, while the battery's level is TIRED: the
-// eyes are orange then too). Posture and balance goals are sent on change
+// low_battery (rest, while the battery's level is TIRED: the
+// eyes are orange then too). Posture goals are sent on change
 // only (cached in ctx.data) and re-asserted after the runner forgets them.
 #ifndef KILO_MIND_BEHAVIOUR_LIBRARY_H
 #define KILO_MIND_BEHAVIOUR_LIBRARY_H
@@ -35,15 +35,6 @@ class PostureAction : public Action {
   const char* posture_;
   int8_t balance_;
   char name_[32];
-};
-
-class SetBalanceAction : public Action {
- public:
-  explicit SetBalanceAction(bool enable) : Action(enable ? "balance:on" : "balance:off"), enable_(enable) {}
- protected:
-  Status run(Context& ctx) override;
- private:
-  bool enable_;
 };
 
 class LookAction : public Action {
@@ -159,12 +150,11 @@ class Library {
   Node* explore_c_[3];
   Sequence explore_seq_;
   // nap
-  SetBalanceAction nap_balance_;
   PostureAction nap_posture_;
   LookAction head_down_;
   Wait nap_hold_;
   Repeat nap_forever_;
-  Node* nap_c_[4];
+  Node* nap_c_[3];
   Sequence nap_seq_;
   // greet
   HasCompany company_;
@@ -187,19 +177,17 @@ class Library {
   WaitRecover wait_recover_;
   BeepAction sad_beep_;
   ForceSuccess sad_force_;
-  SetBalanceAction wd_balance_;
   PostureAction wd_rest_;
   Wait wd_settle_;
   PoweroffAction poweroff_;
   Wait wd_hold_;
   Repeat wd_forever_;
-  Node* wd_c_[6];
+  Node* wd_c_[5];
   Sequence wind_down_seq_;
-  SetBalanceAction lb_balance_;
   PostureAction lb_rest_;
   Wait lb_hold_;
   Repeat lb_forever_;
-  Node* lb_c_[3];
+  Node* lb_c_[2];
   Sequence rest_low_battery_;
 
   BehaviourEntry behaviours_[kBehaviours];

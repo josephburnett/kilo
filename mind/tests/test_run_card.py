@@ -217,6 +217,29 @@ def test_light_sleep_is_not_a_slow_loop():
     assert (h["count"], h["of"], h["worst_us"]) == (1, 2, 31 * S) and h["worst"] == pytest.approx(95.859)
 
 
+def test_maintenance_is_shown_and_left_out():
+    """A line with its spans; the battery's readings and the missing pictures of them do not count; the end of a hold
+    is no request, a refusal is shown with its reason."""
+    t = Tape(boot=9)
+    held = lambda k, a: t.typed(k * S, P.WalkRecord.ACTIVITY, P.NowActivity(holder=int(a)))  # noqa: E731
+    for k in range(20, 60):
+        t.frame(k * S, "rx", P.Telemetry(tick=50 * k & 0xFFFF, batt_mv=8400 if 30 <= k < 50 else 7600))
+        if not 30 <= k < 50:
+            t.typed(k * S + 1, P.WalkRecord.FRAME, P.RecFrame(seq=k))
+    held(30, P.Activity.MAINTENANCE)
+    held(50, P.Activity.IDLE)
+    t.typed(31 * S, P.WalkRecord.REQUEST, P.RecRequest(what=int(P.RequestWhat.RELEASE), accepted=1), {"name": "walk"})
+    t.typed(35 * S, P.WalkRecord.REQUEST, P.RecRequest(asker=int(P.RequestAsker.GUARD), what=int(P.RequestWhat.POSTURE),
+                                                       reason=int(P.KeyReason.MAINTENANCE)), {"name": "sit"})
+    c = card.of_stream(t.stream())
+    assert [(m["begin_us"], m["end_us"]) for m in c["maintenance"]] == [(30 * S, 50 * S)]
+    assert (c["battery_first_mv"], c["battery_low_mv"], c["battery_last_mv"]) == (7600, 7600, 7600)
+    assert health(c, "camera frames missed")["count"] == 0
+    (r,) = c["refused"]
+    assert c["requests"] == 1 and (r["key"], r["what"], r["reason"]) == ("GUARD", "sit", "MAINTENANCE")
+    assert any(ln.startswith("maintenance") and "30.00 s to 50.00 s" in ln for ln in card.text(c).splitlines())
+
+
 def test_the_times_are_the_logs_when_it_is_there(tmp_path):
     rec = flight.write_file(tmp_path / "rec-card-b3.krec", {"boot": 3}, blocks([log(T0, "a line"), tel(T0, 1)], boot=3))
     assert not card.of_stream(flight.load_boot(rec))["log_clock"]

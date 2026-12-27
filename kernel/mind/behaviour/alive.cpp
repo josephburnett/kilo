@@ -51,7 +51,7 @@ bool tail_move(AliveMove m) {
 }
 
 Alive::Alive(SerialLink& link, request::Requests& requests, LogRing& log, uint64_t seed, const Personality& personality)
-    : link_(link), req_(requests), player_(requests.player()), maker_(requests.maker()), log_(log), rng_(seed ^ 0xA11FEull), model_(requests.body()), pers_(personality),
+    : link_(link), req_(requests), owner_(requests.owner()), player_(requests.player()), maker_(requests.maker()), log_(log), rng_(seed ^ 0xA11FEull), model_(requests.body()), pers_(personality),
       trick_rng_(seed ^ 0x7121CC5ull) {
   trick_.name = "alive_sit";
   trick_.legacy = "";
@@ -67,8 +67,8 @@ Alive::Alive(SerialLink& link, request::Requests& requests, LogRing& log, uint64
 intent::State Alive::wanted(uint8_t asked, uint8_t where) const {
   // a move or a trick of ours to its end (the player clears the posture goal while it plays, and latches its
   // end posture after)
-  if (player_.busy() && player_.trick() == &trick_) return intent::State::Sitting;  // (the flinch too)
-  if (player_.busy() && player_.trick() == &stand_) return intent::State::Standing;
+  if (owner_.small_move() && player_.trick() == &trick_) return intent::State::Sitting;  // (the flinch too)
+  if (owner_.small_move() && player_.trick() == &stand_) return intent::State::Standing;
   if (trick_playing()) return held_;
   // what was asked (Kilo::now.asked: the goal latched, else the end posture of the trick that ended); nothing
   // asked (a play refused after one that ended): where the state estimate has him settled, as a key's trick
@@ -116,7 +116,7 @@ void Alive::stop() {
 // ---- the tricks: every one the engine's, from the pose he holds and back to it -------------------
 
 bool Alive::trick_playing() const {
-  return lib_ != nullptr && player_.busy() && player_.trick() == lib_ && player_.result().play == lib_play_;
+  return lib_ != nullptr && owner_.plays(lib_play_);
 }
 
 const char* Alive::trick_name(int k) const {
@@ -218,7 +218,7 @@ bool Alive::request_trick(double now, const char** what) {
   const char* name = trick_name(pending_k_);
   if (playing)
     format(what_, sizeof what_, "random mode: %s after the %s playing", name, last_trick());
-  else if (player_.busy())
+  else if (owner_.playing())
     format(what_, sizeof what_, "random mode: %s after the move playing", name);
   else if (held_ == intent::State::Unknown)
     format(what_, sizeof what_, "random mode: %s once he sits or stands for it", name);
@@ -762,13 +762,13 @@ void Alive::check_drawn(double now) {
 }
 
 bool Alive::flinch() {
-  if (player_.busy()) return false;
+  if (owner_.playing()) return false;
   const SitMoveDef* d = sit_move_def(AliveMove::Flinch);
   build_sit(*d, d->a_hi, false, true);
   const char* why = nullptr;
   const char* problem = tricks::trick_problem(trick_);
   if (problem == nullptr) {
-    request::Answer pa = req_.ask(request::Request::play(request::Asker::Idle, trick_));
+    request::Answer pa = req_.ask(request::Request::small_move(request::Asker::Guard, trick_));
     play_ = pa.id;
     if (!pa.accepted) why = pa.detail;
   } else {
@@ -808,7 +808,7 @@ bool Alive::play_move(const tricks::Trick& t, AliveMove m, double now, bool stan
   const char* why = nullptr;
   const char* problem = tricks::trick_problem(t);
   if (problem == nullptr) {
-    request::Answer pa = req_.ask(request::Request::play(request::Asker::Idle, t));
+    request::Answer pa = req_.ask(request::Request::small_move(request::Asker::Idle, t));
     play_ = pa.id;
     if (!pa.accepted) why = pa.detail;
   } else {
@@ -881,7 +881,7 @@ void Alive::poll(double now, Mode mode, bool moving, bool calm, double head_pan,
   const BodyState& b = link_.state();
   bool idle = b.has_telemetry && b.telemetry.mode == KILO_MODE_IDLE;
   if (held_ == intent::State::Standing) {
-    if (player_.busy() || !idle) return;
+    if (owner_.playing() || !idle) return;
     if (!ready(where, KILO_POSTURE_STAND)) return;
     if (random && ((pending_ && now >= entered_ + kAskedSettleS) || now >= next_at_) && trick_due(now) &&
         play_trick(now))
@@ -897,7 +897,7 @@ void Alive::poll(double now, Mode mode, bool moving, bool calm, double head_pan,
   }
   // sitting: a move is a trick; the next waits for it and the pause; the head looks around meanwhile
   if (b.has_telemetry && (b.telemetry.mode == KILO_MODE_IDLE || b.telemetry.mode == KILO_MODE_STREAM)) sit_look(now);
-  if (player_.busy() || !idle) return;
+  if (owner_.playing() || !idle) return;
   if (!ready(where, KILO_POSTURE_SIT)) return;
   if (((pending_ && now >= entered_ + kAskedSettleS) || now >= next_at_) && trick_due(now) && play_trick(now)) return;
   if (making_k_ >= 0) return;  // the trick due is being made: nothing else meanwhile

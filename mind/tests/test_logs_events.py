@@ -183,7 +183,10 @@ def test_every_move_asked_is_a_request() -> None:
     assert any(q.accepted for q in made) and any(not q.accepted and q.reason == "BATTERY" and q.detail for q in made)
     assert any(q.asker == "IDLE" and q.name.startswith("alive_") for q in plays)
     assert any(q.asker == "KEY" and q.what == "POSTURE" and q.posture == "STAND" and q.check == "PLANNED" for q in rq)
-    assert all(q.reason == "NONE" for q in rq if q.accepted)
+    over = {q.id for q in rq if q.what == "RELEASE"}  # each says how what had the body ended (its reason)
+    assert all(q.reason == "NONE" for q in rq if q.accepted and q.what != "RELEASE")
+    assert all(q.accepted for q in rq if q.what == "RELEASE")
+    assert {q.id for q in plays[:-1]} <= over  # every play but one still on at the recording's end was released
     assert not any("rear_up failed" in k.detail for k in events.keys(s))
 
 

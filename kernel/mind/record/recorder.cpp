@@ -606,7 +606,7 @@ void Recorder::goal(uint8_t step, const engine::WalkGoal& g, uint64_t now) {
   r.run = walk_;
   r.step = step;
   r.direction = (uint8_t)g.direction;
-  r.balance = g.balance ? 1 : 0;
+  r.balance = 1;  // it is on in every walk; only older recordings have some without
   r.speed_asked = g.speed_mm_s >= 0 ? in(g.speed_mm_s, 10) : (int16_t)-1;
   r.steer = in(g.steer, 100);
   typed_at(now, KILO_WALK_RECORD_WALK_GOAL, &r, sizeof r, g.gait->name);

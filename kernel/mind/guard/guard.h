@@ -214,6 +214,7 @@ class DistanceGuard {
 
   SerialLink& link_;
   request::Requests& req_;
+  const state::Owner& owner_;
   const engine::Walker& walker_;
   Clock& clock_;
   Log& log_;

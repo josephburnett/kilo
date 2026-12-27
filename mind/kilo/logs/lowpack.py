@@ -39,7 +39,7 @@ from dataclasses import asdict, dataclass, field
 from typing import Any
 
 from kilo.logs import events
-from kilo.logs.battery import pack, readings
+from kilo.logs.battery import FOREVER, maintenance, pack, readings
 from kilo.protocol import kilo_protocol as P
 
 REACH_S = 5.0      # a sign this close to a low is the low's
@@ -216,7 +216,8 @@ def of_stream(s: Any, source: str = "") -> BootLowPack | None:
     except (ValueError, KeyError, IndexError, AttributeError):
         pass
     out.signs.sort(key=lambda x: x.t_us)
-    out.ending = ending(s, bat, tru)
+    ended_in = any(b == FOREVER for _, b in maintenance(s))  # on the charger or worked on: its end says nothing of the pack
+    out.ending = ending(s, [], []) if ended_in else ending(s, bat, tru)
     return out
 
 

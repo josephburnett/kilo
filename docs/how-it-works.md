@@ -110,8 +110,9 @@ something else than he recorded, and with `--set` shows what another number
 would have made of the same readings.
 
 What makes a stream without being run this way is listed in the table as a
-part, not a stage: the walking engine, who has the body, the
-camera's state, and the board's own fusion and balance.
+part, not a stage: the walking engine, who has the body (decided, not
+worked out from readings: the request module's), the camera's state, and
+the board's own fusion and balance.
 
 How still he is and how far off what is ahead of him is are worked out inside
 the state estimate's stage, from its recorded inputs; they are not recorded
@@ -270,9 +271,10 @@ Every move takes the same path, whoever asked for it.
    compiler refuses any other caller, and `mind/tests/test_one_path.py` fails
    on a second sender. Every request is recorded with who asked and what
    judged the motion. A posture goal the board carries out by its own
-   transition (the calibration pose, waking from limp, rest before a restart,
-   the self-measurement's stance and stand) is recorded as unchecked: it has
-   no prediction, no watch and no support yet.
+   transition (into the calibration pose, rest before a restart, the
+   self-measurement's stance and stand) is recorded as unchecked: it has no
+   prediction, no watch and no support yet. The way out of the calibration
+   pose is judged: followed on the model first, but not watched.
 2. **Plan.** The movement engine (`kernel/mind/engine/`) makes the move from
    the model when it is asked. Posture changes (`posture.h`), walks
    (`gait.h`, `solve.h`, `walker.h`), the original Nybble's tricks read from
@@ -421,7 +423,9 @@ Every move takes the same path, whoever asked for it.
    each new boot's run card (`python -m kilo.logs card FILE.krec`): one
    screen, worst first, of falls, stops, near misses, refusals, overloads,
    the health of the data and the largest surprises, each counted over the
-   whole boot, and "none" said with what was looked through. It also holds
+   whole boot, and "none" said with what was looked through. The time he was
+   in maintenance is a line of its own; the battery's readings and the
+   pictures missing then do not count. It also holds
    what the owner reported of the boot against the recording. A move nearly
    went wrong when a reading used 80 % or more of the room the watch gave
    it (`kernel/host/core/run_card.cpp` says how each line is judged).
@@ -464,17 +468,48 @@ posture asked of the request module is refused with the reason.
 
 What the mind holds about him now is one structure (`kernel/mind/state/`):
 his battery, his posture (what was asked and by whom, what the estimate
-says he is, and the one rule for down), who has the body (a move, the
-get-up, a walk, a trick, a key's action, the self-measurement, a flash, the
-behaviour, the board by itself) and the wish (what a key or the laptop asked
-him to end up doing, and where it is on its way). Every gate reads these: the card saver,
-light sleep, the idle moves, the distance guard, and the refusal of a
-calibration change, a flash or an update while a move has him.
+says he is, and the one rule for down), who has the body (below) and the
+wish (what a key or the laptop asked him to end up doing, and where it is
+on its way). Every gate reads these: the card saver, light sleep, the idle
+moves, the distance guard, and the refusal of a calibration change, a flash
+or an update while a move has him.
+
+## Who has the body
+
+One part decides it: the request module (`kernel/mind/request/`). It writes
+who has him into the state (`kernel/mind/state/owner.h`) and nothing else
+does; every other part reads it there, and none asks another what it is
+doing. At any moment that is:
+
+- **At most one move**: the self-measurement, the get-up, a posture move, a
+  walk, a trick or a small idle move. A posture move plays its steps as
+  moves of its own and has him until he is where it goes.
+- **The modes that decide who may ask**: a body flash, a kernel update, a
+  laptop holding him, C7's freeze, maintenance, the behaviour, light sleep.
+  Frozen, only a person moves him; in maintenance nobody does. Both let him
+  be laid down (`state/owner.h` says what each allows).
+- **What the board says of itself**: moving by itself, limp, streaming.
+
+A request is granted, or refused with a reason, against that. A person and
+the distance guard take him from the behaviour, and the behaviour from the
+idle moves; what had him is stopped the safe way. A trick playing is never
+cut short by another's start. When a stop brings a trick down by its
+landing, the trick has him until he is down. Out of limp and out of the
+calibration pose only a posture leads, checked on the model like any move
+up; a walk's or a trick's key takes him through it first.
+
+The owner says when it is done, stopped, replaced or fallen. Each grant,
+each release and each refusal is a record with who and why (`ACTIVITY`,
+`REQUEST`), so a recording says who had him at any time.
+
+His balance is no request's to switch: it is on from the start. The one
+exception is the self-measurement, whose holds measure what a joint does
+with no correction on it; it switches it back on at its end.
 
 ## Who may ask, and what happens when two ask
 
-Priority: a person's key, then the guard's safety reaction, then the
-behaviour and the idle moves.
+Priority: a person's key and the guard's safety reaction, then the
+behaviour, then the idle moves.
 
 - **A key sets the wish, and the newest wins.** A key press sets what he
   should end up doing (`kernel/mind/state/want.h`); there is no queue of
@@ -494,7 +529,8 @@ behaviour and the idle moves.
   (`kernel/host/tests/test_mind.cpp`) presses every key in every mode and
   checks this, and `test_the_newest_key_wins` presses keys in quick
   succession.
-- **Refusals.** C7's freeze (only B6 and A7 act), a laptop holding the body,
+- **Refusals.** C7's freeze (only B6 and A7 act), maintenance (only A7 acts),
+  a laptop holding the body (only C7 acts),
   a move the model says tips him, too little battery, a get-up that is not
   possible (on his nose or tail) or does not get him up, and a forward walk
   into something the guard sees ahead.
@@ -515,8 +551,16 @@ behaviour and the idle moves.
   someone earlier has a move being made or not yet played. A made move waits
   for its asker to play it, also while the trick before it lands, and the
   trick that plays or lands is never written over.
-- **The laptop.** A laptop that takes control owns the body: keys are
-  refused and the behaviour pauses until it lets go.
+- **The laptop.** A laptop that takes control owns the body: a walk or a
+  posture move under way is stopped, keys but C7 are refused and the
+  behaviour pauses until it lets go.
+- **Maintenance.** The laptop switches it on while he is charged or worked
+  on. He is laid down by the checked path and goes limp, every request to
+  move is refused, and the sight worker takes no pictures; the battery, the
+  link and the timing are recorded as ever. `ACTIVITY` names it as the
+  holder from its first moment to its last, so a reader knows the span, and
+  the battery's readings in it teach nothing (`maintenance()` in
+  `mind/kilo/logs/battery.py`). It is kept nowhere: a restart ends it.
 
 `docs/keys-and-signals.md` lists the keys and what the eyes show.
 

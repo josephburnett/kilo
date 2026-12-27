@@ -432,9 +432,9 @@ void test_selector() {
 struct FakeBody : BodyIface {
   struct Call {
     double t;
-    std::string what;  // posture, balance, look, play, beep
+    std::string what;  // posture, look, play, beep
     std::string name;  // posture's or trick's
-    int balance;       // posture's (-1: the name decides), or set_balance's 0 or 1
+    int balance;       // posture's (-1: the name decides)
     double pan, tilt;
   };
   const Clock& clock;
@@ -452,10 +452,6 @@ struct FakeBody : BodyIface {
   void on_tick() override { ticks++; }
   bool posture(const char* name, int8_t balance) override {
     calls.push_back({clock.t, "posture", name, balance, 0, 0});
-    return true;
-  }
-  bool set_balance(bool enable) override {
-    calls.push_back({clock.t, "balance", "", enable, 0, 0});
     return true;
   }
   bool look(double pan, double tilt) override {
@@ -495,6 +491,7 @@ struct FakeEvents : record::EventLog {
   std::vector<std::string> chosen, reasons;
   void key_outcome(uint16_t, const char*, const char*, uint8_t, uint8_t, const char*) override {}
   void request(uint8_t, uint8_t, bool, uint8_t, uint8_t, uint8_t, uint32_t, const char*, const char*) override {}
+  void activity(const kilo_now_activity_t&, const char*) override {}
   void want(const kilo_now_want_t&, const char*, const char*, const char*) override {}
   void move_refused(const char*, const char*) override {}
   void trick_choice(uint8_t, bool, const char*, const char*) override {}
@@ -595,16 +592,15 @@ void test_a_plausible_day() {
     // what the body was asked
     double nap_at = d.hist[d.first("nap")].t;
     std::vector<FakeBody::Call> p = d.body.of("posture");
-    bool stood = false, sat = false, rested = false, released = false, met = false;
+    bool stood = false, sat = false, rested = false, met = false;
     for (size_t i = 0; i < p.size(); i++) {
       stood = stood || p[i].name == "stand";
       sat = sat || p[i].name == "sit";
       rested = rested || (p[i].name == "rest" && p[i].t >= nap_at);
       if (i > 0) CHECKF(p[i].name != p[i - 1].name || p[i].balance != p[i - 1].balance, "%s sent twice", p[i].name.c_str());
     }
-    for (const FakeBody::Call& c : d.body.of("balance", nap_at)) released = released || c.balance == 0;
     for (const FakeBody::Call& c : d.body.of("look")) met = met || (c.pan == 12 && c.tilt == 0);
-    CHECK(stood && sat && rested && released && met);
+    CHECK(stood && sat && rested && met);
     std::vector<FakeBody::Call> plays = d.body.of("play");
     CHECK(plays.size() == 1 && plays[0].name == "hi");  // once: the cooldown holds it
     CHECK(d.body.of("look").size() > 20 && d.body.ticks == d.runner.ticks());

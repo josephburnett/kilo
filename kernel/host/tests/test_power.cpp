@@ -211,15 +211,16 @@ void test_wake_by_key() {
     CHECK(r.state() == State::Asleep && r.mind.sleep().sleeps() == 2);
     for (int p : r.postures_since(from)) CHECKF(p == KILO_POSTURE_LIMP, "posture %d", p);
   }
-  {  // A4 from sleep: REST goes out before the walk's FEET
+  {  // A4 from sleep: the servos on in REST, the planned stand, then the walk
     Rig r(sleep_cfg());
     r.start();
     r.key(kA7);
     r.run_ms(31000);
-    size_t from = r.body.sent.size();
+    size_t from = r.body.sent.size(), asks = r.recs().asks.size();
     r.key(kA4);
-    r.run_ms(3000);
+    r.run_ms(8000);
     CHECK(r.state() == State::Awake && r.mind.walker().active());
+    CHECK(r.recs().wished("A4", KILO_WANT_STEP_STANDING_UP) && r.mind.intent().counters().moves == 1);
     size_t rest_at = 0, feet_at = 0;
     for (size_t i = from; i < r.body.sent.size(); i++) {
       const Sent& s = r.body.sent[i];
@@ -228,8 +229,12 @@ void test_wake_by_key() {
       if (feet_at == 0 && s.type == KILO_MSG_POSE) feet_at = i;
     }
     CHECKF(rest_at != 0 && feet_at != 0 && rest_at < feet_at, "rest at %zu feet at %zu", rest_at, feet_at);
-    // the REST out of LIMP (light sleep's, the board's own change: unchecked) and the LIMP before it
-    CHECK(r.mind.requests().asked(request::Asker::Sleep) >= 2 && r.mind.requests().unchecked() >= 1);
+    // the LIMP was light sleep's; the REST out of it the key's stand's, where he lies already: nothing unchecked
+    CHECK(r.mind.requests().asked(request::Asker::Sleep) == 1);
+    const std::vector<Records::Ask> all = r.recs().asks;
+    for (size_t i = asks; i < all.size(); i++)
+      CHECKF(all[i].r.what != KILO_REQUEST_WHAT_POSTURE || all[i].r.check != KILO_REQUEST_CHECK_UNCHECKED, "%s unchecked",
+             all[i].name.c_str());
   }
   {  // A7 asleep: wakes, rests (the remote's own posture), asleep again after 30 s
     Rig r(sleep_cfg());
@@ -251,6 +256,8 @@ void test_limp_with_laptop() {
   r.start();
   power::Sleep& s = r.mind.sleep();
   r.key(kA7);
+  CHECK(r.until_posture(KILO_POSTURE_REST));
+  for (int i = 0; i < 1000 && r.mind.intent().active(); i++) r.pass();  // (the move down has him till then)
   power::Activity a;
   a.host_clients = 1;
   a.lying_rest = true;
@@ -331,19 +338,17 @@ void test_keys_from_limp() {
     // each LIMP asked of the one request path as light sleep's (request/request.h)
     CHECK(r.mind.requests().asked(request::Asker::Sleep) >= 2);
   }
-  {  // B6 from limp: the engine's move up to STAND (on Kilo the servos wake into REST first: the board's own,
-     // from limp there is no pose to plan from)
+  {  // B6 from limp: the servos on in REST, where he lies, then the engine's move up to STAND
     Rig r(sleep_cfg());
     r.start();
     r.key(kA7);
     r.run_ms(4000);
-    size_t from = r.body.sent.size();
+    CHECK(r.body.mode == KILO_MODE_LIMP);
     r.key(kB6);
     CHECK(r.state() == State::Awake && r.until_posture(KILO_POSTURE_STAND) && !r.mind.sleep().limp());
-    (void)from;
-    CHECK(r.mind.intent().counters().moves == 1 && r.mind.intent().counters().left_limp == 0);  // (this body never goes LIMP: no REST first)
+    CHECK(r.mind.intent().counters().moves == 1 && r.mind.intent().counters().left_limp == 0);
   }
-  {  // A4 from limp (the Pi awake): REST goes out before the walk's FEET
+  {  // A4 from limp (the Pi awake): the same
     Rig r(sleep_cfg());
     r.start();
     r.key(kA7);
@@ -351,8 +356,9 @@ void test_keys_from_limp() {
     CHECK(r.state() == State::Drowsy && r.mind.sleep().limp());
     size_t from = r.body.sent.size();
     r.key(kA4);
-    r.run_ms(3000);
+    r.run_ms(8000);
     CHECK(r.state() == State::Awake && r.mind.walker().active());
+    CHECK(r.recs().wished("A4", KILO_WANT_STEP_STANDING_UP) && r.mind.intent().counters().moves == 1);
     size_t rest_at = 0, feet_at = 0;
     for (size_t i = from; i < r.body.sent.size(); i++) {
       const Sent& s = r.body.sent[i];
@@ -423,9 +429,12 @@ void test_idle_sleep() {
     r.body.support = 0xF;
     r.body.dist_mm = 400;  // his nose off the floor
     r.run_ms(300000);
-    // (standing, the alive layer's idle moves clear the posture goal while one plays: behaviour/alive.h)
-    CHECK(r.state() == State::Awake && (r.posture_goal() == KILO_POSTURE_STAND || r.mind.alive().move_playing()) &&
-          r.mind.sleep().idle_sleeps() == 1);
+    // (what was asked of him, not the goal on the link: an idle move clears that one)
+    const uint8_t asked = r.mind.kilo().now.asked.now().posture;
+    CHECKF(r.state() == State::Awake && (asked == KILO_POSTURE_STAND || r.mind.alive().move_playing()) &&
+               r.mind.sleep().idle_sleeps() == 1,
+           "state %s asked %u idle sleeps %u", power::state_name(r.state()), asked,
+           (unsigned)r.mind.sleep().idle_sleeps());
   }
   {  // REST asked by the remote (A7) with light sleep on is the A7 path; a REST from a laptop then
      // released: the idle path. Standing (the real body's support 0xF): never.
