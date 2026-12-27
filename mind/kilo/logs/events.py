@@ -66,7 +66,7 @@ class PlayEvent:
     why: str = ""
     speed: int | None = None      # 1/64
     mirror: bool = False
-    design: int | None = None
+    design: int = 1
     by: str = "other"             # remote, laptop, other
     battery_mv: int | None = None  # at its start
     mode: str | None = None
@@ -118,7 +118,7 @@ def plays(s: flight.Stream) -> list[PlayEvent]:
     known = flight._known
     return [PlayEvent(
         p["trick"], p["run"], p["begin_us"], known(p["play_us"]), there(p["base_tick"]), known(p["end_us"]), p["reason"],
-        p["why"], there(p["speed"]), bool(p["mirror"]), there(p["design"]), _name(P.PlayBy, p["by"]).lower(),
+        p["why"], there(p["speed"]), bool(p["mirror"]), p["design"], _name(P.PlayBy, p["by"]).lower(),
         there(p["battery_mv"]), p["mode"] or None, there(p["end_battery_mv"]), there(p["elapsed_ms"]),
         there(p["expected_ticks"]), known(p["stop_us"]), known(p["watch_stop_us"]), known(p["fell_us"]),
         P.StopCause(p["stop_cause"]).name if p["stop_cause"] >= 0 else None, p["stop_why"],

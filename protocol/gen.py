@@ -402,7 +402,7 @@ def check_limits(spec: dict) -> None:
         name = b.get("move")
         if set(b) != {"move", *keys} or not all(isinstance(b[k], int) and 0 <= b[k] <= 0xFFFF for k in keys):
             raise SpecError(f"limits.plays: {name}: move, {', '.join(keys)} (integers)")
-        if name in designs and b["design"] > designs[name] or b["body"] not in ids:
+        if name in designs and not 1 <= b["design"] <= designs[name] or b["body"] not in ids:
             raise SpecError(f"limits.plays: {name}: a body of [[bodies]], its design at most its number in [designs]")
         if (name, b["body"], b["design"]) in seen:
             raise SpecError(f"limits.plays: {name}: one row for a body and a design")
@@ -1387,7 +1387,7 @@ def gen_c_shared(spec: dict, w) -> None:
     groups = spec["enums"]["servo_group"]
     lim, body = spec["limits"], spec["bodies"][-1]["id"]
     loads = [] if lim["body"] != body else [(r, gave) for gave, t in ((0, "load_held"), (1, "load_gave")) for r in lim[t]]
-    plays = [r for r in lim["plays"] if r["body"] == body and r["design"] != 0]
+    plays = [r for r in lim["plays"] if r["body"] == body]
     w("/* What this body has been shown to do (spec [limits], limits/limits.h): {move, servo group, gave way, plays, first and")
     w("   last boot, the 0.01 s past each load level} per curve; {move, design, held, off balance, fell} per move. */")
     w(f"#define KILO_LIMITS_LOAD_COUNT {len(loads)}")

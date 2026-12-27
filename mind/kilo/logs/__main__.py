@@ -23,6 +23,8 @@
                               voltage, the tipping margin, the pack's charge, the board's corrections per pose, every held pose against today's model,
                               the trot's rock against the model's pendulum, each walk's turn, ground travel and
                               swing against [model.travel] (kilo.logs.learn; the whole-boot check prints them for its boot)
+    python -m kilo.logs limits [--json]   each move: what it asks of him, whether he may play it by what the recordings
+                              show (plays, probe, refused), its plays on this body and before (kilo.logs.limits)
     python -m kilo.logs walks [FILE|DIR ...] [--json]   every walk against [model.travel] and the fits
                               (kilo.logs.walks)
     python -m kilo.logs errors [DIR] [--boot N] [--json] [--no-cache]   how wrong the model was on each boot: every

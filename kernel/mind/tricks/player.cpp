@@ -431,8 +431,8 @@ bool TrickPlayer::predict_step(uint64_t now) {
 }
 
 // His balance in it: what its recorded plays show (limits/limits.h), and for a move whose maker did not check its
-// attitudes itself, the predictor's tips. A named move that tips only with the model's centre of mass off by what
-// it may be is a probe; one that has been shown to hold plays.
+// attitudes itself, the predictor's tips. A named move that has not played yet on this body with this design is a
+// probe, unless the model says he tips with the weight where it has it; one that has been shown to hold plays.
 bool TrickPlayer::balance_check() {
   if (trick_->flags & kTrickFallOk) return true;  // he lies
   const uint16_t design = move_design(trick_->name);

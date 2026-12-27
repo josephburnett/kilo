@@ -164,9 +164,9 @@ GROUP = {P.ServoGroup.FRONT_SHOULDER: "front shoulders", P.ServoGroup.HIND_SHOUL
 def _evidence(o: dict[str, Any], falls: bool = False) -> str:
     """What a probe or a refusal rested on: what it asks, and the recorded plays that asked as much."""
     if falls:
-        return f"fell in {o['limit_gave']} of its recorded plays, held in {o['limit_held']}"
+        return f"fell {o['limit_gave']} of {o['limit_gave'] + o['limit_held']} on this body with this design"
     if not o["limit_s"]:
-        return "he tips in the model with his weight off by what it may be"
+        return "its first play on this body with this design"
     return (f"{GROUP[P.ServoGroup(o['limit_group'])]} past {o['limit_kgcm']:.2f} kg cm for {o['limit_s']:.2f} s; as much "
             f"held in {o['limit_held']} recorded plays, gave way in {o['limit_gave']}")
 

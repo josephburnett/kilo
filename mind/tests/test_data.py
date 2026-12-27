@@ -87,6 +87,9 @@ def test_data_is_refreshed():
     named |= {b for e in battery.read_table(learned).moves.values() for b in (e.first_boot, e.last_boot)}
     there = {b["boot"] for b in json.loads((REPO_DATA / index.INDEX).read_text())["boots"]}
     assert named <= there, named - there
+    # the pack went in with a body: a boot that changes one is a boot of [[bodies]]
+    spec = kilo_spec.load()
+    assert spec["battery"]["pack"]["since_boot"] in [b.get("first_boot") for b in spec["bodies"]]
 
 
 def test_the_refresh_writes_the_own_turn_only_with_write_and_then_has_nothing_to_do(tmp_path, monkeypatch):

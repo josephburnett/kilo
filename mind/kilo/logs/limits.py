@@ -50,7 +50,7 @@ class Load:
 
 @dataclass
 class Plays:
-    """How a move's plays on one body, of one design (0: not said), ended."""
+    """How a move's plays on one body, of one design, ended."""
     held: int = 0
     off: int = 0
     fell: int = 0
@@ -130,8 +130,9 @@ def _loads(ev: Evidence, s: Any, p: Any, fact: Any, body: Any) -> None:
             _add(ev.held, p.name, g, c[g], fact.boot)
 
 
-def evidence(paths: list[str | Path], body: Any = None) -> Evidence:
-    """All of it, from the recordings in ``paths``, by the model ``body`` (default the one built in)."""
+def evidence(paths: list[str | Path], body: Any = None, of: int = P.BODY) -> Evidence:
+    """All of it, from the recordings in ``paths``, by the model ``body`` (default the one built in); the loads: of the
+    body ``of`` ([[bodies]]; default the one he has)."""
     from kilo.logs import battery, flight, learn, watch
 
     ev, seen = Evidence(), set()
@@ -148,10 +149,10 @@ def evidence(paths: list[str | Path], body: Any = None) -> Evidence:
                 continue
             seen.add(fact.key)
             whose = s.rec.says["body"]
-            if whose == P.BODY:
+            if whose == of:
                 _loads(ev, s, p, fact, body)
             if p.name in P.MOVE_DESIGNS and fact.outcome in ("held", "off balance", "fell"):
-                b = ev.plays.setdefault((p.name, whose, p.event.design or 0), Plays())
+                b = ev.plays.setdefault((p.name, whose, p.event.design), Plays())
                 b.held += fact.outcome == "held"
                 b.off += fact.outcome == "off balance"
                 b.fell += fact.outcome == "fell"
@@ -250,7 +251,7 @@ def main(args: Any) -> int:
         for h in r["plays"]:
             here = h["body"] == P.BODY and h["design"] == P.MOVE_DESIGNS[r["move"]]
             text = f"{h['held']}/{h['off']}/{h['fell']}" + ("" if not h["gave"] else f", legs gave way {h['gave']}")
-            now.append(text) if here else before.append(f"body {h['body']} design {h['design'] or '?'}: {text}")
-        print(f"{r['move']:13s} {r['load_kgcm']:5.2f} kg cm  {_words(r)}; now {now[0] if now else 'none'}"
+            now.append(text) if here else before.append(f"body {h['body']} design {h['design']}: {text}")
+        print(f"{r['move']:13s} {r['load_kgcm']:5.2f} kg cm  {_words(r)}; now {now[0] if now else 'none' if r['move'] in P.MOVE_DESIGNS else 'not counted'}"
               + (f"; before: {'; '.join(before)}" if before else ""))
     return 0

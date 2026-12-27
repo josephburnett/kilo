@@ -55,7 +55,7 @@ struct Play {
   std::string why;
   int32_t speed = -1;           // 1/64
   bool mirror = false;
-  int32_t design = -1;
+  int32_t design = -1;          // [designs]; what plays() gives always has one
   uint8_t by = KILO_PLAY_BY_OTHER;
   std::string mode;             // the board's at its start; empty: not said
   int32_t battery_mv = -1, end_battery_mv = -1;
