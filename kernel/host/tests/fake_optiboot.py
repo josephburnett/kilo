@@ -1,12 +1,12 @@
 #!/usr/bin/env python3
-"""A body that can be flashed, on a pty: the virtual body (kilo.vbody.sim's
+"""A body that can be flashed, in lockstep with the mind (kilo.vbody.lockstep): the virtual body (kilo.vbody.sim's
 VirtualBody) until its RESET line is pulled, then optiboot speaking STK500v1,
 then the virtual body again as the new firmware. For kilo-mind-host
 --reset-fifo (kernel/host/posix.h FifoResetGpio) and `kilo flash --host`
 (kernel/host/test.sh).
 
-  fake_optiboot.py --reset-fifo PATH [--build HEX] [--new-build HEX]
-                   [--no-bootloader] [--listen-ms MS] [--image-out FILE]
+  fake_optiboot.py --lockstep SOCKET --reset-fifo PATH [--build HEX] [--new-build HEX]
+                   [--no-bootloader] [--listen-ms MS] [--image-out FILE] [--script FILE] [--control FIFO]
 
 RESET is a named pipe this program creates: 'L' pulls the line low (the
 firmware stops), 'H' releases it. Then, as the Uno's optiboot:
@@ -26,144 +26,134 @@ WARM_UNEXPECTED. --no-bootloader: RESET just restarts the firmware.
 --image-out: after LEAVE_PROGMODE, the programmed bytes (up to the last page
 written) go to FILE.
 
-Prints "fake optiboot body on /dev/pts/N", then one line per event.
+Prints one line per event.
 """
 from __future__ import annotations
 
 import argparse
 import os
-import select
 import sys
-import threading
-import time
-import tty
-from collections import deque
 
 from kilo.protocol import kilo_protocol as P
+from kilo.vbody.lockstep import NEVER, LockClock, Lockstep, Script, SteppedVirtualBody
 from kilo.vbody.sim import FW_BUILD, VirtualBody
 
 INSYNC, OK, CRC_EOP = 0x14, 0x10, 0x20
 GET_SYNC, LOAD_ADDRESS, PROG_PAGE, READ_PAGE, READ_SIGN, LEAVE = 0x30, 0x55, 0x64, 0x74, 0x75, 0x51
 SIGNATURE = bytes([0x1E, 0x95, 0x0F])
-APP_BOOT_S = 0.3
-
-
-class Gate:
-    """The virtual body's transport: bytes from the pty when the main loop
-    feeds them, writes straight to the pty."""
-
-    def __init__(self, master: int):
-        self.master = master
-        self.buf = bytearray()
-        self.cond = threading.Condition()
-
-    def feed(self, data: bytes) -> None:
-        with self.cond:
-            self.buf += data
-            self.cond.notify_all()
-
-    def read(self, n: int) -> bytes:
-        with self.cond:
-            if not self.buf:
-                self.cond.wait(0.02)
-            out = bytes(self.buf[:n])
-            del self.buf[:n]
-            return out
-
-    def write(self, data: bytes) -> None:
-        try:
-            os.write(self.master, data)
-        except BlockingIOError:
-            pass
-
-    def close(self) -> None:
-        pass
+APP_BOOT_US = 300_000
+WATCHDOG_US = 1_000_000
 
 
 class Body:
-    def __init__(self, master: int, args: argparse.Namespace):
-        self.master = master
+    """The firmware and its bootloader as one kilo.vbody.lockstep SteppedBody. Times in us of the shared clock."""
+
+    def __init__(self, clock: LockClock, fifo: int, args: argparse.Namespace):
+        self.clock = clock
+        self.fifo = fifo
         self.args = args
         self.build = args.build
-        self.mode = "app"
-        self.vb: VirtualBody | None = None
-        self.gate: Gate | None = None
-        self.app_at: float | None = None
+        self.mode = "app"  # app, reset (RESET low), boot
+        self.app: SteppedVirtualBody | None = None
+        self.app_at = NEVER
         self.cause = P.ResetCause.COLD
         self.flash = bytearray(b"\xff" * 32768)
         self.top = 0
         self.programmed = False
         self.rx = bytearray()
-        self.boot_at = 0.0
-        self.last_rx = 0.0
+        self.out = bytearray()
+        self.listen_at = 0
+        self.last_rx = 0
         self.addr = 0
-        self.start_app(time.monotonic(), delay=0.0)
+        self.start_app(clock.us, delay=0)
+        self.run(clock.us)
 
     def say(self, text: str) -> None:
         print(text, flush=True)
 
     # ---- the firmware ----------------------------------------------------------------
-    def start_app(self, now: float, delay: float = APP_BOOT_S) -> None:
+    def start_app(self, now: int, delay: int = APP_BOOT_US) -> None:
         was = self.build
         if self.programmed:
             self.build = self.args.new_build
-        if self.vb is not None or delay > 0:  # a reset, not power-on
+        if delay > 0:  # a reset, not power-on
             self.cause = P.ResetCause.FLASHED if self.build != was else P.ResetCause.WARM_UNEXPECTED
         self.programmed = False
         self.mode = "app"
         self.app_at = now + delay
 
-    def poll_app(self, now: float) -> None:
-        if self.app_at is not None and now >= self.app_at:
-            self.app_at = None
-            self.gate = Gate(self.master)
-            self.vb = VirtualBody(self.gate, fw_build=self.build, reset_cause=int(self.cause)).start()
-            self.say(f"firmware: build {self.build:08x} reset {P.ResetCause(self.cause).name}")
-
     def stop_app(self) -> None:
-        if self.vb is not None:
-            self.vb.stop()
-        self.vb = None
-        self.gate = None
-        self.app_at = None
+        self.app = None
+        self.app_at = NEVER
 
     # ---- RESET ----------------------------------------------------------------------
-    def reset(self, level: str, now: float) -> None:
-        if level == "L":
-            self.stop_app()
-            self.mode = "reset"
-            self.say("RESET low")
-        elif level == "H" and self.mode == "reset":
-            self.say("RESET released")
-            if self.args.no_bootloader:
-                self.start_app(now)
-            else:
-                self.mode = "boot"
-                self.boot_at = self.last_rx = now
-                self.rx.clear()
+    def read_reset(self) -> None:
+        try:
+            levels = os.read(self.fifo, 64).decode("ascii", "replace")
+        except BlockingIOError:
+            return
+        for level in levels:
+            if level == "L":
+                self.stop_app()
+                self.mode = "reset"
+                self.say("RESET low")
+            elif level == "H" and self.mode == "reset":
+                self.say("RESET released")
+                if self.args.no_bootloader:
+                    self.start_app(self.clock.us)
+                else:
+                    self.mode = "boot"
+                    self.listen_at = self.last_rx = self.clock.us + round(self.args.listen_ms * 1000)
+                    self.rx.clear()
+
+    # ---- the SteppedBody ------------------------------------------------------------
+    def feed(self, data: bytes) -> None:
+        self.read_reset()
+        now = self.clock.us
+        if self.mode == "app" and self.app is not None:
+            self.app.feed(data)
+        elif self.mode == "boot":
+            for b in data:
+                if now >= self.listen_at or len(self.rx) < 3:  # the 328P's FIFO and shift register
+                    self.rx.append(b)
+            self.last_rx = max(now, self.listen_at)
+            self.parse(now)
+        # reset, or the firmware still starting: lost
+
+    def next_us(self) -> int:
+        if self.mode == "boot":
+            return self.listen_at if self.clock.us < self.listen_at else self.last_rx + WATCHDOG_US
+        if self.mode == "app":
+            return self.app.next_us() if self.app is not None else self.app_at
+        return NEVER
+
+    def run(self, now_us: int) -> None:
+        self.read_reset()
+        if self.mode == "boot":
+            self.parse(now_us)
+            if self.mode == "boot" and now_us >= self.last_rx + WATCHDOG_US:
+                self.say("optiboot: watchdog, starting the firmware")
+                self.start_app(now_us)
+        if self.mode == "app":
+            if self.app is None and now_us >= self.app_at:
+                self.app_at = NEVER
+                self.app = SteppedVirtualBody(self.clock, lambda t: VirtualBody(
+                    t, fw_build=self.build, reset_cause=int(self.cause), clock=self.clock))
+                self.say(f"firmware: build {self.build:08x} reset {P.ResetCause(self.cause).name}")
+            if self.app is not None:
+                self.app.run(now_us)
+
+    def take(self) -> bytes:
+        out = bytes(self.out) + (self.app.take() if self.app is not None else b"")
+        self.out.clear()
+        return out
 
     # ---- optiboot -------------------------------------------------------------------
-    def listening(self, now: float) -> bool:
-        return now >= self.boot_at + self.args.listen_ms / 1000
-
-    def boot_rx(self, data: bytes, now: float) -> None:
-        for b in data:
-            if self.listening(now) or len(self.rx) < 3:  # the 328P's FIFO and shift register
-                self.rx.append(b)
-        self.last_rx = now
-        self.parse(now)
-
-    def poll_boot(self, now: float) -> None:
-        self.parse(now)
-        if self.mode == "boot" and now > max(self.last_rx, self.boot_at + self.args.listen_ms / 1000) + 1.0:
-            self.say("optiboot: watchdog, starting the firmware")
-            self.start_app(now)
-
     def send(self, data: bytes) -> None:
-        os.write(self.master, data)
+        self.out += data
 
-    def parse(self, now: float) -> None:
-        if not self.listening(now):
+    def parse(self, now: int) -> None:
+        if now < self.listen_at:
             return
         while self.mode == "boot" and self.rx:
             cmd = self.rx[0]
@@ -205,28 +195,22 @@ class Body:
                 if self.args.image_out:
                     with open(self.args.image_out, "wb") as f:
                         f.write(self.flash[:self.top])
-                self.start_app(now + 0.016)  # WATCHDOG_16MS
+                self.start_app(now + 16_000)  # WATCHDOG_16MS
                 return
             else:
                 self.send(bytes([INSYNC, OK]))
 
-    # ---- the pty --------------------------------------------------------------------
-    def rx_pty(self, data: bytes, now: float) -> None:
-        if self.mode == "app" and self.gate is not None:
-            self.gate.feed(data)
-        elif self.mode == "boot":
-            self.boot_rx(data, now)
-        # reset, or the firmware still starting: lost
-
 
 def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    ap.add_argument("--lockstep", metavar="SOCKET", required=True)
     ap.add_argument("--reset-fifo", required=True)
     ap.add_argument("--build", type=lambda x: int(x, 16), default=FW_BUILD)
     ap.add_argument("--new-build", type=lambda x: int(x, 16), default=None)
     ap.add_argument("--no-bootloader", action="store_true")
     ap.add_argument("--listen-ms", type=float, default=440.0)
     ap.add_argument("--image-out", default=None)
+    Script.add_arguments(ap)
     args = ap.parse_args()
     if args.new_build is None:
         args.new_build = args.build
@@ -234,34 +218,11 @@ def main() -> int:
         os.mkfifo(args.reset_fifo)
     # O_RDWR: the pipe never reads as closed while the mind is not attached.
     fifo = os.open(args.reset_fifo, os.O_RDWR | os.O_NONBLOCK)
-    master, slave = os.openpty()
-    tty.setraw(master)
-    tty.setraw(slave)
-    os.set_blocking(master, False)
-    print(f"fake optiboot body on {os.ttyname(slave)} (RESET {args.reset_fifo})", flush=True)
-    body = Body(master, args)
-    try:
-        while True:
-            r, _, _ = select.select([master, fifo], [], [], 0.002)
-            now = time.monotonic()
-            if fifo in r:
-                for level in os.read(fifo, 64).decode("ascii", "replace"):
-                    body.reset(level, now)
-            if master in r:
-                try:
-                    data = os.read(master, 4096)
-                except (BlockingIOError, OSError):
-                    data = b""
-                if data:
-                    body.rx_pty(data, now)
-            if body.mode == "boot":
-                body.poll_boot(now)
-            elif body.mode == "app":
-                body.poll_app(now)
-    except KeyboardInterrupt:
-        pass
-    finally:
-        body.stop_app()
+    clock = LockClock()
+    body = Body(clock, fifo, args)
+    server = Lockstep(args.lockstep, clock, body, Script.from_arguments(body, args), every_pass=True)
+    print(f"fake optiboot body in lockstep on {args.lockstep} (RESET {args.reset_fifo})", flush=True)
+    server.serve_forever()
     return 0
 
 

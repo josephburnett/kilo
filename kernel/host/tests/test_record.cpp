@@ -1471,25 +1471,26 @@ void test_saver_boot_count() {
 }
 
 int main() {
-  test_flight_store();
-  test_records_from_boot();
-  test_battery_records();
-  test_choice_and_state_records();
-  test_walk_run();
-  test_trot_runs();
-  test_trick_runs();
-  test_rear_up_run();
-  test_play_session_log();
-  test_saver();
-  test_saver_during_moves();
-  test_saver_clock_moves_within_a_pass();
-  test_saver_falls_behind();
-  test_saver_card_taken();
-  test_saver_failures();
-  test_saver_boot25_session();
-  test_saver_boot_count();
-  test_hello_lost_at_boot();
   std::printf("  sizeof(Recorder) %zu B, sizeof(Saver) %zu B, sizeof(Mind) %zu B, LogEntry %zu B\n",
               sizeof(record::Recorder), sizeof(record::Saver), sizeof(Mind), sizeof(LogEntry));
-  return report("record");
+  return run_cases("record", {
+      CASE(test_flight_store),
+      CASE(test_records_from_boot),
+      CASE(test_battery_records),
+      CASE(test_choice_and_state_records),
+      CASE(test_walk_run),
+      CASE(test_trot_runs),
+      CASE(test_trick_runs),
+      CASE(test_rear_up_run),
+      CASE(test_play_session_log),
+      CASE(test_saver),
+      CASE(test_saver_during_moves),
+      CASE(test_saver_clock_moves_within_a_pass),
+      CASE(test_saver_falls_behind),
+      CASE(test_saver_card_taken),
+      CASE(test_saver_failures),
+      CASE(test_saver_boot25_session),
+      CASE(test_saver_boot_count),
+      CASE(test_hello_lost_at_boot),
+  });
 }

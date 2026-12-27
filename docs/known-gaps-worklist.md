@@ -388,6 +388,20 @@ Where the code is not yet one path, one model and one stream.
       the predicted one, the engine reads the pose; the laptop's copies
       reading the recorded posture; then items 41 and 42.
 
+57. **The board calls a move's planned end an underrun.**
+    - Gap: a move of keys (a get-up, a trick) ends by reaching its last
+      key with none queued, which is also how the board sees a stream
+      that came late. When the last key's tick falls between two
+      telemetry frames, the board gets there before the mind closes the
+      stream and sends `POSE_UNDERRUN`; one tick to the side it does not.
+    - Why: `STATS.pose_underruns` counts ordinary endings and late
+      streams together, so a recording cannot show how many poses were
+      late.
+    - To close: the last key of a move says that it is the last (a flag
+      on `POSE`), and the board counts an underrun only after a key that
+      is not. Closed when moves that all ended as planned leave the
+      count at 0.
+
 ## The camera
 
 48. **The camera has not run on Kilo.**
