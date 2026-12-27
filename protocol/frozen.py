@@ -4,7 +4,7 @@ The tests of the code's properties run on a body that does not change as Kilo le
 (docs/how-it-works.md, "Tests"). ``install()`` puts the frozen model's numbers into this process's
 generated protocol module (kilo.protocol.kilo_protocol: its MODEL_* names, made by protocol/gen.py
 from the spec with the frozen [model], the same generator as the live ones), before anything has
-read them: every BodyModel() then is the frozen body, and kilo.engine runs the engine-judge built on
+read them: every BodyModel() then is the frozen body, and kilo.core loads the library built on
 it. mind/tests/conftest.py installs it for the Python tests; a golden-vector generator whose C++
 test is built on the frozen model installs it too.
 

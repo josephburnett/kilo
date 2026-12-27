@@ -32,6 +32,7 @@
 #include "camera/frames.h"
 #include "platform.h"
 #include <circle/interrupt.h>
+#include <circle/spinlock.h>
 #include <circle/types.h>
 
 class CCameraModule1;
@@ -39,8 +40,8 @@ class CCameraModule1;
 class CKiloCamera final : public kilo::camera::Camera
 {
 public:
-	static const unsigned Width = 640;
-	static const unsigned Height = 480;
+	static const unsigned Width = kilo::camera::kWidth;
+	static const unsigned Height = kilo::camera::kHeight;
 	static const unsigned FramesPerSecond = 15;
 	static const unsigned BytesPerLine = Width * 2;
 	static const unsigned FrameBytes = BytesPerLine * Height;
@@ -83,7 +84,10 @@ private:
 	u8 *m_pNowhere;			// where a frame with no buffer is sent: 0 bytes are written there
 	volatile bool m_bOn;		// the interrupt acts
 
-	// The interrupt's; the loop reads and changes them with it off.
+	// The interrupt's; the readers, on core 0 (the laptop's fetch) and core 2
+	// (mind/camera/vision.h), read and change them under the lock, each for
+	// a few instructions: the interrupt waits no longer than that.
+	CSpinLock m_Lock;
 	kilo::camera::FrameKeeper m_Frames;
 	kilo::camera::Counters m_Count;
 };

@@ -22,7 +22,7 @@ using planner::radians;
 namespace {
 
 const int8_t kLimits[16][2] = KILO_JOINT_LIMITS_INIT;
-constexpr real kTouchMm = (real)0.5;  // stance.TOUCH_MM: a point this close to the floor touches it
+constexpr real kTouchMm = (real)0.5;  // a point this close to the floor touches it
 constexpr int kMaxTopples = 40;
 
 const char* const kNames[kPoints] = {
@@ -49,7 +49,7 @@ void matmul(const real A[3][3], const real B[3][3], real C[3][3]) {
     for (int j = 0; j < 3; j++) C[i][j] = A[i][0] * B[0][j] + A[i][1] * B[1][j] + A[i][2] * B[2][j];
 }
 
-// Body -> world for a nose-up pitch and a left-down roll (stance.rot: Rx(roll) Ry(pitch)).
+// Body -> world for a nose-up pitch and a left-down roll (Rx(roll) Ry(pitch)).
 void rot(real pitch, real roll, real R[3][3]) {
   real p = radians(pitch), r = radians(roll);
   real cp = m_cos(p), sp = m_sin(p), cr = m_cos(r), sr = m_sin(r);
@@ -68,7 +68,7 @@ void axis_rot(V3 a, real ang, real R[3][3]) {
     for (int j = 0; j < 3; j++) R[i][j] = (i == j ? (real)1 : (real)0) + s * K[i][j] + c * K2[i][j];
 }
 
-// The tail's point frac of the way from its pivot to its tip at servo angle tail (sagittal.tail_point).
+// The tail's point frac of the way from its pivot to its tip at servo angle tail.
 V3 tail_point(const BodyModel& m, real tail, real frac) {
   const BodyModel::Tail& t = m.tail;
   real ax = -m_cos(radians(t.axis_deg)), az = m_sin(radians(t.axis_deg));
@@ -81,7 +81,7 @@ V3 tail_point(const BodyModel& m, real tail, real frac) {
   return {t.pivot_x + c * ax + w * m_cos(s) * ux, w * m_sin(s), t.pivot_z + c * az + w * m_cos(s) * uz};
 }
 
-// A leg's shoulder axle, knee and foot centre (sagittal.leg_points, each leg at its own side).
+// A leg's shoulder axle, knee and foot centre (each leg at its own side).
 void leg_points(const BodyModel& m, Servos s, const Joints& j, int leg, V3* h, V3* k, V3* f) {
   real sh = applied(m, s, shoulder(leg), j.a[shoulder(leg)]);
   real kn = applied(m, s, knee(leg), j.a[knee(leg)]);
@@ -95,7 +95,9 @@ void leg_points(const BodyModel& m, Servos s, const Joints& j, int leg, V3* h, V
   *f = {kx + m.l2_mm * m_sin(t1 + t2), y, kz - m.l2_mm * m_cos(t1 + t2)};
 }
 
-void points(const BodyModel& m, Servos s, const Joints& j, V3 p[kPoints], real r[kPoints]) {
+}  // namespace
+
+void body_points(const BodyModel& m, Servos s, const Joints& j, V3 p[kPoints], real r[kPoints]) {
   for (int leg = 0; leg < kLegs; leg++) {
     leg_points(m, s, j, leg, &p[kHipLF + leg], &p[kKneeLF + leg], &p[kFootLF + leg]);
     r[kFootLF + leg] = m.foot_r_mm;
@@ -119,6 +121,8 @@ void points(const BodyModel& m, Servos s, const Joints& j, V3 p[kPoints], real r
   for (int i = kHaunchL; i < kPoints; i++) r[i] = 0;
 }
 
+namespace {
+
 struct HullPt {
   real x, y;
   int8_t i;  // the point
@@ -128,7 +132,7 @@ real cross(const HullPt& o, const HullPt& a, const HullPt& b) {
   return (a.x - o.x) * (b.y - o.y) - (a.y - o.y) * (b.x - o.x);
 }
 
-// The 2-D convex hull (counter-clockwise; collinear points dropped), stance._hull2.
+// The 2-D convex hull (counter-clockwise; collinear points dropped).
 int hull(HullPt* pts, int n, HullPt* out) {
   for (int a = 1; a < n; a++)  // sort by (x, y)
     for (int b = a; b > 0 && (pts[b].x < pts[b - 1].x || (pts[b].x == pts[b - 1].x && pts[b].y < pts[b - 1].y));
@@ -158,7 +162,7 @@ int hull(HullPt* pts, int n, HullPt* out) {
 }
 
 // The signed distance of c from the polygon's boundary (+ inside; a point or a segment has no inside) and
-// the nearest feature: an edge (a, b) or a point (a, b = -1). stance._poly_margin.
+// the nearest feature: an edge (a, b) or a point (a, b = -1).
 real poly_margin(const HullPt* poly, int n, real cx, real cy, int* fa, int* fb) {
   if (n == 1) {
     *fa = 0;
@@ -224,6 +228,7 @@ void leg_at(const BodyModel& m, Servos s, const Joints& j, int leg, V3* hip, V3*
 }
 
 real applied(const BodyModel& m, Servos s, int k, real a) {
+  if (s == Servos::Raw) return a;
   int id = tricks::kCanonical[k];
   real lo = kLimits[id][0], hi = kLimits[id][1];
   if (s != Servos::Asked) {
@@ -261,43 +266,56 @@ TravelCut travel_cut(const BodyModel& m, Servos s, const tricks::Trick& t, bool 
   return c;
 }
 
-V3 com(const BodyModel& m, Servos s, const Joints& j) {
-  // the frame's lump is the body lump less the tail at servo 0, moved so that the whole robot's centre of
-  // mass moves by the correction (sagittal.masses / stance.masses)
+void lumps(const BodyModel& m, Servos s, const Joints& j, Lump out[kLumps]) {
+  // the frame's lump is the body lump less the tail at servo 0
   real total = m.total_g();
   real frame_g = m.body.grams - m.tail.g;
   V3 t0 = tail_point(m, 0, m.tail.com_frac);
   real fx = (m.body.grams * m.body.x - m.tail.g * t0.x) / frame_g;
   real fz = (m.body.grams * m.body.z - m.tail.g * t0.z) / frame_g;
-  real g = frame_g, sx = frame_g * (fx + m.com_dx_mm * total / frame_g), sy = frame_g * (m.com_dy_mm * total / frame_g),
-       sz = frame_g * (fz + m.com_dz_mm * total / frame_g);
-  sx += m.battery.grams * m.battery.x;
-  sz += m.battery.grams * m.battery.z;
-  sx += m.pi.grams * m.pi.x;
-  sz += m.pi.grams * m.pi.z;
-  g += m.battery.grams + m.pi.grams;
+  out[kLumpFrame] = {frame_g, {fx + m.com_dx_mm * total / frame_g, m.com_dy_mm * total / frame_g,
+                               fz + m.com_dz_mm * total / frame_g}};
+  out[1] = {m.battery.grams, {m.battery.x, 0, m.battery.z}};
+  out[2] = {m.pi.grams, {m.pi.x, 0, m.pi.z}};
   for (int leg = 0; leg < kLegs; leg++) {
     V3 h, k, f;
     leg_points(m, s, j, leg, &h, &k, &f);
-    real ux = h.x + (k.x - h.x) * m.upper_leg_at, uz = h.z + (k.z - h.z) * m.upper_leg_at;
-    real lx = k.x + (f.x - k.x) * m.lower_leg_at, lz = k.z + (f.z - k.z) * m.lower_leg_at;
-    sx += m.upper_leg_g * ux + m.lower_leg_g * lx;
-    sy += (m.upper_leg_g + m.lower_leg_g) * h.y;
-    sz += m.upper_leg_g * uz + m.lower_leg_g * lz;
-    g += m.upper_leg_g + m.lower_leg_g;
+    out[kLumpLeg + 2 * leg] = {m.upper_leg_g, {h.x + (k.x - h.x) * m.upper_leg_at, h.y,
+                                               h.z + (k.z - h.z) * m.upper_leg_at}};
+    out[kLumpLeg + 2 * leg + 1] = {m.lower_leg_g, {k.x + (f.x - k.x) * m.lower_leg_at, h.y,
+                                                   k.z + (f.z - k.z) * m.lower_leg_at}};
   }
-  V3 t = tail_point(m, applied(m, s, kTailJ, j.a[kTailJ]), m.tail.com_frac);
-  sx += m.tail.g * t.x;
-  sy += m.tail.g * t.y;
-  sz += m.tail.g * t.z;
-  g += m.tail.g;
+  out[kLumpTail] = {m.tail.g, tail_point(m, applied(m, s, kTailJ, j.a[kTailJ]), m.tail.com_frac)};
+}
+
+V3 com(const BodyModel& m, Servos s, const Joints& j) {
+  Lump l[kLumps];
+  lumps(m, s, j, l);
+  real g = l[0].g, sx = l[0].g * l[0].at.x, sy = l[0].g * l[0].at.y, sz = l[0].g * l[0].at.z;
+  for (int i = 1; i < kLumpLeg; i++) {
+    sx += l[i].g * l[i].at.x;
+    sz += l[i].g * l[i].at.z;
+  }
+  g += l[1].g + l[2].g;
+  for (int leg = 0; leg < kLegs; leg++) {
+    const Lump &u = l[kLumpLeg + 2 * leg], &w = l[kLumpLeg + 2 * leg + 1];
+    sx += u.g * u.at.x + w.g * w.at.x;
+    sy += (u.g + w.g) * u.at.y;
+    sz += u.g * u.at.z + w.g * w.at.z;
+    g += u.g + w.g;
+  }
+  const Lump& t = l[kLumpTail];
+  sx += t.g * t.at.x;
+  sy += t.g * t.at.y;
+  sz += t.g * t.at.z;
+  g += t.g;
   return {sx / g, sy / g, sz / g};
 }
 
 Rest rest(const BodyModel& m, Servos s, const Joints& j, const Rest* from) {
   V3 P[kPoints];
   real rad[kPoints];
-  points(m, s, j, P, rad);
+  body_points(m, s, j, P, rad);
   V3 cb = com(m, s, j);
   Rest out = {};
   if (from != nullptr) {
@@ -327,7 +345,7 @@ Rest rest(const BodyModel& m, Servos s, const Joints& j, const Rest* from) {
     for (int i = 0; i < kPoints; i++)
       if (W[i].z - rad[i] <= kTouchMm) {
         touch |= 1u << i;
-        // (a duplicate point would be dropped by stance's set(); two body points never coincide on the floor here)
+        // (two body points never coincide on the floor)
         pts[n++] = {W[i].x, W[i].y, (int8_t)i};
       }
     int np = hull(pts, n, poly);
@@ -378,7 +396,7 @@ Rest rest(const BodyModel& m, Servos s, const Joints& j, const Rest* from) {
   out.margin = m0;
   out.contacts = touch;
   out.com_h = cz;
-  // attitude (stance.attitude): the pitch from the body's x axis, the roll from its y axis
+  // attitude: the pitch from the body's x axis, the roll from its y axis
   out.pitch = degrees(asin_(out.R[2][0]));
   out.roll = degrees(m_atan2(-out.R[2][1], out.R[2][2]));
   return out;
@@ -459,7 +477,7 @@ LegLoad leg_load(const BodyModel& m, Servos s, const Joints& j, const Rest& r, b
   LegLoad out;
   V3 P[kPoints];
   real rad[kPoints];
-  points(m, s, j, P, rad);
+  body_points(m, s, j, P, rad);
   int a = front ? 0 : 2, b = front ? 1 : 3;  // (LF RF) or (RB LB)
   real floor = (real)1e18;
   for (int i = 0; i < kPoints; i++) floor = m_min(floor, mul(r.R, P[i]).z - rad[i]);
@@ -517,7 +535,7 @@ LegLoad leg_load(const BodyModel& m, Servos s, const Joints& j, const Rest& r, b
 real support_margin(const BodyModel& m, Servos s, const Joints& j, const Rest& r) {
   V3 P[kPoints];
   real rad[kPoints];
-  points(m, s, j, P, rad);
+  body_points(m, s, j, P, rad);
   V3 W[kPoints];
   real floor = (real)1e18;
   for (int i = 0; i < kPoints; i++) {
@@ -571,7 +589,7 @@ Room tilt_room(const BodyModel& m, Servos s, const Joints& j, const Rest& r) {
   work().rest_steps++;  // (about a rest step's work: the planners' budget counts it)
   V3 P[kPoints];
   real rad[kPoints];
-  points(m, s, j, P, rad);
+  body_points(m, s, j, P, rad);
   V3 W[kPoints];
   real floor = (real)1e18;
   for (int i = 0; i < kPoints; i++) {

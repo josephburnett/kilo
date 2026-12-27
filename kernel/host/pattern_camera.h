@@ -19,7 +19,8 @@ inline uint16_t pattern_pixel(uint32_t x, uint32_t y, uint32_t seq) {
 
 class PatternCamera final : public camera::Camera {
  public:
-  static constexpr uint16_t kWidth = 640, kHeight = 480;
+  static constexpr uint16_t kWidth = camera::kWidth, kHeight = camera::kHeight;
+  static constexpr int kHolds = 2;  // as the real one's (camera/frames.h)
   static constexpr uint32_t kFps = 15;
 
   PatternCamera(Clock& clock, bool present) : clock_(clock), start_us_(clock.now_us()) {
@@ -45,21 +46,27 @@ class PatternCamera final : public camera::Camera {
   }
   bool hold(uint32_t after, camera::Frame* out) override {
     uint32_t s = seq();
-    if (s == 0 || s <= after || held != 0) return false;
-    pixels_.resize((size_t)kWidth * kHeight);
+    int b = !busy_[0] ? 0 : 1;
+    if (s == 0 || s <= after || busy_[b]) return false;
+    std::vector<uint16_t>& px = pixels_[b];
+    px.resize((size_t)kWidth * kHeight);
     for (uint32_t y = 0; y < kHeight; y++)
-      for (uint32_t x = 0; x < kWidth; x++) pixels_[y * kWidth + x] = pattern_pixel(x, y, s);
+      for (uint32_t x = 0; x < kWidth; x++) px[y * kWidth + x] = pattern_pixel(x, y, s);
     held++;
-    out->pixels = pixels_.data();
+    busy_[b] = true;
+    out->pixels = px.data();
     out->stride = kWidth;
     out->width = kWidth;
     out->height = kHeight;
     out->seq = s;
     out->t_us = end_us(s);
-    out->buffer = 0;
+    out->buffer = b;
     return true;
   }
-  void release(const camera::Frame&) override { held--; }
+  void release(const camera::Frame& f) override {
+    held--;
+    busy_[f.buffer] = false;
+  }
 
  private:
   uint32_t seq() {
@@ -73,7 +80,8 @@ class PatternCamera final : public camera::Camera {
   uint64_t start_us_;
   kilo_now_camera_t found_ = {};
   uint32_t last_ = 0;
-  std::vector<uint16_t> pixels_;
+  std::vector<uint16_t> pixels_[kHolds];
+  bool busy_[kHolds] = {};
 };
 
 }  // namespace kilo

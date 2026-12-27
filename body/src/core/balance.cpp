@@ -4,18 +4,15 @@
 #include "posture.h"
 
 // ---- Per-joint gains -----------------------------------------------------
-// The legacy adaptiveParameterArray {rollFactor, pitchFactor} (legacy/motion.h:
+// Spec [balance] joint_gain: the legacy adaptiveParameterArray
+// {rollFactor, pitchFactor} (legacy/motion.h:
 // panF 60, tiltF 60, uRF 60, uPF 30, lRF = -1.5 uRF, lPF = -1.5 uPF), which
 // Kilo's legacy EEPROM holds byte for byte at ADAPT_PARAM (128). Units:
 // joint degrees per 57.3 degrees of tilt (legacy divides by 57.3 through
 // radPerDeg), so 60 is 1.05 deg of joint per deg of tilt. Canonical order
 // [0,1,2,8,9,10,11,12,13,14,15]: pan, tilt, tail, shoulders LF RF RB LB,
 // knees LF RF RB LB. Legacy joints 3-7 are never driven.
-static const int8_t GAIN[DRIVEN_COUNT][2] PROGMEM = {
-    {-60, 0},   {-60, -60}, {-120, 0},                        // pan, tilt, tail
-    {60, 30},   {60, 30},   {-60, 30},  {-60, 30},            // shoulders
-    {-90, -45}, {-90, -45}, {90, -45},  {90, -45},            // knees
-};
+static const int8_t GAIN[DRIVEN_COUNT][2] PROGMEM = KILO_BALANCE_JOINT_GAIN_INIT;
 
 // ---- The mapping ---------------------------------------------------------
 // Legacy adjust(i) (legacy/motion.h), for a posture (postureOrWalkingFactor 1):
@@ -39,9 +36,9 @@ static const int8_t GAIN[DRIVEN_COUNT][2] PROGMEM = {
 //     drops relative to the right: the right side rises, the measured roll
 //     rises.
 // So a positive correction raises the measured value on its axis, and
-// corr = -Kp*e is negative feedback. Worked through: nose up 10 deg
-// (pitch -10, ref 0) -> e = -8 after the 2 deg band -> corr_pitch = +4 at
-// Kp 0.5 -> dP = -4 -> front knees -3.1 deg, back knees -3.1, back shoulders
+// corr = -Kp*e is negative feedback. Worked through at Kp 0.5: nose up 10 deg
+// (pitch -10, ref 0) -> e = -8 after the 2 deg band -> corr_pitch = +4
+// -> dP = -4 -> front knees -3.1 deg, back knees -3.1, back shoulders
 // +2.1 (front folds, back extends) -> nose comes down. Right side up 10 deg
 // (roll +10) -> corr_roll = -4 -> dR = -(-4) * (-1) = -4 -> all legs
 // crouch 4 deg-worth, the RIGHT pair 1.2x -> the right side comes down.
@@ -59,7 +56,7 @@ int16_t balance_map(uint8_t k, int16_t corr_roll, int16_t corr_pitch) {
   int32_t num5;
   if (j == 1 || j > 3) {
     bool left = ((uint8_t)(j - 1) & 3) > 1;
-    int32_t f = ((left && d_r > 0) || (!left && d_r < 0)) ? 6 : 5;
+    int32_t f = ((left && d_r > 0) || (!left && d_r < 0)) ? KILO_BALANCE_HIGH_SIDE_FIFTHS : 5;
     num5 = r_f * (d_r < 0 ? -d_r : d_r) * f;
   } else {
     num5 = r_f * d_r * 5;
@@ -105,10 +102,10 @@ int16_t balance_axis_step(const Balance& b, BalAxis& s, bool active, int16_t mea
     if (target > max) target = max;
     if (target < -max) target = -max;
   }
-  // Low-pass, alpha = 1/4, with 4 extra fraction bits so small errors move
+  // Low-pass (alpha = 1 / 2^LOWPASS_SHIFT), with 4 extra fraction bits so small errors move
   // it; the last LSB is stepped too, so it settles exactly.
   int32_t diff = target * 16 - s.lp;
-  int32_t step = shr_round(diff, 2);
+  int32_t step = shr_round(diff, KILO_BALANCE_LOWPASS_SHIFT);
   s.lp = (int16_t)(s.lp + (step ? step : diff));
   int16_t want = (int16_t)shr_round(s.lp, 4);
   int16_t d = (int16_t)(want - s.corr);

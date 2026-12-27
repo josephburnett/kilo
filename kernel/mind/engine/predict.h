@@ -37,7 +37,7 @@
 //   kNotOver: anything but his feet, knees, haunches, belly, tail and the hind shoulders' housings). The
 //   corners are there because what the model does not know can tip him: with the centre of mass 3 mm to
 //   the right, the pee's lift rolls him onto his right knee and on over onto his right shoulders. The trick
-//   dynamics (kilo.tricks.dynamics goes_over, the same corners of the centre of mass) give the same verdict
+//   dynamics (sim/dynamics.h Played::over_t, the same corners of the centre of mass) give the same verdict
 //   on every one of the original's tricks (mind/tests/test_engine_tricks.py);
 //   he ROCKS (reported, not refused) when a topple drops a point more than kDropMaxMm or a corner stands more
 //   than kStanceDeg off the nominal. The rigid finder has no time in it: a topple happens at once and lands
@@ -61,12 +61,11 @@
 namespace kilo {
 namespace engine {
 
-constexpr real kComUncertainMm = 3;  // the centre of mass's uncertainty each way (the dynamics' bands: com_dy +-3)
+constexpr real kComUncertainMm = kEdgeMm;  // the centre of mass's uncertainty each way: the edge every move keeps clear of
 constexpr int kCorners = 4;          // left, right, forward, back
 constexpr real kStanceDeg = 10;      // a corner this far off the nominal stands in another stance: a rock
-static_assert(kEdgeMm == kComUncertainMm, "the edge is the centre of mass's uncertainty (engine/rest.h)");
 constexpr real kBalanceMarginMm = 10;  // the board corrects a frame he stands on all four feet this far inside
-constexpr real kKnotDeg = 1;         // a move's path this far off the straight line between its ends: a knot
+constexpr real kKnotDeg = (real)KILO_LOOP_WATCH_KNOT_DEG;         // a move's path this far off the straight line between its ends: a knot
 constexpr real kRoomMostDeg = 90;  // Prediction::room at most (a way with no edge in it)
 
 struct Prediction {

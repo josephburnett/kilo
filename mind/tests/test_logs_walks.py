@@ -12,6 +12,7 @@ import math
 import pytest
 
 from kilo.logs import walks
+from kilo.protocol import kilo_protocol as P
 
 M = walks.live_model()  # what Kilo has learned of his travel, from the spec itself (not the tests' frozen body)
 FACTS = walks.data_facts()
@@ -24,14 +25,14 @@ def _turning(gait: str, motion: str) -> dict:
 
 def test_the_wheels_read_the_turn_and_the_hold_s_trim_from_the_feet():
     """Boot 31's walk turning right at 58 mm/s with the heading hold's trim at -0.27: each side's stride is
-    kTurnFrac (0.8) of the gait's, bent by the trim, so the feet ask (1 + 0.27) x 2 x 0.8 x 58 / track of
+    turn_stride_frac of the gait's, bent by the trim, so the feet ask (1 + 0.27) x 2 x that x 58 / track of
     two wheels; the gyro saw -15.5 deg/s, the model's share of those wheels and the walk's own turn
     in place within 1 deg/s of it."""
     (f,) = [f for f in FACTS if f.boot == 31 and f.run == 3]
     (r,) = f.rows
     assert (r.kernel, r.gait, r.dir, r.speed) == ("engine", "walk", "right", 58.0)
     trim = float(f.heading["trim"])
-    want = -math.degrees((1 - trim) * 2 * 0.8 * 58.0 / M.track_mm)
+    want = -math.degrees((1 - trim) * 2 * P.LOOP_HEADING_TURN_STRIDE_FRAC * 58.0 / M.track_mm)
     assert r.wheels_dps == pytest.approx(want, abs=1.0)
     assert r.yaw_dps == pytest.approx(-15.5, abs=0.3)
     assert abs(r.yaw_dps - walks.model_yaw(M, "walk", "turn", r.wheels_dps)) < 1.0

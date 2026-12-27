@@ -24,6 +24,7 @@
 #ifndef KILO_CORE_BATTERY_H
 #define KILO_CORE_BATTERY_H
 #include <stdint.h>
+#include "../proto/kilo_protocol.h"
 
 enum BattLevel : uint8_t { BATT_OK = 0, BATT_WARN = 1, BATT_LOW = 2, BATT_CRITICAL = 3 };
 
@@ -35,6 +36,8 @@ struct Hyst {
 
 // All zero is a valid start (a Body is zeroed, not battery_init'ed).
 struct Battery {
+  uint16_t raw, raw_bg;  // the last ADC counts, pack and bandgap (BATTERY_RAW)
+  uint8_t fresh;         // the pack was sampled this tick
   uint16_t filt_q1;  // filtered mV x 2 (a fraction bit; x2 keeps differences in int16)
   uint16_t bg_q4;      // the bandgap's counts against the supply, filtered, x16 (0: none yet)
   uint16_t bg_min_q4;  // ...their lowest since boot: the supply regulated (0: none yet)
@@ -46,7 +49,7 @@ struct Battery {
   BattLevel level;
 };
 
-#define BATT_SAMPLE_TICKS 5  // 10 Hz in 20 ms ticks
+#define BATT_SAMPLE_TICKS KILO_BOARD_BATTERY_SAMPLE_TICKS  // spec [board_battery]: 10 Hz
 
 void battery_init(Battery& b);
 

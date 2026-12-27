@@ -103,7 +103,7 @@ void offsets(const Gait& g, int w, real cycle, real out[kLegs], bool reverse) {
 }
 
 // The crawl's shortest four-foot time before a swing: the body's move over the next three feet.
-constexpr int kCrawlShiftMinTicks = 12;
+constexpr int kCrawlShiftMinTicks = KILO_LOOP_WALK_CRAWL_GAP_MIN_TICKS;
 
 static Timing trot_timing(const Gait& g, real v, bool back, real cadence) {
   real lo = kStrideMinMm / (((real)kTrotWMin + kTrotStancePlus) * kTickS);
@@ -129,7 +129,7 @@ Timing timing(const Gait& g, real speed_mm_s, Direction d, real cadence, real be
   int slots = g.n_groups;
   int gap = g.stance_from_speed ? kCrawlShiftMinTicks : 1;
   int w = round_i((real)g.swing_ticks / c);
-  int wmin = g.swing_ticks * 4 / 5;
+  int wmin = g.swing_ticks * kSwingMinPct / 100;
   if (w < wmin) w = wmin;
   real stride, cycle;
   if (g.stance_from_speed) {
@@ -170,7 +170,7 @@ Timing timing(const Gait& g, real speed_mm_s, Direction d, real cadence, real be
       // feet given up: the walk at 58 mm/s keeps its 10-tick swing for a trim up to 0.3, so the step the
       // owner knows does not change as the learned trim moves about its -0.23)
       const real need = longest / (v * kTickS) + (real)w;
-      if (w == w0 && need >= (real)(slots * w) + (real)0.75 * own_gaps) {
+      if (w == w0 && need >= (real)(slots * w) + kFourFeetKeep * own_gaps) {
         cycle = m_max(cycle_min, need);
         stride = longest;
         break;

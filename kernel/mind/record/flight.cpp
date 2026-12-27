@@ -88,8 +88,10 @@ void FlightStore::set_boot(uint32_t boot) {
 }
 
 bool FlightStore::append(uint8_t kind, uint64_t now_us, const void* a, uint32_t na, const void* b, uint32_t nb) {
-  if (!ready() || na + nb > 255) return false;
-  uint32_t need = kRecordHeader + na + nb;
+  const bool long_kind = kind >= KILO_HOST_RECORD_LONG_KIND;
+  const uint32_t len = na + nb, head = long_kind ? kLongHeader : kRecordHeader;
+  if (!ready() || len > (long_kind ? kLongMax : 255u)) return false;
+  uint32_t need = head + len;
   if (open_) {
     uint32_t u = used(next_ - 1);
     if (u + need > kBlockBytes || now_us < t0_ || now_us - t0_ > kMaxSpanUs) seal();
@@ -99,14 +101,17 @@ bool FlightStore::append(uint8_t kind, uint64_t now_us, const void* a, uint32_t 
   uint8_t* blk = slot(seq);
   kilo_record_block_header_t h;
   mem_copy(&h, blk, sizeof h);
-  kilo_walk_record_header_t r;
+  // (the long header is the short one and two bytes more)
+  kilo_walk_record_long_header_t r;
   r.kind = kind;
-  r.len = (uint8_t)(na + nb);
+  r.len_lo = (uint8_t)len;
   r.t_us = (uint32_t)(now_us - t0_);
+  r.len_hi = (uint8_t)(len >> 8);
+  r.reserved = 0;
   uint8_t* p = blk + h.used;
-  mem_copy(p, &r, sizeof r);
-  if (na != 0) mem_copy(p + sizeof r, a, na);
-  if (nb != 0) mem_copy(p + sizeof r + na, b, nb);
+  mem_copy(p, &r, head);
+  mem_copy(p + head, a, na);
+  mem_copy(p + head + na, b, nb);
   crc_.update(p, need);
   h.used += need;
   h.records++;

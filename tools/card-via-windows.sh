@@ -46,7 +46,12 @@ ps -Command "\$ErrorActionPreference='Stop'
 case "$cmd" in
 status|fetch)
   ps -Command "if (Test-Path ${DRIVE}:\\kilorec) { Copy-Item ${DRIVE}:\\kilorec\\* '$WSTAGE\\kilorec' -Force }"
-  "$KILO" card "$STAGE" "--$cmd" --force "$@"
+  SPACE=()   # the staging folder is not the card: its size said
+  if [ "$cmd" = status ]; then
+    size="$(ps -Command "(Get-Volume -DriveLetter ${DRIVE}).Size" | tr -cd '0-9')"
+    [ -z "$size" ] || SPACE=(--space "$size")
+  fi
+  "$KILO" card "$STAGE" "--$cmd" --force "${SPACE[@]}" "$@"
   ;;
 write)
   [ -f "$STAGE/kernel7.img" ] && cp "$STAGE/kernel7.img" "$STAGE/.card-kernel"   # none on an empty card

@@ -14,7 +14,7 @@ every TELEMETRY):
 
 1. the model's attitude at each key: the mind's own prediction when the recording has it (its "model"
    MARKs and the keys' attitude, from 2026-12-02 on), else the same predictor asked again on the laptop
-   (``kilo.engine.predict``: kernel/mind/engine/predict.h through engine-judge) with the keys' joint
+   (``kilo.engine.predict``: kernel/mind/engine/predict.h through kilo.core) with the keys' joint
    angles, from the posture he started in (as the mind held it, its POSTURE records; in a recording before
    them, the posture whose predicted attitude is nearest the first reading: start_posture); and from the
    predictor asked again, per frame, what he stands on and how far he can be tipped each way before his
@@ -52,7 +52,7 @@ from kilo.protocol import kilo_protocol as P
 DEAD_TICKS = P.MODEL_SERVO_LAG_MS / P.TICK_MS  # the servos' dead time (then their lag, MODEL_SERVO_TAU_MS)
 MAX_FRAMES = 24         # the predictor's frames at once
 # The one rule (tricks/model.h GuardWatch), from the spec: what the board's balance takes back and how soon.
-WATCH_OVER = 2                                                     # readings in a row past the room
+WATCH_OVER = P.LOOP_WATCH_OVER_READINGS                            # readings in a row past the room
 REACH_DEG = float(P.BALANCE_DEFAULTS["max_corr_deg"])              # the correction's clamp
 FOLLOW_DPS = P.BALANCE_SLEW_DEG_PER_TICK * 1000.0 / P.TICK_MS      # its slew: 50 deg/s
 FILTER_S = -(P.TICK_MS / 1000) / math.log(1 - 2.0 ** -P.BALANCE_LOWPASS_SHIFT)  # its low-pass: 70 ms
@@ -204,7 +204,7 @@ def _asked(p: Play, start: str | None) -> tuple[list[dict[str, Any]], dict[str, 
 
     frames = _frames(p.keys)
     out: list[dict[str, Any]] = []
-    verdict: dict[str, Any] = {"source": "the predictor, asked again (engine-judge)", "tips": False}
+    verdict: dict[str, Any] = {"source": "the predictor, asked again", "tips": False}
     nums: dict[str, Any] = {"margin": None, "margin_frame": None, "load_kgcm": 0.0, "load_joint": None,
                             "over_s": 0.0}
     first = True
@@ -307,7 +307,7 @@ def judge(p: Play, over: int = WATCH_OVER, rows: list[dict[str, Any]] | None = N
     start = p.start or start_posture(nose0, t0.roll / 16)
     try:
         pred, verdict = predict_keys(p, start)
-    except Exception as e:  # noqa: BLE001 - no engine-judge here: say so, judge nothing
+    except Exception as e:  # noqa: BLE001 - no core library here: say so, judge nothing
         out["source"] = f"no prediction ({e})"
         return out
     out.update(verdict)

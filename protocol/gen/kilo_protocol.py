@@ -12,7 +12,7 @@ from dataclasses import dataclass, field, fields as dc_fields
 from typing import Any, ClassVar
 
 PROTO_MAJOR = 3
-PROTO_MINOR = 5
+PROTO_MINOR = 6
 BAUD = 250000
 MAX_PAYLOAD = 60
 HEADER_BYTES = 2
@@ -33,6 +33,7 @@ GOAL_REFRESH_HZ = 5
 POSE_DEPTH = 5
 POSE_LOOKAHEAD_TICKS = 3
 POSE_HOLD_TICKS = 5
+POSE_SETTLE_Q2 = 8
 POSE_MAX_AHEAD_TICKS = 250
 HEARTBEAT_IDLE_MS = 100
 MIND_ALIVE_MS = 1000
@@ -106,6 +107,7 @@ class MsgId(enum.IntEnum):
     PONG = 0x89
     STATS = 0x8A
     PCA_COUNTS = 0x8B
+    BATTERY_RAW = 0x8C
     LOG = 0x8F
 
 
@@ -335,6 +337,26 @@ class WalkRecord(enum.IntEnum):
     ACTIVITY = 22
     WANT = 23
     CAMERA = 24
+    FRAME = 25
+    TIMING = 26
+    SHED = 27
+    REDUCED = 64
+    RAW = 65
+
+
+class StageResult(enum.IntEnum):
+    RAN = 0
+    OVERRAN = 1
+    SKIPPED_LATE = 2
+    SKIPPED_OVER = 3
+    SKIPPED_FULL = 4
+
+
+class ShedWhy(enum.IntEnum):
+    RECORDED_AGAIN = 0
+    RAM = 1
+    CARD = 2
+    NOTES = 3
 
 
 class RunKind(enum.IntEnum):
@@ -584,12 +606,35 @@ class CameraError(enum.IntEnum):
 class CameraFormat(enum.IntEnum):
     NONE = 0
     GBRG10P = 1
+    GREY8 = 2
 
 
 class CameraFetchResult(enum.IntEnum):
     OK = 0
     NOT_YET = 1
     NO_CAMERA = 2
+
+
+class StreamKind(enum.IntEnum):
+    READING = 0
+    COMMAND = 1
+    PREDICTION = 2
+    RESIDUAL = 3
+    BELIEF = 4
+    TIMING = 5
+
+
+class SinkFilter(enum.IntEnum):
+    ALL = 0
+    NONE = 1
+    COUNT = 2
+    EVERY = 3
+    DIGEST = 4
+
+
+class Stage(enum.IntEnum):
+    REDUCE = 0
+    RAW_PACK = 1
 
 
 class TelemetryFlags(enum.IntFlag):
@@ -679,6 +724,11 @@ class WalkFlags(enum.IntFlag):
     TRICK = 1 << 4
     SAVED = 1 << 5
     EARLIER_BOOT = 1 << 6
+
+
+class PictureFlags(enum.IntFlag):
+    DIGEST = 1 << 0
+    BLOCK = 1 << 1
 
 
 class ActivityFlags(enum.IntFlag):
@@ -866,6 +916,257 @@ class WalkRecordHeader:
         kw['kind'] = v[0]
         kw['len'] = v[1]
         kw['t_us'] = v[2]
+        kw.update(extra)
+        return cls(**kw)
+
+    def pack(self) -> bytes:
+        try:
+            return self._FMT.pack(*self._fixed_values())
+        except struct.error as e:
+            raise PayloadError(f'{type(self).__name__}: {e}') from None
+
+    @classmethod
+    def unpack(cls, data: bytes):
+        if len(data) != cls._FMT.size:
+            raise PayloadError(f'{cls.__name__}: length {len(data)} != {cls._FMT.size}')
+        return cls._from_fixed(cls._FMT.unpack(bytes(data)))
+
+
+@dataclass
+class WalkRecordLongHeader:
+    SIZE: ClassVar[int] = 8
+    _FMT: ClassVar[struct.Struct] = struct.Struct('<BBIBB')
+    kind: int = 0  # enum walk_record
+    len_lo: int = 0  # B; payload bytes after this header, low byte
+    t_us: int = 0  # us; as walk_record_header
+    len_hi: int = 0  # ... high byte
+    reserved: int = 0  # 0
+
+    def _fixed_values(self) -> list:
+        v: list = []
+        v.append(self.kind)
+        v.append(self.len_lo)
+        v.append(self.t_us)
+        v.append(self.len_hi)
+        v.append(self.reserved)
+        return v
+
+    @classmethod
+    def _from_fixed(cls, v: tuple, **extra):
+        kw: dict = {}
+        kw['kind'] = v[0]
+        kw['len_lo'] = v[1]
+        kw['t_us'] = v[2]
+        kw['len_hi'] = v[3]
+        kw['reserved'] = v[4]
+        kw.update(extra)
+        return cls(**kw)
+
+    def pack(self) -> bytes:
+        try:
+            return self._FMT.pack(*self._fixed_values())
+        except struct.error as e:
+            raise PayloadError(f'{type(self).__name__}: {e}') from None
+
+    @classmethod
+    def unpack(cls, data: bytes):
+        if len(data) != cls._FMT.size:
+            raise PayloadError(f'{cls.__name__}: length {len(data)} != {cls._FMT.size}')
+        return cls._from_fixed(cls._FMT.unpack(bytes(data)))
+
+
+@dataclass
+class RecFrame:
+    SIZE: ClassVar[int] = 12
+    _FMT: ClassVar[struct.Struct] = struct.Struct('<III')
+    seq: int = 0  # 1.., counting every frame the sensor sent
+    t_us_lo: int = 0  # us; the mind's clock when its last pixel had arrived, low half
+    t_us_hi: int = 0  # us; ... high half
+
+    def _fixed_values(self) -> list:
+        v: list = []
+        v.append(self.seq)
+        v.append(self.t_us_lo)
+        v.append(self.t_us_hi)
+        return v
+
+    @classmethod
+    def _from_fixed(cls, v: tuple, **extra):
+        kw: dict = {}
+        kw['seq'] = v[0]
+        kw['t_us_lo'] = v[1]
+        kw['t_us_hi'] = v[2]
+        kw.update(extra)
+        return cls(**kw)
+
+    def pack(self) -> bytes:
+        try:
+            return self._FMT.pack(*self._fixed_values())
+        except struct.error as e:
+            raise PayloadError(f'{type(self).__name__}: {e}') from None
+
+    @classmethod
+    def unpack(cls, data: bytes):
+        if len(data) != cls._FMT.size:
+            raise PayloadError(f'{cls.__name__}: length {len(data)} != {cls._FMT.size}')
+        return cls._from_fixed(cls._FMT.unpack(bytes(data)))
+
+
+@dataclass
+class RecTiming:
+    SIZE: ClassVar[int] = 14
+    _FMT: ClassVar[struct.Struct] = struct.Struct('<BBIII')
+    stage: int = 0  # enum stage
+    result: int = 0  # enum stage_result
+    seq: int = 0  # of its input (a frame's seq)
+    start_us: int = 0  # us; the mind's clock when it began (or would have), low half
+    took_us: int = 0  # us; 0: it did not run
+
+    def _fixed_values(self) -> list:
+        v: list = []
+        v.append(self.stage)
+        v.append(self.result)
+        v.append(self.seq)
+        v.append(self.start_us)
+        v.append(self.took_us)
+        return v
+
+    @classmethod
+    def _from_fixed(cls, v: tuple, **extra):
+        kw: dict = {}
+        kw['stage'] = v[0]
+        kw['result'] = v[1]
+        kw['seq'] = v[2]
+        kw['start_us'] = v[3]
+        kw['took_us'] = v[4]
+        kw.update(extra)
+        return cls(**kw)
+
+    def pack(self) -> bytes:
+        try:
+            return self._FMT.pack(*self._fixed_values())
+        except struct.error as e:
+            raise PayloadError(f'{type(self).__name__}: {e}') from None
+
+    @classmethod
+    def unpack(cls, data: bytes):
+        if len(data) != cls._FMT.size:
+            raise PayloadError(f'{cls.__name__}: length {len(data)} != {cls._FMT.size}')
+        return cls._from_fixed(cls._FMT.unpack(bytes(data)))
+
+
+@dataclass
+class RecShed:
+    SIZE: ClassVar[int] = 10
+    _FMT: ClassVar[struct.Struct] = struct.Struct('<BBII')
+    kind: int = 0  # enum walk_record; what was not recorded
+    why: int = 0  # enum shed_why
+    seq: int = 0  # the last one's (a frame's seq); 0: not known
+    count: int = 0  # of that kind since boot (pictures, not their parts)
+
+    def _fixed_values(self) -> list:
+        v: list = []
+        v.append(self.kind)
+        v.append(self.why)
+        v.append(self.seq)
+        v.append(self.count)
+        return v
+
+    @classmethod
+    def _from_fixed(cls, v: tuple, **extra):
+        kw: dict = {}
+        kw['kind'] = v[0]
+        kw['why'] = v[1]
+        kw['seq'] = v[2]
+        kw['count'] = v[3]
+        kw.update(extra)
+        return cls(**kw)
+
+    def pack(self) -> bytes:
+        try:
+            return self._FMT.pack(*self._fixed_values())
+        except struct.error as e:
+            raise PayloadError(f'{type(self).__name__}: {e}') from None
+
+    @classmethod
+    def unpack(cls, data: bytes):
+        if len(data) != cls._FMT.size:
+            raise PayloadError(f'{cls.__name__}: length {len(data)} != {cls._FMT.size}')
+        return cls._from_fixed(cls._FMT.unpack(bytes(data)))
+
+
+@dataclass
+class RecPicture:
+    SIZE: ClassVar[int] = 20
+    _FMT: ClassVar[struct.Struct] = struct.Struct('<IIIHHBBH')
+    seq: int = 0  # the frame it is of (FRAME)
+    offset: int = 0  # B
+    bytes: int = 0  # B; the whole picture's
+    width: int = 0  # px
+    height: int = 0  # px
+    format: int = 0  # enum camera_format
+    flags: int = 0  # flags picture_flags
+    was_len: int = 0  # B; DIGEST: the record's payload before (more than it held when the recording ends within it); 0 from the mind
+
+    def _fixed_values(self) -> list:
+        v: list = []
+        v.append(self.seq)
+        v.append(self.offset)
+        v.append(self.bytes)
+        v.append(self.width)
+        v.append(self.height)
+        v.append(self.format)
+        v.append(self.flags)
+        v.append(self.was_len)
+        return v
+
+    @classmethod
+    def _from_fixed(cls, v: tuple, **extra):
+        kw: dict = {}
+        kw['seq'] = v[0]
+        kw['offset'] = v[1]
+        kw['bytes'] = v[2]
+        kw['width'] = v[3]
+        kw['height'] = v[4]
+        kw['format'] = v[5]
+        kw['flags'] = v[6]
+        kw['was_len'] = v[7]
+        kw.update(extra)
+        return cls(**kw)
+
+    def pack(self) -> bytes:
+        try:
+            return self._FMT.pack(*self._fixed_values())
+        except struct.error as e:
+            raise PayloadError(f'{type(self).__name__}: {e}') from None
+
+    @classmethod
+    def unpack(cls, data: bytes):
+        if len(data) != cls._FMT.size:
+            raise PayloadError(f'{cls.__name__}: length {len(data)} != {cls._FMT.size}')
+        return cls._from_fixed(cls._FMT.unpack(bytes(data)))
+
+
+@dataclass
+class PictureDigest:
+    SIZE: ClassVar[int] = 36
+    _FMT: ClassVar[struct.Struct] = struct.Struct('<IBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB')
+    bytes: int = 0  # B; how many were there
+    sha256: list[int] = field(default_factory=lambda: [0] * 32)  # of them: they are in the picture store under it
+
+    def _fixed_values(self) -> list:
+        v: list = []
+        v.append(self.bytes)
+        if len(self.sha256) != 32:
+            raise PayloadError('sha256: expected 32 elements')
+        v.extend(self.sha256)
+        return v
+
+    @classmethod
+    def _from_fixed(cls, v: tuple, **extra):
+        kw: dict = {}
+        kw['bytes'] = v[0]
+        kw['sha256'] = list(v[1:33])
         kw.update(extra)
         return cls(**kw)
 
@@ -2010,6 +2311,9 @@ class HostLinkStats:
 
 
 RECORDS: dict[int, tuple[type, tuple[str, ...]]] = {
+    WalkRecord.FRAME: (RecFrame, ()),
+    WalkRecord.TIMING: (RecTiming, ()),
+    WalkRecord.SHED: (RecShed, ()),
     WalkRecord.PLAY_BEGIN: (RecPlayBegin, ('trick',)),
     WalkRecord.PLAY_END: (RecPlayEnd, ('trick', 'why',)),
     WalkRecord.PLAY_STOP: (RecPlayStop, ('trick', 'why',)),
@@ -2499,7 +2803,7 @@ class SetBalance:
     MAX_LEN: ClassVar[int] = 5
     _FMT: ClassVar[struct.Struct] = struct.Struct('<BBBBB')
     enable: int = 0  # range 0..1
-    kp_q8: int = 0  # 1 x 0.00390625; default 128 = 0.5
+    kp_q8: int = 0  # 1 x 0.00390625; default 253 = 0.99
     kd_ms: int = 0  # ms; default 30
     deadband_deg: int = 0  # deg; range 0..30; default 2
     max_corr_deg: int = 0  # deg; range 0..30; default 15
@@ -3104,16 +3408,16 @@ class Telemetry:
     rate_roll: int = 0  # deg/s x 0.0625
     rate_yaw: int = 0  # deg/s x 0.0625
     dist_mm: int = 0  # mm; 0 = no echo
-    batt_mv: int = 0  # mV; the pack sampled 10 times a second (the value changes every 0.10 s), scaled for the board's own supply (STATS batt_scale_pm), filtered: an IIR of alpha 1/16, time constant 1.55 s (body/src/core/battery.h)
+    batt_mv: int = 0  # mV; the pack sampled 10 times a second (the value changes every 0.10 s), scaled for the board's own supply (STATS batt_scale_pm), filtered ([board_battery] filter_shift: an IIR of alpha 1/16, time constant 1.55 s): what the board's own trips judge. The readings it is made from are BATTERY_RAW
     mode: int = 0  # enum mode
     owners: int = 0  # low nibble leg owner, high nibble head owner (enum owner)
     flags: int = 0  # flags telemetry_flags
     last_rx_seq: int = 0
     limited: int = 0  # flags limited_flags; the legs (and the head) whose pose a joint limit, the slew limit, the end of a servo's travel (EVENT JOINT_TRAVEL) or the leg's reach cut this tick
-    ref_pitch: int = 0  # deg x 0.0625; the balance reference: while a POSE stream plays always the POSE prediction (plus SET_BODY_POSE for feet), the balance on or not, so measured minus ref is the error against the mind's model; in STANCE the pose; in a posture with the balance on the posture's; else 0
-    ref_roll: int = 0  # deg x 0.0625
-    corr_pitch: int = 0  # deg x 0.0625; the balance correction the legs carry this tick (frozen while BALANCE_HELD; decays to 0 when the balance is off)
-    corr_roll: int = 0  # deg x 0.0625
+    ref_pitch: int = 0  # deg x 0.0625; the board's own set-point this tick: the attitude its balance steers to, worked out by the board whether the balance is on or not. While a POSE stream plays: the board's interpolation, at its own tick, between the attitudes of the two keys it is moving between (held when the queue runs dry), plus for feet the body pose it has slewed to; so not a POSE field sent back. In STANCE: its body pose on [[postures]] stance; in or moving into any other posture that posture's row; 0 in LIMP and under a reflex. Error = measured - ref, but where the balance is geometric (feet, STANCE, the hind legs) the controller acts on measured - corr - ref
+    ref_roll: int = 0  # deg x 0.0625; as ref_pitch
+    corr_pitch: int = 0  # deg x 0.0625; the balance controller's own output this tick, after its low-pass, slew limit and clamp: the correction put into the legs (what they then did is not in it). Frozen while BALANCE_HELD; decays to 0 when the balance is off
+    corr_roll: int = 0  # deg x 0.0625; as corr_pitch
     pose_queued: int = 0  # POSE keys waiting in the queue (0 outside a stream)
     support: int = 0  # flags support_flags; the feet (and the tail's tip) the balance corrects through this tick
     tick_load: int = 0  # us x 100; max tick time since the last telemetry
@@ -3686,6 +3990,52 @@ class PcaCounts:
 
 
 @dataclass
+class BatteryRaw:
+    """0x8C BATTERY_RAW (stream). The battery's readings as the ADC took them, one frame for each reading of the pack ([board_battery] sample_ticks: 10 a second). The board scales and filters them into TELEMETRY batt_mv; the same steps over these frames give it again (kilo.logs.boardbatt)."""
+    ID: ClassVar[int] = 0x8C
+    NAME: ClassVar[str] = 'BATTERY_RAW'
+    KIND: ClassVar[Kind] = Kind.STREAM
+    DIR: ClassVar[Dir] = Dir.BODY_TO_PI
+    HAS_EPOCH: ClassVar[bool] = False
+    IS_QUERY: ClassVar[bool] = False
+    REPLY_TO: ClassVar[int | None] = None
+    MIN_LEN: ClassVar[int] = 6
+    MAX_LEN: ClassVar[int] = 6
+    _FMT: ClassVar[struct.Struct] = struct.Struct('<HHH')
+    tick: int = 0  # tick; the tick that took the pack's reading and filtered it
+    pack_counts: int = 0  # the pack through its divider against the board's supply, 0..1023
+    supply_counts: int = 0  # the 1.1 V bandgap against the same supply, the latest reading before the pack's (2 ticks); it rises as the supply sags. 0: none read yet
+
+    def _fixed_values(self) -> list:
+        v: list = []
+        v.append(self.tick)
+        v.append(self.pack_counts)
+        v.append(self.supply_counts)
+        return v
+
+    @classmethod
+    def _from_fixed(cls, v: tuple, **extra):
+        kw: dict = {}
+        kw['tick'] = v[0]
+        kw['pack_counts'] = v[1]
+        kw['supply_counts'] = v[2]
+        kw.update(extra)
+        return cls(**kw)
+
+    def pack(self) -> bytes:
+        try:
+            return self._FMT.pack(*self._fixed_values())
+        except struct.error as e:
+            raise PayloadError(f'{type(self).__name__}: {e}') from None
+
+    @classmethod
+    def unpack(cls, data: bytes):
+        if len(data) != cls._FMT.size:
+            raise PayloadError(f'{cls.__name__}: length {len(data)} != {cls._FMT.size}')
+        return cls._from_fixed(cls._FMT.unpack(bytes(data)))
+
+
+@dataclass
 class Log:
     """0x8F LOG (stream). Debug builds only. ASCII text, 1..60 B, no terminator."""
     ID: ClassVar[int] = 0x8F
@@ -3765,6 +4115,7 @@ MESSAGES: dict[int, type] = {
     0x89: Pong,
     0x8A: Stats,
     0x8B: PcaCounts,
+    0x8C: BatteryRaw,
     0x8F: Log,
 }
 
@@ -3874,7 +4225,7 @@ PARAMS: dict[int, ParamInfo] = {
 PARAMS_BY_NAME: dict[str, ParamInfo] = {p.name: p for p in PARAMS.values()}
 
 
-# ---- Shared defaults and limits (spec [gait], [[joints]], [balance], [head], [battery], [model]) ----
+# ---- Shared defaults and limits (spec [gait], [[joints]], [balance], [head], [loops], [battery], [model]) ----
 GAIT_STANCE_H_256 = 205
 
 
@@ -3918,11 +4269,12 @@ POSTURE_ANGLES: dict[str, tuple[int, ...]] = {
 # side up +), degrees: the body's balance reference and the zero of the error it reports.
 POSTURE_ATTITUDE: dict[str, tuple[float, float]] = {'rest': (2.3, -7.8), 'sit': (-26.1, 0.5), 'stand': (2.3, 0.5), 'calib': (2.3, 0.5), 'stance': (2.3, 0.5)}
 # SET_BALANCE defaults (field name -> raw value); dead band and clamp above BALANCE_LIMIT_DEG are BAD_ARG.
-BALANCE_DEFAULTS: dict[str, int] = {'kp_q8': 128, 'kd_ms': 30, 'deadband_deg': 2, 'max_corr_deg': 15}
+BALANCE_DEFAULTS: dict[str, int] = {'kp_q8': 253, 'kd_ms': 30, 'deadband_deg': 2, 'max_corr_deg': 15}
 BALANCE_LIMIT_DEG = 30
 BALANCE_TRIPOD_SHARE_256 = 128  # the body's Kp on the hind feet and the tail: x / 256
 BALANCE_SLEW_DEG_PER_TICK = 1  # the correction moves at most this far a tick
 BALANCE_LOWPASS_SHIFT = 2  # ...through a low-pass of 1 / 2^this a tick
+BALANCE_HOLD_TICKS = 2  # feet as goals: held while a foot is up and this many ticks after
 # SET_HEAD: the mind's default slew (deg/s) and target limit (deg); the value that leaves a joint to its owner.
 HEAD_SPEED_DPS = 120
 HEAD_MAX_DEG = 180
@@ -3932,8 +4284,166 @@ FALL_DEG = 75
 FALL_TRIPOD_PITCH_DEG = 85
 # Still: every body rate (deg/s) under this: the fall reflex's, the state estimate's, the get-up's gates.
 FALL_STILL_DPS = 20
+# Samples in a row past the limit that trip it; still ones that end it; limp this long after REST (ticks).
+FALL_SAMPLES = 6
+FALL_STILL_TICKS = 10
+FALL_LIMP_TICKS = 100
+# The body pose (SET_BODY_POSE) on the board (spec [body_pose]).
+BODY_POSE_SLEW_A16_PER_TICK = 8
+BODY_POSE_MAX_DEG = 30
+BODY_POSE_TRIM_MM_PER_TICK = 1
+# What the board's reflexes share, in ticks (spec [reflex]).
+REFLEX_REST_MOVE_TICKS = 50
+REFLEX_BATT_LIMP_TICKS = 100
+REFLEX_WARM_HOLD_TICKS = 50
+REFLEX_IMU_STALE_TICKS = 10
+REFLEX_IMU_ERR_RUN = 3
+# The board's reading of the pack: from the ADC's counts (BATTERY_RAW) to batt_mv (spec [board_battery]).
+BOARD_BATTERY_MV_PER_64 = 646
+BOARD_BATTERY_SAMPLE_TICKS = 5
+BOARD_BATTERY_FILTER_SHIFT = 4
+BOARD_BATTERY_SUPPLY_FILTER_SHIFT = 2
+BOARD_BATTERY_SUPPLY_SETTLE = 8
+BOARD_BATTERY_SUPPLY_SLACK_Q4 = 16
+BOARD_BATTERY_TRIP_SAMPLES = 50
+BOARD_BATTERY_CLEAR_SAMPLES = 100
+BOARD_BATTERY_CRIT_SAMPLES = 10
+BOARD_BATTERY_NO_BATTERY_BELOW_MV = 3000
+BOARD_BATTERY_NO_BATTERY_ABOVE_MV = 5000
 # The alive layer: a standing idle move keeps every leg servo at or under this load (kg cm; chosen).
 ALIVE_STAND_LOAD_KGCM = 0.44
+# The mind's motion loops: what each number is and its unit, spec [loops.*].
+LOOP_HEADING_SPEED_RAD_S = 0.5
+LOOP_HEADING_SPEED_RAD_PER_CYCLE = 1.0
+LOOP_HEADING_DAMPING = 1.0
+LOOP_HEADING_TRIM_MAX = 0.6
+LOOP_HEADING_ERROR_MAX_DEG = 20.0
+LOOP_HEADING_ERROR_FILTER_CYCLES = 0.5
+LOOP_HEADING_ERROR_FILTER_MIN_S = 0.2
+LOOP_HEADING_OWN_MAX_DPS = 30.0
+LOOP_HEADING_WALK_MIN_MM_S = 5.0
+LOOP_HEADING_LOST_TICKS_MAX = 5
+LOOP_HEADING_SETTLE_S = 3.0
+LOOP_HEADING_SETTLED_MIN_S = 1.0
+LOOP_HEADING_TURN_STRIDE_FRAC = 0.8
+LOOP_HEADING_OFFSET_STEP = 0.02
+LOOP_HEADING_OFFSET_CLIP_DPS = 1.0
+LOOP_HEADING_OFFSET_TURN_DPS = 3.0
+LOOP_HEADING_OFFSET_AGREE_DPS = 2.0
+LOOP_HEADING_OFFSET_SEED_READINGS = 25
+LOOP_HEADING_OFFSET_RESEED_READINGS = 50
+LOOP_FEED_CLOCK_WINDOW_FRAMES = 100
+LOOP_FEED_CLOCK_BEHIND_TICKS = 1
+LOOP_FEED_CLOCK_RESET_FRAMES = 5
+LOOP_FEED_REPLAN_AHEAD_TICKS = 2
+LOOP_FEED_LATE_WAKES = 2
+LOOP_FEED_STREAM_RATE_MS = 1000
+LOOP_FEED_STANCE_MS = 600
+LOOP_FEED_ENTER_MS = 600
+LOOP_FEED_MIND_STALL_MS = 500
+LOOP_FEED_WALK_HANDOVER_MS = 1000
+LOOP_FEED_WALK_QUEUE_MS = 5000
+LOOP_FEED_PLAY_START_MS = 2000
+LOOP_FEED_PLAY_LATE_MS = 1000
+LOOP_FEED_PLAY_END_MS = 1000
+LOOP_FEED_MEASURE_END_MS = 1500
+LOOP_WATCH_OVER_READINGS = 2
+LOOP_WATCH_GET_UP_OVER_READINGS = 3
+LOOP_WATCH_COM_UNCERTAIN_MM = 3.0
+LOOP_WATCH_KNOT_DEG = 1.0
+LOOP_WATCH_ADAPT_BAND_DEG = 8.0
+LOOP_WATCH_ADAPT_START_PCT = 75
+LOOP_WATCH_ADAPT_START_READINGS = 5
+LOOP_WATCH_ADAPT_SETTLE_PCT = 30
+LOOP_WATCH_ADAPT_SETTLE_READINGS = 3
+LOOP_WATCH_ADAPT_MAX_MS = 1000
+LOOP_WATCH_ADAPT_MAX_HOLDS = 3
+LOOP_WALK_GATE_DEG = 5.0
+LOOP_WALK_HOLD_MAX_TICKS = 25
+LOOP_WALK_WEIGHT_TOL_MM = 1.0
+LOOP_WALK_CATCH_DEG = 7.0
+LOOP_WALK_CATCH_TICKS = 3
+LOOP_WALK_ERROR_OFFSET_S = 2.0
+LOOP_WALK_ERROR_WINDOW_TICKS = 200
+LOOP_WALK_ERROR_MIN_SAMPLES = 50
+LOOP_WALK_ERROR_LAG_MAX_TICKS = 10
+LOOP_WALK_ERROR_SWING_MIN_DEG = 1.0
+LOOP_WALK_WEIGHT_HORIZON_TICKS = 40
+LOOP_WALK_WEIGHT_SWEEPS = 6
+LOOP_WALK_WEIGHT_FAR_MM = 12.0
+LOOP_WALK_WEIGHT_SHIFT_MAX_MM = 18.0
+LOOP_WALK_WEIGHT_SHIFT_STEP_MM = 2.0
+LOOP_WALK_WEIGHT_ROLL_STEP_DEG = 0.3
+LOOP_WALK_WEIGHT_SMOOTH = 40.0
+LOOP_WALK_WEIGHT_SMOOTH2 = 200.0
+LOOP_WALK_START_TICKS = 3
+LOOP_WALK_STRIDE_MIN_MM = 8.0
+LOOP_WALK_CADENCE_MIN = 0.6
+LOOP_WALK_CADENCE_MAX = 1.6
+LOOP_WALK_SWING_MM_PER_TICK = 5.45
+LOOP_WALK_SWING_MIN_PCT = 80
+LOOP_WALK_FOUR_FEET_KEEP_FRAC = 0.75
+LOOP_WALK_LONG_SWING_BEND_MAX = 0.3
+LOOP_WALK_CRAWL_GAP_MIN_TICKS = 12
+LOOP_WALK_STANCE_SLEW = 0.02
+LOOP_WALK_CLOCK_SLEW = 0.01
+LOOP_WALK_HEIGHT_SLEW_MM = 0.5
+LOOP_WALK_CENTRE_SLEW_MM = 0.5
+LOOP_WALK_TROT_SWING_MIN_TICKS = 8
+LOOP_WALK_TROT_SWING_FROM_MM_S = 150.0
+LOOP_WALK_TROT_SWING_STEP_MM_S = 18.0
+LOOP_WALK_TROT_SWING_MAX_TICKS = 11
+LOOP_WALK_TROT_SWING_OVER_TICKS = 2
+LOOP_WALK_TROT_STANCE_PLUS_TICKS = 1.5
+LOOP_WALK_TROT_TOP_MM_S = 207.0
+LOOP_WALK_TROT_TOP_BACK_MM_S = 180.0
+LOOP_WALK_TROT_STEP_MM_PER_TICK = 5.4
+LOOP_WALK_TROT_JOINT_DEG_PER_TICK = 8.0
+LOOP_WALK_TROT_SIDE_MM_PER_TICK = 4.75
+LOOP_WALK_TROT_SIDE_LESS_MM = 0.5
+LOOP_WALK_TROT_LAND_PAST_MM = 6.0
+LOOP_WALK_HOME_MM = 1.5
+LOOP_WALK_HALT_RAMP_TICKS = 6
+LOOP_WALK_HALT_HOLD_TICKS = 10
+LOOP_WALK_HALT_HOME_MM = 5.0
+LOOP_WALK_LEVEL_TICKS = 5
+LOOP_WALK_LEVEL_MM_S = 100.0
+LOOP_RIGHTING_BOOT_MS = 10000
+LOOP_RIGHTING_LIE_MS = 2000
+LOOP_RIGHTING_CONFIDENCE_PCT = 80
+LOOP_RIGHTING_WINDUP = (1.0, 1.0, 0.0)
+LOOP_RIGHTING_WINDUP_DEG = 30.0
+LOOP_RIGHTING_WIND_TICKS = 11
+LOOP_RIGHTING_WIND_HOLD_TICKS = 14
+LOOP_RIGHTING_SETTLE_TICKS = 15
+LOOP_RIGHTING_STILL_MAX_TICKS = 25
+LOOP_RIGHTING_STILL_READINGS = 5
+LOOP_RIGHTING_CATCH_DEG = 85.0
+LOOP_RIGHTING_CATCH_MAX_TICKS = 40
+LOOP_RIGHTING_CATCH_TICKS = 18
+LOOP_RIGHTING_STOP_TICKS = 25
+LOOP_RIGHTING_WATCH_BAND_DEG = 20.0
+LOOP_RIGHTING_FOLLOW_DEG = 12.0
+LOOP_RIGHTING_REACH_TIE_DEG = 1.0
+LOOP_RIGHTING_WIND_PAN_DEG = 30
+LOOP_RIGHTING_WIND_TILT_DEG = -74
+LOOP_RIGHTING_WIND_NEAR_HIND_KNEE_DEG = -59
+LOOP_RIGHTING_WIND_FAR_HIND_KNEE_DEG = -31
+LOOP_RIGHTING_THROW_PAN_DEG = 62
+LOOP_RIGHTING_THROW_TILT_DEG = 0
+LOOP_RIGHTING_THROW_NEAR_FRONT_DEG = (-99, 9)
+LOOP_RIGHTING_THROW_NEAR_HIND_DEG = (115, -9)
+LOOP_RIGHTING_THROW_FAR_FRONT_DEG = (-3, 81)
+LOOP_RIGHTING_THROW_FAR_HIND_DEG = (0, -71)
+LOOP_RIGHTING_CATCH_TILT_DEG = 17
+LOOP_INTENT_SETTLE_MS = 3000
+LOOP_INTENT_WAKE_MS = 1500
+LOOP_INTENT_POSTURE_MS = 1000
+LOOP_INTENT_CHECK_MIN_MS = 800
+LOOP_INTENT_CHECK_MAX_MS = 4000
+LOOP_INTENT_PLAYER_MS = 2000
+LOOP_INTENT_FAILS_MAX = 3
+LOOP_INTENT_STEPS_MAX = 6
 # Each move's design number by its name (spec [designs]).
 MOVE_DESIGNS: dict[str, int] = {'angry': 1, 'boxing': 1, 'cheers': 1, 'check_around': 1, 'come_here': 1, 'dig': 1, 'high_five': 1, 'good_boy': 1, 'handstand': 1, 'hug': 1, 'hi': 1, 'handshake': 1, 'hands_up': 1, 'kick': 1, 'nod': 1, 'play_dead': 1, 'push_up': 1, 'scratch': 1, 'sniff': 1, 'table': 1, 'wave_head': 1, 'butt_up': 1, 'rear_up': 4, 'wash_face': 1, 'pee': 1, 'stretch': 1, 'pop': 1}
 # Battery, the mind's side (the body's trips are the BATT_* params): a move named starts if the pack
@@ -4031,8 +4541,26 @@ MODEL_LYING_ON_BACK_PITCH_DEG = -179.4
 MODEL_LYING_ON_BACK_ROLL_DEG = 176.8
 MODEL_MOVES_REAR_SHANK_MM = 5.0
 MODEL_INERTIA_FRAME_BOX_MM = (130, 60, 45)
+MODEL_CONTACT_FOOT_MU = 0.5
+MODEL_CONTACT_STIFFNESS_G_S2 = 3000000.0
+MODEL_CONTACT_DAMPING_G_S = 15000.0
 MODEL_SENSOR_ULTRASONIC_HEIGHT_MM = 80
 MODEL_SENSOR_ULTRASONIC_FLOOR_TILT_DEG = 12
+MODEL_CAMERA_MOTION_COLS = 8
+MODEL_CAMERA_MOTION_ROWS = 6
+MODEL_CAMERA_MOTION_SEARCH_PCT = 15
+MODEL_CAMERA_MOTION_SEARCH_DEG = 6
+MODEL_CAMERA_MOTION_SEARCH_TURNS = 3
+MODEL_CAMERA_MOTION_CONTRAST_MIN = 2
+MODEL_CAMERA_MOTION_TEXTURE_MIN = 2
+MODEL_CAMERA_MOTION_MATCH_PCT = 60
+MODEL_CAMERA_MOTION_AGREE_WIDTH_PCT = 0.625
+MODEL_CAMERA_MOTION_BLOCKS = (5, 16)
+MODEL_CAMERA_MOTION_FIT_PCT = (25, 55)
+MODEL_CAMERA_MOTION_MARGIN_PCT = (8, 25)
+MODEL_CAMERA_MOTION_AGREE_PCT = (50, 85)
+MODEL_CAMERA_MOTION_LEAD_PCT = (40, 90)
+MODEL_CAMERA_MOTION_BUDGET_US = 15000
 MODEL_TRAVEL_WALK_GROUND_FRAC = 0.76
 MODEL_TRAVEL_TROT_GROUND_FRAC = 1.0
 MODEL_TRAVEL_CRAWL_GROUND_FRAC = 1.0
@@ -4134,6 +4662,9 @@ MODEL_ABOUT: dict[str, tuple[str, str, str]] = {
     'head.com_x_mm': ('...its centre ahead of the neck', 'mm', 'estimate'),
     'head.com_z_mm': ('...and above it', 'mm', 'estimate'),
     'inertia.frame_box_mm': ("the frame's mass spread as a box this size", 'mm', 'estimate'),
+    'contact.foot_mu': ("friction of the feet and the tail's tip on the floor he stands on", '', 'NOT MEASURED: chosen; the tricks are checked from 0.3 to 1.0'),
+    'contact.stiffness_g_s2': ('a contact with the floor as a spring', 'g/s^2', 'NOT MEASURED: chosen stiff enough that he sinks under a millimetre'),
+    'contact.damping_g_s': ('...and its damping', 'g/s', 'NOT MEASURED: chosen, about half of critical'),
     'sensor.ultrasonic_height_mm': ('the distance sensor above the floor, standing', 'mm', 'estimate (taken a little low)'),
     'sensor.ultrasonic_floor_tilt_deg': ('looking down more than this, the sensor sees the floor', 'deg', 'estimate'),
     'travel.walk_ground_frac': ("the walk: the share of the feet's push the body really goes (1 = no slip)", '', 'kilo log wall on three walks at 58 mm/s (0.81, 0.78, 0.69; sd 0.06; kilo.logs.walks over data/)'),
@@ -4152,6 +4683,21 @@ MODEL_ABOUT: dict[str, tuple[str, str, str]] = {
     'travel.trot_turn_yaw_dps': ('the trot: the same', 'deg/s', '10 turns in place in 6 boots: +1.0 to +9.2 by boot, sd 3.8; the mean over boots (kilo.logs.walks over data/)'),
     'travel.crawl_turn_yaw_dps': ('the crawl: the same', 'deg/s', 'not measured'),
     'travel.trot_rock_extra_ms': ("the trot's rock: each diagonal rocks him as if it lasted this much longer than the plan's two-foot ticks", 'ms', "fitted with the model's centre of mass to the tips of 355 diagonals of 8-tick trots in eleven groups (mind/tests/fixtures/trot_rock.json): 0.86 deg rms; best 78, 67 to 90 between boots; the longer swings not fitted"),
+    'camera_motion.cols': ('the grid of blocks the picture is matched in: across', '', 'chosen: a block is 10 px of an 80 x 60 picture, 20 of a 160 x 120 one'),
+    'camera_motion.rows': ('...and down', '', 'chosen, as cols'),
+    'camera_motion.search_pct': ("the largest shift between two frames it looks for, each way, as a share of the picture's width", '%', 'chosen; how fast his picture moves is not measured'),
+    'camera_motion.search_deg': ('the largest turn about the optical axis it looks for, each way', 'deg', 'chosen; how fast his picture turns is not measured'),
+    'camera_motion.search_turns': ('...in this many steps', '', "chosen: a step moves the picture's corner less than a pixel of the 40 x 30 picture it searches"),
+    'camera_motion.contrast_min': ('a block takes part in the search from this spread of its brightness (rms)', 'grey levels', "chosen on made pictures; the camera's noise is not measured"),
+    'camera_motion.texture_min': ('a block is measured from this mean squared gradient in its weakest direction', '(grey levels a pixel)^2', "chosen on made pictures; the camera's noise is not measured"),
+    'camera_motion.match_pct': ("a block's two places are the same thing from this likeness (squared correlation)", '%', 'chosen on made pictures'),
+    'camera_motion.agree_width_pct': ("a block agrees with the picture's motion within this share of the picture's width (1 px of 160)", '%', 'chosen on made pictures'),
+    'camera_motion.blocks': ('score of how many blocks have texture, and of how many agree', '', 'chosen on made pictures'),
+    'camera_motion.fit_pct': ('score of how alike the pictures are at the best shift', '%', 'chosen on made pictures'),
+    'camera_motion.margin_pct': ('score of how much better the best shift is than any other', '%', 'chosen on made pictures'),
+    'camera_motion.agree_pct': ('score of the share of the measured blocks that agree', '%', 'chosen on made pictures'),
+    'camera_motion.lead_pct': ('score of how many more blocks agree than share another motion', '%', 'chosen on made pictures'),
+    'camera_motion.budget_us': ("the time one pair of pictures may take on one of the Pi's cores", 'us', 'chosen: under a quarter of a frame at 15 a second; not measured on the Pi'),
 }
 
 
@@ -4228,6 +4774,8 @@ def payload_len_status(msg_type: int, payload: bytes) -> int:
         return LEN_OK if n == 25 else LEN_BAD
     if msg_type == 0x8B:
         return LEN_OK if n == 32 else LEN_BAD
+    if msg_type == 0x8C:
+        return LEN_OK if n == 6 else LEN_BAD
     if msg_type == 0x8F:
         return LEN_OK if 1 <= n <= 60 else LEN_BAD
     return LEN_UNKNOWN_TYPE
@@ -4297,7 +4845,7 @@ HOST_FLASH_BAUD = 115200
 HOST_UPDATE_MAX_IMAGE = 4194304
 HOST_UPDATE_CHUNK_MAX = 200
 HOST_UPDATE_MARKER = 'KILO-MIND-KERNEL-1'
-HOST_WALK_FORMAT = 8
+HOST_WALK_FORMAT = 9
 HOST_WALK_TEXT_MAX = 120
 HOST_SAVE_WAIT_MS = 2000
 HOST_WALK_CHUNK_MAX = 200
@@ -4307,9 +4855,19 @@ HOST_WALK_PREROLL_MS = 2000
 HOST_WALK_POSTROLL_MS = 2000
 HOST_RECORD_BLOCK_BYTES = 16384
 HOST_RECORD_BLOCK_MAGIC = 826427979
-HOST_RECORD_WRITE_CHUNK = 4096
+HOST_RECORD_WRITE_CHUNK = 16384
 HOST_RECORD_SLOW_WRITE_MS = 100
+HOST_RECORD_CARD_RESERVE_MB = 64
+HOST_RECORD_CARD_MAX_MB = 16384
 HOST_RECORD_CARD_CAP_MB = 64
+HOST_RECORD_LONG_KIND = 64
+HOST_RECORD_PICTURE_PART = 8000
+HOST_RECORD_SHED_RAW_KB = 4096
+HOST_RECORD_SHED_REDUCED_KB = 8192
+HOST_RECORD_SHED_RAW_PCT = 75
+HOST_RECORD_SHED_REDUCED_PCT = 90
+HOST_CAMERA_RAW_EVERY_S = 5
+HOST_PICTURE_BIN = 8
 HOST_TRICK_PACE_PCT = 50
 
 

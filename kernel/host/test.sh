@@ -1,8 +1,9 @@
 #!/usr/bin/env bash
 # Every check of the mind core on the Linux host, each a section with a folder of its own
 # (build/integration/NAME), many at once:
-#   built         the program, the unit tests, the benches and the freestanding core (no libc or libstdc++ beyond
-#                 memcpy/memset/memcmp, libm's float functions), whatever changed since the last run;
+#   built         the program, the core library for Python, the unit tests, the benches and the freestanding core (no
+#                 libc or libstdc++ beyond memcpy/memset/memcmp, libm's float functions), whatever changed since
+#                 the last run;
 #   test_*        the C++ unit tests (sanitizers); test_record's recordings are then read by the laptop's reader;
 #   generated     the vendored protocol, the generated tables and the golden vectors are current;
 #   the rest      kilo-mind-host, the mind as a program, against the virtual body (the real body core), a silent
@@ -177,7 +178,9 @@ EOF
 # ---- built before the sections -----------------------------------------------------------------------------
 
 prepare() {
-    make -s -C "$HERE" -j"$JOBS" all tests benches freestanding
+    make -s -C "$HERE" -j"$JOBS" all core tests benches freestanding
+    KILO_CORE_BUILT="$("$PYTHON" -c "from kilo import core; print(core.HOST)")"  # (no Python here builds it again)
+    export KILO_CORE_BUILT
     "$PYTHON" -c "from kilo.vbody.core import build_harness; build_harness()"  # once, not once a section
     # The key: kilo key init makes it, kilo key show gives the line kilo-mind-host --authorized-keys reads, as
     # the kernel build does.
@@ -315,6 +318,30 @@ section_laptop_camera() {
     "$PYTHON" "$HERE/tests/check_pictures.py" "$CAMDIR" || { echo "FAILED: the pictures are not the test pattern"; exit 1; }
     rm -rf "$CAMDIR"
     stop_mind
+}
+
+section_sight() {  # the camera's stages and records while he walks (check_sight.py says what must hold)
+    script <<'END'
+wait 1
+ir 0x02      # B6: stand
+wait 2
+ir 0x68      # A4: trot forward
+wait 5
+ir 0xE2      # C7: freeze (the quick stop)
+wait 2
+end
+END
+    twice 12 --remote --seed 3 --camera
+    expect run/mind.log "walk ended: stopped" "he walked and stopped"
+    no_errors run/mind.log
+    local r
+    for r in blind short; do  # the same without the camera, and with too little RAM for the pictures
+        mkdir -p $r
+        cp script.txt $r/
+    done
+    (cd blind && one_run 12 --remote --seed 3 && [ "$status" -eq 0 ]) || fail "the run without the camera"
+    (cd short && one_run 12 --remote --seed 3 --camera --record-mb 2 && [ "$status" -eq 0 ]) || fail "the run short of RAM"
+    "$PYTHON" "$HERE/tests/check_sight.py" run/recording.blocks blind/recording.blocks short/recording.blocks
 }
 
 section_laptop_sound() {
@@ -1082,7 +1109,7 @@ END
 # offset. A second walk (trot) runs while the first is downloaded: it must lose nothing.
 section_walk_recordings() {
     WALKS=walks
-    serve_mind --remote --balance 0.99 --seed 3
+    serve_mind --remote --balance --seed 3
     play "ir 0x02          # B6: stand (from rest: the planned stand, run 1)
 wait 5
 att 4 -3                   # the IMU reports nose down 4, left side up 3 (degrees) from now on
@@ -1369,7 +1396,7 @@ section_bench() { make -s -C "$HERE" bench; }
 
 # Longest first, so that none is left alone at the end.
 SECTIONS=(self_measurement flight_recorder walk_recordings laptop_params laptop_calibration laptop_drive
-          laptop_camera laptop_sound laptop_refused laptop_status laptop_reboot update_kernel update_all
+          laptop_camera laptop_sound laptop_refused laptop_status laptop_reboot sight update_kernel update_all
           card_route card_fresh flash flash_no_bootloader realtime righting remote_keys trot_long_swing
           behaviour_idle behaviour_reacts intents rear_up body_defaulted walk_demo find_by_name generated)
 

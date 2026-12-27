@@ -193,7 +193,7 @@ struct Rig : MindRig {
 
 MindConfig cfg() {
   MindConfig c = MindRig::remote_cfg();
-  c.balance_kp = 0.5;  // a balance goal held from the start: the routine turns it off and back
+  c.balance = true;  // a balance goal held from the start: the routine turns it off and back
   return c;
 }
 

@@ -28,20 +28,20 @@
 #include "../proto/kilo_protocol.h"
 #include "attitude.h"
 
-// SET_BALANCE defaults (est.; spec [balance]): Kp 0.5, Kd 0.03 s,
-// DB 2 deg, 15 deg.
+// The controller's numbers (spec [balance]). The first four are its state at
+// boot, which SET_BALANCE replaces.
 #define BAL_KP_Q8 KILO_BALANCE_KP_Q8
 #define BAL_KD_MS KILO_BALANCE_KD_MS
 #define BAL_DB_DEG KILO_BALANCE_DEADBAND_DEG
 #define BAL_MAX_DEG KILO_BALANCE_MAX_CORR_DEG
 #define BAL_MAX_DEG_LIMIT KILO_BALANCE_LIMIT_DEG  // SET_BALANCE max_corr_deg / deadband_deg above this: BAD_ARG
-#define BAL_SLEW_A16 16       // 1 deg per tick
-// The tripod's Kp as a share of SET_BALANCE's (est.; spec [balance]).
+#define BAL_SLEW_A16 (KILO_BALANCE_SLEW_DEG_PER_TICK * 16)
+// The tripod's Kp as a share of SET_BALANCE's.
 #define BAL_TRIPOD_SHARE_256 KILO_BALANCE_TRIPOD_SHARE_256
 // The geometric balance under a FEET stream holds its corrections while a
 // foot is off the ground (a support bit clear) and for this many ticks
 // after (body.cpp).
-#define BAL_HOLD_TICKS 2
+#define BAL_HOLD_TICKS KILO_BALANCE_HOLD_TICKS
 
 // Sign of the deviation fed to the legacy gains (balance_map), relative to
 // Kilo's attitude. Kilo reads nose DOWN = +pitch and RIGHT side up = +roll

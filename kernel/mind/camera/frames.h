@@ -8,8 +8,8 @@
 // one stays held until its reader releases it, however many frames pass meanwhile.
 //
 // This is only the bookkeeping: no hardware, no pixels, no locking. frame_start() and frame_end() are called
-// from the receiver's interrupt (kernel/src/camera.cpp), hold() and release() from the main loop with that
-// interrupt off. kernel/host/tests/test_camera.cpp runs it against a receiver made of code.
+// from the receiver's interrupt (kernel/src/camera.cpp), hold() and release() from whoever reads, on its own
+// core, one at a time (that file's lock). kernel/host/tests/test_camera.cpp runs it against a receiver made of code.
 #ifndef KILO_MIND_CAMERA_FRAMES_H
 #define KILO_MIND_CAMERA_FRAMES_H
 #include <stdint.h>
@@ -19,7 +19,7 @@ namespace camera {
 
 class FrameKeeper {
  public:
-  static constexpr int kHolds = 2;  // the laptop's fetch, and one for a reader on the Pi
+  static constexpr int kHolds = 2;  // the laptop's fetch, and the stages of sight (camera/vision.h)
   static constexpr int kBuffers = 3 + kHolds;
   static constexpr int kNone = -1;
 

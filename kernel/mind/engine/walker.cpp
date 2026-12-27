@@ -58,7 +58,7 @@ int64_t BodyClock::add(uint16_t raw_tick, uint64_t rx_us) {
   } else if (off > max_ || n_ == 1) {
     max_ = off;
   }
-  if (off < max_ - (int64_t)kTickUs) {
+  if (off < max_ - kClockBehindUs) {
     if (++below_ >= kClockResetFrames) {  // the body's tick fell back: start again from these
       int64_t recent[kClockResetFrames];
       for (int i = 0; i < kClockResetFrames; i++)
@@ -190,7 +190,7 @@ const char* Walker::start(const WalkGoal& goal) {
     mark(WalkMark::Change);
     return nullptr;
   }
-  if (phase_ == WalkPhase::Streaming) {  // a planned stop under way: after it (or after kStartWaitUs)
+  if (phase_ == WalkPhase::Streaming) {  // a planned stop under way: after it (or after kQueueWaitUs)
     queued_ = true;
     queued_goal_ = goal;
     queued_at_ = now;
@@ -288,7 +288,7 @@ void Walker::setup_step(uint64_t now) {
       if (link_.request(KILO_MSG_SET_STREAM, (const uint8_t*)&s, sizeof s)) {
         stream_req_sent_ = true;
         stream_req_seq_ = link_.req().seq;
-      } else if (now - phase_at_ > 1000000u) {  // the request slot stayed busy, or no link
+      } else if (now - phase_at_ > kSetStreamWaitUs) {  // the request slot stayed busy, or no link
         end("SET_STREAM could not be sent", false);
         teardown(false);
       }
@@ -505,7 +505,7 @@ void Walker::ingest() {
       // the heading: this reading's yaw rate less the gyro's offset, over the ticks since the last
       int64_t dk = has_yaw_tick_ ? tick - yaw_tick_ : 1;
       if (dk > 0) {
-        if (dk > 5) dk = 5;  // readings lost: no more than 0.1 s from one
+        if (dk > kLostTicksMax) dk = kLostTicksMax;  // readings lost
         hold_.add(from_a16((real)m.rate_yaw) - bias_.bias(), (real)dk * kTickS);
       }
       has_yaw_tick_ = true;
@@ -625,12 +625,12 @@ void Walker::poll() {
       setup_step(now);
       break;
     case WalkPhase::Streaming:
-      if (queued_ && now - queued_at_ > kStartWaitUs) end("aborted (a new walk waited for its stop)", false);
+      if (queued_ && now - queued_at_ > kQueueWaitUs) end("aborted (a new walk waited for its stop)", false);
       if (now >= next_wake_) {
         bool on = wake(now);
         next_wake_ += kTickUs;
         uint64_t after = clock_.now_us();
-        if (next_wake_ + 2 * kTickUs < after) next_wake_ = after;  // far behind: no burst of wakes
+        if (next_wake_ + kLateWakeUs < after) next_wake_ = after;  // far behind: no burst of wakes
         if (!on) teardown(true);
       }
       break;

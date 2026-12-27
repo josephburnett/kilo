@@ -11,7 +11,7 @@
 #include "seams.h"
 #include "bootcard.h"
 #include "camera.h"
-#include "cardcore.h"
+#include "cores.h"
 #include "net.h"
 #include "plannerbench.h"
 #include "power.h"
@@ -150,6 +150,7 @@ private:
 	CPlannerBench		*m_pBench;	// 0 once done, or built without it
 	CKiloPower		*m_pPower;	// light sleep's hardware (mind/power/sleep.h)
 	CKiloCamera		*m_pCamera;	// the ribbon camera (camera.h), there or not
+	kilo::camera::Vision	*m_pVision;	// what looks at its frames, on core 2 (mind/camera/vision.h)
 #if KILO_SOUND
 	CKiloSound		*m_pSound;	// Kilo's sounds on the 3.5 mm jack (sound.h)
 #endif
@@ -169,10 +170,10 @@ private:
 	// KernelStore.
 	kilo::KernelUpdater	*m_pUpdater;	// its 4 MB image buffer on the heap
 
-	// The card saver's own core (cardcore.h): core 1 runs the save's SD card
+	// The other cores (cores.h): core 2 looks at the camera's frames; core 1 runs the save's SD card
 	// calls handed over through m_pCardHand, so the loop never waits for them.
 	kilo::record::CardHand	*m_pCardHand;
-	CCardCore		*m_pCardCore;	// 0 if core 1 did not start: then nothing is saved (the log says so)
+	CKiloCores		*m_pCores;
 	boolean			m_bGoAhead;	// the boot flash check is over: the net task may scan USB
 	boolean			m_bWasFlashing;
 	boolean			m_bPoweroffLogged;

@@ -355,7 +355,8 @@ def fetch_one(hl: HostLink, w: Any, st: Any, rs: Any | None, now: float, out: Pa
         return kw
     stamp = time.strftime("%Y%m%d-%H%M%S", time.localtime(when if when is not None else now))
     stem = out / f"run-{stamp}-{d['kind']}-{d['run']}"
-    path = flight.write_file(stem.with_suffix(".krec"), meta, data)
+    path = stem.with_suffix(".krec")
+    data = R.write_blocks(path, meta, data)
     s = flight.parse_blocks(data, meta)
     s.meta["path"] = str(path)
     extra = ""
@@ -458,12 +459,12 @@ def cmd_fetch(args: argparse.Namespace, hl: HostLink) -> int:
         lost = sorted(set(listed.get(b, {})) - set(w.runs))
         if lost and data:
             print(f"  boot {b}: the mind lists run{'s' if len(lost) > 1 else ''} {', '.join(map(str, lost))} "
-                  "but its blocks are not in the recording (the card keeps the newest "
-                  f"{P.HOST_RECORD_CARD_CAP_MB} MB, or the run is still under way)", flush=True)
+                  "but its blocks are not in the recording (the card keeps the newest, up to its room, or the run is "
+                  "still under way)", flush=True)
     if have:
         print(f"already in {out}, left as they are: {R.ranges(have)}")
     if gone:
-        print(f"not on the card (the card keeps the newest {P.HOST_RECORD_CARD_CAP_MB} MB; deleted; or saving was "
+        print(f"not on the card (the card keeps the newest, up to its room; deleted; or saving was "
               f"off then): {R.ranges(gone)}")
     for b in clash:
         status = EXIT_ERR
@@ -592,6 +593,8 @@ def print_rec_status(rs: Any) -> None:
 
 
 def _record_fetch(args: argparse.Namespace, hl: HostLink, rs: Any) -> int:
+    from kilo import recordings as R
+
     now_ms = rs.clock_ms
     try:
         if args.last:
@@ -626,8 +629,9 @@ def _record_fetch(args: argparse.Namespace, hl: HostLink, rs: Any) -> int:
         meta.pop("mind_t0_ms", None)
     out = Path(args.out).expanduser()
     stamp = time.strftime("%Y%m%d-%H%M%S", time.localtime(now))
-    path = flight.write_file(out / (f"rec-{stamp}" + (f"-b{args.boot}" if args.boot else "") + ".krec"), meta, data)
+    path = out / (f"rec-{stamp}" + (f"-b{args.boot}" if args.boot else "") + ".krec")
     print(f"{len(data)} bytes in {took:.1f} s -> {path}", flush=True)
+    data = R.write_blocks(path, meta, data)
     from kilo.logs import decode
 
     s = flight.parse_blocks(data, meta)

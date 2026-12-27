@@ -71,11 +71,8 @@ enum class Phase : uint8_t { Idle, SetStream, Stance, Streaming, Finish, Ending 
 
 class Measure {
  public:
-  static constexpr uint64_t kStanceWaitUs = 600000;
-  static constexpr uint64_t kSetStreamWaitUs = 1000000;
-  static constexpr uint64_t kEndWaitUs = 1500000;
-  static constexpr uint64_t kEnterTimeoutUs = 600000;  // mode STREAM this soon after the first POSE
-  static constexpr uint64_t kMindStallUs = 500000;
+  // (the stream's waits are the pose feed's: engine/walker.h, spec [loops.feed])
+  static constexpr uint64_t kEndWaitUs = KILO_LOOP_FEED_MEASURE_END_MS * 1000u;
   static constexpr real kLevelMaxDeg = 10;    // start: |pitch| and |roll| at most this
   static constexpr real kStillPtpDeg = 3;     // ...and moved at most this over the last second
   static constexpr real kAbortTiltDeg = 25;   // stop: a tilt past this (the body's fall reflex: 75)

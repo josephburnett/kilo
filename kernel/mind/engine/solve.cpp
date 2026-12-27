@@ -70,10 +70,10 @@ void Solver::Kin::step(const Ctx& c, bool wait) {
       if (!wait) x[leg] -= s[side] / stance;
       continue;
     }
-    if (caught[leg]) {  // a caught foot comes down where it is, in three ticks
+    if (caught[leg]) {  // a caught foot comes down where it is, in kCatchTicks
       if (!wait) caught_t[leg]++;
-      lift[leg] = caught_lift[leg] * ((real)1.0 - smooth01((real)caught_t[leg] / (real)3.0));
-      if (caught_t[leg] >= 3) {
+      lift[leg] = caught_lift[leg] * ((real)1.0 - smooth01((real)caught_t[leg] / (real)kCatchTicks));
+      if (caught_t[leg] >= kCatchTicks) {
         j[leg] = 0;
         caught[leg] = false;
         lift[leg] = 0;
@@ -185,7 +185,7 @@ void Solver::aim_strides(const Timing& tm) {
   if (homing()) {
     s_tgt_[0] = s_tgt_[1] = 0;
   } else {
-    real cap = gait_->pendulum ? (real)4.75 * (real)trot_swing_for(tm.speed_mm_s) - (real)0.5
+    real cap = gait_->pendulum ? kTrotSideMmPerTick * (real)trot_swing_for(tm.speed_mm_s) - kTrotSideLessMm
                                : side_cap(*gait_, tm.swing_ticks);
     side_strides(direction_, tm.stride_mm, s_tgt_, steer_ + trim_, cap);
   }
@@ -276,14 +276,14 @@ bool Solver::home() const {
 }
 
 // Where this side's pair lands at the target stride: the trot pendulum's balanced point, no
-// further out than half the stride + 6 mm, forward never behind the shoulder, backward never ahead.
+// further out than half the stride + kLandPastMm, forward never behind the shoulder, backward never ahead.
 real Solver::land_for(int side) const {
   real s = s_tgt_[side];
   if (homing() || m_fabs(s) < (real)1e-6) return s / (real)2.0;
   int w = trot_swing_for(timing().speed_mm_s);
   real v = s / (((real)w + kTrotStancePlus) * kTickS);
   real x = pendulum_land_x(trot_pendulum(*model_, *gait_), w, v);
-  return s > 0 ? m_min(s / (real)2.0 + (real)6.0, m_max((real)0.0, x)) : m_max(s / (real)2.0 - (real)6.0, m_min((real)0.0, x));
+  return s > 0 ? m_min(s / (real)2.0 + kLandPastMm, m_max((real)0.0, x)) : m_max(s / (real)2.0 - kLandPastMm, m_min((real)0.0, x));
 }
 
 // A w-tick swing from where the foot is to `to` turns no joint more than kTrotJointDegPerTick a tick.
@@ -333,10 +333,10 @@ int Solver::trot_swing(uint8_t legs) {
     if (need > w) w = need;
   }
   if (lw_ - 1 > w) w = lw_ - 1;
-  if (w > kTrotWMax + 2) w = kTrotWMax + 2;
+  if (w > kTrotWMax + kTrotWOver) w = kTrotWMax + kTrotWOver;
   if (w < kTrotWMin) w = kTrotWMin;
   if (going_home || pending_ != nullptr) {
-    for (; w < kTrotWMax + 2; w++) {
+    for (; w < kTrotWMax + kTrotWOver; w++) {
       bool ok = true;
       for (int leg = 0; leg < kLegs && ok; leg++)
         if (legs & (1u << leg)) ok = swing_ok(leg, to[leg], w);
@@ -436,7 +436,7 @@ void Solver::solve_lean(const Ctx& now, bool advanced) {
       int e2 = 0;
       for (int e = 0; e < n && e2 < 3; e++) {
         real g0 = m1[e] - m0[e], g1 = m2[e] - m0[e];
-        if (m0[e] > gait_->margin_mm + 12) continue;  // far inside: not a constraint here
+        if (m0[e] > gait_->margin_mm + kFarInsideMm) continue;  // far inside: not a constraint here
         rows[t][e2] = {{g0, g1}, gait_->margin_mm - m0[e] + g0 * pdx + g1 * pr};
         e2++;
       }
@@ -515,8 +515,8 @@ const TickPlan& Solver::next() {
     finish_t_ = 0;
     finish_dx_ = dx_;
     finish_roll_ = roll_;
-    real need = kPi / 2 * m_fabs(dx_) / (real)100.0 / kTickS;  // the shift back at most 100 mm/s
-    finish_n_ = m_max((real)(settle_ + 5), need) > (real)(settle_ + 5) ? ceil_i(need) : settle_ + 5;
+    real need = kPi / 2 * m_fabs(dx_) / kLevelMmS / kTickS;  // the shift back at most kLevelMmS
+    finish_n_ = m_max((real)(settle_ + kLevelTicks), need) > (real)(settle_ + kLevelTicks) ? ceil_i(need) : settle_ + kLevelTicks;
   }
   if (finishing_ && finish_t_ >= finish_n_ + settle_) done_ = true;
 

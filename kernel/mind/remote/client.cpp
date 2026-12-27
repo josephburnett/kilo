@@ -16,10 +16,9 @@ int posture_code(const char* name) {
   return -1;
 }
 
-bool client_set_balance(SerialLink& link, const planner::BodyModel& m, bool enable, double kp) {
-  double q = kp < 0 ? (double)m.balance.kp_q8 : d_round(kp * 256.0);
-  if (!(q >= 0 && q <= 255) || link.state().proto_ok == 0) return false;
-  kilo_set_balance_t b = m.balance.goal(enable, (int)q);
+bool client_set_balance(SerialLink& link, const planner::BodyModel& m, bool enable) {
+  if (link.state().proto_ok == 0) return false;
+  kilo_set_balance_t b = m.balance.goal(enable);
   return link.set_goal(KILO_MSG_SET_BALANCE, (const uint8_t*)&b, sizeof b);
 }
 

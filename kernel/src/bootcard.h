@@ -16,7 +16,7 @@
 // so the core that makes it stops for the duration: the main loop for these
 // users, who log their own steps. Not for interrupt context. FatFs is built
 // reentrant (a lock per volume), so a call here waits for one the card
-// saver's core (cardcore.h) has under way.
+// saver's core (cores.h) has under way.
 //
 #ifndef KILO_SRC_BOOTCARD_H
 #define KILO_SRC_BOOTCARD_H
@@ -75,7 +75,7 @@ private:
 // own, so the KernelStore's users never disturb it. The
 // first ready() mounts the card (CBootCard::Mount: once, at the boot flash
 // check normally). Every call spins as the SD driver does. A save's calls
-// run on core 1 (cardcore.h), the saver's others (the scan, read-backs,
+// run on core 1 (cores.h), the saver's others (the scan, read-backs,
 // deletes, the bench) on the main loop in quiet passes, never two at once.
 // None of them logs: core 1 must not touch the Mind's log.
 class CRecordCard : public kilo::RecordCard
@@ -84,6 +84,7 @@ public:
 	CRecordCard (CBootCard *pCard);
 
 	bool ready (void) override;
+	uint64_t capacity (void) override;
 	Result make_dir (const char *pPath) override;
 	Result create (const char *pPath) override;
 	Result append (const char *pPath) override;

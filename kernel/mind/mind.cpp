@@ -1,4 +1,5 @@
 #include "mind.h"
+#include "proto/kilo_names.h"
 #include "behaviour/library.h"
 #include "link/names.h"
 #include "remote/client.h"
@@ -165,6 +166,11 @@ void Mind::activity_step() {
   a.recorded();
 }
 
+void Mind::attach_vision(camera::Vision& v, bool own_core) {
+  vision_ = &v;
+  vision_own_core_ = own_core;
+}
+
 // The card saver's moment (record/saver.h). A save's calls run on the card's own core, moving or not, while
 // no one else has the card (card_free: no kernel update, no body flash). A card call the loop makes itself
 // (the mount, the scan, a laptop's read-back, a delete, the bench) stalls it (29-95 ms on the Pi), so those
@@ -191,9 +197,9 @@ record::Saver::Moment Mind::card_moment(uint64_t now) {
 void Mind::start() {
   started_us_ = clock_.now_us();
   next_stats_us_ = started_us_ + cfg_.stats_period_ms * 1000u;
-  if (cfg_.balance_kp >= 0) {  // balance on by default, held by nobody
-    bool ok = client_set_balance(link_, kilo_.body, true, cfg_.balance_kp);
-    logf(log_, LogLevel::Info, "balance on by default (Kp %d/256)%s", (int)(cfg_.balance_kp * 256 + 0.5),
+  if (cfg_.balance) {  // balance on by default, held by nobody
+    bool ok = client_set_balance(link_, kilo_.body, true);
+    logf(log_, LogLevel::Info, "balance on by default (Kp %d/256)%s", (int)kilo_.body.balance.kp_q8,
          ok ? "" : ": refused");
   }
   behaviour_on_ = cfg_.behaviour;
@@ -306,6 +312,12 @@ void Mind::poll() {
   lap("the alive layer (a trick made)");
   supply_step(clock_.now_us());
   camera_step(clock_.now_us());
+  if (vision_ != nullptr) {
+    if (!vision_own_core_) vision_->step();
+    vision_->record(recorder_, saver_ != nullptr ? saver_->saved_seq() : 0,
+                    saver_ != nullptr ? saver_->unfetched_pct() : 0);
+    lap("the pictures into the recorder");
+  }
   head_for_walk();
   posture_moves();
   righting_step();
@@ -969,8 +981,8 @@ void named(char* out, uint32_t n, size_t* len, const record::NamedCounts& c) {
 
 }  // namespace
 
-// 0-10 the Mind's, then the power lines (11-14), then sound (15): test_power and test_guard index them.
-uint32_t Mind::metric_lines() { return 11 + power::Sleep::kMetricLines + 4; }
+// 0-10 the Mind's, then the power lines (11-14), then sound (15), the state and intents, the card calls, the stages: test_power and test_guard index them.
+uint32_t Mind::metric_lines() { return 11 + power::Sleep::kMetricLines + 5; }
 
 void Mind::metric_line(uint32_t i, char* out, uint32_t n) {
   const record::Metrics& m = metrics_;
@@ -1094,6 +1106,22 @@ void Mind::metric_line(uint32_t i, char* out, uint32_t n) {
         else
           format(out, n, "card_calls: core=%u loop=%u loop_max_us=%u", (unsigned)saver_->core_calls(),
                  (unsigned)saver_->loop_calls(), (unsigned)saver_->loop_max_us());
+      } else if (i == 15 + power::Sleep::kMetricLines) {
+        // the stages of sight: each one's runs, those over its budget, those skipped, the slowest; and the
+        // pictures there was no room for
+        if (vision_ == nullptr) {
+          format(out, n, "stages: none");
+          return;
+        }
+        len = format(out, n, "stages: frames=%u", (unsigned)vision_->frames());
+        for (uint8_t k = 0; k < streams::kStages && len < n; k++) {
+          const camera::Vision::Stage& s = vision_->stage(k);
+          len += format(out + len, n - len, " %s=%u over=%u skipped=%u max_us=%u", kilo_stage_name(k), (unsigned)s.runs,
+                        (unsigned)s.over, (unsigned)s.skipped, (unsigned)s.max_us);
+        }
+        if (len < n)
+          format(out + len, n - len, " shed_raw=%u shed_reduced=%u", (unsigned)recorder_.shed(KILO_WALK_RECORD_RAW),
+                 (unsigned)recorder_.shed(KILO_WALK_RECORD_REDUCED));
       }
       return;
   }

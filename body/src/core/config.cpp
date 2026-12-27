@@ -33,7 +33,7 @@ void config_defaults(ConfigSlot& s) {
   }
   s.cal.b_offset_counts = 600;  // 240/50 (= 4, integer) x 150
   s.pca9685_freq_khz = 25000;
-  s.batt_mv_per_64 = 646;  // legacy: 99 ADC counts per volt -> 64000/99
+  s.batt_mv_per_64 = KILO_BOARD_BATTERY_MV_PER_64;
   for (uint8_t i = 0; i < CFG_PARAM_COUNT; i++) s.params[i] = CFG_PARAM_DEFAULT;
   config_seal(s);
 }

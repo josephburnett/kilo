@@ -1,6 +1,6 @@
 """What the mind decided, as typed events, from any flight recording: the one place that reads it.
 
-A recording made by a mind with the typed records (host.walk_format 3 or later, 4 adding each request, 5 the battery (read by kilo.logs.battery.PackAtRest), 6 Kilo's posture and who has the body, 7 the wish, 8 the camera:
+A recording made by a mind with the typed records (host.walk_format 3 or later, 4 adding each request, 5 the battery (read by kilo.logs.battery.PackAtRest), 6 Kilo's posture and who has the body, 7 the wish, 8 the camera, 9 its frames and pictures, the stages' timing and what was shed:
 protocol/spec.toml "The typed records", kernel/mind/record/recorder.h) holds each decision as data: each
 request and its answer, a play's begin, stop, verdict and
 end, each remote key's arrival and outcome, the state estimate's changes, the behaviour's choices, the
@@ -15,6 +15,10 @@ asks this module, and gets the same events from either; the text is read here an
                    (posture_at(ps, t): the one at a moment)
     activities(s)  ActivityEvent per change of who has the body
     wants(s)       WantEvent per change of the wish (what he was asked to end up doing)
+    frames(s)      (t_us, seq) of each camera frame: when its last pixel had arrived
+    timings(s)     TimingEvent per run of a stage, or why it did not run
+    sheds(s)       ShedEvent: records not kept for want of room, the count so far
+    pictures(s, kind)  the reduced or raw pictures, put together from their parts
     cameras(s)     CameraEvent per change of the camera's state (never its pictures)
     choices(s)     ChoiceEvent per behaviour choice
     loops(s)       LoopEvent per second (the loop's timing, the link's and the line's errors)
@@ -35,7 +39,7 @@ from __future__ import annotations
 import bisect
 import re
 from dataclasses import dataclass, field
-from typing import Any
+from typing import Any, Callable
 
 from kilo.logs import flight
 from kilo.protocol import kilo_protocol as P
@@ -538,6 +542,92 @@ def cameras(s: flight.Stream) -> list[CameraEvent]:
             for r in s.of(R.CAMERA)]
 
 
+# ---- what the camera sends, and the stages that look at it ------------------------------------------
+
+@dataclass
+class TimingEvent:
+    """One TIMING record: a stage's run, or why it did not run."""
+    t_us: int                # when it began, or would have
+    stage: str               # a row of kilo_streams.STAGES
+    result: str              # enum stage_result
+    seq: int                 # its input's (the frame's)
+    took_us: int
+
+    @property
+    def ran(self) -> bool:
+        return self.result in ("RAN", "OVERRAN")
+
+
+@dataclass
+class ShedEvent:
+    """One SHED record: records of a kind not kept, or kept again."""
+    t_us: int
+    kind: str                # enum walk_record
+    why: str                 # enum shed_why
+    seq: int
+    count: int               # since boot
+
+
+@dataclass
+class PictureEvent:
+    """One picture, from its parts."""
+    kind: str                # REDUCED, RAW
+    seq: int                 # the frame's
+    width: int
+    height: int
+    format: str              # enum camera_format
+    bytes: int
+    parts: list[flight.PicturePart]
+
+    @property
+    def whole(self) -> bool:
+        at = 0
+        for p in self.parts:
+            if p.head.offset != at:
+                return False
+            at += p.size
+        return at == self.bytes
+
+    def data(self, get: Callable[[bytes], bytes]) -> bytes:
+        """Its bytes; get(sha256) gives a part the recording holds only the digest of. ValueError: not whole."""
+        if not self.whole:
+            raise ValueError(f"{self.kind} {self.seq}: a part of it is not in the recording")
+        return b"".join(p.data if p.data is not None else get(p.sha256) for p in self.parts)
+
+
+def _name(e: Any, v: int) -> str:
+    return e(v).name if v in e._value2member_map_ else str(v)
+
+
+def frames(s: flight.Stream) -> list[tuple[int, int]]:
+    """(when its last pixel had arrived, seq) of every camera frame the worker got to."""
+    return [(r.rec.t_us_hi << 32 | r.rec.t_us_lo, r.rec.seq) for r in s.of(R.FRAME)]
+
+
+def timings(s: flight.Stream) -> list[TimingEvent]:
+    def begun(t: int, start: int) -> int:  # the record's u32 on the recording's clock: the time next to t
+        return t + ((start - t + (1 << 31)) & 0xFFFFFFFF) - (1 << 31)
+
+    return [TimingEvent(begun(r.t_us, r.rec.start_us), _name(P.Stage, r.rec.stage).lower(),
+                        _name(P.StageResult, r.rec.result), r.rec.seq, r.rec.took_us) for r in s.of(R.TIMING)]
+
+
+def sheds(s: flight.Stream) -> list[ShedEvent]:
+    return [ShedEvent(r.t_us, _name(R, r.rec.kind), _name(P.ShedWhy, r.rec.why), r.rec.seq, r.rec.count)
+            for r in s.of(R.SHED)]
+
+
+def pictures(s: flight.Stream, kind: int) -> list[PictureEvent]:
+    """The pictures of a kind (REDUCED, RAW), by their frame."""
+    out: dict[int, PictureEvent] = {}
+    for p in s.parts:
+        if p.kind == kind:
+            h = p.head
+            out.setdefault(h.seq, PictureEvent(R(kind).name, h.seq, h.width, h.height, _name(P.CameraFormat, h.format),
+                                               h.bytes, [])).parts.append(p)
+    return list(out.values())
+
+
 # ---- the state estimate, the behaviour -----------------------------------------------------------
 
 @dataclass
@@ -623,6 +713,7 @@ class LoopEvent:
     overflow_errors: int | None = None
     line_breaks: int | None = None
     line_overruns: int | None = None  # the FIFO's and the RX ring's
+    work_mean_us: int | None = None   # (the sentences do not say)
 
 
 _LOOP_LINE = re.compile(r"^loop (\d+)/s: period max (\d+) mean (\d+) us, work max (\d+)")
@@ -636,7 +727,7 @@ def loops(s: flight.Stream) -> list[LoopEvent]:
         return [LoopEvent(r.t_us, r.rec.passes, r.rec.period_max, r.rec.period_mean, r.rec.work_max,
                           bool(r.rec.flags & P.LoopFlags.LIGHT_SLEEP), r.rec.decode_errors, r.rec.crc_errors,
                           r.rec.cobs_errors, r.rec.overflow_errors, r.rec.line_break,
-                          r.rec.fifo_overruns + r.rec.ring_full) for r in s.of(R.LOOP)]
+                          r.rec.fifo_overruns + r.rec.ring_full, r.rec.work_mean) for r in s.of(R.LOOP)]
     out: list[LoopEvent] = []
     link: tuple[int, ...] | None = None
     line: tuple[int, int] | None = None

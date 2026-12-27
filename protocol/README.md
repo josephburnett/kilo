@@ -52,7 +52,7 @@ Message kinds:
   executed command's `(seq, type, status)` for `dedup_window_ms` and re-acks
   a repeat without executing it; the mind retries with the same `seq`.
 - **Stream.** Never acked or retried. Body to Pi: `TELEMETRY`, `JOINTS`,
-  `IMU_RAW`, `LOG`, dropped lowest priority first when the line is full. Pi
+  `IMU_RAW`, `BATTERY_RAW`, `LOG`, dropped lowest priority first when the line is full. Pi
   to body: `POSE`.
 - **Event** (body to Pi). Never dropped.
 
@@ -86,6 +86,10 @@ the mind (`kilo param`, the host channel's `PARAM_GET` and `PARAM_SET`).
 planned on. `[model.about]` gives each number's meaning and where it came
 from. `kilo model apply FILE.fit.json` writes a self-measurement's
 corrections into `[model.correction]` and regenerates.
+
+`[loops.*]` holds the numbers the mind's motion loops act by, a table per
+loop: gains, limits, waits and counts. They become `KILO_LOOP_<LOOP>_<NAME>`
+in C and `LOOP_<LOOP>_<NAME>` in Python, and each is read in one place.
 
 ## Changing the spec
 

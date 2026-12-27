@@ -101,6 +101,7 @@ def frame_cases():
         ("imu_raw", "IMU_RAW", 3,
          {"tick": 101, "accel_x": 120, "accel_y": -340, "accel_z": 16384, "gyro_x": -5,
           "gyro_y": 3, "gyro_z": 0}, ""),
+        ("battery_raw", "BATTERY_RAW", 3, {"tick": 102, "pack_counts": 765, "supply_counts": 226}, ""),
         ("ack_ok", "ACK", 4, {"seq": 30, "type": 0x3F, "status": 0}, ""),
         ("ack_bad_arg_param_set", "ACK", 5, {"seq": 18, "type": 0x3E, "status": 2}, ""),
         ("event_fell", "EVENT", 6, {"code": 2, "arg": -1, "tick": 4000, "epoch": 4}, ""),

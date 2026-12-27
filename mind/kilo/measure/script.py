@@ -186,7 +186,7 @@ ZERO = (0, 0, 0, 0)
 SWEEP_SPAN_MM = 20
 ROLL_SPAN_MM = 16
 RB_BACK_MM = 6              # edge_rb: its sweep starts this much further back, and ends at RB_MAX_X
-RB_MAX_X = 14               # (the RB shoulder's pulse clamp, stance.KILO_CZP: no further forward with RB up)
+RB_MAX_X = 14               # (the RB shoulder's pulse clamp, the model's czp: no further forward with RB up)
 
 # the model's crossings (feet x, mm): front feet lifted 8.1, back 8.3; rolled 4 mm away -12.0 (front), 3 mm
 # toward +23.2 (LF), -6.8 (LB)
@@ -321,7 +321,7 @@ def _steps_2() -> list:
     s += _edge(E["edge_rf"], PM.RF, _X_FRONT + S_, _X_FRONT - S_)
     # back feet lifted: the other way
     s += _edge(E["edge_lb"], PM.LB, _X_BACK - S_, _X_BACK + S_)
-    # RB's shoulder reaches no further forward than 14 mm with the foot up (its pulse clamp, stance.KILO_CZP):
+    # RB's shoulder reaches no further forward than 14 mm with the foot up (its pulse clamp, the model's czp):
     # its sweep starts further back instead
     s += _edge(E["edge_rb"], PM.RB, _X_BACK - S_ - RB_BACK_MM, RB_MAX_X)
     # rolled, against the flat sweep of the same foot. All four feet sweep together and the RB shoulder

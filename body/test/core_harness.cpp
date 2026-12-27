@@ -26,6 +26,7 @@
 //   imu fresh|none|err             the IMU read result for the following ticks
 //   batt COUNTS|none               ADC counts sampled at 10 Hz as main.cpp
 //                                  (default 803 = 8.1 V); none = no samples
+//   supply COUNTS                  the bandgap's counts, sampled as main.cpp (none until given)
 //   rx HEX                         wire bytes from the Pi; link_poll
 //   tick N                         N ticks (run_tick + a background slice)
 //   dump                           one "state k=v ..." line (see dump())
@@ -53,6 +54,7 @@
 static Config cfg;
 static TickIn scripted;      // the IMU inputs of every tick
 static int batt_counts = 803;  // < 0: no ADC samples
+static int supply_counts = -1;  // the bandgap's; < 0: no samples
 static uint16_t counts[16];
 static size_t tx_sent = 0;   // bytes of g_lh.tx already printed
 
@@ -126,6 +128,7 @@ static void cold(uint8_t state, bool imu_ok) {
   scripted.imu = IMU_FRESH;
   set_att(0, 0, 0, 0, 0);
   batt_counts = 803;
+  supply_counts = -1;
   boot(false, RESET_COLD, 0, 0, imu_ok);
 }
 
@@ -159,6 +162,11 @@ static void run_tick(void) {
   if (batt_counts >= 0 && b.tick && b.tick % BATT_SAMPLE_TICKS == 0) {
     in.batt_valid = 1;
     in.batt_counts = (uint16_t)batt_counts;
+  }
+  in.bg_valid = 0;
+  if (supply_counts >= 0 && b.tick % BATT_SAMPLE_TICKS == 3) {  // main.cpp's phase
+    in.bg_valid = 1;
+    in.bg_counts = (uint16_t)supply_counts;
   }
   link_poll();
   body_tick(b, in, counts);
@@ -244,6 +252,8 @@ int main() {
       std::string v;
       in >> v;
       batt_counts = v == "none" ? -1 : std::atoi(v.c_str());
+    } else if (cmd == "supply") {
+      in >> supply_counts;
     } else if (cmd == "rx") {
       std::string h;
       in >> h;

@@ -20,7 +20,7 @@
 namespace kilo {
 namespace engine {
 
-constexpr real kOffsetSlew = (real)0.01;  // an offset moves at most this much of a cycle a tick
+constexpr real kOffsetSlew = (real)KILO_LOOP_WALK_CLOCK_SLEW;  // an offset moves at most this much of a cycle a tick
 
 class StepClock {
  public:

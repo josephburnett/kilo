@@ -11,6 +11,7 @@
 #ifndef KILO_MIND_TRICKS_MODEL_H
 #define KILO_MIND_TRICKS_MODEL_H
 #include <stdint.h>
+#include "link/consts.h"
 #include "proto/kilo_protocol.h"
 #include "planner/fmath.h"
 #include "planner/model.h"
@@ -58,7 +59,7 @@ extern const uint8_t kMirror[KILO_JOINT_COUNT];
 enum GateKind : uint8_t { kGateStill = 1, kGateRollPast = 2 };
 // a16/s: still (the body's [fall] still_dps, the fall reflex's)
 inline int16_t gate_still_a16(const planner::BodyModel& m) { return (int16_t)(m.fall.still_dps * 16); }
-constexpr uint8_t kGateStillSamples = 5;
+constexpr uint8_t kGateStillSamples = KILO_LOOP_RIGHTING_STILL_READINGS;
 struct TrickGate {
   uint8_t frame;
   uint8_t kind;        // GateKind
@@ -138,10 +139,10 @@ struct Trick {
   uint16_t design = 0;
 };
 constexpr uint8_t kNoLanding = 0xFF;
-constexpr uint8_t kTrackOver = 3;
-// The adaptation's band (tricks/player.h adapt): a move held while the error grows past three quarters of
+constexpr uint8_t kTrackOver = KILO_LOOP_WATCH_GET_UP_OVER_READINGS;
+// The adaptation's band (tricks/player.h adapt): a move held while the error grows past a share of
 // this (plus the prediction's own widening for that frame). It stops nothing: the watch's rule does.
-constexpr int16_t kAdaptBandA16 = 8 * 16;
+constexpr int16_t kAdaptBandA16 = (int16_t)to_a16(KILO_LOOP_WATCH_ADAPT_BAND_DEG);
 constexpr uint8_t kMaxSegments = 64;  // the watch follows this many frame plays (a loop's repeats unrolled)
 
 // GuardWatch: fed every TELEMETRY (microseconds since the trick's start on the body, TELEMETRY pitch and
@@ -165,7 +166,7 @@ constexpr uint8_t kMaxSegments = 64;  // the watch follows this many frame plays
 // it back: its low-pass (lowpass_shift) and the servos (board_acts_us); else the stop does: the next reading,
 // a tick, the servos (stop_acts_us). Behind the move (where the model had him a moment ago) is not past it.
 // A move the predictor did not follow, and the get-up, have no room: the get-up's own band watches it.
-constexpr uint8_t kRoomOver = 2;
+constexpr uint8_t kRoomOver = KILO_LOOP_WATCH_OVER_READINGS;
 // The body's times (us), from its model: the servos' dead time; their dead time and time constant; the
 // board's low-pass time constant and the servos (190 ms); the next reading, a tick and the servos (180 ms).
 inline uint64_t servo_dead_us(const planner::BodyModel& m) { return (uint64_t)m.servo_lag_ms * 1000u; }

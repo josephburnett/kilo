@@ -40,9 +40,9 @@ from dataclasses import asdict, dataclass, field
 from typing import Any
 
 from kilo.logs import events
+from kilo.logs.battery import BATT_TAU_S
 from kilo.protocol import kilo_protocol as P
 
-BATT_TAU_S = 1.55  # the board's filter (body/src/core/battery.h): alpha 1/16 at 10 Hz
 WINDOW_S = 0.3     # the slope of the reading: fitted over this either side
 REACH_S = 5.0      # a sign this close to a low is the low's
 KINDS = ("board_limp", "board_restart", "pi_undervoltage", "pi_restart", "servo_gave_way")

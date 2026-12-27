@@ -22,10 +22,12 @@ namespace planner {
 
 constexpr real kTickMs = (real)KILO_TICK_MS;
 
-constexpr int kErrWindowTicks = 200;  // 4 s of 50 Hz telemetry
-constexpr int kErrMinSamples = 50;
-constexpr int kErrMaxLagTicks = 10;   // +-200 ms around the model's lag
-constexpr real kErrMinSwingDeg = 1;   // the predicted roll must move this much (sd) for a lag estimate
+// (spec [loops.walk])
+constexpr real kErrOffsetS = (real)KILO_LOOP_WALK_ERROR_OFFSET_S;
+constexpr int kErrWindowTicks = KILO_LOOP_WALK_ERROR_WINDOW_TICKS;
+constexpr int kErrMinSamples = KILO_LOOP_WALK_ERROR_MIN_SAMPLES;
+constexpr int kErrMaxLagTicks = KILO_LOOP_WALK_ERROR_LAG_MAX_TICKS;
+constexpr real kErrMinSwingDeg = (real)KILO_LOOP_WALK_ERROR_SWING_MIN_DEG;
 
 struct ErrorSample {
   int64_t tick;  // unwrapped
@@ -45,7 +47,7 @@ struct ErrorEstimate {
 
 class ErrorTracker {
  public:
-  explicit ErrorTracker(real offset_s = 2) : alpha_(kTickMs / (real)1000.0 / offset_s) {}
+  explicit ErrorTracker(real offset_s = kErrOffsetS) : alpha_(kTickMs / (real)1000.0 / offset_s) {}
   void reset();
 
   // One TELEMETRY in mode STREAM (tick unwrapped; angles in TELEMETRY's 1/16 deg)

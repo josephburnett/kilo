@@ -1,34 +1,41 @@
-"""The movement engine's walks, seen from the laptop.
+"""The movement engine, seen from the laptop: its walks, its moves, the one predictor and the rest finder.
 
-The engine is written once, in C++ (kernel/mind/engine: the step clock and
-the solver); there is no Python copy of it. The
-laptop asks the kernel's own code: ``engine-judge`` (kernel/host, built by
-``make -C kernel/host build/engine-judge``, built here when missing) plans a
-walk tick by tick with no body and prints every tick. ``plan()`` runs it and
-returns the ticks: what the judge (mind/tests/enginejudge.py), the
-calibration's table of asked angles (kilo.calibration) and ``kilo model
-apply``'s report read. A process on the frozen model (the tests': protocol/frozen.py) runs the
-engine-judge built on that model, ``build/engine-judge-frozen``.
+The engine is written once, in C++ (kernel/mind/engine); this calls it through the core library (kilo.core)
+and gives its answers as Python values: a walk's ticks (``plan``, ``Walk``), the moves it makes as
+kilo.tricks.model.Trick with what it says of them (``paw_wash``, ``stretch``, ``pee``, ``pop``, ``rear``,
+``posture``, ``skill``), what the predictor says a move does (``predict``), and where he comes to rest
+(``rest``, ``follow``, ``tripod``). ``body``: the model to do it on, a BodyModel (None: the one model); a study
+changes it with ``dataclasses.replace``.
 
-``pack_pose_feet`` packs a POSE of four feet, as the walker sends them (the
-body's tests use it).
+``pack_pose_feet`` packs a POSE of four feet, as the walker sends them (the body's tests use it).
 """
 
 from __future__ import annotations
 
-import os
-import subprocess
-from dataclasses import dataclass
+import ctypes as C
+import math
+from dataclasses import dataclass, replace
 
+from kilo import core
+from kilo.planner.model import BodyModel
 from kilo.protocol import kilo_protocol as P
+from kilo.tricks.model import CANONICAL, JOINT_NAMES, JOINT_SLOTS, Easing, Keyframe, Posture, Trick
 
-REPO = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-HOST = os.path.join(REPO, "kernel", "host")
-# the engine-judge built on the model this process has: the live one, or the tests' frozen one
-BIN = os.path.join(HOST, "build", "engine-judge-frozen" if getattr(P, "MODEL_FROZEN", False) else "engine-judge")
 HEAD_IDLE = -32768  # a POSE head value: left to IDLE
+POSTURE_CODE = {"stand": P.Posture.STAND, "sit": P.Posture.SIT, "rest": P.Posture.REST}
+SERVOS = {"asked": 0, "eeprom": 1, "reseated": 2}  # kernel/mind/engine/rest.h Servos
+BODY = BodyModel()
 
 
+def _on(body: BodyModel | None):
+    return (body or BODY).on_the_pi()
+
+
+def _new(name: str):
+    return core.struct(name)()
+
+
+# ---- the walks ---------------------------------------------------------------------------------------
 @dataclass
 class Row:
     """One tick of the engine's plan: feet in mm (LF RF RB LB), the attitude it predicts (degrees)."""
@@ -46,91 +53,94 @@ class Row:
     lean_roll: float
 
 
-_made = False
+def _row(t) -> Row:
+    return Row(t.tick, t.support, t.lifting, [q / 4 for q in t.xq], [q / 4 for q in t.zq], t.pitch, t.roll,
+               t.plan_pitch, t.plan_roll, t.margin, t.lean_dx, t.lean_roll)
 
 
-def binary(path: str | None = None) -> str:
-    """The engine-judge to run: ``path``, or this checkout's, made up to date (once a process: make
-    rebuilds it when the engine's code or the model's generated header changed)."""
-    global _made
-    if path is not None:
-        return path
-    if not _made:
-        subprocess.run(["make", "-s", "-C", HOST, f"-j{os.cpu_count() or 2}", os.path.relpath(BIN, HOST)],
-                       check=True, capture_output=True)
-        _made = True
-    return BIN
+def _number(what: str, name: str) -> int:
+    i = getattr(core.lib(), f"kc_find_{what}")(name.encode())
+    if i < 0:
+        raise ValueError(f"no {what} {name!r}")
+    return i
+
+
+class Walk:
+    """A walk planned tick by tick (kernel/mind/engine/solve.h), with no body. ``at``: what changes when, as
+    (tick, what[, value]): speed, steer, dir, gait, stop, halt. ``hold``: with the heading hold
+    (kernel/mind/engine/heading.h) in the loop, starting from the own turn ``learned`` (deg/s, + left).
+    ``study``: the gait's or the solver's numbers changed ({name: value}: kernel/mind/engine/gait.h Gait,
+    solve.h SolverConfig)."""
+
+    def __init__(self, gait: str, speed: float | None = None, direction: str = "forward", steer: float = 0.0,
+                 at=(), hold: bool = False, learned: float = 0.0, study: dict | None = None,
+                 body: BodyModel | None = None):
+        self.so = core.lib()
+        g = _number("gait", gait)
+        ask = _new("kc_walk_ask")
+        ask.gait, ask.dir, ask.speed, ask.steer = g, _number("direction", direction), -1 if speed is None else speed, steer
+        ask.hold, ask.learned_dps = hold, learned
+        own = cfg = None
+        if study:
+            own, cfg = _new("gait"), _new("solver")
+            self.so.kc_gait(g, C.byref(own))
+            self.so.kc_solver(C.byref(cfg))
+            for k, v in study.items():
+                to = next((s for s in (own, cfg) if hasattr(s, k)), None)
+                if to is None:
+                    raise ValueError(f"neither the gait nor the solver has a {k!r}")
+                setattr(to, k, type(getattr(to, k))(v))
+        self.w = self.so.kc_walk_new(_on(body), C.byref(ask), own and C.byref(own), cfg and C.byref(cfg))
+        self.at = sorted(at, key=lambda a: a[0])
+        self.t = 0
+        self.last = None
+
+    def _change(self, what: str, value=None) -> None:
+        if what in ("dir", "gait"):
+            getattr(self.so, f"kc_walk_{what}")(self.w, _number("direction" if what == "dir" else what, value))
+        elif what in ("speed", "steer"):
+            getattr(self.so, f"kc_walk_{what}")(self.w, float(value))
+        elif what in ("stop", "halt"):
+            getattr(self.so, f"kc_walk_{what}")(self.w)
+        else:
+            raise ValueError(f"a walk has no {what!r} to change")
+
+    def next(self, yaws=()) -> Row | None:
+        """The next tick (None: the walk is over); ``last`` has all of it (the hold's trim, heading, learned
+        and plan_dps too). ``yaws``: the gyro's yaw rates since the last tick (deg/s, + left, less the offset;
+        one per 20 ms), for the hold."""
+        while self.at and self.at[0][0] <= self.t:
+            self._change(*self.at.pop(0)[1:])
+        t = _new("kc_tick")
+        if not self.so.kc_walk_next(self.w, core.floats(yaws), len(yaws), C.byref(t)):
+            return None
+        self.t += 1
+        self.last = t
+        return _row(t)
+
+    def stats(self) -> dict:
+        """holds, catches, waits, min_margin, and done_tick (None: still walking)."""
+        s = _new("kc_walk_stats")
+        self.so.kc_walk_stats_of(self.w, C.byref(s))
+        d = core.as_dict(s)
+        return dict(d, done_tick=None if d["done_tick"] < 0 else d["done_tick"])
+
+    def __del__(self):
+        if getattr(self, "w", None):
+            self.so.kc_walk_free(self.w)
+            self.w = None
 
 
 def plan(gait: str, speed: float | None = None, ticks: int = 600, at=(), direction: str = "forward",
-         steer: float = 0.0, path: str | None = None, sets=()) -> tuple[list[Row], dict, int | None]:
+         steer: float = 0.0, study: dict | None = None) -> tuple[list[Row], dict, int | None]:
     """The engine's walk: its ticks, its stats (holds, catches, waits, min_margin) and the tick it was
-    done (None: still walking after ``ticks``). ``at``: "TICK:CMD" (speed=V, steer=S, dir=D, gait=G,
-    stop, halt); ``sets``: "KEY=VALUE" (engine-judge --set: a study of the solver's numbers)."""
-    args = [binary(path), "--gait", gait, "--ticks", str(ticks), "--dir", direction, "--steer", str(steer)]
-    if speed is not None:
-        args += ["--speed", str(speed)]
-    for a in at:
-        args += ["--at", a]
-    for s in sets:
-        args += ["--set", s]
-    out = subprocess.run(args, check=True, capture_output=True, text=True).stdout.split("\n")
-    rows, stats, done = [], {}, None
-    for line in out:
-        f = line.split()
-        if not f:
-            continue
-        if f[0] == "stats":
-            stats = {f[i]: float(f[i + 1]) for i in range(1, len(f) - 1, 2)}
-        elif f[0] == "done":
-            done = int(f[1])
-        else:
-            v = [float(x) for x in f]
-            rows.append(Row(int(v[0]), int(v[1]), int(v[2]), [v[3 + 2 * i] / 4 for i in range(4)],
-                            [v[4 + 2 * i] / 4 for i in range(4)], v[11], v[12], v[13], v[14], v[15], v[16], v[17]))
-    return rows, stats, done
-
-
-def _row(v) -> Row:
-    return Row(int(v[0]), int(v[1]), int(v[2]), [v[3 + 2 * i] / 4 for i in range(4)],
-               [v[4 + 2 * i] / 4 for i in range(4)], v[11], v[12], v[13], v[14], v[15], v[16], v[17])
-
-
-class HeldWalk:
-    """A walk with the heading hold (kernel/mind/engine/heading.h) in the loop: engine-judge --hold,
-    fed the gyro's yaw rate tick by tick, as the walker feeds it. ``next(yaws)`` gives the readings
-    since the last tick (deg/s, less the offset, + left: one per 20 ms) and returns the next tick's Row
-    with the hold's (trim, heading, learned, plan): learned the gait's own turn (deg/s, + left), plan the
-    turn the plan asks (deg/s: 0 straight, the model's turning in place). ``learned``: the own turn the
-    hold starts from."""
-
-    def __init__(self, gait: str, speed: float | None = None, ticks: int = 3000, learned: float = 0.0,
-                 at=(), direction: str = "forward", steer: float = 0.0, path: str | None = None):
-        args = [binary(path), "--gait", gait, "--ticks", str(ticks), "--dir", direction, "--steer", str(steer),
-                "--hold", str(learned)]
-        if speed is not None:
-            args += ["--speed", str(speed)]
-        for a in at:
-            args += ["--at", a]
-        self.proc = subprocess.Popen(args, stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True, bufsize=1)
-
-    def next(self, yaws=()) -> tuple[Row, float, float, float, float] | None:
-        """None once the walk is done (the planned stop over)."""
-        self.proc.stdin.write("y " + " ".join(f"{y:.4f}" for y in yaws) + "\n")
-        self.proc.stdin.flush()
-        f = self.proc.stdout.readline().split()
-        if not f or f[0] in ("stats", "done"):
-            return None
-        i = f.index("trim")
-        return _row([float(x) for x in f[:i]]), float(f[i + 1]), float(f[i + 3]), float(f[i + 5]), float(f[i + 7])
-
-    def close(self) -> None:
-        try:
-            self.proc.stdin.close()
-        except OSError:
-            pass
-        self.proc.stdout.close()
-        self.proc.wait(timeout=10)
+    done (None: still walking after ``ticks``). ``at`` and ``study`` as Walk's."""
+    w = Walk(gait, speed, direction, steer, at, study=study)
+    rows = []
+    while len(rows) < ticks and (r := w.next()) is not None:
+        rows.append(r)
+    s = w.stats()
+    return rows, s, s.pop("done_tick")
 
 
 def pack_pose_feet(epoch: int, tick: int, x_mm, z_mm, pitch_a16: int, roll_a16: int, support: int) -> bytes:
@@ -140,287 +150,218 @@ def pack_pose_feet(epoch: int, tick: int, x_mm, z_mm, pitch_a16: int, roll_a16: 
     return P.Pose._FMT.pack(epoch, tick & 0xFFFF, 0, *q, HEAD_IDLE, HEAD_IDLE, HEAD_IDLE, pitch_a16, roll_a16, support)
 
 
-def paw_wash(tempo: float = 1.0, strokes: int = 3, path: str | None = None, base: str = "stand"):
-    """The engine's paw wash (kernel/mind/engine/paw.h: the left paw lifted on three feet, the face
-    washed with it) from ``base`` (stand; sit: up to STAND first and back down after) as a
-    kilo.tricks.model.Trick, and the lean it chose: (trick, {lean_dx, lean_roll, margin})."""
-    from kilo.tricks.model import Posture, Trick
-
-    out = subprocess.run([binary(path), "--trick", "paw_wash", "--tempo", str(tempo), "--strokes", str(strokes),
-                          "--from", base], check=True, capture_output=True, text=True).stdout.split("\n")
-    lines = [ln.split() for ln in out if ln.strip()]
-    info, loop = {}, (0, 0, 0)
-    for f in lines:
-        if f[0] == "trick":
-            info = {f[i]: float(f[i + 1]) for i in (1, 3, 5)}
-            loop = (int(f[10]), int(f[11]), int(f[8]))
-    frames = _frames([f for f in lines if f[0] == "frame"])
-    t = Trick("paw_wash" if base == "stand" else "paw_wash_sit", tuple(frames), loop_start=loop[0],
-              loop_end=loop[1], repeats=loop[2], expected_roll=round(info["lean_roll"]),
-              end_posture=Posture.STAND if base == "stand" else Posture.SIT, stop_ticks=25)
-    return t, info
+# ---- the moves ---------------------------------------------------------------------------------------
+def _frames(t) -> tuple[Keyframe, ...]:
+    out = []
+    for i in range(t.n):
+        a: list = [None] * JOINT_SLOTS
+        for j, v in zip(CANONICAL, t.ang[i * core.JOINTS:(i + 1) * core.JOINTS]):
+            a[j] = None if v == -128 else v
+        out.append(Keyframe(tuple(a), dur=t.dur[i], hold=t.hold[i], easing=Easing(t.flags[i] & 3)))
+    return tuple(out)
 
 
-def stretch(base: str = "stand", tempo: float = 1.0, depth: float = 1.0, path: str | None = None):
-    """The engine's stretch (kernel/mind/engine/stretch.h: front down, rear up, held, the shake, back) from
-    and back to ``base`` (stand or sit) as a kilo.tricks.model.Trick, and what the engine says of it:
-    (trick, {margin, pitch, shake_from})."""
-    from kilo.tricks.model import Posture, Trick
-
-    out = subprocess.run([binary(path), "--trick", "stretch", "--from", base, "--tempo", str(tempo), "--depth",
-                          str(depth)], check=True, capture_output=True, text=True).stdout.split("\n")
-    lines = [ln.split() for ln in out if ln.strip()]
-    h = lines[0]
-    info = {"margin": float(h[2]), "pitch": float(h[4]), "shake_from": int(h[6])}
-    frames = _frames([f for f in lines if f[0] == "frame"])
-    t = Trick(f"stretch_{base}", tuple(frames), end_posture=Posture(POSTURE_CODE[base]), stop_ticks=25)
-    return t, info
+def _trick(name: str, t, **kw) -> Trick:
+    d = dict(loop_start=t.loop_start, loop_end=t.loop_end, repeats=t.repeats, end_posture=Posture(t.end_posture),
+             expected_roll=t.exp_roll, expected_pitch=t.exp_pitch, stop_ticks=t.stop_ticks, fall_ok=bool(t.fall_ok))
+    return Trick(name, _frames(t), **{**d, **kw})
 
 
-def pee(base: str = "stand", tempo: float = 1.0, twitches: int = 2, path: str | None = None):
-    """The engine's pee (kernel/mind/engine/pee.h: the weight onto three feet, the right hind leg lifted,
-    held, the tail twitching, back) from and back to ``base`` (stand or sit) as a kilo.tricks.model.Trick,
-    and what the engine says of it: (trick, {lean_dx, lean_roll, margin, prediction})."""
-    from kilo.tricks.model import Posture, Trick
-
-    out = subprocess.run([binary(path), "--trick", "pee", "--from", base, "--tempo", str(tempo), "--twitches",
-                          str(twitches)], check=True, capture_output=True, text=True).stdout.split("\n")
-    lines = [ln.split() for ln in out if ln.strip()]
-    h = lines[0]
-    info = {"lean_dx": float(h[3]), "lean_roll": float(h[5]), "margin": float(h[7])}
-    loop = (int(h[11]), int(h[12]), int(h[9]))
-    i = next(k for k, f in enumerate(lines) if f[0] == "predict")
-    frames = _frames([f for f in lines[:i] if f[0] == "frame"])
-    info["prediction"] = _prediction(lines[i:])
-    t = Trick(f"pee_{base}", tuple(frames), loop_start=loop[0], loop_end=loop[1], repeats=loop[2],
-              end_posture=Posture(POSTURE_CODE[base]), stop_ticks=25)
-    return t, info
+def _made(call: str, says_type: str, body, *args) -> tuple:
+    """(the trick's struct, what the engine says of it, made)"""
+    t, says = _new("kc_trick"), _new(says_type)
+    ok = getattr(core.lib(), call)(_on(body), *args, C.byref(t), C.byref(says))
+    return t, core.as_dict(says), bool(ok)
 
 
-def _prediction(lines) -> dict:
-    """engine-judge's "predict ..." and per-frame lines as {tips, why, rocks, rock_why, drop, margin, spread, steps,
-    frames: [{pitch, roll, wide, four_feet, knot, tripod, support, room}]} (TELEMETRY degrees: pitch nose down +, roll right side up +;
-    knot: the move's bend (how far along, pitch, roll) or None; room: how far he can be tipped each way before his centre
-    of mass is over the edge, roll growing, falling, pitch growing, falling)."""
-    h = lines[0]
-    if len(h) < 3 or h[2] == "failed":
-        return {"failed": True, "frames": []}
-    w = h.index("why")
-    return {"name": h[1], "n": int(h[3]), "tips": h[5] == "1", "margin": float(h[7]), "margin_frame": int(h[9]),
-            "spread": float(h[11]), "spread_frame": int(h[13]), "steps": int(h[15]), "load_kgcm": float(h[17]),
-            "load_joint": int(h[19]), "load_frame": int(h[21]), "over_s": float(h[23]), "edge": float(h[25]),
-            "edge_frame": int(h[27]), "rocks": h[29] == "1", "rock_frame": int(h[31]), "drop": float(h[33]),
-            "why": " ".join(h[w + 1:]),
-            "rock_why": next((" ".join(f[1:]) for f in lines[1:] if f[0] == "rock"), None),
-            "frames": [{"pitch": float(f[3]), "roll": float(f[5]), "wide": float(f[7]), "four_feet": f[9] == "1",
-                        "knot": (float(f[11]), float(f[12]), float(f[13])) if float(f[11]) > 0 else None,
-                        "tripod": f[15] == "1", "support": int(f[17]),
-                        "room": tuple(float(x) for x in f[19:23]) if len(f) >= 23 else None}
-                       for f in lines[1:] if f[0] == "frame"]}
+def _must(made: tuple, what: str) -> tuple:
+    t, says, ok = made
+    if not ok:
+        raise ValueError(f"the engine makes no {what}: {says['why']}")
+    del says["why"]
+    return t, says
 
 
-def predict(name: str | None = None, frames=None, start=None, mirror: bool = False, path: str | None = None,
-            sets: dict | None = None) -> dict:
-    """What the one predictor (kernel/mind/engine/predict.h, the one the trick player watches every move
-    with) says a trick does to his attitude: a library trick by ``name``, or ``frames`` (a list of (dur,
-    hold, flags, eleven whole-degree angles in canonical order)), from ``start`` (stand, sit, rest, eleven
-    angles, or None: frame 0's own rest), mirrored as it would play. ``sets``: the model changed for a study
-    (engine-judge --set). Returns _prediction()'s dict."""
-    args = [binary(path), "--predict", name if frames is None else "-", "--mirror", str(int(mirror))]
-    for k, v in (sets or {}).items():
-        args += ["--set", f"{k}={v}"]
-    text = ""
-    if isinstance(start, str):
-        args += ["--from", start]
-    elif start is not None:
-        text += "from " + " ".join(str(float(a)) for a in start) + "\n"
-    if frames is not None:
-        text += f"frames {len(frames)}\n"
-        for dur, hold, flags, angles in frames:
-            text += f"{int(dur)} {int(hold)} {int(flags)} " + " ".join(str(int(a)) for a in angles) + "\n"
-    r = subprocess.run(args, input=text, capture_output=True, text=True)
-    if r.returncode != 0:
-        raise ValueError(f"engine-judge --predict: {r.stderr.strip() or r.stdout.strip()}")
-    return _prediction([ln.split() for ln in r.stdout.split("\n") if ln.strip()])
+def paw_wash(tempo: float = 1.0, strokes: int = 3, base: str = "stand", body: BodyModel | None = None):
+    """The paw wash (kernel/mind/engine/paw.h: the left paw lifted on three feet, the face washed with it)
+    from ``base`` (stand; sit: up to STAND first and back down after), and the lean it chose:
+    (trick, {lean_dx, lean_roll, margin})."""
+    t, says = _must(_made("kc_paw_wash", "kc_lean", body, tempo, strokes, POSTURE_CODE[base]), "paw wash")
+    return _trick("paw_wash" if base == "stand" else "paw_wash_sit", t), says
 
 
-def skill(name: str, path: str | None = None):
-    """One of the original's tricks as the engine makes it for the laptop (kernel/mind/engine/skill.h, from its
-    own posture) and the one predictor's view of it from that posture: (a kilo.tricks.model.Trick, its finite
-    loop written out; _prediction()'s dict)."""
-    from kilo.tricks.model import Posture, Trick
-
-    r = subprocess.run([binary(path), "--predict", name], capture_output=True, text=True)
-    if r.returncode != 0:
-        raise ValueError(f"engine-judge --predict {name}: {r.stderr.strip() or r.stdout.strip()}")
-    lines = [ln.split() for ln in r.stdout.split("\n") if ln.strip()]
-    loop = next(f for f in lines if f[0] == "loop")
-    frames = _frames([["frame"] + f[1:] for f in lines if f[0] == "kf"])
-    start, end, repeats, posture = int(loop[1]), int(loop[2]), int(loop[3]), int(loop[5])
-    if repeats > 1:
-        frames = frames[:end + 1] + frames[start:end + 1] * (repeats - 1) + frames[end + 1:]
-    pred = _prediction([f for f in lines if f[0] in ("predict", "rock", "frame")])
-    return Trick(name, tuple(frames), end_posture=Posture(posture)), pred
+def stretch(base: str = "stand", tempo: float = 1.0, depth: float = 1.0, body: BodyModel | None = None):
+    """The stretch (kernel/mind/engine/stretch.h: front down, rear up, held, the shake, back) from and back
+    to ``base`` (stand or sit): (trick, {margin, pitch, shake_from})."""
+    t, says = _must(_made("kc_stretch", "kc_stretch_says", body, tempo, depth, POSTURE_CODE[base]), "stretch")
+    return _trick(f"stretch_{base}", t), says
 
 
-def pop(left: bool = False, windup: float = 0.0, pan_sign: float | None = None, czp: dict | None = None,
-        path: str | None = None, start: tuple[float, float] | None = None) -> dict:
-    """The engine's get-up (kernel/mind/engine/pop.h): its three poses as built (over his right side;
+def pee(base: str = "stand", tempo: float = 1.0, twitches: int = 2, body: BodyModel | None = None):
+    """The pee (kernel/mind/engine/pee.h: the weight onto three feet, the right hind leg lifted, held, the
+    tail twitching, back) from and back to ``base`` (stand or sit): (trick, {lean_dx, lean_roll, margin,
+    prediction: predict()'s of it from there})."""
+    t, says = _must(_made("kc_pee", "kc_lean", body, tempo, twitches, POSTURE_CODE[base]), "pee")
+    return _trick(f"pee_{base}", t), dict(says, prediction=_predict(t, base, False, body))
+
+
+def skill(name: str, at: str | None = None, body: BodyModel | None = None):
+    """One of the original's tricks as the engine makes it for the laptop (kernel/mind/engine/skill.h, from
+    and back to posture ``at``, None: its own) and the one predictor's view of it from there: (the trick, its finite loop written out;
+    predict()'s dict)."""
+    t, why = _new("kc_trick"), C.create_string_buffer(160)
+    if not core.lib().kc_skill(_on(body), name.encode(), -1 if at is None else POSTURE_CODE[at], C.byref(t), why):
+        raise ValueError(f"the engine makes no {name}: {why.value.decode()}")
+    own = next(k for k, v in POSTURE_CODE.items() if v == t.end_posture)
+    pred = _predict(t, own, False, body)
+    frames = _frames(t)
+    if t.repeats > 1:
+        a, b = t.loop_start, t.loop_end + 1
+        frames = frames[:b] + frames[a:b] * (t.repeats - 1) + frames[b:]
+    return Trick(name, frames, end_posture=Posture(t.end_posture)), pred
+
+
+def pop(left: bool = False, windup: float = 0.0, start: tuple[float, float] | None = None,
+        body: BodyModel | None = None) -> dict:
+    """The get-up (kernel/mind/engine/pop.h): its three poses as built (over his right side;
     the player mirrors them for the left; every angle what the servo that plays it reaches) and its gates:
     {frames: [(joints dict, dur, hold, easing)], gates: [(frame, kind, past_deg, lead_ms, max_ticks)],
     mirror, throw_ticks, head_clear, lead_ms, lie (where the model has him lying at the start: TELEMETRY pitch,
     roll), attitudes (TELEMETRY pitch and roll the model predicts at each pose, as built), load (kgcm, joint,
     frame, over_s: the most a leg servo carries)}. ``start``: where he lies (TELEMETRY pitch, roll; default on
-    his back). ``pan_sign``: which way a positive head turn looks, instead
-    of the model's ([model.head]; a study); ``czp``: {joint id: servo zero} instead of [model.servo]'s (a
-    study: a servo re-seated or recalibrated)."""
-    from kilo.tricks.model import CANONICAL, JOINT_NAMES
-
-    args = [binary(path), "--trick", "pop", "--left", str(int(left)), "--windup", str(windup)]
-    if pan_sign is not None:
-        args += ["--pan-sign", str(pan_sign)]
-    if start is not None:
-        args += ["--pitch", str(start[0]), "--roll", str(start[1])]
-    for j, z in (czp or {}).items():
-        args += ["--set", f"czp{int(j)}={z}"]
-    out = subprocess.run(args, check=True, capture_output=True, text=True).stdout.split("\n")
-    lines = [ln.split() for ln in out if ln.strip()]
-    h = lines[0]
-    info = {"mirror": h[3] == "1", "throw_ticks": int(h[5]), "head_clear": float(h[7]), "lead_ms": int(h[9])}
-    info["frames"] = [({JOINT_NAMES[j]: float(f[4 + k]) for k, j in enumerate(CANONICAL)}, int(f[1]), int(f[2]),
-                       int(f[3]) & 3) for f in lines if f[0] == "frame"]
-    info["gates"] = [(int(f[1]), int(f[2]), int(f[3]) / 16, int(f[4]), int(f[5])) for f in lines if f[0] == "gate"]
-    lie = next(f for f in lines if f[0] == "lie")
-    info["lie"] = (float(lie[2]), float(lie[4]))
-    info["load"] = {"kgcm": float(lie[6]), "joint": int(lie[8]), "frame": int(lie[10]), "over_s": float(lie[12])}
-    info["attitudes"] = [(float(f[3]), float(f[5])) for f in lines if f[0] == "attitude"]
-    return info
+    his back)."""
+    b = body or BODY
+    lie = (b.on_back_pitch_deg, b.on_back_roll_deg) if start is None else start
+    t, s = _must(_made("kc_pop", "kc_pop_says", body, int(left), windup, *lie), "get-up")
+    return {"mirror": bool(s["mirror"]), "throw_ticks": s["throw_ticks"], "head_clear": s["head_clear"],
+            "lead_ms": s["lead_ms"], "lie": (s["lie_pitch"], s["lie_roll"]),
+            "frames": [({k: float(v) for k, v in f.joints.items()}, f.dur, f.hold, int(f.easing)) for f in _frames(t)],
+            "gates": [(t.gate_frame[i], t.gate_kind[i], t.gate_past_a16[i] / 16, t.gate_lead_ms[i], t.gate_max_ticks[i])
+                      for i in range(t.n_gates)],
+            "load": {"kgcm": s["load_kgcm"], "joint": s["load_joint"], "frame": s["load_frame"], "over_s": s["over_s"]},
+            "attitudes": list(zip(s["pitch"], s["roll"]))[:t.n]}
 
 
-TRIPOD_KEYS = ("pitch", "hip_h", "foot_x", "com_x", "tail_x", "feet_g", "tail_g", "sh", "kn", "fwd", "back", "paw",
-               "nose", "given")
+def rear(tempo: float = 1.0, pitch_max: float | None = None, paw: bool = True, body: BodyModel | None = None):
+    """The rear-up (kernel/mind/engine/rear.h) and what the engine says of it: (trick, info), info the struct
+    kc_rear_says (kernel/host/core/core.h) by name, with ``top`` (the stand: pitch (TELEMETRY nose up),
+    top_margin, sh, kn (the hind servos' kg cm there) ...: the same numbers), ``land`` each frame's landing
+    frame (None: the straight line to STAND), ``loads`` each frame's most, ``names``, ``predicted``
+    (TELEMETRY nose up at each frame's end) and watch: {from, until, stop_ticks}. None and {why} when the
+    engine makes none."""
+    t, s, ok = _made("kc_rear", "kc_rear_says", body, tempo, -1.0 if pitch_max is None else pitch_max, int(paw))
+    if not ok:
+        return None, {"why": s["why"]}
+    names, land = s.pop("names"), s.pop("land")
+    info = dict(s, top=s, pawed=bool(s["pawed"]),
+                watch={"from": t.watch_from, "until": t.watch_until, "stop_ticks": t.stop_ticks},
+                names=[names[16 * i:16 * i + 16].split("\0")[0] for i in range(t.n)],
+                predicted=s["predicted"][:t.n], land=[None if f == 255 else f for f in land[:t.n]],
+                loads=s["frame_load"][:t.n])
+    return _trick("rear_up", t), info
 
 
-def _pairs(f: list[str]) -> dict:
-    """ "key value key value ..." from a line's fields: numbers as floats, the rest as words."""
-    out: dict = {}
-    for k, v in zip(f[0::2], f[1::2]):
-        try:
-            out[k] = float(v)
-        except ValueError:
-            out[k] = v
-    return out
+def posture(frm: str | tuple, to: str, tempo: float = 1.0, body: BodyModel | None = None):
+    """The move (kernel/mind/engine/posture.h) from ``frm`` (stand, sit, rest, or eleven joint angles in the
+    tricks' canonical order) to ``to`` (stand, sit, rest): (trick, {margin, direct, via, stages, plan, refused:
+    the better ways set aside because the predictor says they tip him, exp_pitch, exp_roll}); (None, {why})
+    when it finds no way."""
+    t, s, ok = _made("kc_posture", "kc_posture_says", body, _joints(frm), POSTURE_CODE[to], tempo)
+    if not ok:
+        return None, {"why": s["why"]}
+    via = next((k for k, v in POSTURE_CODE.items() if v == s["via"]), "-")
+    return _trick(f"be_{to}", t), dict(s, via=via, exp_pitch=t.exp_pitch, exp_roll=t.exp_roll)
 
 
-def tripod(angles, path: str | None = None) -> dict:
-    """The hind feet and tail tripod's statics of eleven joint angles (canonical order; engine/rear.h tripod()):
-    {pitch, hip_h, ..., sh, kn, given}."""
-    out = subprocess.run([binary(path), "--tripod", *[str(float(a)) for a in angles]], check=True,
-                         capture_output=True, text=True).stdout.split()
-    return {out[i]: float(out[i + 1]) for i in range(1, len(out) - 1, 2)}
+# ---- the predictor and the rest finder -----------------------------------------------------------------
+def _joints(pose):
+    """Eleven angles for a call: a posture's name, eleven angles in canonical order, or None (none)."""
+    if pose is None:
+        return None
+    return core.floats(P.POSTURE_ANGLES[pose] if isinstance(pose, str) else pose)
 
 
-def rear(tempo: float = 1.0, pitch_max: float | None = None, paw: bool = True, sets: dict | None = None,
-         path: str | None = None):
-    """The engine's rear-up (kernel/mind/engine/rear.h) as a kilo.tricks.model.Trick, and what the engine
-    says of it: (trick, info) with info = {top: {pitch (TELEMETRY nose up on the stand), top_margin, sh, kn (the
-    hind servos' kg cm there), tail_kgcm, tail_g, paw, reach (the front paws' height folded, stretched), nose,
-    hip, stand_sh, stand_kn, gather_sh, gather_kn, gather_pitch, gather_margin, gather_kgcm, settle_pitch, ...},
-    load_peak, over_up, over_down (seconds past hold_kgcm), hold, hold_over, edge (the least share margin along
-    the move, mm), drop (the largest topple), stop_margin, stop_drop, pawed, top_frame, down_frame, names,
-    predicted (TELEMETRY nose up at each frame's end), land (each frame's landing frame, None: the straight line
-    to STAND), loads (each frame's most), watch: {from, until, stop_ticks}};
-    top also has room (the lean the board's balance can take back on the stand, deg), room_kn (how far a hind
-    knee moves for [model.correction] tripod_lean_deg), back (how far past the stand he pitches before he goes
-    over backward) and cap (engine/rear.h rear_pitch_cap). ``sets``: the model changed for a study (engine-judge --set: com_dx, com_dz,
-    tail_len, tail_droop, tripod_lean, ...). None and {"why"} when the engine makes none."""
-    from kilo.tricks.model import Posture, Trick
-
-    args = [binary(path), "--trick", "rear", "--tempo", str(tempo), "--paw", str(int(paw))]
-    if pitch_max is not None:
-        args += ["--pitch-max", str(pitch_max)]
-    for k, v in (sets or {}).items():
-        args += ["--set", f"{k}={v}"]
-    r = subprocess.run(args, capture_output=True, text=True)
-    if r.returncode != 0:
-        return None, {"why": r.stdout.strip().split("\n")[0]}
-    lines = [ln.split() for ln in r.stdout.split("\n") if ln.strip()]
-    h = lines[0]
-    top = _pairs(h[4:])
-    info: dict = {"top_frame": int(h[3]), "top": top, "down_frame": int(top["down"])}
-    for k in ("load_peak", "over_up", "over_down", "hold", "hold_over", "edge", "drop", "stop_margin", "stop_drop"):
-        info[k] = top[k]
-    info["pawed"] = top["pawed"] == 1
-    w = next(f for f in lines if f[0] == "watch")
-    info["watch"] = {"from": int(w[2]), "until": int(w[4]), "stop_ticks": int(w[6])}
-    poses = [f for f in lines if f[0] == "pose"]
-    info["names"] = [f[2] for f in poses]
-    info["predicted"] = [float(f[4]) for f in poses]
-    info["land"] = [None if int(f[6]) == 255 else int(f[6]) for f in poses]
-    info["loads"] = [float(f[8]) for f in poses]
-    frames = _frames([f for f in lines if f[0] == "frame"])
-    t = Trick("rear_up", tuple(frames), end_posture=Posture.STAND, stop_ticks=info["watch"]["stop_ticks"])
-    return t, info
+def _predict(t, start, mirror: bool, body: BodyModel | None) -> dict:
+    o = _new("kc_prediction")
+    if not core.lib().kc_predict(_on(body), C.byref(t), _joints(start), int(mirror), C.byref(o)):
+        return {"failed": True, "frames": []}
+    d = core.as_dict(o)
+    per = [d.pop(k) for k in ("pitch", "roll", "wide", "four_feet", "tripod", "support", "knot_u", "knot_pitch",
+                              "knot_roll")]
+    room = d.pop("room")
+    d.update(tips=bool(d["tips"]), rocks=bool(d["rocks"]), rock_why=d["rock_why"] or None, why=d["why"] or "-")
+    d["frames"] = [{"pitch": p, "roll": r, "wide": w, "four_feet": bool(ff), "tripod": bool(tri), "support": s,
+                    "knot": (u, kp, kr) if u > 0 else None, "room": tuple(room[4 * f:4 * f + 4])}
+                   for f, (p, r, w, ff, tri, s, u, kp, kr) in enumerate(zip(*per)) if f < o.n]
+    return d
 
 
-def _frames(lines):
-    """The "frame dur hold flags a0..a10" lines engine-judge prints, as kilo.tricks.model Keyframes."""
-    from kilo.tricks.model import CANONICAL, JOINT_SLOTS, Easing, Keyframe
-
-    out = []
-    for f in lines:
-        dur, hold, flags = int(f[1]), int(f[2]), int(f[3])
-        a: list = [None] * JOINT_SLOTS
-        for k, j in enumerate(CANONICAL):
-            a[j] = int(f[4 + k])
-        out.append(Keyframe(tuple(a), dur=dur, hold=hold, easing=Easing(flags & 3)))
-    return out
-
-
-POSTURE_CODE = {"stand": 3, "sit": 2, "rest": 1}
-
-
-def posture(frm: str, to: str, tempo: float = 1.0, path: str | None = None):
-    """The engine's move (kernel/mind/engine/posture.h) from ``frm`` (stand, sit, rest, or eleven joint
-    angles in the tricks' canonical order, comma-separated) to ``to`` (stand, sit, rest) as a
-    kilo.tricks.model.Trick, and what the engine says of it: (trick, {margin, direct, via, stages,
-    plan, refused: the better ways set aside because the predictor says they tip him}); (None, {why}) when it
-    finds no way."""
-    from kilo.tricks.model import Posture, Trick
-
-    r = subprocess.run([binary(path), "--posture", frm, to, "--tempo", str(tempo)], capture_output=True, text=True)
-    lines = [ln.split() for ln in r.stdout.split("\n") if ln.strip()]
-    if r.returncode != 0:
-        return None, {"why": r.stdout.strip()}
-    h = lines[0]
-    info = {"margin": float(h[2]), "direct": float(h[4]), "via": h[6], "stages": int(h[8]),
-            "exp_pitch": int(h[10]), "exp_roll": int(h[11]), "refused": int(h[13]), "plan": " ".join(h[15:])}
-    frames = _frames([f for f in lines if f[0] == "frame"])
-    t = Trick(f"be_{to}", tuple(frames), end_posture=Posture(POSTURE_CODE[to]), expected_roll=info["exp_roll"],
-              expected_pitch=info["exp_pitch"], stop_ticks=40)
-    return t, info
+def predict(frames, start=None, mirror: bool = False, body: BodyModel | None = None) -> dict:
+    """What the one predictor (kernel/mind/engine/predict.h, the one the trick player watches every move
+    with) says a move does to his attitude: ``frames`` a list of (dur, hold, flags, eleven whole-degree angles
+    in canonical order, -128 unchanged), from ``start`` (stand, sit, rest, eleven angles, or None: frame 0's own
+    rest), mirrored as it would play. {tips, why, rocks, rock_why, drop, margin, edge, spread, load_kgcm, over_s,
+    steps, ..., frames: [{pitch, roll, wide, four_feet, knot, tripod, support, room}]} (TELEMETRY degrees: pitch
+    nose down +, roll right side up +; knot: the move's bend (how far along, pitch, roll) or None; room: how far
+    he can be tipped each way before his centre of mass is over the edge, roll growing, falling, pitch growing,
+    falling)."""
+    t = _new("kc_trick")
+    if not 0 < len(frames) <= len(t.dur):
+        raise ValueError(f"a move has 1 to {len(t.dur)} frames, not {len(frames)}")
+    t.n = len(frames)
+    for i, (dur, hold, flags, angles) in enumerate(frames):
+        t.dur[i], t.hold[i], t.flags[i] = max(1, min(255, int(dur))), max(0, min(255, int(hold))), int(flags)
+        t.ang[i * core.JOINTS:(i + 1) * core.JOINTS] = [int(a) for a in angles]
+    return _predict(t, start, mirror, body)
 
 
-def rest(angles, servos: str = "eeprom", path: str | None = None, start_pitch: float | None = None,
-         sets: dict | None = None) -> dict:
-    """Where the engine's rest finder (kernel/mind/engine/rest.h) puts the body for joint ``angles``
-    (eleven, the tricks' canonical order, degrees), with the servos ``asked`` (no pulse clamp),
-    ``eeprom`` (Kilo's calibration) or ``reseated`` (the right hind shoulder re-seated): pitch (nose up
-    +), roll (left side down +), margin, com_h, topples, telemetry (pitch, roll), contacts, and
-    what the legs carry there (engine/rest.h leg_load): hind and front (grams on the pair's feet, each
-    shoulder's and knee's servo in kg cm) and clear (the front paws above the floor). ``start_pitch``: start
-    pitched this far nose up instead of level. ``sets``: the model changed for a study (engine-judge --set)."""
-    args = [binary(path), "--rest", servos, *[str(float(a)) for a in angles]]
+def tripod(angles, body: BodyModel | None = None) -> dict:
+    """The hind feet and tail tripod's statics of eleven joint angles (canonical order; kernel/mind/engine/
+    rear.h tripod()): {pitch, hip_h, ..., sh, kn, given, room}."""
+    o = _new("kc_tripod_says")
+    core.lib().kc_tripod(_on(body), core.floats(angles), C.byref(o))
+    return core.as_dict(o)
+
+
+def rest(angles, servos: str = "eeprom", start_pitch: float | None = None, start_R=None,
+         body: BodyModel | None = None) -> dict:
+    """Where the rest finder (kernel/mind/engine/rest.h) puts the body for joint ``angles`` (eleven, canonical
+    order, degrees), with the servos ``asked`` (no pulse clamp), ``eeprom`` (Kilo's calibration) or
+    ``reseated`` (the right hind shoulder re-seated): pitch (nose up +), roll (left side down +), margin,
+    com_h, topples, drop, R (body to world, nine by rows), telemetry (pitch, roll), contacts, and what the legs
+    carry there (leg_load): hind and front (grams on the pair's feet, each shoulder's and knee's servo in kg
+    cm) and clear (the front paws above the floor). Started level, or pitched ``start_pitch`` nose up, or from
+    the orientation ``start_R``."""
     if start_pitch is not None:
-        args += ["--from", str(start_pitch)]
-    for k, v in (sets or {}).items():
-        args += ["--set", f"{k}={v}"]
-    out = subprocess.run(args, check=True, capture_output=True, text=True).stdout.split()
-    v = dict(zip(out[1:12:2], out[2:13:2]))
-    i, h, f = out.index("contacts"), out.index("hind"), out.index("front")
-    return {"pitch": float(v["pitch"]), "roll": float(v["roll"]), "margin": float(v["margin"]),
-            "com_h": float(v["com_h"]), "topples": int(v["topples"]),
-            "telemetry": (float(out[i - 2]), float(out[i - 1])), "contacts": set(out[i + 1:h]),
-            "hind": (float(out[h + 1]), float(out[h + 3]), float(out[h + 4])),
-            "front": (float(out[f + 1]), float(out[f + 3]), float(out[f + 4])),
-            "clear": float(out[out.index("clear") + 1])}
+        c, s = math.cos(math.radians(start_pitch)), math.sin(math.radians(start_pitch))
+        start_R = (c, 0, -s, 0, 1, 0, s, 0, c)
+    o = _new("kc_rest_says")
+    core.lib().kc_rest(_on(body), SERVOS[servos], core.floats(angles),
+                       None if start_R is None else core.floats(start_R), C.byref(o))
+    d = core.as_dict(o)
+    return dict(d, telemetry=(d["tel_pitch"], d["tel_roll"]), contacts=core.points_in(d["contacts"]),
+                hind=tuple(d["hind"]), front=tuple(d["front"]))
+
+
+def follow(a, b, R, servos: str = "reseated", deg_per_sample: float = 2.0, body: BodyModel | None = None) -> dict:
+    """The straight move in joint space from angles ``a`` to ``b``, each rest from the one before, from the
+    orientation ``R`` (kernel/mind/engine/rest.h follow, Along): {margin, share_margin, drop, contacts, roll_max,
+    pitch_lo, pitch_hi, load_hi, load_joint, samples, over, R: where it ends}."""
+    r, o = core.floats(R), _new("kc_along")
+    core.lib().kc_follow(_on(body), SERVOS[servos], core.floats(a), core.floats(b), r, deg_per_sample, C.byref(o))
+    d = core.as_dict(o)
+    return dict(d, contacts=core.points_in(d["contacts"]), R=list(r))
+
+
+def joints_of(d: dict) -> list[float]:
+    """{joint name: angle} as eleven angles in canonical order."""
+    return [float(d[JOINT_NAMES[j]]) for j in CANONICAL]
+
+
+def changed(body: BodyModel | None = None, **kw) -> BodyModel:
+    """The model with fields changed for a study, a part's as ``tail__len_mm=...``."""
+    m = body or BODY
+    for k, v in kw.items():
+        part, _, name = k.rpartition("__")
+        m = replace(m, **{part: replace(getattr(m, part), **{name: v})}) if part else replace(m, **{name: v})
+    return m

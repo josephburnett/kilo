@@ -1,5 +1,5 @@
 """The heading hold (kernel/mind/engine/heading.h) in a closed loop:
-the kernel's own engine (engine-judge --hold) walks the virtual body (the judge's RockingPhysics, its
+the kernel's own engine (kilo.engine.Walk, the hold in the loop) walks the virtual body (the judge's RockingPhysics, its
 legs giving as the model says, the body's balance loop on), and the body turns: one side's feet push
 less than the other's (``grip``), and a stride difference turns him the model's steer fraction of
 what it would turn wheels (turning in place, the model's turn fraction). The gyro's yaw rate goes
@@ -25,6 +25,7 @@ import pytest
 from kilo import engine as E
 from kilo.measure.score import Judge
 from kilo.planner.model import BodyModel
+from kilo.protocol import kilo_protocol as P
 from kilo.vbody.pose import Key, PosePlayer
 from kilo.vbody.sim import BALANCE_DEFAULTS
 
@@ -54,9 +55,9 @@ def run(gait: str, speed: float, hold: bool = True, grip=GRIP_LEFT, turn_frac: f
         g = PosePlayer(0, model)
     finally:
         PosePlayer.PHYSICS = old
-    bal = dict(BALANCE_DEFAULTS, enable=1, kp_q8=253)
+    bal = dict(BALANCE_DEFAULTS, enable=1)
     ph = g.physics
-    w = E.HeldWalk(gait, speed, ticks=ticks + LOOKAHEAD + 20, at=at, learned=learned, direction=direction)
+    w = E.Walk(gait, speed, at=at, hold=True, learned=learned, direction=direction)
     k0 = 10
     out = {k: [] for k in ("tick", "yaw", "heading", "roll", "pitch", "err_p", "err_r", "trim", "learned", "margin",
                            "lifting", "plan")}
@@ -65,44 +66,40 @@ def run(gait: str, speed: float, hold: bool = True, grip=GRIP_LEFT, turn_frac: f
     planned = 0
     done = False
     yaws: list = []
-    try:
-        for k in range(1, k0 + ticks):
-            while not done and planned + k0 <= k + LOOKAHEAD:
-                r = w.next(yaws if hold else ())
-                yaws = []
-                if r is None:
-                    done = True
-                    break
-                row, trim, _, learned_now, plan_now = r
-                plans[row.tick] = row
-                info[row.tick] = (trim, learned_now, plan_now)
-                pred[row.tick] = (row.pitch, row.roll)
-                g.queue.append(Key(row.tick + k0, 0, row.support, list(row.x), list(row.z), pitch=row.pitch,
-                                   roll=row.roll))
-                planned += 1
-            g.queue.sort(key=lambda q: q.tick)
-            g.tick(k, (ph.pitch, ph.roll), ph.rates, bal, True)
-            ph.step()
-            yaws.append(ph.yaw_rate + bias)
-            t = k - k0
-            if t >= 0 and t in plans:
-                out["tick"].append(t)
-                out["yaw"].append(ph.yaw_rate)
-                out["heading"].append(ph.heading)
-                out["roll"].append(ph.roll)
-                out["pitch"].append(ph.pitch)
-                out["err_p"].append(ph.pitch - pred[t][0])
-                out["err_r"].append(ph.roll - pred[t][1])
-                out["trim"].append(info[t][0])
-                out["learned"].append(info[t][1])
-                out["plan"].append(info[t][2])
-                out["margin"].append(plans[t].margin if bin(plans[t].lifting).count("1") == 1 else math.nan)
-                out["lifting"].append(plans[t].lifting)
-            if ph.fallen:
-                out["fell"] = True
+    for k in range(1, k0 + ticks):
+        while not done and planned + k0 <= k + LOOKAHEAD:
+            row = w.next(yaws if hold else ())
+            yaws = []
+            if row is None:
+                done = True
                 break
-    finally:
-        w.close()
+            plans[row.tick] = row
+            info[row.tick] = (w.last.trim, w.last.learned, w.last.plan_dps)
+            pred[row.tick] = (row.pitch, row.roll)
+            g.queue.append(Key(row.tick + k0, 0, row.support, list(row.x), list(row.z), pitch=row.pitch,
+                               roll=row.roll))
+            planned += 1
+        g.queue.sort(key=lambda q: q.tick)
+        g.tick(k, (ph.pitch, ph.roll), ph.rates, bal, True)
+        ph.step()
+        yaws.append(ph.yaw_rate + bias)
+        t = k - k0
+        if t >= 0 and t in plans:
+            out["tick"].append(t)
+            out["yaw"].append(ph.yaw_rate)
+            out["heading"].append(ph.heading)
+            out["roll"].append(ph.roll)
+            out["pitch"].append(ph.pitch)
+            out["err_p"].append(ph.pitch - pred[t][0])
+            out["err_r"].append(ph.roll - pred[t][1])
+            out["trim"].append(info[t][0])
+            out["learned"].append(info[t][1])
+            out["plan"].append(info[t][2])
+            out["margin"].append(plans[t].margin if bin(plans[t].lifting).count("1") == 1 else math.nan)
+            out["lifting"].append(plans[t].lifting)
+        if ph.fallen:
+            out["fell"] = True
+            break
     return out
 
 
@@ -149,7 +146,7 @@ def test_the_hold_brings_the_yaw_rate_near_zero(walk58):
     assert abs(h["yaw"]) < 0.15 * f["yaw"] and abs(h["yaw"]) < 0.4, (f["yaw"], h["yaw"])
     assert abs(held["heading"][-1]) < 10.0  # the heading it started with, within a few degrees
     assert h["learned"] > 0.5  # deg/s: the own turn learned to the left (the left side's slip), steered off
-    assert abs(h["trim"]) < 0.6
+    assert abs(h["trim"]) < P.LOOP_HEADING_TRIM_MAX
 
 
 def test_the_hold_does_not_upset_the_balance(walk58):
@@ -188,7 +185,7 @@ def test_mirrored_body_turns_the_trim_the_other_way():
 
 def test_a_steer_changes_the_heading_held():
     """Steering left for 4 s: he turns, and from the steer's end he holds the new heading."""
-    held = run("walk", 58.0, ticks=1300, at=("300:steer=0.5", "500:steer=0"))
+    held = run("walk", 58.0, ticks=1300, at=((300, "steer", 0.5), (500, "steer", 0.0)))
     t = held["tick"]
     at = lambda tick: held["heading"][t.index(tick)]  # noqa: E731
     assert at(500) - at(300) > 5.0  # the steer turned him left
@@ -234,7 +231,7 @@ def test_a_turn_in_place_comes_out_as_planned(turn_body, direction):
     assert 14.0 < sign * h["plan"] < 16.5, h["plan"]
     assert abs(h["yaw"] - h["plan"]) < 0.7, (h["yaw"], h["plan"], h["trim"])
     assert sign * free["yaw"] < sign * h["plan"] - 2.0, (free["yaw"], h["plan"])  # the slip without the hold
-    assert abs(h["trim"]) < 0.6
+    assert abs(h["trim"]) < P.LOOP_HEADING_TRIM_MAX
 
 
 # ---- the study ------------------------------------------------------------------------------------

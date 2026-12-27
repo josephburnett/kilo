@@ -26,7 +26,7 @@
 // which the Circle kernel builds in), so the tests use throwaway keys.
 //
 //   kilo-mind-host --port /dev/pts/N | --lockstep SOCKET [--listen [ADDR:]PORT] [--authorized-keys FILE] [--reset-fifo PATH]
-//                  [--card DIR] [--duration S] [--verbose] [--remote] [--behaviour] [--seed N] [--balance KP]
+//                  [--card DIR] [--duration S] [--verbose] [--remote] [--behaviour] [--seed N] [--balance]
 //                  [--camera] [--record-out FILE]
 //
 // --record-out: at the end, the flight recorder's blocks as they are in RAM, to FILE (the tests compare runs).
@@ -154,14 +154,14 @@ int usage() {
   fprintf(stderr,
           "usage: kilo-mind-host --port PATH | --lockstep SOCKET [--listen [ADDR:]PORT] [--authorized-keys FILE] [--reset-fifo PATH]\n"
           "                      [--card DIR] [--duration SECONDS] [--verbose] [--remote] [--behaviour] [--seed N]\n"
-          "                      [--balance KP] [--record-mb N] [--light-sleep] [--camera] [--record-out FILE]\n"
+          "                      [--balance] [--record-mb N] [--light-sleep] [--camera] [--record-out FILE]\n"
           "  --lockstep SOCKET  a virtual body on one simulated clock with this program (kilo.vbody.core --lockstep)\n"
           "  --record-out FILE  the flight recorder's blocks at the end\n"
           "  --camera       a camera that sends a generated test pattern (else: no camera)\n"
           "  --light-sleep  the remote's A7: LIMP once he lies still, the sleep 30 s of nothing later\n"
           "                 (mind/power/sleep.h; the loop\n"
           "                 itself does not slow down here; KILO_LIGHT_SLEEP on the Pi)\n"
-          "  --record-mb N  the flight recorder's RAM, MB (default 16; the Pi has 64)\n"
+          "  --record-mb N  the flight recorder's RAM, MB (default 16; the Pi has 256)\n"
           "  --authorized-keys FILE  the laptops' public keys --listen accepts (default %s)\n"
           "  --card DIR  take kernel updates (kilo update --host) into DIR as if it were the SD card, and\n"
           "              flash DIR/body.bin at start if the body runs another build (DIR/body-result.txt)\n"
@@ -201,7 +201,7 @@ int main(int argc, char** argv) {
   const char* listen = nullptr;
   const char* reset_fifo = nullptr;
   const char* card = nullptr;
-  unsigned long record_mb = 16;  // the flight recorder's RAM here (the Pi's is record::kStoreBytes, 64 MB)
+  unsigned long record_mb = 16;  // the flight recorder's RAM here (the Pi's is record::kStoreBytes)
   const char* keys_path = KILO_AUTHORIZED_KEYS;
   double duration_s = -1;
   bool verbose = false;
@@ -247,9 +247,8 @@ int main(int argc, char** argv) {
       cfg.seed = strtoull(argv[++i], &end, 10);
       if (*end != '\0') return usage();
       seeded = true;
-    } else if (strcmp(argv[i], "--balance") == 0 && i + 1 < argc) {
-      cfg.balance_kp = strtod(argv[++i], &end);
-      if (*end != '\0' || cfg.balance_kp < 0 || cfg.balance_kp > 0.996) return usage();
+    } else if (strcmp(argv[i], "--balance") == 0) {
+      cfg.balance = true;
     } else {
       return usage();
     }
@@ -362,6 +361,8 @@ int main(int argc, char** argv) {
   }
   static PatternCamera pattern(clock, with_camera);
   mind.attach_camera(pattern);
+  static camera::Vision vision(clock, pattern, mind.kilo().body);  // the loop runs it here (camera/vision.h)
+  if (with_camera) mind.attach_vision(vision, false);
   mind.start();
   if (card_flash != nullptr) {
     mind.hold_ready(true);  // not ready until the check is over (as on the Pi)

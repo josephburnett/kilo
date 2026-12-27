@@ -31,7 +31,7 @@ extern "C" {
 
 /* ---- Versions and link constants ---- */
 #define KILO_PROTO_MAJOR 3u
-#define KILO_PROTO_MINOR 5u
+#define KILO_PROTO_MINOR 6u
 #define KILO_BAUD 250000UL
 #define KILO_MAX_PAYLOAD 60u
 #define KILO_HEADER_BYTES 2u
@@ -52,6 +52,7 @@ extern "C" {
 #define KILO_POSE_DEPTH 5u
 #define KILO_POSE_LOOKAHEAD_TICKS 3u
 #define KILO_POSE_HOLD_TICKS 5u
+#define KILO_POSE_SETTLE_Q2 8u
 #define KILO_POSE_MAX_AHEAD_TICKS 250u
 #define KILO_HEARTBEAT_IDLE_MS 100u
 #define KILO_MIND_ALIVE_MS 1000u
@@ -109,6 +110,7 @@ enum kilo_msg_id {
     KILO_MSG_PONG = 0x89,
     KILO_MSG_STATS = 0x8A,
     KILO_MSG_PCA_COUNTS = 0x8B,
+    KILO_MSG_BATTERY_RAW = 0x8C,
     KILO_MSG_LOG = 0x8F,
 };
 
@@ -348,6 +350,26 @@ enum kilo_walk_record {
     KILO_WALK_RECORD_ACTIVITY = 22,
     KILO_WALK_RECORD_WANT = 23,
     KILO_WALK_RECORD_CAMERA = 24,
+    KILO_WALK_RECORD_FRAME = 25,
+    KILO_WALK_RECORD_TIMING = 26,
+    KILO_WALK_RECORD_SHED = 27,
+    KILO_WALK_RECORD_REDUCED = 64,
+    KILO_WALK_RECORD_RAW = 65,
+};
+
+enum kilo_stage_result {
+    KILO_STAGE_RESULT_RAN = 0,
+    KILO_STAGE_RESULT_OVERRAN = 1,
+    KILO_STAGE_RESULT_SKIPPED_LATE = 2,
+    KILO_STAGE_RESULT_SKIPPED_OVER = 3,
+    KILO_STAGE_RESULT_SKIPPED_FULL = 4,
+};
+
+enum kilo_shed_why {
+    KILO_SHED_WHY_RECORDED_AGAIN = 0,
+    KILO_SHED_WHY_RAM = 1,
+    KILO_SHED_WHY_CARD = 2,
+    KILO_SHED_WHY_NOTES = 3,
 };
 
 enum kilo_run_kind {
@@ -597,12 +619,35 @@ enum kilo_camera_error {
 enum kilo_camera_format {
     KILO_CAMERA_FORMAT_NONE = 0,
     KILO_CAMERA_FORMAT_GBRG10P = 1,
+    KILO_CAMERA_FORMAT_GREY8 = 2,
 };
 
 enum kilo_camera_fetch_result {
     KILO_CAMERA_FETCH_RESULT_OK = 0,
     KILO_CAMERA_FETCH_RESULT_NOT_YET = 1,
     KILO_CAMERA_FETCH_RESULT_NO_CAMERA = 2,
+};
+
+enum kilo_stream_kind {
+    KILO_STREAM_KIND_READING = 0,
+    KILO_STREAM_KIND_COMMAND = 1,
+    KILO_STREAM_KIND_PREDICTION = 2,
+    KILO_STREAM_KIND_RESIDUAL = 3,
+    KILO_STREAM_KIND_BELIEF = 4,
+    KILO_STREAM_KIND_TIMING = 5,
+};
+
+enum kilo_sink_filter {
+    KILO_SINK_FILTER_ALL = 0,
+    KILO_SINK_FILTER_NONE = 1,
+    KILO_SINK_FILTER_COUNT = 2,
+    KILO_SINK_FILTER_EVERY = 3,
+    KILO_SINK_FILTER_DIGEST = 4,
+};
+
+enum kilo_stage {
+    KILO_STAGE_REDUCE = 0,
+    KILO_STAGE_RAW_PACK = 1,
 };
 
 /* ---- Bit flags (masks) ---- */
@@ -672,6 +717,9 @@ enum kilo_camera_fetch_result {
 #define KILO_WALK_FLAGS_TRICK (1u << 4)
 #define KILO_WALK_FLAGS_SAVED (1u << 5)
 #define KILO_WALK_FLAGS_EARLIER_BOOT (1u << 6)
+
+#define KILO_PICTURE_FLAGS_DIGEST (1u << 0)
+#define KILO_PICTURE_FLAGS_BLOCK (1u << 1)
 
 #define KILO_ACTIVITY_FLAGS_FLASH (1u << 0)
 #define KILO_ACTIVITY_FLAGS_UPDATE (1u << 1)
@@ -754,6 +802,90 @@ KILO_STATIC_ASSERT(sizeof(kilo_walk_record_header_t) == 6, kilo_sa_walk_record_h
 KILO_STATIC_ASSERT(offsetof(kilo_walk_record_header_t, kind) == 0, kilo_sa_walk_record_header_kind);
 KILO_STATIC_ASSERT(offsetof(kilo_walk_record_header_t, len) == 1, kilo_sa_walk_record_header_len);
 KILO_STATIC_ASSERT(offsetof(kilo_walk_record_header_t, t_us) == 2, kilo_sa_walk_record_header_t_us);
+
+typedef struct KILO_PACKED kilo_walk_record_long_header_s {
+    uint8_t kind; /* enum walk_record */
+    uint8_t len_lo; /* B; payload bytes after this header, low byte */
+    uint32_t t_us; /* us; as walk_record_header */
+    uint8_t len_hi; /* ... high byte */
+    uint8_t reserved; /* 0 */
+} kilo_walk_record_long_header_t;
+#define KILO_WALK_RECORD_LONG_HEADER_SIZE 8u
+KILO_STATIC_ASSERT(sizeof(kilo_walk_record_long_header_t) == 8, kilo_sa_walk_record_long_header_size);
+KILO_STATIC_ASSERT(offsetof(kilo_walk_record_long_header_t, kind) == 0, kilo_sa_walk_record_long_header_kind);
+KILO_STATIC_ASSERT(offsetof(kilo_walk_record_long_header_t, len_lo) == 1, kilo_sa_walk_record_long_header_len_lo);
+KILO_STATIC_ASSERT(offsetof(kilo_walk_record_long_header_t, t_us) == 2, kilo_sa_walk_record_long_header_t_us);
+KILO_STATIC_ASSERT(offsetof(kilo_walk_record_long_header_t, len_hi) == 6, kilo_sa_walk_record_long_header_len_hi);
+KILO_STATIC_ASSERT(offsetof(kilo_walk_record_long_header_t, reserved) == 7, kilo_sa_walk_record_long_header_reserved);
+
+typedef struct KILO_PACKED kilo_rec_frame_s {
+    uint32_t seq; /* 1.., counting every frame the sensor sent */
+    uint32_t t_us_lo; /* us; the mind's clock when its last pixel had arrived, low half */
+    uint32_t t_us_hi; /* us; ... high half */
+} kilo_rec_frame_t;
+#define KILO_REC_FRAME_SIZE 12u
+KILO_STATIC_ASSERT(sizeof(kilo_rec_frame_t) == 12, kilo_sa_rec_frame_size);
+KILO_STATIC_ASSERT(offsetof(kilo_rec_frame_t, seq) == 0, kilo_sa_rec_frame_seq);
+KILO_STATIC_ASSERT(offsetof(kilo_rec_frame_t, t_us_lo) == 4, kilo_sa_rec_frame_t_us_lo);
+KILO_STATIC_ASSERT(offsetof(kilo_rec_frame_t, t_us_hi) == 8, kilo_sa_rec_frame_t_us_hi);
+
+typedef struct KILO_PACKED kilo_rec_timing_s {
+    uint8_t stage; /* enum stage */
+    uint8_t result; /* enum stage_result */
+    uint32_t seq; /* of its input (a frame's seq) */
+    uint32_t start_us; /* us; the mind's clock when it began (or would have), low half */
+    uint32_t took_us; /* us; 0: it did not run */
+} kilo_rec_timing_t;
+#define KILO_REC_TIMING_SIZE 14u
+KILO_STATIC_ASSERT(sizeof(kilo_rec_timing_t) == 14, kilo_sa_rec_timing_size);
+KILO_STATIC_ASSERT(offsetof(kilo_rec_timing_t, stage) == 0, kilo_sa_rec_timing_stage);
+KILO_STATIC_ASSERT(offsetof(kilo_rec_timing_t, result) == 1, kilo_sa_rec_timing_result);
+KILO_STATIC_ASSERT(offsetof(kilo_rec_timing_t, seq) == 2, kilo_sa_rec_timing_seq);
+KILO_STATIC_ASSERT(offsetof(kilo_rec_timing_t, start_us) == 6, kilo_sa_rec_timing_start_us);
+KILO_STATIC_ASSERT(offsetof(kilo_rec_timing_t, took_us) == 10, kilo_sa_rec_timing_took_us);
+
+typedef struct KILO_PACKED kilo_rec_shed_s {
+    uint8_t kind; /* enum walk_record; what was not recorded */
+    uint8_t why; /* enum shed_why */
+    uint32_t seq; /* the last one's (a frame's seq); 0: not known */
+    uint32_t count; /* of that kind since boot (pictures, not their parts) */
+} kilo_rec_shed_t;
+#define KILO_REC_SHED_SIZE 10u
+KILO_STATIC_ASSERT(sizeof(kilo_rec_shed_t) == 10, kilo_sa_rec_shed_size);
+KILO_STATIC_ASSERT(offsetof(kilo_rec_shed_t, kind) == 0, kilo_sa_rec_shed_kind);
+KILO_STATIC_ASSERT(offsetof(kilo_rec_shed_t, why) == 1, kilo_sa_rec_shed_why);
+KILO_STATIC_ASSERT(offsetof(kilo_rec_shed_t, seq) == 2, kilo_sa_rec_shed_seq);
+KILO_STATIC_ASSERT(offsetof(kilo_rec_shed_t, count) == 6, kilo_sa_rec_shed_count);
+
+typedef struct KILO_PACKED kilo_rec_picture_s {
+    uint32_t seq; /* the frame it is of (FRAME) */
+    uint32_t offset; /* B */
+    uint32_t bytes; /* B; the whole picture's */
+    uint16_t width; /* px */
+    uint16_t height; /* px */
+    uint8_t format; /* enum camera_format */
+    uint8_t flags; /* flags picture_flags */
+    uint16_t was_len; /* B; DIGEST: the record's payload before (more than it held when the recording ends within it); 0 from the mind */
+} kilo_rec_picture_t;
+#define KILO_REC_PICTURE_SIZE 20u
+KILO_STATIC_ASSERT(sizeof(kilo_rec_picture_t) == 20, kilo_sa_rec_picture_size);
+KILO_STATIC_ASSERT(offsetof(kilo_rec_picture_t, seq) == 0, kilo_sa_rec_picture_seq);
+KILO_STATIC_ASSERT(offsetof(kilo_rec_picture_t, offset) == 4, kilo_sa_rec_picture_offset);
+KILO_STATIC_ASSERT(offsetof(kilo_rec_picture_t, bytes) == 8, kilo_sa_rec_picture_bytes);
+KILO_STATIC_ASSERT(offsetof(kilo_rec_picture_t, width) == 12, kilo_sa_rec_picture_width);
+KILO_STATIC_ASSERT(offsetof(kilo_rec_picture_t, height) == 14, kilo_sa_rec_picture_height);
+KILO_STATIC_ASSERT(offsetof(kilo_rec_picture_t, format) == 16, kilo_sa_rec_picture_format);
+KILO_STATIC_ASSERT(offsetof(kilo_rec_picture_t, flags) == 17, kilo_sa_rec_picture_flags);
+KILO_STATIC_ASSERT(offsetof(kilo_rec_picture_t, was_len) == 18, kilo_sa_rec_picture_was_len);
+
+typedef struct KILO_PACKED kilo_picture_digest_s {
+    uint32_t bytes; /* B; how many were there */
+    uint8_t sha256[32]; /* of them: they are in the picture store under it */
+} kilo_picture_digest_t;
+#define KILO_PICTURE_DIGEST_SIZE 36u
+KILO_STATIC_ASSERT(sizeof(kilo_picture_digest_t) == 36, kilo_sa_picture_digest_size);
+KILO_STATIC_ASSERT(offsetof(kilo_picture_digest_t, bytes) == 0, kilo_sa_picture_digest_bytes);
+KILO_STATIC_ASSERT(offsetof(kilo_picture_digest_t, sha256) == 4, kilo_sa_picture_digest_sha256);
 
 typedef struct KILO_PACKED kilo_walk_plan_s {
     uint32_t tick; /* tick; the body tick, unwrapped (POSE.tick is its low 16 bits) */
@@ -1344,7 +1476,7 @@ KILO_STATIC_ASSERT(offsetof(kilo_set_body_pose_t, xshift_mm) == 6, kilo_sa_set_b
 #define KILO_SET_BALANCE_LEN 5u
 typedef struct KILO_PACKED kilo_set_balance_s {
     uint8_t enable; /* range 0..1 */
-    uint8_t kp_q8; /* 1 x 0.00390625; default 128 = 0.5 */
+    uint8_t kp_q8; /* 1 x 0.00390625; default 253 = 0.99 */
     uint8_t kd_ms; /* ms; default 30 */
     uint8_t deadband_deg; /* deg; range 0..30; default 2 */
     uint8_t max_corr_deg; /* deg; range 0..30; default 15 */
@@ -1515,16 +1647,16 @@ typedef struct KILO_PACKED kilo_telemetry_s {
     int16_t rate_roll; /* deg/s x 0.0625 */
     int16_t rate_yaw; /* deg/s x 0.0625 */
     uint16_t dist_mm; /* mm; 0 = no echo */
-    uint16_t batt_mv; /* mV; the pack sampled 10 times a second (the value changes every 0.10 s), scaled for the board's own supply (STATS batt_scale_pm), filtered: an IIR of alpha 1/16, time constant 1.55 s (body/src/core/battery.h) */
+    uint16_t batt_mv; /* mV; the pack sampled 10 times a second (the value changes every 0.10 s), scaled for the board's own supply (STATS batt_scale_pm), filtered ([board_battery] filter_shift: an IIR of alpha 1/16, time constant 1.55 s): what the board's own trips judge. The readings it is made from are BATTERY_RAW */
     uint8_t mode; /* enum mode */
     uint8_t owners; /* low nibble leg owner, high nibble head owner (enum owner) */
     uint16_t flags; /* flags telemetry_flags */
     uint8_t last_rx_seq;
     uint8_t limited; /* flags limited_flags; the legs (and the head) whose pose a joint limit, the slew limit, the end of a servo's travel (EVENT JOINT_TRAVEL) or the leg's reach cut this tick */
-    int16_t ref_pitch; /* deg x 0.0625; the balance reference: while a POSE stream plays always the POSE prediction (plus SET_BODY_POSE for feet), the balance on or not, so measured minus ref is the error against the mind's model; in STANCE the pose; in a posture with the balance on the posture's; else 0 */
-    int16_t ref_roll; /* deg x 0.0625 */
-    int16_t corr_pitch; /* deg x 0.0625; the balance correction the legs carry this tick (frozen while BALANCE_HELD; decays to 0 when the balance is off) */
-    int16_t corr_roll; /* deg x 0.0625 */
+    int16_t ref_pitch; /* deg x 0.0625; the board's own set-point this tick: the attitude its balance steers to, worked out by the board whether the balance is on or not. While a POSE stream plays: the board's interpolation, at its own tick, between the attitudes of the two keys it is moving between (held when the queue runs dry), plus for feet the body pose it has slewed to; so not a POSE field sent back. In STANCE: its body pose on [[postures]] stance; in or moving into any other posture that posture's row; 0 in LIMP and under a reflex. Error = measured - ref, but where the balance is geometric (feet, STANCE, the hind legs) the controller acts on measured - corr - ref */
+    int16_t ref_roll; /* deg x 0.0625; as ref_pitch */
+    int16_t corr_pitch; /* deg x 0.0625; the balance controller's own output this tick, after its low-pass, slew limit and clamp: the correction put into the legs (what they then did is not in it). Frozen while BALANCE_HELD; decays to 0 when the balance is off */
+    int16_t corr_roll; /* deg x 0.0625; as corr_pitch */
     uint8_t pose_queued; /* POSE keys waiting in the queue (0 outside a stream) */
     uint8_t support; /* flags support_flags; the feet (and the tail's tip) the balance corrects through this tick */
     uint8_t tick_load; /* us x 100; max tick time since the last telemetry */
@@ -1695,6 +1827,18 @@ typedef struct KILO_PACKED kilo_pca_counts_s {
 KILO_STATIC_ASSERT(sizeof(kilo_pca_counts_t) == 32, kilo_sa_pca_counts_size);
 KILO_STATIC_ASSERT(offsetof(kilo_pca_counts_t, counts) == 0, kilo_sa_pca_counts_counts);
 
+/* 0x8C BATTERY_RAW: stream. The battery's readings as the ADC took them, one frame for each reading of the pack ([board_battery] sample_ticks: 10 a second). The board scales and filters them into TELEMETRY batt_mv; the same steps over these frames give it again (kilo.logs.boardbatt). */
+#define KILO_BATTERY_RAW_LEN 6u
+typedef struct KILO_PACKED kilo_battery_raw_s {
+    uint16_t tick; /* tick; the tick that took the pack's reading and filtered it */
+    uint16_t pack_counts; /* the pack through its divider against the board's supply, 0..1023 */
+    uint16_t supply_counts; /* the 1.1 V bandgap against the same supply, the latest reading before the pack's (2 ticks); it rises as the supply sags. 0: none read yet */
+} kilo_battery_raw_t;
+KILO_STATIC_ASSERT(sizeof(kilo_battery_raw_t) == 6, kilo_sa_battery_raw_size);
+KILO_STATIC_ASSERT(offsetof(kilo_battery_raw_t, tick) == 0, kilo_sa_battery_raw_tick);
+KILO_STATIC_ASSERT(offsetof(kilo_battery_raw_t, pack_counts) == 2, kilo_sa_battery_raw_pack_counts);
+KILO_STATIC_ASSERT(offsetof(kilo_battery_raw_t, supply_counts) == 4, kilo_sa_battery_raw_supply_counts);
+
 /* 0x8F LOG: stream. Debug builds only. ASCII text, 1..60 B, no terminator. */
 #define KILO_LOG_MIN_LEN 1u
 #define KILO_LOG_MAX_LEN 60u
@@ -1734,7 +1878,7 @@ static inline uint8_t kilo_payload_len_check(uint8_t type, const uint8_t *payloa
         0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF,  /* 0x50 */
         0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF,  /* 0x60 */
         0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 2, 0xFF,  /* 0x70 */
-        16, 35, 24, 14, 3, 6, 32, 9, 0x81, 4, 25, 32, 0xFF, 0xFF, 0xFF, 0x82,  /* 0x80 */
+        16, 35, 24, 14, 3, 6, 32, 9, 0x81, 4, 25, 32, 6, 0xFF, 0xFF, 0x82,  /* 0x80 */
     };
     uint8_t e;
     if (type > KILO_MAX_MSG_ID) return KILO_LEN_UNKNOWN_TYPE;
@@ -1785,6 +1929,7 @@ static inline uint8_t kilo_msg_kind(uint8_t type)
     case KILO_MSG_TELEMETRY:
     case KILO_MSG_JOINTS:
     case KILO_MSG_IMU_RAW:
+    case KILO_MSG_BATTERY_RAW:
     case KILO_MSG_LOG:
         return KILO_KIND_STREAM;
     case KILO_MSG_HELLO:
@@ -1945,7 +2090,7 @@ enum kilo_param_id {
 /* Bit id set: the mind's model and planner use this param's default, never the body's value. */
 #define KILO_PARAM_MODEL_MASK 0x0007E038u
 
-/* ---- Shared defaults and limits (spec [gait], [[joints]], [balance], [head], [battery], [model]) ---- */
+/* ---- Shared defaults and limits (spec [gait], [[joints]], [balance], [head], [loops], [battery], [model]) ---- */
 #define KILO_GAIT_STANCE_H_256 205 /* STANCE's body height, /256 of L1 + L2 */
 /* Joint limits, whole degrees, by legacy joint id. */
 #define KILO_JOINT_HEAD_PAN_ID 0
@@ -2033,7 +2178,7 @@ enum kilo_param_id {
 #define KILO_POSTURE_STANCE_ROLL_A16 8
 #define KILO_POSTURE_STANCE_PITCH_A16 37
 /* SET_BALANCE state at boot; dead band and clamp above LIMIT_DEG are BAD_ARG. */
-#define KILO_BALANCE_KP_Q8 128
+#define KILO_BALANCE_KP_Q8 253
 #define KILO_BALANCE_KD_MS 30
 #define KILO_BALANCE_DEADBAND_DEG 2
 #define KILO_BALANCE_MAX_CORR_DEG 15
@@ -2043,6 +2188,13 @@ enum kilo_param_id {
 /* The correction moves at most this far a tick, through a low-pass of 1 / 2^LOWPASS_SHIFT a tick. */
 #define KILO_BALANCE_SLEW_DEG_PER_TICK 1
 #define KILO_BALANCE_LOWPASS_SHIFT 2
+/* Feet as goals: the correction is held while a foot is up and HOLD_TICKS after; a leg's share of it comes in
+   and goes out over SHARE_RAMP_TICKS. */
+#define KILO_BALANCE_HOLD_TICKS 2
+#define KILO_BALANCE_SHARE_RAMP_TICKS 4
+/* Joint space: each driven joint's {roll, pitch} gain, deg per 57.3 deg; the high side's legs x this / 5. */
+#define KILO_BALANCE_JOINT_GAIN_INIT { {-60, 0}, {-60, -60}, {-120, 0}, {60, 30}, {60, 30}, {-60, 30}, {-60, 30}, {-90, -45}, {-90, -45}, {90, -45}, {90, -45} }
+#define KILO_BALANCE_HIGH_SIDE_FIFTHS 6
 /* SET_HEAD: the mind's default slew (deg/s) and target limit (deg); the i16 that leaves a joint to its owner. */
 #define KILO_HEAD_SPEED_DPS 120
 #define KILO_HEAD_MAX_DEG 180
@@ -2052,8 +2204,166 @@ enum kilo_param_id {
 #define KILO_FALL_TRIPOD_PITCH_DEG 85
 /* Still: every body rate (deg/s) under this: the fall reflex's, the state estimate's, the get-up's gates. */
 #define KILO_FALL_STILL_DPS 20
+/* Samples in a row past the limit that trip it; still ones that end it; limp this long after REST (ticks). */
+#define KILO_FALL_SAMPLES 6
+#define KILO_FALL_STILL_TICKS 10
+#define KILO_FALL_LIMP_TICKS 100
+/* The body pose (SET_BODY_POSE) on the board (spec [body_pose]). */
+#define KILO_BODY_POSE_SLEW_A16_PER_TICK 8
+#define KILO_BODY_POSE_MAX_DEG 30
+#define KILO_BODY_POSE_TRIM_MM_PER_TICK 1
+/* What the board's reflexes share, in ticks (spec [reflex]). */
+#define KILO_REFLEX_REST_MOVE_TICKS 50
+#define KILO_REFLEX_BATT_LIMP_TICKS 100
+#define KILO_REFLEX_WARM_HOLD_TICKS 50
+#define KILO_REFLEX_IMU_STALE_TICKS 10
+#define KILO_REFLEX_IMU_ERR_RUN 3
+/* The board's reading of the pack: from the ADC's counts (BATTERY_RAW) to batt_mv (spec [board_battery]). */
+#define KILO_BOARD_BATTERY_MV_PER_64 646
+#define KILO_BOARD_BATTERY_SAMPLE_TICKS 5
+#define KILO_BOARD_BATTERY_FILTER_SHIFT 4
+#define KILO_BOARD_BATTERY_SUPPLY_FILTER_SHIFT 2
+#define KILO_BOARD_BATTERY_SUPPLY_SETTLE 8
+#define KILO_BOARD_BATTERY_SUPPLY_SLACK_Q4 16
+#define KILO_BOARD_BATTERY_TRIP_SAMPLES 50
+#define KILO_BOARD_BATTERY_CLEAR_SAMPLES 100
+#define KILO_BOARD_BATTERY_CRIT_SAMPLES 10
+#define KILO_BOARD_BATTERY_NO_BATTERY_BELOW_MV 3000
+#define KILO_BOARD_BATTERY_NO_BATTERY_ABOVE_MV 5000
 /* The alive layer: a standing idle move keeps every leg servo at or under this load (kg cm; chosen). */
 #define KILO_ALIVE_STAND_LOAD_KGCM 0.44
+/* The mind's motion loops: what each number is and its unit, spec [loops.*]. */
+#define KILO_LOOP_HEADING_SPEED_RAD_S 0.5
+#define KILO_LOOP_HEADING_SPEED_RAD_PER_CYCLE 1.0
+#define KILO_LOOP_HEADING_DAMPING 1.0
+#define KILO_LOOP_HEADING_TRIM_MAX 0.6
+#define KILO_LOOP_HEADING_ERROR_MAX_DEG 20.0
+#define KILO_LOOP_HEADING_ERROR_FILTER_CYCLES 0.5
+#define KILO_LOOP_HEADING_ERROR_FILTER_MIN_S 0.2
+#define KILO_LOOP_HEADING_OWN_MAX_DPS 30.0
+#define KILO_LOOP_HEADING_WALK_MIN_MM_S 5.0
+#define KILO_LOOP_HEADING_LOST_TICKS_MAX 5
+#define KILO_LOOP_HEADING_SETTLE_S 3.0
+#define KILO_LOOP_HEADING_SETTLED_MIN_S 1.0
+#define KILO_LOOP_HEADING_TURN_STRIDE_FRAC 0.8
+#define KILO_LOOP_HEADING_OFFSET_STEP 0.02
+#define KILO_LOOP_HEADING_OFFSET_CLIP_DPS 1.0
+#define KILO_LOOP_HEADING_OFFSET_TURN_DPS 3.0
+#define KILO_LOOP_HEADING_OFFSET_AGREE_DPS 2.0
+#define KILO_LOOP_HEADING_OFFSET_SEED_READINGS 25
+#define KILO_LOOP_HEADING_OFFSET_RESEED_READINGS 50
+#define KILO_LOOP_FEED_CLOCK_WINDOW_FRAMES 100
+#define KILO_LOOP_FEED_CLOCK_BEHIND_TICKS 1
+#define KILO_LOOP_FEED_CLOCK_RESET_FRAMES 5
+#define KILO_LOOP_FEED_REPLAN_AHEAD_TICKS 2
+#define KILO_LOOP_FEED_LATE_WAKES 2
+#define KILO_LOOP_FEED_STREAM_RATE_MS 1000
+#define KILO_LOOP_FEED_STANCE_MS 600
+#define KILO_LOOP_FEED_ENTER_MS 600
+#define KILO_LOOP_FEED_MIND_STALL_MS 500
+#define KILO_LOOP_FEED_WALK_HANDOVER_MS 1000
+#define KILO_LOOP_FEED_WALK_QUEUE_MS 5000
+#define KILO_LOOP_FEED_PLAY_START_MS 2000
+#define KILO_LOOP_FEED_PLAY_LATE_MS 1000
+#define KILO_LOOP_FEED_PLAY_END_MS 1000
+#define KILO_LOOP_FEED_MEASURE_END_MS 1500
+#define KILO_LOOP_WATCH_OVER_READINGS 2
+#define KILO_LOOP_WATCH_GET_UP_OVER_READINGS 3
+#define KILO_LOOP_WATCH_COM_UNCERTAIN_MM 3.0
+#define KILO_LOOP_WATCH_KNOT_DEG 1.0
+#define KILO_LOOP_WATCH_ADAPT_BAND_DEG 8.0
+#define KILO_LOOP_WATCH_ADAPT_START_PCT 75
+#define KILO_LOOP_WATCH_ADAPT_START_READINGS 5
+#define KILO_LOOP_WATCH_ADAPT_SETTLE_PCT 30
+#define KILO_LOOP_WATCH_ADAPT_SETTLE_READINGS 3
+#define KILO_LOOP_WATCH_ADAPT_MAX_MS 1000
+#define KILO_LOOP_WATCH_ADAPT_MAX_HOLDS 3
+#define KILO_LOOP_WALK_GATE_DEG 5.0
+#define KILO_LOOP_WALK_HOLD_MAX_TICKS 25
+#define KILO_LOOP_WALK_WEIGHT_TOL_MM 1.0
+#define KILO_LOOP_WALK_CATCH_DEG 7.0
+#define KILO_LOOP_WALK_CATCH_TICKS 3
+#define KILO_LOOP_WALK_ERROR_OFFSET_S 2.0
+#define KILO_LOOP_WALK_ERROR_WINDOW_TICKS 200
+#define KILO_LOOP_WALK_ERROR_MIN_SAMPLES 50
+#define KILO_LOOP_WALK_ERROR_LAG_MAX_TICKS 10
+#define KILO_LOOP_WALK_ERROR_SWING_MIN_DEG 1.0
+#define KILO_LOOP_WALK_WEIGHT_HORIZON_TICKS 40
+#define KILO_LOOP_WALK_WEIGHT_SWEEPS 6
+#define KILO_LOOP_WALK_WEIGHT_FAR_MM 12.0
+#define KILO_LOOP_WALK_WEIGHT_SHIFT_MAX_MM 18.0
+#define KILO_LOOP_WALK_WEIGHT_SHIFT_STEP_MM 2.0
+#define KILO_LOOP_WALK_WEIGHT_ROLL_STEP_DEG 0.3
+#define KILO_LOOP_WALK_WEIGHT_SMOOTH 40.0
+#define KILO_LOOP_WALK_WEIGHT_SMOOTH2 200.0
+#define KILO_LOOP_WALK_START_TICKS 3
+#define KILO_LOOP_WALK_STRIDE_MIN_MM 8.0
+#define KILO_LOOP_WALK_CADENCE_MIN 0.6
+#define KILO_LOOP_WALK_CADENCE_MAX 1.6
+#define KILO_LOOP_WALK_SWING_MM_PER_TICK 5.45
+#define KILO_LOOP_WALK_SWING_MIN_PCT 80
+#define KILO_LOOP_WALK_FOUR_FEET_KEEP_FRAC 0.75
+#define KILO_LOOP_WALK_LONG_SWING_BEND_MAX 0.3
+#define KILO_LOOP_WALK_CRAWL_GAP_MIN_TICKS 12
+#define KILO_LOOP_WALK_STANCE_SLEW 0.02
+#define KILO_LOOP_WALK_CLOCK_SLEW 0.01
+#define KILO_LOOP_WALK_HEIGHT_SLEW_MM 0.5
+#define KILO_LOOP_WALK_CENTRE_SLEW_MM 0.5
+#define KILO_LOOP_WALK_TROT_SWING_MIN_TICKS 8
+#define KILO_LOOP_WALK_TROT_SWING_FROM_MM_S 150.0
+#define KILO_LOOP_WALK_TROT_SWING_STEP_MM_S 18.0
+#define KILO_LOOP_WALK_TROT_SWING_MAX_TICKS 11
+#define KILO_LOOP_WALK_TROT_SWING_OVER_TICKS 2
+#define KILO_LOOP_WALK_TROT_STANCE_PLUS_TICKS 1.5
+#define KILO_LOOP_WALK_TROT_TOP_MM_S 207.0
+#define KILO_LOOP_WALK_TROT_TOP_BACK_MM_S 180.0
+#define KILO_LOOP_WALK_TROT_STEP_MM_PER_TICK 5.4
+#define KILO_LOOP_WALK_TROT_JOINT_DEG_PER_TICK 8.0
+#define KILO_LOOP_WALK_TROT_SIDE_MM_PER_TICK 4.75
+#define KILO_LOOP_WALK_TROT_SIDE_LESS_MM 0.5
+#define KILO_LOOP_WALK_TROT_LAND_PAST_MM 6.0
+#define KILO_LOOP_WALK_HOME_MM 1.5
+#define KILO_LOOP_WALK_HALT_RAMP_TICKS 6
+#define KILO_LOOP_WALK_HALT_HOLD_TICKS 10
+#define KILO_LOOP_WALK_HALT_HOME_MM 5.0
+#define KILO_LOOP_WALK_LEVEL_TICKS 5
+#define KILO_LOOP_WALK_LEVEL_MM_S 100.0
+#define KILO_LOOP_RIGHTING_BOOT_MS 10000
+#define KILO_LOOP_RIGHTING_LIE_MS 2000
+#define KILO_LOOP_RIGHTING_CONFIDENCE_PCT 80
+#define KILO_LOOP_RIGHTING_WINDUP_INIT {1.0, 1.0, 0.0}
+#define KILO_LOOP_RIGHTING_WINDUP_DEG 30.0
+#define KILO_LOOP_RIGHTING_WIND_TICKS 11
+#define KILO_LOOP_RIGHTING_WIND_HOLD_TICKS 14
+#define KILO_LOOP_RIGHTING_SETTLE_TICKS 15
+#define KILO_LOOP_RIGHTING_STILL_MAX_TICKS 25
+#define KILO_LOOP_RIGHTING_STILL_READINGS 5
+#define KILO_LOOP_RIGHTING_CATCH_DEG 85.0
+#define KILO_LOOP_RIGHTING_CATCH_MAX_TICKS 40
+#define KILO_LOOP_RIGHTING_CATCH_TICKS 18
+#define KILO_LOOP_RIGHTING_STOP_TICKS 25
+#define KILO_LOOP_RIGHTING_WATCH_BAND_DEG 20.0
+#define KILO_LOOP_RIGHTING_FOLLOW_DEG 12.0
+#define KILO_LOOP_RIGHTING_REACH_TIE_DEG 1.0
+#define KILO_LOOP_RIGHTING_WIND_PAN_DEG 30
+#define KILO_LOOP_RIGHTING_WIND_TILT_DEG (-74)
+#define KILO_LOOP_RIGHTING_WIND_NEAR_HIND_KNEE_DEG (-59)
+#define KILO_LOOP_RIGHTING_WIND_FAR_HIND_KNEE_DEG (-31)
+#define KILO_LOOP_RIGHTING_THROW_PAN_DEG 62
+#define KILO_LOOP_RIGHTING_THROW_TILT_DEG 0
+#define KILO_LOOP_RIGHTING_THROW_NEAR_FRONT_DEG_INIT {(-99), 9}
+#define KILO_LOOP_RIGHTING_THROW_NEAR_HIND_DEG_INIT {115, (-9)}
+#define KILO_LOOP_RIGHTING_THROW_FAR_FRONT_DEG_INIT {(-3), 81}
+#define KILO_LOOP_RIGHTING_THROW_FAR_HIND_DEG_INIT {0, (-71)}
+#define KILO_LOOP_RIGHTING_CATCH_TILT_DEG 17
+#define KILO_LOOP_INTENT_SETTLE_MS 3000
+#define KILO_LOOP_INTENT_WAKE_MS 1500
+#define KILO_LOOP_INTENT_POSTURE_MS 1000
+#define KILO_LOOP_INTENT_CHECK_MIN_MS 800
+#define KILO_LOOP_INTENT_CHECK_MAX_MS 4000
+#define KILO_LOOP_INTENT_PLAYER_MS 2000
+#define KILO_LOOP_INTENT_FAILS_MAX 3
+#define KILO_LOOP_INTENT_STEPS_MAX 6
 /* Each move's design number by its name (spec [designs]): {name, design} per move. */
 #define KILO_MOVE_DESIGN_COUNT 27
 #define KILO_MOVE_DESIGNS_INIT { {"angry", 1u}, {"boxing", 1u}, {"cheers", 1u}, {"check_around", 1u}, {"come_here", 1u}, {"dig", 1u}, {"high_five", 1u}, {"good_boy", 1u}, {"handstand", 1u}, {"hug", 1u}, {"hi", 1u}, {"handshake", 1u}, {"hands_up", 1u}, {"kick", 1u}, {"nod", 1u}, {"play_dead", 1u}, {"push_up", 1u}, {"scratch", 1u}, {"sniff", 1u}, {"table", 1u}, {"wave_head", 1u}, {"butt_up", 1u}, {"rear_up", 4u}, {"wash_face", 1u}, {"pee", 1u}, {"stretch", 1u}, {"pop", 1u} }
@@ -2155,8 +2465,26 @@ enum kilo_param_id {
 #define KILO_MODEL_LYING_ON_BACK_ROLL_DEG 176.8
 #define KILO_MODEL_MOVES_REAR_SHANK_MM 5.0
 #define KILO_MODEL_INERTIA_FRAME_BOX_MM_INIT {130, 60, 45}
+#define KILO_MODEL_CONTACT_FOOT_MU 0.5
+#define KILO_MODEL_CONTACT_STIFFNESS_G_S2 3000000.0
+#define KILO_MODEL_CONTACT_DAMPING_G_S 15000.0
 #define KILO_MODEL_SENSOR_ULTRASONIC_HEIGHT_MM 80
 #define KILO_MODEL_SENSOR_ULTRASONIC_FLOOR_TILT_DEG 12
+#define KILO_MODEL_CAMERA_MOTION_COLS 8
+#define KILO_MODEL_CAMERA_MOTION_ROWS 6
+#define KILO_MODEL_CAMERA_MOTION_SEARCH_PCT 15
+#define KILO_MODEL_CAMERA_MOTION_SEARCH_DEG 6
+#define KILO_MODEL_CAMERA_MOTION_SEARCH_TURNS 3
+#define KILO_MODEL_CAMERA_MOTION_CONTRAST_MIN 2
+#define KILO_MODEL_CAMERA_MOTION_TEXTURE_MIN 2
+#define KILO_MODEL_CAMERA_MOTION_MATCH_PCT 60
+#define KILO_MODEL_CAMERA_MOTION_AGREE_WIDTH_PCT 0.625
+#define KILO_MODEL_CAMERA_MOTION_BLOCKS_INIT {5, 16}
+#define KILO_MODEL_CAMERA_MOTION_FIT_PCT_INIT {25, 55}
+#define KILO_MODEL_CAMERA_MOTION_MARGIN_PCT_INIT {8, 25}
+#define KILO_MODEL_CAMERA_MOTION_AGREE_PCT_INIT {50, 85}
+#define KILO_MODEL_CAMERA_MOTION_LEAD_PCT_INIT {40, 90}
+#define KILO_MODEL_CAMERA_MOTION_BUDGET_US 15000
 #define KILO_MODEL_TRAVEL_WALK_GROUND_FRAC 0.76
 #define KILO_MODEL_TRAVEL_TROT_GROUND_FRAC 1.0
 #define KILO_MODEL_TRAVEL_CRAWL_GROUND_FRAC 1.0
@@ -2211,7 +2539,7 @@ enum kilo_param_id {
 #define KILO_HOST_UPDATE_MAX_IMAGE 4194304UL
 #define KILO_HOST_UPDATE_CHUNK_MAX 200u
 #define KILO_HOST_UPDATE_MARKER "KILO-MIND-KERNEL-1"
-#define KILO_HOST_WALK_FORMAT 8u
+#define KILO_HOST_WALK_FORMAT 9u
 #define KILO_HOST_WALK_TEXT_MAX 120u
 #define KILO_HOST_SAVE_WAIT_MS 2000u
 #define KILO_HOST_WALK_CHUNK_MAX 200u
@@ -2221,9 +2549,19 @@ enum kilo_param_id {
 #define KILO_HOST_WALK_POSTROLL_MS 2000u
 #define KILO_HOST_RECORD_BLOCK_BYTES 16384u
 #define KILO_HOST_RECORD_BLOCK_MAGIC 826427979UL
-#define KILO_HOST_RECORD_WRITE_CHUNK 4096u
+#define KILO_HOST_RECORD_WRITE_CHUNK 16384u
 #define KILO_HOST_RECORD_SLOW_WRITE_MS 100u
+#define KILO_HOST_RECORD_CARD_RESERVE_MB 64u
+#define KILO_HOST_RECORD_CARD_MAX_MB 16384u
 #define KILO_HOST_RECORD_CARD_CAP_MB 64u
+#define KILO_HOST_RECORD_LONG_KIND 64u
+#define KILO_HOST_RECORD_PICTURE_PART 8000u
+#define KILO_HOST_RECORD_SHED_RAW_KB 4096u
+#define KILO_HOST_RECORD_SHED_REDUCED_KB 8192u
+#define KILO_HOST_RECORD_SHED_RAW_PCT 75u
+#define KILO_HOST_RECORD_SHED_REDUCED_PCT 90u
+#define KILO_HOST_CAMERA_RAW_EVERY_S 5u
+#define KILO_HOST_PICTURE_BIN 8u
 #define KILO_HOST_TRICK_PACE_PCT 50u
 
 enum kilo_host_msg_id {
@@ -3319,6 +3657,9 @@ static const kilo_field_info_t kilo_field_table[] = {
     {KILO_MSG_STATS, "pose_underruns", 21, 2, 0, 1},
     {KILO_MSG_STATS, "batt_scale_pm", 23, 2, 0, 1},
     {KILO_MSG_PCA_COUNTS, "counts", 0, 2, 0, 16},
+    {KILO_MSG_BATTERY_RAW, "tick", 0, 2, 0, 1},
+    {KILO_MSG_BATTERY_RAW, "pack_counts", 2, 2, 0, 1},
+    {KILO_MSG_BATTERY_RAW, "supply_counts", 4, 2, 0, 1},
 };
 #define KILO_FIELD_TABLE_LEN (sizeof(kilo_field_table) / sizeof(kilo_field_table[0]))
 
@@ -3367,6 +3708,7 @@ static const kilo_msg_info_t kilo_msg_table[] = {
     {KILO_MSG_PONG, "PONG", KILO_KIND_EVENT, 4, 0, 0, 0, 255},
     {KILO_MSG_STATS, "STATS", KILO_KIND_EVENT, 25, 0, 0, 0, 255},
     {KILO_MSG_PCA_COUNTS, "PCA_COUNTS", KILO_KIND_EVENT, 32, 0, 0, 0, 255},
+    {KILO_MSG_BATTERY_RAW, "BATTERY_RAW", KILO_KIND_STREAM, 6, 0, 0, 0, 255},
     {KILO_MSG_LOG, "LOG", KILO_KIND_STREAM, 0, 1, 1, 60, 255},
 };
 #define KILO_MSG_TABLE_LEN (sizeof(kilo_msg_table) / sizeof(kilo_msg_table[0]))

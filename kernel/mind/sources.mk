@@ -85,12 +85,18 @@ MIND_SRCS += \
 	mind/power/sleep.cpp \
 	mind/request/request.cpp \
 	mind/camera/camera.cpp \
+	mind/camera/stages.cpp \
+	mind/camera/vision.cpp \
 	mind/camera/frames.cpp \
 	mind/state/posture.cpp \
 	mind/state/pose.cpp \
 	mind/state/activity.cpp \
 	mind/state/want.cpp \
 	mind/mind.cpp
+
+# What he works out from the camera's pictures (vision/): the picture's own motion between two frames.
+MIND_SRCS += \
+	mind/vision/self_motion.cpp
 
 # The flight recorder (record/): every frame, log line, walk and trick in RAM, the card saver (its saves run
 # on the card's own core through the hand-over), the metrics.

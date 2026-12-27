@@ -52,6 +52,7 @@ from __future__ import annotations
 import argparse
 import os
 import re
+import shutil
 import subprocess
 import sys
 import zlib
@@ -130,6 +131,7 @@ def add_parser(sub: Any) -> None:
                    help=f"the recordings folder (default {DEFAULT_DIR_TEXT}): --fetch writes into it; a write "
                         "takes the boot count from it, --status compares the card's with it")
     s.add_argument("--steps", type=Path, metavar="FILE", help=argparse.SUPPRESS)  # card-via-windows.sh: the changes made
+    s.add_argument("--space", type=int, metavar="BYTES", help=argparse.SUPPRESS)  # card-via-windows.sh: the partition's size
     s.add_argument("--lines", type=int, default=40, metavar="N", help="--status: the saved log's last N lines")
     s.add_argument("--no-build", action="store_true",
                    help="do not build: the last kernel (kernel/build/kernel7.img) and the last body build "
@@ -631,8 +633,19 @@ def source_lines(card: Path, data_dir: Path | None, firmware_dir: Path | None = 
     return out
 
 
+def space_line(partition: int) -> str:
+    """How long a run the card's partition of this many bytes keeps, at the table of streams' rates."""
+    from kilo import streams
+
+    pictures, bare = streams.card_minutes(partition)
+    return (f"room: the partition is {partition / 1048576:.0f} MB, {streams.card_room(partition) / 1048576:.0f} MB of it "
+            f"for recordings: about {pictures:.0f} minutes between two fetches with the camera's pictures "
+            f"({sum(streams.rates().values()) / 1000:.0f} KB/s; after that they are left out and the rest goes on), "
+            f"{bare / 60:.0f} hours without a camera")
+
+
 def status_lines(card: Path, lines: int = 40, data_dir: Path | None = None,
-                 firmware_dir: Path | None = None) -> list[str]:
+                 firmware_dir: Path | None = None, partition: int | None = None) -> list[str]:
     from kilo.tools import body_image as BI
 
     out: list[str] = []
@@ -666,6 +679,8 @@ def status_lines(card: Path, lines: int = 40, data_dir: Path | None = None,
                    "could not write to the card)")
     elif r is not None:
         out += result_lines(r, man)
+    if partition is not None:
+        out.append(space_line(partition))
     boots = recordings(card)
     if not boots:
         out.append(f"{REC_DIR}/: " + ("no recordings yet" if (card / REC_DIR).is_dir() else "none"))
@@ -743,7 +758,10 @@ def cmd_card(args: argparse.Namespace, run: Callable[..., Any] = subprocess.run)
             print("kilo card: build options are for writing the card, not --status or --fetch", file=sys.stderr)
             return EXIT_ERR
         if args.status:
-            print("\n".join(status_lines(card, args.lines, Path(args.out).expanduser(), args.firmware)))
+            size = args.space
+            if size is None and _mounted_fat(card) is None:  # (a folder's file system is not the card's)
+                size = shutil.disk_usage(card).total
+            print("\n".join(status_lines(card, args.lines, Path(args.out).expanduser(), args.firmware, size)))
             return EXIT_OK
         out = Path(args.out).expanduser()
         try:

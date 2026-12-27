@@ -106,6 +106,7 @@ class DirRecordCard final : public RecordCard {
   DirRecordCard(const char* dir, Log& log) : dir_(dir), log_(log) {}
   ~DirRecordCard();
   bool ready() override { return true; }
+  uint64_t capacity() override { return 512ull << 20; }  // as Kilo's card is partitioned (docs/setup.md)
   Result make_dir(const char* path) override;
   Result create(const char* path) override;
   Result append(const char* path) override;
