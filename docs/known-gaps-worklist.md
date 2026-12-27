@@ -191,7 +191,9 @@ numbers and titles).
     - Gap: about 0.1 s into "lower", the nose still 67° up, his upper body
       swings to his right (to 60 to 80 deg/s) and he turns 12°, rolling 13
       to 19° until the watch stops him. It is the same with the board's
-      correction kept or let go, and whichever way the stand leaned. Both
+      correction kept or let go, and whichever way the stand leaned. Every
+      rear-up that got this far with the watch's room recorded shows it,
+      those that finished too: it took 86 % or more of that room. Both
       hind feet stay put while his hips tilt; the tail's tip is within
       4 mm of the middle. The dynamics do not move him: no change tried
       gives a quarter of it. Inference: his right hind leg folds ahead of
@@ -321,15 +323,16 @@ Where the code is not yet one path, one model and one stream.
     - To close: every posture through the planner; one request module.
 
 40. **What the Pi decides is recorded as sentences.**
-    - Gap: light sleep, restarts and the random mode's order are log text;
+    - Gap: restarts and the random mode's order are log text;
       a trick's frames, path and model are MARK text. A
       frame is stamped up to a loop pass late.
     - Why: a reworded line drops facts from the learning.
     - To close: typed records; the stamp taken on arrival.
 
 42. **Parts of the mind exist again in Python.**
-    - Gap: behaviour, perception, the state estimate, the link client and
-      the trick recordings' reader repeat the kernel.
+    - Gap: behaviour, perception, the state estimate and the link client
+      repeat the kernel; so does the writer of a recording cut from another
+      (`walkrec.write_container`).
     - Why: each change is made twice or the copy goes stale.
     - To close: the laptop replays recordings through the kernel's code
       (`mind/kilo/core/`); the copies deleted.
@@ -584,9 +587,8 @@ Where the code is not yet one path, one model and one stream.
 58. **Streams nothing on the laptop reads.**
     - Gap: recorded, and read by nothing but a test or a print: `OWNERS`,
       `LAST_RX_SEQ` (it would give the link's delay), `BOARD_RX_ERR`, what
-      the eyes showed (`SET_EYES`), `REQUEST`, `ACTIVITY`, `WANT`,
-      `CAMERA`, and the commands whose answer alone is read: `HELLO_REQ`,
-      `STATS_REQ`, `SET_STREAM`, `CAL_GET`, `CAL_SET`, `CAL_SAVE`,
+      the eyes showed (`SET_EYES`), `CAMERA`, and the commands whose
+      answer alone is read: `HELLO_REQ`, `STATS_REQ`, `SET_STREAM`, `CAL_GET`, `CAL_SET`, `CAL_SAVE`,
       `CAL_REVERT`, `PARAM_GET`, `PARAM_SET`; in `STATS`,
       `stack_free_min`, `i2c_err`, `imu_stale` and `dmp_rate_hz`. The mind
       does not use `LIMITED`, so a leg cut short in a move is seen only on
@@ -623,10 +625,13 @@ Where the code is not yet one path, one model and one stream.
 61. **`EVENT`, `MARK` and `LOG` carry facts as text or many sources in one.**
     - Gap: `EVENT` is one stream of many sources: the remote's keys (`KEY`
       has only what became of each) and the board's falls, resets, limits
-      and battery marks. Tools still parse `MARK` and `LOG` lines for facts
-      that have no typed record: a walk's goal, timing and end, a move's
-      path on the model, the guard's zones, the self-measurement; light
-      sleep and flashing. Many `LOG` lines repeat a typed record.
+      and battery marks. Some facts are in `MARK` and `LOG` text alone: a
+      walk's goal, timing and end, a move's path on the model, the guard's
+      zones, the self-measurement, the board flash's result, a restart that
+      was asked for, the random mode's choices, and when the mind started
+      on its own clock (only the saved log beside a recording gives it, so
+      a boot fetched without one has its times from the Pi's start). Many `LOG` lines
+      repeat a typed record.
     - Why: a reworded line breaks a reader without a test noticing.
     - To close: a typed record for each fact a tool parses.
 
