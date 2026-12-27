@@ -46,7 +46,7 @@ Mind::Mind(Serial& serial, Clock& clock, Log& platform_log, Listener* listener, 
       host_posture_hook_(*this),
       righting_hook_(*this),
       sleep_(link_, req_, clock, log_, kilo_.now.battery),
-      guard_(link_, req_, clock, log_),
+      guard_(link_, req_, clock, log_, kilo_.now.range),
       alive_(link_, req_, log_, cfg.seed, personality(cfg)),
       sound_(clock, log_, cfg.seed),
       chatter_(cfg.seed),
@@ -210,8 +210,8 @@ void Mind::start() {
        (unsigned)(kAutoRightStillUs / 1000000u), intent::Intent::kMaxRightings);
   logf(log_, LogLevel::Info,
        "distance guard %s (walking forward BLUE from %d mm, RED below %d mm; otherwise BLUE below %d, RED below %d)",
-       guard_.enabled() ? "on" : "off", (int)guard::kBlueMinMm, (int)guard::kRedMm, (int)guard::kBlueStillMm,
-       (int)guard::kRedStillMm);
+       guard_.enabled() ? "on" : "off", (int)perception::kAheadMinMm, (int)perception::kNearMm, (int)perception::kStandBlueMm,
+       (int)perception::kStandRedMm);
   {
     uint32_t ms = sound_.total_ms();
     if (sound_.count() == 0)
@@ -825,15 +825,9 @@ void Mind::on_telemetry(const kilo_telemetry_t& t) {
   measure_.on_telemetry(t);
   if (kilo_.now.battery.on_telemetry(clock_.now_us(), t)) battery_changed();
   double tilt = head_tilt_now();
-  guard_.on_telemetry(t, tilt, floor_lying());
+  guard_.on_telemetry(t, tilt, floor_lying());  // feeds Kilo::now.range: the floor is no reading
   // every TELEMETRY, at its arrival time
-  // the distance sensor sees the floor when the head points down (a trick's head, SIT's, a look): where the
-  // model has the floor, the reading is the floor, not someone near (wave_head startled him and
-  // was cut after 0.45 s); the guard ignores it the same way (guard.h)
-  kilo_telemetry_t tp = t;
-  double floor = guard_.floor_mm();
-  if (tp.dist_mm != 0 && (floor < 0 || (floor > 0 && tp.dist_mm >= floor))) tp.dist_mm = 0;
-  const perception::PerceptEvents& ev = percepts_.update(tp, (double)link_.state().telemetry_at_us / 1e6);
+  const perception::PerceptEvents& ev = percepts_.update(t, (double)link_.state().telemetry_at_us / 1e6, kilo_.now.range);
   for (int i = 0; i < ev.n; i++) {
     const perception::PerceptEvent& e = ev.e[i];
     // Status: a hand near the sensor makes these several times a second (in the ring while a laptop reads it)
@@ -1327,8 +1321,6 @@ void Mind::Body::snapshot(behaviour::Snapshot& out) {
   // walk's sag does not send him to rest
   out.battery_level = m_.kilo_.now.battery.level();
   out.battery_mv = m_.kilo_.now.battery.now().rested_mv;
-  out.has_dist = s.distance_mm(&out.dist_mm);
-  out.has_approach = s.approach_mm_s(&out.approach_mm_s);
   for (int i = 0; i < m_.n_events_; i++) out.events[i] = m_.events_[i];
   out.n_events = m_.n_events_;
   out.event_count = m_.event_count_;

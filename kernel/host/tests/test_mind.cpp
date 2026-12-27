@@ -159,15 +159,14 @@ void test_percepts_and_snapshot() {
   CHECK(r.mind.percepts().tilted() && r.log.has("percept tilted nose_down"));
   r.body.pitch = 0;
   r.body.dist_mm = 300;
+  r.body.flags |= KILO_TELEMETRY_FLAGS_DIST_FRESH;
   r.run_ms(1000);
   CHECK(!r.mind.percepts().tilted() && r.log.has("percept level"));
-  double d;
-  CHECK(r.mind.link().state().distance_mm(&d) && d == 300.0);
+  CHECK(r.mind.guard().range().mm() == 300.0);
   // boot 22: the head tilted down, the sensor sees the floor; where the model has the floor (here about 70
   // mm with the head 60 deg down) that is not someone near, for the percepts as for the guard
   CHECK(client_look(r.mind.link(), 0, -60));
   r.body.dist_mm = 75;
-  r.body.flags |= KILO_TELEMETRY_FLAGS_DIST_FRESH;
   r.run_ms(1500);
   CHECKF(!r.mind.percepts().near() && r.mind.guard().floor_mm() > 60, "floor %.0f", r.mind.guard().floor_mm());
   CHECK(client_look(r.mind.link(), 0, 0));  // the head level: the same reading is near

@@ -955,7 +955,7 @@ def gen_c_shared(spec: dict, w) -> None:
     w(f"#define KILO_FALL_STILL_DPS {spec['fall']['still_dps']}")
     w("/* The alive layer: a standing idle move keeps every leg servo at or under this load (kg cm; chosen). */")
     w(f"#define KILO_ALIVE_STAND_LOAD_KGCM {spec['alive']['stand_load_kgcm']}")
-    w("/* The mind's motion loops: what each number is and its unit, spec [loops.*]. */")
+    w("/* The mind's loops and beliefs: what each number is and its unit, spec [loops.*]. */")
     for k, v in loops_flat(spec):
         if isinstance(v, list):
             w(f"#define KILO_LOOP_{k}_INIT {{{', '.join(num(x) for x in v)}}}")
@@ -1661,7 +1661,7 @@ def gen_py_shared(spec: dict, w) -> None:
     w(f"FALL_STILL_DPS = {spec['fall']['still_dps']}")
     w("# The alive layer: a standing idle move keeps every leg servo at or under this load (kg cm; chosen).")
     w(f"ALIVE_STAND_LOAD_KGCM = {spec['alive']['stand_load_kgcm']}")
-    w("# The mind's motion loops: what each number is and its unit, spec [loops.*].")
+    w("# The mind's loops and beliefs: what each number is and its unit, spec [loops.*].")
     for k, v in loops_flat(spec):
         w(f"LOOP_{k} = {tuple(v) if isinstance(v, list) else v!r}")
     w("# Each move's design number by its name (spec [designs]).")

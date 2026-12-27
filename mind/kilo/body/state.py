@@ -6,8 +6,8 @@ several fields. Holds:
 
 - the latest TELEMETRY, with the u16 tick unwrapped;
 - link health: transport connected, telemetry alive (300 ms), counters;
-- derived values: upright, moving, fallen, filtered distance with approach
-  speed, battery percentage from a resting 2S curve;
+- derived values: upright, moving, fallen, battery percentage from a resting
+  2S curve;
 - owner/mode/flags decoded; the goal epoch;
 - the last HELLO (versions, reset cause), reboot count, last events;
 - a 10 s ring buffer of telemetry for detectors (a deque: numpy is not a
@@ -16,7 +16,6 @@ several fields. Holds:
 
 from __future__ import annotations
 
-import statistics
 import threading
 import time
 from collections import Counter, deque
@@ -117,8 +116,6 @@ class BodyState:
         self._tick_raw: int | None = None
         self.history: deque[tuple[float, Any]] = deque(maxlen=500)  # 10 s at 50 Hz (walking), 20 s at 25 Hz
         self.telemetry_count = 0  # TELEMETRY received so far: history's newest is number telemetry_count
-        self._dist: deque[int] = deque(maxlen=3)
-        self._dist_hist: deque[tuple[float, float]] = deque(maxlen=8)
         self.epoch: int | None = None
         # boot / identity
         self.hello: Any = None
@@ -149,9 +146,6 @@ class BodyState:
         self.telemetry_at = now
         self.history.append((now, msg))
         self.telemetry_count += 1
-        if msg.dist_mm:
-            self._dist.append(msg.dist_mm)
-            self._dist_hist.append((now, float(statistics.median(self._dist))))
         prev_epoch = self.epoch
         self.epoch = msg.epoch
         return backwards, prev_epoch
@@ -166,8 +160,6 @@ class BodyState:
         """Forget tick history after a body reboot."""
         self.tick = None
         self._tick_raw = None
-        self._dist.clear()
-        self._dist_hist.clear()
 
     # ---- derived ------------------------------------------------------------
     @property
@@ -231,19 +223,6 @@ class BodyState:
         return "stream" in self.flags or self.mode == "STREAM"
 
     @property
-    def distance_mm(self) -> float | None:
-        """Median of the last 3 echoes (0 = no echo is skipped)."""
-        return float(statistics.median(self._dist)) if self._dist else None
-
-    @property
-    def approach_mm_s(self) -> float | None:
-        """Positive when something is getting closer."""
-        h = self._dist_hist
-        if len(h) < 2 or h[-1][0] - h[0][0] <= 0:
-            return None
-        return (h[0][1] - h[-1][1]) / (h[-1][0] - h[0][0])
-
-    @property
     def reset_cause(self) -> str | None:
         if self.hello is None:
             return None
@@ -268,8 +247,7 @@ class BodyState:
                 "roll_deg": self.roll_deg,
                 "rates_dps": None if tel is None else tuple(
                     getattr(tel, k) / A16 for k in ("rate_pitch", "rate_roll", "rate_yaw")),
-                "dist_mm": self.distance_mm,
-                "approach_mm_s": self.approach_mm_s,
+                "dist_mm": None if tel is None else tel.dist_mm or None,  # the last reading
                 "batt_mv": self.batt_mv,
                 "battery_pct": self.battery_pct,
                 "upright": self.upright,

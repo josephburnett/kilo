@@ -136,8 +136,6 @@ def validate(cfg: dict[str, Any]) -> None:
         raise PersonalityError(f"selector.urgent must be a list of {', '.join(BEHAVIOURS)}")
     _num(cfg, "safety.wind_down_s", 0.0, None)
     _num(cfg, "safety.fallen_settle_s", 0.0, None)
-    _num(cfg, "percepts.near_mm", 0.0, None)
-    _num(cfg, "percepts.approach_mm_s", 0.0, None)
     bh = cfg["behaviours"]
     for b in ("idle", "explore", "nap"):
         if bh[b]["posture"] not in POSTURES:

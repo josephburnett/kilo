@@ -373,8 +373,7 @@ Where the code is not yet one path, one model and one stream.
       is worked out from the player's keys and the goals; the battery's
       empty mark is still read where no move table is given; the
       walking bench on the Pi has no body to plan on when built in; the
-      remote keeps its own last posture asked as a fallback; distance
-      zones exist three times and the personality's do nothing; the tick
+      remote keeps its own last posture asked as a fallback; the tick
       and the servo's response are typed again on the laptop; the
       laptop's behaviour and body copies still call him fallen by the
       board's mode alone; the board's REST support is its own table, not
@@ -478,7 +477,7 @@ Where the code is not yet one path, one model and one stream.
       records described in it; then the existing derivations (the state
       estimate, the watch, the battery) made stages.
 
-75. **The motion loops' numbers are named but none is measured.**
+75. **The loops' numbers are named but none is measured.**
     - Gap: every gain, limit and wait in the spec's `[loops.*]` was chosen
       or tuned by hand; no tool scores one against the recordings or says
       what it should be. The gaits' own table (cycle, swing, lift, margin,
@@ -490,3 +489,56 @@ Where the code is not yet one path, one model and one stream.
     - To close: each loop's residual recorded (item 56), then a fit or a
       score per number from it; the constants still in code moved beside
       the others.
+
+80. **What counts as still is chosen, not measured.**
+    - Gap: the bounds of `[loops.still]` and `[fall] still_dps` were set by
+      hand; the gyro's own noise when nothing moves him, on a floor and in
+      a hand, has not been taken from the recordings. The attitude
+      percepts (`perception/imu.h`) keep a calm of their own, how far the
+      attitude strayed over their window, for being put down and for
+      learning a posture's attitude.
+    - Why: too loose, he gets up in a hand or learns an offset from a
+      turn; too tight, he lies waiting.
+    - To close: the rates and the drift of the recorded stretches known to
+      be on the floor and in a hand, each bound set between them; the calm
+      made one more reading of the one stillness.
+
+81. **The guard's margin over the delays stands for nothing measured.**
+    - Gap: the way he goes before a stop begins is the sum of the delays
+      in the model (two readings, the link, the keys already sent, the
+      servos) plus `[loops.guard] react_margin_ms`, which nothing asks
+      for. The reading's own age when it is sent, and the walk's step at
+      that moment, are in no number.
+    - Why: too long, he stops for what is not in his way; too short, he
+      walks into it.
+    - To close: from recordings of him walking at a wall, the range when it
+      crosses, when the feet slow and where he stands; the margin becomes
+      what is missing, or goes.
+
+82. **The posture belief's error is kept but not recorded.**
+    - Gap: for every settled reading the belief holds how far the attitude
+      is from the model's (`intent/estimate.h` Residual), also when no
+      posture fits; no stream carries it.
+    - Why: the sitting and standing attitudes drift with the body, and only
+      a change of state records one reading.
+    - To close: its record (item 56), and the learned attitudes scored from
+      it.
+
+83. **Records that hold a copy of the board's reading.**
+    - Gap: POSTURE (`pitch`, `roll`, `reflex`), BATTERY (`reading_mv`,
+      `board_low`, `board_critical`) and PLAY_VERDICT (`roll`, `nose_up`)
+      repeat what TELEMETRY and EVENT already record.
+    - Why: a record should hold only what its source is the authority on;
+      a copy can be mistaken for a second witness.
+    - To close: the fields dropped, their readers taking the board's
+      frame at the record's time.
+
+84. **The floor under his nose is read past the one range.**
+    - Gap: whether he lies on the floor in light sleep is taken from the
+      distance sensor's raw reading being in a band (`state/posture.cpp`),
+      because the range (`perception/range.h`) calls every reading the
+      floor while he lies and keeps none of them. One stray echo in the
+      band counts.
+    - Why: a second reading of the same sensor with a rule of its own.
+    - To close: the range keeps the floor's distance as it keeps what is
+      ahead, filtered the same way, and the posture reads that.

@@ -72,16 +72,6 @@ def test_derived_values_and_alive():
     assert s.battery_pct is None  # NO_BATTERY: on the bench supply / USB
 
 
-def test_distance_median_and_approach():
-    clk = Clock()
-    s = BodyState(clock=clk)
-    for d in (1000, 2000, 900, 800, 0, 700):  # 0 = no echo, skipped; 2000 a spike
-        clk.t += 0.08
-        s.on_telemetry(tel(dist_mm=d), clk())
-    assert s.distance_mm == 800
-    assert s.approach_mm_s > 0
-
-
 def test_snapshot_shape():
     s = BodyState()
     snap = s.snapshot()

@@ -51,7 +51,7 @@ TYPED_AGAIN = {
     "mind/kilo/tricks/stance.py": [r"KILO_CZP = \(", r"half_width: float = \d", r"imu_pitch: float = -?\d"],
     "kernel/mind/engine/gait.h": [r"kFit\w+", r"(com_x_mm|com_h_mm|extra_ms) = \(?\w*\)?\d"],
     "kernel/mind/engine/gait.cpp": [r"(com_x_mm|com_h_mm|extra_ms) = \(?\w*\)?\d", r"Pendulum\{\(?\w*\)?\d"],
-    "kernel/mind/guard/guard.h": [r"kSensorHeightMm = \d", r"kFloorTiltDeg = \d"],
+    "kernel/mind/guard/guard.h": [r"kSensorHeightMm = \d", r"kFloorTiltDeg = \d", r"kReact\w* = \d"],
 }
 
 
@@ -152,16 +152,39 @@ def test_no_model_number_is_typed_again():
 
 def test_every_loop_number_has_one_reader_and_says_what_it_is():
     """[loops.*]: each number's line in the spec says what it is, and the kernel reads each in one place (its
-    loop's own named constant; everything else reads that)."""
+    loop's own named constant; everything else reads that). One the kernel does not need is read in one place
+    on the laptop."""
     spec = code("protocol/spec.toml")
     text = "\n".join(p.read_text() for p in sources() if p.suffix in (".cpp", ".h"))
+    python = "\n".join(p.read_text() for p in sources() if p.suffix == ".py")
     for loop, numbers in tomllib.loads(spec)["loops"].items():
         table = spec.split(f"[loops.{loop}]\n", 1)[1].split("\n\n", 1)[0]
         for name, value in numbers.items():
             assert re.search(rf"^{name} = [^#]+# \S", table, re.M), f"loops.{loop}.{name}: no comment saying what it is"
             macro = f"KILO_LOOP_{loop}_{name}".upper() + ("_INIT" if isinstance(value, list) else "")
             n = len(re.findall(rf"\b{macro}\b", text))
+            if n == 0:
+                macro = f"LOOP_{loop}_{name}".upper()
+                n = len(re.findall(rf"\b{macro}\b", python))
             assert n == 1, f"{macro}: read in {n} places"
+
+
+# Where the rates decide that he is still, and where the distance sensor is filtered: nowhere else.
+STILLNESS, RANGE = "kernel/mind/perception/stillness.cpp", "kernel/mind/perception/range.cpp"
+RATES_JUDGED = re.compile(r"rate_(?:pitch|roll|yaw)\)?\s*(?:<|>)|abs\(\w+\.rate_\w+\)")
+DISTANCE_READ = re.compile(r"\bt\.dist_mm\b")
+
+
+def test_still_and_near_are_worked_out_in_one_place():
+    """The mind's gyro rates are compared with a bound in the stillness percept alone, and the distance sensor's
+    reading is filtered in the range alone (the guard hands it over; the posture asks only whether the floor is
+    under his nose)."""
+    mind = {str(p.relative_to(REPO)): p.read_text() for p in (REPO / "kernel/mind").rglob("*.cpp")
+            if "proto" not in p.parts and "third_party" not in p.parts}
+    assert sorted(f for f, t in mind.items() if RATES_JUDGED.search(t)) == [STILLNESS]
+    assert sorted(f for f, t in mind.items() if DISTANCE_READ.search(t)) == [
+        "kernel/mind/guard/guard.cpp", "kernel/mind/state/posture.cpp"]
+    assert mind["kernel/mind/guard/guard.cpp"].count("t.dist_mm") == 1 and "Range::filter" in mind[RANGE]
 
 
 def test_the_scan_finds_a_copy():

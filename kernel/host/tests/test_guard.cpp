@@ -47,6 +47,7 @@
 
 using namespace kilo;
 using namespace kilo::guard;
+using namespace kilo::perception;
 
 static const kilo::planner::BodyModel kBody;  // Kilo's body: the (frozen) model as built
 
@@ -69,7 +70,7 @@ struct Lcg {
 // ---- the filter and the zones ------------------------------------------------------------
 
 void test_filter() {
-  DistanceFilter f;
+  Range f;
   double t = 0;
   auto feed = [&](uint16_t mm, bool floor = false) {
     t += 0.08;
@@ -100,7 +101,7 @@ void test_filter() {
 }
 
 void test_zones() {
-  const double blue = 316, red = kRedMm;
+  const double blue = 316, red = kNearMm;
   Zone z = Zone::Green;
   z = next_zone(z, true, 400, blue, red);
   CHECK(z == Zone::Green);
@@ -119,7 +120,7 @@ void test_zones() {
   CHECK(next_zone(Zone::Red, false, 0, blue, red) == Zone::Green);  // nothing seen
   // not walking forward: BLUE below 120 (left above 160), RED below 80 (left above 120)
   auto still = [](Zone now, double mm) {
-    return next_zone(now, true, mm, kBlueStillMm, kRedStillMm, kBlueStillExitMm, kRedStillExitMm);
+    return next_zone(now, true, mm, kStandBlueMm, kStandRedMm, kStandBlueExitMm, kStandRedExitMm);
   };
   CHECK(still(Zone::Green, 190) == Zone::Green && still(Zone::Green, 150) == Zone::Green);
   CHECK(still(Zone::Green, 121) == Zone::Green && still(Zone::Green, 119) == Zone::Blue);
@@ -127,9 +128,9 @@ void test_zones() {
   CHECK(still(Zone::Blue, 81) == Zone::Blue && still(Zone::Blue, 79) == Zone::Red);
   CHECK(still(Zone::Red, 120) == Zone::Red && still(Zone::Red, 121) == Zone::Blue);
   CHECK(still(Zone::Green, 60) == Zone::Red);
-  // the thresholds: never below kBlueMinMm; faster is further
-  CHECK(blue_mm(kBody, "trot", 0) == kBlueMinMm && blue_mm(kBody, "trot", 201.6) > blue_mm(kBody, "trot", 180.0));
-  CHECK(blue_mm(kBody, "walk", 97) <= blue_mm(kBody, "trot", 201.6) && blue_mm(kBody, "crawl", 27) == kBlueMinMm);
+  // the thresholds: never below kAheadMinMm; faster is further
+  CHECK(blue_mm(kBody, "trot", 0) == kAheadMinMm && blue_mm(kBody, "trot", 201.6) > blue_mm(kBody, "trot", 180.0));
+  CHECK(blue_mm(kBody, "walk", 97) <= blue_mm(kBody, "trot", 201.6) && blue_mm(kBody, "crawl", 27) == kAheadMinMm);
   std::printf("guard: BLUE at walk 97 mm/s %.0f, trot 144 %.0f, trot 180 %.0f, trot 200 %.0f, crawl 27 %.0f mm\n",
               blue_mm(kBody, "walk", 97), blue_mm(kBody, "trot", 144), blue_mm(kBody, "trot", 180), blue_mm(kBody, "trot", 200),
               blue_mm(kBody, "crawl", 27));
@@ -518,7 +519,7 @@ void test_light_sleep_floor() {
   std::printf("guard: light sleep, the floor at 55-63 mm for 60 s: zone %s, %u zone changes, %zu SET_EYES (green, then "
               "asleep: dark and the dim blink), %u floor readings ignored\n",
               zone_name(r.mind.guard().zone()), (unsigned)(s.zone_changes - changes_before), eyes,
-              (unsigned)r.mind.guard().filter().floor_ignored());
+              (unsigned)r.mind.guard().range().floor_ignored());
 }
 
 void test_hand_and_floor_do_not_stop() {
@@ -534,17 +535,17 @@ void test_hand_and_floor_do_not_stop() {
   // the head held tilted down 25 deg: the floor at ~230 mm, ignored
   CHECK(client_look(r.mind.link(), 0, -25));
   r.fixed_mm = 230;  // the floor stays 230 mm ahead as he walks
-  uint32_t floor_before = r.mind.guard().filter().floor_ignored();
+  uint32_t floor_before = r.mind.guard().range().floor_ignored();
   r.run_ms(1000);
   r.fixed_mm = -1;
-  CHECKF(r.mind.guard().action() == Action::Watch && r.mind.guard().filter().floor_ignored() > floor_before, "action %s decision %s floor %u/%u", action_name(r.mind.guard().action()), r.mind.guard().decision(), (unsigned)r.mind.guard().filter().floor_ignored(), (unsigned)floor_before);
+  CHECKF(r.mind.guard().action() == Action::Watch && r.mind.guard().range().floor_ignored() > floor_before, "action %s decision %s floor %u/%u", action_name(r.mind.guard().action()), r.mind.guard().decision(), (unsigned)r.mind.guard().range().floor_ignored(), (unsigned)floor_before);
   r.wall_mm = 100000;
   // a hand held there: stops
   CHECK(client_look(r.mind.link(), 0, 0));
   r.wall_mm = r.body_pos() + 280;
   bool held = r.run_until_hold(15000);  // 280 mm at 144 mm/s: inside BLUE's way, so RED and a back-off first
   CHECKF(held, "a hand held: zone %s action %s mm %.0f walking %d", zone_name(r.mind.guard().zone()),
-         action_name(r.mind.guard().action()), r.mind.guard().filter().mm(), r.mind.walker().active());
+         action_name(r.mind.guard().action()), r.mind.guard().range().mm(), r.mind.walker().active());
 }
 
 void test_backward_trick_pickup_and_off_do_not_trigger() {
@@ -758,7 +759,7 @@ void test_hand_in_face_turning_backward_standing_sitting_lying() {
     r.fixed_mm = 230;
     r.run_ms(2000);
     CHECK(r.mind.guard().zone() == Zone::Green && r.mind.guard().action() == Action::Watch &&
-          r.mind.guard().filter().floor_ignored() > 10);
+          r.mind.guard().range().floor_ignored() > 10);
     r.fixed_mm = 110;
     CHECK(run_until(r, 1500, [&] { return r.mind.guard().action() != Action::Watch; }) >= 0);
   }
@@ -772,7 +773,7 @@ void test_hand_in_face_turning_backward_standing_sitting_lying() {
     CHECK(r.mind.guard().zone() == Zone::Red);
     r.fixed_mm = 0;  // no echo
     r.run_ms(700);
-    CHECK(r.mind.guard().zone() == Zone::Red && r.mind.guard().filter().close_hold());
+    CHECK(r.mind.guard().zone() == Zone::Red && r.mind.guard().range().close_hold());
     r.run_ms(800);
     CHECK(r.mind.guard().zone() == Zone::Green);
   }
@@ -794,8 +795,8 @@ void test_still_thresholds() {
                r.posture_goal() == KILO_POSTURE_STAND,
            "standing at 190: %s %s posture %d", action_name(r.mind.guard().action()), zone_name(r.mind.guard().zone()),
            r.posture_goal());
-    CHECK(r.mind.guard().walk_zone() == Zone::Blue && r.mind.guard().blue_now() == kBlueStillMm &&
-          r.mind.guard().red_now() == kRedStillMm);
+    CHECK(r.mind.guard().walk_zone() == Zone::Blue && r.mind.guard().blue_now() == kStandBlueMm &&
+          r.mind.guard().red_now() == kStandRedMm);
     r.fixed_mm = 110;
     double t = run_until(r, 2000, [&] { return r.mind.guard().action() == Action::Holding; });
     r.run_ms(1500);
@@ -842,7 +843,7 @@ void test_still_thresholds() {
     double gap = r.gap();
     r.run_ms(1500);
     CHECK(r.mind.sitting_variant());
-    CHECKF(gap > kBlueStillMm && gap < kBlueMinMm, "stopped %.0f mm short", gap);
+    CHECKF(gap > kStandBlueMm && gap < kAheadMinMm, "stopped %.0f mm short", gap);
     CHECK(r.mind.guard().zone() == Zone::Green && r.mind.guard().walk_zone() != Zone::Green);
     r.key(B6);
     r.run_ms(5000);
@@ -1435,7 +1436,7 @@ void test_alive_look_does_not_fool_the_guard() {
   // the beam's floor at the lowest look (the body's STAND pitch, nose down, added as the guard adds it)
   double down = -behaviour::kLookTiltLoDeg + 2.3;
   double floor_mm = kBody.sensor.height_mm / std::sin(down * 3.14159265358979 / 180.0);
-  CHECKF(floor_mm > kBlueStillMm + kBlueStillExitMm, "the floor at %.0f mm", floor_mm);
+  CHECKF(floor_mm > kStandBlueMm + kStandBlueExitMm, "the floor at %.0f mm", floor_mm);
   r.fixed_mm = floor_mm;  // every reading the floor (as if he looked down all the time)
   uint32_t looks = 0;
   for (int i = 0; i < 90000 / 4; i++) {

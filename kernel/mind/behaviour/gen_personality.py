@@ -57,7 +57,7 @@ def weights(cfg) -> tuple[str, str]:
 
 
 def personality_struct(cfg) -> str:
-    dr, s, sf, pc, bh = cfg["drives"], cfg["selector"], cfg["safety"], cfg["percepts"], cfg["behaviours"]
+    dr, s, sf, bh = cfg["drives"], cfg["selector"], cfg["safety"], cfg["behaviours"]
     ini, en, cu, so, ar = dr["initial"], dr["energy"], dr["curiosity"], dr["sociability"], dr["arousal"]
     counts, table = weights(cfg)
     urgent = sum(1 << pers.BEHAVIOURS.index(u) for u in s["urgent"])
@@ -78,7 +78,6 @@ def personality_struct(cfg) -> str:
         ("selector.margin", d(s["margin"])), ("selector.min_dwell_s", d(s["min_dwell_s"])),
         ("selector.urgent: " + ", ".join(s["urgent"]), f"0x{urgent:02X}"),
         ("safety.wind_down_s", d(sf["wind_down_s"])), ("safety.fallen_settle_s", d(sf["fallen_settle_s"])),
-        ("percepts.near_mm", d(pc["near_mm"])), ("percepts.approach_mm_s", d(pc["approach_mm_s"])),
         ("behaviours.idle.posture", f'"{bh["idle"]["posture"]}"'),
         ("behaviours.idle.look_every_s", d(bh["idle"]["look_every_s"])),
         ("behaviours.idle.look_chance", d(bh["idle"]["look_chance"])),

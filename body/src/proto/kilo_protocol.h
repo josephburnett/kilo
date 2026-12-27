@@ -2054,7 +2054,7 @@ enum kilo_param_id {
 #define KILO_FALL_STILL_DPS 20
 /* The alive layer: a standing idle move keeps every leg servo at or under this load (kg cm; chosen). */
 #define KILO_ALIVE_STAND_LOAD_KGCM 0.44
-/* The mind's motion loops: what each number is and its unit, spec [loops.*]. */
+/* The mind's loops and beliefs: what each number is and its unit, spec [loops.*]. */
 #define KILO_LOOP_HEADING_SPEED_RAD_S 0.5
 #define KILO_LOOP_HEADING_SPEED_RAD_PER_CYCLE 1.0
 #define KILO_LOOP_HEADING_DAMPING 1.0
@@ -2226,6 +2226,17 @@ enum kilo_param_id {
 #define KILO_LOOP_RANGE_STAND_BLUE_EXIT_MM 40
 #define KILO_LOOP_RANGE_STAND_RED_MM 80
 #define KILO_LOOP_RANGE_STAND_RED_EXIT_MM 120
+#define KILO_LOOP_RANGE_CLEAR_MM 400
+#define KILO_LOOP_RANGE_CLEAR_EXIT_MM 350
+#define KILO_LOOP_RANGE_CLEAR_NO_ECHO_S 1.0
+#define KILO_LOOP_RANGE_SPEED_WINDOW_S 0.8
+#define KILO_LOOP_RANGE_SPEED_MIN_POINTS 4
+#define KILO_LOOP_RANGE_JUMP_MM 200
+#define KILO_LOOP_RANGE_APPROACH_MM_S (-100)
+#define KILO_LOOP_RANGE_APPROACH_RELEASE_MM_S (-40)
+#define KILO_LOOP_RANGE_APPROACH_READINGS 3
+#define KILO_LOOP_RANGE_APPROACH_MAX_MM 2000
+#define KILO_LOOP_RANGE_APPROACH_COOLDOWN_S 2.0
 #define KILO_LOOP_GUARD_STOP_GAP_MM 100
 #define KILO_LOOP_GUARD_REACT_MARGIN_MS 50
 #define KILO_LOOP_GUARD_BACK_MM_S 40

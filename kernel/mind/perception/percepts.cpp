@@ -4,15 +4,11 @@
 namespace kilo {
 namespace perception {
 
-namespace {
-}
-
 bool Sample::same(const Sample& o) const {
-  if (t != o.t || pitch != o.pitch || roll != o.roll || has_rates != o.has_rates || has_dist != o.has_dist ||
-      dist_fresh != o.dist_fresh || mode != o.mode || has_flags != o.has_flags)
+  if (t != o.t || pitch != o.pitch || roll != o.roll || has_rates != o.has_rates || mode != o.mode ||
+      has_flags != o.has_flags)
     return false;
   if (has_rates && (rates[0] != o.rates[0] || rates[1] != o.rates[1] || rates[2] != o.rates[2])) return false;
-  if (has_dist && dist_mm != o.dist_mm) return false;
   return !has_flags || flags == o.flags;
 }
 
@@ -25,26 +21,13 @@ Sample sample_from_telemetry(const kilo_telemetry_t& m, double t) {
   s.rates[0] = from_a16((double)m.rate_pitch);
   s.rates[1] = from_a16((double)m.rate_roll);
   s.rates[2] = from_a16((double)m.rate_yaw);
-  s.has_dist = m.dist_mm != 0;
-  s.dist_mm = m.dist_mm;
   s.has_flags = true;
   s.flags = m.flags;
-  s.dist_fresh = (m.flags & KILO_TELEMETRY_FLAGS_DIST_FRESH) ? 1 : 0;
   s.mode = m.mode;
   return s;
 }
 
-void Percepts::reset() {
-  us_.reset();
-  imu_.reset();
-  has_t_ = false;
-  has_sample_ = false;
-  seen_fresh_ = false;
-  for (int i = 0; i < (int)Percept::Count; i++) has_last_[i] = false;
-  recent_head_ = recent_n_ = 0;
-}
-
-const PerceptEvents& Percepts::update(const Sample& s) {
+const PerceptEvents& Percepts::update(const Sample& s, const Range& range) {
   new_.n = 0;
   double now = s.t;
   if (has_t_ && now <= t_ && has_sample_ && s.same(sample_)) return new_;  // the same telemetry polled twice
@@ -52,8 +35,7 @@ const PerceptEvents& Percepts::update(const Sample& s) {
   t_ = now;
   has_sample_ = true;
   sample_ = s;
-  if (s.dist_fresh == 1) seen_fresh_ = true;
-  if (s.dist_fresh == 1 || !seen_fresh_) us_.feed(now, s.has_dist, s.dist_mm, new_);
+  us_.feed(now, range, new_);
   ImuSample im;
   im.t = now;
   im.pitch = s.pitch;

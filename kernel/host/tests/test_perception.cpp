@@ -2,15 +2,13 @@
 // (gen_perception_vectors.py: the traces of mind/tests/test_perception.py
 // through kilo.perception) and checks that every event comes out on the
 // same sample with the same data, and the state each scenario ends in.
-// Then the derived values of link/body_state (state.py) by hand, after
-// mind/tests/test_state.py.
+// Then the stillness and the range (perception/stillness.h, range.h) by hand.
 #include <cmath>
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
 #include <string>
 #include <vector>
-#include "link/body_state.h"
 #include "perception/percepts.h"
 #include "perception/stillness.h"
 #include "tests/check.h"
@@ -44,6 +42,7 @@ bool close(double a, double b, double tol) { return std::fabs(a - b) <= tol; }
 struct Replay {
   enum Kind { None, Us, Imu, Pc } kind = None;
   std::string name;
+  Range range;  // the scenario's one range, fed before its detector or its percepts
   UltrasonicDetector* us = nullptr;
   ImuDetector* imu = nullptr;
   Percepts* pc = nullptr;
@@ -71,22 +70,20 @@ struct Replay {
     check_all_matched();
     drop();
     kind = k;
+    range = Range();
     name = w.size() > 1 ? w[1] : "?";
     scenarios++;
-    UltrasonicConfig uc;
     ImuConfig ic;
     for (size_t i = 2; i < w.size(); i++) {
       size_t eq = w[i].find('=');
       std::string key = w[i].substr(0, eq);
       double v = std::strtod(w[i].c_str() + eq + 1, nullptr);
-      if (key == "near_mm") uc.near_mm = v;
-      else if (key == "near_exit_mm") uc.near_exit_mm = v;
-      else if (key == "pickup_deg") ic.pickup_deg = v;
+      if (key == "pickup_deg") ic.pickup_deg = v;
       else CHECKF(false, "unknown config key %s", key.c_str());
     }
-    if (k == Us) us = new UltrasonicDetector(uc);
+    if (k == Us) us = new UltrasonicDetector();
     if (k == Imu) imu = new ImuDetector(ic);
-    if (k == Pc) pc = new Percepts(uc, ic);
+    if (k == Pc) pc = new Percepts(ic);
   }
   void event(const std::vector<std::string>& w) {
     if (matched >= got.n) {
@@ -158,7 +155,7 @@ struct Replay {
       else if (k == "clear") CHECKF(us->clear() == b, "%s: clear", name.c_str());
       else if (k == "approaching") CHECKF(us->approaching() == b, "%s: approaching", name.c_str());
       else if (k == "distance")
-        CHECKF(us->has_distance() == has && (!has || us->distance_mm() == want), "%s: distance", name.c_str());
+        CHECKF(range.has() == has && (!has || range.mm() == want), "%s: distance", name.c_str());
     } else if (kind == Imu) {
       if (k == "tilted") CHECKF(imu->tilted() == b, "%s: tilted", name.c_str());
       else if (k == "picked_up") CHECKF(imu->picked_up() == b, "%s: picked_up", name.c_str());
@@ -170,8 +167,7 @@ struct Replay {
                : k == "tilted" ? pc->tilted() : k == "picked_up" ? pc->picked_up() : k == "tap" ? pc->tap()
                : k == "pet" ? pc->pet() : k == "startle" ? pc->startle() : b;
       if (k == "distance") {
-        const UltrasonicDetector& u = pc->ultrasonic();
-        CHECKF(u.has_distance() == has && (!has || u.distance_mm() == want), "%s: distance", name.c_str());
+        CHECKF(range.has() == has && (!has || range.mm() == want), "%s: distance", name.c_str());
       } else {
         CHECKF(v == b, "%s: %s", name.c_str(), k.c_str());
       }
@@ -207,7 +203,8 @@ int replay(const char* path) {
       if (c == "u") {
         double d = 0;
         bool has = num(w[2], &d);
-        r.us->feed(t, has, d, r.got);
+        r.range.feed(t, has ? (uint16_t)d : 0, true, 0);
+        r.us->feed(t, r.range, r.got);
       } else if (c == "i") {
         ImuSample im = {};
         im.t = t;
@@ -236,10 +233,11 @@ int replay(const char* path) {
         m.batt_mv = (uint16_t)std::atoi(w[8].c_str());
         m.mode = (uint8_t)std::atoi(w[9].c_str());
         m.flags = (uint16_t)std::atoi(w[10].c_str());
-        const PerceptEvents& ev = r.pc->update(m, t);
+        r.range.feed(t, m.dist_mm, (m.flags & KILO_TELEMETRY_FLAGS_DIST_FRESH) != 0, 0);
+        const PerceptEvents& ev = r.pc->update(m, t, r.range);
         r.got = ev;
         // the same telemetry polled twice adds nothing
-        CHECK(r.pc->update(m, t).n == 0);
+        CHECK(r.pc->update(m, t, r.range).n == 0);
       }
     } else {
       CHECKF(false, "line %d: unknown %s", r.line, c.c_str());
@@ -248,31 +246,8 @@ int replay(const char* path) {
   r.check_all_matched();
   std::fclose(f);
   std::printf("perception vectors: %d scenarios, %d samples, %d events\n", r.scenarios, r.samples, r.events);
-  CHECK(r.scenarios >= 30 && r.events >= 40);
+  CHECK(r.scenarios >= 29 && r.events >= 40);
   return 0;
-}
-
-// ---- body_state's derived values (mind/tests/test_state.py) --------------------------------
-
-void test_body_state_derived() {
-  BodyState st;
-  double v;
-  CHECK(!st.distance_mm(&v) && !st.approach_mm_s(&v));
-  kilo_telemetry_t t = {};
-  int16_t prev;
-  t.mode = KILO_MODE_IDLE;
-  t.batt_mv = 7700;
-  t.flags = KILO_TELEMETRY_FLAGS_SERVOS_POWERED;
-  const uint16_t d[6] = {500, 0, 480, 900, 440, 420};  // 0 = no echo, skipped; 900 a spike
-  for (int i = 0; i < 6; i++) {
-    t.dist_mm = d[i];
-    st.on_telemetry(t, 1000000u + i * 100000u, &prev);
-  }
-  CHECK(st.distance_mm(&v) && v == 440.0);  // median of 900, 440, 420
-  // medians 500 (t 1.0), 490 (1.2), 500 (1.3), 480 (1.4), 440 (1.5): (500 - 440) / 0.5 s
-  CHECK(st.approach_mm_s(&v) && std::fabs(v - 120.0) < 1e-9);
-  st.reset_session();
-  CHECK(!st.distance_mm(&v) && !st.approach_mm_s(&v));
 }
 
 void test_percepts_flags() {
@@ -282,7 +257,11 @@ void test_percepts_flags() {
   m.mode = KILO_MODE_IDLE;
   m.flags = KILO_TELEMETRY_FLAGS_SERVOS_POWERED | KILO_TELEMETRY_FLAGS_DIST_FRESH;
   m.dist_mm = 100;
-  for (int i = 0; i < 4; i++) pc.update(m, i * 0.08);
+  Range range;
+  for (int i = 0; i < 4; i++) {
+    range.feed(i * 0.08, m.dist_mm, true, 0);
+    pc.update(m, i * 0.08, range);
+  }
   CHECK(pc.near() && pc.recent_count() == 1 && pc.recent_event(0).kind == Percept::Near);
   double t;
   CHECK(pc.last_event_time(Percept::Near, &t) && t == 0.08 && !pc.last_event_time(Percept::Tap, &t));
@@ -344,7 +323,6 @@ int main(int argc, char** argv) {
   for (int i = 1; i < argc; i++)
     if (std::strstr(argv[i], "perception_vectors") != nullptr) vectors = argv[i];
   replay(vectors);
-  test_body_state_derived();
   test_percepts_flags();
   test_stillness();
   return report("perception");
