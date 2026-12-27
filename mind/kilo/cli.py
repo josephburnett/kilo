@@ -25,9 +25,9 @@ what is done on this machine (keys, SD cards, downloaded recordings).
     kilo camera [status|snap|stream]        Kilo's camera: how it is, a picture, a stream (kilo.cli_camera)
     kilo sound [status|list|play NAME|on|off|volume N]   Kilo's sounds (kilo.cli_sound)
     kilo trick NAME              one of the original firmware's tricks, risky ones too
-    kilo model show [--fit FILE] | apply FILE.fit.json [--dry-run]   the one body model (kilo.cli_model)
-    kilo measure plan|fit FILE...|fetch|simulate   Kilo's self-measurement, C5 twice (kilo.cli_measure)
-    kilo log summary|replay|plot|walk|trick|run|wall|battery|learn FILE ...   (walk, trick, run, wall, battery,
+    kilo model show|score|fit|scale   the one body model, and what recordings say of it (kilo.cli_model)
+    kilo measure fetch           Kilo's last self-measurement (C5 twice), fetched and fitted (kilo.cli_measure)
+    kilo log summary|replay|states|plot|walk|trick|run|wall|battery|learn FILE ...   (walk, trick, run, wall, battery,
                                  learn: .krec recordings; battery: the battery each move needs, the spec table;
                                  learn: servo strength against voltage, the tipping margin, the pack's charge,
                                  the board's corrections)
@@ -161,7 +161,7 @@ def build_parser() -> argparse.ArgumentParser:
     __import__("kilo.cli_record").cli_record.add_parsers(sub)  # kilo runs (walks), record, bench, metrics
     __import__("kilo.cli_power").cli_power.add_parsers(sub)  # kilo power: light sleep, the battery trend
     __import__("kilo.cli_measure").cli_measure.add_parser(sub)  # kilo measure: the self-measurement (C5 twice)
-    __import__("kilo.cli_model").cli_model.add_parser(sub)  # kilo model: the one body model, show / apply
+    __import__("kilo.cli_model").cli_model.add_parser(sub)  # kilo model: the one body model, show / score / fit
 
     s = sub.add_parser("flash", help="build the body firmware and flash it through the mind (onto the card in a "
                                      "reader: kilo card PATH --no-kernel)")
@@ -191,8 +191,8 @@ def build_parser() -> argparse.ArgumentParser:
     s.add_argument("action", choices=("init", "show"))
     s.add_argument("--name", default=None, help="init: the key's name in the public line (default user@hostname)")
 
-    s = sub.add_parser("log", help="log tools: summary|replay|plot|walk|trick|run|wall|battery|learn|walks FILE ... (kilo.logs); "
-                                   "with --host: the mind's log", add_help=False)
+    s = sub.add_parser("log", help="log tools: summary|replay|states|plot|walk|trick|run|wall|battery|learn|walks "
+                                   "FILE ... (kilo.logs); with --host: the mind's log", add_help=False)
     s.add_argument("log_argv", nargs=argparse.REMAINDER, metavar="summary|replay|plot FILE ...")
     __import__("kilo.cli_find").cli_find.add_parser(sub)  # kilo find (cli_find.py)
     __import__("kilo.cli_card").cli_card.add_parser(sub)  # kilo card PATH (cli_card.py)
@@ -208,9 +208,9 @@ def build_parser() -> argparse.ArgumentParser:
 def parse_args(argv: Sequence[str] | None = None) -> argparse.Namespace:
     parser = build_parser()
     argv = list(sys.argv[1:] if argv is None else argv)
-    if "log" in argv and "--host" in argv:
-        # `kilo log --host IP ...`, `kilo --host IP log -n 5`: argparse's REMAINDER
-        # will not start with an option, so the tail goes to kilo.cli_host as it is.
+    if "log" in argv and ("--host" in argv or argv[argv.index("log") + 1:][:1] in (["-h"], ["--help"])):
+        # `kilo log --host IP ...`, `kilo --host IP log -n 5`, `kilo log --help`: argparse's REMAINDER
+        # will not start with an option, so the tail goes to kilo.cli_host or kilo.logs as it is.
         i = argv.index("log")
         args = parser.parse_args(argv[:i + 1])
         args.log_argv = list(argv[i + 1:])
@@ -223,7 +223,7 @@ def parse_args(argv: Sequence[str] | None = None) -> argparse.Namespace:
 
 # ---- the commands run here ---------------------------------------------------------
 def cmd_log(args: argparse.Namespace) -> int:
-    """`kilo log summary|replay|plot|walk|trick|run|wall|battery|learn FILE ...` (kilo.logs)."""
+    """`kilo log summary|replay|states|plot|walk|trick|run|wall|battery|learn FILE ...` (kilo.logs)."""
     from kilo.logs.__main__ import build_parser as log_parser, main as log_main
 
     if not args.log_argv or args.log_argv[0] in ("-h", "--help"):

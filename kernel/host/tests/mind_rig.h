@@ -11,6 +11,7 @@
 #include "mind.h"
 #include "remote/keys.h"
 #include "tricks/model.h"
+#include "tests/blocks.h"
 #include "tests/body_rig.h"
 #include "tests/check.h"
 #include "tests/fake_card.h"
@@ -63,8 +64,9 @@ struct MindRig {
     mem.resize(bytes);
     mind.attach_recorder(mem.data(), (uint32_t)mem.size());
   }
-  // What it recorded since the start (all of it still in RAM).
-  Records recs() { return Records(ram_records(mind.recorder().flight())); }
+  // What it recorded since the start (all of it still in RAM), record by record and by meaning.
+  std::vector<Rec> records() { return ram_records(mind.recorder().flight()); }
+  Records recs() { return Records(records()); }
   // How often the signal was given.
   uint32_t signals(signals::Signal s) { return mind.eyes().asked(s); }
   void start(uint32_t settle_ms = 100) {

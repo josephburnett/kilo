@@ -32,7 +32,7 @@ import socket
 import struct
 from collections import deque
 from pathlib import Path
-from typing import Any, Callable, Protocol
+from typing import Any, Protocol
 
 from kilo.protocol import kilo_protocol as P
 
@@ -239,33 +239,3 @@ class Lockstep:
         self.script.poll(to)
         self.body.run(to)
         return out + self.body.take()
-
-
-class SteppedVirtualBody:
-    """The Python body (kilo.vbody.sim VirtualBody) as a SteppedBody. ``make`` gets the transport it writes to."""
-
-    def __init__(self, clock: LockClock, make: Callable[[Any], Any]):
-        self._out = bytearray()
-        self.vb = make(self)
-        self.next_tick = clock.us
-        self.vb.power_up()
-
-    # the VirtualBody's transport
-    def write(self, data: bytes) -> None:
-        self._out += data
-
-    def feed(self, data: bytes) -> None:
-        self.vb.process(data)
-
-    def next_us(self) -> int:
-        return self.next_tick
-
-    def run(self, now_us: int) -> None:
-        while self.next_tick <= now_us:
-            self.next_tick += TICK_US
-            self.vb.run_tick(self.vb.clock())
-
-    def take(self) -> bytes:
-        out = bytes(self._out)
-        self._out.clear()
-        return out

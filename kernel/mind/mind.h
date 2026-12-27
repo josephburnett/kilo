@@ -90,6 +90,7 @@
 #include "signal/signal.h"
 #include "sound/player.h"
 #include "state/kilo.h"
+#include "stream/ledger.h"
 #include "tricks/player.h"
 #include "util/logring.h"
 #include "util/pass_watch.h"
@@ -395,6 +396,10 @@ class Mind final : public LinkListener,
   NoListener no_listener_;
   Listener* listener_;
   HostServer host_;
+  // the control loop's stages: what runs them, and what records their times
+  stream::Notes loop_notes_;
+  stream::Runner loop_;
+  stream::Ledger loop_ledger_;
   watch::Watch move_watch_;  // what he does against the model: the walker's, the player's
   engine::Walker walker_;
   tricks::TrickPlayer player_;

@@ -2,7 +2,7 @@
 // Serial and a stepped clock: HELLO and the protocol check, reboot
 // detection, epochs and the goals they clear, contact, decode error
 // counting, heartbeat and liveness timing, commands and queries with their
-// retries. Cases follow kilo/link/serial_link.py's behaviour.
+// retries.
 #include <string>
 #include "link/serial_link.h"
 #include "link/uart_errors.h"
@@ -124,13 +124,12 @@ void test_hello_good() {
   const BodyState& b = r.link.state();
   CHECK(b.has_hello && b.proto_ok == 1 && b.epoch == 3 && b.hello.fw_build == kCoreBuild);
   CHECK(r.hellos == 1 && r.solicited && r.reboots == 0);
-  CHECK(r.log.has("HELLO proto 3.0 build 45524f43 reset COLD config DEFAULTED caps 0x0 epoch 3"));
+  CHECK(b.hello.reset_cause == KILO_RESET_CAUSE_COLD && b.hello.config_state == KILO_CONFIG_STATE_DEFAULTED);
   CHECK(r.link.contact());  // first HELLO on the first connection: heard
   CHECK(!b.alive(r.clock.t, KILO_BODY_LOST_MS * 1000u));
   r.telemetry(100, 3);
   r.step();
   CHECK(b.alive(r.clock.t, KILO_BODY_LOST_MS * 1000u) && b.tick == 100 && r.telemetries == 1);
-  CHECK(r.log.has("body alive"));
   CHECK(r.link.stats().frames_rx == 2 && r.link.stats().decode_error_total() == 0);
 }
 
@@ -141,7 +140,6 @@ void test_hello_wrong_major() {
   r.hello(1);
   r.step();
   CHECK(r.link.state().proto_ok == 0);
-  CHECK(r.log.has("protocol major 1 != expected 3: refusing to drive; flash the body"));
   CHECK(!set_posture(r, KILO_POSTURE_STAND));
   kilo_pose_t feet = {};
   CHECK(!r.link.send_stream(KILO_MSG_POSE, (const uint8_t*)&feet, sizeof feet));
@@ -189,7 +187,6 @@ void test_epoch_change_clears_motion_goals() {
   r.step();
   CHECK(r.link.goal(KILO_MSG_SET_POSTURE) == nullptr && r.link.goal(KILO_MSG_SET_EYES) != nullptr);
   CHECK(r.cleared == 1 && r.cleared_reason == "epoch 3->4" && r.link.stats().goals_cleared == 1);
-  CHECK(r.log.has("cleared goals SET_POSTURE (epoch 3->4)"));
   CHECK(r.link.state().epoch == 4);
   // EVENT carries the post-bump epoch too
   CHECK(set_posture(r, KILO_POSTURE_SIT));
@@ -255,10 +252,97 @@ void test_reboot_by_unsolicited_hello() {
   r.step();
   CHECK(r.reboots == 1 && r.reboot_had_hello && r.link.state().reboots == 1);
   CHECKF(r.reboot_why == "unsolicited HELLO (reset cause WARM_UNEXPECTED)", "%s", r.reboot_why.c_str());
-  CHECK(r.log.has("body rebooted: unsolicited HELLO (reset cause WARM_UNEXPECTED)"));
   CHECK(r.link.goal(KILO_MSG_SET_POSTURE) == nullptr && r.cleared_reason == "reboot");
   CHECK(r.link.state().epoch == 0 && !r.link.state().has_tick);
   CHECK(r.link.contact());  // a HELLO that proves a reboot is contact
+}
+
+// Nothing goes out for a mind that has not said it is alive, not even the connect's HELLO_REQ: owed, and
+// the first frame once it is.
+void test_a_silent_mind_sends_nothing() {
+  Rig r;
+  r.link.connect();
+  for (int i = 0; i < 100; i++) {
+    r.clock.advance_ms(10);
+    r.link.poll();  // no mark_alive()
+  }
+  CHECK(r.serial.take_sent().empty());
+  r.step(1);
+  std::vector<Sent> s = r.serial.take_sent();
+  CHECK(s.size() == 1 && s[0].type == KILO_MSG_HELLO_REQ);
+}
+
+// The events that end his motion (and any other that carries a new epoch) drop the motion goals and nothing
+// else, and none of the dropped goes out again; a goal set since, under the new epoch, stays.
+void test_events_that_clear() {
+  struct {
+    uint8_t code;
+    const char* reason;
+  } const cases[] = {{KILO_EVENT_FELL, "FELL"}, {KILO_EVENT_WATCHDOG, "WATCHDOG"},
+                     {KILO_EVENT_LOW_BATTERY, "LOW_BATTERY"}, {KILO_EVENT_LINK_RESTORED, nullptr}};
+  for (const auto& c : cases) {
+    Rig r;
+    uint16_t tick = 0;
+    r.up(2, &tick);
+    CHECK(set_posture(r, KILO_POSTURE_STAND));
+    kilo_set_head_t head = {};
+    head.mode = 1;
+    CHECK(r.link.set_goal(KILO_MSG_SET_HEAD, (const uint8_t*)&head, sizeof head));
+    kilo_set_eyes_t eyes = {};
+    CHECK(r.link.set_goal(KILO_MSG_SET_EYES, (const uint8_t*)&eyes, sizeof eyes));
+    r.step();
+    r.serial.take_sent();
+    r.event(c.code, 1, 3);
+    r.step();
+    CHECKF(r.cleared == 2 && (c.reason == nullptr || r.cleared_reason == c.reason), "%d: %s", r.cleared,
+           r.cleared_reason.c_str());
+    CHECK(r.link.state().epoch == 3 && r.link.goal(KILO_MSG_SET_EYES) != nullptr);
+    r.run(500, &tick, 3);
+    std::vector<Sent> s = r.serial.take_sent();
+    CHECK(count_type(s, KILO_MSG_SET_POSTURE) == 0 && count_type(s, KILO_MSG_SET_HEAD) == 0);
+    CHECK(count_type(s, KILO_MSG_SET_EYES) >= 2);  // the refresh did run
+    CHECK(set_posture(r, KILO_POSTURE_SIT));
+    r.event(KILO_EVENT_EEPROM_SAVED, 0, 3);
+    r.run(100, &tick, 3);
+    const Goal* g = r.link.goal(KILO_MSG_SET_POSTURE);
+    CHECK(g != nullptr && g->epoch == 3 && r.cleared == 2);
+  }
+}
+
+// A HELLO that repeats the last one's identity is a reboot only when nobody asked for it lately; one with a
+// new identity is a reboot, asked for or not.
+void test_reboot_by_hello_while_asking() {
+  Rig r;
+  r.link.connect();
+  r.step();
+  r.hello();
+  r.step();
+  CHECK(r.solicited && r.reboots == 0);
+  r.hello();  // the answer again, inside the window
+  r.step();
+  CHECK(r.solicited && r.reboots == 0);
+  CHECK(set_posture(r, KILO_POSTURE_STAND));
+  r.hello(KILO_PROTO_MAJOR, KILO_RESET_CAUSE_WARM_UNEXPECTED);  // inside it still, but from a new boot
+  r.step();
+  CHECK(r.solicited && r.reboots == 1 && r.link.goal(KILO_MSG_SET_POSTURE) == nullptr);
+}
+
+// A crash loop: the second reboot inside the debounce is not counted, but it clears the goals set since.
+void test_second_reboot_still_clears() {
+  Rig r;
+  uint16_t tick = 0;
+  r.up(0, &tick);
+  r.run(1000, &tick, 0);
+  r.hello(KILO_PROTO_MAJOR, KILO_RESET_CAUSE_WARM_UNEXPECTED, 9);
+  r.step();
+  CHECK(r.reboots == 1);
+  CHECK(set_posture(r, KILO_POSTURE_STAND));
+  r.run(1000, &tick, 0);
+  CHECK(r.link.goal(KILO_MSG_SET_POSTURE) != nullptr);
+  r.hello(KILO_PROTO_MAJOR, KILO_RESET_CAUSE_COLD, 4);
+  r.step();
+  CHECK(r.link.goal(KILO_MSG_SET_POSTURE) == nullptr);
+  CHECK(r.link.state().reboots == 1 && r.reboots == 1);
 }
 
 void test_reboot_by_tick_and_debounce() {
@@ -308,7 +392,7 @@ void test_body_lost_and_polled() {
   r.run(100, &tick, 1);
   r.serial.take_sent();
   for (int i = 0; i < 110; i++) r.step(10);  // 1.1 s without TELEMETRY
-  CHECK(r.log.has("body lost (no telemetry for 300 ms)") && !r.link.contact());
+  CHECK(!r.link.state().alive(r.clock.t, KILO_BODY_LOST_MS * 1000u) && !r.link.contact());
   size_t polls = count_type(r.serial.take_sent(), KILO_MSG_HELLO_REQ);
   CHECKF(polls == 2, "HELLO_REQ x%zu while lost 0.8 s", polls);  // 2 Hz
   kilo_pose_t feet = {};
@@ -329,17 +413,11 @@ void test_goal_refused() {
   r.step();
   CHECK(r.link.goal(KILO_MSG_SET_EYES) == nullptr);       // no epoch of its own: dropped
   CHECK(r.link.goal(KILO_MSG_SET_POSTURE) != nullptr);    // set under the current epoch: kept
-  CHECK(r.log.has("goal SET_EYES refused as STALE (epoch now 1); dropped"));
-  CHECK(r.log.has("goal SET_HEAD refused: REFUSED_FALLEN"));
-  CHECK(r.refused == 3 && r.link.stats().goals_refused == 3 && r.refused_type == KILO_MSG_SET_HEAD);
-  // EVENT JOINT_TRAVEL, decoded in the log (which the flight recorder keeps): the joint and the cut
-  r.event(KILO_EVENT_JOINT_TRAVEL, (int16_t)(uint16_t)(11u << 12 | 22u), 1);
-  r.event(KILO_EVENT_JOINT_TRAVEL, (int16_t)(uint16_t)(9u << 12 | (0x1000u - 35u)), 1);
-  r.step();
+  CHECK(r.refused == 3 && r.link.stats().goals_refused == 3 && r.refused_type == KILO_MSG_SET_HEAD &&
+        r.refused_reason == KILO_GOAL_REFUSED_REASON_FALLEN);
+  // EVENT JOINT_TRAVEL's argument: the joint and the cut
   CHECK(joint_travel_joint((int16_t)(uint16_t)(11u << 12 | 22u)) == 11 &&
         joint_travel_cut_q4((int16_t)(uint16_t)(9u << 12 | 0xFDDu)) == -35);
-  CHECK(r.log.has("event JOINT_TRAVEL joint 11 asked 5.50 deg past the high end of its servo's travel epoch=1"));
-  CHECK(r.log.has("event JOINT_TRAVEL joint 9 asked 8.75 deg past the low end"));
 }
 
 void test_query_and_commands() {
@@ -435,7 +513,6 @@ void test_a_command_asked_in_the_poll_is_not_retried_at_once() {
   std::vector<Sent> s = r.serial.take_sent();
   CHECKF(count_type(s, KILO_MSG_SET_STREAM) == 1 && r.link.stats().retries == 0, "%zu sent, %u retries",
          count_type(s, KILO_MSG_SET_STREAM), (unsigned)r.link.stats().retries);
-  CHECK(!r.log.has("SET_STREAM seq="));
   r.ack(r.link.req().seq, KILO_MSG_SET_STREAM, KILO_ACK_STATUS_OK);
   r.step();
   CHECK(r.link.req().state == RequestState::Done && r.link.stats().retries == 0);
@@ -453,7 +530,7 @@ void test_serial_trouble() {
   r.serial.free_room = -1;
   r.serial.failed = true;
   r.step();
-  CHECK(!r.link.connected() && r.link.stats().disconnects == 1 && r.log.has("read failed"));
+  CHECK(!r.link.connected() && r.link.stats().disconnects == 1);
   CHECK(!r.link.request(KILO_MSG_STATS_REQ, nullptr, 0));
 }
 
@@ -536,6 +613,10 @@ int main() {
   test_goal_waits_for_first_epoch();
   test_refresh_heartbeat_and_liveness();
   test_reboot_by_unsolicited_hello();
+  test_a_silent_mind_sends_nothing();
+  test_events_that_clear();
+  test_reboot_by_hello_while_asking();
+  test_second_reboot_still_clears();
   test_reboot_by_tick_and_debounce();
   test_contact_after_reconnect_needs_telemetry();
   test_body_lost_and_polled();

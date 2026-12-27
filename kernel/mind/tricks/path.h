@@ -13,6 +13,10 @@
 namespace kilo {
 namespace tricks {
 
+// One frame more on a path: s's attitude, bend, support and rooms, its way `dur` ticks and its stay `hold` from
+// tick *acc on, its band the watch's own and `wide` (a16). A path that is full is cut there.
+void lay(const planner::BodyModel& m, watch::Segment s, int16_t wide, uint32_t dur, uint32_t hold, uint32_t* acc,
+         watch::Path* out);
 // The whole trick as it plays (mirrored with `mirror`, at speed_q6), its frames in play order. p: its prediction
 // (mirrored as it plays), null when it has none (a get-up). m: the body it was planned on.
 void play_path(const planner::BodyModel& m, const Trick& t, uint8_t speed_q6, bool mirror, const engine::Prediction* p,

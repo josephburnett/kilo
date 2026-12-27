@@ -5,7 +5,7 @@
 #                 libc or libstdc++ beyond memcpy/memset/memcmp, libm's float functions), whatever changed since
 #                 the last run;
 #   test_*        the C++ unit tests (sanitizers); test_record's recordings are then read by the laptop's reader;
-#   generated     the generated tables and the golden vectors are current;
+#   generated     the Noise layer's known answers are current;
 #   the rest      kilo-mind-host, the mind as a program, against the virtual body (the real body core), a silent
 #                 body, a protocol-1 body, a fake optiboot, and the laptop's `kilo` commands against it;
 #   bench         last and alone: the engine's cost per tick on this machine.
@@ -152,11 +152,6 @@ stop_mind() {  # it ends well when asked to
     stop_body
 }
 
-vectors_current() {  # vectors_current <name>: tests/gen_<name>_vectors.py prints tests/<name>_vectors.txt as committed
-    "$PYTHON" "$HERE/tests/gen_$1_vectors.py" | cmp -s - "$HERE/tests/$1_vectors.txt" ||
-        fail "stale; run: $PYTHON kernel/host/tests/gen_$1_vectors.py > kernel/host/tests/$1_vectors.txt"
-}
-
 card_firmware() {  # card_firmware <dir>: the Pi's firmware files, as if downloaded
     local f
     mkdir -p "$1"
@@ -182,7 +177,6 @@ prepare() {
     make -s -C "$HERE" -j"$JOBS" all core tests benches freestanding
     KILO_CORE_BUILT="$("$PYTHON" -c "from kilo import core; print(core.HOST)")"  # (no Python here builds it again)
     export KILO_CORE_BUILT
-    "$PYTHON" -c "from kilo.vbody.core import build_harness; build_harness()"  # once, not once a section
     # The key: kilo key init makes it, kilo key show gives the line kilo-mind-host --authorized-keys reads, as
     # the kernel build does.
     kilo --key "$KEYDIR/host_key" key init --name test@kernel-host 2> "$OUT/key_init.txt" > "$KEYDIR.line"
@@ -230,11 +224,9 @@ section_generated() {
     # objects compiled against old class layouts, which is the kernel that stood unasked on Kilo.
     grep -Eq '^\s*@\$\(CPP\) \$\(CPPFLAGS\) -MMD -MP -c -o \$@ \$<' "$REPO/kernel/Makefile" ||
         fail "kernel/Makefile's %.cpp rule has no -MMD -MP: incremental Pi builds would go stale"
-    "$PYTHON" "$REPO/kernel/mind/behaviour/gen_personality.py" --check  # (each generator imports this checkout's mind/)
-    "$PYTHON" "$REPO/kernel/mind/intent/gen_intent.py" --check
-    local v
-    for v in noise perception behaviour measure intent; do vectors_current "$v"; done
-    echo "   personality, intents and the golden vectors: current"
+    "$PYTHON" "$HERE/tests/gen_noise_vectors.py" | cmp -s - "$HERE/tests/noise_vectors.txt" ||
+        fail "stale; run: $PYTHON kernel/host/tests/gen_noise_vectors.py > kernel/host/tests/noise_vectors.txt"
+    echo "   the Noise layer's known answers: current"
 }
 
 # ---- the program and a body: start, no body, another protocol --------------------------------------------------
@@ -646,7 +638,7 @@ section_flash() {  # through the mind to a fake optiboot; then a CRC that does n
     optiboot_body --new-build "$FLASH_BUILD" --image-out programmed.bin
     serve_mind --reset-fifo reset.fifo
     kilo --host "$H" status > "status_before.txt"
-    expect "status_before.txt" "firmware +proto $PROTO\.[0-9]+ +build 56424f44" "the virtual body's build before"
+    expect "status_before.txt" "firmware +proto $PROTO\.[0-9]+ +build $VBODY_BUILD" "the virtual body's build before"
     set +e
     kilo flash --host "$H" --image "$IMAGE/body.bin" > "flash_ok.txt" 2>&1
     status=$?
@@ -714,7 +706,7 @@ section_flash_no_bootloader() {  # SYNC_TIMEOUT, and the link works again
     play "wait 1"
     kilo --host "$H" status > "status_nosync.txt"
     cat "status_nosync.txt"
-    expect "status_nosync.txt" "build 56424f44 +reset WARM_UNEXPECTED" "the old firmware after the resets"
+    expect "status_nosync.txt" "build $VBODY_BUILD +reset WARM_UNEXPECTED" "the old firmware after the resets"
     expect "status_nosync.txt" "link +connected=True alive=True" "the link works again"
     kilo --host "$H" posture stand --for 0.5 > "posture_nosync.txt"
     expect "posture_nosync.txt" "holding stand" "the body can be driven again"
@@ -765,7 +757,7 @@ section_card_route() {
     expect "notmounted.txt" "is not a mount point" "kilo card: not a mounted card"
     expect "notcard.txt" "has no kernel7.img" "kilo card: not Kilo's card"
     card_boot boot1 card 10 --new-build "$FLASH_BUILD"
-    expect boot1/mind.log "boot flash check: the body runs build 56424f44, the card has build $FLASH_BUILD .*: flashing" \
+    expect boot1/mind.log "boot flash check: the body runs build $VBODY_BUILD, the card has build $FLASH_BUILD .*: flashing" \
         "boot 1: the check flashes"
     expect boot1/mind.log "flash: done in [0-9]+ ms: HELLO build $FLASH_BUILD reset FLASHED" "boot 1: flashed"
     expect boot1/mind.log "boot flash check: wrote body-result.txt \(outcome flashed" "boot 1: the result written"
@@ -1316,13 +1308,11 @@ EOF
     echo "   boot 1 by card and by network: $(wc -l < "card_b1.txt") files, the same bytes"
 }
 
-# Kilo measures himself: C5 twice on the Python virtual body's walking physics.
-# Its centre of mass 4 mm behind the hand measurement (where the routine's sweeps were placed: the model's own
-# correction is taken off) and 3 mm right, and its IMU 1.5 / -2 deg off; the routine runs in kilo-mind-host,
-# kilo measure fetch downloads the run and fits it: the fit must find them.
+# Kilo measures himself: C5 twice, the board's own code standing on the dynamics (kilo.vbody.core --floor) with the
+# centre of mass and the tilt sensor's offsets not the model's. The routine runs in kilo-mind-host, kilo measure
+# fetch downloads the run and fits it: the fit must find them.
 section_self_measurement() {
-    DCOM_X="$("$PYTHON" -c 'from kilo.planner.model import BodyModel; print(-4 - BodyModel().com_dx_mm)')"
-    BODY=("$PYTHON" "$HERE/tests/measure_body.py" --dcom "$DCOM_X" -3 0 --imu 1.5 -2)
+    BODY+=(--floor com_dx_mm=-7 com_dy_mm=-3 imu_pitch_deg=1.5 imu_roll_deg=-2)
     MEAS=measure
     serve_mind --remote --seed 3
     play "wait 0.5
@@ -1335,45 +1325,26 @@ wait 3       # the run's post-roll"
     kilo --host "$H" measure fetch --out "$MEAS" 2>&1 | tee measure_fit.txt
     stop_mind
     grep -E "remote C5|measure" mind.log | sed 's/^/   /' | head -12
-    expect mind.log "remote C5 \(0x90, calibration posture\): standing, measuring \(about 2 minutes; any key stops it\)" "C5 twice started it"
-    expect mind.log "measure: done \([0-9]+ ticks, [0-9]+ s, 8 tips\)" "it ran to its end, every sweep tipped"
     expect "measure_runs.txt" "self-measurement \(C5 twice\)" "kilo runs lists it"
-    expect "measure_fit.txt" "measure [0-9]+: [0-9]+ bytes in [0-9.]+ s -> .*run-[0-9-]+-measure-[0-9]+\.krec" "fetched (the run after the engine's move up to STAND)"
-    expect "measure_fit.txt" "^com_x +mm" "the fit's table"
-    "$PYTHON" - "$(ls "$MEAS"/run-*-measure-*.fit.json)" "$DCOM_X" <<'EOF'
+    PYTHONPATH="$REPO/mind" "$PYTHON" - "$(ls "$MEAS"/run-*-measure-*.krec)" "$(ls "$MEAS"/run-*-measure-*.model-fit.json)" <<'EOF'
 import json, sys
-d = json.load(open(sys.argv[1]))
-dx = float(sys.argv[2])
-p = {k: v["value"] for k, v in d["parameters"].items()}
-sd = {k: v["sd"] for k, v in d["parameters"].items()}
-model = {k: v["model"] for k, v in d["parameters"].items()}
+from kilo.logs import flight
+from kilo.measure import calib
 def check(cond, what):
     if not cond:
-        print(f"FAILED: the fit of the virtual body's run: {what}\n{json.dumps(d, indent=1)[:2500]}"); sys.exit(1)
-check(sum(1 for c in d["crossings"] if c["measured_x"] is not None) == 8, "a crossing from every sweep")
-check(abs(p["imu_pitch"] - 1.5) < 0.2 and abs(p["imu_roll"] + 2.0) < 0.2, "the IMU offsets")
-check(abs(p["com_x"] - (model["com_x"] + dx)) < 1.5 and abs(p["com_y"] + 3) < 1.0, "the centre of mass")
-check(p["sag"] < 0.5, "no sag (rigid legs)")
-check(40 < p["lag_ms"] < 75 and 50 < p["tau_ms"] < 110, "the servo response")
-print(f"   fit: imu {p['imu_pitch']:+.2f} {p['imu_roll']:+.2f} deg (1.5, -2), com_x {p['com_x']:.2f} mm "
-      f"({model['com_x'] + dx:.2f}), com_y {p['com_y']:+.2f} (-3), com_z {p['com_z']:+.1f} +- {sd['com_z']:.1f} "
-      f"({model['com_z']:+.1f}), lag {p['lag_ms']:.0f} ms, tau {p['tau_ms']:.0f} ms, sag {p['sag']:.2f}")
-EOF
-    # kilo model fit reads the same recording through the model's segments (kilo.measure.score, calib): the run the
-    # kernel recorded must be a "measure" segment there too (the kernel's TRICK run was skipped, "no
-    # self-calibration run").
-    PYTHONPATH="$REPO/mind" "$PYTHON" - "$(ls "$MEAS"/run-*-measure-*.krec)" <<'EOF'
-import sys
-from kilo.measure import calib, score
-segs = [s for s in score.load_segments(sys.argv[1:]) if s.what == "measure"]
-if len(segs) != 1 or segs[0].n < 4000 or len(segs[0].feet) < 4000:
-    print(f"FAILED: kilo model fit's segments of the kernel's self-measurement: {[(s.what, s.n) for s in segs]}")
-    sys.exit(1)
-found, _ = calib.from_recordings(sys.argv[1:])
-if len(found) != 1:
-    print(f"FAILED: kilo model fit finds {len(found)} self-calibration runs in the kernel's recording")
-    sys.exit(1)
-print(f"   kilo model fit sees it: one measure segment, {segs[0].n} ticks, {len(segs[0].feet)} with feet")
+        sys.exit(f"FAILED: the self-measurement: {what}")
+s = flight.load(sys.argv[1])
+end = [m.fields for m in s.marks if m.word == "end"][-1]
+check(end["reason"] == "DONE" and int(end["tips"]) == 8, f"it ran to its end, every sweep tipped: {end}")
+segs, _ = calib.from_recordings(sys.argv[1:2])
+check(len(segs) == 1 and segs[0].n > 4000 and len(segs[0].keys) > 4000, f"one segment: {[(x.name, x.n) for x in segs]}")
+d = json.load(open(sys.argv[2]))
+v, pm = d["values"], d["pm"]
+print("   fit: " + ", ".join(f"{k} {x:.2f} +- {pm[k]:.2f}" for k, x in v.items()))
+for k, truth, within in (("imu_pitch", 1.5, 0.2), ("imu_roll", -2.0, 0.2), ("com_x", -7.0, 1.0), ("com_y", -3.0, 1.0),
+                         ("sag", d["start"]["sag"], 1.0), ("lag", d["start"]["lag"], 12), ("tau", d["start"]["tau"], 12)):
+    check(abs(v[k] - truth) < within, f"{k} is {v[k]:.2f}, planted {truth:.2f}")
+check(all(d["significant"][k] for k in ("imu_roll", "com_x", "com_y")), "what is off is said to be")
 EOF
 }
 

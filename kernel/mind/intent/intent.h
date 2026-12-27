@@ -1,13 +1,11 @@
 // intent: "be standing", "be sitting", "be resting". The
 // mind is asked for a state, not for a move: it looks where Kilo is (the
 // state estimate, intent/estimate.h), takes the first step toward the goal
-// from the generated table (intent.gen.h kNext, kEdges: mind/kilo/intent/
-// graph.py), plays it, waits until he is settled, looks again, and goes on
-// from where he really is. Since engine step 3
-// this is how stand, sit and rest are always reached: the remote's B6 and A7,
+// (intent/table.h next_step), plays it, waits until he is settled, looks again, and goes on
+// from where he really is. This is how stand, sit and rest are always reached: the remote's B6 and A7,
 // the behaviour, the guard.
 //
-// A step (an edge) is one of:
+// A step is one of:
 //   Engine      from standing, sitting or resting to another of the three:
 //               the move the engine works out from the body model when it is
 //               asked (engine/posture.h: from the posture he is in, through
@@ -169,7 +167,7 @@ class Intent {
  private:
   void enter(Phase p, uint64_t now);
   void decide(State st, uint64_t now);
-  void start_edge(const Edge& e, State st, uint64_t now);
+  void start_step(const Step& e, State st, uint64_t now);
   void planned(engine::PlanState ps, uint64_t now);
   // The posture goal (check: where he is already, the board's own change, or LIMP).
   bool latch(uint8_t posture, bool balance, request::Check check);
@@ -199,11 +197,11 @@ class Intent {
   State from_ = State::Unknown;     // the state the step under way began in
   State to_ = State::Unknown;       // ...and where it means to end
   const tricks::Trick* move_ = nullptr;
-  engine::PostureMove posture_;     // the engine's move under way (Engine edges)
+  engine::PostureMove posture_;     // the engine's move under way (an Engine step)
   const planner::BodyModel& model_;  // Kilo's body (state/kilo.h Body), the request path's
   planner::real tempo_ = 1;
   bool mirror_ = false;             // the move plays mirrored (the get-up over his left side)
-  engine::Pop pop_;                 // the get-up under way (Right edges)
+  engine::Pop pop_;                 // the get-up under way (a Right step)
   engine::PopGoal pop_goal_;
   engine::PopHistory pop_history_;  // ...and what the tries before it did
   bool pop_judge_ = false;          // a try has ended: Check says whether he is up (pop_judged)
@@ -219,8 +217,7 @@ class Intent {
   Counters n_ = {};
 };
 
-uint8_t posture_of(State s);  // KILO_POSTURE_STAND, _SIT or _REST for the three goals
-// The get-up leads from s to standing (the generated steps, kNext: a Right edge): a side or his back.
+// The get-up leads from s to standing: a side or his back.
 bool get_up_from(State s);
 
 }  // namespace intent

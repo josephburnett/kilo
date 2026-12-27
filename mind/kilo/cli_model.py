@@ -1,69 +1,37 @@
 """``kilo model``: Kilo's one body model.
 
-    kilo model show [--fit FILE.fit.json]   every number of the model in plain words: what it is, its
-                                            unit, where it came from; with --fit, what a
-                                            self-measurement would change
+    kilo model show                         every number of the model in plain words: what it is, its
+                                            unit, where it came from
     kilo model score [FILES] [--set NAME=VALUE] [--fit NAMES] [--tricks]
-                                            how well the model predicts the recordings (data/): the
-                                            FEET Kilo was sent, replayed in the model, against what his
+                                            how well the model predicts the recordings (data/): what
+                                            Kilo was sent, replayed in the model, against what his
                                             tilt sensor read; --fit finds the numbers that predict best;
-                                            --tricks adds the trick runs (each pose sent, with the
-                                            attitude the model predicted there)
+                                            --tricks adds the trick runs
     kilo model fit RUN.krec [...] [--walks] [--apply] [--simulate]
-                                            the self-calibration's own numbers (each leg's give, the
-                                            sway, which way the head and the tail go:
-                                            kilo.measure.calib) with their +-, and the change to
-                                            protocol/learned.toml they propose, written as a
-                                            diff (--apply: written into it)
+                                            what a self-measurement (C5 twice) says of the model's
+                                            numbers (kilo.measure.calib) with their +-, and the change to
+                                            protocol/learned.toml it proposes, written as a diff
+                                            (--apply: written into it, and
+                                            what that changes for Kilo)
     kilo model scale --weight G --reading SIDE,GRAMS,ROLL ...
                                             the kitchen-scale run's centre of mass height (and how far
                                             to the side) from the scale's readings (kilo.measure.scale)
-    kilo model apply FILE.fit.json [--dry-run]
-                                            write what a self-measurement found (kilo measure fit)
-                                            into protocol/learned.toml, remake what is made from it
-                                            and committed, and say what changed for Kilo
 
 Everything about Kilo's body is in the spec: protocol/model.toml, kept by hand, and
 protocol/learned.toml, what his recordings teach. The code reads it through the generated bindings and
-kilo.planner.model.BodyModel. ``apply`` is the only way a self-measurement gets
-in: it edits learned.toml and remakes the golden vectors made from the live model
-and the intent layer's state estimate's table and
-steps (the moves themselves the engine makes in the mind from the model). It never commits and never touches Kilo or his
-card: the owner looks at ``git diff``, runs the test suites and decides.
-``--dry-run`` does all of it in a temporary copy of the checkout and changes
-nothing here.
-
-What a fit's numbers become (only those the fit marks significant, not at a
-limit of the fit, and inside what is plausible for Kilo):
-
-    com_x, com_y, com_z   [model.correction] com_d*_mm: moved by (fitted - the model's then)
-    sag                   [model.correction] sag_deg_per_kg_cm
-    twist                 [model.correction] leg_dz_mm: +t/2 on LF and RB, -t/2 on RF and LB
-    imu_pitch, imu_roll   [model.correction] imu_*_deg (with the floor's slope, unless the fit had a
-                          turned run)
-    lag_ms, tau_ms        [model] servo_lag_ms, servo_tau_ms (whole ms)
-    lag_d_ms:JOINT, tau_d_ms:JOINT, give:JOINT
-                          one servo's own (JOINT a joint name, e.g. lag_d_ms:lb_knee): [model.correction]
-                          servo_lag_d_ms, servo_tau_d_ms (ms, later / slower than the robot's) and
-                          servo_give (times the legs' sag), at that joint's legacy id
-    length, track         listed, not applied: they are the LEG_LB_MM and LEG_W_MM params of model.toml,
-                          which is kept by hand. The board's firmware changes with them, and a board that
-                          has saved its own values keeps them until they are set (kilo param).
-    anything else         no place in the model: listed, not applied
+kilo.planner.model.BodyModel. ``fit --apply`` edits learned.toml and remakes the bindings (the moves, the state
+estimate's table and the rest the mind makes from the model it is built with). It never commits and never touches
+Kilo or his card: the owner looks at ``git diff``, runs the test suites and decides.
 """
 
 from __future__ import annotations
 
 import argparse
-import datetime
 import json
 import os
 import re
-import shutil
 import subprocess
 import sys
-import tempfile
-from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
@@ -73,30 +41,14 @@ from kilo.protocol import kilo_spec
 
 REPO = Path(__file__).resolve().parents[2]
 LEARNED = Path("protocol") / kilo_spec.LEARNED.name  # in a checkout
-LEG_NAMES = ("left front", "right front", "right back", "left back")
-# What is plausible for Kilo, by what is written: outside it a fitted number is left out (a fit that ran into
-# its own limit, or a run that went wrong).
-PLAUSIBLE = {"com": (-20.0, 20.0), "sag": (0.0, 10.0), "twist": (-4.0, 4.0), "imu": (-10.0, 10.0),
-             "lag": (10.0, 200.0), "tau": (10.0, 300.0), "length": (100.0, 150.0), "track": (55.0, 80.0),
-             "lag_d": (-40.0, 150.0), "tau_d": (-50.0, 200.0), "give": (0.2, 5.0)}
-# per-servo fit parameters "KIND:joint" -> ([model.correction] key, digits)
-PER_SERVO = {"lag_d_ms": ("servo_lag_d_ms", 0), "tau_d_ms": ("servo_tau_d_ms", 0), "give": ("servo_give", 2)}
 
 
 def add_parser(sub: Any) -> None:
-    s = sub.add_parser("model", help="Kilo's one body model: show it in plain words, or apply a self-measurement "
-                                     "to it",
+    s = sub.add_parser("model", help="Kilo's one body model: show it in plain words, score it, fit it to a "
+                                     "self-measurement",
                        description=__doc__.split("\n\n")[0])
     ms = s.add_subparsers(dest="model_cmd", required=True, metavar="ACTION")
-    sh = ms.add_parser("show", help="every number of the model and where it came from")
-    sh.add_argument("--fit", metavar="FILE", help="a self-measurement's numbers (kilo measure fit: FILE.fit.json) "
-                                                  "to compare with")
-    ap = ms.add_parser("apply", help="write a self-measurement's numbers into protocol/learned.toml, remake what is "
-                                     "made from it, and report what changed for Kilo (never commits, never touches "
-                                     "the card)")
-    ap.add_argument("fit", metavar="FILE.fit.json")
-    ap.add_argument("--dry-run", action="store_true", help="in a temporary copy of the checkout: nothing changes here")
-    ap.add_argument("--repo", type=Path, default=None, help=argparse.SUPPRESS)
+    ms.add_parser("show", help="every number of the model and where it came from")
     sc = ms.add_parser("score", help="how well the model predicts the recordings: what Kilo was told, replayed in "
                                      "the model, against what his tilt sensor read (kilo.measure.score)")
     sc.add_argument("files", nargs="*", help="recordings (.krec) or saved segments (.json); default: every one in the repository's data/")
@@ -108,22 +60,19 @@ def add_parser(sub: Any) -> None:
                          "with the attitude the model predicted there, replayed against what he read")
     sc.add_argument("--fit", metavar="NAMES", help="find the numbers that predict the fit set best, e.g. "
                                                   "imu_pitch,imu_roll,com_x (slow: minutes)")
-    sc.add_argument("--judge", default="rocking", choices=("rocking", "physics"),
-                    help="the virtual body's physics (default: RockingPhysics)")
-    sc.add_argument("--procs", type=int, default=0, help="processes (default: half the CPUs, at most 8)")
-    fp = ms.add_parser("fit", help="the self-calibration's own numbers (each leg's give, the sway, the head's "
-                                   "and tail's signs) with +-, and the spec change they propose "
-                                   "(a diff, never applied; kilo.measure.calib)")
-    fp.add_argument("files", nargs="*", help="the self-calibration's recordings (.krec, C5 twice, script 3)")
+    sc.add_argument("--procs", type=int, default=0, help="threads (default: half the CPUs, at most 8)")
+    fp = ms.add_parser("fit", help="what a self-measurement says of the model's numbers, with +-, and the spec change it "
+                                   "proposes (a diff; kilo.measure.calib)")
+    fp.add_argument("files", nargs="*", help="the self-measurements' recordings (.krec, C5 twice)")
     fp.add_argument("--walks", action="store_true", help="add every floor gait of the repository's data/ to the replay")
     fp.add_argument("--names", default=None, help="the numbers to fit (default: kilo.measure.calib FIT_NAMES)")
     fp.add_argument("--out", type=Path, default=None, help="where to write FILE.model-fit.json and FILE.model.diff "
                                                            "(default: next to the first recording)")
     fp.add_argument("--apply", action="store_true", help="also write the proposed change into protocol/learned.toml "
-                                                         "and regenerate what is made from it (never commits)")
+                                                         "and regenerate what is made from it, and say what changes for Kilo (never commits)")
     fp.add_argument("--simulate", action="store_true", help="instead: made-up runs with known numbers, fitted")
     fp.add_argument("-n", type=int, default=2, help="--simulate: how many runs")
-    fp.add_argument("--procs", type=int, default=0, help="processes (default: half the CPUs, at most 8)")
+    fp.add_argument("--procs", type=int, default=0, help="threads (default: half the CPUs, at most 8)")
     kp = ms.add_parser("scale", help="the kitchen-scale run: the centre of mass's height from the scale's readings "
                                      "(kilo.measure.scale)")
     kp.add_argument("--weight", type=float, required=True, help="all of Kilo on the scale, grams")
@@ -145,25 +94,19 @@ def _num(v: Any) -> str:
     return str(v)
 
 
-SECTIONS = (("", "Masses, reach and servo timing"), ("correction", "Corrections from a self-measurement"),
-            ("servo", "Servo zeros (calibration)"), ("tail", "The tail"), ("outline", "The frame's outline"),
-            ("head", "The head"), ("lying", "Lying"), ("moves", "The moves' own shapes"), ("inertia", "Inertia"),
-            ("sensor", "The distance sensor"),
-            ("travel", "How far the body goes for the feet's push (kilo log wall), how he turns (the heading "
-                        "hold), how the trot rocks, how far he goes stopping"))
+# the title of a table of [model]'s; one without shows its own name
+SECTIONS = {"": "Masses, reach and servo timing", "correction": "Corrections from a self-measurement",
+            "servo": "Servo zeros (calibration)", "tail": "The tail", "outline": "The frame's outline",
+            "head": "The head", "contact": "The floor", "lying": "Lying", "moves": "The moves' own shapes",
+            "inertia": "Inertia", "sensor": "The distance sensor",
+            "travel": "How far the body goes for the feet's push (kilo log wall), how he turns (the heading "
+                      "hold), how the trot rocks, how far he goes stopping"}
 LEG_PARAMS = (("LEG_L1_MM", "upper leg, shoulder to knee"), ("LEG_L2_MM", "lower leg, knee to the foot's centre"),
               ("LEG_LB_MM", "front feet to back feet (taken as the shoulders' spacing)"),
               ("LEG_W_MM", "left feet to right feet"))
 
 
-def load_fit(path: str | Path) -> dict:
-    d = json.loads(Path(path).read_text())
-    if not isinstance(d, dict) or not isinstance(d.get("parameters"), dict):
-        raise ValueError(f"{path}: not a fit file (kilo measure fit writes FILE.fit.json)")
-    return d
-
-
-def show(fit: dict | None = None) -> str:
+def show() -> str:
     from kilo.planner.model import BodyModel
 
     m = BodyModel()
@@ -177,7 +120,8 @@ def show(fit: dict | None = None) -> str:
     for name, what in LEG_PARAMS:
         p = P.PARAMS_BY_NAME[name]
         row(name, _num(p.default), "mm", what, "measured 2026-10-11")
-    for prefix, title in SECTIONS:
+    prefixes = dict.fromkeys(k.split(".")[0] if "." in k else "" for k in P.MODEL_ABOUT)
+    for prefix, title in [*SECTIONS.items(), *((p, p) for p in prefixes if p not in SECTIONS)]:
         keys = [k for k in P.MODEL_ABOUT if (k.split(".")[0] if "." in k else "") == prefix]
         if not keys:
             continue
@@ -189,36 +133,10 @@ def show(fit: dict | None = None) -> str:
     L += ["", "Worked out from the above, standing ready to walk",
           f"  weight {m.total_g:.0f} g; centre of mass {cx:.1f} mm ahead of the middle of the shoulders, "
           f"{cy:+.1f} mm to the left, {ch:.1f} mm above the floor"]
-    if fit is not None:
-        L += ["", "THE MEASUREMENT AGAINST THE MODEL  (" + ", ".join(Path(p).name for p in fit.get("inputs", [])) + ")"]
-        for ch_ in plan_changes(fit, (REPO / LEARNED).read_text()):
-            L.append("  " + ch_.line())
-        L += ["  (kilo model apply FILE.fit.json --dry-run shows what applying it would change for Kilo)"]
     return "\n".join(L)
 
 
-# ---- what a fit changes ----------------------------------------------------------------------------
-@dataclass
-class Change:
-    fit: str                 # the fit's parameter
-    where: str               # the place in protocol/learned.toml, in words
-    old: Any = None
-    new: Any = None
-    sd: float = 0.0
-    why_not: str = ""        # set: not applied, and why
-
-    @property
-    def applied(self) -> bool:
-        return not self.why_not and self.new != self.old
-
-    def line(self) -> str:
-        if self.why_not:
-            return f"{self.fit:<10} not applied: {self.why_not}"
-        if self.new == self.old:
-            return f"{self.fit:<10} {self.where}: stays {_num(self.old)}"
-        return f"{self.fit:<10} {self.where}: {_num(self.old)} -> {_num(self.new)}  (+- {self.sd:.2f})"
-
-
+# ---- the spec, edited -------------------------------------------------------------------------------
 def _section(text: str, table: str) -> tuple[int, int]:
     m = re.search(rf"^\[{re.escape(table)}\]\s*$", text, re.M)
     if not m:
@@ -254,129 +172,6 @@ def about_set(text: str, key: str, source: str) -> str:
     return text[:a] + body + text[b:]
 
 
-def _floats(s: str) -> list[float]:
-    return [float(x) for x in s.strip("[]").split(",")]
-
-
-def _joint_id(name: str) -> int | None:
-    """A joint's legacy id 0..15 from its name (lb_knee), or None."""
-    from kilo.tricks.model import JOINT_IDS
-
-    return JOINT_IDS.get(name)
-
-
-def plan_changes(fit: dict, learned: str) -> list[Change]:
-    """What applying ``fit`` would write, parameter by parameter (nothing is written here)."""
-    fp = fit["parameters"]
-    out: list[Change] = []
-
-    def take(name: str, kind: str, value: float) -> str:
-        """Why parameter ``name`` is not applied ('' if it is)."""
-        p = fp[name]
-        if not p.get("fitted", True):
-            return "the fit held it fixed"
-        if p.get("at_limit", False):
-            return "the fit ran into its limit: not measured"
-        if not p.get("significant", True):
-            return (f"within the measurement's error of the model's ({float(p['value']):.2f} +- "
-                    f"{float(p.get('sd', 0.0)):.2f} against {float(p.get('model', 0.0)):.2f})")
-        lo, hi = PLAUSIBLE[kind]
-        if not lo <= value <= hi:
-            return f"{value:.1f} is outside what is plausible for Kilo ({lo:g} to {hi:g}): not measured"
-        return ""
-
-    for name, key in (("com_x", "com_dx_mm"), ("com_y", "com_dy_mm"), ("com_z", "com_dz_mm")):
-        if name not in fp:
-            continue
-        p = fp[name]
-        old = float(toml_get(learned, "model.correction", key))
-        new = round(old + float(p["value"]) - float(p["model"]), 1)
-        out.append(Change(name, f"centre of mass correction {key}", old, new, float(p.get("sd", 0.0)),
-                          take(name, "com", new)))
-    for name, key, kind, nd in (("sag", "sag_deg_per_kg_cm", "sag", 1), ("imu_pitch", "imu_pitch_deg", "imu", 1),
-                                ("imu_roll", "imu_roll_deg", "imu", 1)):
-        if name not in fp:
-            continue
-        p = fp[name]
-        new = round(float(p["value"]), nd)
-        out.append(Change(name, f"correction {key}", float(toml_get(learned, "model.correction", key)), new,
-                          float(p.get("sd", 0.0)), take(name, kind, new)))
-    if "twist" in fp:
-        p = fp["twist"]
-        t = float(p["value"])
-        new = [round(s * t / 2, 2) + 0.0 for s in (1, -1, 1, -1)]
-        out.append(Change("twist", "leg lengths' correction leg_dz_mm (" + ", ".join(LEG_NAMES) + ")",
-                          _floats(toml_get(learned, "model.correction", "leg_dz_mm")), new,
-                          float(p.get("sd", 0.0)), take("twist", "twist", t)))
-    for name, key, kind in (("lag_ms", "servo_lag_ms", "lag"), ("tau_ms", "servo_tau_ms", "tau")):
-        if name not in fp:
-            continue
-        p = fp[name]
-        new = int(round(float(p["value"])))
-        out.append(Change(name, f"servo timing {key}", int(float(toml_get(learned, "model", key))), new,
-                          float(p.get("sd", 0.0)), take(name, kind, new)))
-    for kind, (key, nd) in PER_SERVO.items():
-        old = _floats(toml_get(learned, "model.correction", key))
-        new, sds, why = list(old), [], []
-        for name in fp:
-            k, _, joint = name.partition(":")
-            if k != kind:
-                continue
-            j = _joint_id(joint)
-            p = fp[name]
-            v = round(float(p["value"]), nd) + 0.0
-            w = "no such joint" if j is None else take(name, kind.split("_ms")[0], v)
-            if w:
-                why.append(f"{joint}: {w}")
-                continue
-            new[j] = v
-            sds.append(float(p.get("sd", 0.0)))
-        if sds or why:
-            out.append(Change(kind, f"each servo's {key} (by joint id)", old, new, max(sds, default=0.0),
-                              "" if sds else "; ".join(why)))
-    for name, param in (("length", "LEG_LB_MM"), ("track", "LEG_W_MM")):
-        if name not in fp:
-            continue
-        p = fp[name]
-        new = int(round(float(p["value"])))
-        old = P.PARAMS_BY_NAME[param].default
-        why = take(name, name, new) or ("" if new == old else
-              f"set {param}'s default in protocol/model.toml to {new} by hand (it is {old}, the board's own "
-              "parameter too: flash the board with it)")
-        out.append(Change(name, f"the feet's spacing {param}", old, new, float(p.get("sd", 0.0)), why))
-    known = {c.fit for c in out}
-    for name in fp:
-        if name not in known and name.partition(":")[0] not in known:
-            out.append(Change(name, "", why_not="no place in the model (the measurement's own number)"))
-    return out
-
-
-def edit_learned(text: str, changes: list[Change], source: str) -> str:
-    """protocol/learned.toml with the applied changes written (comments and layout kept)."""
-    for c in changes:
-        if not c.applied:
-            continue
-        if c.fit in ("com_x", "com_y", "com_z"):
-            key = {"com_x": "com_dx_mm", "com_y": "com_dy_mm", "com_z": "com_dz_mm"}[c.fit]
-            text = about_set(toml_set(text, "model.correction", key, repr(float(c.new))), f"correction.{key}", source)
-        elif c.fit in ("sag", "imu_pitch", "imu_roll"):
-            key = {"sag": "sag_deg_per_kg_cm", "imu_pitch": "imu_pitch_deg", "imu_roll": "imu_roll_deg"}[c.fit]
-            text = about_set(toml_set(text, "model.correction", key, repr(float(c.new))), f"correction.{key}", source)
-        elif c.fit == "twist":
-            text = about_set(toml_set(text, "model.correction", "leg_dz_mm",
-                                      "[" + ", ".join(repr(float(v)) for v in c.new) + "]"),
-                             "correction.leg_dz_mm", source)
-        elif c.fit in ("lag_ms", "tau_ms"):
-            key = {"lag_ms": "servo_lag_ms", "tau_ms": "servo_tau_ms"}[c.fit]
-            text = about_set(toml_set(text, "model", key, str(int(c.new))), key, source)
-        elif c.fit in PER_SERVO:
-            key = PER_SERVO[c.fit][0]
-            text = about_set(toml_set(text, "model.correction", key,
-                                      "[" + ", ".join(repr(float(v)) for v in c.new) + "]"),
-                             f"correction.{key}", source)
-    return text
-
-
 # ---- what the model means for Kilo (run in the tree it describes) ---------------------------------------
 GAITS = ("walk", "trot", "crawl")
 STATIC = ("walk", "crawl")  # the gaits whose weight the engine keeps inside three feet (the trot rocks on two)
@@ -386,8 +181,8 @@ def metrics() -> dict:
     """Numbers that say what this checkout's model means for Kilo: where his centre of mass is
     standing, and for every walk the least distance his centre of mass keeps inside his feet
     while at least three are down (the engine keeps each gait's margin_mm, kernel/mind/engine/gait.cpp),
-    and the largest lean it plans. Run by ``apply`` in the tree before and after (a subprocess: the
-    model is read at import, and the engine's walks are this tree's kernel code, kilo.engine)."""
+    and the largest lean it plans. Run by ``fit --apply`` before and after (a subprocess: the
+    model is read at import)."""
     from kilo import engine
     from kilo.planner.model import BodyModel
 
@@ -426,100 +221,12 @@ def _metrics_of(tree: Path) -> dict:
     return json.loads(r.stdout)
 
 
-# (the measure vectors are made on the frozen model, as their test is built: a change to the live model leaves them)
-VECTORS = ("behaviour", "perception", "intent")
-
-
 def regenerate(tree: Path, say=print) -> list[str]:
-    """Everything made from the spec and committed, remade in ``tree``. Returns what failed. (The rear-up is made from
-    the model on the robot each time, kernel/mind/engine/rear.h: nothing to regenerate.)"""
-    failed: list[str] = []
-
-    def step(what: str, r: subprocess.CompletedProcess) -> bool:
-        if r.returncode != 0:
-            failed.append(f"{what}: " + (r.stderr or r.stdout).strip().splitlines()[-1][:300])
-        return r.returncode == 0
-
-    if not step("protocol/gen.py", _run(tree, ["protocol/gen.py"])):
-        return failed
-    say("  the state estimate's table and the intents (kernel/mind/intent/gen_intent.py)")
-    step("gen_intent.py", _run(tree, ["kernel/mind/intent/gen_intent.py"]))
-    for name in VECTORS:
-        gen = tree / "kernel" / "host" / "tests" / f"gen_{name}_vectors.py"
-        if gen.exists():
-            say(f"  the {name} golden vectors")
-            step(gen.name, _run(tree, [str(gen)], stdout=gen.with_name(f"{name}_vectors.txt")))
-    return failed
-
-
-def _copy_tree(src: Path, dst: Path) -> None:
-    """The checkout's files (tracked, and untracked ones git does not ignore) into dst."""
-    try:
-        names = subprocess.run(["git", "-C", str(src), "ls-files", "-co", "--exclude-standard", "-z"], check=True,
-                               capture_output=True, timeout=60).stdout.decode().split("\0")
-    except (OSError, subprocess.SubprocessError):
-        names = []
-    if names:
-        for n in names:
-            f = src / n
-            if n and (f.is_file() or f.is_symlink()):  # a link stays one: the proto folders are links to protocol/c
-                (dst / n).parent.mkdir(parents=True, exist_ok=True)
-                shutil.copy2(f, dst / n, follow_symlinks=False)
-        return
-    shutil.copytree(src, dst, dirs_exist_ok=True, symlinks=True,
-                    ignore=shutil.ignore_patterns(".git", ".venv", "build", "__pycache__", ".pytest_cache", "circle"))
-
-
-def apply(fit_path: str | Path, repo: Path = REPO, dry_run: bool = False, say=print) -> int:
-    fit = load_fit(fit_path)
-    old = (repo / LEARNED).read_text()
-    changes = plan_changes(fit, old)
-    say(f"What the measurement ({', '.join(Path(p).name for p in fit.get('inputs', [])) or Path(fit_path).name}) "
-        "changes in the model:")
-    for c in changes:
-        say("  " + c.line())
-    todo = [c for c in changes if c.applied]
-    if not todo:
-        say("Nothing to apply: the model stays as it is.")
-        return EXIT_OK
-    source = f"self-measurement {Path(fit_path).name}, applied {datetime.date.today().isoformat()}"
-    before = _metrics_of(repo)
-    tmp = None
-    tree = repo
-    try:
-        if dry_run:
-            tmp = tempfile.mkdtemp(prefix="kilo-model-")
-            tree = Path(tmp)
-            _copy_tree(repo, tree)
-        (tree / LEARNED).write_text(edit_learned(old, changes, source))
-        say("Regenerating what is made from the model" + (" (in a temporary copy: --dry-run)" if dry_run else "")
-            + ":")
-        failed = regenerate(tree, say)
-        after = _metrics_of(tree)
-        changed = _changed_files(tree) if not dry_run else []
-    finally:
-        if tmp is not None:
-            shutil.rmtree(tmp, ignore_errors=True)
-    say("")
-    say(report(before, after))
-    for f in failed:
-        say(f"FAILED: {f}")
-    if dry_run:
-        say("Dry run: nothing was changed. Without --dry-run the same is written into this checkout.")
-    else:
-        say("Written (not committed): " + (", ".join(changed) if changed else "protocol/learned.toml and what is "
-                                                                             "made from it"))
-        say("Next: git diff; the suites (protocol/test.sh, kernel/host/test.sh, body/tools/host_tests.sh, "
-            "body/tools/size_check.sh, pytest in mind/); then decide. Nothing has gone to Kilo.")
-    return EXIT_ERR if failed else EXIT_OK
-
-
-def _changed_files(tree: Path) -> list[str]:
-    try:
-        r = subprocess.run(["git", "-C", str(tree), "status", "--short"], capture_output=True, text=True, timeout=60)
-        return [ln[3:] for ln in r.stdout.splitlines() if ln.strip()]
-    except (OSError, subprocess.SubprocessError):
-        return []
+    """The bindings made from the spec, remade in ``tree``. Returns what failed. (The mind makes its moves and tables
+    from the model it is built with: nothing else to regenerate.)"""
+    say("  the bindings (protocol/gen.py)")
+    r = _run(tree, ["protocol/gen.py"])
+    return [] if r.returncode == 0 else ["protocol/gen.py: " + (r.stderr or r.stdout).strip().splitlines()[-1][:300]]
 
 
 def report(before: dict, after: dict) -> str:
@@ -549,9 +256,9 @@ def score_cmd(args: argparse.Namespace) -> int:
 
     segs = SC.load_segments(args.files or None, tricks=args.tricks)
     if not segs:
-        print("kilo model score: no recording with FEET in it" + (" or a trick" if args.tricks else ""), file=sys.stderr)
+        print("kilo model score: no recording with a walk in it" + (" or a trick" if args.tricks else ""), file=sys.stderr)
         return EXIT_ERR
-    model, judge = BodyModel(), SC.Judge(args.judge)
+    model = BodyModel()
     changed = {}
     for s in args.set:
         k, _, v = s.partition("=")
@@ -559,73 +266,86 @@ def score_cmd(args: argparse.Namespace) -> int:
             raise ValueError(f"--set {k}: not one of " + ", ".join(SC.PARAMS))
         changed[k] = float(v)
     ev = SC.Evaluator(segs, args.procs)
-    try:
-        preds = {"the planner's own": SC.plan_preds(segs, model), "the model": ev.predict(model, judge)}
-        if changed:
-            m2, j2 = SC.with_values(model, judge, changed)
-            preds["changed"] = ev.predict(m2, j2)
-        if args.fit:
-            names = [n.strip() for n in args.fit.split(",") if n.strip()]
-            bad = [n for n in names if n not in SC.PARAMS]
-            if bad:
-                raise ValueError("--fit: not known: " + ", ".join(bad))
-            m0, j0 = SC.with_values(model, judge, changed)
-            fe = SC.Evaluator([s for s in segs if not s.held_out], args.procs)
-            try:
-                out = SC.fit(fe, m0, j0, names, say=print)
-            finally:
-                fe.close()
-            m3, j3 = SC.with_values(m0, j0, out.values)
-            print("fitted on the fit set; +-: each boot's own best value, every recording (their median and spread "
-                  "over the root of their number):")
-            for k in names:
-                step = SC.PARAMS[k][0] * 2
-                sp = SC.spread(ev, m3, j3, k, [out.values[k] + d * step for d in (-2, -1, 0, 1, 2)])
-                print(f"  {k:<10} {out.start[k]:8.2f} -> {out.values[k]:8.2f}   boots: median {sp['median']:.2f} "
-                      f"+- {sp['pm']:.2f} ({len(sp['boots'])} boots)   {SC.PARAMS[k][1]}")
-            preds["fitted"] = ev.predict(m3, j3)
-    finally:
-        ev.close()
-    print("rms of (read - predicted), degrees, pitch / roll; the predictions are the virtual body's on the "
-          f"{args.judge} physics with the model's IMU offset, \"the planner's own\" is what each FEET said")
+    preds = {"the planner's own": SC.plan_preds(segs, model), "the model": ev.predict(model)}
+    base = SC.with_values(model, changed)
+    if changed:
+        preds["changed"] = ev.predict(base)
+    if args.fit:
+        names = [n.strip() for n in args.fit.split(",") if n.strip()]
+        bad = [n for n in names if n not in SC.PARAMS]
+        if bad:
+            raise ValueError("--fit: not known: " + ", ".join(bad))
+        out = SC.fit(SC.Evaluator([s for s in segs if not s.held_out], args.procs), base, names, say=print)
+        fitted = SC.with_values(base, out.values)
+        print("fitted on the fit set; +-: each boot's own best value, every recording (their median and spread "
+              "over the root of their number):")
+        for k in names:
+            step = SC.PARAMS[k][0] * 2
+            sp = SC.spread(ev, fitted, k, [out.values[k] + d * step for d in (-2, -1, 0, 1, 2)])
+            print(f"  {k:<10} {out.start[k]:8.2f} -> {out.values[k]:8.2f}   boots: median {sp['median']:.2f} "
+                  f"+- {sp['pm']:.2f} ({len(sp['boots'])} boots)   {SC.PARAMS[k][1]}")
+        preds["fitted"] = ev.predict(fitted)
+    print("rms of (read - predicted), degrees, pitch / roll; the predictions are the dynamics' with the board's own "
+          "code before them, \"the planner's own\" is what each POSE said")
     print(SC.table(segs, preds))
     return EXIT_OK
 
 
 def fit_cmd(args: argparse.Namespace) -> int:
-    """``kilo model fit``: kilo.measure.calib on the recordings (or on made-up runs with --simulate)."""
+    """``kilo model fit``: on the recordings, or on made-up runs with --simulate."""
     from kilo.measure import calib as CB
 
     if args.simulate:
-        rows = CB.simulate(args.n, procs=args.procs)
-        print("simulated runs (the virtual body with planted numbers; NOT Kilo):")
-        print(CB.format_check(rows))
+        print("simulated runs (the model with planted numbers; NOT Kilo):")
+        print(CB.format_check(CB.simulate(args.n, procs=args.procs)))
         return EXIT_OK
     if not args.files:
-        raise ValueError("kilo model fit: give the self-calibration's recording(s), or --simulate")
-    segs, signs = CB.from_recordings(args.files, walks=args.walks)
-    if not segs:
-        raise ValueError("kilo model fit: no self-calibration run (C5 twice) in " + ", ".join(args.files))
+        raise ValueError("kilo model fit: give the self-measurement's recording(s), or --simulate")
     names = tuple(n.strip() for n in args.names.split(",")) if args.names else CB.FIT_NAMES
-    res = CB.fit(segs, names=names, procs=args.procs, say=print)
+    return fit_files(args.files, names, args.walks, args.out, args.apply, args.procs)
+
+
+def fit_files(files: list, names: tuple = (), walks: bool = False, out: Path | None = None, apply: bool = False,
+              procs: int = 0) -> int:
+    """kilo.measure.calib on recorded self-measurements: the numbers, how the walks it did not see score with
+    them, and the change to protocol/learned.toml (written into it with ``apply``)."""
+    from kilo.measure import calib as CB
+    from kilo.measure import score as SC
+    from kilo.planner.model import BodyModel
+
+    segs, signs = CB.from_recordings(files, walks=walks)
+    if not segs:
+        raise ValueError("kilo model fit: no self-measurement (C5 twice) in " + ", ".join(map(str, files)))
+    res = CB.fit(segs, names=names or CB.FIT_NAMES, procs=procs, say=print)
     res.signs = signs
     old = (REPO / LEARNED).read_text()
     new, notes = CB.proposal(res, old)
     print(CB.format_result(res, notes))
-    out = args.out or Path(args.files[0])
-    j, d = CB.write(res, notes, new, old, out)
+    seen = {s.name for s in segs}
+    others = [s for s in SC.load_segments(None) if s.what != "measure" and s.name not in seen]
+    if others:
+        model = BodyModel()
+        a, b = (SC.total([SC.score(s, p) for s, p in zip(others, preds)]) for preds in
+                SC.Evaluator(others, procs).predict_many([model, SC.with_values(model, res.values)]))
+        print(f"the walks it did not see (data/), pitch / roll rms over {a['n']} ticks: model {a['rms_pitch']:.2f} / "
+              f"{a['rms_roll']:.2f}, fitted {b['rms_pitch']:.2f} / {b['rms_roll']:.2f} deg"
+              + ("" if b["rms"] < a["rms"] else ": WORSE, so the fit is not Kilo's body: do not apply it"))
+    j, d = CB.write(res, notes, new, old, out or Path(files[0]))
     print(f"wrote {j} and {d} (the proposed change)")
-    if args.apply and new != old:
-        (REPO / LEARNED).write_text(new)
-        print("protocol/learned.toml changed; remaking what is made from it:")
-        failed = regenerate(REPO)
-        for f in failed:
-            print(f"  FAILED: {f}")
-        print("look at `git diff`, run the test suites, and commit or `git checkout protocol` as you decide")
-        return EXIT_ERR if failed else EXIT_OK
-    if not args.apply:
+    if not apply:
         print("nothing changed here; `kilo model fit ... --apply` writes it into protocol/learned.toml")
-    return EXIT_OK
+        return EXIT_OK
+    if new == old:
+        return EXIT_OK
+    before = _metrics_of(REPO)
+    (REPO / LEARNED).write_text(new)
+    print("protocol/learned.toml changed; remaking what is made from it:")
+    failed = regenerate(REPO)
+    for f in failed:
+        print(f"  FAILED: {f}")
+    print(report(before, _metrics_of(REPO)))
+    print("look at `git diff`, run the test suites, and commit or `git checkout protocol` as you decide")
+    return EXIT_ERR if failed else EXIT_OK
 
 
 def local(args: argparse.Namespace) -> int:
@@ -638,11 +358,9 @@ def local(args: argparse.Namespace) -> int:
             print(SK.format_fit(f))
             return EXIT_OK
         if args.model_cmd == "show":
-            print(show(load_fit(args.fit) if args.fit else None))
+            print(show())
             return EXIT_OK
-        if args.model_cmd == "score":
-            return score_cmd(args)
-        return apply(args.fit, repo=args.repo or REPO, dry_run=args.dry_run)
+        return score_cmd(args)
     except (OSError, ValueError, RuntimeError) as e:
         print(f"kilo model: {e}", file=sys.stderr)
         return EXIT_ERR

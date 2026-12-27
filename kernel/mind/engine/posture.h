@@ -63,8 +63,7 @@ namespace kilo {
 namespace engine {
 
 // The centre of mass inside what carries him, all along. The floor holds him on three feet with the weight
-// 0-3 mm inside them; the best way up from REST keeps 8.0 at its worst
-// moment (sampled every 2 degrees; the Python planner's 12 samples a stage had seen 8.7 and set 8.5).
+// 0-3 mm inside them; the best way up from REST keeps 8.0 at its worst moment (sampled every 2 degrees).
 constexpr real kPostureMarginMm = (real)7.5;
 constexpr real kTieMm = (real)0.5;            // all at once wins over two stages no more than this better
 constexpr real kDropMaxMm = 6;                // the largest single topple (a rock onto a foot, not a fall)

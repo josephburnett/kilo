@@ -33,7 +33,8 @@ Mind::Mind(Serial& serial, Clock& clock, Log& platform_log, Listener* listener, 
       link_(serial, clock, log_),
       listener_(listener),
       host_(listener != nullptr ? *listener : no_listener_, link_, clock, log_, log_, cfg.mind_build),
-      move_watch_(clock, kilo_.body),
+      loop_(clock, kilo_.body, loop_notes_),
+      move_watch_(clock, loop_),
       walker_(link_, clock, log_, kilo_.body, kilo_.now.still, move_watch_),
       player_(link_, clock, log_, kilo_.body, kilo_.now.still, move_watch_),
       req_(link_, walker_, player_, log_),
@@ -315,7 +316,7 @@ void Mind::poll() {
   camera_step(clock_.now_us());
   if (vision_ != nullptr) {
     if (!vision_own_core_) vision_->step();
-    vision_->record(recorder_, saver_ != nullptr ? saver_->saved_seq() : 0,
+    vision_->record(recorder_, clock_.now_us(), saver_ != nullptr ? saver_->saved_seq() : 0,
                     saver_ != nullptr ? saver_->unfetched_pct() : 0);
     lap("the pictures into the recorder");
   }
@@ -330,6 +331,7 @@ void Mind::poll() {
   guard_.poll();
   lap("the guard");
   move_watch_.record(recorder_);
+  loop_ledger_.record(loop_notes_, recorder_, clock_.now_us());
   recorder_.poll(player_);
   activity_step();  // what this pass started, for the card saver and light sleep
   {
@@ -1101,10 +1103,10 @@ void Mind::metric_line(uint32_t i, char* out, uint32_t n) {
           format(out, n, "stages: none");
           return;
         }
-        len = format(out, n, "stages: frames=%u", (unsigned)vision_->frames());
+        len = format(out, n, "stages: frames=%u", (unsigned)vision_->ledger().frames());
         for (uint8_t k = 0; k < streams::kStages && len < n; k++) {
-          const camera::Vision::Stage& s = vision_->stage(k);
-          if (s.runs + s.skipped == 0) continue;  // another's stage (the watch's), or no picture yet
+          if (streams::kLoop[k]) continue;
+          const stream::Ledger::Stage& s = vision_->ledger().stage(k);
           len += format(out + len, n - len, " %s=%u over=%u skipped=%u max_us=%u", kilo_stage_name(k), (unsigned)s.runs,
                         (unsigned)s.over, (unsigned)s.skipped, (unsigned)s.max_us);
         }
@@ -1443,7 +1445,7 @@ void Mind::Body::play_cancel(uint32_t handle) {
 void Mind::Body::beep(const uint16_t (*)[2], int) { unsupported_beeps++; }  // the body has no beep from the mind: counted
 
 void Mind::Body::provide(behaviour::BehaviourPercepts& p, double* startle) {
-  // runner.py behaviour_percepts(): what Percepts knows, face false (no camera)
+  // what Percepts knows, face false (no camera)
   const perception::Percepts& pc = m_.percepts_;
   p.face = false;
   p.pet = pc.pet();

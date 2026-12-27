@@ -13,7 +13,8 @@ void Watch::follow(bool fresh) {
   worst_ = Worst();
 }
 
-bool Watch::read(const At& at, int16_t roll, int16_t pitch) {
+bool Watch::read(const At& at, const kilo_telemetry_t& t) {
+  const int16_t roll = t.roll, pitch = t.pitch;
   if (path_.n == 0) return false;
   const uint64_t next = clock_.now_us() + 1000000u / KILO_TELEMETRY_DEFAULT_HZ;
   Expected e;
@@ -22,7 +23,8 @@ bool Watch::read(const At& at, int16_t roll, int16_t pitch) {
   if (!runner_.run<streams::PlayExpect>(at.tick, next, &e, path_, at, roll, pitch, expected_)) return false;
   expected_ = e;
   if (!e.any) return false;
-  if (!runner_.run<streams::PlayResidual>(at.tick, next, &r, at, roll, pitch, expected_, residual_)) return false;
+  if (!runner_.run<streams::PlayResidual>(at.tick, next, &r, at, roll, pitch, t.rate_roll, t.rate_pitch, t.rate_yaw,
+                                          expected_, residual_)) return false;
   residual_ = r;
   if (!runner_.run<streams::PlayJudge>(at.tick, next, &j, path_, at, roll, pitch, expected_, residual_, judged_)) return false;
   judged_ = j;
@@ -61,6 +63,7 @@ void Watch::row(const At& at) {
   w.judged = judged_.flags != 0 || judged_.action != KILO_WATCH_ACTION_NONE;
   w.j.action = judged_.action;
   w.j.rule = judged_.rule;
+  w.j.axis = judged_.axis;
   w.j.flags = judged_.flags;
   w.j.over = judged_.over;
   w.j.ahead_roll = judged_.ahead[kRoll];
@@ -70,15 +73,6 @@ void Watch::row(const At& at) {
 }
 
 void Watch::record(record::Recorder& rec) {
-  while (const stream::Note* n = notes_.front()) {
-    rec.typed(n->kind, n->data, n->len);
-    notes_.pop();
-  }
-  if (notes_.lost() != lost_said_) {
-    lost_said_ = notes_.lost();
-    kilo_rec_shed_t s = {KILO_WALK_RECORD_TIMING, KILO_SHED_WHY_NOTES, 0, lost_said_};
-    rec.typed(KILO_WALK_RECORD_SHED, &s, sizeof s);
-  }
   for (uint32_t i = 0; i < n_rows_; i++) {
     const Row& w = rows_[i];
     rec.typed(KILO_WALK_RECORD_EXPECTED, &w.e, sizeof w.e);

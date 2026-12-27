@@ -159,7 +159,7 @@ struct Rig : LinkListener {
   CaptureLog log;
   SerialLink link{body.serial, body.clock, log};
   perception::Stillness still{kBody};
-  watch::Watch watch{body.clock, kBody};
+  WatchRig watch{body.clock, kBody};
   engine::Walker walker{link, body.clock, log, kBody, still, watch};
   tricks::TrickPlayer player{link, body.clock, log, kBody, still, watch};
   request::Requests req{link, walker, player, log};

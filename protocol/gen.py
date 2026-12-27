@@ -368,7 +368,7 @@ def validate_host(spec: dict) -> None:
 
 STREAM_KEYS = {"kind", "from", "of", "rec", "msg", "field", "hz", "card", "network", "repository", "gives_way",
                "mind", "laptop", "slot", "every", "bytes"}
-STAGE_KEYS = {"code", "doc", "id", "fn", "budget_us", "lossless"}
+STAGE_KEYS = {"code", "doc", "id", "fn", "budget_us", "lossless", "loop"}
 SINKS = ("card", "network", "repository")
 
 
@@ -480,15 +480,18 @@ def gen_streams_h(spec: dict) -> str:
         L += [f"// {s['doc']}: {', '.join(row['of'])} to {out}", f"struct {camel(n)} {{",
               f"  static constexpr uint8_t kId = KILO_STAGE_{n.upper()};",
               f"  static constexpr uint32_t kBudgetUs = {s['budget_us']};",
+              f"  static constexpr bool kLoop = {'true' if s.get('loop') else 'false'};",
               f"  using Out = {row['slot']};",
               f"  static void run(const state::Body& body, {args}, Out* out) {{ {s['fn']}(body, "
               f"{', '.join(v for _, v in ins)}, out); }}", "};", ""]
     ways = sorted((r["gives_way"], r["rec"]) for r in spec["streams"].values() if r.get("gives_way"))
     L += ["// When there is no room: 1 is dropped first, then 2; 0 never.", "constexpr uint8_t gives_way(uint8_t kind) {",
           "  return " + " : ".join(f"kind == KILO_WALK_RECORD_{k} ? {g}" for g, k in ways) + " : 0;", "}", ""]
+    by_id = sorted(run.values(), key=lambda s: s["id"])
     L += [f"constexpr uint32_t kStages = {len(run)};",
+          "constexpr bool kLoop[kStages] = {" + ", ".join("true" if s.get("loop") else "false" for s in by_id) + "};",
           "constexpr uint32_t kBudgetUs[kStages] = {" +
-          ", ".join(str(s["budget_us"]) for s in sorted(run.values(), key=lambda s: s["id"])) + "};", "",
+          ", ".join(str(s["budget_us"]) for s in by_id) + "};", "",
           "}  // namespace streams", "}  // namespace kilo", "", "#endif", ""]
     if sorted(s["id"] for s in run.values()) != list(range(len(run))):
         raise SpecError("stages: ids count from 0")
@@ -510,7 +513,8 @@ def gen_streams_py(spec: dict) -> str:
          "    gives_way: int            # when there is no room: 1 first; 0 never", "    mind: tuple[str, ...]",
          "    laptop: tuple[str, ...]", "", "", "@dataclass(frozen=True)", "class Stage:",
          "    name: str", "    code: str", "    doc: str",
-         "    budget_us: int            # 0: not in the mechanism, no budget and no timing", "", "",
+         "    budget_us: int            # 0: not in the mechanism, no budget and no timing",
+         "    loop: bool                # in the control loop: its times are TIMES, a second at a time", "", "",
          "SOURCES: dict[str, str] = {"]
     w = L.append
     for n, d in spec["stream_sources"].items():
@@ -519,7 +523,7 @@ def gen_streams_py(spec: dict) -> str:
     w("")
     w("STAGES: dict[str, Stage] = {s.name: s for s in (")
     for n, s in spec["stages"].items():
-        w(f"    Stage({n!r}, {s['code']!r}, {s['doc']!r}, {s.get('budget_us', 0)}),")
+        w(f"    Stage({n!r}, {s['code']!r}, {s['doc']!r}, {s.get('budget_us', 0)}, {bool(s.get('loop'))}),")
     w(")}")
     w("")
     w("STREAMS: dict[str, Stream] = {s.name: s for s in (")
@@ -769,8 +773,7 @@ MODEL_KEYS = ("foot_r_mm", "reach_frac", "knee_max_deg", "stand_com_x_mm", "body
 MODEL_TABLES = {
     "correction": {"com_dx_mm": 0, "com_dy_mm": 0, "com_dz_mm": 0, "sag_deg_per_kg_cm": 0, "leg_dz_mm": 4,
                    "imu_pitch_deg": 0, "imu_roll_deg": 0, "servo_lag_d_ms": 16, "servo_tau_d_ms": 16,
-                   "servo_give": 16, "sway_pitch_hz": 0, "sway_pitch_damp": 0, "sway_roll_hz": 0,
-                   "sway_roll_damp": 0, "tripod_lean_deg": 0},
+                   "servo_give": 16, "tripod_lean_deg": 0},
     "servo": {"czp": 16, "reseated_rb_shoulder_czp": 0, "dir": 16, "a2p_x1000": 0, "b_us": 0, "pulse_us": 2,
               "hold_kgcm": 0, "hold_over_s": 0, "link_ms": 0},
     "tail": {"pivot_x_mm": 0, "pivot_z_mm": 0, "len_mm": 0, "droop_deg": 0, "axis_deg": 0, "sign": 0, "g": 0,

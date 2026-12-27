@@ -4,7 +4,9 @@
 //   expect    predict   where the model has him now: the keys' path (Path), as the servos answer it
 //                       ([model] servo_lag_ms dead, then a first-order servo_tau_ms). One axis the model says
 //                       nothing of is marked not predicted; its reference is then where he was at the start.
-//   residual  observe   the reading less that, per axis, its rate, and for how long it has grown without a pause.
+//   residual  observe   the reading less that, per axis; how fast that changes (the gyro's rate now less the
+//                       model's: two attitudes say only how fast he turned between them); and for how long it has
+//                       grown without a pause.
 //   judge     act       whether to go on, hold the move, or stop it.
 //
 // Attitudes are TELEMETRY's, in 1/16 degree: roll right side up + (falling to his right is negative), pitch
@@ -41,7 +43,7 @@ namespace watch {
 using planner::BodyModel;
 using planner::real;
 
-constexpr uint8_t kMaxSegments = 64;  // a move's frame plays (a loop's repeats unrolled)
+constexpr uint8_t kMaxSegments = 128;  // a move's frame plays (a loop's repeats unrolled)
 constexpr int kRoll = 0, kPitch = 1;  // the axes, everywhere an [2] is one
 
 // The way to one key and the stay there.
@@ -65,6 +67,7 @@ struct Path {
   bool predicted[2] = {};    // the model predicts this axis
   bool rooms = false;        // the segments' rooms hold (else no ROOM, no LOSING)
   bool may_hold = false;
+  bool cut = false;          // the move goes on past the segments: nothing is expected there
   int16_t own_band = 0;      // a get-up's band (0: none)
   uint32_t watch_from_us = 0, watch_until_us = 0;  // judged between these (until 0: to the end)
   Segment seg[kMaxSegments];
@@ -87,13 +90,15 @@ struct Expected {
   int16_t start[2] = {};
   real follow[2] = {};
   uint32_t follow_us = 0;
+  uint32_t play_us = 0;     // the reading's (At): a hold stops the model, not it
+  real rate[2] = {};        // how fast it moves there (a16/s), since the reading before
 };
 
 struct Residual {
   bool any = false;
-  uint32_t us = 0, play_us = 0;  // the reading's (At): the rate is over its own time, which a hold does not stop
+  uint32_t us = 0, play_us = 0;  // the reading's (At): what grows is counted in its own time, which a hold does not stop
   int16_t off[2] = {};          // the reading less the model
-  real rate[2] = {};            // a16/s, over the last two readings
+  real rate[2] = {};            // a16/s
   uint32_t growing_us[2] = {};  // on every reading farther off, the same way, for this long
 };
 
@@ -113,13 +118,17 @@ struct Judged {
 
 void expect(const state::Body& body, const Path& path, const At& at, const int16_t& roll, const int16_t& pitch,
             const Expected& before, Expected* out);
-void residual(const state::Body& body, const At& at, const int16_t& roll, const int16_t& pitch,
-              const Expected& expected, const Residual& before, Residual* out);
+void residual(const state::Body& body, const At& at, const int16_t& roll, const int16_t& pitch, const int16_t& rate_roll,
+              const int16_t& rate_pitch, const int16_t& rate_yaw, const Expected& expected, const Residual& before, Residual* out);
 void judge(const state::Body& body, const Path& path, const At& at, const int16_t& roll, const int16_t& pitch,
            const Expected& expected, const Residual& residual, const Judged& before, Judged* out);
 
-// The path's attitude on an axis at t_us as commanded, no servo between; false: before anything is known.
+// The path's attitude on an axis at t_us as commanded, no servo between; false: past where it is cut.
 bool path_at(const Path& p, const int16_t start[2], uint32_t t_us, int axis, real* a16, uint8_t* seg);
+
+// How fast TELEMETRY's roll and pitch change (a16/s) at an attitude (a16) and the gyro's rates (a16/s, about the
+// body's own axes): nose up, a turn about them rolls him too.
+void attitude_rates(int16_t roll, int16_t pitch, int16_t rate_roll, int16_t rate_pitch, int16_t rate_yaw, real out[2]);
 
 // The body's times, from its model: the servos' dead time; that and their time constant; the board's low-pass
 // and the servos; the next reading, a tick and the servos.

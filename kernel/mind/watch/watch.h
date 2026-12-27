@@ -6,7 +6,7 @@
 //   read(...)      one TELEMETRY: true when it was compared; judged() then says what to do, and its mover does it
 //   end()          nothing moves him by a path any more
 //
-// record() hands the readings' streams (EXPECTED, RESIDUAL, JUDGED) and the stages' TIMING to the recorder.
+// record() hands the readings' streams (EXPECTED, RESIDUAL, JUDGED) to the recorder.
 //
 // The walks are followed too, and never stopped here: the plan has the attitude of the feet's plane but not the
 // rock of the two-foot phases, so the roll is not predicted and there is no room; the residual is what a
@@ -37,7 +37,8 @@ struct Worst {
 
 class Watch {
  public:
-  Watch(Clock& clock, const state::Body& body) : runner_(clock, body, notes_), clock_(clock) {}
+  // runner: the control loop's (Mind has it, and what records its times)
+  Watch(Clock& clock, stream::Runner& runner) : runner_(runner), clock_(clock) {}
 
   // The path to write; then follow(). (In place: a path is some KB.)
   Path& path() { return path_; }
@@ -46,7 +47,7 @@ class Watch {
   void follow(bool fresh);
   void end() { path_.n = 0; }
 
-  bool read(const At& at, int16_t roll, int16_t pitch);
+  bool read(const At& at, const kilo_telemetry_t& t);
   const Expected& expected() const { return expected_; }
   const Residual& off() const { return residual_; }
   const Judged& judged() const { return judged_; }
@@ -58,15 +59,14 @@ class Watch {
   void record(record::Recorder& rec);
 
  private:
-  stream::Notes notes_;
-  stream::Runner runner_;
+  stream::Runner& runner_;
   Clock& clock_;
   Path path_;
   Expected expected_;
   Residual residual_;
   Judged judged_;
   Worst worst_;
-  uint32_t n_ = 0, lost_said_ = 0;
+  uint32_t n_ = 0;
   // the readings not recorded yet, as their records (a walk's wake may take several)
   struct Row {
     kilo_rec_expected_t e;

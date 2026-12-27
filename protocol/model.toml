@@ -221,8 +221,7 @@ model = true
 
 # ---------------------------------------------------------------------------
 # Shared defaults and limits. Not wire layout: numbers that the body, the mind
-# (kilo.body.client, kilo.tricks.model) and the virtual body (kilo.vbody.sim)
-# all use.
+# (kernel/mind, kilo.tricks.model) all use.
 # gen.py emits them as #defines and flash-table initializers (C, so they cost
 # no RAM) and as plain data (Python). Changing one here changes the body's binary: reflash.
 
@@ -461,8 +460,8 @@ trim_mm_per_tick = 1
 #                     roll trips the reflex. Chosen, not measured: no play has passed 75 nose up.
 #   still_dps         still: every body rate under this (deg/s). The one "still" of the fall: the reflex
 #                     lays him down once he is still after a fall (body/src/core/reflex.h), the state
-#                     estimate calls him settled after he is still for a moment (kernel intent/estimate.h,
-#                     mind/kilo/intent/estimate.py), the get-up's gates wait for it (tricks/model.h).
+#                     estimate calls him settled after he is still for a moment (kernel intent/estimate.h),
+#                     the get-up's gates wait for it (tricks/model.h).
 #   samples           this many samples in a row past the limit trip it (one a tick: 120 ms). One sample
 #                     never does: a single handled sample has read -70 deg.
 #   still_ticks       still for this many samples in a row: he lies down (REST)
@@ -869,8 +868,7 @@ no_battery_above_mv = 5000
 #   curve_mv, curve_pct  the resting curve, pack mV -> percent, interpolated
 #                 linearly and clamped at both ends (est.; replace with a measured
 #                 curve for Kilo's ZCF503060 pack): a percent only to show
-#                 (kilo.body.state.battery_percent, kernel power/battery.h
-#                 battery_percent), never a mark.
+#                 (kernel power/battery.h battery_percent), never a mark.
 #                 Its first point is empty: no move asked for by name starts with the
 #                 pack at rest below it, and at or below it the behaviour winds down
 #                 and asks for the Pi to shut down (the cells must not sit discharged).

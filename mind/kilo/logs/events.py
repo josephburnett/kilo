@@ -17,6 +17,7 @@ asks this module, and gets the same events from either; the text is read here an
     wants(s)       WantEvent per change of the wish (what he was asked to end up doing)
     frames(s)      (t_us, seq) of each camera frame: when its last pixel had arrived
     timings(s)     TimingEvent per run of a stage, or why it did not run
+    times(s)       TimesEvent per second and stage of the control loop
     sheds(s)       ShedEvent: records not kept for want of room, the count so far
     pictures(s, kind)  the reduced or raw pictures, put together from their parts
     cameras(s)     CameraEvent per change of the camera's state (never its pictures)
@@ -637,6 +638,21 @@ def timings(s: flight.Stream) -> list[TimingEvent]:
                         _name(P.StageResult, r.rec.result), r.rec.seq, r.rec.took_us) for r in s.of(R.TIMING)]
 
 
+@dataclass
+class TimesEvent:
+    """One TIMES record: a second's runs of a stage of the control loop (one over its budget is a TIMING)."""
+    t_us: int
+    stage: str
+    runs: int
+    sum_us: int
+    max_us: int
+
+
+def times(s: flight.Stream) -> list[TimesEvent]:
+    return [TimesEvent(r.t_us, _name(P.Stage, r.rec.stage).lower(), r.rec.runs, r.rec.sum_us, r.rec.max_us)
+            for r in s.of(R.TIMES)]
+
+
 def sheds(s: flight.Stream) -> list[ShedEvent]:
     return [ShedEvent(r.t_us, _name(R, r.rec.kind), _name(P.ShedWhy, r.rec.why), r.rec.seq, r.rec.count)
             for r in s.of(R.SHED)]
@@ -910,47 +926,55 @@ def sleeps(s: flight.Stream) -> list[tuple[int, bool]]:
 
 @dataclass
 class WatchSample:
+    """What the watch made of one reading of a play. Pairs: the roll, TELEMETRY's pitch (nose down +), deg."""
     t_us: int
     tick: int            # the TELEMETRY's it judged
-    watch_ms: int        # the watch's clock (the play's, less holds)
+    at_ms: int           # the watch's clock (the play's, less holds)
     frame: int
-    watched: bool        # the rule judged it
-    nose_model: float    # deg: what the watch expected
-    roll_model: float
-    roll_modelled: bool
-    ahead_roll: float    # deg past the attitudes the move passes through, after the projection
-    ahead_pitch: float   # (TELEMETRY pitch, nose down +)
-    room_roll: float
-    room_pitch: float
-    takes_roll: bool     # the board takes the error back that way (its lead the board's)
-    takes_pitch: bool
+    expected: tuple[float, float]
+    ahead: tuple[float, float]  # past the attitudes the move passes through, after the projection
+    room: tuple[float, float]
+    takes: tuple[bool, bool]    # the board takes the error back that way
+    watched: bool        # a rule judged it
     past: bool
-    own_band: bool       # the get-up's band (lying)
-    over: int
+    over: int            # readings past the room in a row
+    action: str | None = None   # enum watch_action; None: a recording that does not say (WATCH)
+    rule: str = "NONE"          # enum watch_rule, and the axis it is about
+    axis: int = 0
 
 
 def watch(s: flight.Stream) -> list[WatchSample]:
     """Each reading of a play the mind's watch compared (a typed recording; none before): EXPECTED and, by its tick,
     JUDGED; WATCH in recordings before host.walk_format 10. A stop's landing and the walks are not among them."""
-    F = P.WatchFlags
+    F, G = P.WatchFlags, P.JudgedFlags
     out = []
     for r in s.of(R.WATCH):
         w = r.rec
-        out.append(WatchSample(r.t_us, w.tick, w.watch_ms, w.frame, bool(w.flags & F.WATCHED), w.nose_model / A16,
-                               w.roll_model / A16, bool(w.flags & F.ROLL_MODELLED), w.ahead_roll / A16,
-                               w.ahead_pitch / A16, w.room_roll / A16, w.room_pitch / A16,
-                               bool(w.flags & F.TAKES_ROLL), bool(w.flags & F.TAKES_PITCH), bool(w.flags & F.PAST),
-                               bool(w.flags & F.OWN_BAND), w.over))
+        out.append(WatchSample(r.t_us, w.tick, w.watch_ms, w.frame, (w.roll_model / A16, -w.nose_model / A16),
+                               (w.ahead_roll / A16, w.ahead_pitch / A16), (w.room_roll / A16, w.room_pitch / A16),
+                               (bool(w.flags & F.TAKES_ROLL), bool(w.flags & F.TAKES_PITCH)), bool(w.flags & F.WATCHED),
+                               bool(w.flags & F.PAST), w.over))
     judged = {(r.t_us // 1_000_000, r.rec.tick): r.rec for r in s.of(R.JUDGED)}
-    G, E = P.JudgedFlags, P.ExpectedFlags
     for r in s.of(R.EXPECTED):
         e = r.rec
         if e.move != P.WatchMove.PLAY:
             continue
+        x = WatchSample(r.t_us, e.tick, e.at_ms, e.frame, (e.roll / A16, e.pitch / A16), (0.0, 0.0), (0.0, 0.0),
+                        (False, False), False, False, 0, "NONE")
         j = next((judged[k] for k in ((r.t_us // 1_000_000 + d, e.tick) for d in (0, 1)) if k in judged), None)
-        g = j.flags if j is not None else 0
-        ahead = (j.ahead_roll, j.ahead_pitch, j.room_roll, j.room_pitch) if j is not None else (0, 0, 0, 0)
-        out.append(WatchSample(r.t_us, e.tick, e.at_ms, e.frame, bool(g & G.WATCHED), -e.pitch / A16, e.roll / A16,
-                               bool(e.flags & E.ROLL), *(v / A16 for v in ahead), bool(g & G.TAKES_ROLL),
-                               bool(g & G.TAKES_PITCH), bool(g & G.PAST), bool(g & G.GET_UP), j.over if j is not None else 0))
+        if j is not None:
+            x.ahead, x.room = (j.ahead_roll / A16, j.ahead_pitch / A16), (j.room_roll / A16, j.room_pitch / A16)
+            x.watched = bool(j.flags & G.WATCHED)
+            x.takes, x.past, x.over = (bool(j.flags & G.TAKES_ROLL), bool(j.flags & G.TAKES_PITCH)), bool(j.flags & G.PAST), j.over
+            x.action, x.rule, x.axis = P.WatchAction(j.action).name, P.WatchRule(j.rule).name, j.axis
+        out.append(x)
     return out
+
+
+def watched_again(seen: list[Any], times: list[int]) -> list[WatchSample]:
+    """The same of the watch run again (kilo.engine.watch), its readings at ``times``."""
+    G = P.JudgedFlags
+    return [WatchSample(t, w.tick, w.at_ms, w.frame, tuple(w.expected), tuple(w.ahead), tuple(w.room),
+                        (bool(w.flags & G.TAKES_ROLL), bool(w.flags & G.TAKES_PITCH)), bool(w.flags & G.WATCHED), bool(w.flags & G.PAST), w.over,
+                        P.WatchAction(w.action).name, P.WatchRule(w.rule).name, w.axis)
+            for t, w in zip(times, seen) if w.frame >= 0]

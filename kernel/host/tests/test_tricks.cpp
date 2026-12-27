@@ -148,7 +148,7 @@ struct Rig : LinkListener {
   CaptureLog log;
   SerialLink link{body.serial, body.clock, log};
   perception::Stillness still{kBody};
-  watch::Watch watch{body.clock, kBody};
+  WatchRig watch{body.clock, kBody};
   TrickPlayer player{link, body.clock, log, kBody, still, watch};
   watch::Judged stop;     // the watch's stop, how many it called, and the path it was given then
   int stop_paths = 0;
@@ -636,18 +636,22 @@ struct Stages {
   watch::Expected e;
   watch::Residual r;
   watch::Judged j;
-  const watch::Judged& read(uint32_t us, double roll, double pitch = 0) {
+  double was = 0;
+  // (the nose level: his roll turns about his own length alone, at what it changed since the last reading)
+  const watch::Judged& read(uint32_t us, double roll) {
     watch::At at;
     at.tick = (uint16_t)(us / 20000);
     at.us = at.play_us = us;
     at.keys_left = false;
-    const int16_t ro = (int16_t)std::lround(roll * 16), pi = (int16_t)std::lround(pitch * 16);
+    const int16_t ro = (int16_t)std::lround(roll * 16), level = 0;
+    const int16_t rate = (int16_t)std::lround(us > 0 ? (roll - was) * 16 / 0.04 : 0);
+    was = roll;
     const watch::Expected e0 = e;
     const watch::Residual r0 = r;
     const watch::Judged j0 = j;
-    watch::expect(kBody, path, at, ro, pi, e0, &e);
-    watch::residual(kBody, at, ro, pi, e, r0, &r);
-    watch::judge(kBody, path, at, ro, pi, e, r, j0, &j);
+    watch::expect(kBody, path, at, ro, level, e0, &e);
+    watch::residual(kBody, at, ro, level, rate, level, level, e, r0, &r);
+    watch::judge(kBody, path, at, ro, level, e, r, j0, &j);
     return j;
   }
 };
@@ -693,21 +697,30 @@ void test_room_watch() {
                w.j.axis == watch::kRoll && w.j.room[watch::kRoll] == 320,
            "rule %d at %.2f, want %.2f", (int)w.j.rule, at / 1e6, want);
   }
-  {  // a hold's clock stands still, his fall does not: the rate is over the reading's own time
-    on(w, still);
+  {  // a hold's clock stands still, his fall does not: the gyro's rate, and what grows in the reading's own time
     watch::At at;
     watch::Residual before, r;
     before.any = true;
     before.off[0] = 16;
-    before.us = 1200000;
+    before.us = at.us = 1200000;
     before.play_us = 1240000;
-    at.us = 1200000;
     at.play_us = 1280000;
     watch::Expected e;
     e.any = true;
-    const int16_t ro = 32, pi = 0;
-    watch::residual(kBody, at, ro, pi, e, before, &r);
-    CHECKF(std::fabs((double)r.rate[0] - 400) < 0.5 && r.growing_us[0] == 40000, "%.1f a16/s", (double)r.rate[0]);
+    const int16_t ro = 32, level = 0, rate = 400;
+    watch::residual(kBody, at, ro, level, rate, level, level, e, before, &r);
+    CHECKF(r.rate[0] == 400 && r.growing_us[0] == 40000, "%.1f a16/s", (double)r.rate[0]);
+    e.rate[0] = 150;  // the model rolling him the same way
+    watch::residual(kBody, at, ro, level, rate, level, level, e, before, &r);
+    CHECKF(r.rate[0] == 250, "%.1f a16/s", (double)r.rate[0]);
+  }
+  {  // nose up a turn about his own upright rolls him: TELEMETRY's roll and pitch change as the dynamics' do
+    planner::real d[2];
+    watch::attitude_rates(0, -60 * 16, 0, 0, 160, d);
+    CHECKF(std::fabs((double)d[0] - 160 * std::tan(60 * M_PI / 180)) < 0.5 && std::fabs((double)d[1]) < 0.5, "%.1f %.1f",
+           (double)d[0], (double)d[1]);
+    watch::attitude_rates(90 * 16, 0, 0, 80, 48, d);
+    CHECKF(std::fabs((double)d[0]) < 0.5 && std::fabs((double)d[1] - 48) < 0.5, "%.1f %.1f", (double)d[0], (double)d[1]);
   }
   {  // a landing, and the way back, are compared and never stopped, whatever he does
     on(w, still);
@@ -1000,7 +1013,7 @@ void test_every_move_says_what_he_stands_on() {
     SerialLink link(body.serial, body.clock, log);
     LogRing ring(body.clock, &log);
     const perception::Stillness still(kBody);
-  watch::Watch watch(body.clock, kBody);
+  WatchRig watch(body.clock, kBody);
     TrickPlayer player(link, body.clock, ring, kBody, still, watch);
     engine::Walker walker(link, body.clock, ring, kBody, still, watch);
     request::Requests req(link, walker, player, ring);

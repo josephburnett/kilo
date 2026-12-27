@@ -94,7 +94,10 @@ input and its output are slots in memory, given to it by reference, and it
 knows nothing of the hardware. One place runs them all and holds each to its
 budget: a stage that ran over is left out of the next run, and one whose
 input is already too old is left out of this one; either way its `TIMING`
-record says so. A stage that is too long for the control loop runs on a core
+record says so. A stage a control loop acts on (`loop` in the table) is
+never left out: its runs are summed once a second into `TIMES` (how many,
+their time, the longest), and a run over budget is a `TIMING` record
+besides. A stage that is too long for the control loop runs on a core
 of its own, and its output reaches the loop through a queue neither side
 waits at. Only the loop writes the recording.
 
@@ -350,7 +353,9 @@ Every move takes the same path, whoever asked for it.
    run on every `TELEMETRY`. The first works out where the model has him
    now: the keys' path, as the servos would answer it (a 50 ms delay, then a
    70 ms lag). The second takes the reading less that, how fast the
-   difference changes and for how long it has grown. The third says what to
+   difference changes (the gyro's rate less the model's: two attitudes 40 ms
+   apart say how fast he was, not how fast he is) and for how long it has
+   grown. The third says what to
    do about it, and whoever moves him does it. Each output is a stream of its
    own in the recording, and the laptop runs the same three stages over a
    recorded move (`kilo.engine.watch`).
@@ -523,8 +528,8 @@ behaviour and the idle moves.
   what the watch made of it. The log lines say the same for a person. On the laptop
   `mind/kilo/logs/events.py` is the one reader: it gives the same events
   from these records or, for recordings made before them, from the log's
-  sentences. The watch's records and its stages' timing cost about 3 kB a second
-  while a move plays and 5 kB a second in a walk, half of it the timing, and
+  sentences. The watch's records cost about 1.6 kB a second while a move
+  plays and 2 kB a second in a walk (0.05 of it the stages' timing), and
   the loop's 0.1 kB a second, against 3 to 4 kB a second for the rest of the
   recording. Every record carries the Pi's time when it was written; a
   frame from the board is stamped when the Pi reads it from the line, at
@@ -585,8 +590,9 @@ behaviour and the idle moves.
 - **Light sleep** (`power/`). After A7, or lying idle in REST, the servos go
   off and then the Pi idles between passes. A key wakes him.
 - **Self-measurement** (`measure/`). C5 twice runs a routine of small
-  standing moves. `kilo measure fit` turns its recording into corrections
-  and `kilo model apply` writes them to the spec.
+  standing moves. `kilo model fit` finds the model's numbers that explain its
+  recording and says whether the walks predict better with them; `--apply`
+  writes them to `protocol/learned.toml`.
 - **Camera** (`camera/`, `kernel/src/camera.h`). The ribbon camera sends
   640x480 frames, 15 a second, into the Pi's memory by itself. The mind
   keeps the newest whole one with its number and the time its last pixel

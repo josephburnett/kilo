@@ -4,10 +4,10 @@
 // double in hardware; float is what the plan needs: millimetres and tenths
 // of a degree). Where a result hangs on a near-singular solve or a 1e-6
 // feasibility test (fit_attitude's normal equations, the lean's quadratic
-// program) it computes in double, as Python does everywhere: in float those
+// program) it computes in double: in float those
 // lose the answer, not just digits. Building with -DKILO_PLANNER_DOUBLE
-// makes everything double, which the golden test uses to separate a wrong
-// port from float rounding.
+// makes everything double: the laptop's fits compute with it (kernel/host/core/exact.cpp), and it tells a
+// wrong formula from float rounding.
 //
 // The functions go through GCC's builtins, so the core includes no libc
 // header: they become instructions (sqrt with -fno-math-errno, fabs) or
@@ -67,7 +67,7 @@ inline real m_exp(real x) {
 inline real radians(real deg) { return deg * (kPi / (real)180.0); }
 inline real degrees(real rad) { return rad * ((real)180.0 / kPi); }
 
-inline real m_min(real a, real b) { return b < a ? b : a; }  // Python's min(a, b): a on a tie
+inline real m_min(real a, real b) { return b < a ? b : a; }  // a on a tie
 inline real m_max(real a, real b) { return b > a ? b : a; }
 inline real clamp(real v, real lo, real hi) { return m_min(hi, m_max(lo, v)); }  // min(hi, max(lo, v))
 
@@ -80,7 +80,7 @@ inline int32_t ceil_i(real v) {
   int32_t i = (int32_t)v;
   return (real)i < v ? i + 1 : i;
 }
-// Python's round(): half to even (12.5 -> 12, 13.5 -> 14).
+// The nearest integer, half to even (12.5 -> 12, 13.5 -> 14).
 inline int32_t round_i(real v) {
   int32_t f = floor_i(v);
   real d = v - (real)f;  // exact: f <= v < f + 1

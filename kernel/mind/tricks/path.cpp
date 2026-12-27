@@ -37,14 +37,9 @@ struct Layer {
   }
 
   void add(uint8_t f) {
-    if (out->n >= watch::kMaxSegments) return;
-    watch::Segment& s = out->seg[out->n++];
-    s = watch::Segment();
+    watch::Segment s;
     s.frame = f;
     s.eased = (t.frames[f].flags & kEasingMask) == kCosine;
-    s.from_us = us(acc);
-    s.to_us = us(acc += phase_ticks(t.frames[f].dur, speed));
-    s.end_us = us(acc += phase_ticks(t.frames[f].hold, speed));
     s.down = t.land_to != nullptr && t.land_to[f] == f;
     if (t.track_a16 != nullptr) s.at[kPitch] = (int16_t)-t.track_a16[f];
     else if (p != nullptr) s.at[kPitch] = p->pitch[f];
@@ -61,22 +56,36 @@ struct Layer {
       s.support = p->support[f];
       for (int w = 0; w < 2; w++)
         for (int k = 0; k < 2; k++) s.room[w][k] = p->room[f][2 * w + k];
-      s.band = (int16_t)(planner::round_i(m.watch.adapt_band_deg * 16) + p->wide[f]);
     }
+    lay(m, s, p != nullptr ? p->wide[f] : (int16_t)0, phase_ticks(t.frames[f].dur, speed),
+        phase_ticks(t.frames[f].hold, speed), &acc, out);
     before = f;
   }
 };
 
 }  // namespace
 
+void lay(const planner::BodyModel& m, watch::Segment s, int16_t wide, uint32_t dur, uint32_t hold, uint32_t* acc,
+         watch::Path* out) {
+  if (out->n >= watch::kMaxSegments) {
+    out->cut = true;
+    return;
+  }
+  s.from_us = us(*acc);
+  s.to_us = us(*acc += dur);
+  s.end_us = us(*acc += hold);
+  s.band = (int16_t)(planner::round_i(m.watch.adapt_band_deg * 16) + wide);
+  out->seg[out->n++] = s;
+}
+
 void play_path(const planner::BodyModel& m, const Trick& t, uint8_t speed_q6, bool mirror, const engine::Prediction* p,
                watch::Path* out) {
   Layer l = {m, t, speed_q6, mirror, p, 0, -1, out};
   l.begin(KILO_WATCH_MOVE_PLAY);
   if (!out->predicted[kPitch]) return;  // nothing to compare with
-  uint32_t plays = t.repeats == kRepeatForever ? watch::kMaxSegments : (t.repeats > 1 ? t.repeats : 1u);
+  uint32_t plays = t.repeats == kRepeatForever ? watch::kMaxSegments + 1u : (t.repeats > 1 ? t.repeats : 1u);
   for (uint8_t f = 0; f <= t.loop_end && f < t.n_frames; f++) l.add(f);
-  for (uint32_t k = 1; k < plays && out->n < watch::kMaxSegments; k++)
+  for (uint32_t k = 1; k < plays && !out->cut; k++)
     for (uint8_t f = t.loop_start; f <= t.loop_end; f++) l.add(f);
   for (uint32_t f = t.loop_end + 1u; f < t.n_frames; f++) l.add((uint8_t)f);
   auto first = [&](uint8_t f) {

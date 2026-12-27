@@ -525,7 +525,7 @@ void TrickPlayer::watch_reading(uint64_t now, int64_t cur) {
   at.us = watch_clock(st.telemetry_at_us);
   at.play_us = (uint32_t)play;
   at.keys_left = have_key_;
-  if (!watch_.read(at, st.telemetry.roll, st.telemetry.pitch)) return;
+  if (!watch_.read(at, st.telemetry)) return;
   char a[12];
   switch (watch_.judged().action) {
     case KILO_WATCH_ACTION_HOLD:

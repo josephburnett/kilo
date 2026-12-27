@@ -48,6 +48,7 @@ from typing import Any
 from kilo.logs import errors, events, flight, learn, lowpack, walkrec, watch
 from kilo.logs.decode import joint_travel
 from kilo.protocol import kilo_protocol as P
+from kilo.protocol.kilo_streams import STAGES
 
 MATCH_DEG = 4.0   # every reading within this of the model: "matches"
 STARTUP_S = 15.0  # the loop's numbers before this are the boot's (the card's mount, the USB scan)
@@ -300,6 +301,12 @@ def health(s: flight.Stream) -> dict[str, Any]:
     h["loop_after_startup"] = {"period_max_us": loop_max[0], "at_s": round(loop_max[1], 1),
                                "work_max_us": work_max[0], "work_at_s": round(work_max[1], 1),
                                "seconds_below_800_passes": slow_s, "light_sleep_s": _spans(sleep_s)}
+    for x in events.times(s):
+        a = h.setdefault("stages", {}).setdefault(x.stage, {"runs": 0, "sum_us": 0, "max_us": 0, "over": 0})
+        a["runs"], a["sum_us"], a["max_us"] = a["runs"] + x.runs, a["sum_us"] + x.sum_us, max(a["max_us"], x.max_us)
+    for x in events.timings(s):
+        if x.stage in h.get("stages", {}) and x.result == "OVERRAN":
+            h["stages"][x.stage]["over"] += 1
     bat = [m.batt_mv for _, m in s.telemetry() if m.batt_mv]
     if bat:
         h["battery_mv"] = {"first": bat[0], "min": min(bat), "last": bat[-1]}
@@ -415,6 +422,9 @@ def format_check(c: dict[str, Any], path: str = "", session: dict[str, str] | No
              f"{lp['seconds_below_800_passes'] or 'none'}"
              + (f"; light sleep (10 ms a pass by design, not counted): "
                 + ", ".join(f"{a:.1f}-{b:.1f} s" for a, b in lp["light_sleep_s"]) if lp.get("light_sleep_s") else ""))
+    for name, a in h.get("stages", {}).items():
+        L.append(f"  stage {name}: {a['runs']} runs, mean {a['sum_us'] / a['runs']:.0f} us, longest {a['max_us']} us, "
+                 f"{a['over']} over its budget {STAGES[name].budget_us} us")
     if "board" in h:
         b = h["board"]
         L.append(f"  board: tick at most {b['max_tick_us']} us of 20000, overruns {b['overruns']}, "

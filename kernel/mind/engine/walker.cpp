@@ -497,7 +497,7 @@ void Walker::watch_reading(const kilo_telemetry_t& m, int64_t tick) {
   watch::At at;
   at.tick = m.tick;
   at.us = at.play_us = (uint32_t)(tick - watch_from_) * KILO_TICK_MS * 1000u;
-  watch_.read(at, m.roll, m.pitch);
+  watch_.read(at, m);
 }
 
 void Walker::ingest() {

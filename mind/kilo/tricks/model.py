@@ -29,6 +29,7 @@ import struct
 from dataclasses import dataclass, field, replace
 from typing import ClassVar, Iterable, Sequence
 
+from kilo import core
 from kilo.protocol import kilo_link_codec as C
 from kilo.protocol import kilo_protocol as P
 
@@ -46,14 +47,6 @@ class Easing(enum.IntEnum):
 class TrickFlags(enum.IntFlag):
     """The header's flags (kernel/mind/tricks/model.h kTrick*)."""
     FALL_OK = 1 << 1
-
-
-class TrickDoneReason(enum.IntEnum):
-    """How a play ended."""
-    DONE = 0
-    STOPPED = 1
-    PREEMPTED = 2
-    FELL = 3
 
 
 @dataclass
@@ -126,9 +119,9 @@ MIRROR_PAIRS = ((8, 9), (10, 11), (12, 13), (14, 15))
 
 MAX_FRAMES = 24          # frames per trick (the body's old store)
 TICK_MS = P.TICK_MS      # 50 Hz body tick
+TICK_S = P.TICK_MS / 1000
 REPEAT_FOREVER = 255
 SPEED_UNITY_Q6 = 64      # a play's speed, Q6: 64 = 1x
-SPEED_MIN_Q6 = 16        # 0.25x
 
 
 class TrickError(ValueError):
@@ -449,12 +442,11 @@ def trick_id_for(trick: Trick) -> int:
 
 
 # ---- the timing of a play at a speed ----------------------------------------------------------
-TICK_S = P.TICK_MS / 1000
 
 
 def phase_ticks(n: int, speed_q6: int = SPEED_UNITY_Q6) -> int:
-    """Ticks a phase (a move or a hold) of ``n`` ticks takes at ``speed_q6``: ceil(n * 64 / speed)."""
-    return (n * 64 + speed_q6 - 1) // speed_q6
+    """Ticks a phase (a move or a hold) of ``n`` ticks takes at ``speed_q6`` (kernel/mind/tricks/model.h)."""
+    return core.lib().kc_phase_ticks(n, speed_q6)
 
 
 def play_order(n: int, loop_start: int, loop_end: int, repeats: int, max_plays: int | None = None) -> list[int]:

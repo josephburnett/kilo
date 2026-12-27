@@ -31,23 +31,6 @@ using record::FlightStore;
 
 namespace {
 
-const Rec* mark(const std::vector<Rec>& rs, const char* word, size_t from = 0) {
-  size_t n = std::strlen(word);
-  for (size_t i = from; i < rs.size(); i++) {
-    const Rec& r = rs[i];
-    if (r.kind == KILO_WALK_RECORD_MARK && r.payload.size() >= n && r.payload.compare(0, n, word) == 0 &&
-        (r.payload.size() == n || r.payload[n] == ' '))
-      return &r;
-  }
-  return nullptr;
-}
-
-size_t count_kind(const std::vector<Rec>& rs, uint8_t kind, int type = -1) {
-  size_t n = 0;
-  for (const Rec& r : rs) n += r.kind == kind && (type < 0 || (!r.payload.empty() && (uint8_t)r.payload[0] == type));
-  return n;
-}
-
 // ---- the block store --------------------------------------------------------------------
 
 void test_flight_store() {
@@ -384,8 +367,8 @@ void test_trick_runs() {
         fields<kilo_rec_play_end_t>(*end).battery_mv == 8000 && fields<kilo_rec_play_end_t>(*end).elapsed_ms > 0 &&
         texts(*end, sizeof(kilo_rec_play_end_t)).at(0) == "rear_up");
   // the watch's streams for each reading of the play: what the model expected (both axes predicted) and how far off
-  // it the reading was, what was made of it; and each stage's own timing
-  size_t expected = 0, residuals = 0, judged = 0, timed[3] = {};
+  // it the reading was, what was made of it; and the stages' times, a second's together
+  size_t expected = 0, residuals = 0, judged = 0, timed[3] = {}, times = 0;
   for (const Rec& x : rs) {
     if (x.t_us < play->t_us || x.t_us > end->t_us + 40000) continue;
     if (x.kind == KILO_WALK_RECORD_EXPECTED) {
@@ -395,13 +378,16 @@ void test_trick_runs() {
     }
     if (x.kind == KILO_WALK_RECORD_RESIDUAL) residuals++;
     if (x.kind == KILO_WALK_RECORD_JUDGED && (fields<kilo_rec_judged_t>(x).flags & KILO_JUDGED_FLAGS_WATCHED)) judged++;
-    if (x.kind == KILO_WALK_RECORD_TIMING) {
-      kilo_rec_timing_t t = fields<kilo_rec_timing_t>(x);
-      if (t.stage == KILO_STAGE_PLAY_EXPECT) timed[0]++;
-      if (t.stage == KILO_STAGE_PLAY_RESIDUAL) timed[1]++;
-      if (t.stage == KILO_STAGE_PLAY_JUDGE) timed[2]++;
-    }
   }
+  for (const Rec& x : rs) {
+    if (x.kind == KILO_WALK_RECORD_TIMING) CHECK(!streams::kLoop[fields<kilo_rec_timing_t>(x).stage]);  // (none over its budget)
+    if (x.kind != KILO_WALK_RECORD_TIMES || x.t_us < play->t_us || x.t_us > end->t_us + 1040000) continue;
+    kilo_rec_times_t t = fields<kilo_rec_times_t>(x);
+    times++;
+    CHECK(t.runs > 0 && t.runs <= 51 && t.max_us <= t.sum_us);
+    if (t.stage >= KILO_STAGE_PLAY_EXPECT && t.stage <= KILO_STAGE_PLAY_JUDGE) timed[t.stage - KILO_STAGE_PLAY_EXPECT] += t.runs;
+  }
+  CHECKF(times <= 3 * (size_t)((end->t_us - play->t_us) / 1000000 + 3), "%zu TIMES", times);
   CHECKF(expected >= 10 && residuals == expected && judged >= 1 && timed[0] >= expected && timed[1] >= expected &&
              timed[2] >= expected,
          "%zu EXPECTED, %zu RESIDUAL, %zu judged, timed %zu %zu %zu", expected, residuals, judged, timed[0], timed[1], timed[2]);

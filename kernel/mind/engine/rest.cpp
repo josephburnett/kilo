@@ -658,7 +658,7 @@ WorstLoad worst_load(const BodyModel& m, Servos s, const Joints& j, const Rest& 
   return w;
 }
 
-WorstLoad stance_load(const BodyModel& m, real h) {
+Joints stance_joints(const BodyModel& m, real h) {
   Joints j = {};
   for (int leg = 0; leg < planner::kLegs; leg++) {
     real t1 = 0, t2 = 0;
@@ -667,6 +667,11 @@ WorstLoad stance_load(const BodyModel& m, real h) {
     j.a[3 + leg] = -planner::degrees(t1);
     j.a[7 + leg] = -(planner::degrees(t2) - sigma * 90);
   }
+  return j;
+}
+
+WorstLoad stance_load(const BodyModel& m, real h) {
+  Joints j = stance_joints(m, h);
   Rest r = rest(m, Servos::Reseated, j);
   return worst_load(m, Servos::Reseated, j, r);
 }
@@ -692,7 +697,7 @@ real wrap180(real a) {
 }  // namespace
 
 void telemetry_any(const BodyModel& m, const Rest& r, real* pitch, real* roll) {
-  // the world's up in the body frame: the third row of body -> world (kilo.tricks.righting telemetry_of)
+  // the world's up in the body frame: the third row of body -> world
   real ux = r.R[2][0], uy = r.R[2][1], uz = r.R[2][2];
   real p = degrees(m_atan2(-ux, m_sqrt(uy * uy + uz * uz))) + m.imu_pitch_deg;
   *roll = wrap180(degrees(m_atan2(-uy, uz)) + m.imu_roll_deg);
@@ -709,7 +714,6 @@ uint8_t support_at(const BodyModel& m, const Rest& r) {
 }
 
 void orientation_of(real pitch, real roll, Rest* out) {
-  // kilo.tricks.righting up_of and r0_for
   real rr = radians(roll), p = pitch;
   // undo the reflection (a reflected pitch is past +-90; one within it was not reflected: the virtual body's)
   if (m_cos(rr) < 0 && m_fabs(p) > 90) p = p > 0 ? 180 - p : -180 - p;

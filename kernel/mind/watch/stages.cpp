@@ -1,6 +1,7 @@
 #include "watch/stages.h"
 #include "planner/fmath.h"
 #include "state/kilo.h"
+#include "tricks/model.h"
 
 namespace kilo {
 namespace watch {
@@ -32,6 +33,7 @@ uint8_t balance_axes(uint8_t support) {
 }
 
 bool path_at(const Path& p, const int16_t start[2], uint32_t t, int axis, real* a16, uint8_t* seg) {
+  if (p.cut && t >= p.seg[p.n - 1].end_us) return false;
   for (uint8_t i = 0; i < p.n; i++) {
     const Segment& s = p.seg[i];
     if (t >= s.end_us && i + 1 < p.n) continue;
@@ -43,7 +45,7 @@ bool path_at(const Path& p, const int16_t start[2], uint32_t t, int axis, real* 
     int32_t a = i == 0 ? start[axis] : p.seg[i - 1].at[axis], b = s.at[axis];
     real u = 1;
     if (t < s.to_us && s.to_us > s.from_us) u = t <= s.from_us ? 0 : (real)(t - s.from_us) / (real)(s.to_us - s.from_us);
-    if (s.eased) u = ((real)1 - planner::m_cos(planner::kPi * u)) / 2;
+    if (s.eased) u = tricks::eased(u);
     if (s.knot_u[axis] != 0) {  // the line goes through the knot
       real ku = (real)s.knot_u[axis] / 255;
       if (u <= ku) {
@@ -92,14 +94,28 @@ void expect(const state::Body& body, const Path& path, const At& at, const int16
     }
   }
   out->seg = seg;
+  out->play_us = at.play_us;
   for (int w = 0; w < 2; w++) {
     out->predicted[w] = path.predicted[w];
     out->at[w] = (int16_t)wrap_a16(round_i(out->follow[w]));
+    out->rate[w] = before.any && at.play_us > before.play_us
+                       ? (out->follow[w] - before.follow[w]) * 1000000 / (real)(at.play_us - before.play_us)
+                       : 0;
   }
 }
 
-void residual(const state::Body&, const At& at, const int16_t& roll, const int16_t& pitch, const Expected& expected,
-              const Residual& before, Residual* out) {
+void attitude_rates(int16_t roll, int16_t pitch, int16_t rate_roll, int16_t rate_pitch, int16_t rate_yaw, real out[2]) {
+  const real r = planner::radians((real)roll / 16), p = planner::radians((real)pitch / 16);
+  const real cr = planner::m_cos(r), sr = planner::m_sin(r), cp = planner::m_cos(p);
+  // (straight up or down there is no roll to speak of: no steeper than 85 degrees)
+  const real t = planner::m_sin(p) / (cp >= 0 ? m_max(cp, (real)0.087) : m_min(cp, (real)-0.087));
+  out[kRoll] = (real)rate_roll + t * (sr * (real)rate_pitch - cr * (real)rate_yaw);
+  out[kPitch] = cr * (real)rate_pitch + sr * (real)rate_yaw;
+}
+
+void residual(const state::Body&, const At& at, const int16_t& roll, const int16_t& pitch, const int16_t& rate_roll,
+              const int16_t& rate_pitch, const int16_t& rate_yaw, const Expected& expected, const Residual& before,
+              Residual* out) {
   *out = Residual();
   if (!expected.any) return;
   out->any = true;
@@ -108,12 +124,14 @@ void residual(const state::Body&, const At& at, const int16_t& roll, const int16
   const int16_t meas[2] = {roll, pitch};
   bool next = before.any && at.play_us > before.play_us;
   const uint32_t dt = at.play_us - before.play_us;
+  real rate[2];
+  attitude_rates(roll, pitch, rate_roll, rate_pitch, rate_yaw, rate);
   for (int w = 0; w < 2; w++) {
     int32_t d = wrap_a16((int32_t)meas[w] - expected.at[w]);
     out->off[w] = sat16(d);
+    out->rate[w] = rate[w] - expected.rate[w];
     if (!next) continue;
     int32_t was = before.off[w];
-    out->rate[w] = (real)(d - was) * 1000000 / (real)dt;
     bool farther = d > 0 ? was > 0 && d > was : d < 0 && was < 0 && d < was;
     if (farther) out->growing_us[w] = before.growing_us[w] + dt;
   }

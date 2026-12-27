@@ -126,6 +126,8 @@ uint32_t phase_ticks(uint32_t n, uint8_t speed_q6) {
   return (n * 64u + speed_q6 - 1u) / speed_q6;
 }
 
+planner::real eased(planner::real u) { return ((planner::real)1 - planner::m_cos(planner::kPi * u)) / 2; }
+
 bool total_ticks(const Trick& t, uint8_t speed_q6, uint32_t* ticks) {
   if (t.repeats == kRepeatForever) return false;
   // player.py play_order(): 0..loop_end, then (plays - 1) x loop_start..loop_end, then the rest

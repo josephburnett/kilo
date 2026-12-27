@@ -6,11 +6,13 @@ import csv
 import math
 import statistics
 from collections import Counter
+from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
+from kilo import core
 from kilo.logs.reader import LogData, TelemetrySample
-from kilo.perception import PerceptEvent, Percepts
+from kilo.planner.model import BodyModel
 from kilo.protocol import kilo_protocol as P
 
 # --fields names -> TelemetrySample attributes
@@ -27,6 +29,8 @@ NUMERIC = ("pitch_deg", "roll_deg", "rate_pitch_dps", "rate_roll_dps", "rate_yaw
            "batt_mv", "tick_load_ms", "rx_err", "limited", "tick", "epoch", "ref_pitch_deg", "ref_roll_deg",
            "corr_pitch_deg", "corr_roll_deg", "pose_queued", "support")
 _MODE_CODES = {m.name: int(m) for m in P.Mode}
+# The moves the board played by itself in protocol 2 (a trick, a walk, its get-up): now each is a stream.
+_MODE_WAS = {"TRICK": "STREAM", "GAIT": "STREAM", "RECOVERING": "STREAM"}
 # A stream of poses: mode STREAM (GAIT in protocol 2 monitor lines, which carry mode names).
 WALKING_MODES = ("STREAM", "GAIT")
 STOPPED_EVENTS = ("STREAM_STOPPED", "GAIT_STOPPED")    # (the second: protocol 2 JSONL event names)
@@ -104,9 +108,9 @@ def gait_summary(ss: list[TelemetrySample], events: list[Any]) -> dict[str, Any]
     """Time streaming (mode STREAM or the STREAM flag), STREAM_STOPPED (by
     arg: 0 a posture or an epoch bump, 1 settled after an underrun),
     POSE_UNDERRUN, POSE (FEET in protocol 2: the same type) refusals, and
-    the model's error over the streaming samples (kilo.planner.errors:
+    the model's error over the streaming samples (kilo.engine.walk_error:
     offset, lag, spike); None if the log has no stream."""
-    from kilo.planner.errors import estimate
+    from kilo import engine
 
     stops = [e.arg for e in events if e.name in STOPPED_EVENTS]
     underruns = sum(1 for e in events if e.name in UNDERRUN_EVENTS)
@@ -131,7 +135,7 @@ def gait_summary(ss: list[TelemetrySample], events: list[Any]) -> dict[str, Any]
         errs.append((tick, s.pitch_deg, s.roll_deg, s.ref_pitch_deg, s.ref_roll_deg, s.corr_pitch_deg or 0.0,
                      s.corr_roll_deg or 0.0))
     return {"walking_s": round(walking_s, 2), "stops": len(stops), "stopped_underrun": sum(1 for a in stops if a == 1),
-            "underruns": underruns, "refused": refused, "error": estimate(errs)}
+            "underruns": underruns, "refused": refused, "error": engine.walk_error(errs)}
 
 
 def goal_refused_text(arg: Any) -> str:
@@ -210,13 +214,43 @@ def format_summary(s: dict[str, Any]) -> str:
     return "\n".join(L)
 
 
-def replay(data: LogData, percepts: Percepts | None = None) -> list[PerceptEvent]:
-    """Feed every telemetry sample through Percepts; the events it would have produced."""
-    pc = percepts or Percepts()
-    out: list[PerceptEvent] = []
-    for s in data.samples:
-        out += pc.update(s, s.t)["events"]
-    return out
+@dataclass(frozen=True)
+class Percept:
+    """An event of the mind's detectors: tilted, near, tap ... and its numbers."""
+
+    t: float
+    name: str
+    data: dict[str, Any] = field(default_factory=dict)
+
+
+# The percepts whose note is a direction (the others' says what kind of event it was).
+_NOTES = {"tilted": "direction"}
+
+
+def replay(data: LogData) -> list[Percept]:
+    """The events the mind's detectors (kernel/mind/perception) make of the log's telemetry."""
+    ss = [s for s in data.samples if s.pitch_deg is not None and s.roll_deg is not None]
+    flags = {f.name.lower(): int(f) for f in P.TelemetryFlags}
+    rows = (core.struct("kc_sensed") * len(ss))()
+    for r, s in zip(rows, ss):
+        rates = (s.rate_pitch_dps, s.rate_roll_dps, s.rate_yaw_dps)
+        r.t, r.pitch, r.roll, r.dist_mm = s.t, s.pitch_deg, s.roll_deg, s.dist_mm or 0.0
+        r.has_rates = None not in rates
+        if r.has_rates:
+            r.rates[:] = rates
+        r.mode = _MODE_CODES.get(_MODE_WAS.get(s.mode, s.mode), -1)
+        r.flags = -1 if s.flags is None else sum(flags.get(f, 0) for f in s.flags)
+    body = BodyModel().on_the_pi()
+    n = core.lib().kc_percepts(body, rows, len(ss), None, 0)
+    out = (core.struct("kc_percept") * n)()
+    core.lib().kc_percepts(body, rows, len(ss), out, n)
+    evs = []
+    for e in out:
+        d = core.as_dict(e)
+        names = [d["value_name"][16 * i:16 * (i + 1)].rstrip("\0") for i in range(3)]
+        extra = {_NOTES.get(d["name"], "note"): d["note"]} if d["note"] else {}
+        evs.append(Percept(e.t, d["name"], extra | {k: round(v, 3) for k, v in zip(names, d["value"]) if k}))
+    return evs
 
 
 def resolve_fields(fields: list[str], samples: list[TelemetrySample]) -> list[str]:

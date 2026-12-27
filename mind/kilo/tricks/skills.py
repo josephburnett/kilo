@@ -2,7 +2,7 @@
 
 Every move Kilo plays is the engine's (kernel/mind/engine/), made from the one body model when it is asked
 for; there is no recorded trick library. This module only names them: the laptop's `kilo trick NAME` and
-the calibration's table of asked angles use the names, the personality's alive.tricks must be among them.
+the calibration's table of asked angles use the names.
 """
 
 from __future__ import annotations
@@ -26,6 +26,3 @@ ENGINE_MOVE_VARIANTS = {
     "paw_wash": "wash_face", "paw_wash_sit": "wash_face", "pee_stand": "pee", "pee_sit": "pee",
     "stretch_stand": "stretch", "stretch_sit": "stretch",
 }
-
-# What the personality's alive.tricks may name.
-ALIVE_TRICKS = frozenset(ENGINE_MOVES) | frozenset(ENGINE_SKILLS)

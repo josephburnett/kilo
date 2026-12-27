@@ -700,7 +700,7 @@ id = 0x8C
 dir = "body_to_pi"
 kind = "stream"
 drop_order = 3
-doc = "The battery's readings as the ADC took them, one frame for each reading of the pack ([board_battery] sample_ticks: 10 a second). The board scales and filters them into TELEMETRY batt_mv; the same steps over these frames give it again (kilo.logs.boardbatt)."
+doc = "The battery's readings as the ADC took them, one frame for each reading of the pack ([board_battery] sample_ticks: 10 a second). The board scales and filters them into TELEMETRY batt_mv; the same steps over these frames give it again (kilo.logs.battery)."
 fields = [
   { name = "tick", type = "u16", unit = "tick", note = "the tick that took the pack's reading and filtered it" },
   { name = "pack_counts", type = "u16", note = "the pack through its divider against the board's supply, 0..1023" },
@@ -903,7 +903,7 @@ flash_baud = 115200            # optiboot's UART rate (the link's is link.baud)
 update_max_image = 4194304     # B: the largest mind kernel UPDATE_BEGIN.image_size may give (the Circle kernel's buffer, 4 MB)
 update_chunk_max = 200         # UPDATE_DATA data bytes per frame (as FLASH_DATA)
 update_marker = "KILO-MIND-KERNEL-1"  # must be in an image UPDATE_COMMIT installs unless FORCE: the mind kernel embeds it (kernel/src/kernel.cpp), no other file does
-walk_format = 10               # WALK_DATA's bytes: flight-recorder blocks (record_block_header + records); 3: the typed records (walk_record PLAY_BEGIN..) beside the text ones; 4: REQUEST; 5: the battery's (BATTERY); 6: the posture's and the activity's (POSTURE in place of STATE, ACTIVITY); 7: the wish (WANT), a key's REPLACED, a stop's REPLACED; 8: the camera's (CAMERA); 9: the camera's frames and pictures, the stages' timing, what was shed (FRAME .. RAW, long records); 10: the watch's streams (EXPECTED, RESIDUAL, JUDGED in place of WATCH; VERDICT in place of PLAY_VERDICT); bump on any change
+walk_format = 10               # WALK_DATA's bytes: flight-recorder blocks (record_block_header + records); 3: the typed records (walk_record PLAY_BEGIN..) beside the text ones; 4: REQUEST; 5: the battery's (BATTERY); 6: the posture's and the activity's (POSTURE in place of STATE, ACTIVITY); 7: the wish (WANT), a key's REPLACED, a stop's REPLACED; 8: the camera's (CAMERA); 9: the camera's frames and pictures, the stages' timing, what was shed (FRAME .. RAW, long records); 10: the watch's streams (EXPECTED, RESIDUAL, JUDGED in place of WATCH; VERDICT in place of PLAY_VERDICT), the loop's stages' times (TIMES); bump on any change
 walk_text_max = 120            # WALK_INFO text bytes
 save_wait_ms = 2000            # CAL SAVE and PARAM_SET persist: the wait for the body's EEPROM_SAVED before the answer (CAL_STATUS saved 0, "save not confirmed" after it)
 walk_chunk_max = 200           # WALK_DATA data bytes per frame
@@ -1069,10 +1069,11 @@ CAMERA = 24                    # now_camera: the camera's state changed (found o
 FRAME = 25                     # rec_frame: a frame the camera sent: its seq and when; a gap in seq is a frame the worker did not get to
 TIMING = 26                    # rec_timing: one run of a stage (enum stage), or why it did not run
 SHED = 27                      # rec_shed: records of a kind not recorded for want of room
-EXPECTED = 28                  # rec_expected: the attitude the model expects at one TELEMETRY while anything moves him
-RESIDUAL = 29                  # rec_residual: that reading less it, how fast it changes, for how long it has grown
-JUDGED = 30                    # rec_judged: what the watch made of it, for a move it judges
-VERDICT = 31                   # rec_verdict: what the mind concludes of a play that is over or was refused, and its servo load
+TIMES = 29                     # rec_times: a second's runs of a stage of the control loop, added up (one over its budget is a TIMING besides)
+EXPECTED = 31                  # rec_expected: the attitude the model expects at one TELEMETRY while anything moves him
+RESIDUAL = 32                  # rec_residual: that reading less it, how fast it changes, for how long it has grown
+JUDGED = 33                    # rec_judged: what the watch made of it, for a move it judges
+VERDICT = 34                   # rec_verdict: what the mind concludes of a play that is over or was refused, and its servo load
 # Kinds from host.record_long_kind up have the long header (walk_record_long_header).
 REDUCED = 64                   # rec_picture, then its bytes: the grey reduced picture of a frame
 RAW = 65                       # rec_picture, then a part of the frame as the sensor sent it, packed
@@ -1443,6 +1444,16 @@ fields = [
   { name = "took_us", type = "u32", unit = "us", note = "0: it did not run" },
 ]
 
+[structs.rec_times]            # 11 B: TIMES
+record = "TIMES"
+texts = []
+fields = [
+  { name = "stage", type = "u8", enum = "stage" },
+  { name = "runs", type = "u16", note = "since the last TIMES of this stage" },
+  { name = "sum_us", type = "u32", unit = "us", note = "all of them together" },
+  { name = "max_us", type = "u32", unit = "us", note = "the longest" },
+]
+
 [structs.rec_shed]             # 10 B: SHED, when it begins, once a second while it lasts, and when it is over
 record = "SHED"
 texts = []
@@ -1633,19 +1644,20 @@ fields = [
   { name = "tick", type = "u16", unit = "tick", note = "the TELEMETRY's" },
   { name = "roll", type = "i16", unit = "a16" },
   { name = "pitch", type = "i16", unit = "a16" },
-  { name = "rate_roll", type = "i16", unit = "a16/s", note = "over the last two readings" },
+  { name = "rate_roll", type = "i16", unit = "a16/s", note = "how fast that changes: the gyro's less the model's" },
   { name = "rate_pitch", type = "i16", unit = "a16/s" },
   { name = "growing_roll_ms", type = "u16", unit = "ms", note = "farther off the same way on every reading for this long" },
   { name = "growing_pitch_ms", type = "u16", unit = "ms" },
 ]
 
-[structs.rec_judged]           # 14 B: JUDGED, on a reading a rule applies to
+[structs.rec_judged]           # 15 B: JUDGED, on a reading a rule applies to
 record = "JUDGED"
 texts = []
 fields = [
   { name = "tick", type = "u16", unit = "tick", note = "the TELEMETRY's" },
   { name = "action", type = "u8", enum = "watch_action" },
   { name = "rule", type = "u8", enum = "watch_rule" },
+  { name = "axis", type = "u8", note = "... on this axis: 0 the roll, 1 the pitch" },
   { name = "flags", type = "u8", flags = "judged_flags" },
   { name = "over", type = "u8", note = "readings past the room (the band) in a row" },
   { name = "ahead_roll", type = "i16", unit = "a16", note = "the reading carried on at the residual's rate, past the attitudes the move passes through (0: within)" },
@@ -1816,7 +1828,7 @@ fields = [
   { name = "id", type = "u32", note = "PLAY: the player's play; MAKE: the maker's ticket; else 0" },
 ]
 
-[structs.host_link_stats]      # 80 B: the mind's link counters (kernel/mind/link/stats.h; kilo/body/state.py LinkStats)
+[structs.host_link_stats]      # 80 B: the mind's link counters (kernel/mind/link/stats.h)
 fields = [
   { name = "frames_rx", type = "u32" },
   { name = "frames_tx", type = "u32" },

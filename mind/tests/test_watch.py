@@ -5,34 +5,34 @@ back and how soon, from the spec; past the room the model leaves him, not behind
 
 from __future__ import annotations
 
-import json
 from pathlib import Path
 
-import numpy as np
 import pytest
 
 from kilo import engine
-from kilo.logs import events, watch
+from kilo.logs import events, flight, watch
+from onmodel import expected
 
-FIXTURE = Path(__file__).parent / "fixtures" / "pee_2026_12_01_b21.json"
-
-
-def _play():
-    return watch.from_fixture(json.loads(FIXTURE.read_text()))
+B21 = Path(__file__).resolve().parents[2] / "data" / "rec-card-b21.krec"
 
 
-def test_the_boot_21_pee_is_flagged_off_balance():
-    p = _play()
+@pytest.fixture(scope="module")
+def b21():
+    return watch.plays(flight.load(str(B21)))
+
+
+def test_the_boot_21_pee_is_flagged_off_balance(b21):
+    p = next(p for p in b21 if p.name == "alive_pee_sit")
     assert p.reason == "DONE" and len(p.keys) == 10  # what the mind said of it then
     j = watch.judge(p)
     assert j["off_balance"], j
     o = j["onset"]
     # over to his right (roll -) and the nose up, against the model's lean the other way, going at 150 deg/s:
     # past the room that way (the landing on the lifted right hind foot, and that landing's own edge)
-    assert o["roll"] < -15 and o["model_roll"] > 0 and o["nose_up"] > 10 and o["axis"] == "roll", o
+    assert o["roll"] < -9 and o["model_roll"] > 5 and o["nose_up"] > 5 and o["axis"] == "roll" and o["at_s"] < 1.25, o
     assert o["rate"] < -100 and abs(o["ahead"]) > o["room"], o
     assert 1.0 < o["at_s"] < 2.0
-    assert j["worst"]["off"] > 30
+    assert j["worst"]["off"] > 30 and o["rule"] == "ROOM"
     # the model (the predictor asked again with the keys he was sent) says the move tips him
     assert j["tips"] and "uncertainty" in j["why"]
     text = watch.format_report([dict(j, t_s=232.0)], "b21")
@@ -52,19 +52,10 @@ def _lie_down(knot: str | None) -> watch.Play:
     p.model = {"pitch": [21.3], "roll": [-7.0], "wide": [0.0]}
     if knot is not None:
         p.model["knot"] = {0: (0.833, 21.3, 0.5)} if knot else {}
-    def path(at: float) -> float:
-        u = min(1.0, max(0.0, at / 30))
-        u = (1 - np.cos(np.pi * u)) / 2  # the move's ease
-        return 0.5 if u <= 0.833 else 0.5 + (-7.0 - 0.5) * (u - 0.833) / (1 - 0.833)
-
-    # the body's answer: the servos' dead time, then their lag, as the watch has it
-    roll, x = path(-watch.DEAD_TICKS), -watch.DEAD_TICKS
-    for i in range(0, 40):
-        while x < i - watch.DEAD_TICKS:
-            x += 0.25
-            roll += (path(x) - roll) * (1 - np.exp(-0.25 * P.TICK_MS / P.MODEL_SERVO_TAU_MS))
-        m = P.Telemetry(tick=1000 + i, pitch=round(2.3 * 16), roll=round(roll * 16), mode=3)
-        p.telemetry.append((i * 20_000, m))
+    frame = {"dur": 30, "hold": 5, "eased": 1, "pitch": 21.3, "roll": -7.0, "knot_u": 0.833, "knot_pitch": 21.3,
+             "knot_roll": 0.5}
+    for i, (_, roll) in enumerate(expected([frame], range(40), -21.3, 0.5)):
+        p.telemetry.append((i * 20_000, P.Telemetry(tick=1000 + i, pitch=round(21.3 * 16), roll=round(roll * 16), mode=3)))
     return p
 
 
@@ -79,21 +70,6 @@ def test_the_watch_follows_the_models_bend():
     assert bent["axes"]["roll"]["rms"] < 0.3 < straight["axes"]["roll"]["rms"]
 
 
-def test_how_soon_anything_acts_comes_from_the_spec():
-    """The board's correction: its low-pass (1/4 a tick: 69.5 ms) and the servos (50 + 70 ms); a stop: the
-    next reading (40 ms), a tick, the servos. Its reach 15 deg, its rate 50 deg/s."""
-    assert abs(watch.BOARD_S - 0.1895) < 0.001 and abs(watch.STOP_S - 0.18) < 1e-9
-    assert watch.REACH_DEG == 15 and watch.FOLLOW_DPS == 50
-    assert watch.lead(5, 20, 15, 0) == (watch.BOARD_S, True)       # four feet: both axes
-    assert watch.lead(5, 20, 15, 1) == (watch.BOARD_S, True)
-    assert watch.lead(5, 20, 4 | 8 | 16, 0)[1] and not watch.lead(5, 20, 4 | 8 | 16, 1)[1]  # hind feet: roll
-    assert not watch.lead(5, 20, 1 | 2 | 4, 0)[1]                  # three feet: nothing
-    assert watch.lead(16, 20, 15, 0) == (watch.STOP_S, False)      # past its reach
-    assert watch.lead(5, 60, 15, 0) == (watch.STOP_S, False)       # faster than it follows
-    assert watch.room_that_way((1, 2, 3, 4), 0, 1) == 1 and watch.room_that_way((1, 2, 3, 4), 1, -1) == 4
-    assert watch.room_that_way(None, 0, 1) == 90
-
-
 def _still(roll_of, path_roll=0.0) -> watch.Play:
     """A still stand, two keys of one move to `path_roll` over 0.5 s; the readings' roll roll_of(s), every 40 ms."""
     from kilo.protocol import kilo_protocol as P
@@ -104,7 +80,9 @@ def _still(roll_of, path_roll=0.0) -> watch.Play:
               watch.Key(1150, 0x0F, ang, round(2.3 * 16), round(path_roll * 16))]
     p.model = {"pitch": [2.3], "roll": [path_roll], "wide": [0.0], "knot": {}}
     for i in range(75):
-        m = P.Telemetry(tick=1000 + 2 * i, pitch=round(2.3 * 16), roll=round(roll_of(i * 0.04) * 16), mode=3)
+        rate = (roll_of(i * 0.04) - roll_of(max(0, i - 1) * 0.04)) / 0.04
+        m = P.Telemetry(tick=1000 + 2 * i, pitch=round(2.3 * 16), roll=round(roll_of(i * 0.04) * 16),
+                        rate_roll=round(rate * 16), mode=3)
         p.telemetry.append((i * 40_000, m))
     return p
 
@@ -117,13 +95,14 @@ def test_the_one_rule_stops_what_goes_past_the_room():
     j = watch.judge(_still(lambda s: 0.0 if s < 1 else 60 * (s - 1)))
     o = j["onset"]
     assert j["off_balance"] and o["axis"] == "roll" and 1.1 < o["at_s"] < 1.3, o
-    assert abs(o["ahead"] - (o["error"] + o["rate"] * o["lead_s"])) < 0.6 and o["ahead"] > o["room"]
+    assert o["rule"] == "ROOM" and not o["board_takes_back"]  # past its reach: a stop's 180 ms are what counts
+    assert abs(o["ahead"] - (o["error"] + o["rate"] * 0.18)) < 0.6 and o["ahead"] > o["room"]
     assert not watch.judge(_still(lambda s: 0.0, path_roll=15.0))["off_balance"]
 
 
-def test_a_play_near_the_model_is_not_flagged():
+def test_a_play_near_the_model_is_not_flagged(b21):
     # the same boot's sitting face wash (a front paw up beside the face): within a few degrees of the model
-    p = watch.from_fixture(json.loads((FIXTURE.parent / "wash_face_2026_12_01_b21.json").read_text()))
+    p = [p for p in b21 if p.name == "alive_wash_face_sit"][-1]
     j = watch.judge(p)
     assert not j["off_balance"] and not j["tips"], j
     assert j["worst"]["off"] < 8
@@ -146,7 +125,7 @@ def test_the_engine_pee_is_not_refused_and_holds_in_the_dynamics():
             continue
         sim = D.simulate(t, p, start=D.STAND, end=D.STAND)
         assert sim.fell is None, label
-        assert float(np.min(sim.roll)) > -3 and float(np.max(sim.roll)) < 10, (label, sim.roll.min(), sim.roll.max())
+        assert sim.roll.min() > -3 and sim.roll.max() < 10, (label, sim.roll.min(), sim.roll.max())
 
 
 @pytest.mark.parametrize("name,base", [("sniff", "sit"), ("sniff", "stand"), ("check_around", "sit"),

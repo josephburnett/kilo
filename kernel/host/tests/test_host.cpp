@@ -600,7 +600,7 @@ void test_runs() {
   record::Recorder rec(r.clock, r.link);
   rec.attach(mem.data(), (uint32_t)mem.size(), 0x12345678u);
   const perception::Stillness still(kBody);
-  watch::Watch watch(r.clock, kBody);
+  WatchRig watch(r.clock, kBody);
   tricks::TrickPlayer idle(r.link, r.clock, r.ring, kBody, still, watch);
   r.server.attach_recorder(rec);
   uint8_t pl[30] = {};
