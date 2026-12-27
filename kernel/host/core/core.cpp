@@ -14,8 +14,6 @@
 #include "engine/solve.h"
 #include "engine/stretch.h"
 #include "engine/work.h"
-#include "fields.h"
-#include "recording.h"
 
 using namespace kilo;
 using namespace kilo::engine;
@@ -23,39 +21,7 @@ using namespace kilo::engine;
 static_assert(kKcFrames == tricks::kMaxFrames && kKcAngles == kKcFrames * kJoints, "core.h's trick is the player's");
 static_assert(std::is_same_v<real, float>, "the library is the Pi's arithmetic");
 
-// ---- the structs, described -----------------------------------------------------------------------
 namespace {
-
-KC_DESCRIBE(kc_walk_ask, KC_WALK_ASK)
-KC_DESCRIBE(kc_tick, KC_TICK)
-KC_DESCRIBE(kc_walk_stats, KC_WALK_STATS)
-KC_DESCRIBE(kc_trick, KC_TRICK)
-KC_DESCRIBE(kc_lean, KC_LEAN)
-KC_DESCRIBE(kc_stretch_says, KC_STRETCH)
-KC_DESCRIBE(kc_posture_says, KC_POSTURE)
-KC_DESCRIBE(kc_pop_says, KC_POP)
-KC_DESCRIBE(kc_rear_says, KC_REAR)
-KC_DESCRIBE(kc_prediction, KC_PREDICTION)
-KC_DESCRIBE(kc_tripod_says, KC_TRIPOD)
-KC_DESCRIBE(kc_rest_says, KC_REST)
-KC_DESCRIBE(kc_along, KC_ALONG)
-
-#include "body_fields.h"
-#define S(member) KC_MEMBER(Gait, #member, member)
-const kc_field kGait[] = {S(swing_ticks), S(cycle_ticks), S(stride_mm), S(step_h_mm), S(body_h_256), S(margin_mm),
-                          S(default_mm_s), S(stride_slew_mm), S(cycle_max_ticks), S(roll_max_deg), S(roll_cost)};
-#undef S
-#define S(member) KC_MEMBER(SolverConfig, #member, member)
-const kc_field kSolver[] = {S(dx_max_mm), S(dx_step_mm), S(roll_step_deg), S(smooth), S(smooth2), S(lean_tol_mm),
-                            S(gate_deg), S(hold_max), S(catch_deg), S(lean)};
-#undef S
-
-const kc_struct kStructs[] = {
-    kc::described<BodyModel>("body", kBody), kc::described<Gait>("gait", kGait), kc::described<SolverConfig>("solver", kSolver),
-    KC_DESCRIBED(kc_walk_ask), KC_DESCRIBED(kc_tick), KC_DESCRIBED(kc_walk_stats), KC_DESCRIBED(kc_trick), KC_DESCRIBED(kc_lean), KC_DESCRIBED(kc_stretch_says), KC_DESCRIBED(kc_posture_says),
-    KC_DESCRIBED(kc_pop_says), KC_DESCRIBED(kc_rear_says), KC_DESCRIBED(kc_prediction), KC_DESCRIBED(kc_tripod_says), KC_DESCRIBED(kc_rest_says), KC_DESCRIBED(kc_along),
-};
-constexpr int kNStructs = sizeof kStructs / sizeof kStructs[0];
 
 // ---- a trick, in and out --------------------------------------------------------------------------
 template <int N>
@@ -128,12 +94,6 @@ struct kc_walk {
 
 extern "C" {
 
-int kc_struct_count() { return kNStructs + kcd_struct_count() + kr_struct_count(); }
-const kc_struct* kc_struct_at(int i) {
-  if (i < kNStructs) return &kStructs[i];
-  i -= kNStructs;
-  return i < kcd_struct_count() ? kcd_struct_at(i) : kr_struct_at(i - kcd_struct_count());
-}
 int kc_model_frozen() {
 #ifdef KILO_MODEL_FROZEN
   return 1;

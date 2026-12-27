@@ -10,29 +10,16 @@ and ``judged()`` takes it where it is there. ``judge()`` asks the watch again on
 before the typed records, and to ask what today's model would have said (kilo.logs.errors).
 
 What judge() does, per trick play (kilo.logs.events' plays, the POSE keys sent between their start and end,
-every TELEMETRY):
+every TELEMETRY): the model's attitude at each key is the mind's own prediction when the recording has it (its
+"model" MARKs and the keys' attitude), else the same predictor asked again (``kilo.engine.predict``) with the
+keys' joint angles, from the posture he started in (as the mind held it, its POSTURE records; in a recording
+before them, the posture whose predicted attitude is nearest the first reading: start_posture); what he stands
+on and the room each way are always the predictor's, asked again. Those frames and the readings go to the mind's
+own watch (``kilo.engine.watch``: kernel/mind/tricks/model.h GuardWatch, which says what the rule is), whose
+answer per reading is what a WATCH record holds. From there both ways are one: ``recorded()``'s table.
 
-1. the model's attitude at each key: the mind's own prediction when the recording has it (its "model"
-   MARKs and the keys' attitude, from 2026-12-02 on), else the same predictor asked again on the laptop
-   (``kilo.engine.predict``: kernel/mind/engine/predict.h through kilo.core) with the keys' joint
-   angles, from the posture he started in (as the mind held it, its POSTURE records; in a recording before
-   them, the posture whose predicted attitude is nearest the first reading: start_posture); and from the
-   predictor asked again, per frame, what he stands on and how far he can be tipped each way before his
-   centre of mass is over its edge (the room; engine/rest.h tilt_room, a landing that way unlimited);
-2. between two keys the prediction moves along the key's ease, through the move's knot where the model's
-   path bends, and the body answers it as the model's servos do: their dead time (50 ms), then their lag
-   (a first-order 70 ms), as the mind's watch has it (tricks/model.h GuardWatch). A move whose keys step
-   faster than the servos answer is followed where the body can be, not where the keys jump
-   (engine/predict.h: the mind's "model knot=" MARK, or for a recording without it the predictor asked
-   again for the knots alone; lying down, the roll comes only once the left front knee is at the
-   end of its travel, five sixths of the way through the move);
-3. OFF BALANCE, the mind's one rule (tricks/model.h GuardWatch): on either axis the attitude, carried on
-   at the error's rate for as long as nothing can act on it yet (``lead()``: the board's correction where
-   it takes the error back, else the stop), past the attitudes the move passes through (its ends and its
-   knot) by more than the room that way, on WATCH_OVER readings in a row. Behind the move (where the
-   model had him a moment ago) is not past it. The worst difference, and the model's verdict (it tips) are reported too. A play
-   with no keys (protocol 2 recordings, boots up to 18) has no model to judge it by: its roll from where
-   it started is reported.
+A play with no keys (protocol 2 recordings, boots up to 18) has no model to judge it by: its roll from where
+it started is reported.
 
     python -m kilo.logs tricks FILE.krec [--json]      every trick, OFF BALANCE ones loudly
     python -m kilo.logs summary FILE.krec              ... at the end of the summary
@@ -49,17 +36,11 @@ from typing import Any
 from kilo.logs import events, flight
 from kilo.protocol import kilo_protocol as P
 
-DEAD_TICKS = P.MODEL_SERVO_LAG_MS / P.TICK_MS  # the servos' dead time (then their lag, MODEL_SERVO_TAU_MS)
 MAX_FRAMES = 24         # the predictor's frames at once
-# The one rule (tricks/model.h GuardWatch), from the spec: what the board's balance takes back and how soon.
-WATCH_OVER = P.LOOP_WATCH_OVER_READINGS                            # readings in a row past the room
-REACH_DEG = float(P.BALANCE_DEFAULTS["max_corr_deg"])              # the correction's clamp
-FOLLOW_DPS = P.BALANCE_SLEW_DEG_PER_TICK * 1000.0 / P.TICK_MS      # its slew: 50 deg/s
-FILTER_S = -(P.TICK_MS / 1000) / math.log(1 - 2.0 ** -P.BALANCE_LOWPASS_SHIFT)  # its low-pass: 70 ms
-SERVO_S = (P.MODEL_SERVO_LAG_MS + P.MODEL_SERVO_TAU_MS) / 1000     # the servos' dead time and lag
-BOARD_S = FILTER_S + SERVO_S                                       # the board's correction acts: 190 ms
-STOP_S = 1 / P.TELEMETRY_DEFAULT_HZ + P.TICK_MS / 1000 + SERVO_S   # a stop acts (the next reading's): 180 ms
+WATCH_OVER = P.LOOP_WATCH_OVER_READINGS  # readings in a row past the room: OFF BALANCE
 OWN_PATH = ("rear_up",)
+NO_EDGE = (90.0,) * 4   # the room each way (deg) where the predictor gives none: no edge to pass
+
 
 @dataclass
 class Key:
@@ -257,34 +238,9 @@ def predict_keys(p: Play, start: str | None) -> tuple[list[Pred], dict[str, Any]
              sup[i], room[i]) for n, i in enumerate(idx)], verdict
 
 
-def corrects(support: int, axis: int) -> bool:
-    """The board's balance corrects this axis (0 roll, 1 pitch) on this support (POSE support bits): all four
-    feet both, a hind foot and no front one the roll alone, anything else neither (held, or nothing)."""
-    front = support & (int(P.SupportFlags.LF) | int(P.SupportFlags.RF))
-    hind = support & (int(P.SupportFlags.RB) | int(P.SupportFlags.LB))
-    four = (support & 0xF) == 0xF
-    return four or (axis == 0 and bool(hind) and not front)
-
-
-def lead(err: float, rate: float, support: int, axis: int) -> tuple[float, bool]:
-    """How long the error goes on at its rate before anything acts on it (s), and whether the board takes it
-    back: where it corrects this axis, the error within its reach and its rate within what the correction
-    follows, its low-pass and the servos (BOARD_S); else the stop's (STOP_S)."""
-    takes = corrects(support, axis) and abs(err) <= REACH_DEG and abs(rate) <= FOLLOW_DPS
-    return (BOARD_S if takes else STOP_S), takes
-
-
-def room_that_way(room: Any, axis: int, ahead: float) -> float:
-    """The room (deg) the way the error `ahead` goes on this axis; none known: unlimited."""
-    if not room:
-        return 90.0
-    return room[(0 if ahead >= 0 else 1) + 2 * axis]
-
-
-def judge(p: Play, over: int = WATCH_OVER, rows: list[dict[str, Any]] | None = None) -> dict[str, Any]:
-    """The play against the model: the worst difference, OFF BALANCE (when, how far, the room it passed),
-    the verdict. ``rows``, when given, gets each reading's comparison (its tick, the model's attitude and
-    the rule's projection), as the mind's WATCH records hold it."""
+def judge(p: Play) -> dict[str, Any]:
+    """The play against the model: the mind's watch asked again on the laptop, its samples in recorded()'s
+    table, with the predictor's verdict."""
     tel = [(t, m) for t, m in p.telemetry if p.end_us is None or t <= p.end_us]
     out: dict[str, Any] = {"trick": p.name, "reason": _reason(p), "t_us": p.t_us, "keys": len(p.keys),
                            "readings": len(tel), "off_balance": False}
@@ -304,146 +260,64 @@ def judge(p: Play, over: int = WATCH_OVER, rows: list[dict[str, Any]] | None = N
     if any(k.flags & int(P.PoseFlags.FALL_OK) for k in p.keys):
         out["source"] = "a get-up from lying: not watched (its gates are its closed loop)"
         return out
-    start = p.start or start_posture(nose0, t0.roll / 16)
     try:
-        pred, verdict = predict_keys(p, start)
-    except Exception as e:  # noqa: BLE001 - no core library here: say so, judge nothing
+        pred, verdict = predict_keys(p, p.start or start_posture(nose0, t0.roll / 16))
+        samples = asked_again(p, pred, tel)
+    except (RuntimeError, ValueError) as e:  # no core library here, or no move the watch can hold: judge nothing
         out["source"] = f"no prediction ({e})"
         return out
     out.update(verdict)
-    if out.get("tips") and (p.name in OWN_PATH or any(k.flags & int(P.PoseFlags.FALL_OK) for k in p.keys)):
+    if out.get("tips") and p.name in OWN_PATH:
         # the mind does not refuse these (tricks/player.h): the verdict is the corners' rock, for the record
         out["tips"] = False
         out["corners_note"] = verdict.get("why")
-    keys = p.keys
-    run = 0
-    onset = None
-    worst: dict[str, Any] | None = None
-    prev: tuple[float, float, float] | None = None  # the last reading's time (s) and errors (nose down, roll)
-    axes: dict[str, dict[str, Any]] = {"nose_up": {"worst": 0.0, "at_s": 0.0, "sq": 0.0},
-                                       "roll": {"worst": 0.0, "at_s": 0.0, "sq": 0.0}}
-    def path(at: float) -> tuple[float, float, int, int]:
-        """The model's TELEMETRY pitch and roll at tick `at` (as commanded: from the key before, or the first
-        reading, to the next along its ease), the key it moves to, and what the board balances through there."""
-        j = next((i for i, k in enumerate(keys) if k.tick > at), None)
-        if j is None:
-            return pred[-1][0], pred[-1][1], len(keys) - 1, pred[-1][3]
-        a = (-nose0 if j == 0 else pred[j - 1][0], t0.roll / 16 if j == 0 else pred[j - 1][1])
-        b = (pred[j][0], pred[j][1])
-        prev_tick = keys[j - 1].tick if j > 0 else (p.base_tick and _unwrap(p.base_tick, keys[0].tick)) or keys[0].tick - 1
-        span = max(1, keys[j].tick - prev_tick)
-        u = min(1.0, max(0.0, (at - prev_tick) / span))
-        if keys[j].flags & int(P.PoseFlags.EASE):
-            u = (1 - math.cos(math.pi * u)) / 2
-        kn = pred[j][2]
-        if kn is not None:  # the move's knot (tricks/model.cpp GuardWatch::path_at): through it
-            ku = kn[0]
-            if u <= ku:
-                b, u = (kn[1], kn[2]), u / ku
-            else:
-                a, u = (kn[1], kn[2]), (u - ku) / (1 - ku)
-        # what the board balances through: what both keys of the segment declare
-        return (a[0] + (b[0] - a[0]) * u, a[1] + (b[1] - a[1]) * u, j,
-                pred[j][3] & (pred[j - 1][3] if j > 0 else pred[j][3]))
-
-    def span(j: int) -> tuple[tuple[float, float], tuple[float, float]]:
-        """The attitudes the model passes through in the move into key j (roll, pitch: low, high): its ends
-        and its knot."""
-        r = [t0.roll / 16 if j == 0 else pred[j - 1][1], pred[j][1]]
-        q = [-nose0 if j == 0 else pred[j - 1][0], pred[j][0]]
-        if pred[j][2] is not None:
-            q.append(pred[j][2][1])
-            r.append(pred[j][2][2])
-        return (min(r), max(r)), (min(q), max(q))
-
-    # the body's answer to that path: the servos' dead time, then their lag (first order), stepped in quarter ticks
-    frame_of = _key_frames(keys)
-    per_frame: dict[int, list[float]] = {}  # frame -> [readings, sum nose up error, sum roll error]
-    fx: float | None = None
-    fy = (0.0, 0.0)
-    for t, m in tel:
-        x = _unwrap(m.tick, keys[0].tick) - DEAD_TICKS
-        if fx is None:
-            fy, fx = path(x)[:2], x
-        while fx < x:
-            dt = min(0.25, x - fx)
-            fx += dt
-            c, k = path(fx)[:2], 1 - math.exp(-dt * P.TICK_MS / P.MODEL_SERVO_TAU_MS)
-            fy = (fy[0] + (c[0] - fy[0]) * k, fy[1] + (c[1] - fy[1]) * k)
-        mp, mr = fy
-        _, _, jj, support = path(x)
-        ranges = span(jj)
-        room = pred[jj][4]
-        dn = (-m.pitch / 16) - (-mp)
-        dr = m.roll / 16 - mr
-        d = max(abs(dn), abs(dr))
-        if onset is None:  # up to where it went off balance: after it, the stop's and the fall's
-            pf = per_frame.setdefault(frame_of[jj], [0, 0.0, 0.0])
-            pf[0] += 1
-            pf[1] += dn
-            pf[2] += dr
-        for ax, v in (("nose_up", dn), ("roll", dr)):
-            a = axes[ax]
-            a["sq"] += v * v
-            if abs(v) > abs(a["worst"]):
-                a["worst"], a["at_s"] = round(v, 1), round((t - p.t_us) / 1e6, 2)
-        row = {"at_s": round((t - p.t_us) / 1e6, 2), "roll": round(m.roll / 16, 1), "model_roll": round(mr, 1),
-               "nose_up": round(-m.pitch / 16, 1), "model_nose_up": round(-mp, 1), "off": round(d, 1)}
-        if worst is None or d > worst["off"]:
-            worst = row
-        # the rule: each axis's error (TELEMETRY's: roll, pitch nose down), carried on at its rate until
-        # anything can act on it, past the attitudes the move passes through by more than the room that way
-        ts = t / 1e6
-        errs = (dr, -dn)
-        meas = (m.roll / 16, m.pitch / 16)
-        past = None
-        for axis in (0, 1):
-            e = errs[axis]
-            rate = (e - prev[1 + axis]) / (ts - prev[0]) if prev is not None and ts > prev[0] else 0.0
-            ld, takes = lead(e, rate, support, axis)
-            q = meas[axis] + rate * ld
-            lo, hi = ranges[axis]
-            ahead = q - hi if q > hi else q - lo if q < lo else 0.0
-            r = room_that_way(room, axis, ahead)
-            if abs(ahead) > r and past is None:
-                past = {"axis": "roll" if axis == 0 else "pitch", "error": round(e, 1), "rate": round(rate, 1),
-                        "ahead": round(ahead, 1), "room": round(r, 1), "lead_s": round(ld, 2),
-                        "board_takes_back": takes, "support": support}
-        prev = (ts, errs[0], errs[1])
-        if rows is not None:
-            rows.append(dict(row, tick=m.tick, frame=frame_of[jj], past=past is not None))
-        if past is not None:
-            run += 1
-            if run >= over and onset is None:
-                onset = dict(row, **past)
-        else:
-            run = 0
-    out["worst"] = worst
-    # each axis on its own (measured - model, deg): the largest (signed, and when) and the rms over the play
-    for a in axes.values():
-        a["rms"] = round(math.sqrt(a.pop("sq") / len(tel)), 2)
-    out["axes"] = axes
-    # each frame (the readings while the model moves into it and holds it, up to where the play went off
-    # balance): the mean measured - model per axis
-    out["frames"] = [{"frame": f, "readings": n, "nose_up": round(a / n, 2), "roll": round(b / n, 2)}
-                     for f, (n, a, b) in sorted(per_frame.items())]
-    if onset is not None:
-        out["off_balance"] = True
-        out["onset"] = onset
+    out.update(_table(p, samples, tel, None))
     return out
 
 
+def asked_again(p: Play, pred: list[Pred], tel: list[tuple[int, Any]]) -> list[events.WatchSample]:
+    """What the mind's watch says of the play's readings on this prediction (predict_keys')."""
+    from kilo import engine
+
+    base = _unwrap(p.base_tick, p.keys[0].tick) if p.base_tick else p.keys[0].tick - 1
+    frames: list[dict[str, Any]] = []
+    at = base
+    for k, f, (pitch, roll, knot, support, room) in zip(p.keys, _key_frames(p.keys), pred):
+        ticks, at = max(1, k.tick - at), k.tick
+        if f < len(frames):  # the hold's key: the frame's pose again
+            frames[f]["hold"] += ticks
+            continue
+        u, kp, kr = knot or (0.0, 0.0, 0.0)
+        frames.append({"dur": ticks, "hold": 0, "eased": int(bool(k.flags & int(P.PoseFlags.EASE))),
+                       "support": support, "pitch": pitch, "roll": roll, "knot_u": u, "knot_pitch": kp,
+                       "knot_roll": kr, "room": room or NO_EDGE})
+    seen = engine.watch(frames, [(_unwrap(m.tick, base) - base, m.tick, m.pitch, m.roll) for _, m in tel])
+    return [events.watch_sample(t, w) for (t, _), w in zip(tel, seen)]
+
+
 def recorded(p: Play) -> dict[str, Any]:
-    """The play as the mind's watch judged it on Kilo: its recorded samples (events.WatchSample: what it
-    expected, the projection, the room) against the TELEMETRY each judged, in judge()'s terms. After a stop
+    """The play as the mind's watch judged it on Kilo: its recorded samples. After a stop
     the watch goes on comparing the readings with the stopped move's path while the way down plays: those
     readings count for OFF BALANCE (the rule judged them) but not in the differences from the model."""
-    tel = {m.tick: (t, m) for t, m in p.telemetry}
     stop = p.event.stop_us if p.event is not None and p.event.stop_us is not None else None
     out: dict[str, Any] = {"trick": p.name, "reason": _reason(p), "t_us": p.t_us, "keys": len(p.keys),
-                           "readings": 0, "off_balance": False, "source": "the mind's watch, as it ran on Kilo"}
+                           "off_balance": False, "source": "the mind's watch, as it ran on Kilo"}
     if p.watch:
         out["mind_watch"] = p.watch
+    out.update(_table(p, p.samples, p.telemetry, stop))
+    return out
+
+
+def _table(p: Play, samples: list[events.WatchSample], telemetry: list[tuple[int, Any]], stop: int | None) -> dict:
+    """The watch's samples against the TELEMETRY each judged: the worst difference from the model, each axis's
+    (measured - model, deg: the largest, signed, and when; the rms over the play), each frame's mean (the readings
+    while the model moves into it and holds it, up to where the play went off balance), and OFF BALANCE: when, how
+    far, the room it passed."""
+    from kilo import engine
+
+    acts = engine.acts_in()
+    tel = {m.tick: (t, m) for t, m in telemetry}
+    out: dict[str, Any] = {}
     axes: dict[str, dict[str, Any]] = {"nose_up": {"worst": 0.0, "at_s": 0.0, "sq": 0.0},
                                        "roll": {"worst": 0.0, "at_s": 0.0, "sq": 0.0}}
     per_frame: dict[int, list[float]] = {}
@@ -451,7 +325,7 @@ def recorded(p: Play) -> dict[str, Any]:
     onset: dict[str, Any] | None = None
     prev: tuple[float, float, float] | None = None
     n = k = 0  # the readings judged, and compared with the move's path (up to a stop)
-    for w in p.samples:
+    for w in samples:
         tm = tel.get(w.tick)
         if tm is None:
             continue
@@ -485,7 +359,7 @@ def recorded(p: Play) -> dict[str, Any]:
             takes = (w.takes_roll, w.takes_pitch)[axis]
             onset = dict(row, axis="roll" if axis == 0 else "pitch", error=round(errs[axis], 1), rate=round(rate, 1),
                          ahead=round(ahead, 1), room=round((w.room_roll, w.room_pitch)[axis], 1),
-                         lead_s=round(BOARD_S if takes else STOP_S, 2), board_takes_back=takes)
+                         lead_s=round(acts.board_s if takes else acts.stop_s, 2), board_takes_back=takes)
         prev = (ts, errs[0], errs[1])
     out["readings"] = n
     if n == 0:

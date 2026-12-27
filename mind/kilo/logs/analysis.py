@@ -104,9 +104,9 @@ def gait_summary(ss: list[TelemetrySample], events: list[Any]) -> dict[str, Any]
     """Time streaming (mode STREAM or the STREAM flag), STREAM_STOPPED (by
     arg: 0 a posture or an epoch bump, 1 settled after an underrun),
     POSE_UNDERRUN, POSE (FEET in protocol 2: the same type) refusals, and
-    the model's error over the streaming samples (kilo.planner.errors:
+    the model's error over the streaming samples (kilo.engine.walk_error:
     offset, lag, spike); None if the log has no stream."""
-    from kilo.planner.errors import estimate
+    from kilo import engine
 
     stops = [e.arg for e in events if e.name in STOPPED_EVENTS]
     underruns = sum(1 for e in events if e.name in UNDERRUN_EVENTS)
@@ -131,7 +131,7 @@ def gait_summary(ss: list[TelemetrySample], events: list[Any]) -> dict[str, Any]
         errs.append((tick, s.pitch_deg, s.roll_deg, s.ref_pitch_deg, s.ref_roll_deg, s.corr_pitch_deg or 0.0,
                      s.corr_roll_deg or 0.0))
     return {"walking_s": round(walking_s, 2), "stops": len(stops), "stopped_underrun": sum(1 for a in stops if a == 1),
-            "underruns": underruns, "refused": refused, "error": estimate(errs)}
+            "underruns": underruns, "refused": refused, "error": engine.walk_error(errs)}
 
 
 def goal_refused_text(arg: Any) -> str:

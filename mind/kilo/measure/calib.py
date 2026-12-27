@@ -1,34 +1,20 @@
-"""The self-calibration's own numbers (script 3): what
-the quick lifts, the head's turns and the tail's swings say about Kilo, fitted
-from the recording with errors, and the change to protocol/model.toml [model]
-they propose (written as a diff, never applied).
+"""What a self-measurement (C5 twice, kernel/mind/measure) says about Kilo: the model's numbers fitted
+from the recording with errors, and the change to protocol/learned.toml they propose (written as a diff).
 
     kilo model fit RUN.krec [RUN2.krec ...] [--walks]   the numbers, their +-, the proposed diff
     kilo model fit --simulate [-n N]                   the same chain on made-up runs with known numbers
 
-What is fitted, and from what:
-
-- **each leg's give** (``give_lf`` .. ``give_lb``: [model.correction]
-  servo_give of the leg's shoulder and knee, times sag_deg_per_kg_cm) and
-- **the sway** (``sway_r_hz``, ``sway_r_damp``, ``sway_p_hz``,
-  ``sway_p_damp``: the body coming to rest on its feet as a damped
-  oscillator, side to side and nose up and down; [model.correction]
-  sway_*) and
-by replaying every pose of the run through the virtual body
-(kilo.measure.score: the judge, RockingPhysics with legs that give and the
-sway) and finding the numbers whose predicted tilt is nearest what the tilt
-sensor read (score.fit: one number at a time, a parabola through the
-costs). ``--walks`` adds the floor recordings' gaits (data/) to the
-replay: the sway is what the walks' rock needs, and they have far more of
-it than one run.
+**The numbers** (``FIT_NAMES``) are found by replaying every pose of the run
+(kilo.measure.score: the board's own code and the dynamics) and taking the
+values whose predicted tilt is nearest what the tilt sensor read
+(score.fit). ``--walks``
+adds the floor recordings' gaits (data/) to the replay.
 
 **The +-** comes from the run itself, cut in blocks of BLOCK_TICKS ticks:
 each block's own best value (a parabola through its cost at the best value
 and one and two steps either side), their spread over the root of their
 number, times PM_SCALE (the simulation check: the blocks of one run are not
-independent either). The servos' dead time and time constant are not
-fitted by default (``--names`` can): in the simulation only their sum came
-back, the two trade against each other as in the walks' fit.
+independent either).
 
 **The head and the tail** (``head_sign``, ``tail_sign``): standing still on
 four feet with the legs still, the head turned +45 and -45 degrees in turn
@@ -40,11 +26,9 @@ side up). So the sign of (roll at +45) - (roll at -45) is the sign of
 called only when the difference is at least SIGN_SIGMAS times its own +-
 (from the three pairs) and SIGN_MIN_DEG.
 
-**Validated in simulation only** (``--simulate``): runs made by the same
-virtual body with planted numbers, the IMU's noise and its 1/16 degree
-steps; the fit has to get them back. That checks the chain and how well
-the script separates the numbers; it cannot check that the virtual body is
-Kilo (the floor recordings do that: kilo model score).
+``--simulate`` checks the chain and how well the script separates the
+numbers, on runs the same model made with planted ones; it cannot check that
+the model is Kilo (the floor recordings do that: kilo model score).
 """
 
 from __future__ import annotations
@@ -52,17 +36,19 @@ from __future__ import annotations
 import difflib
 import json
 import math
-from dataclasses import dataclass, field, replace
+from dataclasses import dataclass, field
 from pathlib import Path
 
 import numpy as np
 
+from kilo import core
+from kilo.logs import flight
 from kilo.measure import score as S
-from kilo.measure import script as SC
-from kilo.measure import statics as ST
 from kilo.planner.model import BodyModel
+from kilo.protocol import kilo_protocol as P
 
-FIT_NAMES = ("give_lf", "give_rf", "give_rb", "give_lb", "sway_r_hz", "sway_r_damp", "sway_p_hz", "sway_p_damp")
+FIT_NAMES = ("imu_pitch", "imu_roll", "com_x", "com_y", "sag", "com_z", "length", "track", "twist", "lag", "tau",
+             "give_lf", "give_rf", "give_rb", "give_lb")
 BLOCK_TICKS = 250           # a block of the run for the +- (5 s)
 PM_SCALE = 4.0              # the blocks' +- times this: what the simulation check needs (it found the blocks'
                             # spread 2 to 8 times too small: the blocks of one run are not independent)
@@ -70,7 +56,7 @@ SIGNIFICANT = 2.0           # a fitted number this many +- from the model's is p
 SIGN_SIGMAS = 3.0           # a head or tail sign is called at this many +- ...
 SIGN_MIN_DEG = 0.02         # ...and at least this much roll between the two sides
 SWING_SKIP = 8              # a head or tail hold is read from this many ticks in (the turn settled)
-IMU_NOISE_DEG = 0.03        # kilo.measure.simulate's
+IMU_NOISE_DEG = 0.03        # a reading's noise, standing still
 
 
 # ---- the head and the tail -------------------------------------------------------------------------------
@@ -122,13 +108,13 @@ def block_costs(segs: list, preds: list, block: int = BLOCK_TICKS) -> dict:
     return out
 
 
-def spread_blocks(ev: S.Evaluator, model: BodyModel, judge: S.Judge, name: str, best: float) -> dict:
+def spread_blocks(ev: S.Evaluator, model: BodyModel, name: str, best: float) -> dict:
     """Each block's own best value of ``name`` (a parabola through its costs at best and one and two of
     the fit's steps either side): their median and the +- (spread over the root of their number)."""
     st = S.PARAMS[name][0]
     lo, hi = S.BOUNDS.get(name, (-math.inf, math.inf))
     values = sorted({min(hi, max(lo, best + d * st)) for d in (-2, -1, 0, 1, 2)})
-    preds = ev.predict_many([S.with_values(model, judge, {name: v}) for v in values])
+    preds = ev.predict_many([S.with_values(model, {name: v}) for v in values])
     costs = [block_costs(ev.segs, p) for p in preds]
     bests = []
     for key in costs[0]:
@@ -162,82 +148,99 @@ class Result:
         return bool(np.isfinite(pm) and pm > 0 and abs(self.values[name] - self.start[name]) >= SIGNIFICANT * pm)
 
 
-def fit(segs: list, model: BodyModel | None = None, judge: S.Judge = S.Judge(), names=FIT_NAMES, rounds: int = 2,
-        procs: int = 0, say=None) -> Result:
-    """The replay fit of ``names`` on ``segs``, each number's +- by blocks, and the scores before and after.
-    The sway starts at 5 Hz side to side and 9 Hz nose up and down if the model has none (a search needs a
-    place to start that has the effect)."""
+def shared(v: dict) -> dict:
+    """The legs' give split one way: what they share is the sag, and each leg's own is about 1 (the readings only
+    have the product)."""
+    legs = [k for k in v if k.startswith("give_")]
+    if "sag" not in v or len(legs) < 4:
+        return v
+    mean = sum(v[k] for k in legs) / 4
+    return dict(v, sag=round(v["sag"] * mean, 3), **{k: round(v[k] / mean, 3) for k in legs})
+
+
+def fit(segs: list, model: BodyModel | None = None, names=FIT_NAMES, rounds: int = 6, procs: int = 0,
+        say=None) -> Result:
+    """The replay fit of ``names`` on ``segs``, each number's +- by blocks, and the scores before and after."""
     model = model or BodyModel()
-    start_model = model
-    if model.sway_roll_hz <= 0 or model.sway_pitch_hz <= 0:
-        start_model = replace(model, sway_roll_hz=5.0, sway_roll_damp=0.3, sway_pitch_hz=9.0, sway_pitch_damp=0.6)
     ev = S.Evaluator(segs, procs)
-    try:
-        out = S.fit(ev, start_model, judge, list(names), rounds=rounds, say=say)
-        m1, j1 = S.with_values(start_model, judge, out.values)
-        pm = {}
-        for k in names:
-            sp = spread_blocks(ev, m1, j1, k, out.values[k])
-            pm[k] = sp["pm"] * PM_SCALE
-            if say:
-                say(f"  {k}: {out.values[k]:.3f} +- {sp['pm']:.3f} ({sp['blocks']} blocks)")
-        p0, p1 = ev.predict_many([(model, judge), (m1, j1)])
-    finally:
-        ev.close()
-    start = S.values_of(model, judge)
-    return Result(list(names), {k: start[k] for k in names}, dict(out.values), pm, out.cost0, out.cost,
+    out = S.fit(ev, model, list(names), rounds=rounds, say=say)
+    values = shared(out.values)
+    m1 = S.with_values(model, values)
+    pm = {}
+    for k in names:
+        sp = spread_blocks(ev, m1, k, values[k])
+        pm[k] = sp["pm"] * PM_SCALE
+        if say:
+            say(f"  {k}: {values[k]:.3f} +- {sp['pm']:.3f} ({sp['blocks']} blocks)")
+    p0, p1 = ev.predict_many([model, m1])
+    start = S.values_of(model)
+    return Result(list(names), {k: start[k] for k in names}, values, pm, out.cost0, out.cost,
                   S.total([S.score(s, p) for s, p in zip(segs, p0)]),
                   S.total([S.score(s, p) for s, p in zip(segs, p1)]), segments=[s.name for s in segs])
 
 
 # ---- what it proposes ------------------------------------------------------------------------------------
 LEG_JOINTS = {"lf": (8, 12), "rf": (9, 13), "rb": (10, 14), "lb": (11, 15)}  # shoulder, knee (legacy ids)
-SWAY_KEYS = {"sway_r_hz": "sway_roll_hz", "sway_r_damp": "sway_roll_damp", "sway_p_hz": "sway_pitch_hz",
-             "sway_p_damp": "sway_pitch_damp"}
+# a number of the fit -> its place in the spec: ([table], key, digits)
+PLACES = {"com_x": ("model.correction", "com_dx_mm", 1), "com_y": ("model.correction", "com_dy_mm", 1),
+          "com_z": ("model.correction", "com_dz_mm", 1), "sag": ("model.correction", "sag_deg_per_kg_cm", 1),
+          "imu_pitch": ("model.correction", "imu_pitch_deg", 1), "imu_roll": ("model.correction", "imu_roll_deg", 1),
+          "lag": ("model", "servo_lag_ms", 0), "tau": ("model", "servo_tau_ms", 0)}
+# ...and those of protocol/model.toml, kept by hand: the board's own parameters too
+BY_HAND = {"length": "LEG_LB_MM", "track": "LEG_W_MM"}
 
 
 def _fmt_list(v) -> str:
     return "[" + ", ".join(f"{x:.1f}" if abs(x - round(x, 1)) < 1e-9 else f"{x:.2f}" for x in v) + "]"
 
 
-def proposal(res: Result, learned: str) -> tuple[str, list[str]]:
+def proposal(res: Result, learned: str, source: str = "a self-measurement (kilo model fit)") -> tuple[str, list[str]]:
     """protocol/learned.toml with the significant numbers in place (and the head's and tail's signs, if
-    called), and one line per number saying what it does with it."""
-    from kilo.cli_model import toml_get, toml_set
+    called), each said to come from ``source``, and one line per number saying what it does with it."""
+    from kilo.cli_model import about_set, toml_get, toml_set
+
+    def put(text: str, table: str, key: str, value: str) -> str:
+        about = ".".join(filter(None, (table.removeprefix("model").lstrip("."), key)))
+        return about_set(toml_set(text, table, key, value), about, source)
+
+    def floats(key: str) -> list[float]:
+        return [float(x) for x in toml_get(learned, "model.correction", key).strip("[]").split(",")]
 
     text = learned
     notes = []
-    give = [float(x) for x in toml_get(text, "model.correction", "servo_give").strip("[]").split(",")]
-    give_changed = False
+    give, legs = floats("servo_give"), floats("leg_dz_mm")
     for k in res.names:
         v, pm, old = res.values[k], res.pm.get(k, math.nan), res.start[k]
-        sig = res.significant(k)
         what = f"{k}: {old:.3g} -> {v:.3g} +- {pm:.2g}"
-        if not sig:
+        if not res.significant(k):
             notes.append(f"{what}: within {SIGNIFICANT:.0f} +- of the model's (or no +-): left as it is")
             continue
-        if k.startswith("give_"):
+        if v in S.BOUNDS.get(k, ()):
+            notes.append(f"{what}: at the edge of what is plausible for Kilo: not measured")
+            continue
+        if k in PLACES:
+            table, key, digits = PLACES[k]
+            text = put(text, table, key, f"{v:.{digits}f}")
+        elif k in BY_HAND:
+            notes.append(f"{what}: set {BY_HAND[k]}'s default in protocol/model.toml to {v:.0f} by hand, and flash the board")
+            continue
+        elif k == "twist":
+            legs = [round(dz + s * (v - old) / 2, 2) + 0.0 for dz, s in zip(legs, (1, -1, 1, -1))]
+            text = put(text, "model.correction", "leg_dz_mm", _fmt_list(legs))
+        elif k.startswith("give_"):
             for j in LEG_JOINTS[k[5:]]:
                 give[j] = round(v, 2)
-            give_changed = True
-        elif k in SWAY_KEYS:
-            text = toml_set(text, "model.correction", SWAY_KEYS[k], f"{v:.2f}" if "damp" in k else f"{v:.1f}")
-        elif k == "lag":
-            text = toml_set(text, "model", "servo_lag_ms", f"{round(v):d}")
-        elif k == "tau":
-            text = toml_set(text, "model", "servo_tau_ms", f"{round(v):d}")
+            text = put(text, "model.correction", "servo_give", _fmt_list(give))
         else:
             notes.append(f"{what}: no place in the model")
             continue
         notes.append(f"{what}: proposed")
-    if give_changed:
-        text = toml_set(text, "model.correction", "servo_give", _fmt_list(give))
     for which, key, table in (("head", "pan_sign", "model.head"), ("tail", "sign", "model.tail")):
         sg = res.signs.get(which)
         if sg is None:
             continue
         if sg["sign"]:
-            text = toml_set(text, table, key, f"{float(sg['sign']):.1f}")
+            text = put(text, table, key, f"{float(sg['sign']):.1f}")
             notes.append(f"[{table}] {key}: {sg['verdict']} ({sg['diff_deg']:+.3f} +- {sg['pm']:.3f} deg): proposed")
         else:
             notes.append(f"[{table}] {key}: {sg['verdict']}")
@@ -276,72 +279,91 @@ def to_json(res: Result, notes: list[str]) -> dict:
 
 
 # ---- recordings ------------------------------------------------------------------------------------------
-def from_recordings(paths: list, walks: bool = False) -> tuple[list, dict]:
-    """The self-calibration runs' segments (and with ``walks`` every gait segment of data/), and the
-    head's and tail's signs from the script-3 runs."""
-    from kilo.measure import record as R
+def steps_of(seg: S.Segment, s: flight.Stream) -> tuple[list, list]:
+    """The experiment and its phase at every tick of a self-measurement's segment, by the "step" MARKs."""
+    names, phases = [""] * seg.n, [""] * seg.n
+    run = next(r for r in s.runs if r.id == seg.run)
+    lo, hi = flight.span_of(s, run)
+    for m in s.marks:
+        if m.word == "step" and lo <= m.t_us <= hi and "tick" in m.fields:
+            i = max(0, (int(m.fields["tick"]) - seg.k0) & 0xFFFF)
+            if i < seg.n:
+                names[i:] = [m.fields["exp"]] * (seg.n - i)
+                phases[i:] = [m.fields["phase"]] * (seg.n - i)
+    return names, phases
 
-    segs = [s for s in S.load_segments(paths) if s.what == "measure"]
+
+def from_recordings(paths: list, walks: bool = False) -> tuple[list, dict]:
+    """The self-measurements' segments (and with ``walks`` every gait segment of data/), and the
+    head's and tail's signs from the runs that turned them."""
+    segs, names, phases, meas = [], [], [], []
+    for boot, st in S.boots(paths).items():
+        for seg in S.segments_of(boot, st):
+            if seg.what != "measure":
+                continue
+            segs.append(seg)
+            n, ph = steps_of(seg, st)
+            names, phases = names + n, phases + ph
+            meas.append(seg.meas)
+    signs = swing_signs(names, phases, np.vstack(meas)) if {"head", "tail"} & set(names) else {}
     if walks:
         segs += [s for s in S.load_segments(None) if s.what not in ("measure", "?")]
-    names, phases, meas = [], [], []
-    for boot, st in S.boots([p for p in paths if not str(p).endswith(".json")]).items():
-        for span in R.measure_runs(st):
-            run = R.run_of(st, span)
-            if run.script.version < 3:
-                continue
-            names += [run.exp_name(int(e)) for e in run.exp]
-            phases += list(run.phase)
-            meas.append(run.meas)
-    signs = swing_signs(names, phases, np.vstack(meas)) if meas else {}
     return segs, signs
 
 
 # ---- the chain in simulation -----------------------------------------------------------------------------
-TRUTH = {"give_lf": 1.6, "give_rf": 0.7, "give_rb": 1.0, "give_lb": 1.3, "sway_r_hz": 4.5, "sway_r_damp": 0.25,
-         "sway_p_hz": 8.0, "sway_p_damp": 0.6}
+TRUTH = {"imu_pitch": 1.5, "imu_roll": -1.0, "com_x": -5.0, "com_y": -2.0, "com_z": 6.0, "sag": 5.0, "length": 126.0,
+         "track": 67.0, "twist": 1.0, "lag": 60.0, "tau": 60.0, "give_lf": 1.3, "give_rf": 0.8, "give_rb": 1.0,
+         "give_lb": 1.2}
 SWING_TRUTH = {"head": 0.08, "tail": -0.04}  # deg of roll at +45 against 0 (+: the mass to his left)
 
 
+def script(model: BodyModel) -> tuple[list, list, list]:
+    """The routine as the mind plays it on ``model`` when no sweep tips (kernel/mind/measure/script.h): the
+    POSE of every tick, its experiment and its phase."""
+    so = core.lib()
+    n = so.kcd_measure_script(model._p, None, 0)
+    ticks = (core.struct("kcd_measure_tick") * n)()
+    so.kcd_measure_script(model._p, ticks, n)
+    keys = [P.Pose(tick=i, flags=0, support=t.support, leg=[4 * v for xz in zip(t.x, t.z) for v in xz],
+                   head=[16 * h for h in t.head] if t.has_head else [-32768] * 3, pitch=round(16 * t.pitch),
+                   roll=round(16 * t.roll)) for i, t in enumerate(ticks)]
+    name = lambda t, phase: so.kcd_measure_step(t.step, phase).decode()  # noqa: E731
+    return keys, [name(t, 0) for t in ticks], [name(t, 1) for t in ticks]
+
+
 def synth_segment(truth: dict, seed: int = 0, noise: float = IMU_NOISE_DEG, model: BodyModel | None = None,
-                  judge: S.Judge = S.Judge(), swing: dict | None = None) -> tuple[S.Segment, list, list]:
-    """Script 3 played on the virtual body with ``truth`` (score PARAMS names) in place of the model's, read
+                  swing: dict | None = None) -> tuple[S.Segment, list, list]:
+    """The routine played on a body with ``truth`` (score PARAMS names) in place of the model's, read
     by an IMU with ``noise`` and 1/16 deg steps; the head's and tail's turns add ``swing`` (deg of roll at
     +45 degrees, sin-scaled). The segment, and each tick's experiment name and phase."""
     model = model or BodyModel()
     rng = np.random.default_rng(seed)
-    ticks = SC.poses()
-    feet, prev = {}, 0xF
-    for t in ticks:
-        p, r, prev = ST.rigid_rest(model, t.x, t.z, prev)
-        feet[t.tick] = S.Feet(t.tick, tuple(float(v) for v in t.x), tuple(float(v) for v in t.z),
-                              int(round(p * 16)), int(round(r * 16)), prev)
-    n = len(ticks)
-    seg = S.Segment(f"synthetic {seed}", 0, seed, "measure", 0, feet, np.zeros((n, 2)), np.zeros((n, 2)))
-    m1, j1 = S.with_values(model, judge, truth)
-    y = S.replay(seg, m1, j1)
-    sw = swing or {}
-    for i, t in enumerate(ticks):
-        if t.head is not None:
-            y[i, 1] += sw.get("head", 0.0) * math.sin(math.radians(t.head[0])) / math.sin(math.radians(45))
-            y[i, 1] += sw.get("tail", 0.0) * math.sin(math.radians(t.head[2])) / math.sin(math.radians(45))
+    keys, names, phases = script(model)
+    n = len(keys)
+    seg = S.Segment(f"synthetic {seed}", 0, seed, "measure", 0, dict(enumerate(keys)), np.zeros((n, 2)),
+                    np.zeros((n, 2)))
+    y = S.replay(seg, S.with_values(model, truth))
+    for i, k in enumerate(keys):
+        for which, joint in (("head", 0), ("tail", 2)):
+            if k.head[0] != -32768:
+                turn = math.sin(math.radians(k.head[joint] / 16)) / math.sin(math.radians(45))
+                y[i, 1] += (swing or {}).get(which, 0.0) * turn
     seg.meas = np.round((y + rng.normal(0.0, noise, y.shape)) * 16.0) / 16.0
-    seg.plan = S._plan_of(seg)
-    names = [SC.EXPERIMENTS[SC.STEPS[t.step].exp].name for t in ticks]
-    phases = [SC.STEPS[t.step].phase for t in ticks]
     return seg, names, phases
 
 
-def simulate(trials: int = 2, seed: int = 1, procs: int = 0, say=None) -> list[dict]:
-    """``trials`` made-up runs, the truth TRUTH moved at random by up to a quarter either way; fitted from the
+def simulate(trials: int = 2, seed: int = 1, procs: int = 0, say=None, names=FIT_NAMES) -> list[dict]:
+    """``trials`` made-up runs, each number's truth up to all of TRUTH's way from the model's; fitted from the
     model's numbers. Per trial: the truth, the fit, its +-."""
-    rng = np.random.default_rng(seed)
+    rng, now = np.random.default_rng(seed), S.values_of(BodyModel())
     out = []
     for k in range(trials):
-        truth = {n: v * (1 + rng.uniform(-0.25, 0.25)) for n, v in TRUTH.items()}
-        seg, names, phases = synth_segment(truth, seed=seed + k, swing=SWING_TRUTH)
-        res = fit([seg], names=FIT_NAMES, procs=procs, say=say)
-        res.signs = swing_signs(names, phases, seg.meas)
+        truth = {n: now[n] + (v - now[n]) * rng.uniform(0.0, 1.0) for n, v in TRUTH.items() if n in names}
+        truth = shared(truth)
+        seg, exps, phases = synth_segment(truth, seed=seed + k, swing=SWING_TRUTH)
+        res = fit([seg], names=names, procs=procs, say=say)
+        res.signs = swing_signs(exps, phases, seg.meas)
         out.append({"truth": truth, "values": res.values, "pm": res.pm, "signs": res.signs})
         if say:
             say(format_check(out[-1:]))
@@ -351,7 +373,7 @@ def simulate(trials: int = 2, seed: int = 1, procs: int = 0, say=None) -> list[d
 def format_check(rows: list[dict]) -> str:
     L = [f"{'number':12s} {'truth':>8s} {'fitted':>8s} {'+-':>7s} {'off/+-':>7s}"]
     for r in rows:
-        for k in FIT_NAMES:
+        for k in r["truth"]:
             t, v, pm = r["truth"][k], r["values"][k], r["pm"][k]
             L.append(f"{k:12s} {t:8.3f} {v:8.3f} {pm:7.3f} {abs(v - t) / pm if pm > 0 else math.inf:7.1f}")
         for which in ("head", "tail"):

@@ -4,7 +4,7 @@
 # engine's float functions (what Circle gives).
 #
 #   make              build/kilo-mind-host, build/walk-demo
-#   make core         the mind's code as a library for the laptop: build/libkilocore.so, -frozen.so
+#   make core         the mind's code as a library for the laptop: build/libkilocore.so, -frozen.so; the board's: libkiloboard.so
 #   make check        unit tests (sanitizers; the frozen model, but test_requirements the live one)
 #   make bench        the engine's cost per tick, the Noise handshake's (no sanitizers)
 #   make freestanding the core built and linked with -ffreestanding -nostdlib
@@ -87,7 +87,7 @@ TESTS += test_camera
 TESTS += test_vision
 # The picture's own motion (vision/self_motion): made pictures moved by known amounts, at both sizes.
 TESTS += test_self_motion
-# Kilo measures himself (measure/): the script against the Python, its poses' safety, C5 twice in the Mind.
+# Kilo measures himself (measure/): the script against the model, its poses' safety, C5 twice in the Mind.
 TESTS += test_measure
 # The state estimate and the intents (intent/): the Python reference's vectors, the tables, B6 and A7 in the Mind.
 TESTS += test_intent
@@ -120,13 +120,13 @@ HOST_OBJS := $(HOST_SRCS:%.cpp=$(B)/obj/host/%.o)
 $(B)/obj/mind/vision/%.o: CXXFLAGS += -O3
 $(B)/obj/%.o: $(KERNEL)/%.cpp
 	@mkdir -p $(dir $@)
-	$(CXX) $(CXXFLAGS) -MMD -c $< -o $@
+	$(CXX) $(CXXFLAGS) -MMD -MP -c $< -o $@
 $(B)/obj/%.o: $(KERNEL)/%.c
 	@mkdir -p $(dir $@)
-	$(CC) $(CFLAGS) -MMD -c $< -o $@
+	$(CC) $(CFLAGS) -MMD -MP -c $< -o $@
 $(B)/obj/host/%.o: %.cpp
 	@mkdir -p $(dir $@)
-	$(CXX) $(CXXFLAGS) -MMD -c $< -o $@
+	$(CXX) $(CXXFLAGS) -MMD -MP -c $< -o $@
 
 $(B)/kilo-mind-host: $(CORE_OBJS) $(HOST_OBJS) $(B)/obj/gen/sounds.gen.o
 	$(CXX) $^ -o $@
@@ -156,52 +156,81 @@ $(B)/walk-demo: $(CORE_OBJS) $(B)/obj/host/walk_demo.o $(B)/obj/host/body_port.o
 # The model again in double precision, for the laptop's fits (core/exact.cpp) and the trick dynamics
 # (mind/sim, core/play.cpp): the same sources, compiled into a namespace of their own.
 EXACT_SRCS := mind/planner/model.cpp mind/engine/rest.cpp mind/tricks/model.cpp mind/tricks/gate.cpp mind/perception/stillness.cpp \
-              mind/util/fmt.cpp mind/sim/dynamics.cpp mind/sim/rigid.cpp
+              mind/util/fmt.cpp mind/sim/dynamics.cpp mind/sim/rigid.cpp mind/measure/script.cpp
 # The reader of recordings, beside their writer: only the laptop reads them.
 READER_SRCS := mind/record/reader.cpp mind/record/plays.cpp mind/record/old_text.cpp mind/record/pictures.cpp
 DBL := -DKILO_PLANNER_DOUBLE -Dkilo=kilo_exact
-LIB_OBJS := $(CORE_CXX:%.cpp=$(B)/pic/%.o) $(CORE_C:%.c=$(B)/pic/%.o) $(B)/pic/host/core/core.o \
+LIB_OBJS := $(CORE_CXX:%.cpp=$(B)/pic/%.o) $(CORE_C:%.c=$(B)/pic/%.o) $(B)/pic/host/core/core.o $(B)/pic/host/core/replay.o \
             $(B)/pic/dbl/host/core/exact.o $(B)/pic/dbl/host/core/play.o $(EXACT_SRCS:%.cpp=$(B)/pic/dbl/%.o) \
             $(READER_SRCS:%.cpp=$(B)/pic/%.o) $(B)/pic/host/core/recording.o $(B)/pic/host/core/run_card.o
 FRZ_OBJS := $(LIB_OBJS:$(B)/pic/%=$(B)/frz/%)
 PIC := -fPIC -fno-semantic-interposition
+# What the laptop read of the headers' structs (mind/kilo/core/header.py), checked by the compiler in both
+# precisions: a struct laid out otherwise there does not build.
+HEADER_PY := $(REPO)/mind/kilo/core/header.py
+LAYOUT := $(B)/gen/layout.cpp
+LAYOUT_OBJS := $(B)/pic/gen/layout.o $(B)/pic/dbl/gen/layout.o
+$(LAYOUT): $(HEADER_PY) core/core.h core/recording.h $(addprefix $(KERNEL)/mind/,record/reader.h planner/model.h engine/gait.h engine/solve.h)
+	$(PYTHON) $(HEADER_PY) core $@
+	@touch $@
+$(LAYOUT_OBJS): $(LAYOUT)
+	@mkdir -p $(dir $@)
+	$(CXX) $(CXXFLAGS) -c $< -o $@
 $(B)/pic/dbl/% $(B)/frz/dbl/%: CXXFLAGS += $(DBL)
 $(B)/pic/dbl/host/%.o: %.cpp
 	@mkdir -p $(dir $@)
-	$(CXX) $(CXXFLAGS) $(PIC) -MMD -c $< -o $@
+	$(CXX) $(CXXFLAGS) $(PIC) -MMD -MP -c $< -o $@
 $(B)/pic/dbl/%.o: $(KERNEL)/%.cpp
 	@mkdir -p $(dir $@)
-	$(CXX) $(CXXFLAGS) $(PIC) -MMD -c $< -o $@
+	$(CXX) $(CXXFLAGS) $(PIC) -MMD -MP -c $< -o $@
 $(B)/frz/dbl/host/%.o: %.cpp $(FROZEN_H)
 	@mkdir -p $(dir $@)
-	$(CXX) $(CXXFLAGS) $(FROZEN) $(PIC) -MMD -c $< -o $@
+	$(CXX) $(CXXFLAGS) $(FROZEN) $(PIC) -MMD -MP -c $< -o $@
 $(B)/frz/dbl/%.o: $(KERNEL)/%.cpp $(FROZEN_H)
 	@mkdir -p $(dir $@)
-	$(CXX) $(CXXFLAGS) $(FROZEN) $(PIC) -MMD -c $< -o $@
+	$(CXX) $(CXXFLAGS) $(FROZEN) $(PIC) -MMD -MP -c $< -o $@
 $(B)/pic/host/%.o: %.cpp
 	@mkdir -p $(dir $@)
-	$(CXX) $(CXXFLAGS) $(PIC) -MMD -c $< -o $@
+	$(CXX) $(CXXFLAGS) $(PIC) -MMD -MP -c $< -o $@
 $(B)/pic/%.o: $(KERNEL)/%.cpp
 	@mkdir -p $(dir $@)
-	$(CXX) $(CXXFLAGS) $(PIC) -MMD -c $< -o $@
+	$(CXX) $(CXXFLAGS) $(PIC) -MMD -MP -c $< -o $@
 $(B)/pic/%.o: $(KERNEL)/%.c
 	@mkdir -p $(dir $@)
-	$(CC) $(CFLAGS) $(PIC) -MMD -c $< -o $@
+	$(CC) $(CFLAGS) $(PIC) -MMD -MP -c $< -o $@
 $(B)/frz/host/%.o: %.cpp $(FROZEN_H)
 	@mkdir -p $(dir $@)
-	$(CXX) $(CXXFLAGS) $(FROZEN) $(PIC) -MMD -c $< -o $@
+	$(CXX) $(CXXFLAGS) $(FROZEN) $(PIC) -MMD -MP -c $< -o $@
 $(B)/frz/%.o: $(KERNEL)/%.cpp $(FROZEN_H)
 	@mkdir -p $(dir $@)
-	$(CXX) $(CXXFLAGS) $(FROZEN) $(PIC) -MMD -c $< -o $@
+	$(CXX) $(CXXFLAGS) $(FROZEN) $(PIC) -MMD -MP -c $< -o $@
 $(B)/frz/%.o: $(KERNEL)/%.c $(FROZEN_H)
 	@mkdir -p $(dir $@)
-	$(CC) $(CFLAGS) $(FROZEN) $(PIC) -MMD -c $< -o $@
-$(B)/libkilocore.so: $(LIB_OBJS)
+	$(CC) $(CFLAGS) $(FROZEN) $(PIC) -MMD -MP -c $< -o $@
+$(B)/libkilocore.so: $(LIB_OBJS) $(LAYOUT_OBJS)
 	$(CXX) -shared -Wl,--no-undefined $^ -o $@
 $(B)/libkilocore-frozen.so: $(FRZ_OBJS)
 	$(CXX) -shared -Wl,--no-undefined $^ -o $@
+# The board's own core on the laptop, a library as well (body/test/virtual_board.h).
+BODY_DIR := $(REPO)/body
+BOARD_OBJS := $(patsubst $(BODY_DIR)/%.cpp,$(B)/board/%.o,$(wildcard $(BODY_DIR)/src/core/*.cpp) \
+                $(addprefix $(BODY_DIR)/test/,virtual_board.cpp fake_eeprom.cpp fake_link_hal.cpp)) \
+              $(patsubst $(BODY_DIR)/%.c,$(B)/board/%.o,$(wildcard $(BODY_DIR)/src/proto/*.c)) $(B)/board/layout.o
+$(B)/board/%.o: $(BODY_DIR)/%.cpp
+	@mkdir -p $(dir $@)
+	$(CXX) -std=c++17 $(WARN) -O2 -fPIC -MMD -MP -c $< -o $@
+$(B)/board/%.o: $(BODY_DIR)/%.c
+	@mkdir -p $(dir $@)
+	$(CC) $(CFLAGS) -fPIC -MMD -MP -c $< -o $@
+$(B)/board/layout.cpp: $(HEADER_PY) $(BODY_DIR)/test/virtual_board.h
+	$(PYTHON) $(HEADER_PY) board $@
+	@touch $@
+$(B)/board/layout.o: $(B)/board/layout.cpp
+	$(CXX) -std=c++17 $(WARN) -fPIC -I$(BODY_DIR)/test -c $< -o $@
+$(B)/libkiloboard.so: $(BOARD_OBJS)
+	$(CXX) -shared -Wl,--no-undefined -Wl,-Bsymbolic $^ -o $@
 .PHONY: core
-core: $(B)/libkilocore.so $(B)/libkilocore-frozen.so
+core: $(B)/libkilocore.so $(B)/libkilocore-frozen.so $(B)/libkiloboard.so
 
 # ---- unit tests (sanitizers, own objects, the frozen model) ----------------------------------
 # (The recorder's tests read what it wrote with the reader, record/reader.h.)
@@ -209,17 +238,17 @@ SAN_OBJS := $(CORE_CXX:%.cpp=$(B)/san/%.o) $(CORE_C:%.c=$(B)/san/%.o) $(READER_S
 
 $(B)/san/%.o: $(KERNEL)/%.cpp $(FROZEN_H)
 	@mkdir -p $(dir $@)
-	$(CXX) $(CXXFLAGS) $(FROZEN) $(SAN) -O1 -MMD -c $< -o $@
+	$(CXX) $(CXXFLAGS) $(FROZEN) $(SAN) -O1 -MMD -MP -c $< -o $@
 $(B)/san/%.o: $(KERNEL)/%.c
 	@mkdir -p $(dir $@)
-	$(CC) $(CFLAGS) $(SAN) -O1 -MMD -c $< -o $@
+	$(CC) $(CFLAGS) $(SAN) -O1 -MMD -MP -c $< -o $@
 $(B)/test_card_hand: tests/test_card_hand.cpp $(KERNEL)/mind/record/card_hand.cpp
-	$(CXX) $(CXXFLAGS) -fsanitize=thread -g -O1 -MMD $^ -o $@ -pthread
+	$(CXX) $(CXXFLAGS) -fsanitize=thread -g -O1 -MMD -MP $^ -o $@ -pthread
 $(B)/%: tests/%.cpp $(SAN_OBJS) $(FROZEN_H)
-	$(CXX) $(CXXFLAGS) $(FROZEN) $(SAN) -O1 -MMD $< $(SAN_OBJS) -o $@
+	$(CXX) $(CXXFLAGS) $(FROZEN) $(SAN) -O1 -MMD -MP $< $(SAN_OBJS) -o $@
 # What Kilo needs of the live model: the one unit test on it (the program's objects).
 $(B)/test_requirements: tests/test_requirements.cpp $(CORE_OBJS)
-	$(CXX) $(CXXFLAGS) -MMD $< $(CORE_OBJS) -o $@
+	$(CXX) $(CXXFLAGS) -MMD -MP $< $(CORE_OBJS) -o $@
 
 # The JSON vectors flattened to lines a C++ test reads without a JSON parser.
 $(B)/vectors.txt: tests/flatten_vectors.py $(wildcard $(PROTOCOL)/vectors/*.json) $(PROTOCOL)/py/kilo_protocol.py
@@ -268,13 +297,13 @@ ALLOWED := memcpy memset memcmp sinf cosf sincosf tanf atanf atan2f
 
 $(B)/free/%.o: $(KERNEL)/%.cpp
 	@mkdir -p $(dir $@)
-	$(CXX) -std=c++17 $(FREE) -fno-exceptions -fno-rtti -fno-threadsafe-statics -I$(KERNEL)/mind -MMD -c $< -o $@
+	$(CXX) -std=c++17 $(FREE) -fno-exceptions -fno-rtti -fno-threadsafe-statics -I$(KERNEL)/mind -MMD -MP -c $< -o $@
 $(B)/free/%.o: $(KERNEL)/%.c
 	@mkdir -p $(dir $@)
-	$(CC) -std=c99 $(FREE) -MMD -c $< -o $@
+	$(CC) -std=c99 $(FREE) -MMD -MP -c $< -o $@
 $(B)/free/stubs.o: tests/freestanding_stubs.c
 	@mkdir -p $(dir $@)
-	$(CC) -std=c99 $(FREE) -MMD -c $< -o $@
+	$(CC) -std=c99 $(FREE) -MMD -MP -c $< -o $@
 
 freestanding: $(FREE_OBJS) $(B)/free/stubs.o
 	ld -r -o $(B)/free/core.o $(FREE_OBJS)

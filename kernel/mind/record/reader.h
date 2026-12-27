@@ -54,7 +54,9 @@ struct Item {
 // A frame of protocol 2 whose type number means something else now, or nothing (kOld).
 bool is_old_frame(uint8_t msg, uint32_t len);
 
-enum class Problem : int32_t { None = 0, Cut, Crc, Size };
+namespace Problem {  // what is wrong with a block
+constexpr int32_t None = 0, Cut = 1, Crc = 2, Size = 3;
+}
 
 struct Block {
   uint32_t seq, boot;
@@ -62,7 +64,7 @@ struct Block {
   uint32_t used, records, skipped, crc32;
   uint32_t offset;  // in blocks()
   uint32_t have;    // bytes of it there (fewer than used: cut)
-  Problem problem;
+  int32_t problem;
   bool read() const { return problem == Problem::None || problem == Problem::Cut; }
 };
 

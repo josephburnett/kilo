@@ -334,9 +334,9 @@ def test_a_trot_s_diagonals_and_their_tip_against_the_model():
     (g,) = rk["groups"]
     assert (g["build"], g["boots"], g["diagonals"], g["swing_ticks"], g["lift_mm"]) == ("test", [9], 9, 8, 8)
     assert g["tip_deg"] == pytest.approx(learn.rock_tip(ds), abs=0.005)
-    from kilo.planner.model import BodyModel
+    from kilo import engine
     c = rk["catch_deg"]
-    assert g["model_deg"] == pytest.approx(c * math.tanh(BodyModel().trot_rock_deg(8, 144.0, 13.0) / c), abs=0.01)
+    assert g["model_deg"] == pytest.approx(c * math.tanh(engine.trot_tip_deg(8, 144.0, 13.0) / c), abs=0.01)
     assert "needs 3" in rk["why"] and "short_best_extra_ms" not in rk
     text = learn.format_report({"rock": rk}, ("rock",))
     assert "the trot's rock" in text and "| test | 9 | forward | 144.0 |" in text

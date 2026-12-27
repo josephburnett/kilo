@@ -39,7 +39,7 @@ For boot N (the number Kilo's card gives each boot):
 | `run-bN-<s>s-<kind>-<id>.krec` | one walk or trick cut from the boot, starting `<s>` seconds after the Pi started |
 | `run-bN-....kilolog` | the same walk's frames, for the walk tools |
 | `card-bN-body-result.txt`, `card-bN-body.json` | the card's own record of the last board flash, and the board firmware it keeps, as the fetch found them; N is the newest boot then |
-| `*.fit.json` | numbers a fit (`kilo measure fit`, `kilo model fit`) took from the recording beside it |
+| `*.fit.json` | numbers a fit (`kilo model fit`) took from the recording beside it |
 | `rec-<date>-<time>.krec`, `run-<date>-<time>-...`, `kilo-<date>-<time>.log` | a time range, a run or a log fetched without a boot number, named by the fetching computer's clock |
 | `observations/bN-<name>.md` | what someone saw, written down (below) |
 | `older/` | copies made by earlier versions of the fetch: a folder of one day's network fetches, one machine's copy of the other's folder, the conflicting copies of an earlier card fetch, and the walk files (`.kwalk`) from before boots were numbered. Their headers say which boot each is from; the index lists them. |

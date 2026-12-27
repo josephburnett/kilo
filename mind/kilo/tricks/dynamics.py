@@ -24,7 +24,7 @@ from kilo.planner.model import BodyModel
 
 from . import model as M
 
-TICK_S = M.TICK_MS / 1000.0
+TICK_S = M.TICK_S
 JOINTS = tuple(M.JOINT_NAMES[j] for j in M.CANONICAL)  # the 11 driven joints, wire order
 LEGS = ("lf", "rf", "rb", "lb")
 BODY = BodyModel()
@@ -50,7 +50,7 @@ class Params:
 
     def with_(self, **kw) -> "Params":
         """Changed for a study: a field of this, or of the model by its name in the spec ([model.correction]'s
-        and the top level's as they are, a part's as ``tail__len_mm``; kilo.engine.changed). ``czp``: every servo
+        and the top level's as they are, a part's as ``tail__len``; kilo.engine.changed). ``czp``: every servo
         zero, the right hind shoulder's among them (which is otherwise the re-seated one)."""
         own = {k: kw.pop(k) for k in ("body", "mu", "mu_at", "offsets") if k in kw}
         p = replace(self, **own)
@@ -71,20 +71,20 @@ def bands(p: Params | None = None) -> list[tuple[str, Params]]:
     out = [("fitted", p)]
     for key, now, vals in (("com_dx_mm", b.com_dx_mm, (-4.0, +4.0)), ("com_dy_mm", b.com_dy_mm, (-3.0, +3.0)),
                            ("com_dz_mm", b.com_dz_mm, (-10.0, +10.0)),
-                           ("sag_deg_per_kg_cm", b.sag_deg_per_kg_cm, (-1.0, +1.5)),
+                           ("sag_deg_per_kgcm", b.sag_deg_per_kgcm, (-1.0, +1.5)),
                            ("tail__droop_deg", b.tail.droop_deg, (-4.0, +4.0)),
-                           ("tail__len_mm", b.tail.len_mm, (-3.0, +3.0))):
+                           ("tail__len", b.tail.len, (-3.0, +3.0))):
         for d in vals:
             out.append((f"{key}{d:+g}", p.with_(**{key: now + d})))
-    sag, dx = b.sag_deg_per_kg_cm, b.com_dx_mm
+    sag, dx = b.sag_deg_per_kgcm, b.com_dx_mm
     out.append(("mu=0.3", p.with_(mu=0.3)))
     out.append(("mu=1.0", p.with_(mu=1.0)))
     out.append(("slow servos 70+100ms", p.with_(servo_lag_ms=70.0, servo_tau_ms=100.0)))
-    out.append(("rear corner 10 mm higher", p.with_(outline__haunch_z_mm=b.outline.haunch_z_mm + 10.0)))
+    out.append(("rear corner 10 mm higher", p.with_(outline__haunch_z=b.outline.haunch_z + 10.0)))
     # the recorded rear-ups fix only a mix of the legs' give and the centre of mass: the ends of that line
-    out.append(("stiffer, further back", p.with_(sag_deg_per_kg_cm=sag - 1.0, com_dx_mm=dx - 3.0)))
-    out.append(("softer, further forward", p.with_(sag_deg_per_kg_cm=sag + 1.0, com_dx_mm=dx + 3.0)))
-    out.append(("softer, further right", p.with_(sag_deg_per_kg_cm=sag + 1.0, com_dy_mm=b.com_dy_mm - 3.0)))
+    out.append(("stiffer, further back", p.with_(sag_deg_per_kgcm=sag - 1.0, com_dx_mm=dx - 3.0)))
+    out.append(("softer, further forward", p.with_(sag_deg_per_kgcm=sag + 1.0, com_dx_mm=dx + 3.0)))
+    out.append(("softer, further right", p.with_(sag_deg_per_kgcm=sag + 1.0, com_dy_mm=b.com_dy_mm - 3.0)))
     return out
 
 
@@ -204,6 +204,12 @@ class Prediction:
         return (self.t >= a) & (self.t <= b)
 
 
+def _grips(p: Params) -> list[float]:
+    """Each point's friction."""
+    at = dict(p.mu_at)
+    return [at.get(name, p.mu) for name in points()]
+
+
 _BOARD = C.CFUNCTYPE(None, C.c_void_p, C.c_int, C.POINTER(C.c_double), C.POINTER(C.c_double), C.POINTER(C.c_int))
 
 
@@ -232,10 +238,7 @@ def simulate(frames, p: Params = NOMINAL, start: Mapping = STAND, settle_s: floa
         ask.from_R = 1
         ask.R[:] = np.asarray(R0, float).ravel().tolist()
     ask.lying = int(lying)
-    at = points().index
-    ask.mu[:] = [p.mu] * len(points())
-    for name, mu in p.mu_at:
-        ask.mu[at(name)] = mu
+    ask.mu[:] = _grips(p)
     for name, d in p.offsets:
         ask.offset_deg[JOINTS.index(name)] += d
     ask.stop_tick, ask.stop_ticks = -1 if stop_tick is None else stop_tick, stop_ticks
@@ -268,6 +271,40 @@ def simulate(frames, p: Params = NOMINAL, start: Mapping = STAND, settle_s: floa
         so.kcd_free(h)
 
 
+def played(joints: np.ndarray, p: Params = NOMINAL, start: Mapping = STAND) -> Prediction:
+    """A play as it was sent: the board's joints (degrees, wire order) at each 20 ms tick, from ``start``."""
+    ask = core.struct("kcd_play_ask")()
+    ask.settle_s, ask.t_end, ask.stop_tick = 0.6, len(joints) * TICK_S, -1
+    ask.start[:] = [float(start[j]) for j in JOINTS]
+    ask.mu[:] = _grips(p)
+    rows = np.hstack([np.asarray(joints, float), np.tile([1.0, 0.0, float(M.Easing.LINEAR)], (len(joints), 1))])
+    so = core.lib()
+    h = so.kcd_play(p.body._p, C.byref(ask), rows.ctypes.data, len(rows), _BOARD())
+    try:
+        return Prediction(h)
+    finally:
+        so.kcd_free(h)
+
+
+class World:
+    """Kilo standing on the floor (kernel/mind/sim/dynamics.h World), a tick of the board at a time: the joints it
+    sends in, what its IMU reads next and where on the floor he is out (core.h kcd_world_says)."""
+
+    def __init__(self, joints: Sequence[float], p: Params = NOMINAL):
+        self._p = p  # (the library reads the model where it is)
+        self._so = core.lib()
+        self._h = self._so.kcd_world(p.body._p, core.doubles(joints), core.doubles(_grips(p)))
+        self.says = core.struct("kcd_world_says")()
+
+    def tick(self, joints: Sequence[float]):
+        """20 ms on."""
+        self._so.kcd_world_tick(self._h, core.doubles(joints), C.byref(self.says))
+        return self.says
+
+    def __del__(self):
+        self._so.kcd_world_free(self._h)
+
+
 def shape(p: Params, joints: Mapping, lying: bool = False) -> tuple[dict, dict, np.ndarray, np.ndarray]:
     """The body as the dynamics have it with the joints standing at these angles (no limit applied): ({point:
     (x, y, z)} of those that can touch the floor, {point: radius}, the centre of mass, the inertia about it),
@@ -279,10 +316,18 @@ def shape(p: Params, joints: Mapping, lying: bool = False) -> tuple[dict, dict, 
     return ({points()[i]: P[i, :3] for i in carry}, {points()[i]: float(P[i, 3]) for i in carry}, c, inertia)
 
 
-def attitude(R: np.ndarray) -> tuple[float, float]:
-    """(nose up, left side down), deg, of a body -> world R (as the IMU reads them, less its offsets)."""
-    return (float(np.degrees(np.arcsin(np.clip(R[2, 0], -1.0, 1.0)))),
-            float(np.degrees(np.arctan2(-R[2, 1], R[2, 2]))))
+def lying_at(pitch: float, roll: float) -> np.ndarray:
+    """Body -> world (its last row the world's up in the body frame) at TELEMETRY's pitch and roll, any way up."""
+    R = np.zeros((3, 3))
+    core.lib().kcd_orientation(pitch, roll, R.ctypes.data)
+    return R
+
+
+def stance_joints(p: Params = NOMINAL) -> dict:
+    """STANCE's joint angles (the feet under the shoulders at the stance height), the head and the tail level."""
+    a = np.zeros(core.JOINTS)
+    core.lib().kcd_stance_joints(p.body._p, a.ctypes.data)
+    return dict(zip(JOINTS, a.tolist()))
 
 
 def turn_rate(nose_up: np.ndarray, roll: np.ndarray, gyro: np.ndarray) -> np.ndarray:

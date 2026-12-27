@@ -2,8 +2,8 @@
 [battery.bounds]).
 
 The board's battery reading (TELEMETRY ``batt_mv``) is filtered with a time constant of 1.55 s, so it lags
-a dip. The true voltage is the reading with the filter undone: the reading plus the time constant times its
-slope (the slope fitted over ``WINDOW_S`` either side). Both are given everywhere.
+a dip. The true voltage is the pack's own at each of the board's samples (kilo.logs.battery ``pack``). Both are
+given everywhere.
 
 The signs, by kind (the kinds of [battery.bounds]; ``board_low`` and ``board_warn`` are shown, not tabled):
 
@@ -39,10 +39,9 @@ from dataclasses import asdict, dataclass, field
 from typing import Any
 
 from kilo.logs import events
-from kilo.logs.battery import BATT_TAU_S
+from kilo.logs.battery import pack, readings
 from kilo.protocol import kilo_protocol as P
 
-WINDOW_S = 0.3     # the slope of the reading: fitted over this either side
 REACH_S = 5.0      # a sign this close to a low is the low's
 KINDS = ("board_limp", "board_restart", "pi_undervoltage", "pi_restart", "servo_gave_way")
 SHOWN = ("board_low", "board_warn")
@@ -98,37 +97,6 @@ class BootLowPack:
 
 
 # ---- the voltage ----------------------------------------------------------------------------------------
-
-def readings(s: Any) -> list[tuple[int, int]]:
-    """(t_us, batt_mv) of every TELEMETRY with a pack reading (not on USB power)."""
-    nb = int(P.TelemetryFlags.NO_BATTERY)
-    return [(t, int(m.batt_mv)) for t, m in s.telemetry() if m.batt_mv and not (int(m.flags) & nb)]
-
-
-def true_series(bat: list[tuple[int, int]]) -> list[tuple[int, int]]:
-    """(t_us, the true voltage) at every reading: the reading plus BATT_TAU_S times its slope, the slope a
-    least-squares fit over WINDOW_S either side."""
-    out: list[tuple[int, int]] = []
-    w = int(WINDOW_S * 1e6)
-    lo = 0
-    n = len(bat)
-    hi = 0
-    for i, (t, v) in enumerate(bat):
-        while bat[lo][0] < t - w:
-            lo += 1
-        while hi < n and bat[hi][0] <= t + w:
-            hi += 1
-        pts = bat[lo:hi]
-        if len(pts) < 3:
-            out.append((t, v))
-            continue
-        mt = sum(p[0] for p in pts) / len(pts)
-        mv = sum(p[1] for p in pts) / len(pts)
-        d = sum((p[0] - mt) ** 2 for p in pts)
-        slope = (sum((p[0] - mt) * (p[1] - mv) for p in pts) / d * 1e6) if d > 0 else 0.0  # mV/s
-        out.append((t, round(v + BATT_TAU_S * slope)))
-    return out
-
 
 def _at(series: list[tuple[int, int]], t_us: int) -> int | None:
     """The value at or just before t_us (the first after it if none before)."""
@@ -200,7 +168,7 @@ def of_stream(s: Any, source: str = "") -> BootLowPack | None:
     if boot is None:
         return None
     bat = readings(s)
-    tru = true_series(bat)
+    tru = pack(s)
     out = BootLowPack(boot, source, None)
     if tru:
         t_low, v_low = min(tru, key=lambda x: (x[1], x[0]))

@@ -8,7 +8,7 @@ means and who makes it:
 |---|---|---|
 | `wire.toml` | what goes over a wire or onto the card: the body link, the laptop channel, the flight recorder's records, their enums and flags | by hand; a change is a change of protocol |
 | `model.toml` | the model of Kilo kept by hand: the live params, postures, joints, balance, the loops' numbers, the battery's marks, his body, the camera's motion | by hand |
-| `learned.toml` | the part of the model his recordings teach: the battery's table and bounds, the servos' response, the corrections, how he travels | `python -m kilo.logs refresh`, `kilo model apply`, `kilo model fit --apply`; by hand from what a command reports |
+| `learned.toml` | the part of the model his recordings teach: the battery's table and bounds, the servos' response, the corrections, how he travels | `python -m kilo.logs refresh`, `kilo model fit --apply`; by hand from what a command reports |
 | `streams.toml` | every stream and stage | by hand, with the code that makes or reads it |
 
 `py/kilo_spec.py` loads them as one, and is the only thing that reads them.
@@ -101,8 +101,8 @@ the mind (`kilo param`, the host channel's `PARAM_GET` and `PARAM_SET`).
 
 `[model]` and the `LEG_*` params are the body model that every move is
 planned on. `[model.about]` gives each number's meaning and where it came
-from. `kilo model apply FILE.fit.json` writes a self-measurement's
-corrections into `learned.toml`.
+from. `kilo model fit RUN.krec --apply` writes what a self-measurement finds into
+`learned.toml`.
 
 `[loops.*]` holds the numbers the mind's motion loops act by, a table per
 loop: gains, limits, waits and counts. They become `KILO_LOOP_<LOOP>_<NAME>`

@@ -32,33 +32,16 @@ _GET = C.CFUNCTYPE(C.c_int32, C.c_uint32, C.POINTER(C.c_uint8), C.POINTER(C.c_ui
 
 
 @functools.cache
-def _so() -> C.CDLL:
-    so = core.lib()
-    p, i, u, q, s = C.c_void_p, C.c_int, C.c_uint32, C.c_int64, C.c_char_p
-    for name, back, args in (
-            ("kr_open", p, [s, C.c_uint64, p, i]), ("kr_open_log", p, [s, C.c_uint64]), ("kr_close", None, [p]),
-            ("kr_say", None, [p, p]), ("kr_meta", p, [p]), ("kr_bytes", p, [p]), ("kr_items", p, [p]),
-            ("kr_blocks", p, [p]), ("kr_size", i, [i, i, i]), ("kr_rows", i, [p, i, i, i, p, C.c_uint64]),
-            ("kr_texts", i, [p, i, i, p, i]), ("kr_stream", i, [p, s, p, p, i]), ("kr_mark", i, [s, i, p, i]),
-            ("kr_runs", i, [p, q, q, p, i]), ("kr_sleeps", i, [p, q, q, p, i]),
-            ("kr_joint_travel", C.c_double, [i, p]), ("kr_is_old_frame", i, [i, i]), ("kr_guard_sagged", i, [s]),
-            ("kr_start_by_log", q, [p, p]), ("kr_plays", i, [p, q, q, p, i]),
-            ("kr_without_pictures", p, [s, u, _PUT, p]), ("kr_with_pictures", p, [s, u, _GET, p]),
-            ("kr_free", None, [p]), ("kr_unpack", None, [s, u, p]), ("kr_card_of", p, [p, q]),
-            ("kr_card_close", None, [p]), ("kr_card_say", None, [p, p]), ("kr_card_list", p, [p, s, p])):
-        f = getattr(so, name)
-        f.restype, f.argtypes = back, args
-    return so
-
-
-@functools.cache
 def _dtype(name: str) -> np.dtype:
-    """The library's struct as numpy lays it, from its own description."""
+    """The library's struct as numpy lays it."""
     s = core.struct(name)
-    fs = core.fields(name)
-    return np.dtype({"names": [n for n, _, _ in fs],
-                     "formats": [f"S{k}" if t == "c" else (t, k) if k > 1 else t for _, t, k in fs],
-                     "offsets": [getattr(s, n).offset for n, _, _ in fs], "itemsize": C.sizeof(s)})
+
+    def at(t: Any) -> Any:
+        if issubclass(t, C.Array):
+            return f"S{t._length_}" if t._type_ is C.c_char else (t._type_, t._length_)
+        return t
+    return np.dtype({"names": [n for n, _ in s._fields_], "formats": [at(t) for _, t in s._fields_],
+                     "offsets": [getattr(s, n).offset for n, _ in s._fields_], "itemsize": C.sizeof(s)})
 
 
 def _view(at: int, n: int, name: str) -> np.ndarray:
@@ -76,7 +59,7 @@ def _dicts(rows: np.ndarray) -> list[dict[str, Any]]:
 class Recording:
     def __init__(self, data: bytes = b"", *, log: str | None = None) -> None:
         """A recording's bytes; log: a saved log's text instead, its lines as LOG records."""
-        so = _so()
+        so = core.lib()
         self._h = None
         if log is not None:
             text = log.encode("utf-8", "replace")
@@ -88,22 +71,22 @@ class Recording:
                 raise ValueError(why.value.decode())
         says = core.struct("kr_says_t")()
         so.kr_say(self._h, C.byref(says))
-        self.says: dict[str, int] = {n: getattr(says, n) for n, _, _ in core.fields("kr_says_t")}
+        self.says: dict[str, int] = {n: getattr(says, n) for n, _ in says._fields_}
         self.meta_json = C.string_at(so.kr_meta(self._h), self.says["meta_bytes"]).decode("utf-8", "replace")
 
     def __del__(self) -> None:
         if getattr(self, "_h", None):
-            _so().kr_close(self._h)
+            core.lib().kr_close(self._h)
 
     def start_by_log(self, log: "Recording") -> int | None:
         """The mind's start on its clock (us) by its saved log; None: the two have no line in common."""
-        t = _so().kr_start_by_log(self._h, log._h)
+        t = core.lib().kr_start_by_log(self._h, log._h)
         return None if t < 0 else t
 
     @functools.cached_property
     def bytes(self) -> bytes:
         """Everything items point into: the file as it was opened, then the records made from its sentences."""
-        return C.string_at(_so().kr_bytes(self._h), self.says["bytes"])
+        return C.string_at(core.lib().kr_bytes(self._h), self.says["bytes"])
 
     @property
     def blocks_data(self) -> bytes:
@@ -112,37 +95,37 @@ class Recording:
 
     @functools.cached_property
     def items(self) -> np.ndarray:
-        return _view(_so().kr_items(self._h), self.says["n_items"], "kr_item")
+        return _view(core.lib().kr_items(self._h), self.says["n_items"], "Item")
 
     @functools.cached_property
     def blocks(self) -> list[dict[str, Any]]:
-        out = _dicts(_view(_so().kr_blocks(self._h), self.says["n_blocks"], "kr_block"))
+        out = _dicts(_view(core.lib().kr_blocks(self._h), self.says["n_blocks"], "Block"))
         for b in out:
             b["problem"] = PROBLEMS[b["problem"]]
         return out
 
     def rows(self, kind: int, msg: int = 0, old: bool = False) -> bytes:
-        n = _so().kr_rows(self._h, kind, msg, old, None, 0)
-        out = C.create_string_buffer(max(1, n * max(0, _so().kr_size(kind, msg, old))))
-        _so().kr_rows(self._h, kind, msg, old, out, len(out))
-        return out.raw[:n * _so().kr_size(kind, msg, old)] if n else b""
+        n = core.lib().kr_rows(self._h, kind, msg, old, None, 0)
+        out = C.create_string_buffer(max(1, n * max(0, core.lib().kr_size(kind, msg, old))))
+        core.lib().kr_rows(self._h, kind, msg, old, out, len(out))
+        return out.raw[:n * core.lib().kr_size(kind, msg, old)] if n else b""
 
     def _spans(self, spans: np.ndarray) -> list[str]:
         return [self.bytes[at:at + n].decode("utf-8", "replace") if n else "" for at, n in spans.tolist()]
 
     def texts(self, kind: int, k: int) -> list[str]:
         """The k-th string of every record of a kind."""
-        n = _so().kr_texts(self._h, kind, k, None, 0)
+        n = core.lib().kr_texts(self._h, kind, k, None, 0)
         out = np.empty(n, _dtype("kr_span"))
-        _so().kr_texts(self._h, kind, k, out.ctypes.data, n)
+        core.lib().kr_texts(self._h, kind, k, out.ctypes.data, n)
         return self._spans(out)
 
     def stream(self, name: str) -> tuple[np.ndarray, np.ndarray]:
-        n = _so().kr_stream(self._h, name.encode(), None, None, 0)
+        n = core.lib().kr_stream(self._h, name.encode(), None, None, 0)
         if n < 0:
             raise KeyError(f"no such stream: {name} (protocol/streams.toml)")
         t, v = np.empty(n, np.int64), np.empty(n, np.float64)
-        _so().kr_stream(self._h, name.encode(), t.ctypes.data, v.ctypes.data, n)
+        core.lib().kr_stream(self._h, name.encode(), t.ctypes.data, v.ctypes.data, n)
         return t, v
 
     def _asked(self, call: Any, name: str, lo: int, hi: int) -> list[dict[str, Any]]:
@@ -152,30 +135,30 @@ class Recording:
         return _dicts(out)
 
     def runs(self, lo: int = FROM, hi: int = TO) -> list[dict[str, Any]]:
-        return self._asked(_so().kr_runs, "kr_run", lo, hi)
+        return self._asked(core.lib().kr_runs, "kr_run", lo, hi)
 
     def sleeps(self, lo: int = FROM, hi: int = TO) -> list[dict[str, Any]]:
-        return self._asked(_so().kr_sleeps, "kr_run", lo, hi)
+        return self._asked(core.lib().kr_sleeps, "kr_run", lo, hi)
 
     def plays(self, lo: int = FROM, hi: int = TO) -> list[dict[str, Any]]:
-        return self._asked(_so().kr_plays, "kr_play", lo, hi)
+        return self._asked(core.lib().kr_plays, "kr_play", lo, hi)
 
 
 def joint_travel(arg: int) -> tuple[int, float]:
     """EVENT JOINT_TRAVEL's arg: the joint (0..15) and the cut in degrees (asked - reached, signed)."""
     j = C.c_int()
-    cut = _so().kr_joint_travel(arg, C.byref(j))
+    cut = core.lib().kr_joint_travel(arg, C.byref(j))
     return j.value, cut
 
 
 def is_old_frame(msg_type: int, size: int) -> bool:
     """Whether a frame of this type and payload size is one of protocol 2's (Frame.old, for a frame kept alone)."""
-    return bool(_so().kr_is_old_frame(msg_type, size))
+    return bool(core.lib().kr_is_old_frame(msg_type, size))
 
 
 def guard_sagged(why: str) -> bool | None:
     """Whether an older rear-up guard's words say he sagged below the model; None: no such words."""
-    said = _so().kr_guard_sagged(why.encode())
+    said = core.lib().kr_guard_sagged(why.encode())
     return None if said < 0 else bool(said)
 
 
@@ -183,14 +166,14 @@ def mark(text: bytes) -> tuple[str, dict[str, str]]:
     """A MARK line as its word and its fields."""
     n = 1 + 2 * text.count(b"=") + 2
     out = np.empty(n, _dtype("kr_span"))
-    n = _so().kr_mark(text, len(text), out.ctypes.data, n)
+    n = core.lib().kr_mark(text, len(text), out.ctypes.data, n)
     w = ["text" if at == 0xFFFFFFFF and k else text[at:at + k].decode("ascii", "replace") for at, k in out[:n].tolist()]
     return w[0], dict(zip(w[1::2], w[2::2]))
 
 
 def card(r: Recording, t0_us: int = 0) -> dict[str, Any]:
     """The run card's numbers: its head, and each list (kernel/host/core/run_card.cpp)."""
-    so = _so()
+    so = core.lib()
     h = so.kr_card_of(r._h, t0_us)
     try:
         head = np.zeros(1, _dtype("kr_card"))
@@ -209,20 +192,20 @@ def card(r: Recording, t0_us: int = 0) -> dict[str, Any]:
 
 def _buffer(call: Any, data: bytes, fn: Any) -> bytes | None:
     n = C.c_uint32()
-    at = call(data, len(data), fn, C.byref(n))
+    at = call(data, len(data), C.cast(fn, C.c_void_p), C.byref(n))
     if not at:
         return None
     try:
         return C.string_at(at, n.value)
     finally:
-        _so().kr_free(at)
+        core.lib().kr_free(at)
 
 
 def without_pictures(blocks: bytes, keep: Any) -> bytes:
     """The blocks with each picture's digest in its bytes' place; keep(boot, bytes) stores them: their SHA-256."""
     def put(boot: int, data: Any, n: int, sha: Any) -> None:
         C.memmove(sha, keep(boot, C.string_at(data, n)), 32)
-    out = _buffer(_so().kr_without_pictures, bytes(blocks), _PUT(put))
+    out = _buffer(core.lib().kr_without_pictures, bytes(blocks), _PUT(put))
     assert out is not None
     return out
 
@@ -235,11 +218,11 @@ def with_pictures(kept: bytes, get: Any) -> bytes | None:
             return 0
         C.memmove(data, got, n)
         return 1
-    return _buffer(_so().kr_with_pictures, bytes(kept), _GET(give))
+    return _buffer(core.lib().kr_with_pictures, bytes(kept), _GET(give))
 
 
 def unpack_raw(data: bytes) -> np.ndarray:
     """A picture's GBRG10P bytes as one 10-bit value a pixel (kernel/mind/camera/camera.h pack's inverse)."""
     px = np.empty(len(data) // 5 * 4, np.uint16)
-    _so().kr_unpack(data, len(data), px.ctypes.data)
+    core.lib().kr_unpack(data, len(data), px.ctypes.data)
     return px

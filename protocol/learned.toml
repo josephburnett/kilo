@@ -1,7 +1,7 @@
 # The one model of Kilo, the part learned from his recordings. Tools write it, in place, keeping these comments:
 #   python -m kilo.logs refresh          [battery] below and, with --write, [model.travel] *_yaw_dps (every fetch
 #                                        ends with it)
-#   kilo model apply, kilo model fit --apply   what a self-measurement found: [model] servo_*, [model.correction],
+#   kilo model fit --apply   what a self-measurement found: [model] servo_*, [model.correction],
 #                                        the tail's and the head's sign
 # and each writes [model.about]'s source of the number with it. The others are typed here from what a command
 # reports (`kilo log wall`, `kilo log learn`, `kilo model score`). A tool writes no other file of the spec.
@@ -67,11 +67,11 @@ scratch = { limit_mv = 5881, plays = 1, design = 1, first_boot = 44, last_boot =
 table = { limit_mv = 5873, plays = 1, design = 1, first_boot = 44, last_boot = 44, last_ms = 161783 }
 
 [battery.bounds]
-board_limp = { survived_mv = 6067, survived_boot = 16, failed_mv = 0, failed_boot = 0, failed_ms = 0, failed_move = "" }
-board_restart = { survived_mv = 6067, survived_boot = 16, failed_mv = 0, failed_boot = 0, failed_ms = 0, failed_move = "" }
-pi_undervoltage = { survived_mv = 6104, survived_boot = 35, failed_mv = 6152, failed_boot = 35, failed_ms = 23999, failed_move = "rear_up frame 4 (rear), 2.89 s in" }
-pi_restart = { survived_mv = 6104, survived_boot = 35, failed_mv = 0, failed_boot = 0, failed_ms = 0, failed_move = "" }
-servo_gave_way = { survived_mv = 6152, survived_boot = 35, failed_mv = 7638, failed_boot = 21, failed_ms = 82189, failed_move = "rear_up frame 6 (rise2), 3.18 s in" }
+board_limp = { survived_mv = 6023, survived_boot = 35, failed_mv = 0, failed_boot = 0, failed_ms = 0, failed_move = "" }
+board_restart = { survived_mv = 6023, survived_boot = 35, failed_mv = 0, failed_boot = 0, failed_ms = 0, failed_move = "" }
+pi_undervoltage = { survived_mv = 6023, survived_boot = 35, failed_mv = 6079, failed_boot = 35, failed_ms = 23999, failed_move = "rear_up frame 4 (rear), 2.89 s in" }
+pi_restart = { survived_mv = 6023, survived_boot = 35, failed_mv = 0, failed_boot = 0, failed_ms = 0, failed_move = "" }
+servo_gave_way = { survived_mv = 6079, survived_boot = 35, failed_mv = 7593, failed_boot = 21, failed_ms = 82189, failed_move = "rear_up frame 6 (rise2), 3.18 s in" }
 
 # ---- the servos' response, and which way the head and the tail turn (the rest of [model] is in model.toml) ----
 #   servo_lag_ms, servo_tau_ms  fitted to the floor recordings: the
@@ -102,7 +102,7 @@ sign = 1.0
 pan_sign = 1.0
 
 # Corrections to the model above for this robot: what a self-measurement
-# finds (`kilo model apply FIT.json` writes them), or what predicts the floor
+# finds (`kilo model fit --apply` writes them), or what predicts the floor
 # recordings best (`kilo model score`: the values
 # below). BodyModel adds them (com() moves by com_d*).
 # imu_*_deg are what TELEMETRY reads, for everything in the mind that predicts
@@ -148,11 +148,6 @@ pan_sign = 1.0
 #                      short of upright; the model, 91 with 1.9, 58 with 1), but
 #                      boot 20's rear-up rules that out (on the tripod 1.9 rolls
 #                      him 16 deg where he rolled 3.5: mind/tests/test_engine_rear.py)
-# How the body comes to rest on its feet (the virtual body's judge, kilo.measure.score):
-#   sway_*_hz, sway_*_damp  standing, the body goes to the plane of its feet as a damped
-#                      oscillator of this natural frequency and damping ratio, nose up
-#                      and down (pitch) and side to side (roll); 0 Hz: at once (not
-#                      measured yet: the self-calibration's quick lifts, kilo model fit)
 # What the rigid model does not have on the narrowest support he stands on:
 #   tripod_lean_deg    on the hind feet and the tail tip alone he stands leaned
 #                      up to this far off the model's level, to either side
@@ -178,10 +173,6 @@ imu_roll_deg = 0.5
 servo_lag_d_ms = [0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0]
 servo_tau_d_ms = [0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0]
 servo_give = [1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0]
-sway_pitch_hz = 0.0
-sway_pitch_damp = 1.0
-sway_roll_hz = 0.0
-sway_roll_damp = 1.0
 tripod_lean_deg = 3.7
 
 # How far the body really goes for the plan's push: the share of the support
@@ -281,10 +272,6 @@ servo_tau_ms = ["...and then closes 63 % of the gap in this time", "ms", "fitted
 "correction.servo_lag_d_ms" = ["each servo (joint id 0..15) starts this much later than servo_lag_ms", "ms", "nothing measured per servo yet"]
 "correction.servo_tau_d_ms" = ["...and closes the gap this much slower than servo_tau_ms", "ms", "nothing measured per servo yet"]
 "correction.servo_give" = ["...and gives under load this many times sag_deg_per_kg_cm", "", "all alike: the floor recordings cannot tell the legs apart (the rear-up of boot 20 rules out a much softer left hind); the self-calibration's quick lifts measure them (kilo model fit)"]
-"correction.sway_pitch_hz" = ["standing, the body comes to its feet's plane nose up and down as an oscillator of this frequency (0: at once)", "Hz", "not measured: the self-calibration's quick lifts (kilo model fit)"]
-"correction.sway_pitch_damp" = ["...with this damping ratio (1: no overshoot)", "", "not measured"]
-"correction.sway_roll_hz" = ["...and side to side at this frequency (0: at once)", "Hz", "not measured: the stairs of 2026-11-22 ring at about 5 Hz, but no sway predicts the floor recordings better"]
-"correction.sway_roll_damp" = ["...with this damping ratio", "", "not measured"]
 "correction.tripod_lean_deg" = ["on the hind feet and the tail tip alone he stands leaned up to this far off the model's level, either side", "deg", "measured: the rear-up's stand settled 1.7 to 3.7 to his right (three plays, mind/tests/fixtures/rear_up_stand_2026_12_10_b28.json); an older tripod 1.1 to 3.0 to his left"]
 "tail.sign" = ["+1: a positive tail angle swings the tip left, -1 right", "", "NOT KNOWN; the owner's report (2026-12-04, in SIT at -60 the tip lies on his left) says -1"]
 "head.pan_sign" = ["+1: a positive head turn looks left, -1 right, 0 not known", "", "inferred from the lying fit to the recorded get-ups (2026-12-01), not seen"]

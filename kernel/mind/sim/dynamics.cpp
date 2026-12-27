@@ -21,7 +21,7 @@ namespace {
 constexpr real kG = 9810;                          // mm/s^2
 constexpr real kGmmPerKgCm = (real)(9810.0 * 1e4);  // g mm^2/s^2 in a torque of 1 kg cm
 constexpr double kTick = KILO_TICK_MS / 1000.0;
-constexpr double kDt = 1e-3;
+constexpr double kDt = World::kDt;
 constexpr int kKinEvery = 2;                // steps per update of the kinematics (between: along its velocity)
 constexpr double kSample = 0.02;
 constexpr double kTelemetry = KILO_TELEMETRY_DEFAULT_DIV * kTick;  // the board's, which the gates read
@@ -51,6 +51,11 @@ V3 operator*(const M3& a, V3 v) {
 V3 tmul(const M3& a, V3 v) {  // a's transpose times v
   return {a.m[0][0] * v.x + a.m[1][0] * v.y + a.m[2][0] * v.z, a.m[0][1] * v.x + a.m[1][1] * v.y + a.m[2][1] * v.z,
           a.m[0][2] * v.x + a.m[1][2] * v.y + a.m[2][2] * v.z};
+}
+M3 of(const real R[3][3]) {
+  M3 a;
+  memcpy(a.m, R, sizeof a.m);
+  return a;
 }
 M3 operator*(const M3& a, const M3& b) {
   M3 c;
@@ -110,6 +115,10 @@ void shape_of(const Params& p, const real q[kJoints], Shape* o, Lump l[kAllLumps
   memcpy(j.a, q, sizeof j.a);
   engine::body_points(m, Servos::Raw, j, o->p, o->r);
   engine::lumps(m, Servos::Raw, j, l);
+  for (int leg = 0; leg < kLegs; leg++) {  // each leg as much longer than it is told as the model says
+    V3 &foot = o->p[engine::kFootLF + leg], d = foot - o->p[engine::kHipLF + leg];
+    foot = foot + d * (m.leg_dz_mm[leg] / sqrt(dot(d, d)));
+  }
   real frame_g = l[engine::kLumpFrame].g;
   Lump& head = l[engine::kLumps];
   head = {0, {0, 0, 0}};
@@ -164,10 +173,6 @@ void shape_of(const Params& p, const real q[kJoints], Shape* o, Lump l[kAllLumps
   }
 }
 
-struct Row {
-  real a[kJoints];
-};
-
 // The commands: what each tick asks of the joints, and the frame it belongs to.
 struct Schedule {
   std::vector<Row> rows;
@@ -217,26 +222,6 @@ Schedule commands(const Ask& ask) {
   return s;
 }
 
-void to_reach(const BodyModel& m, Row* r) {
-  for (int k = 0; k < kJoints; k++) r->a[k] = engine::applied(m, Servos::Reseated, k, r->a[k]);
-}
-
-// What the IMU reads: TELEMETRY's attitude and rates.
-struct Imu {
-  real nose_up, roll;                    // degrees; TELEMETRY's pitch is -nose_up
-  real rate_pitch, rate_roll, rate_yaw;  // deg/s
-};
-Imu imu_of(const BodyModel& m, const M3& R, V3 w) {
-  Imu i;
-  attitude(R, &i.nose_up, &i.roll);
-  i.nose_up -= m.imu_pitch_deg;
-  i.roll += m.imu_roll_deg;
-  const V3 b = tmul(R, w);  // body x forward, y left, z up
-  i.rate_pitch = degrees(b.y);
-  i.rate_roll = -degrees(b.x);
-  i.rate_yaw = degrees(b.z);
-  return i;
-}
 int16_t a16(real deg) {
   const real v = deg * 16;
   return (int16_t)lrint(v < -32767 ? (real)-32767 : v > 32767 ? (real)32767 : v);
@@ -270,7 +255,7 @@ struct Gates {
   }
 
   // A new tick: the gate opens, or holds its frame's pose a tick more (everything after it a tick later).
-  void step(double t, int tick_now, Schedule* s, std::vector<Event>* events) {
+  void step(double t, int tick_now, Schedule* s, std::vector<Row>* rows, std::vector<Event>* events) {
     if (tick_now == tick) return;
     tick = tick_now;
     const tricks::TrickGate& g = ask.gates[next];
@@ -283,8 +268,8 @@ struct Gates {
       wait.reset();
       waited = 0;
     } else if (waiting) {
-      Row held = s->rows[end - 1];
-      s->rows.insert(s->rows.begin() + end, held);
+      Row held = (*rows)[end - 1];
+      rows->insert(rows->begin() + end, held);
       s->frame.insert(s->frame.begin() + end, g.frame);
       for (size_t k = g.frame; k < s->frame_end.size(); k++) s->frame_end[k]++;
       waited++;
@@ -325,67 +310,207 @@ void shape(const Params& p, const real q[kJoints], Shape* out) {
   shape_of(p, q, out, l);
 }
 
+World::World(const Params& p, const real start[kJoints], double t0, const real (*R0)[3]) : p_(p), t0_(t0) {
+  const BodyModel& m = p.m;
+  memcpy(start_.a, start, sizeof start_.a);
+  reach(&start_);
+  for (int k = 0; k < kJoints; k++) {
+    int id = tricks::kCanonical[k];
+    real l = m.servo_lag_ms / 1000 + m.servo_lag_d_ms[id] / 1000;
+    lag_[k] = l > 0 ? l : 0;
+    real base = m.servo_tau_ms / 1000 > (real)1e-4 ? m.servo_tau_ms / 1000 : (real)1e-4;
+    real t = base + m.servo_tau_d_ms[id] / 1000;
+    tau_[k] = t > (real)1e-4 ? t : (real)1e-4;
+    sag_[k] = k >= engine::shoulder(0) ? m.sag_deg_per_kgcm * m.servo_give[id] : 0;
+    q_[k] = start_.a[k];
+    qd_[k] = q_[k] + p.offset_deg[k];
+  }
+  Lump lump[kAllLumps];
+  shape_of(p, qd_, &shape_, lump);
+  memcpy(R, R0 != nullptr ? R0 : kEye.m, sizeof R);
+  real low = (real)1e18;
+  for (int i = 0; i < kSimPoints; i++)
+    if (shape_.on >> i & 1) low = fmin(low, (of(R) * (shape_.p[i] - shape_.c)).z - shape_.r[i]);
+  x_ = {R0 != nullptr ? 0 : shape_.c.x, R0 != nullptr ? 0 : shape_.c.y, -low};
+}
+
+Imu World::imu() const {
+  Imu i;
+  attitude(of(R), &i.nose_up, &i.roll);
+  i.nose_up -= p_.m.imu_pitch_deg;
+  i.roll += p_.m.imu_roll_deg;
+  const V3 b = tmul(of(R), w);  // body x forward, y left, z up
+  i.rate_pitch = degrees(b.y);
+  i.rate_roll = -degrees(b.x);
+  i.rate_yaw = degrees(b.z);
+  return i;
+}
+
+void World::reach(Row* r) const {
+  for (int k = 0; k < kJoints; k++) r->a[k] = engine::applied(p_.m, Servos::Reseated, k, r->a[k]);
+}
+
+void World::reach(Row* r, const Row& last) const {
+  const real most_step = p_.m.slew_deg_per_tick;
+  reach(r);
+  for (int k = 0; k < kJoints; k++) {
+    real d = r->a[k] - last.a[k];
+    r->a[k] = last.a[k] + (d < -most_step ? -most_step : d > most_step ? most_step : d);
+  }
+}
+
+void World::step() {
+  const double t = now();
+  servos(t);
+  if (step_ % kKinEvery == 0) kinematics();
+  contacts();
+  move();
+  if (step_ % kKinEvery == 0) give(t);
+  step_++;
+}
+
+// Each servo: the command its dead time ago, through its first-order response.
+void World::servos(double t) {
+  for (int k = 0; k < kJoints; k++) {
+    int tk = (int)floor((t - (double)lag_[k]) / kTick);
+    real u = tk < 0 || sent.empty() ? start_.a[k] : sent[tk < (int)sent.size() ? tk : (int)sent.size() - 1].a[k];
+    q_[k] += (u - q_[k]) * ((real)kDt / tau_[k]);
+  }
+}
+
+void World::kinematics() {
+  constexpr real per = (real)(1 / (kDt * kKinEvery));
+  real qc[kJoints];
+  Shape cmd;
+  Lump lump[kAllLumps];
+  for (int k = 0; k < kJoints; k++) {
+    qc[k] = q_[k] + p_.offset_deg[k];
+    qd_[k] = q_[k] + defl_[k] + p_.offset_deg[k];
+  }
+  shape_of(p_, qd_, &shape_, lump);
+  shape_of(p_, qc, &cmd, lump);
+  if (have_prev_) {
+    for (int i = 0; i < kSimPoints; i++) pdot_[i] = (cmd.p[i] - p_prev_[i]) * per;
+    cdot_ = (cmd.c - c_prev_) * per;
+  }
+  if (p_.lying) {  // what the frame turns by to keep the whole robot's when a leg, the head or the tail swings
+    if (have_lumps_) {
+      V3 h = {0, 0, 0};
+      for (int i = 0; i < kAllLumps; i++)
+        h = h + cross(lump[i].at - cmd.c, (lump[i].at - lump_prev_[i]) * per - cdot_) * lump[i].g;
+      if (have_h_) inner_ = (h - h_prev_) * -per;
+      h_prev_ = h;
+      have_h_ = true;
+    }
+    lump_prev_.resize(kAllLumps);
+    for (int i = 0; i < kAllLumps; i++) lump_prev_[i] = lump[i].at;
+    have_lumps_ = true;
+  }
+  memcpy(p_prev_, cmd.p, sizeof p_prev_);
+  c_prev_ = cmd.c;
+  have_prev_ = true;
+}
+
+// The floor's push on each point, as the kinematics have it (moved along since they were worked out).
+void World::contacts() {
+  const real k_n = p_.m.contact.stiffness_g_s2, c_n = p_.m.contact.damping_g_s;
+  const real along = (int)(step_ % kKinEvery) * (real)kDt;
+  const V3 c = shape_.c + cdot_ * along;
+  const M3 Rm = of(R);
+  total_ = torque_ = {0, 0, 0};
+  for (int i = 0; i < kSimPoints; i++) {
+    F[i] = {0, 0, 0};
+    asked[i] = z[i] = 0;
+    if (!(shape_.on >> i & 1) && i >= engine::kPoints) continue;
+    V3 rel = Rm * (shape_.p[i] + pdot_[i] * along - c);
+    V3 at = x_ + rel;
+    z[i] = at.z - shape_.r[i];
+    if (!(shape_.on >> i & 1)) continue;
+    V3 vel = v_ + cross(w, rel) + Rm * (pdot_[i] - cdot_);
+    real N = z[i] >= 0 ? 0 : -k_n * z[i] - c_n * vel.z;
+    if (N <= 0) {
+      held_[i] = false;
+      continue;
+    }
+    if (!held_[i]) {
+      held_[i] = true;
+      ax_[i] = at.x;
+      ay_[i] = at.y;
+    }
+    real fx = -k_n * (at.x - ax_[i]) - c_n * vel.x, fy = -k_n * (at.y - ay_[i]) - c_n * vel.y;
+    real f = hypot(fx, fy), grips = p_.mu[i] * N;
+    asked[i] = f / N;
+    if (f > grips) {
+      fx *= grips / f;
+      fy *= grips / f;
+      real nx = at.x + fx / k_n, ny = at.y + fy / k_n;
+      slid[i] += hypot(nx - ax_[i], ny - ay_[i]);
+      ax_[i] = nx;
+      ay_[i] = ny;
+    }
+    F[i] = {fx, fy, N};
+    total_ = total_ + F[i];
+    torque_ = torque_ + cross(rel, F[i]);
+  }
+}
+
+void World::move() {
+  const M3 Rm = of(R), Iw = Rm * of(shape_.I) * transposed(Rm);
+  V3 rhs = torque_ - cross(w, Iw * w) + Rm * inner_;
+  double A[3][3], b[3] = {rhs.x, rhs.y, rhs.z}, al[3] = {0, 0, 0};
+  for (int i = 0; i < 3; i++)
+    for (int j = 0; j < 3; j++) A[i][j] = Iw.m[i][j];
+  planner::solve3(A, b, al);
+  v_ = v_ + (total_ * (1 / p_.m.total_g()) + V3{0, 0, -kG}) * (real)kDt;
+  w = w + V3{(real)al[0], (real)al[1], (real)al[2]} * (real)kDt;
+  x_ = x_ + v_ * (real)kDt;
+  M3 next = turned(w, (real)kDt) * Rm;
+  if (step_ % 200 == 0) next = squared_up(next);
+  memcpy(R, next.m, sizeof R);
+}
+
+// The load on each leg servo from its leg's contacts (the virtual work), and what the joint gives under it.
+void World::give(double t) {
+  constexpr real dt2 = (real)(kDt * kKinEvery);
+  const M3 Rm = of(R);
+  real now_load[kJoints] = {};
+  for (int leg = 0; leg < kLegs; leg++) {
+    const V3 &ff = F[engine::kFootLF + leg], &fk = F[engine::kKneeLF + leg];
+    if (ff.z == 0 && fk.z == 0) continue;
+    V3 foot_sh, foot_kn, knee_sh;
+    foot_moves(p_.m, qd_, leg, &foot_sh, &foot_kn, &knee_sh);
+    V3 bf = tmul(Rm, ff), bk = tmul(Rm, fk);
+    now_load[engine::shoulder(leg)] = degrees(dot(bf, foot_sh) + dot(bk, knee_sh)) / kGmmPerKgCm;
+    now_load[engine::knee(leg)] = degrees(dot(bf, foot_kn)) / kGmmPerKgCm;
+  }
+  for (int k = 0; k < kJoints; k++) {
+    if (t >= 0) {
+      load[k] += (now_load[k] - load[k]) * (dt2 / kLoadOver);
+      if (fabs(load[k]) > most[k]) {
+        most[k] = fabs(load[k]);
+        most_t[k] = t;
+      }
+    }
+    real by = now_load[k] * sag_[k];
+    by = by < -kMostGive ? -kMostGive : by > kMostGive ? kMostGive : by;
+    defl_[k] += (by - defl_[k]) * (dt2 / tau_[k]);
+  }
+}
+
 Played play(const Params& p, const Ask& ask) {
   const BodyModel& m = p.m;
   Played out;
   Schedule sch = commands(ask);
-  std::vector<Row>& sent = sch.rows;
-  Row start;
-  memcpy(start.a, ask.start, sizeof start.a);
-  to_reach(m, &start);
-  {  // the end of each servo's travel and the board's safety slew
-    Row prev = start;
-    for (Row& r : sent) {
-      to_reach(m, &r);
-      for (int k = 0; k < kJoints; k++) {
-        real d = r.a[k] - prev.a[k];
-        r.a[k] = prev.a[k] + (d < -m.slew_deg_per_tick ? -m.slew_deg_per_tick : d > m.slew_deg_per_tick ? m.slew_deg_per_tick : d);
-      }
-      prev = r;
-    }
-  }
-  real lag[kJoints], tau[kJoints], sag[kJoints];
-  for (int k = 0; k < kJoints; k++) {
-    int id = tricks::kCanonical[k];
-    real l = m.servo_lag_ms / 1000 + m.servo_lag_d_ms[id] / 1000;
-    lag[k] = l > 0 ? l : 0;
-    real base = m.servo_tau_ms / 1000 > (real)1e-4 ? m.servo_tau_ms / 1000 : (real)1e-4;
-    real t = base + m.servo_tau_d_ms[id] / 1000;
-    tau[k] = t > (real)1e-4 ? t : (real)1e-4;
-    sag[k] = k >= engine::shoulder(0) ? m.sag_deg_per_kgcm * m.servo_give[id] : 0;
-  }
-  const real k_n = m.contact.stiffness_g_s2, c_n = m.contact.damping_g_s;
-  const real grams = m.total_g();
-
-  real q[kJoints], qd[kJoints], defl[kJoints] = {}, load_avg[kJoints] = {};
-  for (int k = 0; k < kJoints; k++) {
-    q[k] = start.a[k];
-    qd[k] = q[k] + p.offset_deg[k];
-  }
-  // in the attitude he starts in, his lowest point just touching
-  Shape now, asked_shape;
-  Lump lump[kAllLumps];
-  shape_of(p, qd, &now, lump);
-  M3 R = kEye;
-  if (ask.R0 != nullptr) memcpy(R.m, ask.R0, sizeof R.m);
-  V3 x;
-  {
-    real low = (real)1e18;
-    for (int i = 0; i < kSimPoints; i++)
-      if (now.on >> i & 1) low = fmin(low, (R * (now.p[i] - now.c)).z - now.r[i]);
-    x = {ask.R0 != nullptr ? 0 : now.c.x, ask.R0 != nullptr ? 0 : now.c.y, -low};
-  }
-  V3 v = {0, 0, 0}, w = {0, 0, 0};
-  bool held[kSimPoints] = {};
-  real ax[kSimPoints] = {}, ay[kSimPoints] = {};  // each contact's anchor on the floor
-  // the points' and the centre of mass's velocity in the body frame, from the commanded joints
-  bool have_prev = false, have_h = false;
-  V3 p_prev[kSimPoints], c_prev = {0, 0, 0}, pdot[kSimPoints] = {}, cdot = {0, 0, 0};
-  V3 lump_prev[kAllLumps], h_prev = {0, 0, 0}, inner = {0, 0, 0};
-  bool have_lumps = false;
-  V3 P[kSimPoints], c = now.c;
-
   const double t0 = -(double)ask.settle_s;
+  World body(p, ask.start, t0, ask.R0);
+  Row prev = body.start();
+  for (Row& r : sch.rows) {
+    body.reach(&r, prev);
+    prev = r;
+  }
+  body.sent.swap(sch.rows);
+  std::vector<Row>& sent = body.sent;
+
   const double t_end = ask.t_end < 0 ? (double)sent.size() * kTick : (double)ask.t_end;
   const long steps = lrint((t_end - t0) / kDt);
   double next_sample = t0, over_since = -1;
@@ -394,11 +519,11 @@ Played play(const Params& p, const Ask& ask) {
   int board_tick = -1, board_tripod = 0;
   real board_prev[2] = {};
   for (long step = 0; step < steps; step++) {
-    const double t = t0 + step * kDt;
+    const double t = body.now();
     if (ask.board != nullptr && t >= -1e-9) {
       int tk = (int)floor(t / kTick + 1e-9);
       if (tk != board_tick) {  // the IMU's reading now, the joints the board sends from it
-        const Imu reads = imu_of(m, R, w);
+        const Imu reads = body.imu();
         real imu[4] = {-reads.nose_up, reads.roll, 0, 0};
         if (board_tick >= 0) {
           imu[2] = (imu[0] - board_prev[0]) / (real)kTick;
@@ -409,7 +534,7 @@ Played play(const Params& p, const Ask& ask) {
         board_prev[1] = imu[1];
         Row r = {};
         ask.board(ask.board_ctx, tk, imu, r.a, &board_tripod);
-        to_reach(m, &r);
+        body.reach(&r);
         while (tk >= (int)sent.size()) {
           Row last = sent.back();
           sent.push_back(last);
@@ -420,161 +545,42 @@ Played play(const Params& p, const Ask& ask) {
     }
     if (gates.next < ask.gates.size() && t >= 0) {
       int tk = (int)floor(t / kTick);
-      gates.telemetry(t, tk, sch, imu_of(m, R, w));
-      gates.step(t, tk, &sch, &out.events);
+      gates.telemetry(t, tk, sch, body.imu());
+      gates.step(t, tk, &sch, &sent, &out.events);
     }
-    // each servo: the command its dead time ago, through its first-order response
-    for (int k = 0; k < kJoints; k++) {
-      int tk = (int)floor((t - (double)lag[k]) / kTick);
-      real u = tk < 0 ? start.a[k] : sent[tk < (int)sent.size() ? tk : (int)sent.size() - 1].a[k];
-      q[k] += (u - q[k]) * ((real)kDt / tau[k]);
-    }
-    const int phase = (int)(step % kKinEvery);
-    if (phase == 0) {
-      real qc[kJoints];
-      for (int k = 0; k < kJoints; k++) {
-        qc[k] = q[k] + p.offset_deg[k];
-        qd[k] = q[k] + defl[k] + p.offset_deg[k];
-      }
-      shape_of(p, qd, &now, lump);
-      shape_of(p, qc, &asked_shape, lump);
-      constexpr real per = (real)(1 / (kDt * kKinEvery));
-      if (have_prev) {
-        for (int i = 0; i < kSimPoints; i++) pdot[i] = (asked_shape.p[i] - p_prev[i]) * per;
-        cdot = (asked_shape.c - c_prev) * per;
-      }
-      if (p.lying) {  // what the frame turns by to keep the whole robot's when a leg, the head or the tail swings
-        if (have_lumps) {
-          V3 h = {0, 0, 0};
-          for (int i = 0; i < kAllLumps; i++)
-            h = h + cross(lump[i].at - asked_shape.c, (lump[i].at - lump_prev[i]) * per - cdot) * lump[i].g;
-          if (have_h) inner = (h - h_prev) * -per;
-          h_prev = h;
-          have_h = true;
-        }
-        for (int i = 0; i < kAllLumps; i++) lump_prev[i] = lump[i].at;
-        have_lumps = true;
-      }
-      memcpy(p_prev, asked_shape.p, sizeof p_prev);
-      c_prev = asked_shape.c;
-      have_prev = true;
-    }
-    const real along = phase * (real)kDt;
-    for (int i = 0; i < kSimPoints; i++) P[i] = now.p[i] + pdot[i] * along;
-    c = now.c + cdot * along;
-
-    // the floor's push on each point
-    V3 F[kSimPoints], total = {0, 0, 0}, torque = {0, 0, 0};
-    real z[kSimPoints], asked[kSimPoints];
-    for (int i = 0; i < kSimPoints; i++) {
-      F[i] = {0, 0, 0};
-      asked[i] = z[i] = 0;
-      if (!(now.on >> i & 1) && i >= engine::kPoints) continue;
-      V3 rel = R * (P[i] - c);
-      V3 at = x + rel;
-      z[i] = at.z - now.r[i];
-      if (!(now.on >> i & 1)) continue;
-      if (z[i] >= 0) {
-        held[i] = false;
-        continue;
-      }
-      V3 vel = v + cross(w, rel) + R * (pdot[i] - cdot);
-      real N = -k_n * z[i] - c_n * vel.z;
-      if (N <= 0) {
-        held[i] = false;
-        continue;
-      }
-      if (!held[i]) {
-        held[i] = true;
-        ax[i] = at.x;
-        ay[i] = at.y;
-      }
-      real fx = -k_n * (at.x - ax[i]) - c_n * vel.x, fy = -k_n * (at.y - ay[i]) - c_n * vel.y;
-      real f = hypot(fx, fy), most = p.mu[i] * N;
-      asked[i] = f / N;
-      if (f > most) {
-        fx *= most / f;
-        fy *= most / f;
-        real nx = at.x + fx / k_n, ny = at.y + fy / k_n;
-        out.slid[i] += hypot(nx - ax[i], ny - ay[i]);
-        ax[i] = nx;
-        ay[i] = ny;
-      }
-      F[i] = {fx, fy, N};
-      total = total + F[i];
-      torque = torque + cross(rel, F[i]);
-    }
-
-    M3 I;
-    memcpy(I.m, now.I, sizeof I.m);
-    M3 Iw = R * I * transposed(R);
-    V3 rhs = torque - cross(w, Iw * w) + R * inner;
-    double A[3][3], b[3] = {rhs.x, rhs.y, rhs.z}, al[3] = {0, 0, 0};
-    for (int i = 0; i < 3; i++)
-      for (int j = 0; j < 3; j++) A[i][j] = Iw.m[i][j];
-    planner::solve3(A, b, al);
-    v = v + (total * (1 / grams) + V3{0, 0, -kG}) * (real)kDt;
-    w = w + V3{(real)al[0], (real)al[1], (real)al[2]} * (real)kDt;
-    x = x + v * (real)kDt;
-    R = turned(w, (real)kDt) * R;
-    if (step % 200 == 0) R = squared_up(R);
-
-    // the load on each leg servo from its leg's contacts (the virtual work), and what the joint gives under it
-    if (phase == 0) {
-      real load[kJoints] = {};
-      for (int leg = 0; leg < kLegs; leg++) {
-        const V3 &ff = F[engine::kFootLF + leg], &fk = F[engine::kKneeLF + leg];
-        if (ff.z == 0 && fk.z == 0) continue;
-        V3 foot_sh, foot_kn, knee_sh;
-        foot_moves(m, qd, leg, &foot_sh, &foot_kn, &knee_sh);
-        V3 bf = tmul(R, ff), bk = tmul(R, fk);
-        load[engine::shoulder(leg)] = degrees(dot(bf, foot_sh) + dot(bk, knee_sh)) / kGmmPerKgCm;
-        load[engine::knee(leg)] = degrees(dot(bf, foot_kn)) / kGmmPerKgCm;
-      }
-      constexpr real dt2 = (real)(kDt * kKinEvery);
-      for (int k = 0; k < kJoints; k++) {
-        if (t >= 0) {
-          load_avg[k] += (load[k] - load_avg[k]) * (dt2 / kLoadOver);
-          if (fabs(load_avg[k]) > out.torque[k]) {
-            out.torque[k] = fabs(load_avg[k]);
-            out.torque_t[k] = t;
-          }
-        }
-        real give = load[k] * sag[k];
-        give = give < -kMostGive ? -kMostGive : give > kMostGive ? kMostGive : give;
-        defl[k] += (give - defl[k]) * (dt2 / tau[k]);
-      }
-    }
+    body.step();
     if (t < next_sample - 1e-9) continue;
     next_sample += kSample;
     if (t < 0) continue;
 
+    const M3 R = of(body.R);
     real pitch, roll;
     attitude(R, &pitch, &roll);
     int tk = (int)floor(t / kTick);
     int f = tk < (int)sch.frame.size() ? sch.frame[tk] : -2;
     uint64_t on = 0;
     for (int i = 0; i < kSimPoints; i++)
-      if (F[i].z > kCarriesG * kG) on |= (uint64_t)1 << i;
+      if (body.F[i].z > kCarriesG * kG) on |= (uint64_t)1 << i;
     out.t.push_back(t);
-    const Imu imu = imu_of(m, R, w);
+    const Imu imu = body.imu();
     out.nose_up.push_back(imu.nose_up);
     out.roll.push_back(imu.roll);
     out.frame.push_back(f);
     out.contacts.push_back(on);
     out.up.insert(out.up.end(), {R.m[2][0], R.m[2][1], R.m[2][2]});
     out.gyro.insert(out.gyro.end(), {imu.rate_pitch, imu.rate_roll, imu.rate_yaw});
-    for (int k = 0; k < kJoints; k++) out.servo.push_back(fabs(load_avg[k]));
+    for (int k = 0; k < kJoints; k++) out.servo.push_back(fabs(body.load[k]));
     for (int i = 0; i < kSimPoints; i++) {
-      out.load.push_back(F[i].z / kG);
-      out.grip.push_back(asked[i]);
-      out.clear.push_back(z[i]);
+      out.load.push_back(body.F[i].z / kG);
+      out.grip.push_back(body.asked[i]);
+      out.clear.push_back(body.z[i]);
     }
     if (on != was_on) out.events.push_back({t, kContact, 0, 0, 0, was_on & ~on, on & ~was_on});
     was_on = on;
     bool tripod = board_tripod != 0;
     if (ask.board == nullptr)
-      tripod = f >= 0 && (ask.tripod >> f & 1) && (tk >= sch.hold_from[f] || (f > 0 && (ask.tripod >> (f - 1) & 1)));
+      tripod = f >= 0 && f < 64 && (ask.tripod >> f & 1) &&
+               (tk >= sch.hold_from[f] || (f > 0 && (ask.tripod >> (f - 1) & 1)));
     if (fabs(pitch) > (tripod ? m.fall.tripod_pitch_deg : m.fall.deg) || fabs(roll) > m.fall.deg) {
       if (over_since < 0) over_since = t;
       if (out.fell_t < 0 && t - over_since >= m.fall.after_s) {
@@ -587,13 +593,16 @@ Played play(const Params& p, const Ask& ask) {
     if (out.over_t < 0) {
       uint64_t bad = on & ~(uint64_t)engine::kNotOver;
       for (int leg = 0; leg < 2; leg++)
-        if (z[engine::kHipLF + leg] < 0) bad |= (uint64_t)1 << (engine::kHipLF + leg);
+        if (body.z[engine::kHipLF + leg] < 0) bad |= (uint64_t)1 << (engine::kHipLF + leg);
       if (bad != 0 || out.fell_t >= 0) {
         out.over_t = t;
         out.over_what = bad != 0 ? __builtin_ctzll(bad) : -1;
       }
     }
   }
+  memcpy(out.slid, body.slid, sizeof out.slid);
+  memcpy(out.torque, body.most, sizeof out.torque);
+  memcpy(out.torque_t, body.most_t, sizeof out.torque_t);
   return out;
 }
 

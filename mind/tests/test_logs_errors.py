@@ -15,11 +15,13 @@ from pathlib import Path
 
 import pytest
 
-from kilo.logs import boot, errors, flight, walkrec, watch
+from kilo.logs import boot, errors, flight, watch
 from kilo.logs import __main__ as logs_main
 from kilo.protocol import kilo_protocol as P
 from kilo.protocol import kilo_spec
 from built import Tape
+from kilo.vbody.core import CoreBody
+from onmodel import expected
 
 REPO = Path(__file__).resolve().parents[2]
 DATA = REPO / "data"
@@ -59,17 +61,6 @@ def _tel(tick: int, nose_up: float, roll: float) -> P.Telemetry:
                        tick_load=0, rx_err=0, epoch=7)
 
 
-def _model_at(at: float) -> float:
-    """The model's nose up at tick `at` after the start, as the watch reads the keys: straight from one to the
-    next (no EASE), from the start's attitude (0)."""
-    prev_t, prev_v = 0, 0.0
-    for t, v, _ in KEYS:
-        if at < t:
-            return prev_v + (v - prev_v) * max(0.0, at - prev_t) / (t - prev_t)
-        prev_t, prev_v = t, v
-    return prev_v
-
-
 def _offset_stream(tick0: int = 1000) -> flight.Stream:
     """One play: its keys carry the model's attitude (the mind's own, as from 2026-12-02 on), the readings are
     the body's answer to that path (the servos' dead time, then their first-order lag) less NOSE_OFF nose up
@@ -84,15 +75,10 @@ def _offset_stream(tick0: int = 1000) -> flight.Stream:
         s.frame(t0 + 1000, "tx", P.Pose(
             epoch=7, tick=tick0 + t, flags=0x1F, leg=[a * 16] * 8, head=[0, 0, 0], pitch=round(-v * 16), roll=1,
             support=0xF))
-    dead = watch.DEAD_TICKS
-    y = 0.0
-    x_prev = -dead
-    for i in range(0, 161, 2):
-        x = i - dead
-        while x_prev < x:  # the lag, stepped finely
-            dt = min(0.05, x - x_prev)
-            x_prev += dt
-            y += (_model_at(x_prev) - y) * (1 - math.exp(-dt * P.TICK_MS / P.MODEL_SERVO_TAU_MS))
+    ticks = range(0, 161, 2)
+    frames = [{"dur": 25, "hold": 50, "eased": 0, "pitch": -10.0, "roll": 0.0},
+              {"dur": 25, "hold": 50, "eased": 0, "pitch": 0.0, "roll": 0.0}]
+    for i, (y, _) in zip(ticks, expected(frames, ticks, 0.0, 0.0)):
         n, r = (y + NOSE_OFF, ROLL_OFF) if i else (0.0, 0.0)
         s.frame(t0 + i * 20_000, "rx", _tel(tick0 + i, n, r))
     s.log(t0 + 160 * 20_000, 1, "trick be_standing: DONE after 3200 ms (expected 150 ticks)")
@@ -161,41 +147,37 @@ def test_past_the_room_says_which_way_and_how_far(predictor_as_the_keys, monkeyp
 
 # ---- the board's law -------------------------------------------------------------------------------
 
-def test_the_law_settles_where_the_board_says():
-    """balance.cpp's worked example: nose up 10 deg (pitch -10, ref 0) -> e -8 past the band -> corr +4 deg."""
-    lp = c = 0
-    for _ in range(200):
-        lp, c = errors.law_step(lp, c, True, -160, 0, 0, 128, 30, 2, 15)
-    assert c == 64
-    for _ in range(200):  # off: it decays to exactly 0
-        lp, c = errors.law_step(lp, c, False, -160, 0, 0, 128, 30, 2, 15)
-    assert c == 0
-
-
 def _law_stream(bump_a16: int) -> flight.Stream:
+    """The board standing (kilo.vbody.core), nose up 10 deg for 4 s, as its TELEMETRY has it; from there on with its
+    correction ``bump_a16`` off."""
+    core = CoreBody()
+    core.step(20)
+    core.send(P.SetBalance(enable=1, kp_q8=128, kd_ms=30, deadband_deg=2, max_corr_deg=15))
+    core.send(P.SetPosture(epoch=0, posture=P.Posture.STAND, transition_ticks=1, flags=0))
+    for i in range(400):
+        if i % 10 == 0:
+            core.send(P.Heartbeat())
+        if i in (80, 280):  # (between two readings: the replay holds each to the next)
+            assert len(core.frames("TELEMETRY")) and core.state()["tick"] % 2 == 0
+            core.set_attitude(-10.0 if i == 80 else 0.0)
+        core.step()
     s = Tape(boot=99)
-    flags = int(P.TelemetryFlags.BALANCE_ACTIVE | P.TelemetryFlags.SERVOS_POWERED)
-    lp = [0, 0]
-    c = [0, 0]
     # the law's gains, sent
     s.frame(0, "tx", P.SetBalance(enable=1, kp_q8=128, kd_ms=30, deadband_deg=2, max_corr_deg=15))
-    for i in range(200):
-        pitch = -160 if 20 <= i < 120 else 0
-        for _ in range(2):  # the board's ticks between two readings
-            lp[1], c[1] = errors.law_step(lp[1], c[1], True, pitch, 0, 0, 128, 30, 2, 15)
-            lp[0], c[0] = errors.law_step(lp[0], c[0], True, 0, 0, 0, 128, 30, 2, 15)
-        m = _tel(500 + 2 * i, -pitch / 16, 0.0)
-        m.flags, m.mode = flags, int(P.Mode.IDLE)
-        m.corr_pitch = c[1] + (bump_a16 if i > 100 else 0)
-        m.corr_roll = c[0]
-        s.frame(i * 40_000, "rx", m)
+    tel = core.frames("TELEMETRY")
+    off = 160 + tel[-1][1].ref_pitch - 32  # nose up past the dead band: half of it corrected (balance.cpp)
+    assert abs(max(m.corr_pitch for _, m in tel) - off / 2) <= 1
+    assert tel[-1][1].corr_pitch == max(0, (tel[-1][1].ref_pitch - 32 + 1) // 2)  # rounded away from zero
+    for t, m in tel:
+        m.corr_pitch += bump_a16 if t > tel[len(tel) // 2][0] else 0
+        s.frame(int(t * 1e6), "rx", m)
     return s.stream()
 
 
 def test_the_boards_law_replayed_gives_its_corrections_back():
     rows = errors.board_law(_law_stream(0))
     assert len(rows) == 1 and rows[0]["pitch"]["rms"] == 0.0 and rows[0]["roll"]["rms"] == 0.0
-    assert rows[0]["pitch"]["largest"] == 4.0
+    assert rows[0]["pitch"]["largest"] == pytest.approx(5.2, abs=0.1)  # half of 10 + 2.3 (the stand's) - 2 deg
     off = errors.board_law(_law_stream(16))   # the board's correction 1 deg off its law for half the stretch
     assert 0.6 < off[0]["pitch"]["rms"] < 0.8
     rs = errors.board_residuals(_law_stream(16), 99)

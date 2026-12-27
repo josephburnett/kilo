@@ -309,35 +309,8 @@ def _r(v: float | None, n: int = 2) -> float | None:
     return None if v is None else round(v, n)
 
 
-def _xcorr_lag(src: dict[int, float], dst: dict[int, float], max_k: int = 25) -> tuple[int | None, float | None]:
-    """The shift k (ticks, >= 0) that best lines src[t - k] up with dst[t]
-    (Pearson); None when src hardly moves."""
-    vals = list(src.values())
-    if len(vals) < 20:
-        return None, None
-    m = sum(vals) / len(vals)
-    if math.sqrt(sum((v - m) ** 2 for v in vals) / len(vals)) < 0.3:
-        return None, None
-    best = (None, -2.0)
-    for k in range(0, max_k + 1):
-        pairs = [(v, dst[t + k]) for t, v in src.items() if t + k in dst]
-        if len(pairs) < 20:
-            continue
-        ma = sum(a for a, _ in pairs) / len(pairs)
-        mb = sum(b for _, b in pairs) / len(pairs)
-        cov = sum((a - ma) * (b - mb) for a, b in pairs)
-        va = sum((a - ma) ** 2 for a, _ in pairs)
-        vb = sum((b - mb) ** 2 for _, b in pairs)
-        if va <= 0 or vb <= 0:
-            continue
-        c = cov / math.sqrt(va * vb)
-        if c > best[1] + 1e-9:
-            best = (k, c)
-    return best[0], (None if best[0] is None else round(best[1], 3))
-
-
 def summarize(w: Walk, rows: list[dict[str, Any]] | None = None) -> dict[str, Any]:
-    from kilo.planner.errors import estimate
+    from kilo import engine
 
     rows = tick_table(w) if rows is None else rows
     walk_m, setup, stream, end = w.mark("walk"), w.mark("setup"), w.mark("stream"), w.mark("end")
@@ -376,24 +349,20 @@ def summarize(w: Walk, rows: list[dict[str, Any]] | None = None) -> dict[str, An
         "pred_mean_pitch": _r(sum(r["pred_pitch"] for r in gait) / len(gait)),
         "pred_mean_roll": _r(sum(r["pred_roll"] for r in gait) / len(gait)),
     }
-    # the error tracker's estimate over the whole walk (kilo.planner.errors: the
-    # lag is relative to the model's servo lag, + = the servos slower)
-    est = estimate((r["tick"], r["meas_pitch"], r["meas_roll"], r["pred_pitch"], r["pred_roll"],
-                    r["corr_pitch"] or 0.0, r["corr_roll"] or 0.0) for r in gait)
+    # the mind's estimate over the whole walk (the lag is relative to the model's servo lag, + = the servos slower)
+    est = engine.walk_error((r["tick"], r["meas_pitch"], r["meas_roll"], r["pred_pitch"], r["pred_roll"],
+                             r["corr_pitch"] or 0.0, r["corr_roll"] or 0.0) for r in gait)
     out["estimate"] = est
     lag_model = model.num("servo_lag_ms") if model else None
     # the servo lag outright: the attitude without lag (plan_*) against the measured one
-    plan_r = {r["tick"]: r["plan_roll"] for r in rows if r["plan_roll"] is not None}
-    plan_p = {r["tick"]: r["plan_pitch"] for r in rows if r["plan_pitch"] is not None}
-    meas_r = {r["tick"]: r["meas_roll"] for r in gait}
-    meas_p = {r["tick"]: r["meas_pitch"] for r in gait}
-    kr, qr = _xcorr_lag(plan_r, meas_r)
-    kp, qp = _xcorr_lag(plan_p, meas_p)
+    kr, qr = engine.lag_ticks([(r["tick"], r["meas_roll"], r["plan_roll"]) for r in gait if r["plan_roll"] is not None])
+    kp, qp = engine.lag_ticks([(r["tick"], r["meas_pitch"], r["plan_pitch"]) for r in gait
+                               if r["plan_pitch"] is not None])
     out["lag"] = {
         "model_ms": lag_model,
         "tracker_vs_model_ms": est.get("lag_ms") if est else None,
-        "from_plan_roll_ms": None if kr is None else kr * 20, "quality_roll": qr,
-        "from_plan_pitch_ms": None if kp is None else kp * 20, "quality_pitch": qp,
+        "from_plan_roll_ms": None if kr is None else kr * P.TICK_MS, "quality_roll": qr,
+        "from_plan_pitch_ms": None if kp is None else kp * P.TICK_MS, "quality_pitch": qp,
     }
     # by gait phase: which legs are in the air
     by: dict[str, list[dict[str, Any]]] = defaultdict(list)

@@ -48,6 +48,7 @@ recordings' sizes and times and a hash of the spec, this code and the engine's s
 
 from __future__ import annotations
 
+import ctypes
 import dataclasses
 import hashlib
 import json
@@ -57,7 +58,8 @@ from dataclasses import asdict, dataclass, field
 from pathlib import Path
 from typing import Any
 
-from kilo.logs import battery, boardbatt, learn
+from kilo import core
+from kilo.logs import battery, learn
 from kilo.protocol import kilo_spec
 
 CACHE_VERSION = 1
@@ -119,10 +121,10 @@ QUANTITIES: dict[str, Q] = {
         (15, "Turning"), (16, "He pulls to the left"),
         (19, "The heading hold assumes the feet deliver the whole stride"))),
     "walk_roll_swing": Q("walk swing", "deg", "a walk's roll swing per step cycle (against the plan's own)", (
-        "model.correction.sway_roll_hz", "model.correction.sway_roll_damp"), (
+        "model.correction.servo_give", "model.servo_lag_ms", "model.servo_tau_ms"), (
         (18, "The plan predicts no swing"), (11, "Each servo's own behaviour, and the sway"))),
     "walk_nose_up_swing": Q("walk swing", "deg", "a walk's nose-up swing per step cycle (against the plan's own)", (
-        "model.correction.sway_pitch_hz", "model.correction.sway_pitch_damp"), (
+        "model.correction.servo_give", "model.servo_lag_ms", "model.servo_tau_ms"), (
         (18, "The plan predicts no swing"), (11, "Each servo's own behaviour, and the sway"))),
     "trot_rock": Q("walk swing", "deg", "the tip a straight trot's diagonals end with", (
         "model.travel.trot_rock_extra_ms",), ((17, "The trot's rock"),)),
@@ -157,7 +159,8 @@ WRITTEN_BACK = (
                            "limit, from its plays' dips)"),
     ("battery.bounds", "kilo log battery --write, and kilo log refresh (the voltages the hardware survived and "
                        "failed at)"),
-    ("model.correction.servo_give, sway_*", "kilo model fit --apply (the self-measurement's runs, C5)"),
+    ("model.correction.*, model.servo_lag_ms, model.servo_tau_ms, LEG_LB_MM, LEG_W_MM",
+     "kilo model fit --apply (the self-measurement's runs, C5)"),
     ("model.travel.*_yaw_dps, *_turn_yaw_dps", "kilo log refresh --write (each gait's own turn: the mean over "
                                                "boots of its walks)"),
 )
@@ -339,34 +342,6 @@ def play_residuals(s: Any, r: learn.Readings, bp: list[Any], boot: int, hold_kgc
 
 # ---- the board's law -------------------------------------------------------------------------------
 
-def _shr_round(v: int, n: int) -> int:
-    h = 1 << (n - 1)
-    return (v + h) >> n if v >= 0 else -((-v + h) >> n)
-
-
-def law_step(lp: int, corr: int, active: bool, measured: int, ref: int, rate: int, kp_q8: int, kd_ms: int,
-             db_deg: int, max_deg: int) -> tuple[int, int]:
-    """One tick of the board's balance on one axis (body/src/core/balance.cpp balance_axis_step), a16:
-    the low-pass state and the correction after it."""
-    from kilo.protocol import kilo_protocol as P
-
-    mx = max_deg * 16
-    target = 0
-    if active:
-        e = measured - ref
-        db = db_deg * 16
-        e = e - db if e > db else e + db if e < -db else 0
-        u = _shr_round(e * kp_q8, 8) + _shr_round(rate * kd_ms * 131, 17)
-        target = max(-mx, min(mx, -u))
-    diff = target * 16 - lp
-    step = _shr_round(diff, P.BALANCE_LOWPASS_SHIFT)
-    lp += step if step else diff
-    want = _shr_round(lp, 4)
-    slew = P.BALANCE_SLEW_DEG_PER_TICK * 16
-    c = corr + max(-slew, min(slew, want - corr))
-    return lp, max(-mx, min(mx, c))
-
-
 def board_law(s: Any) -> list[dict[str, Any]]:
     """Each stretch of BOARD_MIN_S or more in which the board's balance ran (TELEMETRY BALANCE_ACTIVE, not
     held, not a stream's geometric balance) with the correction it reported against its law replayed from
@@ -376,6 +351,8 @@ def board_law(s: Any) -> list[dict[str, Any]]:
     from kilo.logs import proto2
     from kilo.protocol import kilo_protocol as P
 
+    board, structs = core.board(), core.board_header().structs
+    law = structs["vb_law"]
     F = P.TelemetryFlags
     d = P.BALANCE_DEFAULTS
     gains = [(0, (d["kp_q8"], d["kd_ms"], d["deadband_deg"], d["max_corr_deg"]))]
@@ -404,18 +381,16 @@ def board_law(s: Any) -> list[dict[str, Any]]:
         kp_roll = (kp * P.BALANCE_TRIPOD_SHARE_256 + 128) >> 8 if tri else kp
         axes = {"roll": ("roll", "ref_roll", "rate_roll", "corr_roll", kp_roll, True),
                 "pitch": ("pitch", "ref_pitch", "rate_pitch", "corr_pitch", kp, not tri)}
+        readings = structs["vb_law_reading"] * len(sp)
         row: dict[str, Any] = {"t_us": t0, "s": round((sp[-1][0] - t0) / 1e6, 2), "readings": len(sp),
                                "mode": proto2.mode_name(int(m0.mode)), "tripod": tri}
         for ax, (meas, ref, rate, corr, k, active) in axes.items():
-            c = int(getattr(m0, corr))
-            lp = c * 16
-            sq, big = 0.0, abs(c)
-            for (_, a), (_, b) in zip(sp, sp[1:]):
-                for _ in range((b.tick - a.tick) & 0xFFFF):
-                    lp, c = law_step(lp, c, active, int(getattr(b, meas)), int(getattr(b, ref)), int(getattr(b, rate)),
-                                     k, kd, db, mx)
-                sq += (int(getattr(b, corr)) - c) ** 2
-                big = max(big, abs(int(getattr(b, corr))))
+            said = [int(getattr(m, corr)) for _, m in sp]
+            r = readings(*((0 if i == 0 else (m.tick - sp[i - 1][1].tick) & 0xFFFF, int(getattr(m, meas)),
+                            int(getattr(m, ref)), int(getattr(m, rate)), said[i]) for i, (_, m) in enumerate(sp)))
+            board.vb_law_replay(ctypes.byref(law(active, k, kd, db, mx)), r, len(sp))
+            sq = sum((c - x.corr) ** 2 for c, x in zip(said[1:], r[1:]))
+            big = max(map(abs, said))
             row[ax] = {"rms": round(math.sqrt(sq / max(1, len(sp) - 1)) / 16, 2), "largest": round(big / 16, 2)}
         out.append(row)
     return out
@@ -431,9 +406,10 @@ def board_residuals(s: Any, boot: int) -> list[Residual]:
                 continue
             out.append(Residual(boot, q, g, f"{g} at {t:.0f} s, {row['s']:.1f} s (correction up to "
                                             f"{row[ax]['largest']:.1f})", row[ax]["rms"], None, t))
-    b = boardbatt.against_reported(s)
-    if b is not None:
-        out.append(Residual(boot, "board_battery", "the boot", f"{b[0]} readings (largest {b[2]:+.0f})", round(b[1], 1)))
+    off = battery.against_reported(s)
+    if off:
+        out.append(Residual(boot, "board_battery", "the boot", f"{len(off)} readings (largest {max(off, key=abs):+d})",
+                            round(math.sqrt(sum(x * x for x in off) / len(off)), 1)))
     return out
 
 

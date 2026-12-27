@@ -3,7 +3,6 @@
 #include <stdlib.h>
 #include <string.h>
 #include "camera/camera.h"
-#include "fields.h"
 #include "record/old_text.h"
 #include "record/pictures.h"
 
@@ -11,28 +10,6 @@ using namespace kilo::recording;
 
 namespace {
 
-KC_DESCRIBE(kr_says_t, KR_SAYS)
-KC_DESCRIBE(kr_span, KR_SPAN)
-KC_DESCRIBE(kr_run, KR_RUN)
-KC_DESCRIBE(kr_play, KR_PLAY)
-KC_DESCRIBE(kr_card, KR_CARD)
-KC_DESCRIBE(kr_fall, KR_FALL)
-KC_DESCRIBE(kr_off, KR_OFF)
-KC_DESCRIBE(kr_refused, KR_REFUSED)
-KC_DESCRIBE(kr_load, KR_LOAD)
-KC_DESCRIBE(kr_health, KR_HEALTH)
-#define S(member) KC_MEMBER(Item, #member, member)
-const kc_field kItem[] = {S(t_us), S(at), S(len), S(kind), S(msg), S(seq), S(flags)};
-#undef S
-#define S(member) KC_MEMBER(Block, #member, member)
-const kc_field kBlock[] = {S(seq), S(boot), S(t0_us), S(used), S(records), S(skipped), S(crc32), S(offset), S(have),
-                           {"problem", 'i', 1, (int32_t)offsetof(Block, problem)}};
-#undef S
-const kc_struct kStructs[] = {KC_DESCRIBED(kr_says_t), KC_DESCRIBED(kr_span),    KC_DESCRIBED(kr_run),
-                              KC_DESCRIBED(kr_play),   KC_DESCRIBED(kr_card),    KC_DESCRIBED(kr_fall),
-                              KC_DESCRIBED(kr_off),    KC_DESCRIBED(kr_refused), KC_DESCRIBED(kr_load),
-                              KC_DESCRIBED(kr_health), kc::described<Item>("kr_item", kItem),
-                              kc::described<Block>("kr_block", kBlock)};
 
 const Recording& rec(const void* r) { return *static_cast<const Recording*>(r); }
 
@@ -239,7 +216,5 @@ void kr_free(uint8_t* p) { free(p); }
 
 void kr_unpack(const uint8_t* packed, uint32_t n, uint16_t* px) { kilo::camera::unpack(packed, n, px); }
 
-int kr_struct_count() { return sizeof kStructs / sizeof kStructs[0]; }
-const kc_struct* kr_struct_at(int i) { return &kStructs[i]; }
 
 }  // extern "C"

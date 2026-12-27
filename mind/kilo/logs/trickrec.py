@@ -56,6 +56,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
+from kilo import core
 from kilo.logs import events, flight, proto2
 from kilo.protocol import kilo_protocol as P
 from kilo.tricks.model import REPEAT_FOREVER as FOREVER, phase_ticks, play_order
@@ -249,7 +250,7 @@ def predicted_at(kfs: list[Keyframe], since_play_s: float, start: float = 0.0,
                 return None, i
             if since_play_s < k.move_end_s and k.move_end_s > k.start_s:
                 s = (since_play_s - k.start_s) / (k.move_end_s - k.start_s)
-                return prev + (end - prev) * (1 - math.cos(math.pi * s)) / 2, i
+                return prev + (end - prev) * core.lib().kc_eased(s), i
             return end, i
         prev = end if end is not None else prev
     return getattr(kfs[-1], attr), len(kfs) - 1
