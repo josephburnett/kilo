@@ -205,7 +205,7 @@ void test_the_quick_stop() {
     int t = 0;
     for (; t < kHaltHoldTicks && !s.done(); t++) {
       const TickPlan& p = s.next();
-      if (t >= 3) CHECKF(p.lifting == 0, "%s: feet up %x %d ticks after the halt", g.name, p.lifting, t);
+      if (t >= kCatchTicks) CHECKF(p.lifting == 0, "%s: feet up %x %d ticks after the halt", g.name, p.lifting, t);
     }
     walk(s, 1500);
     check_home(s, g.name, kHaltSquareMm + (real)0.5, kept);
@@ -233,9 +233,9 @@ void test_the_clock_waits_for_the_gate_and_lands_a_caught_foot() {
   s.start(*find_gait("walk"), Direction::Forward, -1, 0);
   walk(s, 200);
   while (s.last().lifting != 0) s.next();  // four feet down
-  s.observe(8, 0);                          // off the plan: no lift
+  s.observe(s.config().gate_deg + 3, 0);    // off the plan: no lift
   uint32_t holds = s.stats().holds;
-  for (int t = 0; t < 30; t++) {
+  for (int t = 0; t < s.config().hold_max + 5; t++) {
     const TickPlan& p = s.next();
     if (s.stats().holds - holds < (uint32_t)s.config().hold_max)
       CHECKF(p.lifting == 0, "tick %d: lifted %x while off the plan", t, p.lifting);
@@ -246,10 +246,11 @@ void test_the_clock_waits_for_the_gate_and_lands_a_caught_foot() {
   int leg = 0;
   while (!(s.last().lifting & (1u << leg))) leg++;
   // tip toward the swinging leg: + roll for a left leg, + pitch for a front one
-  s.observe(planner::kFront[leg] ? 10 : -10, 0);
+  const real tip = s.config().catch_deg + 3;
+  s.observe(planner::kFront[leg] ? tip : -tip, 0);
   uint32_t catches = s.stats().catches;
   int t = 0;
-  for (; t < 5 && (s.last().lifting & (1u << leg)); t++) s.next();
+  for (; t < kCatchTicks + 2 && (s.last().lifting & (1u << leg)); t++) s.next();
   CHECKF(s.stats().catches == catches + 1 && !(s.last().lifting & (1u << leg)), "caught %u, down after %d ticks",
          (unsigned)(s.stats().catches - catches), t);
   s.observe(0, 0);

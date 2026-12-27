@@ -87,6 +87,10 @@ planned on. `[model.about]` gives each number's meaning and where it came
 from. `kilo model apply FILE.fit.json` writes a self-measurement's
 corrections into `[model.correction]` and regenerates.
 
+`[loops.*]` holds the numbers the mind's motion loops act by, a table per
+loop: gains, limits, waits and counts. They become `KILO_LOOP_<LOOP>_<NAME>`
+in C and `LOOP_<LOOP>_<NAME>` in Python, and each is read in one place.
+
 ## Changing the spec
 
 1. Edit `spec.toml`. Pi-to-body ids are 0x01-0x7F, body-to-Pi 0x80-0xFF.

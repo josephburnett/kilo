@@ -331,10 +331,11 @@ void test_the_body_never_gets_there() {
   r.run_ms(60);
   CHECK(r.player.playing());
   r.body.telemetry_on = false;
-  r.run_ms(1400);
+  const uint32_t late_ms = (uint32_t)(kDoneMarginUs / 1000);
+  r.run_ms(late_ms + 400);  // (the move itself: 25 ticks, 60 ms of them played)
   CHECK(r.player.result().state == PlayState::Running);
   r.run_ms(300);
-  CHECK(r.player.result().state == PlayState::Failed && r.log.has("the body did not reach the last key within 1000 ms"));
+  CHECK(r.player.result().state == PlayState::Failed && r.log.has(("the body did not reach the last key within " + std::to_string(late_ms) + " ms").c_str()));
   // a body never heard: no key, Failed after kStartWaitUs
   Rig q;
   q.body.telemetry_on = false;
@@ -434,8 +435,8 @@ void test_every_move_is_watched() {
 
 }  // namespace
 
-// The mind uses the error stream (tricks/player.h adapt): a body pushed 7 degrees off the model's roll (more
-// than three quarters of the 8-degree band, less than the band) while a move plays: the move holds (no new key, the body
+// The mind uses the error stream (tricks/player.h adapt): a body pushed off the model's roll by more
+// than kAdaptStartPct of the band and less than the band while a move plays: the move holds (no new key, the body
 // keeps the last pose), the push goes, the error settles and it goes on, every key after that much later,
 // DONE in the end; the log and the result say so. Pushed for longer than kAdaptMaxUs: it goes on anyway.
 // Beyond the band the watch still stops it (test_every_move_is_watched).
@@ -452,11 +453,11 @@ void test_the_error_stream_adapts_the_move() {
     CHECK(r.run_until([&] { return r.player.playing(); }, 2000));
     r.run_ms(600);
     uint64_t pushed_at = r.body.clock.t;
-    r.body.roll = (int16_t)(7 * 16);  // a hand on his side
+    r.body.roll = (int16_t)(kAdaptBandA16 * (kAdaptStartPct + 100) / 200);  // a hand on his side
     CHECK(r.run_until([&] { return r.log.has("trick sniff: ADAPT: holding at "); }, 400));
     r.run_ms(100);
     size_t n = r.keys().size();
-    r.run_ms(longer ? 1300 : 500);
+    r.run_ms((uint32_t)(kAdaptMaxUs / 1000) * (longer ? 13 : 5) / 10);
     if (!longer) CHECK(r.keys().size() == n);  // held: nothing new goes out
     r.body.roll = 0;
     CHECK(r.run_until([&] { return r.log.has("trick sniff: ADAPT: "); }, 800));
@@ -464,7 +465,8 @@ void test_the_error_stream_adapts_the_move() {
     const PlayResult& res = r.player.result();
     CHECKF(res.state == PlayState::Done && res.reason == tricks::kDone && res.adapted >= 1 && (longer || res.adapted == 1) && !res.off_balance,
            "reason %d adapted %u", (int)res.reason, (unsigned)res.adapted);
-    CHECK(r.log.has(longer ? "ADAPT: not settled after 1000 ms" : "ADAPT: settled after"));
+    const std::string unsettled = "ADAPT: not settled after " + std::to_string(kAdaptMaxUs / 1000) + " ms";
+    CHECK(r.log.has(longer ? unsettled.c_str() : "ADAPT: settled after"));
     CHECK(longer || r.log.has("; adapted 1 time ("));
     // the whole move: its own length and the hold, later than it would have ended (by less than the hold when
     // the hold falls in a long move whose next key was not due yet: the tricks' pace)

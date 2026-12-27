@@ -150,6 +150,20 @@ def test_no_model_number_is_typed_again():
         assert not hits, f"{p.relative_to(REPO)}: {hits}: read the generated KILO_MODEL_* / P.MODEL_* instead"
 
 
+def test_every_loop_number_has_one_reader_and_says_what_it_is():
+    """[loops.*]: each number's line in the spec says what it is, and the kernel reads each in one place (its
+    loop's own named constant; everything else reads that)."""
+    spec = code("protocol/spec.toml")
+    text = "\n".join(p.read_text() for p in sources() if p.suffix in (".cpp", ".h"))
+    for loop, numbers in tomllib.loads(spec)["loops"].items():
+        table = spec.split(f"[loops.{loop}]\n", 1)[1].split("\n\n", 1)[0]
+        for name, value in numbers.items():
+            assert re.search(rf"^{name} = [^#]+# \S", table, re.M), f"loops.{loop}.{name}: no comment saying what it is"
+            macro = f"KILO_LOOP_{loop}_{name}".upper() + ("_INIT" if isinstance(value, list) else "")
+            n = len(re.findall(rf"\b{macro}\b", text))
+            assert n == 1, f"{macro}: read in {n} places"
+
+
 def test_the_scan_finds_a_copy():
     """The scan above sees the copies it is for (each was once in the code)."""
     cpp = ("constexpr double kSensorHeightMm = 80;\nconstexpr int kPopLinkMs = 30;\n"

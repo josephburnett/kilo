@@ -50,7 +50,7 @@ from kilo.vbody.pose import Key, PosePlayer
 from kilo.vbody.sim import BALANCE_DEFAULTS
 
 BIN = E.BIN
-LOOKAHEAD = 3   # the walker's: poses 3 ticks ahead of the body
+LOOKAHEAD = P.POSE_LOOKAHEAD_TICKS   # the walker's: poses this far ahead of the body
 M = BodyModel()
 
 

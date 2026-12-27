@@ -38,17 +38,18 @@ void test_body_clock_takes_the_least_delayed_frame() {
 void test_body_clock_follows_a_body_stall() {
   BodyClock bc;
   const uint64_t t0 = 10000000;
-  for (int i = 0; i < 100; i++) bc.add((uint16_t)i, t0 + i * 20000u + 1000u + (i % 3) * 2000u);
+  const int n = kClockWindow;
+  for (int i = 0; i < n; i++) bc.add((uint16_t)i, t0 + i * 20000u + 1000u + (i % 3) * 2000u);
   double t;
-  CHECK(bc.now(t0 + 99 * 20000u + 1000u, &t) && std::fabs(t - 99.0) < 1e-9);
+  CHECK(bc.now(t0 + (n - 1) * 20000u + 1000u, &t) && std::fabs(t - (n - 1)) < 1e-9);
   const uint64_t stall = 80000;  // the body's tick falls back 80 ms
-  for (int i = 100; i < 100 + kClockResetFrames; i++) bc.add((uint16_t)i, t0 + i * 20000u + stall + 1000u);
-  uint64_t rx = t0 + (100 + kClockResetFrames - 1) * 20000u + stall + 1000u;
-  CHECK(bc.now(rx, &t) && std::fabs(t - (100 + kClockResetFrames - 1)) < 0.15 && bc.resets() == 1);
+  for (int i = n; i < n + kClockResetFrames; i++) bc.add((uint16_t)i, t0 + i * 20000u + stall + 1000u);
+  uint64_t rx = t0 + (n + kClockResetFrames - 1) * 20000u + stall + 1000u;
+  CHECK(bc.now(rx, &t) && std::fabs(t - (n + kClockResetFrames - 1)) < 0.15 && bc.resets() == 1);
   // a late frame or two (the reader paused) does not restart it
-  bc.add(105, rx + 20000 + 50000);
-  bc.add(106, rx + 40000 + 1000);
-  CHECK(bc.resets() == 1 && bc.now(rx + 41000, &t) && std::fabs(t - 106) < 0.15);
+  bc.add((uint16_t)(n + kClockResetFrames), rx + 20000 + 50000);
+  bc.add((uint16_t)(n + kClockResetFrames + 1), rx + 40000 + 1000);
+  CHECK(bc.resets() == 1 && bc.now(rx + 41000, &t) && std::fabs(t - (n + kClockResetFrames + 1)) < 0.15);
 }
 
 // ---- the walk on a link ------------------------------------------------------------------
@@ -123,7 +124,7 @@ struct Rig : LinkListener {
       if (other[i].type == type) return &other[i];
     return nullptr;
   }
-  // start(), ACK the SET_STREAM, STANCE for 0.6 s: then the stream runs.
+  // start(), ACK the SET_STREAM, STANCE for kStanceWaitUs: then the stream runs.
   void walk(const WalkGoal& g = WalkGoal()) {
     const char* err = test::walk(walker, g);
     CHECKF(err == nullptr, "start: %s", err ? err : "");
@@ -137,7 +138,7 @@ struct Rig : LinkListener {
     CHECK(walker.phase() == WalkPhase::Stance);
     const Goal* p = link.goal(KILO_MSG_SET_POSTURE);
     CHECK(p != nullptr && p->payload[1] == KILO_POSTURE_STANCE);
-    run_ms(600);
+    run_ms((uint32_t)(kStanceWaitUs / 1000));
     CHECK(walker.phase() == WalkPhase::Streaming && link.goal(KILO_MSG_SET_POSTURE) == nullptr);
   }
   double body_now() const { return ((double)clock.t - (double)body_t0 - 1000.0) / 20000.0; }
@@ -151,19 +152,19 @@ void test_stream_sends_three_ticks_ahead_and_catches_up() {
   CHECK(r.feet[0].leg[1] == 76 * 4 && r.feet[0].leg[3] == 76 * 4 && r.feet[0].leg[5] == 76 * 4 && r.feet[0].leg[7] == 76 * 4);
   r.run_ms(400);
   CHECK(r.mode == KILO_MODE_STREAM && r.walker.active());
-  // consecutive ticks, each sent before its time and at most three ahead of the body
+  // consecutive ticks, each sent before its time and at most the look-ahead ahead of the body
   bool consecutive = true;
   for (size_t i = 1; i < r.feet.size(); i++) consecutive = consecutive && r.feet[i].tick == r.feet[i - 1].tick + 1;
   CHECK(consecutive);
   int ahead = (int)r.feet.back().tick - (int)r.body_now();
-  CHECKF(ahead >= 2 && ahead <= 3, "last POSE %u, body at %.2f", r.feet.back().tick, r.body_now());
-  // three wakes missed (the mind's loop busy, the link polled): the next one catches up (a longer
+  CHECKF(ahead >= kLookahead - 1 && ahead <= kLookahead, "last POSE %u, body at %.2f", r.feet.back().tick, r.body_now());
+  // a look-ahead's wakes missed (the mind's loop busy, the link polled): the next one catches up (a longer
   // gap than the look-ahead loses ticks: they are past when planned, below)
   size_t n = r.feet.size();
-  r.run_ms(60, false);
+  r.run_ms(kLookahead * 20, false);
   CHECK(r.feet.size() == n);
   r.run_ms(4);
-  CHECKF(r.feet.size() >= n + 3 && r.walker.stream_stats().max_behind >= 3, "%zu sent, max behind %u",
+  CHECKF(r.feet.size() >= n + kLookahead && (int)r.walker.stream_stats().max_behind >= kLookahead, "%zu sent, max behind %u",
          r.feet.size() - n, r.walker.stream_stats().max_behind);
   consecutive = true;
   for (size_t i = 1; i < r.feet.size(); i++) consecutive = consecutive && r.feet[i].tick == r.feet[i - 1].tick + 1;
@@ -173,7 +174,7 @@ void test_stream_sends_three_ticks_ahead_and_catches_up() {
   r.run_ms(4);
   CHECK(r.walker.stream_stats().skipped > 0);
   ahead = (int)r.feet.back().tick - (int)r.body_now();
-  CHECKF(ahead >= 2 && ahead <= 3, "after the catch-up %d ahead", ahead);
+  CHECKF(ahead >= kLookahead - 1 && ahead <= kLookahead, "after the catch-up %d ahead", ahead);
   CHECK(r.walker.active());
 }
 
@@ -430,7 +431,9 @@ void test_turn_in_place_hold() {
   CHECKF(s[0] < 0 && s[1] > 0 && s[1] > kTurnFrac * r.walker.solver().timing().stride_mm, "strides %.1f %.1f",
          (double)s[0], (double)s[1]);
   CHECK(r.walker.learned_own(*g.gait, Motion::Straight) == (real)KILO_MODEL_TRAVEL_WALK_YAW_DPS);  // not this one
-  CHECK(r.log.has("walk heading: the trim is at its bound (0.60) turning"));
+  char bound[64];
+  snprintf(bound, sizeof bound, "walk heading: the trim is at its bound (%.2f) turning", (double)kTrimMax);
+  CHECK(r.log.has(bound));
   r.walker.abort("test", true);
   char model_own[32];
   snprintf(model_own, sizeof model_own, "(model %.2f)", (double)KILO_MODEL_TRAVEL_WALK_TURN_YAW_DPS);

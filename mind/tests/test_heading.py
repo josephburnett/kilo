@@ -25,6 +25,7 @@ import pytest
 from kilo import engine as E
 from kilo.measure.score import Judge
 from kilo.planner.model import BodyModel
+from kilo.protocol import kilo_protocol as P
 from kilo.vbody.pose import Key, PosePlayer
 from kilo.vbody.sim import BALANCE_DEFAULTS
 
@@ -149,7 +150,7 @@ def test_the_hold_brings_the_yaw_rate_near_zero(walk58):
     assert abs(h["yaw"]) < 0.15 * f["yaw"] and abs(h["yaw"]) < 0.4, (f["yaw"], h["yaw"])
     assert abs(held["heading"][-1]) < 10.0  # the heading it started with, within a few degrees
     assert h["learned"] > 0.5  # deg/s: the own turn learned to the left (the left side's slip), steered off
-    assert abs(h["trim"]) < 0.6
+    assert abs(h["trim"]) < P.LOOP_HEADING_TRIM_MAX
 
 
 def test_the_hold_does_not_upset_the_balance(walk58):
@@ -234,7 +235,7 @@ def test_a_turn_in_place_comes_out_as_planned(turn_body, direction):
     assert 14.0 < sign * h["plan"] < 16.5, h["plan"]
     assert abs(h["yaw"] - h["plan"]) < 0.7, (h["yaw"], h["plan"], h["trim"])
     assert sign * free["yaw"] < sign * h["plan"] - 2.0, (free["yaw"], h["plan"])  # the slip without the hold
-    assert abs(h["trim"]) < 0.6
+    assert abs(h["trim"]) < P.LOOP_HEADING_TRIM_MAX
 
 
 # ---- the study ------------------------------------------------------------------------------------
