@@ -167,7 +167,7 @@ class Measure {
   Planned ring_[kRing] = {};
   bool have_offset_ = false;
   real off_p_ = 0, off_r_ = 0;  // measured - predicted at the start (the IMU's offset, roughly)
-  // the tip's watch (script.py TipWatch): the sweep's two baselines, the tilt above the second
+  // the tip's watch (script.h's rule): the sweep's two baselines, the tilt above the second
   int base_exp_ = -1;           // the experiment whose settle hold the baseline is of
   real base_p_ = 0, base_r_ = 0;
   uint32_t base_n_ = 0;

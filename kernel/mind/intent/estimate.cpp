@@ -10,33 +10,6 @@ int32_t iabs(int32_t v) { return v < 0 ? -v : v; }
 int32_t imax(int32_t a, int32_t b) { return a > b ? a : b; }
 }  // namespace
 
-const char* state_name(State s) {
-  static const char* const kNames[kStates] = {"UNKNOWN",      "MOVING",        "STANDING", "SITTING", "RESTING",
-                                              "ON_LEFT_SIDE", "ON_RIGHT_SIDE", "ON_BACK",  "ON_END"};
-  return (int)s < kStates ? kNames[(int)s] : "?";
-}
-
-const char* cmd_name(Cmd c) {
-  static const char* const kNames[5] = {"none", "stand", "sit", "rest", "limp"};
-  return (int)c < 5 ? kNames[(int)c] : "?";
-}
-
-Cmd cmd_of_posture(uint8_t posture) {
-  switch (posture) {
-    case KILO_POSTURE_STAND:
-    case KILO_POSTURE_STANCE:
-      return Cmd::Stand;
-    case KILO_POSTURE_SIT:
-      return Cmd::Sit;
-    case KILO_POSTURE_REST:
-      return Cmd::Rest;
-    case KILO_POSTURE_LIMP:
-      return Cmd::Limp;
-    default:
-      return Cmd::None;
-  }
-}
-
 namespace {
 bool cmd_state(Cmd c, State* out) {
   switch (c) {
@@ -78,7 +51,7 @@ bool attitude_class(int16_t pitch, int16_t roll, State* out) {
   return false;
 }
 
-Answer classify(int16_t pitch, int16_t roll, Cmd cmd, State prev, const Row* rows, int n) {
+Answer classify(int16_t pitch, int16_t roll, Cmd cmd, State prev, const Table& table) {
   State f;
   if (attitude_class(pitch, roll, &f)) {
     if (f == State::OnEnd || f == State::OnBack) return {f, 90, 0, 0};
@@ -86,16 +59,16 @@ Answer classify(int16_t pitch, int16_t roll, Cmd cmd, State prev, const Row* row
     return {f, 90, 0, (int16_t)(roll - want)};
   }
   // the rows that fit: their score (the worse error as a part of its tolerance, x1000) and errors
-  constexpr int kMax = 8;
-  int fit_row[kMax];
-  int32_t fit_score[kMax];
-  int32_t fit_dp[kMax], fit_dr[kMax];
+  const Row* rows = table.rows;
+  int fit_row[kGoals];
+  int32_t fit_score[kGoals];
+  int32_t fit_dp[kGoals], fit_dr[kGoals];
   int fits = 0;
-  for (int i = 0; i < n && fits < kMax; i++) {
+  for (int i = 0; i < kGoals; i++) {
     int32_t dp = (int32_t)pitch - rows[i].pitch, dr = (int32_t)roll - rows[i].roll;
-    if (iabs(dp) <= rows[i].tol_pitch && iabs(dr) <= rows[i].tol_roll) {
+    if (iabs(dp) <= rows[i].tol && iabs(dr) <= rows[i].tol) {
       fit_row[fits] = i;
-      fit_score[fits] = imax(iabs(dp) * 1000 / rows[i].tol_pitch, iabs(dr) * 1000 / rows[i].tol_roll);
+      fit_score[fits] = imax(iabs(dp), iabs(dr)) * 1000 / rows[i].tol;
       fit_dp[fits] = dp;
       fit_dr[fits] = dr;
       fits++;
@@ -131,9 +104,9 @@ bool Estimator::feed(const Sample& s) {
   }
   settled_ = still_ && s.t_us - still_since_ >= kStillUs;
   Answer ans;
-  bool moving_mode = s.mode < 16 && (kMovingModes >> s.mode) & 1u;
+  bool moving_mode = s.mode == KILO_MODE_BOOT || s.mode == KILO_MODE_STREAM;
   if (moving_mode || !settled_) ans = {State::Moving, 0, 0, 0};
-  else ans = classify(s.pitch, s.roll, s.cmd == Cmd::None && s.mode == KILO_MODE_LIMP ? Cmd::Limp : s.cmd, resting_);
+  else ans = classify(s.pitch, s.roll, s.cmd == Cmd::None && s.mode == KILO_MODE_LIMP ? Cmd::Limp : s.cmd, resting_, table_);
   if (!started_) {
     started_ = true;
     est_ = Estimate();

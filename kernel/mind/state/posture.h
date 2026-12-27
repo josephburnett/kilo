@@ -44,6 +44,9 @@ struct Asked {
 
 class Posture {
  public:
+  // m: what he is; the estimate judges by the attitude it has him read in each posture.
+  explicit Posture(const planner::BodyModel& m) : est_(intent::Table(m)) {}
+
   // ---- the writers -------------------------------------------------------------------------------------
   // What was asked now (goal: the SET_POSTURE goal latched, posture and flags, or null; mind_moves: a walk,
   // a trick or the self-measurement moves him): before every TELEMETRY's and whenever a reader needs it

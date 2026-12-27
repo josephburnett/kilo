@@ -5,7 +5,7 @@
 #                 libc or libstdc++ beyond memcpy/memset/memcmp, libm's float functions), whatever changed since
 #                 the last run;
 #   test_*        the C++ unit tests (sanitizers); test_record's recordings are then read by the laptop's reader;
-#   generated     the vendored protocol, the generated tables and the golden vectors are current;
+#   generated     the vendored protocol and the Noise layer's known answers are current;
 #   the rest      kilo-mind-host, the mind as a program, against the virtual body (the real body core), a silent
 #                 body, a protocol-1 body, a fake optiboot, and the laptop's `kilo` commands against it;
 #   bench         last and alone: the engine's cost per tick on this machine.
@@ -151,11 +151,6 @@ stop_mind() {  # it ends well when asked to
     stop_body
 }
 
-vectors_current() {  # vectors_current <name>: tests/gen_<name>_vectors.py prints tests/<name>_vectors.txt as committed
-    "$PYTHON" "$HERE/tests/gen_$1_vectors.py" | cmp -s - "$HERE/tests/$1_vectors.txt" ||
-        fail "stale; run: $PYTHON kernel/host/tests/gen_$1_vectors.py > kernel/host/tests/$1_vectors.txt"
-}
-
 card_firmware() {  # card_firmware <dir>: the Pi's firmware files, as if downloaded
     local f
     mkdir -p "$1"
@@ -230,11 +225,9 @@ section_generated() {
     grep -Eq '^\s*@\$\(CPP\) \$\(CPPFLAGS\) -MMD -MP -c -o \$@ \$<' "$REPO/kernel/Makefile" ||
         fail "kernel/Makefile's %.cpp rule has no -MMD -MP: incremental Pi builds would go stale"
     "$PYTHON" "$REPO/protocol/vendor.py" --check
-    "$PYTHON" "$REPO/kernel/mind/behaviour/gen_personality.py" --check  # (each generator imports this checkout's mind/)
-    "$PYTHON" "$REPO/kernel/mind/intent/gen_intent.py" --check
-    local v
-    for v in noise perception behaviour measure intent; do vectors_current "$v"; done
-    echo "   vendored protocol, personality, intents and the golden vectors: current"
+    "$PYTHON" "$HERE/tests/gen_noise_vectors.py" | cmp -s - "$HERE/tests/noise_vectors.txt" ||
+        fail "stale; run: $PYTHON kernel/host/tests/gen_noise_vectors.py > kernel/host/tests/noise_vectors.txt"
+    echo "   vendored protocol and the Noise layer's known answers: current"
 }
 
 # ---- the program and a body: start, no body, another protocol --------------------------------------------------

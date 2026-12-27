@@ -9,7 +9,7 @@ namespace {
 
 constexpr uint16_t kSelfMotionFlags = KILO_TELEMETRY_FLAGS_STREAM;
 
-bool self_motion_mode(int mode) {  // imu.py SELF_MOTION_MODES
+bool self_motion_mode(int mode) {
   return mode == KILO_MODE_STREAM || mode == KILO_MODE_CALIB || mode == KILO_MODE_BOOT;
 }
 
@@ -18,7 +18,7 @@ TiltDirection direction(double dp, double dr) {
   return dr > 0 ? TiltDirection::RightUp : TiltDirection::LeftUp;
 }
 
-// statistics.median of v[0..n) (sorted in place)
+// The median of v[0..n) (sorted in place)
 double median(double* v, int n) {
   for (int i = 1; i < n; i++) {
     double x = v[i];
@@ -32,11 +32,10 @@ double median(double* v, int n) {
   return n % 2 ? v[n / 2] : (v[n / 2 - 1] + v[n / 2]) / 2;
 }
 
-// statistics.fmean: fsum / n
-double fmean(const double* v, int n) {
-  FSum s;
-  for (int i = 0; i < n; i++) s.add(v[i]);
-  return s.value() / n;
+double mean(const double* v, int n) {
+  double s = 0;
+  for (int i = 0; i < n; i++) s += v[i];
+  return s / n;
 }
 
 }  // namespace
@@ -153,9 +152,9 @@ void ImuDetector::feed(const ImuSample& s, PerceptEvents& out) {
   bool has_rate = s.has_rates;
   double rate_mag = 0;
   if (has_rate) {
-    PySum sq;
-    for (int i = 0; i < 3; i++) sq.add(s.rates[i] * s.rates[i]);
-    rate_mag = d_sqrt(sq.value());
+    double sq = 0;
+    for (int i = 0; i < 3; i++) sq += s.rates[i] * s.rates[i];
+    rate_mag = d_sqrt(sq);
   }
   bool powered = !s.has_flags || (s.flags & KILO_TELEMETRY_FLAGS_SERVOS_POWERED) != 0;
   pickup(t, powered, out);
@@ -183,7 +182,7 @@ void ImuDetector::learn(double t) {
     x_[k] = buf(i).p;
     tmp_[k] = buf(i).r;
   }
-  double p = fmean(x_, k), r = fmean(tmp_, k);
+  double p = mean(x_, k), r = mean(tmp_, k);
   if (d_max(d_fabs(p), d_fabs(r)) <= c.max_ref_deg) {
     ref_p_ = p;
     ref_r_ = r;
@@ -374,7 +373,7 @@ void ImuDetector::pet_step(double t, PerceptEvents& out) {
       ts_[i] = s.t;
       tmp_[i] = k == 1 ? s.p : s.r;
     }
-    // _smooth3
+    // smoothed over three samples
     x_[0] = tmp_[0];
     x_[n - 1] = tmp_[n - 1];
     for (int i = 1; i < n - 1; i++) x_[i] = (tmp_[i - 1] + tmp_[i] + tmp_[i + 1]) / 3;
@@ -399,7 +398,7 @@ void ImuDetector::pet_step(double t, PerceptEvents& out) {
     rate = i == 0 ? r : d_max(rate, r);
   }
   if (rate > c.pet_max_rate_dps) return;
-  double m = fmean(x, n);
+  double m = mean(x, n);
   double band = d_max(c.pet_min_band, c.pet_band_frac * pp);
   int side = 0, ncross = 0;
   for (int i = 0; i < n; i++) {

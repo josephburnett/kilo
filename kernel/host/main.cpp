@@ -270,7 +270,7 @@ int main(int argc, char** argv) {
   Serial& serial = body->serial();
   Clock& clock = body->clock();
   StderrLog stderr_log(clock, verbose ? LogLevel::Debug : LogLevel::Info);
-  if (!seeded) cfg.seed = clock.now_us() ^ ((uint64_t)getpid() << 20);  // Python: a random seed, logged
+  if (!seeded) cfg.seed = clock.now_us() ^ ((uint64_t)getpid() << 20);  // (logged)
   PosixListener listener;
   static PosixRandom random;
   static AuthorizedKey keys[kMaxKeys];

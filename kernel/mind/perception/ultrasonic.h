@@ -1,5 +1,5 @@
 // ultrasonic: near / approaching / clear from the body's range readings.
-// A port of kilo/perception/ultrasonic.py, the same pipeline and defaults:
+// In stages (their thresholds: UltrasonicConfig):
 //
 // 1. median of the last 3 valid echoes no older than stale_s;
 // 2. range rate (mm/s, negative = closer) by least squares over the
@@ -15,8 +15,7 @@
 // is silent unless it is near), approaching on the rising edge at most once
 // per approach_cooldown_s. Fed once per fresh range (12.5 Hz on the body).
 //
-// What differs: Python's deques are fixed rings here; the speed window holds
-// at most kHist values (64: 0.8 s at 80 Hz), the oldest dropped beyond.
+// The speed window holds at most kHist values (64: 0.8 s at 80 Hz), the oldest dropped beyond.
 #ifndef KILO_MIND_PERCEPTION_ULTRASONIC_H
 #define KILO_MIND_PERCEPTION_ULTRASONIC_H
 #include <stdint.h>

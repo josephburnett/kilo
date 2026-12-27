@@ -1,4 +1,4 @@
-// selector: the utility root. A port of kilo/behaviour/selector.py:
+// selector: the utility root. In order:
 //
 // 1. Safety branches in order (fallen, wind-down, low battery): the first
 //    whose condition holds is ticked; if it does not FAIL it wins and the

@@ -1,11 +1,10 @@
-// runner: the behaviour layer's 10 Hz tick. A port of
-// kilo/behaviour/runner.py (Runner.step, run, behaviour_percepts) and
-// body_events.py. Each tick:
+// runner: the behaviour layer's 10 Hz tick. Each tick:
 //
 // 1. body.on_tick() and body.snapshot();
 // 2. on an epoch change, a body reboot or a connection change the cached
 //    posture/balance goals are forgotten (the body or the link dropped
-//    them), so the behaviours re-assert them. While paused() (a laptop
+//    them) and the running behaviour starts afresh, which asks for them
+//    again. While paused() (a laptop
 //    client holds control) only this runs: the
 //    running behaviour is halted (a trick stopped), nothing is ticked;
 // 3. body events: the epoch, new EVENTs (FELL, WATCHDOG, LOW_BATTERY,
@@ -21,10 +20,8 @@
 // It stops when stop() is called or the wind-down asked for poweroff
 // (poweroff_requested(); the runner never powers anything off).
 //
-// What differs from Python: no JSONL behaviour log; a log line when the
-// choice changes (record() has the last tick for the laptop and tests),
-// and body events as log lines. poll() keeps the 10 Hz grid (resynced when
-// more than 1 s behind, as run() does) instead of an asyncio loop.
+// Each new choice is a typed record and a log line; record() has the last
+// tick. poll() keeps the 10 Hz grid (resynced when more than 1 s behind).
 #ifndef KILO_MIND_BEHAVIOUR_RUNNER_H
 #define KILO_MIND_BEHAVIOUR_RUNNER_H
 #include "record/events.h"
@@ -36,8 +33,8 @@
 namespace kilo {
 namespace behaviour {
 
-// The runner's percept source (runner.py's percepts=): writes
-// the percepts it knows over p (dict.update) and its startle level.
+// The runner's percept source: writes
+// the percepts it knows over p and its startle level.
 class PerceptSource {
  public:
   virtual void provide(BehaviourPercepts& /*p*/, double* startle) { *startle = 0; }
@@ -46,7 +43,7 @@ class PerceptSource {
   ~PerceptSource() = default;
 };
 
-// One tick's record (runner.py step()'s rec).
+// One tick's record.
 struct TickRecord {
   double t;
   uint32_t tick;
@@ -63,7 +60,7 @@ struct TickRecord {
 
 class Runner {
  public:
-  // seed: the RNG's (Python picks a random one and logs it; so does the Mind).
+  // seed: the RNG's (the Mind picks one at each start and logs it).
   Runner(BodyIface& body, const Personality& cfg, Log& log, uint64_t seed, double hz = 10.0);
   // Each choice as a typed record too (record/events.h; null: the log line alone).
   void set_events(record::EventLog* events) { events_ = events; }
@@ -78,12 +75,11 @@ class Runner {
     ctx_.clock_arg = arg;
   }
 
-  // One tick (runner.step()).
+  // One tick (poll() calls it).
   const TickRecord& step();
   // Tick when due on the hz grid; true when it ticked. now in seconds.
   bool poll(double now);
-  // Stop ticking; the running behaviour is halted (its trick cancelled), as
-  // run()'s finally does in Python.
+  // Stop ticking; the running behaviour is halted (its trick cancelled).
   void stop();
   // After stop(): tick again from a fresh start (the IR remote's A5). The
   // drives and the RNG go on; the cached goals are forgotten (re-asserted),
@@ -116,7 +112,7 @@ class Runner {
   Log& log_;
   uint64_t seed_;
   double period_;
-  PyRandom rng_;
+  SeededRandom rng_;
   Library lib_;
   Context ctx_;
   PerceptSource* source_ = nullptr;
@@ -143,7 +139,7 @@ class Runner {
   double start_ = 0;
   uint64_t k_ = 0;
   double last_tick_at_ = 0;
-  // body_events.py
+  // body events
   bool be_primed_ = false;
   bool be_has_epoch_ = false;
   int be_epoch_ = 0;

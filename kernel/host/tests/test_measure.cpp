@@ -1,7 +1,6 @@
-// The self-measurement routine (measure/): the
-// script against the Python's vectors (tests/measure_vectors.txt, made on the
-// frozen model as this test is built; its poses' safety on Kilo's own body is a
-// requirement: test_requirements.cpp), and C5 twice in the whole Mind on a scripted
+// The self-measurement routine (measure/): the script on its own (what it plays, its sweeps on the model
+// this test is built on, a tip cutting one short; its poses' safety on Kilo's own body is a requirement:
+// test_requirements.cpp), and C5 twice in the whole Mind on a scripted
 // body: a run to its end (the stream, the balance off and back, the run in
 // the flight recorder, STAND), every key stopping it, a fall, the
 // refusals (battery, USB, not standing, not level, not still), a tip
@@ -10,9 +9,8 @@
 #include <cmath>
 #include <cstdio>
 #include <cstring>
-#include <fstream>
 #include <functional>
-#include <sstream>
+#include <map>
 #include <string>
 #include <vector>
 #include "measure/measure.h"
@@ -26,84 +24,168 @@ using namespace kilo::measure;
 
 namespace {
 
-// ---- the script against the Python --------------------------------------------------------------
-void test_vectors(const char* path) {
-  std::ifstream in(path);
-  CHECKF(in.good(), "no %s", path);
-  std::string line;
+// ---- the script on its own ------------------------------------------------------------------------
+struct Tick {
+  Pose pose;
+  int step;
+  bool first;
+};
+// The whole script; tips: each {experiment, the sweep or lifted tick it is told as seen, from its phase's start}.
+struct TipAt {
+  int exp;
+  const char* phase;
+  uint32_t into;
+};
+std::vector<Tick> play(std::vector<TipAt> tips = {}) {
+  std::vector<Tick> out;
   Script s;
-  planner::BodyModel m;
-  struct Tip {
-    int exp;
-    uint32_t seen;
-  };
-  std::vector<Tip> tips;
-  uint8_t prev = 0xF;
-  long ticks = 0, runs = 0;
-  double worst = 0;
-  while (std::getline(in, line)) {
-    if (line.empty() || line[0] == '#') continue;
-    std::istringstream ss(line);
-    std::string w;
-    ss >> w;
-    if (w == "run") {
-      s.reset();
-      tips.clear();
-      prev = 0xF;
-      runs++;
-    } else if (w == "tip") {
-      Tip t;
-      ss >> t.exp >> t.seen;
-      tips.push_back(t);
-    } else if (w == "t") {
-      // script.poses: a tip once the planner is TIP_SEEN_LAG_TICKS (7) past it, in its experiment
-      for (size_t i = 0; i < tips.size(); i++) {
-        if (!s.done() && s.step().exp == tips[i].exp && tips[i].seen + 7 <= s.tick()) {
-          s.tip(tips[i].seen);
-          tips.erase(tips.begin() + (long)i);
-          break;
-        }
+  uint32_t from = 0;
+  for (;;) {
+    Tick t;
+    uint32_t tick = s.tick();
+    if (!s.next(&t.pose, &t.first)) break;
+    t.step = s.step_index();
+    out.push_back(t);
+    if (t.first) from = tick;
+    for (size_t i = 0; i < tips.size(); i++)
+      if (!s.done() && s.step().exp == tips[i].exp && std::strcmp(s.step().phase, tips[i].phase) == 0 &&
+          tick == from + tips[i].into + 7) {  // (told a tip 7 ticks after it: the TELEMETRY's way back)
+        CHECK(s.tip(from + tips[i].into));
+        CHECK(!s.tip(from + tips[i].into));  // once
+        tips.erase(tips.begin() + (long)i);
+        break;
       }
-      uint32_t tick;
-      int step, first, x[4], z[4], sup, h[3];
-      double p, r;
-      ss >> tick >> step >> first >> x[0] >> x[1] >> x[2] >> x[3] >> z[0] >> z[1] >> z[2] >> z[3] >> p >> r >> sup >>
-          h[0] >> h[1] >> h[2];
-      Pose pose;
-      bool f = false;
-      bool ok = s.next(&pose, &f);
-      CHECKF(ok, "tick %u: the script ended early", tick);
-      if (!ok) return;
-      bool same = (int)f == first && s.step_index() == step && pose.has_head == (h[0] != -999);
-      for (int k = 0; k < 4; k++) same = same && pose.x[k] == x[k] && pose.z[k] == z[k];
-      for (int k = 0; k < 3; k++) same = same && (!pose.has_head || pose.head[k] == h[k]);
-      CHECKF(same, "tick %u: step %d/%d first %d/%d x %d %d %d %d (want %d %d %d %d) z %d %d %d %d", tick,
-             s.step_index(), step, (int)f, first, pose.x[0], pose.x[1], pose.x[2], pose.x[3], x[0], x[1], x[2], x[3],
-             pose.z[0], pose.z[1], pose.z[2], pose.z[3]);
-      real xs[4], zs[4];
-      for (int k = 0; k < 4; k++) {
-        xs[k] = pose.x[k];
-        zs[k] = pose.z[k];
-      }
-      uint8_t got = 0;
-      planner::Attitude a = rigid_rest(m, xs, zs, prev, &got);
-      prev = got;
-      double d = std::fmax(std::fabs(a.pitch - p), std::fabs(a.roll - r));
-      worst = std::fmax(worst, d);
-      CHECKF(d < 0.02 && got == sup, "tick %u: rest %.4f %.4f sup %d, want %.4f %.4f sup %d", tick, (double)a.pitch,
-             (double)a.roll, got, p, r, sup);
-      ticks++;
-      if (!same) return;
-    } else if (w == "end") {
-      long n;
-      ss >> n;
-      Pose pose;
-      bool f;
-      CHECKF(!s.next(&pose, &f) && s.done(), "the script goes on past %ld ticks", n);
-    }
   }
-  std::printf("measure vectors (%s): %ld runs, %ld ticks, rest within %.4f deg\n", path, runs, ticks, worst);
-  CHECK(runs == 2 && ticks > 11500);
+  CHECK(s.done() && tips.empty());
+  return out;
+}
+bool home(const Pose& p) {
+  for (int k = 0; k < 4; k++)
+    if (p.x[k] != 0 || p.z[k] != kHomeZ) return false;
+  return true;
+}
+// The ticks of an experiment's phase.
+std::vector<Tick> part(const std::vector<Tick>& all, int exp, const char* phase) {
+  const Step* st;
+  measure::steps(&st);
+  std::vector<Tick> out;
+  for (const Tick& t : all)
+    if (st[t.step].exp == exp && std::strcmp(st[t.step].phase, phase) == 0) out.push_back(t);
+  return out;
+}
+
+void test_script() {
+  const Step* st;
+  const int n = measure::steps(&st);
+  std::vector<Tick> all = play();
+  CHECK(n <= kMaxSteps && all.size() == max_ticks() && all.size() <= 130 * 50);
+  CHECK(home(all.front().pose) && home(all.back().pose));
+  int exp = 0;
+  for (int i = 0; i < n; i++) {
+    CHECK(st[i].exp == exp || st[i].exp == exp + 1);  // every experiment, in the table's order
+    exp = st[i].exp;
+    // each ends standing at home a while; every lifted hold is long enough to be read
+    if (i + 1 == n || st[i + 1].exp != exp) {
+      bool zero = true;
+      for (int k = 0; k < 4; k++) zero = zero && st[i].dx[k] == 0 && st[i].dz[k] == 0;
+      CHECKF(st[i].kind == StepKind::Hold && zero && st[i].ticks >= 10, "%s", kExperimentTable[exp].name);
+    }
+    if (std::strcmp(st[i].phase, "lifted") == 0 || std::strcmp(st[i].phase, "up_hold") == 0) CHECK(st[i].ticks >= 25);
+  }
+  CHECK(exp == kExperiments - 1);
+  // one mark per step, and no foot or height jumping but in the stairs' and the quick lifts' moves
+  int firsts = 0;
+  for (const Tick& t : all) firsts += t.first;
+  CHECK(firsts == n);
+  // the stairs: every level but the outermost reached once from below and once from above
+  for (const char* name : {"stairs_pitch", "stairs_roll"}) {
+    std::vector<int> levels;
+    for (int i = 0; i < n; i++)
+      if (std::strcmp(kExperimentTable[st[i].exp].name, name) == 0 && st[i].kind == StepKind::Hold)
+        levels.push_back(st[i].dz[planner::RF] - st[i].dz[planner::LF] + st[i].dz[planner::RB] - st[i].dz[planner::RF]);
+    int top = 0, prev = 0;
+    for (int l : levels) top = std::max(top, std::abs(l));
+    CHECK(top > 0 && levels.back() == 0);
+    std::map<int, int> how;
+    for (int l : levels) {
+      how[l] |= l > prev ? 1 : 2;
+      prev = l;
+    }
+    for (auto& h : how) CHECKF(std::abs(h.first) == top || h.second == 3, "%s level %d: %d", name, h.first, h.second);
+  }
+}
+
+// Each sweep starts on the tripod, the lifted foot in the air, and tips onto that foot on the model by the
+// table's angle, with room before the crossing and after it.
+void test_sweeps_cross() {
+  planner::BodyModel m;
+  std::vector<Tick> all = play();
+  const Step* st;
+  measure::steps(&st);
+  uint8_t prev = 0xF;
+  int exp = -1, sweeps = 0;
+  planner::Attitude start = {}, end = {};
+  int from_x = 0, crossed = 0, last_x = 0;
+  bool tipped = false;
+  auto judge = [&] {
+    if (exp < 0) return;
+    const Experiment& e = kExperimentTable[exp];
+    double dp = (double)(end.pitch - start.pitch) * 16, dr = (double)(end.roll - start.roll) * 16;
+    // (the table's tips are of the model the script was made on: a millimetre or two of the feet's rectangle)
+    CHECKF(tipped && std::fabs(dp - e.tip_pitch_a16) <= 8 && std::fabs(dr - e.tip_roll_a16) <= 8,
+           "%s tips %.0f %.0f a16, the table %d %d", e.name, dp, dr, e.tip_pitch_a16, e.tip_roll_a16);
+    CHECKF(std::abs(crossed - from_x) >= 10 && std::abs(last_x - crossed) >= 4, "%s: from %d, crosses at %d, to %d",
+           e.name, from_x, crossed, last_x);
+    sweeps++;
+  };
+  for (const Tick& t : all) {
+    real xs[4], zs[4];
+    for (int k = 0; k < 4; k++) {
+      xs[k] = t.pose.x[k];
+      zs[k] = t.pose.z[k];
+    }
+    planner::Attitude a = rigid_rest(m, xs, zs, prev, &prev);
+    if (home(t.pose)) CHECK(prev == 0xF && std::fabs(a.pitch) < 0.01 && std::fabs(a.roll) < 0.01);
+    if (st[t.step].kind != StepKind::Sweep) {
+      judge();
+      exp = -1;
+      continue;
+    }
+    const int up = 1 << kExperimentTable[st[t.step].exp].lifted;
+    if (t.first) {
+      exp = st[t.step].exp;
+      start = a;
+      from_x = t.pose.x[0];
+      tipped = false;
+      CHECK(prev == (0xF & ~up));
+    }
+    if (!tipped && (prev & up)) {
+      tipped = true;
+      crossed = t.pose.x[0];
+    }
+    end = a;
+    last_x = t.pose.x[0];
+  }
+  CHECK(sweeps == 8);
+}
+
+// A tip told ends its sweep kTipExtraMm past where it was, and nothing else changes; told in the lifted hold,
+// the sweep is kTipExtraMm long. A tip told anywhere else is not one.
+void test_tip_cuts_the_sweep() {
+  auto named = [](const char* name) {
+    for (int i = 0; i < kExperiments; i++)
+      if (std::strcmp(kExperimentTable[i].name, name) == 0) return i;
+    return -1;
+  };
+  const int lf = named("edge_lf"), rf = named("edge_rf");
+  std::vector<Tick> whole = play(), cut = play({{lf, "sweep", 30}, {rf, "lifted", 3}});
+  std::vector<Tick> sweep = part(cut, lf, "sweep"), was = part(whole, lf, "sweep");
+  CHECK(sweep.size() < was.size() && part(cut, rf, "sweep").size() == (size_t)(kTipExtraMm * kTicksPerMm));
+  int way = was.back().pose.x[0] > was.front().pose.x[0] ? 1 : -1;
+  CHECK(sweep.back().pose.x[0] == sweep[30].pose.x[0] + way * kTipExtraMm);
+  CHECK(cut.size() < whole.size() && home(cut.back().pose));
+  Script s;
+  CHECK(!s.tip(0));  // standing still at the start
 }
 
 // ---- C5 twice in the whole Mind ---------------------------------------------------------------------------
@@ -147,30 +229,11 @@ struct Rig : MindRig {
     }
     if (each) each(*this);
   }
-  bool ring_has(const char* t) {
-    LogRing& r = mind.log();
-    for (uint32_t s = r.first_seq(); s < r.next_seq(); s++) {
-      const LogEntry* e = r.get(s);
-      if (e != nullptr && std::strstr(e->text, t) != nullptr) return true;
-    }
-    return false;
-  }
   // every MARK the flight recorder holds, in order
   std::vector<std::string> marks() {
     std::vector<std::string> out;
-    const record::FlightStore& f = mind.recorder().flight();
-    if (f.empty()) return out;
-    for (uint32_t s = f.first_seq(); s <= f.last_seq(); s++) {
-      const uint8_t* b = f.block(s);
-      uint32_t used = f.used(s), p = KILO_RECORD_BLOCK_HEADER_SIZE;
-      while (p + KILO_WALK_RECORD_HEADER_SIZE <= used) {
-        kilo_walk_record_header_t rh;
-        std::memcpy(&rh, b + p, sizeof rh);
-        p += sizeof rh;
-        if (rh.kind == KILO_WALK_RECORD_MARK) out.push_back(std::string((const char*)b + p, rh.len));
-        p += rh.len;
-      }
-    }
+    for (const Rec& x : records())
+      if (x.kind == KILO_WALK_RECORD_MARK) out.push_back(x.payload);
     return out;
   }
   bool marked(const char* prefix) {
@@ -202,8 +265,7 @@ void test_full_run() {
   r.start();
   r.measure_keys();
   CHECKF(r.measuring(), "not measuring");
-  CHECK(r.ring_has("remote C5 (0x90, calibration posture): posture calib (C5 again: measure himself)"));
-  CHECK(r.ring_has("remote C5 (0x90, calibration posture): standing, measuring (about 2 minutes; any key stops it)"));
+  CHECK(r.keys(0x90, KILO_KEY_OUTCOME_DONE) == 2);  // the calibration posture, then the routine
   r.run_ms(1000);
   const Goal* b = r.goal(KILO_MSG_SET_BALANCE);
   CHECK(b != nullptr && b->payload[0] == 0);  // the balance off while it measures
@@ -267,24 +329,25 @@ void test_full_run() {
   for (const std::string& m : r.marks()) steps += m.compare(0, 5, "step ") == 0;
   const Step* st;
   CHECK(steps == measure::steps(&st));
-  CHECK(r.ring_has("measure: done"));
 }
 
 void test_stops() {
+  enum After { Posture, Walks, Plays };
   struct Case {
     uint16_t key;
-    const char* line;
+    int outcome;
+    After after;
     int posture;  // the posture goal after
   } cases[] = {
-      {0x02, "remote B6 (0x02, stand): measurement stopped, posture stand", KILO_POSTURE_STAND},
-      {0x90, "remote C5 (0x90, calibration posture): measurement stopped: standing", KILO_POSTURE_STAND},
-      {0xA2, "remote A7 (0xA2, sleep): measurement stopped, posture rest", KILO_POSTURE_REST},
-      {0xE2, "remote C7 (0xE2, freeze): frozen (measurement stopped: standing)", KILO_POSTURE_STAND},
-      // every other key stops it too, then does its own action once it has ended (a key always
-      // does what it says): A4 walks (no posture goal: -1), C1 has none, B2 kicks
-      {0x68, "remote A4 (0x68, trot): measurement stopped, walk forward (trot) 144.0 mm/s", -1},
-      {0x52, "remote C1 (0x52, none): measurement stopped, no action on this key", KILO_POSTURE_STAND},
-      {0x38, "remote B2 (0x38, kick): measurement stopped, kick started: from stand", -2},
+      {0x02, KILO_KEY_OUTCOME_DONE, Posture, KILO_POSTURE_STAND},   // B6
+      {0x90, KILO_KEY_OUTCOME_DONE, Posture, KILO_POSTURE_STAND},   // C5
+      {0xA2, KILO_KEY_OUTCOME_DONE, Posture, KILO_POSTURE_REST},    // A7
+      {0xE2, KILO_KEY_OUTCOME_DONE, Posture, KILO_POSTURE_STAND},   // C7
+      // every other key stops it too, then does its own action once it has ended (a key always does what
+      // it says): A4 walks, C1 has none, B2 kicks
+      {0x68, KILO_KEY_OUTCOME_DONE, Walks, 0},
+      {0x52, KILO_KEY_OUTCOME_DONE, Posture, KILO_POSTURE_STAND},
+      {0x38, KILO_KEY_OUTCOME_DONE, Plays, 0},
   };
   for (const Case& c : cases) {
     Rig r(cfg());
@@ -293,17 +356,18 @@ void test_stops() {
     r.run_ms(4000);
     CHECK(r.measuring());
     size_t feet = r.body.count(KILO_MSG_POSE);
+    const int before = r.keys(c.key, c.outcome);
     r.key(c.key, 60);
-    for (int i = 0; i < 2000 && !r.ring_has(c.line); i++) r.pass();  // (after its end; a trick is made first)
-    CHECKF(r.ring_has(c.line), "key 0x%02x: no '%s'", c.key, c.line);
+    for (int i = 0; i < 100 && r.keys(c.key, c.outcome) == before; i++) r.run_ms(80);  // (a trick is made first)
+    CHECKF(r.keys(c.key, c.outcome) == before + 1, "key 0x%02x: no outcome %d", c.key, c.outcome);
     CHECKF(!r.measuring(), "key 0x%02x: still measuring", c.key);
     CHECK(std::strncmp(r.mind.measure().ended(), "stopped by ", 11) == 0 && !r.mind.measure().ended_ok());
     CHECK(r.marked("end reason=STOPPED"));
-    if (c.posture == -1) {  // the walk key: walking
+    if (c.after == Walks) {
       CHECK(r.mind.walker().active());
       continue;
     }
-    if (c.posture == -2) {  // the trick key: playing
+    if (c.after == Plays) {
       CHECK(r.mind.player().busy());
       continue;
     }
@@ -339,7 +403,7 @@ void test_fall_and_tilt() {
     r.body.roll = 30 * 16;  // picked up, or over
     r.run_ms(200);
     r.run_ms(1600);
-    CHECK(!r.measuring() && r.marked("end reason=ABORTED") && r.ring_has("tilted past 25 deg"));
+    CHECK(!r.measuring() && r.marked("end reason=ABORTED"));
     const Goal* p = r.goal(KILO_MSG_SET_POSTURE);
     CHECK(p != nullptr && p->payload[1] == KILO_POSTURE_STAND);
   }
@@ -351,7 +415,7 @@ void test_fall_and_tilt() {
     r.follow = false;
     r.body.pitch = 12 * 16;  // 12 deg off the model's level
     r.run_ms(1800);
-    CHECK(!r.measuring() && r.ring_has("deg off the model's prediction"));
+    CHECK(!r.measuring() && r.marked("end reason=ABORTED"));
   }
 }
 
@@ -360,19 +424,19 @@ void test_refusals() {
     const char* name;
     std::function<void(Rig&)> before;  // before the start (the battery at rest is the last 20 s' highest)
     std::function<void(Rig&)> set;     // after standing
-    const char* why;
+    int reason;  // the key's (enum key_reason)
   } cases[] = {
-      {"battery", [](Rig& r) { r.body.batt_mv = 7300; }, [](Rig&) {}, "measure refused: battery 7300 mV at rest (needs 7400)"},
+      {"battery", [](Rig& r) { r.body.batt_mv = 7300; }, [](Rig&) {}, KILO_KEY_REASON_BATTERY},
       {"usb", [](Rig& r) { r.body.flags |= KILO_TELEMETRY_FLAGS_NO_BATTERY; }, [](Rig&) {},
-       "measure refused: on USB power (no battery)"},
+       KILO_KEY_REASON_OTHER},
       {"tilted", [](Rig&) {}, [](Rig& r) { r.body.pitch = 12 * 16; r.run_ms(1100); },
-       "measure refused: not level and still (pitch 12.00 roll 0.00"},
+       KILO_KEY_REASON_OTHER},
       {"moving", [](Rig&) {},
        [](Rig& r) {
          r.each = [](Rig& q) { q.body.roll = (int16_t)((q.body.tick / 5) % 2 ? 4 * 16 : 0); };
          r.run_ms(1100);
        },
-       "measure refused: not level and still"},
+       KILO_KEY_REASON_OTHER},
   };
   for (const Case& c : cases) {
     Rig r(cfg());
@@ -384,15 +448,18 @@ void test_refusals() {
     r.key(0x90, 1500);  // C5 twice: the calibration posture, then STAND and the routine asked until it gives up
     r.key(0x90, 100);
     r.run_ms(7000);
-    CHECKF(!r.measuring() && r.ring_has(c.why), "%s: no '%s'", c.name, c.why);
-    if (!r.ring_has(c.why))
-      for (const std::string& l : r.log.lines)
-        if (l.find("remote B") != std::string::npos) std::printf("    %s\n", l.c_str());
+    CHECKF(!r.measuring() && r.keys(0x90, KILO_KEY_OUTCOME_REFUSED, c.reason) == 1, "%s: not refused for %d", c.name,
+           c.reason);
     CHECK(r.body.count(KILO_MSG_POSE) == 0 && r.mind.recorder().runs_total() == 0);
-    // the battery's refusal has its own eye signal (three orange flashes); the others the plain purple
-    bool battery = std::string(c.name) == "battery";
-    CHECKF(r.ring_has(battery ? "signal refused_battery why=key refused: battery" : "signal refused why=key refused"),
-           "%s: its signal", c.name);
+    CHECK(r.mind.measure().refused_battery() == (c.reason == KILO_KEY_REASON_BATTERY));
+  }
+  {  // the same with nothing wrong: he measures
+    Rig r(cfg());
+    r.follow = false;
+    r.start();
+    r.stand();
+    r.measure_keys();
+    CHECK(r.measuring() && r.keys(0x90, KILO_KEY_OUTCOME_REFUSED) == 0);
   }
   {  // C5 once: the calibration posture, nothing measured
     Rig r(cfg());
@@ -486,12 +553,11 @@ void test_lean_is_not_a_tip() {
 
 }  // namespace
 
-int main(int argc, char** argv) {
-  const char* path = "tests/measure_vectors.txt";
-  for (int i = 1; i < argc; i++)
-    if (std::strstr(argv[i], "measure_vectors")) path = argv[i];
+int main() {
   return run_cases("measure", {
-      {"test_vectors", [path] { test_vectors(path); }},
+      CASE(test_script),
+      CASE(test_sweeps_cross),
+      CASE(test_tip_cuts_the_sweep),
       CASE(test_full_run),
       CASE(test_stops),
       CASE(test_fall_and_tilt),

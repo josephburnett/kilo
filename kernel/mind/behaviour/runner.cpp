@@ -9,7 +9,7 @@ namespace behaviour {
 
 namespace {
 
-// body_events.py WATCHED
+// The events that get a log line.
 bool watched(uint8_t code) {
   return code == KILO_EVENT_FELL || code == KILO_EVENT_WATCHDOG || code == KILO_EVENT_LOW_BATTERY ||
          code == KILO_EVENT_BATTERY_OK || code == KILO_EVENT_BOOT || code == KILO_EVENT_LINK_RESTORED ||
@@ -113,6 +113,7 @@ const TickRecord& Runner::step() {
   body_.snapshot(snap);
   if (!has_key_ || snap.has_epoch != key_has_epoch_ || snap.epoch != key_epoch_ || snap.reboots != key_reboots_ ||
       snap.connected != key_connected_) {
+    if (has_key_) lib_.root().halt();  // what runs asked its posture once, at its start: start afresh
     ctx_.data.forget_goals();
     has_key_ = true;
     key_has_epoch_ = snap.has_epoch;
@@ -153,7 +154,7 @@ const TickRecord& Runner::step() {
   in.social = ctx_.percepts.face || ctx_.percepts.pet;
   in.startle = ctx_.percepts.startle;
   in.approaching = ctx_.percepts.approaching;
-  ctx_.drives.update(dt, in, cfg_, &rng_);
+  ctx_.drives.update(dt, in, cfg_);
   uint32_t errors_before = ctx_.errors;
   lib_.root().tick(ctx_);
   ctx_.end_tick();

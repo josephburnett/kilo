@@ -1,6 +1,5 @@
 // body: what the behaviours call on the body, and where the runner gets
-// its snapshot. Python counterpart: the duck-typed body of
-// kilo/behaviour/library.py and kilo/behaviour/runner.py; the Mind implements it over its
+// its snapshot; the Mind implements it over its
 // SerialLink and TrickPlayer (mind.cpp), the tests with a recording fake.
 //
 // The defaults refuse (no pure virtuals: the freestanding core does not
@@ -15,11 +14,11 @@ namespace behaviour {
 
 class BodyIface {
  public:
-  // runner hooks (runner.py's body.snapshot(), on_tick())
+  // runner hooks
   virtual void snapshot(Snapshot& out) { out = Snapshot(); }
   virtual void on_tick() {}
   // Latch a posture (rest, sit, stand, balance = stand with the flag);
-  // balance -1 is Python's None (the name decides). False: refused.
+  // balance 0 or 1, or -1: the name decides. False: refused.
   virtual bool posture(const char* /*name*/, int8_t /*balance*/) { return false; }
   virtual bool set_balance(bool /*enable*/) { return false; }
   virtual bool look(double /*pan_deg*/, double /*tilt_deg*/) { return false; }

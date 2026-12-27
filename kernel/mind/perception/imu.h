@@ -1,6 +1,5 @@
 // imu: percepts from the TELEMETRY attitude: tilted, picked_up, tap, pet,
-// startle. A port of kilo/perception/imu.py with the same detectors,
-// thresholds (ImuConfig) and windows. Attitude convention as measured on
+// startle (their thresholds and windows: ImuConfig). Attitude convention as measured on
 // Kilo: nose down = +pitch, right side up = +roll, degrees.
 //
 // - tilted / level: more than tilt_deg (25) from the reference for
@@ -18,9 +17,8 @@
 // While the body moves itself (STREAM, CALIB, BOOT, the
 // gait/trick flags) and for settle_s after a mode change, only tilt runs.
 //
-// What differs: the attitude history is a fixed ring of kBuf samples (4.5 s
-// at up to 56 Hz; the oldest are dropped beyond, Python keeps all of
-// them); the cooldown bookkeeping is per event kind instead of a dict.
+// The attitude history is a fixed ring of kBuf samples (4.5 s at up to
+// 56 Hz; the oldest are dropped beyond).
 #ifndef KILO_MIND_PERCEPTION_IMU_H
 #define KILO_MIND_PERCEPTION_IMU_H
 #include <stdint.h>

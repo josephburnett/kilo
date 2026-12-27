@@ -105,25 +105,21 @@ void UltrasonicDetector::feed(double t, bool has_distance, double distance_mm, P
   has_distance_ = true;
   distance_mm_ = f;
   has_rate_ = hist_n_ >= c.min_speed_points;
-  if (has_rate_) {  // _slope(): least squares, Python's sums
-    PySum st, sv;
+  if (has_rate_) {  // the least squares slope
+    double tm = 0, vm = 0;
     for (int i = 0; i < hist_n_; i++) {
-      st.add(hist(i).t);
-      sv.add(hist(i).v);
+      tm += hist(i).t;
+      vm += hist(i).v;
     }
-    double tm = st.value() / hist_n_, vm = sv.value() / hist_n_;
-    PySum sxx, sxy;
+    tm /= hist_n_;
+    vm /= hist_n_;
+    double xx = 0, xy = 0;
     for (int i = 0; i < hist_n_; i++) {
       double dt = hist(i).t - tm;
-      sxx.add(dt * dt);
+      xx += dt * dt;
+      xy += dt * (hist(i).v - vm);
     }
-    double xx = sxx.value();
-    if (xx <= 0) {
-      rate_ = 0.0;
-    } else {
-      for (int i = 0; i < hist_n_; i++) sxy.add((hist(i).t - tm) * (hist(i).v - vm));
-      rate_ = sxy.value() / xx;
-    }
+    rate_ = xx > 0 ? xy / xx : 0.0;
   }
   zone_step(t, f, out);
   approach_step(t, f, out);

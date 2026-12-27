@@ -1,5 +1,4 @@
-// body_state: the mind's view of the body as the link sees it. Python
-// counterpart: BodyState in kilo/body/state.py: the part the link updates
+// body_state: the mind's view of the body as the link sees it: what the link updates
 // (latest TELEMETRY with the tick unwrapped, the epoch, the last HELLO and
 // protocol check, reboots, events) and its derived values (distance median
 // and approach speed), which the behaviour runner reads. Fallen, upright and
@@ -13,7 +12,7 @@
 
 namespace kilo {
 
-constexpr int16_t kNoEpoch = -1;  // Python's epoch None: no HELLO, TELEMETRY or EVENT yet
+constexpr int16_t kNoEpoch = -1;  // no HELLO, TELEMETRY or EVENT yet
 
 struct BodyState {
   bool connected = false;
@@ -48,7 +47,7 @@ struct BodyState {
   // Connected, and a TELEMETRY less than lost_us old.
   bool alive(uint64_t now_us, uint32_t lost_us) const;
 
-  // ---- derived (state.py properties) ----------------------------------------------
+  // ---- derived ----------------------------------------------
   // Median of the last 3 echoes (0 = no echo is skipped); false before any.
   bool distance_mm(double* mm) const;
   // Closing speed (mm/s, positive = closer) over the last 8 medians; false
@@ -59,9 +58,9 @@ struct BodyState {
     uint64_t at_us;
     double median;
   };
-  uint16_t dist_[3] = {};  // the last echoes (state.py _dist, maxlen 3)
+  uint16_t dist_[3] = {};  // the last echoes
   uint8_t dist_n_ = 0;
-  DistPoint dist_hist_[8] = {};  // (arrival, median) (_dist_hist, maxlen 8)
+  DistPoint dist_hist_[8] = {};  // (arrival, median)
   uint8_t dist_hist_head_ = 0, dist_hist_n_ = 0;
 };
 

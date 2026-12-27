@@ -82,9 +82,9 @@ TESTS += test_camera
 TESTS += test_vision
 # The picture's own motion (vision/self_motion): made pictures moved by known amounts, at both sizes.
 TESTS += test_self_motion
-# Kilo measures himself (measure/): the script against the Python, its poses' safety, C5 twice in the Mind.
+# Kilo measures himself (measure/): the script, its sweeps on the model, C5 twice in the Mind.
 TESTS += test_measure
-# The state estimate and the intents (intent/): the Python reference's vectors, the tables, B6 and A7 in the Mind.
+# The state estimate and the intents (intent/): the estimate and the steps on their own, B6 and A7 in the Mind.
 TESTS += test_intent
 # The original firmware's skills as engine moves (engine/skill.h): the conversion, the prediction, the keys, a play each.
 TESTS += test_skills
@@ -278,20 +278,9 @@ clean:
 -include $(shell find $(B) -name '*.d' 2>/dev/null)
 
 # ---- tricks, perception, behaviour, remote and the Mind ------------
-# Perception and behaviour compute in double as Python does (util/dmath.h):
-# the drives' arousal decay needs exp, their optional gaussian noise log, sin
-# and cos (GCC fuses the pair into sincos). Circle links libm, which has them.
-ALLOWED += exp log sin cos sincos
-# The remote, the flight recorder (and the host server that serves it), light sleep (it uses the
-# remote's keys and the saver), the distance guard, the alive layer, the sounds and the Mind use the planner's
-# float types: the double-planner builds (the vector test's twin, the bench) leave them out
-# (their recipes expand these at run time).
-FLOAT_ONLY := mind/camera/vision.o mind/remote/% mind/record/% mind/net/host_% mind/power/% mind/mind.o mind/guard/% mind/behaviour/alive.o \
-              mind/measure/% \
-              mind/intent/% \
-              mind/sound/%
-DBL_OBJS := $(filter-out $(addprefix $(B)/san/,$(FLOAT_ONLY)),$(DBL_OBJS))
-BENCH_DBL_OBJS := $(filter-out $(addprefix $(B)/obj/,$(FLOAT_ONLY)),$(BENCH_DBL_OBJS))
+# Perception and behaviour compute in double (util/dmath.h): the drives' arousal decay needs exp, the eyes'
+# breathing sin. Circle links libm, which has them.
+ALLOWED += exp sin
 
 # ---- finding Kilo by name (net/mdns.h) ----------------------------------------------------
 # The responder on a loopback UDP port, for test.sh's `kilo find --ask`.

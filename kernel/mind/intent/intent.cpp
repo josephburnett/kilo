@@ -6,22 +6,7 @@
 namespace kilo {
 namespace intent {
 
-uint8_t posture_of(State s) {
-  switch (s) {
-    case State::Sitting:
-      return KILO_POSTURE_SIT;
-    case State::Resting:
-      return KILO_POSTURE_REST;
-    default:
-      return KILO_POSTURE_STAND;
-  }
-}
-
-bool get_up_from(State s) {
-  if ((int)s >= kStates) return false;
-  int idx = kNext[(int)s][goal_index(State::Standing)];
-  return idx >= 0 && kEdges[idx].kind == EdgeKind::Right;
-}
+bool get_up_from(State s) { return next_step(s, State::Standing).kind == StepKind::Right; }
 
 namespace {
 const char* posture_word(uint8_t posture) {
@@ -172,9 +157,9 @@ void Intent::body_posture(State to, uint64_t now, const char* why) {
   enter(Phase::Posture, now);
 }
 
-void Intent::start_edge(const Edge& e, State st, uint64_t now) {
+void Intent::start_step(const Step& e, State st, uint64_t now) {
   switch (e.kind) {
-    case EdgeKind::Right: {
+    case StepKind::Right: {
       if (rightings_ >= kMaxRightings) {
         give_up(st, "the get-up did not right him");
         return;
@@ -211,7 +196,7 @@ void Intent::start_edge(const Edge& e, State st, uint64_t now) {
       enter(Phase::Move, now);
       return;  // poll() starts it once the trick player is free
     }
-    case EdgeKind::Engine: {
+    case StepKind::Engine: {
       engine::PostureGoal pg;
       pg.posture = posture_of(e.to);
       pg.tempo = tempo_;
@@ -225,7 +210,7 @@ void Intent::start_edge(const Edge& e, State st, uint64_t now) {
       planned(ps, now);
       return;
     }
-    case EdgeKind::Posture:
+    case StepKind::Posture:
       body_posture(e.to, now, "no pose the model knows");
       return;
     default:
@@ -324,19 +309,18 @@ void Intent::decide(State st, uint64_t now) {
     enter(Phase::Wake, now);
     return;
   }
-  int g = goal_index(goal_);
-  int idx = (int)st < kStates && g >= 0 ? kNext[(int)st][g] : -1;
-  if (idx < 0) {
+  Step next = next_step(st, goal_);
+  if (next.kind == StepKind::None) {
     give_up(st, "no step leads from there");
     return;
   }
-  if (kEdges[idx].kind == EdgeKind::Right && !get_up_) {
+  if (next.kind == StepKind::Right && !get_up_) {
     // down, and this intent is not the get-up: it ends here; the get-up is the righting's (its guards)
     logf(log_, LogLevel::Info, "intent: he is %s: the get-up is the righting's, not this intent's", state_name(st));
     finish(false, "he is down: the get-up is the righting's");
     return;
   }
-  start_edge(kEdges[idx], st, now);
+  start_step(next, st, now);
 }
 
 void Intent::poll() {

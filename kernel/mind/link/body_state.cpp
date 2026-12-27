@@ -22,7 +22,7 @@ bool BodyState::on_telemetry(const kilo_telemetry_t& t, uint64_t now_us, int16_t
   has_telemetry = true;
   telemetry_at_us = now_us;
   telemetry_count++;
-  if (t.dist_mm != 0) {  // state.py: the echo, then (arrival, median of the last 3)
+  if (t.dist_mm != 0) {  // the echo, then (arrival, median of the last 3)
     if (dist_n_ == 3) {
       dist_[0] = dist_[1];
       dist_[1] = dist_[2];

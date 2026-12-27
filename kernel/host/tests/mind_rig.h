@@ -11,6 +11,7 @@
 #include "mind.h"
 #include "remote/keys.h"
 #include "tricks/model.h"
+#include "tests/blocks.h"
 #include "tests/body_rig.h"
 #include "tests/check.h"
 #include "tests/fake_card.h"
@@ -61,6 +62,35 @@ struct MindRig {
   void attach_recorder(uint32_t bytes = 4u << 20) {
     mem.resize(bytes);
     mind.attach_recorder(mem.data(), (uint32_t)mem.size());
+  }
+  // What the flight recorder holds (attach_recorder), and questions of it a test asks often.
+  std::vector<Rec> records() { return ram_records(mind.recorder().flight()); }
+  // Moves asked of the request path by `asker` (enum request_asker) of a kind (enum request_what), accepted or
+  // refused; name: this one ("" for any).
+  int requests(uint8_t asker, uint8_t what, bool accepted, const std::string& name = "") {
+    return count_typed<kilo_rec_request_t>(
+        records(), KILO_WALK_RECORD_REQUEST, [&](const kilo_rec_request_t& q, const std::vector<std::string>& s) {
+          return q.asker == asker && q.what == what && (q.accepted != 0) == accepted && (name.empty() || s[0] == name);
+        });
+  }
+  // A remote key's outcomes (enum key_outcome; reason: enum key_reason).
+  int keys(uint16_t arg, uint8_t outcome, int reason = -1) {
+    return count_typed<kilo_rec_key_t>(records(), KILO_WALK_RECORD_KEY,
+                                       [&](const kilo_rec_key_t& k, const std::vector<std::string>&) {
+                                         return k.arg == arg && k.outcome == outcome && (reason < 0 || k.reason == reason);
+                                       });
+  }
+  // How often the state estimate went from one state to another.
+  int went(intent::State from, intent::State to) {
+    return count_typed<kilo_now_posture_t>(
+        records(), KILO_WALK_RECORD_POSTURE, [&](const kilo_now_posture_t& p, const std::vector<std::string>&) {
+          return p.before == (uint8_t)from && p.state == (uint8_t)to;
+        });
+  }
+  // Passes until the eyes show this colour, at most ms.
+  bool eyes_show(const signals::Look& look, uint32_t ms = 3000) {
+    for (uint32_t t = 0; t < ms && !signals::same(mind.eye_driver().sent(), look); t += 4) pass();
+    return signals::same(mind.eye_driver().sent(), look);
   }
   void start(uint32_t settle_ms = 100) {
     mind.start();

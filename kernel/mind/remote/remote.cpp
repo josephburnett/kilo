@@ -90,7 +90,7 @@ double stop_timeout_s(double period_ms) {
       if (t > period_ms) period_ms = t;
     }
   }
-  return 2 * period_ms / 1000.0 + 3.5;  // walker.py stop_timeout(): the stride's ramp-down is up to 2 s
+  return 2 * period_ms / 1000.0 + 3.5;  // the stride's ramp-down is up to 2 s
 }
 
 RemoteControl::RemoteControl(SerialLink& link, request::Requests& requests, Clock& clock, Log& log)

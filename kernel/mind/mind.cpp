@@ -1456,7 +1456,7 @@ void Mind::Body::play_cancel(uint32_t handle) {
 void Mind::Body::beep(const uint16_t (*)[2], int) { unsupported_beeps++; }  // the body has no beep from the mind: counted
 
 void Mind::Body::provide(behaviour::BehaviourPercepts& p, double* startle) {
-  // runner.py behaviour_percepts(): what Percepts knows, face false (no camera)
+  // what Percepts knows, face false (no camera)
   const perception::Percepts& pc = m_.percepts_;
   p.face = false;
   p.pet = pc.pet();

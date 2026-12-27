@@ -79,8 +79,8 @@ constexpr uint64_t kQueueWaitUs = KILO_LOOP_FEED_WALK_QUEUE_MS * 1000u;
 constexpr int kSnaps = kLookahead + 3;         // the solver as it was before each of the last ticks (halt)
 constexpr int kReplanAheadTicks = KILO_LOOP_FEED_REPLAN_AHEAD_TICKS;
 
-// The body's tick, estimated from TELEMETRY arrival times (walker.py
-// BodyClock): body time = local time + the largest (tick x 20 ms - arrival)
+// The body's tick, estimated from TELEMETRY arrival times (the body's
+// clock): body time = local time + the largest (tick x 20 ms - arrival)
 // of the window, the least delayed frame; restarted from the newest frames
 // when kClockResetFrames in a row are more than kClockBehindUs below that maximum
 // (the body's tick fell back after a stall of its loop).
@@ -128,7 +128,7 @@ enum class WalkPhase : uint8_t {
   Streaming,  // POSE going out (also through the planned stop and the handover)
 };
 
-// One walk's stream counters and end (Python's Stream attributes).
+// One walk's stream counters and end.
 struct StreamStats {
   uint32_t sent;
   uint32_t skipped;     // planned ticks already past when planned: not sent
@@ -246,7 +246,7 @@ class Walker {
  private:
   // Walk, or while walking change gait, direction, speed, steer and cadence
   // at once (a gait change after every leg has stepped home). Null when accepted, else why
-  // not (Python's WalkError): nothing changed then. Only the request path starts a walk
+  // not: nothing changed then. Only the request path starts a walk
   // (request/request.h); the host tests of the walker itself through EngineTestAccess.
   friend class request::Requests;
   friend struct kilo::EngineTestAccess;
@@ -324,7 +324,7 @@ class Walker {
   kilo_event_t ev_q_[kQueue] = {};
   int ev_head_ = 0, ev_n_ = 0;
 
-  // the stream (Python's Stream)
+  // the stream
   int16_t epoch_ = 0;
   uint32_t reboots_ = 0;
   StreamStats stats_ = {};

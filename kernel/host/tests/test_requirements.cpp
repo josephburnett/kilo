@@ -9,7 +9,8 @@
 //   2. every walk level the remote asks stays inside the body: no joint faster than the board's slew, every
 //      joint inside its limits, every foot inside POSE's range and the leg's reach, the weight inside three feet;
 //   3. the distance guard's stopping allowance covers the planner's quick stop at every speed;
-//   4. the self-measurement's poses are safe with the centre of mass anywhere in its bands.
+//   4. the self-measurement's poses are safe with the centre of mass anywhere in its bands;
+//   5. the state estimate names every posture Kilo was told to hold in the recordings, with room to spare.
 #include <cmath>
 #include <cstdio>
 #include <cstring>
@@ -20,6 +21,7 @@
 #include "engine/skill.h"
 #include "engine/solve.h"
 #include "guard/guard.h"
+#include "intent/estimate.h"
 #include "measure/script.h"
 #include "proto/kilo_protocol.h"
 #include "remote/keys.h"
@@ -276,6 +278,30 @@ void requirement_the_self_measurement_is_safe() {
   CHECKF(max_tilt <= 12, "a tip tilts him %.1f deg", (double)max_tilt);  // caught 5 mm down; the fall reflex is 75
 }
 
+// ---- 5. the state estimate knows the postures ---------------------------------------------------------------
+// What Kilo's IMU read, still, in each posture he was told to hold: the recordings' means (`python -m kilo.logs
+// states` tabulates them), and three times their spread each way.
+void requirement_the_estimate_names_his_postures() {
+  const intent::Table table(kLive);
+  const struct {
+    intent::Cmd cmd;
+    intent::State state;
+    double pitch, roll;
+  } recorded[] = {{intent::Cmd::Stand, intent::State::Standing, 2.4, 0.2},
+                  {intent::Cmd::Sit, intent::State::Sitting, -25.7, 2.1},
+                  {intent::Cmd::Rest, intent::State::Resting, 0.7, -1.7}};
+  const double spread = 3 * intent::kSpreadDeg;
+  for (const auto& c : recorded)
+    for (double dp : {-spread, 0.0, spread})
+      for (double dr : {-spread, 0.0, spread}) {
+        intent::Answer a = intent::classify((int16_t)std::lround((c.pitch + dp) * 16),
+                                            (int16_t)std::lround((c.roll + dr) * 16), c.cmd, intent::State::Unknown,
+                                            table);
+        CHECKF(a.state == c.state && a.confidence >= 50, "%s at %+.1f %+.1f: %s, confidence %d",
+               intent::state_name(c.state), dp, dr, intent::state_name(a.state), (int)a.confidence);
+      }
+}
+
 }  // namespace
 
 int main() {
@@ -284,5 +310,6 @@ int main() {
       CASE(requirement_every_walk_level_stays_inside_the_body),
       CASE(requirement_the_guard_stops_in_time),
       CASE(requirement_the_self_measurement_is_safe),
+      CASE(requirement_the_estimate_names_his_postures),
   });
 }

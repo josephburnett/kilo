@@ -1,9 +1,5 @@
-// personality: drive rates, behaviour weights and selector tuning. Python
-// counterpart: kilo/behaviour/personality.py, which loads and validates
-// personality.yaml over its DEFAULTS. The mind has no YAML parser: the
-// laptop converts the file (personality.load(), so the merge, the
-// validation and the defaults are Python's) into personality.gen.cpp with
-// behaviour/gen_personality.py, and the mind reads the table.
+// personality: Kilo's drive rates, behaviour weights and selector tuning, as one table: kPersonality
+// (personality.cpp, which says what each number does). The tests build others from it.
 #ifndef KILO_MIND_BEHAVIOUR_PERSONALITY_H
 #define KILO_MIND_BEHAVIOUR_PERSONALITY_H
 #include <stdint.h>
@@ -11,9 +7,10 @@
 namespace kilo {
 namespace behaviour {
 
-// personality.BEHAVIOURS, in order (the selector's order).
+// The behaviours, in the selector's order.
 enum BehaviourId : uint8_t { kIdle, kExplore, kNap, kGreet, kStartle, kBehaviours };
-// personality.TERMS, in order.
+// What a behaviour's score is made of: 1, the drives (fatigue: 1 - energy, calm: 1 - arousal), and the
+// percepts as 0 or 1.
 enum Term : uint8_t {
   kBase, kEnergy, kFatigue, kCuriosity, kSociability, kArousal, kCalm, kFace, kPet, kNear, kApproaching, kAlone,
   kTerms
@@ -21,17 +18,17 @@ enum Term : uint8_t {
 
 const char* behaviour_name(uint8_t b);
 
-// One `term: weight` of a behaviour; a product "a*b" has up to kMaxFactors factors.
+// One weighted term of a behaviour's score, or a product of up to kMaxFactors of them.
 struct Weight {
   static constexpr int kMaxFactors = 3;
-  uint8_t n;  // factors
+  uint8_t n;  // factors (0: past the behaviour's last)
   uint8_t factors[kMaxFactors];
   double w;
 };
 
 struct Personality {
   static constexpr int kMaxWeights = 8;      // per behaviour
-  static constexpr int kMaxAliveTricks = 8;  // personality.MAX_ALIVE_TRICKS
+  static constexpr int kMaxAliveTricks = 8;
   const char* name;
   // drives
   double initial_energy, initial_curiosity, initial_sociability, initial_arousal;
@@ -39,9 +36,7 @@ struct Personality {
   double curiosity_growth, curiosity_satisfy;
   double sociability_growth, sociability_satisfy;
   double arousal_startle, arousal_approach, arousal_half_life_s;
-  double drive_noise;
-  // weights, in the file's order (the order Python sums them in)
-  uint8_t n_weights[kBehaviours];
+  // weights
   Weight weights[kBehaviours][kMaxWeights];
   // selector
   double sel_noise, sel_noise_period_s, sel_margin, sel_min_dwell_s;
@@ -69,7 +64,6 @@ struct Personality {
   const char* alive_tricks[kMaxAliveTricks];
 };
 
-// mind/kilo/behaviour/personality.yaml, as personality.load() reads it.
 extern const Personality kPersonality;
 
 }  // namespace behaviour

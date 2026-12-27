@@ -1,5 +1,4 @@
-// tree: a minimal behaviour-tree engine. A port of kilo/behaviour/tree.py
-// with the same semantics: tick(ctx) returns RUNNING, SUCCESS or FAILURE;
+// tree: a minimal behaviour-tree engine: tick(ctx) returns RUNNING, SUCCESS or FAILURE;
 // halt() resets a node (and cancels what it runs) when a parent abandons it.
 //
 // - Sequence: with memory by default (resumes at the running child); fails
@@ -11,8 +10,7 @@
 //   "any" succeeds on the first success and fails when all fail.
 // - Decorators: Inverter, ForceSuccess, Cooldown, Timeout, Chance (rolled
 //   once per run on the context's RNG), Repeat (n times or forever).
-// - Leaves: Action (a function: SUCCESS or FAILURE), AsyncAction (Python's
-//   coroutine action: RUNNING from its first tick until what it started is
+// - Leaves: Action (a function: SUCCESS or FAILURE), AsyncAction (RUNNING from its first tick until what it started is
 //   done; halt() cancels it), Condition, Wait.
 //
 // The Context is the blackboard and records each tick's active path: the
@@ -20,14 +18,14 @@
 //
 // No heap: nodes are members of their owner (behaviour/library.h), children
 // are arrays of pointers it holds; names are static strings or the owner's
-// buffers. Python's per-node exceptions become a false return and an entry
-// in ctx's error count (Context::error).
+// buffers. An action that cannot be done returns FAILURE and counts
+// in ctx's errors (Context::error).
 #ifndef KILO_MIND_BEHAVIOUR_TREE_H
 #define KILO_MIND_BEHAVIOUR_TREE_H
 #include <stdint.h>
 #include "proto/kilo_protocol.h"
 #include "behaviour/drives.h"
-#include "behaviour/random.h"
+#include "util/seeded_random.h"
 
 namespace kilo {
 namespace behaviour {
@@ -38,8 +36,8 @@ const char* status_name(Status s);  // "running", "success", "failure"
 class BodyIface;
 struct Personality;
 
-// What the runner reads from the body each tick (a BodyState.snapshot()'s
-// keys the behaviours and the runner use).
+// What the runner reads from the body each tick (what
+// the behaviours and the runner use).
 struct Snapshot {
   bool has_epoch = false;
   int epoch = 0;
@@ -56,7 +54,7 @@ struct Snapshot {
   double dist_mm = 0;
   bool has_approach = false;
   double approach_mm_s = 0;
-  // the last EVENTs (snapshot()["events"], newest last)
+  // the last EVENTs (newest last)
   struct Event {
     uint8_t code;
     int16_t arg;
@@ -69,7 +67,7 @@ struct Snapshot {
   uint32_t event_count = 0;  // EVENTs received so far (the newest is number event_count)
 };
 
-// What the behaviours see as percepts (ctx.percepts: runner.py's list).
+// What the behaviours see as percepts (ctx.percepts).
 struct BehaviourPercepts {
   bool face = false, pet = false, near = false, approaching = false;
   bool clear = false, tilted = false, tap = false, picked_up = false;
@@ -104,8 +102,8 @@ struct Context {
   static constexpr int kDepth = 16;
   BodyIface* body = nullptr;
   const Personality* cfg = nullptr;
-  PyRandom* rng = nullptr;
-  double (*clock)(void* arg) = nullptr;  // tree.py Context.clock
+  SeededRandom* rng = nullptr;
+  double (*clock)(void* arg) = nullptr;
   void* clock_arg = nullptr;
   Snapshot state;
   BehaviourPercepts percepts;
@@ -321,7 +319,7 @@ class Repeat : public Decorator {
 
 // ---- leaves ----------------------------------------------------------------------------------
 
-// A function of the context: SUCCESS or FAILURE (Python: a status, a bool or None).
+// A function of the context: SUCCESS or FAILURE.
 class Action : public Node {
  public:
   explicit Action(const char* name) : Node(name) {}
@@ -331,7 +329,7 @@ class Action : public Node {
   Status do_tick(Context& ctx) override;
 };
 
-// tree.py Action with a coroutine: start() begins it (false: it failed at
+// An action that takes time: start() begins it (false: it failed at
 // once), poll() reports it, cancel() abandons it. RUNNING from the first
 // tick (a new task is never done yet) until poll() says otherwise.
 class AsyncAction : public Node {
@@ -377,7 +375,7 @@ class Wait : public Node {
   double until_ = 0;
 };
 
-// tree.py tick_root: stamp the time, tick, record the active path.
+// Stamp the time, tick, record the active path.
 Status tick_root(Node& root, Context& ctx);
 
 // "%g" of a duration or probability for node names (Wait(1.5s), Cooldown(30s),

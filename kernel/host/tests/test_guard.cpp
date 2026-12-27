@@ -1248,7 +1248,7 @@ struct AliveRig : LinkListener {
   engine::Walker walker{link, body.clock, ring, kBody};
   request::Requests req{link, walker, player, ring};
   behaviour::Alive a{link, req, ring, 5};
-  state::Posture posture;  // what was asked, as the Mind keeps it (the test gives where the estimate has him)
+  state::Posture posture{kBody};  // what was asked, as the Mind keeps it (the test gives where the estimate has him)
   AliveRig() {
     req.set_posture(&posture);
     link.set_listener(this);
@@ -1499,7 +1499,7 @@ void test_alive_through_the_mind() {
   CHECK(r2.mind.alive().moves() == r3.mind.alive().moves() && r2.mind.alive().last_move() == r3.mind.alive().last_move());
 }
 
-// The random mode's tricks (behaviour/alive.h, mind/kilo/tricks/alive_set.py): (a) now and then
+// The random mode's tricks (behaviour/alive.h): (a) now and then
 // one of them among the small moves, rare next to them, never twice the same in a row, at the
 // personality's speed, the sitting variant while sitting and the standing one (STANCE again
 // after) while standing; (b) A5 while the runner runs plays one at once, a press while one plays
