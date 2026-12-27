@@ -96,6 +96,8 @@ bool posture_attitude(uint8_t posture, real* pitch, real* roll);
 // A trick's frame into a body posture, every joint (cosine, `dur` ticks, no hold): the way a move made
 // on STAND starts from SIT and comes back to it (the pee, the paw wash). False for another posture.
 bool posture_frame(uint8_t posture, int dur, tricks::Keyframe* f);
+// The way to a posture as a move by name, as it plays ("be_standing"); null: none is made to it.
+const char* posture_move(uint8_t posture);
 const char* posture_word(uint8_t posture);  // "stand", "sit", "rest"
 
 struct PostureGoal {

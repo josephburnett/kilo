@@ -257,6 +257,7 @@ void RemoteControl::done(const char* what, bool failed) {
 }
 
 void RemoteControl::refuse(const char* what, uint8_t reason) {
+  if (reason == KILO_KEY_REASON_BATTERY) battery_refusals_++;
   reason_ = reason;
   done(what, true);
 }
@@ -510,7 +511,7 @@ void RemoteControl::dispatch(uint64_t now) {
           reset_motion();
           char what[96];
           format(what, sizeof what, "turn ended: walk failed: %s", a.detail);
-          refuse(what, KILO_KEY_REASON_WALK);
+          refuse(what, a.reason);
           return;
         }
         walk_done("", "turn ended: ");
@@ -683,7 +684,6 @@ void RemoteControl::step() {
           return;
         }
         format(what, sizeof what, "%s refused: the get-up did not get him up: %s", name, why);
-        if (battery) battery_refusals_++;
         refuse(what, battery ? KILO_KEY_REASON_BATTERY : KILO_KEY_REASON_FALLEN);
         return;
       }
@@ -734,7 +734,6 @@ void RemoteControl::step() {
       } else if (now >= deadline_) {
         format(what, sizeof what, "standing, measure refused: %s", why);
         bool battery = measure_ != nullptr && measure_->refused_battery();
-        if (battery) battery_refusals_++;
         refuse(what, battery ? KILO_KEY_REASON_BATTERY : KILO_KEY_REASON_OTHER);
       }
       return;
@@ -754,8 +753,7 @@ void RemoteControl::stop_trick(uint8_t cause) {
 // the maker's judge recorded the refused trick); any other why is recorded here.
 void RemoteControl::refused_trick(const char* why, uint8_t reason) {
   char what[160];
-  if (reason == KILO_KEY_REASON_BATTERY) battery_refusals_++;
-  else if (notes_ != nullptr) notes_->refused(key_->name, why);
+  if (reason != KILO_KEY_REASON_BATTERY && notes_ != nullptr) notes_->refused(key_->name, why);
   format(what, sizeof what, "%s refused: %s", key_->name, why);
   refuse(what, reason);
 }
@@ -905,7 +903,7 @@ void RemoteControl::act() {
       if (why != nullptr) {
         reset_motion();
         format(what, sizeof what, "walk failed: %s", why);
-        refuse(what, KILO_KEY_REASON_WALK);
+        refuse(what, w.reason);
         return;
       }
       walk_ = w.id;

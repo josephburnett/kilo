@@ -331,9 +331,10 @@ Answer Requests::start_play(const Request& r) {
 }
 
 Answer Requests::start_walk(const Request& r) {
+  const char* name = r.walk.gait != nullptr ? r.walk.gait->name : "walk";
+  if (!owner_.walking() && !battery_allows(name, battery_why_, sizeof battery_why_)) return refuse(KILO_KEY_REASON_BATTERY, battery_why_);
   const char* why = walker_.start(r.walk);
   if (why != nullptr) return refuse(KILO_KEY_REASON_WALK, why);
-  const char* name = r.walk.gait != nullptr ? r.walk.gait->name : "walk";
   if (owner_.walking()) {  // the same walk, changed: whoever changed it answers for it now
     owner_.body_.asker = (uint8_t)r.who;
     format(owner_.body_.name, sizeof owner_.body_.name, "%s", name);
@@ -432,6 +433,9 @@ Answer Requests::pose(const Request& r, intent::State goal, int8_t balance, cons
   uint8_t reason = KILO_KEY_REASON_NONE;
   const char* why = refusal(r, &reason);
   if (why != nullptr) return refuse(reason, why);
+  // (the get-up asks for its own, each try: intent.cpp; lying down is never refused; where he is already, nothing moves)
+  const char* move = get_up || goal == intent::State::Resting || (sensed_ != nullptr && sensed_->is() == goal) ? nullptr : engine::posture_move(intent::posture_of(goal));
+  if (move != nullptr && !battery_allows(move, battery_why_, sizeof battery_why_)) return refuse(KILO_KEY_REASON_BATTERY, battery_why_);
   if (!intent_->be(goal, balance, words, &why, (planner::real)tempo, get_up)) return refuse(KILO_KEY_REASON_OTHER, why);
   const uint8_t posture = intent::posture_of(goal);
   if (owner_.posing()) {  // the same move, going there now

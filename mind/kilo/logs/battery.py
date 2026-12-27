@@ -81,6 +81,7 @@ from kilo import core
 from kilo.core import recording
 from kilo.protocol import kilo_protocol as P
 from kilo.protocol import kilo_spec
+from kilo.planner.model import GAITS
 from kilo.tricks.skills import ENGINE_MOVE_VARIANTS, ENGINE_MOVES, ENGINE_SKILLS
 
 RESTED_S = P.LOOP_BATTERY_RESTED_WINDOW_S  # the pack at rest: the highest reading of this long, as on Kilo
@@ -93,9 +94,10 @@ COVER_SLACK_S = 1  # the 20 s before a start count as held from 19 s on (TELEMET
 # The moves the battery gate judges (kernel request/request.h Requests::battery_allows), by the names it judges them by: every move
 # asked for by name, whoever asks (a key, the laptop, the behaviour, the random mode): the original's tricks,
 # the rear-up, the face wash, the pee and the stretch; and the get-up. The last three of those play under
-# their variant's name (ENGINE_MOVE_VARIANTS) and count under the name they are asked for. Other plays (the
-# postures, the random mode's small moves) are shown, not tabled.
-GATED = frozenset(ENGINE_SKILLS) | frozenset(ENGINE_MOVES) | {"rear_up", "pop"}
+# their variant's name (ENGINE_MOVE_VARIANTS) and count under the name they are asked for. The walks, by their
+# gait, and the ways to standing and sitting, by their move's name, are judged by the same rule. Lying down is not
+# (it is where a low battery sends him), nor are the random mode's small moves: shown, not tabled.
+GATED = frozenset(ENGINE_SKILLS) | frozenset(ENGINE_MOVES) | {"rear_up", "pop", "be_standing", "be_sitting"} | frozenset(GAITS)
 
 
 def maintenance(s: Any) -> list[tuple[int, int]]:
@@ -256,6 +258,38 @@ class Table:
 
 # ---- plays out of one recording ----------------------------------------------------------------
 
+@dataclass
+class _Walk:
+    """A walk as a play: what plays_of asks of kilo.logs.events' PlayEvent."""
+    trick: str
+    run: int
+    begin_us: int
+    play_us: int | None
+    reason: str
+    design: int = 1
+    reached: int = -1
+    load_frame: int = -1
+
+
+def _walks(s: Any) -> list[_Walk]:
+    """The walks of one gait in a recording. One is a whole move, DONE, when it ended as planned and he had walked
+    long enough for the filtered reading to have caught up with its draw."""
+    out = []
+    ends = {r["run"]: r for r in s.records("WALK_END")}
+    goals: dict[int, list[dict]] = {}
+    for r in s.records("WALK_GOAL"):
+        goals.setdefault(r["run"], []).append(r)
+    for r in s.records("WALK_BEGIN"):
+        run, gaits, end = s.run(r["run"]), {g["gait"] for g in goals.get(r["run"], [])}, ends.get(r["run"])
+        if run is None or run.begin_us is None or len(gaits) != 1:
+            continue
+        walked = end is not None and bool(end["streamed"])
+        whole = walked and end["ok"] and run.end_us is not None and run.end_us - run.begin_us >= POST_S * 1_000_000
+        out.append(_Walk(gaits.pop(), r["run"], run.begin_us, r["t_us"] if walked else None,
+                         "DONE" if whole else "SHORT" if walked and end["ok"] else "STOPPED"))
+    return out
+
+
 def plays_of(s: Any, source: str = "") -> tuple[list[Play], list[Skip]]:
     """Every played trick run in a flight recording (kilo.logs.flight.Stream) with its dip; the trick runs
     that could not be measured, with why. A run refused before it played is neither."""
@@ -265,7 +299,7 @@ def plays_of(s: Any, source: str = "") -> tuple[list[Play], list[Skip]]:
     plays: list[Play] = []
     skips: list[Skip] = []
     every = events.plays(s)
-    runs = [p for p in every if p.run]
+    runs = sorted([p for p in every if p.run] + _walks(s), key=lambda e: e.begin_us)
     if not runs:
         return plays, skips
     if len(boots) != 1:
@@ -308,7 +342,7 @@ def plays_of(s: Any, source: str = "") -> tuple[list[Play], list[Skip]]:
             continue
         t_low, low = min(during, key=lambda x: (x[1], x[0]))
         reason = e.reason
-        design = e.design if e.design is not None else 1  # none recorded: design 1
+        design = e.design or 1  # none recorded: design 1
         if e.design is None and name == "rear_up" and any(
                 f["name"] == "gather" for f in s.records("PLAY_FRAME", e.run)):
             design = REAR_STAND_DESIGN  # the stand on the tail, played by builds that did not record it
