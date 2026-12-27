@@ -4037,7 +4037,7 @@ MODEL_CAMERA_MOTION_COLS = 8
 MODEL_CAMERA_MOTION_ROWS = 6
 MODEL_CAMERA_MOTION_SEARCH_PCT = 15
 MODEL_CAMERA_MOTION_SEARCH_DEG = 6
-MODEL_CAMERA_MOTION_SEARCH_STEP_DEG = 2
+MODEL_CAMERA_MOTION_SEARCH_TURNS = 3
 MODEL_CAMERA_MOTION_CONTRAST_MIN = 2
 MODEL_CAMERA_MOTION_TEXTURE_MIN = 2
 MODEL_CAMERA_MOTION_MATCH_PCT = 60
@@ -4171,7 +4171,7 @@ MODEL_ABOUT: dict[str, tuple[str, str, str]] = {
     'camera_motion.rows': ('...and down', '', 'chosen, as cols'),
     'camera_motion.search_pct': ("the largest shift between two frames it looks for, each way, as a share of the picture's width", '%', 'chosen; how fast his picture moves is not measured'),
     'camera_motion.search_deg': ('the largest turn about the optical axis it looks for, each way', 'deg', 'chosen; how fast his picture turns is not measured'),
-    'camera_motion.search_step_deg': ('...in steps of', 'deg', "chosen: a step moves the picture's corner less than a pixel of the 40 x 30 picture it searches"),
+    'camera_motion.search_turns': ('...in this many steps', '', "chosen: a step moves the picture's corner less than a pixel of the 40 x 30 picture it searches"),
     'camera_motion.contrast_min': ('a block takes part in the search from this spread of its brightness (rms)', 'grey levels', "chosen on made pictures; the camera's noise is not measured"),
     'camera_motion.texture_min': ('a block is measured from this mean squared gradient in its weakest direction', '(grey levels a pixel)^2', "chosen on made pictures; the camera's noise is not measured"),
     'camera_motion.match_pct': ("a block's two places are the same thing from this likeness (squared correlation)", '%', 'chosen on made pictures'),

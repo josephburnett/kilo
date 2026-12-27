@@ -16,19 +16,11 @@ constexpr int kGroupMin = 3;     // any two blocks can agree on a motion: from t
 constexpr int kProposals = 300;  // about so many pairs of blocks propose a motion, spread evenly over all pairs
 constexpr int kAlignSteps = 6;
 constexpr int kDegQ16 = 1144;    // a degree in radians, 1/65536
-constexpr int kTurns = 2 * (KILO_MODEL_CAMERA_MOTION_SEARCH_DEG / KILO_MODEL_CAMERA_MOTION_SEARCH_STEP_DEG) + 1;
 
 static_assert(kSmallW % kCols == 0 && kSmallH % kRows == 0, "a block is whole pixels of the small picture");
 static_assert(kCostCap * 2 == kCostFull, "the search skips the division from half the full cost");
 static_assert(kSmallW * kSmallH <= 25 * kBlocks, "a small block's sums fit 32 bits");
 static_assert(kBlocks <= 255, "block counts are bytes");
-
-constexpr int kTextureMin = int(16 * KILO_MODEL_CAMERA_MOTION_TEXTURE_MIN);  // as Block::texture
-constexpr int kBlocksMin[2] = KILO_MODEL_CAMERA_MOTION_BLOCKS_INIT;
-constexpr int kFit[2] = KILO_MODEL_CAMERA_MOTION_FIT_PCT_INIT;
-constexpr int kMarginPct[2] = KILO_MODEL_CAMERA_MOTION_MARGIN_PCT_INIT;
-constexpr int kAgree[2] = KILO_MODEL_CAMERA_MOTION_AGREE_PCT_INIT;
-constexpr int kLead[2] = KILO_MODEL_CAMERA_MOTION_LEAD_PCT_INIT;
 
 struct Rect {
   int x0, y0, x1, y1;  // x1, y1 not in it
@@ -192,12 +184,11 @@ struct Guess {
 int turned_x(int turn_q16, int y) { return int(div_round(-int64_t(turn_q16) * y, 65536)); }
 int turned_y(int turn_q16, int x) { return int(div_round(int64_t(turn_q16) * x, 65536)); }
 
-Guess search(Work& k, int scale, const Mask& mask) {
+Guess search(const Settings& set, Work& k, int scale, const Mask& mask) {
   constexpr int bw = kSmallW / kCols, bh = kSmallH / kRows, n = bw * bh;
   const int f = 2 * scale, w = f * kSmallW, h = f * kSmallH;  // px in a small one's side; the picture
   // sum over the block of (level - mean)^2, x n, at 10 bits: contrast_min^2 x 16 x n^2
-  const uint64_t least =
-      uint64_t(16 * KILO_MODEL_CAMERA_MOTION_CONTRAST_MIN * KILO_MODEL_CAMERA_MOTION_CONTRAST_MIN * n * n);
+  const uint64_t least = uint64_t(16 * set.contrast_min * set.contrast_min) * (n * n);
   Guess g;
   // Of every place a block can go to in the second picture: its sum and variance, once for all blocks.
   constexpr int kAcross = kSmallW - bw + 1, kDown = kSmallH - bh + 1;
@@ -245,14 +236,15 @@ Guess search(Work& k, int scale, const Mask& mask) {
         }
       }
   }
-  if (voters < kBlocksMin[0]) return g;
+  if (voters < set.blocks[0]) return g;
 
   // The best turn of every shift, then the best shift, then the best one that is not beside it.
   uint16_t best[kSide * kSide];
   int8_t best_turn[kSide * kSide];
   for (int i = 0; i < kSide * kSide; ++i) best[i] = 0xFFFF;
-  for (int t = 0; t < kTurns; ++t) {
-    const int turn = (t - kTurns / 2) * KILO_MODEL_CAMERA_MOTION_SEARCH_STEP_DEG * kDegQ16;
+  const int turn_step = set.search_deg * kDegQ16 / max_i(set.search_turns, 1);
+  for (int t = -set.search_turns; t <= set.search_turns; ++t) {
+    const int turn = t * turn_step;
     int ox[kBlocks], oy[kBlocks];  // each voter's own part of the motion, small-picture pixels
     for (int i = 0; i < voters; ++i) {
       const int cx = f * bw * (voter[i] % kCols) + scale * bw - w / 2;
@@ -277,11 +269,11 @@ Guess search(Work& k, int scale, const Mask& mask) {
       }
     }
     for (int i = 0; i < kSide * kSide; ++i) {
-      if (3 * seen[i] < voters || seen[i] < kBlocksMin[0]) continue;
+      if (3 * seen[i] < voters || seen[i] < set.blocks[0]) continue;
       const uint16_t mean = uint16_t(sum[i] * 256 / seen[i]);
       if (mean < best[i]) {
         best[i] = mean;
-        best_turn[i] = int8_t(t - kTurns / 2);
+        best_turn[i] = int8_t(t);
       }
     }
   }
@@ -296,7 +288,7 @@ Guess search(Work& k, int scale, const Mask& mask) {
   const int sx = at % kSide, sy = at / kSide;
   g.dx = f * (sx - kReach);
   g.dy = f * (sy - kReach);
-  g.turn_q16 = best_turn[at] * KILO_MODEL_CAMERA_MOTION_SEARCH_STEP_DEG * kDegQ16;
+  g.turn_q16 = best_turn[at] * turn_step;
   for (int i = 0; i < kSide * kSide; ++i)
     if (max_i(abs_i(i % kSide - sx), abs_i(i / kSide - sy)) >= kRivalApart && best[i] < g.rival) g.rival = best[i];
   return g;
@@ -304,8 +296,8 @@ Guess search(Work& k, int scale, const Mask& mask) {
 
 // ---- 2. one block's displacement --------------------------------------------------------------------------
 // Block b, looked for around (hx, hy) middle-picture pixels from where it was.
-void measure(const Picture& before, const Picture& after, const Mask& mask, Work& k, int hx, int hy, int b,
-             Block& out) {
+void measure(const Settings& set, const Picture& before, const Picture& after, const Mask& mask, Work& k, int hx,
+             int hy, int b, Block& out) {
   const int scale = before.width / kMidW;  // px in a middle one's side
   // The alignment starts within half a middle pixel of the place and may go this far, 1/256 px.
   const int room = 64 + 192 * scale;
@@ -352,7 +344,7 @@ void measure(const Picture& before, const Picture& after, const Mask& mask, Work
       (int64_t(gxx) + gyy - isqrt(uint64_t(apart * apart) + 4 * uint64_t(int64_t(gxy) * gxy))) / 2;
   const int64_t texture = 4 * weakest / n;  // twice the gradient, squared: x 4; and 1/16
   out.texture = uint16_t(texture > 65535 ? 65535 : texture);
-  if (texture < kTextureMin) {
+  if (texture < set.texture_min_16) {
     out.state = BlockState::FLAT;
     return;
   }
@@ -438,10 +430,10 @@ void measure(const Picture& before, const Picture& after, const Mask& mask, Work
     dx += max_i(-kSubPx, min_i(kSubPx, mx));
     dy += max_i(-kSubPx, min_i(kSubPx, my));
     if (abs_i(dx - start_x) > room || abs_i(dy - start_y) > room) return;
-    if (abs_i(mx) + abs_i(my) <= 8) step = kAlignSteps - 1;  // under 1/32 px, the next is far less: only the match there
+    if (abs_i(mx) + abs_i(my) <= 8) step = kAlignSteps - 1;  // under 1/32 px: only the match there
   }
   out.match = uint8_t((kCostFull - cost) * 100 / kCostFull);
-  if (out.match < KILO_MODEL_CAMERA_MOTION_MATCH_PCT) return;
+  if (out.match < set.match_pct) return;
   out.dx = int16_t(dx);
   out.dy = int16_t(dy);
   out.state = BlockState::DIFFERS;
@@ -461,9 +453,6 @@ struct Rigid {
     return uint32_t(ex * ex) + uint32_t(ey * ey);
   }
 };
-
-// How far off a block that agrees may be, in the middle picture's 1/256 px (the picture's: x scale).
-constexpr int kAgreeOff = int(kMidW * kSubPx * KILO_MODEL_CAMERA_MOTION_AGREE_WIDTH_PCT / 100);
 
 // Least squares over the blocks that agree with m; how many they were.
 int refit(const Block* blocks, const int* use, int n, uint32_t agree2, Rigid& m) {
@@ -503,11 +492,12 @@ int refit(const Block* blocks, const int* use, int n, uint32_t agree2, Rigid& m)
 
 // The motion most of the n blocks in `use` agree on, and how many do; those get the state AGREES if `mark`.
 // Pairs at least two blocks apart propose one each; what a block is off it by counts up to agree_width_pct.
-int consensus(Block* blocks, const int* use, int n, int scale, bool mark, Rigid& best, uint16_t& spread) {
+int consensus(const Settings& set, Block* blocks, const int* use, int n, int scale, bool mark, Rigid& best,
+              uint16_t& spread) {
   const int apart = 2 * kSubPx * scale * min_i(kMidW / kCols, kMidH / kRows);
-  const uint32_t agree2 = uint32_t(kAgreeOff * scale) * uint32_t(kAgreeOff * scale);
-  constexpr int kMaxSin =
-      (KILO_MODEL_CAMERA_MOTION_SEARCH_DEG + KILO_MODEL_CAMERA_MOTION_SEARCH_STEP_DEG) * kDegQ16 / 4;
+  const uint32_t agree = uint32_t(kMidW * scale * kSubPx) * uint32_t(set.agree_width_e5) / 100000;
+  const uint32_t agree2 = agree * agree;
+  const int max_sin = set.search_deg * kDegQ16 / 4 * 4 / 3;  // 1/16384; a third more than was searched
   uint32_t best_off = UINT32_MAX;
   const int every = 1 + n * (n - 1) / 2 / kProposals;
   int pair = 0;
@@ -521,7 +511,7 @@ int consensus(Block* blocks, const int* use, int n, int scale, bool mark, Rigid&
       Rigid t;
       t.c = int(div_round((int64_t(x) * u + int64_t(y) * v) * 16384, len2));
       t.s = int(div_round((int64_t(x) * v - int64_t(y) * u) * 16384, len2));
-      if (abs_i(t.s) > kMaxSin) continue;
+      if (abs_i(t.s) > max_sin) continue;
       t.px = a.x;
       t.py = a.y;
       t.qx = a.x + a.dx;
@@ -561,8 +551,8 @@ int angle(int s) {
 
 }  // namespace
 
-void self_motion(const Picture& before, const Picture& after, const uint8_t* mask_px, int mask_stride, Work& k,
-                 SelfMotionResult& out) {
+void self_motion(const Picture& before, const Picture& after, const uint8_t* mask_px, int mask_stride,
+                 const Settings& set, Work& k, SelfMotionResult& out) {
   const int w = before.width, h = before.height;
   SelfMotion& m = out.motion;
   m = {0, 0, 0, 0, Doubt::BAD_INPUT, 0, 0, 0, 0, 0, 0};
@@ -573,7 +563,7 @@ void self_motion(const Picture& before, const Picture& after, const uint8_t* mas
   const int scale = w / kMidW;
   shrink(before, scale, k.mid[0], k.small[0]);
   shrink(after, scale, k.mid[1], k.small[1]);
-  const Guess g = search(k, scale, mask);
+  const Guess g = search(set, k, scale, mask);
   m.fit = uint8_t((kCostCap * 256 - g.cost) * 100 / (kCostCap * 256));
   m.margin = uint8_t((g.rival - g.cost) * 100 / (kCostCap * 256));
 
@@ -582,19 +572,19 @@ void self_motion(const Picture& before, const Picture& after, const uint8_t* mas
   for (int i = 0; i < kBlocks; ++i) {
     Block& b = out.blocks[i];
     const int cx = i % kCols * bw + bw / 2 - w / 2, cy = i / kCols * bh + bh / 2 - h / 2;
-    measure(before, after, mask, k, int(div_round(g.dx + turned_x(g.turn_q16, cy), scale)),
+    measure(set, before, after, mask, k, int(div_round(g.dx + turned_x(g.turn_q16, cy), scale)),
             int(div_round(g.dy + turned_y(g.turn_q16, cx), scale)), i, b);
     if (b.state != BlockState::DIFFERS && b.state != BlockState::FLAT && g.own_cost[i] < kCostCap) {
       // Not where the picture went: where it went by itself.
       Block own;
-      measure(before, after, mask, k, 2 * g.own_dx[i], 2 * g.own_dy[i], i, own);
+      measure(set, before, after, mask, k, 2 * g.own_dx[i], 2 * g.own_dy[i], i, own);
       if (own.state == BlockState::DIFFERS) b = own;
     }
     if (b.state == BlockState::DIFFERS) use[n++] = i;
     if (b.state == BlockState::DIFFERS || b.state == BlockState::NO_MATCH) ++m.textured;
   }
   Rigid best;
-  const int agreeing = consensus(out.blocks, use, n, scale, true, best, m.spread);
+  const int agreeing = consensus(set, out.blocks, use, n, scale, true, best, m.spread);
   m.agreeing = uint8_t(agreeing);
   // Among those left: is there another motion that several share?
   int rest = 0;
@@ -602,7 +592,7 @@ void self_motion(const Picture& before, const Picture& after, const uint8_t* mas
     if (out.blocks[use[i]].state == BlockState::DIFFERS) use[rest++] = use[i];
   Rigid second;
   uint16_t second_spread;
-  const int others = consensus(out.blocks, use, rest, scale, false, second, second_spread);
+  const int others = consensus(set, out.blocks, use, rest, scale, false, second, second_spread);
   m.others = uint8_t(others >= kGroupMin ? others : 0);
 
   // The quality is the worst test's. In the order of what comes first: with no texture nothing else means much.
@@ -613,12 +603,12 @@ void self_motion(const Picture& before, const Picture& after, const uint8_t* mas
     m.quality = uint8_t(v);
     m.doubt = d;
   };
-  test(score(m.textured, kBlocksMin), Doubt::FLAT);
-  test(g.found ? score(m.fit, kFit) : 0, Doubt::NO_MATCH);
-  test(score(m.margin, kMarginPct), Doubt::REPEATED);
-  test(m.textured ? score(agreeing * 100 / m.textured, kAgree) : 0, Doubt::DISAGREE);
-  test(score(agreeing, kBlocksMin), Doubt::DISAGREE);
-  if (m.others) test(score((agreeing - m.others) * 100 / max_i(agreeing, 1), kLead), Doubt::TWO_MOTIONS);
+  test(score(m.textured, set.blocks), Doubt::FLAT);
+  test(g.found ? score(m.fit, set.fit_pct) : 0, Doubt::NO_MATCH);
+  test(score(m.margin, set.margin_pct), Doubt::REPEATED);
+  test(m.textured ? score(agreeing * 100 / m.textured, set.agree_pct) : 0, Doubt::DISAGREE);
+  test(score(agreeing, set.blocks), Doubt::DISAGREE);
+  if (m.others) test(score((agreeing - m.others) * 100 / max_i(agreeing, 1), set.lead_pct), Doubt::TWO_MOTIONS);
   if (m.quality == 0) return;
   // The motion of the picture's middle.
   m.shift_x = int16_t(best.qx - ((best.c * best.px - best.s * best.py + 8192) >> 14));

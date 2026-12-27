@@ -24,7 +24,8 @@
 // such a thing is outvoted or told, and the blocks are what later stages (features, geometry) need anyway.
 //
 // Whole numbers only, no floating point, no allocation, no state kept between calls: the same two pictures
-// give the same result, bit for bit, on the Pi and on the laptop. No dependency beyond the generated protocol.
+// and settings give the same result, bit for bit, on the Pi and on the laptop. It needs the body
+// model's header and nothing else.
 //
 // Axes: x to the right, y down, from the picture's middle. A thing at p in the first picture is at
 // R(roll) p + shift in the second; roll is positive clockwise as the picture is seen.
@@ -36,7 +37,7 @@
 #define KILO_MIND_VISION_SELF_MOTION_H
 #include <stdint.h>
 
-#include "proto/kilo_protocol.h"
+#include "planner/model.h"
 
 namespace kilo {
 namespace vision {
@@ -47,7 +48,8 @@ namespace vision {
 constexpr int kSmallW = 40, kSmallH = 30;
 constexpr int kMidW = 2 * kSmallW, kMidH = 2 * kSmallH;
 constexpr int kMaxWidth = 2 * kMidW, kMaxHeight = 2 * kMidH;
-constexpr int kCols = KILO_MODEL_CAMERA_MOTION_COLS, kRows = KILO_MODEL_CAMERA_MOTION_ROWS;
+using Settings = planner::BodyModel::CameraMotion;  // the model's numbers for this stage (spec [model.camera_motion])
+constexpr int kCols = Settings::kCols, kRows = Settings::kRows;
 constexpr int kBlocks = kCols * kRows;
 constexpr int kSubPx = 256;    // shifts and places are in 1/256 of a pixel
 constexpr int kSubDeg = 256;   // turns are in 1/256 of a degree
@@ -105,7 +107,7 @@ struct SelfMotionResult {
 
 // The working memory: the caller's, fixed, nothing in it is kept from one call to the next.
 struct SelfMotionWork {
-  static constexpr int kReach = kSmallW * KILO_MODEL_CAMERA_MOTION_SEARCH_PCT / 100;  // small-picture pixels
+  static constexpr int kReach = kSmallW * Settings::kSearchPct / 100;  // small-picture pixels
   static constexpr int kSide = 2 * kReach + 1;
   static constexpr uint8_t kNowhere = 255;  // cost: that place is outside the picture or masked
   uint16_t mid[2][kMidW * kMidH];
@@ -124,7 +126,7 @@ struct SelfMotionWork {
 // not zero where the picture is to be ignored in both (nullptr: nothing is); what is under it has no effect on
 // the result.
 void self_motion(const Picture& before, const Picture& after, const uint8_t* mask, int mask_stride,
-                 SelfMotionWork& work, SelfMotionResult& out);
+                 const Settings& set, SelfMotionWork& work, SelfMotionResult& out);
 
 }  // namespace vision
 }  // namespace kilo

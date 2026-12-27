@@ -18,10 +18,11 @@ namespace {
 
 SelfMotionWork work;
 SelfMotionResult res;
+const Settings set;  // the model's
 
 SelfMotion run(const Pixels& a, const Pixels& b, int width, const uint8_t* mask = nullptr) {
   const int h = width * 3 / 4;
-  self_motion({a.data(), width, h, width}, {b.data(), width, h, width}, mask, width, work, res);
+  self_motion({a.data(), width, h, width}, {b.data(), width, h, width}, mask, width, set, work, res);
   return res.motion;
 }
 
@@ -248,15 +249,15 @@ void test_calls(int width) {
   CHECK(same(first, res));
   Pixels wide(size_t(stride * h), 77);
   for (int y = 0; y < h; ++y) std::memcpy(&wide[size_t(y * stride)], &a[size_t(y * width)], size_t(width));
-  self_motion({wide.data(), width, h, stride}, {b.data(), width, h, width}, nullptr, 0, work, res);
+  self_motion({wide.data(), width, h, stride}, {b.data(), width, h, width}, nullptr, 0, set, work, res);
   CHECK(same(first, res));
 
   const SelfMotion still = run(a, a, width);
   CHECK(still.quality == 100 && still.shift_x == 0 && still.shift_y == 0 && still.roll == 0 && still.spread == 0);
 
-  self_motion({a.data(), width, h - 1, width}, {b.data(), width, h - 1, width}, nullptr, 0, work, res);
+  self_motion({a.data(), width, h - 1, width}, {b.data(), width, h - 1, width}, nullptr, 0, set, work, res);
   CHECK(res.motion.quality == 0 && res.motion.doubt == Doubt::BAD_INPUT);
-  self_motion({a.data(), width, h, width}, {b.data(), width / 2, h / 2, width}, nullptr, 0, work, res);
+  self_motion({a.data(), width, h, width}, {b.data(), width / 2, h / 2, width}, nullptr, 0, set, work, res);
   CHECK(res.motion.quality == 0 && res.motion.doubt == Doubt::BAD_INPUT);
 }
 
