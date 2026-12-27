@@ -5,14 +5,15 @@
 //                       ([model] servo_lag_ms dead, then a first-order servo_tau_ms). One axis the model says
 //                       nothing of is marked not predicted; its reference is then where he was at the start.
 //   residual  observe   the reading less that, per axis; how fast that changes (the gyro's rate now less the
-//                       model's: two attitudes say only how fast he turned between them); and for how long it has
-//                       grown without a pause.
+//                       model's: two attitudes say only how fast he turned between them); and how much farther off
+//                       he got while the board's correction acts, by a line through the readings of that time (one
+//                       reading's noise, or a pause in the fall, moves a line little).
 //   judge     act       whether to go on, hold the move, or stop it.
 //
 // Attitudes are TELEMETRY's, in 1/16 degree: roll right side up + (falling to his right is negative), pitch
-// nose down +. Every number comes from the body handed in (planner/model.h BodyModel, .watch: spec [loops.watch])
-// or with the path, so the same code runs over a recording with others. A stage keeps nothing: what it needs of
-// the reading before is its own last output, handed back to it.
+// nose down +. Every number comes from the body handed in (state/kilo.h Body, its numbers' [loops.watch]) or with
+// the path, so the same code runs over a recording with others. A stage keeps nothing: what it needs of the
+// readings before is its own last output, handed back to it.
 //
 // The rules that stop a move (judge), on an axis the model predicts:
 //   ROOM         the reading, carried on at the residual's rate for as long as nothing can act on it, is past the
@@ -20,9 +21,12 @@
 //                before his weight is over the edge of what he stands on), over_readings in a row. What acts
 //                first: the board where its balance corrects that axis on that support, the error is within its
 //                reach and slow enough to follow (board_acts_us); else a stop (stop_acts_us).
-//   LOSING       on the hind feet the board is correcting his roll and it does not hold him: the residual is past
-//                the path's band and has grown on every reading for longer than the correction takes to act. The
-//                room there is the rigid model's; the legs that give under him leave less.
+//   LOSING       on fewer than four feet his roll is past what the move passes through by more than the band,
+//                over_readings in a row, and got losing_grown_deg farther off in the time a correction takes. The
+//                room there is the rigid model's; the legs that give under him leave less. Where the board corrects
+//                it (the hind feet) the reading is carried on until its correction acts. Where nothing does (three
+//                feet) the reading alone counts: he goes over slowly at first, and the paw that moves in the air
+//                swings the rate more than that. Not the pitch: short of a rise he is nearer his front feet.
 //   GET_UP_BAND  a get-up (he lies; no feet, no room): a residual past its own band.
 // A move already on its way down (a landing, the way back) is compared and never stopped: there is nothing better
 // to do. The same holds for LOSING in a frame whose landing is itself (Segment::down).
@@ -58,7 +62,7 @@ struct Segment {
   uint8_t knot_u[2] = {};  // per axis: the path bends this far along (/ 255; 0: it does not) ...
   int16_t knot[2] = {};   // ... at this attitude
   int16_t room[2][2] = {};  // per axis: growing, falling
-  int16_t band = 0;       // the hold's and LOSING's (0: neither)
+  int16_t wide = 0;       // what the band is widened by here
 };
 
 // What the model says a move will do: the POSE keys' attitudes, their times and what goes with them.
@@ -74,12 +78,14 @@ struct Path {
   Segment seg[kMaxSegments];
 };
 
-// When a reading is of.
+// When a reading is of: as it is recorded (EXPECTED), so the stages run again on the same.
 struct At {
   uint16_t tick = 0;       // its TELEMETRY's
-  uint32_t us = 0;         // the watch's clock: since the play began, less the holds
-  uint32_t play_us = 0;    // since the play began
+  uint32_t ms = 0;         // the watch's clock: since the play began, less the holds
+  uint16_t held_ms = 0;    // the holds
   bool keys_left = false;  // there is something to hold back
+  uint32_t us() const { return ms * 1000u; }
+  uint32_t play_us() const { return (ms + held_ms) * 1000u; }  // since the play began: a hold stops the model, not him
 };
 
 struct Expected {
@@ -91,16 +97,21 @@ struct Expected {
   int16_t start[2] = {};
   real follow[2] = {};
   uint32_t follow_us = 0;
-  uint32_t play_us = 0;     // the reading's (At): a hold stops the model, not it
+  uint32_t play_us = 0;     // the reading's (At)
   real rate[2] = {};        // how fast it moves there (a16/s), since the reading before
 };
 
 struct Residual {
+  static constexpr int kPast = 16;  // readings kept: more than come while the board's correction acts
   bool any = false;
-  uint32_t us = 0, play_us = 0;  // the reading's (At): what grows is counted in its own time, which a hold does not stop
-  int16_t off[2] = {};          // the reading less the model
-  real rate[2] = {};            // a16/s
-  uint32_t growing_us[2] = {};  // on every reading farther off, the same way, for this long
+  uint32_t us = 0;         // the reading's (At)
+  int16_t off[2] = {};     // the reading less the model
+  real rate[2] = {};       // a16/s
+  int16_t grown[2] = {};   // farther off by this much in board_acts_us, by the line through its readings (0: too few)
+  // carried from reading to reading: the last ones, the newest first
+  uint8_t n = 0;
+  uint32_t past_us[kPast] = {};  // (the play's clock)
+  int16_t past[kPast][2] = {};
 };
 
 struct Judged {
@@ -109,6 +120,7 @@ struct Judged {
   uint8_t axis = kRoll;
   uint8_t flags = 0;                        // flags judged_flags
   uint8_t over = 0;                         // readings past the room (a get-up: its band) in a row
+  uint8_t losing = 0;                       // readings LOSING in a row
   int16_t ahead[2] = {}, room[2] = {};
   uint32_t lead_us[2] = {};
   // the hold
@@ -127,9 +139,9 @@ void judge(const state::Body& body, const Path& path, const At& at, const state:
 // The path's attitude on an axis at t_us as commanded, no servo between; false: past where it is cut.
 bool path_at(const Path& p, const int16_t start[2], uint32_t t_us, int axis, real* a16, uint8_t* seg);
 
-// How fast TELEMETRY's roll and pitch change (a16/s) at an attitude (a16) and the gyro's rates (a16/s, about the
-// body's own axes): nose up, a turn about them rolls him too.
-void attitude_rates(int16_t roll, int16_t pitch, int16_t rate_roll, int16_t rate_pitch, int16_t rate_yaw, real out[2]);
+// How fast a TELEMETRY's roll and pitch change (a16/s) by the gyro's rates in it, which are about the body's own
+// axes: nose up, a turn about them rolls him too. steepest_deg: [loops.watch].
+void attitude_rates(const kilo_telemetry_t& t, real steepest_deg, real out[2]);
 
 // The body's times, from its model: the servos' dead time; that and their time constant; the board's low-pass
 // and the servos; the next reading, a tick and the servos.

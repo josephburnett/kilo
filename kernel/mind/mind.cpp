@@ -35,7 +35,7 @@ Mind::Mind(Serial& serial, Clock& clock, Log& platform_log, Listener* listener, 
       listener_(listener),
       host_(listener != nullptr ? *listener : no_listener_, link_, clock, log_, log_, cfg.mind_build),
       loop_(clock, kilo_.body, loop_notes_),
-      move_watch_(clock, loop_),
+      move_watch_(clock, loop_, &recorder_),
       walker_(link_, clock, log_, kilo_.body, kilo_.now.sensed.still, move_watch_),
       player_(link_, clock, log_, kilo_.body, kilo_.now.sensed.still, move_watch_),
       req_(link_, walker_, player_, kilo_.now.owner, log_),
@@ -294,7 +294,6 @@ void Mind::poll() {
     alive_.stop();
   guard_.poll();
   lap("the guard");
-  move_watch_.record(recorder_);
   recorder_.poll(player_);
   {
     record::Saver::Moment cm = card_moment(clock_.now_us());

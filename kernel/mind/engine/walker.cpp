@@ -5,6 +5,7 @@
 #include "util/fmt.h"
 #include "util/log.h"
 #include "util/mem.h"
+#include "watch/records.h"
 
 namespace kilo {
 namespace engine {
@@ -474,16 +475,14 @@ void Walker::follow() {
 }
 
 void Walker::watch_reading(const kilo_telemetry_t& m, int64_t tick) {
-  // the servos show a key their dead time after its tick
-  const uint32_t dead = watch::servo_dead_us(solver_.model());
-  uint16_t of = (uint16_t)(m.tick - dead / (KILO_TICK_MS * 1000u));
+  const uint16_t of = watch::plan_tick(solver_.model(), m.tick);
   const Pred& p = pred_[of % kPred];
   watch::Path& path = watch_.path();
   if (!p.used || p.tick != of || path.move != KILO_WATCH_MOVE_WALK || tick < watch_from_) return;
-  path.seg[0].at[watch::kPitch] = (int16_t)round_i(to_a16(p.att.pitch + solver_.model().imu_pitch_deg));
+  path.seg[0].at[watch::kPitch] = watch::walk_pitch(solver_.model(), (int16_t)round_i(p.att.pitch * 16));
   watch::At at;
   at.tick = m.tick;
-  at.us = at.play_us = (uint32_t)(tick - watch_from_) * KILO_TICK_MS * 1000u;
+  at.ms = (uint32_t)(tick - watch_from_) * KILO_TICK_MS;
   watch_.read(at, m);
 }
 

@@ -353,30 +353,7 @@ def follow(a, b, R, servos: str = "reseated", deg_per_sample: float = 2.0, body:
     return dict(d, contacts=core.points_in(d["contacts"]), R=list(r))
 
 
-# ---- what the mind judges as it runs, over a recording (kernel/host/core/watch.cpp, replay.cpp) ------------------
-def watch(frames: list[dict], readings, body: BodyModel | None = None, move: int = int(P.WatchMove.PLAY)) -> list:
-    """The mind's watch (kernel/mind/watch/stages.h) run over a recorded move: per reading a kc_watched
-    (kernel/host/core/core.h). ``frames``: kc_watch_frame's fields each; ``readings``: (ticks since the play
-    began, TELEMETRY's tick, pitch, roll, a16, and its rates, pitch, roll, yaw, a16/s); ``move``: what moves him (only a PLAY is stopped off balance)."""
-    fs = (core.struct("kc_watch_frame") * len(frames))()
-    for f, v in zip(fs, frames):
-        for k, x in v.items():
-            setattr(f, k, tuple(x) if k == "room" else x)
-    rs = (core.struct("kc_reading") * len(readings))(*readings)
-    out = (core.struct("kc_watched") * len(readings))()
-    core.lib().kc_watch(_on(body), fs, len(fs), int(move), rs, len(rs), out)
-    return list(out)
-
-
-def expected_nose_up(frames, ts, start: float, body: BodyModel | None = None) -> list[float]:
-    """The nose up (deg) the watch expects at each time (s since the play, rising) of a move whose frames end at
-    the given nose up: ``frames`` (dur, hold in ticks, eased, nose up); ``start``: the reading it began with."""
-    fs = [{"dur": d, "hold": h, "eased": int(e), "support": 0xF, "pitch": -n, "room": (90.0,) * 4}
-          for d, h, e, n in frames]
-    at = [round(1000 * t / P.TICK_MS) for t in ts]
-    return [-w.expected[1] for w in watch(fs, [(k, k & 0xFFFF, round(-start * 16), 0, 0, 0, 0) for k in [0] + at], body)[1:]]
-
-
+# ---- what the mind judges as it runs, over a recording (kernel/host/core/replay.cpp) ------------------
 def servo_s(body: BodyModel | None = None) -> float:
     """How long after a key the servos are there (s): their dead time and lag (kernel/mind/watch/stages.h)."""
     return core.lib().kc_servo_s(_on(body))

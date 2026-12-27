@@ -15,7 +15,7 @@ from pathlib import Path
 
 import pytest
 
-from kilo.logs import events, flight, watch
+from kilo.logs import events, flight, stages, watch
 from kilo.protocol import kilo_protocol as P
 import built
 from test_flight import blocks, rec
@@ -278,30 +278,24 @@ def test_the_wish_and_a_replaced_trick_read_back() -> None:
     assert [k.outcome for k in events.keys(old)] == ["DROPPED", "REPLACED"]
 
 
-def test_the_laptop_watch_agrees_with_what_the_mind_recorded() -> None:
-    """The watch asked again on the laptop (watch.asked_again) with the same build's model, reading by reading,
-    against the mind's own records: the model's attitude and whether the reading was past the room, up to a stop."""
+def test_the_laptop_watch_is_the_minds() -> None:
+    """The mind's own records of the watch, on the tests' body: run again over what they say it was given they come
+    back byte for byte; and the same build's model asked again of the keys gives the same path, up to a stop."""
     seen = 0
     for name in ("tricks", "rear_up", "behaviour"):
         s = _host(name)
+        r = stages.report((HOST_RECORDS / f"{name}.blocks").read_bytes())
+        assert not [u for u in r["unlike"] if u["record"] in ("EXPECTED", "RESIDUAL", "JUDGED")] and r["unwatched"] == 0
+        assert r["records"]["RESIDUAL"] == r["records"]["EXPECTED"] >= len(events.watch(s))
         for p in watch.plays(s):
-            if not p.samples:
-                continue
-            tel = [(t, m) for t, m in p.telemetry if p.end_us is None or t <= p.end_us]
-            first = tel[0][1]
-            pred, _ = watch.predict_keys(p, p.start or watch.start_posture(-first.pitch / 16, first.roll / 16))
-            by_tick = {r.tick: r for r in watch.asked_again(p, pred, tel)}
-            when = {m.tick: t for t, m in p.telemetry}
-            stop = p.event.stop_us if p.event is not None and p.event.stop_us is not None else None
+            again = {w.tick: w for w in p.asked().run()} if p.samples else {}
+            near = 2.0 if p.name in watch.OWN_PATH else 0.2  # (deg; its own path is worked out finer than the predictor's)
             for w in p.samples:
-                r = by_tick.get(w.tick)
-                if r is None or (stop is not None and when.get(w.tick, 0) > stop):
-                    continue
-                if r.at_ms - w.at_ms > 1000:  # (the test skipped the board 1000 ticks to the move's last key)
+                a = again.get(w.tick)
+                if a is None or abs(a.at_ms - w.at_ms) > 40:  # (a hold, or the board's ticks skipped by the test)
                     continue
                 seen += 1
-                assert max(abs(a - b) for a, b in zip(r.expected, w.expected)) <= 0.2, (name, p.name, w, r)
-                assert r.past == w.past, (name, p.name, w, r)
+                assert max(abs(x - y) for x, y in zip(a.expected, w.expected)) <= near, (name, p.name, w, a)
             rec = watch.recorded(p)
-            assert rec["readings"] > 0 and rec["off_balance"] == bool(p.watch and p.watch.get("off_balance"))
+            assert rec["off_balance"] == bool(p.watch and p.watch.get("off_balance"))
     assert seen > 300

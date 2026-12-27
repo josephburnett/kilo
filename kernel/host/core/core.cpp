@@ -171,6 +171,16 @@ int kc_replay_moved(const kc_replay* r, uint8_t* motion, uint8_t* blocks) {
   return 1;
 }
 
+int kc_replay_watched(const kc_replay* r, uint8_t* expected, uint8_t* residual, uint8_t* judged) {
+  const kilo::Replay::Watched* w = r->run.watched();
+  if (w == nullptr) return 0;
+  memcpy(expected, &w->e, sizeof w->e);
+  memcpy(residual, &w->r, sizeof w->r);
+  memcpy(judged, &w->j, sizeof w->j);
+  return 1;
+}
+float kc_servo_s(const kc_body* b) { return (float)kilo::watch::servo_us(*b) / 1e6f; }
+
 int kc_model_frozen() {
 #ifdef KILO_MODEL_FROZEN
   return 1;

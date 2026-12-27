@@ -26,8 +26,7 @@
 //                           predicts at the frame's end (tenths of a degree), the band the player holds
 //   MARK "play speed=.. tick=.."  at the trick's start on the body: the keyframes' times count from here
 //                           (tick: the body tick they count from, its low 16 bits)
-//   MARK "model pitch=.." "model roll=.." "model wide=.. band=.." "model knot=.."   the model's path
-//   WATCH                   each reading the watch judged: what it expected, the projection, the room
+//   (what the watch compares him with and what it makes of each reading, a play or not: watch/watch.h)
 //   PLAY_STOP               the play stopped (the watch, or a stop asked; the landing): from here its keys
 //                           are the landing's or the way back's, not the frames at their times from the play
 //   PLAY_VERDICT            what the watch saw at worst, the servo load, how far it got
@@ -230,7 +229,6 @@ class Recorder final : public FrameTap, public engine::WalkObserver, public Log,
   bool following() const { return trick_ != 0 || alive_; }
   uint32_t judged_play_ = 0;  // the last play whose watch (off balance, refused) was counted
   void judge(const tricks::TrickPlayer& p, uint64_t now);
-  void model_marks(const tricks::TrickPlayer& p, uint64_t now);
   const char* trick_name_ = "";
   bool play_marked_ = false;
   bool stop_marked_ = false;

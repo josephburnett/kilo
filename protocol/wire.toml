@@ -904,7 +904,7 @@ flash_baud = 115200            # optiboot's UART rate (the link's is link.baud)
 update_max_image = 4194304     # B: the largest mind kernel UPDATE_BEGIN.image_size may give (the Circle kernel's buffer, 4 MB)
 update_chunk_max = 200         # UPDATE_DATA data bytes per frame (as FLASH_DATA)
 update_marker = "KILO-MIND-KERNEL-1"  # must be in an image UPDATE_COMMIT installs unless FORCE: the mind kernel embeds it (kernel/src/kernel.cpp), no other file does
-walk_format = 12               # WALK_DATA's bytes: flight-recorder blocks (record_block_header + records); 3: the typed records (walk_record PLAY_BEGIN..) beside the text ones; 4: REQUEST; 5: the battery's (BATTERY); 6: the posture's and the activity's (POSTURE in place of STATE, ACTIVITY); 7: the wish (WANT), a key's REPLACED, a stop's REPLACED; 8: the camera's (CAMERA); 9: the camera's frames and pictures, the stages' timing, what was shed (FRAME .. RAW, long records); 10: the watch's streams (EXPECTED, RESIDUAL, JUDGED in place of WATCH; VERDICT in place of PLAY_VERDICT), the loop's stages' times (TIMES); 11: what the state estimate was told (PRIOR), the picture's own motion (MOTION, BLOCKS); 12: a REQUEST for the end of what had the body (RELEASE) and for the self-measurement, a walk's id, the holder FROZEN; bump on any change
+walk_format = 13               # WALK_DATA's bytes: flight-recorder blocks (record_block_header + records); 3: the typed records (walk_record PLAY_BEGIN..) beside the text ones; 4: REQUEST; 5: the battery's (BATTERY); 6: the posture's and the activity's (POSTURE in place of STATE, ACTIVITY); 7: the wish (WANT), a key's REPLACED, a stop's REPLACED; 8: the camera's (CAMERA); 9: the camera's frames and pictures, the stages' timing, what was shed (FRAME .. RAW, long records); 10: the watch's streams (EXPECTED, RESIDUAL, JUDGED in place of WATCH; VERDICT in place of PLAY_VERDICT), the loop's stages' times (TIMES); 11: what the state estimate was told (PRIOR), the picture's own motion (MOTION, BLOCKS); 12: what the watch was given (PATH, WAY, the hold in EXPECTED), its fitted growth in RESIDUAL; 13: a REQUEST for the end of what had the body (RELEASE) and for the self-measurement, a walk's id, the holder FROZEN; bump on any change
 walk_text_max = 120            # WALK_INFO text bytes
 save_wait_ms = 2000            # CAL SAVE and PARAM_SET persist: the wait for the body's EEPROM_SAVED before the answer (CAL_STATUS saved 0, "save not confirmed" after it)
 walk_chunk_max = 200           # WALK_DATA data bytes per frame
@@ -1066,9 +1066,11 @@ PRIOR = 28                     # rec_prior: what the state estimate is told besi
 TIMES = 29                     # rec_times: a second's runs of a stage of the control loop, added up (one over its budget is a TIMING besides)
 MOTION = 30                    # rec_motion: how the picture moved since the one before it
 EXPECTED = 31                  # rec_expected: the attitude the model expects at one TELEMETRY while anything moves him
-RESIDUAL = 32                  # rec_residual: that reading less it, how fast it changes, for how long it has grown
+RESIDUAL = 32                  # rec_residual: that reading less it, how fast it changes, how much it grew
 JUDGED = 33                    # rec_judged: what the watch made of it, for a move it judges
 VERDICT = 34                   # rec_verdict: what the mind concludes of a play that is over or was refused, and its servo load
+PATH = 35                      # rec_path: the watch compares him with another path from here on: what it is, before its WAYs
+WAY = 36                       # rec_way: one way of that path and the stay after it, in order
 # Kinds from host.record_long_kind up have the long header (walk_record_long_header).
 REDUCED = 64                   # rec_picture, then its bytes: the grey reduced picture of a frame
 RAW = 65                       # rec_picture, then a part of the frame as the sensor sent it, packed
@@ -1090,7 +1092,7 @@ STOP = 3                       # stop: the landing if the move has one, else the
 [enums.watch_rule]             # rec_judged.rule: which rule the reading passes (kernel/mind/watch/stages.h)
 NONE = 0
 ROOM = 1                       # carried on, past what he stands on
-LOSING = 2                     # on the hind feet, growing against the board's correction
+LOSING = 2                     # on fewer than four feet, his roll past the band and getting farther off
 GET_UP_BAND = 3                # a get-up off its path
 
 [enums.move_check]             # rec_verdict.refused: the check on the model that refused a move
@@ -1296,13 +1298,26 @@ LIMP = 4
 [flags.expected_flags]         # rec_expected.flags: the axes the model predicts; the other's value is where he was at the start
 ROLL = 0
 PITCH = 1
+KEYS_LEFT = 2                  # there were keys left to hold back
+
+[flags.path_flags]             # rec_path.flags
+ROLL = 0                       # the model predicts the roll
+PITCH = 1                      # ... the pitch
+ROOMS = 2                      # the WAYs' rooms hold (else no rule by them)
+MAY_HOLD = 3                   # the watch may hold it
+CUT = 4                        # the move goes on past the WAYs: nothing is expected there
+FRESH = 5                      # a new move; else what goes on from the one before (a landing, the way back)
+
+[flags.way_flags]              # rec_way.flags
+EASED = 0                      # a cosine, else a straight line
+DOWN = 1                       # stopping here would play the same way down
 
 [flags.judged_flags]           # rec_judged.flags
 WATCHED = 0                    # a rule applies
 TAKES_ROLL = 1                 # the board can take the roll's error back (its lead is the board's)
 TAKES_PITCH = 2                # ... the pitch's
 PAST = 3                       # past the room (a get-up: its band) on this reading
-LOSING = 4                     # the residual grows against the board's correction
+LOSING = 4                     # on fewer than four feet, his roll past the band and grown in the time the board's correction takes
 GET_UP = 5                     # judged by the get-up's own band, not by the room
 
 [flags.watch_flags]            # rec_watch.flags
@@ -1725,7 +1740,40 @@ fields = [
   { name = "over", type = "u8", note = "readings past the room in a row" },
 ]
 
-[structs.rec_expected]         # 13 B: EXPECTED, after the TELEMETRY it is for
+[structs.rec_path]             # 13 B: PATH, what the watch is given of a move (kernel watch/stages.h Path), before its first reading; a walk's one way has the attitude of PLAN's tick instead
+record = "PATH"
+texts = []
+fields = [
+  { name = "move", type = "u8", enum = "watch_move" },
+  { name = "n", type = "u8", note = "the WAYs that follow" },
+  { name = "flags", type = "u8", flags = "path_flags" },
+  { name = "own_band", type = "i16", unit = "a16", note = "a get-up's band (0: none)" },
+  { name = "watch_from_ms", type = "u32", unit = "ms", note = "judged from here on the watch's clock ..." },
+  { name = "watch_until_ms", type = "u32", unit = "ms", note = "... to here (0: to its end)" },
+]
+
+[structs.rec_way]              # 32 B: WAY, the way to one key and the stay there, from where the one before it ended
+record = "WAY"
+texts = []
+fields = [
+  { name = "i", type = "u8", note = "which of the PATH's, from 0" },
+  { name = "frame", type = "u8" },
+  { name = "flags", type = "u8", flags = "way_flags" },
+  { name = "support", type = "u8", flags = "support_flags", note = "what he stands on at its end, by the model" },
+  { name = "from_ms", type = "u32", unit = "ms", note = "the watch's clock" },
+  { name = "way_ms", type = "u16", unit = "ms" },
+  { name = "stay_ms", type = "u16", unit = "ms" },
+  { name = "roll", type = "i16", unit = "a16", note = "the attitude the model has him in at its end, TELEMETRY's signs" },
+  { name = "pitch", type = "i16", unit = "a16" },
+  { name = "knot_u_roll", type = "u8", note = "the path bends this far along (/ 255; 0: it does not), per axis ..." },
+  { name = "knot_u_pitch", type = "u8" },
+  { name = "knot_roll", type = "i16", unit = "a16", note = "... at this attitude" },
+  { name = "knot_pitch", type = "i16", unit = "a16" },
+  { name = "room", type = "i16", count = 4, unit = "a16", note = "how far he tips before his weight is over the edge: the roll growing, falling, the pitch growing, falling" },
+  { name = "wide", type = "i16", unit = "a16", note = "what the bands are widened by here" },
+]
+
+[structs.rec_expected]         # 15 B: EXPECTED, after the TELEMETRY it is for
 record = "EXPECTED"
 texts = []
 fields = [
@@ -1736,19 +1784,24 @@ fields = [
   { name = "flags", type = "u8", flags = "expected_flags" },
   { name = "roll", type = "i16", unit = "a16", note = "TELEMETRY's (right side up +), as the servos answer the keys" },
   { name = "pitch", type = "i16", unit = "a16", note = "TELEMETRY's (nose down +)" },
+  { name = "held_ms", type = "u16", unit = "ms", note = "the holds so far: the play's clock less at_ms" },
 ]
 
-[structs.rec_residual]         # 14 B: RESIDUAL, the reading less EXPECTED (both axes, predicted or not)
+# What the watch and every reader of a recording mean by "off the model": this record, made once by the stage
+# play_residual and never worked out again. The reading less EXPECTED of the same tick, the shorter way round, on
+# both axes, also one EXPECTED does not predict (its flag is off: the model there is where he was when the path
+# began, a walk's roll). + is what + is in TELEMETRY: the right side up, the nose down.
+[structs.rec_residual]         # 14 B: RESIDUAL, right after the EXPECTED of its tick
 record = "RESIDUAL"
 texts = []
 fields = [
   { name = "tick", type = "u16", unit = "tick", note = "the TELEMETRY's" },
   { name = "roll", type = "i16", unit = "a16" },
   { name = "pitch", type = "i16", unit = "a16" },
-  { name = "rate_roll", type = "i16", unit = "a16/s", note = "how fast that changes: the gyro's less the model's" },
+  { name = "rate_roll", type = "i16", unit = "a16/s", note = "how fast that changes: the gyro's rate, turned into the roll's, less the model's" },
   { name = "rate_pitch", type = "i16", unit = "a16/s" },
-  { name = "growing_roll_ms", type = "u16", unit = "ms", note = "farther off the same way on every reading for this long" },
-  { name = "growing_pitch_ms", type = "u16", unit = "ms" },
+  { name = "grown_roll", type = "i16", unit = "a16", note = "how much farther off he got while the board's correction acts: the slope of a line through the readings of that time, times it (0: too few of them yet; - he comes back)" },
+  { name = "grown_pitch", type = "i16", unit = "a16" },
 ]
 
 [structs.rec_judged]           # 15 B: JUDGED, on a reading a rule applies to

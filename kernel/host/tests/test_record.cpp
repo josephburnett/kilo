@@ -12,6 +12,7 @@
 #include <cstdlib>
 #include <cstring>
 #include <map>
+#include <memory>
 #include <string>
 #include <vector>
 #include "core/replay.h"
@@ -290,6 +291,32 @@ void test_the_recording_replays() {
            "%s: %u TIMES, %u runs of %u readings", kilo_stage_name(id), times[id], runs[id], readings);
 }
 
+// What the laptop makes of the recording is what the watch made on Kilo: the stages over the recorded paths, readings
+// and clocks (kernel/host/core/replay.h) give every EXPECTED, RESIDUAL and JUDGED byte for byte. How many readings.
+size_t same_watch_again(const std::vector<Rec>& rs) {
+  auto run = std::make_unique<Replay>();
+  Replay& again = *run;
+  size_t n = 0;
+  for (const Rec& x : rs) {
+    if (x.kind == KILO_WALK_RECORD_RESIDUAL || x.kind == KILO_WALK_RECORD_JUDGED) {
+      const Replay::Watched* w = again.watched();
+      CHECK(w != nullptr);
+      if (w == nullptr) continue;
+      CHECK(x.kind == KILO_WALK_RECORD_RESIDUAL
+                ? x.payload.size() == sizeof w->r && std::memcmp(x.payload.data(), &w->r, sizeof w->r) == 0
+                : x.payload.size() == sizeof w->j && std::memcmp(x.payload.data(), &w->j, sizeof w->j) == 0);
+      continue;
+    }
+    again.feed(x.kind, x.t_us, (const uint8_t*)x.payload.data(), (uint32_t)x.payload.size());
+    if (x.kind != KILO_WALK_RECORD_EXPECTED) continue;
+    const kilo_rec_expected_t e = fields<kilo_rec_expected_t>(x);
+    const Replay::Watched* w = again.watched();
+    CHECKF(w != nullptr && std::memcmp(&w->e, &e, sizeof e) == 0, "move %u at %u ms", (unsigned)e.move, (unsigned)e.at_ms);
+    n += w != nullptr;
+  }
+  return n;
+}
+
 void test_walk_run() {
   MindConfig cfg;
   cfg.remote = true;
@@ -336,6 +363,11 @@ void test_walk_run() {
     if (x.size() == 3 && x[0] == "B7" && x[1] == "faster") b7 = b7 || fields<kilo_rec_key_t>(*k).outcome == KILO_KEY_OUTCOME_DONE;
   }
   CHECK(b7);
+  size_t expected = 0;  // the walk's own readings, every one compared again
+  for (const Rec& x : rs)
+    if (x.kind == KILO_WALK_RECORD_EXPECTED) expected += fields<kilo_rec_expected_t>(x).move == KILO_WATCH_MOVE_WALK;
+  const size_t again = same_watch_again(rs);
+  CHECKF(expected > 100 && again >= expected, "%u of %u", (unsigned)again, (unsigned)expected);
   CHECK(r.ring_has("walk trot forward") && r.ring_has("walk error: "));
   CHECKF(r.metric(2).find("walks: started=1 ok=1") == 0 && r.metric(2).find("stopped=1") != std::string::npos, "%s",
          r.metric(2).c_str());
@@ -426,6 +458,8 @@ void test_trick_runs() {
   CHECK(end != nullptr && fields<kilo_rec_play_end_t>(*end).reason == KILO_PLAY_END_DONE &&
         fields<kilo_rec_play_end_t>(*end).battery_mv == 8000 && fields<kilo_rec_play_end_t>(*end).elapsed_ms > 0 &&
         texts(*end, sizeof(kilo_rec_play_end_t)).at(0) == "rear_up");
+  CHECK(typed(rs, KILO_WALK_RECORD_PATH) != nullptr && typed(rs, KILO_WALK_RECORD_PATH)->t_us >= play->t_us);
+  CHECK(same_watch_again(rs) >= 10);
   // the watch's streams for each reading of the play: what the model expected (both axes predicted) and how far off
   // it the reading was, what was made of it; and the stages' times, a second's together
   size_t expected = 0, residuals = 0, judged = 0, timed[3] = {}, times = 0;
@@ -434,7 +468,7 @@ void test_trick_runs() {
     if (x.kind == KILO_WALK_RECORD_EXPECTED) {
       kilo_rec_expected_t e = fields<kilo_rec_expected_t>(x);
       expected++;
-      CHECK(e.move == KILO_WATCH_MOVE_PLAY && e.flags == (KILO_EXPECTED_FLAGS_ROLL | KILO_EXPECTED_FLAGS_PITCH));
+      CHECK(e.move == KILO_WATCH_MOVE_PLAY && (e.flags & ~KILO_EXPECTED_FLAGS_KEYS_LEFT) == (KILO_EXPECTED_FLAGS_ROLL | KILO_EXPECTED_FLAGS_PITCH));
     }
     if (x.kind == KILO_WALK_RECORD_RESIDUAL) residuals++;
     if (x.kind == KILO_WALK_RECORD_JUDGED && (fields<kilo_rec_judged_t>(x).flags & KILO_JUDGED_FLAGS_WATCHED)) judged++;
@@ -577,11 +611,12 @@ void test_rear_up_run() {
   r.body.event(KILO_EVENT_IR_KEY, 0x02);  // B6 brings him down
   r.run_ms(4000);
   std::vector<Rec> rs = r.records();
+  CHECK(same_watch_again(rs) >= 30);  // (the play's and, stopped, the way down's)
   CHECK(typed(rs, KILO_WALK_RECORD_PLAY_BEGIN) != nullptr &&
         texts(*typed(rs, KILO_WALK_RECORD_PLAY_BEGIN), sizeof(kilo_rec_play_begin_t)).at(0) == "rear_up");
   CHECK(has_mark(rs, "path names=look,crouch,settle,gather,rear,"));
   CHECK(has_mark(rs, "path predicted=0,") || has_mark(rs, "path predicted=-"));
-  CHECK(has_mark(rs, " band=80") && typed(rs, KILO_WALK_RECORD_PLAY_END) != nullptr &&
+  CHECK(typed(rs, KILO_WALK_RECORD_PATH) != nullptr && typed(rs, KILO_WALK_RECORD_PLAY_END) != nullptr &&
         fields<kilo_rec_play_end_t>(*typed(rs, KILO_WALK_RECORD_PLAY_END)).reason == KILO_PLAY_END_STOPPED);
   CHECKF(label(r) == "trick=rear_up end=STOPPED", "%s", label(r).c_str());
   // the watch's account of the play: the model's servo load, which servo and the least margin it gave it

@@ -877,9 +877,13 @@ void test_rear_up_key() {
     uint32_t to_rise = 20;
     for (int f = 0; f < 5; f++) to_rise += t->frames[f].dur + (f < 4 ? t->frames[f].hold : 0);
     follow_path(r, (int)(to_rise * 20));
-    for (int ms = 0; ms < 600 && !r.player.result().off_balance; ms += 20) follow_path(r, 20, (int16_t)(ms * 60 * 16 / 1000));
+    uint8_t rule = KILO_WATCH_RULE_NONE, axis = watch::kPitch;
+    for (int ms = 0; ms < 600 && !r.player.result().off_balance; ms += 20) {
+      follow_path(r, 20, (int16_t)(ms * 60 * 16 / 1000));
+      if (r.watch.judged().rule != KILO_WATCH_RULE_NONE) rule = r.watch.judged().rule, axis = r.watch.judged().axis;
+    }
     CHECK(r.player.result().off_balance && landed(r));
-    CHECK(r.watch.worst().any && r.watch.worst().axis == watch::kRoll);
+    CHECKF(rule != KILO_WATCH_RULE_NONE && axis == watch::kRoll, "rule %d axis %d", (int)rule, (int)axis);
     CHECK(r.watch.path().move == KILO_WATCH_MOVE_LANDING);  // compared with the way down from there on
   }
   {  // a tilted start (his left side 30 deg down, past the room standing): stopped once the move is watched

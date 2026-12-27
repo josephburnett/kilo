@@ -11,7 +11,9 @@ import pytest
 
 from kilo import engine
 from kilo.logs import events, flight, watch
-from onmodel import expected
+from kilo.logs.stages import expected
+from kilo.protocol import kilo_protocol as P
+from built import Tape
 
 B21 = Path(__file__).resolve().parents[2] / "data" / "rec-card-b21.krec"
 
@@ -23,7 +25,7 @@ def b21():
 
 def test_the_boot_21_pee_is_flagged_off_balance(b21):
     p = next(p for p in b21 if p.name == "alive_pee_sit")
-    assert p.reason == "DONE" and len(p.keys) == 10  # what the mind said of it then
+    assert p.reason == "DONE" and p.keys == 10  # what the mind said of it then
     j = watch.judge(p)
     assert j["off_balance"], j
     o = j["onset"]
@@ -39,32 +41,48 @@ def test_the_boot_21_pee_is_flagged_off_balance(b21):
     assert "1 OFF BALANCE" in text and "!!! OFF BALANCE" in text and "THE MODEL SAYS HE TIPS" in text
 
 
-def _lie_down(knot: str | None) -> watch.Play:
+def _play(name: str, keys: list[P.Pose], model: dict[str, str], readings: list[P.Telemetry], every_us: int) -> watch.Play:
+    """A play as a mind before the PATH records recorded it: its keys, its MARKs of the model, its readings."""
+    s, t0 = Tape(boot=99), 1_000_000
+    s.log(t0, 1, f"trick {name}: playing (id 215, speed 64/64), from body tick 1000")
+    for k, v in model.items():
+        s.mark(t0, "model", {k: v})
+    for k in keys:
+        s.frame(t0 + 1000, "tx", k)
+    for i, m in enumerate(readings):
+        s.frame(t0 + i * every_us, "rx", m)
+    end = t0 + len(readings) * every_us
+    s.log(end, 1, f"trick {name}: DONE after {(end - t0) // 1000} ms (expected 150 ticks)")
+    s.mark(end, "end", {"reason": "DONE", "why": ""})
+    p, = watch.plays(s.stream())
+    return p
+
+
+def _key(tick: int, eased: bool, ang: list[int], nose_down: float, roll: float) -> P.Pose:
+    return P.Pose(epoch=7, tick=tick, flags=0x4F if eased else 0x0F, head=[a * 16 for a in ang[:3]],
+                  leg=[a * 16 for i in range(4) for a in (ang[3 + i], ang[7 + i])], pitch=round(nose_down * 16),
+                  roll=round(roll * 16), support=0xF)
+
+
+def _lie_down(knot: str) -> watch.Play:
     """Boot 23's lie-down, simplified: one eased move of 30 ticks, level until 5/6 of the way (the left front knee
     at the end of its travel), then over 7 degrees onto his right side; the mind's model marks, with or without
     the knot (`model knot=0:833:213:5`: frame 0, 0.833 of the way, pitch 21.3 nose down, roll 0.5)."""
-    from kilo.protocol import kilo_protocol as P
-
-    p = watch.Play("be_resting", 0, end_us=1_400_000, reason="DONE", base_tick=1000)
     ang = [-30, -80, -45, 60, 60, -30, -30, -45, -45, -30, -30]
-    p.keys = [watch.Key(1030, 0x4F, ang, round(21.3 * 16), round(-7.0 * 16)),
-              watch.Key(1035, 0x0F, ang, round(21.3 * 16), round(-7.0 * 16))]
-    p.model = {"pitch": [21.3], "roll": [-7.0], "wide": [0.0]}
-    if knot is not None:
-        p.model["knot"] = {0: (0.833, 21.3, 0.5)} if knot else {}
     frame = {"dur": 30, "hold": 5, "eased": 1, "pitch": 21.3, "roll": -7.0, "knot_u": 0.833, "knot_pitch": 21.3,
              "knot_roll": 0.5}
-    for i, (_, roll) in enumerate(expected([frame], range(40), -21.3, 0.5)):
-        p.telemetry.append((i * 20_000, P.Telemetry(tick=1000 + i, pitch=round(21.3 * 16), roll=round(roll * 16), mode=3)))
-    return p
+    tel = [P.Telemetry(tick=1000 + i, pitch=round(21.3 * 16), roll=round(roll * 16), mode=3)
+           for i, (_, roll) in enumerate(expected([frame], range(40), -21.3, 0.5))]
+    return _play("be_resting", [_key(1030, True, ang, 21.3, -7.0), _key(1035, False, ang, 21.3, -7.0)],
+                 {"pitch": "213", "roll": "-70", "knot": knot}, tel, 20_000)
 
 
 def test_the_watch_follows_the_models_bend():
     """Boot 23: every lie-down and stand-up 5 to 6 degrees of roll "off the model" for a moment,
     because the watch drew a straight line between the frame ends where the model's path bends (the left front
     knee reaching the end of its servo's travel). Through the knot the same readings are on the model."""
-    bent = watch.judge(_lie_down("0:833:213:5"))
-    straight = watch.judge(_lie_down(""))
+    bent = watch.judged(_lie_down("0:833:213:5"))
+    straight = watch.judged(_lie_down(""))
     assert abs(straight["axes"]["roll"]["worst"]) > 4.0, straight["axes"]
     assert abs(bent["axes"]["roll"]["worst"]) < 1.0, bent["axes"]
     assert bent["axes"]["roll"]["rms"] < 0.3 < straight["axes"]["roll"]["rms"]
@@ -72,32 +90,24 @@ def test_the_watch_follows_the_models_bend():
 
 def _still(roll_of, path_roll=0.0) -> watch.Play:
     """A still stand, two keys of one move to `path_roll` over 0.5 s; the readings' roll roll_of(s), every 40 ms."""
-    from kilo.protocol import kilo_protocol as P
-
-    p = watch.Play("still", 0, end_us=3_000_000, reason="DONE", base_tick=1000)
     ang = [0, 0, 0, 30, 30, -30, -30, 30, 30, -30, -30]
-    p.keys = [watch.Key(1025, 0x4F, ang, round(2.3 * 16), round(path_roll * 16)),
-              watch.Key(1150, 0x0F, ang, round(2.3 * 16), round(path_roll * 16))]
-    p.model = {"pitch": [2.3], "roll": [path_roll], "wide": [0.0], "knot": {}}
-    for i in range(75):
-        rate = (roll_of(i * 0.04) - roll_of(max(0, i - 1) * 0.04)) / 0.04
-        m = P.Telemetry(tick=1000 + 2 * i, pitch=round(2.3 * 16), roll=round(roll_of(i * 0.04) * 16),
-                        rate_roll=round(rate * 16), mode=3)
-        p.telemetry.append((i * 40_000, m))
-    return p
+    tel = [P.Telemetry(tick=1000 + 2 * i, pitch=round(2.3 * 16), roll=round(roll_of(i * 0.04) * 16), mode=3,
+                       rate_roll=round((roll_of(i * 0.04) - roll_of(max(0, i - 1) * 0.04)) / 0.04 * 16)) for i in range(75)]
+    return _play("still", [_key(1025, True, ang, 2.3, path_roll), _key(1150, False, ang, 2.3, path_roll)],
+                 {"pitch": "23", "roll": str(round(path_roll * 10)), "knot": ""}, tel, 40_000)
 
 
 def test_the_one_rule_stops_what_goes_past_the_room():
     """Standing (the model's room: 21.7 deg roll each way): leaning slowly to 12 deg is not stopped; going
     over at 60 deg/s is, as its roll carried on for 180 ms passes the room; behind the move (the model rolls
     him to 15, he stays level) is not."""
-    assert not watch.judge(_still(lambda s: min(12.0, 4 * s)))["off_balance"]
-    j = watch.judge(_still(lambda s: 0.0 if s < 1 else 60 * (s - 1)))
+    assert not watch.judged(_still(lambda s: min(12.0, 4 * s)))["off_balance"]
+    j = watch.judged(_still(lambda s: 0.0 if s < 1 else 60 * (s - 1)))
     o = j["onset"]
     assert j["off_balance"] and o["axis"] == "roll" and 1.1 < o["at_s"] < 1.3, o
     assert o["rule"] == "ROOM" and not o["board_takes_back"]  # past its reach: a stop's 180 ms are what counts
     assert abs(o["ahead"] - (o["error"] + o["rate"] * 0.18)) < 0.6 and o["ahead"] > o["room"]
-    assert not watch.judge(_still(lambda s: 0.0, path_roll=15.0))["off_balance"]
+    assert not watch.judged(_still(lambda s: 0.0, path_roll=15.0))["off_balance"]
 
 
 def test_a_play_near_the_model_is_not_flagged(b21):

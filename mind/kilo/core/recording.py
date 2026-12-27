@@ -16,6 +16,7 @@ from __future__ import annotations
 
 import ctypes as C
 import functools
+import struct
 from typing import Any
 
 import numpy as np
@@ -146,6 +147,25 @@ class Recording:
     def watched(self, lo: int = FROM, hi: int = TO) -> list[dict[str, Any]]:
         return self._asked(core.lib().kr_watch, "kr_watched", lo, hi)
 
+    def ask(self, play_us: int, own: bool) -> tuple[dict[str, Any], list[dict[str, Any]], list[tuple[int, int, bytes]]]:
+        """A play's keys put to today's predictor (recording.h kr_ask): what it says of the move, of each frame, and
+        the records of the watch's inputs, (kind, t_us, payload) each, for the replay (kilo.logs.stages); none for a
+        play with nothing to compare. ``own``: with the recording's own model's attitudes where it has them."""
+        so, says, n = core.lib(), np.zeros(1, _dtype("kr_asked")), C.c_uint32()
+        frames = np.zeros(128, _dtype("kr_asked_frame"))
+        at = so.kr_ask(self._h, play_us, own, says.ctypes.data, frames.ctypes.data, len(frames), C.byref(n))
+        recs, raw = [], b""
+        if at:
+            raw = C.string_at(at, n.value)
+            so.kr_free(at)
+        i = 0
+        while i < len(raw):
+            kind, t, size = struct.unpack_from("<BqI", raw, i)
+            recs.append((kind, t, raw[i + 13:i + 13 + size]))
+            i += 13 + size
+        o, = _dicts(says)
+        return o, _dicts(frames[:o["n"]]), recs
+
 
 def joint_travel(arg: int) -> tuple[int, float]:
     """EVENT JOINT_TRAVEL's arg: the joint (0..15) and the cut in degrees (asked - reached, signed)."""
@@ -191,6 +211,11 @@ def card(r: Recording, t0_us: int = 0) -> dict[str, Any]:
         return out
     finally:
         so.kr_card_close(h)
+
+
+def nearest_posture(nose_up: float, roll: float) -> int:
+    """The P.Posture whose attitude by the model is nearest a reading's."""
+    return core.lib().kr_nearest_posture(nose_up, roll)
 
 
 def _buffer(call: Any, data: bytes, fn: Any) -> bytes | None:

@@ -210,14 +210,16 @@ numbers and titles).
     - Gap: the watch's room is the rigid model's: 26 to 28° of roll on the
       stand, where he goes over from about 13°. On the hind feet a second
       rule stops him when his roll keeps growing against the board's
-      correction; its band (8°) is the hold's, chosen. Derived from the last
-      moment a landing still works it would be 10 to 11°: the simulated
-      bodies all land from boot 44's fall if it starts at 4.29 s, two of
-      four at 4.37 s. That rests on one fall and on the hind leg springing
-      back once the weight is off it; if it does not, only the nominal body
-      lands, and 8° is already late. "Lower" pitches faster than the
-      correction follows. On three feet the room alone is watched: a "hi"
-      that went over was stopped late. The rule has not yet run on Kilo:
+      correction; its band (9°, where he will be when the correction acts)
+      is set by the recorded rear-ups: the ones that held allow 7° and
+      more, and each degree less stops a fall 0.02 to 0.04 s sooner. It
+      stops boot 28's falls 0.07 to 0.14 s before that mind did, at 6 to
+      8° off; before that nothing he measures sets them apart from the
+      rear-ups that held. Whether a landing from there saves him is
+      simulation: the simulated bodies all land from boot 44's fall if it
+      starts at 4.29 s, two of four at 4.37 s, if the hind leg springs
+      back once the weight is off it. "Lower" pitches faster than the
+      correction follows. The rule has not yet run on Kilo:
       without it a stop with the roll 22.9° off, inside the room, still
       ended in a fall.
     - Why: a late stop is a fall.
@@ -226,6 +228,22 @@ numbers and titles).
       drives (`JOINTS`) as he shifts off one hind foot. Put it in the
       predictor (item 12), derive the room and the band from it, and replay
       the falls.
+
+160. **How he stands on three feet is not the model's.**
+    - Gap: in "hi" he stands about 7° of roll off the model from the first
+      reading with the paw up, and creeps on while the pose is held. The room
+      there (28° to the edge, 48° onto the lifted paw) is rigid legs' and
+      never catches it in time, so the watch stops him on the band and its
+      growth. That costs one false alarm: of the five recorded plays one
+      crept to 17° off and came to rest, and up to where it is stopped it is
+      the same as one that fell. The stop of the first that fell comes
+      2.3 s in, no sooner than his weight was already going: whether standing
+      back up from there saves him is not known; it did not in the recording.
+    - Why: a late stop is a fall.
+    - To close: which feet carry him, which nothing on him senses: "hi"
+      held for some ten seconds a few times and filmed from the front, the
+      attitude against the angles the board drives (`JOINTS`). Then the
+      lean in the model (item 12), and a room that is the real one.
 
 84. **The walk's roll is not predicted.**
     - Gap: the plan has the attitude of the feet's plane, not the 3 to 6° he
@@ -361,9 +379,11 @@ Where the code is not yet one path, one model and one stream.
 42. **Python still computes what the mind should.**
     - Gap: about 6,000 lines of the laptop's Python work things out and do
       not only ask, tabulate and draw. The trick recordings' reader
-      (`logs/trickrec.py`) repeats the kernel's player, and
-      `walkrec.write_container` writes a recording cut from another as the
-      kernel's recorder does. The fits and estimators are Python alone
+      (`logs/trickrec.py`) repeats the kernel's player and draws its own
+      straight-line path from the `path` MARKs, a second comparison with the
+      model beside the watch's `EXPECTED` and `RESIDUAL`; the mind writes
+      those MARKs only for it, a copy of `WAY`. `walkrec.write_container` and
+      `logs/kilolog.py` write recordings as the kernel's recorder does. The fits and estimators are Python alone
       (`logs/learn.py`, `logs/walks.py`, `logs/wall.py`, `logs/battery.py`,
       `logs/lowpack.py`, `measure/score.py`, `measure/calib.py`,
       `measure/hold.py`, `scale.py`), and so are the readings of a move
@@ -594,14 +614,11 @@ Where the code is not yet one path, one model and one stream.
 56. **Not all that derives a stream is a stage.**
     - Gap: the walking engine and the camera's state are
       parts of older code (`[parts]` in `protocol/streams.toml`): no budget,
-      no timing of their own, and no recording can be run through them. The watch is three stages, but the laptop runs them over a
-      move by a call of its own (`kernel/host/core/watch.cpp`), on a path it
-      lays again from the keys, not in the one replay of a recording. The
+      no timing of their own, and no recording can be run through them. The
       board's fusion, filter and balance are parts too; they run on the
       board.
     - Why: a derived value that cannot be derived again cannot be checked.
-    - To close: the engine made a stage, handed the model's numbers; the
-      watch's path recorded, so that the replay runs its stages too;
+    - To close: the engine made a stage, handed the model's numbers;
       each then in `kernel/host/core/replay.h`.
 
 58. **Streams nothing on the laptop reads.**
@@ -645,7 +662,7 @@ Where the code is not yet one path, one model and one stream.
     - Gap: `EVENT` is one stream of many sources: the remote's keys (`KEY`
       has only what became of each) and the board's falls, resets, limits
       and battery marks. Some facts are in `MARK` and `LOG` text alone: a
-      walk's goal, timing and end, a move's path on the model, the guard's
+      walk's goal, timing and end, the names of a move's frames, the guard's
       zones, the self-measurement, the board flash's result, a restart that
       was asked for, the random mode's choices, and when the mind started
       on its own clock (only the saved log beside a recording gives it, so
@@ -898,8 +915,9 @@ Where the code is not yet one path, one model and one stream.
       floor. With it on, a hold would measure the joint and the correction
       together.
     - To close: the board's correction, which it reports, taken off each
-      hold's reading, and the balance left on; or the owner's word that
-      this one exception stands.
+      hold's reading, and the balance left on. Until then this is the one
+      stated exception, and the recording shows it: `SET_BALANCE` off while
+      `ACTIVITY` says MEASURE.
 
 152. **The board never says that it holds the calibration pose.**
     - Gap: `TELEMETRY`'s mode CALIB is in the spec and never sent
@@ -910,3 +928,37 @@ Where the code is not yet one path, one model and one stream.
       shows IDLE there.
     - To close: the board sends the mode (a few bytes of its flash), or the
       value leaves the spec.
+
+161. **The reports do not show all the watch recorded.**
+    - Gap: the run card names a stop's rule only for the room, not `LOSING`,
+      and not the holds; it works out again how far off he was instead of
+      reading `RESIDUAL`, and leaves out the landings, the ways back and the
+      walks. It says "none" without saying which blocks of the recording are
+      missing, and leaves out the falls past its list (`kr_fall.more`).
+      `kilo.logs.boot` and `kilo.logs.watch` count off-balance plays a second
+      time beside the card.
+    - Why: a feature of a run that no report shows is missed.
+    - To close: the card reads `RESIDUAL` and `JUDGED` for every move, and
+      the other reports read the card's numbers.
+
+162. **Three moves are refused for what they ask of a servo.**
+    - Gap: the high five, the handstand and the push-up hold a leg servo past
+      `hold_kgcm` for longer than `hold_over_s` by the model, so their keys
+      give the refused signal (the last two also tip him by the model). With
+      his weight as it is now (item 1) the rear-up would join them, at 1.02 s
+      against 1.0.
+    - Why: a key that always refuses does nothing for him, and what he does
+      is the owner's to decide.
+    - To close: the owner says for each: redesigned to load him less, played
+      all the same, or dropped. What a servo holds is item 10.
+
+163. **Two readings between two passes are judged as one.**
+    - Gap: the watch runs on the newest `TELEMETRY`. When a pass of the loop
+      waits long enough for two to come, the first is recorded and never
+      compared, and nothing counts it. The three stages' budgets are chosen;
+      their times on the Pi are recorded (`TIMES`) and not yet read against
+      them.
+    - Why: a rule that wants two readings in a row then waits longer.
+    - To close: compare the `TELEMETRY` and `EXPECTED` counts of a run on
+      Kilo; if any are missed, judge each as it comes. Set the budgets from
+      `TIMES`.

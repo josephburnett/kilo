@@ -1,6 +1,7 @@
 #include "watch/watch.h"
 #include "record/recorder.h"
 #include "util/fmt.h"
+#include "watch/records.h"
 
 namespace kilo {
 namespace watch {
@@ -8,6 +9,14 @@ namespace watch {
 void Watch::follow(bool fresh) {
   expected_ = Expected();
   residual_ = Residual();
+  if (rec_ != nullptr && path_.n > 0) {
+    const kilo_rec_path_t p = path_record(path_, fresh);
+    rec_->typed(KILO_WALK_RECORD_PATH, &p, sizeof p);
+    for (uint8_t i = 0; i < path_.n; i++) {
+      const kilo_rec_way_t w = way_record(path_, i);
+      rec_->typed(KILO_WALK_RECORD_WAY, &w, sizeof w);
+    }
+  }
   if (!fresh) return;
   judged_ = Judged();
   worst_ = Worst();
@@ -31,57 +40,24 @@ bool Watch::read(const At& at, const kilo_telemetry_t& t) {
   if (!runner_.run<streams::PlayJudge>(at.tick, next, &j, path_, at, reading, expected_, residual_, judged_)) return false;
   judged_ = j;
   n_++;
-  row(at);
-  bool counts = path_.move == KILO_WATCH_MOVE_PLAY && at.us >= path_.watch_from_us &&
-                (path_.watch_until_us == 0 || at.us < path_.watch_until_us);
+  if (rec_ != nullptr) {
+    const kilo_rec_expected_t e_rec = expected_record(path_, at, e);
+    rec_->typed(KILO_WALK_RECORD_EXPECTED, &e_rec, sizeof e_rec);
+    const kilo_rec_residual_t r_rec = residual_record(at, r);
+    rec_->typed(KILO_WALK_RECORD_RESIDUAL, &r_rec, sizeof r_rec);
+    if (says_something(j)) {
+      const kilo_rec_judged_t j_rec = judged_record(at, j);
+      rec_->typed(KILO_WALK_RECORD_JUDGED, &j_rec, sizeof j_rec);
+    }
+  }
+  bool counts = path_.move == KILO_WATCH_MOVE_PLAY && at.us() >= path_.watch_from_us &&
+                (path_.watch_until_us == 0 || at.us() < path_.watch_until_us);
   for (int w = 0; counts && w < 2; w++) {
     int32_t d = r.off[w] < 0 ? -r.off[w] : r.off[w], m = worst_.off < 0 ? -worst_.off : worst_.off;
     if (!e.predicted[w] || (worst_.any && d <= m)) continue;
-    worst_ = {true, r.off[w], (uint8_t)w, frame(), at.tick, at.us};
+    worst_ = {true, r.off[w], (uint8_t)w, frame(), at.tick, at.us()};
   }
   return true;
-}
-
-void Watch::row(const At& at) {
-  if (n_rows_ == kRows) return;
-  Row& w = rows_[n_rows_++];
-  w = Row();
-  w.e.tick = w.r.tick = w.j.tick = at.tick;
-  w.e.at_ms = at.us / 1000u;
-  w.e.move = path_.move;
-  w.e.frame = frame();
-  w.e.flags = (uint8_t)((expected_.predicted[kRoll] ? KILO_EXPECTED_FLAGS_ROLL : 0) |
-                        (expected_.predicted[kPitch] ? KILO_EXPECTED_FLAGS_PITCH : 0));
-  w.e.roll = expected_.at[kRoll];
-  w.e.pitch = expected_.at[kPitch];
-  auto rate = [](real v) { return (int16_t)(v > 32767 ? 32767 : v < -32767 ? -32767 : planner::round_i(v)); };
-  auto ms = [](uint32_t us) { return (uint16_t)(us / 1000u > 65535u ? 65535u : us / 1000u); };
-  w.r.roll = residual_.off[kRoll];
-  w.r.pitch = residual_.off[kPitch];
-  w.r.rate_roll = rate(residual_.rate[kRoll]);
-  w.r.rate_pitch = rate(residual_.rate[kPitch]);
-  w.r.growing_roll_ms = ms(residual_.growing_us[kRoll]);
-  w.r.growing_pitch_ms = ms(residual_.growing_us[kPitch]);
-  w.judged = judged_.flags != 0 || judged_.action != KILO_WATCH_ACTION_NONE;
-  w.j.action = judged_.action;
-  w.j.rule = judged_.rule;
-  w.j.axis = judged_.axis;
-  w.j.flags = judged_.flags;
-  w.j.over = judged_.over;
-  w.j.ahead_roll = judged_.ahead[kRoll];
-  w.j.ahead_pitch = judged_.ahead[kPitch];
-  w.j.room_roll = judged_.room[kRoll];
-  w.j.room_pitch = judged_.room[kPitch];
-}
-
-void Watch::record(record::Recorder& rec) {
-  for (uint32_t i = 0; i < n_rows_; i++) {
-    const Row& w = rows_[i];
-    rec.typed(KILO_WALK_RECORD_EXPECTED, &w.e, sizeof w.e);
-    rec.typed(KILO_WALK_RECORD_RESIDUAL, &w.r, sizeof w.r);
-    if (w.judged) rec.typed(KILO_WALK_RECORD_JUDGED, &w.j, sizeof w.j);
-  }
-  n_rows_ = 0;
 }
 
 const char* say(const Watch& w, char* buf, uint32_t cap) {
@@ -97,8 +73,7 @@ const char* say(const Watch& w, char* buf, uint32_t cap) {
                       (unsigned)(r.us / 1000000u), (unsigned)(r.us / 10000u % 100u), (unsigned)w.frame(), axis,
                       deg(a, r.off[j.axis]), deg(b, r.rate[j.axis]));
   if (j.rule == KILO_WATCH_RULE_LOSING)
-    format(buf + n, cap - n, "growing for %u ms against the board's correction",
-           (unsigned)(r.growing_us[j.axis] / 1000u));
+    format(buf + n, cap - n, "%s farther in the time the board's correction takes", deg(c, r.grown[j.axis]));
   else if (j.rule == KILO_WATCH_RULE_GET_UP_BAND)
     format(buf + n, cap - n, "past the get-up's band %s", deg(d, j.room[j.axis]));
   else

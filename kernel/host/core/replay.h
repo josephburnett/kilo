@@ -1,10 +1,12 @@
 // replay: a recording run through the stages, the same code that ran on Kilo (protocol/streams.toml: state_estimate
-// and battery_now of the control loop, self_motion of sight), with the model's numbers as they are or others. It takes
+// and battery_now of the control loop, the watch's three, self_motion of sight), with the model's numbers as they are or others. It takes
 // the recording's records one by one, in their order: the TELEMETRY, EVENTs and HELLOs received, and PRIOR, which
 // lies after the TELEMETRY it was first told with and before the next frame received; so a TELEMETRY is run once
 // the next of them has come, or at finish(). A POSTURE or a BATTERY record lies after what it was made of; of a
 // BATTERY's making only the time is taken, for the pack at rest's window moves on with it; of a POSTURE only what
 // was asked, in a recording from before PRIOR (its head and its lying are not told then).
+// The watch (play_expect, play_residual, play_judge) runs at each EXPECTED, on what it ran on: the path of the last
+// PATH and its WAYs (a walk's attitude: PLAN's), the reading of its tick, and its clock: watched().
 // The reduced pictures are put together from their parts (a recording with their bytes: kilo.pictures rebuild) and
 // each run against the one before it: moved().
 #ifndef KILO_HOST_CORE_REPLAY_H
@@ -13,6 +15,7 @@
 #include "power/battery.h"
 #include "proto/kilo_streams.h"
 #include "state/kilo.h"
+#include "watch/records.h"
 
 namespace kilo {
 
@@ -28,6 +31,8 @@ class Replay {
       picture(data, n);
       return false;
     }
+    watched_ = false;
+    if (watch_record(kind, data, n)) return false;
     if (kind == KILO_WALK_RECORD_PRIOR && n >= sizeof prior_) {
       memcpy(&prior_, data, sizeof prior_);
       told_ = true;
@@ -94,7 +99,64 @@ class Replay {
   // How the picture moved, when the last record fed made one whole that has one before it; else null.
   const vision::SelfMotionResult* moved() const { return moved_ ? &motion_ : nullptr; }
 
+  // What the watch's stages made of the reading of the last record fed, an EXPECTED; null: it was none, or its path
+  // or its reading is not in the recording. As their records.
+  struct Watched {
+    kilo_rec_expected_t e;
+    kilo_rec_residual_t r;
+    kilo_rec_judged_t j;
+  };
+  const Watched* watched() const { return watched_ ? &saw_ : nullptr; }
+
  private:
+  // The watch's inputs; true: the record was one.
+  bool watch_record(uint8_t kind, const uint8_t* data, uint32_t n) {
+    if (kind == KILO_WALK_RECORD_PATH && n >= sizeof(kilo_rec_path_t)) {
+      kilo_rec_path_t p;
+      memcpy(&p, data, sizeof p);
+      watch::begin_path(p, &path_);
+      ways_ = p.n;
+      expected_ = watch::Expected();
+      residual_ = watch::Residual();
+      if (p.flags & KILO_PATH_FLAGS_FRESH) judged_ = watch::Judged();
+      return true;
+    }
+    if (kind == KILO_WALK_RECORD_WAY && n >= sizeof(kilo_rec_way_t)) {
+      kilo_rec_way_t w;
+      memcpy(&w, data, sizeof w);
+      watch::add_way(w, &path_);
+      return true;
+    }
+    if (kind == KILO_WALK_RECORD_PLAN && n >= sizeof(kilo_walk_plan_t)) {
+      kilo_walk_plan_t p;
+      memcpy(&p, data, sizeof p);
+      if (p.sent) plan_[p.tick % kPlan] = {true, (uint16_t)p.tick, p.pitch};
+      return true;
+    }
+    if (kind != KILO_WALK_RECORD_EXPECTED || n < sizeof(kilo_rec_expected_t)) return false;
+    kilo_rec_expected_t e;
+    memcpy(&e, data, sizeof e);
+    const state::Reading& reading = waiting_ ? next_ : reading_;
+    if (path_.n == 0 || path_.n != ways_ || path_.move != e.move || reading.count == 0 || reading.t.tick != e.tick) return true;
+    if (path_.move == KILO_WATCH_MOVE_WALK) {
+      const uint16_t of = watch::plan_tick(body_, e.tick);
+      const Plan& p = plan_[of % kPlan];
+      if (!p.any || p.tick != of) return true;
+      path_.seg[0].at[watch::kPitch] = watch::walk_pitch(body_, p.pitch);
+    }
+    const watch::At at = watch::at_of(e);
+    const watch::Expected e0 = expected_;
+    const watch::Residual r0 = residual_;
+    const watch::Judged j0 = judged_;
+    streams::PlayExpect::run(body_, path_, at, reading, e0, &expected_);
+    if (!expected_.any) return true;
+    streams::PlayResidual::run(body_, at, reading, expected_, r0, &residual_);
+    streams::PlayJudge::run(body_, path_, at, reading, expected_, residual_, j0, &judged_);
+    saw_ = {watch::expected_record(path_, at, expected_), watch::residual_record(at, residual_), watch::judged_record(at, judged_)};
+    watched_ = true;
+    return true;
+  }
+
   void picture(const uint8_t* data, uint32_t n) {
     kilo_rec_picture_t h;
     if (n < sizeof h) return;
@@ -123,6 +185,20 @@ class Replay {
   state::Prior prior_ = {};
   power::BoardSaid said_;
   bool waiting_ = false, told_ = false, had_hello_ = false, hello_asked_ = false;
+  watch::Path path_;
+  uint8_t ways_ = 0;  // the path's when it is whole
+  watch::Expected expected_;
+  watch::Residual residual_;
+  watch::Judged judged_;
+  struct Plan {
+    bool any = false;
+    uint16_t tick = 0;
+    int16_t pitch = 0;
+  };
+  static constexpr uint32_t kPlan = 64;  // (as many as the walker keeps, a power of two)
+  Plan plan_[kPlan];
+  bool watched_ = false;
+  Watched saw_ = {};
   vision::Reduced pictures_[2] = {};
   uint32_t newest_ = 0, got_ = 0, whole_ = 0;
   bool moved_ = false;

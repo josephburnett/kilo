@@ -70,7 +70,7 @@ void expect(const state::Body& body, const Path& path, const At& at, const state
     out->start[kRoll] = reading.t.roll;
     out->start[kPitch] = reading.t.pitch;
   }
-  uint32_t dead = servo_dead_us(body), x = at.us > dead ? at.us - dead : 0;
+  const uint32_t dead = servo_dead_us(body), us = at.us(), play_us = at.play_us(), x = us > dead ? us - dead : 0;
   real now[2] = {};
   uint8_t seg = 0;
   out->any = path_at(path, out->start, x, kRoll, &now[kRoll], &seg) && path_at(path, out->start, x, kPitch, &now[kPitch], &seg);
@@ -94,46 +94,69 @@ void expect(const state::Body& body, const Path& path, const At& at, const state
     }
   }
   out->seg = seg;
-  out->play_us = at.play_us;
+  out->play_us = play_us;
   for (int w = 0; w < 2; w++) {
     out->predicted[w] = path.predicted[w];
     out->at[w] = (int16_t)wrap_a16(round_i(out->follow[w]));
-    out->rate[w] = before.any && at.play_us > before.play_us
-                       ? (out->follow[w] - before.follow[w]) * 1000000 / (real)(at.play_us - before.play_us)
+    out->rate[w] = before.any && play_us > before.play_us
+                       ? (out->follow[w] - before.follow[w]) * 1000000 / (real)(play_us - before.play_us)
                        : 0;
   }
 }
 
-void attitude_rates(int16_t roll, int16_t pitch, int16_t rate_roll, int16_t rate_pitch, int16_t rate_yaw, real out[2]) {
-  const real r = planner::radians((real)roll / 16), p = planner::radians((real)pitch / 16);
+void attitude_rates(const kilo_telemetry_t& t, real steepest_deg, real out[2]) {
+  const real r = planner::radians((real)t.roll / 16), p = planner::radians((real)t.pitch / 16);
   const real cr = planner::m_cos(r), sr = planner::m_sin(r), cp = planner::m_cos(p);
-  // (straight up or down there is no roll to speak of: no steeper than 85 degrees)
-  const real t = planner::m_sin(p) / (cp >= 0 ? m_max(cp, (real)0.087) : m_min(cp, (real)-0.087));
-  out[kRoll] = (real)rate_roll + t * (sr * (real)rate_pitch - cr * (real)rate_yaw);
-  out[kPitch] = cr * (real)rate_pitch + sr * (real)rate_yaw;
+  const real least = planner::m_cos(planner::radians(steepest_deg));
+  const real tan = planner::m_sin(p) / (cp >= 0 ? m_max(cp, least) : m_min(cp, -least));
+  out[kRoll] = (real)t.rate_roll + tan * (sr * (real)t.rate_pitch - cr * (real)t.rate_yaw);
+  out[kPitch] = cr * (real)t.rate_pitch + sr * (real)t.rate_yaw;
 }
 
-void residual(const state::Body&, const At& at, const state::Reading& reading, const Expected& expected,
+void residual(const state::Body& body, const At& at, const state::Reading& reading, const Expected& expected,
               const Residual& before, Residual* out) {
   *out = Residual();
   if (!expected.any) return;
   out->any = true;
-  out->us = at.us;
-  out->play_us = at.play_us;
-  const kilo_telemetry_t& t = reading.t;
-  const int16_t meas[2] = {t.roll, t.pitch};
-  bool next = before.any && at.play_us > before.play_us;
-  const uint32_t dt = at.play_us - before.play_us;
+  out->us = at.us();
+  const int16_t meas[2] = {reading.t.roll, reading.t.pitch};
   real rate[2];
-  attitude_rates(t.roll, t.pitch, t.rate_roll, t.rate_pitch, t.rate_yaw, rate);
+  attitude_rates(reading.t, body.numbers.loops.watch.steepest_deg, rate);
   for (int w = 0; w < 2; w++) {
-    int32_t d = wrap_a16((int32_t)meas[w] - expected.at[w]);
-    out->off[w] = sat16(d);
+    out->off[w] = sat16(wrap_a16((int32_t)meas[w] - expected.at[w]));
     out->rate[w] = rate[w] - expected.rate[w];
-    if (!next) continue;
-    int32_t was = before.off[w];
-    bool farther = d > 0 ? was > 0 && d > was : d < 0 && was < 0 && d < was;
-    if (farther) out->growing_us[w] = before.growing_us[w] + dt;
+  }
+  // the readings of the time the board's correction acts in, and the one before them
+  const uint32_t window = board_acts_us(body), now = at.play_us();
+  out->past_us[0] = now;
+  out->past[0][kRoll] = out->off[kRoll];
+  out->past[0][kPitch] = out->off[kPitch];
+  out->n = 1;
+  for (int i = 0; i < before.n && out->n < Residual::kPast; i++) {
+    if (before.past_us[i] >= out->past_us[out->n - 1]) continue;
+    out->past_us[out->n] = before.past_us[i];
+    out->past[out->n][kRoll] = before.past[i][kRoll];
+    out->past[out->n][kPitch] = before.past[i][kPitch];
+    out->n++;
+    if (now - before.past_us[i] >= window) break;
+  }
+  if (now - out->past_us[out->n - 1] < window) return;
+  // the slope of the line through them, on the side he is off to now
+  for (int w = 0; w < 2; w++) {
+    real mt = 0, mv = 0, tt = 0, tv = 0;
+    for (int i = 0; i < out->n; i++) {
+      mt += (real)(now - out->past_us[i]) / 1000000;
+      mv += out->past[i][w];
+    }
+    mt /= (real)out->n;
+    mv /= (real)out->n;
+    for (int i = 0; i < out->n; i++) {
+      real t = mt - (real)(now - out->past_us[i]) / 1000000;
+      tt += t * t;
+      tv += t * (out->past[i][w] - mv);
+    }
+    real grown = tt > 0 ? tv / tt * (real)window / 1000000 : 0;
+    out->grown[w] = sat16(round_i(out->off[w] < 0 ? -grown : grown));
   }
 }
 
@@ -154,20 +177,21 @@ void span(const Path& p, const Expected& e, int axis, real* lo, real* hi) {
 }
 
 // The hold: started, kept or ended.
-void hold(const BodyModel& m, const At& at, int32_t off, int32_t band, Judged* out) {
-  const auto& n = m.watch;
+void hold(const state::Body& body, const At& at, int32_t off, int32_t wide, Judged* out) {
+  const auto& n = body.numbers.loops.watch;
+  const int32_t band = round_i(n.band_deg * 16) + wide;
   if (!out->holding) {
     out->hold_n = off * 100 > band * n.adapt_start_pct ? inc(out->hold_n) : 0;
     if (out->hold_n < n.adapt_start_readings || out->holds >= n.adapt_max_holds || !at.keys_left) return;
     out->action = KILO_WATCH_ACTION_HOLD;
     out->holding = true;
-    out->hold_from_us = at.play_us;
+    out->hold_from_us = at.play_us();
     out->hold_n = 0;
     out->holds++;
     return;
   }
   out->hold_n = off * 100 <= band * n.adapt_settle_pct ? inc(out->hold_n) : 0;
-  if (out->hold_n < n.adapt_settle_readings && at.play_us - out->hold_from_us < (uint32_t)n.adapt_max_ms * 1000u) return;
+  if (out->hold_n < n.adapt_settle_readings && at.play_us() - out->hold_from_us < (uint32_t)n.adapt_max_ms * 1000u) return;
   out->action = KILO_WATCH_ACTION_GO_ON;
   out->holding = false;
   out->hold_n = 0;
@@ -183,8 +207,8 @@ void judge(const state::Body& body, const Path& path, const At& at, const state:
   out->holds = before.holds;
   out->hold_from_us = before.hold_from_us;
   if (!e.any || !r.any) return;
-  const auto& n = body.watch;
-  if (at.us < path.watch_from_us || (path.watch_until_us != 0 && at.us >= path.watch_until_us)) {
+  const auto& n = body.numbers.loops.watch;
+  if (at.us() < path.watch_from_us || (path.watch_until_us != 0 && at.us() >= path.watch_until_us)) {
     out->hold_n = 0;
     return;
   }
@@ -214,31 +238,40 @@ void judge(const state::Body& body, const Path& path, const At& at, const state:
     const real reach = (real)(body.balance.max_corr_deg * 16);
     const real follow = (real)(body.balance.slew_deg_per_tick * 16 * 1000) / KILO_TICK_MS;  // a16/s
     const int16_t meas[2] = {reading.t.roll, reading.t.pitch};
-    bool past = false;
+    const bool few = axes != 3 && (support & 0x0F) != 0;
+    bool losing = false;
+    int past = -1;
     for (int w = 0; w < 2; w++) {
       if (!e.predicted[w]) continue;
-      bool takes = (axes >> w & 1) != 0 && (real)off[w] <= reach && m_fabs(r.rate[w]) <= follow;
+      const bool balanced = (axes >> w & 1) != 0;
+      const bool takes = balanced && (real)off[w] <= reach && m_fabs(r.rate[w]) <= follow;
       if (takes) out->flags |= w == kRoll ? KILO_JUDGED_FLAGS_TAKES_ROLL : KILO_JUDGED_FLAGS_TAKES_PITCH;
       out->lead_us[w] = takes ? board : stop_acts_us(body);
-      real q = (real)meas[w] + r.rate[w] * (real)out->lead_us[w] / 1000000, lo = 0, hi = 0;
+      real lo = 0, hi = 0;
       span(path, e, w, &lo, &hi);
-      real ahead = q > hi ? q - hi : q < lo ? q - lo : 0;
+      auto beyond = [&](uint32_t lead_us) {  // the reading carried on so long, past what the way passes through
+        real q = (real)meas[w] + r.rate[w] * (real)lead_us / 1000000;
+        return q > hi ? q - hi : q < lo ? q - lo : (real)0;
+      };
+      const real ahead = beyond(out->lead_us[w]);
       out->ahead[w] = sat16(round_i(ahead));
       out->room[w] = s.room[w][ahead >= 0 ? 0 : 1];
-      if (!past && m_fabs(ahead) > (real)out->room[w]) {
-        past = true;
-        out->axis = (uint8_t)w;
-      }
+      if (past < 0 && m_fabs(ahead) > (real)out->room[w]) past = w;
+      const real lost = beyond(balanced ? board : 0);
+      if (w == kRoll)
+        losing = few && (lost < 0) == (r.off[w] < 0) && m_fabs(lost) > n.band_deg * 16 + (real)s.wide &&
+                 (real)r.grown[w] > n.losing_grown_deg * 16;
     }
-    if (past) {
+    if (past >= 0) {
+      out->axis = (uint8_t)past;
       out->flags |= KILO_JUDGED_FLAGS_PAST;
       out->over = inc(before.over);
       if (out->over >= n.over_readings) out->rule = KILO_WATCH_RULE_ROOM;
     }
-    bool hind = axes == 1;
-    if (hind && s.band > 0 && off[kRoll] > s.band && r.growing_us[kRoll] >= board) {
+    if (losing) {
       out->flags |= KILO_JUDGED_FLAGS_LOSING;
-      if (out->rule == KILO_WATCH_RULE_NONE && !s.down) {
+      out->losing = inc(before.losing);
+      if (out->rule == KILO_WATCH_RULE_NONE && !s.down && out->losing >= n.over_readings) {
         out->rule = KILO_WATCH_RULE_LOSING;
         out->axis = kRoll;
       }
@@ -249,7 +282,7 @@ void judge(const state::Body& body, const Path& path, const At& at, const state:
     }
   }
 
-  if (path.may_hold && s.band > 0) hold(body, at, most, s.band, out);
+  if (path.may_hold) hold(body, at, most, s.wide, out);
   else out->hold_n = 0;
 }
 

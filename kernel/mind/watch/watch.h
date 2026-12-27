@@ -6,7 +6,8 @@
 //   read(...)      one TELEMETRY: true when it was compared; judged() then says what to do, and its mover does it
 //   end()          nothing moves him by a path any more
 //
-// record() hands the readings' streams (EXPECTED, RESIDUAL, JUDGED) to the recorder.
+// Each records what it was given and what the stages made of it as it happens (watch/records.h: PATH and its WAYs;
+// EXPECTED, RESIDUAL, JUDGED a reading), straight into the flight recorder: nothing waits, nothing is lost here.
 //
 // The walks are followed too, and never stopped here: the plan has the attitude of the feet's plane but not the
 // rock of the two-foot phases, so the roll is not predicted and there is no room; the residual is what a
@@ -37,8 +38,8 @@ struct Worst {
 
 class Watch {
  public:
-  // runner: the control loop's (Mind has it, and what records its times)
-  Watch(Clock& clock, stream::Runner& runner) : runner_(runner), clock_(clock) {}
+  // runner: the control loop's (Mind has it, and what records its times). rec: null, nothing is recorded.
+  Watch(Clock& clock, stream::Runner& runner, record::Recorder* rec = nullptr) : runner_(runner), clock_(clock), rec_(rec) {}
 
   // The path to write; then follow(). (In place: a path is some KB.)
   Path& path() { return path_; }
@@ -55,29 +56,16 @@ class Watch {
   uint8_t frame() const { return path_.n > 0 ? path_.seg[expected_.seg].frame : 0; }
   uint32_t readings() const { return n_; }  // compared since boot
 
-  // The streams since the last call.
-  void record(record::Recorder& rec);
-
  private:
   stream::Runner& runner_;
   Clock& clock_;
+  record::Recorder* rec_;
   Path path_;
   Expected expected_;
   Residual residual_;
   Judged judged_;
   Worst worst_;
   uint32_t n_ = 0;
-  // the readings not recorded yet, as their records (a walk's wake may take several)
-  struct Row {
-    kilo_rec_expected_t e;
-    kilo_rec_residual_t r;
-    kilo_rec_judged_t j;
-    bool judged;
-  };
-  static constexpr uint32_t kRows = 16;
-  Row rows_[kRows];
-  uint32_t n_rows_ = 0;
-  void row(const At& at);
 };
 
 // What stopped the move, for the log and the PLAY_STOP record's text.

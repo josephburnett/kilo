@@ -12,3 +12,5 @@ What the recording of boot 44 says of the same moments (build 656aa704, the new 
 - Both plays logged the model's own figure for the hind shoulder: 1.43 kg cm, more than the 0.90 a servo holds, for 0.81 s.
 
 The report and the recording agree on a fall in the second rear-up and on his righting himself.
+
+Asked afterwards which side he went over toward, the owner: "He fell to the right." The recording's roll (negative, which the code reads as leaning to his right) agrees.
