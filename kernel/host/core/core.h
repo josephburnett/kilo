@@ -212,6 +212,20 @@ struct kcd_event {
   int32_t kind, gate, how, waited_ticks;
 };
 
+// What the stages of the control loop made of a reading (state/sensed.h Sensed, power/battery.h Battery). count:
+// which reading; mode: the board's in it; asked: what the mind had asked (enum estimate_cmd). The state and its
+// fields as enum estimate_state has them; err_*: 1/16 deg, measured less the model's for the state; still_*:
+// perception/stillness.h Level and Held; the zones as perception/range.h Zone; the battery as spec now_battery;
+// range_mm (0: none) and floor_mm (as Sensed::floor_mm) in mm.
+struct kc_stages_says {
+  uint64_t at_us, count, still_us;
+  uint8_t mode, asked, state, resting, confidence, changed, settled, down, reflex, ahead, stand, still_level, still_held;
+  uint8_t level, tired, board_low, board_critical;
+  uint16_t rested_mv, need_mv;
+  int16_t err_pitch, err_roll;
+  double range_mm, floor_mm;
+};
+
 struct kcd_rigid_says {
   double margin, share_margin, drop, roll_max, pitch_lo, pitch_hi, load_hi, head_mm;
   uint32_t contacts;
@@ -229,17 +243,6 @@ struct kc_sensed {
 struct kc_percept {
   double t, value[3];
   char name[16], note[16], value_name[3 * 16];
-};
-// A TELEMETRY for the state estimate (intent/estimate.h Sample): 1/16 deg and deg/s; asked: enum Cmd.
-struct kc_seen {
-  uint64_t t_us;
-  int16_t pitch, roll, rate_pitch, rate_roll, rate_yaw;
-  uint8_t mode, asked;
-};
-// What it says: enum State; err_*: measured minus the model's for the state, 1/16 deg.
-struct kc_state {
-  uint8_t state, confidence, changed, settled;
-  int16_t err_pitch, err_roll;
 };
 
 typedef kilo::planner::BodyModel kc_body;
@@ -298,13 +301,23 @@ void kc_follow(const kc_body* b, int servos, const float* a, const float* to, fl
 void kc_points(const kc_body* b, int servos, const float* joints, float* xyz, float* radius, float* com);
 float kc_head_clear(const kc_body* b, const float* joints);  // engine/pop.h head_clear_mm
 
+// ---- a recording through the stages (replay.h)
+struct kc_replay;
+// With the model's numbers, but the n named (protocol/model.toml's tables, "loops.posture.side_deg") at values.
+// Null: a name is not one of them (why).
+kc_replay* kc_replay_new(const char* const* names, const double* values, int n, char why[160]);
+void kc_replay_free(kc_replay* r);
+// Its records one by one, in their order; 1: the stages ran on a reading, and says has what they made of it.
+int kc_replay_feed(kc_replay* r, int kind, uint64_t t_us, const uint8_t* data, int n, kc_stages_says* says);
+int kc_replay_finish(kc_replay* r, kc_stages_says* says);
+// 1: the record just fed made a reduced picture whole, with one before it: how it moved, as the payloads of the MOTION
+// and the BLOCKS record of it (rec_motion, rec_blocks of the spec).
+int kc_replay_moved(const kc_replay* r, uint8_t* motion, uint8_t* blocks);
 // ---- what the mind makes of the body's reports (sense.cpp)
 // The detectors over n readings, oldest first: how many events, the first `max` of them in out.
-int kc_percepts(const kc_body* b, const kc_sensed* in, int n, kc_percept* out, int max);
-// The state estimate over n TELEMETRY, oldest first: what it says after each.
-void kc_states(const kc_body* b, const kc_seen* in, int n, kc_state* out);
-// What a still body's attitude says (1/16 deg), with what was asked and the resting state before.
-void kc_classify(const kc_body* b, int pitch, int roll, int asked, int before, kc_state* out);
+int kc_percepts(const kc_sensed* in, int n, kc_percept* out, int max);
+// The state (enum State) a still body's attitude says (1/16 deg), with what was asked and the resting state before.
+int kc_classify(const kc_body* b, int pitch, int roll, int asked, int before);
 const char* kc_state_name(int state);  // null past the last
 const char* kc_asked_name(int asked);  // null past the last
 int kc_asked_by_posture(int posture);  // enum Cmd of a KILO_POSTURE_*
@@ -322,7 +335,7 @@ float kc_roll_to_go(float roll, int left);
 float kc_trot_tip(const kc_body* b, int swing_ticks, float speed_mm_s, float land_mm);  // engine/gait.h pendulum_tip_deg
 float kc_eased(float u);                    // tricks/model.h eased
 int kc_phase_ticks(int n, int speed_q6);    // ...phase_ticks
-float kc_floor_mm(const kc_body* b, float tilt_down_deg);  // perception/range.h floor_from_mm
+float kc_floor_mm(float tilt_down_deg);     // perception/range.h Range::floor_from
 
 // ---- the same model in double (exact.cpp: the same source, compiled with KILO_PLANNER_DOUBLE): what the
 // laptop computes with, whose fits take differences the Pi's float cannot carry. A body here is

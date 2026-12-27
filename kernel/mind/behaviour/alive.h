@@ -108,7 +108,7 @@
 #include "planner/model.h"
 #include "platform.h"
 #include "request/request.h"
-#include "state/posture.h"
+#include "state/asked.h"
 #include "util/logring.h"
 #include "util/seeded_random.h"
 
@@ -169,9 +169,9 @@ class Alive {
   // standing), Off; moving: a posture move (an intent), a walk or a key's action has the body, the layer
   // waits; calm: the tree's choice is idle or explore, or the mind got him up for an asked trick (Random
   // only); head_pan, head_tilt: where a SET_HEAD hold has the head (0 when not held: a standing move starts
-  // and ends there); asked: what was asked (Kilo::now.posture asked(): the goal latched, else the end
+  // and ends there); asked: what was asked (Kilo::now.asked: the goal latched, else the end
   // posture of the trick that ended; state::kNoPosture none); where: the posture the state estimate has him
-  // settled in (Kilo::now.posture where(): KILO_POSTURE_STAND, _SIT, _REST, else 0). now in seconds.
+  // settled in (Kilo::now.sensed where(): KILO_POSTURE_STAND, _SIT, _REST, else 0). now in seconds.
   void poll(double now, Mode mode, bool moving, bool calm, double head_pan, double head_tilt, uint8_t asked,
             uint8_t where);
   // At once: a move under way or a trick stopped (back to its posture), the sitting looks' head straight.

@@ -1,9 +1,11 @@
-// The library's calls for what the mind makes of the body's reports (core.h): the detectors
-// and the state estimate.
+// The library's calls for what the mind makes of the body's reports (core.h): the detectors over a log, on what
+// the stage state_estimate makes of it, and what the states are called.
 #include <stdio.h>
 #include "core.h"
 #include "intent/estimate.h"
 #include "perception/percepts.h"
+#include "proto/kilo_streams.h"
+#include "state/kilo.h"
 
 using namespace kilo;
 
@@ -54,11 +56,12 @@ void put(const perception::PerceptEvent& e, kc_percept* o) {
 
 extern "C" {
 
-int kc_percepts(const kc_body* b, const kc_sensed* in, int n, kc_percept* out, int max) {
+int kc_percepts(const kc_sensed* in, int n, kc_percept* out, int max) {
   perception::Percepts p;
-  perception::Stillness still(*b);
-  perception::Range range;  // (where the floor is in view the recording does not say: every reading counts)
-  bool marks_fresh = false;  // the board has been seen to say which readings are new
+  const state::Body body(power::spec_moves());
+  state::Sensed sensed(body, body.numbers);
+  const state::Prior prior = {};  // (what was asked and where the head was held, a log does not say)
+  bool marks_fresh = false;       // the board has been seen to say which readings are new
   int k = 0;
   for (int i = 0; i < n; i++) {
     const kc_sensed& r = in[i];
@@ -73,44 +76,30 @@ int kc_percepts(const kc_body* b, const kc_sensed* in, int n, kc_percept* out, i
     s.flags = s.has_flags ? (uint16_t)r.flags : (uint16_t)0;
     const bool fresh = (s.flags & KILO_TELEMETRY_FLAGS_DIST_FRESH) != 0;
     marks_fresh = marks_fresh || fresh;
-    range.feed(r.t, r.dist_mm > 0 ? (uint16_t)r.dist_mm : (uint16_t)0, fresh || !marks_fresh, 0);
-    kilo_telemetry_t m = {};
+    state::Reading reading;
+    reading.at_us = (uint64_t)(r.t * 1e6 + 0.5);
+    reading.count = (uint32_t)i + 1;
+    kilo_telemetry_t& m = reading.t;
+    m = {};
     m.pitch = a16(r.pitch);
     m.roll = a16(r.roll);
     m.rate_pitch = a16(s.rates[0]);
     m.rate_roll = a16(s.rates[1]);
     m.rate_yaw = a16(s.rates[2]);
-    still.on_telemetry((uint64_t)(r.t * 1e6 + 0.5), m);
-    const perception::PerceptEvents& ev = p.update(s, range, still);
+    m.dist_mm = r.dist_mm > 0 ? (uint16_t)r.dist_mm : (uint16_t)0;
+    m.flags = (uint16_t)(s.flags | (marks_fresh ? 0 : KILO_TELEMETRY_FLAGS_DIST_FRESH));
+    m.mode = (uint8_t)r.mode;
+    streams::StateEstimate::run(body, reading, prior, &sensed);
+    const perception::PerceptEvents& ev = p.update(s, sensed.range, sensed.still);
     for (int j = 0; j < ev.n; j++, k++)
       if (k < max) put(ev.e[j], &out[k]);
   }
   return k;
 }
 
-void kc_states(const kc_body* b, const kc_seen* in, int n, kc_state* out) {
-  intent::Estimator est{intent::Table(*b)};
-  perception::Stillness still(*b);
-  for (int i = 0; i < n; i++) {
-    const kc_seen& s = in[i];
-    kilo_telemetry_t m = {};
-    m.pitch = s.pitch;
-    m.roll = s.roll;
-    m.rate_pitch = s.rate_pitch;
-    m.rate_roll = s.rate_roll;
-    m.rate_yaw = s.rate_yaw;
-    still.on_telemetry(s.t_us, m);
-    const bool changed = est.feed({s.t_us, s.pitch, s.roll, still.for_us(perception::Still::Rest, s.t_us), s.mode,
-                                   (intent::Cmd)s.asked});
-    const intent::Estimate& e = est.estimate();
-    out[i] = {(uint8_t)e.state, e.confidence, changed, est.settled(), e.err_pitch, e.err_roll};
-  }
-}
-
-void kc_classify(const kc_body* b, int pitch, int roll, int asked, int before, kc_state* out) {
-  const intent::Answer a = intent::classify((int16_t)pitch, (int16_t)roll, (intent::Cmd)asked, (intent::State)before,
-                                            intent::Table(*b));
-  *out = {(uint8_t)a.state, a.confidence, 0, 1, a.err_pitch, a.err_roll};
+int kc_classify(const kc_body* b, int pitch, int roll, int asked, int before) {
+  const intent::Estimator est(*b, ModelNumbers());
+  return (int)est.classify((int16_t)pitch, (int16_t)roll, (intent::Cmd)asked, (intent::State)before).state;
 }
 
 const char* kc_state_name(int s) { return s >= 0 && s < intent::kStates ? intent::state_name((intent::State)s) : nullptr; }

@@ -99,7 +99,19 @@ never left out: its runs are summed once a second into `TIMES` (how many,
 their time, the longest), and a run over budget is a `TIMING` record
 besides. A stage that is too long for the control loop runs on a core
 of its own, and its output reaches the loop through a queue neither side
-waits at. Only the loop writes the recording.
+waits at. Only the loop writes the recording. What he is and his battery
+(`state/sensed.h`, `power/battery.h`) are stages of the control loop itself:
+each reading of the board goes through both before anything acts on it. So
+are the three of the watch (`watch/stages.h`).
+
+A stage is handed the model's numbers with its inputs. So `python -m kilo.logs
+stages FILE` runs the same code over a recording, says where it now gives
+something else than he recorded, and with `--set` shows what another number
+would have made of the same readings.
+
+What makes a stream without being run this way is listed in the table as a
+part, not a stage: the walking engine, who has the body, the
+camera's state, and the board's own fusion and balance.
 
 ## The layers
 
@@ -510,11 +522,12 @@ behaviour and the idle moves.
   the main loop or a pose, and a power cut loses about the last second. The
   status line `card_calls` counts the calls each core made, and data that
   has waited 30 s for the card is a warning that says why. Pictures are most
-  of the bytes, and they alone give way: when too much waits for the card,
+  of the bytes, and what sight makes alone gives way: when too much waits for the card,
   or recordings nobody has fetched fill most of it, first the raw pictures
-  and then the reduced ones are left out, and a `SHED` record counts them.
+  and then the reduced ones and their blocks are left out, and a `SHED`
+  record counts them.
   What the body, the plans and the requests write is never left out for a
-  picture (`host.record_shed_*` in the spec). The card keeps the newest
+  picture (`[loops.sight]` `shed_*` in the model). The card keeps the newest
   recordings up to what its partition holds, less a reserve
   (`docs/setup.md`). `kilo card PATH --fetch` (the
   card in a reader) and `kilo fetch --host` (over the network) copy every
@@ -616,10 +629,10 @@ behaviour and the idle moves.
   out the colours (`mind/kilo/camera.py`). A raw frame is 384 kB. With no
   camera connected the log has one warning and the rest of the mind runs as
   before.
-- **Sight** (`camera/vision.h`, `camera/stages.h`). The Pi's third core looks
+- **Sight** (`vision/worker.h`, `vision/stages.h`). The Pi's third core looks
   at each frame. The stage `reduce` averages it to a grey 80x60 picture, 8x8
   of the sensor's pixels to one, small enough to keep every one; the newest
-  few stay in memory for the stages to come. Every 5 s `raw_pack` keeps one
+  few stay in memory for the stages after it. Every 5 s `raw_pack` keeps one
   frame whole. Both go into the recording with the frame's number and
   nothing else: which way the head pointed is in the body's streams, at the
   same time. `kilo.logs pictures` says how the stages kept to their time and
@@ -635,7 +648,11 @@ behaviour and the idle moves.
   blocks of the picture and takes the motion most of them share, so a
   thing that moves by itself is outvoted. It knows only the pictures;
   whether he moved or the world did is for the gyro and the head to say.
-  A function with no caller on the Pi yet (worklist item 70).
+  The corner his own face covers is a number of the model and is left out.
+  It is the stage `self_motion`, run on every reduced picture: `MOTION` has
+  its answer, and once a second `BLOCKS` has what each block did. Both can be
+  made again from the recorded pictures (`kilo.logs stages`), so the blocks
+  of the other pairs are not kept.
 - **Sound** (`sound/`). Plays packed WAV files on the Pi's audio jack. No
   speaker is wired, so nothing may depend on being heard.
 

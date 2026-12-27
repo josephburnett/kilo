@@ -82,7 +82,7 @@
 #include "power/battery.h"
 #include "power/sleep.h"
 #include "record/metrics.h"
-#include "camera/vision.h"
+#include "vision/worker.h"
 #include "record/recorder.h"
 #include "record/saver.h"
 #include "remote/remote.h"
@@ -91,6 +91,7 @@
 #include "sound/player.h"
 #include "state/kilo.h"
 #include "stream/ledger.h"
+#include "stream/stage.h"
 #include "tricks/player.h"
 #include "util/logring.h"
 #include "util/pass_watch.h"
@@ -161,9 +162,9 @@ class Mind final : public LinkListener,
   // The camera (it outlives the Mind; already started, or found missing). Before start(). Nothing here looks at
   // its pictures: the Mind watches whether they arrive and serves them to the laptop.
   void attach_camera(camera::Camera& c);
-  // The worker that looks at the camera's frames (camera/vision.h), made on that camera and on kilo().body; it
+  // The worker that looks at the camera's frames (vision/worker.h), made on that camera and on kilo().body; it
   // outlives the Mind. own_core: someone else runs its step(); else the loop does, a frame a pass. Before start().
-  void attach_vision(camera::Vision& v, bool own_core);
+  void attach_vision(vision::Worker& v, bool own_core);
   record::Saver* saver() { return saver_; }
   record::Metrics& metrics() { return metrics_; }
   // Nothing moves and nothing needs the loop: the card may be written.
@@ -201,7 +202,7 @@ class Mind final : public LinkListener,
   void on_reboot(const kilo_hello_t* hello, const char* why) override;
   void on_goals_cleared(const char* reason, uint32_t count) override;
   void on_refused(uint8_t goal_type, uint8_t reason) override;
-  // FrameTap: every frame both ways; a POSE sent is Kilo::now.pose's, and all go to the flight recorder
+  // FrameTap: every frame both ways; a POSE sent is Kilo::now.sent's, and all go to the flight recorder
   void on_frame(bool tx, uint8_t type, uint8_t seq, const uint8_t* payload, uint8_t len, uint64_t now) override;
   // remote::TrickNotes
   void refused(const char* trick, const char* why) override { recorder_.trick_refused(trick, why); }
@@ -234,7 +235,7 @@ class Mind final : public LinkListener,
   void intent_gave_up_down() override;
   bool battery_allows(const char* move, char* why, uint32_t n) override;
   void intent_mark(const char* line) override { recorder_.note(line); }
-  const intent::Estimator& estimator() const { return kilo_.now.posture.estimator(); }
+  const intent::Estimator& estimator() const { return kilo_.now.sensed.estimator; }
   intent::Intent& intent() { return intent_; }
 
   guard::DistanceGuard& guard() { return guard_; }
@@ -311,8 +312,8 @@ class Mind final : public LinkListener,
                         : str_eq(name, "sit") ? intent::State::Sitting : intent::State::Unknown;
       return g != intent::State::Unknown && m_.intent_.active() && m_.intent_.goal() == g;
     }
-    uint8_t where() override { return m_.kilo_.now.posture.where(); }
-    const char* down() override { return m_.kilo_.now.posture.down_words(); }
+    uint8_t where() override { return m_.kilo_.now.sensed.where(); }
+    const char* down() override { return m_.kilo_.now.sensed.down_words(); }
 
    private:
     Mind& m_;
@@ -396,7 +397,8 @@ class Mind final : public LinkListener,
   NoListener no_listener_;
   Listener* listener_;
   HostServer host_;
-  // the control loop's stages: what runs them, and what records their times
+  // the control loop's stages (protocol/streams.toml): what runs each where its inputs come, and what records
+  // their times
   stream::Notes loop_notes_;
   stream::Runner loop_;
   stream::Ledger loop_ledger_;
@@ -417,9 +419,16 @@ class Mind final : public LinkListener,
   RightingHookImpl righting_hook_;
 
   uint32_t state_entered_[intent::kStates] = {};  // how often the estimate entered each state (METRICS "state:")
-  void posture_step(const kilo_telemetry_t& t);  // Kilo::now.posture, every TELEMETRY
-  void posture_asked();  // ... what was asked now (every TELEMETRY's, and before the alive layer reads it)
-  void posture_record();
+  static constexpr uint64_t kBatteryEveryUs = 1000000;  // with no TELEMETRY the pack at rest's window still moves on
+  state::Prior prior_ = {};             // what the state estimate is told besides the reading, as last recorded
+  power::BoardSaid board_said_;
+  uint64_t battery_at_us_ = 0;          // battery_now ran last
+  kilo_now_battery_t battery_said_ = {};  // Kilo's battery and posture as last recorded
+  kilo_now_posture_t posture_said_ = {};
+  bool posture_said_once_ = false;
+  void sense(const kilo_telemetry_t& t);  // Kilo::now.reading and .sensed, every TELEMETRY
+  void ask_posture();  // Kilo::now.asked: before every estimate, and before the alive layer reads it
+  void record_posture();
   power::Sleep sleep_;  // light sleep after A7 or lying idle (power/sleep.h)
   guard::DistanceGuard guard_;
   behaviour::Alive alive_;
@@ -466,17 +475,17 @@ class Mind final : public LinkListener,
   uint16_t posture_seen_ = 0xFFFFu;  // the SET_POSTURE goal last seen (code, flags): a change moves the body
   void posture_moves();
   void sound_events();
-  // The battery (Kilo::now.battery) once a pass, before the behaviour runner: its window moves on with
-  // time. battery_changed(): whenever it changed, the log's line for tired and the BATTERY record.
-  void battery_step();
-  void battery_changed();
+  // The battery (Kilo::now.battery): the stage battery_now on every TELEMETRY, on what the board says of its
+  // supply besides, and every kBatteryEveryUs without either; a change is the log's line for tired and a record.
+  void judge_battery(uint32_t seq);
   // The camera (Kilo::now.camera), kCameraEveryUs apart: a change in the log and as the CAMERA record, and its
   // counters in the log once a minute, with the loop's longest pass since the line before.
   static constexpr uint64_t kCameraEveryUs = 100000;
   static constexpr uint64_t kCameraLineUs = 60000000;
   void camera_step(uint64_t now);
+  void sight_step();
   camera::Camera* camera_ = nullptr;
-  camera::Vision* vision_ = nullptr;
+  vision::Worker* vision_ = nullptr;
   bool vision_own_core_ = false;
   uint64_t camera_next_us_ = 0, camera_line_us_ = 0;
   uint64_t camera_pass_us_ = 0;  // the longest pass since the last line

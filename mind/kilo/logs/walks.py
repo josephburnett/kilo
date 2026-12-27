@@ -41,14 +41,14 @@ from dataclasses import asdict, dataclass, field, replace
 from pathlib import Path
 from typing import Any
 
+from kilo.logs import stages
 from kilo.protocol import kilo_protocol as P
 from kilo.protocol import kilo_spec
 from kilo.tricks.model import TICK_S
 
 SETTLE_TICKS = 50        # a stretch is measured from this long after its mark (the strides come to the new ones)
 MIN_TICKS = 40           # ...and only when it lasts this long after that
-STILL_DPS = P.LOOP_STILL_LEVEL_DPS  # the gyro's offset: still readings (pitch and roll rates under this, as on Kilo)
-STILL_YAW_DPS = P.LOOP_HEADING_OFFSET_TURN_DPS  # ...and no turn
+STILL_YAW_DPS = P.LOOP_HEADING_OFFSET_TURN_DPS  # the gyro's offset: readings still by the mind's Level bound, and no turn
 BIAS_WINDOW_S = 60.0     # ...within this long before the walk
 BIAS_MIN = 20            # ...this many of them
 LEFT, RIGHT = (0, 3), (1, 2)   # the legs (LF RF RB LB) of each side
@@ -131,8 +131,9 @@ def model_yaw(model: Any, gait: str, motion: str, wheels_dps: float) -> float | 
 def _bias(tel: list[tuple[int, Any]], t0_us: int) -> float | None:
     """The gyro's resting offset (deg/s): the median of the still readings in the BIAS_WINDOW_S before t0_us."""
     lo = t0_us - BIAS_WINDOW_S * 1e6
-    still = [m.rate_yaw / 16 for t, m in tel if lo <= t < t0_us and abs(m.rate_pitch) < STILL_DPS * 16
-             and abs(m.rate_roll) < STILL_DPS * 16 and abs(m.rate_yaw) < STILL_YAW_DPS * 16]
+    before = [(t, m) for t, m in tel if lo <= t < t0_us]
+    still = [m.rate_yaw / 16 for (_, m), r in zip(before, stages.readings(before), strict=True)
+             if r.still_level and abs(m.rate_yaw) < STILL_YAW_DPS * 16]
     return statistics.median(still) if len(still) >= BIAS_MIN else None
 
 

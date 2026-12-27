@@ -63,12 +63,12 @@ bool path_at(const Path& p, const int16_t start[2], uint32_t t, int axis, real* 
   return false;
 }
 
-void expect(const state::Body& body, const Path& path, const At& at, const int16_t& roll, const int16_t& pitch,
+void expect(const state::Body& body, const Path& path, const At& at, const state::Reading& reading,
             const Expected& before, Expected* out) {
   *out = before;
   if (!before.any) {
-    out->start[kRoll] = roll;
-    out->start[kPitch] = pitch;
+    out->start[kRoll] = reading.t.roll;
+    out->start[kPitch] = reading.t.pitch;
   }
   uint32_t dead = servo_dead_us(body), x = at.us > dead ? at.us - dead : 0;
   real now[2] = {};
@@ -113,19 +113,19 @@ void attitude_rates(int16_t roll, int16_t pitch, int16_t rate_roll, int16_t rate
   out[kPitch] = cr * (real)rate_pitch + sr * (real)rate_yaw;
 }
 
-void residual(const state::Body&, const At& at, const int16_t& roll, const int16_t& pitch, const int16_t& rate_roll,
-              const int16_t& rate_pitch, const int16_t& rate_yaw, const Expected& expected, const Residual& before,
-              Residual* out) {
+void residual(const state::Body&, const At& at, const state::Reading& reading, const Expected& expected,
+              const Residual& before, Residual* out) {
   *out = Residual();
   if (!expected.any) return;
   out->any = true;
   out->us = at.us;
   out->play_us = at.play_us;
-  const int16_t meas[2] = {roll, pitch};
+  const kilo_telemetry_t& t = reading.t;
+  const int16_t meas[2] = {t.roll, t.pitch};
   bool next = before.any && at.play_us > before.play_us;
   const uint32_t dt = at.play_us - before.play_us;
   real rate[2];
-  attitude_rates(roll, pitch, rate_roll, rate_pitch, rate_yaw, rate);
+  attitude_rates(t.roll, t.pitch, t.rate_roll, t.rate_pitch, t.rate_yaw, rate);
   for (int w = 0; w < 2; w++) {
     int32_t d = wrap_a16((int32_t)meas[w] - expected.at[w]);
     out->off[w] = sat16(d);
@@ -175,7 +175,7 @@ void hold(const BodyModel& m, const At& at, int32_t off, int32_t band, Judged* o
 
 }  // namespace
 
-void judge(const state::Body& body, const Path& path, const At& at, const int16_t& roll, const int16_t& pitch,
+void judge(const state::Body& body, const Path& path, const At& at, const state::Reading& reading,
            const Expected& e, const Residual& r, const Judged& before, Judged* out) {
   *out = Judged();
   out->holding = before.holding;
@@ -213,7 +213,7 @@ void judge(const state::Body& body, const Path& path, const At& at, const int16_
     const uint32_t board = board_acts_us(body);
     const real reach = (real)(body.balance.max_corr_deg * 16);
     const real follow = (real)(body.balance.slew_deg_per_tick * 16 * 1000) / KILO_TICK_MS;  // a16/s
-    const int16_t meas[2] = {roll, pitch};
+    const int16_t meas[2] = {reading.t.roll, reading.t.pitch};
     bool past = false;
     for (int w = 0; w < 2; w++) {
       if (!e.predicted[w]) continue;

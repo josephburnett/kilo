@@ -2,6 +2,7 @@
 #include <stdio.h>
 #include <string.h>
 #include <memory>
+#include "core/replay.h"
 #include "engine/heading.h"
 #include "engine/paw.h"
 #include "engine/pee.h"
@@ -92,7 +93,83 @@ struct kc_walk {
   bool holding = false;
 };
 
+struct kc_replay {
+  explicit kc_replay(const kilo::ModelNumbers& n) : run(n) {}
+  kilo::Replay run;
+};
+
+namespace {
+int says_of(const kc_replay* r, bool ran, kc_stages_says* o) {
+  if (!ran) return 0;
+  const kilo::state::Sensed& s = r->run.sensed();
+  const kilo_now_battery_t& b = r->run.battery().now();
+  *o = {};
+  const kilo::intent::Estimate& e = s.estimator.estimate();
+  o->at_us = r->run.reading().at_us;
+  o->count = r->run.reading().count;
+  o->mode = r->run.reading().t.mode;
+  o->asked = r->run.prior().asked;
+  o->state = (uint8_t)s.is();
+  o->resting = (uint8_t)s.estimator.resting();
+  o->confidence = e.confidence;
+  o->changed = s.estimator.changes() != 0 && e.since_us == o->at_us;
+  o->settled = s.estimator.settled();
+  o->err_pitch = e.err_pitch;
+  o->err_roll = e.err_roll;
+  o->down = s.down();
+  o->reflex = s.reflex;
+  o->ahead = (uint8_t)s.range.ahead();
+  o->stand = (uint8_t)s.range.stand();
+  o->still_level = s.still.still(kilo::perception::Still::Level);
+  o->still_held = s.still.still(kilo::perception::Still::Held);
+  o->still_us = s.still.for_us(kilo::perception::Still::Rest, o->at_us);
+  o->range_mm = s.range.has() ? s.range.mm() : 0;
+  o->floor_mm = s.floor_mm;
+  o->level = b.level;
+  o->tired = b.tired;
+  o->board_low = b.board_low;
+  o->board_critical = b.board_critical;
+  o->rested_mv = b.rested_mv;
+  o->need_mv = b.need_mv;
+  return 1;
+}
+}  // namespace
+
 extern "C" {
+
+// ---- a recording through the stages
+kc_replay* kc_replay_new(const char* const* names, const double* values, int n, char why[160]) {
+  kilo::ModelNumbers numbers;
+  for (int i = 0; i < n; i++) {
+    bool found = false;
+    numbers.each([&](const char* name, auto& v) {
+      if (strcmp(name, names[i]) != 0) return;
+      if constexpr (std::is_arithmetic_v<std::remove_reference_t<decltype(v)>>) {
+        v = (std::remove_reference_t<decltype(v)>)values[i];
+        found = true;
+      }
+    });
+    if (!found) {
+      snprintf(why, 160, "the model has no number %s", names[i]);
+      return nullptr;
+    }
+  }
+  return new kc_replay(numbers);
+}
+void kc_replay_free(kc_replay* r) { delete r; }
+int kc_replay_feed(kc_replay* r, int kind, uint64_t t_us, const uint8_t* data, int n, kc_stages_says* says) {
+  return says_of(r, r->run.feed((uint8_t)kind, t_us, data, (uint32_t)n), says);
+}
+int kc_replay_finish(kc_replay* r, kc_stages_says* says) { return says_of(r, r->run.finish(), says); }
+int kc_replay_moved(const kc_replay* r, uint8_t* motion, uint8_t* blocks) {
+  const kilo::vision::SelfMotionResult* m = r->run.moved();
+  if (m == nullptr) return 0;
+  kilo_rec_blocks_t b;
+  record_of(*m, &b);
+  memcpy(motion, &m->motion, sizeof m->motion);
+  memcpy(blocks, &b, sizeof b);
+  return 1;
+}
 
 int kc_model_frozen() {
 #ifdef KILO_MODEL_FROZEN

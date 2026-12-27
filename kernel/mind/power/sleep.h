@@ -145,15 +145,15 @@ struct Activity {
   uint32_t host_events = 0;   // the host server's connections + requests so far: a change is laptop activity
   uint32_t host_clients = 0;  // clients connected now
   bool host_holds = false;    // a laptop client holds (controls) the body
-  bool lying_rest = false;    // lying in REST, the servos powered (Kilo::now.posture rest_held(), no walk or trick)
+  bool lying_rest = false;    // lying in REST, the servos powered (Kilo::rest_held(), no walk or trick)
   bool board_moving = false;  // the board moves him by itself (Kilo::now.activity: state/activity.h board_moves)
 };
 
 class Sleep {
  public:
   // REST out of LIMP and LIMP itself are asked of the request path (request/request.h) as Sleep's.
-  // battery: the one the Mind keeps (Kilo::now.battery); sleep tells it the power state for its trend.
-  Sleep(SerialLink& link, request::Requests& requests, Clock& clock, Log& log, Battery& battery);
+  // battery: Kilo's (Kilo::now.battery), whose voltage's trend is kept here, by power state.
+  Sleep(SerialLink& link, request::Requests& requests, Clock& clock, Log& log, const Battery& battery);
   // Off (the default): it only keeps the battery trend; A7 is just rest, no limp.
   void set_enabled(bool on) { enabled_ = on; }
   bool enabled() const { return enabled_; }
@@ -171,6 +171,7 @@ class Sleep {
   // The platform loop's period now: kSleepLoopUs asleep, 0 (its own) otherwise.
   uint32_t loop_period_us() const { return asleep() ? kSleepLoopUs : 0; }
   Net net() const { return net_; }
+  const BatteryTrend& trend() const { return trend_; }
   uint32_t sleeps() const { return sleeps_; }
   // The LIMPs sent (after A7, lying idle, or at sleep), and the sleeps begun by lying idle.
   uint32_t limps() const { return limps_; }
@@ -233,7 +234,9 @@ class Sleep {
   bool soc_ok_ = false;
   uint64_t soc_next_us_ = 0;
 
-  Battery& battery_;
+  const Battery& battery_;
+  BatteryTrend trend_;
+  uint32_t trend_seen_ = 0;  // the battery's reading it took last
 };
 
 }  // namespace power

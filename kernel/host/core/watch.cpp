@@ -49,15 +49,19 @@ void kc_watch(const kc_body* b, const kc_watch_frame* frames, int n, int move, c
     watch::At at;
     at.tick = (uint16_t)in[i].tick;
     at.us = at.play_us = (uint32_t)(in[i].at > 0 ? in[i].at : 0) * KILO_TICK_MS * 1000u;
-    const int16_t roll = (int16_t)in[i].roll_a16, pitch = (int16_t)in[i].pitch_a16;
-    const int16_t rate_pitch = (int16_t)in[i].rate_pitch_a16, rate_roll = (int16_t)in[i].rate_roll_a16,
-                  rate_yaw = (int16_t)in[i].rate_yaw_a16;
+    state::Reading reading;
+    reading.count = (uint32_t)i + 1;
+    reading.t.roll = (int16_t)in[i].roll_a16;
+    reading.t.pitch = (int16_t)in[i].pitch_a16;
+    reading.t.rate_roll = (int16_t)in[i].rate_roll_a16;
+    reading.t.rate_pitch = (int16_t)in[i].rate_pitch_a16;
+    reading.t.rate_yaw = (int16_t)in[i].rate_yaw_a16;
     const watch::Expected e0 = w->e;
     const watch::Residual r0 = w->r;
     const watch::Judged j0 = w->j;
-    watch::expect(w->body, p, at, roll, pitch, e0, &w->e);
-    watch::residual(w->body, at, roll, pitch, rate_roll, rate_pitch, rate_yaw, w->e, r0, &w->r);
-    watch::judge(w->body, p, at, roll, pitch, w->e, w->r, j0, &w->j);
+    watch::expect(w->body, p, at, reading, e0, &w->e);
+    watch::residual(w->body, at, reading, w->e, r0, &w->r);
+    watch::judge(w->body, p, at, reading, w->e, w->r, j0, &w->j);
     const watch::Judged& j = w->j;
     kc_watched& o = out[i];
     o = {};

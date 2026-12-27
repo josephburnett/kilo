@@ -234,7 +234,7 @@ void orientation_of(real pitch, real roll, Rest* out);
 // centre of mass's uncertainty inside, else within what the model does not know he goes over that edge (the
 // stand's first gather: 1.2 mm on the rigid model, rolled onto his back on the trick dynamics).
 // The edge every move keeps (engine/predict.h, engine/rear.h): the centre of mass's uncertainty each way.
-constexpr real kEdgeMm = (real)KILO_LOOP_WATCH_COM_UNCERTAIN_MM;
+constexpr real kEdgeMm = Numbers<real>::Loops::Watch().com_uncertain_mm;
 struct Along {
   real margin = 1e9f;    // the least margin
   // the least support_margin() where no topple moves him (above); where the rigid margin is kEdgeMm or more,

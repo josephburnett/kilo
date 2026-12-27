@@ -74,7 +74,7 @@ class Measure {
   // (the stream's waits are the pose feed's: engine/walker.h, spec [loops.feed])
   static constexpr uint64_t kEndWaitUs = KILO_LOOP_FEED_MEASURE_END_MS * 1000u;
   static constexpr real kLevelMaxDeg = 10;    // start: |pitch| and |roll| at most this
-  static constexpr real kMovedMaxDeg = (real)KILO_LOOP_STILL_MEASURE_MOVED_DEG;  // ...and moved at most this (Stillness::moved)
+  // ...and moved at most [loops.still] measure_moved_deg over window_ms (Stillness::moved)
   static constexpr real kAbortTiltDeg = 25;   // stop: a tilt past this (the body's fall reflex: 75)
   static constexpr real kAbortOffDeg = 10;    // stop: this far from the model's prediction (less the start's offset)
 

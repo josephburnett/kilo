@@ -599,7 +599,7 @@ void test_runs() {
   std::vector<uint8_t> mem(8 * record::kBlockBytes);
   record::Recorder rec(r.clock, r.link);
   rec.attach(mem.data(), (uint32_t)mem.size(), 0x12345678u);
-  const perception::Stillness still(kBody);
+  const perception::Stillness still{ModelNumbers()};
   WatchRig watch(r.clock, kBody);
   tricks::TrickPlayer idle(r.link, r.clock, r.ring, kBody, still, watch);
   r.server.attach_recorder(rec);

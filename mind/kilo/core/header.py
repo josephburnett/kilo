@@ -131,7 +131,7 @@ class Header:
 
     def _passed(self, said: str) -> type | None:
         if "(" in said or "*" in said or "[" in said:
-            return C.c_char_p if re.match(r"const char\*", said) else C.c_void_p
+            return C.c_char_p if re.match(r"const char\*[^*]*$", said) else C.c_void_p
         t = said.split()[0]
         return None if t == "void" else self.types[t] if t in SCALARS or t == "real" else C.c_void_p
 

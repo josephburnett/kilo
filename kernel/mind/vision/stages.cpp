@@ -1,21 +1,17 @@
-#include "camera/stages.h"
+#include "vision/stages.h"
+#include "state/kilo.h"
 
 namespace kilo {
-namespace camera {
+namespace vision {
 
 namespace {
 
 bool fits(const Frame& f) { return f.width <= kWidth && f.height <= kHeight; }
 
-}  // namespace
-
 // Two pixels are added at a time, each in its half of a word: a square's half sum stays within 16 bits.
-static_assert(kBin % 2 == 0 && kBin * kBin / 2 * 1023u <= 0xFFFFu, "a square's sum fits");
-
-void reduce(const state::Body&, const Frame& f, Reduced* out) {
-  out->seq = f.seq;
-  out->width = out->height = 0;
-  if (!fits(f)) return;
+template <uint32_t kBin>
+void bin(const Frame& f, Reduced* out) {
+  static_assert(kBin % 2 == 0 && kBin >= kMinBin && kBin * kBin / 2 * 1023u <= 0xFFFFu, "a square's sum fits");
   out->width = (uint16_t)(f.width / kBin);
   out->height = (uint16_t)(f.height / kBin);
   uint8_t* px = out->px;
@@ -38,14 +34,24 @@ void reduce(const state::Body&, const Frame& f, Reduced* out) {
   }
 }
 
+}  // namespace
+
+void reduce(const state::Body& body, const Frame& f, Reduced* out) {
+  out->seq = f.seq;
+  out->width = out->height = 0;
+  if (!fits(f)) return;
+  if (body.numbers.loops.sight.picture_bin == (int32_t)kMinBin) bin<kMinBin>(f, out);
+  else bin<2 * kMinBin>(f, out);
+}
+
 void pack_raw(const state::Body&, const Frame& f, Packed* out) {
   out->seq = f.seq;
   out->width = out->height = 0;
   if (!fits(f)) return;
   out->width = f.width;
   out->height = f.height;
-  pack(f, 0, out->data, packed_bytes(f));
+  camera::pack(f, 0, out->data, camera::packed_bytes(f));
 }
 
-}  // namespace camera
+}  // namespace vision
 }  // namespace kilo

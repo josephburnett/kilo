@@ -1,10 +1,31 @@
 #include "vision/self_motion.h"
+#include "state/kilo.h"
 
 namespace kilo {
 namespace vision {
 namespace {
 
 using Work = SelfMotionWork;
+
+// The model's numbers for this stage (spec [model.camera_motion]) in the whole numbers it works in.
+struct Settings {
+  int search_deg, search_turns, contrast_min, texture_min_16, match_pct;
+  int agree_width_e5;  // 1/100000 of the width
+  int blocks[2], fit_pct[2], margin_pct[2], agree_pct[2], lead_pct[2];
+  template <class Motion>
+  explicit Settings(const Motion& m)
+      : search_deg(int(m.search_deg)), search_turns(int(m.search_turns)), contrast_min(int(m.contrast_min)),
+        texture_min_16(int(16 * m.texture_min)), match_pct(int(m.match_pct)),
+        agree_width_e5(int(1000 * m.agree_width_pct + (decltype(m.agree_width_pct))0.5)) {
+    for (int i = 0; i < 2; ++i) {
+      blocks[i] = int(m.blocks[i]);
+      fit_pct[i] = int(m.fit_pct[i]);
+      margin_pct[i] = int(m.margin_pct[i]);
+      agree_pct[i] = int(m.agree_pct[i]);
+      lead_pct[i] = int(m.lead_pct[i]);
+    }
+  }
+};
 
 constexpr int kReach = Work::kReach;
 constexpr int kSide = Work::kSide;
@@ -113,15 +134,15 @@ int window_cost(const uint16_t* a, const uint16_t* b, int w, const Rect& r, int 
 }
 
 // ---- the middle and the small picture, at 10 bits ---------------------------------------------------------
-void shrink(const Picture& p, int scale, uint16_t* mid, uint16_t* small) {
+void shrink(const Reduced& p, int scale, uint16_t* mid, uint16_t* small) {
   for (int y = 0; y < kMidH; ++y) {
-    const uint8_t* r0 = p.px + scale * y * p.stride;
+    const uint8_t* r0 = p.px + scale * y * p.width;
     uint16_t* to = mid + y * kMidW;
     if (scale == 1) {
       for (int x = 0; x < kMidW; ++x) to[x] = uint16_t(4 * r0[x]);
       continue;
     }
-    const uint8_t* r1 = r0 + p.stride;
+    const uint8_t* r1 = r0 + p.width;
     for (int x = 0; x < kMidW; ++x) to[x] = uint16_t(r0[2 * x] + r0[2 * x + 1] + r1[2 * x] + r1[2 * x + 1]);
   }
   for (int y = 0; y < kSmallH; ++y) {
@@ -132,37 +153,20 @@ void shrink(const Picture& p, int scale, uint16_t* mid, uint16_t* small) {
   }
 }
 
-// ---- the mask ----------------------------------------------------------------------------------------------
-class Mask {
+// ---- where he sees past himself ---------------------------------------------------------------------------
+// His face is in the picture's lower left corner, below a straight edge from its left side to its bottom.
+class View {
  public:
-  Mask(const uint8_t* mask, int stride, int w, int h, uint16_t* sum)
-      : sum_(sum), w_(w), h_(h), any_(mask != nullptr) {
-    if (!any_) return;
-    for (int x = 0; x <= w; ++x) sum[x] = 0;
-    for (int y = 0; y < h; ++y) {
-      uint16_t* row = sum + (y + 1) * (w + 1);
-      const uint16_t* up = row - (w + 1);
-      uint16_t run = 0;
-      row[0] = 0;
-      for (int x = 0; x < w; ++x) {
-        run = uint16_t(run + (mask[y * stride + x] ? 1 : 0));
-        row[x + 1] = uint16_t(up[x + 1] + run);
-      }
-    }
-  }
-  // Whether the rectangle is inside the picture and nothing in it is masked.
+  template <class Camera>  // the model's: [model.camera], shares of the picture
+  View(const Camera& c, int w, int h)
+      : w_(w), h_(h), up_(int(h * c.hidden_left_pct / 100)), along_(int(w * c.hidden_bottom_pct / 100)) {}
+  // The whole rectangle is in the picture and none of it under his face: its lower left corner is not.
   bool clear(const Rect& r) const {
-    if (r.x0 < 0 || r.y0 < 0 || r.x1 > w_ || r.y1 > h_) return false;
-    if (!any_) return true;
-    const uint16_t* top = sum_ + r.y0 * (w_ + 1);
-    const uint16_t* bottom = sum_ + r.y1 * (w_ + 1);
-    return bottom[r.x1] - top[r.x1] - bottom[r.x0] + top[r.x0] == 0;
+    return r.x0 >= 0 && r.y0 >= 0 && r.x1 <= w_ && r.y1 <= h_ && r.x0 * up_ + (h_ - r.y1) * along_ >= along_ * up_;
   }
 
  private:
-  const uint16_t* sum_;
-  int w_, h_;
-  bool any_;
+  int w_, h_, up_, along_;  // px: the picture; how far up its left side and along its bottom his face reaches
 };
 
 // ---- 1. the search ----------------------------------------------------------------------------------------
@@ -184,7 +188,7 @@ struct Guess {
 int turned_x(int turn_q16, int y) { return int(div_round(-int64_t(turn_q16) * y, 65536)); }
 int turned_y(int turn_q16, int x) { return int(div_round(int64_t(turn_q16) * x, 65536)); }
 
-Guess search(const Settings& set, Work& k, int scale, const Mask& mask) {
+Guess search(const Settings& set, Work& k, int scale, const View& view) {
   constexpr int bw = kSmallW / kCols, bh = kSmallH / kRows, n = bw * bh;
   const int f = 2 * scale, w = f * kSmallW, h = f * kSmallH;  // px in a small one's side; the picture
   // sum over the block of (level - mean)^2, x n, at 10 bits: contrast_min^2 x 16 x n^2
@@ -195,7 +199,7 @@ Guess search(const Settings& set, Work& k, int scale, const Mask& mask) {
   for (int y = 0; y < kDown; ++y)
     for (int x = 0; x < kAcross; ++x) {
       Work::Place& p = k.place[y * kSmallW + x];
-      p.clear = mask.clear({f * x, f * y, f * (x + bw), f * (y + bh)});
+      p.clear = view.clear({f * x, f * y, f * (x + bw), f * (y + bh)});
       if (!p.clear) continue;
       const Sums t = sums(k.small[1], kSmallW, {x, y, x + bw, y + bh});
       p.sum = t.s;
@@ -205,7 +209,7 @@ Guess search(const Settings& set, Work& k, int scale, const Mask& mask) {
   for (int b = 0; b < kBlocks; ++b) {
     const int x0 = b % kCols * bw, y0 = b / kCols * bh;
     const Rect r{x0, y0, x0 + bw, y0 + bh};
-    if (!mask.clear({f * r.x0, f * r.y0, f * r.x1, f * r.y1})) continue;
+    if (!view.clear({f * r.x0, f * r.y0, f * r.x1, f * r.y1})) continue;
     const Sums sa = sums(k.small[0], kSmallW, r);
     const uint32_t va = uint32_t(spread_of(sa, n));
     if (va < least) continue;
@@ -296,7 +300,7 @@ Guess search(const Settings& set, Work& k, int scale, const Mask& mask) {
 
 // ---- 2. one block's displacement --------------------------------------------------------------------------
 // Block b, looked for around (hx, hy) middle-picture pixels from where it was.
-void measure(const Settings& set, const Picture& before, const Picture& after, const Mask& mask, Work& k, int hx,
+void measure(const Settings& set, const Reduced& before, const Reduced& after, const View& view, Work& k, int hx,
              int hy, int b, Block& out) {
   const int scale = before.width / kMidW;  // px in a middle one's side
   // The alignment starts within half a middle pixel of the place and may go this far, 1/256 px.
@@ -304,7 +308,7 @@ void measure(const Settings& set, const Picture& before, const Picture& after, c
   // Every pixel read stays inside the picture: the search around, the alignment, one to interpolate.
   const int margin = (kRefine + 1) * scale + 1;
   const int w = before.width, h = before.height, bw = w / kCols, bh = h / kRows;
-  out = {0, 0, 0, 0, 0, 0, BlockState::OUTSIDE};
+  out = {0, 0, 0, 0, 0, 0, KILO_BLOCK_STATE_OUTSIDE};
   Rect r{b % kCols * bw, b / kCols * bh, 0, 0};
   r.x1 = r.x0 + bw;
   r.y1 = r.y0 + bh;
@@ -317,14 +321,14 @@ void measure(const Settings& set, const Picture& before, const Picture& after, c
   r.x1 = down(min_i(r.x1, min_i(w - 1, w - margin - gone_x)));
   r.y1 = down(min_i(r.y1, min_i(h - 1, h - margin - gone_y)));
   if (r.w() <= 0 || r.h() <= 0 || 5 * r.w() * r.h() < 2 * bw * bh) return;
-  if (!mask.clear({r.x0 - 1, r.y0 - 1, r.x1 + 1, r.y1 + 1})) return;
-  if (!mask.clear({r.x0 + gone_x - margin, r.y0 + gone_y - margin, r.x1 + gone_x + margin, r.y1 + gone_y + margin}))
+  if (!view.clear({r.x0 - 1, r.y0 - 1, r.x1 + 1, r.y1 + 1})) return;
+  if (!view.clear({r.x0 + gone_x - margin, r.y0 + gone_y - margin, r.x1 + gone_x + margin, r.y1 + gone_y + margin}))
     return;
 
   // Its texture: the gradients (twice them: right less left) and their products.
   const int n = r.w() * r.h();
   int32_t gxx = 0, gxy = 0, gyy = 0, sum = 0, sum2 = 0;
-  const int cols = r.w(), stride = before.stride;
+  const int cols = r.w(), stride = before.width;
   int16_t *to_x = k.gx, *to_y = k.gy;
   for (int y = r.y0; y < r.y1; ++y, to_x += cols, to_y += cols) {
     const uint8_t* p = before.px + y * stride + r.x0;
@@ -345,13 +349,13 @@ void measure(const Settings& set, const Picture& before, const Picture& after, c
   const int64_t texture = 4 * weakest / n;  // twice the gradient, squared: x 4; and 1/16
   out.texture = uint16_t(texture > 65535 ? 65535 : texture);
   if (texture < set.texture_min_16) {
-    out.state = BlockState::FLAT;
+    out.state = KILO_BLOCK_STATE_FLAT;
     return;
   }
   // The middle of its pixels, from the picture's middle (pixel centres are half a pixel in).
   out.x = int16_t((r.x0 + r.x1 - w) * (kSubPx / 2));
   out.y = int16_t((r.y0 + r.y1 - h) * (kSubPx / 2));
-  out.state = BlockState::NO_MATCH;
+  out.state = KILO_BLOCK_STATE_NO_MATCH;
 
   // The middle picture, whole pixels.
   const Rect hr{r.x0 / scale, r.y0 / scale, r.x1 / scale, r.y1 / scale};
@@ -379,7 +383,7 @@ void measure(const Settings& set, const Picture& before, const Picture& after, c
     // A row of it between the columns, 1/256; then between two such rows.
     uint16_t rows[2][kMaxWidth / kCols];
     const auto between = [&](int y, uint16_t* row) {
-      const uint8_t* p = after.px + y * after.stride + r.x0 + ix;
+      const uint8_t* p = after.px + y * after.width + r.x0 + ix;
       for (int x = 0; x < cols; ++x) row[x] = uint16_t(p[x] * (256 - fx) + p[x + 1] * fx);
     };
     between(r.y0 + iy, rows[0]);
@@ -436,7 +440,7 @@ void measure(const Settings& set, const Picture& before, const Picture& after, c
   if (out.match < set.match_pct) return;
   out.dx = int16_t(dx);
   out.dy = int16_t(dy);
-  out.state = BlockState::DIFFERS;
+  out.state = KILO_BLOCK_STATE_DIFFERS;
 }
 
 // ---- 3. the consensus -------------------------------------------------------------------------------------
@@ -535,7 +539,7 @@ int consensus(const Settings& set, Block* blocks, const int* use, int n, int sca
   for (int i = 0; i < n; ++i) {
     const uint32_t o = best.off2(blocks[use[i]]);
     if (o > agree2) continue;
-    if (mark) blocks[use[i]].state = BlockState::AGREES;
+    if (mark) blocks[use[i]].state = KILO_BLOCK_STATE_AGREES;
     off += o;
     ++agreeing;
   }
@@ -551,19 +555,21 @@ int angle(int s) {
 
 }  // namespace
 
-void self_motion(const Picture& before, const Picture& after, const uint8_t* mask_px, int mask_stride,
-                 const Settings& set, Work& k, SelfMotionResult& out) {
+void self_motion(const state::Body& body, const Reduced& after, const Reduced& before, Work& k,
+                 SelfMotionResult* result) {
+  SelfMotionResult& out = *result;
   const int w = before.width, h = before.height;
   SelfMotion& m = out.motion;
-  m = {0, 0, 0, 0, Doubt::BAD_INPUT, 0, 0, 0, 0, 0, 0};
-  for (Block& b : out.blocks) b = {0, 0, 0, 0, 0, 0, BlockState::OUTSIDE};
+  m = {after.seq, before.seq, 0, 0, 0, 0, KILO_MOTION_DOUBT_BAD_INPUT, 0, 0, 0, 0, 0, 0};
+  for (Block& b : out.blocks) b = {0, 0, 0, 0, 0, 0, KILO_BLOCK_STATE_OUTSIDE};
   if ((w != kMidW && w != 2 * kMidW) || h != w / kMidW * kMidH || after.width != w || after.height != h)
     return;
-  const Mask mask(mask_px, mask_stride, w, h, k.masked);
+  const Settings set(body.numbers.model.camera_motion);
+  const View view(body.numbers.model.camera, w, h);
   const int scale = w / kMidW;
   shrink(before, scale, k.mid[0], k.small[0]);
   shrink(after, scale, k.mid[1], k.small[1]);
-  const Guess g = search(set, k, scale, mask);
+  const Guess g = search(set, k, scale, view);
   m.fit = uint8_t((kCostCap * 256 - g.cost) * 100 / (kCostCap * 256));
   m.margin = uint8_t((g.rival - g.cost) * 100 / (kCostCap * 256));
 
@@ -572,24 +578,26 @@ void self_motion(const Picture& before, const Picture& after, const uint8_t* mas
   for (int i = 0; i < kBlocks; ++i) {
     Block& b = out.blocks[i];
     const int cx = i % kCols * bw + bw / 2 - w / 2, cy = i / kCols * bh + bh / 2 - h / 2;
-    measure(set, before, after, mask, k, int(div_round(g.dx + turned_x(g.turn_q16, cy), scale)),
+    measure(set, before, after, view, k, int(div_round(g.dx + turned_x(g.turn_q16, cy), scale)),
             int(div_round(g.dy + turned_y(g.turn_q16, cx), scale)), i, b);
-    if (b.state != BlockState::DIFFERS && b.state != BlockState::FLAT && g.own_cost[i] < kCostCap) {
+    if (b.state != KILO_BLOCK_STATE_DIFFERS && b.state != KILO_BLOCK_STATE_FLAT && g.own_cost[i] < kCostCap) {
       // Not where the picture went: where it went by itself.
       Block own;
-      measure(set, before, after, mask, k, 2 * g.own_dx[i], 2 * g.own_dy[i], i, own);
-      if (own.state == BlockState::DIFFERS) b = own;
+      measure(set, before, after, view, k, 2 * g.own_dx[i], 2 * g.own_dy[i], i, own);
+      if (own.state == KILO_BLOCK_STATE_DIFFERS) b = own;
     }
-    if (b.state == BlockState::DIFFERS) use[n++] = i;
-    if (b.state == BlockState::DIFFERS || b.state == BlockState::NO_MATCH) ++m.textured;
+    if (b.state == KILO_BLOCK_STATE_DIFFERS) use[n++] = i;
+    if (b.state == KILO_BLOCK_STATE_DIFFERS || b.state == KILO_BLOCK_STATE_NO_MATCH) ++m.textured;
   }
   Rigid best;
-  const int agreeing = consensus(set, out.blocks, use, n, scale, true, best, m.spread);
+  uint16_t spread;
+  const int agreeing = consensus(set, out.blocks, use, n, scale, true, best, spread);
+  m.spread = spread;
   m.agreeing = uint8_t(agreeing);
   // Among those left: is there another motion that several share?
   int rest = 0;
   for (int i = 0; i < n; ++i)
-    if (out.blocks[use[i]].state == BlockState::DIFFERS) use[rest++] = use[i];
+    if (out.blocks[use[i]].state == KILO_BLOCK_STATE_DIFFERS) use[rest++] = use[i];
   Rigid second;
   uint16_t second_spread;
   const int others = consensus(set, out.blocks, use, rest, scale, false, second, second_spread);
@@ -597,23 +605,39 @@ void self_motion(const Picture& before, const Picture& after, const uint8_t* mas
 
   // The quality is the worst test's. In the order of what comes first: with no texture nothing else means much.
   m.quality = 100;
-  m.doubt = Doubt::NONE;
-  const auto test = [&m](int v, Doubt d) {
+  m.doubt = KILO_MOTION_DOUBT_NONE;
+  const auto test = [&m](int v, uint8_t d) {
     if (v >= m.quality) return;
     m.quality = uint8_t(v);
     m.doubt = d;
   };
-  test(score(m.textured, set.blocks), Doubt::FLAT);
-  test(g.found ? score(m.fit, set.fit_pct) : 0, Doubt::NO_MATCH);
-  test(score(m.margin, set.margin_pct), Doubt::REPEATED);
-  test(m.textured ? score(agreeing * 100 / m.textured, set.agree_pct) : 0, Doubt::DISAGREE);
-  test(score(agreeing, set.blocks), Doubt::DISAGREE);
-  if (m.others) test(score((agreeing - m.others) * 100 / max_i(agreeing, 1), set.lead_pct), Doubt::TWO_MOTIONS);
+  test(score(m.textured, set.blocks), KILO_MOTION_DOUBT_FLAT);
+  test(g.found ? score(m.fit, set.fit_pct) : 0, KILO_MOTION_DOUBT_NO_MATCH);
+  test(score(m.margin, set.margin_pct), KILO_MOTION_DOUBT_REPEATED);
+  test(m.textured ? score(agreeing * 100 / m.textured, set.agree_pct) : 0, KILO_MOTION_DOUBT_DISAGREE);
+  test(score(agreeing, set.blocks), KILO_MOTION_DOUBT_DISAGREE);
+  if (m.others) test(score((agreeing - m.others) * 100 / max_i(agreeing, 1), set.lead_pct), KILO_MOTION_DOUBT_TWO_MOTIONS);
   if (m.quality == 0) return;
   // The motion of the picture's middle.
   m.shift_x = int16_t(best.qx - ((best.c * best.px - best.s * best.py + 8192) >> 14));
   m.shift_y = int16_t(best.qy - ((best.s * best.px + best.c * best.py + 8192) >> 14));
   m.roll = int16_t(angle(best.s));
+}
+
+void record_of(const SelfMotionResult& r, kilo_rec_blocks_t* out) {
+  static_assert(sizeof out->state == kBlocks, "a value for every block");
+  out->seq = r.motion.seq;
+  out->before = r.motion.before;
+  for (int i = 0; i < kBlocks; ++i) {
+    const Block& b = r.blocks[i];
+    out->x[i] = b.x;
+    out->y[i] = b.y;
+    out->dx[i] = b.dx;
+    out->dy[i] = b.dy;
+    out->texture[i] = b.texture;
+    out->match[i] = b.match;
+    out->state[i] = b.state;
+  }
 }
 
 }  // namespace vision

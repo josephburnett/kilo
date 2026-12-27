@@ -852,7 +852,8 @@ fields = [
 # moving or not, host.record_write_chunk at most a card call; REC_SAVE saves
 # at once. A write slower than host.record_slow_write_ms is a warning.
 # The camera's pictures are in the same stream (REDUCED, RAW: walk_record_long_header, a picture in parts of
-# host.record_picture_part). They alone give way when there is no room (host.record_shed_*), counted in SHED;
+# host.record_picture_part), and what the stages of sight made of them block by block (BLOCKS). They alone give
+# way when there is no room ([loops.sight] shed_*), counted in SHED;
 # the repository's copy has their digests (picture_digest) in place of their bytes.
 # A run being recorded is not fetchable (RECORDING), and while one is
 # recorded a download goes at one chunk a pass.
@@ -903,11 +904,10 @@ flash_baud = 115200            # optiboot's UART rate (the link's is link.baud)
 update_max_image = 4194304     # B: the largest mind kernel UPDATE_BEGIN.image_size may give (the Circle kernel's buffer, 4 MB)
 update_chunk_max = 200         # UPDATE_DATA data bytes per frame (as FLASH_DATA)
 update_marker = "KILO-MIND-KERNEL-1"  # must be in an image UPDATE_COMMIT installs unless FORCE: the mind kernel embeds it (kernel/src/kernel.cpp), no other file does
-walk_format = 10               # WALK_DATA's bytes: flight-recorder blocks (record_block_header + records); 3: the typed records (walk_record PLAY_BEGIN..) beside the text ones; 4: REQUEST; 5: the battery's (BATTERY); 6: the posture's and the activity's (POSTURE in place of STATE, ACTIVITY); 7: the wish (WANT), a key's REPLACED, a stop's REPLACED; 8: the camera's (CAMERA); 9: the camera's frames and pictures, the stages' timing, what was shed (FRAME .. RAW, long records); 10: the watch's streams (EXPECTED, RESIDUAL, JUDGED in place of WATCH; VERDICT in place of PLAY_VERDICT), the loop's stages' times (TIMES); bump on any change
+walk_format = 11               # WALK_DATA's bytes: flight-recorder blocks (record_block_header + records); 3: the typed records (walk_record PLAY_BEGIN..) beside the text ones; 4: REQUEST; 5: the battery's (BATTERY); 6: the posture's and the activity's (POSTURE in place of STATE, ACTIVITY); 7: the wish (WANT), a key's REPLACED, a stop's REPLACED; 8: the camera's (CAMERA); 9: the camera's frames and pictures, the stages' timing, what was shed (FRAME .. RAW, long records); 10: the watch's streams (EXPECTED, RESIDUAL, JUDGED in place of WATCH; VERDICT in place of PLAY_VERDICT), the loop's stages' times (TIMES); 11: what the state estimate was told (PRIOR), the picture's own motion (MOTION, BLOCKS); bump on any change
 walk_text_max = 120            # WALK_INFO text bytes
 save_wait_ms = 2000            # CAL SAVE and PARAM_SET persist: the wait for the body's EEPROM_SAVED before the answer (CAL_STATUS saved 0, "save not confirmed" after it)
 walk_chunk_max = 200           # WALK_DATA data bytes per frame
-camera_quiet_ms = 2000         # a started camera with no whole frame for this long is FAILED, NO_FRAMES (it goes back to CAPTURING with the next one)
 camera_chunk_max = 230         # CAMERA_DATA data bytes per frame: whole groups of 4 pixels (5 bytes) of GBRG10P
 walk_preroll_ms = 2000         # a recording starts with this much of the link's traffic before the walk's setup
 walk_postroll_ms = 2000        # ... and runs on this long after the walk ended
@@ -920,13 +920,6 @@ record_card_max_mb = 16384     # MB of recordings kept at most, however large th
 record_card_cap_mb = 64        # MB of recordings kept on a card whose size is not known
 record_long_kind = 64          # walk_record kinds from this one up have the long header (walk_record_long_header): a payload over 255 B
 record_picture_part = 8000     # B of a picture in one record at most (a multiple of 5: whole groups of GBRG10P); a larger picture is several records, two to a block
-record_shed_raw_kb = 4096      # KB of RAM waiting for the card (at most 1/4 of the ring) from which RAW pictures are not recorded ...
-record_shed_reduced_kb = 8192  # ... and REDUCED ones (at most 1/2 of it), so that the body's records always have room and a power-off loses little of them
-record_shed_raw_pct = 75       # of the card's room taken by boots nobody has fetched: from here no RAW ...
-record_shed_reduced_pct = 90   # ... and from here no REDUCED, so pictures never push out the body's records
-camera_raw_every_s = 5         # s: the RAW stream's filter: one whole raw picture in this long
-picture_bin = 8                # px: a REDUCED pixel is the mean of a square of this many raw ones a side (even: whole Bayer groups); 640x480 gives 80x60
-trick_pace_pct = 50            # the original firmware's tricks (kernel/mind/engine/skill.h) play at this % of its speed: 100 = its transform() pace, 50 = every move and pause twice as long (its own pace is too fast for him)
 
 [enums.host_result_code]       # RESULT.code
 OK = 0
@@ -1069,7 +1062,9 @@ CAMERA = 24                    # now_camera: the camera's state changed (found o
 FRAME = 25                     # rec_frame: a frame the camera sent: its seq and when; a gap in seq is a frame the worker did not get to
 TIMING = 26                    # rec_timing: one run of a stage (enum stage), or why it did not run
 SHED = 27                      # rec_shed: records of a kind not recorded for want of room
+PRIOR = 28                     # rec_prior: what the state estimate is told besides TELEMETRY changed; it holds from the reading it follows on
 TIMES = 29                     # rec_times: a second's runs of a stage of the control loop, added up (one over its budget is a TIMING besides)
+MOTION = 30                    # rec_motion: how the picture moved since the one before it
 EXPECTED = 31                  # rec_expected: the attitude the model expects at one TELEMETRY while anything moves him
 RESIDUAL = 32                  # rec_residual: that reading less it, how fast it changes, for how long it has grown
 JUDGED = 33                    # rec_judged: what the watch made of it, for a move it judges
@@ -1077,6 +1072,7 @@ VERDICT = 34                   # rec_verdict: what the mind concludes of a play 
 # Kinds from host.record_long_kind up have the long header (walk_record_long_header).
 REDUCED = 64                   # rec_picture, then its bytes: the grey reduced picture of a frame
 RAW = 65                       # rec_picture, then a part of the frame as the sensor sent it, packed
+BLOCKS = 66                    # rec_blocks: what each block of a pair of pictures did, one pair in [loops.sight] blocks_every_s
 
 [enums.watch_move]             # rec_expected.move: what moves him
 NONE = 0
@@ -1110,10 +1106,26 @@ SKIPPED_LATE = 2               # not run: it could have run into the next input
 SKIPPED_OVER = 3               # not run: the run before went over its budget
 SKIPPED_FULL = 4               # not run: its last outputs are still waiting for the reader
 
+[enums.motion_doubt]           # rec_motion.doubt: the test that holds the quality down most
+NONE = 0                       # the quality is 100
+BAD_INPUT = 1                  # the pictures are not of one of the two sizes, or not of the same one
+FLAT = 2                       # too few blocks with texture: dark, blurred, or a bare wall
+NO_MATCH = 3                   # no shift within the range makes the two alike: too large a motion, or another view
+REPEATED = 4                   # another shift fits nearly as well: a repeated or striped texture
+DISAGREE = 5                   # too few of the measured blocks move together
+TWO_MOTIONS = 6                # many blocks share another motion: something large moves by itself, and either may be it
+
+[enums.block_state]            # rec_blocks.state
+AGREES = 0                     # measured, and moves as the picture does
+DIFFERS = 1                    # measured, and moves otherwise: it moves by itself, is near while the rest is far, or is wrong
+NO_MATCH = 2                   # it has texture, but nothing within reach in the second picture looks like it
+FLAT = 3                       # no texture, or only along one direction: its motion cannot be measured
+OUTSIDE = 4                    # his face is there, or the motion takes it out of the picture or under his face
+
 [enums.shed_why]               # rec_shed.why
 RECORDED_AGAIN = 0             # there is room again
-RAM = 1                        # too much waits for the card (host.record_shed_*_kb)
-CARD = 2                       # the card is nearly full of recordings nobody has fetched (host.record_shed_*_pct)
+RAM = 1                        # too much waits for the card ([loops.sight] shed_*_kb)
+CARD = 2                       # the card is nearly full of recordings nobody has fetched ([loops.sight] shed_*_pct)
 NOTES = 3                      # the worker's small records came faster than the loop took them
 
 [flags.picture_flags]          # rec_picture.flags
@@ -1223,7 +1235,7 @@ ON_RIGHT_SIDE = 6
 ON_BACK = 7
 ON_END = 8
 
-[enums.posture_source]         # now_posture.source: where what was asked comes from (kernel state/posture.h)
+[enums.posture_source]         # now_posture.source: where what was asked comes from (kernel state/asked.h)
 NONE = 0                       # nothing he holds: a walk, a trick or the self-measurement moves him, a fall, or nothing yet
 GOAL = 1                       # the SET_POSTURE goal latched (its asker: now_posture.asker)
 PLAY_END = 2                   # no goal: a trick that ended DONE or STOPPED left him in its end posture
@@ -1376,7 +1388,7 @@ NO_ANSWER = 3                  # nothing answers at the sensor's I2C address
 WRONG_SENSOR = 4               # something answers there with another chip id (now_camera.sensor)
 FORMAT = 5                     # the driver took another picture size than asked for
 START = 6                      # the sensor or the receiver did not start
-NO_FRAMES = 7                  # started, but no whole frame for host.camera_quiet_ms
+NO_FRAMES = 7                  # started, but no whole frame for [loops.sight] quiet_ms
 
 [enums.camera_format]          # now_camera.format, CAMERA_FRAME.format: what the frame's bytes are
 NONE = 0
@@ -1444,6 +1456,16 @@ fields = [
   { name = "took_us", type = "u32", unit = "us", note = "0: it did not run" },
 ]
 
+[structs.rec_prior]            # 6 B: PRIOR
+record = "PRIOR"
+texts = []
+fields = [
+  { name = "asked", type = "u8", enum = "estimate_cmd", note = "the posture asked of the body, or left in" },
+  { name = "lying", type = "u8", note = "1: lying with the head down (REST or LIMP asked and no walk, or limp by itself): what the distance sensor reads is the floor" },
+  { name = "head_tilt", type = "i16", unit = "a16", note = "where the head's tilt is held, nose up +" },
+  { name = "ahead_mm", type = "u16", unit = "mm", scale = 16, note = "the room ahead a forward walk needs now (kernel guard/guard.h ahead_mm)" },
+]
+
 [structs.rec_times]            # 11 B: TIMES
 record = "TIMES"
 texts = []
@@ -1462,6 +1484,38 @@ fields = [
   { name = "why", type = "u8", enum = "shed_why" },
   { name = "seq", type = "u32", note = "the last one's (a frame's seq); 0: not known" },
   { name = "count", type = "u32", note = "of that kind since boot (pictures, not their parts)" },
+]
+
+[structs.rec_motion]           # 23 B: MOTION
+record = "MOTION"
+fields = [
+  { name = "seq", type = "u32", note = "the frame of the later picture (FRAME)" },
+  { name = "before", type = "u32", note = "... and of the one it is held against" },
+  { name = "shift_x", type = "i16", unit = "px/256", note = "of the reduced picture, to the right: how far its middle went" },
+  { name = "shift_y", type = "i16", unit = "px/256", note = "down" },
+  { name = "roll", type = "i16", unit = "deg/256", note = "clockwise as seen" },
+  { name = "quality", type = "u8", unit = "%", note = "0: not to be used (the motion is then 0)" },
+  { name = "doubt", type = "u8", enum = "motion_doubt" },
+  { name = "textured", type = "u8", note = "blocks that could be measured" },
+  { name = "agreeing", type = "u8", note = "blocks that move as the picture does" },
+  { name = "others", type = "u8", note = "blocks that share another motion; 0 below three" },
+  { name = "fit", type = "u8", unit = "%", note = "how alike the pictures are at the best shift" },
+  { name = "margin", type = "u8", unit = "%", note = "how much better that is than any other shift" },
+  { name = "spread", type = "u16", unit = "px/256", note = "rms distance of the agreeing blocks from the motion" },
+]
+
+[structs.rec_blocks]           # 584 B: BLOCKS, a block's values under one index, row after row from the top left ([model.camera_motion] cols, rows)
+record = "BLOCKS"
+fields = [
+  { name = "seq", type = "u32", note = "as MOTION's" },
+  { name = "before", type = "u32" },
+  { name = "x", type = "i16", count = 48, unit = "px/256", note = "where it is in the earlier picture, from the middle: that part of it which stays in the picture (AGREES, DIFFERS, NO_MATCH)" },
+  { name = "y", type = "i16", count = 48, unit = "px/256" },
+  { name = "dx", type = "i16", count = 48, unit = "px/256", note = "how far it went (AGREES, DIFFERS; else 0)" },
+  { name = "dy", type = "i16", count = 48, unit = "px/256" },
+  { name = "texture", type = "u16", count = 48, unit = "1/16", note = "its mean squared gradient in the weakest direction, (grey levels a pixel)^2" },
+  { name = "match", type = "u8", count = 48, unit = "%", note = "how alike its two places look" },
+  { name = "state", type = "u8", count = 48, enum = "block_state" },
 ]
 
 [structs.rec_picture]          # 20 B: REDUCED, RAW: then len - 20 bytes of the picture from `offset` on
@@ -1789,7 +1843,7 @@ fields = [
   { name = "clear_mv", type = "u16", unit = "mV", note = "... until this (+ tired_clear_mv)" },
 ]
 
-[structs.now_posture]          # 16 B: POSTURE, and the mind's posture now (kernel state/posture.h Posture)
+[structs.now_posture]          # 16 B: POSTURE, and the mind's posture now (kernel state/asked.h, state/sensed.h)
 record = "POSTURE"
 texts = []
 fields = [
@@ -1797,7 +1851,7 @@ fields = [
   { name = "before", type = "u8", enum = "estimate_state", note = "... the estimate before this record's" },
   { name = "confidence", type = "u8", unit = "%", note = "... how sure, when it took this state" },
   { name = "resting", type = "u8", enum = "estimate_state", note = "... the last upright or fallen state it held (MOVING and UNKNOWN do not replace it)" },
-  { name = "down", type = "u8", note = "1: down (state/posture.h down(): the fall reflex holds him, or the estimate has him on a side, his back or his end, or moving since)" },
+  { name = "down", type = "u8", note = "1: down (state/sensed.h down(): the fall reflex holds him, or the estimate has him on a side, his back or his end, or moving since)" },
   { name = "reflex", type = "u8", note = "1: the board's fall reflex holds him (TELEMETRY mode FALLEN)" },
   { name = "posture", type = "u8", note = "asked: what the body was asked to hold or was left in (enum posture; 255 none)" },
   { name = "flags", type = "u8", flags = "posture_flags", note = "... its flags (a goal's)" },

@@ -85,7 +85,7 @@ private:
 	volatile bool m_bOn;		// the interrupt acts
 
 	// The interrupt's; the readers, on core 0 (the laptop's fetch) and core 2
-	// (mind/camera/vision.h), read and change them under the lock, each for
+	// (mind/vision/worker.h), read and change them under the lock, each for
 	// a few instructions: the interrupt waits no longer than that.
 	CSpinLock m_Lock;
 	kilo::camera::FrameKeeper m_Frames;

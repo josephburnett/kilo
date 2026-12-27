@@ -176,7 +176,7 @@ def requests(s: flight.Stream) -> list[RequestEvent]:
     return out
 
 
-# ---- Kilo's posture and who has the body (kernel state/posture.h, state/activity.h) -----------------
+# ---- Kilo's posture and who has the body (kernel state/sensed.h, state/activity.h) -----------------
 
 @dataclass
 class PostureEvent:
@@ -186,7 +186,7 @@ class PostureEvent:
     before: str              # ... the one before (at the change that set it)
     confidence: int
     resting: str             # ... the last upright or fallen state it held
-    down: bool               # the mind's one "down" (state/posture.h down())
+    down: bool               # the mind's one "down" (state/sensed.h down())
     reflex: bool             # the board's fall reflex holds him
     posture: str | None      # asked: the posture (enum posture), None for none
     asked: str               # ... as the estimate's prior: none stand sit rest limp

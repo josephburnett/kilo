@@ -24,10 +24,11 @@ void Stillness::on_telemetry(uint64_t at_us, const kilo_telemetry_t& t) {
   rate_a16_ = imax(tilt, iabs(t.rate_yaw));
   step(Still::Rest, rate_a16_ < rest_a16_, at_us);
   step(Still::Roll, roll < rest_a16_, at_us);
-  step(Still::Level, tilt < kLevelStillA16, at_us);
-  bool floor = rate_a16_ < kFloorStillA16;
-  if (floor && still(Still::Floor))
-    floor = iabs(t.pitch - floor_pitch_) < kFloorDriftA16 && iabs(t.roll - floor_roll_) < kFloorDriftA16;
+  step(Still::Level, tilt < (int32_t)(n_.level_dps * 16), at_us);
+  step(Still::Held, tilt < (int32_t)(n_.held_dps * 16), at_us);
+  bool floor = rate_a16_ < (int32_t)(n_.floor_dps * 16);
+  const int32_t drift = (int32_t)(n_.floor_drift_deg * 16);
+  if (floor && still(Still::Floor)) floor = iabs(t.pitch - floor_pitch_) < drift && iabs(t.roll - floor_roll_) < drift;
   step(Still::Floor, floor, at_us);
   if (readings(Still::Floor) == 1) {
     floor_pitch_ = t.pitch;
@@ -62,7 +63,7 @@ Moved Stillness::moved(uint64_t at_us, uint64_t window_us) const {
 
 bool Stillness::calm(uint64_t at_us, uint64_t window_us) const {
   const Moved m = moved(at_us, window_us);
-  return m.readings >= 2 && (double)m.span_us >= kCalmSpan * (double)window_us && m.a16 < kCalmA16;
+  return m.readings >= 2 && (double)m.span_us >= n_.calm_span * (double)window_us && m.a16 < (int32_t)(n_.calm_deg * 16);
 }
 
 }  // namespace perception

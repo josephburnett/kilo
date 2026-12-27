@@ -85,7 +85,7 @@ from typing import Any
 
 from kilo import engine
 from kilo.core import recording
-from kilo.logs import battery, events
+from kilo.logs import battery, events, stages
 from kilo.protocol import kilo_protocol as P
 from kilo.protocol import kilo_spec
 from kilo.tricks.model import TICK_S
@@ -117,7 +117,6 @@ BOOTSTRAP_MIN = 5      # with fewer boots there is no spread
 SETTLE_S = 1.5         # a posture counts as held this long after the last move or posture change
 WALK_SETTLE_S = 1.0    # a walk's first second (and after each change) is its start, not its stance
 HOLD_MIN_S = 0.6       # a hold shorter than this is not counted
-STILL_DPS = P.LOOP_STILL_HELD_DPS  # held still: both rates under this
 MIN_HOLDS = 3          # a pose's mean is judged with this many holds or more
 MIN_OFF_DEG = 0.3      # and only when its mean is at least this (the readings are 1/16 degree)
 # poses
@@ -921,7 +920,8 @@ def holds_of(s: Any, source: str = "") -> list[Hold]:
     events = sorted([a for a, _ in busy] + [b for _, b in busy] + [t for t, _ in sets])
     si = 0
     last_posture: int | None = None
-    for t, m in tel:
+    held = [bool(r.still_held) for r in stages.readings(tel)]
+    for (t, m), still in zip(tel, held, strict=True):
         while si < len(sets) and sets[si][0] <= t:
             last_posture = sets[si][1]
             si += 1
@@ -931,7 +931,7 @@ def holds_of(s: Any, source: str = "") -> list[Hold]:
             continue
         if any(0 <= t - e < SETTLE_S * 1e6 for e in events):
             continue
-        if abs(m.rate_pitch) / A16 > STILL_DPS or abs(m.rate_roll) / A16 > STILL_DPS:
+        if not still:
             continue
         nm = names.get(last_posture) if last_posture is not None else None
         if nm in (None, "LIMP", "CALIB", "ZERO"):

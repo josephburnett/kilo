@@ -147,7 +147,7 @@ struct Rig : LinkListener {
   FakeBody body;
   CaptureLog log;
   SerialLink link{body.serial, body.clock, log};
-  perception::Stillness still{kBody};
+  perception::Stillness still{ModelNumbers()};
   WatchRig watch{body.clock, kBody};
   TrickPlayer player{link, body.clock, log, kBody, still, watch};
   watch::Judged stop;     // the watch's stop, how many it called, and the path it was given then
@@ -643,15 +643,16 @@ struct Stages {
     at.tick = (uint16_t)(us / 20000);
     at.us = at.play_us = us;
     at.keys_left = false;
-    const int16_t ro = (int16_t)std::lround(roll * 16), level = 0;
-    const int16_t rate = (int16_t)std::lround(us > 0 ? (roll - was) * 16 / 0.04 : 0);
+    state::Reading reading;
+    reading.t.roll = (int16_t)std::lround(roll * 16);
+    reading.t.rate_roll = (int16_t)std::lround(us > 0 ? (roll - was) * 16 / 0.04 : 0);
     was = roll;
     const watch::Expected e0 = e;
     const watch::Residual r0 = r;
     const watch::Judged j0 = j;
-    watch::expect(kBody, path, at, ro, level, e0, &e);
-    watch::residual(kBody, at, ro, level, rate, level, level, e, r0, &r);
-    watch::judge(kBody, path, at, ro, level, e, r, j0, &j);
+    watch::expect(kBody, path, at, reading, e0, &e);
+    watch::residual(kBody, at, reading, e, r0, &r);
+    watch::judge(kBody, path, at, reading, e, r, j0, &j);
     return j;
   }
 };
@@ -707,11 +708,13 @@ void test_room_watch() {
     at.play_us = 1280000;
     watch::Expected e;
     e.any = true;
-    const int16_t ro = 32, level = 0, rate = 400;
-    watch::residual(kBody, at, ro, level, rate, level, level, e, before, &r);
+    state::Reading reading;
+    reading.t.roll = 32;
+    reading.t.rate_roll = 400;
+    watch::residual(kBody, at, reading, e, before, &r);
     CHECKF(r.rate[0] == 400 && r.growing_us[0] == 40000, "%.1f a16/s", (double)r.rate[0]);
     e.rate[0] = 150;  // the model rolling him the same way
-    watch::residual(kBody, at, ro, level, rate, level, level, e, before, &r);
+    watch::residual(kBody, at, reading, e, before, &r);
     CHECKF(r.rate[0] == 250, "%.1f a16/s", (double)r.rate[0]);
   }
   {  // nose up a turn about his own upright rolls him: TELEMETRY's roll and pitch change as the dynamics' do
@@ -1012,8 +1015,8 @@ void test_every_move_says_what_he_stands_on() {
     CaptureLog log;
     SerialLink link(body.serial, body.clock, log);
     LogRing ring(body.clock, &log);
-    const perception::Stillness still(kBody);
-  WatchRig watch(body.clock, kBody);
+    const perception::Stillness still{ModelNumbers()};
+    WatchRig watch(body.clock, kBody);
     TrickPlayer player(link, body.clock, ring, kBody, still, watch);
     engine::Walker walker(link, body.clock, ring, kBody, still, watch);
     request::Requests req(link, walker, player, ring);

@@ -1,5 +1,5 @@
 """For kernel/host/test.sh: the PNGs `kilo camera` wrote from kilo-mind-host's test pattern
-(kernel/host/pattern_camera.h) show it: red grows left to right, green top to bottom, blue is the frame's
+(kernel/host/made_pictures.h) show it: red grows left to right, green top to bottom, blue is the frame's
 seq's; and the stream's index.csv names each file with its seq and time, both rising."""
 
 import csv

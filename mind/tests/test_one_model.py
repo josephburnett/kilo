@@ -16,6 +16,7 @@ import functools
 import itertools
 import math
 import re
+import sys
 from dataclasses import replace
 from pathlib import Path
 
@@ -27,6 +28,9 @@ from kilo.planner.model import BodyModel
 from kilo.protocol import kilo_protocol as P
 from kilo.protocol import kilo_spec
 from kilo.tricks import dynamics as D
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "protocol"))
+import gen  # noqa: E402  protocol/gen.py
 
 REPO = Path(__file__).resolve().parents[2]
 M = BodyModel()
@@ -151,7 +155,8 @@ def test_no_model_number_is_typed_again():
 def test_every_loop_number_has_one_reader_and_says_what_it_is():
     """[loops.*]: each number's line in the spec says what it is, and the kernel reads each in one place (its
     loop's own named constant; everything else reads that), or from the body model where that holds the loop's
-    table (planner/model.h). One the kernel does not need is read in one place on the laptop."""
+    table (planner/model.h). One the kernel does not need is read in one place on the laptop. Those of a stage it
+    reads from the numbers it is given, by name: they have no constant."""
     spec = code("protocol/model.toml")
     text = "\n".join(p.read_text() for p in sources() if p.suffix in (".cpp", ".h"))
     python = "\n".join(p.read_text() for p in sources() if p.suffix == ".py")
@@ -159,6 +164,8 @@ def test_every_loop_number_has_one_reader_and_says_what_it_is():
         table = spec.split(f"[loops.{loop}]\n", 1)[1].split("\n\n", 1)[0]
         for name, value in numbers.items():
             assert re.search(rf"^{name} = [^#]+# \S", table, re.M), f"loops.{loop}.{name}: no comment saying what it is"
+            if f"loops.{loop}" in gen.HANDED and re.search(rf"\.{name}\b", text):
+                continue
             macro = f"KILO_LOOP_{loop}_{name}".upper() + ("_INIT" if isinstance(value, list) else "")
             n = len(re.findall(rf"\b{macro}\b", text))
             if n == 0 and re.search(rf"Loops::{loop.title()} {loop};", text) and re.search(rf"\.{name}\b", text):
@@ -169,24 +176,38 @@ def test_every_loop_number_has_one_reader_and_says_what_it_is():
             assert n == 1, f"{macro}: read in {n} places"
 
 
+def test_every_macro_of_a_model_number_has_a_reader():
+    """A number whose readers are all handed the Numbers (kilo_model.h) has no macro: a table whose macros nothing
+    reads goes into the generator's HANDED, and each number of a table there is read as a field."""
+    header = (REPO / "protocol/c/kilo_protocol.h").read_text()
+    text = "\n".join(p.read_text() for d in ("kernel/mind", "kernel/src", "body/src") for p in (REPO / d).rglob("*.[ch]*")
+                     if p.suffix in (".h", ".cpp", ".c") and "proto" not in p.parts)
+    made, read = (set(re.findall(rf"{at}\b(KILO_(?:MODEL|LOOP)_\w+)", t, re.M)) for at, t in ((r"^#define ", header), ("", text)))
+    laptops = {f"KILO_{n}" for n in re.findall(r"\bP\.(LOOP_\w+)", "\n".join(p.read_text() for p in sources()))}
+    assert len(made) > 200 and not made - read - laptops, sorted(made - read - laptops)
+    model = kilo_spec.load()["model"]
+    for table in (t.removeprefix("model.") for t in gen.HANDED if t.startswith("model.")):
+        assert not [k for k in model[table] if not re.search(rf"\.{k}\b", text)], table
+
+
 # Where the rates decide that he is still, and where the distance sensor is filtered: nowhere else, the trick
-# dynamics included.
+# dynamics included (which hands the body's bound on).
 STILLNESS, RANGE = ("kernel/mind/perception/stillness.cpp", "kernel/mind/perception/stillness.h",
-                    "kernel/mind/planner/model.h"), "kernel/mind/perception/range.cpp"
+                    "kernel/mind/planner/model.h", "kernel/mind/sim/dynamics.cpp"), "kernel/mind/perception/range.cpp"
 RATES_JUDGED = re.compile(r"rate_(?:pitch|roll|yaw)\)?\s*(?:<|>)|abs\(\w+\.rate_\w+\)|(?i:still_?(?:dps|a16))")
 DISTANCE_READ = re.compile(r"\bt\w*\.dist_mm\b")
 
 
 def test_still_and_near_are_worked_out_in_one_place():
     """The gyro's rates are compared with a bound in the stillness percept alone (the bound of "at rest" comes
-    to it through the body model), and the distance sensor's reading goes into the range alone, by the guard."""
+    to it through the body model), and the distance sensor's reading goes into the range alone, by the state estimate."""
     mind = {str(p.relative_to(REPO)): p.read_text() for p in (REPO / "kernel/mind").rglob("*.[ch]*")
             if p.suffix in (".h", ".cpp") and "proto" not in p.parts and "third_party" not in p.parts}
     assert "kernel/mind/sim/dynamics.cpp" in mind
     judged = {f for f, t in mind.items() if RATES_JUDGED.search(re.sub(r"//.*", "", t))}
     assert judged == set(STILLNESS)
-    assert [f for f, t in mind.items() if DISTANCE_READ.search(t)] == ["kernel/mind/guard/guard.cpp"]
-    assert mind["kernel/mind/guard/guard.cpp"].count("t.dist_mm") == 1 and "Range::filter" in mind[RANGE]
+    assert [f for f, t in mind.items() if DISTANCE_READ.search(t)] == ["kernel/mind/state/sensed.cpp"]
+    assert mind["kernel/mind/state/sensed.cpp"].count("t.dist_mm") == 1 and "Range::filter" in mind[RANGE]
 
 
 def test_the_scan_finds_a_copy():

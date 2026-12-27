@@ -1,6 +1,6 @@
 // camera: Kilo's camera as the mind sees it. Whoever wants a picture holds the newest frame, reads it where it
 // lies in memory and releases it; nothing is copied and nobody else touches the hardware. The Circle kernel's
-// is src/camera.h (the ribbon camera); kilo-mind-host's is a generated test pattern (host/pattern_camera.h).
+// is src/camera.h (the ribbon camera); kilo-mind-host's is a generated test pattern (host/made_pictures.h).
 //
 //   camera::Frame f;
 //   if (cam.hold(last_seq, &f)) { ... f.pixels[y * f.stride + x] ...; last_seq = f.seq; cam.release(f); }
@@ -53,10 +53,9 @@ class Camera {
 // every change (now_camera, the CAMERA record).
 class State {
  public:
-  static constexpr uint64_t kQuietUs = KILO_HOST_CAMERA_QUIET_MS * 1000ull;
   const kilo_now_camera_t& now() const { return now_; }
-  // Judge it; true when it changed (the first look counts as a change).
-  bool step(const kilo_now_camera_t& found, const Counters& c, uint64_t now_us);
+  // Judge it; true when it changed (the first look counts as a change). quiet_ms: [loops.sight].
+  bool step(const kilo_now_camera_t& found, const Counters& c, uint64_t now_us, uint32_t quiet_ms);
 
  private:
   kilo_now_camera_t now_ = {};

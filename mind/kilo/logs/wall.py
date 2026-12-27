@@ -49,8 +49,7 @@ from dataclasses import asdict, dataclass, field
 from typing import Any
 
 from kilo import engine
-from kilo.logs import flight, proto2, walkrec
-from kilo.logs.learn import STILL_DPS  # pitch and roll rates under this: the body is still
+from kilo.logs import flight, proto2, stages, walkrec
 from kilo.planner.model import BodyModel
 from kilo.protocol import kilo_protocol as P
 from kilo.tricks.model import TICK_S
@@ -246,6 +245,7 @@ def analyse_walk(w: walkrec.Walk, run_id: int, model: BodyModel | None = None,
             tel.append((f.t_us, last, f.msg))
     if len(tel) < 10:
         return None
+    held = {t: bool(r.still_held) for (t, _, _), r in zip(tel, stages.readings((t, msg) for t, _, msg in tel), strict=True)}
     ref = tel[0][1]
     feet: dict[int, Any] = {}
     for f in w.frames:
@@ -303,8 +303,7 @@ def analyse_walk(w: walkrec.Walk, run_id: int, model: BodyModel | None = None,
         ww.mind_ground_frac = odo[-1].num("ground_frac")
 
     # the gyro's resting offset: the still telemetry before the first step
-    still_rates = [msg.rate_yaw / A16 for t, k, msg in tel if k < k0
-                   and abs(msg.rate_pitch) < STILL_DPS * A16 and abs(msg.rate_roll) < STILL_DPS * A16]
+    still_rates = [msg.rate_yaw / A16 for t, k, msg in tel if k < k0 and held[t]]
     heading: dict[int, float] = {}
     bias_err = None
     if len(still_rates) >= 20:
@@ -403,9 +402,9 @@ def analyse_walk(w: walkrec.Walk, run_id: int, model: BodyModel | None = None,
         elif not head_straight(t, bool(msg.flags & P.TelemetryFlags.HEAD_HELD)):
             r.use, r.why = False, "head not straight"
         elif k < k0 and (posture_ok_from is None or t < posture_ok_from or msg.mode != P.Mode.IDLE
-                         or abs(msg.rate_pitch) >= STILL_DPS * A16 or abs(msg.rate_roll) >= STILL_DPS * A16):
+                         or not held[t]):
             r.use, r.why = False, "not standing still"
-        elif 0 < engine.floor_mm(r.pitch_deg - m.imu_pitch_deg, m) <= msg.dist_mm:
+        elif 0 < engine.floor_mm(r.pitch_deg - m.imu_pitch_deg) <= msg.dist_mm:
             r.use, r.why = False, "floor"
         elif abs(r.heading_deg) > MAX_HEADING_DEG:
             r.use, r.why = False, "turned too far"

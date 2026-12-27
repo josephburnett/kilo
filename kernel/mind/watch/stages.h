@@ -37,6 +37,7 @@
 namespace kilo {
 namespace state {
 struct Body;
+struct Reading;
 }
 namespace watch {
 
@@ -116,11 +117,11 @@ struct Judged {
   uint32_t hold_from_us = 0;      // (the play's clock)
 };
 
-void expect(const state::Body& body, const Path& path, const At& at, const int16_t& roll, const int16_t& pitch,
+void expect(const state::Body& body, const Path& path, const At& at, const state::Reading& reading,
             const Expected& before, Expected* out);
-void residual(const state::Body& body, const At& at, const int16_t& roll, const int16_t& pitch, const int16_t& rate_roll,
-              const int16_t& rate_pitch, const int16_t& rate_yaw, const Expected& expected, const Residual& before, Residual* out);
-void judge(const state::Body& body, const Path& path, const At& at, const int16_t& roll, const int16_t& pitch,
+void residual(const state::Body& body, const At& at, const state::Reading& reading, const Expected& expected,
+              const Residual& before, Residual* out);
+void judge(const state::Body& body, const Path& path, const At& at, const state::Reading& reading,
            const Expected& expected, const Residual& residual, const Judged& before, Judged* out);
 
 // The path's attitude on an axis at t_us as commanded, no servo between; false: past where it is cut.

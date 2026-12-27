@@ -1,8 +1,9 @@
-#include "camera/vision.h"
+#include "vision/worker.h"
+#include "state/kilo.h"
 #include "util/mem.h"
 
 namespace kilo {
-namespace camera {
+namespace vision {
 
 namespace {
 
@@ -17,17 +18,25 @@ const uint8_t* bytes(const Packed& p, uint32_t* n) {
 
 }  // namespace
 
-bool Vision::step() {
+Worker::Worker(Clock& clock, camera::Camera& camera, const state::Body& body)
+    : camera_(camera), numbers_(body.numbers), runner_(clock, body, notes_) {}
+
+bool Worker::step() {
   // busy first, then the look at closed: a close() that finds it idle knows no frame is taken after it
   __atomic_store_n(&busy_, 1u, __ATOMIC_SEQ_CST);
-  Frame f;
+  camera::Frame f;
   bool any = __atomic_load_n(&closed_, __ATOMIC_SEQ_CST) == 0 && camera_.hold(last_seq_, &f);
   if (any) {
     last_seq_ = f.seq;
     notes_.put(KILO_WALK_RECORD_FRAME, kilo_rec_frame_t{f.seq, (uint32_t)f.t_us, (uint32_t)(f.t_us >> 32)});
     uint8_t fps = camera_.found().fps;
     uint64_t next = f.t_us + 1000000u / (fps != 0 ? fps : 1u);
-    if (runner_.run<streams::Reduce>(f.seq, next, reduced_.claim(), f)) reduced_.publish();
+    if (runner_.run<streams::Reduce>(f.seq, next, reduced_.claim(), f)) {
+      reduced_.publish();
+      const Reduced* before = reduced_.back(1);
+      if (before != nullptr && runner_.run<streams::SelfMotion>(f.seq, next, motion_.claim(), *reduced_.back(0), *before, work_))
+        motion_.publish();
+    }
     if (raw_every_.due(f.t_us) && runner_.run<streams::RawPack>(f.seq, next, raw_.claim(), f)) {
       raw_.publish();
       raw_every_.took(f.t_us);
@@ -40,13 +49,13 @@ bool Vision::step() {
 
 // One part of the oldest picture waiting; false when there is none (or it had no room: it is let go).
 template <typename C>
-bool Vision::send(record::Recorder& rec, C& from, uint32_t* at, uint8_t kind, uint8_t format, uint32_t unsaved_seq,
+bool Worker::send(record::Recorder& rec, C& from, uint32_t* at, uint8_t kind, uint8_t format, uint32_t unsaved_seq,
                   uint32_t card_pct) {
   const auto* p = from.front();
   if (p == nullptr) return false;
   uint32_t total = 0;
   const uint8_t* data = bytes(*p, &total);
-  if (total == 0 || (*at == 0 && !rec.admit(kind, p->seq, unsaved_seq, card_pct))) {
+  if (total == 0 || (*at == 0 && !rec.admit(numbers_, kind, p->seq, unsaved_seq, card_pct))) {
     from.pop();
     return false;
   }
@@ -68,11 +77,23 @@ bool Vision::send(record::Recorder& rec, C& from, uint32_t* at, uint8_t kind, ui
   return true;
 }
 
-void Vision::record(record::Recorder& rec, uint64_t now_us, uint32_t unsaved_seq, uint32_t card_pct) {
+void Worker::record(record::Recorder& rec, uint64_t now_us, uint32_t unsaved_seq, uint32_t card_pct) {
   ledger_.record(notes_, rec, now_us);
+  while (const SelfMotionResult* m = motion_.front()) {
+    rec.typed(KILO_WALK_RECORD_MOTION, &m->motion, sizeof m->motion);
+    if (blocks_every_.due(now_us)) {
+      blocks_every_.took(now_us);
+      if (rec.admit(numbers_, KILO_WALK_RECORD_BLOCKS, m->motion.seq, unsaved_seq, card_pct)) {
+        kilo_rec_blocks_t b;
+        record_of(*m, &b);
+        rec.blocks(b);
+      }
+    }
+    motion_.pop();
+  }
   if (!send(rec, reduced_, &reduced_at_, KILO_WALK_RECORD_REDUCED, KILO_CAMERA_FORMAT_GREY8, unsaved_seq, card_pct))
     send(rec, raw_, &raw_at_, KILO_WALK_RECORD_RAW, KILO_CAMERA_FORMAT_GBRG10P, unsaved_seq, card_pct);
 }
 
-}  // namespace camera
+}  // namespace vision
 }  // namespace kilo

@@ -98,6 +98,10 @@ damping_g_s = 15000.0
 ultrasonic_height_mm = 80
 ultrasonic_floor_tilt_deg = 12
 
+[model.camera]
+hidden_left_pct = 40
+hidden_bottom_pct = 42
+
 [model.camera_motion]
 cols = 8
 rows = 6
@@ -113,7 +117,6 @@ fit_pct = [25, 55]
 margin_pct = [8, 25]
 agree_pct = [50, 85]
 lead_pct = [40, 90]
-budget_us = 15000
 
 [model.travel]
 walk_ground_frac = 0.76

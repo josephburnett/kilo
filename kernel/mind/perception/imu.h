@@ -118,7 +118,7 @@ class ImuDetector {
   void pickup(double t, bool powered, const Stillness& still, PerceptEvents& out);
   bool impulse(double t, const Stillness& still, double* d);
   bool rose_from(double t, double below, double within) const;
-  void startle(double t, bool has_d, double d, bool has_rate, double rate, PerceptEvents& out);
+  void startle(double t, bool has_d, double d, bool has_rate, double rate, double calm_deg, PerceptEvents& out);
   void tap(double t, bool has_d, double d, PerceptEvents& out);
   void pet_step(double t, PerceptEvents& out);
 

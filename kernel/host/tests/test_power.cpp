@@ -536,7 +536,7 @@ void test_wake_by_host() {
     r.key(kA7);
     power::Activity a;
     a.host_events = 7;
-    a.lying_rest = true;  // the body in REST, as Kilo::now.posture rest_held() reads it
+    a.lying_rest = true;  // the body in REST, as Kilo::rest_held() reads it
     s.poll(a);
     a.host_clients = 1;  // a client connected: the count holds at 0
     for (int i = 0; i < 100; i++) {
@@ -692,27 +692,36 @@ void test_battery_trend() {
 // Kilo's battery now (power/battery.h Battery, Kilo::now.battery): the one owner of the last reading, the
 // pack at rest, the level and the tired latch; what changes it, and what it records.
 void test_battery_now() {
-  CHECK(power::battery_percent(6000) == 0.0 && power::battery_percent(9000) == 100.0);
-  CHECK(std::fabs(power::battery_percent(7700) - 57.5) < 1e-9 && power::battery_percent(7300) == 20.0);
-  const power::BatteryMarks marks = power::battery_marks(MindRig::kFreshPack);  // every move needs 7400
-  CHECK(marks.empty_mv == KILO_BATTERY_EMPTY_MV && marks.need_mv == 7400 &&
-        marks.tired_mv == 7400 + KILO_BATTERY_TIRED_MARGIN_MV &&
-        marks.clear_mv == marks.tired_mv + KILO_BATTERY_TIRED_CLEAR_MV && marks.flash_min_mv == KILO_BATTERY_FLASH_MIN_MV &&
-        marks.measure_min_mv == KILO_BATTERY_MEASURE_MIN_MV);
-  power::Battery b(marks);
+  const state::Body body(MindRig::kFreshPack);  // every move needs 7400
+  const power::BatteryMarks& marks = body.battery;
+  const auto& n = body.numbers.battery;
+  CHECK(marks.empty_mv == n.curve_mv[0] && marks.need_mv == 7400 &&
+        marks.tired_mv == 7400 + n.tired_margin_mv &&
+        marks.clear_mv == marks.tired_mv + n.tired_clear_mv && marks.flash_min_mv == n.flash_min_mv &&
+        marks.measure_min_mv == n.measure_min_mv);
+  power::Battery b(body.numbers, marks);
   uint64_t t = 1000000;
+  state::Reading reading;
+  power::BoardSaid said;
+  kilo_now_battery_t was = {};  // as last recorded
+  auto judge = [&] {
+    said.at_us = t;
+    power::battery_now(body, reading, said, &b);
+    return power::differs(b.now(), was);
+  };
+  auto recorded = [&] { was = b.now(); };
   // nothing yet: UNKNOWN, a change to record (the first state)
-  CHECK(b.changed() && b.level() == KILO_PACK_LEVEL_UNKNOWN && !b.tired() && b.reading_mv() == 0);
-  CHECK(b.tick(t));
-  b.recorded();
-  CHECK(!b.changed() && b.now().need_mv == 7400 && b.now().tired_mv == marks.tired_mv);
+  CHECK(judge() && b.level() == KILO_PACK_LEVEL_UNKNOWN && !b.tired() && b.reading_mv() == 0);
+  recorded();
+  CHECK(!judge() && b.now().need_mv == 7400 && b.now().tired_mv == marks.tired_mv);
   kilo_telemetry_t tel = {};
   tel.mode = KILO_MODE_IDLE;
   auto feed = [&](uint16_t mv, uint64_t ms, uint64_t every_ms = 40) {
     bool any = false;
     for (uint64_t k = 0; k < ms; k += every_ms, t += every_ms * 1000) {
       tel.batt_mv = mv;
-      any = b.on_telemetry(t, tel) || any;
+      reading = {t, reading.count + 1, tel};
+      any = judge() || any;
     }
     return any;
   };
@@ -722,7 +731,7 @@ void test_battery_now() {
   bool at_rest = false;
   CHECK(b.level() == KILO_PACK_LEVEL_OK && b.rested_mv(&mv) && mv == 8000 && b.reading_mv() == 8000 &&
         b.min_mv() == 8000 && b.now().reading_ms == (uint32_t)((t - 40000) / 1000));
-  b.recorded();
+  recorded();
   // a sag: the reading follows, the pack at rest does not, nothing to record
   CHECK(!feed(6900, 500));
   CHECK(b.reading_mv() == 6900 && b.min_mv() == 6900 && b.rested_mv(&mv) && mv == 8000 && b.judge_mv(&mv, &at_rest) &&
@@ -733,11 +742,11 @@ void test_battery_now() {
   CHECK(!b.tired());
   CHECK(feed((uint16_t)(marks.tired_mv - 1), 2000));
   CHECK(b.tired() && b.level() == KILO_PACK_LEVEL_TIRED && b.now().rested_mv == marks.tired_mv - 1);
-  b.recorded();
+  recorded();
   // the hysteresis, then clear
   feed((uint16_t)(marks.clear_mv - 1), 100);
   CHECK(b.tired());
-  b.recorded();
+  recorded();
   CHECK(feed(marks.clear_mv, 100) && !b.tired() && b.level() == KILO_PACK_LEVEL_OK);
   // at or under empty: EMPTY
   feed(marks.empty_mv, 21000);
@@ -748,18 +757,17 @@ void test_battery_now() {
   tel.mode = KILO_MODE_LOW_BATT;
   feed(8000, 100);
   CHECK(b.tired() && b.level() == KILO_PACK_LEVEL_TIRED && b.now().board_low == 1);
-  CHECK(b.on_reboot(t) && !b.tired() && b.now().board_low == 0 && b.reading_mv() == 8000);  // the reading kept
+  said.started_at = reading.count;
+  CHECK(judge() && !b.tired() && b.now().board_low == 0 && b.reading_mv() == 8000);  // the reading kept
   tel.mode = KILO_MODE_IDLE;
-  // the board's CRITICAL trip: EMPTY until it starts again; WARN and LOW are the board's own
-  kilo_event_t e = {};
-  e.code = KILO_EVENT_LOW_BATTERY;
-  e.arg = KILO_BATTERY_LEVEL_LOW;
-  b.recorded();
-  CHECK(!b.on_event(t, e) && b.level() == KILO_PACK_LEVEL_OK);
-  e.arg = KILO_BATTERY_LEVEL_CRITICAL;
-  CHECK(b.on_event(t, e) && b.level() == KILO_PACK_LEVEL_EMPTY && b.now().board_critical == 1);
-  b.on_reboot(t);
-  CHECK(b.level() == KILO_PACK_LEVEL_OK && b.now().board_critical == 0);
+  // the board's CRITICAL trip: EMPTY until it starts again
+  feed(8000, 100);
+  recorded();
+  said.critical = true;
+  CHECK(judge() && b.level() == KILO_PACK_LEVEL_EMPTY && b.now().board_critical == 1);
+  recorded();
+  said.critical = false;
+  CHECK(judge() && b.level() == KILO_PACK_LEVEL_OK && b.now().board_critical == 0);
   // USB power: no pack at rest, every rule's reading gone, the last reading kept
   tel.flags = KILO_TELEMETRY_FLAGS_NO_BATTERY;
   feed(0, 100);
@@ -768,8 +776,8 @@ void test_battery_now() {
   feed(7900, 100);
   CHECK(!b.usb() && b.rested_mv(&mv) && mv == 7900);
   // no reading for the window: UNKNOWN, the reading kept for the warnings
-  t += (uint64_t)power::RestedBattery::kWindowS * 1000000u + 1000000u;
-  CHECK(b.tick(t) && b.level() == KILO_PACK_LEVEL_UNKNOWN && !b.rested_mv(&mv) && b.judge_mv(&mv, &at_rest) &&
+  t += (uint64_t)body.numbers.loops.battery.rested_window_s * 1000000u + 1000000u;
+  CHECK(judge() && b.level() == KILO_PACK_LEVEL_UNKNOWN && !b.rested_mv(&mv) && b.judge_mv(&mv, &at_rest) &&
         !at_rest && mv == 7900);
 }
 
@@ -777,6 +785,7 @@ void test_battery_now() {
 // of a move that has not run (or not in its current design) for any other, and the refusal's words. The
 // Mind judges by the table its MindConfig gives; on Kilo that is the spec's (KILO_BATTERY_MOVES_INIT).
 void test_move_battery() {
+  const uint16_t kEmpty = (uint16_t)ModelNumbers().battery.curve_mv[0];
   // the compiled-in table is the spec's, and a Mind made as the kernel makes it judges by it
   power::MoveTable spec = power::spec_moves();
   CHECK(spec.n == KILO_BATTERY_MOVE_COUNT && (spec.n == 0) == (spec.moves == nullptr));
@@ -794,11 +803,11 @@ void test_move_battery() {
       uint16_t plays = 0;
       uint16_t need = r.mind.requests().move_min_mv(m.name, &plays);
       if (m.design == tricks::move_design(m.name))
-        CHECKF(need == (m.limit_mv > KILO_BATTERY_EMPTY_MV ? m.limit_mv : KILO_BATTERY_EMPTY_MV) &&
+        CHECKF(need == (m.limit_mv > kEmpty ? m.limit_mv : kEmpty) &&
                    plays == m.plays && m.plays > 0,
                "%s", m.name);
       else  // an entry of an older design: the move is unrun
-        CHECKF(need == KILO_BATTERY_EMPTY_MV && plays == 0, "%s", m.name);
+        CHECKF(need == kEmpty && plays == 0, "%s", m.name);
     }
   }
 #endif
@@ -806,33 +815,33 @@ void test_move_battery() {
   static const power::MoveLimit kTable[] = {{"hi", 6650, 2, 1}, {"rear_up", 6900, 1, 1}};
   const power::MoveTable table = {kTable, 2};
   uint16_t plays = 0;
-  CHECK(power::move_min_mv(table, "hi", 1, &plays) == 6650 && plays == 2);
-  CHECK(power::move_min_mv(table, "rear_up", 1, &plays) == 6900 && plays == 1);
+  CHECK(power::move_min_mv(table, kEmpty, "hi", 1, &plays) == 6650 && plays == 2);
+  CHECK(power::move_min_mv(table, kEmpty, "rear_up", 1, &plays) == 6900 && plays == 1);
   // a limit learned below empty: empty (the cells must not sit discharged)
   static const power::MoveLimit kLow[] = {{"pop", 5400, 6, 1}};
-  CHECK(power::move_min_mv(power::MoveTable{kLow, 1}, "pop", 1, &plays) == KILO_BATTERY_EMPTY_MV && plays == 6);
+  CHECK(power::move_min_mv(power::MoveTable{kLow, 1}, kEmpty, "pop", 1, &plays) == kEmpty && plays == 6);
   plays = 9;
-  CHECK(power::move_min_mv(table, "kick", 1, &plays) == KILO_BATTERY_EMPTY_MV && plays == 0);
-  CHECK(power::move_min_mv(table, "rear_u", 1) == KILO_BATTERY_EMPTY_MV);  // the whole name, not a prefix
-  CHECK(power::move_min_mv(power::MoveTable{kTable, 1}, "rear_up", 1) == KILO_BATTERY_EMPTY_MV);  // only the first n
-  CHECK(power::move_min_mv(MindRig::kFreshPack, "hi", 1) == 7400);  // the table's own untried limit
-  CHECK(power::move_min_mv(power::MoveTable{nullptr, 0, 5000}, "hi", 1) == KILO_BATTERY_EMPTY_MV);  // never under empty
+  CHECK(power::move_min_mv(table, kEmpty, "kick", 1, &plays) == kEmpty && plays == 0);
+  CHECK(power::move_min_mv(table, kEmpty, "rear_u", 1) == kEmpty);  // the whole name, not a prefix
+  CHECK(power::move_min_mv(power::MoveTable{kTable, 1}, kEmpty, "rear_up", 1) == kEmpty);  // only the first n
+  CHECK(power::move_min_mv(MindRig::kFreshPack, kEmpty, "hi", 1) == 7400);  // the table's own untried limit
+  CHECK(power::move_min_mv(power::MoveTable{nullptr, 0, 5000}, kEmpty, "hi", 1) == kEmpty);  // never under empty
   plays = 9;
-  CHECK(power::move_min_mv(table, nullptr, 1, &plays) == KILO_BATTERY_EMPTY_MV && plays == 0);
+  CHECK(power::move_min_mv(table, kEmpty, nullptr, 1, &plays) == kEmpty && plays == 0);
   // the rear-up redesigned (design 2): its entry of design 1 is not its battery, it is unrun again
   plays = 9;
-  CHECK(power::move_min_mv(table, "rear_up", 2, &plays) == KILO_BATTERY_EMPTY_MV && plays == 0);
-  CHECK(power::move_min_mv(table, "hi", 2) == KILO_BATTERY_EMPTY_MV);
+  CHECK(power::move_min_mv(table, kEmpty, "rear_up", 2, &plays) == kEmpty && plays == 0);
+  CHECK(power::move_min_mv(table, kEmpty, "hi", 2) == kEmpty);
   {  // a Mind given that table judges by it, each move at its current design
     MindConfig c;
     c.battery_moves = table;
     MindRig r(c);
     bool hi_current = tricks::move_design("hi") == 1, rear_current = tricks::move_design("rear_up") == 1;
-    CHECK(r.mind.requests().move_min_mv("hi", &plays) == (hi_current ? 6650 : KILO_BATTERY_EMPTY_MV) &&
+    CHECK(r.mind.requests().move_min_mv("hi", &plays) == (hi_current ? 6650 : kEmpty) &&
           plays == (hi_current ? 2 : 0));
-    CHECK(r.mind.requests().move_min_mv("rear_up") == (rear_current ? 6900 : KILO_BATTERY_EMPTY_MV));
+    CHECK(r.mind.requests().move_min_mv("rear_up") == (rear_current ? 6900 : kEmpty));
     plays = 9;
-    CHECK(r.mind.requests().move_min_mv("no_such_move", &plays) == KILO_BATTERY_EMPTY_MV && plays == 0);
+    CHECK(r.mind.requests().move_min_mv("no_such_move", &plays) == kEmpty && plays == 0);
   }
   char why[96];
   power::battery_refusal(why, sizeof why, 7000, true, 7400, 0);
@@ -853,7 +862,7 @@ void test_metric_lines() {
   r.run_ms(120000);
   r.key(kB6);
   uint32_t n = r.mind.metric_lines();
-  CHECK(n == 11 + power::Sleep::kMetricLines + 5);  // then the sound line (test_sound), state and intents (test_intent), the card calls (test_record), the stages (test_vision)
+  CHECK(n == 11 + power::Sleep::kMetricLines + 6);  // then the sound line (test_sound), state and intents (test_intent), the card calls (test_record), the stages (test_vision)
   std::vector<std::string> got;
   for (uint32_t i = 0; i < n; i++) {
     char line[256];

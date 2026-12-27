@@ -43,10 +43,8 @@ bool are(const Events& ev, std::vector<Percept> want) {
 
 void take(Events& out, const PerceptEvents& e) { out.insert(out.end(), e.e, e.e + e.n); }
 
-const planner::BodyModel& model() {
-  static const planner::BodyModel m;
-  return m;
-}
+const ModelNumbers kNumbers;
+const double kAhead = kNumbers.loops.range.ahead_min_mm;  // the room of a slow walk
 
 // The stillness fed an attitude sample, as its TELEMETRY.
 void feed_still(Stillness& still, const ImuSample& s) {
@@ -79,7 +77,7 @@ struct Ranges {
 
 // The detector on the one range.
 struct Us : UltrasonicDetector {
-  Range range;
+  Range range{kNumbers};
 };
 
 Events feed(Us& det, const std::vector<double>& d) {
@@ -87,7 +85,7 @@ Events feed(Us& det, const std::vector<double>& d) {
   for (size_t i = 0; i < d.size(); i++) {
     PerceptEvents e;
     const double t = (double)i * kUsDt;
-    det.range.feed(t, d[i] != kNoEcho ? (uint16_t)std::lround(d[i]) : 0, true, 0);
+    det.range.feed(t, d[i] != kNoEcho ? (uint16_t)std::lround(d[i]) : 0, true, 0, kAhead);
     static_cast<UltrasonicDetector&>(det).feed(t, det.range, e);
     take(out, e);
   }
@@ -185,7 +183,7 @@ struct Trace {
   }
   Events run(ImuDetector& det) const {
     Events out;
-    Stillness still(model());
+    Stillness still(kNumbers);
     for (const ImuSample& s : rows) {
       PerceptEvents e;
       feed_still(still, s);
@@ -247,7 +245,7 @@ void test_quiet_and_tilts() {
   }
   {  // one sample a second, no rates, flags or mode: tilts alone
     ImuDetector det;
-    Stillness still(model());
+    Stillness still(kNumbers);
     Events ev;
     for (int i = 0; i < 40; i++) {
       ImuSample s = {};
@@ -334,10 +332,10 @@ void test_percepts() {
     CHECK(s.t == 1 && s.pitch == 3 && s.roll == -2 && s.has_rates && s.rates[0] == 2);
   }
   struct Fed : Percepts {
-    Range range;
-    Stillness still{model()};
+    Range range{kNumbers};
+    Stillness still{kNumbers};
     const PerceptEvents& tell(const kilo_telemetry_t& m, double t) {
-      range.feed(t, m.dist_mm, (m.flags & KILO_TELEMETRY_FLAGS_DIST_FRESH) != 0, 0);
+      range.feed(t, m.dist_mm, (m.flags & KILO_TELEMETRY_FLAGS_DIST_FRESH) != 0, 0, kAhead);
       still.on_telemetry((uint64_t)std::llround(t * 1e6), m);
       return update(m, t, range, still);
     }
@@ -381,9 +379,12 @@ void test_percepts() {
 // The one stillness: each bound on its own rates, runs that break and begin again, the floor's drift, and the
 // attitude's movement over the window.
 void test_stillness() {
-  const planner::BodyModel m;
-  const int16_t rest = (int16_t)(m.fall.still_dps * 16), floor = (int16_t)kFloorStillA16, level = (int16_t)kLevelStillA16;
-  Stillness s(m);
+  const auto& n = kNumbers.loops.still;
+  const int16_t rest = (int16_t)(kNumbers.fall.still_dps * 16), floor = (int16_t)(n.floor_dps * 16),
+                level = (int16_t)(n.level_dps * 16), calm = (int16_t)(n.calm_deg * 16);
+  const uint64_t window = (uint64_t)n.window_ms * 1000u;
+  const uint32_t enough = (uint32_t)n.window_min_readings;
+  Stillness s(kNumbers);
   CHECK(!s.still(Still::Rest) && s.for_us(Still::Rest, 1000000) == 0);
   uint64_t t = 1000000;
   auto feed = [&](int16_t rp, int16_t rr, int16_t ry, int16_t pitch = 0, int16_t roll = 0) {
@@ -407,9 +408,9 @@ void test_stillness() {
   feed((int16_t)(floor - 1), 0, 0);
   CHECK(s.still(Still::Floor) && (floor <= level || !s.still(Still::Level)));
   // a slow lean, every rate small: at rest all along, and no floor's stillness once it is past the drift
-  Stillness fresh(m);
+  Stillness fresh(kNumbers);
   s = fresh;
-  int16_t step = (int16_t)(kFloorDriftA16 / 4);
+  int16_t step = (int16_t)(n.floor_drift_deg * 16 / 4);
   for (int i = 0; i < 4; i++) feed(0, 0, 0, (int16_t)(i * step));
   CHECK(s.readings(Still::Floor) == 4);
   feed(0, 0, 0, (int16_t)(4 * step));
@@ -419,33 +420,33 @@ void test_stillness() {
   // how far the attitude moved, over the window only
   s = fresh;
   feed(0, 0, 0, 500, 0);
-  CHECK(s.moved(t, kMovedWindowUs).readings == 1 && !s.calm(t, kMovedWindowUs));  // too few to say
-  t += kMovedWindowUs;
-  for (uint32_t i = 0; i < kMovedMinReadings; i++) feed(0, 0, 0, (int16_t)(i % 2 ? 10 : -10), (int16_t)(i == 1 ? 35 : 0));
-  const Moved m1 = s.moved(t, kMovedWindowUs);
-  CHECKF(m1.readings == kMovedMinReadings && m1.a16 == 35 && m1.span_us == (kMovedMinReadings - 1) * 40000u, "moved %d",
+  CHECK(s.moved(t, window).readings == 1 && !s.calm(t, window));  // too few to say
+  t += window;
+  for (uint32_t i = 0; i < enough; i++) feed(0, 0, 0, (int16_t)(i % 2 ? 10 : -10), (int16_t)(i == 1 ? 35 : 0));
+  const Moved m1 = s.moved(t, window);
+  CHECKF(m1.readings == enough && m1.a16 == 35 && m1.span_us == (enough - 1) * 40000u, "moved %d",
          (int)m1.a16);
-  CHECK(s.moved(t + 2 * kMovedWindowUs, kMovedWindowUs).readings == 0);
+  CHECK(s.moved(t + 2 * window, window).readings == 0);
   // calm: under the bound over nearly the whole of the time asked, not over a part of it nor at the bound
   s = fresh;
-  for (int i = 0; i <= 25; i++) feed(0, 0, 0, (int16_t)(i % 2 ? kCalmA16 - 1 : 0));
+  for (int i = 0; i <= 25; i++) feed(0, 0, 0, (int16_t)(i % 2 ? calm - 1 : 0));
   CHECK(s.calm(t, 1000000) && !s.calm(t, 1500000));
-  feed(0, 0, 0, (int16_t)kCalmA16);
+  feed(0, 0, 0, (int16_t)calm);
   CHECK(!s.calm(t, 1000000));
 }
 
 // Every echo's median beside the range: lying, the floor is no range and is read here; a lone echo is not
 // enough, a missed one does not take it away, and it ages.
 void test_the_floor_under_his_nose() {
-  Range r;
+  Range r(kNumbers);
   double mm = 0;
-  r.feed(0, 57, true, -1);
+  r.feed(0, 57, true, -1, kAhead);
   CHECK(!r.echo(0, 2, &mm));
-  r.feed(0.08, 59, true, -1);
+  r.feed(0.08, 59, true, -1, kAhead);
   CHECK(r.echo(0.08, 2, &mm) && mm == 59 && !r.has() && r.last() == Seen::Floor);
-  r.feed(0.16, 300, true, -1);  // one stray echo
+  r.feed(0.16, 300, true, -1, kAhead);  // one stray echo
   CHECK(r.echo(0.16, 2, &mm) && mm == 59);
-  for (int i = 3; i < 13; i++) r.feed(i * 0.08, 0, true, -1);
+  for (int i = 3; i < 13; i++) r.feed(i * 0.08, 0, true, -1, kAhead);
   CHECK(r.echo(0.96, 2, &mm) && mm > 0 && !r.echo(3.0, 2, &mm));
 }
 

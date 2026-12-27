@@ -82,7 +82,7 @@ TESTS += test_sound
 TESTS += test_signal
 # The camera (camera/): which buffer does what, the packing, its state, and a frame over the host channel.
 TESTS += test_camera
-# The stages and the worker that runs them (stream/, camera/stages.h, camera/vision.h), their records and what
+# The stages and the worker that runs them (stream/, vision/stages.h, vision/worker.h), their records and what
 # is dropped when there is no room.
 TESTS += test_vision
 # The picture's own motion (vision/self_motion): made pictures moved by known amounts, at both sizes.
@@ -104,6 +104,7 @@ all: $(B)/kilo-mind-host $(B)/walk-demo
 # Kilo learns his own; tests/test_requirements.cpp tests what Kilo needs of the live model.
 FROZEN_H := $(B)/frozen/kilo_protocol.h
 FROZEN := -include $(FROZEN_H) -DKILO_MODEL_FROZEN
+FROZEN_CXX := $(FROZEN) -include $(B)/frozen/kilo_model.h
 # (gen.py leaves an unchanged header alone, so what includes it is rebuilt only when it changed.)
 $(FROZEN_H): $(B)/frozen/made
 	@:
@@ -185,10 +186,10 @@ $(B)/pic/dbl/%.o: $(KERNEL)/%.cpp
 	$(CXX) $(CXXFLAGS) $(PIC) -MMD -MP -c $< -o $@
 $(B)/frz/dbl/host/%.o: %.cpp $(FROZEN_H)
 	@mkdir -p $(dir $@)
-	$(CXX) $(CXXFLAGS) $(FROZEN) $(PIC) -MMD -MP -c $< -o $@
+	$(CXX) $(CXXFLAGS) $(FROZEN_CXX) $(PIC) -MMD -MP -c $< -o $@
 $(B)/frz/dbl/%.o: $(KERNEL)/%.cpp $(FROZEN_H)
 	@mkdir -p $(dir $@)
-	$(CXX) $(CXXFLAGS) $(FROZEN) $(PIC) -MMD -MP -c $< -o $@
+	$(CXX) $(CXXFLAGS) $(FROZEN_CXX) $(PIC) -MMD -MP -c $< -o $@
 $(B)/pic/host/%.o: %.cpp
 	@mkdir -p $(dir $@)
 	$(CXX) $(CXXFLAGS) $(PIC) -MMD -MP -c $< -o $@
@@ -200,10 +201,10 @@ $(B)/pic/%.o: $(KERNEL)/%.c
 	$(CC) $(CFLAGS) $(PIC) -MMD -MP -c $< -o $@
 $(B)/frz/host/%.o: %.cpp $(FROZEN_H)
 	@mkdir -p $(dir $@)
-	$(CXX) $(CXXFLAGS) $(FROZEN) $(PIC) -MMD -MP -c $< -o $@
+	$(CXX) $(CXXFLAGS) $(FROZEN_CXX) $(PIC) -MMD -MP -c $< -o $@
 $(B)/frz/%.o: $(KERNEL)/%.cpp $(FROZEN_H)
 	@mkdir -p $(dir $@)
-	$(CXX) $(CXXFLAGS) $(FROZEN) $(PIC) -MMD -MP -c $< -o $@
+	$(CXX) $(CXXFLAGS) $(FROZEN_CXX) $(PIC) -MMD -MP -c $< -o $@
 $(B)/frz/%.o: $(KERNEL)/%.c $(FROZEN_H)
 	@mkdir -p $(dir $@)
 	$(CC) $(CFLAGS) $(FROZEN) $(PIC) -MMD -MP -c $< -o $@
@@ -238,14 +239,14 @@ SAN_OBJS := $(CORE_CXX:%.cpp=$(B)/san/%.o) $(CORE_C:%.c=$(B)/san/%.o) $(READER_S
 
 $(B)/san/%.o: $(KERNEL)/%.cpp $(FROZEN_H)
 	@mkdir -p $(dir $@)
-	$(CXX) $(CXXFLAGS) $(FROZEN) $(SAN) -O1 -MMD -MP -c $< -o $@
+	$(CXX) $(CXXFLAGS) $(FROZEN_CXX) $(SAN) -O1 -MMD -MP -c $< -o $@
 $(B)/san/%.o: $(KERNEL)/%.c
 	@mkdir -p $(dir $@)
 	$(CC) $(CFLAGS) $(SAN) -O1 -MMD -MP -c $< -o $@
 $(B)/test_card_hand: tests/test_card_hand.cpp $(KERNEL)/mind/record/card_hand.cpp
 	$(CXX) $(CXXFLAGS) -fsanitize=thread -g -O1 -MMD -MP $^ -o $@ -pthread
 $(B)/%: tests/%.cpp $(SAN_OBJS) $(FROZEN_H)
-	$(CXX) $(CXXFLAGS) $(FROZEN) $(SAN) -O1 -MMD -MP $< $(SAN_OBJS) -o $@
+	$(CXX) $(CXXFLAGS) $(FROZEN_CXX) $(SAN) -O1 -MMD -MP $< $(SAN_OBJS) -o $@
 # What Kilo needs of the live model: the one unit test on it (the program's objects).
 $(B)/test_requirements: tests/test_requirements.cpp $(CORE_OBJS)
 	$(CXX) $(CXXFLAGS) -MMD -MP $< $(CORE_OBJS) -o $@

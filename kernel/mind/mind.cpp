@@ -4,6 +4,7 @@
 #include "link/names.h"
 #include "remote/client.h"
 #include "remote/keys.h"
+#include "util/dmath.h"
 #include "util/fmt.h"
 #include "util/log.h"
 #include "util/mem.h"
@@ -35,21 +36,21 @@ Mind::Mind(Serial& serial, Clock& clock, Log& platform_log, Listener* listener, 
       host_(listener != nullptr ? *listener : no_listener_, link_, clock, log_, log_, cfg.mind_build),
       loop_(clock, kilo_.body, loop_notes_),
       move_watch_(clock, loop_),
-      walker_(link_, clock, log_, kilo_.body, kilo_.now.still, move_watch_),
-      player_(link_, clock, log_, kilo_.body, kilo_.now.still, move_watch_),
+      walker_(link_, clock, log_, kilo_.body, kilo_.now.sensed.still, move_watch_),
+      player_(link_, clock, log_, kilo_.body, kilo_.now.sensed.still, move_watch_),
       req_(link_, walker_, player_, log_),
       body_(*this),
       runner_(body_, personality(cfg), log_, cfg.seed),
       runner_hook_(*this),
       remote_(link_, req_, clock, log_),
-      measure_(link_, req_, clock, log_, kilo_.body, kilo_.now.still),
+      measure_(link_, req_, clock, log_, kilo_.body, kilo_.now.sensed.still),
       measure_hook_(*this),
-      intent_(link_, clock, log_, req_, kilo_.now.posture.estimator()),
+      intent_(link_, clock, log_, req_, kilo_.now.sensed.estimator),
       posture_hook_(*this),
       host_posture_hook_(*this),
       righting_hook_(*this),
       sleep_(link_, req_, clock, log_, kilo_.now.battery),
-      guard_(link_, req_, clock, log_, kilo_.now.range),
+      guard_(link_, req_, clock, log_, kilo_.now.sensed),
       alive_(link_, req_, log_, cfg.seed, personality(cfg)),
       sound_(clock, log_, cfg.seed),
       chatter_(cfg.seed),
@@ -65,7 +66,7 @@ Mind::Mind(Serial& serial, Clock& clock, Log& platform_log, Listener* listener, 
   req_.set_events(&recorder_);
   req_.set_intent(&intent_);
   req_.set_alive(&alive_);
-  req_.set_posture(&kilo_.now.posture);
+  req_.set_posture(&kilo_.now.sensed, &kilo_.now.asked);
   remote_.set_behaviour(&runner_hook_);
   remote_.set_events(&recorder_);
   runner_.set_events(&recorder_);
@@ -168,7 +169,7 @@ void Mind::activity_step() {
   a.recorded();
 }
 
-void Mind::attach_vision(camera::Vision& v, bool own_core) {
+void Mind::attach_vision(vision::Worker& v, bool own_core) {
   vision_ = &v;
   vision_own_core_ = own_core;
 }
@@ -218,8 +219,9 @@ void Mind::start() {
        (unsigned)(kAutoRightStillUs / 1000000u), intent::Intent::kMaxRightings);
   logf(log_, LogLevel::Info,
        "distance guard %s (walking forward BLUE from %d mm, RED below %d mm; otherwise BLUE below %d, RED below %d)",
-       guard_.enabled() ? "on" : "off", (int)perception::kAheadMinMm, (int)perception::kNearMm, (int)perception::kStandBlueMm,
-       (int)perception::kStandRedMm);
+       guard_.enabled() ? "on" : "off", (int)kilo_.body.numbers.loops.range.ahead_min_mm,
+       (int)kilo_.body.numbers.loops.range.near_mm, (int)kilo_.body.numbers.loops.range.stand_blue_mm,
+       (int)kilo_.body.numbers.loops.range.stand_red_mm);
   {
     uint32_t ms = sound_.total_ms();
     if (sound_.count() == 0)
@@ -245,6 +247,15 @@ bool Mind::liveness(uint64_t now) {
   return ok;
 }
 
+// What the camera's worker made since the last pass goes into the recorder.
+void Mind::sight_step() {
+  if (vision_ == nullptr) return;
+  if (!vision_own_core_) vision_->step();
+  vision_->record(recorder_, clock_.now_us(), saver_ != nullptr ? saver_->saved_seq() : 0,
+                  saver_ != nullptr ? saver_->unfetched_pct() : 0);
+  lap("the pictures into the recorder");
+}
+
 void Mind::poll() {
   uint64_t now = clock_.now_us();
   engine::begin_pass();  // the planners' slice of this pass (engine/work.h)
@@ -255,6 +266,8 @@ void Mind::poll() {
   lap("the laptop's channel");
   recorder_.poll(player_);  // runs end their post-rolls, also while the link is paused
   lap("the flight recorder");
+  loop_ledger_.record(loop_notes_, recorder_, now);
+  sight_step();  // the camera's worker does not stop for a flash either: what it notes is taken in every pass
   if (host_.link_paused()) {  // the flasher or an update has the UART: the link and everything on it pause
     paused_ = true;
     return;
@@ -290,7 +303,7 @@ void Mind::poll() {
   lap("the maker (a trick made)");
   remote_.poll();  // (the keys only with cfg_.remote; the laptop's tricks and postures always)
   lap("the remote");
-  battery_step();  // before the runner: its snapshot's tired is this pass's
+  if (clock_.now_us() - battery_at_us_ >= kBatteryEveryUs) judge_battery(kilo_.now.reading.count);
   activity_step();  // ... and who has the body
   if (intent_.righting() && !righting_on_) righting_began();
   body_.poll();  // a trick the tree asked for, made by the maker
@@ -301,25 +314,19 @@ void Mind::poll() {
     bool calm = c != nullptr && (c->chosen == behaviour::kIdle || c->chosen == behaviour::kExplore);
     calm = alive_wake(calm);
     activity_step();  // what the runner started this pass
-    posture_asked();  // ... and what was asked
+    ask_posture();  // ... and what was asked
+    record_posture();
     behaviour::Alive::Mode mode = behaviour_active() && !host_controls() ? behaviour::Alive::Mode::Random
                                   : idle_standing()                     ? behaviour::Alive::Mode::Standing
                                                                         : behaviour::Alive::Mode::Off;
     // what was asked and where the estimate has him; a posture move, the get-up, a walk or a key's action
     // (a trick being made, a walk being stopped ...) has the body: the layer waits
-    const state::Posture& pos = kilo_.now.posture;
     alive_.poll((double)clock_.now_us() / 1e6, mode, kilo_.now.activity.alive_waits(), calm, head_held(2),
-                head_held(4), pos.asked().posture, pos.where());
+                head_held(4), kilo_.now.asked.now().posture, kilo_.now.sensed.where());
   }
   lap("the alive layer (a trick made)");
   supply_step(clock_.now_us());
   camera_step(clock_.now_us());
-  if (vision_ != nullptr) {
-    if (!vision_own_core_) vision_->step();
-    vision_->record(recorder_, clock_.now_us(), saver_ != nullptr ? saver_->saved_seq() : 0,
-                    saver_ != nullptr ? saver_->unfetched_pct() : 0);
-    lap("the pictures into the recorder");
-  }
   head_for_walk();
   posture_moves();
   righting_step();
@@ -331,7 +338,6 @@ void Mind::poll() {
   guard_.poll();
   lap("the guard");
   move_watch_.record(recorder_);
-  loop_ledger_.record(loop_notes_, recorder_, clock_.now_us());
   recorder_.poll(player_);
   activity_step();  // what this pass started, for the card saver and light sleep
   {
@@ -346,11 +352,11 @@ void Mind::poll() {
   act.host_events = host_.stats().accepted + host_.stats().requests;
   act.host_clients = listener_ != nullptr ? host_.clients() : 0;
   act.host_holds = host_controls();
-  {  // lying in REST, powered (Kilo::now.posture), and no walk or trick (Kilo::now.activity)
+  {  // lying in REST, powered, and no walk or trick (Kilo::now.activity)
     const state::Activity& a = kilo_.now.activity;
     act.lying_rest = link_.state().has_telemetry && link_.connected() && !a.walking() &&
                      !a.has(KILO_ACTIVITY_FLAGS_TRICK | KILO_ACTIVITY_FLAGS_IDLE_MOVE) &&
-                     kilo_.now.posture.rest_held(clock_.now_us(), kilo_.now.range);
+                     kilo_.rest_held(clock_.now_us());
   }
   sleep_.poll(act);
   sound_events();
@@ -394,7 +400,8 @@ void Mind::camera_step(uint64_t now) {
   camera_->counters(&c);
   camera::State& cam = kilo_.now.camera;
   bool was_failed = cam.now().state == KILO_CAMERA_STATE_FAILED;
-  if (cam.step(camera_->found(), c, now)) {
+  const uint32_t quiet_ms = (uint32_t)kilo_.body.numbers.loops.sight.quiet_ms;
+  if (cam.step(camera_->found(), c, now, quiet_ms)) {
     const kilo_now_camera_t& n = cam.now();
     if (n.state == KILO_CAMERA_STATE_CAPTURING && !was_failed)
       logf(log_, LogLevel::Info, "camera: the first frame at %u.%03u s, %u ms after its start: %ux%u, seq %u",
@@ -406,7 +413,7 @@ void Mind::camera_step(uint64_t now) {
       logf(log_, LogLevel::Warn,
            "camera: no whole frame for %u ms: %u whole, %u short (last %u B), %u dropped, %u interrupts, %u with "
            "errors, status 0x%x",
-           (unsigned)KILO_HOST_CAMERA_QUIET_MS, (unsigned)c.frames, (unsigned)c.short_frames, (unsigned)c.short_at,
+           (unsigned)quiet_ms, (unsigned)c.frames, (unsigned)c.short_frames, (unsigned)c.short_at,
            (unsigned)c.dropped, (unsigned)c.interrupts, (unsigned)c.rx_errors, (unsigned)c.rx_status);
     recorder_.camera(n);  // (absent, or not started: the platform's start said why in the log)
   }
@@ -427,18 +434,14 @@ void Mind::camera_step(uint64_t now) {
 
 // ---- low battery ----------------------------------------------------------------------------
 
-// The battery once a pass (Kilo::now.battery): before the behaviour runner, so its snapshot's level and
-// the eyes' orange (the guard reads tired) change in the same pass.
-void Mind::battery_step() {
-  if (kilo_.now.battery.tick(clock_.now_us())) battery_changed();
-}
-
-// The battery changed (any of its entry points said so): the log's line when tired comes or goes, and the
-// BATTERY record (now_battery) of what it is now.
-void Mind::battery_changed() {
-  power::Battery& bat = kilo_.now.battery;
-  const kilo_now_battery_t& b = bat.now();
-  bool was = bat.last_recorded().tired != 0;
+// The battery judged (the stage battery_now) and, when it changed, the log's line when tired comes or goes and
+// the BATTERY record (now_battery) of what it is now. seq: the reading it is of.
+void Mind::judge_battery(uint32_t seq) {
+  battery_at_us_ = board_said_.at_us = clock_.now_us();
+  loop_.run<streams::BatteryNow>(seq, 0, &kilo_.now.battery, kilo_.now.reading, board_said_);
+  const kilo_now_battery_t& b = kilo_.now.battery.now();
+  if (!power::differs(b, battery_said_)) return;
+  const bool was = battery_said_.tired != 0;
   if (b.tired && !was) {
     if (b.rested_mv == 0 || b.rested_mv >= b.tired_mv)
       logf(log_, LogLevel::Info, "battery: tired (the body's LOW_BATT mode): the eyes orange while the way is clear");
@@ -455,7 +458,7 @@ void Mind::battery_changed() {
       logf(log_, LogLevel::Info, "battery: no longer tired (no battery reading: USB power?)");
   }
   recorder_.battery(b);
-  bat.recorded();
+  battery_said_ = b;
 }
 
 // The pack for a warning: "pack 6123 mV (filtered), 7012 mV at rest".
@@ -658,37 +661,54 @@ void Mind::on_hello(const kilo_hello_t& hello, bool solicited) {
   if (tap_ != nullptr) tap_->on_hello(hello, solicited);
 }
 
-// Kilo's posture, every TELEMETRY (state/posture.h): what was asked (the goal latched; a walk, a trick or
-// the self-measurement moving him), then the state estimate with it as its prior; it only reads. A change of
-// the estimate is a log line and a counter; any change a POSTURE record.
-void Mind::posture_asked() {
+// What was asked of his body (state/asked.h): the goal latched; a walk, a trick or the self-measurement moving
+// him; else what he was left in.
+void Mind::ask_posture() {
   const Goal* g = link_.goal(KILO_MSG_SET_POSTURE);
   const bool held = g != nullptr && g->len >= 4;
   const uint8_t goal[2] = {held ? g->payload[1] : (uint8_t)0, held ? g->payload[3] : (uint8_t)0};
-  if (kilo_.now.posture.ask(held ? goal : nullptr, walker_.active() || measure_.active() || player_.busy()))
-    posture_record();
+  kilo_.now.asked.ask(held ? goal : nullptr, walker_.active() || measure_.active() || player_.busy());
 }
 
-void Mind::posture_record() {
-  recorder_.posture(kilo_.now.posture.now());
-  kilo_.now.posture.recorded();
+// His posture (what he is and what was asked) as a POSTURE record, whenever it changed.
+void Mind::record_posture() {
+  const kilo_now_posture_t p = state::posture_now(kilo_.now);
+  if (posture_said_once_ && !state::differs(p, posture_said_)) return;
+  recorder_.posture(p);
+  posture_said_ = p;
+  posture_said_once_ = true;
 }
 
-void Mind::posture_step(const kilo_telemetry_t& t) {
-  state::Posture& pos = kilo_.now.posture;
-  posture_asked();
-  intent::State before = pos.is();
-  bool changed = pos.on_telemetry(link_.state().telemetry_at_us, t, kilo_.now.still);
-  if (pos.is() != before) {
-    const intent::Estimate& e = pos.estimate();
-    if ((int)e.state < intent::kStates) state_entered_[(int)e.state]++;
-    char p[12], r[12];
-    format_fixed(p, sizeof p, (int32_t)t.pitch * 10 / 16, 1, true);
-    format_fixed(r, sizeof r, (int32_t)t.roll * 10 / 16, 1, true);
-    logf(log_, LogLevel::Info, "state: %s -> %s (pitch %s roll %s, asked %s, confidence %u)", intent::state_name(before),
-         intent::state_name(e.state), p, r, intent::cmd_name(pos.asked().cmd()), (unsigned)e.confidence);
+// Every TELEMETRY: the reading, what the estimate is told besides it (a PRIOR record when that changed, after
+// the reading's own), and the stage state_estimate of them. A change of the estimate is a log line and a counter.
+void Mind::sense(const kilo_telemetry_t& t) {
+  state::Reading& r = kilo_.now.reading;
+  r.at_us = link_.state().telemetry_at_us;
+  r.count++;
+  r.t = t;
+  ask_posture();
+  state::Prior p;
+  p.asked = (uint8_t)kilo_.now.asked.now().cmd();
+  p.lying = floor_lying() ? 1 : 0;
+  p.head_tilt = (int16_t)d_iround(head_tilt_now() * 16);
+  p.ahead_mm = (uint16_t)d_iround(guard_.ahead_mm() * 16);
+  if (r.count == 1 || p.asked != prior_.asked || p.lying != prior_.lying || p.head_tilt != prior_.head_tilt ||
+      p.ahead_mm != prior_.ahead_mm)
+    recorder_.typed(KILO_WALK_RECORD_PRIOR, &p, sizeof p);
+  prior_ = p;
+  const intent::State before = kilo_.now.sensed.is();
+  loop_.run<streams::StateEstimate>(r.count, 0, &kilo_.now.sensed, r, p);
+  const state::Sensed& s = kilo_.now.sensed;
+  if (s.is() != before) {
+    if ((int)s.is() < intent::kStates) state_entered_[(int)s.is()]++;
+    char pitch[12], roll[12];
+    format_fixed(pitch, sizeof pitch, (int32_t)t.pitch * 10 / 16, 1, true);
+    format_fixed(roll, sizeof roll, (int32_t)t.roll * 10 / 16, 1, true);
+    logf(log_, LogLevel::Info, "state: %s -> %s (pitch %s roll %s, asked %s, confidence %u)",
+         intent::state_name(before), intent::state_name(s.is()), pitch, roll,
+         intent::cmd_name(kilo_.now.asked.now().cmd()), (unsigned)s.estimator.estimate().confidence);
   }
-  if (changed) posture_record();
+  record_posture();
 }
 
 void Mind::intent_moves() { percepts_.notify_self_motion(seconds(this), kPostureMoveS); }
@@ -734,8 +754,8 @@ bool Mind::RightingHookImpl::running() { return m_.intent_.righting(); }
 
 const char* Mind::RightingHookImpl::failed(bool* battery) {
   *battery = m_.righting_battery_;
-  if (m_.intent_.reached() && !m_.kilo_.now.posture.down()) return nullptr;
-  const char* down = m_.kilo_.now.posture.down_words();
+  if (m_.intent_.reached() && !m_.kilo_.now.sensed.down()) return nullptr;
+  const char* down = m_.kilo_.now.sensed.down_words();
   format(why_, sizeof why_, "%s", m_.righting_battery_ ? "the battery refused the get-up"
                                   : !m_.intent_.reached() && m_.intent_.ended() != nullptr ? m_.intent_.ended()
                                   : down != nullptr ? down : "he is still down");
@@ -756,14 +776,14 @@ bool Mind::battery_allows(const char* move, char* why, uint32_t n) {
 // takes the joints from it), the state estimate sure of it, and lying still as on a floor for kAutoRightStillUs. Null when they let it; else why, and *wait whether they may yet
 // (not still yet, not sure yet). Not down: null (the request path's get_up() says so).
 const char* Mind::get_up_held(bool* wait) {
-  const state::Posture& pos = kilo_.now.posture;
-  const intent::Estimate& e = pos.estimate();
+  const state::Sensed& is = kilo_.now.sensed;
+  const intent::Estimate& e = is.estimator.estimate();
   *wait = false;
-  if (!pos.down()) return nullptr;
+  if (!is.down()) return nullptr;
   if (e.state == intent::State::OnEnd) return "he is on his end: there is no get-up from there";
   *wait = true;
   if (!intent::get_up_from(e.state) || lie_from_us_ == 0 ||
-      !kilo_.now.still.still(perception::Still::Floor) || !pos.estimator().settled())
+      !is.still.still(perception::Still::Floor) || !is.estimator.settled())
     return "not lying still (carried or held?)";
   if (e.confidence < kAutoRightConfidence) return "the state estimate is not sure";
   if (lying_still_us() < kAutoRightStillUs) return "lying still, not long enough yet";
@@ -775,11 +795,11 @@ const char* Mind::get_up_held(bool* wait) {
 uint64_t Mind::lying_still_us() const {
   if (lie_from_us_ == 0) return 0;
   const uint64_t now = clock_.now_us(), lain = now - lie_from_us_;
-  const uint64_t still = kilo_.now.still.for_us(perception::Still::Floor, now);
+  const uint64_t still = kilo_.now.sensed.still.for_us(perception::Still::Floor, now);
   return still < lain ? still : lain;
 }
 
-// Automatic righting, once a pass: down (Kilo::now.posture down()) on a side or his back, settled, as still
+// Automatic righting, once a pass: down (Kilo::now.sensed down()) on a side or his back, settled, as still
 // as on a floor for kAutoRightStillUs, he gets up by himself with the same move as B1. Not: on his end (the
 // get-up has no way from there), in the first kAutoRightBootUs, with
 // the state estimate unsure, while carried or held (not that still), during the self-measurement, while a
@@ -788,10 +808,10 @@ uint64_t Mind::lying_still_us() const {
 // intent asks battery_allows). Why it waits is logged once a spell and on each change.
 void Mind::righting_step() {
   uint64_t now = clock_.now_us();
-  const state::Posture& pos = kilo_.now.posture;
-  const intent::Estimate& e = pos.estimate();
-  if (!pos.down() || !intent::get_up_from(e.state)) {
-    if (pos.upright()) {
+  const state::Sensed& is = kilo_.now.sensed;
+  const intent::Estimate& e = is.estimator.estimate();
+  if (!is.down() || !intent::get_up_from(e.state)) {
+    if (is.upright()) {
       lie_spent_ = false;  // up again: the next fall's get-up is his own again
       lie_held_ = nullptr;
     }
@@ -828,22 +848,20 @@ void Mind::righting_step() {
 }
 
 void Mind::on_frame(bool tx, uint8_t type, uint8_t seq, const uint8_t* payload, uint8_t len, uint64_t now) {
-  if (tx && type == KILO_MSG_POSE) kilo_.now.pose.on_sent(now, payload, len);
+  if (tx && type == KILO_MSG_POSE) kilo_.now.sent.on_sent(now, payload, len);
   if (recorder_.attached()) recorder_.on_frame(tx, type, seq, payload, len, now);
 }
 
 void Mind::on_telemetry(const kilo_telemetry_t& t) {
-  kilo_.now.pose.on_telemetry(link_.state().telemetry_at_us, t);
-  kilo_.now.still.on_telemetry(link_.state().telemetry_at_us, t);
-  posture_step(t);
+  sense(t);
   player_.on_telemetry(t);
   walker_.on_telemetry(t);
   measure_.on_telemetry(t);
-  if (kilo_.now.battery.on_telemetry(clock_.now_us(), t)) battery_changed();
-  double tilt = head_tilt_now();
-  guard_.on_telemetry(t, tilt, floor_lying());  // feeds Kilo::now.range: the floor is no reading
+  judge_battery(kilo_.now.reading.count);
+  guard_.on_telemetry();
   // every TELEMETRY, at its arrival time
-  const perception::PerceptEvents& ev = percepts_.update(t, (double)link_.state().telemetry_at_us / 1e6, kilo_.now.range, kilo_.now.still);
+  const perception::PerceptEvents& ev = percepts_.update(
+      t, (double)kilo_.now.reading.at_us / 1e6, kilo_.now.sensed.range, kilo_.now.sensed.still);
   for (int i = 0; i < ev.n; i++) {
     const perception::PerceptEvent& e = ev.e[i];
     // Status: a hand near the sensor makes these several times a second (in the ring while a laptop reads it)
@@ -858,7 +876,7 @@ void Mind::on_event(const kilo_event_t& e) {
   measure_.on_event(e);
   host_.on_body_event(e);
   player_.on_event(e);
-  kilo_.now.posture.on_event(e);  // what was asked when no posture goal is latched (state/posture.h)
+  kilo_.now.asked.on_event(e);  // what was asked when no posture goal is latched
   if (n_events_ == behaviour::Snapshot::kEvents) {
     for (int i = 1; i < n_events_; i++) events_[i - 1] = events_[i];
     n_events_--;
@@ -870,7 +888,10 @@ void Mind::on_event(const kilo_event_t& e) {
   if (e.code == KILO_EVENT_LYING) metrics_.lying++;
   if (e.code == KILO_EVENT_WATCHDOG) metrics_.watchdogs++;
   if (e.code == KILO_EVENT_LOW_BATTERY) metrics_.low_battery++;
-  if (kilo_.now.battery.on_event(clock_.now_us(), e)) battery_changed();
+  if (e.code == KILO_EVENT_LOW_BATTERY && e.arg >= KILO_BATTERY_LEVEL_CRITICAL) {
+    board_said_.critical = true;
+    judge_battery(kilo_.now.reading.count);
+  }
   if (e.code == KILO_EVENT_IR_KEY) sleep_.key((uint16_t)e.arg, cfg_.remote && !host_controls());  // wakes first
   if (e.code == KILO_EVENT_IR_KEY) ir_key(e);
   if (tap_ != nullptr) tap_->on_event(e);
@@ -889,7 +910,9 @@ void Mind::on_reboot(const kilo_hello_t* hello, const char* why) {
          reset_cause_name(hello->reset_cause), pack, plays);
   }
   reading_.restart();  // the body started again: its calibration, params and streams read again
-  if (kilo_.now.battery.on_reboot(clock_.now_us())) battery_changed();  // its own LOW_BATT and CRITICAL go
+  board_said_.critical = false;  // its own LOW_BATT and CRITICAL go
+  board_said_.started_at = kilo_.now.reading.count;
+  judge_battery(kilo_.now.reading.count);
   if (tap_ != nullptr) tap_->on_reboot(hello, why);
 }
 
@@ -974,7 +997,7 @@ void named(char* out, uint32_t n, size_t* len, const record::NamedCounts& c) {
 }  // namespace
 
 // 0-10 the Mind's, then the power lines (11-14), then sound (15), the state and intents, the card calls, the stages: test_power and test_guard index them.
-uint32_t Mind::metric_lines() { return 11 + power::Sleep::kMetricLines + 5; }
+uint32_t Mind::metric_lines() { return 11 + power::Sleep::kMetricLines + 6; }
 
 void Mind::metric_line(uint32_t i, char* out, uint32_t n) {
   const record::Metrics& m = metrics_;
@@ -1074,9 +1097,9 @@ void Mind::metric_line(uint32_t i, char* out, uint32_t n) {
       else if (i == 11 + power::Sleep::kMetricLines) sound_.metrics_line(out, n);
       else if (i == 12 + power::Sleep::kMetricLines) {
         // the state estimate (how often each state was entered), then the intents
-        const intent::Estimate& e = kilo_.now.posture.estimate();
+        const intent::Estimate& e = kilo_.now.sensed.estimator.estimate();
         len = format(out, n, "state: now=%s confidence=%u changes=%u", intent::state_name(e.state),
-                     (unsigned)e.confidence, (unsigned)kilo_.now.posture.estimator().changes());
+                     (unsigned)e.confidence, (unsigned)kilo_.now.sensed.estimator.changes());
         for (int k = 0; k < intent::kStates; k++)
           if (state_entered_[k] != 0 && len < n)
             len += format(out + len, n - len, " %s=%u", intent::state_name((intent::State)k),
@@ -1097,6 +1120,14 @@ void Mind::metric_line(uint32_t i, char* out, uint32_t n) {
           format(out, n, "card_calls: core=%u loop=%u loop_max_us=%u", (unsigned)saver_->core_calls(),
                  (unsigned)saver_->loop_calls(), (unsigned)saver_->loop_max_us());
       } else if (i == 15 + power::Sleep::kMetricLines) {
+        len = format(out, n, "loop_stages:");
+        for (uint8_t k = 0; k < streams::kStages && len < n; k++) {
+          if (!streams::kLoop[k]) continue;
+          const stream::Ledger::Stage& s = loop_ledger_.stage(k);
+          len += format(out + len, n - len, " %s=%u over=%u max_us=%u", kilo_stage_name(k), (unsigned)s.runs,
+                        (unsigned)s.over, (unsigned)s.max_us);
+        }
+      } else if (i == 16 + power::Sleep::kMetricLines) {
         // the stages of sight: each one's runs, those over its budget, those skipped, the slowest; and the
         // pictures there was no room for
         if (vision_ == nullptr) {
@@ -1145,11 +1176,11 @@ double Mind::head_held(int field) const {
 }
 
 // Lying with the head down, for the guard (the ultrasonic reads the floor then, 54-63 mm): by what was asked
-// (Kilo::now.posture lying(Asked): REST or LIMP, A7, light sleep, the fall reflex's REST) and no walk, or
+// (Kilo::now.asked lying(): REST or LIMP, A7, light sleep, the fall reflex's REST) and no walk, or
 // the body limp by itself (Kilo::now.activity).
 bool Mind::floor_lying() const {
   const state::Activity& a = kilo_.now.activity;
-  return a.limp() || (kilo_.now.posture.lying(state::View::Asked) && !a.walking());
+  return a.limp() || (kilo_.now.asked.now().lying() && !a.walking());
 }
 
 // A key that would walk forward now (remote.h): the gait keys from standing, out of a turn in place
@@ -1192,7 +1223,7 @@ const char* Mind::not_now() {
   return nullptr;
 }
 
-// How Kilo is when the walker is idle, by what he is (Kilo::now.posture: the state estimate, so that held or
+// How Kilo is when the walker is idle, by what he is (Kilo::now.sensed: the state estimate, so that held or
 // pushed he is neither standing nor sitting); the alive layer's small moves (the estimate says MOVING over
 // them) by the posture the layer moves from.
 intent::State Mind::still() {
@@ -1204,8 +1235,8 @@ intent::State Mind::still() {
            : player_.trick() == &alive_.stand_trick() && !player_.stopping() ? intent::State::Standing
                                                                               : intent::State::Unknown;
   if (b.telemetry.mode != KILO_MODE_IDLE) return intent::State::Unknown;
-  const state::Posture& pos = kilo_.now.posture;
-  return pos.upright() ? pos.is() : intent::State::Unknown;
+  const state::Sensed& s = kilo_.now.sensed;
+  return s.upright() ? s.is() : intent::State::Unknown;
 }
 
 // BLUE while still: the head straight at it (the behaviour tree may look elsewhere again later).
@@ -1275,7 +1306,7 @@ bool Mind::alive_wake(bool calm) {
   if (c->chosen != behaviour::kNap && c->chosen != behaviour::kGreet && c->chosen != behaviour::kStartle) return calm;
   trick_wake_ = true;
   // standing and staying so (not on his way down for a nap): he stays up; else he sits
-  bool standing = kilo_.now.posture.standing(state::View::Is) &&
+  bool standing = kilo_.now.sensed.is() == intent::State::Standing &&
                   (!intent_.active() || intent_.goal() == intent::State::Standing);
   bool ok = req_.posture(request::Asker::Behaviour, standing ? "stand" : "sit", -1, "random mode").accepted;
   logf(log_, ok ? LogLevel::Info : LogLevel::Warn, "random mode: up for the trick asked for: the behaviour paused, %s%s",
@@ -1346,9 +1377,9 @@ void Mind::Body::snapshot(behaviour::Snapshot& out) {
   out.connected = s.connected;
   out.alive = s.alive(m_.clock_.now_us(), kBodyLostUs);
   out.mode = s.has_telemetry ? s.telemetry.mode : -1;
-  out.fallen = m_.kilo_.now.posture.down();  // the one down (state/posture.h)
+  out.fallen = m_.kilo_.now.sensed.down();  // the one down (state/sensed.h)
   out.moving = m_.kilo_.now.activity.streaming();
-  // the battery as Kilo::now.battery judged it this pass (battery_step, before the runner's tick): at rest, a
+  // the battery as Kilo::now.battery judged it this pass (before the runner's tick): at rest, a
   // walk's sag does not send him to rest
   out.battery_level = m_.kilo_.now.battery.level();
   out.battery_mv = m_.kilo_.now.battery.now().rested_mv;
@@ -1385,7 +1416,7 @@ bool Mind::Body::look(double pan, double tilt) {
 uint32_t Mind::Body::play(const char* trick) {
   // one of the original's (engine/skill.h): from where the state estimate has him (as a key's trick), else
   // the posture the tree holds; made a slice a pass
-  uint8_t at = m_.kilo_.now.posture.where();
+  uint8_t at = m_.kilo_.now.sensed.where();
   if (at != KILO_POSTURE_STAND && at != KILO_POSTURE_SIT) at = m_.sitting_variant_ ? KILO_POSTURE_SIT : KILO_POSTURE_STAND;
   engine::MoveAsk a;
   a.name = trick;

@@ -4,26 +4,23 @@
 //   Body  what he is: the one body model (planner/model.h BodyModel: geometry, masses, servo response and
 //         limits, travel, the board's balance and fall reflex, the corrections for this robot; built from
 //         the generated model, the live one on Kilo and the frozen one in the unit tests) and the pack's
-//         marks (spec [battery], in mV). The mind builds one; every planner, the predictor, the watch, the
+//         marks (spec [battery], in mV); and the model's numbers as such (proto/kilo_model.h Numbers), which
+//         the stages read (protocol/streams.toml). The mind builds one; every planner, the predictor, the watch, the
 //         walker, the guard and the balance judge are given it (as the BodyModel it is) and read no model
 //         constant of their own.
 //   Now   what he is now, each part filled in one place and recorded as a typed record whenever it changes
 //         (spec now_*):
 //           battery   power/battery.h Battery: the last reading, the pack at rest, the level judged against
-//                     the marks, the tired latch (from the board's stream);
-//           still     perception/stillness.h Stillness: how still he is and since when, by each bound anyone
-//                     asks with (from the board's stream; no record of its own: it follows from TELEMETRY);
-//           range     perception/range.h Range: how far off what is ahead of him is, and in which zone (from
-//                     the board's stream, the floor and the walk's need as the guard knows them; likewise);
-//           posture   state/posture.h Posture: what was asked and by whom, what he is (the state estimate
-//                     from the board's stream), down, lying, standing ... each defined there once;
+//                     the marks, the tired latch, made by the stage battery_now;
+//           reading   state/reading.h Reading: the last TELEMETRY, when it came and which one it is;
+//           sensed    state/sensed.h Sensed: what he is, made of the readings by the stage state_estimate: how
+//                     still and since when, how far off what is ahead of him is, the posture he is in, down;
+//           asked     state/asked.h Asking: the posture asked of him, and by whom;
 //           activity  state/activity.h Activity: who has the body this pass (a trick, a walk, a posture
 //                     move, the get-up, the self-measurement, the laptop, ...), which every gate reads;
-//           pose      state/pose.h Pose: the body as a kinematic state, from the stream both ways: the last
-//                     TELEMETRY's attitude, rates, the board's reference and correction and the feet it
-//                     balances through; the last POSE key sent (the joints or feet commanded, the attitude
-//                     the model expects there, what the model has him stand on); no record of its own (both
-//                     are recorded frames);
+//           sent      state/pose.h Sent: the last POSE key sent: the joints or feet commanded, the attitude the
+//                     model expects there, what the model has him stand on (no record of its own: it is a
+//                     recorded frame);
 //           camera    camera/camera.h State: whether there is a camera, what it sends, whether frames
 //                     arrive, or why not;
 //           want      state/want.h Want: the wish, what a key or the laptop asked him to end up doing, on
@@ -31,43 +28,61 @@
 #ifndef KILO_MIND_STATE_KILO_H
 #define KILO_MIND_STATE_KILO_H
 #include "camera/camera.h"
-#include "perception/range.h"
-#include "perception/stillness.h"
 #include "planner/model.h"
 #include "power/battery.h"
+#include "proto/kilo_model.h"
 #include "state/activity.h"
+#include "state/asked.h"
 #include "state/pose.h"
-#include "state/posture.h"
+#include "state/reading.h"
+#include "state/sensed.h"
 #include "state/want.h"
 
 namespace kilo {
 namespace state {
 
 struct Body : planner::BodyModel {
+  ModelNumbers numbers;
   power::BatteryMarks battery;
-  explicit Body(const power::MoveTable& moves) : battery(power::battery_marks(moves)) {}
+  // moves: what each named move needs of the pack (MindConfig::battery_moves). n: the model's numbers, others
+  // than the source's to run the stages over a recording with them.
+  explicit Body(const power::MoveTable& moves, const ModelNumbers& n = ModelNumbers())
+      : numbers(n), battery(power::battery_marks(n, moves)) {}
   Body(const Body&) = delete;  // one body: everything holds a reference to it
   Body& operator=(const Body&) = delete;
 };
 
 struct Now {
   power::Battery battery;
-  perception::Stillness still;
-  perception::Range range;
-  Posture posture;
-  Pose pose;
+  Reading reading;
+  Sensed sensed;
+  Asking asked;
+  Sent sent;
   Activity activity;
   camera::State camera;
   Want want;
+  explicit Now(const Body& b) : battery(b.numbers, b.battery), sensed(b, b.numbers) {}
 };
+
+// Kilo's posture as it is recorded (spec now_posture): what he is and what was asked, in one.
+kilo_now_posture_t posture_now(const Now& now);
+// Whether the one says something else than the other; what changes only with the state goes with it.
+bool differs(const kilo_now_posture_t& a, const kilo_now_posture_t& b);
 
 struct Kilo {
   Body body;
   Now now;
-  // The pack's marks from the move table the mind judges by (MindConfig::battery_moves).
-  explicit Kilo(const power::MoveTable& moves) : body(moves), now{power::Battery(body.battery), perception::Stillness(body), perception::Range(), Posture(body), Pose(), Activity(), camera::State(), Want()} {}
+  explicit Kilo(const power::MoveTable& moves) : body(moves), now(body) {}
   Kilo(const Kilo&) = delete;  // Now refers to Body
   Kilo& operator=(const Kilo&) = delete;
+  // Lying in REST with the servos powered, for light sleep's idle count (power/sleep.h): the board holds a pose
+  // it does not balance in (sensed.board_rest), and REST the goal asked. With no goal (after a mind restart the
+  // board kept the REST its watchdog took, or the last one asked) TELEMETRY alone must say it; that is also the
+  // pose held after a warm reboot and the calibration postures, so then the range (echo(): every echo's median)
+  // must also have had the floor under his nose, from [loops.posture] floor_min_mm to floor_max_mm, within
+  // floor_fresh_ms of now_us (a missed echo does not count against it). A walk or a trick is the caller's
+  // (Kilo::now.activity).
+  bool rest_held(uint64_t now_us) const;
 };
 
 }  // namespace state

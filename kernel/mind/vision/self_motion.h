@@ -23,9 +23,11 @@
 // five times further off than it does here, and one over 40 % takes it over with nothing to show for it. Here
 // such a thing is outvoted or told, and the blocks are what later stages (features, geometry) need anyway.
 //
-// Whole numbers only, no floating point, no allocation, no state kept between calls: the same two pictures
-// and settings give the same result, bit for bit, on the Pi and on the laptop. It needs the body
-// model's header and nothing else.
+// Whole numbers only past its settings, no allocation, no state kept between calls: the same two pictures and
+// numbers give the same result, bit for bit, on the Pi and on the laptop.
+//
+// His own face: the corner of the picture it covers ([model.camera]) is left out of both pictures; what is
+// under it has no effect on the result.
 //
 // Axes: x to the right, y down, from the picture's middle. A thing at p in the first picture is at
 // R(roll) p + shift in the second; roll is positive clockwise as the picture is seen.
@@ -37,7 +39,9 @@
 #define KILO_MIND_VISION_SELF_MOTION_H
 #include <stdint.h>
 
-#include "planner/model.h"
+#include "proto/kilo_model.h"
+#include "proto/kilo_protocol.h"
+#include "vision/stages.h"
 
 namespace kilo {
 namespace vision {
@@ -48,85 +52,51 @@ namespace vision {
 constexpr int kSmallW = 40, kSmallH = 30;
 constexpr int kMidW = 2 * kSmallW, kMidH = 2 * kSmallH;
 constexpr int kMaxWidth = 2 * kMidW, kMaxHeight = 2 * kMidH;
-using Settings = planner::BodyModel::CameraMotion;  // the model's numbers for this stage (spec [model.camera_motion])
-constexpr int kCols = Settings::kCols, kRows = Settings::kRows;
+// The grid and the reach size the memory below, so they are the compiled model's; the stage's other numbers
+// (spec [model.camera_motion]) come with the body it is given.
+constexpr int kCols = int(Numbers<float>().model.camera_motion.cols), kRows = int(Numbers<float>().model.camera_motion.rows);
+constexpr int kSearchPct = int(Numbers<float>().model.camera_motion.search_pct);
 constexpr int kBlocks = kCols * kRows;
 constexpr int kSubPx = 256;    // shifts and places are in 1/256 of a pixel
 constexpr int kSubDeg = 256;   // turns are in 1/256 of a degree
-
-// 8-bit grey, row after row, each `stride` bytes after the one before.
-struct Picture {
-  const uint8_t* px;
-  int width, height, stride;
-};
-
-enum class BlockState : uint8_t {
-  AGREES,    // measured, and moves as the picture does
-  DIFFERS,   // measured, and moves otherwise: it moves by itself, is near while the rest is far, or is wrong
-  NO_MATCH,  // it has texture, but nothing within reach in the second picture looks like it
-  FLAT,      // no texture, or only along one direction: its motion cannot be measured
-  OUTSIDE,   // masked, or the motion takes it out of the picture or under the mask
-};
 
 struct Block {
   int16_t x, y;      // where it is in the first picture, from the middle, 1/256 px (AGREES, DIFFERS, NO_MATCH)
   int16_t dx, dy;    // how far it went, 1/256 px (AGREES, DIFFERS; else 0)
   uint16_t texture;  // mean squared gradient in its weakest direction, (grey levels a pixel)^2 in 1/16; at most 65535
   uint8_t match;     // how alike the two places look, percent (100: the same up to brightness and contrast)
-  BlockState state;
+  uint8_t state;     // enum block_state
 };
 
-// Which test holds the quality down most. NONE: quality is 100.
-enum class Doubt : uint8_t {
-  NONE,
-  BAD_INPUT,    // the pictures are not of one of the two sizes, or not of the same one
-  FLAT,         // too few blocks with texture: dark, blurred, or a bare wall
-  NO_MATCH,     // no shift within the range makes the two pictures alike: too large a motion, or another view
-  REPEATED,     // another shift fits nearly as well: a repeated or striped texture
-  DISAGREE,     // too few of the measured blocks move together
-  TWO_MOTIONS,  // many blocks share another motion: something large moves by itself, and either may be it
-};
-
-struct SelfMotion {
-  int16_t shift_x, shift_y;  // 1/256 px
-  int16_t roll;              // 1/256 degree
-  uint8_t quality;           // 0..100: the worst of the tests below; 0: do not use the motion (it is then zero)
-  Doubt doubt;               // the test that gave it
-  uint8_t textured;          // blocks that could be measured: AGREES, DIFFERS and NO_MATCH
-  uint8_t agreeing;          // blocks that AGREE
-  uint8_t others;            // blocks that share another motion (the most that do; 0 below three)
-  uint8_t fit;               // how alike the pictures are at the best shift of the search, percent
-  uint8_t margin;            // how much better that is than the best shift elsewhere, percent
-  uint16_t spread;           // rms distance of the agreeing blocks from the fitted motion, 1/256 px
-};
-
+// The stage's output: the picture's motion, as it is recorded (MOTION; what each value is: the spec), and what each
+// block did.
+using SelfMotion = kilo_rec_motion_t;
 struct SelfMotionResult {
   SelfMotion motion;
   Block blocks[kBlocks];  // row after row from the top left
 };
+// ... those as they are recorded (BLOCKS).
+void record_of(const SelfMotionResult& r, kilo_rec_blocks_t* out);
 
 // The working memory: the caller's, fixed, nothing in it is kept from one call to the next.
 struct SelfMotionWork {
-  static constexpr int kReach = kSmallW * Settings::kSearchPct / 100;  // small-picture pixels
+  static constexpr int kReach = kSmallW * kSearchPct / 100;  // small-picture pixels
   static constexpr int kSide = 2 * kReach + 1;
-  static constexpr uint8_t kNowhere = 255;  // cost: that place is outside the picture or masked
+  static constexpr uint8_t kNowhere = 255;  // cost: that place is outside the picture or under his face
   uint16_t mid[2][kMidW * kMidH];
   uint16_t small[2][kSmallW * kSmallH];
-  uint16_t masked[(kMaxWidth + 1) * (kMaxHeight + 1)];  // masked pixels above and left of each corner
   struct Place {  // a block's place in the second small picture
     uint32_t sum, var;
-    bool clear;  // inside, nothing masked
+    bool clear;  // inside, and not under his face
   } place[kSmallW * kSmallH];
   uint8_t cost[kBlocks][kSide * kSide];
   static constexpr int kBlockPx = kMaxWidth / kCols * (kMaxHeight / kRows);
   int16_t patch[kBlockPx], gx[kBlockPx], gy[kBlockPx];  // one block: the second picture's, the first's gradients x 2
 };
 
-// The picture's motion from `before` to `after` (same size). mask: a byte a pixel, `mask_stride` bytes a row,
-// not zero where the picture is to be ignored in both (nullptr: nothing is); what is under it has no effect on
-// the result.
-void self_motion(const Picture& before, const Picture& after, const uint8_t* mask, int mask_stride,
-                 const Settings& set, SelfMotionWork& work, SelfMotionResult& out);
+// The picture's motion from `before` to `after`.
+void self_motion(const state::Body& body, const Reduced& after, const Reduced& before, SelfMotionWork& work,
+                 SelfMotionResult* out);
 
 }  // namespace vision
 }  // namespace kilo

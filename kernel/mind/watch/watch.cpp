@@ -14,19 +14,21 @@ void Watch::follow(bool fresh) {
 }
 
 bool Watch::read(const At& at, const kilo_telemetry_t& t) {
-  const int16_t roll = t.roll, pitch = t.pitch;
   if (path_.n == 0) return false;
-  const uint64_t next = clock_.now_us() + 1000000u / KILO_TELEMETRY_DEFAULT_HZ;
+  state::Reading reading;
+  reading.at_us = clock_.now_us();
+  reading.count = n_ + 1;
+  reading.t = t;
+  const uint64_t next = reading.at_us + 1000000u / KILO_TELEMETRY_DEFAULT_HZ;
   Expected e;
   Residual r;
   Judged j;
-  if (!runner_.run<streams::PlayExpect>(at.tick, next, &e, path_, at, roll, pitch, expected_)) return false;
+  if (!runner_.run<streams::PlayExpect>(at.tick, next, &e, path_, at, reading, expected_)) return false;
   expected_ = e;
   if (!e.any) return false;
-  if (!runner_.run<streams::PlayResidual>(at.tick, next, &r, at, roll, pitch, t.rate_roll, t.rate_pitch, t.rate_yaw,
-                                          expected_, residual_)) return false;
+  if (!runner_.run<streams::PlayResidual>(at.tick, next, &r, at, reading, expected_, residual_)) return false;
   residual_ = r;
-  if (!runner_.run<streams::PlayJudge>(at.tick, next, &j, path_, at, roll, pitch, expected_, residual_, judged_)) return false;
+  if (!runner_.run<streams::PlayJudge>(at.tick, next, &j, path_, at, reading, expected_, residual_, judged_)) return false;
   judged_ = j;
   n_++;
   row(at);
