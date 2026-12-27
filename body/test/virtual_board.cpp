@@ -8,14 +8,12 @@
 #include "../src/core/params.h"
 #include "../src/core/reset.h"
 #include "body_fixture.h"
-#include "fake_eeprom.h"
 #include "fake_link_hal.h"
 
 static_assert(DRIVEN_COUNT == 11, "vb_state's joints");
 
 namespace {
 constexpr int kLevelBattery = 803;            // counts: 8.1 V
-Config cfg;
 TickIn scripted;  // the IMU inputs of every tick
 bool corrected = false;  // vb_correct()
 int16_t correction[2];
@@ -25,13 +23,12 @@ uint32_t build = 0;  // HELLO.fw_build
 size_t taken = 0;   // bytes of g_lh.tx already taken
 long boot_at = -1;  // where in g_lh.tx the last boot began
 
-// main.cpp's boot sequence from "config loaded" on.
+// main.cpp's boot sequence.
 void boot(bool warm, uint8_t cause, uint8_t epoch, uint16_t last_alive, bool imu_ok) {
   boot_at = (long)g_lh.tx.size();
   int16_t held[DRIVEN_COUNT];
   if (warm) memcpy(held, g_body.arb.out, sizeof held);
-  params_load(cfg.img);  // a reset reloads the live params from the stored image
-  body_init(g_body, &cfg, warm ? held : nullptr, imu_ok, epoch);
+  body_init(g_body, warm ? held : nullptr, imu_ok, epoch);
   // The PCA's counts are kept across a warm reset (the chip kept driving); everything else starts over.
   uint16_t pca[16];
   for (int c = 0; c < 16; c++) pca[c] = warm ? g_lh.pca[c] : (uint16_t)PCA_FULL_OFF;
@@ -45,19 +42,7 @@ void boot(bool warm, uint8_t cause, uint8_t epoch, uint16_t last_alive, bool imu
   link_init(build, caps);
   link_boot(cause, last_alive);
   events_push(g_body.ev, EV_BOOT, cause, 0, g_body.epoch);
-  if (cfg.state == CFG_MIGRATED) events_push(g_body.ev, EV_CONFIG_MIGRATED, 0, 0, g_body.epoch);
-  if (cfg.state == CFG_DEFAULTED) events_push(g_body.ev, EV_CONFIG_DEFAULTED, cfg.reason, 0, g_body.epoch);
   if (!imu_ok) events_push(g_body.ev, EV_IMU_FAULT, 0, 0, g_body.epoch);
-}
-
-// main.cpp background(): the EEPROM writer, one byte per call. On the AVR a byte takes 3.4 ms and background() runs
-// between ticks; the fake EEPROM is busy for 2 ready polls, so 18 calls is about 6 bytes per 20 ms tick.
-void background() {
-  for (int i = 0; i < 18; i++) config_writer_step(cfg);
-  if (cfg.saved) {
-    cfg.saved = 0;
-    events_push(g_body.ev, EV_EEPROM_SAVED, 0, g_body.tick, g_body.epoch);
-  }
 }
 
 void reboot_if_asked() {
@@ -65,10 +50,8 @@ void reboot_if_asked() {
 }
 }  // namespace
 
-void vb_cold(int config_state, int imu_ok, int cause, uint32_t fw_build) {
+void vb_cold(int imu_ok, int cause, uint32_t fw_build) {
   build = fw_build;
-  fixture_config(cfg, (uint8_t)config_state);
-  if (config_state == CFG_DEFAULTED) cfg.reason = CFG_REASON_PWM_PIN;
   scripted = TickIn();
   scripted.imu = IMU_FRESH;
   vb_attitude(0, 0, 0, 0, 0);
@@ -136,7 +119,6 @@ void vb_tick(void) {
   link_poll();
   memcpy(g_lh.pca, counts, sizeof counts);  // pca_write_all
   link_tick();
-  background();
   reboot_if_asked();
 }
 
@@ -198,8 +180,6 @@ void vb_says(vb_state* o) {
   o->batt_mv = battery_mv(b.batt);
   o->no_battery = b.batt.no_battery;
   o->imu_fault = b.imu_fault;
-  o->cfg_state = cfg.state;
-  o->cfg_busy = config_busy(cfg);
   o->events_queued = b.ev.count;
 }
 

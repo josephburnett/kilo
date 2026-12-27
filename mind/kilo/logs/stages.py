@@ -1,10 +1,10 @@
 """A recording run through the stages again: what he is (state_estimate), his battery (battery_now), what he does
 against the model (the watch: play_expect, play_residual, play_judge) and how his picture moved (self_motion), by the
-mind's own code (kernel/host/core/replay.h) over the recorded TELEMETRY, EVENT, PRIOR, PATH, PLAN and REDUCED pictures. The pictures come from the store outside the repository (kilo.pictures).
+mind's own code (kernel/host/core/replay.h) over the recorded TELEMETRY, POSE, SET_HEAD, EVENT, PRIOR, PATH, PLAN and REDUCED pictures. The pictures come from the store outside the repository (kilo.pictures).
 
     python -m kilo.logs stages FILE.krec [--set loops.posture.side_deg=50 ...] [--json]
 
-With the source's numbers it says where the recording's POSTURE, BATTERY, EXPECTED, RESIDUAL, JUDGED, MOTION and BLOCKS records differ from what the stages
+With the source's numbers it says where the recording's POSTURE, APPROACH, BATTERY, EXPECTED, RESIDUAL, JUDGED, MOTION and BLOCKS records differ from what the stages
 make of the same readings today; with --set, what other numbers of the model (protocol/model.toml, by table and
 name) would have made of them. The marks of the battery (what a key's move needs) are today's. Then what the
 control loop's stages cost on Kilo (TIMES; sight's: kilo.logs pictures). In a recording from before PRIOR the
@@ -153,6 +153,12 @@ def report(data: bytes, numbers: dict[str, float] | None = None) -> dict[str, An
             d = {f: (int(getattr(rec, f)), int(getattr(says, f))) for f in fields if getattr(rec, f) != getattr(says, f)}
             if d:
                 out["unlike"].append({"t_us": t, "record": name, "recorded_replayed": d})
+        elif kind == R.APPROACH and says is not None:
+            again_ = bytes(says.approach)
+            out["records"]["APPROACH"] += 1
+            if p != again_:
+                a, b = P.RecApproach.unpack(p), P.RecApproach.unpack(again_)
+                out["unlike"].append({"t_us": t, "record": "APPROACH", "recorded_replayed": _apart(a, b)})
         elif kind in watch:
             out["records"][P.WalkRecord(kind).name] += 1
             if p != watch[kind]:
@@ -190,7 +196,7 @@ def _words(d: dict[str, tuple[int, int]]) -> str:
 def report_text(r: dict[str, Any], most: int = 20) -> str:
     n = sum(r["records"].values())
     out = [f"readings    {r['readings']} through the stages, {r['priors']} changes of what was asked",
-           f"records     {', '.join(f'{r["records"][k]} {k}' for k in ('POSTURE', 'BATTERY', 'EXPECTED', 'RESIDUAL', 'JUDGED', 'MOTION', 'BLOCKS'))}: "
+           f"records     {', '.join(f'{r["records"][k]} {k}' for k in ('POSTURE', 'APPROACH', 'BATTERY', 'EXPECTED', 'RESIDUAL', 'JUDGED', 'MOTION', 'BLOCKS'))}: "
            f"{n - len(r['unlike'])} alike, {len(r['unlike'])} not"]
     if r["moved"]:
         out.append(f"pictures    {r['moved']} against the one before: {r['doubts']['used']} motions to be used; not: "

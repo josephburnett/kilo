@@ -2,9 +2,9 @@
 // (kr_play fell_us, which the evidence of what he can do rests on, kilo.logs.limits) and the run card's.
 //
 // A fall is a move's (a play's or a walk's) when the board says FELL from its start on, until he has been upright for
-// [loops.card] settled_ms after its end, or his next move begins (a posture the board took
-// him to by itself too, record/plays.h BodyMove): how soon after the end it comes is not the
-// question, for a stopped move may leave him leaning for seconds before he goes.
+// [loops.card] settled_ms after its end, or his next move begins: how soon after the end it comes is not the
+// question, for a stopped move may leave him leaning for seconds before he goes. (A posture the board is asked for after it
+// does not end it: it comes with the stop.)
 #ifndef KILO_HOST_CORE_FALLS_H
 #define KILO_HOST_CORE_FALLS_H
 #include <vector>
@@ -34,7 +34,7 @@ class Falls {
 
  private:
   std::vector<Moment> moments_;
-  std::vector<int64_t> begins_, fells_;  // every play's, walk's and board's own move's start; the board's FELLs
+  std::vector<int64_t> begins_, fells_;  // every play's and walk's start; the board's FELLs
 };
 
 }  // namespace recording

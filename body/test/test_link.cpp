@@ -2,7 +2,7 @@
 // protocol/vectors/frames.json is fed to the real dispatch and must produce
 // the expected reply type / ACK status / event; plus de-dup, the query rules,
 // GOAL_REFUSED mapping and rate limit, HELLO, the streams and the TX drop
-// priority, calibration, params and EEPROM reads.
+// priority, calibration and params.
 #include <cstring>
 #include <fstream>
 #include <map>
@@ -15,14 +15,12 @@
 #include "../src/core/reset.h"
 #include "check.h"
 #include "body_fixture.h"
-#include "fake_eeprom.h"
 #include "fake_link_hal.h"
 
-static Config cfg;
 static Body& b = g_body;
 
-static void setup(uint8_t config_state = CFG_MIGRATED) {
-  fixture_body(b, cfg, config_state);
+static void setup() {
+  body_init(b, nullptr, true);
   g_lh.reset();
   link_init(0xC0FFEE01u, KILO_HELLO_CAPS_DMP);
 }
@@ -123,20 +121,14 @@ static const std::map<std::string, Expect> EXPECT = {
     {"beep_1", {NOTHING, 0}},
     {"beep_8_max", {NOTHING, 0}},
     {"cal_get", {REPLY, KILO_MSG_CAL_VALUES}},
-    {"cal_set", {ACK, KILO_ACK_STATUS_OK}},
-    {"cal_save", {ACK, KILO_ACK_STATUS_OK}},
-    {"cal_revert", {ACK, KILO_ACK_STATUS_OK}},
-    {"imu_offsets_set", {ACK, KILO_ACK_STATUS_OK}},
     {"param_get", {REPLY, KILO_MSG_PARAM_VALUE}},
-    {"param_set_persist", {ACK, KILO_ACK_STATUS_BAD_ARG}},  // -300 is below SLEW_MAX_A16's min
-    {"eeprom_read", {REPLY, KILO_MSG_EEPROM_DATA}},
     {"reboot", {ACK, KILO_ACK_STATUS_OK}},
 };
 
 static void test_vectors(void) {
   std::vector<Vec> frames, errors;
   load_vectors(frames, errors);
-  CHECKF(frames.size() >= 45 && errors.size() >= 15, "frames.json: %zu frames, %zu errors", frames.size(),
+  CHECKF(frames.size() >= 38 && errors.size() >= 15, "frames.json: %zu frames, %zu errors", frames.size(),
          errors.size());
   bool seen[256] = {};
   for (const Vec& v : frames) {
@@ -211,7 +203,7 @@ static void test_vectors(void) {
 }
 
 static void test_hello_and_queries(void) {
-  setup(CFG_MIGRATED);
+  setup();
   b.epoch = 7;
   link_boot(RESET_FLASHED, 1234);
   std::vector<TxFrame> out = g_lh.take();
@@ -221,9 +213,9 @@ static void test_hello_and_queries(void) {
   CHECK(h.proto_major == KILO_PROTO_MAJOR && h.proto_minor == KILO_PROTO_MINOR && h.fw_build == 0xC0FFEE01u);
   CHECK(h.reset_cause == RESET_FLASHED && h.last_alive_tick == 1234 && h.caps == KILO_HELLO_CAPS_DMP);
   CHECK(h.max_payload == 60 && h.pose_depth == POSE_DEPTH && h.joint_count == 11);
-  CHECK(h.config_state == CFG_MIGRATED && h.epoch == 7);
+  CHECK(h.epoch == 7);
   // A boot epoch from the reset record (body_init) is what HELLO reports.
-  body_init(b, b.cfg, nullptr, true, 0x2A);
+  body_init(b, nullptr, true, 0x2A);
   link_boot(RESET_WARM_UNEXPECTED, 77);
   out = g_lh.take();
   CHECK(out.size() == 1 && out[0].type == KILO_MSG_HELLO);
@@ -240,14 +232,6 @@ static void test_hello_and_queries(void) {
         i16(out[0].payload, 1) == 500 && i16(out[0].payload, 3) == 100 && i16(out[0].payload, 5) == 5000 &&
         i16(out[0].payload, 7) == 500);
   CHECK(is_ack(rx(KILO_MSG_PARAM_GET, 11, {KILO_PARAM_COUNT}), 11, KILO_MSG_PARAM_GET, KILO_ACK_STATUS_BAD_ARG));
-  // EEPROM_READ: data from the EEPROM; out-of-range is BAD_ARG.
-  g_ee.mem[1000] = 0xA5;
-  g_ee.mem[1023] = 0x5A;
-  out = rx(KILO_MSG_EEPROM_READ, 12, {0xE8, 0x03, 24});  // 1000, 24 B: exactly to the end
-  CHECK(out.size() == 1 && out[0].type == KILO_MSG_EEPROM_DATA && out[0].payload.size() == 26 &&
-        out[0].payload[2] == 0xA5 && out[0].payload[25] == 0x5A);
-  CHECK(is_ack(rx(KILO_MSG_EEPROM_READ, 13, {0xE8, 0x03, 25}), 13, KILO_MSG_EEPROM_READ, KILO_ACK_STATUS_BAD_ARG));
-  CHECK(is_ack(rx(KILO_MSG_EEPROM_READ, 14, {0, 0, 57}), 14, KILO_MSG_EEPROM_READ, KILO_ACK_STATUS_BAD_ARG));
   // PCA_READ: counts as read; an I2C error is ACK BUSY.
   for (int c = 0; c < 16; c++) g_lh.pca[c] = (uint16_t)(c < 8 ? 0x1000 : 300 + c);
   out = rx(KILO_MSG_PCA_READ, 15, {});
@@ -268,24 +252,22 @@ static void test_hello_and_queries(void) {
 
 static void test_dedup(void) {
   setup();
-  // CAL_SAVE twice with the same seq: executed once, acked twice with the
-  // cached status (a real second save would be EEPROM_BUSY).
-  CHECK(is_ack(rx(KILO_MSG_CAL_SAVE, 40, {}), 40, KILO_MSG_CAL_SAVE, KILO_ACK_STATUS_OK));
-  CHECK(config_busy(cfg));
-  CHECK(is_ack(rx(KILO_MSG_CAL_SAVE, 40, {}), 40, KILO_MSG_CAL_SAVE, KILO_ACK_STATUS_OK));
-  // A new seq executes: the save is still running.
-  CHECK(is_ack(rx(KILO_MSG_CAL_SAVE, 41, {}), 41, KILO_MSG_CAL_SAVE, KILO_ACK_STATUS_EEPROM_BUSY));
-  // ...and its BUSY is what a retry of 41 gets back.
-  CHECK(is_ack(rx(KILO_MSG_CAL_SAVE, 41, {}), 41, KILO_MSG_CAL_SAVE, KILO_ACK_STATUS_EEPROM_BUSY));
+  const std::vector<uint8_t> GOOD = {0x49, 0x4B}, BAD = {0x49, 0x4C};
+  // REBOOT twice with the same seq: executed once, acked twice with the cached status.
+  CHECK(is_ack(rx(KILO_MSG_REBOOT, 40, GOOD), 40, KILO_MSG_REBOOT, KILO_ACK_STATUS_OK));
+  CHECK(is_ack(rx(KILO_MSG_REBOOT, 40, GOOD), 40, KILO_MSG_REBOOT, KILO_ACK_STATUS_OK));
+  CHECK(g_lh.reboots == 1);
+  // A new seq executes, and its status is what a retry of it gets back.
+  CHECK(is_ack(rx(KILO_MSG_REBOOT, 41, BAD), 41, KILO_MSG_REBOOT, KILO_ACK_STATUS_BAD_ARG));
+  CHECK(is_ack(rx(KILO_MSG_REBOOT, 41, GOOD), 41, KILO_MSG_REBOOT, KILO_ACK_STATUS_BAD_ARG));
+  CHECK(g_lh.reboots == 1);
   // Same seq, other type: not a duplicate.
   CHECK(is_ack(rx(KILO_MSG_SET_STREAM, 41, {2, 0, 0}), 41, KILO_MSG_SET_STREAM, KILO_ACK_STATUS_OK));
   // The cache expires after 500 ms: a new session reusing the seq executes.
-  CHECK(is_ack(rx(KILO_MSG_CAL_SET, 50, {8, 16, 0}), 50, KILO_MSG_CAL_SET, KILO_ACK_STATUS_EEPROM_BUSY));
-  while (config_busy(cfg)) config_writer_step(cfg);
-  CHECK(is_ack(rx(KILO_MSG_CAL_SET, 50, {8, 16, 0}), 50, KILO_MSG_CAL_SET, KILO_ACK_STATUS_EEPROM_BUSY));
+  CHECK(is_ack(rx(KILO_MSG_REBOOT, 50, BAD), 50, KILO_MSG_REBOOT, KILO_ACK_STATUS_BAD_ARG));
   b.tick = (uint16_t)(b.tick + KILO_DEDUP_WINDOW_MS / 20);
-  CHECK(is_ack(rx(KILO_MSG_CAL_SET, 50, {8, 16, 0}), 50, KILO_MSG_CAL_SET, KILO_ACK_STATUS_OK));
-  CHECK(config_calib_a16(cfg.img, 8) == 16);
+  CHECK(is_ack(rx(KILO_MSG_REBOOT, 50, GOOD), 50, KILO_MSG_REBOOT, KILO_ACK_STATUS_OK));
+  CHECK(g_lh.reboots == 2);
 }
 
 static void test_goals(void) {
@@ -321,17 +303,6 @@ static void test_goals(void) {
   CHECK(is_refused(rx(KILO_MSG_SET_POSTURE, 7, {0, POSTURE_SIT, 0, 0}), KILO_MSG_SET_POSTURE,
                    KILO_GOAL_REFUSED_REASON_LOW_BATT));
   CHECK(rx(KILO_MSG_SET_POSTURE, 8, {0, POSTURE_REST, 0, 0}).empty());
-  // No calibration (config DEFAULTED): STAND refused UNCALIBRATED, SIT fine;
-  // after a CAL_SAVE completes, STAND is allowed.
-  setup(CFG_DEFAULTED);
-  CHECK(is_refused(rx(KILO_MSG_SET_POSTURE, 9, {0, POSTURE_STAND, 0, 1}), KILO_MSG_SET_POSTURE,
-                   KILO_GOAL_REFUSED_REASON_UNCALIBRATED));
-  CHECK(rx(KILO_MSG_SET_POSTURE, 10, {0, POSTURE_SIT, 0, 0}).empty());
-  CHECK(is_ack(rx(KILO_MSG_CAL_SAVE, 11, {}), 11, KILO_MSG_CAL_SAVE, KILO_ACK_STATUS_OK));
-  while (config_busy(cfg)) config_writer_step(cfg);
-  CHECK(cfg.state == CFG_OK);
-  CHECK(rx(KILO_MSG_SET_POSTURE, 12, {0, POSTURE_STAND, 0, 0}).empty());
-  CHECK(arbiter_idle_posture(b.arb) == POSTURE_STAND);
   // BEEP queues its notes; goals never ACK. SET_EYES goes to the eyes as it comes (every refresh).
   setup();
   CHECK(rx(KILO_MSG_BEEP, 13, {2, 12, 10, 0, 5}).empty());
@@ -347,51 +318,12 @@ static void test_goals(void) {
 
 static void test_commands(void) {
   setup();
-  // CAL_SET / CAL_GET round trip, range checks, CAL_REVERT.
-  CHECK(is_ack(rx(KILO_MSG_CAL_SET, 1, {12, 0xC0, 0xFF}), 1, KILO_MSG_CAL_SET, KILO_ACK_STATUS_OK));  // -64
+  // CAL_GET: his calibration, whole degrees, as the board has reported it at every start on record.
+  static const int8_t CAL[16] = {-17, 6, -5, 0, 0, 0, 0, 0, 11, -3, 14, 2, -21, 7, 7, 1};
   std::vector<TxFrame> out = rx(KILO_MSG_CAL_GET, 2, {});
-  CHECK(out.size() == 1 && out[0].type == KILO_MSG_CAL_VALUES && i16(out[0].payload, 2 * 12) == -64);
-  CHECK(is_ack(rx(KILO_MSG_CAL_SET, 3, {16, 0, 0}), 3, KILO_MSG_CAL_SET, KILO_ACK_STATUS_BAD_ARG));
-  CHECK(is_ack(rx(KILO_MSG_CAL_SET, 4, {1, 0x91, 0x01}), 4, KILO_MSG_CAL_SET, KILO_ACK_STATUS_BAD_ARG));  // 401
-  CHECK(is_ack(rx(KILO_MSG_CAL_REVERT, 5, {}), 5, KILO_MSG_CAL_REVERT, KILO_ACK_STATUS_OK));
-  CHECK(config_calib_a16(cfg.img, 12) == 0);
-  // CAL_SAVE: ACK when queued, EVENT EEPROM_SAVED is the app's job (main.cpp).
-  CHECK(is_ack(rx(KILO_MSG_CAL_SET, 6, {12, 0x20, 0}), 6, KILO_MSG_CAL_SET, KILO_ACK_STATUS_OK));
-  CHECK(is_ack(rx(KILO_MSG_CAL_SAVE, 7, {}), 7, KILO_MSG_CAL_SAVE, KILO_ACK_STATUS_OK));
-  CHECK(is_ack(rx(KILO_MSG_CAL_REVERT, 8, {}), 8, KILO_MSG_CAL_REVERT, KILO_ACK_STATUS_EEPROM_BUSY));
-  while (config_busy(cfg)) config_writer_step(cfg);
-  CHECK(is_ack(rx(KILO_MSG_CAL_SET, 9, {12, 0, 0}), 9, KILO_MSG_CAL_SET, KILO_ACK_STATUS_OK));
-  CHECK(is_ack(rx(KILO_MSG_CAL_REVERT, 10, {}), 10, KILO_MSG_CAL_REVERT, KILO_ACK_STATUS_OK));
-  CHECK(config_calib_a16(cfg.img, 12) == 32);  // back to the saved value
-  // PARAM_SET: live, bounds, persist.
-  CHECK(is_ack(rx(KILO_MSG_PARAM_SET, 11, {KILO_PARAM_WD_STOP_MS, 0x58, 0x02, 0}), 11, KILO_MSG_PARAM_SET,
-               KILO_ACK_STATUS_OK));  // 600
-  CHECK(PARAM(WD_STOP_MS) == 600 && WD_STOP_TICKS == 30 && cfg.img.params[KILO_PARAM_WD_STOP_MS] == CFG_PARAM_DEFAULT);
-  CHECK(is_ack(rx(KILO_MSG_PARAM_SET, 12, {KILO_PARAM_WD_STOP_MS, 99, 0, 0}), 12, KILO_MSG_PARAM_SET,
-               KILO_ACK_STATUS_BAD_ARG));
-  CHECK(is_ack(rx(KILO_MSG_PARAM_SET, 13, {KILO_PARAM_COUNT, 0, 0, 0}), 13, KILO_MSG_PARAM_SET,
-               KILO_ACK_STATUS_BAD_ARG));
-  CHECK(is_ack(rx(KILO_MSG_PARAM_SET, 14, {KILO_PARAM_TELEM_DIV, 5, 0, 2}), 14, KILO_MSG_PARAM_SET,
-               KILO_ACK_STATUS_BAD_ARG));
-  CHECK(is_ack(rx(KILO_MSG_PARAM_SET, 15, {KILO_PARAM_TELEM_DIV, 5, 0, 1}), 15, KILO_MSG_PARAM_SET,
-               KILO_ACK_STATUS_OK));
-  CHECK(PARAM(TELEM_DIV) == 5 && cfg.img.params[KILO_PARAM_TELEM_DIV] == 5 && config_busy(cfg));
-  CHECK(is_ack(rx(KILO_MSG_PARAM_SET, 16, {KILO_PARAM_TELEM_DIV, 6, 0, 1}), 16, KILO_MSG_PARAM_SET,
-               KILO_ACK_STATUS_EEPROM_BUSY));
-  CHECK(PARAM(TELEM_DIV) == 5);
-  while (config_busy(cfg)) config_writer_step(cfg);
-  // The persisted value survives a reboot (config_boot + params_load).
-  Config c2;
-  config_boot(c2);
-  params_load(c2.img);
-  CHECK(PARAM(TELEM_DIV) == 5 && PARAM(WD_STOP_MS) == KILO_PARAM_WD_STOP_MS_DEFAULT);
-  // IMU_OFFSETS_SET: written to the MPU and the image; save=1 persists.
-  setup();
-  CHECK(is_ack(rx(KILO_MSG_IMU_OFFSETS_SET, 17, {1, 0, 2, 0, 3, 0, 4, 0, 5, 0, 6, 0, 2}), 17,
-               KILO_MSG_IMU_OFFSETS_SET, KILO_ACK_STATUS_BAD_ARG));
-  CHECK(is_ack(rx(KILO_MSG_IMU_OFFSETS_SET, 18, {1, 0, 2, 0, 3, 0, 4, 0, 5, 0, 0xFA, 0xFF, 1}), 18,
-               KILO_MSG_IMU_OFFSETS_SET, KILO_ACK_STATUS_OK));
-  CHECK(g_lh.offset_writes == 1 && g_lh.offsets[5] == -6 && cfg.img.imu_offset[0] == 1 && config_busy(cfg));
+  CHECK(out.size() == 1 && out[0].type == KILO_MSG_CAL_VALUES && out[0].payload.size() == 32);
+  for (size_t j = 0; j < 16 && out.size() == 1; j++)
+    CHECKF(i16(out[0].payload, 2 * j) == CAL[j] * 16, "joint %zu: %d", j, i16(out[0].payload, 2 * j));
   // SET_STREAM: JOINTS and IMU_RAW every tick, no TELEMETRY.
   CHECK(is_ack(rx(KILO_MSG_SET_STREAM, 19, {0, 1, 1}), 19, KILO_MSG_SET_STREAM, KILO_ACK_STATUS_OK));
   b.tick = 10;

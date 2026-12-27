@@ -192,8 +192,9 @@ kilo update --host IP [NAME=VALUE ...]     # build both programs, flash the boar
 
 `kilo fetch` writes the same files, byte for byte, that `kilo card --fetch`
 writes for the same boot, so the checks below read them alike. A boot is
-kept only whole: if the link drops, run it again. The boot Kilo is in is
-fetched again every time, until it has ended.
+kept only as it was sent whole: if the link drops, run it again. The boot
+Kilo is in is fetched as far as it goes; its file, the index and the refresh
+say it is partial and up to when, and the next fetch replaces it.
 
 Both write into the repository's `data/` folder and end with the refresh,
 `python -m kilo.logs refresh`: everything the repository derives from
@@ -225,17 +226,13 @@ line (GPIO14/15, 250000 baud) and the board's reset line (GPIO4), which the
 mind uses to reprogram the board. Nothing is installed on the Pi: it runs
 what is on the card.
 
-Servo calibration lives in the board's EEPROM. `kilo cal show` prints it,
-`kilo cal set|nudge JOINT DEGREES` changes a joint, `kilo cal save` keeps
-it.
-
-The board's live parameters (its watchdog times, battery trips, slew limit,
-leg geometry: `[[params]]` in `protocol/model.toml`) are read with `kilo
-param` and set with `kilo param set NAME VALUE`, in the board's RAM until it
-restarts, or kept with `--save`. Setting one takes control, so Kilo lies down
-afterwards. The leg geometry, the slew limit and the posture and crossfade
-times are the model's: the mind plans with their defaults, so a change to
-them belongs in the spec.
+Everything the board knows about this Kilo is compiled into it from
+`protocol/model.toml`: each servo's zero (`[model.servo]`), the gyro chip's
+offsets (`[board_imu]`) and the board's parameters (`[[params]]`: its watchdog
+times, battery trips, slew limit, leg geometry). Nothing changes them over
+the network. To recalibrate a joint or change a parameter, change the number
+there, build, and update Kilo. `kilo cal show` and `kilo param` read back
+what the board on him was built with.
 
 ## Checking a run
 

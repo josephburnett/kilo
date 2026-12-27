@@ -56,7 +56,13 @@ extern "C" __attribute__((weak)) void __lsan_do_leak_check(void);
 // Run every case, as many at once as the machine has processors ($KILO_TEST_JOBS: that many), and add up their
 // checks. The cases must not depend on each other: each process takes the next one not yet begun, so which
 // ones share a process is not fixed. A process that dies (a sanitizer's report, a crash) fails the case it was in.
-static inline int run_cases(const char* name, const std::vector<Case>& cases) {
+static inline int run_cases(const char* name, std::vector<Case> cases) {
+  if (const char* only = std::getenv("KILO_TEST_ONLY")) {  // the cases whose names have it
+    std::vector<Case> some;
+    for (const Case& c : cases)
+      if (c.name.find(only) != std::string::npos) some.push_back(c);
+    cases = some;
+  }
   struct Shared {
     int next, checks, fails;
   };

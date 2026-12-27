@@ -17,7 +17,7 @@
    "protocol": null,
    "started": null,
    "started_from": null,
-   "duration_s": 553.6,
+   "duration_s": 552.8,
    "battery_mv": {
     "first": 8072,
     "last": 6956
@@ -26,12 +26,12 @@
     "lowest": {
      "true_mv": 6854,
      "filtered_mv": 6974,
-     "at_s": 550.17,
+     "at_s": 549.39,
      "playing": "at rest"
     },
     "signs": [],
     "ended": {
-     "at_s": 553.57,
+     "at_s": 552.79,
      "mid_move": false,
      "playing": "at rest",
      "true_mv": 6971,
@@ -41,7 +41,7 @@
     }
    },
    "moves": [],
-   "live": false,
+   "partial_to_s": null,
    "fetched_by": "card",
    "fetched_at": null,
    "laptop_clock": null,
@@ -85,7 +85,7 @@
    "protocol": "2.0",
    "started": null,
    "started_from": null,
-   "duration_s": 370.8,
+   "duration_s": 370.0,
    "battery_mv": {
     "first": 8078,
     "last": 7318
@@ -94,17 +94,17 @@
     "lowest": {
      "true_mv": 7197,
      "filtered_mv": 7332,
-     "at_s": 367.02,
+     "at_s": 366.26,
      "playing": "at rest"
     },
     "signs": [],
     "ended": {
-     "at_s": 370.77,
+     "at_s": 370.01,
      "mid_move": false,
      "playing": "at rest",
      "true_mv": 7288,
      "filtered_mv": 7318,
-     "last_move": "a walk at 142.3 s",
+     "last_move": "a walk at 141.5 s",
      "update": false
     }
    },
@@ -158,7 +158,7 @@
      }
     }
    ],
-   "live": false,
+   "partial_to_s": null,
    "fetched_by": "card",
    "fetched_at": null,
    "laptop_clock": null,
@@ -192,7 +192,7 @@
    "protocol": "2.0",
    "started": null,
    "started_from": null,
-   "duration_s": 485.4,
+   "duration_s": 484.6,
    "battery_mv": {
     "first": 7682,
     "last": 7690
@@ -201,17 +201,17 @@
     "lowest": {
      "true_mv": 7151,
      "filtered_mv": 7706,
-     "at_s": 452.88,
+     "at_s": 452.12,
      "playing": "at rest"
     },
     "signs": [],
     "ended": {
-     "at_s": 485.36,
+     "at_s": 484.6,
      "mid_move": false,
      "playing": "at rest",
      "true_mv": 7675,
      "filtered_mv": 7690,
-     "last_move": "a walk at 462.4 s",
+     "last_move": "a walk at 461.7 s",
      "update": false
     }
    },
@@ -227,7 +227,7 @@
      }
     }
    ],
-   "live": false,
+   "partial_to_s": null,
    "fetched_by": "card",
    "fetched_at": null,
    "laptop_clock": null,
@@ -250,7 +250,7 @@
    "protocol": null,
    "started": null,
    "started_from": null,
-   "duration_s": 81.0,
+   "duration_s": 80.2,
    "battery_mv": {
     "first": 7673,
     "last": 8017
@@ -259,12 +259,12 @@
     "lowest": {
      "true_mv": 7351,
      "filtered_mv": 7576,
-     "at_s": 6.57,
+     "at_s": 5.81,
      "playing": "at rest"
     },
     "signs": [],
     "ended": {
-     "at_s": 80.98,
+     "at_s": 80.21,
      "mid_move": false,
      "playing": "at rest",
      "true_mv": 8032,
@@ -274,7 +274,7 @@
     }
    },
    "moves": [],
-   "live": false,
+   "partial_to_s": null,
    "fetched_by": "card",
    "fetched_at": null,
    "laptop_clock": null,
@@ -321,7 +321,7 @@
    "protocol": "2.0",
    "started": null,
    "started_from": null,
-   "duration_s": 354.0,
+   "duration_s": 353.3,
    "battery_mv": {
     "first": 8034,
     "last": 7571
@@ -330,12 +330,12 @@
     "lowest": {
      "true_mv": 7244,
      "filtered_mv": 7589,
-     "at_s": 304.4,
+     "at_s": 303.62,
      "playing": "at rest"
     },
     "signs": [],
     "ended": {
-     "at_s": 354.04,
+     "at_s": 353.26,
      "mid_move": false,
      "playing": "at rest",
      "true_mv": 7571,
@@ -345,7 +345,7 @@
     }
    },
    "moves": [],
-   "live": false,
+   "partial_to_s": null,
    "fetched_by": "card",
    "fetched_at": null,
    "laptop_clock": null,
@@ -383,7 +383,7 @@
    "protocol": "2.0",
    "started": null,
    "started_from": null,
-   "duration_s": 160.6,
+   "duration_s": 159.8,
    "battery_mv": {
     "first": 7530,
     "last": 6573
@@ -392,32 +392,32 @@
     "lowest": {
      "true_mv": 6476,
      "filtered_mv": 6626,
-     "at_s": 148.22,
+     "at_s": 147.44,
      "playing": "a walk (walk)"
     },
     "signs": [
      {
       "kind": "board_warn",
-      "at_s": 134.52,
+      "at_s": 133.73,
       "true_mv": 6628,
       "filtered_mv": 6830,
       "playing": "at rest"
      },
      {
       "kind": "board_low",
-      "at_s": 160.12,
+      "at_s": 159.33,
       "true_mv": 6498,
       "filtered_mv": 6579,
       "playing": "at rest"
      }
     ],
     "ended": {
-     "at_s": 160.56,
+     "at_s": 159.78,
      "mid_move": false,
      "playing": "at rest",
      "true_mv": 6513,
      "filtered_mv": 6573,
-     "last_move": "a walk at 144.5 s",
+     "last_move": "a walk at 143.7 s",
      "update": false
     }
    },
@@ -455,7 +455,7 @@
      }
     }
    ],
-   "live": false,
+   "partial_to_s": null,
    "fetched_by": "card",
    "fetched_at": null,
    "laptop_clock": null,
@@ -483,7 +483,7 @@
    "protocol": "2.0",
    "started": null,
    "started_from": null,
-   "duration_s": 75.9,
+   "duration_s": 75.2,
    "battery_mv": {
     "first": 8047,
     "last": 7914
@@ -492,12 +492,12 @@
     "lowest": {
      "true_mv": 7899,
      "filtered_mv": 7914,
-     "at_s": 75.87,
+     "at_s": 75.1,
      "playing": "at rest"
     },
     "signs": [],
     "ended": {
-     "at_s": 75.93,
+     "at_s": 75.16,
      "mid_move": false,
      "playing": "at rest",
      "true_mv": 7899,
@@ -507,7 +507,7 @@
     }
    },
    "moves": [],
-   "live": false,
+   "partial_to_s": null,
    "fetched_by": "card",
    "fetched_at": null,
    "laptop_clock": null,
@@ -557,7 +557,7 @@
    "protocol": "2.0",
    "started": null,
    "started_from": null,
-   "duration_s": 312.6,
+   "duration_s": 311.8,
    "battery_mv": {
     "first": 7931,
     "last": 7094
@@ -566,17 +566,17 @@
     "lowest": {
      "true_mv": 6910,
      "filtered_mv": 7120,
-     "at_s": 303.96,
+     "at_s": 303.17,
      "playing": "a walk (crawl)"
     },
     "signs": [],
     "ended": {
-     "at_s": 312.59,
+     "at_s": 311.81,
      "mid_move": false,
      "playing": "at rest",
      "true_mv": 7109,
      "filtered_mv": 7094,
-     "last_move": "a walk at 300.5 s",
+     "last_move": "a walk at 299.7 s",
      "update": false
     }
    },
@@ -648,7 +648,7 @@
      }
     }
    ],
-   "live": false,
+   "partial_to_s": null,
    "fetched_by": "card",
    "fetched_at": null,
    "laptop_clock": null,
@@ -679,7 +679,7 @@
    "protocol": "2.0",
    "started": null,
    "started_from": null,
-   "duration_s": 38.4,
+   "duration_s": 37.6,
    "battery_mv": {
     "first": 7912,
     "last": 7662
@@ -688,17 +688,17 @@
     "lowest": {
      "true_mv": 7252,
      "filtered_mv": 7582,
-     "at_s": 36.44,
+     "at_s": 35.66,
      "playing": "at rest"
     },
     "signs": [],
     "ended": {
-     "at_s": 38.4,
+     "at_s": 37.62,
      "mid_move": false,
      "playing": "at rest",
      "true_mv": 7707,
      "filtered_mv": 7662,
-     "last_move": "rear_up at 30.0 s",
+     "last_move": "rear_up at 29.2 s",
      "update": false
     }
    },
@@ -712,7 +712,7 @@
      }
     }
    ],
-   "live": false,
+   "partial_to_s": null,
    "fetched_by": "card",
    "fetched_at": null,
    "laptop_clock": null,
@@ -744,7 +744,7 @@
    "protocol": "2.0",
    "started": null,
    "started_from": null,
-   "duration_s": 75.8,
+   "duration_s": 75.0,
    "battery_mv": {
     "first": 7800,
     "last": 7472
@@ -753,12 +753,12 @@
     "lowest": {
      "true_mv": 7331,
      "filtered_mv": 7481,
-     "at_s": 71.58,
+     "at_s": 70.81,
      "playing": "at rest"
     },
     "signs": [],
     "ended": {
-     "at_s": 75.78,
+     "at_s": 75.01,
      "mid_move": false,
      "playing": "at rest",
      "true_mv": 7517,
@@ -768,7 +768,7 @@
     }
    },
    "moves": [],
-   "live": false,
+   "partial_to_s": null,
    "fetched_by": "card",
    "fetched_at": null,
    "laptop_clock": null,
@@ -819,7 +819,7 @@
    "protocol": "2.0",
    "started": null,
    "started_from": null,
-   "duration_s": 647.8,
+   "duration_s": 647.0,
    "battery_mv": {
     "first": 7676,
     "last": 6627
@@ -828,17 +828,17 @@
     "lowest": {
      "true_mv": 6612,
      "filtered_mv": 6627,
-     "at_s": 647.79,
+     "at_s": 647.02,
      "playing": "at rest"
     },
     "signs": [],
     "ended": {
-     "at_s": 647.79,
+     "at_s": 647.02,
      "mid_move": false,
      "playing": "at rest",
      "true_mv": 6612,
      "filtered_mv": 6627,
-     "last_move": "a walk at 266.5 s",
+     "last_move": "a walk at 265.8 s",
      "update": false
     }
    },
@@ -917,7 +917,7 @@
      }
     }
    ],
-   "live": false,
+   "partial_to_s": null,
    "fetched_by": "card",
    "fetched_at": null,
    "laptop_clock": null,
@@ -945,7 +945,7 @@
    "protocol": "2.0",
    "started": null,
    "started_from": null,
-   "duration_s": 72.1,
+   "duration_s": 71.4,
    "battery_mv": {
     "first": 7956,
     "last": 7853
@@ -954,12 +954,12 @@
     "lowest": {
      "true_mv": 7837,
      "filtered_mv": 7852,
-     "at_s": 71.38,
+     "at_s": 70.6,
      "playing": "at rest"
     },
     "signs": [],
     "ended": {
-     "at_s": 72.14,
+     "at_s": 71.36,
      "mid_move": false,
      "playing": "at rest",
      "true_mv": 7853,
@@ -969,7 +969,7 @@
     }
    },
    "moves": [],
-   "live": false,
+   "partial_to_s": null,
    "fetched_by": "card",
    "fetched_at": null,
    "laptop_clock": null,
@@ -1004,7 +1004,7 @@
    "protocol": "2.0",
    "started": null,
    "started_from": null,
-   "duration_s": 185.3,
+   "duration_s": 184.5,
    "battery_mv": {
     "first": 7829,
     "last": 7442
@@ -1013,17 +1013,17 @@
     "lowest": {
      "true_mv": 7086,
      "filtered_mv": 7341,
-     "at_s": 132.82,
+     "at_s": 132.03,
      "playing": "a walk (longtrot)"
     },
     "signs": [],
     "ended": {
-     "at_s": 185.26,
+     "at_s": 184.47,
      "mid_move": false,
      "playing": "at rest",
      "true_mv": 7457,
      "filtered_mv": 7442,
-     "last_move": "a move at 146.0 s",
+     "last_move": "a move at 145.2 s",
      "update": false
     }
    },
@@ -1054,7 +1054,7 @@
      }
     }
    ],
-   "live": false,
+   "partial_to_s": null,
    "fetched_by": "card",
    "fetched_at": null,
    "laptop_clock": null,
@@ -1090,7 +1090,7 @@
    "protocol": "2.0",
    "started": null,
    "started_from": null,
-   "duration_s": 145.9,
+   "duration_s": 145.1,
    "battery_mv": {
     "first": 7949,
     "last": 7353
@@ -1099,17 +1099,17 @@
     "lowest": {
      "true_mv": 6913,
      "filtered_mv": 7334,
-     "at_s": 141.38,
+     "at_s": 140.61,
      "playing": "at rest"
     },
     "signs": [],
     "ended": {
-     "at_s": 145.86,
+     "at_s": 145.09,
      "mid_move": false,
      "playing": "at rest",
      "true_mv": 7323,
      "filtered_mv": 7353,
-     "last_move": "a walk at 119.7 s",
+     "last_move": "a walk at 118.9 s",
      "update": false
     }
    },
@@ -1149,7 +1149,7 @@
      }
     }
    ],
-   "live": false,
+   "partial_to_s": null,
    "fetched_by": "card",
    "fetched_at": null,
    "laptop_clock": null,
@@ -1186,7 +1186,7 @@
    "protocol": "2.0",
    "started": null,
    "started_from": null,
-   "duration_s": 210.9,
+   "duration_s": 210.1,
    "battery_mv": {
     "first": 7816,
     "last": 7893
@@ -1195,17 +1195,17 @@
     "lowest": {
      "true_mv": 7365,
      "filtered_mv": 7395,
-     "at_s": 23.93,
+     "at_s": 23.16,
      "playing": "at rest"
     },
     "signs": [],
     "ended": {
-     "at_s": 210.86,
+     "at_s": 210.09,
      "mid_move": false,
      "playing": "at rest",
      "true_mv": 7878,
      "filtered_mv": 7893,
-     "last_move": "a move at 124.4 s",
+     "last_move": "a move at 123.7 s",
      "update": false
     }
    },
@@ -1219,7 +1219,7 @@
      }
     }
    ],
-   "live": false,
+   "partial_to_s": null,
    "fetched_by": "card",
    "fetched_at": null,
    "laptop_clock": null,
@@ -1261,7 +1261,7 @@
    "protocol": "2.1",
    "started": null,
    "started_from": null,
-   "duration_s": 166.1,
+   "duration_s": 165.4,
    "battery_mv": {
     "first": 7742,
     "last": 7761
@@ -1270,17 +1270,17 @@
     "lowest": {
      "true_mv": 7018,
      "filtered_mv": 7633,
-     "at_s": 149.73,
+     "at_s": 148.96,
      "playing": "intent_righting_back frame 0 (frame 0), 0.50 s in"
     },
     "signs": [],
     "ended": {
-     "at_s": 166.13,
+     "at_s": 165.36,
      "mid_move": false,
      "playing": "at rest",
      "true_mv": 7791,
      "filtered_mv": 7761,
-     "last_move": "intent_righting_back at 156.2 s",
+     "last_move": "intent_righting_back at 155.4 s",
      "update": false
     }
    },
@@ -1351,7 +1351,7 @@
      }
     }
    ],
-   "live": false,
+   "partial_to_s": null,
    "fetched_by": "card",
    "fetched_at": null,
    "laptop_clock": null,
@@ -1383,7 +1383,7 @@
    "protocol": "2.1",
    "started": null,
    "started_from": null,
-   "duration_s": 164.6,
+   "duration_s": 163.8,
    "battery_mv": {
     "first": 7986,
     "last": 7562
@@ -1392,17 +1392,17 @@
     "lowest": {
      "true_mv": 7145,
      "filtered_mv": 7565,
-     "at_s": 156.75,
+     "at_s": 155.98,
      "playing": "at rest"
     },
     "signs": [],
     "ended": {
-     "at_s": 164.55,
+     "at_s": 163.78,
      "mid_move": false,
      "playing": "at rest",
      "true_mv": 7607,
      "filtered_mv": 7562,
-     "last_move": "rear_up at 157.5 s",
+     "last_move": "rear_up at 156.7 s",
      "update": false
     }
    },
@@ -1467,7 +1467,7 @@
      }
     }
    ],
-   "live": false,
+   "partial_to_s": null,
    "fetched_by": "card",
    "fetched_at": null,
    "laptop_clock": null,
@@ -1507,7 +1507,7 @@
    "protocol": "2.1",
    "started": null,
    "started_from": null,
-   "duration_s": 169.7,
+   "duration_s": 168.9,
    "battery_mv": {
     "first": 7932,
     "last": 7190
@@ -1516,17 +1516,17 @@
     "lowest": {
      "true_mv": 6850,
      "filtered_mv": 7090,
-     "at_s": 159.11,
+     "at_s": 158.33,
      "playing": "a walk (trot)"
     },
     "signs": [],
     "ended": {
-     "at_s": 169.7,
+     "at_s": 168.93,
      "mid_move": false,
      "playing": "at rest",
      "true_mv": 7235,
      "filtered_mv": 7190,
-     "last_move": "a walk at 153.8 s",
+     "last_move": "a walk at 153.1 s",
      "update": false
     }
    },
@@ -1564,7 +1564,7 @@
      }
     }
    ],
-   "live": false,
+   "partial_to_s": null,
    "fetched_by": "card",
    "fetched_at": null,
    "laptop_clock": null,
@@ -1626,7 +1626,7 @@
    "protocol": "3.0",
    "started": null,
    "started_from": null,
-   "duration_s": 280.8,
+   "duration_s": 280.1,
    "battery_mv": {
     "first": 7666,
     "last": 7880
@@ -1635,17 +1635,17 @@
     "lowest": {
      "true_mv": 7213,
      "filtered_mv": 7723,
-     "at_s": 161.19,
+     "at_s": 160.42,
      "playing": "intent_righting_back frame 0 (frame 0), 0.43 s in"
     },
     "signs": [],
     "ended": {
-     "at_s": 280.83,
+     "at_s": 280.06,
      "mid_move": false,
      "playing": "at rest",
      "true_mv": 7940,
      "filtered_mv": 7880,
-     "last_move": "be_resting at 275.0 s",
+     "last_move": "be_resting at 274.2 s",
      "update": false
     }
    },
@@ -1740,7 +1740,7 @@
      }
     }
    ],
-   "live": false,
+   "partial_to_s": null,
    "fetched_by": "card",
    "fetched_at": null,
    "laptop_clock": null,
@@ -1798,7 +1798,7 @@
    "protocol": "3.0",
    "started": null,
    "started_from": null,
-   "duration_s": 291.4,
+   "duration_s": 290.6,
    "battery_mv": {
     "first": 7580,
     "last": 7777
@@ -1807,39 +1807,39 @@
     "lowest": {
      "true_mv": 7245,
      "filtered_mv": 7740,
-     "at_s": 282.48,
+     "at_s": 281.71,
      "playing": "pop frame 1 (frame 1), 1.08 s in"
     },
     "signs": [
      {
       "kind": "servo_gave_way",
-      "at_s": 224.31,
+      "at_s": 222.3,
       "true_mv": 7326,
-      "filtered_mv": 7747,
-      "playing": "rear_up frame 5 (frame 5), 4.92 s in"
+      "filtered_mv": 7718,
+      "playing": "rear_up frame 5 (frame 5), 3.68 s in"
      },
      {
       "kind": "servo_gave_way",
-      "at_s": 234.2,
+      "at_s": 232.18,
       "true_mv": 7333,
-      "filtered_mv": 7776,
-      "playing": "rear_up frame 5 (frame 5), 4.94 s in"
+      "filtered_mv": 7729,
+      "playing": "rear_up frame 5 (frame 5), 3.70 s in"
      },
      {
       "kind": "servo_gave_way",
-      "at_s": 253.68,
+      "at_s": 251.62,
       "true_mv": 7428,
-      "filtered_mv": 7757,
-      "playing": "rear_up frame 5 (frame 5), 4.94 s in"
+      "filtered_mv": 7726,
+      "playing": "rear_up frame 5 (frame 5), 3.66 s in"
      }
     ],
     "ended": {
-     "at_s": 291.36,
+     "at_s": 290.59,
      "mid_move": false,
      "playing": "at rest",
      "true_mv": 7822,
      "filtered_mv": 7777,
-     "last_move": "pop at 285.5 s",
+     "last_move": "pop at 284.7 s",
      "update": false
     }
    },
@@ -1942,7 +1942,7 @@
      }
     }
    ],
-   "live": false,
+   "partial_to_s": null,
    "fetched_by": "card",
    "fetched_at": null,
    "laptop_clock": null,
@@ -2006,7 +2006,7 @@
    "protocol": "3.0",
    "started": null,
    "started_from": null,
-   "duration_s": 344.2,
+   "duration_s": 343.4,
    "battery_mv": {
     "first": 7587,
     "last": 7563
@@ -2015,39 +2015,17 @@
     "lowest": {
      "true_mv": 6898,
      "filtered_mv": 7258,
-     "at_s": 332.88,
+     "at_s": 332.11,
      "playing": "a walk (trot)"
     },
-    "signs": [
-     {
-      "kind": "servo_gave_way",
-      "at_s": 82.19,
-      "true_mv": 7593,
-      "filtered_mv": 7855,
-      "playing": "rear_up frame 6 (rise2), 3.18 s in"
-     },
-     {
-      "kind": "servo_gave_way",
-      "at_s": 185.75,
-      "true_mv": 7310,
-      "filtered_mv": 7765,
-      "playing": "rear_up frame 6 (rise2), 3.10 s in"
-     },
-     {
-      "kind": "servo_gave_way",
-      "at_s": 220.68,
-      "true_mv": 7182,
-      "filtered_mv": 7743,
-      "playing": "rear_up frame 6 (rise2), 3.12 s in"
-     }
-    ],
+    "signs": [],
     "ended": {
-     "at_s": 344.16,
+     "at_s": 343.39,
      "mid_move": false,
      "playing": "at rest",
      "true_mv": 7608,
      "filtered_mv": 7563,
-     "last_move": "be_resting at 338.9 s",
+     "last_move": "be_resting at 338.1 s",
      "update": false
     }
    },
@@ -2165,7 +2143,7 @@
      }
     }
    ],
-   "live": false,
+   "partial_to_s": null,
    "fetched_by": "card",
    "fetched_at": null,
    "laptop_clock": null,
@@ -2217,7 +2195,7 @@
    "protocol": "3.1",
    "started": null,
    "started_from": null,
-   "duration_s": 113.2,
+   "duration_s": 112.4,
    "battery_mv": {
     "first": 7474,
     "last": 7673
@@ -2226,17 +2204,17 @@
     "lowest": {
      "true_mv": 7101,
      "filtered_mv": 7551,
-     "at_s": 92.4,
+     "at_s": 91.63,
      "playing": "rear_up frame 3 (up), 2.74 s in"
     },
     "signs": [],
     "ended": {
-     "at_s": 113.2,
+     "at_s": 112.43,
      "mid_move": false,
      "playing": "at rest",
      "true_mv": 7658,
      "filtered_mv": 7673,
-     "last_move": "a walk at 97.1 s",
+     "last_move": "a walk at 96.4 s",
      "update": false
     }
    },
@@ -2332,7 +2310,7 @@
      }
     }
    ],
-   "live": false,
+   "partial_to_s": null,
    "fetched_by": "card",
    "fetched_at": null,
    "laptop_clock": null,
@@ -2376,7 +2354,7 @@
    "protocol": "3.1",
    "started": null,
    "started_from": null,
-   "duration_s": 408.9,
+   "duration_s": 408.1,
    "battery_mv": {
     "first": 7529,
     "last": 6666
@@ -2385,17 +2363,17 @@
     "lowest": {
      "true_mv": 6247,
      "filtered_mv": 6622,
-     "at_s": 383.15,
+     "at_s": 382.39,
      "playing": "a walk (trot)"
     },
     "signs": [],
     "ended": {
-     "at_s": 408.89,
+     "at_s": 408.13,
      "mid_move": false,
      "playing": "at rest",
      "true_mv": 6741,
      "filtered_mv": 6666,
-     "last_move": "be_resting at 403.6 s",
+     "last_move": "be_resting at 402.8 s",
      "update": false
     }
    },
@@ -2433,7 +2411,7 @@
      }
     }
    ],
-   "live": false,
+   "partial_to_s": null,
    "fetched_by": "card",
    "fetched_at": null,
    "laptop_clock": null,
@@ -2487,7 +2465,7 @@
    "protocol": "3.1",
    "started": null,
    "started_from": null,
-   "duration_s": 223.0,
+   "duration_s": 222.3,
    "battery_mv": {
     "first": 7345,
     "last": 6652
@@ -2496,17 +2474,17 @@
     "lowest": {
      "true_mv": 6419,
      "filtered_mv": 6614,
-     "at_s": 218.65,
+     "at_s": 217.88,
      "playing": "be_resting frame 1 (frame 1), 0.88 s in"
     },
     "signs": [],
     "ended": {
-     "at_s": 223.05,
+     "at_s": 222.28,
      "mid_move": false,
      "playing": "at rest",
      "true_mv": 6727,
      "filtered_mv": 6652,
-     "last_move": "be_resting at 217.7 s",
+     "last_move": "be_resting at 217.0 s",
      "update": false
     }
    },
@@ -2624,7 +2602,7 @@
      }
     }
    ],
-   "live": false,
+   "partial_to_s": null,
    "fetched_by": "card",
    "fetched_at": null,
    "laptop_clock": null,
@@ -2665,7 +2643,7 @@
    "protocol": "3.1",
    "started": null,
    "started_from": null,
-   "duration_s": 226.3,
+   "duration_s": 225.5,
    "battery_mv": {
     "first": 7470,
     "last": 7474
@@ -2674,17 +2652,17 @@
     "lowest": {
      "true_mv": 6869,
      "filtered_mv": 7289,
-     "at_s": 217.76,
+     "at_s": 216.99,
      "playing": "rear_up frame 3 (up), 2.73 s in"
     },
     "signs": [],
     "ended": {
-     "at_s": 226.28,
+     "at_s": 225.51,
      "mid_move": false,
      "playing": "at rest",
      "true_mv": 7504,
      "filtered_mv": 7474,
-     "last_move": "be_standing at 221.6 s",
+     "last_move": "be_standing at 220.9 s",
      "update": false
     }
    },
@@ -2722,7 +2700,7 @@
      }
     }
    ],
-   "live": false,
+   "partial_to_s": null,
    "fetched_by": "card",
    "fetched_at": null,
    "laptop_clock": null,
@@ -2799,7 +2777,7 @@
    "protocol": "3.1",
    "started": null,
    "started_from": null,
-   "duration_s": 298.2,
+   "duration_s": 297.4,
    "battery_mv": {
     "first": 7508,
     "last": 6803
@@ -2808,25 +2786,17 @@
     "lowest": {
      "true_mv": 6473,
      "filtered_mv": 6773,
-     "at_s": 264.26,
+     "at_s": 263.48,
      "playing": "come_here frame 4 (r4), 2.03 s in"
     },
-    "signs": [
-     {
-      "kind": "servo_gave_way",
-      "at_s": 161.69,
-      "true_mv": 6998,
-      "filtered_mv": 7263,
-      "playing": "a walk (walk)"
-     }
-    ],
+    "signs": [],
     "ended": {
-     "at_s": 298.22,
+     "at_s": 297.44,
      "mid_move": false,
      "playing": "at rest",
      "true_mv": 6803,
      "filtered_mv": 6803,
-     "last_move": "be_resting at 285.0 s",
+     "last_move": "be_resting at 284.2 s",
      "update": false
     }
    },
@@ -2988,7 +2958,7 @@
      }
     }
    ],
-   "live": false,
+   "partial_to_s": null,
    "fetched_by": "card",
    "fetched_at": null,
    "laptop_clock": null,
@@ -3048,7 +3018,7 @@
    "protocol": "3.1",
    "started": null,
    "started_from": null,
-   "duration_s": 242.4,
+   "duration_s": 241.6,
    "battery_mv": {
     "first": 7507,
     "last": 7394
@@ -3057,17 +3027,17 @@
     "lowest": {
      "true_mv": 6644,
      "filtered_mv": 7199,
-     "at_s": 200.36,
+     "at_s": 199.6,
      "playing": "table frame 5 (r4), 2.87 s in"
     },
     "signs": [],
     "ended": {
-     "at_s": 242.37,
+     "at_s": 241.6,
      "mid_move": false,
      "playing": "at rest",
      "true_mv": 7424,
      "filtered_mv": 7394,
-     "last_move": "be_resting at 235.4 s",
+     "last_move": "be_resting at 234.6 s",
      "update": false
     }
    },
@@ -3213,7 +3183,7 @@
      }
     }
    ],
-   "live": false,
+   "partial_to_s": null,
    "fetched_by": "card",
    "fetched_at": null,
    "laptop_clock": null,
@@ -3252,7 +3222,7 @@
    "protocol": "3.1",
    "started": null,
    "started_from": null,
-   "duration_s": 613.6,
+   "duration_s": 612.8,
    "battery_mv": {
     "first": 7522,
     "last": 6924
@@ -3261,17 +3231,17 @@
     "lowest": {
      "true_mv": 6630,
      "filtered_mv": 7320,
-     "at_s": 179.76,
+     "at_s": 178.99,
      "playing": "rear_up frame 4 (rear), 2.59 s in"
     },
     "signs": [],
     "ended": {
-     "at_s": 613.58,
+     "at_s": 612.81,
      "mid_move": false,
      "playing": "at rest",
      "true_mv": 6924,
      "filtered_mv": 6924,
-     "last_move": "be_resting at 218.7 s",
+     "last_move": "be_resting at 217.9 s",
      "update": false
     }
    },
@@ -3318,7 +3288,7 @@
      }
     }
    ],
-   "live": false,
+   "partial_to_s": null,
    "fetched_by": "card",
    "fetched_at": null,
    "laptop_clock": null,
@@ -3369,7 +3339,7 @@
    "protocol": "3.3",
    "started": null,
    "started_from": null,
-   "duration_s": 36.2,
+   "duration_s": 35.5,
    "battery_mv": {
     "first": 6877,
     "last": 6603
@@ -3378,12 +3348,12 @@
     "lowest": {
      "true_mv": 6549,
      "filtered_mv": 6837,
-     "at_s": 2.4,
+     "at_s": 1.63,
      "playing": "at rest"
     },
     "signs": [],
     "ended": {
-     "at_s": 36.22,
+     "at_s": 35.45,
      "mid_move": false,
      "playing": "at rest",
      "true_mv": 6588,
@@ -3393,7 +3363,7 @@
     }
    },
    "moves": [],
-   "live": false,
+   "partial_to_s": null,
    "fetched_by": "card",
    "fetched_at": null,
    "laptop_clock": null,
@@ -3424,7 +3394,7 @@
    "protocol": "3.3",
    "started": null,
    "started_from": null,
-   "duration_s": 63.5,
+   "duration_s": 62.7,
    "battery_mv": {
     "first": 7193,
     "last": 6930
@@ -3433,17 +3403,17 @@
     "lowest": {
      "true_mv": 6722,
      "filtered_mv": 7142,
-     "at_s": 18.34,
+     "at_s": 17.57,
      "playing": "be_standing frame 0 (frame 0), 0.44 s in"
     },
     "signs": [],
     "ended": {
-     "at_s": 63.46,
+     "at_s": 62.69,
      "mid_move": false,
      "playing": "at rest",
      "true_mv": 6930,
      "filtered_mv": 6930,
-     "last_move": "rear_up at 58.0 s",
+     "last_move": "rear_up at 57.2 s",
      "update": false
     }
    },
@@ -3473,7 +3443,7 @@
      }
     }
    ],
-   "live": false,
+   "partial_to_s": null,
    "fetched_by": "card",
    "fetched_at": null,
    "laptop_clock": null,
@@ -3523,7 +3493,7 @@
    "protocol": "3.3",
    "started": null,
    "started_from": null,
-   "duration_s": 148.0,
+   "duration_s": 147.3,
    "battery_mv": {
     "first": 7401,
     "last": 7005
@@ -3532,17 +3502,17 @@
     "lowest": {
      "true_mv": 6381,
      "filtered_mv": 6786,
-     "at_s": 122.22,
+     "at_s": 121.45,
      "playing": "a walk (trot)"
     },
     "signs": [],
     "ended": {
-     "at_s": 148.04,
+     "at_s": 147.26,
      "mid_move": false,
      "playing": "at rest",
      "true_mv": 7035,
      "filtered_mv": 7005,
-     "last_move": "be_resting at 137.9 s",
+     "last_move": "be_resting at 137.1 s",
      "update": false
     }
    },
@@ -3646,7 +3616,7 @@
      }
     }
    ],
-   "live": false,
+   "partial_to_s": null,
    "fetched_by": "card",
    "fetched_at": null,
    "laptop_clock": null,
@@ -3733,7 +3703,7 @@
    "protocol": "3.5",
    "started": null,
    "started_from": null,
-   "duration_s": 142.4,
+   "duration_s": 141.6,
    "battery_mv": {
     "first": 7483,
     "last": 7124
@@ -3742,17 +3712,17 @@
     "lowest": {
      "true_mv": 6397,
      "filtered_mv": 6937,
-     "at_s": 67.73,
+     "at_s": 66.96,
      "playing": "be_resting frame 0 (frame 0), 0.35 s in"
     },
     "signs": [],
     "ended": {
-     "at_s": 142.37,
+     "at_s": 141.6,
      "mid_move": false,
      "playing": "at rest",
      "true_mv": 7184,
      "filtered_mv": 7124,
-     "last_move": "be_resting at 135.0 s",
+     "last_move": "be_resting at 134.3 s",
      "update": false
     }
    },
@@ -3872,7 +3842,7 @@
      }
     }
    ],
-   "live": false,
+   "partial_to_s": null,
    "fetched_by": "card",
    "fetched_at": "2026-12-13T18:38:39Z",
    "laptop_clock": null,
@@ -3937,7 +3907,7 @@
    "protocol": "3.5",
    "started": null,
    "started_from": null,
-   "duration_s": 17.5,
+   "duration_s": 16.7,
    "battery_mv": {
     "first": 7334,
     "last": 6636
@@ -3946,17 +3916,17 @@
     "lowest": {
      "true_mv": 6326,
      "filtered_mv": 6836,
-     "at_s": 16.36,
+     "at_s": 15.59,
      "playing": "at rest"
     },
     "signs": [],
     "ended": {
-     "at_s": 17.48,
+     "at_s": 16.71,
      "mid_move": true,
      "playing": "be_standing frame 0 (frame 0), 0.11 s in",
      "true_mv": 6396,
      "filtered_mv": 6636,
-     "last_move": "be_standing at 17.3 s, not ended",
+     "last_move": "be_standing at 16.6 s, not ended",
      "update": false
     }
    },
@@ -3970,7 +3940,7 @@
      }
     }
    ],
-   "live": false,
+   "partial_to_s": null,
    "fetched_by": "network",
    "fetched_at": "2026-12-26T18:56:20Z",
    "laptop_clock": null,
@@ -4027,7 +3997,7 @@
    "protocol": "3.5",
    "started": null,
    "started_from": null,
-   "duration_s": 26.7,
+   "duration_s": 26.0,
    "battery_mv": {
     "first": 7281,
     "last": 6290
@@ -4036,17 +4006,17 @@
     "lowest": {
      "true_mv": 6040,
      "filtered_mv": 6355,
-     "at_s": 25.52,
+     "at_s": 24.75,
      "playing": "a walk (trot)"
     },
     "signs": [],
     "ended": {
-     "at_s": 26.72,
+     "at_s": 25.95,
      "mid_move": true,
      "playing": "a walk (trot)",
      "true_mv": 6065,
      "filtered_mv": 6290,
-     "last_move": "a walk at 20.2 s, not ended",
+     "last_move": "a walk at 19.5 s, not ended",
      "update": false
     }
    },
@@ -4076,7 +4046,7 @@
      }
     }
    ],
-   "live": false,
+   "partial_to_s": null,
    "fetched_by": "network",
    "fetched_at": "2026-12-26T18:56:20Z",
    "laptop_clock": null,
@@ -4145,7 +4115,7 @@
    "protocol": "3.5",
    "started": null,
    "started_from": null,
-   "duration_s": 59.1,
+   "duration_s": 58.4,
    "battery_mv": {
     "first": 7675,
     "last": 6238
@@ -4154,25 +4124,25 @@
     "lowest": {
      "true_mv": 6023,
      "filtered_mv": 6263,
-     "at_s": 58.82,
+     "at_s": 58.05,
      "playing": "dig frame 2 (r1), 0.77 s in"
     },
     "signs": [
      {
       "kind": "pi_undervoltage",
-      "at_s": 24.0,
+      "at_s": 23.23,
       "true_mv": 6079,
       "filtered_mv": 6543,
       "playing": "rear_up frame 4 (rear), 2.89 s in"
      }
     ],
     "ended": {
-     "at_s": 59.14,
+     "at_s": 58.37,
      "mid_move": true,
      "playing": "dig frame 5 (r4), 1.09 s in",
      "true_mv": 6088,
      "filtered_mv": 6238,
-     "last_move": "dig at 58.0 s, not ended",
+     "last_move": "dig at 57.2 s, not ended",
      "update": false
     }
    },
@@ -4259,7 +4229,7 @@
      }
     }
    ],
-   "live": false,
+   "partial_to_s": null,
    "fetched_by": "network",
    "fetched_at": "2026-12-26T18:56:20Z",
    "laptop_clock": null,
@@ -4313,7 +4283,7 @@
    "protocol": "3.5",
    "started": null,
    "started_from": null,
-   "duration_s": 26.5,
+   "duration_s": 25.7,
    "battery_mv": {
     "first": 7804,
     "last": 7733
@@ -4322,17 +4292,17 @@
     "lowest": {
      "true_mv": 7435,
      "filtered_mv": 7735,
-     "at_s": 19.48,
+     "at_s": 18.72,
      "playing": "at rest"
     },
     "signs": [],
     "ended": {
-     "at_s": 26.48,
+     "at_s": 25.71,
      "mid_move": false,
      "playing": "at rest",
      "true_mv": 7568,
      "filtered_mv": 7733,
-     "last_move": "be_standing at 20.6 s",
+     "last_move": "be_standing at 19.8 s",
      "update": false
     }
    },
@@ -4346,7 +4316,7 @@
      }
     }
    ],
-   "live": false,
+   "partial_to_s": null,
    "fetched_by": "network",
    "fetched_at": "2026-12-26T18:56:20Z",
    "laptop_clock": null,
@@ -4408,7 +4378,7 @@
    "protocol": "3.5",
    "started": null,
    "started_from": null,
-   "duration_s": 85.0,
+   "duration_s": 84.3,
    "battery_mv": {
     "first": 7799,
     "last": 7721
@@ -4417,17 +4387,17 @@
     "lowest": {
      "true_mv": 7220,
      "filtered_mv": 7625,
-     "at_s": 62.62,
+     "at_s": 61.86,
      "playing": "be_resting frame 0 (frame 0), 0.37 s in"
     },
     "signs": [],
     "ended": {
-     "at_s": 85.02,
+     "at_s": 84.25,
      "mid_move": false,
      "playing": "at rest",
      "true_mv": 7721,
      "filtered_mv": 7721,
-     "last_move": "be_resting at 62.2 s",
+     "last_move": "be_resting at 61.4 s",
      "update": false
     }
    },
@@ -4497,7 +4467,7 @@
      }
     }
    ],
-   "live": false,
+   "partial_to_s": null,
    "fetched_by": "network",
    "fetched_at": "2026-12-26T18:56:20Z",
    "laptop_clock": null,
@@ -4553,7 +4523,7 @@
    "protocol": "3.5",
    "started": null,
    "started_from": null,
-   "duration_s": 1028.1,
+   "duration_s": 1027.3,
    "battery_mv": {
     "first": 7791,
     "last": 7559
@@ -4562,17 +4532,17 @@
     "lowest": {
      "true_mv": 7105,
      "filtered_mv": 7585,
-     "at_s": 529.25,
+     "at_s": 528.48,
      "playing": "be_standing frame 0 (frame 0), 0.34 s in"
     },
     "signs": [],
     "ended": {
-     "at_s": 1028.11,
+     "at_s": 1027.34,
      "mid_move": false,
      "playing": "at rest",
      "true_mv": 7589,
      "filtered_mv": 7559,
-     "last_move": "be_standing at 582.7 s",
+     "last_move": "be_standing at 581.9 s",
      "update": false
     }
    },
@@ -4594,7 +4564,7 @@
      }
     }
    ],
-   "live": false,
+   "partial_to_s": null,
    "fetched_by": "network",
    "fetched_at": "2026-12-26T18:56:20Z",
    "laptop_clock": null,
@@ -4653,7 +4623,7 @@
    "protocol": "3.5",
    "started": "2026-12-26T18:55:26Z",
    "started_from": "a laptop's clock at a network fetch during the boot less the mind's uptime then",
-   "duration_s": 3190.4,
+   "duration_s": 3189.6,
    "battery_mv": {
     "first": 8336,
     "last": 8518
@@ -4662,12 +4632,12 @@
     "lowest": {
      "true_mv": 8265,
      "filtered_mv": 8295,
-     "at_s": 72.41,
+     "at_s": 71.64,
      "playing": "at rest"
     },
     "signs": [],
     "ended": {
-     "at_s": 3190.35,
+     "at_s": 3189.58,
      "mid_move": false,
      "playing": "at rest",
      "true_mv": 8518,
@@ -4677,7 +4647,7 @@
     }
    },
    "moves": [],
-   "live": false,
+   "partial_to_s": null,
    "fetched_by": "card",
    "fetched_at": "2026-12-26T18:56:20Z",
    "laptop_clock": {
@@ -4733,7 +4703,7 @@
    "protocol": "3.5",
    "started": null,
    "started_from": null,
-   "duration_s": 106.0,
+   "duration_s": 105.2,
    "battery_mv": {
     "first": 8524,
     "last": 8506
@@ -4742,12 +4712,12 @@
     "lowest": {
      "true_mv": 8458,
      "filtered_mv": 8503,
-     "at_s": 10.9,
+     "at_s": 10.11,
      "playing": "at rest"
     },
     "signs": [],
     "ended": {
-     "at_s": 106.03,
+     "at_s": 105.23,
      "mid_move": false,
      "playing": "at rest",
      "true_mv": 8506,
@@ -4757,7 +4727,7 @@
     }
    },
    "moves": [],
-   "live": false,
+   "partial_to_s": null,
    "fetched_by": "card",
    "fetched_at": "2026-12-26T20:17:17Z",
    "laptop_clock": null,
@@ -4810,7 +4780,7 @@
    "protocol": "3.5",
    "started": null,
    "started_from": null,
-   "duration_s": 504.5,
+   "duration_s": 503.8,
    "battery_mv": {
     "first": 8518,
     "last": 8344
@@ -4819,20 +4789,20 @@
     "lowest": {
      "true_mv": 8303,
      "filtered_mv": 8348,
-     "at_s": 495.31,
+     "at_s": 494.52,
      "playing": "at rest"
     },
     "signs": [
      {
       "kind": "pi_restart",
-      "at_s": 5.03,
+      "at_s": 4.24,
       "true_mv": 8480,
       "filtered_mv": 8510,
       "playing": "at rest"
      }
     ],
     "ended": {
-     "at_s": 504.55,
+     "at_s": 503.76,
      "mid_move": false,
      "playing": "at rest",
      "true_mv": 8344,
@@ -4842,7 +4812,7 @@
     }
    },
    "moves": [],
-   "live": false,
+   "partial_to_s": null,
    "fetched_by": "card",
    "fetched_at": "2026-12-26T20:17:17Z",
    "laptop_clock": null,
@@ -4897,7 +4867,7 @@
    "protocol": "3.5",
    "started": null,
    "started_from": null,
-   "duration_s": 222.4,
+   "duration_s": 221.6,
    "battery_mv": {
     "first": 8391,
     "last": 8264
@@ -4906,12 +4876,12 @@
     "lowest": {
      "true_mv": 7868,
      "filtered_mv": 8273,
-     "at_s": 166.13,
+     "at_s": 165.36,
      "playing": "at rest"
     },
     "signs": [],
     "ended": {
-     "at_s": 222.42,
+     "at_s": 221.64,
      "mid_move": false,
      "playing": "at rest",
      "true_mv": 8264,
@@ -4921,7 +4891,7 @@
     }
    },
    "moves": [],
-   "live": false,
+   "partial_to_s": null,
    "fetched_by": "card",
    "fetched_at": "2026-12-26T20:17:17Z",
    "laptop_clock": null,
@@ -4980,7 +4950,7 @@
    "protocol": "3.5",
    "started": null,
    "started_from": null,
-   "duration_s": 3040.8,
+   "duration_s": 3040.1,
    "battery_mv": {
     "first": 8329,
     "last": 8176
@@ -4989,12 +4959,12 @@
     "lowest": {
      "true_mv": 8141,
      "filtered_mv": 8171,
-     "at_s": 2980.63,
+     "at_s": 2979.86,
      "playing": "at rest"
     },
     "signs": [],
     "ended": {
-     "at_s": 3040.83,
+     "at_s": 3040.06,
      "mid_move": false,
      "playing": "at rest",
      "true_mv": 8176,
@@ -5004,7 +4974,7 @@
     }
    },
    "moves": [],
-   "live": false,
+   "partial_to_s": null,
    "fetched_by": "card",
    "fetched_at": "2026-12-27T01:09:54Z",
    "laptop_clock": null,
@@ -5087,7 +5057,7 @@
    "protocol": "3.6",
    "started": null,
    "started_from": null,
-   "duration_s": 226.3,
+   "duration_s": 225.5,
    "battery_mv": {
     "first": 8443,
     "last": 8267
@@ -5096,17 +5066,17 @@
     "lowest": {
      "true_mv": 7550,
      "filtered_mv": 8173,
-     "at_s": 164.7,
+     "at_s": 163.93,
      "playing": "table frame 5 (r4), 2.89 s in"
     },
     "signs": [],
     "ended": {
-     "at_s": 226.27,
+     "at_s": 225.5,
      "mid_move": false,
      "playing": "at rest",
      "true_mv": 8307,
      "filtered_mv": 8267,
-     "last_move": "be_resting at 221.6 s",
+     "last_move": "be_resting at 220.8 s",
      "update": false
     }
    },
@@ -5242,7 +5212,7 @@
      }
     }
    ],
-   "live": false,
+   "partial_to_s": null,
    "fetched_by": "network",
    "fetched_at": "2026-12-27T02:02:41Z",
    "laptop_clock": null,
@@ -5304,7 +5274,7 @@
    "protocol": "3.6",
    "started": "2026-12-27T02:01:55Z",
    "started_from": "a laptop's clock at a network fetch during the boot less the mind's uptime then",
-   "duration_s": 120.0,
+   "duration_s": 119.2,
    "battery_mv": {
     "first": 8357,
     "last": 8296
@@ -5313,22 +5283,14 @@
     "lowest": {
      "true_mv": 8267,
      "filtered_mv": 8295,
-     "at_s": 116.46,
+     "at_s": 115.68,
      "playing": "at rest"
     },
     "signs": [],
-    "ended": {
-     "at_s": 120.02,
-     "mid_move": false,
-     "playing": "at rest",
-     "true_mv": 8317,
-     "filtered_mv": 8296,
-     "last_move": "none",
-     "update": false
-    }
+    "ended": null
    },
    "moves": [],
-   "live": true,
+   "partial_to_s": 119.2,
    "fetched_by": "network",
    "fetched_at": "2026-12-27T02:02:41Z",
    "laptop_clock": {
@@ -5374,7 +5336,7 @@
      }
     }
    ],
-   "live": false,
+   "partial_to_s": null,
    "fetched_by": null,
    "fetched_at": null,
    "laptop_clock": null,
@@ -5399,7 +5361,7 @@
    "battery_mv": null,
    "pack": null,
    "moves": [],
-   "live": false,
+   "partial_to_s": null,
    "fetched_by": null,
    "fetched_at": null,
    "laptop_clock": null,
@@ -5449,7 +5411,7 @@
     }
    },
    "moves": [],
-   "live": false,
+   "partial_to_s": null,
    "fetched_by": "network",
    "fetched_at": null,
    "laptop_clock": null,
@@ -5492,7 +5454,7 @@
      }
     }
    ],
-   "live": false,
+   "partial_to_s": null,
    "fetched_by": "network",
    "fetched_at": null,
    "laptop_clock": null,
@@ -5535,7 +5497,7 @@
      }
     }
    ],
-   "live": false,
+   "partial_to_s": null,
    "fetched_by": "network",
    "fetched_at": null,
    "laptop_clock": null,
@@ -5578,7 +5540,7 @@
      }
     }
    ],
-   "live": false,
+   "partial_to_s": null,
    "fetched_by": "network",
    "fetched_at": null,
    "laptop_clock": null,
@@ -5621,7 +5583,7 @@
      }
     }
    ],
-   "live": false,
+   "partial_to_s": null,
    "fetched_by": "network",
    "fetched_at": null,
    "laptop_clock": null,
@@ -5664,7 +5626,7 @@
      }
     }
    ],
-   "live": false,
+   "partial_to_s": null,
    "fetched_by": "network",
    "fetched_at": null,
    "laptop_clock": null,
@@ -5707,7 +5669,7 @@
      }
     }
    ],
-   "live": false,
+   "partial_to_s": null,
    "fetched_by": "network",
    "fetched_at": null,
    "laptop_clock": null,
@@ -5750,7 +5712,7 @@
      }
     }
    ],
-   "live": false,
+   "partial_to_s": null,
    "fetched_by": "network",
    "fetched_at": null,
    "laptop_clock": null,
@@ -5792,7 +5754,7 @@
      }
     }
    ],
-   "live": false,
+   "partial_to_s": null,
    "fetched_by": "network",
    "fetched_at": null,
    "laptop_clock": null,
@@ -5834,7 +5796,7 @@
      }
     }
    ],
-   "live": false,
+   "partial_to_s": null,
    "fetched_by": "network",
    "fetched_at": null,
    "laptop_clock": null,
@@ -5876,7 +5838,7 @@
      }
     }
    ],
-   "live": false,
+   "partial_to_s": null,
    "fetched_by": "network",
    "fetched_at": null,
    "laptop_clock": null,
@@ -5919,7 +5881,7 @@
      }
     }
    ],
-   "live": false,
+   "partial_to_s": null,
    "fetched_by": "network",
    "fetched_at": null,
    "laptop_clock": null,
@@ -5962,7 +5924,7 @@
      }
     }
    ],
-   "live": false,
+   "partial_to_s": null,
    "fetched_by": "network",
    "fetched_at": null,
    "laptop_clock": null,
@@ -6005,7 +5967,7 @@
      }
     }
    ],
-   "live": false,
+   "partial_to_s": null,
    "fetched_by": "network",
    "fetched_at": null,
    "laptop_clock": null,
@@ -6048,7 +6010,7 @@
      }
     }
    ],
-   "live": false,
+   "partial_to_s": null,
    "fetched_by": "network",
    "fetched_at": null,
    "laptop_clock": null,
@@ -6091,7 +6053,7 @@
      }
     }
    ],
-   "live": false,
+   "partial_to_s": null,
    "fetched_by": "network",
    "fetched_at": null,
    "laptop_clock": null,
@@ -6133,7 +6095,7 @@
      }
     }
    ],
-   "live": false,
+   "partial_to_s": null,
    "fetched_by": "network",
    "fetched_at": null,
    "laptop_clock": null,
@@ -6175,7 +6137,7 @@
      }
     }
    ],
-   "live": false,
+   "partial_to_s": null,
    "fetched_by": "network",
    "fetched_at": null,
    "laptop_clock": null,
@@ -6218,7 +6180,7 @@
      }
     }
    ],
-   "live": false,
+   "partial_to_s": null,
    "fetched_by": "network",
    "fetched_at": null,
    "laptop_clock": null,
@@ -6261,7 +6223,7 @@
      }
     }
    ],
-   "live": false,
+   "partial_to_s": null,
    "fetched_by": "network",
    "fetched_at": null,
    "laptop_clock": null,
@@ -6304,7 +6266,7 @@
      }
     }
    ],
-   "live": false,
+   "partial_to_s": null,
    "fetched_by": "network",
    "fetched_at": null,
    "laptop_clock": null,
@@ -6347,7 +6309,7 @@
      }
     }
    ],
-   "live": false,
+   "partial_to_s": null,
    "fetched_by": "network",
    "fetched_at": null,
    "laptop_clock": null,
@@ -6390,7 +6352,7 @@
      }
     }
    ],
-   "live": false,
+   "partial_to_s": null,
    "fetched_by": "network",
    "fetched_at": null,
    "laptop_clock": null,
@@ -6433,7 +6395,7 @@
      }
     }
    ],
-   "live": false,
+   "partial_to_s": null,
    "fetched_by": "network",
    "fetched_at": null,
    "laptop_clock": null,
@@ -6476,7 +6438,7 @@
      }
     }
    ],
-   "live": false,
+   "partial_to_s": null,
    "fetched_by": "network",
    "fetched_at": null,
    "laptop_clock": null,
@@ -6519,7 +6481,7 @@
      }
     }
    ],
-   "live": false,
+   "partial_to_s": null,
    "fetched_by": "network",
    "fetched_at": null,
    "laptop_clock": null,
@@ -6561,7 +6523,7 @@
      }
     }
    ],
-   "live": false,
+   "partial_to_s": null,
    "fetched_by": "network",
    "fetched_at": null,
    "laptop_clock": null,
@@ -6603,7 +6565,7 @@
      }
     }
    ],
-   "live": false,
+   "partial_to_s": null,
    "fetched_by": "network",
    "fetched_at": null,
    "laptop_clock": null,
@@ -6645,7 +6607,7 @@
      }
     }
    ],
-   "live": false,
+   "partial_to_s": null,
    "fetched_by": "network",
    "fetched_at": null,
    "laptop_clock": null,
@@ -6687,7 +6649,7 @@
      }
     }
    ],
-   "live": false,
+   "partial_to_s": null,
    "fetched_by": "network",
    "fetched_at": null,
    "laptop_clock": null,
@@ -6730,7 +6692,7 @@
      }
     }
    ],
-   "live": false,
+   "partial_to_s": null,
    "fetched_by": "network",
    "fetched_at": null,
    "laptop_clock": null,
@@ -6773,7 +6735,7 @@
      }
     }
    ],
-   "live": false,
+   "partial_to_s": null,
    "fetched_by": "network",
    "fetched_at": null,
    "laptop_clock": null,
@@ -6816,7 +6778,7 @@
      }
     }
    ],
-   "live": false,
+   "partial_to_s": null,
    "fetched_by": "network",
    "fetched_at": null,
    "laptop_clock": null,
@@ -6859,7 +6821,7 @@
      }
     }
    ],
-   "live": false,
+   "partial_to_s": null,
    "fetched_by": "network",
    "fetched_at": null,
    "laptop_clock": null,
@@ -6902,7 +6864,7 @@
      }
     }
    ],
-   "live": false,
+   "partial_to_s": null,
    "fetched_by": "network",
    "fetched_at": null,
    "laptop_clock": null,
@@ -6944,7 +6906,7 @@
      }
     }
    ],
-   "live": false,
+   "partial_to_s": null,
    "fetched_by": "network",
    "fetched_at": null,
    "laptop_clock": null,
@@ -6987,7 +6949,7 @@
      }
     }
    ],
-   "live": false,
+   "partial_to_s": null,
    "fetched_by": "network",
    "fetched_at": null,
    "laptop_clock": null,
@@ -7030,7 +6992,7 @@
      }
     }
    ],
-   "live": false,
+   "partial_to_s": null,
    "fetched_by": "network",
    "fetched_at": null,
    "laptop_clock": null,
@@ -7073,7 +7035,7 @@
      }
     }
    ],
-   "live": false,
+   "partial_to_s": null,
    "fetched_by": "network",
    "fetched_at": null,
    "laptop_clock": null,
@@ -7116,7 +7078,7 @@
      }
     }
    ],
-   "live": false,
+   "partial_to_s": null,
    "fetched_by": "network",
    "fetched_at": null,
    "laptop_clock": null,
@@ -7159,7 +7121,7 @@
      }
     }
    ],
-   "live": false,
+   "partial_to_s": null,
    "fetched_by": "network",
    "fetched_at": null,
    "laptop_clock": null,
@@ -7202,7 +7164,7 @@
      }
     }
    ],
-   "live": false,
+   "partial_to_s": null,
    "fetched_by": "network",
    "fetched_at": null,
    "laptop_clock": null,
@@ -7245,7 +7207,7 @@
      }
     }
    ],
-   "live": false,
+   "partial_to_s": null,
    "fetched_by": "network",
    "fetched_at": null,
    "laptop_clock": null,
@@ -7287,7 +7249,7 @@
      }
     }
    ],
-   "live": false,
+   "partial_to_s": null,
    "fetched_by": "network",
    "fetched_at": null,
    "laptop_clock": null,
@@ -7330,7 +7292,7 @@
      }
     }
    ],
-   "live": false,
+   "partial_to_s": null,
    "fetched_by": "network",
    "fetched_at": null,
    "laptop_clock": null,
@@ -7372,7 +7334,7 @@
      }
     }
    ],
-   "live": false,
+   "partial_to_s": null,
    "fetched_by": "network",
    "fetched_at": null,
    "laptop_clock": null,
@@ -7414,7 +7376,7 @@
      }
     }
    ],
-   "live": false,
+   "partial_to_s": null,
    "fetched_by": "network",
    "fetched_at": null,
    "laptop_clock": null,
@@ -7456,7 +7418,7 @@
      }
     }
    ],
-   "live": false,
+   "partial_to_s": null,
    "fetched_by": "network",
    "fetched_at": null,
    "laptop_clock": null,
@@ -7580,7 +7542,7 @@
      }
     }
    ],
-   "live": false,
+   "partial_to_s": null,
    "fetched_by": "network",
    "fetched_at": null,
    "laptop_clock": null,
@@ -7622,7 +7584,7 @@
      }
     }
    ],
-   "live": false,
+   "partial_to_s": null,
    "fetched_by": "network",
    "fetched_at": null,
    "laptop_clock": null,
@@ -7664,7 +7626,7 @@
      }
     }
    ],
-   "live": false,
+   "partial_to_s": null,
    "fetched_by": "network",
    "fetched_at": null,
    "laptop_clock": null,
@@ -7706,7 +7668,7 @@
      }
     }
    ],
-   "live": false,
+   "partial_to_s": null,
    "fetched_by": "network",
    "fetched_at": null,
    "laptop_clock": null,
@@ -7749,7 +7711,7 @@
      }
     }
    ],
-   "live": false,
+   "partial_to_s": null,
    "fetched_by": "network",
    "fetched_at": null,
    "laptop_clock": null,
@@ -7792,7 +7754,7 @@
      }
     }
    ],
-   "live": false,
+   "partial_to_s": null,
    "fetched_by": "network",
    "fetched_at": null,
    "laptop_clock": null,
@@ -7835,7 +7797,7 @@
      }
     }
    ],
-   "live": false,
+   "partial_to_s": null,
    "fetched_by": "network",
    "fetched_at": null,
    "laptop_clock": null,
@@ -7878,7 +7840,7 @@
      }
     }
    ],
-   "live": false,
+   "partial_to_s": null,
    "fetched_by": "network",
    "fetched_at": null,
    "laptop_clock": null,
@@ -7921,7 +7883,7 @@
      }
     }
    ],
-   "live": false,
+   "partial_to_s": null,
    "fetched_by": "network",
    "fetched_at": null,
    "laptop_clock": null,
@@ -7964,7 +7926,7 @@
      }
     }
    ],
-   "live": false,
+   "partial_to_s": null,
    "fetched_by": "network",
    "fetched_at": null,
    "laptop_clock": null,
@@ -8007,7 +7969,7 @@
      }
     }
    ],
-   "live": false,
+   "partial_to_s": null,
    "fetched_by": "network",
    "fetched_at": null,
    "laptop_clock": null,
@@ -8050,7 +8012,7 @@
      }
     }
    ],
-   "live": false,
+   "partial_to_s": null,
    "fetched_by": "network",
    "fetched_at": null,
    "laptop_clock": null,
@@ -8093,7 +8055,7 @@
      }
     }
    ],
-   "live": false,
+   "partial_to_s": null,
    "fetched_by": "network",
    "fetched_at": null,
    "laptop_clock": null,
@@ -8136,7 +8098,7 @@
      }
     }
    ],
-   "live": false,
+   "partial_to_s": null,
    "fetched_by": "network",
    "fetched_at": null,
    "laptop_clock": null,
@@ -8179,7 +8141,7 @@
      }
     }
    ],
-   "live": false,
+   "partial_to_s": null,
    "fetched_by": "network",
    "fetched_at": null,
    "laptop_clock": null,
@@ -8222,7 +8184,7 @@
      }
     }
    ],
-   "live": false,
+   "partial_to_s": null,
    "fetched_by": "network",
    "fetched_at": null,
    "laptop_clock": null,
@@ -8264,7 +8226,7 @@
      }
     }
    ],
-   "live": false,
+   "partial_to_s": null,
    "fetched_by": "network",
    "fetched_at": null,
    "laptop_clock": null,
@@ -8306,7 +8268,7 @@
      }
     }
    ],
-   "live": false,
+   "partial_to_s": null,
    "fetched_by": "network",
    "fetched_at": null,
    "laptop_clock": null,
@@ -8349,7 +8311,7 @@
      }
     }
    ],
-   "live": false,
+   "partial_to_s": null,
    "fetched_by": "network",
    "fetched_at": null,
    "laptop_clock": null,
@@ -8392,7 +8354,7 @@
      }
     }
    ],
-   "live": false,
+   "partial_to_s": null,
    "fetched_by": "network",
    "fetched_at": null,
    "laptop_clock": null,
@@ -8435,7 +8397,7 @@
      }
     }
    ],
-   "live": false,
+   "partial_to_s": null,
    "fetched_by": "network",
    "fetched_at": null,
    "laptop_clock": null,
@@ -8478,7 +8440,7 @@
      }
     }
    ],
-   "live": false,
+   "partial_to_s": null,
    "fetched_by": "network",
    "fetched_at": null,
    "laptop_clock": null,
@@ -8521,7 +8483,7 @@
      }
     }
    ],
-   "live": false,
+   "partial_to_s": null,
    "fetched_by": "network",
    "fetched_at": null,
    "laptop_clock": null,
@@ -8564,7 +8526,7 @@
      }
     }
    ],
-   "live": false,
+   "partial_to_s": null,
    "fetched_by": "network",
    "fetched_at": null,
    "laptop_clock": null,
@@ -8607,7 +8569,7 @@
      }
     }
    ],
-   "live": false,
+   "partial_to_s": null,
    "fetched_by": "network",
    "fetched_at": null,
    "laptop_clock": null,
@@ -8650,7 +8612,7 @@
      }
     }
    ],
-   "live": false,
+   "partial_to_s": null,
    "fetched_by": "network",
    "fetched_at": null,
    "laptop_clock": null,
@@ -8692,7 +8654,7 @@
      }
     }
    ],
-   "live": false,
+   "partial_to_s": null,
    "fetched_by": "network",
    "fetched_at": null,
    "laptop_clock": null,
@@ -8734,7 +8696,7 @@
      }
     }
    ],
-   "live": false,
+   "partial_to_s": null,
    "fetched_by": "network",
    "fetched_at": null,
    "laptop_clock": null,
@@ -8776,7 +8738,7 @@
      }
     }
    ],
-   "live": false,
+   "partial_to_s": null,
    "fetched_by": "network",
    "fetched_at": null,
    "laptop_clock": null,
@@ -8818,7 +8780,7 @@
      }
     }
    ],
-   "live": false,
+   "partial_to_s": null,
    "fetched_by": "network",
    "fetched_at": null,
    "laptop_clock": null,
@@ -8861,7 +8823,7 @@
      }
     }
    ],
-   "live": false,
+   "partial_to_s": null,
    "fetched_by": "network",
    "fetched_at": null,
    "laptop_clock": null,
@@ -8904,7 +8866,7 @@
      }
     }
    ],
-   "live": false,
+   "partial_to_s": null,
    "fetched_by": "network",
    "fetched_at": null,
    "laptop_clock": null,
@@ -8947,7 +8909,7 @@
      }
     }
    ],
-   "live": false,
+   "partial_to_s": null,
    "fetched_by": "network",
    "fetched_at": null,
    "laptop_clock": null,
@@ -8990,7 +8952,7 @@
      }
     }
    ],
-   "live": false,
+   "partial_to_s": null,
    "fetched_by": "network",
    "fetched_at": null,
    "laptop_clock": null,
@@ -9033,7 +8995,7 @@
      }
     }
    ],
-   "live": false,
+   "partial_to_s": null,
    "fetched_by": "network",
    "fetched_at": null,
    "laptop_clock": null,
@@ -9075,7 +9037,7 @@
      }
     }
    ],
-   "live": false,
+   "partial_to_s": null,
    "fetched_by": "network",
    "fetched_at": null,
    "laptop_clock": null,
@@ -9118,7 +9080,7 @@
      }
     }
    ],
-   "live": false,
+   "partial_to_s": null,
    "fetched_by": "network",
    "fetched_at": null,
    "laptop_clock": null,
@@ -9161,7 +9123,7 @@
      }
     }
    ],
-   "live": false,
+   "partial_to_s": null,
    "fetched_by": "network",
    "fetched_at": null,
    "laptop_clock": null,
@@ -9204,7 +9166,7 @@
      }
     }
    ],
-   "live": false,
+   "partial_to_s": null,
    "fetched_by": "network",
    "fetched_at": null,
    "laptop_clock": null,
@@ -9247,7 +9209,7 @@
      }
     }
    ],
-   "live": false,
+   "partial_to_s": null,
    "fetched_by": "network",
    "fetched_at": null,
    "laptop_clock": null,
@@ -9290,7 +9252,7 @@
      }
     }
    ],
-   "live": false,
+   "partial_to_s": null,
    "fetched_by": "network",
    "fetched_at": null,
    "laptop_clock": null,
@@ -9333,7 +9295,7 @@
      }
     }
    ],
-   "live": false,
+   "partial_to_s": null,
    "fetched_by": "network",
    "fetched_at": null,
    "laptop_clock": null,
@@ -9376,7 +9338,7 @@
      }
     }
    ],
-   "live": false,
+   "partial_to_s": null,
    "fetched_by": "network",
    "fetched_at": null,
    "laptop_clock": null,
@@ -9418,7 +9380,7 @@
      }
     }
    ],
-   "live": false,
+   "partial_to_s": null,
    "fetched_by": "network",
    "fetched_at": null,
    "laptop_clock": null,
@@ -9461,7 +9423,7 @@
      }
     }
    ],
-   "live": false,
+   "partial_to_s": null,
    "fetched_by": "network",
    "fetched_at": null,
    "laptop_clock": null,
@@ -9503,7 +9465,7 @@
      }
     }
    ],
-   "live": false,
+   "partial_to_s": null,
    "fetched_by": "network",
    "fetched_at": null,
    "laptop_clock": null,
@@ -9545,7 +9507,7 @@
      }
     }
    ],
-   "live": false,
+   "partial_to_s": null,
    "fetched_by": "network",
    "fetched_at": null,
    "laptop_clock": null,
@@ -9587,7 +9549,7 @@
      }
     }
    ],
-   "live": false,
+   "partial_to_s": null,
    "fetched_by": "network",
    "fetched_at": null,
    "laptop_clock": null,
@@ -9635,7 +9597,7 @@
      }
     }
    ],
-   "live": false,
+   "partial_to_s": null,
    "fetched_by": null,
    "fetched_at": null,
    "laptop_clock": null,
@@ -9678,7 +9640,7 @@
      }
     }
    ],
-   "live": false,
+   "partial_to_s": null,
    "fetched_by": "card",
    "fetched_at": null,
    "laptop_clock": null,
@@ -9721,7 +9683,7 @@
      }
     }
    ],
-   "live": false,
+   "partial_to_s": null,
    "fetched_by": "card",
    "fetched_at": null,
    "laptop_clock": null,
@@ -9763,7 +9725,7 @@
      }
     }
    ],
-   "live": false,
+   "partial_to_s": null,
    "fetched_by": "card",
    "fetched_at": null,
    "laptop_clock": null,
@@ -9805,7 +9767,7 @@
      }
     }
    ],
-   "live": false,
+   "partial_to_s": null,
    "fetched_by": "card",
    "fetched_at": null,
    "laptop_clock": null,
@@ -9848,7 +9810,7 @@
      }
     }
    ],
-   "live": false,
+   "partial_to_s": null,
    "fetched_by": "card",
    "fetched_at": null,
    "laptop_clock": null,
@@ -9891,7 +9853,7 @@
      }
     }
    ],
-   "live": false,
+   "partial_to_s": null,
    "fetched_by": "card",
    "fetched_at": null,
    "laptop_clock": null,
@@ -9934,7 +9896,7 @@
      }
     }
    ],
-   "live": false,
+   "partial_to_s": null,
    "fetched_by": "card",
    "fetched_at": null,
    "laptop_clock": null,
@@ -9977,7 +9939,7 @@
      }
     }
    ],
-   "live": false,
+   "partial_to_s": null,
    "fetched_by": "card",
    "fetched_at": null,
    "laptop_clock": null,
@@ -10020,7 +9982,7 @@
      }
     }
    ],
-   "live": false,
+   "partial_to_s": null,
    "fetched_by": "card",
    "fetched_at": null,
    "laptop_clock": null,
@@ -10063,7 +10025,7 @@
      }
     }
    ],
-   "live": false,
+   "partial_to_s": null,
    "fetched_by": "card",
    "fetched_at": null,
    "laptop_clock": null,
@@ -10106,7 +10068,7 @@
      }
     }
    ],
-   "live": false,
+   "partial_to_s": null,
    "fetched_by": "card",
    "fetched_at": null,
    "laptop_clock": null,
@@ -10149,7 +10111,7 @@
      }
     }
    ],
-   "live": false,
+   "partial_to_s": null,
    "fetched_by": "card",
    "fetched_at": null,
    "laptop_clock": null,
@@ -10191,7 +10153,7 @@
      }
     }
    ],
-   "live": false,
+   "partial_to_s": null,
    "fetched_by": "card",
    "fetched_at": null,
    "laptop_clock": null,
@@ -10233,7 +10195,7 @@
      }
     }
    ],
-   "live": false,
+   "partial_to_s": null,
    "fetched_by": "card",
    "fetched_at": null,
    "laptop_clock": null,
@@ -10275,7 +10237,7 @@
      }
     }
    ],
-   "live": false,
+   "partial_to_s": null,
    "fetched_by": "card",
    "fetched_at": null,
    "laptop_clock": null,
@@ -10317,7 +10279,7 @@
      }
     }
    ],
-   "live": false,
+   "partial_to_s": null,
    "fetched_by": "card",
    "fetched_at": null,
    "laptop_clock": null,
@@ -10360,7 +10322,7 @@
      }
     }
    ],
-   "live": false,
+   "partial_to_s": null,
    "fetched_by": "card",
    "fetched_at": null,
    "laptop_clock": null,
@@ -10403,7 +10365,7 @@
      }
     }
    ],
-   "live": false,
+   "partial_to_s": null,
    "fetched_by": "card",
    "fetched_at": null,
    "laptop_clock": null,
@@ -10446,7 +10408,7 @@
      }
     }
    ],
-   "live": false,
+   "partial_to_s": null,
    "fetched_by": "card",
    "fetched_at": null,
    "laptop_clock": null,
@@ -10489,7 +10451,7 @@
      }
     }
    ],
-   "live": false,
+   "partial_to_s": null,
    "fetched_by": "card",
    "fetched_at": null,
    "laptop_clock": null,
@@ -10532,7 +10494,7 @@
      }
     }
    ],
-   "live": false,
+   "partial_to_s": null,
    "fetched_by": "card",
    "fetched_at": null,
    "laptop_clock": null,
@@ -10574,7 +10536,7 @@
      }
     }
    ],
-   "live": false,
+   "partial_to_s": null,
    "fetched_by": "card",
    "fetched_at": null,
    "laptop_clock": null,
@@ -10617,7 +10579,7 @@
      }
     }
    ],
-   "live": false,
+   "partial_to_s": null,
    "fetched_by": "card",
    "fetched_at": null,
    "laptop_clock": null,
@@ -10660,7 +10622,7 @@
      }
     }
    ],
-   "live": false,
+   "partial_to_s": null,
    "fetched_by": "card",
    "fetched_at": null,
    "laptop_clock": null,
@@ -10703,7 +10665,7 @@
      }
     }
    ],
-   "live": false,
+   "partial_to_s": null,
    "fetched_by": "card",
    "fetched_at": null,
    "laptop_clock": null,
@@ -10746,7 +10708,7 @@
      }
     }
    ],
-   "live": false,
+   "partial_to_s": null,
    "fetched_by": "card",
    "fetched_at": null,
    "laptop_clock": null,
@@ -10789,7 +10751,7 @@
      }
     }
    ],
-   "live": false,
+   "partial_to_s": null,
    "fetched_by": "card",
    "fetched_at": null,
    "laptop_clock": null,
@@ -10832,7 +10794,7 @@
      }
     }
    ],
-   "live": false,
+   "partial_to_s": null,
    "fetched_by": "card",
    "fetched_at": null,
    "laptop_clock": null,
@@ -10875,7 +10837,7 @@
      }
     }
    ],
-   "live": false,
+   "partial_to_s": null,
    "fetched_by": "card",
    "fetched_at": null,
    "laptop_clock": null,
@@ -10917,7 +10879,7 @@
      }
     }
    ],
-   "live": false,
+   "partial_to_s": null,
    "fetched_by": "card",
    "fetched_at": null,
    "laptop_clock": null,
@@ -10960,7 +10922,7 @@
      }
     }
    ],
-   "live": false,
+   "partial_to_s": null,
    "fetched_by": "card",
    "fetched_at": null,
    "laptop_clock": null,
@@ -11002,7 +10964,7 @@
      }
     }
    ],
-   "live": false,
+   "partial_to_s": null,
    "fetched_by": "card",
    "fetched_at": null,
    "laptop_clock": null,
@@ -11044,7 +11006,7 @@
      }
     }
    ],
-   "live": false,
+   "partial_to_s": null,
    "fetched_by": "card",
    "fetched_at": null,
    "laptop_clock": null,
@@ -11086,7 +11048,7 @@
      }
     }
    ],
-   "live": false,
+   "partial_to_s": null,
    "fetched_by": "card",
    "fetched_at": null,
    "laptop_clock": null,
@@ -11136,7 +11098,7 @@
     }
    },
    "moves": [],
-   "live": false,
+   "partial_to_s": null,
    "fetched_by": "network",
    "fetched_at": null,
    "laptop_clock": null,
@@ -11179,7 +11141,7 @@
      }
     }
    ],
-   "live": false,
+   "partial_to_s": null,
    "fetched_by": "network",
    "fetched_at": null,
    "laptop_clock": null,
@@ -11222,7 +11184,7 @@
      }
     }
    ],
-   "live": false,
+   "partial_to_s": null,
    "fetched_by": "network",
    "fetched_at": null,
    "laptop_clock": null,
@@ -11265,7 +11227,7 @@
      }
     }
    ],
-   "live": false,
+   "partial_to_s": null,
    "fetched_by": "network",
    "fetched_at": null,
    "laptop_clock": null,
@@ -11308,7 +11270,7 @@
      }
     }
    ],
-   "live": false,
+   "partial_to_s": null,
    "fetched_by": "network",
    "fetched_at": null,
    "laptop_clock": null,
@@ -11351,7 +11313,7 @@
      }
     }
    ],
-   "live": false,
+   "partial_to_s": null,
    "fetched_by": "network",
    "fetched_at": null,
    "laptop_clock": null,
@@ -11394,7 +11356,7 @@
      }
     }
    ],
-   "live": false,
+   "partial_to_s": null,
    "fetched_by": "network",
    "fetched_at": null,
    "laptop_clock": null,
@@ -11437,7 +11399,7 @@
      }
     }
    ],
-   "live": false,
+   "partial_to_s": null,
    "fetched_by": "network",
    "fetched_at": null,
    "laptop_clock": null,
@@ -11479,7 +11441,7 @@
      }
     }
    ],
-   "live": false,
+   "partial_to_s": null,
    "fetched_by": "network",
    "fetched_at": null,
    "laptop_clock": null,
@@ -11521,7 +11483,7 @@
      }
     }
    ],
-   "live": false,
+   "partial_to_s": null,
    "fetched_by": "network",
    "fetched_at": null,
    "laptop_clock": null,
@@ -11563,7 +11525,7 @@
      }
     }
    ],
-   "live": false,
+   "partial_to_s": null,
    "fetched_by": "network",
    "fetched_at": null,
    "laptop_clock": null,
@@ -11606,7 +11568,7 @@
      }
     }
    ],
-   "live": false,
+   "partial_to_s": null,
    "fetched_by": "network",
    "fetched_at": null,
    "laptop_clock": null,
@@ -11649,7 +11611,7 @@
      }
     }
    ],
-   "live": false,
+   "partial_to_s": null,
    "fetched_by": "network",
    "fetched_at": null,
    "laptop_clock": null,
@@ -11692,7 +11654,7 @@
      }
     }
    ],
-   "live": false,
+   "partial_to_s": null,
    "fetched_by": "network",
    "fetched_at": null,
    "laptop_clock": null,
@@ -11735,7 +11697,7 @@
      }
     }
    ],
-   "live": false,
+   "partial_to_s": null,
    "fetched_by": "network",
    "fetched_at": null,
    "laptop_clock": null,
@@ -11778,7 +11740,7 @@
      }
     }
    ],
-   "live": false,
+   "partial_to_s": null,
    "fetched_by": "network",
    "fetched_at": null,
    "laptop_clock": null,
@@ -11820,7 +11782,7 @@
      }
     }
    ],
-   "live": false,
+   "partial_to_s": null,
    "fetched_by": "network",
    "fetched_at": null,
    "laptop_clock": null,
@@ -11862,7 +11824,7 @@
      }
     }
    ],
-   "live": false,
+   "partial_to_s": null,
    "fetched_by": "network",
    "fetched_at": null,
    "laptop_clock": null,
@@ -11905,7 +11867,7 @@
      }
     }
    ],
-   "live": false,
+   "partial_to_s": null,
    "fetched_by": "network",
    "fetched_at": null,
    "laptop_clock": null,
@@ -11948,7 +11910,7 @@
      }
     }
    ],
-   "live": false,
+   "partial_to_s": null,
    "fetched_by": "network",
    "fetched_at": null,
    "laptop_clock": null,
@@ -11991,7 +11953,7 @@
      }
     }
    ],
-   "live": false,
+   "partial_to_s": null,
    "fetched_by": "network",
    "fetched_at": null,
    "laptop_clock": null,
@@ -12034,7 +11996,7 @@
      }
     }
    ],
-   "live": false,
+   "partial_to_s": null,
    "fetched_by": "network",
    "fetched_at": null,
    "laptop_clock": null,
@@ -12077,7 +12039,7 @@
      }
     }
    ],
-   "live": false,
+   "partial_to_s": null,
    "fetched_by": "network",
    "fetched_at": null,
    "laptop_clock": null,
@@ -12120,7 +12082,7 @@
      }
     }
    ],
-   "live": false,
+   "partial_to_s": null,
    "fetched_by": "network",
    "fetched_at": null,
    "laptop_clock": null,
@@ -12163,7 +12125,7 @@
      }
     }
    ],
-   "live": false,
+   "partial_to_s": null,
    "fetched_by": "network",
    "fetched_at": null,
    "laptop_clock": null,
@@ -12206,7 +12168,7 @@
      }
     }
    ],
-   "live": false,
+   "partial_to_s": null,
    "fetched_by": "network",
    "fetched_at": null,
    "laptop_clock": null,
@@ -12248,7 +12210,7 @@
      }
     }
    ],
-   "live": false,
+   "partial_to_s": null,
    "fetched_by": "network",
    "fetched_at": null,
    "laptop_clock": null,
@@ -12290,7 +12252,7 @@
      }
     }
    ],
-   "live": false,
+   "partial_to_s": null,
    "fetched_by": "network",
    "fetched_at": null,
    "laptop_clock": null,
@@ -12332,7 +12294,7 @@
      }
     }
    ],
-   "live": false,
+   "partial_to_s": null,
    "fetched_by": "network",
    "fetched_at": null,
    "laptop_clock": null,
@@ -12374,7 +12336,7 @@
      }
     }
    ],
-   "live": false,
+   "partial_to_s": null,
    "fetched_by": "network",
    "fetched_at": null,
    "laptop_clock": null,
@@ -12417,7 +12379,7 @@
      }
     }
    ],
-   "live": false,
+   "partial_to_s": null,
    "fetched_by": "network",
    "fetched_at": null,
    "laptop_clock": null,
@@ -12460,7 +12422,7 @@
      }
     }
    ],
-   "live": false,
+   "partial_to_s": null,
    "fetched_by": "network",
    "fetched_at": null,
    "laptop_clock": null,
@@ -12503,7 +12465,7 @@
      }
     }
    ],
-   "live": false,
+   "partial_to_s": null,
    "fetched_by": "network",
    "fetched_at": null,
    "laptop_clock": null,
@@ -12546,7 +12508,7 @@
      }
     }
    ],
-   "live": false,
+   "partial_to_s": null,
    "fetched_by": "network",
    "fetched_at": null,
    "laptop_clock": null,
@@ -12589,7 +12551,7 @@
      }
     }
    ],
-   "live": false,
+   "partial_to_s": null,
    "fetched_by": "network",
    "fetched_at": null,
    "laptop_clock": null,
@@ -12631,7 +12593,7 @@
      }
     }
    ],
-   "live": false,
+   "partial_to_s": null,
    "fetched_by": "network",
    "fetched_at": null,
    "laptop_clock": null,
@@ -12674,7 +12636,7 @@
      }
     }
    ],
-   "live": false,
+   "partial_to_s": null,
    "fetched_by": "network",
    "fetched_at": null,
    "laptop_clock": null,
@@ -12717,7 +12679,7 @@
      }
     }
    ],
-   "live": false,
+   "partial_to_s": null,
    "fetched_by": "network",
    "fetched_at": null,
    "laptop_clock": null,
@@ -12760,7 +12722,7 @@
      }
     }
    ],
-   "live": false,
+   "partial_to_s": null,
    "fetched_by": "network",
    "fetched_at": null,
    "laptop_clock": null,
@@ -12803,7 +12765,7 @@
      }
     }
    ],
-   "live": false,
+   "partial_to_s": null,
    "fetched_by": "network",
    "fetched_at": null,
    "laptop_clock": null,
@@ -12846,7 +12808,7 @@
      }
     }
    ],
-   "live": false,
+   "partial_to_s": null,
    "fetched_by": "network",
    "fetched_at": null,
    "laptop_clock": null,
@@ -12889,7 +12851,7 @@
      }
     }
    ],
-   "live": false,
+   "partial_to_s": null,
    "fetched_by": "network",
    "fetched_at": null,
    "laptop_clock": null,
@@ -12932,7 +12894,7 @@
      }
     }
    ],
-   "live": false,
+   "partial_to_s": null,
    "fetched_by": "network",
    "fetched_at": null,
    "laptop_clock": null,
@@ -12974,7 +12936,7 @@
      }
     }
    ],
-   "live": false,
+   "partial_to_s": null,
    "fetched_by": "network",
    "fetched_at": null,
    "laptop_clock": null,
@@ -13017,7 +12979,7 @@
      }
     }
    ],
-   "live": false,
+   "partial_to_s": null,
    "fetched_by": "network",
    "fetched_at": null,
    "laptop_clock": null,
@@ -13059,7 +13021,7 @@
      }
     }
    ],
-   "live": false,
+   "partial_to_s": null,
    "fetched_by": "network",
    "fetched_at": null,
    "laptop_clock": null,
@@ -13101,7 +13063,7 @@
      }
     }
    ],
-   "live": false,
+   "partial_to_s": null,
    "fetched_by": "network",
    "fetched_at": null,
    "laptop_clock": null,
@@ -13143,7 +13105,7 @@
      }
     }
    ],
-   "live": false,
+   "partial_to_s": null,
    "fetched_by": "network",
    "fetched_at": null,
    "laptop_clock": null,
@@ -13267,7 +13229,7 @@
      }
     }
    ],
-   "live": false,
+   "partial_to_s": null,
    "fetched_by": "network",
    "fetched_at": null,
    "laptop_clock": null,
@@ -13309,7 +13271,7 @@
      }
     }
    ],
-   "live": false,
+   "partial_to_s": null,
    "fetched_by": "network",
    "fetched_at": null,
    "laptop_clock": null,
@@ -13351,7 +13313,7 @@
      }
     }
    ],
-   "live": false,
+   "partial_to_s": null,
    "fetched_by": "network",
    "fetched_at": null,
    "laptop_clock": null,
@@ -13393,7 +13355,7 @@
      }
     }
    ],
-   "live": false,
+   "partial_to_s": null,
    "fetched_by": "network",
    "fetched_at": null,
    "laptop_clock": null,
@@ -13436,7 +13398,7 @@
      }
     }
    ],
-   "live": false,
+   "partial_to_s": null,
    "fetched_by": "network",
    "fetched_at": null,
    "laptop_clock": null,
@@ -13479,7 +13441,7 @@
      }
     }
    ],
-   "live": false,
+   "partial_to_s": null,
    "fetched_by": "network",
    "fetched_at": null,
    "laptop_clock": null,
@@ -13522,7 +13484,7 @@
      }
     }
    ],
-   "live": false,
+   "partial_to_s": null,
    "fetched_by": "network",
    "fetched_at": null,
    "laptop_clock": null,
@@ -13565,7 +13527,7 @@
      }
     }
    ],
-   "live": false,
+   "partial_to_s": null,
    "fetched_by": "network",
    "fetched_at": null,
    "laptop_clock": null,
@@ -13608,7 +13570,7 @@
      }
     }
    ],
-   "live": false,
+   "partial_to_s": null,
    "fetched_by": "network",
    "fetched_at": null,
    "laptop_clock": null,
@@ -13651,7 +13613,7 @@
      }
     }
    ],
-   "live": false,
+   "partial_to_s": null,
    "fetched_by": "network",
    "fetched_at": null,
    "laptop_clock": null,
@@ -13694,7 +13656,7 @@
      }
     }
    ],
-   "live": false,
+   "partial_to_s": null,
    "fetched_by": "network",
    "fetched_at": null,
    "laptop_clock": null,
@@ -13737,7 +13699,7 @@
      }
     }
    ],
-   "live": false,
+   "partial_to_s": null,
    "fetched_by": "network",
    "fetched_at": null,
    "laptop_clock": null,
@@ -13780,7 +13742,7 @@
      }
     }
    ],
-   "live": false,
+   "partial_to_s": null,
    "fetched_by": "network",
    "fetched_at": null,
    "laptop_clock": null,
@@ -13823,7 +13785,7 @@
      }
     }
    ],
-   "live": false,
+   "partial_to_s": null,
    "fetched_by": "network",
    "fetched_at": null,
    "laptop_clock": null,
@@ -13866,7 +13828,7 @@
      }
     }
    ],
-   "live": false,
+   "partial_to_s": null,
    "fetched_by": "network",
    "fetched_at": null,
    "laptop_clock": null,
@@ -13909,7 +13871,7 @@
      }
     }
    ],
-   "live": false,
+   "partial_to_s": null,
    "fetched_by": "network",
    "fetched_at": null,
    "laptop_clock": null,
@@ -13951,7 +13913,7 @@
      }
     }
    ],
-   "live": false,
+   "partial_to_s": null,
    "fetched_by": "network",
    "fetched_at": null,
    "laptop_clock": null,
@@ -13993,7 +13955,7 @@
      }
     }
    ],
-   "live": false,
+   "partial_to_s": null,
    "fetched_by": "network",
    "fetched_at": null,
    "laptop_clock": null,
@@ -14036,7 +13998,7 @@
      }
     }
    ],
-   "live": false,
+   "partial_to_s": null,
    "fetched_by": "network",
    "fetched_at": null,
    "laptop_clock": null,
@@ -14079,7 +14041,7 @@
      }
     }
    ],
-   "live": false,
+   "partial_to_s": null,
    "fetched_by": "network",
    "fetched_at": null,
    "laptop_clock": null,
@@ -14122,7 +14084,7 @@
      }
     }
    ],
-   "live": false,
+   "partial_to_s": null,
    "fetched_by": "network",
    "fetched_at": null,
    "laptop_clock": null,
@@ -14165,7 +14127,7 @@
      }
     }
    ],
-   "live": false,
+   "partial_to_s": null,
    "fetched_by": "network",
    "fetched_at": null,
    "laptop_clock": null,
@@ -14208,7 +14170,7 @@
      }
     }
    ],
-   "live": false,
+   "partial_to_s": null,
    "fetched_by": "network",
    "fetched_at": null,
    "laptop_clock": null,
@@ -14251,7 +14213,7 @@
      }
     }
    ],
-   "live": false,
+   "partial_to_s": null,
    "fetched_by": "network",
    "fetched_at": null,
    "laptop_clock": null,
@@ -14294,7 +14256,7 @@
      }
     }
    ],
-   "live": false,
+   "partial_to_s": null,
    "fetched_by": "network",
    "fetched_at": null,
    "laptop_clock": null,
@@ -14337,7 +14299,7 @@
      }
     }
    ],
-   "live": false,
+   "partial_to_s": null,
    "fetched_by": "network",
    "fetched_at": null,
    "laptop_clock": null,
@@ -14379,7 +14341,7 @@
      }
     }
    ],
-   "live": false,
+   "partial_to_s": null,
    "fetched_by": "network",
    "fetched_at": null,
    "laptop_clock": null,
@@ -14421,7 +14383,7 @@
      }
     }
    ],
-   "live": false,
+   "partial_to_s": null,
    "fetched_by": "network",
    "fetched_at": null,
    "laptop_clock": null,
@@ -14463,7 +14425,7 @@
      }
     }
    ],
-   "live": false,
+   "partial_to_s": null,
    "fetched_by": "network",
    "fetched_at": null,
    "laptop_clock": null,
@@ -14505,7 +14467,7 @@
      }
     }
    ],
-   "live": false,
+   "partial_to_s": null,
    "fetched_by": "network",
    "fetched_at": null,
    "laptop_clock": null,
@@ -14548,7 +14510,7 @@
      }
     }
    ],
-   "live": false,
+   "partial_to_s": null,
    "fetched_by": "network",
    "fetched_at": null,
    "laptop_clock": null,
@@ -14591,7 +14553,7 @@
      }
     }
    ],
-   "live": false,
+   "partial_to_s": null,
    "fetched_by": "network",
    "fetched_at": null,
    "laptop_clock": null,
@@ -14634,7 +14596,7 @@
      }
     }
    ],
-   "live": false,
+   "partial_to_s": null,
    "fetched_by": "network",
    "fetched_at": null,
    "laptop_clock": null,
@@ -14677,7 +14639,7 @@
      }
     }
    ],
-   "live": false,
+   "partial_to_s": null,
    "fetched_by": "network",
    "fetched_at": null,
    "laptop_clock": null,
@@ -14720,7 +14682,7 @@
      }
     }
    ],
-   "live": false,
+   "partial_to_s": null,
    "fetched_by": "network",
    "fetched_at": null,
    "laptop_clock": null,
@@ -14762,7 +14724,7 @@
      }
     }
    ],
-   "live": false,
+   "partial_to_s": null,
    "fetched_by": "network",
    "fetched_at": null,
    "laptop_clock": null,
@@ -14805,7 +14767,7 @@
      }
     }
    ],
-   "live": false,
+   "partial_to_s": null,
    "fetched_by": "network",
    "fetched_at": null,
    "laptop_clock": null,
@@ -14848,7 +14810,7 @@
      }
     }
    ],
-   "live": false,
+   "partial_to_s": null,
    "fetched_by": "network",
    "fetched_at": null,
    "laptop_clock": null,
@@ -14891,7 +14853,7 @@
      }
     }
    ],
-   "live": false,
+   "partial_to_s": null,
    "fetched_by": "network",
    "fetched_at": null,
    "laptop_clock": null,
@@ -14934,7 +14896,7 @@
      }
     }
    ],
-   "live": false,
+   "partial_to_s": null,
    "fetched_by": "network",
    "fetched_at": null,
    "laptop_clock": null,
@@ -14977,7 +14939,7 @@
      }
     }
    ],
-   "live": false,
+   "partial_to_s": null,
    "fetched_by": "network",
    "fetched_at": null,
    "laptop_clock": null,
@@ -15020,7 +14982,7 @@
      }
     }
    ],
-   "live": false,
+   "partial_to_s": null,
    "fetched_by": "network",
    "fetched_at": null,
    "laptop_clock": null,
@@ -15063,7 +15025,7 @@
      }
     }
    ],
-   "live": false,
+   "partial_to_s": null,
    "fetched_by": "network",
    "fetched_at": null,
    "laptop_clock": null,
@@ -15105,7 +15067,7 @@
      }
     }
    ],
-   "live": false,
+   "partial_to_s": null,
    "fetched_by": "network",
    "fetched_at": null,
    "laptop_clock": null,
@@ -15148,7 +15110,7 @@
      }
     }
    ],
-   "live": false,
+   "partial_to_s": null,
    "fetched_by": "network",
    "fetched_at": null,
    "laptop_clock": null,
@@ -15190,7 +15152,7 @@
      }
     }
    ],
-   "live": false,
+   "partial_to_s": null,
    "fetched_by": "network",
    "fetched_at": null,
    "laptop_clock": null,
@@ -15232,7 +15194,7 @@
      }
     }
    ],
-   "live": false,
+   "partial_to_s": null,
    "fetched_by": "network",
    "fetched_at": null,
    "laptop_clock": null,
@@ -15274,7 +15236,7 @@
      }
     }
    ],
-   "live": false,
+   "partial_to_s": null,
    "fetched_by": "network",
    "fetched_at": null,
    "laptop_clock": null,
@@ -15322,7 +15284,7 @@
      }
     }
    ],
-   "live": false,
+   "partial_to_s": null,
    "fetched_by": null,
    "fetched_at": null,
    "laptop_clock": null,
@@ -15363,7 +15325,7 @@
      }
     }
    ],
-   "live": false,
+   "partial_to_s": null,
    "fetched_by": null,
    "fetched_at": null,
    "laptop_clock": null,
@@ -15462,7 +15424,7 @@
      }
     }
    ],
-   "live": false,
+   "partial_to_s": null,
    "fetched_by": "network",
    "fetched_at": null,
    "laptop_clock": null,
@@ -15504,7 +15466,7 @@
      }
     }
    ],
-   "live": false,
+   "partial_to_s": null,
    "fetched_by": "network",
    "fetched_at": null,
    "laptop_clock": null,
@@ -15546,7 +15508,7 @@
      }
     }
    ],
-   "live": false,
+   "partial_to_s": null,
    "fetched_by": "network",
    "fetched_at": null,
    "laptop_clock": null,
@@ -15589,7 +15551,7 @@
      }
     }
    ],
-   "live": false,
+   "partial_to_s": null,
    "fetched_by": "network",
    "fetched_at": null,
    "laptop_clock": null,
@@ -15632,7 +15594,7 @@
      }
     }
    ],
-   "live": false,
+   "partial_to_s": null,
    "fetched_by": "network",
    "fetched_at": null,
    "laptop_clock": null,
@@ -15675,7 +15637,7 @@
      }
     }
    ],
-   "live": false,
+   "partial_to_s": null,
    "fetched_by": "network",
    "fetched_at": null,
    "laptop_clock": null,
@@ -15718,7 +15680,7 @@
      }
     }
    ],
-   "live": false,
+   "partial_to_s": null,
    "fetched_by": "network",
    "fetched_at": null,
    "laptop_clock": null,
@@ -15761,7 +15723,7 @@
      }
     }
    ],
-   "live": false,
+   "partial_to_s": null,
    "fetched_by": "network",
    "fetched_at": null,
    "laptop_clock": null,
@@ -15804,7 +15766,7 @@
      }
     }
    ],
-   "live": false,
+   "partial_to_s": null,
    "fetched_by": "network",
    "fetched_at": null,
    "laptop_clock": null,
@@ -15847,7 +15809,7 @@
      }
     }
    ],
-   "live": false,
+   "partial_to_s": null,
    "fetched_by": "network",
    "fetched_at": null,
    "laptop_clock": null,
@@ -15890,7 +15852,7 @@
      }
     }
    ],
-   "live": false,
+   "partial_to_s": null,
    "fetched_by": "network",
    "fetched_at": null,
    "laptop_clock": null,
@@ -15933,7 +15895,7 @@
      }
     }
    ],
-   "live": false,
+   "partial_to_s": null,
    "fetched_by": "network",
    "fetched_at": null,
    "laptop_clock": null,
@@ -15975,7 +15937,7 @@
      }
     }
    ],
-   "live": false,
+   "partial_to_s": null,
    "fetched_by": "network",
    "fetched_at": null,
    "laptop_clock": null,
@@ -16017,7 +15979,7 @@
      }
     }
    ],
-   "live": false,
+   "partial_to_s": null,
    "fetched_by": "network",
    "fetched_at": null,
    "laptop_clock": null,
@@ -16060,7 +16022,7 @@
      }
     }
    ],
-   "live": false,
+   "partial_to_s": null,
    "fetched_by": "network",
    "fetched_at": null,
    "laptop_clock": null,
@@ -16103,7 +16065,7 @@
      }
     }
    ],
-   "live": false,
+   "partial_to_s": null,
    "fetched_by": "network",
    "fetched_at": null,
    "laptop_clock": null,
@@ -16146,7 +16108,7 @@
      }
     }
    ],
-   "live": false,
+   "partial_to_s": null,
    "fetched_by": "network",
    "fetched_at": null,
    "laptop_clock": null,
@@ -16189,7 +16151,7 @@
      }
     }
    ],
-   "live": false,
+   "partial_to_s": null,
    "fetched_by": "network",
    "fetched_at": null,
    "laptop_clock": null,
@@ -16232,7 +16194,7 @@
      }
     }
    ],
-   "live": false,
+   "partial_to_s": null,
    "fetched_by": "network",
    "fetched_at": null,
    "laptop_clock": null,
@@ -16275,7 +16237,7 @@
      }
     }
    ],
-   "live": false,
+   "partial_to_s": null,
    "fetched_by": "network",
    "fetched_at": null,
    "laptop_clock": null,
@@ -16318,7 +16280,7 @@
      }
     }
    ],
-   "live": false,
+   "partial_to_s": null,
    "fetched_by": "network",
    "fetched_at": null,
    "laptop_clock": null,
@@ -16361,7 +16323,7 @@
      }
     }
    ],
-   "live": false,
+   "partial_to_s": null,
    "fetched_by": "network",
    "fetched_at": null,
    "laptop_clock": null,
@@ -16403,7 +16365,7 @@
      }
     }
    ],
-   "live": false,
+   "partial_to_s": null,
    "fetched_by": "network",
    "fetched_at": null,
    "laptop_clock": null,
@@ -16445,7 +16407,7 @@
      }
     }
    ],
-   "live": false,
+   "partial_to_s": null,
    "fetched_by": "network",
    "fetched_at": null,
    "laptop_clock": null,
@@ -16487,7 +16449,7 @@
      }
     }
    ],
-   "live": false,
+   "partial_to_s": null,
    "fetched_by": "network",
    "fetched_at": null,
    "laptop_clock": null,
@@ -16529,7 +16491,7 @@
      }
     }
    ],
-   "live": false,
+   "partial_to_s": null,
    "fetched_by": "network",
    "fetched_at": null,
    "laptop_clock": null,
@@ -16572,7 +16534,7 @@
      }
     }
    ],
-   "live": false,
+   "partial_to_s": null,
    "fetched_by": "network",
    "fetched_at": null,
    "laptop_clock": null,
@@ -16615,7 +16577,7 @@
      }
     }
    ],
-   "live": false,
+   "partial_to_s": null,
    "fetched_by": "network",
    "fetched_at": null,
    "laptop_clock": null,
@@ -16658,7 +16620,7 @@
      }
     }
    ],
-   "live": false,
+   "partial_to_s": null,
    "fetched_by": "network",
    "fetched_at": null,
    "laptop_clock": null,
@@ -16701,7 +16663,7 @@
      }
     }
    ],
-   "live": false,
+   "partial_to_s": null,
    "fetched_by": "network",
    "fetched_at": null,
    "laptop_clock": null,
@@ -16744,7 +16706,7 @@
      }
     }
    ],
-   "live": false,
+   "partial_to_s": null,
    "fetched_by": "network",
    "fetched_at": null,
    "laptop_clock": null,
@@ -16786,7 +16748,7 @@
      }
     }
    ],
-   "live": false,
+   "partial_to_s": null,
    "fetched_by": "network",
    "fetched_at": null,
    "laptop_clock": null,
@@ -16829,7 +16791,7 @@
      }
     }
    ],
-   "live": false,
+   "partial_to_s": null,
    "fetched_by": "network",
    "fetched_at": null,
    "laptop_clock": null,
@@ -16872,7 +16834,7 @@
      }
     }
    ],
-   "live": false,
+   "partial_to_s": null,
    "fetched_by": "network",
    "fetched_at": null,
    "laptop_clock": null,
@@ -16915,7 +16877,7 @@
      }
     }
    ],
-   "live": false,
+   "partial_to_s": null,
    "fetched_by": "network",
    "fetched_at": null,
    "laptop_clock": null,
@@ -16958,7 +16920,7 @@
      }
     }
    ],
-   "live": false,
+   "partial_to_s": null,
    "fetched_by": "network",
    "fetched_at": null,
    "laptop_clock": null,
@@ -17001,7 +16963,7 @@
      }
     }
    ],
-   "live": false,
+   "partial_to_s": null,
    "fetched_by": "network",
    "fetched_at": null,
    "laptop_clock": null,
@@ -17044,7 +17006,7 @@
      }
     }
    ],
-   "live": false,
+   "partial_to_s": null,
    "fetched_by": "network",
    "fetched_at": null,
    "laptop_clock": null,
@@ -17087,7 +17049,7 @@
      }
     }
    ],
-   "live": false,
+   "partial_to_s": null,
    "fetched_by": "network",
    "fetched_at": null,
    "laptop_clock": null,
@@ -17129,7 +17091,7 @@
      }
     }
    ],
-   "live": false,
+   "partial_to_s": null,
    "fetched_by": "network",
    "fetched_at": null,
    "laptop_clock": null,
@@ -17172,7 +17134,7 @@
      }
     }
    ],
-   "live": false,
+   "partial_to_s": null,
    "fetched_by": "network",
    "fetched_at": null,
    "laptop_clock": null,
@@ -17214,7 +17176,7 @@
      }
     }
    ],
-   "live": false,
+   "partial_to_s": null,
    "fetched_by": "network",
    "fetched_at": null,
    "laptop_clock": null,
@@ -17256,7 +17218,7 @@
      }
     }
    ],
-   "live": false,
+   "partial_to_s": null,
    "fetched_by": "network",
    "fetched_at": null,
    "laptop_clock": null,
@@ -17298,7 +17260,7 @@
      }
     }
    ],
-   "live": false,
+   "partial_to_s": null,
    "fetched_by": "network",
    "fetched_at": null,
    "laptop_clock": null,
@@ -17333,7 +17295,7 @@
      }
     }
    ],
-   "live": false,
+   "partial_to_s": null,
    "fetched_by": "network",
    "fetched_at": null,
    "laptop_clock": null,
@@ -17368,7 +17330,7 @@
      }
     }
    ],
-   "live": false,
+   "partial_to_s": null,
    "fetched_by": "network",
    "fetched_at": null,
    "laptop_clock": null,
@@ -17403,7 +17365,7 @@
      }
     }
    ],
-   "live": false,
+   "partial_to_s": null,
    "fetched_by": "network",
    "fetched_at": null,
    "laptop_clock": null,
@@ -17438,7 +17400,7 @@
      }
     }
    ],
-   "live": false,
+   "partial_to_s": null,
    "fetched_by": "network",
    "fetched_at": null,
    "laptop_clock": null,
@@ -17473,7 +17435,7 @@
      }
     }
    ],
-   "live": false,
+   "partial_to_s": null,
    "fetched_by": "network",
    "fetched_at": null,
    "laptop_clock": null,
@@ -17508,7 +17470,7 @@
      }
     }
    ],
-   "live": false,
+   "partial_to_s": null,
    "fetched_by": "network",
    "fetched_at": null,
    "laptop_clock": null,
@@ -17543,7 +17505,7 @@
      }
     }
    ],
-   "live": false,
+   "partial_to_s": null,
    "fetched_by": "network",
    "fetched_at": null,
    "laptop_clock": null,
@@ -17578,7 +17540,7 @@
      }
     }
    ],
-   "live": false,
+   "partial_to_s": null,
    "fetched_by": "network",
    "fetched_at": null,
    "laptop_clock": null,
@@ -17613,7 +17575,7 @@
      }
     }
    ],
-   "live": false,
+   "partial_to_s": null,
    "fetched_by": "network",
    "fetched_at": null,
    "laptop_clock": null,
@@ -17648,7 +17610,7 @@
      }
     }
    ],
-   "live": false,
+   "partial_to_s": null,
    "fetched_by": "network",
    "fetched_at": null,
    "laptop_clock": null,
@@ -17683,7 +17645,7 @@
      }
     }
    ],
-   "live": false,
+   "partial_to_s": null,
    "fetched_by": "network",
    "fetched_at": null,
    "laptop_clock": null,
@@ -17718,7 +17680,7 @@
      }
     }
    ],
-   "live": false,
+   "partial_to_s": null,
    "fetched_by": "network",
    "fetched_at": null,
    "laptop_clock": null,
@@ -17753,7 +17715,7 @@
      }
     }
    ],
-   "live": false,
+   "partial_to_s": null,
    "fetched_by": "network",
    "fetched_at": null,
    "laptop_clock": null,
@@ -17788,7 +17750,7 @@
      }
     }
    ],
-   "live": false,
+   "partial_to_s": null,
    "fetched_by": "network",
    "fetched_at": null,
    "laptop_clock": null,
@@ -17823,7 +17785,7 @@
      }
     }
    ],
-   "live": false,
+   "partial_to_s": null,
    "fetched_by": "network",
    "fetched_at": null,
    "laptop_clock": null,
@@ -17858,7 +17820,7 @@
      }
     }
    ],
-   "live": false,
+   "partial_to_s": null,
    "fetched_by": "network",
    "fetched_at": null,
    "laptop_clock": null,
@@ -17893,7 +17855,7 @@
      }
     }
    ],
-   "live": false,
+   "partial_to_s": null,
    "fetched_by": "network",
    "fetched_at": null,
    "laptop_clock": null,
@@ -17928,7 +17890,7 @@
      }
     }
    ],
-   "live": false,
+   "partial_to_s": null,
    "fetched_by": "network",
    "fetched_at": null,
    "laptop_clock": null,
@@ -17963,7 +17925,7 @@
      }
     }
    ],
-   "live": false,
+   "partial_to_s": null,
    "fetched_by": "network",
    "fetched_at": null,
    "laptop_clock": null,
@@ -17998,7 +17960,7 @@
      }
     }
    ],
-   "live": false,
+   "partial_to_s": null,
    "fetched_by": "network",
    "fetched_at": null,
    "laptop_clock": null,
@@ -18033,7 +17995,7 @@
      }
     }
    ],
-   "live": false,
+   "partial_to_s": null,
    "fetched_by": "network",
    "fetched_at": null,
    "laptop_clock": null,
@@ -18068,7 +18030,7 @@
      }
     }
    ],
-   "live": false,
+   "partial_to_s": null,
    "fetched_by": "network",
    "fetched_at": null,
    "laptop_clock": null,
@@ -18167,7 +18129,7 @@
      }
     }
    ],
-   "live": false,
+   "partial_to_s": null,
    "fetched_by": "network",
    "fetched_at": null,
    "laptop_clock": null,
@@ -18209,7 +18171,7 @@
      }
     }
    ],
-   "live": false,
+   "partial_to_s": null,
    "fetched_by": "network",
    "fetched_at": null,
    "laptop_clock": null,
@@ -18251,7 +18213,7 @@
      }
     }
    ],
-   "live": false,
+   "partial_to_s": null,
    "fetched_by": "network",
    "fetched_at": null,
    "laptop_clock": null,
@@ -18294,7 +18256,7 @@
      }
     }
    ],
-   "live": false,
+   "partial_to_s": null,
    "fetched_by": "network",
    "fetched_at": null,
    "laptop_clock": null,
@@ -18337,7 +18299,7 @@
      }
     }
    ],
-   "live": false,
+   "partial_to_s": null,
    "fetched_by": "network",
    "fetched_at": null,
    "laptop_clock": null,
@@ -18380,7 +18342,7 @@
      }
     }
    ],
-   "live": false,
+   "partial_to_s": null,
    "fetched_by": "network",
    "fetched_at": null,
    "laptop_clock": null,
@@ -18423,7 +18385,7 @@
      }
     }
    ],
-   "live": false,
+   "partial_to_s": null,
    "fetched_by": "network",
    "fetched_at": null,
    "laptop_clock": null,
@@ -18466,7 +18428,7 @@
      }
     }
    ],
-   "live": false,
+   "partial_to_s": null,
    "fetched_by": "network",
    "fetched_at": null,
    "laptop_clock": null,
@@ -18509,7 +18471,7 @@
      }
     }
    ],
-   "live": false,
+   "partial_to_s": null,
    "fetched_by": "network",
    "fetched_at": null,
    "laptop_clock": null,
@@ -18552,7 +18514,7 @@
      }
     }
    ],
-   "live": false,
+   "partial_to_s": null,
    "fetched_by": "network",
    "fetched_at": null,
    "laptop_clock": null,

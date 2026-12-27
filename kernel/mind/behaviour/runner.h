@@ -10,10 +10,8 @@
 // 3. body events: the epoch, new EVENTs (FELL, WATCHDOG, LOW_BATTERY,
 //    BATTERY_OK, BOOT, LINK_RESTORED, GOAL_REFUSED) and connection changes
 //    are logged;
-// 4. percepts: near / approaching from the snapshot's ultrasonic values
-//    (the personality's thresholds), a startle on a new fall, then the
-//    percept source's (perception's Percepts in the mind) over them, a
-//    startle kept if either says so;
+// 4. percepts: the percept source's (perception's Percepts in the mind); a
+//    startle if it says so, on a new fall, or since startle();
 // 5. the drives advance by the elapsed time with the activity of the
 //    behaviour that ran last tick;
 // 6. the root is ticked.
@@ -86,6 +84,9 @@ class Runner {
   // the body's events so far count as seen, and last_tick() is false until
   // the first tick of the new run. Not after a wind-down's poweroff.
   void restart();
+  // Something rushed at him and the request path has granted the startle its posture (request/request.h startle()):
+  // the tree startles at the next tick, whatever it was doing and whatever the scores.
+  void startle();
   // Ask for a clean wind-down (rest, then poweroff).
   void request_shutdown() { ctx_.data.shutdown_requested = true; }
   bool stopped() const { return stopped_; }
@@ -134,6 +135,7 @@ class Runner {
   bool key_connected_ = false;
   bool was_paused_ = false;
   bool was_fallen_ = false;
+  bool startled_ = false;  // startle() since the last tick
   // poll()'s grid
   bool started_ = false;
   double start_ = 0;

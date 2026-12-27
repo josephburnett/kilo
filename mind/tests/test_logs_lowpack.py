@@ -89,7 +89,7 @@ def _hello(t_us: int, cause: int) -> tuple[int, int, bytes]:
     """The body's HELLO as the mind records it, after a restart."""
     return frame(P.WalkRecord.RX, t_us, P.Hello(proto_major=3, proto_minor=0, fw_build=0x45524F43, reset_cause=int(cause),
                                                 last_alive_tick=0, caps=0, max_payload=64, pose_depth=4,
-                                                joint_count=16, config_state=0, epoch=4))
+                                                joint_count=16, reserved=0, epoch=4))
 
 
 def test_signs_with_their_voltage():

@@ -39,7 +39,6 @@ Falls::Falls(const Recording& r) : moments_(account(r)) {
     if (p.play_us != kNoTime) begins_.push_back(p.play_us);
   for (const Run& w : runs(r))
     if (w.kind == KILO_RUN_KIND_WALK && w.begin_us != kNoTime) begins_.push_back(w.begin_us);
-  for (const BodyMove& b : body_moves(r)) begins_.push_back(b.t_us);
   std::sort(begins_.begin(), begins_.end());
   for (const auto& e : r.of<kilo_event_t>(KILO_WALK_RECORD_RX, KILO_MSG_EVENT))
     if (e.v.code == KILO_EVENT_FELL) fells_.push_back(e.t_us);

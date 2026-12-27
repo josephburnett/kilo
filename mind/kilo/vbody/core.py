@@ -14,8 +14,7 @@ and the script move it; on a pty it is the wall's.
 Boots (power-on, ``reset()``, an acked REBOOT) take ``boot_s`` (the AVR's DMP init): no ticks, the boot's HELLO is
 held, and what the mind sends meanwhile waits (the UART's RX ring) and is handled first.
 
-What the fakes leave out: the TX ring never fills (no stream drops), the ultrasonic reads nothing, unsaved
-calibration survives a reboot (the config image is not read again from the fake EEPROM).
+What the fakes leave out: the TX ring never fills (no stream drops), the ultrasonic reads nothing.
 
 ``python -m kilo.vbody.core`` serves it on a pty, or with ``--lockstep`` on a socket; a script
 (kilo.vbody.lockstep) can say what happens to it.
@@ -46,7 +45,7 @@ class CoreBody:
     """The board (above). ``sent``: every frame it sent, decoded: (clock, MsgId name, message). As a
     kilo.vbody.lockstep SteppedBody it runs its ticks as they come due on ``clock``."""
 
-    def __init__(self, clock: LockClock | None = None, *, config_state: int = P.ConfigState.OK, imu_ok: bool = True,
+    def __init__(self, clock: LockClock | None = None, *, imu_ok: bool = True,
                  boot_s: float = BOOT_S, follow_model: bool = False, cause: int = P.ResetCause.COLD,
                  fw_build: int = CORE_BUILD, floor: Any = None):
         self.clock = clock or LockClock()
@@ -69,7 +68,7 @@ class CoreBody:
         self._follow: tuple[int, int] | None = None  # the attitude the next tick's IMU reports (a16)
         self._following = False
         self._next = self.clock.us
-        self.reset(cause=cause, config_state=config_state, imu_ok=imu_ok)
+        self.reset(cause=cause, imu_ok=imu_ok)
 
     # ---- the line --------------------------------------------------------------------
     def feed(self, data: bytes) -> None:
@@ -138,13 +137,12 @@ class CoreBody:
         self._out += data
 
     # ---- inputs ------------------------------------------------------------------------
-    def reset(self, warm: bool = False, *, cause: int | None = None, config_state: int = P.ConfigState.OK,
-              imu_ok: bool = True) -> None:
+    def reset(self, warm: bool = False, *, cause: int | None = None, imu_ok: bool = True) -> None:
         """Cold (power-on: epoch 0, limp, level, 8.1 V) or warm (the servos kept driving: the pose is held)."""
         if warm:
             self.board.vb_warm(int(P.ResetCause.WARM_UNEXPECTED if cause is None else cause))
         else:
-            self.board.vb_cold(int(config_state), int(imu_ok), int(P.ResetCause.COLD if cause is None else cause),
+            self.board.vb_cold(int(imu_ok), int(P.ResetCause.COLD if cause is None else cause),
                                self.fw_build)
         self._collect()
 
@@ -270,7 +268,6 @@ def main(argv: list[str] | None = None) -> int:
     import argparse
 
     ap = argparse.ArgumentParser(prog="python -m kilo.vbody.core", description=main.__doc__)
-    ap.add_argument("--config-state", type=int, default=0, help="HELLO config_state (2 = DEFAULTED)")
     ap.add_argument("--lockstep", metavar="SOCKET", help="one simulated clock with the mind (kilo.vbody.lockstep)")
     ap.add_argument("--floor", nargs="*", metavar="NAME=VALUE", help="on a body that stands on the floor (its IMU "
                     "reads what the dynamics have him do), with these numbers of the model changed (com_dx_mm=-7)")
@@ -282,7 +279,7 @@ def main(argv: list[str] | None = None) -> int:
         from kilo.tricks import dynamics
 
         floor = dynamics.NOMINAL.with_(**{k: float(v) for k, v in (x.split("=", 1) for x in args.floor)})
-    body = CoreBody(clock, config_state=args.config_state, follow_model=floor is None, floor=floor)
+    body = CoreBody(clock, follow_model=floor is None, floor=floor)
     script = Script.from_arguments(body, args)
     try:
         if args.lockstep:

@@ -4,13 +4,12 @@
 #include "posture.h"
 #include "pgm.h"
 
-void body_init(Body& b, Config* cfg, const int16_t* warm_angles, bool imu_ok, uint8_t epoch) {
+void body_init(Body& b, const int16_t* warm_angles, bool imu_ok, uint8_t epoch) {
   // Everything starts at zero (queues empty, counters 0, filter unseeded,
   // watchdog unarmed) except what is set below. The epoch is the boot epoch
   // from the reset record (core/reset.h), never the previous run's.
   memset(&b, 0, sizeof b);
   b.epoch = epoch;
-  b.cfg = cfg;
   b.att.gz = Q14_ONE;  // upright until the first packet says otherwise
   b.imu_fault = imu_ok ? 0 : 1;
   balance_init(b.bal);
@@ -204,7 +203,7 @@ static void warm_hold_step(Body& b, bool imu_fresh) {
 static void battery_step(Body& b, uint16_t counts) {
   BattLevel prev = b.batt.level;
   b.batt.raw = counts;
-  BattLevel lvl = battery_sample(b.batt, battery_counts_to_mv(counts, b.cfg->img.batt_mv_per_64));
+  BattLevel lvl = battery_sample(b.batt, battery_counts_to_mv(counts, KILO_BOARD_BATTERY_MV_PER_64));
   if (lvl == prev) return;
   if (lvl > prev) {
     if (lvl == BATT_CRITICAL) {
@@ -398,9 +397,9 @@ void body_tick(Body& b, const TickIn& in, uint16_t counts[JOINT_COUNT]) {
   // This tick's angles (the stream's pose, or STANCE's legs).
   int16_t j[DRIVEN_COUNT];
   bool ik = on || p == POSTURE_STANCE;
-  if (ik) stream_joints(f, b.bal.ax[BAL_ROLL].corr, b.bal.ax[BAL_PITCH].corr, j, &b.cfg->img.cal);
+  if (ik) stream_joints(f, b.bal.ax[BAL_ROLL].corr, b.bal.ax[BAL_PITCH].corr, j);
   // Steps 5-6: owners, crossfade, layers, limits, slew, counts.
-  arbiter_run(b.arb, b.cfg->img.cal, counts, geo ? 0 : &b.bal, ik ? j : 0, on, &b.ev, b.tick, b.epoch);
+  arbiter_run(b.arb, counts, geo ? 0 : &b.bal, ik ? j : 0, on, &b.ev, b.tick, b.epoch);
   if (ik) b.arb.limited |= f.ik_cut;
 }
 
@@ -417,8 +416,6 @@ GoalResult body_goal_posture(Body& b, uint8_t epoch, uint8_t posture, uint8_t ti
     release_reflex(b, RH_FALL);
   }
   if (!safe && b.batt.level >= BATT_LOW) return GOAL_LOW_BATT;
-  if ((posture == POSTURE_STAND || posture == POSTURE_STANCE) && b.cfg->state == CFG_DEFAULTED)
-    return GOAL_UNCALIBRATED;
   // A posture ends a POSE stream (the mind gives the joints back): IDLE
   // takes them from where they are. After joint angles (a trick) its move
   // restarts there, over `ticks`, even when the posture is the one it had
@@ -479,7 +476,6 @@ GoalResult body_pose(Body& b, const uint8_t* p) {
   bool fall_ok = p[3] & KILO_POSE_FLAGS_FALL_OK;
   if (body_fallen(b) && !fall_ok) return GOAL_FALLEN;
   if (b.batt.level >= BATT_LOW) return GOAL_LOW_BATT;
-  if (b.cfg->state == CFG_DEFAULTED) return GOAL_UNCALIBRATED;
   uint8_t idle = arbiter_idle_posture(b.arb);
   if (idle == POSTURE_LIMP || idle == POSTURE_CALIB) return GOAL_BUSY;
   if (body_fallen(b)) {  // the mind's get-up takes the joints from the fall reflex

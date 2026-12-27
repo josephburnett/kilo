@@ -961,6 +961,12 @@ void test_tired_marks() {
   t[3].design = tricks::move_design("pop");
   CHECK(power::keys_need_mv(power::MoveTable{t, 3}, kEmptyMv) == 7300);
   CHECK(power::keys_need_mv(power::MoveTable{t, 4}, kEmptyMv) == 7350);
+  // ... as do a gait key's and B6's way to standing; the way to sitting, on no key, does not
+  for (const char* move : {"walk", "crawl", "trot", "be_standing", "be_sitting"}) {
+    const power::MoveLimit one = {move, 7300, 1, tricks::move_design(move)};
+    CHECKF(power::keys_need_mv(power::MoveTable{&one, 1}, kEmptyMv) == (std::strcmp(move, "be_sitting") != 0 ? 7300 : kEmptyMv), "%s",
+           move);
+  }
   // the marks: tired under need + margin; once tired, until need + margin + clear
   const power::BatteryMarks need = power::battery_marks(kNumbers, power::MoveTable{t, 3});
   const uint16_t under = (uint16_t)(7300 + kNumbers.battery.tired_margin_mv);

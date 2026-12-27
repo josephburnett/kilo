@@ -31,7 +31,6 @@ constexpr Personality made_of(const ModelNumbers& n) {
       .sociability_growth = n.loops.drives.sociability_growth,
       .sociability_satisfy = n.loops.drives.sociability_satisfy,
       .arousal_startle = n.loops.drives.arousal_startle,
-      .arousal_approach = n.loops.drives.arousal_approach,
       .arousal_half_life_s = n.loops.drives.arousal_half_life_s,
 
       // The utility of each behaviour (BehaviourId order): the sum of weight x term.

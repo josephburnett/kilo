@@ -15,8 +15,8 @@
 // Versions. A record's or a frame's struct only ever grows at its end (protocol/wire.toml), so a shorter one is
 // an older version, and what it lacks reads as 0; a longer one is a newer version, and its tail is left out. Two
 // things are older than that rule:
-//   protocol 2's frames (before 3.0): POSE's type was FEET, told by its 16 bytes, and 0x20 to 0x24 were the
-//             trick store's commands. Item::kOld marks them; their layouts are the spec's `old_msg` structs.
+//   frames no protocol of today has: the spec's `old_msg` structs say which and how they lie. One whose type is
+//             another message's now (FEET, POSE's since) is told by its length. Item::kOld marks them.
 //   recordings of host.walk_format under 13 (no block of theirs begins with START, which says the format) hold some or all of what the mind did
 //             as words in LOG and MARK. record/old_text.h makes the typed records those words stand for, once, as
 //             the file is opened, so that whoever reads KEY, WALK_GOAL or BOOT reads them from every recording.
@@ -56,7 +56,7 @@ std::string_view kind_of_file(const uint8_t* data, size_t n);
 // A recording as the file it is kept in (.krec), which open() reads. Empty: the meta is over 64 KB.
 std::vector<uint8_t> as_file(std::string_view meta, const uint8_t* data, size_t n);
 
-// A frame of protocol 2 whose type number means something else now, or nothing (kOld).
+// A frame of a past protocol, whose type number means something else now, or nothing (kOld).
 bool is_old_frame(uint8_t msg, uint32_t len);
 
 namespace Problem {  // what is wrong with a block

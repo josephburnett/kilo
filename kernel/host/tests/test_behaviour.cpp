@@ -262,10 +262,6 @@ void test_drives() {
   CHECK(std::fabs(a.arousal - 0.9) < 1e-12);
   run_drives(a, 3.0, DriveInputs());
   CHECK(std::fabs(a.arousal - 0.45) < 0.0045);
-  in = DriveInputs();
-  in.approaching = true;
-  a.update(0.1, in, kPersonality);
-  CHECK(std::fabs(a.arousal - 0.6) < 1e-12);
   // bounds
   Drives n;
   bool inside = true;
@@ -394,6 +390,31 @@ void test_selector() {
     tick_root(sel, r.c.ctx);
     CHECK(sel.last().chosen == kIdle && std::strncmp(sel.last().reason, "fallback", 8) == 0);
   }
+  {  // startle(): whatever the scores and the dwell, once; a safety branch comes before it
+    SelRig r(0.0, 8.0, 0.1, 60.0);
+    static bool tired = false;
+    Probe rest("rest");
+    SafetyEntry safety[1] = {{"low_battery", [](Context&, void*) { return tired; }, nullptr, &rest, Activity::Rest}};
+    UtilitySelector sel(r.entries, safety, 1, r.cfg);
+    r.c.ctx.drives = Drives();
+    r.c.ctx.drives.energy = 1.0;
+    r.c.ctx.drives.arousal = r.c.ctx.drives.curiosity = 0.0;
+    tick_root(sel, r.c.ctx);
+    CHECK(sel.last().chosen == kIdle);
+    sel.startle();
+    CHECK(!r.waits[kIdle].waiting());
+    tick_root(sel, r.c.ctx);
+    CHECK(sel.last().chosen == kStartle && sel.safety() == nullptr);
+    tick_root(sel, r.c.ctx);
+    CHECK(sel.last().chosen == kStartle);  // (the dwell)
+    tired = true;
+    sel.startle();
+    tick_root(sel, r.c.ctx);
+    CHECK(std::strcmp(sel.safety(), "low_battery") == 0);
+    tired = false;
+    tick_root(sel, r.c.ctx);
+    CHECK(sel.last().chosen == kIdle);
+  }
   {  // test_safety_preempts_and_releases
     SelRig r(0.0, 8.0, 0.1, 60.0);
     static bool fallen = false;
@@ -466,12 +487,10 @@ struct FakeBody : BodyIface {
 struct FakeSource : PerceptSource {
   bool on = false;     // a face, a little to his left
   double startle = 0;  // a bump the IMU saw
-  bool rushed = false;  // something near, coming fast
   void provide(BehaviourPercepts& p, double* s) override {
     p.face = on;
     p.has_face_pan = on;
     p.face_pan = 12;
-    p.near = p.approaching = rushed;
     *s = startle;
   }
 };
@@ -628,15 +647,16 @@ void test_fall_startle_battery() {
   while (up < (int)d.hist.size() && d.hist[up].chosen == "fallen") up++;
   CHECKF(d.hist[up - 1].t >= 13.75 && d.hist[up - 1].t < 14.2, "settled until %.1f", d.hist[up - 1].t);
   CHECK(d.body.of("posture", 10).size() > 0 && d.body.of("posture", 10)[0].t > 13.75);  // none while he is down
-  d.source.rushed = true;
-  d.until(20.5);
-  d.source.rushed = false;
+  // something rushes at him, the request path having asked the posture: startle at the next tick, for its hold, the
+  // posture not asked again
+  size_t asked = d.body.of("posture").size();
+  d.runner.startle();
+  d.until(20.1);
+  CHECK(d.hist.back().chosen == "startle" && d.hist.back().drives.arousal == d.cfg.arousal_startle);
+  d.until(20 + d.cfg.startle_hold_s);
+  CHECK(d.hist.back().chosen == "startle" && d.body.of("posture").size() == asked);
   d.until(30);
-  int rushed = 0;
-  while (d.hist[rushed].t < 20 - 1e-6) rushed++;
-  const Day::Tick& rush = d.hist[rushed];
-  CHECK(rush.percepts.approaching && rush.percepts.near && std::fabs(rush.drives.arousal - 0.6) < 1e-9);
-  CHECK(!d.hist.back().percepts.approaching);
+  CHECK(d.hist.back().chosen != "startle");
   d.source.startle = 1;  // a bump: braced at once
   d.until(30.1);
   d.source.startle = 0;

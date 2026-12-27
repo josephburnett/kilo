@@ -1,4 +1,4 @@
-// request: the one path every move is asked through. The remote's keys, the laptop, the behaviour tree,
+// request: the one path every move is asked through. The remote's keys, the laptop, the behaviour tree, its startle,
 // its alive layer, the posture intents, the distance guard, light sleep and the self-measurement each build
 // one Request (who asks, what, its parameters) and get one Answer (accepted, or refused with a reason of
 // enum key_reason and the words why). Nothing else starts a move:
@@ -21,6 +21,8 @@
 //     posture waits for its end and is asked then (the newest one);
 //   - otherwise rank decides (rank(): a person and the guard, then the behaviour's tree, then the alive layer
 //     and light sleep): equal or higher takes the body, and what had it is stopped here; lower is refused (HELD).
+//     A startle (startle()) ranks as the tree does, but gives way to all a person asked, on its way or playing, and
+//     cuts one of his own tricks short.
 //     The get-up he starts by himself takes it from nobody, nor before a wish on its way.
 // So who may act does not hang on who asks first in a pass. The owner says when it has ended (play_ended(),
 // walk_ended(), release_posture(), release()), and a mode is told on and off by the part it is of (mode()).
@@ -92,9 +94,9 @@ enum class Asker : uint8_t {
   Sleep = KILO_REQUEST_ASKER_SLEEP,
   Measure = KILO_REQUEST_ASKER_MEASURE,
   Mind = KILO_REQUEST_ASKER_MIND,
+  Startle = KILO_REQUEST_ASKER_STARTLE,
 };
-constexpr int kAskers = 9;
-const char* asker_name(Asker a);  // "key", "laptop", ...
+constexpr int kAskers = 10;
 
 // What is asked (enum request_what).
 enum class What : uint8_t {
@@ -184,6 +186,9 @@ class Requests final : public engine::BatteryJudge, public MoveEnds {
 
   // The one entry: start what r asks, or refuse it; recorded either way.
   Answer ask(const Request& r);
+  // The walk of a wish on its way (state/want.h), not started yet, changed: r is what it will ask once he can walk.
+  // Recorded as any request; refused when no walk is on its way.
+  Answer change_coming(const Request& r);
   // A posture by name: "stand", "sit", "rest", "balance" (the intents, tempo: their moves at this many times
   // their own pace), else the board's own state ("calib", "zero", "stance", "limp"). balance -1: the name's.
   // words: for the log ("remote B6", "laptop": the laptop's, which its hold does not cancel).
@@ -193,9 +198,12 @@ class Requests final : public engine::BatteryJudge, public MoveEnds {
   // The get-up: from a side or his back (or moving since he lay so) to standing, the intent's Right step.
   // Asked by the Mind's righting (its guards), and for a wish (a key, the laptop) while he is down.
   Answer get_up(Asker who, const char* words);
-  // The guard's lean back (behaviour/alive.h flinch): one of the alive layer's small moves on is stopped for it, and
+  // Something rushes at him in the random mode: he braces (stand, the board's balance on; sitting: the guard has had
+  // him sit, and he leans back as he does for it). tree: the tree's own reason not to (its safety branch), or null.
+  Answer startle(const char* tree, bool sitting);
+  // The guard's and the startle's lean back (behaviour/alive.h flinch): one of the alive layer's small moves on is stopped for it, and
   // it is asked once that has ended (poll(), as a posture that waits; the newest of them goes).
-  bool lean_back();
+  bool lean_back(Asker who);
   // The posture intent under way (a posture move, the get-up) dropped: a move under way stopped (C7).
   void cancel_intent(const char* why);
   // Once a pass, after the player's: a posture asked while a trick played is asked once it has ended; a wish that

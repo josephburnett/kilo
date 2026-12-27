@@ -36,11 +36,9 @@
 #include "../src/core/posture.h"
 #include "check.h"
 #include "body_fixture.h"
-#include "fake_eeprom.h"
 #include "fake_link_hal.h"
 #include "tip_plant.h"
 
-static Config cfg;
 static Body& b = g_body;
 static uint16_t counts[16];
 static TickIn in;
@@ -74,8 +72,8 @@ static void collect() {
   }
 }
 
-static void reset(uint8_t cfg_state = CFG_MIGRATED) {
-  fixture_body(b, cfg, cfg_state);
+static void reset() {
+  body_init(b, nullptr, true);
   g_lh.reset();
   link_init(0xFEE7FEE7u, KILO_HELLO_CAPS_DMP);
   g_lh.feed(frame(KILO_MSG_SET_STREAM, 0xFF, {1, 0, 0}));  // TELEMETRY every tick
@@ -436,16 +434,13 @@ static void test_refusals() {
     }
     m[f] = m[f + 1] = 0;
   }
-  // LOW_BATT, FALLEN, UNCALIBRATED, as SET_POSTURE STAND.
+  // LOW_BATT, FALLEN, as SET_POSTURE STAND.
   b.batt.level = BATT_LOW;
   CHECK(body_pose(b, m.data()) == GOAL_LOW_BATT);
   b.batt.level = BATT_OK;
   b.fall.state = FS_FALLEN;
   CHECK(body_pose(b, m.data()) == GOAL_FALLEN);
   b.fall.state = FS_UPRIGHT;
-  cfg.state = CFG_DEFAULTED;
-  CHECK(body_pose(b, m.data()) == GOAL_UNCALIBRATED);
-  cfg.state = CFG_MIGRATED;
   CHECK(b.stream.n == 0 && !b.stream.state);
   // LIMP and CALIB: BUSY (a stream starts from a posture, never from limp).
   posture(POSTURE_LIMP);
@@ -612,11 +607,10 @@ static double plane_z(const Pose& p, const int abc[3], int leg) {
   double wx = X[3] - X[0], wy = Y[3] - Y[0], d = ux * vy - uy * vx;
   return Z[0] + ((wx * vy - wy * vx) * (Z[1] - Z[0]) + (ux * wy - uy * wx) * (Z[2] - Z[0])) / d;
 }
-// Stream p, stop, run to GAIT_STOPPED 1 (lb: LEG_LB_MM, 0 = the default).
+// Stream p, stop, run to GAIT_STOPPED 1.
 // The settle's ticks.
-static int settle_run(const Pose& p, int16_t lb = 0) {
+static int settle_run(const Pose& p) {
   stance();
-  if (lb) g_param[KILO_PARAM_LEG_LB_MM] = lb;
   Sender st = start_stream(p);
   for (int t = 0; t < 40; t++) stream_tick(st, p);
   int n = 0;
@@ -665,20 +659,20 @@ static void test_settle_plane() {
   settle_run(d);
   int m2 = (int)std::lround((d.z[LEG_RF] + d.z[LEG_LB]) / 2);
   CHECK((b.stream.cur.v[7 + LEG_LF] / 4) == m2 && (b.stream.cur.v[7 + LEG_RB] / 4) == m2);
-  // Three support feet on no plane: with Lb = 80 mm, RF 40 mm back and RB
-  // 40 mm forward stand on the same spot (D = 0): their mean.
+  // Three support feet on no plane: with Lb = 123 mm, RF 63 mm back and RB
+  // 60 mm forward stand on the same spot (D = 0): their mean.
   Pose c;
-  c.x[LEG_RF] = -40, c.x[LEG_RB] = 40, c.x[LEG_LB] = 40;
-  c.z[LEG_RF] = 70, c.z[LEG_RB] = 80, c.z[LEG_LB] = 70, c.z[LEG_LF] = 60, c.sup = 0xE;
-  settle_run(c, 80);
-  CHECK((b.stream.cur.v[7 + LEG_LF] / 4) == 73);
+  c.x[LEG_RF] = -63, c.x[LEG_RB] = 60, c.x[LEG_LB] = 60;
+  c.z[LEG_RF] = 60, c.z[LEG_RB] = 66, c.z[LEG_LB] = 60, c.z[LEG_LF] = 50, c.sup = 0xE;
+  settle_run(c);
+  CHECK((b.stream.cur.v[7 + LEG_LF] / 4) == 62);
   // A thin triangle (RB 1 mm further forward): the plane is steep, the
   // quotient is capped and the depth kept in 30..95 mm.
-  c.x[LEG_RB] = 41;
-  settle_run(c, 80);
+  c.x[LEG_RB] = 61;
+  settle_run(c);
   CHECK((b.stream.cur.v[7 + LEG_LF] / 4) == 95);
-  c.z[LEG_RB] = 60;
-  settle_run(c, 80);
+  c.z[LEG_RB] = 54;
+  settle_run(c);
   CHECK((b.stream.cur.v[7 + LEG_LF] / 4) == 30);
 }
 
@@ -876,7 +870,7 @@ static void test_joints() {
 }
 
 // ---- The end of a servo's travel ------------------------------------------------------------
-// Kilo's left hind shoulder (joint 11, servo zero 82 in his EEPROM, a2p
+// Kilo's left hind shoulder (joint 11, servo zero 82, a2p
 // 10.963, b 600) ends its pulse range at 91.375 deg: the get-up's throw
 // mirrored asks it for 97 and it stops there. Within the joint limits (-80..100) and the
 // slew, so only the pulse clamp cuts it: TELEMETRY limited says LB while it
@@ -884,19 +878,16 @@ static void test_joints() {
 // quarter degrees). At 90 nothing is cut.
 static void test_travel() {
   stance();
-  cfg.img.cal.zero_a16[11] = 82 * 16;
-  for (uint8_t id = 0; id < 16; id++) cfg.img.cal.a2p[id] = 10963;
-  cfg.img.cal.b_offset_counts = 600;
   int16_t cut = 0;
-  CHECK(joint_counts(cfg.img.cal, 11, 91 * 16, &cut) < 2500 && cut == 0);
-  CHECK(joint_counts(cfg.img.cal, 11, 97 * 16, &cut) == 2500 && cut == 90);
-  CHECK(joint_counts(cfg.img.cal, 11, -80 * 16, &cut) > 500 && cut == 0);
+  CHECK(joint_counts(11, 91 * 16, &cut) < 2500 && cut == 0);
+  CHECK(joint_counts(11, 97 * 16, &cut) == 2500 && cut == 90);
+  CHECK(joint_counts(11, -80 * 16, &cut) > 500 && cut == 0);
   Pose j;
   j.flags = 0x0F;
   for (int l = 0; l < 4; l++) j.sh[l] = 30, j.kn[l] = -30;
   auto travel_events = [] {
     int n = 0;
-    for (const Ev& e : evlog) n += e.code == KILO_EVENT_JOINT_TRAVEL;
+    for (const Ev& e : evlog) n += e.code == KILO_EVENT_JOINT_TRAVEL && (uint16_t)e.arg >> 12 == 11;
     return n;
   };
   j.sh[3] = 90;
@@ -1476,9 +1467,6 @@ static void test_tripod() {
   {
     Pose r = tripod_pose(45, -110);
     onto_tripod(r);
-    static const int16_t czp[JOINT_COUNT] = KILO_MODEL_SERVO_CZP_INIT;
-    for (uint8_t j = 0; j < JOINT_COUNT; j++) cfg.img.cal.zero_a16[j] = (int16_t)(czp[j] * 16);
-    cfg.img.cal.zero_a16[10] = KILO_MODEL_SERVO_RESEATED_RB_SHOULDER_CZP * 16;
     tick(5);
     CHECK(legs_as(r) && b.bal.ax[BAL_ROLL].corr == 0);
     TripodPlant pl;
@@ -1497,7 +1485,6 @@ static void test_tripod() {
                (tlog.back().limited & KILO_LIMITED_FLAGS_LB) && std::fabs(x - x0) < 0.5 && z0 - z < 1.5 &&
                most < 2 * 16 && off < -3,
            "knee %d corr %d roll %d", b.arb.out[7 + LEG_LB], most, in.att.roll);
-    fixture_config(cfg);
   }
   in.att = fixture_upright().att;
 }

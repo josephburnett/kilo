@@ -8,6 +8,7 @@ WIDTH columns, always the same sections in the same order, each a count over the
 instance (seconds of the mind's uptime, as its log counts), and a count of zero said with what it was looked for in.
 When a boot has more to say than fits, a section lists its worst and gives the others' times.
 
+A boot fetched while Kilo was in it is partial: the card says up to when, and every "none" is of it so far.
 A boot with blocks missing says so at its top and beside every "none": nothing is known of what was in them.
 
 The observations: which files of data/observations/ say in their head that they are about the boot, beside how many
@@ -55,6 +56,7 @@ def of_stream(s: flight.Stream) -> dict[str, Any]:
     c = recording.card(s.rec, s.mind_t0_ms * 1000)
     c["boot"] = c["boot"] or s.meta.get("boot") or 0
     c["log_clock"] = s.log_clock
+    c["partial_to_s"] = s.partial_to_s
     files = observation_files()
     c["observations"], c["observation_files"] = observations(c, files), len(files)
     return c
@@ -188,7 +190,7 @@ def _refused(rs: list[dict[str, Any]]) -> list[tuple[int, str]]:
     return out
 
 
-def _health(hs: list[dict[str, Any]]) -> tuple[list[tuple[int, str]], list[str]]:
+def _health(hs: list[dict[str, Any]], so_far: str) -> tuple[list[tuple[int, str]], list[str]]:
     rows, clean = [], {}
     for h in hs:
         if h["count"] == 0:
@@ -201,7 +203,7 @@ def _health(hs: list[dict[str, Any]]) -> tuple[list[tuple[int, str]], list[str]]
             text += f"; worst {h['worst']:+.1f}{unit} at {_s(h['worst_us'])}" if "deg" in unit else \
                     f"; worst {h['worst']:.1f}{unit} at {_s(h['worst_us'])}"
         rows.append((recording.NO_TIME, text + (f" ({h['detail'].replace('SKIPPED_', '').lower()})" if h["detail"] else "")))
-    none = "; ".join((f"0 of {of} {what}" if of else f"no {what} recorded") + ": " + ", ".join(names)
+    none = so_far + "; ".join((f"0 of {of} {what}" if of else f"no {what} recorded") + ": " + ", ".join(names)
                      for (of, what), names in clean.items())
     return rows, textwrap.wrap(none, WIDTH - 2, initial_indent="  ", subsequent_indent="  ", break_on_hyphens=False)
 
@@ -209,9 +211,11 @@ def _health(hs: list[dict[str, Any]]) -> tuple[list[tuple[int, str]], list[str]]
 def text(c: dict[str, Any]) -> str:
     n = f"boot {c['boot']}"
 
-    # "none" is of the blocks that were read, and says so when some are not there
+    # "none" is of the blocks that were read, and of the boot so far when it was not over: it says so
+    partial = c["partial_to_s"] is not None
     gone = c["blocks_missing"]
     where = f"{n}'s {c['blocks_read']} blocks read; {gone} MISSING" if gone else n
+    where += " so far" if partial else ""
     serviced = [(m["begin_us"], m["end_us"]) for m in c["maintenance"]]
     skipped = "; maintenance left out" if serviced else ""
 
@@ -231,6 +235,8 @@ def text(c: dict[str, Any]) -> str:
     if serviced:
         head.append(_cut("maintenance  " + ", ".join(f"{_s(a)} to {_s(b) if _there(b) else 'the end'}" for a, b in serviced)
                          + ": nothing might move him; no pictures, no battery learning"))
+    if partial:
+        head.insert(1, _cut(f"PARTIAL      up to {c['partial_to_s']:.1f} s: Kilo was still in this boot when it was fetched"))
     if gone:
         at = next(h for h in c["health"] if h["what"] == "blocks missing")
         head.insert(1, _cut(f"MISSING      {gone} of {gone + c['blocks_read']} blocks are not in the recording, by "
@@ -238,7 +244,7 @@ def text(c: dict[str, Any]) -> str:
     moves = f"{c['plays']} plays, {c['walks']} walks"
     blind = c["plays_verdict"] + c["plays_bare"]
     unwatched = "" if not blind else f"; {blind} plays unwatched, {c['plays_bare']} with no verdict"
-    rows, clean = _health(c["health"])
+    rows, clean = _health(c["health"], "so far " if partial else "")
     big = [o for o in c["surprises"] if o["share"] >= c["surprise_share"] or (not o["room_deg"] and abs(o["off_deg"]) >= c["near_deg"])]
     obs = [(recording.NO_TIME, f"{o['file']} (\"{o['play']}\"): the recording has {len(c['fells']) or 'no'} FELL; read it: "
             "the card cannot tell what it says") for o in c["observations"]]

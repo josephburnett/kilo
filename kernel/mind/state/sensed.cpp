@@ -1,11 +1,12 @@
 #include "state/sensed.h"
 #include "link/consts.h"
 #include "state/kilo.h"
+#include "util/dmath.h"
 
 namespace kilo {
 namespace state {
 
-void state_estimate(const Body&, const Reading& r, const Prior& prior, Sensed* s) {
+void state_estimate(const Body& body, const Reading& r, const Prior& prior, const Sent& sent, Sensed* s) {
   const kilo_telemetry_t& t = r.t;
   s->still.on_telemetry(r.at_us, t);
 
@@ -14,6 +15,10 @@ void state_estimate(const Body&, const Reading& r, const Prior& prior, Sensed* s
   s->floor_mm = prior.lying ? -1 : s->range.floor_from(down);
   s->range.feed((double)r.at_us / 1e6, t.dist_mm, (t.flags & KILO_TELEMETRY_FLAGS_DIST_FRESH) != 0, s->floor_mm,
                 (double)prior.ahead_mm / 16);
+  // his own motion as the servos show it now: the commands of their dead time ago
+  const Sent::Way own = sent.at((uint16_t)(t.tick - (uint16_t)body.lag_ticks(KILO_TICK_MS)));
+  s->approach.feed((double)r.at_us / 1e6, s->range, from_a16((double)t.rate_yaw), own.pan, from_a16((double)t.pitch) - own.tilt,
+                   own.ahead_mm);
 
   s->reflex = t.mode == KILO_MODE_FALLEN;
   s->board_rest = t.mode == KILO_MODE_IDLE && (t.flags & KILO_TELEMETRY_FLAGS_SERVOS_POWERED) &&
@@ -24,6 +29,18 @@ void state_estimate(const Body&, const Reading& r, const Prior& prior, Sensed* s
                          (intent::Cmd)prior.asked}) ||
       first)
     s->turn = {before, s->estimator.estimate().confidence, t.pitch, t.roll};
+}
+
+kilo_rec_approach_t approach_record(const Reading& r, const Sensed& s) {
+  const perception::Approach& a = s.approach;
+  kilo_rec_approach_t o = {};
+  o.tick = r.t.tick;
+  o.state = a.state();
+  o.range_mm = s.range.has() ? (uint16_t)d_iround(s.range.mm()) : (uint16_t)0;
+  o.closing_mm_s = (int16_t)d_iround(d_max(-32000, d_min(32000, a.closing_mm_s())));
+  o.own_mm_s = (int16_t)d_iround(d_min(32000, a.own_mm_s()));
+  o.sweep = (int16_t)d_iround(d_min(32000, a.sweep_deg() * 16));
+  return o;
 }
 
 bool Sensed::down() const {

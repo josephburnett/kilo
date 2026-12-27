@@ -16,13 +16,6 @@ int main() {
   CHECK(battery_counts_to_mv(650, 646) == 6561);
   CHECK(battery_counts_to_mv(832, 646) == 8398);
 
-  // The trips are this test's own (the spec's defaults move with the probe).
-  PARAM(BATT_WARN_MV) = 6500;
-  PARAM(BATT_WARN_CLEAR_MV) = 6700;
-  PARAM(BATT_LOW_MV) = 6200;
-  PARAM(BATT_LOW_CLEAR_MV) = 6600;
-  PARAM(BATT_CRIT_MV) = 6000;
-
   // The supply: the bandgap's counts at 5 V (225) are the lowest; as the
   // supply sags to 4.5 V (250 counts) the pack's reading is scaled by 225/250
   // (less the slack of a count).
@@ -41,32 +34,32 @@ int main() {
 
   battery_init(b);
   CHECK(feed(7400, 1) == BATT_OK && battery_mv(b) == 7400);  // seeded, not ramped
-  // Motion sag: 1 s dips to 6.0 V every 3 s for a minute never trip.
+  // Motion sag: 1 s dips to 4.9 V every 3 s for a minute never trip.
   for (int cycle = 0; cycle < 20; cycle++) {
-    feed(6000, 10);
+    feed(4900, 10);
     feed(7400, 20);
   }
   CHECK(b.level == BATT_OK);
-  // Steady 6.4 V: WARN after ~5 s (plus the filter's settling time).
+  // At 5.15 V: WARN after ~5 s (plus the filter's settling time).
   int n = 0;
-  while (battery_sample(b, 6400) == BATT_OK && n < 1000) n++;
+  while (battery_sample(b, 5150) == BATT_OK && n < 1000) n++;
   CHECKF(b.level == BATT_WARN && n >= 50 && n <= 120, "warn after %d samples", n);
-  // Recovery to 6.65 V is inside the hysteresis band: stays WARN.
-  feed(6650, 300);
+  // Recovery to 5.35 V is inside the hysteresis band: stays WARN.
+  feed(5350, 300);
   CHECK(b.level == BATT_WARN);
-  // Above 6.7 V for 10 s clears.
+  // Above 5.4 V for 10 s clears.
   n = 0;
-  while (battery_sample(b, 6800) != BATT_OK && n < 1000) n++;
+  while (battery_sample(b, 5500) != BATT_OK && n < 1000) n++;
   CHECKF(n >= 100 && n <= 200, "warn cleared after %d samples", n);
-  // LOW at 6.1 V; clears only above 6.6 V for 10 s (back to WARN band first).
-  feed(6100, 200);
+  // LOW at 5.05 V; clears only above 5.4 V for 10 s, and WARN with it.
+  feed(5050, 200);
   CHECK(b.level == BATT_LOW);
-  feed(6550, 300);
+  feed(5350, 300);
   CHECK(b.level == BATT_LOW);
-  feed(6650, 300);
-  CHECK(b.level == BATT_WARN);  // LOW cleared, WARN (< 6.7) still on
-  // CRITICAL: < 6.0 V for 1 s, latched even if the voltage recovers.
-  feed(5800, 100);
+  feed(5500, 300);
+  CHECK(b.level == BATT_OK);
+  // CRITICAL: < 5.0 V for 1 s, latched even if the voltage recovers.
+  feed(4900, 100);
   CHECK(b.level == BATT_CRITICAL);
   feed(8400, 1000);
   CHECK(b.level == BATT_CRITICAL);

@@ -39,11 +39,11 @@ struct MindRig {
   // battery gives the Mind this table, or one of its own, never the spec's, which is written from the
   // recordings after every run.
   static constexpr power::MoveTable kFreshPack = {nullptr, 0, 7400};
-  // kFreshPack with every move a key asks for (remote/keys.h key_move), the walks and the ways to a posture played down to empty: he is tired only
+  // kFreshPack with every move a key asks for (remote/keys.h key_move), and the way to sitting, played down to empty: he is tired only
   // near empty, so the random mode's own moves (on no key) are refused at 7400 mV while the tree stays awake.
   static power::MoveTable keys_played_pack() {
-    static const char* const ways[] = {"walk", "trot", "crawl", "be_standing", "be_sitting"};
-    static power::MoveLimit t[remote::kKeys + 5];
+    static const char* const ways[] = {"be_sitting"};  // (the ways no key names)
+    static power::MoveLimit t[remote::kKeys + 1];
     uint32_t n = 0;
     for (const char* move : ways) t[n++] = power::MoveLimit{move, 5000, 1, tricks::move_design(move)};
     for (const remote::Key& k : remote::kKeyTable) {

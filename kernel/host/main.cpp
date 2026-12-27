@@ -35,7 +35,7 @@
 // Pi with nothing in the connector.
 //
 // Exit status: 0 after --duration (or SIGINT/SIGTERM) with a HELLO seen;
-// 1 no HELLO, or the port failed; 2 the body speaks another protocol major
+// 1 no HELLO, or the port failed; 2 the body speaks another protocol
 // (refusing to drive); 3 a laptop's controller sent REBOOT, or a kernel
 // update was installed in --card DIR (the Circle kernel restarts the Pi
 // there; this program stops); 64 bad usage.
@@ -166,7 +166,7 @@ int usage() {
           "  --card DIR  take kernel updates (kilo update --host) into DIR as if it were the SD card, and\n"
           "              flash DIR/body.bin at start if the body runs another build (DIR/body-result.txt)\n"
           "exit status: 0 done (a HELLO seen), 1 no HELLO or the port failed, 2 the body speaks another\n"
-          "             protocol major, 3 REBOOT from a laptop client (kilo reboot --host) or a kernel\n"
+          "             protocol, 3 REBOOT from a laptop client (kilo reboot --host) or a kernel\n"
           "             update installed in --card DIR (kilo update --host), 64 bad usage\n",
           KILO_AUTHORIZED_KEYS);
   return 64;

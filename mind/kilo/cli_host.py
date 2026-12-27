@@ -25,8 +25,8 @@ today, and so what works here:
     kilo camera [status|snap [-o FILE]|stream [--fps N] [--for S] [--dir DIR]] --host IP   Kilo's camera
                                              (kilo.cli_camera)
     kilo sound [status|list|play NAME|on|off|volume N] --host IP [--json]   Kilo's sounds (kilo.cli_sound)
-    kilo cal [show|set J DEG|nudge J DEG|save|revert] --host IP   joint calibration (kilo.cli_cal)
-    kilo param [list|get NAME|set NAME VALUE [--save]] --host IP   the body's live parameters (kilo.cli_param)
+    kilo cal [show] --host IP   the board's joint calibration (kilo.cli_cal)
+    kilo param [list|get NAME] --host IP   the parameters the board was built with (kilo.cli_param)
     kilo runs --host IP [--json] | --fetch ... | --delete ...   the walks and tricks recorded (kilo.cli_record;
                                                    kilo walks is the same), record, bench sd, metrics
 
@@ -101,7 +101,7 @@ def print_status(st: Any) -> None:
           f"contact={bool(s & P.HostState.CONTACT)}")
     if s & P.HostState.HAS_HELLO:
         print(f"firmware    proto {h.proto_major}.{h.proto_minor}  build {h.fw_build:08x}  reset "
-              f"{enum_name(P.ResetCause, h.reset_cause)}  config {enum_name(P.ConfigState, h.config_state)}"
+              f"{enum_name(P.ResetCause, h.reset_cause)}"
               + ("" if st.proto_ok else "  PROTOCOL MISMATCH: the mind refuses to drive"))
     else:
         print("firmware    no HELLO yet")

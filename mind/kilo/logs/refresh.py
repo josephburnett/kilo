@@ -3,8 +3,8 @@ recordings folder (default its data/), brought up to date in one step after ever
 
 In this order:
 
-1. **the index** (``DIR/index.json``, kilo.logs.index): every file listed, the observations too; the entries of
-   files that did not change kept as they are, the notes always;
+1. **the index** (``DIR/index.json``, kilo.logs.index): every file listed, the observations too, each
+   entry described by the code of now, the notes kept;
 2. **the battery table and the hardware's bounds** (``[battery.pack]``, ``[battery.bounds]`` and
    ``move_floor_mv`` in protocol/learned.toml): exactly what ``kilo log battery --write DIR`` writes (it is run
    here), refused as it refuses: when the recordings are behind the table (a new card or pack: that command's
@@ -20,8 +20,8 @@ and every import makes that (protocol/gen.py).
 
 Idempotent: a second run finds nothing to do. ``--check`` writes nothing and exits 1 when any of it is stale
 (``test_data_is_refreshed`` runs it). What it derives from the folder is cached (CACHE_DIR) under the folder's
-files, the spec and this checkout's mind/kilo code, so a check of a folder that has not changed takes a moment;
-reading data/ afresh takes about half a minute.
+files, the spec and this checkout's code (CODE), so a check of a folder that has not changed takes a moment;
+reading data/ afresh takes a minute or two.
 """
 
 from __future__ import annotations
@@ -44,6 +44,7 @@ REPO = Path(__file__).resolve().parents[3]
 OWN_TOL = 0.1          # deg/s: an own turn this close to the mean over boots is the mean
 MIN_BOOTS = 2          # an own turn is written only from this many boots or more
 CACHE_VERSION = 5
+CODE = (("mind/kilo", (".py",)), ("kernel/mind", (".h", ".cpp")), ("kernel/host/core", (".h", ".cpp")))  # what derives
 CACHE_DIR = Path.home() / ".cache" / "kilo" / "refresh"
 HINT = "run python -m kilo.logs refresh"
 
@@ -146,7 +147,7 @@ def own_turns(folder: Path, learned: str) -> list[OwnTurn]:
 
 
 def _key(folder: Path, learned: str) -> str:
-    """The cache's key: the folder's files (names, sizes, times), its index, the spec, the mind's code."""
+    """The cache's key: the folder's files (names, sizes, times), its index, the spec, the code that derives."""
     from kilo.logs import index
 
     h = hashlib.sha1(f"{CACHE_VERSION}:{folder.resolve()}".encode())
@@ -157,7 +158,8 @@ def _key(folder: Path, learned: str) -> str:
         h.update(f"{rel}:{st.st_size}:{st.st_mtime_ns}\n".encode())
     ix = folder / index.INDEX
     h.update(ix.read_bytes() if ix.exists() else b"")
-    for p in sorted((REPO / "mind" / "kilo").rglob("*.py")):
+    code = [p for d, ends in CODE for p in (REPO / d).rglob("*") if p.suffix in ends]
+    for p in sorted(code):
         h.update(p.relative_to(REPO).as_posix().encode())
         h.update(p.read_bytes())
     return h.hexdigest()[:24]
@@ -259,6 +261,7 @@ class Result:
     lines: list[str] = field(default_factory=list)     # what changed, or would
     held: list[str] = field(default_factory=list)      # what the folder says that is not written, and why
     wrote: list[str] = field(default_factory=list)     # the files written
+    partial: list[str] = field(default_factory=list)   # the boots the folder holds only a part of
 
 
 def refresh(folder: Path, write: bool = True, write_model: bool = False, cache: bool = True,
@@ -271,13 +274,15 @@ def refresh(folder: Path, write: bool = True, write_model: bool = False, cache: 
     res = Result()
     old = path.read_text()
     d = derive(folder, old, cache)
+    res.partial = [f"boot {b['boot']}: partial, up to {b['partial_to_s']} s (Kilo was still in it at the fetch; the next "
+                   "fetch replaces it)" for b in json.loads(d.index).get("boots", []) if b["partial_to_s"] is not None]
     ix_path = folder / index.INDEX
     old_ix = ix_path.read_text(encoding="utf-8") if ix_path.exists() else ""
     if d.index != old_ix:
         res.stale.append("data/index.json does not list the folder's files as they are")
         res.lines += _index_lines(old_ix, d.index)
         if write:
-            index.refresh(folder)
+            index.write(folder, d.index)
             res.wrote.append(str(ix_path))
     new = old
     if d.battery_held:
@@ -309,6 +314,7 @@ def refresh(folder: Path, write: bool = True, write_model: bool = False, cache: 
 
 def report(res: Result, write: bool) -> str:
     L = list(res.lines)
+    L += res.partial
     L += [f"not written: {h}" for h in res.held]
     if res.wrote:
         L += [f"wrote {w}" for w in res.wrote]

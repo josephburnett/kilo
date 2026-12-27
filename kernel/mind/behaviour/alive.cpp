@@ -761,14 +761,14 @@ void Alive::check_drawn(double now) {
   play_move(drawn_standing_ ? stand_ : trick_, drawn_move_, now, drawn_standing_);
 }
 
-bool Alive::flinch() {
+bool Alive::flinch(request::Asker who) {
   if (owner_.playing()) return false;
   const SitMoveDef* d = sit_move_def(AliveMove::Flinch);
   build_sit(*d, d->a_hi, false, true);
   const char* why = nullptr;
   const char* problem = tricks::trick_problem(trick_);
   if (problem == nullptr) {
-    request::Answer pa = req_.ask(request::Request::small_move(request::Asker::Guard, trick_));
+    request::Answer pa = req_.ask(request::Request::small_move(who, trick_));
     play_ = pa.id;
     if (!pa.accepted) why = pa.detail;
   } else {

@@ -49,8 +49,7 @@ class FakeMind:
         self.update_stays_down = False  # after DONE, stop listening (the mind never comes back)
         self.update_begin: Any = None
         self.update_data = bytearray()
-        self.params = {i: p.default for i, p in P.PARAMS.items()}  # the body's values (PARAM_GET / PARAM_SET)
-        self.param_saves = True  # PARAM_SET persist: EEPROM_SAVED came (False: ", save not confirmed")
+        self.params = {i: p.default for i, p in P.PARAMS.items()}  # the body's values (PARAM_GET)
         self.fw_build = 0x45524F43  # the body's HELLO.fw_build in STATUS
         self._conns: list[socket.socket] = []
         threading.Thread(target=self._accept, daemon=True).start()
@@ -143,31 +142,18 @@ class FakeMind:
                 self.update_data += m.data
         elif isinstance(m, P.HostUpdateCommit):
             self._update_commit(c, seq, m)
-        elif isinstance(m, (P.HostParamGet, P.HostParamSet)):
+        elif isinstance(m, P.HostParamGet):
             self._param(c, seq, m)
         elif m.KIND == P.Kind.COMMAND:
             self._ok(c, seq, m, int(P.HostResultCode.UNSUPPORTED))
 
     def _param(self, c: socket.socket, seq: int, m: Any) -> None:
-        """PARAM_GET / PARAM_SET as kernel/mind/net/host_body.cpp answers them, with the body's rules."""
+        """PARAM_GET as kernel/mind/net/host_body.cpp answers them."""
         p = P.PARAMS.get(m.id)
         if p is None:
             self._ok(c, seq, m, int(P.HostResultCode.BAD_ARG), f"the body has no param id {m.id}".encode())
             return
-        if isinstance(m, P.HostParamGet):
-            self._send(c, P.HostParamValue(id=p.id, value=self.params[p.id], min=p.min, max=p.max, default=p.default),
-                       seq)
-            return
-        if not self.controller:
-            self._ok(c, seq, m, int(P.HostResultCode.NOT_CONTROLLER), b"take control first")
-            return
-        if not p.min <= m.value <= p.max:
-            self._ok(c, seq, m, int(P.HostResultCode.BAD_ARG),
-                     f"the body refused: {p.name} is {p.min}..{p.max} {p.unit}".encode())
-            return
-        old, self.params[p.id] = self.params[p.id], m.value
-        saved = (", saved" if self.param_saves else ", save not confirmed") if m.persist else ""
-        self._ok(c, seq, m, 0, f"{p.name} {old} -> {m.value}{saved}".encode())
+        self._send(c, P.HostParamValue(id=p.id, value=self.params[p.id], min=p.min, max=p.max, default=p.default), seq)
 
     def _update_commit(self, c: socket.socket, seq: int, m: Any) -> None:
         b, data = self.update_begin, bytes(self.update_data)
@@ -311,25 +297,13 @@ def test_trick_over_the_host_channel(mind, capsys):
 
 
 def test_params_over_the_host_channel(mind):
-    """PARAM_GET: any client, the body's value and range; PARAM_SET: the controller, the body's range."""
+    """PARAM_GET: any client, the body's value and range."""
     with HostLink.connect(mind.addr) as hl:
         v = hl.param_get(P.ParamId.WD_STOP_MS)
         assert (v.id, v.value, v.min, v.max, v.default) == (0, 500, 100, 5000, 500)
         with pytest.raises(HostRefused) as ei:
             hl.param_get(40)
         assert ei.value.code_name == "BAD_ARG" and "no param id 40" in str(ei.value)
-        with pytest.raises(HostRefused) as ei:
-            hl.param_set(P.ParamId.WD_STOP_MS, 600)
-        assert ei.value.code_name == "NOT_CONTROLLER"
-        hl.take_control(keepalive=False)
-        assert hl.param_set(P.ParamId.WD_STOP_MS, 600) == "WD_STOP_MS 500 -> 600"
-        d = P.PARAMS_BY_NAME["BATT_WARN_MV"].default  # the spec's default, wherever the probe has it
-        assert hl.param_set(P.ParamId.BATT_WARN_MV, 6600, persist=True) == f"BATT_WARN_MV {d} -> 6600, saved"
-        with pytest.raises(HostRefused) as ei:
-            hl.param_set(P.ParamId.WD_STOP_MS, 50)
-        assert ei.value.code_name == "BAD_ARG" and "100..5000 ms" in str(ei.value)
-    sets = [m for m in mind.got if isinstance(m, P.HostParamSet)]
-    assert [(m.id, m.value, m.persist) for m in sets] == [(0, 600, 0), (0, 600, 0), (6, 6600, 1), (0, 50, 0)]
 
 
 def test_cli_param(mind, capsys):
@@ -341,29 +315,15 @@ def test_cli_param(mind, capsys):
     d = json.loads(capsys.readouterr().out)
     assert d == {"id": 5, "name": "SLEW_MAX_A16", "value": 160, "default": 160, "min": 16, "max": 800,
                  "unit": "a16/tick", "model": True}
-    assert cli.main(["param", "set", "WD_STOP_MS", "700", "--host", mind.addr]) == 0
+    # a board built from another spec shows
+    mind.params[P.ParamId.LEG_L1_MM] = 46
+    assert cli.main(["param", "get", "13", "--host", mind.addr]) == 0
     out = capsys.readouterr().out
-    assert "WD_STOP_MS 500 -> 700 (the body's RAM" in out and "* WD_STOP_MS" in out and "latched REST" in out
-    ctl = [(m.take, m.keepalive) for m in mind.got if isinstance(m, P.HostControl)]
-    assert ctl == [(1, 1), (0, 0)]  # control taken for the set, let go after
-    # a param the model uses: set, with the warning
-    assert cli.main(["param", "set", "13", "46", "--host", mind.addr, "--save"]) == 0
-    cap = capsys.readouterr()
-    assert "LEG_L1_MM 45 -> 46 (saved to the body's EEPROM)" in cap.out and "DISAGREE" in cap.out
-    assert "the body and the model now disagree" in cap.err
-    # refusals: the body's range, a name the spec does not know, a value that is not a number
-    assert cli.main(["param", "set", "WD_STOP_MS", "50", "--host", mind.addr]) == 1
-    assert "100..5000 ms" in capsys.readouterr().err
+    assert out.startswith("* LEG_L1_MM") and "DISAGREE" in out
     n = len(mind.got)
     assert cli.main(["param", "get", "NO_SUCH", "--host", mind.addr]) == 1
     assert "no param 'NO_SUCH'" in capsys.readouterr().err
-    assert cli.main(["param", "set", "WD_STOP_MS", "lots", "--host", mind.addr]) == 1
-    assert "a whole number" in capsys.readouterr().err
     assert mind.got[n:] == []  # refused here, before any request
-    # a save the body did not confirm: exit 1
-    mind.param_saves = False
-    assert cli.main(["param", "set", "WD_STOP_MS", "500", "--save", "--host", mind.addr]) == 1
-    assert "was not confirmed" in capsys.readouterr().out
 
 
 def test_cli_status(mind, capsys):

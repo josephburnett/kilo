@@ -1,5 +1,4 @@
 #include "remote/remote.h"
-#include "behaviour/tree.h"
 #include "remote/client.h"
 #include "util/dmath.h"
 #include "util/fmt.h"
@@ -102,9 +101,13 @@ request::Asker RemoteControl::asker() const {
 }
 
 bool RemoteControl::direction(engine::Direction* d) const {
-  if (!owner_.holds(walk_)) return false;
+  if (!owner_.holds(walk_) && !walk_coming()) return false;
   *d = dir();
   return true;
+}
+
+bool RemoteControl::walk_coming() const {
+  return phase_ != Phase::Idle && want_kind(*key_) == KILO_WANT_KIND_WALK;
 }
 
 double RemoteControl::speed_mm_s() const {
@@ -121,10 +124,6 @@ engine::Timing RemoteControl::timing_now() const {
 int RemoteControl::steer_most() const {
   return engine::is_trot(*pattern_) && level_ > kTrotLongFrom - 1 ? kTrotFastSteerSteps : kSteerSteps;
 }
-
-// The fastest backward level of the gait in use (the trot's is capped).
-int RemoteControl::forward_most() const { return kSpeedSteps; }
-int RemoteControl::back_most() const { return back_steps(*pattern_); }
 
 void RemoteControl::key_seen(const Key& key) {
   if (!calib_key(key)) calib_held_ = false;
@@ -193,6 +192,16 @@ bool RemoteControl::take(const Key& key, uint16_t arg, bool laptop) {
   }
   if (phase_ == Phase::MeasureStand) {  // any key, C5 too, ends the wait to measure
     replaced(key);
+  } else if (walk_coming() && !laptop && (key.kind == Kind::Turn || key.kind == Kind::Speed)) {
+    char what[160], d[48];
+    const bool ok = change_walk(key, true, what, sizeof what);
+    describe(arg, d, sizeof d);
+    logf(log_, ok ? LogLevel::Info : LogLevel::Warn, "remote %s: %s", d, what);
+    actions_++;
+    if (!ok) failures_++;
+    outcome(&key, arg, ok ? KILO_KEY_OUTCOME_DONE : KILO_KEY_OUTCOME_REFUSED,
+            ok ? KILO_KEY_REASON_NONE : KILO_KEY_REASON_WALK, what);
+    return true;
   } else if (phase_ != Phase::Idle) {
     // the same key again while its own wish is on its way: it is the wish already (no restart)
     if (key_ != nullptr && laptop == laptop_ && str_eq(key.grid, key_->grid) && str_eq(key.name, key_->name)) {
@@ -229,7 +238,6 @@ void RemoteControl::poll() {
   const char* refused = behaviour_ != nullptr ? behaviour_->trick_refused(&battery) : nullptr;
   if (refused != nullptr) {  // the trick A5 asked for did not play: the key refused, as it comes
     failures_++;
-    if (battery) battery_refusals_++;
     logf(log_, LogLevel::Warn, "remote %s: %s", asked_text_, refused);
     outcome(key_for(key_command(asked_arg_)), asked_arg_, KILO_KEY_OUTCOME_REFUSED,
             battery ? KILO_KEY_REASON_BATTERY : KILO_KEY_REASON_MODEL, refused);
@@ -262,20 +270,18 @@ void RemoteControl::refuse(const char* what, uint8_t reason) {
 }
 
 void RemoteControl::outcome(const Key* key, uint16_t arg, uint8_t outcome, uint8_t reason, const char* detail) {
+  if (outcome == KILO_KEY_OUTCOME_REFUSED && reason == KILO_KEY_REASON_BATTERY) battery_refusals_++;  // (the Mind's eyes)
   if (events_ == nullptr) return;
   events_->key_outcome(arg, key != nullptr ? key->grid : "?", key != nullptr ? key->label : "", outcome, reason,
                        detail);
 }
 
 // The walk as it now is ("walk forward (trot) 55.6 mm/s, steering left 1").
-void RemoteControl::walk_done(const char* suffix, const char* prefix) {
-  char what[112], v[16], st[24];
-  engine::Timing t = timing_now();
-  format_speed(v, sizeof v, (double)t.speed_mm_s);
+void RemoteControl::walk_text(char* what, uint32_t n, const char* where, const char* note) const {
+  char v[16], st[24];
+  format_speed(v, sizeof v, (double)timing_now().speed_mm_s);
   steer_text(st, sizeof st);
-  format(what, sizeof what, "%swalk %s (%s) %s mm/s%s%s", prefix, engine::direction_name(dir()), pattern_->name, v,
-         st, suffix);
-  done(what, false);
+  format(what, n, "walk %s (%s) %s mm/s%s%s%s", engine::direction_name(dir()), pattern_->name, v, st, where, note);
 }
 
 void RemoteControl::freeze(const Key& key, uint16_t arg) {
@@ -354,6 +360,7 @@ void RemoteControl::begin(const Key& key, uint16_t arg, bool laptop) {
     req_.mode(KILO_ACTIVITY_FROZEN, false);
     note_ = "unfrozen, ";
   }
+  if (want_kind(key) == KILO_WANT_KIND_WALK && !walking()) new_walk(key);
   measure_next_ = !laptop && calib_key(key) && calib_held_ && req_.calib();  // C5 again, no key between: the self-measurement
   calib_held_ = false;
   if (measure_ != nullptr && owner_.measuring()) {  // every key stops it first (into STAND)
@@ -434,123 +441,105 @@ void RemoteControl::dispatch(uint64_t now) {
       }
       stop_then_arrive(now);  // another trick under way comes down by its landing first, then this one
       return;
-    case Kind::Gait: {
-      const engine::Gait* p = engine::find_gait(key.name);
-      if (p == nullptr) {
-        refuse("walk failed: no such gait", KILO_KEY_REASON_WALK);
-        return;
-      }
-      if (walking()) {
-        // the direction kept (it changes only through a stop), the steer back to neutral; the gait in
-        // use out of a turn in place: straight forward
-        bool same = p == pattern_;
-        int was_level = level_, was_steer = steer_;
-        Heading was_heading = heading_;
-        if (!same) level_ = matching_level(*pattern_, *p, level_);  // the nearest factor (into the trot backward: -3 at most)
-        pattern_ = p;
-        steer_ = 0;
-        if (same && heading_ != Heading::Straight) {
-          heading_ = Heading::Straight;
-          level_ = iabs(level_);
-        }
-        if (same && level_ == was_level && heading_ == was_heading && steer_ == was_steer) {
-          walk_done(": unchanged");
-          return;
-        }
-        act();
-        return;
-      }
-      reset_motion();
-      pattern_ = p;
-      level_ = default_level(*p);
-      break;  // a trick first, then the walk (act)
-    }
-    case Kind::Turn: {
-      Heading h = str_eq(key.name, "left") ? Heading::Left : Heading::Right;
-      if (walking()) {
-        if (heading_ != Heading::Straight) {  // turning in place: the other key turns the other way
-          if (heading_ == h) {
-            walk_done(": unchanged");
-            return;
-          }
-          heading_ = h;
-          act();
-          return;
-        }
-        // walking forward or backward: steer a level that way, without stopping (the trot at +4, +5: one)
-        int most = steer_most();
-        int sv = h == Heading::Left ? (steer_ < most ? steer_ + 1 : steer_) : (steer_ > -most ? steer_ - 1 : steer_);
-        if (sv == steer_) {
-          walk_done(most < kSteerSteps ? ": already the tightest at this speed" : ": already the tightest");
-          return;
-        }
-        steer_ = sv;
-        act();
-        return;
-      }
-      reset_motion();
-      heading_ = h;
-      break;
-    }
+    case Kind::Gait:
+    case Kind::Turn:
     case Kind::Speed: {
-      // The driving rules: the direction changes only through a stop, so the
-      // speed keys never stop or reverse a walk; and every press sets the steer back to neutral.
-      bool up = str_eq(key.name, "faster");
-      if (!walking()) {  // standing or another still posture: B7 forward, B5 backward, at the slowest level
-        reset_motion();
-        level_ = up ? 1 : -1;
-        break;  // a trick first, then the walk (act), in the gait last used
-      }
-      if (heading_ != Heading::Straight) {  // turning in place: straight forward (B7) or backward (B5) at once
-        heading_ = Heading::Straight;
-        level_ = up ? 1 : -1;
-        steer_ = 0;
-        request::Answer a = req_.ask(request::Request::walking(asker(), walk_goal()));
-        if (!a.accepted) {  // refused: the walk's state starts over
-          reset_motion();
-          char what[96];
-          format(what, sizeof what, "turn ended: walk failed: %s", a.detail);
-          refuse(what, KILO_KEY_REASON_WALK);
-          return;
-        }
-        walk_done("", "turn ended: ");
+      if (!walking()) {  // the walk begin() set out
+        after_stops(now);
         return;
       }
-      // forward: B7 faster, B5 slower; backward: B5 faster, B7 slower; each clamped, never through zero
-      const bool forward = level_ > 0;
-      const bool quicker = up == forward;
-      const int most = forward ? forward_most() : back_most();
-      int m = iabs(level_);
-      m = quicker ? (m < most ? m + 1 : most) : (m > 1 ? m - 1 : 1);
-      const int l = forward ? m : -m;
-      const char* end = "";
-      if (l == level_)
-        end = quicker ? (forward ? ": already the fastest forward" : ": already the fastest back")
-                      : (forward ? ": already the slowest forward" : ": already the slowest back");
-      const bool changed = l != level_ || steer_ != 0;
-      level_ = l;
-      steer_ = 0;
-      const char* why = nullptr;
-      if (changed) {
-        request::Answer a = req_.ask(request::Request::walking(asker(), walk_goal()));
-        if (!a.accepted) why = a.detail;
-      }
-      char factor[16], v[16], what[160];
-      behaviour::format_g(factor, sizeof factor, speed_factor(*pattern_, level_));
-      engine::Timing t = timing_now();
-      format_speed(v, sizeof v, (double)t.speed_mm_s);
-      format(what, sizeof what, "speed %s%sx (%s %s mm/s %s)%s%s%s", level_ < 0 ? "-" : "", factor, pattern_->name, v,
-             engine::direction_name(dir()), end, why != nullptr ? ": walk failed: " : "", why != nullptr ? why : "");
-      if (why != nullptr) reason_ = KILO_KEY_REASON_WALK;
-      done(what, why != nullptr);
+      char what[160];
+      if (change_walk(key, false, what, sizeof what)) done(what, false);
+      else refuse(what, KILO_KEY_REASON_WALK);
       return;
     }
     default:
       done("no action on this key", false);
       return;
   }
-  // A walk from still: a playing trick is stopped first
-  after_stops(now);
+}
+
+// The walk a gait, turn or speed key starts from still.
+void RemoteControl::new_walk(const Key& key) {
+  reset_motion();
+  if (key.kind == Kind::Gait) {
+    pattern_ = engine::find_gait(key.name);
+    level_ = default_level(*pattern_);
+  } else if (key.kind == Kind::Turn) {
+    heading_ = str_eq(key.name, "left") ? Heading::Left : Heading::Right;
+  } else {  // B7 forward, B5 backward, at the slowest level, in the gait last used
+    level_ = str_eq(key.name, "faster") ? 1 : -1;
+  }
+}
+
+// What the key makes of the walk he has: its gait, level, heading and steer. False: nothing, and why.
+bool RemoteControl::turn_to(const Key& key, const char** why) {
+  const engine::Gait* was = pattern_;
+  const int was_level = level_, was_steer = steer_;
+  const Heading was_heading = heading_;
+  *why = ": unchanged";
+  if (key.kind == Kind::Gait) {
+    // the direction kept (it changes only through a stop), the steer back to neutral; the gait in use out of a
+    // turn in place: straight forward
+    const engine::Gait* p = engine::find_gait(key.name);
+    if (p != pattern_) {
+      level_ = matching_level(*pattern_, *p, level_);  // the nearest factor (into the trot backward: -3 at most)
+      pattern_ = p;
+    } else if (heading_ != Heading::Straight) {
+      heading_ = Heading::Straight;
+      level_ = iabs(level_);
+    }
+    steer_ = 0;
+  } else if (key.kind == Kind::Turn) {
+    const Heading h = str_eq(key.name, "left") ? Heading::Left : Heading::Right;
+    if (heading_ != Heading::Straight) {
+      heading_ = h;  // turning in place: the other key turns the other way
+    } else {  // steer a level that way, without stopping (the trot at +4, +5: one)
+      const int most = steer_most();
+      if (h == Heading::Left && steer_ < most) steer_++;
+      if (h == Heading::Right && steer_ > -most) steer_--;
+      *why = most < kSteerSteps ? ": already the tightest at this speed" : ": already the tightest";
+    }
+  } else {
+    // The driving rules: the direction changes only through a stop, so the speed keys never stop or reverse a walk,
+    // each clamped, never through zero; and every press sets the steer back to neutral.
+    const bool up = str_eq(key.name, "faster");
+    steer_ = 0;
+    if (heading_ != Heading::Straight) {  // turning in place: straight forward (B7) or backward (B5) at once
+      heading_ = Heading::Straight;
+      level_ = up ? 1 : -1;
+    } else {  // forward: B7 faster, B5 slower; backward: B5 faster, B7 slower
+      const bool forward = level_ > 0, quicker = up == forward;
+      const int most = forward ? kSpeedSteps : back_steps(*pattern_);
+      int m = iabs(level_) + (quicker ? 1 : -1);
+      m = m > most ? most : m < 1 ? 1 : m;
+      level_ = forward ? m : -m;
+      *why = quicker ? ": already the fastest" : ": already the slowest";
+    }
+  }
+  return pattern_ != was || level_ != was_level || heading_ != was_heading || steer_ != was_steer;
+}
+
+bool RemoteControl::change_walk(const Key& key, bool coming, char* what, uint32_t n) {
+  const engine::Gait* was = pattern_;
+  const int was_level = level_, was_steer = steer_;
+  const Heading was_heading = heading_;
+  const char* why = "";
+  if (turn_to(key, &why)) {
+    const request::Request r = request::Request::walking(coming ? request::Asker::Key : asker(), walk_goal());
+    const request::Answer a = coming ? req_.change_coming(r) : req_.ask(r);
+    if (!a.accepted) {  // the walk goes on as it was
+      pattern_ = was;
+      level_ = was_level;
+      heading_ = was_heading;
+      steer_ = was_steer;
+      format(what, n, "walk failed: %s", a.detail);
+      return false;
+    }
+    why = "";
+  }
+  walk_text(what, n, coming ? ", on its way" : "", why);
+  return true;
 }
 
 // The quick stop of a walk (planner/plan.h halt()), waited for, then a trick stopped, then arrive(). A get-up
@@ -683,7 +672,6 @@ void RemoteControl::step() {
           return;
         }
         format(what, sizeof what, "%s refused: the get-up did not get him up: %s", name, why);
-        if (battery) battery_refusals_++;
         refuse(what, battery ? KILO_KEY_REASON_BATTERY : KILO_KEY_REASON_FALLEN);
         return;
       }
@@ -734,7 +722,6 @@ void RemoteControl::step() {
       } else if (now >= deadline_) {
         format(what, sizeof what, "standing, measure refused: %s", why);
         bool battery = measure_ != nullptr && measure_->refused_battery();
-        if (battery) battery_refusals_++;
         refuse(what, battery ? KILO_KEY_REASON_BATTERY : KILO_KEY_REASON_OTHER);
       }
       return;
@@ -750,12 +737,11 @@ void RemoteControl::stop_trick(uint8_t cause) {
   settle_us_ = !player_.stopping() && ticks != 0 ? ticks_to_us(ticks) + 100000u : 0;
 }
 
-// "<trick> refused: <why>": the key refused. A battery refusal counts in battery_refusals() (the Mind's eyes;
-// the maker's judge recorded the refused trick); any other why is recorded here.
+// "<trick> refused: <why>": the key refused. For the battery the maker's judge recorded the refused trick; any other
+// why is recorded here.
 void RemoteControl::refused_trick(const char* why, uint8_t reason) {
   char what[160];
-  if (reason == KILO_KEY_REASON_BATTERY) battery_refusals_++;
-  else if (notes_ != nullptr) notes_->refused(key_->name, why);
+  if (reason != KILO_KEY_REASON_BATTERY && notes_ != nullptr) notes_->refused(key_->name, why);
   format(what, sizeof what, "%s refused: %s", key_->name, why);
   refuse(what, reason);
 }
@@ -850,7 +836,7 @@ request::Answer RemoteControl::take_posture(const char* name) {
 
 void RemoteControl::act() {
   phase_ = Phase::Idle;
-  char what[96];
+  char what[112];
   const char* why = nullptr;
   switch (key_->kind) {
     case Kind::Posture: {
@@ -905,12 +891,13 @@ void RemoteControl::act() {
       if (why != nullptr) {
         reset_motion();
         format(what, sizeof what, "walk failed: %s", why);
-        refuse(what, KILO_KEY_REASON_WALK);
+        refuse(what, w.reason);
         return;
       }
       walk_ = w.id;
       at_ = KILO_POSTURE_STAND;  // a walk ends standing
-      walk_done("");
+      walk_text(what, sizeof what);
+      done(what, false);
       return;
     }
     default:

@@ -203,15 +203,14 @@ The body never depends on the mind for safety:
 - **Boot.** A cold boot stays limp because the pose is unknown. The body
   never stands without the mind.
 
-The watchdog times and the battery thresholds are live parameters with
-their defaults and ranges in the spec (`[[params]]`). Every other number of
-the body's loops is fixed in the spec and compiled in: the balance's gains
+Every number of the body's loops is in the spec and compiled in: the
+watchdog times and the battery thresholds (`[[params]]`), the balance's gains
 and shape (`[balance]`, the same gains the mind sends when it switches the
 balance on), the fall's angles and times (`[fall]`), the reflexes' times
 (`[reflex]`) and the battery reading's filter and dwell
-(`[board_battery]`). The laptop reads and sets the parameters through the
-mind (`kilo param`); the body refuses a value outside the spec's range, and
-the mind logs every change with the value before and after.
+(`[board_battery]`). So are his servos' zeros and the gyro chip's offsets:
+nothing is kept only on the board. The laptop reads the parameters and the
+calibration back through the mind (`kilo param`, `kilo cal show`).
 
 ## One model
 
@@ -248,7 +247,11 @@ and the self-measurement each ask with a bound and a time of their own, and so
 does the simulated get-up. How far off what is ahead of him is
 (`perception/range.h`) is one filter of the distance sensor and one set of
 zones, which the guard and the behaviour's percepts both read; the floor under
-his nose while he lies comes through the same filter.
+his nose while he lies comes through the same filter. Whether what is ahead
+comes at him (`perception/approach.h`) is judged there too: how fast the range
+closes, less what his own walk explains. While his own turning or tilting
+swings the sensor's beam, the readings are of different things and nothing is
+judged; that too is recorded (`APPROACH`).
 
 No other file should hold a body number. `mind/tests/test_one_model.py` fails
 if one repeats a number of the model's outright. It does not see a number that
@@ -492,7 +495,7 @@ his battery, his posture (what was asked and by whom, what the estimate
 says he is, and the one rule for down), who has the body (below) and the
 wish (what a key or the laptop asked him to end up doing, and where it is
 on its way). Every gate reads these: the card saver, light sleep, the idle
-moves, the distance guard, and the refusal of a calibration change, a flash
+moves, the distance guard, and the refusal of a flash
 or an update while a move has him.
 
 ## Who has the body
@@ -539,7 +542,9 @@ behaviour, then the idle moves.
   way back or landing, recorded as replaced by a key), from a side or his
   back the checked get-up comes first, sitting or resting a walk stands up
   first, then the key's move. A key that comes while an earlier one is on
-  its way replaces it. The same key again goes on. The get-up is never
+  its way replaces it. A speed or turn key while a walk is on its way does
+  not: it changes that walk, by the rules it follows while he walks, and
+  the change is recorded as a walk request. The same key again goes on. The get-up is never
   stopped by a key. C7 clears the wish. The laptop's tricks and its stand,
   sit and rest set the same wish. The behaviour, the idle moves and the
   guard ask the request module themselves and wait while a wish is on its
@@ -600,7 +605,10 @@ behaviour, then the idle moves.
   taken once from the model, and a margin), and the stop's own way.
 - **Behaviour** (`behaviour/`). The random mode: a behaviour tree under a
   selector scored from four drives (energy, curiosity, sociability,
-  arousal), ticked at 10 Hz. The alive layer adds small idle moves of head,
+  arousal), ticked at 10 Hz. Something rushing at him is no matter of
+  scores: it asks for a startle through the request path, which he always
+  gives unless a person's move, the laptop, a fall or a tired battery has
+  him (recorded as refused). The alive layer adds small idle moves of head,
   tail and body. Each is planned and watched like any move.
 - **Flight recorder** (`record/`). Keeps every frame, log line, move and
   picture in 256 MB of RAM and saves it to the SD card, always, once a second, moving or not: a
@@ -621,7 +629,11 @@ behaviour, then the idle moves.
   saved boot the repository's `data/` folder does not have yet, into the
   same files byte for byte (`mind/kilo/recordings.py`), with the card's
   flash result, and refresh `data/index.json` (`mind/kilo/logs/index.py`);
-  `kilo runs --fetch` takes one run. The data is committed, so both
+  `kilo runs --fetch` takes one run. The network also gives the boot he is
+  in, as far as it goes: up to when it is asked for, or, once RAM no longer
+  holds all of it, at least up to the last block saved by then. Its file says it is
+  partial and up to when, and the next fetch replaces it. A fetch reads the
+  card between saves and never holds one up. The data is committed, so both
   machines and every later analysis have it (`data/README.md`).
   What the mind decides goes into the same stream as typed records, data the
   tools read rather than sentences they parse (`protocol/wire.toml`, "The
@@ -657,7 +669,7 @@ behaviour, then the idle moves.
   After each board boot the mind reads the board through the link
   (`link/body_reading.h`): its 16 calibration offsets and every param go
   into the log and, as frames, the recording, so a re-seated servo's zero or
-  a changed param shows in the boot it happened in; a model param off the
+  another param of a new build shows in the boot it came with; a model param off the
   spec's default is a warning. It also turns on the board's own joint
   angles (`JOINTS`, the angles it drives after its limits, slew and balance)
   and raw accelerometer and gyro counts (`IMU_RAW`) once a second each:

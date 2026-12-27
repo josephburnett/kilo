@@ -3,7 +3,7 @@
 #include <string.h>
 #include "../proto/kilo_frame.h"
 #include "body.h"
-#include "config.h"
+#include "joints.h"
 #include "ik.h"
 #include "params.h"
 #include "pgm.h"
@@ -19,17 +19,14 @@ static_assert(SAME(EV_BOOT, KILO_EVENT_BOOT) && SAME(EV_FELL, KILO_EVENT_FELL) &
                   SAME(EV_WATCHDOG, KILO_EVENT_WATCHDOG) && SAME(EV_LINK_RESTORED, KILO_EVENT_LINK_RESTORED) &&
                   SAME(EV_IMU_FAULT, KILO_EVENT_IMU_FAULT) && SAME(EV_IMU_OK, KILO_EVENT_IMU_OK) &&
                   SAME(EV_STREAM_STOPPED, KILO_EVENT_STREAM_STOPPED) &&
-                  SAME(EV_GOAL_REFUSED, KILO_EVENT_GOAL_REFUSED) && SAME(EV_CONFIG_MIGRATED, KILO_EVENT_CONFIG_MIGRATED) &&
-                  SAME(EV_CONFIG_DEFAULTED, KILO_EVENT_CONFIG_DEFAULTED) && SAME(EV_EEPROM_SAVED, KILO_EVENT_EEPROM_SAVED) &&
+                  SAME(EV_GOAL_REFUSED, KILO_EVENT_GOAL_REFUSED) &&
                   SAME(EV_TX_DROPPED, KILO_EVENT_TX_DROPPED) && SAME(EV_IR_KEY, KILO_EVENT_IR_KEY) &&
                   SAME(EV_POSE_UNDERRUN, KILO_EVENT_POSE_UNDERRUN) && SAME(EV_JOINT_TRAVEL, KILO_EVENT_JOINT_TRAVEL),
               "core/events.h codes != spec");
 static_assert(SAME(GOAL_BAD_ARG, KILO_GOAL_REFUSED_REASON_BAD_ARG) && SAME(GOAL_LOW_BATT, KILO_GOAL_REFUSED_REASON_LOW_BATT) &&
                   SAME(GOAL_STALE, KILO_GOAL_REFUSED_REASON_STALE) &&
                   SAME(GOAL_FALLEN, KILO_GOAL_REFUSED_REASON_FALLEN) &&
-                  SAME(GOAL_FALLEN, KILO_ACK_STATUS_REFUSED_FALLEN) &&
-                  SAME(GOAL_UNCALIBRATED, KILO_GOAL_REFUSED_REASON_UNCALIBRATED) &&
-                  SAME(KILO_GOAL_REFUSED_REASON_UNCALIBRATED, KILO_ACK_STATUS_UNCALIBRATED),
+                  SAME(GOAL_FALLEN, KILO_ACK_STATUS_REFUSED_FALLEN),
               "GoalResult != GOAL_REFUSED reasons");
 static_assert(SAME(KILO_POSE_LEN, 31) && offsetof(kilo_pose_t, tick) == 1 && offsetof(kilo_pose_t, flags) == 3 &&
                   offsetof(kilo_pose_t, leg) == 4 && offsetof(kilo_pose_t, head) == 20 &&
@@ -50,9 +47,6 @@ static_assert(SAME(RESET_COLD, KILO_RESET_CAUSE_COLD) && SAME(RESET_FLASHED, KIL
                   SAME(RESET_REQUESTED, KILO_RESET_CAUSE_REQUESTED) &&
                   SAME(RESET_WARM_UNEXPECTED, KILO_RESET_CAUSE_WARM_UNEXPECTED),
               "core/reset.h causes != spec");
-static_assert(SAME(CFG_OK, KILO_CONFIG_STATE_OK) && SAME(CFG_MIGRATED, KILO_CONFIG_STATE_MIGRATED) &&
-                  SAME(CFG_DEFAULTED, KILO_CONFIG_STATE_DEFAULTED),
-              "config states != spec");
 static_assert(SAME(OWN_IDLE, KILO_OWNER_IDLE) && SAME(OWN_STREAM, KILO_OWNER_STREAM) &&
                   SAME(OWN_REFLEX, KILO_OWNER_REFLEX) && SAME(OWN_PI_HOLD, KILO_OWNER_PI_HOLD),
               "owners != spec");
@@ -141,7 +135,7 @@ static void send_hello(void) {
   h.max_payload = KILO_MAX_PAYLOAD;
   h.pose_depth = POSE_DEPTH;
   h.joint_count = DRIVEN_COUNT;
-  h.config_state = B->cfg->state;
+  h.reserved = 0;
   h.epoch = B->epoch;
   emit(KILO_MSG_HELLO, &h, sizeof h, true);
 }
@@ -202,7 +196,6 @@ static uint8_t query(uint8_t t, const uint8_t* p) {
     kilo_pca_counts_t pc;
     kilo_cal_values_t cv;
     kilo_param_value_t pv;
-    kilo_eeprom_data_t ed;
   } u;
   uint8_t rt, len;
   switch (t) {
@@ -237,17 +230,17 @@ static uint8_t query(uint8_t t, const uint8_t* p) {
       break;
     }
     case KILO_MSG_CAL_GET:
-      for (uint8_t j = 0; j < KILO_CHANNEL_COUNT; j++) u.cv.offset[j] = config_calib_a16(B->cfg->img, j);
+      for (uint8_t j = 0; j < KILO_CHANNEL_COUNT; j++) u.cv.offset[j] = joint_offset_a16(j);
       rt = KILO_MSG_CAL_VALUES;
       len = sizeof u.cv;
       break;
-    case KILO_MSG_PARAM_GET: {
+    default: {  // KILO_MSG_PARAM_GET (the only other query)
       uint8_t id = p[0];
       if (id >= KILO_PARAM_COUNT) return KILO_ACK_STATUS_BAD_ARG;
       int16_t info[3];
       param_info(id, info);
       u.pv.id = id;
-      u.pv.value = g_param[id];
+      u.pv.value = info[2];
       u.pv.min = info[0];
       u.pv.max = info[1];
       u.pv.default_ = info[2];
@@ -255,62 +248,19 @@ static uint8_t query(uint8_t t, const uint8_t* p) {
       len = sizeof u.pv;
       break;
     }
-    default: {  // KILO_MSG_EEPROM_READ (the only other query)
-      uint16_t addr = rd16(p);
-      uint8_t n = p[2];
-      if (n == 0 || n > KILO_EEPROM_READ_MAX || addr > 1024u - n) return KILO_ACK_STATUS_BAD_ARG;
-      u.ed.addr = addr;
-      // A config write in progress makes each read wait for it (<= 3.4 ms).
-      for (uint8_t i = 0; i < n; i++) u.ed.data[i] = ee_read((uint16_t)(addr + i));
-      rt = KILO_MSG_EEPROM_DATA;
-      len = (uint8_t)(2 + n);
-    }
   }
   emit(rt, &u, len, true);
   return KILO_ACK_STATUS_OK;
 }
 
-// Non-query commands: execute and return the ACK status. BAD_ARG is checked
-// before EEPROM_BUSY.
+// Non-query commands: execute and return the ACK status.
 static uint8_t command(uint8_t t, const uint8_t* p) {
-  Config& c = *B->cfg;
   switch (t) {
     case KILO_MSG_SET_STREAM:
       L.div_telem = p[0];
       L.div_joints = p[1];
       L.div_imu = p[2];
       return KILO_ACK_STATUS_OK;
-    case KILO_MSG_CAL_SET: {
-      int16_t o = (int16_t)rd16(p + 1);
-      if (p[0] >= KILO_CHANNEL_COUNT || o < -400 || o > 400) return KILO_ACK_STATUS_BAD_ARG;
-      if (config_busy(c)) return KILO_ACK_STATUS_EEPROM_BUSY;
-      config_set_calib_a16(c.img, p[0], o);
-      return KILO_ACK_STATUS_OK;
-    }
-    case KILO_MSG_CAL_SAVE:
-      return config_save(c) ? KILO_ACK_STATUS_OK : KILO_ACK_STATUS_EEPROM_BUSY;
-    case KILO_MSG_CAL_REVERT:
-      if (config_busy(c)) return KILO_ACK_STATUS_EEPROM_BUSY;
-      config_revert(c);
-      return KILO_ACK_STATUS_OK;
-    case KILO_MSG_IMU_OFFSETS_SET:
-      if (p[12] > 1) return KILO_ACK_STATUS_BAD_ARG;
-      if (config_busy(c)) return KILO_ACK_STATUS_EEPROM_BUSY;
-      memcpy(c.img.imu_offset, p, sizeof c.img.imu_offset);
-      link_hal_imu_offsets(c.img.imu_offset);
-      if (p[12]) config_save(c);
-      return KILO_ACK_STATUS_OK;
-    case KILO_MSG_PARAM_SET: {
-      int16_t v = (int16_t)rd16(p + 1);
-      if (!param_ok(p[0], v) || p[3] > 1) return KILO_ACK_STATUS_BAD_ARG;
-      if (p[3]) {
-        if (config_busy(c)) return KILO_ACK_STATUS_EEPROM_BUSY;
-        c.img.params[p[0]] = v;
-        config_save(c);
-      }
-      g_param[p[0]] = v;
-      return KILO_ACK_STATUS_OK;
-    }
     default:  // KILO_MSG_REBOOT (the only other command)
       return rd16(p) == KILO_REBOOT_MAGIC ? KILO_ACK_STATUS_OK : KILO_ACK_STATUS_BAD_ARG;
   }
@@ -434,7 +384,6 @@ static void telemetry(const Body& b) {
   if (b.wd.armed && !b.wd.stage) fl |= KILO_TELEMETRY_FLAGS_LINK_OK;
   if (s.overrun) fl |= KILO_TELEMETRY_FLAGS_OVERRUN;
   if (b.batt.no_battery) fl |= KILO_TELEMETRY_FLAGS_NO_BATTERY;
-  if (config_busy(*b.cfg)) fl |= KILO_TELEMETRY_FLAGS_EEPROM_PENDING;
   if (s.dist_fresh) fl |= KILO_TELEMETRY_FLAGS_DIST_FRESH;
   if (body_stream_on(b)) fl |= KILO_TELEMETRY_FLAGS_STREAM;
   if (arbiter_head_held(b.arb)) fl |= KILO_TELEMETRY_FLAGS_HEAD_HELD;

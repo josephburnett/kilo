@@ -146,9 +146,9 @@ def test_card_and_network_give_the_same_files(setup, tmp_path, capsys):
     earlier = {n: v for n, v in b.items() if "-b6" not in n}
     assert a == earlier  # every name and every byte
     # each folder's index lists its boots, with the route that brought them; the live boot as live
-    assert [(e["boot"], e["fetched_by"], e["live"]) for e in ia["boots"]] == [(4, "card", False), (5, "card", False)]
-    assert [(e["boot"], e["fetched_by"], e["live"]) for e in ib["boots"]] == [
-        (4, "network", False), (5, "network", False), (6, "network", True)]
+    assert [(e["boot"], e["fetched_by"], e["partial_to_s"]) for e in ia["boots"]] == [(4, "card", None), (5, "card", None)]
+    assert [(e["boot"], e["fetched_by"], e["partial_to_s"]) for e in ib["boots"]] == [
+        (4, "network", None), (5, "network", None), (6, "network", ib["boots"][2]["duration_s"])]
     assert ia["boots"][0]["files"] == {n: len(v) for n, v in a.items() if "-b4" in n}
     assert set(a) >= {"rec-card-b4.krec", "kilo-card-b4.log", "rec-card-b5.krec", "kilo-card-b5.log"}
     assert sum(n.startswith("run-b4-") for n in a) == 2
@@ -156,6 +156,10 @@ def test_card_and_network_give_the_same_files(setup, tmp_path, capsys):
     assert data == boots[4] and meta == {"boot": 4, "what": "blocks"}
     meta, data = flight.read_file(by_net / "rec-card-b6.krec")
     assert data == mind.live and meta["live"] is True
+    # the partial boot says up to when: the last thing in it. It has not ended, so nothing says how it did
+    s = flight.parse_blocks(data, meta)
+    assert meta["to_s"] == round(s.uptime_s(s.t_last_us), 1) == ib["boots"][2]["partial_to_s"]
+    assert ib["boots"][2]["pack"]["ended"] is None and ib["boots"][1]["pack"]["ended"] is not None
     assert R.have_boot(by_net, 5) and not R.have_boot(by_net, 6)
     # the analysis reads them alike
     run = sorted(by_net.glob("run-b4-*-trick-1.krec"))[0]
@@ -199,6 +203,36 @@ def test_a_second_fetch_leaves_whole_boots(setup, tmp_path, capsys):
     # the card route agrees: nothing to do
     assert cli.main(["card", str(card), "--force-dir", "--force", "--fetch", "--out", str(out_dir)]) == 0
     assert "left as they are: boots 4-5" in capsys.readouterr().out and files(out_dir) == before
+
+
+def test_the_rest_of_a_running_boot_replaces_its_part(setup, tmp_path, capsys):
+    """Boot 6 fetched while he is in it, again later in it, and once he has left it: each fetch replaces the
+    one before, and the folder never holds two versions of a boot or of a run in it."""
+    card, mind, _ = setup
+    out_dir = tmp_path / "logs"
+    recs = trick_records(run_id=1)[0]
+    later = sorted(recs + walk_records(2, T0 + 40_000_000), key=lambda r: r[0])
+
+    def fetched() -> tuple[dict, bytes, set[str], dict]:
+        assert cli.main(["fetch", "--host", mind.addr, "--out", str(out_dir)]) == 0
+        names = {p.name for p in out_dir.iterdir() if "-b6-" in p.name or "-b6." in p.name}
+        entry = next(e for e in json.loads((out_dir / "index.json").read_text())["boots"] if e["boot"] == 6)
+        assert set(entry["files"]) == names
+        return *flight.read_file(out_dir / "rec-card-b6.krec"), {n for n in names if n.startswith("run-")}, entry
+
+    meta1, data1, runs1, e1 = fetched()
+    assert data1 == mind.live and len(runs1) == 1 and e1["partial_to_s"] is not None
+    mind.live = blocks(later, boot=6)
+    meta2, data2, runs2, e2 = fetched()
+    assert data2 == mind.live and meta2["to_s"] > meta1["to_s"] and e2["partial_to_s"] > e1["partial_to_s"]
+    assert runs1 < runs2 and len(runs2) == 2
+    whole = blocks(later, boot=6, open_last=False)  # he starts again: boot 6 is on the card, whole
+    (card / "kilorec" / "b00006-s0000000.krc").write_bytes(whole)
+    mind.boot, mind.live = 7, blocks(recs, boot=7)
+    meta3, data3, runs3, e3 = fetched()
+    assert data3 == whole and "live" not in meta3 and "to_s" not in meta3 and runs3 == runs2
+    assert e3["partial_to_s"] is None and e3["pack"]["ended"] is not None and R.have_boot(out_dir, 6)
+    assert all("live" not in flight.read_file(out_dir / n)[0] for n in runs3)
 
 
 def test_a_dropped_link_keeps_nothing_of_the_boot_and_the_next_fetch_goes_on(setup, tmp_path, capsys):

@@ -1,15 +1,13 @@
 // Fake ATmega328P registers for the HAL host tests (body/test/hal).
 //
 // The real hal/*.cpp files compile unchanged on the host against this: the
-// shim headers avr/io.h, avr/interrupt.h, avr/pgmspace.h, avr/eeprom.h,
+// shim headers avr/io.h, avr/interrupt.h, avr/pgmspace.h,
 // avr/wdt.h, util/delay.h and util/twi.h next to it (on the include path via
 // -I body/test/hal) all land here. Most registers are plain volatile bytes the
-// test sets and inspects. Three have behaviour, because the code under test
+// test sets and inspects. Two have behaviour, because the code under test
 // polls them for a hardware response:
 //   TWCR  drives FakeTwi, a TWI bus with pluggable slave devices and fault
 //         injection (hangs, slow bus, arbitration loss, stuck STOP);
-//   EECR  models the EEPROM write sequence (EEMPE then EEPE, interrupts off)
-//         and the busy time of a byte write into fake_eeprom[];
 //   _delay_us() calls a hook (the I2C recovery test clocks a stuck slave
 //         with it) and sums the delay.
 // ISR(v) defines a plain C function, so a test "raises an interrupt" by
@@ -158,31 +156,6 @@ struct FakeTwcr {
   operator uint8_t() { return g_twi.read_twcr(); }
 };
 extern FakeTwcr TWCR;
-
-// ---- EEPROM ----
-#define EERE 0
-#define EEPE 1
-#define EEMPE 2
-extern volatile uint8_t EEARH, EEARL, EEDR;
-extern uint8_t fake_eeprom[1024];
-
-struct EecrWrite {
-  uint8_t value;
-  uint8_t sreg;  // SREG at the time of the write (bit 7 = interrupts on)
-};
-struct FakeEecr {
-  uint8_t reg;
-  uint32_t busy_left;   // EECR reads until EEPE clears
-  uint32_t busy_reads;  // how long one byte write stays busy, in EECR reads
-  long commits;         // byte writes performed
-  long bad_sequence;    // EEPE set without EEMPE just before, or with interrupts on
-  std::vector<EecrWrite> log;
-  void reset();
-  void operator=(uint8_t v);
-  void operator|=(uint8_t v) { *this = (uint8_t)(reg | v); }  // sbi: no read side effect
-  operator uint8_t();
-};
-extern FakeEecr EECR;
 
 // ---- delays and the watchdog ----
 extern uint64_t fake_delay_total_us;

@@ -34,7 +34,8 @@ he is doing, he goes there from where he is:
 - then the key's own move.
 
 A key pressed while an earlier one is still on its way replaces it: only
-the last is done, and the log says each earlier one was replaced. The same
+the last is done, and the log says each earlier one was replaced. (A
+speed or turn key after a walk's key changes the walk instead.) The same
 key again while its move is on its way or playing changes nothing. A get-up
 under way is never stopped by a key: the key's move follows it. If a step on
 the way is refused or fails (the battery, the model, a get-up that does not
@@ -46,6 +47,7 @@ Keys by what they are:
 |---|---|---|
 | Moves: set the wish | B6 stand, A7 rest, A3 B3 C3 A2 B2 C2 A1 tricks, A4 B4 C4 gaits, A6 C6 and B7 B5 from still, B1 get up | the newest replaces it |
 | Changes to the walk under way | A4 B4 C4, A6 C6, B7 B5 while walking | applied at once |
+| Changes to the walk on its way | A6 C6, B7 B5 pressed after a walk's key, before he walks | he starts with them applied, by the same rules as while walking |
 | Not moves: keep their meaning | A5 random mode, C5 calibration posture (twice: the self-measurement) | the newest replaces it |
 | The stop | C7 freeze | clears the wish |
 | Nothing | C1 | logged |
@@ -87,7 +89,12 @@ cannot play is refused as a trick key's is (below): the orange flashes when
 the battery is too low for it, the purple ones when the model says it tips
 him or he does not sit or stand for it within 10 s. A trick the random
 mode picks by itself is skipped without a signal when it cannot play, and
-another is drawn later; its small moves go on.
+another is drawn later; its small moves go on. When something rushes at him
+he always startles: he drops what he was doing by himself, stands braced and
+looks at it for two seconds; sitting because something came too close, he
+leans back instead. He cannot tell while he turns, or moves his head or his
+body, himself. Not while a trick you asked for plays, nor when
+he rests for a low battery.
 
 **Tricks.** Rows 2 and 3 play the original Nybble's tricks, each made from
 the model when asked. The same key again while it plays changes nothing.

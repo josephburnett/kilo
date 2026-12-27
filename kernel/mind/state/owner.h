@@ -20,7 +20,7 @@
 //
 // now() is the ACTIVITY record of it (spec now_activity, enum activity): the holder is the first of flags.
 // The questions the rest of the mind asks of it are here, each once:
-//   change_refusal()  a calibration or param change, a board flash, a kernel update: refused while a move has him
+//   change_refusal()  a board flash, a kernel update: refused while a move has him
 //   card_busy()       the card saver's: no card call from the loop while he moves
 //   sleep_busy()      light sleep: no idle count while something has him
 //   alive_waits()     the alive layer waits while a posture move, the get-up, a walk or a wish has him
@@ -100,7 +100,7 @@ class Owner {
   bool has(uint16_t f) const { return (flags() & f) != 0; }
   // The words for one holder ("a walk", "the get-up").
   static const char* words(uint8_t holder);
-  // Why the board's calibration or params, its flash or the mind's kernel must not change now, or null: a
+  // Why the board's flash or the mind's kernel must not change now, or null: a
   // move or a wish has him, or the behaviour runner runs.
   const char* change_refusal() const;
   // Words or null; not between a posture move's steps, when nothing moves.

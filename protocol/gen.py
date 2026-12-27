@@ -254,8 +254,6 @@ def validate(spec: dict) -> None:
             raise SpecError(f"duplicate param {p['name']} / {p['id']}")
         pids.add(p["id"])
         pnames.add(p["name"])
-        if not 0 <= p["id"] < link["param_slots"]:
-            raise SpecError(f"param {p['name']}: id must be < link.param_slots")
         if not -32768 <= p["min"] <= p["default"] <= p["max"] <= 32767:
             raise SpecError(f"param {p['name']}: need i16 min <= default <= max")
         if not p.get("brief") or "|" in p["brief"]:
@@ -489,11 +487,13 @@ def validate_streams(spec: dict) -> None:
 
 def slot_of(spec: dict, stream: str) -> tuple[str, str] | None:
     """The C++ type a stream lies in memory as and what its argument is called: its own `slot`, or that of the
-    body link frame it rides in ([slots]), one argument for all the values of the frame."""
-    r = spec["streams"][stream]
+    body link frame it rides in ([slots]), one argument for all the values of the frame and for the frames that lie
+    in one type."""
+    r, slots = spec["streams"][stream], spec["slots"]
     if "slot" in r:
         return r["slot"], stream.lower()
-    return (spec["slots"][r["msg"]], r["msg"].lower()) if r.get("msg") in spec["slots"] else None
+    t = slots.get(r.get("msg"))
+    return (t, next(m for m in slots if slots[m] == t).lower()) if t else None
 
 
 def record_struct(spec: dict, kind: str) -> str | None:
@@ -595,7 +595,7 @@ def gen_records_h(spec: dict) -> str:
                    layout(spec, m)["fixed"], 0, m["fields"])
     for sname, s in spec["structs"].items():
         if "old_msg" in s:
-            layout_row(camel(sname), "TX", s["old_msg"], 1, sname.upper(), struct_size(spec, sname), 0, s["fields"])
+            layout_row(camel(sname), "RX" if s.get("dir") == "body_to_pi" else "TX", s["old_msg"], 1, sname.upper(), struct_size(spec, sname), 0, s["fields"])
     ids = {m["name"]: m["id"] for m in spec["messages"]}
     streams = [f'    {{"{n}", KILO_WALK_RECORD_{r["rec"]}, {ids[r["msg"]] if "msg" in r else 0}, "{r.get("field", "")}"}},'
                for n, r in spec["streams"].items() if "rec" in r]
@@ -607,7 +607,7 @@ def gen_records_h(spec: dict) -> str:
         "  uint16_t count;", "  uint16_t at;     // its offset", "  double factor;   // times the raw value: in `unit`",
         "  const char* unit;", "};", "struct LayoutRow {", "  uint8_t kind;    // enum walk_record",
         "  uint8_t msg;     // RX, TX: the frame's type; else 0",
-        "  uint8_t old;     // a frame of protocol 2 (spec old_msg)", "  const char* name;",
+        "  uint8_t old;     // a frame of a past protocol (spec old_msg)", "  const char* name;",
         "  uint16_t size;   // of the struct, or a frame's fixed part", "  uint8_t texts;   // the strings after it",
         "  uint8_t n;", "  const FieldRow* fields;", "};", "struct StreamRow {", "  const char* name;", "  uint8_t kind;",
         "  uint8_t msg;", '  const char* field;  // "": the whole record', "};", "", *defs, "",
@@ -683,7 +683,8 @@ def ints(spec: dict, table: str, ranges: dict, whole: bool = True) -> None:
 # The board's own tables, generated whole: each key as TABLE_KEY.
 BOARD_TABLES = {"body_pose": "The body pose (SET_BODY_POSE) on the board",
                 "reflex": "What the board's reflexes share, in ticks",
-                "board_battery": "The board's reading of the pack: from the ADC's counts (BATTERY_RAW) to batt_mv"}
+                "board_battery": "The board's reading of the pack: from the ADC's counts (BATTERY_RAW) to batt_mv",
+                "board_imu": "The gyro chip's offset registers"}
 
 
 def validate_shared(spec: dict) -> None:
@@ -758,6 +759,8 @@ def validate_shared(spec: dict) -> None:
         "mv_per_64": (1, 0xFFFF), "sample_ticks": (4, 255), "filter_shift": (1, 8), "supply_filter_shift": (1, 8),
         "supply_settle": (1, 255), "supply_slack_q4": (0, 255), "trip_samples": (1, 255), "clear_samples": (1, 255),
         "crit_samples": (1, 255), "no_battery_below_mv": (0, 10000), "no_battery_above_mv": (0, 10000)})
+    if len(spec["board_imu"]["offsets"]) != 6 or any(not -32768 <= x <= 32767 for x in spec["board_imu"]["offsets"]):
+        raise SpecError("board_imu.offsets: six i16")
     # SET_BALANCE's field notes quote the defaults ("default 128 = 0.5").
     m = next(m for m in spec["messages"] if m["name"] == "SET_BALANCE")
     for f in m["fields"]:
@@ -1060,6 +1063,8 @@ def gen_c(spec: dict) -> str:
         w("")
     w("/* ---- Shared element structs ---- */")
     for sname, s in spec.get("structs", {}).items():
+        if not s["fields"]:
+            continue  # (an old frame with no payload: C has no empty struct)
         w(f"typedef struct KILO_PACKED kilo_{sname}_s {{")
         for f in s["fields"]:
             w(f"    {c_scalar_decl(f)}{c_comment(f)}")
@@ -1204,7 +1209,7 @@ def gen_c(spec: dict) -> str:
     mask_fn("kilo_msg_has_epoch", "Nonzero if the type's payload begins with the goal epoch byte",
             lambda m: bool(m.get("epoch")))
     params = sorted(spec.get("params", []), key=lambda p: p["id"])
-    w("/* ---- Live parameters (PARAM_GET / PARAM_SET) ---- */")
+    w("/* ---- The board's parameters (PARAM_GET) ---- */")
     w("enum kilo_param_id {")
     for p in params:
         w(f"    KILO_PARAM_{p['name']} = {p['id']}, /* {p['unit']}: {p['doc']} */")
@@ -1349,7 +1354,10 @@ def gen_c_shared(spec: dict, w) -> None:
     for table, what in BOARD_TABLES.items():
         w(f"/* {what} (spec [{table}]). */")
         for k, v in spec[table].items():
-            w(f"#define KILO_{table.upper()}_{k.upper()} {v}")
+            if isinstance(v, list):
+                w(f"#define KILO_{table.upper()}_{k.upper()}_INIT {{{', '.join(map(str, v))}}}")
+            else:
+                w(f"#define KILO_{table.upper()}_{k.upper()} {v}")
     w("/* The alive layer: a standing idle move keeps every leg servo at or under this load (kg cm; chosen). */")
     w(f"#define KILO_ALIVE_STAND_LOAD_KGCM {spec['alive']['stand_load_kgcm']}")
     w("/* The mind's loops and beliefs: what each number is and its unit, spec [loops.*]. (The beliefs that are")
@@ -1773,9 +1781,12 @@ def gen_py(spec: dict) -> str:
             texts = "".join(f"{t!r}, " for t in s.get("texts", []))
             w(f"    WalkRecord.{s['record']}: ({camel(sname)}, ({texts.rstrip(' ')})),")
     w("}")
-    w("# protocol 2's frames in old recordings: type -> struct class")
+    w("# the frames only older recordings hold: type -> struct class, their names, the protocol that no longer has them")
     w("OLD_MESSAGES: dict[int, type] = {" + ", ".join(f"0x{s['old_msg']:02X}: {camel(n)}" for n, s in
                                                      spec.get("structs", {}).items() if "old_msg" in s) + "}")
+    for const, key in (("OLD_NAMES", "old_name"), ("OLD_UNTIL", "until")):
+        w(f"{const}: dict[int, str] = {{" + ", ".join(f"0x{s['old_msg']:02X}: {s[key]!r}" for s in
+                                                     spec.get("structs", {}).values() if "old_msg" in s) + "}")
     w("")
     w("")
     for m in spec["messages"]:

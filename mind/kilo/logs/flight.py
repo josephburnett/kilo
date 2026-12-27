@@ -169,13 +169,13 @@ class Stream:
         raw = self.rec.bytes
         for t, at, n, kind, typ, seq, flags in self._items(P.WalkRecord.RX, P.WalkRecord.TX).tolist():
             old, payload = bool(flags & recording.OLD), raw[at:at + n]
-            alone = not old and typ in _ALONE
+            cls = (P.OLD_MESSAGES if old else P.MESSAGES).get(typ)
+            alone = cls is not None and (not cls._FMT.size if old else typ in _ALONE)  # (no rows of nothing)
             key = (kind, typ, old)
             if not alone and key not in messages:
-                cls = (P.OLD_MESSAGES if old else P.MESSAGES).get(typ)
                 messages[key] = iter(cls.rows(self.rec.rows(*key))) if cls is not None else None
             try:
-                msg = P.MESSAGES[typ].unpack(payload) if alone else next(messages[key]) if messages[key] is not None else None
+                msg = cls.unpack(payload) if alone else next(messages[key]) if messages[key] is not None else None
             except P.PayloadError:
                 msg = None
             if not flags & recording.MADE:
@@ -288,6 +288,13 @@ class Stream:
     def log_clock(self) -> bool:
         """Its uptimes are the mind's log's."""
         return self.rec.says["start_us"] >= 0 or "mind_t0_ms" in self.meta
+
+    @property
+    def partial_to_s(self) -> float | None:
+        """A boot fetched while Kilo was in it (kilo.recordings): his uptime at its end; None for a whole one."""
+        if not self.meta.get("live"):
+            return None
+        return self.meta.get("to_s") or (None if self.t_last_us is None else round(self.uptime_s(self.t_last_us), 1))
 
     def uptime_s(self, t_us: int) -> float:
         """Seconds since the mind started (the ms count wraps as REC_STATUS's)."""

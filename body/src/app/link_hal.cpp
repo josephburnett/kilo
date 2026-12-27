@@ -47,8 +47,6 @@ void link_hal_imu_raw(int16_t raw[6]) {
 
 bool link_hal_pca_read(uint16_t counts[KILO_CHANNEL_COUNT]) { return pca_read_all(counts) == I2C_OK; }
 
-void link_hal_imu_offsets(const int16_t offsets[6]) { mpu_set_offsets(offsets); }
-
 void link_hal_reboot(void) { sys_reboot(); }
 
 void link_hal_eyes(const uint8_t* p) {

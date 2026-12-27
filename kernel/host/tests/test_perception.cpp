@@ -78,6 +78,7 @@ struct Ranges {
 // The detector on the one range.
 struct Us : UltrasonicDetector {
   Range range{kNumbers};
+  Approach approach{kNumbers};
 };
 
 Events feed(Us& det, const std::vector<double>& d) {
@@ -86,7 +87,8 @@ Events feed(Us& det, const std::vector<double>& d) {
     PerceptEvents e;
     const double t = (double)i * kUsDt;
     det.range.feed(t, d[i] != kNoEcho ? (uint16_t)std::lround(d[i]) : 0, true, 0, kAhead);
-    static_cast<UltrasonicDetector&>(det).feed(t, det.range, e);
+    det.approach.feed(t, det.range, 0, 0, 0, 0);
+    static_cast<UltrasonicDetector&>(det).feed(t, det.range, det.approach, e);
     take(out, e);
   }
   return out;
@@ -333,11 +335,13 @@ void test_percepts() {
   }
   struct Fed : Percepts {
     Range range{kNumbers};
+    Approach approach{kNumbers};
     Stillness still{kNumbers};
     const PerceptEvents& tell(const kilo_telemetry_t& m, double t) {
       range.feed(t, m.dist_mm, (m.flags & KILO_TELEMETRY_FLAGS_DIST_FRESH) != 0, 0, kAhead);
+      approach.feed(t, range, 0, 0, 0, 0);
       still.on_telemetry((uint64_t)std::llround(t * 1e6), m);
-      return update(m, t, range, still);
+      return update(m, t, range, approach, still);
     }
   };
   Fed pc;
@@ -355,7 +359,7 @@ void test_percepts() {
     m.dist_mm = (uint16_t)d;
     m.flags = (uint16_t)(KILO_TELEMETRY_FLAGS_SERVOS_POWERED | (fresh ? KILO_TELEMETRY_FLAGS_DIST_FRESH : 0));
     take(ev, pc.tell(m, i * kImuDt));
-    CHECK(pc.update(m, i * kImuDt, pc.range, pc.still).n == 0);  // the same TELEMETRY again adds nothing
+    CHECK(pc.update(m, i * kImuDt, pc.range, pc.approach, pc.still).n == 0);  // the same TELEMETRY again adds nothing
   }
   CHECK(are(ev, {Percept::Approaching, Percept::Near}) && pc.near() && !pc.clear());
   CHECK(pc.range.mm() == 80 && pc.recent_count() == 2 && pc.recent_event(1).kind == Percept::Near);
@@ -435,6 +439,38 @@ void test_stillness() {
   CHECK(!s.calm(t, 1000000));
 }
 
+// What of the closing is his own: the same ranges, by what he was doing.
+void test_his_own_motion() {
+  struct Own {
+    double yaw_dps, pan, down, ahead_mm_s;  // pan, down: deg/s of their own
+  };
+  auto run = [](double closing, Own own, double* left) {
+    Range r(kNumbers);
+    Approach a(kNumbers);
+    uint8_t worst = KILO_APPROACH_STATE_NO_RANGE;
+    for (int i = 0; i < 50; i++) {
+      const double t = i * kImuDt;
+      r.feed(t, (uint16_t)std::lround(1500 - closing * t), i % 2 == 0, 0, kAhead);
+      a.feed(t, r, own.yaw_dps, own.pan * t, own.down * t, own.ahead_mm_s * t);
+      if (a.state() > worst) worst = a.state();
+    }
+    *left = a.left_mm_s();
+    return worst;
+  };
+  const double limit = kNumbers.loops.range.approach_mm_s, turn = 3 * kNumbers.loops.range.own_sweep_deg;
+  double left = 0;
+  CHECK(run(2 * limit, {}, &left) == KILO_APPROACH_STATE_APPROACHING && std::fabs(left - 2 * limit) < 15);
+  // he walks up to it as fast; something comes while he walks
+  CHECK(run(2 * limit, {0, 0, 0, 2 * limit}, &left) == KILO_APPROACH_STATE_NONE && std::fabs(left) < 15);
+  CHECK(run(4 * limit, {0, 0, 0, 2 * limit}, &left) == KILO_APPROACH_STATE_APPROACHING && std::fabs(left - 2 * limit) < 15);
+  // backing off explains nothing, and makes nothing of a range that stays
+  CHECK(run(0, {0, 0, 0, -2 * limit}, &left) == KILO_APPROACH_STATE_NONE && std::fabs(left) < 1);
+  // his turn, his head's, his nose going down: not judged; the head held on it as he turns: judged
+  for (const Own& o : {Own{turn, 0, 0, 0}, Own{0, turn, 0, 0}, Own{0, 0, turn, 0}})
+    CHECK(run(4 * limit, o, &left) <= KILO_APPROACH_STATE_NONE);
+  CHECK(run(4 * limit, {turn, -turn, 0, 0}, &left) == KILO_APPROACH_STATE_APPROACHING);
+}
+
 // Every echo's median beside the range: lying, the floor is no range and is read here; a lone echo is not
 // enough, a missed one does not take it away, and it ages.
 void test_the_floor_under_his_nose() {
@@ -459,5 +495,6 @@ int main() {
   test_percepts();
   test_stillness();
   test_the_floor_under_his_nose();
+  test_his_own_motion();
   return report("perception");
 }

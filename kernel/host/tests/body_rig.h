@@ -32,8 +32,8 @@ struct FakeBody {
   bool calib = false;          // the calibration pose is held
   bool posture_pitch = false;  // SET_POSTURE SIT tips the nose up (TELEMETRY pitch -26 deg), the others level
   uint32_t streams = 0;        // POSE streams started (a walk, a trick: the first POSE from IDLE)
-  int drop_hellos = 0;
-  int16_t cal[16] = {};  // the calibration offsets (a16): CAL_SET changes, CAL_GET answers (CAL_VALUES)  // this many HELLO_REQ go unanswered (the answer lost in a stalled loop)
+  int drop_hellos = 0;   // this many HELLO_REQ go unanswered (the answer lost in a stalled loop)
+  int16_t cal[16] = {};  // the calibration offsets (a16): CAL_GET answers (CAL_VALUES)
   int16_t params[KILO_PARAM_COUNT] = KILO_PARAM_DEFAULTS_INIT;  // PARAM_GET answers (PARAM_VALUE) with these
   uint64_t next_tel = 0;
   std::vector<Sent> sent;  // every frame the mind wrote
@@ -226,8 +226,6 @@ struct FakeBody {
         }
         continue;
       }
-      if (s.type == KILO_MSG_CAL_SET && st == KILO_ACK_STATUS_OK && s.payload.size() == 3)
-        cal[s.payload[0] & 15] = (int16_t)(s.payload[1] | (s.payload[2] << 8));
       kilo_ack_t a = {s.seq, s.type, st};
       serial.feed_frame(KILO_MSG_ACK, seq++, &a, sizeof a);
     }

@@ -4,14 +4,10 @@
 # What his recordings teach, and what a tool writes, is in learned.toml: the same tables, never the same key.
 # No tool writes this file. The spec's files are listed in protocol/py/kilo_spec.py, which loads them as one.
 
-# Live parameters (PARAM_GET / PARAM_SET). Ids are stable: append, never
-# renumber. id < link.param_slots (each id has a persisted slot in the body's
-# config block). value/min/max/default are i16 in `unit`. `brief` is a
-# one-line meaning. min..max is the one range rule: the body refuses a
-# PARAM_SET outside it, and nothing else checks another. `model = true`: the
-# mind's model and planner use the default (they never read the body's
-# value), so a value set on the body that differs from the default makes the
-# body and the model disagree; the mind logs a warning when that happens.
+# The board's parameters, compiled into it: to change one, change its default here, build and flash. PARAM_GET reads
+# them back, so a board built from another spec shows. Ids are stable: append, never renumber. default/min/max are i16
+# in `unit`; a default outside min..max is refused by gen.py. `brief` is a one-line meaning. `model = true`: the mind's
+# model and planner use it too.
 
 [[params]]
 name = "WD_STOP_MS"
@@ -147,9 +143,8 @@ doc = "Ultrasonic ranging cadence (4 = 80 ms)."
 brief = "Ultrasonic cadence"
 
 # Leg geometry for the IK and gait. Defaults are
-# Kilo's, measured with calipers. The mind's model is built from the
-# defaults; a PARAM_SET changes only the body's IK and balance, so a change
-# belongs in the defaults here (and both sides rebuilt), not on the body.
+# Kilo's, measured with calipers. The board's IK and balance and the mind's
+# model are both built from them.
 # The feet are 6 mm radius discs: L2 ends at the disc centre, the floor is
 # 6 mm lower, so body_h_mm (shoulder axle to the foot centres) + 6 = the
 # shoulder axle's height above the floor.
@@ -743,11 +738,11 @@ stand_red_exit_mm = 120        # mm: ...until it is further than this
 clear_mm = 400                 # mm: clear: nothing closer than this ...
 clear_exit_mm = 350            # mm: ...until something is closer than this
 clear_no_echo_s = 1.0          # s: ...or no reading for this long
-speed_window_s = 0.8           # s: how fast something comes closer is fitted over this
-speed_min_points = 4           # ranges in that window at least
-jump_mm = 200                  # mm: a range this far from the last is another thing: the fit starts again
-approach_mm_s = -100           # mm/s: approaching: the range shrinks faster than this ...
-approach_release_mm_s = -40    # mm/s: ...until slower than this
+speed_window_s = 0.8           # s: how fast something comes closer is the median of the steps in this
+speed_min_points = 5           # ranges in that window at least
+own_sweep_deg = 3.0            # deg: his beam turned or tilted over more than this in that window: nothing is judged. The recordings: 3 to 5 deg doubles the detections at his own moves, 2 loses more time
+approach_mm_s = 100            # mm/s: rushing at him: it comes this much faster than his own walk explains ...
+approach_release_mm_s = 40     # mm/s: ...until slower than this
 approach_readings = 3          # ranges in a row, for each
 approach_max_mm = 2000         # mm: ...and only from something this close
 approach_cooldown_s = 2.0      # s: at most one approach event in this
@@ -840,12 +835,12 @@ curiosity_growth = 0.003       # 1/s: while not exploring
 curiosity_satisfy = 0.02       # 1/s: while exploring
 sociability_growth = 0.002     # 1/s: while alone
 sociability_satisfy = 0.05     # 1/s: while a face is seen or he is petted
-arousal_startle = 0.9          # the level a startle spikes to
-arousal_approach = 0.6         # the level a fast approach spikes to
+arousal_startle = 0.9          # the level a startle spikes to (a bump, a fall, something rushing at him)
 arousal_half_life_s = 3.0      # s: arousal falls by half in this
 
 # Which behaviour he takes (behaviour/selector.h): each one's score is the sum of its weights times what he feels
-# and sees, and the highest wins.
+# and sees, and the highest wins. Something rushing at him ([loops.range] approach_*) is no matter of scores: it
+# always startles him.
 [loops.choose]
 idle_base = 0.35               # idle: always
 explore_curiosity = 1.0        # explore: his curiosity ...
@@ -978,8 +973,7 @@ pop = 1
 # The board's own reading of the pack (body/src/core/battery.h): how the ADC's counts (BATTERY_RAW) become
 # TELEMETRY batt_mv, and how long a level must hold to trip. The levels are the BATT_* params. A sample is
 # one reading of the pack.
-#   mv_per_64        mV of pack per 64 counts, the supply regulated: the original's 99 counts a volt. The
-#                    default of the board's stored scale (its config block); never set otherwise.
+#   mv_per_64        mV of pack per 64 counts, the supply regulated: the original's 99 counts a volt
 #   sample_ticks     one reading of the pack this often (10 a second)
 #   filter_shift     the reading moves batt_mv 1 / 2^this of the way (1/16: a time constant of 1.55 s), so a
 #                    stride's dip does not trip a level
@@ -1002,6 +996,12 @@ clear_samples = 100
 crit_samples = 10
 no_battery_below_mv = 3000
 no_battery_above_mv = 5000
+
+# The gyro chip's own offset registers, written at every start (body/src/hal/mpu6050.h): the original firmware's
+# calibration of this chip.
+#   offsets          accelerometer x, y, z, then gyro x, y, z, in the registers' counts
+[board_imu]
+offsets = [-2199, -257, 727, 82, 23, -17]
 
 # Battery (the mind's side; the body's own trips are the BATT_* params). A 2S
 # Li-ion pack, mV of TELEMETRY batt_mv (the board's reading, scaled for its own
@@ -1101,21 +1101,21 @@ lower_leg_at = 0.5
 # back the tape said 133 (the feet) and the self-measurement 132, but the
 # recordings' replay cannot tell 123 from 133 apart: left at the axles' 123.
 
-# The servo zeros of Kilo's calibration, by legacy joint id 0..15 (the EEPROM
-# dump, kept byte for byte in body/test/test_kilo_eeprom.cpp): servo angle at joint angle 0. They decide where each
-# servo's pulse is clamped (the right hind shoulder stops at -57 degrees).
-#   reseated_rb_shoulder_czp  the right hind shoulder's zero after its upper
-#                      leg was re-seated (offset +12, may end +7..+25):
-#                      what the rear-up is
-#                      designed for; read from recorded plays, not
-#                      confirmed with `kilo cal show`
+# The servo zeros of Kilo's calibration, by legacy joint id 0..15: the servo angle at joint angle 0. The board
+# drives by them, so this is where a joint is calibrated: a degree more turns a servo of dir +1 a degree further
+# toward its joint's + angles, one of dir -1 toward its -; then build and flash. They also decide where each servo's
+# pulse is clamped.
+#   czp                as the original's calibration left them, and still, but for:
+#   reseated_rb_shoulder_czp  the right hind shoulder's zero since its upper
+#                      leg was re-seated (offset +14, as the board reported it at
+#                      every start its calibration was recorded)
 #   dir, a2p_x1000, b_us, pulse_us  what the body does with a joint angle
 #                      (body/src/core/joints.cpp): servo = czp + dir * angle
 #                      (degrees), pulse = a2p_x1000 / 1000 * servo + b_us
 #                      microseconds, clamped to pulse_us. Past the clamp the
 #                      servo goes no further: the angles a joint really reaches
 #                      (kilo.calibration angle_window, engine/rest.h). a2p and b
-#                      from Kilo's legacy EEPROM dump, dir from the
+#                      from the original's calibration, dir from the
 #                      body's joint table (0 for the joints 3..7 it never drives)
 #   hold_kgcm          what the planners keep a pose he is to hold under (engine/rear.h). ESTIMATE, and a
 #                      design choice: a finished move is not refused for being past it. What he may be asked is what
@@ -1126,7 +1126,7 @@ lower_leg_at = 0.5
 #                      load level more, the step a limit moves by from run to run (limits/limits.h). A CHOICE
 [model.servo]
 czp = [73, 69, 85, 90, 45, 135, 45, 135, 111, 83, 116, 82, 141, 67, 127, 59]
-reseated_rb_shoulder_czp = 88
+reseated_rb_shoulder_czp = 86
 dir = [1, -1, 1, 0, 0, 0, 0, 0, 1, -1, -1, 1, -1, 1, 1, -1]
 a2p_x1000 = 10963
 b_us = 600
@@ -1322,7 +1322,7 @@ upper_leg_at = ["...its centre this share of the way from shoulder to knee", "",
 lower_leg_g = ["one lower leg and foot", "g", "estimate"]
 lower_leg_at = ["...its centre this share of the way from knee to foot", "", "estimate"]
 "servo.czp" = ["each servo's zero, by joint id 0..15", "servo deg", "Kilo's EEPROM, read 2026-10-10"]
-"servo.reseated_rb_shoulder_czp" = ["the right hind shoulder's zero after it was re-seated", "servo deg", "read from the plays since 2026-11-19, not confirmed"]
+"servo.reseated_rb_shoulder_czp" = ["the right hind shoulder's zero after it was re-seated", "servo deg", "the board's CAL_VALUES, every boot from 32 on"]
 "servo.dir" = ["each servo turns this way for a positive joint angle, by joint id 0..15", "", "the body's joint table (body/src/core/joints.cpp)"]
 "servo.a2p_x1000" = ["the servo pulse per servo degree, times 1000", "us", "Kilo's EEPROM, read 2026-10-10"]
 "servo.b_us" = ["the servo pulse at servo angle 0", "us", "Kilo's EEPROM, read 2026-10-10"]

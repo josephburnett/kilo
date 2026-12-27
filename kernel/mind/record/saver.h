@@ -152,7 +152,7 @@ class Saver {
 
   // ---- reading back ----
   // Start reading boot's blocks whose time overlaps [from_us, to_us] (for
-  // this boot: only blocks below below_seq, the rest is in RAM), or its
+  // this boot: only blocks below below_seq), or its
   // log. False if there is nothing on the card for it, or a reader runs.
   bool read_blocks(uint32_t boot, uint64_t from_us, uint64_t to_us, uint32_t below_seq, uint32_t owner);
   bool read_log(uint32_t boot, uint32_t owner);
@@ -203,7 +203,7 @@ class Saver {
   enum class Phase : uint8_t { NoCard, Scan, Idle };
   enum class Job : uint8_t {
     None, ScanDir, ScanList, ScanClean, ScanRuns,
-    BlocksOpen, BlocksWrite, BlocksClose,
+    ReaderClose, BlocksOpen, BlocksWrite, BlocksClose,
     RunsCreate, RunsWrite, RunsClose, RunsRemove, RunsRename,
     LogOpen, LogWrite, LogClose, Cap, Abort,  // a save's: the card core's calls
     BenchCreate, BenchWrite, BenchSync, BenchClose, BenchRemove,
@@ -335,7 +335,7 @@ class Saver {
     uint32_t below_seq;
     uint32_t file;          // index into files_ order (by seq) of the boot
     uint32_t file_seq;      // the open file's first seq (0xFFFFFFFF: none open)
-    uint32_t off;           // the next header's offset in it
+    uint32_t off;           // the next header's offset in it (a log: the next byte's)
     bool pend;              // a block waits for the next header's t0 to decide
     uint32_t pend_seq, pend_file_seq, pend_off, pend_used;
     uint64_t pend_t0;
@@ -345,6 +345,7 @@ class Saver {
     uint32_t open_seq;
     uint32_t last_seq;
     bool done_files;
+    bool lost;              // the file it was at was removed (the cap)
   } rd_ = {};
   bool rd_next_file();
   int32_t rd_step(uint8_t* out, uint32_t n);

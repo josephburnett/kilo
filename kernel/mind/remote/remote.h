@@ -6,7 +6,8 @@
 // press wins. A key that comes while an earlier one is still on its way replaces it (that one's outcome
 // REPLACED, "replaced by <grid>"); there is no queue of keys. The same key again while its own move is on its
 // way or playing changes nothing ("already on its way", "playing already"): it is the wish already. C7 clears
-// the wish. From where he is, the way to the wish, each step a phase of poll() and asked of the request path:
+// the wish. A turn or speed key (A6 C6 B7 B5) while a walk is on its way is no new wish: it changes that walk as it
+// would if he walked already, and he starts as changed. From where he is, the way to the wish, each step a phase of poll() and asked of the request path:
 //   1. what moves him now ends the safe way: the self-measurement (into STAND), a walk's planned stop, a
 //      trick's landing or way back to its end posture (recorded as replaced by a key: stop cause REPLACED);
 //      the get-up is never stopped for a key (it is waited for);
@@ -70,8 +71,8 @@
 //   walking forward, B7 one level faster (up to +5), B5 one slower (down to
 //   +1: never a stop, never backward). Walking backward, B5 one level
 //   faster backward (to -5, the trot -3), B7 one slower (to -1: never a
-//   stop, never forward). A press at the clamp is not an error: logged
-//   ("already the slowest forward"), nothing refused. Not walking (standing,
+//   stop, never forward). A press at the clamp is not an error: logged,
+//   nothing refused. Not walking (standing,
 //   sitting, lying): B7 starts walking forward, B5 backward, at the slowest
 //   level (+1 / -1) in the gait last used. Turning in place: stop turning
 //   and walk straight forward (B7) or backward (B5) at the slowest level,
@@ -315,8 +316,10 @@ class RemoteControl {
   // The planner's steer for the steer level (-1..1, + left; 0 turning in place).
   double steer_value() const;
   bool frozen() const { return owner_.frozen(); }
-  // The walk the remote started; false when not walking.
+  // The walk the remote started, or the one on its way; false when neither.
   bool direction(engine::Direction* d) const;
+  // The key on its way is a walk's, not started yet.
+  bool walk_coming() const;
   // The last action's outcome ("walk forward (trot) 55.6 mm/s", "posture stand") and whether it failed.
   const char* last() const { return last_; }
   bool last_failed() const { return last_failed_; }
@@ -353,11 +356,14 @@ class RemoteControl {
   void step();
   void act();
   void done(const char* what, bool failed);
-  void walk_done(const char* suffix, const char* prefix = "");
+  void new_walk(const Key& key);
+  bool turn_to(const Key& key, const char** why);
+  // A gait, turn or speed key on the walk he has: walking, changed now through the request path; coming, the
+  // request on its way is changed and he starts as it says. what: the outcome's words. False: refused, as it was.
+  bool change_walk(const Key& key, bool coming, char* what, uint32_t n);
+  void walk_text(char* what, uint32_t n, const char* where = "", const char* note = "") const;
   int steer_most() const;
   engine::Timing timing_now() const;
-  int forward_most() const;
-  int back_most() const;
   request::Answer take_posture(const char* name);
   // ", steering left 2", or "" when straight.
   void steer_text(char* buf, uint32_t cap) const;

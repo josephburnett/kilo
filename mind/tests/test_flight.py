@@ -178,6 +178,23 @@ def test_blocks_parse_times_crc_and_a_cut_last_block():
     assert s4.garbage == 17 and len(s4.telemetry()) == 2000
 
 
+def test_frames_of_past_protocols_are_told_by_the_spec():
+    """Every `old_msg` of the spec: a type no message has today is old at any length, one that is another's since at its
+    own length only; and the reader decodes them."""
+    out, old = [], []
+    for typ, cls in P.OLD_MESSAGES.items():
+        n = cls._FMT.size
+        assert recording.is_old_frame(typ, n)
+        assert recording.is_old_frame(typ, n + 5) == (typ not in P.MESSAGES), P.OLD_NAMES[typ]
+        old.append((typ, cls._from_fixed(cls._FMT.unpack(bytes(range(1, n + 1))))))
+        out.append((T0 + len(out), P.WalkRecord.RX if typ >= 0x80 else P.WalkRecord.TX,
+                    bytes((typ, 0)) + bytes(range(1, n + 1))))
+    assert not any(recording.is_old_frame(t, c._FMT.size) for t, c in P.MESSAGES.items() if hasattr(c, "_FMT"))
+    fs = flight.parse_blocks(blocks(out)).frames
+    assert [(f.type, f.msg) for f in fs] == old and all(f.old for f in fs)
+    assert {proto2.type_name(f.type, f.old) for f in fs} == set(P.OLD_NAMES.values())
+
+
 def test_a_walk_in_blocks_reads_as_before():
     """The synthetic walk of test_walks, as format-2 blocks with RUN marks:
     the same summary as from its format-1 records."""

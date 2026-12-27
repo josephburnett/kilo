@@ -250,7 +250,7 @@ def test_the_moved_numbers_are_the_models():
 def test_the_consumers_read_the_model():
     # the dynamics are done on the model itself: nothing of its own but the friction it reads from it
     assert D.NOMINAL.body == M and D.NOMINAL.mu == M.contact.foot_mu and not (D.NOMINAL.mu_at or D.NOMINAL.offsets)
-    # Kilo as recorded is the model with the EEPROM's servo zeros, which differ in the right hind shoulder's alone
+    # Kilo as recorded is the model with the servo zeros before the re-seat, which differ in the right hind shoulder's alone
     assert M.czp == tuple(P.MODEL_SERVO_CZP) and M.czp_reseated[10] == P.MODEL_SERVO_RESEATED_RB_SHOULDER_CZP
     assert D.AS_RECORDED.body.czp_reseated == M.czp and D.AS_RECORDED.with_(czp=M.czp_reseated).body.czp_reseated == \
         M.czp_reseated
@@ -264,12 +264,6 @@ def test_the_consumers_read_the_model():
     # no part of the mind keeps numbers of its own beside the model
     assert "views" not in kilo_spec.load()["model"]
     assert not any(k.startswith("MODEL_VIEW") for k in dir(P))
-
-
-def test_kilo_czp_is_the_body_tests_table():
-    src = (REPO / "body" / "test" / "test_kilo_eeprom.cpp").read_text()
-    m = re.search(r"CZP\[16\] = \{([\d, ]+)\}", src)
-    assert m and tuple(int(x) for x in m.group(1).split(",")) == tuple(P.MODEL_SERVO_CZP)
 
 
 def test_every_model_number_says_where_it_comes_from():

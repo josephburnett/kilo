@@ -93,6 +93,17 @@ stop_body() {
     if grep "script: FAILED" body.log; then exit 1; fi
 }
 
+walk_goals() {  # walk_goals <recording.blocks> <each goal a walk was given, "direction (0 forward) mm/s steer", ", " between> <what>
+    local got
+    got="$("$PYTHON" - "$1" <<'EOF'
+import sys
+from kilo.logs import flight
+s = flight.parse_blocks(open(sys.argv[1], "rb").read(), {})
+print(", ".join(f"{g['direction']} {g['speed_asked']:.1f} {g['steer']:g}" for g in s.records("WALK_GOAL")))
+EOF
+)"
+    [ "$got" = "$2" ] || { echo "FAILED: $3: the walk's goals: $got"; echo "want: $2"; exit 1; }
+}
 script() { cat > script.txt; }  # script <<END: what happens in the next run (kilo.vbody.lockstep Script)
 
 one_run() {  # one_run <seconds of Kilo's time> <mind args>: ./script.txt played, mind.log and recording.blocks
@@ -247,7 +258,7 @@ section_realtime() {
     pty_run host 3 "$PYTHON" -m kilo.vbody.core
     cat host.mind.log
     [ "$status" -eq 0 ] || fail "exit status $status"
-    expect host.mind.log "HELLO proto $PROTO\.[0-9]+ build $VBODY_BUILD reset [A-Z_]+ config OK" "HELLO with protocol major $PROTO"
+    expect host.mind.log "HELLO proto $PROTO\.[0-9]+ build $VBODY_BUILD reset [A-Z_]+ caps" "HELLO with protocol major $PROTO"
     expect host.mind.log "link: telemetry [1-9][0-9]*/s" "telemetry received"
     expect host.mind.log "body STATS: uptime" "a STATS_REQ answered"
     no_errors host.mind.log
@@ -258,15 +269,6 @@ section_realtime() {
     # a protocol-1 body: exit 2, refusing to drive
     pty_run proto1 2 "$PYTHON" "$HERE/tests/fake_body.py" --proto-major 1
     [ "$status" -eq 2 ] || { cat proto1.mind.log; fail "exit status $status, want 2"; }
-    expect proto1.mind.log "protocol major 1 != expected $PROTO: refusing to drive; flash the body" "the refusal"
-}
-
-section_body_defaulted() {
-    BODY_ARGS=(--config-state 2)
-    script <<< end
-    twice 1 --seed 3
-    expect run/mind.log "HELLO proto $PROTO\.[0-9]+ .* config DEFAULTED" "HELLO config_state DEFAULTED"
-    expect run/mind.log "event CONFIG_DEFAULTED" "EVENT CONFIG_DEFAULTED"
 }
 
 # ---- the laptop interface: kilo --host against kilo-mind-host --listen ----------------------------------------
@@ -457,31 +459,6 @@ section_laptop_calibration() {
     kilo cal show --host "$H" > "cli_cal_show.txt"
     expect "cli_cal_show.txt" "^10 rb_shoulder +[+-][0-9]+\.[0-9]{2} +[+-][0-9]+\.[0-9] \.\. +[+-][0-9]+\.[0-9]" \
         "cal show over --host: joint 10's offset and reach"
-    if kilo cal nudge 10 2 --host "$H" > "cli_cal_refused.txt" 2>&1; then
-        echo "FAILED: cal nudge without control or the calibration posture"; exit 1
-    fi
-    expect "cli_cal_refused.txt" "take control, or hold the calibration posture" "cal nudge refused with nothing held"
-    "$PYTHON" -m kilo.cli --host "$H" posture calib > cli_calib.txt &
-    local calib=$!
-    wait_for cli_calib.txt "holding calib"
-    wait_for mind.log "posture calib$"  # out of limp he stands first
-    kilo cal set 10 16 --host "$H" > "cli_cal_set.txt"
-    expect "cli_cal_set.txt" "joint 10 \(right hind upper leg\): offset [+-][0-9.]+ -> \+16\.00 deg" "cal set over --host"
-    kilo cal nudge 10 -2.5 --host "$H" > "cli_cal_nudge.txt"
-    expect "cli_cal_nudge.txt" "offset \+16\.00 -> \+13\.50 deg" "cal nudge over --host, from a second client"
-    expect "cli_cal_nudge.txt" "reaches -80\.0 \.\. \+95\.6" "cal nudge: the joint's new reach"
-    if kilo cal nudge 10 12 --host "$H" > "cli_cal_far.txt" 2>&1; then
-        echo "FAILED: cal nudge past +25"; exit 1
-    fi
-    expect "cli_cal_far.txt" "outside the body's offset range -25 \.\. \+25 deg \(now \+13\.50; a nudge of at most \+11\.50 fits\)" \
-        "cal nudge past the range: refused, with the range"
-    kilo cal save --host "$H" > "cli_cal_save.txt"
-    expect "cli_cal_save.txt" "saved to the body's EEPROM" "cal save over --host (EEPROM_SAVED)"
-    kill $calib  # it held the posture until here
-    wait $calib 2>/dev/null || true
-    expect "cli_calib.txt" "holding calib" "the calibration posture held over --host"
-    expect mind.log "host: client [0-9]+: calibration joint 10 offset \+13\.50 deg" "the mind's log of the nudge"
-    expect mind.log "host: calibration saved \(EEPROM_SAVED\)" "the mind's log of the save"
     stop_mind
     no_errors mind.log
 }
@@ -491,18 +468,6 @@ section_laptop_params() {
     kilo param --host "$H" > "cli_param_list.txt"
     expect "cli_param_list.txt" "^  WD_STOP_MS +500 ms +default 500 +range 100\.\.5000$" "param list over --host"
     expect "cli_param_list.txt" "^  LEG_L1_MM +45 mm +default 45 +range 20\.\.120  model$" "param list: a model param"
-    kilo param set WD_STOP_MS 600 --host "$H" > "cli_param_set.txt"
-    expect "cli_param_set.txt" "^WD_STOP_MS 500 -> 600 \(the body's RAM" "param set over --host"
-    expect "cli_param_set.txt" "^\* WD_STOP_MS +600 ms" "param set: the body's value read back"
-    if kilo param set WD_STOP_MS 50 --host "$H" > "cli_param_far.txt" 2>&1; then
-        echo "FAILED: param set outside the spec's range"; exit 1
-    fi
-    expect "cli_param_far.txt" "the body refused: WD_STOP_MS is 100\.\.5000 ms" "param set out of range: the body's refusal"
-    kilo param set wd_stop_ms 500 --save --host "$H" > "cli_param_save.txt"
-    expect "cli_param_save.txt" "^WD_STOP_MS 600 -> 500 \(saved to the body's EEPROM\)" "param set --save (EEPROM_SAVED)"
-    expect mind.log "host: param WD_STOP_MS \(id 0\) 500 -> 600 ms, RAM only" "the mind's log of the set"
-    expect mind.log "host: param set WD_STOP_MS \(id 0\) failed: the body refused" "the mind's log of the refusal"
-    expect mind.log "host: param WD_STOP_MS \(id 0\) 600 -> 500 ms, saved to the EEPROM" "the mind's log of the save"
     stop_mind
     no_errors mind.log
 }
@@ -937,11 +902,7 @@ END
     twice 24 --remote --seed 3
     grep -E "remote|trick|walk|behaviour" run/mind.log
     expect run/mind.log "remote B6 \(0x02, stand\): posture stand" "B6 stood"
-    expect run/mind.log "remote A4 \(0x68, trot\): walk forward \(trot\) 144\.0 mm/s" "A4 walked"
-    expect run/mind.log "walk trot forward at 144\.0 mm/s" "the trot started"
-    expect run/mind.log "remote B7 \(0x62, faster\): speed 1\.25x \(trot 180\.0 mm/s forward\)" "B7 sped up"
-    expect run/mind.log "remote B5 \(0xA8, slower\): speed 1x \(trot 144\.0 mm/s forward\)" "B5 slowed"
-    expect run/mind.log "remote A6 \(0x22, turn left\): walk forward \(trot\) 144\.0 mm/s, steering left 1" "A6 steered"
+    walk_goals run/recording.blocks "0 144.0 0, 0 180.0 0, 0 144.0 0, 0 144.0 0.25, 0 144.0 0" "A4 the trot, B7 faster, B5 slower, A6 left, then A4 again"
     expect run/mind.log "remote C1 \(0x52, none\): no action on this key" "C1 did nothing"
     expect run/mind.log "walk ended: stopped" "the quick stop"
     expect run/mind.log "remote C7 \(0xE2, freeze\): frozen \(walk: the quick stop\): only B6 or A7 act now" "C7 froze"
@@ -977,9 +938,7 @@ end
 END
     twice 14 --remote --seed 3
     grep -E "remote|walk" run/mind.log
-    expect run/mind.log "remote B7 \(0x62, faster\): speed 1\.25x \(trot 180\.0 mm/s forward\)" "B7: +4"
-    expect run/mind.log "remote B7 \(0x62, faster\): speed 1\.4x \(trot 201\.6 mm/s forward\)" "B7: +5"
-    expect run/mind.log "remote B5 \(0xA8, slower\): speed 1x \(trot 144\.0 mm/s forward\)" "B5: 1x"
+    walk_goals run/recording.blocks "0 144.0 0, 0 180.0 0, 0 201.6 0, 0 180.0 0, 0 144.0 0" "A4 the trot, B7 twice, B5 twice"
     expect run/mind.log "walk ended: stopped" "the quick stop"
     # The walk's own count: the board's (STATS pose_underruns) also has the planned end of the get-up before it, which
     # it reports as an underrun when the last key falls between two telemetry frames.
@@ -1287,7 +1246,8 @@ EOF
     kilo --host "$F" fetch --out "netfetch" | tee "flight2_fetch.txt"
     expect "flight2_fetch.txt" "boot 1: [0-9]+ bytes, [0-9]+ blocks, 3 runs -> .*rec-card-b1\.krec$" "kilo fetch: boot 1 from the card"
     expect "flight2_fetch.txt" "boot 1: saved log -> .*kilo-card-b1\.log" "kilo fetch: boot 1's saved log"
-    expect "flight2_fetch.txt" "boot 2: [0-9]+ bytes, .*rec-card-b2\.krec \(live" "kilo fetch: boot 2, live"
+    "$PYTHON" -c "import json; b = {e['boot']: e['partial_to_s'] for e in json.load(open('netfetch/index.json'))['boots']}
+assert b[1] is None and b[2] > 0, b" || fail "kilo fetch: boot 1 whole, boot 2 (he is in it) partial"
     kilo --host "$F" fetch --out "netfetch" > "flight2_fetch2.txt"
     expect "flight2_fetch2.txt" "already in .*, left as they are: boot 1$" "kilo fetch again: boot 1 left as it is"
     kilo --host "$F" status > "flight2_status.txt"
@@ -1379,7 +1339,7 @@ section_bench() { make -s -C "$HERE" bench; }
 SECTIONS=(self_measurement flight_recorder walk_recordings laptop_params laptop_calibration laptop_drive
           laptop_camera laptop_sound laptop_refused laptop_status laptop_reboot sight update_kernel update_all
           card_route card_fresh flash flash_no_bootloader realtime righting remote_keys trot_long_swing
-          behaviour_idle behaviour_reacts intents rear_up body_defaulted walk_demo find_by_name generated)
+          behaviour_idle behaviour_reacts intents rear_up walk_demo find_by_name generated)
 
 run_section() {  # NAME.txt, NAME.secs, NAME.status (last: it is there once the section has ended)
     local name="$1" t0=$EPOCHREALTIME rc=0

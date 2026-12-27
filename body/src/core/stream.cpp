@@ -323,18 +323,18 @@ KILO_NOINLINE static int16_t half_sin_q2(int16_t len_mm, int16_t a) {
 // the knee bent the way it is (ik_leg_as), as the change between the two
 // feet (a correction of 0 leaves the angles as played). Drawing the foot up
 // folds the knee; where the knee would pass its limit or the end of its
-// servo's travel (cal), the foot comes up only as far as the knee folded
+// servo's travel, the foot comes up only as far as the knee folded
 // there reaches, still under the same x, so the shoulder never swings the
 // leg for a fold the knee cannot make. False when that cut it, or the foot
 // is out of the leg's reach.
-static bool tripod_leg(uint8_t leg, int16_t dz, const JointCal* cal, int16_t* sh, int16_t* kn) {
+static bool tripod_leg(uint8_t leg, int16_t dz, int16_t* sh, int16_t* kn) {
   int16_t x, z, s0, k0, s1, k1;
   ik_fk(leg, *sh, *kn, &x, &z);
   ik_leg_as(leg, *kn, x, z, &s0, &k0);
   bool ok = ik_leg_as(leg, *kn, x, (int16_t)(z - dz), &s1, &k1);
   uint8_t id = joint_id((uint8_t)(7 + leg));
   int16_t want = (int16_t)(*kn + k1 - k0), stop = joint_clamp(id, want), cut = 0;
-  if (cal) joint_counts(*cal, id, stop, &cut);
+  joint_counts(id, stop, &cut);
   stop = (int16_t)(stop - cut);
   if (stop != want) {
     // the leg folded to the knee's stop (in the IK's angles), its length, the foot under the same x
@@ -349,7 +349,7 @@ static bool tripod_leg(uint8_t leg, int16_t dz, const JointCal* cal, int16_t* sh
   return ok;
 }
 
-void stream_joints(Stream& s, int16_t corr_roll, int16_t corr_pitch, int16_t j[DRIVEN_COUNT], const JointCal* cal) {
+void stream_joints(Stream& s, int16_t corr_roll, int16_t corr_pitch, int16_t j[DRIVEN_COUNT]) {
   bool play = s.state != ST_OFF;
   const PoseKey& c = s.cur;
   // Pose terms: the raised end or side gets the longer legs.
@@ -377,7 +377,7 @@ void stream_joints(Stream& s, int16_t corr_roll, int16_t corr_pitch, int16_t j[D
       // on the tripod the raised side's hind leg comes up by W sin(corr) (the right side raised by a
       // positive correction: the left leg); the sunken side's stays as played
       if (s.tri && !leg_front(i) && sr * dc_r < 0 &&
-          !tripod_leg(i, (int16_t)(2 * (dc_r < 0 ? -dc_r : dc_r)), cal, &j[3 + i], &j[7 + i]))
+          !tripod_leg(i, (int16_t)(2 * (dc_r < 0 ? -dc_r : dc_r)), &j[3 + i], &j[7 + i]))
         s.ik_cut |= (uint8_t)(1u << i);
       continue;
     }
