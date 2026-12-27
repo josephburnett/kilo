@@ -81,9 +81,9 @@ bool attitude_class(int16_t pitch, int16_t roll, State* out) {
 Answer classify(int16_t pitch, int16_t roll, Cmd cmd, State prev, const Row* rows, int n) {
   State f;
   if (attitude_class(pitch, roll, &f)) {
-    if (f == State::OnEnd || f == State::OnBack) return {f, 90, 0, 0};
+    if (f == State::OnEnd || f == State::OnBack) return {f, kFallenPct, 0, 0};
     int32_t want = roll > 0 ? 90 * kA16 : -90 * kA16;
-    return {f, 90, 0, (int16_t)(roll - want)};
+    return {f, kFallenPct, 0, (int16_t)(roll - want)};
   }
   // the rows that fit: their score (the worse error as a part of its tolerance, x1000) and errors
   constexpr int kMax = 8;
@@ -107,17 +107,17 @@ Answer classify(int16_t pitch, int16_t roll, Cmd cmd, State prev, const Row* row
   if (has_asked) {
     for (int k = 0; k < fits; k++)
       if (rows[fit_row[k]].state == asked)
-        return {asked, (uint8_t)(100 - fit_score[k] / 20), (int16_t)fit_dp[k], (int16_t)fit_dr[k]};
+        return {asked, (uint8_t)(kAskedPct - fit_score[k] * kAskedLossPct / 1000), (int16_t)fit_dp[k], (int16_t)fit_dr[k]};
     int best = 0;  // the nearest of the others (the first of equals: the table's order)
     for (int k = 1; k < fits; k++)
       if (fit_score[k] < fit_score[best]) best = k;
-    return {rows[fit_row[best]].state, (uint8_t)(50 - fit_score[best] / 40), (int16_t)fit_dp[best],
+    return {rows[fit_row[best]].state, (uint8_t)(kOtherPct - fit_score[best] * kOtherLossPct / 1000), (int16_t)fit_dp[best],
             (int16_t)fit_dr[best]};
   }
   if (fits == 1)
-    return {rows[fit_row[0]].state, (uint8_t)(60 - fit_score[0] / 50), (int16_t)fit_dp[0], (int16_t)fit_dr[0]};
+    return {rows[fit_row[0]].state, (uint8_t)(kAlonePct - fit_score[0] * kAloneLossPct / 1000), (int16_t)fit_dp[0], (int16_t)fit_dr[0]};
   for (int k = 0; k < fits; k++)
-    if (rows[fit_row[k]].state == prev) return {prev, 40, (int16_t)fit_dp[k], (int16_t)fit_dr[k]};
+    if (rows[fit_row[k]].state == prev) return {prev, kBeforePct, (int16_t)fit_dp[k], (int16_t)fit_dr[k]};
   return {State::Unknown, 0, 0, 0};
 }
 

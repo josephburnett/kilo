@@ -102,13 +102,13 @@ CMD_STATE = {Cmd.STAND: State.STANDING, Cmd.SIT: State.SITTING, Cmd.REST: State.
 
 # ---- the constants (generated into kernel/mind/intent/intent.gen.h) ----------------------------
 STILL_DPS = P.FALL_STILL_DPS  # "still": every body rate under this (spec [fall] still_dps, the fall reflex's)
-STILL_US = 400_000          # ...for this long
-CONFIRM_US = 300_000        # a new answer holds this long before it is the state
-END_DEG = 60                # ON_END: the long axis within 30 deg of vertical
-SIDE_DEG = 60               # ON_x_SIDE: |roll| from here ...
-BACK_DEG = 120              # ... to here; past it ON_BACK
-MODEL_ERROR_DEG = 8.0       # the model against the recordings' means (the module's docstring)
-SPREAD_DEG = 1.3            # one posture's reading from one time to the next (sd, the recordings' largest)
+STILL_US = P.LOOP_POSTURE_STILL_MS * 1000  # ...for this long (this and the rest: spec [loops.posture])
+CONFIRM_US = P.LOOP_POSTURE_CONFIRM_MS * 1000        # a new answer holds this long before it is the state
+END_DEG = P.LOOP_POSTURE_END_DEG                # ON_END: the long axis within 30 deg of vertical
+SIDE_DEG = P.LOOP_POSTURE_SIDE_DEG               # ON_x_SIDE: |roll| from here ...
+BACK_DEG = P.LOOP_POSTURE_BACK_DEG              # ... to here; past it ON_BACK
+MODEL_ERROR_DEG = P.LOOP_POSTURE_MODEL_ERROR_DEG       # the model against the recordings' means (the module's docstring)
+SPREAD_DEG = P.LOOP_POSTURE_SPREAD_DEG            # one posture's reading from one time to the next (sd, the recordings' largest)
 MOVING_MODES = (int(P.Mode.BOOT), int(P.Mode.STREAM))
 LIMP_MODE = int(P.Mode.LIMP)
 
@@ -142,7 +142,7 @@ def table() -> tuple:
 
     body = BodyModel()
     g3 = T.Geometry3.of(body, czp=body.czp_reseated)
-    tol_p = tol_r = _a16(MODEL_ERROR_DEG + 3 * SPREAD_DEG)
+    tol_p = tol_r = _a16(MODEL_ERROR_DEG + P.LOOP_POSTURE_SPREADS * SPREAD_DEG)
     rows = []
     for st in UPRIGHT:
         js = dict(zip(D.JOINTS, POSTURES[POSTURE_OF[st]]))
@@ -184,12 +184,10 @@ def classify(pitch: int, roll: int, cmd: Cmd, prev: State, rows: tuple | None = 
     """The state a still body's attitude says (steps 2 and 3 of the module's docstring)."""
     fallen = attitude_class(pitch, roll)
     if fallen is not None:
-        if fallen == State.ON_END:
-            return Answer(fallen, 90, 0, 0)
-        if fallen == State.ON_BACK:
-            return Answer(fallen, 90, 0, 0)
+        if fallen in (State.ON_END, State.ON_BACK):
+            return Answer(fallen, P.LOOP_POSTURE_FALLEN_PCT, 0, 0)
         want = 90 * A16 if roll > 0 else -90 * A16
-        return Answer(fallen, 90, 0, roll - want)
+        return Answer(fallen, P.LOOP_POSTURE_FALLEN_PCT, 0, roll - want)
     rows = rows if rows is not None else table()
     fits = []   # (score, row order, row, dp, dr): score = the worse error as a part of its tolerance, x1000
     for i, row in enumerate(rows):
@@ -202,17 +200,17 @@ def classify(pitch: int, roll: int, cmd: Cmd, prev: State, rows: tuple | None = 
     asked = CMD_STATE.get(cmd)
     for score, _, row, dp, dr in fits:
         if row.state == asked:
-            return Answer(row.state, 100 - score // 20, dp, dr)
+            return Answer(row.state, P.LOOP_POSTURE_ASKED_PCT - score * P.LOOP_POSTURE_ASKED_LOSS_PCT // 1000, dp, dr)
     if asked is None:
         if len(fits) == 1:
             score, _, row, dp, dr = fits[0]
-            return Answer(row.state, 60 - score // 50, dp, dr)
+            return Answer(row.state, P.LOOP_POSTURE_ALONE_PCT - score * P.LOOP_POSTURE_ALONE_LOSS_PCT // 1000, dp, dr)
         for score, _, row, dp, dr in fits:
             if row.state == prev:
-                return Answer(row.state, 40, dp, dr)
+                return Answer(row.state, P.LOOP_POSTURE_BEFORE_PCT, dp, dr)
         return Answer(State.UNKNOWN, 0, 0, 0)
     score, _, row, dp, dr = min(fits, key=lambda f: (f[0], f[1]))
-    return Answer(row.state, 50 - score // 40, dp, dr)
+    return Answer(row.state, P.LOOP_POSTURE_OTHER_PCT - score * P.LOOP_POSTURE_OTHER_LOSS_PCT // 1000, dp, dr)
 
 
 # ---- the estimator -------------------------------------------------------------------------------

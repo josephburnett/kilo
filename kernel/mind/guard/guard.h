@@ -21,7 +21,7 @@
 //    - walking forward: RED below kRedMm (left above kRedExitMm); BLUE
 //      below blue_mm(v) (left above it + kBlueExitMm), v the forward walk's
 //      speed: the gap left after the stop (kStopGapMm), the way travelled
-//      while the reading comes in and the quick stop starts (v x kReactS),
+//      while the reading comes in and the quick stop starts (v x react_s()),
 //      and the quick stop's own way (v^2 / 2a, a by gait: stop_way_mm()).
 //      Never below kBlueMinMm. These hold through the guard's own stop and
 //      back-off of a forward walk (at the speed it had when the guard acted);
@@ -44,7 +44,7 @@
 //    - walking forward (any gait, also steering): BLUE: the quick stop
 //      (Walker::halt), then sit and the behaviour runner's sitting variant
 //      (GuardHost::sit_and_behave). RED: back off (the walk turns backward
-//      at kBackSpeedMmS for kBackS, about kBackMm; no rear sensor, so short
+//      at kBackSpeedMmS for kBackS; no rear sensor, so short
 //      and slow), the quick stop, then as BLUE; the crawl and the trot
 //      only stop (their strides turn round at 0.5 and 0.75 mm a tick: 4 s,
 //      and 0.7 to 1.5 s, before they would go back; the trot's quick stop
@@ -91,29 +91,28 @@
 namespace kilo {
 namespace guard {
 
-// ---- the thresholds, all in one place --------------------------------------------------
+// ---- the thresholds (spec [loops.range] the reading and its zones, [loops.guard] what he does about them) ----
 constexpr bool kDefaultOn = true;         // the kernel's default (kilo guard on|off --host)
-constexpr double kMaxRangeMm = 2500;      // beyond: not a reading (the recordings: echoes to 3.4 m, outliers)
-constexpr double kWindowS = 0.30;         // readings this recent make the median (3 at 12.5 Hz)
-constexpr double kStaleS = 0.40;          // no reading for this long: no range (green)
-constexpr double kFloorShare = 0.75;      // ... readings from this share of the floor's distance on are the floor
-constexpr double kCloseHoldS = 1.0;       // no echo right after something very close: the range holds this long
-constexpr double kStopGapMm = 100;        // left between the sensor and the obstacle after the stop
-constexpr double kReactS = 0.40;          // reading (80 ms + the median's 80 ms), link, the re-planned POSE
-                                          //   (40 ms), the servos (120 ms), and a margin
-constexpr double kBlueMinMm = 200;        // walking forward: BLUE never below this (forward keys need this clear)
-constexpr double kBlueExitMm = 80;        // BLUE is left this far above its threshold
-constexpr double kRedMm = 150;            // walking forward: RED, back off
-constexpr double kRedExitMm = 200;
-constexpr double kBlueStillMm = 120;      // not walking forward: BLUE below this (190 mm sat him down
-constexpr double kBlueStillExitMm = 40;   //   after B6 each time), left this far above it
-constexpr double kRedStillMm = 80;        // not walking forward: RED below this (the sensor reads to about 30 mm)
-constexpr double kRedStillExitMm = 120;
-constexpr double kBackSpeedMmS = 40;      // backing off: slow ...
-constexpr double kBackS = 2.0;            // ... and short (the reversal and about kBackMm)
-constexpr double kBackMm = 50;
-constexpr double kClearS = 1.0;           // green this long releases the hold
-constexpr int kMaxBacks = 2;              // RED reactions until green for kClearS; then the eyes only
+constexpr double kMaxRangeMm = KILO_LOOP_RANGE_MAX_MM;
+constexpr double kWindowS = KILO_LOOP_RANGE_WINDOW_S;
+constexpr int kRangeReadings = KILO_LOOP_RANGE_MIN_READINGS;
+constexpr double kStaleS = KILO_LOOP_RANGE_STALE_S;
+constexpr double kFloorShare = KILO_LOOP_RANGE_FLOOR_SHARE;
+constexpr double kCloseHoldS = KILO_LOOP_RANGE_CLOSE_HOLD_S;
+constexpr double kStopGapMm = KILO_LOOP_GUARD_STOP_GAP_MM;
+constexpr double kReactMarginMs = KILO_LOOP_GUARD_REACT_MARGIN_MS;
+constexpr double kBlueMinMm = KILO_LOOP_RANGE_AHEAD_MIN_MM;
+constexpr double kBlueExitMm = KILO_LOOP_RANGE_AHEAD_EXIT_MM;
+constexpr double kRedMm = KILO_LOOP_RANGE_NEAR_MM;
+constexpr double kRedExitMm = KILO_LOOP_RANGE_NEAR_EXIT_MM;
+constexpr double kBlueStillMm = KILO_LOOP_RANGE_STAND_BLUE_MM;
+constexpr double kBlueStillExitMm = KILO_LOOP_RANGE_STAND_BLUE_EXIT_MM;
+constexpr double kRedStillMm = KILO_LOOP_RANGE_STAND_RED_MM;
+constexpr double kRedStillExitMm = KILO_LOOP_RANGE_STAND_RED_EXIT_MM;
+constexpr double kBackSpeedMmS = KILO_LOOP_GUARD_BACK_MM_S;
+constexpr double kBackS = KILO_LOOP_GUARD_BACK_S;
+constexpr double kClearS = KILO_LOOP_GUARD_CLEAR_S;
+constexpr int kMaxBacks = KILO_LOOP_GUARD_BACKS_MAX;
 // The eyes (SET_EYES all six LEDs; the legacy firmware's dim 0x22 levels, a little brighter).
 constexpr uint8_t kEyeLevel = 0x30;
 // Orange (low battery): red at kEyeLevel, green a third of it, no blue.
@@ -136,6 +135,12 @@ const char* zone_name(Zone z);
 const char* eyes_name(Eyes e);
 const char* action_name(Action a);
 
+// From something coming too close to his legs slowing down, in seconds: each delay once, from the number that
+// is it. The readings the range needs (kRangeReadings of them, the board's US_PERIOD_TICKS apart), the link
+// ([model.servo] link_ms), the keys already sent (kReplanAheadTicks), the servos ([model] servo_lag_ms and
+// servo_tau_ms: the stop's own way, stop_way_mm, is the commanded feet's and has no servo in it), and the
+// margin over them (spec [loops.guard] react_margin_ms).
+double react_s(const planner::BodyModel& m);
 // The quick stop's way at v mm/s in this gait, by the body m (state/kilo.h Body: its stop, spec
 // [model.travel]: slack_mm + v^2 / 2a, a the gait's deceleration; the crawl's crawl_mm, its lean as the
 // legs square up).

@@ -44,7 +44,7 @@ class Percepts {
   static constexpr int kRecent = 16;
 
   explicit Percepts(const UltrasonicConfig& us = UltrasonicConfig(), const ImuConfig& imu = ImuConfig(),
-                    double event_hold_s = 1.0)
+                    double event_hold_s = KILO_LOOP_PERCEPTS_EVENT_HOLD_S)
       : us_(us), imu_(imu), hold_s_(event_hold_s) {}
   void reset();
   // The mind starts a posture move or similar: the IMU detectors stand down.

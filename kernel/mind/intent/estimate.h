@@ -26,9 +26,22 @@
 #include <stdint.h>
 #include "intent/intent.gen.h"
 #include "intent/table.h"
+#include "proto/kilo_protocol.h"
 
 namespace kilo {
 namespace intent {
+
+// The belief's numbers (spec [loops.posture], which says what each is; the rows' tolerance is in the table).
+constexpr uint64_t kStillUs = KILO_LOOP_POSTURE_STILL_MS * 1000u;
+constexpr uint64_t kConfirmUs = KILO_LOOP_POSTURE_CONFIRM_MS * 1000u;
+constexpr int16_t kEndA16 = KILO_LOOP_POSTURE_END_DEG * 16;
+constexpr int16_t kSideA16 = KILO_LOOP_POSTURE_SIDE_DEG * 16;
+constexpr int16_t kBackA16 = KILO_LOOP_POSTURE_BACK_DEG * 16;
+constexpr uint8_t kFallenPct = KILO_LOOP_POSTURE_FALLEN_PCT;
+constexpr int32_t kAskedPct = KILO_LOOP_POSTURE_ASKED_PCT, kAskedLossPct = KILO_LOOP_POSTURE_ASKED_LOSS_PCT;
+constexpr int32_t kOtherPct = KILO_LOOP_POSTURE_OTHER_PCT, kOtherLossPct = KILO_LOOP_POSTURE_OTHER_LOSS_PCT;
+constexpr int32_t kAlonePct = KILO_LOOP_POSTURE_ALONE_PCT, kAloneLossPct = KILO_LOOP_POSTURE_ALONE_LOSS_PCT;
+constexpr uint8_t kBeforePct = KILO_LOOP_POSTURE_BEFORE_PCT;
 
 // One TELEMETRY as the estimate reads it (estimate.py Sample).
 struct Sample {

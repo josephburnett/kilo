@@ -8,13 +8,8 @@
 namespace kilo {
 namespace intent {
 
-// kilo.intent.estimate's constants
+// The model's and the board's part of the posture belief (its own numbers: spec [loops.posture])
 constexpr int16_t kStillA16 = 320;      // every rate under this (a16/s): still
-constexpr uint64_t kStillUs = 400000;     // ...for this long: settled
-constexpr uint64_t kConfirmUs = 300000;   // a new answer holds this long before it is the state
-constexpr int16_t kEndA16 = 960;        // |pitch| folded about 90 deg at least this: ON_END
-constexpr int16_t kSideA16 = 960;       // |roll| from here: on a side
-constexpr int16_t kBackA16 = 1920;      // ...past here: on the back
 constexpr uint16_t kMovingModes = 0x0009;  // bit m: the body's mode m is a moving one
 
 constexpr int kRowCount = 3;

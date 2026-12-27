@@ -34,6 +34,7 @@ from kilo.perception.events import PerceptEvent
 from kilo.perception.imu import ImuConfig, ImuDetector
 from kilo.perception.ring import TelemetryRing
 from kilo.perception.ultrasonic import UltrasonicConfig, UltrasonicDetector
+from kilo.protocol import kilo_protocol as P
 
 A16 = 16.0
 _MODE_CODES = {v: k for k, v in consts.MODES.items()}
@@ -137,7 +138,7 @@ def extract(snapshot: Any, t: float | None = None) -> Sample | None:
 
 class Percepts:
     def __init__(self, ultrasonic: UltrasonicConfig | None = None, imu: ImuConfig | None = None,
-                 ring_seconds: float = 10.0, rate_hz: float = 25.0, event_hold_s: float = 1.0,
+                 ring_seconds: float = 10.0, rate_hz: float = 25.0, event_hold_s: float = P.LOOP_PERCEPTS_EVENT_HOLD_S,
                  history: int = 256, clock=time.monotonic):
         self.us = UltrasonicDetector(ultrasonic)
         self.imu = ImuDetector(imu)

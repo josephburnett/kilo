@@ -25,51 +25,53 @@
 #define KILO_MIND_PERCEPTION_IMU_H
 #include <stdint.h>
 #include "perception/events.h"
+#include "proto/kilo_protocol.h"
 
 namespace kilo {
 namespace perception {
 
+// The thresholds (spec [loops.percepts], which says what each is).
 struct ImuConfig {
   // tilt
-  double tilt_deg = 25.0;
-  double tilt_exit_deg = 18.0;
-  double tilt_confirm_s = 0.5;
-  double max_ref_deg = 20.0;
+  double tilt_deg = KILO_LOOP_PERCEPTS_TILT_DEG;
+  double tilt_exit_deg = KILO_LOOP_PERCEPTS_TILT_EXIT_DEG;
+  double tilt_confirm_s = KILO_LOOP_PERCEPTS_TILT_CONFIRM_S;
+  double max_ref_deg = KILO_LOOP_PERCEPTS_REFERENCE_MAX_DEG;
   // self motion
-  double settle_s = 1.0;
-  double calm_deg = 2.0;
+  double settle_s = KILO_LOOP_PERCEPTS_SETTLE_S;
+  double calm_deg = KILO_LOOP_PERCEPTS_CALM_DEG;
   // pickup
-  double pickup_window_s = 1.0;
-  double pickup_deg = 12.0;
-  double pickup_unpowered_deg = 6.0;
-  double pickup_confirm_s = 0.5;
-  int pickup_min_samples = 5;
-  double put_down_calm_s = 1.5;
+  double pickup_window_s = KILO_LOOP_PERCEPTS_PICKUP_WINDOW_S;
+  double pickup_deg = KILO_LOOP_PERCEPTS_PICKUP_DEG;
+  double pickup_unpowered_deg = KILO_LOOP_PERCEPTS_PICKUP_UNPOWERED_DEG;
+  double pickup_confirm_s = KILO_LOOP_PERCEPTS_PICKUP_CONFIRM_S;
+  int pickup_min_samples = KILO_LOOP_PERCEPTS_PICKUP_MIN_READINGS;
+  double put_down_calm_s = KILO_LOOP_PERCEPTS_PUT_DOWN_CALM_S;
   // impulses
-  double pre_window_s = 1.0;
-  double pre_gap_s = 0.25;
-  double tap_min_deg = 1.5;
-  double tap_quiet_deg = 1.5;
-  double tap_rise_s = 0.12;
-  double tap_return_deg = 0.8;
-  double tap_max_s = 0.35;
-  double tap_cooldown_s = 0.5;
-  double startle_deg = 10.0;
-  double startle_rise_s = 0.2;
-  double startle_rate_dps = 250.0;
-  double startle_cooldown_s = 3.0;
+  double pre_window_s = KILO_LOOP_PERCEPTS_BEFORE_WINDOW_S;
+  double pre_gap_s = KILO_LOOP_PERCEPTS_BEFORE_GAP_S;
+  double tap_min_deg = KILO_LOOP_PERCEPTS_TAP_MIN_DEG;
+  double tap_quiet_deg = KILO_LOOP_PERCEPTS_TAP_QUIET_DEG;
+  double tap_rise_s = KILO_LOOP_PERCEPTS_TAP_RISE_S;
+  double tap_return_deg = KILO_LOOP_PERCEPTS_TAP_RETURN_DEG;
+  double tap_max_s = KILO_LOOP_PERCEPTS_TAP_MAX_S;
+  double tap_cooldown_s = KILO_LOOP_PERCEPTS_TAP_COOLDOWN_S;
+  double startle_deg = KILO_LOOP_PERCEPTS_STARTLE_DEG;
+  double startle_rise_s = KILO_LOOP_PERCEPTS_STARTLE_RISE_S;
+  double startle_rate_dps = KILO_LOOP_PERCEPTS_STARTLE_RATE_DPS;
+  double startle_cooldown_s = KILO_LOOP_PERCEPTS_STARTLE_COOLDOWN_S;
   // pet
-  double pet_window_s = 4.0;
-  double pet_min_pp = 1.5;
-  double pet_max_pp = 10.0;
-  double pet_band_frac = 0.25;
-  double pet_min_band = 0.5;
-  int pet_min_half_cycles = 4;
-  double pet_half_period_lo_s = 0.2;
-  double pet_half_period_hi_s = 1.5;
-  double pet_max_rate_dps = 30.0;
-  double pet_cooldown_s = 3.0;
-  double pet_hold_s = 1.5;
+  double pet_window_s = KILO_LOOP_PERCEPTS_PET_WINDOW_S;
+  double pet_min_pp = KILO_LOOP_PERCEPTS_PET_MIN_DEG;
+  double pet_max_pp = KILO_LOOP_PERCEPTS_PET_MAX_DEG;
+  double pet_band_frac = KILO_LOOP_PERCEPTS_PET_BAND_FRAC;
+  double pet_min_band = KILO_LOOP_PERCEPTS_PET_BAND_MIN_DEG;
+  int pet_min_half_cycles = KILO_LOOP_PERCEPTS_PET_MIN_HALF_CYCLES;
+  double pet_half_period_lo_s = KILO_LOOP_PERCEPTS_PET_HALF_MIN_S;
+  double pet_half_period_hi_s = KILO_LOOP_PERCEPTS_PET_HALF_MAX_S;
+  double pet_max_rate_dps = KILO_LOOP_PERCEPTS_PET_MAX_RATE_DPS;
+  double pet_cooldown_s = KILO_LOOP_PERCEPTS_PET_COOLDOWN_S;
+  double pet_hold_s = KILO_LOOP_PERCEPTS_PET_HOLD_S;
 };
 
 // One attitude sample. Unknown flags (has_flags false) count as powered and

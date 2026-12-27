@@ -23,7 +23,7 @@ bool Posture::ask(const uint8_t* goal, bool mind_moves) {
 }
 
 bool Posture::on_telemetry(uint64_t at_us, const kilo_telemetry_t& t) {
-  constexpr uint16_t kFloorMinMm = 40, kFloorMaxMm = 90;
+  constexpr uint16_t kFloorMinMm = KILO_LOOP_POSTURE_FLOOR_MIN_MM, kFloorMaxMm = KILO_LOOP_POSTURE_FLOOR_MAX_MM;
   reflex_ = t.mode == KILO_MODE_FALLEN;
   board_rest_ = t.mode == KILO_MODE_IDLE && (t.flags & KILO_TELEMETRY_FLAGS_SERVOS_POWERED) &&
                 !(t.flags & KILO_TELEMETRY_FLAGS_STREAM) && t.support == 0;
@@ -48,7 +48,7 @@ bool Posture::on_telemetry(uint64_t at_us, const kilo_telemetry_t& t) {
 }
 
 bool Posture::rest_held(uint64_t now_us) const {
-  constexpr uint64_t kFloorFreshUs = 2000000;
+  constexpr uint64_t kFloorFreshUs = KILO_LOOP_POSTURE_FLOOR_FRESH_MS * 1000u;
   if (!board_rest_) return false;
   if (asked_.source == KILO_POSTURE_SOURCE_GOAL) return asked_.posture == KILO_POSTURE_REST;
   return floor_seen_ && now_us - floor_us_ < kFloorFreshUs;

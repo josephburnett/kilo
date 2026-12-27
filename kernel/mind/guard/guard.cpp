@@ -69,8 +69,14 @@ double stop_way_mm(const planner::BodyModel& m, const char* gait, double v) {
   return m.stop.slack_mm + v * v / (2 * a);
 }
 
+double react_s(const planner::BodyModel& m) {
+  double ms = kRangeReadings * KILO_PARAM_US_PERIOD_TICKS_DEFAULT * KILO_TICK_MS + (double)m.link_ms +
+              engine::kReplanAheadTicks * KILO_TICK_MS + (double)m.servo_lag_ms + (double)m.servo_tau_ms + kReactMarginMs;
+  return ms / 1000;
+}
+
 double blue_mm(const planner::BodyModel& m, const char* gait, double v) {
-  double b = kStopGapMm + (v > 0 ? v * kReactS + stop_way_mm(m, gait, v) : 0);
+  double b = kStopGapMm + (v > 0 ? v * react_s(m) + stop_way_mm(m, gait, v) : 0);
   return b < kBlueMinMm ? kBlueMinMm : b;
 }
 
@@ -113,7 +119,7 @@ void DistanceFilter::feed(double t, uint16_t raw_mm, bool fresh, double floor_mm
     }
   }
   if (hold_ && t >= hold_until_) hold_ = false;
-  if (n_ >= 2) {
+  if (n_ >= kRangeReadings) {
     double a = pts_[0].mm, b = pts_[1].mm;
     if (n_ == 2) {
       mm_ = a > b ? a : b;  // both must be close: the farther counts

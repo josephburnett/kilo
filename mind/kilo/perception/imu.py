@@ -57,6 +57,7 @@ from dataclasses import dataclass
 from typing import Any, Iterable
 
 from kilo.perception.events import PerceptEvent
+from kilo.protocol import kilo_protocol as P
 
 SELF_MOTION_MODES = frozenset({"STREAM", "CALIB", "BOOT"})  # (a POSE stream: a walk, a trick, a get-up)
 SELF_MOTION_FLAGS = frozenset({"stream"})
@@ -64,46 +65,47 @@ SELF_MOTION_FLAGS = frozenset({"stream"})
 
 @dataclass
 class ImuConfig:
+    """The thresholds: spec [loops.percepts], which says what each is."""
     # tilt
-    tilt_deg: float = 25.0
-    tilt_exit_deg: float = 18.0
-    tilt_confirm_s: float = 0.5
-    max_ref_deg: float = 20.0
+    tilt_deg: float = P.LOOP_PERCEPTS_TILT_DEG
+    tilt_exit_deg: float = P.LOOP_PERCEPTS_TILT_EXIT_DEG
+    tilt_confirm_s: float = P.LOOP_PERCEPTS_TILT_CONFIRM_S
+    max_ref_deg: float = P.LOOP_PERCEPTS_REFERENCE_MAX_DEG
     auto_reference: bool = True
     # self motion
-    settle_s: float = 1.0
-    calm_deg: float = 2.0
+    settle_s: float = P.LOOP_PERCEPTS_SETTLE_S
+    calm_deg: float = P.LOOP_PERCEPTS_CALM_DEG
     # pickup
-    pickup_window_s: float = 1.0
-    pickup_deg: float = 12.0
-    pickup_unpowered_deg: float = 6.0
-    pickup_confirm_s: float = 0.5
-    pickup_min_samples: int = 5  # in pickup_window_s: needs >= 5 Hz telemetry
-    put_down_calm_s: float = 1.5
+    pickup_window_s: float = P.LOOP_PERCEPTS_PICKUP_WINDOW_S
+    pickup_deg: float = P.LOOP_PERCEPTS_PICKUP_DEG
+    pickup_unpowered_deg: float = P.LOOP_PERCEPTS_PICKUP_UNPOWERED_DEG
+    pickup_confirm_s: float = P.LOOP_PERCEPTS_PICKUP_CONFIRM_S
+    pickup_min_samples: int = P.LOOP_PERCEPTS_PICKUP_MIN_READINGS
+    put_down_calm_s: float = P.LOOP_PERCEPTS_PUT_DOWN_CALM_S
     # impulses
-    pre_window_s: float = 1.0
-    pre_gap_s: float = 0.25
-    tap_min_deg: float = 1.5
-    tap_quiet_deg: float = 1.5
-    tap_rise_s: float = 0.12
-    tap_return_deg: float = 0.8
-    tap_max_s: float = 0.35
-    tap_cooldown_s: float = 0.5
-    startle_deg: float = 10.0
-    startle_rise_s: float = 0.2
-    startle_rate_dps: float = 250.0
-    startle_cooldown_s: float = 3.0
+    pre_window_s: float = P.LOOP_PERCEPTS_BEFORE_WINDOW_S
+    pre_gap_s: float = P.LOOP_PERCEPTS_BEFORE_GAP_S
+    tap_min_deg: float = P.LOOP_PERCEPTS_TAP_MIN_DEG
+    tap_quiet_deg: float = P.LOOP_PERCEPTS_TAP_QUIET_DEG
+    tap_rise_s: float = P.LOOP_PERCEPTS_TAP_RISE_S
+    tap_return_deg: float = P.LOOP_PERCEPTS_TAP_RETURN_DEG
+    tap_max_s: float = P.LOOP_PERCEPTS_TAP_MAX_S
+    tap_cooldown_s: float = P.LOOP_PERCEPTS_TAP_COOLDOWN_S
+    startle_deg: float = P.LOOP_PERCEPTS_STARTLE_DEG
+    startle_rise_s: float = P.LOOP_PERCEPTS_STARTLE_RISE_S
+    startle_rate_dps: float = P.LOOP_PERCEPTS_STARTLE_RATE_DPS
+    startle_cooldown_s: float = P.LOOP_PERCEPTS_STARTLE_COOLDOWN_S
     # pet
-    pet_window_s: float = 4.0
-    pet_min_pp: float = 1.5
-    pet_max_pp: float = 10.0
-    pet_band_frac: float = 0.25
-    pet_min_band: float = 0.5
-    pet_min_half_cycles: int = 4
-    pet_half_period_s: tuple[float, float] = (0.2, 1.5)
-    pet_max_rate_dps: float = 30.0
-    pet_cooldown_s: float = 3.0
-    pet_hold_s: float = 1.5
+    pet_window_s: float = P.LOOP_PERCEPTS_PET_WINDOW_S
+    pet_min_pp: float = P.LOOP_PERCEPTS_PET_MIN_DEG
+    pet_max_pp: float = P.LOOP_PERCEPTS_PET_MAX_DEG
+    pet_band_frac: float = P.LOOP_PERCEPTS_PET_BAND_FRAC
+    pet_min_band: float = P.LOOP_PERCEPTS_PET_BAND_MIN_DEG
+    pet_min_half_cycles: int = P.LOOP_PERCEPTS_PET_MIN_HALF_CYCLES
+    pet_half_period_s: tuple[float, float] = (P.LOOP_PERCEPTS_PET_HALF_MIN_S, P.LOOP_PERCEPTS_PET_HALF_MAX_S)
+    pet_max_rate_dps: float = P.LOOP_PERCEPTS_PET_MAX_RATE_DPS
+    pet_cooldown_s: float = P.LOOP_PERCEPTS_PET_COOLDOWN_S
+    pet_hold_s: float = P.LOOP_PERCEPTS_PET_HOLD_S
 
 
 def _direction(dp: float, dr: float) -> str:
