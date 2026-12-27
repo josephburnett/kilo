@@ -394,11 +394,13 @@ Every move takes the same path, whoever asked for it.
    for as long as nothing could act on it yet: about 0.19 s if the board's
    balance corrects it, 0.18 s if only a stop would. Past that room on two
    readings in a row, the move stops. Lagging behind the move, where the
-   model had him a moment before, never counts. The second is for the hind
-   feet, where the room is that of rigid legs and the real ones give: when
-   his roll, carried on until the board's correction acts, is past the losing
-   band, and it has grown by 2° in the time a correction already had, the
-   board is losing him, and the move stops while a landing is still possible.
+   model had him a moment before, never counts. The second is for fewer
+   than four feet, where the room is that of rigid legs and the real ones
+   give: when his roll is more than 8° past what the move passes through, and
+   got 2° farther off in the time a correction takes, he is being lost,
+   and the move stops while a landing is still possible. On the hind feet it
+   is first carried on until the board's correction acts; on three feet,
+   where the board corrects nothing, the reading alone counts.
    One reading of noise, or a pause in a fall that comes in jerks, moves that
    line little and changes nothing. A get-up, lying, has a band
    of its own.

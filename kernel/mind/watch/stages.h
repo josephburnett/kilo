@@ -21,10 +21,12 @@
 //                before his weight is over the edge of what he stands on), over_readings in a row. What acts
 //                first: the board where its balance corrects that axis on that support, the error is within its
 //                reach and slow enough to follow (board_acts_us); else a stop (stop_acts_us).
-//   LOSING       on the hind feet the board is correcting his roll and it does not hold him: carried on until the
-//                correction acts the residual is past the losing band, over_readings in a row, and it has grown by
-//                losing_grown_deg in the time a correction already had. The room there is the rigid model's; the
-//                legs that give under him leave less.
+//   LOSING       on fewer than four feet his roll is past what the move passes through by more than the band,
+//                over_readings in a row, and got losing_grown_deg farther off in the time a correction takes. The
+//                room there is the rigid model's; the legs that give under him leave less. Where the board corrects
+//                it (the hind feet) the reading is carried on until its correction acts. Where nothing does (three
+//                feet) the reading alone counts: he goes over slowly at first, and the paw that moves in the air
+//                swings the rate more than that. Not the pitch: short of a rise he is nearer his front feet.
 //   GET_UP_BAND  a get-up (he lies; no feet, no room): a residual past its own band.
 // A move already on its way down (a landing, the way back) is compared and never stopped: there is nothing better
 // to do. The same holds for LOSING in a frame whose landing is itself (Segment::down).
@@ -60,7 +62,7 @@ struct Segment {
   uint8_t knot_u[2] = {};  // per axis: the path bends this far along (/ 255; 0: it does not) ...
   int16_t knot[2] = {};   // ... at this attitude
   int16_t room[2][2] = {};  // per axis: growing, falling
-  int16_t wide = 0;       // what the hold's and the losing band are widened by here
+  int16_t wide = 0;       // what the band is widened by here
 };
 
 // What the model says a move will do: the POSE keys' attitudes, their times and what goes with them.

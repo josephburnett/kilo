@@ -291,6 +291,32 @@ void test_the_recording_replays() {
            "%s: %u TIMES, %u runs of %u readings", kilo_stage_name(id), times[id], runs[id], readings);
 }
 
+// What the laptop makes of the recording is what the watch made on Kilo: the stages over the recorded paths, readings
+// and clocks (kernel/host/core/replay.h) give every EXPECTED, RESIDUAL and JUDGED byte for byte. How many readings.
+size_t same_watch_again(const std::vector<Rec>& rs) {
+  auto run = std::make_unique<Replay>();
+  Replay& again = *run;
+  size_t n = 0;
+  for (const Rec& x : rs) {
+    if (x.kind == KILO_WALK_RECORD_RESIDUAL || x.kind == KILO_WALK_RECORD_JUDGED) {
+      const Replay::Watched* w = again.watched();
+      CHECK(w != nullptr);
+      if (w == nullptr) continue;
+      CHECK(x.kind == KILO_WALK_RECORD_RESIDUAL
+                ? x.payload.size() == sizeof w->r && std::memcmp(x.payload.data(), &w->r, sizeof w->r) == 0
+                : x.payload.size() == sizeof w->j && std::memcmp(x.payload.data(), &w->j, sizeof w->j) == 0);
+      continue;
+    }
+    again.feed(x.kind, x.t_us, (const uint8_t*)x.payload.data(), (uint32_t)x.payload.size());
+    if (x.kind != KILO_WALK_RECORD_EXPECTED) continue;
+    const kilo_rec_expected_t e = fields<kilo_rec_expected_t>(x);
+    const Replay::Watched* w = again.watched();
+    CHECKF(w != nullptr && std::memcmp(&w->e, &e, sizeof e) == 0, "move %u at %u ms", (unsigned)e.move, (unsigned)e.at_ms);
+    n += w != nullptr;
+  }
+  return n;
+}
+
 void test_walk_run() {
   MindConfig cfg;
   cfg.remote = true;
@@ -337,6 +363,11 @@ void test_walk_run() {
     if (x.size() == 3 && x[0] == "B7" && x[1] == "faster") b7 = b7 || fields<kilo_rec_key_t>(*k).outcome == KILO_KEY_OUTCOME_DONE;
   }
   CHECK(b7);
+  size_t expected = 0;  // the walk's own readings, every one compared again
+  for (const Rec& x : rs)
+    if (x.kind == KILO_WALK_RECORD_EXPECTED) expected += fields<kilo_rec_expected_t>(x).move == KILO_WATCH_MOVE_WALK;
+  const size_t again = same_watch_again(rs);
+  CHECKF(expected > 100 && again >= expected, "%u of %u", (unsigned)again, (unsigned)expected);
   CHECK(r.ring_has("walk trot forward") && r.ring_has("walk error: "));
   CHECKF(r.metric(2).find("walks: started=1 ok=1") == 0 && r.metric(2).find("stopped=1") != std::string::npos, "%s",
          r.metric(2).c_str());
@@ -376,32 +407,6 @@ void test_trot_runs() {
       at_180 = true;
   CHECK(at_180);
   CHECK(r.ring_has("walk trot forward at 144.0 mm/s"));
-}
-
-// What the laptop makes of the recording is what the watch made on Kilo: the stages over the recorded paths, readings
-// and clocks (kernel/host/core/replay.h) give every EXPECTED, RESIDUAL and JUDGED byte for byte. How many readings.
-size_t same_watch_again(const std::vector<Rec>& rs) {
-  auto run = std::make_unique<Replay>();
-  Replay& again = *run;
-  size_t n = 0;
-  for (const Rec& x : rs) {
-    if (x.kind == KILO_WALK_RECORD_RESIDUAL || x.kind == KILO_WALK_RECORD_JUDGED) {
-      const Replay::Watched* w = again.watched();
-      CHECK(w != nullptr);
-      if (w == nullptr) continue;
-      CHECK(x.kind == KILO_WALK_RECORD_RESIDUAL
-                ? x.payload.size() == sizeof w->r && std::memcmp(x.payload.data(), &w->r, sizeof w->r) == 0
-                : x.payload.size() == sizeof w->j && std::memcmp(x.payload.data(), &w->j, sizeof w->j) == 0);
-      continue;
-    }
-    again.feed(x.kind, x.t_us, (const uint8_t*)x.payload.data(), (uint32_t)x.payload.size());
-    if (x.kind != KILO_WALK_RECORD_EXPECTED) continue;
-    const kilo_rec_expected_t e = fields<kilo_rec_expected_t>(x);
-    const Replay::Watched* w = again.watched();
-    CHECKF(w != nullptr && std::memcmp(&w->e, &e, sizeof e) == 0, "move %u at %u ms", (unsigned)e.move, (unsigned)e.at_ms);
-    n += w != nullptr;
-  }
-  return n;
 }
 
 void test_trick_runs() {
