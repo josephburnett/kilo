@@ -1,6 +1,6 @@
 // What the mind judges as it runs, asked again over a recording: the walk's error (planner/errors.h), how he lies
 // (intent/estimate.h), where the floor comes into the range (perception/range.h). A recording through the stages
-// is replay.h's, the watch on a move watch.cpp's.
+// is replay.h's.
 #include <stdio.h>
 #include <memory>
 #include <vector>

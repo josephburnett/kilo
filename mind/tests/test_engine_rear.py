@@ -23,6 +23,7 @@ import numpy as np
 import pytest
 
 from kilo import engine as E
+from kilo.logs import stages
 from kilo.measure import hold as H
 from kilo.planner.model import BodyModel
 from kilo.protocol import kilo_protocol as P
@@ -53,8 +54,8 @@ def rear():
 
 
 def predicted(t: Trick, info: dict, ts: np.ndarray, start: float) -> np.ndarray:
-    """The nose up the mind's watch expects over the trick (kilo.engine.expected_nose_up)."""
-    return np.array(E.expected_nose_up([(kf.dur, kf.hold, int(kf.easing) == 1, n)
+    """The nose up the mind's watch expects over the trick (kilo.logs.stages.expected_nose_up)."""
+    return np.array(stages.expected_nose_up([(kf.dur, kf.hold, int(kf.easing) == 1, n)
                                         for kf, n in zip(t.frames, info["predicted"])], ts, start))
 
 

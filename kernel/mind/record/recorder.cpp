@@ -249,7 +249,6 @@ void Recorder::poll(const tricks::TrickPlayer& p) {
       if (run_ != nullptr && at < run_->start_us) at = run_->start_us;
       mark_line(l.text(), at);
       if (run_ != nullptr) run_->flags |= KILO_WALK_FLAGS_STREAMED;
-      model_marks(p, at);
     }
     if (play_marked_ && !stop_marked_ && p.stopped()) {
       // from here the keys are the stop's (the landing's planned way down, or the way back to the end
@@ -337,36 +336,6 @@ void Recorder::trick_header(const tricks::Trick& t, uint32_t id, uint32_t play, 
     format(buf, sizeof buf, "path band=%d", (int)t.track_band_a16 * 10 / 16);
     mark_line(buf, now);
   }
-}
-
-// The model's attitude path the player watches (engine/predict.h), once it plays: per frame the TELEMETRY
-// pitch (nose down +) and roll at the frame's end and the band's widening, tenths of a degree, the
-// adaptation's band ([loops.watch] adapt_band_deg), and the moves' knots. `kilo.logs` reads it (trickrec: measured against the model on both axes).
-void Recorder::model_marks(const tricks::TrickPlayer& p, uint64_t now) {
-  const tricks::PlayResult& r = p.result();
-  const tricks::Trick* t = p.trick();
-  if (!r.predicted || t == nullptr || !following()) return;
-  const engine::Prediction& pr = p.prediction();
-  char buf[250];
-  const int16_t* rows[3] = {pr.pitch, pr.roll, pr.wide};
-  const char* keys[3] = {"pitch", "roll", "wide"};
-  for (int k = 0; k < 3; k++) {
-    size_t n = format(buf, sizeof buf, "model %s=", keys[k]);
-    for (uint8_t i = 0; i < pr.n; i++) n += format(buf + n, sizeof buf - n, i ? ",%d" : "%d", (int)rows[k][i] * 10 / 16);
-    if (k == 2) format(buf + n, sizeof buf - n, " band=%d", (int)planner::round_i(p.model().watch.adapt_band_deg * 10));
-    mark_line(buf, now);
-  }
-  // the moves' knots (engine/predict.h), only the frames that have one: frame:thousandths of the way:pitch:roll
-  // (the line always, empty when none: a recording without it is from before the knots)
-  size_t n = format(buf, sizeof buf, "model knot=");
-  bool any = false;
-  for (uint8_t i = 0; i < pr.n; i++) {
-    if (pr.knot_u[i] == 0) continue;
-    n += format(buf + n, sizeof buf - n, any ? ",%u:%d:%d:%d" : "%u:%d:%d:%d", (unsigned)i,
-                (int)pr.knot_u[i] * 1000 / 255, (int)pr.knot_pitch[i] * 10 / 16, (int)pr.knot_roll[i] * 10 / 16);
-    any = true;
-  }
-  mark_line(buf, now);
 }
 
 // A play over (any trick, the alive layer's sitting moves too): the session's counts of what the watch saw.

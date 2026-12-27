@@ -62,10 +62,11 @@ from kilo import core
 from kilo.logs import battery, learn
 from kilo.protocol import kilo_spec
 
-CACHE_VERSION = 1
+CACHE_VERSION = 2
 SURPRISE_K = 3.0       # a residual this many spreads from the earlier mean is a surprise
 MIN_EARLIER = 3        # the expectation needs this many earlier values
 MIN_BOOTS = 2          # ...from this many earlier boots
+WAY_GAP_US = 400_000   # readings of one move further apart are two
 MIN_READINGS = 3       # a frame's mean counts with this many readings
 BOARD_MIN_S = 1.0      # a stretch of the board's balance counts when this long
 FLOOR = {"deg": 1.0, "deg/s": 1.0, "mV": 100.0, "frac": 0.05, "kg cm": 0.1, "wrong": 0.8}
@@ -99,6 +100,15 @@ QUANTITIES: dict[str, Q] = {
         "model.correction.tripod_lean_deg"), (
         (1, "Centre of mass to the side, and the lean on the stand"), (16, "He pulls to the left"),
         (12, "The predictor's legs do not give"))),
+    "way_nose_up": Q("way down", "deg", "a landing's or a way back's nose up", (
+        "model.servo_lag_ms", "model.servo_tau_ms", "model.correction.com_dz_mm"), (
+        (12, "The predictor's legs do not give"),)),
+    "way_roll": Q("way down", "deg", "a landing's or a way back's roll", (
+        "model.servo_lag_ms", "model.servo_tau_ms", "model.correction.com_dy_mm"), (
+        (12, "The predictor's legs do not give"),)),
+    "walk_nose_up": Q("walk pose", "deg", "a walk's nose up against the plan's", (
+        "model.correction.imu_pitch_deg", "model.correction.servo_give"), (
+        (18, "The plan predicts no swing"), (3, "Tilt sensor offset, and what held poses keep"))),
     "past_room": Q("room", "deg", "how far past the room to tip the stop's reading went", (
         "model.correction.com_dz_mm", "model.correction.com_dy_mm", "model.foot_r_mm"), (
         (2, "Height of the centre of mass"), (24, "What the balance cannot take back"), (20, "Tipping margin"))),
@@ -150,7 +160,7 @@ QUANTITIES: dict[str, Q] = {
     "give_way": Q("strength", "kg cm", "the peak servo load of a play that sagged, against hold_kgcm", (
         "model.servo.hold_kgcm", "model.servo.hold_over_s"), ((10, "What a leg servo holds, and at what voltage"),)),
 }
-AREAS = ("tricks", "room", "poses", "walk turn", "walk swing", "ground", "battery", "verdicts", "board", "strength")
+AREAS = ("tricks", "way down", "room", "poses", "walk pose", "walk turn", "walk swing", "ground", "battery", "verdicts", "board", "strength")
 
 # What a command writes back into the spec (or a fixture) from the recordings today; every other number above
 # is only reported.
@@ -216,8 +226,8 @@ def trick_residuals(s: Any, judged: list[tuple[Any, dict[str, Any]]], bp: list[A
     for p, j in judged:
         if p.reason in ("FAILED", "REFUSED") or "frames" not in j:
             continue
-        mine = j.get("source", "").startswith("the mind's")
-        today = watch.judge(dataclasses.replace(p, model={}, path=[], samples=[])) if mine else j
+        mine = j.get("by") in ("mind", "kilo")
+        today = watch.judge(p) if mine else j
         own = {f["frame"]: f for f in j["frames"]} if mine else {}
         d = _design(bp, p.name, p.t_us)
         t = round(s.uptime_s(p.t_us), 2)
@@ -236,6 +246,31 @@ def trick_residuals(s: Any, judged: list[tuple[Any, dict[str, Any]]], bp: list[A
                                 f"{p.name} at {t:.0f} s ({p.reason}): the {on['axis']} {on['ahead']:+.1f} past the "
                                 f"move, its room {on['room']:.1f}", round(abs(on["ahead"]) - on["room"], 2),
                                 None if not ow or ow["rule"] != "ROOM" else round(abs(ow["ahead"]) - ow["room"], 2), t))
+    return out
+
+
+def way_residuals(s: Any, boot: int) -> list[Residual]:
+    """What the watch compares outside a play, from its RESIDUAL records: each landing, way back and walk, measured -
+    the model his mind went by, its mean over the readings of an axis that model predicts."""
+    from kilo.logs import events
+
+    out: list[Residual] = []
+    spans: list[list[events.Off]] = []
+    for o in events.offs(s):
+        if spans and spans[-1][-1].move == o.move and o.t_us - spans[-1][-1].t_us < WAY_GAP_US:
+            spans[-1].append(o)
+        else:
+            spans.append([o])
+    for x in spans:
+        if x[0].move == "PLAY" or len(x) < MIN_READINGS:
+            continue
+        kind, t = "walk" if x[0].move == "WALK" else "way", round(s.uptime_s(x[0].t_us), 2)
+        name = x[0].move.lower().replace("_", " ")
+        for q, i, sign in ((f"{kind}_nose_up", 1, -1), (f"{kind}_roll", 0, 1)):
+            v = [sign * o.off[i] for o in x if o.predicted[i]]
+            if v and q in QUANTITIES:
+                mean = round(sum(v) / len(v), 2)
+                out.append(Residual(boot, q, name, f"{name} at {t:.0f} s ({len(v)} readings)", mean, mean, t))
     return out
 
 
@@ -430,7 +465,7 @@ def residuals_of(s: Any, source: str = "", judged: list | None = None, readings:
     r = readings if readings is not None else learn.read_stream(s, source, judged)
     bp, _ = battery.plays_of(s, source)
     hold = kilo_spec.load()["model"]["servo"]["hold_kgcm"]
-    return (trick_residuals(s, judged, bp, boot) + pose_residuals(s, r, bp, boot) + walk_residuals(r, boot)
+    return (trick_residuals(s, judged, bp, boot) + way_residuals(s, boot) + pose_residuals(s, r, bp, boot) + walk_residuals(r, boot)
             + battery_residuals(bp, boot) + play_residuals(s, r, bp, boot, hold) + board_residuals(s, boot))
 
 

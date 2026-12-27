@@ -195,7 +195,7 @@ bool TrickPlayer::land() {
   have_key_ = seq_.next(&key_);
   all_sent_ = !have_key_;
   // from here he is compared with the way down, not with the move he left
-  landing_path(model_, t, speed_, mirror_, result_.predicted ? &pred_ : nullptr, to,
+  landing_path(t, speed_, mirror_, result_.predicted ? &pred_ : nullptr, to,
                (uint32_t)((last_sent_ - base_ - shift_) * kTickUs), &watch_.path());
   watch_.follow(false);
   const char* from = t.frame_names != nullptr ? t.frame_names[last_frame_] : "";
@@ -314,7 +314,7 @@ void TrickPlayer::stop_stream(uint8_t ticks, uint64_t now) {
       have_key_ = false;
       all_sent_ = true;
       stopping_ = true;
-      way_back_path(m.roll, m.pitch, (uint32_t)(tick - cur), last_frame_, watch_clock(now), &watch_.path());
+      way_back_path(m.roll, m.pitch, (uint32_t)(tick - cur), last_frame_, watch_clock(now) / 1000u * 1000u, &watch_.path());
       watch_.follow(false);
       holding_ = false;
       logf(log_, LogLevel::Info, "trick %s: stopping: back to %s over %u ticks (the model: pitch %d, roll %d tenths)",
@@ -486,7 +486,7 @@ bool TrickPlayer::begin(uint64_t now) {
   epoch_ = link_.state().epoch;
   seen_telemetry_ = link_.state().telemetry_count;
   step_ = Step::Playing;
-  play_path(model_, *trick_, speed_, mirror_, result_.predicted ? &pred_ : nullptr, &watch_.path());
+  play_path(*trick_, speed_, mirror_, result_.predicted ? &pred_ : nullptr, &watch_.path());
   watch_.follow(true);
   char design[16] = "";
   if (trick_->design != 0) format(design, sizeof design, ", design %u", (unsigned)trick_->design);
@@ -522,8 +522,8 @@ void TrickPlayer::watch_reading(uint64_t now, int64_t cur) {
   uint64_t play = st.telemetry_at_us > played_at_ ? st.telemetry_at_us - played_at_ : 0;
   watch::At at;
   at.tick = st.telemetry.tick;
-  at.us = watch_clock(st.telemetry_at_us);
-  at.play_us = (uint32_t)play;
+  at.ms = watch_clock(st.telemetry_at_us) / 1000u;
+  at.held_ms = (uint16_t)(play / 1000u - at.ms);
   at.keys_left = have_key_;
   if (!watch_.read(at, st.telemetry)) return;
   char a[12];

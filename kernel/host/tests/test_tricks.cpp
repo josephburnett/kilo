@@ -469,11 +469,11 @@ void test_the_error_stream_adapts_the_move() {
     CHECK(r.run_until([&] { return r.player.playing(); }, 2000));
     r.run_ms(600);
     uint64_t pushed_at = r.body.clock.t;
-    r.body.roll = (int16_t)(kBody.watch.adapt_band_deg * 16 * (kBody.watch.adapt_start_pct + 100) / 200);  // a hand on his side
+    r.body.roll = (int16_t)(kBody.numbers.loops.watch.adapt_band_deg * 16 * (kBody.numbers.loops.watch.adapt_start_pct + 100) / 200);  // a hand on his side
     CHECK(r.run_until([&] { return r.player.adapting(); }, 400));
     r.run_ms(100);
     size_t n = r.keys().size();
-    r.run_ms((uint32_t)kBody.watch.adapt_max_ms * (longer ? 13 : 5) / 10);
+    r.run_ms((uint32_t)kBody.numbers.loops.watch.adapt_max_ms * (longer ? 13 : 5) / 10);
     if (!longer) CHECK(r.keys().size() == n);  // held: nothing new goes out
     r.body.roll = 0;
     CHECK(r.run_until([&] { return !r.player.adapting(); }, 800));
@@ -482,7 +482,7 @@ void test_the_error_stream_adapts_the_move() {
     CHECKF(res.state == PlayState::Done && res.reason == tricks::kDone && res.adapted >= 1 && (longer || res.adapted == 1) && !res.off_balance,
            "reason %d adapted %u", (int)res.reason, (unsigned)res.adapted);
     // settled before the longest hold, or gone on at its end
-    CHECKF((res.adapt_ms >= (uint32_t)kBody.watch.adapt_max_ms) == (longer != 0), "held %u ms", (unsigned)res.adapt_ms);
+    CHECKF((res.adapt_ms >= (uint32_t)kBody.numbers.loops.watch.adapt_max_ms) == (longer != 0), "held %u ms", (unsigned)res.adapt_ms);
     // the whole move: its own length and the hold, later than it would have ended (by less than the hold when
     // the hold falls in a long move whose next key was not due yet: the tricks' pace)
     CHECKF(res.elapsed_ms > total * 20 + 100, "elapsed %u ms, the move %u ms", (unsigned)res.elapsed_ms,
@@ -641,8 +641,7 @@ struct Stages {
   const watch::Judged& read(uint32_t us, double roll) {
     watch::At at;
     at.tick = (uint16_t)(us / 20000);
-    at.us = at.play_us = us;
-    at.keys_left = false;
+    at.ms = us / 1000;
     state::Reading reading;
     reading.t.roll = (int16_t)std::lround(roll * 16);
     reading.t.rate_roll = (int16_t)std::lround(us > 0 ? (roll - was) * 16 / 0.04 : 0);
@@ -680,7 +679,7 @@ void test_room_watch() {
   const engine::Prediction still = said(0, 0);
   auto on = [&](Stages& w, const engine::Prediction& p) {
     w = Stages();
-    play_path(kBody, t, kSpeedUnity, false, &p, &w.path);
+    play_path(t, kSpeedUnity, false, &p, &w.path);
   };
   static Stages w;
   on(w, still);  // following the model: never
@@ -702,27 +701,38 @@ void test_room_watch() {
     watch::At at;
     watch::Residual before, r;
     before.any = true;
-    before.off[0] = 16;
-    before.us = at.us = 1200000;
-    before.play_us = 1240000;
-    at.play_us = 1280000;
+    before.off[0] = before.past[0][0] = before.past[1][0] = 0;
+    before.n = 3;
+    for (int k = 0; k < 3; k++) before.past_us[k] = 1240000 - 80000 * k;  // three before it, on the model
+    before.us = 1200000;
+    at.ms = 1200;
+    at.held_ms = 80;
     watch::Expected e;
     e.any = true;
     state::Reading reading;
     reading.t.roll = 32;
     reading.t.rate_roll = 400;
     watch::residual(kBody, at, reading, e, before, &r);
-    CHECKF(r.rate[0] == 400 && r.growing_us[0] == 40000, "%.1f a16/s", (double)r.rate[0]);
+    CHECKF(r.rate[0] == 400 && r.grown[0] > 0 && r.n == 4 && r.past_us[0] == 1280000, "%.1f a16/s, grown %d", (double)r.rate[0],
+           (int)r.grown[0]);
     e.rate[0] = 150;  // the model rolling him the same way
     watch::residual(kBody, at, reading, e, before, &r);
     CHECKF(r.rate[0] == 250, "%.1f a16/s", (double)r.rate[0]);
   }
   {  // nose up a turn about his own upright rolls him: TELEMETRY's roll and pitch change as the dynamics' do
     planner::real d[2];
-    watch::attitude_rates(0, -60 * 16, 0, 0, 160, d);
+    const planner::real steepest = kBody.numbers.loops.watch.steepest_deg;
+    kilo_telemetry_t m = {};
+    m.pitch = -60 * 16;
+    m.rate_yaw = 160;
+    watch::attitude_rates(m, steepest, d);
     CHECKF(std::fabs((double)d[0] - 160 * std::tan(60 * M_PI / 180)) < 0.5 && std::fabs((double)d[1]) < 0.5, "%.1f %.1f",
            (double)d[0], (double)d[1]);
-    watch::attitude_rates(90 * 16, 0, 0, 80, 48, d);
+    m = {};
+    m.roll = 90 * 16;
+    m.rate_pitch = 80;
+    m.rate_yaw = 48;
+    watch::attitude_rates(m, steepest, d);
     CHECKF(std::fabs((double)d[0]) < 0.5 && std::fabs((double)d[1] - 48) < 0.5, "%.1f %.1f", (double)d[0], (double)d[1]);
   }
   {  // a landing, and the way back, are compared and never stopped, whatever he does
@@ -737,7 +747,7 @@ void test_room_watch() {
     Trick own = t;
     own.track_a16 = kZero;
     w = Stages();
-    play_path(kBody, own, kSpeedUnity, false, nullptr, &w.path);
+    play_path(own, kSpeedUnity, false, nullptr, &w.path);
     CHECK(first_stop(w, [](double x) { return 60.0 * x; }) == 0);
     CHECK(w.e.any && !w.e.predicted[watch::kRoll] && w.e.predicted[watch::kPitch] && w.r.off[watch::kRoll] > 100 * 16);
   }
@@ -760,7 +770,7 @@ void test_room_watch() {
     Trick b = still_trick();
     b.frames = blip;
     w = Stages();
-    play_path(kBody, b, kSpeedUnity, false, &jump, &w.path);
+    play_path(b, kSpeedUnity, false, &jump, &w.path);
     int worst = 0;
     for (uint32_t i = 0; i < 75; i++) {
       CHECK(w.read(i * 40000, 0).action == KILO_WATCH_ACTION_NONE);
@@ -780,12 +790,13 @@ void test_room_watch() {
 }
 
 // On the hind feet, a roll the board is correcting and does not hold (LOSING): 20 deg/s, slow enough for the board
-// to follow and far inside the room of 90, is stopped once it is past the band and has grown for longer than the
-// correction takes to act; one that pauses is not, nor one on four feet, nor one in a frame that is the move's own
-// way down.
+// to follow and far inside the room of 90, is stopped as it passes the band. So is a fall in jerks: one reading that
+// is no farther off than the one before moves the line through them little. A lean that stays, a sway that comes back,
+// one reading far off, the same on four feet, and a frame that is the move's own way down are not.
 void test_losing_on_the_hind_feet() {
   const uint8_t hind = KILO_SUPPORT_FLAGS_RB | KILO_SUPPORT_FLAGS_LB | KILO_SUPPORT_FLAGS_TAIL;
-  auto run = [](uint8_t support, bool pause, bool down, Stages& w) {
+  static Stages w;
+  auto run = [&](uint8_t support, bool down, double (*roll)(double)) {
     static uint8_t land[3] = {0, 1, 2};
     Trick t = still_trick();
     if (down) t.land_to = land;
@@ -793,24 +804,27 @@ void test_losing_on_the_hind_feet() {
     for (auto& f : p.room)
       for (int16_t& r : f) r = 90 * 16;
     w = Stages();
-    play_path(kBody, t, kSpeedUnity, false, &p, &w.path);
-    double roll = 0;
-    for (uint32_t i = 0; i < 40; i++) {
-      if (i * 40000 > 1000000 && !(pause && i % 4 == 0)) roll -= 0.8;
-      if (w.read(i * 40000, roll).action == KILO_WATCH_ACTION_STOP) return i * 40000;
-    }
-    return 0u;
+    play_path(t, kSpeedUnity, false, &p, &w.path);
+    return first_stop(w, roll);
   };
-  static Stages w;
-  uint32_t at = run(hind, false, false, w);
-  const double band = (double)kBody.watch.adapt_band_deg;
+  auto steady = [](double x) { return x < 1 ? 0.0 : -20 * (x - 1); };
+  auto jerks = [](double x) {  // every fourth reading as the one before
+    const int i = (int)std::lround(x / 0.04) - 25;
+    return i < 0 ? 0.0 : -0.8 * (i - i / 4);
+  };
+  const double band = (double)kBody.numbers.loops.watch.losing_band_deg;
+  const uint32_t at = run(hind, false, steady);
   CHECKF(at != 0 && w.j.rule == KILO_WATCH_RULE_LOSING && w.j.axis == watch::kRoll &&
-             std::abs(w.r.off[watch::kRoll]) > band * 16 && std::abs(w.r.off[watch::kRoll]) <= (band + 1.6) * 16 &&
-             w.r.growing_us[watch::kRoll] >= watch::board_acts_us(kBody),
+             std::abs(w.r.off[watch::kRoll]) < band * 16 &&  // (before he is past it: what he does until the board acts counts)
+             std::abs(w.r.grown[watch::kRoll]) >= kBody.numbers.loops.watch.losing_grown_deg * 16,
          "rule %d at %u, off %d", (int)w.j.rule, (unsigned)at, (int)w.r.off[watch::kRoll]);
-  CHECK(run(hind, true, false, w) == 0);
-  CHECK(run(15, false, false, w) == 0);
-  CHECK(run(hind, false, true, w) == 0);
+  const uint32_t jerky = run(hind, false, jerks);
+  CHECKF(jerky >= at && jerky <= at + 240000 && w.j.rule == KILO_WATCH_RULE_LOSING, "at %u, steady %u", (unsigned)jerky, (unsigned)at);
+  CHECK(run(hind, false, [](double x) { return x < 1 ? 0.0 : std::min(6.0, 20 * (x - 1)); }) == 0);
+  CHECK(run(hind, false, [](double x) { return 5 * std::sin(2 * x); }) == 0);
+  CHECK(run(hind, false, [](double x) { return std::lround(x / 0.04) == 30 ? 12.0 : 0.0; }) == 0);
+  CHECK(run(15, false, steady) == 0);
+  CHECK(run(hind, true, steady) == 0);
 }
 
 // The moves that turn him faster than the board's balance follows are named (model.h too_fast): the
@@ -857,7 +871,7 @@ void test_the_watch_follows_the_bend() {
     // the watch: half way through the move (before the knot lying down, after it standing up) the line
     // through the knot is level lying down and already level standing up; the line without it was half way
     static watch::Path path;
-    play_path(kBody, t, kSpeedUnity, false, &p, &path);
+    play_path(t, kSpeedUnity, false, &p, &path);
     int16_t level = (int16_t)planner::round_i(m.imu_roll_deg * 16);
     const int16_t start[2] = {down ? level : (int16_t)(-8 * 16), 0};  // lying: the right side 8 deg down
     uint32_t from_us = 0;

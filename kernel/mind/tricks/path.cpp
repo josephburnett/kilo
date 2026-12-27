@@ -10,9 +10,21 @@ using watch::kRoll;
 
 uint32_t us(uint32_t ticks) { return ticks * KILO_TICK_MS * 1000u; }
 
+// One frame more on a path: its way `dur` ticks and its stay `hold` from tick *acc on. A path that is full is cut
+// there.
+void lay(watch::Segment s, uint32_t dur, uint32_t hold, uint32_t* acc, watch::Path* out) {
+  if (out->n >= watch::kMaxSegments) {
+    out->cut = true;
+    return;
+  }
+  s.from_us = us(*acc);
+  s.to_us = us(*acc += dur);
+  s.end_us = us(*acc += hold);
+  out->seg[out->n++] = s;
+}
+
 // The frames of a trick laid one after another from tick `acc` on.
 struct Layer {
-  const planner::BodyModel& m;
   const Trick& t;
   uint8_t speed;
   bool mirror;
@@ -57,30 +69,17 @@ struct Layer {
       for (int w = 0; w < 2; w++)
         for (int k = 0; k < 2; k++) s.room[w][k] = p->room[f][2 * w + k];
     }
-    lay(m, s, p != nullptr ? p->wide[f] : (int16_t)0, phase_ticks(t.frames[f].dur, speed),
-        phase_ticks(t.frames[f].hold, speed), &acc, out);
+    if (p != nullptr) s.wide = p->wide[f];
+    lay(s, phase_ticks(t.frames[f].dur, speed), phase_ticks(t.frames[f].hold, speed), &acc, out);
     before = f;
   }
 };
 
 }  // namespace
 
-void lay(const planner::BodyModel& m, watch::Segment s, int16_t wide, uint32_t dur, uint32_t hold, uint32_t* acc,
-         watch::Path* out) {
-  if (out->n >= watch::kMaxSegments) {
-    out->cut = true;
-    return;
-  }
-  s.from_us = us(*acc);
-  s.to_us = us(*acc += dur);
-  s.end_us = us(*acc += hold);
-  s.band = (int16_t)(planner::round_i(m.watch.adapt_band_deg * 16) + wide);
-  out->seg[out->n++] = s;
-}
-
-void play_path(const planner::BodyModel& m, const Trick& t, uint8_t speed_q6, bool mirror, const engine::Prediction* p,
+void play_path(const Trick& t, uint8_t speed_q6, bool mirror, const engine::Prediction* p,
                watch::Path* out) {
-  Layer l = {m, t, speed_q6, mirror, p, 0, -1, out};
+  Layer l = {t, speed_q6, mirror, p, 0, -1, out};
   l.begin(KILO_WATCH_MOVE_PLAY);
   if (!out->predicted[kPitch]) return;  // nothing to compare with
   uint32_t plays = t.repeats == kRepeatForever ? watch::kMaxSegments + 1u : (t.repeats > 1 ? t.repeats : 1u);
@@ -97,9 +96,9 @@ void play_path(const planner::BodyModel& m, const Trick& t, uint8_t speed_q6, bo
   if (t.watch_until != 0 && t.watch_until < t.n_frames) out->watch_until_us = first(t.watch_until);
 }
 
-void landing_path(const planner::BodyModel& m, const Trick& t, uint8_t speed_q6, bool mirror, const engine::Prediction* p,
+void landing_path(const Trick& t, uint8_t speed_q6, bool mirror, const engine::Prediction* p,
                   uint8_t first, uint32_t at_us, watch::Path* out) {
-  Layer l = {m, t, speed_q6, mirror, p, at_us / us(1), -2, out};
+  Layer l = {t, speed_q6, mirror, p, at_us / us(1), -2, out};
   l.begin(KILO_WATCH_MOVE_LANDING);
   if (!out->predicted[kPitch]) return;
   for (uint32_t f = first; f < t.n_frames; f++) l.add((uint8_t)f);

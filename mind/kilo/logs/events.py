@@ -37,7 +37,7 @@ from __future__ import annotations
 
 import bisect
 from dataclasses import dataclass, field
-from typing import Any, Callable
+from typing import Any, Callable, Iterable
 
 from kilo.core import recording
 from kilo.logs import flight
@@ -552,6 +552,8 @@ class WatchSample:
     at_ms: int           # the watch's clock (the play's, less holds)
     frame: int
     expected: tuple[float, float]
+    off: tuple[float, float]    # the reading less that (RESIDUAL), and how fast it changes, deg/s
+    rate: tuple[float, float]
     ahead: tuple[float, float]  # past the attitudes the move passes through, after the projection
     room: tuple[float, float]
     takes: tuple[bool, bool]    # the board takes the error back that way
@@ -563,19 +565,67 @@ class WatchSample:
     axis: int = 0
 
 
+@dataclass
+class Off:
+    """One RESIDUAL, with what its EXPECTED says of the moment: how far off the model he was, whatever moved him."""
+    t_us: int
+    tick: int
+    move: str            # enum watch_move: PLAY LANDING WAY_BACK WALK
+    frame: int
+    predicted: tuple[bool, bool]  # the model predicts that axis (a walk's roll it does not)
+    off: tuple[float, float]      # the roll, TELEMETRY's pitch: deg
+    rate: tuple[float, float]     # deg/s
+    grown: tuple[float, float]    # deg, while the board's correction acts
+
+
+def offs(s: flight.Stream) -> list[Off]:
+    """Every RESIDUAL, in time order; none before host.walk_format 10."""
+    out, e, t = [], None, 0
+    for r in s.typed:
+        if r.kind == R.EXPECTED:
+            e, t = r.rec, r.t_us
+        elif r.kind == R.RESIDUAL and e is not None and e.tick == r.rec.tick:
+            q = r.rec
+            out.append(Off(t, q.tick, P.WatchMove(e.move).name, e.frame,
+                           (bool(e.flags & P.ExpectedFlags.ROLL), bool(e.flags & P.ExpectedFlags.PITCH)),
+                           (q.roll / A16, q.pitch / A16), (q.rate_roll / A16, q.rate_pitch / A16),
+                           (q.grown_roll / A16, q.grown_pitch / A16)))
+    return out
+
+
 def watch(s: flight.Stream) -> list[WatchSample]:
     """Each reading of a play the mind's watch compared (kernel/mind/record/plays.h Watched); none in a recording
-    before the typed records."""
-    return [WatchSample(w["t_us"], w["tick"], w["at_ms"], w["frame"], tuple(w["expected"]), tuple(w["ahead"]),
-                        tuple(w["room"]), tuple(map(bool, w["takes"])), bool(w["watched"]), bool(w["past"]), w["over"],
-                        P.WatchAction(w["action"]).name if w["action"] >= 0 else None, P.WatchRule(w["rule"]).name,
-                        w["axis"]) for w in s.rec.watched(s._lo, s._hi)]
+    before the typed records. Before RESIDUAL (WATCH) how far off he was is the TELEMETRY less what was expected."""
+    recorded = {(o.t_us, o.tick): o for o in offs(s)}
+    tel = [] if recorded else s.telemetry()
+    out: list[WatchSample] = []
+    n = 0
+    for w in s.rec.watched(s._lo, s._hi):
+        o = recorded.get((w["t_us"], w["tick"]))
+        while n < len(tel) and tel[n][0] <= w["t_us"]:
+            n += 1
+        m = next((m for _, m in reversed(tel[max(0, n - 5):n]) if m.tick == w["tick"]), None)
+        if o is not None:
+            off, rate = o.off, o.rate
+        elif m is not None:
+            off = (m.roll / A16 - w["expected"][0], m.pitch / A16 - w["expected"][1])
+            b = out[-1] if out else None
+            dt = (w["t_us"] - b.t_us) / 1e6 if b is not None and w["t_us"] - b.t_us < 200_000 else 0.0
+            rate = ((off[0] - b.off[0]) / dt, (off[1] - b.off[1]) / dt) if b is not None and dt > 0 else (0.0, 0.0)
+        else:
+            continue
+        out.append(WatchSample(w["t_us"], w["tick"], w["at_ms"], w["frame"], tuple(w["expected"]), off, rate,
+                               tuple(w["ahead"]), tuple(w["room"]), tuple(map(bool, w["takes"])), bool(w["watched"]),
+                               bool(w["past"]), w["over"], P.WatchAction(w["action"]).name if w["action"] >= 0 else None,
+                               P.WatchRule(w["rule"]).name, w["axis"]))
+    return out
 
 
-def watched_again(seen: list[Any], times: list[int]) -> list[WatchSample]:
-    """The same of the watch run again (kilo.engine.watch), its readings at ``times``."""
+def watched_again(seen: Iterable[tuple[int, P.RecExpected, P.RecResidual, P.RecJudged]]) -> list[WatchSample]:
+    """The same of the watch run again (kilo.logs.stages.watched)."""
     G = P.JudgedFlags
-    return [WatchSample(t, w.tick, w.at_ms, w.frame, tuple(w.expected), tuple(w.ahead), tuple(w.room),
-                        (bool(w.flags & G.TAKES_ROLL), bool(w.flags & G.TAKES_PITCH)), bool(w.flags & G.WATCHED), bool(w.flags & G.PAST), w.over,
-                        P.WatchAction(w.action).name, P.WatchRule(w.rule).name, w.axis)
-            for t, w in zip(times, seen) if w.frame >= 0]
+    return [WatchSample(t, e.tick, e.at_ms, e.frame, (e.roll / A16, e.pitch / A16), (r.roll / A16, r.pitch / A16),
+                        (r.rate_roll / A16, r.rate_pitch / A16), (j.ahead_roll / A16, j.ahead_pitch / A16),
+                        (j.room_roll / A16, j.room_pitch / A16), (bool(j.flags & G.TAKES_ROLL), bool(j.flags & G.TAKES_PITCH)),
+                        bool(j.flags & G.WATCHED), bool(j.flags & G.PAST), j.over, P.WatchAction(j.action).name,
+                        P.WatchRule(j.rule).name, j.axis) for t, e, r, j in seen]
