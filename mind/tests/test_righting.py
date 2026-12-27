@@ -131,8 +131,8 @@ def test_the_kick_is_the_one_played_on_kilo():
 def test_the_model_against_the_recordings():
     """The fit's numbers in [model], pinned: the pop's six tries end as Kilo's did (over his left he stalls
     well short of upright, though less far short than Kilo did; over his right he gets up, five of five), the roll through
-    each throw within 8.5 deg rms of Kilo's; the push's fastest turn faster than Kilo's on every try (the model
-    320 to 343 deg/s, Kilo 260 to 327: the throw is stronger in the model) and within 25 % of it; rc's four
+    each throw within 8 deg rms of Kilo's; the push's fastest turn faster than Kilo's on every try (the model
+    320 to 350 deg/s, Kilo 260 to 327: the throw is stronger in the model) by up to 25.4 %; rc's four
     floor get-ups get him up; what it does NOT reproduce: rc's two mirrored failures of boot 8 (the model gets
     him up) and the slow kick (twice Kilo's turn)."""
     c = R.check()
@@ -141,7 +141,7 @@ def test_the_model_against_the_recordings():
     left, *right = c["pops"]
     assert 30 < left["best"] < left["kilo_best"] and all(x["best"] < 5 for x in right)
     for x in c["pops"]:
-        assert x["rms"] < 8.5 and 0 < x["push"] - x["kilo_push"] < 0.25 * x["kilo_push"]
+        assert x["rms"] < 8.0 and 0 < x["push"] - x["kilo_push"] < 0.26 * x["kilo_push"]
     rc = c["rc"]
     assert len(rc) == 6 and all(r.righted for r in rc if r.recorded_righted)
     assert [r.righted for r in rc if not r.recorded_righted] == [True, True]

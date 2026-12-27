@@ -27,8 +27,10 @@ constexpr uint64_t kSyncReplyUs = 200000;
 // firmware about 1 s after its LED flashes (optiboot.c WATCHDOG_1S; every
 // byte it receives restarts it), so a later one would reach the firmware.
 constexpr uint64_t kSyncWindowUs = 1300000;
-// In sync: drop late answers to earlier GET_SYNCs before the next command.
-constexpr uint64_t kDrainUs = 20000;
+// After an answer to GET_SYNC nothing but late answers to earlier ones may
+// come for this long: more than the firmware's TELEMETRY period, so firmware
+// that is running is heard. Well inside optiboot's 1 s watchdog.
+constexpr uint64_t kQuietUs = (KILO_TELEMETRY_DEFAULT_DIV + 1) * KILO_TICK_MS * 1000u;
 // Any other command's answer. The slowest is PROG_PAGE: 133 bytes at
 // 115200 (11.5 ms) and a page erase and write (2 x 4.5 ms at most, the
 // 328P datasheet's tWD_FLASH). Well inside optiboot's 1 s watchdog.
@@ -115,38 +117,35 @@ void Flasher::poll() {
       return;
     case Step::Sync: {
       if (!pump_tx()) return;
+      // Optiboot says INSYNC OK for each GET_SYNC and nothing else. Any other
+      // byte means the firmware is talking (a board with no bootloader), and
+      // an INSYNC OK beside it is two bytes of a frame.
       uint8_t buf[32];
       for (;;) {
         int32_t n = serial_.read(buf, sizeof buf);
         if (n < 0) return fail(KILO_FLASH_ERROR_SERIAL);
         if (n == 0) break;
-        // Anything before INSYNC OK is noise (the firmware's last bytes, a
-        // glitch at reset): look for the pair.
         for (int32_t k = 0; k < n; k++) {
-          if (rx_len_ == 1 && buf[k] == stk::kOk) {
-            step_ = Step::SyncDrain;
-            step_at_us_ = now;
-            return;
-          }
-          rx_len_ = buf[k] == stk::kInsync ? 1u : 0u;
+          if (buf[k] != (rx_len_ % 2 == 0 ? stk::kInsync : stk::kOk)) sync_foreign_ = true;
+          if (++rx_len_ == 2) answered_us_ = now;
         }
+      }
+      if (!sync_foreign_ && rx_len_ >= 2 && rx_len_ % 2 == 0) {
+        if (now - answered_us_ < kQuietUs) return;
+        logf(log_, LogLevel::Info, "flash: optiboot in sync %u ms after release (attempt %u)",
+             (unsigned)((now - release_us_) / 1000u), (unsigned)status_.attempt);
+        program_us_ = now;
+        return exchange(Part::EnterProgmode, 0, now);
       }
       if (now - step_at_us_ < (sync_tries_ == 1 ? kFirstSyncReplyUs : kSyncReplyUs)) return;
       if (now - release_us_ + kSyncReplyUs > kSyncWindowUs) {
+        if (sync_foreign_) logf(log_, LogLevel::Warn, "flash: what answers is not optiboot: the firmware is running");
         status_.stk_cmd = stk::kGetSync;
         return attempt_failed(KILO_FLASH_ERROR_SYNC_TIMEOUT, now);
       }
       send_sync(now);
       return;
     }
-    case Step::SyncDrain:
-      discard_rx();
-      if (now - step_at_us_ < kDrainUs) return;
-      logf(log_, LogLevel::Info, "flash: optiboot in sync %u ms after release (attempt %u)",
-           (unsigned)((now - release_us_) / 1000u), (unsigned)status_.attempt);
-      program_us_ = now;
-      exchange(Part::EnterProgmode, 0, now);
-      return;
     case Step::Command: {
       if (!pump_tx()) return;
       int32_t r = read_reply();
@@ -197,6 +196,7 @@ void Flasher::send_sync(uint64_t now) {
   tx_len_ = 2;
   tx_done_ = 0;
   rx_len_ = 0;
+  sync_foreign_ = false;
   step_ = Step::Sync;
   step_at_us_ = now;
 }

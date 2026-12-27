@@ -17,15 +17,19 @@ model by the laptop's rigid check (kilo.tricks.checks):
   each, he goes over or he does not; sitting back onto the hind shoulders' housings, as the recorded rear-up
   did, is not going over.
 
-Simulation only, but for the recorded rear-up (fixtures/rear_up_2026_12_04_b25.json): nothing else here was tried on Kilo.
+Simulation only, but for the recorded rear-up (fixtures/rear_up_2026_12_04_b25.json) and paw washes: nothing else here was tried on Kilo.
 """
 
 from __future__ import annotations
+
+from pathlib import Path
 
 import numpy as np
 import pytest
 
 from kilo import engine as E
+from kilo.measure import score as S
+from kilo.planner.model import BodyModel
 from kilo.tricks import checks as A
 from kilo.tricks import dynamics as D
 from kilo.tricks.legacy import POSTURE_DUR_TICKS
@@ -92,11 +96,44 @@ def test_played_on_the_dynamics(tricks, band):
     pr = _play(t, p)
     assert pr.fell is None, pr.fell
     up = [c for c in pr.contacts if "lf_foot" not in c]
-    assert len(up) * 0.02 > 1.0  # the paw up over a second, on the three other feet
-    # on the three other feet; at the corner with the centre of mass 4 mm forward, since it is 3.4 mm higher
-    # ([model.correction] com_dz_mm), he rocks onto the diagonal for three samples (60 ms)
-    assert sum(not {"rf_foot", "rb_foot", "lb_foot"} <= c for c in up) <= (3 if band == "com_dx_mm+4" else 0)
+    assert len(up) * 0.02 > 1.0  # the paw up over a second
     assert np.max(np.abs(pr.roll)) < abs(info["lean_roll"]) + 2.0
+
+
+# The corners where the hind foot across from the raised left paw comes off the floor as the paw goes up, and for how
+# many samples (20 ms each) at most: the centre of mass forward of the model's or to his left.
+ROCKS = {"com_dx_mm+4": 2, "com_dy_mm+3": 5, "mu=1.0": 1, "softer, further forward": 2}
+
+
+def test_on_the_three_other_feet(tricks):
+    """On the model the three other feet carry him all the while a paw is up; raising the left one there are corners
+    where he rocks onto two for up to 0.1 s, raising the right one none. Whether Kilo does is not recorded: his two
+    recorded washes raise the right paw (docs/known-gaps-worklist.md, "The paw wash's left paw")."""
+    t, _ = tricks[(1.0, 3)]
+    for tt, paw, across in ((t, "lf_foot", "rb_foot"), (t.mirror(), "rf_foot", "lb_foot")):
+        others = {"lf_foot", "rf_foot", "rb_foot", "lb_foot"} - {paw}
+        rocks = {}
+        for name, p in D.bands():
+            off = [others - c for c in _play(tt, p).contacts if paw not in c and not others <= c]
+            assert all(o == {across} for o in off), (paw, name, off)
+            if off:
+                rocks[name] = len(off)
+        want = ROCKS if paw == "lf_foot" else {}
+        assert set(rocks) <= set(want) and all(n <= want[k] for k, n in rocks.items()), (paw, rocks)
+
+
+def test_the_recorded_paw_wash():
+    """Boots 26 and 27: the right paw up. Kilo holds it without a rock (his roll within 0.2 deg over two seconds) and
+    leans 1.0 to 1.4 deg less onto the other three than the model."""
+    files = [f for f in S.default_files() if Path(f).name in ("rec-card-b26.krec", "rec-card-b27.krec")]
+    segs = [s for s in S.load_segments(files, tricks=True) if s.what.startswith("trick:paw_wash")]
+    assert len(segs) == 2
+    for s in segs:
+        pr = S.replay(s, BodyModel())
+        assert np.isfinite(pr).all()
+        up = slice(*((200, 300) if s.what.endswith("_sit") else (60, 160)))
+        kilo, model = s.meas[up, 1][np.isfinite(s.meas[up, 1])], pr[up, 1]
+        assert np.ptp(kilo) <= 0.2 and 0.8 < model.mean() - kilo.mean() < 1.6, (s.name, np.ptp(kilo), model.mean(), kilo.mean())
 
 
 @pytest.mark.slow

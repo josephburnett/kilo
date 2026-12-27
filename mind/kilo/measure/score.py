@@ -179,9 +179,11 @@ class Segment:
 
 
 def pose_of(msg: Any) -> P.Pose:
-    """The stream frame as a POSE: protocol 2's FEET with its feet in a POSE's units, the head as the posture's."""
+    """The stream frame as a POSE the board takes today: protocol 2's FEET with its feet in a POSE's units, the head as
+    the posture's; protocol 3.0's without its BALANCE flag, which the board refuses a key for (what it asked of the
+    board, the correction, is replayed as recorded)."""
     if isinstance(msg, P.Pose):
-        return msg
+        return replace(msg, flags=msg.flags & POSE_FLAGS)
     legs = [int(v * 4) for xz in zip(*proto2.feet_of(msg)) for v in xz]
     return P.Pose(tick=msg.tick, flags=0, support=msg.support, leg=legs, head=[-32768] * 3, pitch=msg.pitch,
                   roll=msg.roll)
@@ -280,6 +282,7 @@ def save_segments(segs: list[Segment], path) -> Path:
 # ---- the replay -----------------------------------------------------------------------------------------
 STAND_TICKS = 40       # the board stands this long before a segment's first tick
 BOARD_KEYS = 4         # keys waiting on the board (its queue holds POSE_DEPTH, body/src/core/stream.h)
+POSE_FLAGS = sum(P.PoseFlags)
 KEYS_AHEAD = P.POSE_MAX_AHEAD_TICKS - 1  # how far ahead of its tick a key may be sent
 
 
@@ -434,6 +437,7 @@ BOUNDS = {"com_x": (-20.0, 20.0), "com_y": (-20.0, 20.0), "com_z": (-20.0, 20.0)
 
 
 RIDGE = 1e-4
+NARROWEST = 3  # times the slopes' steps are halved before the fit has ended
 
 
 @dataclass
@@ -446,10 +450,11 @@ class FitOut:
     log: list                # (round, the values, the cost)
 
 
-def fit(ev: Evaluator, model: BodyModel, names: list[str], rounds: int = 6, say=None) -> FitOut:
+def fit(ev: Evaluator, model: BodyModel, names: list[str], rounds: int = 10, say=None) -> FitOut:
     """The PARAMS ``names`` that predict ``ev``'s segments best, all together: Gauss-Newton on the readings, each
     number's slope taken over its step (PARAMS) either side, wide enough to see past a tip that comes a tick
-    earlier or later; of the way it points, the part (all, a half, ...) that predicts best."""
+    earlier or later; of the way it points, the part (all, a half, ...) that predicts best. Where no part does, the
+    slopes are taken again over half the step: close to the best values the wide ones point past it."""
     v0 = values_of(model)
     cur = {k: v0[k] for k in names}
     step = np.array([PARAMS[k][0] for k in names])
@@ -463,18 +468,23 @@ def fit(ev: Evaluator, model: BodyModel, names: list[str], rounds: int = 6, say=
     r = tried([x])[0]
     cost0 = best = float(r @ r)
     log = [(0, dict(cur), best)]
+    narrower = 0
     for rnd in range(rounds):
         up, down = np.minimum(hi, x + step), np.maximum(lo, x - step)
         ends = tried([np.where(np.arange(len(x)) == i, e, x) for i in range(len(x)) for e in (up[i], down[i])])
         J = np.stack([(ends[2 * i] - ends[2 * i + 1]) / (up[i] - down[i]) for i in range(len(x))], 1) * step
         # a number the readings hardly show is held near where it is (one step costs RIDGE of the misfit)
         way = -np.linalg.solve(J.T @ J + RIDGE * best * np.eye(len(x)), J.T @ r) * step
-        xs = [np.clip(x + way * f, lo, hi) for f in (1.0, 0.5, 0.25, 0.1)]
+        xs = [np.clip(x + way * f, lo, hi) for f in (4.0, 2.0, 1.0, 0.5, 0.25, 0.1)]
         rs = tried(xs)
         i = min(range(len(xs)), key=lambda i: float(rs[i] @ rs[i]))
         cost = float(rs[i] @ rs[i])
         if cost >= best * (1 - 1e-4):
-            break
+            narrower += 1
+            if narrower > NARROWEST:
+                break
+            step = step / 2
+            continue
         x, r, best = xs[i], rs[i], cost
         log.append((rnd + 1, dict(zip(names, x.round(3).tolist())), best))
         if say:

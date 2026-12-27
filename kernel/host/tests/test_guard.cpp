@@ -1317,6 +1317,26 @@ void test_alive_after_a_refusal() {
          "standing %d moves %u looks %u sat %d", (int)r.a.standing(), r.a.moves(), r.a.looks(), (int)sat);
 }
 
+// The share of the standing moves the body's come to, drawn by their weights among all but the last one.
+double body_share() {
+  constexpr int n = (int)behaviour::AliveMove::kCount;
+  const double* w = behaviour::alive_weights(true);
+  double total = 0, at[n], next[n];
+  for (int i = 0; i < n; i++) total += w[i];
+  for (int i = 0; i < n; i++) at[i] = w[i] / total;
+  for (int round = 0; round < 50; round++) {
+    for (int i = 0; i < n; i++) next[i] = 0;
+    for (int last = 0; last < n; last++)
+      for (int i = 0; i < n; i++)
+        if (i != last) next[i] += at[last] * w[i] / (total - w[last]);
+    for (int i = 0; i < n; i++) at[i] = next[i];
+  }
+  double body = 0;
+  for (int i = 0; i < n; i++)
+    if (!behaviour::head_move((behaviour::AliveMove)i) && !behaviour::tail_move((behaviour::AliveMove)i)) body += at[i];
+  return body;
+}
+
 // Standing idle (behaviour/alive.h, the Standing mode): after B6 he stands, and once
 // nothing has been asked of him for a few seconds the small standing moves begin by themselves, each an
 // engine move (alive_stand, the player's, predicted and watched), none while frozen, in the calibration
@@ -1338,8 +1358,8 @@ void test_alive_standing_idle() {
              !r.mind.behaviour_active(),
          "moves %u mode %d", r.mind.alive().moves(), (int)r.mind.alive().mode());
   CHECK(standing_seen && r.body.count(KILO_MSG_SET_BODY_POSE) == 0 && r.mind.alive().tricks_played() == 0);
-  // the mix: over twelve minutes (long enough that the seed does not decide it)
-  // mostly the head's and the tail's moves, the body's rare; none the model says tips him reached the player
+  // the mix: over twelve minutes the body's moves come as often as their weights say, within three standard
+  // deviations of that many draws; none the model says tips him reached the player
   for (int i = 0; i < 720000 / 4; i++) r.pass();
   {
     uint32_t head = 0, tail = 0, all = r.mind.alive().moves();
@@ -1351,8 +1371,10 @@ void test_alive_standing_idle() {
     uint32_t body = all - head - tail;
     std::printf("alive: standing idle, 12 minutes: %u moves, %u the head's, %u the tail's, %u the body's (each with a look)\n",
                 (unsigned)all, (unsigned)head, (unsigned)tail, (unsigned)body);
-    CHECKF(all >= 78 && body * 3 <= all && head >= body && tail >= body, "%u moves: head %u tail %u body %u", all, head,
-           tail, body);
+    double share = body_share(), sd = std::sqrt(all * share * (1 - share));
+    CHECKF(all >= 78 && std::fabs(body - all * share) <= 3 * sd && head >= body && tail >= body,
+           "%u moves: head %u tail %u body %u, want %.1f +- %.1f", all, head, tail, body, all * share, 3 * sd);
+    CHECKF(share > 0.15 && share < 0.18, "the body's share by the weights: %.3f", share);  // about one in six
     CHECK(r.recs().ended(nullptr, KILO_PLAY_END_REFUSED) == 0);
   }
   // not before he has stood idle kIdleStandS: B6 again, the moves wait
@@ -1674,8 +1696,8 @@ void test_alive_tricks_through_the_mind() {
 // as it ever does (with the personality's own cap he naps most of the time at this charge).
 void test_random_mode_on_a_low_battery() {
   static behaviour::Personality awake = behaviour::kPersonality;
-  awake.battery_empty_mv = 0;
-  awake.battery_full_mv = 1;
+  awake.battery_weary_mv = 0;
+  awake.battery_lively_mv = 1;
   MindConfig cfg = WallRig::remote_cfg();
   cfg.seed = 5;
   cfg.personality = &awake;
@@ -1712,8 +1734,8 @@ void test_random_mode_on_a_low_battery() {
 // the same pack afterwards are refused without a signal.
 void test_asked_trick_refused_for_the_battery() {
   static behaviour::Personality awake = behaviour::kPersonality;
-  awake.battery_empty_mv = 0;  // the tree stays awake at this charge (test_random_mode_on_a_low_battery)
-  awake.battery_full_mv = 1;
+  awake.battery_weary_mv = 0;  // the tree stays awake at this charge (test_random_mode_on_a_low_battery)
+  awake.battery_lively_mv = 1;
   MindConfig cfg = WallRig::remote_cfg();
   cfg.seed = 5;
   cfg.personality = &awake;

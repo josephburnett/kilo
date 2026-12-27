@@ -136,7 +136,7 @@ CHANGES = [("walk", 40.6, [(200, "speed", 72.5)]), ("walk", 58.0, [(300, "stop")
            ("walk", 58.0, [(200, "steer", 1.0), (350, "dir", "back")]), ("trot", 100.8, [(200, "speed", 201.6)]),
            ("trot", 144.0, [(300, "stop")]), ("trot", 201.6, [(300, "halt")]), ("crawl", 22.2, [(300, "stop")]),
            ("walk", 58.0, [(200, "gait", "trot")])]
-SLIPS = N.with_(mu_at=(("lf_foot", 0.15), ("lb_foot", 0.15)))  # his left feet hardly grip
+SLIPS = N.with_(mu_at=(("rf_foot", 0.15), ("rb_foot", 0.15)))  # his right feet hardly grip: he pulls left, as Kilo does
 
 
 def rms(v: np.ndarray) -> np.ndarray:
@@ -183,7 +183,7 @@ def main(argv=None) -> int:
         for gait, v in (c for c in CASES if c[0] in gaits):
             for hold in (False, True):
                 w = walked(gait, v, SLIPS, ticks=1000, hold=hold).part(550)
-                print(f"| {gait} | {v} | left feet slip | {'on' if hold else 'off'} | {line(w)} | "
+                print(f"| {gait} | {v} | right feet slip | {'on' if hold else 'off'} | {line(w)} | "
                       f"{w.held[-1][0]:+.2f} ({w.held[-1][1]:+.2f}) |")
     return 0
 

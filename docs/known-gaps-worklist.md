@@ -357,14 +357,24 @@ Where the code is not yet one path, one model and one stream.
     - Why: a reworded line drops facts from the learning.
     - To close: typed records; the stamp taken on arrival.
 
-42. **Parts of the mind exist again in Python.**
-    - Gap: the trick recordings' reader (`mind/kilo/logs/trickrec.py`)
-      repeats the kernel's player, and
+42. **Python still computes what the mind should.**
+    - Gap: about 6,000 lines of the laptop's Python work things out and do
+      not only ask, tabulate and draw. The trick recordings' reader
+      (`logs/trickrec.py`) repeats the kernel's player, and
       `walkrec.write_container` writes a recording cut from another as the
-      kernel's recorder does.
-    - Why: each change is made twice or the copy goes stale.
-    - To close: the laptop replays recordings through the kernel's code
-      (`mind/kilo/core/`); the copies deleted.
+      kernel's recorder does. The fits and estimators are Python alone
+      (`logs/learn.py`, `logs/walks.py`, `logs/wall.py`, `logs/battery.py`,
+      `logs/lowpack.py`, `measure/score.py`, `measure/calib.py`,
+      `measure/hold.py`, `scale.py`), and so are the readings of a move
+      (`tricks/model.py`, `tricks/righting.py`, `logs/watch.py`,
+      `logs/errors.py`). `calibration.py` types the remote's and the gaits'
+      speeds; `logs/watch.py` (`OWN_PATH`) and `logs/battery.py` (`GATED`)
+      type lists of moves. The compiler checks the library's structs as
+      Python reads them (`core/header.py`), not its calls' arguments.
+    - Why: each change is made twice or the copy goes stale, and an
+      estimator in Python cannot run on Kilo.
+    - To close: each through the kernel's code (`mind/kilo/core/`); the
+      copies deleted; the speeds and the lists from the spec.
 
 43. **The live model's fit to old plays is not reported.**
     - Gap: a change to a learned number is not checked against the plays
@@ -749,9 +759,9 @@ Where the code is not yet one path, one model and one stream.
 
 101. **Most of the model's numbers reach the mind's code as constants.**
     - Gap: the stages (what he is, his battery, sight) are handed the
-      model's numbers. The rest of the mind reads them as constants: the
-      watch, the walk, the heading, the feed, the guard, the righting, the
-      percepts, the gait, the head and the idle layer. `planner/model.h
+      model's numbers, and the watch and the behaviour. The rest of the
+      mind reads them as constants: the walk, the heading, the feed, the
+      guard, the righting, the percepts, the gait, the head and the idle layer ([loops.alive]). `planner/model.h
       BodyModel` copies part of `[model]` by hand beside the generated
       struct that has all of it (`kilo_model.h` `Numbers`).
     - Why: the laptop cannot run the mind's code over a recording with
@@ -771,8 +781,10 @@ Where the code is not yet one path, one model and one stream.
 
 130. **Some of the mind's tests judge by the log's wording.**
     - Gap: checks in `kernel/host/tests/` (`test_host`, `test_flash`,
-      `test_update`, `test_camera`, `test_sound`) look for sentences in
-      the log.
+      `test_update`, `test_camera`, `test_sound`, `test_record`) look for
+      sentences in the log, and one in `test_camera` counts its lines. The
+      whole of `kernel/host/test.sh` does: over 200 `expect` of a sentence,
+      and its waits for one.
     - Why: a reworded line breaks a test though nothing went wrong, and a
       fact with no record cannot be learned from.
     - To close: each fact a record or a state the test reads
@@ -793,3 +805,99 @@ Where the code is not yet one path, one model and one stream.
     - Why: harmless on the Pi, but a warning that matters is lost among
       them.
     - To close: casts, then the Pi's build with `-Werror` as the laptop's.
+
+140. **The backward walk and the fast trot are the model's worst.**
+    - Gap: over the held-out recordings the model is 0.83° rms off Kilo in
+      pitch and 1.22° in roll; the physics it replaced was 0.79 and 1.13,
+      with a number of its own (the floor's push follows the legs 55 ms
+      late) that is not in the model and without which it was 0.89 and
+      1.35. Worst are a backward walk of boot 14 (1.3 and 2.1; he tips
+      forward on its diagonals, the model backward) and the trots (1.1 and
+      1.4). Fitting the servos' lag, give and the centre of mass again
+      gains nothing on the held-out recordings; a floor half as stiff and
+      twice as damped gains 2 to 3 %, but with many such floors the get-up
+      that rights Kilo five times in five fails on the model.
+    - Why: he rocks on two feet in every step of these gaits.
+    - To close: item 68, then the contact fitted to the walks and the
+      get-ups together.
+
+141. **The paw wash's left paw.**
+    - Gap: on the model the hind foot across from the raised left paw comes
+      off the floor for up to 0.1 s as the paw goes up, if the centre of
+      mass is 4 mm further forward or 3 mm further left than the model's;
+      with the right paw it never does. Neither way fits the walks and the
+      get-ups, which put it further back or to his right. The two recorded
+      washes of this move raise the right paw: he holds it without a rock,
+      leaning 1.0 to 1.4° less than the model.
+    - Why: a moment on two feet is a moment the balance cannot use.
+    - To close: a face wash with the left paw, recorded. If he rocks, the
+      owner chooses between leaning further first and always the right paw.
+
+142. **The get-up's throw is stronger in the model.**
+    - Gap: the model turns him up to 25 % faster than he turned, and its
+      roll through the throw is up to 7.4° rms off his. Over his left the
+      model's outcome changes with the length of the dynamics' step.
+    - Why: whether a get-up works is decided there.
+    - To close: item 68; the servos' speed under load.
+
+143. **Stillness and range are not recorded.**
+    - Gap: how still he is and what the distance sensor's readings come to
+      (filtered, its zone) are worked out in the state estimate's stage and
+      kept in no record. The laptop has them by running the stage over a
+      recording. Where it runs it over a log for the percepts
+      (`kernel/host/core/sense.cpp`) it is not told where the head was held
+      or what was asked, so a reading of the floor counts as something
+      ahead of him.
+    - Why: what he acted on is known only as far as the replay gives the
+      same.
+    - To close: each a stream with its record; the percepts replayed from
+      the recording with its `PRIOR` records.
+
+144. **Parts of the mind and the board run without a budget or a time.**
+    - Gap: eight stages run in the mechanism (`kernel/mind/stream/`); eight
+      parts (`protocol/streams.toml` `[parts]`) do not: the board's five,
+      the walking engine, who has the body, the camera's state.
+    - Why: a part that runs long delays the loop and nothing says which;
+      a recording cannot be played through it by itself.
+    - To close: the mind's three each a stage, the old call deleted; the
+      board's judged from its `TICK_LOAD`.
+
+145. **The idle moves' sizes are typed in code.**
+    - Gap: how far and how fast each small move goes
+      (`kernel/mind/behaviour/alive.cpp`), and the remote's speed levels.
+    - Why: a change to his body does not reach them.
+    - To close: the spec's, as the moves' weights and pauses are.
+
+146. **His liveliness has levels of its own.**
+    - Gap: his energy is capped between 7750 and 7150 mV at rest
+      (`[battery]` `lively_mv`, `weary_mv`), chosen apart from the marks
+      by which he is tired or a move is refused.
+    - Why: he may nap with a pack that would play every move.
+    - To close: the owner chooses: these, or the levels following from the
+      tired mark.
+
+147. **The simulated floor pulls him left half as hard.**
+    - Gap: with his right feet hardly gripping, the simulated walk turns
+      2.1°/s left; Kilo turns 4.3 (item 16). Whether his grip differs from
+      side to side is not measured.
+    - Why: the heading hold is tested on less than it has to steer off.
+    - To close: item 68, each foot by itself.
+
+148. **`enginejudge.py` is a simulator of a walk, not a judge.**
+    - Gap: the name (`mind/tests/enginejudge.py`) is of a program that is
+      gone.
+    - Why: the next reader looks for the wrong thing.
+    - To close: renamed for what it does.
+
+149. **One recorded rear-up is far off the model.**
+    - Gap: replayed on the dynamics, boot 20's rear-up is 6.6° rms off
+      Kilo in pitch; boot 34's is 1.5°. The test's bound on it
+      (`mind/tests/test_dynamics.py`, 8.0) is that figure and a fifth.
+    - Why: a bound that wide would pass a model that is wrong about it.
+    - To close: the cause found in boot 20's play, then its bound.
+
+150. **Finished worktrees fill the laptop's disk.**
+    - Gap: over 40 worktrees of finished work under `.claude/worktrees/`,
+      23 GB.
+    - Why: a full disk stops a build or a fetch part way.
+    - To close: the main session removes each whose branch is merged.

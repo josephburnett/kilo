@@ -22,8 +22,8 @@ The firmware starts 0.3 s later (its init), a fresh board. A fake
 cannot run AVR code, so after a programming session it reports --new-build
 as HELLO.fw_build; the reset cause follows the body's reset record
 : FLASHED when the build changed, else
-WARM_UNEXPECTED. --no-bootloader: nothing answers after RESET, and the firmware
-starts when optiboot's watchdog would have started it.
+WARM_UNEXPECTED. --no-bootloader: RESET just restarts the firmware, which speaks
+as soon as it runs.
 --image-out: after LEAVE_PROGMODE, the programmed bytes (up to the last page
 written) go to FILE.
 
@@ -101,7 +101,7 @@ class Body:
             elif level == "H" and self.mode == "reset":
                 self.say("RESET released")
                 if self.args.no_bootloader:
-                    self.start_app(self.clock.us, delay=WATCHDOG_US + APP_BOOT_US)
+                    self.start_app(self.clock.us)
                 else:
                     self.mode = "boot"
                     self.listen_at = self.last_rx = self.clock.us + round(self.args.listen_ms * 1000)

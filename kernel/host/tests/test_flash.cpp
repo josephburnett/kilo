@@ -77,6 +77,9 @@ class FakeOptiboot final : public Serial {
   uint8_t sig[3] = {0x1E, 0x95, 0x0F};
   int corrupt_reads = 0;             // READ_PAGEs that answer a flipped byte
   bool drop_answers = false;         // optiboot hears but never answers
+  bool app_talks = false;            // the firmware says 14 10 among other bytes, a frame each 40 ms
+  int late_answers = 0;              // GET_SYNCs answered with an earlier one's answer still on the line
+  int glitches = 0;                  // GET_SYNCs that find a stray byte on the line before their answer
   uint32_t build = 0x46414B45;       // the firmware's HELLO.fw_build ("FAKE")
   uint32_t new_build = 0x3D441EC0;   // after a programmed flash
   uint64_t app_boot_us = 300000;     // firmware start to its boot HELLO
@@ -156,6 +159,14 @@ class FakeOptiboot final : public Serial {
       uint64_t since = last_rx_us_ > boot_at_ + listen_after_us ? last_rx_us_ : boot_at_ + listen_after_us;
       if (now > since + 1000000) start_app(now, false);  // WATCHDOG_1S
     }
+    if (app_talks && mode == Mode::App && now >= talk_at_) {
+      // each frame in two parts: what comes after a GET_SYNC may begin with the two bytes
+      static const uint8_t kFrame[] = {0x05, 0x14, 0x10, 0x33, 0x00};
+      const uint8_t* from = talk_part_ == 0 ? kFrame : kFrame + 1;
+      out_.insert(out_.end(), from, talk_part_ == 0 ? kFrame + 1 : kFrame + (talk_part_ == 1 ? 3 : 5));
+      talk_part_ = (talk_part_ + 1) % 3;
+      talk_at_ = now + 20000;
+    }
     if (hello_due_ && now >= hello_at_) {
       hello_due_ = false;
       send_hello();
@@ -229,6 +240,14 @@ class FakeOptiboot final : public Serial {
       switch (cmd) {
         case stk::kGetSync:
           syncs++;
+          if (glitches > 0) {
+            glitches--;
+            answer({0xFE});
+          }
+          if (late_answers > 0) {
+            late_answers--;
+            answer({stk::kInsync, stk::kOk});
+          }
           answer({stk::kInsync, stk::kOk});
           break;
         case stk::kLoadAddress:
@@ -282,6 +301,8 @@ class FakeOptiboot final : public Serial {
   uint32_t addr_ = 0;
   bool hello_due_ = false;
   uint64_t hello_at_ = 0;
+  uint64_t talk_at_ = 0;
+  int talk_part_ = 0;
   uint8_t cause_ = 0;
 };
 
@@ -491,6 +512,47 @@ void test_no_bootloader() {
     r.pass();
   }
   CHECK(r.link.connected() && r.link.state().has_hello && r.link.state().hello.fw_build == 0x46414B45);
+}
+
+void test_firmware_is_not_optiboot() {
+  // No bootloader, and the running firmware's frames hold optiboot's two
+  // bytes: still SYNC_TIMEOUT on GET_SYNC, whatever part of a frame comes
+  // first, and nothing is programmed.
+  for (uint64_t phase_ms = 0; phase_ms < 60; phase_ms += 5) {
+    Rig r;
+    r.load(1000);
+    r.body.bootloader = false;
+    r.body.app_talks = true;
+    r.clock.advance_ms(phase_ms);
+    CHECK(r.flasher.start(r.image, true));
+    r.run();
+    const Flasher::Status& s = r.flasher.status();
+    CHECKF(s.phase == KILO_FLASH_PHASE_FAILED && s.error == KILO_FLASH_ERROR_SYNC_TIMEOUT &&
+               s.stk_cmd == stk::kGetSync && s.attempt == 2,
+           "+%u ms: %s, command %02x", (unsigned)phase_ms, flash_error_name(s.error), s.stk_cmd);
+  }
+}
+
+void test_sync_answers_late_or_beside_a_glitch() {
+  // The answer to an earlier GET_SYNC comes with this one's: in sync, and
+  // neither is taken for ENTER_PROGMODE's.
+  Rig late;
+  late.load(1000);
+  late.body.late_answers = 1;
+  late.flasher.start(late.image, false);
+  late.run();
+  CHECKF(late.flasher.status().phase == KILO_FLASH_PHASE_DONE && late.flasher.status().attempt == 1 &&
+             late.body.syncs == 1,
+         "%s", flash_error_name(late.flasher.status().error));
+  // A stray byte before the answer costs one GET_SYNC more, not the attempt.
+  Rig glitch;
+  glitch.load(1000);
+  glitch.body.glitches = 1;
+  glitch.flasher.start(glitch.image, false);
+  glitch.run();
+  CHECKF(glitch.flasher.status().phase == KILO_FLASH_PHASE_DONE && glitch.flasher.status().attempt == 1 &&
+             glitch.body.syncs == 2,
+         "%s, %d GET_SYNCs", flash_error_name(glitch.flasher.status().error), glitch.body.syncs);
 }
 
 void test_silent_bootloader() {
@@ -1319,6 +1381,8 @@ int main(int argc, char** argv) {
   test_flash_ok();
   test_same_build_again();
   test_no_bootloader();
+  test_firmware_is_not_optiboot();
+  test_sync_answers_late_or_beside_a_glitch();
   test_silent_bootloader();
   test_bad_signature();
   test_verify_mismatch_retried();

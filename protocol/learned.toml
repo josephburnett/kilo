@@ -32,10 +32,12 @@
 #                 An entry of a design older than the move's in [designs] is not used:
 #                 the move is unrun, and the next write starts its entry again.
 #                 Written by `kilo log battery --write RECORDINGS` (kilo.logs.battery:
-#                 how a dip is measured), which adds only plays after last_ms.
+#                 how a dip is measured): worked out again where the recordings hold
+#                 first_boot and last_boot, else the plays after last_ms added.
 #                 A new pack: `kilo log battery --new-pack BOOT --write`, which sets
 #                 since_boot and empties moves. A card whose count started again (a new
-#                 or emptied card) with the same pack: `--card-reset BOOT --write`.
+#                 or emptied card) with the same pack: `--card-reset BOOT --write`, which
+#                 sets first_boot 0 (no recording under this card's count has them).
 # [battery.bounds] what the hardware has survived and where it failed, per kind of failure
 #                 (kilo.logs.lowpack: how each shows in a recording): board_limp (the
 #                 board's CRITICAL trip), board_restart (the board started again while the
@@ -47,7 +49,8 @@
 #                 failed_mv: the highest true voltage at a failure of that kind (0: none
 #                 yet), with failed_boot, failed_ms (the mind's clock) and failed_move
 #                 (what played). Written by `kilo log battery --write` from the recordings
-#                 given, of any pack: the hardware's limits are not the pack's.
+#                 given, of any pack: the hardware's limits are not the pack's. A bound is
+#                 kept only while its boot is not among them.
 [battery]
 move_floor_mv = 5000
 
