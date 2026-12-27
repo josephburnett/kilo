@@ -1,8 +1,8 @@
 // replay: a recording run through the stages, the same code that ran on Kilo (protocol/streams.toml: state_estimate
 // and battery_now of the control loop, the watch's three, self_motion of sight), with the model's numbers as they are or others. It takes
 // the recording's records one by one, in their order: the TELEMETRY, EVENTs and HELLOs received, and PRIOR, which
-// lies after the TELEMETRY it was first told with and before the next frame received; so a TELEMETRY is run once
-// the next of them has come, or at finish(). A POSTURE or a BATTERY record lies after what it was made of; of a
+// lies after the TELEMETRY it was first told with and before the next frame received or sent; so a TELEMETRY is run
+// once the next of them has come, or at finish(). Of the frames sent POSE and SET_HEAD count (state/pose.h Sent). A POSTURE or a BATTERY record lies after what it was made of; of a
 // BATTERY's making only the time is taken, for the pack at rest's window moves on with it; of a POSTURE only what
 // was asked, in a recording from before PRIOR (its head and its lying are not told then).
 // The watch (play_expect, play_residual, play_judge) runs at each EXPECTED, on what it ran on: the path of the last
@@ -53,7 +53,13 @@ class Replay {
       streams::BatteryNow::run(body_, reading_, said_, &battery_);
       return ran || reading_.count != 0;
     }
-    if (kind == KILO_WALK_RECORD_TX && n >= 1 && data[0] == KILO_MSG_HELLO_REQ) hello_asked_ = true;
+    if (kind == KILO_WALK_RECORD_TX && n >= 2) {
+      if (data[0] == KILO_MSG_HELLO_REQ) hello_asked_ = true;
+      if (data[0] != KILO_MSG_POSE && data[0] != KILO_MSG_SET_HEAD) return false;
+      const bool ran = told_ && finish();  // (no PRIOR yet: what was asked may still come)
+      sent_.on_sent(t_us, data[0], data + 2, (uint8_t)(n - 2), waiting_ ? next_.t.tick : reading_.t.tick);
+      return ran;
+    }
     if (kind != KILO_WALK_RECORD_RX || n < 2) return false;
     const bool ran = finish();
     const uint8_t type = data[0];
@@ -86,7 +92,7 @@ class Replay {
     waiting_ = false;
     reading_ = next_;
     said_.at_us = reading_.at_us;
-    streams::StateEstimate::run(body_, reading_, prior_, &sensed_);
+    streams::StateEstimate::run(body_, reading_, prior_, sent_, &sensed_);
     streams::BatteryNow::run(body_, reading_, said_, &battery_);
     return true;
   }
@@ -183,6 +189,7 @@ class Replay {
   power::Battery battery_;
   state::Reading reading_, next_;
   state::Prior prior_ = {};
+  state::Sent sent_;
   power::BoardSaid said_;
   bool waiting_ = false, told_ = false, had_hello_ = false, hello_asked_ = false;
   watch::Path path_;

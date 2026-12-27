@@ -288,10 +288,7 @@ void HostServer::handle(uint32_t i, const HostFrame& f, uint64_t now) {
       return result(i, f.seq, f.type, KILO_HOST_RESULT_CODE_OK);
     }
     case KILO_HOST_MSG_PARAM_GET:
-      return param_get(i, f.seq, p);
-    case KILO_HOST_MSG_PARAM_SET:
-      return param_set(i, f.seq, p);
-
+      return relay_request(i, f.seq, f.type, p[0]);
     case KILO_HOST_MSG_REBOOT:
       return reboot(i, f.seq);
     case KILO_HOST_MSG_TELEM_SUB: {
@@ -353,7 +350,7 @@ void HostServer::handle(uint32_t i, const HostFrame& f, uint64_t now) {
     case KILO_HOST_MSG_REC_DELETE:
       return rec_delete(i, f.seq, p);
     case KILO_HOST_MSG_CAL:
-      return cal_request(i, f.seq, p);
+      return relay_request(i, f.seq, f.type);
     case KILO_HOST_MSG_MAINTENANCE: {
       if (p[0] > 2) return result(i, f.seq, f.type, KILO_HOST_RESULT_CODE_BAD_ARG, "mode: 0 off, 1 on, 2 ask");
       kilo_host_maintenance_status_t st = {};

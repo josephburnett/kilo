@@ -27,7 +27,7 @@ from kilo.protocol import kilo_protocol as P
 
 NO_TIME = -(1 << 63)
 FROM, TO = -(1 << 63), (1 << 63) - 1
-OLD, MADE = 1, 2  # reader.h Item: a frame of protocol 2; a record made from an old recording's sentences
+OLD, MADE = 1, 2  # reader.h Item: a frame of a past protocol; a record made from an old recording's sentences
 PROBLEMS = {0: "", 1: "cut", 2: "CRC mismatch", 3: "bad size"}  # reader.h Problem
 
 _PUT = C.CFUNCTYPE(None, C.c_uint32, C.POINTER(C.c_uint8), C.c_uint32, C.POINTER(C.c_uint8))

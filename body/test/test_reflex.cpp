@@ -19,17 +19,15 @@
 #include "../src/core/reflex.h"
 #include "check.h"
 #include "body_fixture.h"
-#include "fake_eeprom.h"
 #include "fake_link_hal.h"
 
-static Config cfg;
 static Body& b = g_body;
 static uint16_t counts[16];
 static TickIn in;
 static std::vector<Event> evs;  // every event since reset()
 
-static void reset(uint8_t state = CFG_MIGRATED) {
-  fixture_body(b, cfg, state);
+static void reset() {
+  body_init(b, nullptr, true);
   g_lh.reset();
   link_init(1, 0);
   in = fixture_upright();

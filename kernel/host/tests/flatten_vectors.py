@@ -6,7 +6,7 @@ into lines the C++ unit tests read without a JSON parser (stdout):
   frame <name> <MSG> <type> <seq> <payload-hex|-> <wire-hex>
   error <name> <wire-hex> <kind> [<type> <seq>]    header given when trusted
   stream <name> <bytes-hex> <expect>...           expect: ok:<type>:<seq> or err:<kind>
-  enum <which> <value> <NAME>                     event, ack_status, mode, reset_cause, config_state
+  enum <which> <value> <NAME>                     event, ack_status, mode, reset_cause
   reply <query-type> <reply-type>                 kilo_protocol.QUERY_REPLY
   hframe <name> <MSG> <type> <seq> <payload-hex|-> <wire-hex>   host_frames.json (the laptop channel)
   herror <name> <wire-hex> <kind>
@@ -50,7 +50,7 @@ def main() -> int:
     sys.modules["kilo_protocol"] = P  # dataclasses look their module up while the class is built
     spec.loader.exec_module(P)
     for which, enum in (("event", P.EventCode), ("ack_status", P.AckStatus), ("mode", P.Mode),
-                        ("reset_cause", P.ResetCause), ("config_state", P.ConfigState)):
+                        ("reset_cause", P.ResetCause)):
         out += [f"enum {which} {int(m)} {m.name}" for m in enum]
     out += [f"reply {q} {r}" for q, r in P.QUERY_REPLY.items()]
     print("\n".join(out))

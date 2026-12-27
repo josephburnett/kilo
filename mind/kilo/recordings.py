@@ -23,8 +23,9 @@ index.json (kilo.logs.index) is refreshed at the end of every fetch: which build
 The meta in each file holds only what the data says (the boot, the format,
 for a run its kind and id): no fetch time, address or card path, so the bytes
 do not depend on how or when the boot came. A boot fetched while Kilo was
-still in it (over the network, the boot he is running) carries "live": true:
-the next fetch writes it again, and once it has ended, whole.
+still in it (over the network, the boot he is running) is partial: it carries
+"live": true and "to_s", his uptime at the last thing in it. The next
+fetch replaces it with all there is by then, and once it has ended, whole.
 
 The pictures in a boot (its records REDUCED and RAW) do not go into the folder, which may be the public
 repository's: each one's size and SHA-256 are there in its place, and its bytes go to the picture store
@@ -214,7 +215,6 @@ def write_boot(out: Path, boot: int, data: bytes | None, log: bytes | None, live
     then rec-card-bN.krec last."""
     out.mkdir(parents=True, exist_ok=True)
     w = Written()
-    tag = " (live: the boot Kilo is in; fetched again next time)" if live else ""
     if log is not None:
         w.paths.append(_replace(log_file(out, boot), lambda p: p.write_bytes(log)))
         w.lines.append(f"boot {boot}: saved log -> {w.paths[-1]}")
@@ -224,6 +224,11 @@ def write_boot(out: Path, boot: int, data: bytes | None, log: bytes | None, live
     fetched = len(data)
     data = pictures.to_repository(data, pictures.Store())
     s = flight.parse_blocks(data, meta)
+    tag = ""
+    if live and s.t_last_us is not None:
+        meta["to_s"] = s.partial_to_s
+        tag = (f" (PARTIAL: up to {meta['to_s']} s, Kilo is still in this boot; the next fetch "
+               "replaces it)")
     good = [k for k in s.blocks if not k.problem or k.problem == "cut"]
     run_lines = []
     for run in s.runs:

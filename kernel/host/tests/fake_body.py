@@ -45,7 +45,7 @@ def main() -> int:
         out = b""
         for f in dec.feed(data):
             if isinstance(f, C.Frame) and f.type == P.MsgId.HELLO_REQ:
-                hello = P.Hello(proto_major=args.proto_major, proto_minor=0, fw_build=0x46414B45,  # "FAKE"
+                hello = P.Hello(proto_major=args.proto_major, proto_minor=P.PROTO_MINOR, fw_build=0x46414B45,  # "FAKE"
                                 reset_cause=P.ResetCause.COLD, max_payload=P.MAX_PAYLOAD,
                                 joint_count=P.JOINT_COUNT)
                 out += C.build_frame(P.MsgId.HELLO, seq & 0xFF, hello.pack())

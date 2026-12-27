@@ -23,9 +23,6 @@ enum EventCode : uint8_t {
   EV_IMU_OK = 10,
   EV_STREAM_STOPPED = 12,
   EV_GOAL_REFUSED = 13,
-  EV_CONFIG_MIGRATED = 14,
-  EV_CONFIG_DEFAULTED = 15,
-  EV_EEPROM_SAVED = 16,
   EV_TX_DROPPED = 17,
   EV_IR_KEY = 18,  // arg = NEC command | 0x100 for a held-key repeat
   EV_POSE_UNDERRUN = 19,  // arg = ticks since the last POSE arrived

@@ -10,7 +10,6 @@ const char* event_name(uint8_t code) { return kilo_event_name(code); }
 const char* ack_status_name(uint8_t status) { return kilo_ack_status_name(status); }
 const char* mode_name(uint8_t mode) { return kilo_mode_name(mode); }
 const char* reset_cause_name(uint8_t cause) { return kilo_reset_cause_name(cause); }
-const char* config_state_name(uint8_t state) { return kilo_config_state_name(state); }
 
 const char* frame_status_name(uint8_t status) {
   switch (status) {

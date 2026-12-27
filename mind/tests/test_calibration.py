@@ -1,7 +1,6 @@
 """kilo.calibration (each joint's reach with its offset, what is asked of it)
 and `kilo cal` (cli_cal) on a fake host link: the tables against the body's
-C sources, the numbers `kilo cal show` prints
-section 2, the nudge and its range check."""
+C sources, and the numbers `kilo cal show` prints."""
 
 from __future__ import annotations
 
@@ -20,7 +19,7 @@ BODY = Path(__file__).resolve().parents[2] / "body" / "src" / "core"
 
 
 def kilo_offsets_a16() -> list[int]:
-    """Kilo's calibration as recorded (the EEPROM dump: the model's czp)."""
+    """Kilo's calibration as recorded (the model's czp)."""
     offs = [0] * 16
     for j in C.DRIVEN:
         offs[j] = round(C.offset_from_czp(j, BodyModel().czp[j]) * 16)
@@ -86,38 +85,10 @@ def test_show_flags_every_short_joint():
 
 # ---- kilo cal on a fake host link ---------------------------------------------------------------
 class FakeHost:
-    def __init__(self, offs):
-        self.offs = list(offs)
-        self.calls = []
-
-    def cal(self, op, joint=0, offset_a16=0):
-        self.calls.append((int(op), joint, offset_a16))
-        if op == P.CalOp.SET:
-            self.offs[joint] = offset_a16
-        return P.HostCalStatus(op=int(op), saved=1 if op == P.CalOp.SAVE else 0, offset=list(self.offs))
+    def cal(self):
+        return P.HostCalStatus(offset=kilo_offsets_a16())
 
 
-def ns(**kw):
-    return argparse.Namespace(**{"cal_cmd": "show", "no_wait": False, **kw})
-
-
-def test_cli_nudge_and_range(capsys):
-    h = FakeHost(kilo_offsets_a16())
-    assert cli_cal.cmd_cal_host(ns(cal_cmd="set", joint=10, degrees=16.0), h) == 0
-    assert cli_cal.cmd_cal_host(ns(cal_cmd="nudge", joint=10, degrees=-2.5), h) == 0
-    out = capsys.readouterr().out
-    assert "joint 10 (right hind upper leg): offset -16.00 -> +16.00 deg (not saved: kilo cal save --host)" in out
-    assert "offset +16.00 -> +13.50 deg" in out and "reaches -80.0 .. +95.6" in out
-    assert h.offs[10] == round(13.5 * 16)
-    # past +25: refused before anything is sent, with the range and what still fits
-    n = len(h.calls)
-    assert cli_cal.cmd_cal_host(ns(cal_cmd="nudge", joint=10, degrees=12.0), h) == 1
-    err = capsys.readouterr().err
-    assert "outside the body's offset range -25 .. +25 deg (now +13.50; a nudge of at most +11.50 fits)" in err
-    assert [c[0] for c in h.calls[n:]] == [P.CalOp.GET]
-    assert cli_cal.cmd_cal_host(ns(cal_cmd="set", joint=5, degrees=1.0), h) == 1
-    assert "not a driven joint" in capsys.readouterr().err
-    assert cli_cal.cmd_cal_host(ns(cal_cmd="save"), h) == 0
-    assert "saved to the body's EEPROM" in capsys.readouterr().out
-    assert cli_cal.cmd_cal_host(ns(cal_cmd="show"), h) == 0
+def test_cli_show(capsys):
+    assert cli_cal.cmd_cal_host(argparse.Namespace(cal_cmd="show"), FakeHost()) == 0
     assert "10 rb_shoulder" in capsys.readouterr().out

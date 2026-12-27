@@ -3,7 +3,6 @@
 #define KILO_APP_MAIN_H
 #include <stdint.h>
 #include "../core/body.h"
-#include "../core/config.h"
 
 // Counters for STATS and TELEMETRY; filled by the loop, read by
 // app/link_hal.cpp.
@@ -20,7 +19,6 @@ struct BodyStats {
 };
 
 extern Body g_body;
-extern Config g_config;
 extern BodyStats g_stats;
 extern uint16_t g_counts[JOINT_COUNT];  // the last counts written to the PCA9685
 extern uint8_t g_pkt[DMP_PACKET_SIZE];  // the last DMP packet (IMU_RAW)

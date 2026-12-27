@@ -65,13 +65,12 @@ struct Snapshot {
 
 // What the behaviours see as percepts (ctx.percepts).
 struct BehaviourPercepts {
-  bool face = false, pet = false, near = false, approaching = false;
+  bool face = false, pet = false, near = false;
   bool clear = false, tilted = false, tap = false, picked_up = false;
   double startle = 0;  // 0: none
   bool has_stimulus_pan = false, has_stimulus_tilt = false, has_face_pan = false, has_face_tilt = false;
   double stimulus_pan = 0, stimulus_tilt = 0, face_pan = 0, face_tilt = 0;
   bool shutdown = false;
-  uint16_t events = 0;  // percept_events: a bit per perception::Percept produced this tick
 };
 
 // ctx.data: the scratch the behaviours share.

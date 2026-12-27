@@ -51,7 +51,19 @@ std::vector<uint8_t> as_file(std::string_view meta, const uint8_t* data, size_t 
 }
 
 bool is_old_frame(uint8_t msg, uint32_t len) {
-  return (msg == KILO_MSG_POSE && len == sizeof(kilo_old_feet_t)) || (msg >= 0x20 && msg <= 0x24);
+  struct Table {
+    uint16_t len[256] = {};  // + 1; 0: no frame of the past
+    bool today[256] = {};
+    constexpr Table() {
+      for (const LayoutRow& l : kLayouts) {
+        if (l.kind != KILO_WALK_RECORD_RX && l.kind != KILO_WALK_RECORD_TX) continue;
+        if (l.old) len[l.msg] = (uint16_t)(l.size + 1);
+        else today[l.msg] = true;
+      }
+    }
+  };
+  static constexpr Table kTypes;
+  return kTypes.len[msg] != 0 && (!kTypes.today[msg] || len + 1 == kTypes.len[msg]);
 }
 
 bool next_raw(const uint8_t* body, uint32_t n, uint32_t i, Raw* out) {

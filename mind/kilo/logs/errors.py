@@ -148,10 +148,9 @@ QUANTITIES: dict[str, Q] = {
     "board_roll": Q("board", "deg", "the board's roll correction against its law", (
         "balance.kp_q8", "balance.kd_ms", "balance.deadband_deg", "balance.max_corr_deg",
         "balance.tripod_share_256"), (
-        (38, "The board's params can differ from the model"), (22, "The balance on the hind feet"))),
+        (22, "The balance on the hind feet"),)),
     "board_pitch": Q("board", "deg", "the board's nose-up correction against its law", (
-        "balance.kp_q8", "balance.kd_ms", "balance.deadband_deg", "balance.max_corr_deg"), (
-        (38, "The board's params can differ from the model"),)),
+        "balance.kp_q8", "balance.kd_ms", "balance.deadband_deg", "balance.max_corr_deg"), ()),
     "board_battery": Q("board", "mV", "the board's battery reading against its filter replayed from the raw counts", (
         "board_battery.mv_per_64", "board_battery.filter_shift", "board_battery.supply_filter_shift",
         "board_battery.supply_slack_q4"), (

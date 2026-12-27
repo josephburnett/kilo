@@ -20,37 +20,33 @@
 // through the pipeline so a single uint16 says both where and whether.
 #define PCA_FULL_OFF KILO_PCA_FULL_OFF_BIT
 
-// Per-robot calibration, imported from the legacy EEPROM (core/config).
-struct JointCal {
-  int16_t zero_a16[JOINT_COUNT];  // CALIBRATED_ZERO_POSITIONS x 16 (servo a16)
-  int16_t a2p[JOINT_COUNT];       // ANGLE2PULSE_FACTOR, counts/deg x 1000
-  uint16_t b_offset_counts;       // B_OFFSET x 10
-};
-
 // Robot-model constants (the legacy src/OpenCat.h, in git history), read from flash.
 uint8_t joint_id(uint8_t k);  // canonical index -> joint id
 uint8_t joint_channel(uint8_t j);
 int8_t joint_dir(uint8_t j);
 int8_t joint_mid_shift(uint8_t j);
+// Kilo's calibration (spec [model.servo]): the servo angle (a16) at joint angle 0, and the offset it stands for
+// against the original's middle, as CAL_VALUES reports it: dir * (zero - 90 - dir * mid).
+int16_t joint_zero_a16(uint8_t j);
+int16_t joint_offset_a16(uint8_t j);
 int16_t joint_lo_a16(uint8_t j);
 int16_t joint_hi_a16(uint8_t j);
 
 // Legacy-exact transfer function. angle_a16 is the joint angle (OpenCat
 // convention), the result a PCA9685 OFF count in 500..2500.
 //   servo  = zero[j] + dir[j] * angle
-//   counts = clamp(floor(a2p/1000 * servo + b), 500, 2500)
+//   counts = clamp(floor(a2p/1000 * servo + b), 500, 2500)   (a2p, b: spec [model.servo])
 // For whole-degree angles this is bit-identical to legacy writeAngle(), which
 // truncates the float result to int (test_joints.cpp checks every degree).
 // cut (if not null): how far the pulse clamp cut the angle, a16, asked -
 // reached as a joint angle (+: asked past the end a positive angle turns
-// toward), 0 within the pulse range: the end of this servo's travel with
-// this calibration.
-uint16_t joint_counts(const JointCal& cal, uint8_t j, int16_t angle_a16, int16_t* cut = 0);
+// toward), 0 within the pulse range: the end of this servo's travel.
+uint16_t joint_counts(uint8_t j, int16_t angle_a16, int16_t* cut = 0);
 
 // Inverse, for the warm-boot read-back: the smallest servo angle whose count
 // is `counts`, so joint_counts(joint_angle_from_counts(c)) == c for every c
 // strictly inside the clamp range. Full-off counts give JOINT_OFF.
-int16_t joint_angle_from_counts(const JointCal& cal, uint8_t j, uint16_t counts);
+int16_t joint_angle_from_counts(uint8_t j, uint16_t counts);
 
 // Clamp to the joint's limits. JOINT_OFF passes through.
 int16_t joint_clamp(uint8_t j, int16_t angle_a16);

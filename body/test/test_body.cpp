@@ -7,9 +7,7 @@
 #include "../src/core/reset.h"
 #include "check.h"
 #include "body_fixture.h"
-#include "fake_eeprom.h"
 
-static Config cfg;
 static Body b;
 static uint16_t counts[16];
 static TickIn in;
@@ -26,7 +24,7 @@ static bool at_posture(uint8_t p) {
   for (uint8_t k = 0; k < DRIVEN_COUNT; k++) {
     uint8_t j = joint_id((uint8_t)k);
     int16_t a = joint_clamp(j, posture_angle(p, (uint8_t)k));
-    if (counts[joint_channel(j)] != joint_counts(cfg.img.cal, j, a)) return false;
+    if (counts[joint_channel(j)] != joint_counts(j, a)) return false;
   }
   for (int j = 3; j <= 7; j++)
     if (!(counts[joint_channel((uint8_t)j)] & PCA_FULL_OFF)) return false;
@@ -41,7 +39,7 @@ static bool has_event(uint8_t code, int16_t arg = -1) {
 }
 static void clear_events() { events_init(b.ev); }
 static void reset(const int16_t* warm = nullptr) {
-  fixture_body(b, cfg, CFG_MIGRATED, warm);
+  body_init(b, warm, true);
   in = fixture_upright();
 }
 
@@ -90,26 +88,15 @@ int main() {
   // ---- Epoch: stale goals refused, LIMP/REST exempt; bad args.
   CHECK(body_goal_posture(b, (uint8_t)(b.epoch + 1), POSTURE_STAND, 0, 0) == GOAL_STALE);
   CHECK(body_goal_posture(b, b.epoch, 9, 0, 0) == GOAL_BAD_ARG);
-  // Uncalibrated (CONFIG_DEFAULTED) robots may not stand.
-  cfg.state = CFG_DEFAULTED;
-  CHECK(body_goal_posture(b, b.epoch, POSTURE_STAND, 0, 0) == GOAL_UNCALIBRATED);
-  CHECK(body_goal_posture(b, b.epoch, POSTURE_CALIB, 0, 0) == GOAL_OK);
-  cfg.state = CFG_MIGRATED;
 
   // ---- Battery LOW: epoch bump, REFLEX -> REST over 1 s, LIMP 2 s later.
-  // The trips are this test's own (the spec's defaults move with the probe).
   reset();
-  PARAM(BATT_WARN_MV) = 6500;
-  PARAM(BATT_WARN_CLEAR_MV) = 6700;
-  PARAM(BATT_LOW_MV) = 6200;
-  PARAM(BATT_LOW_CLEAR_MV) = 6600;
-  PARAM(BATT_CRIT_MV) = 6000;
   body_goal_posture(b, 0, POSTURE_STAND, 1, 0);
   in.batt_valid = 1;
   in.batt_counts = 740;  // ~7.47 V
   tick(10);
   CHECK(at_posture(POSTURE_STAND));
-  in.batt_counts = 605;  // ~6.11 V: below LOW
+  in.batt_counts = 502;  // ~5.07 V: below LOW
   int t = 0;
   uint8_t e0 = b.epoch;
   while (b.batt.level < BATT_LOW && t < 2000) {
@@ -127,7 +114,7 @@ int main() {
   tick(3);
   CHECK(all_off());  // the battery reflex's own LIMP timer fired
   // CRITICAL: LIMP immediately (already limp) and latched.
-  in.batt_counts = 585;  // ~5.9 V: below CRITICAL
+  in.batt_counts = 488;  // ~4.93 V: below CRITICAL
   tick(200);
   CHECK(b.batt.level == BATT_CRITICAL && has_event(EV_LOW_BATTERY, BATT_CRITICAL) && all_off());
 
@@ -161,14 +148,13 @@ int main() {
 
   // ---- Warm boot: hold the read-back pose exactly, then REST, then LIMP.
   {
-    config_defaults(cfg.img);
     int16_t warm[DRIVEN_COUNT];
     uint16_t want[16];
     for (uint8_t k = 0; k < DRIVEN_COUNT; k++) {
       uint8_t j = joint_id((uint8_t)k);
-      uint16_t c = joint_counts(cfg.img.cal, j, posture_angle(POSTURE_STAND, (uint8_t)k));
+      uint16_t c = joint_counts(j, posture_angle(POSTURE_STAND, (uint8_t)k));
       want[joint_channel(j)] = c;
-      warm[k] = joint_angle_from_counts(cfg.img.cal, j, c);
+      warm[k] = joint_angle_from_counts(j, c);
     }
     reset(warm);
     in.imu = IMU_NONE;  // the IMU is not ready yet
@@ -209,8 +195,7 @@ int main() {
     ResetRecord rec = {0, 0, 0, 0, 0};
     uint16_t last;
     reset_classify(rec, 5, last);  // cold boot (invalid magic)
-    fixture_config(cfg);
-    body_init(b, &cfg, nullptr, true, rec.epoch);
+    body_init(b, nullptr, true, rec.epoch);
     in = fixture_upright();
     CHECK(b.epoch == 1);
     for (int boot = 0; boot < 3; boot++) {
@@ -221,7 +206,7 @@ int main() {
       rec.epoch = b.epoch;
       CHECK(reset_classify(rec, 5, last) == RESET_WARM_UNEXPECTED);  // watchdog/DTR reset
       int16_t warm[DRIVEN_COUNT] = {0};
-      body_init(b, &cfg, warm, true, rec.epoch);
+      body_init(b, warm, true, rec.epoch);
       CHECK(b.epoch != old && b.epoch == (uint8_t)(old + 1));
       // the refresh the UART buffered during the init: refused
       CHECK(body_goal_posture(b, old, POSTURE_STAND, 0, 0) == GOAL_STALE);
@@ -233,13 +218,13 @@ int main() {
     uint8_t bumped = b.epoch;
     rec.epoch = b.epoch;
     reset_classify(rec, 5, last);
-    body_init(b, &cfg, nullptr, true, rec.epoch);
+    body_init(b, nullptr, true, rec.epoch);
     CHECK(b.epoch == (uint8_t)(bumped + 1));
     CHECK(body_goal_posture(b, bumped, POSTURE_STAND, 0, 0) == GOAL_STALE);
     // wrap: 255 -> 1
     rec.epoch = 255;
     reset_classify(rec, 5, last);
-    body_init(b, &cfg, nullptr, true, rec.epoch);
+    body_init(b, nullptr, true, rec.epoch);
     CHECK(b.epoch == 1 && body_goal_posture(b, 255, POSTURE_STAND, 0, 0) == GOAL_STALE);
     CHECK(body_goal_posture(b, 0, POSTURE_STAND, 0, 0) == GOAL_STALE);
   }

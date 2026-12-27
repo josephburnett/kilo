@@ -685,9 +685,14 @@ void Mind::sense(const kilo_telemetry_t& t) {
       p.ahead_mm != prior_.ahead_mm)
     recorder_.typed(KILO_WALK_RECORD_PRIOR, &p, sizeof p);
   prior_ = p;
-  const intent::State before = kilo_.now.sensed.is();
-  loop_.run<streams::StateEstimate>(r.count, 0, &kilo_.now.sensed, r, p);
   const state::Sensed& s = kilo_.now.sensed;
+  const intent::State before = s.is();
+  const uint8_t came = s.approach.state();
+  loop_.run<streams::StateEstimate>(r.count, 0, &kilo_.now.sensed, r, p, kilo_.now.sent);
+  if (s.approach.state() != came) {
+    const kilo_rec_approach_t a = state::approach_record(r, s);
+    recorder_.typed(KILO_WALK_RECORD_APPROACH, &a, sizeof a);
+  }
   if (s.is() != before) {
     if ((int)s.is() < intent::kStates) state_entered_[(int)s.is()]++;
     char pitch[12], roll[12];
@@ -832,7 +837,7 @@ void Mind::righting_step() {
 }
 
 void Mind::on_frame(bool tx, uint8_t type, uint8_t seq, const uint8_t* payload, uint8_t len, uint64_t now) {
-  if (tx && type == KILO_MSG_POSE) kilo_.now.sent.on_sent(now, payload, len);
+  if (tx) kilo_.now.sent.on_sent(now, type, payload, len, kilo_.now.reading.t.tick);
   if (recorder_.attached()) recorder_.on_frame(tx, type, seq, payload, len, now);
 }
 
@@ -845,12 +850,14 @@ void Mind::on_telemetry(const kilo_telemetry_t& t) {
   guard_.on_telemetry();
   // every TELEMETRY, at its arrival time
   const perception::PerceptEvents& ev = percepts_.update(
-      t, (double)kilo_.now.reading.at_us / 1e6, kilo_.now.sensed.range, kilo_.now.sensed.still);
+      t, (double)kilo_.now.reading.at_us / 1e6, kilo_.now.sensed.range, kilo_.now.sensed.approach,
+      kilo_.now.sensed.still);
   for (int i = 0; i < ev.n; i++) {
     const perception::PerceptEvent& e = ev.e[i];
     // Status: a hand near the sensor makes these several times a second (in the ring while a laptop reads it)
     logf(log_.status(), LogLevel::Info, "percept %s%s%s", perception::percept_name(e.kind),
          e.direction != perception::TiltDirection::None ? " " : "", perception::tilt_direction_name(e.direction));
+    if (e.kind == perception::Percept::Approaching && behaviour_active()) startle();
   }
   if (tap_ != nullptr) tap_->on_telemetry(t);
 }
@@ -858,7 +865,6 @@ void Mind::on_telemetry(const kilo_telemetry_t& t) {
 void Mind::on_event(const kilo_event_t& e) {
   walker_.on_event(e);
   measure_.on_event(e);
-  host_.on_body_event(e);
   player_.on_event(e);
   kilo_.now.asked.on_event(e);  // what was asked when no posture goal is latched
   if (n_events_ == behaviour::Snapshot::kEvents) {
@@ -1185,13 +1191,14 @@ bool Mind::floor_lying() const {
 // (the gait in use: straight forward) or while walking forward (backward they keep the direction);
 // B7 from standing, out of a turn in place (straight forward) or
 // while walking forward (B7 backward only slows the walk backward); and A6 / C6 while walking forward
-// (a steer: the walk bends but stays forward). A6 / C6 from standing or backward are not, nor
-// is B5 (slower forward, or backward).
+// (a steer: the walk bends but stays forward). A6 / C6 from standing or backward are not, nor is B5 (slower
+// forward, or backward). A walk on its way counts as walking, but a gait key then is a new walk, forward.
 bool Mind::forward_key(const remote::Key& key) const {
   engine::Direction d;
   const bool moving = remote_.direction(&d);
   const bool straight = remote_.heading() == remote::Heading::Straight;
   const bool b7 = key.kind == remote::Kind::Speed && str_eq(key.name, "faster");
+  if (key.kind == remote::Kind::Gait && remote_.walk_coming()) return true;  // a new walk, forward
   if (key.kind == remote::Kind::Gait || b7) return !moving || !straight || remote_.level() > 0;
   if (key.kind == remote::Kind::Turn) return moving && straight && remote_.level() > 0;
   return false;
@@ -1250,7 +1257,7 @@ void Mind::notice() {
 // RED while sitting: the alive layer's lean back (a short trick on the legs, the head and the tail).
 bool Mind::flinch() {
   percepts_.notify_self_motion(seconds(this), kTrickMoveS);
-  bool ok = req_.lean_back();
+  bool ok = req_.lean_back(request::Asker::Guard);
   logf(log_, ok ? LogLevel::Info : LogLevel::Warn, "guard: leans back%s", ok ? "" : ": not played");
   return ok;
 }
@@ -1307,6 +1314,13 @@ bool Mind::alive_wake(bool calm) {
   logf(log_, ok ? LogLevel::Info : LogLevel::Warn, "random mode: up for the trick asked for: the behaviour paused, %s%s",
        standing ? "standing" : "sitting", ok ? "" : " (refused)");
   return true;
+}
+
+// Something rushes at him in the random mode: he braces, unless the request path says who has him instead (recorded).
+void Mind::startle() {
+  if (!req_.startle(runner_.root().safety(), sitting_variant_).accepted) return;
+  percepts_.notify_self_motion(seconds(this), kPostureMoveS);
+  runner_.startle();
 }
 
 // BLUE (after the stop) and RED (after backing off): sit, and the behaviour runner's sitting variant.
@@ -1471,7 +1485,6 @@ void Mind::Body::provide(behaviour::BehaviourPercepts& p, double* startle) {
   p.face = false;
   p.pet = pc.pet();
   p.near = pc.near();
-  p.approaching = pc.approaching();
   p.clear = pc.clear();
   p.tilted = pc.tilted();
   p.tap = pc.tap();

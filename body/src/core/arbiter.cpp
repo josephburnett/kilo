@@ -131,7 +131,7 @@ void arbiter_reflex_release(Arbiter& a) { a.reflex_active = 0; }
 bool arbiter_reflex_settled(const Arbiter& a) { return a.reflex.i >= a.reflex.n; }
 
 
-void arbiter_run(Arbiter& a, const JointCal& cal, uint16_t counts[JOINT_COUNT], const Balance* bal,
+void arbiter_run(Arbiter& a, uint16_t counts[JOINT_COUNT], const Balance* bal,
                  const int16_t* j, bool stream, EventQueue* ev, uint16_t tick, uint8_t epoch) {
   const int16_t* legs = (j && !stream) ? j + 3 : 0;  // STANCE's
   a.limited = 0;
@@ -198,7 +198,7 @@ void arbiter_run(Arbiter& a, const JointCal& cal, uint16_t counts[JOINT_COUNT], 
       if (d < -slew) d = (int16_t)-slew;
       int16_t o = (int16_t)(a.last_on[k] + d);
       a.last_on[k] = a.out[k] = o;
-      counts[joint_channel(id)] = joint_counts(cal, id, o, &cut);
+      counts[joint_channel(id)] = joint_counts(id, o, &cut);
       if (o != b || cut) a.limited |= (uint8_t)(k < 3 ? 0x10u : 1u << ((k - 3) & 3u));
     }
     travel_track(a, k, cut, ev, tick, epoch);

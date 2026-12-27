@@ -5,7 +5,7 @@
 //   satisfied by exploring;
 // - sociability grows while alone and drops while a face is seen or Kilo
 //   is petted;
-// - arousal spikes on a startle or a fast approach and halves every
+// - arousal spikes on a startle and halves every
 //   half_life_s.
 // Deterministic given dt and the inputs.
 #ifndef KILO_MIND_BEHAVIOUR_DRIVES_H
@@ -24,7 +24,6 @@ struct DriveInputs {
   bool moving = false;        // the body reports gait/trick/recovering
   bool social = false;        // a face is seen or Kilo is petted
   double startle = 0;         // 0..1 startle strength this tick
-  bool approaching = false;   // fast approach on the ultrasonic
 };
 
 struct Drives {

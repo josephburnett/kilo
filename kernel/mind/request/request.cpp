@@ -10,21 +10,6 @@
 namespace kilo {
 namespace request {
 
-const char* asker_name(Asker a) {
-  switch (a) {
-    case Asker::Key: return "key";
-    case Asker::Laptop: return "laptop";
-    case Asker::Behaviour: return "behaviour";
-    case Asker::Idle: return "idle";
-    case Asker::Intent: return "intent";
-    case Asker::Guard: return "guard";
-    case Asker::Sleep: return "sleep";
-    case Asker::Measure: return "measure";
-    case Asker::Mind: return "mind";
-  }
-  return "?";
-}
-
 Request Request::play(Asker who, const tricks::Trick& t, bool mirror, uint8_t speed_q6) {
   Request r;
   r.who = who;
@@ -91,6 +76,7 @@ int rank(uint8_t asker) {
     case KILO_REQUEST_ASKER_IDLE:
     case KILO_REQUEST_ASKER_SLEEP: return 0;
     case KILO_REQUEST_ASKER_BEHAVIOUR:
+    case KILO_REQUEST_ASKER_STARTLE:
     case KILO_REQUEST_ASKER_MIND: return 1;
     default: return 2;  // a person (a key, the laptop, the self-measurement he asked for) and the guard
   }
@@ -119,6 +105,11 @@ const char* Requests::refusal(const Request& r, uint8_t* reason) const {
   if (o.laptop() && r.who != Asker::Laptop && !o.maintenance()) {  // (maintenance lays him down whoever has him)
     *reason = KILO_KEY_REASON_LAPTOP;
     return state::Owner::words(KILO_ACTIVITY_LAPTOP);
+  }
+  if (r.who == Asker::Startle) {
+    if (o.asleep()) return state::Owner::words(KILO_ACTIVITY_ASLEEP);
+    if (o.want_.pending() || state::Owner::person(o.asker()) || (alive_ != nullptr && alive_->trick_asked()))
+      return "what a person asked for";
   }
   const BodyState& b = link_.state();
   const int mode = b.has_telemetry ? b.telemetry.mode : -1;
@@ -425,6 +416,18 @@ Answer Requests::ask(const Request& r) {
   return a;
 }
 
+Answer Requests::change_coming(const Request& r) {
+  Answer a;
+  if (owner_.want_.pending() && owner_.want_.kind() == KILO_WANT_KIND_WALK) {
+    a.accepted = true;
+    a.detail = "the walk on its way, changed";
+  } else {
+    a = refuse(KILO_KEY_REASON_WALK, "no walk is on its way");
+  }
+  record(r, a, name_of(r));
+  return a;
+}
+
 const char* Requests::down_refusal() {
   if (sensed_ == nullptr) return nullptr;
   const char* words = sensed_->down_words();
@@ -537,18 +540,39 @@ Answer Requests::posture(Asker who, const char* name, int8_t balance, const char
   return ask(r);
 }
 
-bool Requests::lean_back() {
+Answer Requests::startle(const char* tree, bool sitting) {
+  const Request r = sitting ? Request::goal(Asker::Startle, KILO_POSTURE_SIT, Check::Planned)
+                            : Request::goal(Asker::Startle, KILO_POSTURE_STAND, Check::Planned, KILO_POSTURE_FLAGS_BALANCE);
+  uint8_t reason = KILO_KEY_REASON_HELD;
+  const char* held = tree != nullptr ? tree : refusal(r, &reason);
+  if (held != nullptr) {
+    const Answer a = refuse(reason, held);
+    record(r, a, name_of(r));
+    return a;
+  }
+  // sitting already: the lean back he has (over one of his small moves too); on his way there or in a trick, the sit
+  if (sitting && (owner_.small_move() || (!owner_.playing() && sensed_ != nullptr && sensed_->where() == KILO_POSTURE_SIT)) &&
+      lean_back(Asker::Startle)) {
+    Answer a;
+    a.accepted = true;
+    return a;  // (its play is recorded as it is asked)
+  }
+  if (owner_.trick() && !owner_.posing()) stop_play(tricks::TrickPlayer::kTrickStopTicks, KILO_STOP_CAUSE_REPLACED);
+  return posture(Asker::Startle, sitting ? "sit" : "stand", sitting ? -1 : 1, "startled");
+}
+
+bool Requests::lean_back(Asker who) {
   if (alive_ == nullptr) return false;
-  if (!owner_.small_move()) return alive_->flinch();
+  if (!owner_.small_move()) return alive_->flinch(who);
   stop_play();
-  deferred_ = {true, true, Asker::Guard, intent::State::Unknown, -1, 1.0};
+  deferred_ = {true, true, who, intent::State::Unknown, -1, 1.0};
   return true;
 }
 
 void Requests::poll() {
   if (deferred_.on && !owner_.playing()) {  // a posture asked while a trick played: now
     deferred_.on = false;
-    if (deferred_.lean) alive_->flinch();
+    if (deferred_.lean) alive_->flinch(deferred_.who);
     else be(deferred_.who, deferred_.goal, deferred_.balance, deferred_words_, deferred_.tempo);
   }
   note();

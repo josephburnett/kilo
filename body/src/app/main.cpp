@@ -14,7 +14,6 @@
 #include "../hal/adc.h"
 #include "../hal/buzzer.h"
 #include "../hal/clock.h"
-#include "../hal/eeprom.h"
 #include "../hal/eyes.h"
 #include "../hal/gpio.h"
 #include "../hal/i2c.h"
@@ -48,7 +47,6 @@ static constexpr uint32_t BUILD_TIME_HASH = fnv(__DATE__ " " __TIME__, 216613626
 static uint8_t adc_on_bandgap;  // the conversion under way is the bandgap's
 
 Body g_body;
-Config g_config;
 BodyStats g_stats;
 uint16_t g_counts[JOINT_COUNT];
 uint8_t g_pkt[DMP_PACKET_SIZE];
@@ -122,11 +120,6 @@ static void run_tick(void) {
 
 static void background(void) {
   uint32_t now = clock_micros();
-  config_writer_step(g_config);
-  if (g_config.saved) {
-    g_config.saved = 0;
-    events_push(g_body.ev, EV_EEPROM_SAVED, 0, g_body.tick, g_body.epoch);
-  }
 #if KILO_ULTRASONIC
   uint16_t mm;
   if (us_poll(now, &mm)) {
@@ -143,7 +136,7 @@ static void background(void) {
   if (g_body.imu_fault && body_mode(g_body) == 1) {
     if (!imu_reinit) {
       if ((int32_t)(now - imu_retry_at) < 0) return;  // back off: a missing IMU
-      mpu_init_begin(g_config.img.imu_offset);        // must not flood the bus
+      mpu_init_begin();                               // must not flood the bus
       imu_reinit = 1;
     }
     MpuInit r = mpu_init_step(now);
@@ -183,10 +176,6 @@ int main(void) {
 #endif
   pcint2_init();
   sei();
-  // Config first: it is only EEPROM reads, and the warm-boot pose needs the
-  // calibration to turn counts back into angles.
-  config_boot(g_config);
-  params_load(g_config.img);
   // 2. I2C and the PCA9685: warm (keep the pose it is driving) or cold.
   i2c_init();
   int16_t warm[DRIVEN_COUNT];
@@ -194,16 +183,16 @@ int main(void) {
   if (is_warm) {
     for (uint8_t k = 0; k < DRIVEN_COUNT; k++) {
       uint8_t j = joint_id(k);
-      warm[k] = joint_angle_from_counts(g_config.img.cal, j, g_counts[joint_channel(j)]);
+      warm[k] = joint_angle_from_counts(j, g_counts[joint_channel(j)]);
     }
   } else {
     pca_init_cold();
   }
   // 3. DMP bring-up, before the hardware watchdog (it blocks ~300 ms).
   led_on();
-  imu_present = mpu_init_blocking(g_config.img.imu_offset, IMU_INIT_ATTEMPTS);
+  imu_present = mpu_init_blocking(IMU_INIT_ATTEMPTS);
   led_off();
-  body_init(g_body, &g_config, is_warm ? warm : 0, imu_present, sys_reset_record.epoch);
+  body_init(g_body, is_warm ? warm : 0, imu_present, sys_reset_record.epoch);
   // 4. HELLO and EVENT BOOT, then the watchdog.
   uint16_t caps = (KILO_BUZZER ? KILO_HELLO_CAPS_BUZZER : 0) | (imu_present ? KILO_HELLO_CAPS_DMP : 0) |
                   (KILO_ULTRASONIC ? KILO_HELLO_CAPS_ULTRASONIC : 0) | (KILO_IR ? KILO_HELLO_CAPS_IR : 0) |
@@ -211,8 +200,6 @@ int main(void) {
   link_init(FW_BUILD, caps);
   link_boot(g_stats.reset_cause, g_stats.last_alive_tick);
   events_push(g_body.ev, EV_BOOT, g_stats.reset_cause, 0, g_body.epoch);
-  if (g_config.state == CFG_MIGRATED) events_push(g_body.ev, EV_CONFIG_MIGRATED, 0, 0, g_body.epoch);
-  if (g_config.state == CFG_DEFAULTED) events_push(g_body.ev, EV_CONFIG_DEFAULTED, g_config.reason, 0, g_body.epoch);
   if (!imu_present) events_push(g_body.ev, EV_IMU_FAULT, 0, 0, g_body.epoch);
   sys_wdt_arm();
   // 5. The loop: poll the link always, tick on the 20 ms grid, otherwise

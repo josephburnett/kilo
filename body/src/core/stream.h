@@ -177,9 +177,8 @@ int16_t stream_ref(const Stream& s, uint8_t axis);
 // stream's) into j[11]: the stream's pose while it plays, else STANCE's legs
 // (j[0..2] JOINT_OFF). corr: the balance corrections (roll, pitch, a16),
 // used through the IK when s.geo (s.tri: the roll, through the two hind
-// legs, each knee kept within its limits and, with cal, its servo's travel).
+// legs, each knee kept within its limits and its servo's travel).
 // Sets s.ik_cut.
-void stream_joints(Stream& s, int16_t corr_roll, int16_t corr_pitch, int16_t j[DRIVEN_COUNT],
-                   const JointCal* cal = 0);
+void stream_joints(Stream& s, int16_t corr_roll, int16_t corr_pitch, int16_t j[DRIVEN_COUNT]);
 
 #endif

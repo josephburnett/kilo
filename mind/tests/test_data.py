@@ -44,7 +44,7 @@ def test_the_index_of_a_small_folder(tmp_path):
     assert b["boot"] == 4 and b["mind_build"] == "1cbe6def"
     assert b["options"] == ["rear-up key A1 on: one continuous rear-up"]
     assert b["body"] == [{"build": "e5fef4ae", "protocol": "3.1"}, {"build": "1cbe6def", "protocol": "3.1"}]
-    assert b["protocol"] == "3.1" and b["started"] is None and b["live"] is False and b["fetched_by"] is None
+    assert b["protocol"] == "3.1" and b["started"] is None and b["partial_to_s"] is None and b["fetched_by"] is None
     assert b["battery_mv"]["first"] > 0 and b["duration_s"] > 0
     names = {m["move"]: m for m in b["moves"]}
     assert names["rear_up_2"]["plays"] == 1 and names["rear_up_2"]["kind"] == "trick"
@@ -61,7 +61,7 @@ def test_the_index_of_a_small_folder(tmp_path):
     b["notes"] = "fell twice to his right, tail straight behind"
     (tmp_path / "index.json").write_text(index.text(ix))
     index.refresh(tmp_path, {4: "card"})
-    index.refresh(tmp_path, fresh=True)
+    index.refresh(tmp_path)
     b2 = json.loads((tmp_path / "index.json").read_text())["boots"][0]
     assert b2["notes"] == "fell twice to his right, tail straight behind" and b2["fetched_by"] == "card"
     assert b2["fetched_at"] is not None and b["fetched_at"] is None  # the card fetch's time: the boot's upper bound
@@ -167,7 +167,7 @@ def test_the_index_reads_the_body_and_the_build_and_dates_the_boot(tmp_path):
     R.write_boot(tmp_path, 6, boot_blocks(6, 2), CARD_LOG, live=True)
     index.refresh(tmp_path, {6: "network"}, when={"wall": 1795000600.0, "boot": 6, "uptime_s": 600.04})
     index.refresh(tmp_path, {5: "card"}, when={"wall": 1795009999.0})
-    index.refresh(tmp_path, fresh=True)
+    index.refresh(tmp_path)
     b5, b6 = json.loads((tmp_path / "index.json").read_text())["boots"]
     assert b5["fetched_at"] == "2026-11-18T11:06:40Z"
     assert b6["fetched_at"] == "2026-11-18T11:06:40Z" and b6["fetched_by"] == "network"
@@ -175,14 +175,15 @@ def test_the_index_reads_the_body_and_the_build_and_dates_the_boot(tmp_path):
     assert b6["started"] == "2026-11-18T11:06:40Z" and "laptop's clock" in b6["started_from"]
 
 
-def test_an_index_from_before_the_body_reading_is_described_again(tmp_path):
+def test_an_entry_is_described_by_the_code_of_now(tmp_path):
     R.write_boot(tmp_path, 4, boot_blocks(4, 1), CARD_LOG)
     index.refresh(tmp_path)
     ix = json.loads((tmp_path / "index.json").read_text())
-    for k in index.FIELDS:
-        del ix["boots"][0][k]
+    now = json.loads(json.dumps(ix["boots"][0]))
+    del ix["boots"][0]["params"]  # an index written before it was read, and what the code then said of the pack
+    ix["boots"][0]["pack"] = {"signs": [{"kind": "servo_gave_way"}]}
     ix["boots"][0]["notes"] = "kept"
     (tmp_path / "index.json").write_text(index.text(ix))
     index.refresh(tmp_path)
     (b,) = json.loads((tmp_path / "index.json").read_text())["boots"]
-    assert all(k in b for k in index.FIELDS) and b["notes"] == "kept"
+    assert b == dict(now, notes="kept")

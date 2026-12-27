@@ -128,6 +128,9 @@ int says_of(const kc_replay* r, bool ran, kc_stages_says* o) {
   o->still_us = s.still.for_us(kilo::perception::Still::Rest, o->at_us);
   o->range_mm = s.range.has() ? s.range.mm() : 0;
   o->floor_mm = s.floor_mm;
+  const kilo_rec_approach_t a = kilo::state::approach_record(r->run.reading(), s);
+  static_assert(sizeof a == sizeof o->approach, "core.h's rec_approach");
+  memcpy(o->approach, &a, sizeof a);
   o->level = b.level;
   o->tired = b.tired;
   o->board_low = b.board_low;

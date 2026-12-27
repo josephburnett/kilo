@@ -46,11 +46,10 @@ def test_a_boot_says_hello_after_its_time_and_then_telemetry():
     assert 24 <= len(core.frames("TELEMETRY")) <= 26  # 25 a second
 
 
-def test_a_config_it_had_to_make_up_and_a_dead_imu_are_said():
-    core = up(config_state=P.ConfigState.DEFAULTED, imu_ok=False)
+def test_a_dead_imu_is_said():
+    core = up(imu_ok=False)
     core.step(2)
-    assert core.frames("HELLO")[0][1].config_state == P.ConfigState.DEFAULTED
-    assert core.events("CONFIG_DEFAULTED") and core.events("IMU_FAULT") and core.state()["imu_fault"]
+    assert core.events("IMU_FAULT") and core.state()["imu_fault"]
 
 
 def test_two_boards_are_two():

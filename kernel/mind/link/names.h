@@ -15,7 +15,6 @@ const char* event_name(uint8_t code);
 const char* ack_status_name(uint8_t status);
 const char* mode_name(uint8_t mode);
 const char* reset_cause_name(uint8_t cause);
-const char* config_state_name(uint8_t state);
 // A kilo_frame_status, in the words the laptop's codec uses (kilo/link/codec.py:
 // "bad_cobs", "bad_crc", "bad_length", "unknown_type", "overflow"), and
 // "bad_payload_len", which that codec calls "bad_length" too.

@@ -16,8 +16,10 @@
 #include "link/serial_link.h"
 #include "net/host_frame.h"
 #include "net/host_server.h"
+#include "record/saver.h"
 #include "state/kilo.h"
 #include "tests/check.h"
+#include "tests/fake_card.h"
 #include "tests/fake_net.h"
 #include "tests/fakes.h"
 #include "tests/host_rig.h"
@@ -297,19 +299,13 @@ void test_control_rules() {
   CHECK(result_code(g1, 2) == KILO_HOST_RESULT_CODE_BUSY);
   CHECK(result_code(a.take(), 1) == KILO_HOST_RESULT_CODE_OK && r.server.controller() == 0);
   b.send(KILO_HOST_MSG_POSTURE, 3, &stand, sizeof stand);
-  int16_t pset[2] = {0, 0};
-  b.send(KILO_HOST_MSG_PARAM_SET, 4, pset, 4);
   a.send(KILO_HOST_MSG_POSTURE, 2, &stand, sizeof stand);
-  uint8_t pset_a[4] = {5, 0, 0, 0};
-  a.send(KILO_HOST_MSG_PARAM_SET, 3, pset_a, 4);
   kilo_host_posture_t bad = {99, 0, 0};
   a.send(KILO_HOST_MSG_POSTURE, 4, &bad, sizeof bad);
   r.pass();
   std::vector<HostFrame> gb = b.take(), ga = a.take();
   CHECK(result_code(gb, 3) == KILO_HOST_RESULT_CODE_NOT_CONTROLLER);
-  CHECK(result_code(gb, 4) == KILO_HOST_RESULT_CODE_NOT_CONTROLLER);
   CHECK(result_code(ga, 2) == KILO_HOST_RESULT_CODE_OK);
-  CHECK(result_code(ga, 3) == KILO_HOST_RESULT_CODE_NO_BODY);  // the controller's: relayed, but no HELLO yet
   CHECK(result_code(ga, 4) == KILO_HOST_RESULT_CODE_BAD_ARG);
   const Goal* g = posture_goal(r.link);
   CHECK(g != nullptr && g->payload[1] == KILO_POSTURE_STAND);
@@ -764,6 +760,223 @@ int passes_to_answer(Rig& r, FakeConn& c, int max = 20) {
   return -1;
 }
 
+// A mind that records as much a second as Kilo sitting on the cable did in boot 45 (126 KB: a raw picture of
+// 384 KB every 5 s while the recorder admits it, 50 KB a second of the rest), saves it to a card, and serves a
+// laptop. A pass is 2 ms, so that a fetch from the card runs at about half a megabyte a second. He moves for a
+// second in every five: the loop makes no card call then.
+struct RecordingRig : Rig {
+  FakeCard& card;
+  std::vector<uint8_t> mem;
+  record::Recorder rec{clock, link};
+  record::CardHand hand;
+  SimCardCore core;
+  record::Saver saver;
+  ModelNumbers numbers;
+  FakeConn* laptop = nullptr;
+  uint32_t passes = 0, raw = 0, raw_shed = 0;
+  uint32_t cap_after = 0;        // passes until the card may hold only cap_to: its oldest files go
+  uint64_t cap_to = 1u << 20;
+  bool save_often = false;       // a save every 0.1 s, not every second
+
+  RecordingRig(FakeCard& c, uint32_t ram)
+      : card(c), mem(ram), core(hand, c, clock), saver(clock, ring, rec, ring, c, hand) {
+    c.set_clock(clock);
+    rec.attach(mem.data(), ram, 0x12345678u, 0);
+    server.attach_recorder(rec);
+    server.attach_saver(saver);
+    laptop = &connect(0);
+    laptop->take();
+    for (int k = 0; k < 200 && !saver.scanned(); k++) step();
+  }
+  void step() {
+    clock.advance_ms(2);
+    pass();
+    record(100);
+    if (++passes % 2500 == 0) {
+      raw++;
+      if (rec.admit(numbers, KILO_WALK_RECORD_RAW, raw, saver.saved_seq(), 0)) record(384000);
+      else raw_shed++;
+    }
+    bool moves = passes % 2500 < 500;
+    uint32_t calls = card.calls - card.core_calls;
+    saver.poll({!moves, true, false, moves ? "a walk" : nullptr, nullptr});
+    if (moves) CHECK(card.calls - card.core_calls == calls);
+    core.step();
+    if (cap_after != 0 && --cap_after == 0) saver.set_cap(cap_to);
+    if (save_often && passes % 50 == 0) saver.save_now();
+  }
+  void record(uint32_t bytes) {
+    static const uint8_t data[250] = {};
+    for (; bytes != 0; bytes -= bytes < sizeof data ? bytes : (uint32_t)sizeof data)
+      rec.flight().append(KILO_WALK_RECORD_MARK, clock.now_us(), data, bytes < sizeof data ? bytes : sizeof data);
+  }
+  // Recording as fast as the card takes it, until it holds bytes.
+  void fill(uint32_t bytes) {
+    while (saver.card_bytes() < bytes) {
+      if (rec.flight().next_seq() < saver.saved_seq() + 8) record(32u << 10);
+      saver.save_now();
+      step();
+    }
+  }
+  // What a REC_FETCH of the whole of boot (its blocks, or its log) brings; *status how it ended.
+  std::vector<uint8_t> fetch(uint32_t boot, int* status, uint8_t what = KILO_REC_FETCH_WHAT_BLOCKS) {
+    kilo_host_rec_fetch_t q = {boot, 0, 0xFFFFFFFFu, what};
+    laptop->send(KILO_HOST_MSG_REC_FETCH, 9, &q, sizeof q);
+    std::vector<uint8_t> got;
+    *status = -1;
+    for (int k = 0; k < 100000 && *status < 0; k++) {
+      step();
+      for (const HostFrame& fr : laptop->take()) {
+        if (fr.type != KILO_HOST_MSG_WALK_DATA) continue;
+        kilo_host_walk_data_t d;
+        std::memcpy(&d, fr.payload, fr.len);
+        if (d.status != KILO_WALK_DATA_STATUS_DATA) *status = d.status;
+        else got.insert(got.end(), d.data, d.data + (fr.len - KILO_HOST_WALK_DATA_MIN_LEN));
+      }
+    }
+    return got;
+  }
+};
+
+// The seqs of whole blocks, one after another from 0 on without a gap: how many, -1 if they are not.
+int whole_from_0(const std::vector<uint8_t>& b, uint64_t* last_us) {
+  std::vector<BRec> rs;
+  if (!parse_blocks(b, &rs) || rs.empty()) return -1;
+  *last_us = rs.back().t_us;
+  int n = 0;
+  for (size_t at = 0; at < b.size(); n++) {
+    kilo_record_block_header_t h;
+    std::memcpy(&h, b.data() + at, sizeof h);
+    if (h.seq != (uint32_t)n) return -1;
+    at += h.used;
+  }
+  return n;
+}
+
+// What a fetch costs the recorder: saving goes on through it, about a second behind as at any time, and no
+// picture is left out for it.
+void test_a_fetch_and_the_recorder() {
+  FakeCard card;
+  std::vector<uint8_t> on_card;
+  {
+    RecordingRig r(card, 32u << 20);
+    r.fill(6u << 20);
+    card.power_cut();
+  }
+  for (const auto& kv : card.files)
+    if (kv.first.compare(0, 16, "kilorec/b00001-s") == 0) on_card.insert(on_card.end(), kv.second.begin(), kv.second.end());
+  std::vector<uint8_t>& log = card.files["kilorec/b00001.log"];
+  for (int i = 0; log.size() < 200000; i++) log.push_back((uint8_t)('0' + i % 75));
+  RecordingRig r(card, 32u << 20);
+  for (int k = 0; k < 3000; k++) r.step();
+  uint32_t raw0 = r.raw;
+  uint64_t t0 = r.clock.now_us();
+  int status;
+  std::vector<uint8_t> got = r.fetch(1, &status);
+  double took = (double)(r.clock.now_us() - t0) / 1e6;
+  for (int k = 0; k < 1000; k++) r.step();
+  std::printf("  a fetch of %zu KB in %.0f s: saving at most %u s behind, %u of %u raw pictures left out\n",
+              got.size() >> 10, took, (unsigned)r.saver.behind_max_s(), (unsigned)r.raw_shed, (unsigned)(r.raw - raw0));
+  CHECKF(status == KILO_WALK_DATA_STATUS_END && got == on_card, "status %d, %zu B of %zu", status, got.size(), on_card.size());
+  CHECKF(took > 10 && r.saver.behind_max_s() <= 2 && r.raw_shed == 0, "%u s behind, %u left out",
+         (unsigned)r.saver.behind_max_s(), (unsigned)r.raw_shed);
+  // a log read in pieces, a save between them, is the log
+  r.save_often = true;
+  got = r.fetch(1, &status, KILO_REC_FETCH_WHAT_LOG);
+  CHECKF(status == KILO_WALK_DATA_STATUS_END && got == card.files["kilorec/b00001.log"], "status %d, %zu B", status, got.size());
+  r.save_often = false;
+  // the card needs the room and lets go of the file being read: the fetch says GONE, and what it sent is that file's
+  r.cap_after = 2000;
+  got = r.fetch(1, &status);
+  CHECKF(status == KILO_WALK_DATA_STATUS_GONE && got.size() < on_card.size() && std::equal(got.begin(), got.end(), on_card.begin()),
+         "status %d, %zu B", status, got.size());
+}
+
+// A boot the card holds in several files, and the card needs the room of one of them while the boot is fetched: what
+// comes is the boot whole (the file had been read already) or its first blocks and GONE; never a gap with END.
+void test_a_file_removed_while_its_boot_is_fetched() {
+  FakeCard whole;
+  {
+    RecordingRig r(whole, 32u << 20);
+    r.fill(6u << 20);
+    whole.power_cut();
+  }
+  std::vector<uint8_t> on_card;
+  std::string first;
+  for (const auto& kv : whole.files)
+    if (kv.first.compare(0, 16, "kilorec/b00001-s") == 0) {
+      first = kv.first;
+      on_card.insert(on_card.end(), kv.second.begin(), kv.second.end());
+    }
+  // the same blocks in three files, each named by its first block's seq as the saver names them
+  whole.files.erase(first);
+  size_t from = 0, oldest = 0;
+  for (size_t at = 0, part = 0; at < on_card.size();) {
+    kilo_record_block_header_t h;
+    if (at == from) {
+      std::memcpy(&h, on_card.data() + at, sizeof h);
+      char name[48];
+      std::snprintf(name, sizeof name, "kilorec/b00001-s%07u.krc", (unsigned)h.seq);
+      first = name;
+    }
+    std::memcpy(&h, on_card.data() + at, sizeof h);
+    at += h.used;
+    if (at < on_card.size() * (part + 1) / 3 && at < on_card.size()) continue;
+    whole.files[first].assign(on_card.begin() + (long)from, on_card.begin() + (long)at);
+    if (part++ == 0) oldest = at;
+    from = at;
+  }
+  int ended[2] = {0, 0};  // GONE; END, the file removed read already
+  for (uint32_t after : {1u, 500u, 2000u, 3000u, 4000u}) {
+    FakeCard card;
+    card.files = whole.files;
+    RecordingRig r(card, 32u << 20);
+    for (int k = 0; k < 3000; k++) r.step();
+    int status;
+    std::vector<uint8_t> all = r.fetch(1, &status);
+    CHECKF(all == on_card && status == KILO_WALK_DATA_STATUS_END, "status %d, %zu B of %zu", status, all.size(), on_card.size());
+    r.cap_after = after;
+    r.cap_to = r.saver.card_bytes() - oldest / 2;  // the oldest file's worth of room
+    std::vector<uint8_t> got = r.fetch(1, &status);
+    const bool gone = status == KILO_WALK_DATA_STATUS_GONE;
+    ended[!gone]++;
+    CHECKF((gone && got.size() < on_card.size()) || (status == KILO_WALK_DATA_STATUS_END && got.size() == on_card.size()),
+           "after %u passes: status %d, %zu B of %zu", (unsigned)after, status, got.size(), on_card.size());
+    CHECKF(std::equal(got.begin(), got.end(), on_card.begin()), "after %u passes: not the boot's first blocks", (unsigned)after);
+    int left = 0;
+    for (const auto& kv : card.files) left += kv.first.compare(0, 16, "kilorec/b00001-s") == 0;
+    CHECKF(left < 3, "after %u passes: %d of the boot's files left", (unsigned)after, left);
+  }
+  CHECKF(ended[0] > 0 && ended[1] > 0, "%d GONE, %d whole", ended[0], ended[1]);
+}
+
+// The boot he is in, longer than RAM holds, fetched while he goes on recording: whole blocks from the first
+// on without a gap, at least to what was saved when it was asked for; and to the moment it was asked for,
+// where RAM still has the rest when the card's part has been sent.
+void test_fetch_of_the_running_boot() {
+  for (uint32_t ram_kb : {512u, 3072u}) {
+    FakeCard card;
+    RecordingRig r(card, ram_kb << 10);
+    r.fill(4u << 20);
+    CHECK(r.rec.flight().first_seq() > 0);
+    uint64_t asked = r.clock.now_us();
+    uint32_t saved = r.saver.saved_seq();
+    int status;
+    uint64_t last = 0;
+    std::vector<uint8_t> got = r.fetch(0, &status);
+    int n = whole_from_0(got, &last);
+    CHECKF(status == KILO_WALK_DATA_STATUS_END && n >= (int)saved, "RAM %u KB: status %d, %d whole blocks in a row of %u",
+           (unsigned)ram_kb, status, n, (unsigned)saved);
+    CHECKF(last + (ram_kb > 1024u ? 100000u : 3000000u) >= asked, "RAM %u KB: ends %.1f s before it was asked for",
+           (unsigned)ram_kb, (double)(asked - last) / 1e6);
+    // a later one has that and the rest
+    for (int k = 0; k < 1500; k++) r.step();
+    uint64_t later = 0;
+    std::vector<uint8_t> more = r.fetch(0, &status);
+    CHECK(status == KILO_WALK_DATA_STATUS_END && whole_from_0(more, &later) > n && later > last);
+  }
+}
+
 void test_handshake_and_records() {
   Rig r;
   FakeConn& c = r.connect(0);
@@ -979,12 +1192,10 @@ void test_slots() {
 }  // namespace
 
 // CAL: the calibration relayed to the body. The body here is the test: it
-// answers CAL_GET with CAL_VALUES and acks CAL_SET / CAL_SAVE / CAL_REVERT.
+// answers CAL_GET with CAL_VALUES.
 struct CalBody {
   Rig& r;
   int16_t off[16] = {0, 0, 0, 0, 0, 0, 0, 0, 32, -48, -256, 32, 16, 0, -16, 8};
-  uint8_t refuse = KILO_ACK_STATUS_OK;  // the status CAL_SET / CAL_SAVE get
-  bool saved_event = true;              // CAL_SAVE: EVENT EEPROM_SAVED follows
   std::vector<uint8_t> seen;            // the body commands, in order
   uint8_t bseq = 0;
   explicit CalBody(Rig& rig) : r(rig) {}
@@ -993,16 +1204,6 @@ struct CalBody {
       if (s.type == KILO_MSG_CAL_GET) {
         seen.push_back(s.type);
         r.serial.feed_frame(KILO_MSG_CAL_VALUES, bseq++, off, sizeof off);
-      } else if (s.type == KILO_MSG_CAL_SET || s.type == KILO_MSG_CAL_SAVE || s.type == KILO_MSG_CAL_REVERT) {
-        seen.push_back(s.type);
-        if (s.type == KILO_MSG_CAL_SET && refuse == KILO_ACK_STATUS_OK)
-          off[s.payload[0]] = (int16_t)(s.payload[1] | (s.payload[2] << 8));
-        kilo_ack_t a = {s.seq, s.type, refuse};
-        r.serial.feed_frame(KILO_MSG_ACK, bseq++, &a, sizeof a);
-        if (s.type == KILO_MSG_CAL_SAVE && refuse == KILO_ACK_STATUS_OK && saved_event) {
-          kilo_event_t e = {KILO_EVENT_EEPROM_SAVED, 0, 0, 1};
-          r.server.on_body_event(e);  // the Mind forwards every EVENT (Mind::on_event)
-        }
       }
     }
   }
@@ -1022,7 +1223,7 @@ const HostFrame* cal_status(const std::vector<HostFrame>& fs, uint8_t seq) {
 }
 
 int16_t status_offset(const HostFrame* f, int j) {
-  return (int16_t)(f->payload[2 + 2 * j] | (f->payload[3 + 2 * j] << 8));
+  return (int16_t)(f->payload[2 * j] | (f->payload[1 + 2 * j] << 8));
 }
 
 void test_cal() {
@@ -1032,98 +1233,32 @@ void test_cal() {
   kilo_telemetry_t t = {};
   t.epoch = 1;
   r.serial.feed_frame(KILO_MSG_TELEMETRY, 1, &t, sizeof t);
-  FakeConn& a = r.connect(0);
   FakeConn& b = r.connect(1);
   body.run_ms(20);
-  a.take();
   b.take();
-  // GET: any client
-  kilo_host_cal_t get = {KILO_CAL_OP_GET, 0, 0};
-  b.send(KILO_HOST_MSG_CAL, 1, &get, sizeof get);
+  // any client
+  b.send(KILO_HOST_MSG_CAL, 1);
   body.run_ms(50);
   std::vector<HostFrame> fb = b.take();
   const HostFrame* st = cal_status(fb, 1);
-  CHECK(st != nullptr && st->payload[0] == KILO_CAL_OP_GET && status_offset(st, 10) == -256 && status_offset(st, 9) == -48);
-  // SET from an observer with nothing held: refused; out of range: refused with the range
-  kilo_host_cal_t set = {KILO_CAL_OP_SET, 10, 136};
-  b.send(KILO_HOST_MSG_CAL, 2, &set, sizeof set);
-  kilo_host_cal_t far = {KILO_CAL_OP_SET, 10, 401};
-  b.send(KILO_HOST_MSG_CAL, 3, &far, sizeof far);
-  kilo_host_cal_t badj = {KILO_CAL_OP_SET, 16, 0};
-  b.send(KILO_HOST_MSG_CAL, 4, &badj, sizeof badj);
-  body.run_ms(20);
-  fb = b.take();
-  CHECK(result_code(fb, 2) == KILO_HOST_RESULT_CODE_NOT_CONTROLLER && result_code(fb, 3) == KILO_HOST_RESULT_CODE_BAD_ARG &&
-        result_code(fb, 4) == KILO_HOST_RESULT_CODE_BAD_ARG);
-  CHECK(body.seen.size() == 1);  // only the GET reached the body
-  // a holds the calibration posture; b's SET goes through (the nudge from another window)
-  uint8_t take[2] = {1, 0};  // no keepalive: the long waits below send nothing
-  kilo_host_posture_t calib = {KILO_POSTURE_CALIB, 0, 0};
-  a.send(KILO_HOST_MSG_CONTROL, 1, take, 2);
-  a.send(KILO_HOST_MSG_POSTURE, 2, &calib, sizeof calib);
-  body.run_ms(20);
-  b.send(KILO_HOST_MSG_CAL, 5, &set, sizeof set);
-  b.send(KILO_HOST_MSG_CAL, 6, &get, sizeof get);  // while the SET is in flight: BUSY
-  body.run_ms(60);
-  fb = b.take();
-  st = cal_status(fb, 5);
-  CHECK(st != nullptr && st->payload[0] == KILO_CAL_OP_SET && status_offset(st, 10) == 136);
-  CHECK(result_code(fb, 6) == KILO_HOST_RESULT_CODE_BUSY);
-  CHECK(body.seen.size() == 3 && body.seen[1] == KILO_MSG_CAL_SET && body.seen[2] == KILO_MSG_CAL_GET);
-  CHECK(r.capture.has("host: client 1: calibration joint 10 offset +8.50 deg"));
-  // SAVE: waits for EEPROM_SAVED, then the offsets
-  kilo_host_cal_t save = {KILO_CAL_OP_SAVE, 0, 0};
-  a.send(KILO_HOST_MSG_CAL, 3, &save, sizeof save);
-  body.run_ms(60);
-  std::vector<HostFrame> fa = a.take();
-  st = cal_status(fa, 3);
-  CHECK(st != nullptr && st->payload[0] == KILO_CAL_OP_SAVE && st->payload[1] == 1 && status_offset(st, 10) == 136);
-  // no EEPROM_SAVED: answered after the wait, saved 0
-  body.saved_event = false;
-  a.send(KILO_HOST_MSG_CAL, 4, &save, sizeof save);
-  body.run_ms(1500);
-  CHECK(cal_status(a.take(), 4) == nullptr);
-  body.run_ms(600);
-  fa = a.take();
-  st = cal_status(fa, 4);
-  CHECK(st != nullptr && st->payload[1] == 0 && r.capture.has("no EEPROM_SAVED within 2000 ms"));
-  // the body refuses (EEPROM busy): BUSY, with its reason
-  body.refuse = KILO_ACK_STATUS_EEPROM_BUSY;
-  a.send(KILO_HOST_MSG_CAL, 5, &set, sizeof set);
-  body.run_ms(60);
-  fa = a.take();
-  CHECK(result_code(fa, 5) == KILO_HOST_RESULT_CODE_BUSY && cal_status(fa, 5) == nullptr);
-  // REVERT
-  body.refuse = KILO_ACK_STATUS_OK;
-  kilo_host_cal_t rev = {KILO_CAL_OP_REVERT, 0, 0};
-  a.send(KILO_HOST_MSG_CAL, 6, &rev, sizeof rev);
-  body.run_ms(60);
-  fa = a.take();
-  st = cal_status(fa, 6);
-  CHECK(st != nullptr && st->payload[0] == KILO_CAL_OP_REVERT && body.seen.back() == KILO_MSG_CAL_GET);
+  CHECK(st != nullptr && status_offset(st, 10) == -256 && status_offset(st, 9) == -48);
   // a body that never answers: NO_BODY after the link's retries
   Rig r2;
   r2.serial.feed_hello(0, body_hello(1));
   FakeConn& c = r2.connect(0);
   r2.run_ms(20);
   c.take();
-  c.send(KILO_HOST_MSG_CAL, 1, &get, sizeof get);
+  c.send(KILO_HOST_MSG_CAL, 1);
   r2.run_ms(1000);
   int code = result_code(c.take(), 1);
   CHECKF(code == KILO_HOST_RESULT_CODE_NO_BODY, "code %d: %s", code, r2.capture.lines.empty() ? "" : r2.capture.lines.back().c_str());
 }
 
-// PARAM_GET / PARAM_SET relayed to the body. The body here is the test, with
-// the body's own rules: PARAM_GET answers PARAM_VALUE (value, min, max,
-// default from the spec's table) or BAD_ARG for an unknown id; PARAM_SET
-// checks the spec's range (BAD_ARG outside), sets the value and, with persist,
-// sends EVENT EEPROM_SAVED.
+// PARAM_GET relayed to the body. The body here is the test: PARAM_GET answers PARAM_VALUE (value, min, max,
+// default from the spec's table) or BAD_ARG for an unknown id.
 struct ParamBody {
   Rig& r;
   int16_t table[KILO_PARAM_COUNT][3] = KILO_PARAM_TABLE_INIT;  // {min, max, default}
-  int16_t value[KILO_PARAM_COUNT] = KILO_PARAM_DEFAULTS_INIT;
-  bool saved_event = true;
-  bool silent = false;           // answer nothing
   std::vector<uint8_t> seen;     // the body commands, in order
   uint8_t bseq = 0;
   explicit ParamBody(Rig& rig) : r(rig) {}
@@ -1133,30 +1268,15 @@ struct ParamBody {
   }
   void answer() {
     for (const Sent& s : r.serial.take_sent()) {
-      if (s.type != KILO_MSG_PARAM_GET && s.type != KILO_MSG_PARAM_SET) continue;
+      if (s.type != KILO_MSG_PARAM_GET) continue;
       seen.push_back(s.type);
-      if (silent) continue;
       uint8_t id = s.payload[0];
-      if (s.type == KILO_MSG_PARAM_GET) {
-        if (id >= KILO_PARAM_COUNT) {
-          ack(s, KILO_ACK_STATUS_BAD_ARG);
-          continue;
-        }
-        kilo_param_value_t v = {id, value[id], table[id][0], table[id][1], table[id][2]};
-        r.serial.feed_frame(KILO_MSG_PARAM_VALUE, bseq++, &v, sizeof v);
-        continue;
-      }
-      int16_t v = (int16_t)(s.payload[1] | (s.payload[2] << 8));
-      if (id >= KILO_PARAM_COUNT || v < table[id][0] || v > table[id][1] || s.payload[3] > 1) {
+      if (id >= KILO_PARAM_COUNT) {
         ack(s, KILO_ACK_STATUS_BAD_ARG);
         continue;
       }
-      value[id] = v;
-      ack(s, KILO_ACK_STATUS_OK);
-      if (s.payload[3] && saved_event) {
-        kilo_event_t e = {KILO_EVENT_EEPROM_SAVED, 0, 0, 1};
-        r.server.on_body_event(e);  // the Mind forwards every EVENT (Mind::on_event)
-      }
+      kilo_param_value_t v = {id, table[id][2], table[id][0], table[id][1], table[id][2]};
+      r.serial.feed_frame(KILO_MSG_PARAM_VALUE, bseq++, &v, sizeof v);
     }
   }
   void run_ms(uint32_t ms) {
@@ -1180,16 +1300,9 @@ std::string result_text(const std::vector<HostFrame>& fs, uint8_t seq) {
   return f == nullptr ? std::string() : std::string((const char*)f->payload + 2, f->len - 2);
 }
 
-struct TestGate final : ChangeGate {
-  const char* why = nullptr;
-  const char* change_refusal() override { return why; }
-};
-
 void test_params() {
   Rig r;
   ParamBody body(r);
-  TestGate gate;
-  r.server.attach_change_gate(gate);
   r.serial.feed_hello(0, body_hello(1));
   FakeConn& a = r.connect(0);
   FakeConn& b = r.connect(1);
@@ -1214,97 +1327,20 @@ void test_params() {
   body.run_ms(30);
   fb = b.take();
   CHECK(result_code(fb, 2) == KILO_HOST_RESULT_CODE_BAD_ARG && result_text(fb, 2) == "the body has no param id 40");
-  // SET: an observer is refused; nothing reaches the body
-  kilo_host_param_set_t set = {KILO_PARAM_WD_STOP_MS, 600, 0};
-  b.send(KILO_HOST_MSG_PARAM_SET, 3, &set, sizeof set);
-  body.run_ms(20);
-  CHECK(result_code(b.take(), 3) == KILO_HOST_RESULT_CODE_NOT_CONTROLLER);
-  CHECK(body.seen.size() == 2);
-  uint8_t take[2] = {1, 0};
-  a.send(KILO_HOST_MSG_CONTROL, 1, take, 2);
-  body.run_ms(10);
-  a.take();
-  // persist 2: BAD_ARG; a walk or trick running (the gate): BUSY with its reason
-  kilo_host_param_set_t bad = {KILO_PARAM_WD_STOP_MS, 600, 2};
-  a.send(KILO_HOST_MSG_PARAM_SET, 2, &bad, sizeof bad);
-  gate.why = "a walk is running: stop it first";
-  a.send(KILO_HOST_MSG_PARAM_SET, 3, &set, sizeof set);
-  body.run_ms(20);
-  std::vector<HostFrame> fa = a.take();
-  CHECK(result_code(fa, 2) == KILO_HOST_RESULT_CODE_BAD_ARG);
-  CHECK(result_code(fa, 3) == KILO_HOST_RESULT_CODE_BUSY && result_text(fa, 3) == "a walk is running: stop it first");
-  CHECK(body.seen.size() == 2);
-  gate.why = nullptr;
-  // the controller's SET: the value before, the set, the value after; RAM only
-  a.send(KILO_HOST_MSG_PARAM_SET, 4, &set, sizeof set);
-  b.send(KILO_HOST_MSG_PARAM_GET, 4, &wd, 1);  // while it is in flight: BUSY
-  body.run_ms(60);
-  fa = a.take();
-  fb = b.take();
-  CHECKF(result_code(fa, 4) == KILO_HOST_RESULT_CODE_OK && result_text(fa, 4) == "WD_STOP_MS 500 -> 600", "%s",
-         result_text(fa, 4).c_str());
-  CHECK(result_code(fb, 4) == KILO_HOST_RESULT_CODE_BUSY);
-  CHECK(body.seen.size() == 5 && body.seen[2] == KILO_MSG_PARAM_GET && body.seen[3] == KILO_MSG_PARAM_SET &&
-        body.seen[4] == KILO_MSG_PARAM_GET);
-  CHECK(body.value[KILO_PARAM_WD_STOP_MS] == 600);
-  CHECK(r.capture.has("host: param WD_STOP_MS (id 0) 500 -> 600 ms, RAM only"));
-  // out of the spec's range: the body refuses, its range in the answer and the log; the value stays
-  kilo_host_param_set_t far = {KILO_PARAM_WD_STOP_MS, 50, 0};
-  a.send(KILO_HOST_MSG_PARAM_SET, 5, &far, sizeof far);
-  body.run_ms(60);
-  fa = a.take();
-  CHECK(result_code(fa, 5) == KILO_HOST_RESULT_CODE_BAD_ARG &&
-        result_text(fa, 5) == "the body refused: WD_STOP_MS is 100..5000 ms");
-  CHECK(body.value[KILO_PARAM_WD_STOP_MS] == 600 && r.capture.has("param set WD_STOP_MS (id 0) failed"));
-  // an unknown id: the body's BAD_ARG to the PARAM_GET before; no PARAM_SET goes out
-  size_t n = body.seen.size();
-  kilo_host_param_set_t unk = {40, 1, 0};
-  a.send(KILO_HOST_MSG_PARAM_SET, 6, &unk, sizeof unk);
-  body.run_ms(60);
-  fa = a.take();
-  CHECK(result_code(fa, 6) == KILO_HOST_RESULT_CODE_BAD_ARG && result_text(fa, 6) == "the body has no param id 40");
-  CHECK(body.seen.size() == n + 1 && body.seen.back() == KILO_MSG_PARAM_GET);
-  // persist: waits for EEPROM_SAVED (the body's value this test's own, not the spec's default)
-  body.value[KILO_PARAM_BATT_WARN_MV] = 6500;
-  kilo_host_param_set_t keep = {KILO_PARAM_BATT_WARN_MV, 6600, 1};
-  a.send(KILO_HOST_MSG_PARAM_SET, 7, &keep, sizeof keep);
-  body.run_ms(60);
-  fa = a.take();
-  CHECK(result_code(fa, 7) == KILO_HOST_RESULT_CODE_OK && result_text(fa, 7) == "BATT_WARN_MV 6500 -> 6600, saved");
-  CHECK(r.capture.has("host: param BATT_WARN_MV (id 6) 6500 -> 6600 mV, saved to the EEPROM"));
-  // no EEPROM_SAVED: answered after host.save_wait_ms, not confirmed
-  body.saved_event = false;
-  kilo_host_param_set_t back = {KILO_PARAM_BATT_WARN_MV, 6500, 1};
-  a.send(KILO_HOST_MSG_PARAM_SET, 8, &back, sizeof back);
-  body.run_ms(1500);
-  CHECK(result_code(a.take(), 8) == -1);
-  body.run_ms(600);
-  fa = a.take();
-  CHECK(result_code(fa, 8) == KILO_HOST_RESULT_CODE_OK && result_text(fa, 8) == "BATT_WARN_MV 6600 -> 6500, save not confirmed");
-  CHECK(r.capture.has("host: param set save: no EEPROM_SAVED within 2000 ms"));
-  // a param the mind's model uses: set, and the log warns that the body and the model disagree
-  kilo_host_param_set_t leg = {KILO_PARAM_LEG_L1_MM, 46, 0};
-  a.send(KILO_HOST_MSG_PARAM_SET, 9, &leg, sizeof leg);
-  body.run_ms(60);
-  CHECK(result_code(a.take(), 9) == KILO_HOST_RESULT_CODE_OK);
-  CHECK(r.capture.has("host: param LEG_L1_MM is 46 on the body, but the mind's model uses its default 45"));
   // a CAL while a param request is in flight: BUSY (one relayed request at a time)
   a.send(KILO_HOST_MSG_PARAM_GET, 10, &wd, 1);
-  kilo_host_cal_t get = {KILO_CAL_OP_GET, 0, 0};
-  a.send(KILO_HOST_MSG_CAL, 11, &get, sizeof get);
+  a.send(KILO_HOST_MSG_CAL, 11);
   body.run_ms(60);
-  fa = a.take();
+  std::vector<HostFrame> fa = a.take();
   CHECK(reply_to(fa, KILO_HOST_MSG_PARAM_VALUE, 10) != nullptr && result_code(fa, 11) == KILO_HOST_RESULT_CODE_BUSY);
   // a body that never answers: NO_BODY after the link's retries
   Rig r2;
-  ParamBody quiet(r2);
-  quiet.silent = true;
   r2.serial.feed_hello(0, body_hello(1));
   FakeConn& c = r2.connect(0);
-  quiet.run_ms(20);
+  r2.run_ms(20);
   c.take();
   c.send(KILO_HOST_MSG_PARAM_GET, 1, &wd, 1);
-  quiet.run_ms(1000);
+  r2.run_ms(1000);
   std::vector<HostFrame> fc = c.take();
   CHECKF(result_code(fc, 1) == KILO_HOST_RESULT_CODE_NO_BODY, "code %d", result_code(fc, 1));
   CHECK(result_text(fc, 1) == "the body did not answer PARAM_GET");
@@ -1326,6 +1362,9 @@ int main(int argc, char** argv) {
   test_reboot();
   test_slow_client_dropped();
   test_runs();
+  test_a_fetch_and_the_recorder();
+  test_a_file_removed_while_its_boot_is_fetched();
+  test_fetch_of_the_running_boot();
   test_handshake_and_records();
   test_one_x25519_per_pass();
   test_no_hello_timeout();
