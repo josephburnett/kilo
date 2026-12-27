@@ -1111,7 +1111,9 @@ Where the code is not yet one path, one model and one stream.
       once (`LEFT_LYING`) and he lies there with the servos on. A5 does not
       help: the mode is on already, so the key asks for a trick, which he
       cannot do lying. B1, B6 or the laptop gets him up. The default build,
-      where A5 starts the mode, is not affected.
+      where A5 starts the mode, gets up by itself; but after A5 and then
+      maintenance on and off it is in the same state: the mode runs, he is
+      "left lying", and a fall leaves him down.
     - Why: a robot that moves by itself but cannot get up by itself; and the
       rule that he stays as he lies from every start covers only the get-up,
       not the random mode's own first moves.
