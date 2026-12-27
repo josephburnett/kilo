@@ -117,8 +117,9 @@ has on the floor), and the body balances through it: it compares the
 measured pitch and roll with the key's predicted attitude and adjusts the
 legs that are on the floor. Between two keys it goes by what both have on
 the floor. Every `TELEMETRY` frame reports the measured attitude, the
-reference, the correction and the support, so the mind sees the error and
-what the body did about it. What it can do depends on the support:
+reference (the body's own set-point at that tick, worked out from the keys
+it is moving between), the correction (its controller's output) and the
+support, so the mind sees the error and what the body did about it. What it can do depends on the support:
 
 - **All four feet:** pitch and roll, through every leg.
 - **A hind foot and no front one** (the hind feet and the tail's tip, the
@@ -169,8 +170,12 @@ The body never depends on the mind for safety:
   never stands without the mind.
 
 The watchdog times and the battery thresholds are live parameters with
-their defaults and ranges in the spec (`[[params]]`); the fall angles are
-fixed in the spec (`[fall]`). The laptop reads and sets the parameters through the
+their defaults and ranges in the spec (`[[params]]`). Every other number of
+the body's loops is fixed in the spec and compiled in: the balance's gains
+and shape (`[balance]`, the same gains the mind sends when it switches the
+balance on), the fall's angles and times (`[fall]`), the reflexes' times
+(`[reflex]`) and the battery reading's filter and dwell
+(`[board_battery]`). The laptop reads and sets the parameters through the
 mind (`kilo param`); the body refuses a value outside the spec's range, and
 the mind logs every change with the value before and after.
 

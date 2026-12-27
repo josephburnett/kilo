@@ -160,10 +160,9 @@ struct BodyModel {
     uint8_t max_corr_deg = KILO_BALANCE_MAX_CORR_DEG;
     int slew_deg_per_tick = KILO_BALANCE_SLEW_DEG_PER_TICK;
     int lowpass_shift = KILO_BALANCE_LOWPASS_SHIFT;
-    // SET_BALANCE with these gains, on or off (kp_q8 < 0: the spec's Kp)
-    kilo_set_balance_t goal(bool on, int kp = -1) const {
-      return kilo_set_balance_t{(uint8_t)(on ? 1 : 0), (uint8_t)(kp < 0 ? kp_q8 : kp), kd_ms, deadband_deg,
-                                max_corr_deg};
+    // SET_BALANCE with these gains, on or off
+    kilo_set_balance_t goal(bool on) const {
+      return kilo_set_balance_t{(uint8_t)(on ? 1 : 0), kp_q8, kd_ms, deadband_deg, max_corr_deg};
     }
   } balance;
   // the board's fall reflex (spec [fall]): the pitch it lets him reach on the tripod, and still (deg/s)

@@ -24,6 +24,7 @@
 #ifndef KILO_CORE_BATTERY_H
 #define KILO_CORE_BATTERY_H
 #include <stdint.h>
+#include "../proto/kilo_protocol.h"
 
 enum BattLevel : uint8_t { BATT_OK = 0, BATT_WARN = 1, BATT_LOW = 2, BATT_CRITICAL = 3 };
 
@@ -46,7 +47,7 @@ struct Battery {
   BattLevel level;
 };
 
-#define BATT_SAMPLE_TICKS 5  // 10 Hz in 20 ms ticks
+#define BATT_SAMPLE_TICKS KILO_BOARD_BATTERY_SAMPLE_TICKS  // spec [board_battery]: 10 Hz
 
 void battery_init(Battery& b);
 

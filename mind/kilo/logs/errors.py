@@ -354,7 +354,7 @@ def law_step(lp: int, corr: int, active: bool, measured: int, ref: int, rate: in
         u = _shr_round(e * kp_q8, 8) + _shr_round(rate * kd_ms * 131, 17)
         target = max(-mx, min(mx, -u))
     diff = target * 16 - lp
-    step = _shr_round(diff, 2)
+    step = _shr_round(diff, P.BALANCE_LOWPASS_SHIFT)
     lp += step if step else diff
     want = _shr_round(lp, 4)
     slew = P.BALANCE_SLEW_DEG_PER_TICK * 16

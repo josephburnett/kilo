@@ -83,7 +83,7 @@ def play(rows: list[Row], model: BodyModel = M, judge: Judge = Judge(), lag_ms=N
         g = PosePlayer(0, model, lag_ms=lag_ms, tau_ms=tau_ms)
     finally:
         PosePlayer.PHYSICS = old
-    bal = dict(BALANCE_DEFAULTS, enable=1, kp_q8=253)
+    bal = dict(BALANCE_DEFAULTS, enable=1)
     ph = g.physics
     k0 = 10  # the body's tick of the plan's tick 0 (the planner starts 0)
     out = {"tick": [], "pitch": [], "roll": [], "rp": [], "rr": [], "dist": [], "limited": [], "fell": False}

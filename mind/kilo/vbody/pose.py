@@ -74,8 +74,8 @@ from kilo.vbody.physics import Physics
 POSE_DEPTH = P.POSE_DEPTH
 POSE_HOLD_TICKS = P.POSE_HOLD_TICKS
 POSE_MAX_AHEAD = P.POSE_MAX_AHEAD_TICKS
-BAL_HOLD_TICKS = 2
-SETTLE_MM = 2.0  # a lifted foot's descent per tick when settling (stream.h SETTLE_Q2)
+BAL_HOLD_TICKS = P.BALANCE_HOLD_TICKS
+SETTLE_MM = P.POSE_SETTLE_Q2 / 4  # a lifted foot's descent per tick when settling
 JOINT_LEGS = 0x0F
 HEAD_IDLE = -32768
 F = P.PoseFlags
@@ -412,6 +412,7 @@ class PosePlayer:
         kd = bal["kd_ms"] / 1000.0
         db = float(bal["deadband_deg"])
         mx = float(bal["max_corr_deg"])
+        slew = float(P.BALANCE_SLEW_DEG_PER_TICK)
         ref = self.ref
         for i in (0, 1):
             if on:
@@ -422,6 +423,6 @@ class PosePlayer:
                 target = max(-mx, min(mx, -u))
             else:
                 target = 0.0
-            self._lp[i] += (target - self._lp[i]) / 4.0
-            self.corr[i] += max(-1.0, min(1.0, self._lp[i] - self.corr[i]))
+            self._lp[i] += (target - self._lp[i]) / 2 ** P.BALANCE_LOWPASS_SHIFT
+            self.corr[i] += max(-slew, min(slew, self._lp[i] - self.corr[i]))
             self.corr[i] = max(-mx, min(mx, self.corr[i]))

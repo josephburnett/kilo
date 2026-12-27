@@ -208,15 +208,15 @@ static Loop toy(double d, double tau, uint8_t kp, uint8_t kd, int plant_sign, in
 
 static void test_toy_plant() {
   const double d = 10;  // a 10 deg step disturbance (a slope under the feet)
-  // Defaults (Kp 0.5, Kd 30 ms): the error settles at (d + Kp*DB)/(1 + Kp).
-  Loop ok = toy(d, 0.15, BAL_KP_Q8, BAL_KD_MS, 1, 1, 1);
-  CHECKF(ok.final_err < 0.8 * d && std::fabs(ok.final_err - (d + 0.5 * 2) / 1.5) < 0.3 && ok.late_max < 0.8 * d,
+  // Kp 0.5, Kd 30 ms: the error settles at (d + Kp*DB)/(1 + Kp).
+  Loop ok = toy(d, 0.15, 128, 30, 1, 1, 1);
+  CHECKF(ok.final_err < 0.8 * d && std::fabs(ok.final_err - (d + 0.5 * BAL_DB_DEG) / 1.5) < 0.3 && ok.late_max < 0.8 * d,
          "converges: final %.2f, late max %.2f", ok.final_err, ok.late_max);
   // Flip the actuation (corr raises what it should lower) or the measurement
   // (sensor sign): the error grows past the disturbance, to (d - Kp*DB)/(1 - Kp)
   // = 18 deg at Kp 0.5 (Kp >= 1 would run to the clamp).
-  Loop pf = toy(d, 0.15, BAL_KP_Q8, BAL_KD_MS, -1, 1, 1);
-  Loop mf = toy(d, 0.15, BAL_KP_Q8, BAL_KD_MS, 1, -1, 1);
+  Loop pf = toy(d, 0.15, 128, 30, -1, 1, 1);
+  Loop mf = toy(d, 0.15, 128, 30, 1, -1, 1);
   CHECKF(pf.final_err > 1.5 * d, "plant flip: final %.2f", pf.final_err);
   CHECKF(mf.final_err > 1.5 * d, "measurement flip: final %.2f", mf.final_err);
   // Kd: with a rate gain beyond the plant lag (200 ms vs 100 ms) the correct
@@ -236,6 +236,9 @@ static void test_toy_plant() {
 static void test_shaping() {
   Balance bal;
   balance_init(bal);
+  bal.kp_q8 = 128;  // Kp 0.5, dead band 2 deg, clamp 15 deg: this test's own
+  bal.db_deg = 2;
+  bal.max_deg = 15;
   bal.kd_ms = 0;
   BalAxis s = {0, 0};
   // Inside the 2 deg dead band: nothing, ever.
@@ -295,6 +298,9 @@ static TickIn in;
 
 static void reset_body() {
   fixture_body(b, cfg);
+  // Kp 0.5, dead band 2 deg, clamp 15 deg: the tests' own; off
+  const uint8_t gains[5] = {0, 128, 30, 2, 15};
+  CHECK(body_goal_balance(b, gains) == GOAL_OK);
   in = fixture_upright();
 }
 static void tick(int n = 1) {

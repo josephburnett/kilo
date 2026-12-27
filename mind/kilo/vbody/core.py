@@ -68,7 +68,6 @@ REPO = Path(__file__).resolve().parents[3]
 BODY = REPO / "body"
 BUILD_SCRIPT = BODY / "tools" / "build_link_harness.sh"
 CORE_BUILD = 0x45524F43  # HELLO.fw_build of the host core ("CORE")
-BATT_MV_PER_64 = 646     # config_defaults' ADC scale (core/config.cpp)
 LOCKSTEP_TIMEOUT_S = 5.0
 BOOT_S = 0.3  # reset to HELLO on the AVR: mostly the DMP firmware upload
 
@@ -406,7 +405,7 @@ class CoreBody:
         """The pack voltage the ADC samples at 10 Hz (or raw counts); mv=None
         and counts=None: no samples at all."""
         if counts is None and mv is not None:
-            counts = round(mv * 64 / BATT_MV_PER_64)
+            counts = round(mv * 64 / P.BOARD_BATTERY_MV_PER_64)
         self._cmd("batt none" if counts is None else f"batt {int(counts)}")
 
     # ---- time --------------------------------------------------------------------------

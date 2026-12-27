@@ -25,7 +25,7 @@
 // which the Circle kernel builds in), so the tests use throwaway keys.
 //
 //   kilo-mind-host --port /dev/pts/N [--listen [ADDR:]PORT] [--authorized-keys FILE] [--reset-fifo PATH]
-//                  [--card DIR] [--duration S] [--verbose] [--remote] [--behaviour] [--seed N] [--balance KP]
+//                  [--card DIR] [--duration S] [--verbose] [--remote] [--behaviour] [--seed N] [--balance]
 //                  [--camera]
 //
 // --camera: a camera that sends a generated test pattern (pattern_camera.h); without it, no camera, as on a
@@ -149,7 +149,7 @@ int usage() {
   fprintf(stderr,
           "usage: kilo-mind-host --port PATH [--listen [ADDR:]PORT] [--authorized-keys FILE] [--reset-fifo PATH]\n"
           "                      [--card DIR] [--duration SECONDS] [--verbose] [--remote] [--behaviour] [--seed N]\n"
-          "                      [--balance KP] [--record-mb N] [--light-sleep] [--camera]\n"
+          "                      [--balance] [--record-mb N] [--light-sleep] [--camera]\n"
           "  --camera       a camera that sends a generated test pattern (else: no camera)\n"
           "  --light-sleep  the remote's A7: LIMP once he lies still, the sleep 30 s of nothing later\n"
           "                 (mind/power/sleep.h; the loop\n"
@@ -224,9 +224,8 @@ int main(int argc, char** argv) {
       cfg.seed = strtoull(argv[++i], &end, 10);
       if (*end != '\0') return usage();
       seeded = true;
-    } else if (strcmp(argv[i], "--balance") == 0 && i + 1 < argc) {
-      cfg.balance_kp = strtod(argv[++i], &end);
-      if (*end != '\0' || cfg.balance_kp < 0 || cfg.balance_kp > 0.996) return usage();
+    } else if (strcmp(argv[i], "--balance") == 0) {
+      cfg.balance = true;
     } else {
       return usage();
     }

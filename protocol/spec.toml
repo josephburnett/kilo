@@ -60,6 +60,7 @@ goal_refresh_hz = 5            # mind re-sends active goals at this rate (and on
 pose_depth = 5                 # POSE keys the body queues; one already past, more than pose_max_ahead_ticks ahead, or later than every queued key with the queue full is dropped (STATS pose_dropped)
 pose_lookahead_ticks = 3       # how far ahead of the body's tick the mind streams a pose it sends every tick (60 ms: the recordings never used more than 23 ms)
 pose_hold_ticks = 5            # the last key reached and none queued: hold this long before the swing feet settle (100 ms)
+pose_settle_q2 = 8             # ...then a swing foot goes down to the ground this far a tick, in quarter mm (2 mm)
 pose_max_ahead_ticks = 250     # a key at most this far ahead of the body's tick (5 s): a slow move may be one key
 heartbeat_idle_ms = 100        # mind sends HEARTBEAT after this long with nothing sent
 mind_alive_ms = 1000           # ...but only while its asyncio loop proved alive within this
@@ -372,7 +373,7 @@ kind = "goal"
 doc = "Balance enable and gains, live (not persisted). enable 1 balances eligible postures even without the SET_POSTURE flag. Out of range: GOAL_REFUSED BAD_ARG."
 fields = [
   { name = "enable", type = "u8", range = [0, 1] },
-  { name = "kp_q8", type = "u8", unit = "1", scale = 0.00390625, note = "default 128 = 0.5" },
+  { name = "kp_q8", type = "u8", unit = "1", scale = 0.00390625, note = "default 253 = 0.99" },
   { name = "kd_ms", type = "u8", unit = "ms", note = "default 30" },
   { name = "deadband_deg", type = "u8", unit = "deg", range = [0, 30], note = "default 2" },
   { name = "max_corr_deg", type = "u8", unit = "deg", range = [0, 30], note = "default 15" },
@@ -538,16 +539,16 @@ fields = [
   { name = "rate_roll", type = "i16", unit = "deg/s", scale = 0.0625 },
   { name = "rate_yaw", type = "i16", unit = "deg/s", scale = 0.0625 },
   { name = "dist_mm", type = "u16", unit = "mm", note = "0 = no echo" },
-  { name = "batt_mv", type = "u16", unit = "mV", note = "the pack sampled 10 times a second (the value changes every 0.10 s), scaled for the board's own supply (STATS batt_scale_pm), filtered: an IIR of alpha 1/16, time constant 1.55 s (body/src/core/battery.h)" },
+  { name = "batt_mv", type = "u16", unit = "mV", note = "the pack sampled 10 times a second (the value changes every 0.10 s), scaled for the board's own supply (STATS batt_scale_pm), filtered ([board_battery] filter_shift: an IIR of alpha 1/16, time constant 1.55 s): what the board's own trips judge" },
   { name = "mode", type = "u8", enum = "mode" },
   { name = "owners", type = "u8", note = "low nibble leg owner, high nibble head owner (enum owner)" },
   { name = "flags", type = "u16", flags = "telemetry_flags" },
   { name = "last_rx_seq", type = "u8" },
   { name = "limited", type = "u8", flags = "limited_flags", note = "the legs (and the head) whose pose a joint limit, the slew limit, the end of a servo's travel (EVENT JOINT_TRAVEL) or the leg's reach cut this tick" },
-  { name = "ref_pitch", type = "i16", unit = "deg", scale = 0.0625, note = "the balance reference: while a POSE stream plays always the POSE prediction (plus SET_BODY_POSE for feet), the balance on or not, so measured minus ref is the error against the mind's model; in STANCE the pose; in a posture with the balance on the posture's; else 0" },
-  { name = "ref_roll", type = "i16", unit = "deg", scale = 0.0625 },
-  { name = "corr_pitch", type = "i16", unit = "deg", scale = 0.0625, note = "the balance correction the legs carry this tick (frozen while BALANCE_HELD; decays to 0 when the balance is off)" },
-  { name = "corr_roll", type = "i16", unit = "deg", scale = 0.0625 },
+  { name = "ref_pitch", type = "i16", unit = "deg", scale = 0.0625, note = "the board's own set-point this tick: the attitude its balance steers to, worked out by the board whether the balance is on or not. While a POSE stream plays: the board's interpolation, at its own tick, between the attitudes of the two keys it is moving between (held when the queue runs dry), plus for feet the body pose it has slewed to; so not a POSE field sent back. In STANCE: its body pose on [[postures]] stance; in or moving into any other posture that posture's row; 0 in LIMP and under a reflex. Error = measured - ref, but where the balance is geometric (feet, STANCE, the hind legs) the controller acts on measured - corr - ref" },
+  { name = "ref_roll", type = "i16", unit = "deg", scale = 0.0625, note = "as ref_pitch" },
+  { name = "corr_pitch", type = "i16", unit = "deg", scale = 0.0625, note = "the balance controller's own output this tick, after its low-pass, slew limit and clamp: the correction put into the legs (what they then did is not in it). Frozen while BALANCE_HELD; decays to 0 when the balance is off" },
+  { name = "corr_roll", type = "i16", unit = "deg", scale = 0.0625, note = "as corr_pitch" },
   { name = "pose_queued", type = "u8", note = "POSE keys waiting in the queue (0 outside a stream)" },
   { name = "support", type = "u8", flags = "support_flags", note = "the feet (and the tail's tip) the balance corrects through this tick" },
   { name = "tick_load", type = "u8", unit = "us", scale = 100, note = "max tick time since the last telemetry" },
@@ -1097,11 +1098,10 @@ driven = true
 lo = -120
 hi = 60
 
-# Balance: the body's SET_BALANCE state at boot, and the mind's
-# defaults for BodyClient.set_balance (which converts Kp and
-# Kd from these raw values: Kp = kp_q8 / 256, Kd = kd_ms / 1000 s). Keys are
-# the SET_BALANCE field names; all (est.).
-#   kp_q8         proportional gain, Q8 (128 = 0.5)
+# Balance: the board's controller (body/src/core/balance.h), every number of it. The first four are the
+# SET_BALANCE field names: the board boots with them (the balance off), and the mind sends them with every
+# SET_BALANCE (Kp = kp_q8 / 256, Kd = kd_ms / 1000 s). All chosen, not measured.
+#   kp_q8         proportional gain, Q8 (253 = 0.99)
 #   kd_ms         rate gain in ms (30 = 0.03 s)
 #   deadband_deg  dead band, deg
 #   max_corr_deg  correction clamp, deg
@@ -1109,17 +1109,23 @@ hi = 60
 #   tripod_share_256  on the hind feet and the tail's tip (the roll through the hind legs) the
 #                 body's Kp is SET_BALANCE's times this / 256. Chosen on the trick dynamics
 #                 with the body's own code in the loop (kilo.tricks.board), on a stand whose hind
-#                 knees can fold, a right hind leg 1.5 times as soft: Kp 0.99 overshoots to the
+#                 knees can fold, a right hind leg 1.5 times as soft: a Kp there of 0.99 overshoots to the
 #                 other side and he falls forward, 0.75 overshoots 2 deg, 0.5 does not; half of
-#                 the mind's 0.99 keeps a margin of about 1.5 below the first overshoot.
+#                 kp_q8's 0.99 keeps a margin of about 1.5 below the first overshoot.
 #   slew_deg_per_tick  the correction moves at most this far a tick (50 deg/s at 50 Hz)
 #   lowpass_shift      ...after a low-pass that moves 1 / 2^this of the way a tick (1/4: a time
-#                 constant of 70 ms). Both are how the board's code is written (body/src/core/
-#                 balance.h BAL_SLEW_A16, balance.cpp); mind/tests/test_one_model.py holds the two to
-#                 each other. The mind's watch reads them: what the board can take back and how soon
-#                 (kernel/mind/tricks/model.h GuardWatch).
+#                 constant of 70 ms). The mind's watch reads both: what the board can take back and
+#                 how soon (kernel/mind/tricks/model.h GuardWatch).
+#   hold_ticks         with feet as goals, the correction is held while a foot is up and this many ticks after
+#                 all four are down (he still settles from the step)
+#   share_ramp_ticks   a leg's part in the correction comes in and goes out over this many ticks as its foot
+#                 lands and lifts
+#   joint_gain    in joint space: how far each driven joint (JOINTS' order) moves for the roll and the pitch
+#                 correction, in degrees per 57.3 degrees of tilt (the original's adaptiveParameterArray)
+#   high_side_fifths   ...the roll's share of the legs on the side that is too high, in fifths of the other
+#                 side's (6: 1.2 times, the original's)
 [balance]
-kp_q8 = 128
+kp_q8 = 253
 kd_ms = 30
 deadband_deg = 2
 max_corr_deg = 15
@@ -1127,8 +1133,25 @@ limit_deg = 30
 tripod_share_256 = 128
 slew_deg_per_tick = 1
 lowpass_shift = 2
+hold_ticks = 2
+share_ramp_ticks = 4
+high_side_fifths = 6
+joint_gain = [
+  [-60, 0], [-60, -60], [-120, 0],                # pan, tilt, tail
+  [60, 30], [60, 30], [-60, 30], [-60, 30],       # shoulders LF RF RB LB
+  [-90, -45], [-90, -45], [90, -45], [90, -45],   # knees LF RF RB LB
+]
 
-# The body's fall reflex (body/src/core/reflex.h): the tilt past which, on 6 IMU samples in a row,
+# The body pose (SET_BODY_POSE) on the board: how fast it goes to its goal, and how far.
+#   slew_a16_per_tick  pitch and roll, 1/16 deg a tick (8: 25 deg/s)
+#   max_deg            pitch and roll are clamped to +- this
+#   trim_mm_per_tick   the height and the x shift
+[body_pose]
+slew_a16_per_tick = 8
+max_deg = 30
+trim_mm_per_tick = 1
+
+# The body's fall reflex (body/src/core/reflex.h): the tilt past which, on `samples` IMU samples in a row,
 # he has fallen (TELEMETRY pitch and roll, deg).
 #   deg               the roll, and the pitch on every stance but the tripod.
 #   tripod_pitch_deg  the pitch while a POSE stream plays on the tripod of the hind feet and the tail's
@@ -1142,10 +1165,31 @@ lowpass_shift = 2
 #                     lays him down once he is still after a fall (body/src/core/reflex.h), the state
 #                     estimate calls him settled after he is still for a moment (kernel intent/estimate.h,
 #                     mind/kilo/intent/estimate.py), the get-up's gates wait for it (tricks/model.h).
+#   samples           this many samples in a row past the limit trip it (one a tick: 120 ms). One sample
+#                     never does: a single handled sample has read -70 deg.
+#   still_ticks       still for this many samples in a row: he lies down (REST)
+#   limp_ticks        ...and goes limp this long after the move to REST
+# All chosen, not measured.
 [fall]
 deg = 75
 tripod_pitch_deg = 85
 still_dps = 20
+samples = 6
+still_ticks = 10
+limp_ticks = 100
+
+# What the board's reflexes share, in ticks (body/src/core/body.h). Chosen, not measured.
+#   rest_move_ticks  a reflex's move to REST (the fall, the link watchdog, the low battery)
+#   batt_limp_ticks  the low battery: limp this long after that move
+#   warm_hold_ticks  a restart with the servos on: the pose is held at most this long for the IMU
+#   imu_stale_ticks  no new IMU packet for this many ticks, or...
+#   imu_err_run      ...this many failed reads in a row: IMU_FAULT (no balance, no fall reflex)
+[reflex]
+rest_move_ticks = 50
+batt_limp_ticks = 100
+warm_hold_ticks = 50
+imu_stale_ticks = 10
+imu_err_run = 3
 
 # Head (SET_HEAD): the mind's defaults and limits.
 #   speed_dps  default look() / `kilo head` slew, deg/s (0 = only the body's 500 deg/s safety slew)
@@ -1201,6 +1245,34 @@ wash_face = 1
 pee = 1
 stretch = 1
 pop = 1
+
+# The board's own reading of the pack (body/src/core/battery.h): how the ADC's counts become
+# TELEMETRY batt_mv, and how long a level must hold to trip. The levels are the BATT_* params. A sample is
+# one reading of the pack.
+#   mv_per_64        mV of pack per 64 counts, the supply regulated: the original's 99 counts a volt. The
+#                    default of the board's stored scale (its config block); never set otherwise.
+#   sample_ticks     one reading of the pack this often (10 a second)
+#   filter_shift     the reading moves batt_mv 1 / 2^this of the way (1/16: a time constant of 1.55 s), so a
+#                    stride's dip does not trip a level
+#   supply_filter_shift  the same for the bandgap's counts (1/4)
+#   supply_settle    the bandgap's first samples not trusted
+#   supply_slack_q4  the supply counts as sagged this far above its lowest counts (1/16 counts), so noise
+#                    alone never scales the reading
+#   trip_samples, clear_samples  WARN and LOW: below the trip, above the clear, for this many samples
+#   crit_samples     CRITICAL: below its trip for this many
+#   no_battery_below_mv, no_battery_above_mv  on USB power (no pack) below the first, until above the second
+[board_battery]
+mv_per_64 = 646
+sample_ticks = 5
+filter_shift = 4
+supply_filter_shift = 2
+supply_settle = 8
+supply_slack_q4 = 16
+trip_samples = 50
+clear_samples = 100
+crit_samples = 10
+no_battery_below_mv = 3000
+no_battery_above_mv = 5000
 
 # Battery (the mind's side; the body's own trips are the BATT_* params). A 2S
 # Li-ion pack, mV of TELEMETRY batt_mv (the board's reading, scaled for its own

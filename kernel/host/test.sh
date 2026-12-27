@@ -994,7 +994,7 @@ start_ctl_body "$OUT/vbody_walks.log"
 trap stop_body EXIT
 WALKS="$OUT/walks"
 rm -rf "$WALKS"
-run_mind "$OUT/host_walks.log" --remote --balance 0.99 --seed 3 --authorized-keys "$KEYS" --listen 127.0.0.1:0 --duration 44
+run_mind "$OUT/host_walks.log" --remote --balance --seed 3 --authorized-keys "$KEYS" --listen 127.0.0.1:0 --duration 44
 trap 'kill $MIND_PID 2>/dev/null || true; stop_body' EXIT
 wait_listening "$OUT/host_walks.log"; WPORT="$PORT"
 W="127.0.0.1:$WPORT"

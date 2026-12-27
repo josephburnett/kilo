@@ -358,6 +358,27 @@ Where the code is not yet one path, one model and one stream.
     - Why: no board feature fits; two solvers must agree.
     - To close: waits on the owner's decision.
 
+65. **After a nap the balance stays off.**
+    - Gap: the behaviour's nap, its battery rest and its power-down switch
+      the balance off, and nothing in the mind switches it on again before
+      the next start, but a posture asked for with balance. In eight boots
+      it was off from there to the end.
+    - Why: balance is to be always on; the moves after a nap play without
+      it.
+    - To close: the balance follows what he stands on and no behaviour
+      switches it; lying, the board corrects nothing anyway.
+
+66. **The gyro reaches the Pi at half the rate the board reads it.**
+    - Gap: `TELEMETRY` comes at 25 a second outside walks and the
+      self-measurement; the board reads the gyro 50 times a second and acts
+      on every reading, so half of what its balance saw is not recorded.
+    - Why: a tip of a tenth of a second is three readings; the board's
+      correction cannot be replayed exactly.
+    - To close: every reading sent. At 41 bytes a frame `TELEMETRY` at 50 a
+      second costs 1.0 kB a second more on the link's 25 and nothing on the
+      board's flash; the tick and the rates alone in a frame of their own,
+      0.7 kB a second and some 100 bytes of flash.
+
 47. **Kilo's state is held in pieces, and its ideas are defined many times.**
     - Gap: Kilo (`state/kilo.h`) holds his body (the one body model,
       which every planner, the predictor, the watch, the walker and the

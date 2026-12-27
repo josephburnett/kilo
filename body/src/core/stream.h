@@ -78,7 +78,7 @@
 #define POSE_DEPTH KILO_POSE_DEPTH
 #define POSE_HOLD_TICKS KILO_POSE_HOLD_TICKS
 #define POSE_MAX_AHEAD KILO_POSE_MAX_AHEAD_TICKS
-#define SETTLE_Q2 8      // a swing foot's descent when settling, 2 mm per tick
+#define SETTLE_Q2 ((int16_t)KILO_POSE_SETTLE_Q2)  // a swing foot's descent per tick when settling
 #define POSE_JOINT_LEGS 0x0Fu  // PoseKey::flags bits 0-3: the leg is joint angles
 
 enum StreamState : uint8_t {

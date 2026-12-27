@@ -191,9 +191,9 @@ record::Saver::Moment Mind::card_moment(uint64_t now) {
 void Mind::start() {
   started_us_ = clock_.now_us();
   next_stats_us_ = started_us_ + cfg_.stats_period_ms * 1000u;
-  if (cfg_.balance_kp >= 0) {  // balance on by default, held by nobody
-    bool ok = client_set_balance(link_, kilo_.body, true, cfg_.balance_kp);
-    logf(log_, LogLevel::Info, "balance on by default (Kp %d/256)%s", (int)(cfg_.balance_kp * 256 + 0.5),
+  if (cfg_.balance) {  // balance on by default, held by nobody
+    bool ok = client_set_balance(link_, kilo_.body, true);
+    logf(log_, LogLevel::Info, "balance on by default (Kp %d/256)%s", (int)kilo_.body.balance.kp_q8,
          ok ? "" : ": refused");
   }
   behaviour_on_ = cfg_.behaviour;

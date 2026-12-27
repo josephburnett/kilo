@@ -38,10 +38,10 @@
 
 #define FALL_DEG KILO_FALL_DEG                            // tilt threshold, deg
 #define FALL_TRIPOD_PITCH_DEG KILO_FALL_TRIPOD_PITCH_DEG  // ...the pitch's on the tripod
-#define FALL_SAMPLES 6        // consecutive samples over it (120 ms)
+#define FALL_SAMPLES KILO_FALL_SAMPLES  // consecutive samples over it
 #define FALL_STILL_DPS KILO_FALL_STILL_DPS  // "still": every body rate below this (spec [fall] still_dps)
-#define FALL_STILL_TICKS 10
-#define FALL_LIMP_TICKS 100   // LYING: REST, then LIMP 2 s later
+#define FALL_STILL_TICKS KILO_FALL_STILL_TICKS
+#define FALL_LIMP_TICKS KILO_FALL_LIMP_TICKS  // LYING: REST, then LIMP this long after
 
 enum FallState : uint8_t { FS_UPRIGHT = 0, FS_FALLEN = 1, FS_LYING = 2 };
 
