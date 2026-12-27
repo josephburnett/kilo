@@ -1,5 +1,5 @@
 // The board's real core (core/ and core/link.cpp) as a library the laptop loads: Kilo's board, standing still or in
-// the simulator's loop (kernel/host/Makefile libkiloboard.so; mind/kilo/vbody/core.py types its calls from this
+// the simulator's loop (kernel/host/Makefile libkiloboard.so, -frozen.so; mind/kilo/vbody/core.py types its calls from this
 // header).
 //
 // It runs what app/main.cpp runs, minus the hardware: a tick is run_tick() (link_poll, body_tick, link_poll, the PCA

@@ -4,8 +4,10 @@ is body/test's; here it is seen through the mind's messages."""
 
 from __future__ import annotations
 
+from kilo import calibration as cal
 from kilo.protocol import kilo_link_codec as codec
 from kilo.protocol import kilo_protocol as P
+from kilo.tricks import dynamics as D
 from kilo.vbody.core import CORE_BUILD, CoreBody
 
 LIMP, STAND = P.Posture.LIMP, P.Posture.STAND
@@ -107,3 +109,13 @@ def test_bytes_that_are_no_frame_are_counted_not_obeyed():
     core.feed(bytes(wire))
     core.step(2)
     assert len(core.frames("ACK")) == n and core.state()["posture"] == LIMP
+
+
+def test_the_board_is_the_body_the_dynamics_have():
+    """Its servos' zeros are compiled in: the board of this process is built on this process's model."""
+    core = up()
+    core.send(P.CalGet())
+    core.step(5)
+    offs = core.frames("CAL_VALUES")[-1][1].offset
+    zeros = D.NOMINAL.body.czp_reseated
+    assert {j: cal.zero_deg(j, offs[j] / 16) for j in cal.JOINT_DIR} == {j: zeros[j] for j in cal.JOINT_DIR}

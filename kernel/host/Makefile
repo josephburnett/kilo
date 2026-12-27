@@ -4,7 +4,7 @@
 # engine's float functions (what Circle gives).
 #
 #   make              build/kilo-mind-host, build/walk-demo
-#   make core         the mind's code as a library for the laptop: build/libkilocore.so, -frozen.so; the board's: libkiloboard.so
+#   make core         the mind's code as a library for the laptop: build/libkilocore.so, -frozen.so; the board's: libkiloboard.so, -frozen.so
 #   make check        unit tests (sanitizers; the frozen model, but test_requirements the live one)
 #   make bench        the engine's cost per tick, the Noise handshake's (no sanitizers)
 #   make freestanding the core built and linked with -ffreestanding -nostdlib
@@ -100,7 +100,7 @@ TESTS += test_skills
 all: $(B)/kilo-mind-host $(B)/walk-demo
 
 # ---- the frozen model (protocol/frozen_model.toml) --------------------------------------
-# The unit tests and libkilocore-frozen.so are built on the frozen model: the protocol header generated
+# The unit tests and the libraries' -frozen.so are built on the frozen model: the protocol header generated
 # from the spec with the frozen [model] (protocol/gen.py --frozen; the same guard as the live header, so
 # included first it is the only one). They test the code's properties on a body that does not change as
 # Kilo learns his own; tests/test_requirements.cpp tests what Kilo needs of the live model.
@@ -214,26 +214,37 @@ $(B)/libkilocore.so: $(LIB_OBJS) $(LAYOUT_OBJS)
 	$(CXX) -shared -Wl,--no-undefined $^ -o $@
 $(B)/libkilocore-frozen.so: $(FRZ_OBJS)
 	$(CXX) -shared -Wl,--no-undefined $^ -o $@
-# The board's own core on the laptop, a library as well (body/test/virtual_board.h).
+# The board's own core on the laptop, a library as well (body/test/virtual_board.h), on either model: his servos'
+# zeros are compiled in, so a board on the frozen body is a build of its own.
 BODY_DIR := $(REPO)/body
 BOARD_OBJS := $(patsubst $(BODY_DIR)/%.cpp,$(B)/board/%.o,$(wildcard $(BODY_DIR)/src/core/*.cpp) \
                 $(addprefix $(BODY_DIR)/test/,virtual_board.cpp fake_link_hal.cpp)) \
               $(patsubst $(BODY_DIR)/%.c,$(B)/board/%.o,$(wildcard $(BODY_DIR)/src/proto/*.c)) $(B)/board/layout.o
+FRZ_BOARD_OBJS := $(BOARD_OBJS:$(B)/board/%=$(B)/frz-board/%)
 $(B)/board/%.o: $(BODY_DIR)/%.cpp
 	@mkdir -p $(dir $@)
 	$(CXX) -std=c++17 $(WARN) -O2 -fPIC -MMD -MP -c $< -o $@
 $(B)/board/%.o: $(BODY_DIR)/%.c
 	@mkdir -p $(dir $@)
 	$(CC) $(CFLAGS) -fPIC -MMD -MP -c $< -o $@
+$(B)/frz-board/%.o: $(BODY_DIR)/%.cpp $(FROZEN_H)
+	@mkdir -p $(dir $@)
+	$(CXX) -std=c++17 $(WARN) $(FROZEN) -O2 -fPIC -MMD -MP -c $< -o $@
+$(B)/frz-board/%.o: $(BODY_DIR)/%.c $(FROZEN_H)
+	@mkdir -p $(dir $@)
+	$(CC) $(CFLAGS) $(FROZEN) -fPIC -MMD -MP -c $< -o $@
 $(B)/board/layout.cpp: $(HEADER_PY) $(BODY_DIR)/test/virtual_board.h
 	$(PYTHON) $(HEADER_PY) board $@
 	@touch $@
-$(B)/board/layout.o: $(B)/board/layout.cpp
+$(B)/board/layout.o $(B)/frz-board/layout.o: $(B)/board/layout.cpp
+	@mkdir -p $(dir $@)
 	$(CXX) -std=c++17 $(WARN) -fPIC -I$(BODY_DIR)/test -c $< -o $@
 $(B)/libkiloboard.so: $(BOARD_OBJS)
+$(B)/libkiloboard-frozen.so: $(FRZ_BOARD_OBJS)
+$(B)/libkiloboard.so $(B)/libkiloboard-frozen.so:
 	$(CXX) -shared -Wl,--no-undefined -Wl,-Bsymbolic $^ -o $@
 .PHONY: core
-core: $(B)/libkilocore.so $(B)/libkilocore-frozen.so $(B)/libkiloboard.so
+core: $(B)/libkilocore.so $(B)/libkilocore-frozen.so $(B)/libkiloboard.so $(B)/libkiloboard-frozen.so
 
 # ---- unit tests (sanitizers, own objects, the frozen model) ----------------------------------
 # (The recorder's tests read what it wrote with the reader, record/reader.h.)

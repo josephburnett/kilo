@@ -75,7 +75,7 @@ def play(rear, case: str, kp: float | None):
     t, info, pred, track = rear
     p = CASES[case]
     st = D.starts(t)
-    b = Board(t, pred, track=track, kp=kp, czp=p.body.czp_reseated)
+    b = Board(t, pred, track=track, kp=kp)
     pr = D.simulate(t, p, end=D.STAND, t_end=float(st[-1]) + 0.5, board=b)
     k = np.array([g["k"] for g in b.log]) * D.TICK_S
     top, down = info["top_frame"], info["down_frame"]

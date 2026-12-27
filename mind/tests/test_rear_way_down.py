@@ -87,7 +87,7 @@ def rec_turn(a: np.ndarray) -> np.ndarray:
 def replay(fx: dict, p=N, t_end: float = 6.1):
     """The play on the dynamics, the board playing the keys boot 31's mind sent: (prediction, its turn rate, the
     board's log)."""
-    b = Board(None, None, czp=p.body.czp_reseated, sent=fx["plays"][0]["keys"])
+    b = Board(None, None, sent=fx["plays"][0]["keys"])
     pr = D.simulate(trick_of(fx["frames"]), p, end=D.STAND, t_end=t_end, board=b)
     return pr, D.turn_rate(pr.nose_up, pr.roll, pr.gyro), b.log
 
@@ -363,7 +363,7 @@ def test_the_dynamics_do_not_reproduce_b32(fx32, rec32):
     has it within about 4 mm of the middle) turns and rolls him the right way, but by 2 deg where he went 12 and
     19: the tail is not the cause on this model."""
     def run(p):
-        b = Board(None, None, czp=p.body.czp_reseated, sent=fx32["plays"][0]["keys"])
+        b = Board(None, None, sent=fx32["plays"][0]["keys"])
         pr = D.simulate(trick_of(fx32["frames"]), p, end=D.STAND, t_end=STOP32 + 0.05, board=b)
         turn = D.turn_rate(pr.nose_up, pr.roll, pr.gyro)
         return pr, turned(pr.t, turn, LOWER32, STOP32), float(np.interp(STOP32, pr.t, pr.roll))

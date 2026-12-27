@@ -7,7 +7,7 @@ Those and the calls are declared in the C++ headers and nowhere else: ``header``
 
 ``lib()`` is the library, loaded once a process: ``libkilocore.so`` on the live model, or in a process on the
 frozen model (the tests': protocol/frozen.py) ``libkilocore-frozen.so``. ``board()`` is Kilo's board, the
-firmware's own core, the same way (kilo.vbody.core has it as a body). ``build()`` makes them up to date
+firmware's own core, the same way, his servos' zeros that model's (kilo.vbody.core has it as a body). ``build()`` makes them up to date
 (``make -C kernel/host core``: nothing to do unless a source changed); loading does it first, once a process,
 unless ``$KILO_CORE_BUILT`` says a parent process has (the test suite's: mind/tests/conftest.py).
 
@@ -75,19 +75,24 @@ def board_header() -> header.Header:
     return header.Header(header.BOARD)
 
 
+def _so(name: str) -> Path:
+    """The library's build on this process's model."""
+    return HOST / "build" / f"{name}{'-frozen' if frozen() else ''}.so"
+
+
 def board() -> C.CDLL:
     """A board of its own: the firmware's core with state nobody else has (body/test/virtual_board.h). The
     firmware keeps one board's state in its globals, so each is loaded from a copy of the library."""
     _built()
     with tempfile.NamedTemporaryFile(suffix=".so") as copy:
-        shutil.copyfile(HOST / "build" / "libkiloboard.so", copy.name)
+        shutil.copyfile(_so("libkiloboard"), copy.name)
         return _typed(Path(copy.name), board_header())
 
 
 @functools.cache
 def lib() -> C.CDLL:
     _built()
-    so = _typed(HOST / "build" / ("libkilocore-frozen.so" if frozen() else "libkilocore.so"), *_headers(C.c_float))
+    so = _typed(_so("libkilocore"), *_headers(C.c_float))
     if bool(so.kc_model_frozen()) != frozen():
         raise CoreError("the library's model is not this process's")
     return so
