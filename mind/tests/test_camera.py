@@ -137,33 +137,31 @@ class FakeHost:
 
 
 def test_status(capsys):
-    assert cli_camera.cmd_camera(args(), FakeHost()) == 0
-    out = capsys.readouterr().out
-    assert "camera      capturing  sensor id 0x5647  640x480 GBRG10P at 15/s" in out
-    assert "88 whole (first 3.10 s after the mind's start), newest seq 90, 20 ms old" in out
+    assert cli_camera.cmd_camera(args(), FakeHost()) == 0 and capsys.readouterr().out
     assert cli_camera.cmd_camera(args("status", "--json"), FakeHost()) == 0
     d = json.loads(capsys.readouterr().out)
-    assert d["now"]["state"] == "capturing" and d["now"]["error"] == "none" and d["seq"] == 90
-    assert cli_camera.cmd_camera(args(), FakeHost(P.CameraFetchResult.NO_CAMERA)) == 0
-    assert capsys.readouterr().out.strip() == ("camera      absent: nothing answers at the sensor's address (the "
-                                               "ribbon?)")
+    assert d["now"]["state"] == "capturing" and d["now"]["error"] == "none"
+    assert (d["now"]["sensor"], d["now"]["format"], d["now"]["fps"]) == (0x5647, "GBRG10P", 15)
+    assert (d["seq"], d["frames"], d["first_ms"], d["clock_ms"] - d["frame_ms"]) == (90, 88, 3100, 20)
+    assert cli_camera.cmd_camera(args("status", "--json"), FakeHost(P.CameraFetchResult.NO_CAMERA)) == 0
+    d = json.loads(capsys.readouterr().out)
+    assert (d["now"]["state"], d["now"]["error"]) == ("absent", "no_answer")
 
 
 def test_every_error_has_its_words():
     assert set(cli_camera.ERROR_TEXT) == set(P.CameraError)
 
 
-def test_snap(tmp_path, capsys, monkeypatch):
+def test_snap(tmp_path, monkeypatch):
     out = tmp_path / "one.png"
     assert cli_camera.cmd_camera(args("snap", "-o", str(out)), FakeHost()) == 0
     assert read_png(out.read_bytes())[100, 100].tolist() == [255, 0, 0]
-    assert "seq 7" in capsys.readouterr().out
     monkeypatch.setattr(camera, "DEFAULT_DIR", tmp_path / "logs")
     assert cli_camera.cmd_camera(args("snap"), FakeHost()) == 0
     assert len(list((tmp_path / "logs").glob("*-seq7.png"))) == 1
 
 
-def test_stream(tmp_path, capsys):
+def test_stream(tmp_path):
     host = FakeHost()
     assert cli_camera.cmd_camera(args("stream", "--for", "0.6", "--fps", "10", "--dir", str(tmp_path / "s")), host) == 0
     rows = list(csv.DictReader(open(tmp_path / "s" / "index.csv", encoding="ascii")))
@@ -173,19 +171,18 @@ def test_stream(tmp_path, capsys):
     assert int(rows[0]["t_us"]) == 7 * 66667
     assert sorted(p.name for p in (tmp_path / "s").iterdir()) == [r["file"] for r in rows] + ["index.csv"]
     assert host.asked[:3] == [0, 0, 7]  # the first: any; then each after the last seq
-    assert f"{len(rows)} frames in " in capsys.readouterr().out
     assert cli_camera.cmd_camera(args("stream", "--fps", "0", "--dir", str(tmp_path / "t")), host) == 1
 
 
 def test_no_camera_and_an_older_mind(tmp_path, capsys):
     out = tmp_path / "x.png"
     assert cli_camera.cmd_camera(args("snap", "-o", str(out)), FakeHost(P.CameraFetchResult.NO_CAMERA)) == 1
-    assert "absent: nothing answers" in capsys.readouterr().err and not out.exists()
+    assert not out.exists() and cli_camera.ERROR_TEXT[P.CameraError.NO_ANSWER] in capsys.readouterr().err
     for action in ("status", "snap", "stream"):
         old = FakeHost(refuse=P.HostResultCode.UNKNOWN_TYPE)
         argv = [action] + (["--dir", str(tmp_path / "old")] if action == "stream" else [])
-        assert cli_camera.cmd_camera(args(*argv), old) == 1
-        assert "no camera code yet: update it first" in capsys.readouterr().err
+        assert cli_camera.cmd_camera(args(*argv), old) == 1 and old.asked == []
+        assert len(capsys.readouterr().err.splitlines()) == 1  # said in one line, no traceback
 
 
 def test_kilo_camera_is_a_host_command():

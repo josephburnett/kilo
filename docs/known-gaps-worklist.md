@@ -1111,3 +1111,12 @@ Where the code is not yet one path, one model and one stream.
       nothing asked for a walk; the request beside it says `OTHER`.
     - Why: counts of refused keys by reason put it with the wrong ones.
     - To close: the key takes its reason from the request's answer.
+
+180. **`kilo card` and the analyses give their answers as printed text only.**
+    - Gap: `kilo card --status`, the notices of `kilo card` and `kilo update`,
+      `kilo find`, and the reports of `kilo.logs` have no data form for what
+      they say, so their tests compare the printed words.
+    - Why: a reworded line fails a test, and a wrong number in a kept
+      sentence need not.
+    - To close: each command puts what it found in one structure, prints from
+      it, and gives it with `--json`; its tests read that.
