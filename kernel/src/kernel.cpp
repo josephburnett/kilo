@@ -758,12 +758,7 @@ void CKernel::LogStats (void)
 		L.poll_mean = m_MindPoll.Mean ();
 		L.telemetry = (u16) m_Watch.m_nTelemetry;
 		L.rx_ring_peak = (u16) nPeak;
-		L.decode_errors = s.decode_error_total ();
-		L.crc_errors = s.decode_errors[KILO_FRAME_BAD_CRC];
-		L.cobs_errors = s.decode_errors[KILO_FRAME_BAD_COBS];
-		L.overflow_errors = s.decode_errors[KILO_FRAME_OVERFLOW];
-		L.tx_deferred = s.tx_deferred;
-		L.tx_short = s.tx_short;
+		s.to_loop (&L);
 		if (m_pPl011 != 0)
 		{
 			const UartErrors &e = m_pPl011->m_Errors;

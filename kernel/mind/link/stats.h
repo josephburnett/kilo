@@ -3,6 +3,8 @@
 #ifndef KILO_MIND_LINK_STATS_H
 #define KILO_MIND_LINK_STATS_H
 #include <stdint.h>
+#include "proto/kilo_frame.h"
+#include "proto/kilo_protocol.h"
 
 namespace kilo {
 
@@ -37,6 +39,16 @@ struct LinkStats {
     uint32_t n = 0;
     for (uint32_t e : decode_errors) n += e;
     return n;
+  }
+
+  // The link's part of the LOOP record. The rest of it is the program's: its loop's times, its UART's errors.
+  void to_loop(kilo_rec_loop_t* l) const {
+    l->decode_errors = decode_error_total();
+    l->crc_errors = decode_errors[KILO_FRAME_BAD_CRC];
+    l->cobs_errors = decode_errors[KILO_FRAME_BAD_COBS];
+    l->overflow_errors = decode_errors[KILO_FRAME_OVERFLOW];
+    l->tx_deferred = tx_deferred;
+    l->tx_short = tx_short;
   }
 };
 
