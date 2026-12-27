@@ -2,7 +2,7 @@
 BodyModel), read through the core library (kilo.core). Its fields, their defaults and every calculation on
 them are that code's; there is no second model here.
 
-``BodyModel()`` is the one model as built (protocol/spec.toml [model] and the LEG_* params; in the tests the
+``BodyModel()`` is the one model as built (protocol/model.toml [model] and the LEG_* params; in the tests the
 frozen one). ``dataclasses.replace(m, com_dx_mm=1.0)`` is the model changed for a study. The laptop computes
 in double with the same source; ``on_the_pi()`` is the struct in the Pi's float, which the engine's calls take
 (kilo.engine).
@@ -11,7 +11,7 @@ Frames and conventions:
 
 - Body frame: origin midway between the four shoulder axles, x forward,
   y LEFT, z UP, millimetres. Legs in the protocol order LF RF RB LB.
-- A foot is given as a POSE key in foot mode gives it (protocol/spec.toml): ``x`` fore-aft
+- A foot is given as a POSE key in foot mode gives it (protocol/wire.toml): ``x`` fore-aft
   from under its shoulder (+ forward) and ``z`` its depth below the
   shoulder (the leg's length, the body height at that leg), to the centre
   of the foot disc; the ground is ``foot_r_mm`` lower.

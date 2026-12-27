@@ -9,10 +9,11 @@ import pytest
 from kilo.logs import battery as B
 from kilo.logs import flight, walkrec
 from kilo.protocol import kilo_protocol as P
+from kilo.protocol import kilo_spec
 from kilo.tricks.skills import ENGINE_MOVE_VARIANTS, ENGINE_MOVES
 
 S = 1_000_000
-SPEC = Path(__file__).resolve().parents[2] / "protocol" / "spec.toml"
+LEARNED = kilo_spec.LEARNED
 
 
 def _stream(boot: int = 5, seq0: bool = False) -> flight.Stream:
@@ -256,19 +257,19 @@ def test_collect_counts_a_play_once_across_copies(tmp_path, monkeypatch):
 
 
 def test_the_spec_table_round_trips():
-    text = SPEC.read_text()
+    text = LEARNED.read_text()
     t = B.read_table(text)
     assert t.unrun_mv == P.BATTERY_EMPTY_MV and t.pack_floor_mv > 0
     assert t.since_boot == P.BATTERY_PACK_SINCE_BOOT
     assert {k: (e.limit_mv, e.plays, e.design) for k, e in t.moves.items()} == P.BATTERY_MOVES
-    assert B.with_table(text, t) == text  # the spec holds the table exactly as the command writes it
+    assert B.with_table(text, t) == text  # learned.toml holds the table exactly as the command writes it
     assert set(t.moves) <= B.GATED
     assert all(1 <= e.design <= P.MOVE_DESIGNS[k] for k, e in t.moves.items())
     t2 = B.Table(t.floor_mv, t.unrun_mv, t.since_boot,
                  {"hi": B.Entry(6700, 2, P.MOVE_DESIGNS["hi"], t.since_boot, t.since_boot + 1, 5)}, t.floor_mv)
     out = B.with_table(text, t2)
     assert B.read_table(out) == t2
-    # a new pack: since_boot set, the table empty, the rest of the spec as it was
+    # a new pack: since_boot set, the table empty, the rest of learned.toml as it was
     t3 = B.Table(t.floor_mv, t.unrun_mv, 40, {}, t.floor_mv)
     out3 = B.with_table(out, t3)
     assert B.read_table(out3) == t3
@@ -354,7 +355,7 @@ def test_a_card_whose_count_started_again():
     assert r.since_boot == 1 and r.moves["hi"] == B.Entry(6500, 2, 1, 1, 1, 0) and B.behind(r, 1) is None
     new, applied, _ = B.apply(r, [_p("hi", 1, 30, 100), _p("hi", 2, 5, 100)], D1)
     assert new.moves["hi"].plays == 4 and all(lim is not None for _, lim, _ in applied)
-    out = B.with_table(SPEC.read_text(), new)
+    out = B.with_table(LEARNED.read_text(), new)
     back = B.read_table(out)
     assert (back.since_boot, back.moves, back.pack_floor_mv) == (new.since_boot, new.moves, new.floor_mv)
 
@@ -362,10 +363,10 @@ def test_a_card_whose_count_started_again():
 def _args(tmp_path, files, **kw):
     import argparse
 
-    spec = tmp_path / "spec.toml"
-    if not spec.exists():
-        spec.write_text(SPEC.read_text())
-    base = dict(spec=str(spec), files=files, new_pack=None, card_reset=None, json=False, write=True)
+    learned = tmp_path / "learned.toml"
+    if not learned.exists():
+        learned.write_text(LEARNED.read_text())
+    base = dict(learned=str(learned), files=files, new_pack=None, card_reset=None, json=False, write=True)
     base.update(kw)
     return argparse.Namespace(**base)
 
@@ -377,18 +378,18 @@ def test_write_is_refused_when_the_recordings_are_behind_the_table(tmp_path, mon
     (tmp_path / "rec-card-b2.krec").write_bytes(b"")
     monkeypatch.setattr(flight, "load", lambda p: _sorted(s))
     args = _args(tmp_path, [str(tmp_path / "rec-card-b2.krec")])
-    text = SPEC.read_text()
+    text = LEARNED.read_text()
     t = B.read_table(text)
     behind = B.Table(t.floor_mv, t.unrun_mv, 30, {})
-    Path(args.spec).write_text(B.with_table(text, behind))
-    before = Path(args.spec).read_text()
+    Path(args.learned).write_text(B.with_table(text, behind))
+    before = Path(args.learned).read_text()
     assert B.main(args) == 1
-    assert Path(args.spec).read_text() == before
+    assert Path(args.learned).read_text() == before
     err = capsys.readouterr().err
     assert "not written" in err and "--card-reset" in err
     # told the count started again: written, the play counted
     assert B.main(_args(tmp_path, args.files, card_reset=1)) == 0
-    after = B.read_table(Path(args.spec).read_text())
+    after = B.read_table(Path(args.learned).read_text())
     assert after.since_boot == 1 and after.moves["hi"].plays == 1 and after.moves["hi"].last_boot == 2
     # both at once: refused
     assert B.main(_args(tmp_path, args.files, card_reset=1, new_pack=1)) == 2

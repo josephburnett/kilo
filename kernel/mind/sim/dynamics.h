@@ -87,7 +87,7 @@ struct Row {
 };
 
 // Kilo on the floor, a millisecond at a time: his joints' commands in, his motion and the floor's push out.
-// play() below runs one through a whole play; the laptop runs one under the board's own code (kilo.vbody.floor).
+// play() below runs one through a whole play; the laptop runs one under the board's own code (kilo.vbody.core).
 class World {
  public:
   static constexpr double kDt = 1e-3;

@@ -2,7 +2,6 @@
 kilo model scale)."""
 
 import math
-import tomllib
 
 import numpy as np
 
@@ -10,6 +9,7 @@ from kilo import cli
 from kilo.measure import calib as CB
 from kilo.measure import scale as SK
 from kilo.planner.model import BodyModel
+from kilo.protocol import kilo_spec
 
 M = BodyModel()
 
@@ -68,8 +68,8 @@ def test_the_legs_shared_give_is_the_sag():
 
 
 def test_proposal_writes_only_what_is_significant():
-    spec = CB.SPEC.read_text()
-    old = tomllib.loads(spec)
+    learned = kilo_spec.LEARNED.read_text()
+    old = kilo_spec.load()
     now = old["model"]["correction"]
     names = {"give_lf": (1.0, 1.6, 0.1), "give_rb": (1.0, 1.05, 0.1), "lag": (50.0, 52.0, 4.0), "tau": (70.0, 61.4, 2.0),
              "com_x": (now["com_dx_mm"], 1.23, 0.3), "com_z": (now["com_dz_mm"], 20.0, 0.1), "track": (70.0, 74.0, 0.5),
@@ -77,17 +77,17 @@ def test_proposal_writes_only_what_is_significant():
     res = CB.Result(list(names), *({k: v[i] for k, v in names.items()} for i in range(3)), 1.0, 0.5, {}, {},
                     signs={"head": {"sign": -1, "diff_deg": -0.1, "pm": 0.01, "verdict": "x"},
                            "tail": {"sign": 0, "diff_deg": 0.0, "pm": 0.01, "verdict": "not called"}})
-    text, notes = CB.proposal(res, spec, "a test")
-    new = tomllib.loads(text)
+    text, notes = CB.proposal(res, learned, "a test")
+    new = kilo_spec.load(text)
     c, about = new["model"]["correction"], new["model"]["about"]
     assert [c["servo_give"][j] for j in (8, 12, 10, 14)] == [1.6, 1.6, 1.0, 1.0]  # LF's two; RB within its error
     assert (new["model"]["servo_tau_ms"], new["model"]["servo_lag_ms"]) == (61, old["model"]["servo_lag_ms"])
     assert c["com_dx_mm"] == 1.2 and about["correction.com_dx_mm"][2] == "a test"
     assert c["com_dz_mm"] == now["com_dz_mm"]  # at the edge of what is plausible
     assert np.allclose(np.subtract(c["leg_dz_mm"], now["leg_dz_mm"]), [0.5, -0.5, 0.5, -0.5])
-    assert {p["name"]: p["default"] for p in new["params"]}["LEG_W_MM"] == 74
+    assert new["params"] == old["params"] and any("LEG_W_MM's default in protocol/model.toml to 74" in n for n in notes)
     assert new["model"]["head"]["pan_sign"] == -1.0 and new["model"]["tail"]["sign"] == old["model"]["tail"]["sign"]
-    assert sum(n.endswith("proposed") for n in notes) == 6
+    assert sum(n.endswith("proposed") for n in notes) == 5
 
 
 def test_scale_gets_a_planted_height_back():

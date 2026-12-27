@@ -1,10 +1,12 @@
 // What the mind judges as it runs, asked again over a recording: the watch on a move (tricks/model.h GuardWatch),
-// the walk's error (planner/errors.h), how he lies (intent/estimate.h).
+// the walk's error (planner/errors.h), how he lies (intent/estimate.h),
+// where the floor comes into the range (guard/guard.h).
 #include <stdio.h>
 #include <memory>
 #include <vector>
 #include "core.h"
 #include "engine/gait.h"
+#include "guard/guard.h"
 #include "intent/estimate.h"
 #include "planner/errors.h"
 #include "tricks/model.h"
@@ -115,4 +117,10 @@ float kc_trot_tip(const kc_body* b, int swing_ticks, float speed_mm_s, float lan
   return engine::pendulum_tip_deg(*b, engine::trot_pendulum(*b, engine::kGaitTable[kc_find_gait("trot")]), swing_ticks,
                                   speed_mm_s, land_mm);
 }
+
+float kc_eased(float u) { return tricks::eased(u); }
+
+int kc_phase_ticks(int n, int speed_q6) { return (int)tricks::phase_ticks((uint32_t)n, (uint8_t)speed_q6); }
+
+float kc_floor_mm(const kc_body* b, float tilt_down_deg) { return (float)guard::floor_from_mm(*b, tilt_down_deg); }
 }  // extern "C"

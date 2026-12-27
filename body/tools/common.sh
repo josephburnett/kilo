@@ -1,4 +1,10 @@
-# Shared by body/tools/host_tests.sh and protocol/test.sh (sourced, not run).
+# Shared by the scripts of body/tools and protocol/test.sh (sourced, not run).
+
+# src/proto is a link to protocol/c, whose generated header is made from the spec: every build of the board's
+# code, for the board or the host, calls this first (protocol/gen.py writes only what changed).
+kilo_generate() {
+  "${PYTHON:-python3}" "$(dirname "${BASH_SOURCE[0]}")/../../protocol/gen.py"
+}
 
 # libasan on 32-bit ARM (Raspberry Pi, armhf) needs libatomic for its 64-bit
 # atomics (__atomic_load_8/__atomic_store_8). Probe whether a plain sanitizer

@@ -1,5 +1,5 @@
 """What a self-measurement (C5 twice, kernel/mind/measure) says about Kilo: the model's numbers fitted
-from the recording with errors, and the change to protocol/spec.toml they propose (written as a diff).
+from the recording with errors, and the change to protocol/learned.toml they propose (written as a diff).
 
     kilo model fit RUN.krec [RUN2.krec ...] [--walks]   the numbers, their +-, the proposed diff
     kilo model fit --simulate [-n N]                   the same chain on made-up runs with known numbers
@@ -57,7 +57,6 @@ SIGN_SIGMAS = 3.0           # a head or tail sign is called at this many +- ...
 SIGN_MIN_DEG = 0.02         # ...and at least this much roll between the two sides
 SWING_SKIP = 8              # a head or tail hold is read from this many ticks in (the turn settled)
 IMU_NOISE_DEG = 0.03        # a reading's noise, standing still
-SPEC = Path(__file__).resolve().parents[3] / "protocol" / "spec.toml"
 
 
 # ---- the head and the tail -------------------------------------------------------------------------------
@@ -182,31 +181,32 @@ def fit(segs: list, model: BodyModel | None = None, names=FIT_NAMES, rounds: int
 
 # ---- what it proposes ------------------------------------------------------------------------------------
 LEG_JOINTS = {"lf": (8, 12), "rf": (9, 13), "rb": (10, 14), "lb": (11, 15)}  # shoulder, knee (legacy ids)
-# a number of the fit -> its place in the spec: ([table], key, digits); "" the params' defaults
+# a number of the fit -> its place in the spec: ([table], key, digits)
 PLACES = {"com_x": ("model.correction", "com_dx_mm", 1), "com_y": ("model.correction", "com_dy_mm", 1),
           "com_z": ("model.correction", "com_dz_mm", 1), "sag": ("model.correction", "sag_deg_per_kg_cm", 1),
           "imu_pitch": ("model.correction", "imu_pitch_deg", 1), "imu_roll": ("model.correction", "imu_roll_deg", 1),
-          "lag": ("model", "servo_lag_ms", 0), "tau": ("model", "servo_tau_ms", 0),
-          "length": ("", "LEG_LB_MM", 0), "track": ("", "LEG_W_MM", 0)}
+          "lag": ("model", "servo_lag_ms", 0), "tau": ("model", "servo_tau_ms", 0)}
+# ...and those of protocol/model.toml, kept by hand: the board's own parameters too
+BY_HAND = {"length": "LEG_LB_MM", "track": "LEG_W_MM"}
 
 
 def _fmt_list(v) -> str:
     return "[" + ", ".join(f"{x:.1f}" if abs(x - round(x, 1)) < 1e-9 else f"{x:.2f}" for x in v) + "]"
 
 
-def proposal(res: Result, spec_text: str, source: str = "a self-measurement (kilo model fit)") -> tuple[str, list[str]]:
-    """protocol/spec.toml with the significant numbers in place (and the head's and tail's signs, if
+def proposal(res: Result, learned: str, source: str = "a self-measurement (kilo model fit)") -> tuple[str, list[str]]:
+    """protocol/learned.toml with the significant numbers in place (and the head's and tail's signs, if
     called), each said to come from ``source``, and one line per number saying what it does with it."""
-    from kilo.cli_model import about_set, param_set, toml_get, toml_set
+    from kilo.cli_model import about_set, toml_get, toml_set
 
     def put(text: str, table: str, key: str, value: str) -> str:
         about = ".".join(filter(None, (table.removeprefix("model").lstrip("."), key)))
         return about_set(toml_set(text, table, key, value), about, source)
 
     def floats(key: str) -> list[float]:
-        return [float(x) for x in toml_get(spec_text, "model.correction", key).strip("[]").split(",")]
+        return [float(x) for x in toml_get(learned, "model.correction", key).strip("[]").split(",")]
 
-    text = spec_text
+    text = learned
     notes = []
     give, legs = floats("servo_give"), floats("leg_dz_mm")
     for k in res.names:
@@ -220,8 +220,10 @@ def proposal(res: Result, spec_text: str, source: str = "a self-measurement (kil
             continue
         if k in PLACES:
             table, key, digits = PLACES[k]
-            value = f"{v:.{digits}f}"
-            text = put(text, table, key, value) if table else param_set(text, key, value)
+            text = put(text, table, key, f"{v:.{digits}f}")
+        elif k in BY_HAND:
+            notes.append(f"{what}: set {BY_HAND[k]}'s default in protocol/model.toml to {v:.0f} by hand, and flash the board")
+            continue
         elif k == "twist":
             legs = [round(dz + s * (v - old) / 2, 2) + 0.0 for dz, s in zip(legs, (1, -1, 1, -1))]
             text = put(text, "model.correction", "leg_dz_mm", _fmt_list(legs))
@@ -233,8 +235,6 @@ def proposal(res: Result, spec_text: str, source: str = "a self-measurement (kil
             notes.append(f"{what}: no place in the model")
             continue
         notes.append(f"{what}: proposed")
-        if k in ("length", "track"):
-            notes.append("  (a parameter of the board's too: flash it, and a board that saved its own keeps that)")
     for which, key, table in (("head", "pan_sign", "model.head"), ("tail", "sign", "model.tail")):
         sg = res.signs.get(which)
         if sg is None:
@@ -247,9 +247,9 @@ def proposal(res: Result, spec_text: str, source: str = "a self-measurement (kil
     return text, notes
 
 
-def spec_diff(old: str, new: str) -> str:
-    return "".join(difflib.unified_diff(old.splitlines(True), new.splitlines(True), "a/protocol/spec.toml",
-                                        "b/protocol/spec.toml"))
+def learned_diff(old: str, new: str) -> str:
+    return "".join(difflib.unified_diff(old.splitlines(True), new.splitlines(True), "a/protocol/learned.toml",
+                                        "b/protocol/learned.toml"))
 
 
 def format_result(res: Result, notes: list[str]) -> str:
@@ -384,9 +384,9 @@ def format_check(rows: list[dict]) -> str:
     return "\n".join(L)
 
 
-def write(res: Result, notes: list[str], new_spec: str, old_spec: str, out: Path) -> tuple[Path, Path]:
+def write(res: Result, notes: list[str], new: str, old: str, out: Path) -> tuple[Path, Path]:
     j = out.with_suffix(".model-fit.json")
     j.write_text(json.dumps(to_json(res, notes), indent=1))
     d = out.with_suffix(".model.diff")
-    d.write_text(spec_diff(old_spec, new_spec))
+    d.write_text(learned_diff(old, new))
     return j, d

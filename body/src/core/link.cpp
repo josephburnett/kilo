@@ -13,7 +13,7 @@
 // Enum values of the body and of the spec are different C++ enum types.
 #define SAME(a, b) ((int16_t)(a) == (int16_t)(b))
 
-// The body's own lists must match the spec (protocol/spec.toml), not a copy.
+// The body's own lists must match the spec (protocol/wire.toml), not a copy.
 static_assert(SAME(EV_BOOT, KILO_EVENT_BOOT) && SAME(EV_FELL, KILO_EVENT_FELL) && SAME(EV_LYING, KILO_EVENT_LYING) &&
                   SAME(EV_LOW_BATTERY, KILO_EVENT_LOW_BATTERY) && SAME(EV_BATTERY_OK, KILO_EVENT_BATTERY_OK) &&
                   SAME(EV_WATCHDOG, KILO_EVENT_WATCHDOG) && SAME(EV_LINK_RESTORED, KILO_EVENT_LINK_RESTORED) &&

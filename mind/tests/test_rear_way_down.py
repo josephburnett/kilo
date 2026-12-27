@@ -149,7 +149,7 @@ def test_the_play_as_recorded(fx, rec):
     for i in range(i0 + 1, int(np.argmin(abs(t - STOP))) + 1):
         w = np.radians(0.5 * (rec[i, [4, 3, 5]] + rec[i - 1, [4, 3, 5]]) * np.array([-1, 1, 1]))
         R = R @ _turned(w, t[i] - t[i - 1])
-        pitch, roll = D.attitude(R)
+        pitch, roll = math.degrees(math.asin(R[2, 0])), math.degrees(math.atan2(-R[2, 1], R[2, 2]))
         assert abs(pitch - rec[i, 1]) < 2.0 and abs(roll - rec[i, 2]) < 2.0, (t[i], pitch, roll, rec[i, 1:3])
 
 

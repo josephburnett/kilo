@@ -5,7 +5,7 @@
 #                 libc or libstdc++ beyond memcpy/memset/memcmp, libm's float functions), whatever changed since
 #                 the last run;
 #   test_*        the C++ unit tests (sanitizers); test_record's recordings are then read by the laptop's reader;
-#   generated     the vendored protocol, the generated tables and the golden vectors are current;
+#   generated     the generated tables and the golden vectors are current;
 #   the rest      kilo-mind-host, the mind as a program, against the virtual body (the real body core), a silent
 #                 body, a protocol-1 body, a fake optiboot, and the laptop's `kilo` commands against it;
 #   bench         last and alone: the engine's cost per tick on this machine.
@@ -41,6 +41,7 @@ HOST="$HERE/build/kilo-mind-host"
 OUT="$HERE/build/integration"
 JOBS="${JOBS:-$(bash "$REPO/tools/jobs.sh" 1200)}"
 export KILO_TEST_JOBS="${KILO_TEST_JOBS:-$JOBS}"
+"$PYTHON" "$REPO/protocol/gen.py" || exit 1
 PROTO="$(sed -n 's/^#define KILO_PROTO_MAJOR \([0-9]*\)u$/\1/p' "$REPO/kernel/mind/proto/kilo_protocol.h")"
 [ -n "$PROTO" ] || { echo "FAILED: no KILO_PROTO_MAJOR in kernel/mind/proto/kilo_protocol.h"; exit 1; }
 VBODY_BUILD=45524f43  # the virtual body's HELLO.fw_build (kilo.vbody.core CORE_BUILD, "CORE")
@@ -228,12 +229,11 @@ section_generated() {
     # objects compiled against old class layouts, which is the kernel that stood unasked on Kilo.
     grep -Eq '^\s*@\$\(CPP\) \$\(CPPFLAGS\) -MMD -MP -c -o \$@ \$<' "$REPO/kernel/Makefile" ||
         fail "kernel/Makefile's %.cpp rule has no -MMD -MP: incremental Pi builds would go stale"
-    "$PYTHON" "$REPO/protocol/vendor.py" --check
     "$PYTHON" "$REPO/kernel/mind/behaviour/gen_personality.py" --check  # (each generator imports this checkout's mind/)
     "$PYTHON" "$REPO/kernel/mind/intent/gen_intent.py" --check
     local v
     for v in noise perception behaviour intent; do vectors_current "$v"; done
-    echo "   vendored protocol, personality, intents and the golden vectors: current"
+    echo "   personality, intents and the golden vectors: current"
 }
 
 # ---- the program and a body: start, no body, another protocol --------------------------------------------------
@@ -645,7 +645,7 @@ section_flash() {  # through the mind to a fake optiboot; then a CRC that does n
     optiboot_body --new-build "$FLASH_BUILD" --image-out programmed.bin
     serve_mind --reset-fifo reset.fifo
     kilo --host "$H" status > "status_before.txt"
-    expect "status_before.txt" "firmware +proto $PROTO\.[0-9]+ +build 56424f44" "the virtual body's build before"
+    expect "status_before.txt" "firmware +proto $PROTO\.[0-9]+ +build $VBODY_BUILD" "the virtual body's build before"
     set +e
     kilo flash --host "$H" --image "$IMAGE/body.bin" > "flash_ok.txt" 2>&1
     status=$?
@@ -713,7 +713,7 @@ section_flash_no_bootloader() {  # SYNC_TIMEOUT, and the link works again
     play "wait 1"
     kilo --host "$H" status > "status_nosync.txt"
     cat "status_nosync.txt"
-    expect "status_nosync.txt" "build 56424f44 +reset WARM_UNEXPECTED" "the old firmware after the resets"
+    expect "status_nosync.txt" "build $VBODY_BUILD +reset WARM_UNEXPECTED" "the old firmware after the resets"
     expect "status_nosync.txt" "link +connected=True alive=True" "the link works again"
     kilo --host "$H" posture stand --for 0.5 > "posture_nosync.txt"
     expect "posture_nosync.txt" "holding stand" "the body can be driven again"
@@ -764,7 +764,7 @@ section_card_route() {
     expect "notmounted.txt" "is not a mount point" "kilo card: not a mounted card"
     expect "notcard.txt" "has no kernel7.img" "kilo card: not Kilo's card"
     card_boot boot1 card 10 --new-build "$FLASH_BUILD"
-    expect boot1/mind.log "boot flash check: the body runs build 56424f44, the card has build $FLASH_BUILD .*: flashing" \
+    expect boot1/mind.log "boot flash check: the body runs build $VBODY_BUILD, the card has build $FLASH_BUILD .*: flashing" \
         "boot 1: the check flashes"
     expect boot1/mind.log "flash: done in [0-9]+ ms: HELLO build $FLASH_BUILD reset FLASHED" "boot 1: flashed"
     expect boot1/mind.log "boot flash check: wrote body-result.txt \(outcome flashed" "boot 1: the result written"

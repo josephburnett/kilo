@@ -103,14 +103,14 @@ def build_parser() -> argparse.ArgumentParser:
     ba = sub.add_parser("battery", help="each play's dip in the pack (.krec files or folders): the battery each "
                                         "move needs to start, the spec's [battery.pack] table (kilo.logs.battery)")
     ba.add_argument("files", nargs="*", metavar="FILE|DIR", help=".krec recordings, or folders searched for them")
-    ba.add_argument("--write", action="store_true", help="write the table into protocol/spec.toml")
+    ba.add_argument("--write", action="store_true", help="write the table into protocol/learned.toml")
     ba.add_argument("--new-pack", type=int, default=None, metavar="BOOT",
                     help="a new pack, in Kilo since boot BOOT: the table starts empty")
     ba.add_argument("--card-reset", type=int, default=None, metavar="BOOT",
                     help="the card's boot count started again (a new or emptied card) and the pack is the same: the "
                          "table is kept and counts the plays from boot BOOT of the new count on (pass only the new "
                          "card's recordings)")
-    ba.add_argument("--spec", default=None, metavar="PATH", help="this spec.toml (default the repo's)")
+    ba.add_argument("--learned", default=None, metavar="PATH", help="this learned.toml (default the repo's)")
     ba.add_argument("--json", action="store_true")
     le = sub.add_parser("learn", help="what the recordings (.krec files or folders) still teach the model: servo "
                                       "strength against voltage, the tipping margin, the pack's charge, the board's "
@@ -120,7 +120,6 @@ def build_parser() -> argparse.ArgumentParser:
                     help="these tables: strength,margin,charge,corrections,poses,rock,walks")
     le.add_argument("--no-fixtures", action="store_true",
                     help="leave out the plays the test fixtures hold (boots whose recordings are elsewhere)")
-    le.add_argument("--spec", default=None, metavar="PATH", help="this spec.toml (default the repo's)")
     le.add_argument("--json", action="store_true")
     wk = sub.add_parser("walks", help="every walk against the model's travel: turning, the own turn, ground travel "
                                       "against a wall, the swing per step, and the fits (kilo.logs.walks)")

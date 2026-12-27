@@ -1,4 +1,4 @@
-# The frozen model: a copy of protocol/spec.toml's [model] numbers (not [model.about]), the body the tests of
+# The frozen model: a copy of the spec's [model] numbers (not [model.about]), the body the tests of
 # the code's properties run on. The live [model] changes as Kilo learns his body; this one does not, so a true
 # change to the live model breaks no test of a property. protocol/gen.py --frozen generates the protocol with
 # this [model] in place of the live one; the kernel's unit tests are built on it and the Python tests load it

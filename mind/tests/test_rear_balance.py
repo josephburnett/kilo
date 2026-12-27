@@ -1,5 +1,5 @@
 """The board's balance on the hind feet and the tail's tip, played on the trick dynamics with the board's own
-code in the loop (kilo.tricks.board: body/test/core_harness.cpp; kilo.tricks.dynamics simulate(board=...)).
+code in the loop (kilo.tricks.board; kilo.tricks.dynamics simulate(board=...)).
 
 The rear-up's stand rests on the two hind feet and the tail's tip. The board corrects the roll there by
 drawing the raised side's hind foot up (body/src/core/stream.cpp tripod_leg), at half the mind's Kp

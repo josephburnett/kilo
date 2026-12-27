@@ -1,4 +1,4 @@
-"""What the pack fell to in a boot, and every sign that something failed on it (protocol/spec.toml
+"""What the pack fell to in a boot, and every sign that something failed on it (protocol/model.toml
 [battery.bounds]).
 
 The board's battery reading (TELEMETRY ``batt_mv``) is filtered with a time constant of 1.55 s, so it lags

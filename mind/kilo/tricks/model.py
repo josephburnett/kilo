@@ -29,6 +29,7 @@ import struct
 from dataclasses import dataclass, field, replace
 from typing import ClassVar, Iterable, Sequence
 
+from kilo import core
 from kilo.protocol import kilo_link_codec as C
 from kilo.protocol import kilo_protocol as P
 
@@ -453,8 +454,8 @@ def trick_id_for(trick: Trick) -> int:
 
 
 def phase_ticks(n: int, speed_q6: int = SPEED_UNITY_Q6) -> int:
-    """Ticks a phase (a move or a hold) of ``n`` ticks takes at ``speed_q6``: ceil(n * 64 / speed)."""
-    return (n * 64 + speed_q6 - 1) // speed_q6
+    """Ticks a phase (a move or a hold) of ``n`` ticks takes at ``speed_q6`` (kernel/mind/tricks/model.h)."""
+    return core.lib().kc_phase_ticks(n, speed_q6)
 
 
 def play_order(n: int, loop_start: int, loop_end: int, repeats: int, max_plays: int | None = None) -> list[int]:

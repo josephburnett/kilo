@@ -8,10 +8,11 @@ from pathlib import Path
 from kilo.logs import battery as B
 from kilo.logs import flight, lowpack, walkrec
 from kilo.protocol import kilo_protocol as P
+from kilo.protocol import kilo_spec
 from kilo.vbody.core import CoreBody
 from test_flight import T0, blocks, event, frame, log, tel
 
-SPEC = Path(__file__).resolve().parents[2] / "protocol" / "spec.toml"
+LEARNED = kilo_spec.LEARNED
 TEL_US = 40000  # TELEMETRY 25 times a second
 
 
@@ -148,14 +149,12 @@ def test_a_pi_restart_belongs_to_the_boot_before():
 
 
 def test_kilo_log_battery_writes_the_bounds_and_moves_the_floor(tmp_path):
-    text = SPEC.read_text()
+    text = LEARNED.read_text()
     t = B.read_table(text)
     cell, floor_from, had = B.read_bounds(text)
-    import tomllib
-
-    crit = next(p["default"] for p in tomllib.loads(text)["params"] if p["name"] == "BATT_CRIT_MV")
+    crit = next(p["default"] for p in kilo_spec.load(text)["params"] if p["name"] == "BATT_CRIT_MV")
     assert set(had) == set(lowpack.KINDS) and cell == crit  # the board's limp trip is the cells' bottom
-    assert B.with_bounds(text, had, t.floor_mv) == text  # the spec holds them exactly as the command writes them
+    assert B.with_bounds(text, had, t.floor_mv) == text  # learned.toml holds them exactly as the command writes them
     # a failure that raises the floor: every limit moves with it
     bnd = {k: lowpack.Bound(**vars(v)) for k, v in had.items()}
     bnd["board_restart"] = lowpack.Bound(0, 0, 5600, 40, 1234, "rear_up frame 4 (rise)")

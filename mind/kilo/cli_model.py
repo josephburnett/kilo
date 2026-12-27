@@ -10,17 +10,16 @@
     kilo model fit RUN.krec [...] [--walks] [--apply] [--simulate]
                                             what a self-measurement (C5 twice) says of the model's
                                             numbers (kilo.measure.calib) with their +-, and the change to
-                                            protocol/spec.toml it proposes, written as a diff
-                                            (--apply: written into the spec and regenerated, and
+                                            protocol/learned.toml it proposes, written as a diff
+                                            (--apply: written into it, and
                                             what that changes for Kilo)
     kilo model scale --weight G --reading SIDE,GRAMS,ROLL ...
                                             the kitchen-scale run's centre of mass height (and how far
                                             to the side) from the scale's readings (kilo.measure.scale)
 
-Everything about Kilo's body is in protocol/spec.toml ([model] and the LEG_*
-params); the code reads it through the generated bindings and
-kilo.planner.model.BodyModel. ``fit --apply`` edits that one file and regenerates the bindings, the vendored
-copies, the golden vectors made from the live model, and the intent layer's state estimate's table and
+Everything about Kilo's body is in the spec: protocol/model.toml, kept by hand, and
+protocol/learned.toml, what his recordings teach. The code reads it through the generated bindings and
+kilo.planner.model.BodyModel. ``fit --apply`` edits learned.toml and remakes the golden vectors made from the live model, and the intent layer's state estimate's table and
 steps (the moves themselves the engine makes in the mind from the model). It never commits and never touches Kilo or
 his card: the owner looks at ``git diff``, runs the test suites and decides.
 """
@@ -37,9 +36,11 @@ from pathlib import Path
 from typing import Any
 
 from kilo import EXIT_ERR, EXIT_OK
+from kilo.protocol import kilo_protocol as P
+from kilo.protocol import kilo_spec
 
 REPO = Path(__file__).resolve().parents[2]
-SPEC = Path("protocol") / "spec.toml"
+LEARNED = Path("protocol") / kilo_spec.LEARNED.name  # in a checkout
 
 
 def add_parser(sub: Any) -> None:
@@ -67,7 +68,7 @@ def add_parser(sub: Any) -> None:
     fp.add_argument("--names", default=None, help="the numbers to fit (default: kilo.measure.calib FIT_NAMES)")
     fp.add_argument("--out", type=Path, default=None, help="where to write FILE.model-fit.json and FILE.model.diff "
                                                            "(default: next to the first recording)")
-    fp.add_argument("--apply", action="store_true", help="also write the proposed change into protocol/spec.toml "
+    fp.add_argument("--apply", action="store_true", help="also write the proposed change into protocol/learned.toml "
                                                          "and regenerate what is made from it, and say what changes for Kilo (never commits)")
     fp.add_argument("--simulate", action="store_true", help="instead: made-up runs with known numbers, fitted")
     fp.add_argument("-n", type=int, default=2, help="--simulate: how many runs")
@@ -82,8 +83,6 @@ def add_parser(sub: Any) -> None:
 
 # ---- the model, in words -------------------------------------------------------------------------
 def _value(key: str) -> Any:
-    from kilo.protocol import kilo_protocol as P
-
     return getattr(P, "MODEL_" + key.replace(".", "_").upper())
 
 
@@ -109,10 +108,10 @@ LEG_PARAMS = (("LEG_L1_MM", "upper leg, shoulder to knee"), ("LEG_L2_MM", "lower
 
 def show() -> str:
     from kilo.planner.model import BodyModel
-    from kilo.protocol import kilo_protocol as P
 
     m = BodyModel()
-    L = ["Kilo's body model (protocol/spec.toml; the code reads it from there and nowhere else)", ""]
+    L = ["Kilo's body model (protocol/model.toml, protocol/learned.toml; the code reads it from there and nowhere else)",
+         ""]
 
     def row(name: str, val: str, unit: str, what: str, src: str) -> None:
         L.append(f"  {name:<28} {val + (' ' + unit if unit else ''):<26} {what}  [{src}]")
@@ -141,7 +140,7 @@ def show() -> str:
 def _section(text: str, table: str) -> tuple[int, int]:
     m = re.search(rf"^\[{re.escape(table)}\]\s*$", text, re.M)
     if not m:
-        raise ValueError(f"protocol/spec.toml: no [{table}]")
+        raise ValueError(f"no [{table}] in the text")
     nxt = re.compile(r"^\[", re.M).search(text, m.end())
     return m.end(), nxt.start() if nxt else len(text)
 
@@ -150,7 +149,7 @@ def toml_get(text: str, table: str, key: str) -> str:
     a, b = _section(text, table)
     m = re.search(rf"^{re.escape(key)} = (.*)$", text[a:b], re.M)
     if not m:
-        raise ValueError(f"protocol/spec.toml: no {key} in [{table}]")
+        raise ValueError(f"no {key} in [{table}]")
     return m.group(1).strip()
 
 
@@ -158,29 +157,8 @@ def toml_set(text: str, table: str, key: str, value: str) -> str:
     a, b = _section(text, table)
     body, n = re.subn(rf"^{re.escape(key)} = .*$", f"{key} = {value}", text[a:b], count=1, flags=re.M)
     if n != 1:
-        raise ValueError(f"protocol/spec.toml: no {key} in [{table}]")
+        raise ValueError(f"no {key} in [{table}]")
     return text[:a] + body + text[b:]
-
-
-def _param_span(text: str, name: str) -> tuple[int, int]:
-    m = re.search(rf'^name = "{re.escape(name)}"\s*$', text, re.M)
-    if not m:
-        raise ValueError(f"protocol/spec.toml: no param {name}")
-    d = re.compile(r"^default = (.*)$", re.M).search(text, m.end())
-    nxt = re.compile(r"^\[\[", re.M).search(text, m.end())
-    if not d or (nxt and d.start() > nxt.start()):
-        raise ValueError(f"protocol/spec.toml: param {name} has no default")
-    return d.start(1), d.end(1)
-
-
-def param_get(text: str, name: str) -> str:
-    a, b = _param_span(text, name)
-    return text[a:b].strip()
-
-
-def param_set(text: str, name: str, value: str) -> str:
-    a, b = _param_span(text, name)
-    return text[:a] + value + text[b:]
 
 
 def about_set(text: str, key: str, source: str) -> str:
@@ -190,7 +168,7 @@ def about_set(text: str, key: str, source: str) -> str:
     body, n = re.subn(rf'^({re.escape(k)} = \[".*", ".*", )".*"\]$', lambda m: f'{m.group(1)}"{source}"]',
                       text[a:b], count=1, flags=re.M)
     if n != 1:
-        raise ValueError(f"protocol/spec.toml: no {key} in [model.about]")
+        raise ValueError(f"no {key} in [model.about]")
     return text[:a] + body + text[b:]
 
 
@@ -247,7 +225,7 @@ VECTORS = ("behaviour", "perception", "intent")
 
 
 def regenerate(tree: Path, say=print) -> list[str]:
-    """Everything made from the spec, rebuilt in ``tree``. Returns what failed. (The rear-up is made from
+    """Everything made from the spec and committed, remade in ``tree``. Returns what failed. (The rear-up is made from
     the model on the robot each time, kernel/mind/engine/rear.h: nothing to regenerate.)"""
     failed: list[str] = []
 
@@ -256,10 +234,8 @@ def regenerate(tree: Path, say=print) -> list[str]:
             failed.append(f"{what}: " + (r.stderr or r.stdout).strip().splitlines()[-1][:300])
         return r.returncode == 0
 
-    say("  the bindings (protocol/gen.py) and their copies (protocol/vendor.py)")
     if not step("protocol/gen.py", _run(tree, ["protocol/gen.py"])):
         return failed
-    step("protocol/vendor.py", _run(tree, ["protocol/vendor.py"]))
     say("  the state estimate's table and the intents (kernel/mind/intent/gen_intent.py)")
     step("gen_intent.py", _run(tree, ["kernel/mind/intent/gen_intent.py"]))
     for name in VECTORS:
@@ -349,7 +325,7 @@ def fit_cmd(args: argparse.Namespace) -> int:
 def fit_files(files: list, names: tuple = (), walks: bool = False, out: Path | None = None, apply: bool = False,
               procs: int = 0) -> int:
     """kilo.measure.calib on recorded self-measurements: the numbers, how the walks it did not see score with
-    them, and the change to the spec (written into it with ``apply``)."""
+    them, and the change to protocol/learned.toml (written into it with ``apply``)."""
     from kilo.measure import calib as CB
     from kilo.measure import score as SC
     from kilo.planner.model import BodyModel
@@ -359,8 +335,8 @@ def fit_files(files: list, names: tuple = (), walks: bool = False, out: Path | N
         raise ValueError("kilo model fit: no self-measurement (C5 twice) in " + ", ".join(map(str, files)))
     res = CB.fit(segs, names=names or CB.FIT_NAMES, procs=procs, say=print)
     res.signs = signs
-    spec = (REPO / SPEC).read_text()
-    new, notes = CB.proposal(res, spec)
+    old = (REPO / LEARNED).read_text()
+    new, notes = CB.proposal(res, old)
     print(CB.format_result(res, notes))
     seen = {s.name for s in segs}
     others = [s for s in SC.load_segments(None) if s.what != "measure" and s.name not in seen]
@@ -371,16 +347,16 @@ def fit_files(files: list, names: tuple = (), walks: bool = False, out: Path | N
         print(f"the walks it did not see (data/), pitch / roll rms over {a['n']} ticks: model {a['rms_pitch']:.2f} / "
               f"{a['rms_roll']:.2f}, fitted {b['rms_pitch']:.2f} / {b['rms_roll']:.2f} deg"
               + ("" if b["rms"] < a["rms"] else ": WORSE, so the fit is not Kilo's body: do not apply it"))
-    j, d = CB.write(res, notes, new, spec, out or Path(files[0]))
+    j, d = CB.write(res, notes, new, old, out or Path(files[0]))
     print(f"wrote {j} and {d} (the proposed change)")
     if not apply:
-        print("nothing changed here; `kilo model fit ... --apply` writes it into protocol/spec.toml")
+        print("nothing changed here; `kilo model fit ... --apply` writes it into protocol/learned.toml")
         return EXIT_OK
-    if new == spec:
+    if new == old:
         return EXIT_OK
     before = _metrics_of(REPO)
-    (REPO / SPEC).write_text(new)
-    print("protocol/spec.toml changed; regenerating what is made from it:")
+    (REPO / LEARNED).write_text(new)
+    print("protocol/learned.toml changed; remaking what is made from it:")
     failed = regenerate(REPO)
     for f in failed:
         print(f"  FAILED: {f}")

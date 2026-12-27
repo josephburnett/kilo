@@ -5,7 +5,7 @@ did against what its design predicted, and the metrics of the run.
 analysis for a trick; ``kilo log trick FILE [--csv OUT] [--json] [--plot
 OUT.png]`` prints it again (``kilo log run FILE`` picks walk or trick).
 
-What the mind records for a trick (protocol/spec.toml [host] "The flight
+What the mind records for a trick (protocol/wire.toml [host] "The flight
 recorder"): RUN begin/end around it, the MARK lines ``trick`` (which trick,
 its id and CRC, the battery and the body's mode at the start, who started
 it; recordings before 2026-12-01: the staged rear-up's stage), ``stage``
@@ -56,6 +56,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
+from kilo import core
 from kilo.logs import events, flight, proto2
 from kilo.protocol import kilo_protocol as P
 from kilo.tricks.model import REPEAT_FOREVER as FOREVER, phase_ticks, play_order
@@ -247,7 +248,7 @@ def predicted_at(kfs: list[Keyframe], since_play_s: float, start: float = 0.0,
                 return None, i
             if since_play_s < k.move_end_s and k.move_end_s > k.start_s:
                 s = (since_play_s - k.start_s) / (k.move_end_s - k.start_s)
-                return prev + (end - prev) * (1 - math.cos(math.pi * s)) / 2, i
+                return prev + (end - prev) * core.lib().kc_eased(s), i
             return end, i
         prev = end if end is not None else prev
     return getattr(kfs[-1], attr), len(kfs) - 1

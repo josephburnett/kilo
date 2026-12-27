@@ -8,7 +8,7 @@ getting him up.
     python -m kilo.tricks.righting --falls      every recorded fall and each try of rc after it
     python -m kilo.tricks.righting --pops F.krec   the get-up's tries in a recording, as POPS's entries
 
-WHAT THIS IS. The movement engine makes the get-up (the pop) from the one body model (protocol/spec.toml
+WHAT THIS IS. The movement engine makes the get-up (the pop) from the one body model (protocol/model.toml
 [model]) and checks it there quasi-statically: the lying rest he starts from and winds up in, the standing
 pose he lands in, the servo load, each pose's predicted attitude (engine/pop.h). The throw itself is a
 throw: he rolls over on his momentum, which no rest finder follows. This module follows it: the rigid-body

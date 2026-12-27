@@ -13,7 +13,7 @@
 // - With every support foot on flat ground,
 //     z_i + r = H - a X_i - b Y_i,  a = tan(pitch) / cos(roll),  b = tan(roll).
 //
-// The numbers are protocol/spec.toml's ([model] and the LEG_* params), from
+// The numbers are the spec's (protocol/model.toml, learned.toml: [model] and the LEG_* params), from
 // the generated header: change them there and regenerate.
 #ifndef KILO_MIND_PLANNER_MODEL_H
 #define KILO_MIND_PLANNER_MODEL_H
@@ -45,7 +45,7 @@ struct Attitude {
 };
 
 struct BodyModel {
-  // The defaults are protocol/spec.toml's (the LEG_* and SLEW_MAX_A16 params,
+  // The defaults are the spec's (the LEG_* and SLEW_MAX_A16 params,
   // [model]): geometry, measured
   real l1_mm = KILO_PARAM_LEG_L1_MM_DEFAULT;
   real l2_mm = KILO_PARAM_LEG_L2_MM_DEFAULT;
@@ -69,7 +69,7 @@ struct BodyModel {
   real reach_frac = (real)KILO_MODEL_REACH_FRAC;
   real knee_max_deg = KILO_MODEL_KNEE_MAX_DEG;
   // corrections for this robot (spec [model.correction]): what a self-measurement finds, all
-  // zero until one is applied (kilo model apply); com() adds them.
+  // zero until one is applied (kilo model fit --apply); com() adds them.
   real com_dx_mm = (real)KILO_MODEL_CORRECTION_COM_DX_MM;  // the whole robot's centre of mass, forward
   real com_dy_mm = (real)KILO_MODEL_CORRECTION_COM_DY_MM;  // ...to the left
   real com_dz_mm = (real)KILO_MODEL_CORRECTION_COM_DZ_MM;  // ...up

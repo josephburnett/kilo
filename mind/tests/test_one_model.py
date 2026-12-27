@@ -1,5 +1,5 @@
 """One model: every number that describes
-Kilo's body is in protocol/spec.toml and reaches code through the generated
+Kilo's body is in protocol/model.toml and learned.toml and reaches code through the generated
 bindings and kilo.planner.model.BodyModel.
 
 - no body number is typed again in code;
@@ -16,7 +16,6 @@ import functools
 import itertools
 import math
 import re
-import tomllib
 from dataclasses import replace
 from pathlib import Path
 
@@ -26,6 +25,7 @@ from kilo import core, engine
 from kilo.planner import model as PM
 from kilo.planner.model import BodyModel
 from kilo.protocol import kilo_protocol as P
+from kilo.protocol import kilo_spec
 from kilo.tricks import dynamics as D
 
 REPO = Path(__file__).resolve().parents[2]
@@ -53,7 +53,7 @@ def test_no_body_number_is_typed_again(path):
     text = code(path)
     for pat in TYPED_AGAIN[path]:
         m = re.search(pat, text, re.M)
-        assert m is None, f"{path}: {m.group(0)!r}: a body number belongs in protocol/spec.toml [model]"
+        assert m is None, f"{path}: {m.group(0)!r}: a body number belongs in protocol/model.toml [model]"
 
 
 # The kernel's and the laptop's own sources (not the generated bindings, not third-party code).
@@ -108,7 +108,7 @@ def _words(name: str) -> set[str]:
 @functools.cache
 def _by_value() -> dict[float, list[tuple[str, str]]]:
     """The [model] numbers: value -> (table, key) of each that has it."""
-    spec = tomllib.loads(code("protocol/spec.toml"))["model"]
+    spec = kilo_spec.load()["model"]
     by_value: dict[float, list[tuple[str, str]]] = {}
     for k, v in spec.items():
         for table, key, x in ([(k, kk, vv) for kk, vv in v.items()] if isinstance(v, dict) else [("", k, v)]):
@@ -151,9 +151,9 @@ def test_no_model_number_is_typed_again():
 def test_every_loop_number_has_one_reader_and_says_what_it_is():
     """[loops.*]: each number's line in the spec says what it is, and the kernel reads each in one place (its
     loop's own named constant; everything else reads that)."""
-    spec = code("protocol/spec.toml")
+    spec = code("protocol/model.toml")
     text = "\n".join(p.read_text() for p in sources() if p.suffix in (".cpp", ".h"))
-    for loop, numbers in tomllib.loads(spec)["loops"].items():
+    for loop, numbers in kilo_spec.load()["loops"].items():
         table = spec.split(f"[loops.{loop}]\n", 1)[1].split("\n\n", 1)[0]
         for name, value in numbers.items():
             assert re.search(rf"^{name} = [^#]+# \S", table, re.M), f"loops.{loop}.{name}: no comment saying what it is"
@@ -212,7 +212,7 @@ def test_the_consumers_read_the_model():
     assert "KILO_MODEL_TRAVEL_TROT_ROCK_EXTRA_MS" in code("kernel/mind/planner/model.h")
     assert M.trot_rock_extra_ms == P.MODEL_TRAVEL_TROT_ROCK_EXTRA_MS
     # no part of the mind keeps numbers of its own beside the model
-    assert "views" not in tomllib.loads(code("protocol/spec.toml"))["model"]
+    assert "views" not in kilo_spec.load()["model"]
     assert not any(k.startswith("MODEL_VIEW") for k in dir(P))
 
 

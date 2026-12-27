@@ -2,8 +2,7 @@
 
 This is the seam between the link and the framing implementation. The real
 framing (COBS + CRC-16/CCITT-FALSE) is protocol/'s
-``kilo_link_codec.py``, vendored byte for byte into ``kilo.protocol`` by
-``protocol/vendor.py``; ``KiloCodec`` adapts it to this interface. Tests may
+``kilo_link_codec.py`` (``kilo.protocol`` has it); ``KiloCodec`` adapts it to this interface. Tests may
 plug in other codecs (e.g. a trivial length-prefixed one) to exercise the
 link's plumbing independently of the framing.
 

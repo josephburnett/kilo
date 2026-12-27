@@ -1,27 +1,43 @@
 # Kilo protocol
 
-`spec.toml` is the single definition of three things:
+The spec is the single definition of the messages, the records, the model of
+Kilo and the streams. It is one spec in four files, split by what a change
+means and who makes it:
 
-- the messages between the board (the body) and the Pi (the mind);
-- the messages between the mind and the laptop (the host channel);
-- the model of Kilo's body and the defaults and limits both sides share.
+| File | What it holds | Who changes it |
+|---|---|---|
+| `wire.toml` | what goes over a wire or onto the card: the body link, the laptop channel, the flight recorder's records, their enums and flags | by hand; a change is a change of protocol |
+| `model.toml` | the model of Kilo kept by hand: the live params, postures, joints, balance, the loops' numbers, the battery's marks, his body, the camera's motion | by hand |
+| `learned.toml` | the part of the model his recordings teach: the battery's table and bounds, the servos' response, the corrections, how he travels | `python -m kilo.logs refresh`, `kilo model fit --apply`; by hand from what a command reports |
+| `streams.toml` | every stream and stage | by hand, with the code that makes or reads it |
 
-Everything in `gen/` and `vectors/` is generated from it and committed.
-`body/src/proto`, `kernel/mind/proto` and `mind/kilo/protocol` hold copies.
-Never edit a generated file or a copy.
+`py/kilo_spec.py` loads them as one, and is the only thing that reads them.
+Two files may each have part of a table (`[model.travel]`); no key is in two:
+loading refuses it.
+
+`gen.py` makes everything the code reads of the spec. Nothing it makes is
+committed. The kernel's Makefiles (through `gen.mk`), the board's build
+scripts, `kilo flash`, `kilo card` and `kilo update`, the tests and every
+import of `kilo.protocol` run it first; it writes only what changed, so it
+costs a moment when nothing did. `body/src/proto` and `kernel/mind/proto` are
+links to `c/`, and `kilo.protocol` has `py/` on its path. An Arduino build
+started by hand needs `python3 protocol/gen.py` before it.
 
 ```
-spec.toml              messages, enums, flags, link constants, live params, shared defaults, the body model
 gen.py                 the generator (standard library only, Python 3.11+)
-vendor.py              copies gen/ and the codecs into body/, kernel/mind/ and mind/
+gen.mk                 the same for a Makefile to include
 vector_cases.py        the test-vector cases gen.py turns into vectors/*.json
-gen/kilo_protocol.h    C: ids, enums, packed payload structs, constants, length rules
-gen/kilo_names.h       C: the name of every message and enum value (the mind only; the body has no flash for it)
-gen/kilo_protocol.py   Python: dataclasses with pack()/unpack(), enums, constants
-c/                     COBS, CRC-16, frame encode/decode, a byte-at-a-time receiver, and their tests
-py/                    the Python codec and its tests
-vectors/               frames of every type, corrupt frames, streams; COBS vectors; host channel frames
-test.sh                runs everything
+frozen_model.toml      the body the tests of the code's properties run on; frozen.py loads it for Python
+c/                     COBS, CRC-16, frame encode/decode, a byte-at-a-time receiver
+c/kilo_protocol.h      made: ids, enums, packed payload structs, constants, length rules
+c/kilo_model.h         made: every number of the model as a field of one struct, Numbers
+c/kilo_names.h         made: the name of every message and enum value (the mind only; the body has no flash for it)
+c/kilo_streams.h       made: the stages the mind runs, their calls and budgets
+py/                    the spec's loader and the Python codec
+py/kilo_protocol.py    made: dataclasses with pack()/unpack(), enums, constants
+py/kilo_streams.py     made: the table of streams
+vectors/               made: frames of every type, corrupt frames, streams; COBS vectors; host channel frames
+tests/, test.sh        the tests, and what runs them
 ```
 
 ## The body link
@@ -85,29 +101,34 @@ the mind (`kilo param`, the host channel's `PARAM_GET` and `PARAM_SET`).
 `[model]` and the `LEG_*` params are the body model that every move is
 planned on. `[model.about]` gives each number's meaning and where it came
 from. `kilo model fit RUN.krec --apply` writes what a self-measurement finds into
-it and regenerates.
+`learned.toml`.
 
 `[loops.*]` holds the numbers the mind's motion loops act by, a table per
 loop: gains, limits, waits and counts. They become `KILO_LOOP_<LOOP>_<NAME>`
 in C and `LOOP_<LOOP>_<NAME>` in Python, and each is read in one place.
 
+`kilo_model.h` has every number of `model.toml` and `learned.toml` again as a
+field of one struct, `Numbers`, with the spec's values as defaults: code that
+is handed its numbers can be run on others, which a macro does not allow. A
+new number of `[loops.*]` is in it with no change to the generator; a new key
+of `[model]` is named in `gen.py` (`MODEL_KEYS`, `MODEL_TABLES`), which holds
+the frozen model to the same keys. No code reads it yet
+(`docs/known-gaps-worklist.md`).
+
 ## Changing the spec
 
-1. Edit `spec.toml`. Pi-to-body ids are 0x01-0x7F, body-to-Pi 0x80-0xFF.
+1. Edit the file it belongs in; a message is in `wire.toml`. Pi-to-body ids are 0x01-0x7F, body-to-Pi 0x80-0xFF.
    Give each field its type, unit, scale and range. A goal that carries the
    epoch sets `epoch = true` and starts with `epoch u8`. A variable tail
    must be the last field. The payload is at most 60 bytes.
 2. Add a case for a new message in `vector_cases.py`; the generator insists
    that every type has a vector.
-3. Run `python3 protocol/gen.py` and `python3 protocol/vendor.py`. Both take
-   `--check`, which fails if a committed file is stale.
-4. Bump `proto_minor` for an addition and `proto_major` for a layout change.
-5. Run `protocol/test.sh`, `body/tools/host_tests.sh`, `kernel/host/test.sh`
+3. Bump `proto_minor` for an addition and `proto_major` for a layout change.
+4. Run `protocol/test.sh`, `body/tools/host_tests.sh`, `kernel/host/test.sh`
    and the pytest in `mind/`. Changing a shared default changes the board's
    image, so the board must be flashed.
 
-`protocol/test.sh` checks that the generated files and copies are current,
-builds and runs the C tests with sanitizers and a fuzz of the receiver
+`protocol/test.sh` builds and runs the C tests with sanitizers and a fuzz of the receiver
 (`FUZZ=10000` for a shorter run), runs the Python tests including a
 C-to-Python round trip, and compiles the C for the ATmega328P if the Arduino
 avr-gcc is installed. It needs pytest: `PYTHON=/path/to/python

@@ -20,6 +20,9 @@ CXX ?= g++
 CC ?= gcc
 PYTHON ?= python3
 B := build
+# The protocol's headers, Python and vectors, from the spec.
+PROTOCOL := $(REPO)/protocol
+include $(PROTOCOL)/gen.mk
 
 WARN := -Wall -Wextra -Werror
 # -ffp-contract=off: no fused multiply-add, so the solver's look-ahead
@@ -99,9 +102,12 @@ all: $(B)/kilo-mind-host $(B)/walk-demo
 # Kilo learns his own; tests/test_requirements.cpp tests what Kilo needs of the live model.
 FROZEN_H := $(B)/frozen/kilo_protocol.h
 FROZEN := -include $(FROZEN_H) -DKILO_MODEL_FROZEN
-$(FROZEN_H): $(REPO)/protocol/spec.toml $(REPO)/protocol/frozen_model.toml $(REPO)/protocol/gen.py
+# (gen.py leaves an unchanged header alone, so what includes it is rebuilt only when it changed.)
+$(FROZEN_H): $(B)/frozen/made
+	@:
+$(B)/frozen/made: $(wildcard $(PROTOCOL)/*.toml) $(PROTOCOL)/gen.py $(PROTOCOL)/py/kilo_spec.py
 	@mkdir -p $(dir $@)
-	$(PYTHON) $(REPO)/protocol/gen.py --frozen $(dir $@)
+	$(PYTHON) $(PROTOCOL)/gen.py --frozen $(dir $@)
 	@touch $@
 
 # ---- the program ----------------------------------------------------------
@@ -238,7 +244,7 @@ $(B)/test_requirements: tests/test_requirements.cpp $(CORE_OBJS)
 	$(CXX) $(CXXFLAGS) -MMD -MP $< $(CORE_OBJS) -o $@
 
 # The JSON vectors flattened to lines a C++ test reads without a JSON parser.
-$(B)/vectors.txt: tests/flatten_vectors.py $(wildcard $(REPO)/protocol/vectors/*.json) $(REPO)/protocol/gen/kilo_protocol.py
+$(B)/vectors.txt: tests/flatten_vectors.py $(wildcard $(PROTOCOL)/vectors/*.json) $(PROTOCOL)/py/kilo_protocol.py
 	@mkdir -p $(B)
 	$(PYTHON) tests/flatten_vectors.py $(REPO) > $@
 

@@ -69,9 +69,9 @@ def test_the_index_of_a_small_folder(tmp_path):
 
 def test_data_is_refreshed():
     """Everything the repository derives from data/ is what data/ gives (kilo.logs.refresh): its index lists every
-    file as it is (the observations too), the spec's battery table and bounds are what the recordings give, each
-    gait's own turn is the mean over boots its walks show, and the generated protocol files are the spec's. A
-    fetch, an observation or a spec edit not followed by the refresh fails here, saying which."""
+    file as it is (the observations too), learned.toml's battery table and bounds are what the recordings give, each
+    gait's own turn is the mean over boots its walks show. A fetch or an observation not followed by the refresh
+    fails here, saying which."""
     from kilo.logs import refresh
 
     stale = refresh.check(REPO_DATA)
@@ -83,13 +83,14 @@ def test_the_refresh_writes_the_own_turn_only_with_write_and_then_has_nothing_to
     [model.about]) only with --write and only from two boots or more, and a second refresh finds nothing."""
     from kilo.cli_model import toml_get
     from kilo.logs import refresh
+    from kilo.protocol import kilo_spec
 
-    spec = tmp_path / "spec.toml"
-    spec.write_text(refresh.SPEC.read_text())
+    learned = tmp_path / "learned.toml"
+    learned.write_text(kilo_spec.LEARNED.read_text())
     folder = tmp_path / "data"
     folder.mkdir()
     (folder / index.INDEX).write_text("{}")
-    base = float(toml_get(spec.read_text(), "model.travel", "walk_yaw_dps"))
+    base = float(toml_get(learned.read_text(), "model.travel", "walk_yaw_dps"))
     own = [refresh.OwnTurn("walk_yaw_dps", "walk", "straight", base, base + 0.34, {"30": base, "31": base + 0.68},
                            0.48, 9),
            refresh.OwnTurn("crawl_turn_yaw_dps", "crawl", "turn", 0.0, 2.0, {"32": 2.0}, None, 1)]
@@ -98,26 +99,19 @@ def test_the_refresh_writes_the_own_turn_only_with_write_and_then_has_nothing_to
                             (f / index.INDEX).read_text(), text, None,
                             [refresh.OwnTurn(**{**o.__dict__, "spec_dps": float(toml_get(text, "model.travel", o.key))})
                              for o in own]))
-    calls = []
-
-    def run(cmd, **kw):
-        calls.append(cmd[1:])
-        return type("R", (), {"returncode": 0, "stdout": "", "stderr": ""})()
-
-    res = refresh.refresh(folder, write=False, run=run, spec_path=spec)
+    res = refresh.refresh(folder, write=False, path=learned)
     assert len(res.stale) == 1 and "walk_yaw_dps" in res.stale[0]
     assert any("crawl_turn_yaw_dps" in h and "fewer than 2 boots" in h for h in res.held)
-    res = refresh.refresh(folder, write=True, run=run, spec_path=spec)  # without --write: reported only
-    assert float(toml_get(spec.read_text(), "model.travel", "walk_yaw_dps")) == base and "--write sets it" in \
+    res = refresh.refresh(folder, write=True, path=learned)  # without --write: reported only
+    assert float(toml_get(learned.read_text(), "model.travel", "walk_yaw_dps")) == base and "--write sets it" in \
         refresh.report(res, True)
-    res = refresh.refresh(folder, write=True, write_model=True, run=run, spec_path=spec)
-    text = spec.read_text()
+    res = refresh.refresh(folder, write=True, write_model=True, path=learned)
+    text = learned.read_text()
     assert toml_get(text, "model.travel", "walk_yaw_dps") == f"{base + 0.34:.1f}"
     assert f'9 straight stretches in 2 boots: {base:+.1f} to {base + 0.68:+.1f} by boot, sd 0.5' in text
     assert toml_get(text, "model.travel", "crawl_turn_yaw_dps") == "0.0"
-    assert any(c[0].endswith("gen.py") and c[1:] == [] for c in calls)  # regenerated after the spec changed
-    res = refresh.refresh(folder, write=True, write_model=True, run=run, spec_path=spec)
-    assert not res.stale and not res.wrote and spec.read_text() == text
+    res = refresh.refresh(folder, write=True, write_model=True, path=learned)
+    assert not res.stale and not res.wrote and learned.read_text() == text
 
 
 def test_the_data_holds_no_key_and_no_file_too_large_for_github():

@@ -20,7 +20,7 @@ The protocol does not report them; they change only with a new EEPROM.
 What is asked (``ASKED``): every angle the body is sent, after the joint
 limits, from
 
-- the postures (REST, SIT, STAND, CALIB: the one table of protocol/spec.toml [[postures]],
+- the postures (REST, SIT, STAND, CALIB: the one table of protocol/model.toml [[postures]],
   ``POSTURES`` below, which the body's posture.cpp and the mind's engine/posture.cpp are built from),
 - the gaits: the engine (kilo.engine: the kernel's own solver) at every remote level the walk, the
   trot and the crawl have, forward, backward, turning and steering as the
@@ -67,7 +67,7 @@ B_US = int(P.MODEL_SERVO_B_US)
 PULSE_MIN, PULSE_MAX = (int(v) for v in P.MODEL_SERVO_PULSE_US)
 OFFSET_MAX = 25.0      # the body's CAL_SET range, degrees (+-400 a16)
 
-# ---- the postures (protocol/spec.toml [[postures]], canonical order: pan, tilt, tail, shoulders LF RF
+# ---- the postures (protocol/model.toml [[postures]], canonical order: pan, tilt, tail, shoulders LF RF
 # RB LB, knees LF RF RB LB): rest, sit, stand, calib ------------------------------------------------
 POSTURES: dict[str, tuple[int, ...]] = dict(P.POSTURE_ANGLES)
 

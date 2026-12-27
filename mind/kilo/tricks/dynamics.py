@@ -316,12 +316,6 @@ def shape(p: Params, joints: Mapping, lying: bool = False) -> tuple[dict, dict, 
     return ({points()[i]: P[i, :3] for i in carry}, {points()[i]: float(P[i, 3]) for i in carry}, c, inertia)
 
 
-def attitude(R: np.ndarray) -> tuple[float, float]:
-    """(nose up, left side down), deg, of a body -> world R (as the IMU reads them, less its offsets)."""
-    return (float(np.degrees(np.arcsin(np.clip(R[2, 0], -1.0, 1.0)))),
-            float(np.degrees(np.arctan2(-R[2, 1], R[2, 2]))))
-
-
 def lying_at(pitch: float, roll: float) -> np.ndarray:
     """Body -> world (its last row the world's up in the body frame) at TELEMETRY's pitch and roll, any way up."""
     R = np.zeros((3, 3))

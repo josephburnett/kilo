@@ -48,6 +48,7 @@ import statistics
 from dataclasses import asdict, dataclass, field
 from typing import Any
 
+from kilo import engine
 from kilo.logs import flight, proto2, walkrec
 from kilo.planner.model import BodyModel
 from kilo.protocol import kilo_protocol as P
@@ -224,15 +225,6 @@ def correct(raw_mm: float, pitch_deg: float, heading_deg: float, model: BodyMode
     psi = math.radians(heading_deg)
     d = along * math.cos(psi)
     return d, along - (raw_mm + nx), d - along
-
-
-def _floor(raw_mm: float, pitch_deg: float, model: BodyModel) -> bool:
-    """The distance guard's floor rule: tilted down past the floor's angle, a reading from 3/4 of
-    the floor's distance on is the floor."""
-    tilt = pitch_deg - model.imu_pitch_deg
-    if tilt <= model.sensor.floor_tilt_deg:
-        return False
-    return raw_mm >= 0.75 * model.sensor.height_mm / math.sin(math.radians(tilt))
 
 
 # ---- one walk --------------------------------------------------------------------------------
@@ -413,7 +405,7 @@ def analyse_walk(w: walkrec.Walk, run_id: int, model: BodyModel | None = None,
         elif k < k0 and (posture_ok_from is None or t < posture_ok_from or msg.mode != P.Mode.IDLE
                          or abs(msg.rate_pitch) >= STILL_RATE_DPS * A16 or abs(msg.rate_roll) >= STILL_RATE_DPS * A16):
             r.use, r.why = False, "not standing still"
-        elif _floor(msg.dist_mm, r.pitch_deg, m):
+        elif 0 < engine.floor_mm(r.pitch_deg - m.imu_pitch_deg, m) <= msg.dist_mm:
             r.use, r.why = False, "floor"
         elif abs(r.heading_deg) > MAX_HEADING_DEG:
             r.use, r.why = False, "turned too far"
@@ -579,7 +571,7 @@ def format_walk(w: WallWalk) -> str:
                      f"= went {w.mind_travel_mm:.0f} mm"
                      + (f" (measured here: {w.travel_mm:.0f} +- {_f(w.travel_err_mm)})" if w.travel_mm is not None else ""))
     if w.ground_frac is not None and not w.quality and w.model_ground_frac is not None:
-        lines.append(f"  for the model: [model.travel] {w.pattern}_ground_frac = {w.ground_frac:.2f} (protocol/spec.toml; "
+        lines.append(f"  for the model: [model.travel] {w.pattern}_ground_frac = {w.ground_frac:.2f} (protocol/learned.toml; "
                      "the mean of a few such walks, and say where it comes from in [model.about])")
     if w.heading_deg is not None:
         lines.append(f"  heading at the last step {w.heading_deg:+.1f} +- {w.heading_err_deg:.1f} deg (+ = left; gyro "

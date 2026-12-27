@@ -4,7 +4,7 @@
  *   wire:    COBS(decoded) | 0x00                                (<= 66 B)
  *   crc16 = CRC-16/CCITT-FALSE over type, seq, payload.
  *
- * Needs kilo_protocol.h (protocol/gen/) for the per-type length rules. */
+ * Needs kilo_protocol.h (generated beside it) for the per-type length rules. */
 #ifndef KILO_FRAME_H
 #define KILO_FRAME_H
 

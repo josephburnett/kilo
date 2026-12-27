@@ -24,7 +24,7 @@ unit. Each is read by the code that already reads it (nothing here computes a re
   reported;
 - **strength** (kilo.logs.learn.held_or_sagged): at a give-way, the peak servo load less ``hold_kgcm``.
 
-Every boot is predicted again with today's model (protocol/spec.toml as it is now, the predictor built from
+Every boot is predicted again with today's model (the spec as it is now, the predictor built from
 this checkout), as ``kilo log learn`` does. Where the recording carries its own build's prediction (the trick
 plays' "model" marks, or what the mind's watch compared on each reading, its WATCH records: what ran on
 Kilo; the board's reference in a held posture, the walk plan's swing), that is shown beside (``own``); the
@@ -54,13 +54,13 @@ import hashlib
 import json
 import math
 import os
-import tomllib
 from dataclasses import asdict, dataclass, field
 from pathlib import Path
 from typing import Any
 
 from kilo import core
 from kilo.logs import battery, learn
+from kilo.protocol import kilo_spec
 
 CACHE_VERSION = 1
 SURPRISE_K = 3.0       # a residual this many spreads from the earlier mean is a surprise
@@ -82,7 +82,7 @@ class Q:
     area: str
     unit: str
     what: str
-    spec: tuple[str, ...]                 # protocol/spec.toml keys ({gait}: walk, trot, crawl)
+    spec: tuple[str, ...]                 # the spec's keys ({gait}: walk, trot, crawl)
     items: tuple[tuple[int, str], ...]    # docs/known-gaps-worklist.md items: number and title
 
 
@@ -305,10 +305,10 @@ def walk_residuals(r: learn.Readings, boot: int, model: Any = None) -> list[Resi
     return out
 
 
-def battery_residuals(bp: list[Any], boot: int, spec_text: str) -> list[Residual]:
+def battery_residuals(bp: list[Any], boot: int) -> list[Residual]:
     """Each play the battery table counts (DONE, or past its peak load) of a move the table holds at the
     play's design: its dip less the table's (the limit less the floor it was written against)."""
-    t = battery.read_table(spec_text)
+    t = battery.read_table()
     floor = t.pack_floor_mv or t.floor_mv
     out = []
     for p in bp:
@@ -416,7 +416,7 @@ def board_residuals(s: Any, boot: int) -> list[Residual]:
 # ---- one boot --------------------------------------------------------------------------------------
 
 def residuals_of(s: Any, source: str = "", judged: list | None = None, readings: learn.Readings | None = None,
-                 boot: int | None = None, spec_text: str | None = None) -> list[Residual]:
+                 boot: int | None = None) -> list[Residual]:
     """Every residual of one boot's recording (a kilo.logs.flight Stream). ``judged`` and ``readings``: the
     watch's judgements and learn's readings when the caller has them (the whole-boot check does)."""
     from kilo.logs import watch
@@ -428,11 +428,10 @@ def residuals_of(s: Any, source: str = "", judged: list | None = None, readings:
     if judged is None:
         judged = [(p, watch.judged(p)) for p in watch.plays(s)]
     r = readings if readings is not None else learn.read_stream(s, source, judged)
-    text = spec_text if spec_text is not None else battery.SPEC.read_text()
     bp, _ = battery.plays_of(s, source)
-    hold = tomllib.loads(text)["model"]["servo"]["hold_kgcm"]
+    hold = kilo_spec.load()["model"]["servo"]["hold_kgcm"]
     return (trick_residuals(s, judged, bp, boot) + pose_residuals(s, r, bp, boot) + walk_residuals(r, boot)
-            + battery_residuals(bp, boot, text) + play_residuals(s, r, bp, boot, hold) + board_residuals(s, boot))
+            + battery_residuals(bp, boot) + play_residuals(s, r, bp, boot, hold) + board_residuals(s, boot))
 
 
 # ---- every boot: the index, the cache --------------------------------------------------------------
@@ -475,7 +474,7 @@ def model_hash() -> str:
     global _model_hash
     if _model_hash is None:
         h = hashlib.sha1(str(CACHE_VERSION).encode())
-        paths = [REPO / "protocol" / "spec.toml", *sorted((REPO / "mind" / "kilo" / "logs").glob("*.py")),
+        paths = [*kilo_spec.paths(), *sorted((REPO / "mind" / "kilo" / "logs").glob("*.py")),
                  *sorted((REPO / "kernel" / "mind" / "engine").glob("**/*.[hc]*")),
                  *sorted((REPO / "kernel" / "mind" / "tricks").glob("**/*.[hc]*"))]
         for p in paths:
@@ -601,7 +600,7 @@ def collect(data_dir: Path, cache: bool = True) -> tuple[list[BootInfo], dict[in
 
 # ---- printing --------------------------------------------------------------------------------------
 
-HEADER = ("measured less the model, every boot predicted again with today's model (protocol/spec.toml now, the "
+HEADER = ("measured less the model, every boot predicted again with today's model (the spec now, the "
           "predictor built from this checkout); 'own': against the boot's own build's prediction where the "
           "recording carries it")
 

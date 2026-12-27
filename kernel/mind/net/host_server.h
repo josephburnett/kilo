@@ -1,5 +1,5 @@
 // host_server: the laptop interface: one
-// TCP listener, the channel protocol/spec.toml [host] defines, served to up
+// TCP listener, the channel protocol/wire.toml [host] defines, served to up
 // to KILO_HOST_MAX_CLIENTS connections by a cooperative poll() from the
 // mind's main loop (non-blocking, no threads, fixed buffers). Its client
 // is kilo/hostlink.py.

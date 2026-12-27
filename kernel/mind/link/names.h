@@ -3,7 +3,7 @@
 // EVENTS, ACK_STATUS, MODES, RESET_CAUSES, CONFIG_STATES), which come from
 // the generated module; these come from the generated proto/kilo_names.h
 // (kernel/host/tests/test_names.cpp checks them against
-// protocol/gen/kilo_protocol.py).
+// protocol/py/kilo_protocol.py).
 //
 // Every function returns a static string; unknown values give "?".
 #ifndef KILO_MIND_LINK_NAMES_H

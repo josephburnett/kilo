@@ -437,6 +437,12 @@ def trot_tip_deg(swing_ticks: int, speed_mm_s: float, land_mm: float, body: Body
     return core.lib().kc_trot_tip(_on(body), swing_ticks, speed_mm_s, land_mm)
 
 
+def floor_mm(tilt_down_deg: float, body: BodyModel | None = None) -> float:
+    """The distance from which a reading is the floor, the beam tilted down this much (kernel/mind/guard/guard.h
+    floor_from_mm); 0: the floor is not in view."""
+    return core.lib().kc_floor_mm(_on(body), tilt_down_deg)
+
+
 def joints_of(d: dict) -> list[float]:
     """{joint name: angle} as eleven angles in canonical order."""
     return [float(d[JOINT_NAMES[j]]) for j in CANONICAL]

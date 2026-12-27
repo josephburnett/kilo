@@ -44,7 +44,7 @@ from typing import Any
 
 import numpy as np
 
-from kilo.logs import flight, proto2
+from kilo.logs import events, flight, proto2
 from kilo.logs import walkrec as W
 from kilo.planner.model import BodyModel
 from kilo.protocol import kilo_protocol as P
@@ -202,6 +202,7 @@ def segments_of(boot: int, s: flight.Stream, min_ticks: int = 50, tricks: bool =
     """The streamed runs of a boot as segments: the walks and the self-measurement (four feet a tick); with
     tricks, the trick runs too (a POSE per keyframe, every leg as joint angles)."""
     out = []
+    names = {p.run: p.trick for p in events.plays(s)} if tricks else {}
     for run in s.runs:
         lo, hi = flight.span_of(s, run)
         begin = run.begin_us if run.begin_us is not None else lo
@@ -247,8 +248,7 @@ def segments_of(boot: int, s: flight.Stream, min_ticks: int = 50, tricks: bool =
                     meas[i] = (t.pitch / A16, t.roll / A16)
             corr[i] = c
         if is_trick:
-            name = next((m.fields.get("trick") for m in marks if m.word == "trick" and m.fields.get("trick")), "?")
-            what = f"trick:{name}"
+            what = f"trick:{names.get(run.id, '?')}"
         else:
             what = "measure" if measuring else _patterns(marks)
         out.append(Segment(f"b{boot} {run.kind} {run.id}", boot, run.id, what, k0, keys, meas, corr))

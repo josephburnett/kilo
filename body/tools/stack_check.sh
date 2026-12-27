@@ -24,6 +24,8 @@ MIN_MARGIN="${MIN_MARGIN:-128}"
 if [ "${1:-}" = "--min-margin" ]; then MIN_MARGIN="${2:?--min-margin needs a value}"; shift 2; fi
 BUILD="${1:-${TMPDIR:-/tmp}/kilo-body-stack}"
 . "$BODY/tools/build_flags.sh"  # CFLAGS, LDFLAGS
+. "$BODY/tools/common.sh"
+kilo_generate || { echo "stack_check: BUILD FAILED"; exit 1; }
 PY="${PYTHON:-python3}"
 
 mkdir -p "$BUILD"
