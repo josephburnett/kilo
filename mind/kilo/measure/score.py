@@ -179,9 +179,11 @@ class Segment:
 
 
 def pose_of(msg: Any) -> P.Pose:
-    """The stream frame as a POSE: protocol 2's FEET with its feet in a POSE's units, the head as the posture's."""
+    """The stream frame as a POSE the board takes today: protocol 2's FEET with its feet in a POSE's units, the head as
+    the posture's; protocol 3.0's without its BALANCE flag, which the board refuses a key for (what it asked of the
+    board, the correction, is replayed as recorded)."""
     if isinstance(msg, P.Pose):
-        return msg
+        return replace(msg, flags=msg.flags & POSE_FLAGS)
     legs = [int(v * 4) for xz in zip(*proto2.feet_of(msg)) for v in xz]
     return P.Pose(tick=msg.tick, flags=0, support=msg.support, leg=legs, head=[-32768] * 3, pitch=msg.pitch,
                   roll=msg.roll)
@@ -280,6 +282,7 @@ def save_segments(segs: list[Segment], path) -> Path:
 # ---- the replay -----------------------------------------------------------------------------------------
 STAND_TICKS = 40       # the board stands this long before a segment's first tick
 BOARD_KEYS = 4         # keys waiting on the board (its queue holds POSE_DEPTH, body/src/core/stream.h)
+POSE_FLAGS = sum(P.PoseFlags)
 KEYS_AHEAD = P.POSE_MAX_AHEAD_TICKS - 1  # how far ahead of its tick a key may be sent
 
 
