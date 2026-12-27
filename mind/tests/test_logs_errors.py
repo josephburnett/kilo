@@ -166,7 +166,7 @@ def _law_stream(bump_a16: int) -> flight.Stream:
     tel = core.frames("TELEMETRY")
     off = 160 + tel[-1][1].ref_pitch - 32  # nose up past the dead band: half of it corrected (balance.cpp)
     assert abs(max(m.corr_pitch for _, m in tel) - off / 2) <= 1
-    assert tel[-1][1].corr_pitch == max(0, (tel[-1][1].ref_pitch - 32) // 2)
+    assert tel[-1][1].corr_pitch == max(0, (tel[-1][1].ref_pitch - 32 + 1) // 2)  # rounded away from zero
     for t, m in tel:
         m.corr_pitch += bump_a16 if t > tel[len(tel) // 2][0] else 0
         s.frames.append(walkrec.Frame(int(t * 1e6), "rx", 0, 0, b"", m))
@@ -176,7 +176,7 @@ def _law_stream(bump_a16: int) -> flight.Stream:
 def test_the_boards_law_replayed_gives_its_corrections_back():
     rows = errors.board_law(_law_stream(0))
     assert len(rows) == 1 and rows[0]["pitch"]["rms"] == 0.0 and rows[0]["roll"]["rms"] == 0.0
-    assert rows[0]["pitch"]["largest"] == 4.0
+    assert rows[0]["pitch"]["largest"] == pytest.approx(5.2, abs=0.1)  # half of 10 + 2.3 (the stand's) - 2 deg
     off = errors.board_law(_law_stream(16))   # the board's correction 1 deg off its law for half the stretch
     assert 0.6 < off[0]["pitch"]["rms"] < 0.8
     rs = errors.board_residuals(_law_stream(16), 99)

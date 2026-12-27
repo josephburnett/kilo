@@ -204,6 +204,12 @@ class Prediction:
         return (self.t >= a) & (self.t <= b)
 
 
+def _grips(p: Params) -> list[float]:
+    """Each point's friction."""
+    at = dict(p.mu_at)
+    return [at.get(name, p.mu) for name in points()]
+
+
 _BOARD = C.CFUNCTYPE(None, C.c_void_p, C.c_int, C.POINTER(C.c_double), C.POINTER(C.c_double), C.POINTER(C.c_int))
 
 
@@ -232,10 +238,7 @@ def simulate(frames, p: Params = NOMINAL, start: Mapping = STAND, settle_s: floa
         ask.from_R = 1
         ask.R[:] = np.asarray(R0, float).ravel().tolist()
     ask.lying = int(lying)
-    at = points().index
-    ask.mu[:] = [p.mu] * len(points())
-    for name, mu in p.mu_at:
-        ask.mu[at(name)] = mu
+    ask.mu[:] = _grips(p)
     for name, d in p.offsets:
         ask.offset_deg[JOINTS.index(name)] += d
     ask.stop_tick, ask.stop_ticks = -1 if stop_tick is None else stop_tick, stop_ticks
@@ -273,7 +276,7 @@ def played(joints: np.ndarray, p: Params = NOMINAL, start: Mapping = STAND) -> P
     ask = core.struct("kcd_play_ask")()
     ask.settle_s, ask.t_end, ask.stop_tick = 0.6, len(joints) * TICK_S, -1
     ask.start[:] = [float(start[j]) for j in JOINTS]
-    ask.mu[:] = [p.mu] * len(points())
+    ask.mu[:] = _grips(p)
     rows = np.hstack([np.asarray(joints, float), np.tile([1.0, 0.0, float(M.Easing.LINEAR)], (len(joints), 1))])
     so = core.lib()
     h = so.kcd_play(p.body._p, C.byref(ask), rows.ctypes.data, len(rows), _BOARD())
@@ -281,6 +284,25 @@ def played(joints: np.ndarray, p: Params = NOMINAL, start: Mapping = STAND) -> P
         return Prediction(h)
     finally:
         so.kcd_free(h)
+
+
+class World:
+    """Kilo standing on the floor (kernel/mind/sim/dynamics.h World), a tick of the board at a time: the joints it
+    sends in, what its IMU reads next and where on the floor he is out (core.h kcd_world_says)."""
+
+    def __init__(self, joints: Sequence[float], p: Params = NOMINAL):
+        self._p = p  # (the library reads the model where it is)
+        self._so = core.lib()
+        self._h = self._so.kcd_world(p.body._p, core.doubles(joints), core.doubles(_grips(p)))
+        self.says = core.struct("kcd_world_says")()
+
+    def tick(self, joints: Sequence[float]):
+        """20 ms on."""
+        self._so.kcd_world_tick(self._h, core.doubles(joints), C.byref(self.says))
+        return self.says
+
+    def __del__(self):
+        self._so.kcd_world_free(self._h)
 
 
 def shape(p: Params, joints: Mapping, lying: bool = False) -> tuple[dict, dict, np.ndarray, np.ndarray]:

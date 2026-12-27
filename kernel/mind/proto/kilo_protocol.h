@@ -1827,7 +1827,7 @@ typedef struct KILO_PACKED kilo_pca_counts_s {
 KILO_STATIC_ASSERT(sizeof(kilo_pca_counts_t) == 32, kilo_sa_pca_counts_size);
 KILO_STATIC_ASSERT(offsetof(kilo_pca_counts_t, counts) == 0, kilo_sa_pca_counts_counts);
 
-/* 0x8C BATTERY_RAW: stream. The battery's readings as the ADC took them, one frame for each reading of the pack ([board_battery] sample_ticks: 10 a second). The board scales and filters them into TELEMETRY batt_mv; the same steps over these frames give it again (kilo.logs.boardbatt). */
+/* 0x8C BATTERY_RAW: stream. The battery's readings as the ADC took them, one frame for each reading of the pack ([board_battery] sample_ticks: 10 a second). The board scales and filters them into TELEMETRY batt_mv; the same steps over these frames give it again (kilo.logs.battery). */
 #define KILO_BATTERY_RAW_LEN 6u
 typedef struct KILO_PACKED kilo_battery_raw_s {
     uint16_t tick; /* tick; the tick that took the pack's reading and filtered it */
@@ -2412,10 +2412,6 @@ enum kilo_param_id {
 #define KILO_MODEL_CORRECTION_SERVO_LAG_D_MS_INIT {0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0}
 #define KILO_MODEL_CORRECTION_SERVO_TAU_D_MS_INIT {0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0}
 #define KILO_MODEL_CORRECTION_SERVO_GIVE_INIT {1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0}
-#define KILO_MODEL_CORRECTION_SWAY_PITCH_HZ 0.0
-#define KILO_MODEL_CORRECTION_SWAY_PITCH_DAMP 1.0
-#define KILO_MODEL_CORRECTION_SWAY_ROLL_HZ 0.0
-#define KILO_MODEL_CORRECTION_SWAY_ROLL_DAMP 1.0
 #define KILO_MODEL_CORRECTION_TRIPOD_LEAN_DEG 3.7
 #define KILO_MODEL_SERVO_CZP_INIT {73, 69, 85, 90, 45, 135, 45, 135, 111, 83, 116, 82, 141, 67, 127, 59}
 #define KILO_MODEL_SERVO_RESEATED_RB_SHOULDER_CZP 88

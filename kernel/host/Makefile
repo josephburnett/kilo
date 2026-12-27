@@ -82,7 +82,7 @@ TESTS += test_camera
 TESTS += test_vision
 # The picture's own motion (vision/self_motion): made pictures moved by known amounts, at both sizes.
 TESTS += test_self_motion
-# Kilo measures himself (measure/): the script against the Python, its poses' safety, C5 twice in the Mind.
+# Kilo measures himself (measure/): the script against the model, its poses' safety, C5 twice in the Mind.
 TESTS += test_measure
 # The state estimate and the intents (intent/): the Python reference's vectors, the tables, B6 and A7 in the Mind.
 TESTS += test_intent
@@ -147,7 +147,7 @@ $(B)/walk-demo: $(CORE_OBJS) $(B)/obj/host/walk_demo.o $(B)/obj/host/body_port.o
 # independent objects of their own; nothing of it is in the Pi's image.
 # The model again in double precision, for the laptop's fits (core/exact.cpp) and the trick dynamics
 # (mind/sim, core/play.cpp): the same sources, compiled into a namespace of their own.
-EXACT_SRCS := mind/planner/model.cpp mind/engine/rest.cpp mind/tricks/model.cpp mind/util/fmt.cpp mind/sim/dynamics.cpp mind/sim/rigid.cpp
+EXACT_SRCS := mind/planner/model.cpp mind/engine/rest.cpp mind/tricks/model.cpp mind/util/fmt.cpp mind/sim/dynamics.cpp mind/sim/rigid.cpp mind/measure/script.cpp
 DBL := -DKILO_PLANNER_DOUBLE -Dkilo=kilo_exact
 LIB_OBJS := $(CORE_CXX:%.cpp=$(B)/pic/%.o) $(CORE_C:%.c=$(B)/pic/%.o) $(B)/pic/host/core/core.o $(B)/pic/host/core/replay.o \
             $(B)/pic/dbl/host/core/exact.o $(B)/pic/dbl/host/core/play.o $(EXACT_SRCS:%.cpp=$(B)/pic/dbl/%.o)

@@ -80,14 +80,8 @@ struct BodyModel {
   // on the hind feet and the tail tip alone he stands leaned up to this far to either side, where the rigid
   // rest finder has him level (engine/rest.h leg_load counts it)
   real tripod_lean_deg = (real)KILO_MODEL_CORRECTION_TRIPOD_LEAN_DEG;
-  // each leg longer than commanded, and the body's sway on its feet: standing, it comes to the feet's plane
-  // as a damped oscillator of this frequency and damping, nose up and down and side to side (0 Hz: at once).
-  // The laptop's walking physics and the self-measurement's fit read them
+  // each leg longer than commanded: only the dynamics (sim/) and the fit of the recordings read it
   real leg_dz_mm[kLegs] = KILO_MODEL_CORRECTION_LEG_DZ_MM_INIT;
-  real sway_pitch_hz = (real)KILO_MODEL_CORRECTION_SWAY_PITCH_HZ;
-  real sway_pitch_damp = (real)KILO_MODEL_CORRECTION_SWAY_PITCH_DAMP;
-  real sway_roll_hz = (real)KILO_MODEL_CORRECTION_SWAY_ROLL_HZ;
-  real sway_roll_damp = (real)KILO_MODEL_CORRECTION_SWAY_ROLL_DAMP;
   // the tail (spec [model.tail]) and the frame's outline ([model.outline]; some fitted): what may touch
   // the floor sitting and lying, for the rest finder (engine/rest.h)
   struct Tail {

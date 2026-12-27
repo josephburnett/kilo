@@ -60,7 +60,7 @@ enum : uint8_t {
   kLevelEnd
 };
 
-// The model's crossings (the feet's x, mm; script.py, test_measure checks them against the model):
+// The model's crossings (the feet's x, mm; test_measure checks them against the model):
 // front and back feet lifted, flat; rolled 4 mm away (front); 3 mm toward, LF and LB.
 constexpr int kXFront = 8, kXBack = 8, kXAway = -12, kXLfToward = 23, kXLbToward = -7;
 
@@ -127,7 +127,7 @@ void edge(uint8_t exp, int leg, int x0, int x1, int roll_mm) {
   add(exp, "home_hold", StepKind::Hold, kHomeHold, false, zero, zero);
 }
 
-// A foot lifted quickly and held, twice at each of two places (script.py _quick).
+// A foot lifted quickly and held, twice at each of two places.
 void quick(uint8_t exp, int leg, int x_far, int x_near) {
   int zero[4] = {0, 0, 0, 0}, up[4] = {0, 0, 0, 0}, dx[4];
   up[leg] = -kLiftMm;
@@ -147,7 +147,7 @@ void quick(uint8_t exp, int leg, int x_far, int x_near) {
   add(exp, "home_hold", StepKind::Hold, kHomeHold, false, zero, zero);
 }
 
-// The head's pan (joint 0) or the tail (2) to +deg and -deg in turn, each held (script.py _swing).
+// The head's pan (joint 0) or the tail (2) to +deg and -deg in turn, each held.
 void swing(uint8_t exp, int joint, int deg) {
   int zero[4] = {0, 0, 0, 0}, h0[3] = {0, 0, 0}, hp[3] = {0, 0, 0}, hm[3] = {0, 0, 0};
   hp[joint] = deg;
@@ -169,7 +169,7 @@ void build() {
   if (g_n != 0) return;
   int zero[4] = {0, 0, 0, 0}, dz[4], dx[4];
   add(kLevel, "level", StepKind::Hold, 75, false, zero, zero);
-  // the stairs: each level's half difference, in the order played from home (script.py STAIRS_*)
+  // the stairs: each level's half difference, in the order played from home
   const int kPitch[] = {2, 4, 6, 0, -2, -4, -6, 0, 6, 4, 2, 0, -6, -4, -2, 0};
   const int kRoll[] = {2, 4, 0, -2, -4, 0, 4, 2, 0, -4, -2, 0};
   for (int lv : kPitch) {
@@ -226,7 +226,7 @@ void build() {
   quick(kQuickRb, RB, kXBack - kQuickFarMm, kXBack - kQuickNearMm);
   swing(kHead, 0, kHeadPanDeg);
   swing(kTail, 2, kTailSwingDeg);
-  // the check poses (script.py CHECK_POSES): x for all four feet, dz, the foot lifted or -1
+  // the check poses: x for all four feet, dz, the foot lifted or -1
   const struct {
     int x;
     int dz[4];
@@ -258,7 +258,7 @@ void build() {
   add(kLevelEnd, "level_end", StepKind::Hold, 50, false, zero, zero);
 }
 
-// a + (b - a) j / n, rounded half away from zero, in integers (script.py _lerp)
+// a + (b - a) j / n, rounded half away from zero, in integers
 int lerp(int a, int b, uint32_t j, uint32_t n) {
   int num = (b - a) * (int)j;
   int an = iabs(num);

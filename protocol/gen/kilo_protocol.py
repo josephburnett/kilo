@@ -3991,7 +3991,7 @@ class PcaCounts:
 
 @dataclass
 class BatteryRaw:
-    """0x8C BATTERY_RAW (stream). The battery's readings as the ADC took them, one frame for each reading of the pack ([board_battery] sample_ticks: 10 a second). The board scales and filters them into TELEMETRY batt_mv; the same steps over these frames give it again (kilo.logs.boardbatt)."""
+    """0x8C BATTERY_RAW (stream). The battery's readings as the ADC took them, one frame for each reading of the pack ([board_battery] sample_ticks: 10 a second). The board scales and filters them into TELEMETRY batt_mv; the same steps over these frames give it again (kilo.logs.battery)."""
     ID: ClassVar[int] = 0x8C
     NAME: ClassVar[str] = 'BATTERY_RAW'
     KIND: ClassVar[Kind] = Kind.STREAM
@@ -4488,10 +4488,6 @@ MODEL_CORRECTION_IMU_ROLL_DEG = 0.5
 MODEL_CORRECTION_SERVO_LAG_D_MS = (0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0)
 MODEL_CORRECTION_SERVO_TAU_D_MS = (0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0)
 MODEL_CORRECTION_SERVO_GIVE = (1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0)
-MODEL_CORRECTION_SWAY_PITCH_HZ = 0.0
-MODEL_CORRECTION_SWAY_PITCH_DAMP = 1.0
-MODEL_CORRECTION_SWAY_ROLL_HZ = 0.0
-MODEL_CORRECTION_SWAY_ROLL_DAMP = 1.0
 MODEL_CORRECTION_TRIPOD_LEAN_DEG = 3.7
 MODEL_SERVO_CZP = (73, 69, 85, 90, 45, 135, 45, 135, 111, 83, 116, 82, 141, 67, 127, 59)
 MODEL_SERVO_RESEATED_RB_SHOULDER_CZP = 88
@@ -4605,10 +4601,6 @@ MODEL_ABOUT: dict[str, tuple[str, str, str]] = {
     'correction.servo_lag_d_ms': ('each servo (joint id 0..15) starts this much later than servo_lag_ms', 'ms', 'nothing measured per servo yet'),
     'correction.servo_tau_d_ms': ('...and closes the gap this much slower than servo_tau_ms', 'ms', 'nothing measured per servo yet'),
     'correction.servo_give': ('...and gives under load this many times sag_deg_per_kg_cm', '', "all alike: the floor recordings cannot tell the legs apart (the rear-up of boot 20 rules out a much softer left hind); the self-calibration's quick lifts measure them (kilo model fit)"),
-    'correction.sway_pitch_hz': ("standing, the body comes to its feet's plane nose up and down as an oscillator of this frequency (0: at once)", 'Hz', "not measured: the self-calibration's quick lifts (kilo model fit)"),
-    'correction.sway_pitch_damp': ('...with this damping ratio (1: no overshoot)', '', 'not measured'),
-    'correction.sway_roll_hz': ('...and side to side at this frequency (0: at once)', 'Hz', 'not measured: the stairs of 2026-11-22 ring at about 5 Hz, but no sway predicts the floor recordings better'),
-    'correction.sway_roll_damp': ('...with this damping ratio', '', 'not measured'),
     'correction.tripod_lean_deg': ("on the hind feet and the tail tip alone he stands leaned up to this far off the model's level, either side", 'deg', "measured: the rear-up's stand settled 1.7 to 3.7 to his right (three plays, mind/tests/fixtures/rear_up_stand_2026_12_10_b28.json); an older tripod 1.1 to 3.0 to his left"),
     'servo.czp': ("each servo's zero, by joint id 0..15", 'servo deg', "Kilo's EEPROM, read 2026-10-10"),
     'servo.reseated_rb_shoulder_czp': ("the right hind shoulder's zero after it was re-seated", 'servo deg', 'read from the plays since 2026-11-19, not confirmed'),

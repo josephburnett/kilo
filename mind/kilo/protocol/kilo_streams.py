@@ -86,7 +86,7 @@ STREAMS: dict[str, Stream] = {s.name: s for s in (
     Stream('EPOCH', 'belief', 'board', (), 'RX', 'TELEMETRY', 'epoch', 25, 1, 'ALL', 'ALL', 'ALL', '', 0, ('mind/link/body_state.cpp', 'mind/link/serial_link.cpp'), ('logs/walkrec.py',), ''),
     Stream('HELLO', 'belief', 'board', (), 'RX', 'HELLO', '', 0, 24, 'ALL', 'ALL', 'ALL', '', 0, ('mind/link/serial_link.cpp',), ('logs/events.py', 'logs/index.py', 'logs/lowpack.py'), ''),
     Stream('JOINTS', 'command', 'board', (), 'RX', 'JOINTS', '', 0, 32, 'ALL', 'ALL', 'ALL', '', 0, (), (), "nothing reads it and nothing asks the board for it (SET_STREAM keeps it off): the joints' angles as sent to the servos are not in a recording"),
-    Stream('BATTERY_RAW', 'reading', 'pack', (), 'RX', 'BATTERY_RAW', '', 10, 14, 'ALL', 'ALL', 'ALL', '', 0, (), ('logs/boardbatt.py',), ''),
+    Stream('BATTERY_RAW', 'reading', 'pack', (), 'RX', 'BATTERY_RAW', '', 10, 14, 'ALL', 'ALL', 'ALL', '', 0, (), ('logs/battery.py',), ''),
     Stream('IMU_RAW', 'reading', 'gyro', (), 'RX', 'IMU_RAW', '', 0, 22, 'ALL', 'ALL', 'ALL', '', 0, (), (), 'nothing reads it and nothing asks the board for it: the accelerometer is in no recording'),
     Stream('ACK', 'belief', 'board', (), 'RX', 'ACK', '', 0, 11, 'ALL', 'ALL', 'ALL', '', 0, ('mind/link/serial_link.cpp',), ('logs/trickrec.py',), ''),
     Stream('EVENT', 'reading', 'remote_eye', (), 'RX', 'EVENT', '', 0, 14, 'ALL', 'ALL', 'ALL', '', 0, ('mind/mind.cpp',), ('logs/boot.py', 'logs/learn.py', 'logs/lowpack.py'), "one frame carries many sources: the remote's keys, and the board's own falls, resets, limits and battery marks"),

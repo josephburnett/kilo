@@ -18,7 +18,6 @@ compliance (docs/known-gaps-worklist.md items 10, 11).
 
 from __future__ import annotations
 
-import shutil
 from dataclasses import replace
 
 import numpy as np
@@ -30,13 +29,10 @@ from kilo.protocol import kilo_protocol as P
 from kilo.tricks import dynamics as D
 from kilo.tricks import model as M
 from kilo.tricks.board import TRIPOD, Board
-from kilo.vbody.core import BUILD_SCRIPT
 
-pytestmark = pytest.mark.skipif(
-    not BUILD_SCRIPT.exists() or shutil.which("g++") is None or shutil.which("gcc") is None,
-    reason="needs g++/gcc for the body core")
-
-N = D.NOMINAL
+# the plan's own body: the planner does not know the legs' measured differences in length ([model.correction]
+# leg_dz_mm), which lean the stand by about 0.6 deg
+N = D.NOMINAL.with_(leg_dz_mm=(0.0,) * 4)
 KP = P.BALANCE_DEFAULTS["kp_q8"] / 256  # Kilo's (spec [balance])
 MODEL = BodyModel()
 LEVEL = 0.5  # the roll TELEMETRY reads on the stand with the model exact (the IMU's offset)
@@ -80,10 +76,7 @@ def play(rear, case: str, kp: float | None):
     p = CASES[case]
     st = D.starts(t)
     b = Board(t, pred, track=track, kp=kp, czp=p.body.czp_reseated)
-    try:
-        pr = D.simulate(t, p, end=D.STAND, t_end=float(st[-1]) + 0.5, board=b)
-    finally:
-        b.close()
+    pr = D.simulate(t, p, end=D.STAND, t_end=float(st[-1]) + 0.5, board=b)
     k = np.array([g["k"] for g in b.log]) * D.TICK_S
     top, down = info["top_frame"], info["down_frame"]
     arrive = st[top] + t.frames[top].dur * D.TICK_S
@@ -109,21 +102,18 @@ def test_every_key_says_what_he_stands_on(planned):
     on = [i for i, f in enumerate(pred["frames"]) if f["tripod"]]
     assert on == list(range(4, 11)), on  # rear, stretch, bat_l, unbat, bat_r, unbat, fold
     b = Board(t, pred, track=track, kp=KP)
-    try:
-        per = {}
-        i = 0
-        for f, kf in enumerate(t.frames):
-            for _ in range(2 if kf.hold else 1):
-                per.setdefault(f, []).append(b.keys[i][1])
-                i += 1
-        for f, keys in per.items():
-            for m in keys:
-                # every key says what the model has him on there; never nothing
-                assert m.support == pred["frames"][f]["support"] and m.support & 0xF, (f, m)
-                if f in on:
-                    assert m.support == TRIPOD and m.pitch == round(-track[f] * 16) < -66 * 16, (f, m)
-    finally:
-        b.close()
+    per = {}
+    i = 0
+    for f, kf in enumerate(t.frames):
+        for _ in range(2 if kf.hold else 1):
+            per.setdefault(f, []).append(b.keys[i][1])
+            i += 1
+    for f, keys in per.items():
+        for m in keys:
+            # every key says what the model has him on there; never nothing
+            assert m.support == pred["frames"][f]["support"] and m.support & 0xF, (f, m)
+            if f in on:
+                assert m.support == TRIPOD and m.pitch == round(-track[f] * 16) < -66 * 16, (f, m)
 
 
 def test_the_model_exact_the_balance_does_nothing(planned):

@@ -2,10 +2,11 @@
 as a library (body/test/virtual_board.h), its hardware seams the host's fakes.
 
 ``CoreBody`` is one board: bytes in (``feed``, ``send``), bytes out (``take``), a tick at a time (``step``), its
-IMU and battery as they were last set (``set_attitude``, ``set_battery``). It has no body to stand on: what moves
-it is whoever sets the attitude (kilo.tricks.board closes the loop through the dynamics; a run's script says it),
-or, with ``follow_model``, the mind's own prediction: while a stream of joint angles plays, the IMU reports the
-attitude the last TELEMETRY's reference had, a tick later.
+IMU and battery as they were last set (``set_attitude``, ``set_battery``). What moves it: with ``floor``, a body on the floor (kilo.tricks.dynamics World), standing from the
+moment its servos drive, level while they are limp; else whoever sets the attitude (kilo.tricks.board closes the
+loop through a whole play of the dynamics; a run's script says it), or, with ``follow_model``, the mind's own
+prediction: while a stream of joint angles plays, the IMU reports the attitude the last TELEMETRY's reference had,
+a tick later.
 
 Its time is the simulated clock's (kilo.vbody.lockstep ``LockClock``): ``step`` moves it; in lockstep the mind
 and the script move it; on a pty it is the wall's.
@@ -38,6 +39,7 @@ BOOT_S = 0.3  # reset to HELLO on the AVR: mostly the DMP firmware upload
 JOINT_LEGS = P.PoseFlags.JOINT_LF | P.PoseFlags.JOINT_RF | P.PoseFlags.JOINT_RB | P.PoseFlags.JOINT_LB
 IMU = {"none": 0, "fresh": 1, "err": 2}  # body/src/core/body.h ImuStatus
 ROOM = 1 << 16
+LIMP = -32768  # a joint's output while its servo is not driven
 
 
 class CoreBody:
@@ -46,11 +48,13 @@ class CoreBody:
 
     def __init__(self, clock: LockClock | None = None, *, config_state: int = P.ConfigState.OK, imu_ok: bool = True,
                  boot_s: float = BOOT_S, follow_model: bool = False, cause: int = P.ResetCause.COLD,
-                 fw_build: int = CORE_BUILD):
+                 fw_build: int = CORE_BUILD, floor: Any = None):
         self.clock = clock or LockClock()
         self.board = core.board()
         self.boot_us = round(boot_s * 1e6)
         self.follow_model = follow_model
+        self.floor = floor         # the body it stands on the floor with (kilo.tricks.dynamics Params)
+        self.world: Any = None     # ...and where he is on it (kilo.tricks.dynamics World)
         self.fw_build = fw_build
         self.sent: list[tuple[float, str, Any]] = []
         self._state = core.board_header().structs["vb_state"]()
@@ -151,8 +155,8 @@ class CoreBody:
                                                          rate_yaw_dps)))
 
     def script_attitude(self, *deg: float) -> None:
-        """set_attitude, and the IMU stops following the model (a run's script has the attitude from here on)."""
-        self.follow_model, self._follow = False, None
+        """set_attitude, and the IMU follows nothing else (a run's script has the attitude from here on)."""
+        self.follow_model, self._follow, self.floor = False, None, None
         self.set_attitude(*deg)
 
     def set_imu(self, status: str) -> None:
@@ -187,7 +191,24 @@ class CoreBody:
             self._following = f != (0, 0)
             self.board.vb_attitude(*f, 0, 0, 0)
         self.board.vb_tick()
+        if self.floor is not None:
+            self._stand()
         self._collect()
+
+    def _stand(self) -> None:
+        """The body on the floor moves with the joints just sent; the next tick's IMU reads it."""
+        from kilo.tricks import dynamics
+
+        out = self.state()["out"]
+        if LIMP in out:
+            self.world = None
+            self.set_attitude()
+            return
+        joints = [a / 16 for a in out]
+        if self.world is None:
+            self.world = dynamics.World(joints, self.floor)
+        s = self.world.tick(joints)
+        self.set_attitude(s.pitch, s.roll, s.rate_pitch, s.rate_roll, s.rate_yaw)
 
     def next_us(self) -> int:
         return self._next
@@ -251,10 +272,17 @@ def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(prog="python -m kilo.vbody.core", description=main.__doc__)
     ap.add_argument("--config-state", type=int, default=0, help="HELLO config_state (2 = DEFAULTED)")
     ap.add_argument("--lockstep", metavar="SOCKET", help="one simulated clock with the mind (kilo.vbody.lockstep)")
+    ap.add_argument("--floor", nargs="*", metavar="NAME=VALUE", help="on a body that stands on the floor (its IMU "
+                    "reads what the dynamics have him do), with these numbers of the model changed (com_dx_mm=-7)")
     Script.add_arguments(ap)
     args = ap.parse_args(argv)
     clock = LockClock()
-    body = CoreBody(clock, config_state=args.config_state, follow_model=True)
+    floor = None
+    if args.floor is not None:
+        from kilo.tricks import dynamics
+
+        floor = dynamics.NOMINAL.with_(**{k: float(v) for k, v in (x.split("=", 1) for x in args.floor)})
+    body = CoreBody(clock, config_state=args.config_state, follow_model=floor is None, floor=floor)
     script = Script.from_arguments(body, args)
     try:
         if args.lockstep:

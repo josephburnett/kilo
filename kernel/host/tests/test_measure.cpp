@@ -1,18 +1,15 @@
-// The self-measurement routine (measure/): the
-// script against the Python's vectors (tests/measure_vectors.txt, made on the
-// frozen model as this test is built; its poses' safety on Kilo's own body is a
-// requirement: test_requirements.cpp), and C5 twice in the whole Mind on a scripted
-// body: a run to its end (the stream, the balance off and back, the run in
+// The self-measurement routine (measure/): the script against the model it was laid out on (the frozen one, as
+// this test is built; its poses' safety on Kilo's own body is a requirement: test_requirements.cpp), and C5 twice in
+// the whole Mind on a scripted body: a run to its end (the stream, the balance off and back, the run in
 // the flight recorder, STAND), every key stopping it, a fall, the
 // refusals (battery, USB, not standing, not level, not still), a tip
 // cutting a sweep short, a tripod's lean that is not a tip, and the stop on
 // a tilt.
 #include <cmath>
 #include <cstdio>
+#include <cstdlib>
 #include <cstring>
-#include <fstream>
 #include <functional>
-#include <sstream>
 #include <string>
 #include <vector>
 #include "measure/measure.h"
@@ -26,84 +23,100 @@ using namespace kilo::measure;
 
 namespace {
 
-// ---- the script against the Python --------------------------------------------------------------
-void test_vectors(const char* path) {
-  std::ifstream in(path);
-  CHECKF(in.good(), "no %s", path);
-  std::string line;
+// ---- the script against the model ---------------------------------------------------------------
+struct Tick {
+  Pose pose;
+  int step;
+  uint32_t into;
+  planner::Attitude rest;
+  uint8_t support;
+};
+
+// The script on the frozen model, tip (an experiment, a tick into its step `phase`) told as Measure tells it.
+std::vector<Tick> played(const char* tip_exp = nullptr, const char* phase = "", uint32_t at = 0) {
+  static const planner::BodyModel m;
+  const Step* st;
+  steps(&st);
   Script s;
-  planner::BodyModel m;
-  struct Tip {
-    int exp;
-    uint32_t seen;
-  };
-  std::vector<Tip> tips;
+  std::vector<Tick> out;
+  Tick t;
+  bool first;
   uint8_t prev = 0xF;
-  long ticks = 0, runs = 0;
-  double worst = 0;
-  while (std::getline(in, line)) {
-    if (line.empty() || line[0] == '#') continue;
-    std::istringstream ss(line);
-    std::string w;
-    ss >> w;
-    if (w == "run") {
-      s.reset();
-      tips.clear();
-      prev = 0xF;
-      runs++;
-    } else if (w == "tip") {
-      Tip t;
-      ss >> t.exp >> t.seen;
-      tips.push_back(t);
-    } else if (w == "t") {
-      // script.poses: a tip once the planner is TIP_SEEN_LAG_TICKS (7) past it, in its experiment
-      for (size_t i = 0; i < tips.size(); i++) {
-        if (!s.done() && s.step().exp == tips[i].exp && tips[i].seen + 7 <= s.tick()) {
-          s.tip(tips[i].seen);
-          tips.erase(tips.begin() + (long)i);
-          break;
-        }
-      }
-      uint32_t tick;
-      int step, first, x[4], z[4], sup, h[3];
-      double p, r;
-      ss >> tick >> step >> first >> x[0] >> x[1] >> x[2] >> x[3] >> z[0] >> z[1] >> z[2] >> z[3] >> p >> r >> sup >>
-          h[0] >> h[1] >> h[2];
-      Pose pose;
-      bool f = false;
-      bool ok = s.next(&pose, &f);
-      CHECKF(ok, "tick %u: the script ended early", tick);
-      if (!ok) return;
-      bool same = (int)f == first && s.step_index() == step && pose.has_head == (h[0] != -999);
-      for (int k = 0; k < 4; k++) same = same && pose.x[k] == x[k] && pose.z[k] == z[k];
-      for (int k = 0; k < 3; k++) same = same && (!pose.has_head || pose.head[k] == h[k]);
-      CHECKF(same, "tick %u: step %d/%d first %d/%d x %d %d %d %d (want %d %d %d %d) z %d %d %d %d", tick,
-             s.step_index(), step, (int)f, first, pose.x[0], pose.x[1], pose.x[2], pose.x[3], x[0], x[1], x[2], x[3],
-             pose.z[0], pose.z[1], pose.z[2], pose.z[3]);
-      real xs[4], zs[4];
-      for (int k = 0; k < 4; k++) {
-        xs[k] = pose.x[k];
-        zs[k] = pose.z[k];
-      }
-      uint8_t got = 0;
-      planner::Attitude a = rigid_rest(m, xs, zs, prev, &got);
-      prev = got;
-      double d = std::fmax(std::fabs(a.pitch - p), std::fabs(a.roll - r));
-      worst = std::fmax(worst, d);
-      CHECKF(d < 0.02 && got == sup, "tick %u: rest %.4f %.4f sup %d, want %.4f %.4f sup %d", tick, (double)a.pitch,
-             (double)a.roll, got, p, r, sup);
-      ticks++;
-      if (!same) return;
-    } else if (w == "end") {
-      long n;
-      ss >> n;
-      Pose pose;
-      bool f;
-      CHECKF(!s.next(&pose, &f) && s.done(), "the script goes on past %ld ticks", n);
+  while (s.next(&t.pose, &first)) {
+    t.step = s.step_index();
+    t.into = s.into();
+    real x[4], z[4];
+    for (int k = 0; k < 4; k++) {
+      x[k] = t.pose.x[k];
+      z[k] = t.pose.z[k];
+    }
+    t.rest = rigid_rest(m, x, z, prev, &t.support);
+    prev = t.support;
+    const Step& now = st[t.step];
+    if (tip_exp != nullptr && !std::strcmp(kExperimentTable[now.exp].name, tip_exp) && !std::strcmp(now.phase, phase) &&
+        t.into == at)
+      CHECK(s.tip((uint32_t)out.size()));
+    out.push_back(t);
+  }
+  return out;
+}
+
+void test_script() {
+  const planner::BodyModel m;
+  CHECK(std::fabs(m.stance_height(KILO_GAIT_STANCE_H_256) - kHomeZ) < (real)0.5);
+  const Step* st;
+  int n = steps(&st);
+  std::vector<Tick> all = played();
+  CHECK(all.size() == max_ticks() && all.back().step == n - 1);
+  int sweeps = 0;
+  for (size_t i = 1; i < all.size(); i++) {
+    CHECK(all[i].step == all[i - 1].step || (all[i].step == all[i - 1].step + 1 && all[i].into == 0));
+    for (int k = 0; k < 4; k++) {
+      // a sweep creeps, everything else ramps: no foot jumps (a stair is its 6 mm in two ticks, a lift 5 in three)
+      int dx = std::abs(all[i].pose.x[k] - all[i - 1].pose.x[k]), dz = std::abs(all[i].pose.z[k] - all[i - 1].pose.z[k]);
+      CHECKF(dx <= (st[all[i].step].kind == StepKind::Sweep ? 1 : 6) && dz <= 6, "tick %zu: %d %d mm", i, dx, dz);
     }
   }
-  std::printf("measure vectors (%s): %ld runs, %ld ticks, rest within %.4f deg\n", path, runs, ticks, worst);
-  CHECK(runs == 2 && ticks > 11500);
+  for (int e = 0; e < kExperiments; e++) {
+    const Experiment& ex = kExperimentTable[e];
+    if (ex.lifted < 0) continue;
+    // each sweep starts on the three feet the lifted one leaves, and ends tipped onto it by what the table says
+    const Tick *a = nullptr, *b = nullptr;
+    for (const Tick& t : all) {
+      if (st[t.step].exp != e || st[t.step].kind != StepKind::Sweep) continue;
+      if (a == nullptr) a = &t;
+      b = &t;
+    }
+    if (a == nullptr) {
+      CHECKF(false, "%s: no sweep", ex.name);
+      continue;
+    }
+    sweeps++;
+    CHECKF(a->support == (0xF & ~(1u << ex.lifted)) && (b->support >> ex.lifted & 1), "%s: on %x, then %x", ex.name,
+           a->support, b->support);
+    real dp = b->rest.pitch - a->rest.pitch, dr = b->rest.roll - a->rest.roll;
+    CHECKF(std::fabs(dp - ex.tip_pitch_a16 / (real)16) < (real)0.5 && std::fabs(dr - ex.tip_roll_a16 / (real)16) < (real)0.5,
+           "%s: tips %.2f %.2f deg, the table %.2f %.2f", ex.name, (double)dp, (double)dr, ex.tip_pitch_a16 / 16.0,
+           ex.tip_roll_a16 / 16.0);
+  }
+  CHECK(sweeps == 8);
+}
+
+void test_a_tip_ends_its_sweep() {
+  const Step* st;
+  steps(&st);
+  auto sweep = [&](const std::vector<Tick>& all, const char* exp) {
+    std::vector<int> x;
+    for (const Tick& t : all)
+      if (st[t.step].kind == StepKind::Sweep && !std::strcmp(kExperimentTable[st[t.step].exp].name, exp))
+        x.push_back(t.pose.x[0]);
+    return x;
+  };
+  std::vector<int> whole = sweep(played(), "edge_lf"), cut = sweep(played("edge_lf", "sweep", 30), "edge_lf");
+  CHECK(cut.size() < whole.size() && std::abs(cut.back() - cut[30]) == kTipExtraMm);
+  // he tipped as the foot came up: only the last few millimetres are swept
+  std::vector<int> up = sweep(played("edge_rf", "lifted", 3), "edge_rf");
+  CHECK(up.size() == (size_t)(kTipExtraMm * kTicksPerMm));
 }
 
 // ---- C5 twice in the whole Mind ---------------------------------------------------------------------------
@@ -486,12 +499,10 @@ void test_lean_is_not_a_tip() {
 
 }  // namespace
 
-int main(int argc, char** argv) {
-  const char* path = "tests/measure_vectors.txt";
-  for (int i = 1; i < argc; i++)
-    if (std::strstr(argv[i], "measure_vectors")) path = argv[i];
+int main() {
   return run_cases("measure", {
-      {"test_vectors", [path] { test_vectors(path); }},
+      CASE(test_script),
+      CASE(test_a_tip_ends_its_sweep),
       CASE(test_full_run),
       CASE(test_stops),
       CASE(test_fall_and_tilt),

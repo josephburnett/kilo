@@ -23,7 +23,6 @@ from pathlib import Path
 import pytest
 
 from kilo import core, engine
-from kilo.measure import script as measure_script
 from kilo.planner import model as PM
 from kilo.planner.model import BodyModel
 from kilo.protocol import kilo_protocol as P
@@ -215,8 +214,6 @@ def test_the_consumers_read_the_model():
     # no part of the mind keeps numbers of its own beside the model
     assert "views" not in tomllib.loads(code("protocol/spec.toml"))["model"]
     assert not any(k.startswith("MODEL_VIEW") for k in dir(P))
-    # the measurement's home height is the model's STANCE
-    assert round(M.stance_height()) == measure_script.HOME_Z
 
 
 def test_kilo_czp_is_the_body_tests_table():
@@ -264,101 +261,12 @@ def test_the_bodys_reach_cap_is_the_models_within_a_quarter_mm():
 
 
 # ---- kilo model ------------------------------------------------------------------------------------
-FIT = Path(__file__).parent / "fixtures" / "self_measure_2026_11_21.fit.json"  # the first run on Kilo (format 1)
-
-
 def test_model_show_says_where_every_number_comes_from():
     from kilo import cli_model
 
-    text = cli_model.show(cli_model.load_fit(FIT))
-    for word in ("LEG_LB_MM", "stand_com_x_mm", "the owner's ruler, 2026-11-16", "trot_rock_extra_ms",
-                 "THE MEASUREMENT AGAINST THE MODEL"):
-        assert word in text, word
-    assert "DISAGREE" not in text
-
-
-def test_model_changes_from_the_first_run_and_from_a_script_2_fit():
-    import json
-    import tomllib
-
-    from kilo import cli_model as CM
-
-    spec = (REPO / "protocol" / "spec.toml").read_text()
-    live = tomllib.loads(spec)["model"]["correction"]  # the spec the change is planned on, not the tests' model
-    ch = {c.fit: c for c in CM.plan_changes(CM.load_fit(FIT), spec)}
-    assert ch["com_x"].applied and ch["com_x"].new == pytest.approx(live["com_dx_mm"] - 3.1, abs=0.05)
-    assert "plausible" in ch["com_z"].why_not      # -40: the fit's limit (format 1 has no at_limit flag)
-    assert "error" in ch["lag_ms"].why_not and "no place" in ch["tip_ms"].why_not
-    # the keys script 2's fit adds, and its at_limit flag
-    fit = json.loads(FIT.read_text())
-    fp = fit["parameters"]
-    fp["length"] = {"value": 133.2, "sd": 0.6, "model": 123.0, "fitted": True, "significant": True}
-    fp["track"] = {"value": 68.7, "sd": 0.5, "model": 65.0, "fitted": True, "significant": True}
-    fp["x_scale"] = {"value": 0.98, "sd": 0.02, "model": 1.0, "fitted": True, "significant": False}
-    fp["com_z"] = dict(fp["com_z"], value=-6.0, at_limit=True)
-    fp["sag"] = dict(fp["sag"], value=2.6, sd=0.4, significant=True)
-    fp["lag_ms"] = dict(fp["lag_ms"], value=61.4, sd=2.0, significant=True)
-    changes = CM.plan_changes(fit, spec)
-    ch = {c.fit: c for c in changes}
-    assert (ch["length"].new, ch["track"].new, ch["lag_ms"].new, ch["sag"].new) == (133, 69, 61, 2.6)
-    assert "limit" in ch["com_z"].why_not and "no place" in ch["x_scale"].why_not
-    new = tomllib.loads(CM.edit_spec(spec, changes, "self-measurement test, applied today"))
-    old = tomllib.loads(spec)
-    params = {p["name"]: p["default"] for p in new["params"]}
-    assert (params["LEG_LB_MM"], params["LEG_W_MM"]) == (133, 69)
-    c = new["model"]["correction"]
-    assert (c["com_dx_mm"], c["com_dy_mm"], c["com_dz_mm"], c["sag_deg_per_kg_cm"]) == (
-        pytest.approx(live["com_dx_mm"] - 3.1, abs=0.05), pytest.approx(live["com_dy_mm"] - 0.7, abs=0.05),
-        old["model"]["correction"]["com_dz_mm"], 2.6)
-    assert new["model"]["servo_lag_ms"] == 61 and new["model"]["servo_tau_ms"] == old["model"]["servo_tau_ms"]
-    assert new["model"]["about"]["correction.com_dx_mm"][2] == "self-measurement test, applied today"
-    assert new["model"]["about"]["correction.com_dz_mm"] == old["model"]["about"]["correction.com_dz_mm"]
-
-
-def test_each_servo_is_the_robots_until_measured_and_apply_sets_one():
-    """[model.correction] servo_*: by legacy joint id, all alike by default (the model and the
-    tricks' dynamics as before); a fit's "KIND:joint" numbers land at that joint's id."""
-    from kilo import cli_model as CM
-    from kilo.tricks import dynamics as D
-
-    m = PM.BodyModel()
-    assert len(m.servo_give) == len(m.servo_lag_d_ms) == len(m.servo_tau_d_ms) == 16
-    spec = (REPO / "protocol" / "spec.toml").read_text()
-    fit = {"parameters": {
-        "lag_d_ms:lb_knee": {"value": 38.4, "sd": 9.0, "model": 0.0, "fitted": True, "significant": True},
-        "give:lb_shoulder": {"value": 1.62, "sd": 0.2, "model": 1.0, "fitted": True, "significant": True},
-        "give:rb_shoulder": {"value": 1.05, "sd": 0.2, "model": 1.0, "fitted": True, "significant": False},
-        "give:no_such": {"value": 2.0, "sd": 0.2, "model": 1.0, "fitted": True, "significant": True}}}
-    ch = {c.fit: c for c in CM.plan_changes(fit, spec)}
-    lb_knee, lb_sh = 15, 11  # legacy ids (kilo.tricks.model.JOINT_IDS)
-    assert ch["lag_d_ms"].new[lb_knee] == 38.0 and sum(ch["lag_d_ms"].new) == 38.0
-    assert ch["give"].new[lb_sh] == 1.62 and ch["give"].new[10] == 1.0  # not significant: left as it is
-    new = tomllib.loads(CM.edit_spec(spec, list(ch.values()), "test"))["model"]["correction"]
-    assert new["servo_lag_d_ms"][lb_knee] == 38.0 and new["servo_give"][lb_sh] == 1.62
-    b = replace(m, servo_give=tuple(new["servo_give"]), servo_lag_d_ms=tuple(new["servo_lag_d_ms"]))
-    assert b.servo_give == D.per_joint(1.0, lb_shoulder=1.62) and b.servo_lag_d_ms == D.per_joint(lb_knee=38.0)
-
-
-@pytest.mark.slow
-def test_model_apply_dry_run_changes_nothing_and_reports():
-    """The first run's fit through the whole of ``kilo model apply --dry-run``:
-    the spec, the bindings and the vectors are rebuilt in a temporary
-    copy, the report says what changed for Kilo, and this checkout is untouched."""
-    from kilo import cli_model as CM
-
-    watched = [REPO / "protocol" / "spec.toml", REPO / "mind" / "kilo" / "protocol" / "kilo_protocol.py",
-               REPO / "kernel" / "host" / "tests" / "measure_vectors.txt"]
-    before = [p.read_bytes() for p in watched]
-    lines: list[str] = []
-    rc = CM.apply(FIT, dry_run=True, say=lines.append)
-    text = "\n".join(lines)
-    assert rc == 0, text
-    assert [p.read_bytes() for p in watched] == before
-    assert "centre of mass, standing: 4.4 -> 1.3 mm ahead" in text
-    assert "crawl" in text
-    assert "Dry run: nothing was changed" in text and "FAILED" not in text
-    # the intent layer is made from the model too (kernel/host/test.sh checks gen_intent.py and its vectors)
-    assert "gen_intent.py" in text and "the intent golden vectors" in text
+    text = cli_model.show()
+    for key, (what, _, source) in P.MODEL_ABOUT.items():
+        assert key.split(".")[-1] in text and what in text and source in text, key
 
 
 def test_the_boards_loop_numbers_are_the_specs():

@@ -84,8 +84,8 @@ the mind (`kilo param`, the host channel's `PARAM_GET` and `PARAM_SET`).
 
 `[model]` and the `LEG_*` params are the body model that every move is
 planned on. `[model.about]` gives each number's meaning and where it came
-from. `kilo model apply FILE.fit.json` writes a self-measurement's
-corrections into `[model.correction]` and regenerates.
+from. `kilo model fit RUN.krec --apply` writes what a self-measurement finds into
+it and regenerates.
 
 `[loops.*]` holds the numbers the mind's motion loops act by, a table per
 loop: gains, limits, waits and counts. They become `KILO_LOOP_<LOOP>_<NAME>`

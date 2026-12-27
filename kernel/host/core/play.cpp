@@ -1,6 +1,9 @@
 // The trick dynamics and the rigid check (kernel/mind/sim) for the laptop, on the double-precision model (exact.cpp).
 #include <string.h>
+#include <algorithm>
+#include <cmath>
 #include "core.h"
+#include "measure/script.h"
 #include "sim/dynamics.h"
 #include "sim/rigid.h"
 
@@ -45,24 +48,65 @@ namespace {
 struct Standing {
   Params p;
   World w;
-  Standing(const BodyModel& b, const double* start) : p(b), w(p, start) {}
+  V3 from;
+  Standing(const BodyModel& b, const double* start, const double* mu) : p(b), w(p, start), from(w.at()) {
+    memcpy(p.mu, mu, sizeof p.mu);
+  }
 };
 }  // namespace
 
-void* kcd_world(const void* b, const double* start) { return new Standing(*(const BodyModel*)b, start); }
+void* kcd_world(const void* b, const double* start, const double* mu) {
+  return new Standing(*(const BodyModel*)b, start, mu);
+}
 void kcd_world_free(void* world) { delete (Standing*)world; }
-void kcd_world_tick(void* world, const double* joints, double* imu) {
+void kcd_world_tick(void* world, const double* joints, kcd_world_says* out) {
   World& w = ((Standing*)world)->w;
   Row r;
   memcpy(r.a, joints, sizeof r.a);
   w.reach(&r);
   w.sent.push_back(r);
-  double pitch, roll;
-  w.imu(&pitch, &roll);
+  auto heading = [&w] { return planner::degrees(std::atan2(w.R[1][0], w.R[0][0])); };
+  double from[3] = {0, 0, heading()};
+  w.imu(&from[0], &from[1]);
   for (int ms = 0; ms < (int)KILO_TICK_MS; ms++) w.step();
-  w.imu(&imu[0], &imu[1]);
-  imu[2] = (imu[0] - pitch) * 1000 / KILO_TICK_MS;
-  imu[3] = (imu[1] - roll) * 1000 / KILO_TICK_MS;
+  w.imu(&out->pitch, &out->roll);
+  double turned = std::remainder(heading() - from[2], 360.0);
+  out->rate_pitch = (out->pitch - from[0]) * 1000 / KILO_TICK_MS;
+  out->rate_roll = (out->roll - from[1]) * 1000 / KILO_TICK_MS;
+  out->rate_yaw = turned * 1000 / KILO_TICK_MS;
+  out->heading += turned;
+  out->x = w.at().x - ((Standing*)world)->from.x;
+  out->y = w.at().y - ((Standing*)world)->from.y;
+}
+
+int kcd_measure_script(const void* b, kcd_measure_tick* out, int max) {
+  measure::Script s;
+  measure::Pose p;
+  uint8_t support = 0xF;
+  bool first;
+  int n = 0;
+  for (; s.next(&p, &first); n++) {
+    if (out == nullptr || n >= max) continue;
+    kcd_measure_tick& t = out[n];
+    real x[4], z[4];
+    for (int k = 0; k < 4; k++) {
+      x[k] = t.x[k] = p.x[k];
+      z[k] = t.z[k] = p.z[k];
+    }
+    planner::Attitude a = measure::rigid_rest(*(const BodyModel*)b, x, z, support, &support);
+    t.step = s.step_index();
+    t.has_head = p.has_head;
+    std::copy(p.head, p.head + 3, t.head);
+    t.support = support;
+    t.pitch = a.pitch;
+    t.roll = a.roll;
+  }
+  return n;
+}
+const char* kcd_measure_step(int step, int phase) {
+  const measure::Step* steps;
+  if (step < 0 || step >= measure::steps(&steps)) return "";
+  return phase ? steps[step].phase : measure::kExperimentTable[steps[step].exp].name;
 }
 
 void kcd_free(void* played) { delete (Played*)played; }

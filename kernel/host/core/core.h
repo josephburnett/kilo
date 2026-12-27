@@ -328,11 +328,24 @@ void kcd_played(const void* played, kcd_played_says* out);
 // "clear", "grip", "up", "gyro", "servo" (double), "frame" (int32), "contacts" (uint64); *n its values.
 const void* kcd_column(const void* played, const char* name, int* n);
 void kcd_event_at(const void* played, int i, kcd_event* out);
-// Kilo standing on the floor (sim World), a tick of the board at a time: the joints it sends (degrees) in, 20 ms
-// on, TELEMETRY's pitch, roll and their rates out.
-void* kcd_world(const void* body, const double* start);
-void kcd_world_tick(void* world, const double* joints, double* imu);
+// Kilo standing on the floor (sim World), a tick of the board at a time: the joints it sends (degrees) in; 20 ms
+// on, what TELEMETRY would read, and where on the floor he is.
+struct kcd_world_says {
+  double pitch, roll, rate_pitch, rate_roll, rate_yaw;
+  double x, y, heading;  // mm from where he started, ahead and to his left; turned to his left in all (deg)
+};
+void* kcd_world(const void* body, const double* start, const double* mu);  // mu: kKcSimPoints
+void kcd_world_tick(void* world, const double* joints, kcd_world_says* out);  // out: as the last call left it
 void kcd_world_free(void* world);
+// A tick of the self-measurement when no sweep tips (measure/script.h): its feet (mm) and head (deg), and the
+// rigid model's rest there.
+struct kcd_measure_tick {
+  int step, has_head, support;
+  int x[4], z[4], head[3];
+  double pitch, roll;
+};
+int kcd_measure_script(const void* body, kcd_measure_tick* out, int max);  // the ticks in all (out null: counted)
+const char* kcd_measure_step(int step, int phase);  // the step's experiment, or its phase
 // A move on the rigid model (sim/rigid.h), from rest in the first of n poses (11 joints each); servos as kc_rest.
 void kcd_rigid(const void* b, int servos, const double* poses, int n, kcd_rigid_says* out);
 // Body -> world (rows) at TELEMETRY's pitch and roll, any way up (engine/rest.h orientation_of); STANCE's joints.

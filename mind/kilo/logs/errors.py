@@ -121,10 +121,10 @@ QUANTITIES: dict[str, Q] = {
         (15, "Turning"), (16, "He pulls to the left"),
         (19, "The heading hold assumes the feet deliver the whole stride"))),
     "walk_roll_swing": Q("walk swing", "deg", "a walk's roll swing per step cycle (against the plan's own)", (
-        "model.correction.sway_roll_hz", "model.correction.sway_roll_damp"), (
+        "model.correction.servo_give", "model.servo_lag_ms", "model.servo_tau_ms"), (
         (18, "The plan predicts no swing"), (11, "Each servo's own behaviour, and the sway"))),
     "walk_nose_up_swing": Q("walk swing", "deg", "a walk's nose-up swing per step cycle (against the plan's own)", (
-        "model.correction.sway_pitch_hz", "model.correction.sway_pitch_damp"), (
+        "model.correction.servo_give", "model.servo_lag_ms", "model.servo_tau_ms"), (
         (18, "The plan predicts no swing"), (11, "Each servo's own behaviour, and the sway"))),
     "trot_rock": Q("walk swing", "deg", "the tip a straight trot's diagonals end with", (
         "model.travel.trot_rock_extra_ms",), ((17, "The trot's rock"),)),
@@ -159,7 +159,8 @@ WRITTEN_BACK = (
                            "limit, from its plays' dips)"),
     ("battery.bounds", "kilo log battery --write, and kilo log refresh (the voltages the hardware survived and "
                        "failed at)"),
-    ("model.correction.servo_give, sway_*", "kilo model fit --apply (the self-measurement's runs, C5)"),
+    ("model.correction.*, model.servo_lag_ms, model.servo_tau_ms, LEG_LB_MM, LEG_W_MM",
+     "kilo model fit --apply (the self-measurement's runs, C5)"),
     ("model.travel.*_yaw_dps, *_turn_yaw_dps", "kilo log refresh --write (each gait's own turn: the mean over "
                                                "boots of its walks)"),
 )

@@ -21,7 +21,6 @@ from __future__ import annotations
 
 import json
 import math
-import shutil
 from pathlib import Path
 
 import numpy as np
@@ -30,16 +29,13 @@ import pytest
 from kilo.tricks import dynamics as D
 from kilo.tricks.board import Board
 from kilo.tricks.model import CANONICAL, Easing, Keyframe, Trick
-from kilo.vbody.core import BUILD_SCRIPT
 
 FIXTURE = Path(__file__).parent / "fixtures" / "rear_up_stand_b31.json"
 B28 = Path(__file__).parent / "fixtures" / "rear_up_stand_2026_12_10_b28.json"
 RECORDING = Path(__file__).resolve().parents[2] / "data" / "run-b31-27s-trick-2.krec"
-N = D.NOMINAL
+N = D.NOMINAL.with_(leg_dz_mm=(0.0,) * 4)  # the plan's own body: his legs alike, as the planner has them
 LOWER = 5.50     # s: "lower" begins (the fold's hold ends)
 STOP = 6.03      # s: the watch stopped the play on the roll
-needs_core = pytest.mark.skipif(not BUILD_SCRIPT.exists() or shutil.which("g++") is None or shutil.which("gcc") is None,
-                                reason="needs g++/gcc for the body core")
 
 
 @pytest.fixture(scope="module")
@@ -92,10 +88,7 @@ def replay(fx: dict, p=N, t_end: float = 6.1):
     """The play on the dynamics, the board playing the keys boot 31's mind sent: (prediction, its turn rate, the
     board's log)."""
     b = Board(None, None, czp=p.body.czp_reseated, sent=fx["plays"][0]["keys"])
-    try:
-        pr = D.simulate(trick_of(fx["frames"]), p, end=D.STAND, t_end=t_end, board=b)
-    finally:
-        b.close()
+    pr = D.simulate(trick_of(fx["frames"]), p, end=D.STAND, t_end=t_end, board=b)
     return pr, D.turn_rate(pr.nose_up, pr.roll, pr.gyro), b.log
 
 
@@ -160,7 +153,6 @@ def test_the_play_as_recorded(fx, rec):
         assert abs(pitch - rec[i, 1]) < 2.0 and abs(roll - rec[i, 2]) < 2.0, (t[i], pitch, roll, rec[i, 1:3])
 
 
-@needs_core
 def test_the_dynamics_against_the_play(fx, rec):
     """Frame by frame, the board playing boot 31's keys on the body model: the support it played is the recorded
     one; the rise's nose up within 3 deg; the stand's within 1 (66.6 against 66.2 to 67.4); the settle 3.5 deg
@@ -184,7 +176,6 @@ def test_the_dynamics_against_the_play(fx, rec):
     assert max(abs(g["corr"][0]) for g in log) == 0
 
 
-@needs_core
 @pytest.mark.parametrize("name, p, why", [
     # a slower right hind knee: the right signs (the rise turns him left and leans him left, the lower turns him
     # right and rolls him right), at a quarter of the size; and it leans boot 28's stand to his left, which leaned right
@@ -229,7 +220,6 @@ def test_the_tail_tip_is_dragged_on_the_way_down(fx):
     assert float(np.interp(STOP, grippy.t, grippy.nose_up)) < 0
 
 
-@needs_core
 def test_the_tripod_balance_rocks_the_model_not_kilo(fx, rec):
     """The board's law on the hind feet (gain 0.5 of the mind's 0.99, past the 2 deg dead band, the residual the
     roll less the correction) gives the recorded correction from the recorded roll within 0.1 deg (-1.84
@@ -366,7 +356,6 @@ def test_three_boots_go_right_whatever_the_lean_and_the_correction(rec, rec32):
         assert at(r, lo, 2) > lean and r[m, 5].min() < -55 and r[m][-1, 2] < -13
 
 
-@needs_core
 def test_the_dynamics_do_not_reproduce_b32(fx32, rec32):
     """The board playing boot 32's keys on the body model: the stand's nose up within 2 deg, and the way down
     neither turns nor rolls him. The tail's tip 14 mm to his left (the tail 10 deg off centre; the front video
@@ -374,10 +363,7 @@ def test_the_dynamics_do_not_reproduce_b32(fx32, rec32):
     19: the tail is not the cause on this model."""
     def run(p):
         b = Board(None, None, czp=p.body.czp_reseated, sent=fx32["plays"][0]["keys"])
-        try:
-            pr = D.simulate(trick_of(fx32["frames"]), p, end=D.STAND, t_end=STOP32 + 0.05, board=b)
-        finally:
-            b.close()
+        pr = D.simulate(trick_of(fx32["frames"]), p, end=D.STAND, t_end=STOP32 + 0.05, board=b)
         turn = D.turn_rate(pr.nose_up, pr.roll, pr.gyro)
         return pr, turned(pr.t, turn, LOWER32, STOP32), float(np.interp(STOP32, pr.t, pr.roll))
     pr, turn, roll = run(N)

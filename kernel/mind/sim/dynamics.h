@@ -102,6 +102,7 @@ class World {
   void reach(Row* r) const;
   void reach(Row* r, const Row& last) const;
   const Row& start() const { return start_; }
+  const V3& at() const { return x_; }  // the centre of mass (world, mm)
 
   std::vector<Row> sent;  // the command of each 20 ms tick from t 0 (past the last: the last)
   real R[3][3];           // body -> world

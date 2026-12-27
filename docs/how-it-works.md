@@ -628,7 +628,7 @@ stream is not yet what it should be; the worklist has the items.
 | EPOCH | belief | board | RX TELEMETRY.epoch | 25 | all | link/body_state.cpp, link/serial_link.cpp | logs/walkrec.py |  |
 | HELLO | belief | board | RX HELLO | on change | all | link/serial_link.cpp | logs/events.py, logs/index.py, logs/lowpack.py |  |
 | JOINTS | command | board | RX JOINTS | on change | all | - | - | nothing reads it and nothing asks the board for it (SET_STREAM keeps it off): the joints' angles as sent to the servos are not in a recording |
-| BATTERY_RAW | reading | pack | RX BATTERY_RAW | 10 | all | - | logs/boardbatt.py |  |
+| BATTERY_RAW | reading | pack | RX BATTERY_RAW | 10 | all | - | logs/battery.py |  |
 | IMU_RAW | reading | gyro | RX IMU_RAW | on change | all | - | - | nothing reads it and nothing asks the board for it: the accelerometer is in no recording |
 | ACK | belief | board | RX ACK | on change | all | link/serial_link.cpp | logs/trickrec.py |  |
 | EVENT | reading | remote_eye | RX EVENT | on change | all | mind.cpp | logs/boot.py, logs/learn.py, logs/lowpack.py | one frame carries many sources: the remote's keys, and the board's own falls, resets, limits and battery marks |
