@@ -99,22 +99,18 @@ void test_sign_and_zero_by_the_model() {
 
 // The screen: which tricks the model calls risky, and that the keys and the random mode follow from it.
 // Butt_up asked the left front leg 17.5 and 27.75 degrees past its servo's travel. Made, every row's
-// leg angle is what its joint reaches (clamped there), and the log says so once.
+// leg angle is what its joint reaches (clamped there), and the cuts are counted.
 void test_rows_clamped_to_reach() {
   planner::BodyModel m;
   static Skills sk;
-  CaptureLog log;
-  sk.set_log(&log);
   CHECK(sk.build(m, "butt_up"));
-  CHECK(sk.reach_cuts() > 0 && log.has("skill butt_up: ") && log.has("past what the joint reaches"));
+  CHECK(sk.reach_cuts() > 0);
   const tricks::Trick& t = sk.trick();
   for (int f = sk.first_row(); f < sk.rows_end(); f++)
     for (int k = 3; k < kJoints; k++) {
       real a = t.frames[f].ang[k];
       CHECKF(planner::m_fabs(applied(m, Servos::Reseated, k, a) - a) <= (real)1.0, "frame %d joint %d: %d", f, k, (int)a);
     }
-  size_t lines = log.lines.size();
-  CHECK(sk.build(m, "butt_up", Use::Laptop, KILO_POSTURE_SIT) && log.lines.size() == lines);  // once
 }
 
 void test_the_screen_decides() {
@@ -239,14 +235,13 @@ void test_every_trick_plays_to_its_end() {
   {  // the OVERLOAD warning, on a model whose servos give way almost at once (no trick is overloaded on the
      // body model): the trick plays, warned and counted, never refused
     Rig r(remote_on());
-    r.attach_recorder();
     r.mind.body_for_test().hold_over_s = (real)0.01;
     r.key(0x02, 40);
     r.run_ms(200);
     CHECK(r.mind.laptop_trick("hands_up") == nullptr);
     CHECK(play_out(r, 60000));
     const tricks::PlayResult& p = r.mind.player().result();
-    CHECKF(p.overload && !p.refused && r.log.has("trick hands_up: OVERLOAD: the model says a servo gives way"),
+    CHECKF(p.overload && !p.refused,
            "overload %d refused %d over %.2f", (int)p.overload, (int)p.refused, (double)p.over_s);
     char line[204];
     r.mind.metric_line(3, line, sizeof line);
@@ -257,8 +252,7 @@ void test_every_trick_plays_to_its_end() {
 
     for (int i = 0; i < kSkillCount; i++) {
       Rig r(remote_on());
-      r.attach_recorder();
-      r.key(0x02, 40);  // B6: standing
+        r.key(0x02, 40);  // B6: standing
       r.run_ms(200);
       const char* name = kSkills[i].name;
       CHECKF(r.mind.laptop_trick(name) == nullptr, "%s", name);
@@ -276,13 +270,11 @@ void test_every_trick_plays_to_its_end() {
       // handstand and the push-up (rolled onto one side); every other one within hold_over_s.
       bool heavy = !std::strcmp(name, "high_five") || !std::strcmp(name, "handstand") || !std::strcmp(name, "push_up");
       std::printf("skills: %s past hold_kgcm for %.2f s by the model\n", name, (double)p.over_s);
-      char over[64];
-      std::snprintf(over, sizeof over, "trick %s: OVERLOAD: the model says a servo gives way", name);
       if (heavy)
-        CHECKF(p.overload && r.log.has(over) && p.over_s > 3 && !p.refused, "%s: overload %d refused %d over %.2f",
+        CHECKF(p.overload && p.over_s > 3 && !p.refused, "%s: overload %d refused %d over %.2f",
                name, (int)p.overload, (int)p.refused, (double)p.over_s);
       else
-        CHECKF(!p.overload && !r.log.has(over) && p.over_s < 0.8f && !p.refused,
+        CHECKF(!p.overload && p.over_s < 0.8f && !p.refused,
                "%s: overload %d refused %d over %.2f", name, (int)p.overload, (int)p.refused, (double)p.over_s);
       bool beyond = false;
       for (int f = 0; tr != nullptr && tr->track_a16 != nullptr && f < tr->n_frames; f++)
@@ -298,8 +290,6 @@ void test_every_trick_plays_to_its_end() {
       CHECKF(p.state == tricks::PlayState::Done && p.reason == tricks::kDone, "%s: state %d reason %d %s", name,
              (int)p.state, (int)p.reason, p.error ? p.error : (p.guard ? p.guard : ""));
       char want[64];
-      std::snprintf(want, sizeof want, "%s started: from", name);
-      CHECKF(r.log.has(want), "%s", name);
       // back where it started: the end posture latched is the one he was in (the remote's: standing)
       CHECKF(r.mind.player().trick() != nullptr && r.mind.player().trick()->end_posture == KILO_POSTURE_STAND, "%s",
              name);
@@ -311,7 +301,7 @@ void test_every_trick_plays_to_its_end() {
         if (run != nullptr && std::string(run->text, run->text_len) == want) found = true;
       }
       CHECKF(found, "%s", want);
-      CHECKF(r.log.has("model"), "%s: no predicted-against-measured line", name);
+      CHECKF(p.has_worst, "%s: nothing compared with the model", name);
     }
   }
 }
@@ -322,7 +312,9 @@ void test_the_keys() {
   struct {
     uint8_t cmd;
     const char* name;
-  } keys[] = {{0x30, "hi"}, {0x18, "table"}, {0x7A, "handshake"}, {0x10, "scratch"}, {0x38, "kick"}, {0x5A, "come_here"}};
+    const char* grid;
+  } keys[] = {{0x30, "hi", "A3"},      {0x18, "table", "B3"}, {0x7A, "handshake", "C3"},
+              {0x10, "scratch", "A2"}, {0x38, "kick", "B2"},  {0x5A, "come_here", "C2"}};
   for (const auto& k : keys) {
     Rig r(remote_on());
     r.key(0x02, 200);  // B6
@@ -332,7 +324,8 @@ void test_the_keys() {
     r.run_ms(300);
     r.key(k.cmd, 40);  // again: it goes on
     r.run_ms(100);
-    CHECKF(r.mind.player().playing() && r.log.has("is playing already"), "%s", k.name);
+    CHECKF(r.mind.player().playing() && r.recs().last(k.grid, KILO_KEY_OUTCOME_DONE) &&
+               r.recs().played(k.name) == 1, "%s", k.name);
     r.key(0x02, 40);  // B6: stop
     CHECKF(play_out(r, 10000), "%s", k.name);
     const tricks::PlayResult& p = r.mind.player().result();
@@ -340,12 +333,12 @@ void test_the_keys() {
                r.mind.player().trick()->end_posture == KILO_POSTURE_STAND,  // (back to it: the stop's posture)
            "%s: %d %d", k.name, (int)p.state, (int)p.reason);
   }
-  // a risky trick from the laptop plays; its prediction says so in the log
+  // a risky trick from the laptop plays
   Rig r(remote_on());
   r.key(0x02, 200);
   CHECK(r.mind.laptop_trick("play_dead") == nullptr);
   for (int i = 0; i < 1000 && !r.mind.player().playing(); i++) r.pass();
-  CHECK(r.mind.player().playing() && r.log.has("RISKY"));
+  CHECK(r.mind.player().playing());
   CHECK(r.mind.laptop_trick("nope") != nullptr);
 }
 
@@ -449,31 +442,40 @@ void test_hi_keeps_its_margin() {
     CHECK(waves == 6 && s.stop_margin >= kPostureMarginMm);
     for (int f = last; f < t.n_frames; f++) CHECK(t.land_to[f] == f);  // the way back goes on
   }
-  // every trick a key may play: the way back keeps the posture margin, or the log says it does not
-  CaptureLog log;
-  sk.set_log(&log);
+  // every trick a key may play: the way back keeps his weight inside what carries him, and those under the
+  // posture margin are named
   for (int i = 0; i < kSkillCount; i++) {
     if (!sk.build(m, kSkills[i].name, Use::Laptop, KILO_POSTURE_STAND)) continue;
     const Screen& s = sk.made_screen();
-    char want[64];
-    std::snprintf(want, sizeof want, "skill %s: its way back to stand keeps", kSkills[i].name);
-    CHECKF(s.back_margin >= kPostureMarginMm || log.has(want), "%s", kSkills[i].name);
+    CHECKF(s.back_margin > 0, "%s: %.1f", kSkills[i].name, (double)s.back_margin);
     if (s.back_margin < kPostureMarginMm) std::printf("skills: %s: its way back keeps %.1f mm\n", kSkills[i].name, (double)s.back_margin);
   }
   // on the scripted body: the second A3 while the paw waves lands through the paw put down, then stands
   Rig r(remote_on());
   r.key(0x02, 200);  // B6
   r.key(0x30, 40);   // A3
-  for (int i = 0; i < 4000 && !r.log.has("trick hi: playing"); i++) r.pass();
-  char design[32];  // the play's log line carries the move's design number
-  std::snprintf(design, sizeof design, ", design %u), from body tick", (unsigned)tricks::move_design("hi"));
-  CHECK(r.log.has(design));
-  for (int i = 0; i < 2000 && !r.log.has(" s r3:") && !r.log.has(" s r4:"); i++) r.pass();
+  for (int i = 0; i < 4000 && !r.mind.player().playing(); i++) r.pass();
+  r.run_ms(100);
+  // the play's record carries the move's design number
+  const std::vector<Rec> rs = ram_records(r.mind.recorder().flight());
+  const Rec* begin = typed(rs, KILO_WALK_RECORD_PLAY_BEGIN);
+  for (size_t i = 0; i < rs.size(); i++)  // (the last: the stand up is one too)
+    if (rs[i].kind == KILO_WALK_RECORD_PLAY_BEGIN) begin = &rs[i];
+  CHECK(begin != nullptr && fields<kilo_rec_play_begin_t>(*begin).design == tricks::move_design("hi"));
+  const tricks::Trick* hi = r.mind.player().trick();
+  auto waving = [&] {
+    const char* row = hi->frame_names[r.mind.player().watch().sample().frame];
+    return std::strcmp(row, "r3") == 0 || std::strcmp(row, "r4") == 0;
+  };
+  for (int i = 0; i < 2000 && !waving(); i++) r.pass();
+  CHECK(waving());
   r.key(0x02, 40);  // B6: stop
+  uint8_t from_row = 0, to = 0;
+  const bool landed = r.mind.player().landing(&from_row, &to);
   CHECK(play_out(r, 20000));
   const tricks::PlayResult& p = r.mind.player().result();
-  CHECKF(p.state == tricks::PlayState::Done && p.reason == tricks::kStopped && r.log.has("trick hi: landing: from r") &&
-             r.log.has("the planned way down, from r8"), "%d %d", (int)p.state, (int)p.reason);
+  CHECKF(p.state == tricks::PlayState::Done && p.reason == tricks::kStopped && landed &&
+             std::strcmp(hi->frame_names[to], "r8") == 0, "%d %d", (int)p.state, (int)p.reason);
   // sat down by something else than a posture key (the rear-up, which ends sitting; here the mind's
   // own posture move): A3 makes hi from sitting, where the state estimate has him, and back to sitting
   Rig s(remote_on());
@@ -483,8 +485,9 @@ void test_hi_keeps_its_margin() {
     s.pass();
   CHECK(s.mind.estimator().state() == intent::State::Sitting);
   s.key(0x30, 40);  // A3
-  for (int i = 0; i < 4000 && !s.log.has("hi started: from"); i++) s.pass();
-  CHECK(s.log.has("hi started: from sit") && s.mind.player().trick()->end_posture == KILO_POSTURE_SIT);
+  for (int i = 0; i < 4000 && !(s.mind.player().playing() && std::strcmp(s.mind.player().trick()->name, "hi") == 0); i++) s.pass();
+  CHECK(std::strcmp(s.mind.player().trick()->name, "hi") == 0 &&
+        s.mind.player().trick()->end_posture == KILO_POSTURE_SIT);
 }
 
 // The one maker (engine/maker.h) for every asker: a key's ask replaces the idle layer's being made, and the

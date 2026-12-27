@@ -32,20 +32,20 @@ void test_remote_through_the_mind() {
   Rig r(cfg);
   r.body.event(KILO_EVENT_IR_KEY, 0x02);  // B6: stand
   r.run_ms(40);
-  CHECK(r.posture_goal() == KILO_POSTURE_STAND && r.log.has("remote B6 (0x02, stand): posture stand"));
+  CHECK(r.posture_goal() == KILO_POSTURE_STAND && r.recs().done("B6"));
   r.body.event(KILO_EVENT_IR_KEY, 0x1A2);  // a held-key repeat: nothing
   r.body.event(KILO_EVENT_IR_KEY, 0x45);   // another remote's key: nothing
   r.body.event(KILO_EVENT_IR_KEY, 0x52);   // C1: nothing
   r.run_ms(40);
   CHECK(r.posture_goal() == KILO_POSTURE_STAND && r.body.count(KILO_MSG_POSE) == 0);
-  CHECK(r.log.has("remote A7 (0xA2, sleep) repeat: ignored") && r.log.has("remote ? (0x45): ignored"));
-  CHECK(r.log.has("remote C1 (0x52, none): no action on this key"));
+  // (a repeat is its EVENT's record alone)
+  CHECK(r.mind.metrics().key_repeats == 1 && r.recs().keys.size() == 3 && r.recs().last("?", KILO_KEY_OUTCOME_IGNORED));
+  CHECK(r.recs().last("C1", KILO_KEY_OUTCOME_NO_ACTION));
   // B1 standing: refused, saying why (the get-up is from a side or his back)
   r.body.event(KILO_EVENT_IR_KEY, 0x4A);
   r.run_ms(40);
   CHECK(r.body.count(KILO_MSG_POSE) == 0);
-  CHECK(r.log.has("remote B1 (0x4A, right himself): righting refused: he is ") &&
-        r.log.has(": the get-up is only from a side or his back"));
+  CHECK(r.recs().last("B1", KILO_KEY_OUTCOME_REFUSED));
   r.body.event(KILO_EVENT_IR_KEY, 0xA2);  // A7: rest (the engine's move there, then latched)
   r.run_ms(40);
   CHECK(r.until_posture(KILO_POSTURE_REST) && r.body.count(KILO_MSG_POSE) >= 1);
@@ -61,7 +61,7 @@ void test_remote_through_the_mind() {
     Rig up(on);
     up.body.event(KILO_EVENT_IR_KEY, 0x42);
     up.run_ms(4000);  // made a slice a pass (engine/work.h; after the posture moves worked out ahead), then played
-    CHECK(up.log.has("remote A1 (0x42, rear up): rear_up started") && !up.log.has("A1 (0x42, rear up): ignored"));
+    CHECK(up.recs().done("A1") && up.recs().played("rear_up") == 1);
   }
 }
 
@@ -74,31 +74,32 @@ void test_behaviour_through_the_mind() {
   r.run_ms(400);
   uint32_t ticks = r.mind.runner().ticks();
   CHECKF(ticks >= 4 && ticks <= 6, "%u ticks in 0.5 s", ticks);  // 10 Hz
-  CHECK(r.until_posture(KILO_POSTURE_SIT, 3000) && r.log.has("behaviour: idle (free)"));  // (once the estimate settles)
-  CHECK(r.log.has("behaviour: posture sit"));
+  CHECK(r.until_posture(KILO_POSTURE_SIT, 3000) && r.recs().chose("idle"));  // (once the estimate settles)
   r.body.event(KILO_EVENT_IR_KEY, 0x18);  // B3: table, played; the random mode goes on after it
-  for (int i = 0; i < 1500 && !r.log.has("remote B3 (0x18, table): table started"); i++) r.pass();
-  CHECK(r.log.has("remote B3 (0x18, table): table started") && r.mind.behaviour_active());
-  CHECK(r.log.has("behaviour: paused"));  // the tree holds off while the key's trick is under way
+  for (int i = 0; i < 1500 && !r.mind.remote().trick_under_way(); i++) r.pass();
+  CHECK(r.mind.remote().trick_under_way() && r.mind.behaviour_active());
+  for (int i = 0; i < 1500 && !r.mind.player().playing(); i++) r.pass();  // (made first)
+  r.run_ms(200);
+  CHECK(r.recs().done("B3") && r.recs().played("table") == 1 && r.mind.runner().record().paused);  // the tree holds off
+  // while the key's trick is under way
   for (int i = 0; i < 4000 && r.mind.remote().trick_under_way(); i++) r.pass();
   r.run_ms(300);
-  CHECK(!r.mind.remote().trick_under_way() && r.mind.behaviour_active() && r.log.has("behaviour: resumed"));
+  CHECK(!r.mind.remote().trick_under_way() && r.mind.behaviour_active() && !r.mind.runner().record().paused);
   r.body.event(KILO_EVENT_IR_KEY, 0xE0);  // A5 again: one of the random mode's tricks
   r.run_ms(40);
-  CHECK(r.log.has("remote A5 (0xE0, behaviour): random mode: "));
-  CHECK(r.mind.stamping());
+  CHECK(r.recs().done("A5") && r.mind.stamping());
   // the loop stalls 2 s: the pass after it does not stamp (the runner has not ticked for 1 s), then it does again
   r.body.clock.advance_ms(2000);
   r.mind.poll();
-  CHECK(!r.mind.stamping() && r.log.has("no longer stamping"));
+  CHECK(!r.mind.stamping());
   r.pass();
-  CHECK(r.mind.stamping() && r.log.has("ticking again"));
+  CHECK(r.mind.stamping());
   // a fall: the safety branch
   r.body.mode = KILO_MODE_FALLEN;
   r.body.epoch++;
   r.body.event(KILO_EVENT_FELL, 2);
   r.run_ms(300);
-  CHECK(r.log.has("behaviour: fallen (safety)"));
+  CHECK(r.recs().chose("fallen"));
 }
 
 // A5 starts the runner at run time (off by the config), B6 / A7 / C7 stop it, A5 starts it again.
@@ -111,18 +112,22 @@ void test_behaviour_from_the_remote() {
   CHECK(!r.mind.behaviour_active() && r.mind.runner().ticks() == 0);
   r.body.event(KILO_EVENT_IR_KEY, 0xE0);  // A5
   r.run_ms(500);
-  CHECK(r.mind.behaviour_active() && r.log.has("remote A5 (0xE0, behaviour): behaviour runner started"));
-  CHECK(r.log.has("behaviour: idle (free)") && r.until_posture(KILO_POSTURE_SIT, 3000));
+  CHECK(r.mind.behaviour_active() && r.recs().done("A5"));
+  CHECK(r.recs().chose("idle") && r.until_posture(KILO_POSTURE_SIT, 3000));
   uint32_t ticks = r.mind.runner().ticks();
   CHECKF(ticks >= 4 && ticks <= 6, "%u ticks in 0.5 s", ticks);
   CHECK(r.mind.stamping());
   r.body.event(KILO_EVENT_IR_KEY, 0x02);  // B6: stops it, then stands (the engine's move)
   r.run_ms(100);
   CHECK(!r.mind.behaviour_active() && r.until_posture(KILO_POSTURE_STAND));
-  CHECK(r.log.has("remote B6 (0x02, stand): behaviour runner stopped, posture stand"));
+  CHECK(r.recs().done("B6"));
   ticks = r.mind.runner().ticks();
-  r.run_ms(2000);  // stopped: no ticks, and the liveness is stamped without it
-  CHECK(r.mind.runner().ticks() == ticks && r.mind.stamping() && !r.log.has("no longer stamping"));
+  bool stamped = true;
+  for (int i = 0; i < 2000 / 4; i++) {  // stopped: no ticks, and the liveness is stamped without it
+    r.pass();
+    stamped = stamped && r.mind.stamping();
+  }
+  CHECK(r.mind.runner().ticks() == ticks && stamped);
   r.body.event(KILO_EVENT_IR_KEY, 0xE0);  // A5: a fresh run
   r.run_ms(300);
   CHECK(r.mind.behaviour_active() && r.mind.runner().ticks() > ticks && r.mind.stamping());
@@ -141,12 +146,12 @@ void test_behaviour_from_the_remote() {
   CHECK(r.until_player_free(2000));  // (the stop: back to its posture, streamed)
   CHECK(r.body.count(KILO_MSG_POSE) >= 1 && !r.mind.player().busy() &&
         r.mind.player().result().state == tricks::PlayState::Done && r.mind.player().result().reason == tricks::kStopped);
-  CHECK(r.log.has("remote C7 (0xE2, freeze): frozen (behaviour runner stopped"));
+  CHECK(r.recs().done("C7"));
   r.body.event(KILO_EVENT_IR_KEY, 0xE0);  // A5 while frozen: refused
   r.run_ms(100);
   CHECK(!r.mind.behaviour_active() &&
-        r.log.has("remote A5 (0xE0, behaviour): refused: frozen (C7): only B6 or A7 act now") &&
-        r.log.has("signal refused why=key refused"));
+        r.recs().last("A5", KILO_KEY_OUTCOME_REFUSED, KILO_KEY_REASON_FROZEN) &&
+        r.signals(signals::Signal::Refused) == 1);
   r.body.event(KILO_EVENT_IR_KEY, 0xA2);  // A7
   r.run_ms(100);
   CHECK(!r.mind.remote().frozen() && r.until_posture(KILO_POSTURE_REST));
@@ -156,12 +161,15 @@ void test_percepts_and_snapshot() {
   Rig r{MindConfig()};
   r.body.pitch = 40 * 16;  // nose down 40 deg for 1 s: tilted
   r.run_ms(1000);
-  CHECK(r.mind.percepts().tilted() && r.log.has("percept tilted nose_down"));
+  CHECK(r.mind.percepts().tilted() &&
+        r.mind.percepts().imu().tilt_direction() == perception::TiltDirection::NoseDown);
+  double at = 0;
+  CHECK(r.mind.percepts().last_event_time(perception::Percept::Tilted, &at));
   r.body.pitch = 0;
   r.body.dist_mm = 300;
   r.body.flags |= KILO_TELEMETRY_FLAGS_DIST_FRESH;
   r.run_ms(1000);
-  CHECK(!r.mind.percepts().tilted() && r.log.has("percept level"));
+  CHECK(!r.mind.percepts().tilted() && r.mind.percepts().last_event_time(perception::Percept::Level, &at));
   CHECK(r.mind.guard().range().mm() == 300.0);
   // boot 22: the head tilted down, the sensor sees the floor; where the model has the floor (here about 70
   // mm with the head 60 deg down) that is not someone near, for the percepts as for the guard
@@ -349,86 +357,82 @@ void test_every_key_in_every_mode(const Mode& m, int k) {
   bool in_mode = m.enter(r);
   CHECKF(in_mode, "%s: the mode not reached", m.name);
   if (!in_mode) return;
-  size_t from = r.log.lines.size();
-  char head[24];
-  std::snprintf(head, sizeof head, "remote %s (", key.grid);
   auto asked_all = [&r]() {
     uint32_t n = 0;
     for (int w = 0; w < request::kAskers; w++) n += r.mind.requests().asked((request::Asker)w);
     return n;
   };
   const uint32_t asked = asked_all();
+  auto refusals = [&r]() { return r.signals(signals::Signal::Refused) + r.signals(signals::Signal::RefusedBattery); };
+  const uint32_t signals = refusals();
+  const size_t outcomes = r.recs().keys.size();
+  // what is under way already, which the key may leave going on
+  const bool measuring = r.mind.measure().active(), walking = r.mind.walker().active();
+  const bool same_trick = r.mind.player().busy() && std::strcmp(r.mind.player().trick()->name, key.name) == 0;
+  const bool same_way = r.mind.intent().active() &&
+                        (key.kind == remote::Kind::Righting || r.mind.intent().goal() == (std::strcmp(key.name, "rest") == 0
+                                                                                             ? intent::State::Resting
+                                                                                             : intent::State::Standing));
+  const engine::WalkGoal goal = r.mind.walker().goal();
   r.press(key.command);
-  // its outcome: the remote's last line once its wish has ended (a trick is made a slice a pass, a walk's
+  // its outcome: the last recorded once its wish has ended (a trick is made a slice a pass, a walk's
   // stop waited for, the get-up or the stand first ...)
-  long at = -1;
-  for (int i = 0; i < 40000 / 4; i++) {
-    r.pass();
-    if (r.mind.remote().busy()) continue;
-    for (size_t j = from; j < r.log.lines.size(); j++)
-      if (r.log.lines[j].find(head) != std::string::npos && r.log.lines[j].find(" repeat") == std::string::npos &&
-          r.log.lines[j].find("standing, then the self-measurement") == std::string::npos)
-        at = (long)j;
-    if (at >= 0) break;
-  }
+  r.run_ms(20);  // (the EVENT heard)
+  for (int i = 0; i < 40000 / 4 && r.mind.remote().busy(); i++) r.pass();
   r.run_ms(100);  // the signal: once a pass after the outcome
   __atomic_fetch_add(&g_keys->cells, 1, __ATOMIC_SEQ_CST);
-  const std::string outcome = at >= 0 ? r.log.lines[(size_t)at] : std::string();
-  const std::string* line = at >= 0 ? &outcome : nullptr;
-  CHECKF(line != nullptr, "%s, %s: no outcome logged", m.name, key.grid);
-  if (line == nullptr) return;
-  bool signalled = false;
-  for (size_t j = from; j < r.log.lines.size(); j++)
-    if (r.log.lines[j].find("signal refused") != std::string::npos) signalled = true;
+  const Records recs = r.recs();
+  const Records::Key* out = recs.keys.size() > outcomes ? &recs.keys.back() : nullptr;
+  CHECKF(out != nullptr && out->grid == key.grid, "%s, %s: no outcome recorded", m.name, key.grid);
+  if (out == nullptr) return;
+  const bool signalled = refusals() > signals;
   const bool no_action = key.kind == remote::Kind::Ignore;
-  const bool worded = line->find("refused") != std::string::npos || line->find("failed") != std::string::npos;
-  const bool refusal = worded || signalled;
-  CHECKF(line->find("ignored") == std::string::npos, "%s, %s: silent: %s", m.name, key.grid, line->c_str());
+  const bool refusal = out->outcome == KILO_KEY_OUTCOME_REFUSED || signalled;
+  CHECKF(out->outcome != KILO_KEY_OUTCOME_IGNORED, "%s, %s: silent", m.name, key.grid);
   if (no_action) {
-    CHECKF(line->find("no action on this key") != std::string::npos, "%s, %s: %s", m.name, key.grid, line->c_str());
+    // (every key stops the self-measurement, C1 too)
+    CHECKF(out->outcome == (measuring ? KILO_KEY_OUTCOME_DONE : KILO_KEY_OUTCOME_NO_ACTION), "%s, %s: outcome %u", m.name, key.grid, out->outcome);
   } else if (refusal) {
     __atomic_fetch_add(&g_keys->refused, 1, __ATOMIC_SEQ_CST);
-    CHECKF(signalled, "%s, %s: refused without the refused signal: %s", m.name, key.grid, line->c_str());
+    CHECKF(signalled, "%s, %s: refused without the refused signal: reason %u", m.name, key.grid, out->reason);
   } else {
     __atomic_fetch_add(&g_keys->acted, 1, __ATOMIC_SEQ_CST);
     if (key.kind == remote::Kind::Trick)
-      CHECKF(line->find("started") != std::string::npos || line->find("playing already") != std::string::npos,
-             "%s, %s: a trick key that neither played nor was refused: %s", m.name, key.grid, line->c_str());
+      CHECKF(same_trick || (out->outcome == KILO_KEY_OUTCOME_DONE && r.mind.player().busy() &&
+                            std::strcmp(r.mind.player().trick()->name, key.name) == 0),
+             "%s, %s: a trick key that neither played nor was refused", m.name, key.grid);
     // a key that moved him asked the one request path for it (request/request.h), itself or through
     // what it stopped (C5 in the self-measurement: the measurement's own end STAND): a trick, a walk, a
-    // posture, the get-up (not one that left a move going on: "playing already", "unchanged", "already")
-    const bool kept = line->find("already") != std::string::npos || line->find("unchanged") != std::string::npos;
+    // posture, the get-up (not one that left what was under way going on: the same trick, the same way up, a walk
+    // whose goal it did not change)
+    const engine::WalkGoal& now = r.mind.walker().goal();
+    const bool same_walk = walking && r.mind.walker().active() && now.gait == goal.gait &&
+                           now.direction == goal.direction && now.speed_mm_s == goal.speed_mm_s && now.steer == goal.steer;
+    const bool kept = same_trick || same_way || same_walk;
     // ... and he ends doing what it asked: a walk key walks, B6 and A7 end standing and resting
     if ((key.kind == remote::Kind::Gait || key.kind == remote::Kind::Turn || key.kind == remote::Kind::Speed) &&
-        line->find("measurement stopped") == std::string::npos)
-      CHECKF(r.mind.walker().active(), "%s, %s: a walk key, and no walk: %s", m.name, key.grid, line->c_str());
+        !measuring)
+      CHECKF(r.mind.walker().active(), "%s, %s: a walk key, and no walk", m.name, key.grid);
     if (key.kind == remote::Kind::Posture && (std::strcmp(key.name, "stand") == 0 || std::strcmp(key.name, "rest") == 0)) {
       // the posture goal, or the get-up's own end standing (B6 while the get-up plays: it goes on)
       const bool stand = std::strcmp(key.name, "stand") == 0;
       r.until([](KeyRig& k) { return !k.mind.intent().active(); }, 15000);
       const bool there = r.posture_goal() == (stand ? KILO_POSTURE_STAND : KILO_POSTURE_REST) ||
                          r.mind.estimator().state() == (stand ? intent::State::Standing : intent::State::Resting);
-      CHECKF(there, "%s, %s: ends in posture %d, state %d: %s", m.name, key.grid, r.posture_goal(),
-             (int)r.mind.estimator().state(), line->c_str());
+      CHECKF(there, "%s, %s: ends in posture %d, state %d", m.name, key.grid, r.posture_goal(),
+             (int)r.mind.estimator().state());
     }
     const bool moved = !kept && (key.kind == remote::Kind::Trick || key.kind == remote::Kind::Gait ||
                                  key.kind == remote::Kind::Turn || key.kind == remote::Kind::Speed ||
                                  key.kind == remote::Kind::Posture || key.kind == remote::Kind::Righting);
     if (moved)
-      CHECKF(asked_all() > asked, "%s, %s: moved him without a request: %s",
-             m.name, key.grid, line->c_str());
+      CHECKF(asked_all() > asked, "%s, %s: moved him without a request", m.name, key.grid);
   }
 }
 
 // ---- the wish: a key sets what he should end up doing, the newest wins --------------------------
 
 bool wish_over(KeyRig& k) { return !k.mind.remote().busy() && !k.mind.intent().active(); }
-
-size_t count_of(const CaptureLog& log, const std::string& text) {
-  size_t n = 0;
-  for (const std::string& l : log.lines) n += l.find(text) != std::string::npos;
-  return n;
-}
 
 // Keys in quick succession: only the last is done, every earlier one says it was replaced (none dropped, none
 // silent); the same key again goes on; a trick playing gives way the safe way and is recorded as replaced by a
@@ -447,8 +451,9 @@ void test_the_newest_key_wins() {
     r.run_ms(8);
     r.press(0x38);  // B2 kick
     CHECK(r.until(wish_over, 15000));
-    CHECK(r.log.has("remote A2 (0x10, scratch): replaced by B2") && r.log.has("remote B2 (0x38, kick): kick started") &&
-          !r.log.has("scratch started"));
+    const Records recs = r.recs();
+    CHECK(recs.last("A2", KILO_KEY_OUTCOME_REPLACED) && recs.last("B2", KILO_KEY_OUTCOME_DONE) &&
+          recs.played("scratch") == 0);
     CHECK(r.mind.kilo().now.want.step() == KILO_WANT_STEP_STARTED &&
           std::strcmp(r.mind.kilo().now.want.name(), "kick") == 0);
   }
@@ -461,9 +466,10 @@ void test_the_newest_key_wins() {
     r.run_ms(8);
     r.press(0x7A);  // C3 handshake
     CHECK(r.until(wish_over, 15000));
-    CHECK(r.log.has("remote A3 (0x30, hi (wave)): replaced by B3") && r.log.has("remote B3 (0x18, table): replaced by C3") &&
-          r.log.has("remote C3 (0x7A, handshake): handshake started") && !r.log.has("hi started") &&
-          !r.log.has("table started"));
+    const Records recs = r.recs();
+    CHECK(recs.last("A3", KILO_KEY_OUTCOME_REPLACED) && recs.last("B3", KILO_KEY_OUTCOME_REPLACED) &&
+          recs.last("C3", KILO_KEY_OUTCOME_DONE) && recs.played("hi") == 0 && recs.played("table") == 0);
+    CHECK(std::strcmp(r.mind.player().trick()->name, "handshake") == 0);
   }
   {  // five quick keys: nothing dropped, every earlier one replaced, the last wins
     KeyRig r(rig());
@@ -474,9 +480,12 @@ void test_the_newest_key_wins() {
       r.run_ms(8);
     }
     CHECK(r.until(wish_over, 15000));
-    CHECKF(count_of(r.log, ": replaced by ") == 4 && !r.log.has("dropped") && !r.log.has("queue"),
-           "%zu replaced", count_of(r.log, ": replaced by "));
-    CHECK(r.log.has("remote B2 (0x38, kick): kick started") && count_of(r.log, " started: ") == 1);
+    r.run_ms(500);
+    const Records recs = r.recs();
+    CHECKF(recs.key(nullptr, KILO_KEY_OUTCOME_REPLACED) == 4 && recs.key(nullptr, KILO_KEY_OUTCOME_DROPPED) == 0,
+           "%zu replaced", recs.key(nullptr, KILO_KEY_OUTCOME_REPLACED));
+    CHECK(recs.last("B2", KILO_KEY_OUTCOME_DONE) && recs.played("kick") == 1);
+    for (const char* other : {"hi", "table", "handshake", "scratch"}) CHECKF(recs.played(other) == 0, "%s", other);
   }
   {  // the same key again while it is on its way: the first goes on, one hi
     KeyRig r(rig());
@@ -485,7 +494,8 @@ void test_the_newest_key_wins() {
     r.run_ms(8);
     r.press(0x30);
     CHECK(r.until(wish_over, 15000));
-    CHECK(r.log.has("remote A3 (0x30, hi (wave)): already on its way") && count_of(r.log, "hi started") == 1);
+    r.run_ms(500);
+    CHECK(r.recs().key("A3", KILO_KEY_OUTCOME_REFUSED) == 0 && r.recs().done("A3") && r.recs().played("hi") == 1);
   }
   {  // a trick playing: another trick's key ends it the safe way, then plays; recorded as replaced, not FAILED
     KeyRig r(rig());
@@ -500,7 +510,7 @@ void test_the_newest_key_wins() {
     CHECKF(was.state == tricks::PlayState::Done && was.reason == tricks::kStopped &&
                was.stop_cause == KILO_STOP_CAUSE_REPLACED && !was.off_balance,
            "state %d reason %d cause %d", (int)was.state, (int)was.reason, (int)was.stop_cause);
-    CHECK(r.log.has("remote A3 (0x30, hi (wave)): hi started") && !r.log.has("trick table: stopped"));
+    CHECK(r.recs().done("A3") && std::strcmp(r.mind.player().trick()->name, "hi") == 0);
   }
   {  // resting: a walk key stands first (the planned stand), then walks
     KeyRig r(rig());
@@ -508,8 +518,9 @@ void test_the_newest_key_wins() {
     CHECK(r.until([](KeyRig& k) { return k.posture_goal() == KILO_POSTURE_REST && !k.mind.intent().active(); }, 8000));
     r.press(0xB0);  // C4
     CHECK(r.until([](KeyRig& k) { return k.mind.walker().active() && !k.mind.remote().busy(); }, 20000));
-    CHECK(r.log.has("remote C4 (0xB0, walk): he rests: the planned stand first, then walk") &&
-          r.log.has("remote C4 (0xB0, walk): walk forward (walk)"));
+    CHECK(r.recs().wished("C4", KILO_WANT_STEP_STANDING_UP) && r.recs().done("C4"));
+    CHECK(std::strcmp(r.mind.walker().goal().gait->name, "walk") == 0 &&
+          r.mind.walker().goal().direction == engine::Direction::Forward);
   }
   {  // on his side: the get-up first, then the trick; a key pressed meanwhile replaces it, the get-up goes on
     KeyRig r(rig());
@@ -520,8 +531,9 @@ void test_the_newest_key_wins() {
     r.press(0x38);  // B2 kick, while he gets up
     CHECK(r.mind.intent().righting());
     CHECK(r.until(wish_over, 40000));
-    CHECK(r.log.has("remote A3 (0x30, hi (wave)): replaced by B2") && r.log.has("remote B2 (0x38, kick): kick started"));
-    CHECK(!r.log.has("signal refused") && !r.log.has("signal done why=righting done"));
+    CHECK(r.recs().last("A3", KILO_KEY_OUTCOME_REPLACED) && r.recs().last("B2", KILO_KEY_OUTCOME_DONE));
+    CHECK(r.signals(signals::Signal::Refused) + r.signals(signals::Signal::RefusedBattery) == 0 &&
+          r.signals(signals::Signal::Done) == 0);
   }
   {  // C7 clears the wish on its way
     KeyRig r(rig());
@@ -530,7 +542,7 @@ void test_the_newest_key_wins() {
     r.run_ms(8);
     r.press(0xE2);  // C7
     r.run_ms(2000);
-    CHECK(r.log.has("remote A3 (0x30, hi (wave)): cancelled (C7 froze Kilo)") && !r.log.has("hi started") &&
+    CHECK(r.recs().last("A3", KILO_KEY_OUTCOME_CANCELLED) && r.recs().played("hi") == 0 &&
           r.mind.kilo().now.want.step() == KILO_WANT_STEP_CLEARED);
   }
 }
@@ -553,12 +565,6 @@ std::string battery_why(const Mind& mind, const char* move, uint16_t mv) {
   return why;
 }
 
-size_t log_count(const CaptureLog& log, const std::string& text) {
-  size_t n = 0;
-  for (const std::string& l : log.lines) n += l.find(text) != std::string::npos;
-  return n;
-}
-
 std::string last_run(MindRig& r) {
   const record::Run* x = r.mind.recorder().find(r.mind.recorder().runs_total());
   return x != nullptr ? std::string(x->text, x->text_len) : std::string("-");
@@ -579,16 +585,15 @@ void test_battery_judges_every_asker() {
   uint16_t low = hi_need < rear_need ? hi_need : rear_need;
   if (wash_need < low) low = wash_need;
   low = (uint16_t)(low - 100);
-  r.attach_recorder();
   r.body.batt_mv = low;  // from the start: the battery at rest is this
   r.start();
   r.key(0x02, 3000);  // B6: stand (a posture: not judged)
   CHECKF(r.posture_goal() == KILO_POSTURE_STAND, "posture %d", r.posture_goal());
-  auto signals = [&]() { return log_count(r.log, "signal refused_battery"); };
+  auto signals = [&]() { return r.signals(signals::Signal::RefusedBattery); };
   const std::string hi_why = battery_why(r.mind, "hi", low);
 
   // a key: A3's hi and A1's rear-up
-  size_t sig0 = signals();
+  uint32_t sig0 = signals();
   uint32_t runs0 = r.mind.recorder().runs_total();
   size_t poses = r.body.count(KILO_MSG_POSE);
   r.key(key_code("A3"), 200);
@@ -604,20 +609,18 @@ void test_battery_judges_every_asker() {
   r.run_ms(500);
   CHECK(signals() == sig0 + 2);
 
-  // the laptop's TRICK: through the remote, judged once (one REFUSED run, one line)
-  size_t lines = log_count(r.log, "hi refused: " + hi_why);
+  // the laptop's TRICK: through the remote, judged once (one REFUSED run)
   CHECK(r.mind.laptop_trick("hi") == nullptr);
   r.run_ms(200);
   CHECKF(std::string(r.mind.remote().last()) == "hi refused: " + hi_why, "%s", r.mind.remote().last());
-  CHECK(log_count(r.log, "hi refused: " + hi_why) == lines + 1);
   CHECK(r.mind.recorder().runs_total() == runs0 + 3 && last_run(r) == "trick=hi end=REFUSED");
   r.run_ms(500);
   CHECK(signals() == sig0 + 3);
 
-  // the behaviour tree: its play fails (the status it has), the same why logged, no signal
+  // the behaviour tree: its play fails (the status it has), for the same reason, no signal
   behaviour::BodyIface& b = r.mind.behaviour_body();
   CHECK(b.play("hi") == 0);
-  CHECK(r.log.has(("behaviour: trick hi not played: " + hi_why).c_str()));
+  CHECK(r.recs().refused(KILO_REQUEST_ASKER_BEHAVIOUR, KILO_KEY_REASON_BATTERY, "hi") == 1);
   CHECK(r.mind.recorder().runs_total() == runs0 + 4 && last_run(r) == "trick=hi end=REFUSED");
   // the idle layer's ask (behaviour/alive.cpp play_trick; test_random_mode_on_a_low_battery: the layer's own)
   engine::MoveAsk a;
@@ -723,13 +726,11 @@ void test_body_reading_after_each_boot() {
   CHECK(r.body.count(KILO_MSG_CAL_GET) == 1);
   CHECKF(r.body.count(KILO_MSG_PARAM_GET) == KILO_PARAM_COUNT + KILO_CMD_MAX_RETRIES, "%zu PARAM_GET",
          r.body.count(KILO_MSG_PARAM_GET));  // id 5 tried 1 + retries times, the rest once
-  CHECK(r.log.has("body calibration (deg, joints 0-15): +0.00 +0.00 +0.00 +2.00 +0.00"));
-  CHECK(r.log.has("body param LEG_W_MM is 72 mm, but the mind's model uses the spec's default 70: the body and the "
-                  "model disagree"));
-  CHECK(r.log.has("body param WD_LIMP_S is 20 s (the spec's default 10)"));
-
-  CHECK(r.log.has("body reading: PARAM_GET SLEW_MAX_A16 (id 5) no answer"));
-  CHECK(r.log.has("body params: 18 of 19 read, 2 off the spec's default"));
+  int16_t v = 0;
+  const BodyReading& got = r.mind.body_reading();
+  CHECK(got.has_cal() && got.cal()[3] == 2 * 16 && got.cal()[4] == 0);
+  CHECK(got.param(KILO_PARAM_LEG_W_MM, &v) && v == 72 && got.param(KILO_PARAM_WD_LIMP_S, &v) && v == 20);
+  CHECK(!got.param(KILO_PARAM_SLEW_MAX_A16, &v));
   CHECK(r.mind.body_reading().params_off_default() == 2 && r.mind.body_reading().has_cal());
   // the body restarts (an unsolicited HELLO): read again
   r.body.answer = [](const Sent&) -> uint8_t { return KILO_ACK_STATUS_OK; };
@@ -738,7 +739,8 @@ void test_body_reading_after_each_boot() {
   r.run_ms(1500);
   CHECK(r.mind.body_reading().readings() == 2 && r.body.count(KILO_MSG_SET_STREAM) == 2);
   CHECK(r.body.count(KILO_MSG_CAL_GET) == 2 && r.mind.body_reading().cal()[3] == 0);
-  CHECK(r.log.has("body params: 19 of 19 read, 2 off the spec's default"));
+  for (uint32_t id = 0; id < KILO_PARAM_COUNT; id++) CHECKF(got.param(id, &v), "param %u", (unsigned)id);
+  CHECK(got.params_off_default() == 2);
 }
 
 // Kilo::now.pose: the last TELEMETRY as the link has it, and the last POSE the mind sent, whoever sent it

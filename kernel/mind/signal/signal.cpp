@@ -51,6 +51,7 @@ uint64_t EyeLanguage::length(Signal) {
 }
 
 void EyeLanguage::show(Signal s, uint64_t now) {
+  asked_[(int)s]++;
   if (s == Signal::GuardRed) return;
   if (s == Signal::Flashing) {
     flashing_ = true;

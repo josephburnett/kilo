@@ -207,6 +207,8 @@ class TrickPlayer {
   const Trick* trick() const { return trick_; }
   // The body is playing it: its keys go out (from played_at_us()).
   bool playing() const { return step_ == Step::Playing; }
+  // The error stream holds the move: no key goes out until he settles.
+  bool adapting() const { return adapt_hold_; }
   // The local time of the trick's start tick on the body (0 before it).
   uint64_t played_at_us() const { return played_at_; }
   uint8_t speed() const { return speed_; }

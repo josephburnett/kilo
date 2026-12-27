@@ -49,6 +49,11 @@ class BodyReading {
   // The last calibration read (valid once has_cal()).
   bool has_cal() const { return has_cal_; }
   const int16_t* cal() const { return cal_; }
+  // A param's value in the last reading; false: the body did not answer for it.
+  bool param(uint32_t id, int16_t* v) const {
+    if (id < KILO_PARAM_COUNT && got_[id]) *v = value_[id];
+    return id < KILO_PARAM_COUNT && got_[id];
+  }
   // Params that differed from the spec's default in the last reading.
   uint32_t params_off_default() const { return off_default_; }
 

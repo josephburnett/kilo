@@ -20,7 +20,7 @@
 #include "record/flight.h"
 #include "record/recorder.h"
 #include "record/saver.h"
-#include "tests/blocks.h"
+#include "tests/records.h"
 #include "tests/check.h"
 #include "tests/fake_card.h"
 #include "tests/mind_rig.h"
@@ -40,34 +40,6 @@ const Rec* mark(const std::vector<Rec>& rs, const char* word, size_t from = 0) {
       return &r;
   }
   return nullptr;
-}
-
-// The first typed record of kind from `from` on (record/recorder.h, spec "The typed records").
-const Rec* typed(const std::vector<Rec>& rs, uint8_t kind, size_t from = 0) {
-  for (size_t i = from; i < rs.size(); i++)
-    if (rs[i].kind == kind) return &rs[i];
-  return nullptr;
-}
-
-// Its struct, and its texts (each ended by a 0, the last by the record's end).
-template <class T>
-T fields(const Rec& r) {
-  T t = {};
-  std::memcpy(&t, r.payload.data(), r.payload.size() < sizeof t ? r.payload.size() : sizeof t);
-  return t;
-}
-std::vector<std::string> texts(const Rec& r, size_t n) {
-  std::vector<std::string> out;
-  if (r.payload.size() < n) return out;
-  std::string rest = r.payload.substr(n);
-  size_t a = 0;
-  for (;;) {
-    size_t z = rest.find('\0', a);
-    out.push_back(rest.substr(a, z == std::string::npos ? std::string::npos : z - a));
-    if (z == std::string::npos) break;
-    a = z + 1;
-  }
-  return out;
 }
 
 size_t count_kind(const std::vector<Rec>& rs, uint8_t kind, int type = -1) {

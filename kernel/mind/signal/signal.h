@@ -111,6 +111,7 @@ class EyeLanguage {
   bool flashing() const { return flashing_; }
   bool ready() const { return ready_; }
   bool playing() const { return playing_.used && playing_.started; }
+  uint32_t asked(Signal s) const { return asked_[(int)s]; }  // times show() was given it
   uint32_t shown() const { return shown_; }      // one-shots that started
   uint32_t dropped() const { return dropped_; }  // one-shots never shown (the guard not green for kWaitUs, replaced)
 
@@ -125,6 +126,7 @@ class EyeLanguage {
   bool flashing_ = false;
   bool ready_ = false;
   uint32_t shown_ = 0, dropped_ = 0;
+  uint32_t asked_[(int)Signal::GuardRed + 1] = {};
 };
 
 // Sends what EyeLanguage::look() says as the SET_EYES goal.

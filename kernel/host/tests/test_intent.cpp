@@ -208,13 +208,19 @@ void test_estimate_in_the_mind() {
   r.start();
   r.put(KILO_POSTURE_STAND, "stand");
   CHECKF(r.state() == State::Standing, "state %s", state_name(r.state()));
-  CHECK(r.log.has("state estimate on; stand, sit and rest are the engine's moves"));
-  CHECK(r.log.has("-> STANDING (pitch +2.3 roll +0.5, asked stand, confidence 100)"));
+  auto recorded = [&r](State st, State before, int confidence, int16_t pitch, int16_t roll) {
+    for (const kilo_now_posture_t& p : r.recs().postures)
+      if (p.state == (uint8_t)st && p.before == (uint8_t)before && p.confidence == confidence && p.pitch == pitch &&
+          p.roll == roll && p.posture == KILO_POSTURE_STAND)
+        return true;
+    return false;
+  };
+  CHECK(recorded(State::Standing, State::Moving, 100, r.body.pitch, r.body.roll));
   // on his left side while told to stand: the commanded posture is not the answer
   r.body.roll = 88 * kDeg;
   r.run_ms(1500);
   CHECKF(r.state() == State::OnLeftSide, "state %s", state_name(r.state()));
-  CHECK(r.log.has("state: STANDING -> ON_LEFT_SIDE (pitch +2.3 roll +88.0, asked stand, confidence 90)"));
+  CHECK(recorded(State::OnLeftSide, State::Standing, KILO_LOOP_POSTURE_FALLEN_PCT, r.body.pitch, r.body.roll));
   r.body.roll = -92 * kDeg;
   r.run_ms(1500);
   CHECK(r.state() == State::OnRightSide);
@@ -463,7 +469,7 @@ void test_plan_phase_in_the_mind() {
     poses += r.body.sent[i].type == KILO_MSG_POSE;
   }
   std::printf("intent: B6 with the way to work out: %d passes of planning, then the move\n", planning);
-  CHECKF(planning > 1 && r.plays == 1 && r.log.has("intent: the way from RESTING to STANDING worked out in"),
+  CHECKF(planning > 1 && r.plays == 1,
          "planning %d plays %d", planning, r.plays);
   CHECK(heartbeats > 0);
   r.run_ms(3000);
@@ -474,38 +480,30 @@ void test_rest_to_stand() {
   Rig r;
   r.attach_recorder();
   r.start();
-  CHECK(r.log.has("stand, sit and rest are the engine's moves from the model"));
   r.put(KILO_POSTURE_REST, "rest");
   CHECKF(r.state() == State::Resting, "state %s", state_name(r.state()));
   r.key(0x02, 200);  // B6: be STANDING
   CHECK(r.mind.intent().active() && r.mind.intent().goal() == State::Standing);
-  CHECK(r.log.has("intent: be STANDING (remote B6; he is RESTING)"));
   r.run_ms(400);
-  CHECKF(r.plays == 1 && r.log.has("step 1: RESTING -> STANDING by the engine's move (hind shoulders+hind knees, "
-                                    "then front shoulders+front knees; tempo 100%"),
-         "plays %d", r.plays);
+  CHECKF(r.plays == 1, "plays %d", r.plays);
   CHECK(r.posture_goal() == -1);  // the trick has the body: no posture goal under it
   // B6 again while the move plays (the second press stopped it and the body's own STAND took him
   // up): nothing changes, the engine's move goes on
   r.key(0x02, 100);
-  CHECK(r.log.has("already on its way there") && r.mind.player().busy() && r.stops == 0 && r.plays == 1);
+  CHECK(r.recs().last("B6", KILO_KEY_OUTCOME_DONE) && r.mind.player().busy() && r.stops == 0 && r.plays == 1);
   r.run_ms(3000);
   CHECKF(!r.mind.intent().active() && r.mind.intent().reached(), "phase %d, ended %s", (int)r.mind.intent().phase(),
          r.mind.intent().ended() != nullptr ? r.mind.intent().ended() : "-");
   CHECK(r.state() == State::Standing && r.posture_goal() == KILO_POSTURE_STAND);
-  CHECK(r.log.has("intent: STANDING reached (1 step,"));
   // sit from there (the behaviour's posture goes the same way, here quicker), then rest: one move,
   // through standing
   r.mind.requests().posture(request::Asker::Key, "sit", -1, "test", 1.5).accepted;
   r.run_ms(4000);
   CHECK(r.state() == State::Sitting && r.plays == 2 && r.posture_goal() == KILO_POSTURE_SIT);
-  CHECK(r.log.has("step 1: STANDING -> SITTING by the engine's move (all at once; tempo 150%"));
   r.key(0xA2, 200);  // A7: be RESTING
   r.run_ms(8000);
   CHECKF(r.state() == State::Resting && r.plays == 3 && r.mind.intent().reached(), "state %s plays %d",
          state_name(r.state()), r.plays);
-  CHECK(r.log.has("step 1: SITTING -> RESTING by the engine's move (all at once; stand; front shoulders"));
-  CHECK(r.log.has("intent: RESTING reached (1 step,"));
   const Intent::Counters& c = r.mind.intent().counters();
   CHECKF(c.asked == 3 && c.reached == 3 && c.moves == 3 && c.gave_up == 0 && c.failed_steps == 0,
          "asked %u reached %u moves %u", (unsigned)c.asked, (unsigned)c.reached, (unsigned)c.moves);
@@ -529,8 +527,7 @@ void test_failed_steps() {
   r.run_ms(20000);
   CHECKF(!r.mind.intent().active() && !r.mind.intent().reached() && r.plays == KILO_LOOP_INTENT_FAILS_MAX, "plays %d active %d", r.plays,
          (int)r.mind.intent().active());
-  CHECK(r.log.has("intent: step 1 meant to end STANDING; he is SITTING"));
-  CHECK(r.log.has("intent: STANDING given up: too many steps did not end where the model said"));
+  CHECK(r.state() == State::Sitting);
   CHECK(r.mind.intent().counters().failed_steps == KILO_LOOP_INTENT_FAILS_MAX && r.mind.intent().counters().gave_up == 1);
 }
 
@@ -547,7 +544,7 @@ void test_on_his_side() {
   CHECK(r.state() == State::OnRightSide);
   r.key(0x02, 300);
   for (int i = 0; i < 400 && (r.mind.remote().busy() || r.mind.intent().active()); i++) r.run_ms(50);
-  CHECK(r.log.has("ON_RIGHT_SIDE -> STANDING by the get-up: a throw over his right side") && r.plays >= 1);
+  CHECK(r.recs().played("pop") >= 1 && r.plays >= 1);
   CHECKF(r.state() == State::Standing && r.mind.intent().reached(), "state %s", state_name(r.state()));
   // nose down: no step leads from there
   r.body.pitch = 89 * kDeg;
@@ -559,8 +556,7 @@ void test_on_his_side() {
   int plays = r.plays;
   r.key(0x02, 300);
   CHECK(!r.mind.intent().active() && r.plays == plays);
-  CHECK(r.log.has("remote B6 (0x02, stand): stand refused: he is on his end: there is no get-up from there") &&
-        r.log.has("signal refused"));
+  CHECK(r.recs().last("B6", KILO_KEY_OUTCOME_REFUSED) && r.signals(signals::Signal::Refused) == 1);
 }
 
 // ---- automatic righting: lying still on a side or his back he gets up by himself ----
@@ -585,11 +581,6 @@ std::string intents_line(Rig& r) {
 }
 
 // The log's words for the get-up's first try over his right side.
-std::string first_try() {
-  return "the get-up: a throw over his right side, wind-up " + std::to_string((int)(engine::kPopWindup[0] * 100)) +
-         "% (try 1 of " + std::to_string(engine::kPopTries);
-}
-
 // When the mind may act by itself: its own waits (spec [loops.righting]).
 constexpr double kBootS = KILO_LOOP_RIGHTING_BOOT_MS / 1e3;
 constexpr uint32_t kLieMs = KILO_LOOP_RIGHTING_LIE_MS;
@@ -603,14 +594,12 @@ void test_automatic_righting() {
     r.run_ms(kLieMs * 3 / 4);
     CHECK(r.state() == State::OnRightSide && r.plays == 0 && !r.mind.intent().active());
     for (int i = 0; i < 100 && !r.mind.intent().active(); i++) r.run_ms(50);
-    CHECK(r.log.has("righting: he has lain ON_RIGHT_SIDE and still for "));
-    CHECK(r.log.has("he gets up by himself (as B1)"));
+    CHECK(r.mind.intent().righting() && r.recs().keys.empty());  // by himself: no key asked
     for (int i = 0; i < 400 && r.mind.intent().active(); i++) r.run_ms(50);
-    CHECK(r.log.has("intent: be STANDING (automatic; he is ON_RIGHT_SIDE)"));
-    CHECK(r.log.has(("ON_RIGHT_SIDE -> STANDING by " + first_try() + ")").c_str()));
+    CHECK(r.recs().played("pop") == 1);
     CHECKF(r.state() == State::Standing && r.mind.intent().reached() && r.plays >= 1, "state %s",
            state_name(r.state()));
-    CHECK(r.log.has("signal done why=righting done"));
+    CHECK(r.signals(signals::Signal::Done) == 1);
     CHECKF(intents_line(r).find(" get_ups=1 automatic=1 ") != std::string::npos, "%s", intents_line(r).c_str());
     // the mind's own ask of the one request path, then the intent's: its get-up played, its STAND latched
     CHECK(r.mind.requests().asked(request::Asker::Mind) == 1 && r.mind.requests().asked(request::Asker::Intent) >= 2);
@@ -627,7 +616,6 @@ void test_automatic_righting() {
     fall_right(r, 2);
     r.run_ms((uint32_t)(kBootS * 500));
     CHECK(r.state() == State::OnRightSide && r.plays == 0 && !r.mind.intent().active());
-    CHECK(r.log.has("righting: he is ON_RIGHT_SIDE, not by himself yet: just after the start"));
     for (int i = 0; i < 200 && r.plays == 0; i++) r.run_ms(50);
     CHECKF(r.plays >= 1 && (double)r.body.clock.t / 1e6 > kBootS, "plays %d at %.1f s", r.plays,
            (double)r.body.clock.t / 1e6);
@@ -641,7 +629,6 @@ void test_automatic_righting() {
     r.run_ms(15000);
     CHECKF(r.state() == State::OnRightSide && r.plays == 0 && !r.mind.intent().active(), "state %s plays %d",
            state_name(r.state()), r.plays);
-    CHECK(r.log.has("not by himself yet: not lying still (carried or held?)"));
     // put down: lying still, he gets up
     r.body.rate_roll = 0;
     for (int i = 0; i < 100 && r.plays == 0; i++) r.run_ms(50);
@@ -658,16 +645,10 @@ void test_automatic_righting() {
     r.put(KILO_POSTURE_STAND, "stand");
     fall_right(r, kBootS + 1);
     r.run_ms(6000);
-    uint16_t plays = 0;
-    uint16_t need = r.mind.requests().move_min_mv("pop", &plays);
-    char why[96];
-    power::battery_refusal(why, sizeof why, 6500, true, need, plays);  // the wording every asker's refusal has
-    CHECKF(r.plays == 0 && r.log.has((std::string("intent: the get-up refused: ") + why + "; he stays as he lies").c_str()),
-           "plays %d", r.plays);
+    CHECKF(r.plays == 0 && r.mind.intent().counters().battery_refused == 1, "plays %d", r.plays);
     const record::Run* run = r.mind.recorder().find(r.mind.recorder().runs_total());
     CHECK(run != nullptr && std::string(run->text, run->text_len) == "trick=pop end=REFUSED");
-    CHECK(r.log.has("signal refused_battery why=get-up refused: battery") && !r.log.has("signal failed"));
-    CHECK(r.log.has("righting: he is ON_RIGHT_SIDE, not by himself yet: this spell's get-up is over"));
+    CHECK(r.signals(signals::Signal::RefusedBattery) == 1 && r.signals(signals::Signal::Failed) == 0);
     r.run_ms(20000);
     CHECKF(r.plays == 0 && intents_line(r).find(" battery_refused=1") != std::string::npos, "%s",
            intents_line(r).c_str());
@@ -687,7 +668,7 @@ void test_automatic_righting() {
     r.put(KILO_POSTURE_STAND, "stand");
     fall_right(r, kBootS + 1);
     for (int i = 0; i < 300 && r.plays == 0; i++) r.run_ms(50);
-    CHECKF(r.plays >= 1 && !r.log.has("intent: the get-up refused"), "usb %d: plays %d", usb, r.plays);
+    CHECKF(r.plays >= 1 && r.mind.intent().counters().battery_refused == 0, "usb %d: plays %d", usb, r.plays);
   }
   {  // a key while it plays never stops it: the get-up goes on, then the key's wish (A7: rest); B6 is the
      // get-up's own goal already
@@ -698,11 +679,11 @@ void test_automatic_righting() {
     for (int i = 0; i < 500 && r.plays == 0; i++) r.run_ms(20);
     CHECK(r.plays == 1);
     r.key(0x02, 40);  // B6 while it plays: on its way there already
-    CHECK(r.log.has("remote B6 (0x02, stand): posture: already on its way there") && r.mind.intent().righting());
+    CHECK(r.recs().last("B6", KILO_KEY_OUTCOME_DONE) && r.mind.intent().righting());
     r.key(0xA2, 40);  // A7 while it plays: after it
     CHECK(r.mind.intent().righting() && r.mind.remote().busy());
     for (int i = 0; i < 400 && (r.mind.remote().busy() || r.mind.intent().active()); i++) r.run_ms(50);
-    CHECKF(r.state() == State::Resting && r.log.has("remote A7 (0xA2, sleep): posture rest"), "state %s",
+    CHECKF(r.state() == State::Resting && r.recs().last("A7", KILO_KEY_OUTCOME_DONE), "state %s",
            state_name(r.state()));
   }
   {  // the self-measurement (C5 twice): while it runs, no get-up by himself, whatever he reads
@@ -719,7 +700,7 @@ void test_automatic_righting() {
     for (int i = 0; i < 300; i++) {
       r.run_ms(20);
       fired_measuring =
-          fired_measuring || (r.mind.measure().active() && r.log.has("he gets up by himself (as B1)"));
+          fired_measuring || (r.mind.measure().active() && r.mind.intent().righting());
     }
     CHECK(!fired_measuring);
   }
@@ -754,7 +735,7 @@ void test_automatic_righting() {
       a.send(KILO_HOST_MSG_KEEPALIVE, 0);
       a.pump();
     }
-    CHECKF(r.plays == 0 && r.state() == State::OnRightSide && r.log.has("not by himself yet: a laptop holds control"),
+    CHECKF(r.plays == 0 && r.state() == State::OnRightSide && r.mind.host_controls(),
            "plays %d state %s", r.plays, state_name(r.state()));
   }
 }
@@ -773,12 +754,14 @@ void test_getup_side() {
   CHECKF(r.state() == State::OnBack, "state %s", state_name(r.state()));
   r.key(0x4A, 300);  // B1: once he lies still, the get-up
   for (int i = 0; i < 400 && (r.mind.remote().busy() || r.mind.intent().active()); i++) r.run_ms(50);
-  CHECK(r.plays >= 1);
-  CHECK(r.log.has(("by " + first_try()).c_str()));
+  CHECK(r.plays >= 1 && r.recs().played("pop") == 1 && !r.mind.player().mirrored());
   CHECKF(r.state() == State::Standing && r.mind.intent().reached(), "state %s", state_name(r.state()));
-  CHECK(r.log.has("intent: get-up try 1 over his right side: up (he is "));
-  // the throw asks no joint past what it reaches: the intent's travel check is quiet
-  CHECK(!r.log.has("intent: the move pop asks joint"));
+  CHECK(r.mind.intent().counters().rightings == 1);
+  // the throw asks no joint past what it reaches
+  static engine::Pop pop;
+  const planner::BodyModel m;
+  CHECK(pop.build(m, engine::PopGoal{}) &&
+        engine::travel_cut(m, engine::Servos::Reseated, pop.trick(), pop.mirror()).frame < 0);
 }
 
 // LIMP (after A7's light sleep): REST first, then the move.
@@ -791,7 +774,7 @@ void test_from_limp() {
   CHECK(r.body.mode == KILO_MODE_LIMP && r.state() == State::Resting);
   r.mind.requests().posture(request::Asker::Key, "stand", -1, "test").accepted;
   r.run_ms(600);
-  CHECK(r.log.has("intent: the servos are off: REST first") && r.plays == 0);
+  CHECK(r.posture_goal() == KILO_POSTURE_REST && r.plays == 0);
   r.run_ms(6000);
   CHECKF(r.mind.intent().reached() && r.state() == State::Standing && r.plays == 1, "state %s plays %d",
          state_name(r.state()), r.plays);
@@ -807,7 +790,7 @@ void test_cancelled_by_a_walk() {
   CHECK(r.plays == 1 && r.mind.intent().active());
   r.mind.intent().cancel("test");
   r.run_ms(1500);  // (the stop: streamed to its end posture, then latched)
-  CHECK(!r.mind.intent().active() && !r.playing && r.log.has("trick be_sitting: stopping: back to sit over"));
+  CHECK(!r.mind.intent().active() && !r.playing && r.mind.player().result().reason == tricks::kStopped);
   CHECK(r.mind.intent().counters().cancelled == 1);
   // another posture (CALIB, C5) is the body's own change and drops a pending intent
   r.mind.requests().posture(request::Asker::Key, "stand", -1, "test").accepted;
@@ -834,7 +817,7 @@ void test_dropped_by_another_trick() {
   const tricks::Trick* hi = &kSlowMove;
   CHECK(hi != nullptr && test::play(r.mind.player(), *hi, false, tricks::kSpeedUnity, &why) != 0);
   r.run_ms(200);
-  CHECK(!r.mind.intent().active() && r.log.has("intent: STANDING dropped (a trick started)"));
+  CHECK(!r.mind.intent().active() && r.mind.intent().counters().cancelled == 1);
   // asked while that trick still plays: the posture waits for its end (as a SET_POSTURE goal always has),
   // then the intent goes
   r.body.rate_roll = 0;
@@ -882,22 +865,20 @@ void test_random_mode_trick_per_press() {
   }
   std::printf("intent: A5 while he lies down for a nap: %s %.1f s later\n", r.mind.alive().last_trick(),
               (double)r.body.clock.t / 1e6 - t0);
-  CHECKF(lay && r.mind.alive().tricks_played() == before + 1 && r.log.has("random mode: up for the trick asked for") &&
-             r.log.has("RESTING -> SITTING by the engine's move") &&
+  CHECKF(lay && r.mind.alive().tricks_played() == before + 1 &&
              std::strstr(r.mind.alive().last_trick(), "_sit") != nullptr,
          "lay %d, %u tricks", lay, r.mind.alive().tricks_played() - before);
   r.run_ms(15000);  // done: the tree naps again
-  CHECKF(r.state() == State::Resting && !r.mind.alive().trick_asked() &&
-             r.log.has("random mode: the tricks asked for are over"),
+  CHECKF(r.state() == State::Resting && !r.mind.alive().trick_asked(),
          "state %s", state_name(r.state()));
   // napping: A5 three times at once: the first gets him up, the second is the next, the third is refused
   before = r.mind.alive().tricks_played();
   r.key(A5, 100);
-  CHECK(r.log.has("once he sits or stands for it") && r.mind.alive().trick_waiting());
+  CHECK(r.mind.alive().trick_waiting());
   r.key(A5, 100);
-  CHECK(r.log.has(" asked for") && !r.mind.remote().last_failed());
+  CHECK(!r.mind.remote().last_failed());
   r.key(A5, 100);
-  CHECK(r.log.has("is next already") && r.mind.remote().last_failed());
+  CHECK(r.recs().last("A5", KILO_KEY_OUTCOME_REFUSED) && r.mind.remote().last_failed());
   std::string first;
   for (int i = 0; i < 30000 / 4 && r.mind.alive().tricks_played() < before + 2; i++) {
     r.pass();
@@ -908,7 +889,7 @@ void test_random_mode_trick_per_press() {
          r.mind.alive().tricks_played() - before, first.c_str(), second.c_str());
   r.run_ms(15000);
   CHECKF(r.state() == State::Resting && !r.mind.alive().trick_asked(), "state %s", state_name(r.state()));
-  CHECK(r.mind.alive().trick_failures() == 0 && !r.log.has("dropped"));
+  CHECK(r.mind.alive().trick_failures() == 0 && r.recs().key(nullptr, KILO_KEY_OUTCOME_DROPPED) == 0);
 }
 
 // The belief keeps its error against the model, whatever it answers.

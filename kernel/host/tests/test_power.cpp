@@ -91,13 +91,10 @@ void test_enter_after_30s() {
   CHECK(r.state() == State::Awake && r.mind.sleep().loop_period_us() == 0);
   r.key(kA7);
   CHECK(r.posture_goal() == KILO_POSTURE_REST && r.state() == State::Drowsy);
-  CHECK(r.log.has("power: A7: light sleep in 30 s unless something happens"));
-  CHECK(r.log.has("the servos off once he lies still (3 s)"));
   r.run_ms((uint32_t)(power::kLimpSettleUs / 1000) - 200);  // still settling: REST
   CHECK(r.state() == State::Drowsy && r.posture_goal() == KILO_POSTURE_REST && !r.mind.sleep().limp());
   r.run_ms(300);  // the settle is over: LIMP, the Pi still awake
   CHECK(r.state() == State::Drowsy && r.posture_goal() == KILO_POSTURE_LIMP && r.mind.sleep().limp());
-  CHECK(r.log.has("power: A7, lying still: servos off (LIMP): inert until a key moves him"));
   CHECK(r.mind.sleep().limps() == 1);
   r.run_ms((uint32_t)(power::kSleepAfterUs / 1000) - 4000);  // 29 s after the key
   CHECK(r.state() == State::Drowsy && r.posture_goal() == KILO_POSTURE_LIMP);
@@ -105,7 +102,6 @@ void test_enter_after_30s() {
   CHECKF(r.state() == State::Asleep, "state %s", power::state_name(r.state()));
   CHECK(r.posture_goal() == KILO_POSTURE_LIMP && r.mind.sleep().asleep());
   CHECK(r.mind.sleep().loop_period_us() == power::kSleepLoopUs && power::kSleepLoopUs == 10000);
-  CHECK(r.log.has("power: light sleep (30 s after A7 with nothing else): servos off (LIMP already)"));
   CHECK(r.mind.sleep().sleeps() == 1 && r.mind.sleep().wakes() == 0 && r.mind.sleep().limps() == 1);
   // the body's watchdog stays fed: heartbeats or goal refreshes keep going while asleep
   size_t before = r.body.sent.size();
@@ -120,7 +116,7 @@ void test_enter_after_30s() {
   off.start();
   off.key(kA7);
   off.run_ms(40000);
-  CHECK(off.posture_goal() == KILO_POSTURE_REST && off.state() == State::Awake && !off.log.has("power: light"));
+  CHECK(off.posture_goal() == KILO_POSTURE_REST && off.state() == State::Awake && off.mind.sleep().limps() == 0);
   // ... and lying in REST for long never limps him either (KILO_LIGHT_SLEEP=0: the awake baseline)
   off.run_ms(200000);
   CHECK(off.posture_goal() == KILO_POSTURE_REST && off.state() == State::Awake && off.mind.sleep().limps() == 0);
@@ -135,7 +131,6 @@ void test_cancel_and_restart() {
     r.run_ms(15000);
     r.key(kB6);
     CHECK(r.state() == State::Awake && r.until_posture(KILO_POSTURE_STAND));  // (the engine's move up)
-    CHECK(r.log.has("power: light sleep called off (key:B6 moves Kilo)"));
     r.run_ms(40000);
     // (standing, the alive layer's idle moves clear the posture goal while one plays: behaviour/alive.h)
     CHECK(r.state() == State::Awake && (r.posture_goal() == KILO_POSTURE_STAND || r.mind.alive().move_playing()) &&
@@ -198,7 +193,7 @@ void test_wake_by_key() {
     CHECK(r.state() == State::Asleep);
     r.key(kB6);
     CHECK(r.state() == State::Awake && r.mind.sleep().loop_period_us() == 0);
-    CHECK(r.until_posture(KILO_POSTURE_STAND) && r.log.has("power: awake (key:B6) after "));
+    CHECK(r.until_posture(KILO_POSTURE_STAND));
     CHECK(r.mind.sleep().wakes() == 1 && std::strcmp(r.mind.sleep().last_wake(), "key:B6") == 0);
     r.run_ms(40000);
     CHECK(r.state() == State::Awake);  // B6 cancelled A7: he stays awake
@@ -211,7 +206,7 @@ void test_wake_by_key() {
     size_t from = r.body.sent.size();
     r.key(kC1);
     CHECK(r.state() == State::Drowsy && r.posture_goal() == KILO_POSTURE_LIMP);
-    CHECK(r.log.has("power: awake (key:C1) after ") && r.log.has("A7 still holds"));
+    CHECK(r.mind.sleep().wakes() == 1 && std::strcmp(r.mind.sleep().last_wake(), "key:C1") == 0);
     r.run_ms(31000);
     CHECK(r.state() == State::Asleep && r.mind.sleep().sleeps() == 2);
     for (int p : r.postures_since(from)) CHECKF(p == KILO_POSTURE_LIMP, "posture %d", p);
@@ -272,7 +267,7 @@ void test_limp_with_laptop() {
     s.poll(a);
   }
   CHECK(s.state() == State::Drowsy && s.limp() && s.sleeps() == 0 && s.wakes() == 0);
-  CHECK(r.posture_goal() == KILO_POSTURE_LIMP && !r.log.has("power: awake"));
+  CHECK(r.posture_goal() == KILO_POSTURE_LIMP);
   // the whole Mind with a real connection: A7 limps after the settle, and nothing re-powers him
   Rig m(sleep_cfg(), true);
   m.start();
@@ -329,7 +324,6 @@ void test_keys_from_limp() {
     CHECK(r.mind.sleep().limp());
     r.key(kA7);
     CHECK(r.posture_goal() == KILO_POSTURE_REST && !r.mind.sleep().limp() && r.state() == State::Drowsy);
-    CHECK(r.log.has("power: A7 again: REST, the servos off again once he lies still"));
     r.run_ms(2000);
     CHECK(r.posture_goal() == KILO_POSTURE_REST);
     r.run_ms(1500);
@@ -347,7 +341,7 @@ void test_keys_from_limp() {
     r.key(kB6);
     CHECK(r.state() == State::Awake && r.until_posture(KILO_POSTURE_STAND) && !r.mind.sleep().limp());
     (void)from;
-    CHECK(r.log.has("intent: step 1: RESTING -> STANDING by the engine's move"));  // (this body never goes LIMP: no REST first)
+    CHECK(r.mind.intent().counters().moves == 1 && r.mind.intent().counters().left_limp == 0);  // (this body never goes LIMP: no REST first)
   }
   {  // A4 from limp (the Pi awake): REST goes out before the walk's FEET
     Rig r(sleep_cfg());
@@ -377,7 +371,7 @@ void test_keys_from_limp() {
     size_t from = r.body.sent.size();
     r.listener.pending.push_back(0);
     r.run_ms(2000);
-    CHECK(r.state() == State::Drowsy && r.log.has("power: awake (laptop) after "));
+    CHECK(r.state() == State::Drowsy && std::strcmp(r.mind.sleep().last_wake(), "laptop") == 0);
     for (int p : r.postures_since(from)) CHECKF(p == KILO_POSTURE_LIMP, "posture %d", p);
     CHECK(r.mind.sleep().limp());
   }
@@ -400,7 +394,7 @@ void test_righted_before_limp() {
     r.run_ms(60000);
     CHECKF(r.state() == State::Awake && !r.mind.sleep().limp() && r.mind.sleep().limps() == 0, "state %s limps %u",
            power::state_name(r.state()), (unsigned)r.mind.sleep().limps());
-    CHECK(r.posture_goal() != KILO_POSTURE_LIMP && r.log.has("power: light sleep called off (no longer lying in REST)"));
+    CHECK(r.posture_goal() != KILO_POSTURE_LIMP);
     for (int p : r.postures_since(0)) CHECKF(p != KILO_POSTURE_LIMP, "posture %d", p);
   }
 }
@@ -422,8 +416,6 @@ void test_idle_sleep() {
     r.run_ms(1200);
     CHECKF(r.state() == State::Drowsy && r.mind.sleep().limp() && r.posture_goal() == KILO_POSTURE_LIMP, "state %s",
            power::state_name(r.state()));
-    CHECK(r.log.has("power: lying idle in REST for 2 min: asleep as after A7"));
-    CHECK(r.log.has("power: lying idle: servos off (LIMP): inert until a key moves him"));
     CHECK(r.mind.sleep().idle_sleeps() == 1);
     r.run_ms(31000);
     CHECK(r.state() == State::Asleep);
@@ -531,7 +523,7 @@ void test_wake_by_host() {
     CHECK(r.state() == State::Asleep);
     r.listener.pending.push_back(0);  // a connection (this Mind has no keys: refused after its hello)
     r.run_ms(40);
-    CHECKF(r.state() == State::Drowsy && r.log.has("power: awake (laptop) after "), "state %s accepted %u",
+    CHECKF(r.state() == State::Drowsy && std::strcmp(r.mind.sleep().last_wake(), "laptop") == 0, "state %s accepted %u",
            power::state_name(r.state()), (unsigned)r.mind.host().stats().accepted);
     CHECK(std::strcmp(r.mind.sleep().last_wake(), "laptop") == 0);
     r.run_ms(31000);
@@ -579,7 +571,6 @@ void test_network_policy() {
     r.key(kA7);
     r.run_ms(31000);
     CHECK(r.state() == State::Asleep && r.mind.sleep().net() == power::Net::On && r.hw.saves.empty());
-    CHECK(r.log.has("Ethernet kept on (a cable is in)"));
   }
   {  // no link
     Rig r(sleep_cfg());
@@ -589,7 +580,7 @@ void test_network_policy() {
     r.key(kA7);
     r.run_ms(31000);
     CHECK(r.state() == State::Asleep && r.mind.sleep().net() == power::Net::Save && r.hw.phy_save);
-    CHECK(r.hw.saves.size() == 1 && r.log.has("power: no Ethernet link: PHY power-down"));
+    CHECK(r.hw.saves.size() == 1);
     r.run_ms(10100);  // the look: PHY normal for 3 s
     CHECK(r.mind.sleep().net() == power::Net::Look && !r.hw.phy_save);
     r.run_ms(3100);
@@ -600,7 +591,7 @@ void test_network_policy() {
     // a cable plugged in: the PHY wakes on the signal, the link comes up, the policy keeps it on
     r.hw.link = true;
     r.run_ms(100);
-    CHECK(r.mind.sleep().net() == power::Net::On && !r.hw.phy_save && r.log.has("Ethernet link while asleep: PHY on"));
+    CHECK(r.mind.sleep().net() == power::Net::On && !r.hw.phy_save);
     CHECK(r.state() == State::Asleep);  // a link alone does not wake him; a connection does
     // the link goes again: back to the power-down
     r.hw.link = false;
@@ -616,7 +607,7 @@ void test_network_policy() {
     r.start();
     r.key(kA7);
     r.run_ms(45000);
-    CHECK(r.state() == State::Asleep && r.hw.saves.empty() && r.log.has("Ethernet none"));
+    CHECK(r.state() == State::Asleep && r.hw.saves.empty());
   }
   {  // a PHY that refuses: logged and counted, sleep goes on
     Rig r(sleep_cfg());
@@ -624,7 +615,7 @@ void test_network_policy() {
     r.start();
     r.key(kA7);
     r.run_ms(31000);
-    CHECK(r.state() == State::Asleep && r.log.has("power: the Ethernet PHY did not take its power-down"));
+    CHECK(r.state() == State::Asleep && !r.hw.saves.empty() && !r.hw.phy_save);
   }
 }
 
@@ -884,38 +875,34 @@ void test_metric_lines() {
          "%s", got[14].c_str());
 }
 
-// The Pi's supply flag (GET_THROTTLED), read once a second: one line when first read, a warning with the
-// pack's voltage and what plays when under-voltage comes, or came and went between two looks, and a line
-// when it is gone; a platform that cannot say logs nothing.
-size_t lines_with(const CaptureLog& log, const char* text) {
-  size_t n = 0;
-  for (const std::string& l : log.lines) n += l.find(text) != std::string::npos;
-  return n;
-}
-
+// The Pi's supply flag (GET_THROTTLED), read once a second: recorded when first read, when under-voltage
+// comes, or came and went between two looks, and when it is gone; a platform that cannot say records nothing.
 void test_the_pis_supply_flag() {
   Rig r(MindRig::remote_cfg());
   r.body.batt_mv = 7200;
   r.start(1500);
-  CHECK(lines_with(r.log, "power: the Pi's supply: no under-voltage (get_throttled 0x0)") == 1);
+  auto last = [](Rig& k, size_t n, uint8_t event, uint32_t bits) {
+    const std::vector<kilo_rec_pi_power_t> s = k.recs().supply;
+    return s.size() == n && s.back().event == event && s.back().throttled == bits;
+  };
+  CHECK(last(r, 1, KILO_PI_POWER_EVENT_FIRST, 0));
   r.hw.flag = 0x50005;
   r.run_ms(1100);
-  CHECK(r.log.has("power: the Pi's supply: under-voltage now (get_throttled 0x50005); pack ") &&
-        r.log.has("; at rest"));
+  CHECK(last(r, 2, KILO_PI_POWER_EVENT_NOW, 0x50005));
   r.run_ms(3000);
-  CHECK(lines_with(r.log, "under-voltage now") == 1);  // a change is logged, not the state
+  CHECK(r.recs().supply.size() == 2);  // a change is recorded, not the state
   r.hw.flag = 0x50000;
   r.run_ms(1100);
-  CHECK(r.log.has("power: the Pi's supply: back, nothing now (get_throttled 0x50000)"));
+  CHECK(last(r, 3, KILO_PI_POWER_EVENT_BACK, 0x50000));
   Rig q(MindRig::remote_cfg());
   q.start(1500);
   q.hw.flag = 0x10000;
   q.run_ms(1100);
-  CHECK(q.log.has("power: the Pi's supply: under-voltage between two looks, gone now (get_throttled 0x10000)"));
+  CHECK(last(q, 2, KILO_PI_POWER_EVENT_BETWEEN, 0x10000));
   Rig n(MindRig::remote_cfg());
   n.hw.has_flag = false;
   n.start(1500);
-  CHECK(!n.log.has("the Pi's supply"));
+  CHECK(n.recs().supply.empty());
 }
 
 }  // namespace
@@ -966,7 +953,7 @@ void test_calibration_hold_over_the_host() {
   }
   CHECKF(held && r.state() == State::Awake, "held %d state %s behaviour %d controller %d",
          held, power::state_name(r.state()), r.mind.behaviour_active(), (int)r.mind.host().controller());
-  CHECK(r.log.has("remote A7 (0xA2, sleep): refused (a laptop client holds the body)"));
+  CHECK(r.recs().last("A7", KILO_KEY_OUTCOME_REFUSED, KILO_KEY_REASON_LAPTOP));
   CHECK(r.body.cal[10] == 136 && r.body.count(KILO_MSG_CAL_SET) == 1);
   bool status = false;
   for (const HostFrame& f : b.take()) status = status || (f.type == KILO_HOST_MSG_CAL_STATUS && f.seq == 1);
