@@ -68,7 +68,7 @@ protocol/test.sh               # spec, generated files, codecs
 body/tools/host_tests.sh       # the board's core on the host, with sanitizers
 body/tools/size_check.sh       # the board image's size, symbols and stack
 kernel/host/test.sh            # the mind's unit tests and kilo-mind-host against the virtual body
-(cd mind && ../.venv/bin/python -m pytest -q)   # the laptop tools and the simulator
+(cd mind && ../.venv/bin/python -m pytest -q)   # the laptop tools, and the model against the recordings
 ```
 
 `kernel/host/test.sh NAME...` runs only the sections named (patterns are allowed, as in `'laptop_*'`). In it the

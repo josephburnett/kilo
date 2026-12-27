@@ -73,8 +73,9 @@ what he does feeds back through the world and needs the model of his body in
 the loop.
 
 **Real time.** This runs on a small computer beside a control loop that must
-not be delayed. Every stage has a time budget and records how long it took;
-that timing is a stream. A stage that overruns skips and says so. The
+not be delayed. A stage run by the mechanism below has a time budget and
+records how long it took; that timing is a stream. A stage that overruns
+skips and says so. The
 control loop's core is never borrowed. Nothing is copied or allocated while
 running: buffers are fixed, a stage reads its input in place and writes its
 output once. The graph of streams and stages is fixed when the program is
@@ -83,7 +84,7 @@ a stage a direct call, generated from one table. Each stream has a stated
 rate. Every delay is a number the model holds and the recordings measure.
 Speed is spent where the timing stream shows it is needed.
 
-One table lists every stream: its source or stage, its inputs, its rate,
+One table lists the streams: each one's source or stage, its inputs, its rate,
 where it goes and what reads it. A stream nothing reads is a defect. The
 table is `protocol/streams.toml`; `python -m kilo.streams` prints the
 account of every stream from it. The table states facts: what is wrong with
@@ -98,13 +99,21 @@ record says so. A stage that is too long for the control loop runs on a core
 of its own, and its output reaches the loop through a queue neither side
 waits at. Only the loop writes the recording.
 
+Not everything is built this way yet. Of the table's stages the two that work
+on pictures, `reduce` and `raw_pack`, run in that mechanism. The others (the
+walk's planning, the watch on a move, what he is, the battery, and the
+board's own) do the same work inside older code, with no budget and no timing
+of their own. How still he is and how far off what is ahead of him is are
+worked out by code that is written once, but are neither stages nor recorded
+streams (`docs/known-gaps-worklist.md`).
+
 ## The layers
 
 | Layer | Where | What it does |
 |---|---|---|
 | Body | ATmega328P on the NyBoard, `body/` | The 50 Hz loop: reads the IMU, reaches the poses the mind sends, balances, enforces joint limits and slew, runs the reflexes, times the ultrasonic echo, decodes the IR remote, drives the eyes and buzzer. |
 | Mind | Pi 2 B, bare-metal C++ on Circle, `kernel/` | Plans every move on the body model, streams it, watches it, maps remote keys to actions, runs the distance guard and the behaviour, records everything, serves the laptop. |
-| Laptop | `mind/`, the `kilo` command | Talks to the mind over TCP, writes the SD card, reads recordings, holds the simulator. It calls the mind's own code, the body model and the engine, as a library (`mind/kilo/core/`). |
+| Laptop | `mind/`, the `kilo` command | Talks to the mind over TCP, writes the SD card, reads recordings, judges the model against them. It calls the mind's own code, the body model, the engine and the dynamics that stand in for the floor (`kernel/mind/sim/`), as a library (`mind/kilo/core/`). |
 
 Anything that must react within about 100 ms, or must still work when the Pi
 hangs, runs on the body.
@@ -215,8 +224,9 @@ The numbers the mind's loops and beliefs act by (gains, limits, waits,
 counts) are in `model.toml` too, `[loops.*]`, a table each: the heading hold,
 the pose feed, the watch, the walk, the righting and the intent; how still
 he is, the posture belief, the distance reading and its zones, the distance
-guard, the percepts and the battery. All are chosen or tuned by hand; none is
-fitted to recordings yet.
+guard, the percepts, the battery, and the behaviour: what he feels, how he
+chooses, and his small moves while he idles. All are chosen or tuned by hand;
+none is fitted to recordings yet.
 
 What several parts ask about is worked out once and held in Kilo's one state
 (`state/kilo.h`), and each part reads it. How still he is
@@ -229,8 +239,11 @@ does the simulated get-up. How far off what is ahead of him is
 zones, which the guard and the behaviour's percepts both read; the floor under
 his nose while he lies comes through the same filter.
 
-No other file may hold a body number. `mind/tests/test_one_model.py` fails
-if one does. When Kilo does something the model did not predict, the fix is
+No other file should hold a body number. `mind/tests/test_one_model.py` fails
+if one repeats a number of the model's outright. It does not see a number that
+is derived from one, nor the few still typed in code: the sizes of the idle
+moves (`kernel/mind/behaviour/alive.cpp`) and the gaits' speeds
+(`kernel/mind/engine/gait.cpp`, repeated in `mind/kilo/calibration.py`). When Kilo does something the model did not predict, the fix is
 to the model, or the gap is written in `docs/known-gaps-worklist.md`. A constant that
 makes one move work would hide the error from every other move.
 
