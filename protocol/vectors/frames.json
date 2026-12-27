@@ -665,6 +665,23 @@
    "note": ""
   },
   {
+   "name": "battery_raw",
+   "msg": "BATTERY_RAW",
+   "type": 140,
+   "dir": "body_to_pi",
+   "kind": "stream",
+   "seq": 3,
+   "fields": {
+    "tick": 102,
+    "pack_counts": 765,
+    "supply_counts": 226
+   },
+   "payload": "6600fd02e200",
+   "decoded": "8c036600fd02e2000869",
+   "wire": "048c036604fd02e203086900",
+   "note": ""
+  },
+  {
    "name": "ack_ok",
    "msg": "ACK",
    "type": 132,

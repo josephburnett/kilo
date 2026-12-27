@@ -12,7 +12,7 @@ from dataclasses import dataclass, field, fields as dc_fields
 from typing import Any, ClassVar
 
 PROTO_MAJOR = 3
-PROTO_MINOR = 5
+PROTO_MINOR = 6
 BAUD = 250000
 MAX_PAYLOAD = 60
 HEADER_BYTES = 2
@@ -107,6 +107,7 @@ class MsgId(enum.IntEnum):
     PONG = 0x89
     STATS = 0x8A
     PCA_COUNTS = 0x8B
+    BATTERY_RAW = 0x8C
     LOG = 0x8F
 
 
@@ -3105,7 +3106,7 @@ class Telemetry:
     rate_roll: int = 0  # deg/s x 0.0625
     rate_yaw: int = 0  # deg/s x 0.0625
     dist_mm: int = 0  # mm; 0 = no echo
-    batt_mv: int = 0  # mV; the pack sampled 10 times a second (the value changes every 0.10 s), scaled for the board's own supply (STATS batt_scale_pm), filtered ([board_battery] filter_shift: an IIR of alpha 1/16, time constant 1.55 s): what the board's own trips judge
+    batt_mv: int = 0  # mV; the pack sampled 10 times a second (the value changes every 0.10 s), scaled for the board's own supply (STATS batt_scale_pm), filtered ([board_battery] filter_shift: an IIR of alpha 1/16, time constant 1.55 s): what the board's own trips judge. The readings it is made from are BATTERY_RAW
     mode: int = 0  # enum mode
     owners: int = 0  # low nibble leg owner, high nibble head owner (enum owner)
     flags: int = 0  # flags telemetry_flags
@@ -3687,6 +3688,52 @@ class PcaCounts:
 
 
 @dataclass
+class BatteryRaw:
+    """0x8C BATTERY_RAW (stream). The battery's readings as the ADC took them, one frame for each reading of the pack ([board_battery] sample_ticks: 10 a second). The board scales and filters them into TELEMETRY batt_mv; the same steps over these frames give it again (kilo.logs.boardbatt)."""
+    ID: ClassVar[int] = 0x8C
+    NAME: ClassVar[str] = 'BATTERY_RAW'
+    KIND: ClassVar[Kind] = Kind.STREAM
+    DIR: ClassVar[Dir] = Dir.BODY_TO_PI
+    HAS_EPOCH: ClassVar[bool] = False
+    IS_QUERY: ClassVar[bool] = False
+    REPLY_TO: ClassVar[int | None] = None
+    MIN_LEN: ClassVar[int] = 6
+    MAX_LEN: ClassVar[int] = 6
+    _FMT: ClassVar[struct.Struct] = struct.Struct('<HHH')
+    tick: int = 0  # tick; the tick that took the pack's reading and filtered it
+    pack_counts: int = 0  # the pack through its divider against the board's supply, 0..1023
+    supply_counts: int = 0  # the 1.1 V bandgap against the same supply, the latest reading before the pack's (2 ticks); it rises as the supply sags. 0: none read yet
+
+    def _fixed_values(self) -> list:
+        v: list = []
+        v.append(self.tick)
+        v.append(self.pack_counts)
+        v.append(self.supply_counts)
+        return v
+
+    @classmethod
+    def _from_fixed(cls, v: tuple, **extra):
+        kw: dict = {}
+        kw['tick'] = v[0]
+        kw['pack_counts'] = v[1]
+        kw['supply_counts'] = v[2]
+        kw.update(extra)
+        return cls(**kw)
+
+    def pack(self) -> bytes:
+        try:
+            return self._FMT.pack(*self._fixed_values())
+        except struct.error as e:
+            raise PayloadError(f'{type(self).__name__}: {e}') from None
+
+    @classmethod
+    def unpack(cls, data: bytes):
+        if len(data) != cls._FMT.size:
+            raise PayloadError(f'{cls.__name__}: length {len(data)} != {cls._FMT.size}')
+        return cls._from_fixed(cls._FMT.unpack(bytes(data)))
+
+
+@dataclass
 class Log:
     """0x8F LOG (stream). Debug builds only. ASCII text, 1..60 B, no terminator."""
     ID: ClassVar[int] = 0x8F
@@ -3766,6 +3813,7 @@ MESSAGES: dict[int, type] = {
     0x89: Pong,
     0x8A: Stats,
     0x8B: PcaCounts,
+    0x8C: BatteryRaw,
     0x8F: Log,
 }
 
@@ -4256,6 +4304,8 @@ def payload_len_status(msg_type: int, payload: bytes) -> int:
         return LEN_OK if n == 25 else LEN_BAD
     if msg_type == 0x8B:
         return LEN_OK if n == 32 else LEN_BAD
+    if msg_type == 0x8C:
+        return LEN_OK if n == 6 else LEN_BAD
     if msg_type == 0x8F:
         return LEN_OK if 1 <= n <= 60 else LEN_BAD
     return LEN_UNKNOWN_TYPE

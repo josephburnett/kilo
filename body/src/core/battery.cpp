@@ -19,6 +19,8 @@
 #define BG_SETTLE KILO_BOARD_BATTERY_SUPPLY_SETTLE
 
 void battery_init(Battery& b) {
+  b.raw = b.raw_bg = 0;
+  b.fresh = 0;
   b.filt_q1 = 0;
   b.bg_q4 = b.bg_min_q4 = b.cut_q10 = 0;
   b.bg_n = 0;
@@ -51,6 +53,7 @@ KILO_NOINLINE static void hyst_step(Hyst& h, uint16_t mv, uint16_t trip, uint16_
 }
 
 void battery_supply(Battery& b, uint16_t bg_counts) {
+  b.raw_bg = bg_counts;
   uint16_t x = (uint16_t)(bg_counts << 4);
   if (b.bg_n < BG_SETTLE) {  // settling: the filter starts from the last of these
     b.bg_n++;

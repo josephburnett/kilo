@@ -386,3 +386,34 @@ def test_cal_set_moves_the_held_calibration_pose(rig):
     assert client.cal_get()[10] == old + 8 * 16
     # about 11 counts (us) per degree; fewer counts here: the upper leg turns back (a + shoulder angle)
     assert -8 * 12 <= after - before <= -8 * 10
+
+
+# ---- the battery's raw counts ----------------------------------------------------------
+
+def test_the_battery_reading_replayed_from_its_raw_counts_is_the_boards(binary):
+    """The board's own code reads a pack that sags, a supply that sags with it and a pack taken away; kilo.logs
+    .boardbatt over the BATTERY_RAW it sent gives the batt_mv it reported, to the millivolt."""
+    from kilo.logs import boardbatt, flight, walkrec
+
+    core = CoreBody(binary)
+    try:
+        s = flight.Stream(meta={"boot": 99})
+        for counts, supply, seconds in ((800, 225, 10), (640, 225, 2), (700, 251, 4), (790, 226, 10), (10, 226, 2),
+                                        (760, 225, 10)):
+            core.set_battery(counts=counts)
+            core.set_supply(supply)
+            for _ in range(ticks(seconds)):
+                core.step(1)
+        for name in ("TELEMETRY", "BATTERY_RAW"):
+            s.frames += [walkrec.Frame(int(t * 1e6), "rx", 0, 0, b"", m) for t, m in core.frames(name)]
+        s.frames.sort(key=lambda f: f.t_us)
+        raws = [(f.t_us, f.msg) for f in s.frames if isinstance(f.msg, P.BatteryRaw)]
+        assert len(raws) > 370  # ten a second, none dropped
+        assert all(b.tick - a.tick == P.BOARD_BATTERY_SAMPLE_TICKS for (_, a), (_, b) in zip(raws, raws[1:]))
+        assert {m.pack_counts for _, m in raws[5:]} == {800, 640, 700, 790, 10, 760}
+        replayed = boardbatt.replay(raws)
+        assert any(x.mv < x.batt_mv - 500 for x in replayed)  # the filter lags the sag
+        n, rms, largest = boardbatt.against_reported(s)
+        assert n > 600 and rms == 0 and largest == 0
+    finally:
+        core.close()

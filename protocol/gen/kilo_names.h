@@ -45,6 +45,7 @@ static inline const char *kilo_msg_name(unsigned v)
     case KILO_MSG_PONG: return "PONG";
     case KILO_MSG_STATS: return "STATS";
     case KILO_MSG_PCA_COUNTS: return "PCA_COUNTS";
+    case KILO_MSG_BATTERY_RAW: return "BATTERY_RAW";
     case KILO_MSG_LOG: return "LOG";
     default: return "?";
     }

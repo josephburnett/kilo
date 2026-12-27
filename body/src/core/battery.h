@@ -36,6 +36,8 @@ struct Hyst {
 
 // All zero is a valid start (a Body is zeroed, not battery_init'ed).
 struct Battery {
+  uint16_t raw, raw_bg;  // the last ADC counts, pack and bandgap (BATTERY_RAW)
+  uint8_t fresh;         // the pack was sampled this tick
   uint16_t filt_q1;  // filtered mV x 2 (a fraction bit; x2 keeps differences in int16)
   uint16_t bg_q4;      // the bandgap's counts against the supply, filtered, x16 (0: none yet)
   uint16_t bg_min_q4;  // ...their lowest since boot: the supply regulated (0: none yet)

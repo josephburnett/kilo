@@ -31,7 +31,7 @@ extern "C" {
 
 /* ---- Versions and link constants ---- */
 #define KILO_PROTO_MAJOR 3u
-#define KILO_PROTO_MINOR 5u
+#define KILO_PROTO_MINOR 6u
 #define KILO_BAUD 250000UL
 #define KILO_MAX_PAYLOAD 60u
 #define KILO_HEADER_BYTES 2u
@@ -110,6 +110,7 @@ enum kilo_msg_id {
     KILO_MSG_PONG = 0x89,
     KILO_MSG_STATS = 0x8A,
     KILO_MSG_PCA_COUNTS = 0x8B,
+    KILO_MSG_BATTERY_RAW = 0x8C,
     KILO_MSG_LOG = 0x8F,
 };
 
@@ -1516,7 +1517,7 @@ typedef struct KILO_PACKED kilo_telemetry_s {
     int16_t rate_roll; /* deg/s x 0.0625 */
     int16_t rate_yaw; /* deg/s x 0.0625 */
     uint16_t dist_mm; /* mm; 0 = no echo */
-    uint16_t batt_mv; /* mV; the pack sampled 10 times a second (the value changes every 0.10 s), scaled for the board's own supply (STATS batt_scale_pm), filtered ([board_battery] filter_shift: an IIR of alpha 1/16, time constant 1.55 s): what the board's own trips judge */
+    uint16_t batt_mv; /* mV; the pack sampled 10 times a second (the value changes every 0.10 s), scaled for the board's own supply (STATS batt_scale_pm), filtered ([board_battery] filter_shift: an IIR of alpha 1/16, time constant 1.55 s): what the board's own trips judge. The readings it is made from are BATTERY_RAW */
     uint8_t mode; /* enum mode */
     uint8_t owners; /* low nibble leg owner, high nibble head owner (enum owner) */
     uint16_t flags; /* flags telemetry_flags */
@@ -1696,6 +1697,18 @@ typedef struct KILO_PACKED kilo_pca_counts_s {
 KILO_STATIC_ASSERT(sizeof(kilo_pca_counts_t) == 32, kilo_sa_pca_counts_size);
 KILO_STATIC_ASSERT(offsetof(kilo_pca_counts_t, counts) == 0, kilo_sa_pca_counts_counts);
 
+/* 0x8C BATTERY_RAW: stream. The battery's readings as the ADC took them, one frame for each reading of the pack ([board_battery] sample_ticks: 10 a second). The board scales and filters them into TELEMETRY batt_mv; the same steps over these frames give it again (kilo.logs.boardbatt). */
+#define KILO_BATTERY_RAW_LEN 6u
+typedef struct KILO_PACKED kilo_battery_raw_s {
+    uint16_t tick; /* tick; the tick that took the pack's reading and filtered it */
+    uint16_t pack_counts; /* the pack through its divider against the board's supply, 0..1023 */
+    uint16_t supply_counts; /* the 1.1 V bandgap against the same supply, the latest reading before the pack's (2 ticks); it rises as the supply sags. 0: none read yet */
+} kilo_battery_raw_t;
+KILO_STATIC_ASSERT(sizeof(kilo_battery_raw_t) == 6, kilo_sa_battery_raw_size);
+KILO_STATIC_ASSERT(offsetof(kilo_battery_raw_t, tick) == 0, kilo_sa_battery_raw_tick);
+KILO_STATIC_ASSERT(offsetof(kilo_battery_raw_t, pack_counts) == 2, kilo_sa_battery_raw_pack_counts);
+KILO_STATIC_ASSERT(offsetof(kilo_battery_raw_t, supply_counts) == 4, kilo_sa_battery_raw_supply_counts);
+
 /* 0x8F LOG: stream. Debug builds only. ASCII text, 1..60 B, no terminator. */
 #define KILO_LOG_MIN_LEN 1u
 #define KILO_LOG_MAX_LEN 60u
@@ -1735,7 +1748,7 @@ static inline uint8_t kilo_payload_len_check(uint8_t type, const uint8_t *payloa
         0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF,  /* 0x50 */
         0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF,  /* 0x60 */
         0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 2, 0xFF,  /* 0x70 */
-        16, 35, 24, 14, 3, 6, 32, 9, 0x81, 4, 25, 32, 0xFF, 0xFF, 0xFF, 0x82,  /* 0x80 */
+        16, 35, 24, 14, 3, 6, 32, 9, 0x81, 4, 25, 32, 6, 0xFF, 0xFF, 0x82,  /* 0x80 */
     };
     uint8_t e;
     if (type > KILO_MAX_MSG_ID) return KILO_LEN_UNKNOWN_TYPE;
@@ -1786,6 +1799,7 @@ static inline uint8_t kilo_msg_kind(uint8_t type)
     case KILO_MSG_TELEMETRY:
     case KILO_MSG_JOINTS:
     case KILO_MSG_IMU_RAW:
+    case KILO_MSG_BATTERY_RAW:
     case KILO_MSG_LOG:
         return KILO_KIND_STREAM;
     case KILO_MSG_HELLO:
@@ -3353,6 +3367,9 @@ static const kilo_field_info_t kilo_field_table[] = {
     {KILO_MSG_STATS, "pose_underruns", 21, 2, 0, 1},
     {KILO_MSG_STATS, "batt_scale_pm", 23, 2, 0, 1},
     {KILO_MSG_PCA_COUNTS, "counts", 0, 2, 0, 16},
+    {KILO_MSG_BATTERY_RAW, "tick", 0, 2, 0, 1},
+    {KILO_MSG_BATTERY_RAW, "pack_counts", 2, 2, 0, 1},
+    {KILO_MSG_BATTERY_RAW, "supply_counts", 4, 2, 0, 1},
 };
 #define KILO_FIELD_TABLE_LEN (sizeof(kilo_field_table) / sizeof(kilo_field_table[0]))
 
@@ -3401,6 +3418,7 @@ static const kilo_msg_info_t kilo_msg_table[] = {
     {KILO_MSG_PONG, "PONG", KILO_KIND_EVENT, 4, 0, 0, 0, 255},
     {KILO_MSG_STATS, "STATS", KILO_KIND_EVENT, 25, 0, 0, 0, 255},
     {KILO_MSG_PCA_COUNTS, "PCA_COUNTS", KILO_KIND_EVENT, 32, 0, 0, 0, 255},
+    {KILO_MSG_BATTERY_RAW, "BATTERY_RAW", KILO_KIND_STREAM, 6, 0, 0, 0, 255},
     {KILO_MSG_LOG, "LOG", KILO_KIND_STREAM, 0, 1, 1, 60, 255},
 };
 #define KILO_MSG_TABLE_LEN (sizeof(kilo_msg_table) / sizeof(kilo_msg_table[0]))

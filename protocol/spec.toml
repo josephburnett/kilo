@@ -36,7 +36,7 @@
 
 [meta]
 proto_major = 3                # 3.0: one stream of poses (POSE) replaces FEET and the five TRICK messages; the body's trick player, its built-in get-up (rc) and param FALL_RC are gone; TELEMETRY reports which legs a limit cut
-proto_minor = 5                # 3.5: STATS batt_scale_pm, the board's battery reading scaled for its own supply; 3.4: the balance follows the support every POSE key declares (no BALANCE flag): with joint-mode legs, all four feet in joint space, a hind foot and no front one the roll through the hind legs, three feet or the front alone held, nothing that can push none; 3.3: on the tripod (a POSE's support RB LB TAIL) the fall reflex judges the pitch against [fall] tripod_pitch_deg; 3.2: POSE pitch carries +-90 deg; support flag TAIL: on the hind feet and the tail tip the balance corrects the roll through the hind legs
+proto_minor = 6                # 3.6: BATTERY_RAW, the ADC counts behind TELEMETRY batt_mv; 3.5: STATS batt_scale_pm, the board's battery reading scaled for its own supply; 3.4: the balance follows the support every POSE key declares (no BALANCE flag): with joint-mode legs, all four feet in joint space, a hind foot and no front one the roll through the hind legs, three feet or the front alone held, nothing that can push none; 3.3: on the tripod (a POSE's support RB LB TAIL) the fall reflex judges the pitch against [fall] tripod_pitch_deg; 3.2: POSE pitch carries +-90 deg; support flag TAIL: on the hind feet and the tail tip the balance corrects the roll through the hind legs
 
 # ---------------------------------------------------------------------------
 [link]
@@ -539,7 +539,7 @@ fields = [
   { name = "rate_roll", type = "i16", unit = "deg/s", scale = 0.0625 },
   { name = "rate_yaw", type = "i16", unit = "deg/s", scale = 0.0625 },
   { name = "dist_mm", type = "u16", unit = "mm", note = "0 = no echo" },
-  { name = "batt_mv", type = "u16", unit = "mV", note = "the pack sampled 10 times a second (the value changes every 0.10 s), scaled for the board's own supply (STATS batt_scale_pm), filtered ([board_battery] filter_shift: an IIR of alpha 1/16, time constant 1.55 s): what the board's own trips judge" },
+  { name = "batt_mv", type = "u16", unit = "mV", note = "the pack sampled 10 times a second (the value changes every 0.10 s), scaled for the board's own supply (STATS batt_scale_pm), filtered ([board_battery] filter_shift: an IIR of alpha 1/16, time constant 1.55 s): what the board's own trips judge. The readings it is made from are BATTERY_RAW" },
   { name = "mode", type = "u8", enum = "mode" },
   { name = "owners", type = "u8", note = "low nibble leg owner, high nibble head owner (enum owner)" },
   { name = "flags", type = "u16", flags = "telemetry_flags" },
@@ -691,6 +691,19 @@ reply_to = "PCA_READ"
 doc = "16 PCA9685 OFF counts (bit 12 = full-off)."
 fields = [
   { name = "counts", type = "u16", count = 16, unit = "count" },
+]
+
+[[messages]]
+name = "BATTERY_RAW"
+id = 0x8C
+dir = "body_to_pi"
+kind = "stream"
+drop_order = 3
+doc = "The battery's readings as the ADC took them, one frame for each reading of the pack ([board_battery] sample_ticks: 10 a second). The board scales and filters them into TELEMETRY batt_mv; the same steps over these frames give it again (kilo.logs.boardbatt)."
+fields = [
+  { name = "tick", type = "u16", unit = "tick", note = "the tick that took the pack's reading and filtered it" },
+  { name = "pack_counts", type = "u16", note = "the pack through its divider against the board's supply, 0..1023" },
+  { name = "supply_counts", type = "u16", note = "the 1.1 V bandgap against the same supply, the latest reading before the pack's (2 ticks); it rises as the supply sags. 0: none read yet" },
 ]
 
 [[messages]]
@@ -1246,7 +1259,7 @@ pee = 1
 stretch = 1
 pop = 1
 
-# The board's own reading of the pack (body/src/core/battery.h): how the ADC's counts become
+# The board's own reading of the pack (body/src/core/battery.h): how the ADC's counts (BATTERY_RAW) become
 # TELEMETRY batt_mv, and how long a level must hold to trip. The levels are the BATT_* params. A sample is
 # one reading of the pack.
 #   mv_per_64        mV of pack per 64 counts, the supply regulated: the original's 99 counts a volt. The

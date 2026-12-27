@@ -52,7 +52,7 @@ Message kinds:
   executed command's `(seq, type, status)` for `dedup_window_ms` and re-acks
   a repeat without executing it; the mind retries with the same `seq`.
 - **Stream.** Never acked or retried. Body to Pi: `TELEMETRY`, `JOINTS`,
-  `IMU_RAW`, `LOG`, dropped lowest priority first when the line is full. Pi
+  `IMU_RAW`, `BATTERY_RAW`, `LOG`, dropped lowest priority first when the line is full. Pi
   to body: `POSE`.
 - **Event** (body to Pi). Never dropped.
 

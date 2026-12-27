@@ -441,6 +441,18 @@ static void test_streams_and_priority(void) {
   std::memcpy(&t, out[0].payload.data(), sizeof t);
   CHECK(t.flags & KILO_TELEMETRY_FLAGS_BALANCE_ACTIVE);
   b.bal.active = 0;
+  // A pack sample: its ADC counts go out on the tick that took them, and only then.
+  b.batt.fresh = 1;
+  b.batt.raw = 765;
+  b.batt.raw_bg = 226;
+  b.tick = 47;
+  link_tick();
+  out = g_lh.take();
+  CHECK(out.size() == 1 && out[0].type == KILO_MSG_BATTERY_RAW && out[0].payload.size() == KILO_BATTERY_RAW_LEN);
+  CHECK(i16(out[0].payload, 0) == 47 && i16(out[0].payload, 2) == 765 && i16(out[0].payload, 4) == 226);
+  b.batt.fresh = 0;
+  link_tick();
+  CHECK(g_lh.take().empty());
   // TX priority: with no room for TELEMETRY, the events still go (they are
   // never dropped, only delayed), the stream frame is dropped and counted,
   // and a TX_DROPPED event follows within a second.

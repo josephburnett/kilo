@@ -408,6 +408,10 @@ class CoreBody:
             counts = round(mv * 64 / P.BOARD_BATTERY_MV_PER_64)
         self._cmd("batt none" if counts is None else f"batt {int(counts)}")
 
+    def set_supply(self, counts: int) -> None:
+        """The 1.1 V bandgap's ADC counts against the board's supply (more: the supply has sagged)."""
+        self._cmd(f"supply {int(counts)}")
+
     # ---- time --------------------------------------------------------------------------
     def step(self, n: int = 1, *, alive: bool = True) -> None:
         """Run ``n`` ticks in lockstep with the attached link. ``alive``:

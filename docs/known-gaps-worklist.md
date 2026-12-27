@@ -353,7 +353,7 @@ Where the code is not yet one path, one model and one stream.
       the speaker is in.
 
 46. **The board has no room, and solves legs the mind also solves.**
-    - Gap: 29,504 of 30,720 bytes; about 2 KB is a second leg solver for
+    - Gap: 29,660 of 30,720 bytes; about 2 KB is a second leg solver for
       foot-mode poses.
     - Why: no board feature fits; two solvers must agree.
     - To close: waits on the owner's decision.
@@ -378,6 +378,19 @@ Where the code is not yet one path, one model and one stream.
       second costs 1.0 kB a second more on the link's 25 and nothing on the
       board's flash; the tick and the rates alone in a frame of their own,
       0.7 kB a second and some 100 bytes of flash.
+
+67. **The battery's raw counts have not come from Kilo.**
+    - Gap: the board sends each ADC sample of the pack and of its own
+      supply (`BATTERY_RAW`, 10 a second), and the boot's check replays the
+      reading's filter from them; no boot has run it. The replay takes the
+      spec's scale for the one stored on the board, which nothing records.
+      The laptop's true voltage under load still comes from undoing the
+      filter by its slope, not from these samples.
+    - Why: the filter lags a dip by a second and a half, and every limit
+      rests on the dips.
+    - To close: a boot with a move in it; the replay within a few mV of
+      `batt_mv`; then the lowest true voltage read from the samples, its
+      learned bounds compared before and after.
 
 47. **Kilo's state is held in pieces, and its ideas are defined many times.**
     - Gap: Kilo (`state/kilo.h`) holds his body (the one body model,

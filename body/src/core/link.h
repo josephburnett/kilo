@@ -1,6 +1,6 @@
 // link: the body's end of the protocol: COBS/CRC
 // receive, dispatch of every message, ACK with de-duplication, HELLO,
-// the TELEMETRY / JOINTS / IMU_RAW streams and the EVENT queue, with the
+// the TELEMETRY / BATTERY_RAW / JOINTS / IMU_RAW streams and the EVENT queue, with the
 // TX drop priority.
 //
 // Pure logic like the rest of core/: the hardware is reached through the
@@ -40,7 +40,7 @@ void link_boot(uint8_t reset_cause, uint16_t last_alive);
 // the reply is dropped and counted in tx_dropped).
 void link_poll(void);
 // Once per tick, after body_tick: queued events, then the streams due this
-// tick in priority order TELEMETRY > JOINTS > IMU_RAW, dropping what does
+// tick in priority order TELEMETRY > BATTERY_RAW > JOINTS > IMU_RAW, dropping what does
 // not fit. Events are never dropped: they wait in the queue.
 void link_tick(void);
 // Send the queued events that fit (link_tick calls this first).
