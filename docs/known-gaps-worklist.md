@@ -933,8 +933,8 @@ Where the code is not yet one path, one model and one stream.
     - Gap: the high five, the handstand and the push-up hold a leg servo past
       `hold_kgcm` for longer than `hold_over_s` by the model, so their keys
       give the refused signal (the last two also tip him by the model). With
-      his weight as it is now (item 1) the
-      rear-up would join them, at 1.02 s against 1.0.
+      his weight as it is now (item 1) the rear-up would join them, at 1.02 s
+      against 1.0.
     - Why: a key that always refuses does nothing for him, and what he does
       is the owner's to decide.
     - To close: the owner says for each: redesigned to load him less, played
