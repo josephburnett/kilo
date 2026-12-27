@@ -238,7 +238,7 @@ def to_kilolog(w: Walk, path: str | Path) -> Path:
 
     meta = {"source": "kilo walks (a C++ mind's walk recording)", "walk": w.meta.get("walk"),
             "start_wall": w.meta.get("start_wall"), "marks": [m.word for m in w.marks]}
-    wr = KilologWriter(path, meta=meta, clock=lambda: 0.0, queue_size=len(w.frames) + 16)
+    wr = KilologWriter(path, meta=meta, clock=lambda: 0.0)
     try:
         for f in w.frames:
             wr.write_wire(C.build_frame(f.type, f.seq, f.payload), f.direction, f.t_us / 1e6)
@@ -408,7 +408,7 @@ def _xcorr_lag(src: dict[int, float], dst: dict[int, float], max_k: int = 25) ->
 
 
 def summarize(w: Walk, rows: list[dict[str, Any]] | None = None) -> dict[str, Any]:
-    from kilo.planner.errors import estimate
+    from kilo.logs.analysis import walk_error
 
     rows = tick_table(w) if rows is None else rows
     walk_m, setup, stream, end = w.mark("walk"), w.mark("setup"), w.mark("stream"), w.mark("end")
@@ -447,10 +447,10 @@ def summarize(w: Walk, rows: list[dict[str, Any]] | None = None) -> dict[str, An
         "pred_mean_pitch": _r(sum(r["pred_pitch"] for r in gait) / len(gait)),
         "pred_mean_roll": _r(sum(r["pred_roll"] for r in gait) / len(gait)),
     }
-    # the error tracker's estimate over the whole walk (kilo.planner.errors: the
+    # the error tracker's estimate over the whole walk (kernel/mind/planner/errors.h: the
     # lag is relative to the model's servo lag, + = the servos slower)
-    est = estimate((r["tick"], r["meas_pitch"], r["meas_roll"], r["pred_pitch"], r["pred_roll"],
-                    r["corr_pitch"] or 0.0, r["corr_roll"] or 0.0) for r in gait)
+    est = walk_error((r["tick"], r["meas_pitch"], r["meas_roll"], r["pred_pitch"], r["pred_roll"],
+                      r["corr_pitch"] or 0.0, r["corr_roll"] or 0.0) for r in gait)
     out["estimate"] = est
     lag_model = model.num("servo_lag_ms") if model else None
     # the servo lag outright: the attitude without lag (plan_*) against the measured one

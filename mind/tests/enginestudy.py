@@ -370,51 +370,20 @@ def lag(bs: list[Boot]) -> None:
 # ---- 5. the state estimate ------------------------------------------------------------------------------
 
 def estimate(bs: list[Boot]) -> None:
-    """kilo.intent.replay over every boot (one stream each), and the estimate's changes of state."""
-    from kilo.intent import estimate as E
-    from kilo.intent import replay as R
-    total: Counter = Counter()
-    wrong, changes, flips = [], Counter(), []
+    """The state estimate over every boot (kilo.logs.states; one stream each), and its changes of state."""
+    from kilo.logs import states as ST
+    table = ST.Table()
+    says = {bt.name: ST.said(bt.stream) for bt in bs}
+    changes, flips = 0, []
     for bt in bs:
-        est = E.Estimator()
-        last_state, last_t, run = None, None, None
-        for smp, since in R.samples(bt.stream):
-            if est.feed(smp):
-                st = est.est.state
-                changes[(bt.name)] += 1
-                if last_state is not None and last_t is not None and smp.t_us - last_t < 1e6:
-                    flips.append((bt.name, bt.stream.uptime_s(smp.t_us), last_state.name, st.name))
-                last_state, last_t = st, smp.t_us
-            judged = smp.mode in (int(P.Mode.IDLE), int(P.Mode.LIMP)) and smp.t_us - since >= R.ASKED_S * 1e6
-            if not judged:
-                run = None
-                continue
-            st = est.est.state
-            total[(smp.cmd, st)] += 1
-            want = E.CMD_STATE.get(smp.cmd)
-            if want is not None and st not in (want, E.State.MOVING):
-                if run is not None and run[0] == smp.cmd and run[1] == st:
-                    run[3] = smp.t_us
-                else:
-                    run = [smp.cmd, st, smp.t_us, smp.t_us, smp.pitch / 16, smp.roll / 16, bt]
-                    wrong.append(run)
-            else:
-                run = None
-    cols = list(E.State)
-    print("| asked \\ estimate | " + " | ".join(c.name for c in cols) + " | agree |")
-    print("|---|" + "---|" * (len(cols) + 1))
-    for cmd in E.Cmd:
-        row = [total.get((cmd, c), 0) for c in cols]
-        if sum(row):
-            want = E.CMD_STATE.get(cmd)
-            ok = sum(total.get((cmd, c), 0) for c in cols if want is None or c in (want, E.State.MOVING))
-            print(f"| {cmd.name.lower()} | " + " | ".join(str(v) for v in row) + f" | {ok / sum(row):.1%} |")
-    print(f"\nwrong stretches (a posture asked, another resting state estimated): {len(wrong)}")
-    for cmd, st, t0, t1, p, r, bt in wrong:
-        print(f"  {bt.name} {bt.stream.uptime_s(t0):7.1f} s for {(t1 - t0) / 1e6:5.1f} s: asked {cmd.name.lower()}, "
-              f"estimate {st.name}, pitch {p:+.1f} roll {r:+.1f}")
+        table.add(bt.name, bt.stream, says[bt.name])
+        turns = [r for r in says[bt.name] if r.changed]
+        changes += len(turns)
+        flips += [(bt.name, bt.stream.uptime_s(b.t_us), a.state, b.state) for a, b in zip(turns, turns[1:])
+                  if b.t_us - a.t_us < 1e6]
+    print(table.format())
     rest_flips = [f for f in flips if "MOVING" not in (f[2], f[3])]
-    print(f"changes of state: {sum(changes.values())} over {len(bs)} boots; a change within 1 s of the last: "
+    print(f"changes of state: {changes} over {len(bs)} boots; a change within 1 s of the last: "
           f"{len(flips)}, of them between two resting states (no MOVING): {len(rest_flips)}")
     for b, t, a, c in rest_flips:
         print(f"  {b} {t:7.1f} s {a} -> {c}")
@@ -424,21 +393,18 @@ def estimate(bs: list[Boot]) -> None:
     lie: Counter = Counter()
     settle = []
     for bt in bs:
-        est = E.Estimator()
         fell_t = None
-        for smp, since in R.samples(bt.stream):
-            est.feed(smp)
+        for smp in says[bt.name]:
             if smp.mode == int(P.Mode.FALLEN) and fell_t is None:
                 fell_t = smp.t_us
-            if fell_t is not None and est.est.state in (E.State.ON_LEFT_SIDE, E.State.ON_RIGHT_SIDE, E.State.ON_BACK,
-                                                        E.State.ON_END):
+            if fell_t is not None and smp.state.startswith("ON_"):
                 settle.append((smp.t_us - fell_t) / 1e6)
                 fell_t = None
             if smp.mode == int(P.Mode.IDLE) and fell_t is not None and smp.t_us - fell_t > 10e6:
                 fell_t = None
-            if smp.mode in (int(P.Mode.FALLEN), proto2.MODE_RECOVERING) and est.est.state != E.State.MOVING:
-                words = RT.lying(RT.up_of(smp.pitch / A16, smp.roll / A16))
-                lie[(words.split(",")[0].replace("leaning on his", "on his"), est.est.state.name)] += 1
+            if smp.mode in (int(P.Mode.FALLEN), proto2.MODE_RECOVERING) and smp.state != "MOVING":
+                words = RT.lying(RT.up_of(smp.msg.pitch / A16, smp.msg.roll / A16))
+                lie[(words.split(",")[0].replace("leaning on his", "on his"), smp.state)] += 1
     print("\nwhile FALLEN or RECOVERING and still: how he lies (from the attitude) -> the estimate, TELEMETRY:")
     for (w, st), n in sorted(lie.items()):
         print(f"  {w:32s} {st:14s} {n}")

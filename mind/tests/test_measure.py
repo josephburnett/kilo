@@ -4,6 +4,7 @@ the poses' joint angles, and the fit getting back the numbers that made a
 run, on its own measurement model with noise and backlash and on the
 virtual body's physics (an independent model: rigid legs, a real tip)."""
 
+import ctypes as C
 import json
 from dataclasses import replace
 import math
@@ -11,6 +12,7 @@ import math
 import numpy as np
 import pytest
 
+from kilo import core
 from kilo.measure import fit as F
 from kilo.measure import record as R
 from kilo.measure import script as SC
@@ -116,6 +118,23 @@ def test_tip_vectors_are_the_models(version):
         d = np.array(rp[ks[-1]][:2]) - np.array(rp[ks[0]][:2])
         assert np.allclose(np.round(d * 16), ex.tip_a16, atol=1), (ex.name, d * 16)
         assert rp[ks[0]][2] == 0xF & ~(1 << ex.lifted)  # on the tripod at the start: the lifted foot in the air
+
+
+@pytest.mark.parametrize("tips", [{}, {5: 2000, 6: 2700}], ids=["to the end", "two sweeps tipped early"])
+def test_the_script_is_the_one_kilo_plays(tips):
+    """Tick for tick against the mind's (kc_measure_script): the feet, the step, the head, and the rest the rigid
+    model predicts there, which the fit's readings are set against. ``tips``: the tick a sweep's tip was seen."""
+    ticks = SC.poses(tips)
+    out = (core.struct("kc_measure_tick") * (len(ticks) + 1))()
+    n = core.lib().kc_measure_script(M.on_the_pi(), (C.c_int * len(tips))(*tips), (C.c_int * len(tips))(*tips.values()),
+                                     len(tips), SC.TIP_SEEN_LAG_TICKS, out, len(out))
+    assert n == len(ticks)
+    support = 0xF
+    for a, b in zip(ticks, out):
+        pitch, roll, support = ST.rigid_rest(M, a.x, a.z, support)
+        assert (a.x, a.z, a.step, a.head, support) == (
+            tuple(b.x), tuple(b.z), b.step, tuple(b.head) if b.has_head else None, b.support), a
+        assert abs(pitch - b.pitch) < 1e-5 and abs(roll - b.roll) < 1e-5, a
 
 
 def test_runner_tip_ends_the_sweep():

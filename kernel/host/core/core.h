@@ -157,6 +157,43 @@ KC_STRUCT(kcd_event, KCD_EVENT);
   F(double, pitch_hi) F(double, load_hi) F(double, head_mm) F(uint32_t, contacts) F(int32_t, samples)
 KC_STRUCT(kcd_rigid_says, KCD_RIGID);
 
+// ---- what the mind makes of the body's reports (sense.cpp)
+// A walk's errors (planner/errors.h): a TELEMETRY in a stream of poses, degrees; what came of n of them.
+#define KC_ERROR_SAMPLE(F, A) \
+  F(int64_t, tick) F(float, pitch) F(float, roll) F(float, ref_pitch) F(float, ref_roll) F(float, corr_pitch) F(float, corr_roll)
+KC_STRUCT(kc_error_sample, KC_ERROR_SAMPLE);
+#define KC_ERROR(F, A)                                                                                  \
+  F(uint32_t, samples) F(int32_t, has_lag) F(float, offset_pitch_deg) F(float, offset_roll_deg)         \
+  F(float, lag_ms) F(float, lag_quality) F(float, spike_deg) F(float, corr_pitch_deg) F(float, corr_roll_deg)
+KC_STRUCT(kc_error, KC_ERROR);
+
+// A reading for the detectors (perception/percepts.h Sample): degrees, deg/s, mm, seconds. What a log does
+// not say: has_rates 0; dist_mm 0 (as no echo); mode and flags -1.
+#define KC_READING(F, A) \
+  F(double, t) F(double, pitch) F(double, roll) A(double, rates, 3) F(double, dist_mm) F(int32_t, has_rates) \
+  F(int32_t, mode) F(int32_t, flags)
+KC_STRUCT(kc_reading, KC_READING);
+// An event of theirs (perception/events.h): its numbers, and each one's name ("": it has none).
+#define KC_PERCEPT(F, A) \
+  F(double, t) A(double, value, 3) A(char, name, 16) A(char, note, 16) A(char, value_name, 3 * 16)
+KC_STRUCT(kc_percept, KC_PERCEPT);
+
+// A TELEMETRY for the state estimate (intent/estimate.h Sample): 1/16 deg and deg/s; asked: enum Cmd.
+#define KC_SEEN(F, A)                                                                                     \
+  F(uint64_t, t_us) F(int16_t, pitch) F(int16_t, roll) F(int16_t, rate_pitch) F(int16_t, rate_roll)       \
+  F(int16_t, rate_yaw) F(uint8_t, mode) F(uint8_t, asked)
+KC_STRUCT(kc_seen, KC_SEEN);
+// What it says: enum State; err_*: measured minus the model's for the state, 1/16 deg.
+#define KC_STATE(F, A) \
+  F(uint8_t, state) F(uint8_t, confidence) F(uint8_t, changed) F(uint8_t, settled) F(int16_t, err_pitch) F(int16_t, err_roll)
+KC_STRUCT(kc_state, KC_STATE);
+
+// A tick of the self-measurement's script (measure/script.h) and where the rigid model rests in it.
+#define KC_MEASURE_TICK(F, A)                                                                          \
+  F(int32_t, step) F(int32_t, first) A(int32_t, x, 4) A(int32_t, z, 4) F(int32_t, has_head) A(int32_t, head, 3) \
+  F(float, pitch) F(float, roll) F(int32_t, support)
+KC_STRUCT(kc_measure_tick, KC_MEASURE_TICK);
+
 // A field of a struct: type as Python's struct module writes it ('f' float, 'd' double, 'i' int32 ...).
 struct kc_field {
   const char* name;
@@ -224,6 +261,24 @@ void kc_follow(const kc_body* b, int servos, const float* a, const float* to, fl
                kc_along* out);
 void kc_points(const kc_body* b, int servos, const float* joints, float* xyz, float* radius, float* com);
 float kc_head_clear(const kc_body* b, const float* joints);  // engine/pop.h head_clear_mm
+
+// ---- what the mind makes of the body's reports (sense.cpp)
+// The walk's errors over n samples, oldest first; 0: too few.
+int kc_walk_error(const kc_error_sample* in, int n, kc_error* out);
+// The detectors over n readings, oldest first: how many events, the first `max` of them in out.
+int kc_percepts(const kc_reading* in, int n, kc_percept* out, int max);
+// The state estimate over n TELEMETRY, oldest first: what it says after each.
+void kc_states(const kc_body* b, const kc_seen* in, int n, kc_state* out);
+// What a still body's attitude says (1/16 deg), with what was asked and the resting state before.
+void kc_classify(const kc_body* b, int pitch, int roll, int asked, int before, kc_state* out);
+const char* kc_state_name(int state);  // null past the last
+const char* kc_asked_name(int asked);  // null past the last
+int kc_asked_by_posture(int posture);  // enum Cmd of a KILO_POSTURE_*
+int kc_state_meant(int asked);         // the resting state a posture asked for ends in; -1: none
+// The self-measurement's script with n_tips tips told to it (each: seen at tick seen[i] of experiment
+// exp[i], as soon as the script is `late` ticks past it): its ticks, the first `max` of them in out.
+int kc_measure_script(const kc_body* b, const int* exp, const int* seen, int n_tips, int late, kc_measure_tick* out,
+                      int max);
 
 // ---- the same model in double (exact.cpp: the same source, compiled with KILO_PLANNER_DOUBLE): what the
 // laptop computes with, whose fits take differences the Pi's float cannot carry. A body here is the struct

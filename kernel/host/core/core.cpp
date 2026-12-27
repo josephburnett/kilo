@@ -38,6 +38,13 @@ KC_DESCRIBE(kc_prediction, KC_PREDICTION)
 KC_DESCRIBE(kc_tripod_says, KC_TRIPOD)
 KC_DESCRIBE(kc_rest_says, KC_REST)
 KC_DESCRIBE(kc_along, KC_ALONG)
+KC_DESCRIBE(kc_error_sample, KC_ERROR_SAMPLE)
+KC_DESCRIBE(kc_error, KC_ERROR)
+KC_DESCRIBE(kc_reading, KC_READING)
+KC_DESCRIBE(kc_percept, KC_PERCEPT)
+KC_DESCRIBE(kc_seen, KC_SEEN)
+KC_DESCRIBE(kc_state, KC_STATE)
+KC_DESCRIBE(kc_measure_tick, KC_MEASURE_TICK)
 
 #include "body_fields.h"
 #define S(member) KC_MEMBER(Gait, #member, member)
@@ -53,6 +60,8 @@ const kc_struct kStructs[] = {
     kc::described<BodyModel>("body", kBody), kc::described<Gait>("gait", kGait), kc::described<SolverConfig>("solver", kSolver),
     KC_DESCRIBED(kc_walk_ask), KC_DESCRIBED(kc_tick), KC_DESCRIBED(kc_walk_stats), KC_DESCRIBED(kc_trick), KC_DESCRIBED(kc_lean), KC_DESCRIBED(kc_stretch_says), KC_DESCRIBED(kc_posture_says),
     KC_DESCRIBED(kc_pop_says), KC_DESCRIBED(kc_rear_says), KC_DESCRIBED(kc_prediction), KC_DESCRIBED(kc_tripod_says), KC_DESCRIBED(kc_rest_says), KC_DESCRIBED(kc_along),
+    KC_DESCRIBED(kc_error_sample), KC_DESCRIBED(kc_error), KC_DESCRIBED(kc_reading), KC_DESCRIBED(kc_percept),
+    KC_DESCRIBED(kc_seen), KC_DESCRIBED(kc_state), KC_DESCRIBED(kc_measure_tick),
 };
 constexpr int kNStructs = sizeof kStructs / sizeof kStructs[0];
 

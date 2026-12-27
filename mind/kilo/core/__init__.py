@@ -1,5 +1,5 @@
-"""The mind's own code on the laptop: kernel/mind's body model, engine, predictor and rest finder, and the
-trick dynamics, as a library (kernel/host/core/core.h), called through ctypes.
+"""The mind's own code on the laptop: kernel/mind's body model, engine, predictor and rest finder, its
+detectors and state estimate, and the trick dynamics, as a library (kernel/host/core/core.h), called through ctypes.
 
 There is no Python copy of any of it, and no text between the two: a call takes and fills plain structs.
 The library describes its structs itself (each field's name, type, count and offset), and the ctypes
@@ -77,7 +77,10 @@ def lib() -> C.CDLL:
     so.kc_walk_new.restype = so.kcd_play.restype = so.kcd_column.restype = p
     so.kcd_shape.restype = C.c_uint64
     so.kc_head_clear.restype = f
+    so.kc_state_name.restype = so.kc_asked_name.restype = C.c_char_p
     for name, args in {
+            "kc_walk_error": [p, i, p], "kc_percepts": [p, i, p, i], "kc_states": [p, p, i, p],
+            "kc_classify": [p, i, i, i, i, p], "kc_measure_script": [p, p, p, i, i, p, i],
             "kc_walk_new": [p, p, p, p], "kc_walk_free": [p], "kc_walk_speed": [p, f], "kc_walk_steer": [p, f],
             "kc_walk_dir": [p, i], "kc_walk_gait": [p, i], "kc_walk_stop": [p], "kc_walk_halt": [p],
             "kc_walk_next": [p, p, i, p], "kc_walk_stats_of": [p, p], "kc_gait": [i, p],

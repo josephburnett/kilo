@@ -2,6 +2,9 @@
 
     python -m kilo.logs summary FILE [--json]
     python -m kilo.logs replay FILE [--json] [--with-body-events]
+                              what the mind's detectors (kernel/mind/perception) make of the log
+    python -m kilo.logs states FILE.krec ... [--changes]   the state estimate (kernel/mind/intent) over recordings,
+                              against the posture asked (kilo.logs.states)
     python -m kilo.logs plot FILE --fields pitch,roll[,dist,batt,rate_pitch,mode,balance...]
                               [--out PATH.png|PATH.csv] [--csv]
     python -m kilo.logs walk FILE.kwalk|FILE.krec [--run ID] [--csv OUT] [--plot OUT.png] [--json]
@@ -35,7 +38,7 @@
                               bounds, the generated protocol files; each gait's own turn reported (--write sets
                               it); --check only says what is stale (kilo.logs.refresh)
 
-FILE is a link JSONL log (``kilo.log``), a ``kilo monitor`` JSONL capture,
+FILE is a link JSONL log, a ``kilo monitor`` JSONL capture,
 a ``.kilolog`` (optionally ``.gz``), or a walk recording (``.kwalk``, from
 ``kilo walks --host IP --fetch``; kilo.logs.walkrec), or a flight recording
 (``.krec``, from ``kilo runs --fetch`` or ``kilo record fetch``;
@@ -60,10 +63,13 @@ def build_parser() -> argparse.ArgumentParser:
     s = sub.add_parser("summary", help="duration, rates, attitude, battery, modes, events")
     s.add_argument("file")
     s.add_argument("--json", action="store_true")
-    r = sub.add_parser("replay", help="feed the log through Percepts and print its events")
+    r = sub.add_parser("replay", help="what the mind's detectors make of the log: tilted, near, tap ...")
     r.add_argument("file")
     r.add_argument("--json", action="store_true")
     r.add_argument("--with-body-events", action="store_true", help="interleave the body's EVENTs")
+    st = sub.add_parser("states", help="the state estimate over recordings, against the posture asked")
+    st.add_argument("files", nargs="+", metavar="FILE.krec")
+    st.add_argument("--changes", action="store_true", help="every change of state too")
     pl = sub.add_parser("plot", help="plot fields over time (CSV without matplotlib)")
     pl.add_argument("file")
     pl.add_argument("--fields", default="pitch,roll", help="comma-separated (default pitch,roll)")
@@ -303,6 +309,10 @@ def main(argv: list[str] | None = None) -> int:
         from kilo.logs import refresh
 
         return refresh.main(args)
+    if args.cmd == "states":
+        from kilo.logs import states
+
+        return states.main(args)
     if args.cmd == "boot":
         from kilo.logs import boot
 

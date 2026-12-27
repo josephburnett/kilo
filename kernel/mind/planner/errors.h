@@ -1,15 +1,12 @@
 // errors: the model's error, from what the body reports every tick while it
-// walks. A port of mind/kilo/planner/errors.py:
-// measured minus predicted attitude gives
+// walks: measured minus predicted attitude gives
 // - a steady offset (the mean): a mass or the IMU placed differently from the model;
 // - a lag (the shift that best lines the predicted roll up with the
 //   measured one, by cross-correlation): + = the servos are slower than the
 //   model's servo lag;
 // - a spike (the largest error once the offset is out): a bump, a slip.
-// Reported only; no model parameter is adjusted from them yet.
-//
-// Not ported: errors.from_history (kilo status's estimate from the
-// telemetry history; the C++ link keeps no history).
+// Reported only; no model parameter is adjusted from them yet. The laptop's log tools call the same
+// estimate over a whole recording (kernel/host/core, kc_walk_error).
 #ifndef KILO_MIND_PLANNER_ERRORS_H
 #define KILO_MIND_PLANNER_ERRORS_H
 #include <stdint.h>
@@ -38,12 +35,15 @@ struct ErrorSample {
 
 struct ErrorEstimate {
   uint32_t samples;
-  real offset_pitch_deg, offset_roll_deg;  // rounded to 0.01 as Python's round(x, 2)
-  bool has_lag;                            // false: the prediction hardly moves (Python None)
+  real offset_pitch_deg, offset_roll_deg;  // rounded to 0.01
+  bool has_lag;                            // false: the prediction hardly moves
   real lag_ms, lag_quality;
   real spike_deg;
   real corr_pitch_deg, corr_roll_deg;
 };
+
+// The errors of n samples, oldest first. False with fewer than kErrMinSamples.
+bool estimate_errors(const ErrorSample* s, int n, ErrorEstimate* out);
 
 class ErrorTracker {
  public:
@@ -62,9 +62,6 @@ class ErrorTracker {
   uint32_t count() const { return count_; }
 
  private:
-  const ErrorSample& at(int i) const { return ring_[(head_ + i) % kErrWindowTicks]; }
-  void lag(bool* has, real* lag_ms, real* quality) const;
-
   ErrorSample ring_[kErrWindowTicks] = {};
   int head_ = 0;  // oldest
   int count_ = 0;
