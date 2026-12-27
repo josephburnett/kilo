@@ -15,6 +15,7 @@
 #include "engine/stretch.h"
 #include "engine/work.h"
 #include "fields.h"
+#include "recording.h"
 
 using namespace kilo;
 using namespace kilo::engine;
@@ -127,8 +128,12 @@ struct kc_walk {
 
 extern "C" {
 
-int kc_struct_count() { return kNStructs + kcd_struct_count(); }
-const kc_struct* kc_struct_at(int i) { return i < kNStructs ? &kStructs[i] : kcd_struct_at(i - kNStructs); }
+int kc_struct_count() { return kNStructs + kcd_struct_count() + kr_struct_count(); }
+const kc_struct* kc_struct_at(int i) {
+  if (i < kNStructs) return &kStructs[i];
+  i -= kNStructs;
+  return i < kcd_struct_count() ? kcd_struct_at(i) : kr_struct_at(i - kcd_struct_count());
+}
 int kc_model_frozen() {
 #ifdef KILO_MODEL_FROZEN
   return 1;

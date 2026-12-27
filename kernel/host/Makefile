@@ -65,6 +65,8 @@ TESTS += test_update
 TESTS += test_tricks test_perception test_behaviour test_remote test_mind
 # The flight recorder (record/): its blocks, the recorder in the Mind, what the RAM log keeps, the card saver.
 TESTS += test_record
+# The recording read back (record/reader.h): what the recorder wrote, old versions, damage, the picture filter.
+TESTS += test_reader
 # The card saver's hand-over between two real threads (the Pi's two cores), under ThreadSanitizer (its rule below;
 # run with address randomisation off: ThreadSanitizer cannot map its shadow beside a randomised layout here).
 TESTS += test_card_hand
@@ -155,9 +157,12 @@ $(B)/walk-demo: $(CORE_OBJS) $(B)/obj/host/walk_demo.o $(B)/obj/host/body_port.o
 # (mind/sim, core/play.cpp): the same sources, compiled into a namespace of their own.
 EXACT_SRCS := mind/planner/model.cpp mind/engine/rest.cpp mind/tricks/model.cpp mind/tricks/gate.cpp mind/perception/stillness.cpp \
               mind/util/fmt.cpp mind/sim/dynamics.cpp mind/sim/rigid.cpp
+# The reader of recordings, beside their writer: only the laptop reads them.
+READER_SRCS := mind/record/reader.cpp mind/record/plays.cpp mind/record/old_text.cpp mind/record/pictures.cpp
 DBL := -DKILO_PLANNER_DOUBLE -Dkilo=kilo_exact
 LIB_OBJS := $(CORE_CXX:%.cpp=$(B)/pic/%.o) $(CORE_C:%.c=$(B)/pic/%.o) $(B)/pic/host/core/core.o \
-            $(B)/pic/dbl/host/core/exact.o $(B)/pic/dbl/host/core/play.o $(EXACT_SRCS:%.cpp=$(B)/pic/dbl/%.o)
+            $(B)/pic/dbl/host/core/exact.o $(B)/pic/dbl/host/core/play.o $(EXACT_SRCS:%.cpp=$(B)/pic/dbl/%.o) \
+            $(READER_SRCS:%.cpp=$(B)/pic/%.o) $(B)/pic/host/core/recording.o $(B)/pic/host/core/run_card.o
 FRZ_OBJS := $(LIB_OBJS:$(B)/pic/%=$(B)/frz/%)
 PIC := -fPIC -fno-semantic-interposition
 $(B)/pic/dbl/% $(B)/frz/dbl/%: CXXFLAGS += $(DBL)
@@ -199,7 +204,8 @@ $(B)/libkilocore-frozen.so: $(FRZ_OBJS)
 core: $(B)/libkilocore.so $(B)/libkilocore-frozen.so
 
 # ---- unit tests (sanitizers, own objects, the frozen model) ----------------------------------
-SAN_OBJS := $(CORE_CXX:%.cpp=$(B)/san/%.o) $(CORE_C:%.c=$(B)/san/%.o)
+# (The recorder's tests read what it wrote with the reader, record/reader.h.)
+SAN_OBJS := $(CORE_CXX:%.cpp=$(B)/san/%.o) $(CORE_C:%.c=$(B)/san/%.o) $(READER_SRCS:%.cpp=$(B)/san/%.o)
 
 $(B)/san/%.o: $(KERNEL)/%.cpp $(FROZEN_H)
 	@mkdir -p $(dir $@)

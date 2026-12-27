@@ -10,6 +10,7 @@ left them it only reads them (protocol/build/generated.json).
   protocol/c/kilo_model.h         C++: every number of model.toml and learned.toml as a field of one struct
   protocol/c/kilo_names.h         C99/C++: message and enum value names (the mind's only)
   protocol/c/kilo_streams.h       C++: the stages the mind runs, their calls and budgets (the mind's only)
+  protocol/c/kilo_records.h       C++: what a recording holds, as data for its reader (the laptop's library only)
   protocol/py/kilo_protocol.py    Python: dataclasses with pack/unpack, enums, constants, the numbers
   protocol/py/kilo_streams.py     Python: the table of streams
   protocol/vectors/frames.json, cobs.json, host_frames.json  test vectors (cases in vector_cases.py)
@@ -60,6 +61,7 @@ OUT_H = HERE / "c" / "kilo_protocol.h"
 OUT_MODEL_H = HERE / "c" / "kilo_model.h"
 OUT_NAMES = HERE / "c" / "kilo_names.h"
 OUT_STREAMS_H = HERE / "c" / "kilo_streams.h"
+OUT_RECORDS_H = HERE / "c" / "kilo_records.h"
 OUT_PY = HERE / "py" / "kilo_protocol.py"
 OUT_STREAMS_PY = HERE / "py" / "kilo_streams.py"
 OUT_FRAMES = HERE / "vectors" / "frames.json"
@@ -493,6 +495,63 @@ def gen_streams_h(spec: dict) -> str:
     if sorted(s["id"] for s in run.values()) != list(range(len(run))):
         raise SpecError("stages: ids count from 0")
     return "\n".join(L)
+
+
+# What a recorded field's unit is in the unit it is read in (kilo_records.h): (factor, unit).
+READ_AS = {"a16": (1 / 16, "deg"), "0.1 mm": (0.1, "mm"), "0.01 kg cm": (0.01, "kg cm"), "0.01 s": (0.01, "s"),
+           "1/64": (1 / 64, "")}
+
+
+def gen_records_h(spec: dict) -> str:
+    """kilo_records.h: the layout of every record and body link frame a recording holds, and which of their fields
+    each stream is, as data for the reader (kernel/mind/record/reader.h). The writer's structs are the same rows."""
+    rows, defs = [], []
+
+    def layout_row(ident: str, kind: str, msg: int, old: int, name: str, size: int, texts: int, fields: list) -> None:
+        at, out = 0, []
+        for f in fields:
+            if is_tail(f) or f["type"] not in SCALARS:
+                break
+            size1, signed, code, _ = SCALARS[f["type"]]
+            factor, unit = READ_AS.get(f.get("unit"), (f.get("scale", 1), f.get("unit", "")))
+            n = f.get("count", 1)
+            out.append(f'{{"{f["name"]}", \'{code}\', {n}, {at}, {float(factor)!r}, "{unit}"}}')
+            at += size1 * n
+        defs.append(f"constexpr FieldRow k{ident}[] = {{{', '.join(out)}}};")
+        rows.append(f'    {{KILO_WALK_RECORD_{kind}, {msg}, {old}, "{name}", {size}, {texts}, {len(out)}, k{ident}}},')
+
+    for kind in spec["enums"]["walk_record"]:
+        sname = record_struct(spec, kind)
+        if sname is not None:
+            s = spec["structs"][sname]
+            layout_row(camel(kind), kind, 0, 0, kind, struct_size(spec, sname), len(s.get("texts", [])), s["fields"])
+    for m in spec["messages"]:
+        layout_row("Msg" + camel(m["name"]), "RX" if m["dir"] == "body_to_pi" else "TX", m["id"], 0, m["name"],
+                   layout(spec, m)["fixed"], 0, m["fields"])
+    for sname, s in spec["structs"].items():
+        if "old_msg" in s:
+            layout_row(camel(sname), "TX", s["old_msg"], 1, sname.upper(), struct_size(spec, sname), 0, s["fields"])
+    ids = {m["name"]: m["id"] for m in spec["messages"]}
+    streams = [f'    {{"{n}", KILO_WALK_RECORD_{r["rec"]}, {ids[r["msg"]] if "msg" in r else 0}, "{r.get("field", "")}"}},'
+               for n, r in spec["streams"].items() if "rec" in r]
+    return "\n".join([
+        f"// {HEADER_NOTE}", "//", "// What a recording holds, for its reader (kernel/mind/record/reader.h).",
+        "#ifndef KILO_RECORDS_H", "#define KILO_RECORDS_H", "#include <stdint.h>", '#include "proto/kilo_protocol.h"', "",
+        "namespace kilo {", "namespace recording {", "",
+        "struct FieldRow {", "  const char* name;", "  char type;       // b B h H I, as Python's struct has them",
+        "  uint16_t count;", "  uint16_t at;     // its offset", "  double factor;   // times the raw value: in `unit`",
+        "  const char* unit;", "};", "struct LayoutRow {", "  uint8_t kind;    // enum walk_record",
+        "  uint8_t msg;     // RX, TX: the frame's type; else 0",
+        "  uint8_t old;     // a frame of protocol 2 (spec old_msg)", "  const char* name;",
+        "  uint16_t size;   // of the struct, or a frame's fixed part", "  uint8_t texts;   // the strings after it",
+        "  uint8_t n;", "  const FieldRow* fields;", "};", "struct StreamRow {", "  const char* name;", "  uint8_t kind;",
+        "  uint8_t msg;", '  const char* field;  // "": the whole record', "};", "", *defs, "",
+        "constexpr LayoutRow kLayouts[] = {", *rows, "};", "constexpr StreamRow kStreams[] = {", *streams, "};",
+        "// The records the repository keeps the digest of (their stream's filter there).",
+        "constexpr bool kept_as_digest(uint8_t kind) {",
+        "  return " + " || ".join(f"kind == KILO_WALK_RECORD_{r['rec']}" for r in spec["streams"].values()
+                                  if r.get("repository") == "DIGEST") + ";", "}", "",
+        "}  // namespace recording", "}  // namespace kilo", "", "#endif", ""])
 
 
 def gen_streams_py(spec: dict) -> str:
@@ -1527,6 +1586,11 @@ def py_pack_methods(fields: list, lines: list, tail: dict | None) -> None:
         i += n
     w("        kw.update(extra)")
     w("        return cls(**kw)")
+    w("")
+    w("    @classmethod")
+    w("    def rows(cls, data: bytes) -> list:")
+    w('        """Rows back to back, as the reader of recordings gives them (kernel/mind/record/reader.h), as objects."""')
+    w("        return [cls._from_fixed(v) for v in cls._FMT.iter_unpack(data)]")
     if tail is None:
         w("")
         w("    def pack(self) -> bytes:")
@@ -1614,6 +1678,9 @@ def gen_py(spec: dict) -> str:
             texts = "".join(f"{t!r}, " for t in s.get("texts", []))
             w(f"    WalkRecord.{s['record']}: ({camel(sname)}, ({texts.rstrip(' ')})),")
     w("}")
+    w("# protocol 2's frames in old recordings: type -> struct class")
+    w("OLD_MESSAGES: dict[int, type] = {" + ", ".join(f"0x{s['old_msg']:02X}: {camel(n)}" for n, s in
+                                                     spec.get("structs", {}).items() if "old_msg" in s) + "}")
     w("")
     w("")
     for m in spec["messages"]:
@@ -2050,6 +2117,7 @@ def render() -> dict[Path, str]:
     py = gen_py(spec)
     frames, cobs, host = gen_vectors(py)
     return {OUT_H: gen_c(spec), OUT_MODEL_H: gen_model_h(spec), OUT_NAMES: gen_names(spec), OUT_STREAMS_H: gen_streams_h(spec),
+            OUT_RECORDS_H: gen_records_h(spec),
             OUT_PY: py, OUT_STREAMS_PY: gen_streams_py(spec), OUT_FRAMES: frames, OUT_COBS: cobs, OUT_HOST: host}
 
 
