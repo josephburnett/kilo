@@ -86,7 +86,7 @@ goes here as text. **Photos and videos never go into the repository**, and
 neither do their file names. Write one file per thing seen:
 `observations/bN-<short-name>.md`, N the boot, e.g.
 `observations/b28-rear-up-falls-right.md`. It starts with three lines the
-index reads:
+index and the run card read (the boot is the one the head says, not the name):
 
 ```
 boot: 28
@@ -104,6 +104,6 @@ Then, in plain words: what was seen. Then any numbers taken from it, each
 with how it was measured and how sure it is (e.g. "nose up about 60 deg,
 read off one video frame against the floor line, give or take 10"). Say
 what bears on Kilo's behaviour (the floor's surface, a slope, an obstacle)
-and nothing else about the room or the people in it. The run card says
-which of it the recording confirms: whether there was a fall, and whether he
-got up by himself.
+and nothing else about the room or the people in it. The run card
+names the file and its `play` line beside what the recording has; it does
+not judge the words.

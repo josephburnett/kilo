@@ -166,6 +166,16 @@ class Recording:
     def sleeps(self, lo: int = FROM, hi: int = TO) -> list[dict[str, Any]]:
         return self._asked(core.lib().kr_sleeps, "kr_run", lo, hi)
 
+    def turned(self, walk: int) -> tuple[float, bool]:
+        """How far the walk of that run id turned him (deg, + = the nose to the left), and whether the gyro's own
+        offset is taken off it."""
+        known = C.c_int()
+        return core.lib().kr_turned(self._h, walk, C.byref(known)), bool(known.value)
+
+    def body_moves(self) -> list[dict[str, Any]]:
+        """The board's own moves: each posture asked outside every play and walk that moved him."""
+        return self._asked(lambda h, lo, hi, o, n: core.lib().kr_body_moves(h, o, n), "kr_body_move", FROM, TO)
+
     def maintenance(self, lo: int = FROM, hi: int = TO) -> list[dict[str, Any]]:
         return self._asked(core.lib().kr_maintenance, "kr_run", lo, hi)
 
@@ -279,6 +289,12 @@ def card(r: Recording, t0_us: int = 0) -> dict[str, Any]:
         return out
     finally:
         so.kr_card_close(h)
+
+
+def own_checks(move: str) -> bool:
+    """Whether a move of this name is made with checks of its own (the rear-up, the get-up): the predictor's corners'
+    verdict is not the mind's."""
+    return bool(core.lib().kr_own_checks(move.encode()))
 
 
 def nearest_posture(nose_up: float, roll: float) -> int:

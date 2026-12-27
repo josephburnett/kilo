@@ -112,7 +112,7 @@ class Flasher {
   void send_sync(uint64_t now);
   void exchange(Part part, uint32_t expect_data, uint64_t now);
   void next_part(uint64_t now);
-  bool pump_tx();
+  bool pump_tx(uint64_t now);
   int32_t read_reply();
   void discard_rx();
   void attempt_failed(uint8_t error, uint64_t now);
@@ -144,6 +144,7 @@ class Flasher {
 
   uint8_t tx_[5 + KILO_HOST_FLASH_PAGE];  // the longest command: PROG_PAGE
   uint32_t tx_len_ = 0;
+  uint64_t tx_at_us_ = 0;     // the UART last took a byte of it (its start, before the first)
   uint32_t tx_done_ = 0;
   uint8_t rx_[2 + KILO_HOST_FLASH_PAGE];  // the longest answer: READ_PAGE's
   uint32_t rx_len_ = 0;

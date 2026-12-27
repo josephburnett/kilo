@@ -23,6 +23,19 @@ def run(p: W.Play, move: P.WatchMove = P.WatchMove.PLAY) -> list[events.WatchSam
     return events.watched_again(stages.watched(moved(*r) for r in a.records))
 
 
+def turned(p: W.Play, roll_deg: float) -> list[events.WatchSample]:
+    """Its watch, on readings with the roll turned by so much."""
+    def by(kind, t, data):
+        if kind != P.WalkRecord.RX:
+            return kind, t, data
+        head, m = data[:2], P.Telemetry.unpack(data[2:])
+        a = m.roll + round(roll_deg * 16)
+        m.roll = (a + 2880) % 5760 - 2880
+        return kind, t, head + m.pack()
+
+    return events.watched_again(stages.watched(by(*r) for r in p.asked().records))
+
+
 def first_stop(seen: list[events.WatchSample]) -> events.WatchSample | None:
     return next((w for w in seen if w.action == "STOP"), None)
 

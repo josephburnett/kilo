@@ -32,8 +32,6 @@ from kilo.core import recording
 from kilo.logs import events, flight, stages
 from kilo.protocol import kilo_protocol as P
 
-OWN_PATH = ("rear_up",)  # the moves with a path of their own, whose verdict by the predictor's corners is not the mind's
-
 
 @dataclass
 class Asked:
@@ -44,8 +42,11 @@ class Asked:
 
     @property
     def numbers(self) -> dict[str, Any]:
-        """The least margin (mm) and its frame, the most a leg servo carries (kg cm), which, the s past hold_kgcm."""
+        """The least margin (mm) and its frame, the most a leg servo carries (kg cm), which, the s past hold_kgcm; none
+        for a get-up, which the predictor does not follow."""
         q = self.says
+        if q["get_up"]:
+            return {}
         return {"margin": q["margin_mm"], "margin_frame": q["margin_frame"], "load_kgcm": q["load_kgcm"],
                 "load_joint": q["load_joint"] if q["load_joint"] >= 0 else None, "over_s": q["over_s"]}
 
@@ -132,19 +133,19 @@ def judge(p: Play, own: bool = False) -> dict[str, Any]:
         out.update(source="none (no POSE keys): the roll from its start, not judged", worst=round(abs(d), 1),
                    worst_roll=round(worst[1].roll / 16, 1), worst_at_s=round((worst[0] - p.t_us) / 1e6, 2))
         return out
-    if p.get_up:
-        out["source"] = "a get-up from lying: not watched (its gates are its closed loop)"
-        return out
     a = p.asked(own)
     if not a.records:
-        out["source"] = "no prediction"
+        out["source"] = "a get-up that does not say what it expected of itself" if p.get_up else "no prediction"
+        return out
+    if p.get_up:  # (no predictor follows it: its own attitudes and band)
+        out.update(by="mind", source="the get-up's own", **_table(p, a.run()))
         return out
     mine = bool(a.says["own"])
     out.update(by="mind" if mine else "today", tips=bool(a.says["tips"]), numbers=a.numbers,
                source="the mind's, the room the predictor's asked again" if mine else "the predictor, asked again")
     if a.says["tips"]:
         out["why"] = a.says["why"]
-        if p.name in OWN_PATH:
+        if a.says["own_checks"]:
             # the mind does not refuse these (tricks/player.h): the verdict is the corners' rock, for the record
             out["tips"], out["corners_note"] = False, a.says["why"]
     out.update(_table(p, a.run()))

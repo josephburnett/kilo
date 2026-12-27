@@ -157,7 +157,7 @@ def _rec_status(hl: HostLink) -> Any | None:
 
 def _meta(hl: HostLink, st: Any, rs: Any | None, now: float) -> dict[str, Any]:
     m = {"mind": hl.address, "mind_build": f"{st.mind_build:08x}", "fetched_wall": round(now, 3),
-         "uptime_ms": st.uptime_ms, "format": P.HOST_WALK_FORMAT}
+         "uptime_ms": st.uptime_ms}
     if rs is not None:
         m["clock_ms"] = rs.clock_ms
         m["boot"] = rs.boot

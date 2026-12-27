@@ -469,7 +469,7 @@ void test_the_error_stream_adapts_the_move() {
     CHECK(r.run_until([&] { return r.player.playing(); }, 2000));
     r.run_ms(600);
     uint64_t pushed_at = r.body.clock.t;
-    r.body.roll = (int16_t)(kBody.numbers.loops.watch.band_deg * 16 * (kBody.numbers.loops.watch.adapt_start_pct + 100) / 200);  // a hand on his side
+    r.body.roll = (int16_t)(kBody.numbers.loops.watch.adapt_band_deg * 16 * (kBody.numbers.loops.watch.adapt_start_pct + 100) / 200);  // a hand on his side
     CHECK(r.run_until([&] { return r.player.adapting(); }, 400));
     r.run_ms(100);
     size_t n = r.keys().size();
@@ -813,7 +813,7 @@ void test_losing_on_fewer_than_four_feet() {
     const int i = (int)std::lround(x / 0.04) - 25;
     return i < 0 ? 0.0 : -0.8 * (i - i / 4);
   };
-  const double band = (double)kBody.numbers.loops.watch.band_deg;
+  const double band = (double)kBody.numbers.loops.watch.losing_band_deg;
   const uint32_t at = run(hind, false, steady);
   CHECKF(at != 0 && w.j.rule == KILO_WATCH_RULE_LOSING && w.j.axis == watch::kRoll &&
              std::abs(w.r.off[watch::kRoll]) < band * 16 &&  // (before he is past it: what he does until the board acts counts)
@@ -821,7 +821,7 @@ void test_losing_on_fewer_than_four_feet() {
          "rule %d at %u, off %d", (int)w.j.rule, (unsigned)at, (int)w.r.off[watch::kRoll]);
   const uint32_t jerky = run(hind, false, jerks);
   CHECKF(jerky >= at && jerky <= at + 240000 && w.j.rule == KILO_WATCH_RULE_LOSING, "at %u, steady %u", (unsigned)jerky, (unsigned)at);
-  CHECK(run(hind, false, [](double x) { return x < 1 ? 0.0 : std::min((double)kBody.numbers.loops.watch.band_deg / 2, 20 * (x - 1)); }) == 0);
+  CHECK(run(hind, false, [](double x) { return x < 1 ? 0.0 : std::min((double)kBody.numbers.loops.watch.losing_band_deg / 2, 20 * (x - 1)); }) == 0);
   CHECK(run(hind, false, [](double x) { return 5 * std::sin(2 * x); }) == 0);
   CHECK(run(hind, false, [](double x) { return std::lround(x / 0.04) == 30 ? 12.0 : 0.0; }) == 0);
   CHECK(run(15, false, steady) == 0);
@@ -834,8 +834,29 @@ void test_losing_on_fewer_than_four_feet() {
   CHECKF(slow != 0 && w.j.rule == KILO_WATCH_RULE_LOSING && std::abs(w.r.off[watch::kRoll]) > band * 16 &&
              std::abs(w.r.off[watch::kRoll]) < (band + 2) * 16,
          "rule %d at %u, off %d", (int)w.j.rule, (unsigned)slow, (int)w.r.off[watch::kRoll]);
-  CHECK(run(three, false, [](double x) { return x < 1 ? 0.0 : std::min((double)kBody.numbers.loops.watch.band_deg - 1, 60 * (x - 1)); }) == 0);
+  CHECK(run(three, false, [](double x) { return x < 1 ? 0.0 : std::min((double)kBody.numbers.loops.watch.losing_band_deg - 1, 60 * (x - 1)); }) == 0);
   CHECK(run(three, true, creep) == 0);
+}
+
+// He stays level where the move lifts his front feet: a stop once the way there is over and the servos have had their
+// time. Not where he is off by less than the band, nor where the frame does not lift them.
+void test_not_up() {
+  static Stages w;
+  auto run = [&](double up, uint8_t support) {
+    engine::Prediction p = said(-up, 0, support);
+    p.support[0] = 15;
+    for (auto& f : p.room)
+      for (int16_t& r : f) r = 90 * 16;
+    w = Stages();
+    play_path(still_trick(), kSpeedUnity, false, &p, &w.path);
+    return first_stop(w, [](double) { return 0.0; });
+  };
+  const uint8_t hind = KILO_SUPPORT_FLAGS_RB | KILO_SUPPORT_FLAGS_LB | KILO_SUPPORT_FLAGS_TAIL;
+  const uint32_t at = run(40, hind), there = w.path.seg[1].to_us + watch::servo_us(kBody);
+  CHECKF(at >= there && at <= there + 80000 && w.j.rule == KILO_WATCH_RULE_NOT_UP && w.j.axis == watch::kPitch, "rule %d at %u, there %u",
+         (int)w.j.rule, (unsigned)at, (unsigned)there);
+  CHECK(run((double)kBody.numbers.loops.watch.not_up_deg - 1, hind) == 0);
+  CHECK(run(15, 15) == 0);
 }
 
 // The moves that turn him faster than the board's balance follows are named (model.h too_fast): the
@@ -1088,6 +1109,7 @@ int main() {
       CASE(test_the_watch_follows_the_bend),
       CASE(test_room_watch),
       CASE(test_losing_on_fewer_than_four_feet),
+      CASE(test_not_up),
       CASE(test_too_fast),
       CASE(test_engine_tricks_keep_their_time),
       CASE(test_gates),

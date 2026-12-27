@@ -34,7 +34,7 @@ def test_the_index_of_a_small_folder(tmp_path):
                                                               "uptime_ms": 60_000, "mind_t0_ms": 0},
                       boot_blocks(4, 1))
     (tmp_path / "observations").mkdir()
-    (tmp_path / "observations" / "b4-rear-up.md").write_text("# rear-up\n\nsource: owner's spoken report\n"
+    (tmp_path / "observations" / "b4-rear-up.md").write_text("boot: 4\nsource: owner's spoken report\n"
                                                               "play: 40.0 s (rear_up_2)\n\nHe fell to his right.\n")
     index.refresh(tmp_path)
     ix = json.loads((tmp_path / "index.json").read_text())

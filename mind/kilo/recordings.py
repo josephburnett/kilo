@@ -90,7 +90,7 @@ def write_card_files(out: Path, boot: int, got: dict[str, bytes | None]) -> list
 
 def boot_meta(boot: int, live: bool = False) -> dict:
     """A boot's meta: what the data says, nothing about the fetch."""
-    m = {"boot": boot, "format": P.HOST_WALK_FORMAT, "what": "blocks"}
+    m = {"boot": boot, "what": "blocks"}
     if live:
         m["live"] = True
     return m

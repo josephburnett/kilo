@@ -136,13 +136,12 @@ def walk_moves(s: flight.Stream) -> list[dict[str, Any]]:
         said, _ = events.tally(mine)
         end = next(iter(s.records("WALK_END", r.id)), {})
         hd = next(iter(s.records("WALK_HEADING", r.id)), None)
-        # the gyro's resting offset the mind learned (-0.24 deg/s is 8.6 deg over a walk of 36 s) is taken off the turn
-        known = hd is not None and hd["offset_known"]
+        turned, known = s.rec.turned(r.id)
         row = {"kind": "walk", "move": f"{goals[0]['gait']} {' then '.join(dict.fromkeys(map(walkrec.way, goals)))}", "walk": r.id,
                "t_s": round(s.uptime_s(r.begin_us), 2), "ended": end.get("reason") or "?", "off_balance": False,
                "seconds": round((end_us - r.begin_us) / 1e6, 1), "holds": end.get("holds"), "catches": end.get("catches"),
                "walk_underruns": end.get("underruns"),
-               "turned_deg": _yaw(s, r.begin_us, end_us, hd["gyro_offset"] if known else 0.0), "turned_raw": not known}
+               "turned_deg": round(turned, 1), "turned_raw": not known}
         if said["readings"]:
             for a, ax in ((1, "nose_up"), (0, "roll")):
                 row[ax] = {"worst": round(said["worst"][a], 2), "rms": round(said["rms"][a], 2), "offset": round(said["mean"][a], 2),
@@ -155,51 +154,14 @@ def walk_moves(s: flight.Stream) -> list[dict[str, Any]]:
     return out
 
 
-def _yaw(s: flight.Stream, lo: int, hi: int, offset_dps: float = 0.0) -> float:
-    """The gyro's turn over a span, degrees (+ = the nose to the left), less its resting offset (deg/s: the
-    mind's GyroBias; 0 when not known)."""
-    y, prev = 0.0, None
-    for t, m in s.telemetry():
-        if lo <= t <= hi:
-            if prev is not None:
-                y += (_deg(m.rate_yaw) - offset_dps) * (t - prev) / 1e6
-            prev = t
-    return round(y, 1)
-
-
-def posture_moves(s: flight.Stream, busy: list[tuple[int, int]]) -> list[dict[str, Any]]:
-    """SET_POSTUREs sent outside every trick and walk (or ending one: a key that stops a move with a posture):
-    the body's own moves, not predicted by the model. Each is watched 1.5 s, or up to the next trick or walk;
-    repeats of the same posture within 2 s are one move; a posture the body already holds is left out."""
-    out: list[dict[str, Any]] = []
-    tel = s.telemetry()
-    last: tuple[int, int] | None = None
-    names = {v: k for k, v in P.Posture.__members__.items()}
-    for f in s.frames:
-        if f.direction != "tx" or not isinstance(f.msg, P.SetPosture):
-            continue
-        if any(lo <= f.t_us <= hi for lo, hi in busy):
-            continue
-        ps = int(f.msg.posture)
-        if last and last[0] == ps and f.t_us - last[1] < 2_000_000:
-            last = (ps, f.t_us)
-            continue
-        last = (ps, f.t_us)
-        hi = min([lo for lo, _ in busy if lo > f.t_us] + [f.t_us + 1_500_000])
-        win = [m for t, m in tel if f.t_us - 100_000 <= t <= hi]
-        if len(win) < 5:
-            continue
-        n0, r0 = -_deg(win[0].pitch), _deg(win[0].roll)
-        n1, r1 = -_deg(win[-1].pitch), _deg(win[-1].roll)
-        if abs(n1 - n0) < 3 and abs(r1 - r0) < 3:
-            continue  # nothing moved: he already held it (the end of a walk into STAND from STANCE)
-        out.append({"kind": "posture", "move": f"posture {names.get(ps, ps)} (the body's own)",
-                    "t_s": round(s.uptime_s(f.t_us), 2), "ended": "-", "off_balance": False,
-                    "from": {"nose_up": round(n0, 1), "roll": round(r0, 1)},
-                    "to": {"nose_up": round(n1, 1), "roll": round(r1, 1)},
-                    "transition_ticks": int(f.msg.transition_ticks),
-                    **_span_events(s, f.t_us, hi)})
-    return out
+def posture_moves(s: flight.Stream) -> list[dict[str, Any]]:
+    """The board's own moves (the core library's body_moves), which the model does not predict."""
+    return [{"kind": "posture", "move": f"posture {P.Posture(m['posture']).name} (the body's own)",
+             "t_s": round(s.uptime_s(m["t_us"]), 2), "ended": "-", "off_balance": False,
+             "from": {"nose_up": round(m["from_nose_up"], 1), "roll": round(m["from_roll"], 1)},
+             "to": {"nose_up": round(m["to_nose_up"], 1), "roll": round(m["to_roll"], 1)},
+             "transition_ticks": m["transition_ticks"], **_span_events(s, m["t_us"], m["until_us"])}
+            for m in s.rec.body_moves()]
 
 
 def keys(s: flight.Stream) -> dict[str, Any]:
@@ -296,17 +258,9 @@ def check(s: flight.Stream, history: Path | None = None) -> dict[str, Any]:
     judged = [(p, watch.judged(p)) for p in watch.plays(s)]
     tr = trick_moves(s, judged)
     wk = walk_moves(s)
-    busy: list[tuple[int, int]] = []
-    for p in watch.plays(s):
-        # up to the end's log line less 60 ms: a SET_POSTURE that stops a trick comes ~40 ms before it
-        busy.append((p.t_us - 100_000, (p.end_us or p.t_us) - 60_000))
-    for r in s.runs:
-        if r.kind == "walk" and r.begin_us is not None:
-            busy.append((r.begin_us - 100_000, (r.end_us or r.begin_us) + 300_000))
-    po = posture_moves(s, busy)
-    moves = sorted(tr + wk + po, key=lambda r: r["t_s"])
+    moves = sorted(tr + wk + posture_moves(s), key=lambda r: r["t_s"])
     readings = learn.read_stream(s, judged=judged)
-    lessons = learn.report(readings, fixtures=False)
+    lessons = learn.report(readings)
     pk = lowpack.of_stream(s)
     return {"card": card.of_stream(s), "warnings": warnings(s), "account": account(s), "pack": None if pk is None else pk.to_dict(), "keys": keys(s), "moves": moves,
             "table": table(moves), "learn": lessons, "errors": errors.boot_section(s, judged, readings, history)}

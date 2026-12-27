@@ -297,6 +297,7 @@ size_t same_watch_again(const std::vector<Rec>& rs) {
   Replay& again = *run;
   size_t n = 0;
   for (const Rec& x : rs) {
+    if (x.kind == KILO_WALK_RECORD_START) continue;  // (a block may begin between an EXPECTED and its RESIDUAL)
     if (x.kind == KILO_WALK_RECORD_RESIDUAL || x.kind == KILO_WALK_RECORD_JUDGED) {
       const Replay::Watched* w = again.watched();
       CHECK(w != nullptr);
@@ -361,7 +362,7 @@ void test_walk_run() {
     CHECKF(count_kind(rs, kind) == 1, "%zu of kind %u", count_kind(rs, kind), kind);
   CHECK(all<kilo_rec_walk_error_t>(rs, KILO_WALK_RECORD_WALK_ERROR).at(0).v.samples > 0);
   const auto start = all<kilo_rec_start_t>(rs, KILO_WALK_RECORD_START);
-  CHECK(start.size() == 1 && start[0].v.walk_format == KILO_HOST_WALK_FORMAT);
+  CHECK(start.size() == rec.flight().blocks() && start[0].v.walk_format == KILO_HOST_WALK_FORMAT);  // each block says it
   CHECK(count_kind(rs, KILO_WALK_RECORD_RUN) == 2);
   const engine::StreamStats& ss = r.mind.walker().stream_stats();
   CHECK(count_kind(rs, KILO_WALK_RECORD_PLAN) == ss.sent + ss.skipped && run->feet == ss.sent &&
@@ -570,6 +571,31 @@ void test_trick_runs() {
   std::string mv5 = "battery_mv=" + std::to_string(low) + " battery_min_mv=" + std::to_string(low);
   CHECKF(r.metric(5).find(mv5) != std::string::npos, "%s", r.metric(5).c_str());
   r.dump("tricks");
+}
+
+// A "hi" played to its end: what the laptop's rebuild of its path is held against (mind/tests/test_logs_events.py).
+void test_hi_run() {
+  MindConfig cfg;
+  cfg.remote = true;
+  cfg.battery_moves = MindRig::kFreshPack;
+  Rig r(cfg);
+  r.start();
+  r.run_ms(500);
+  kilo_set_posture_t stand = {};
+  stand.posture = KILO_POSTURE_STAND;
+  r.mind.link().set_goal(KILO_MSG_SET_POSTURE, (const uint8_t*)&stand, sizeof stand);  // (standing because he was asked to: the prediction starts there)
+  r.run_ms(500);
+  r.body.event(KILO_EVENT_IR_KEY, 0x30);  // A3
+  for (int i = 0; i < 1000 && !r.mind.player().playing(); i++) r.run_ms(4);
+  CHECK(r.mind.player().playing());
+  for (int i = 0; i < 2000 && r.mind.player().playing(); i++) r.run_ms(4);
+  r.run_ms(500);
+  const std::vector<Rec> rs = r.records();
+  const Rec* end = typed(rs, KILO_WALK_RECORD_PLAY_END);
+  CHECK(end != nullptr && fields<kilo_rec_play_end_t>(*end).reason == KILO_PLAY_END_DONE &&
+        texts(*end, sizeof(kilo_rec_play_end_t)).at(0) == "hi");
+  CHECK(same_watch_again(rs) >= 50);
+  r.dump("hi");
 }
 
 // ---- the log of a play session ----------------------------------------------------------
@@ -1499,6 +1525,7 @@ int main() {
       CASE(test_walk_run),
       CASE(test_trot_runs),
       CASE(test_trick_runs),
+      CASE(test_hi_run),
       CASE(test_rear_up_run),
       CASE(test_play_session_log),
       CASE(test_saver),

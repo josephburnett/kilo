@@ -20,9 +20,9 @@
 //             A walk: when he tipped far enough that a swinging leg was landed at once (PLANNER catches).
 //   maintenance  when nothing might move him. The battery's readings then are the charger's as much as the pack's,
 //             and no picture is recorded: neither counts here.
-//   surprise  the largest measured less modelled of each move, as a share of the same room (a walk: of the tilt
-//             that lands a leg at once), so that a small error in a narrow stand outranks a large one in a wide
-//             one. What the board takes back by itself comes after what it does not.
+//   surprise  the largest measured less modelled of each move, by the same share (a walk: of the tilt that lands a
+//             leg at once), so that a small error in a narrow stand outranks a large one in a wide one. What the
+//             board takes back by itself comes after what it does not.
 #include <math.h>
 #include <stdio.h>
 #include <string.h>
@@ -315,9 +315,8 @@ class Maker {
     uint8_t rule;  // enum watch_rule
     bool roll, takes;
     double off, ahead, room, model;  // room 0: the recording has none
-    double share;                    // of what the rule allows
+    double share;                    // of what the rule allows: of the room, by the error seen or coming, the larger
     double grown = 0, least = 0;     // LOSING: how much farther off he got, how much is allowed
-    double seen() const { return room > 0 ? fabs(off) / room : 0; }  // of the room, by the error alone
   };
 
   static bool on_the_way_down(const Watched& w) { return w.move == KILO_WATCH_MOVE_LANDING || w.move == KILO_WATCH_MOVE_WAY_BACK; }
@@ -374,7 +373,7 @@ class Maker {
                w.room[a] * kA16, up * w.expected[a] * kA16, 0};
         if (w.watched && l.room > 0) {
           l.rule = w.own_band ? KILO_WATCH_RULE_GET_UP_BAND : KILO_WATCH_RULE_ROOM;
-          l.share = w.own_band ? l.seen() : l.takes ? 0 : std::max(fabs(l.off), fabs(l.ahead)) / l.room;
+          l.share = (w.own_band ? fabs(l.off) : std::max(fabs(l.off), fabs(l.ahead))) / l.room;
         } else {
           l.room = 0;
         }
@@ -405,6 +404,7 @@ class Maker {
     o.board_takes = l->takes;
     if (l->rule != KILO_WATCH_RULE_NONE) say(o.rule, kilo_watch_rule_name(l->rule));
     o.grown_deg = l->grown, o.grown_room_deg = l->least;
+    o.todays = l->rule == KILO_WATCH_RULE_LOSING && l->w->action < 0;  // (LOSING came with JUDGED)
     return o;
   }
 
@@ -446,11 +446,11 @@ class Maker {
       // the largest surprise: what the board cannot take back before what it can; where nothing judged it, the largest
       const Look *big = nullptr, *close = nullptr, *past = nullptr;
       const auto more = [&](const Look& a, const Look& b) {
-        return a.takes != b.takes ? !a.takes : judged ? a.seen() > b.seen() : fabs(a.off) > fabs(b.off);
+        return a.takes != b.takes ? !a.takes : judged ? a.share > b.share : fabs(a.off) > fabs(b.off);
       };
       for (const Look& l : ls) {
         if (l.rule != KILO_WATCH_RULE_LOSING && (l.rule != KILO_WATCH_RULE_NONE || !judged) && (big == nullptr || more(l, *big))) big = &l;
-        if (l.rule != KILO_WATCH_RULE_NONE && (close == nullptr || l.share > close->share)) close = &l;
+        if (l.rule != KILO_WATCH_RULE_NONE && !l.takes && (close == nullptr || l.share > close->share)) close = &l;
         if (l.w->t_us > p.watch_stop_us || l.rule == KILO_WATCH_RULE_NONE) continue;
         if (l.w->action < 0 ? l.rule != KILO_WATCH_RULE_LOSING && !l.takes && l.w->past && l.share > 1  // (a recording that does not say which)
                             : l.w->action == KILO_WATCH_ACTION_STOP && l.rule == l.w->rule && l.roll == (l.w->axis == watch::kRoll))
@@ -460,7 +460,6 @@ class Maker {
       v.worst_deg = worst;
       if (big != nullptr) {
         kr_off o = row(p.trick, p.play_us, big);
-        o.share = big->seen();
         o.worst_deg = worst;
         c_.surprises.push_back(o);
       } else if (worst > 0) {
@@ -484,7 +483,7 @@ class Maker {
       if (close != nullptr && close->share >= c_.head.near_share) {
         kr_off o = row(p.trick, p.play_us, close);
         o.worst_deg = worst;
-        for (const Look& l : ls) o.count += l.rule == close->rule && l.share >= c_.head.near_share;
+        for (const Look& l : ls) o.count += l.rule == close->rule && !l.takes && l.share >= c_.head.near_share;
         c_.near.push_back(o);
       } else if (!judged && worst >= c_.head.near_deg) {
         c_.near.push_back(v);

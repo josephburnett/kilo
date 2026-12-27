@@ -811,7 +811,7 @@ flash_baud = 115200            # optiboot's UART rate (the link's is link.baud)
 update_max_image = 4194304     # B: the largest mind kernel UPDATE_BEGIN.image_size may give (the Circle kernel's buffer, 4 MB)
 update_chunk_max = 200         # UPDATE_DATA data bytes per frame (as FLASH_DATA)
 update_marker = "KILO-MIND-KERNEL-1"  # must be in an image UPDATE_COMMIT installs unless FORCE: the mind kernel embeds it (kernel/src/kernel.cpp), no other file does
-walk_format = 14               # WALK_DATA's bytes: flight-recorder blocks (record_block_header + records); 3: the typed records (walk_record PLAY_BEGIN..) beside the text ones; 4: REQUEST; 5: the battery's (BATTERY); 6: the posture's and the activity's (POSTURE in place of STATE, ACTIVITY); 7: the wish (WANT), a key's REPLACED, a stop's REPLACED; 8: the camera's (CAMERA); 9: the camera's frames and pictures, the stages' timing, what was shed (FRAME .. RAW, long records); 10: the watch's streams (EXPECTED, RESIDUAL, JUDGED in place of WATCH; VERDICT in place of PLAY_VERDICT), the loop's stages' times (TIMES); 11: what the state estimate was told (PRIOR), the picture's own motion (MOTION, BLOCKS); 12: what the watch was given (PATH, WAY, the hold in EXPECTED), its fitted growth in RESIDUAL; 13: nothing decided is said in words only (START, TRICK_CHOICE .. FLASH; no MARK is written); 14: a REQUEST for the end of what had the body (RELEASE) and for the self-measurement, a walk's id, the holders FROZEN and MAINTENANCE; bump on any change
+walk_format = 15               # WALK_DATA's bytes: flight-recorder blocks (record_block_header + records); 3: the typed records (walk_record PLAY_BEGIN..) beside the text ones; 4: REQUEST; 5: the battery's (BATTERY); 6: the posture's and the activity's (POSTURE in place of STATE, ACTIVITY); 7: the wish (WANT), a key's REPLACED, a stop's REPLACED; 8: the camera's (CAMERA); 9: the camera's frames and pictures, the stages' timing, what was shed (FRAME .. RAW, long records); 10: the watch's streams (EXPECTED, RESIDUAL, JUDGED in place of WATCH; VERDICT in place of PLAY_VERDICT), the loop's stages' times (TIMES); 11: what the state estimate was told (PRIOR), the picture's own motion (MOTION, BLOCKS); 12: what the watch was given (PATH, WAY, the hold in EXPECTED), its fitted growth in RESIDUAL; 13: nothing decided is said in words only (START, TRICK_CHOICE .. FLASH; no MARK is written); 14: a REQUEST for the end of what had the body (RELEASE) and for the self-measurement, a walk's id, the holders FROZEN and MAINTENANCE; 15: a rise that did not come (NOT_UP in JUDGED); bump on any change
 walk_text_max = 120            # WALK_INFO text bytes
 walk_chunk_max = 200           # WALK_DATA data bytes per frame
 camera_chunk_max = 230         # CAMERA_DATA data bytes per frame: whole groups of 4 pixels (5 bytes) of GBRG10P
@@ -895,6 +895,7 @@ NO_HELLO = 13                  # no HELLO from the body after the flash
 WRONG_BUILD = 14               # HELLO.fw_build after the flash is not build
 BAD_RESET_CAUSE = 15           # HELLO.reset_cause after the flash is not FLASHED
 CONTROL_LOST = 16              # the controller let go while receiving: the image is dropped
+WRITE_STALLED = 17             # the UART took no byte of an STK500 command in time (every attempt)
 
 [flags.flash_flags]            # FLASH_BEGIN.flags
 PERSIST = 0                    # after DONE the mind writes body.bin + body.json to SD (flash/keeper.h): the boot flash check keeps the body on it
@@ -977,7 +978,7 @@ JUDGED = 33                    # rec_judged: what the watch made of it, for a mo
 VERDICT = 34                   # rec_verdict: what the mind concludes of a play that is over or was refused, and its servo load
 PATH = 35                      # rec_path: the watch compares him with another path from here on: what it is, before its WAYs
 WAY = 36                       # rec_way: one way of that path and the stay after it, in order
-START = 38                     # rec_start: the mind's start on its own clock: 0 of its log's times; which says how the rest is written
+START = 38                     # rec_start, the first record of every block: the mind's start on its own clock (0 of its log's times) and how the rest is written (host.walk_format); a recording without it is older than format 13
 TRICK_CHOICE = 39              # rec_trick_choice: the random mode drew a trick, for a key or by itself, or let one go
 PLAY_START = 40                # rec_play_start: a play began on the body: its record's time is the first key's
 PLAY_FRAME = 41                # rec_play_frame: one keyframe of the trick that is about to play, in order
@@ -1083,6 +1084,7 @@ NONE = 0
 ROOM = 1                       # carried on, past what he stands on
 LOSING = 2                     # on fewer than four feet, his roll past the band and getting farther off
 GET_UP_BAND = 3                # a get-up off its path
+NOT_UP = 4                     # he did not rise off his front feet as the frame's end has him
 
 [enums.move_check]             # rec_verdict.refused: the check on the model that refused a move
 NONE = 0                       # not refused
@@ -1311,6 +1313,7 @@ TAKES_PITCH = 2                # ... the pitch's
 PAST = 3                       # past the room (a get-up: its band) on this reading
 LOSING = 4                     # on fewer than four feet, his roll past the band and grown in the time the board's correction takes
 GET_UP = 5                     # judged by the get-up's own band, not by the room
+NOT_UP = 6                     # the frame has him up off his front feet, and his nose is nearer where it was before it
 
 [flags.watch_flags]            # rec_watch.flags
 WATCHED = 0                    # the rule judged this reading (else outside the frames the move watches)

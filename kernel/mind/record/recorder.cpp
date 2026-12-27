@@ -93,9 +93,8 @@ Recorder::Recorder(Clock& clock, const SerialLink& link) : clock_(clock), link_(
 
 void Recorder::attach(uint8_t* storage, uint32_t bytes, uint32_t mind_build, uint64_t start_us) {
   mind_build_ = mind_build;
-  flight_.attach(storage, bytes);
   const kilo_rec_start_t s = {(uint32_t)start_us, (uint32_t)(start_us >> 32), KILO_HOST_WALK_FORMAT};
-  typed(KILO_WALK_RECORD_START, &s, sizeof s);
+  flight_.attach(storage, bytes, &s);
 }
 
 // ---- runs ---------------------------------------------------------------------------------

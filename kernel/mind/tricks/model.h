@@ -101,9 +101,10 @@ struct Trick {
   // The engine's continuous moves (engine/rear.h, engine/pop.h), watched while they play (watch/watch.h,
   // TrickPlayer):
   //   track_a16      TELEMETRY nose up (a16) the model predicts at the end of each frame's move (and its
-  //                  hold), in place of the predictor's (the move's own path). The watch follows it from
-  //                  frame watch_from's move on until frame watch_until's move starts (0: to the end; the
-  //                  rear-up's last move, the sit, is quicker than the servos answer and needs no watch).
+  //                  hold), as its engine worked it out: its keys carry it, and the watch goes by it where the
+  //                  predictor does not follow the move (tricks/path.h).
+  //   watch_from, watch_until  judged from the one frame's move on until the other's starts (0: to the end; the
+  //                  rear-up's last move is quicker than the servos answer and needs no watch).
   //   track_band_a16 the get-up's alone (FALL_OK: lying, he has no feet under him and no room): the
   //                  measured nose up more than this off the path stops it (watch/stages.h GET_UP_BAND).
   //   land_to        a stop (a guard, a key) while frame f plays goes on from frame land_to[f] instead of the
