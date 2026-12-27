@@ -55,9 +55,7 @@
 // Checked on the model before he moves, the same for every move: only the feet and the tail tip touch the
 // floor; no topple drops a point more than kDropMaxMm (the posture moves' limit: a rock onto a foot, not a
 // fall); the centre of mass at least kEdgeMm inside what carries him wherever he rests (engine/predict.h:
-// the one rule every move is judged by); the time any leg servo spends past hold_kgcm, over the whole trick
-// as the player counts it, at most the model's hold_over_s (the servo gives way past it: the rule every move
-// has); the front paws kRearPawClearMm off the floor on the stand; the head kRearHeadClearMm from the front
+// the one rule every move is judged by); the front paws kRearPawClearMm off the floor on the stand; the head kRearHeadClearMm from the front
 // legs; every joint inside what its servo reaches; every eased move long enough that its fastest moment stays
 // inside the body's slew. Every stop's way down is followed too (Step::Stops).
 //
@@ -208,14 +206,13 @@ class Rear {
   real predicted(int i) const { return (real)track_[i] / 16; }  // TELEMETRY nose up at frame i's end
   const Joints& pose(int i) const { return poses_[i]; }
   // The servo loads the model predicts: the most any leg servo carries along the whole move (kg cm), which
-  // joint (canonical index), in which frame; the seconds past hold_kgcm on the way up (to the stand's end),
-  // on the way down, and in all (the rule: at most hold_over_s); and frame i's most.
+  // joint (canonical index), in which frame; the seconds past hold_kgcm on the way up (to the stand's end)
+  // and on the way down; and frame i's most.
   real load_peak() const { return load_peak_; }
   int load_joint() const { return load_joint_; }
   const char* load_where() const { return frame_names_[load_at_]; }
-  real over_up_s() const { return over_s_[0]; }
-  real over_down_s() const { return over_s_[1]; }
-  real over_s() const { return over_s_[0] + over_s_[1]; }
+  real over_up_s() const { return load_[0].past(m_->hold_kgcm); }
+  real over_down_s() const { return load_[1].past(m_->hold_kgcm); }
   real frame_load(int i) const { return frame_load_[i]; }
 
  private:
@@ -274,7 +271,8 @@ class Rear {
   real edge_ = 0, stop_margin_ = 0, stop_drop_ = 0, drop_ = 0;
   int edge_at_ = 0, drop_at_ = 0, stop_at_ = 0;
   uint8_t land_[kMaxFrames] = {};
-  real load_peak_ = 0, over_s_[2] = {};
+  real load_peak_ = 0;
+  ServoLoad load_[2];
   int load_joint_ = 0, load_at_ = 0;
   real frame_load_[kMaxFrames] = {};
   bool pawed_ = false;

@@ -2,6 +2,7 @@
 #include <stdio.h>
 #include <string.h>
 #include <memory>
+#include <vector>
 #include "core/replay.h"
 #include "engine/heading.h"
 #include "engine/paw.h"
@@ -15,11 +16,13 @@
 #include "engine/solve.h"
 #include "engine/stretch.h"
 #include "engine/work.h"
+#include "limits/limits.h"
 
 using namespace kilo;
 using namespace kilo::engine;
 
 static_assert(kKcFrames == tricks::kMaxFrames && kKcAngles == kKcFrames * kJoints, "core.h's trick is the player's");
+static_assert(sizeof(ServoLoad) == kKcPast * sizeof(float), "core.h's load is the engine's");
 static_assert(std::is_same_v<real, float>, "the library is the Pi's arithmetic");
 
 namespace {
@@ -79,7 +82,7 @@ int lean(const T& w, bool made, kc_trick* t, kc_lean* says) {
 
 void put_along(const Along& a, kc_along* o) {
   *o = {a.margin, a.share_margin, a.drop, a.contacts, a.roll_max, a.pitch_lo, a.pitch_hi, a.load_hi, a.load_joint,
-        a.samples, a.over};
+        a.samples};
 }
 
 }  // namespace
@@ -319,7 +322,7 @@ int kc_pop(const kc_body* b, int left, float windup, float lie_pitch, float lie_
   o->load_kgcm = l.kgcm;
   o->load_joint = l.joint;
   o->load_frame = l.frame;
-  o->over_s = l.over_s;
+  memcpy(o->past_s, l.load.past_s, sizeof o->past_s);
   for (int i = 0; i < kPopFrames; i++) {
     o->pitch[i] = p->pitch(i);
     o->roll[i] = p->roll(i);
@@ -371,7 +374,6 @@ int kc_rear(const kc_body* b, float tempo, float pitch_max, int paw, kc_trick* t
   o->over_up = r->over_up_s();
   o->over_down = r->over_down_s();
   o->hold = b->hold_kgcm;
-  o->hold_over = b->hold_over_s;
   o->edge = r->edge();
   say(o->edge_at, r->edge_where());
   o->drop = r->drop();
@@ -402,6 +404,21 @@ int kc_skill(const kc_body* b, const char* name, int at, kc_trick* t, char why[1
 }
 
 // ---- the predictor and the rest finder
+void kc_limit(const kc_body* b, const float* past_s, const kc_load_row* rows, int n, kc_limit_says* o) {
+  ServoLoad asks;
+  memcpy(asks.past_s, past_s, sizeof asks.past_s);
+  limits::Evidence e = limits::spec_evidence();
+  std::vector<limits::LoadRow> given;
+  for (int i = 0; i < n; i++) {
+    limits::LoadRow r = {"given", (uint8_t)rows[i].group, (uint8_t)rows[i].gave, (uint16_t)rows[i].plays, 0, 0, {}};
+    for (int l = 0; l < kKcLevels; l++) r.past_cs[l] = (uint16_t)planner::round_i(rows[i].past_s[l] * 100);
+    given.push_back(r);
+  }
+  if (n >= 0) e.loads = given.data(), e.n_loads = (uint32_t)n;
+  const limits::Verdict v = limits::load(e, asks, b->probe_step_s);
+  *o = {v.says, v.group, v.held, v.gave, v.kgcm, v.asks_s};
+}
+
 int kc_predict(const kc_body* b, const kc_trick* t, const float* from, int mirror, kc_prediction* o) {
   *o = {};
   if (t->n < 1 || t->n > kKcFrames) return 0;
@@ -444,6 +461,7 @@ int kc_predict(const kc_body* b, const kc_trick* t, const float* from, int mirro
   o->load_joint = r.load_joint;
   o->load_frame = r.load_frame;
   o->over_s = r.over_s;
+  memcpy(o->past_s, r.load.past_s, sizeof o->past_s);
   o->steps = work().rest_steps - before;
   for (int f = 0; f < r.n; f++) {
     o->pitch[f] = r.pitch[f] / 16.0f;

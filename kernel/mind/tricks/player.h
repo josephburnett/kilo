@@ -55,9 +55,14 @@
 // SET_POSTURE goal's), mirrored as it plays (kept for the last kCacheSize tricks). It is refused, whoever asked and
 // whatever it is (Failed, result().refused says which check, enum move_check):
 //   NO_PREDICTION  the model gives none (a get-up brings its own: engine/pop.h, its attitudes, load and support);
-//   TIPS           he goes over in it (a move with its own attitude path has had that checked by what made it:
-//                  engine/rear.h; engine/skill.h, whose risky ones only the laptop plays);
-//   SERVO_LOAD     a leg servo carries more than [model.servo] hold_kgcm for longer than hold_over_s.
+//   FALLS          he fell in as many of its recorded plays as he held, or more (limits/limits.h);
+//   TIPS           he goes over in it by the model and no play shows otherwise (a move with its own attitude path
+//                  has had that checked by what made it: engine/rear.h; engine/skill.h, whose risky ones only the
+//                  laptop plays);
+//   SERVO_LOAD     it asks of his leg servos what made them give way in the recordings;
+//   UNTRIED        it asks more of them than a step past what they have been shown to hold.
+// Within that step it plays as a probe (result().limit): its recording moves the limit. A get-up is never refused
+// for what it asks.
 // Every POSE carries the model's TELEMETRY pitch and roll at that key: the board's balance reference and the zero
 // of the error it reports (TELEMETRY ref_* while a stream plays), and the support: what of the model's contacts
 // there can push (the feet, the tail's tip), which the board balances through (all four feet in joint space; the
@@ -69,6 +74,7 @@
 #include "link/serial_link.h"
 #include "engine/predict.h"
 #include "engine/walker.h"
+#include "limits/limits.h"
 #include "request/ends.h"
 #include "platform.h"
 #include "tricks/gate.h"
@@ -124,6 +130,7 @@ struct PlayResult {
   // watch found him off balance (and stopped it).
   bool predicted;
   uint8_t refused;
+  limits::Verdict limit;  // what the recorded plays say of it: the check that weighs most
   bool off_balance;
   float load_kgcm;  // the model's most a leg servo carries along it (predicted), and seconds past hold_kgcm
   float over_s;
@@ -147,6 +154,7 @@ class TrickPlayer {
               watch::Watch& watch)
       : link_(link), clock_(clock), log_(log), model_(model), still_(still), watch_(watch) {}
   const planner::BodyModel& model() const { return model_; }
+  void set_evidence(const limits::Evidence& e) { evidence_ = e; }  // (default: the spec's)
   // The prediction of the play under way or last (valid when result().predicted).
   const engine::Prediction& prediction() const { return pred_; }
 
@@ -257,7 +265,9 @@ class TrickPlayer {
 
   // the prediction (engine/predict.h): worked out while Starting, kept for the last kCacheSize tricks
   bool predict_step(uint64_t now);  // true once there is one (or none is wanted)
-  bool load_check();                // the servo load: logged; refused past what a servo holds
+  bool balance_check();             // false: refused
+  bool load_check();                // the servo load: logged; false: refused
+  limits::Evidence evidence_ = limits::spec_evidence();
   const planner::BodyModel& model_;
   const perception::Stillness& still_;
   watch::Watch& watch_;

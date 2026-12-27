@@ -69,7 +69,7 @@ def test_every_boot_fits_one_screen_and_no_board_fall_is_missing(boot):
     line = next(ln for ln in lines if ln.startswith("falls"))
     assert not felt or f"{felt} FELL" in line
     # every section is there whatever it holds
-    for title in ("battery", "falls", "stopped", "near misses", "refused", "overloads", "data health", "surprises",
+    for title in ("battery", "falls", "stopped", "near misses", "refused", "overloads", "probes", "data health", "surprises",
                   "observations"):
         assert sum(ln.startswith(title) for ln in lines) == 1, title
 
@@ -202,12 +202,39 @@ def test_a_stop_is_shown_at_the_reading_the_watch_stopped_it_on():
     assert c["plays_watched"] == 1 and not c["near"]
 
 
+def test_a_probe_is_shown_with_what_it_rested_on_and_how_it_ended():
+    """A move a step past what his servos have been shown to hold: listed however light its load, apart from the
+    overloads; one the evidence refused did not play, and is under the refused with that evidence."""
+    t = Tape(boot=5)
+    ends = ((1, "dig", P.LimitSays.PROBE, P.MoveCheck.NONE, P.PlayEnd.DONE), (2, "kick", P.LimitSays.HELD, P.MoveCheck.NONE, P.PlayEnd.DONE),
+            (3, "high_five", P.LimitSays.UNTRIED, P.MoveCheck.UNTRIED, P.PlayEnd.REFUSED))
+    for run, move, says, check, end in ends:
+        t.typed(run * S, P.WalkRecord.PLAY_BEGIN, P.RecPlayBegin(run=run, play=run), {"trick": move})
+        t.typed(run * S, P.WalkRecord.PLAY_START, P.RecPlayStart(run=run, tick=100, speed=64))
+        t.typed(run * S + 1, P.WalkRecord.VERDICT, P.RecVerdict(
+            run=run, refused=int(check), loaded=1, load=77, limit=int(says), limit_group=int(P.ServoGroup.FRONT_KNEE),
+            limit_held=3, limit_gave=1, limit_level=60, limit_asks=118), {"trick": move})
+        t.typed(run * S + 2, P.WalkRecord.PLAY_END, P.RecPlayEnd(run=run, reason=int(end)), {"trick": move})
+    c = card.of_stream(t.stream())
+    (o,), (r,) = c["probes"], c["refused"]
+    assert not c["loads"] and (r["what"], r["check"]) == ("high_five", P.MoveCheck.UNTRIED)
+    assert (o["move"], o["limit"], o["limit_group"], o["limit_held"], o["end"]) == (
+        "dig", P.LimitSays.PROBE, P.ServoGroup.FRONT_KNEE, 3, "DONE")
+    for x in (o, r):
+        assert (x["limit_held"], x["limit_gave"]) == (3, 1)
+        assert x["limit_kgcm"] == pytest.approx(0.6) and x["limit_s"] == pytest.approx(1.18)
+    lines = card.text(c).splitlines()
+    for move in ("dig", "high_five"):  # on the screen with its plays
+        (ln,) = [ln for ln in lines if f"{move}:" in ln]
+        assert "front knees" in ln
+
+
 def test_zero_counts_say_what_they_were_looked_for_in():
     c = card.of_stream(_watched(0).stream())
-    assert (c["falls"], c["stops"], c["near"], c["refused"], c["loads"]) == ([], [], [], [], [])
+    assert (c["falls"], c["stops"], c["near"], c["refused"], c["loads"], c["probes"]) == ([], [], [], [], [], [])
     assert c["plays"] == 1 and c["plays_watched"] == 1
     lines = card.text(c).splitlines()
-    for title in ("falls", "stopped", "near misses", "refused", "overloads"):
+    for title in ("falls", "stopped", "near misses", "refused", "overloads", "probes"):
         (ln,) = [ln for ln in lines if ln.startswith(title)]
         assert "none in boot 5 (0 of " in ln
 

@@ -1708,12 +1708,8 @@ void test_alive_tricks_through_the_mind() {
 // capped by the battery (drives.energy.battery_*_mv), so the tree stays awake and the layer draws as often
 // as it ever does (with the personality's own cap he naps most of the time at this charge).
 void test_random_mode_on_a_low_battery() {
-  static behaviour::Personality awake = behaviour::kPersonality;
-  awake.battery_weary_mv = 0;
-  awake.battery_lively_mv = 1;
   MindConfig cfg = WallRig::remote_cfg();
   cfg.seed = 5;
-  cfg.personality = &awake;
   cfg.battery_moves = MindRig::keys_played_pack();
   WallRig r(cfg);
   uint16_t low = (uint16_t)(r.mind.requests().move_min_mv("stretch") - 100);  // above the tired mark: the keys' moves need empty
@@ -1746,12 +1742,8 @@ void test_random_mode_on_a_low_battery() {
 // three orange flashes once, the remote's line naming the trick and why; the tricks the layer draws itself on
 // the same pack afterwards are refused without a signal.
 void test_asked_trick_refused_for_the_battery() {
-  static behaviour::Personality awake = behaviour::kPersonality;
-  awake.battery_weary_mv = 0;  // the tree stays awake at this charge (test_random_mode_on_a_low_battery)
-  awake.battery_lively_mv = 1;
   MindConfig cfg = WallRig::remote_cfg();
   cfg.seed = 5;
-  cfg.personality = &awake;
   cfg.battery_moves = MindRig::keys_played_pack();
   WallRig r(cfg);
   r.wall = false;

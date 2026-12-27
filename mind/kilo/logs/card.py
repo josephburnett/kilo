@@ -26,6 +26,7 @@ from typing import Any, Iterable
 from kilo.core import recording
 from kilo.logs import flight
 from kilo.logs.learn import JOINT
+from kilo.protocol import kilo_protocol as P
 
 LINES, WIDTH = 40, 110
 LAY = {"ON_LEFT_SIDE": "on his left side", "ON_RIGHT_SIDE": "on his right side", "ON_BACK": "on his back", "ON_END": "on end"}
@@ -154,6 +155,20 @@ def _cut(line: str) -> str:
     return line if len(line) <= WIDTH else line[:WIDTH - 3].rstrip() + "..."
 
 
+GROUP = {P.ServoGroup.FRONT_SHOULDER: "front shoulders", P.ServoGroup.HIND_SHOULDER: "hind shoulders",
+         P.ServoGroup.FRONT_KNEE: "front knees", P.ServoGroup.HIND_KNEE: "hind knees"}
+
+
+def _evidence(o: dict[str, Any], falls: bool = False) -> str:
+    """What a probe or a refusal rested on: what it asks, and the recorded plays that asked as much."""
+    if falls:
+        return f"fell in {o['limit_gave']} of its recorded plays, held in {o['limit_held']}"
+    if not o["limit_s"]:
+        return "he tips in the model with his weight off by what it may be"
+    return (f"{GROUP[P.ServoGroup(o['limit_group'])]} past {o['limit_kgcm']:.2f} kg cm for {o['limit_s']:.2f} s; as much "
+            f"held in {o['limit_held']} recorded plays, gave way in {o['limit_gave']}")
+
+
 def _refused(rs: list[dict[str, Any]]) -> list[tuple[int, str]]:
     """The same refusal many times as one row; the most often first."""
     by: dict[tuple[str, ...], list[dict[str, Any]]] = {}
@@ -163,6 +178,9 @@ def _refused(rs: list[dict[str, Any]]) -> list[tuple[int, str]]:
     for (key, what, how, reason), xs in sorted(by.items(), key=lambda kv: (-len(kv[1]), kv[1][0]["t_us"])):
         why = xs[0]["detail"]
         why = why[len(how):].lstrip(": ") if why.lower().startswith(how.lower()) else why
+        if xs[0]["limit"] != P.LimitSays.NONE:  # (else a check that rests on no recorded play)
+            why = P.MoveCheck(xs[0]["check"]).name.replace("_", " ").lower() + ": " + _evidence(
+                xs[0], xs[0]["check"] == P.MoveCheck.FALLS)
         text = f"{key} {what}".strip() + f": {how.lower()}" + ("" if reason in ("NONE", "OTHER") else f" ({reason.lower()})")
         if len(xs) > 1:
             text += f" x{len(xs)} (to {_s(xs[-1]['t_us'])})"
@@ -233,7 +251,9 @@ def text(c: dict[str, Any]) -> str:
         sect("refused", _refused(c["refused"]), c["presses"], f"key presses, {c['requests']} requests"),
         sect("overloads", [(o["move_us"], f"{o['move']}: {o['load_kgcm']:.2f} kg cm on the "
                             f"{_joint(o['joint'])} (a servo holds {c['hold_kgcm']:.2f}) "
-                            f"for {o['over_s']:.2f} s: played") for o in c["loads"]], c["plays"], "plays"),
+                            f"for {o['over_s']:.2f} s: {'a probe, ' if o['limit'] == P.LimitSays.PROBE else ''}{o['end']}") for o in c["loads"]],
+             c["plays"], "plays"),
+        sect("probes", [(o["move_us"], f"{o['move']}: {_evidence(o)}: {o['end']}") for o in c["probes"]], c["plays"], "plays"),
         _Section("data health", f"{len(rows)} of {len(c['health'])} counts are not zero", rows, 3),
         sect("surprises", [(o["t_us"], _off(o)) for o in big], c["plays"] + c["walks"], f"moves: {moves}", least=3),
         sect("observations", obs, c["observation_files"], "files", least=3),
@@ -247,13 +267,13 @@ def text(c: dict[str, Any]) -> str:
             f", and {lying} x lying with no FELL from the board (set down by hand?)" if lying else "")
         ss[0].times = [sorted(x["t_us"] for x in c["fells"] if x["fall"] == i) or [f["t_us"]] for i, f in enumerate(c["falls"])]
     if big:
-        ss[6].count = f"{len(big)} of {len(c['surprises'])} moves over {c['surprise_share']:.0%} of the room; the least room left first"
+        ss[7].count = f"{len(big)} of {len(c['surprises'])} moves over {c['surprise_share']:.0%} of the room; the least room left first"
 
     def lay_out() -> list[str]:
         out = list(head)
         for s in ss:
             out += s.lines()
-            if s is ss[5]:
+            if s is ss[6]:
                 out += clean
         return out
 

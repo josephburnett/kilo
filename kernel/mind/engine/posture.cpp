@@ -101,8 +101,9 @@ void way_trick(const Joints& from, const Joints* at, int n, uint8_t posture, rea
     prev = at[i];
   }
   *t = {};
-  t->name = posture == KILO_POSTURE_SIT ? "be_sitting" : posture == KILO_POSTURE_REST ? "be_resting" : "be_standing";
+  t->name = posture_move(posture);
   t->legacy = "";
+  t->design = tricks::move_design(t->name);
   t->n_frames = (uint8_t)n;
   t->loop_start = 0;
   t->loop_end = 0;
@@ -116,6 +117,15 @@ void way_trick(const Joints& from, const Joints* at, int n, uint8_t posture, rea
 }
 
 }  // namespace
+
+const char* posture_move(uint8_t posture) {
+  switch (posture) {
+    case KILO_POSTURE_STAND: return "be_standing";
+    case KILO_POSTURE_SIT: return "be_sitting";
+    case KILO_POSTURE_REST: return "be_resting";
+    default: return nullptr;
+  }
+}
 
 const char* posture_word(uint8_t posture) {
   return posture == KILO_POSTURE_SIT ? "sit" : posture == KILO_POSTURE_REST ? "rest"

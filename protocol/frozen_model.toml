@@ -3,6 +3,7 @@
 # change to the live model breaks no test of a property. protocol/gen.py --frozen generates the protocol with
 # this [model] in place of the live one; the kernel's unit tests are built on it and the Python tests load it
 # (protocol/frozen.py). What Kilo needs of the live model is tested in kernel/host/tests/test_requirements.cpp.
+# [limits], what his recordings show he can do, is frozen with it, for the same reason: every fetch changes it.
 # Its keys are the live [model]'s (gen.py refuses one missing or extra); its numbers change only when a test
 # of a property needs a body it does not have.
 
@@ -42,7 +43,8 @@ a2p_x1000 = 10963
 b_us = 600
 pulse_us = [500, 2500]
 hold_kgcm = 0.9
-hold_over_s = 1.0
+load_levels_kgcm = [0.6, 0.7, 0.8, 0.9, 1.0, 1.1, 1.2, 1.3, 1.4, 1.5, 1.6]
+probe_step_s = 0.25
 link_ms = 30
 
 [model.tail]
@@ -146,3 +148,41 @@ on_back_roll_deg = 176.8
 
 [model.moves]
 rear_shank_mm = 5.0
+
+[limits]
+load_held = [
+  { move = "kick", group = "FRONT_SHOULDER", plays = 8, first_boot = 26, last_boot = 44, past_s = [0.03, 0.00, 0.00, 0.00, 0.00, 0.00, 0.00, 0.00, 0.00, 0.00, 0.00] },
+  { move = "pop", group = "FRONT_SHOULDER", plays = 1, first_boot = 44, last_boot = 44, past_s = [0.05, 0.05, 0.02, 0.02, 0.02, 0.00, 0.00, 0.00, 0.00, 0.00, 0.00] },
+  { move = "kick", group = "HIND_SHOULDER", plays = 8, first_boot = 26, last_boot = 44, past_s = [0.21, 0.00, 0.00, 0.00, 0.00, 0.00, 0.00, 0.00, 0.00, 0.00, 0.00] },
+  { move = "alive_wash_face_sit", group = "HIND_SHOULDER", plays = 2, first_boot = 19, last_boot = 21, past_s = [1.10, 0.75, 0.00, 0.00, 0.00, 0.00, 0.00, 0.00, 0.00, 0.00, 0.00] },
+  { move = "hi", group = "HIND_SHOULDER", plays = 1, first_boot = 32, last_boot = 32, past_s = [2.64, 0.00, 0.00, 0.00, 0.00, 0.00, 0.00, 0.00, 0.00, 0.00, 0.00] },
+  { move = "hi", group = "HIND_SHOULDER", plays = 1, first_boot = 44, last_boot = 44, past_s = [2.69, 0.00, 0.00, 0.00, 0.00, 0.00, 0.00, 0.00, 0.00, 0.00, 0.00] },
+  { move = "rear_up", group = "HIND_SHOULDER", plays = 3, first_boot = 26, last_boot = 27, past_s = [4.97, 4.66, 0.87, 0.17, 0.03, 0.00, 0.00, 0.00, 0.00, 0.00, 0.00] },
+  { move = "rear_up", group = "HIND_SHOULDER", plays = 4, first_boot = 34, last_boot = 44, past_s = [5.18, 1.67, 1.00, 0.81, 0.74, 0.63, 0.53, 0.39, 0.18, 0.00, 0.00] },
+  { move = "be_sitting", group = "FRONT_KNEE", plays = 2, first_boot = 26, last_boot = 35, past_s = [0.12, 0.00, 0.00, 0.00, 0.00, 0.00, 0.00, 0.00, 0.00, 0.00, 0.00] },
+  { move = "be_standing", group = "FRONT_KNEE", plays = 30, first_boot = 19, last_boot = 44, past_s = [0.12, 0.00, 0.00, 0.00, 0.00, 0.00, 0.00, 0.00, 0.00, 0.00, 0.00] },
+  { move = "be_resting", group = "FRONT_KNEE", plays = 24, first_boot = 19, last_boot = 44, past_s = [0.19, 0.00, 0.00, 0.00, 0.00, 0.00, 0.00, 0.00, 0.00, 0.00, 0.00] },
+  { move = "dig", group = "FRONT_KNEE", plays = 1, first_boot = 22, last_boot = 22, past_s = [0.24, 0.22, 0.00, 0.00, 0.00, 0.00, 0.00, 0.00, 0.00, 0.00, 0.00] },
+  { move = "alive_sniff_sit", group = "FRONT_KNEE", plays = 1, first_boot = 19, last_boot = 19, past_s = [0.30, 0.00, 0.00, 0.00, 0.00, 0.00, 0.00, 0.00, 0.00, 0.00, 0.00] },
+  { move = "rear_up", group = "HIND_KNEE", plays = 4, first_boot = 34, last_boot = 44, past_s = [0.04, 0.00, 0.00, 0.00, 0.00, 0.00, 0.00, 0.00, 0.00, 0.00, 0.00] },
+  { move = "be_sitting", group = "HIND_KNEE", plays = 2, first_boot = 26, last_boot = 35, past_s = [0.31, 0.15, 0.00, 0.00, 0.00, 0.00, 0.00, 0.00, 0.00, 0.00, 0.00] },
+  { move = "be_standing", group = "HIND_KNEE", plays = 30, first_boot = 19, last_boot = 44, past_s = [0.31, 0.15, 0.00, 0.00, 0.00, 0.00, 0.00, 0.00, 0.00, 0.00, 0.00] },
+  { move = "be_resting", group = "HIND_KNEE", plays = 24, first_boot = 19, last_boot = 44, past_s = [0.40, 0.26, 0.00, 0.00, 0.00, 0.00, 0.00, 0.00, 0.00, 0.00, 0.00] },
+  { move = "scratch", group = "HIND_KNEE", plays = 4, first_boot = 26, last_boot = 44, past_s = [1.15, 0.00, 0.00, 0.00, 0.00, 0.00, 0.00, 0.00, 0.00, 0.00, 0.00] },
+]
+load_gave = [
+  { move = "rear_up", group = "HIND_SHOULDER", plays = 1, first_boot = 25, last_boot = 25, past_s = [1.56, 0.50, 0.40, 0.00, 0.00, 0.00, 0.00, 0.00, 0.00, 0.00, 0.00] },
+  { move = "rear_up", group = "HIND_SHOULDER", plays = 3, first_boot = 21, last_boot = 21, past_s = [2.72, 2.69, 2.65, 2.63, 2.49, 2.44, 2.39, 2.37, 2.37, 1.54, 0.00] },
+  { move = "rear_up", group = "HIND_SHOULDER", plays = 3, first_boot = 20, last_boot = 20, past_s = [4.42, 4.39, 4.35, 4.33, 4.11, 4.06, 4.01, 3.99, 3.99, 1.86, 0.00] },
+]
+
+[limits.balance]
+butt_up = { design = 1, held = 2, off = 0, fell = 0, first_boot = 32, last_boot = 37 }
+handshake = { design = 1, held = 1, off = 0, fell = 0, first_boot = 44, last_boot = 44 }
+hi = { design = 1, held = 2, off = 1, fell = 0, first_boot = 32, last_boot = 44 }
+kick = { design = 1, held = 4, off = 0, fell = 0, first_boot = 32, last_boot = 44 }
+pop = { design = 1, held = 1, off = 0, fell = 0, first_boot = 44, last_boot = 44 }
+rear_up = { design = 4, held = 4, off = 2, fell = 1, first_boot = 31, last_boot = 44 }
+scratch = { design = 1, held = 1, off = 0, fell = 0, first_boot = 44, last_boot = 44 }
+table = { design = 1, held = 1, off = 0, fell = 0, first_boot = 44, last_boot = 44 }
+wave_head = { design = 1, held = 1, off = 0, fell = 0, first_boot = 35, last_boot = 35 }

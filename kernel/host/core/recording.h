@@ -58,6 +58,10 @@ struct kr_play {
   int32_t adapted, load_joint, load_frame;
   double margin_mm;
   int32_t refused_by;  // enum move_check
+  // what the recorded plays said of it: enum limit_says, enum servo_group, how many held and gave way, and where it
+  // was furthest past them (more than limit_kgcm for limit_s)
+  int32_t limit, limit_group, limit_held, limit_gave;
+  double limit_kgcm, limit_s;
 };
 
 // A reading the watch compared (record/plays.h Watched), its angles in degrees.
@@ -162,6 +166,9 @@ struct kr_off {
 struct kr_refused {
   int64_t t_us;
   char key[12], what[48], how[16], reason[20], detail[160];
+  // when a check on the model refused the move (enum move_check, else 0): the evidence it rested on, as kr_load's
+  int32_t check, limit, limit_group, limit_held, limit_gave;
+  double limit_kgcm, limit_s;
 };
 
 struct kr_load {
@@ -169,6 +176,10 @@ struct kr_load {
   int64_t move_us;
   double load_kgcm, over_s;
   int32_t joint, frame;
+  // what the recorded plays said of it (enum limit_says; enum servo_group), and how it ended (enum play_end's name)
+  int32_t limit, limit_group, limit_held, limit_gave;
+  double limit_kgcm, limit_s;
+  char end[16];
 };
 
 // One count of the data's health: `count` of `of`; the first moments of it; `worst` where a size means anything.
@@ -211,7 +222,6 @@ int kr_body_moves(const void* r, kr_body_move* o, int cap);
 double kr_joint_travel(int arg, int* joint);
 int kr_is_old_frame(int msg, int len);  // record/reader.h is_old_frame
 int64_t kr_start_by_log(const void* r, const void* log);  // record/old_text.h
-int kr_guard_sagged(const char* why);  // record/old_text.h
 // Light sleep's and maintenance's spans (record/plays.h) as kr_run's: begin_us the start, end_us the end (kNoTime: not
 // in the stretch).
 int kr_sleeps(const void* r, int64_t lo, int64_t hi, kr_run* o, int cap);

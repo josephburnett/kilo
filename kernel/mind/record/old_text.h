@@ -34,10 +34,6 @@ std::vector<PathFrame> paths(const Recording& r, int64_t lo, int64_t hi);
 // Whether a play of this name was the get-up, by the names it had before the engine made it (engine/pop.h kPopName).
 bool old_get_up(std::string_view trick);
 
-// What the first rear-ups' guard said of the servos in its words ("off the path in rear: nose up 20.1, the model
-// 31.0", "short of ..."): 1 he sagged below the model, 0 he did not, -1 no such words.
-int guard_sagged(std::string_view why);
-
 // The mind's start on its clock (us), which its saved log counts from and the recording does not say: how much
 // later the recording has the lines that both hold once. -1: none.
 int64_t start_by_log(const Recording& r, const Recording& log);

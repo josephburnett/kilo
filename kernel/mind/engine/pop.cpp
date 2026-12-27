@@ -222,7 +222,7 @@ bool Pop::build(const BodyModel& m, const PopGoal& goal, real start_pitch, real 
     cur = rest(m, Servos::Asked, cat);  // landed: from level
     support_[3] = support_at(m, cur);
     a[2].add(cur);
-    a[2].add_load(worst_load(m, Servos::Asked, cat, cur), m.hold_kgcm);
+    a[2].add_load(worst_load(m, Servos::Asked, cat, cur));
     track_pitch_[3] = (int16_t)round_i(telemetry_pitch(m, cur) * 16);
     track_roll_[3] = (int16_t)round_i(telemetry_roll(m, cur) * 16);
     for (int i = 0; i < kPopFrames; i++) track_a16_[i] = (int16_t)-track_pitch_[i];
@@ -235,7 +235,7 @@ bool Pop::build(const BodyModel& m, const PopGoal& goal, real start_pitch, real 
         load_.joint = (uint8_t)a[i].load_joint;
         load_.frame = (uint8_t)(i == 0 ? 0 : i + 1);  // the wind-up, the throw (frame 2), the catch (3)
       }
-      load_.over_s += (float)(a[i].over_frac() * (real)dur[i] * tick_s);
+      a[i].load_over((real)dur[i] * tick_s, 1, &load_.load);
     }
   }
   pose_[0] = wind;

@@ -95,6 +95,9 @@ def _verdict(p: dict[str, Any]) -> dict[str, Any] | None:
                          "reached": p["reached"] if p["reached"] >= 0 else None}
     if p["refused_by"]:
         d["refused_by"] = P.MoveCheck(p["refused_by"]).name
+    if p["limit"]:
+        d["limit"] = {"says": P.LimitSays(p["limit"]).name, "group": P.ServoGroup(p["limit_group"]).name,
+                      "held": p["limit_held"], "gave": p["limit_gave"], "past_kgcm": p["limit_kgcm"], "s": p["limit_s"]}
     if p["has_worst"]:
         d.update({k: p[k] for k in ("worst_deg", "roll", "model_roll", "nose_up", "model_nose_up") if p["worst_found"] or k == "worst_deg"},
                  at_ms=p["worst_at_ms"], frame=p["worst_frame"])

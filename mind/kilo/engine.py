@@ -25,6 +25,7 @@ HEAD_IDLE = -32768  # a POSE head value: left to IDLE
 POSTURE_CODE = {"stand": P.Posture.STAND, "sit": P.Posture.SIT, "rest": P.Posture.REST}
 SERVOS = {"asked": 0, "eeprom": 1, "reseated": 2}  # kernel/mind/engine/rest.h Servos
 BODY = BodyModel()
+MAX_FRAMES = len(core.struct("kc_trick")().dur)  # of one move (tricks/model.h kMaxFrames)
 
 
 def _on(body: BodyModel | None):
@@ -228,7 +229,7 @@ def pop(left: bool = False, windup: float = 0.0, start: tuple[float, float] | No
     {frames: [(joints dict, dur, hold, easing)], gates: [(frame, kind, past_deg, lead_ms, max_ticks)],
     mirror, throw_ticks, head_clear, lead_ms, lie (where the model has him lying at the start: TELEMETRY pitch,
     roll), attitudes (TELEMETRY pitch and roll the model predicts at each pose, as built), load (kgcm, joint,
-    frame, over_s: the most a leg servo carries)}. ``start``: where he lies (TELEMETRY pitch, roll; default on
+    frame: the most a leg servo carries; past_s: ``predict``'s)}. ``start``: where he lies (TELEMETRY pitch, roll; default on
     his back)."""
     b = body or BODY
     lie = (b.on_back_pitch_deg, b.on_back_roll_deg) if start is None else start
@@ -238,7 +239,7 @@ def pop(left: bool = False, windup: float = 0.0, start: tuple[float, float] | No
             "frames": [({k: float(v) for k, v in f.joints.items()}, f.dur, f.hold, int(f.easing)) for f in _frames(t)],
             "gates": [(t.gate_frame[i], t.gate_kind[i], t.gate_past_a16[i] / 16, t.gate_lead_ms[i], t.gate_max_ticks[i])
                       for i in range(t.n_gates)],
-            "load": {"kgcm": s["load_kgcm"], "joint": s["load_joint"], "frame": s["load_frame"], "over_s": s["over_s"]},
+            "load": {"kgcm": s["load_kgcm"], "joint": s["load_joint"], "frame": s["load_frame"], "past_s": _past(s["past_s"])},
             "attitudes": list(zip(s["pitch"], s["roll"]))[:t.n]}
 
 
@@ -281,6 +282,12 @@ def _joints(pose):
     return core.floats(P.POSTURE_ANGLES[pose] if isinstance(pose, str) else pose)
 
 
+def _past(flat) -> list[list[float]]:
+    """How long each group of servos (P.ServoGroup) carries more than each of [model.servo] load_levels_kgcm (s)."""
+    n = len(P.MODEL_SERVO_LOAD_LEVELS_KGCM)
+    return [list(flat[i:i + n]) for i in range(0, len(flat), n)]
+
+
 def _predict(t, start, mirror: bool, body: BodyModel | None) -> dict:
     o = _new("kc_prediction")
     if not core.lib().kc_predict(_on(body), C.byref(t), _joints(start), int(mirror), C.byref(o)):
@@ -289,6 +296,7 @@ def _predict(t, start, mirror: bool, body: BodyModel | None) -> dict:
     per = [d.pop(k) for k in ("pitch", "roll", "wide", "four_feet", "tripod", "support", "knot_u", "knot_pitch",
                               "knot_roll")]
     room = d.pop("room")
+    d["past_s"] = _past(d["past_s"])
     d.update(tips=bool(d["tips"]), rocks=bool(d["rocks"]), rock_why=d["rock_why"] or None, why=d["why"] or "-")
     d["frames"] = [{"pitch": p, "roll": r, "wide": w, "four_feet": bool(ff), "tripod": bool(tri), "support": s,
                     "knot": (u, kp, kr) if u > 0 else None, "room": tuple(room[4 * f:4 * f + 4])}
@@ -301,7 +309,7 @@ def predict(frames, start=None, mirror: bool = False, body: BodyModel | None = N
     with) says a move does to his attitude: ``frames`` a list of (dur, hold, flags, eleven whole-degree angles
     in canonical order, -128 unchanged), from ``start`` (stand, sit, rest, eleven angles, or None: frame 0's own
     rest), mirrored as it would play. {tips, why, rocks, rock_why, drop, margin, edge, spread, load_kgcm, over_s,
-    steps, ..., frames: [{pitch, roll, wide, four_feet, knot, tripod, support, room}]} (TELEMETRY degrees: pitch
+    past_s (a list of seconds per group of servos, P.ServoGroup, by load level), steps, ..., frames: [{pitch, roll, wide, four_feet, knot, tripod, support, room}]} (TELEMETRY degrees: pitch
     nose down +, roll right side up +; knot: the move's bend (how far along, pitch, roll) or None; room: how far
     he can be tipped each way before his centre of mass is over the edge, roll growing, falling, pitch growing,
     falling)."""
@@ -313,6 +321,20 @@ def predict(frames, start=None, mirror: bool = False, body: BodyModel | None = N
         t.dur[i], t.hold[i], t.flags[i] = max(1, min(255, int(dur))), max(0, min(255, int(hold))), int(flags)
         t.ang[i * core.JOINTS:(i + 1) * core.JOINTS] = [int(a) for a in angles]
     return _predict(t, start, mirror, body)
+
+
+def limit(past_s, rows=None, body: BodyModel | None = None) -> dict:
+    """What the recorded plays say of a servo load (``predict``'s past_s; kernel/mind/limits/limits.h): {says:
+    P.LimitSays, group: P.ServoGroup, held, gave, kgcm, asks_s}. rows: (group, gave, plays, past_s) in place of the
+    spec's evidence."""
+    given = (core.struct("kc_load_row") * max(1, len(rows or ())))()
+    for to, (group, gave, plays, past) in zip(given, rows or ()):
+        to.group, to.gave, to.plays, to.past_s[:] = int(group), int(gave), plays, past
+    flat = [x for g in past_s for x in g]
+    o = _new("kc_limit_says")
+    core.lib().kc_limit(_on(body), (C.c_float * len(flat))(*flat), given, -1 if rows is None else len(rows), C.byref(o))
+    d = core.as_dict(o)
+    return dict(d, says=P.LimitSays(d["says"]), group=P.ServoGroup(d["group"]))
 
 
 def tripod(angles, body: BodyModel | None = None) -> dict:
@@ -346,7 +368,7 @@ def rest(angles, servos: str = "eeprom", start_pitch: float | None = None, start
 def follow(a, b, R, servos: str = "reseated", deg_per_sample: float = 2.0, body: BodyModel | None = None) -> dict:
     """The straight move in joint space from angles ``a`` to ``b``, each rest from the one before, from the
     orientation ``R`` (kernel/mind/engine/rest.h follow, Along): {margin, share_margin, drop, contacts, roll_max,
-    pitch_lo, pitch_hi, load_hi, load_joint, samples, over, R: where it ends}."""
+    pitch_lo, pitch_hi, load_hi, load_joint, samples, R: where it ends}."""
     r, o = core.floats(R), _new("kc_along")
     core.lib().kc_follow(_on(body), SERVOS[servos], core.floats(a), core.floats(b), r, deg_per_sample, C.byref(o))
     d = core.as_dict(o)

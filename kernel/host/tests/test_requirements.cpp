@@ -48,12 +48,10 @@ void requirement_every_key_move_is_made() {
       bool made = rear.build(kLive, RearGoal());
       CHECKF(made, "%s: the rear-up is not made: %s", k.grid, rear.why() ? rear.why() : "");
       if (made) {
-        // the one rule along the move and every stop's way down, the servos' time past what they hold
+        // the one rule along the move and every stop's way down
         CHECKF(rear.edge() >= kEdgeMm && rear.drop() <= kDropMaxMm && rear.stop_drop() <= kDropMaxMm,
                "%s: edge %.1f mm, topple %.1f, a stop's %.1f", k.grid, (double)rear.edge(), (double)rear.drop(),
                (double)rear.stop_drop());
-        CHECKF(rear.over_s() <= kLive.hold_over_s, "%s: the hind servos past what they hold %.2f s", k.grid,
-               (double)rear.over_s());
         CHECKF(rear.stand().room_deg >= kLive.tripod_lean_deg, "%s: the balance's room on the stand %.1f deg",
                k.grid, (double)rear.stand().room_deg);
       }

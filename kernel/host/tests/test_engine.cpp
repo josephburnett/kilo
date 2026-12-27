@@ -441,8 +441,8 @@ void test_the_pop() {
         pt.track_band_a16 == kPopWatchBandDeg * 16 && pt.track_a16[0] == -(int)std::lround(p.pitch(0) * 16));
   // (on his side the feet underneath carry his weight, each its own share: the most past hold_kgcm only for an
   // instant)
-  CHECKF(pt.load != nullptr && pt.load->kgcm > (real)0.1 && pt.load->kgcm < (real)1.2 && pt.load->over_s < (real)0.1,
-         "load %.2f over %.2f", (double)pt.load->kgcm, (double)pt.load->over_s);
+  CHECKF(pt.load != nullptr && pt.load->kgcm > (real)0.1 && pt.load->kgcm < (real)1.2 && pt.load->load.past((real)0.9) < (real)0.1,
+         "load %.2f over %.2f", (double)pt.load->kgcm, (double)pt.load->load.past((real)0.9));
   // from a side the model has the wind-up roll him onto his back, as rc's first pose did 3 of 3
   CHECK(p.build(m, PopGoal(), (real)178.6, (real)-115.8) && std::abs(p.roll(0)) > 170);
   // over his left: as built over his right in a mirrored world (the player mirrors the roll back)
@@ -683,12 +683,16 @@ void test_the_servo_loads() {
     CHECKF(w.kgcm > 1.2 && w.kgcm < 1.65 && (w.joint == shoulder(planner::RB)), "%.3f joint %d", (double)w.kgcm, w.joint);
     CHECK(leg_load(m, Servos::Reseated, *j, r, true).feet_g == 0);  // the paws carry nothing
   }
-  // a move: the most along it, and the share of its samples past hold_kgcm
+  // a move: the most along it, and how much of a second's way is past hold_kgcm
   Rest cur = rs;
   Along a;
   follow(m, Servos::Reseated, stand, paws, &cur, &a);
-  CHECKF(a.load_hi > m.hold_kgcm && a.over_frac() > 0 && a.over_frac() < 1, "%.3f %.2f", (double)a.load_hi,
-         (double)a.over_frac());
+  ServoLoad way;
+  a.load_over(1, 1, &way);
+  CHECKF(a.load_hi > m.hold_kgcm && way.past(m.hold_kgcm) > 0 && way.past(m.hold_kgcm) < 1, "%.3f %.2f", (double)a.load_hi,
+         (double)way.past(m.hold_kgcm));
+  for (int g = 0; g < kServoGroups; g++)  // no longer past a heavier load than past a lighter one
+    for (int l = 1; l < kLoadLevels; l++) CHECK(way.past_s[g][l] <= way.past_s[g][l - 1]);
   // a walk's stance (the walker logs it at every start): every gait's height well under what a servo holds
   for (const Gait* g : {find_gait("walk"), find_gait("trot"), find_gait("crawl")}) {
     if (g == nullptr) continue;
@@ -702,7 +706,7 @@ void test_the_servo_loads() {
 // the tail put down centred under him with the four feet still carrying, the quick
 // gather over the hind feet and the tail tip, the stand on them alone (held), the stretch and the bats, and
 // down the way it went up, ending standing; never nearer than kEdgeMm to the edge of what carries him, no
-// topple over kDropMaxMm, the servos past what they hold at most hold_over_s in all; made a slice at a time,
+// topple over kDropMaxMm; made a slice at a time,
 // the same at every slice size; quicker at a higher tempo.
 void test_the_rear_up() {
   // The stand the hind servos hold least loaded (each hind foot as he stands leaned toward it, [model.correction]
@@ -755,11 +759,11 @@ void test_the_rear_up() {
   // the gather within 5 deg of the settle (the front feet stay down), kRearSideMm inside the hind feet and the tail tip once the paws lift
   CHECKF(std::fabs((double)(st.gather_pitch - st.settle_pitch)) < 5 && st.gather_margin >= kRearSideMm, "%.1f %.1f",
          (double)st.gather_pitch, (double)st.settle_pitch);
-  // along the whole move and every stop's way down: the one rule, no fall, the servos' time
+  // along the whole move and every stop's way down: the one rule, no fall
   CHECKF(whole.edge() >= kEdgeMm && whole.drop() <= kDropMaxMm && whole.stop_drop() <= kDropMaxMm, "%.1f %.1f %.1f",
          (double)whole.edge(), (double)whole.drop(), (double)whole.stop_drop());
-  CHECKF(whole.load_peak() > m.hold_kgcm && whole.over_s() > 0 && whole.over_s() <= m.hold_over_s, "%.3f %.3f",
-         (double)whole.load_peak(), (double)whole.over_s());
+  CHECKF(whole.load_peak() > m.hold_kgcm && whole.over_up_s() > 0 && whole.over_down_s() > 0, "%.3f %.3f %.3f",
+         (double)whole.load_peak(), (double)whole.over_up_s(), (double)whole.over_down_s());
   CHECK(whole.load_joint() == shoulder(planner::RB));
   // the tail centred in every frame; every eased move inside the body's slew at its fastest
   for (int f = 0; f < t.n_frames; f++) CHECK(t.frames[f].ang[2] == (int8_t)kRearTail);
@@ -791,8 +795,8 @@ void test_the_rear_up() {
     static Predictor p;
     CHECK(p.build(m, t, false, nullptr));
     CHECKF(!p.result().tips, "%s", p.result().why ? p.result().why : "");
-    CHECKF(std::fabs((double)(p.result().over_s - whole.over_s())) < 0.02, "%.3f %.3f",
-           (double)p.result().over_s, (double)whole.over_s());
+    CHECKF(std::fabs((double)(p.result().over_s - (whole.over_up_s() + whole.over_down_s()))) < 0.02, "%.3f %.3f",
+           (double)p.result().over_s, (double)(whole.over_up_s() + whole.over_down_s()));
   }
   // a slice at a time: no call past its budget (and the rest() under way), the same trick
   CHECK(sliced.ask(m, RearGoal()) == PlanState::Planning);
@@ -812,13 +816,6 @@ void test_the_rear_up() {
   tricks::total_ticks(t, tricks::kSpeedUnity, &a);
   tricks::total_ticks(quick.trick(), tricks::kSpeedUnity, &b);
   CHECKF(b < a && quick.stand().pitch == st.pitch, "%u vs %u", b, a);
-  // servos that give way sooner (0.2 s past what they hold): no way onto the stand keeps to it: refused, why said
-  {
-    planner::BodyModel brief = m;
-    brief.hold_over_s = (real)0.2;
-    static Rear r;
-    CHECK(!r.build(brief, RearGoal()) && r.why() != nullptr && std::strstr(r.why(), "longer than it holds") != nullptr);
-  }
   // asked lower than any stand the servos hold: refused
   {
     static Rear capped;

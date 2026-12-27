@@ -5,6 +5,7 @@ state; the board's correction per held pose; a trot's diagonals and their tip ag
 
 from __future__ import annotations
 
+import dataclasses
 import re
 
 import pytest
@@ -65,8 +66,7 @@ def test_a_play_s_load_servo_and_margin_from_the_watch_mark():
     assert r.load_kgcm == 1.45 and r.load_joint == "rb shoulder" and r.over_s == 2.63 and r.margin_mm == 5.6
     assert r.outcome == "off balance" and r.why.startswith("off the path in tall")
     assert r.numbers_from == "the mind's watch" and r.worst_deg == pytest.approx(3.1, abs=1 / 16)
-    # it rose above the model's nose up: the legs carried him at least as far as asked
-    assert learn.held_or_sagged(r) == "held"
+    assert learn.legs(r) == "-" and learn.legs(h) == "held"  # stopped, and not for a rise that did not come
     assert h.outcome == "held" and h.load_joint == "lf shoulder" and h.margin_mm == 9.2
 
 
@@ -75,26 +75,28 @@ def _fact(load: float, mv: int, outcome: str, why: str = "", margin: float | Non
                           margin_mm=margin)
 
 
+def _gave(load: float, mv: int, t: int = 0):
+    return dataclasses.replace(_fact(load, mv, "off balance", t=t), rule="NOT_UP", rule_s=3.7)
+
+
 def test_what_a_play_says_of_strength():
-    assert learn.held_or_sagged(_fact(1.4, 7900, "off balance", "off the path in rise2: 11.8, the model 24.0")) == "sagged"
-    assert learn.held_or_sagged(_fact(1.4, 7900, "off balance", "its guard 'up': nose up short of its window")) == "sagged"
-    assert learn.held_or_sagged(_fact(1.4, 7900, "off balance", "roll -12.6 deg past 9.0")) == "-"
-    assert learn.held_or_sagged(_fact(1.4, 7900, "stopped")) == "-"
-    f = _fact(1.0, 7900, "off balance")
-    f.worst_nose_up, f.worst_roll = -9.0, 2.0
-    assert learn.held_or_sagged(f) == "sagged"
-    f.worst_nose_up = 9.0
-    assert learn.held_or_sagged(f) == "-"
+    """The watch's rule for a rise that did not come is the one definition of a leg that gave way."""
+    assert learn.legs(_gave(1.4, 7900)) == "gave way"
+    assert learn.legs(dataclasses.replace(_gave(1.4, 7900), outcome="fell")) == "gave way"
+    assert learn.legs(_fact(1.4, 7900, "held")) == "held"
+    for rule in ("", "LOSING", "ROOM"):
+        assert learn.legs(dataclasses.replace(_fact(1.4, 7900, "off balance"), rule=rule)) == "-"
+    assert learn.legs(_fact(1.4, 7900, "stopped")) == "-"
 
 
 def test_strength_too_few_then_a_fit():
-    few = [_fact(1.2, 7800, "held"), _fact(1.4, 7600, "off balance", "nose up short of its window")]
+    few = [_fact(1.2, 7800, "held"), _gave(1.4, 7600)]
     st = learn.strength(few, 0.9)
     assert st["fit"] is None and "too few to fit" in st["why"]
     assert st["bounds"] == {"held_most_kgcm": 1.2, "gave_least_kgcm": 1.4}
-    # enough of each, but every play that held carried less than every one that sagged: the bracket, no fit
+    # enough of each, but every play that held carried less than every one that gave way: the bracket, no fit
     parted = [_fact(0.7 + 0.08 * i, 7300 + 100 * i, "held", t=i) for i in range(5)] + \
-        [_fact(1.43, 7800 + 30 * i, "off balance", "nose up short of its window", t=10 + i) for i in range(5)]
+        [_gave(1.43, 7800 + 30 * i, 10 + i) for i in range(5)]
     st = learn.strength(parted, 0.9)
     assert st["fit"] == {"separates": True} and st["bounds"] == {"held_most_kgcm": 1.02, "gave_least_kgcm": 1.43}
     # gives way past 1.0 kg cm at 7400 mV, 0.5 kg cm more per volt; the plays straddle it
@@ -104,8 +106,8 @@ def test_strength_too_few_then_a_fit():
         for d in (-0.3, -0.15, -0.05, 0.05, 0.15, 0.3):
             t += 1
             gave = d > 0 if abs(d) > 0.1 else d < 0  # a little overlap: a finite fit
-            plays.append(_fact(round(edge + d, 3), mv, "off balance" if gave else "held",
-                               "nose up short of its window" if gave else "", t=t))
+            load = round(edge + d, 3)
+            plays.append(_gave(load, mv, t) if gave else _fact(load, mv, "held", t=t))
     st = learn.strength(plays, 0.9)
     f = st["fit"]
     assert f is not None and not f["separates"]

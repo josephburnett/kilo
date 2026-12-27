@@ -216,7 +216,7 @@ def test_the_engines_pop():
     (lp, lr), att = p["lie"], p["attitudes"]
     assert abs(lr) > 170 and abs(lp) > 165 and att[0] == att[1] and abs(att[0][1]) > 170
     assert att[2] == (pytest.approx(2.31, abs=0.01), -85.0) and abs(att[3][1]) < 1.0
-    assert 0.1 < p["load"]["kgcm"] < 1.2 and p["load"]["over_s"] < 0.1
+    assert 0.1 < p["load"]["kgcm"] < 1.2 and max(g[3] for g in p["load"]["past_s"]) < 0.1  # (past 0.9 kg cm)
     # from his right side (boot 8) the model rolls him onto his back with the wind-up, as rc's first pose did
     assert abs(E.pop(start=(178.6, -115.8))["attitudes"][0][1]) > 170
 

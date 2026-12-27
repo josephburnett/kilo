@@ -5,10 +5,10 @@ each trot diagonal counted once) and says when they are too few to fit.
 
 1. **strength**: a servo is weaker on a low pack, and ``[model.servo] hold_kgcm`` has no voltage in it. Per
    play with a predicted servo load: its peak load (the most any leg servo carries at any point along the
-   move by the model, the number the player logs; not the load where a sagging play gave way, which may
+   move by the model, the number the player logs; not the load where a play gave way, which may
    be lower and later: kilo.measure.hold's give load), which servo, the seconds
-   past hold_kgcm, the pack at rest before it and its lowest during it, and whether it held (never left the
-   model's band) or gave way (OFF BALANCE, a guard's stop on its attitude, a fall). A play that held bounds
+   past hold_kgcm, the pack at rest before it and its lowest during it, and whether it held (ran to its end)
+   or gave way (the watch's rule NOT_UP: he did not rise). A play that held bounds
    the strength from below at its voltage; one that gave way bounds it from above only if the load caused
    it, which nothing in the recording says. With enough of both at high load over a wide enough range of
    voltage, a logistic fit of "gave way" against load and voltage gives the load a servo gives way at
@@ -159,6 +159,8 @@ class PlayFact:
     worst_roll: float | None = None
     source: str = ""
     own_path: bool = False             # a move with its own path and checks (kilo.core.recording own_checks)
+    rule: str = ""                     # the watch's rule that stopped it, or would have (enum watch_rule), and when: s into it
+    rule_s: float | None = None
     tips: bool | None = None           # the predictor asked again: he tips (refused today); None: not asked
 
     @property
@@ -210,6 +212,8 @@ def plays_of(s: Any, source: str = "", judged: list[tuple[Any, dict[str, Any]]] 
         run = (e.run or None) if e is not None else None
         f = PlayFact(p.name, boot, p.t_us, round(s.uptime_s(p.t_us), 2), p.reason, outcome, why, run,
                      rested_at(rest, p.t_us), None, source=source, own_path=recording.own_checks(p.name))
+        if j.get("onset"):
+            f.rule, f.rule_s = j["onset"]["rule"], j["onset"]["at_s"]
         if j.get("by") == "today":
             f.tips = bool(j.get("tips"))
         during = [v for t, v in bat if p.t_us <= t <= end + int(battery.POST_S * 1e6)]
@@ -258,23 +262,11 @@ def plays_of(s: Any, source: str = "", judged: list[tuple[Any, dict[str, Any]]] 
 
 
 
-def held_or_sagged(p: PlayFact) -> str:
-    """What a play says of the servos' strength: "held" (it never left the model's band, or it rose above
-    the model's nose up: the legs carried him at least as far as asked), "sagged" (it left the band with the
-    nose up below the model's: the guard's words when it has them, else its largest departure, on the nose-up
-    axis), or "-" (it left it on the roll, rose without the guard saying so, or fell: a fall's own swing hides
-    which way the servos went; nothing about strength)."""
-    if p.outcome == "held":
-        return "held"
-    if p.outcome not in ("off balance", "fell"):
-        return "-"
-    said = recording.guard_sagged(p.why)
-    if said is not None:
-        return "sagged" if said else "held"
-    if (p.outcome == "off balance" and p.worst_nose_up is not None and p.worst_roll is not None
-            and p.worst_nose_up < 0 and abs(p.worst_nose_up) >= abs(p.worst_roll)):
-        return "sagged"
-    return "-"
+def legs(p: PlayFact) -> str:
+    """What a play says of the servos' strength: "gave way" (the watch's NOT_UP: its frame lifted his front feet and he
+    did not rise), "held" (it ran to its end with him where the model said), or "-" (nothing: any other stop, or a
+    fall)."""
+    return "gave way" if p.rule == "NOT_UP" else "held" if p.outcome == "held" else "-"
 
 
 def strength(plays: list[PlayFact], hold_kgcm: float) -> dict[str, Any]:
@@ -283,11 +275,11 @@ def strength(plays: list[PlayFact], hold_kgcm: float) -> dict[str, Any]:
     rows = [p for p in plays if p.load_kgcm is not None and p.outcome in ("held", "off balance", "fell")]
     rows.sort(key=lambda p: (-(p.load_kgcm or 0), p.boot, p.t_us))
     hi = HIGH_LOAD * hold_kgcm
-    held = [p for p in rows if held_or_sagged(p) == "held" and p.load_kgcm >= hi and p.rested_mv]
-    gave = [p for p in rows if held_or_sagged(p) == "sagged" and p.load_kgcm >= hi and p.rested_mv]
+    held = [p for p in rows if legs(p) == "held" and p.load_kgcm >= hi and p.rested_mv]
+    gave = [p for p in rows if legs(p) == "gave way" and p.load_kgcm >= hi and p.rested_mv]
     mvs = [p.rested_mv for p in held + gave]
     out: dict[str, Any] = {"hold_kgcm": hold_kgcm,
-                           "plays": [dict(asdict(p), strength=held_or_sagged(p)) for p in rows],
+                           "plays": [dict(asdict(p), strength=legs(p)) for p in rows],
                            "held_high": len(held), "gave_high": len(gave),
                            "mv_span": (max(mvs) - min(mvs)) if mvs else 0}
     bounds: dict[str, Any] = {}
@@ -298,14 +290,14 @@ def strength(plays: list[PlayFact], hold_kgcm: float) -> dict[str, Any]:
     out["bounds"] = bounds
     if len(held) < STRENGTH_MIN_EACH or len(gave) < STRENGTH_MIN_EACH or out["mv_span"] < SPAN_MV:
         out["fit"] = None
-        out["why"] = (f"{len(held)} plays held and {len(gave)} sagged with a peak load of {hi:.2f} kg cm or more "
+        out["why"] = (f"{len(held)} plays held and {len(gave)} gave way with a peak load of {hi:.2f} kg cm or more "
                       f"with the pack known, over {out['mv_span']} mV: too few to fit (a fit needs {STRENGTH_MIN_EACH} of each over "
                       f"{SPAN_MV} mV)")
         return out
     if max(p.load_kgcm for p in held) < min(p.load_kgcm for p in gave):
         out["fit"] = {"separates": True}  # the load alone parts them: no finite fit, the bracket is the answer
         return out
-    out["fit"] = _logistic([(p.load_kgcm, p.rested_mv, held_or_sagged(p) == "sagged") for p in held + gave])
+    out["fit"] = _logistic([(p.load_kgcm, p.rested_mv, legs(p) == "gave way") for p in held + gave])
     return out
 
 
@@ -1272,7 +1264,7 @@ def format_report(d: dict[str, Any], sections: tuple[str, ...] = SECTIONS) -> st
         st = d["strength"]
         L += ["", f"strength against voltage ([model.servo] hold_kgcm {st['hold_kgcm']}): "
                   + ("the plays with a predicted peak load (the most any leg servo carries along the move by the "
-                     "model; a play that sagged may have given way at less, later)" if st["plays"]
+                     "model; a play that gave way may have done so at less, later)" if st["plays"]
                      else "no play with a predicted load")]
         if st["plays"]:
             L += ["| play | move | peak load kg cm | servo | s past hold | at rest mV | lowest mV | outcome | strength | "
@@ -1283,7 +1275,7 @@ def format_report(d: dict[str, Any], sections: tuple[str, ...] = SECTIONS) -> st
                      f"{' (' + p['why'][:48] + ')' if p['why'] else ''} | {p['strength']} | {p['numbers_from']} |")
         b = st["bounds"]
         L.append(f"with the pack known, a peak load of {HIGH_LOAD * st['hold_kgcm']:.2f} kg cm or more: held with a "
-                 f"peak up to {_f(b.get('held_most_kgcm'))} kg cm, sagged with a peak from {_f(b.get('gave_least_kgcm'))}")
+                 f"peak up to {_f(b.get('held_most_kgcm'))} kg cm, gave way with a peak from {_f(b.get('gave_least_kgcm'))}")
         f = st.get("fit")
         if f is None:
             L.append(st["why"])

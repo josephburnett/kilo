@@ -8,8 +8,10 @@
 //             turned) belongs to the same fall, which lasts until he is upright (intent::upright) by the mind's own
 //             account (POSTURE, STATE), or by the state estimate run over the recording where it has none. And
 //             the mind's "down" with no FELL.
-//   loads     plays whose servo load, as the model gives it, is more than a servo holds (it lets a move play while
-//             that does not last: model.servo.hold_over_s).
+//   loads     plays whose servo load, as the model gives it, is past what the planners keep a held pose under.
+//   probes    plays a step past what he has been shown to do (limits/limits.h): what the recorded plays said of it,
+//             and how it ended.
+//   refused   what was asked and did not become; a move the model's check refused, with the evidence of its VERDICT.
 //   stopped   plays the watch stopped (at the reading it stopped them on, by which rule), how far off he was on
 //             the way down, and walks that ended against the plan.
 //   near      moves that finished but came close to one of the watch's rules (watch/stages.h): the share of what the
@@ -55,7 +57,7 @@ struct Card {
   std::vector<kr_fall> falls;
   std::vector<kr_off> stops, near, surprises;
   std::vector<kr_refused> refused;
-  std::vector<kr_load> loads;
+  std::vector<kr_load> loads, probes;
   std::vector<kr_health> health;
   std::vector<kr_run> maintenance;
 };
@@ -427,16 +429,28 @@ class Maker {
     return o;
   }
 
+  // What the recorded plays said of a move, as its verdict has it.
+  template <class Verdict, class Row>
+  static void evidence(const Verdict& of, Row* o) {
+    o->limit = of.limit, o->limit_group = of.limit_group, o->limit_held = of.limit_held, o->limit_gave = of.limit_gave;
+    o->limit_kgcm = of.limit_level / 100.0, o->limit_s = of.limit_asks / 100.0;
+  }
+
   void moves() {
     for (const Play& p : plays_) {
       const double worst = p.has_verdict && p.verdict.has_worst ? abs(p.verdict.worst) * kA16 : 0;
-      if (p.has_verdict && p.verdict.loaded && p.verdict.load / 100.0 > c_.head.hold_kgcm) {
+      const auto& of = p.verdict;
+      const bool over = of.loaded && of.load / 100.0 > c_.head.hold_kgcm, probe = of.limit == KILO_LIMIT_SAYS_PROBE;
+      if (p.has_verdict && !of.refused && (over || probe)) {
         kr_load l{};
         say(l.move, p.trick);
         l.move_us = at(p.play_us);
-        l.load_kgcm = p.verdict.load / 100.0, l.over_s = p.verdict.over / 100.0;
-        l.joint = p.verdict.load_joint, l.frame = p.verdict.load_frame;
-        c_.loads.push_back(l);
+        l.load_kgcm = of.load / 100.0, l.over_s = of.over / 100.0;
+        l.joint = of.load_joint, l.frame = of.load_frame;
+        evidence(of, &l);
+        say(l.end, p.reason);
+        if (over) c_.loads.push_back(l);
+        if (probe) c_.probes.push_back(l);
       }
       if (p.verdict.adapted > 0) c_.head.held_plays++, c_.head.holds += p.verdict.adapted;
       const std::vector<Look> ls = looks(p);
@@ -548,6 +562,15 @@ class Maker {
     say(x.how, how);
     say(x.reason, reason);
     say(x.detail, detail);
+    // the verdict of the move it is about: the nearest one refused at that moment
+    int64_t nearest = kSameUs;
+    for (const std::vector<Play>* list : {&not_played_, &plays_})
+      for (const Play& p : *list)
+        if (p.has_verdict && p.verdict.refused_by != KILO_MOVE_CHECK_NONE && llabs(p.begin_us - t) <= nearest) {
+          nearest = llabs(p.begin_us - t);
+          x.check = p.verdict.refused_by;
+          evidence(p.verdict, &x);
+        }
     c_.refused.push_back(x);
   }
 
@@ -789,6 +812,7 @@ const void* kr_card_list(const void* h, const char* name, int* n) {
          : s == "kr_surprise" ? list(c.surprises, n)
          : s == "kr_refused"  ? list(c.refused, n)
          : s == "kr_load"     ? list(c.loads, n)
+         : s == "kr_probe"    ? list(c.probes, n)
          : s == "kr_health"   ? list(c.health, n)
          : s == "kr_maintenance" ? list(c.maintenance, n)
                               : nullptr;

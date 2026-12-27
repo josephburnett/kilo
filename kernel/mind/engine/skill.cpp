@@ -281,16 +281,14 @@ bool Straight::step(const BodyModel& m, const Budget& bud) {
 
 // ---- Skills ---------------------------------------------------------------------------------
 
-// Risky: he would leave his feet, knees, haunches, belly and tail, roll, nose over or tip; or a servo gives way
-// (which the player refuses, whoever asks: tricks/player.h).
-void Skills::judge(Screen* s, const BodyModel& m) {
+// Risky: he would leave his feet, knees, haunches, belly and tail, roll, nose over or tip.
+void Skills::judge(Screen* s) {
   s->risky = true;
   if ((s->contacts & ~kMayCarry) != 0) s->why = "something but his feet, knees, haunches, belly or tail on the floor";
   else if (s->roll_most > kRiskRollDeg) s->why = "on his side";
   else if (s->nose_up_lo < -kRiskNoseDownDeg) s->why = "on his nose";
   else if (s->nose_up_hi > kRiskNoseUpDeg) s->why = "over backward";
   else if (s->drop > kRiskDropMm) s->why = "tips over on the way";
-  else if (s->over_s > m.hold_over_s) s->why = "a servo gives way";
   else {
     s->risky = false;
     s->why = "";
@@ -298,10 +296,9 @@ void Skills::judge(Screen* s, const BodyModel& m) {
 }
 
 namespace {
-void fill_screen(Screen* s, const PathFollow& p, uint8_t from, uint32_t ticks) {
+void fill_screen(Screen* s, const PathFollow& p, uint8_t from) {
   const Along& al = p.along();
   s->load = al.load_hi;
-  s->over_s = al.over_frac() * (real)ticks * (real)KILO_TICK_MS / 1000;
   s->start_pitch = p.start().pitch;
   s->nose_up_lo = al.pitch_lo;
   s->nose_up_hi = al.pitch_hi;
@@ -338,12 +335,8 @@ bool Skills::screen_all(const BodyModel& m, uint32_t steps) {
       screen_busy_ = true;
     }
     if (!screen_path_.step(m, b)) return false;
-    uint32_t ticks = 0;
-    Converted c;
-    if (convert(m, kSkills[si_], &c))
-      for (int i = 0; i < c.rows; i++) ticks += (uint32_t)c.dur[i] + c.hold[i];
-    fill_screen(&screens_[si_], screen_path_, screens_[si_].from, ticks);
-    judge(&screens_[si_], m);
+    fill_screen(&screens_[si_], screen_path_, screens_[si_].from);
+    judge(&screens_[si_]);
     screen_busy_ = false;
     si_++;
   }
@@ -623,12 +616,10 @@ bool Skills::land_step(const BodyModel& m, const Budget& b) {
 
 void Skills::finish(const BodyModel& m) {
   Screen s;
-  uint32_t ticks = 0;
-  for (int i = 0; i < n_; i++) ticks += (uint32_t)frames_[i].dur + frames_[i].hold;
-  fill_screen(&s, path_, home_, ticks);
+  fill_screen(&s, path_, home_);
   s.back_margin = back_margin_;
   s.stop_margin = stop_margin_;
-  judge(&s, m);
+  judge(&s);
   if (log_ != nullptr && back_margin_ < kPostureMarginMm && !(thin_logged_ >> want_ & 1u)) {
     thin_logged_ |= 1u << want_;
     int mm = (int)round_i(m_max(back_margin_, 0) * 10), keep = (int)round_i(kPostureMarginMm * 10);

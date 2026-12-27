@@ -115,11 +115,13 @@ def whole(spec: dict) -> dict:
 
 
 def frozen_spec() -> dict:
-    """The spec with the frozen model's numbers (protocol/frozen_model.toml) for [model]'s; [model.about]
+    """The spec with the frozen model's numbers (protocol/frozen_model.toml) for [model]'s and [limits]'; [model.about]
     stays the live one's. Validated as the live spec is: a key missing from the frozen model, or one the
     live model no longer has, is refused."""
     spec = kilo_spec.load()
-    spec["model"] = {**tomllib.loads(FROZEN.read_text())["model"], "about": spec["model"]["about"]}
+    frozen = tomllib.loads(FROZEN.read_text())
+    spec["model"] = {**frozen["model"], "about": spec["model"]["about"]}
+    spec["limits"] = frozen["limits"]
     try:
         return whole(spec)
     except SpecError as e:
@@ -378,6 +380,29 @@ STREAM_KEYS = {"kind", "from", "of", "rec", "msg", "field", "hz", "card", "netwo
                "mind", "laptop", "slot", "every", "bytes"}
 STAGE_KEYS = {"code", "doc", "id", "fn", "budget_us", "lossless", "loop", "work"}
 SINKS = ("card", "network", "repository")
+
+
+def check_limits(spec: dict) -> None:
+    """[limits]: what the recordings show he can do (kilo.logs.limits writes it)."""
+    lim, designs = spec["limits"], spec["designs"]
+    if set(lim) != {"load_held", "load_gave", "balance"}:
+        raise SpecError("limits: load_held, load_gave and balance")
+    levels = len(spec["model"]["servo"]["load_levels_kgcm"])
+    for table in ("load_held", "load_gave"):
+        for r in lim[table]:
+            if set(r) != {"move", "group", "plays", "first_boot", "last_boot", "past_s"}:
+                raise SpecError(f"limits.{table}: move, group, plays, first_boot, last_boot, past_s")
+            past = r["past_s"]
+            if r["group"] not in spec["enums"]["servo_group"] or not 1 <= r["plays"] <= 0xFFFF:
+                raise SpecError(f"limits.{table}: {r['move']}: a group of enums.servo_group, plays 1..65535")
+            if len(past) != levels or not 600 > past[0] > 0 or past != sorted(past, reverse=True) or past[-1] < 0:
+                raise SpecError(f"limits.{table}: {r['move']}: past_s, a time per load level, never longer at a heavier one")
+    for name, b in lim["balance"].items():
+        if set(b) != {"design", "held", "off", "fell", "first_boot", "last_boot"} or not all(
+                isinstance(v, int) and 0 <= v <= 0xFFFF for v in b.values()):
+            raise SpecError(f"limits.balance.{name}: design, held, off, fell, first_boot, last_boot (integers)")
+        if name not in designs or not 1 <= b["design"] <= designs[name]:
+            raise SpecError(f"limits.balance.{name}: a move of [designs], its design 1..its number there")
 
 
 def stage_enum(spec: dict) -> None:
@@ -762,7 +787,7 @@ def validate_shared(spec: dict) -> None:
             raise SpecError(f"designs.{name}: a design number, 1..65535")
     bt = spec["battery"]
     if set(bt) != {"curve_mv", "curve_pct", "flash_min_mv", "measure_min_mv", "tired_margin_mv", "tired_clear_mv",
-                   "lively_mv", "weary_mv", "cell_floor_mv", "move_floor_mv", "floor_from", "pack", "bounds"}:
+                   "cell_floor_mv", "move_floor_mv", "floor_from", "pack", "bounds"}:
         raise SpecError("battery: unexpected or missing keys")
     mv, pct = bt["curve_mv"], bt["curve_pct"]
     if len(mv) != len(pct) or len(mv) < 2 or not all(isinstance(v, int) for v in mv + pct):
@@ -779,9 +804,6 @@ def validate_shared(spec: dict) -> None:
     for k in ("tired_margin_mv", "tired_clear_mv"):
         if not (isinstance(bt[k], int) and not isinstance(bt[k], bool) and 0 <= bt[k] <= 2000):
             raise SpecError(f"battery: {k} an integer mV, 0..2000")
-    if not (isinstance(bt["lively_mv"], int) and isinstance(bt["weary_mv"], int)
-            and mv[0] <= bt["weary_mv"] < bt["lively_mv"] <= 0xFFFF):
-        raise SpecError("battery: weary_mv at or above empty (curve_mv's first point), below lively_mv, u16")
     crit = next(p["default"] for p in spec["params"] if p["name"] == "BATT_CRIT_MV")
     cell, floor = bt["cell_floor_mv"], bt["move_floor_mv"]
     if not (isinstance(cell, int) and cell == crit):
@@ -822,6 +844,7 @@ def validate_shared(spec: dict) -> None:
         if not pack["since_boot"] <= first <= e["last_boot"] or e["last_ms"] < 0:
             raise SpecError(f"battery.pack.moves.{name}: its plays from boot {e['first_boot']}, before the pack "
                             f"(since_boot {pack['since_boot']}): a new pack empties moves")
+    check_limits(spec)
     md = spec["model"]
     if set(md) != set(MODEL_KEYS) | set(MODEL_TABLES) | {"about"}:
         raise SpecError("model: unexpected or missing keys")
@@ -875,7 +898,7 @@ MODEL_TABLES = {
                    "imu_pitch_deg": 0, "imu_roll_deg": 0, "servo_lag_d_ms": 16, "servo_tau_d_ms": 16,
                    "servo_give": 16, "tripod_lean_deg": 0},
     "servo": {"czp": 16, "reseated_rb_shoulder_czp": 0, "dir": 16, "a2p_x1000": 0, "b_us": 0, "pulse_us": 2,
-              "hold_kgcm": 0, "hold_over_s": 0, "link_ms": 0},
+              "hold_kgcm": 0, "load_levels_kgcm": 11, "probe_step_s": 0, "link_ms": 0},
     "tail": {"pivot_x_mm": 0, "pivot_z_mm": 0, "len_mm": 0, "droop_deg": 0, "axis_deg": 0, "sign": 0, "g": 0,
              "com_frac": 0, "servo_kgcm": 0, "mu": 0},
     "outline": {"rear_x_mm": 0, "belly_z_mm": 0, "haunch_z_mm": 0, "back_z_mm": 0, "pi_rear_x_mm": 0, "pi_top_z_mm": 0,
@@ -1337,6 +1360,18 @@ def gen_c_shared(spec: dict, w) -> None:
     w("#define KILO_BATTERY_MOVES_INIT { "
       + ", ".join(f"{{\"{k}\", {e['limit_mv']}u, {e['plays']}u, {e['design']}u}}" for k, e in mvs.items())
       + " }")
+    groups = spec["enums"]["servo_group"]
+    lim = spec["limits"]
+    loads = [(r, gave) for gave, t in ((0, "load_held"), (1, "load_gave")) for r in lim[t]]
+    w("/* What he has been shown to do (spec [limits], limits/limits.h): {move, servo group, gave way, plays, first and")
+    w("   last boot, the 0.01 s past each load level} per curve; {move, design, held, off balance, fell} per move. */")
+    w(f"#define KILO_LIMITS_LOAD_COUNT {len(loads)}")
+    w("#define KILO_LIMITS_LOADS_INIT { " + ", ".join(
+        f"{{\"{r['move']}\", {groups[r['group']]}, {gave}, {r['plays']}u, {r['first_boot']}u, {r['last_boot']}u, "
+        + "{" + ", ".join(f"{round(x * 100)}u" for x in r["past_s"]) + "}}" for r, gave in loads) + " }")
+    w(f"#define KILO_LIMITS_BALANCE_COUNT {len(lim['balance'])}")
+    w("#define KILO_LIMITS_BALANCE_INIT { " + ", ".join(
+        f"{{\"{k}\", {b['design']}u, {b['held']}u, {b['off']}u, {b['fell']}u}}" for k, b in lim["balance"].items()) + " }")
     md = spec["model"]
     w("/* The body model (spec [model]; the leg lengths are the LEG_* params' defaults): the mind's planner")
     w("   (planner/model.h), a mass as a {grams, x, y, z} initializer. The only floats in this header. */")

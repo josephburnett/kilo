@@ -6,6 +6,8 @@ here)."""
 from __future__ import annotations
 
 import json
+import subprocess
+import sys
 from pathlib import Path
 
 from kilo import recordings as R
@@ -69,15 +71,16 @@ def test_the_index_of_a_small_folder(tmp_path):
 
 def test_data_is_refreshed():
     """Everything the repository derives from data/ is what data/ gives (kilo.logs.refresh): its index lists every
-    file as it is (the observations too), learned.toml's battery table and bounds are what the recordings give, each
+    file as it is (the observations too), learned.toml's battery table, its bounds and the limits are what the recordings give, each
     gait's own turn is the mean over boots its walks show. A fetch or an observation not followed by the refresh
     fails here, saying which. What the refresh keeps because its boot is not in data/ would pass whatever it said:
     so every boot learned.toml's battery numbers name is there."""
     from kilo.logs import battery, refresh
     from kilo.protocol import kilo_spec
 
-    stale = refresh.check(REPO_DATA)
-    assert not stale, f"{refresh.HINT}: " + "; ".join(stale)
+    # on his model as it is, not the tests' frozen one: a process of its own
+    r = subprocess.run([sys.executable, "-m", "kilo.logs", "refresh", "--check", str(REPO_DATA)], capture_output=True, text=True)
+    assert r.returncode == 0, f"{refresh.HINT}: {r.stdout}{r.stderr}"
     learned = kilo_spec.LEARNED.read_text()
     _, _, bounds = battery.read_bounds(learned)
     named = {b for o in bounds.values() for b in (o.survived_boot, o.failed_boot) if b}

@@ -1,5 +1,5 @@
 # The one model of Kilo, the part learned from his recordings. Tools write it, in place, keeping these comments:
-#   python -m kilo.logs refresh          [battery] below and, with --write, [model.travel] *_yaw_dps (every fetch
+#   python -m kilo.logs refresh          [battery] and [limits] below and, with --write, [model.travel] *_yaw_dps (every fetch
 #                                        ends with it)
 #   kilo model fit --apply   what a self-measurement found: [model] servo_*, [model.correction],
 #                                        the tail's and the head's sign
@@ -43,7 +43,7 @@
 #                 board's CRITICAL trip), board_restart (the board started again while the
 #                 Pi ran), pi_undervoltage (the Pi's firmware flagged its supply low),
 #                 pi_restart (the Pi started again while the board kept power),
-#                 servo_gave_way (a play sagged below the model's path). survived_mv: the
+#                 servo_gave_way (he did not rise: the watch's NOT_UP). survived_mv: the
 #                 lowest true voltage any recording reached with no failure of that kind
 #                 within lowpack.REACH_S of it (survived_boot: where; 0: no recording);
 #                 failed_mv: the highest true voltage at a failure of that kind (0: none
@@ -59,8 +59,11 @@ since_boot = 36
 floor_mv = 5000
 
 [battery.pack.moves]
+be_sitting = { limit_mv = 5144, plays = 4, design = 1, first_boot = 37, last_boot = 44, last_ms = 133883 }
+be_standing = { limit_mv = 5086, plays = 7, design = 1, first_boot = 36, last_boot = 44, last_ms = 132266 }
 butt_up = { limit_mv = 5831, plays = 1, design = 1, first_boot = 37, last_boot = 37, last_ms = 43244 }
 come_here = { limit_mv = 5862, plays = 1, design = 1, first_boot = 44, last_boot = 44, last_ms = 190740 }
+crawl = { limit_mv = 5836, plays = 1, design = 1, first_boot = 44, last_boot = 44, last_ms = 145262 }
 handshake = { limit_mv = 5838, plays = 1, design = 1, first_boot = 44, last_boot = 44, last_ms = 169216 }
 hi = { limit_mv = 5849, plays = 1, design = 1, first_boot = 44, last_boot = 44, last_ms = 153566 }
 kick = { limit_mv = 5278, plays = 3, design = 1, first_boot = 44, last_boot = 44, last_ms = 198845 }
@@ -68,13 +71,14 @@ pop = { limit_mv = 5836, plays = 1, design = 1, first_boot = 44, last_boot = 44,
 rear_up = { limit_mv = 5306, plays = 3, design = 4, first_boot = 37, last_boot = 44, last_ms = 203043 }
 scratch = { limit_mv = 5881, plays = 1, design = 1, first_boot = 44, last_boot = 44, last_ms = 174197 }
 table = { limit_mv = 5873, plays = 1, design = 1, first_boot = 44, last_boot = 44, last_ms = 161783 }
+trot = { limit_mv = 5239, plays = 4, design = 1, first_boot = 37, last_boot = 44, last_ms = 139945 }
 
 [battery.bounds]
 board_limp = { survived_mv = 6023, survived_boot = 35, failed_mv = 0, failed_boot = 0, failed_ms = 0, failed_move = "" }
 board_restart = { survived_mv = 6023, survived_boot = 35, failed_mv = 0, failed_boot = 0, failed_ms = 0, failed_move = "" }
 pi_undervoltage = { survived_mv = 6023, survived_boot = 35, failed_mv = 6079, failed_boot = 35, failed_ms = 23999, failed_move = "rear_up frame 4 (rear), 2.89 s in" }
 pi_restart = { survived_mv = 6023, survived_boot = 35, failed_mv = 0, failed_boot = 0, failed_ms = 0, failed_move = "" }
-servo_gave_way = { survived_mv = 6079, survived_boot = 35, failed_mv = 7593, failed_boot = 21, failed_ms = 82189, failed_move = "rear_up frame 6 (rise2), 3.18 s in" }
+servo_gave_way = { survived_mv = 6079, survived_boot = 35, failed_mv = 7428, failed_boot = 20, failed_ms = 252394, failed_move = "rear_up frame 5 (frame 5), 3.66 s in" }
 
 # ---- the servos' response, and which way the head and the tail turn (the rest of [model] is in model.toml) ----
 #   servo_lag_ms, servo_tau_ms  fitted to the floor recordings: the
@@ -294,3 +298,47 @@ servo_tau_ms = ["...and then closes 63 % of the gap in this time", "ms", "fitted
 "travel.trot_turn_yaw_dps" = ["the trot: the same", "deg/s", "11 turns in place in 7 boots: -0.7 to +9.2 by boot, sd 4.0; the mean over boots (kilo.logs.walks over data/)"]
 "travel.crawl_turn_yaw_dps" = ["the crawl: the same", "deg/s", "not measured"]
 "travel.trot_rock_extra_ms" = ["the trot's rock: each diagonal rocks him as if it lasted this much longer than the plan's two-foot ticks", "ms", "fitted with the model's centre of mass to the tips of 355 diagonals of 8-tick trots in eleven groups (mind/tests/fixtures/trot_rock.json): 0.86 deg rms; best 78, 67 to 90 between boots; the longer swings not fitted"]
+
+# ---- what he has been shown to do (kernel/mind/limits/limits.h, kilo.logs.limits) ----
+# [limits]          what his leg servos have been shown to carry, by the model along the keys each recorded play sent
+#   load_held       plays that ran to their end where the model said: past_s, the seconds the group of servos (enum
+#                   servo_group) carried more than each of [model.servo] load_levels_kgcm; plays, how many had this
+#                   curve; first_boot, last_boot, the first and last of them; move, which it was
+#   load_gave       plays in which the group gave way: he did not rise (the watch's rule NOT_UP)
+# [limits.balance]  per move, of its design now ([designs]): how many plays ended with him on his feet (held), were
+#                   stopped by the watch as off balance (off), or had him go over (fell)
+[limits]
+load_held = [
+  { move = "kick", group = "FRONT_SHOULDER", plays = 8, first_boot = 26, last_boot = 44, past_s = [0.03, 0.00, 0.00, 0.00, 0.00, 0.00, 0.00, 0.00, 0.00, 0.00, 0.00] },
+  { move = "pop", group = "FRONT_SHOULDER", plays = 1, first_boot = 44, last_boot = 44, past_s = [0.05, 0.05, 0.02, 0.02, 0.02, 0.00, 0.00, 0.00, 0.00, 0.00, 0.00] },
+  { move = "kick", group = "HIND_SHOULDER", plays = 8, first_boot = 26, last_boot = 44, past_s = [0.21, 0.00, 0.00, 0.00, 0.00, 0.00, 0.00, 0.00, 0.00, 0.00, 0.00] },
+  { move = "alive_wash_face_sit", group = "HIND_SHOULDER", plays = 2, first_boot = 19, last_boot = 21, past_s = [1.10, 0.75, 0.00, 0.00, 0.00, 0.00, 0.00, 0.00, 0.00, 0.00, 0.00] },
+  { move = "hi", group = "HIND_SHOULDER", plays = 1, first_boot = 32, last_boot = 32, past_s = [2.64, 0.00, 0.00, 0.00, 0.00, 0.00, 0.00, 0.00, 0.00, 0.00, 0.00] },
+  { move = "hi", group = "HIND_SHOULDER", plays = 1, first_boot = 44, last_boot = 44, past_s = [2.69, 0.00, 0.00, 0.00, 0.00, 0.00, 0.00, 0.00, 0.00, 0.00, 0.00] },
+  { move = "rear_up", group = "HIND_SHOULDER", plays = 3, first_boot = 26, last_boot = 27, past_s = [4.97, 4.66, 0.87, 0.17, 0.03, 0.00, 0.00, 0.00, 0.00, 0.00, 0.00] },
+  { move = "rear_up", group = "HIND_SHOULDER", plays = 4, first_boot = 34, last_boot = 44, past_s = [5.18, 1.67, 1.00, 0.81, 0.74, 0.63, 0.53, 0.39, 0.18, 0.00, 0.00] },
+  { move = "be_sitting", group = "FRONT_KNEE", plays = 2, first_boot = 26, last_boot = 35, past_s = [0.12, 0.00, 0.00, 0.00, 0.00, 0.00, 0.00, 0.00, 0.00, 0.00, 0.00] },
+  { move = "be_standing", group = "FRONT_KNEE", plays = 30, first_boot = 19, last_boot = 44, past_s = [0.12, 0.00, 0.00, 0.00, 0.00, 0.00, 0.00, 0.00, 0.00, 0.00, 0.00] },
+  { move = "be_resting", group = "FRONT_KNEE", plays = 24, first_boot = 19, last_boot = 44, past_s = [0.19, 0.00, 0.00, 0.00, 0.00, 0.00, 0.00, 0.00, 0.00, 0.00, 0.00] },
+  { move = "dig", group = "FRONT_KNEE", plays = 1, first_boot = 22, last_boot = 22, past_s = [0.24, 0.22, 0.00, 0.00, 0.00, 0.00, 0.00, 0.00, 0.00, 0.00, 0.00] },
+  { move = "alive_sniff_sit", group = "FRONT_KNEE", plays = 1, first_boot = 19, last_boot = 19, past_s = [0.30, 0.00, 0.00, 0.00, 0.00, 0.00, 0.00, 0.00, 0.00, 0.00, 0.00] },
+  { move = "rear_up", group = "HIND_KNEE", plays = 4, first_boot = 34, last_boot = 44, past_s = [0.04, 0.00, 0.00, 0.00, 0.00, 0.00, 0.00, 0.00, 0.00, 0.00, 0.00] },
+  { move = "be_sitting", group = "HIND_KNEE", plays = 2, first_boot = 26, last_boot = 35, past_s = [0.31, 0.15, 0.00, 0.00, 0.00, 0.00, 0.00, 0.00, 0.00, 0.00, 0.00] },
+  { move = "be_standing", group = "HIND_KNEE", plays = 30, first_boot = 19, last_boot = 44, past_s = [0.31, 0.15, 0.00, 0.00, 0.00, 0.00, 0.00, 0.00, 0.00, 0.00, 0.00] },
+  { move = "be_resting", group = "HIND_KNEE", plays = 24, first_boot = 19, last_boot = 44, past_s = [0.40, 0.26, 0.00, 0.00, 0.00, 0.00, 0.00, 0.00, 0.00, 0.00, 0.00] },
+  { move = "scratch", group = "HIND_KNEE", plays = 4, first_boot = 26, last_boot = 44, past_s = [1.15, 0.00, 0.00, 0.00, 0.00, 0.00, 0.00, 0.00, 0.00, 0.00, 0.00] },
+]
+load_gave = [
+  { move = "rear_up", group = "HIND_SHOULDER", plays = 3, first_boot = 20, last_boot = 20, past_s = [4.42, 4.39, 4.35, 4.33, 4.11, 4.06, 4.01, 3.99, 3.99, 1.86, 0.00] },
+]
+
+[limits.balance]
+butt_up = { design = 1, held = 2, off = 0, fell = 0, first_boot = 32, last_boot = 37 }
+handshake = { design = 1, held = 1, off = 0, fell = 0, first_boot = 44, last_boot = 44 }
+hi = { design = 1, held = 2, off = 1, fell = 0, first_boot = 32, last_boot = 44 }
+kick = { design = 1, held = 4, off = 0, fell = 0, first_boot = 32, last_boot = 44 }
+pop = { design = 1, held = 1, off = 0, fell = 0, first_boot = 44, last_boot = 44 }
+rear_up = { design = 4, held = 4, off = 2, fell = 1, first_boot = 31, last_boot = 44 }
+scratch = { design = 1, held = 1, off = 0, fell = 0, first_boot = 44, last_boot = 44 }
+table = { design = 1, held = 1, off = 0, fell = 0, first_boot = 44, last_boot = 44 }
+wave_head = { design = 1, held = 1, off = 0, fell = 0, first_boot = 35, last_boot = 35 }
