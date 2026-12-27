@@ -190,7 +190,7 @@ uint8_t stands_on(const Path& p, uint8_t i) { return (uint8_t)(p.seg[i].support 
 // The hold: started, kept or ended.
 void hold(const state::Body& body, const At& at, int32_t off, int32_t wide, Judged* out) {
   const auto& n = body.numbers.loops.watch;
-  const int32_t band = round_i(n.band_deg * 16) + wide;
+  const int32_t band = round_i(n.adapt_band_deg * 16) + wide;
   if (!out->holding) {
     out->hold_n = off * 100 > band * n.adapt_start_pct ? inc(out->hold_n) : 0;
     if (out->hold_n < n.adapt_start_readings || out->holds >= n.adapt_max_holds || !at.keys_left) return;
@@ -208,6 +208,18 @@ void hold(const state::Body& body, const At& at, int32_t off, int32_t wide, Judg
   out->hold_n = 0;
 }
 
+// NOT_UP: segment e.seg's way lifts his front feet and is over, and he did not go it.
+bool not_up(const state::Body& body, const Path& path, const At& at, int16_t pitch, const Expected& e) {
+  constexpr uint8_t kFront = KILO_SUPPORT_FLAGS_LF | KILO_SUPPORT_FLAGS_RF, kHind = KILO_SUPPORT_FLAGS_RB | KILO_SUPPORT_FLAGS_LB;
+  const Segment& s = path.seg[e.seg];
+  if (e.seg == 0 || !e.predicted[kPitch] || (s.support & kFront) != 0 || (s.support & kHind) != kHind ||
+      at.us() < s.to_us + servo_us(body))
+    return false;
+  const int32_t to = wrap_a16(pitch - s.at[kPitch]), from = wrap_a16(pitch - path.seg[e.seg - 1].at[kPitch]);
+  const real band = body.numbers.loops.watch.adapt_band_deg * 16 + (real)s.wide;
+  return (to < 0 ? -to : to) > (from < 0 ? -from : from) && (real)(to < 0 ? -to : to) > band;
+}
+
 }  // namespace
 
 Losing losing(const state::Body& body, const Path& path, const state::Reading& reading, const Expected& e, const Residual& r) {
@@ -218,7 +230,7 @@ Losing losing(const state::Body& body, const Path& path, const state::Reading& r
   if (!out.may) return out;
   out.lost = beyond(path, e, kRoll, reading.t.roll, r.rate[kRoll], (axes >> kRoll & 1) != 0 ? board_acts_us(body) : 0);
   if ((out.lost < 0) != (r.off[kRoll] < 0)) out.lost = 0;
-  out.band = n.band_deg * 16 + (real)path.seg[e.seg].wide;
+  out.band = n.losing_band_deg * 16 + (real)path.seg[e.seg].wide;
   out.grown = (real)r.grown[kRoll];
   out.least = n.losing_grown_deg * 16;
   return out;
@@ -285,6 +297,14 @@ void judge(const state::Body& body, const Path& path, const At& at, const state:
       if (out->rule == KILO_WATCH_RULE_NONE && !s.down && out->losing >= n.over_readings) {
         out->rule = KILO_WATCH_RULE_LOSING;
         out->axis = kRoll;
+      }
+    }
+    if (not_up(body, path, at, reading.t.pitch, e)) {
+      out->flags |= KILO_JUDGED_FLAGS_NOT_UP;
+      out->not_up = inc(before.not_up);
+      if (out->rule == KILO_WATCH_RULE_NONE && out->not_up >= n.over_readings) {
+        out->rule = KILO_WATCH_RULE_NOT_UP;
+        out->axis = kPitch;
       }
     }
     if (out->rule != KILO_WATCH_RULE_NONE) {

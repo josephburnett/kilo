@@ -77,10 +77,11 @@ struct kr_tally_frame {
 
 // A play's keys put to today's predictor (asked.cpp): the posture he starts from (KILO_POSTURE_*), the board's tick its
 // clock counts from, its frames, whether the model says it tips him, the least margin, and the most a leg servo carries.
-// own: the attitudes are the recording's own model's; named: its landing's frames are known (a rear-up without its
-// frames' names: none is taken for the way down). get_up, or no keys: nothing is asked.
+// own: the attitudes are the recording's own model's; named: the recording says the trick's frames, so its way down is
+// known (else the frames are the keys' poses, and none is taken for the way down); own_checks: the corners' verdict
+// (tips) is not the mind's. No keys: nothing is asked; a get_up: the predictor is not, what it expected of itself is taken.
 struct kr_asked {
-  int32_t keys, get_up, start, base_tick, n, own, named, tips;
+  int32_t keys, get_up, start, base_tick, n, own, named, own_checks, tips;
   double margin_mm;
   int32_t margin_frame, load_joint;
   double load_kgcm, over_s;
@@ -210,6 +211,7 @@ int kr_plays(const void* r, int64_t lo, int64_t hi, kr_play* o, int cap);
 // (8), length (4) and payload. own: with the attitudes of the recording's own model where it has them, else today's.
 // Freed by kr_free; null: nothing to compare (o says what there is).
 uint8_t* kr_ask(const void* r, int64_t play_us, int own, kr_asked* o, kr_asked_frame* frames, int cap, uint32_t* n);
+int kr_own_checks(const char* name);  // engine/maker.h checks_of: by its own (the rear-up, the get-up)
 int kr_nearest_posture(double nose_up, double roll);  // the posture whose attitude by the model is nearest
 int kr_watch(const void* r, int64_t lo, int64_t hi, kr_watched* o, int cap);
 int kr_tally(const kr_watched* w, int n, kr_tally_t* o, kr_tally_frame* frames, int cap);  // how many frames

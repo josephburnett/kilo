@@ -18,11 +18,8 @@ and where the model says nothing there is none.
 
 Metrics (``analyze``): per keyframe the measured and predicted pitch (and
 roll, when predicted) at its end, the mean and largest error over its move and hold; the largest pitch
-and roll rates (the IMU's, deg/s) and when; the tip-over onset: the first
-time the error stays beyond ``threshold_deg`` (default 8) for ``onset_s``
-(default 0.2 s), or the roll beyond it, with the time, the keyframe and the
-direction (back: more nose up than the model, forward: less, left/right:
-rolled); the lowest battery; how it ended and, if a key stopped it, which.
+and roll rates (the IMU's, deg/s) and when; where the watch stopped it, by which rule, in which keyframe and how far
+off; the lowest battery; how it ended and, if a key stopped it, which.
 """
 
 from __future__ import annotations
@@ -41,8 +38,6 @@ from kilo.tricks.model import REPEAT_FOREVER as FOREVER, phase_ticks, play_order
 
 TICK_US = P.TICK_MS * 1000
 A16 = 16.0
-THRESHOLD_DEG = 8.0
-ONSET_S = 0.2
 
 CSV_FIELDS = (
     "t_s", "uptime_s", "since_play_s", "mode", "flags", "keyframe", "keyframe_name", "body_keyframe",
@@ -189,35 +184,21 @@ def rows(tr: TrickRun) -> list[dict[str, Any]]:
     return out
 
 
-def _onset(rs: list[dict[str, Any]], threshold: float, hold_s: float) -> dict[str, Any] | None:
-    """The first time the pitch error or the roll stays beyond threshold for hold_s."""
-    run_start: dict[str, tuple[float, dict[str, Any]] | None] = {"pitch": None, "roll": None}
-    for r in rs:
-        if r["since_play_s"] is None or r["err_deg"] is None:
-            run_start = {"pitch": None, "roll": None}
-            continue
-        for axis, v in (("pitch", r["err_deg"]), ("roll", r["roll_deg"])):
-            if abs(v) > threshold:
-                if run_start[axis] is None:
-                    run_start[axis] = (r["t_s"], r)
-                t0, r0 = run_start[axis]
-                if r["t_s"] - t0 >= hold_s - 1e-9:
-                    if axis == "pitch":
-                        way = "back (more nose up than the model)" if r0["err_deg"] > 0 else \
-                              "forward (less nose up than the model)"
-                    else:  # roll + = the right side up: it goes over to its left
-                        way = "left" if r0["roll_deg"] > 0 else "right"
-                    return {"t_s": r0["t_s"], "since_play_s": r0["since_play_s"], "axis": axis, "direction": way,
-                            "keyframe": r0["keyframe"], "keyframe_name": r0["keyframe_name"],
-                            "err_deg": r0["err_deg"], "roll_deg": r0["roll_deg"],
-                            "nose_up_deg": r0["nose_up_deg"], "pred_nose_up_deg": r0["pred_nose_up_deg"]}
-            else:
-                run_start[axis] = None
-    return None
+def _stopped(tr: TrickRun) -> dict[str, Any] | None:
+    """Where the watch stopped it, or would have: the reading, its rule and axis."""
+    seen = sorted(tr.expected.values(), key=lambda w: w.t_us)
+    w = next((w for w in seen if w.action == "STOP"), None)
+    if w is None and tr.event is not None and tr.event.watch_stop_us is not None:  # (a recording that does not say which)
+        w = next((w for w in reversed(seen) if w.t_us <= tr.event.watch_stop_us), None)
+    if w is None:
+        return None
+    kf = playing(tr, keyframes(tr), w.t_us)
+    return {"t_s": round((w.t_us - tr.lo_us) / 1e6, 3), "since_play_s": round((w.t_us - tr.play_us) / 1e6, 3), "rule": w.rule,
+            "axis": ("roll", "pitch")[w.axis], "keyframe": None if kf is None else kf.index,
+            "keyframe_name": "" if kf is None else kf.name, "err_deg": -w.off[1], "roll_err_deg": w.off[0]}
 
 
-def analyze(tr: TrickRun, threshold_deg: float = THRESHOLD_DEG,
-            onset_s: float = ONSET_S) -> dict[str, Any]:
+def analyze(tr: TrickRun) -> dict[str, Any]:
     kfs = keyframes(tr)
     rs = rows(tr)
     out: dict[str, Any] = {
@@ -226,7 +207,7 @@ def analyze(tr: TrickRun, threshold_deg: float = THRESHOLD_DEG,
         "end": tr.end, "keys": [{"t_s": round((t - tr.lo_us) / 1e6, 3), "text": k}
                                                      for t, k in tr.keys],
         "played": tr.play_us is not None, "has_prediction": any(r["pred_nose_up_deg"] is not None for r in rs),
-        "telemetry": len(rs), "threshold_deg": threshold_deg, "onset_s": onset_s,
+        "telemetry": len(rs),
     }
     if tr.play_us is not None:
         out["play_t_s"] = round((tr.play_us - tr.lo_us) / 1e6, 3)
@@ -270,7 +251,7 @@ def analyze(tr: TrickRun, threshold_deg: float = THRESHOLD_DEG,
                        "roll_deg": round(max((r["roll_deg"] for r in played), key=abs), 2),
                        "rate_pitch_dps": mp["rate_pitch_dps"], "rate_pitch_t_s": mp["t_s"],
                        "rate_roll_dps": mr["rate_roll_dps"], "rate_roll_t_s": mr["t_s"]}
-    out["tip_over"] = _onset(rs, threshold_deg, onset_s)
+    out["watch_stop"] = _stopped(tr)
     batt = [r["batt_mv"] for r in rs if r["batt_mv"]]
     out["battery"] = {"min_mv": min(batt) if batt else None, "start_mv": tr.event.battery_mv if tr.event is not None else None,
                       "end_mv": tr.end.get("battery_mv")}
@@ -326,14 +307,11 @@ def format_analysis(a: dict[str, Any]) -> str:
         L.append(f"  peak    nose up {pk['nose_up_deg']:+.1f} deg, roll {pk['roll_deg']:+.1f} deg; pitch rate "
                  f"{pk['rate_pitch_dps']:+.0f} deg/s at {pk['rate_pitch_t_s']:.2f}s, roll rate "
                  f"{pk['rate_roll_dps']:+.0f} deg/s at {pk['rate_roll_t_s']:.2f}s")
-    tip = a.get("tip_over")
-    if tip:
-        L.append(f"  TIP-OVER onset at {tip['t_s']:.2f}s ({tip['since_play_s']:.2f} s into the play), keyframe "
-                 f"{tip['keyframe']} {tip['keyframe_name']}: {tip['axis']} {tip['direction']}; error "
-                 f"{tip['err_deg']:+.1f} deg, roll {tip['roll_deg']:+.1f} (beyond {a['threshold_deg']:g} deg for "
-                 f"{a['onset_s']:g} s)")
-    else:
-        L.append(f"  tip-over  none (error and roll within {a['threshold_deg']:g} deg)")
+    w = a.get("watch_stop")
+    if w:
+        L.append(f"  THE WATCH stops it at {w['t_s']:.2f}s ({w['since_play_s']:.2f} s into the play), keyframe "
+                 f"{w['keyframe']} {w['keyframe_name']}: {w['axis']}, {w['rule']}; {w['err_deg']:+.1f} deg nose up and "
+                 f"{w['roll_err_deg']:+.1f} deg roll off the model")
     if a.get("fell_events"):
         L.append("  FELL    body EVENT at " + ", ".join(f"{t:.2f}s" for t in a["fell_events"]))
     for t, j, cut in a.get("travel_events", []):

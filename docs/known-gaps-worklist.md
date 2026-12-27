@@ -210,10 +210,9 @@ numbers and titles).
     - Gap: the watch's room is the rigid model's: 26 to 28° of roll on the
       stand, where he goes over from about 13°. On the hind feet a second
       rule stops him when his roll keeps growing against the board's
-      correction; its band (9°, where he will be when the correction acts)
-      is set by the recorded rear-ups: the ones that held allow 7° and
-      more, and each degree less stops a fall 0.02 to 0.04 s sooner. It
-      stops boot 28's falls 0.07 to 0.14 s before that mind did, at 6 to
+      correction; its band (8°, where he will be when the correction acts)
+      is set by the recorded plays: from 7 to 9° it stops the same ones. It
+      stops boot 28's falls 0.16 and 0.08 s before that mind did, at 6 and
       8° off; before that nothing he measures sets them apart from the
       rear-ups that held. Whether a landing from there saves him is
       simulation: the simulated bodies all land from boot 44's fall if it
@@ -236,7 +235,9 @@ numbers and titles).
       never catches it in time, so the watch stops him on the band and its
       growth. That costs one false alarm: of the five recorded plays one
       crept to 17° off and came to rest, and up to where it is stopped it is
-      the same as one that fell. The stop of the first that fell comes
+      the same as one that fell. Of the three that played to their end it
+      would have stopped that one, so such a stop is to be expected about
+      once in three. The stop of the first that fell comes
       2.3 s in, no sooner than his weight was already going: whether standing
       back up from there saves him is not known; it did not in the recording.
     - Why: a late stop is a fall.
@@ -385,8 +386,8 @@ Where the code is not yet one path, one model and one stream.
       (`tricks/model.py`, `tricks/righting.py`, `logs/errors.py`).
       `logs/boot.py` works out a walk's turn from the gyro and the board's own
       posture moves. `calibration.py` types the remote's and the gaits'
-      speeds; `logs/watch.py` (`OWN_PATH`) and `logs/battery.py` (`GATED`)
-      type lists of moves. The compiler checks the library's structs as
+      speeds; `logs/battery.py` (`GATED`) types a list of
+      moves. The compiler checks the library's structs as
       Python reads them (`core/header.py`), not its calls' arguments.
     - Why: each change is made twice or the copy goes stale, and an
       estimator in Python cannot run on Kilo.
@@ -910,16 +911,14 @@ Where the code is not yet one path, one model and one stream.
     - To close: the main session removes each whose branch is merged.
 
 161. **The reports do not show all the watch recorded.**
-    - Gap: the run card names a stop's rule only for the room, not `LOSING`,
-      and not the holds; it works out again how far off he was instead of
-      reading `RESIDUAL`, and leaves out the landings, the ways back and the
-      walks. It says "none" without saying which blocks of the recording are
-      missing, and leaves out the falls past its list (`kr_fall.more`).
-      `kilo.logs.boot` and `kilo.logs.watch` count off-balance plays a second
-      time beside the card.
+    - Gap: the run card's near misses are of plays only: landings, ways back
+      and walks are recorded and not listed. A stop by `NOT_UP` is named
+      there without how far short he was. `kilo.logs.boot` and
+      `kilo.logs.watch` count off-balance plays a second time beside the
+      card.
     - Why: a feature of a run that no report shows is missed.
-    - To close: the card reads `RESIDUAL` and `JUDGED` for every move, and
-      the other reports read the card's numbers.
+    - To close: the card lists every move the watch looked at, and the other
+      reports read the card's numbers.
 
 162. **Three moves are refused for what they ask of a servo.**
     - Gap: the high five, the handstand and the push-up hold a leg servo past
@@ -942,3 +941,53 @@ Where the code is not yet one path, one model and one stream.
     - To close: compare the `TELEMETRY` and `EXPECTED` counts of a run on
       Kilo; if any are missed, judge each as it comes. Set the budgets from
       `TIMES`.
+
+164. **The watch has not judged a move on Kilo as it is now.**
+    - Gap: its rules, its path and its records are tested on recordings of
+      minds before it and on the tests' body.
+    - Why: a rule that stops good moves, or a path that is not the one the
+      laptop makes of the keys, shows only there.
+    - To close, on the first run with a rear-up and a "hi":
+      `test_the_path_rebuilt_from_the_keys_is_the_one_kilo_made` on that
+      recording's `PATH` and `WAY`; every stop's rule and reading against the
+      laptop's run of the same records (`kilo.logs.stages`); `TIMES` of the
+      three stages against their budgets; `EXPECTED` against `TELEMETRY`
+      (item 163); needless stops counted, the "hi" first (item 160).
+
+165. **A good rear-up comes one reading short of being stopped.**
+    - Gap: boot 44's rear-up that played out was past `LOSING` on one
+      reading at 2.69 s, 118 % of what it allows, as he came up onto the
+      stand; two in a row stop a move. Only seven rear-ups have played out,
+      so how often two come is not known.
+    - Why: a needless stop there spoils the trick.
+    - To close: ten more rear-ups on Kilo with their `RESIDUAL`; if two in a
+      row come in one that holds, the way he rocks as he arrives goes into
+      the model (item 12), not into the band.
+
+166. **What the replay of the recordings does not cover.**
+    - Gap: of the 343 recorded plays 80 have no keys (boots 2 to 18), three
+      falls among them, and five get-ups do not say what they expected of
+      themselves: none can be judged. No recorded get-up was ever stopped by
+      its band, so what it catches is tested on readings turned from where he
+      lay. The idle layer's moves do not record their frames: the laptop
+      takes them from the poses and knows of no way down in them. A play
+      begun with no posture asked of the board is predicted on Kilo from its
+      first frame, on the laptop from the posture he was in: the first way's
+      bend differs.
+    - Why: a change to a rule can go wrong there unseen.
+    - To close: the idle layer's plays given a run and their `PLAY_FRAME`s;
+      the player given the posture he is in, whoever put him there; the
+      get-ups from recordings to come.
+
+167. **The rule for a rise that did not come rests on one boot.**
+    - Gap: `NOT_UP` stops a move whose frame lifts his front feet when his
+      nose is still nearer where it was before that way. In the recordings it
+      stops boot 20's three rear-ups, a second before that mind's guard did,
+      and none of the others that rose. Boot 21's three were stopped on the
+      way up, before it looks. It holds only for the front feet coming up:
+      on three feet the attitude does not say whether the paw left the floor
+      (item 160).
+    - Why: the frames after it, and the support the board balances through,
+      take the pose for reached.
+    - To close: a rear-up held down by hand once, and the rule read in its
+      `JUDGED`; what he stands on, sensed (item 160).

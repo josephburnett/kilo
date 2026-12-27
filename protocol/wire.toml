@@ -1176,6 +1176,7 @@ NONE = 0
 ROOM = 1                       # carried on, past what he stands on
 LOSING = 2                     # on fewer than four feet, his roll past the band and getting farther off
 GET_UP_BAND = 3                # a get-up off its path
+NOT_UP = 4                     # he did not rise off his front feet as the frame's end has him
 
 [enums.move_check]             # rec_verdict.refused: the check on the model that refused a move
 NONE = 0                       # not refused
@@ -1393,6 +1394,7 @@ TAKES_PITCH = 2                # ... the pitch's
 PAST = 3                       # past the room (a get-up: its band) on this reading
 LOSING = 4                     # on fewer than four feet, his roll past the band and grown in the time the board's correction takes
 GET_UP = 5                     # judged by the get-up's own band, not by the room
+NOT_UP = 6                     # the frame has him up off his front feet, and his nose is nearer where it was before it
 
 [flags.watch_flags]            # rec_watch.flags
 WATCHED = 0                    # the rule judged this reading (else outside the frames the move watches)

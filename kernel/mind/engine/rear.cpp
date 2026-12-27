@@ -736,7 +736,7 @@ void Rear::frames() {
   }
   // the way down: the way up backwards, ending standing
   down_frame_ = n_;
-  add("lower", gather_j_, move_ticks(stand_j_, gather_j_, kRearLowerDps, 4), 0, ease);
+  add(kRearDown, gather_j_, move_ticks(stand_j_, gather_j_, kRearLowerDps, 4), 0, ease);
   add("resettle", settle_j_, move_ticks(gather_j_, settle_j_, kRearQuickDps, 4), ticks(5, tempo), ease);
   int recrouch = n_;
   add("recrouch", crouch_, move_ticks(settle_j_, crouch_, kRearSlowDps * tempo, ticks(10, tempo)), ticks(5, tempo), ease);
@@ -755,8 +755,8 @@ void Rear::frames() {
 
 void Rear::finish() {
   trick_ = {};
-  trick_.name = "rear_up";
-  trick_.design = tricks::move_design("rear_up");
+  trick_.name = kRearName;
+  trick_.design = tricks::move_design(kRearName);
   trick_.legacy = "";
   trick_.n_frames = (uint8_t)n_;
   trick_.joint_mask = 0;
@@ -765,7 +765,7 @@ void Rear::finish() {
   trick_.frames = kf_;
   trick_.stop_ticks = (uint8_t)kRearStopTicks;
   trick_.track_a16 = track_;
-  trick_.watch_from = 1;                   // from the crouch on
+  trick_.watch_from = kRearWatchFrom;
   trick_.watch_until = (uint8_t)(n_ - 1);  // ...until he stands up at the end
   trick_.frame_names = frame_names_;
   trick_.land_to = land_;

@@ -21,7 +21,7 @@ each trot diagonal counted once) and says when they are too few to fit.
    refused today). The separation: the largest margin at which a play fell or went off balance, the smallest
    at which one held, and how many of each, over the moves on the one path; a margin that separates them is a
    candidate for one rule for every move, an overlap says there is none. The moves with their own path and
-   checks (the rear-up: kilo.logs.watch OWN_PATH) are listed apart: they go over by the servos giving way and
+   checks (the rear-up: kilo.core.recording own_checks) are listed apart: they go over by the servos giving way and
    the stand's lean, which their own checks judge, not by the margin. The verdict's count beside it: how many
    that went over it refuses and how many that held.
 3. **charge**: ``[battery] curve_mv/curve_pct`` is an estimate. Per boot (a recording that holds the boot's
@@ -165,7 +165,7 @@ class PlayFact:
     worst_nose_up: float | None = None  # signed, measured - model
     worst_roll: float | None = None
     source: str = ""
-    own_path: bool = False             # a move with its own path and checks (kilo.logs.watch OWN_PATH)
+    own_path: bool = False             # a move with its own path and checks (kilo.core.recording own_checks)
     tips: bool | None = None           # the predictor asked again: he tips (refused today); None: not asked
 
     @property
@@ -216,7 +216,7 @@ def plays_of(s: Any, source: str = "", judged: list[tuple[Any, dict[str, Any]]] 
             outcome = "stopped"
         run = (e.run or None) if e is not None else None
         f = PlayFact(p.name, boot, p.t_us, round(s.uptime_s(p.t_us), 2), p.reason, outcome, why, run,
-                     rested_at(rest, p.t_us), None, source=source, own_path=p.name in watch.OWN_PATH)
+                     rested_at(rest, p.t_us), None, source=source, own_path=recording.own_checks(p.name))
         if j.get("by") == "today":
             f.tips = bool(j.get("tips"))
         during = [v for t, v in bat if p.t_us <= t <= end + int(battery.POST_S * 1e6)]
@@ -235,7 +235,7 @@ def plays_of(s: Any, source: str = "", judged: list[tuple[Any, dict[str, Any]]] 
             a = p.asked()
             if a.records:
                 nums = a.numbers
-                if p.name not in watch.OWN_PATH:
+                if not f.own_path:
                     f.tips = bool(a.says["tips"])
         if nums and (f.load_kgcm is None or f.margin_mm is None):
             if f.load_kgcm is None and nums.get("load_kgcm"):
@@ -304,7 +304,7 @@ def fixture_plays(root: Path = FIXTURES) -> tuple[list[PlayFact], list[str]]:
         out.append(PlayFact(move, boot, -1 if uptime is None else int(uptime * 1e6), uptime or 0.0, "?", outcome, why,
                             run, mv, None, round(r["load_kgcm"], 2), JOINT[lj] if isinstance(lj, int) and 0 <= lj < 11
                             else None, round(r["over_s"], 2), round(r["margin"], 1),
-                            "the predictor asked again (fixture)", None, None, None, src, own_path=move in watch.OWN_PATH,
+                            "the predictor asked again (fixture)", None, None, None, src, own_path=recording.own_checks(move),
                             tips=bool(r.get("tips"))))
 
     def joints(f: dict) -> list:

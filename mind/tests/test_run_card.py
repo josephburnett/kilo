@@ -42,8 +42,7 @@ def test_boot_44_shows_its_fall_the_stop_the_near_miss_the_get_up_and_the_overlo
     assert (s["t_us"] - s["move_us"]) / 1e6 == pytest.approx(4.65, abs=0.01)
     assert s["off_deg"] == pytest.approx(-22.9, abs=0.05) and s["room_deg"] == pytest.approx(27.6, abs=0.05)
     assert s["rule"] == "ROOM" and s["share"] == pytest.approx(1.11, abs=0.01)
-    n, other = c["near"]
-    assert other["move"] == "hi" and other["rule"] == "LOSING" and other["share"] < 1
+    (n,) = c["near"]  # (the "hi" leaned 8.6 deg past its way as well: on its way down, where LOSING does not look)
     assert n["move"] == "rear_up" and n["move_us"] < s["move_us"] and n["rule"] == "LOSING"
     assert n["share"] >= c["near_share"] and n["grown_deg"] >= n["grown_room_deg"] > 0
     assert [(o["move"], round(o["load_kgcm"], 2)) for o in c["loads"]] == [("rear_up", 1.43)] * 2
@@ -145,7 +144,7 @@ def _judged(grown: list[float], off: float, lost: bool = False) -> Tape:
 def test_a_near_miss_by_the_rule_that_he_is_losing_it():
     """Far inside the room, past the losing band, his error growing by most of what the rule allows: its own numbers."""
     c = card.of_stream(_judged([0], 0).stream())
-    band, least = P.LOOP_WATCH_BAND_DEG, P.LOOP_WATCH_LOSING_GROWN_DEG
+    band, least = P.LOOP_WATCH_LOSING_BAND_DEG, P.LOOP_WATCH_LOSING_GROWN_DEG
     (n,) = card.of_stream(_judged([0, 0.5, 3 * least], 2 * band).stream())["near"]
     assert n["rule"] == "LOSING" and (n["grown_deg"], n["grown_room_deg"]) == (3 * least, least)
     assert n["share"] == pytest.approx(2) and n["room_deg"] == pytest.approx(band)
@@ -191,7 +190,7 @@ def test_a_stop_is_shown_at_the_reading_the_watch_stopped_it_on():
     c = card.of_stream(t.stream())
     (o,) = c["stops"]
     assert (o["rule"], o["frame"], o["off_deg"], o["worst_deg"]) == ("LOSING", 7, -9, 9)
-    assert o["room_deg"] == pytest.approx(P.LOOP_WATCH_BAND_DEG)  # the rule's own band, not the room
+    assert o["room_deg"] == pytest.approx(P.LOOP_WATCH_LOSING_BAND_DEG)  # the rule's own band, not the room
     assert c["plays_watched"] == 1 and not c["near"]
 
 

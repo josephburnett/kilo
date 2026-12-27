@@ -277,6 +277,12 @@ def card(r: Recording, t0_us: int = 0) -> dict[str, Any]:
         so.kr_card_close(h)
 
 
+def own_checks(move: str) -> bool:
+    """Whether a move of this name is made with checks of its own (the rear-up, the get-up): the predictor's corners'
+    verdict is not the mind's."""
+    return bool(core.lib().kr_own_checks(move.encode()))
+
+
 def nearest_posture(nose_up: float, roll: float) -> int:
     """The P.Posture whose attitude by the model is nearest a reading's."""
     return core.lib().kr_nearest_posture(nose_up, roll)
