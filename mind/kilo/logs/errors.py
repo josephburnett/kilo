@@ -230,12 +230,12 @@ def trick_residuals(s: Any, judged: list[tuple[Any, dict[str, Any]]], bp: list[A
                                     f"{p.name} at {t:.0f} s, frame {f['frame']} ({f['readings']} readings)", f[ax],
                                     None if o is None else o[ax], t))
         on = today.get("onset")
-        if on:
+        if on and on["rule"] == "ROOM":
             ow = j.get("onset") if mine else None
             out.append(Residual(boot, "past_room", f"{p.name} design {d} {_way(on['axis'], on['ahead'])}",
                                 f"{p.name} at {t:.0f} s ({p.reason}): the {on['axis']} {on['ahead']:+.1f} past the "
                                 f"move, its room {on['room']:.1f}", round(abs(on["ahead"]) - on["room"], 2),
-                                None if not ow else round(abs(ow["ahead"]) - ow["room"], 2), t))
+                                None if not ow or ow["rule"] != "ROOM" else round(abs(ow["ahead"]) - ow["room"], 2), t))
     return out
 
 

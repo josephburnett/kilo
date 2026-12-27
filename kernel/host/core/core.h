@@ -163,19 +163,20 @@ struct kc_along {
 
 // A move as a recording holds it, for the watch: per frame its ticks, where the model has him at its end
 // (TELEMETRY degrees), the bend on the way (knot_u of the way along; 0: none), what he stands on (POSE support
-// bits) and the room each way (tricks/model.h Rooms).
+// bits), the room each way and the band's widening (as kc_prediction's); down: on the move's own way down.
 struct kc_watch_frame {
-  int32_t dur, hold, eased, support;
-  float pitch, roll, knot_u, knot_pitch, knot_roll, room[4];
+  int32_t dur, hold, eased, support, down;
+  float pitch, roll, wide, knot_u, knot_pitch, knot_roll, room[4];
 };
-// A reading: ticks since the play began on the body; TELEMETRY's tick and a16.
+// A reading: ticks since the play began on the body; TELEMETRY's tick, attitude (a16) and rates (a16/s).
 struct kc_reading {
-  int32_t at, tick, pitch_a16, roll_a16;
+  int32_t at, tick, pitch_a16, roll_a16, rate_pitch_a16, rate_roll_a16, rate_yaw_a16;
 };
-// What the watch compared on a reading: a WATCH record's fields (spec rec_watch).
+// What the watch's stages made of a reading (watch/stages.h; [0] the roll, [1] the pitch; degrees, deg/s; action,
+// rule and flags as the JUDGED record's). frame -1: past what a path holds, nothing compared.
 struct kc_watched {
-  int32_t tick, watch_ms, frame, flags, over, nose_model, roll_model, ahead_roll, ahead_pitch, room_roll,
-      room_pitch;
+  int32_t tick, at_ms, frame, action, rule, axis, flags, over, growing_ms[2], lead_ms[2];
+  float expected[2], off[2], rate[2], ahead[2], room[2];
 };
 
 // A tick of a walk for the model's error: measured, predicted and corrected (degrees).
@@ -283,6 +284,10 @@ int kc_skill(const kc_body* b, const char* name, int at, kc_trick* t, char why[1
 // ---- the predictor and the rest finder
 // from: the pose he starts in, or null (frame 0's own rest). 0: the predictor could not follow it.
 int kc_predict(const kc_body* b, const kc_trick* t, const float* from, int mirror, kc_prediction* out);
+// The watch over a recorded move (watch.cpp), as what enum watch_move it is. out: one for each reading.
+void kc_watch(const kc_body* b, const kc_watch_frame* frames, int n, int move, const kc_reading* in, int n_in,
+              kc_watched* out);
+float kc_servo_s(const kc_body* b);  // how long after a key the servos are there (watch/stages.h servo_us), s
 void kc_tripod(const kc_body* b, const float* joints, kc_tripod_says* out);
 // servos: engine/rest.h Servos (0 as asked within the limits, 1 Kilo's EEPROM, 2 re-seated). from_R: the
 // orientation to start from, or null (level).
@@ -306,15 +311,6 @@ int kc_asked_by_posture(int posture);  // enum Cmd of a KILO_POSTURE_*
 int kc_state_meant(int asked);         // the resting state a posture asked for ends in; -1: none
 
 // ---- what the mind judges as it runs, over a recording (replay.cpp)
-// The watch (tricks/model.h GuardWatch) on the frames of a move: out one per reading, going on after it would
-// have stopped him. 0: not a move it can hold, why says so.
-int kc_watch(const kc_body* b, const kc_watch_frame* frames, int n, const kc_reading* in, int n_in, kc_watched* out,
-             char why[160]);
-// How long after it is asked anything acts (tricks/model.h): the servos, the board's correction, a stop (s).
-struct kc_acts_in {
-  float servo_s, board_s, stop_s;
-};
-void kc_acts(const kc_body* b, kc_acts_in* out);
 // The walk's error over all its readings, and the lag of its roll behind the prediction, 0 to max_ticks
 // (planner/errors.h). 0: too few, or a prediction that hardly moves.
 int kc_walk_error(const kc_walk_reading* in, int n, kc_walk_error_says* out);

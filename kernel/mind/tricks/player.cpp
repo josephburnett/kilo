@@ -4,6 +4,7 @@
 #include "link/names.h"
 #include "proto/kilo_names.h"
 #include "request/goal.h"
+#include "tricks/path.h"
 #include "util/fmt.h"
 #include "util/log.h"
 
@@ -127,10 +128,9 @@ uint32_t TrickPlayer::start(const Trick& trick, bool mirror, uint8_t speed_q6, c
   }
   landing_ = false;
   stopping_ = false;
-  adapt_hold_ = false;
-  adapt_at_ = held_us_ = 0;
-  adapt_n_ = 0;
-  track_n_ = 0;
+  holding_ = false;
+  hold_at_ = held_us_ = 0;
+  watch_.end();
   gate_ = 0;
   shift_ = 0;
   wait_from_ = -1;
@@ -188,10 +188,16 @@ bool TrickPlayer::land() {
   landing_ = true;
   land_from_ = last_frame_;
   land_to_ = to;
-  cancel_queued(body_tick_now(clock_.now_us()));
+  int64_t cur = body_tick_now(clock_.now_us());
+  release(cur);
+  cancel_queued(cur);
   seq_.seek(to, (uint32_t)(last_sent_ - base_ - shift_));
   have_key_ = seq_.next(&key_);
   all_sent_ = !have_key_;
+  // from here he is compared with the way down, not with the move he left
+  landing_path(model_, t, speed_, mirror_, result_.predicted ? &pred_ : nullptr, to,
+               (uint32_t)((last_sent_ - base_ - shift_) * kTickUs), &watch_.path());
+  watch_.follow(false);
   const char* from = t.frame_names != nullptr ? t.frame_names[last_frame_] : "";
   const char* name = t.frame_names != nullptr ? t.frame_names[to] : "";
   logf(log_, LogLevel::Info, "trick %s: landing: from %s the planned way down, from %s", t.name, from, name);
@@ -308,17 +314,22 @@ void TrickPlayer::stop_stream(uint8_t ticks, uint64_t now) {
       have_key_ = false;
       all_sent_ = true;
       stopping_ = true;
+      way_back_path(m.roll, m.pitch, (uint32_t)(tick - cur), last_frame_, watch_clock(now), &watch_.path());
+      watch_.follow(false);
+      holding_ = false;
       logf(log_, LogLevel::Info, "trick %s: stopping: back to %s over %u ticks (the model: pitch %d, roll %d tenths)",
            trick_->name, engine::posture_word(trick_->end_posture), (unsigned)(tick - cur),
            planner::round_i(pitch * 10), planner::round_i(roll * 10));
       return;
     }
   }
+  watch_.end();
   end_posture(ticks);
   ended(kStopped, now);
 }
 
 void TrickPlayer::fail(const char* why) {
+  watch_.end();
   if (step_ == Step::Playing) end_posture(0);  // the body holds the last key: its end posture
   link_.hold_goal(KILO_MSG_SET_POSTURE, false);
   own_goal_ = false;
@@ -364,15 +375,15 @@ void TrickPlayer::finish() {
   step_ = Step::Idle;
   result_.state = PlayState::Done;
   result_.reason = reason_;
-  result_.has_worst = watch_.worst(&result_.worst);
-  char off[176] = "";
-  if (result_.has_worst) {
-    const GuardWatch::Worst& w = result_.worst;
-    char a[12], b[12], c[12], d[12], e[12];
-    format(off, sizeof off, ";%s off the model at most %s deg at %u.%02u s (roll %s/%s, nose up %s/%s)",
-           result_.off_balance ? " OFF BALANCE," : "", fmt_a16(a, w.d), (unsigned)(w.at_ms / 1000u),
-           (unsigned)(w.at_ms / 10u % 100u), fmt_a16(b, w.roll), fmt_a16(c, w.roll_model), fmt_a16(d, w.nose),
-           fmt_a16(e, w.nose_model));
+  watch_.end();
+  if (played_at_ != 0) result_.worst = watch_.worst();
+  char off[128] = "";
+  if (result_.worst.any) {
+    const watch::Worst& w = result_.worst;
+    char a[12];
+    format(off, sizeof off, ";%s off the model at most %s deg at %u.%02u s (%s)", result_.off_balance ? " OFF BALANCE," : "",
+           fmt_a16(a, w.off), (unsigned)(w.us / 1000000u), (unsigned)(w.us / 10000u % 100u),
+           w.axis == watch::kRoll ? "roll" : "pitch");
   }
   if (result_.adapted != 0) {
     uint32_t n = 0;
@@ -408,13 +419,13 @@ bool TrickPlayer::predict_step(uint64_t now) {
   // every move is planned on the model: one it gives no prediction of (no attitude, no support, no verdict)
   // does not play; the get-up (FALL_OK) brings its own (engine/pop.h)
   if (!result_.predicted && !(trick_->flags & kTrickFallOk)) {
-    result_.refused = true;
+    result_.refused = KILO_MOVE_CHECK_NO_PREDICTION;
     format(error_, sizeof error_, "refused: no prediction from the model");
     fail(error_);
     return false;
   }
   if (result_.predicted && pred_.tips && trick_->track_a16 == nullptr) {
-    result_.refused = true;
+    result_.refused = KILO_MOVE_CHECK_TIPS;
     format(error_, sizeof error_, "refused: the model says he tips over: %s", pred_.why != nullptr ? pred_.why : "?");
     fail(error_);
     return false;
@@ -422,11 +433,8 @@ bool TrickPlayer::predict_step(uint64_t now) {
   return result_.predicted || trick_->load != nullptr ? load_check() : true;
 }
 
-// The servo load the model predicts (engine/predict.h): logged at every start; past [model.servo] hold_kgcm a
-// warning; past it for longer than hold_over_s (the model's servo gives way) the move is refused, but for a
-// move planned on the same model with its own path (the rear-up: Trick.track_a16, engine/rear.h, whose search
-// keeps to hold_over_s) and for a kTrickLoadWarn trick (the original's tricks, engine/skill.h): those play
-// with the OVERLOAD warning saying so (PlayResult.overload, the session's overload=). True when it may play.
+// The servo load the model gives the move (engine/predict.h, a get-up its own): refused past [model.servo]
+// hold_kgcm for longer than hold_over_s. True when it may play.
 bool TrickPlayer::load_check() {
   const planner::BodyModel& m = model_;
   static const char* const kJoint[] = {"pan", "tilt", "tail", "lf shoulder", "rf shoulder", "rb shoulder",
@@ -441,10 +449,8 @@ bool TrickPlayer::load_check() {
   result_.margin_mm = pred_.margin;
   int load = planner::round_i(pred_.load_kgcm * 100), hold = planner::round_i(m.hold_kgcm * 100);
   int over = planner::round_i(pred_.over_s * 100), most = planner::round_i(m.hold_over_s * 100);
-  bool own = trick_->track_a16 != nullptr && trick_->track_roll_a16 == nullptr;  // the rear-up's own path
-  bool warn = (trick_->flags & kTrickLoadWarn) != 0;
-  if (pred_.over_s > m.hold_over_s && !own && !warn) {
-    result_.refused = true;
+  if (pred_.over_s > m.hold_over_s) {
+    result_.refused = KILO_MOVE_CHECK_SERVO_LOAD;
     format(error_, sizeof error_,
            "refused: the model says a servo gives way: the %s holds %d.%02d kg cm, past %d.%02d for %d.%02d s (it holds "
            "%d.%02d s)",
@@ -452,18 +458,9 @@ bool TrickPlayer::load_check() {
     fail(error_);
     return false;
   }
-  if (pred_.over_s > m.hold_over_s && (warn || own)) {
-    result_.overload = true;
-    logf(log_, LogLevel::Warn,
-         "trick %s: OVERLOAD: the model says a servo gives way: the %s holds %d.%02d kg cm, past %d.%02d for %d.%02d s "
-         "(it holds %d.%02d s): playing it anyway, for the data",
-         trick_->name, joint, load / 100, load % 100, hold / 100, hold % 100, over / 100, over % 100, most / 100,
-         most % 100);
-  }
-  logf(log_, pred_.load_kgcm > m.hold_kgcm ? LogLevel::Warn : LogLevel::Info,
-       "trick %s: servo load: at most %d.%02d kg cm (the %s, frame %d)%s; past %d.%02d for %d.%02d s", trick_->name,
-       load / 100, load % 100, joint, pred_.load_frame, pred_.load_kgcm > m.hold_kgcm ? ": MORE THAN A SERVO HOLDS" : "",
-       hold / 100, hold % 100, over / 100, over % 100);
+  logf(log_, LogLevel::Info,
+       "trick %s: servo load: at most %d.%02d kg cm (the %s, frame %d); past %d.%02d for %d.%02d s, of %d.%02d it may", trick_->name,
+       load / 100, load % 100, joint, pred_.load_frame, hold / 100, hold % 100, over / 100, over % 100, most / 100, most % 100);
   // the moves that turn him faster than the board's balance follows: named, played as planned
   char fast[200];
   int nf = result_.predicted ? too_fast(model_, *trick_, speed_, pred_.pitch, pred_.roll, fast, sizeof fast) : 0;
@@ -489,26 +486,8 @@ bool TrickPlayer::begin(uint64_t now) {
   epoch_ = link_.state().epoch;
   seen_telemetry_ = link_.state().telemetry_count;
   step_ = Step::Playing;
-  if (trick_->track_roll_a16 != nullptr) {  // a skill's own roll path (engine/skill.h), mirrored as it plays
-    for (uint8_t f = 0; f < trick_->n_frames && f < kMaxFrames; f++)
-      own_roll_[f] = mirror_ ? (int16_t)-trick_->track_roll_a16[f] : trick_->track_roll_a16[f];
-    Rooms rm;
-    rm.support = pred_.support;
-    rm.deg = pred_.room;
-    watch_.reset(model_, *trick_, speed_, pred_.pitch, own_roll_, result_.predicted ? pred_.wide : nullptr, nullptr,
-                 result_.predicted ? &rm : nullptr);
-  } else if (result_.predicted) {
-    Knots k;
-    k.u = pred_.knot_u;
-    k.pitch = pred_.knot_pitch;
-    k.roll = pred_.knot_roll;
-    Rooms rm;
-    rm.support = pred_.support;
-    rm.deg = pred_.room;
-    watch_.reset(model_, *trick_, speed_, pred_.pitch, pred_.roll, pred_.wide, &k, &rm);
-  } else {
-    watch_.reset(model_, *trick_, speed_);
-  }
+  play_path(model_, *trick_, speed_, mirror_, result_.predicted ? &pred_ : nullptr, &watch_.path());
+  watch_.follow(true);
   char design[16] = "";
   if (trick_->design != 0) format(design, sizeof design, ", design %u", (unsigned)trick_->design);
   logf(log_, LogLevel::Info, "trick %s: playing (id %u, speed %u/64%s%s), from body tick %u", trick_->name,
@@ -516,68 +495,63 @@ bool TrickPlayer::begin(uint64_t now) {
   return true;
 }
 
-// The error stream (the watch's last reading against the model's path) adapts the move: holds it while the
-// error grows inside the band, until it settles (player.h). at: us since the play; cur: the body's tick.
-void TrickPlayer::adapt(uint64_t at, int64_t cur) {
-  int16_t off = 0, band = 0;
-  bool own = trick_->track_a16 != nullptr && trick_->track_roll_a16 == nullptr;  // the rear-up's own path
-  bool watched = watch_.last_off(&off, &band) && result_.predicted && !(trick_->flags & kTrickFallOk) && !own &&
-                 !landing_ && !stopping_ && band > 0;
-  if (!watched) {
-    adapt_n_ = 0;
-    return;
+// The watch's clock at `at` (us since the play): the play's, less the holds; while one lasts it runs on to the last
+// key sent, where the body stops, and waits there.
+uint32_t TrickPlayer::watch_clock(uint64_t now) const {
+  uint64_t at = now > played_at_ ? now - played_at_ : 0;
+  uint64_t t = at > held_us_ ? at - held_us_ : 0;
+  if (holding_) {
+    int64_t k = last_sent_ - base_ - shift_;
+    uint64_t key_us = k > 0 ? (uint64_t)k * (uint64_t)kTickUs : 0;
+    if (t > key_us) t = key_us;
   }
-  char a[12], b[12];
-  if (!adapt_hold_) {
-    bool growing = (int32_t)off * 100 > (int32_t)band * kAdaptStartPct;
-    adapt_n_ = growing ? (uint8_t)(adapt_n_ + 1) : (uint8_t)0;
-    if (adapt_n_ < kAdaptOver || result_.adapted >= kAdaptMaxHolds || !have_key_) return;
-    adapt_hold_ = true;
-    adapt_at_ = at;
-    adapt_n_ = 0;
-    result_.adapted++;
-    logf(log_, LogLevel::Warn, "trick %s: ADAPT: holding at %u.%02u s in frame %u: off the model %s deg (band %s): "
-         "waiting for it to settle", trick_->name, (unsigned)(at / 1000000u), (unsigned)(at / 10000u % 100u),
-         (unsigned)last_frame_, fmt_a16(a, off), fmt_a16(b, band));
-    return;
-  }
-  bool settled = (int32_t)off * 100 <= (int32_t)band * kAdaptSettlePct;
-  adapt_n_ = settled ? (uint8_t)(adapt_n_ + 1) : (uint8_t)0;
-  bool timeout = at - adapt_at_ >= kAdaptMaxUs;
-  if (adapt_n_ < kAdaptSettle && !timeout) return;
-  // go on: the keys after the hold that much later, the watch's clock with them
+  return (uint32_t)t;
+}
+
+// A hold is over: the keys after it go out that much later, the watch's clock with them.
+void TrickPlayer::release(int64_t cur) {
+  if (!holding_) return;
   int64_t late = cur > last_sent_ ? cur - last_sent_ : 0;
   shift_ += late;
   held_us_ += (uint64_t)late * (uint64_t)kTickUs;
-  adapt_hold_ = false;
-  adapt_n_ = 0;
-  uint32_t ms = (uint32_t)((at - adapt_at_) / 1000u);
-  result_.adapt_ms += ms;
-  logf(log_, LogLevel::Info, "trick %s: ADAPT: %s after %u ms (off the model %s deg): going on", trick_->name,
-       settled ? "settled" : "not settled", (unsigned)ms, fmt_a16(a, off));
+  holding_ = false;
 }
 
-// A trick the model predicts the path of (Trick.track_a16): every kTrackLogEvery TELEMETRY a line with the
-// nose up and roll measured against the model's, so that one recording shows where a move left the path.
-void TrickPlayer::track_log(uint64_t at_us, const kilo_telemetry_t& tm) {
-  const Trick& t = *trick_;
-  if (t.track_a16 == nullptr || (track_n_++ % kTrackLogEvery) != 0) return;
-  int16_t pred = 0;
-  uint8_t fr = 0;
-  if (!watch_.last_predicted(&pred, &fr)) return;
-  char a[12], b[12], c[12], d[12];
-  const char* name = t.frame_names != nullptr ? t.frame_names[fr] : "";
-  if (t.track_roll_a16 != nullptr) {  // (engine/skill.h) the roll's prediction too: the frame's, at its end
-    char e[12];
-    int16_t r = t.track_roll_a16[fr];
-    logf(log_, LogLevel::Info, "trick %s: %u.%02u s %s: nose up %s (model %s), roll %s (model %s)", t.name,
-         (unsigned)(at_us / 1000000u), (unsigned)(at_us / 10000u % 100u), name, fmt_a16(a, -tm.pitch), fmt_a16(b, pred),
-         fmt_a16(c, tm.roll), fmt_a16(e, mirror_ ? -r : r));
-    return;
+void TrickPlayer::watch_reading(uint64_t now, int64_t cur) {
+  const BodyState& st = link_.state();
+  uint64_t play = st.telemetry_at_us > played_at_ ? st.telemetry_at_us - played_at_ : 0;
+  watch::At at;
+  at.tick = st.telemetry.tick;
+  at.us = watch_clock(st.telemetry_at_us);
+  at.play_us = (uint32_t)play;
+  at.keys_left = have_key_;
+  if (!watch_.read(at, st.telemetry)) return;
+  char a[12];
+  switch (watch_.judged().action) {
+    case KILO_WATCH_ACTION_HOLD:
+      holding_ = true;
+      hold_at_ = play;
+      result_.adapted++;
+      logf(log_, LogLevel::Warn, "trick %s: ADAPT: holding at %u.%02u s in frame %u: waiting for him to settle",
+           trick_->name, (unsigned)(play / 1000000u), (unsigned)(play / 10000u % 100u), (unsigned)last_frame_);
+      return;
+    case KILO_WATCH_ACTION_GO_ON: {
+      release(cur);
+      uint32_t ms = (uint32_t)((play - hold_at_) / 1000u);
+      result_.adapt_ms += ms;
+      logf(log_, LogLevel::Info, "trick %s: ADAPT: going on after %u ms (off the model: roll %s)", trick_->name,
+           (unsigned)ms, fmt_a16(a, watch_.off().off[watch::kRoll]));
+      return;
+    }
+    case KILO_WATCH_ACTION_STOP:
+      result_.guard = watch::say(watch_, guard_, sizeof guard_);
+      result_.off_balance = true;
+      logf(log_, LogLevel::Warn, "trick %s: %s: stopping", trick_->name, guard_);
+      if (!land()) stop_stream(stop_ticks(), now);
+      return;
+    default:
+      return;
   }
-  logf(log_, LogLevel::Info, "trick %s: %u.%02u s %s: nose up %s (model %s), roll %s, nose rising %s deg/s", t.name,
-       (unsigned)(at_us / 1000000u), (unsigned)(at_us / 10000u % 100u), name, fmt_a16(a, -tm.pitch), fmt_a16(b, pred),
-       fmt_a16(c, tm.roll), fmt_a16(d, -tm.rate_pitch));
 }
 
 bool TrickPlayer::send_key(const TrickKey& k) {
@@ -662,40 +636,19 @@ void TrickPlayer::poll() {
     if (st.has_telemetry) gate_feed(st.telemetry);
   }
   while (have_key_ && (sent_ == 0 || last_sent_ <= cur + kLookahead)) {
-    if (adapt_hold_) break;  // the error stream holds the move (adapt())
+    if (holding_) break;
     if (sent_ != 0 && gate_blocks(key_, cur)) break;
     if (!send_key(key_)) return fail("POSE could not be sent");
     have_key_ = seq_.next(&key_);
     all_sent_ = !have_key_;
   }
-  // The watch, on every new TELEMETRY.
-  if (!watch_.fired() && !stopping_ && st.telemetry_count != seen_telemetry_) {
+  if (st.telemetry_count != seen_telemetry_) {
     seen_telemetry_ = st.telemetry_count;
-    uint64_t at = st.telemetry_at_us > played_at_ ? st.telemetry_at_us - played_at_ : 0;
-    // the watch's clock: the play's, less the holds (held still while one lasts)
-    // (holding: it runs on to the last key sent, where the body stops, and waits there)
-    uint64_t wat = at > held_us_ ? at - held_us_ : 0;
-    if (adapt_hold_) {
-      int64_t k = last_sent_ - base_ - shift_;
-      uint64_t key_us = k > 0 ? (uint64_t)k * (uint64_t)kTickUs : 0;
-      if (wat > key_us) wat = key_us;
-    }
-    const char* why = watch_.feed(wat, st.telemetry.pitch, st.telemetry.roll);
-    if (watch_.has_sample()) {  // the flight recorder takes it (record/recorder.h WATCH)
-      watch_n_++;
-      watch_tick_ = st.telemetry.tick;
-    }
-    track_log(wat, st.telemetry);
-    if (why == nullptr) adapt(at, cur);
-    if (why != nullptr) {
-      result_.guard = why;
-      result_.off_balance = watch_.off_path();
-      logf(log_, LogLevel::Warn, "trick %s: %s: stopping", trick_->name, why);
-      if (land()) return;
-      return stop_stream(stop_ticks(), now);
-    }
+    bool stopping = stopped();
+    watch_reading(now, cur);
+    if (step_ != Step::Playing || stopped() != stopping) return;  // the watch stopped it
     // Someone else's goal or a reflex took the joints without an event seen.
-    if (stream_seen_ && st.telemetry.mode != KILO_MODE_STREAM) return ended(kPreempted, now);
+    if (!result_.off_balance && !stopping_ && stream_seen_ && st.telemetry.mode != KILO_MODE_STREAM) return ended(kPreempted, now);
   }
   // The end: the body's own tick has reached the last key.
   if (all_sent_ && body_.tick() >= last_sent_) {

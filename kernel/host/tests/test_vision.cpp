@@ -39,6 +39,7 @@ uint64_t g_takes;  // what the test's stage takes
 struct Twice {
   static constexpr uint8_t kId = KILO_STAGE_REDUCE;
   static constexpr uint32_t kBudgetUs = 1000;
+  static constexpr bool kLoop = false;
   using Out = int;
   static void run(const state::Body&, const int& in, int* out) {
     g_clock->t += g_takes;
@@ -87,7 +88,7 @@ void test_runner() {
   for (int i = 0; i < 1000; i++) run.run<Twice>(8, far, &out, 6);
   uint32_t kept = 0;
   for (; notes.front() != nullptr; notes.pop()) kept++;
-  CHECKF(kept > 0 && kept + notes.lost() == 1000, "%u kept, %u lost", (unsigned)kept, (unsigned)notes.lost());
+  CHECKF(kept > 0 && kept + notes.lost(KILO_WALK_RECORD_TIMING) == 1000, "%u kept, %u lost", (unsigned)kept, (unsigned)notes.lost(KILO_WALK_RECORD_TIMING));
 }
 
 void test_every() {
@@ -234,9 +235,9 @@ void test_the_streams() {
   // a closed worker takes nothing more
   r.vision.close();
   size_t before = ram_records(r.mind.recorder().flight()).size();
-  uint32_t seen = r.vision.frames();
+  uint32_t seen = r.vision.ledger().frames();
   r.run_ms(1000);
-  CHECK(r.vision.idle() && r.vision.frames() == seen && ram_records(r.mind.recorder().flight()).size() > before);
+  CHECK(r.vision.idle() && r.vision.ledger().frames() == seen && ram_records(r.mind.recorder().flight()).size() > before);
 }
 
 void test_no_camera() {
@@ -244,7 +245,7 @@ void test_no_camera() {
   r.cam.silent = true;
   r.start();
   r.run_ms(3000);
-  CHECK(r.vision.frames() == 0 && r.cam.held == 0);
+  CHECK(r.vision.ledger().frames() == 0 && r.cam.held == 0);
 }
 
 // The link's frames in the recording against what the scripted body sent: none missing.
@@ -299,8 +300,8 @@ void test_ram_shedding() {
   CHECK(raw.why == KILO_SHED_WHY_RAM && small.why == KILO_SHED_WHY_RAM && raw.first_us < small.first_us);
   uint32_t got_raw = (uint32_t)pictures(rs, KILO_WALK_RECORD_RAW).size(), got = (uint32_t)pictures(rs, KILO_WALK_RECORD_REDUCED).size();
   // (the last count said is up to a second old)
-  CHECKF(got_raw + r.mind.recorder().shed(KILO_WALK_RECORD_RAW) == r.vision.stage(KILO_STAGE_RAW_PACK).runs, "%u raw", got_raw);
-  CHECKF(got + r.mind.recorder().shed(KILO_WALK_RECORD_REDUCED) == r.vision.stage(KILO_STAGE_REDUCE).runs, "%u reduced", got);
+  CHECKF(got_raw + r.mind.recorder().shed(KILO_WALK_RECORD_RAW) == r.vision.ledger().stage(KILO_STAGE_RAW_PACK).runs, "%u raw", got_raw);
+  CHECKF(got + r.mind.recorder().shed(KILO_WALK_RECORD_REDUCED) == r.vision.ledger().stage(KILO_STAGE_REDUCE).runs, "%u reduced", got);
   CHECK(r.mind.recorder().shed(KILO_WALK_RECORD_REDUCED) - small.count <= 16 && small.records > 10);
   check_body_whole(rs);
 }

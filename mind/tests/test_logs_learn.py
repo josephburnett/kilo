@@ -264,12 +264,11 @@ def test_the_fixtures_plays_have_the_predictor_s_numbers():
     b21 = [p for p in plays if p.boot == 21 and p.move == "rear_up"]
     assert len(b21) == 4 and all(p.rested_mv for p in b21)
     assert sum(learn.held_or_sagged(p) == "sagged" for p in b21) == 3
-    # the face wash and the pee carry their play's time since boot: the card recording's own play (with its
-    # numbers) takes their place instead of counting twice
-    pee = next(p for p in plays if p.move == "alive_pee_sit")
-    assert pee.uptime_s == pytest.approx(232.78, abs=0.01)
-    rec = learn.PlayFact("alive_pee_sit", 21, 232_776_007, 232.78, "DONE", "off balance", margin_mm=2.1)
-    assert learn.merge_fixtures([rec], [pee]) == [rec]
+    # a fixture says when its play was: the card recording's own play (with its numbers) takes its place
+    # instead of counting twice
+    fx = next(p for p in b21 if p.t_us >= 0)
+    rec = learn.PlayFact("rear_up", 21, fx.t_us, fx.uptime_s, "STOPPED", "off balance", margin_mm=2.1)
+    assert learn.merge_fixtures([rec], [fx]) == [rec]
 
 
 def _trot(n: int = 120, speed: float = 144.0, land: float = 13.0, amp: float = 2.0,

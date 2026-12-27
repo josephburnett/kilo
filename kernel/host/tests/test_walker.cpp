@@ -10,13 +10,14 @@
 #include "link/serial_link.h"
 #include "engine_access.h"
 #include "engine/walker.h"
+#include "state/kilo.h"
 #include "tests/check.h"
 #include "tests/fakes.h"
 
 using namespace kilo;
 using namespace kilo::engine;
 
-static const kilo::planner::BodyModel kBody;  // Kilo's body: the (frozen) model as built
+static const kilo::state::Body kBody{kilo::power::MoveTable{nullptr, 0, 7400}};  // Kilo's body: the (frozen) model as built
 
 namespace {
 
@@ -60,7 +61,8 @@ struct Rig : LinkListener {
   CaptureLog log;
   SerialLink link{serial, clock, log};
   perception::Stillness still{kBody};
-  Walker walker{link, clock, log, kBody, still};
+  WatchRig watch{clock, kBody};
+  Walker walker{link, clock, log, kBody, still, watch};
   uint8_t body_seq = 0;
   uint16_t tick = 50;
   uint8_t epoch = 3;
@@ -68,6 +70,7 @@ struct Rig : LinkListener {
   bool enter_gait = true;  // the body starts the stream on the first POSE
   bool alive = true;       // the mind's loop stamps its liveness
   uint64_t body_t0 = 0;    // the clock at body tick 0
+  int16_t roll = 0;        // TELEMETRY's, a16
   int16_t rate_yaw = 0;    // what the gyro reads about the up axis (a16, + left)
   std::vector<kilo_pose_t> feet;
   std::vector<Sent> other;
@@ -102,6 +105,7 @@ struct Rig : LinkListener {
     t.tick = tick++;
     t.mode = mode;
     t.epoch = epoch;
+    t.roll = roll;
     t.rate_yaw = rate_yaw;
     serial.feed_frame(KILO_MSG_TELEMETRY, body_seq++, &t, sizeof t);
   }
@@ -437,9 +441,30 @@ void test_turn_in_place_hold() {
   CHECK(r.walker.learned_own(*g.gait, Motion::Turn) < (real)KILO_MODEL_TRAVEL_WALK_TURN_YAW_DPS - (real)0.3);
 }
 
+// The watch follows a walk: the plan's pitch is predicted, the roll (the rock is not in the plan) said not to be, the
+// residual there on both; however far he rolls it asks for nothing, and it lets go when the walk is over.
+void test_the_watch_compares_the_walk_and_stops_nothing() {
+  Rig r;
+  r.up();
+  r.walk();
+  r.run_ms(600);
+  CHECK(r.watch.path().move == KILO_WATCH_MOVE_WALK && r.watch.readings() > 10);
+  CHECK(r.watch.expected().any && r.watch.expected().predicted[watch::kPitch] && !r.watch.expected().predicted[watch::kRoll]);
+  r.roll = -40 * 16;
+  r.run_ms(200);
+  CHECK(r.watch.off().off[watch::kRoll] < -30 * 16);
+  CHECK(r.watch.judged().action == KILO_WATCH_ACTION_NONE && r.watch.judged().flags == 0 && r.walker.active());
+  r.event(KILO_EVENT_FELL, 0);
+  r.run_ms(100);
+  uint32_t n = r.watch.readings();
+  r.run_ms(200);
+  CHECK(!r.walker.active() && r.watch.path().n == 0 && r.watch.readings() == n);
+}
+
 }  // namespace
 
 int main() {
+  test_the_watch_compares_the_walk_and_stops_nothing();
   test_body_clock_takes_the_least_delayed_frame();
   test_body_clock_follows_a_body_stall();
   test_stream_sends_three_ticks_ahead_and_catches_up();

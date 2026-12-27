@@ -4,10 +4,10 @@ laptop), so that the analysis of a boot cannot miss a move that went over again.
 Why: a trick can end DONE in the log while he hung 23 deg over to one side and the model had him leaning
 the other way. Only a comparison of every play with the model shows it.
 
-A recording with the typed records holds what the mind's watch compared on every reading (its WATCH
-records: the attitude it expected, the projection, the room): ``recorded()`` reads that, what ran on Kilo,
-and ``judged()`` takes it where it is there. ``judge()`` asks the watch again on the laptop: for recordings
-before the typed records, and to ask what today's model would have said (kilo.logs.errors).
+A recording holds what the mind's watch expected of every reading and what it did about it (EXPECTED,
+JUDGED): ``recorded()`` reads that, what ran on Kilo, and ``judged()`` takes it where it is there. ``judge()``
+runs the watch again on the laptop: for recordings before those records (host.walk_format 10), and to ask what
+today's model would have said (kilo.logs.errors).
 
 What judge() does, per trick play (kilo.logs.events' plays, the POSE keys sent between their start and end,
 every TELEMETRY): the model's attitude at each key is the mind's own prediction when the recording has it (its
@@ -15,8 +15,8 @@ every TELEMETRY): the model's attitude at each key is the mind's own prediction 
 keys' joint angles, from the posture he started in (as the mind held it, its POSTURE records; in a recording
 before them, the posture whose predicted attitude is nearest the first reading: start_posture); what he stands
 on and the room each way are always the predictor's, asked again. Those frames and the readings go to the mind's
-own watch (``kilo.engine.watch``: kernel/mind/tricks/model.h GuardWatch, which says what the rule is), whose
-answer per reading is what a WATCH record holds. From there both ways are one: ``recorded()``'s table.
+own watch (``kilo.engine.watch``: kernel/mind/watch/stages.h, which says what its rules are). From there both ways
+are one table. A play is OFF BALANCE where the watch stopped it, or would have.
 
 A play with no keys (protocol 2 recordings, boots up to 18) has no model to judge it by: its roll from where
 it started is reported.
@@ -37,7 +37,6 @@ from kilo.logs import events, flight
 from kilo.protocol import kilo_protocol as P
 
 MAX_FRAMES = 24         # the predictor's frames at once
-WATCH_OVER = P.LOOP_WATCH_OVER_READINGS  # readings in a row past the room: OFF BALANCE
 OWN_PATH = ("rear_up",)
 NO_EDGE = (90.0,) * 4   # the room each way (deg) where the predictor gives none: no edge to pass
 
@@ -174,7 +173,8 @@ def _key_frames(keys: list[Key]) -> list[int]:
     return idx
 
 
-Pred = tuple[float, float, Any, int, Any]  # TELEMETRY pitch, roll (deg), the knot into it or None, the support, the room
+# TELEMETRY pitch, roll (deg), the knot into it or None, the support, the room, the band's widening
+Pred = tuple[float, float, Any, int, Any, float]
 
 
 def _asked(p: Play, start: str | None) -> tuple[list[dict[str, Any]], dict[str, Any]]:
@@ -208,7 +208,7 @@ def _asked(p: Play, start: str | None) -> tuple[list[dict[str, Any]], dict[str, 
 
 def predict_keys(p: Play, start: str | None) -> tuple[list[Pred], dict[str, Any]]:
     """(per key: TELEMETRY pitch, roll, deg, the knot of the move into it, what he stands on (POSE support
-    bits) and the room each way) and the predictor's verdict, from the recording's own prediction or the
+    bits), the room each way and the band's widening) and the predictor's verdict, from the recording's own prediction or the
     predictor asked again (the support and the room always the predictor's, asked again: no recording
     carries them). A knot belongs to the first key of its frame, the move into it. A move with its own path
     sent before POSE carried more than 30 deg (protocol 3.1): its keys at 30 nose up carry the path's stand
@@ -218,6 +218,7 @@ def predict_keys(p: Play, start: str | None) -> tuple[list[Pred], dict[str, Any]
     per_frame, verdict = _asked(p, start)
     sup = [f.get("support", 0) for f in per_frame]
     room = [f.get("room") for f in per_frame]
+    wide = [f.get("wide", 0.0) for f in per_frame]
     if p.model.get("pitch") and p.keys and all(k.pitch or k.roll for k in p.keys[:1]):
         mine: dict[str, Any] = {"source": "the mind's, the room the predictor's asked again"}
         mine.update({k: v for k, v in verdict.items() if k != "source"})
@@ -232,10 +233,11 @@ def predict_keys(p: Play, start: str | None) -> tuple[list[Pred], dict[str, Any]
             pitch = k.pitch / 16
             if stand is not None and stand > 30 and abs(k.pitch) == 30 * 16:
                 pitch = -stand
-            out.append((pitch, k.roll / 16, knots.get(idx[i]) if first_of[i] else None, sup[idx[i]], room[idx[i]]))
+            out.append((pitch, k.roll / 16, knots.get(idx[i]) if first_of[i] else None, sup[idx[i]], room[idx[i]],
+                        wide[idx[i]]))
         return out, mine
     return [(per_frame[i]["pitch"], per_frame[i]["roll"], per_frame[i].get("knot") if first_of[n] else None,
-             sup[i], room[i]) for n, i in enumerate(idx)], verdict
+             sup[i], room[i], wide[i]) for n, i in enumerate(idx)], verdict
 
 
 def judge(p: Play) -> dict[str, Any]:
@@ -263,7 +265,7 @@ def judge(p: Play) -> dict[str, Any]:
     try:
         pred, verdict = predict_keys(p, p.start or start_posture(nose0, t0.roll / 16))
         samples = asked_again(p, pred, tel)
-    except (RuntimeError, ValueError) as e:  # no core library here, or no move the watch can hold: judge nothing
+    except (RuntimeError, ValueError) as e:  # no core library here: judge nothing
         out["source"] = f"no prediction ({e})"
         return out
     out.update(verdict)
@@ -271,51 +273,64 @@ def judge(p: Play) -> dict[str, Any]:
         # the mind does not refuse these (tricks/player.h): the verdict is the corners' rock, for the record
         out["tips"] = False
         out["corners_note"] = verdict.get("why")
-    out.update(_table(p, samples, tel, None))
+    out.update(_table(p, samples, tel))
     return out
 
 
-def asked_again(p: Play, pred: list[Pred], tel: list[tuple[int, Any]]) -> list[events.WatchSample]:
-    """What the mind's watch says of the play's readings on this prediction (predict_keys')."""
-    from kilo import engine
+def base_of(p: Play) -> int:
+    """The body's tick the play's keys count from, unwrapped."""
+    return _unwrap(p.base_tick, p.keys[0].tick) if p.base_tick is not None else p.keys[0].tick - 1
 
-    base = _unwrap(p.base_tick, p.keys[0].tick) if p.base_tick else p.keys[0].tick - 1
+
+def frames_of(p: Play, pred: list[Pred]) -> list[dict[str, Any]]:
+    """The play's keys as the move they were (kilo.engine.watch's frames), on this prediction (predict_keys')."""
+    at = base_of(p)
     frames: list[dict[str, Any]] = []
-    at = base
-    for k, f, (pitch, roll, knot, support, room) in zip(p.keys, _key_frames(p.keys), pred):
+    for k, f, (pitch, roll, knot, support, room, wide) in zip(p.keys, _key_frames(p.keys), pred):
         ticks, at = max(1, k.tick - at), k.tick
         if f < len(frames):  # the hold's key: the frame's pose again
             frames[f]["hold"] += ticks
             continue
         u, kp, kr = knot or (0.0, 0.0, 0.0)
-        frames.append({"dur": ticks, "hold": 0, "eased": int(bool(k.flags & int(P.PoseFlags.EASE))),
-                       "support": support, "pitch": pitch, "roll": roll, "knot_u": u, "knot_pitch": kp,
+        frames.append({"dur": ticks, "hold": 0, "eased": int(bool(k.flags & int(P.PoseFlags.EASE))), "down": 0,
+                       "support": support, "pitch": pitch, "roll": roll, "wide": wide, "knot_u": u, "knot_pitch": kp,
                        "knot_roll": kr, "room": room or NO_EDGE})
-    seen = engine.watch(frames, [(_unwrap(m.tick, base) - base, m.tick, m.pitch, m.roll) for _, m in tel])
-    return [events.watch_sample(t, w) for (t, _), w in zip(tel, seen)]
+    if p.name in OWN_PATH:
+        # its landing is its own way down (kernel/mind/engine/rear.h): from past its stand, less than halfway up
+        top = min(range(len(frames)), key=lambda f: frames[f]["pitch"])
+        for f in frames[next((f for f in range(top, len(frames)) if frames[f]["pitch"] > frames[top]["pitch"] / 2),
+                             len(frames)):]:
+            f["down"] = 1
+    return frames
+
+
+def asked_again(p: Play, pred: list[Pred], tel: list[tuple[int, Any]],
+                move: P.WatchMove = P.WatchMove.PLAY) -> list[events.WatchSample]:
+    """What the mind's watch says of the play's readings on this prediction (predict_keys')."""
+    from kilo import engine
+
+    base = base_of(p)
+    seen = engine.watch(frames_of(p, pred), [(_unwrap(m.tick, base) - base, m.tick, m.pitch, m.roll,
+                                            m.rate_pitch, m.rate_roll, m.rate_yaw) for _, m in tel],
+                        move=int(move))
+    return events.watched_again(seen, [t for t, _ in tel])
 
 
 def recorded(p: Play) -> dict[str, Any]:
-    """The play as the mind's watch judged it on Kilo: its recorded samples. After a stop
-    the watch goes on comparing the readings with the stopped move's path while the way down plays: those
-    readings count for OFF BALANCE (the rule judged them) but not in the differences from the model."""
-    stop = p.event.stop_us if p.event is not None and p.event.stop_us is not None else None
+    """The play as the mind's watch judged it on Kilo: its recorded samples (a stop's way down is not among them)."""
     out: dict[str, Any] = {"trick": p.name, "reason": _reason(p), "t_us": p.t_us, "keys": len(p.keys),
                            "off_balance": False, "source": "the mind's watch, as it ran on Kilo"}
     if p.watch:
         out["mind_watch"] = p.watch
-    out.update(_table(p, p.samples, p.telemetry, stop))
+    out.update(_table(p, p.samples, p.telemetry))
     return out
 
 
-def _table(p: Play, samples: list[events.WatchSample], telemetry: list[tuple[int, Any]], stop: int | None) -> dict:
+def _table(p: Play, samples: list[events.WatchSample], telemetry: list[tuple[int, Any]]) -> dict:
     """The watch's samples against the TELEMETRY each judged: the worst difference from the model, each axis's
     (measured - model, deg: the largest, signed, and when; the rms over the play), each frame's mean (the readings
-    while the model moves into it and holds it, up to where the play went off balance), and OFF BALANCE: when, how
-    far, the room it passed."""
-    from kilo import engine
-
-    acts = engine.acts_in()
+    while the model moves into it and holds it, up to where the play went off balance), and OFF BALANCE: where the
+    watch stopped it, by which rule, how far off he was."""
     tel = {m.tick: (t, m) for t, m in telemetry}
     out: dict[str, Any] = {}
     axes: dict[str, dict[str, Any]] = {"nose_up": {"worst": 0.0, "at_s": 0.0, "sq": 0.0},
@@ -323,50 +338,44 @@ def _table(p: Play, samples: list[events.WatchSample], telemetry: list[tuple[int
     per_frame: dict[int, list[float]] = {}
     worst: dict[str, Any] | None = None
     onset: dict[str, Any] | None = None
-    prev: tuple[float, float, float] | None = None
-    n = k = 0  # the readings judged, and compared with the move's path (up to a stop)
+    prev: tuple[int, tuple[float, float]] | None = None
+    n = 0
     for w in samples:
         tm = tel.get(w.tick)
         if tm is None:
             continue
         t, m = tm
         n += 1
-        dn = (-m.pitch / 16) - w.nose_model
-        dr = m.roll / 16 - w.roll_model
+        errs = (m.roll / 16 - w.expected[0], m.pitch / 16 - w.expected[1])  # the roll, TELEMETRY's pitch
+        dr, dn = errs[0], -errs[1]
         d = max(abs(dn), abs(dr))
-        compared = stop is None or t <= stop
-        if onset is None and compared:
+        if onset is None:
             pf = per_frame.setdefault(w.frame, [0, 0.0, 0.0])
             pf[0] += 1
             pf[1] += dn
             pf[2] += dr
-        for ax, v in (("nose_up", dn), ("roll", dr)) if compared else ():
+        for ax, v in (("nose_up", dn), ("roll", dr)):
             a = axes[ax]
             a["sq"] += v * v
             if abs(v) > abs(a["worst"]):
                 a["worst"], a["at_s"] = round(v, 1), round((t - p.t_us) / 1e6, 2)
-        k += compared
-        row = {"at_s": round((t - p.t_us) / 1e6, 2), "roll": round(m.roll / 16, 1), "model_roll": round(w.roll_model, 1),
-               "nose_up": round(-m.pitch / 16, 1), "model_nose_up": round(w.nose_model, 1), "off": round(d, 1),
+        row = {"at_s": round((t - p.t_us) / 1e6, 2), "roll": round(m.roll / 16, 1), "model_roll": round(w.expected[0], 1),
+               "nose_up": round(-m.pitch / 16, 1), "model_nose_up": round(-w.expected[1], 1), "off": round(d, 1),
                "frame": w.frame}
-        if w.watched and compared and (worst is None or d > worst["off"]):
+        if w.watched and (worst is None or d > worst["off"]):
             worst = row
-        ts, errs = w.watch_ms / 1000, (dr, -dn)
-        if w.past and w.over >= WATCH_OVER and onset is None and not w.own_band:
-            axis = 0 if abs(w.ahead_roll) > w.room_roll else 1
-            ahead = (w.ahead_roll, w.ahead_pitch)[axis]
-            rate = (errs[axis] - prev[1 + axis]) / (ts - prev[0]) if prev is not None and ts > prev[0] else 0.0
-            takes = (w.takes_roll, w.takes_pitch)[axis]
-            onset = dict(row, axis="roll" if axis == 0 else "pitch", error=round(errs[axis], 1), rate=round(rate, 1),
-                         ahead=round(ahead, 1), room=round((w.room_roll, w.room_pitch)[axis], 1),
-                         lead_s=round(acts.board_s if takes else acts.stop_s, 2), board_takes_back=takes)
-        prev = (ts, errs[0], errs[1])
+        if w.action == "STOP" and onset is None:
+            x = w.axis
+            rate = (errs[x] - prev[1][x]) / ((t - prev[0]) / 1e6) if prev is not None and t > prev[0] else 0.0
+            onset = dict(row, rule=w.rule, axis=("roll", "pitch")[x], error=round(errs[x], 1), rate=round(rate, 1),
+                         ahead=round(w.ahead[x], 1), room=round(w.room[x], 1), board_takes_back=w.takes[x])
+        prev = (t, errs)
     out["readings"] = n
     if n == 0:
         return out
     out["worst"] = worst
     for a in axes.values():
-        a["rms"] = round(math.sqrt(a.pop("sq") / max(1, k)), 2)
+        a["rms"] = round(math.sqrt(a.pop("sq") / n), 2)
     out["axes"] = axes
     out["frames"] = [{"frame": f, "readings": c, "nose_up": round(a / c, 2), "roll": round(b / c, 2)}
                      for f, (c, a, b) in sorted(per_frame.items())]
@@ -377,9 +386,9 @@ def _table(p: Play, samples: list[events.WatchSample], telemetry: list[tuple[int
 
 
 def judged(p: Play) -> dict[str, Any]:
-    """What ran on Kilo where the recording has it (the mind's watch samples: recorded()), else the watch
-    asked again on the laptop (judge()). judge() alone answers what today's model would have said."""
-    return recorded(p) if p.samples else judge(p)
+    """What ran on Kilo where the recording says it (recorded()), else the watch run again on the laptop (judge()).
+    judge() alone answers what today's model would have said."""
+    return recorded(p) if any(w.action is not None for w in p.samples) else judge(p)
 
 
 def judge_all(s: flight.Stream) -> list[dict[str, Any]]:
@@ -414,25 +423,11 @@ def format_report(rs: list[dict[str, Any]], path: str = "") -> str:
             o = r["onset"]
             L.append(f"  {'':8s}   !!! OFF BALANCE at +{o['at_s']:.2f}s: roll {o['roll']:+.1f} against the model's "
                      f"{o['model_roll']:+.1f}, nose up {o['nose_up']:+.1f} against {o['model_nose_up']:+.1f}: the "
-                     f"{o['axis']} {o['error']:+.1f} deg off at {o['rate']:+.0f} deg/s, {o['ahead']:+.1f} in "
-                     f"{o['lead_s']:.2f} s, past its room {o['room']:.1f}")
+                     f"{o['axis']} {o['error']:+.1f} deg off at {o['rate']:+.0f} deg/s, "
+                     + (f"{o['ahead']:+.1f} ahead, past its room {o['room']:.1f}" if o["rule"] == "ROOM"
+                        else f"rule {o['rule']}"))
     return "\n".join(L)
 
 
 def to_json(rs: list[dict[str, Any]]) -> str:
     return json.dumps(rs, indent=1, default=str)
-
-
-@dataclass
-class Reading:
-    """The TELEMETRY fields the watch reads (a fixture's)."""
-    tick: int
-    pitch: int
-    roll: int
-
-
-def from_fixture(d: dict[str, Any]) -> Play:
-    p = Play(d["name"], d["t_us"], d["end_us"], d["reason"], d["mirrored"], d["base_tick"])
-    p.keys = [Key(k[0], k[1], list(k[2]), k[3], k[4]) for k in d["keys"]]
-    p.telemetry = [(t, Reading(tick, pitch, roll)) for t, tick, pitch, roll in d["telemetry"]]
-    return p

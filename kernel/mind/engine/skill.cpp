@@ -281,16 +281,16 @@ bool Straight::step(const BodyModel& m, const Budget& bud) {
 
 // ---- Skills ---------------------------------------------------------------------------------
 
-// Risky: he would leave his feet, knees, haunches, belly and tail, roll, nose over or tip. A servo past what it
-// holds is not (the player warns and plays it: tricks::kTrickLoadWarn).
+// Risky: he would leave his feet, knees, haunches, belly and tail, roll, nose over or tip; or a servo gives way
+// (which the player refuses, whoever asks: tricks/player.h).
 void Skills::judge(Screen* s, const BodyModel& m) {
-  (void)m;
   s->risky = true;
   if ((s->contacts & ~kMayCarry) != 0) s->why = "something but his feet, knees, haunches, belly or tail on the floor";
   else if (s->roll_most > kRiskRollDeg) s->why = "on his side";
   else if (s->nose_up_lo < -kRiskNoseDownDeg) s->why = "on his nose";
   else if (s->nose_up_hi > kRiskNoseUpDeg) s->why = "over backward";
   else if (s->drop > kRiskDropMm) s->why = "tips over on the way";
+  else if (s->over_s > m.hold_over_s) s->why = "a servo gives way";
   else {
     s->risky = false;
     s->why = "";
@@ -657,7 +657,7 @@ void Skills::finish(const BodyModel& m) {
   t.repeats = c_.repeats > 1 ? c_.repeats : 0;
   t.joint_mask = 0;
   for (int k = 0; k < kJoints; k++) t.joint_mask = (uint16_t)(t.joint_mask | (1u << tricks::kCanonical[k]));
-  t.flags = tricks::kTrickLoadWarn;  // past what a servo holds: played with a warning
+  t.flags = 0;
   t.end_posture = home_;
   t.exp_roll = (int8_t)clamp((real)round_i((real)o.track_roll[n_ - 1] / 16), -127, 127);
   t.exp_pitch = (int8_t)clamp((real)round_i((real)-o.track[n_ - 1] / 16), -127, 127);

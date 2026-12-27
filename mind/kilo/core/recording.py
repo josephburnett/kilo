@@ -143,6 +143,9 @@ class Recording:
     def plays(self, lo: int = FROM, hi: int = TO) -> list[dict[str, Any]]:
         return self._asked(core.lib().kr_plays, "kr_play", lo, hi)
 
+    def watched(self, lo: int = FROM, hi: int = TO) -> list[dict[str, Any]]:
+        return self._asked(core.lib().kr_watch, "kr_watched", lo, hi)
+
 
 def joint_travel(arg: int) -> tuple[int, float]:
     """EVENT JOINT_TRAVEL's arg: the joint (0..15) and the cut in degrees (asked - reached, signed)."""

@@ -154,42 +154,37 @@ bool Recorder::span(const Run& r, uint32_t* first_seq, uint32_t* last_seq) const
   return true;
 }
 
-// What the watch saw of a play that is over (PLAY_VERDICT): how far off the model's attitude he got at most,
-// whether that was OFF BALANCE (the trick stopped) or the model refused the trick, the servo load it
-// predicted (the seconds past hold_kgcm), which servo (canonical id, as played), in the move into which
-// frame, and the least margin the model gave it; how far the play got (the furthest frame begun before a
-// stop). kilo.logs.learn reads them: the servos' strength against the pack's voltage, the margin that
-// separates the plays that held from those that fell; kilo.logs.battery counts the dip of a play stopped
-// past the load's frame.
+// What the mind concludes of a play that is over (VERDICT): how far off the model he got at most and at which
+// reading, whether the watch stopped it, or the check on the model that refused it; the servo load the model gives
+// it (the seconds past hold_kgcm), which servo (canonical id, as played), in the move into which frame, and its
+// least margin; how far the play got (the furthest frame begun before a stop). kilo.logs.learn reads them: the
+// servos' strength against the pack's voltage, the margin that separates the plays that held from those that fell;
+// kilo.logs.battery counts the dip of a play stopped past the load's frame.
 void Recorder::verdict(const tricks::PlayResult& r, uint64_t now) {
-  if (!r.has_worst && !r.refused) return;
-  kilo_rec_play_verdict_t v = {};
+  if (!r.worst.any && r.refused == KILO_MOVE_CHECK_NONE) return;
+  kilo_rec_verdict_t v = {};
   v.run = trick_;
   v.off_balance = r.off_balance ? 1 : 0;
-  v.refused = r.refused ? 1 : 0;
+  v.refused = r.refused;
   v.reached = r.reached;
-  if (r.has_worst) {
+  if (r.worst.any) {
     v.has_worst = 1;
-    v.worst = r.worst.d;
-    v.worst_roll_axis = r.worst.roll_axis ? 1 : 0;
+    v.worst_axis = r.worst.axis;
     v.worst_frame = r.worst.frame;
-    v.worst_at_ms = r.worst.at_ms;
-    v.roll = r.worst.roll;
-    v.model_roll = r.worst.roll_model;
-    v.nose_up = r.worst.nose;
-    v.model_nose_up = r.worst.nose_model;
+    v.worst = r.worst.off;
+    v.worst_tick = r.worst.tick;
+    v.worst_at_ms = r.worst.us / 1000u;
   }
-  if (r.predicted) {
-    v.predicted = 1;
+  v.adapted = r.adapted;
+  if (r.load_kgcm > 0) {
+    v.loaded = 1;
     v.load = (uint16_t)(r.load_kgcm * 100 + 0.5f);
     v.over = (uint16_t)(r.over_s * 100 + 0.5f);
-    v.overload = r.overload ? 1 : 0;
-    v.adapted = r.adapted;
     v.load_joint = (int8_t)r.load_joint;
     v.load_frame = r.load_frame;
     v.margin = (int16_t)planner::round_i(r.margin_mm * 10);
   }
-  typed_at(now, KILO_WALK_RECORD_PLAY_VERDICT, &v, sizeof v, trick_name_);
+  typed_at(now, KILO_WALK_RECORD_VERDICT, &v, sizeof v, trick_name_);
 }
 
 // The play stopped (PLAY_STOP): the watch's why, or a stop asked (by a newer key's move: REPLACED); the landing
@@ -205,27 +200,6 @@ void Recorder::stop_record(const tricks::TrickPlayer& p, uint64_t now) {
   s.land_from = s.landing ? from : 0xFF;
   s.land_to = s.landing ? to : 0xFF;
   typed_at(now, KILO_WALK_RECORD_PLAY_STOP, &s, sizeof s, trick_name_, r.guard != nullptr ? r.guard : "");
-}
-
-// Each reading the watch compared (WATCH), right after the TELEMETRY it judged.
-void Recorder::watch_sample(const tricks::TrickPlayer& p, uint64_t now) {
-  if (p.watch_samples() == watch_seen_) return;
-  watch_seen_ = p.watch_samples();
-  if (!following() || !p.watch().has_sample()) return;
-  const tricks::GuardWatch::Sample& x = p.watch().sample();
-  kilo_rec_watch_t w;
-  w.tick = p.watch_tick();
-  w.watch_ms = x.watch_ms;
-  w.frame = x.frame;
-  w.flags = x.flags;
-  w.nose_model = x.nose_model;
-  w.roll_model = x.roll_model;
-  w.ahead_roll = x.ahead[0];
-  w.ahead_pitch = x.ahead[1];
-  w.room_roll = x.room[0];
-  w.room_pitch = x.room[1];
-  w.over = x.over;
-  flight_.append(KILO_WALK_RECORD_WATCH, now, &w, sizeof w);
 }
 
 void Recorder::poll(const tricks::TrickPlayer& p) {
@@ -262,7 +236,6 @@ void Recorder::poll(const tricks::TrickPlayer& p) {
     }
   }
   judge(p, now);
-  watch_sample(p, now);
   if (following()) {
     bool acked = p.playing() || (r.state == tricks::PlayState::Done);
     if (acked && !play_marked_) {
@@ -368,7 +341,7 @@ void Recorder::trick_header(const tricks::Trick& t, uint32_t id, uint32_t play, 
 
 // The model's attitude path the player watches (engine/predict.h), once it plays: per frame the TELEMETRY
 // pitch (nose down +) and roll at the frame's end and the band's widening, tenths of a degree, the
-// adaptation's band (tricks/model.h kAdaptBandA16), and the moves' knots. `kilo.logs` reads it (trickrec: measured against the model on both axes).
+// adaptation's band ([loops.watch] adapt_band_deg), and the moves' knots. `kilo.logs` reads it (trickrec: measured against the model on both axes).
 void Recorder::model_marks(const tricks::TrickPlayer& p, uint64_t now) {
   const tricks::PlayResult& r = p.result();
   const tricks::Trick* t = p.trick();
@@ -380,7 +353,7 @@ void Recorder::model_marks(const tricks::TrickPlayer& p, uint64_t now) {
   for (int k = 0; k < 3; k++) {
     size_t n = format(buf, sizeof buf, "model %s=", keys[k]);
     for (uint8_t i = 0; i < pr.n; i++) n += format(buf + n, sizeof buf - n, i ? ",%d" : "%d", (int)rows[k][i] * 10 / 16);
-    if (k == 2) format(buf + n, sizeof buf - n, " band=%d", (int)tricks::kAdaptBandA16 * 10 / 16);
+    if (k == 2) format(buf + n, sizeof buf - n, " band=%d", (int)planner::round_i(p.model().watch.adapt_band_deg * 10));
     mark_line(buf, now);
   }
   // the moves' knots (engine/predict.h), only the frames that have one: frame:thousandths of the way:pitch:roll
@@ -406,7 +379,6 @@ void Recorder::judge(const tricks::TrickPlayer& p, uint64_t now) {
   const char* name = p.trick() != nullptr ? p.trick()->name : "?";
   if (r.off_balance) metrics_->off_balance.add(name);
   if (r.refused) metrics_->model_refused.add(name);
-  if (r.overload) metrics_->overload.add(name);
   for (uint8_t i = 0; i < r.adapted; i++) metrics_->adapted.add(name);
 }
 
