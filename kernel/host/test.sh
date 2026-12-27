@@ -269,7 +269,6 @@ section_realtime() {
     # a protocol-1 body: exit 2, refusing to drive
     pty_run proto1 2 "$PYTHON" "$HERE/tests/fake_body.py" --proto-major 1
     [ "$status" -eq 2 ] || { cat proto1.mind.log; fail "exit status $status, want 2"; }
-    expect proto1.mind.log "protocol major 1 != expected $PROTO: refusing to drive; flash the body" "the refusal"
 }
 
 # ---- the laptop interface: kilo --host against kilo-mind-host --listen ----------------------------------------

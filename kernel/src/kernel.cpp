@@ -50,7 +50,7 @@
 //   steady on      starting up
 //   0.5 Hz blink   no body: no HELLO yet, or no TELEMETRY for 300 ms
 //   2 Hz blink     the body is alive: TELEMETRY flowing
-//   5 Hz blink     the body speaks another protocol major: not driven (flash it)
+//   5 Hz blink     the body speaks another protocol: not driven (flash it)
 //   double flash   flashing the body, or writing a kernel update to the card
 //                  (two 100 ms flashes a second)
 //   50 ms flash    light sleep (one every 5 s)
