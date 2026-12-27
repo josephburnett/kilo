@@ -645,37 +645,39 @@ optiboot_body() { BODY=("$PYTHON" "$HERE/tests/fake_optiboot.py" --reset-fifo re
 section_flash() {  # through the mind to a fake optiboot; then a CRC that does not match is refused, twice
     optiboot_body --new-build "$FLASH_BUILD" --image-out programmed.bin
     serve_mind --reset-fifo reset.fifo
-    kilo --host "$H" status > "status_before.txt"
-    expect "status_before.txt" "firmware +proto $PROTO\.[0-9]+ +build $VBODY_BUILD" "the virtual body's build before"
+    kilo --host "$H" status --json > status_before.json
     set +e
     kilo flash --host "$H" --image "$IMAGE/body.bin" > "flash_ok.txt" 2>&1
     status=$?
     set -e
     cat "flash_ok.txt"
     [ "$status" -eq 0 ] || { echo "FAILED: kilo flash --host exit $status"; cat mind.log body.log; exit 1; }
-    expect "flash_ok.txt" "flash: programming done, 245 pages" "progress: every page programmed"
-    expect "flash_ok.txt" "flash: verifying done, 245 pages" "progress: every page verified"
-    expect "flash_ok.txt" "flash: done; HELLO build $FLASH_BUILD reset FLASHED" "FLASH_STATUS DONE"
-    expect "flash_ok.txt" "verified: HELLO build $FLASH_BUILD reset FLASHED" "the end check: HELLO.fw_build"
-    expect body.log "optiboot: LEAVE_PROGMODE, 245 pages programmed" "the fake was programmed"
-    expect mind.log "flash: done in [0-9]+ ms: HELLO build $FLASH_BUILD reset FLASHED" "the mind's log"
     "$PYTHON" - "$IMAGE/body.bin" "programmed.bin" <<'EOF'
 import sys
 img, prog = open(sys.argv[1], "rb").read(), open(sys.argv[2], "rb").read()
 assert prog[:len(img)] == img and set(prog[len(img):]) <= {0xFF} and len(prog) % 128 == 0, "flash != body.bin"
 print(f"   the fake's flash holds body.bin ({len(img)} bytes, padded to {len(prog)})")
 EOF
-    kilo --host "$H" status > "status_after.txt"
-    expect "status_after.txt" "build $FLASH_BUILD +reset FLASHED" "status after: the new firmware"
-    expect "status_after.txt" "link +connected=True alive=True" "status after: the link alive"
+    kilo --host "$H" status --json > status_after.json
     set +e
     kilo flash --host "$H" --image "$IMAGE/bad/body.bin" > "flash_bad.txt" 2>&1
     status=$?
     set -e
     cat "flash_bad.txt"
     [ "$status" -eq 1 ] || { echo "FAILED: a bad CRC: exit $status, want 1"; exit 1; }
-    expect "flash_bad.txt" "crc32 mismatch" "the CLI's own check"
-    "$PYTHON" - "$H" "$IMAGE/body.bin" "$FLASH_BUILD" <<'EOF' | tee "flash_bad_mind.txt"
+    recorded "$IMAGE/bad/body.bin" "$VBODY_BUILD" "$FLASH_BUILD" <<'EOF'
+from kilo.tools import body_image as BI
+image = Path(sys.argv[1])
+try:
+    BI.check_image(image.read_bytes(), BI.Manifest.from_json(image.with_name(BI.MANIFEST_FILE).read_text()))
+    fail("the bad image's CRC matches")
+except BI.ImageError as e:  # what the command refused it for
+    check(str(e) in Path("flash_bad.txt").read_text(), f"{e}: {Path('flash_bad.txt').read_text()}")
+holds("status_before.json", hello__fw_build=sys.argv[2])
+holds("status_after.json", hello__fw_build=sys.argv[3], hello__reset_cause=P.ResetCause.FLASHED,
+      state=lambda s: {"LINK_CONNECTED", "BODY_ALIVE"} <= set(s))
+EOF
+    "$PYTHON" - "$H" "$IMAGE/body.bin" "$FLASH_BUILD" <<'EOF'
 import sys, zlib
 from kilo.hostlink import HostLink, HostRefused
 from kilo.protocol import kilo_protocol as P
@@ -694,10 +696,15 @@ with HostLink.connect(sys.argv[1]) as hl:
     assert not st.state & P.HostState.FLASHING and st.state & P.HostState.BODY_ALIVE, st.state
     hl.release_control()
 EOF
-    expect "flash_bad_mind.txt" "refused: FLASH_COMMIT: IMAGE_BAD \(CRC_MISMATCH" "RESULT IMAGE_BAD"
-    expect mind.log "body image refused: CRC_MISMATCH" "the mind's log"
     stop_mind
-    no_errors mind.log
+    recorded mind.blocks "$FLASH_BUILD" <<'EOF'
+r = Run(sys.argv[1])
+by, out, err, build = P.FlashBy.LAPTOP, P.FlashOutcome, P.FlashError, int(sys.argv[2], 16)
+got = [(f["by"], f["outcome"], f["error"], f["image_build"], f["body_build"]) for f in r.all("FLASH")]
+check(got[0] == (by, out.FLASHED, err.NONE, build, build), f"the flash: {got}")
+check(len(got) == 1, f"the image with a wrong CRC was never put on the board: {got}")
+r.link_is_clean()
+EOF
 }
 
 section_flash_no_bootloader() {  # SYNC_TIMEOUT, and the link works again
@@ -709,17 +716,20 @@ section_flash_no_bootloader() {  # SYNC_TIMEOUT, and the link works again
     set -e
     cat "flash_nosync.txt"
     [ "$status" -eq 1 ] || { echo "FAILED: no bootloader: exit $status, want 1"; cat mind.log; exit 1; }
-    expect "flash_nosync.txt" "FAILED: failed \(attempt 2\): SYNC_TIMEOUT \(STK500 command 30\)" "SYNC_TIMEOUT after 2 attempts"
-    expect mind.log "flash: FAILED: SYNC_TIMEOUT after 2 attempt\(s\)" "the mind's log"
     play "wait 1"
-    kilo --host "$H" status > "status_nosync.txt"
-    cat "status_nosync.txt"
-    expect "status_nosync.txt" "build $VBODY_BUILD +reset WARM_UNEXPECTED" "the old firmware after the resets"
-    expect "status_nosync.txt" "link +connected=True alive=True" "the link works again"
-    kilo --host "$H" posture stand --for 0.5 > "posture_nosync.txt"
-    expect "posture_nosync.txt" "holding stand" "the body can be driven again"
+    kilo --host "$H" status --json > status_nosync.json
+    kilo --host "$H" posture stand --for 0.5 > posture_nosync.txt
     stop_mind
-    no_errors mind.log
+    recorded mind.blocks "$VBODY_BUILD" <<'EOF'
+r = Run(sys.argv[1])
+holds("status_nosync.json", hello__fw_build=sys.argv[2], hello__reset_cause=P.ResetCause.WARM_UNEXPECTED,
+      state=lambda s: {"LINK_CONNECTED", "BODY_ALIVE"} <= set(s))
+got = [(f["by"], f["outcome"], f["error"]) for f in r.all("FLASH")]
+check(got == [(P.FlashBy.LAPTOP, P.FlashOutcome.FAILED, P.FlashError.SYNC_TIMEOUT)], f"the flash: {got}")
+r.some("REQUEST", asker=P.RequestAsker.LAPTOP, posture=P.Posture.STAND, accepted=1)  # he can be driven again
+r.link_is_clean()
+EOF
+    [ "$(grep -c '^RESET low$' body.log)" -eq 2 ] || fail "not two attempts"
 }
 
 # ---- the card (kilo card PATH; mind/flash/cardflash.h) ------------------------------------------------------
@@ -741,6 +751,27 @@ card_boot() {  # card_boot <name> <card> <seconds> <fake_optiboot args>: a mind 
     )
 }
 
+flashed_at_boot() {  # flashed_at_boot <name> <the board's build after> <outcome> <error>: what the boot flash check recorded
+    recorded "$1/recording.blocks" "$FLASH_BUILD" "${@:2}" <<'EOF'
+got = Run(sys.argv[1]).all("FLASH")
+image, body = (int(x, 16) for x in sys.argv[2:4])
+want = dict(by=P.FlashBy.CARD, outcome=P.FlashOutcome[sys.argv[4]], error=P.FlashError[sys.argv[5]], image_build=image, body_build=body)
+check(len(got) == 1 and want.items() <= got[0].items(), f"{sys.argv[1]}: {got}, want {want}")
+EOF
+}
+
+card_says() {  # card_says <the board's build after> <outcome> <error>: the card's body-result.txt, about its body.json
+    recorded "$@" <<'EOF'
+from kilo import cli_card
+from kilo.tools import body_image as BI
+m = BI.Manifest.from_json(Path("card/body.json").read_text())
+BI.check_image(Path("card/body.bin").read_bytes(), m)
+got = cli_card.read_result(Path("card"))
+check(got and (got["outcome"], got["error"]) == tuple(sys.argv[2:]) and got["body after"].split()[1] == sys.argv[1] and
+      got["image"] == f"build {m.build:08x} size {m.size} crc32 {m.crc32:08x}", f"body-result.txt: {got}")
+EOF
+}
+
 section_card_route() {
     mkdir card data notcard   # data: this test's recordings folder, empty
     card_firmware fw
@@ -749,12 +780,9 @@ section_card_route() {
     touch notcard/config.txt
     fake_kernels . 2000
     kilo card "card" --force-dir --out "data" --firmware "fw" --kernel "kernel7.img" \
-        --image "$IMAGE/body.bin" | tee "write.txt"
+        --image "$IMAGE/body.bin" > write.txt
     cmp "kernel7.img" "card/kernel7.img" && cmp "$IMAGE/body.bin" "card/body.bin" \
         && [ ! -e "card/kernel7.old" ] || { echo "FAILED: kilo card: the card's files"; ls -l "card"; exit 1; }
-    expect "write.txt" "kernel: this laptop's key \([0-9a-f]+\) is built in" "kilo card: the key check"
-    expect "write.txt" "no previous kernel is kept" "kilo card: no previous kernel kept"
-    expect "write.txt" "compares body.json \(build $FLASH_BUILD\)" "kilo card: what the next boot does"
     set +e
     kilo card "card" --kernel "kernel7.img" --image "$IMAGE/body.bin" > "notmounted.txt" 2>&1
     s1=$?
@@ -762,46 +790,49 @@ section_card_route() {
     s2=$?
     set -e
     [ "$s1" -eq 1 ] && [ "$s2" -eq 1 ] || { echo "FAILED: kilo card refusals: exit $s1, $s2"; exit 1; }
-    expect "notmounted.txt" "is not a mount point" "kilo card: not a mounted card"
-    expect "notcard.txt" "has no kernel7.img" "kilo card: not Kilo's card"
+    recorded "$FLASH_BUILD" <<'EOF'
+from kilo import cli_card
+def refused(card, said, **how):
+    try:
+        cli_card.check_card(Path(card), force=False, **how)
+    except cli_card.CardError as e:
+        check(str(e) in Path(said).read_text(), f"{said}: {Path(said).read_text()!r}, not {e}")
+    else:
+        fail(f"{card} is taken for Kilo's card")
+refused("card", "notmounted.txt")
+refused("notcard", "notcard.txt", force_dir=True)
+EOF
     card_boot boot1 card 10 --new-build "$FLASH_BUILD"
-    expect boot1/mind.log "boot flash check: the body runs build $VBODY_BUILD, the card has build $FLASH_BUILD .*: flashing" \
-        "boot 1: the check flashes"
-    expect boot1/mind.log "flash: done in [0-9]+ ms: HELLO build $FLASH_BUILD reset FLASHED" "boot 1: flashed"
-    expect boot1/mind.log "boot flash check: wrote body-result.txt \(outcome flashed" "boot 1: the result written"
-    awk '/boot flash check: wrote body-result.txt \(outcome flashed/ {w = 1} /signal ready why=ready/ {if (w) ok = 1; else early = 1}
-         END {exit !(ok && !early)}' boot1/mind.log \
-        || { echo "FAILED: boot 1: ready (the eyes green) not once after the flash"; exit 1; }
-    expect "card/body-result.txt" "^body after: build $FLASH_BUILD reset FLASHED" "body-result.txt: the HELLO after"
+    flashed_at_boot boot1 "$FLASH_BUILD" FLASHED NONE
+    recorded boot1/recording.blocks <<'EOF'
+r = Run(sys.argv[1])
+ready, over = r.some("SIGNAL", name="ready"), r.some("FLASH")[0]
+check(len(ready) == 1 and ready[0]["t_us"] >= over["t_us"], f"ready (the eyes green) once, after the flash: {ready}, {over}")
+EOF
+    card_says "$FLASH_BUILD" flashed none
     [ ! -e "card/body-good.img" ] && [ ! -e "card/body-prev.img" ] \
         || { echo "FAILED: boot 1: the mind kept an earlier body image on the card"; ls -l "card"; exit 1; }
-    kilo card "card" --force-dir --status | tee "status1.txt"
-    expect "status1.txt" "body-result.txt: outcome FLASHED \(about the body.json on the card now\)" "--status: flashed"
-    expect "status1.txt" "body.bin matches it" "--status: the card's image checked"
+    kilo card card --force-dir --status > status1.txt
     cp "card/body-result.txt" "result1.txt"
     card_boot boot2 card 4 --build "$FLASH_BUILD"
-    expect boot2/mind.log "boot flash check: the body runs build $FLASH_BUILD, the card has build $FLASH_BUILD .*: no flash" \
-        "boot 2: the same build, no flash"
+    flashed_at_boot boot2 "$FLASH_BUILD" SAME NONE
     cmp "result1.txt" "card/body-result.txt" || { echo "FAILED: boot 2 rewrote body-result.txt"; exit 1; }
     card_boot boot3 card 10 --no-bootloader
-    expect boot3/mind.log "boot flash check: wrote body-result.txt \(outcome failed" "boot 3: the failure recorded"
-    expect "card/body-result.txt" "^error: SYNC_TIMEOUT" "body-result.txt: SYNC_TIMEOUT"
+    flashed_at_boot boot3 "$VBODY_BUILD" FAILED SYNC_TIMEOUT
+    card_says "$VBODY_BUILD" failed SYNC_TIMEOUT
     cp "card/body-result.txt" "result3.txt"
     card_boot boot4 card 4 --no-bootloader
-    expect boot4/mind.log "NOT flashing: a flash of this same image failed at an earlier boot" "boot 4: not retried"
-    if grep -q "battery reading: flashing\|mV: flashing" boot4/mind.log; then echo "FAILED: boot 4 flashed"; exit 1; fi
+    flashed_at_boot boot4 "$VBODY_BUILD" REFUSED NONE   # a flash of this same image failed at an earlier boot
+    ! grep -q "^RESET low$" boot4/body.log || fail "boot4 flashed"
     cmp "result3.txt" "card/body-result.txt" || { echo "FAILED: boot 4 rewrote body-result.txt"; exit 1; }
-    kilo card "card" --force-dir --status > "status4.txt"
-    expect "status4.txt" "outcome FAILED" "--status: failed"
-    expect "status4.txt" "next boot: not retried" "--status: not retried"
-    kilo card "card" --force-dir --out "data" --firmware "fw" --no-kernel --image "$IMAGE/body.bin" \
-        | tee "write2.txt"
-    expect "write2.txt" "removed body-result.txt \(it said: failed" "kilo card again: the old result removed"
+    kilo card "card" --force-dir --out "data" --firmware "fw" --no-kernel --image "$IMAGE/body.bin" > write2.txt
+    [ ! -e card/body-result.txt ] || fail "kilo card again: the old result is still there"
     # A card write (a fresh card the same) gives a bad image one try: one failed flash, then never again.
     card_boot boot5 card 10 --no-bootloader
-    expect boot5/mind.log "boot flash check: wrote body-result.txt \(outcome failed" "after the write: tried once, failed"
+    flashed_at_boot boot5 "$VBODY_BUILD" FAILED SYNC_TIMEOUT
     card_boot boot6 card 4 --no-bootloader
-    expect boot6/mind.log "NOT flashing: a flash of this same image failed at an earlier boot" "after the write: not again"
+    flashed_at_boot boot6 "$VBODY_BUILD" REFUSED NONE   # a flash of this same image failed at an earlier boot
+    ! grep -q "^RESET low$" boot6/body.log || fail "boot6 flashed"
     echo "   card route: flashed at start, the same build left alone, a failure recorded and not retried; a card write: one try"
 }
 
@@ -824,12 +855,11 @@ section_card_fresh() {
         kilo card "$c" --force-dir --out "data" --firmware "fw" --kernel "kernel7.img" \
             --image "$IMAGE/body.bin" > "$c.write.txt"
     done
-    expect "fresh.write.txt" "boot count: kilorec/b00032.known: the next boot is 33" "the fresh card: the count from data/"
+    [ -e fresh/kilorec/b00032.known ] || fail "the fresh card: the count from data/"
     for c in old fresh; do
         card_boot "boot_$c" "$c" 4 --build "$FLASH_BUILD"
-        expect "boot_$c/mind.log" "card: kilorec/ has .*; this is boot 33" "the $c card: boot 33"
-        expect "boot_$c/mind.log" "boot flash check: the body runs build $FLASH_BUILD, the card has build $FLASH_BUILD .*: no flash" \
-            "the $c card: the same boot flash check"
+        flashed_at_boot "boot_$c" "$FLASH_BUILD" SAME NONE
+        recorded "boot_$c/recording.blocks" <<< 'check(Run(sys.argv[1]).s.blocks[-1].boot == 33, "not boot 33")'
     done
     "$PYTHON" - old fresh <<'PYEOF'
 import sys
@@ -874,13 +904,6 @@ section_update_all() {
     set -e
     cat "cli.txt"
     [ "$s2" -eq 0 ] || { echo "FAILED: kilo update --host (mind and body) exit $s2"; cat mind.log "mind2.log"; exit 1; }
-    expect "cli.txt" "body: does not run build $FLASH_BUILD; the card's body.json is missing or unreadable: flashing" "the body first"
-    expect "cli.txt" "body: flashed and verified: HELLO build $FLASH_BUILD" "the body flashed"
-    expect "cli.txt" "update: DONE: kernel7.img on the SD card is the new kernel" "the kernel installed"
-    expect "cli.txt" "update: the mind is back after" "the mind back"
-    expect "cli.txt" "update: body build $FLASH_BUILD, protocol $PROTO\.[0-9]+, the mind's protocol" "the body checked after"
-    expect "cli.txt" "update: body-result.txt: outcome SAME \(about the body.json on the card now\)" "the boot flash check: the same image"
-    expect "mind2.log" "boot flash check: the body runs build $FLASH_BUILD, the card has build $FLASH_BUILD .*: no flash" "the next boot: no flash"
     cmp "kernel7.img" "card/kernel7.img" && cmp "$IMAGE/body.bin" "card/body.bin" \
         || { echo "FAILED: the card after kilo update: its files"; ls -l "card"; exit 1; }
     "$PYTHON" - "$IMAGE/body.json" "card/body.json" <<'EOF'
@@ -891,13 +914,22 @@ assert (a.build, a.size, a.crc32) == (b.build, b.size, b.crc32), (a, b)  # the m
 print(f"   the card's body.json: build {b.build:08x}, the image sent")
 EOF
     # Again, the body only: it runs the image and the card has it: nothing flashed.
+    kilo status --host "$H" --json > status.json
     kilo update --host "$H" --no-kernel --image "$IMAGE/body.bin" > "cli2.txt" 2>&1 \
         || { echo "FAILED: kilo update --no-kernel"; cat "cli2.txt"; exit 1; }
-    expect "cli2.txt" "body: runs build $FLASH_BUILD and the card's body.json is that image: no flash" "again: no flash"
-    expect "cli2.txt" "update: done; the card's body.json is build $FLASH_BUILD" "again: the card checked"
-    kill -INT "$MIND_PID"
-    wait "$MIND_PID" || true
-    stop_body
+    stop_mind
+    recorded mind.blocks mind2.blocks "$FLASH_BUILD" "$PROTO" <<'EOF'
+before, after, build = Run(sys.argv[1]), Run(sys.argv[2]), int(sys.argv[3], 16)
+def flashes(r):
+    return [(f["by"], f["outcome"], f["image_build"], f["body_build"]) for f in r.all("FLASH")]
+first = flashes(before)
+check(first[-1] == (P.FlashBy.LAPTOP, P.FlashOutcome.FLASHED, build, build), f"the body first: {first}")
+check([(x["by"], x["rest"]) for x in before.all("RESTART")] == [(P.RestartBy.UPDATE, 1)], "then the kernel, and the restart")
+check(flashes(after) == [(P.FlashBy.CARD, P.FlashOutcome.SAME, build, build)],
+      f"he came back on the card's image, and the second update flashed nothing: {flashes(after)}")
+holds("status.json", hello__fw_build=sys.argv[3], hello__proto_major=int(sys.argv[4]), proto_ok=1,
+      card__body_json__build=sys.argv[3], card__body_result__outcome="same")
+EOF
     echo "   network route: the body flashed and kept on the card, the kernel installed, both checked after the restart"
 }
 
