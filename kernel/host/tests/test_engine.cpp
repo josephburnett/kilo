@@ -14,6 +14,8 @@
 #include <cstring>
 #include <initializer_list>
 #include "engine/heading.h"
+#include "state/kilo.h"
+#include "engine/sway.h"
 #include "engine/paw.h"
 #include "engine/posture.h"
 #include "engine/pop.h"
@@ -458,11 +460,13 @@ void test_the_pop() {
 void test_the_heading_hold() {
   Solver& s = g_s;
   s.start(*find_gait("walk"), Direction::Forward, 58, 0);
-  HeadingHold h;
-  h.start(0);
+  BodyModel none = s.model();  // no turn of its own known
+  none.yaw_dps[0] = 0;
+  HeadingHold h(none);
   for (int t = 0; t < 100; t++) {  // 2 s at 1 deg/s to the left
     h.add(1, engine::kTickS);
     h.apply(s);
+    s.set_trim(h.trim());
     s.next();
   }
   CHECKF(h.holding() && h.motion() == Motion::Straight && h.plan_dps() == 0 && h.trim() < -0.05 &&
@@ -472,6 +476,7 @@ void test_the_heading_hold() {
   for (int t = 0; t < 1000; t++) {  // 20 s at 10 deg/s: more than the hold may answer
     h.add(10, engine::kTickS);
     h.apply(s);
+    s.set_trim(h.trim());
     s.next();
   }
   // at the bound the own turn learns no further that way: no wind-up
@@ -529,12 +534,12 @@ void test_the_turn_in_place_is_held() {
     for (int twice = 0; twice < 2; twice++) {
       Solver& s = g_s;
       s.start(*find_gait("walk"), left ? Direction::Left : Direction::Right, v, 0);
-      HeadingHold h;
-      h.start(model_own_dps(m, 0, Motion::Turn));
+      HeadingHold h(m);
       const real own = model_own_dps(m, 0, Motion::Turn) * (twice ? 2 : 1);  // the body's own turn
       real turned = 0, planned = 0;
       for (int t = 0; t < 1500; t++) {  // 30 s: the body turns as the plan's strides and its own turn say
         h.apply(s);
+        s.set_trim(h.trim());
         HoldPlan p = hold_plan(s);
         real yaw = p.rate_dps + own + p.gain_dps * h.trim();
         h.add(yaw, engine::kTickS);
@@ -620,37 +625,102 @@ void test_the_trim_keeps_the_speed() {
 // The walker's odometry (engine/walker.h Odometer): the feet's push x the ground fraction, along the
 // heading; ticks solved again from a copy of the solver (the quick stop) are not counted twice.
 Solver g_copy;
+// A walk's ticks with its sway, as the walker makes them.
+struct Swaying {
+  const state::Body body{power::MoveTable{nullptr, 0, 7400}};
+  Solver& s;
+  Sway now;
+  explicit Swaying(Solver& solver) : s(solver) {}
+  const Sway& next() {
+    s.next();
+    const Sway before = now;
+    walk_sway(body, s, before, &now);
+    return now;
+  }
+};
 void test_the_odometry() {
   Solver& s = g_s;
   s.start(*find_gait("walk"), Direction::Forward, 58, 0);
+  Swaying w(s);
   Odometer o, ref;
   for (int t = 0; t < 600; t++) {
-    const TickPlan& tp = s.next();
-    o.add(tp, (real)0.73, 0);
-    ref.add(tp, (real)0.73, 0);
+    const Sway& at = w.next();
+    o.add(at, 0);
+    ref.add(at, 0);
   }
-  double secs = o.ticks() * 0.02;
+  const double share = w.body.ground_frac[0], secs = o.ticks() * 0.02;
   CHECKF(std::fabs(o.pushed_mm() / secs - 58) < 4, "pushed %.0f mm in %.1f s", (double)o.pushed_mm(), secs);
-  CHECKF(std::fabs(o.travel_mm() - 0.73 * o.pushed_mm()) < 0.01 && std::fabs(o.x_mm() - o.travel_mm()) < 0.01 &&
+  CHECKF(std::fabs(o.travel_mm() - share * o.pushed_mm()) < 0.05 && std::fabs(o.x_mm() - o.travel_mm()) < 0.01 &&
              std::fabs(o.y_mm()) < 0.01,
          "travel %.1f x %.1f y %.1f", (double)o.travel_mm(), (double)o.x_mm(), (double)o.y_mm());
-  // a quick stop: three ticks solved, then the solver put back and they are solved again
+  // a quick stop: three ticks solved, then the solver and the sway put back and they are solved again
   g_copy = s;
-  for (int t = 0; t < 3; t++) o.add(s.next(), (real)0.73, 0);
+  const Sway put_back = w.now;
+  for (int t = 0; t < 3; t++) o.add(w.next(), 0);
   s = g_copy;
+  w.now = put_back;
   for (int t = 0; t < 40; t++) {
-    const TickPlan& tp = s.next();
-    o.add(tp, (real)0.73, 0);
-    ref.add(tp, (real)0.73, 0);
+    const Sway& at = w.next();
+    o.add(at, 0);
+    ref.add(at, 0);
   }
   CHECKF(std::fabs(o.pushed_mm() - ref.pushed_mm()) < 1e-3 && o.ticks() == ref.ticks(), "replanned: %.2f against %.2f",
          (double)o.pushed_mm(), (double)ref.pushed_mm());
   // turned 90 degrees left: the travel goes to y
   Odometer q;
   s.start(*find_gait("walk"), Direction::Forward, 58, 0);
-  for (int t = 0; t < 300; t++) q.add(s.next(), 1, 90);
+  w.now = Sway();
+  for (int t = 0; t < 300; t++) q.add(w.next(), 90);
   CHECKF(std::fabs(q.x_mm()) < 0.5 && std::fabs(q.y_mm() - q.travel_mm()) < 0.5, "x %.1f y %.1f", (double)q.x_mm(),
          (double)q.y_mm());
+}
+
+// The sway (engine/sway.h): stopped on four feet he stands as the feet do, level on what the sensor reads; the trot, whose
+// feet say nothing of it, rocks him from side to side on every pair; and a turn asked is the model's share of the wheels'.
+void test_the_sway() {
+  Solver& s = g_s;
+  Swaying w(s);
+  s.start(*find_gait("trot"), Direction::Forward, 144, 0);
+  int16_t lo = 0, hi = 0;
+  uint32_t two = 0;
+  for (int t = 0; t < 400; t++) {
+    const Sway& at = w.next();
+    if (t < 100) continue;
+    const int16_t roll = (int16_t)planner::round_i(at.swing_deg(kRollAxis) * 16);
+    lo = roll < lo ? roll : lo, hi = roll > hi ? roll : hi;
+    int n = 0;
+    for (int leg = 0; leg < kLegs; leg++) n += at.carries >> leg & 1;
+    two += n == 2;
+    CHECK(at.room_deg[kRollAxis] > 10 && at.room_deg[kPitchAxis] > at.room_deg[kRollAxis]);
+  }
+  CHECKF(hi - lo > 2 * 16 && hi - lo < 12 * 16 && two > 50, "%.1f deg from side to side, %u ticks on two feet", (hi - lo) / 16.0,
+         (unsigned)two);
+  s.stop();
+  for (int t = 0; t < 400; t++) w.next();
+  CHECKF(s.done() && w.now.carries == 0xF && std::fabs(w.now.swing_deg(kRollAxis)) < 0.3 && std::fabs(w.now.swing_deg(kPitchAxis)) < 0.8,
+         "standing: %.2f and %.2f off the feet", (double)w.now.swing_deg(kRollAxis), (double)w.now.swing_deg(kPitchAxis));
+  CHECK(w.now.overs == 0);
+  // the model's own fall is not taken for his: with both left legs up it goes over, and stands up again
+  TickPlan p = s.last();
+  p.support = p.support & (uint8_t)~((1u << LF) | (1u << LB));
+  p.zq[LF] = p.zq[LB] = 4 * 40;
+  double most = 0;
+  for (int t = 0; t < 100; t++) {
+    const Sway before = w.now;
+    p.tick++;
+    sway(w.body, p, 0, false, before, &w.now);
+    most = std::fmax(most, std::fabs(w.now.swing_deg(kRollAxis)));
+  }
+  CHECKF(w.now.overs > 0 && most > 20 && most < 45, "over %u times, %.0f deg at most", (unsigned)w.now.overs, most);
+  w.now = Sway();
+  s.start(*find_gait("walk"), Direction::Left, 58, 0);
+  double turned = 0;
+  for (int t = 0; t < 600; t++) {
+    const double dps = (double)w.next().turn_dps;
+    if (t >= 200) turned += dps / 400;
+  }
+  const double asked = hold_plan(s).rate_dps;
+  CHECKF(asked > 10 && std::fabs(turned - asked) < 0.1 * asked, "turns %.1f deg/s, asked %.1f", turned, asked);
 }
 
 }  // namespace
@@ -922,6 +992,7 @@ int main() {
       CASE(test_the_turn_in_place_is_held),
       CASE(test_the_trim_keeps_the_speed),
       CASE(test_the_odometry),
+      CASE(test_the_sway),
       CASE(test_the_levels_are_honest),
   });
 }

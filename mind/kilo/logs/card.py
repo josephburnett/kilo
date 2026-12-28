@@ -116,8 +116,6 @@ def _off(o: dict[str, Any]) -> str:
         t += f", {o['grown_deg']:+.1f} more while the board acted (allowed {o['grown_room_deg']:.1f})"
     if o["room_deg"]:
         t += f": {o['share']:.0%}" + (f" of {o['rule']}" if o["rule"] else "") + (" by today's watch" if o["todays"] else "")
-    if o["lean_deg"]:
-        t += f"; leaned {abs(o['lean_deg']):.1f} deg to his {'left' if o['lean_deg'] > 0 else 'right'} at most (not predicted)"
     if o["count"]:
         what = ("catch", "catches") if o["walk"] else ("reading", "readings")
         t += f"; {o['count']} {what[o['count'] != 1]}"

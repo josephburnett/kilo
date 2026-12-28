@@ -168,7 +168,6 @@ struct kr_off {
   int32_t board_takes, walk, count, todays;  // todays: the mind that made the recording had no such rule
   double grown_deg, grown_room_deg;
   double worst_deg;
-  double lean_deg;  // a walk's largest roll, which the watch's model of a walk does not predict
   double down_deg;  // stopped: the largest error on the way down (0: not recorded)
   char rule[12];
   char why[160];

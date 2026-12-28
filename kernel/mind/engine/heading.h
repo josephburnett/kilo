@@ -33,19 +33,27 @@
 //   deg/s at every speed (the walk's shows no trend from 23 to 64 mm/s;
 //   [model.travel] walk_yaw_dps), so it carries over a speed change. A walk
 //   starts from the last walk's in that gait and motion (straight, turning in
-//   place: the Walker keeps them, starting from the model's *_yaw_dps and
+//   place: it keeps them, starting from the model's *_yaw_dps and
 //   *_turn_yaw_dps), and the walk's end logs it with the rate planned and the
 //   rate he turned. At its bound the trim stops learning further that way.
 // - A steer asked (A6, C6 walking), marching or a stop: no hold; the learned
 //   turn stays steered off, and when the walk is straight again the heading
 //   he has then is the one he holds. So a steering key changes the heading
 //   he holds.
+// As stages (protocol/streams.toml). gyro_offset runs on every reading between walks. walk_hold runs on every reading of
+// a walk, and before a tick is planned with none come (so a change asked is answered at once): it predicts the turn (the
+// model's share of what the strides ask, engine/sway.h, and the own turn as learned), takes the gyro's less it, and
+// makes the trim. What the model has wrong shows in that residual by gait and speed: `kilo log walks`.
 #ifndef KILO_MIND_ENGINE_HEADING_H
 #define KILO_MIND_ENGINE_HEADING_H
 #include <stdint.h>
 #include "engine/solve.h"
 
 namespace kilo {
+namespace state {
+struct Reading;
+struct Sensed;
+}
 namespace engine {
 
 // The loop's numbers (spec [loops.heading], which says what each is).
@@ -119,18 +127,20 @@ real trim_for(real own_dps, real gain_dps);
 // The gain walking straight in gait g at speed v: what hold_plan() says of a straight walk.
 real straight_gain_dps(const planner::BodyModel& m, const Gait& g, real speed_mm_s);
 
+struct Sway;
+
 class HeadingHold {
  public:
-  // A walk starts: no heading turned yet, the gait's own turn from the last walk (or the model).
-  void start(real own_dps);
-  // Another gait or motion within the walk: its own turn; the heading turned so far is kept, the hold's
-  // time and its settled rate start again.
-  void relearn(real own_dps);
+  // model: what each gait's own turns are until a walk has shown them.
+  explicit HeadingHold(const planner::BodyModel& model);
+  // A walk starts: no heading turned yet. (The first apply() takes up its gait's own turn.)
+  void start();
   // One reading of the gyro, less its offset (deg/s, + = the nose turning left), for dt_s seconds.
   void add(real yaw_dps, real dt_s);
-  // Before each wake's planned ticks: the trim the solver's strides take (Solver::set_trim), from the
-  // walk as the solver has it now (hold_plan()).
-  void apply(Solver& s);
+  // Before a tick is planned: the trim the solver's strides are to take (Solver::set_trim), from the walk as the
+  // solver has it now (hold_plan()). Another gait or motion within the walk takes up its own turn: the heading
+  // turned so far is kept, the hold's time and its settled rate start again.
+  void apply(const Solver& s);
 
   bool holding() const { return holding_; }
   Motion motion() const { return motion_; }        // the motion of the walk's direction, as last applied
@@ -138,6 +148,15 @@ class HeadingHold {
   real error() const { return heading_ - target_; }  // ...from the heading held
   real trim() const { return trim_; }              // the steer added now
   real learned() const { return learned_; }        // its integral part: the gait's own turn, deg/s (+ left)
+  // The own turn of a gait (kGaitTable's index) and motion, as learned so far: walks before, this one.
+  real own(int gait, Motion mo) const { return key_ == gait * 2 + (int)mo ? learned_ : own_[gait][(int)mo]; }
+  int key() const { return key_; }                 // whose own turn it learns: gait x 2 + motion; -1: no walk yet
+  real gain_dps() const { return gain_; }          // deg/s the model has a trim of 1 turn him
+  // The last reading's yaw rate as the model has it, and the gyro's less that (deg/s); read: this run had a new one.
+  bool read() const { return read_; }
+  uint16_t tick() const { return tick_; }
+  real expected_dps() const { return expected_; }
+  real off_dps() const { return off_; }
   real plan_dps() const { return rate_; }          // the turn the plan asks now
   real held_s() const { return held_s_; }          // seconds held
   // The mean yaw rate while held, after the first kSettleS of it, and the plan's over the same time
@@ -146,6 +165,13 @@ class HeadingHold {
   bool at_bound() const { return bound_; }         // the trim reached kTrimMax this walk
 
  private:
+  friend void walk_hold(const state::Body&, const state::Reading&, const GyroBias&, const Solver&, const Sway&, const HeadingHold&,
+                        HeadingHold*);
+  real own_[kGaits][2] = {};
+  int key_ = -1;
+  bool read_ = false, has_tick_ = false;
+  uint16_t tick_ = 0, counted_ = 0;  // the last run's reading; the last one that counted, when has_tick_
+  real expected_ = 0, off_ = 0;
   real heading_ = 0, target_ = 0, ef_ = 0;
   real learned_ = 0, trim_ = 0;
   real rate_ = 0;       // the plan's turn now (deg/s)
@@ -156,6 +182,11 @@ class HeadingHold {
   bool holding_ = false, bound_ = false;
   real held_s_ = 0, settled_s_ = 0, settled_deg_ = 0, settled_plan_deg_ = 0;
 };
+
+void gyro_offset(const state::Body& body, const state::Reading& reading, const state::Sensed& still, const GyroBias& before,
+                 GyroBias* out);
+void walk_hold(const state::Body& body, const state::Reading& reading, const GyroBias& offset, const Solver& plan,
+               const Sway& sway, const HeadingHold& before, HeadingHold* out);
 
 }  // namespace engine
 }  // namespace kilo

@@ -144,7 +144,7 @@ struct LoopRig {
   stream::Runner runner;
   LoopRig(Clock& clock, const state::Body& body) : runner(clock, body, notes) {}
 };
-struct WatchRig : private LoopRig, public watch::Watch {
+struct WatchRig : LoopRig, public watch::Watch {
   WatchRig(Clock& clock, const state::Body& body) : LoopRig(clock, body), Watch(clock, runner) {}
 };
 

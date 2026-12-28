@@ -88,7 +88,7 @@ void put_along(const Along& a, kc_along* o) {
 }  // namespace
 
 struct kc_walk {
-  kc_walk(const kc_body& b, const SolverConfig& cfg) : body(b), solver(body, cfg) {}
+  kc_walk(const kc_body& b, const SolverConfig& cfg) : body(b), solver(body, cfg), hold(body) {}
   BodyModel body;
   Solver solver;
   HeadingHold hold;
@@ -186,6 +186,14 @@ int kc_replay_watched(const kc_replay* r, uint8_t* expected, uint8_t* residual, 
   memcpy(judged, &w->j, sizeof w->j);
   return 1;
 }
+int kc_replay_walked(const kc_replay* r, uint8_t* lean, uint8_t* heading, uint8_t* plan, uint8_t* sway, uint8_t* offset) {
+  const kilo::Replay::Walked& w = r->run.walked();
+  if (w.lean) memcpy(lean, &w.l, sizeof w.l);
+  if (w.heading) memcpy(heading, &w.h, sizeof w.h);
+  if (w.tick) memcpy(plan, &w.p, sizeof w.p), memcpy(sway, &w.s, sizeof w.s);
+  if (w.offset) memcpy(offset, &w.o, sizeof w.o);
+  return (w.lean ? 1 : 0) | (w.heading ? 2 : 0) | (w.tick ? 4 : 0) | (w.offset ? 8 : 0);
+}
 float kc_servo_s(const kc_body* b) { return (float)kilo::watch::servo_us(*b) / 1e6f; }
 
 int kc_model_frozen() {
@@ -216,7 +224,9 @@ kc_walk* kc_walk_new(const kc_body* b, const kc_walk_ask* ask, const void* gait_
   w->solver.start(gait_numbers != nullptr ? w->own : kGaitTable[ask->gait], (Direction)ask->dir, ask->speed, 0, -1,
                   ask->steer);
   w->holding = ask->hold != 0;
-  w->hold.start(ask->learned_dps);
+  const Motion mo = motion_of((Direction)ask->dir);
+  (mo == Motion::Turn ? w->body.turn_yaw_dps : w->body.yaw_dps)[gait_index(w->solver.gait())] = ask->learned_dps;
+  w->hold = HeadingHold(w->body);
   return w;
 }
 void kc_walk_free(kc_walk* w) { delete w; }
@@ -231,6 +241,7 @@ int kc_walk_next(kc_walk* w, const float* yaw, int n, kc_tick* o) {
   if (w->holding) {
     for (int i = 0; i < n; i++) w->hold.add(yaw[i], engine::kTickS);
     w->hold.apply(w->solver);
+    w->solver.set_trim(w->hold.trim());
   }
   const TickPlan& p = w->solver.next();
   o->tick = p.tick;

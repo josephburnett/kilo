@@ -2,7 +2,8 @@
 // them on every TELEMETRY while anything moves him):
 //
 //   expect    predict   where the model has him now: the keys' path (Path), as the servos answer it
-//                       ([model] servo_lag_ms dead, then a first-order servo_tau_ms). One axis the model says
+//                       ([model] servo_lag_ms dead, then a first-order servo_tau_ms); a walk's (engine/sway.h) has
+//                       that answer in it already. One axis the model says
 //                       nothing of is marked not predicted; its reference is then where he was at the start.
 //   residual  observe   the reading less that, per axis; how fast that changes (the gyro's rate now less the
 //                       model's: two attitudes say only how fast he turned between them); and how much farther off
@@ -33,6 +34,9 @@
 //   GET_UP_BAND  a get-up (he lies; no feet, no room): a residual past its own band.
 // A move already on its way down (a landing, the way back) is compared and never stopped: there is nothing better
 // to do. The same holds for LOSING in a frame whose landing is itself (Segment::down).
+//
+// Only a move that is played (enum watch_move PLAY) is stopped by them. A walk is judged by the same rules, a foot at a
+// time as it carries him, and what they would have done is recorded; what acts on a walk is said in watch.h.
 //
 // HOLD: the residual past a share of the band for some readings in a row holds the keys until it settles.
 #ifndef KILO_MIND_WATCH_STAGES_H
@@ -77,6 +81,7 @@ struct Path {
   bool rooms = false;        // the segments' rooms hold (else no ROOM, no LOSING)
   bool may_hold = false;
   bool cut = false;          // the move goes on past the segments: nothing is expected there
+  bool answered = false;     // the attitudes are as the servos have answered already (a walk's, engine/sway.h)
   int16_t own_band = 0;      // a get-up's band (0: none)
   uint32_t watch_from_us = 0, watch_until_us = 0;  // judged between these (until 0: to the end)
   Segment seg[kMaxSegments];

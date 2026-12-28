@@ -9,7 +9,7 @@ body measured, the difference, the body's correction, the support and held
 flags, the legs in the air, the stability margin and how early each POSE
 arrived; and a summary (``summarize``): RMS and largest error per axis, the
 constant offset (an IMU mounted off level, a mass misplaced), the servo lag
-(as the error tracker estimates it, and from the attitude without lag), the
+(kernel/mind/planner/errors.h, and from the attitude without lag), the
 error by gait phase (which legs are in the air), the time the corrections
 were held, the smallest margin, holds, catches and waits.
 

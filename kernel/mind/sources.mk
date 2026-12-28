@@ -26,6 +26,8 @@ MIND_SRCS = \
 	mind/engine/predict.cpp \
 	mind/engine/pee.cpp \
 	mind/engine/heading.cpp \
+	mind/engine/sway.cpp \
+	mind/engine/walk_records.cpp \
 	mind/engine/walker.cpp \
 	mind/limits/limits.cpp \
 	mind/request/goal.cpp \

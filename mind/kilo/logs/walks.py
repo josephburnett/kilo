@@ -10,6 +10,8 @@ each walk once, and prints. Per stretch:
 - the turn: the gyro's yaw rate (+ = the nose turning left) against what the plan's feet ask as two wheels would, and
   the gait's own turn it leaves;
 - the rock: the roll and the pitch's swing per step cycle, measured and as the plan's prediction had it;
+- the sway: how far off what the model has him sway (kernel/mind/engine/sway.h) he was, reading by reading: the watch's
+  residual as recorded, or made by the same stages from what was planned and sent (events.watch);
 - the board's mean balance correction;
 - per walk: the wall's ground fraction (kilo.logs.wall) when the walk was one gait straight toward a wall the
   sensor followed, and the heading hold's own report (its learned own turn, trim, bound).
@@ -17,7 +19,9 @@ each walk once, and prints. Per stretch:
 The fits (``fit``) are over the engine's walks (the step clock's gaits, the ones the model is for; the tuned
 planner's walk, trot and crawl before it had other periods and shapes, and its rows are kept and counted
 apart): per gait and motion (straight, turning in place) the line measured yaw = frac x wheels + own, the own turn by
-boot, and its trend with speed and the pack; the ground fraction per gait; the swing per cycle per gait and speed.
+boot, and its trend with speed and the pack; the ground fraction per gait; the swing per cycle per gait and speed;
+the residual of the sway per gait, direction and speed, and the readings at which the watch's rules for a play would have
+stopped him (nothing stops a walk by them).
 
 ``data_facts`` reads every walk in the repository's data/ (once a process); the tests hold the model's numbers
 to them, and ``python -m kilo.logs refresh`` sets each gait's own turn in the spec to their mean over boots.
@@ -29,6 +33,7 @@ import ctypes as C
 import functools
 import json
 import math
+from collections import Counter
 from dataclasses import asdict, dataclass, field, replace
 from pathlib import Path
 from typing import Any
@@ -74,6 +79,12 @@ class Row:
     pitch_swing_model: float | None
     corr_roll: float | None       # the board's mean correction, deg
     corr_pitch: float | None
+    readings: int = 0                 # ... compared with the sway
+    sway_roll: float | None = None    # its residual, deg: rms about its mean ...
+    sway_pitch: float | None = None   # (nose down +, TELEMETRY's)
+    sway_roll_off: float | None = None    # ... and the mean
+    sway_pitch_off: float | None = None
+    would_stop: dict[str, int] = field(default_factory=dict)  # the readings a rule of the watch was passed at, by rule
 
     @property
     def motion(self) -> str:
@@ -114,7 +125,7 @@ def _stretches(rows: list[Row]) -> Any:
 
 def walk_fact(s: Any, run: Any, model: Any = None, boot: int | None = None) -> WalkFact | None:
     """One walk run of a boot's Stream (kilo.logs.flight) as its rows."""
-    from kilo.logs import battery, flight, learn, wall
+    from kilo.logs import battery, events, flight, learn, wall
     from kilo.planner.model import BodyModel
 
     m = model or BodyModel()
@@ -136,6 +147,8 @@ def walk_fact(s: Any, run: Any, model: Any = None, boot: int | None = None) -> W
     if rested is None:
         rested = begin["battery_mv"] or None
     at_s = s.uptime_s(run.begin_us) if run.begin_us is not None else 0.0
+    seen = events.watch(s, P.WatchMove.WALK)
+    began = s.records("WALK_TIMING", run.id)[0]["t_us"] if timing else 0  # from_s counts from there
     rows = (core.struct("kl_stretch") * max(1, len(timing)))()
     for x in rows[:core.lib().kl_stretches(s.rec._h, m.on_the_pi(), run.id, rows, len(rows))]:
         fact.rows.append(Row(
@@ -143,8 +156,21 @@ def walk_fact(s: Any, run: Any, model: Any = None, boot: int | None = None) -> W
             P.WalkDirection(x.direction).name.lower(), x.speed, x.steer, x.swing_ticks, x.period_ms, x.seconds, rested,
             None if math.isnan(x.low_mv) else int(x.low_mv), _known(x.offset), _known(x.yaw), _known(x.wheels),
             _known(x.roll_swing), _known(x.roll_swing_plan), _known(x.nose_swing), _known(x.nose_swing_plan),
-            _known(x.corr_roll), _known(x.corr_nose)))
+            _known(x.corr_roll), _known(x.corr_nose), **_sway(
+                [w for w in seen if 0 <= (w.t_us - began) / 1e6 - x.from_s <= x.seconds])))
     return fact
+
+
+def _sway(seen: list[Any]) -> dict[str, Any]:
+    """The watch's readings of a stretch (events.WatchSample) as a Row has them."""
+    from kilo.logs import events
+
+    if not seen:
+        return {}
+    says, _ = events.tally(seen)
+    return {"readings": says["readings"], "sway_roll": says["rms_less_mean"][0], "sway_pitch": says["rms_less_mean"][1],
+            "sway_roll_off": says["mean"][0], "sway_pitch_off": says["mean"][1],
+            "would_stop": dict(Counter(w.rule for w in seen if w.rule != "NONE"))}
 
 
 def facts_of(s: Any, model: Any = None) -> list[WalkFact]:
@@ -289,8 +315,35 @@ def rock(facts: list[WalkFact]) -> list[dict[str, Any]]:
             for r in says[:n]]
 
 
+def sway(facts: list[WalkFact]) -> list[dict[str, Any]]:
+    """How far off the model's sway he was, per gait, direction and speed over the engine's walks: the rms of the stretches'
+    residuals about each one's mean, by readings, the mean of their means, and the readings past a rule of the watch."""
+    by: dict[tuple[str, str, float], list[tuple[WalkFact, Row]]] = {}
+    for f in facts:
+        for r in f.rows:
+            if r.kernel == "engine" and r.readings:
+                by.setdefault((r.gait, r.dir, r.speed), []).append((f, r))
+    out = []
+    for (gait, way, speed), rs in sorted(by.items()):
+        n = sum(r.readings for _, r in rs)
+        stop: Counter[str] = Counter()
+        for _, r in rs:
+            stop.update(r.would_stop)
+
+        def rms(k: str) -> float:
+            return math.sqrt(sum(r.readings * getattr(r, k) ** 2 for _, r in rs) / n)
+
+        def mean(k: str) -> float:
+            return sum(r.readings * getattr(r, k) for _, r in rs) / n
+        out.append({"gait": gait, "dir": way, "speed": speed, "stretches": len(rs), "readings": n,
+                    "boots": sorted({r.boot for _, r in rs if r.boot is not None}), "roll": rms("sway_roll"),
+                    "pitch": rms("sway_pitch"), "roll_off": mean("sway_roll_off"), "pitch_off": mean("sway_pitch_off"),
+                    "would_stop": dict(stop)})
+    return out
+
+
 def fit(facts: list[WalkFact], model: Any = None) -> dict[str, Any]:
-    return {"turning": turning(facts, model), "ground": ground(facts, model), "rock": rock(facts)}
+    return {"turning": turning(facts, model), "ground": ground(facts, model), "rock": rock(facts), "sway": sway(facts)}
 
 
 def report(facts: list[WalkFact], model: Any = None) -> dict[str, Any]:
@@ -376,6 +429,13 @@ def format_report(d: dict[str, Any]) -> str:
         L += [f"  {g['gait']} {g['speed']:.1f} mm/s ({g['stretches']} stretches, {g['seconds']:.0f} s): roll "
               f"{_f(g['roll_swing'], '{:.1f}')} / {_f(g['roll_swing_model'], '{:.1f}')}, nose up "
               f"{_f(g['pitch_swing'], '{:.1f}')} / {_f(g['pitch_swing_model'], '{:.1f}')}" for g in rk]
+    if d["sway"]:
+        L += ["", "off the model's sway over the engine's walks (deg: rms about each stretch's mean, and the mean; the pitch nose "
+                  "down +), and the readings past a rule that would stop a play:",
+              "| gait | dir | mm/s | boots | readings | roll rms | pitch rms | roll mean | pitch mean | past a rule |", "|" + "---|" * 10]
+        L += [f"| {g['gait']} | {g['dir']} | {g['speed']:.1f} | {','.join(map(str, g['boots']))} | {g['readings']} | {g['roll']:.2f} | "
+              f"{g['pitch']:.2f} | {g['roll_off']:+.2f} | {g['pitch_off']:+.2f} | "
+              f"{', '.join(f'{k} {v}' for k, v in g['would_stop'].items()) or 'none'} |" for g in d["sway"]]
     return "\n".join(L)
 
 

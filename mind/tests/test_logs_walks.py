@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import math
 
+import numpy as np
 import pytest
 
 from kilo.logs import walks
@@ -116,3 +117,30 @@ def test_learn_reports_every_walk():
     text = learn.format_report({"walks": d}, ("walks",))
     assert "| b31 | 3 | engine | walk | right | 58.0 |" in text and "| trot | straight |" in text
     assert "walks" in learn.SECTIONS
+
+
+def test_the_sway_says_how_he_rocks():
+    """What the watch compares a walk with (kernel/mind/engine/sway.h) follows him: over the readings of each gait's
+    walks, however the boots differ, he is nearer to it on both axes than to his own mean attitude, which is all the
+    attitude of the feet says of a trot; and the rules that stop a play name next to none of them (every one of these
+    walks went on)."""
+    from kilo.logs import events, flight
+    from kilo.log import DEFAULT_DIR
+
+    by: dict[str, list[tuple[np.ndarray, np.ndarray]]] = {}
+    for boot in (21, 26, 44):
+        s = flight.load(DEFAULT_DIR / f"rec-card-b{boot}.krec")
+        for run in (r for r in s.runs if r.kind == "walk"):
+            seen = [w for w in events.watch(s, P.WatchMove.WALK) if run.begin_us <= w.t_us <= (run.end_us or w.t_us)]
+            timing = s.records("WALK_TIMING", run.id)
+            if len(seen) < 100 or len({t["gait"] for t in timing}) != 1:
+                continue
+            assert all(w.predicted == (True, True) for w in seen)
+            off = np.array([w.off for w in seen])
+            by.setdefault(timing[0]["gait"], []).append((off + [w.expected for w in seen], off))
+    assert {"walk", "trot"} <= set(by)
+    for gait, walks_ in by.items():
+        his, off = (np.concatenate([x[i] - x[i].mean(axis=0) for x in walks_]) for i in (0, 1))
+        assert (off.std(axis=0) < 0.95 * his.std(axis=0)).all(), (gait, off.std(axis=0), his.std(axis=0))
+    readings = sum(g["readings"] for g in FIT["sway"])
+    assert readings > 0 and sum(sum(g["would_stop"].values()) for g in FIT["sway"]) <= readings / 1000

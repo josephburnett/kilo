@@ -265,6 +265,17 @@ trot_turn_yaw_dps = 3.8
 crawl_turn_yaw_dps = 0.0
 trot_rock_extra_ms = 86.0
 
+# How he sways on his legs as he walks (kernel/mind/engine/sway.h): each leg on the floor a spring and a damper, one way
+# only, under his whole weight. FITTED, the two together, to what the tilt sensor read in the step clock's walks of every
+# other boot (19 to 44), the feet as they were sent, the servos' answer, the masses and the centre of mass the model's
+# above: on the boots left out the roll is then 1.08 deg rms off, 1.42 with the attitude of the feet alone, and the pitch
+# 0.54 against 0.62 (each walk's mean taken off). With the servos' dead time free as well the fit gives 50 ms, the
+# model's own, and nothing is gained. Not the give of [model.correction] sag_deg_per_kg_cm, nor [model.contact]'s
+# floor: this is legs, servos, feet and floor in one, moving.
+[model.sway]
+leg_stiffness_g_s2 = 460000.0
+leg_damping_g_s = 72000.0
+
 # What each number above is, as in model.toml's [model.about]: [what, unit, where it comes from].
 [model.about]
 servo_lag_ms = ["a leg starts moving this long after it is told", "ms", "fitted to the floor recordings of 2026-11-15"]
@@ -298,6 +309,8 @@ servo_tau_ms = ["...and then closes 63 % of the gap in this time", "ms", "fitted
 "travel.trot_turn_yaw_dps" = ["the trot: the same", "deg/s", "11 turns in place in 7 boots: -0.7 to +9.2 by boot, sd 4.0; the mean over boots (kilo.logs.walks over data/)"]
 "travel.crawl_turn_yaw_dps" = ["the crawl: the same", "deg/s", "not measured"]
 "travel.trot_rock_extra_ms" = ["the trot's rock: each diagonal rocks him as if it lasted this much longer than the plan's two-foot ticks", "ms", "fitted with the model's centre of mass to the tips of 355 diagonals of 8-tick trots in eleven groups (mind/tests/fixtures/trot_rock.json): 0.86 deg rms; best 78, 67 to 90 between boots; the longer swings not fitted"]
+"sway.leg_stiffness_g_s2" = ["a leg on the floor as a spring, as he sways walking", "g/s^2", "fitted to the walks of every other boot from 19 to 44, judged on the rest"]
+"sway.leg_damping_g_s" = ["...and its damping", "g/s", "fitted with it"]
 
 # ---- what he has been shown to do (kernel/mind/limits/limits.h, kilo.logs.limits) ----
 # [limits]          what his leg servos have been shown to carry, by the model along the keys each recorded play of the

@@ -930,6 +930,7 @@ MODEL_TABLES = {
     "lying": {"on_back_pitch_deg": 0, "on_back_roll_deg": 0},
     "moves": {"rear_shank_mm": 0},
     "inertia": {"frame_box_mm": 3},
+    "sway": {"leg_stiffness_g_s2": 0, "leg_damping_g_s": 0},
     "contact": {"foot_mu": 0, "stiffness_g_s2": 0, "damping_g_s": 0},
     "sensor": {"ultrasonic_height_mm": 0, "ultrasonic_floor_tilt_deg": 0},
     "camera": {"hidden_left_pct": 0, "hidden_bottom_pct": 0},
@@ -956,7 +957,7 @@ def model_flat(md: dict, but: tuple[str, ...] = ()) -> list[tuple[str, object]]:
 # The tables of [loops] and [model] whose readers are all handed the Numbers (kilo_model.h: the stages): no macro
 # of them is made. A table belongs here once nothing reads its macros: mind/tests/test_one_model.py has every macro read.
 HANDED = ("loops.still", "loops.posture", "loops.range", "loops.battery", "loops.sight", "loops.watch", "loops.drives",
-          "loops.choose", "loops.behave", "loops.percepts", "loops.intent", "loops.guard", "model.sensor", "model.camera", "model.camera_motion")
+          "loops.choose", "loops.behave", "loops.percepts", "loops.intent", "loops.guard", "model.sway", "model.sensor", "model.camera", "model.camera_motion")
 
 
 def loops_flat(spec: dict, but: tuple[str, ...] = ()) -> list[tuple[str, object]]:

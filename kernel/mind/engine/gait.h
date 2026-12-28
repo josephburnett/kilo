@@ -105,6 +105,7 @@ constexpr int kGaits = 3;
 extern const Gait kGaitTable[kGaits];  // walk, trot, crawl
 inline bool is_trot(const Gait& g) { return g.pendulum; }
 const Gait& default_gait();             // the trot
+int gait_index(const Gait& g);         // its place in the table; 0: none of it
 const Gait* find_gait(const char* name);  // by name, ignoring case; null if unknown
 
 enum class Direction : uint8_t { Forward, Back, Left, Right, March };

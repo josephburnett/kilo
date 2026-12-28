@@ -72,8 +72,9 @@ struct Play {
 };
 
 // What the watch made of one reading, whichever records say it: EXPECTED and, by its tick, RESIDUAL and JUDGED.
-// A recording from before them (host.walk_format 10) has a play's readings in WATCH and a walk's in PLAN: their
-// residual is made here, by the watch's own stage (watch/stages.h residual), and so is `grown` before PATH (12).
+// A recording from before them (host.walk_format 10) has a play's readings in WATCH: their residual is made here, by the
+// watch's own stage (watch/stages.h residual), and so is `grown` before PATH (12). A walk's are gone over whole, from its
+// PLAN and POSE, by the walk's own stage and the watch's (engine/sway.h).
 struct Watched {
   int64_t t_us;
   uint8_t move;              // enum watch_move

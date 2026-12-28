@@ -176,10 +176,10 @@ struct Rig : LinkListener {
   FakeBody body;
   CaptureLog log;
   SerialLink link{body.serial, body.clock, log};
-  perception::Stillness still{ModelNumbers()};
+  state::Sensed sensed{kBody, kBody.numbers};
   WatchRig watch{body.clock, kBody};
-  engine::Walker walker{link, body.clock, log, kBody, still, watch};
-  tricks::TrickPlayer player{link, body.clock, log, kBody, still, watch};
+  engine::Walker walker{link, body.clock, log, kBody, sensed, watch.runner, watch};
+  tricks::TrickPlayer player{link, body.clock, log, kBody, sensed.still, watch};
   state::Want want;
   state::Owner owner{want};
   request::Requests req{link, walker, player, owner, log};
@@ -206,7 +206,7 @@ struct Rig : LinkListener {
     body.sent.clear();
   }
   void on_telemetry(const kilo_telemetry_t& t) override {
-    still.on_telemetry(link.state().telemetry_at_us, t);
+    sensed.still.on_telemetry(link.state().telemetry_at_us, t);
     walker.on_telemetry(t);
     player.on_telemetry(t);
   }

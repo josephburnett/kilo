@@ -1,4 +1,5 @@
 #include "record/recorder.h"
+#include "engine/walk_records.h"
 #include "link/names.h"
 #include "proto/kilo_names.h"
 #include "util/fmt.h"
@@ -34,11 +35,6 @@ void Line::fixed(const char* key, real v, int decimals) {
   if (v > (real)2e6 || v < (real)-2e6) return str(key, v > 0 ? "inf" : "-inf");
   n_ += format(buf_ + n_, sizeof buf_ - n_, " %s=", key);
   n_ += format_fixed(buf_ + n_, sizeof buf_ - n_, planner::fixed_i(v, decimals), decimals);  // |n| < 2e9
-}
-
-int16_t a16(real deg) {
-  long v = (long)planner::round_i(to_a16(deg));
-  return (int16_t)(v < -32767 ? -32767 : v > 32767 ? 32767 : v);
 }
 
 // A number in a record's unit, `per` of them to one; none, or off the scale: -32768 (un: 65535).
@@ -642,15 +638,12 @@ void Recorder::timing(bool begins, const engine::Walker& w, uint64_t now) {
 void Recorder::odometry(const engine::Walker& w, uint64_t now) {
   const engine::Odometer& o = w.odometry();
   const engine::Solver& p = w.solver();
-  int gi = 0;
-  for (int i = 0; i < engine::kGaits; i++)
-    if (&engine::kGaitTable[i] == &p.gait()) gi = i;
   kilo_rec_walk_odometry_t r = {};
   r.run = walk_;
   r.tick = (uint32_t)p.tick();
   r.ticks = o.ticks();
   r.pushed = planner::round_i(o.pushed_mm() * 10);
-  r.ground_frac = un(p.model().ground_frac[gi], 1000);
+  r.ground_frac = un(p.model().ground_frac[engine::gait_index(p.gait())], 1000);
   r.travel = planner::round_i(o.travel_mm() * 10);
   r.x = planner::round_i(o.x_mm() * 10);
   r.y = planner::round_i(o.y_mm() * 10);
@@ -714,17 +707,6 @@ void Recorder::on_walk_mark(const engine::Walker& w, engine::WalkMark mark) {
       const char* why = w.ended() != nullptr ? w.ended() : "?";
       const engine::StreamStats& s = w.stream_stats();
       const engine::SolverStats& ps = w.solver().stats();
-      planner::ErrorEstimate est;
-      if (streamed && w.tracker().estimate(&est)) {
-        kilo_rec_walk_error_t x = {};
-        x.run = walk_;
-        x.samples = est.samples;
-        x.offset_pitch = in(est.offset_pitch_deg, 100), x.offset_roll = in(est.offset_roll_deg, 100);
-        if (est.has_lag) x.has_lag = 1, x.lag = in(est.lag_ms, 10), x.lag_quality = in(est.lag_quality, 100);
-        x.spike = in(est.spike_deg, 100);
-        x.corr_pitch = in(est.corr_pitch_deg, 100), x.corr_roll = in(est.corr_roll_deg, 100);
-        typed_at(now, KILO_WALK_RECORD_WALK_ERROR, &x, sizeof x);
-      }
       if (streamed) {  // the heading hold (engine/heading.h): what it learned, how far he turned
         const engine::HeadingHold& h = w.heading();
         kilo_rec_walk_heading_t x = {};
@@ -773,16 +755,9 @@ void Recorder::on_walk_mark(const engine::Walker& w, engine::WalkMark mark) {
 void Recorder::on_walk_tick(const engine::Walker& w, const engine::TickPlan& tp, bool sent) {
   if (walk_ == 0) return;
   uint64_t now = clock_.now_us();
-  kilo_walk_plan_t p;
-  p.tick = tp.tick;
-  p.sent = sent ? 1 : 0;
-  p.lifting = tp.lifting;
-  p.support = tp.support;
-  p.margin = mm10(tp.margin);
-  p.plan_pitch = a16(tp.plan_pitch);
-  p.plan_roll = a16(tp.plan_roll);
-  p.pitch = a16(tp.pitch);
-  p.roll = a16(tp.roll);
+  const kilo_rec_sway_t sway = engine::sway_record(w.sway());
+  typed_at(now, KILO_WALK_RECORD_SWAY, &sway, sizeof sway);
+  const kilo_walk_plan_t p = engine::plan_record(tp, sent);
   flight_.append(KILO_WALK_RECORD_PLAN, now, &p, sizeof p);
   const engine::SolverStats& s = w.solver().stats();
   if (s.holds != last_.holds || s.catches != last_.catches || s.waits != last_.waits) {

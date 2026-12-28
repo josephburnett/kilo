@@ -1,4 +1,6 @@
 #include "engine/solve.h"
+#include "engine/heading.h"
+#include "engine/sway.h"
 #include "engine/work.h"
 
 namespace kilo {
@@ -247,6 +249,17 @@ void Solver::halt() {
     k_.caught_lift[leg] = lift_at(k_.hl[leg], k_.j[leg], k_.w[leg]);
     halt_kept_[leg] = true;
   }
+}
+
+void Solver::ask(const Asked& a) {
+  set_gait(*a.gait);
+  direction_ = a.direction;
+  steer_ = clamp(a.steer, -1, 1);
+  cadence_ = a.cadence;
+  speed_mm_s_ = m_fabs(a.speed_mm_s);
+  apply_timing();
+  if (a.stop) stop();
+  if (a.halt) halt();
 }
 
 real Solver::height_target() const {
@@ -626,6 +639,15 @@ const TickPlan& Solver::next() {
   has_prev_feet_ = true;
   tick_++;
   return out;
+}
+
+void walk_plan(const state::Body&, const Asked& asked, const HeadingHold& heading, const Lean& lean, const Solver& before,
+               Solver* out) {
+  *out = before;
+  out->ask(asked);
+  out->set_trim(heading.trim());
+  out->observe(lean.err[kPitchAxis], lean.err[kRollAxis]);
+  out->next();
 }
 
 void Solver::lagged(real* pitch, real* roll) const {

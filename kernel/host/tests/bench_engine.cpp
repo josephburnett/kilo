@@ -10,6 +10,9 @@
 #include <cstdio>
 #include <vector>
 #include "engine/solve.h"
+#include "engine/sway.h"
+#include "proto/kilo_streams.h"
+#include "state/kilo.h"
 
 using namespace kilo::engine;
 
@@ -21,7 +24,7 @@ double now_us() {
   return ts.tv_sec * 1e6 + ts.tv_nsec / 1e3;
 }
 
-const kilo::planner::BodyModel g_body;  // the one model as built
+const kilo::state::Body g_body(kilo::power::MoveTable{nullptr, 0, 7400});  // the one model as built
 Solver g_solver(g_body);  // static storage: a solver is a few KB
 double g_start_max = 0;
 
@@ -53,6 +56,62 @@ void run(const char* name, std::vector<double>* all) {
   all->insert(all->end(), us.begin(), us.end());
 }
 
+// The walk's stages as the walker runs them (protocol/streams.toml): each one's time a run, beside its budget.
+void stages() {
+  using namespace kilo;
+  static Solver solver(g_body), before(g_body);
+  Asked asked;
+  HeadingHold hold(g_body);
+  Lean lean;
+  Sway sway;
+  GyroBias offset;
+  const state::Sensed sensed(g_body, g_body.numbers);
+  state::Reading reading;
+  watch::Residual residual;
+  residual.any = true;
+  double sum[streams::kStages] = {}, most[streams::kStages] = {};
+  uint32_t n = 0;
+  auto timed = [&](uint8_t id, auto run) {
+    const double t0 = now_us();
+    run();
+    const double us = now_us() - t0;
+    sum[id] += us;
+    if (us > most[id]) most[id] = us;
+  };
+  for (int g = 0; g < kGaits; g++) {
+    asked.gait = &kGaitTable[g];
+    asked.speed_mm_s = default_speed(kGaitTable[g]);
+    solver.start(asked, 1000);
+    sway = Sway();
+    hold.start();
+    for (int t = 0; t < 4000; t++, n++) {
+      reading.count++;
+      reading.t.tick++;
+      reading.t.mode = KILO_MODE_STREAM;
+      const HeadingHold h0 = hold;
+      const Lean l0 = lean;
+      const Sway s0 = sway;
+      const GyroBias o0 = offset;
+      before = solver;
+      timed(streams::WalkLean::kId, [&] { streams::WalkLean::run(g_body, residual, s0, l0, &lean); });
+      timed(streams::WalkHold::kId, [&] { streams::WalkHold::run(g_body, reading, offset, before, s0, h0, &hold); });
+      timed(streams::GyroOffset::kId, [&] { streams::GyroOffset::run(g_body, reading, sensed, o0, &offset); });
+      timed(streams::WalkPlan::kId, [&] { streams::WalkPlan::run(g_body, asked, hold, lean, before, &solver); });
+      timed(streams::WalkSway::kId, [&] { streams::WalkSway::run(g_body, solver, s0, &sway); });
+    }
+  }
+  const struct {
+    uint8_t id;
+    const char* name;
+  } rows[] = {{streams::WalkPlan::kId, "walk_plan"}, {streams::WalkSway::kId, "walk_sway"}, {streams::WalkLean::kId, "walk_lean"},
+              {streams::WalkHold::kId, "walk_hold"}, {streams::GyroOffset::kId, "gyro_offset"}};
+  std::printf("the walk's stages (host), %u runs each:\n", (unsigned)n);
+  for (const auto& r : rows)
+    std::printf("  %-11s mean %6.2f us, max %7.2f us (budget %u)\n", r.name, sum[r.id] / n, most[r.id],
+                (unsigned)streams::kBudgetUs[r.id]);
+  std::printf("  in memory: a solver %zu B, a sway %zu B, a hold %zu B\n", sizeof(Solver), sizeof(Sway), sizeof(HeadingHold));
+}
+
 }  // namespace
 
 int main() {
@@ -63,5 +122,6 @@ int main() {
   std::printf("  all    %6zu ticks: p99 %6.2f us, max %7.2f us (the tick: 20000 us)\n", all.size(),
               all[all.size() * 99 / 100], all.back());
   std::printf("  start: max %.2f us\n", g_start_max);
+  stages();
   return 0;
 }

@@ -668,7 +668,6 @@ weight_tol_mm = 1.0            # mm: a lift waits while the margin it leaves is 
 catch_deg = 7.0                # deg: a swinging foot lands at once when he tips toward it by more than this
 catch_ticks = 3                # ticks: ...coming down where it is over this long
 error_offset_s = 2.0           # s: the running mean taken off the attitude error as its steady offset
-error_window_ticks = 200       # ticks: the readings the walk's error estimate is made from
 error_min_samples = 50         # readings: no estimate from fewer
 error_lag_max_ticks = 10       # ticks: the lag is searched this far each way of the model's
 error_swing_min_deg = 1.0      # deg: no lag from a predicted roll that moves less than this (its spread)
