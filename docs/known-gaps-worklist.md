@@ -1361,11 +1361,11 @@ Where the code is not yet one path, one model and one stream.
       get-up's alone. The board's balance reference moves by as much.
 
 261. **What the model says of a move has not been timed on Kilo.**
-    - Gap: the budgets of `move_predict` (3 ms a slice) and `move_check` are
+    - Gap: the budgets of `move_make` and `move_predict` (3 ms a slice each) and `move_check` are
       chosen. A stop's ways are followed with what each pass has left while
       the move plays; whether they are done before it ends is not known there.
     - Why: a slice that is slow on the Pi delays the pose feed.
-    - To close, on the first run with a trick: `TIMES` of both, `FORESEEN`'s
+    - To close, on the first run with a trick: `TIMES` of the three, `FORESEEN`'s
       steps and passes, and which plays have a `STOP_WAYS`.
 
 262. **A design number was not raised when its move changed.**
@@ -1393,17 +1393,6 @@ Where the code is not yet one path, one model and one stream.
       attitude.
     - To close: one sitting small move on Kilo begun with no goal latched:
       the support and the roll of its `POSE` keys against `TELEMETRY`.
-
-271. **The pee is worked out in one go, longer than a pass may take.**
-    - Gap: the face wash, the pee and the get-up are made whole in the slice
-      they are asked in, and their work is not counted (`engine/work.h` counts the rest
-      finder's steps). On the server the pee takes 4 ms, the others 0.1 to 0.2; by
-      the rest finder's speed there and on the Pi (some 50 times) that is about
-      200 ms on Kilo in one pass of the loop, against the 3 ms of `move_make`.
-      He stands or sits still meanwhile and the board's link watchdog is 500 ms.
-    - Why: a pass that long holds up everything else, the distance guard too.
-    - To close: its `TIMING` on the first pee on Kilo (a run over budget is
-      recorded); then the search of its lean a slice at a time, the keys the same.
 
 272. **A move is made from the posture, not from where he is.**
     - Gap: the makers take Kilo at a moment (`engine/posture.h` `Start`), and
