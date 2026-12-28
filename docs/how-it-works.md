@@ -102,7 +102,8 @@ of its own, and its output reaches the loop through a queue neither side
 waits at. Only the loop writes the recording. What he is and his battery
 (`state/sensed.h`, `power/battery.h`) are stages of the control loop itself:
 each reading of the board goes through both before anything acts on it. So
-are the three of the watch (`watch/stages.h`).
+are the three of the watch (`watch/stages.h`) and the arbiter
+(`state/owner.h`), which says who has the body.
 
 A stage is handed the model's numbers with its inputs. So `python -m kilo.logs
 stages FILE` runs the same code over a recording, says where it now gives
@@ -110,13 +111,14 @@ something else than he recorded, and with `--set` shows what another number
 would have made of the same readings.
 
 What makes a stream without being run this way is listed in the table as a
-part, not a stage: the walking engine, who has the body (decided, not
-worked out from readings: the request module's), the camera's state, and
-the board's own fusion and balance.
+part, not a stage: the walking engine, the camera's state, and the board's
+own fusion and balance.
 
 The state estimate's stage makes several streams at once: his posture
 (`POSTURE`), how still he is (`STILL`), how far off what is ahead of him is and
-in which zone (`RANGE`), and whether it comes at him (`APPROACH`). Each is
+in which zone (`RANGE`), whether it comes at him (`APPROACH`), and how far his
+attitude is from the model's for the posture he is held to be in
+(`POSTURE_ERROR`). Each is
 recorded when it changes, so the last record before a moment holds then.
 
 What a recording teaches the model is worked out on the laptop alone, by plain
@@ -518,10 +520,13 @@ or an update while a move has him.
 
 ## Who has the body
 
-One part decides it: the request module (`kernel/mind/request/`). It writes
-who has him into the state (`kernel/mind/state/owner.h`) and nothing else
-does; every other part reads it there, and none asks another what it is
-doing. At any moment that is:
+One part decides it: the arbiter, a stage (`kernel/mind/state/owner.h`). The
+request module (`kernel/mind/request/`) tells it one thing at a time (this
+is asked, this began, this is over, a mode came or went: `TURN`), and does
+what comes of it; nothing else writes who has him. Every other part reads it
+there, and none asks another what it is doing. Since what it was told is
+recorded, `python -m kilo.logs stages` works out again who had him, by the
+same code. At any moment that is:
 
 - **At most one move**: the self-measurement, the get-up, a posture move, a
   walk, a trick or a small idle move. A posture move plays its steps as

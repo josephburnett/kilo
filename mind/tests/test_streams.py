@@ -47,7 +47,7 @@ def test_a_number_is_one_stage_or_one_kind(spec):
 
 def test_a_row_may_not_pretend(spec):
     assert "not a reading" in spoilt(spec, lambda s: s["streams"]["PITCH"].update(kind="reading"))
-    assert "made of" in spoilt(spec, lambda s: s["streams"]["ACTIVITY"].update(of=["NO_SUCH"]))
+    assert "made of" in spoilt(spec, lambda s: s["streams"]["CAMERA"].update(of=["NO_SUCH"]))
     assert "its keys are" in spoilt(spec, lambda s: s["streams"]["OWNERS"].update(gap="the worklist states defects"))
     assert "same record" in spoilt(spec, lambda s: s["streams"].update(AGAIN=dict(s["streams"]["PITCH"])))
     assert "from is a source, or a stage or a part" in spoilt(spec, lambda s: s["streams"]["KEY"].update({"from": "hearsay"}))

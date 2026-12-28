@@ -99,6 +99,8 @@ class Recorder final : public FrameTap, public engine::WalkObserver, public Log,
   void board_ask(const kilo_rec_board_ask_t& a) override { typed(KILO_WALK_RECORD_BOARD_ASK, &a, sizeof a); }
   // Kilo's posture as the mind holds it, whenever it changed (state/sensed.h: what was asked, what he is).
   void posture(const kilo_now_posture_t& p) { typed(KILO_WALK_RECORD_POSTURE, &p, sizeof p); }
+  // What the arbiter was told (state/owner.h).
+  void turn(const kilo_rec_turn_t& t, const char* name) override { typed(KILO_WALK_RECORD_TURN, &t, sizeof t, name); }
   // Who has the body, whenever it changed (state/owner.h); name: the move under way.
   void activity(const kilo_now_activity_t& a, const char* name) override {
     typed(KILO_WALK_RECORD_ACTIVITY, &a, sizeof a, name != nullptr ? name : "");

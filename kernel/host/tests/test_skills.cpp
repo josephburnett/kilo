@@ -564,7 +564,7 @@ void test_one_maker_for_every_asker() {
   tree.name = "play_dead";
   r.maker.release(l1);
   uint32_t b1 = test::ask(r.maker, tree);
-  CHECKF(r.maker.state(b1) == PlanState::Failed && r.maker.reason(b1) == KILO_KEY_REASON_HELD, "%s",
+  CHECKF(r.maker.state(b1) == PlanState::Failed && r.maker.reason(b1) == KILO_KEY_REASON_MODEL, "%s",
          r.maker.why(b1));
   // the engine's own moves, made at once; one unknown
   MoveAsk paw = idle;

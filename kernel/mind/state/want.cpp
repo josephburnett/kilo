@@ -4,10 +4,6 @@
 namespace kilo {
 namespace state {
 
-bool Want::pending() const {
-  return rec_.step != KILO_WANT_STEP_NONE && rec_.step < KILO_WANT_STEP_STARTED;
-}
-
 void Want::ask(uint8_t kind, uint8_t asker, uint16_t arg, const char* grid, const char* name, uint32_t now_ms) {
   if (pending()) {
     char by[40];
@@ -40,6 +36,7 @@ void Want::end(uint8_t step, uint8_t reason, const char* detail) {
 
 void Want::record(const char* detail) {
   if (events_ != nullptr) events_->want(rec_, grid_, name_, detail);
+  if (heard_ != nullptr) heard_->wish_changed();
 }
 
 }  // namespace state

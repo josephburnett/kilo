@@ -1152,7 +1152,7 @@ END
     recorded run/recording.blocks <<'EOF'
 r = Run(sys.argv[1])
 S, E, A, W = P.EstimateState, P.IntentEvent, P.RequestAsker, P.RequestWhat
-check(r.keys() == [("B6", "DONE", "NONE"), ("B1", "REFUSED", "WALK")], f"B1 refused standing: {r.keys()}")
+check(r.keys() == [("B6", "DONE", "NONE"), ("B1", "REFUSED", "NOT_DOWN")], f"B1 refused standing: {r.keys()}")
 of = {n: [e.arg for e in r.body_sent(P.Event) if e.code == P.EventCode[n]] for n in ("FELL", "LYING")}
 check(of["FELL"][0] == -1 and of["LYING"][0] == -1, f"the fall tripped, and the body laid him down (no get-up of its own): {of}")
 # By himself, once on each side, after lying still; and not again.

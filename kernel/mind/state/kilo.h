@@ -17,8 +17,8 @@
 //                     still and since when, how far off what is ahead of him is, the posture he is in, down;
 //           asked     state/asked.h Asking: the posture asked of him, and by whom;
 //           owner     state/owner.h Owner: who has the body (a trick, a walk, a posture move, the get-up,
-//                     the self-measurement, the laptop, ...), granted and released by the request path
-//                     alone, read by every gate; recorded as ACTIVITY;
+//                     the self-measurement, the laptop, ...), made by the stage arbiter of what the request
+//                     path tells it (TURN), read by every gate; recorded as ACTIVITY;
 //           sent      state/pose.h Sent: the last POSE key sent, and where the last keys and SET_HEADs have
 //                     the head and his way ahead: the joints or feet commanded, the attitude the
 //                     model expects there, what the model has him stand on (no record of its own: it is a
@@ -63,7 +63,7 @@ struct Now {
   camera::State camera;
   Want want;
   Owner owner;
-  explicit Now(const Body& b) : battery(b.numbers, b.battery), sensed(b, b.numbers), owner(want) {}
+  explicit Now(const Body& b) : battery(b.numbers, b.battery), sensed(b, b.numbers) {}
 };
 
 // Kilo's posture as it is recorded (spec now_posture): what he is and what was asked, in one.
@@ -77,13 +77,15 @@ struct Kilo {
   explicit Kilo(const power::MoveTable& moves) : body(moves), now(body) {}
   Kilo(const Kilo&) = delete;  // Now refers to Body
   Kilo& operator=(const Kilo&) = delete;
-  // Lying in REST with the servos powered, for light sleep's idle count (power/sleep.h): the board holds a pose
+  // Lying with the head down, where the distance sensor reads the floor: he was asked to (REST or LIMP: A7, light
+  // sleep, the fall reflex's REST) and no walk moves him, or he is limp by himself.
+  bool laid_down() const { return now.owner.limp() || (now.asked.now().lying() && !now.owner.walking()); }
+  // Lying in REST with the servos powered and nothing moving him, for light sleep's idle count (power/sleep.h): the board holds a pose
   // it does not balance in (sensed.board_rest), and REST the goal asked. With no goal (after a mind restart the
   // board kept the REST its watchdog took, or the last one asked) TELEMETRY alone must say it; that is also the
   // pose held after a warm reboot and the calibration postures, so then the range (echo(): every echo's median)
   // must also have had the floor under his nose, from [loops.posture] floor_min_mm to floor_max_mm, within
-  // floor_fresh_ms of now_us (a missed echo does not count against it). A walk or a trick is the caller's
-  // (Kilo::now.owner).
+  // floor_fresh_ms of now_us (a missed echo does not count against it).
   bool rest_held(uint64_t now_us) const;
 };
 

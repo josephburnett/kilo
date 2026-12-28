@@ -10,7 +10,7 @@
 // and it ends STARTED (the move plays: the wish is done), REFUSED (a step on the way refused or failed: the
 // refused signal, and why), REPLACED or CLEARED. The behaviour runner, the alive layer and the distance guard
 // do not use the slot: they ask the request path themselves and give way while a wish is on its way (state/owner.h,
-// its KEY). Every change is a WANT record at once (spec now_want), through the events log.
+// its KEY). Every change is a WANT record at once (spec now_want), through the events log, and the arbiter hears it.
 #ifndef KILO_MIND_STATE_WANT_H
 #define KILO_MIND_STATE_WANT_H
 #include <stdint.h>
@@ -20,9 +20,22 @@
 namespace kilo {
 namespace state {
 
+// A wish is set and on its way (not ended).
+inline bool pending(const kilo_now_want_t& w) { return w.step != KILO_WANT_STEP_NONE && w.step < KILO_WANT_STEP_STARTED; }
+
+// Who hears of every change of the wish, as it happens (the request path, for the arbiter).
+class WishHeard {
+ public:
+  virtual void wish_changed() = 0;
+
+ protected:
+  ~WishHeard() = default;
+};
+
 class Want {
  public:
   void set_events(record::EventLog* events) { events_ = events; }
+  void set_heard(WishHeard* heard) { heard_ = heard; }
   // Asked (kind enum want_kind, asker enum request_asker, arg the key's IR arg, grid "B3" or "laptop", name the
   // trick, posture or gait). A wish still on its way ends REPLACED first (by: grid).
   void ask(uint8_t kind, uint8_t asker, uint16_t arg, const char* grid, const char* name, uint32_t now_ms);
@@ -32,8 +45,7 @@ class Want {
   // keeps how the last wish ended until the next.
   void end(uint8_t step, uint8_t reason, const char* detail);
 
-  // A wish is set and on its way (not ended).
-  bool pending() const;
+  bool pending() const { return state::pending(rec_); }
   uint8_t step() const { return rec_.step; }
   uint8_t kind() const { return rec_.kind; }
   const char* grid() const { return grid_; }
@@ -44,6 +56,7 @@ class Want {
   void record(const char* detail);
 
   record::EventLog* events_ = nullptr;
+  WishHeard* heard_ = nullptr;
   kilo_now_want_t rec_ = {KILO_WANT_STEP_NONE, KILO_WANT_KIND_NONE, 255, KILO_KEY_REASON_NONE, 0, 0, 0};
   char grid_[8] = {};
   char name_[24] = {};

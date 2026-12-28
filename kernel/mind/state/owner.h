@@ -1,6 +1,9 @@
-// owner: who has the body now (Kilo::now.owner), written by the request path alone (request/request.h, the
-// arbiter): it grants the body as a move is asked for, and takes it back as the owner says it has ended. Nobody
-// works it out from what another part does; everybody who wants to know reads it here.
+// owner: who has the body now (Kilo::now.owner), made by the stage arbiter (protocol/streams.toml) of what it is told
+// (Turn, recorded as TURN), one thing at a time: a move is asked for, one began, one is over, a mode came or went, the
+// wish changed (WANT), the board says otherwise (TELEMETRY). The request path tells it (request/request.h) and nobody
+// else. It is a function of those alone, in their order: a recording has them all, so the laptop can run it over one
+// (kernel/host/core/replay.h). Nobody works it out from what another part does; everybody who wants to know reads it
+// here.
 //
 //   the move   one owner at a time: the self-measurement, the get-up, a posture move, a walk, or a trick (one of
 //              the alive layer's small moves is the same, marked small). A posture move, the get-up included,
@@ -20,6 +23,20 @@
 //   the board  what TELEMETRY says of it: moving him by itself, limp, streaming. Readings, nobody's grant.
 //   the wish   a key's or the laptop's, on its way (state/want.h): the move that comes next.
 //
+// What is asked is judged against who has him (ruling(), of the last ASKED):
+//   - a step of the move that has him (a posture move's play, the self-measurement's posture) goes;
+//   - a flash or an update refuses everybody (HELD), the laptop's side holding the body everybody else (LAPTOP);
+//   - maintenance refuses everybody (MAINTENANCE), frozen everybody who does not ask as a person (FROZEN), but for
+//     what lays him down: a person's REST, LIMP, the REST before a restart;
+//   - out of LIMP and the calibration pose only a posture leads: the board takes no pose there;
+//   - a trick playing is never cut short by a start: a play, a walk and the get-up are refused (HELD); a posture may
+//     be asked over it (the request path has it wait for the trick's end);
+//   - otherwise rank decides (rank(): a person and the guard, then the behaviour's tree, then the alive layer and light
+//     sleep): equal or higher takes the body, lower is refused (HELD). A startle ranks as the tree does, but gives way
+//     to all a person asked, on its way or playing. The get-up he starts by himself takes it from nobody, nor before a
+//     wish on its way, nor before a person has moved him (LEFT_LYING).
+// So who may act does not hang on who asks first in a pass.
+//
 // now() is the ACTIVITY record of it (spec now_activity, enum activity): the holder is the first of flags.
 // The questions the rest of the mind asks of it are here, each once:
 //   change_refusal()  a board flash, a kernel update: refused while a move has him
@@ -32,22 +49,31 @@
 #define KILO_MIND_STATE_OWNER_H
 #include <stdint.h>
 #include "proto/kilo_protocol.h"
-#include "state/want.h"
+#include "state/reading.h"
 
 namespace kilo {
-namespace request {
-class Requests;
-}
 namespace state {
 
-constexpr uint8_t kNobody = 255;  // an asker: none
+struct Body;
+
+constexpr uint8_t kNobody = 255;    // an asker: none
+constexpr uint8_t kNoPosture = 255;  // enum posture: none
+
+// What the arbiter is told, as it is recorded (TURN), and the text with it: what is asked for or began ("trot").
+struct Turn {
+  kilo_rec_turn_t r = {KILO_TURN_EVENT_WISH, 0, kNobody, KILO_REQUEST_CHECK_PLANNED, kNoPosture, 0, 0};
+  const char* name = "";
+  bool has(uint8_t flag) const { return (r.flags & flag) != 0; }
+};
+
+// May it move him: null why, or the reason (enum key_reason) and the words.
+struct Ruling {
+  uint8_t reason = KILO_KEY_REASON_NONE;
+  const char* why = nullptr;
+};
 
 class Owner {
  public:
-  explicit Owner(const Want& want) : want_(want) {}
-  Owner(const Owner&) = delete;
-  Owner& operator=(const Owner&) = delete;
-
   // ---- the move ----------------------------------------------------------------------------------------
   // Who has him to move him (enum activity: MEASURE, GET_UP, POSTURE_MOVE, WALK, TRICK, IDLE_MOVE; IDLE: nobody).
   uint8_t mover() const {
@@ -67,15 +93,24 @@ class Owner {
   bool playing() const { return play_.id != 0; }
   bool trick() const { return play_.id != 0 && !play_.small; }  // ... not a small move
   bool small_move() const { return play_.id != 0 && play_.small; }
-  // The grant (a walk's, a posture move's, the self-measurement's: request::Answer::id) or the play is still on.
+  // What has him besides a play (a walk's, a posture move's, the self-measurement's: request::Answer::id); 0: nothing.
+  uint32_t grant() const { return body_.id; }
+  // The grant or the play is still on.
   bool holds(uint32_t grant) const { return grant != 0 && body_.id == grant; }
+  uint32_t play() const { return play_.id; }  // the player's number for what plays; 0: nothing
   bool plays(uint32_t play) const { return play != 0 && play_.id == play; }
   // A trick a person asked for is on its way or plays: the behaviour's tree holds off, and goes on after it.
   bool asked_trick() const {
-    return (want_.pending() && want_.kind() == KILO_WANT_KIND_TRICK) || (play_.id != 0 && person(play_.asker));
+    return coming(KILO_WANT_KIND_TRICK) || (play_.id != 0 && person(play_.asker));
   }
+  // A wish of this kind (enum want_kind) is on its way.
+  bool coming(uint8_t kind) const { return wish_.on && wish_.kind == kind; }
   // Who asked the move (enum request_asker; kNobody).
   uint8_t asker() const { return body_.id != 0 ? body_.asker : play_.id != 0 ? play_.asker : kNobody; }
+  uint8_t play_asker() const { return play_.asker; }
+  const char* play_name() const { return play_.name; }
+  bool leaving() const { return body_.leaving; }                 // the self-measurement at its end
+  bool settling() const { return posing() && body_.still; }  // a posture move between its steps
   const char* mover_name() const { return body_.id != 0 ? body_.name : play_.id != 0 ? play_.name : ""; }
   static bool person(uint8_t asker) { return asker == KILO_REQUEST_ASKER_KEY || asker == KILO_REQUEST_ASKER_LAPTOP; }
 
@@ -88,14 +123,23 @@ class Owner {
   bool frozen() const { return (modes_ & kFrozen) != 0; }
   bool asleep() const { return (modes_ & kAsleep) != 0; }
   bool maintenance() const { return (modes_ & kMaintenance) != 0; }
+  bool on(uint8_t activity) const { return (modes_ & mode_bit(activity)) != 0; }  // a mode, by its enum activity
   bool left_lying() const { return (modes_ & kLeftLying) != 0; }
 
   // ---- the board ---------------------------------------------------------------------------------------
-  // The modes of the board's that move him by themselves: a POSE stream, the fall reflex, the calibration, its boot.
-  static bool board_moves(uint8_t mode);
   bool board_moving() const { return (board_ & KILO_ACTIVITY_FLAGS_BOARD) != 0; }
   bool streaming() const { return (board_ & KILO_ACTIVITY_FLAGS_STREAM) != 0; }
   bool limp() const { return (board_ & KILO_ACTIVITY_FLAGS_LIMP) != 0; }
+
+  // ---- what is asked ------------------------------------------------------------------------------------
+  // The last ASKED's.
+  const Ruling& ruling() const { return ruling_; }
+  // Why who has him now refuses it (a Turn ASKED), or null: what the arbiter would say of it.
+  Ruling judge(const Turn& asked, const Reading& reading) const;
+  // Whether what is asked lays him down and no more: what goes in maintenance, and while he is frozen.
+  static bool settles(const kilo_rec_turn_t& asked);
+  // Who gives way to whom: equal or higher takes the body.
+  static int rank(uint8_t asker);
 
   // ---- the gates ---------------------------------------------------------------------------------------
   uint16_t flags() const;
@@ -122,10 +166,10 @@ class Owner {
 
   // The record of it now (spec now_activity; name: its text).
   kilo_now_activity_t now() const;
-  const char* name() const { return moving_named() ? mover_name() : want_.pending() ? want_.name() : ""; }
+  const char* name() const { return moving_named() ? mover_name() : wish_.on ? wish_.name : ""; }
 
  private:
-  friend class request::Requests;  // the arbiter: the only writer
+  friend void arbiter(const Body&, const Turn&, const Reading&, const kilo_now_want_t&, Owner*);  // the only writer
 
   static constexpr uint16_t kMoves = KILO_ACTIVITY_FLAGS_MEASURE | KILO_ACTIVITY_FLAGS_GET_UP |
                                      KILO_ACTIVITY_FLAGS_POSTURE_MOVE | KILO_ACTIVITY_FLAGS_WALK |
@@ -133,11 +177,11 @@ class Owner {
   static constexpr uint16_t kPosture = KILO_ACTIVITY_FLAGS_POSTURE_MOVE | KILO_ACTIVITY_FLAGS_POSTURE_CHECK;
   bool moving_named() const { return body_.id != 0 || play_.id != 0; }
 
-  struct Body {  // the self-measurement, a posture move or the get-up, a walk
+  struct Has {  // the self-measurement, a posture move or the get-up, a walk
     uint32_t id = 0;  // the grant's number; 0: none
     uint8_t what = KILO_ACTIVITY_IDLE;
     uint8_t asker = kNobody;
-    uint8_t posture = 255;  // a posture move: where to (enum posture)
+    uint8_t posture = kNoPosture;  // a posture move: where to (enum posture)
     bool still = false;     // a posture move between its steps: nothing moves, the estimate settles
     bool leaving = false;   // the self-measurement at its end: whoever asks next may have him
     char name[24] = {};
@@ -148,15 +192,31 @@ class Owner {
     bool small = false;  // one of the alive layer's small moves
     char name[24] = {};
   };
+  struct Wish {  // the wish on its way
+    bool on = false;
+    uint8_t kind = KILO_WANT_KIND_NONE, asker = kNobody;
+    char name[24] = {};
+  };
   static constexpr uint8_t kFlash = 1, kUpdate = 2, kLaptop = 4, kFrozen = 8, kBehaviour = 16, kAsleep = 32,
                            kMaintenance = 64, kLeftLying = 128;
 
-  const Want& want_;
-  Body body_;
+  static uint8_t mode_bit(uint8_t activity);
+  Ruling held(const Turn& asked, const Reading& reading) const;  // judge(), but for who has moved him
+  void given(const Turn& turn);
+  void mode(uint8_t activity, bool on, uint8_t asker);
+  void board(const Reading& reading, bool connected);
+
+  Has body_;
   Play play_;
+  Wish wish_;
+  Ruling ruling_;
+  uint32_t grants_ = 0;  // the last grant's number
   uint8_t modes_ = kLeftLying;
   uint16_t board_ = KILO_ACTIVITY_FLAGS_LIMP;  // no TELEMETRY yet
 };
+
+// The stage. reading: the last. want: the wish now. owner: who had him.
+void arbiter(const Body& body, const Turn& turn, const Reading& reading, const kilo_now_want_t& want, Owner* owner);
 
 }  // namespace state
 }  // namespace kilo

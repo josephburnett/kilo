@@ -49,10 +49,11 @@
 //
 // Never silent in the log; no eye signal: the
 // person next to him can do nothing about it then:
-// - a card call that fails: a warning, troubles() counts it (the card:
+// (each is a CARD record, and the log's line of it)
+// - a card call that fails: troubles() counts it (the card:
 //   metrics line), the file it had open closed, and the save tried again
 //   after kRetryUs, doubling to kRetryMaxUs, for as long as it takes;
-// - nothing saved for kBehindUs with data waiting: BEHIND, a warning that
+// - nothing saved for kBehindUs with data waiting: BEHIND, which
 //   says why (no card, failing, the card taken and by what, a call that does
 //   not end, a save that cannot finish), troubles() again, and again every
 //   kBehindRepeatUs while it lasts; a line when it is over. behind_max_s()

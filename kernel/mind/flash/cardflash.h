@@ -43,7 +43,8 @@
 // What is written (body-result.txt, via body-result.new and a rename): for
 // FLASHED, FAILED and REFUSED, and for SAME unless the file already says
 // FLASHED or SAME for this image (so a good flash's record, with its log,
-// stays until the next image). See format_card_result() for the layout.
+// stays until the next image). record() writes it: a line a key,
+// `error` (enum flash_error) the reason the laptop says what to do from, then the log.
 //
 // The signals (CardFlashHost::card_signal, signal/signal.h):
 // before a flash Flashing (the eyes steady white), then kAnnounceUs for the

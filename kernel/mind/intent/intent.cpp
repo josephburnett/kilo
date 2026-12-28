@@ -282,8 +282,6 @@ void Intent::pop_judged(State st) {
 }
 
 void Intent::decide(State st, uint64_t now) {
-  const BodyState& b = link_.state();
-  const int mode = b.has_telemetry ? b.telemetry.mode : -1;
   if (req_.calib() && steps_ < numbers_.steps_max) {
     engine::PostureGoal pg;
     pg.posture = KILO_POSTURE_STAND;
@@ -312,7 +310,7 @@ void Intent::decide(State st, uint64_t now) {
     give_up(st, "too many steps did not end where the model said");
     return;
   }
-  if (mode == KILO_MODE_LIMP) {
+  if (req_.reading().limp()) {
     // the servos are off: REST first (the board takes no pose in LIMP), then look again. Resting he lies in it
     // already. Down: the body's fall reflex trips on it and holds him; the get-up then takes over
     bool ok = latch(KILO_POSTURE_REST, false, st == State::Resting ? request::Check::Held : request::Check::Unchecked);

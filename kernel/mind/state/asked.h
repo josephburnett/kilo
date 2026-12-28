@@ -10,18 +10,16 @@
 #include <stdint.h>
 #include "intent/table.h"
 #include "proto/kilo_protocol.h"
+#include "state/owner.h"
 
 namespace kilo {
 namespace state {
-
-constexpr uint8_t kNoPosture = 255;  // enum posture: none
-constexpr uint8_t kNoAsker = 255;    // enum request_asker: none (the board, or nobody)
 
 struct Asked {
   uint8_t posture = kNoPosture;  // enum posture
   uint8_t flags = 0;             // posture_flags (a goal's)
   uint8_t source = KILO_POSTURE_SOURCE_NONE;
-  uint8_t asker = kNoAsker;      // enum request_asker
+  uint8_t asker = kNobody;      // enum request_asker
   intent::Cmd cmd() const { return posture == kNoPosture ? intent::Cmd::None : intent::cmd_of_posture(posture); }
   // Laid down: REST or LIMP.
   bool lying() const { return posture == KILO_POSTURE_REST || posture == KILO_POSTURE_LIMP; }
@@ -45,7 +43,7 @@ class Asking {
  private:
   Asked asked_;
   Asked left_;  // without a goal: what the body was left in (a play's end, the reflex's REST)
-  uint8_t asker_ = kNoAsker;
+  uint8_t asker_ = kNobody;
 };
 
 }  // namespace state
