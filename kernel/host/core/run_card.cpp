@@ -684,9 +684,9 @@ class Maker {
   // frames come late and then all at once, less those the serial line lost: the ticks go on, and what is lost is counted.
   // Clipped: at the end of a count's 16 bits (2000 deg/s, 2 g), so he may have turned or been knocked harder.
   void raw_imu() {
-    constexpr int64_t kStallUs = 5000000;                  // the longest the ticks may lag behind their arrival
-    constexpr int64_t kTakenUs = 2 * KILO_TICK_MS * 1000;  // an asking has reached the board
-    constexpr int64_t kAskedAgainUs = 2000000;             // after a restart the mind asks again within this
+    constexpr int64_t kStallUs = KILO_LOOP_CARD_IMU_STALL_MS * 1000ll;
+    constexpr int64_t kTakenUs = KILO_LOOP_CARD_IMU_TAKEN_MS * 1000ll;
+    constexpr int64_t kAskedAgainUs = KILO_LOOP_CARD_IMU_ASKED_AGAIN_MS * 1000ll;
     const auto lost = r_.gaps();
     kr_health& h = count("motion samples missed", 0, "motion samples due");
     kr_health& full = count("motion samples clipped", 0, "motion samples");
