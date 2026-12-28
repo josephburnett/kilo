@@ -45,13 +45,13 @@ uint8_t posture_of(State s) {
 }
 
 Table::Table(const planner::BodyModel& m, const ModelNumbers::Loops::Posture& n) {
-  const int16_t tol = (int16_t)(fit_deg(n) * 16 + 0.5);
+  const int16_t tol = (int16_t)(fit_deg(n) * 16 + 0.5), varies = (int16_t)(varies_deg(n) * 16 + 0.5);
   for (int i = 0; i < kGoals; i++) {
     engine::Joints j;
     engine::posture_joints(posture_of(kGoalStates[i]), &j);
     engine::Rest r = engine::rest(m, engine::Servos::Calibrated, j);
     rows[i] = {kGoalStates[i], (int16_t)planner::round_i(engine::telemetry_pitch(m, r) * 16),
-               (int16_t)planner::round_i(engine::telemetry_roll(m, r) * 16), tol};
+               (int16_t)planner::round_i(engine::telemetry_roll(m, r) * 16), tol, varies};
   }
 }
 

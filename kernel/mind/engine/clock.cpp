@@ -30,6 +30,13 @@ uint8_t StepClock::advance(bool wait) {
   return out;
 }
 
+real StepClock::ahead(int leg) const {
+  const real u = frac(lift_at_[leg] - phase_);
+  return (u > (real)1e-4 ? u : u + 1) * cycle_;  // (at the phase now: passed, a cycle away)
+}
+
+void StepClock::skip_to(int leg, real ticks) { phase_ = frac(lift_at_[leg] - ticks / cycle_); }
+
 void StepClock::slew_offsets(uint8_t swinging, real most) {
   real d = (real)1.0 / cycle_;
   for (int i = 0; i < kLegs; i++) {

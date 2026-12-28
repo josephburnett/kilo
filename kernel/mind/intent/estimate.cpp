@@ -117,7 +117,14 @@ void Estimator::residual(const Sample& s, const Answer& ans) {
   }
 }
 
+bool Estimator::as_held(State s) const {
+  for (const Row& row : table_.rows)
+    if (row.state == s) return started_ && tilt_off_a16(pitch_, roll_, row.pitch, row.roll).most() <= row.varies;
+  return false;
+}
+
 bool Estimator::feed(const Sample& s) {
+  pitch_ = s.pitch, roll_ = s.roll;
   settled_ = s.still_us >= (uint64_t)n_.still_ms * 1000u;
   Answer ans;
   if (state::board_moves_unfallen(s.mode) || !settled_) ans = {State::Moving, 0, 0, 0};

@@ -235,8 +235,9 @@ stance_h_256 = 205             # STANCE's body height when IDLE enters it from a
 #   pitch_deg, roll_deg  the attitude the one body model predicts TELEMETRY reads there (pitch nose
 #              down +, roll right side up +; the rest finder, kernel/mind/engine/rest.h, with the
 #              servos as Kilo's calibration reaches them: REST's left front knee stops at -32, so he
-#              rests on three feet, rolled; kernel/host/tests/test_engine.cpp checks these against
-#              the model, so they change when [model] does). The body's balance reference in that
+#              rests on three feet, rolled (-45 is asked of it all the same: asked for -32, that knee starts
+#              up before the other's foot carries, and the model has no safe way up from lying: item 405);
+#              kernel/host/tests/test_engine.cpp checks these against the model, so they change when [model] does). The body's balance reference in that
 #              posture and, always, its TELEMETRY ref_*: measured minus ref is the error against the
 #              model whatever holds the legs.
 [[postures]]
@@ -787,7 +788,7 @@ swing_mm_per_tick = 5.45       # mm a tick: the walk's and the crawl's stride is
 swing_min_pct = 80             # % of the gait's own swing: a quicker cadence shortens it no further
 four_feet_keep_frac = 0.75     # a quicker cadence gives up the four-foot time to this share before the swing grows
 long_swing_bend_max = 0.3      # a swing longer than the gait's own only with the strides bent at most this much
-crawl_gap_min_ticks = 12       # ticks: the crawl's shortest time on four feet before a swing
+crawl_gap_min_ticks = 12       # ticks: the crawl's shortest time on four feet before a swing, and any slow gait's in the quick stop
 stance_slew = 0.02             # share a tick: a foot's time on the ground changes at most this fast
 clock_slew = 0.01              # share of a cycle a tick: a leg's place in the cycle moves at most this fast
 height_slew_mm = 0.5           # mm a tick: the body's height's fastest change
@@ -939,6 +940,7 @@ drop_max_mm = 6.0              # mm: the largest single topple (a rock onto a fo
 rate_deg_per_tick = 3.0        # deg a tick: tempo 1: the board's own pace (75 deg in POSTURE_TICKS)
 stage_min_ticks = 10           # ticks: a stage is never quicker than this at tempo 1
 stage_hold_ticks = 5           # ticks: between two stages
+carry_more_ticks = 2           # ticks: a pose the weight waits for (a lean before a foot lifts, a foot that has landed) is held for the servos' lag, one and a half of their time constants and this
 end_hold_ticks = 5             # ticks: at the end, before the posture is latched
 stop_ticks = 40                # ticks: stopped, he goes to the end posture over this
 tempo_min = 0.5                # the tempo may be from this ...
@@ -1547,7 +1549,7 @@ be_standing = 1
 be_sitting = 1
 rear_up = 4
 wash_face = 1
-pee = 1
+pee = 2
 stretch = 1
 pop = 1
 

@@ -43,8 +43,10 @@
 // Stop: the strides go to 0, each leg not home steps home on its turn, the
 // body levels at the stance height, then done. The quick stop (halt()):
 // every foot in the air comes down where it is, no other lifts for
-// kHaltHoldTicks, the strides to 0 in kHaltTicks, then each leg further than
-// kHaltSquareMm from home steps there, the body levels, done. A gait change
+// halt_hold_ticks, the strides to 0 in halt_ramp_ticks, then each leg further than
+// halt_home_mm from home steps there, the body levels, done. A slow gait's clock passes over
+// the time in which no such leg lifts: the next one goes crawl_gap_min_ticks after the last is
+// down, or when the weight is where its lift needs it. A gait change
 // goes through home (the legs step home, then the new gait starts).
 //
 // As a stage (walk_plan): what was asked (Asked), the heading hold's trim, how far he leans (engine/sway.h Lean) and the
@@ -212,7 +214,9 @@ class Solver {
   bool homing() const { return stopping_ || pending_ != nullptr; }
   // the walk and the crawl backward lift in the reversed order (offsets())
   bool reversed() const { return !gait_->pendulum && direction_ == Direction::Back; }
+  bool strides_gone() const;
   bool leg_home(int leg) const;
+  void skip_wait(uint8_t steps_home);
   int trot_swing(uint8_t legs);
   bool swing_ok(int leg, real to, int w) const;
   void solve_lean(const Ctx& now, bool advanced);

@@ -247,6 +247,9 @@ struct BodyModel {
     int i = (int)t;
     return (real)i < t ? i + 1 : i;
   }
+  // Ticks a pose is held, whatever the tempo, between the weight moving and a foot leaving the floor or landing: until the
+  // servos have the pose (settle_ticks(), and loops.change.carry_more_ticks).
+  int carry_ticks() const { return settle_ticks() + change.carry_more_ticks; }
   // The first-order response's step per tick: y += (u - y) * alpha.
   real response_alpha(real tick_ms = 20) const {
     return servo_tau_ms <= 0 ? (real)1.0 : (real)1.0 - m_exp(-tick_ms / servo_tau_ms);

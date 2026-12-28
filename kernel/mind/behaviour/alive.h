@@ -194,9 +194,9 @@ class Alive {
   // only); head_pan, head_tilt: where a SET_HEAD hold has the head (0 when not held: a standing move starts
   // and ends there); asked: what was asked (Kilo::now.asked: the goal latched, else the end
   // posture of the trick that ended; state::kNoPosture none); where: the posture the state estimate has him
-  // settled in (Kilo::now.sensed where(): KILO_POSTURE_STAND, _SIT, _REST, else 0). now in seconds.
+  // settled in and his attitude against the posture's (Kilo::now.sensed). now in seconds.
   void poll(double now, Mode mode, bool moving, bool calm, double head_pan, double head_tilt, uint8_t asked,
-            uint8_t where);
+            const state::Sensed& sensed);
   // At once: a move under way or a trick stopped (back to its posture), the sitting looks' head straight.
   void stop();
   // The guard's lean back while sitting (a trick on the legs, the head and the tail); false if the

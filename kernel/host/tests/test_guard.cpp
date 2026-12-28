@@ -1258,7 +1258,8 @@ struct AliveRig : LinkListener {
   RequestRig asks{link, walker, player, watch, ring};
   request::Requests& req = asks.req;
   behaviour::Alive a{link, req, ring, 5};
-  state::Asking asked;  // as the Mind keeps it (the test gives where the estimate has him)
+  state::Asking asked;  // as the Mind keeps it
+  double pushed = 0;    // deg nose up: somebody holds him this far off the posture's own attitude
   AliveRig() {
     req.set_posture(nullptr, &asked);
     link.set_listener(this);
@@ -1271,7 +1272,14 @@ struct AliveRig : LinkListener {
     player.on_telemetry(watch.reading, watch.board.clock);
   }
   void on_event(const kilo_event_t& e) override { player.on_event(e); }
-  void pass(behaviour::Alive::Mode mode, uint8_t where) {
+  // lies: the posture he reads the attitude of, settled in it (0: in none, he moves).
+  void feel(uint8_t lies) {
+    kilo_telemetry_t t = {};
+    for (const intent::Row& row : sensed.estimator.table().rows)
+      if (lies != 0 && intent::posture_of(row.state) == lies) t.pitch = (int16_t)(row.pitch - pushed * 16), t.roll = row.roll;
+    sensed.estimator.feed({body.clock.t, t.pitch, t.roll, lies != 0 ? 1000000u : 0u, KILO_MODE_IDLE, intent::cmd_of_posture(lies)});
+  }
+  void pass(behaviour::Alive::Mode mode, uint8_t lies) {
     engine::begin_pass((uint32_t)kSpec.loops.mind.slice_steps);
     body.step();
     link.mark_alive();
@@ -1282,7 +1290,8 @@ struct AliveRig : LinkListener {
     const Goal* g = link.goal(KILO_MSG_SET_POSTURE);
     const uint8_t goal[2] = {g != nullptr ? g->payload[1] : (uint8_t)0, g != nullptr ? g->payload[3] : (uint8_t)0};
     asked.ask(g != nullptr ? goal : nullptr, player.busy() || walker.active());
-    a.poll((double)body.clock.t / 1e6, mode, false, true, 0, 0, asked.now().posture, where);
+    feel(lies);
+    a.poll((double)body.clock.t / 1e6, mode, false, true, 0, 0, asked.now().posture, sensed);
     body.react();
   }
 };
@@ -1294,6 +1303,34 @@ void test_alive_waits_for_the_posture() {
   CHECKF(r.a.moves() == 0 && !r.player.busy(), "%u moves while standing", r.a.moves());
   for (int i = 0; i < 6000 / 4 && r.a.moves() == 0; i++) r.pass(behaviour::Alive::Mode::Random, KILO_POSTURE_SIT);
   CHECK(r.a.moves() == 1 && r.a.moves_from() == intent::State::Sitting);
+}
+
+// Boot 51: a hand held him 5.6 to 6.9 degrees nose down off STAND, still enough to be taken for standing, and a small
+// move began; every other of the 172 recorded ones that began in its posture began within 3. Held off the posture he
+// starts nothing by himself; the trick asked for plays.
+void test_alive_waits_while_he_is_held() {
+  AliveRig r;
+  CHECK(test::latch_posture(r.link, "stand"));
+  r.pushed = -5.6;
+  for (int i = 0; i < 30000 / 4; i++) r.pass(behaviour::Alive::Mode::Random, KILO_POSTURE_STAND);
+  CHECK(r.sensed.where() == KILO_POSTURE_STAND && !r.sensed.as_held(intent::State::Standing));
+  CHECKF(r.a.standing() && r.a.moves() == 0 && r.a.tricks_played() == 0 && !r.player.busy(), "%u moves, %u tricks while held", r.a.moves(),
+         r.a.tricks_played());
+  const char* what = "";
+  CHECKF(r.a.request_trick((double)r.body.clock.t / 1e6, &what), "%s", what);
+  for (int i = 0; i < 10000 / 4 && r.a.tricks_played() == 0; i++) r.pass(behaviour::Alive::Mode::Random, KILO_POSTURE_STAND);
+  CHECKF(r.a.tricks_played() == 1 && r.a.moves() == 0, "%u tricks, %u moves", r.a.tricks_played(), r.a.moves());
+}
+
+void test_alive_moves_once_let_go() {
+  AliveRig r;
+  CHECK(test::latch_posture(r.link, "stand"));
+  r.pushed = -5.6;
+  for (int i = 0; i < 12000 / 4; i++) r.pass(behaviour::Alive::Mode::Standing, KILO_POSTURE_STAND);
+  CHECK(r.a.moves() == 0);
+  r.pushed = -3;
+  for (int i = 0; i < 12000 / 4 && r.a.moves() == 0; i++) r.pass(behaviour::Alive::Mode::Standing, KILO_POSTURE_STAND);
+  CHECK(r.a.moves() == 1);
 }
 
 // A play refused after one that ended (its end posture taken, the goal it latched cleared at its end): no
@@ -1833,6 +1870,8 @@ int main() {
       CASE(test_low_at_rest_rests_and_the_eyes_are_orange),
       CASE(test_alive_moves),
       CASE(test_alive_waits_for_the_posture),
+      CASE(test_alive_waits_while_he_is_held),
+      CASE(test_alive_moves_once_let_go),
       CASE(test_alive_after_a_refusal),
       CASE(test_alive_standing_idle),
       CASE(test_alive_look_does_not_fool_the_guard),

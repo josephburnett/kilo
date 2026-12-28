@@ -280,7 +280,7 @@ void Mind::poll() {
     // what was asked and where the estimate has him; a posture move, the get-up, a walk or a key's action
     // (a trick being made, a walk being stopped ...) has the body: the layer waits
     alive_.poll((double)clock_.now_us() / 1e6, mode, kilo_.now.owner.alive_waits(), calm, head_held(2),
-                head_held(4), kilo_.now.asked.now().posture, kilo_.now.sensed.where());
+                head_held(4), kilo_.now.asked.now().posture, kilo_.now.sensed);
   }
   lap("the alive layer (a trick made)");
   supply_step(clock_.now_us());

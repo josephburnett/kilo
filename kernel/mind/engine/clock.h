@@ -26,6 +26,9 @@ class StepClock {
   // One tick: the phase advances by 1 / cycle unless waiting; returns the
   // legs whose lift point it passed (bit i: leg i).
   uint8_t advance(bool wait = false);
+  // The ticks until this leg's lift, and the phase moved on until it is this many away (no lift between is made).
+  real ahead(int leg) const;
+  void skip_to(int leg, real ticks);
   void set_cycle(real cycle_ticks) { cycle_ = cycle_ticks < 2 ? 2 : cycle_ticks; }
   // Move the offsets toward these (a new swing or cadence, a gait change under way): slew_offsets().
   void retarget(const real offsets[kLegs]) {

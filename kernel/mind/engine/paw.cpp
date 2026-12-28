@@ -114,9 +114,8 @@ bool PawWash::build(const BodyModel& m, const PawGoal& g) {
   off.z[LF] -= w.off_mm;
   // the frames: the lean (held), the paw off the floor, up (held), a stroke down and up (the
   // loop), the paw down, STAND
-  // the lean held until the servos have it (their dead time and 1.5 time constants, and two ticks)
-  // before the paw leaves the floor, whatever the tempo
-  int settle = m.settle_ticks() + 2;
+  // the lean held until the servos have it before the paw leaves the floor
+  const int settle = m.carry_ticks();
   const bool sitting = g.from.in(KILO_POSTURE_SIT);
   int n = 0;
   if (sitting && !posture_frame(KILO_POSTURE_STAND, T(25) > m.posture_ticks ? T(25) : m.posture_ticks, &frames_[n++]))
