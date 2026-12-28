@@ -315,9 +315,13 @@ def rock(facts: list[WalkFact]) -> list[dict[str, Any]]:
             for r in says[:n]]
 
 
-def sway(facts: list[WalkFact]) -> list[dict[str, Any]]:
+def sway(facts: list[WalkFact], model: Any = None) -> list[dict[str, Any]]:
     """How far off the model's sway he was, per gait, direction and speed over the engine's walks: the rms of the stretches'
-    residuals about each one's mean, by readings, the mean of their means, and the readings past a rule of the watch."""
+    residuals about each one's mean, by readings, the mean of their means, and the readings past a rule of the watch. Beside it the turn's: the yaw less what the model says of the strides
+    (what the heading hold goes by), rms over the stretches by readings."""
+    from kilo.planner.model import BodyModel
+
+    m = model or BodyModel()
     by: dict[tuple[str, str, float], list[tuple[WalkFact, Row]]] = {}
     for f in facts:
         for r in f.rows:
@@ -335,15 +339,18 @@ def sway(facts: list[WalkFact]) -> list[dict[str, Any]]:
 
         def mean(k: str) -> float:
             return sum(r.readings * getattr(r, k) for _, r in rs) / n
+        turned = [(r.readings, r.yaw_dps - model_yaw(m, gait, r.motion, r.wheels_dps)) for _, r in rs
+                  if r.yaw_dps is not None and r.wheels_dps is not None]
         out.append({"gait": gait, "dir": way, "speed": speed, "stretches": len(rs), "readings": n,
                     "boots": sorted({r.boot for _, r in rs if r.boot is not None}), "roll": rms("sway_roll"),
                     "pitch": rms("sway_pitch"), "roll_off": mean("sway_roll_off"), "pitch_off": mean("sway_pitch_off"),
+                    "turn": math.sqrt(sum(k * d * d for k, d in turned) / sum(k for k, _ in turned)) if turned else None,
                     "would_stop": dict(stop)})
     return out
 
 
 def fit(facts: list[WalkFact], model: Any = None) -> dict[str, Any]:
-    return {"turning": turning(facts, model), "ground": ground(facts, model), "rock": rock(facts), "sway": sway(facts)}
+    return {"turning": turning(facts, model), "ground": ground(facts, model), "rock": rock(facts), "sway": sway(facts, model)}
 
 
 def report(facts: list[WalkFact], model: Any = None) -> dict[str, Any]:
@@ -432,9 +439,9 @@ def format_report(d: dict[str, Any]) -> str:
     if d["sway"]:
         L += ["", "off the model's sway over the engine's walks (deg: rms about each stretch's mean, and the mean; the pitch nose "
                   "down +), and the readings past a rule that would stop a play:",
-              "| gait | dir | mm/s | boots | readings | roll rms | pitch rms | roll mean | pitch mean | past a rule |", "|" + "---|" * 10]
+              "| gait | dir | mm/s | boots | readings | roll rms | pitch rms | roll mean | pitch mean | turn rms (deg/s) | past a rule |", "|" + "---|" * 11]
         L += [f"| {g['gait']} | {g['dir']} | {g['speed']:.1f} | {','.join(map(str, g['boots']))} | {g['readings']} | {g['roll']:.2f} | "
-              f"{g['pitch']:.2f} | {g['roll_off']:+.2f} | {g['pitch_off']:+.2f} | "
+              f"{g['pitch']:.2f} | {g['roll_off']:+.2f} | {g['pitch_off']:+.2f} | {_f(g['turn'], '{:.1f}')} | "
               f"{', '.join(f'{k} {v}' for k, v in g['would_stop'].items()) or 'none'} |" for g in d["sway"]]
     return "\n".join(L)
 

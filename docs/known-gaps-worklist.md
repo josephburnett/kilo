@@ -202,8 +202,9 @@ numbers and titles).
       against the model's 0.10 (16 stretches, 11 boots). At 144 mm/s
       (0.13 +- 0.06), at 58, and in the walk (0.28 +- 0.13 against 0.20 at
       58 mm/s) the recordings are too few to say; no walk was
-      steered. The turn is 1.5 to 2.9°/s rms off the model by gait and
-      speed. What the hold expected and what the gyro read is recorded a
+      steered. Straight, the turn is 0.5 to 3.2°/s rms off the model
+      by gait and speed, in the trot's turns in place 3.7 to 4.2
+      (`kilo.logs walks`). What the hold expected and what the gyro read is recorded a
       reading at a time (`HEADING`), on no walk yet.
     - Why: with a wrong gain the hold corrects too little or too much.
     - To close: steered walks and trots at two speeds (item 15), then a

@@ -69,14 +69,12 @@ void stages() {
   state::Reading reading;
   watch::Residual residual;
   residual.any = true;
-  double sum[streams::kStages] = {}, most[streams::kStages] = {};
+  std::vector<double> took[streams::kStages];
   uint32_t n = 0;
   auto timed = [&](uint8_t id, auto run) {
     const double t0 = now_us();
     run();
-    const double us = now_us() - t0;
-    sum[id] += us;
-    if (us > most[id]) most[id] = us;
+    took[id].push_back(now_us() - t0);
   };
   for (int g = 0; g < kGaits; g++) {
     asked.gait = &kGaitTable[g];
@@ -106,9 +104,12 @@ void stages() {
   } rows[] = {{streams::WalkPlan::kId, "walk_plan"}, {streams::WalkSway::kId, "walk_sway"}, {streams::WalkLean::kId, "walk_lean"},
               {streams::WalkHold::kId, "walk_hold"}, {streams::GyroOffset::kId, "gyro_offset"}};
   std::printf("the walk's stages (host), %u runs each:\n", (unsigned)n);
-  for (const auto& r : rows)
-    std::printf("  %-11s mean %6.2f us, max %7.2f us (budget %u)\n", r.name, sum[r.id] / n, most[r.id],
-                (unsigned)streams::kBudgetUs[r.id]);
+  for (const auto& r : rows) {
+    std::vector<double>& us = took[r.id];
+    std::sort(us.begin(), us.end());
+    std::printf("  %-11s p50 %6.2f us, p99 %6.2f, max %7.2f (budget %u)\n", r.name, us[us.size() / 2], us[us.size() * 99 / 100],
+                us.back(), (unsigned)streams::kBudgetUs[r.id]);
+  }
   std::printf("  in memory: a solver %zu B, a sway %zu B, a hold %zu B\n", sizeof(Solver), sizeof(Sway), sizeof(HeadingHold));
 }
 
