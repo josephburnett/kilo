@@ -5344,6 +5344,31 @@
    "observations": []
   },
   {
+   "set": "observations/leg-geometry-calipers.md",
+   "files": {
+    "observations/leg-geometry-calipers.md": 1300
+   },
+   "boot": null,
+   "mind_build": null,
+   "options": null,
+   "calibration": null,
+   "params": null,
+   "body": [],
+   "protocol": null,
+   "started": null,
+   "started_from": null,
+   "duration_s": null,
+   "battery_mv": null,
+   "pack": null,
+   "moves": [],
+   "partial_to_s": null,
+   "fetched_by": null,
+   "fetched_at": null,
+   "laptop_clock": null,
+   "notes": "",
+   "observations": []
+  },
+  {
    "set": "observations/new-battery-and-camera.md",
    "files": {
     "observations/new-battery-and-camera.md": 3587

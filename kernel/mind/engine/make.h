@@ -35,7 +35,7 @@ struct MakeAsk {
   uint8_t maker = KILO_MOVE_MAKER_TRICK;
   uint8_t asker = KILO_REQUEST_ASKER_KEY;
   const char* name = "";
-  Start from;                  // GET_UP: how he lies (known: the board said)
+  Start from;                  // where he is and the move starts, and a TRICK comes back to; GET_UP: how he lies (known: the board said)
   uint8_t to = 0;              // WAY: the posture he goes to
   real tempo = 1;              // TRICK, WAY: this many times its own pace
   int count = 0;               // TRICK: the face wash's strokes, the pee's twitches

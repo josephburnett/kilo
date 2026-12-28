@@ -45,7 +45,8 @@ uint8_t nearest_posture(double nose_up, double roll) {
 }
 
 std::vector<Hold> holds_of(const Recording& r) {
-  const auto tel = r.of<kilo_telemetry_t>(KILO_WALK_RECORD_RX, KILO_MSG_TELEMETRY);
+  auto tel = r.of<kilo_telemetry_t>(KILO_WALK_RECORD_RX, KILO_MSG_TELEMETRY);
+  tel.erase(std::remove_if(tel.begin(), tel.end(), [](const auto& t) { return state::sensor_failed(t.v); }), tel.end());  // (a frozen attitude holds nothing)
   const std::vector<Play> all = plays(r);
   std::map<int64_t, Label> labels;  // by the reading's time
   std::vector<Busy> busy;

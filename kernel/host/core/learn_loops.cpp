@@ -32,6 +32,7 @@ Residuals left_over(const recording::Recording& r) {
     for (const recording::Span& s : serviced)
       if (t >= s.from_us && (s.to_us == recording::kNoTime || t < s.to_us)) return;  // (worked on, or on the charger)
     if (over.pack_residual().any) out.add("pack off", over.pack_residual().off_mv);
+    if (over.reading().failed()) return;
     const kilo_rec_posture_error_t e = state::posture_error_record(over.reading(), over.sensed());
     // (the posture he is in and his servos hold: limp he lies as he fell)
     if (e.against == (uint8_t)over.sensed().is() && over.sensed().upright() && (over.reading().t.flags & KILO_TELEMETRY_FLAGS_SERVOS_POWERED) != 0) {

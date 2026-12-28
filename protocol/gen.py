@@ -375,7 +375,7 @@ def validate_host(spec: dict) -> None:
 
 # ---- the table of streams -------------------------------------------------------------------
 
-STREAM_KEYS = {"kind", "from", "of", "rec", "msg", "field", "codes", "hz", "walk_hz", "card", "network", "repository", "gives_way",
+STREAM_KEYS = {"kind", "from", "of", "rec", "msg", "field", "codes", "hz", "walk_hz", "card", "network", "repository", "gives_way", "live",
                "mind", "laptop", "slot", "every", "bytes"}
 STAGE_KEYS = {"code", "doc", "id", "fn", "budget_us", "lossless", "loop", "work", "whole"}
 MOST_STAGES = 32
@@ -519,6 +519,8 @@ def validate_streams(spec: dict) -> None:
             of = next((f.get("enum") for f in m["fields"] if f["name"] == "code"), None)
             if "codes" in r and not (r["codes"] and set(r["codes"]) <= set(spec["enums"].get(of, {}))):
                 raise SpecError(f"stream {n}: codes are of {r['msg']}'s enum")
+        if r.get("live") and (r["rec"] == "TX" or ("msg" in r and (r["msg"] != "EVENT" or "codes" not in r))):
+            raise SpecError(f"stream {n}: live is of a record of the mind's, or of codes of EVENT")
         for at in [(r["rec"], r.get("msg"), r.get("field"), c) for c in r.get("codes", [None])]:
             if at in seen:
                 raise SpecError(f"streams {seen[at]} and {n} are the same record")
@@ -534,7 +536,7 @@ def validate_streams(spec: dict) -> None:
     check_learning(spec)
 
 
-LEARNING_KEYS = {"over", "fn", "by", "makes", "of", "numbers", "code", "doc", "sets", "tells", "reads"}
+LEARNING_KEYS = {"over", "fn", "by", "makes", "of", "goes_by", "code", "doc", "sets", "tells", "reads"}
 
 
 def learned_numbers(spec: dict) -> list[str]:
@@ -561,10 +563,8 @@ def sets(row: dict, number: str) -> bool:
 def check_learning(spec: dict) -> None:
     """[learning]: each stage whole, its inputs streams that are there before it, and every learned number set by one of
     them; [evidence]: of such a number, by the stage that sets it."""
-    known, made, numbers = set(spec["streams"]), {}, kilo_spec.flat(spec)
+    known, made = set(spec["streams"]), {}
     for n, r in spec["learning"].items():
-        if lost := [p for p in r.get("numbers", ()) if not any(kilo_spec.named(k, [p.removeprefix("!")]) for k in numbers)]:
-            raise SpecError(f"learning.{n}: numbers {lost}: the model has none")
         need = {"over", "of", "code", "doc"} | ({"fn", "makes"} if r.get("over") == "boot" else {"tells"} if "tells" in r else {"sets"})
         if r.get("over") not in ("boot", "all") or set(r) - LEARNING_KEYS or not need <= set(r) or ("fn" in r) == ("by" in r):
             raise SpecError(f"learning.{n}: over boot (fn, makes) or all (sets or tells, and fn or by), of, code, doc")
@@ -575,6 +575,14 @@ def check_learning(spec: dict) -> None:
                 raise SpecError(f"learning.{n}: {m}: a new upper case name")
             known.add(m)
             made[m] = n
+    every, judged = list(kilo_spec.flat(spec)), {}
+    for n, r in spec["learning"].items():  # (a stage reads only what is made before it)
+        if none := [p for p in r.get("goes_by", ()) if not kilo_spec.goes_by([p.removeprefix("!")], every)]:
+            raise SpecError(f"learning.{n}: goes_by {none}: no such number")
+        by = kilo_spec.goes_by(r.get("goes_by", ()), every).union(*(judged.get(i, set()) for i in r["of"]))
+        judged.update({m: by for m in r.get("makes", ())})
+        if circle := sorted(x for x in by if sets(r, x)):
+            raise SpecError(f"learning.{n}: sets {circle}, by which what it reads was judged")
     read = {i for r in spec["learning"].values() for i in r["of"]}
     if lost := [m for m, n in made.items() if m not in read and not spec["learning"][n].get("reads")]:
         raise SpecError(f"learning: nothing reads {lost}")
@@ -660,6 +668,14 @@ def gen_streams_h(spec: dict) -> str:
           "// ... and a place for each that does, for what is kept of it.", f"constexpr uint32_t kGivers = {len(ways)};",
           "constexpr uint32_t giver(uint8_t kind) {",
           "  return " + " : ".join(f"kind == KILO_WALK_RECORD_{k} ? {i}" for i, (_, k) in enumerate(ways)) + " : kGivers;", "}", ""]
+    shown = [r for r in spec["streams"].values() if r.get("live")]
+    codes = [f"KILO_EVENT_{c}" for r in shown for c in r.get("codes", [])]
+    L += ["// Shown to a laptop as it is recorded (LOG_RECORD): a record's kind and payload.",
+          "constexpr bool live(uint8_t kind, const uint8_t* p, uint32_t n) {", "  switch (kind) {",
+          *(f"    case KILO_WALK_RECORD_{r['rec']}:" for r in shown if "msg" not in r), "      return true;",
+          "    case KILO_WALK_RECORD_RX:  // (type, seq, code)",
+          "      return n > 2 && p[0] == KILO_MSG_EVENT && ((" + " | ".join(f"1u << {c}" for c in codes) + ") >> p[2] & 1u) != 0;",
+          "    default:", "      return false;", "  }", "}", ""]
     # (an id nothing has: a budget of 0)
     of_id = {s["id"]: s for s in run.values()}
     by_id = [of_id.get(i, {"budget_us": 0}) for i in range(max(of_id) + 1)]
@@ -670,8 +686,8 @@ def gen_streams_h(spec: dict) -> str:
           ", ".join(str(s["budget_us"]) for s in by_id) + "};", "",
           "// The learning stages ([learning]), in their order; the laptop's (kernel/mind/learn/stages.h). Each list's words by spaces.",
           "struct Learning {", "  const char* name;", "  bool all;  // over all boots, else over one at a time",
-          "  const char *of, *numbers, *makes, *sets, *code;", "};", "constexpr Learning kLearning[] = {",
-          *(f'    {{"{n}", {"true" if r["over"] == "all" else "false"}, ' + ", ".join(f'"{" ".join(r.get(k, ()))}"' for k in ("of", "numbers", "makes", "sets", "code")) + "},"
+          "  const char *of, *goes_by, *makes, *sets, *code;", "};", "constexpr Learning kLearning[] = {",
+          *(f'    {{"{n}", {"true" if r["over"] == "all" else "false"}, ' + ", ".join(f'"{" ".join(r.get(k, ()))}"' for k in ("of", "goes_by", "makes", "sets", "code")) + "},"
             for n, r in spec["learning"].items()), "};", "",
           "}  // namespace streams", "}  // namespace kilo", "", "#endif", ""]
     return "\n".join(L)
@@ -748,7 +764,8 @@ def gen_streams_py(spec: dict) -> str:
          "    card: str                 # the sinks' filters: enum sink_filter's names", "    network: str",
          "    repository: str",
          "    every: str                # EVERY's period: the number of [loops.sight]",
-         "    gives_way: int            # when there is no room: 1 first; 0 never", "    mind: tuple[str, ...]",
+         "    gives_way: int            # when there is no room: 1 first; 0 never",
+         "    live: bool                # shown as it happens (kilo log --host)", "    mind: tuple[str, ...]",
          "    laptop: tuple[str, ...]", "", "", "@dataclass(frozen=True)", "class Stage:",
          "    name: str", "    code: str", "    doc: str",
          "    budget_us: int", "    loop: bool                # in the control loop: its times are TIMES, a second at a time",
@@ -757,7 +774,7 @@ def gen_streams_py(spec: dict) -> str:
          "@dataclass(frozen=True)", "class Learning:", '    """A stage the laptop runs over the recordings (kilo.logs.learning)."""',
          "    name: str", "    over: str                 # boot: one at a time; all: what those made of every boot",
          "    fn: str                   # its call under kilo.logs, or", "    by: str                   # the command that runs it",
-         "    of: tuple[str, ...]", "    numbers: tuple[str, ...]  # of the model, that it reads", "    makes: tuple[str, ...]",
+         "    of: tuple[str, ...]", "    goes_by: tuple[str, ...]  # the numbers of the model that it reads", "    makes: tuple[str, ...]",
          "    sets: tuple[str, ...]     # the numbers it alone sets",
          "    tells: tuple[str, ...]    # the numbers it judges and leaves as they are",
          "    code: tuple[str, ...]", "    doc: str", "", "",
@@ -788,14 +805,14 @@ def gen_streams_py(spec: dict) -> str:
         w(f"    Stream({n!r}, {r['kind']!r}, {r['from']!r}, {tuple(r.get('of', ()))!r}, {r['rec']!r}, "
           f"{r.get('msg', '')!r}, {r.get('field', '')!r}, {r['hz']!r}, {r.get('walk_hz', 0)!r}, {stream_bytes(spec, n)}, "
           f"{r.get('card', 'ALL')!r}, {r.get('network', 'ALL')!r}, {r.get('repository', 'ALL')!r}, "
-          f"{r.get('every', '')!r}, {r.get('gives_way', 0)}, {tuple(r.get('mind', ()))!r}, "
+          f"{r.get('every', '')!r}, {r.get('gives_way', 0)}, {bool(r.get('live'))}, {tuple(r.get('mind', ()))!r}, "
           f"{tuple(r.get('laptop', ()))!r}),")
     w(")}")
     w("")
     w("LEARNING: dict[str, Learning] = {s.name: s for s in (")
     for n, r in spec["learning"].items():
         w(f"    Learning({n!r}, {r['over']!r}, {r.get('fn', '')!r}, {r.get('by', '')!r}, {tuple(r['of'])!r}, "
-          f"{tuple(r.get('numbers', ()))!r}, {tuple(r.get('makes', ()))!r}, {tuple(r.get('sets', ()))!r}, {tuple(r.get('tells', ()))!r}, {tuple(r['code'])!r}, {r['doc']!r}),")
+          f"{tuple(r.get('goes_by', ()))!r}, {tuple(r.get('makes', ()))!r}, {tuple(r.get('sets', ()))!r}, {tuple(r.get('tells', ()))!r}, {tuple(r['code'])!r}, {r['doc']!r}),")
     w(")}")
     return "\n".join(L) + "\n"
 
@@ -2057,6 +2074,13 @@ def gen_py(spec: dict) -> str:
         if "record" in s:
             texts = "".join(f"{t!r}, " for t in s.get("texts", []))
             w(f"    WalkRecord.{s['record']}: ({camel(sname)}, ({texts.rstrip(' ')})),")
+    w("}")
+    w("# ... and the names of the numbers in it: kind's name -> field -> its enum")
+    w("RECORD_ENUMS: dict[str, dict[str, type]] = {")
+    for s in spec.get("structs", {}).values():
+        if "record" in s and (of := {f["name"]: f["enum"] for f in s["fields"] if "enum" in f}):
+            named = ", ".join(f"{f!r}: {camel(e)}{'Code' if camel(e) in msg_classes else ''}" for f, e in of.items())
+            w(f"    {s['record']!r}: {{{named}}},")
     w("}")
     w("# the frames only older recordings hold: type -> struct class, their names, the protocol that no longer has them")
     w("OLD_MESSAGES: dict[int, type] = {" + ", ".join(f"0x{s['old_msg']:02X}: {camel(n)}" for n, s in

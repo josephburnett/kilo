@@ -114,7 +114,8 @@ void test_a_tick_is_counted_on_past_the_boards_16_bits() {
 // offset; the roll swings +-3 deg over a cycle of 20 ticks and the plan says +-2.
 constexpr int kStillTicks = 100, kWalkTicks = 300, kFirst = 65500;  // the board's count wraps on the way
 
-void a_turn(double push, double yaw, double offset, Recording* r) {
+// From failed_from on his motion sensor has failed: it gives a yaw he does not make, and says so.
+void a_turn(double push, double yaw, double offset, Recording* r, int failed_from = kWalkTicks) {
   Tape tape(13);
   const int64_t t0 = 10000000;
   auto at = [t0](int k) { return t0 + (k + kStillTicks) * 20000ll; };
@@ -133,6 +134,7 @@ void a_turn(double push, double yaw, double offset, Recording* r) {
     t.roll = (int16_t)lrint(walks ? 48 * wave : 0);
     t.rate_roll = walks ? 400 : 0;
     t.corr_roll = -8;
+    if (k >= failed_from) t.flags |= KILO_TELEMETRY_FLAGS_IMU_FAULT, t.rate_yaw = 90 * 16;
     t.batt_mv = (uint16_t)(7900 - (walks ? k : 0));
     if (walks) {
       kilo_walk_plan_t plan{};
@@ -173,6 +175,15 @@ void test_a_stretch_says_the_turn_asked_and_the_turn_made() {
   CHECK(near(s.corr_roll, -0.5) && s.low_mv == 7900 - (kWalkTicks - 2));
   CHECK(near(own_yaw(m, s) + model_yaw(m, "walk", Motion::Turn, s.wheels) - engine::model_own_dps(m, 0, Motion::Turn), s.yaw, 1e-4));
   CHECK(isnan(model_yaw(m, "longtrot", Motion::Turn, 1)));
+}
+
+void test_what_a_failed_sensor_gives_teaches_nothing() {
+  Recording whole, failed;
+  a_turn(1, 12, 1.5, &whole), a_turn(1, 12, 1.5, &failed, 200);
+  const auto a = Walk(whole, recording::runs(whole)[0]), b = Walk(failed, recording::runs(failed)[0]);
+  CHECKF(a.read.size() == b.read.size() + kWalkTicks - 200, "%zu %zu", a.read.size(), b.read.size());
+  const auto x = stretches_of(a, 1.5, planner::BodyModel()), y = stretches_of(b, 1.5, planner::BodyModel());
+  CHECK(x.size() == 1 && y.size() == 1 && y[0].seconds < x[0].seconds && near(x[0].yaw, y[0].yaw, 0.01));
 }
 
 void test_a_run_as_the_model_is_judged_on_it() {
@@ -370,7 +381,7 @@ void test_a_stage_is_due_when_what_it_reads_changed() {
   const streams::Learning boot = {"over a boot", false, "PITCH", "loops.watch !loops.watch.near_deg", "MADE", "", "a.cpp"};
   const streams::Learning all = {"over all", true, "MADE", "model.*.sign", "", "", "b.cpp"};
   CHECK(names("loops.watch model.*.sign", "loops.watch.near_deg") && names("model.*.sign", "model.tail.sign") && !names("loops.wat", "loops.watch.near_deg"));
-  CHECK(!names(boot.numbers, "loops.watch.near_deg") && names(boot.numbers, "loops.watch.losing_band_deg"));
+  CHECK(!names(boot.goes_by, "loops.watch.near_deg") && names(boot.goes_by, "loops.watch.losing_band_deg"));
   Learner l;
   std::string why;
   const auto to = [&](const char* losing, const char* near_deg, const char* recording, const char* rows, const char* code) {
@@ -487,6 +498,7 @@ int main() {
   test_the_push_is_the_feet_on_the_floor_travelling_back();
   test_a_tick_is_counted_on_past_the_boards_16_bits();
   test_a_stretch_says_the_turn_asked_and_the_turn_made();
+  test_what_a_failed_sensor_gives_teaches_nothing();
   test_a_run_as_the_model_is_judged_on_it();
   test_the_share_and_the_own_turn_are_found();
   test_what_counts_of_the_ground();

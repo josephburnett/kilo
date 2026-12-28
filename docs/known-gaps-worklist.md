@@ -1239,12 +1239,23 @@ Where the code is not yet one path, one model and one stream.
       charger, with each state for some minutes (28 and 29 need the same
       boot); the fall per minute of each state from it beside its sag.
 
+222. **`[loops.fit]` block_pm_scale is from made-up runs.**
+    - Gap: with it at 4, 90 numbers fitted to six made-up runs are off by 0.49 of
+      their +- (rms) and none by two; 1.9 would fit them. A real run's blocks are less alike
+      than a made-up one's.
+    - Why: a number is called different from the model's at so many +-: too wide, a
+      real difference is missed.
+    - To close: the same number fitted from several self-measurements of his, against its
+      +- (`kilo model fit --simulate` prints the same for made-up runs).
+
 230. **The Pi hears nothing for seconds at a time.**
     - Gap: in each of boots 35 to 45 the mind's loop stands still once, for
       1.7 to 2.2 s, two to thirteen seconds after its start (`LOOP`
-      `period_max`), about when the SD card is first read. In boots 39, 40 and
-      42 it heard nothing for 3.4 to 3.6 s much later (at 3186, 102 and 218 s
-      after the start) with no `LOOP` near saying so; why is not known. The
+      `period_max`), about when the SD card is first read. (The four later
+      silences are known: in boots 39, 40 and 42 a kernel update wrote the card, the
+      link paused for it, 2.5 to 2.7 s of writing and 0.8 s of reading back and
+      installing; in 19 the way to rest was worked out in one pass of 572 ms, as
+      it is no more: a slice a pass. From format 31 on each is a `SILENCE`.) The
       board goes on meanwhile and sends more than the serial line holds: of
       one raw motion sample a second, eight boots lost one to three. At 50 a
       second it will be most of each stretch; the run card counts them
@@ -1460,10 +1471,18 @@ Where the code is not yet one path, one model and one stream.
       (`state/board_head.cpp`). A board flashed with an older build may differ.
       `JOINTS_RESIDUAL` says so: over 1896 joints of boots 32 to 44 it is 0 in
       most, over 1 degree in 6, each while the head moved (the tick a SET_HEAD
-      arrived in).
+      arrived in). The mind's copy also runs on the spec's params, and not on
+      those the board says it has (`PARAM_VALUE`: `body_reading.cpp` warns of one
+      that is another, and the copy goes on with the spec's). That the arithmetic is the same is shown for whole numbers as the Pi
+      has them (32-bit, long too; short enums): the same source built so gives
+      every joint, correction, count and head angle to the bit over the 436,475
+      ticks of boots 32 to 45 (`kernel/host/test.sh board_arith`), and the
+      laptop's build matches what the board's own chip reported (`kilo.logs
+      board`). Not shown: the Pi compiler's own output, which has not run on
+      these inputs; it is another version of the same compiler.
     - Why: a wrong head puts the floor where something is, or the other way.
     - To close: mind and board of one build on Kilo (`kilo update` sees to it), then
-      its `JOINTS_RESIDUAL`.
+      its `JOINTS_RESIDUAL` of the first run with the head moving: 0 says all of it.
 
 293. **A move refused because the one before it still plays has no code.**
     - Gap: the makers refuse to write over what the player plays
@@ -1472,6 +1491,49 @@ Where the code is not yet one path, one model and one stream.
     - Why: it reads as if the model had refused the move.
     - To close: the reason HELD for it, once it is looked at which signal and which
       second try of the random mode go by the reason.
+
+320. **A bound of the watch must not be set from the plays it calls held.**
+    - Gap: whether a recorded play "held" is judged by today's watch, so by
+      `[loops.watch]`. The generator refuses a learning stage that would set
+      one of those numbers from what was judged by them (`goes_by` in
+      `[learning]`). A person who sets `losing_band_deg` from "the plays that
+      held" closes the same circle by hand, and its comment rests on them.
+    - Why: a bound that moves the plays it is judged by proves itself right.
+    - To close: what a play did said without the watch: he fell, or he came to
+      rest in its end posture without a stop, from the board's events and
+      the attitude after its end; the bounds scored on that.
+
+321. **What he does when his motion sensor fails has only been tried on made-up failures.**
+    - Gap: no recording has the board's `IMU_FAULT`. On the virtual board, whose code
+      is the board's, he stops and lies down in 3 to 4 s, unwatched, without balance and
+      without a fall reflex; the board takes 0.2 s to say it (10 ticks
+      without a sample), and until then the last attitude is believed. Lying in
+      REST his servos hold him, and the sensor is started again only once he is
+      limp: light sleep's idle time later, or by maintenance.
+    - Why: a fall on the way down is not felt by anybody.
+    - To close: the first recording that has one (the run card's "gyro
+      faults"): how long it took, how he lay, whether the sensor came back.
+
+322. **Some log lines still stand beside a record.**
+    - Gap: the lines of the battery, the Pi's supply, the camera and the card
+      say what a record says and something more (the pack's voltage and
+      what played then); the saved text log, `kilo log --previous` and
+      `kilo record decode --log` show the lines alone, without the records
+      `kilo log --host` has among them.
+    - Why: two places to look, and one of them is not data.
+    - To close: what only the line has, in the record; then the line goes, and
+      the saved log is shown from the recording as the live one is.
+
+323. **A kernel update leaves him to the board's watchdog.**
+    - Gap: while it writes the card the mind says nothing to the board for 3.3 to
+      3.4 s (boots 39, 40, 42), and the board waits 0.5 s before it stops him and
+      1.5 s before it lies him down, limp 10 s later: its own change of posture, not
+      the checked way. What refuses an update (`Mind::change_refusal`) is a move
+      under way, not that he stands. In two of the three he was limp, in one idle.
+    - Why: he would be laid down by nobody's plan.
+    - To close: he is laid down by the checked way before the link is paused, as
+      `kilo maintenance on` does; or the card written by the core
+      that makes the saver's calls, the link going on.
 
 330. **On four feet he reads up to a degree off the model to his right.**
     - Gap: standing still in STAND within a play he reads 0.8° of roll less than the model
@@ -1567,7 +1629,8 @@ Where the code is not yet one path, one model and one stream.
       Over boots 1 to 45 the mind was silent to a board it heard for longer than
       the board waits (`WD_STOP_MS`, 500 ms) 68 times: 64 in a boot's first 20 s,
       four later (b19 at 274 s, 0.6 s; b39 at 3187 s, b40 at 103 s and b42 at 219 s,
-      3.4 to 3.6 s). What held it up is not known.
+      3.4 to 3.6 s): a kernel update's card writes in the last three, a move
+      worked out in one pass in the first (item 230).
     - Why: as 280, from the mind's side.
     - To close: the plan's `started_again`; the longest gap of each over the
       recorded boots, as `waits_told` has it of the answers to HELLO_REQ and

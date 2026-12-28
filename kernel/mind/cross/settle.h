@@ -8,7 +8,12 @@
 //           say it (before protocol 3.8): sources.gyro attitude_settle_ms are over
 //   TAKEN   settled_most_ticks are over and they have not agreed. The attitude is taken as it is, the board's word or not:
 //           he can be commanded, and the watch compares. The mind says so (Signal::Refused) and starts no get-up by itself
+//   UNSEEN  the board was past its wait when this mind first heard it (an update or a restart of the mind alone), so how it
+//           ended is not known: the attitude is taken, and no get-up starts by itself, until it is PROVEN
 //   PROVEN  they agreed after all, as long in a row
+//
+// And at any time FAULT: the board says its motion sensor has failed. The attitude stands still and is not believed, for as
+// long as that lasts (request/request.h unbelieved: he lies down and does nothing else); the sensor started again, it is waited for anew.
 //
 // The readings it is judged on are held against the raw sample of their tick here too, by the check's own number
 // (loops.cross disagree_gravity_deg), so that the record (SETTLED) says which one failed and by how much.
@@ -25,16 +30,19 @@ struct Settle {
   bool due = false;      // `record` is to be recorded: a wait began, or ended
   kilo_rec_settled_t record = {};
   // Believed, and the accelerometer has never said the same.
-  bool unproven() const { return settled && record.how == KILO_SETTLED_HOW_TAKEN; }
+  bool unproven() const { return record.how == KILO_SETTLED_HOW_TAKEN || record.how == KILO_SETTLED_HOW_UNSEEN; }
+  bool failed() const { return record.how == KILO_SETTLED_HOW_FAULT; }
 
  private:
   friend void settle(const state::Body&, const state::Reading&, const Samples&, const BoardClock&, const BoardProto&, Settle*);
   void compare(const ModelNumbers& n, const Samples& raw);
   bool any_ = false, flag_ = false;
+  bool began_ = false;   // the sensor's start is known: waited_ is since then
   uint16_t raw_tick_ = 0;
-  uint32_t waited_ = 0;  // ticks since the sensor's start
+  uint32_t waited_ = 0;  // ticks since the sensor's start (else since it was first heard)
   // the reading before, whose raw sample has come since
   int64_t tick_ = 0;
+  int64_t from_ = 0;     // the tick of the sensor's start, of a board that does not say how it settles
   double pitch_ = 0, roll_ = 0;
   int in_a_row_ = 0;
 };

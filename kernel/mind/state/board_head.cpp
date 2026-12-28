@@ -19,6 +19,13 @@ namespace board {
 void times_lap(uint8_t) {}  // (the board's own time for its steps: not these)
 }  // namespace board
 
+#if defined(__arm__) || defined(KILO_AS_THE_PI)
+// The whole numbers the board's core has here. kernel/host/tests/board_arith.cpp runs it with these over his recordings and
+// holds it to the laptop's build, which is held to what the board's own chip reported.
+enum Short { kShort };
+static_assert(sizeof(int) == 4 && sizeof(long) == 4 && sizeof(Short) == 1 && (char)-1 < 0 && (-3 >> 1) == -2, "the Pi's whole numbers");
+#endif
+
 namespace kilo {
 namespace state {
 

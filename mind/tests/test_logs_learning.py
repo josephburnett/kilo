@@ -42,6 +42,13 @@ def test_every_learned_number_has_one_stage(spec):
     assert "one stage of [learning] sets" in refused(spec, lambda s: s["learning"]["rock_learn"].update(sets=["model.travel.*"]))
     assert "no such stream" in refused(spec, lambda s: s["learning"]["need_learn"].update(of=["PLAY_DREAMS"]))
     assert "nothing reads" in refused(spec, lambda s: s["learning"]["rock_learn"].update(of=["WALK_SHOWS"]))
+    # What "held" means goes by the watch's bounds: nothing made of it may set one, straight from it or through a stage between.
+    assert "was judged" in refused(spec, lambda s: s["learning"]["limits_learn"].update(sets=["limits", "loops.watch.losing_band_deg"]))
+    assert "was judged" in refused(spec, lambda s: s["learning"]["play_shows"].update(sets=["loops.watch"]))
+    between = {**spec["learning"]["play_shows"], "of": ["PLAY_SHOWS"], "makes": ["PLAY_MORE"]}
+    assert "was judged" in refused(spec, lambda s: (between.update(goes_by=[]), s["learning"].update(
+        between=between, last={**spec["learning"]["limits_learn"], "of": ["PLAY_MORE"], "sets": ["loops.watch.over_readings"]})))
+    assert "no such number" in refused(spec, lambda s: s["learning"]["play_shows"].update(goes_by=["loops.wotch"]))
     assert "by (the stage that sets or tells it)" in refused(spec, lambda s: s["evidence"]["battery.draw"].update(by="turn_learn"))
 
 
@@ -55,11 +62,7 @@ def test_the_code_a_stage_names_is_there():
 
 
 def names(patterns, number) -> bool:
-    out = False
-    for p in patterns:
-        if gen.kilo_spec.named(number, [p.removeprefix("!")]):
-            out = not p.startswith("!")
-    return out
+    return bool(gen.kilo_spec.goes_by(patterns, [number]))
 
 
 def test_a_stage_names_the_numbers_its_code_reads(spec):
@@ -74,18 +77,18 @@ def test_a_stage_names_the_numbers_its_code_reads(spec):
             continue
         code = [q for p in st.code if p.endswith(".cpp") for q in (REPO / p, (REPO / p).with_suffix(".h")) if q.exists()]
         reads = tables(code) | (mind if st.name in ("pack_sags", "pack_charges", "walk_shows", "source_lags", "loop_leaves", "gain_tries") else set())
-        lost = [t for t in reads if not any(names(st.numbers, f"loops.{t}.{k}") for k in spec["loops"][t] if f"loops.{t}.{k}" in flat)]
-        assert not lost, f"{st.name}: numbers: {lost}"
+        lost = [t for t in reads if not any(names(st.goes_by, f"loops.{t}.{k}") for k in spec["loops"][t] if f"loops.{t}.{k}" in flat)]
+        assert not lost, f"{st.name}: goes_by: {lost}"
 
 
 def test_only_the_stages_whose_inputs_changed_are_run_again(tmp_path):
-    """A boot learned twice from the same runs nothing; a gait's own turn changed runs those that name it and nothing else; the
+    """A boot learned twice from the same runs nothing; the servos' answer changed runs those that go by it and nothing else; the
     boot's recording changed runs them all."""
     rec = tmp_path / "rec-card-b37.krec"
     raw = (DEFAULT_DIR / rec.name).read_bytes()
     rec.write_bytes(raw)
     text = kilo_spec.LEARNED.read_text()
-    other = text.replace("walk_yaw_dps = ", "walk_yaw_dps = 1", 1)
+    other = text.replace("servo_tau_ms = 70\n", "servo_tau_ms = 71\n", 1)
     assert other != text
     stages = [s for s in LEARNING.values() if s.over == "boot" and s.name not in ("body_tries", "gain_tries")]
 
@@ -98,8 +101,9 @@ def test_only_the_stages_whose_inputs_changed_are_run_again(tmp_path):
     same, again = run(text, learning.Kept.read(first.text()), learner.text())
     assert not again.ran and same.text() == first.text()
     _, turned = run(other, same, learner.text())
-    assert set(turned.ran) == {s.name for s in stages if names(s.numbers, "model.travel.walk_yaw_dps")} == {"walk_shows"}
-    assert [why for of in turned.ran.values() for why in of] == ["number model.travel.walk_yaw_dps changed"]
+    theirs = {s.name for s in stages if names(s.goes_by, "model.servo_tau_ms")}
+    assert set(turned.ran) == theirs and 0 < len(theirs) < len(stages)
+    assert [why for of in turned.ran.values() for why in of] == ["number model.servo_tau_ms changed"] * len(theirs)
     rec.write_bytes(raw[:len(raw) // 2])
     _, cut = run(text, same, learner.text())
     assert set(cut.ran) == {s.name for s in stages}

@@ -168,8 +168,12 @@ void walk_on(const Sway& s, watch::Path* path) {
 void walk_lean(const state::Body& body, const state::Reading& reading, const Sway& sway, const Lean& before, Lean* out) {
   *out = before;
   if (!sway.any) return;
-  const int16_t reads[2] = {reading.t.roll, reading.t.pitch};
   out->tick = (uint16_t)sway.tick;
+  if (reading.failed()) {  // (it stands still: no lean of his is in it)
+    out->err[0] = out->err[1] = 0;
+    return;
+  }
+  const int16_t reads[2] = {reading.t.roll, reading.t.pitch};
   out->n++;
   const real least = kTickS / body.walk.error_offset_s, a = m_max(least, (real)1 / (real)out->n);
   for (int w = 0; w < 2; w++) {

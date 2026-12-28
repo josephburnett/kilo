@@ -181,7 +181,7 @@ EOF
 # ---- built before the sections -----------------------------------------------------------------------------
 
 prepare() {
-    make -s -C "$HERE" -j"$JOBS" all core tests benches freestanding
+    make -s -C "$HERE" -j"$JOBS" all core tests benches freestanding arith
     KILO_CORE_BUILT="$("$PYTHON" -c "from kilo import core; print(core.HOST)")"  # (no Python here builds it again)
     export KILO_CORE_BUILT
     # The key: kilo key init makes it, kilo key show gives the line kilo-mind-host --authorized-keys reads, as
@@ -489,6 +489,7 @@ print(f"   controller killed: modes {modes[0]} -> LIMP x{modes.count('LIMP')} ->
 r.link_is_clean()
 # kilo log --host brings the mind's own lines: the history, then those written while it listened
 brought("mind.log", "cli_log.txt")
+shown(r, "cli_log.txt")
 EOF
 }
 
@@ -716,6 +717,7 @@ by, out, err, build = P.FlashBy.LAPTOP, P.FlashOutcome, P.FlashError, int(sys.ar
 got = [(f["by"], f["outcome"], f["error"], f["image_build"], f["body_build"]) for f in r.all("FLASH")]
 check(got[0] == (by, out.FLASHED, err.NONE, build, build), f"the flash: {got}")
 check(len(got) == 1, f"the image with a wrong CRC was never put on the board: {got}")
+check([x["why"] for x in r.all("SILENCE")] == [P.SilenceWhy.FLASH], f"the board heard nothing while it was flashed, and never else: {r.all('SILENCE')}")
 r.link_is_clean()
 EOF
 }
@@ -1488,6 +1490,55 @@ print(f"   kilo find: {f[0]['name']} {f[0]['address']} port {f[0]['port']} build
 EOF
 }
 
+# The board's core as the mind has it, with the Pi's whole numbers and with this machine's, over his recordings.
+section_board_arith() {
+    "$PYTHON" "$HERE/tests/board_arith.py" "$HERE/build/board-arith" "$HERE/build/board-arith-pi" "$REPO"/data/rec-card-b{32..45}.krec
+}
+
+# His motion sensor fails, against the board's own code (which then neither balances nor feels a fall, but plays the keys it
+# gets): in a trick, in a walk, and from the start.
+section_sensor_fails() {
+    local how
+    for how in trick walk start; do
+        mkdir -p $how
+        case $how in
+            trick) printf 'wait 1\nir 0x02\nwait 7\nir 0x38\nwait 2.2\nimu none\nwait 8\nir 0x68\nwait 1\nir 0xA2\nwait 2\nend\n' ;;
+            walk) printf 'wait 1\nir 0x02\nwait 7\nir 0x68\nwait 3\nimu none\nwait 9\nir 0x02\nwait 1\nend\n' ;;
+            start) printf 'imu none\nwait 12\nir 0x02\nwait 3\nir 0x68\nwait 3\nend\n' ;;
+        esac > $how/script.txt
+        (cd $how && one_run 26 --remote --seed 3 && [ "$status" -eq 0 ]) || fail "the run: $how"
+    done
+    recorded <<'EOF'
+H, Q, W, S = P.SettledHow, P.KeyReason, P.RequestWhat, P.StopCause
+for how in ("trick", "walk", "start"):
+    r = Run(f"{how}/recording.blocks")
+    failed = r.some("SETTLED", how=H.FAULT)
+    check(len(failed) == 1, f"{how}: {failed}")
+    at = failed[0]["t_us"]
+    after = lambda t: t > at
+    check([e.code for e in r.body_sent(P.Event)].count(P.EventCode.IMU_FAULT) == 1, f"{how}: the board says it once")
+    r.none("EXPECTED", t_us=lambda t: t > at)
+    refused = [k for k in r.keys() if k[2] == "NO_SENSOR"]
+    if how == "start":
+        r.none("PLAY_BEGIN")
+        check(refused == [("B6", "REFUSED", "NO_SENSOR"), ("A4", "REFUSED", "NO_SENSOR")], f"{how}: {r.keys()}")
+        check(not r.mind_sent(P.Pose), "nothing moved him")
+        continue
+    plays = [(p.trick, p.reason, p.stop_cause) for p in events.plays(r.s)]
+    check(plays[-1] == ("be_resting", "DONE", None), f"{how}: he lay down by the model's way: {plays}")
+    check(sum(p.begin_us > at for p in events.plays(r.s)) == 1, f"{how}: and by nothing else")
+    check(len(refused) == 1, f"{how}: {r.keys()}")
+    if how == "trick":
+        check(plays[-2][1:] == ("STOPPED", "NO_SENSOR"), f"{how}: the trick stopped the ordinary way: {plays}")
+        check(("A7", "DONE", "NONE") in r.keys(), "A7 does what it says")
+    else:
+        r.some("WALK_END", ok=1, streamed=1, t_us=after)
+        r.some("REQUEST", what=W.RELEASE, reason=Q.NO_SENSOR)
+    check(r.mind_sent(P.SetPosture)[-1].posture == P.Posture.REST, f"{how}: rested")
+    print(f"   {how}: stopped, and lying {(events.plays(r.s)[-1].end_us - at) / 1e6:.1f} s after the sensor failed")
+EOF
+}
+
 section_bench() { make -s -C "$HERE" bench; }
 
 # ---- run them ----------------------------------------------------------------------------------------------------
@@ -1496,7 +1547,7 @@ section_bench() { make -s -C "$HERE" bench; }
 SECTIONS=(self_measurement senses flight_recorder walk_recordings laptop_params laptop_calibration laptop_drive
           laptop_camera laptop_sound laptop_refused laptop_status laptop_reboot sight update_kernel update_all
           card_route card_fresh flash flash_no_bootloader realtime righting remote_keys trot_long_swing
-          behaviour_idle behaviour_reacts intents rear_up walk_demo find_by_name generated)
+          behaviour_idle behaviour_reacts intents rear_up walk_demo find_by_name generated board_arith sensor_fails)
 
 run_section() {  # NAME.txt, NAME.secs, NAME.status (last: it is there once the section has ended)
     local name="$1" t0=$EPOCHREALTIME rc=0

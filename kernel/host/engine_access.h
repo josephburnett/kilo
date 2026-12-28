@@ -23,7 +23,7 @@ struct EngineTestAccess {
     return p.start(t, known ? &from : nullptr, mirror, speed_q6, why);
   }
   static const char* walk(engine::Walker& w, const engine::WalkGoal& g) { return w.start(g); }
-  static uint32_t ask(engine::Maker& m, const engine::MoveAsk& a) { return m.ask(a); }
+  static uint32_t ask(engine::Maker& m, const engine::MakeAsk& a) { return m.ask(a); }
 };
 
 namespace test {
@@ -32,7 +32,7 @@ inline uint32_t play(tricks::TrickPlayer& p, const tricks::Trick& t, bool mirror
   return EngineTestAccess::play(p, t, mirror, speed_q6, why);
 }
 inline const char* walk(engine::Walker& w, const engine::WalkGoal& g) { return EngineTestAccess::walk(w, g); }
-inline uint32_t ask(engine::Maker& m, const engine::MoveAsk& a) { return EngineTestAccess::ask(m, a); }
+inline uint32_t ask(engine::Maker& m, const engine::MakeAsk& a) { return EngineTestAccess::ask(m, a); }
 // A posture goal latched as the tests' own setting of the scene (no request, no move of the mind's): "sit",
 // "balance" (STAND with the flag), ...
 inline bool latch_posture(SerialLink& link, const char* name) {

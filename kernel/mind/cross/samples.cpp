@@ -1,5 +1,6 @@
 #include "cross/samples.h"
 #include "cross/checks.h"
+#include "state/reading.h"
 #include "util/dmath.h"
 #include "util/mem.h"
 
@@ -31,7 +32,7 @@ int samples_of(const ModelNumbers& n, const uint8_t* p, uint32_t len, const Boar
 
 Sample sample_of(const kilo_telemetry_t& t, int64_t tick, int64_t at_us) {
   Sample s;
-  s.tick = tick, s.at_us = at_us;
+  s.tick = tick, s.at_us = at_us, s.frozen = state::sensor_failed(t);
   s.rate[0] = from_a16((double)t.rate_pitch), s.rate[1] = from_a16((double)t.rate_roll), s.rate[2] = from_a16((double)t.rate_yaw);
   return s;
 }
@@ -43,6 +44,7 @@ bool alike(const Sample& a, const Sample& b) {
 }
 
 void Samples::add(const Sample& s) {
+  if (s.frozen) return;
   if (s.older) return put_older(this, s);
   if (n_ > 0 && s.tick < last().tick) n_ = 0;
   if (n_ > 0 && s.tick == last().tick) {

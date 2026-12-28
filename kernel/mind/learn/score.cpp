@@ -65,9 +65,9 @@ Scored scored(const Boots& boots, size_t model, Wants wants) {
     less.push_back(rms_of(a) - rms_of(b));
   }
   const double by = s.told - s.held.left_out;
-  // (a wait that is shorter and leaves no more is the better one)
+  // (a shorter wait that leaves no more is the better one)
   s.prefers = (size_t)s.best != model && !s.edge &&
-              (wants == Wants::Least ? by > numbers().loops.evidence.worse_sds * spread_of_draws(less) : -by <= spread_of_draws(less));
+              (wants == Wants::Shortest && (size_t)s.best < model ? -by <= sd_of(as_told) : by > numbers().loops.evidence.worse_sds * spread_of_draws(less));
   return s;
 }
 

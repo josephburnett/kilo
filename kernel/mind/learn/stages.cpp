@@ -52,7 +52,7 @@ void Learner::now(Input what, const std::string& name, const std::string& value)
 Learner::From Learner::from(const streams::Learning& stage, uint32_t boot) const {
   From f;
   for (const auto& [name, d] : numbers_)
-    if (names(stage.numbers, name)) f["number " + name] = d;
+    if (names(stage.goes_by, name)) f["number " + name] = d;
   const auto its = [&f](const std::map<std::string, uint64_t>& of, const std::string& whose, const char* what, size_t cut) {
     for (auto r = of.lower_bound(whose); r != of.end() && r->first.compare(0, whose.size(), whose) == 0; r++) f[what + r->first.substr(cut)] = r->second;
   };

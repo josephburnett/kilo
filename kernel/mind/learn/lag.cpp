@@ -158,6 +158,7 @@ struct Gathered {
         reading.heard_us = (uint64_t)i.t_us;
         reading.count++;
         reading.t = r.as<kilo_telemetry_t>(i);
+        if (reading.failed()) continue;
         streams::BoardClock::run(body, reading, &clock);
         cross::time_reading(clock, &reading);
         sent.on_reading(reading);

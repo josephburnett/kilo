@@ -42,12 +42,18 @@ void settle(const state::Body& body, const state::Reading& r, const Samples& raw
   const auto& n = body.numbers;
   const uint32_t most = (uint32_t)n.board_imu.settled_most_ticks;
   const bool flag = board.tells_settling() && (r.t.flags & KILO_TELEMETRY_FLAGS_SETTLING);
+  const bool fault = state::sensor_failed(r.t);
   const int step = (int16_t)(uint16_t)(r.t.tick - s->raw_tick_);
   s->due = false;
-  if (!s->any_ || step < 0 || (flag && !s->flag_ && s->settled)) {  // the first reading, the board started again, or its sensor alone
+  // the first reading, or the board started again; or its sensor alone did
+  const bool first = !s->any_ || step < 0, again = !first && ((flag && !s->flag_ && s->settled) || (s->failed() && !fault));
+  if (first || again) {
     *s = Settle();
     s->any_ = true;
-    s->waited_ = r.t.tick < most ? r.t.tick : 0;
+    const bool young = r.t.tick < most;
+    s->waited_ = young ? r.t.tick : 0;
+    s->began_ = flag && (again || young);
+    s->from_ = again ? clock.clock.tick() : 0;
     s->record.how = KILO_SETTLED_HOW_WAITS;
     s->due = true;
   } else {
@@ -60,21 +66,25 @@ void settle(const state::Body& body, const state::Reading& r, const Samples& raw
   s->pitch_ = from_a16((double)r.t.pitch), s->roll_ = from_a16((double)r.t.roll);
 
   uint8_t how = s->record.how;
-  if (how == KILO_SETTLED_HOW_WAITS) {
+  if (fault) {
+    how = KILO_SETTLED_HOW_FAULT;
+  } else if (how == KILO_SETTLED_HOW_WAITS) {
     if (!board.tells_settling()) {
-      if ((double)s->tick_ * KILO_TICK_MS >= n.sources.gyro.attitude_settle_ms) how = KILO_SETTLED_HOW_AGREED;
+      if ((double)(s->tick_ - s->from_) * KILO_TICK_MS >= n.sources.gyro.attitude_settle_ms)
+        how = board.minor == 0 ? KILO_SETTLED_HOW_UNSEEN : KILO_SETTLED_HOW_AGREED;  // (0: its HELLO is still to come)
     } else if (flag) {  // (its own most is the same, so it says so sooner)
       if (s->waited_ >= most) how = KILO_SETTLED_HOW_TAKEN;
     } else {  // it believes the attitude: they agreed, or the most is over there
       const bool agreed = (s->in_a_row_ + 1) * (int)KILO_TELEMETRY_DEFAULT_DIV >= n.board_imu.settled_ticks;
-      how = s->waited_ + kSeenLateTicks > most && !agreed ? KILO_SETTLED_HOW_TAKEN : KILO_SETTLED_HOW_AGREED;
+      how = agreed ? KILO_SETTLED_HOW_AGREED : !s->began_ ? KILO_SETTLED_HOW_UNSEEN
+            : s->waited_ + kSeenLateTicks > most ? KILO_SETTLED_HOW_TAKEN : KILO_SETTLED_HOW_AGREED;
     }
-  } else if (how == KILO_SETTLED_HOW_TAKEN && s->in_a_row_ >= n.board_imu.settled_ticks) {
+  } else if (s->unproven() && s->in_a_row_ >= n.board_imu.settled_ticks) {
     how = KILO_SETTLED_HOW_PROVEN;
   }
   if (how != s->record.how) s->due = true;
   s->record.how = how;
-  s->settled = how != KILO_SETTLED_HOW_WAITS;
+  s->settled = how != KILO_SETTLED_HOW_WAITS && how != KILO_SETTLED_HOW_FAULT;
   if (!s->due) return;
   s->record.tick = r.t.tick;
   s->record.waited_ms = u16(s->waited_ * KILO_TICK_MS);

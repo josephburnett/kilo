@@ -83,6 +83,15 @@ def join(texts: dict[str, str]) -> dict[str, Any]:
     return spec
 
 
+def goes_by(patterns: Iterable[str], numbers: Iterable[str]) -> set[str]:
+    """Of these numbers those a learning stage's `goes_by` names: one after a ! takes away what is named before it."""
+    out: set[str] = set()
+    for p in patterns:
+        of = {n for n in numbers if named(n, [p.removeprefix("!")])}
+        out = out - of if p.startswith("!") else out | of
+    return out
+
+
 NUMBERS = ("params", "postures", "joints", "gait", "balance", "fall", "reflex", "head", "alive", "loops", "designs", "board_battery", "board_imu",
            "battery", "sources", "model", "bodies", "limits")   # the tables of the model's numbers
 

@@ -221,6 +221,7 @@ void Mind::poll() {
   watch_.begin(now);
   stamping_ = liveness(now);
   if (stamping_) link_.mark_alive();
+  else silent_why_ = KILO_SILENCE_WHY_RUNNER;
   if (listener_ != nullptr) host_.poll();
   lap("the laptop's channel");
   recorder_.poll(player_);  // runs end their post-rolls, also while the link is paused
@@ -229,6 +230,7 @@ void Mind::poll() {
   sight_step();  // the camera's worker does not stop for a flash either: what it notes is taken in every pass
   if (host_.link_paused()) {  // the flasher or an update has the UART: the link and everything on it pause
     paused_ = true;
+    silent_why_ = host_.updating() ? KILO_SILENCE_WHY_UPDATE : KILO_SILENCE_WHY_FLASH;
     return;
   }
   if (paused_) {  // a walk cut off by the pause cannot resume: end it now that the UART is ours again
@@ -326,6 +328,7 @@ void Mind::lap(const char* what) { watch_.part(what, clock_.now_us()); }
 // In a quiet pass (the card saver's: nothing streams or moves) only one longer than the saver's own limit.
 void Mind::pass_end() {
   uint64_t now = clock_.now_us();
+  if (watch_.worst_us() > held_us_) held_us_ = watch_.worst_us(), held_ = watch_.worst();
   const BodyState& b = link_.state();
   if (!watch_.end(now, b.has_hello && b.alive(now, kBodyLostUs), card_safe_)) return;
   if (card_safe_)
@@ -532,7 +535,6 @@ void Mind::sound_events() {
 
 void Mind::signal(signals::Signal s, const char* why) {
   const char* sound = signals::signal_sound(s);
-  logf(log_, LogLevel::Info, "signal %s why=%s", signals::signal_name(s), why);
   const kilo_rec_signal_t r = {(uint8_t)(sound != nullptr ? 1 : 0)};
   recorder_.typed(KILO_WALK_RECORD_SIGNAL, &r, sizeof r, signals::signal_name(s), why);
   eyes_.show(s, clock_.now_us());
@@ -757,31 +759,38 @@ void Mind::sense(const kilo_telemetry_t& t) {
   }
   if (s.is() != before) {
     if ((int)s.is() < intent::kStates) state_entered_[(int)s.is()]++;
-    char pitch[12], roll[12];
-    format_fixed(pitch, sizeof pitch, (int32_t)t.pitch * 10 / 16, 1, true);
-    format_fixed(roll, sizeof roll, (int32_t)t.roll * 10 / 16, 1, true);
-    logf(log_, LogLevel::Info, "state: %s -> %s (pitch %s roll %s, asked %s, confidence %u)",
-         intent::state_name(before), intent::state_name(s.is()), pitch, roll,
-         intent::cmd_name(kilo_.now.asked.now().cmd()), (unsigned)s.estimator.estimate().confidence);
   }
   record_posture();
   check_reading(r);
 }
 
-// The attitude is waited for, or believed from now on. Taken without the accelerometer's word, the person beside him is
+// The attitude is waited for, or believed from now on, or its sensor has failed. Taken without the accelerometer's word, the person beside him is
 // told as for a key that cannot be done: something did not go as it should, he may stand crooked or be refused.
 void Mind::say_settled() {
   const kilo_rec_settled_t& s = settle_.record;
   recorder_.typed(KILO_WALK_RECORD_SETTLED, &s, sizeof s);
-  if (s.how == KILO_SETTLED_HOW_WAITS) return;
-  const bool taken = s.how == KILO_SETTLED_HOW_TAKEN;
-  const int32_t off = d_fabs(s.off_pitch) > d_fabs(s.off_roll) ? s.off_pitch : s.off_roll;
-  char deg[12];
-  format_fixed(deg, sizeof deg, off * 10 / 256, 1, true);
-  logf(log_, taken ? LogLevel::Warn : LogLevel::Info, "attitude: %s after %u ms; %u of %u readings failed against the accelerometer, the last by %s deg",
-       taken ? "taken as it is, never confirmed," : s.how == KILO_SETTLED_HOW_PROVEN ? "confirmed after all" : "settled", (unsigned)s.waited_ms,
-       (unsigned)s.failed, (unsigned)s.compared, deg);
-  if (taken) signal(signals::Signal::Refused, "the attitude was never confirmed");
+  if (settle_.failed()) return sensor_failed();
+  if (s.how == KILO_SETTLED_HOW_TAKEN) signal(signals::Signal::Refused, "the attitude was never confirmed");
+}
+
+// The board's motion sensor has failed: nothing can say whether he does what the model has, and the board neither balances
+// nor feels a fall. What moves him is stopped the ordinary way, for the board plays its keys without a sensor too, and he
+// is laid down as A7 lays him down, the one move the request path still lets play (Requests::unbelieved); the board starts
+// its sensor again once he is limp. In the get-up there is no such way: it gives up, and he is limp. At rest nothing moves.
+void Mind::sensor_failed() {
+  const state::Owner& o = kilo_.now.owner;
+  static const char* const kWhy = "his motion sensor failed";
+  constexpr uint8_t kReason = KILO_KEY_REASON_NO_SENSOR, kCause = KILO_STOP_CAUSE_NO_SENSOR;
+  if (o.getting_up()) {  // (its own signal: left limp, he needs a hand)
+    intent_.let_go(kWhy, kCause);
+    gave_up_seen_ = intent_.counters().gave_up;
+    return;
+  }
+  signal(signals::Signal::Refused, kWhy);
+  if (o.mover() == KILO_ACTIVITY_IDLE && !o.random()) return;
+  if (o.posing() && !o.posing_to(KILO_POSTURE_REST)) req_.cancel_intent(kWhy, kReason, kCause);
+  if (o.walking()) req_.halt_walk(kReason);
+  if (!o.frozen() && !o.maintenance() && !o.posing()) remote_.lie_down();
 }
 
 // The mind is about to move him: what he feels meanwhile is his own doing (perception/touch.h).
@@ -821,7 +830,7 @@ request::Answer Mind::RightingHookImpl::start(request::Asker who, bool then, boo
   request::Answer a;
   const char* held = m_.get_up_held(wait);
   if (held != nullptr) {
-    a.reason = KILO_KEY_REASON_FALLEN;
+    a.reason = m_.kilo_.now.reading.failed() ? KILO_KEY_REASON_NO_SENSOR : KILO_KEY_REASON_FALLEN;
     a.detail = held;
     return a;
   }
@@ -863,6 +872,7 @@ const char* Mind::get_up_held(bool* wait) {
   const intent::Estimate& e = is.estimator.estimate();
   *wait = false;
   if (!is.down()) return nullptr;
+  if (kilo_.now.reading.failed()) return "his motion sensor has failed: nothing says how he lies";
   if (e.state == intent::State::OnEnd) return "he is on his end: there is no get-up from there";
   *wait = true;
   if (!intent::get_up_from(e.state) || lie_from_us_ == 0 ||
@@ -907,7 +917,7 @@ void Mind::righting_step() {
   bool wait = false;
   const char* held = lie_spent_                               ? "this spell's get-up is over: B1 or any move key asks again"
                      : now - started_us_ < ms_to_us(righting().boot_ms)   ? "just after the start"
-                     : settle_.unproven()                     ? "the accelerometer never said the attitude is right: B1 or any move key asks"
+                     : settle_.unproven()                     ? "the accelerometer has not said the attitude is right: B1 or any move key asks"
                      : req_.self_get_up_held() != nullptr     ? req_.self_get_up_held()
                                                               : get_up_held(&wait);
   if (held != nullptr) {
@@ -920,7 +930,6 @@ void Mind::righting_step() {
   }
   request::Answer a = req_.get_up(request::Asker::Mind, "automatic");
   if (!a.accepted) {
-    logf(log_, LogLevel::Warn, "righting: the automatic get-up did not start: %s", a.detail[0] != 0 ? a.detail : "refused");
     lie_spent_ = true;
     lie_left_ = a.reason == KILO_KEY_REASON_LEFT_LYING;
     return;
@@ -931,7 +940,20 @@ void Mind::righting_step() {
   auto_rightings_++;
 }
 
+void Mind::silence(uint64_t now) {
+  const uint64_t was = said_to_board_us_, wait = ms_to_us(kilo_.body.numbers.params.wd_stop_ms);
+  if (was != 0 && now - was > wait && link_.state().has_telemetry) {
+    if (watch_.worst_us() > held_us_) held_us_ = watch_.worst_us(), held_ = watch_.worst();
+    const kilo_rec_silence_t s = {silent_why_, (uint32_t)((now - was) / 1000u), (uint32_t)(held_us_ / 1000u)};
+    recorder_.typed(KILO_WALK_RECORD_SILENCE, &s, sizeof s, held_);
+  }
+  said_to_board_us_ = now;
+  silent_why_ = KILO_SILENCE_WHY_PASS;
+  held_us_ = 0, held_ = "";
+}
+
 void Mind::on_frame(bool tx, uint8_t type, uint8_t seq, const uint8_t* payload, uint8_t len, uint64_t now) {
+  if (tx) silence(now);
   if (tx) kilo_.now.sent.on_sent(now, type, payload, len, kilo_.now.reading);
   if (recorder_.attached()) recorder_.on_frame(tx, type, seq, payload, len, now);
   if (!tx) check_frame(type, payload, len);
@@ -1076,7 +1098,6 @@ void Mind::ir_key(const kilo_event_t& e) {
   if (remote::key_repeat(arg)) metrics_.key_repeats++;
   else metrics_.keys++;
   if (key == nullptr) {  // a held-key repeat (status: every ~110 ms while held) or another remote's key
-    logf(remote::key_repeat(arg) ? log_.status() : log_, LogLevel::Debug, "remote %s: ignored", text);
     if (!remote::key_repeat(arg)) {  // (a repeat's EVENT is in the stream: ignored by rule)
       metrics_.keys_ignored++;
       recorder_.key_outcome(arg, "?", "", KILO_KEY_OUTCOME_IGNORED, KILO_KEY_REASON_NONE, "");
@@ -1099,7 +1120,6 @@ void Mind::ir_key(const kilo_event_t& e) {
     return;
   }
   if (key->kind == remote::Kind::Ignore) {  // C1 (A1 unless switched on)
-    logf(log_, LogLevel::Info, "remote %s: no action on this key", text);
     recorder_.key_outcome(arg, key->grid, key->label, KILO_KEY_OUTCOME_NO_ACTION, KILO_KEY_REASON_NONE, "");
     metrics_.keys_no_action++;
     return;
@@ -1108,7 +1128,6 @@ void Mind::ir_key(const kilo_event_t& e) {
   // but C7 stops him whoever has him
   if (o.laptop() && (o.linkless() || key->kind != remote::Kind::Freeze)) {
     const char* who = state::Owner::words(o.linkless() ? o.holder() : (uint8_t)KILO_ACTIVITY_LAPTOP);
-    logf(log_, LogLevel::Info, "remote %s: refused (%s)", text, who);
     recorder_.key_outcome(arg, key->grid, key->label, KILO_KEY_OUTCOME_REFUSED,
                           o.linkless() ? KILO_KEY_REASON_HELD : KILO_KEY_REASON_LAPTOP, who);
     metrics_.keys_laptop++;
@@ -1117,9 +1136,6 @@ void Mind::ir_key(const kilo_event_t& e) {
   }
   char guard_why[112];
   if (forward_key(*key) && guard_.refuses_forward(guard_why, sizeof guard_why)) {  // the distance guard: only the safe directions
-    char why[192];
-    format(why, sizeof why, "remote %s: refused (distance guard %s; turn, back up or B6)", text, guard_why);
-    logf(log_, LogLevel::Info, "%s", why);
     recorder_.key_outcome(arg, key->grid, key->label, KILO_KEY_OUTCOME_REFUSED, KILO_KEY_REASON_DISTANCE_GUARD,
                           guard_why);
     guard_.count_refused();
@@ -1373,17 +1389,14 @@ intent::State Mind::still() {
 
 // BLUE while still: the head straight at it (the behaviour tree may look elsewhere again later).
 void Mind::notice() {
-  bool ok = client_look(link_, 0, 0);
+  client_look(link_, 0, 0);
   own_move(touches().look_move_s);
-  logf(log_, LogLevel::Info, "guard: looks at it (the head ahead)%s", ok ? "" : ": refused");
 }
 
 // RED while sitting: the alive layer's lean back (a short trick on the legs, the head and the tail).
 bool Mind::flinch() {
   own_move(touches().trick_move_s);
-  bool ok = req_.lean_back(request::Asker::Guard);
-  logf(log_, ok ? LogLevel::Info : LogLevel::Warn, "guard: leans back%s", ok ? "" : ": not played");
-  return ok;
+  return req_.lean_back(request::Asker::Guard);
 }
 
 // Every posture the mind asks for (the remote's B6, A7, the guard's sit, a walk's STANCE) moves the
@@ -1452,15 +1465,11 @@ void Mind::sit_and_behave() {
   sitting_variant_ = true;
   if (behaviour_active()) {
     runner_.context().data.forget_goals();  // the tree re-asserts its posture, now as a sit
-    bool ok = req_.posture(request::Asker::Guard, "sit", -1, "guard").accepted;
-    logf(log_, LogLevel::Info, "guard: the behaviour runner goes on sitting%s", ok ? "" : " (SIT refused)");
+    req_.posture(request::Asker::Guard, "sit", -1, "guard");
     return;
   }
   const char* what = nullptr;
-  bool ok = runner_hook_.start(request::Asker::Guard, &what);
-  if (ok) req_.posture(request::Asker::Guard, "sit", -1, "guard");
-  logf(log_, ok ? LogLevel::Info : LogLevel::Warn, "guard: behaviour runner %s (sitting variant%s%s)",
-       ok ? "started" : "not started", what != nullptr ? ": " : "", what != nullptr ? what : "");
+  if (runner_hook_.start(request::Asker::Guard, &what)) req_.posture(request::Asker::Guard, "sit", -1, "guard");
 }
 
 // ---- the self-measurement, as the remote starts it (C5 twice) --------------------------------
@@ -1472,6 +1481,10 @@ bool Mind::RunnerHook::start(request::Asker who, const char** what) {
   Mind& m = m_;
   *what = nullptr;
   if (m.behaviour_active()) return true;
+  if (m.kilo_.now.reading.failed()) {
+    *what = "his motion sensor has failed: he can only lie down";
+    return false;
+  }
   if (m.runner_.poweroff_requested()) {
     *what = "the wind-down asked for poweroff";
     return false;
@@ -1529,10 +1542,7 @@ bool Mind::Body::posture(const char* name, int8_t balance) {
     name = "sit";
     balance = -1;
   }
-  bool ok = m_.req_.posture(request::Asker::Behaviour, name, balance, "behaviour").accepted;
-  logf(m_.log_, ok ? LogLevel::Info : LogLevel::Warn, "behaviour: posture %s%s%s", name, balance == 1 ? " +balance" : "",
-       ok ? "" : ": refused");
-  return ok;
+  return m_.req_.posture(request::Asker::Behaviour, name, balance, "behaviour").accepted;
 }
 
 bool Mind::Body::look(double pan, double tilt) {
@@ -1545,15 +1555,13 @@ uint32_t Mind::Body::play(const char* trick) {
   // the posture the tree holds; made a slice a pass
   uint8_t at = m_.kilo_.now.sensed.where();
   if (at != KILO_POSTURE_STAND && at != KILO_POSTURE_SIT) at = m_.sitting_variant_ ? KILO_POSTURE_SIT : KILO_POSTURE_STAND;
-  engine::MoveAsk a;
+  engine::MakeAsk a;
   a.name = trick;
-  a.who = engine::Asker::Behaviour;
-  a.at = at;
+  a.from = at;
   m_.req_.release(ticket_);  // a trick asked before and not yet played: this one in its place
   request::Answer made = m_.req_.ask(request::Request::making(request::Asker::Behaviour, a));
   ticket_ = made.id;
   if (!made.accepted) {
-    logf(m_.log_, LogLevel::Warn, "behaviour: trick %s not played: %s", trick, made.detail);
     m_.req_.release(ticket_);
     ticket_ = 0;
     return 0;

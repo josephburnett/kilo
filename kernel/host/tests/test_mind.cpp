@@ -1243,10 +1243,9 @@ void test_battery_judges_every_asker() {
   CHECK(r.recs().refused(KILO_REQUEST_ASKER_BEHAVIOUR, KILO_KEY_REASON_BATTERY, "hi") == 1);
   CHECK(r.mind.recorder().runs_total() == runs0 + 4 && last_run(r) == "trick=hi end=REFUSED");
   // the idle layer's ask (behaviour/alive.cpp play_trick; test_random_mode_on_a_low_battery: the layer's own)
-  engine::MoveAsk a;
+  engine::MakeAsk a;
   a.name = "wash_face";
-  a.who = engine::Asker::Idle;
-  a.at = KILO_POSTURE_STAND;
+  a.from = KILO_POSTURE_STAND;
   a.count = 2;
   uint32_t t = r.mind.requests().ask(request::Request::making(request::Asker::Idle, a)).id;
   CHECK(r.mind.maker().state(t) == engine::PlanState::Failed && r.mind.maker().reason(t) == KILO_KEY_REASON_BATTERY);
@@ -1300,7 +1299,6 @@ void test_battery_judges_every_asker() {
   CHECK(r.mind.maker().state(t) != engine::PlanState::Failed);
   r.mind.maker().release(t);
   a.name = "hi";
-  a.who = engine::Asker::Key;
   a.count = 0;
   t = r.mind.requests().ask(request::Request::making(request::Asker::Key, a)).id;
   CHECK(r.mind.maker().state(t) != engine::PlanState::Failed);

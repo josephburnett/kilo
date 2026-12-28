@@ -446,7 +446,7 @@ values = [0.5]
 
 ["kernel/mind/record/reader.h"]
 why = "the recorder's format, sizes and times, and an older recording's words"
-values = [2, 2, 3, 13, 19, 21, 22, 24, 29, 30]
+values = [2, 2, 3, 13, 19, 21, 22, 24, 29, 30, 31]
 
 ["kernel/mind/record/recorder.cpp"]
 why = "the recorder's format, sizes and times, and an older recording's words"

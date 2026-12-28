@@ -51,6 +51,10 @@ void tilt_check(const state::Body& body, const state::Reading& r, const Samples&
   const auto& n = body.numbers.loops.cross;
   const auto& gyro = body.numbers.sources.gyro;
   s->gyro = s->gravity = false;
+  if (r.failed()) {  // (it stands still: nothing to hold against anything)
+    s->from_any = false;
+    return;
+  }
   const int64_t now = clock.taken_us, over_us = now - s->from_us;
   const auto begin = [&] {
     s->from_any = true;

@@ -139,11 +139,15 @@ class Plays {
       const kr_watched& w = j.seen[(size_t)j.says.stop];
       f.rule = w.rule, f.rule_s = rounded((double)(w.t_us - p.play_us) / 1e6, 2);
     }
-    const Outcome o = outcome_of(fell != kNoTime || p.reason == "FELL", p.off_balance(), p.end_us != kNoTime && p.reason == "DONE",
+    // (with a motion sensor that failed nobody saw how it went: it shows nothing)
+    const auto seen = readings(p);
+    const bool blind = std::any_of(seen.begin(), seen.end(), [](const auto* t) { return state::sensor_failed(t->v); });
+    Outcome o = outcome_of(fell != kNoTime || p.reason == "FELL", p.off_balance(), p.end_us != kNoTime && p.reason == "DONE",
                                  p.stop_cause == KILO_STOP_CAUSE_REPLACED, (uint8_t)f.rule);
+    if (blind && (o == Outcome::Held || o == Outcome::Lurched)) o = Outcome::Stopped;
     f.outcome = (int32_t)o;
     say(f.why, !p.stop_why.empty() ? p.stop_why : !p.why.empty() || o != Outcome::Replaced ? p.why : "replaced by a key");
-    f.legs = (int32_t)legs_of((uint8_t)f.rule, o);
+    f.legs = (int32_t)(blind ? Legs::None : legs_of((uint8_t)f.rule, o));
     f.rested_mv = pack.at(p.play_us);
     const int64_t until = (p.end_us != kNoTime ? p.end_us : p.play_us) + play_after_us();
     for (const PackReading& x : pack.pack())

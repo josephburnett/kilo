@@ -77,7 +77,7 @@
 //   level (+1 / -1) in the gait last used. Turning in place: stop turning
 //   and walk straight forward (B7) or backward (B5) at the slowest level,
 //   without a stop first. A level the planner clamps to the same speed still
-//   changes the level, and the log shows the real mm/s (engine::timing()).
+//   changes the level; WALK_TIMING has the real mm/s (engine::timing()).
 // - B6 stand, A7 rest (sleep), C5 the calibration posture (CALIB): stop a
 //   walk with the quick stop (planner/plan.h halt(): the feet down where
 //   they are, the body stopped in about 0.2 s, the legs squared up) and wait
@@ -96,8 +96,8 @@
 // in. When it cannot (frozen, the battery, the get-up refused or failed,
 // the model says the move tips him, the distance guard), the outcome is
 // a refusal: done(..., failed), which the Mind shows as the refused signal,
-// and the log line says why. Never silence. Only C1 (no
-// action on it) is a log line alone (Mind::ir_key).
+// and its KEY record says why. Never silence. C1 has no action
+// (Mind::ir_key records that).
 //
 // - C7 freeze: at once (the wish cleared, the action on its way cancelled,
 //   logged): the quick stop of the walk (as B6; it ends in STANCE, powered),
@@ -157,7 +157,8 @@
 //   once it starts; its refusal (not lying there) fails the key.
 // - C1 (and A1 unless switched on) has no action (Mind::ir_key logs it). Row 1 holds
 //   experiments, one a key (A1 the rear-up; B1 the get-up by hand; C1 free).
-// Every key leaves one log line, "remote <grid> (0x.., <label>): <outcome>".
+// What became of every key is a KEY record (its outcome, the reason, the words), which `kilo log --host` shows as it is
+// made.
 // Which keys never reach perform() (repeats, other remotes' keys, C1, a laptop client holding the
 // body, a forward key the distance guard refuses: the last two with the refused signal) is the
 // caller's call (Mind::ir_key).
@@ -293,6 +294,8 @@ class RemoteControl {
   // The laptop asks for a named posture (host POSTURE stand, sit, rest, calib; balance 1: with the
   // board's balance): as B6, A7 or C5, the wish the same. False when refused at once.
   bool laptop_posture(const char* name, int8_t balance);
+  // The mind lays him down as A7 does, whatever moves him stopped the ordinary way first: his motion sensor failed in it.
+  void lie_down();
   void poll();
   // A key's wish is on its way.
   bool busy() const { return phase_ != Phase::Idle; }
@@ -325,7 +328,7 @@ class RemoteControl {
  private:
   const ModelNumbers::Loops& num_;  // [loops.levels], [loops.remote]
   enum class Phase : uint8_t { Idle, StopMeasure, StopWalk, StopTrick, Settle, GetUp, StandFirst, MeasureStand, Plan };
-  void stop_trick(uint8_t cause = KILO_STOP_CAUSE_REPLACED);  // the end posture over its stop_ticks; settle_us_
+  void stop_trick(uint8_t cause);  // the end posture over its stop_ticks; settle_us_
   void replaced(const Key& by);  // the key on its way: REPLACED by a newer one
   void after_stops(uint64_t now);  // a trick stopped and settled, then arrive()
   void arrive();                   // down: the get-up; sitting or resting: the stand; then act()
@@ -338,8 +341,8 @@ class RemoteControl {
   void reset_motion();
   engine::Direction dir() const;
   // False: maintenance lets nobody but A7 (and C7, while something still moves him) at him; the wish stays as it is.
-  bool take(const Key& key, uint16_t arg, bool laptop);  // perform()'s, the laptop's too
-  void begin(const Key& key, uint16_t arg, bool laptop = false);
+  bool take(const Key& key, uint16_t arg, request::Asker by);  // perform()'s, the laptop's and the mind's own too
+  void begin(const Key& key, uint16_t arg, request::Asker by);
   void dispatch(uint64_t now);  // the key's own action, once a lock it met (the self-measurement) is undone
   void freeze(const Key& key, uint16_t arg);
   void step();
@@ -362,7 +365,7 @@ class RemoteControl {
   // The key's move refused (why, reason enum key_reason): "<trick> refused: <why>", the key refused (done);
   // a battery refusal counted (the maker's judge recorded it), any other why recorded here.
   void refused_trick(const char* why, uint8_t reason);
-  request::Asker asker() const;  // the key's, or the laptop's TRICK
+  request::Asker asker() const;  // whose wish it is: a key's, the laptop's, the mind's own
 
   SerialLink& link_;
   request::Requests& req_;  // every move the keys ask for (request/request.h)
@@ -381,11 +384,12 @@ class RemoteControl {
   uint32_t walk_ = 0;  // the grant of the walk the remote started
   uint32_t ticket_ = 0;  // the maker's ticket for the trick being made or made (0: none)
   Key laptop_key_ = {0, "laptop", "", Kind::Trick, "", "trick"};
+  const Key own_key_ = {0, "himself", "", Kind::Posture, "rest", "rest"};
 
   Phase phase_ = Phase::Idle;
   Key cur_ = {};                // the key whose wish is under way (a copy: the laptop's key is rewritten)
   const Key* key_ = nullptr;    // &cur_ once a key came
-  bool laptop_ = false;         // ... the laptop asked it
+  request::Asker by_ = request::Asker::Key;  // ... whose it is
   int8_t balance_ = -1;         // ... the laptop's posture with the board's balance (1), else -1
   bool up_started_ = false;     // Phase::GetUp: the get-up started (or ran already)
   bool got_up_ = false;         // ... and got him up once for this wish

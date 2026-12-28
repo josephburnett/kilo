@@ -20,7 +20,8 @@ bottom. B7 is the top middle key.
 | 1 | rear up | get up | nothing |
 
 A key press always acts, or the eyes flash the refused signal and the log
-says why. A held key's repeats are ignored. Every key leaves one log line.
+says why. A held key's repeats are ignored. What became of each key is
+recorded, and `kilo log --host` shows it as it happens, with the reason.
 
 **A key sets what he should end up doing.** The newest key wins. Whatever
 he is doing, he goes there from where he is:
@@ -50,7 +51,7 @@ Keys by what they are:
 | Changes to the walk on its way | A6 C6, B7 B5 pressed after a walk's key, before he walks | he starts with them applied, by the same rules as while walking |
 | Not moves: keep their meaning | A5 random mode, C5 calibration posture (twice: the self-measurement) | the newest replaces it |
 | The stop | C7 freeze | clears the wish |
-| Nothing | C1 | logged |
+| Nothing | C1 | recorded |
 
 **Postures.** B6 stands, A7 rests, C5 takes the calibration posture. Each
 first stops a walk or a trick. From a side or his back B6 and A7 get him up
@@ -73,6 +74,16 @@ Then every key but B6 and A7 is refused until one of them is pressed, and
 nothing he would do by himself moves him: not the guard, not the get-up, not
 the random mode. C7 also stops him while a laptop has him, when every other
 key is refused.
+
+**When his motion sensor has failed.** The board says so. Nothing can then
+tell him whether he does what the model says, and the board neither balances
+nor feels a fall. A trick, a walk or the random mode under way is stopped the
+way a key stops it, and he lies down as A7 lays him down; a get-up under way
+gives up and he is limp. Standing still when it fails, he stays as he is.
+Until the sensor works again only A7 (and C7, and maintenance) does what it
+says, and limp not even that: the other move keys are refused. The board tries to start the sensor
+again every 5 s, but only while he is limp: he goes limp a while after he
+lies down, or at once by maintenance.
 
 **Maintenance.** For charging him or working on him, from the laptop:
 `kilo maintenance on --host IP` (`off`, `status`). He lies down, goes limp
@@ -145,10 +156,10 @@ What the eyes show, highest priority first:
 | steady dim cyan | Maintenance: he is limp and will not move. |
 | slow dim cyan blink | Maintenance, but his servos are still on. If it goes on, press A7 to lay him down. |
 | three quick green flashes | A job finished well (measured, got up). |
-| three quick purple flashes | Refused: the key or request did not start. Without a key pressed, some 10 s after his board started: his sense of which way is up was never confirmed, and he goes by it as it is. He takes keys, but gets up by himself only when asked; if he stands or moves oddly, lay him down and start him again, held still. |
+| three quick purple flashes | Refused: the key or request did not start. Without a key pressed, some 10 s after his board started: his sense of which way is up was never confirmed, and he goes by it as it is. He takes keys, but gets up by himself only when asked; if he stands or moves oddly, lay him down and start him again, held still. Or at any time: his motion sensor failed (above); then every move key but A7 gives it too. |
 | three quick orange flashes | Refused because the battery is too low for it. |
 | three quick red flashes | Failed, or the get-up gave up and left him limp. |
-| dark after power-on | Not ready yet: also while he finds out which way is up, a few seconds if he is left still, 10 at most. If they stay dark, the board may be running a program his mind may not drive: `kilo status` says so, and what to do. |
+| dark after power-on | Not ready yet: also while he finds out which way is up, a few seconds if he is left still, 10 at most. If they stay dark, his motion sensor may have failed (one purple signal, and each move key refused), or the board may be running a program his mind may not drive: `kilo status` says so, and what to do. |
 | dark with a dim green blink every 5 s | Light sleep. |
 | slow white blink | Busy with a job he must not be disturbed in (the self-measurement, the get-up). |
 | steady green | Ready, nothing in front. |

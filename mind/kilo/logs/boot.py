@@ -45,9 +45,9 @@ from __future__ import annotations
 import json
 from collections import Counter, OrderedDict
 from pathlib import Path
-from typing import Any
+from typing import Any, Callable
 
-from kilo.logs import board, card, errors, events, flight, learn, lowpack, walkrec, watch
+from kilo.logs import board, card, errors, events, flight, learn, lowpack, said, walkrec, watch
 from kilo.core.recording import joint_travel
 from kilo.protocol import kilo_protocol as P
 
@@ -192,31 +192,19 @@ def warnings(s: flight.Stream) -> dict[str, int]:
 
 
 # What the mind did of itself: the records account() gathers, each as it was recorded, its enums by name.
-ACCOUNT = {"INTENT": {"event": P.IntentEvent, "goal": P.EstimateState, "state": P.EstimateState},
-           "INTENT_STEP": {"state": P.EstimateState, "to": P.EstimateState},
-           "WAY_TIPS": {"state": P.EstimateState, "to": P.EstimateState, "shift": P.ComShift},
-           "GET_UP": {}, "TRAVEL": {}, "TOO_FAST": {},
-           "GUARD": {"event": P.GuardEvent, "zone": P.GuardZone, "action": P.GuardAction},
-           "TRICK_CHOICE": {"event": P.TrickChoice}, "PERCEPT": {"percept": P.Percept, "direction": P.TiltDirection},
-           "OWN_MOVE": {}, "SIGNAL": {}, "SOUND": {}, "RESTART": {"by": P.RestartBy}}
+ACCOUNT = ("INTENT", "INTENT_STEP", "WAY_TIPS", "GET_UP", "TRAVEL", "TOO_FAST", "GUARD", "TRICK_CHOICE", "PERCEPT", "OWN_MOVE", "SIGNAL",
+           "SOUND", "RESTART")
 
 
 def account(s: flight.Stream) -> dict[str, list[dict[str, Any]]]:
     """What the mind did of itself and what he perceived, by the kind of record that says so."""
-    def named(r: dict[str, Any], enums: dict[str, Any]) -> dict[str, Any]:
-        return {"t_s": round(s.uptime_s(r["t_us"]), 2), **{k: v for k, v in r.items() if k != "t_us"},
-                **{k: e(r[k]).name for k, e in enums.items()}}
-
-    return {kind: rows for kind, enums in ACCOUNT.items() if (rows := [named(r, enums) for r in s.records(kind)])}
+    return {kind: [{"t_s": round(s.uptime_s(r["t_us"]), 2), **{k: v for k, v in said.named(kind, r).items() if k != "t_us"}} for r in rows]
+            for kind in ACCOUNT if (rows := s.records(kind))}
 
 
 def account_lines(a: dict[str, list[dict[str, Any]]]) -> list[str]:
     """account() in words, a line for each kind of thing: how often, and each time it did not come off."""
-    def low(name: str) -> str:
-        return name.lower().replace("_", " ")
-
-    def at(r: dict[str, Any]) -> str:
-        return f"{r['t_s']:.1f} s"
+    low = said.low
 
     def tally(names: Any) -> str:
         return ", ".join(f"{n} x{k}" for n, k in Counter(names).most_common())
@@ -224,23 +212,15 @@ def account_lines(a: dict[str, list[dict[str, Any]]]) -> list[str]:
     def of(kind: str) -> list[dict[str, Any]]:
         return a.get(kind, [])
 
+    def each(kind: str, when: Callable[[dict[str, Any]], bool] = lambda r: True) -> list[str]:
+        return [f"  {r['t_s']:.1f} s {said.line(kind, r)}" for r in of(kind) if when(r)]
+
     L = []
     ends = [r for r in of("INTENT") if r["event"] != "ASKED"]
     if ends:
         L.append("postures he went to: " + tally(f"{low(r['goal'])} {low(r['event'])}" for r in ends))
-        L += [f"  {at(r)} to {low(r['goal'])}: gave up as {low(r['state'])} after {r['steps']} steps: {r['why']}"
-              for r in ends if r["event"] == "GAVE_UP"]
-    L += [f"  {at(r)} step {r['step']} ({r['move'] or 'the board'}) ended {low(r['state'])}, meant {low(r['to'])}"
-          for r in of("INTENT_STEP") if r["ended"] and r["state"] != r["to"]]
-    L += [f"  {at(r)} {low(r['state'])} to {low(r['to'])}: {r['tried']} ways set aside, the best tips him onto his {r['point']} in "
-          f"frame {r['frame']}" + ("" if r["shift"] == "NONE" else f" with his weight {r['off']:g} mm {low(r['shift'])}")
-          + ("; none is left" if r["none"] else "") for r in of("WAY_TIPS")]
-    for r in of("GET_UP"):
-        side = "left" if r["left"] else "right"
-        L.append(f"get-up {at(r)} try {r['try_n']} over his {side} side: " + (("up" if r["up"] else "not up") if r["judged"] else
-                 f"{r['start']} deg to go, {r['best']} at best; still {r['still']}, catch {r['catch']} +{r['catch_wait']} ms"))
-    L += [f"joint past its travel {at(r)} {r['move']} frame {r['frame']}: joint {r['joint']} asked {r['asked']} deg, reaches "
-          f"{r['reached']:g}" for r in of("TRAVEL")]
+        L += each("INTENT", lambda r: r["event"] == "GAVE_UP")
+    L += each("INTENT_STEP", lambda r: r["ended"] and r["state"] != r["to"]) + each("WAY_TIPS") + each("GET_UP") + each("TRAVEL")
     if fast := of("TOO_FAST"):
         L.append(f"faster than the balance follows ({fast[0]['follows']} deg/s): " + tally(
             f"{r['trick']} frame {r['frame']} {'roll' if r['roll_axis'] else 'nose down'} {r['rate']:+d}" for r in fast))
@@ -248,14 +228,11 @@ def account_lines(a: dict[str, list[dict[str, Any]]]) -> list[str]:
     if guard:
         zones = tally(low(r["zone"]) for r in guard if r["event"] == "ZONE")
         L.append("distance guard: " + (f"into {zones}" if zones else "no zone entered"))
-        L += [f"  {at(r)} {low(r['action'])} at {r['range']} mm"
-              + "".join(f", {k} {r[k]}" for k in ("why", "gait") if r[k]) for r in guard
-              if r["event"] == "ACTED" or (r["event"] == "DECIDED" and r["action"] != "WATCH")]
-        L += [f"  {at(r)} switched {'on' if r['on'] else 'off'}" for r in guard if r["event"] == "SWITCHED"]
+        L += each("GUARD", lambda r: r["event"] in ("ACTED", "SWITCHED") or (r["event"] == "DECIDED" and r["action"] != "WATCH"))
     if of("PERCEPT"):
         L.append("he perceived: " + tally(" ".join(x for x in (low(r["percept"]), low(r["direction"]).replace("none", "")) if x)
                                           for r in of("PERCEPT")))
-        L += [f"  {at(r)} {low(r['percept'])}" for r in of("PERCEPT") if r["percept"] in ("PICKED_UP", "PUT_DOWN", "STARTLE")]
+        L += each("PERCEPT", lambda r: r["percept"] in ("PICKED_UP", "PUT_DOWN", "STARTLE"))
     if of("OWN_MOVE"):
         L.append(f"touch not judged for his own moves: {len(of('OWN_MOVE'))} times, "
                  f"{sum(r['for_ms'] for r in of('OWN_MOVE')) / 1000:.0f} s asked for in all")
@@ -266,7 +243,7 @@ def account_lines(a: dict[str, list[dict[str, Any]]]) -> list[str]:
         L.append("eye signals: " + tally(r["name"] for r in of("SIGNAL")))
     if of("SOUND"):
         L.append("sounds: " + tally(r["name"] or r["asked"] for r in of("SOUND")))
-    return L + [f"restart {at(r)} asked by {low(r['by'])}{', at rest first' if r['rest'] else ''}" for r in of("RESTART")]
+    return L + each("RESTART")
 
 
 def verdict(rows: list[dict[str, Any]]) -> str:

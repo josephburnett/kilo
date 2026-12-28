@@ -506,16 +506,16 @@ struct MakerRig : LinkListener {
 
 void test_one_maker_for_every_asker() {
   MakerRig r;
-  MoveAsk idle;
+  MakeAsk idle;
   idle.name = "sniff";
-  idle.who = Asker::Idle;
-  idle.at = KILO_POSTURE_STAND;
+  idle.asker = KILO_REQUEST_ASKER_IDLE;
+  idle.from = KILO_POSTURE_STAND;
   uint32_t i1 = test::ask(r.maker, idle);
   CHECK(i1 != 0 && r.maker.state(i1) == PlanState::Planning && test::ask(r.maker, idle) == i1);  // again: it goes on
-  MoveAsk key;
+  MakeAsk key;
   key.name = "hi";
-  key.who = Asker::Key;
-  key.at = KILO_POSTURE_STAND;
+  key.asker = KILO_REQUEST_ASKER_KEY;
+  key.from = KILO_POSTURE_STAND;
   uint32_t k1 = test::ask(r.maker, key);
   CHECKF(r.maker.state(i1) == PlanState::Failed && r.maker.reason(i1) == KILO_KEY_REASON_HELD &&  // it gave way
              r.maker.ready(i1) == nullptr, "%s", r.maker.why(i1));
@@ -555,20 +555,20 @@ void test_one_maker_for_every_asker() {
   uint32_t i3 = test::ask(r.maker, idle);
   CHECK(r.made(i3) == PlanState::Ready && std::strcmp(r.maker.ready(i3)->trick->name, "sniff") == 0);
   // the laptop's ask goes before the behaviour's and the idle moves', after a key's
-  MoveAsk laptop = idle;
-  laptop.who = Asker::Laptop;
+  MakeAsk laptop = idle;
+  laptop.asker = KILO_REQUEST_ASKER_LAPTOP;
   laptop.name = "play_dead";  // risky by the model: the laptop's alone
   uint32_t l1 = test::ask(r.maker, laptop);
   CHECK(r.maker.state(i3) == PlanState::Failed && r.made(l1) == PlanState::Ready);
-  MoveAsk tree = idle;
-  tree.who = Asker::Behaviour;
+  MakeAsk tree = idle;
+  tree.asker = KILO_REQUEST_ASKER_BEHAVIOUR;
   tree.name = "play_dead";
   r.maker.release(l1);
   uint32_t b1 = test::ask(r.maker, tree);
   CHECKF(r.maker.state(b1) == PlanState::Failed && r.maker.reason(b1) == KILO_KEY_REASON_MODEL, "%s",
          r.maker.why(b1));
   // the engine's own moves, made at once; one unknown
-  MoveAsk paw = idle;
+  MakeAsk paw = idle;
   paw.name = "wash_face";
   paw.count = 3;
   uint32_t p1 = test::ask(r.maker, paw);
@@ -586,10 +586,10 @@ void test_every_move_carries_its_design() {
   CHECK(tricks::move_design("be_resting") == 0 && tricks::move_design(nullptr) == 0);
   MakerRig r;
   for (const char* name : {"rear_up", "wash_face", "pee", "stretch", "hi"}) {
-    MoveAsk a;
+    MakeAsk a;
     a.name = name;
-    a.who = Asker::Laptop;
-    a.at = KILO_POSTURE_STAND;
+    a.asker = KILO_REQUEST_ASKER_LAPTOP;
+    a.from = KILO_POSTURE_STAND;
     a.count = 2;
     uint32_t t = test::ask(r.maker, a);
     CHECKF(r.made(t) == PlanState::Ready, "%s: %s", name, r.maker.why(t));

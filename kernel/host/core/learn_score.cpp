@@ -48,7 +48,7 @@ LeftOver offset_off(const recording::Recording& r, const ModelNumbers& n) {
   Sum s;
   double before = NAN;
   over_records(r, [&](const Replay& over, bool reading) {
-    if (!reading) return;
+    if (!reading || over.reading().failed()) return;
     const double yaw = over.reading().t.rate_yaw / 16.0;
     if (!isnan(before) && over.reading().t.mode == KILO_MODE_IDLE && over.sensed().still.still(perception::Still::Level) &&
         fabs(yaw - before) <= n.loops.heading.offset_turn_dps)
@@ -63,7 +63,7 @@ LeftOver touch_off(const recording::Recording& r, const ModelNumbers& n) {
   Sum s;
   over_records(r, [&](const Replay& over, bool reading) {
     const perception::TouchResidual& t = over.touch_residual();
-    if (reading && t.due && t.second.readings != 0) s.add(t.second.jolt / 16.0 > n.loops.percepts.tap_min_deg);
+    if (reading && !over.reading().failed() && t.due && t.second.readings != 0) s.add(t.second.jolt / 16.0 > n.loops.percepts.tap_min_deg);
   }, INT64_MAX, n);
   return s.all;
 }

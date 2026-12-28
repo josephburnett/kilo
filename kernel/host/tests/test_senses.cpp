@@ -21,6 +21,15 @@ struct Rig : MindRig {
     c.battery_moves = kFreshPack;
     return c;
   }
+  void press(const char* grid) {
+    for (const remote::Key& k : remote::kKeyTable)
+      if (std::strcmp(k.grid, grid) == 0) body.event(KILO_EVENT_IR_KEY, (int16_t)k.command);
+  }
+  std::vector<uint8_t> settled() {  // each SETTLED's how
+    std::vector<uint8_t> out;
+    for (const auto& x : all<kilo_rec_settled_t>(records(), KILO_WALK_RECORD_SETTLED)) out.push_back(x.v.how);
+    return out;
+  }
 };
 
 template <class T>
@@ -203,23 +212,9 @@ void test_the_attitude_never_settles() {
   Rig r;
   r.body.tick = 5;
   r.body.flags |= KILO_TELEMETRY_FLAGS_SETTLING;
-  uint16_t heard = r.body.tick;
-  const auto run = [&](uint32_t ms) {  // (each tick's raw sample after its TELEMETRY)
-    for (uint32_t t = 0; t < ms; t += 4) {
-      r.pass();
-      if (r.body.tick == heard) continue;
-      heard = r.body.tick;
-      kilo_imu_raw_t m = {};
-      m.tick = (uint16_t)(heard - 1), m.taken = m.n = 1;
-      const double up = (r.body.roll / 16.0 + 20) * M_PI / 180;
-      m.samples[0].accel_y = (int16_t)std::lround(16000 * std::sin(up)), m.samples[0].accel_z = (int16_t)std::lround(16000 * std::cos(up));
-      r.body.serial.feed_frame(KILO_MSG_IMU_RAW, r.body.seq++, &m, KILO_IMU_RAW_LEN_FOR(1));
-    }
-  };
-  const auto press = [&](const char* grid) {
-    for (const remote::Key& k : remote::kKeyTable)
-      if (std::strcmp(k.grid, grid) == 0) r.body.event(KILO_EVENT_IR_KEY, (int16_t)k.command);
-  };
+  r.body.accel_off_roll = 20;
+  const auto run = [&](uint32_t ms) { r.run_ms(ms); };
+  const auto press = [&](const char* grid) { r.press(grid); };
   const auto most_ms = (uint32_t)ModelNumbers().board_imu.settled_most_ticks * KILO_TICK_MS;
   const state::Kilo& he = r.mind.kilo();
   r.start(0);
@@ -280,6 +275,206 @@ void test_the_attitude_never_settles() {
   CHECKF(up, "asked, he gets up");
 }
 
+// A mind that starts when the board's wait is over does not know how that ended: he can be commanded, and gets up by himself
+// only once the accelerometer has said the same as long as the board asks.
+void test_the_wait_nobody_saw() {
+  for (const double off : {0.0, 20.0}) {
+    Rig r;
+    r.body.accel_off_roll = off;
+    r.start(0);
+    r.run_ms(200);
+    CHECK(r.mind.kilo().now.reading.settled && r.settled() == std::vector<uint8_t>{KILO_SETTLED_HOW_UNSEEN});
+    r.run_ms(800);
+    const std::vector<uint8_t> want = off == 0 ? std::vector<uint8_t>{KILO_SETTLED_HOW_UNSEEN, KILO_SETTLED_HOW_PROVEN} : std::vector<uint8_t>{KILO_SETTLED_HOW_UNSEEN};
+    CHECKF(r.settled() == want, "off %.0f: %zu records", off, r.settled().size());
+    CHECK(r.mind.ready() && r.signals(signals::Signal::Refused) == 0);
+    r.press("B6");
+    CHECK(r.until_posture(KILO_POSTURE_STAND));
+    r.run_ms(kSpec.loops.righting.boot_ms);
+    r.press("B6");
+    r.run_ms(100);
+    r.body.roll = -89 * 16;  // on his side, a person having moved him
+    bool up = false;
+    for (int i = 0; i < (int)(3 * kSpec.loops.righting.lie_ms / 4) && !up; i++) r.pass(), up = r.mind.kilo().now.owner.getting_up();
+    CHECKF(up == (off == 0), "off %.0f: by himself %d", off, up);
+  }
+}
+
+// What came of a motion sensor that failed: the last SETTLED, that no play or walk began after it but the way down, and
+// that nothing was held against an attitude that stands still.
+void nothing_but_down(Rig& r, uint64_t from_us, size_t downs) {
+  size_t down = 0, other = 0, walks = 0, expected = 0;
+  for (const Rec& x : r.records()) {
+    if (x.t_us <= from_us) continue;
+    if (x.kind == KILO_WALK_RECORD_PLAY_BEGIN) (texts(x, sizeof(kilo_rec_play_begin_t))[0] == "be_resting" ? down : other)++;
+    if (x.kind == KILO_WALK_RECORD_WALK_ASK) walks += (fields<kilo_rec_walk_ask_t>(x).flags & KILO_WALK_ASK_FLAGS_BEGINS) != 0;
+    expected += x.kind == KILO_WALK_RECORD_EXPECTED;
+  }
+  CHECKF(down == downs && other == 0 && walks == 0 && expected == 0, "%zu down (%zu), %zu other plays, %zu walks, %zu held against the model", down, downs, other, walks, expected);
+}
+uint64_t failed_at(Rig& r) {
+  uint64_t t = 0;
+  for (const auto& x : all<kilo_rec_settled_t>(r.records(), KILO_WALK_RECORD_SETTLED))
+    if (x.v.how == KILO_SETTLED_HOW_FAULT) t = x.t_us;
+  CHECK(t != 0);
+  return t;
+}
+
+// Dead from the start, and for good: never ready, whatever the time; every move key is refused, and why is recorded; he
+// is limp and stays so.
+void test_a_sensor_dead_from_the_start() {
+  Rig r;
+  r.body.tick = 5;
+  r.body.mode = KILO_MODE_LIMP;
+  r.body.imu_fault = true;
+  r.start(0);
+  r.run_ms(2 * (uint32_t)ModelNumbers().board_imu.settled_most_ticks * KILO_TICK_MS);
+  CHECK(r.settled() == std::vector<uint8_t>{KILO_SETTLED_HOW_FAULT});
+  CHECK(!r.mind.kilo().now.reading.settled && !r.mind.ready() && r.signals(signals::Signal::Refused) == 1);
+  uint32_t refused = 1;
+  for (const char* grid : {"B6", "A3", "A1", "C4", "B7", "A6", "A7", "C5", "A5"}) {
+    r.press(grid);
+    r.run_ms(8000);
+    CHECKF(r.recs().last(grid, KILO_KEY_OUTCOME_REFUSED, KILO_KEY_REASON_NO_SENSOR), "%s", grid);
+    CHECKF(r.signals(signals::Signal::Refused) == ++refused, "%s: %u refused", grid, r.signals(signals::Signal::Refused));
+  }
+  CHECK(r.body.streams == 0 && r.body.mode == KILO_MODE_LIMP);
+  nothing_but_down(r, 0, 0);
+}
+
+// It dies in a trick: the ordinary stop, back to standing by the model's way, then he lies down as by A7; keys refused but
+// A7; and once the sensor is back he is waited for and takes keys again.
+void test_a_sensor_that_dies_in_a_trick() {
+  Rig r;
+  r.body.support = 0xF;
+  r.start();
+  r.press("B6");
+  CHECK(r.until_posture(KILO_POSTURE_STAND));
+  r.run_ms(1500);
+  r.press("B2");
+  for (int i = 0; i < 2000 && !(r.mind.player().playing() && r.body.mode == KILO_MODE_STREAM); i++) r.pass();
+  r.run_ms(600);
+  CHECK(r.mind.kilo().now.owner.trick() && r.mind.kilo().now.owner.playing());
+  r.body.imu_fault = true;
+  r.run_ms(60);
+  uint8_t from = 0, to = 0;
+  CHECK((r.mind.player().stopping() || r.mind.player().landing(&from, &to)) && !r.mind.kilo().now.reading.settled);
+  const uint64_t at = failed_at(r);
+  CHECK(r.until_posture(KILO_POSTURE_REST, 10000));
+  r.run_ms(1000);
+  const std::vector<Rec> rs = r.records();
+  const auto stops = all<kilo_rec_play_stop_t>(rs, KILO_WALK_RECORD_PLAY_STOP);
+  CHECKF(stops.size() == 1 && stops[0].v.cause == KILO_STOP_CAUSE_NO_SENSOR && !stops[0].v.off_balance, "%zu stops", stops.size());
+  CHECK(r.recs().accepted(KILO_REQUEST_ASKER_MIND, KILO_REQUEST_WHAT_POSTURE) == 1);
+  const auto& plays = r.recs().plays;
+  CHECK(plays.size() >= 2 && plays[plays.size() - 2].end == KILO_PLAY_END_STOPPED && plays.back().name == "be_resting" && plays.back().end == KILO_PLAY_END_DONE);
+  nothing_but_down(r, at, 1);
+  CHECK(r.signals(signals::Signal::Refused) == 1);
+  r.press("A2");
+  r.run_ms(8000);
+  CHECK(r.recs().last("A2", KILO_KEY_OUTCOME_REFUSED, KILO_KEY_REASON_NO_SENSOR) && r.signals(signals::Signal::Refused) == 2);
+  r.press("A7");
+  r.run_ms(1000);
+  CHECK(r.recs().last("A7", KILO_KEY_OUTCOME_DONE));
+  // limp, the board starts its sensor again
+  r.body.mode = KILO_MODE_LIMP;
+  r.run_ms(200);
+  r.body.imu_fault = false;
+  r.body.flags |= KILO_TELEMETRY_FLAGS_SETTLING;
+  r.run_ms(1000);
+  CHECK(!r.mind.kilo().now.reading.settled);
+  r.body.flags &= (uint16_t)~KILO_TELEMETRY_FLAGS_SETTLING;
+  r.run_ms(1000);
+  CHECK(r.mind.kilo().now.reading.settled);
+  const std::vector<uint8_t> want = {KILO_SETTLED_HOW_UNSEEN, KILO_SETTLED_HOW_PROVEN, KILO_SETTLED_HOW_FAULT, KILO_SETTLED_HOW_WAITS, KILO_SETTLED_HOW_AGREED};
+  CHECKF(r.settled() == want, "%zu records", r.settled().size());
+  r.press("B6");
+  CHECK(r.until_posture(KILO_POSTURE_STAND));
+}
+
+// It dies in a walk: the quick stop, then he lies down.
+void test_a_sensor_that_dies_in_a_walk() {
+  Rig r;
+  r.body.support = 0xF;
+  r.start();
+  r.press("B6");
+  CHECK(r.until_posture(KILO_POSTURE_STAND));
+  r.run_ms(1500);
+  r.press("C4");
+  r.run_ms(3000);
+  CHECK(r.mind.walker().active());
+  r.body.imu_fault = true;
+  r.run_ms(60);
+  CHECK(r.mind.walker().solver().stopping());
+  const uint64_t at = failed_at(r);
+  CHECK(r.until_posture(KILO_POSTURE_REST, 15000));
+  r.run_ms(1000);
+  const auto ends = all<kilo_rec_walk_end_t>(r.records(), KILO_WALK_RECORD_WALK_END);
+  CHECKF(ends.size() == 1 && ends[0].v.ok, "%zu walks ended", ends.size());
+  size_t released = 0;
+  for (const auto& a : r.recs().asks) released += a.r.what == KILO_REQUEST_WHAT_RELEASE && a.r.reason == KILO_KEY_REASON_NO_SENSOR;
+  CHECKF(released == 1, "%zu released for it", released);
+  nothing_but_down(r, at, 1);
+}
+
+// It dies while nothing moves him: he stays as he is, and it is recorded and shown.
+void test_a_sensor_that_dies_at_rest() {
+  Rig r;
+  r.body.support = 0xF;
+  r.start();
+  r.press("B6");
+  CHECK(r.until_posture(KILO_POSTURE_STAND));
+  for (int i = 0; i < 1000 && r.mind.kilo().now.owner.mover() != KILO_ACTIVITY_IDLE; i++) r.pass();
+  const uint32_t streams = r.body.streams;
+  CHECKF(r.mind.kilo().now.owner.mover() == KILO_ACTIVITY_IDLE, "%s", state::Owner::words(r.mind.kilo().now.owner.mover()));
+  r.body.imu_fault = true;
+  r.run_ms(8000);
+  CHECK(r.posture_goal() == KILO_POSTURE_STAND && r.body.streams == streams && r.signals(signals::Signal::Refused) == 1);
+  nothing_but_down(r, failed_at(r), 0);
+  r.press("A7");
+  CHECK(r.until_posture(KILO_POSTURE_REST));
+}
+
+// It dies in the get-up: that gives up as one that failed, and he is left limp, which is told.
+void test_a_sensor_that_dies_in_the_get_up() {
+  Rig r;
+  r.start();
+  r.press("B6");
+  CHECK(r.until_posture(KILO_POSTURE_STAND));
+  r.run_ms(1500);
+  r.body.posture_model = false;
+  r.body.roll = -89 * 16;
+  r.run_ms(kSpec.loops.righting.lie_ms + 1000);
+  r.press("B1");
+  for (int i = 0; i < 2000 && !(r.mind.kilo().now.owner.getting_up() && r.mind.player().playing()); i++) r.pass();
+  r.run_ms(200);
+  CHECK(r.mind.kilo().now.owner.getting_up());
+  r.body.imu_fault = true;
+  r.run_ms(200);
+  CHECK(!r.mind.kilo().now.owner.getting_up() && r.body.mode == KILO_MODE_LIMP);
+  CHECK(r.signals(signals::Signal::GaveUp) == 1);
+  const uint64_t at = failed_at(r);
+  r.press("B1");
+  r.run_ms(8000);
+  CHECK(r.recs().last("B1", KILO_KEY_OUTCOME_REFUSED, KILO_KEY_REASON_NO_SENSOR));
+  nothing_but_down(r, at, 0);
+}
+
+// The loop stands still: past what the board waits it is recorded with its length; a shorter one is not.
+void test_a_silence_of_the_mind() {
+  Rig r;
+  r.start();
+  r.run_ms(3000);
+  const uint32_t wait = (uint32_t)kSpec.params.wd_stop_ms;
+  r.body.clock.advance_ms(wait - 150);
+  r.run_ms(1000);
+  CHECK(count_kind(r.records(), KILO_WALK_RECORD_SILENCE) == 0);
+  r.body.clock.advance_ms(3 * wait);
+  r.run_ms(1000);
+  const auto said = all<kilo_rec_silence_t>(r.records(), KILO_WALK_RECORD_SILENCE);
+  CHECKF(said.size() == 1 && said[0].v.why == KILO_SILENCE_WHY_PASS && said[0].v.ms >= 3 * wait && said[0].v.ms < 4 * wait, "%zu said", said.size());
+}
+
 // The board's word that he is down on a low pack is recorded with what would follow from it, and nothing follows.
 void test_what_the_board_says_of_him_down() {
   Rig r;
@@ -314,6 +509,13 @@ int main() {
   test_still_and_range();
   test_the_attitude_settles();
   test_the_attitude_never_settles();
+  test_the_wait_nobody_saw();
+  test_a_sensor_dead_from_the_start();
+  test_a_sensor_that_dies_in_a_trick();
+  test_a_sensor_that_dies_in_a_walk();
+  test_a_sensor_that_dies_at_rest();
+  test_a_sensor_that_dies_in_the_get_up();
+  test_a_silence_of_the_mind();
   test_what_the_board_says_of_him_down();
   test_two_readings_in_a_pass();
   return report("senses");
