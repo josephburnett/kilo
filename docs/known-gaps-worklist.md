@@ -1518,12 +1518,9 @@ Where the code is not yet one path, one model and one stream.
 322. **Some log lines still stand beside a record.**
     - Gap: the lines of the battery, the Pi's supply, the camera and the card
       say what a record says and something more (the pack's voltage and
-      what played then); the saved text log, `kilo log --previous` and
-      `kilo record decode --log` show the lines alone, without the records
-      `kilo log --host` has among them.
+      what played then).
     - Why: two places to look, and one of them is not data.
-    - To close: what only the line has, in the record; then the line goes, and
-      the saved log is shown from the recording as the live one is.
+    - To close: what only the line has, in the record; then the line goes.
 
 323. **A kernel update leaves him to the board's watchdog.**
     - Gap: while it writes the card the mind says nothing to the board for 3.3 to

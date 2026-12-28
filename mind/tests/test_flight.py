@@ -14,9 +14,9 @@ from typing import Any
 
 import pytest
 
-from kilo import cli, cli_record
+from kilo import cli, cli_host, cli_record, recordings
 from kilo.core import recording
-from kilo.logs import decode, flight, proto2, trickrec, walkrec
+from kilo.logs import decode, flight, proto2, said, trickrec, walkrec
 from kilo.protocol import kilo_protocol as P
 from pathlib import Path
 
@@ -419,6 +419,7 @@ class RecMind(FakeMind):
         recs, _ = trick_records()
         self.data = blocks(recs)
         self.fetches: list[Any] = []
+        self.no_blocks = False
         self.history_from = 100  # the first history line's seq: 100 older lines dropped
         self.prev_log = b"1000 I Kilo mind, build 12345678\n2500 W remote B2: refused\n3000 M keys: total=1\n"
 
@@ -467,6 +468,9 @@ class RecMind(FakeMind):
                     return
                 self._ok(c, seq, m)
                 self._stream(c, 0, self.prev_log, 0)
+                return
+            if self.no_blocks:
+                self._ok(c, seq, m, int(P.HostResultCode.BAD_ARG), b"nothing there")
                 return
             self._ok(c, seq, m, 0, b"blocks 0..3")
             self._stream(c, 0, self.data, len(self.data))
@@ -573,7 +577,7 @@ def test_cli_bench_metrics_status(rmind, capsys):
     assert d["recorder"]["card_state"] == "IDLE" and len(d["metrics"]) == 2 and d["recorder"]["capacity"] == 64 << 20
 
 
-def test_cli_log_history_dropped_gaps_save_previous(rmind, tmp_path, capsys):
+def test_cli_log_history_dropped_gaps_save_previous(rmind, tmp_path, capsys, monkeypatch):
     assert cli.main(["log", "--host", rmind.addr, "--no-follow", "--save", str(tmp_path)]) == 0
     out = capsys.readouterr().out.splitlines()
     assert out[0] == "(the mind dropped 100 older lines; it keeps the last 4096)"
@@ -583,12 +587,27 @@ def test_cli_log_history_dropped_gaps_save_previous(rmind, tmp_path, capsys):
     # --lines N: no claim about dropped lines (the tail was asked short)
     assert cli.main(["log", "--host", rmind.addr, "-n", "2", "--no-follow"]) == 0
     assert not capsys.readouterr().out.startswith("(the mind dropped")
-    # --previous: boot 7 runs now, so boot 6's log from the card
-    assert cli.main(["log", "--host", rmind.addr, "--previous"]) == 0
-    out = capsys.readouterr().out
-    assert "boot 6's log as saved on the SD card: 3 lines" in out and "     2.500 W remote B2: refused" in out
-    f = rmind.fetches[-1]
-    assert (f.boot, f.what) == (6, P.RecFetchWhat.LOG)
+    # --previous: boot 7 runs now, so boot 6's log from the card, and what it recorded among the lines
+    def previous(*more):
+        rmind.fetches.clear()
+        assert cli.main(["log", "--host", rmind.addr, "--previous", *more]) == 0
+        return capsys.readouterr().out.splitlines()[1:], [(f.boot, f.what) for f in rmind.fetches]
+
+    lines, whole = flight.of_log(rmind.prev_log.decode()), P.RecFetchWhat.BLOCKS
+    got, fetched = previous()
+    assert got == said.view(flight.parse_blocks(rmind.data), lines) and fetched == [(6, P.RecFetchWhat.LOG), (6, whole)]
+    assert {ln.split()[1] for ln in got} == {"I", "W", "R"}
+    # from warnings on: the lines alone, and no recording is fetched for it
+    assert previous("--level", "warn") == (["     2.500 W remote B2: refused"], [(6, P.RecFetchWhat.LOG)])
+    # the repository has this very boot: nothing more is fetched; another boot of the number is not taken for it
+    monkeypatch.setattr(cli_host, "DEFAULT_DIR", tmp_path / "data")
+    recordings.write_boot(tmp_path / "data", 6, rmind.data, rmind.prev_log)
+    assert previous() == (got, [(6, P.RecFetchWhat.LOG)])
+    recordings.log_file(tmp_path / "data", 6).write_text("1000 I another card's boot 6\n")
+    assert previous()[1] == [(6, P.RecFetchWhat.LOG), (6, whole)]
+    # no recording of it on the card: the lines alone
+    rmind.no_blocks = True
+    assert previous()[0] == said.view(None, lines)
     assert cli.main(["log", "--host", rmind.addr, "--previous", "4"]) == 1
     assert "no saved log for boot 4" in capsys.readouterr().err
 

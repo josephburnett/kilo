@@ -299,6 +299,11 @@ class Stream:
         ms = ((t_us // 1000) - self.mind_t0_ms) & 0xFFFFFFFF
         return ms / 1000 + (t_us % 1000) / 1e6
 
+    def log_ms(self, t_us: int) -> int:
+        """The time a line of the mind's log then has: whole ms since the mind started."""
+        start = self.rec.says["start_us"]
+        return (t_us - start) // 1000 if start >= 0 else int(self.uptime_s(t_us) * 1000)
+
     @functools.cached_property
     def runs(self) -> list[RunSpan]:
         return [RunSpan(r["id"], "trick" if r["kind"] == P.RunKind.TRICK else "walk", _known(r["begin_us"]), _known(r["end_us"]))
@@ -444,13 +449,14 @@ def boots(paths: Iterable[str | Path], bad: list[str] | None = None) -> Iterator
 def load_boot(path: str | Path, log: str | Path | None = None) -> Stream:
     """load(), its uptimes those of the mind's own log. A recording says when the mind started on its clock (START);
     of an older one the log saved with it does (log; else kilo-card-bN.log beside rec-card-bN.krec)."""
-    s = load(path)
-    if s.rec.says["start_us"] >= 0:
-        return s
     p = Path(path)
     saved = Path(log) if log is not None else p.with_name(p.name.replace("rec-card-", "kilo-card-")).with_suffix(".log")
-    if "mind_t0_ms" not in s.meta and saved.is_file():
-        t0 = s.rec.start_by_log(of_log(saved.read_text(encoding="utf-8", errors="replace")).rec)
-        if t0 is not None:
-            s.meta["mind_t0_ms"] = t0 // 1000
+    s = load(path)
+    return s if s.log_clock or not saved.is_file() else on_log_clock(s, of_log(saved.read_text(encoding="utf-8", errors="replace")))
+
+
+def on_log_clock(s: Stream, saved: Stream) -> Stream:
+    """s, its uptimes those of the log saved with it (of_log), where it does not say itself when the mind started."""
+    if not s.log_clock and (t0 := s.rec.start_by_log(saved.rec)) is not None:
+        s.meta["mind_t0_ms"] = t0 // 1000
     return s

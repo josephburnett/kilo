@@ -1414,8 +1414,10 @@ check(earlier == [(1, i + 1, "trick", *play, True) for i, play in enumerate(play
 saved = Path("card/kilorec/b00001.log").read_text()
 check(saved == Path("netfetch/kilo-card-b1.log").read_text() == Path("cardfetch/kilo-card-b1.log").read_text(), "boot 1's saved log")
 brought("mind1.log", "netfetch/kilo-card-b1.log", ms=True)
-previous = {x.strip() for x in open("flight2_prev.txt")}
-check({x.strip() for x in cli_card.text_tail(saved, 1 << 20)} <= previous, "kilo log --previous is not boot 1's saved log")
+previous, whole = open("flight2_prev.txt").read().splitlines()[1:], said.view(r.s, flight.of_log(saved))
+check(previous == whole, f"kilo log --previous: {[x for x in zip(previous, whole) if x[0] != x[1]][:2]}, {len(previous)} of {len(whole)}")
+check([x.strip() for x in previous if x.split()[1] != "R"] == [x.strip() for x in cli_card.text_tail(saved, 1 << 20)], "its lines are not boot 1's saved log")
+shown(r, "flight2_prev.txt")
 holds("flight2_status.json", card__boot=2, card__card_boots=1, card__body_json=None)
 trick = holds("card_trick.json", trick="rear_up", played=True)
 check(trick["end"]["reason"] == "STOPPED", f"kilo log trick on the card's run: {trick['end']}")

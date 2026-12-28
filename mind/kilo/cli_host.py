@@ -12,7 +12,8 @@ today, and so what works here:
     kilo log --host IP [--lines N] [--level L] [--duration S] [--no-follow] [--save [DIR]]
                                                    the mind's log: all it kept (or the last N lines), then live,
                                                    with what it recorded meanwhile: keys, moves, refusals and why (R)
-    kilo log --host IP --previous [BOOT] [--save [DIR]]   an earlier boot's log, saved on the SD card
+    kilo log --host IP --previous [BOOT] [--level L] [--save [DIR]]   an earlier boot's log the same way, from what the
+                                                   SD card saved of it
     kilo --host IP flash [--persist] [--image body.bin [--manifest body.json]]   build and flash the body
     kilo reboot --host IP                          restart the mind (the Pi boots the SD card's kernel
                                                    again); the body gets REST first
@@ -69,7 +70,6 @@ from kilo.protocol import kilo_protocol as P
 from kilo.report import Report
 from kilo.tools import body_image as BI
 
-LEVEL_TAG = "DIWE"
 # After an update: how often `kilo update` tries to reach the rebooted mind.
 UPDATE_POLL_S = 0.5
 # After the body's flash: how long `kilo update` waits for the mind to have written it to the card.
@@ -480,8 +480,8 @@ def cmd_log(args: argparse.Namespace, hl: HostLink) -> int:
     have them. --level warn and above: the mind's lines alone. Status lines
     (bit 31 of the seq: the once-a-second counters) are live only and
     not counted. --save copies what is printed to a file; --no-follow stops
-    once the history is shown; --previous prints an earlier boot's log from
-    the SD card."""
+    once the history is shown; --previous prints an earlier boot's log the
+    same way, from what the SD card has of it."""
     if getattr(args, "previous", None) is not None:
         return _previous_log(args, hl)
     out = _log_file(args.save)
@@ -509,8 +509,8 @@ def cmd_log(args: argparse.Namespace, hl: HostLink) -> int:
                 emit(f"({gap} lines lost here: the ring overwrote them before they were sent)")
             st["last"] = m.seq
             st["lines"] += 1
-        tag = LEVEL_TAG[m.level] if m.level < len(LEVEL_TAG) else "?"
-        emit(f"{m.t_ms // 1000:6d}.{m.t_ms % 1000:03d} {tag} {m.text.decode('utf-8', 'replace')}")
+        tag = flight.LEVEL_TAG[m.level] if m.level < len(flight.LEVEL_TAG) else "?"
+        emit(said.stamped(m.t_ms, tag, m.text.decode("utf-8", "replace")))
 
     start, teller = {"rec": b"", "us": 0}, said.Teller()
 
@@ -521,12 +521,11 @@ def cmd_log(args: argparse.Namespace, hl: HostLink) -> int:
             start.update(rec=bytes(m.data), us=s.clock_hi << 32 | s.clock_lo)
         for t_us, kind, row in said.rows(flight.live(start["rec"], m.t_us_hi << 32 | m.t_us_lo, m.kind, bytes(m.data))):
             if text := teller.line(kind, row):
-                ms = max(0, t_us - start["us"]) // 1000
-                emit(f"{ms // 1000:6d}.{ms % 1000:03d} R {text}")
+                emit(said.stamped(max(0, t_us - start["us"]) // 1000, "R", text))
 
     level = P.LogLevel[args.level.upper()]
     try:
-        if not hl.subscribe_log(show, tail=tail, min_level=level, records=show_record if level <= P.LogLevel.INFO else None):
+        if not hl.subscribe_log(show, tail=tail, min_level=level, records=show_record if said.shows_records(level) else None):
             emit("(this mind is of an older build: no records here, only its lines)")
         if args.no_follow:
             end = None if args.duration is None else time.monotonic() + args.duration
@@ -541,7 +540,26 @@ def cmd_log(args: argparse.Namespace, hl: HostLink) -> int:
             out.close()
 
 
+def _recording_of(hl: HostLink, boot: int, log: bytes | None) -> Any:
+    """An earlier boot's recording: the repository's, if that is of this very boot (its saved log is the card's, byte for
+    byte), else from the card. None: the card has none."""
+    from kilo import recordings as R
+
+    mine = R.log_file(DEFAULT_DIR, boot)
+    if log is not None and R.have_boot(DEFAULT_DIR, boot) and mine.is_file() and mine.read_bytes() == log:
+        return flight.load(R.boot_file(DEFAULT_DIR, boot))
+    print(f"(fetching boot {boot}'s recording from the SD card, for what he recorded among the lines; --level warn "
+          "does without)", file=sys.stderr, flush=True)
+    try:
+        return flight.parse_blocks(hl.rec_fetch(0, 0xFFFFFFFF, boot=boot), R.boot_meta(boot))
+    except (HostError, ValueError):  # (refused, or gone from the card meanwhile)
+        if hl.closed:
+            raise
+        return None
+
+
 def _previous_log(args: argparse.Namespace, hl: HostLink) -> int:
+    level = P.LogLevel[args.level.upper()]
     try:
         rs = hl.rec_status()
     except HostRefused as e:
@@ -555,22 +573,25 @@ def _previous_log(args: argparse.Namespace, hl: HostLink) -> int:
     if boot <= 0:
         print(f"kilo log --previous: this is boot {rs.boot}, the first the card knows: no earlier log", file=sys.stderr)
         return EXIT_ERR
+    data, refused = None, ""
     try:
         data = hl.rec_fetch(0, 0xFFFFFFFF, boot=boot, what=P.RecFetchWhat.LOG)
     except HostRefused as e:
-        print(f"kilo log --previous: no saved log for boot {boot} on the card ({e})", file=sys.stderr)
+        refused = str(e)
+    saved = None if data is None else flight.of_log(data.decode("utf-8", "replace"))
+    s = _recording_of(hl, boot, data) if said.shows_records(level) else None
+    if saved is None and s is None:
+        print(f"kilo log --previous: no saved log for boot {boot} on the card ({refused})", file=sys.stderr)
         return EXIT_ERR
+    if s is not None and saved is not None:
+        flight.on_log_clock(s, saved)
     out = _log_file(args.save, f"-boot{boot}")
-    text = data.decode("utf-8", "replace")
-    print(f"(boot {boot}'s log as saved on the SD card: {text.count(chr(10))} lines; this is boot {rs.boot})")
+    print(f"(boot {boot}'s log as saved on the SD card: "
+          + ("no lines but the recording's" if saved is None else f"{len(said.view(None, saved))} lines")
+          + ("" if s is not None or not said.shows_records(level) else "; no recording of it there, so what he recorded is not shown")
+          + f"; this is boot {rs.boot})")
     try:
-        for ln in text.splitlines():
-            t, _, rest = ln.partition(" ")
-            try:
-                ms = int(t)
-                ln = f"{ms // 1000:6d}.{ms % 1000:03d} {rest}"
-            except ValueError:
-                pass
+        for ln in said.view(s, saved, level):
             print(ln)
             if out is not None:
                 out.write(ln + "\n")

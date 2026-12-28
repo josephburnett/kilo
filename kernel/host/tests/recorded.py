@@ -15,7 +15,7 @@ from typing import Any, NoReturn
 from kilo.logs import events, flight, said
 from kilo.protocol import kilo_protocol as P
 
-__all__ = ["P", "Path", "Run", "brought", "check", "events", "fail", "flight", "holds", "json", "shown", "sys"]
+__all__ = ["P", "Path", "Run", "brought", "check", "events", "fail", "flight", "holds", "json", "said", "shown", "sys"]
 
 
 def fail(what: str) -> NoReturn:
@@ -54,11 +54,11 @@ def brought(own: str, got: str, ms: bool = False) -> None:
 def shown(r: "Run", got: str) -> None:
     """The records `kilo log --host` showed (R) are the recording's own, in its order, in the words its reports have, and none
     is missing between the first and the last."""
-    start, rows = r.s.rec.says["start_us"], said.rows(r.s)
+    rows = said.rows(r.s)
 
     def from_row(i: int, most: int) -> list[tuple[str, str]]:
         teller = said.Teller()
-        words = ((f"{(t - start) // 1000 / 1000:.3f}", text) for t, kind, row in rows[i:] if (text := teller.line(kind, row)))
+        words = ((f"{r.s.log_ms(t) / 1000:.3f}", text) for t, kind, row in rows[i:] if (text := teller.line(kind, row)))
         return list(itertools.islice(words, most))
     has = [tuple(x.split(None, 2)[i] for i in (0, 2)) for x in Path(got).read_text().splitlines() if x.split(None, 2)[1:2] == ["R"]]
     first = next((i for i, (t, *_) in enumerate(rows) if has and from_row(i, 1) == has[:1]), None)

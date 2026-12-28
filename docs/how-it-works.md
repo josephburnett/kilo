@@ -847,7 +847,9 @@ behaviour, then the idle moves.
   was and, for a move, what the watch made of it. The mind composes no log
   line of what a record holds. `kilo log --host` shows the records a person
   asks about as they are made (`live` in `protocol/streams.toml`), among the
-  log's lines and in the words the reports have (`mind/kilo/logs/said.py`). One reader opens every recording:
+  log's lines and in the words the reports have (`mind/kilo/logs/said.py`);
+  an earlier boot's log is shown the same way, from its recording
+  (`kilo log --previous`, `kilo record decode --log`). One reader opens every recording:
   `kernel/mind/record/reader.h`, C++ beside the writer and sharing its
   structs, which the laptop's tools call through the core library
   (`mind/kilo/core/recording.py`). It gives the blocks and what is wrong
