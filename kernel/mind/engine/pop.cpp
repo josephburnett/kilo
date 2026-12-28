@@ -250,9 +250,9 @@ bool Pop::build(const BodyModel& m, const PopGoal& goal, real start_pitch, real 
   frames_[2] = frame_of(thr, throw_ticks_, 0, tricks::kLinear);
   frames_[3] = frame_of(cat, m.righting.catch_ticks, 0, tricks::kCosine);
   // the waits: still before the throw; past his side (where he will be when the catch's legs move) before the catch
-  gates_[0] = {1, tricks::kGateStill, 0, 0, (uint8_t)m.righting.still_max_ticks};
+  gates_[0] = {1, tricks::kGateStill, 0, 0, (uint8_t)m.righting.still_max_ticks, (uint8_t)m.righting.still_readings};
   gates_[1] = {2, tricks::kGateRollPast, (int16_t)round_i(m.righting.catch_deg * 16),
-               (uint16_t)round_i(m.servo_lag_ms + (real)m.link_ms), (uint8_t)m.righting.catch_max_ticks};
+               (uint16_t)round_i(m.servo_lag_ms + (real)m.link_ms), (uint8_t)m.righting.catch_max_ticks, (uint8_t)m.righting.still_readings};
   trick_ = {};
   trick_.name = kPopName;
   trick_.design = tricks::move_design(kPopName);

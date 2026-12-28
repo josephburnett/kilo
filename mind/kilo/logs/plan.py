@@ -19,12 +19,14 @@ from typing import Any
 
 from kilo.logs.learning import KEPT, Kept
 from kilo.protocol import kilo_protocol as P
+from kilo.protocol import kilo_spec
 from kilo.protocol.kilo_streams import LEARNING
 
 PLAN = "plan.toml"   # in the recordings folder
 WITH = {"floor": "on the floor, with the remote", "charge": "on a full battery, off the charger", "camera": "with the camera connected",
         "tools": "with a scale, a tape, a meter or a film", "hand": "with a hand or a helper"}   # in the order they are printed
-KEYS = {"items", "what", "do", "minutes", "with", "sets", "tool", "answered"}
+KEYS = {"items", "what", "do", "minutes", "with", "sets", "tool"}
+MAY = {"records", "answered"}
 TEST = {"of", "where", "n", "boots", "sum", "any_body", "from_format"}
 
 
@@ -54,6 +56,11 @@ class Row:
     sets: list[str]
     tool: str
     answered: list[dict[str, Any]] = field(default_factory=list)
+    records: list[str] = field(default_factory=list)
+
+    def names(self, number: str, of: list[str]) -> bool:
+        """Whether ``of`` (sets or records) names it: whole, by its table, or with * for a part of a name."""
+        return kilo_spec.named(number, of)
 
 
 def read(folder: Path) -> list[Row]:
@@ -61,12 +68,12 @@ def read(folder: Path) -> list[Row]:
     streams = {m for s in LEARNING.values() for m in s.makes}
     out = []
     for name, r in tomllib.loads((folder / PLAN).read_text(encoding="utf-8")).items():
-        if set(r) - KEYS or KEYS - {"answered"} - set(r) or r["with"] not in WITH:
-            raise ValueError(f"plan: {name}: {', '.join(sorted(KEYS))}; with is one of {', '.join(WITH)}")
+        if set(r) - KEYS - MAY or KEYS - set(r) or r["with"] not in WITH:
+            raise ValueError(f"plan: {name}: {', '.join(sorted(KEYS))}, and may have {', '.join(sorted(MAY))}; with is one of {', '.join(WITH)}")
         for t in r.get("answered", []):
             if set(t) - TEST or t.get("of", "").split(".")[0] not in streams:
                 raise ValueError(f"plan: {name}: answered: {', '.join(sorted(TEST))}; of is a stream of [learning]")
-        out.append(Row(name, r["items"], r["what"], r["do"], r["minutes"], r["with"], r["sets"], r["tool"], r.get("answered", [])))
+        out.append(Row(name, r["items"], r["what"], r["do"], r["minutes"], r["with"], r["sets"], r["tool"], r.get("answered", []), r.get("records", [])))
     return out
 
 

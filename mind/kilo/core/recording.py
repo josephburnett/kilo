@@ -197,20 +197,21 @@ class Recording:
     def watched(self, lo: int = FROM, hi: int = TO) -> list[dict[str, Any]]:
         return self._asked(core.lib().kr_watch, "kr_watched", lo, hi)
 
-    def moves(self) -> list[dict[str, Any]]:
-        """Every play that was sent keys, made again by today's planner and put to the one check (moves.cpp kr_move)."""
+    def moves(self, numbers: dict[str, float] | None = None) -> list[dict[str, Any]]:
+        """Every play that was sent keys, made again by today's planner and put to the one check (moves.cpp kr_move).
+        ``numbers``: of the model, others than the spec's, by name. ValueError: one that cannot be set."""
         so, rows = core.lib(), np.zeros(256, _dtype("kr_move"))
-        n = so.kr_moves(self._h, rows.ctypes.data, len(rows))
+        n = core.with_numbers(numbers, lambda *set_: so.kr_moves(self._h, rows.ctypes.data, len(rows), *set_))
         if n > len(rows):
             rows = np.zeros(n, _dtype("kr_move"))
-            so.kr_moves(self._h, rows.ctypes.data, n)
+            core.with_numbers(numbers, lambda *set_: so.kr_moves(self._h, rows.ctypes.data, n, *set_))
         return _dicts(rows[:n])
 
-    def makes(self) -> list[dict[str, Any]]:
+    def makes(self, numbers: dict[str, float] | None = None) -> list[dict[str, Any]]:
         """Every move as it was asked of its maker, made again by the stage move_make (moves.cpp kr_make)."""
         so = core.lib()
-        rows = np.zeros(so.kr_makes(self._h, None, 0), _dtype("kr_make"))
-        so.kr_makes(self._h, rows.ctypes.data, len(rows))
+        rows = np.zeros(core.with_numbers(numbers, lambda *set_: so.kr_makes(self._h, None, 0, *set_)), _dtype("kr_make"))
+        core.with_numbers(numbers, lambda *set_: so.kr_makes(self._h, rows.ctypes.data, len(rows), *set_))
         return _dicts(rows)
 
     def ask(self, play_us: int, own: bool) -> tuple[dict[str, Any], list[dict[str, Any]], list[tuple[int, int, bytes]]]:

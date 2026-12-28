@@ -850,24 +850,6 @@ Where the code is not yet one path, one model and one stream.
     - To close: the fields dropped, their readers taking the board's
       frame at the record's time.
 
-101. **Some of the model's numbers are as built in the mind's code.**
-    - Gap: every number is in the spec and reaches the mind through one
-      structure. The moves' makers (rear-up, face wash, pee, stretch, change
-      of posture, the original's tricks), the rest finder, the predictor, the
-      trick dynamics, the self-measurement, light sleep, the eyes and the
-      remote's levels still read it as built (`kSpec`, `kBuilt`) and not from
-      the body they are given, so `--set` and a fit do not move theirs. The
-      laptop's learning reads its thresholds as macros
-      (`protocol/gen.py LAPTOP_LOOPS`). A few that size memory cannot be moved
-      in a replay, which says so (`kSizes`).
-      Where the head is comes from the board's own code
-      (`kernel/mind/state/board_head.cpp`), which has the board's numbers as
-      built, as the board has.
-    - Why: a limit of a move cannot be judged by making the recorded plays
-      again with another one (item 170).
-    - To close: each maker reads `m.` in place of `kBuilt.`: its table added to
-      `BodyModel`, the constant gone.
-
 102. **The planner takes his legs as alike in length.**
     - Gap: `[model.correction] leg_dz_mm` says the left front and right
       hind legs are 0.34 mm longer than the other two. The replay of
@@ -1230,7 +1212,7 @@ Where the code is not yet one path, one model and one stream.
       --set` does.
     - Why: what is not kept cannot be compared from one build to the next.
     - To close: each a row of `[learning]` over a boot, its report read from
-      the rows; the learning's code handed the model's numbers (item 101).
+      the rows; the learning's code handed the model's numbers (item 344).
 
 221. **The model's pack does not know how fast he empties it.**
     - Gap: `PACK_EXPECTED` has what each state draws the reading down, not the
@@ -1364,25 +1346,12 @@ Where the code is not yet one path, one model and one stream.
     - To close: `TIMES` and `BOARD_TIMES` of several boots of this build, and
       each budget set near the worst seen.
 
-282. **Some waits and settings are still typed in the mind's code.**
-    - Gap: the remote's waits (`remote/remote.h`, `remote.cpp`), the mind's
-      own (`mind.h`, `mind.cpp`: the runner, the camera, the card), the
-      sounds' (`sound/player.h`, `render.h`), the eyes' repeat
-      (`signal/signal.h`), what the board streams for the recording alone and
-      the link's retries (`link/consts.h`), how the picture's motion is
-      searched (`vision/self_motion.cpp`), the rear-up's head
-      (`engine/rear.cpp`), and the laptop's readers
-      (`mind/kilo/logs/errors.py`, `states.py`, `lowpack.py`, `refresh.py`).
-      They have no standing, so `python -m kilo.numbers` does not count them.
-    - Why: the count says more is known of the model than is.
-    - To close: a table of the spec each, as the others have.
-
 283. **Three ideas have two numbers.**
     - Gap: how near the head may come to a front leg is 3 mm for the rear-up
       (`[loops.rear_up] head_clear_mm`) and 10 for the laptop's check of a
       move (`kilo.tricks.checks`); a point touches the floor within 0.5 mm
       for the rest finder (`[loops.foresee] touch_mm`) and 0.1 for the
-      self-measurement (`measure/script.h`); STAND's knees are the other way
+      self-measurement (`[loops.measure] touch_mm`); STAND's knees are the other way
       round in `kilo.measure.hold` (item 44).
     - Why: one of each two is wrong, and nothing says which.
     - To close: the room of the recorded plays decides the first; the other
@@ -1499,3 +1468,53 @@ Where the code is not yet one path, one model and one stream.
     - Why: it reads as if the model had refused the move.
     - To close: the reason HELD for it, once it is looked at which signal and which
       second try of the random mode go by the reason.
+
+340. **How long a key waits, and how often a flash is sent again, are chosen.**
+    - Gap: the remote's waits (`[loops.remote]`) and the eyes' repeat
+      (`[loops.eyes] repeat_ms`, `repeats`) were set by hand.
+    - Why: a wait too short fails a key that was on its way; one too long leaves
+      whoever pressed it with nothing.
+    - To close: the plan's `up_and_down`, `gets_up_by_himself` and `eyes_filmed`;
+      `python -m kilo.logs refresh --evidence` has how long a stopped move took
+      to end (`waits_told`), and wants the same of the others.
+
+341. **The main loop's own waits and the link's are chosen.**
+    - Gap: `[loops.mind]`, `[loops.link]` and `[loops.feed] joints_div`.
+    - Why: as 280, from the mind's side.
+    - To close: the plan's `started_again`; the longest gap of each over the
+      recorded boots, as `waits_told` has it of the answers to HELLO_REQ and
+      SET_STREAM.
+
+342. **What a report calls a surprise is chosen.**
+    - Gap: `[loops.readers]`, what the laptop's reports of errors, held postures
+      and low packs count as what.
+    - Why: a report that lists too much is not read; one that lists too little
+      hides a finding.
+    - To close: the reports of the recorded boots made with one boot left out.
+
+343. **Some numbers about Kilo are still typed in the code.**
+    - Gap: `python -m kilo.typed --owed` lists them: the shake at the end of a
+      stretch, the moods he wakes with, the shape of his head in the get-up and
+      the dynamics, half the tail's stiffness, some waits of the learning. The
+      scan (`python -m kilo.typed`, a test) keeps new ones out, but cannot see a
+      whole number handed to a call or in a written-out table: the lengths of
+      the face wash's, the pee's and the self-measurement's own frames are
+      such, and the search grids of the rear-up.
+    - Why: they have no standing, so the count says more is known than is.
+    - To close: each into its table of the spec, off the list.
+
+344. **The laptop's learning and the limits' evidence have their numbers as built.**
+    - Gap: `[loops.evidence]`, `card`, `wall`, `travel`, `pack`, `plays`, `held`,
+      `rock` and `fit` are read as macros or `kSpec` (`[built_in]` in
+      `protocol/standing.toml`).
+    - Why: what another choice of them would have learned takes a build.
+    - To close: the learning's calls take the numbers as `kr_moves` does
+      (`kernel/host/core/numbers.h`).
+
+345. **The planned runs record what most chosen numbers need, and nothing works it out.**
+    - Gap: `python -m kilo.numbers` lists the numbers a planned run only records
+      (`records` in `data/plan.toml`): the walk's, the get-up's, the touch's and
+      the balance's above all. Eight more wait for no planned run.
+    - Why: a run by itself sets none of them.
+    - To close: a learning stage a table: the residual its loop leaves, scored
+      for each number changed, over the recorded boots.

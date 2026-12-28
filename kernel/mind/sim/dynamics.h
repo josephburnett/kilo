@@ -39,7 +39,6 @@ namespace sim {
 
 using engine::kJoints;
 using planner::BodyModel;
-using planner::kBuilt;
 using planner::real;
 using planner::V3;
 

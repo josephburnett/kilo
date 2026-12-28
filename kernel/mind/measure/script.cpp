@@ -60,203 +60,202 @@ enum : uint8_t {
   kLevelEnd
 };
 
-// The model's crossings (the feet's x, mm; test_measure checks them against the model):
-// front and back feet lifted, flat; rolled 4 mm away (front); 3 mm toward, LF and LB.
-constexpr int kXFront = 8, kXBack = 8, kXAway = -12, kXLfToward = 23, kXLbToward = -7;
-
-Step g_steps[kMaxSteps];
-int g_n = 0;
-
-void add(uint8_t exp, const char* phase, StepKind kind, int ticks, bool keep_x, const int dx[4], const int dz[4],
-         const int* head = nullptr) {
-  Step& s = g_steps[g_n++];
-  s.exp = exp;
-  s.phase = phase;
-  s.kind = kind;
-  s.ticks = (uint16_t)ticks;
-  s.keep_x = keep_x;
-  for (int k = 0; k < 4; k++) {
-    s.dx[k] = (int8_t)dx[k];
-    s.dz[k] = (int8_t)dz[k];
-  }
-  s.has_head = head != nullptr;
-  for (int k = 0; k < 3; k++) s.head[k] = (int8_t)(head != nullptr ? head[k] : 0);
-}
-
-void all(int v, int out[4]) {
-  for (int k = 0; k < 4; k++) out[k] = v;
-}
-
-void roll_dz(int mm, int out[4]) {  // + left side down (TELEMETRY roll +)
-  out[LF] = -mm;
-  out[RF] = mm;
-  out[RB] = mm;
-  out[LB] = -mm;
-}
-
-void pitch_dz(int mm, int out[4]) {  // + nose down (TELEMETRY pitch +)
-  out[LF] = -mm;
-  out[RF] = -mm;
-  out[RB] = mm;
-  out[LB] = mm;
-}
-
-void twist_dz(int mm, int out[4]) {  // + LF and RB longer, RF and LB shorter
-  out[LF] = mm;
-  out[RF] = -mm;
-  out[RB] = mm;
-  out[LB] = -mm;
-}
-
 int iabs(int v) { return v < 0 ? -v : v; }
 
-void edge(uint8_t exp, int leg, int x0, int x1, int roll_mm) {
-  int dz[4], up[4], zero[4] = {0, 0, 0, 0}, a[4], b[4];
-  roll_dz(roll_mm, dz);
-  for (int k = 0; k < 4; k++) up[k] = k == leg ? dz[k] - kLiftMm : dz[k];
-  all(x0, a);
-  all(x1, b);
-  add(exp, "to_start", StepKind::Move, 20, false, a, dz);
-  add(exp, "settle", StepKind::Hold, 10, false, a, dz);
-  add(exp, "lift", StepKind::Move, 10, false, a, up);
-  add(exp, "lifted", StepKind::Hold, kLiftedTicks, false, a, up);
-  add(exp, "sweep", StepKind::Sweep, iabs(x1 - x0) * kTicksPerMm, false, b, up);
-  add(exp, "lower", StepKind::Move, 10, true, zero, dz);
-  add(exp, "lowered", StepKind::Hold, 10, true, zero, dz);
-  add(exp, "home", StepKind::Move, 20, false, zero, zero);
-  add(exp, "home_hold", StepKind::Hold, kHomeHold, false, zero, zero);
-}
+struct Layout {
+  const Numbers<real>::Loops::Measure& num;
+  Step* steps;
+  int n = 0;
 
-// A foot lifted quickly and held, twice at each of two places.
-void quick(uint8_t exp, int leg, int x_far, int x_near) {
-  int zero[4] = {0, 0, 0, 0}, up[4] = {0, 0, 0, 0}, dx[4];
-  up[leg] = -kLiftMm;
-  const int xs[2] = {x_far, x_near};
-  for (int x : xs) {
-    all(x, dx);
-    add(exp, "to_start", StepKind::Move, 20, false, dx, zero);
-    add(exp, "settle", StepKind::Hold, 15, false, dx, zero);
-    for (int r = 0; r < kQuickRepeats; r++) {
-      add(exp, "up", StepKind::Move, kQuickUpTicks, false, dx, up);
-      add(exp, "up_hold", StepKind::Hold, kQuickHold, false, dx, up);
-      add(exp, "down", StepKind::Move, kQuickUpTicks, false, dx, zero);
-      add(exp, "down_hold", StepKind::Hold, kQuickDownHold, false, dx, zero);
+  void add(uint8_t exp, const char* phase, StepKind kind, int ticks, bool keep_x, const int dx[4], const int dz[4],
+           const int* head = nullptr) {
+    if (n == kMaxSteps) return;  // (other numbers than the model's: the script ends there)
+    Step& s = steps[n++];
+    s.exp = exp;
+    s.phase = phase;
+    s.kind = kind;
+    s.ticks = (uint16_t)ticks;
+    s.keep_x = keep_x;
+    for (int k = 0; k < 4; k++) {
+      s.dx[k] = (int8_t)dx[k];
+      s.dz[k] = (int8_t)dz[k];
     }
+    s.has_head = head != nullptr;
+    for (int k = 0; k < 3; k++) s.head[k] = (int8_t)(head != nullptr ? head[k] : 0);
   }
-  add(exp, "home", StepKind::Move, 20, false, zero, zero);
-  add(exp, "home_hold", StepKind::Hold, kHomeHold, false, zero, zero);
-}
 
-// The head's pan (joint 0) or the tail (2) to +deg and -deg in turn, each held.
-void swing(uint8_t exp, int joint, int deg) {
-  int zero[4] = {0, 0, 0, 0}, h0[3] = {0, 0, 0}, hp[3] = {0, 0, 0}, hm[3] = {0, 0, 0};
-  hp[joint] = deg;
-  hm[joint] = -deg;
-  add(exp, "hold", StepKind::Hold, kHeadHold, false, zero, zero, h0);
-  for (int r = 0; r < kHeadRepeats; r++) {
-    add(exp, "turn", StepKind::Move, kHeadMove, false, zero, zero, hp);
-    add(exp, "plus", StepKind::Hold, kHeadHold, false, zero, zero, hp);
-    add(exp, "turn", StepKind::Move, kHeadMove, false, zero, zero, hm);
-    add(exp, "minus", StepKind::Hold, kHeadHold, false, zero, zero, hm);
+  void all(int v, int out[4]) {
+    for (int k = 0; k < 4; k++) out[k] = v;
   }
-  add(exp, "turn", StepKind::Move, kHeadMove, false, zero, zero, h0);
-  add(exp, "hold", StepKind::Hold, kHeadHold, false, zero, zero, h0);
-  add(exp, "release", StepKind::Move, 2, false, zero, zero);
-  add(exp, "home_hold", StepKind::Hold, kHomeHold, false, zero, zero);
-}
 
-void build() {
-  if (g_n != 0) return;
-  int zero[4] = {0, 0, 0, 0}, dz[4], dx[4];
-  add(kLevel, "level", StepKind::Hold, 75, false, zero, zero);
-  // the stairs: each level's half difference, in the order played from home
-  const int kPitch[] = {2, 4, 6, 0, -2, -4, -6, 0, 6, 4, 2, 0, -6, -4, -2, 0};
-  const int kRoll[] = {2, 4, 0, -2, -4, 0, 4, 2, 0, -4, -2, 0};
-  for (int lv : kPitch) {
-    pitch_dz(lv, dz);
-    add(kStairsPitch, "step", StepKind::Move, kStairMove, false, zero, dz);
-    add(kStairsPitch, "hold", StepKind::Hold, kStairHold, false, zero, dz);
+  void roll_dz(int mm, int out[4]) {  // + left side down (TELEMETRY roll +)
+    out[LF] = -mm;
+    out[RF] = mm;
+    out[RB] = mm;
+    out[LB] = -mm;
   }
-  for (int lv : kRoll) {
-    roll_dz(lv, dz);
-    add(kStairsRoll, "step", StepKind::Move, kStairMove, false, zero, dz);
-    add(kStairsRoll, "hold", StepKind::Hold, kStairHold, false, zero, dz);
+
+  void pitch_dz(int mm, int out[4]) {  // + nose down (TELEMETRY pitch +)
+    out[LF] = -mm;
+    out[RF] = -mm;
+    out[RB] = mm;
+    out[LB] = mm;
   }
-  // the twist, the body kTwistX forward
-  all(kTwistX, dx);
-  add(kTwist, "to_start", StepKind::Move, 20, false, dx, zero);
-  add(kTwist, "hold", StepKind::Hold, kStairHold, false, dx, zero);
-  const int kTwists[] = {1, 2, 1, 0, -1, -2, -1, 0};
-  for (int k : kTwists) {
-    twist_dz(k, dz);
-    add(kTwist, "step", StepKind::Move, kStairMove, false, dx, dz);
-    add(kTwist, "hold", StepKind::Hold, kStairHold, false, dx, dz);
+
+  void twist_dz(int mm, int out[4]) {  // + LF and RB longer, RF and LB shorter
+    out[LF] = mm;
+    out[RF] = -mm;
+    out[RB] = mm;
+    out[LB] = -mm;
   }
-  add(kTwist, "home", StepKind::Move, 20, false, zero, zero);
-  add(kTwist, "home_hold", StepKind::Hold, kHomeHold, false, zero, zero);
-  // the splay: nose down, the feet's rectangle longer, shorter, twice
-  pitch_dz(kSplayPitchMm, dz);
-  const int out[4] = {kSplayOutMm, kSplayOutMm, -kSplayOutMm, -kSplayOutMm};
-  const int inn[4] = {-kSplayInMm, -kSplayInMm, kSplayInMm, kSplayInMm};
-  add(kSplay, "step", StepKind::Move, 4, false, zero, dz);
-  add(kSplay, "hold", StepKind::Hold, kStairHold, false, zero, dz);
-  const int* kSplays[] = {out, inn, out, inn, zero};
-  for (const int* x : kSplays) {
-    add(kSplay, "step", StepKind::Move, 12, false, x, dz);
-    add(kSplay, "hold", StepKind::Hold, kStairHold, false, x, dz);
+
+  void edge(uint8_t exp, int leg, int x0, int x1, int roll_mm) {
+    int dz[4], up[4], zero[4] = {0, 0, 0, 0}, a[4], b[4];
+    roll_dz(roll_mm, dz);
+    for (int k = 0; k < 4; k++) up[k] = k == leg ? dz[k] - num.lift_mm : dz[k];
+    all(x0, a);
+    all(x1, b);
+    add(exp, "to_start", StepKind::Move, 20, false, a, dz);
+    add(exp, "settle", StepKind::Hold, 10, false, a, dz);
+    add(exp, "lift", StepKind::Move, 10, false, a, up);
+    add(exp, "lifted", StepKind::Hold, num.lifted_ticks, false, a, up);
+    add(exp, "sweep", StepKind::Sweep, iabs(x1 - x0) * num.ticks_per_mm, false, b, up);
+    add(exp, "lower", StepKind::Move, 10, true, zero, dz);
+    add(exp, "lowered", StepKind::Hold, 10, true, zero, dz);
+    add(exp, "home", StepKind::Move, 20, false, zero, zero);
+    add(exp, "home_hold", StepKind::Hold, num.home_hold_ticks, false, zero, zero);
   }
-  add(kSplay, "home", StepKind::Move, 4, false, zero, zero);
-  add(kSplay, "home_hold", StepKind::Hold, kHomeHold, false, zero, zero);
-  int S = kSweepSpanMm;
-  edge(kEdgeLf, LF, kXFront + S, kXFront - S, 0);  // front feet lifted: the tripod stands with the feet forward
-  edge(kEdgeRf, RF, kXFront + S, kXFront - S, 0);
-  edge(kEdgeLb, LB, kXBack - S, kXBack + S, 0);  // back feet lifted: the other way
-  edge(kEdgeRb, RB, kXBack - S - kRbBackMm, kRbMaxX, 0);  // the RB shoulder's clamp: no further forward
-  // rolled, against the flat sweep of the same foot: LF both ways, RF away, LB toward (what the RB
-  // shoulder's reach allows, all four feet sweeping together)
-  S = kRollSpanMm;
-  edge(kEdgeLfAway, LF, kXAway + S, kXAway - S, -kRollSweepMm);
-  edge(kEdgeLfToward, LF, kXLfToward + S, kXLfToward - S, kRollSweepBMm);
-  edge(kEdgeRfAway, RF, kXAway + S, kXAway - S, kRollSweepMm);
-  edge(kEdgeLbToward, LB, kXLbToward - S, kXLbToward + S, kRollSweepBMm);
-  // quick lifts: on the tripod's side of the crossing (front feet: the feet forward of it; back: behind)
-  quick(kQuickLf, LF, kXFront + kQuickFarMm, kXFront + kQuickNearMm);
-  quick(kQuickRf, RF, kXFront + kQuickFarMm, kXFront + kQuickNearMm);
-  quick(kQuickLb, LB, kXBack - kQuickFarMm, kXBack - kQuickNearMm);
-  quick(kQuickRb, RB, kXBack - kQuickFarMm, kXBack - kQuickNearMm);
-  swing(kHead, 0, kHeadPanDeg);
-  swing(kTail, 2, kTailSwingDeg);
-  // the check poses: x for all four feet, dz, the foot lifted or -1
-  const struct {
-    int x;
-    int dz[4];
-    int leg;
-  } kChecks[] = {
-      {0, {-5, -1, 5, 1}, -1},    // pitch 3 and roll 2
-      {0, {7, 1, -7, -1}, -1},    // pitch -4 and roll -3
-      {-10, {-3, 3, 3, -3}, -1},  // forward, rolled 3
-      {10, {-2, -2, 2, 2}, -1},   // back, pitched 2
-      {-16, {0, 0, 0, 0}, LB},    // LB up
-      {22, {-2, 2, 2, -2}, RF},   // RF up, rolled 2
-  };
-  for (const auto& c : kChecks) {
-    all(c.x, dx);
-    add(kCheck, "step", StepKind::Move, 15, false, dx, c.dz);
-    if (c.leg < 0) {
-      add(kCheck, "hold", StepKind::Hold, kStairHold, false, dx, c.dz);
-    } else {
-      int up[4];
-      for (int k = 0; k < 4; k++) up[k] = k == c.leg ? c.dz[k] - kLiftMm : c.dz[k];
-      add(kCheck, "hold", StepKind::Hold, 10, false, dx, c.dz);
-      add(kCheck, "up", StepKind::Move, 10, false, dx, up);
-      add(kCheck, "up_hold", StepKind::Hold, kStairHold, false, dx, up);
-      add(kCheck, "down", StepKind::Move, 10, false, dx, c.dz);
+
+  // A foot lifted quickly and held, twice at each of two places.
+  void quick(uint8_t exp, int leg, int x_far, int x_near) {
+    int zero[4] = {0, 0, 0, 0}, up[4] = {0, 0, 0, 0}, dx[4];
+    up[leg] = -num.lift_mm;
+    const int xs[2] = {x_far, x_near};
+    for (int x : xs) {
+      all(x, dx);
+      add(exp, "to_start", StepKind::Move, 20, false, dx, zero);
+      add(exp, "settle", StepKind::Hold, 15, false, dx, zero);
+      for (int r = 0; r < num.quick_repeats; r++) {
+        add(exp, "up", StepKind::Move, num.quick_up_ticks, false, dx, up);
+        add(exp, "up_hold", StepKind::Hold, num.quick_hold_ticks, false, dx, up);
+        add(exp, "down", StepKind::Move, num.quick_up_ticks, false, dx, zero);
+        add(exp, "down_hold", StepKind::Hold, num.quick_down_ticks, false, dx, zero);
+      }
     }
+    add(exp, "home", StepKind::Move, 20, false, zero, zero);
+    add(exp, "home_hold", StepKind::Hold, num.home_hold_ticks, false, zero, zero);
   }
-  add(kCheck, "home", StepKind::Move, 20, false, zero, zero);
-  add(kCheck, "home_hold", StepKind::Hold, kHomeHold, false, zero, zero);
-  add(kLevelEnd, "level_end", StepKind::Hold, 50, false, zero, zero);
-}
+
+  // The head's pan (joint 0) or the tail (2) to +deg and -deg in turn, each held.
+  void swing(uint8_t exp, int joint, int deg) {
+    int zero[4] = {0, 0, 0, 0}, h0[3] = {0, 0, 0}, hp[3] = {0, 0, 0}, hm[3] = {0, 0, 0};
+    hp[joint] = deg;
+    hm[joint] = -deg;
+    add(exp, "hold", StepKind::Hold, num.turn_hold_ticks, false, zero, zero, h0);
+    for (int r = 0; r < num.turn_repeats; r++) {
+      add(exp, "turn", StepKind::Move, num.turn_ticks, false, zero, zero, hp);
+      add(exp, "plus", StepKind::Hold, num.turn_hold_ticks, false, zero, zero, hp);
+      add(exp, "turn", StepKind::Move, num.turn_ticks, false, zero, zero, hm);
+      add(exp, "minus", StepKind::Hold, num.turn_hold_ticks, false, zero, zero, hm);
+    }
+    add(exp, "turn", StepKind::Move, num.turn_ticks, false, zero, zero, h0);
+    add(exp, "hold", StepKind::Hold, num.turn_hold_ticks, false, zero, zero, h0);
+    add(exp, "release", StepKind::Move, 2, false, zero, zero);
+    add(exp, "home_hold", StepKind::Hold, num.home_hold_ticks, false, zero, zero);
+  }
+
+  void build() {
+    int zero[4] = {0, 0, 0, 0}, dz[4], dx[4];
+    add(kLevel, "level", StepKind::Hold, 75, false, zero, zero);
+    // the stairs: each level's half difference, the largest in thirds (pitch) and halves (roll), in the order played from home
+    const int kPitch[] = {1, 2, 3, 0, -1, -2, -3, 0, 3, 2, 1, 0, -3, -2, -1, 0};
+    const int kRoll[] = {1, 2, 0, -1, -2, 0, 2, 1, 0, -2, -1, 0};
+    for (int lv : kPitch) {
+      pitch_dz(lv * num.step_pitch_mm / 3, dz);
+      add(kStairsPitch, "step", StepKind::Move, num.stair_move_ticks, false, zero, dz);
+      add(kStairsPitch, "hold", StepKind::Hold, num.stair_hold_ticks, false, zero, dz);
+    }
+    for (int lv : kRoll) {
+      roll_dz(lv * num.step_roll_mm / 2, dz);
+      add(kStairsRoll, "step", StepKind::Move, num.stair_move_ticks, false, zero, dz);
+      add(kStairsRoll, "hold", StepKind::Hold, num.stair_hold_ticks, false, zero, dz);
+    }
+    // the twist, the body twist_x_mm forward
+    all(num.twist_x_mm, dx);
+    add(kTwist, "to_start", StepKind::Move, 20, false, dx, zero);
+    add(kTwist, "hold", StepKind::Hold, num.stair_hold_ticks, false, dx, zero);
+    const int kTwists[] = {1, 2, 1, 0, -1, -2, -1, 0};
+    for (int k : kTwists) {
+      twist_dz(k, dz);
+      add(kTwist, "step", StepKind::Move, num.stair_move_ticks, false, dx, dz);
+      add(kTwist, "hold", StepKind::Hold, num.stair_hold_ticks, false, dx, dz);
+    }
+    add(kTwist, "home", StepKind::Move, 20, false, zero, zero);
+    add(kTwist, "home_hold", StepKind::Hold, num.home_hold_ticks, false, zero, zero);
+    // the splay: nose down, the feet's rectangle longer, shorter, twice
+    pitch_dz(num.splay_pitch_mm, dz);
+    const int out[4] = {num.splay_out_mm, num.splay_out_mm, -num.splay_out_mm, -num.splay_out_mm};
+    const int inn[4] = {-num.splay_in_mm, -num.splay_in_mm, num.splay_in_mm, num.splay_in_mm};
+    add(kSplay, "step", StepKind::Move, 4, false, zero, dz);
+    add(kSplay, "hold", StepKind::Hold, num.stair_hold_ticks, false, zero, dz);
+    const int* kSplays[] = {out, inn, out, inn, zero};
+    for (const int* x : kSplays) {
+      add(kSplay, "step", StepKind::Move, 12, false, x, dz);
+      add(kSplay, "hold", StepKind::Hold, num.stair_hold_ticks, false, x, dz);
+    }
+    add(kSplay, "home", StepKind::Move, 4, false, zero, zero);
+    add(kSplay, "home_hold", StepKind::Hold, num.home_hold_ticks, false, zero, zero);
+    int S = num.sweep_span_mm;
+    edge(kEdgeLf, LF, num.crossing_front_mm + S, num.crossing_front_mm - S, 0);  // front feet lifted: the tripod stands with the feet forward
+    edge(kEdgeRf, RF, num.crossing_front_mm + S, num.crossing_front_mm - S, 0);
+    edge(kEdgeLb, LB, num.crossing_back_mm - S, num.crossing_back_mm + S, 0);  // back feet lifted: the other way
+    edge(kEdgeRb, RB, num.crossing_back_mm - S - num.rb_back_mm, num.rb_most_mm, 0);  // the RB shoulder's clamp: no further forward
+    // rolled, against the flat sweep of the same foot: LF both ways, RF away, LB toward (what the RB
+    // shoulder's reach allows, all four feet sweeping together)
+    S = num.roll_span_mm;
+    edge(kEdgeLfAway, LF, num.crossing_away_mm + S, num.crossing_away_mm - S, -num.roll_sweep_mm);
+    edge(kEdgeLfToward, LF, num.crossing_lf_toward_mm + S, num.crossing_lf_toward_mm - S, num.roll_sweep_toward_mm);
+    edge(kEdgeRfAway, RF, num.crossing_away_mm + S, num.crossing_away_mm - S, num.roll_sweep_mm);
+    edge(kEdgeLbToward, LB, num.crossing_lb_toward_mm - S, num.crossing_lb_toward_mm + S, num.roll_sweep_toward_mm);
+    // quick lifts: on the tripod's side of the crossing (front feet: the feet forward of it; back: behind)
+    quick(kQuickLf, LF, num.crossing_front_mm + num.quick_far_mm, num.crossing_front_mm + num.quick_near_mm);
+    quick(kQuickRf, RF, num.crossing_front_mm + num.quick_far_mm, num.crossing_front_mm + num.quick_near_mm);
+    quick(kQuickLb, LB, num.crossing_back_mm - num.quick_far_mm, num.crossing_back_mm - num.quick_near_mm);
+    quick(kQuickRb, RB, num.crossing_back_mm - num.quick_far_mm, num.crossing_back_mm - num.quick_near_mm);
+    swing(kHead, 0, num.head_pan_deg);
+    swing(kTail, 2, num.tail_swing_deg);
+    // the check poses: x for all four feet, dz, the foot lifted or -1
+    const struct {
+      int x;
+      int dz[4];
+      int leg;
+    } kChecks[] = {
+        {0, {-5, -1, 5, 1}, -1},    // pitch 3 and roll 2
+        {0, {7, 1, -7, -1}, -1},    // pitch -4 and roll -3
+        {-10, {-3, 3, 3, -3}, -1},  // forward, rolled 3
+        {10, {-2, -2, 2, 2}, -1},   // back, pitched 2
+        {-16, {0, 0, 0, 0}, LB},    // LB up
+        {22, {-2, 2, 2, -2}, RF},   // RF up, rolled 2
+    };
+    for (const auto& c : kChecks) {
+      all(c.x, dx);
+      add(kCheck, "step", StepKind::Move, 15, false, dx, c.dz);
+      if (c.leg < 0) {
+        add(kCheck, "hold", StepKind::Hold, num.stair_hold_ticks, false, dx, c.dz);
+      } else {
+        int up[4];
+        for (int k = 0; k < 4; k++) up[k] = k == c.leg ? c.dz[k] - num.lift_mm : c.dz[k];
+        add(kCheck, "hold", StepKind::Hold, 10, false, dx, c.dz);
+        add(kCheck, "up", StepKind::Move, 10, false, dx, up);
+        add(kCheck, "up_hold", StepKind::Hold, num.stair_hold_ticks, false, dx, up);
+        add(kCheck, "down", StepKind::Move, 10, false, dx, c.dz);
+      }
+    }
+    add(kCheck, "home", StepKind::Move, 20, false, zero, zero);
+    add(kCheck, "home_hold", StepKind::Hold, num.home_hold_ticks, false, zero, zero);
+    add(kLevelEnd, "level_end", StepKind::Hold, 50, false, zero, zero);
+  }
+};
 
 // a + (b - a) j / n, rounded half away from zero, in integers
 int lerp(int a, int b, uint32_t j, uint32_t n) {
@@ -269,23 +268,19 @@ int lerp(int a, int b, uint32_t j, uint32_t n) {
 
 }  // namespace
 
-int steps(const Step** out) {
-  build();
-  *out = g_steps;
-  return g_n;
-}
+int home_z(const planner::BodyModel& m) { return (m.stance_h_256 * (int)(m.l1_mm + m.l2_mm) + 128) / 256; }
 
-uint32_t max_ticks() {
-  const Step* s;
-  int n = steps(&s);
-  uint32_t t = 0;
-  for (int i = 0; i < n; i++) t += s[i].ticks;
-  return t;
-}
-
-Script::Script() {
-  n_ = steps(&steps_);
+Script::Script(const planner::BodyModel& m) : m_(m) {
+  Layout l{m.measure, steps_};
+  l.build();
+  n_ = l.n;
   reset();
+}
+
+uint32_t Script::max_ticks() const {
+  uint32_t t = 0;
+  for (int i = 0; i < n_; i++) t += steps_[i].ticks;
+  return t;
 }
 
 void Script::reset() {
@@ -293,7 +288,7 @@ void Script::reset() {
   j_ = t_ = 0;
   for (int k = 0; k < 4; k++) {
     x_[k] = sx_[k] = 0;
-    z_[k] = sz_[k] = kHomeZ;
+    z_[k] = sz_[k] = home_z(m_);
   }
   sweep_end_ = 0;
   tipped_ = tip_pending_ = false;
@@ -314,9 +309,9 @@ void Script::begin() {
   const Step& st = steps_[i_];
   if (st.kind == StepKind::Sweep) {
     sweep_end_ = st.dx[0];
-    if (tip_pending_) {  // tipped as the foot came up: the sweep is only kTipExtraMm
+    if (tip_pending_) {  // tipped as the foot came up: the sweep is only tip_extra_mm
       int d = st.dx[0] > sx_[0] ? 1 : -1;
-      int end = sx_[0] + d * kTipExtraMm;
+      int end = sx_[0] + d * m_.measure.tip_extra_mm;
       sweep_end_ = d > 0 ? (end < st.dx[0] ? end : st.dx[0]) : (end > st.dx[0] ? end : st.dx[0]);
       tip_pending_ = false;
     }
@@ -343,7 +338,7 @@ bool Script::tip(uint32_t tick_seen) {
   if (st.kind != StepKind::Sweep) return false;
   int x_then = x_at(tick_seen);
   int d = st.dx[0] > sx_[0] ? 1 : -1;
-  int end = x_then + d * kTipExtraMm;
+  int end = x_then + d * m_.measure.tip_extra_mm;
   int lim = st.dx[0];
   sweep_end_ = d > 0 ? (end < lim ? end : lim) : (end > lim ? end : lim);
   tipped_ = true;
@@ -352,7 +347,7 @@ bool Script::tip(uint32_t tick_seen) {
 }
 
 uint32_t Script::ticks_of(const Step& s) const {
-  return s.kind == StepKind::Sweep ? (uint32_t)(iabs(sweep_end_ - sx_[0]) * kTicksPerMm) : s.ticks;
+  return s.kind == StepKind::Sweep ? (uint32_t)(iabs(sweep_end_ - sx_[0]) * m_.measure.ticks_per_mm) : s.ticks;
 }
 
 bool Script::last() const { return !done_ && i_ + 1 == n_ && j_ > 0 && j_ >= ticks_of(steps_[i_]); }
@@ -376,7 +371,7 @@ bool Script::next(Pose* out, bool* first) {
   int tx[4], tz[4];
   for (int k = 0; k < 4; k++) {
     tx[k] = st->keep_x ? sx_[k] : st->dx[k];
-    tz[k] = kHomeZ + st->dz[k];
+    tz[k] = home_z(m_) + st->dz[k];
   }
   if (st->kind == StepKind::Move) {
     for (int k = 0; k < 4; k++) {
@@ -385,7 +380,7 @@ bool Script::next(Pose* out, bool* first) {
     }
   } else if (st->kind == StepKind::Sweep) {
     int d = st->dx[0] > sx_[0] ? 1 : -1;
-    int mm = (int)((j_ - 1) / kTicksPerMm) + 1;  // 1 mm at the step's first tick, then every kTicksPerMm
+    int mm = (int)((j_ - 1) / m_.measure.ticks_per_mm) + 1;  // 1 mm at the step's first tick, then every ticks_per_mm
     for (int k = 0; k < 4; k++) {
       x_[k] = sx_[k] + d * mm;
       z_[k] = tz[k];
@@ -432,7 +427,7 @@ planner::Attitude rigid_rest(const planner::BodyModel& m, const real xs[4], cons
   H /= 4;
   real worst = 0;
   for (int leg = 0; leg < 4; leg++) worst = planner::m_max(worst, planner::m_fabs(plane_h(m, xs, zs, leg, a4) - H));
-  if (worst <= kTouchMm) {
+  if (worst <= m.measure.touch_mm) {
     *support = 0xF;
     return a4;
   }
@@ -445,7 +440,7 @@ planner::Attitude rigid_rest(const planner::BodyModel& m, const real xs[4], cons
     planner::Attitude a = planner::fit_attitude(m, xs, zs, sup);
     int first = off == 0 ? 1 : 0;
     real h = plane_h(m, xs, zs, first, a);
-    if (plane_h(m, xs, zs, off, a) - h > kTouchMm) continue;  // the fourth leg reaches below the floor
+    if (plane_h(m, xs, zs, off, a) - h > m.measure.touch_mm) continue;  // the fourth leg reaches below the floor
     real mg = planner::stability(m, xs, zs, sup, a.pitch, a.roll);
     if (sup == prev && mg >= 0) {
       *support = sup;

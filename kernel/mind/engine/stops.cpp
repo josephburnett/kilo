@@ -9,15 +9,15 @@ int8_t whole(int16_t a16) { return a16 == (int16_t)KILO_HEAD_NOT_HELD ? tricks::
 uint8_t ticks(uint32_t n) { return (uint8_t)(n < 1 ? 1 : n > 255 ? 255 : n); }
 }  // namespace
 
-void StopWays::begin(const tricks::Trick& t, uint8_t speed_q6, const Prediction& p, const limits::Evidence& e, real step_s) {
+void StopWays::begin(const tricks::Trick& t, uint8_t speed_q6, const Prediction& p, const limits::Evidence& e, const BodyModel& m) {
   drop();
   if ((t.flags & tricks::kTrickFallOk) != 0 || p.n != t.n_frames) return;  // (a get-up: he lies, and stops where he is)
   n_ = p.n;
   p_ = &p;
   end_ = t.end_posture;
-  stop_ticks_ = ticks(t.stop_ticks != 0 ? t.stop_ticks : (uint32_t)kStopTicks);
+  stop_ticks_ = ticks(t.stop_ticks != 0 ? t.stop_ticks : (uint32_t)m.change.stop_ticks);
   evidence_ = e;
-  step_s_ = step_s;
+  step_s_ = m.probe_step_s;
   for (int f = 0; f < n_; f++) {
     dur_[f] = ticks(tricks::phase_ticks(t.frames[f].dur, speed_q6));
     hold_[f] = (uint8_t)planner::m_min((real)tricks::phase_ticks(t.frames[f].hold, speed_q6), (real)255);

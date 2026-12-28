@@ -59,6 +59,7 @@ class Notes {
 class Runner {
  public:
   Runner(Clock& clock, const state::Body& body, Notes& notes) : clock_(clock), body_(body), notes_(notes) {}
+  const state::Body& body() const { return body_; }
 
   // Run stage S on the item `seq` of its inputs. deadline_us: when the next one comes. out: null when its last
   // outputs are all still waiting. True: out is written.

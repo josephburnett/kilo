@@ -1346,7 +1346,7 @@ void test_body_reading_after_each_boot() {
   CHECK(r.mind.body_reading().done() && r.mind.body_reading().readings() == 1);
   std::vector<Sent> ss = r.body.of(KILO_MSG_SET_STREAM);
   CHECK(ss.size() == 1 && ss[0].payload.size() == 3 && ss[0].payload[0] == KILO_TELEMETRY_DEFAULT_DIV &&
-        ss[0].payload[1] == kJointsDiv && ss[0].payload[2] == kImuRawDiv);
+        ss[0].payload[1] == kSpec.loops.feed.joints_div && ss[0].payload[2] == kSpec.loops.feed.imu_raw_div);
   CHECK(r.body.count(KILO_MSG_CAL_GET) == 1);
   CHECKF(r.body.count(KILO_MSG_PARAM_GET) == KILO_PARAM_COUNT + KILO_CMD_MAX_RETRIES, "%zu PARAM_GET",
          r.body.count(KILO_MSG_PARAM_GET));  // id 5 tried 1 + retries times, the rest once

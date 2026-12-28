@@ -9,34 +9,34 @@
 // the rest finder (engine/rest.h: the feet, knees, haunches, belly and tail may
 // carry him) with Kilo's servos as they are calibrated, and the one whose centre of mass stays furthest inside what
 // carries him at its worst moment is the move (each stage it adds must keep
-// kTieMm more, so all at once wins a tie). Nothing else may touch the floor
+// change.tie_mm more, so all at once wins a tie). Nothing else may touch the floor
 // (his back, the Pi, the nose, a shoulder), and no topple may drop a point
-// more than kDropMaxMm. When no direct way keeps kPostureMarginMm, the way
+// more than change.drop_max_mm. When no direct way keeps change.margin_mm, the way
 // through each other posture is tried (sitting from lying: up to standing
 // first, then down), and the better is taken.
 //
 // The way taken must also hold where the model is unsure: the best way found is
 // followed again by the predictor (engine/predict.h, the same code and the same
 // five models the trick player judges every move with: the nominal and the
-// centre of mass kComUncertainMm off each way). If it tips him in any of them,
+// centre of mass watch.com_uncertain_mm off each way). If it tips him in any of them,
 // that way is set aside and the search goes on to the next best (the ways are
 // each staging straight there and the way through each other posture); when
-// none that keeps kPostureMarginMm holds, there is no move, and why() says so
+// none that keeps change.margin_mm holds, there is no move, and why() says so
 // and how the best one tipped. The verdict does not depend on the tempo (the
 // predictor follows the joints, not the time), so a kept way stays judged.
 //
 // Tempo: at 1 a stage takes as long as the body's own posture change for its
 // largest joint (POSTURE_TICKS for the 75 degrees of STAND to SIT or REST: a
-// joint turns at most kRateDegPerTick a tick on average), never under
-// kStageMinTicks; tempo t divides that (kPostureTempoMin..Max). Each stage
-// moves along the body's cosine ease, and stages kStageHoldTicks apart.
+// joint turns at most change.rate_deg_per_tick a tick on average), never under
+// change.stage_min_ticks; tempo t divides that (change.tempo_min..tempo_max). Each stage
+// moves along the body's cosine ease, and stages change.stage_hold_ticks apart.
 //
 // The move is a trick for the player (tricks/player.h): joint angles, no
 // balance flag (the board's joint-space balance takes over once the end
 // posture is latched, if the goal asks for it: the board is not driven
 // through its balance), the end posture the goal's, so the board holds the
 // posture from where the move left the joints (the same angles: no move).
-// Stopped (a key, the watch), it ends in that posture over kStopTicks.
+// Stopped (a key, the watch), it ends in that posture over change.stop_ticks.
 //
 // Working a way out follows some 50 candidates through the rest finder and
 // the one taken through the predictor's five models,
@@ -61,18 +61,8 @@
 namespace kilo {
 namespace engine {
 
-// The centre of mass inside what carries him, all along. The floor holds him on three feet with the weight
+// The numbers of these moves: [loops.change] (m.change). Its margin, the centre of mass inside what carries him, all along: the floor holds him on three feet with the weight
 // 0-3 mm inside them; the best way up from REST keeps 8.0 at its worst moment (sampled every 2 degrees).
-constexpr real kPostureMarginMm = kBuilt.loops.change.margin_mm;
-constexpr real kTieMm = kBuilt.loops.change.tie_mm;            // all at once wins over two stages no more than this better
-constexpr real kDropMaxMm = kBuilt.loops.change.drop_max_mm;                // the largest single topple (a rock onto a foot, not a fall)
-constexpr real kRateDegPerTick = kBuilt.loops.change.rate_deg_per_tick;           // tempo 1: the body's own pace (75 deg in POSTURE_TICKS)
-constexpr int kStageMinTicks = kSpec.loops.change.stage_min_ticks;            // ...a stage never quicker than this at tempo 1
-constexpr int kStageHoldTicks = kSpec.loops.change.stage_hold_ticks;            // between two stages
-constexpr int kEndHoldTicks = kSpec.loops.change.end_hold_ticks;              // at the end, before the posture is latched
-constexpr int kStopTicks = kSpec.loops.change.stop_ticks;                // stopped: to the end posture over this
-constexpr real kPostureTempoMin = kBuilt.loops.change.tempo_min;
-constexpr real kPostureTempoMax = kBuilt.loops.change.tempo_max;
 constexpr int kMaxStages = 6;                 // two moves (through another posture) of three stages
 constexpr int kWays = 81;                     // stagings of the four leg groups in up to three stages (3^4 codes)
 constexpr int kVias = 3;                      // the postures a way may go through: STAND, SIT, REST
@@ -120,8 +110,8 @@ const char* posture_word(uint8_t posture);  // "stand", "sit", "rest"
 
 struct PostureGoal {
   uint8_t posture = KILO_POSTURE_STAND;  // STAND, SIT or REST
-  real tempo = 1;                        // kPostureTempoMin..Max
-  real rate = kRateDegPerTick;           // tempo 1's pace: the largest joint's degrees a tick, on average
+  real tempo = 1;                        // change.tempo_min..tempo_max
+  real rate = 0;                         // tempo 1's pace: the largest joint's degrees a tick, on average (0: the model's, change.rate_deg_per_tick)
 };
 
 // The way a move goes (whatever its tempo): the joints after each stage, and what the model says of it.
@@ -138,7 +128,7 @@ struct PostureWay {
 
 // A way followed through the rest finder a sample at a time (what judging a candidate takes): from `from`
 // through at[0..n-1] (the caller keeps them), each rest from the one before. It stops early once something
-// outside `allowed` touches the floor or a topple drops a point more than kDropMaxMm (margin -1e9), or once
+// outside `allowed` touches the floor or a topple drops a point more than change.drop_max_mm (margin -1e9), or once
 // the least margin falls below `cut` (lost(): it cannot be the best).
 class Trace {
  public:
@@ -188,9 +178,9 @@ class WaySearch {
   void search();  // (again) from the start, without the ways set aside
   void seg_begin(const Joints& a, const Joints& b);
   bool seg_run(const BodyModel& m, const Budget& b);  // true when the segment's best is found
-  void next_via();
-  void whole_begin(const Plan& p1);
-  void finish();
+  void next_via(const BodyModel& m);
+  void whole_begin(const BodyModel& m, const Plan& p1);
+  void finish(const BodyModel& m);
   void judged(const Prediction* p);  // the predictor's verdict on best_: Done, or the next best searched for
 
   Job job_ = Job::Idle;
@@ -225,7 +215,7 @@ class WaySearch {
   tricks::Keyframe judge_frames_[kMaxStages] = {};
   tricks::Trick judge_trick_ = {};
   bool judge_asked_ = false;
-  real uncertain_mm_ = kComUncertainMm;
+  real uncertain_mm_ = kOffByModel;
   friend class PostureMove;
 };
 
@@ -239,7 +229,7 @@ class PostureMove {
   PlanState ask_from(const BodyModel& m, const Start& from, const PostureGoal& g);
   PlanState ask_to(const BodyModel& m, const Joints& from, const Joints& to, const PostureGoal& g);
   // Work on the move asked for, at most `steps` rest steps more (and the rest() call under way): Ready (the
-  // trick), Planning (again next pass) or Failed (why(): no way keeps kPostureMarginMm, or every one that does
+  // trick), Planning (again next pass) or Failed (why(): no way keeps change.margin_mm, or every one that does
   // tips him in the predictor).
   PlanState plan(const BodyModel& m, uint32_t steps);
   PlanState state() const { return state_; }
@@ -252,7 +242,7 @@ class PostureMove {
     for (Kept& k : kept_) k.valid = false;
   }
   // (for the tests) the predictor's corners this far off: a wider uncertainty than Kilo's, so that a way the
-  // nominal model keeps kPostureMarginMm inside tips in a corner (with kComUncertainMm none was found to)
+  // nominal model keeps change.margin_mm inside tips in a corner (with watch.com_uncertain_mm none was found to)
   void judge_uncertainty(real mm) {
     search_.uncertain_mm_ = mm;
     forget();

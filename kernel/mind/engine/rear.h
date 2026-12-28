@@ -4,7 +4,7 @@
 //
 // The hind hips and knees open for as much height as the servos hold, sharing the load between them.
 //
-// The tail stays straight back (servo 0, kRearTail) the whole time: it is put down on the floor under him
+// The tail stays straight back (servo 0, rear_up.tail_deg) the whole time: it is put down on the floor under him
 // before any weight goes onto it and never swings across the floor. (A tail swung in from the side lands
 // off centre and is dragged in: on the rigid model he stays level, 1.2 mm from the edge of what carries him,
 // and on the trick dynamics he rolls over his left hind foot onto his back in every band.) With the tail
@@ -20,7 +20,7 @@
 //            weight still on all four feet: the tail is placed, not loaded;
 //   gather   quick: the hind hips and knees fold and the front legs reach straight down to the floor so that
 //            his weight goes back over the triangle of the hind feet and the tail tip (the front feet still
-//            touching): the centre of mass at least kRearSideMm inside that triangle once the paws lift;
+//            touching): the centre of mass at least rear_up.side_mm inside that triangle once the paws lift;
 //   rear     quick: the front paws fold up and the hind hips and knees open to the stand, held there;
 //   stretch  both paws reach up and forward;
 //   bat_l, bat_r  one paw swipes down and back up, then the other (each only where he still stands with it);
@@ -29,7 +29,7 @@
 //
 // The stand: every hind shoulder and knee angle (5 degree steps; the tail centred, the paws folded) whose
 // rest is on the hind feet and the tail tip alone and that passes all of these:
-//   - the centre of mass kRearSideMm inside the hind feet and the tail tip (along the body and across it), so
+//   - the centre of mass rear_up.side_mm inside the hind feet and the tail tip (along the body and across it), so
 //     the tail tip carries his weight's share;
 //   - nose up at most RearGoal.pitch_max (rear_pitch_cap at most);
 //   - every hind servo under hold_kgcm, each leg's as he stands leaned toward it (engine/rest.h leg_load: on
@@ -40,22 +40,22 @@
 //     and shoulder inside their limits and their servos' travel (Kilo's calibration). A hind knee folded
 //     back near the end of its travel has none (the stand of shoulder 45, knee -110 leaves the left one
 //     under a degree);
-//   - he pitches further than kRearBackMarginDeg about the tail tip before his centre of mass, kEdgeMm
+//   - he pitches further than rear_up.back_margin_deg about the tail tip before his centre of mass, watch.com_uncertain_mm
 //     further back, is over it;
-//   - the front paws kRearPawClearMm off the floor.
+//   - the front paws rear_up.paw_clear_mm off the floor.
 // Of those the one whose larger hind load (shoulder or knee) is the least, and of equal loads the one with the
 // front paws highest: the stand the bones carry most of, the servos least likely to give way. The more upright
 // the stand, the nearer the hips come over the feet and the less they carry, so the least-loaded stand is
 // near the cap. When none passes the rear-up is refused ("no stand on the hind feet and the tail that the
 // servos hold"). The gather: every hind pose whose rest with the paws folded is on the
-// hind feet and the tail tip kRearSideMm inside, with the front legs (by the legs' own geometry, BodyModel::ik)
+// hind feet and the tail tip rear_up.side_mm inside, with the front legs (by the legs' own geometry, BodyModel::ik)
 // reaching straight down to the floor under the front shoulders; tried by the least load once the paws fold,
 // the first whose way from the settle and on to the stand passes the checks below.
 //
 // Checked on the model before he moves, the same for every move: only the feet and the tail tip touch the
-// floor; no topple drops a point more than kDropMaxMm (the posture moves' limit: a rock onto a foot, not a
-// fall); the centre of mass at least kEdgeMm inside what carries him wherever he rests (engine/predict.h:
-// the one rule every move is judged by); the front paws kRearPawClearMm off the floor on the stand; the head kRearHeadClearMm from the front
+// floor; no topple drops a point more than change.drop_max_mm (the posture moves' limit: a rock onto a foot, not a
+// fall); the centre of mass at least watch.com_uncertain_mm inside what carries him wherever he rests (engine/predict.h:
+// the one rule every move is judged by); the front paws rear_up.paw_clear_mm off the floor on the stand; the head rear_up.head_clear_mm from the front
 // legs; every joint inside what its servo reaches; every eased move long enough that its fastest moment stays
 // inside the body's slew. Every stop's way down is followed too (Step::Stops).
 //
@@ -83,48 +83,33 @@ namespace kilo {
 namespace engine {
 
 // The steepest stand (TELEMETRY nose up, the model's): the body's fall reflex on the tripod ([fall]
-// tripod_pitch_deg) less kRearBackMarginDeg and kRearFallRoomDeg, planning margins chosen, not measured: the
-// stand stays that far under the reflex, and he must pitch back kRearBackMarginDeg before going over the tail
+// tripod_pitch_deg) less rear_up.back_margin_deg and rear_up.fall_room_deg, planning margins chosen, not measured: the
+// stand stays that far under the reflex, and he must pitch back rear_up.back_margin_deg before going over the tail
 // tip (stand_ok). On Kilo the stand stood 4 deg under the model's (the legs' give) and the rise passed it by
 // under 1 deg (the stand's three recorded plays).
 constexpr char kRearName[] = "rear_up";
 constexpr char kRearDown[] = "lower";    // the first frame of its way down
 constexpr uint8_t kRearWatchFrom = 1;    // watched from the crouch on
-constexpr real kRearBackMarginDeg = kBuilt.loops.rear_up.back_margin_deg, kRearFallRoomDeg = kBuilt.loops.rear_up.fall_room_deg;
 inline real rear_pitch_cap(const BodyModel& m) {
-  return (real)m.fall.tripod_pitch_deg - kRearBackMarginDeg - kRearFallRoomDeg;
+  return (real)m.fall.tripod_pitch_deg - m.rear_up.back_margin_deg - m.rear_up.fall_room_deg;
 }
-constexpr real kRearMinTop = kBuilt.loops.rear_up.least_pitch_deg;         // a stand lower than this is refused
-constexpr real kRearTail = kBuilt.loops.rear_up.tail_deg;            // the tail straight back, centred under him, in every frame
-inline constexpr const real (&kRearTuck)[2] = kBuilt.loops.rear_up.tuck_deg;  // the paws folded up in front (shoulder, knee)
-// "crouch": each hind foot at most this far (along the floor, either way) from under its knee: the shin
-// upright, as a sitting animal's
-// (the body's rear_shank_mm, spec [model.moves])
-// The centre of mass inside the hind feet and the tail tip on the stand and the gather: 12 (at 8 the stand of
+// The numbers of the move: [loops.rear_up] (m.rear_up), and the crouch's rear_shank_mm ([model.moves]: a hind foot at most
+// that far, along the floor, from under its knee, the shin upright as a sitting animal's). Two of them by trial:
+// side_mm, the centre of mass inside the hind feet and the tail tip on the stand and the gather: 12 (at 8 the stand of
 // shoulder 15, knee -60 had 9 mm; with the centre of mass 10 mm lower, the dynamics' com_dz-10 band, it sat
 // 54.6 nose up on the hind feet alone, the tail tip under 5 g: at the forward edge; at 57 nose up 10 mm
 // lower is 8 mm further forward, at 70 9.4)
-constexpr real kRearSideMm = kBuilt.loops.rear_up.side_mm;
-constexpr real kRearPawClearMm = kBuilt.loops.rear_up.paw_clear_mm, kRearHeadClearMm = kBuilt.loops.rear_up.head_clear_mm;
-constexpr real kRearStopRiseDeg = kBuilt.loops.rear_up.stop_rise_deg;
-constexpr real kRearSlowDps = kBuilt.loops.rear_up.slow_dps;        // the largest joint's speed on all four feet, at tempo 1
-constexpr real kRearQuickDps = kBuilt.loops.rear_up.quick_dps;      // ...while the hind legs carry more than they hold (gather, rear)
-// ...and "lower", off the stand onto the front feet: slower, so that he does not pitch onto them (on the
+// lower_dps, "lower", off the stand onto the front feet: slower, so that he does not pitch onto them (on the
 // dynamics at 450, with a grippy floor, mu 1.0, the hind feet caught and he came down nose first to +4.6;
 // from the stand near 70 nose up at 200, with the centre of mass 10 mm higher, the dynamics' com_dz+10
 // band, the hind feet left the floor and he came down nose first to -4)
-constexpr real kRearLowerDps = kBuilt.loops.rear_up.lower_dps;
 // Every eased move is at least long enough that its fastest moment (pi/2 x the mean speed, the cosine ease)
 // stays inside the body's safety slew (BodyModel::slew_deg_per_tick): a quick move that asks a knee
 // for 13 deg a tick at the middle is cut to 10 by the body, so the move runs later than its plan.
-inline constexpr const real (&kRearReach)[2] = kBuilt.loops.rear_up.reach_deg;  // the stretch: a front leg forward and up, opened
-constexpr int kRearStopTicks = kSpec.loops.rear_up.stop_ticks;
-constexpr int kRearTopHoldTicks = kSpec.loops.rear_up.top_hold_ticks;
-constexpr real kRearTempoMin = kBuilt.loops.rear_up.tempo_min, kRearTempoMax = kBuilt.loops.rear_up.tempo_max;
 
 struct RearGoal {
-  real tempo = 1;               // kRearTempoMin..Max: 2 twice as quick (the quick moves stay as quick)
-  real pitch_max = 90;  // the stand's nose up at most (clamped to kRearMinTop..rear_pitch_cap)
+  real tempo = 1;               // rear_up.tempo_min..tempo_max: 2 twice as quick (the quick moves stay as quick)
+  real pitch_max = 90;  // the stand's nose up at most (clamped to rear_up.least_pitch_deg..rear_pitch_cap)
   bool paw = true;              // the stretch and the bats
 };
 
@@ -236,11 +221,11 @@ class Rear {
   void add(const char* name, const Joints& j, int dur, int hold, uint8_t flags);
   int move_ticks(const Joints& a, const Joints& b, real dps, int least) const;
   void frames();
-  void finish();
+  void finish(const BodyModel& m);
   // a move followed a sample at a time from a to b (cur_ the rest it starts from); true once done (along_ and
   // cur_ hold the outcome)
   bool follow_step(const BodyModel& m, const Joints& a, const Joints& b);
-  bool moved_ok(uint32_t may) const;  // along_: only `may` touched, no fall, never near an edge
+  bool moved_ok(const BodyModel& m, uint32_t may) const;  // along_: only `may` touched, no fall, never near an edge
 
   PlanState state_ = PlanState::None;
   Step step_ = Step::Crouch;

@@ -39,7 +39,7 @@ void* kcd_play(const void* b, const kcd_play_ask* a, const double* frames, int n
   ask.R0 = a->from_R ? (const double(*)[3])a->R : nullptr;
   for (int i = 0; i < a->n_gates; i++)
     ask.gates.push_back({(uint8_t)a->gate_frame[i], (uint8_t)a->gate_kind[i], (int16_t)lrint(a->gate_past_deg[i] * 16),
-                         (uint16_t)a->gate_lead_ms[i], (uint8_t)a->gate_max_ticks[i]});
+                         (uint16_t)a->gate_lead_ms[i], (uint8_t)a->gate_max_ticks[i], (uint8_t)p.m.righting.still_readings});
   ask.gate_mirror = a->gate_mirror != 0;
   ask.tripod = a->tripod;
   ask.board = board;
@@ -85,7 +85,7 @@ void kcd_world_tick(void* world, const double* joints, kcd_world_says* out) {
 }
 
 int kcd_measure_script(const void* b, kcd_measure_tick* out, int max) {
-  measure::Script s;
+  measure::Script s(*(const BodyModel*)b);
   measure::Pose p;
   uint8_t support = 0xF;
   bool first;
@@ -108,10 +108,10 @@ int kcd_measure_script(const void* b, kcd_measure_tick* out, int max) {
   }
   return n;
 }
-const char* kcd_measure_step(int step, int phase) {
-  const measure::Step* steps;
-  if (step < 0 || step >= measure::steps(&steps)) return "";
-  return phase ? steps[step].phase : measure::kExperimentTable[steps[step].exp].name;
+const char* kcd_measure_step(const void* b, int step, int phase) {
+  const measure::Script s(*(const BodyModel*)b);
+  if (step < 0 || step >= s.steps()) return "";
+  return phase ? s.at(step).phase : measure::kExperimentTable[s.at(step).exp].name;
 }
 
 void kcd_free(void* played) { delete (Played*)played; }

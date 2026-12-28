@@ -25,9 +25,6 @@ constexpr double kDt = World::kDt;
 constexpr int kKinEvery = 8;                // steps per update of the kinematics (between: along its velocity)
 constexpr double kSample = 0.02;
 constexpr double kTelemetry = KILO_TELEMETRY_DEFAULT_DIV * kTick;  // the board's, which the gates read
-constexpr real kCarriesG = kBuilt.loops.sim.carries_g;               // a point with less on it does not count as carrying him
-constexpr real kLoadOver = kBuilt.loops.sim.load_over_s;       // s: a servo's load is its mean over this, not an impact's peak
-constexpr real kMostGive = kBuilt.loops.sim.give_max_deg;              // deg a joint gives at most
 constexpr uint64_t kHips = (uint64_t)0xF << engine::kHipLF;
 constexpr uint64_t kNoses = ((uint64_t)1 << engine::kNoseL) | ((uint64_t)1 << engine::kNoseR);
 constexpr uint64_t kHeadPoints = (((uint64_t)1 << (kSimPoints - engine::kPoints)) - 1) << engine::kPoints;
@@ -491,14 +488,14 @@ void World::give(double t) {
   }
   for (int k = 0; k < kJoints; k++) {
     if (t >= 0) {
-      load[k] += (now_load[k] - load[k]) * (dt2 / kLoadOver);
+      load[k] += (now_load[k] - load[k]) * (dt2 / p_.m.sim.load_over_s);
       if (fabs(load[k]) > most[k]) {
         most[k] = fabs(load[k]);
         most_t[k] = t;
       }
     }
     real by = now_load[k] * sag_[k];
-    by = by < -kMostGive ? -kMostGive : by > kMostGive ? kMostGive : by;
+    by = by < -p_.m.sim.give_max_deg ? -p_.m.sim.give_max_deg : by > p_.m.sim.give_max_deg ? p_.m.sim.give_max_deg : by;
     defl_[k] += (by - defl_[k]) * (dt2 / tau_[k]);
   }
 }
@@ -566,7 +563,7 @@ Played play(const Params& p, const Ask& ask) {
     int f = tk < (int)sch.frame.size() ? sch.frame[tk] : -2;
     uint64_t on = 0;
     for (int i = 0; i < kSimPoints; i++)
-      if (body.F[i].z > kCarriesG * kG) on |= (uint64_t)1 << i;
+      if (body.F[i].z > m.sim.carries_g * kG) on |= (uint64_t)1 << i;
     out.t.push_back(t);
     const Imu imu = body.imu();
     out.nose_up.push_back(imu.nose_up);

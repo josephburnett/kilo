@@ -58,10 +58,10 @@ int stages(const Joints& a, const Joints& b, int way, Joints* out) {
   return n;
 }
 
-int span_ticks(const Joints& a, const Joints& b, real tempo, real rate) {
+int span_ticks(const BodyModel& m, const Joints& a, const Joints& b, real tempo, real rate) {
   real span = 0;
   for (int k = 0; k < kJoints; k++) span = m_max(span, m_fabs(b.a[k] - a.a[k]));
-  real t = m_max((real)kStageMinTicks, span / m_max(rate, (real)0.5));
+  real t = m_max((real)m.change.stage_min_ticks, span / m_max(rate, (real)0.5));
   int n = round_i(t / tempo);
   return n < 1 ? 1 : n > 255 ? 255 : n;
 }
@@ -84,15 +84,15 @@ void way_text(int way, char* buf, size_t n) {
 }
 
 // The trick of a way from `from` through at[0..n-1] at tempo and rate: each stage along the cosine ease,
-// kStageHoldTicks apart, the last held kEndHoldTicks; every joint, ending in `posture`, its attitude unset.
+// change.stage_hold_ticks apart, the last held change.end_hold_ticks; every joint, ending in `posture`, its attitude unset.
 // What the player plays and what the predictor judges before the way is taken.
-void way_trick(const Joints& from, const Joints* at, int n, uint8_t posture, real tempo, real rate,
+void way_trick(const BodyModel& m, const Joints& from, const Joints* at, int n, uint8_t posture, real tempo, real rate,
                tricks::Keyframe* frames, tricks::Trick* t) {
   Joints prev = from;
   for (int i = 0; i < n; i++) {
     tricks::Keyframe& f = frames[i];
-    f.dur = (uint8_t)span_ticks(prev, at[i], tempo, rate);
-    int hold = i == n - 1 ? kEndHoldTicks : kStageHoldTicks;
+    f.dur = (uint8_t)span_ticks(m, prev, at[i], tempo, rate);
+    int hold = i == n - 1 ? m.change.end_hold_ticks : m.change.stage_hold_ticks;
     f.hold = (uint8_t)m_max((real)1, (real)round_i((real)hold / tempo));
     f.flags = tricks::kCosine;
     for (int k = 0; k < kJoints; k++) f.ang[k] = (int8_t)clamp((real)round_i(at[i].a[k]), -127, 127);
@@ -111,7 +111,7 @@ void way_trick(const Joints& from, const Joints* at, int n, uint8_t posture, rea
   t->flags = 0;
   t->end_posture = posture;
   t->frames = frames;
-  t->stop_ticks = kStopTicks;
+  t->stop_ticks = m.change.stop_ticks;
 }
 
 }  // namespace
@@ -250,7 +250,7 @@ bool Trace::step(const BodyModel& m, const Budget& b) {
         k_ = ns_ = 0;
       }
     }
-    if ((al_.contacts & ~allowed_) != 0 || al_.drop > kDropMaxMm) {
+    if ((al_.contacts & ~allowed_) != 0 || al_.drop > m.change.drop_max_mm) {
       margin_ = -1e9f;
       done_ = true;
     } else if (al_.margin < cut_) {
@@ -267,13 +267,13 @@ bool Trace::step(const BodyModel& m, const Budget& b) {
 // ---- WaySearch: the best way, a slice at a time ------------------------------------------------
 //
 // Straight there: every staging (canonical code) followed through the rest finder; the one whose least margin
-// is largest, each stage it adds keeping kTieMm more, is the best (all at once, code 0, is followed first and
-// in full: its margin is the body's own way's). When it does not keep kPostureMarginMm, each other posture is
+// is largest, each stage it adds keeping change.tie_mm more, is the best (all at once, code 0, is followed first and
+// in full: its margin is the body's own way's). When it does not keep change.margin_mm, each other posture is
 // tried as a way through (the best straight to it, then the best straight on from it, followed as one), and
-// taken when it keeps kTieMm more. A candidate is dropped as soon as its margin so far is below what it would
+// taken when it keeps change.tie_mm more. A candidate is dropped as soon as its margin so far is below what it would
 // need to win: the same choice as following every one to its end.
 //
-// The best way that keeps kPostureMarginMm is then judged by the predictor. Tipped, it is set aside (its
+// The best way that keeps change.margin_mm is then judged by the predictor. Tipped, it is set aside (its
 // staging, or the posture it goes through) and the search runs again from what it knows: each staging's
 // margin, exact or a bound (a dropped one is followed again only if its bound could now win), and each
 // posture's stagings to it and on from it. So the next best costs the ways through and its judging, not a
@@ -325,8 +325,8 @@ bool WaySearch::seg_run(const BodyModel& m, const Budget& b) {
       cand_ = Plan();
       cand_.n = stages(seg_a_, seg_b_, w_, cand_.at);
       cand_.way[0] = (uint8_t)w_;
-      // to win, its margin less kTieMm a stage past the first must beat the best so far
-      real cut = w_ == 0 ? (real)-1e18 : seg_score_ + kTieMm * (real)(cand_.n - 1);
+      // to win, its margin less change.tie_mm a stage past the first must beat the best so far
+      real cut = w_ == 0 ? (real)-1e18 : seg_score_ + m.change.tie_mm * (real)(cand_.n - 1);
       if (direct && tried_kind_[w_] != kUnknown) {
         bool known = tried_kind_[w_] == kExact;
         if (known && w_ == 0) seg_direct_ = tried_[0];
@@ -336,7 +336,7 @@ bool WaySearch::seg_run(const BodyModel& m, const Budget& b) {
         }
         if (known) {
           cand_.margin = tried_[w_];
-          real score = cand_.margin - kTieMm * (real)(cand_.n - 1);
+          real score = cand_.margin - m.change.tie_mm * (real)(cand_.n - 1);
           if (score > seg_score_) {
             seg_best_ = cand_;
             seg_score_ = score;
@@ -357,7 +357,7 @@ bool WaySearch::seg_run(const BodyModel& m, const Budget& b) {
     if (!trace_.lost()) {
       cand_.margin = trace_.margin();
       if (w_ == 0) seg_direct_ = cand_.margin;
-      real score = cand_.margin - kTieMm * (real)(cand_.n - 1);
+      real score = cand_.margin - m.change.tie_mm * (real)(cand_.n - 1);
       if (score > seg_score_) {
         seg_best_ = cand_;
         seg_score_ = score;
@@ -368,28 +368,28 @@ bool WaySearch::seg_run(const BodyModel& m, const Budget& b) {
 }
 
 // The next posture to go through (none left: the best is judged, or there is none).
-void WaySearch::next_via() {
+void WaySearch::next_via(const BodyModel& m) {
   for (; vi_ < kVias; vi_++) {
     uint8_t v = kVia[vi_];
     if (v == to_posture_ || via_out_[vi_] || !posture_joints(v, &mid_)) continue;
     if (via_known_[vi_]) {
       p0_ = via_p0_[vi_];
-      whole_begin(via_p1_[vi_]);
+      whole_begin(m, via_p1_[vi_]);
       return;
     }
     job_ = Job::Seg0;
     seg_begin(from_, mid_);
     return;
   }
-  finish();
+  finish(m);
 }
 
 // The way through mid_: p0_ to it, then p1 on from it, followed as one (the orientation carried through); it
-// must keep kTieMm more than the best.
-void WaySearch::whole_begin(const Plan& p1) {
+// must keep change.tie_mm more than the best.
+void WaySearch::whole_begin(const BodyModel& m, const Plan& p1) {
   if (p0_.n + p1.n > kMaxStages) {
     vi_++;
-    next_via();
+    next_via(m);
     return;
   }
   whole_ = Plan();
@@ -397,7 +397,7 @@ void WaySearch::whole_begin(const Plan& p1) {
   for (int i = 0; i < p1.n; i++) whole_.at[whole_.n++] = p1.at[i];
   whole_.way[0] = p0_.way[0];
   whole_.way[1] = p1.way[0];
-  trace_.begin(from_, whole_.at, whole_.n, best_.margin + kTieMm);
+  trace_.begin(from_, whole_.at, whole_.n, best_.margin + m.change.tie_mm);
   job_ = Job::Whole;
 }
 
@@ -406,7 +406,7 @@ bool WaySearch::run(const BodyModel& m, const Budget& b) {
   while (busy()) {
     if (job_ == Job::Judge) {
       if (!judge_asked_) {
-        way_trick(from_, best_.at, best_.n, to_posture_, 1, kRateDegPerTick, judge_frames_, &judge_trick_);
+        way_trick(m, from_, best_.at, best_.n, to_posture_, 1, m.change.rate_deg_per_tick, judge_frames_, &judge_trick_);
         state::Moment start;
         set_joints(from_, &start);
         judge_.ask(m, judge_trick_, false, &start, true, uncertain_mm_);
@@ -418,14 +418,14 @@ bool WaySearch::run(const BodyModel& m, const Budget& b) {
     }
     if (job_ == Job::Whole) {
       if (!trace_.step(m, b)) break;
-      if (!trace_.lost() && trace_.margin() > best_.margin + kTieMm) {
+      if (!trace_.lost() && trace_.margin() > best_.margin + m.change.tie_mm) {
         best_ = whole_;
         best_.margin = trace_.margin();
         via_ = kVia[vi_];
         best_vi_ = vi_;
       }
       vi_++;
-      next_via();
+      next_via(m);
       continue;
     }
     if (!seg_run(m, b)) break;
@@ -433,11 +433,11 @@ bool WaySearch::run(const BodyModel& m, const Budget& b) {
       case Job::Direct:
         best_ = direct_best_ = seg_best_;
         way_.direct = seg_direct_;
-        if (best_.margin >= kPostureMarginMm) {
-          finish();
+        if (best_.margin >= m.change.margin_mm) {
+          finish(m);
         } else {
           vi_ = 0;
-          next_via();
+          next_via(m);
         }
         break;
       case Job::Seg0:
@@ -455,7 +455,7 @@ bool WaySearch::run(const BodyModel& m, const Budget& b) {
           via_p1_[vi_] = seg_best_;
           via_known_[vi_] = true;
         }
-        whole_begin(seg_best_);
+        whole_begin(m, seg_best_);
         break;
       default:
         break;
@@ -465,7 +465,7 @@ bool WaySearch::run(const BodyModel& m, const Budget& b) {
   return done();
 }
 
-void WaySearch::finish() {
+void WaySearch::finish(const BodyModel& m) {
   way_.n = best_.n;
   for (int i = 0; i < best_.n; i++) way_.at[i] = best_.at[i];
   way_.margin = best_.margin;
@@ -478,11 +478,11 @@ void WaySearch::finish() {
   } else {
     format(way_.text, sizeof way_.text, "%s", a);
   }
-  if (best_.n > 0 && best_.margin >= kPostureMarginMm) {
+  if (best_.n > 0 && best_.margin >= m.change.margin_mm) {
     job_ = Job::Judge;  // the predictor's verdict before it is taken
     judge_asked_ = false;
   } else {
-    job_ = Job::Done;  // no way keeps kPostureMarginMm (PostureMove says why)
+    job_ = Job::Done;  // no way keeps change.margin_mm (PostureMove says why)
   }
 }
 
@@ -631,7 +631,7 @@ bool PostureMove::build_to(const BodyModel& m, const Joints& from, const Joints&
 
 // The trick of way_ from `from` at the goal's tempo (way_trick), its attitude at the end the model's.
 bool PostureMove::timed(const BodyModel& m, const Joints& from, const Joints& to, const PostureGoal& g) {
-  if (way_.margin < kPostureMarginMm || way_.n == 0) {
+  if (way_.margin < m.change.margin_mm || way_.n == 0) {
     if (way_.refused > 0) {
       const size_t n = format(why_buf_, sizeof why_buf_, "every way there that keeps the weight inside tips him (%d); the best: ",
                               way_.refused);
@@ -642,8 +642,8 @@ bool PostureMove::timed(const BodyModel& m, const Joints& from, const Joints& to
     }
     return false;
   }
-  real tempo = clamp(g.tempo, kPostureTempoMin, kPostureTempoMax);
-  way_trick(from, way_.at, way_.n, g.posture, tempo, g.rate, frames_, &trick_);
+  real tempo = clamp(g.tempo, m.change.tempo_min, m.change.tempo_max);
+  way_trick(m, from, way_.at, way_.n, g.posture, tempo, g.rate > 0 ? g.rate : m.change.rate_deg_per_tick, frames_, &trick_);
   Rest end = rest(m, kServos, to);
   trick_.exp_roll = (int8_t)clamp((real)round_i(telemetry_roll(m, end)), -127, 127);
   trick_.exp_pitch = (int8_t)clamp((real)round_i(telemetry_pitch(m, end)), -127, 127);

@@ -22,9 +22,9 @@ class GateWait {
   GateHow how(const TrickGate& g, const perception::Stillness& still, int64_t waited) const;
 
  private:
-  // Still by this bound for kGateStillSamples readings in a row, all of them this gate's.
-  bool at_rest(perception::Still s, const perception::Stillness& still) const {
-    return n_ >= kGateStillSamples && still.readings(s) >= kGateStillSamples;
+  // Still by this bound for g.still_readings in a row, all of them this gate's.
+  bool at_rest(const TrickGate& g, perception::Still s, const perception::Stillness& still) const {
+    return n_ >= g.still_readings && still.readings(s) >= g.still_readings;
   }
   uint32_t n_ = 0;        // readings it has had
   bool met_ = false;      // kGateRollPast: he has passed ...

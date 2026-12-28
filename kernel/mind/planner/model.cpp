@@ -125,6 +125,17 @@ BodyModel::BodyModel(const ModelNumbers& n) {
   heading.fill(n.loops.heading);
   righting.fill(n.loops.righting);
   feed.fill(n.loops.feed);
+  posture_ticks = (int)n.params.posture_ticks;
+  watch.fill(n.loops.watch);
+  rear_up.fill(n.loops.rear_up);
+  wash_face.fill(n.loops.wash_face);
+  pee.fill(n.loops.pee);
+  stretch.fill(n.loops.stretch);
+  change.fill(n.loops.change);
+  foresee.fill(n.loops.foresee);
+  tricks.fill(n.loops.tricks);
+  sim.fill(n.loops.sim);
+  measure.fill(n.loops.measure);
 }
 
 real BodyModel::total_g() const {

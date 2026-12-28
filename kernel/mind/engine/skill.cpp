@@ -46,7 +46,7 @@ int slew_ticks(const BodyModel& m, real change, bool cosine) {
 }
 
 // The original firmware's transform() for a move whose largest change is max_diff degrees (its 16 slots) at
-// `speed`: round(max_diff / (speed / 4)) + 1 passes of kLegacyStepUs, at kPacePct of its speed, in ticks; never
+// `speed`: round(max_diff / (speed / 4)) + 1 passes of tricks.legacy_step_us, at tricks.pace_pct of its speed, in ticks; never
 // quicker than the board's slew lets the largest change of Kilo's own joints go (`change`); a jump for
 // speed <= 0, as long as the slew takes it.
 int move_ticks(const BodyModel& m, int max_diff, int speed, real change) {
@@ -55,14 +55,14 @@ int move_ticks(const BodyModel& m, int max_diff, int speed, real change) {
     t = slew_ticks(m, change, false);
   } else {
     int passes = round_div(4 * max_diff, speed) + 1;
-    t = round_div(passes * kLegacyStepUs * 100, KILO_TICK_MS * 1000 * kPacePct);
+    t = round_div(passes * m.tricks.legacy_step_us * 100, KILO_TICK_MS * 1000 * m.tricks.pace_pct);
     int slew = slew_ticks(m, change, true);
     if (t < slew) t = slew;
   }
   return t < 1 ? 1 : t > 255 ? 255 : t;
 }
-int hold_ticks(int delay) {
-  int t = round_div((delay < 0 ? -delay : delay) * kLegacyDelayMs * 100, KILO_TICK_MS * kPacePct);
+int hold_ticks(const BodyModel& m, int delay) {
+  int t = round_div((delay < 0 ? -delay : delay) * m.tricks.legacy_delay_ms * 100, KILO_TICK_MS * m.tricks.pace_pct);
   return t > 255 ? 255 : t;
 }
 
@@ -157,7 +157,7 @@ bool convert(const BodyModel& body, const SkillInfo& s, Converted* c) {
     c->rows = 1;
     c->pose[0] = joints_of_slots(a, &c->clamped);
     c->dur[0] = (uint8_t)move_ticks(body, max_diff(cur, a), 8, joint_change(cur, a));
-    c->hold[0] = (uint8_t)kSkillPostureHold;
+    c->hold[0] = (uint8_t)body.tricks.posture_hold_ticks;
     c->ease[0] = tricks::kCosine;
     return true;
   }
@@ -195,7 +195,7 @@ bool convert(const BodyModel& body, const SkillInfo& s, Converted* c) {
     row_slots(d, order[i], a, &speed, &delay);
     c->pose[i] = joints_of_slots(a, &c->clamped);
     c->dur[i] = (uint8_t)move_ticks(body, max_diff(clamped_cur, a), speed, joint_change(clamped_cur, a));
-    c->hold[i] = (uint8_t)hold_ticks(delay);
+    c->hold[i] = (uint8_t)hold_ticks(body, delay);
     c->ease[i] = speed <= 0 ? tricks::kStep : tricks::kCosine;
     for (int j = 0; j < kSlots; j++) clamped_cur[j] = clamp_slot(j, a[j]);
   }
@@ -240,7 +240,7 @@ bool Straight::step(const BodyModel& m, const Budget& bud) {
     real u = (real)i_ / (real)n_;
     for (int k = 0; k < kJoints; k++) j.a[k] = a_.a[k] + (b_.a[k] - a_.a[k]) * u;
     margin_ = m_min(margin_, support_margin(m, kServos, j, cur_));
-    if ((al.contacts & ~kMayCarry) != 0 || al.drop > kDropMaxMm) margin_ = (real)-1e9;
+    if ((al.contacts & ~kMayCarry) != 0 || al.drop > m.change.drop_max_mm) margin_ = (real)-1e9;
     i_++;
   }
   return true;
@@ -379,7 +379,7 @@ PlanState Skills::plan(const BodyModel& m, uint32_t steps) {
     }
     if (step_ == Step::Land) {
       if (!land_step(m, b)) return state_;
-      finish();
+      finish(m);
       return state_;
     }
     if (step_ == Step::Trim && !trim_asked_) {
@@ -401,7 +401,7 @@ PlanState Skills::plan(const BodyModel& m, uint32_t steps) {
       if (!trace_.step(m, b)) return state_;
       trim_traced_ = false;
       trim_margin_ = trace_.margin();
-      if (trim_margin_ >= kPostureMarginMm) {
+      if (trim_margin_ >= m.change.margin_mm) {
         go_out(m);
         continue;
       }
@@ -419,7 +419,7 @@ PlanState Skills::plan(const BodyModel& m, uint32_t steps) {
       }
       if (log_ != nullptr && !(trim_logged_ >> want_ & 1u)) {
         trim_logged_ |= 1u << want_;
-        int was = (int)round_i(m_max(trim_margin_, 0) * 10), keep = (int)round_i(kPostureMarginMm * 10);
+        int was = (int)round_i(m_max(trim_margin_, 0) * 10), keep = (int)round_i(m.change.margin_mm * 10);
         int way = (int)round_i(posture_.margin() * 10);
         logf(*log_, LogLevel::Info,
              "skill %s: its row %s, the original's way back, keeps %d.%d mm in the model (the posture margin %d.%d): "
@@ -455,7 +455,7 @@ PlanState Skills::plan(const BodyModel& m, uint32_t steps) {
         for (int k = 3; k < kJoints; k++) {  // the legs: each as far as its servo goes
           real reach = applied(m, kServos, k, j.a[k]);
           real cut = m_fabs(reach - j.a[k]);
-          if (cut > kTravelSlackDeg) {
+          if (cut > m.foresee.travel_slack_deg) {
             reach_cuts_++;
             if (cut > reach_worst_) {
               reach_worst_ = cut;
@@ -501,8 +501,8 @@ PlanState Skills::plan(const BodyModel& m, uint32_t steps) {
       if (n_ >= tricks::kMaxFrames) return fail(NotMade(KILO_NOT_MADE_FRAMES));
       real span = leg_distance(poses_[n_ - 1], base_);
       for (int k = 0; k < 3; k++) span = m_max(span, m_fabs(poses_[n_ - 1].a[k] - base_.a[k]));
-      real ticks = m_max((real)kStageMinTicks, span / kRateDegPerTick);
-      add("back", base_, (uint8_t)clamp((real)round_i(ticks), 1, 255), (uint8_t)kEndHoldTicks, tricks::kCosine);
+      real ticks = m_max((real)m.change.stage_min_ticks, span / m.change.rate_deg_per_tick);
+      add("back", base_, (uint8_t)clamp((real)round_i(ticks), 1, 255), (uint8_t)m.change.end_hold_ticks, tricks::kCosine);
     }
     follow_as(&draft_, frames_, n_);
     state::Moment at;
@@ -552,7 +552,7 @@ bool Skills::land_step(const BodyModel& m, const Budget& b) {
     ltraced_ = false;
     if (lphase_ == 0) {
       lm_to_row_ = trace_.margin();
-      if (lm_to_row_ < kPostureMarginMm) {  // (keeping the posture margin there, the straight line need not be seen)
+      if (lm_to_row_ < m.change.margin_mm) {  // (keeping the posture margin there, the straight line need not be seen)
         lphase_ = 1;
         continue;
       }
@@ -582,14 +582,14 @@ bool Skills::land_step(const BodyModel& m, const Budget& b) {
   return true;
 }
 
-void Skills::finish() {
+void Skills::finish(const BodyModel& m) {
   Screen s;
   fill_screen(&s, path_.result(), home_);
   s.back_margin = back_margin_;
   s.stop_margin = stop_margin_;
-  if (log_ != nullptr && back_margin_ < kPostureMarginMm && !(thin_logged_ >> want_ & 1u)) {
+  if (log_ != nullptr && back_margin_ < m.change.margin_mm && !(thin_logged_ >> want_ & 1u)) {
     thin_logged_ |= 1u << want_;
-    int mm = (int)round_i(m_max(back_margin_, 0) * 10), keep = (int)round_i(kPostureMarginMm * 10);
+    int mm = (int)round_i(m_max(back_margin_, 0) * 10), keep = (int)round_i(m.change.margin_mm * 10);
     logf(*log_, LogLevel::Info,
          "skill %s: its way back to %s keeps %d.%d mm in the model, less than a posture move keeps (%d.%d): no planned "
          "way does; the straight line, as the original",
@@ -620,7 +620,7 @@ void Skills::finish() {
   t.exp_roll = (int8_t)clamp((real)round_i((real)o.own.at[n_ - 1].at[state::kRoll] / 16), -127, 127);
   t.exp_pitch = (int8_t)clamp((real)round_i((real)o.own.at[n_ - 1].at[state::kPitch] / 16), -127, 127);
   t.frames = o.frames;
-  t.stop_ticks = (uint8_t)kStopTicks;
+  t.stop_ticks = (uint8_t)m.change.stop_ticks;
   t.checks = tricks::Checks::Screen;
   t.own = &o.own;
   t.frame_names = o.names;

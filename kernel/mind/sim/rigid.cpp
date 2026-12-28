@@ -104,7 +104,7 @@ RigidCheck rigid_check(const BodyModel& m, Servos s, const std::vector<Joints>& 
       Rest before = cur;
       engine::follow_sample(m, s, a, b, i, n, &cur, &out.along);
       real d = cur.drop;
-      if (d > kDropMm) {
+      if (d > m.change.drop_max_mm) {
         d = 0;
         for (int k = 1; k <= kFiner; k++) {
           before = engine::rest(m, s, between(a, b, (i - 1 + (real)k / kFiner) / n), &before);

@@ -10,6 +10,7 @@
 #include <algorithm>
 #include <memory>
 #include "asked.h"
+#include "core/numbers.h"
 #include "behaviour/alive.h"
 #include "behaviour/personality.h"
 #include "engine/maker.h"
@@ -158,7 +159,7 @@ const Trick* make(AllMakers* makers, const state::Body& body, const Asks& asks, 
   if (kind == Kind::Skill || kind == Kind::Rear) {
     tries.push_back(a);
   } else if (kind != Kind::None) {
-    const int most = kind == Kind::Paw ? kPawStrokesMax : kind == Kind::Pee ? kPeeTwitchesMax : 1;
+    const int most = kind == Kind::Paw ? body.wash_face.strokes_max : kind == Kind::Pee ? body.pee.twitches_max : 1;
     for (int n = 1; n <= most; n++)
       for (real tempo : {(real)1, (real)behaviour::kPersonality.alive_trick_speed}) a.count = n, a.tempo = tempo, tries.push_back(a);
   } else {
@@ -191,11 +192,18 @@ const T* of_run(const std::vector<At<T>>& all, uint32_t run, int64_t lo, int64_t
   return nullptr;
 }
 
+std::unique_ptr<state::Body> body_with(const char* const* names, const double* values, int n, char why[160]) {
+  const auto numbers = std::make_unique<ModelNumbers>();
+  if (!set_numbers(numbers.get(), names, values, n, *(char(*)[160])why)) return nullptr;
+  return std::make_unique<state::Body>(power::spec_moves(), *numbers);
+}
+
 }  // namespace
 
-extern "C" int kr_makes(const void* h, kr_make* out, int cap) {
+extern "C" int kr_makes(const void* h, kr_make* out, int cap, const char* const* names, const double* values, int n_set, char why[160]) {
+  const auto body = body_with(names, values, n_set, why);
+  if (body == nullptr) return -1;
   const Recording& r = *static_cast<const Recording*>(h);
-  const auto body = std::make_unique<state::Body>(power::spec_moves());
   const auto makers = std::make_unique<AllMakers>();
   const Asks asks(r);
   const int n = (int)asks.make.size();
@@ -216,9 +224,10 @@ extern "C" int kr_makes(const void* h, kr_make* out, int cap) {
   return n;
 }
 
-extern "C" int kr_moves(const void* h, kr_move* out, int cap) {
+extern "C" int kr_moves(const void* h, kr_move* out, int cap, const char* const* names, const double* values, int n_set, char why[160]) {
+  const auto body = body_with(names, values, n_set, why);
+  if (body == nullptr) return -1;
   const Recording& r = *static_cast<const Recording*>(h);
-  const auto body = std::make_unique<state::Body>(power::spec_moves());
   const auto makers = std::make_unique<AllMakers>();
   const Asks asks(r);
   const auto foresees = r.of<kilo_rec_foresee_t>(KILO_WALK_RECORD_FORESEE);
@@ -277,7 +286,7 @@ extern "C" int kr_moves(const void* h, kr_move* out, int cap) {
     };
     run();
     StopWays ways;
-    ways.begin(*t, c.speed_q6, p->result(), c.evidence, body->probe_step_s);
+    ways.begin(*t, c.speed_q6, p->result(), c.evidence, *body);
     while (const Foresee* w = ways.next()) {
       streams::MovePredict::run(*body, *w, q.get());
       ways.took(q->result());

@@ -24,7 +24,9 @@ import os
 import shutil
 import subprocess
 import tempfile
+from collections.abc import Callable, Iterable
 from pathlib import Path
+from typing import Any
 
 from kilo.core import header
 from kilo.protocol import kilo_protocol as P
@@ -135,6 +137,22 @@ def floats(v) -> C.Array:
 def doubles(v) -> C.Array:
     v = tuple(v)
     return (C.c_double * len(v))(*v)
+
+
+def set_of(args: Iterable[str]) -> dict[str, float]:
+    """--set NAME=VALUE ... as with_numbers() takes it. ValueError: a value that is no number."""
+    return {k: float(v) for k, _, v in (s.partition("=") for s in args)}
+
+
+def with_numbers(numbers: dict[str, float] | None, call: Callable[..., Any]) -> Any:
+    """What the library's ``call`` gives with these numbers of the model in place of the spec's (kernel/host/core/numbers.h):
+    it takes their names, their values, how many, and room to say why not. ValueError: one that cannot be set."""
+    numbers = numbers or {}
+    why = C.create_string_buffer(160)
+    got = call((C.c_char_p * len(numbers))(*(n.encode() for n in numbers)), doubles(numbers.values()), len(numbers), why)
+    if why.value:
+        raise ValueError(why.value.decode())
+    return got
 
 
 @functools.cache

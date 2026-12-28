@@ -146,6 +146,8 @@ def build_parser() -> argparse.ArgumentParser:
     mv = sub.add_parser("moves", help="every recorded play made again and put to the one check: the poses against the keys sent, "
                                       "what the check finds, where a stop would tip him, and how it ended (kilo.logs.moves)")
     mv.add_argument("files", nargs="*", metavar="FILE|DIR", help=".krec recordings or folders (default: data/)")
+    mv.add_argument("--set", action="append", default=[], metavar="NAME=VALUE", help="another number of the model, by "
+                                                                                    "its table (loops.change.margin_mm)")
     mv.add_argument("--plays", action="store_true", help="a line a play")
     mv.add_argument("--json", action="store_true")
     wk = sub.add_parser("walks", help="every walk against the model's travel: turning, the own turn, ground travel "

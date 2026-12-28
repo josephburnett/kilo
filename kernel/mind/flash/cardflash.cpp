@@ -117,7 +117,7 @@ void CardFlash::poll(bool card_free) {
       const BodyState& b = link_.state();
       if (b.has_hello && hello_seen_us_ == 0) hello_seen_us_ = now;
       if (!b.has_hello) {
-        if (now - begin_us_ < kHelloWaitUs) return;
+        if (now - begin_us_ < link_.config().card_hello_us) return;
       } else if (!b.has_telemetry && now - hello_seen_us_ < kTelemetryWaitUs) {
         return;  // the battery reading comes with the first TELEMETRY, 40 ms after the HELLO normally
       }
@@ -132,12 +132,12 @@ void CardFlash::poll(bool card_free) {
       return;
     case Step::Flashing: {
       if (flasher_.busy() || !card_free) return;
-      // A failed flash: up to kHelloWaitUs for the body's HELLO (the link asks again), so the result file
+      // A failed flash: up to card_hello_ms for the body's HELLO (the link asks again), so the result file
       // says what it runs now and the eyes can show the failure (a body without firmware never answers).
       const BodyState& b = link_.state();
       if (ended_us_ == 0) ended_us_ = now;
       bool hello = b.has_hello && b.hello_at_us >= flash_us_;
-      if (flasher_.status().phase == KILO_FLASH_PHASE_FAILED && !hello && now - ended_us_ < kHelloWaitUs) return;
+      if (flasher_.status().phase == KILO_FLASH_PHASE_FAILED && !hello && now - ended_us_ < link_.config().card_hello_us) return;
       finish_flash();
       return;
     }

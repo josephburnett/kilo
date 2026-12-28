@@ -4,6 +4,7 @@
 #ifndef KILO_MIND_LINK_CONSTS_H
 #define KILO_MIND_LINK_CONSTS_H
 #include <stdint.h>
+#include "proto/kilo_model.h"
 #include "proto/kilo_protocol.h"
 
 namespace kilo {
@@ -47,27 +48,30 @@ constexpr T to_a16(T deg) { return deg * (T)16; }
 template <class T>
 constexpr T from_a16(T a16) { return a16 / (T)16; }
 
-// What the board streams for the recording alone, each as a divisor of its 50 Hz tick (link/body_reading.h asks for
+// What the board streams for the recording alone ([loops.feed] joints_div, imu_raw_div; link/body_reading.h asks for
 // them after each body boot; the walker and the self-measurement keep them when they raise TELEMETRY to 50 a second):
 //   JOINTS   the body's own joint angles, once a second: 30 B a second on the link, 32 in the recording;
 //   IMU_RAW  the raw accelerometer and gyro of every sample the sensor makes, those of a tick together, whatever TELEMETRY's
 //            rate: 1700 B a second on the link (7 % of what it carries), 1800 in the recording. The board sends it after
 //            what steers him and leaves it out when the line is full (EVENT TX_DROPPED); the run card counts what is missing.
-constexpr uint8_t kJointsDiv = 50;
-constexpr uint8_t kImuRawDiv = 1;
 
-// Timings, from the spec where it has them.
+// Timings: the protocol's, and the mind's own ([loops.link]).
 struct LinkConfig {
+  LinkConfig() : LinkConfig(kSpec.loops.link) {}
+  explicit LinkConfig(const ModelNumbers::Loops::Link& n)
+      : hello_retry_us((uint32_t)ms_to_us(n.hello_retry_ms)), hello_answer_us((uint32_t)ms_to_us(n.hello_answer_ms)),
+        reboot_once_us((uint32_t)ms_to_us(n.reboot_once_ms)), card_hello_us((uint32_t)ms_to_us(n.card_hello_ms)) {}
   uint32_t heartbeat_idle_us = KILO_HEARTBEAT_IDLE_MS * 1000u;  // HEARTBEAT after this much TX silence
   uint32_t liveness_window_us = KILO_MIND_ALIVE_MS * 1000u;     // autonomous TX only while the mind is alive
   uint32_t goal_refresh_us = 1000000u / KILO_GOAL_REFRESH_HZ;   // latched goals re-sent at 5 Hz
   uint32_t ack_timeout_us = KILO_CMD_RETRY_MS * 1000u;          // a command is retried after 50 ms
   uint8_t retries = KILO_CMD_MAX_RETRIES;                       // ... up to 3 times
   uint32_t hello_poll_us = 1000000u / KILO_HELLO_POLL_HZ;       // HELLO_REQ at 2 Hz while the body is lost
-  uint32_t hello_retry_us = 1000000u;                           // ... and at 1 Hz while alive without a HELLO yet
+  uint32_t hello_retry_us;                                      // ... and at 1 Hz while alive without a HELLO yet
   uint32_t body_lost_us = KILO_BODY_LOST_MS * 1000u;            // no TELEMETRY this long: the body is lost
-  uint32_t hello_solicit_window_us = 1000000u;  // a HELLO this soon after a HELLO_REQ answers it
-  uint32_t reboot_debounce_us = 3000000u;       // one reboot's HELLO and tick reset count once
+  uint32_t hello_answer_us;  // a HELLO this soon after a HELLO_REQ answers it
+  uint32_t reboot_once_us;   // one reboot's HELLO and tick reset count once
+  uint32_t card_hello_us;    // no HELLO this long after the start: the card is read, a flash decided, without one
 };
 
 }  // namespace kilo

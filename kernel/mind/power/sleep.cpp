@@ -49,8 +49,9 @@ const char* net_name(Net n) {
   return "?";
 }
 
-Sleep::Sleep(SerialLink& link, request::Requests& requests, Clock& clock, Log& log, const Battery& battery)
-    : link_(link), req_(requests), clock_(clock), log_(log), battery_(battery) {}
+Sleep::Sleep(SerialLink& link, request::Requests& requests, Clock& clock, Log& log, const Battery& battery,
+             const ModelNumbers::Loops::Sleep& n)
+    : num_(n), link_(link), req_(requests), clock_(clock), log_(log), battery_(battery) {}
 
 uint64_t Sleep::time_in_us(State s) const {
   uint64_t t = time_us_[(int)s];
@@ -97,10 +98,10 @@ void Sleep::key(uint16_t arg, bool acts) {
       set_state(State::Drowsy, now);
       logf(log_, LogLevel::Info,
            "power: A7: light sleep in %u s unless something happens; the servos off once he lies still (%u s)",
-           (unsigned)(kSleepAfterUs / 1000000u), (unsigned)(kLimpSettleUs / 1000000u));
+           (unsigned)(num_.after_ms / 1000), (unsigned)(num_.limp_ms / 1000));
     } else if (was_limp) {
       logf(log_, LogLevel::Info, "power: A7 again: REST, the servos off again once he lies still (%u s)",
-           (unsigned)(kLimpSettleUs / 1000000u));
+           (unsigned)(num_.limp_ms / 1000));
     }
     quiet_since_us_ = now;
     flush_asked_ = false;
@@ -158,7 +159,7 @@ void Sleep::poll(const Activity& a) {
   host_events_ = a.host_events;
   host_seen_ = true;
   if (hw_ != nullptr && now >= soc_next_us_) {
-    soc_next_us_ = now + kSocPeriodUs;
+    soc_next_us_ = now + ms_to_us(num_.soc_every_ms);
     soc_ok_ = hw_->soc(&soc_);
   }
   if (battery_.readings() != trend_seen_) {
@@ -176,7 +177,7 @@ void Sleep::poll(const Activity& a) {
     unmoved_since_us_ = quiet_since_us_ = now;
     flush_asked_ = false;
     logf(log_, LogLevel::Info, "power: maintenance: the servos off once he lies still (%u s)",
-         (unsigned)(kLimpSettleUs / 1000000u));
+         (unsigned)(num_.limp_ms / 1000));
   }
   // nothing moving, and no laptop holding the body (it may pose him: the mind sends nothing under it)
   bool nothing_moves = !a.busy && !a.board_moving && !a.host_holds;
@@ -192,14 +193,14 @@ void Sleep::poll(const Activity& a) {
         idle_since_us_ = now;
         break;
       }
-      if (now - idle_since_us_ < kIdleSleepUs) break;
+      if (now - idle_since_us_ < ms_to_us(num_.idle_ms)) break;
       idle_on_ = false;
       set_state(State::Drowsy, now);
       quiet_since_us_ = now;
       flush_asked_ = false;
       idle_sleeps_++;
       logf(log_, LogLevel::Info, "power: lying idle in REST for %u min: asleep as after A7 (light sleep in %u s)",
-           (unsigned)(kIdleSleepUs / 60000000u), (unsigned)(kSleepAfterUs / 1000000u));
+           (unsigned)(num_.idle_ms / 60000), (unsigned)(num_.after_ms / 1000));
       send_limp("lying idle");
       break;
     case State::Drowsy: {
@@ -207,13 +208,13 @@ void Sleep::poll(const Activity& a) {
         call_off("posed by a laptop", now);
         break;
       }
-      // A7's LIMP: once the remote's stop and REST are done and nothing has moved for kLimpSettleUs,
+      // A7's LIMP: once the remote's stop and REST are done and nothing has moved for limp_ms,
       // whether or not a laptop is connected. Never from anything but REST: turned over in the
       // meantime, he may be lying on his side (the body's fall reflex laid him down), and a LIMP then
       // would leave him there: the sleep is called off instead.
       if (limp_pending_) {
         if (!nothing_moves) unmoved_since_us_ = now;
-        else if (now - unmoved_since_us_ >= kLimpSettleUs) {
+        else if (now - unmoved_since_us_ >= ms_to_us(num_.limp_ms)) {
           if (!a.lying_rest) {
             call_off("no longer lying in REST", now);
             break;
@@ -226,7 +227,7 @@ void Sleep::poll(const Activity& a) {
         flush_asked_ = false;
         break;
       }
-      if (now - quiet_since_us_ < kSleepAfterUs) break;
+      if (now - quiet_since_us_ < ms_to_us(num_.after_ms)) break;
       // The card saver first: what it holds onto the card, the save waited for.
       if (saver_ != nullptr) {
         if (!flush_asked_) {
@@ -236,7 +237,7 @@ void Sleep::poll(const Activity& a) {
           flushes_++;
           break;
         }
-        if (saver_->state() == KILO_RECORD_CARD_STATE_SAVING && now - flush_at_us_ < kFlushWaitUs) break;
+        if (saver_->state() == KILO_RECORD_CARD_STATE_SAVING && now - flush_at_us_ < ms_to_us(num_.save_wait_ms)) break;
       }
       if (!limp_ && !a.lying_rest) {  // the LIMP was refused, and he has moved since: no LIMP now
         call_off("no longer lying in REST", now);
@@ -268,7 +269,7 @@ void Sleep::enter(uint64_t now) {
   logf(log_, LogLevel::Info,
        "power: light sleep (%s after A7 with nothing else): servos off (LIMP%s), the loop idles %u ms a pass, "
        "Ethernet %s; battery %u mV",
-       q, already ? " already" : ok ? "" : ": REFUSED by the link", (unsigned)(kSleepLoopUs / 1000u), net,
+       q, already ? " already" : ok ? "" : ": REFUSED by the link", (unsigned)num_.loop_ms, net,
        (unsigned)battery_.reading_mv());
 }
 
@@ -286,7 +287,7 @@ void Sleep::wake(State to, const char* why, uint64_t now) {
   char again[64] = "";
   if (to == State::Drowsy)
     format(again, sizeof again, "; A7 still holds: asleep again after %u s of nothing",
-           (unsigned)(kSleepAfterUs / 1000000u));
+           (unsigned)(num_.after_ms / 1000));
   logf(log_, LogLevel::Info, "power: awake (%s) after %s asleep; battery %u mV, %s mV/min while asleep%s", why, d,
        (unsigned)battery_.reading_mv(), s, again);
 }
@@ -302,7 +303,7 @@ void Sleep::net_set(Net n, uint64_t now) {
     net_saves_++;
     logf(log_, LogLevel::Info, "power: no Ethernet link: PHY power-down (on by itself when a cable brings a signal; "
                                "a %u s look every %u s)",
-         (unsigned)(kNetLookUs / 1000000u), (unsigned)(kNetRecheckUs / 1000000u));
+         (unsigned)(num_.net_look_ms / 1000), (unsigned)(num_.net_every_ms / 1000));
   }
   if (n == Net::Look) net_looks_++;
   if (n == Net::On && net_ != Net::On && asleep())
@@ -322,20 +323,20 @@ void Sleep::network(uint64_t now) {
     case Net::On:
       if (!link) {
         net_set(Net::Save, now);
-        net_next_us_ = now + kNetRecheckUs;
+        net_next_us_ = now + ms_to_us(num_.net_every_ms);
       }
       return;
     case Net::Save:
       if (link) net_set(Net::On, now);
-      else if (now >= net_next_us_) {  // a look starts every kNetRecheckUs
+      else if (now >= net_next_us_) {  // a look starts every net_every_ms
         net_set(Net::Look, now);
-        net_next_us_ += kNetRecheckUs;
-        if (net_next_us_ < now + kNetLookUs) net_next_us_ = now + kNetRecheckUs;  // a long stall
+        net_next_us_ += ms_to_us(num_.net_every_ms);
+        if (net_next_us_ < now + ms_to_us(num_.net_look_ms)) net_next_us_ = now + ms_to_us(num_.net_every_ms);  // a long stall
       }
       return;
     case Net::Look:
       if (link) net_set(Net::On, now);
-      else if (now + kNetRecheckUs >= net_next_us_ + kNetLookUs) net_set(Net::Save, now);  // its kNetLookUs are up
+      else if (now + ms_to_us(num_.net_every_ms) >= net_next_us_ + ms_to_us(num_.net_look_ms)) net_set(Net::Save, now);  // its net_look_ms are up
       return;
   }
 }
