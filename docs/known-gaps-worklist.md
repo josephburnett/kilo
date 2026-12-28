@@ -1249,7 +1249,7 @@ Where the code is not yet one path, one model and one stream.
       42 it heard nothing for 3.4 to 3.6 s much later (at 3186, 102 and 218 s
       after the start) with no `LOOP` near saying so; why is not known. The
       board goes on meanwhile and sends more than the serial line holds: of
-      one raw motion sample a second, seven boots lost one to three. At 50 a
+      one raw motion sample a second, eight boots lost one to three. At 50 a
       second it will be most of each stretch; the run card counts them
       ("motion samples missed").
     - Why: a stretch of the recording is missing and the board is without the
