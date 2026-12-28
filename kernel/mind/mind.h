@@ -502,9 +502,7 @@ class Mind final : public LinkListener,
   void righting_began();            // a get-up started (whoever asked): the eyes busy, this spell's used
   // Automatic righting: lying still on a side or his back, he rights himself (righting_step, once a pass).
   // (spec [loops.righting]; how still is as on a floor: perception/stillness.h Floor)
-  static constexpr uint64_t kAutoRightBootUs = KILO_LOOP_RIGHTING_BOOT_MS * 1000u;  // not this soon after the start
-  static constexpr uint64_t kAutoRightStillUs = KILO_LOOP_RIGHTING_LIE_MS * 1000u;  // lying this long, still as on a floor ...
-  static constexpr uint8_t kAutoRightConfidence = KILO_LOOP_RIGHTING_CONFIDENCE_PCT;     // the state estimate this sure of where he lies
+  const Numbers<planner::real>::Loops::Righting& righting() const { return kilo_.body.righting; }
   void righting_step();
   const char* get_up_held(bool* wait);  // the guards every get-up keeps (lying still, sure; not on his end)
   uint64_t lie_from_us_ = 0;        // he is down on a side or his back since (0: he is not)

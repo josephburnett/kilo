@@ -7,7 +7,7 @@
 //   and the tail, and the head while a standing move plays. Sitting and standing moves, and now and then one of the
 //   tricks (below).
 // - Standing: the runner is off and he has stood idle a while (the Mind:
-//   nothing asked of him for kIdleStandS, standing, no laptop holding the
+//   nothing asked of him for [loops.alive] idle_stand_s, standing, no laptop holding the
 //   body, not frozen, not measuring, the guard only watching, awake).
 //   Standing moves only, the head's looks among them; no tricks, no sitting.
 //
@@ -38,10 +38,10 @@
 // pitched, rolled, lowered, every foot on the flat floor), so no foot leaves
 // the floor or slides and his place and heading do not change (the feet stay
 // where they were within a millimetre: kernel/host/tests/test_guard.cpp).
-// Each pose keeps the centre of mass kStandMarginMm inside the four feet (the
-// model's stability) and no leg servo carries more than KILO_ALIVE_STAND_LOAD_KGCM (spec
-// [alive]); a pose past either is scaled down until it fits. The looks
-// stay above kLookTiltLoDeg: the beam then meets the floor beyond the still
+// Each pose keeps the centre of mass stand_margin_mm inside the four feet (the
+// model's stability) and no leg servo carries more than [alive]
+// stand_load_kgcm; a pose past either is scaled down until it fits. The looks
+// stay above stand_look_tilt_lo_deg: the beam then meets the floor beyond the still
 // guard's BLUE (guard.h), and the guard takes the look's tilt from the trick
 // (state/pose.h).
 //
@@ -80,7 +80,7 @@
 // before it. Napping, greeting or startled (the tree's choice not calm), the
 // mind pauses the tree and sits him up (or keeps him standing) for it:
 // trick_asked() (Mind::alive_wake); a posture move under way (moving) is
-// waited for. Not sitting or standing in kTrickWaitS, the asked tricks are
+// waited for. Not sitting or standing in trick_wait_s, the asked tricks are
 // dropped. A trick a key asked for that does not play (the maker refuses it:
 // its battery, the model says it tips, the planner busy for another asker; the
 // player refuses it; the wait for sitting or standing runs out) is the key's
@@ -94,7 +94,7 @@
 // small moves do not (the guard watches him as sitting or standing).
 //
 // Timing and choice come from a seeded RNG (the runner's seed): a pause of
-// kPauseMinS-kPauseMaxS between standing moves, never the same move twice in
+// stand_pause_min_s to stand_pause_max_s between standing moves, never the same move twice in
 // a row, the sizes and sides drawn each time; the tricks' choice and timing
 // from a second one. All of it stops at once with stop() (the runner stopped,
 // a key, the laptop, the guard acting): a move under way stops back to its
@@ -110,20 +110,14 @@
 #include "record/events.h"
 #include "request/request.h"
 #include "state/asked.h"
+#include "state/kilo.h"
 #include "util/logring.h"
 #include "util/seeded_random.h"
 
 namespace kilo {
 namespace behaviour {
 
-// spec [loops.alive]
-constexpr double kTrickWaitS = KILO_LOOP_ALIVE_TRICK_WAIT_S;
-constexpr double kAskedSettleS = KILO_LOOP_ALIVE_TRICK_SETTLE_S;
-constexpr double kStandMarginMm = KILO_LOOP_ALIVE_STAND_MARGIN_MM;
-constexpr double kLookPanDeg = KILO_LOOP_ALIVE_STAND_LOOK_PAN_DEG;
-constexpr double kLookTiltLoDeg = KILO_LOOP_ALIVE_STAND_LOOK_TILT_LO_DEG, kLookTiltHiDeg = KILO_LOOP_ALIVE_STAND_LOOK_TILT_HI_DEG;
-constexpr double kTailSideDeg = KILO_LOOP_ALIVE_TAIL_SIDE_DEG;
-constexpr double kIdleStandS = KILO_LOOP_ALIVE_IDLE_STAND_S;
+using AliveNumbers = ModelNumbers::Loops::Alive;  // spec [loops.alive], which says what each is
 
 // The body's pose over STAND's feet: degrees (pitch nose down +, roll right side up +, as TELEMETRY) and mm
 // (lower -, forward +).
@@ -144,14 +138,14 @@ bool head_move(AliveMove m);
 bool tail_move(AliveMove m);
 const char* alive_move_name(AliveMove m);
 // Each move's weight in the draw of the next one (AliveMove's order).
-const double* alive_weights(bool standing);
+const double* alive_weights(const AliveNumbers& n, bool standing);
 
 // A sitting move (alive.cpp kSitMoves): per keyframe, each joint's change from SIT in percent of
 // the amplitude (canonical order); sided: mirrored half the time.
 struct SitMoveDef {
   AliveMove move;
   const char* name;
-  double a_lo, a_hi;  // the amplitude, degrees
+  double (ModelNumbers::Loops::IdleSit::*size)[2];  // the amplitude, degrees: drawn from the first to the second
   bool sided;
   uint8_t n;  // keyframes before the one back to SIT
   struct {
@@ -267,7 +261,9 @@ class Alive {
   engine::Maker& maker_;  // makes the tricks (engine/maker.h), asked through req_ as for every other asker
   LogRing& log_;
   SeededRandom rng_;
-  const planner::BodyModel& model_;  // Kilo's body (state/kilo.h Body), the request path's
+  const state::Body& model_;  // Kilo's body (state/kilo.h Body), the request path's
+  const AliveNumbers& n_;     // ... and this layer's numbers
+  double draw_from(const double (&r)[2]) { return rng_.uniform(r[0], r[1]); }
   intent::State held_ = intent::State::Unknown;
   Mode mode_ = Mode::Off;
   double entered_ = 0, next_at_ = 0;

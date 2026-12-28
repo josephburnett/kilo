@@ -43,16 +43,16 @@ struct Shake {
 int shake_frames(const BodyModel& m, const tricks::Keyframe& pose, const Shake& s, real tempo,
                  tricks::Keyframe* out);
 
-constexpr real kFrontReachMm = 90;    // the front feet this far ahead of their shoulders (straight out: "str")
-constexpr real kFrontDropMm = 2;      // ...and this far below them
-constexpr real kHindDxMm = 32;        // the hind feet this far forward of their shoulders, at standing depth
-constexpr int kStretchPan = 10, kStretchTilt = 45, kStretchTail = -30;  // the head up (the original's)
-constexpr real kStretchMarginMm = 15; // the centre of mass at least this far inside the feet all along
-constexpr int kStretchDownTicks = 20; // the original's posture rate from STAND
-constexpr int kStretchHoldTicks = 100; // the original holds a posture skill this long (the shake its end)
-constexpr int kStretchBackTicks = 25; // back, the body's own posture change
-constexpr real kStretchTempoMin = (real)0.5, kStretchTempoMax = 2;
-constexpr real kStretchDepthMin = (real)0.5;
+constexpr real kFrontReachMm = kBuilt.loops.stretch.front_reach_mm;    // the front feet this far ahead of their shoulders (straight out: "str")
+constexpr real kFrontDropMm = kBuilt.loops.stretch.front_drop_mm;      // ...and this far below them
+constexpr real kHindDxMm = kBuilt.loops.stretch.hind_ahead_mm;        // the hind feet this far forward of their shoulders, at standing depth
+constexpr int kStretchPan = kSpec.loops.stretch.pan_deg, kStretchTilt = kSpec.loops.stretch.tilt_deg, kStretchTail = kSpec.loops.stretch.tail_deg;  // the head up (the original's)
+constexpr real kStretchMarginMm = kBuilt.loops.stretch.margin_mm; // the centre of mass at least this far inside the feet all along
+constexpr int kStretchDownTicks = kSpec.loops.stretch.down_ticks; // the original's posture rate from STAND
+constexpr int kStretchHoldTicks = kSpec.loops.stretch.hold_ticks; // the original holds a posture skill this long (the shake its end)
+constexpr int kStretchBackTicks = kSpec.params.posture_ticks; // back, the body's own posture change
+constexpr real kStretchTempoMin = kBuilt.loops.stretch.tempo_min, kStretchTempoMax = kBuilt.loops.stretch.tempo_max;
+constexpr real kStretchDepthMin = kBuilt.loops.stretch.depth_min;
 
 struct StretchGoal {
   uint8_t from = KILO_POSTURE_STAND;  // STAND or SIT: where it starts and ends

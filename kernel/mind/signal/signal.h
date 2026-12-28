@@ -98,13 +98,13 @@ struct State {
 
 class EyeLanguage {
  public:
-  static constexpr uint64_t kFlashOnUs = 150000;   // a quick flash: on ...
-  static constexpr uint64_t kFlashOffUs = 150000;  // ... then off
-  static constexpr int kFlashes = 3;
-  static constexpr uint64_t kWaitUs = 3000000;     // a one-shot waits at most this long for the guard's green
-  static constexpr uint64_t kBusyHalfUs = 500000;  // busy: half a second on, half a second off
-  static constexpr uint64_t kSleepEveryUs = 5000000;  // light sleep: a blink every 5 s ...
-  static constexpr uint64_t kSleepBlinkUs = 100000;   // ... this long
+  static constexpr uint64_t kFlashOnUs = ms_to_us(kSpec.loops.eyes.flash_on_ms);   // a quick flash: on ...
+  static constexpr uint64_t kFlashOffUs = ms_to_us(kSpec.loops.eyes.flash_off_ms);  // ... then off
+  static constexpr int kFlashes = kSpec.loops.eyes.flashes;
+  static constexpr uint64_t kWaitUs = ms_to_us(kSpec.loops.eyes.wait_ms);     // a one-shot waits at most this long for the guard's green
+  static constexpr uint64_t kBusyHalfUs = ms_to_us(kSpec.loops.eyes.busy_half_ms);  // busy: half a second on, half a second off
+  static constexpr uint64_t kSleepEveryUs = ms_to_us(kSpec.loops.eyes.sleep_every_ms);  // light sleep: a blink every 5 s ...
+  static constexpr uint64_t kSleepBlinkUs = ms_to_us(kSpec.loops.eyes.sleep_blink_ms);   // ... this long
 
   // A signal at now: a one-shot (Done .. Saved) queues; Flashing holds steady white until the next
   // signal; Ready ends the dark of power-on for good; GuardRed changes nothing here.

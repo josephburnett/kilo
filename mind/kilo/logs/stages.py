@@ -8,7 +8,7 @@ walk_sway, walk_lean, walk_hold, gyro_offset), what touched him and what he saw 
 With the source's numbers it says where the recording's POSTURE, POSTURE_ERROR, BOARD_DOWN, STILL, RANGE, APPROACH, PACK_STATE, PACK_EXPECTED, PACK_RESIDUAL, ACTIVITY, EXPECTED, RESIDUAL,
 JUDGED, PLAN, SWAY, LEAN, HEADING, GYRO_OFFSET, TOUCH_EXPECTED, TOUCH_RESIDUAL, PERCEPT, MOTION, BLOCKS and the checks' (CHECKS) records differ from what the stages make of the same readings today (of STILL and RANGE also
 a change he should have recorded and did not; a recording whose format is from before them has none to compare); with --set, what other numbers of the model (protocol/model.toml, by table and
-name) would have made of them. The marks of the battery (what a key's move needs) are today's. Then what the
+name, one of a list as loops.gaits.cycle_ticks[0]) would have made of them. The marks of the battery (what a key's move needs) are today's. Then what the
 control loop's stages cost on Kilo (TIMES; sight's: kilo.logs pictures). In a recording from before PRIOR the
 posture asked is that of its POSTURE records. In one from before TURN what
 the arbiter was told is made of its other records (kernel/host/core/turns.h), and the modes are ACTIVITY's own.

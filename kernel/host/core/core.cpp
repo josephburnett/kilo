@@ -1,5 +1,6 @@
 #include "core.h"
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 #include <memory>
 #include <vector>
@@ -88,11 +89,10 @@ void put_along(const Along& a, kc_along* o) {
 }  // namespace
 
 struct kc_walk {
-  kc_walk(const kc_body& b, const SolverConfig& cfg) : body(b), solver(body, cfg), hold(body) {}
+  explicit kc_walk(const kc_body& b) : body(b), solver(body), hold(body) {}
   BodyModel body;
   Solver solver;
   HeadingHold hold;
-  Gait own = {};
   bool holding = false;
 };
 
@@ -161,12 +161,22 @@ extern "C" {
 kc_replay* kc_replay_new(const char* const* names, const double* values, int n, char why[160]) {
   kilo::ModelNumbers numbers;
   for (int i = 0; i < n; i++) {
+    for (const char* size : kilo::ModelNumbers::kSizes)
+      if (strcmp(size, names[i]) == 0) {
+        snprintf(why, 160, "%s sizes memory: it is as built (change it in protocol/model.toml)", names[i]);
+        return nullptr;
+      }
     bool found = false;
+    const char* row = strchr(names[i], '[');  // one of a list: "loops.gaits.cycle_ticks[0]"
+    const size_t len = row != nullptr ? (size_t)(row - names[i]) : strlen(names[i]);
     numbers.each([&](const char* name, auto& v) {
-      if (strcmp(name, names[i]) != 0) return;
-      if constexpr (std::is_arithmetic_v<std::remove_reference_t<decltype(v)>>) {
-        v = (std::remove_reference_t<decltype(v)>)values[i];
-        found = true;
+      using T = std::remove_reference_t<decltype(v)>;
+      if (strlen(name) != len || strncmp(name, names[i], len) != 0) return;
+      if constexpr (std::is_arithmetic_v<T>) {
+        if (row == nullptr) v = (T)values[i], found = true;
+      } else if constexpr (std::rank_v<T> == 1) {
+        const size_t at = row != nullptr ? strtoul(row + 1, nullptr, 10) : std::extent_v<T>;
+        if (at < std::extent_v<T>) v[at] = (std::remove_extent_t<T>)values[i], found = true;
       }
     });
     if (!found) {
@@ -239,14 +249,11 @@ int kc_find_direction(const char* name) {
 const char* kc_point_name(int p) { return p >= 0 && p < kPoints ? point_name(p) : nullptr; }
 
 void kc_body_init(kc_body* b) { *b = BodyModel(); }
-void kc_gait(int i, void* gait) { *(Gait*)gait = kGaitTable[i]; }
-void kc_solver(void* cfg) { *(SolverConfig*)cfg = SolverConfig(); }
 // ---- the walks
-kc_walk* kc_walk_new(const kc_body* b, const kc_walk_ask* ask, const void* gait_numbers, const void* solver) {
+kc_walk* kc_walk_new(const kc_body* b, const kc_walk_ask* ask) {
   if (ask->gait < 0 || ask->gait >= kGaits || ask->dir < 0 || ask->dir > (int)Direction::March) return nullptr;
-  kc_walk* w = new kc_walk(*b, solver != nullptr ? *(const SolverConfig*)solver : SolverConfig());
-  w->own = gait_numbers != nullptr ? *(const Gait*)gait_numbers : kGaitTable[ask->gait];
-  w->solver.start(gait_numbers != nullptr ? w->own : kGaitTable[ask->gait], (Direction)ask->dir, ask->speed, 0, -1,
+  kc_walk* w = new kc_walk(*b);
+  w->solver.start(kGaitTable[ask->gait], (Direction)ask->dir, ask->speed, 0, -1,
                   ask->steer);
   w->holding = ask->hold != 0;
   const Motion mo = motion_of((Direction)ask->dir);

@@ -7,7 +7,7 @@
 //
 // A play (start()):
 // 1. Waits for the body to be heard on this connection, its epoch and its
-//    clock (TELEMETRY: BodyClock), at most kStartWaitUs.
+//    clock (TELEMETRY: BodyClock), at most [loops.feed] play_start_ms.
 // 2. Clears the latched SET_POSTURE goal (a refresh would end the stream),
 //    then sends the keys (KeySeq: per frame its move's end, a step's jump,
 //    its hold's end) as POSE with every leg as joint angles, the head joints
@@ -37,7 +37,7 @@
 //    says which guard). A get-up (FALL_OK) stops with the end posture at once (the board's change). EVENT FELL: Done FELL (the fall reflex has the
 //    joints). The stream ended by someone else (EVENT STREAM_STOPPED, an
 //    epoch change, the body leaving mode STREAM): Done PREEMPTED. POSE
-//    refused, the link lost, keys not reached within kDoneMarginUs of the
+//    refused, the link lost, keys not reached within play_late_ms of the
 //    last one's tick: Failed.
 // cancel() stops a play not yet done.
 //
@@ -85,10 +85,6 @@ class Requests;  // the one path that starts a move (request/request.h)
 struct EngineTestAccess;  // the host tests' access to the engines themselves (kernel/host/tests/fakes.h)
 namespace tricks {
 
-// The feed's waits (spec [loops.feed]): the body not heard, the last key not reached, the stream's end.
-constexpr uint64_t kStartWaitUs = KILO_LOOP_FEED_PLAY_START_MS * 1000u;
-constexpr uint64_t kDoneMarginUs = KILO_LOOP_FEED_PLAY_LATE_MS * 1000u;
-constexpr uint64_t kEndWaitUs = KILO_LOOP_FEED_PLAY_END_MS * 1000u;
 // How a play ended (Done).
 enum DoneReason : uint8_t {
   kDone = 0,       // played to its last key
@@ -150,7 +146,7 @@ class TrickPlayer {
   TrickPlayer(SerialLink& link, Clock& clock, Log& log, const state::Body& model, const perception::Stillness& still,
               watch::Watch& watch)
       : link_(link), clock_(clock), log_(log), model_(model), still_(still), watch_(watch), runner_(watch.stages()) {}
-  const planner::BodyModel& model() const { return model_; }
+  const state::Body& model() const { return model_; }
   const limits::Evidence& evidence() const { return evidence_; }
   void set_evidence(const limits::Evidence& e) { evidence_ = e; }  // (default: the spec's)
   // The prediction of the play under way or last (valid when result().predicted).

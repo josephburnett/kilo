@@ -13,19 +13,19 @@
 //   most, and taken off every reading.
 // - The plan's rate (hold_plan()): walking straight 0; turning in place the
 //   model's: [model.travel] *_turn_frac of what two wheels LEG_W_MM apart turn
-//   for the sides' push (each side kTurnFrac of the gait's stride, one forward,
-//   one back: 2 kTurnFrac v / LEG_W_MM), + left, as far as the solver's strides
+//   for the sides' push (each side turn_stride_frac of the gait's stride, one forward,
+//   one back: 2 turn_stride_frac v / LEG_W_MM), + left, as far as the solver's strides
 //   have come to it (the turn's first steps, a turn the other way).
 // - The hold: a proportional and integral loop on the heading error, slow
 //   (settling over about two of the walk's cycles, 2 s) so that it bends the
 //   step, never the board's balance correction, which acts within 0.1 s. Its
 //   gain follows from the model: a trim u at speed v turns him, walking
 //   straight, the gait's *_steer_frac x 2 u v / LEG_W_MM, turning in place
-//   *_turn_frac x 2 kTurnFrac u v / LEG_W_MM more to the left. The error is
+//   *_turn_frac x 2 turn_stride_frac u v / LEG_W_MM more to the left. The error is
 //   smoothed over half a cycle (each foot turns him a little and the next
-//   turns him back). The trim is bounded (kTrimMax, inside the remote's own
+//   turns him back). The trim is bounded (trim_max, inside the remote's own
 //   steering range), and so is the error it answers (a heading pushed further
-//   off than kErrMaxDeg, by a hand or a bump, is followed, not fought).
+//   off than error_max_deg, by a hand or a bump, is followed, not fought).
 // - Its integral part is the gait's own turn (deg/s, + left): what he turns
 //   that the strides do not ask for, a measurement of the robot's own
 //   left-right difference, which the trim steers off (-own / gain). It is
@@ -56,45 +56,27 @@ struct Sensed;
 }
 namespace engine {
 
-// The loop's numbers (spec [loops.heading], which says what each is).
-constexpr real kBiasStep = (real)KILO_LOOP_HEADING_OFFSET_STEP;
-constexpr real kBiasClip = (real)KILO_LOOP_HEADING_OFFSET_CLIP_DPS;
-constexpr real kBiasTurn = (real)KILO_LOOP_HEADING_OFFSET_TURN_DPS;
-constexpr real kBiasAgree = (real)KILO_LOOP_HEADING_OFFSET_AGREE_DPS;
-constexpr uint32_t kBiasKnown = KILO_LOOP_HEADING_OFFSET_SEED_READINGS;
-constexpr uint32_t kBiasReseed = KILO_LOOP_HEADING_OFFSET_RESEED_READINGS;
-constexpr real kTrimMax = (real)KILO_LOOP_HEADING_TRIM_MAX;
-constexpr real kErrMaxDeg = (real)KILO_LOOP_HEADING_ERROR_MAX_DEG;
-constexpr real kErrFilterCycles = (real)KILO_LOOP_HEADING_ERROR_FILTER_CYCLES;
-constexpr real kErrFilterMinS = (real)KILO_LOOP_HEADING_ERROR_FILTER_MIN_S;
-constexpr real kHoldWn = (real)KILO_LOOP_HEADING_SPEED_RAD_S;
-constexpr real kHoldWnPerCycle = (real)KILO_LOOP_HEADING_SPEED_RAD_PER_CYCLE;
-constexpr real kHoldZeta = (real)KILO_LOOP_HEADING_DAMPING;
-constexpr real kHoldMinSpeed = (real)KILO_LOOP_HEADING_WALK_MIN_MM_S;
-constexpr real kOwnMaxDps = (real)KILO_LOOP_HEADING_OWN_MAX_DPS;
-constexpr int64_t kLostTicksMax = KILO_LOOP_HEADING_LOST_TICKS_MAX;
-constexpr real kSettleS = (real)KILO_LOOP_HEADING_SETTLE_S;
-constexpr real kSettledMinS = (real)KILO_LOOP_HEADING_SETTLED_MIN_S;
+using HeadingNumbers = Numbers<real>::Loops::Heading;  // the loop's: planner/model.h BodyModel::heading
 
 // The gyro's resting offset about the up axis (deg/s), learned while he is still.
-// The offset is seeded from the mean of kBiasKnown still readings in a row taken while the board runs
+// The offset is seeded from the mean of offset_seed_readings still readings in a row taken while the board runs
 // normally (mode IDLE: not booting, not being flashed), never from one; once known, a reading more than
-// kBiasTurn from it is a turn and does not count, but kBiasReseed still readings in a row that agree with
-// each other (within kBiasAgree) and not with the offset replace it: a bad seed does not stick (one
+// offset_turn_dps from it is a turn and does not count, but offset_reseed_readings still readings in a row that agree with
+// each other (within offset_agree_dps) and not with the offset replace it: a bad seed does not stick (one
 // reading at 2.4 s during the board's flash, then 208 true still readings refused; the first trot turned 26
 // deg left while the hold said -1.6).
 class GyroBias {
  public:
   // One TELEMETRY's yaw rate (deg/s), outside a walk; still: he is still (Kilo::now.sensed.still, Still::Level) with
   // the board in its normal running (mode IDLE).
-  void add(real yaw, bool still);
-  bool known() const { return n_ >= kBiasKnown; }
+  void add(const HeadingNumbers& n, real yaw, bool still);
+  bool known() const { return known_; }
   real bias() const { return bias_; }
   uint32_t reseeds() const { return reseeds_; }
 
  private:
   real bias_ = 0;
-  uint32_t n_ = 0;
+  bool known_ = false;
   real run_sum_ = 0, run_lo_ = 0, run_hi_ = 0;  // still readings in a row: the seed's, or those refused
   uint32_t run_n_ = 0;
   uint32_t reseeds_ = 0;
@@ -104,7 +86,7 @@ class GyroBias {
 enum class Motion : uint8_t { Straight, Turn };
 struct HoldPlan {
   bool hold = false;     // held now: straight with no steer asked, or turning in place; not stopping, not
-                         // changing gait, not marching, at kHoldMinSpeed or more
+                         // changing gait, not marching, at walk_min_mm_s or more
   Motion motion = Motion::Straight;  // which own turn the walk's direction has (forward, back: straight)
   real rate_dps = 0;     // the turn the plan asks now (+ left)
   real gain_dps = 0;     // deg/s more to the left for a trim of +1 (0: none, marching)
@@ -122,8 +104,8 @@ real model_own_dps(const planner::BodyModel& m, int gait, Motion mo);
 // those wheels turn, the sides at -v and v mm/s (deg/s, + left).
 real model_wheel_share(const planner::BodyModel& m, int gait, Motion mo);
 real wheels_dps(const planner::BodyModel& m, real v);
-// The trim that steers off an own turn at this gain, within kTrimMax (0 for no gain).
-real trim_for(real own_dps, real gain_dps);
+// The trim that steers off an own turn at this gain, within trim_max (0 for no gain).
+real trim_for(const planner::BodyModel& m, real own_dps, real gain_dps);
 // The gain walking straight in gait g at speed v: what hold_plan() says of a straight walk.
 real straight_gain_dps(const planner::BodyModel& m, const Gait& g, real speed_mm_s);
 
@@ -131,7 +113,7 @@ struct Sway;
 
 class HeadingHold {
  public:
-  // model: what each gait's own turns are until a walk has shown them.
+  // model: the loop's numbers, and what each gait's own turns are until a walk has shown them; it outlives the hold.
   explicit HeadingHold(const planner::BodyModel& model);
   // A walk starts: no heading turned yet. (The first apply() takes up its gait's own turn.)
   void start();
@@ -159,14 +141,15 @@ class HeadingHold {
   real off_dps() const { return off_; }
   real plan_dps() const { return rate_; }          // the turn the plan asks now
   real held_s() const { return held_s_; }          // seconds held
-  // The mean yaw rate while held, after the first kSettleS of it, and the plan's over the same time
+  // The mean yaw rate while held, after the first settle_s of it, and the plan's over the same time
   // (deg/s); false if too short.
   bool settled_rate(real* dps, real* plan_dps = nullptr) const;
-  bool at_bound() const { return bound_; }         // the trim reached kTrimMax this walk
+  bool at_bound() const { return bound_; }         // the trim reached trim_max this walk
 
  private:
   friend void walk_hold(const state::Body&, const state::Reading&, const GyroBias&, const Solver&, const Sway&, const HeadingHold&,
                         HeadingHold*);
+  const planner::BodyModel* m_;
   real own_[kGaits][2] = {};
   int key_ = -1;
   bool read_ = false, has_tick_ = false;
@@ -177,7 +160,7 @@ class HeadingHold {
   real rate_ = 0;       // the plan's turn now (deg/s)
   real gain_ = 0;       // deg/s of turn per unit of trim
   real filter_s_ = 1;   // the error's smoothing
-  real wn_ = kHoldWn;
+  real wn_;
   Motion motion_ = Motion::Straight;
   bool holding_ = false, bound_ = false;
   real held_s_ = 0, settled_s_ = 0, settled_deg_ = 0, settled_plan_deg_ = 0;

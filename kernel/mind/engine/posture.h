@@ -63,16 +63,16 @@ namespace engine {
 
 // The centre of mass inside what carries him, all along. The floor holds him on three feet with the weight
 // 0-3 mm inside them; the best way up from REST keeps 8.0 at its worst moment (sampled every 2 degrees).
-constexpr real kPostureMarginMm = (real)7.5;
-constexpr real kTieMm = (real)0.5;            // all at once wins over two stages no more than this better
-constexpr real kDropMaxMm = 6;                // the largest single topple (a rock onto a foot, not a fall)
-constexpr real kRateDegPerTick = 3;           // tempo 1: the body's own pace (75 deg in POSTURE_TICKS)
-constexpr int kStageMinTicks = 10;            // ...a stage never quicker than this at tempo 1
-constexpr int kStageHoldTicks = 5;            // between two stages
-constexpr int kEndHoldTicks = 5;              // at the end, before the posture is latched
-constexpr int kStopTicks = 40;                // stopped: to the end posture over this
-constexpr real kPostureTempoMin = (real)0.5;
-constexpr real kPostureTempoMax = (real)1.5;
+constexpr real kPostureMarginMm = kBuilt.loops.change.margin_mm;
+constexpr real kTieMm = kBuilt.loops.change.tie_mm;            // all at once wins over two stages no more than this better
+constexpr real kDropMaxMm = kBuilt.loops.change.drop_max_mm;                // the largest single topple (a rock onto a foot, not a fall)
+constexpr real kRateDegPerTick = kBuilt.loops.change.rate_deg_per_tick;           // tempo 1: the body's own pace (75 deg in POSTURE_TICKS)
+constexpr int kStageMinTicks = kSpec.loops.change.stage_min_ticks;            // ...a stage never quicker than this at tempo 1
+constexpr int kStageHoldTicks = kSpec.loops.change.stage_hold_ticks;            // between two stages
+constexpr int kEndHoldTicks = kSpec.loops.change.end_hold_ticks;              // at the end, before the posture is latched
+constexpr int kStopTicks = kSpec.loops.change.stop_ticks;                // stopped: to the end posture over this
+constexpr real kPostureTempoMin = kBuilt.loops.change.tempo_min;
+constexpr real kPostureTempoMax = kBuilt.loops.change.tempo_max;
 constexpr int kMaxStages = 6;                 // two moves (through another posture) of three stages
 constexpr int kWays = 81;                     // stagings of the four leg groups in up to three stages (3^4 codes)
 constexpr int kVias = 3;                      // the postures a way may go through: STAND, SIT, REST

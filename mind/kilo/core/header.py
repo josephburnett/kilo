@@ -23,8 +23,7 @@ LEARN = "kernel/host/core/learn.h"
 CROSS = "kernel/host/core/cross.h"
 BOARD = "body/test/virtual_board.h"
 # where each struct the laptop has is declared: header -> the structs (None: all of them)
-HEADERS = {CORE: None, "kernel/mind/planner/model.h": ("Mass", "BodyModel"), "kernel/mind/engine/gait.h": ("Gait",),
-           "kernel/mind/engine/solve.h": ("SolverConfig",), "kernel/mind/record/reader.h": ("Item", "Block"),
+HEADERS = {CORE: None, "kernel/mind/planner/model.h": ("Mass", "BodyModel"), "kernel/mind/record/reader.h": ("Item", "Block"),
            RECORDING: None, LEARN: None, CROSS: None}
 NUMBERS = "protocol/c/kilo_model.h"  # the spec's numbers (Numbers<real>), whose groups the model has as members
 SCALARS = {"float": C.c_float, "double": C.c_double, "char": C.c_char, "bool": C.c_bool, "int": C.c_int,

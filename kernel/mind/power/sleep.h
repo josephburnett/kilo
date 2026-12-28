@@ -92,17 +92,17 @@
 namespace kilo {
 namespace power {
 
-constexpr uint64_t kSleepAfterUs = 30000000;   // A7, then nothing for this long: light sleep
+constexpr uint64_t kSleepAfterUs = ms_to_us(kSpec.loops.sleep.after_ms);   // A7, then nothing for this long: light sleep
 // After A7, nothing moving for this long: the servos off. The remote's REST is a 0.5 s move
 // (SET_POSTURE's default POSTURE_TICKS, 25 ticks of 20 ms), the body's own REST 1 s
 // (REST_MOVE_TICKS, 50 ticks); the servos need a moment more to arrive.
-constexpr uint64_t kLimpSettleUs = 3000000;
-constexpr uint64_t kIdleSleepUs = 120000000;   // awake, lying in REST with nothing happening this long: as after A7
-constexpr uint32_t kSleepLoopUs = 10000;       // the platform loop's period asleep (awake: 1 ms)
-constexpr uint64_t kNetRecheckUs = 10000000;   // asleep with no link: a look for one this often
-constexpr uint64_t kNetLookUs = 3000000;       // ... the PHY fully on this long
-constexpr uint64_t kFlushWaitUs = 20000000;    // the card saver's save before sleep: waited for at most this long
-constexpr uint64_t kSocPeriodUs = 10000000;    // the SoC's clock and temperature read this often
+constexpr uint64_t kLimpSettleUs = ms_to_us(kSpec.loops.sleep.limp_ms);
+constexpr uint64_t kIdleSleepUs = ms_to_us(kSpec.loops.sleep.idle_ms);   // awake, lying in REST with nothing happening this long: as after A7
+constexpr uint32_t kSleepLoopUs = ms_to_us(kSpec.loops.sleep.loop_ms);       // the platform loop's period asleep (awake: 1 ms)
+constexpr uint64_t kNetRecheckUs = ms_to_us(kSpec.loops.sleep.net_every_ms);   // asleep with no link: a look for one this often
+constexpr uint64_t kNetLookUs = ms_to_us(kSpec.loops.sleep.net_look_ms);       // ... the PHY fully on this long
+constexpr uint64_t kFlushWaitUs = ms_to_us(kSpec.loops.sleep.save_wait_ms);    // the card saver's save before sleep: waited for at most this long
+constexpr uint64_t kSocPeriodUs = ms_to_us(kSpec.loops.sleep.soc_every_ms);    // the SoC's clock and temperature read this often
 
 enum class State : uint8_t { Awake = 0, Drowsy = 1, Asleep = 2 };
 const char* state_name(State s);

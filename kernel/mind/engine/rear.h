@@ -89,13 +89,13 @@ namespace engine {
 constexpr char kRearName[] = "rear_up";
 constexpr char kRearDown[] = "lower";    // the first frame of its way down
 constexpr uint8_t kRearWatchFrom = 1;    // watched from the crouch on
-constexpr real kRearBackMarginDeg = 10, kRearFallRoomDeg = 5;
+constexpr real kRearBackMarginDeg = kBuilt.loops.rear_up.back_margin_deg, kRearFallRoomDeg = kBuilt.loops.rear_up.fall_room_deg;
 inline real rear_pitch_cap(const BodyModel& m) {
   return (real)m.fall.tripod_pitch_deg - kRearBackMarginDeg - kRearFallRoomDeg;
 }
-constexpr real kRearMinTop = 35;         // a stand lower than this is refused
-constexpr real kRearTail = 0;            // the tail straight back, centred under him, in every frame
-constexpr real kRearTuck[2] = {-15, 0};  // the paws folded up in front (shoulder, knee)
+constexpr real kRearMinTop = kBuilt.loops.rear_up.least_pitch_deg;         // a stand lower than this is refused
+constexpr real kRearTail = kBuilt.loops.rear_up.tail_deg;            // the tail straight back, centred under him, in every frame
+inline constexpr const real (&kRearTuck)[2] = kBuilt.loops.rear_up.tuck_deg;  // the paws folded up in front (shoulder, knee)
 // "crouch": each hind foot at most this far (along the floor, either way) from under its knee: the shin
 // upright, as a sitting animal's
 // (the body's rear_shank_mm, spec [model.moves])
@@ -103,23 +103,23 @@ constexpr real kRearTuck[2] = {-15, 0};  // the paws folded up in front (shoulde
 // shoulder 15, knee -60 had 9 mm; with the centre of mass 10 mm lower, the dynamics' com_dz-10 band, it sat
 // 54.6 nose up on the hind feet alone, the tail tip under 5 g: at the forward edge; at 57 nose up 10 mm
 // lower is 8 mm further forward, at 70 9.4)
-constexpr real kRearSideMm = 12;
-constexpr real kRearPawClearMm = 15, kRearHeadClearMm = 3;
-constexpr real kRearStopRiseDeg = 4;
-constexpr real kRearSlowDps = 60;        // the largest joint's speed on all four feet, at tempo 1
-constexpr real kRearQuickDps = 450;      // ...while the hind legs carry more than they hold (gather, rear)
+constexpr real kRearSideMm = kBuilt.loops.rear_up.side_mm;
+constexpr real kRearPawClearMm = kBuilt.loops.rear_up.paw_clear_mm, kRearHeadClearMm = kBuilt.loops.rear_up.head_clear_mm;
+constexpr real kRearStopRiseDeg = kBuilt.loops.rear_up.stop_rise_deg;
+constexpr real kRearSlowDps = kBuilt.loops.rear_up.slow_dps;        // the largest joint's speed on all four feet, at tempo 1
+constexpr real kRearQuickDps = kBuilt.loops.rear_up.quick_dps;      // ...while the hind legs carry more than they hold (gather, rear)
 // ...and "lower", off the stand onto the front feet: slower, so that he does not pitch onto them (on the
 // dynamics at 450, with a grippy floor, mu 1.0, the hind feet caught and he came down nose first to +4.6;
 // from the stand near 70 nose up at 200, with the centre of mass 10 mm higher, the dynamics' com_dz+10
 // band, the hind feet left the floor and he came down nose first to -4)
-constexpr real kRearLowerDps = 180;
+constexpr real kRearLowerDps = kBuilt.loops.rear_up.lower_dps;
 // Every eased move is at least long enough that its fastest moment (pi/2 x the mean speed, the cosine ease)
 // stays inside the body's safety slew (BodyModel::slew_deg_per_tick): a quick move that asks a knee
 // for 13 deg a tick at the middle is cut to 10 by the body, so the move runs later than its plan.
-constexpr real kRearReach[2] = {-50, 10};  // the stretch: a front leg forward and up, opened
-constexpr int kRearStopTicks = 90;
-constexpr int kRearTopHoldTicks = 50;
-constexpr real kRearTempoMin = (real)0.5, kRearTempoMax = 2;
+inline constexpr const real (&kRearReach)[2] = kBuilt.loops.rear_up.reach_deg;  // the stretch: a front leg forward and up, opened
+constexpr int kRearStopTicks = kSpec.loops.rear_up.stop_ticks;
+constexpr int kRearTopHoldTicks = kSpec.loops.rear_up.top_hold_ticks;
+constexpr real kRearTempoMin = kBuilt.loops.rear_up.tempo_min, kRearTempoMax = kBuilt.loops.rear_up.tempo_max;
 
 struct RearGoal {
   real tempo = 1;               // kRearTempoMin..Max: 2 twice as quick (the quick moves stay as quick)

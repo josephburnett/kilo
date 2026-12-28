@@ -8,13 +8,6 @@
 namespace kilo {
 namespace remote {
 
-const double kTrotSpeedFactors[kSpeedSteps] = {0.4, 0.7, 1.0, 1.25, 1.4};  // 57.6 .. 201.6 mm/s: 8, 8, 8, 10, 11-tick swings
-// The walk and the crawl (remote.h; the feet's push with the trim -0.23 in the engine's
-// own solver: kernel/host/tests/test_engine.cpp test_the_levels_are_honest prints it).
-const double kWalkSpeedFactors[kSpeedSteps] = {0.4, 0.6, 0.8, 1.0, 1.1};
-const double kCrawlSpeedFactors[kSpeedSteps] = {0.4, 0.6, 0.8, 1.0, 1.15};
-const double kSteerLevels[kSteerSteps] = {0.25, 0.5, 1.0};
-
 double speed_factor(const engine::Gait& p, int level) {
   int m = level < 0 ? -level : level;
   if (m < 1) m = 1;
@@ -82,10 +75,10 @@ uint8_t want_kind(const Key& k) {
 }
 }  // namespace
 
-double stop_timeout_s(double period_ms) {
+double stop_timeout_s(const planner::BodyModel& m, double period_ms) {
   if (period_ms <= 0) {  // the slowest gait's cycle at its default speed
     for (const engine::Gait& p : engine::kGaitTable) {
-      double t = (double)engine::timing(p, engine::default_speed(p)).period_ms;
+      double t = (double)engine::timing(m, p, engine::default_speed(m, p)).period_ms;
       if (t > period_ms) period_ms = t;
     }
   }
@@ -111,13 +104,13 @@ bool RemoteControl::walk_coming() const {
 }
 
 double RemoteControl::speed_mm_s() const {
-  return speed_factor(*pattern_, level_) * (double)engine::default_speed(*pattern_);
+  return speed_factor(*pattern_, level_) * (double)engine::default_speed(walker_.solver().model(), *pattern_);
 }
 
 // What the level walks at, with the trim the gait walks straight with (the log's real mm/s).
 engine::Timing RemoteControl::timing_now() const {
   const planner::real v = (planner::real)speed_mm_s();
-  return engine::timing(*pattern_, v, dir(), 0, walker_.straight_trim(*pattern_, v));
+  return engine::timing(walker_.solver().model(), *pattern_, v, dir(), 0, walker_.straight_trim(*pattern_, v));
 }
 
 // The steer levels allowed now: the trot's long swing (+4, +5) at most kTrotFastSteerSteps.
@@ -548,7 +541,7 @@ void RemoteControl::stop_then_arrive(uint64_t now) {
     req_.halt_walk();
     double period = (double)walker_.solver().timing().period_ms;
     phase_ = Phase::StopWalk;
-    deadline_ = now + (uint64_t)(stop_timeout_s(period) * 1e6);
+    deadline_ = now + (uint64_t)(stop_timeout_s(walker_.solver().model(), period) * 1e6);
     return;
   }
   phase_ = Phase::StopWalk;

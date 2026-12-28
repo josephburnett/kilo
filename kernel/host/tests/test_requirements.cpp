@@ -148,7 +148,7 @@ void requirement_every_walk_level_stays_inside_the_body() {
     for (int sign : {1, -1}) {
       Direction d = sign > 0 ? Direction::Forward : Direction::Back;
       for (int lv = 1; lv <= remote::kSpeedSteps; lv++) {
-        real v = (real)(remote::speed_factor(g, sign * lv) * (double)default_speed(g));
+        real v = (real)(remote::speed_factor(g, sign * lv) * (double)default_speed(kLive, g));
         const real trims[] = {(real)-0.3, kTrim, 0, (real)0.3};
         const real steers[] = {(real)0.5, (real)-0.5, 1, -1};
         for (int k = 0; k < 8; k++) {
@@ -158,7 +158,7 @@ void requirement_every_walk_level_stays_inside_the_body() {
                  "slew: 10)", name, sign * lv, (double)tr, (double)st, c.fastest);
           CHECKF(c.room >= 0 && c.inside, "%s %+d trim %.2f steer %.2f: a joint %.1f deg inside its limit, inside %d",
                  name, sign * lv, (double)tr, (double)st, c.room, (int)c.inside);
-          CHECKF(c.margin >= g.margin_mm - 1.5, "%s %+d trim %.2f steer %.2f: the weight %.2f mm inside", name,
+          CHECKF(c.margin >= numbers_of(kLive, g).margin_mm - 1.5, "%s %+d trim %.2f steer %.2f: the weight %.2f mm inside", name,
                  sign * lv, (double)tr, (double)st, c.margin);
         }
       }
@@ -180,11 +180,11 @@ void requirement_the_guard_stops_in_time() {
         if (steer != 0 && f < (trot ? 1.25 : 1.15)) continue;
         if (steer > 0.25 && trot) continue;  // the trot's long swing (+4, +5) steers one level
         double v = 0, worst = 0, planned = 0, ticks = 0;
-        int period = (int)(timing(*pat, (real)(default_speed(*pat) * f)).period_ms / 20);
+        int period = (int)(timing(kLive, *pat, (real)(default_speed(kLive, *pat) * f)).period_ms / 20);
         for (int quick = 0; quick < 2; quick++)
           for (int at = 0; at < period; at += (quick ? 2 : period)) {
             Solver& p = g_s;
-            p.start(*pat, Direction::Forward, (real)(default_speed(*pat) * f), 0, -1, (real)steer);
+            p.start(*pat, Direction::Forward, (real)(default_speed(kLive, *pat) * f), 0, -1, (real)steer);
             TickPlan prev = p.next();
             for (int t = 0; t < 250 + at; t++) prev = p.next();
             v = (double)p.timing().speed_mm_s;

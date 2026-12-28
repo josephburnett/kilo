@@ -15,12 +15,12 @@ using planner::stability;
 namespace {
 
 // STAND (the posture's joints, as body/src/core/posture.cpp holds them: shoulders 30, -30, knees 30, -30)
-constexpr int kStandShoulder[kLegs] = {30, 30, -30, -30};
-constexpr int kStandKnee[kLegs] = {30, 30, -30, -30};
-constexpr int kLeanDxMax = 25;     // mm
-constexpr real kLeanRollMax = 10;  // degrees
-constexpr real kRollCost = 4;      // a degree of roll costs as this many mm of shift (squared)
-constexpr int kPostureTicks = 25;  // a posture change no quicker than the body's own
+constexpr const int32_t* kStandShoulder = kSpec.postures.stand.angles + 3;
+constexpr const int32_t* kStandKnee = kSpec.postures.stand.angles + 7;
+constexpr int kLeanDxMax = kSpec.loops.pee.lean_max_mm;     // mm
+constexpr real kLeanRollMax = kBuilt.loops.pee.lean_roll_max_deg;  // degrees
+constexpr real kRollCost = kBuilt.loops.pee.roll_cost;      // a degree of roll costs as this many mm of shift (squared)
+constexpr int kPostureTicks = kSpec.params.posture_ticks;  // a posture change no quicker than the body's own
 constexpr uint8_t kSupport = (1u << LF) | (1u << RF) | (1u << LB);  // the right hind leg up
 
 struct Feet {

@@ -78,7 +78,7 @@ void stages() {
   };
   for (int g = 0; g < kGaits; g++) {
     asked.gait = &kGaitTable[g];
-    asked.speed_mm_s = default_speed(kGaitTable[g]);
+    asked.speed_mm_s = default_speed(g_body, kGaitTable[g]);
     solver.start(asked, 1000);
     sway = Sway();
     hold.start();

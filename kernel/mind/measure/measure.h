@@ -19,7 +19,7 @@
 //    link/consts.h), its ACK waited for;
 // 2. SET_BALANCE off (the goal there before put back at the end), the head
 //    released to the posture's, STANCE without the balance flag for
-//    kStanceWaitUs; then the posture goal is dropped (a refresh would end the stream);
+//    [loops.feed] stance_ms; then the posture goal is dropped (a refresh would end the stream);
 // 3. the stream: every 20 ms each script tick up to the body's tick +
 //    KILO_POSE_LOOKAHEAD_TICKS goes out as POSE with the rigid model's
 //    attitude and support for it (measure/script.h rigid_rest: "the model's
@@ -31,7 +31,7 @@
 //    "tip" line go into the recording) and for trouble;
 // 4. the end: once the last tick has played, STAND (which ends the stream on
 //    the body), the balance goal and the TELEMETRY rate put back, and the run
-//    closed once the body has left mode STREAM (or after kEndWaitUs).
+//    closed once the body has left mode STREAM (or after measure_end_ms).
 //
 // It stops at once, into the same end (STAND), on stop() (the remote: any
 // key, B1 again among them), on EVENT FELL (the body's fall reflex has the
@@ -73,12 +73,11 @@ enum class Phase : uint8_t { Idle, SetStream, Stance, Streaming, Finish, Ending 
 
 class Measure {
  public:
-  // (the stream's waits are the pose feed's: engine/walker.h, spec [loops.feed])
-  static constexpr uint64_t kEndWaitUs = KILO_LOOP_FEED_MEASURE_END_MS * 1000u;
-  static constexpr real kLevelMaxDeg = 10;    // start: |pitch| and |roll| at most this
+  // (the stream's waits are the pose feed's: planner/model.h feed, spec [loops.feed])
+  static constexpr real kLevelMaxDeg = kBuilt.loops.measure.level_max_deg;    // start: |pitch| and |roll| at most this
   // ...and moved at most [loops.still] measure_moved_deg over window_ms (Stillness::moved)
-  static constexpr real kAbortTiltDeg = 25;   // stop: a tilt past this (the body's fall reflex: 75)
-  static constexpr real kAbortOffDeg = 10;    // stop: this far from the model's prediction (less the start's offset)
+  static constexpr real kAbortTiltDeg = kBuilt.loops.measure.stop_tilt_deg;   // stop: a tilt past this (the body's fall reflex: 75)
+  static constexpr real kAbortOffDeg = kBuilt.loops.measure.stop_off_deg;    // stop: this far from the model's prediction (less the start's offset)
 
   // Its STANCE before the stream and its STAND at the end are asked of the request path (request/request.h)
   // as the Measure's: the board's own changes, unchecked.

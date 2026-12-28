@@ -106,16 +106,18 @@ from. `kilo model fit RUN.krec --apply` writes what a self-measurement finds int
 `learned.toml`.
 
 `[loops.*]` holds the numbers the mind's motion loops act by, a table per
-loop: gains, limits, waits and counts. They become `KILO_LOOP_<LOOP>_<NAME>`
-in C and `LOOP_<LOOP>_<NAME>` in Python, and each is read in one place.
+loop: gains, limits, waits and counts. The mind reads them, and every other
+number, as fields of the structure in `kilo_model.h`, which it is given, so
+that the laptop can run it with others; Python has them as
+`LOOP_<LOOP>_<NAME>`. Macros are made only of what the board reads and of the
+thresholds of the laptop's readers of recordings. The few that size memory
+(`kSizes`) are as built.
 
 `kilo_model.h` has every number of `model.toml` and `learned.toml` again as a
-field of one struct, `Numbers`, with the spec's values as defaults: code that
-is handed its numbers can be run on others, which a macro does not allow. A
+field of one struct, `Numbers`, with the spec's values as defaults. A
 new number of `[loops.*]` is in it with no change to the generator; a new key
 of `[model]` is named in `gen.py` (`MODEL_KEYS`, `MODEL_TABLES`), which holds
-the frozen model to the same keys. No code reads it yet
-(`docs/known-gaps-worklist.md`).
+the frozen model to the same keys.
 
 ## Changing the spec
 

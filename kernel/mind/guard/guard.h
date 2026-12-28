@@ -77,7 +77,7 @@ namespace guard {
 // Its numbers: spec [loops.guard]; the range's and its zones': perception/range.h.
 constexpr bool kDefaultOn = true;         // the kernel's default (kilo guard on|off --host)
 // The eyes (SET_EYES all six LEDs; the legacy firmware's dim 0x22 levels, a little brighter).
-constexpr uint8_t kEyeLevel = 0x30;
+constexpr uint8_t kEyeLevel = kSpec.loops.eyes.level;
 // Orange (low battery): red at kEyeLevel, green a third of it, no blue.
 constexpr uint8_t kOrangeGreen = kEyeLevel / 3;
 
@@ -102,7 +102,7 @@ const char* action_name(Action a);
 
 // From something coming too close to his legs slowing down, in seconds: each delay once, from the number that
 // is it. The readings the range needs ([loops.range] min_readings of them, the board's US_PERIOD_TICKS
-// apart), the link ([model.servo] link_ms), the keys already sent (kReplanAheadTicks), the servos ([model] servo_lag_ms and
+// apart), the link ([model.servo] link_ms), the keys already sent ([loops.feed] replan_ahead_ticks), the servos ([model] servo_lag_ms and
 // servo_tau_ms: the stop's own way, stop_way_mm, is the commanded feet's and has no servo in it), and the
 // margin over them (spec [loops.guard] react_margin_ms).
 double react_s(const planner::BodyModel& m, const ModelNumbers& n);

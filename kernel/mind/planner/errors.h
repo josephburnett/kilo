@@ -19,9 +19,9 @@ namespace planner {
 constexpr real kTickMs = (real)KILO_TICK_MS;
 
 // (spec [loops.walk])
-constexpr int kErrMinSamples = KILO_LOOP_WALK_ERROR_MIN_SAMPLES;
-constexpr int kErrMaxLagTicks = KILO_LOOP_WALK_ERROR_LAG_MAX_TICKS;
-constexpr real kErrMinSwingDeg = (real)KILO_LOOP_WALK_ERROR_SWING_MIN_DEG;
+constexpr int kErrMinSamples = kSpec.loops.walk.error_min_samples;
+constexpr int kErrMaxLagTicks = kSpec.loops.walk.error_lag_max_ticks;
+constexpr real kErrMinSwingDeg = (real)kSpec.loops.walk.error_swing_min_deg;
 
 struct ErrorSample {
   int64_t tick;  // unwrapped

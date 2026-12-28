@@ -765,18 +765,15 @@ Where the code is not yet one path, one model and one stream.
     - Why: the server only ever fetches over the network.
     - To close: the fetch tells the mind which boots it has.
 
-75. **The loops' numbers are named but none is measured.**
-    - Gap: every gain, limit and wait in the spec's `[loops.*]` was chosen
-      or tuned by hand; no tool scores one against the recordings or says
-      what it should be. The gaits' own table (cycle, swing, lift, margin,
-      in `engine/gait.cpp`), the predictor's planning margins
-      (`engine/predict.h`) and the self-measurement's own limits
-      (`measure/measure.h`) are still constants in code.
+75. **Most of the loops' numbers are chosen.**
+    - Gap: of the spec's `[loops.*]` a dozen are measured; the rest were
+      chosen or tuned by hand (`python -m kilo.numbers CHOSEN` lists them,
+      each with what would measure it; `item 75` those that wait on this).
+      No tool scores one against the recordings.
     - Why: a wait too long or a gain too low shows only as Kilo being slow
       or unsteady, and nothing points at the number.
-    - To close: each loop's residual recorded (item 56), then a fit or a
-      score per number from it; the constants still in code moved beside
-      the others.
+    - To close: a fit or a score per number from its loop's residual: the
+      mind's code replayed with other values, which it now takes (`--set`).
 
 80. **How still a hand can hold him is known from 49 seconds.**
     - Gap: the bounds of `[loops.still]` stand to the gyro's own noise as
@@ -815,30 +812,20 @@ Where the code is not yet one path, one model and one stream.
     - To close: the fields dropped, their readers taking the board's
       frame at the record's time.
 
-101. **Much of the model still reaches the mind's code as constants.**
-    - Gap: the stages, the watch, the behaviour's choices, the percepts, the
-      intents and the distance guard are handed the model's numbers
-      (`HANDED` in `protocol/gen.py`). Read as constants still: `[loops.walk]`,
-      `[loops.heading]`, `[loops.feed]`, `[loops.righting]`,
-      `[loops.tricks]`, `[loops.alive]`, `[loops.card]`, those of the laptop's
-      fits (`[loops.wall]`, `[loops.travel]`, `[loops.fit]`)
-      and `[model]` but for the sensor and the camera. `planner/model.h
-      BodyModel` copies part of `[model]` by hand beside the generated
-      struct that has all of it (`kilo_model.h` `Numbers`), and the engine is
-      handed only that copy: of the walk's five stages `--set` moves only
-      `[model.sway]`. The percepts' thresholds are single
-      precision now, as every number so handed is; they were double, and the
-      detectors still count in double. Five are not
-      exact in it (`tap_rise_s`, `tap_return_deg`, `tap_max_s`,
-      `startle_rise_s`, `pet_half_min_s`) and moved in the eighth digit: a
-      reading that near to one may be judged otherwise than by an older build.
-    - Why: the laptop cannot run the mind's code over a recording with
-      other numbers, so no loop's number can be fitted (item 75).
-    - To close: `BodyModel` holds the `Numbers` in place of its hand-written
-      fields, which hands them to the engine; then the walk, the heading, the
-      righting and the feed read them from it, and the idle layer from the
-      Mind's; then the macros gone. The laptop's fits set `BodyModel`'s fields by
-      name (`kilo.planner.model`), so they change with it.
+101. **Some of the model's numbers are as built in the mind's code.**
+    - Gap: every number is in the spec and reaches the mind through one
+      structure. The moves' makers (rear-up, face wash, pee, stretch, change
+      of posture, the original's tricks), the rest finder, the predictor, the
+      trick dynamics, the self-measurement, light sleep, the eyes and the
+      remote's levels still read it as built (`kSpec`, `kBuilt`) and not from
+      the body they are given, so `--set` and a fit do not move theirs. The
+      laptop's learning reads its thresholds as macros
+      (`protocol/gen.py LAPTOP_LOOPS`). A few that size memory cannot be moved
+      in a replay, which says so (`kSizes`).
+    - Why: a limit of a move cannot be judged by making the recorded plays
+      again with another one (item 170).
+    - To close: each maker reads `m.` in place of `kBuilt.`: its table added to
+      `BodyModel`, the constant gone.
 
 102. **The planner takes his legs as alike in length.**
     - Gap: `[model.correction] leg_dz_mm` says the left front and right
@@ -926,12 +913,6 @@ Where the code is not yet one path, one model and one stream.
     - Why: a part that runs long delays the loop and nothing says which.
     - To close: the camera's state a stage; the board's budgets set from the
       first boots' longest.
-
-145. **The idle moves' sizes are typed in code.**
-    - Gap: how far and how fast each small move goes
-      (`kernel/mind/behaviour/alive.cpp`), and the remote's speed levels.
-    - Why: a change to his body does not reach them.
-    - To close: the spec's, as the moves' weights and pauses are.
 
 147. **The simulated floor pulls him left half as hard.**
     - Gap: with his right feet hardly gripping, the simulated walk turns
@@ -1039,15 +1020,15 @@ Where the code is not yet one path, one model and one stream.
     - To close: a rear-up held down by hand once, and the rule read in its
       `JUDGED`; what he stands on, sensed (item 160).
 
-170. **Limits that refuse a move and are still typed.**
-    - Gap: these rest on no recording: the screen of the original's tricks,
-      which keeps those it calls risky from the keys and the random mode
-      (`kRiskRollDeg` 30, `kRiskNoseDownDeg` 45, `kRiskNoseUpDeg` 60,
-      `kRiskDropMm` 15, `kernel/mind/engine/skill.h`); the posture planner's and the
-      rear-up's room (`kEdgeMm`, `kDropMaxMm`); the rear-up's stand
-      (`kRearSideMm`, `kRearPawClearMm`, `kRearBackMarginDeg`,
-      `kRearStopRiseDeg`, and `hold_kgcm` for its crouch and stand,
-      `kernel/mind/engine/rear.h`, `rear.cpp`); the predictor's nominal
+170. **Limits that refuse a move and are chosen.**
+    - Gap: these rest on no recording: the margins the original's tricks keep
+      (`[loops.check]`); the room and the topple of a change of posture
+      (`[loops.change] margin_mm`, `drop_max_mm`); the rear-up's
+      (`[loops.rear_up] side_mm`, `paw_clear_mm`, `head_clear_mm`,
+      `back_margin_deg`, `stop_rise_deg`, and `hold_kgcm` for its crouch and
+      stand); what the predictor counts as another stance or a landing
+      (`[loops.foresee]`); the face wash's, the pee's and the stretch's
+      `margin_mm`; the nominal
       verdict that he tips, which a recorded play can overrule only for a
       named move without attitudes of its own.
     - Why: the same doubt as with the servo load: a limit nobody measured,
@@ -1393,3 +1374,27 @@ Where the code is not yet one path, one model and one stream.
       drops work.
     - To close: `TIMES` and `BOARD_TIMES` of several boots of this build, and
       each budget set near the worst seen.
+
+282. **Some waits and settings are still typed in the mind's code.**
+    - Gap: the remote's waits (`remote/remote.h`, `remote.cpp`), the mind's
+      own (`mind.h`, `mind.cpp`: the runner, the camera, the card), the
+      sounds' (`sound/player.h`, `render.h`), the eyes' repeat
+      (`signal/signal.h`), what the board streams for the recording alone and
+      the link's retries (`link/consts.h`), how the picture's motion is
+      searched (`vision/self_motion.cpp`), the rear-up's head
+      (`engine/rear.cpp`), and the laptop's readers
+      (`mind/kilo/logs/errors.py`, `states.py`, `lowpack.py`, `refresh.py`).
+      They have no standing, so `python -m kilo.numbers` does not count them.
+    - Why: the count says more is known of the model than is.
+    - To close: a table of the spec each, as the others have.
+
+283. **Three ideas have two numbers.**
+    - Gap: how near the head may come to a front leg is 3 mm for the rear-up
+      (`[loops.rear_up] head_clear_mm`) and 10 for the laptop's check of a
+      move (`kilo.tricks.checks`); a point touches the floor within 0.5 mm
+      for the rest finder (`[loops.foresee] touch_mm`) and 0.1 for the
+      self-measurement (`measure/script.h`); STAND's knees are the other way
+      round in `kilo.measure.hold` (item 44).
+    - Why: one of each two is wrong, and nothing says which.
+    - To close: the room of the recorded plays decides the first; the other
+      two read the spec's, and what they give is compared with before.

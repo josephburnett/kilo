@@ -278,21 +278,32 @@ corrections, the servos' lag, how he travels and turns, and the battery's
 table. They are parts of one model, split by who changes them. With
 `wire.toml` (the messages and records) and `streams.toml` they are the spec,
 loaded as one by `protocol/py/kilo_spec.py`, which refuses a key that is in
-two files. `[model.about]` says for each number what it is and
-whether it was measured, fitted or estimated; `kilo model show` prints it.
+two files. Every number says where it is from, in one of six words:
+measured, learned (a tool writes it), given, derived from others, his style,
+or chosen, and then what would measure it and which item of the worklist
+that is (`protocol/standing.toml`, and beside the body's own numbers
+`[model.about]`). The generator refuses a number that does not say.
+`python -m kilo.numbers` counts them by it, which is how much of the model
+is measured.
 `protocol/gen.py` turns the spec into headers for C and modules for Python.
 Every build, and every import of `kilo.protocol`, runs it first, and nothing
 it makes is committed, so no program can hold an old number. `BodyModel`
 (`kernel/mind/planner/model.h`, `mind/kilo/planner/model.py`) is the model
-built from its constants.
+the engine works on. It is made from one structure that holds every number
+(`ModelNumbers`, generated), and so are the stages and the beliefs. Give that
+structure another number and the same code runs with it: that is how a
+recording is replayed with a changed gain (`kilo.logs stages --set`) and how
+a number comes to be measured. The board, which has no room for structures,
+gets its own few as constants.
 
 The numbers the mind's loops and beliefs act by (gains, limits, waits,
 counts) are in `model.toml` too, `[loops.*]`, a table each: the heading hold,
-the pose feed, the watch, the walk, the righting and the intent; how still
+the pose feed, the watch, the walk and each gait, the righting and the
+other moves, the self-measurement and the intent; how still
 he is, the posture belief, the distance reading and its zones, the distance
 guard, the percepts, the battery, and the behaviour: what he feels, how he
-chooses, and his small moves while he idles. All are chosen or tuned by hand;
-none is fitted to recordings yet.
+chooses, and how far and fast his small moves go while he idles. Most are
+chosen or tuned by hand; the few measured say from what.
 
 What several parts ask about is worked out once and held in Kilo's one state
 (`state/kilo.h`), and each part reads it. How still he is

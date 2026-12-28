@@ -70,8 +70,8 @@ class Walk:
     """A walk planned tick by tick (kernel/mind/engine/solve.h), with no body. ``at``: what changes when, as
     (tick, what[, value]): speed, steer, dir, gait, stop, halt. ``hold``: with the heading hold
     (kernel/mind/engine/heading.h) in the loop, starting from the own turn ``learned`` (deg/s, + left).
-    ``study``: the gait's or the solver's numbers changed ({name: value}: kernel/mind/engine/gait.h Gait,
-    solve.h SolverConfig)."""
+    ``study``: the gait's or the solver's numbers changed ({name: value}: the spec's [loops.gaits], that gait's, and
+    [loops.walk])."""
 
     def __init__(self, gait: str, speed: float | None = None, direction: str = "forward", steer: float = 0.0,
                  at=(), hold: bool = False, learned: float = 0.0, study: dict | None = None,
@@ -81,17 +81,17 @@ class Walk:
         ask = _new("kc_walk_ask")
         ask.gait, ask.dir, ask.speed, ask.steer = g, _number("direction", direction), -1 if speed is None else speed, steer
         ask.hold, ask.learned_dps = hold, learned
-        own = cfg = None
-        if study:
-            own, cfg = _new("Gait"), _new("SolverConfig")
-            self.so.kc_gait(g, C.byref(own))
-            self.so.kc_solver(C.byref(cfg))
-            for k, v in study.items():
-                to = next((s for s in (own, cfg) if hasattr(s, k)), None)
-                if to is None:
-                    raise ValueError(f"neither the gait nor the solver has a {k!r}")
-                setattr(to, k, type(getattr(to, k))(v))
-        self.w = self.so.kc_walk_new(_on(body), C.byref(ask), own and C.byref(own), cfg and C.byref(cfg))
+        for k, v in (study or {}).items():
+            m = body or BODY
+            if hasattr(m.gaits, k):
+                own = list(getattr(m.gaits, k))
+                own[g] = type(own[g])(v)
+                body = replace(m, gaits=replace(m.gaits, **{k: tuple(own)}))
+            elif hasattr(m.walk, k):
+                body = replace(m, walk=replace(m.walk, **{k: type(getattr(m.walk, k))(v)}))
+            else:
+                raise ValueError(f"neither the gait nor the solver has a {k!r}")
+        self.w = self.so.kc_walk_new(_on(body), C.byref(ask))
         self.at = sorted(at, key=lambda a: a[0])
         self.t = 0
         self.last = None

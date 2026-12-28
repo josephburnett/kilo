@@ -245,7 +245,7 @@ class Requests final : public engine::BatteryJudge, public MoveEnds, public stat
   // What they read: the walker, the player, the maker.
   const tricks::TrickPlayer& player() const { return player_; }
   // Kilo's body (state/kilo.h Body) every move is planned and judged on: the one the player was given.
-  const planner::BodyModel& body() const { return player_.model(); }
+  const state::Body& body() const { return player_.model(); }
   const engine::Walker& walker() const { return walker_; }
   // The last reading of the board (Kilo::now.reading).
   const state::Reading& reading() const { return reading_; }

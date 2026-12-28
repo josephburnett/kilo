@@ -172,7 +172,7 @@ void kcd_orientation(double pitch, double roll, double* R) {
 
 void kcd_stance_joints(const void* b, double* joints) {
   const auto& m = *(const planner::BodyModel*)b;
-  memcpy(joints, engine::stance_joints(m, m.stance_height(KILO_GAIT_STANCE_H_256)).a, sizeof(double) * kJoints);
+  memcpy(joints, engine::stance_joints(m, m.stance_height(m.stance_h_256)).a, sizeof(double) * kJoints);
 }
 
 uint64_t kcd_shape(const void* b, int lying, const double* joints, double* points, double* com, double* inertia) {

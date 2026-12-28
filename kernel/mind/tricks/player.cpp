@@ -591,12 +591,12 @@ void TrickPlayer::poll() {
       if (!predict_step(now)) return;
       if (!link_.connected()) return fail("no link to the body");
       if (link_.contact() && link_.state().epoch != kNoEpoch && begin(now)) break;
-      if (now - step_at_ > kStartWaitUs) fail("the body was not heard (no contact, epoch or TELEMETRY)");
+      if (now - step_at_ > ms_to_us(model_.feed.play_start_ms)) fail("the body was not heard (no contact, epoch or TELEMETRY)");
       return;
     case Step::Ending: {
       const BodyState& st = link_.state();
       bool left = st.has_telemetry && st.telemetry_at_us > step_at_ && st.telemetry.mode != KILO_MODE_STREAM;
-      if (left || now - step_at_ > kEndWaitUs || !link_.connected()) finish();
+      if (left || now - step_at_ > ms_to_us(model_.feed.play_end_ms) || !link_.connected()) finish();
       return;
     }
     case Step::Playing:
@@ -633,8 +633,8 @@ void TrickPlayer::poll() {
     return ended(landing_ || stopping_ ? kStopped : kDone, now);
   }
   if (all_sent_ && now > played_at_ && body_.tick() < last_sent_ &&
-      now - played_at_ > (uint64_t)((last_sent_ - base_) * kTickUs) + kDoneMarginUs) {
-    format(error_, sizeof error_, "the body did not reach the last key within %u ms", (unsigned)(kDoneMarginUs / 1000u));
+      now - played_at_ > (uint64_t)((last_sent_ - base_) * kTickUs) + ms_to_us(model_.feed.play_late_ms)) {
+    format(error_, sizeof error_, "the body did not reach the last key within %u ms", (unsigned)model_.feed.play_late_ms);
     fail(error_);
   }
 }

@@ -52,9 +52,9 @@ WALKING_DOF = 8
 # with typical ATmega328P costs: 5.6 / 7.4 / 10.2 ms (fast / central / slow).
 # The central figure; no film of the
 # legacy firmware has calibrated it.
-LEGACY_STEP_MS = 7.4
+LEGACY_STEP_MS = P.LOOP_TRICKS_LEGACY_STEP_US / 1000
 # Legacy delay byte unit: delay(|delay| * 50) ms.
-LEGACY_DELAY_MS = 50
+LEGACY_DELAY_MS = P.LOOP_TRICKS_LEGACY_DELAY_MS
 # Legacy postures move from wherever the robot is at 2 deg/step; the start is
 # unknown, so a posture trick uses the body's default posture transition.
 POSTURE_DUR_TICKS = P.PARAMS_BY_NAME["POSTURE_TICKS"].default  # the body's default posture transition

@@ -75,11 +75,11 @@ extern const SkillInfo kSkills[kSkillCount];  // in the original's order
 int find_skill(const char* name);
 
 constexpr int kSkillRows = 32;           // the most rows a skill plays (unrolled); more keeps its loop
-constexpr int kSkillPostureHold = 100;   // a posture skill (buttUp) is held 2 s (the original held it until the next command)
+constexpr int kSkillPostureHold = kSpec.loops.tricks.posture_hold_ticks;   // a posture skill (buttUp) is held 2 s (the original held it until the next command)
 // The original firmware's pace.
-constexpr int kLegacyStepUs = 7400;      // one transform() pass
-constexpr int kLegacyDelayMs = 50;       // the delay byte's unit
-constexpr int kPacePct = KILO_LOOP_TRICKS_PACE_PCT;  // the share of the original's speed the tricks play at
+constexpr int kLegacyStepUs = kSpec.loops.tricks.legacy_step_us;      // one transform() pass
+constexpr int kLegacyDelayMs = kSpec.loops.tricks.legacy_delay_ms;       // the delay byte's unit
+constexpr int kPacePct = kSpec.loops.tricks.pace_pct;  // the share of the original's speed the tricks play at
 
 // A skill converted to this body: its rows in play order.
 struct Converted {

@@ -837,8 +837,13 @@ def validate_shared(spec: dict) -> None:
             raise SpecError(f"loops.{loop}: a table of the loop's numbers")
         for k, v in numbers.items():
             vals = v if isinstance(v, list) else [v]
+            if vals and all(isinstance(x, list) and len(x) == len(vals[0]) for x in vals):  # rows alike
+                vals = [y for x in vals for y in x]
             if not vals or any(not isinstance(x, (int, float)) or isinstance(x, bool) for x in vals):
-                raise SpecError(f"loops.{loop}.{k}: a number, or a list of numbers")
+                raise SpecError(f"loops.{loop}.{k}: a number, a list of numbers, or rows of them, all of one length")
+    gaits = spec["loops"]["gaits"]
+    if any(len(v) != 3 for v in gaits.values()) or len(gaits["gap_share"][0]) != 4:
+        raise SpecError("loops.gaits: one of each for the walk, the trot and the crawl; gap_share: four each")
     designs = spec["designs"]
     for name, d in designs.items():
         if not re.fullmatch(r"[a-z][a-z0-9_]{0,31}", name):
@@ -1001,24 +1006,26 @@ MODEL_TABLES = {
 }
 
 
-def model_flat(md: dict, but: tuple[str, ...] = ()) -> list[tuple[str, object]]:
-    """[model]'s numbers as (NAME, value): MODEL_KEYS, then TABLE_KEY for each table of MODEL_TABLES not in `but`."""
-    out = [(k.upper(), md[k]) for k in MODEL_KEYS]
-    for t, keys in MODEL_TABLES.items():
-        if f"model.{t}" not in but:
-            out += [(f"{t}_{k}".upper(), md[t][k]) for k in keys]
-    return out
+def model_flat(md: dict) -> list[tuple[str, object]]:
+    """[model]'s numbers as (NAME, value): MODEL_KEYS, then TABLE_KEY for each table of MODEL_TABLES."""
+    return [(k.upper(), md[k]) for k in MODEL_KEYS] + \
+        [(f"{t}_{k}".upper(), md[t][k]) for t, keys in MODEL_TABLES.items() for k in keys]
 
 
-# The tables of [loops] and [model] whose readers are all handed the Numbers (kilo_model.h: the stages): no macro
-# of them is made. A table belongs here once nothing reads its macros: mind/tests/test_one_model.py has every macro read.
-HANDED = ("loops.still", "loops.posture", "loops.range", "loops.battery", "loops.sight", "loops.watch", "loops.check", "loops.drives",
-          "loops.choose", "loops.behave", "loops.percepts", "loops.intent", "loops.guard", "loops.cross", "model.sway", "model.sensor", "model.camera", "model.camera_motion")
+# What reads a number as a macro of kilo_protocol.h: the board (it has no structs of the model) and the laptop's readers
+# of recordings (their thresholds are no part of the mind). Everything else reads the Numbers (kilo_model.h).
+BOARD_MODEL = ("SERVO_CZP", "SERVO_A2P_X1000", "SERVO_B_US")
+LAPTOP_LOOPS = ("card", "wall", "travel", "pack", "plays", "held", "rock", "fit")
+# The numbers that size memory: the code has them when it is built, so a run on other numbers cannot change them.
+SIZES = ("loops.walk.weight_horizon_ticks", "loops.feed.clock_window_frames", "loops.feed.clock_behind_ticks", "loops.feed.clock_reset_frames",
+         "loops.battery.trend_sample_s", "loops.battery.trend_samples", "loops.battery.trend_min_samples", "loops.battery.trend_settle_s",
+         "loops.battery.trend_segments", "model.servo.load_levels_kgcm", "model.camera_motion.cols",
+         "model.camera_motion.rows", "model.camera_motion.search_pct")
 
 
-def loops_flat(spec: dict, but: tuple[str, ...] = ()) -> list[tuple[str, object]]:
-    """[loops.*]'s numbers as (LOOP_NAME, value), in the spec's order, without the tables in `but`."""
-    return [(f"{loop}_{k}".upper(), v) for loop, numbers in spec["loops"].items() if f"loops.{loop}" not in but
+def loops_flat(spec: dict, only: tuple[str, ...] | None = None) -> list[tuple[str, object]]:
+    """[loops.*]'s numbers as (LOOP_NAME, value), in the spec's order; ``only``: of these tables."""
+    return [(f"{loop}_{k}".upper(), v) for loop, numbers in spec["loops"].items() if only is None or loop in only
             for k, v in numbers.items()]
 
 
@@ -1062,7 +1069,7 @@ def gen_c(spec: dict) -> str:
     w(f"/* {HEADER_NOTE}")
     w(" *")
     w(" * Kilo body <-> mind protocol. C99 and C++ compatible; no Arduino, no")
-    w(" * malloc, no floats (but some KILO_MODEL_* #defines, for the mind). Payload")
+    w(" * malloc, no floats (but some KILO_LOOP_* #defines, for the laptop). Payload")
     w(" * structs are packed and little-endian, so on a little-endian target a")
     w(" * payload can be memcpy'd to/from its struct.")
     w(" */")
@@ -1422,9 +1429,9 @@ def gen_c_shared(spec: dict, w) -> None:
                 w(f"#define KILO_{table.upper()}_{k.upper()} {v}")
     w("/* The alive layer: a standing idle move keeps every leg servo at or under this load (kg cm; chosen). */")
     w(f"#define KILO_ALIVE_STAND_LOAD_KGCM {spec['alive']['stand_load_kgcm']}")
-    w("/* The mind's loops and beliefs: what each number is and its unit, spec [loops.*]. (The beliefs that are")
-    w("   stages read theirs from the Numbers they are given, kilo_model.h: HANDED.) */")
-    for k, v in loops_flat(spec, but=HANDED):
+    w("/* What the laptop's readers of recordings go by: what each number is and its unit, spec [loops.*]. (The mind")
+    w("   reads its numbers from the Numbers it is given, kilo_model.h.) */")
+    for k, v in loops_flat(spec, LAPTOP_LOOPS):
         if isinstance(v, list):
             w(f"#define KILO_LOOP_{k}_INIT {{{', '.join(num(x) for x in v)}}}")
         else:
@@ -1460,17 +1467,11 @@ def gen_c_shared(spec: dict, w) -> None:
     w("#define KILO_LIMITS_BALANCE_INIT { " + ", ".join(
         f"{{\"{b['move']}\", {b['design']}u, {b['held']}u, {b['off']}u, {b['fell']}u}}" for b in plays) + " }")
     md = spec["model"]
-    w("/* The body model (spec [model]; the leg lengths are the LEG_* params' defaults): the mind's planner")
-    w("   (planner/model.h), a mass as a {grams, x, y, z} initializer. The only floats in this header. */")
-    top = len(MODEL_KEYS)
-    for i, (k, v) in enumerate(model_flat(md, but=HANDED)):
-        if i == top:
-            w("/* One model: the corrections a self-measurement finds (CORRECTION_*), Kilo's servo zeros, tail,")
-            w("   outline, head, inertia box and travel. Used by the mind only. */")
-        if isinstance(v, list):
-            w(f"#define KILO_MODEL_{k}_INIT {{{', '.join(num(x) for x in v)}}}")
-        else:
-            w(f"#define KILO_MODEL_{k} {num(v) if i >= top else repr(v)}")
+    w("/* Kilo's servos as the board drives them (spec [model.servo]; the rest of the model: kilo_model.h). */")
+    flat = dict(model_flat(md))
+    for k in BOARD_MODEL:
+        w(f"#define KILO_MODEL_{k}_INIT {{{', '.join(num(x) for x in flat[k])}}}" if isinstance(flat[k], list) else
+          f"#define KILO_MODEL_{k} {num(flat[k])}")
     reach_256, knee_q12 = model_fixed(md)
     w("/* The body's IK limits in integers: d <= REACH_256 / 256 (L1 + L2); d^2 >= L1^2 + L2^2 - L1 L2 KNEE_2COS_Q12")
     w("   / 4096, the knee bend <= KNEE_MAX_DEG. */")
@@ -1665,6 +1666,8 @@ def gen_model_h(spec: dict) -> str:
     spec's, a struct per table, a row of an array of tables under its name; and each(f), which hands f the
     spec's key and the field of every one. Code handed a Numbers can be run on other numbers (the laptop over a
     recording); code that reads a macro of kilo_protocol.h cannot."""
+    if set(SIZES) - set(numbers(spec)):
+        raise SpecError(f"SIZES: no number {', '.join(sorted(set(SIZES) - set(numbers(spec))))}")
     tables = number_tables(spec)
     # a number of [model] is the planner's real; elsewhere an integer is an integer
     fields: list[str] = []
@@ -1677,12 +1680,14 @@ def gen_model_h(spec: dict) -> str:
 
     def table(d: dict, key: str, path: str, depth: int) -> None:
         pad = "  " * depth
+        fill: list[str] = []
         for k, v in d.items():
             name, at, full = c_ident(k), f"{path}{c_ident(k)}", f"{key}{k}"
             if isinstance(v, dict):
                 fields.append(f"{pad}struct {camel(k)} {{")
                 table(v, full + ".", at + ".", depth + 1)
                 fields.append(f"{pad}}} {name};")
+                fill.append(f"{name}.fill(o.{name});")
                 continue
             flat = [x for r in v for x in (r if isinstance(r, list) else [r])] if isinstance(v, list) else [v]
             if any(isinstance(x, str) for x in flat):
@@ -1697,6 +1702,12 @@ def gen_model_h(spec: dict) -> str:
             else:
                 fields.append(f"{pad}{ctype} {name}[{len(v)}] = {{{', '.join(lit(x, real) for x in v)}}};")
             calls.append(f'    f("{full}", {at});')
+            deep = isinstance(v, list) and isinstance(v[0], list)
+            fill.append(f"for (int i = 0; i < {len(v)}; i++) for (int k = 0; k < {len(v[0])}; k++) {name}[i][k] = ({ctype})o.{name}[i][k];" if deep else
+                        f"for (int i = 0; i < {len(v)}; i++) {name}[i] = ({ctype})o.{name}[i];" if isinstance(v, list) else
+                        f"{name} = ({ctype})o.{name};")
+        fields.extend([f"{pad}// Every number of the same table in another precision.", f"{pad}template <class Table>",
+                       f"{pad}constexpr void fill(const Table& o) {{", *(f"{pad}  {x}" for x in fill), f"{pad}}}"])
 
     table(tables, "", "", 1)
     return "\n".join([
@@ -1706,8 +1717,12 @@ def gen_model_h(spec: dict) -> str:
         "#ifndef KILO_MODEL_H", "#define KILO_MODEL_H", "#include <stdint.h>", "", "namespace kilo {", "",
         "// Real: the planner's (planner/fmath.h), float on Kilo.", "template <class Real>", "struct Numbers {", *fields, "",
         "  // Every number: f(the spec's key, the field), an array as one field.", "  template <class F>",
-        "  constexpr void each(F&& f) {", *calls, "  }", "};", "",
-        "// The mind's stages work on the numbers as the spec writes them.", "using ModelNumbers = Numbers<double>;", "",
+        "  constexpr void each(F&& f) {", *calls, "  }", "",
+        "  // The ones that size memory: the code has them when it is built, another value given at a run is not heard.",
+        "  static constexpr const char* kSizes[] = {" + ", ".join(f'"{k}"' for k in SIZES) + "};", "};", "",
+        "// The mind's stages work on the numbers as the spec writes them.", "using ModelNumbers = Numbers<double>;",
+        "// The spec's own, for what sizes memory, and for what is asked where there is no body to ask.",
+        "inline constexpr ModelNumbers kSpec{};", "",
         "}  // namespace kilo", "", "#endif", ""])
 
 

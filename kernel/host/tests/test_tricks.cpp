@@ -337,7 +337,7 @@ void test_stop_and_endings() {
 }
 
 void test_the_body_never_gets_there() {
-  // the body's clock stops (no TELEMETRY): Failed kDoneMarginUs after the last key's tick
+  // the body's clock stops (no TELEMETRY): Failed play_late_ms after the last key's tick
   Rig r;
   // one frame to SIT's joints over 25 ticks
   static const Keyframe kToSit[] = {{25, 0, kCosine, {10, -20, -60, 30, 30, -80, -80, 60, 60, 45, 45}}};
@@ -347,12 +347,12 @@ void test_the_body_never_gets_there() {
   r.run_ms(60);
   CHECK(r.player.playing());
   r.body.telemetry_on = false;
-  const uint32_t late_ms = (uint32_t)(kDoneMarginUs / 1000);
+  const uint32_t late_ms = (uint32_t)kSpec.loops.feed.play_late_ms;
   r.run_ms(late_ms + 400);  // (the move itself: 25 ticks, 60 ms of them played)
   CHECK(r.player.result().state == PlayState::Running);
   r.run_ms(300);
   CHECK(r.player.result().state == PlayState::Failed && r.player.result().error != nullptr);
-  // a body never heard: no key, Failed after kStartWaitUs
+  // a body never heard: no key, Failed after play_start_ms
   Rig q;
   q.body.telemetry_on = false;
   q.link.disconnect();
@@ -541,7 +541,7 @@ void test_gates() {
   Out c = play(-175 * 16, 100 * 16, false);
   CHECKF(c.gap >= dur + wait - 1 && c.gap <= dur + wait + 2 && c.how[0] == kGateTimedOut && c.how[1] == kGateTimedOut,
          "gap %d how %u %u", c.gap, c.how[0], c.how[1]);
-  // on his side and turning fast toward his belly: where he will be once the legs move is past kPopCatchDeg
+  // on his side and turning fast toward his belly: where he will be once the legs move is past catch_deg
   Out d = play(-100 * 16, 300 * 16, false);
   CHECKF(d.how[1] == kGateMet && d.gap == dur, "gap %d how %u", d.gap, d.how[1]);
   // mirrored, the same roll is the wrong side: over his left side he still has 320 deg to go

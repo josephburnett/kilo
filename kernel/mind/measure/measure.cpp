@@ -314,13 +314,13 @@ void Measure::wake(uint64_t now) {
     if (!stalled_) {
       stalled_ = true;
       stalled_since_ = now;
-    } else if (now - stalled_since_ > engine::kMindStallUs) {
+    } else if (now - stalled_since_ > ms_to_us(model_.feed.mind_stall_ms)) {
       finish(KILO_MEASURE_END_MIND_STALLED, "the mind's main loop stalled");
     }
     return;
   }
   stalled_ = false;
-  if (!gait_seen_ && now - stream_at_ > engine::kEnterTimeoutUs) {
+  if (!gait_seen_ && now - stream_at_ > ms_to_us(model_.feed.enter_ms)) {
     finish(KILO_MEASURE_END_NOT_STARTED, "the body did not start the stream");
     return;
   }
@@ -421,7 +421,7 @@ void Measure::ending(uint64_t now) {
   }
   const BodyState& st = link_.state();
   bool left = !st.has_telemetry || st.telemetry.mode != KILO_MODE_STREAM;
-  if ((left && !restore_divs_) || now - phase_at_ > kEndWaitUs) {
+  if ((left && !restore_divs_) || now - phase_at_ > ms_to_us(model_.feed.measure_end_ms)) {
     phase_ = Phase::Idle;
     req_.release(grant_, ended_as_, ended_);
   }
@@ -438,7 +438,7 @@ void Measure::poll() {
         if (link_.request(KILO_MSG_SET_STREAM, (const uint8_t*)&s, sizeof s)) {
           req_sent_ = true;
           req_seq_ = link_.req().seq;
-        } else if (now - phase_at_ > engine::kSetStreamWaitUs) {
+        } else if (now - phase_at_ > ms_to_us(model_.feed.stream_rate_ms)) {
           finish(KILO_MEASURE_END_NOT_STARTED, "SET_STREAM could not be sent");
         }
         return;
@@ -464,7 +464,7 @@ void Measure::poll() {
       return;
     }
     case Phase::Stance:
-      if (now - phase_at_ < engine::kStanceWaitUs) return;
+      if (now - phase_at_ < ms_to_us(model_.feed.stance_ms)) return;
       link_.clear_goal(KILO_MSG_SET_POSTURE);  // a refresh would end the stream
       begin_stream(now);
       return;
@@ -473,7 +473,7 @@ void Measure::poll() {
       if (now < next_wake_) return;
       wake(now);
       next_wake_ += kTickUs;
-      if (next_wake_ + engine::kLateWakeUs < clock_.now_us()) next_wake_ = clock_.now_us();  // far behind: no burst
+      if (next_wake_ + ticks_to_us((uint64_t)model_.feed.late_wakes) < clock_.now_us()) next_wake_ = clock_.now_us();  // far behind: no burst
       return;
     case Phase::Ending:
       ending(now);

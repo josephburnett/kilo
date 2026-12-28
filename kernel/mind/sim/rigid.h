@@ -17,7 +17,7 @@ struct RigidCheck {
   engine::Along along;
   planner::real head_mm = (planner::real)1e9;  // the least gap between the head and a front leg
 };
-constexpr planner::real kDropMm = 6;
+constexpr planner::real kDropMm = planner::kBuilt.loops.change.drop_max_mm;  // (the posture moves' largest topple)
 constexpr int kFiner = 8;
 
 // From rest in poses[0], straight from each pose to the next.

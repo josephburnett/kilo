@@ -60,7 +60,7 @@ def _value(name: str, v):
             _KINDS[t] = _data(t.__name__.rpartition(":")[2], v)
         return _KINDS[t](*(_value(k, getattr(v, k)) for k, _ in t._fields_))
     if isinstance(v, C.Array):
-        return tuple(zip(GAITS, v)) if name in BY_GAIT else tuple(v)
+        return tuple(zip(GAITS, v)) if name in BY_GAIT else tuple(_value("", x) for x in v)
     return v
 
 

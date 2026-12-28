@@ -39,6 +39,7 @@ struct Trick;
 namespace engine {
 
 using planner::BodyModel;
+using planner::kBuilt;
 using planner::real;
 using planner::V3;
 
@@ -135,7 +136,7 @@ real applied_played(const BodyModel& m, Servos s, int k, real a, bool mirror);
 // TELEMETRY.limited and EVENT JOINT_TRAVEL, known before a key is sent), played mirrored or not: the
 // frame, the canonical joint that plays it, the angle asked and the one it reaches (as played). frame
 // -1: none by more than kTravelSlackDeg (the frames' whole degrees).
-constexpr real kTravelSlackDeg = (real)0.5;
+constexpr real kTravelSlackDeg = kBuilt.loops.foresee.travel_slack_deg;
 struct TravelCut {
   int frame = -1;
   int k = -1;
@@ -166,7 +167,7 @@ Rest rest(const BodyModel& m, Servos s, const Joints& j, const Rest* from = null
 // it does with him leaned [model.correction] tripod_lean_deg toward it (he stands leaned that far either way;
 // the rigid rest finder has him level). Points within 3 mm of the floor count as on it (the legs give that
 // much under load). Feet off the floor carry nothing.
-constexpr real kShareMm = 3;  // a point this near the floor shares his weight (the legs give that much)
+constexpr real kShareMm = kBuilt.loops.foresee.share_mm;  // a point this near the floor shares his weight (the legs give that much)
 struct LegLoad {
   real feet_g = 0;                 // on both feet together (level)
   real foot_g[2] = {};             // on each (the most, leaned): the pair's first leg (LF or RB), its second
@@ -204,7 +205,7 @@ Room tilt_room(const BodyModel& m, Servos s, const Joints& j, const Rest& r);
 // front ones, three feet onto the fourth), not falls. Then his room that way runs on to the landing's own edge:
 // how far the landing turns him that way plus the landing's room on (deg); -1 when he does not land. A
 // rest() call's work.
-constexpr real kTipPastDeg = 2;
+constexpr real kTipPastDeg = kBuilt.loops.foresee.tip_past_deg;
 real landed_room(const BodyModel& m, Servos s, const Joints& j, const Rest& r, const Room& room, int way);
 WorstLoad worst_load(const BodyModel& m, Servos s, const Joints& j, const Rest& r);
 // The same standing on all four feet under the shoulders at body height h (mm; STANCE's IK stand, a walk's
@@ -242,7 +243,7 @@ void orientation_of(real pitch, real roll, Rest* out);
 // centre of mass's uncertainty inside, else within what the model does not know he goes over that edge (the
 // stand's first gather: 1.2 mm on the rigid model, rolled onto his back on the trick dynamics).
 // The edge every move keeps (engine/predict.h, engine/rear.h): the centre of mass's uncertainty each way.
-constexpr real kEdgeMm = Numbers<real>::Loops::Watch().com_uncertain_mm;
+constexpr real kEdgeMm = kBuilt.loops.watch.com_uncertain_mm;
 struct Along {
   real margin = 1e9f;    // the least margin
   // the least support_margin() where no topple moves him (above); where the rigid margin is kEdgeMm or more,

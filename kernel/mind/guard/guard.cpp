@@ -53,7 +53,7 @@ double stop_way_mm(const planner::BodyModel& m, const char* gait, double v) {
 
 double react_s(const planner::BodyModel& m, const ModelNumbers& n) {
   double ms = n.loops.range.min_readings * n.params.us_period_ticks * KILO_TICK_MS + (double)m.link_ms +
-              engine::kReplanAheadTicks * KILO_TICK_MS + (double)m.servo_lag_ms + (double)m.servo_tau_ms +
+              m.feed.replan_ahead_ticks * KILO_TICK_MS + (double)m.servo_lag_ms + (double)m.servo_tau_ms +
               n.loops.guard.react_margin_ms;
   return ms / 1000;
 }
@@ -87,7 +87,7 @@ DistanceGuard::Walk DistanceGuard::walk_kind(double* v, const char** gait) const
     case engine::Direction::Forward: {
       double s = walker_.phase() == engine::WalkPhase::Streaming ? (double)walker_.solver().timing().speed_mm_s
                                                                     : (double)g.speed_mm_s;
-      if (s < 0) s = (double)engine::default_speed(*g.gait);
+      if (s < 0) s = (double)engine::default_speed(walker_.solver().model(), *g.gait);
       *v = s;
       *gait = g.gait->name;
       return Walk::Forward;
@@ -178,7 +178,7 @@ void DistanceGuard::set_action(Action a, const char* why) {
 // The quick stop of whatever walk runs, then (Stopping) sit and the sitting variant.
 void DistanceGuard::quick_stop(uint64_t now, const char* why) {
   req_.halt_walk();
-  deadline_ = now + (uint64_t)(remote::stop_timeout_s((double)walker_.solver().timing().period_ms) * 1e6);
+  deadline_ = now + (uint64_t)(remote::stop_timeout_s(walker_.solver().model(), (double)walker_.solver().timing().period_ms) * 1e6);
   set_action(Action::Stopping, why);
 }
 
@@ -198,7 +198,7 @@ void DistanceGuard::back_off(uint64_t now, const char* why) {
   bool streaming = owner_.walking() && walker_.phase() == engine::WalkPhase::Streaming && !walker_.solver().stopping();
   if (req_.ask(request::Request::walking(request::Asker::Guard, g)).accepted) {
     back_started_ = streaming;  // a walk already streaming turns backward at once (the strides slew through zero)
-    deadline_ = now + (uint64_t)((streaming ? n_.back_s : remote::stop_timeout_s(0) + 1) * 1e6);
+    deadline_ = now + (uint64_t)((streaming ? n_.back_s : remote::stop_timeout_s(walker_.solver().model(), 0) + 1) * 1e6);
     set_action(Action::Backing, why);
     return;
   }
@@ -332,7 +332,7 @@ void DistanceGuard::poll() {
         g.steer = 0;
         if (req_.ask(request::Request::walking(request::Asker::Guard, g)).accepted) {  // queued after the stop: back_s from when it walks back
           back_started_ = false;
-          deadline_ = now + (uint64_t)((remote::stop_timeout_s((double)walker_.solver().timing().period_ms) + 1) * 1e6);
+          deadline_ = now + (uint64_t)((remote::stop_timeout_s(walker_.solver().model(), (double)walker_.solver().timing().period_ms) + 1) * 1e6);
           set_action(Action::Backing, "very close while stopping: backing off");
           return;
         }
@@ -366,7 +366,7 @@ void DistanceGuard::poll() {
       }
       if (now < deadline_) return;
       req_.halt_walk();
-      deadline_ = now + (uint64_t)(remote::stop_timeout_s(0) * 1e6);
+      deadline_ = now + (uint64_t)(remote::stop_timeout_s(walker_.solver().model(), 0) * 1e6);
       set_action(Action::Stopping, "backed off: the quick stop");
       return;
     case Action::Holding:

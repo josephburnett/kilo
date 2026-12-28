@@ -29,19 +29,19 @@
 namespace kilo {
 namespace engine {
 
-constexpr real kPawMarginMm = 7;    // the weight inside the three feet while the paw is up (held, not walked: twice the walk's 3.5)
+constexpr real kPawMarginMm = kBuilt.loops.wash_face.margin_mm;    // the weight inside the three feet while the paw is up (held, not walked: twice the walk's 3.5)
 // The paw beside the muzzle (it cannot come closer than its leg's plane, 32 mm to the side of the
 // head's middle: about 16 mm from the muzzle with the head straight, by the model's head; a
 // search over the paw's point and the head's tilt in kilo.tricks.alive_set's head model).
-constexpr real kPawX = 43;         // the paw beside the muzzle: mm ahead of its shoulder ...
-constexpr real kPawZ = 13;         // ... and below it (the foot's centre): about as high as the cheek
-constexpr real kStrokeMm = 8;      // a stroke takes it this much down the face, and back up
-constexpr real kPawOffMm = 10;     // first the paw just off the floor where it stood (the weight leaves it slowly)
-constexpr int kHeadTilt = -35;     // the head tilted down to meet it (degrees; + lifts the nose)
-constexpr int kNodDeg = -6;        // the head follows the paw down each stroke
-constexpr real kPawTempoMin = (real)0.5;
-constexpr real kPawTempoMax = 2;
-constexpr int kPawStrokesMax = 8;
+constexpr real kPawX = kBuilt.loops.wash_face.paw_x_mm;         // the paw beside the muzzle: mm ahead of its shoulder ...
+constexpr real kPawZ = kBuilt.loops.wash_face.paw_z_mm;         // ... and below it (the foot's centre): about as high as the cheek
+constexpr real kStrokeMm = kBuilt.loops.wash_face.stroke_mm;      // a stroke takes it this much down the face, and back up
+constexpr real kPawOffMm = kBuilt.loops.wash_face.off_mm;     // first the paw just off the floor where it stood (the weight leaves it slowly)
+constexpr int kHeadTilt = kSpec.loops.wash_face.head_tilt_deg;     // the head tilted down to meet it (degrees; + lifts the nose)
+constexpr int kNodDeg = kSpec.loops.wash_face.nod_deg;        // the head follows the paw down each stroke
+constexpr real kPawTempoMin = kBuilt.loops.wash_face.tempo_min;
+constexpr real kPawTempoMax = kBuilt.loops.wash_face.tempo_max;
+constexpr int kPawStrokesMax = kSpec.loops.wash_face.strokes_max;
 
 struct PawGoal {
   real tempo = 1;   // 0.5..2: the trick's moves this many times as fast
