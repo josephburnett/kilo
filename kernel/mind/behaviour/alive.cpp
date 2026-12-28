@@ -185,13 +185,14 @@ void Alive::drop_asked(const char* why, bool refused) {
 // the remote took the first is the same refusal to the person, its line kept, the battery kept if either was).
 void Alive::refuse_asked(const char* name, const char* why, uint8_t reason) {
   format(refused_, sizeof refused_, "random mode: %s asked for refused: %s", name, why != nullptr ? why : "?");
-  if (refused_reason_ != KILO_KEY_REASON_BATTERY) refused_reason_ = reason;
+  if (!refusal_owed_ || refused_reason_ != KILO_KEY_REASON_BATTERY) refused_reason_ = reason;
+  refusal_owed_ = true;
 }
 
 const char* Alive::asked_refused(uint8_t* reason) {
-  if (refused_reason_ == KILO_KEY_REASON_NONE) return nullptr;
+  if (!refusal_owed_) return nullptr;
   *reason = refused_reason_;
-  refused_reason_ = KILO_KEY_REASON_NONE;
+  refusal_owed_ = false;
   return refused_;
 }
 
@@ -359,7 +360,6 @@ const int8_t (&kStand)[KILO_JOINT_COUNT] = engine::kPostureRows[KILO_POSTURE_ROW
 // legs and tail (legacy slots 2, 8-15); the head (0, 1) too for a look
 constexpr uint16_t kStandMask = (1u << 2) | 0xFF00u;
 
-double leg_sigma(int leg) { return planner::kFront[leg] ? 1.0 : -1.0; }
 int floor_i(double v) {
   int i = (int)v;
   return (double)i > v ? i - 1 : i;
@@ -368,7 +368,7 @@ int floor_i(double v) {
 // The foot of a leg at whole-degree joint angles (the frames' resolution), body frame (x, z down).
 void foot_at(const planner::BodyModel& m, int leg, int sh, int kn, double* x, double* z) {
   planner::real fx, fz;
-  m.fk(planner::radians((planner::real)-sh), planner::radians((planner::real)(leg_sigma(leg) * 90 - kn)), &fx, &fz);
+  engine::leg_foot(m, leg, (planner::real)sh, (planner::real)kn, &fx, &fz);
   *x = (double)fx;
   *z = (double)fz;
 }
@@ -390,9 +390,8 @@ bool stand_legs(const planner::BodyModel& m, const BodyPose& p, double ang[KILO_
   } cand[planner::kLegs][4];
   for (int leg = 0; leg < planner::kLegs; leg++) {
     if (!m.reachable(xs[leg], zs[leg])) ok = false;
-    planner::real t1, t2;
-    m.ik(leg, xs[leg], zs[leg], &t1, &t2);
-    double sh = -(double)planner::degrees(t1), kn = -((double)planner::degrees(t2) - leg_sigma(leg) * 90);
+    planner::real sh, kn;
+    engine::leg_joints(m, leg, xs[leg], zs[leg], &sh, &kn);
     // the whole degrees (a frame's) about it: each leg's four nearest
     for (int a = 0; a < 2; a++)
       for (int b = 0; b < 2; b++) {
@@ -730,9 +729,12 @@ void Alive::draw(AliveMove m, bool standing, double now) {
   drawn_standing_ = standing;
   if (standing) plan_stand(m, drawn_scale_);
   else plan_sit(m, drawn_scale_);
-  engine::Joints from;
-  engine::posture_joints(standing ? KILO_POSTURE_STAND : KILO_POSTURE_SIT, &from);
-  drawn_ = pred_.ask(model_, standing ? stand_ : trick_, false, &from) != engine::PlanState::Failed;
+  foresee_.id++;
+  foresee_.trick = standing ? &stand_ : &trick_;
+  foresee_.known = engine::posture_moment(standing ? KILO_POSTURE_STAND : KILO_POSTURE_SIT, &foresee_.from);
+  foresee_.steps = 0;
+  req_.stages().run<streams::MovePredict>(foresee_.id, 0, &pred_, foresee_);
+  drawn_ = pred_.state() != engine::PlanState::Failed;
   if (!drawn_) {  // (no prediction to be had: the player predicts it and decides)
     drawn_scale_ = 1.0;
     play_move(standing ? stand_ : trick_, m, now, standing);
@@ -742,7 +744,11 @@ void Alive::draw(AliveMove m, bool standing, double now) {
 }
 
 void Alive::check_drawn(double now) {
-  engine::PlanState s = pred_.state() == engine::PlanState::Planning ? pred_.plan(engine::slice_left()) : pred_.state();
+  if (pred_.state() == engine::PlanState::Planning) {
+    foresee_.steps = engine::slice_left();
+    req_.stages().run<streams::MovePredict>(foresee_.id, 0, &pred_, foresee_);
+  }
+  const engine::PlanState s = pred_.state();
   if (s == engine::PlanState::Planning) return;
   drawn_ = false;
   const engine::Prediction& pr = pred_.result();

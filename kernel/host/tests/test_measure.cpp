@@ -13,6 +13,7 @@
 #include "measure/measure.h"
 #include "measure/script.h"
 #include "mind.h"
+#include "proto/kilo_names.h"
 #include "tests/check.h"
 #include "tests/mind_rig.h"
 
@@ -224,7 +225,7 @@ void test_full_run() {
     kilo_pose_t a, c;
     std::memcpy(&a, feet[i - 1].payload.data(), sizeof a);
     std::memcpy(&c, feet[i].payload.data(), sizeof c);
-    seq = seq && (uint16_t)(a.tick + 1) == c.tick && c.flags == 0;
+    seq = seq && (uint16_t)(a.tick + 1) == c.tick && (c.flags & ~KILO_POSE_FLAGS_LAST) == 0;
     for (int k = 0; k < 4; k++)
       ranges = ranges && c.leg[2 * k] >= -240 && c.leg[2 * k] <= 240 && c.leg[2 * k + 1] >= 120 &&
                c.leg[2 * k + 1] <= 380 && c.leg[2 * k] % 4 == 0 && c.leg[2 * k + 1] % 4 == 0;
@@ -239,6 +240,23 @@ void test_full_run() {
   CHECK(p != nullptr && p->payload[1] == KILO_POSTURE_STAND);
   // the body, its STANCE and its STAND asked of the one request path as the self-measurement's, the postures unchecked
   CHECK(r.mind.requests().asked(request::Asker::Measure) == 3 && r.mind.requests().unchecked() >= 2);
+  // the stream's last key says it is the last, and no other does
+  const std::vector<Sent> keys = r.body.of(KILO_MSG_POSE);
+  for (size_t i = 0; i < keys.size(); i++)
+    CHECKF(((keys[i].payload[3] & KILO_POSE_FLAGS_LAST) != 0) == (i + 1 == keys.size()), "key %zu of %zu", i, keys.size());
+  // its STANCE, the board's own change from STAND, followed on the model as it went: he stays on his feet, and it is said
+  const std::vector<Rec> rs = r.records();
+  bool stance = false;
+  for (size_t i = 0; i + 2 < rs.size(); i++) {
+    if (rs[i].kind != KILO_WALK_RECORD_FORESEE || std::strcmp(kilo_posture_name(KILO_POSTURE_STANCE), texts(rs[i], sizeof(kilo_rec_foresee_t))[0].c_str()) != 0) continue;
+    const auto says = fields<kilo_rec_foreseen_t>(rs[i + 1]);
+    const auto check = fields<kilo_rec_check_t>(rs[i + 2]);
+    CHECK(rs[i + 1].kind == KILO_WALK_RECORD_FORESEEN && rs[i + 2].kind == KILO_WALK_RECORD_CHECK);
+    CHECKF(says.frames == 1 && says.margin > 0 && check.refused == KILO_MOVE_CHECK_NONE && !(check.found & KILO_MOVE_FOUND_TIPS),
+           "frames %u margin %d found %u", says.frames, says.margin, check.found);
+    stance = true;
+  }
+  CHECK(stance);
   b = r.goal(KILO_MSG_SET_BALANCE);
   CHECK(b != nullptr && b->payload[0] == 1);
   // the run in the flight recorder

@@ -225,9 +225,11 @@ class PostureHook {
   // The request path's answer (refused: its reason and words); balance -1: the name's.
   virtual request::Answer posture(request::Asker who, const char* name, int8_t balance, const char* words) = 0;
   // The posture the state estimate has him in now (KILO_POSTURE_STAND, _SIT, _REST), else 0 (moving, fallen,
-  // not known): where a trick starts from, over the last posture key (after the rear-up, which
-  // ends sitting, hi was made from standing).
+  // not known).
   virtual uint8_t where() { return 0; }
+  // The posture a trick starts from and comes back to: that; while it cannot tell, the one he was last asked into
+  // (state/kilo.h posture_at).
+  virtual uint8_t at() { return where(); }
   // He is down (Kilo::now.sensed down()): the words ("he is on his back"), or null.
   virtual const char* down() { return nullptr; }
 
@@ -388,7 +390,6 @@ class RemoteControl {
   int steer_ = 0;
   uint32_t walk_ = 0;  // the grant of the walk the remote started
   uint32_t ticket_ = 0;  // the maker's ticket for the trick being made or made (0: none)
-  uint8_t at_ = KILO_POSTURE_STAND;  // the posture he was last put in (a trick starts there and comes back)
   Key laptop_key_ = {0, "laptop", "", Kind::Trick, "", "trick"};
 
   Phase phase_ = Phase::Idle;

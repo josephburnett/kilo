@@ -30,6 +30,7 @@
 #include "engine/servo_load.h"
 #include "planner/model.h"
 #include "proto/kilo_protocol.h"
+#include "state/moment.h"
 
 namespace kilo {
 namespace tricks {
@@ -48,6 +49,11 @@ struct Joints {
   real a[kJoints];
 };
 constexpr int kPan = 0, kTilt = 1, kTailJ = 2;
+// A moment's joints in degrees (a head joint left to the board's posture: 0), and the other way.
+Joints joints_of(const state::Moment& m);
+void set_joints(const Joints& j, state::Moment* m);
+// The same moment mirrored (LF <-> RF, RB <-> LB, the pan, the tail and the roll the other way).
+state::Moment mirrored(const state::Moment& m);
 inline int shoulder(int leg) { return 3 + leg; }
 inline int knee(int leg) { return 7 + leg; }
 
@@ -206,6 +212,10 @@ WorstLoad worst_load(const BodyModel& m, Servos s, const Joints& j, const Rest& 
 WorstLoad stance_load(const BodyModel& m, real h);
 // A foot at (x, z) (mm, z down) under its shoulder as the leg's two joints (deg, as POSE and the board have them).
 void leg_joints(const BodyModel& m, int leg, real x, real z, real* shoulder, real* knee);
+// ... in whole degrees, a frame's; false: outside the leg's reach.
+bool leg_degrees(const BodyModel& m, int leg, real x, real z, int* shoulder, int* knee);
+// The other way: where the leg's joints (deg) put its foot.
+void leg_foot(const BodyModel& m, int leg, real shoulder, real knee, real* x, real* z);
 Joints stance_joints(const BodyModel& m, real h);  // that stand's joints
 // TELEMETRY's pitch (nose DOWN +) and roll (right side up +) at rest r, degrees.
 real telemetry_pitch(const BodyModel& m, const Rest& r);

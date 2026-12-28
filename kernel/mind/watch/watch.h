@@ -11,7 +11,7 @@
 //
 // A walk is followed too, by the sway the model has of it (engine/sway.h), and judged by the same rules; what they say
 // is recorded and stops nothing. What acts on a walk: the lift that waits and the foot that lands early, on the same
-// residual (engine/sway.h walk_lean, engine/solve.h), and the board's fall reflex.
+// reading (engine/sway.h walk_lean, engine/solve.h), and the board's fall reflex.
 #ifndef KILO_MIND_WATCH_WATCH_H
 #define KILO_MIND_WATCH_WATCH_H
 #include <stdint.h>
@@ -47,6 +47,7 @@ class Watch {
   void follow(bool fresh);
   void end() { path_.n = 0; }
 
+  stream::Runner& stages() { return runner_; }  // the control loop's
   bool read(const At& at, const kilo_telemetry_t& t);
   // A reading that a newer one came with: compared and recorded (EXPECTED flag ASIDE), and neither judged nor kept for
   // the next one's: read() goes on as if it had not been.

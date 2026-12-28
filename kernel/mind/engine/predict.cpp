@@ -1,6 +1,7 @@
 #include "engine/predict.h"
 #include "engine/posture.h"
 #include "engine/work.h"
+#include "state/kilo.h"
 #include "util/fmt.h"
 
 namespace kilo {
@@ -19,25 +20,39 @@ const real kDy[kCorners] = {1, -1, 0, 0};
 const char* const kCornerName[kCorners] = {"left", "right", "forward", "back"};
 }  // namespace
 
+void mirrored(const Prediction& p, Prediction* out) {
+  *out = p;
+  for (int f = 0; f < p.n; f++) out->at[f] = mirrored(p.at[f]);
+  if (p.load_joint >= 3) out->load_joint = tricks::kMirror[p.load_joint];
+}
+
 bool Predictor::is_of(const tricks::Trick& t, bool mirror) const {
   return state_ == PlanState::Ready && t_ != nullptr && mirror_ == mirror && n_frames_ == t.n_frames &&
          crc_ == tricks::trick_crc16(t);
 }
 
 void Predictor::pose(int f, Joints* j) const {
+  if (poses_ != nullptr) {
+    *j = poses_[f];
+    return;
+  }
   for (int k = 0; k < kJoints; k++) {
     int16_t v = tricks::trick_angle(*t_, (uint8_t)f, (uint8_t)k, mirror_);
     j->a[k] = v == (int16_t)KILO_HEAD_NOT_HELD ? (real)0 : (real)v / 16;
   }
 }
 
-PlanState Predictor::ask(const BodyModel& m, const tricks::Trick& t, bool mirror, const Joints* from, bool corners,
-                         real off_mm) {
+PlanState Predictor::ask(const BodyModel& m, const tricks::Trick& t, bool mirror, const state::Moment* from, bool corners,
+                         real off_mm, const Joints* poses, bool settled) {
   t_ = &t;
+  poses_ = poses;
   n_models_ = corners ? kModels : 1;
   off_mm_ = off_mm;
   have_start_ = from != nullptr;
-  if (from != nullptr) start_ = *from;
+  if (from != nullptr) start_ = joints_of(*from);
+  settled_ = settled && from != nullptr;
+  if (settled_)
+    orientation_of((real)from->at[state::kPitch] / 16 - m.imu_pitch_deg, (real)from->at[state::kRoll] / 16 - m.imu_roll_deg, &lying_);
   mirror_ = mirror;
   crc_ = tricks::trick_crc16(t);
   n_frames_ = t.n_frames;
@@ -82,7 +97,7 @@ void Predictor::rock(const char* what, int f, real a, real b) {
 // Where the rigid model topples him from one support onto the next, it has no room that means anything (the
 // centre of mass passes over an edge in no time): those samples do not count.
 void Predictor::add_room(const Joints& j, const Rest& r) {
-  if (r.topples != 0) return;
+  if (r.topples != 0 || poses_ != nullptr) return;
   Room x = tilt_room(m_[0], Servos::Calibrated, j, r);
   for (int w = 0; w < 4; w++)
     if (x.deg[w] < room_[w]) {
@@ -97,8 +112,8 @@ void Predictor::add_room(const Joints& j, const Rest& r) {
 void Predictor::finish(int f, bool back) {
   const Rest& r = cur_[0];
   // the move's least room each way (none at rest without a topple: the end's); past a landing, to its edge
-  int16_t room[4];
-  for (int w = 0; w < 4; w++) {
+  int16_t room[4] = {};
+  for (int w = 0; w < 4 && poses_ == nullptr; w++) {
     if (room_[w] > (real)1e8) {
       Rest end = r;
       end.topples = 0;
@@ -108,18 +123,21 @@ void Predictor::finish(int f, bool back) {
     real deg = landed >= 0 ? planner::m_max(landed, room_[w]) : (room_[w] > (real)1e8 ? 0 : room_[w]);
     room[w] = a16(planner::m_min(deg, kRoomMostDeg));
   }
+  state::Moment& at = p_.at[f];
   if (!back) {
-    p_.pitch[f] = a16(telemetry_pitch(m_[0], r));
-    p_.roll[f] = a16(telemetry_roll(m_[0], r));
+    ends_[f] = r;
+    for (int k = 0; k < kJoints; k++) at.joint[k] = tricks::trick_angle(*t_, (uint8_t)f, (uint8_t)k, mirror_);
+    at.at[state::kPitch] = a16(telemetry_pitch(m_[0], r));
+    at.at[state::kRoll] = a16(telemetry_roll(m_[0], r));
     p_.four_feet[f] = r.contacts == kFeet && r.margin >= kBalanceMarginMm;
     p_.tripod[f] = r.contacts == kHindTripod;
-    p_.support[f] = support_at(m_[0], r);
-    for (int w = 0; w < 4; w++) p_.room[f][w] = room[w];
+    at.support = support_at(m_[0], r);
+    for (int w = 0; w < 4; w++) at.room[w / 2][w % 2] = room[w];
     if (f == t_->loop_end)
       for (int v = 0; v < n_models_; v++) at_end_[v] = cur_[v];
   } else {  // the loop's way back into frame f: the least of it and the first way in
     for (int w = 0; w < 4; w++)
-      if (room[w] < p_.room[f][w]) p_.room[f][w] = room[w];
+      if (room[w] < at.room[w / 2][w % 2]) at.room[w / 2][w % 2] = room[w];
   }
   int16_t w = a16(wide_);
   if (w > p_.wide[f]) p_.wide[f] = w;
@@ -138,6 +156,14 @@ void Predictor::finish(int f, bool back) {
       if (a.drop > p_.drop) p_.drop = a.drop;
       if (a.drop > kDropMaxMm) rock(v == 0 ? "a topple, mm," : "a topple within the model's uncertainty, mm,", f, a.drop, kDropMaxMm);
     }
+  }
+  if (!(f == 0 && !have_start_)) {
+    const Along& a = along_[0];
+    p_.nose_lo = planner::m_min(p_.nose_lo, a.pitch_lo);
+    p_.nose_hi = m_max(p_.nose_hi, a.pitch_hi);
+    p_.roll_most = m_max(p_.roll_most, a.roll_max);
+    p_.topple = m_max(p_.topple, a.drop);
+    p_.touched |= a.contacts;
   }
   if (along_[0].margin < p_.margin) {
     p_.margin = along_[0].margin;
@@ -232,7 +258,8 @@ PlanState Predictor::plan(uint32_t steps) {
       // the corners from where the nominal has him: he lies in one stance, and a corner set down from level
       // may settle in another one his pose also rests on (REST: level on three feet, or rolled onto the
       // right front foot)
-      cur_[0] = rest(m_[0], Servos::Calibrated, to_);
+      cur_[0] = rest(m_[0], Servos::Calibrated, to_, settled_ ? &lying_ : nullptr);
+      p_.nose_start = cur_[0].pitch;
       for (int v = 1; v < n_models_; v++)
         cur_[v] = rest(m_[v], Servos::Calibrated, to_, have_start_ ? &cur_[0] : nullptr);
       if (!have_start_) {
@@ -301,7 +328,31 @@ PlanState Predictor::plan(uint32_t steps) {
   return state_;
 }
 
-bool Predictor::build(const BodyModel& m, const tricks::Trick& t, bool mirror, const Joints* from, bool corners) {
+void Predictor::hold(const Prediction& p) {
+  p_ = p;
+  state_ = PlanState::Ready;
+  asked_ = steps_ = slices_ = 0;
+  if (!p_.tips) return;
+  tip_text(p_.tip, why_buf_, sizeof why_buf_);  // (the words were the one's that made it)
+  p_.why = why_buf_;
+}
+
+void Predictor::take(const BodyModel& m, const Foresee& a) {
+  if (a.id != asked_ || state_ == PlanState::None) {
+    ask(m, *a.trick, a.mirror, a.known ? &a.from : nullptr, a.corners, kComUncertainMm, nullptr, a.settled);
+    asked_ = a.id;
+    steps_ = slices_ = 0;
+  }
+  if (a.steps == 0) return;
+  const uint32_t before = work().rest_steps;
+  plan(a.steps);
+  steps_ += work().rest_steps - before;
+  slices_++;
+}
+
+void move_predict(const state::Body& body, const Foresee& ask, Predictor* out) { out->take(body, ask); }
+
+bool Predictor::build(const BodyModel& m, const tricks::Trick& t, bool mirror, const state::Moment* from, bool corners) {
   if (ask(m, t, mirror, from, corners) != PlanState::Planning) return false;
   return plan(kAllSteps) == PlanState::Ready;
 }

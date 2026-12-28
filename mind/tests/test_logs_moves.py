@@ -1,0 +1,47 @@
+"""The recorded plays made again by today's planner and put to the one check (kilo.logs.moves; kernel/host/core/moves.cpp)."""
+
+from pathlib import Path
+
+import pytest
+
+from kilo.logs import flight, moves
+from kilo.protocol import kilo_protocol as P
+
+DATA = Path(__file__).resolve().parents[2] / "data"
+
+
+def plays(boot: int) -> list[dict]:
+    return moves.of(flight.load(DATA / f"rec-card-b{boot}.krec"), str(boot))
+
+
+@pytest.mark.parametrize("boot", [32, 44])
+def test_the_poses_sent_are_made_again(boot):
+    named = [p for p in plays(boot) if p["made"] != "nothing makes it" and not p["old_design"]]
+    assert len(named) >= 8 and {p["made"] for p in named} == {"same"}
+    # a way that took longer than it is made: the watch held the keys, or he was stopped before its end
+    assert all(p["same_times"] == 1 or p["holds"] > 0 or p["reason"] != "DONE" for p in named)
+
+
+def test_a_move_made_otherwise_since_is_told():
+    old = {p["trick"]: p for p in plays(22) if p["made"] == "other poses" and not p["old_design"]}
+    # the left front leg was sent past the end of its servos' travel then
+    assert set(old) == {"butt_up", "dig"} and old["butt_up"]["first_diff"] > 0 and old["butt_up"]["most_diff"] > 0
+
+
+def test_the_check_says_what_it_finds_and_what_refuses():
+    by = {p["trick"]: p for b in (24, 32, 37, 44) for p in plays(b)}
+    rear = by["rear_up"]
+    assert rear["refused"] == "NONE" and rear["over"] == 1 and rear["found"] & P.MoveFound.MARGINS and rear["edge_mm"] >= 3
+    scratch = next(p for b in range(19, 39) if (DATA / f"rec-card-b{b}.krec").exists() for p in plays(b) if p["trick"] == "scratch")
+    # one of the original's: the model with his weight 3 mm to the left has him over, and its own margins let it play
+    assert scratch["found"] & P.MoveFound.TIPS and scratch["found"] & P.MoveFound.CORNER and not scratch["found"] & P.MoveFound.MARGINS
+    assert scratch["refused"] == "NONE" and scratch["over"] == 1 and scratch["tip"] == "lf_hip" and scratch["outcome"] == "held"
+    hi = by["hi"]
+    assert hi["ways"] >= 8 and hi["stop_tips"] == 0 and hi["stop_edge_mm"] > 3
+
+
+def test_a_row_a_move():
+    rows = {(r["move"], r["from"]): r for r in moves.table(plays(44))}
+    r = rows["rear_up", "stand"]
+    assert r["plays"] == 2 and r["same_times"] + r["held_up"] == 2 and r["outcomes"] == {"held": 1, "fell": 1}
+    assert "rear_up from stand: 2 plays" in moves.text([r])

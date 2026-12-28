@@ -89,9 +89,16 @@ extern const PostureRow kPostureRows[KILO_POSTURE_ROWS];
 // The joints of a body posture (KILO_POSTURE_STAND, _SIT, _REST, _CALIB, _ZERO): the body's table, the
 // spec's [[postures]] (KILO_POSTURE_TABLE_INIT, body/src/core/posture.cpp). False for another posture.
 bool posture_joints(uint8_t posture, Joints* j);
+// Kilo in a body posture: its joints (STANCE: STAND's legs, which a move starts from there), its attitude, all four feet
+// to balance through (STAND and SIT stand on them by the model, mind/tests/test_one_model.py). False: LIMP, or none.
+bool posture_moment(uint8_t posture, state::Moment* m);
 // The attitude the one model predicts TELEMETRY reads there (spec [[postures]], STANCE's too), degrees:
 // pitch nose down +, roll right side up +. The body's reference while it holds the posture. False for LIMP.
 bool posture_attitude(uint8_t posture, real* pitch, real* roll);
+// A posture the board carries out by its own change (the calibration's, STANCE, REST or STAND asked of it outright): every
+// joint at once along the cosine, over `ticks` (0: its own). As a trick of the one frame `f`, for the predictor to follow
+// as it follows any move. False: LIMP, or none.
+bool board_change(const BodyModel& m, uint8_t posture, int ticks, tricks::Keyframe* f, tricks::Trick* t);
 // A trick's frame into a body posture, every joint (cosine, `dur` ticks, no hold): the way a move made
 // on STAND starts from SIT and comes back to it (the pee, the paw wash). False for another posture.
 bool posture_frame(uint8_t posture, int dur, tricks::Keyframe* f);

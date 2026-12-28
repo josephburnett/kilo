@@ -392,12 +392,13 @@ void Walker::read(const kilo_telemetry_t& m, int64_t tick) {
     watch::At at;
     at.tick = m.tick;
     at.ms = (uint32_t)(tick - watch_from_) * KILO_TICK_MS;
-    if (watch_.read(at, m)) {
-      const Lean before = lean_;
-      runner_.run<streams::WalkLean>(m.tick, 0, &lean_, watch_.off(), *sway, before);
-      const kilo_rec_lean_t r = lean_record(lean_);
-      if (obs_ != nullptr) obs_->on_walk_stream(KILO_WALK_RECORD_LEAN, &r, sizeof r);
-    }
+    watch_.read(at, m);
+  }
+  if (sway != nullptr && tick >= watch_from_) {  // (what the lift and the landing go by asks nothing of the watch)
+    const Lean before = lean_;
+    runner_.run<streams::WalkLean>(m.tick, 0, &lean_, reading_, *sway, before);
+    const kilo_rec_lean_t r = lean_record(lean_);
+    if (obs_ != nullptr) obs_->on_walk_stream(KILO_WALK_RECORD_LEAN, &r, sizeof r);
   }
   hold();
 }

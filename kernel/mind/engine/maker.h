@@ -62,14 +62,8 @@ struct MoveAsk {
   int count = 0;             // the face wash's strokes, the pee's tail twitches
 };
 
-// What says whether a move of this name may play. A move with other checks than the predictor's gets its nominal path
-// alone while it plays (tricks/player.h): no corners, so no widening by them and no verdict.
-enum class Checks : uint8_t {
-  Predictor,  // the predictor's, its corners' verdict
-  Screen,     // a skill: the same corners, along the move as it was made (engine/skill.h)
-  Own,        // the rear-up's and the get-up's: made with their own (engine/rear.h, engine/pop.h)
-};
-Checks checks_of(const char* name);
+using tricks::Checks;
+Checks checks_of(const char* name);  // of a move by its name
 // Of a move's frames as they are named, the first of its planned way down, from where a stop goes on with the frames
 // themselves (tricks/model.h land_to); n: none of it is known.
 int way_down_from(const char* name, const char* const* names, int n);

@@ -237,7 +237,7 @@ def test_what_he_felt_is_held_to_what_is_made_of_the_readings_again():
     recording from before the loop is not asked for it."""
     quiet = {"mode": P.Mode.IDLE, "flags": P.TelemetryFlags.SERVOS_POWERED}
 
-    def tape(leave_out: P.WalkRecord | None = None, fmt: int = 25) -> dict:
+    def tape(leave_out: P.WalkRecord | None = None, fmt: int = 27) -> dict:
         t = Tape()
         t.typed(999_999, P.WalkRecord.START, P.RecStart(walk_format=fmt))
         for i in range(300):

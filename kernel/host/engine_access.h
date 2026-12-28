@@ -4,6 +4,7 @@
 #ifndef KILO_HOST_ENGINE_ACCESS_H
 #define KILO_HOST_ENGINE_ACCESS_H
 #include "engine/maker.h"
+#include "engine/posture.h"
 #include "engine/walker.h"
 #include "remote/client.h"
 #include "request/goal.h"
@@ -15,7 +16,11 @@ namespace kilo {
 struct EngineTestAccess {
   static uint32_t play(tricks::TrickPlayer& p, const tricks::Trick& t, bool mirror = false,
                        uint8_t speed_q6 = tricks::kSpeedUnity, const char** why = nullptr) {
-    return p.start(t, mirror, speed_q6, why);
+    // (he is in the posture latched, as the request path has it)
+    const Goal* g = p.link_.goal(KILO_MSG_SET_POSTURE);
+    state::Moment from;
+    const bool known = g != nullptr && engine::posture_moment(g->payload[1], &from);
+    return p.start(t, known ? &from : nullptr, mirror, speed_q6, why);
   }
   static const char* walk(engine::Walker& w, const engine::WalkGoal& g) { return w.start(g); }
   static uint32_t ask(engine::Maker& m, const engine::MoveAsk& a) { return m.ask(a); }

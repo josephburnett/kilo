@@ -118,6 +118,30 @@ struct kr_asked_frame {
   int32_t support;
 };
 
+// ---- a recorded play made again, and put to the one check (moves.cpp) ------------------------------------------
+struct kr_move {
+  int64_t t_us;       // the play's start on the body, as the learning has it (learn.h)
+  char trick[24], tip[32], margin[72];
+  int32_t design, today;        // as recorded; [designs] now
+  int32_t start;                // enum posture
+  int32_t frames;               // sent, to its end or a stop
+  int32_t whole;                // 1: it played to its last key
+  int32_t made;                 // enum kr_made
+  int32_t first_diff;           // the first frame (played out) whose pose is another; -1: none
+  double most_diff;             // ... the most any joint of any differs, degrees
+  int32_t same_times;           // every way and stay as long as it was sent
+  int32_t holds;                // the watch held the keys this often: its times are then longer
+  int32_t refused, found, balance, load, over;  // enum move_check, flags move_found, enum limit_says twice; rec_check over
+  double margin_mm, edge_mm, load_kgcm;
+  int32_t tip_frame, tip_shift;
+  int32_t ways, stop_tips, stop_nominal, stop_frame, stop_landing, stop_shift, stop_limit, stop_limit_frame;  // STOP_WAYS
+  double stop_edge_mm, stop_load_kgcm;
+  char stop_tip[32];
+  int32_t again;                // its FORESEEN, CHECK and STOP_WAYS made again: 1 alike, 0 not, -1 it has none or cannot be
+  char differs[48];             // ... the record that is not
+};
+enum kr_made { KR_MADE_NOT = 0, KR_MADE_SAME = 1, KR_MADE_OTHER = 2, KR_MADE_FAILED = 3 };  // NOT: nothing makes it by its name
+
 // ---- the run card (run_card.cpp says how each is judged) ---------------------------------------------------
 // count: the readings past the near share (a walk: the legs landed at once).
 // Times on the card are the mind's uptime: `t0_us` taken off (as its log lines count).
@@ -248,6 +272,8 @@ int kr_plays(const void* r, int64_t lo, int64_t hi, kr_play* o, int cap);
 // (8), length (4) and payload. own: with the attitudes of the recording's own model where it has them, else today's.
 // Freed by kr_free; null: nothing to compare (o says what there is).
 uint8_t* kr_ask(const void* r, int64_t play_us, int own, kr_asked* o, kr_asked_frame* frames, int cap, uint32_t* n);
+// Every play that was sent keys, made again by today's planner and put to the one check; how many there are.
+int kr_moves(const void* r, kr_move* out, int cap);
 int kr_own_checks(const char* name);  // engine/maker.h checks_of: by its own (the rear-up, the get-up)
 int kr_nearest_posture(double nose_up, double roll);  // the posture whose attitude by the model is nearest
 int kr_watch(const void* r, int64_t lo, int64_t hi, kr_watched* o, int cap);

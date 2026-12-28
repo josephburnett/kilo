@@ -231,10 +231,10 @@ void test_plays_through_the_stream_to_done() {
                       KILO_POSE_FLAGS_JOINT_LB;
   const engine::Prediction& pr = r.player.prediction();
   CHECK(r.player.result().predicted && pr.n == hi->n_frames && !pr.tips);
-  CHECKF(k[0].epoch == 4 && k[0].flags == (all | KILO_POSE_FLAGS_EASE) && k[0].support == pr.support[0] &&
-             (pr.support[0] & 0xF) != 0,
+  CHECKF(k[0].epoch == 4 && k[0].flags == (all | KILO_POSE_FLAGS_EASE) && k[0].support == pr.at[0].support &&
+             (pr.at[0].support & 0xF) != 0,
          "flags %u support %u", k[0].flags, k[0].support);
-  CHECKF(k[0].pitch == pr.pitch[0] && k[0].roll == pr.roll[0] && pr.pitch[0] != 0, "pitch %d roll %d", k[0].pitch,
+  CHECKF(k[0].pitch == pr.at[0].at[state::kPitch] && k[0].roll == pr.at[0].at[state::kRoll] && pr.at[0].at[state::kPitch] != 0, "pitch %d roll %d", k[0].pitch,
          k[0].roll);
   CHECK(k[0].head[0] == hi->frames[0].ang[0] * 16 && k[0].head[2] == hi->frames[0].ang[2] * 16 &&
         k[0].leg[0] == hi->frames[0].ang[3] * 16 && k[0].leg[1] == hi->frames[0].ang[7] * 16 &&
@@ -379,8 +379,8 @@ void test_every_move_is_watched() {
   {  // the model says the old pee tips him over: refused before a key goes out, and why
     engine::Predictor pr;
     Trick t = old_pee();
-    engine::Joints from;
-    CHECK(engine::posture_joints(KILO_POSTURE_SIT, &from));
+    state::Moment from;
+    CHECK(engine::posture_moment(KILO_POSTURE_SIT, &from));
     CHECK(pr.build(planner::BodyModel(), t, false, &from));
     CHECKF(pr.result().tips && pr.result().tip.frame == 1, "tips %d at %d: %s", (int)pr.result().tips,
            pr.result().tip.frame, pr.result().why ? pr.result().why : "-");
@@ -390,9 +390,9 @@ void test_every_move_is_watched() {
     r.body.sent.clear();
     CHECK(test::play(r.player, t) != 0);
     CHECK(r.run_until([&] { return !r.player.busy(); }, 2000));
-    CHECKF(r.player.result().state == PlayState::Failed && r.player.result().refused && r.keys().empty() &&
+    CHECKF(r.player.result().state == PlayState::Failed && r.player.result().check.refused && r.keys().empty() &&
                r.player.prediction().tips,
-           "state %d refused %d keys %zu", (int)r.player.result().state, (int)r.player.result().refused, r.keys().size());
+           "state %d refused %d keys %zu", (int)r.player.result().state, (int)r.player.result().check.refused, r.keys().size());
   }
   {  // the engine's pee: not refused; on a body that does what the model says it plays to its end, every key
      // carrying the model's attitude, the board's balance on while he is on four feet and off with the leg up
@@ -407,7 +407,7 @@ void test_every_move_is_watched() {
     CHECK(test::play(r.player, pee.trick()) != 0);
     CHECK(r.run_until([&] { return !r.player.busy(); }, 12000));
     const PlayResult& res = r.player.result();
-    CHECKF(res.state == PlayState::Done && res.reason == kDone && res.predicted && !res.refused && !res.off_balance,
+    CHECKF(res.state == PlayState::Done && res.reason == kDone && res.predicted && !res.check.refused && !res.off_balance,
            "state %d reason %d guard %s", (int)res.state, (int)res.reason, res.guard ? res.guard : "-");
     CHECKF(res.worst.any && std::abs(res.worst.off) < 3 * 16, "worst %d axis %d frame %d at %u us", res.worst.off,
            res.worst.axis, res.worst.frame, (unsigned)res.worst.us);
@@ -502,8 +502,12 @@ void test_gates() {
   // the gates alone: the move without its watch (test_pop_watch has it), the scripted body lying anywhere
   static Trick t;
   t = pop.trick();
-  t.track_a16 = nullptr;
-  t.track_roll_a16 = nullptr;
+  static engine::Prediction loose;
+  loose = *t.own;
+  loose.band = 0;
+  for (auto& f : loose.at) f.at[state::kRoll] = f.at[state::kPitch] = 0;  // (this body goes where the keys say)
+  t.own = &loose;
+  t.watch_from = t.watch_until = 3;
   CHECK(t.n_gates == 2 && trick_problem(t) == nullptr);
   // the tick of the catch's key (frame 3) less the throw's (frame 2), and how the gates opened, for a body
   // lying at `roll` turning at `rate` (a16)
@@ -604,7 +608,6 @@ void test_pop_watch() {
 const Keyframe kStill[3] = {{10, 10, kCosine, {0, 0, 0, 30, 30, -30, -30, 30, 30, -30, -30}},
                             {25, 25, kCosine, {0, 0, 0, 30, 30, -30, -30, 30, 30, -30, -30}},
                             {25, 25, kLinear, {0, 0, 0, 30, 30, -30, -30, 30, 30, -30, -30}}};
-const int16_t kZero[3] = {0, 0, 0};
 
 Trick still_trick() {
   Trick t = {};
@@ -622,10 +625,10 @@ engine::Prediction said(double pitch, double roll, uint8_t support = 15) {
   engine::Prediction p;
   p.n = 3;
   for (int f = 0; f < 3; f++) {
-    p.pitch[f] = (int16_t)(f == 0 ? 0 : pitch * 16);
-    p.roll[f] = (int16_t)(f == 0 ? 0 : roll * 16);
-    p.support[f] = support;
-    for (int k = 0; k < 4; k++) p.room[f][k] = 320;
+    p.at[f].at[state::kPitch] = (int16_t)(f == 0 ? 0 : pitch * 16);
+    p.at[f].at[state::kRoll] = (int16_t)(f == 0 ? 0 : roll * 16);
+    p.at[f].support = support;
+    for (auto& way : p.at[f].room) way[0] = way[1] = 320;
   }
   return p;
 }
@@ -679,7 +682,7 @@ void test_room_watch() {
   const engine::Prediction still = said(0, 0);
   auto on = [&](Stages& w, const engine::Prediction& p) {
     w = Stages();
-    play_path(t, kSpeedUnity, false, &p, &w.path);
+    play_path(t, kSpeedUnity, p, &w.path);
   };
   static Stages w;
   on(w, still);  // following the model: never
@@ -740,16 +743,15 @@ void test_room_watch() {
     w.path.move = KILO_WATCH_MOVE_LANDING;
     CHECK(first_stop(w, [](double x) { return 60.0 * x; }) == 0 && w.r.off[0] > 100 * 16);
     w = Stages();
-    way_back_path(0, 0, 25, 1, 0, &w.path);
+    state::Moment level;
+    level.support = 15;
+    way_back_path(level, 25, 1, 0, &w.path);
     CHECK(first_stop(w, [](double x) { return 60.0 * x; }) == 0 && w.r.off[0] > 100 * 16);
   }
-  {  // no room given (nothing predicted it): compared where the move has a path of its own, never stopped
-    Trick own = t;
-    own.track_a16 = kZero;
+  {  // no prediction: nothing is compared
     w = Stages();
-    play_path(own, kSpeedUnity, false, nullptr, &w.path);
-    CHECK(first_stop(w, [](double x) { return 60.0 * x; }) == 0);
-    CHECK(w.e.any && !w.e.predicted[watch::kRoll] && w.e.predicted[watch::kPitch] && w.r.off[watch::kRoll] > 100 * 16);
+    play_path(t, kSpeedUnity, engine::Prediction(), &w.path);
+    CHECK(first_stop(w, [](double x) { return 60.0 * x; }) == 0 && !w.e.any);
   }
   {  // behind the move is not past it: the model rolls him to 20 in frame 1, he stays level (where the move
      // started): never; past where it started by more than the room: stopped
@@ -766,11 +768,11 @@ void test_room_watch() {
                                      {1, 0, kLinear, {0, 0, 0, 30, 30, -30, -30, 30, 30, -30, -30}},
                                      {1, 60, kLinear, {0, 0, 0, 30, 30, -30, -30, 30, 30, -30, -30}}};
     engine::Prediction jump = said(0, 0);
-    jump.roll[1] = -13 * 16;
+    jump.at[1].at[state::kRoll] = -13 * 16;
     Trick b = still_trick();
     b.frames = blip;
     w = Stages();
-    play_path(b, kSpeedUnity, false, &jump, &w.path);
+    play_path(b, kSpeedUnity, jump, &w.path);
     int worst = 0;
     for (uint32_t i = 0; i < 75; i++) {
       CHECK(w.read(i * 40000, 0).action == KILO_WATCH_ACTION_NONE);
@@ -802,10 +804,10 @@ void test_losing_on_fewer_than_four_feet() {
     Trick t = still_trick();
     if (down) t.land_to = land;
     engine::Prediction p = said(0, 0, support);
-    for (auto& f : p.room)
-      for (int16_t& r : f) r = 90 * 16;
+    for (auto& f : p.at)
+      for (auto& way : f.room) way[0] = way[1] = 90 * 16;
     w = Stages();
-    play_path(t, kSpeedUnity, false, &p, &w.path);
+    play_path(t, kSpeedUnity, p, &w.path);
     return first_stop(w, roll);
   };
   auto steady = [](double x) { return x < 1 ? 0.0 : -20 * (x - 1); };
@@ -844,11 +846,11 @@ void test_not_up() {
   static Stages w;
   auto run = [&](double up, uint8_t support) {
     engine::Prediction p = said(-up, 0, support);
-    p.support[0] = 15;
-    for (auto& f : p.room)
-      for (int16_t& r : f) r = 90 * 16;
+    p.at[0].support = 15;
+    for (auto& f : p.at)
+      for (auto& way : f.room) way[0] = way[1] = 90 * 16;
     w = Stages();
-    play_path(still_trick(), kSpeedUnity, false, &p, &w.path);
+    play_path(still_trick(), kSpeedUnity, p, &w.path);
     return first_stop(w, [](double) { return 0.0; });
   };
   const uint8_t hind = KILO_SUPPORT_FLAGS_RB | KILO_SUPPORT_FLAGS_LB | KILO_SUPPORT_FLAGS_TAIL;
@@ -864,14 +866,16 @@ void test_not_up() {
 void test_too_fast() {
   static engine::Rear rear;
   CHECK(rear.build(planner::BodyModel(), engine::RearGoal()));
-  const TooFast f = too_fast(kBody, rear.trick(), kSpeedUnity, nullptr, nullptr);
+  static engine::Predictor pr;
+  CHECK(pr.build(planner::BodyModel(), rear.trick(), false, nullptr, false));
+  const TooFast f = too_fast(kBody, rear.trick(), kSpeedUnity, pr.result());
   bool lower = false;
   for (int i = 0; i < f.n; i++)
     lower = lower || (std::strcmp(rear.trick().frame_names[f.at[i].frame], "lower") == 0 && !f.at[i].roll && f.at[i].rate > 100 &&
                       f.at[i].rate < 130);
   CHECKF(lower, "%u moves faster than %d deg/s", f.n, f.follows);
   Trick t = still_trick();
-  CHECK(too_fast(kBody, t, kSpeedUnity, kZero, kZero).n == 0);
+  CHECK(too_fast(kBody, t, kSpeedUnity, said(0, 0)).n == 0);
 }
 
 // The move's knot (engine/predict.h). Boot 23: lying down from standing, the left front knee (j12) reaches
@@ -889,8 +893,8 @@ void test_the_watch_follows_the_bend() {
     g.posture = down ? KILO_POSTURE_REST : KILO_POSTURE_STAND;
     CHECK(mv.build_from(m, down ? KILO_POSTURE_STAND : KILO_POSTURE_REST, g));
     const Trick& t = mv.trick();
-    engine::Joints from;
-    CHECK(engine::posture_joints(down ? KILO_POSTURE_STAND : KILO_POSTURE_REST, &from));
+    state::Moment from;
+    CHECK(engine::posture_moment(down ? KILO_POSTURE_STAND : KILO_POSTURE_REST, &from));
     static engine::Predictor pr;
     CHECK(pr.build(m, t, false, &from));
     const engine::Prediction& p = pr.result();
@@ -905,7 +909,7 @@ void test_the_watch_follows_the_bend() {
     // the watch: half way through the move (before the knot lying down, after it standing up) the line
     // through the knot is level lying down and already level standing up; the line without it was half way
     static watch::Path path;
-    play_path(t, kSpeedUnity, false, &p, &path);
+    play_path(t, kSpeedUnity, p, &path);
     int16_t level = (int16_t)planner::round_i(m.imu_roll_deg * 16);
     const int16_t start[2] = {down ? level : (int16_t)(-8 * 16), 0};  // lying: the right side 8 deg down
     uint32_t from_us = 0;
@@ -948,12 +952,12 @@ void test_the_rear_up_balances_on_the_tripod() {
   for (size_t i = 0; i < k.size() && i < want.size(); i++) {
     uint8_t f = want[i].frame;
     // every key declares what the model has him standing on there, and he always stands on something
-    CHECKF(k[i].support == pr.support[f] && (pr.support[f] & 0xF) != 0, "%s: support %u", ru.frame_names[f],
+    CHECKF(k[i].support == pr.at[f].support && (pr.at[f].support & 0xF) != 0, "%s: support %u", ru.frame_names[f],
            k[i].support);
     if (pr.tripod[f]) {
       on_tripod++;
       CHECKF(k[i].support == tripod, "%s: support %u", ru.frame_names[f], k[i].support);
-      CHECKF(k[i].pitch == -ru.track_a16[f] && k[i].pitch < -50 * 16, "%s: pitch %d", ru.frame_names[f], k[i].pitch);
+      CHECKF(k[i].pitch == pr.at[f].at[state::kPitch] && k[i].pitch < -50 * 16, "%s: pitch %d", ru.frame_names[f], k[i].pitch);
     }
     top = top || std::strcmp(ru.frame_names[f], "rear") == 0;
   }
@@ -969,7 +973,7 @@ void test_the_rear_up_balances_on_the_tripod() {
                    !std::strcmp(n, "resettle");
     // the front feet down with the tail's tip: all four feet (the joint-space balance); the way down's first
     // move plays on what both its ends have, the hind feet and the tail (the hind legs' roll)
-    if (between) CHECKF(!pr.tripod[f] && (pr.support[f] & 0xF) == 0xF, "%s: support %u", n, pr.support[f]);
+    if (between) CHECKF(!pr.tripod[f] && (pr.at[f].support & 0xF) == 0xF, "%s: support %u", n, pr.at[f].support);
   }
   CHECK(top && on_tripod >= 10);
 }
@@ -992,15 +996,15 @@ void test_every_move_says_what_he_stands_on() {
   auto check = [&](const std::string& name, const Trick& t, uint8_t from_posture, bool mirror) {
     const char* problem = trick_problem(t);
     CHECKF(problem == nullptr && !(t.flags & kTrickFallOk), "%s: %s", name.c_str(), problem ? problem : "FALL_OK");
-    engine::Joints from;
-    bool have_from = engine::posture_joints(from_posture, &from);
+    state::Moment from;
+    bool have_from = engine::posture_moment(from_posture, &from);
     static engine::Predictor p;
-    CHECKF(p.ask(m, t, mirror, have_from ? &from : nullptr, t.track_a16 == nullptr) == engine::PlanState::Planning &&
+    CHECKF(p.ask(m, t, mirror, have_from ? &from : nullptr, t.checks == Checks::Predictor) == engine::PlanState::Planning &&
                p.plan(engine::kAllSteps) == engine::PlanState::Ready,
            "%s: no prediction", name.c_str());
     const engine::Prediction& r = p.result();
     CHECKF(r.n == t.n_frames, "%s: %d frames predicted of %d", name.c_str(), r.n, t.n_frames);
-    if (r.tips && t.track_a16 == nullptr) {  // refused by the player: no key goes out
+    if (r.tips && t.checks == Checks::Predictor) {  // refused by the player: no key goes out
       refused += " " + name;
       return;
     }
@@ -1008,13 +1012,13 @@ void test_every_move_says_what_he_stands_on() {
     std::string none;
     for (int f = 0; f < r.n; f++) {
       frames++;
-      if ((r.support[f] & 0xF) != 0) continue;
+      if ((r.at[f].support & 0xF) != 0) continue;
       // the exception: the model has him lying (on his back or a side: his attitude past what POSE carries),
       // and the key says nothing can push
-      bool lying = r.pitch[f] < KILO_POSE_PITCH_MIN || r.pitch[f] > KILO_POSE_PITCH_MAX ||
-                   r.roll[f] < KILO_POSE_ROLL_MIN || r.roll[f] > KILO_POSE_ROLL_MAX;
-      CHECKF(lying && r.support[f] == engine::kNothingPushes, "%s frame %d declares %u: no foot on the floor",
-             name.c_str(), f, (unsigned)r.support[f]);
+      bool lying = r.at[f].at[state::kPitch] < KILO_POSE_PITCH_MIN || r.at[f].at[state::kPitch] > KILO_POSE_PITCH_MAX ||
+                   r.at[f].at[state::kRoll] < KILO_POSE_ROLL_MIN || r.at[f].at[state::kRoll] > KILO_POSE_ROLL_MAX;
+      CHECKF(lying && r.at[f].support == engine::kNothingPushes, "%s frame %d declares %u: no foot on the floor",
+             name.c_str(), f, (unsigned)r.at[f].support);
       none += " " + std::to_string(f);
     }
     if (!none.empty()) lying += " " + name + " (" + none.substr(1) + ")";
@@ -1085,7 +1089,7 @@ void test_every_move_says_what_he_stands_on() {
     g.left = left;
     CHECK(pop.build(m, g));
     const Trick& t = pop.trick();
-    CHECK(t.track_support != nullptr && trick_problem(t) == nullptr);
+    CHECK(t.own != nullptr && t.own->n == t.n_frames && trick_problem(t) == nullptr);
     for (int f = 0; f < t.n_frames; f++) {
       frames++;
       uint8_t want = f == 3 ? (uint8_t)0xF : engine::kNothingPushes;
@@ -1105,8 +1109,90 @@ void test_every_move_says_what_he_stands_on() {
               moves, frames, lying.c_str(), refused.empty() ? " none" : refused.c_str());
 }
 
+// The one check (engine/check.h): what it finds and what refuses are two things, and a move's maker answers for what its
+// own checks cover.
+void test_the_one_check() {
+  static engine::Predictor p;
+  auto check = [&](const Trick& t, uint8_t at, const limits::Evidence& e) {
+    engine::Foresee a;
+    static uint32_t id = 0;
+    a.id = ++id;
+    a.trick = &t;
+    a.known = engine::posture_moment(at, &a.from);
+    engine::move_predict(kBody, a, &p);
+    CHECK(p.state() == engine::PlanState::Ready && p.steps() > 0 && p.slices() == 1);
+    engine::CheckAsk ask;
+    ask.trick = &t;
+    ask.evidence = e;
+    engine::Checked c;
+    engine::move_check(kBody, ask, p, &c);
+    CHECK(c.done);
+    return c;
+  };
+  const limits::Evidence none = {};
+  const engine::Checked pee = check(old_pee(), KILO_POSTURE_SIT, none);
+  CHECKF(pee.refused == KILO_MOVE_CHECK_TIPS && (pee.found & KILO_MOVE_FOUND_TIPS) && !pee.over(), "%u %u", pee.refused, pee.found);
+  // the original's: the model has scratch go over with his weight to the left, its margins do not; high five the other way
+  const engine::Checked scratch = check(test::skill("scratch", KILO_POSTURE_STAND), KILO_POSTURE_STAND, none);
+  CHECKF(scratch.refused != KILO_MOVE_CHECK_TIPS && (scratch.found & KILO_MOVE_FOUND_CORNER) && scratch.margin == nullptr, "%u %u",
+         scratch.refused, scratch.found);
+  const engine::Checked five = check(test::skill("high_five", KILO_POSTURE_SIT), KILO_POSTURE_SIT, none);
+  CHECKF((five.found & KILO_MOVE_FOUND_MARGINS) && !(five.found & KILO_MOVE_FOUND_TIPS) && five.margin != nullptr, "%u", five.found);
+  // a move the recordings show him fall in is refused, whoever made it
+  const limits::BalanceRow fell[] = {{"scratch", move_design("scratch"), 1, 0, 2}};
+  CHECK(check(test::skill("scratch", KILO_POSTURE_STAND), KILO_POSTURE_STAND, {nullptr, 0, fell, 1}).refused == KILO_MOVE_CHECK_FALLS);
+  // a prediction kept is the same prediction
+  const engine::Prediction kept = p.result();
+  p.hold(kept);
+  CHECK(p.state() == engine::PlanState::Ready && p.steps() == 0 && p.result().tips == kept.tips && std::memcmp(p.result().at, kept.at, sizeof kept.at) == 0);
+}
+
+// Where a stop would take him (engine/stops.h): from each frame that differs, into the way down where it has one, else
+// straight back; each followed from the attitude he is in there.
+void test_where_a_stop_takes_him() {
+  const Trick& hi = test::skill("hi", KILO_POSTURE_STAND);
+  static engine::Predictor p, q;
+  state::Moment stand;
+  CHECK(engine::posture_moment(KILO_POSTURE_STAND, &stand) && p.build(kBody, hi, false, &stand));
+  static engine::StopWays w;
+  auto run = [&](const Trick& t) {
+    w.begin(t, kSpeedUnity, p.result(), {}, kBody.probe_step_s);
+    int straight = 0, landing = 0;
+    while (const engine::Foresee* a = w.next()) {
+      CHECK(a->known && a->settled && a->corners && w.next() == a);  // (the same until it is taken)
+      straight += a->trick->n_frames == 1;
+      landing += a->trick->n_frames > 1;
+      engine::move_predict(kBody, *a, &q);
+      // it starts where the move has him: his attitude there, not the one those joints find from level
+      w.took(q.result());
+    }
+    CHECK(w.found().done && w.found().ways == straight + landing && w.next() == nullptr);
+    return landing;
+  };
+  CHECK(run(hi) > 0 && w.found().tips == 0 && w.found().frame < 0 && w.found().edge > 3);
+  std::printf("stops: hi: %u ways, the nearest %.1f mm inside (frame %d)\n", w.found().ways, (double)w.found().edge, w.found().edge_frame);
+  // a body whose weight is far to the right goes over where Kilo does not, but not from every frame: the ways say which stop
+  state::Body* odd = new state::Body(power::MoveTable{nullptr, 0, 7400});
+  odd->com_dy_mm -= 30;
+  w.begin(hi, kSpeedUnity, p.result(), {}, kBody.probe_step_s);
+  while (const engine::Foresee* a = w.next()) {
+    engine::move_predict(*odd, *a, &q);
+    w.took(q.result());
+  }
+  std::printf("stops: hi with his weight 30 mm to the right: %u of %u tip him, the first in frame %d\n", w.found().tips, w.found().ways, w.found().frame);
+  CHECK(w.found().tips > 0 && w.found().tips < w.found().ways && w.found().nominal > 0 && w.found().frame >= 0 && w.found().tip.point >= 0);
+  delete odd;
+  // a get-up has none: he lies, and stops where he is
+  static engine::Pop pop;
+  CHECK(pop.build(kBody, engine::PopGoal()));
+  w.begin(pop.trick(), kSpeedUnity, pop.prediction(), {}, kBody.probe_step_s);
+  CHECK(w.next() == nullptr && !w.found().done && w.found().ways == 0);
+}
+
 int main() {
   return run_cases("tricks", {
+      CASE(test_the_one_check),
+      CASE(test_where_a_stop_takes_him),
       CASE(test_the_watch_follows_the_bend),
       CASE(test_room_watch),
       CASE(test_losing_on_fewer_than_four_feet),

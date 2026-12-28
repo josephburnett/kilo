@@ -279,6 +279,7 @@ class Alive {
   tricks::Trick stand_ = {};
   BodyPose stand_pose_ = {0, 0, 0, 0};  // the last standing move's largest pose
   uint32_t play_ = 0;
+  engine::Foresee foresee_;
   engine::Predictor pred_;          // the small move drawn, predicted before it is played
   bool drawn_ = false;              // ... one is being predicted
   bool drawn_standing_ = false;
@@ -303,7 +304,8 @@ class Alive {
   uint32_t tricks_ = 0, trick_failures_ = 0;
   char what_[96] = {};
   char refused_[160] = {};  // an asked trick's refusal, owed to the remote (asked_refused())
-  uint8_t refused_reason_ = KILO_KEY_REASON_NONE;  // enum key_reason; NONE: none owed
+  uint8_t refused_reason_ = KILO_KEY_REASON_NONE;  // enum key_reason
+  bool refusal_owed_ = false;
 };
 
 }  // namespace behaviour

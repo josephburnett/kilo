@@ -18,22 +18,6 @@ constexpr int kRB = planner::RB, kLB = planner::LB;
 constexpr real kDownRate = (real)105 / kStretchDownTicks;  // the original's pace down (the front shoulders' 105 deg)
 constexpr real kBackRate = (real)105 / kStretchBackTicks;  // ...and back up
 
-real sigma(int leg) { return kFront[leg] ? (real)1.0 : (real)-1.0; }
-
-// A leg's foot (x forward of its shoulder, z below it, mm) from its two joint angles (OpenCat degrees).
-void foot_of(const BodyModel& m, int leg, real sh, real kn, real* x, real* z) {
-  m.fk(radians(-sh), radians(sigma(leg) * 90 - kn), x, z);
-}
-
-// ...and back (paw.cpp's angles()); false outside the leg's reach.
-bool angles_of(const BodyModel& m, int leg, real x, real z, int* sh, int* kn) {
-  real s, k;
-  leg_joints(m, leg, x, z, &s, &k);
-  *sh = round_i(s);
-  *kn = round_i(k);
-  return m.reachable(x, z);
-}
-
 Joints joints_of(const tricks::Keyframe& f) {
   Joints j;
   for (int k = 0; k < kJoints; k++) j.a[k] = (real)f.ang[k];
@@ -54,9 +38,9 @@ int shake_frames(const BodyModel& m, const tricks::Keyframe& pose, const Shake& 
     for (int h = 0; h < 2; h++) {
       int leg = h == 0 ? kRB : kLB;
       real x, z;
-      foot_of(m, leg, pose.ang[shoulder(leg)], pose.ang[knee(leg)], &x, &z);
+      leg_foot(m, leg, pose.ang[shoulder(leg)], pose.ang[knee(leg)], &x, &z);
       int sh, kn;
-      if (!angles_of(m, leg, x + dir * s.amp_mm, z, &sh, &kn)) return 0;
+      if (!leg_degrees(m, leg, x + dir * s.amp_mm, z, &sh, &kn)) return 0;
       side[i].ang[shoulder(leg)] = (int8_t)sh;
       side[i].ang[knee(leg)] = (int8_t)kn;
     }
@@ -151,10 +135,10 @@ PlanState Stretch::ask(const BodyModel& m, const StretchGoal& goal) {
   pose_ = stand;
   for (int leg = 0; leg < kLegs; leg++) {
     real x, z;
-    foot_of(m, leg, stand.a[shoulder(leg)], stand.a[knee(leg)], &x, &z);
+    leg_foot(m, leg, stand.a[shoulder(leg)], stand.a[knee(leg)], &x, &z);
     real tx = kFront[leg] ? kFrontReachMm : kHindDxMm, tz = kFront[leg] ? kFrontDropMm : z;
     int a, k;
-    if (!angles_of(m, leg, x + (tx - x) * g_.depth, z + (tz - z) * g_.depth, &a, &k))
+    if (!leg_degrees(m, leg, x + (tx - x) * g_.depth, z + (tz - z) * g_.depth, &a, &k))
       return fail("the stretch is outside a leg's reach");
     pose_.a[shoulder(leg)] = (real)a;
     pose_.a[knee(leg)] = (real)k;

@@ -21,6 +21,8 @@
 //           owner     state/owner.h Owner: who has the body (a trick, a walk, a posture move, the get-up,
 //                     the self-measurement, the laptop, ...), made by the stage arbiter of what the request
 //                     path tells it (TURN), read by every gate; recorded as ACTIVITY;
+//                     How he is at one moment, to start a move from, is state/moment.h Moment, made of these:
+//                     moment_now();
 //           sent      state/pose.h Sent: the last POSE key sent, and where the last keys and SET_HEADs have
 //                     the head and his way ahead: the joints or feet commanded, the attitude the
 //                     model expects there, what the model has him stand on (no record of its own: it is a
@@ -37,6 +39,7 @@
 #include "power/draw.h"
 #include "proto/kilo_model.h"
 #include "state/asked.h"
+#include "state/moment.h"
 #include "state/owner.h"
 #include "state/pose.h"
 #include "state/reading.h"
@@ -75,6 +78,15 @@ struct Now {
 kilo_now_posture_t posture_now(const Now& now);
 // Whether the one says something else than the other; what changes only with the state goes with it.
 bool differs(const kilo_now_posture_t& a, const kilo_now_posture_t& b);
+
+// Kilo now, as a move starts from him: the joints the posture asked of him gives (what he was given last; STANCE: STAND's
+// legs), but the head's where it is (sent: state/pose.h, the one place that has it; null: not known), what he stands on
+// in it, and the attitude he reads. False: nothing says where his joints are (a walk or a
+// trick has them, he fell, he is limp).
+bool moment_now(const Asked& asked, const Reading& reading, const Sent* sent, Moment* out);
+// The posture he is in (enum posture STAND, SIT, REST): as the estimate has him; while it cannot tell (he moves), the
+// one he was last asked into, and standing while he walks or nothing was asked. 0: another one (the calibration's).
+uint8_t posture_at(const Now& now);
 
 struct Kilo {
   Body body;

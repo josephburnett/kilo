@@ -168,7 +168,7 @@ void Maker::ready_rear(Entry& e) {
   const tricks::Trick& t = rear_.trick();
   ready(e, t, rear_.load_peak());
   char top[12];
-  tricks::fmt_a16(top, t.track_a16[rear_.top_frame()]);
+  tricks::fmt_a16(top, planner::round_i(rear_.predicted(rear_.top_frame()) * 16));
   format(e.made.what, sizeof e.made.what, "up to %s deg nose up (the model)", top);
   if (log_ == nullptr) return;
   // the servo loads the model predicts, for the recording to be held against (engine/rest.h worst_load)

@@ -340,6 +340,7 @@ class Mind final : public LinkListener,
       return m_.req_.posture(who, name, balance, words);
     }
     uint8_t where() override { return m_.kilo_.now.sensed.where(); }
+    uint8_t at() override { return state::posture_at(m_.kilo_.now); }
     const char* down() override { return m_.kilo_.now.sensed.down_words(); }
 
    private:

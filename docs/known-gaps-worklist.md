@@ -320,10 +320,16 @@ numbers and titles).
     - Why: it decides what counts as a fall.
     - To close: plays of the stand, their highest nose up.
 
-27. **The stop's own way back can tip him.**
-    - Gap: a "hi" stopped while level went over on the way back.
+27. **A stop went over on its way back, and the model does not have it.**
+    - Gap: a "hi" stopped while level went over on the way back. Every way a
+      stop would take is followed on the model as any move is
+      (`engine/stops.h`), and for "hi" none of them tips him, with his weight
+      where the model has it or 3 mm off: the nearest keeps 22 mm. So the
+      model does not say why he went over.
     - Why: a stop must leave him safer than the move.
-    - To close: the way back judged by the predictor like any move.
+    - To close: items 12 and 160; then the ways again
+      (`python -m kilo.logs moves`), and the owner says whether a way that
+      tips him refuses the move.
 
 ## The battery
 
@@ -405,22 +411,30 @@ numbers and titles).
 
 Where the code is not yet one path, one model and one stream.
 
-37. **The keys' screen is a second verdict.**
-    - Gap: keys and the random mode play the original's tricks only if `engine/skill.h`'s own
-      screen passes them; it disagrees with the predictor on four.
+37. **The original's tricks are held to other margins than every other move.**
+    - Gap: one check judges every move (`engine/check.h`), but for the
+      original's tricks it goes by the margins of `[loops.check]`, which are
+      chosen, and not by whether the model tips him. The two disagree: the
+      margins stop boxing, the high five and the hands up, which the model
+      has rock and not go over; they pass scratch, which goes over with his
+      weight 3 mm to the left (it held in all four recorded plays).
     - Why: one verdict for every move.
-    - To close: the predictor's verdict; scratch and the push-up wait on
-      the owner's decision.
+    - To close: the owner says which: the margins kept for the tricks, or
+      the verdict every other move has. Either is `Trick.checks` in
+      `engine/skill.cpp` and nothing else.
 
-39. **Some moves go round the one path.**
-    - Gap: some `SET_POSTURE` goals move the board with no prediction, watch
-      or support: into the calibration pose, the rest before a restart, the
-      self-measurement's stance and its stand at the end. The way out of the
-      calibration pose is judged on the model first and has no watch.
-    - Why: these moves are never checked for tipping.
-      (Every one is asked of the request path, and a recording says which were
-      `UNCHECKED`.)
-    - To close: every posture through the planner.
+39. **The board's own posture changes are not watched.**
+    - Gap: into the calibration pose, the rest before a restart, the
+      self-measurement's stance and its stand at the end, the board moves him
+      by itself. The model follows each as it goes and the check's finding is
+      recorded (`CHECK`), but nothing compares him with it, the board has no
+      support to balance through, and a finding refuses nothing. Where nothing
+      says how his joints are as it begins (woken from `LIMP`, the
+      self-measurement's stand out of its stream), not even that.
+    - Why: a move that tips him there is seen only afterwards.
+    - To close: these postures through the planner, streamed like any move,
+      where the board takes a stream (not into or out of the calibration
+      pose); it changes how he gets there, so the owner's yes.
 
 42. **Python still computes what the mind should.**
     - Gap: the laptop's Python that works things out and does not only ask,
@@ -499,33 +513,26 @@ Where the code is not yet one path, one model and one stream.
       played down on the new pack.
 
 47. **Kilo's state is held in pieces, and its ideas are defined many times.**
-    - Gap: Kilo (`state/kilo.h`) holds his body (the one body model,
-      which every planner, the predictor, the watch, the walker and the
-      guard are given; no part reads a model number of its own), his
-      battery, his posture (what was asked, what he is, one rule for
-      down), his pose (the last reading and the last POSE sent), who has
-      the body and the wish. Still in pieces: the planner and the
-      predictor start from a posture code read off the board's posture
-      goal, not from the pose, and return their own arrays, not a
-      sequence of Kilo; the watch compares a reading with a path made of those
-      arrays, not one pose with another; the engine's moves still read the
-      TELEMETRY the link hands them, not the pose; the head's tilt now
-      is worked out from the player's keys and the goals (`mind.cpp`), though
-      the last keys sent say it too (`state/pose.h`); the battery's
-      empty mark is still read where no move table is given; the
-      walking bench on the Pi has no body to plan on when built in; the
-      remote keeps its own last posture asked as a fallback; the tick
-      and the servo's response are typed again on the laptop; the
-      board's REST support is its own table, not
-      the model's (making it the model's costs board bytes); recordings
-      before POSTURE have their start posture guessed from the first
-      reading.
+    - Gap: Kilo (`state/kilo.h`) holds his body, his battery, his posture, his
+      pose, who has the body and the wish, and a move is planned, sent and
+      watched as a row of one structure (`state/moment.h`). Still in pieces:
+      the makers of the moves (`engine/paw`, `pee`, `stretch`, `rear`, `skill`,
+      `posture`) start from a posture by its code, not from the moment he is
+      in; the simulator (`sim/dynamics.h`) steps a world of its own and starts
+      from joints; the player, the walker and the self-measurement read the
+      TELEMETRY the link holds, not `Kilo::now.reading`; the battery's empty
+      mark is still read where no move table is given; the walking bench on
+      the Pi has no body to plan on when built in; the tick and the servo's
+      response are typed again on the laptop; the board's REST support is its
+      own table, not the model's (making it the model's costs board bytes);
+      recordings before POSTURE have their start posture guessed from the
+      first reading.
     - Why: a change misses a copy, parts act on different beliefs, and
       the analysis can mislabel what happened.
-    - To close, in order: the planner and predictor take a Kilo and
-      return the Kilo after each frame, the watch compares the pose with
-      the predicted one, the engine reads the pose; the laptop's copies
-      reading the recorded posture; then item 42.
+    - To close, in order: the makers given the moment; the simulator's world
+      made from one and read as one; the player's and the walker's readings
+      from `Kilo::now`; the laptop's copies reading the recorded posture;
+      then item 42.
 
 ## The camera
 
@@ -662,14 +669,20 @@ Where the code is not yet one path, one model and one stream.
       as readings with what would confirm each.
 
 56. **Not all that derives a stream is a stage.**
-    - Gap: the camera's state is a part of older code (`[parts]` in
-      `protocol/streams.toml`): no budget, no timing of its own, and no
-      recording can be run through it. The attitude is made in the motion
+    - Gap: the moves are made by older code: the original's tricks, the
+      rear-up, the face wash, the pee, the stretch and the ways between
+      postures (`engine/maker.h`, `engine/posture.h`) are worked out a slice a
+      pass with no budget and no time of their own, and what was asked of
+      them (the tempo, how many strokes) is not recorded: the laptop finds it
+      by trying (`kernel/host/core/moves.cpp`). The camera's state is a part
+      too (`[parts]` in `protocol/streams.toml`). The attitude is made in the motion
       sensor's own chip, by its maker's program: its inputs are recorded
       (`IMU_RAW`) and it is checked against them (`TILT_RESIDUAL`), but it
       cannot be run again.
     - Why: a derived value that cannot be derived again cannot be checked.
-    - To close: the camera's state made a stage, then in
+    - To close: the maker's engines as one stage given a recorded ask, the
+      posture planner as another, each run again and held against the frames
+      sent; the camera's state made a stage, then in
       `kernel/host/core/replay.h`.
 
 58. **Streams nothing on the laptop reads.**
@@ -1008,14 +1021,10 @@ Where the code is not yet one path, one model and one stream.
       themselves: none can be judged. No recorded get-up was ever stopped by
       its band, so what it catches is tested on readings turned from where he
       lay. The idle layer's moves do not record their frames: the laptop
-      takes them from the poses and knows of no way down in them. A play
-      begun with no posture asked of the board is predicted on Kilo from its
-      first frame, on the laptop from the posture he was in: the first way's
-      bend differs.
+      takes them from the poses and knows of no way down in them.
     - Why: a change to a rule can go wrong there unseen.
     - To close: the idle layer's plays given a run and their `PLAY_FRAME`s;
-      the player given the posture he is in, whoever put him there; the
-      get-ups from recordings to come.
+      the get-ups from recordings to come.
 
 167. **The rule for a rise that did not come rests on one boot.**
     - Gap: `NOT_UP` stops a move whose frame lifts his front feet when his
@@ -1046,12 +1055,6 @@ Where the code is not yet one path, one model and one stream.
       the predictor.
     - To close: the balance evidence as curves like the servos' (the topple, the
       lean and the room of every recorded play), and the screen replaced by it.
-
-171. **What the way down asks of his servos is not judged.**
-    - Gap: the check is of the move as planned; a stop's landing and the way
-      back carry loads of their own, which no evidence counts.
-    - Why: a leg could fold on the way down from a probe.
-    - To close: put the landing's keys to the predictor as the move's are.
 
 173. **What he holds rests on few plays of the body he has.**
     - Gap: three boots with the new pack hold plays (`[[bodies]]` 2, from boot
@@ -1161,11 +1164,13 @@ Where the code is not yet one path, one model and one stream.
 
 191. **The walk's loops have not run on Kilo.**
     - Gap: the five stages' budgets (`protocol/streams.toml`) are chosen;
-      their times on the Pi are not measured. The records of a walk grew by
+      their times on the Pi are not measured. `walk_plan`'s 500 us is likely
+      too little for most ticks there: it still runs, and each tick over it
+      is a `TIMING` record. The records of a walk grew by
       some 5 kB a second (`SWAY`, `LEAN`, `HEADING`, `JUDGED`).
     - Why: a stage that is slow there would delay the pose feed, and nothing
       here shows it.
-    - To close, on the first walk: `TIMES` of the five against their budgets,
+    - To close, on the first walk: the five budgets set from its `TIMES`,
       the ticks sent late in `WALK_END`, and `kilo.logs stages` on the
       recording: every `PLAN`, `SWAY`, `LEAN` and `HEADING` made again alike.
 
@@ -1309,14 +1314,6 @@ Where the code is not yet one path, one model and one stream.
     - To close: `TELEMETRY` at every tick while a play runs, as in a walk (1 kB
       a second more).
 
-242. **The self-measurement's stream does not say its last key.**
-    - Gap: a play's and a walk's last key has the flag LAST; the
-      self-measurement (`kernel/mind/measure/`) ends its stream with a posture,
-      and one that comes a tick late is counted as a stream run dry (`STATS`
-      `pose_underruns`).
-    - Why: that count is to hold faults alone.
-    - To close: the script's last tick has the flag.
-
 243. **A flag of protocol 3.3 is dropped in three places.**
     - Gap: POSE had a balance flag (0x10) until 3.4; the board refuses a key
       with it today, so `learn/segment.cpp`, `kilo/tricks/board.py` and
@@ -1348,3 +1345,31 @@ Where the code is not yet one path, one model and one stream.
     - Why: whether he startles then hangs on one reading.
     - To close: with item 131's recording: how fast what was pushed at him
       closed, and the bound set between that and the rest.
+
+260. **A skill's keys and its watch have attitudes from two sets of angles.**
+    - Gap: the attitude an original trick's key carries is worked out on its
+      angles before they are cut to whole degrees (`Trick.own`); the path the
+      watch holds him to is of the whole degrees that are sent. They differ by
+      up to 0.3° in the tricks a key plays, 0.4° in scratch.
+    - Why: two predictions of one move.
+    - To close: the keys carry the path's, and `Trick.own` stays the
+      get-up's alone. The board's balance reference moves by as much.
+
+261. **What the model says of a move has not been timed on Kilo.**
+    - Gap: the budgets of `move_predict` (3 ms a slice) and `move_check` are
+      chosen. A stop's ways are followed with what each pass has left while
+      the move plays; whether they are done before it ends is not known there.
+    - Why: a slice that is slow on the Pi delays the pose feed.
+    - To close, on the first run with a trick: `TIMES` of both, `FORESEEN`'s
+      steps and passes, and which plays have a `STOP_WAYS`.
+
+262. **A design number was not raised when its move changed.**
+    - Gap: `dig` and `butt_up` were cut to the reach of the left front leg's
+      servos after boot 22, and "hi" got the engine's way back after boot 26,
+      with their design number still 1. `python -m kilo.logs moves` names the
+      three plays. They are of the body he had then, so no limit rests on
+      them now; the history (`[limits] plays`) counts "hi"'s two falls of
+      boot 26 against the design he has.
+    - Why: a play's battery and its falls are evidence of the design it had.
+    - To close: the change of design said in the table of plays; the numbers
+      raised now would throw away the plays of the body he has.

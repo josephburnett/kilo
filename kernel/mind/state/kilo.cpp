@@ -1,4 +1,7 @@
 #include "state/kilo.h"
+#include "engine/posture.h"
+#include "link/consts.h"
+#include "util/dmath.h"
 
 namespace kilo {
 namespace state {
@@ -27,6 +30,30 @@ bool differs(const kilo_now_posture_t& a, const kilo_now_posture_t& b) {
   return a.state != b.state || a.resting != b.resting || a.down != b.down || a.reflex != b.reflex ||
          a.posture != b.posture || a.flags != b.flags || a.asked != b.asked || a.source != b.source ||
          a.asker != b.asker;
+}
+
+bool moment_now(const Asked& asked, const Reading& reading, const Sent* sent, Moment* out) {
+  if (!engine::posture_moment(asked.posture, out)) return false;
+  if (sent != nullptr && reading.any()) {
+    const Sent::Own own = sent->at(reading.t.tick);
+    for (int k = 0; k < Sent::kHead; k++)
+      if (own.given >> k & 1) out->joint[k] = (int16_t)d_iround(to_a16(own.head[k]));
+  }
+  if (reading.any()) out->at[kRoll] = reading.t.roll, out->at[kPitch] = reading.t.pitch;
+  return true;
+}
+
+uint8_t posture_at(const Now& now) {
+  const uint8_t is = now.sensed.where();
+  if (is != 0) return is;
+  switch (now.asked.now().posture) {
+    case KILO_POSTURE_SIT: return KILO_POSTURE_SIT;
+    case KILO_POSTURE_REST: return KILO_POSTURE_REST;
+    case KILO_POSTURE_STAND:
+    case KILO_POSTURE_STANCE:
+    case kNoPosture: return KILO_POSTURE_STAND;
+    default: return 0;
+  }
 }
 
 bool Kilo::rest_held(uint64_t now_us) const {

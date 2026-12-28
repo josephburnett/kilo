@@ -64,7 +64,7 @@ Mind::Mind(Serial& serial, Clock& clock, Log& platform_log, Listener* listener, 
   req_.set_intent(&intent_);
   req_.set_alive(&alive_);
   req_.set_measure(&measure_);
-  req_.set_posture(&kilo_.now.sensed, &kilo_.now.asked);
+  req_.set_posture(&kilo_.now.sensed, &kilo_.now.asked, &kilo_.now.sent);
   remote_.set_behaviour(&runner_hook_);
   remote_.set_events(&recorder_);
   runner_.set_events(&recorder_);
@@ -254,6 +254,8 @@ void Mind::poll() {
   intent_.warm();
   lap("the posture moves worked out ahead");
   req_.maker().poll();  // the trick being made, a slice; then the stretch made ahead and the skills screened
+  req_.foresee_board();
+  player_.foresee_stops();
   lap("the maker (a trick made)");
   remote_.poll();  // (the keys only with cfg_.remote; the laptop's tricks and postures always)
   lap("the remote");

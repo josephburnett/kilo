@@ -5,6 +5,7 @@
 #include "util/mem.h"
 #include "util/str.h"
 #include "planner/fmath.h"
+#include "engine/predict.h"
 #include "watch/stages.h"
 
 namespace kilo {
@@ -78,8 +79,8 @@ const char* trick_problem(const Trick& t) {
     }
   }
   if (mask != t.joint_mask) return "joint_mask is not the joints the frames drive";
-  if ((t.flags & kTrickFallOk) && t.track_support == nullptr)
-    return "a move the predictor does not follow (FALL_OK) says what he stands on in every frame";
+  if ((t.flags & kTrickFallOk) && (t.own == nullptr || t.own->n != t.n_frames))
+    return "a move the predictor does not follow (FALL_OK) says itself what the model has of every frame";
   if (t.n_gates > 0) {
     if (t.gates == nullptr || t.n_gates > kMaxGates) return "too many gates";
     if (t.repeats > 1 || t.loop_start != 0 || t.loop_end != 0) return "a trick with gates does not loop";
@@ -151,7 +152,7 @@ const char* deg(char* buf, int a16) {
 
 const char* fmt_a16(char* buf, int a16) { return deg(buf, a16); }
 
-TooFast too_fast(const planner::BodyModel& m, const Trick& t, uint8_t speed_q6, const int16_t* pitch, const int16_t* roll) {
+TooFast too_fast(const planner::BodyModel& m, const Trick& t, uint8_t speed_q6, const engine::Prediction& p) {
   const planner::real follow = (planner::real)(m.balance.slew_deg_per_tick * 1000) / KILO_TICK_MS;  // deg/s
   TooFast out;
   out.follows = (int16_t)planner::round_i(follow);
@@ -161,9 +162,10 @@ TooFast too_fast(const planner::BodyModel& m, const Trick& t, uint8_t speed_q6, 
     planner::real s = (planner::real)ticks * KILO_TICK_MS / 1000;
     planner::real peak = (t.frames[f].flags & kEasingMask) == kCosine ? planner::kPi / 2 : 1;
     int32_t dp = 0, dr = 0;
-    if (t.track_a16 != nullptr) dp = -watch::wrap_a16(t.track_a16[f] - t.track_a16[f - 1]);
-    else if (pitch != nullptr) dp = watch::wrap_a16(pitch[f] - pitch[f - 1]);
-    if (roll != nullptr) dr = watch::wrap_a16(roll[f] - roll[f - 1]);
+    if (f >= p.n) break;
+    const state::Moment* pitch = t.own != nullptr ? t.own->at : p.at;
+    dp = watch::wrap_a16(pitch[f].at[state::kPitch] - pitch[f - 1].at[state::kPitch]);
+    dr = watch::wrap_a16(p.at[f].at[state::kRoll] - p.at[f - 1].at[state::kRoll]);
     const bool on_roll = (dr < 0 ? -dr : dr) > (dp < 0 ? -dp : dp);
     const int32_t d = on_roll ? dr : dp;
     const planner::real rate = (planner::real)(d < 0 ? -d : d) / 16 / s * peak;

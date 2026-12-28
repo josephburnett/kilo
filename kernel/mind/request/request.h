@@ -172,10 +172,12 @@ class Requests final : public engine::BatteryJudge, public MoveEnds, public stat
   // ... and the self-measurement, stopped when a laptop takes the body.
   void set_measure(measure::Measure* measure) { measure_ = measure; }
   // What he is (Kilo::now.sensed), for the rule while he is down; and what is asked of him (Kilo::now.asked),
-  // told who asked and how each play ended. Without them nobody is down and nothing is told.
-  void set_posture(const state::Sensed* sensed, state::Asking* asked) {
+  // told who asked and how each play ended; and what was sent (Kilo::now.sent), for where his head is as a move begins.
+  // Without them nobody is down, nothing is told and the head is the posture's.
+  void set_posture(const state::Sensed* sensed, state::Asking* asked, const state::Sent* sent = nullptr) {
     sensed_ = sensed;
     asking_ = asked;
+    sent_ = sent;
   }
 
   // The one entry: start what r asks, or refuse it; recorded either way.
@@ -203,6 +205,8 @@ class Requests final : public engine::BatteryJudge, public MoveEnds, public stat
   // Once a pass, after the player's: a posture asked while a trick played is asked once it has ended; a wish that
   // came or went is in the record of who has the body.
   void poll();
+  // Once a pass, after whoever makes a move has had its share: the board's own change, a slice.
+  void foresee_board();
 
   // ---- who has the body (Kilo::now.owner) ----
   const state::Owner& owner() const { return owner_; }
@@ -246,6 +250,7 @@ class Requests final : public engine::BatteryJudge, public MoveEnds, public stat
   // The last reading of the board (Kilo::now.reading).
   const state::Reading& reading() const { return reading_; }
   const engine::Maker& maker() const { return maker_; }
+  stream::Runner& stages() { return loop_; }  // the control loop's
   engine::Maker& maker() { return maker_; }  // its poll and warm-up (ask() is this module's alone)
 
   // Requests by asker since start, accepted and refused (the tests; every one is in the recording).
@@ -293,6 +298,7 @@ class Requests final : public engine::BatteryJudge, public MoveEnds, public stat
   behaviour::Alive* alive_ = nullptr;
   const state::Sensed* sensed_ = nullptr;
   state::Asking* asking_ = nullptr;
+  const state::Sent* sent_ = nullptr;
   measure::Measure* measure_ = nullptr;
   const state::Reading& reading_;
   state::Want& want_;
@@ -320,6 +326,15 @@ class Requests final : public engine::BatteryJudge, public MoveEnds, public stat
   uint32_t asked_[kAskers] = {};
   uint32_t refused_[kAskers] = {};
   uint32_t unchecked_ = 0;
+  // A posture the board changes to by itself, followed on the model as it goes (engine/posture.h board_change): what the
+  // one check finds of it is recorded and refuses nothing.
+  void follow_board(const Request& r);
+  engine::Foresee board_ask_;
+  engine::Predictor board_predictor_;
+  tricks::Keyframe board_frame_ = {};
+  tricks::Trick board_trick_ = {};
+  uint8_t board_posture_ = 0;
+  bool board_on_ = false;
   Answer last_;
 };
 

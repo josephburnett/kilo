@@ -85,6 +85,7 @@ class Recorder final : public FrameTap, public engine::WalkObserver, public Log,
   void key_arrived(uint16_t arg, const char* grid, const char* label);
   void laptop_asked();
   // EventLog: a key's outcome, a move refused for the battery, the behaviour's choice.
+  void foreseen(const char* name, const kilo_rec_foresee_t& asked, const kilo_rec_foreseen_t& says, const kilo_rec_check_t& check) override;
   void move_refused(const char* move, const char* why) override { trick_refused(move, why); }
   void key_outcome(uint16_t arg, const char* grid, const char* label, uint8_t outcome, uint8_t reason,
                    const char* detail) override;
@@ -225,6 +226,8 @@ class Recorder final : public FrameTap, public engine::WalkObserver, public Log,
   void judge(const tricks::TrickPlayer& p, uint64_t now);
   const char* trick_name_ = "";
   bool play_marked_ = false;
+  uint32_t checked_ = 0, stops_ = 0;  // the player's play whose CHECK, whose STOP_WAYS, is recorded
+  void foreseen(const tricks::TrickPlayer& p, const tricks::PlayResult& r, uint64_t now);
   bool stop_marked_ = false;
   engine::SolverStats last_ = {};
 

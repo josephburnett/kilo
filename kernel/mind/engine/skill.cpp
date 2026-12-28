@@ -1,4 +1,5 @@
 #include "engine/skill.h"
+#include "engine/check.h"
 #include "util/fmt.h"
 #include "util/str.h"
 
@@ -211,40 +212,6 @@ bool convert(const BodyModel& body, const SkillInfo& s, Converted* c) {
   return true;
 }
 
-// ---- PathFollow -------------------------------------------------------------------------------
-
-void PathFollow::begin(const Joints& from, const Joints* at, int n) {
-  from_ = from;
-  at_ = at;
-  n_ = n;
-  i_ = 0;
-  si_ = sn_ = 0;
-  started_ = false;
-  al_ = Along();
-}
-
-bool PathFollow::step(const BodyModel& m, const Budget& b) {
-  if (!started_) {
-    cur_ = rest(m, kServos, from_);
-    start_ = cur_;  // (how he was set down in the posture is not the trick's: not in along())
-    started_ = true;
-  }
-  while (i_ < n_) {
-    if (!b.left()) return false;
-    const Joints& a = i_ == 0 ? from_ : at_[i_ - 1];
-    if (sn_ == 0) {
-      sn_ = follow_samples(m, kServos, a, at_[i_]);
-      si_ = 1;
-    }
-    follow_sample(m, kServos, a, at_[i_], si_, sn_, &cur_, &al_);
-    if (++si_ <= sn_) continue;
-    ends_[i_] = cur_;
-    sn_ = 0;
-    i_++;
-  }
-  return true;
-}
-
 // ---- Straight ---------------------------------------------------------------------------------
 
 void Straight::begin(const Joints& a, const Joints& b, const Rest* at) {
@@ -281,35 +248,30 @@ bool Straight::step(const BodyModel& m, const Budget& bud) {
 
 // ---- Skills ---------------------------------------------------------------------------------
 
-// Risky: he would leave his feet, knees, haunches, belly and tail, roll, nose over or tip.
-void Skills::judge(Screen* s) {
-  s->risky = true;
-  if ((s->contacts & ~kMayCarry) != 0) s->why = "something but his feet, knees, haunches, belly or tail on the floor";
-  else if (s->roll_most > kRiskRollDeg) s->why = "on his side";
-  else if (s->nose_up_lo < -kRiskNoseDownDeg) s->why = "on his nose";
-  else if (s->nose_up_hi > kRiskNoseUpDeg) s->why = "over backward";
-  else if (s->drop > kRiskDropMm) s->why = "tips over on the way";
-  else {
-    s->risky = false;
-    s->why = "";
-  }
-}
-
 namespace {
-void fill_screen(Screen* s, const PathFollow& p, uint8_t from) {
-  const Along& al = p.along();
-  s->load = al.load_hi;
-  s->start_pitch = p.start().pitch;
-  s->nose_up_lo = al.pitch_lo;
-  s->nose_up_hi = al.pitch_hi;
-  s->roll_most = al.roll_max;
-  s->margin = al.margin;
-  s->drop = al.drop;
-  s->contacts = al.contacts;
+// The path as its screen: the margins it keeps, by the one check's rule (engine/check.h).
+void fill_screen(Screen* s, const Prediction& p, uint8_t from) {
+  s->load = p.load_kgcm;
+  s->start_pitch = p.nose_start;
+  s->nose_up_lo = p.nose_lo;
+  s->nose_up_hi = p.nose_hi;
+  s->roll_most = p.roll_most;
+  s->margin = p.margin;
+  s->drop = p.topple;
+  s->contacts = p.touched;
   s->back_margin = 1e9f;
   s->stop_margin = 1e9f;
   s->from = from;
   s->done = true;
+  const char* why = past_margins(Numbers<real>::Loops::Check(), p);
+  s->risky = why != nullptr;
+  s->why = why != nullptr ? why : "";
+}
+// A trick only as the predictor follows it on the poses given.
+void follow_as(tricks::Trick* t, const tricks::Keyframe* frames, int n) {
+  *t = {};
+  t->n_frames = (uint8_t)n;
+  t->frames = frames;
 }
 }  // namespace
 
@@ -331,12 +293,14 @@ bool Skills::screen_all(const BodyModel& m, uint32_t steps) {
       for (int i = 0; i < c.rows; i++) screen_at_[i] = c.pose[i];
       screen_at_[c.rows] = base;  // and back
       screens_[si_].from = c.from;
-      screen_path_.begin(base, screen_at_, c.rows + 1);
+      follow_as(&screen_trick_, screen_frames_, c.rows + 1);
+      state::Moment at;
+      set_joints(base, &at);
+      screen_path_.ask(m, screen_trick_, false, &at, false, 0, screen_at_);
       screen_busy_ = true;
     }
-    if (!screen_path_.step(m, b)) return false;
-    fill_screen(&screens_[si_], screen_path_, screens_[si_].from);
-    judge(&screens_[si_]);
+    if (screen_path_.plan(b.remaining()) == PlanState::Planning) return false;
+    fill_screen(&screens_[si_], screen_path_.result(), screens_[si_].from);
     screen_busy_ = false;
     si_++;
   }
@@ -404,7 +368,7 @@ PlanState Skills::plan(const BodyModel& m, uint32_t steps) {
   Budget b(steps);
   for (;;) {
     if (step_ == Step::Path) {
-      if (!path_.step(m, b)) return state_;
+      if (path_.plan(b.remaining()) == PlanState::Planning) return state_;
       step_ = Step::Land;
       lf_ = 0;
       lphase_ = 0;
@@ -414,7 +378,7 @@ PlanState Skills::plan(const BodyModel& m, uint32_t steps) {
     }
     if (step_ == Step::Land) {
       if (!land_step(m, b)) return state_;
-      finish(m);
+      finish();
       return state_;
     }
     if (step_ == Step::Trim && !trim_asked_) {
@@ -539,7 +503,10 @@ PlanState Skills::plan(const BodyModel& m, uint32_t steps) {
       real ticks = m_max((real)kStageMinTicks, span / kRateDegPerTick);
       add("back", base_, (uint8_t)clamp((real)round_i(ticks), 1, 255), (uint8_t)kEndHoldTicks, tricks::kCosine);
     }
-    path_.begin(base_, poses_, n_);
+    follow_as(&draft_, frames_, n_);
+    state::Moment at;
+    set_joints(base_, &at);
+    path_.ask(m, draft_, false, &at, false, 0, poses_);
     step_ = Step::Path;
   }
 }
@@ -614,12 +581,11 @@ bool Skills::land_step(const BodyModel& m, const Budget& b) {
   return true;
 }
 
-void Skills::finish(const BodyModel& m) {
+void Skills::finish() {
   Screen s;
-  fill_screen(&s, path_, home_);
+  fill_screen(&s, path_.result(), home_);
   s.back_margin = back_margin_;
   s.stop_margin = stop_margin_;
-  judge(&s);
   if (log_ != nullptr && back_margin_ < kPostureMarginMm && !(thin_logged_ >> want_ & 1u)) {
     thin_logged_ |= 1u << want_;
     int mm = (int)round_i(m_max(back_margin_, 0) * 10), keep = (int)round_i(kPostureMarginMm * 10);
@@ -635,9 +601,6 @@ void Skills::finish(const BodyModel& m) {
   for (int i = 0; i < n_; i++) {
     o.frames[i] = frames_[i];
     o.land[i] = land_[i];
-    const Rest& r = path_.end(i);
-    o.track[i] = (int16_t)clamp((real)round_i(-telemetry_pitch(m, r) * 16), -32000, 32000);
-    o.track_roll[i] = (int16_t)clamp((real)round_i(telemetry_roll(m, r) * 16), -32000, 32000);
   }
   for (int i = 0; i < n_; i++) o.names[i] = label_[i];
   tricks::Trick t = {};
@@ -652,12 +615,13 @@ void Skills::finish(const BodyModel& m) {
   for (int k = 0; k < kJoints; k++) t.joint_mask = (uint16_t)(t.joint_mask | (1u << tricks::kCanonical[k]));
   t.flags = 0;
   t.end_posture = home_;
-  t.exp_roll = (int8_t)clamp((real)round_i((real)o.track_roll[n_ - 1] / 16), -127, 127);
-  t.exp_pitch = (int8_t)clamp((real)round_i((real)-o.track[n_ - 1] / 16), -127, 127);
+  o.own = path_.result();
+  t.exp_roll = (int8_t)clamp((real)round_i((real)o.own.at[n_ - 1].at[state::kRoll] / 16), -127, 127);
+  t.exp_pitch = (int8_t)clamp((real)round_i((real)o.own.at[n_ - 1].at[state::kPitch] / 16), -127, 127);
   t.frames = o.frames;
   t.stop_ticks = (uint8_t)kStopTicks;
-  t.track_a16 = o.track;
-  t.track_roll_a16 = o.track_roll;
+  t.checks = tricks::Checks::Screen;
+  t.own = &o.own;
   t.frame_names = o.names;
   t.watch_from = 0;
   t.watch_until = 0;

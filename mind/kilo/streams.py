@@ -57,7 +57,7 @@ def account() -> str:
         sinks = {k: getattr(s, k).lower() for k in ("card", "network", "repository") if getattr(s, k) != "ALL"}
         readers = ", ".join([*s.mind, *(f"laptop {p}" for p in s.laptop)])
         out.append(f"{s.name}: {s.kind}, from {made}; recorded as {record}, "
-                   + (f"{s.hz:g} a second" if s.hz else "on a change")
+                   + (f"{s.hz:g} a second" if s.hz else f"{s.walk_hz:g} a second in a walk" if s.walk_hz else "on a change")
                    + "".join(f"; {k}: {v}" for k, v in sinks.items()) + f"; read by {readers or 'NOTHING'}")
     r = rates()
     pictures = sum(r.get(n, 0) for n in PICTURES)
