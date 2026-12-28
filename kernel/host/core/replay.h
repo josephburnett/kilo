@@ -207,7 +207,7 @@ class Replay {
       r.count = (waiting_ ? next_ : reading_).count + 1;
       memcpy(&r.t, data, n < sizeof r.t ? n : sizeof r.t);
       streams::BoardClock::run(body_, r, &clock_);
-      r.at_us = (uint64_t)clock_.taken_us;
+      cross::time_reading(clock_, &r);
       streams::Settle::run(body_, r, samples_, clock_, board_, &settle_);
       r.settled = settle_.settled;
       if (settle_.due) checked_.settle = &settle_;

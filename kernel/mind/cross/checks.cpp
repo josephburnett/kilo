@@ -38,6 +38,8 @@ void board_clock(const state::Body&, const state::Reading& r, BoardClock* c) {
   c->due = r.heard_us - c->said_us >= kSayUs;
 }
 
+void time_reading(const BoardClock& clock, state::Reading* r) { r->at_us = (uint64_t)clock.taken_us; }
+
 kilo_rec_board_clock_t BoardClock::record() const {
   return {(uint16_t)clock.tick(), (uint32_t)taken_us, (uint32_t)((uint64_t)taken_us >> 32), readings, together,
           readings == 0 ? 0u : (uint32_t)(late_sum_us / readings), late_max_us};

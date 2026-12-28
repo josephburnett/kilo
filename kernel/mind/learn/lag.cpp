@@ -156,7 +156,7 @@ struct Gathered {
         reading.count++;
         reading.t = r.as<kilo_telemetry_t>(i);
         streams::BoardClock::run(body, reading, &clock);
-        reading.at_us = (uint64_t)clock.taken_us;
+        cross::time_reading(clock, &reading);
         sent.on_reading(reading);
         read(reading, clock, sent);
         const double board = (double)clock.clock.tick() * KILO_TICK_MS / 1000;

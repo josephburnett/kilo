@@ -717,7 +717,7 @@ void Mind::sense(const kilo_telemetry_t& t) {
   r.count++;
   r.t = t;
   loop_.run<streams::BoardClock>(r.count, 0, &board_clock_, r);
-  r.at_us = (uint64_t)board_clock_.taken_us;
+  cross::time_reading(board_clock_, &r);
   loop_.run<streams::Settle>(r.count, 0, &settle_, r, samples_, board_clock_, board_proto_);
   r.settled = settle_.settled;
   if (settle_.due) say_settled();
@@ -974,9 +974,9 @@ void Mind::check_frame(uint8_t type, const uint8_t* payload, uint8_t len) {
 
 void Mind::on_telemetry(const kilo_telemetry_t& t) {
   sense(t);
-  player_.on_telemetry(t);
-  walker_.on_telemetry(t);
-  measure_.on_telemetry(t);
+  player_.on_telemetry(kilo_.now.reading, board_clock_.clock);
+  walker_.on_telemetry(kilo_.now.reading, board_clock_.clock);
+  measure_.on_telemetry(kilo_.now.reading, board_clock_.clock);
   judge_battery(kilo_.now.reading.count);
   judge_draw();
   guard_.on_telemetry();

@@ -13,6 +13,7 @@
 #include "platform.h"
 #include "proto/kilo_frame.h"
 #include "proto/kilo_protocol.h"
+#include "cross/checks.h"
 #include "request/request.h"
 #include "watch/watch.h"
 
@@ -146,8 +147,23 @@ struct LoopRig {
   LoopRig(Clock& clock, const state::Body& body) : runner(clock, body, notes) {}
 };
 struct WatchRig : LoopRig, public watch::Watch {
-  WatchRig(Clock& clock, const state::Body& body) : LoopRig(clock, body), Watch(clock, runner) {}
+  WatchRig(Clock& clock, const state::Body& body) : LoopRig(clock, body), Watch(clock, runner), body_(body) {}
   stream::Runner& loop() { return runner; }
+  // Every TELEMETRY: the reading as the mind has it, with the board's clock (the stage board_clock), believed.
+  state::Reading reading;
+  cross::BoardClock board;
+  const state::Reading& heard(const SerialLink& link) {
+    reading.heard_us = link.state().telemetry_at_us;
+    reading.count++;
+    reading.t = link.state().telemetry;
+    cross::board_clock(body_, reading, &board);
+    cross::time_reading(board, &reading);
+    reading.settled = true;
+    return reading;
+  }
+
+ private:
+  const state::Body& body_;
 };
 // The request path of a rig without a Mind: what of Kilo::now it is given. heard(): every TELEMETRY.
 struct RequestRig {
@@ -156,13 +172,11 @@ struct RequestRig {
   state::Owner owner;
   request::Requests req;
   RequestRig(SerialLink& link, engine::Walker& walker, tricks::TrickPlayer& player, WatchRig& watch, Log& log)
-      : req(link, walker, player, reading, want, owner, watch.loop(), log) {}
-  void heard(const SerialLink& link) {
-    reading.at_us = reading.heard_us = link.state().telemetry_at_us;
-    reading.settled = true;
-    reading.count++;
-    reading.t = link.state().telemetry;
-  }
+      : req(link, walker, player, reading, want, owner, watch.loop(), log), watch_(watch) {}
+  void heard(const SerialLink& link) { reading = watch_.heard(link); }
+
+ private:
+  WatchRig& watch_;
 };
 
 }  // namespace kilo

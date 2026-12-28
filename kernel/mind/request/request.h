@@ -150,7 +150,7 @@ class Requests final : public engine::BatteryJudge, public MoveEnds, public stat
   // reading, want, owner: Kilo::now's; the stage arbiter runs in loop, and it alone writes owner.
   Requests(SerialLink& link, engine::Walker& walker, tricks::TrickPlayer& player, const state::Reading& reading,
            state::Want& want, state::Owner& owner, stream::Runner& loop, Log& log);
-  void set_events(record::EventLog* events) { events_ = events; }
+  void set_events(record::EventLog* events) { events_ = events, makers_.set_events(events); }
   // Kilo's battery now (Kilo::now.battery) and the table of what each named move needs (MindConfig's).
   // Without them no move is judged for the battery.
   void set_battery(const power::Battery* battery, const power::MoveTable* moves) {
@@ -251,6 +251,7 @@ class Requests final : public engine::BatteryJudge, public MoveEnds, public stat
   const state::Reading& reading() const { return reading_; }
   const engine::Maker& maker() const { return maker_; }
   stream::Runner& stages() { return loop_; }  // the control loop's
+  engine::Makers& makers() { return makers_; }  // ... asked for a move to be made (engine/make.h)
   engine::Maker& maker() { return maker_; }  // its poll and warm-up (ask() is this module's alone)
 
   // Requests by asker since start, accepted and refused (the tests; every one is in the recording).
@@ -291,6 +292,7 @@ class Requests final : public engine::BatteryJudge, public MoveEnds, public stat
   tricks::TrickPlayer& player_;
   Log& log_;
   engine::Walker& walker_;
+  engine::Makers makers_;
   engine::Maker maker_;
   record::EventLog* events_ = nullptr;
   const power::Battery* battery_ = nullptr;

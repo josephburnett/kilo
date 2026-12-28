@@ -128,6 +128,7 @@ struct kr_move {
   int32_t frames;               // sent, to its end or a stop
   int32_t whole;                // 1: it played to its last key
   int32_t made;                 // enum kr_made
+  int32_t asked;                // 1: of its recorded ask (MAKE); 0: what was asked is found by trying
   int32_t first_diff;           // the first frame (played out) whose pose is another; -1: none
   double most_diff;             // ... the most any joint of any differs, degrees
   int32_t same_times;           // every way and stay as long as it was sent
@@ -141,7 +142,18 @@ struct kr_move {
   int32_t again;                // its FORESEEN, CHECK and STOP_WAYS made again: 1 alike, 0 not, -1 it has none or cannot be
   char differs[48];             // ... the record that is not
 };
-enum kr_made { KR_MADE_NOT = 0, KR_MADE_SAME = 1, KR_MADE_OTHER = 2, KR_MADE_FAILED = 3 };  // NOT: nothing makes it by its name
+enum kr_made { KR_MADE_NOT = 0, KR_MADE_SAME = 1, KR_MADE_OTHER = 2, KR_MADE_FAILED = 3, KR_MADE_DRAWN = 4 };
+// NOT: a move he has no more; DRAWN: one of the idle layer's, drawn by chance, and its ask is not recorded
+// A move as it was asked of its maker (MAKE), made again (moves.cpp).
+struct kr_make {
+  int64_t t_us;
+  int32_t id, maker;            // enum move_maker
+  int32_t made;                 // 1: its MADE is there; 0: nobody waited for it
+  int32_t alike;                // ... and this one's is the same (but the slices it took)
+  int32_t steps, passes;        // on Kilo
+  int32_t steps_now;
+  char move[24];
+};
 
 // ---- the run card (run_card.cpp says how each is judged) ---------------------------------------------------
 // count: the readings past the near share (a walk: the legs landed at once).
@@ -275,6 +287,7 @@ int kr_plays(const void* r, int64_t lo, int64_t hi, kr_play* o, int cap);
 uint8_t* kr_ask(const void* r, int64_t play_us, int own, kr_asked* o, kr_asked_frame* frames, int cap, uint32_t* n);
 // Every play that was sent keys, made again by today's planner and put to the one check; how many there are.
 int kr_moves(const void* r, kr_move* out, int cap);
+int kr_makes(const void* r, kr_make* out, int cap);
 int kr_own_checks(const char* name);  // engine/maker.h checks_of: by its own (the rear-up, the get-up)
 int kr_nearest_posture(double nose_up, double roll);  // the posture whose attitude by the model is nearest
 int kr_watch(const void* r, int64_t lo, int64_t hi, kr_watched* o, int cap);

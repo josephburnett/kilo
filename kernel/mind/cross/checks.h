@@ -53,6 +53,8 @@ struct BoardClock {
   kilo_rec_board_clock_t record() const;
 };
 void board_clock(const state::Body& body, const state::Reading& reading, BoardClock* out);
+// When the reading the clock was just given was taken, in the reading: what everything goes by.
+void time_reading(const BoardClock& clock, state::Reading* reading);
 
 struct Tilt {
   bool gyro = false, gravity = false;  // what was asked of this reading: expected is said, the residual's part is

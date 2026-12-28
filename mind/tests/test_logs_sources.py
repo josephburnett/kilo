@@ -63,7 +63,7 @@ def test_the_attitude_agrees_with_the_accelerometer_in_every_posture_recorded_an
     lies = {x["lies"] for x in rows}
     assert {"LEVEL", "NOSE_UP", "ON_BACK"} <= lies
     many = [x for x in rows if x["n"] >= 10]
-    assert many and all(x["off_deg"] < 0.5 < sources.limits()["gravity_deg"] for x in many)
+    assert many and all(x["off_deg"] < sources.limits()["gravity_deg"] / 2 for x in many)
     lengths = {x["lies"]: x["g"] for x in rows if x["n"] >= 4}
     assert lengths["ON_BACK"] - lengths["NOSE_UP"] > 0.03
     zeroed = [x["zeroed_g"] for x in rows if x["n"] >= 4]

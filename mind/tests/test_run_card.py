@@ -462,16 +462,16 @@ def test_a_refusal_for_the_battery_says_what_it_needed():
 
 
 def test_a_start_whose_attitude_was_never_confirmed_is_counted():
-    """SETTLED (host.walk_format 28): of the starts of the motion sensor, those the time ran out for; an older recording
+    """SETTLED (host.walk_format 29): of the starts of the motion sensor, those the time ran out for; an older recording
     has no such count, never one of zero."""
     H, what = P.SettledHow, "attitudes never confirmed"
-    for fmt in (27, 28):
+    for fmt in (28, 29):
         t = Tape(boot=5)
         t.typed(0, P.WalkRecord.START, P.RecStart(walk_format=fmt))
         for at, how, off in ((1, H.WAITS, 0), (4, H.AGREED, 9), (50, H.WAITS, 0), (60, H.TAKEN, -7 * 256), (90, H.PROVEN, -7 * 256)):
             t.typed(at * S, P.WalkRecord.SETTLED, P.RecSettled(how=int(how), waited_ms=10_000, compared=250, failed=240, off_roll=off))
         c = card.of_stream(t.stream())
-        if fmt == 27:
+        if fmt == 28:
             assert what not in {h["what"] for h in c["health"]}
             continue
         h = health(c, what)
