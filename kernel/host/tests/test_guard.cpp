@@ -1231,6 +1231,7 @@ void test_alive_moves() {
   // every sitting trick inside the limits, never the head
   for (int i = 0; i < 400; i++) {
     behaviour::AliveMove m = (behaviour::AliveMove)(i % (int)behaviour::AliveMove::kCount);
+    if (m == behaviour::AliveMove::Flinch) continue;  // (the guard's, with the head: never drawn)
     const tricks::Trick& t = a.plan_sit_move(m);
     const char* why = tricks::trick_problem(t);
     CHECKF(why == nullptr, "%s: %s", behaviour::alive_move_name(m), why ? why : "");
@@ -1266,7 +1267,7 @@ struct AliveRig : LinkListener {
   void on_telemetry(const kilo_telemetry_t& t) override {
     asks.heard(link);
     sensed.still.on_telemetry(link.state().telemetry_at_us, t);
-    player.on_telemetry(t);
+    player.on_telemetry(watch.reading, watch.board.clock);
   }
   void on_event(const kilo_event_t& e) override { player.on_event(e); }
   void pass(behaviour::Alive::Mode mode, uint8_t where) {

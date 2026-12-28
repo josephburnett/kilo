@@ -764,7 +764,7 @@ void Recorder::on_walk_mark(const engine::Walker& w, engine::WalkMark mark) {
         e.tick = (uint32_t)w.solver().tick();
         e.holds = ps.holds, e.catches = ps.catches, e.waits = ps.waits, e.min_margin = in(ps.min_margin, 10);
       }
-      e.clock_resets = w.body_clock().resets();
+      e.clock_resets = w.clock_resets();
       typed_at(now, KILO_WALK_RECORD_WALK_END, &e, sizeof e, why);
       if (r != nullptr && w.ended_ok()) r->flags |= KILO_WALK_FLAGS_ENDED_OK;
       walk_text(w, why);

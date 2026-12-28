@@ -4,8 +4,13 @@ what it finds of it, beside what happened.
 
     python -m kilo.logs moves [FILE|DIR ...] [--plays] [--json]     (default: data/)
 
+A play is made again of what was asked of its maker (MAKE), by the same stage. A recording from before MAKE does not say the
+tempo or the strokes: they are found by trying, and an idle move's draw cannot be. Every recorded ask is made again too,
+played or not, and held against what was made of it on Kilo (MADE).
+
 Per move: its plays; how many are made again with the poses that were sent, how many otherwise (an older design, or the
-same design and other numbers of the model) or not at all (the idle layer's draws, which no name makes); what the check
+same design and other numbers of the model) or not at all (an idle move whose draw is not recorded; a move he has no more,
+whose verdict is of the keys that were sent and refuses nothing he plays); what the check
 finds and whether it refuses; the ways a stop would take that tip him (kernel/mind/engine/stops.h); and how the plays
 ended, by the learning's own words (kilo.logs.learn: held, off balance, fell, replaced, stopped). Whether a play of the
 new records' (FORESEEN, CHECK, STOP_WAYS) is made again to the byte is in it too.
@@ -20,7 +25,7 @@ from typing import Any
 
 from kilo.protocol import kilo_protocol as P
 
-MADE = ("nothing makes it", "same", "other poses", "not made today")  # enum kr_made
+MADE = ("he has it no more", "same", "other poses", "not made today", "its draw is not recorded")  # enum kr_made
 
 
 def of(s: Any, source: str = "") -> list[dict[str, Any]]:
@@ -34,7 +39,7 @@ def of(s: Any, source: str = "") -> list[dict[str, Any]]:
         out.append(m | {"made": MADE[m["made"]], "source": source, "outcome": f.outcome if f else "?",
                         "reason": f.reason if f else "?", "boot": f.boot if f else 0,
                         "refused": P.MoveCheck(m["refused"]).name, "found": P.MoveFound(m["found"]),
-                        "old_design": MADE[m["made"]] != "nothing makes it" and m["design"] not in (-1, m["today"]) and m["today"] != 0})
+                        "old_design": MADE[m["made"]] in ("same", "other poses", "not made today") and m["design"] not in (-1, m["today"]) and m["today"] != 0})
     return out
 
 
@@ -51,12 +56,19 @@ def table(plays: list[dict[str, Any]]) -> list[dict[str, Any]]:
                     "same_times": sum(p["made"] == "same" and p["same_times"] == 1 for p in ps), "held_up": sum(p["made"] == "same" and p["same_times"] != 1 and p["holds"] > 0 for p in ps),
                     "older_design": sum(p["made"] != "same" and p["old_design"] for p in ps),
                     "other": sum(p["made"] == "other poses" for p in now), "off": max((p["most_diff"] for p in now if p["made"] == "other poses"), default=0.0),
-                    "not_made": sum(p["made"] == "not made today" for p in now), "nameless": sum(p["made"] == "nothing makes it" for p in ps),
+                    "not_made": sum(p["made"] == "not made today" for p in now), "gone": sum(p["made"] == "he has it no more" for p in ps),
+                    "drawn": sum(p["made"] == "its draw is not recorded" for p in ps), "asked": sum(p["asked"] for p in ps),
                     "refused": dict(Counter(p["refused"] for p in ps)), "found": sorted({f.name for p in ps for f in P.MoveFound if f in p["found"]}),
                     "over": sum(p["over"] for p in ps), "tip": last["tip"], "ways": last["ways"], "stop_tips": max(p["stop_tips"] for p in ps),
                     "stop_nominal": max(p["stop_nominal"] for p in ps), "stop_limit": P.LimitSays(max(p["stop_limit"] for p in ps)).name,
                     "outcomes": dict(Counter(p["outcome"] for p in ps)), "again": sum(p["again"] == 1 for p in ps), "not_again": sum(p["again"] == 0 for p in ps)})
     return out
+
+
+def unraised(plays: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """The plays of a move's design number today that its maker does not make as they were sent: the move changed and its
+    number was not raised, or the body model did, which is the same design (protocol/model.toml [designs])."""
+    return [p for p in plays if p["design"] == p["today"] != 0 and p["made"] in ("other poses", "not made today")]
 
 
 def _count(c: dict[str, int]) -> str:
@@ -67,7 +79,7 @@ def text(rows: list[dict[str, Any]]) -> str:
     out = []
     for r in rows:
         late = r["same"] - r["same_times"] - r["held_up"]
-        made = {"as sent": r["same_times"], "as sent, held up by the watch": r["held_up"], "as sent, at other times": late, "of an older design": r["older_design"], "other": r["other"], "not made today": r["not_made"], "made by no name": r["nameless"]}
+        made = {"as sent": r["same_times"], "as sent, held up by the watch": r["held_up"], "as sent, at other times": late, "of an older design": r["older_design"], "other": r["other"], "not made today": r["not_made"], "its draw not recorded": r["drawn"], "a move he has no more": r["gone"]}
         out.append(f"{r['move']} from {r['from']}: {r['plays']} plays ({_count({k: n for k, n in made.items() if n})}"
                    + (f"; the most a joint is off {r['off']:.0f} deg" if r["other"] else "") + ")")
         found = ", ".join(r["found"]).lower() or "nothing"
@@ -80,10 +92,24 @@ def text(rows: list[dict[str, Any]]) -> str:
     return "\n".join(out)
 
 
+def asks_text(makes: list[dict[str, Any]]) -> str:
+    """The asks recorded, by maker: made again alike or not, and what each took on Kilo."""
+    out = []
+    for maker in P.MoveMaker:
+        ms = [m for m in makes if m["maker"] == maker]
+        done = [m for m in ms if m["made"]]
+        if ms:
+            out.append(f"asked of the maker {maker.name.lower()}: {len(ms)}, {len(done)} made, {sum(m['alike'] for m in done)} made again alike; "
+                       f"at most {max((m['steps'] for m in done), default=0)} steps in {max((m['passes'] for m in done), default=0)} slices")
+            out += [f"    not alike: {m['move']} at {m['t_us'] / 1e6:.1f} s" for m in done if not m["alike"]]
+    return "\n".join(out)
+
+
 def main(args: Any) -> int:
     from kilo.logs import battery, flight
 
     plays: list[dict[str, Any]] = []
+    makes: list[dict[str, Any]] = []
     for path in battery.recordings(args.files or ["data"]):
         try:
             s = flight.load(path)
@@ -91,6 +117,7 @@ def main(args: Any) -> int:
             print(f"{path}: {e}")
             continue
         plays += of(s, Path(path).name)
+        makes += s.rec.makes()
     seen: set[tuple[str, int]] = set()  # (a run saved by itself is in its boot's recording too)
     once = [p for p in sorted(plays, key=lambda p: not p["source"].startswith("rec-card")) if (k := (p["trick"], p["boot"], p["t_us"])) not in seen and not seen.add(k)]
     if args.json:
@@ -104,4 +131,6 @@ def main(args: Any) -> int:
                   + f"; check {p['refused'].lower()}, found {', '.join(f.name for f in P.MoveFound if f in p['found']).lower() or 'nothing'}; {p['outcome']}")
         return 0
     print(text(table(once)))
+    if makes:
+        print(asks_text(makes))
     return 0

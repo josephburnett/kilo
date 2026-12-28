@@ -55,7 +55,7 @@ constexpr real kStretchTempoMin = (real)0.5, kStretchTempoMax = 2;
 constexpr real kStretchDepthMin = (real)0.5;
 
 struct StretchGoal {
-  uint8_t from = KILO_POSTURE_STAND;  // STAND or SIT: where it starts and ends
+  Start from;                         // STAND or SIT: where it starts and ends
   real tempo = 1;                     // kStretchTempoMin..Max
   real depth = 1;                     // kStretchDepthMin..1: how far down the front goes
   Shake shake;
@@ -75,6 +75,7 @@ class Stretch {
   // Ahead of time, while none is being made: the stretch of g from STAND, then from SIT. True once both
   // are kept.
   bool warm(const BodyModel& m, const StretchGoal& g, uint32_t steps);
+  bool warmed(const StretchGoal& g) const;  // ... both are
   // All at once (the laptop's tools and tests; never in the mind's loop).
   bool build(const BodyModel& m, const StretchGoal& g);
 
@@ -97,7 +98,7 @@ class Stretch {
   };
   static StretchGoal clamped(const StretchGoal& g);
   static bool same_goal(const StretchGoal& a, const StretchGoal& b);
-  Made* made_for(const StretchGoal& g);
+  const Made* made_for(const StretchGoal& g) const;
   void remember(const char* why, const tricks::Trick* t, real margin, real pitch);
   PlanState fail(const char* why);
   PlanState finish();

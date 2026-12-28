@@ -948,9 +948,9 @@ void Mind::check_frame(uint8_t type, const uint8_t* payload, uint8_t len) {
 
 void Mind::on_telemetry(const kilo_telemetry_t& t) {
   sense(t);
-  player_.on_telemetry(t);
-  walker_.on_telemetry(t);
-  measure_.on_telemetry(t);
+  player_.on_telemetry(kilo_.now.reading, board_clock_.clock);
+  walker_.on_telemetry(kilo_.now.reading, board_clock_.clock);
+  measure_.on_telemetry(kilo_.now.reading, board_clock_.clock);
   judge_battery(kilo_.now.reading.count);
   judge_draw();
   guard_.on_telemetry();

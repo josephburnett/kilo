@@ -1,14 +1,16 @@
-// moves: every recorded play made again and checked again. The planner that makes a move by its name (engine/maker.h) makes
-// it from the posture he was in, and its poses are held against the keys that were sent; the one check (engine/check.h)
-// is asked of it as it is asked on Kilo, and the ways a stop would take (engine/stops.h). Where the recording has a play's
-// FORESEEN, CHECK and STOP_WAYS they are made again from its FORESEE and compared to the byte. What a difference comes of is not
-// known here: another design, or another number of the model since.
+// moves: every recorded play made again and checked again. Where the recording has what was asked of a move's maker (MAKE), the
+// stage move_make (engine/make.h) is asked the same; an older one has not, and what was asked beside the name (the tempo,
+// the strokes) is found by trying which gives the keys that were sent. Its poses are held against those keys; the one
+// check (engine/check.h) is asked of it as it is asked on Kilo, and the ways a stop would take (engine/stops.h). Where
+// the recording has a play's FORESEEN, CHECK and STOP_WAYS they are made again from its FORESEE and compared to the byte.
+// What a difference comes of is not known here: another design, or another number of the model since.
 #include <math.h>
 #include <stdio.h>
 #include <string.h>
 #include <algorithm>
 #include <memory>
 #include "asked.h"
+#include "behaviour/alive.h"
 #include "behaviour/personality.h"
 #include "engine/maker.h"
 #include "engine/move_records.h"
@@ -26,14 +28,23 @@ namespace {
 template <int N>
 void say(char (&to)[N], const char* s) { snprintf(to, N, "%s", s != nullptr ? s : ""); }
 
-// The planners, each big: one set for a recording.
-struct Planners {
-  Skills skill;
-  Rear rear;
-  PawWash paw;
-  Pee pee;
-  Stretch stretch;
-  PostureMove posture;
+// The makers, each big: one set for a recording.
+struct AllMakers {
+  TrickMaker trick;
+  WayMaker way;
+  behaviour::SmallMaker small;
+  GetUpMaker get_up;
+  uint32_t ids = 0;
+  const Making& make(const state::Body& body, MakeAsk a) {
+    Making* m = &trick;
+    if (a.maker == KILO_MOVE_MAKER_WAY) m = &way;
+    if (a.maker == KILO_MOVE_MAKER_SMALL) m = &small;
+    if (a.maker == KILO_MOVE_MAKER_GET_UP) m = &get_up;
+    a.id = ++ids;
+    do streams::MoveMake::run(body, a, m);
+    while (m->state() == PlanState::Planning);
+    return *m;
+  }
 };
 
 // A trick's frames as they play: its loop played out, the joints whole.
@@ -93,70 +104,84 @@ Against against(const std::vector<Keyframe>& made, const std::vector<Keyframe>& 
   return o;
 }
 
-// The move of this name from `at`, as near the keys sent as what is not recorded of its asking (its tempo, its strokes)
-// lets it be. Null: nothing makes it by its name (*made KR_MADE_NOT), or it is not made today (KR_MADE_FAILED).
-const Trick* make(Planners* p, const BodyModel& m, const Play& play, uint8_t at, const std::vector<Keyframe>& sent, bool whole, int* made,
-                  Against* how) {
-  const char* name = play.trick.c_str();
-  const Trick* best = nullptr;
-  *made = KR_MADE_FAILED;
-  auto held = [&](const Trick& t) {
-    const Against a = against(played(t, play.mirror), sent, whole);
-    const auto worse = [](const Against& x, const Against& y) { return x.most > y.most || (x.most == y.most && !x.times && y.times); };
-    if (best != nullptr && !worse(*how, a)) return false;
-    *how = a;
-    best = &t;
-    return a.first < 0 && a.times;
-  };
-  const real pace = (real)behaviour::kPersonality.alive_trick_speed;
-  if (find_skill(name) >= 0) {
-    if (p->skill.build(m, name, Use::Laptop, at)) held(p->skill.trick());
-  } else if (strcmp(name, kRearName) == 0) {
-    if (p->rear.build(m, RearGoal())) held(p->rear.trick());
-  } else if (strcmp(name, "wash_face") == 0 || strcmp(name, "pee") == 0) {
-    const bool paw = name[0] == 'w';
-    double least = 1e9;
-    int count = 0;
-    real tempo = 1;
-    auto build = [&](int n, real v) -> const Trick* {
-      if (paw) {
-        PawGoal g;
-        g.from = at, g.tempo = v, g.strokes = n;
-        return p->paw.build(m, g) ? &p->paw.trick() : nullptr;
-      }
-      PeeGoal g;
-      g.from = at, g.tempo = v, g.twitches = n;
-      return p->pee.build(m, g) ? &p->pee.trick() : nullptr;
-    };
-    for (int n = 1; n <= (paw ? kPawStrokesMax : kPeeTwitchesMax); n++)
-      for (real v : {(real)1, pace}) {
-        const Trick* t = build(n, v);
-        if (t == nullptr) continue;
-        const Against a = against(played(*t, play.mirror), sent, whole);
-        const double bad = a.most + (a.times ? 0 : 0.5);
-        if (bad < least) least = bad, count = n, tempo = v;
-      }
-    if (count != 0) held(*build(count, tempo));
-  } else if (strcmp(name, "stretch") == 0) {
-    for (real v : {(real)1, pace}) {
-      StretchGoal g;
-      g.from = at, g.tempo = v;
-      if (p->stretch.build(m, g) && held(p->stretch.trick())) break;
-    }
-  } else {
-    uint8_t to = 0;
-    for (uint8_t q : {KILO_POSTURE_STAND, KILO_POSTURE_SIT, KILO_POSTURE_REST})
-      if (strcmp(posture_move(q), name) == 0) to = q;
-    if (to == 0) {
-      *made = KR_MADE_NOT;
-      return nullptr;
-    }
-    PostureGoal g;
-    g.posture = to;
-    if (p->posture.build_from(m, at, g)) held(p->posture.trick());
+// What was asked of the makers, and which of it a play was made of: the last MAKE before it whose MADE has the play's own
+// keyframes (PLAY_BEGIN's crc).
+struct Asks {
+  std::vector<At<kilo_rec_make_t>> make;
+  std::vector<At<kilo_rec_made_t>> made;
+  std::vector<At<kilo_rec_play_begin_t>> begin;
+  std::vector<std::string> name;  // of each make
+  explicit Asks(const Recording& r)
+      : make(r.of<kilo_rec_make_t>(KILO_WALK_RECORD_MAKE)),
+        made(r.of<kilo_rec_made_t>(KILO_WALK_RECORD_MADE)),
+        begin(r.of<kilo_rec_play_begin_t>(KILO_WALK_RECORD_PLAY_BEGIN)) {
+    for (const Item& i : r.items())
+      if (i.kind == KILO_WALK_RECORD_MAKE) name.emplace_back(r.text(i, 0));
   }
-  if (best != nullptr) *made = how->first < 0 ? KR_MADE_SAME : KR_MADE_OTHER;
-  return best;
+  const kilo_rec_made_t* made_of(size_t i) const {  // (the ids start again with the mind)
+    for (const auto& m : made)
+      if (m.t_us >= make[i].t_us && m.v.id == make[i].v.id) return &m.v;
+    return nullptr;
+  }
+  int of(const Play& play) const {
+    const kilo_rec_play_begin_t* b = nullptr;
+    for (const auto& x : begin)
+      if (x.t_us <= play.play_us && x.v.run == play.run) b = &x.v;
+    for (size_t i = make.size(); b != nullptr && i-- > 0;) {
+      if (make[i].t_us > play.play_us) continue;
+      const kilo_rec_made_t* m = made_of(i);
+      if (m != nullptr && m->ready && m->crc == b->crc) return (int)i;
+    }
+    return -1;
+  }
+};
+
+// The move of a play, as near the keys sent as what is known of its asking lets it be. Null: o->made says why.
+const Trick* make(AllMakers* makers, const state::Body& body, const Asks& asks, const Play& play, uint8_t at, const std::vector<Keyframe>& sent,
+                  bool whole, kr_move* o, Against* how) {
+  if (const int i = asks.of(play); i >= 0) {
+    o->asked = 1;
+    const Trick* t = makers->make(body, make_of(asks.make[i].v, asks.name[i].c_str())).trick();
+    if (t != nullptr) *how = against(played(*t, play.mirror), sent, whole);
+    // (a small move has no frames of its own in the recording: stopped, its keys end with the stop's; its CRC says it is the same)
+    if (t != nullptr && play.run == 0 && play.stop_us != kNoTime && tricks::trick_crc16(*t) == asks.made_of((size_t)i)->crc) *how = Against();
+    o->made = t == nullptr ? KR_MADE_FAILED : how->first < 0 ? KR_MADE_SAME : KR_MADE_OTHER;
+    return t;
+  }
+  MakeAsk a;
+  a.name = asked_as(play.trick.c_str());
+  a.asker = KILO_REQUEST_ASKER_LAPTOP;  // (whose moves the margins do not refuse)
+  a.from = at;
+  std::vector<MakeAsk> tries;
+  using Kind = TrickMaker::Kind;
+  const Kind kind = TrickMaker::kind_of(a.name);
+  if (kind == Kind::Skill || kind == Kind::Rear) {
+    tries.push_back(a);
+  } else if (kind != Kind::None) {
+    const int most = kind == Kind::Paw ? kPawStrokesMax : kind == Kind::Pee ? kPeeTwitchesMax : 1;
+    for (int n = 1; n <= most; n++)
+      for (real tempo : {(real)1, (real)behaviour::kPersonality.alive_trick_speed}) a.count = n, a.tempo = tempo, tries.push_back(a);
+  } else {
+    a.maker = KILO_MOVE_MAKER_WAY;
+    for (uint8_t to : {KILO_POSTURE_STAND, KILO_POSTURE_SIT, KILO_POSTURE_REST})
+      if (strcmp(posture_move(to), a.name) == 0) a.to = to, tries.push_back(a);
+  }
+  if (tries.empty()) {
+    const bool small = play.trick == makers->small.sitting().name || play.trick == makers->small.standing().name;
+    o->made = small ? KR_MADE_DRAWN : KR_MADE_NOT;
+    return nullptr;
+  }
+  double least = 1e9;
+  const MakeAsk* best = nullptr;
+  for (const MakeAsk& x : tries) {
+    const Trick* t = makers->make(body, x).trick();
+    if (t == nullptr) continue;
+    const Against g = against(played(*t, play.mirror), sent, whole);
+    const double bad = g.most + (g.times ? 0 : 0.5);
+    if (bad < least) least = bad, best = &x, *how = g;
+  }
+  o->made = best == nullptr ? KR_MADE_FAILED : how->first < 0 ? KR_MADE_SAME : KR_MADE_OTHER;
+  return best != nullptr ? makers->make(body, *best).trick() : nullptr;  // (the last tried lies where it lay)
 }
 
 template <class T>
@@ -168,10 +193,34 @@ const T* of_run(const std::vector<At<T>>& all, uint32_t run, int64_t lo, int64_t
 
 }  // namespace
 
+extern "C" int kr_makes(const void* h, kr_make* out, int cap) {
+  const Recording& r = *static_cast<const Recording*>(h);
+  const auto body = std::make_unique<state::Body>(power::spec_moves());
+  const auto makers = std::make_unique<AllMakers>();
+  const Asks asks(r);
+  const int n = (int)asks.make.size();
+  for (int i = 0; i < n && i < cap; i++) {
+    kr_make& o = out[i];
+    o = {};
+    const kilo_rec_make_t& ask = asks.make[i].v;
+    o.t_us = asks.make[i].t_us, o.id = (int32_t)ask.id, o.maker = ask.maker;
+    say(o.move, asks.name[i].c_str());
+    kilo_rec_made_t now = made_record(ask.id, makers->make(*body, make_of(ask, asks.name[i].c_str())));
+    o.steps_now = (int32_t)now.steps;
+    const kilo_rec_made_t* then = asks.made_of(i);
+    if (then == nullptr) continue;
+    o.made = 1, o.steps = (int32_t)then->steps, o.passes = then->passes;
+    now.steps = then->steps, now.passes = then->passes;  // (what was made ahead took none)
+    o.alike = memcmp(&now, then, sizeof now) == 0;
+  }
+  return n;
+}
+
 extern "C" int kr_moves(const void* h, kr_move* out, int cap) {
   const Recording& r = *static_cast<const Recording*>(h);
   const auto body = std::make_unique<state::Body>(power::spec_moves());
-  const auto planners = std::make_unique<Planners>();
+  const auto makers = std::make_unique<AllMakers>();
+  const Asks asks(r);
   const auto foresees = r.of<kilo_rec_foresee_t>(KILO_WALK_RECORD_FORESEE);
   const auto seen = r.of<kilo_rec_foreseen_t>(KILO_WALK_RECORD_FORESEEN);
   const auto checks = r.of<kilo_rec_check_t>(KILO_WALK_RECORD_CHECK);
@@ -190,13 +239,13 @@ extern "C" int kr_moves(const void* h, kr_move* out, int cap) {
     o = {};
     o.t_us = play.play_us;
     say(o.trick, play.trick.c_str());
-    o.design = play.design, o.today = tricks::move_design(play.trick.c_str());
+    o.design = play.design, o.today = tricks::move_design(asked_as(play.trick.c_str()));
     o.start = says.start, o.frames = (int32_t)sent.size();
     o.holds = play.has_verdict ? play.verdict.adapted : 0;
     o.whole = play.reason == "DONE" && play.stop_us == kNoTime;
     o.first_diff = o.tip_frame = o.stop_frame = o.stop_limit_frame = o.again = -1;
     Against how;
-    const Trick* t = make(planners.get(), *body, play, (uint8_t)says.start, sent, o.whole != 0, &o.made, &how);
+    const Trick* t = make(makers.get(), *body, asks, play, (uint8_t)says.start, sent, o.whole != 0, &o, &how);
     if (t != nullptr) o.first_diff = how.first, o.most_diff = how.most, o.same_times = how.times;
     // what it is checked as: the move as it is made today; one nothing makes, by the keys that were sent
     Trick keys = {};

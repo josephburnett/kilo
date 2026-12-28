@@ -87,6 +87,7 @@ tilt_check = { code = "kernel/mind/cross/checks.cpp", doc = "the board's attitud
 joints_check = { code = "kernel/mind/cross/checks.cpp", doc = "what the board drives the joints to against the keys sent", fn = "cross::joints_check", id = 22, budget_us = 200, loop = true }
 sight_check = { code = "kernel/mind/cross/checks.cpp", doc = "how the picture moved against the gyro and the head", fn = "cross::sight_check", id = 23, budget_us = 500 }
 gyro_offset = { code = "kernel/mind/engine/heading.cpp", doc = "what the gyro reads about the up axis when nothing turns, learned while he is still between walks", fn = "engine::gyro_offset", id = 24, budget_us = 100, loop = true }
+move_make = { code = "kernel/mind/engine/make.cpp", doc = "a move made of the model, a slice at a time: a trick, the way from one posture to another, a small move, the get-up", fn = "engine::move_make", id = 9, budget_us = 3000, loop = true }
 move_predict = { code = "kernel/mind/engine/predict.cpp", doc = "what the model says a move will do to him, a slice at a time", fn = "engine::move_predict", id = 18, budget_us = 3000, loop = true }
 move_check = { code = "kernel/mind/engine/check.cpp", doc = "whether the move may play, and by what", fn = "engine::move_check", id = 19, budget_us = 500, loop = true }
 walk_plan = { code = "kernel/mind/engine/solve.cpp", doc = "a walk's next tick: the clock, the feet, the weight over the ones that stay down", fn = "engine::walk_plan", id = 25, budget_us = 500, loop = true }
@@ -257,6 +258,9 @@ SWAY = { kind = "prediction", from = "walk_sway", of = ["PLAN", "SWAY"], rec = "
 LEAN = { kind = "residual", from = "walk_lean", of = ["ROLL", "PITCH", "SWAY", "LEAN"], rec = "LEAN", hz = 0, walk_hz = 50, slot = "engine::Lean", mind = ["mind/engine/solve.cpp"], laptop = ["logs/stages.py"] }
 GYRO_OFFSET = { kind = "belief", from = "gyro_offset", of = ["RATE_YAW", "BOARD_MODE", "STILL", "GYRO_OFFSET"], rec = "GYRO_OFFSET", hz = 0, slot = "engine::GyroBias", mind = ["mind/engine/heading.cpp"], laptop = ["core/learn.cpp", "logs/stages.py"] }
 HEADING = { kind = "residual", from = "walk_hold", of = ["RATE_YAW", "BOARD_MODE", "GYRO_OFFSET", "PLAN", "SWAY", "HEADING"], rec = "HEADING", hz = 0, walk_hz = 50, slot = "engine::HeadingHold", mind = ["mind/engine/solve.cpp"], laptop = ["logs/stages.py"] }
+# a move made: which, from where he is and with which numbers (MAKE), and what came of it (MADE)
+MAKE = { kind = "command", from = "mind", rec = "MAKE", hz = 0, slot = "engine::MakeAsk", mind = ["mind/engine/make.cpp"], laptop = ["core/moves.cpp"] }
+MADE = { kind = "command", from = "move_make", of = ["MAKE"], rec = "MADE", hz = 0, slot = "engine::Making", mind = ["mind/engine/maker.cpp", "mind/intent/intent.cpp", "mind/behaviour/alive.cpp"], laptop = ["core/moves.cpp"] }
 # a move before it plays: where he starts it from (FORESEE; its frames are PLAY_FRAMEs), what the model says of it, whether
 # it may play, and where a stop would take him
 FORESEE = { kind = "command", from = "mind", rec = "FORESEE", hz = 0, slot = "engine::Foresee", mind = ["mind/engine/predict.cpp"], laptop = ["core/moves.cpp"] }

@@ -2,7 +2,7 @@
 
 ``Board`` runs the body's real core (kilo.vbody.core.CoreBody: the
 POSE stream, the balance, the arbiter's limits and slew, as on Kilo's ATmega) and plays a trick to it as
-the mind's player sends it (kernel/mind/tricks/player.cpp send_key): a key at the end of each frame's
+the mind's player sends it, its keys made by the mind's own code (kilo.engine.keys): a key at the end of each frame's
 move (its ease) and one at the end of its hold, every leg joint angles, the attitude the predictor gives
 the frame (or the trick's own path), and the support the predictor has him on there (the feet and the
 tail's tip it has on the floor): the board balances through it.
@@ -18,18 +18,14 @@ from __future__ import annotations
 
 import numpy as np
 
+from kilo import engine
 from kilo.protocol import kilo_protocol as P
 from kilo.vbody.core import CoreBody
 
 from . import model as M
 
-FLAGS_JOINTS = P.PoseFlags.JOINT_LF | P.PoseFlags.JOINT_RF | P.PoseFlags.JOINT_RB | P.PoseFlags.JOINT_LB
 TRIPOD = P.SupportFlags.RB | P.SupportFlags.LB | P.SupportFlags.TAIL
 QUEUED = 4  # keys sent ahead of the one being played toward (the body queues P.POSE_DEPTH)
-
-
-def _a16(deg: float) -> int:
-    return int(round(deg * 16))
 
 
 class Board:
@@ -67,24 +63,12 @@ class Board:
         self.sent = 0
 
     def _make_keys(self, trick, pred: dict, track) -> None:
-        frames = trick.frames
-        at = 0
-        cur = [0.0] * 11
-        for i, kf in enumerate(frames):
-            wire = kf.to_wire().ang  # canonical, whole degrees, -128 unchanged
-            ang = [cur[k] if a == M.ANGLE_UNCHANGED else float(a) for k, a in enumerate(wire)]
-            cur = ang
-            fp = pred["frames"][i]
-            pitch = -track[i] if track is not None else fp["pitch"]
-            flags = FLAGS_JOINTS
-            sup = int(fp["support"])
-            move = dict(flags=int(flags | (P.PoseFlags.EASE if int(kf.easing) == 1 else 0)), support=sup)
-            at += kf.dur
-            self.keys.append((at, self._pose(ang, pitch, fp["roll"], **move)))
-            if kf.hold:
-                at += kf.hold
-                self.keys.append((at, self._pose(ang, pitch, fp["roll"], flags=int(flags), support=sup)))
-        self.end = at
+        fs = pred["frames"]
+        self.keys = engine.keys(trick, [(-track[i] if track is not None else f["pitch"], f["roll"]) for i, f in enumerate(fs)],
+                                [f["support"] for f in fs])
+        for _, m in self.keys:
+            m.epoch = self.epoch
+        self.end = self.keys[-1][0]
 
     def _recorded(self, sent: list) -> None:
         """A recorded play's keys as its mind sent them: (s from the play's first tick, the key's tick from it,
@@ -97,14 +81,6 @@ class Board:
                                                 head=list(head), pitch=int(pitch), roll=int(roll),
                                                 support=int(support))))
         self.end = max(k for k, _ in self.keys)
-
-    def _pose(self, ang, pitch, roll, flags, support) -> P.Pose:
-        leg = []
-        for l in range(4):
-            leg += [_a16(ang[3 + l]), _a16(ang[7 + l])]
-        return P.Pose(epoch=self.epoch, tick=0, flags=flags, leg=leg, head=[_a16(a) for a in ang[:3]],
-                      pitch=max(-1440, min(1440, _a16(pitch))), roll=max(-480, min(480, _a16(roll))),
-                      support=support)
 
     def tick(self, k: int, pitch: float, roll: float, rate_pitch: float, rate_roll: float) -> np.ndarray:
         """The play's tick ``k``: the IMU reads (TELEMETRY degrees) this; the joints' outputs (degrees,

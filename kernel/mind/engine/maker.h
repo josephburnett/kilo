@@ -1,4 +1,4 @@
-// maker: the one place the mind's moves are made, for everyone who asks for one: the original firmware's
+// maker: the one place the mind's tricks are made (the stage move_make, engine/make.h), for everyone who asks for one: the original firmware's
 // tricks (engine/skill.h), the rear-up (engine/rear.h), the face wash (engine/paw.h), the pee (engine/pee.h)
 // and the stretch (engine/stretch.h). The walk (engine/walker.h) and the moves of the posture intents (the
 // posture moves and the get-up, intent/intent.h) are not made here: they are how an intent is reached, and
@@ -33,6 +33,7 @@
 #ifndef KILO_MIND_ENGINE_MAKER_H
 #define KILO_MIND_ENGINE_MAKER_H
 #include <stdint.h>
+#include "engine/make.h"
 #include "engine/paw.h"
 #include "engine/pee.h"
 #include "engine/pop.h"
@@ -49,7 +50,12 @@ class Requests;  // the one path that starts a move (request/request.h)
 struct EngineTestAccess;  // the host tests' access to the engines themselves (kernel/host/tests/fakes.h)
 namespace engine {
 
-enum class Asker : uint8_t { Key, Laptop, Behaviour, Idle };  // first first
+enum class Asker : uint8_t {  // first first (enum request_asker)
+  Key = KILO_REQUEST_ASKER_KEY,
+  Laptop = KILO_REQUEST_ASKER_LAPTOP,
+  Behaviour = KILO_REQUEST_ASKER_BEHAVIOUR,
+  Idle = KILO_REQUEST_ASKER_IDLE,
+};
 constexpr int kAskers = 4;
 const char* asker_name(Asker a);  // "a key", "the laptop", "the behaviour", "the idle moves"
 
@@ -64,6 +70,8 @@ struct MoveAsk {
 
 using tricks::Checks;
 Checks checks_of(const char* name);  // of a move by its name
+// The name a trick is asked for by, of one as it plays (its variant's: "paw_wash_sit" is "wash_face"); another's: itself.
+const char* asked_as(const char* played);
 // Of a move's frames as they are named, the first of its planned way down, from where a stop goes on with the frames
 // themselves (tricks/model.h land_to); n: none of it is known.
 int way_down_from(const char* name, const char* const* names, int n);
@@ -76,6 +84,39 @@ class BatteryJudge {
 
  protected:
   ~BatteryJudge() = default;
+};
+
+// The tricks' makers, as the stage has them: each trick by its name, from the posture he is in.
+class TrickMaker final : public Making {
+ public:
+  enum class Kind : uint8_t { None, Skill, Rear, Paw, Pee, Stretch };
+  static Kind kind_of(const char* name);
+  explicit TrickMaker(Log* log = nullptr) { skills_.set_log(log); }
+  // The stretch at this tempo made ahead, from STAND and from SIT.
+  void warm_stretch(real tempo) { warm_ = true, warm_goal_.tempo = tempo; }
+  bool ahead() const override { return stretch_ahead() || !skills_.all_screened(); }
+  // What a making of this kind would write over: the trick it made last (null: it keeps clear of it by itself).
+  const tricks::Trick* writes(Kind k) const;
+
+  const Skills& skills() const { return skills_; }
+  const Rear& rear() const { return rear_; }  // the rear-up as last made (its loads, its stand)
+
+ private:
+  PlanState begin(const BodyModel& m, const MakeAsk& a) override;
+  PlanState plan(const BodyModel& m, const MakeAsk& a) override;
+  void plan_ahead(const BodyModel& m, uint32_t steps) override;
+  bool stretch_ahead() const { return warm_ && !stretch_.warmed(warm_goal_); }
+  template <typename Engine>
+  PlanState said(PlanState s, const Engine& e) { return s == PlanState::Ready ? made(e.trick()) : s == PlanState::Failed ? failed(e.why()) : s; }
+
+  Kind kind_ = Kind::None;
+  Skills skills_;
+  Rear rear_;
+  PawWash paw_;
+  Pee pee_;
+  Stretch stretch_;
+  bool warm_ = false;
+  StretchGoal warm_goal_;
 };
 
 // A move made, for its asker to play.
@@ -92,7 +133,7 @@ struct Made {
 class Maker {
  public:
   // Made on the body the player judges by (state/kilo.h Body).
-  explicit Maker(const tricks::TrickPlayer& player, Log* log = nullptr);
+  Maker(const tricks::TrickPlayer& player, Makers& makers, Log* log = nullptr);
   // The judge of every ask's battery (null: none, every move may start).
   void set_battery(BatteryJudge* judge) { battery_ = judge; }
 
@@ -108,10 +149,10 @@ class Maker {
   // Once a loop pass: the move being made, then the work ahead, a slice (engine/work.h).
   void poll();
   // The stretch at this tempo made ahead, from STAND and from SIT (the idle layer's, when its personality has it).
-  void warm_stretch(real tempo);
+  void warm_stretch(real tempo) { tricks_.warm_stretch(tempo); }
 
-  const Skills& skills() const { return skills_; }
-  const Rear& rear() const { return rear_; }  // the rear-up as last made (its loads, its stand)
+  const Skills& skills() const { return tricks_.skills(); }
+  const Rear& rear() const { return tricks_.rear(); }
   const BodyModel& model() const { return model_; }
 
  private:
@@ -121,7 +162,7 @@ class Maker {
   friend struct kilo::EngineTestAccess;
   uint32_t ask(const MoveAsk& a);
 
-  enum class Kind : uint8_t { None, Skill, Rear, Paw, Pee, Stretch };
+  using Kind = TrickMaker::Kind;
   struct Entry {
     uint32_t ticket = 0;
     PlanState state = PlanState::None;
@@ -132,17 +173,13 @@ class Maker {
     char why_buf[96] = {};
     Made made;
   };
-  static Kind kind_of(const char* name);
   static bool same(const MoveAsk& a, const MoveAsk& b);
-  const tricks::Trick* playing() const;
-  bool plays(const tricks::Trick& t) const { return playing() == &t; }
   void start(Entry& e);
-  void step(Entry& e);
+  void step(Entry& e, bool begin);
   void fail(Entry& e, const char* why, uint8_t reason = KILO_KEY_REASON_MODEL);
-  void ready_skill(Entry& e);
-  void ready(Entry& e, const tricks::Trick& t, real load);
-  void ready_rear(Entry& e);  // and the model's loads, stand and margins into the log
-  StretchGoal stretch_goal(const MoveAsk& a) const;
+  void ready(Entry& e);
+  void say_skill(Entry& e);
+  void say_rear(Entry& e);  // and the model's loads, stand and margins into the log
   Entry* entry(uint32_t ticket);
   const Entry* entry(uint32_t ticket) const;
 
@@ -150,13 +187,9 @@ class Maker {
   Log* log_;
   BatteryJudge* battery_ = nullptr;
   const BodyModel& model_;
-  Skills skills_;
-  Rear rear_;
-  PawWash paw_;
-  Pee pee_;
-  Stretch stretch_;
-  bool warm_ = false;
-  StretchGoal warm_goal_;
+  Makers& makers_;
+  TrickMaker tricks_;
+  MakeAsk ask_;  // the move being made
   Entry entries_[kAskers];
   int making_ = -1;  // the asker whose move is being made
   uint32_t seq_ = 0;
