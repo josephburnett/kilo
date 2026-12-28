@@ -1094,6 +1094,7 @@ void test_saver() {
     CHECKF(n == 0 && !log.empty() && log == card_text(*card, "kilorec/b00001.log") && s.writes() > writes0,
            "a read during a save: n %d, %u writes before, %u after", (int)n, (unsigned)writes0, (unsigned)s.writes());
     // the cap: a small one, the oldest files go
+    r.body.imu_raw = false;  // (what one file holds of the walk below is what the bound allows it)
     s.set_cap(40000);
     walk_once(r);
     r.run_ms(10000);

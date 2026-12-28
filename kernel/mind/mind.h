@@ -245,6 +245,7 @@ class Mind final : public LinkListener,
   // intent::IntentHost
   void intent_moves() override;
   void say_settled();
+  void sensor_failed();
   void own_move(double seconds_long);
   const ModelNumbers::Loops::Mind& waits() const { return kilo_.body.numbers.loops.mind; }
   const ModelNumbers::Loops::Percepts& touches() const { return kilo_.body.numbers.loops.percepts; }
@@ -417,6 +418,8 @@ class Mind final : public LinkListener,
   void stats(uint64_t now);
   void lap(const char* what);  // the part of the pass called `what` ends now (watch_)
   void pass_end();
+  // Before each frame to the board: how long it heard nothing, recorded when that is past its watchdog (SILENCE).
+  void silence(uint64_t now);
   record::Saver::Moment card_moment(uint64_t now);
 
   Clock& clock_;
@@ -572,6 +575,10 @@ class Mind final : public LinkListener,
   bool stamping_ = true;
   bool paused_ = false;  // the last pass found the UART taken (flasher or update)
   PassWatch watch_;      // each pass: how long, and its longest part
+  uint64_t said_to_board_us_ = 0;                 // the last frame to the board (0: none yet), and since then:
+  uint8_t silent_why_ = KILO_SILENCE_WHY_PASS;
+  uint64_t held_us_ = 0;                          // the longest part of a pass that has ended, and its name
+  const char* held_ = "";
   bool trick_wake_ = false;  // an asked trick (A5) has him up: the tree paused until the asked tricks are done
   BodyReading reading_;  // the body's calibration and params, after each of its boots
   bool stats_asked_ = false;

@@ -70,7 +70,7 @@
 // ahead at it); the wait between two
 // is drawn from 0.5 to 1.5 x alive.trick_every_s, and the same trick never
 // comes twice in a row. A trick the maker refuses (its battery, as every
-// named move's: Requests::battery_allows) is not played: a log line, no signal (one a
+// named move's: Requests::battery_allows) is not played: a TRICK_CHOICE record, no signal (one a
 // key asked for: below), and the next is drawn after the same wait. The small moves are not judged for
 // the battery. request_trick() (the remote's A5 while the runner
 // runs) asks for one, every press: when nothing plays, it plays at the next pass; while

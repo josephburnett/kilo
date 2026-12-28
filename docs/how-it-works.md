@@ -136,7 +136,13 @@ the board and in the mind (`[board_imu]` `settled_most_ticks`): past it the atti
 taken as it is, so he can be commanded and the watch compares. `SETTLED` says when
 the wait began, how it ended, how many readings failed the test and by how much the last
 one did; the run card counts the starts never confirmed; his eyes give the refused
-signal; and he does not get up by himself until the two have agreed after all. His attitude as the
+signal; and he does not get up by himself until the two have agreed after all. The same holds
+after a start of the mind alone (every update): the board's wait is long over and the mind has
+not seen how it ended (`UNSEEN`), so it compares by itself, 0.4 s when they agree. And when the
+board says that its motion sensor has failed (`FAULT`), the attitude stands still and is not
+believed: what moves him is stopped the ordinary way, he is laid down by the planned move,
+the only one that plays then, unwatched, and nothing goes by the readings until the
+board has started the sensor again. His attitude as the
 gyro's samples carry it on from a moment before, less the board's, and the
 accelerometer's up less it while he is still (`TILT_*`). The joints as the
 commands have them, less what the board puts out (`JOINTS_*`); where the
@@ -609,9 +615,9 @@ Every move takes the same path, whoever asked for it.
    own, the heading hold: the turn the model says, the gyro's less it, a trim
    of the strides against it. When a move starts, the log names any frame that turns him faster
    than the board's balance can follow (50 degrees a second).
-6. **Log.** Every move leaves a log line saying how far off the model it
+6. **Record.** Of every move the flight recorder keeps how far off the model it
    got, the peak servo load and the least margin from the tipping edge the model
-   gave it, and the flight recorder keeps every frame. Every fetch prints
+   gave it, and every frame. Every fetch prints
    each new boot's run card (`python -m kilo.logs card FILE.krec`): one
    screen, worst first, of falls, stops, near misses, refusals (with
    the recorded plays each rested on), overloads, probes and how they ended,
@@ -838,8 +844,10 @@ behaviour, then the idle moves.
   has the body and the wish on each change, the behaviour's choices, the
   loop's and the link's second, the build, the Pi's supply, and on every
   reading during a move or a walk what the model expected, how far off he
-  was and, for a move, what the watch made of it. The log lines say the same
-  for a person. One reader opens every recording:
+  was and, for a move, what the watch made of it. The mind composes no log
+  line of what a record holds. `kilo log --host` shows the records a person
+  asks about as they are made (`live` in `protocol/streams.toml`), among the
+  log's lines and in the words the reports have (`mind/kilo/logs/said.py`). One reader opens every recording:
   `kernel/mind/record/reader.h`, C++ beside the writer and sharing its
   structs, which the laptop's tools call through the core library
   (`mind/kilo/core/recording.py`). It gives the blocks and what is wrong

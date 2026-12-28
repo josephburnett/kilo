@@ -159,6 +159,7 @@ class HostLink:
         self.error: str | None = None  # why the reader stopped
         self.on_telem: Callable[[Any], None] | None = None
         self.on_log: Callable[[Any], None] | None = None
+        self.on_record: Callable[[Any], None] | None = None
         self.on_flash: Callable[[Any], None] | None = None
         self.on_update: Callable[[Any], None] | None = None
         self._walk: dict[str, Any] | None = None  # the download fetch_walk() runs
@@ -257,10 +258,22 @@ class HostLink:
         self.command(P.HostTelemSub(hz=max(0, min(P.HOST_TELEM_MAX_HZ, int(round(hz))))))
 
     def subscribe_log(self, handler: Callable[[Any], None] | None = None, tail: int = 20,
-                      min_level: int = P.LogLevel.DEBUG) -> None:
+                      min_level: int = P.LogLevel.DEBUG, records: Callable[[Any], None] | None = None) -> bool:
+        """The mind's log. records: gets each P.HostLogRecord, a record shown live, in its place among the lines (on
+        the same thread). False: they were asked for, and this mind does not send any (an older build)."""
         if handler is not None:
             self.on_log = handler
-        self.command(P.HostLogSub(enable=1, tail=max(0, min(255, tail)), min_level=int(min_level)))
+        self.on_record = records
+        ask = P.HostLogSub(enable=1 if records is None else 2, tail=max(0, min(255, tail)), min_level=int(min_level))
+        try:
+            self.command(ask)
+        except HostRefused as e:
+            if records is None or e.code != P.HostResultCode.BAD_ARG:
+                raise
+            ask.enable = 1
+            self.command(ask)
+            return False
+        return True
 
     def flash(self, image: bytes, build: int, crc32: int, persist: bool = False,
               on_status: Callable[[Any], None] | None = None, timeout: float = FLASH_TIMEOUT_S) -> Any:
@@ -674,6 +687,9 @@ class HostLink:
         elif isinstance(msg, P.HostLogLine):
             if self.on_log is not None:
                 self.on_log(msg)
+        elif isinstance(msg, P.HostLogRecord):
+            if self.on_record is not None:
+                self.on_record(msg)
         elif isinstance(msg, P.HostFlashStatus):
             if self.on_flash is not None:
                 self.on_flash(msg)

@@ -185,7 +185,7 @@ bool HeadingHold::settled_rate(real* dps, real* plan_dps) const {
 void gyro_offset(const state::Body& body, const state::Reading& reading, const state::Sensed& still, const GyroBias& before,
                  GyroBias* out) {
   *out = before;
-  out->add(body.heading, from_a16((real)reading.t.rate_yaw), still.still.still(perception::Still::Level) && reading.t.mode == KILO_MODE_IDLE);
+  out->add(body.heading, from_a16((real)reading.t.rate_yaw), still.still.still(perception::Still::Level) && reading.t.mode == KILO_MODE_IDLE && !reading.failed());
 }
 
 void walk_hold(const state::Body& body, const state::Reading& reading, const GyroBias& offset, const Solver& plan, const Sway& sway,
@@ -193,7 +193,7 @@ void walk_hold(const state::Body& body, const state::Reading& reading, const Gyr
   *out = before;
   out->read_ = false;
   out->tick_ = reading.t.tick;
-  if (reading.count != 0 && reading.t.mode == KILO_MODE_STREAM) {
+  if (reading.any() && !reading.failed() && reading.t.mode == KILO_MODE_STREAM) {
     const uint16_t since = (uint16_t)(reading.t.tick - before.counted_);  // ticks since the last one counted
     const bool first = !before.has_tick_, later = first || (since != 0 && since < 0x8000);
     if (later) {

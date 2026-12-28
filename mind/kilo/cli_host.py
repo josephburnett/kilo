@@ -10,7 +10,8 @@ today, and so what works here:
     kilo --host IP posture NAME [--transition T] [--for S]   hold a posture; REST when it ends
     kilo --host IP monitor [--rate HZ] [--duration S] [--json]   live telemetry
     kilo log --host IP [--lines N] [--level L] [--duration S] [--no-follow] [--save [DIR]]
-                                                   the mind's log: all it kept (or the last N lines), then live
+                                                   the mind's log: all it kept (or the last N lines), then live,
+                                                   with what it recorded meanwhile: keys, moves, refusals and why (R)
     kilo log --host IP --previous [BOOT] [--save [DIR]]   an earlier boot's log, saved on the SD card
     kilo --host IP flash [--persist] [--image body.bin [--manifest body.json]]   build and flash the body
     kilo reboot --host IP                          restart the mind (the Pi boots the SD card's kernel
@@ -63,6 +64,7 @@ from kilo import EXIT_ERR, EXIT_OK
 from kilo import cli_camera, cli_power, cli_record, cli_sound, mdns
 from kilo.hostlink import REBOOT_CLOSE_WAIT_S, HostError, HostKeyProblem, HostKeyRefused, HostLink, HostRefused, enum_name
 from kilo.log import DEFAULT_DIR
+from kilo.logs import flight, said
 from kilo.protocol import kilo_protocol as P
 from kilo.report import Report
 from kilo.tools import body_image as BI
@@ -471,8 +473,12 @@ def _log_file(save: str | None, suffix: str = "") -> Any:
 
 def cmd_log(args: argparse.Namespace, hl: HostLink) -> int:
     """`kilo log --host`: the history the mind kept (all of it by default),
-    how many older lines it dropped, then live. Status lines (bit 31 of the
-    seq: the once-a-second counters, percepts, held keys) are live only and
+    how many older lines it dropped, then live; and among them, marked R, what
+    the flight recorder has of the same time that a person asks about (each key
+    and what became of it, the guard, the moves, what was refused and why, a
+    fall, the motion sensor), in the words of kilo.logs.said, as the reports
+    have them. --level warn and above: the mind's lines alone. Status lines
+    (bit 31 of the seq: the once-a-second counters) are live only and
     not counted. --save copies what is printed to a file; --no-follow stops
     once the history is shown; --previous prints an earlier boot's log from
     the SD card."""
@@ -506,8 +512,22 @@ def cmd_log(args: argparse.Namespace, hl: HostLink) -> int:
         tag = LEVEL_TAG[m.level] if m.level < len(LEVEL_TAG) else "?"
         emit(f"{m.t_ms // 1000:6d}.{m.t_ms % 1000:03d} {tag} {m.text.decode('utf-8', 'replace')}")
 
+    start, teller = {"rec": b"", "us": 0}, said.Teller()
+
+    def show_record(m: Any) -> None:
+        st["at"] = time.monotonic()
+        if m.kind == P.WalkRecord.START:
+            s = P.RecStart.unpack(m.data)
+            start.update(rec=bytes(m.data), us=s.clock_hi << 32 | s.clock_lo)
+        for t_us, kind, row in said.rows(flight.live(start["rec"], m.t_us_hi << 32 | m.t_us_lo, m.kind, bytes(m.data))):
+            if text := teller.line(kind, row):
+                ms = max(0, t_us - start["us"]) // 1000
+                emit(f"{ms // 1000:6d}.{ms % 1000:03d} R {text}")
+
+    level = P.LogLevel[args.level.upper()]
     try:
-        hl.subscribe_log(show, tail=tail, min_level=P.LogLevel[args.level.upper()])
+        if not hl.subscribe_log(show, tail=tail, min_level=level, records=show_record if level <= P.LogLevel.INFO else None):
+            emit("(this mind is of an older build: no records here, only its lines)")
         if args.no_follow:
             end = None if args.duration is None else time.monotonic() + args.duration
             while time.monotonic() - st["at"] < LOG_IDLE_S and not hl.closed:

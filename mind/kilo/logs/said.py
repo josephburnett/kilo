@@ -1,0 +1,194 @@
+"""One record in words: what the mind decided and what befell him, a line each, for whoever reads it as it happens
+(`kilo log --host`) and in the reports of a boot (kilo.logs.boot, kilo.logs.decode). The mind composes no sentence of
+what a record holds; this is the one place that does.
+
+    rows(s)          (t_us, kind, row) of every record shown live, in the order they were made: a row is the record's fields, each in
+                     its unit, its enums by name, and its texts; an EVENT of the board's is a row of kind EVENT
+    line(kind, row)  the row in words; None: nothing in it for a person (a request granted)
+
+A line is for a person and may change: tools and tests read the rows.
+"""
+
+from __future__ import annotations
+
+from typing import Any, Callable
+
+import numpy as np
+
+from kilo.core import recording
+from kilo.core.recording import joint_travel
+from kilo.logs import flight, proto2
+from kilo.protocol import kilo_protocol as P
+from kilo.protocol.kilo_streams import STREAMS
+
+KINDS = tuple(dict.fromkeys(s.record for s in STREAMS.values() if s.live and not s.msg))
+
+
+def named(kind: str, r: dict[str, Any]) -> dict[str, Any]:
+    """A record's row with its enums by name (a number no enum has, from another build, as it is)."""
+    out = dict(r)
+    for k, e in P.RECORD_ENUMS.get(kind, {}).items():
+        if out[k] in e._value2member_map_:
+            out[k] = e(out[k]).name
+    return out
+
+
+def rows(s: flight.Stream) -> list[tuple[int, str, dict[str, Any]]]:
+    out = []
+    items = s.rec.items
+    for kind in KINDS:
+        out += [(n, r["t_us"], kind, named(kind, r)) for n, r in zip(np.flatnonzero(items["kind"] == P.WalkRecord[kind]).tolist(), s.rec.records(kind))]
+    # the board's EVENTs but the keys (each is a KEY of the mind's)
+    at = np.flatnonzero((items["kind"] == P.WalkRecord.RX) & (items["msg"] == P.MsgId.EVENT) & (items["flags"] & recording.MADE == 0)).tolist()
+    for n, f in zip(at, (f for f in (s._whole or s).frames if f.direction == "rx" and f.type == P.MsgId.EVENT)):
+        if isinstance(f.msg, P.Event) and f.msg.code != P.EventCode.IR_KEY:
+            out.append((n, f.t_us, "EVENT", {"code": proto2.event_name(f.msg.code), "arg": f.msg.arg}))
+    return [(t, kind, row) for _, t, kind, row in sorted(out, key=lambda x: x[0]) if s._lo <= t <= s._hi]
+
+
+def low(name: Any) -> str:
+    return str(name).lower().replace("_", " ")
+
+
+def _because(why: str) -> str:
+    return f": {why}" if why else ""
+
+
+def _reason(r: dict[str, Any]) -> str:
+    """Why, by the record's code, and its own words."""
+    code = "" if r["reason"] in ("NONE", "OTHER") else f" ({low(r['reason'])})"
+    return code + _because(r["detail"])
+
+
+def key(r: dict[str, Any]) -> str:
+    """What became of a key."""
+    return low(r["outcome"]) + _reason(r)
+
+
+def _key(r: dict[str, Any]) -> str | None:
+    if r["outcome"] == "ACCEPTED":  # (its outcome follows)
+        return None
+    return f"key {r['grid'] or '?'} (0x{r['arg'] & 0xFF:02X}{', ' + r['label'] if r['label'] else ''}): {key(r)}"
+
+
+def _asker(v: int | str) -> str:
+    return low(P.RequestAsker(v).name) if v in P.RequestAsker._value2member_map_ else low(v)
+
+
+def _request(r: dict[str, Any]) -> str | None:
+    who = f"{low(r['what'])} {r['name']} asked by {_asker(r['asker'])}"
+    if r["what"] == "RELEASE":
+        return None if r["reason"] == "NONE" else f"{r['name']} of {_asker(r['asker'])} ended{_reason(r)}"
+    return None if r["accepted"] else f"{who}: refused{_reason(r)}"
+
+
+def _guard(r: dict[str, Any]) -> str:
+    at = "nothing seen" if r["range"] < 0 else f"{r['range']} mm"
+    if r["event"] == "SWITCHED":
+        return f"guard: switched {'on' if r['on'] else 'off'}"
+    if r["event"] == "ZONE":
+        return f"guard: into {low(r['zone'])} at {at}"
+    return f"guard: {low(r['action'])} at {at}, {low(r['zone'])}" + "".join(f", {k} {r[k]}" for k in ("why", "gait") if r[k])
+
+
+def _intent(r: dict[str, Any]) -> str:
+    to = f"to {low(r['goal'])}: "
+    if r["event"] == "GAVE_UP":
+        return to + f"gave up as {low(r['state'])} after {r['steps']} steps: {r['why']}"
+    return to + f"{low(r['event'])}, {low(r['state'])}" + _because(r["why"])
+
+
+def _step(r: dict[str, Any]) -> str:
+    what = f"step {r['step']} ({r['move'] or 'the board'}) "
+    if not r["ended"]:
+        return what + f"from {low(r['state'])} to {low(r['to'])}"
+    return what + f"ended {low(r['state'])}" + ("" if r["state"] == r["to"] else f", meant {low(r['to'])}")
+
+
+def _get_up(r: dict[str, Any]) -> str:
+    return f"get-up try {r['try_n']} over his {'left' if r['left'] else 'right'} side: " + (
+        ("up" if r["up"] else "not up") if r["judged"] else
+        f"{r['start']} deg to go, {r['best']} at best; still {r['still']}, catch {r['catch']} +{r['catch_wait']} ms")
+
+
+def _way_tips(r: dict[str, Any]) -> str:
+    return (f"{low(r['state'])} to {low(r['to'])}: {r['tried']} ways set aside, the best tips him onto his {r['point']} in frame {r['frame']}"
+            + ("" if r["shift"] == "NONE" else f" with his weight {r['off']:g} mm {low(r['shift'])}") + ("; none is left" if r["none"] else ""))
+
+
+def _travel(r: dict[str, Any]) -> str:
+    return f"joint past its travel: {r['move']} frame {r['frame']}: joint {r['joint']} asked {r['asked']} deg, reaches {r['reached']:g}"
+
+
+def _settled(r: dict[str, Any]) -> str:
+    held = f"after {r['waited_ms'] / 1000:.1f} s, {r['failed']} of {r['compared']} readings failed against the accelerometer"
+    off = f", the last by {r['off_pitch'] / 256:+.1f} deg pitch, {r['off_roll'] / 256:+.1f} roll" if r["failed"] else ""
+    return "attitude: " + {
+        "WAITS": "waited for: the motion sensor has just started",
+        "AGREED": f"to be believed {held}{off}",
+        "TAKEN": f"never confirmed, taken as it is {held}{off}",
+        "PROVEN": f"confirmed after all {held}{off}",
+        "UNSEEN": "believed, not confirmed: nobody saw how the board's wait ended",
+        "FAULT": "NOT to be believed: the motion sensor has FAILED; he only lies down",
+    }.get(r["how"], low(r["how"]))
+
+
+def _posture(r: dict[str, Any]) -> str:
+    return f"he is {low(r['state'])}: pitch {r['pitch']:+.1f}, roll {r['roll']:+.1f}, asked {low(r['asked'])}"
+
+
+def _pack(r: dict[str, Any]) -> str:
+    return f"{r['move']} refused for the battery: {r['mv']} mV{' at rest' if r['at_rest'] else ''}, needs {r['need_mv']} ({r['plays']} plays)"
+
+
+def _silence(r: dict[str, Any]) -> str:
+    why = {"PASS": f"{r['part'] or 'a pass'} took {r['part_ms']} ms", "FLASH": "the board was being flashed",
+           "UPDATE": "a kernel update was writing the card", "RUNNER": "the behaviour runner stood still"}.get(r["why"], low(r["why"]))
+    return f"the board heard NOTHING of the mind for {r['ms'] / 1000:.2f} s: {why}"
+
+
+def _event(r: dict[str, Any]) -> str | None:
+    if r["code"] in ("POSE_REACHED", "BOOT") or (r["code"] == "STREAM_STOPPED" and r["arg"] == 0):
+        return None  # (as planned; a start says itself: HELLO, SETTLED)
+    if r["code"] == "JOINT_TRAVEL":
+        joint, cut = joint_travel(r["arg"])
+        return f"board: joint {joint} stopped at the end of its travel, {cut:+.1f} deg short"
+    return f"board: {low(r['code'])}" + (f" {r['arg']}" if r["arg"] else "")
+
+
+WORDS: dict[str, Callable[[dict[str, Any]], str | None]] = {
+    "KEY": _key, "REQUEST": _request, "GUARD": _guard, "INTENT": _intent, "INTENT_STEP": _step, "GET_UP": _get_up,
+    "WAY_TIPS": _way_tips, "TRAVEL": _travel, "SETTLED": _settled, "POSTURE": _posture, "PACK_REFUSAL": _pack, "SILENCE": _silence, "EVENT": _event,
+    "START": lambda r: None,
+    "PLAY_BEGIN": lambda r: f"plays {r['trick']}{', mirrored' if r['mirror'] else ''}",
+    "PLAY_STOP": lambda r: f"{r['trick']} stopped ({low(r['cause'])}{', OFF BALANCE' if r['off_balance'] else ''})" + _because(r["why"]),
+    "PLAY_END": lambda r: f"{r['trick']} {low(r['reason'])} after {r['elapsed_ms'] / 1000:.1f} s" + _because(r["why"]),
+    "WALK_GOAL": lambda r: f"walk {low(r['step'])}: {r['gait']} {low(r['direction'])}",
+    "WALK_END": lambda r: "walk ended" + _because(r["reason"]),
+    "MEASURE_END": lambda r: f"self-measurement ended ({low(r['reason'])})" + _because(r["why"]),
+    "PERCEPT": lambda r: "he perceives " + " ".join(x for x in (low(r["percept"]), low(r["direction"]).replace("none", "")) if x),
+    "SIGNAL": lambda r: f"eyes: {low(r['name'])}" + _because(r["why"]),
+    "SOUND": lambda r: f"sound {r['name']}" + _because(r["why"]),
+    "TRICK_CHOICE": lambda r: f"random trick {r['trick']} {low(r['event'])}" + _because(r["why"]),
+    "CHOICE": lambda r: f"behaviour: {low(r['chosen'])}" + _because(r["reason"]),
+    "RESTART": lambda r: f"restart asked by {low(r['by'])}{', at rest first' if r['rest'] else ''}",
+}
+
+
+def line(kind: str, row: dict[str, Any]) -> str | None:
+    return WORDS[kind](row)
+
+
+class Teller:
+    """The rows of one stretch in turn: line(), and what he is only when it is another than he was last said to be (a POSTURE
+    is recorded also when only what was asked of him changed)."""
+
+    def __init__(self) -> None:
+        self.state = ""
+
+    def line(self, kind: str, row: dict[str, Any]) -> str | None:
+        if kind == "POSTURE":
+            if row["state"] == self.state:
+                return None
+            self.state = row["state"]
+        return line(kind, row)

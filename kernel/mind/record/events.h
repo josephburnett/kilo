@@ -14,7 +14,7 @@ namespace record {
 class EventLog {
  public:
   // A remote key's outcome (rec_key): arg EVENT IR_KEY's, grid and label the key's ("?" and "" for a key of
-  // no action table entry), outcome enum key_outcome, reason enum key_reason, detail the log line's words.
+  // no action table entry), outcome enum key_outcome, reason enum key_reason, detail its own words.
   virtual void key_outcome(uint16_t arg, const char* grid, const char* label, uint8_t outcome, uint8_t reason,
                            const char* detail) = 0;
   // A move asked of the request path and its answer, or the end of one that had the body (what RELEASE: reason

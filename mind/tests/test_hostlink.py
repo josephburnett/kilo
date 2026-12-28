@@ -42,6 +42,7 @@ class FakeMind:
         self.got: list[Any] = []
         self.controller = False
         self.garbage_on: int | None = None  # reply to this type with bytes out of step
+        self.shows_records = True  # LOG_SUB 2 (an older build refuses it)
         self.reboot_closes = True  # after REBOOT's OK, close the connection (kilo-mind-host exiting)
         # UPDATE_*: the image as received, and how the fake answers COMMIT.
         self.update_store = True       # False: no kernel store (kilo-mind-host without --card)
@@ -115,7 +116,11 @@ class FakeMind:
                 t.telemetry.mode, t.telemetry.tick = int(P.Mode.LIMP), 10 + i
                 self._send(c, t, i)
         elif isinstance(m, P.HostLogSub):
+            if m.enable == 2 and not self.shows_records:
+                return self._ok(c, seq, m, int(P.HostResultCode.BAD_ARG), b"enable 0..1, min_level 0..3")
             self._ok(c, seq, m)
+            if m.enable == 2:
+                self._send(c, P.HostLogRecord(kind=int(P.WalkRecord.START), data=P.RecStart(walk_format=31).pack()), 0)
             for i in range(m.tail):
                 self._send(c, P.HostLogLine(seq=i, t_ms=1000 * i + 5, level=1, text=f"line {i}".encode()), i)
         elif isinstance(m, P.HostTrick):
@@ -250,6 +255,18 @@ def test_streams(mind):
         assert [ln.text for ln in lines] == [b"line 0", b"line 1", b"line 2", b"line 3"]
     sub = next(m for m in mind.got if isinstance(m, P.HostTelemSub))
     assert sub.hz == 10
+
+
+def test_the_records_shown_live(mind):
+    """An older mind refuses to send them: its lines alone then, and the caller is told."""
+    with HostLink.connect(mind.addr) as hl:
+        lines, records = [], []
+        assert hl.subscribe_log(lines.append, tail=1, records=records.append)
+        assert wait_until(lambda: len(lines) == 1 and len(records) == 1) and records[0].kind == P.WalkRecord.START
+        mind.shows_records = False
+        assert not hl.subscribe_log(lines.append, tail=2, records=records.append)
+        assert wait_until(lambda: len(lines) == 3) and len(records) == 1
+    assert [m.enable for m in mind.got if isinstance(m, P.HostLogSub)] == [2, 2, 1]
 
 
 def test_keepalive_while_in_control(mind, monkeypatch):

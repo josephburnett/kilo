@@ -2,6 +2,7 @@
 // ranges, the card, the metrics, the bench.
 #include "net/host_server.h"
 #include "flash/cardflash.h"
+#include "proto/kilo_streams.h"
 #include "util/fmt.h"
 #include "util/log.h"
 #include "util/mem.h"
@@ -295,6 +296,47 @@ void HostServer::pump_fetch(uint32_t i) {
     c.fetch_off += (uint32_t)n;
     stats_.walk_bytes_sent += (uint32_t)n;
   }
+}
+
+bool HostServer::pump_live(uint32_t i, uint64_t until_us, uint32_t* looks) {
+  Client& c = clients_[i];
+  const record::FlightStore& f = rec_->flight();
+  while (!f.empty()) {
+    if (c.rec_seq < f.first_seq()) c.rec_seq = f.first_seq(), c.rec_off = 0;  // (overwritten)
+    if (!f.has(c.rec_seq)) return true;
+    if (c.rec_off == 0) c.rec_off = record::kBlockHeader;
+    if (c.rec_off >= f.used(c.rec_seq)) {
+      if (!f.sealed(c.rec_seq)) return true;
+      c.rec_seq++, c.rec_off = 0;
+      continue;
+    }
+    if (*looks == 0) return false;
+    --*looks;
+    const uint8_t* p = f.block(c.rec_seq) + c.rec_off;
+    uint32_t head = record::kRecordHeader, len, t;
+    if (p[0] >= KILO_HOST_RECORD_LONG_KIND) {
+      kilo_walk_record_long_header_t h;
+      mem_copy(&h, p, sizeof h);
+      head = record::kLongHeader, len = h.len_lo | (uint32_t)h.len_hi << 8, t = h.t_us;
+    } else {
+      kilo_walk_record_header_t h;
+      mem_copy(&h, p, sizeof h);
+      len = h.len, t = h.t_us;
+    }
+    const uint64_t at = f.t0(c.rec_seq) + t;
+    const bool start = p[0] == KILO_WALK_RECORD_START;
+    if (!start && at > until_us) return true;
+    if ((start ? !c.rec_said : at >= c.rec_from_us) && streams::live(p[0], p + head, len)) {
+      kilo_host_log_record_t r;
+      r.t_us_lo = (uint32_t)at, r.t_us_hi = (uint32_t)(at >> 32), r.kind = p[0];
+      const uint32_t n = len < sizeof r.data ? len : (uint32_t)sizeof r.data;  // (a longer one's last words are cut)
+      mem_copy(r.data, p + head, n);
+      if (!push(i, KILO_HOST_MSG_LOG_RECORD, &r, KILO_HOST_LOG_RECORD_MIN_LEN + n)) return false;
+      c.rec_said = c.rec_said || start;
+    }
+    c.rec_off += head + len;
+  }
+  return true;
 }
 
 void HostServer::rec_status(uint32_t i, uint8_t seq, uint64_t now) {

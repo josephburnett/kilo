@@ -137,7 +137,9 @@ source: the owner's spoken report
   `python -m kilo.logs boot` lists the moves, and the move; `whole boot`
   if it is not one play.
 - `source`: the owner's spoken report, a video seen by a session, or a
-  photo seen by a session.
+  photo seen by a session; or his own measurement, with what and when.
+- What was measured on the bench is of no boot: it has no `boot` line, and
+  `play` says `none`.
 
 Then, in plain words: what was seen. Then any numbers taken from it, each
 with how it was measured and how sure it is (e.g. "nose up about 60 deg,

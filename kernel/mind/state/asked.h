@@ -21,6 +21,17 @@ struct Asked {
   uint8_t source = KILO_POSTURE_SOURCE_NONE;
   uint8_t asker = kNobody;      // enum request_asker
   intent::Cmd cmd() const { return posture == kNoPosture ? intent::Cmd::None : intent::cmd_of_posture(posture); }
+  // The posture he was last asked into (enum posture STAND, SIT, REST); a walk leaves him standing. 0: another one.
+  uint8_t into() const {
+    switch (posture) {
+      case KILO_POSTURE_SIT:
+      case KILO_POSTURE_REST: return posture;
+      case KILO_POSTURE_STAND:
+      case KILO_POSTURE_STANCE:
+      case kNoPosture: return KILO_POSTURE_STAND;
+      default: return 0;
+    }
+  }
   // Laid down: REST or LIMP.
   bool lying() const { return posture == KILO_POSTURE_REST || posture == KILO_POSTURE_LIMP; }
 };

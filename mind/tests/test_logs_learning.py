@@ -42,6 +42,13 @@ def test_every_learned_number_has_one_stage(spec):
     assert "one stage of [learning] sets" in refused(spec, lambda s: s["learning"]["rock_fit"].update(sets=["model.travel.*"]))
     assert "no such stream" in refused(spec, lambda s: s["learning"]["need_learn"].update(of=["PLAY_DREAMS"]))
     assert "nothing reads" in refused(spec, lambda s: s["learning"]["rock_fit"].update(of=["WALK_SHOWS"]))
+    # What "held" means goes by the watch's bounds: nothing made of it may set one, straight from it or through a stage between.
+    assert "was judged" in refused(spec, lambda s: s["learning"]["limits_learn"].update(sets=["limits", "loops.watch.losing_band_deg"]))
+    assert "was judged" in refused(spec, lambda s: s["learning"]["play_shows"].update(sets=["loops.watch"]))
+    between = {**spec["learning"]["play_shows"], "of": ["PLAY_SHOWS"], "makes": ["PLAY_MORE"]}
+    assert "was judged" in refused(spec, lambda s: (between.pop("goes_by", None), s["learning"].update(
+        between=between, last={**spec["learning"]["limits_learn"], "of": ["PLAY_MORE"], "sets": ["loops.watch.over_readings"]})))
+    assert "no such number" in refused(spec, lambda s: s["learning"]["play_shows"].update(goes_by=["loops.wotch"]))
     assert "by (the stage that sets it)" in refused(spec, lambda s: s["evidence"]["battery.draw"].update(by="turn_learn"))
 
 

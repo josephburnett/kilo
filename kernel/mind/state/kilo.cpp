@@ -40,21 +40,13 @@ bool moment_now(const Asked& asked, const Reading& reading, const Sent* sent, Mo
       if (own.given >> k & 1) out->joint[k] = (int16_t)d_iround(to_a16(own.head[k]));
   }
   const PitchRoll<int32_t> at = attitude_of(reading.t);
-  if (reading.any()) out->at[kRoll] = (int16_t)at.roll, out->at[kPitch] = (int16_t)at.pitch;
+  if (reading.any() && !reading.failed()) out->at[kRoll] = (int16_t)at.roll, out->at[kPitch] = (int16_t)at.pitch;
   return true;
 }
 
 uint8_t posture_at(const Now& now) {
   const uint8_t is = now.sensed.where();
-  if (is != 0) return is;
-  switch (now.asked.now().posture) {
-    case KILO_POSTURE_SIT: return KILO_POSTURE_SIT;
-    case KILO_POSTURE_REST: return KILO_POSTURE_REST;
-    case KILO_POSTURE_STAND:
-    case KILO_POSTURE_STANCE:
-    case kNoPosture: return KILO_POSTURE_STAND;
-    default: return 0;
-  }
+  return is != 0 ? is : now.asked.now().into();
 }
 
 bool Kilo::rest_held(uint64_t now_us) const {

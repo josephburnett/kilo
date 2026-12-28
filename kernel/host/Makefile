@@ -329,6 +329,17 @@ FREE_OBJS := $(CORE_CXX:%.cpp=$(B)/free/%.o) $(CORE_C:%.c=$(B)/free/%.o)
 # GCC turns a sinf and a cosf of the same angle into sincosf).
 ALLOWED := memcpy memmove memset memcmp sinf cosf sincosf tanf atanf atan2f
 
+# The board's core, as the mind has it, with this machine's whole numbers and with the Pi's (state/board_head.cpp asserts them in
+# both builds): a 32-bit long, short enums, Circle's char with a sign. The same program run over the recordings by tests/board_arith.py.
+ARITH := -std=c++17 $(FREE) -fno-tree-loop-distribute-patterns -fno-exceptions -fno-rtti -fno-threadsafe-statics \
+         -I$(KERNEL)/mind -nostdlib -static -no-pie -MMD -MP
+$(B)/board-arith-pi: ARITH += -m32 -fsigned-char -fshort-enums -DKILO_AS_THE_PI
+$(B)/board-arith $(B)/board-arith-pi: tests/board_arith.cpp
+	@mkdir -p $(B)
+	$(CXX) $(ARITH) $< -o $@
+.PHONY: arith
+arith: $(B)/board-arith $(B)/board-arith-pi
+
 $(B)/free/%.o: $(KERNEL)/%.cpp
 	@mkdir -p $(dir $@)
 	$(CXX) -std=c++17 $(FREE) -fno-exceptions -fno-rtti -fno-threadsafe-statics -I$(KERNEL)/mind -MMD -MP -c $< -o $@

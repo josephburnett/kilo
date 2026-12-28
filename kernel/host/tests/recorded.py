@@ -6,15 +6,16 @@ the laptop's reader (kilo.logs), every field in its unit and by the spec's name;
     r.some("INTENT", event=P.IntentEvent.REACHED, goal=P.EstimateState.STANDING)     # at least one, or it fails
 """
 
+import itertools
 import json
 import sys
 from pathlib import Path
 from typing import Any, NoReturn
 
-from kilo.logs import events, flight
+from kilo.logs import events, flight, said
 from kilo.protocol import kilo_protocol as P
 
-__all__ = ["P", "Path", "Run", "brought", "check", "events", "fail", "flight", "holds", "json", "sys"]
+__all__ = ["P", "Path", "Run", "brought", "check", "events", "fail", "flight", "holds", "json", "shown", "sys"]
 
 
 def fail(what: str) -> NoReturn:
@@ -41,13 +42,29 @@ def brought(own: str, got: str, ms: bool = False) -> None:
     """The log a tool brought is the mind's own (its stderr): the same lines in the same order. ms: the times are the
     saved log's (ms, no point); its lines of metrics (M) are its own."""
     lines = [" ".join(x.split()) for x in Path(own).read_text().splitlines()]
-    has = [x.split(None, 2) for x in Path(got).read_text().splitlines()]
+    has = [x for x in (line.split(None, 2) for line in Path(got).read_text().splitlines()) if x[1:2] != ["R"]]  # (shown())
     if ms:
         has = [[f"{int(x[0]) / 1000:.3f}", *x[1:]] for x in has if x[0].isdigit() and x[1] != "M"]
     at = {x: i for i, x in enumerate(lines)}
     where = [at.get(" ".join(" ".join(x).split())) for x in has]
     lost = [" ".join(x) for x, i in zip(has, where) if i is None]
     check(len(has) >= 30 and not lost and where == sorted(where), f"{got}: {len(has)} lines, not in {own}: {lost[:5]}")
+
+
+def shown(r: "Run", got: str) -> None:
+    """The records `kilo log --host` showed (R) are the recording's own, in its order, in the words its reports have, and none
+    is missing between the first and the last."""
+    start, rows = r.s.rec.says["start_us"], said.rows(r.s)
+
+    def from_row(i: int, most: int) -> list[tuple[str, str]]:
+        teller = said.Teller()
+        words = ((f"{(t - start) // 1000 / 1000:.3f}", text) for t, kind, row in rows[i:] if (text := teller.line(kind, row)))
+        return list(itertools.islice(words, most))
+    has = [tuple(x.split(None, 2)[i] for i in (0, 2)) for x in Path(got).read_text().splitlines() if x.split(None, 2)[1:2] == ["R"]]
+    first = next((i for i, (t, *_) in enumerate(rows) if has and from_row(i, 1) == has[:1]), None)
+    check(first is not None, f"{got}: {len(has)} records shown, the first {has[:1]}; recorded: {from_row(0, 3)}")
+    words = from_row(first, len(has))
+    check(words == has, f"{got}: shown and recorded differ from {next(((x, y) for x, y in zip(has, words) if x != y), None)} on")
 
 
 class Run:

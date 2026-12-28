@@ -917,6 +917,18 @@ class Maker {
       }
     }
     event_count("board lost the Pi", KILO_EVENT_WATCHDOG);
+    if (r_.silences()) {  // (an older recording has no length for it)
+      kr_health& h = count("silences past the board's wait", (int64_t)loops.size(), "seconds of the loop");
+      std::map<std::string, int> whys;
+      for (const auto& s : r_.of<kilo_rec_silence_t>(KILO_WALK_RECORD_SILENCE)) {
+        one(&h, s.t_us);
+        worst(&h, s.t_us, s.v.ms);
+        whys[lower(kilo_silence_why_name(s.v.why)) + (s.v.why == KILO_SILENCE_WHY_PASS ? " in " + std::string(r_.text(*s.item, 0)) : std::string())]++;
+      }
+      std::string names;
+      for (const auto& w : whys) names += (names.empty() ? "" : ", ") + std::to_string(w.second) + " " + w.first;
+      say(h.detail, names);
+    }
     event_count("joints past their travel", KILO_EVENT_JOINT_TRAVEL);
     event_count("board refused a goal", KILO_EVENT_GOAL_REFUSED);
     event_count("board's low battery", KILO_EVENT_LOW_BATTERY);
@@ -937,20 +949,32 @@ class Maker {
       for (const auto& l : loads) names += (names.empty() ? "" : ", ") + std::to_string(l.second) + " " + l.first;
       say(h.detail, names);
     }
-    event_count("gyro faults", KILO_EVENT_IMU_FAULT);
-    if (r_.settles()) {  // (an older recording does not say how the attitude came to be believed)
-      const auto waits = r_.of<kilo_rec_settled_t>(KILO_WALK_RECORD_SETTLED);
-      kr_health& h = count("attitudes never confirmed", 0, "starts of the motion sensor");
-      for (const auto& w : waits) {
-        h.of += w.v.how == KILO_SETTLED_HOW_WAITS;
-        if (w.v.how != KILO_SETTLED_HOW_TAKEN) continue;
+    if (!r_.settles()) {  // (an older recording does not say how the attitude came to be believed)
+      event_count("gyro faults", KILO_EVENT_IMU_FAULT);
+    } else {
+      const auto said = r_.of<kilo_rec_settled_t>(KILO_WALK_RECORD_SETTLED);
+      const auto how = [&](size_t i) { return i < said.size() ? (int)said[i].v.how : -1; };
+      int64_t starts = 0;  // (one in the wait, or past it, or dead when it was first heard)
+      for (size_t i = 0; i < said.size(); i++)
+        starts += how(i) == KILO_SETTLED_HOW_WAITS || (how(i) == KILO_SETTLED_HOW_UNSEEN && (i == 0 || how(i - 1) != KILO_SETTLED_HOW_WAITS)) || (i == 0 && how(i) == KILO_SETTLED_HOW_FAULT);
+      kr_health& f = count("gyro faults", starts, "starts of the motion sensor");
+      kr_health& h = count("attitudes never confirmed", starts, "starts of the motion sensor");
+      for (size_t i = 0; i < said.size(); i++) {
+        const auto& w = said[i];
+        if (how(i) == KILO_SETTLED_HOW_FAULT) {
+          one(&f, w.t_us);
+          if (i + 1 < said.size()) snprintf(f.detail, sizeof f.detail, "started again %.1f s after the last", (double)(said[i + 1].t_us - w.t_us) / 1e6);
+          else say(f.detail, "not started again after the last");
+        }
+        const bool unseen = how(i) == KILO_SETTLED_HOW_UNSEEN && how(i + 1) != KILO_SETTLED_HOW_PROVEN;
+        if (how(i) != KILO_SETTLED_HOW_TAKEN && !unseen) continue;
         one(&h, w.t_us);
         const double off = std::max(abs(w.v.off_pitch), abs(w.v.off_roll)) / 256.0;
         if (off >= h.worst) h.worst = off, h.worst_us = at(w.t_us);
-        snprintf(h.detail, sizeof h.detail, "taken as it was after %.1f s, %u of %u readings failed", w.v.waited_ms / 1000.0, (unsigned)w.v.failed, (unsigned)w.v.compared);
+        if (unseen) say(h.detail, "nobody saw how the board's wait ended, and nothing has confirmed it since");
+        else snprintf(h.detail, sizeof h.detail, "taken as it was after %.1f s, %u of %u readings failed%s", w.v.waited_ms / 1000.0, (unsigned)w.v.failed, (unsigned)w.v.compared,
+                      how(i + 1) == KILO_SETTLED_HOW_PROVEN ? "; confirmed later" : "");
       }
-      for (const auto& w : waits)
-        if (w.v.how == KILO_SETTLED_HOW_PROVEN) say(h.detail, h.detail + std::string("; confirmed later"));
     }
     raw_imu();
     if (r_.reasons()) {  // (an older recording says it in its log's words alone)

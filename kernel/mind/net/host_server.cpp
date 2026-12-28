@@ -300,13 +300,23 @@ void HostServer::handle(uint32_t i, const HostFrame& f, uint64_t now) {
     }
     case KILO_HOST_MSG_LOG_SUB: {
       uint8_t enable = p[0], tail = p[1], min_level = p[2];
-      if (enable > 1 || min_level > KILO_LOG_LEVEL_ERROR)
-        return result(i, f.seq, f.type, KILO_HOST_RESULT_CODE_BAD_ARG, "enable 0..1, min_level 0..3");
+      if (enable > 2 || min_level > KILO_LOG_LEVEL_ERROR)
+        return result(i, f.seq, f.type, KILO_HOST_RESULT_CODE_BAD_ARG, "enable 0..2, min_level 0..3");
+      if (enable == 2 && rec_ == nullptr) return result(i, f.seq, f.type, KILO_HOST_RESULT_CODE_BAD_ARG, "no recorder on this mind");
       c.log_on = enable != 0;
       c.log_min = min_level;
       uint32_t next = ring_.next_seq(), kept = next - ring_.first_seq();
       c.log_seq = tail == 255 || tail >= kept ? ring_.first_seq() : next - tail;  // 255: all the history kept
       c.log_status = ring_.status_next();  // status lines: live only
+      c.rec_on = enable == 2;
+      if (c.rec_on) {
+        const LogEntry* first = ring_.get(c.log_seq);
+        const record::FlightStore& store = rec_->flight();
+        c.rec_from_us = first != nullptr ? start_us_ + ms_to_us(first->t_ms) : now;
+        c.rec_seq = store.empty() ? store.next_seq() : store.seq_at(c.rec_from_us);
+        c.rec_off = 0;
+        c.rec_said = false;
+      }
       return result(i, f.seq, f.type, KILO_HOST_RESULT_CODE_OK);
     }
     case KILO_HOST_MSG_FLASH_BEGIN:
@@ -762,9 +772,10 @@ void HostServer::streams(uint64_t now) {
   }
 }
 
-// History lines and status lines, oldest first by time, as far as the ring has room.
+// History lines, status lines and the records shown with them, oldest first by time, as far as the ring has room.
 void HostServer::pump_log(uint32_t i) {
   Client& c = clients_[i];
+  uint32_t looks = kLooks;
   for (;;) {
     if (c.log_seq < ring_.first_seq()) c.log_seq = ring_.first_seq();  // overwritten: the seq gap tells
     if (c.log_status < ring_.status_first()) c.log_status = ring_.status_first();
@@ -772,6 +783,7 @@ void HostServer::pump_log(uint32_t i) {
     const LogEntry* s = ring_.status_get(c.log_status);
     bool status = s != nullptr && (h == nullptr || s->t_ms < h->t_ms);
     const LogEntry* e = status ? s : h;
+    if (c.rec_on && !pump_live(i, e != nullptr ? start_us_ + ms_to_us((uint64_t)e->t_ms) : ~0ull, &looks)) return;
     if (e == nullptr) return;  // caught up
     if ((uint8_t)e->level >= c.log_min) {
       kilo_host_log_line_t l;

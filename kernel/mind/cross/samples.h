@@ -21,6 +21,7 @@ struct Sample {
   double accel[3] = {};  // g, the sensor's axes: x back, y right, z up
   bool raw = false;      // accel is there
   bool older = false;    // not the newest of its tick
+  bool frozen = false;   // the sensor has failed: it is the last reading once more, and none
 };
 // The samples of an IMU_RAW's payload (today's, or the one sample of a board before protocol 3.8), the newest first, as they
 // are to be added; how many. clock: cross::BoardClock, whose ticks and times they get.

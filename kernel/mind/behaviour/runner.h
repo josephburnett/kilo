@@ -18,7 +18,7 @@
 // It stops when stop() is called or the wind-down asked for poweroff
 // (poweroff_requested(); the runner never powers anything off).
 //
-// Each new choice is a typed record and a log line; record() has the last
+// Each new choice is a CHOICE record; record() has the last
 // tick. poll() keeps the 10 Hz grid (resynced when more than 1 s behind).
 #ifndef KILO_MIND_BEHAVIOUR_RUNNER_H
 #define KILO_MIND_BEHAVIOUR_RUNNER_H
@@ -60,7 +60,7 @@ class Runner {
  public:
   // seed: the RNG's (the Mind picks one at each start and logs it).
   Runner(BodyIface& body, const Personality& cfg, Log& log, uint64_t seed, double hz = 10.0);
-  // Each choice as a typed record too (record/events.h; null: the log line alone).
+  // Each choice as a typed record (record/events.h; null: not recorded).
   void set_events(record::EventLog* events) { events_ = events; }
   void set_percept_source(PerceptSource* src) { source_ = src; }
   void set_paused(bool (*paused)(void*), void* arg) {
@@ -142,12 +142,10 @@ class Runner {
   uint64_t k_ = 0;
   double last_tick_at_ = 0;
   // body events
-  bool be_primed_ = false;
   bool be_has_epoch_ = false;
   int be_epoch_ = 0;
   bool be_has_link_ = false;
   bool be_connected_ = false, be_alive_ = false;
-  uint32_t be_events_seen_ = 0;
   // the choice last logged
   int logged_choice_ = -2;
 };

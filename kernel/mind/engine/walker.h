@@ -33,14 +33,14 @@
 //   each TELEMETRY of the stream   the watch (watch/watch.h) with the sway of its tick; walk_lean, walk_hold
 //   each tick planned              walk_plan with what is asked, the hold's trim and the lean; walk_sway
 //   each TELEMETRY between walks   gyro_offset
-// The walk's end logs what the hold learned with the turn the plan asked and the turn he made ("walk heading").
+// The walk's end records what the hold learned with the turn the plan asked and the turn he made (WALK_HEADING).
 //
 // The owner forwards its LinkListener's on_telemetry and on_event here
 // (the link has one listener); time comes from the Clock it is given.
 //
 // A start during a planned stop is queued and started when that stop
 // ends, or after walk_queue_ms with the old stream aborted; no per-tick log
-// records (a WalkObserver gets each tick: the walk recorder). The end of every walk that streamed logs log_status()'s two lines.
+// records (a WalkObserver gets each tick: the walk recorder).
 #ifndef KILO_MIND_ENGINE_WALKER_H
 #define KILO_MIND_ENGINE_WALKER_H
 #include <stdint.h>
@@ -205,8 +205,6 @@ class Walker {
   real learned_own(const Gait& g, Motion mo) const { return hold_.own(gait_index(g), mo); }
   // The trim walking straight in this gait at this speed starts from: its own turn steered off.
   real straight_trim(const Gait& g, real speed_mm_s) const;
-  // The log lines: gait, speed, what the stream did, the model's error, the heading, the odometry.
-  void log_status(LogLevel level) const;
 
  private:
   // Walk, or while walking change gait, direction, speed, steer and cadence
@@ -264,7 +262,6 @@ class Walker {
   state::Reading reading_;    // the last TELEMETRY, of the stream one the watch has seen
   kilo_rec_gyro_offset_t offset_said_ = {};
   bool held_ = false;         // the hold has run since the last wake
-  bool bound_logged_ = false;
   const BodyClock* board_ = nullptr;  // null: no reading yet
   uint32_t resets_before_ = 0;
 
