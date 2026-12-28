@@ -91,6 +91,7 @@ enum class NotCounted : uint8_t { Counted, NotJudged, NotWhole, OtherDesign, Bef
 struct Counted {
   NotCounted why = NotCounted::Counted;
   int limit_mv = 0;
+  int before_mv = 0;  // the limit it met; 0: the first of its move
 };
 std::vector<Counted> count(std::vector<Need>* table, const std::vector<Taken>& plays, int floor_mv, int empty_mv, int since_boot);
 
@@ -150,6 +151,8 @@ struct Sag {
   double rms = NAN, rms_without = NAN;             // what is left of the readings about the line, mV, with the sags and without
 };
 Sag sag(const std::vector<SagSums>& boots);
+// What is left of a boot's readings about its line with these sags taken off: the sum of the squares, mV^2.
+double sag_leaves(const SagSums& boot, const std::array<double, kLoads>& mv);
 
 }  // namespace learn
 }  // namespace kilo

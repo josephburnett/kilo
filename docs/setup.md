@@ -200,10 +200,13 @@ Both write into the repository's `data/` folder and end with the refresh,
 `python -m kilo.logs refresh`: everything the repository derives from
 `data/` brought up to date in one step, so the tests pass on what was
 fetched. It rebuilds the index, `data/index.json` (which build each boot
-ran, what was played and how it ended), writes the battery table and the
-hardware's bounds into `protocol/learned.toml`; it reports each gait's own
-turn that the walks now put elsewhere, and `--write` sets those too. Run it again after adding an
-observation. Commit and push what they brought and changed, so the other
+ran, what was played and how it ended) and what each boot shows,
+`data/learned.json`, and writes what the model learns of it into
+`protocol/learned.toml`: the battery table, the hardware's bounds, what he has
+been shown to do, and what each number rests on. It reports each single
+number that the walks now put elsewhere, and `--write` sets those too; and it
+says which of the measurements still to take (`python -m kilo.logs plan`) a
+fetch has answered. Run it again after adding an observation. Commit and push what they brought and changed, so the other
 machine has it; `data/README.md` says what belongs there.
 
 `kilo update` flashes the board first, through the mind, and keeps that

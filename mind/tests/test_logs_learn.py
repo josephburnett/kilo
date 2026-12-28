@@ -58,7 +58,7 @@ def test_a_play_s_load_servo_and_margin_from_the_watch_mark():
     _play(s, "rear_up", 3, 30, 32, "STOPPED", dict(WATCH, off_balance="1"),
           guard="off the path in tall: nose up 42.8 deg, the model 30.3 (band 12.0)")
     _play(s, "hi", 4, 35, 37, "DONE", dict(WATCH, load="61", joint="3", margin="92"))
-    ps = learn.plays_of(s.stream(), "x.krec")
+    ps = learn.plays_of(s.stream())
     assert [p.move for p in ps] == ["rear_up", "hi"]
     r, h = ps
     assert r.boot == 7 and r.run == 3 and r.rested_mv == 8000 and r.low_mv == 7700
@@ -159,7 +159,7 @@ def test_the_rested_voltage_against_time_in_each_state():
     # standing 0..300 s, falling 60 mV a minute; then limp 300..600 s, falling 20 mV a minute
     _tel(s, 0, 300, lambda t: 8000 - t)
     _tel(s, 300, 600, lambda t: 7700 - (t - 300) / 3, flags=0, mode=int(P.Mode.LIMP))
-    bc = learn.charge_of(s.stream(), "x.krec")
+    bc = learn.charge_of(s.stream())
     assert bc is not None and bc.boot == 7 and bc.first_mv > bc.last_mv
     ch = learn.charge([bc])
     assert set(ch["states_fitted"]) == {"standing", "limp"}
@@ -196,7 +196,7 @@ def test_a_state_seen_only_on_a_low_pack_is_not_charged_with_the_pack_s_steepeni
     _tel(b, 0, 150, lambda t: 7490 - t * 40 / 60)
     _tel(b, 150, 390, lambda t: 7390 - (t - 150) / 3, flags=0, mode=int(P.Mode.LIMP))
     b.log(150 * S, 1, "power: light sleep (30 s after A7 with nothing else): servos off (LIMP)")
-    boots = [learn.charge_of(a.stream(), "a.krec"), learn.charge_of(b.stream(), "b.krec")]
+    boots = [learn.charge_of(a.stream()), learn.charge_of(b.stream())]
     assert boots[1].servo_steps == [150.0]
     ch = learn.charge(boots)
     assert set(ch["states_fitted"]) == {"standing", "asleep"}
@@ -214,7 +214,7 @@ def test_the_board_s_correction_per_held_pose():
     # four holds of STAND (gaps break them), the board holding the nose up about 1 degree, the sensor 2 low
     for i, c in enumerate((1.0, 0.9375, 1.0625, 1.0)):
         _tel(s, 2 + 4 * i, 5.5 + 4 * i, corr_nose_up=c, nose_up=-2.0, ref_nose_up=0.0)
-    holds = learn.holds_of(s.stream(), "x.krec")
+    holds = learn.holds_of(s.stream())
     assert [h.pose for h in holds] == ["STAND"] * 4
     co = learn.corrections(holds)
     (row,) = co["poses"]
@@ -223,19 +223,6 @@ def test_the_board_s_correction_per_held_pose():
     whats = {o["what"] for o in row["off_zero"]}
     assert whats == {"corr_nose_up", "off_nose_up"}
     assert "imu_pitch_deg" in row["off_zero"][0]["points_at"]
-
-
-def test_a_stretch_held_in_several_files_counts_once():
-    def hold(pose, t, s, n, boot=7, src="rec-card-b7.krec"):
-        return learn.Hold(pose, "posture", boot, int(t * S), s, n, 1.0, 0.0, -2.0, 0.0, src)
-
-    whole = hold("STAND", 100, 6.0, 150)
-    # the same stretch in a run file that starts inside it and holds no SET_POSTURE: named by the attitude
-    run = hold("STAND (by attitude)", 102, 4.0, 100, src="run-b7-102s-walk-3.krec")
-    later = hold("STAND (by attitude)", 106.5, 3.0, 75, src="run-b7-102s-walk-3.krec")  # after it: its own
-    other_boot = hold("STAND", 100, 6.0, 150, boot=8)
-    kept = learn.once_each([run, later, whole, other_boot, whole])
-    assert kept == [whole, later, other_boot]
 
 
 def _trot(n: int = 120, speed: float = 144.0, land: float = 13.0, amp: float = 2.0,
@@ -282,7 +269,7 @@ def _trot(n: int = 120, speed: float = 144.0, land: float = 13.0, amp: float = 2
 def test_a_trot_s_diagonals_and_their_tip_against_the_model():
     import math
 
-    ds = learn.diagonals_of(_trot(), 9, "x.krec")
+    ds = learn.diagonals_of(_trot(), 9)
     # the diagonals from 30 ticks on whose window (k-1 .. k+11) ends before the stop's last 10 ticks
     assert len(ds) == 9 and {d.sign for d in ds} == {1, -1}
     d = ds[0]
@@ -294,8 +281,7 @@ def test_a_trot_s_diagonals_and_their_tip_against_the_model():
     m = [x - sum(m) / 12 for x in m]
     want = (max(m) - min(m)) / 2 * (1 if m[9] > m[0] else -1)
     assert learn.rock_tip(ds) == pytest.approx(want, abs=0.05)
-    # the same diagonal from a second file is the same key; a steered trot has none
-    assert learn.diagonals_of(_trot(), 9, "y.krec")[0].key == d.key
+    # a steered trot has none
     assert learn.diagonals_of(_trot(steer="0.25")) == []
     rk = learn.rock(ds)
     (g,) = rk["groups"]

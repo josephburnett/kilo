@@ -26,8 +26,7 @@ def walk58():
 def test_the_recorded_walk_pulls_left_too(walk58):
     """Boot 25's walk, ahead at four speeds: what he turned that his feet did not ask, to the left in every stretch,
     2.4 deg/s and more; the hold steered it off to the right. The simulated floor's turn has its side, not its size."""
-    path = next(f for f in walks.data_files() if f.name == "rec-card-b25.krec")
-    rows = [r for f in walks.collect([path]) for r in f.rows if (r.gait, r.dir) == ("walk", "forward")]
+    rows = [r for f in walks.data_facts() if f.boot == 25 for r in f.rows if (r.gait, r.dir) == ("walk", "forward")]
     own = [r.own_dps(walks.live_model()) for r in rows]
     assert len(own) >= 4 and min(own) > 2.0 and all(r.wheels_dps < 0 for r in rows), own
     assert 1.5 < walk58[0].part(450).yaw < min(own)

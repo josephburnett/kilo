@@ -51,7 +51,7 @@ from kilo.logs import events, flight, walkrec
 from kilo.protocol import kilo_protocol as P
 
 INDEX = "index.json"
-NOT_DATA = ("README.md", INDEX, ".gitattributes")  # the folder's own files, not data
+NOT_DATA = ("README.md", INDEX, "learned.json", "plan.toml", ".gitattributes")  # the folder's own files, not data
 SUFFIXES = (".fit.json", ".krec", ".kwalk", ".kilolog", ".log", ".txt", ".json", ".jsonl")
 
 _BOOT_FILE = re.compile(r"^(?:rec-card-|kilo-card-|card-|run-)b(\d+)[-.]")
@@ -440,16 +440,17 @@ def refresh(folder: Path, fetched: dict[int, str] | None = None, when: dict[str,
     return write(folder, new)
 
 
-def write(folder: Path, new: str) -> Path:
-    """folder/index.json as this text says (untouched when it says so already)."""
-    path = folder / INDEX
+def write(folder: Path, new: str, name: str = INDEX) -> Path:
+    """folder/index.json (or what else is derived from the folder, by its name) as this text says (untouched when it says so
+    already)."""
+    path = folder / name
     try:
         same = path.read_text(encoding="utf-8") == new
     except OSError:
         same = False
     if not same:
         folder.mkdir(parents=True, exist_ok=True)
-        tmp = path.with_name(f".{INDEX}.part")
+        tmp = path.with_name(f".{name}.part")
         tmp.write_text(new, encoding="utf-8")
         tmp.replace(path)
     return path

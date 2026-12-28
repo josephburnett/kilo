@@ -15,14 +15,13 @@ Per recording:
              recording from before he recorded them has them too; and of the board's clock how late its readings are read
   disagree   the residuals further off than [loops.cross] disagree_* allows, each with its time
 
-`python -m kilo.logs refresh` holds the lags over all boots to the model's (over_boots).
+`python -m kilo.logs refresh` holds the lags over all boots to the model's (learn).
 """
 
 from __future__ import annotations
 
 import argparse
 import ctypes as C
-import functools
 import json
 import math
 import re
@@ -167,29 +166,32 @@ def boots(folder: Path) -> list[Path]:
     return [p for _, p in sorted(found)]
 
 
-@functools.cache
-def by_boot(folder: Path) -> dict[str, list[dict[str, Any]]]:
-    """Every boot's lags."""
-    return {p.stem.removeprefix("rec-card-"): lags(recording.Recording(flight.read_file(p)[1])) for p in boots(folder)}  # (without
-    # the pictures: what the repository says of itself is the same on every machine)
+def told(s: Any, model: Any = None) -> list[dict[str, Any]]:
+    """SOURCE_LAGS of a boot, a stage of [learning] (kilo.logs.learning): each source whose lag the boot shows, the middle of
+    its pairs. (Without the pictures: what the repository says of itself is the same on every machine.)"""
+    of: dict[str, list[float]] = {}
+    for x in lags(s.rec):
+        if x["lag_ms"] is not None and x["told_ms"] is not None:
+            of.setdefault(x["source"], []).append(x["lag_ms"])
+    return [{"source": k, "lag_ms": median(v), "pairs": len(v)} for k, v in of.items()]
 
 
-def over_boots(folder: Path) -> list[dict[str, Any]]:
-    """Each source's lag over the boots that show one: every pair of it together, a boot's the middle of its pairs."""
-    of: dict[str, dict[str, list[float]]] = {}
-    told: dict[str, float | None] = {}
-    for boot, rows in by_boot(folder).items():
-        for x in rows:
-            if x["lag_ms"] is not None:
-                of.setdefault(x["source"], {}).setdefault(boot, []).append(x["lag_ms"])
-                told[x["source"]] = x["told_ms"]
+def learn(kept: Any, learned: str) -> tuple[str, list[Any], list[str]]:
+    """[learning] lag_learn: each source's lag, the middle over the boots, against the model's ([sources], kept by hand)."""
+    from kilo.logs import learning
+
+    by: dict[str, dict[str, float]] = {}
+    for boot, rows in sorted(kept.of("SOURCE_LAGS").items()):
+        for r in rows:
+            by.setdefault(r["source"], {})[str(boot)] = r["lag_ms"]
     out = []
-    for source, bs in of.items():
-        v = {b: median(ms) for b, ms in bs.items()}
-        mid = median(v.values())
-        out.append({"source": source, "told_ms": told[source], "lag_ms": mid, "by_boot": v,
-                    "spread_ms": 1.4826 * median(abs(x - mid) for x in v.values())})
-    return out
+    for source, v in sorted(by.items()):
+        mid, model_ms = median(v.values()), float(kilo_spec.load(learned)["sources"][source]["lag_ms"])
+        spread = 1.4826 * median(abs(x - mid) for x in v.values())
+        out.append(learning.Shows(f"sources.{source}.lag_ms", "lag_learn", sorted(map(int, v)), len(v), "boots that show a lag", "ms", model_ms, mid, spread, v,
+                                  max(P.LOOP_CROSS_LAG_TOL_MS, spread), sets=False, boots_min=P.LOOP_CROSS_LAG_BOOTS_MIN,
+                                  leaves=learning.leaves_middle(v.values(), model_ms, median=True)))
+    return learned, out, []
 
 
 def _n(v: float | None, digits: int = 2, sign: bool = False) -> str:

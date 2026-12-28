@@ -170,17 +170,44 @@ attitude is from the model's for the posture he is held to be in
 (`POSTURE_ERROR`). Each is
 recorded when it changes, so the last record before a moment holds then.
 
-What a recording teaches the model is worked out on the laptop alone, by plain
-functions of the recording's streams and the model (`kernel/mind/learn/`, not
-in the Pi's image). They are not in the form above: what they work out is no
-named stream and is not kept, the streams each reads are said in its header and
-not in the table, and its numbers are the model's as built in. What a play is
-evidence of (his legs held or gave way, he kept his balance or fell), what a
-held pose is, what a play took from the pack and how the battery a move needs
-follows are defined there once, for the limits, the reports and the errors
-alike. They read the same records with the same reader, stillness and body
-model as the stages do, and take the range, the gyro's offset, the pack at rest
-and what draws on the pack from the mind's own code run over the recording.
+**Learning.** What his recordings teach the model is in the same form, one
+level up: the stages of `[learning]` in `protocol/streams.toml`, run over the
+recordings on the laptop by one mechanism (`mind/kilo/logs/learning.py`; every
+fetch's `refresh`). A stage over a boot reads the boot's streams and makes
+streams of what it shows: how each play ended, whether his legs held and what
+it asked of his servos, what it took from the pack, how each stretch of a walk
+turned him, how late each source was. They are kept in `data/learned.json`, a
+row a line, so a change of the code or of the model shows there as the plays
+it changed. A stage over all boots reads those rows alone and makes numbers
+of the model. Each number of `protocol/learned.toml` is set by exactly one
+stage, which the table names (`protocol/gen.py` refuses anything else).
+
+A learned number has a residual like any prediction: what it leaves of a boot
+it was not learned from. It is fitted again without each boot in turn and put
+to that boot (`kernel/mind/learn/held_out.h`). Kept beside the number, with the
+boots, the bodies and how many readings it rests on (`[evidence]` in
+`learned.toml`), it says how far the number can be trusted. A number that tells
+a boot left out no better than no number would is not known, and the refresh
+says so. When the residual of an estimate got worse, the new value is told and
+not written. A tally, which says what happened and not what will (what he has
+been shown to hold, the battery a move took), is written whatever it leaves.
+How much evidence is enough, for a number and for a limit that refuses a
+move, is one table: `[loops.evidence]` in `model.toml`.
+
+What a play is evidence of (his legs held or gave way, he kept his balance or
+fell), what a held pose is, what a play took from the pack and how the battery
+a move needs follows are defined once, in `kernel/mind/learn/` (not in the Pi's
+image), for the limits, the reports and the errors alike. They read the same
+records with the same reader, stillness and body model as the stages on Kilo
+do, and take the range, the gyro's offset, the pack at rest and what draws on
+the pack from the mind's own code run over the recording. So are the residuals
+of his loops: `refresh --evidence` says of each bound a loop goes by how many
+readings were past it and how close to it the usual ones come.
+
+What no recording says yet is a table too: `data/plan.toml` lists each
+measurement the model lacks, what the owner does for it, which number it sets,
+and what a recording must hold to answer it. `python -m kilo.logs plan` prints
+it, and the refresh says what a fetch has answered.
 
 ## The layers
 

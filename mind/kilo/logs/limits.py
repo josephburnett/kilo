@@ -3,14 +3,15 @@ recordings.
 
 A limit that refuses a move is not typed: it is what the recorded plays show.
 
-- **Load** ([limits] load_held, load_gave): each play's keys, as they went to the board, are put to the one predictor,
-  which says how long each group of leg servos (enum servo_group) carried more than each of [model.servo]
+- **Load** ([limits] load_held, load_gave): each play's keys, as they went to the board, are put to the one predictor
+  (kernel/host/core/asked.cpp asked_load), which says how long each group of leg servos (enum servo_group) carried more than each of [model.servo]
   load_levels_kgcm. A play that ran to its end with him where the model said shows that every group HOLDS its curve.
   A play in which he did not rise by the watch's own rule (NOT_UP, kernel/mind/watch/stages.h; learn.legs) shows that
   the group that carried the most GAVE under its curve, counted up to that reading. A play stopped for anything else
   says nothing of the servos. Plays with the same curve are one row, with how many they are.
-- **Balance** ([limits] plays): per move, body and design, how often it ended with him on his feet, how often the
-  watch stopped it as off balance, how often he went over (kernel/host/core/falls.h), and how often his legs gave way.
+- **Balance** ([limits] plays): per move, body and design, how often he held it (kernel/mind/learn/play.h Outcome: it ran
+  to its end, he did not go over and the watch of today would have let it) and how far off the model he then was at most, how
+  often he was off balance (the watch stopped it, or would have: he came back by himself), how often he went over (kernel/host/core/falls.h), and how often his legs gave way.
 
 Both are of the same plays, those of the body he has now ([[bodies]]; whose a recording is: record/reader.h body()).
 What other bodies did, and other designs, stays in the plays table as history and gives no credit. Their servos' loads
@@ -18,20 +19,23 @@ are not in it: the one model is of his body now, and would put its weight on ano
 
     python -m kilo.logs limits [--json]     each move, what it asks, what the evidence says of it now, and the history
 
-A play counts as today's model sees it: when the model changes, so do the curves. ``python -m kilo.logs refresh``
-writes both from the whole folder every time, so a limit can move either way; nothing else does.
+A play counts as today's model sees it: when the model changes, so do the curves. ``shows`` and ``learn`` are stages of
+[learning] (protocol/streams.toml; kilo.logs.learning): ``python -m kilo.logs refresh`` writes both tables from the whole
+folder every time, so a limit can move either way; nothing else does. How many plays are enough is [loops.evidence]'s; a
+limit that rests on fewer than its thin_plays is told as thin, and ``judged`` says how often the evidence of the other boots
+was wrong of a play.
 """
 
 from __future__ import annotations
 
+import ctypes as C
 import json
 import re
-from collections.abc import Iterable
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
-from kilo import engine
+from kilo import core, engine
 from kilo.protocol import kilo_protocol as P
 from kilo.protocol import kilo_spec
 
@@ -55,6 +59,7 @@ class Plays:
     off: int = 0
     fell: int = 0
     gave: int = 0
+    off_deg: float = 0.0     # the most he was off the model in one that held
     boots: list[int] = field(default_factory=list)
 
 
@@ -65,102 +70,105 @@ class Evidence:
     plays: dict[tuple[str, int, int], Plays] = field(default_factory=dict)  # (move, body, design)
 
 
-def keys(s: Any, p: Any, to_s: float | None) -> tuple[list[tuple], str]:
-    """The play's keyframes from its POSE keys, up to the one he was on the way to at ``to_s`` (None: all), and the
-    posture it began in."""
-    a = p.asked()
-    base, at, out, poses = a.says["base_tick"], 0, [], {}
-    for f in s.frames:
-        if f.direction == "tx" and isinstance(f.msg, P.Pose) and p.t_us - 100_000 <= f.t_us <= (p.end_us or f.t_us) \
-                and (f.msg.flags & 0x0F) == 0x0F:
-            poses.setdefault(f.msg.tick, f.msg)
-    for f in a.frames:
-        if to_s is not None and at * P.TICK_MS / 1000 >= to_s:
-            break
-        k = poses[(base + f["first"]) & 0xFFFF]
-        joints = [-128 if h == P.HEAD_NOT_HELD else round(h / 16) for h in k.head]
-        joints += [round(x / 16) for x in (*k.leg[0::2], *k.leg[1::2])]
-        out.append((f["first"] - at, f["last"] - f["first"], int(bool(k.flags & int(P.PoseFlags.EASE))), joints))
-        at = f["last"]
-    return out, P.Posture(a.says["start"]).name.lower()
-
-
-def curve(frames: list[tuple], start: Any, body: Any = None) -> list[list[float]]:
-    """The seconds each group carries more than each load level along the keyframes, by the one predictor (which takes
-    a move of so many frames at most: a longer play in parts, each from where the last ended)."""
-    total = [[0.0] * len(P.MODEL_SERVO_LOAD_LEVELS_KGCM) for _ in GROUPS]
-    for i in range(0, len(frames), engine.MAX_FRAMES):
-        part = frames[i:i + engine.MAX_FRAMES]
-        q = engine.predict(part, start, body=body)
-        total = [[a + b for a, b in zip(t, g)] for t, g in zip(total, q["past_s"])]
-        start = [0 if x == -128 else x for x in part[-1][3]]
-    return total
-
-
-def _add(rows: list[Load], move: str, group: P.ServoGroup, past: Iterable[float], boot: int) -> None:
-    past_s = tuple(round(x, 2) for x in past)
-    if past_s[0] <= 0:
-        return  # never past the first level
-    row = next((r for r in rows if (r.move, r.group, r.past_s) == (move, group, past_s)), None)
-    if row is None:
-        rows.append(row := Load(move, group, past_s))
-    row.boots.append(boot)
-
-
-def _loads(ev: Evidence, s: Any, p: Any, fact: Any, body: Any) -> None:
+def shows(s: Any, model: Any = None, of: int = P.BODY) -> list[dict[str, Any]]:
+    """PLAY_SHOWS: each play of a boot, how it ended (kernel/mind/learn/play.h) and, where his legs held or gave way, what it
+    asked of them (kernel/host/core/learn.h kl_play loads): seconds past each load level, by group. Those only of the body ``of``
+    (the one he has): the model is his."""
     from kilo.logs import learn
 
-    if p.get_up:
-        # his keys go out by his own roll: the curve is the engine's, the side that asks less at each level
-        if fact.outcome == "held" and p.event.design == P.MOVE_DESIGNS["pop"]:
-            sides = [engine.pop(left, body=body)["load"]["past_s"] for left in (False, True)]
-            for g in GROUPS:
-                _add(ev.held, p.name, g, map(min, sides[0][g], sides[1][g]), fact.boot)
-        return
-    if not p.keys or not p.asked().frames:
-        return
-    legs = learn.legs(fact)
-    if legs == "gave way":
-        c = curve(*keys(s, p, fact.rule_s), body)
-        g = max(GROUPS, key=lambda g: c[g][::-1])  # the one with the most time at the heaviest level reached
-        _add(ev.gave, p.name, g, c[g], fact.boot)
-    elif legs == "held":
-        c = curve(*keys(s, p, None), body)
-        for g in GROUPS:
-            _add(ev.held, p.name, g, c[g], fact.boot)
+    out, whose = [], s.rec.says["body"]
+    for f in learn.plays_of(s, loads=whose == of):
+        row = {"t_us": f.t_us, "move": f.move, "design": f.design if f.move in P.MOVE_DESIGNS else 0, "outcome": f.outcome, "legs": learn.legs(f)}
+        if f.past_s:
+            row["past_s"] = {g.name: past for g, past in f.past_s.items() if past[0] > 0}
+        if f.gave_group is not None:
+            row["gave"] = f.gave_group.name
+        if f.worst_deg is not None and f.move != "pop":  # (a get-up starts lying: the most he was off is the throw)
+            row["off_deg"] = f.worst_deg
+        out.append(row)
+    return out
 
 
-def evidence(paths: list[str | Path], body: Any = None, of: int = P.BODY) -> Evidence:
-    """All of it, from the recordings in ``paths``, by the model ``body`` (default the one built in); the loads: of the
-    body ``of`` ([[bodies]]; default the one he has)."""
-    from kilo.logs import battery, flight, learn, watch
-
-    ev, seen = Evidence(), set()
-    for path in battery.recordings(paths):
-        try:
-            s = flight.load(path)
-        except (OSError, ValueError):
-            continue  # (kilo.logs.battery reports what it cannot read)
-        facts = {f.t_us: f for f in learn.plays_of(s, str(path))}
-        for p in watch.plays(s):
-            fact = facts.get(p.t_us)
-            if fact is None or fact.key in seen:
-                continue
-            seen.add(fact.key)
-            whose = s.rec.says["body"]
-            if whose == of:
-                _loads(ev, s, p, fact, body)
-            if p.name in P.MOVE_DESIGNS and fact.outcome in ("held", "off balance", "fell"):
-                b = ev.plays.setdefault((p.name, whose, p.event.design), Plays())
-                b.held += fact.outcome == "held"
-                b.off += fact.outcome == "off balance"
-                b.fell += fact.outcome == "fell"
-                b.gave += learn.legs(fact) == "gave way"
-                b.boots.append(fact.boot)
-    for rows in (ev.held, ev.gave):
-        rows.sort(key=lambda r: (r.group, r.past_s, r.move))
+def tally(rows: dict[int, list[dict[str, Any]]], bodies: dict[int, int]) -> Evidence:
+    """PLAY_SHOWS of every boot as the evidence the mind judges by."""
+    ev = Evidence()
+    for boot, plays in sorted(rows.items()):
+        for r in plays:
+            for name, past in r.get("past_s", {}).items():
+                if "gave" in r and name != r["gave"]:
+                    continue
+                to, load = ev.gave if "gave" in r else ev.held, (r["move"], P.ServoGroup[name], tuple(past))
+                row = next((x for x in to if (x.move, x.group, x.past_s) == load), None)
+                if row is None:
+                    to.append(row := Load(*load))
+                row.boots.append(boot)
+            if r["design"] and r["outcome"] in ("held", "lurched", "off balance", "fell"):
+                b = ev.plays.setdefault((r["move"], bodies[boot], r["design"]), Plays())
+                b.held += r["outcome"] == "held"
+                b.off += r["outcome"] in ("lurched", "off balance")
+                b.fell += r["outcome"] == "fell"
+                b.gave += r["legs"] == "gave way"
+                b.off_deg = max(b.off_deg, r.get("off_deg", 0.0) if r["outcome"] == "held" else 0.0)
+                b.boots.append(boot)
+    for loads in (ev.held, ev.gave):
+        loads.sort(key=lambda r: (r.group, r.past_s, r.move))
     ev.plays = dict(sorted(ev.plays.items()))
     return ev
+
+
+# ---- the evidence judged by itself --------------------------------------------------------------------
+
+def _shown(rows: dict[int, list[dict[str, Any]]]) -> Any:
+    from kilo.logs import learn
+
+    T = core.struct("kl_shown")
+    flat = [(boot, r) for boot, plays in sorted(rows.items()) for r in plays]
+    out = (T * (len(flat) + 1))()
+    for x, (boot, r) in zip(out, flat):
+        x.move, x.boot, x.design, x.outcome = r["move"].encode()[:47], boot, r["design"], learn.outcomes()[r["outcome"]]
+        legs = "gave way" if "gave" in r else "held" if r.get("past_s") else "-"
+        x.legs, x.gave_group = learn.LEGS.index(legs), P.ServoGroup[r["gave"]] if "gave" in r else -1
+        for name, past in r.get("past_s", {}).items():
+            at = P.ServoGroup[name] * len(past)
+            x.past_s[at:at + len(past)] = past
+    return out, len(flat)
+
+
+@dataclass
+class Judged:
+    """A play put to the evidence of the other boots (kernel/mind/learn/held_out.h)."""
+    boot: int
+    play: dict[str, Any]      # its row of PLAY_SHOWS
+    says: P.LimitSays         # what they say of it
+    wrong: bool               # it was refused and held, or was to play as held and failed
+
+
+def judged(rows: dict[int, list[dict[str, Any]]], bodies: dict[int, int], what: str) -> list[Judged]:
+    """what: "loads" (his servos: the body he has) or "balance" (every body by its own plays)."""
+    out = []
+    for body in sorted(set(bodies.values())) if what == "balance" else [P.BODY]:
+        of = {b: r for b, r in rows.items() if bodies[b] == body}
+        a, n = _shown(of)
+        says, wrong = (C.c_int32 * (n + 1))(), (C.c_int32 * (n + 1))()
+        core.lib().kl_judged(a, n, engine._on(None) if what == "loads" else None, says, wrong)
+        flat = [(boot, r) for boot, plays in sorted(of.items()) for r in plays]
+        out += [Judged(boot, r, P.LimitSays(x), bool(w)) for (boot, r), x, w in zip(flat, says, wrong) if x >= 0]
+    return out
+
+
+def learn(kept: Any, learned: str) -> tuple[str, list[Any], list[str]]:
+    """[learning] limits_learn: [limits] from PLAY_SHOWS, and how often the other boots' evidence was wrong of a play."""
+    from kilo.logs.learning import Shows
+
+    rows, out = kept.of("PLAY_SHOWS"), []
+    ev = tally(rows, kept.bodies)
+    for number, what, of, boots in (
+            ("limits.load_held", "loads", "plays whose servos held or gave way", [b for r in ev.held + ev.gave for b in r.boots]),
+            ("limits.plays", "balance", "plays that ended on his feet or fell", [b for p in ev.plays.values() for b in p.boots])):
+        j = judged(rows, kept.bodies, what)
+        out.append(Shows(number, "limits_learn", sorted(set(boots)), len(j), of, "of them judged wrongly", tally=True,
+                         leaves={"left_out": round(sum(x.wrong for x in j) / len(j), 3)} if j else {}))
+    return with_evidence(learned, ev), out, []
 
 
 # ---- learned.toml ------------------------------------------------------------------------------
@@ -174,7 +182,7 @@ def text(ev: Evidence) -> str:
         out.append("]")
     out.append("plays = [")
     out += [f'  {{ move = "{name}", body = {body}, design = {design}, held = {b.held}, off = {b.off}, fell = {b.fell}, '
-            f"gave = {b.gave}, first_boot = {min(b.boots)}, last_boot = {max(b.boots)} }}," for (name, body, design), b in ev.plays.items()]
+            f"gave = {b.gave}, off_deg = {b.off_deg:.1f}, first_boot = {min(b.boots)}, last_boot = {max(b.boots)} }}," for (name, body, design), b in ev.plays.items()]
     out.append("]")
     return "\n".join(out) + "\n"
 
@@ -239,18 +247,50 @@ def _words(r: dict[str, Any]) -> str:
     return "probe: not played yet on this body" if bal["says"] == says.PROBE else "plays"
 
 
+def _cautions(r: dict[str, Any]) -> list[str]:
+    """What makes little of what is said of a move: few plays, and what another body or design showed of it."""
+    bal, load = r["balance"], r["load"]
+    out = []
+    if bal["thin"]:
+        out.append(f"his balance in it rests on {bal['held'] + bal['gave']} play{'' if bal['held'] + bal['gave'] == 1 else 's'} of this body")
+    if load["thin"]:
+        out.append(f"that his servos carry it, on {load['held'] + load['gave']}")
+    fell = [f"{h['fell']} of {h['held'] + h['off'] + h['fell']} as body {h['body']} design {h['design']}" for h in r["plays"]
+            if h["fell"] and h["fell"] >= h["held"] and (h["body"], h["design"]) != (P.BODY, P.MOVE_DESIGNS.get(r["move"]))]
+    if fell and bal["says"] in (P.LimitSays.HELD, P.LimitSays.PROBE, P.LimitSays.NONE):
+        out.append(f"he fell in it before, {', '.join(fell)}: no part of what is said of it")
+    return out
+
+
+def wrongly() -> list[dict[str, Any]]:
+    """The recorded plays the other boots' evidence was wrong of, of those kept of data/."""
+    from kilo.log import DEFAULT_DIR
+    from kilo.logs import learning
+
+    kept = learning.Kept.read((Path(DEFAULT_DIR) / learning.KEPT).read_text())
+    return [{"boot": j.boot, "t_s": round(j.play["t_us"] / 1e6, 1), "move": j.play["move"], "body": kept.bodies[j.boot], "of": what,
+             "says": j.says.name, "outcome": j.play["outcome"]}
+            for what in ("loads", "balance") for j in judged(kept.of("PLAY_SHOWS"), kept.bodies, what) if j.wrong]
+
+
 def main(args: Any) -> int:
     rows = table()
+    wrong = wrongly()
     if args.json:
-        print(json.dumps(rows, indent=1))
+        print(json.dumps({"moves": rows, "wrongly": wrong}, indent=1))
         return 0
-    print(f"body {P.BODY}: {P.BODIES[P.BODY]}\n(plays: held/stopped off balance/fell; no credit from another body or design)")
+    print(f"body {P.BODY}: {P.BODIES[P.BODY]}\n(plays: held/off balance/fell; no credit from another body or design)")
     for r in rows:
         now, before = [], []
         for h in r["plays"]:
             here = h["body"] == P.BODY and h["design"] == P.MOVE_DESIGNS[r["move"]]
-            text = f"{h['held']}/{h['off']}/{h['fell']}" + ("" if not h["gave"] else f", legs gave way {h['gave']}")
+            text = f"{h['held']}/{h['off']}/{h['fell']}" + (f", up to {h['off_deg']:g} deg off the model" if h["off_deg"] else "") + ("" if not h["gave"] else f", legs gave way {h['gave']}")
             now.append(text) if here else before.append(f"body {h['body']} design {h['design']}: {text}")
         print(f"{r['move']:13s} {r['load_kgcm']:5.2f} kg cm  {_words(r)}; now {now[0] if now else 'none' if r['move'] in P.MOVE_DESIGNS else 'not counted'}"
               + (f"; before: {'; '.join(before)}" if before else ""))
+        for c in _cautions(r):
+            print(f"{'':13s} THIN: {c}")
+    print(f"recorded plays the evidence of the other boots was wrong of (each body by its own): {len(wrong) or 'none'}")
+    for w in wrong:
+        print(f"  b{w['boot']} {w['t_s']} s {w['move']} (body {w['body']}): {w['outcome']}, and they said {w['says']} of his {'servos' if w['of'] == 'loads' else 'balance'}")
     return 0

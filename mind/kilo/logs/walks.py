@@ -23,14 +23,14 @@ boot, and its trend with speed and the pack; the ground fraction per gait; the s
 the residual of the sway per gait, direction and speed, and the readings at which the watch's rules for a play would have
 stopped him (nothing stops a walk by them).
 
-``data_facts`` reads every walk in the repository's data/ (once a process); the tests hold the model's numbers
-to them, and ``python -m kilo.logs refresh`` sets each gait's own turn in the spec to their mean over boots.
+``shows``, ``learn_turn`` and ``learn_ground`` are stages of [learning] (kilo.logs.learning): the walks of every boot are
+kept in data/learned.json (``data_facts`` reads them), the tests hold the model's numbers to them, and
+``python -m kilo.logs refresh`` sets each gait's own turn in the spec to their mean over boots.
 """
 
 from __future__ import annotations
 
 import ctypes as C
-import functools
 import json
 import math
 from collections import Counter
@@ -186,27 +186,75 @@ def facts_of(s: Any, model: Any = None) -> list[WalkFact]:
     return out
 
 
-def data_files(folder: Path | None = None) -> list[Path]:
-    """The recordings in the folder itself (default the repository's data/; its older/ folder holds copies of
-    the same boots, some under another boot numbering)."""
+def shows(s: Any, model: Any = None) -> list[dict[str, Any]]:
+    """WALK_SHOWS of a boot, a stage of [learning] (kilo.logs.learning): each of its walks (WalkFact)."""
+    return [asdict(f) for f in facts_of(s)]
+
+
+def of_kept(kept: Any) -> list[WalkFact]:
+    """WALK_SHOWS of every boot."""
+    return [WalkFact(**{**r, "rows": [Row(**x) for x in r["rows"]]}) for _, rows in sorted(kept.of("WALK_SHOWS").items()) for r in rows]
+
+
+def data_facts() -> list[WalkFact]:
+    """Every walk in the repository's data/, as they are kept in it (data/learned.json)."""
     from kilo.log import DEFAULT_DIR
+    from kilo.logs import learning
 
-    return sorted(Path(folder or DEFAULT_DIR).glob("*.krec"))
-
-
-@functools.lru_cache(maxsize=4)
-def _data_facts(folder: str, stamp: tuple) -> tuple[WalkFact, ...]:
-    return tuple(collect(data_files(Path(folder))))
+    return of_kept(learning.Kept.read((Path(DEFAULT_DIR) / learning.KEPT).read_text()))
 
 
-def data_facts(folder: Path | None = None) -> list[WalkFact]:
-    """Every walk in the folder's recordings (default data/), read once a process while its files are as they
-    were (about ten seconds for data/)."""
-    from kilo.log import DEFAULT_DIR
+def learn_turn(kept: Any, learned: str) -> tuple[str, list[Any], list[str]]:
+    """[learning] turn_learn: each gait's own turn, straight and in place: the mean over the boots."""
+    from kilo.logs import learning
 
-    where = Path(folder or DEFAULT_DIR).resolve()
-    stamp = tuple((f.name, f.stat().st_size, f.stat().st_mtime_ns) for f in data_files(where))
-    return list(_data_facts(str(where), stamp))
+    travel, out = kilo_spec.load(learned)["model"]["travel"], []
+    for g in turning(of_kept(kept), live_model(learned)):
+        key = f"{g['gait']}_{'yaw_dps' if g['motion'] == 'straight' else 'turn_yaw_dps'}"
+        told, by = float(travel[key]), g.get("own_by_boot", {})
+        out.append(learning.Shows(
+            f"model.travel.{key}", "turn_learn", sorted(map(int, by)), g["stretches"], "turns in place" if g["motion"] == "turn" else "straight stretches",
+            "deg/s", told, g.get("own_mean_dps"), g.get("own_sd_dps"), by, P.LOOP_EVIDENCE_OWN_TURN_TOL_DPS,
+            leaves=learning.leaves_middle(by.values(), told) if by else {}))
+    return learned, out, []
+
+
+def learn_shares(kept: Any, learned: str) -> tuple[str, list[Any], list[str]]:
+    """[learning] share_learn: the share of what his feet ask of two wheels that he turns, steered and in place: the line of
+    ``turning``, where the wheels spread enough for one. The other gaits' are borrowed from the walk's ([model.about])."""
+    from kilo.logs import learning
+
+    model, facts, out = live_model(learned), of_kept(kept), []
+    rows = [r for f in facts for r in f.rows]
+    for g in turning(facts, model):
+        fit, o = g.get("fit"), core.struct("kl_held_out")()
+        core.lib().kl_turning_held_out(model.on_the_pi(), _stretches(rows), len(rows), g["gait"].encode(), g["motion"] == "turn", C.byref(o))
+        sd = (fit or {}).get("frac_sd")
+        out.append(learning.Shows(
+            f"model.travel.{g['gait']}_{'turn' if g['motion'] == 'turn' else 'steer'}_frac", "share_learn", sorted(g["boots"]) if fit else [],
+            g["stretches"] if fit else 0, "turns in place" if g["motion"] == "turn" else "straight stretches, steered or trimmed", "deg/s",
+            g["model_frac"], fit["frac"] if fit else None, sd, tol=max(2 * (sd or 0.0), P.LOOP_EVIDENCE_SHARE_TOL), digits=2,
+            leaves=learning.leaves_of(o) if fit else {}))
+    return learned, out, []
+
+
+def learn_ground(kept: Any, learned: str) -> tuple[str, list[Any], list[str]]:
+    """[learning] ground_learn: how far each gait goes of its feet's push: the mean over the boots of the walks that count."""
+    from kilo.logs import learning
+
+    travel, out = kilo_spec.load(learned)["model"]["travel"], []
+    for g in ground(of_kept(kept), live_model(learned)):
+        by: dict[int, list[float]] = {}
+        for w in g["walks"]:
+            if w["counted"]:
+                by.setdefault(w["boot"], []).append(w["ground_frac"])
+        boots, key = {str(b): sum(v) / len(v) for b, v in by.items()}, f"{g['gait']}_ground_frac"
+        told = float(travel[key])
+        out.append(learning.Shows(
+            f"model.travel.{key}", "ground_learn", sorted(by), g["counted"], "walks toward a wall", "of the push", told,
+            sum(boots.values()) / len(boots) if boots else None, g["sd"], boots, P.LOOP_TRAVEL_GROUND_ERR_MAX, digits=2,
+            leaves={k: v for k, v in learning.leaves_middle(boots.values(), told).items() if k != "nothing"} if boots else {}))
+    return learned, out, []
 
 
 # The [model.travel] keys of each gait's numbers: BodyModel's field, the spec's key less the gait
@@ -228,14 +276,10 @@ def live_model(learned: str | None = None) -> Any:
 
 
 def collect(paths: list[str | Path], model: Any = None) -> list[WalkFact]:
-    """Every walk in the recordings named, each once: the recordings joined per boot (every block of every
-    file once, the fullest copy: kilo.measure.score.boots), then each boot's walks."""
-    from kilo.measure import score
+    """Every walk in the recordings named, each once (kilo.logs.flight.boots)."""
+    from kilo.logs import flight
 
-    out = []
-    for boot, s in score.boots([str(p) for p in paths]).items():
-        out += facts_of(s, model)
-    return out
+    return [f for _, s in flight.boots(paths) for f in facts_of(s, model)]
 
 
 # ---- the fits ---------------------------------------------------------------------------------------------
@@ -448,10 +492,8 @@ def format_report(d: dict[str, Any]) -> str:
 
 def main(args: Any) -> int:
     """``python -m kilo.logs walks [FILE|DIR ...] [--json]``: every walk against the model's travel (the
-    recordings named, default data/'s own, not its older/ copies)."""
-    from kilo.logs import battery
-
-    facts = collect(battery.recordings(args.files) if args.files else data_files())
+    recordings named, default those kept of data/)."""
+    facts = collect(args.files) if args.files else data_facts()
     d = report(facts, live_model())
     print(json.dumps(d, indent=1, default=str) if args.json else format_report(d))
     return 0

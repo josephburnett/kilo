@@ -6,6 +6,7 @@
 //   PROBE    nothing recorded says either way, and it is a step past what held: it plays, recorded as a probe, with
 //            the watch on. Its recording is what moves the limit;
 //   UNTRIED  further than a step: refused, so that the limit is come up to and not jumped past.
+// How many plays are enough, and how many falls outweigh them, is [loops.evidence]'s, for the servos and for his balance alike.
 // What a move asks is a curve (engine/servo_load.h): how long each group of leg servos carries more than each load
 // level. A curve asks as much as another where it is no shorter at any level. A step is one load level heavier and
 // [model.servo] probe_step_s longer; what another group held is a step too (the servos are of one kind). Plays that
@@ -50,6 +51,8 @@ struct Verdict {
   uint16_t held = 0, gave = 0;          // the plays that held as much, that gave way under no more
   engine::real kgcm = 0, asks_s = 0;    // where it is furthest past what its group held: more than kgcm for asks_s
   bool refuses() const { return says == KILO_LIMIT_SAYS_UNTRIED || says == KILO_LIMIT_SAYS_FAILS; }
+  // Shown by so few plays that the next can turn it ([loops.evidence] thin_plays): told, nothing goes by it.
+  bool thin() const { return (says == KILO_LIMIT_SAYS_HELD || says == KILO_LIMIT_SAYS_FAILS) && held + gave < KILO_LOOP_EVIDENCE_THIN_PLAYS; }
 };
 // The servos: the worst of the groups. NONE: no group is past the first level.
 Verdict load(const Evidence& e, const engine::ServoLoad& asks, engine::real step_s);

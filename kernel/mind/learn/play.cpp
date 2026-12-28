@@ -7,13 +7,14 @@ namespace learn {
 constexpr int kStrengthEach = KILO_LOOP_PLAYS_STRENGTH_MIN_EACH, kMarginEach = KILO_LOOP_PLAYS_MARGIN_MIN_EACH;
 
 const char* outcome_name(Outcome o) {
-  constexpr const char* kNames[] = {"held", "off balance", "fell", "replaced", "stopped"};
+  constexpr const char* kNames[] = {"held", "off balance", "fell", "replaced", "stopped", "lurched"};
   static_assert(sizeof kNames / sizeof kNames[0] == (size_t)Outcome::kCount);
   return o < Outcome::kCount ? kNames[(int)o] : nullptr;
 }
 
-Outcome outcome_of(bool fell, bool off_balance, bool done, bool replaced) {
-  return fell ? Outcome::Fell : off_balance ? Outcome::OffBalance : done ? Outcome::Held : replaced ? Outcome::Replaced : Outcome::Stopped;
+Outcome outcome_of(bool fell, bool off_balance, bool done, bool replaced, uint8_t rule) {
+  const bool past = rule != KILO_WATCH_RULE_NONE && rule != KILO_WATCH_RULE_NOT_UP;
+  return fell ? Outcome::Fell : off_balance ? Outcome::OffBalance : done ? (past ? Outcome::Lurched : Outcome::Held) : replaced ? Outcome::Replaced : Outcome::Stopped;
 }
 
 Legs legs_of(uint8_t rule, Outcome o) {

@@ -171,6 +171,11 @@ int kl_turnings(const void* body, const kl_stretch* s, int n, kl_turning* o, int
   return room.n;
 }
 
+void kl_turning_held_out(const void* body, const kl_stretch* s, int n, const char* gait, int turn, kl_held_out* o) {
+  const engine::Gait* g = engine::find_gait(gait);
+  const HeldOut h = g == nullptr ? HeldOut() : turning_held_out(stretches_in(s, n), body_of(body), (int)(g - engine::kGaitTable), turn != 0 ? Motion::Turn : Motion::Straight);
+  *o = {h.boots, h.left_out, h.left_out_sd, h.told, h.nothing};
+}
 int kl_rocks(const kl_stretch* s, int n, kl_rock* o, int cap, uint32_t* boots, int boots_cap) {
   Room<kl_rock> room{o, cap};
   Room<uint32_t> list{boots, boots_cap};
