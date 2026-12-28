@@ -14,7 +14,7 @@ from kilo.protocol.kilo_streams import STREAMS
 START = P.RecStart(walk_format=P.HOST_WALK_FORMAT)
 # What a person at the laptop must see as it happens: keys and what became of them, the guard, the postures he is asked into, the
 # get-ups, what is refused, a fall, a stop, what he perceives, whether his attitude is to be believed.
-MUST = {"KEY", "GUARD", "INTENT", "INTENT_STEP", "GET_UP", "REQUEST", "PACK_REFUSAL", "PLAY_STOP", "PERCEPT", "SETTLED", "SIGNAL"}
+MUST = {"KEY", "GUARD", "INTENT", "INTENT_STEP", "GET_UP", "REQUEST", "PACK_REFUSAL", "PLAY_STOP", "PERCEPT", "SETTLED", "SIGNAL", "SILENCE"}
 
 
 def every(kind: str) -> list[Any]:

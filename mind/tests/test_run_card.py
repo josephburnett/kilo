@@ -505,6 +505,22 @@ def test_a_motion_sensor_that_failed_is_counted():
     assert (health(c, "attitudes never confirmed")["count"], health(c, "gyro faults")["of"]) == (1, 1)
 
 
+def test_a_silence_of_the_minds_is_counted_with_its_length():
+    W, what = P.SilenceWhy, "silences past the board's wait"
+    for fmt in (30, 31):
+        t = Tape(boot=5)
+        t.typed(0, P.WalkRecord.START, P.RecStart(walk_format=fmt))
+        t.typed(20 * S, P.WalkRecord.SILENCE, P.RecSilence(why=int(W.PASS), ms=572, part_ms=571), {"part": "the posture intent"})
+        t.typed(90 * S, P.WalkRecord.SILENCE, P.RecSilence(why=int(W.UPDATE), ms=3320, part_ms=48), {"part": ""})
+        c = card.of_stream(t.stream())
+        if fmt == 30:
+            assert what not in {h["what"] for h in c["health"]}
+            continue
+        h = health(c, what)
+        assert (h["count"], h["worst"], h["at_us"][:2]) == (2, 3320, [20 * S, 90 * S])
+        assert "1 update" in h["detail"] and "1 pass in the posture intent" in h["detail"]
+
+
 def test_a_battery_reading_far_off_the_model_is_counted():
     """PACK_RESIDUAL past [loops.card] pack_off_mv: how many, the furthest, and what drew then; not what was read in
     maintenance."""

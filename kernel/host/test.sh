@@ -717,6 +717,7 @@ by, out, err, build = P.FlashBy.LAPTOP, P.FlashOutcome, P.FlashError, int(sys.ar
 got = [(f["by"], f["outcome"], f["error"], f["image_build"], f["body_build"]) for f in r.all("FLASH")]
 check(got[0] == (by, out.FLASHED, err.NONE, build, build), f"the flash: {got}")
 check(len(got) == 1, f"the image with a wrong CRC was never put on the board: {got}")
+check([x["why"] for x in r.all("SILENCE")] == [P.SilenceWhy.FLASH], f"the board heard nothing while it was flashed, and never else: {r.all('SILENCE')}")
 r.link_is_clean()
 EOF
 }

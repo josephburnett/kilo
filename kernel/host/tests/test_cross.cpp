@@ -209,7 +209,7 @@ void test_samples() {
   Samples s;
   BoardClock clock;
   const auto take = [&](const kilo_imu_raw_t& m, const void* p, uint32_t len) {
-    clock.clock.add(m.tick, 1000 + m.tick * 20000), clock.taken_us = 1000 + m.tick * 20000;
+    clock.clock.add(m.tick, 1000 + m.tick * 20000, kSpec.loops.feed), clock.taken_us = 1000 + m.tick * 20000;
     Sample of_tick[KILO_IMU_SAMPLES_MAX];
     const int n = samples_of(b.numbers, (const uint8_t*)p, len, clock, of_tick);
     for (int k = 0; k < n; k++) s.add(of_tick[k]);

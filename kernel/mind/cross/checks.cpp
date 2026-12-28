@@ -19,7 +19,7 @@ double gap_us(const state::Body& body) { return body.numbers.loops.cross.gap_ms 
 
 // ---- the board's clock ---------------------------------------------------------------------
 
-void board_clock(const state::Body&, const state::Reading& r, BoardClock* c) {
+void board_clock(const state::Body& body, const state::Reading& r, BoardClock* c) {
   if (c->due || c->said_us == 0) {
     c->readings = c->together = 0;
     c->late_max_us = 0;
@@ -28,7 +28,7 @@ void board_clock(const state::Body&, const state::Reading& r, BoardClock* c) {
     c->due = false;
   }
   if (r.count > 1 && r.heard_us - c->heard_us < kTogetherUs) c->together++;
-  c->clock.add(r.t.tick, r.heard_us);
+  c->clock.add(r.t.tick, r.heard_us, body.feed);
   const uint64_t late = (uint64_t)d_max(0, (double)c->clock.late_us(r.heard_us));
   c->heard_us = r.heard_us;
   c->taken_us = (int64_t)r.heard_us - (int64_t)late;

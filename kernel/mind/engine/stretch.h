@@ -4,10 +4,10 @@
 // time it is asked for at the tempo and depth asked: from STAND (or from SIT,
 // through the engine's own posture moves, engine/posture.h, up and back down)
 // 1. down into the stretch: the front feet forward along the floor until the
-//    legs are straight out in front (kFrontReachMm ahead of the shoulders,
-//    kFrontDropMm below them: the chest low), the hind legs at their standing
+//    legs are straight out in front (stretch.front_reach_mm ahead of the shoulders,
+//    stretch.front_drop_mm below them: the chest low), the hind legs at their standing
 //    depth with the feet kHindDx forward under him (the rear stays high),
-//    the head up (kStretchTilt), the tail low; `depth` < 1 goes only that
+//    the head up (stretch.tilt_deg), the tail low; `depth` < 1 goes only that
 //    share of the way (the front feet stop on the straight line there);
 // 2. held, the last part of the hold the shake: an overlay on the held pose
 //    (Shake): both hind feet amp_mm forward and back together, the tail with
@@ -16,7 +16,7 @@
 // 3. back to STAND (or SIT) no quicker than the body's own posture change.
 // The joints come from the model's leg (IK, BodyModel::ik); the rest finder
 // (engine/rest.h) follows the whole trick and refuses it when the centre of
-// mass comes within kStretchMarginMm of the edge of what carries him or
+// mass comes within stretch.margin_mm of the edge of what carries him or
 // something but the feet, knees, haunches and tail touches the floor.
 // The head's clearance from the front legs (at least 10 mm) and the
 // dynamics are checked on the laptop (mind/tests/test_engine_tricks.py).
@@ -44,21 +44,11 @@ struct Shake {
 int shake_frames(const BodyModel& m, const tricks::Keyframe& pose, const Shake& s, real tempo,
                  tricks::Keyframe* out);
 
-constexpr real kFrontReachMm = kBuilt.loops.stretch.front_reach_mm;    // the front feet this far ahead of their shoulders (straight out: "str")
-constexpr real kFrontDropMm = kBuilt.loops.stretch.front_drop_mm;      // ...and this far below them
-constexpr real kHindDxMm = kBuilt.loops.stretch.hind_ahead_mm;        // the hind feet this far forward of their shoulders, at standing depth
-constexpr int kStretchPan = kSpec.loops.stretch.pan_deg, kStretchTilt = kSpec.loops.stretch.tilt_deg, kStretchTail = kSpec.loops.stretch.tail_deg;  // the head up (the original's)
-constexpr real kStretchMarginMm = kBuilt.loops.stretch.margin_mm; // the centre of mass at least this far inside the feet all along
-constexpr int kStretchDownTicks = kSpec.loops.stretch.down_ticks; // the original's posture rate from STAND
-constexpr int kStretchHoldTicks = kSpec.loops.stretch.hold_ticks; // the original holds a posture skill this long (the shake its end)
-constexpr int kStretchBackTicks = kSpec.params.posture_ticks; // back, the body's own posture change
-constexpr real kStretchTempoMin = kBuilt.loops.stretch.tempo_min, kStretchTempoMax = kBuilt.loops.stretch.tempo_max;
-constexpr real kStretchDepthMin = kBuilt.loops.stretch.depth_min;
-
+// The numbers of the move: [loops.stretch] (m.stretch).
 struct StretchGoal {
   Start from;                         // STAND or SIT: where it starts and ends
-  real tempo = 1;                     // kStretchTempoMin..Max
-  real depth = 1;                     // kStretchDepthMin..1: how far down the front goes
+  real tempo = 1;                     // stretch.tempo_min..tempo_max
+  real depth = 1;                     // stretch.depth_min..1: how far down the front goes
   Shake shake;
 };
 
@@ -76,7 +66,7 @@ class Stretch {
   // Ahead of time, while none is being made: the stretch of g from STAND, then from SIT. True once both
   // are kept.
   bool warm(const BodyModel& m, const StretchGoal& g, uint32_t steps);
-  bool warmed(const StretchGoal& g) const;  // ... both are
+  bool warmed(const BodyModel& m, const StretchGoal& g) const;  // ... both are
   // All at once (the laptop's tools and tests; never in the mind's loop).
   bool build(const BodyModel& m, const StretchGoal& g);
 
@@ -98,12 +88,12 @@ class Stretch {
     NotMade why;
     bool valid = false;
   };
-  static StretchGoal clamped(const StretchGoal& g);
+  static StretchGoal clamped(const BodyModel& m, const StretchGoal& g);
   static bool same_goal(const StretchGoal& a, const StretchGoal& b);
   const Made* made_for(const StretchGoal& g) const;
   void remember(const NotMade& why, const tricks::Trick* t, real margin, real pitch);
   PlanState fail(const NotMade& why);
-  PlanState finish();
+  PlanState finish(const BodyModel& m);
 
   // what ask() gave (only ask() sets it, so making another never touches a stretch that plays)
   tricks::Keyframe out_[tricks::kMaxFrames] = {};

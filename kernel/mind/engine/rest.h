@@ -39,7 +39,6 @@ struct Trick;
 namespace engine {
 
 using planner::BodyModel;
-using planner::kBuilt;
 using planner::real;
 using planner::V3;
 
@@ -135,8 +134,7 @@ real applied_played(const BodyModel& m, Servos s, int k, real a, bool mirror);
 // The joint a trick asks furthest past what it reaches (its limits and the end of its servo's travel:
 // TELEMETRY.limited and EVENT JOINT_TRAVEL, known before a key is sent), played mirrored or not: the
 // frame, the canonical joint that plays it, the angle asked and the one it reaches (as played). frame
-// -1: none by more than kTravelSlackDeg (the frames' whole degrees).
-constexpr real kTravelSlackDeg = kBuilt.loops.foresee.travel_slack_deg;
+// -1: none by more than foresee.travel_slack_deg (the frames' whole degrees).
 struct TravelCut {
   int frame = -1;
   int k = -1;
@@ -167,7 +165,6 @@ Rest rest(const BodyModel& m, Servos s, const Joints& j, const Rest* from = null
 // it does with him leaned [model.correction] tripod_lean_deg toward it (he stands leaned that far either way;
 // the rigid rest finder has him level). Points within 3 mm of the floor count as on it (the legs give that
 // much under load). Feet off the floor carry nothing.
-constexpr real kShareMm = kBuilt.loops.foresee.share_mm;  // a point this near the floor shares his weight (the legs give that much)
 struct LegLoad {
   real feet_g = 0;                 // on both feet together (level)
   real foot_g[2] = {};             // on each (the most, leaned): the pair's first leg (LF or RB), its second
@@ -181,7 +178,7 @@ LegLoad leg_load(const BodyModel& m, Servos s, const Joints& j, const Rest& r, b
 // joint (canonical index: shoulders 3..6, knees 7..10). BodyModel::hold_kgcm is
 // what the planners keep a held pose under.
 // How far the centre of mass is inside what carries him at rest r, counting what may carry him (feet, knees,
-// haunches, belly, tail) within kShareMm of the floor as on it, as leg_load() does (mm; < 0: outside). The
+// haunches, belly, tail) within foresee.share_mm of the floor as on it, as leg_load() does (mm; < 0: outside). The
 // rigid rest finder stops toppling as soon as the centre of mass is inside three points, so standing square
 // it may rest on three feet with the fourth a hair up and a margin of 2 mm to their triangle; on Kilo the
 // fourth carries too (the legs give).
@@ -200,12 +197,11 @@ struct Room {
   real tip[4] = {};  // the tip about the edge, degrees
 };
 Room tilt_room(const BodyModel& m, Servos s, const Joints& j, const Rest& r);
-// Tipped kTipPastDeg past that edge (way: Room's order), he comes to rest on what he may rest on without
+// Tipped foresee.tip_past_deg past that edge (way: Room's order), he comes to rest on what he may rest on without
 // having gone over (kNotOver; engine/predict.h's verdict): over that edge he lands (off the hind feet onto the
 // front ones, three feet onto the fourth), not falls. Then his room that way runs on to the landing's own edge:
 // how far the landing turns him that way plus the landing's room on (deg); -1 when he does not land. A
 // rest() call's work.
-constexpr real kTipPastDeg = kBuilt.loops.foresee.tip_past_deg;
 real landed_room(const BodyModel& m, Servos s, const Joints& j, const Rest& r, const Room& room, int way);
 WorstLoad worst_load(const BodyModel& m, Servos s, const Joints& j, const Rest& r);
 // The same standing on all four feet under the shoulders at body height h (mm; STANCE's IK stand, a walk's
@@ -239,14 +235,12 @@ void orientation_of(real pitch, real roll, Rest* out);
 // share_margin: the least support_margin() at the samples where he rests without a topple: how near the edge
 // of what carries him the move takes him while it holds him (the rigid margin there can read near 0 where one
 // of two supports takes over from the other, a foot lifting a hair as the tail lands; support_margin() counts
-// both, as the load does). The one rule every move is judged by (engine/predict.h kEdgeMm): at least the
+// both, as the load does). The one rule every move is judged by (engine/predict.h, watch.com_uncertain_mm): at least the
 // centre of mass's uncertainty inside, else within what the model does not know he goes over that edge (the
 // stand's first gather: 1.2 mm on the rigid model, rolled onto his back on the trick dynamics).
-// The edge every move keeps (engine/predict.h, engine/rear.h): the centre of mass's uncertainty each way.
-constexpr real kEdgeMm = kBuilt.loops.watch.com_uncertain_mm;
 struct Along {
   real margin = 1e9f;    // the least margin
-  // the least support_margin() where no topple moves him (above); where the rigid margin is kEdgeMm or more,
+  // the least support_margin() where no topple moves him (above); where the rigid margin is watch.com_uncertain_mm or more,
   // that (support_margin() is never less)
   real share_margin = 1e9f;
   real drop = 0;         // the largest single topple's drop

@@ -191,7 +191,7 @@ class Maker {
     h.near_share = KILO_LOOP_CARD_NEAR_SHARE;
     h.near_deg = KILO_LOOP_CARD_NEAR_DEG;
     h.surprise_share = KILO_LOOP_CARD_SURPRISE_SHARE;
-    h.hold_kgcm = kSpec.model.servo.hold_kgcm;
+    h.hold_kgcm = numbers_.model.servo.hold_kgcm;
   }
 
   // ---- the falls --------------------------------------------------------------------------------------
@@ -499,7 +499,7 @@ class Maker {
 
   void walks() {
     const auto counts = r_.of<kilo_walk_planner_t>(KILO_WALK_RECORD_PLANNER);
-    const double catch_deg = kSpec.loops.walk.catch_deg;
+    const double catch_deg = numbers_.loops.walk.catch_deg;
     for (const Walk& w : walks_) {
       const int64_t from = w.run.begin_us, to = w.run.end_us != kNoTime ? w.run.end_us : INT64_MAX;
       kr_off big = row(w.name, from, nullptr);
@@ -917,6 +917,18 @@ class Maker {
       }
     }
     event_count("board lost the Pi", KILO_EVENT_WATCHDOG);
+    if (r_.silences()) {  // (an older recording has no length for it)
+      kr_health& h = count("silences past the board's wait", (int64_t)loops.size(), "seconds of the loop");
+      std::map<std::string, int> whys;
+      for (const auto& s : r_.of<kilo_rec_silence_t>(KILO_WALK_RECORD_SILENCE)) {
+        one(&h, s.t_us);
+        worst(&h, s.t_us, s.v.ms);
+        whys[lower(kilo_silence_why_name(s.v.why)) + (s.v.why == KILO_SILENCE_WHY_PASS ? " in " + std::string(r_.text(*s.item, 0)) : std::string())]++;
+      }
+      std::string names;
+      for (const auto& w : whys) names += (names.empty() ? "" : ", ") + std::to_string(w.second) + " " + w.first;
+      say(h.detail, names);
+    }
     event_count("joints past their travel", KILO_EVENT_JOINT_TRAVEL);
     event_count("board refused a goal", KILO_EVENT_GOAL_REFUSED);
     event_count("board's low battery", KILO_EVENT_LOW_BATTERY);
@@ -987,6 +999,7 @@ class Maker {
     }
   }
 
+  const ModelNumbers numbers_;
   const Recording& r_;
   const Falls falls_;
   Card c_;

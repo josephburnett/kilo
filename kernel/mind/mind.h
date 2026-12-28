@@ -55,7 +55,7 @@
 // component never returns and the stamp stops, which is what the body's
 // watchdog needs. The one thing a pass cannot prove is that the behaviour
 // runner keeps ticking (its 10 Hz grid could stall with the loop alive), so
-// with a runner the stamp also needs a tick within kRunnerStallUs (10 s of
+// with a runner the stamp also needs a tick within [loops.mind] runner_stall_ms (10 s of
 // grace before the first).
 //
 // Who has the body is the request path's to say (request/request.h). While the
@@ -121,7 +121,8 @@ struct MindConfig {
   uint32_t sound_count = 0;
   sound::SoundOutput* sound_output = nullptr;
   bool sound = sound::kDefaultOn;              // kilo sound on|off --host at run time
-  uint8_t sound_volume = sound::kDefaultVolume;
+  // The model's numbers other than the source's (a study on the host); they outlive the Mind. Null: the source's.
+  const ModelNumbers* numbers = nullptr;
   // The laptop interface's keys (net/host_server.h set_keys(); they outlive
   // the Mind) and the source of its ephemeral keys. Without a Random every
   // connection is refused.
@@ -141,9 +142,6 @@ class Mind final : public LinkListener,
                    public TrickHook,
                    public FrameTap {
  public:
-  static constexpr uint64_t kRunnerStallUs = 1000000;       // the runner's last tick at most this old
-  static constexpr uint64_t kRunnerStartGraceUs = 10000000;  // the grace before its first tick
-
   // listener: the laptop interface's socket, or null for none.
   Mind(Serial& serial, Clock& clock, Log& platform_log, Listener* listener, const MindConfig& cfg = MindConfig());
 
@@ -249,6 +247,7 @@ class Mind final : public LinkListener,
   void say_settled();
   void sensor_failed();
   void own_move(double seconds_long);
+  const ModelNumbers::Loops::Mind& waits() const { return kilo_.body.numbers.loops.mind; }
   const ModelNumbers::Loops::Percepts& touches() const { return kilo_.body.numbers.loops.percepts; }
   void feel();
   void intent_gave_up_down() override;
@@ -419,6 +418,8 @@ class Mind final : public LinkListener,
   void stats(uint64_t now);
   void lap(const char* what);  // the part of the pass called `what` ends now (watch_)
   void pass_end();
+  // Before each frame to the board: how long it heard nothing, recorded when that is past its watchdog (SILENCE).
+  void silence(uint64_t now);
   record::Saver::Moment card_moment(uint64_t now);
 
   Clock& clock_;
@@ -465,7 +466,6 @@ class Mind final : public LinkListener,
   RightingHookImpl righting_hook_;
 
   uint32_t state_entered_[intent::kStates] = {};  // how often the estimate entered each state (METRICS "state:")
-  static constexpr uint64_t kBatteryEveryUs = 1000000;  // with no TELEMETRY the pack at rest's window still moves on
   state::Prior prior_ = {};             // what the state estimate is told besides the reading, as last recorded
   kilo_rec_still_t still_said_ = {};    // ... and what it made of it (STILL, RANGE), as last recorded
   kilo_rec_range_t range_said_ = {};
@@ -529,15 +529,13 @@ class Mind final : public LinkListener,
   void posture_moves();
   void sound_events();
   // The battery (Kilo::now.battery): the stage battery_now on every TELEMETRY, on what the board says of its
-  // supply besides, and every kBatteryEveryUs without either; a change is the log's line for tired and a record.
+  // supply besides, and every battery_every_ms without either; a change is the log's line for tired and a record.
   void judge_battery(uint32_t seq);
   // The pack against the model (Kilo::now.pack_expected, pack_residual): the stages on every TELEMETRY, their records
   // [loops.battery] expect_every_ms apart and when what draws changes.
   void judge_draw();
-  // The camera (Kilo::now.camera), kCameraEveryUs apart: a change in the log and as the CAMERA record, and what
+  // The camera (Kilo::now.camera), camera_every_ms apart: a change in the log and as the CAMERA record, and what
   // its receiver counted as CAMERA_COUNTERS: with the first frame, once a minute, and when a frame was spoiled.
-  static constexpr uint64_t kCameraEveryUs = 100000;
-  static constexpr uint64_t kCameraCountersUs = 60000000;
   void camera_step(uint64_t now);
   void sight_step();
   camera::Camera* camera_ = nullptr;
@@ -549,8 +547,6 @@ class Mind final : public LinkListener,
   // what played: the Pi's own under-voltage flag (asked once a second), the board restarting while the Pi
   // ran (on_reboot), and the board up much longer than this mind at the first STATS (the Pi restarted while
   // the board kept its power).
-  static constexpr uint64_t kThrottledEveryUs = 1000000;
-  static constexpr uint32_t kBodyAheadS = 60;  // the board up this much longer than the mind: it kept power
   void supply_step(uint64_t now);
   void pack_now(char* out, uint32_t n);
   uint64_t throttled_next_us_ = 0;
@@ -579,6 +575,10 @@ class Mind final : public LinkListener,
   bool stamping_ = true;
   bool paused_ = false;  // the last pass found the UART taken (flasher or update)
   PassWatch watch_;      // each pass: how long, and its longest part
+  uint64_t said_to_board_us_ = 0;                 // the last frame to the board (0: none yet), and since then:
+  uint8_t silent_why_ = KILO_SILENCE_WHY_PASS;
+  uint64_t held_us_ = 0;                          // the longest part of a pass that has ended, and its name
+  const char* held_ = "";
   bool trick_wake_ = false;  // an asked trick (A5) has him up: the tree paused until the asked tricks are done
   BodyReading reading_;  // the body's calibration and params, after each of its boots
   bool stats_asked_ = false;

@@ -108,7 +108,8 @@ numbers and titles).
       then the walks and the measurement fitted together (`--walks`).
 
 12. **The predictor's legs do not give.**
-    - Gap: its rest stands on rigid legs. On three legs he leans off it by up to 7.4° of roll. The
+    - Gap: its rest stands on rigid legs. In "hi" he leans off it by up to 7.4° of roll; what
+      else he leans on three legs is within a degree of how he stands on four (items 160, 330). The
       trick dynamics have the give the recordings gave the whole robot
       (`sag_deg_per_kg_cm` 4.0) and do no better on seven poses held on three
       feet in the recordings: 3.0° of roll off (rms), rigid legs 3.1. "hi" stays
@@ -311,6 +312,21 @@ numbers and titles).
       does on three feet tells little (89 held stretches: 1.09° with none, 1.01
       with one): no one number of the body closes it (`kilo.logs refresh
       --evidence`).
+      What is left when his own stand on four feet in the same boot (item 330) is taken off
+      says that it is one pose, not three feet: the face wash -0.5 and -0.3° of roll, the seated idle
+      poses -0.4 (62), "hi" +5.6 (13 stretches, boots 26, 32 and 44). In "hi" the left hind leg
+      is stretched to lift his left side (shoulder -73, knee 6): were that shoulder where
+      it is sent, its foot would be 7 mm under the floor at the attitude he reads. He reads what the
+      dynamics give with it 5 to 6° short, at about the -80 it has when he sits, from
+      where it was sent the last 7°; the seated wash, the same knee with that shoulder left at -80,
+      is within half a degree. So the shoulder may not go the last small way under his
+      weight (inference). Each physical effect the dynamics lack was fitted to 169 held poses
+      of 16 moves and put to the move left out (roll, rms over the moves; 2.28 as it is): a level
+      offset 2.32, the legs' give 2.32, a give for each leg 2.44, a fixed twist of the frame 2.35,
+      the paw's centre off the shank 2.55 to 2.64, its radius 2.30, the centre of mass 2.98, a zero
+      error of each of the eight servos 2.13. None gets "hi" under 3.7. Every servo stopping 3° short
+      of where it was sent, as the other moves alone would set it, does (4.4 to 0.8), and is
+      no better on the rest (2.28); 4° makes him fall in some.
       The one check finds nothing in "hi" (two of its five plays fell), and
       finds that scratch tips him with his weight 3 mm to the left (all four
       held). The trick dynamics with the give say the same of both: "hi" goes
@@ -318,7 +334,9 @@ numbers and titles).
       3 mm to the left among them, and the rear-up in none (of its seven plays as it is made now
       one fell and two were stopped).
     - Why: a late stop is a fall.
-    - To close: which feet carry him, which nothing on him senses: "hi"
+    - To close: the left hind shoulder's angle measured with a protractor in "hi" (held on
+      the calibration's way, from sitting), against the -73 it is sent: item 331.
+      Else which feet carry him, which nothing on him senses: "hi"
       held for some ten seconds a few times and filmed from the front, the
       attitude against the angles the board drives (`JOINTS`). Then the
       lean in the model (item 12), and a room that is the real one.
@@ -472,8 +490,7 @@ Where the code is not yet one path, one model and one stream.
       `_phases`: what each part of a play drew; `again`, `refloor` and
       `card_reset`: the table carried over. `logs/limits.py` `tally`: which
       plays are one row. `logs/flight.py` `boots`: a boot's blocks joined from its files
-      (once, for every tool). `measure/score.py`: the tick by tick replay through the board (`Segment.joints`), the pose's own
-      prediction (`plan`, `plan_preds`). `measure/calib.py`: what a fit
+      (once, for every tool). `measure/score.py`: where a walk's keys have him (`plan`). `measure/calib.py`: what a fit
       proposes (the twist and the give as the legs' numbers), the made-up run.
       `logs/walks.py`: which mind walked him, beside the library's `clocked`;
       `live_model`, the travel numbers set by name. `logs/walkrec.py`
@@ -547,8 +564,7 @@ Where the code is not yet one path, one model and one stream.
       pose, who has the body and the wish, and a move is planned, sent and
       watched as a row of one structure (`state/moment.h`). Still in pieces:
       the makers of the moves are given Kilo at a moment, but whoever asks gives them
-      the posture's by the model, not where he is (item 272); the simulator (`sim/dynamics.h`) steps a world of its own and starts
-      from joints; the battery's empty
+      the posture's by the model, not where he is (item 272); the battery's empty
       mark is still read where no move table is given; the walking bench on
       the Pi has no body to plan on when built in; the tick and the servo's
       response are typed again on the laptop; the board's REST support is its
@@ -557,8 +573,7 @@ Where the code is not yet one path, one model and one stream.
       first reading.
     - Why: a change misses a copy, parts act on different beliefs, and
       the analysis can mislabel what happened.
-    - To close, in order: the simulator's world
-      made from a moment and read as one; the laptop's copies reading the recorded posture;
+    - To close, in order: the laptop's copies reading the recorded posture;
       then item 42.
 
 ## The camera
@@ -850,24 +865,6 @@ Where the code is not yet one path, one model and one stream.
     - To close: the fields dropped, their readers taking the board's
       frame at the record's time.
 
-101. **Some of the model's numbers are as built in the mind's code.**
-    - Gap: every number is in the spec and reaches the mind through one
-      structure. The moves' makers (rear-up, face wash, pee, stretch, change
-      of posture, the original's tricks), the rest finder, the predictor, the
-      trick dynamics, the self-measurement, light sleep, the eyes and the
-      remote's levels still read it as built (`kSpec`, `kBuilt`) and not from
-      the body they are given, so `--set` and a fit do not move theirs. The
-      laptop's learning reads its thresholds as macros
-      (`protocol/gen.py LAPTOP_LOOPS`). A few that size memory cannot be moved
-      in a replay, which says so (`kSizes`).
-      Where the head is comes from the board's own code
-      (`kernel/mind/state/board_head.cpp`), which has the board's numbers as
-      built, as the board has.
-    - Why: a limit of a move cannot be judged by making the recorded plays
-      again with another one (item 170).
-    - To close: each maker reads `m.` in place of `kBuilt.`: its table added to
-      `BodyModel`, the constant gone.
-
 102. **The planner takes his legs as alike in length.**
     - Gap: `[model.correction] leg_dz_mm` says the left front and right
       hind legs are 0.34 mm longer than the other two. The replay of
@@ -962,9 +959,9 @@ Where the code is not yet one path, one model and one stream.
     - To close: item 68, each foot by itself.
 
 149. **One recorded rear-up is far off the model.**
-    - Gap: replayed on the dynamics, boot 20's rear-up is 6.6° rms off
-      Kilo in pitch; boot 34's is 1.5°. The test's bound on it
-      (`mind/tests/test_dynamics.py`, 8.0) is that figure and a fifth.
+    - Gap: replayed on the dynamics, boot 20's three rear-ups are 6.3 to 6.5° rms off
+      Kilo in pitch; the ones made since boot 28 that ran on are 2.0 to 2.6°. The test's bound on
+      it (`mind/tests/test_dynamics.py`, 7.6) is that figure and a fifth.
     - Why: a bound that wide would pass a model that is wrong about it.
     - To close: the cause found in boot 20's play, then its bound.
 
@@ -1230,7 +1227,7 @@ Where the code is not yet one path, one model and one stream.
       --set` does.
     - Why: what is not kept cannot be compared from one build to the next.
     - To close: each a row of `[learning]` over a boot, its report read from
-      the rows; the learning's code handed the model's numbers (item 101).
+      the rows; the learning's code handed the model's numbers (item 344).
 
 221. **The model's pack does not know how fast he empties it.**
     - Gap: `PACK_EXPECTED` has what each state draws the reading down, not the
@@ -1255,9 +1252,11 @@ Where the code is not yet one path, one model and one stream.
 230. **The Pi hears nothing for seconds at a time.**
     - Gap: in each of boots 35 to 45 the mind's loop stands still once, for
       1.7 to 2.2 s, two to thirteen seconds after its start (`LOOP`
-      `period_max`), about when the SD card is first read. In boots 39, 40 and
-      42 it heard nothing for 3.4 to 3.6 s much later (at 3186, 102 and 218 s
-      after the start) with no `LOOP` near saying so; why is not known. The
+      `period_max`), about when the SD card is first read. (The four later
+      silences are known: in boots 39, 40 and 42 a kernel update wrote the card, the
+      link paused for it, 2.5 to 2.7 s of writing and 0.8 s of reading back and
+      installing; in 19 the way to rest was worked out in one pass of 572 ms, as
+      it is no more: a slice a pass. From format 31 on each is a `SILENCE`.) The
       board goes on meanwhile and sends more than the serial line holds: of
       one raw motion sample a second, eight boots lost one to three. At 50 a
       second it will be most of each stretch; the run card counts them
@@ -1364,29 +1363,15 @@ Where the code is not yet one path, one model and one stream.
     - To close: `TIMES` and `BOARD_TIMES` of several boots of this build, and
       each budget set near the worst seen.
 
-282. **Some waits and settings are still typed in the mind's code.**
-    - Gap: the remote's waits (`remote/remote.h`, `remote.cpp`), the mind's
-      own (`mind.h`, `mind.cpp`: the runner, the camera, the card), the
-      sounds' (`sound/player.h`, `render.h`), the eyes' repeat
-      (`signal/signal.h`), what the board streams for the recording alone and
-      the link's retries (`link/consts.h`), how the picture's motion is
-      searched (`vision/self_motion.cpp`), the rear-up's head
-      (`engine/rear.cpp`), and the laptop's readers
-      (`mind/kilo/logs/errors.py`, `states.py`, `lowpack.py`, `refresh.py`).
-      They have no standing, so `python -m kilo.numbers` does not count them.
-    - Why: the count says more is known of the model than is.
-    - To close: a table of the spec each, as the others have.
-
-283. **Three ideas have two numbers.**
-    - Gap: how near the head may come to a front leg is 3 mm for the rear-up
-      (`[loops.rear_up] head_clear_mm`) and 10 for the laptop's check of a
-      move (`kilo.tricks.checks`); a point touches the floor within 0.5 mm
-      for the rest finder (`[loops.foresee] touch_mm`) and 0.1 for the
-      self-measurement (`measure/script.h`); STAND's knees are the other way
-      round in `kilo.measure.hold` (item 44).
-    - Why: one of each two is wrong, and nothing says which.
-    - To close: the room of the recorded plays decides the first; the other
-      two read the spec's, and what they give is compared with before.
+283. **Two ideas of when a foot touches the floor.**
+    - Gap: a point touches the floor within 0.5 mm for the rest finder
+      (`[loops.foresee] touch_mm`) and within 0.1 for the self-measurement
+      (`[loops.measure] touch_mm`), whose keys rest on it. With 0.5 there too, 40 of the
+      6331 keys of a measurement change (as a foot leaves the floor or comes
+      down): four feet in place of three, and up to 0.4° of the attitude.
+    - Why: one of the two is wrong, and nothing says which.
+    - To close: the owner's yes to those keys, or a recorded measurement in
+      which the edge of a lift shows when the foot leaves the floor.
 
 270. **A play begun with no posture goal latched has not run as it is predicted now.**
     - Gap: such a play (a small move soon after another ended) is predicted
@@ -1521,7 +1506,7 @@ Where the code is not yet one path, one model and one stream.
 
 321. **What he does when his motion sensor fails has only been tried on made-up failures.**
     - Gap: no recording has the board's `IMU_FAULT`. On the virtual board, whose code
-      is the board's, he stops and lies down in 4 to 8 s, unwatched, without balance and
+      is the board's, he stops and lies down in 3 to 4 s, unwatched, without balance and
       without a fall reflex; the board takes 0.2 s to say it (10 ticks
       without a sample), and until then the last attitude is believed. Lying in
       REST his servos hold him, and the sensor is started again only once he is
@@ -1539,3 +1524,120 @@ Where the code is not yet one path, one model and one stream.
     - Why: two places to look, and one of them is not data.
     - To close: what only the line has, in the record; then the line goes, and
       the saved log is shown from the recording as the live one is.
+
+323. **A kernel update leaves him to the board's watchdog.**
+    - Gap: while it writes the card the mind says nothing to the board for 3.3 to
+      3.4 s (boots 39, 40, 42), and the board waits 0.5 s before it stops him and
+      1.5 s before it lies him down, limp 10 s later: its own change of posture, not
+      the checked way. What refuses an update (`Mind::change_refusal`) is a move
+      under way, not that he stands. In two of the three he was limp, in one idle.
+    - Why: he would be laid down by nobody's plan.
+    - To close: he is laid down by the checked way before the link is paused, as
+      `kilo maintenance on` does; or the card written by the core
+      that makes the saver's calls, the link going on.
+
+330. **On four feet he reads up to a degree off the model to his right.**
+    - Gap: standing still in STAND within a play he reads 0.8° of roll less than the model
+      (28 stretches), by boot from +0.2 (37) to -1.3 (26, 32), and not more or less with the date.
+      `imu_roll_deg` (0.5) is fitted to the walks. Seated it is the same (-0.1 to -1.9).
+    - Why: it is in every residual of a play, and was taken for a lean on three feet.
+    - To close: the stand's own roll, each boot, as the offset of the source (`[sources]`), if
+      it holds through a boot; a spirit level on him once says how much of it is the sensor.
+
+331. **A servo may stop short of a small step under load.**
+    - Gap: the model has each joint arrive where it is sent, less the give. "hi" reads as if
+      the left hind shoulder never went its last 7° (item 160), the pee from sitting (item 332)
+      as if it stopped 3° short. No other held pose shows it.
+    - Why: a small correction of the board's on a loaded leg would do nothing.
+    - To close: each shoulder sent 2, 4 and 7° from rest with him standing on it, both ways, the
+      attitude read: a step the attitude does not follow is the dead band.
+
+332. **The pee from sitting tips him back, and the dynamics have him stay up.**
+    - Gap: in its three recorded plays (boots 20 and 21, an older design) he sat back as the
+      hind leg went up, to 21 to 23° nose up and 14 to 24° onto his right; the dynamics end 16°
+      nose down and 15 onto his left, 24 and 20° rms off.
+    - Why: the model says a move holds that did not.
+    - To close: item 331; the design he has now played once, recorded.
+
+333. **The predictor and the dynamics differ on the way between poses.**
+    - Gap: both start from the same moment and say him at each frame's end. Where a pose is
+      held they are within 2.6° in the moves that keep him on his feet; at a frame that goes
+      straight on they are up to 22° of pitch apart ("hands up", 11 in boxing and the high five),
+      for the dynamics have the servos' lag and his momentum. What he
+      is sent and judged by is the predictor's (the watch puts the servos' answer in itself). Of the
+      plays the dynamics are the nearer (`kilo model score`: butt up 0.7° against 4.7 of the
+      keys' own attitudes, scratch 0.9 against 3.4, the kick 0.8 against 2.4), but "hi".
+    - Why: two pictures of one move; the keys' attitude is what the board balances to.
+    - To close: the owner's yes to keys and verdicts made by the dynamics, once their cost on the
+      Pi is known: they are in double precision and 80 steps a tick, the laptop's only.
+
+334. **The walk's sway, the predictor and the dynamics have a leg give three ways.**
+    - Gap: the sway (`engine/sway.cpp`) has springs under the feet (`[model.sway]`), the
+      dynamics a give in each joint and a stiff floor (`[model.contact]`, `sag_deg_per_kg_cm`),
+      the predictor none. Over the same walks the sway leaves what item 140 says, the
+      dynamics 1.1° of pitch and 1.4 of roll in the trot (`kilo model score`).
+    - Why: a number learned for one does not reach the others.
+    - To close: the sway's springs worked out of the joints' give, and the walks' residual no worse.
+
+340. **How long a key waits, and how often a flash is sent again, are chosen.**
+    - Gap: the remote's waits (`[loops.remote]`) and the eyes' repeat
+      (`[loops.eyes] repeat_ms`, `repeats`) were set by hand.
+    - Why: a wait too short fails a key that was on its way; one too long leaves
+      whoever pressed it with nothing.
+    - To close: the plan's `up_and_down`, `gets_up_by_himself` and `eyes_filmed`;
+      `python -m kilo.logs refresh --evidence` has how long a stopped move took
+      to end (`waits_told`), and wants the same of the others.
+
+341. **The main loop's own waits and the link's are chosen.**
+    - Gap: `[loops.mind]`, `[loops.link]` and `[loops.feed] joints_div`.
+      Over boots 1 to 45 the mind was silent to a board it heard for longer than
+      the board waits (`WD_STOP_MS`, 500 ms) 68 times: 64 in a boot's first 20 s,
+      four later (b19 at 274 s, 0.6 s; b39 at 3187 s, b40 at 103 s and b42 at 219 s,
+      3.4 to 3.6 s): a kernel update's card writes in the last three, a move
+      worked out in one pass in the first (item 230).
+    - Why: as 280, from the mind's side.
+    - To close: the plan's `started_again`; the longest gap of each over the
+      recorded boots, as `waits_told` has it of the answers to HELLO_REQ and
+      SET_STREAM.
+
+342. **What a report calls a surprise is chosen.**
+    - Gap: `[loops.readers]`, what the laptop's reports of errors, held postures
+      and low packs count as what.
+    - Why: a report that lists too much is not read; one that lists too little
+      hides a finding.
+    - To close: the reports of the recorded boots made with one boot left out.
+
+343. **Some numbers about Kilo are still typed in the code.**
+    - Gap: `python -m kilo.typed --owed` lists them: the shake at the end of a
+      stretch, the moods he wakes with, the shape of his head in the get-up and
+      the dynamics, half the tail's stiffness, some waits of the learning. The
+      scan (`python -m kilo.typed`, a test) keeps new ones out, but cannot see a
+      whole number handed to a call or in a written-out table: the lengths of
+      the face wash's, the pee's and the self-measurement's own frames are
+      such, and the search grids of the rear-up.
+    - Why: they have no standing, so the count says more is known than is.
+    - To close: each into its table of the spec, off the list.
+
+344. **The laptop's learning and the limits' evidence have their numbers as built.**
+    - Gap: `[loops.evidence]`, `card`, `wall`, `travel`, `pack`, `plays`, `held`,
+      `rock` and `fit` are read as macros or `kSpec` (`[built_in]` in
+      `protocol/standing.toml`).
+    - Why: what another choice of them would have learned takes a build.
+    - To close: the learning's calls take the numbers as `kr_moves` does
+      (`kernel/host/core/numbers.h`).
+
+345. **The planned runs record what most chosen numbers need, and nothing works it out.**
+    - Gap: `python -m kilo.numbers` lists the numbers a planned run only records
+      (`records` in `data/plan.toml`): the walk's, the get-up's, the touch's and
+      the balance's above all. Six more wait for no planned run.
+    - Why: a run by itself sets none of them.
+    - To close: a learning stage a table: the residual its loop leaves, scored
+      for each number changed, over the recorded boots.
+
+346. **What a source is off by and how noisy it is, no code goes by.**
+    - Gap: nine of `[sources]` (the gyro's, the range's, the pack's, the board
+      clock's and the camera's `offset_*` and `noise_*`) are measured and read by
+      nothing but the account of the model.
+    - Why: a number nothing reads cannot be found wrong by what it does.
+    - To close: the checks (`cross/checks.h`) say a source is off by its own noise
+      in place of the bounds typed for each pair (`[loops.cross]`).

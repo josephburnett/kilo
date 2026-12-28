@@ -1,4 +1,5 @@
 #include "sound/player.h"
+#include "link/consts.h"
 #include "util/fmt.h"
 #include "util/log.h"
 #include "util/mem.h"
@@ -39,7 +40,8 @@ uint32_t gain_q16(uint8_t volume) {
 
 // ---- the player -----------------------------------------------------------------------------
 
-SoundPlayer::SoundPlayer(Clock& clock, Log& log, uint64_t seed) : clock_(clock), log_(log), rng_(seed ^ 0x50D5ull) {}
+SoundPlayer::SoundPlayer(Clock& clock, Log& log, uint64_t seed, const ModelNumbers::Loops::Sound& n)
+    : num_(n), clock_(clock), log_(log), rng_(seed ^ 0x50D5ull), volume_((uint8_t)n.volume) {}
 
 void SoundPlayer::set_sounds(const Sound* sounds, uint32_t n) {
   sounds_ = n != 0 ? sounds : nullptr;
@@ -160,14 +162,14 @@ void SoundPlayer::poll() {
     ended_at_ = now;
   }
   if (pending_ == nullptr) return;
-  if (now - pending_at_ > kStaleUs) {
+  if (now - pending_at_ > ms_to_us(num_.stale_ms)) {
     stale_++;
     logf(log_, LogLevel::Info, "sound: %s (%s) dropped: waited over %u ms", pending_->name, why_,
-         (unsigned)(kStaleUs / 1000u));
+         (unsigned)num_.stale_ms);
     pending_ = nullptr;
     return;
   }
-  if (sounding || (ever_played_ && now - ended_at_ < kGapUs)) return;
+  if (sounding || (ever_played_ && now - ended_at_ < ms_to_us(num_.gap_ms))) return;
   begin();
 }
 
@@ -204,22 +206,22 @@ void SoundPlayer::metrics_line(char* out, uint32_t n) {
 
 // ---- the behaviour's own sounds -------------------------------------------------------------
 
-Chatter::Chatter(uint64_t seed) : rng_(seed ^ 0xC4A77Eull) {}
+Chatter::Chatter(uint64_t seed, const ModelNumbers::Loops::Sound& n) : num_(n), rng_(seed ^ 0xC4A77Eull) {}
 
 const char* Chatter::poll(double now, Mode mode, bool quiet) {
   if (mode != mode_) {
     mode_ = mode;
-    next_at_ = now + rng_.uniform(kFirstMinS, kFirstMaxS);
+    next_at_ = now + rng_.uniform(num_.first_s[0], num_.first_s[1]);
     return nullptr;
   }
   if (mode == Mode::None || now < next_at_) return nullptr;
   bool sitting = mode == Mode::Sitting;
-  next_at_ = now + (sitting ? rng_.uniform(kSitMinS, kSitMaxS) : rng_.uniform(kStandMinS, kStandMaxS));
+  next_at_ = now + (sitting ? rng_.uniform(num_.sit_s[0], num_.sit_s[1]) : rng_.uniform(num_.stand_s[0], num_.stand_s[1]));
   if (quiet) return nullptr;
   double r = rng_.random();
   const char* what = nullptr;
-  if (sitting) what = r < 0.6 ? "purr" : r < 0.75 ? "trill" : r < 0.85 ? "meow" : nullptr;
-  else what = r < 0.3 ? "trill" : r < 0.5 ? "meow" : nullptr;
+  if (sitting) what = r < num_.sit_say[0] ? "purr" : r < num_.sit_say[1] ? "trill" : r < num_.sit_say[2] ? "meow" : nullptr;
+  else what = r < num_.stand_say[0] ? "trill" : r < num_.stand_say[1] ? "meow" : nullptr;
   if (what != nullptr) said_++;
   return what;
 }

@@ -11,7 +11,7 @@ void BodyClock::reset() {
   resets_ = 0;
 }
 
-int64_t BodyClock::add(uint16_t raw_tick, uint64_t rx_us) {
+int64_t BodyClock::add(uint16_t raw_tick, uint64_t rx_us, int behind_ticks, int reset_frames) {
   if (!has_raw_) {
     tick_ = raw_tick;
   } else {
@@ -42,15 +42,16 @@ int64_t BodyClock::add(uint16_t raw_tick, uint64_t rx_us) {
   } else if (off > max_ || n_ == 1) {
     max_ = off;
   }
-  if (off < max_ - kClockBehindUs) {
-    if (++below_ >= kClockResetFrames) {  // the body's tick fell back: start again from these
-      int64_t recent[kClockResetFrames];
-      for (int i = 0; i < kClockResetFrames; i++)
-        recent[i] = offs_[(head_ + n_ - kClockResetFrames + i) % kClockWindow];
+  if (off < max_ - behind_ticks * (int64_t)kTickUs) {
+    if (++below_ >= reset_frames) {  // the body's tick fell back: start again from these
+      const int kept = below_ < n_ ? below_ : n_;
+      int64_t recent[kClockWindow] = {};
+      for (int i = 0; i < kept; i++)
+        recent[i] = offs_[(head_ + n_ - kept + i) % kClockWindow];
       head_ = 0;
-      n_ = kClockResetFrames;
+      n_ = kept;
       max_ = recent[0];
-      for (int i = 0; i < kClockResetFrames; i++) {
+      for (int i = 0; i < kept; i++) {
         offs_[i] = recent[i];
         max_ = recent[i] > max_ ? recent[i] : max_;
       }

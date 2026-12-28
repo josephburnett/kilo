@@ -38,7 +38,8 @@ void pack_pose(uint8_t epoch, const TickPlan& tp, const BodyModel& m, kilo_pose_
 
 Walker::Walker(SerialLink& link, Clock& clock, Log& log, const BodyModel& model, const state::Sensed& sensed,
                stream::Runner& runner, watch::Watch& watch)
-    : link_(link), clock_(clock), log_(log), sensed_(sensed), runner_(runner), watch_(watch), solver_(model), hold_(model) {}
+    : link_(link), clock_(clock), log_(log), sensed_(sensed), runner_(runner), watch_(watch), solver_(model), hold_(model),
+      divs_{KILO_TELEMETRY_DEFAULT_DIV, (uint8_t)model.feed.joints_div, (uint8_t)model.feed.imu_raw_div} {}
 
 real Walker::straight_trim(const Gait& g, real speed_mm_s) const {
   return trim_for(solver_.model(), learned_own(g, Motion::Straight), straight_gain_dps(solver_.model(), g, speed_mm_s));

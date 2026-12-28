@@ -49,7 +49,7 @@ void BodyReading::poll(bool may_ask) {
       }
     }
   }
-  if (!may_ask || !link_.connected() || now - last_us_ < kGapUs) return;
+  if (!may_ask || !link_.connected() || now - last_us_ < kTickUs) return;
   send(now);
 }
 
@@ -60,8 +60,8 @@ bool BodyReading::send(uint64_t now) {
   if (step_ == kSetStream) {
     type = KILO_MSG_SET_STREAM;
     payload[0] = KILO_TELEMETRY_DEFAULT_DIV;
-    payload[1] = kJointsDiv;
-    payload[2] = kImuRawDiv;
+    payload[1] = (uint8_t)num_.joints_div;
+    payload[2] = (uint8_t)num_.imu_raw_div;
     len = 3;
   } else if (step_ == kCal) {
     type = KILO_MSG_CAL_GET;

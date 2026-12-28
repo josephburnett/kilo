@@ -74,10 +74,6 @@ namespace guard {
 
 // Its numbers: spec [loops.guard]; the range's and its zones': perception/range.h.
 constexpr bool kDefaultOn = true;         // the kernel's default (kilo guard on|off --host)
-// The eyes (SET_EYES all six LEDs; the legacy firmware's dim 0x22 levels, a little brighter).
-constexpr uint8_t kEyeLevel = kSpec.loops.eyes.level;
-// Orange (low battery): red at kEyeLevel, green a third of it, no blue.
-constexpr uint8_t kOrangeGreen = kEyeLevel / 3;
 
 using perception::Range;
 using perception::Seen;

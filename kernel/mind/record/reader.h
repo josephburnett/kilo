@@ -126,6 +126,7 @@ class Recording {
   bool reasons() const { return format_ >= 22; }
   bool feels() const { return format_ >= 30; }   // TOUCH_EXPECTED, TOUCH_RESIDUAL, and a PERCEPT only once the board's attitude has settled
   bool checks() const { return format_ >= 21; }  // BOARD_CLOCK .. SIGHT_RESIDUAL: his sources against each other
+  bool silences() const { return format_ >= 31; }  // SILENCE
   bool settles() const { return format_ >= 29; } // SETTLED
   bool expects_pack() const { return format_ >= 24; }  // PACK_STATE .. PACK_STRETCH
   bool bare() const { return bare_; }            // host.walk_format 1

@@ -13,13 +13,13 @@
 // The queue: one sound plays, one request waits (kQueue 1). A newer
 // request replaces the waiting one (newest wins: the last thing that
 // happened is what he answers; the replaced one is counted as dropped). The
-// waiting one starts once nothing plays and kGapUs has passed since the
+// waiting one starts once nothing plays and gap_ms has passed since the
 // last sound ended, so no run of events can machine-gun sounds; one that
-// waited kStaleUs is dropped (a meow seconds after the key is no answer to
+// waited stale_ms is dropped (a meow seconds after the key is no answer to
 // it). A request while off, asleep, for an unknown name or with no sounds
 // in the image is refused, counted, and says why (KILO_SOUND_RESULT_*).
 //
-// Volume 0..100 (kDefaultVolume): the gain is (volume / 100)^2, so the
+// Volume 0..100 ([loops.sound] volume): the gain is (volume / 100)^2, so the
 // steps sound about even. Neither on/off nor the volume is kept over a
 // reboot (the distance guard's switch is not either).
 //
@@ -28,6 +28,7 @@
 #define KILO_MIND_SOUND_PLAYER_H
 #include <stdint.h>
 #include "platform.h"
+#include "proto/kilo_model.h"
 #include "proto/kilo_protocol.h"
 #include "sound/render.h"
 #include "sound/sound.h"
@@ -36,10 +37,7 @@
 namespace kilo {
 namespace sound {
 
-constexpr uint8_t kDefaultVolume = 70;
 constexpr bool kDefaultOn = true;
-constexpr uint64_t kGapUs = 1000000;    // silence between two sounds, at least
-constexpr uint64_t kStaleUs = 2000000;  // a request not started by then is dropped
 constexpr uint32_t kQueue = 1;          // requests that wait while a sound plays
 
 // The gain for a volume (Q16).
@@ -56,7 +54,7 @@ class SoundHost {
 
 class SoundPlayer {
  public:
-  SoundPlayer(Clock& clock, Log& log, uint64_t seed);
+  SoundPlayer(Clock& clock, Log& log, uint64_t seed, const ModelNumbers::Loops::Sound& n);  // (n outlives it)
   void set_sounds(const Sound* sounds, uint32_t n);
   void set_output(SoundOutput* out) { out_ = out; }
   void set_host(SoundHost* host) { host_ = host; }
@@ -102,6 +100,7 @@ class SoundPlayer {
   void metrics_line(char* out, uint32_t n);
 
  private:
+  const ModelNumbers::Loops::Sound& num_;
   const Sound* pick(const char* name);
   void begin();
 
@@ -113,7 +112,7 @@ class SoundPlayer {
   SoundOutput* out_ = nullptr;
   SoundHost* host_ = nullptr;
   bool on_ = kDefaultOn;
-  uint8_t volume_ = kDefaultVolume;
+  uint8_t volume_;
   bool asleep_ = false;
 
   // the waiting request
@@ -137,16 +136,13 @@ class SoundPlayer {
 class Chatter {
  public:
   enum class Mode : uint8_t { None, Sitting, Standing };
-  static constexpr double kFirstMinS = 20, kFirstMaxS = 60;       // after he settles into a mode
-  static constexpr double kSitMinS = 45, kSitMaxS = 120;          // between two, sitting
-  static constexpr double kStandMinS = 90, kStandMaxS = 240;      // ... standing or exploring
-
-  explicit Chatter(uint64_t seed);
+  Chatter(uint64_t seed, const ModelNumbers::Loops::Sound& n);  // (n outlives it)
   // now in seconds. quiet: say nothing now (a trick plays): the next one is drawn again.
   const char* poll(double now, Mode mode, bool quiet);
   uint32_t said() const { return said_; }
 
  private:
+  const ModelNumbers::Loops::Sound& num_;
   SeededRandom rng_;
   Mode mode_ = Mode::None;
   double next_at_ = 0;

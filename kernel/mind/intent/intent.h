@@ -122,7 +122,7 @@ class Intent {
   // Be in goal (Standing, Sitting or Resting). balance: the posture's balance flag once there (1 on, else
   // off). who: for the log ("remote B6", "behaviour"). False (and *why) when the goal is none of the three or
   // the body's protocol is not ours; nothing is sent then.
-  // tempo: the engine's moves this many times their own pace (engine::kPostureTempoMin..Max). get_up: the
+  // tempo: the engine's moves this many times their own pace ([loops.change] tempo_min..tempo_max). get_up: the
   // get-up (only it takes a Right step; the request path's get_up() alone asks for it).
   bool be(State goal, int8_t balance = -1, const char* who = "", const char** why = nullptr,
           planner::real tempo = 1, bool get_up = false);

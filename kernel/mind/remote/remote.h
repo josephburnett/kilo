@@ -12,7 +12,7 @@
 //      trick's landing or way back to its end posture (recorded as replaced by a key: stop cause REPLACED);
 //      the get-up is never stopped for a key (it is waited for);
 //   2. down (Kilo::now.sensed down()) and the key is a move (B6 A7, a trick, a walk, B1): the checked get-up
-//      first (Phase::GetUp: RightingHook; it waits up to kGetUpWaitUs for him to lie still and the estimate
+//      first (Phase::GetUp: RightingHook; it waits up to get_up_ms ([loops.remote]) for him to lie still and the estimate
 //      to be sure; the battery is judged per try). On his end there is no get-up: refused (FALLEN). The
 //      get-up that does not get him up: refused, and why;
 //   3. sitting or resting and the move starts from standing (a walk; a named move the maker makes only from
@@ -44,7 +44,7 @@
 // 8 ticks up to 150 mm/s, so up to +3 it steps as the trot always did; at
 // +4 (180 mm/s) and +5 (201.6) its swing is 10 and 11 ticks and its stride
 // 41 and 50 mm, built up a tick a step. Its pendulum was fitted to straight
-// trots, so there the steer is at most kTrotFastSteerSteps level (0.25; A6
+// trots, so there the steer is at most trot_long_steer level (0.25; A6
 // / C6 go no further there). Backward it stops at -3 (144 mm/s, the 8-tick
 // swing): its long swing backward never walked on the floor.
 //
@@ -62,7 +62,7 @@
 //   level's magnitude; already straight with no steer, nothing changes.
 // - A6 / C6: not walking, turn left / right in place in the gait last used
 //   at 1x. Walking forward or backward: steer one step to the left / right
-//   (kSteerLevels: the inner side's stride 0.25, 0.5 or 1 of it shorter,
+//   ([loops.levels] steer: the inner side's stride 0.25, 0.5 or 1 of it shorter,
 //   the outer's longer), through neutral and out the other side, at most 3
 //   each way (the trot at +4, +5 one), without stopping; the nose turns
 //   that way forward and backward alike. Turning in place: the other key
@@ -85,8 +85,8 @@
 // - C5 again, with no other key between and the posture still CALIB: the
 //   self-measurement (MeasureHook; measure/measure.h).
 //   It starts only from STAND or STANCE, level and still, so the remote
-//   first takes STAND (Phase::MeasureStand), then from kMeasureSettleUs on
-//   asks the routine to start every pass until it does or kMeasureWaitUs
+//   first takes STAND (Phase::MeasureStand), then from measure_settle_ms on
+//   asks the routine to start every pass until it does or measure_wait_ms
 //   have passed (the last refusal fails the key: battery, not level and
 //   still). Any key meanwhile cancels it (he stands). While it runs every
 //   key stops it first (into STAND, Phase::StopMeasure waits for its end):
@@ -139,7 +139,7 @@
 // - Rows 2 and 3 (A3 B3 C3, A2 B2 C2; Kind::Trick, keys.cpp): the original
 //   firmware's tricks (engine/skill.h). Every trick key (A1 too): not playing a
 //   trick, stop a walk, then ask the request path (request/request.h) for the move made from the model
-//   (Phase::Plan, a slice a pass by the maker, at most kPlanUs) and for its play: a skill from its posture (STAND
+//   (Phase::Plan, a slice a pass by the maker, at most plan_ms) and for its play: a skill from its posture (STAND
 //   or SIT, taken by the engine's posture move) through the original's poses
 //   and back. Refused ("<trick> refused: <why>", a log line, a REFUSED run) when the model predicts it
 //   puts him on his side or back, his nose, or over (only the laptop plays
@@ -175,23 +175,15 @@ namespace kilo {
 namespace remote {
 
 constexpr int kSpeedSteps = 5;                       // every gait's levels forward, the walk's and the crawl's backward
-inline constexpr const double (&kTrotSpeedFactors)[kSpeedSteps] = kSpec.loops.levels.trot;  // (spec [loops.levels])
-inline constexpr const double (&kWalkSpeedFactors)[kSpeedSteps] = kSpec.loops.levels.walk;
-inline constexpr const double (&kCrawlSpeedFactors)[kSpeedSteps] = kSpec.loops.levels.crawl;
-constexpr int kTrotBackSteps = kSpec.loops.levels.trot_back;                    // the trot backward: to -3 (144 mm/s, its 8-tick swing)
-constexpr int kTrotLongFrom = kSpec.loops.levels.trot_long_from;                     // the trot's long swing: from +4 (180 mm/s) ...
-constexpr int kTrotFastSteerSteps = kSpec.loops.levels.trot_long_steer;               // ... where it steers at kSteerLevels' first level only
+using Levels = ModelNumbers::Loops::Levels;           // spec [loops.levels]
 // A level's factor (level +-1..5, the sign the direction) x the gait's default speed.
-double speed_factor(const engine::Gait& p, int level);
+double speed_factor(const Levels& n, const engine::Gait& p, int level);
 // The levels a gait has backward (the trot 3, the walk and the crawl 5), and its 1 x level.
-int back_steps(const engine::Gait& p);
-int default_level(const engine::Gait& p);
+int back_steps(const Levels& n, const engine::Gait& p);
+int default_level(const Levels& n, const engine::Gait& p);
 // The level of gait `to` nearest in factor to `level` of gait `from`, the same way (a tie: the slower).
-int matching_level(const engine::Gait& from, const engine::Gait& to, int level);
+int matching_level(const Levels& n, const engine::Gait& from, const engine::Gait& to, int level);
 constexpr int kSteerSteps = 3;
-inline constexpr const double (&kSteerLevels)[kSteerSteps] = kSpec.loops.levels.steer;   // the steer's magnitudes, level 1..3
-constexpr uint64_t kMeasureSettleUs = 1500000;    // the second C5: STAND, then the routine asked from this on ...
-constexpr uint64_t kMeasureWaitUs = 6000000;      // ... until it starts or this has passed
 
 enum class Heading : uint8_t { Straight, Left, Right };
 
@@ -278,10 +270,8 @@ double stop_timeout_s(const planner::BodyModel& m, double period_ms);
 
 class RemoteControl {
  public:
-  static constexpr uint64_t kGetUpWaitUs = 10000000;     // the get-up's guards (lying still, sure) waited for this long
-  static constexpr uint64_t kStandFirstUs = 20000000;    // the planned stand before a move, at most this long
 
-  RemoteControl(SerialLink& link, request::Requests& requests, Clock& clock, Log& log);
+  RemoteControl(SerialLink& link, request::Requests& requests, Clock& clock, Log& log, const ModelNumbers& n);
   void set_behaviour(BehaviourHook* hook) { behaviour_ = hook; }
   void set_trick_notes(TrickNotes* notes) { notes_ = notes; }
   // Each key's outcome as a typed record (record/events.h; null: none).
@@ -336,6 +326,7 @@ class RemoteControl {
   double speed_mm_s() const;
 
  private:
+  const ModelNumbers::Loops& num_;  // [loops.levels], [loops.remote]
   enum class Phase : uint8_t { Idle, StopMeasure, StopWalk, StopTrick, Settle, GetUp, StandFirst, MeasureStand, Plan };
   void stop_trick(uint8_t cause);  // the end posture over its stop_ticks; settle_us_
   void replaced(const Key& by);  // the key on its way: REPLACED by a newer one
@@ -387,7 +378,7 @@ class RemoteControl {
   BehaviourHook* behaviour_ = nullptr;
 
   const engine::Gait* pattern_;
-  int level_ = 4;  // the walk's 1 x (default_level())
+  int level_;  // the walk's 1 x (default_level())
   Heading heading_ = Heading::Straight;
   int steer_ = 0;
   uint32_t walk_ = 0;  // the grant of the walk the remote started

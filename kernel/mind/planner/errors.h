@@ -18,11 +18,6 @@ namespace planner {
 
 constexpr real kTickMs = (real)KILO_TICK_MS;
 
-// (spec [loops.walk])
-constexpr int kErrMinSamples = kSpec.loops.walk.error_min_samples;
-constexpr int kErrMaxLagTicks = kSpec.loops.walk.error_lag_max_ticks;
-constexpr real kErrMinSwingDeg = (real)kSpec.loops.walk.error_swing_min_deg;
-
 struct ErrorSample {
   int64_t tick;  // unwrapped
   real mp, mr;   // measured pitch, roll
@@ -45,11 +40,11 @@ struct ErrorSamples {
   int size, head, n;
   const ErrorSample& at(int i) const { return ring[(head + i) % size]; }
 };
-// False with fewer than kErrMinSamples samples.
-bool estimate(const ErrorSamples& s, ErrorEstimate* out);
+// Its numbers: [loops.walk] error_*. False with fewer than error_min_samples samples.
+bool estimate(const BodyModel& m, const ErrorSamples& s, ErrorEstimate* out);
 // The shift (ticks, lo to hi) that best lines the predicted roll up with the measured one, + the body later, and
 // its correlation. False while the prediction hardly moves.
-bool best_lag(const ErrorSamples& s, int lo, int hi, int* ticks, real* quality);
+bool best_lag(const BodyModel& m, const ErrorSamples& s, int lo, int hi, int* ticks, real* quality);
 
 }  // namespace planner
 }  // namespace kilo

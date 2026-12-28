@@ -326,7 +326,10 @@ or chosen, and then what would measure it and which item of the worklist
 that is (`protocol/standing.toml`, and beside the body's own numbers
 `[model.about]`). The generator refuses a number that does not say.
 `python -m kilo.numbers` counts them by it, which is how much of the model
-is measured.
+is measured, and says of each chosen number what it waits for: a run of the
+plan (`data/plan.toml`), work on the laptop, or nothing that is planned. A
+number typed in the code instead is found by a scan (`python -m kilo.typed`)
+and refused unless `protocol/typed.toml` says why it is none of the model's.
 `protocol/gen.py` turns the spec into headers for C and modules for Python.
 Every build, and every import of `kilo.protocol`, runs it first, and nothing
 it makes is committed, so no program can hold an old number. `BodyModel`
@@ -334,8 +337,10 @@ it makes is committed, so no program can hold an old number. `BodyModel`
 the engine works on. It is made from one structure that holds every number
 (`ModelNumbers`, generated), and so are the stages and the beliefs. Give that
 structure another number and the same code runs with it: that is how a
-recording is replayed with a changed gain (`kilo.logs stages --set`) and how
-a number comes to be measured. The board, which has no room for structures,
+recording is replayed with a changed gain (`kilo.logs stages --set`), how
+the recorded plays are made again with another limit (`kilo.logs moves --set`), and how
+a number comes to be measured. The few that cannot be given are listed with why
+(`[built_in]` in `protocol/standing.toml`). The board, which has no room for structures,
 gets its own few as constants.
 
 The numbers the mind's loops and beliefs act by (gains, limits, waits,
@@ -424,7 +429,12 @@ Every move takes the same path, whoever asked for it.
    nose, back, the Pi, a top edge or a front shoulder. The trick dynamics on
    the laptop (`kernel/mind/sim/dynamics.h`, not in the Pi's image: momentum,
    the servos' lag, the legs' give) give the same verdict on every one of the
-   original Nybble's tricks. A topple onto the next foot, or a corner that rocks onto
+   original Nybble's tricks. They are the one simulated Kilo: they start from him at a
+   moment, as the predictor does, and say him at each frame's end as one; with the board's own code
+   in the loop (`kernel/host/core/board_loop.h`) they are what the simulator, the virtual
+   body and the replay of a recording run. `kilo model score` replays every
+   recorded walk and play so, from the posture the board last held and with the keys as they were
+   sent, and says for each move how far the dynamics, and the keys' own attitudes, are from what he read. A topple onto the next foot, or a corner that rocks onto
    another stance, is a rock: reported, and kept out of the small idle moves,
    not refused (Kilo made such rocks in scratch and come here and held). The
    posture planner asks the predictor before it takes a way: a way that tips

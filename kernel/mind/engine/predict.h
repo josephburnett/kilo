@@ -10,7 +10,7 @@
 // What it does, a slice at a time (engine/work.h): the trick's frames in order (mirrored if it plays
 // mirrored), each move followed by the rest finder (engine/rest.h: rigid, quasi-static, the servos as
 // calibrated) from the pose before it, sampled every 2 degrees of the largest joint change, and the same
-// again in kCorners more models whose centre of mass sits kComUncertainMm off the nominal (left, right,
+// again in kCorners more models whose centre of mass sits watch.com_uncertain_mm off the nominal (left, right,
 // forward, back: what the recordings leave open, kilo.tricks.dynamics bands()). From a pose he is in, every
 // corner starts in the stance the nominal has him in: a pose may rest on more than one (REST: rolled right
 // onto the right front foot, or nearly level on the left front and both hind feet), and a corner set down
@@ -18,7 +18,7 @@
 // the move's doing. Out of it:
 //   per frame, the TELEMETRY pitch and roll at the end of its move (the nominal model's);
 //   per frame, the move's knot: where the nominal path into the frame departs most from the straight line
-//   between the two frames' predictions, when that is kKnotDeg or more (how far along the move, and the
+//   between the two frames' predictions, when that is watch.knot_deg or more (how far along the move, and the
 //   TELEMETRY pitch and roll there). The watch goes through it. Why: a move can stay level most of the
 //   way and turn late, as lying down does when the left front knee reaches the end of its servo's travel
 //   five sixths of the way through and he rolls onto his right; a straight line between the frame ends
@@ -39,18 +39,18 @@
 //   the right, the pee's lift rolls him onto his right knee and on over onto his right shoulders. The trick
 //   dynamics (sim/dynamics.h Played::over_t, the same corners of the centre of mass) give the same verdict
 //   on every one of the original's tricks (mind/tests/test_engine_tricks.py);
-//   he ROCKS (reported, not refused) when a topple drops a point more than kDropMaxMm or a corner stands more
-//   than kStanceDeg off the nominal. The rigid finder has no time in it: a topple happens at once and lands
+//   he ROCKS (reported, not refused) when a topple drops a point more than change.drop_max_mm or a corner stands more
+//   than foresee.stance_deg off the nominal. The rigid finder has no time in it: a topple happens at once and lands
 //   the next point down however far it is, and a corner whose centre of mass is on the other side of an edge
 //   takes the other stance. On the floor such a rock is caught by the foot that comes down, so a rock is
-//   what a small move keeps clear of (behaviour/alive.cpp), as the planners keep kDropMaxMm, not a tip;
+//   what a small move keeps clear of (behaviour/alive.cpp), as the planners keep change.drop_max_mm, not a tip;
 //   the edge: how near the nominal takes him, while it holds him, to the edge of what carries him
 //   (Along::share_margin: the points within a few mm of the floor counted as carrying, as the load does),
 //   reported, not a verdict. The corners do not see it: a corner past the edge topples onto the next point
 //   down by the rigid finder (a haunch, a knee), a small turn, while on the trick dynamics (the servos' lag,
 //   the legs' give, his momentum) he may go on over. As a verdict it would also refuse moves that hold in
 //   every band of the dynamics (dig, kick, sniff standing); so the planners that make moves (engine/rear.h)
-//   keep kEdgeMm, and the tricks on the keys are told by it.
+//   keep watch.com_uncertain_mm, and the tricks on the keys are told by it.
 #ifndef KILO_MIND_ENGINE_PREDICT_H
 #define KILO_MIND_ENGINE_PREDICT_H
 #include <stdint.h>
@@ -65,11 +65,10 @@ struct Body;
 }
 namespace engine {
 
-constexpr real kComUncertainMm = kEdgeMm;  // the centre of mass's uncertainty each way: the edge every move keeps clear of
+// What is counted as what: [loops.foresee] and [loops.watch]. The corners' centre of mass is off by the uncertainty of the
+// one weighed or fitted, com_uncertain_mm, which is also the edge every move keeps clear of.
+constexpr real kOffByModel = -1;  // ask()'s off_mm: that
 constexpr int kCorners = 4;          // left, right, forward, back
-constexpr real kStanceDeg = kBuilt.loops.foresee.stance_deg;      // a corner this far off the nominal stands in another stance: a rock
-constexpr real kBalanceMarginMm = kBuilt.loops.foresee.balance_margin_mm;  // the board corrects a frame he stands on all four feet this far inside
-constexpr real kKnotDeg = kBuilt.loops.watch.knot_deg;         // a move's path this far off the straight line between its ends: a knot
 constexpr real kRoomMostDeg = 90;  // Prediction::room at most (a way with no edge in it)
 
 // Where and with which centre of mass a move tips him: the first of the models it is followed on that does.
@@ -94,7 +93,7 @@ struct Prediction {
   // past it (watch/watch.h).
   state::Moment at[tricks::kMaxFrames];
   int16_t wide[tricks::kMaxFrames] = {};         // the band's widening along the move to frame f, a16
-  bool four_feet[tricks::kMaxFrames] = {};       // on his four feet only, kBalanceMarginMm inside them
+  bool four_feet[tricks::kMaxFrames] = {};       // on his four feet only, foresee.balance_margin_mm inside them
   bool tripod[tricks::kMaxFrames] = {};          // on the hind feet and the tail's tip only
   // the knot of the move into frame f (from the frame before it, or for frame 0 from the pose he started
   // in): knot_u[f] / 255 of the way along the move in joint space (0: none), the TELEMETRY pitch and roll
@@ -105,15 +104,15 @@ struct Prediction {
   bool tips = false;                             // the model says he goes over: refuse it
   Tip tip;                                       // ...where, and in which model
   const char* why = nullptr;                     // tips: why, in words
-  // he rocks (reported, not refused): a topple drops a point more than kDropMaxMm, or a corner stands more than
-  // kStanceDeg off the nominal; what the planners of small and designed moves keep clear of
+  // he rocks (reported, not refused): a topple drops a point more than change.drop_max_mm, or a corner stands more than
+  // foresee.stance_deg off the nominal; what the planners of small and designed moves keep clear of
   bool rocks = false;
   int rock_frame = -1;
   const char* rock_why = nullptr;
   real drop = 0;                                 // the largest topple in any of the models, mm
   real margin = 0;                               // the nominal's least margin along the whole trick, mm
   int margin_frame = 0;
-  real edge = 0;                                 // the nominal's least Along::share_margin, mm (kEdgeMm)
+  real edge = 0;                                 // the nominal's least Along::share_margin, mm (watch.com_uncertain_mm)
   int edge_frame = 0;
   real spread = 0;                               // the corners' largest departure from the nominal, deg
   int spread_frame = 0;
@@ -158,11 +157,11 @@ class Predictor {
   // from level); then plan() a slice at a time until Ready.
   // corners = false: the nominal model alone (a move planned on the model with its own checks, the
   // rear-up: its attitude path only, a fifth of the work; no verdict from the corners). off_mm: how far off
-  // the corners' centre of mass is (the tests' wider uncertainty; every move on Kilo kComUncertainMm). poses: the
+  // the corners' centre of mass is (the tests' wider uncertainty; every move on Kilo watch.com_uncertain_mm). poses: the
   // frames' joints in place of the trick's own (as its maker worked them out, before whole degrees), and no rooms, which only the watch
   // of the move as it plays asks for; the caller keeps them.
   PlanState ask(const BodyModel& m, const tricks::Trick& t, bool mirror, const state::Moment* from = nullptr,
-                bool corners = true, real off_mm = kComUncertainMm, const Joints* poses = nullptr, bool settled = false);
+                bool corners = true, real off_mm = kOffByModel, const Joints* poses = nullptr, bool settled = false);
   PlanState plan(uint32_t steps);
   PlanState state() const { return state_; }
   // All at once.
@@ -175,7 +174,7 @@ class Predictor {
  private:
   static constexpr int kModels = 1 + kCorners;
   int n_models_ = kModels;
-  real off_mm_ = kComUncertainMm;
+  real off_mm_ = 0;
   void pose(int f, Joints* j) const;
   void finish(int f, bool back);
   void rock(const char* what, int f, real a, real b);

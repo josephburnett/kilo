@@ -54,7 +54,7 @@ struct Body : planner::BodyModel {
   power::BatteryMarks battery;
   // moves: what each named move needs of the pack (MindConfig::battery_moves). n: the model's numbers, others
   // than the source's to run the stages over a recording with them.
-  explicit Body(const power::MoveTable& moves, const ModelNumbers& n = ModelNumbers())
+  explicit Body(const power::MoveTable& moves, const ModelNumbers& n = kSpec)
       : BodyModel(n), numbers(n), battery(power::battery_marks(n, moves)) {}
   Body(const Body&) = delete;  // one body: everything holds a reference to it
   Body& operator=(const Body&) = delete;
@@ -91,7 +91,8 @@ uint8_t posture_at(const Now& now);
 struct Kilo {
   Body body;
   Now now;
-  explicit Kilo(const power::MoveTable& moves) : body(moves), now(body) {}
+  // n: the model's numbers, others than the source's (null: the source's).
+  explicit Kilo(const power::MoveTable& moves, const ModelNumbers* n = nullptr) : body(moves, n != nullptr ? *n : kSpec), now(body) {}
   Kilo(const Kilo&) = delete;  // Now refers to Body
   Kilo& operator=(const Kilo&) = delete;
   // Lying with the head down, where the distance sensor reads the floor: he was asked to (REST or LIMP: A7, light

@@ -1,0 +1,822 @@
+# The numbers that may stay typed in the code, a table a file (or a folder: folder = true), each with why they are none of the
+# model's. `python -m kilo.typed` finds them and holds the code to this list; `--write` makes it anew when a file changed.
+#
+#   why      what they are
+#   values   every literal kilo.typed finds in the file, sorted
+#   owed     those of them that are about Kilo all the same: they belong in model.toml and wait to be moved (item 343)
+
+["kernel/mind/behaviour/alive.cpp"]
+why = "counts and sizes, a coin's half, rounding"
+values = [0.25, 0.5, 0.5, 0.5, 0.5, 0.5, 2, 3, 3, 4, 5, 6, 7, 8, 9, 10, 256]
+
+["kernel/mind/behaviour/alive.h"]
+why = "counts and sizes, a coin's half, rounding"
+values = [6]
+
+["kernel/mind/behaviour/drives.cpp"]
+why = "counts and sizes, a coin's half, rounding"
+values = [0.5, 0.6931471805599453]
+owed = [0.5]
+
+["kernel/mind/behaviour/drives.h"]
+why = "counts and sizes, a coin's half, rounding"
+values = [0.2, 0.3, 0.8]
+owed = [0.8, 0.2, 0.3]
+
+["kernel/mind/behaviour/library.cpp"]
+why = "counts and sizes, a coin's half, rounding"
+values = [1.5]
+owed = [1.5]
+
+["kernel/mind/behaviour/personality.cpp"]
+why = "counts and sizes, a coin's half, rounding"
+values = [5]
+
+["kernel/mind/behaviour/personality.h"]
+why = "counts and sizes, a coin's half, rounding"
+values = [3, 8, 8]
+
+["kernel/mind/behaviour/runner.cpp"]
+why = "counts and sizes, a coin's half, rounding"
+values = [0.5, 2, 2]
+
+["kernel/mind/behaviour/runner.h"]
+why = "counts and sizes, a coin's half, rounding"
+values = [2, 10]
+
+["kernel/mind/behaviour/selector.h"]
+why = "counts and sizes, a coin's half, rounding"
+values = [4, 100]
+
+["kernel/mind/behaviour/tree.cpp"]
+why = "counts and sizes, a coin's half, rounding"
+values = [0.5, 5, 5, 6, 10, 1000000]
+
+["kernel/mind/behaviour/tree.h"]
+why = "counts and sizes, a coin's half, rounding"
+values = [8, 8, 16]
+
+["kernel/mind/camera/camera.cpp"]
+why = "the camera's own format, and buffers"
+values = [5]
+
+["kernel/mind/camera/camera.h"]
+why = "the camera's own format, and buffers"
+values = [5, 480, 640]
+
+["kernel/mind/camera/frames.h"]
+why = "the camera's own format, and buffers"
+values = [2, 3]
+
+["kernel/mind/cross/checks.cpp"]
+why = "sizes of buffers, how often it is said, rounding, pi"
+values = [1000000]
+
+["kernel/mind/cross/samples.cpp"]
+why = "sizes of buffers, how often it is said, rounding, pi"
+values = [3e-05]
+
+["kernel/mind/cross/samples.h"]
+why = "sizes of buffers, how often it is said, rounding, pi"
+values = [256]
+
+["kernel/mind/cross/turn.cpp"]
+why = "sizes of buffers, how often it is said, rounding, pi"
+values = [3.141592653589793]
+
+["kernel/mind/engine/clock.cpp"]
+why = "sizes of buffers and counts of things in the code, a type's largest value, rounding, steps of a search and how near is equal"
+values = [0.0001, 0.0001, 0.0001, 0.5, 0.5]
+
+["kernel/mind/engine/clock.h"]
+why = "sizes of buffers and counts of things in the code, a type's largest value, rounding, steps of a search and how near is equal"
+values = [48]
+
+["kernel/mind/engine/gait.cpp"]
+why = "sizes of buffers and counts of things in the code, a type's largest value, rounding, steps of a search and how near is equal"
+values = [5]
+
+["kernel/mind/engine/gait.h"]
+why = "sizes of buffers and counts of things in the code, a type's largest value, rounding, steps of a search and how near is equal"
+values = [3]
+
+["kernel/mind/engine/heading.cpp"]
+why = "sizes of buffers and counts of things in the code, a type's largest value, rounding, steps of a search and how near is equal"
+values = [0.0001, 0.0001, 0.001, 2]
+
+["kernel/mind/engine/maker.cpp"]
+why = "sizes of buffers and counts of things in the code, a type's largest value, rounding, steps of a search and how near is equal"
+values = [11]
+
+["kernel/mind/engine/maker.h"]
+why = "sizes of buffers and counts of things in the code, a type's largest value, rounding, steps of a search and how near is equal"
+values = [4]
+
+["kernel/mind/engine/move_records.cpp"]
+why = "sizes of buffers and counts of things in the code, a type's largest value, rounding, steps of a search and how near is equal"
+values = [16777216]
+
+["kernel/mind/engine/paw.cpp"]
+why = "sizes of buffers and counts of things in the code, a type's largest value, rounding, steps of a search and how near is equal"
+values = [0.05, 0.1, 0.5, 0.5, 0.5, 0.5, 0.5, 0.5, 40, 127, 127, 127, 127, 255, 255]
+
+["kernel/mind/engine/paw.h"]
+why = "sizes of buffers and counts of things in the code, a type's largest value, rounding, steps of a search and how near is equal"
+values = [3]
+
+["kernel/mind/engine/pee.cpp"]
+why = "sizes of buffers and counts of things in the code, a type's largest value, rounding, steps of a search and how near is equal"
+values = [0.05, 0.1, 0.5, 0.5, 0.5, 0.5, 0.5, 60, 127, 127, 127, 127, 255, 255]
+
+["kernel/mind/engine/pee.h"]
+why = "sizes of buffers and counts of things in the code, a type's largest value, rounding, steps of a search and how near is equal"
+values = [2, 10]
+
+["kernel/mind/engine/pop.cpp"]
+why = "sizes of buffers and counts of things in the code, a type's largest value, rounding, steps of a search and how near is equal"
+values = [0.4, 0.4, 0.5, 0.5, 0.5, 0.5, 0.6, 0.6, 0.999, 2, 8]
+owed = [0.6, 0.6, 0.4, 0.4]
+
+["kernel/mind/engine/pop.h"]
+why = "sizes of buffers and counts of things in the code, a type's largest value, rounding, steps of a search and how near is equal"
+values = [2, 4]
+
+["kernel/mind/engine/posture.cpp"]
+why = "sizes of buffers and counts of things in the code, a type's largest value, rounding, steps of a search and how near is equal"
+values = [0.5, 3, 3, 4, 7, 255, 255]
+
+["kernel/mind/engine/posture.h"]
+why = "sizes of buffers and counts of things in the code, a type's largest value, rounding, steps of a search and how near is equal"
+values = [3, 6, 8, 81]
+
+["kernel/mind/engine/predict.cpp"]
+why = "sizes of buffers and counts of things in the code, a type's largest value, rounding, steps of a search and how near is equal"
+values = [254]
+
+["kernel/mind/engine/predict.h"]
+why = "sizes of buffers and counts of things in the code, a type's largest value, rounding, steps of a search and how near is equal"
+values = [4, 64, 90]
+
+["kernel/mind/engine/rear.cpp"]
+why = "sizes of buffers and counts of things in the code, a type's largest value, rounding, steps of a search and how near is equal"
+values = [0.01, 0.01, 0.01, 0.5, 0.5, 0.999, 0.999, 3, 5, 12, 15, 20, 20, 20, 20, 30, 40, 60, 60, 60, 70, 75, 80, 95, 110, 110]
+owed = [15]
+
+["kernel/mind/engine/rear.h"]
+why = "sizes of buffers and counts of things in the code, a type's largest value, rounding, steps of a search and how near is equal"
+values = [8, 90]
+
+["kernel/mind/engine/rest.cpp"]
+why = "sizes of buffers and counts of things in the code, a type's largest value, rounding, steps of a search and how near is equal"
+values = [0.0001, 0.001, 0.5, 0.5, 0.9, 40, 90]
+owed = [0.5, 0.5]
+
+["kernel/mind/engine/rest.h"]
+why = "sizes of buffers and counts of things in the code, a type's largest value, rounding, steps of a search and how near is equal"
+values = [2, 2, 2, 3, 4, 8, 11, 12, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25]
+
+["kernel/mind/engine/servo_load.h"]
+why = "sizes of buffers and counts of things in the code, a type's largest value, rounding, steps of a search and how near is equal"
+values = [0.001]
+
+["kernel/mind/engine/skill.cpp"]
+why = "sizes of buffers and counts of things in the code, a type's largest value, rounding, steps of a search and how near is equal"
+values = [0.0001, 3, 3, 16, 129, 129, 255, 255, 255]
+
+["kernel/mind/engine/skill.h"]
+why = "sizes of buffers and counts of things in the code, a type's largest value, rounding, steps of a search and how near is equal"
+values = [22, 32]
+
+["kernel/mind/engine/solve.cpp"]
+why = "sizes of buffers and counts of things in the code, a type's largest value, rounding, steps of a search and how near is equal"
+values = [0.05, 0.05, 64]
+
+["kernel/mind/engine/solve.h"]
+why = "sizes of buffers and counts of things in the code, a type's largest value, rounding, steps of a search and how near is equal"
+values = [10, 20, 30, 32, 105, 110, 110]
+
+["kernel/mind/engine/stops.cpp"]
+why = "sizes of buffers and counts of things in the code, a type's largest value, rounding, steps of a search and how near is equal"
+values = [255]
+
+["kernel/mind/engine/stretch.cpp"]
+why = "sizes of buffers and counts of things in the code, a type's largest value, rounding, steps of a search and how near is equal"
+values = [0.1, 2, 4, 4, 105]
+owed = [105]
+
+["kernel/mind/engine/stretch.h"]
+why = "sizes of buffers and counts of things in the code, a type's largest value, rounding, steps of a search and how near is equal"
+values = [3, 4, 5, 20]
+owed = [4, 5, 3, 20]
+
+["kernel/mind/engine/sway.cpp"]
+why = "sizes of buffers and counts of things in the code, a type's largest value, rounding, steps of a search and how near is equal"
+values = [0.01, 10]
+
+["kernel/mind/engine/sway.h"]
+why = "sizes of buffers and counts of things in the code, a type's largest value, rounding, steps of a search and how near is equal"
+values = [8]
+
+["kernel/mind/engine/walk_records.cpp"]
+why = "sizes of buffers and counts of things in the code, a type's largest value, rounding, steps of a search and how near is equal"
+values = [62, 62]
+
+["kernel/mind/engine/walker.cpp"]
+why = "sizes of buffers and counts of things in the code, a type's largest value, rounding, steps of a search and how near is equal"
+values = [480, 480, 480, 480]
+
+["kernel/mind/engine/walker.h"]
+why = "sizes of buffers and counts of things in the code, a type's largest value, rounding, steps of a search and how near is equal"
+values = [16, 32, 64]
+
+["kernel/mind/engine/work.h"]
+why = "sizes of buffers and counts of things in the code, a type's largest value, rounding, steps of a search and how near is equal"
+values = [41, 64]
+owed = [64]
+
+["kernel/mind/flash"]
+why = "the bootloader's own protocol and times (optiboot, STK500)"
+folder = true
+
+["kernel/mind/intent/estimate.cpp"]
+why = "enumerators, sizes, rounding"
+values = [16, 90]
+
+["kernel/mind/intent/table.cpp"]
+why = "enumerators, sizes, rounding"
+values = [0.5, 5]
+
+["kernel/mind/intent/table.h"]
+why = "enumerators, sizes, rounding"
+values = [2, 2, 3, 3, 3, 4, 4, 5, 6, 7, 8, 9]
+
+["kernel/mind/learn/bound.h"]
+why = "constants of statistics, steps of a search, sizes"
+values = [0.999]
+
+["kernel/mind/learn/fit.cpp"]
+why = "constants of statistics, steps of a search, sizes"
+values = [0.0001, 0.1, 0.25, 0.5, 2, 5, 10, 11, 15, 19]
+
+["kernel/mind/learn/held.cpp"]
+why = "constants of statistics, steps of a search, sizes"
+values = [0.3, 480, 200000, 200000, 300000, 1000000]
+owed = [200000, 1000000, 200000, 300000, 0.3]
+
+["kernel/mind/learn/lag.cpp"]
+why = "constants of statistics, steps of a search, sizes"
+values = [0.5, 0.5, 0.8, 5]
+
+["kernel/mind/learn/pack.cpp"]
+why = "constants of statistics, steps of a search, sizes"
+values = [0.0001, 0.25, 100, 100000, 1000000]
+owed = [100000]
+
+["kernel/mind/learn/play.cpp"]
+why = "constants of statistics, steps of a search, sizes"
+values = [50, 1000]
+
+["kernel/mind/learn/rock.cpp"]
+why = "constants of statistics, steps of a search, sizes"
+values = [4, 5]
+
+["kernel/mind/learn/segment.cpp"]
+why = "constants of statistics, steps of a search, sizes"
+values = [10, 100000]
+owed = [100000]
+
+["kernel/mind/learn/stats.cpp"]
+why = "constants of statistics, steps of a search, sizes"
+values = [0.16, 0.84, 1.4826, 1.4826]
+
+["kernel/mind/learn/stats.h"]
+why = "constants of statistics, steps of a search, sizes"
+values = [1.2533, 2.21, 3.141592653589793]
+
+["kernel/mind/learn/waits.cpp"]
+why = "constants of statistics, steps of a search, sizes"
+values = [2]
+
+["kernel/mind/learn/wall.cpp"]
+why = "constants of statistics, steps of a search, sizes"
+values = [0.01, 0.1, 3, 5, 10]
+
+["kernel/mind/link/body_reading.cpp"]
+why = "the wire's sizes and units"
+values = [3, 16, 32]
+
+["kernel/mind/link/body_reading.h"]
+why = "the wire's sizes and units"
+values = [2]
+
+["kernel/mind/link/consts.h"]
+why = "the wire's sizes and units"
+values = [1000, 1000000, 1000000]
+
+["kernel/mind/link/goals.h"]
+why = "the wire's sizes and units"
+values = [6]
+
+["kernel/mind/link/serial_link.cpp"]
+why = "the wire's sizes and units"
+values = [16, 256]
+
+["kernel/mind/link/uart_errors.h"]
+why = "the wire's sizes and units"
+values = [2, 3, 4, 5]
+
+["kernel/mind/measure/measure.cpp"]
+why = "counts and sizes of the script, POSE's largest attitude"
+values = [25, 480, 480, 1000000]
+owed = [25]
+
+["kernel/mind/measure/measure.h"]
+why = "counts and sizes of the script, POSE's largest attitude"
+values = [16, 256]
+
+["kernel/mind/measure/script.h"]
+why = "counts and sizes of the script, POSE's largest attitude"
+values = [3, 21, 64, 320]
+
+["kernel/mind/mind.cpp"]
+why = "counts of lines and keys"
+values = [6, 11, 11, 12, 13, 14, 15, 16, 32, 32]
+
+["kernel/mind/net"]
+why = "the laptop's protocol: its ports, times and sizes are the network's, not Kilo's"
+folder = true
+
+["kernel/mind/perception/approach.h"]
+why = "sizes of buffers, rounding, pi"
+values = [0.5, 64]
+
+["kernel/mind/perception/events.h"]
+why = "sizes of buffers, rounding, pi"
+values = [8]
+
+["kernel/mind/perception/percepts.h"]
+why = "sizes of buffers, rounding, pi"
+values = [16]
+
+["kernel/mind/perception/range.cpp"]
+why = "sizes of buffers, rounding, pi"
+values = [2, 3.14159265358979]
+
+["kernel/mind/perception/stillness.h"]
+why = "sizes of buffers, rounding, pi"
+values = [128]
+
+["kernel/mind/perception/touch.cpp"]
+why = "sizes of buffers, rounding, pi"
+values = [0.001, 0.05, 0.5, 0.5, 0.9, 5, 20]
+owed = [0.05, 20, 0.9]
+
+["kernel/mind/perception/touch.h"]
+why = "sizes of buffers, rounding, pi"
+values = [32, 256]
+
+["kernel/mind/planner/errors.cpp"]
+why = "legs, gravity, a tick, pi, rounding"
+values = [0.5, 2]
+
+["kernel/mind/planner/fmath.h"]
+why = "legs, gravity, a tick, pi, rounding"
+values = [0.5, 0.5, 0.5, 0.5, 3.141592653589793, 12, 16]
+
+["kernel/mind/planner/model.cpp"]
+why = "legs, gravity, a tick, pi, rounding"
+values = [0.5, 0.5]
+
+["kernel/mind/planner/model.h"]
+why = "legs, gravity, a tick, pi, rounding"
+values = [0.001, 1.5, 2, 3, 4, 20, 20, 20, 9810]
+owed = [1.5]
+
+["kernel/mind/platform.h"]
+why = "enumerators and sizes"
+values = [2, 3]
+
+["kernel/mind/power/battery.cpp"]
+why = "sizes, units of time, an older board's modes, rounding"
+values = [0.5, 0.5]
+
+["kernel/mind/power/battery.h"]
+why = "sizes, units of time, an older board's modes, rounding"
+values = [60]
+
+["kernel/mind/power/draw.cpp"]
+why = "sizes, units of time, an older board's modes, rounding"
+values = [0.5, 4, 6]
+
+["kernel/mind/power/sleep.cpp"]
+why = "sizes, units of time, an older board's modes, rounding"
+values = [60, 3600]
+
+["kernel/mind/power/sleep.h"]
+why = "sizes, units of time, an older board's modes, rounding"
+values = [2, 2, 4]
+
+["kernel/mind/proto"]
+why = "made by the generator, or the wire's framing (COBS, CRC)"
+folder = true
+
+["kernel/mind/record/card_hand.h"]
+why = "the recorder's format, sizes and times, and an older recording's words"
+values = [2, 48]
+
+["kernel/mind/record/metrics.h"]
+why = "the recorder's format, sizes and times, and an older recording's words"
+values = [10, 24]
+
+["kernel/mind/record/old_text.cpp"]
+why = "the recorder's format, sizes and times, and an older recording's words"
+values = [6, 8, 40, 64, 64, 255, 1000, 50000]
+
+["kernel/mind/record/plays.cpp"]
+why = "the recorder's format, sizes and times, and an older recording's words"
+values = [2, 150000, 1000000]
+
+["kernel/mind/record/reader.cpp"]
+why = "the recorder's format, sizes and times, and an older recording's words"
+values = [0.5]
+
+["kernel/mind/record/reader.h"]
+why = "the recorder's format, sizes and times, and an older recording's words"
+values = [2, 2, 3, 13, 19, 21, 22, 24, 29, 30, 31]
+
+["kernel/mind/record/recorder.cpp"]
+why = "the recorder's format, sizes and times, and an older recording's words"
+values = [0.5, 0.5, 0.5, 0.5, 254, 32767, 32767, 65534, 1000000, 5000000]
+
+["kernel/mind/record/recorder.h"]
+why = "the recorder's format, sizes and times, and an older recording's words"
+values = [256]
+
+["kernel/mind/record/saver.cpp"]
+why = "the recorder's format, sizes and times, and an older recording's words"
+values = [16, 16, 64, 64, 256]
+
+["kernel/mind/record/saver.h"]
+why = "the recorder's format, sizes and times, and an older recording's words"
+values = [3, 256, 1024, 1000000, 2000000, 10000000, 30000000, 60000000, 60000000, 60000000]
+
+["kernel/mind/remote/keys.h"]
+why = "counts of levels and keys, a line's length"
+values = [21]
+
+["kernel/mind/remote/remote.cpp"]
+why = "counts of levels and keys, a line's length"
+values = [8, 8, 8]
+
+["kernel/mind/remote/remote.h"]
+why = "counts of levels and keys, a line's length"
+values = [3, 5]
+
+["kernel/mind/request/request.h"]
+why = "counts"
+values = [10]
+
+["kernel/mind/sim/dynamics.cpp"]
+why = "the solver's steps and tolerances, a type's largest value"
+values = [0.0001, 0.0001, 0.0001, 0.0001, 0.02, 0.3, 0.4, 0.5, 0.5, 0.6, 0.6, 0.8, 0.8, 1.5, 1.5, 8, 64, 90, 9810, 32767, 32767]
+owed = [0.8, 0.4, 0.6, 0.8, 0.6]
+
+["kernel/mind/sim/dynamics.h"]
+why = "the solver's steps and tolerances, a type's largest value"
+values = [0.00025, 0.5, 0.6, 2, 75, 100]
+
+["kernel/mind/sim/rigid.cpp"]
+why = "the solver's steps and tolerances, a type's largest value"
+values = [0.6, 0.8]
+owed = [0.6, 0.8]
+
+["kernel/mind/sim/rigid.h"]
+why = "the solver's steps and tolerances, a type's largest value"
+values = [8]
+
+["kernel/mind/sound/player.cpp"]
+why = "the sound output's format and sizes"
+values = [5, 32, 100, 100, 255]
+
+["kernel/mind/sound/render.cpp"]
+why = "the sound output's format and sizes"
+values = [2, 1000000, 1000000]
+
+["kernel/mind/sound/render.h"]
+why = "the sound output's format and sizes"
+values = [512, 44100, 65536]
+
+["kernel/mind/sound/sound.h"]
+why = "the sound output's format and sizes"
+values = [15, 256]
+
+["kernel/mind/state/board_head.cpp"]
+why = "enumerators, joints' indices, sizes"
+values = [8]
+
+["kernel/mind/state/board_head.h"]
+why = "enumerators, joints' indices, sizes"
+values = [3]
+
+["kernel/mind/state/owner.cpp"]
+why = "enumerators, joints' indices, sizes"
+values = [16, 16]
+
+["kernel/mind/state/owner.h"]
+why = "enumerators, joints' indices, sizes"
+values = [2, 4, 8, 16, 32, 64, 128, 255, 255]
+
+["kernel/mind/state/pose.cpp"]
+why = "enumerators, joints' indices, sizes"
+values = [2, 7, 10]
+owed = [2]
+
+["kernel/mind/state/pose.h"]
+why = "enumerators, joints' indices, sizes"
+values = [2, 3, 32, 128]
+
+["kernel/mind/state/sensed.cpp"]
+why = "enumerators, joints' indices, sizes"
+values = [5]
+
+["kernel/mind/stream/ledger.h"]
+why = "sizes, how often times are told"
+values = [1000000]
+
+["kernel/mind/third_party"]
+why = "not ours: a library"
+folder = true
+
+["kernel/mind/tricks/gate.cpp"]
+why = "a frame's format, sizes, a turn's half"
+values = [180]
+
+["kernel/mind/tricks/model.cpp"]
+why = "a frame's format, sizes, a turn's half"
+values = [0.5, 0.5, 2, 2, 14, 254, 255.5]
+
+["kernel/mind/tricks/model.h"]
+why = "a frame's format, sizes, a turn's half"
+values = [2, 2, 2, 2, 3, 3, 16, 48, 64, 128, 255]
+
+["kernel/mind/tricks/player.cpp"]
+why = "a frame's format, sizes, a turn's half"
+values = [3, 1024]
+
+["kernel/mind/tricks/player.h"]
+why = "a frame's format, sizes, a turn's half"
+values = [2, 3, 4, 6, 8]
+
+["kernel/mind/update/updater.h"]
+why = "sizes of blocks read and written"
+values = [2048, 16384]
+
+["kernel/mind/util/dmath.h"]
+why = "formatting, sizes, a warning's rate"
+values = [0.5, 0.5, 0.5, 0.5]
+
+["kernel/mind/util/fmt.cpp"]
+why = "formatting, sizes, a warning's rate"
+values = [10]
+
+["kernel/mind/util/log.h"]
+why = "formatting, sizes, a warning's rate"
+values = [160]
+
+["kernel/mind/util/logring.h"]
+why = "formatting, sizes, a warning's rate"
+values = [32, 64]
+
+["kernel/mind/util/pass_watch.h"]
+why = "formatting, sizes, a warning's rate"
+values = [20000, 1000000]
+
+["kernel/mind/util/str.h"]
+why = "formatting, sizes, a warning's rate"
+values = [8]
+
+["kernel/mind/vision/self_motion.cpp"]
+why = "the pictures' sizes, the cost's scale, whole-number arithmetic"
+values = [0.5, 2, 2, 4, 8, 16, 24, 25, 31, 64, 100, 100, 200, 255, 256, 1024, 1144, 16384, 16384, 65535]
+
+["kernel/mind/vision/self_motion.h"]
+why = "the pictures' sizes, the cost's scale, whole-number arithmetic"
+values = [2, 2, 2, 2, 2, 30, 40, 255, 256, 256]
+
+["kernel/mind/vision/stages.h"]
+why = "the pictures' sizes, the cost's scale, whole-number arithmetic"
+values = [4]
+
+["kernel/mind/watch/records.cpp"]
+why = "sizes, a type's largest value"
+values = [32767, 32767]
+
+["kernel/mind/watch/stages.cpp"]
+why = "sizes, a type's largest value"
+values = [40, 255, 32767, 32767]
+
+["kernel/mind/watch/stages.h"]
+why = "sizes, a type's largest value"
+values = [16, 128]
+
+["mind/kilo/calibration.py"]
+why = "what each joint was asked at most, made by the engine (compute_asked) and kept"
+values = [0.05, 0.05, 0.05, 0.05, 4.7, 5.2, 6.1, 22.4, 23.4, 24.2, 24.8, 25, 33.1, 33.9, 34.2, 36.8, 67.6, 71.1, 71.7, 76.7, 200]
+owed = [25]
+
+["mind/kilo/camera.py"]
+why = "a picture's format and how it is shown"
+values = [0.25, 0.25, 0.25, 0.5, 0.5, 2.2, 1023]
+
+["mind/kilo/cli.py"]
+why = "the command's own waits, sizes and defaults"
+values = [2]
+
+["mind/kilo/cli_camera.py"]
+why = "the command's own waits, sizes and defaults"
+values = [0.01, 3, 10]
+
+["mind/kilo/cli_card.py"]
+why = "the command's own waits, sizes and defaults"
+values = [40]
+
+["mind/kilo/cli_host.py"]
+why = "the command's own waits, sizes and defaults"
+values = [0.05, 0.05, 0.1, 0.1, 0.5, 0.5, 0.5, 0.5, 15, 255, 65535, 65535, 2147483648]
+
+["mind/kilo/cli_model.py"]
+why = "the command's own waits, sizes and defaults"
+values = [3600]
+
+["mind/kilo/cli_power.py"]
+why = "the command's own waits, sizes and defaults"
+values = [90]
+owed = [90]
+
+["mind/kilo/cli_record.py"]
+why = "the command's own waits, sizes and defaults"
+values = [20, 4294967295, 4294967295, 4294967295]
+
+["mind/kilo/cli_sound.py"]
+why = "the command's own waits, sizes and defaults"
+values = [100]
+
+["mind/kilo/core/recording.py"]
+why = "the library's enumerators and sizes"
+values = [2, 4294967295]
+
+["mind/kilo/engine.py"]
+why = "an ask's defaults, a frame's word for unchanged"
+values = [2, 2, 3, 25, 128, 255, 600, 32768]
+
+["mind/kilo/hostkey.py"]
+why = "the laptop's own waits for the network, and the secure channel's sizes"
+values = [32]
+
+["mind/kilo/hostlink.py"]
+why = "the laptop's own waits for the network, and the secure channel's sizes"
+values = [0.2, 0.2, 0.2, 0.2, 0.2, 2, 2, 2, 3, 3, 5, 5, 20, 30, 32, 60, 64, 120, 120, 256, 256, 65536, 4294967295]
+
+["mind/kilo/hostsecure.py"]
+why = "the laptop's own waits for the network, and the secure channel's sizes"
+values = [16, 32, 48]
+
+["mind/kilo/link"]
+why = "the wire's framing"
+folder = true
+
+["mind/kilo/logs/analysis.py"]
+why = "units, sizes of a printed report, figures' looks, an older recording's codes, how near in time two records are one thing"
+values = [0.3, 0.6, 0.8, 0.8, 1.5, 1.5, 2.2, 40]
+
+["mind/kilo/logs/battery.py"]
+why = "units, sizes of a printed report, figures' looks, an older recording's codes, how near in time two records are one thing"
+values = [32768]
+
+["mind/kilo/logs/board.py"]
+why = "units, sizes of a printed report, figures' looks, an older recording's codes, how near in time two records are one thing"
+values = [6, 8, 12, 1000000]
+
+["mind/kilo/logs/boot.py"]
+why = "units, sizes of a printed report, figures' looks, an older recording's codes, how near in time two records are one thing"
+values = [60]
+
+["mind/kilo/logs/card.py"]
+why = "units, sizes of a printed report, figures' looks, an older recording's codes, how near in time two records are one thing"
+values = [40, 110]
+
+["mind/kilo/logs/decode.py"]
+why = "units, sizes of a printed report, figures' looks, an older recording's codes, how near in time two records are one thing"
+values = [0.3, 16, 20, 500000]
+
+["mind/kilo/logs/errors.py"]
+why = "units, sizes of a printed report, figures' looks, an older recording's codes, how near in time two records are one thing"
+values = [4, 12, 16]
+
+["mind/kilo/logs/events.py"]
+why = "units, sizes of a printed report, figures' looks, an older recording's codes, how near in time two records are one thing"
+values = [16, 255, 255, 3276.8, 4294967295]
+
+["mind/kilo/logs/index.py"]
+why = "units, sizes of a printed report, figures' looks, an older recording's codes, how near in time two records are one thing"
+values = [1000000]
+
+["mind/kilo/logs/learn.py"]
+why = "units, sizes of a printed report, figures' looks, an older recording's codes, how near in time two records are one thing"
+values = [11, 16]
+
+["mind/kilo/logs/lowpack.py"]
+why = "units, sizes of a printed report, figures' looks, an older recording's codes, how near in time two records are one thing"
+values = [0.2, 1000]
+
+["mind/kilo/logs/proto2.py"]
+why = "units, sizes of a printed report, figures' looks, an older recording's codes, how near in time two records are one thing"
+values = [3, 4, 6, 11, 17, 255]
+
+["mind/kilo/logs/reader.py"]
+why = "units, sizes of a printed report, figures' looks, an older recording's codes, how near in time two records are one thing"
+values = [16]
+
+["mind/kilo/logs/refresh.py"]
+why = "units, sizes of a printed report, figures' looks, an older recording's codes, how near in time two records are one thing"
+values = [8]
+
+["mind/kilo/logs/sources.py"]
+why = "units, sizes of a printed report, figures' looks, an older recording's codes, how near in time two records are one thing"
+values = [1.4826, 1.4826, 2, 8, 12, 32768]
+
+["mind/kilo/logs/stages.py"]
+why = "units, sizes of a printed report, figures' looks, an older recording's codes, how near in time two records are one thing"
+values = [0.5, 2, 4, 4, 8, 20, 5000]
+
+["mind/kilo/logs/trickrec.py"]
+why = "units, sizes of a printed report, figures' looks, an older recording's codes, how near in time two records are one thing"
+values = [0.3, 16]
+
+["mind/kilo/logs/walkrec.py"]
+why = "units, sizes of a printed report, figures' looks, an older recording's codes, how near in time two records are one thing"
+values = [0.3, 0.3, 0.3, 0.8, 0.8, 0.8, 0.8, 2, 16, 3276, 32768]
+
+["mind/kilo/logs/watch.py"]
+why = "units, sizes of a printed report, figures' looks, an older recording's codes, how near in time two records are one thing"
+values = [15]
+
+["mind/kilo/mdns.py"]
+why = "the protocol's numbers and the laptop's waits"
+values = [0.3, 0.5, 1.5, 6, 7, 8, 12, 12, 12, 16, 16, 33, 64, 192, 255, 4096, 5300, 5300, 5353, 32768, 35091, 35093]
+
+["mind/kilo/measure/calib.py"]
+why = "the study's own runs and settings"
+values = [0.04, 0.08, 0.8, 1.2, 1.3, 1.5, 2, 10, 32768]
+
+["mind/kilo/measure/hold.py"]
+why = "the study's own runs and settings"
+values = [0.05, 0.1, 0.2, 0.2, 1.51, 1.6, 1.6, 2.26, 2.26, 2.48, 2.92, 2.95, 3.1, 4.92, 20]
+
+["mind/kilo/measure/scale.py"]
+why = "the study's own runs and settings"
+values = [0.1, 0.5, 45, 45, 45, 45, 50, 50, 50, 50]
+
+["mind/kilo/measure/score.py"]
+why = "the study's own runs and settings"
+values = [10, 16, 50, 360]
+
+["mind/kilo/planner/model.py"]
+why = "legs, a tick"
+values = [0.001, 2, 3]
+
+["mind/kilo/protocol"]
+why = "made by the generator"
+folder = true
+
+["mind/kilo/recordings.py"]
+why = "a name's format"
+values = [1500]
+
+["mind/kilo/tools"]
+why = "made files' formats"
+folder = true
+
+["mind/kilo/tricks/dynamics.py"]
+why = "the original firmware's format, and what its recordings were studied with"
+values = [0.05, 0.6, 0.6, 75]
+
+["mind/kilo/tricks/legacy.py"]
+why = "the original firmware's format, and what its recordings were studied with"
+values = [8, 16, 128]
+
+["mind/kilo/tricks/model.py"]
+why = "the original firmware's format, and what its recordings were studied with"
+values = [0.5, 2, 2, 3, 8, 9, 10, 11, 11, 12, 13, 14, 14, 15, 16, 24, 25, 64, 128, 255, 255, 255, 255, 255, 255, 255]
+
+["mind/kilo/tricks/righting.py"]
+why = "the original firmware's format, and what its recordings were studied with"
+values = [0.04, 0.5, 0.64, 0.82, 0.88, 1.42, 1.5, 1.95, 3, 3, 5, 9, 9, 11, 11, 15, 17, 18, 20, 25, 25, 25, 25, 25, 30, 30, 30, 30, 30, 30, 30, 30, 30, 30, 30, 30, 30, 30, 30, 30, 30, 30, 30, 30, 30, 30, 30, 30, 30, 31, 31, 33, 34, 45, 45, 45, 45, 59, 60, 60, 60, 60, 62, 70, 70, 71, 74, 76, 80, 81, 90, 90, 90, 90, 99, 115, 116, 118, 172.7, 177, 177, 177, 177.4, 179, 179]
+
+["mind/kilo/vbody/core.py"]
+why = "the virtual body's own clock and sizes"
+values = [0.3, 32768, 200000, 1163022147]
+
+["mind/kilo/vbody/lockstep.py"]
+why = "the virtual body's own clock and sizes"
+values = [200, 100000, 1000000]

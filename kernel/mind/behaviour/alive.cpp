@@ -754,7 +754,7 @@ engine::PlanState Alive::make_small(AliveMove m, bool standing, double scale, re
 
 // A small move drawn: predicted on the one model (engine/predict.h, as the player will predict it) before it
 // is played. The layer draws only what the model allows (the player would refuse what tips him) and keeps a
-// small move small: one it says tips him, or rocks him (a topple past the posture moves' kDropMaxMm, a corner
+// small move small: one it says tips him, or rocks him (a topple past the posture moves' change.drop_max_mm, a corner
 // in another stance), is drawn again, smaller (half the body's share each time), and after three tries none
 // plays this time.
 void Alive::draw(AliveMove m, bool standing, double now) {

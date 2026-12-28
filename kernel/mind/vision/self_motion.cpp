@@ -11,12 +11,15 @@ using Work = SelfMotionWork;
 struct Settings {
   int search_deg, search_turns, contrast_min, texture_min_16, match_pct;
   int agree_width_e5;  // 1/100000 of the width
+  int rival_px, refine_px, group_min, proposals, align_rounds;
   int blocks[2], fit_pct[2], margin_pct[2], agree_pct[2], lead_pct[2];
   template <class Motion>
   explicit Settings(const Motion& m)
       : search_deg(int(m.search_deg)), search_turns(int(m.search_turns)), contrast_min(int(m.contrast_min)),
         texture_min_16(int(16 * m.texture_min)), match_pct(int(m.match_pct)),
-        agree_width_e5(int(1000 * m.agree_width_pct + (decltype(m.agree_width_pct))0.5)) {
+        agree_width_e5(int(1000 * m.agree_width_pct + (decltype(m.agree_width_pct))0.5)),
+        rival_px(int(m.rival_px)), refine_px(int(m.refine_px)), group_min(int(m.group_min)), proposals(int(m.proposals)),
+        align_rounds(int(m.align_rounds)) {
     for (int i = 0; i < 2; ++i) {
       blocks[i] = int(m.blocks[i]);
       fit_pct[i] = int(m.fit_pct[i]);
@@ -29,13 +32,8 @@ struct Settings {
 
 constexpr int kReach = Work::kReach;
 constexpr int kSide = Work::kSide;
-constexpr int kRivalApart = 2;   // small-picture pixels: a shift this far from the best is another one, not its slope
 constexpr int kCostFull = 200;   // a cost: 0 the same, 200 nothing alike
 constexpr int kCostCap = 100;    // the search cuts each block's cost off here
-constexpr int kRefine = 2;       // the search around the first answer, middle-picture pixels each way
-constexpr int kGroupMin = 3;     // any two blocks can agree on a motion: from three on it says something
-constexpr int kProposals = 300;  // about so many pairs of blocks propose a motion, spread evenly over all pairs
-constexpr int kAlignSteps = 6;
 constexpr int kDegQ16 = 1144;    // a degree in radians, 1/65536
 
 static_assert(kSmallW % kCols == 0 && kSmallH % kRows == 0, "a block is whole pixels of the small picture");
@@ -294,7 +292,7 @@ Guess search(const Settings& set, Work& k, int scale, const View& view) {
   g.dy = f * (sy - kReach);
   g.turn_q16 = best_turn[at] * turn_step;
   for (int i = 0; i < kSide * kSide; ++i)
-    if (max_i(abs_i(i % kSide - sx), abs_i(i / kSide - sy)) >= kRivalApart && best[i] < g.rival) g.rival = best[i];
+    if (max_i(abs_i(i % kSide - sx), abs_i(i / kSide - sy)) >= set.rival_px && best[i] < g.rival) g.rival = best[i];
   return g;
 }
 
@@ -306,7 +304,7 @@ void measure(const Settings& set, const Reduced& before, const Reduced& after, c
   // The alignment starts within half a middle pixel of the place and may go this far, 1/256 px.
   const int room = 64 + 192 * scale;
   // Every pixel read stays inside the picture: the search around, the alignment, one to interpolate.
-  const int margin = (kRefine + 1) * scale + 1;
+  const int margin = (set.refine_px + 1) * scale + 1;
   const int w = before.width, h = before.height, bw = w / kCols, bh = h / kRows;
   out = {0, 0, 0, 0, 0, 0, KILO_BLOCK_STATE_OUTSIDE};
   Rect r{b % kCols * bw, b / kCols * bh, 0, 0};
@@ -361,8 +359,8 @@ void measure(const Settings& set, const Reduced& before, const Reduced& after, c
   const Rect hr{r.x0 / scale, r.y0 / scale, r.x1 / scale, r.y1 / scale};
   const Sums sa = sums(k.mid[0], kMidW, hr);
   int best = kCostFull + 1, bx = 0, by = 0;
-  for (int dy = -kRefine; dy <= kRefine; ++dy)
-    for (int dx = -kRefine; dx <= kRefine; ++dx) {
+  for (int dy = -set.refine_px; dy <= set.refine_px; ++dy)
+    for (int dx = -set.refine_px; dx <= set.refine_px; ++dx) {
       const int c = window_cost(k.mid[0], k.mid[1], kMidW, hr, hx + dx, hy + dy, sa);
       if (c < best) {
         best = c;
@@ -377,7 +375,7 @@ void measure(const Settings& set, const Reduced& before, const Reduced& after, c
   if (va <= 0 || det <= 0) return;
   const int start_x = scale * bx * kSubPx, start_y = scale * by * kSubPx;
   int dx = start_x, dy = start_y, cost = kCostFull;
-  for (int step = 0; step <= kAlignSteps; ++step) {
+  for (int step = 0; step <= set.align_rounds; ++step) {
     // The second picture under the block at (dx, dy), 1/16 grey level.
     const int ix = dx >> 8, iy = dy >> 8, fx = dx & 255, fy = dy & 255;
     // A row of it between the columns, 1/256; then between two such rows.
@@ -408,7 +406,7 @@ void measure(const Settings& set, const Reduced& before, const Reduced& after, c
     const int64_t vb = sbb * n - int64_t(sb) * sb;
     if (vb < 256) return;
     cost = cost_of(int64_t(sab) * n - int64_t(sum) * sb, uint64_t(va), uint64_t(vb));
-    if (step == kAlignSteps) break;
+    if (step == set.align_rounds) break;
     // Contrast: the first picture's over the second's, 1/4096 (vb is x 256: 16 squared).
     const int gain = int(isqrt((uint64_t(va) << 24) / uint64_t(vb / 256)));
     if (gain < 1024 || gain > 16384) return;
@@ -434,7 +432,7 @@ void measure(const Settings& set, const Reduced& before, const Reduced& after, c
     dx += max_i(-kSubPx, min_i(kSubPx, mx));
     dy += max_i(-kSubPx, min_i(kSubPx, my));
     if (abs_i(dx - start_x) > room || abs_i(dy - start_y) > room) return;
-    if (abs_i(mx) + abs_i(my) <= 8) step = kAlignSteps - 1;  // under 1/32 px: only the match there
+    if (abs_i(mx) + abs_i(my) <= 8) step = set.align_rounds - 1;  // under 1/32 px: only the match there
   }
   out.match = uint8_t((kCostFull - cost) * 100 / kCostFull);
   if (out.match < set.match_pct) return;
@@ -503,7 +501,7 @@ int consensus(const Settings& set, Block* blocks, const int* use, int n, int sca
   const uint32_t agree2 = agree * agree;
   const int max_sin = set.search_deg * kDegQ16 / 4 * 4 / 3;  // 1/16384; a third more than was searched
   uint32_t best_off = UINT32_MAX;
-  const int every = 1 + n * (n - 1) / 2 / kProposals;
+  const int every = 1 + n * (n - 1) / 2 / set.proposals;
   int pair = 0;
   for (int i = 0; i < n; ++i)
     for (int j = i + 1; j < n; ++j) {
@@ -603,7 +601,7 @@ void self_motion(const state::Body& body, const Reduced& after, const Reduced& b
   Rigid second;
   uint16_t second_spread;
   const int others = consensus(set, out.blocks, use, rest, scale, false, second, second_spread);
-  m.others = uint8_t(others >= kGroupMin ? others : 0);
+  m.others = uint8_t(others >= set.group_min ? others : 0);
 
   // The quality is the worst test's. In the order of what comes first: with no texture nothing else means much.
   m.quality = 100;

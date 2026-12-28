@@ -141,6 +141,12 @@ def _pack(r: dict[str, Any]) -> str:
     return f"{r['move']} refused for the battery: {r['mv']} mV{' at rest' if r['at_rest'] else ''}, needs {r['need_mv']} ({r['plays']} plays)"
 
 
+def _silence(r: dict[str, Any]) -> str:
+    why = {"PASS": f"{r['part'] or 'a pass'} took {r['part_ms']} ms", "FLASH": "the board was being flashed",
+           "UPDATE": "a kernel update was writing the card", "RUNNER": "the behaviour runner stood still"}.get(r["why"], low(r["why"]))
+    return f"the board heard NOTHING of the mind for {r['ms'] / 1000:.2f} s: {why}"
+
+
 def _event(r: dict[str, Any]) -> str | None:
     if r["code"] in ("POSE_REACHED", "BOOT") or (r["code"] == "STREAM_STOPPED" and r["arg"] == 0):
         return None  # (as planned; a start says itself: HELLO, SETTLED)
@@ -152,7 +158,7 @@ def _event(r: dict[str, Any]) -> str | None:
 
 WORDS: dict[str, Callable[[dict[str, Any]], str | None]] = {
     "KEY": _key, "REQUEST": _request, "GUARD": _guard, "INTENT": _intent, "INTENT_STEP": _step, "GET_UP": _get_up,
-    "WAY_TIPS": _way_tips, "TRAVEL": _travel, "SETTLED": _settled, "POSTURE": _posture, "PACK_REFUSAL": _pack, "EVENT": _event,
+    "WAY_TIPS": _way_tips, "TRAVEL": _travel, "SETTLED": _settled, "POSTURE": _posture, "PACK_REFUSAL": _pack, "SILENCE": _silence, "EVENT": _event,
     "START": lambda r: None,
     "PLAY_BEGIN": lambda r: f"plays {r['trick']}{', mirrored' if r['mirror'] else ''}",
     "PLAY_STOP": lambda r: f"{r['trick']} stopped ({low(r['cause'])}{', OFF BALANCE' if r['off_balance'] else ''})" + _because(r["why"]),

@@ -333,7 +333,7 @@ void test_engine_moves() {
       // it ends exactly in the posture (the body then holds it: no move), stops past 25 deg of roll
       for (int k = 0; k < engine::kJoints; k++) CHECK(t.frames[t.n_frames - 1].ang[k] == (int8_t)to.a[k]);
       CHECK(t.end_posture == b && t.flags == 0 && tricks::trick_problem(t) == nullptr);
-      CHECKF(mv.margin() >= engine::kPostureMarginMm && mv.margin() >= mv.direct_margin(), "%s to %s: %d mm",
+      CHECKF(mv.margin() >= model().change.margin_mm && mv.margin() >= mv.direct_margin(), "%s to %s: %d mm",
              engine::posture_word(a), engine::posture_word(b), (int)mv.margin());
       // what the moves ask past what a joint reaches (the intent's travel_check, known before it is sent):
       // only REST's left front knee, -45 where its servo (zero 141) stops at -32.3; nothing else
@@ -369,7 +369,7 @@ void test_engine_moves() {
 }
 
 // The planner takes a way only if the predictor (engine/predict.h, five models) says it holds. With Kilo's
-// uncertainty (the centre of mass 3 mm off) no way the nominal model keeps kPostureMarginMm (7.5 mm) inside
+// uncertainty (the centre of mass 3 mm off) no way the nominal model keeps change.margin_mm (7.5 mm) inside
 // was found to tip in a corner: not the six moves between the postures on the centre of mass moved -6..+3 mm
 // forward and -3..+3 mm to the side, nor some 4500 moves between random poses on it moved up to 12 mm. So
 // these cases are made with the corners further off (PostureMove::judge_uncertainty) and the centre of mass
@@ -402,7 +402,7 @@ void test_the_way_holds_in_every_model() {
     judged.judge_uncertainty(11);
     CHECKF(judged.build_to(m, from, to, g), "%s", judged.why() != nullptr ? judged.why() : "-");
     CHECKF(judged.way().refused == 1 && std::strcmp(judged.plan_text(), nominal.plan_text()) != 0 &&
-               judged.margin() >= engine::kPostureMarginMm && judged.margin() <= nominal.margin(),
+               judged.margin() >= model().change.margin_mm && judged.margin() <= nominal.margin(),
            "refused %d: %s (%.2f mm) against %s (%.2f mm)", judged.way().refused, judged.plan_text(),
            (double)judged.margin(), nominal.plan_text(), (double)nominal.margin());
     CHECKF(judged.way().tip.model == KILO_COM_SHIFT_LEFT && judged.way().tip.off_mm == 11, "model %d, %.1f mm",

@@ -34,7 +34,6 @@ constexpr int kCrouchN = span(kCrouchSh0, kCrouchSh1) * span(kCrouchKn0, kCrouch
 constexpr int kSettleN = span(kSettleSh0, kSettleSh1) * span(kSettleKn0, kSettleKn1);
 constexpr int kStandN = span(kStandSh0, kStandSh1) * span(kStandKn0, kStandKn1);
 constexpr int kGatherN = span(kGatherSh0, kGatherSh1) * span(kGatherKn0, kGatherKn1);
-constexpr real kUpTilt = -35;  // the head on the stand (kept clear of the front legs)
 
 real asin_(real x) { return m_atan2(x, m_sqrt(m_max((real)0, 1 - x * x))); }
 
@@ -173,14 +172,14 @@ real draw_up_room(const BodyModel& m, const Joints& j, int leg, real lean, real*
 }
 
 // How far past rest r he pitches nose up, about the tail's tip, before his centre of mass is over it (the
-// centre of mass kEdgeMm further back than the model's): going over backward. Degrees; <= 0: already over.
+// centre of mass watch.com_uncertain_mm further back than the model's): going over backward. Degrees; <= 0: already over.
 real back_tip_deg(const BodyModel& m, const Joints& j, const Rest& r) {
   V3 C = com(m, Servos::Calibrated, j);
   V3 T = tail_at(m, applied(m, Servos::Calibrated, kTailJ, j.a[kTailJ]), 1);
   real fx = r.R[0][0], fy = r.R[1][0], L = m_sqrt(fx * fx + fy * fy);  // the body's forward along the floor
   real dx = C.x - T.x, dy = C.y - T.y, dz = C.z - T.z;
   real ahead = ((r.R[0][0] * dx + r.R[0][1] * dy + r.R[0][2] * dz) * fx +
-                (r.R[1][0] * dx + r.R[1][1] * dy + r.R[1][2] * dz) * fy) / L - kEdgeMm;
+                (r.R[1][0] * dx + r.R[1][1] * dy + r.R[1][2] * dz) * fy) / L - m.watch.com_uncertain_mm;
   real up = r.R[2][0] * dx + r.R[2][1] * dy + r.R[2][2] * dz;
   return degrees(m_atan2(ahead, up));
 }
@@ -306,16 +305,16 @@ void Rear::keep(Cand* list, int* n, const Cand& c) {
 bool Rear::stand_ok(const BodyModel& m, const Joints& j, const Rest& r, RearStand* out) const {
   if (r.contacts != kHindTripod) return false;
   real pitch = -telemetry_pitch(m, r);
-  if (r.margin < kRearSideMm || m_fabs(r.roll) > 1 || pitch > g_.pitch_max || pitch < kRearMinTop) return false;
+  if (r.margin < m.rear_up.side_mm || m_fabs(r.roll) > 1 || pitch > g_.pitch_max || pitch < m.rear_up.least_pitch_deg) return false;
   LegLoad hl = leg_load(m, Servos::Calibrated, j, r, false), fl = leg_load(m, Servos::Calibrated, j, r, true);
-  if (hl.sh_kgcm > m.hold_kgcm || hl.kn_kgcm > m.hold_kgcm || fl.clear_mm < kRearPawClearMm) return false;
+  if (hl.sh_kgcm > m.hold_kgcm || hl.kn_kgcm > m.hold_kgcm || fl.clear_mm < m.rear_up.paw_clear_mm) return false;
   // room for the board's balance to take back the lean he stands with, on either side
   real kn_r = 0, kn_l = 0;
   real room = m_min(draw_up_room(m, j, kRB, m.tripod_lean_deg, &kn_r), draw_up_room(m, j, kLB, m.tripod_lean_deg, &kn_l));
   if (room < m.tripod_lean_deg) return false;
   // the pitch watch stops him before he goes over backward
   real back = back_tip_deg(m, j, r);
-  if (back <= kRearBackMarginDeg) return false;
+  if (back <= m.rear_up.back_margin_deg) return false;
   out->room_deg = room;
   out->room_kn_deg = m_max(kn_r, kn_l);
   out->back_deg = back;
@@ -390,15 +389,15 @@ bool Rear::follow_step(const BodyModel& m, const Joints& a, const Joints& b) {
   return true;
 }
 
-bool Rear::moved_ok(uint32_t may) const {
-  return (along_.contacts & ~may) == 0 && along_.drop <= kDropMaxMm && along_.share_margin >= kEdgeMm;
+bool Rear::moved_ok(const BodyModel& m, uint32_t may) const {
+  return (along_.contacts & ~may) == 0 && along_.drop <= m.change.drop_max_mm && along_.share_margin >= m.watch.com_uncertain_mm;
 }
 
 PlanState Rear::ask(const BodyModel& m, const RearGoal& g) {
   m_ = &m;
   g_ = g;
-  g_.tempo = clamp(g.tempo, kRearTempoMin, kRearTempoMax);
-  g_.pitch_max = clamp(g.pitch_max, kRearMinTop, rear_pitch_cap(m));
+  g_.tempo = clamp(g.tempo, m.rear_up.tempo_min, m.rear_up.tempo_max);
+  g_.pitch_max = clamp(g.pitch_max, m.rear_up.least_pitch_deg, rear_pitch_cap(m));
   why_ = NotMade();
   n_ = 0;
   pawed_ = false;
@@ -433,11 +432,11 @@ PlanState Rear::plan(const BodyModel& m, uint32_t steps) {
         Joints j = end_;
         j.a[kPan] = 0;
         j.a[kTilt] = 0;
-        j.a[kTailJ] = kRearTail;
+        j.a[kTailJ] = m.rear_up.tail_deg;
         set_hind(&j, sh, kn);
         if (!within_reach(m, j)) break;
         Rest r = rest(m, Servos::Calibrated, j);
-        if (r.contacts != kFeet || r.margin < kRearSideMm) break;
+        if (r.contacts != kFeet || r.margin < m.rear_up.side_mm) break;
         real ahead = shank_ahead(m, j, r);
         if (m_fabs(ahead) > m.rear_shank_mm) break;
         real pitch = -telemetry_pitch(m, r);
@@ -475,9 +474,9 @@ PlanState Rear::plan(const BodyModel& m, uint32_t steps) {
         set_front(&j, sh, kn);
         if (!within_reach(m, j)) break;
         Rest r = rest(m, Servos::Calibrated, j, &crouch_rest_);
-        if ((r.contacts & ~kMay) != 0 || support_margin(m, Servos::Calibrated, j, r) < kRearSideMm) break;
-        bool near = height(m, j, r, kTailTip) <= kShareMm;
-        for (int leg = 0; leg < planner::kLegs && near; leg++) near = height(m, j, r, kFootLF + leg) <= kShareMm;
+        if ((r.contacts & ~kMay) != 0 || support_margin(m, Servos::Calibrated, j, r) < m.rear_up.side_mm) break;
+        bool near = height(m, j, r, kTailTip) <= m.foresee.share_mm;
+        for (int leg = 0; leg < planner::kLegs && near; leg++) near = height(m, j, r, kFootLF + leg) <= m.foresee.share_mm;
         if (!near) break;
         Cand c;
         c.j = j;
@@ -490,7 +489,7 @@ PlanState Rear::plan(const BodyModel& m, uint32_t steps) {
         if (ci_ >= n_cand_) return fail(NotMade(KILO_NOT_MADE_SETTLE_FALLS));
         if (sn_ == 0) cur_ = crouch_rest_;
         if (!follow_step(m, crouch_, cand_[ci_].j)) break;
-        if (!moved_ok(kMay) || (cur_.contacts & kFeet) == 0 || m_fabs(cur_.pitch - cand_[ci_].r.pitch) > 3) {
+        if (!moved_ok(m, kMay) || (cur_.contacts & kFeet) == 0 || m_fabs(cur_.pitch - cand_[ci_].r.pitch) > 3) {
           ci_++;
           break;
         }
@@ -516,10 +515,10 @@ PlanState Rear::plan(const BodyModel& m, uint32_t steps) {
         real sh = (real)(kStandSh0 + kGrid * (gi_ / nk)), kn = (real)(kStandKn0 + kGrid * (gi_ % nk));
         gi_++;
         Joints j = crouch_;
-        set_front(&j, kRearTuck[0], kRearTuck[1]);
+        set_front(&j, m.rear_up.tuck_deg[0], m.rear_up.tuck_deg[1]);
         set_hind(&j, sh, kn);
-        j.a[kTilt] = kUpTilt;
-        if (!within_reach(m, j) || head_clear_mm(m, j) < kRearHeadClearMm) break;
+        j.a[kTilt] = m.rear_up.head_up_deg;
+        if (!within_reach(m, j) || head_clear_mm(m, j) < m.rear_up.head_clear_mm) break;
         Tripod tp = rigid(m, j);
         if (!tp.ok) break;
         Rest from = pitched(tp.pitch);
@@ -534,7 +533,7 @@ PlanState Rear::plan(const BodyModel& m, uint32_t steps) {
         break;
       }
       case Step::Gather: {
-        // the gather: on the hind feet and the tail tip once the paws fold, the centre of mass kRearSideMm
+        // the gather: on the hind feet and the tail tip once the paws fold, the centre of mass rear_up.side_mm
         // inside; the front legs straight down to the floor until then; the candidates by the most a hind
         // servo carries with the paws up (GatherPath tries them)
         if (gi_ >= kGatherN) {
@@ -548,22 +547,22 @@ PlanState Rear::plan(const BodyModel& m, uint32_t steps) {
         real sh = (real)(kGatherSh0 + kGrid * (gi_ / nk)), kn = (real)(kGatherKn0 + kGrid * (gi_ % nk));
         gi_++;
         Joints t = crouch_;
-        set_front(&t, kRearTuck[0], kRearTuck[1]);
+        set_front(&t, m.rear_up.tuck_deg[0], m.rear_up.tuck_deg[1]);
         set_hind(&t, sh, kn);
-        t.a[kTilt] = kUpTilt;
+        t.a[kTilt] = m.rear_up.head_up_deg;
         if (!within_reach(m, t)) break;
         Tripod tp = rigid(m, t);
         if (!tp.ok) break;
         Rest from = pitched(tp.pitch);
         Rest rt = rest(m, Servos::Calibrated, t, &from);
-        if (rt.contacts != kHindTripod || rt.margin < kRearSideMm || m_fabs(rt.roll) > 1) break;
+        if (rt.contacts != kHindTripod || rt.margin < m.rear_up.side_mm || m_fabs(rt.roll) > 1) break;
         Joints j;
         if (!front_down(m, t, rt, &j)) break;
         j.a[kTilt] = settle_j_.a[kTilt];
         Rest r = rest(m, Servos::Calibrated, j, &rt);
         if ((r.contacts & ~kMay) != 0 || (r.contacts & kHindTripod) != kHindTripod) break;
         bool near = true;
-        for (int leg = kLF; leg <= kRF && near; leg++) near = height(m, j, r, kFootLF + leg) <= kShareMm;
+        for (int leg = kLF; leg <= kRF && near; leg++) near = height(m, j, r, kFootLF + leg) <= m.foresee.share_mm;
         if (!near) break;
         Cand c;
         c.j = j;
@@ -587,7 +586,7 @@ PlanState Rear::plan(const BodyModel& m, uint32_t steps) {
         const Joints& bj = seg_ == 0 ? cand_[w].j : stands_[s].j;
         if (sn_ == 0 && seg_ == 0) cur_ = settle_rest_;
         if (!follow_step(m, a, bj)) break;
-        bool ok = moved_ok(kMay) && (cur_.contacts & kHindTripod) == kHindTripod;
+        bool ok = moved_ok(m, kMay) && (cur_.contacts & kHindTripod) == kHindTripod;
         if (ok && seg_ == 1) ok = cur_.contacts == kHindTripod && m_fabs(cur_.pitch - stands_[s].r.pitch) <= 3;
         if (!ok) {
           ci_++;
@@ -632,12 +631,12 @@ PlanState Rear::plan(const BodyModel& m, uint32_t steps) {
           drop_ = along_.drop;
           drop_at_ = fi_;
         }
-        if (along_.drop > kDropMaxMm) return fail_at(KILO_NOT_MADE_DROPS, fi_, along_.drop);
+        if (along_.drop > m.change.drop_max_mm) return fail_at(KILO_NOT_MADE_DROPS, fi_, along_.drop);
         if (along_.share_margin < edge_) {
           edge_ = along_.share_margin;
           edge_at_ = fi_;
         }
-        if (along_.share_margin < kEdgeMm) return fail_at(KILO_NOT_MADE_NEAR_EDGE, fi_, along_.share_margin);
+        if (along_.share_margin < m.watch.com_uncertain_mm) return fail_at(KILO_NOT_MADE_NEAR_EDGE, fi_, along_.share_margin);
         // the servos: the peak, and how long they carry how much, counted as the predictor counts it (what he
         // is let carry is the player's to say: limits/limits.h)
         frame_load_[fi_] = along_.load_hi;
@@ -660,7 +659,7 @@ PlanState Rear::plan(const BodyModel& m, uint32_t steps) {
         // a stop at the end of frame fi_: the landing's first move (the rest of it is the path, checked
         // above), or without one the straight line to STAND
         if (fi_ >= n_ - 1) {
-          finish();
+          finish(m);
           return state_;
         }
         if (land_[fi_] == fi_) {  // a frame on the way down: the stop goes on with it
@@ -683,10 +682,10 @@ PlanState Rear::plan(const BodyModel& m, uint32_t steps) {
           stop_drop_ = along_.drop;
           stop_at_ = fi_;
         }
-        if (along_.drop > kDropMaxMm) return fail_at(KILO_NOT_MADE_STOP_DROPS, fi_, along_.drop);
+        if (along_.drop > m.change.drop_max_mm) return fail_at(KILO_NOT_MADE_STOP_DROPS, fi_, along_.drop);
         if (along_.share_margin < stop_margin_) stop_margin_ = along_.share_margin;
-        if (along_.share_margin < kEdgeMm) return fail_at(KILO_NOT_MADE_STOP_NEAR_EDGE, fi_, along_.share_margin);
-        if (along_.pitch_hi > m_max(rests_[fi_].pitch, rests_[top_frame_].pitch) + kRearStopRiseDeg)
+        if (along_.share_margin < m.watch.com_uncertain_mm) return fail_at(KILO_NOT_MADE_STOP_NEAR_EDGE, fi_, along_.share_margin);
+        if (along_.pitch_hi > m_max(rests_[fi_].pitch, rests_[top_frame_].pitch) + m.rear_up.stop_rise_deg)
           return fail_at(KILO_NOT_MADE_STOP_PITCHES, fi_, along_.pitch_hi);
         fi_++;
         break;
@@ -704,45 +703,45 @@ void Rear::frames() {
   const uint8_t ease = tricks::kCosine;
   Joints look = end_;
   look.a[kPan] = 0;
-  look.a[kTailJ] = kRearTail;
+  look.a[kTailJ] = m.rear_up.tail_deg;
   look.a[kTilt] = 15;
   add("look", look, ticks(15, tempo), ticks(5, tempo), ease);
-  add("crouch", crouch_, move_ticks(look, crouch_, kRearSlowDps * tempo, ticks(20, tempo)), ticks(5, tempo), ease);
+  add("crouch", crouch_, move_ticks(look, crouch_, m.rear_up.slow_dps * tempo, ticks(20, tempo)), ticks(5, tempo), ease);
   settle_frame_ = n_;
-  add("settle", settle_j_, move_ticks(crouch_, settle_j_, kRearSlowDps * tempo, ticks(10, tempo)), ticks(5, tempo), ease);
+  add("settle", settle_j_, move_ticks(crouch_, settle_j_, m.rear_up.slow_dps * tempo, ticks(10, tempo)), ticks(5, tempo), ease);
   // gather and rear: quick, the hind servos past what they hold only while they last
-  add("gather", gather_j_, move_ticks(settle_j_, gather_j_, kRearQuickDps, 4), 0, ease);
-  add("rear", stand_j_, move_ticks(gather_j_, stand_j_, kRearQuickDps, 4), ticks(kRearTopHoldTicks, tempo), ease);
+  add("gather", gather_j_, move_ticks(settle_j_, gather_j_, m.rear_up.quick_dps, 4), 0, ease);
+  add("rear", stand_j_, move_ticks(gather_j_, stand_j_, m.rear_up.quick_dps, 4), ticks(m.rear_up.top_hold_ticks, tempo), ease);
   top_frame_ = n_ - 1;
   if (g_.paw) {
     // the stretch: both paws up and forward, then one bat with each (a swipe down and back up), each only
     // where he still stands on the hind feet and the tail with the paws so
     Joints up = stand_j_;
-    set_front(&up, kRearReach[0], kRearReach[1]);
+    set_front(&up, m.rear_up.reach_deg[0], m.rear_up.reach_deg[1]);
     Rest r = rest(m, Servos::Calibrated, up, &stand_rest_);
     RearStand st;
-    if (within_reach(m, up) && stand_ok(m, up, r, &st) && head_clear_mm(m, up) >= kRearHeadClearMm) {
-      add("stretch", up, move_ticks(stand_j_, up, kRearQuickDps, ticks(15, tempo)), ticks(15, tempo), ease);
+    if (within_reach(m, up) && stand_ok(m, up, r, &st) && head_clear_mm(m, up) >= m.rear_up.head_clear_mm) {
+      add("stretch", up, move_ticks(stand_j_, up, m.rear_up.quick_dps, ticks(15, tempo)), ticks(15, tempo), ease);
       stand_.reach_mm = paw_height(m, up, r);
       pawed_ = true;
       for (int leg = kLF; leg <= kRF; leg++) {
         Joints bat = up;
-        set_leg(&bat, leg, kRearTuck[0], kRearTuck[1]);
+        set_leg(&bat, leg, m.rear_up.tuck_deg[0], m.rear_up.tuck_deg[1]);
         Rest rb = rest(m, Servos::Calibrated, bat, &r);
-        if (!stand_ok(m, bat, rb, &st) || head_clear_mm(m, bat) < kRearHeadClearMm) continue;
-        add(leg == kLF ? "bat_l" : "bat_r", bat, move_ticks(up, bat, kRearQuickDps, 4), ticks(3, tempo), ease);
-        add("unbat", up, move_ticks(bat, up, kRearQuickDps, 4), ticks(5, tempo), ease);
+        if (!stand_ok(m, bat, rb, &st) || head_clear_mm(m, bat) < m.rear_up.head_clear_mm) continue;
+        add(leg == kLF ? "bat_l" : "bat_r", bat, move_ticks(up, bat, m.rear_up.quick_dps, 4), ticks(3, tempo), ease);
+        add("unbat", up, move_ticks(bat, up, m.rear_up.quick_dps, 4), ticks(5, tempo), ease);
       }
-      add("fold", stand_j_, move_ticks(up, stand_j_, kRearQuickDps, ticks(12, tempo)), ticks(5, tempo), ease);
+      add("fold", stand_j_, move_ticks(up, stand_j_, m.rear_up.quick_dps, ticks(12, tempo)), ticks(5, tempo), ease);
     }
   }
   // the way down: the way up backwards, ending standing
   down_frame_ = n_;
-  add(kRearDown, gather_j_, move_ticks(stand_j_, gather_j_, kRearLowerDps, 4), 0, ease);
-  add("resettle", settle_j_, move_ticks(gather_j_, settle_j_, kRearQuickDps, 4), ticks(5, tempo), ease);
+  add(kRearDown, gather_j_, move_ticks(stand_j_, gather_j_, m.rear_up.lower_dps, 4), 0, ease);
+  add("resettle", settle_j_, move_ticks(gather_j_, settle_j_, m.rear_up.quick_dps, 4), ticks(5, tempo), ease);
   int recrouch = n_;
-  add("recrouch", crouch_, move_ticks(settle_j_, crouch_, kRearSlowDps * tempo, ticks(10, tempo)), ticks(5, tempo), ease);
-  add("stand", end_, move_ticks(crouch_, end_, kRearSlowDps * tempo, ticks(20, tempo)), ticks(10, tempo), ease);
+  add("recrouch", crouch_, move_ticks(settle_j_, crouch_, m.rear_up.slow_dps * tempo, ticks(10, tempo)), ticks(5, tempo), ease);
+  add("stand", end_, move_ticks(crouch_, end_, m.rear_up.slow_dps * tempo, ticks(20, tempo)), ticks(10, tempo), ease);
   if (n_ >= kMaxFrames) {
     fail(NotMade(KILO_NOT_MADE_FRAMES));
     return;
@@ -755,7 +754,7 @@ void Rear::frames() {
   for (int i = down_frame_; i < n_; i++) land_[i] = (uint8_t)i;
 }
 
-void Rear::finish() {
+void Rear::finish(const BodyModel& m) {
   trick_ = {};
   trick_.name = kRearName;
   trick_.design = tricks::move_design(kRearName);
@@ -765,7 +764,7 @@ void Rear::finish() {
   for (int k = 0; k < kJoints; k++) trick_.joint_mask = (uint16_t)(trick_.joint_mask | (1u << tricks::kCanonical[k]));
   trick_.end_posture = KILO_POSTURE_STAND;
   trick_.frames = kf_;
-  trick_.stop_ticks = (uint8_t)kRearStopTicks;
+  trick_.stop_ticks = (uint8_t)m.rear_up.stop_ticks;
   trick_.checks = tricks::Checks::Own;
   trick_.watch_from = kRearWatchFrom;
   trick_.watch_until = (uint8_t)(n_ - 1);  // ...until he stands up at the end

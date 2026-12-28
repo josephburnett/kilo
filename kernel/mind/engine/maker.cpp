@@ -276,11 +276,14 @@ PlanState TrickMaker::plan(const state::Body& m, const MakeAsk& a) {
   }
 }
 
+bool TrickMaker::stretch_ahead(const state::Body& m) const { return warm_ && !stretch_.warmed(m, warm_goal_); }
+bool TrickMaker::ahead(const state::Body& m) const { return stretch_ahead(m) || !skills_.all_screened(); }
+
 // (Not beside a making of the same engine: it would be the same memory.)
 void TrickMaker::plan_ahead(const state::Body& m, uint32_t steps) {
   Budget b(steps);
   const bool making = state() == PlanState::Planning;
-  if (stretch_ahead() && !(making && kind_ == Kind::Stretch)) stretch_.warm(m, warm_goal_, b.remaining());
+  if (stretch_ahead(m) && !(making && kind_ == Kind::Stretch)) stretch_.warm(m, warm_goal_, b.remaining());
   if (!(making && kind_ == Kind::Skill)) skills_.screen_all(m, b.remaining());
 }
 

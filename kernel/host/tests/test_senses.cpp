@@ -460,6 +460,21 @@ void test_a_sensor_that_dies_in_the_get_up() {
   nothing_but_down(r, at, 0);
 }
 
+// The loop stands still: past what the board waits it is recorded with its length; a shorter one is not.
+void test_a_silence_of_the_mind() {
+  Rig r;
+  r.start();
+  r.run_ms(3000);
+  const uint32_t wait = (uint32_t)kSpec.params.wd_stop_ms;
+  r.body.clock.advance_ms(wait - 150);
+  r.run_ms(1000);
+  CHECK(count_kind(r.records(), KILO_WALK_RECORD_SILENCE) == 0);
+  r.body.clock.advance_ms(3 * wait);
+  r.run_ms(1000);
+  const auto said = all<kilo_rec_silence_t>(r.records(), KILO_WALK_RECORD_SILENCE);
+  CHECKF(said.size() == 1 && said[0].v.why == KILO_SILENCE_WHY_PASS && said[0].v.ms >= 3 * wait && said[0].v.ms < 4 * wait, "%zu said", said.size());
+}
+
 // The board's word that he is down on a low pack is recorded with what would follow from it, and nothing follows.
 void test_what_the_board_says_of_him_down() {
   Rig r;
@@ -500,6 +515,7 @@ int main() {
   test_a_sensor_that_dies_in_a_walk();
   test_a_sensor_that_dies_at_rest();
   test_a_sensor_that_dies_in_the_get_up();
+  test_a_silence_of_the_mind();
   test_what_the_board_says_of_him_down();
   test_two_readings_in_a_pass();
   return report("senses");

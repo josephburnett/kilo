@@ -196,25 +196,34 @@ void kl_ground_of(const double* counted, int n, kl_ground* o) {
   *o = {g.n, g.mean, g.sd};
 }
 
+static void* said_of(const Segment& s, kl_segment* o) {
+  *o = {};
+  say(o->what, s.what);
+  o->k0 = s.from, o->n_keys = (int32_t)s.keys.size(), o->n_ticks = (int32_t)s.ticks.size(), o->n_steps = (int32_t)s.steps.size();
+  o->start = s.start, o->lying = s.lying;
+  return new Segment(s);
+}
 void* kl_segment_of(const void* h, uint32_t run, int tricks, int min_ticks, kl_segment* o) {
   const std::vector<Run> all = recording::runs(rec(h));
   const Run* of = find(all, run);
   Segment s;
-  if (of == nullptr || !segment_of(rec(h), *of, tricks != 0, min_ticks, &s)) return nullptr;
-  *o = {};
-  say(o->what, s.what);
-  o->k0 = s.from, o->n_keys = (int32_t)s.keys.size(), o->n_ticks = (int32_t)s.ticks.size(), o->n_steps = (int32_t)s.steps.size();
-  return new Segment(s);
+  return of != nullptr && segment_of(rec(h), *of, tricks != 0, min_ticks, &s) ? said_of(s, o) : nullptr;
 }
-void kl_segment_read(const void* segment, kl_key* keys, kl_segment_tick* ticks, kl_segment_step* steps) {
+void* kl_segment_of_play(const void* h, int64_t play_us, int min_ticks, kl_segment* o) {
+  Segment s;
+  for (const recording::Play& p : recording::plays(rec(h)))
+    if (p.run == 0 && p.play_us == play_us && segment_of(rec(h), p, min_ticks, &s)) return said_of(s, o);
+  return nullptr;
+}
+void kl_segment_read(const void* segment, kcd_key* keys, kl_segment_tick* ticks, kl_segment_step* steps) {
   const Segment& s = *static_cast<const Segment*>(segment);
-  for (const auto& [tick, p] : s.keys) {
-    kl_key& k = *keys++;
-    k = {tick, {}, {}, p.pitch, p.roll, p.flags, p.support};
-    memcpy(k.leg, p.leg, sizeof k.leg);
-    memcpy(k.head, p.head, sizeof k.head);
+  for (const Segment::Key& of : s.keys) {
+    kcd_key& k = *keys++;
+    k = {of.at_s, of.tick, {}, {}, of.pose.pitch, of.pose.roll, of.pose.flags, of.pose.support};
+    memcpy(k.leg, of.pose.leg, sizeof k.leg);
+    memcpy(k.head, of.pose.head, sizeof k.head);
   }
-  for (const Segment::At& t : s.ticks) *ticks++ = {t.pitch, t.roll, t.corr_pitch, t.corr_roll};
+  for (const Segment::At& t : s.ticks) *ticks++ = {t.pitch, t.roll, t.corr_pitch, t.corr_roll, t.ref_pitch, t.ref_roll};
   for (const Segment::Step& x : s.steps) {
     steps->at = x.at;
     say(steps->experiment, x.experiment);

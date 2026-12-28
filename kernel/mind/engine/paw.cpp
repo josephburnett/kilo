@@ -17,13 +17,6 @@ using planner::stability;
 
 namespace {
 
-// STAND (the posture's joints, as body/src/core/posture.cpp holds them: shoulders 30, -30, knees 30, -30)
-constexpr const int32_t* kStandShoulder = kSpec.postures.stand.angles + 3;
-constexpr const int32_t* kStandKnee = kSpec.postures.stand.angles + 7;
-constexpr int kLeanDxMax = kSpec.loops.wash_face.lean_max_mm;     // mm
-constexpr real kLeanRollMax = kBuilt.loops.wash_face.lean_roll_max_deg;   // degrees
-constexpr real kRollCost = kBuilt.loops.wash_face.roll_cost;      // a degree of roll costs as this many mm of shift (squared)
-constexpr int kPostureTicks = kSpec.params.posture_ticks;  // back to STAND no quicker than the body's own posture change
 constexpr uint8_t kSupport = (1u << RF) | (1u << RB) | (1u << LB);  // the left paw up
 
 struct Pose {
@@ -69,53 +62,56 @@ bool PawWash::build(const BodyModel& m, const PawGoal& g) {
     why_ = NotMade(KILO_NOT_MADE_FROM);
     return false;
   }
-  real tempo = clamp(g.tempo, kPawTempoMin, kPawTempoMax);
-  int strokes = g.strokes < 1 ? 1 : g.strokes > kPawStrokesMax ? kPawStrokesMax : g.strokes;
+  const auto& w = m.wash_face;
+  real tempo = clamp(g.tempo, w.tempo_min, w.tempo_max);
+  int strokes = g.strokes < 1 ? 1 : g.strokes > w.strokes_max ? w.strokes_max : g.strokes;
   auto T = [&](int n) { return round_i((real)n / tempo) > 1 ? round_i((real)n / tempo) : 1; };
 
   // STAND's feet
+  Joints stand;
+  posture_joints(KILO_POSTURE_STAND, &stand);
   Pose base;
   real h = 0;
   for (int leg = 0; leg < kLegs; leg++) {
-    leg_foot(m, leg, (real)kStandShoulder[leg], (real)kStandKnee[leg], &base.x[leg], &base.z[leg]);
+    leg_foot(m, leg, stand.a[shoulder(leg)], stand.a[knee(leg)], &base.x[leg], &base.z[leg]);
     h += base.z[leg] / kLegs;
   }
-  // the weight onto the three feet: the least shift and roll (roll costing kRollCost) that keeps
-  // the centre of mass kPawMarginMm inside them with the paw up and at the bottom of a stroke
+  // the weight onto the three feet: the least shift and roll (roll costing wash_face.roll_cost) that keeps
+  // the centre of mass wash_face.margin_mm inside them with the paw up and at the bottom of a stroke
   real dx = 0, roll = 0;
   for (int it = 0; it < 40; it++) {
     real worst = 1e9, g0 = 0, g1 = 0;
     for (int s = 0; s < 2; s++) {
-      real pz = kPawZ + (s ? kStrokeMm : 0);
-      real m0 = margin_of(m, pose(m, base, h, dx, roll, true, kPawX, pz), roll);
+      real pz = w.paw_z_mm + (s ? w.stroke_mm : 0);
+      real m0 = margin_of(m, pose(m, base, h, dx, roll, true, w.paw_x_mm, pz), roll);
       if (m0 < worst) {
         worst = m0;
-        g0 = margin_of(m, pose(m, base, h, dx + (real)0.5, roll, true, kPawX, pz), roll) - m0;
-        g1 = margin_of(m, pose(m, base, h, dx, roll + (real)0.5, true, kPawX, pz), roll + (real)0.5) - m0;
+        g0 = margin_of(m, pose(m, base, h, dx + (real)0.5, roll, true, w.paw_x_mm, pz), roll) - m0;
+        g1 = margin_of(m, pose(m, base, h, dx, roll + (real)0.5, true, w.paw_x_mm, pz), roll + (real)0.5) - m0;
         g0 /= (real)0.5;
         g1 /= (real)0.5;
       }
     }
     margin_ = worst;
-    if (worst >= kPawMarginMm - (real)0.05) break;
-    real nn = g0 * g0 + g1 * g1 / kRollCost;
+    if (worst >= w.margin_mm - (real)0.05) break;
+    real nn = g0 * g0 + g1 * g1 / w.roll_cost;
     if (nn < (real)1e-9) break;
-    real l = (kPawMarginMm + (real)0.1 - worst) / nn;
-    dx = clamp(dx + g0 * l, -kLeanDxMax, kLeanDxMax);
-    roll = clamp(roll + g1 * l / kRollCost, -kLeanRollMax, kLeanRollMax);
+    real l = (w.margin_mm + (real)0.1 - worst) / nn;
+    dx = clamp(dx + g0 * l, -w.lean_max_mm, w.lean_max_mm);
+    roll = clamp(roll + g1 * l / w.roll_cost, -w.lean_roll_max_deg, w.lean_roll_max_deg);
   }
   dx_ = dx;
   roll_ = roll;
-  if (margin_ < kPawMarginMm - (real)0.5) {
+  if (margin_ < w.margin_mm - (real)0.5) {
     why_ = NotMade(KILO_NOT_MADE_LEAN);
     return false;
   }
   bool ok = true;
   Pose lean = pose(m, base, h, dx, roll, false, 0, 0);
-  Pose up = pose(m, base, h, dx, roll, true, kPawX, kPawZ);
-  Pose top = pose(m, base, h, dx, roll, true, kPawX, kPawZ + kStrokeMm);
+  Pose up = pose(m, base, h, dx, roll, true, w.paw_x_mm, w.paw_z_mm);
+  Pose top = pose(m, base, h, dx, roll, true, w.paw_x_mm, w.paw_z_mm + w.stroke_mm);
   Pose off = lean;  // the paw just off the floor where it stood: the weight leaves it slowly
-  off.z[LF] -= kPawOffMm;
+  off.z[LF] -= w.off_mm;
   // the frames: the lean (held), the paw off the floor, up (held), a stroke down and up (the
   // loop), the paw down, STAND
   // the lean held until the servos have it (their dead time and 1.5 time constants, and two ticks)
@@ -123,17 +119,17 @@ bool PawWash::build(const BodyModel& m, const PawGoal& g) {
   int settle = m.settle_ticks() + 2;
   const bool sitting = g.from.in(KILO_POSTURE_SIT);
   int n = 0;
-  if (sitting && !posture_frame(KILO_POSTURE_STAND, T(25) > kPostureTicks ? T(25) : kPostureTicks, &frames_[n++]))
+  if (sitting && !posture_frame(KILO_POSTURE_STAND, T(25) > m.posture_ticks ? T(25) : m.posture_ticks, &frames_[n++]))
     ok = false;
   const int o = n;  // the frames from STAND on
   frame(&frames_[n++], m, lean, 0, 0, 0, T(20), T(4) > settle ? T(4) : settle, &ok);
   frame(&frames_[n++], m, off, 0, 0, 0, T(16), 0, &ok);
-  frame(&frames_[n++], m, up, 0, kHeadTilt, 0, T(15), 20, &ok);
-  frame(&frames_[n++], m, top, 0, kHeadTilt + kNodDeg, 0, T(8), 0, &ok);
-  frame(&frames_[n++], m, up, 0, kHeadTilt, 0, T(8), 0, &ok);
+  frame(&frames_[n++], m, up, 0, w.head_tilt_deg, 0, T(15), 20, &ok);
+  frame(&frames_[n++], m, top, 0, w.head_tilt_deg + w.nod_deg, 0, T(8), 0, &ok);
+  frame(&frames_[n++], m, up, 0, w.head_tilt_deg, 0, T(8), 0, &ok);
   frame(&frames_[n++], m, lean, 0, 0, 0, T(15), 0, &ok);
-  frame(&frames_[n++], m, base, 0, 0, 0, T(20) > kPostureTicks ? T(20) : kPostureTicks, 0, &ok);
-  if (sitting && !posture_frame(KILO_POSTURE_SIT, T(25) > kPostureTicks ? T(25) : kPostureTicks, &frames_[n++]))
+  frame(&frames_[n++], m, base, 0, 0, 0, T(20) > m.posture_ticks ? T(20) : m.posture_ticks, 0, &ok);
+  if (sitting && !posture_frame(KILO_POSTURE_SIT, T(25) > m.posture_ticks ? T(25) : m.posture_ticks, &frames_[n++]))
     ok = false;
   if (!ok) {
     why_ = NotMade(KILO_NOT_MADE_REACH);
@@ -154,7 +150,7 @@ bool PawWash::build(const BodyModel& m, const PawGoal& g) {
   trick_.exp_roll = (int8_t)round_i(roll);
   trick_.exp_pitch = 0;
   trick_.frames = frames_;
-  trick_.stop_ticks = kPostureTicks;
+  trick_.stop_ticks = m.posture_ticks;
   const char* p = tricks::trick_problem(trick_);
   if (p != nullptr) {
     why_ = NotMade(KILO_NOT_MADE_BAD_TRICK, p);

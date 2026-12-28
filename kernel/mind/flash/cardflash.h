@@ -7,7 +7,7 @@
 // can tell without a network.
 //
 // When: once per boot, after the body's first HELLO and its first TELEMETRY
-// (the battery), or kHelloWaitUs after the link came up with no HELLO
+// (the battery), or card_hello_ms after the link came up with no HELLO
 // (no firmware, a broken one, or the body is off), and only while the card
 // is free (poll(card_free): no kernel update writing it, no laptop
 // flash holding the UART).
@@ -36,7 +36,7 @@
 //      TELEMETRY (no firmware), there is no reading and no refusal.
 //   6. otherwise FLASH: then FLASHED (the HELLO after the reset reports the
 //      image's build) or FAILED (the flasher's error; recorded once the
-//      body's HELLO comes again, or kHelloWaitUs after the flasher ended).
+//      body's HELLO comes again, or card_hello_ms after the flasher ended).
 // A flash attempt is never repeated within a boot, and nothing here reboots
 // anything, so there is no loop.
 //
@@ -123,7 +123,6 @@ class CardFlashHost {
 
 class CardFlash {
  public:
-  static constexpr uint64_t kHelloWaitUs = 3000000;     // no HELLO this long after begin(): decide without one
   static constexpr uint64_t kTelemetryWaitUs = 1000000; // after the HELLO, wait this long for a TELEMETRY
   static constexpr uint32_t kLogLines = 48;             // log lines kept in the result file, at most
   static constexpr uint32_t kResultMax = 9216;

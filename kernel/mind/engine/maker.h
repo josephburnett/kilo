@@ -79,7 +79,7 @@ class TrickMaker final : public Making {
   explicit TrickMaker(Log* log = nullptr) { skills_.set_log(log); }
   // The stretch at this tempo made ahead, from STAND and from SIT.
   void warm_stretch(real tempo) { warm_ = true, warm_goal_.tempo = tempo; }
-  bool ahead() const override { return stretch_ahead() || !skills_.all_screened(); }
+  bool ahead(const state::Body& m) const override;
   // What a making of this kind would write over: the trick it made last (null: it keeps clear of it by itself).
   const tricks::Trick* writes(Kind k) const;
 
@@ -90,7 +90,7 @@ class TrickMaker final : public Making {
   PlanState begin(const state::Body& m, const MakeAsk& a) override;
   PlanState plan(const state::Body& m, const MakeAsk& a) override;
   void plan_ahead(const state::Body& m, uint32_t steps) override;
-  bool stretch_ahead() const { return warm_ && !stretch_.warmed(warm_goal_); }
+  bool stretch_ahead(const state::Body& m) const;
   template <typename Engine>
   PlanState said(PlanState s, const Engine& e) { return s == PlanState::Ready ? made(e.trick()) : s == PlanState::Failed ? failed(e.not_made()) : s; }
 

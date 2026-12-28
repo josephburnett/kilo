@@ -431,7 +431,7 @@ bool TrickPlayer::begin(uint64_t now) {
   step_ = Step::Playing;
   play_path(*trick_, speed_, prediction(), &watch_.path());
   watch_.follow(true);
-  stops_.begin(*trick_, speed_, prediction(), evidence_, model_.probe_step_s);
+  stops_.begin(*trick_, speed_, prediction(), evidence_, model_);
   return true;
 }
 

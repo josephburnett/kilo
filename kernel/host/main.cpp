@@ -27,7 +27,8 @@
 //
 //   kilo-mind-host --port /dev/pts/N | --lockstep SOCKET [--listen [ADDR:]PORT] [--authorized-keys FILE] [--reset-fifo PATH]
 //                  [--card DIR] [--duration S] [--verbose] [--remote] [--behaviour] [--seed N] [--balance]
-//                  [--camera] [--record-out FILE]
+//                  [--camera] [--record-out FILE] [--set NUMBER=VALUE ...]
+// --set: a number of the model other than the spec's ("loops.eyes.flashes=5"), for a study.
 //
 // --record-out: at the end, the flight recorder's blocks as they are in RAM, to FILE (the tests compare runs).
 //
@@ -56,6 +57,7 @@
 #include "update/updater.h"
 
 #include "body_port.h"
+#include "core/numbers.h"
 #include "mind.h"
 #include "net_posix.h"
 #include "made_pictures.h"
@@ -222,6 +224,7 @@ int main(int argc, char** argv) {
   double duration_s = -1;
   bool verbose = false;
   MindConfig cfg;
+  static ModelNumbers numbers;  // --set
   cfg.mind_build = (uint32_t)KILO_MIND_BUILD;
   cfg.stats_period_ms = 1000;
   bool seeded = false;
@@ -263,6 +266,16 @@ int main(int argc, char** argv) {
       cfg.seed = strtoull(argv[++i], &end, 10);
       if (*end != '\0') return usage();
       seeded = true;
+    } else if (strcmp(argv[i], "--set") == 0 && i + 1 < argc) {
+      char* to = strchr(argv[++i], '=');
+      char why[160] = "--set NUMBER=VALUE";
+      if (to != nullptr) *to = '\0';
+      const double v = to != nullptr ? strtod(to + 1, &end) : 0;
+      if (to == nullptr || end == to + 1 || *end != '\0' || !set_number(&numbers, argv[i], v, why)) {
+        fprintf(stderr, "kilo-mind-host: %s\n", why);
+        return 64;
+      }
+      cfg.numbers = &numbers;
     } else if (strcmp(argv[i], "--balance") == 0) {
       cfg.balance = true;
     } else {

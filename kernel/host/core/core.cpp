@@ -4,6 +4,7 @@
 #include <string.h>
 #include <memory>
 #include <vector>
+#include "core/numbers.h"
 #include "core/replay.h"
 #include "engine/heading.h"
 #include "engine/paw.h"
@@ -160,30 +161,12 @@ extern "C" {
 // ---- a recording through the stages
 kc_replay* kc_replay_new(const char* const* names, const double* values, int n, char why[160]) {
   kilo::ModelNumbers numbers;
-  for (int i = 0; i < n; i++) {
-    for (const char* size : kilo::ModelNumbers::kSizes)
-      if (strcmp(size, names[i]) == 0) {
-        snprintf(why, 160, "%s sizes memory: it is as built (change it in protocol/model.toml)", names[i]);
-        return nullptr;
-      }
-    bool found = false;
-    numbers.each([&](const char* name, auto& v) {
-      using T = std::remove_reference_t<decltype(v)>;
-      const size_t n = strlen(name);
-      if constexpr (std::is_arithmetic_v<T>) {
-        if (strcmp(name, names[i]) == 0) v = (T)values[i], found = true;
-      } else if constexpr (std::rank_v<T> == 1) {  // (one of a row: "battery.draw.sag_mv.3")
-        if (strncmp(name, names[i], n) != 0 || names[i][n] != '.') return;
-        const unsigned long k = strtoul(names[i] + n + 1, nullptr, 10);
-        if (k < std::extent_v<T>) v[k] = (std::remove_extent_t<T>)values[i], found = true;
-      }
-    });
-    if (!found) {
-      snprintf(why, 160, "the model has no number %s", names[i]);
-      return nullptr;
-    }
-  }
+  if (!kilo::set_numbers(&numbers, names, values, n, *(char(*)[160])why)) return nullptr;
   return new kc_replay(numbers);
+}
+int kc_numbers_ok(const char* const* names, const double* values, int n, char why[160]) {
+  kilo::ModelNumbers numbers;
+  return kilo::set_numbers(&numbers, names, values, n, *(char(*)[160])why);
 }
 void kc_replay_free(kc_replay* r) { delete r; }
 int kc_replay_feed(kc_replay* r, int kind, uint64_t t_us, const uint8_t* data, int n, kc_stages_says* says) {

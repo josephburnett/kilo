@@ -220,6 +220,19 @@ struct kc_stages_says {
   uint8_t pack_residual[4];      // ... and the PACK_RESIDUAL
 };
 
+// A key of the mind's for the board in the dynamics' loop (board_loop.h): POSE's fields; tick: the one it is for, from
+// the play's first; at_s: when it was sent, seconds from it (NAN: as soon as the board takes it).
+struct kcd_key {
+  double at_s;
+  int64_t tick;
+  int16_t leg[8], head[3], pitch, roll;
+  uint8_t flags, support;
+};
+// The board at a tick of the play: the joints it sends and its correction (roll, pitch), a16; what its stream stands on.
+struct kcd_board_says {
+  int32_t out[11], corr[2], active, support, limited, on_tripod, fall;
+};
+
 struct kcd_rigid_says {
   double margin, share_margin, drop, roll_max, pitch_lo, pitch_hi, load_hi, head_mm;
   uint32_t contacts;
@@ -311,6 +324,7 @@ float kc_head_clear(const kc_body* b, const float* joints);  // engine/pop.h hea
 struct kc_replay;
 // With the model's numbers, but the n named (protocol/model.toml's tables, "loops.posture.side_deg") at values.
 // Null: a name is not one of them (why).
+int kc_numbers_ok(const char* const* names, const double* values, int n, char why[160]);  // 0 with *why: one cannot be set
 kc_replay* kc_replay_new(const char* const* names, const double* values, int n, char why[160]);
 void kc_replay_free(kc_replay* r);
 // Its records one by one, in their order; 1: the stages ran on a reading, and says has what they made of it.
@@ -354,8 +368,8 @@ int kc_state_meant(int asked);         // the resting state a posture asked for 
 // ---- what the mind judges as it runs, over a recording (replay.cpp)
 // The walk's error over all its readings, and the lag of its roll behind the prediction, 0 to max_ticks
 // (planner/errors.h). 0: too few, or a prediction that hardly moves.
-int kc_walk_error(const kc_walk_reading* in, int n, kc_walk_error_says* out);
-int kc_walk_lag(const kc_walk_reading* in, int n, int max_ticks, int* ticks, float* quality);
+int kc_walk_error(const kc_body* b, const kc_walk_reading* in, int n, kc_walk_error_says* out);
+int kc_walk_lag(const kc_body* b, const kc_walk_reading* in, int n, int max_ticks, int* ticks, float* quality);
 // The state the attitude (TELEMETRY degrees) alone names, still: intent/table.h state_name(), "UNKNOWN" for none.
 const char* kc_lies(const kc_body* b, float pitch, float roll);
 // Degrees still to turn to upright through the side the get-up throws over (tricks/model.h roll_to_go_a16).
@@ -393,15 +407,32 @@ int kcd_solve3(const double* m, const double* v, double* x);
 // ---- the trick dynamics (sim/dynamics.h; play.cpp), on the same body
 const char* kcd_point_name(int p);  // the dynamics' points: engine/rest.h's, then the head's
 // frames: n rows of kKcSimFrame doubles (11 joints, NaN as the frame before; dur, hold, easing). board: the
-// board in the loop, or null (sim/dynamics.h BoardTick). kcd_free() what it returns.
+// board in the loop (kcd_board), or null. kcd_free() what it returns.
 constexpr int kKcSimFrame = 14;
-void* kcd_play(const void* b, const kcd_play_ask* ask, const double* frames, int n,
-               void (*board)(void*, int, const double*, double*, int*));
+void* kcd_play(const void* b, const kcd_play_ask* ask, const double* frames, int n, void* board);
+// The board's own code standing in a posture, to be given the keys of a play (board_loop.h). library: its library's handle
+// (a copy nobody else has: it keeps one board); kp_q8: SET_BALANCE's, < 0: never sent, the balance off.
+void* kcd_board(void* library, int posture, int kp_q8);
+void kcd_board_free(void* board);
+void kcd_board_keys(void* board, const kcd_key* keys, int n);  // in the order they are sent
+int kcd_board_log(const void* board, kcd_board_says* out, int cap);  // a tick each: how many there are
+// ... on its own, without a body, its corrections the recorded ones (roll, pitch, a16 a tick): the joints it stands with,
+// and those it sends at each of n ticks (degrees).
+void kcd_board_joints(void* board, const int32_t* corr, int n, double* start, double* joints);
 void kcd_free(void* played);
 void kcd_played(const void* played, kcd_played_says* out);
 // A column of the play's samples, by its name in sim/dynamics.h Played: "t", "nose_up", "roll", "load",
 // "clear", "grip", "up", "gyro", "servo" (double), "frame" (int32), "contacts" (uint64); *n its values.
 const void* kcd_column(const void* played, const char* name, int* n);
+double kcd_turn_rate(double nose_up, double roll, const double* rates);  // sim/dynamics.h turn_rate; rates: pitch, roll, yaw
+const char* kcd_band(int i, void* body, double* foot_mu);  // sim/dynamics.h band
+// Him at the end of each frame played whole (TELEMETRY's pitch and roll; what of the feet and the tail's tip carries him, POSE's support bits):
+// how many there are.
+struct kcd_moment {
+  double pitch, roll, joints[11];
+  int32_t support;
+};
+int kcd_moments(const void* played, kcd_moment* out, int cap);
 void kcd_event_at(const void* played, int i, kcd_event* out);
 // Kilo standing on the floor (sim World), a tick of the board at a time: the joints it sends (degrees) in; 20 ms
 // on, what TELEMETRY would read, and where on the floor he is.
@@ -420,7 +451,7 @@ struct kcd_measure_tick {
   double pitch, roll;
 };
 int kcd_measure_script(const void* body, kcd_measure_tick* out, int max);  // the ticks in all (out null: counted)
-const char* kcd_measure_step(int step, int phase);  // the step's experiment, or its phase
+const char* kcd_measure_step(const void* body, int step, int phase);  // the step's experiment, or its phase
 // A move on the rigid model (sim/rigid.h), from rest in the first of n poses (11 joints each); servos as kc_rest.
 void kcd_rigid(const void* b, int servos, const double* poses, int n, kcd_rigid_says* out);
 // Body -> world (rows) at TELEMETRY's pitch and roll, any way up (engine/rest.h orientation_of); STANCE's joints.

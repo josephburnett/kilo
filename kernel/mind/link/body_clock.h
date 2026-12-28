@@ -10,21 +10,21 @@
 
 namespace kilo {
 
-// (spec [loops.feed]; they size its memory)
-constexpr int kClockWindow = kSpec.loops.feed.clock_window_frames;
-constexpr int64_t kClockBehindUs = kSpec.loops.feed.clock_behind_ticks * (int64_t)kTickUs;
-constexpr int kClockResetFrames = kSpec.loops.feed.clock_reset_frames;
+constexpr int kClockWindow = kSpec.loops.feed.clock_window_frames;  // (it sizes the clock's memory)
 
 // The body's tick, estimated from TELEMETRY arrival times (the body's
 // clock): body time = local time + the largest (tick x 20 ms - arrival)
 // of the window, the least delayed frame; restarted from the newest frames
-// when kClockResetFrames in a row are more than kClockBehindUs below that maximum
+// when clock_reset_frames in a row are more than clock_behind_ticks below that maximum
 // (the body's tick fell back after a stall of its loop).
 class BodyClock {
  public:
   void reset();
-  // One TELEMETRY: its u16 tick and arrival (us). Returns the tick unwrapped.
-  int64_t add(uint16_t raw_tick, uint64_t rx_us);
+  // One TELEMETRY: its u16 tick and arrival (us). Returns the tick unwrapped. n: any table with [loops.feed]'s numbers.
+  template <class Feed>
+  int64_t add(uint16_t raw_tick, uint64_t rx_us, const Feed& n) {
+    return add(raw_tick, rx_us, n.clock_behind_ticks, n.clock_reset_frames);
+  }
   // The body's tick (fractional) at local time t_us; false before any TELEMETRY.
   bool now(uint64_t t_us, double* tick) const;
   int64_t tick() const { return tick_; }
@@ -33,6 +33,7 @@ class BodyClock {
   int64_t late_us(uint64_t rx_us) const { return (int64_t)rx_us + max_ - tick_ * (int64_t)kTickUs; }
 
  private:
+  int64_t add(uint16_t raw_tick, uint64_t rx_us, int behind_ticks, int reset_frames);
   int64_t offs_[kClockWindow] = {};  // tick x 20 ms - arrival, us; a ring
   int head_ = 0, n_ = 0;
   bool has_raw_ = false;

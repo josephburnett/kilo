@@ -257,7 +257,7 @@ def script(model: BodyModel) -> tuple[list, list, list]:
     keys = [P.Pose(tick=i, flags=0, support=t.support, leg=[4 * v for xz in zip(t.x, t.z) for v in xz],
                    head=[16 * h for h in t.head] if t.has_head else [-32768] * 3, pitch=round(16 * t.pitch),
                    roll=round(16 * t.roll)) for i, t in enumerate(ticks)]
-    name = lambda t, phase: so.kcd_measure_step(t.step, phase).decode()  # noqa: E731
+    name = lambda t, phase: so.kcd_measure_step(model._p, t.step, phase).decode()  # noqa: E731
     return keys, [name(t, 0) for t in ticks], [name(t, 1) for t in ticks]
 
 
@@ -270,7 +270,7 @@ def synth_segment(truth: dict, seed: int = 0, noise: float = P.LOOP_FIT_READING_
     rng = np.random.default_rng(seed)
     keys, names, phases = script(model)
     n = len(keys)
-    seg = S.Segment(f"synthetic {seed}", 0, seed, "measure", 0, dict(enumerate(keys)), np.zeros((n, 2)),
+    seg = S.Segment(f"synthetic {seed}", 0, seed, "measure", 0, [(math.nan, i, k) for i, k in enumerate(keys)], np.zeros((n, 2)),
                     np.zeros((n, 2)))
     y = S.replay(seg, S.with_values(model, truth))
     for i, k in enumerate(keys):
