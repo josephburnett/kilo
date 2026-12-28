@@ -214,7 +214,7 @@ def learn_turn(kept: Any, learned: str) -> tuple[str, list[Any], list[str]]:
         told, by = float(travel[key]), g.get("own_by_boot", {})
         out.append(learning.Shows(
             f"model.travel.{key}", "turn_learn", sorted(map(int, by)), g["stretches"], "turns in place" if g["motion"] == "turn" else "straight stretches",
-            "deg/s", told, g.get("own_mean_dps"), g.get("own_sd_dps"), by, P.LOOP_EVIDENCE_OWN_TURN_TOL_DPS,
+            "deg/s", told, g.get("own_mean_dps"), g.get("own_sd_dps"), by, g.get("own_tol_dps", 0.0),
             leaves=learning.leaves_middle(by.values(), told) if by else {}))
     return learned, out, []
 
@@ -233,7 +233,7 @@ def learn_shares(kept: Any, learned: str) -> tuple[str, list[Any], list[str]]:
         out.append(learning.Shows(
             f"model.travel.{g['gait']}_{'turn' if g['motion'] == 'turn' else 'steer'}_frac", "share_learn", sorted(g["boots"]) if fit else [],
             g["stretches"] if fit else 0, "turns in place" if g["motion"] == "turn" else "straight stretches, steered or trimmed", "deg/s",
-            g["model_frac"], fit["frac"] if fit else None, sd, tol=max(2 * (sd or 0.0), P.LOOP_EVIDENCE_SHARE_TOL), digits=2,
+            g["model_frac"], fit["frac"] if fit else None, sd, tol=g.get("frac_tol", 0.0), digits=2,
             leaves=learning.leaves_of(o) if fit else {}))
     return learned, out, []
 
@@ -316,7 +316,7 @@ def turning(facts: list[WalkFact], model: Any = None) -> list[dict[str, Any]]:
             own = boots[t.boots_at:t.boots_at + t.n_boots]
             g.update(seconds=t.seconds, boots=[b.boot for b in own], wheels=[t.wheels_least, t.wheels_most],
                      fit=_trend(t.by_wheels, ("frac", "own_dps")), own_by_boot={str(b.boot): b.own for b in own},
-                     own_mean_dps=t.own, own_sd_dps=_known(t.own_sd), own_by_speed=_trend(t.by_speed, ("dps_per_mm_s", "at_0")),
+                     own_mean_dps=t.own, own_sd_dps=_known(t.own_sd), own_tol_dps=t.own_tol, frac_tol=t.share_tol, own_by_speed=_trend(t.by_speed, ("dps_per_mm_s", "at_0")),
                      own_by_pack=_trend(t.by_pack, ("dps_per_volt", "at_0v")), model_off_dps=t.off, model_rms_dps=t.off_rms)
         out.append(g)
     return out

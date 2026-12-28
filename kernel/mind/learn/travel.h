@@ -71,6 +71,8 @@ struct Turning {
   };
   std::vector<Boot> boots;   // his own turn, each boot's mean by seconds
   double own = NAN, own_sd = NAN;            // the mean and spread of the boots'
+  // so close is the same: [loops.evidence] own_turn_tol_dps; share_tol, or two spreads of the share where that is more
+  double own_tol = 0, share_tol = 0;
   double off = NAN, off_rms = NAN;           // measured less the model's
 };
 std::vector<Turning> turning(const std::vector<Stretch>& all, const planner::BodyModel& m);

@@ -73,8 +73,23 @@ Likest likest(const std::vector<Values>& all, const Values& all_seen, size_t fro
   for (int l = 0; l < (int)c.size(); l++)
     if (isfinite(c[l]) && (top < 0 || c[l] > c[top])) top = l;
   if (top < 1 || top + 1 >= (int)c.size() || !isfinite(c[top - 1]) || !isfinite(c[top + 1])) return {};
-  const double a = c[top - 1], b = c[top], d = c[top + 1], bend = a - 2 * b + d;
-  return {top + (bend < 0 ? (a - d) / bend / 2 : 0), b};
+  // the comparisons known at the likest lag and either side of it: seen = scale x (said, moved on by a part of a step) + offset
+  std::vector<Values> x(2);
+  seen.clear();
+  for (size_t i = from; i < to; i++) {
+    const double before = all[(size_t)top - 1][i], at = all[(size_t)top][i], after = all[(size_t)top + 1][i];
+    if (isfinite(before) && isfinite(at) && isfinite(after)) x[0].push_back(at), x[1].push_back((after - before) / 2), seen.push_back(all_seen[i]);
+  }
+  std::vector<Values> a(2, Values(2, 0));
+  Values b(2, 0);
+  const double y = mean(seen), m[2] = {mean(x[0]), mean(x[1])};
+  for (size_t i = 0; i < seen.size(); i++)
+    for (size_t j = 0; j < 2; j++) {
+      b[j] += (x[j][i] - m[j]) * (seen[i] - y);
+      for (size_t k = 0; k < 2; k++) a[j][k] += (x[j][i] - m[j]) * (x[k][i] - m[k]);
+    }
+  const Values by = solve_told(a, b);
+  return {top + (by[0] != 0 ? std::clamp(by[1] / by[0], -1.0, 1.0) : 0), c[(size_t)top]};
 }
 
 Lag lag_of(const Pair& p, const ModelNumbers& n) {

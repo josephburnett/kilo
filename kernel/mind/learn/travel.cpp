@@ -170,6 +170,8 @@ std::vector<Turning> turning(const std::vector<Stretch>& all, const planner::Bod
         t.own = rounded(mean(boots), 2), t.own_sd = rounded(sd(boots), 2);
         t.off = rounded(off / weights, 2), t.off_rms = rounded(sqrt(square / weights), 2);
         t.by_wheels = trend(by_wheels, numbers().loops.travel.spread_min_dps, 3, 2);
+        t.own_tol = numbers().loops.evidence.own_turn_tol_dps;
+        t.share_tol = fmax(numbers().loops.evidence.share_tol, 2 * t.by_wheels.slope_sd);  // (fmax: a spread not known does not count)
         t.by_speed = trend(by_speed, numbers().loops.travel.spread_min_mm_s, 4, 2);
         t.by_pack = trend(by_pack, numbers().loops.travel.spread_min_v, 2, 1);
       }

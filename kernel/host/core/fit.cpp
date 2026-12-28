@@ -68,6 +68,7 @@ void kcd_total(const kcd_score_says* runs, int n, kcd_score_says* o) {
   *o = {t.n, t.rms[0], t.rms[1], t.bias[0], t.bias[1], t.shape[0], t.shape[1]};
 }
 
+int kcd_part_of(uint32_t boot, uint32_t run) { return (int)part_of(boot, run); }
 int kcd_param(int i, kcd_param_says* o) {
   const Param* all;
   if (i < 0 || i >= params(&all)) return 0;
@@ -78,6 +79,12 @@ int kcd_param(int i, kcd_param_says* o) {
   return 1;
 }
 double kcd_value_of(const void* body, int param) { return value_of(body_of(body), param); }
+double kcd_tried(const void* body, int param, int i) {
+  static_assert(sizeof numbers().loops.score.tried_steps / sizeof numbers().loops.score.tried_steps[0] == kKlTried);
+  const Param* all;
+  params(&all);
+  return value_of(body_of(body), param) + numbers().loops.score.tried_steps[i] * all[param].step;
+}
 void kcd_set_value(void* body, int param, double v) { set_value(static_cast<BodyModel*>(body), param, v); }
 
 void kcd_fit(const void* h, const void* body, const int32_t* numbers, int n, int rounds, kcd_round_fn say, double* start, double* values,

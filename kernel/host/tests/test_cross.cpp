@@ -3,6 +3,7 @@
 #include <cmath>
 #include <functional>
 #include <memory>
+#include <algorithm>
 #include <random>
 #include <vector>
 #include "core/replay.h"
@@ -569,6 +570,16 @@ void test_recorded() {
     }
   }
   CHECK(told == 2);
+  // the lag is his and not the row's it is looked for in: the row begun elsewhere gives the same
+  learn::Values found;
+  for (int from = 0; from < n.loops.cross.lag_step_ms; from++) {
+    ModelNumbers m = n;
+    m.loops.cross.lag_from_ms += from;
+    for (const learn::Pair& p : learn::pairs(r, *body_with(m)))
+      if (std::string(p.name) == "gyro roll") found.push_back(learn::lag_of(p, m).lag_ms);
+  }
+  const auto [least, most] = std::minmax_element(found.begin(), found.end());
+  CHECKF(found.size() == (size_t)n.loops.cross.lag_step_ms && *most - *least < 0.5, "%.2f to %.2f ms", *least, *most);
   // the check on sight, on the recording's MOTION alone: right once the model has the lag
   for (const double lag : {0.0, 60.0}) {
     n.sources.camera.lag_ms = lag;
