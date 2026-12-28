@@ -529,6 +529,15 @@ offset_agree_dps = 2.0         # deg/s: readings refused as turns that lie withi
 offset_seed_readings = 25      # still readings in a row whose mean is the first offset
 offset_reseed_readings = 50    # refused readings in a row that agree and replace the offset
 
+# The one check of a move on the model (engine/check.h): the margins one of the original's tricks keeps to play from a
+# key or in the random mode, on the nominal model. Chosen, not measured. They are stricter than the verdict every other
+# move has (he tips: he comes to rest on what he only touches once he has gone over), and pass what it refuses.
+[loops.check]
+margin_roll_deg = 30.0         # deg: rolled further, he is on his side
+margin_nose_down_deg = 45.0    # deg: the body's nose down further, he is on his nose
+margin_nose_up_deg = 60.0      # deg: the body's nose up further, he goes over backward (the board's fall detector: 75)
+margin_drop_mm = 15.0          # mm: a topple that drops a point of him further, he falls over on the way
+
 # The pose feed (engine/walker.h, tricks/player.h, measure/measure.h): the estimate of the board's tick the
 # keys are sent against, and how long each part of a stream waits. How far ahead and how many: [link] pose_*.
 [loops.feed]

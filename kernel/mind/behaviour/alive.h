@@ -279,6 +279,7 @@ class Alive {
   tricks::Trick stand_ = {};
   BodyPose stand_pose_ = {0, 0, 0, 0};  // the last standing move's largest pose
   uint32_t play_ = 0;
+  engine::Foresee foresee_;
   engine::Predictor pred_;          // the small move drawn, predicted before it is played
   bool drawn_ = false;              // ... one is being predicted
   bool drawn_standing_ = false;

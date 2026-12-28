@@ -203,6 +203,8 @@ class Requests final : public engine::BatteryJudge, public MoveEnds, public stat
   // Once a pass, after the player's: a posture asked while a trick played is asked once it has ended; a wish that
   // came or went is in the record of who has the body.
   void poll();
+  // Once a pass, after whoever makes a move has had its share: the board's own change, a slice.
+  void foresee_board();
 
   // ---- who has the body (Kilo::now.owner) ----
   const state::Owner& owner() const { return owner_; }
@@ -246,6 +248,7 @@ class Requests final : public engine::BatteryJudge, public MoveEnds, public stat
   // The last reading of the board (Kilo::now.reading).
   const state::Reading& reading() const { return reading_; }
   const engine::Maker& maker() const { return maker_; }
+  stream::Runner& stages() { return loop_; }  // the control loop's
   engine::Maker& maker() { return maker_; }  // its poll and warm-up (ask() is this module's alone)
 
   // Requests by asker since start, accepted and refused (the tests; every one is in the recording).
@@ -320,6 +323,15 @@ class Requests final : public engine::BatteryJudge, public MoveEnds, public stat
   uint32_t asked_[kAskers] = {};
   uint32_t refused_[kAskers] = {};
   uint32_t unchecked_ = 0;
+  // A posture the board changes to by itself, followed on the model as it goes (engine/posture.h board_change): what the
+  // one check finds of it is recorded and refuses nothing.
+  void follow_board(const Request& r);
+  engine::Foresee board_ask_;
+  engine::Predictor board_predictor_;
+  tricks::Keyframe board_frame_ = {};
+  tricks::Trick board_trick_ = {};
+  uint8_t board_posture_ = 0;
+  bool board_on_ = false;
   Answer last_;
 };
 

@@ -729,9 +729,12 @@ void Alive::draw(AliveMove m, bool standing, double now) {
   drawn_standing_ = standing;
   if (standing) plan_stand(m, drawn_scale_);
   else plan_sit(m, drawn_scale_);
-  state::Moment from;
-  engine::posture_moment(standing ? KILO_POSTURE_STAND : KILO_POSTURE_SIT, &from);
-  drawn_ = pred_.ask(model_, standing ? stand_ : trick_, false, &from) != engine::PlanState::Failed;
+  foresee_.id++;
+  foresee_.trick = standing ? &stand_ : &trick_;
+  foresee_.known = engine::posture_moment(standing ? KILO_POSTURE_STAND : KILO_POSTURE_SIT, &foresee_.from);
+  foresee_.steps = 0;
+  req_.stages().run<streams::MovePredict>(foresee_.id, 0, &pred_, foresee_);
+  drawn_ = pred_.state() != engine::PlanState::Failed;
   if (!drawn_) {  // (no prediction to be had: the player predicts it and decides)
     drawn_scale_ = 1.0;
     play_move(standing ? stand_ : trick_, m, now, standing);
@@ -741,7 +744,11 @@ void Alive::draw(AliveMove m, bool standing, double now) {
 }
 
 void Alive::check_drawn(double now) {
-  engine::PlanState s = pred_.state() == engine::PlanState::Planning ? pred_.plan(engine::slice_left()) : pred_.state();
+  if (pred_.state() == engine::PlanState::Planning) {
+    foresee_.steps = engine::slice_left();
+    req_.stages().run<streams::MovePredict>(foresee_.id, 0, &pred_, foresee_);
+  }
+  const engine::PlanState s = pred_.state();
   if (s == engine::PlanState::Planning) return;
   drawn_ = false;
   const engine::Prediction& pr = pred_.result();

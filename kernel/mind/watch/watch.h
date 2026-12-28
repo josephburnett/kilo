@@ -47,6 +47,7 @@ class Watch {
   void follow(bool fresh);
   void end() { path_.n = 0; }
 
+  stream::Runner& stages() { return runner_; }  // the control loop's
   bool read(const At& at, const kilo_telemetry_t& t);
   const Expected& expected() const { return expected_; }
   const Residual& off() const { return residual_; }

@@ -91,29 +91,33 @@ uint32_t TrickPlayer::start(const Trick& trick, const state::Moment* from, bool 
   result_.expected_ticks = ticks;
   // the prediction: from where he is, mirrored as it plays; a get-up from lying (FALL_OK) is made with its own
   // (engine/pop.h)
-  pred_ = engine::Prediction();
   predicting_ = false;
-  from_known_ = from != nullptr;
-  from_ = from != nullptr ? *from : state::Moment();
+  ask_ = engine::Foresee();
+  ask_.id = result_.play;
+  ask_.trick = &trick;
+  ask_.mirror = mirror;
+  ask_.known = from != nullptr;
+  if (from != nullptr) ask_.from = *from;
+  ask_.corners = trick.checks == Checks::Predictor;
   if (trick.flags & kTrickFallOk) {
-    if (mirror) engine::mirrored(*trick.own, &pred_);
-    else pred_ = *trick.own;
+    engine::Prediction own = *trick.own;
+    if (mirror) engine::mirrored(*trick.own, &own);
+    predictor_.hold(own);
   } else {
     uint16_t crc = trick_crc16(trick);
     bool hit = false;
     for (int i = 0; i < kCacheSize && !hit; i++) {
       const Cached& c = cache_[i];
-      if (c.trick == &trick && c.crc == crc && c.mirror == mirror && c.known == from_known_ && same_joints(c.from, from_) &&
+      if (c.trick == &trick && c.crc == crc && c.mirror == mirror && c.known == ask_.known && same_joints(c.from, ask_.from) &&
           c.p.n == trick.n_frames) {
-        pred_ = c.p;
+        predictor_.hold(c.p);
         hit = true;
       }
     }
     // (a move checked otherwise, the rear-up or one of the original's: the nominal model alone)
-    if (!hit)
-      predicting_ = predictor_.ask(model_, trick, mirror, from_known_ ? &from_ : nullptr, trick.checks == Checks::Predictor) ==
-                    engine::PlanState::Planning;
+    predicting_ = !hit;
   }
+  stops_.drop();
   landing_ = false;
   stopping_ = false;
   holding_ = false;
@@ -183,7 +187,7 @@ bool TrickPlayer::land() {
   have_key_ = seq_.next(&key_);
   all_sent_ = !have_key_;
   // from here he is compared with the way down, not with the move he left
-  landing_path(t, speed_, pred_, to, (uint32_t)((last_sent_ - base_ - shift_) * kTickUs), &watch_.path());
+  landing_path(t, speed_, prediction(), to, (uint32_t)((last_sent_ - base_ - shift_) * kTickUs), &watch_.path());
   watch_.follow(false);
   const char* from = t.frame_names != nullptr ? t.frame_names[last_frame_] : "";
   const char* name = t.frame_names != nullptr ? t.frame_names[to] : "";
@@ -227,9 +231,9 @@ void TrickPlayer::cancel_queued(int64_t cur) {
   if (next == nullptr) return;  // nothing queued
   Sent start = {};
   if (reached == nullptr) {
-    if (!from_known_) return;
+    if (!ask_.known) return;
     start = {base_, next->m, next->flags};
-    for (uint32_t k = 3; k < KILO_JOINT_COUNT; k++) start.m.joint[k] = from_.joint[k];
+    for (uint32_t k = 3; k < KILO_JOINT_COUNT; k++) start.m.joint[k] = ask_.from.joint[k];
     reached = &start;
   }
   // where the body is now on its way from the one to the other (straight: near enough for a hold)
@@ -354,99 +358,94 @@ void TrickPlayer::finish() {
   if (ends_ != nullptr) ends_->play_ended(result_, trick_->end_posture);
 }
 
-// The prediction, a slice a pass; once there: a trick the model says tips him is refused. True when the
-// play may go on.
+// The prediction, a slice a pass; once there the one check (engine/check.h). True when the play may go on.
 bool TrickPlayer::predict_step(uint64_t now) {
   if (predicting_) {
-    engine::PlanState s = predictor_.plan(engine::slice_left());
+    ask_.steps = engine::slice_left();
+    runner_.run<streams::MovePredict>(result_.play, 0, &predictor_, ask_);
+    const engine::PlanState s = predictor_.state();
     if (s == engine::PlanState::Planning) return false;
     predicting_ = false;
     step_at_ = now;  // the wait for the body counts from here
     if (s == engine::PlanState::Ready) {
-      pred_ = predictor_.result();
       Cached& c = cache_[cache_next_];
       cache_next_ = (uint8_t)((cache_next_ + 1) % kCacheSize);
       c.trick = trick_;
       c.crc = trick_crc16(*trick_);
       c.mirror = mirror_;
-      c.known = from_known_;
-      c.from = from_;
-      c.p = pred_;
+      c.known = ask_.known;
+      c.from = ask_.from;
+      c.p = predictor_.result();
     }
   }
-  result_.predicted = pred_.n == trick_->n_frames;
-  // every move is planned on the model: one it gives no prediction of (no attitude, no support, no verdict)
-  // does not play; the get-up (FALL_OK) brings its own (engine/pop.h)
-  if (!result_.predicted && !(trick_->flags & kTrickFallOk)) {
-    result_.refused = KILO_MOVE_CHECK_NO_PREDICTION;
-    format(error_, sizeof error_, "refused: no prediction from the model");
-    fail(error_);
-    return false;
-  }
-  return balance_check() && load_check();
+  result_.predicted = prediction().n == trick_->n_frames;
+  engine::CheckAsk ask;
+  ask.trick = trick_;
+  ask.speed_q6 = speed_;
+  ask.evidence = evidence_;
+  runner_.run<streams::MoveCheck>(result_.play, 0, &result_.check, ask, predictor_);
+  return say_check();
 }
 
-// His balance in it: what its recorded plays show (limits/limits.h), and for a move whose maker did not check its
-// attitudes itself, the predictor's tips. A named move that has not played yet on this body with this design is a
-// probe, unless the model says he tips with the weight where it has it; one that has been shown to hold plays.
-bool TrickPlayer::balance_check() {
-  if (trick_->flags & kTrickFallOk) return true;  // he lies
-  const uint16_t design = move_design(trick_->name);
-  const bool tips = pred_.tips && trick_->checks == Checks::Predictor;
-  const limits::Verdict v = limits::balance(evidence_, trick_->name, design, tips, pred_.tip.model > 0);
-  if (v.refuses()) {
-    result_.refused = KILO_MOVE_CHECK_FALLS;
-    result_.limit = v;
-    format(error_, sizeof error_, "refused: he fell %u of %u on this body (%u) with this design (%u)", (unsigned)v.gave,
-           (unsigned)(v.gave + v.held), (unsigned)KILO_BODY, (unsigned)design);
-  } else if (tips && v.says == KILO_LIMIT_SAYS_NONE) {
-    result_.refused = KILO_MOVE_CHECK_TIPS;
-    format(error_, sizeof error_, "refused: the model says he tips over: %s", pred_.why != nullptr ? pred_.why : "?");
-  } else {
-    if (v.says == KILO_LIMIT_SAYS_PROBE) result_.limit = v;
-    return true;
+// What the check found, into the play's result and the log. True when it may play.
+bool TrickPlayer::say_check() {
+  static const char* const kJoint[] = {"pan", "tilt", "tail", "lf shoulder", "rf shoulder", "rb shoulder",
+                                       "lb shoulder", "lf knee", "rf knee", "rb knee", "lb knee"};
+  static const char* const kGroup[] = {"front shoulders", "hind shoulders", "front knees", "hind knees"};
+  static const char* const kSays[] = {"nothing a limit is about", "held before", "a probe", "untried", "gave way before"};
+  const engine::Checked& c = result_.check;
+  const limits::Verdict& v = c.load;
+  const int j = prediction().load_joint;
+  result_.load_kgcm = prediction().load_kgcm;
+  result_.over_s = prediction().over_s;
+  result_.load_joint = (int8_t)j;
+  result_.load_frame = (uint8_t)prediction().load_frame;
+  result_.margin_mm = prediction().margin;
+  char asked[120] = "";
+  if (v.says != KILO_LIMIT_SAYS_NONE) {
+    const int level = planner::round_i(v.kgcm * 100), s = planner::round_i(v.asks_s * 100);
+    format(asked, sizeof asked, ": the %s past %d.%02d for %d.%02d s, %u plays held as much, %u gave way", kGroup[v.group],
+           level / 100, level % 100, s / 100, s % 100, (unsigned)v.held, (unsigned)v.gave);
+  }
+  if (result_.predicted) {
+    const int load = planner::round_i(prediction().load_kgcm * 100);
+    logf(log_, LogLevel::Info, "trick %s: servo load: at most %d.%02d kg cm (the %s, frame %d), %s%s", trick_->name,
+         load / 100, load % 100, j >= 0 && j < (int)KILO_JOINT_COUNT ? kJoint[j] : "?", prediction().load_frame, kSays[v.says], asked);
+  }
+  switch (c.refused) {
+    case KILO_MOVE_CHECK_NONE:
+      // the moves that turn him faster than the board's balance follows: recorded, played as planned
+      if (!(trick_->flags & kTrickFallOk)) result_.fast = too_fast(model_, *trick_, speed_, prediction());
+      return true;
+    case KILO_MOVE_CHECK_NO_PREDICTION: format(error_, sizeof error_, "refused: no prediction from the model"); break;
+    case KILO_MOVE_CHECK_FALLS:
+      format(error_, sizeof error_, "refused: he fell %u of %u on this body (%u) with this design (%u)", (unsigned)c.limit.gave,
+             (unsigned)(c.limit.gave + c.limit.held), (unsigned)KILO_BODY, (unsigned)move_design(trick_->name));
+      break;
+    case KILO_MOVE_CHECK_TIPS:
+      format(error_, sizeof error_, "refused: the model says he tips over: %s", prediction().why != nullptr ? prediction().why : "?");
+      break;
+    case KILO_MOVE_CHECK_UNTRIED:
+      format(error_, sizeof error_, "refused: untested, beyond what he has been shown to hold%s", asked);
+      break;
+    default: format(error_, sizeof error_, "refused: it gave way before%s", asked); break;
   }
   fail(error_);
   return false;
 }
 
-// The servo load the model gives the move (engine/predict.h, a get-up its own) against what his servos have been shown
-// to carry. True when it may play: a get-up always does (nothing is safer than to try; what it asked is recorded).
-bool TrickPlayer::load_check() {
-  static const char* const kJoint[] = {"pan", "tilt", "tail", "lf shoulder", "rf shoulder", "rb shoulder",
-                                       "lb shoulder", "lf knee", "rf knee", "rb knee", "lb knee"};
-  static const char* const kGroup[] = {"front shoulders", "hind shoulders", "front knees", "hind knees"};
-  static const char* const kSays[] = {"nothing a limit is about", "held before", "a probe", "untried", "gave way before"};
-  const int j = pred_.load_joint;
-  const char* joint = j >= 0 && j < (int)KILO_JOINT_COUNT ? kJoint[j] : "?";
-  result_.load_kgcm = pred_.load_kgcm;
-  result_.over_s = pred_.over_s;
-  result_.load_joint = (int8_t)j;
-  result_.load_frame = (uint8_t)pred_.load_frame;
-  result_.margin_mm = pred_.margin;
-  engine::ServoLoad asks;
-  asks.add(pred_.load, (engine::real)kSpeedUnity / speed_);  // (slower holds longer)
-  const limits::Verdict v = limits::load(evidence_, asks, model_.probe_step_s);
-  if (v.says >= result_.limit.says) result_.limit = v;  // (a probe on both counts: the load says how far)
-  const int load = planner::round_i(pred_.load_kgcm * 100), level = planner::round_i(v.kgcm * 100);
-  const int s = planner::round_i(v.asks_s * 100);
-  char asked[120] = "";
-  if (v.says != KILO_LIMIT_SAYS_NONE)
-    format(asked, sizeof asked, ": the %s past %d.%02d for %d.%02d s, %u plays held as much, %u gave way", kGroup[v.group],
-           level / 100, level % 100, s / 100, s % 100, (unsigned)v.held, (unsigned)v.gave);
-  logf(log_, LogLevel::Info, "trick %s: servo load: at most %d.%02d kg cm (the %s, frame %d), %s%s", trick_->name,
-       load / 100, load % 100, joint, pred_.load_frame, kSays[v.says], asked);
-  if (v.refuses() && !(trick_->flags & kTrickFallOk)) {
-    const bool untried = v.says == KILO_LIMIT_SAYS_UNTRIED;
-    result_.refused = untried ? KILO_MOVE_CHECK_UNTRIED : KILO_MOVE_CHECK_SERVO_LOAD;
-    format(error_, sizeof error_, "refused: %s%s", untried ? "untested, beyond what he has been shown to hold" : "it gave way before",
-           asked);
-    fail(error_);
-    return false;
+// Where a stop would take him, worked out while the move plays (engine/stops.h), in what the pass has left.
+void TrickPlayer::foresee_stops() {
+  while (engine::slice_left() > 0) {
+    const engine::Foresee* way = stops_.next();
+    if (way == nullptr) return;
+    engine::Foresee ask = *way;
+    ask.id = (result_.play << 8) + way->id;
+    ask.steps = engine::slice_left();
+    runner_.run<streams::MovePredict>(ask.id, 0, &stop_predictor_, ask);
+    if (stop_predictor_.state() == engine::PlanState::Planning) return;
+    stops_.took(stop_predictor_.result());
   }
-  // the moves that turn him faster than the board's balance follows: recorded, played as planned
-  if (!(trick_->flags & kTrickFallOk)) result_.fast = too_fast(model_, *trick_, speed_, pred_);
-  return true;
 }
 
 // The trick starts on the body's next tick; frame 0's key at its dur from
@@ -465,8 +464,9 @@ bool TrickPlayer::begin(uint64_t now) {
   epoch_ = link_.state().epoch;
   seen_telemetry_ = link_.state().telemetry_count;
   step_ = Step::Playing;
-  play_path(*trick_, speed_, pred_, &watch_.path());
+  play_path(*trick_, speed_, prediction(), &watch_.path());
   watch_.follow(true);
+  stops_.begin(*trick_, speed_, prediction(), evidence_, model_.probe_step_s);
   char design[16] = "";
   if (trick_->design != 0) format(design, sizeof design, ", design %u", (unsigned)trick_->design);
   logf(log_, LogLevel::Info, "trick %s: playing (id %u, speed %u/64%s%s), from body tick %u", trick_->name,
@@ -553,7 +553,7 @@ bool TrickPlayer::send_key(const TrickKey& k) {
   if (sent_ != 0 && tick <= last_sent_) tick = last_sent_ + 1;
   // the moment the model has him in at this key: its joints, the attitude (the board's reference and the zero of its
   // error), what he stands on (what the board balances through)
-  state::Moment m = pred_.at[k.frame];
+  state::Moment m = prediction().at[k.frame];
   uint8_t flags = k.ease == kCosine ? KILO_POSE_FLAGS_EASE : 0;
   if (t.flags & kTrickFallOk) {
     flags |= KILO_POSE_FLAGS_FALL_OK;

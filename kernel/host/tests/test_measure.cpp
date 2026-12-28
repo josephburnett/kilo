@@ -13,6 +13,7 @@
 #include "measure/measure.h"
 #include "measure/script.h"
 #include "mind.h"
+#include "proto/kilo_names.h"
 #include "tests/check.h"
 #include "tests/mind_rig.h"
 
@@ -239,6 +240,19 @@ void test_full_run() {
   CHECK(p != nullptr && p->payload[1] == KILO_POSTURE_STAND);
   // the body, its STANCE and its STAND asked of the one request path as the self-measurement's, the postures unchecked
   CHECK(r.mind.requests().asked(request::Asker::Measure) == 3 && r.mind.requests().unchecked() >= 2);
+  // its STANCE, the board's own change from STAND, followed on the model as it went: he stays on his feet, and it is said
+  const std::vector<Rec> rs = r.records();
+  bool stance = false;
+  for (size_t i = 0; i + 2 < rs.size(); i++) {
+    if (rs[i].kind != KILO_WALK_RECORD_FORESEE || std::strcmp(kilo_posture_name(KILO_POSTURE_STANCE), texts(rs[i], sizeof(kilo_rec_foresee_t))[0].c_str()) != 0) continue;
+    const auto says = fields<kilo_rec_foreseen_t>(rs[i + 1]);
+    const auto check = fields<kilo_rec_check_t>(rs[i + 2]);
+    CHECK(rs[i + 1].kind == KILO_WALK_RECORD_FORESEEN && rs[i + 2].kind == KILO_WALK_RECORD_CHECK);
+    CHECKF(says.frames == 1 && says.margin > 0 && check.refused == KILO_MOVE_CHECK_NONE && !(check.found & KILO_MOVE_FOUND_TIPS),
+           "frames %u margin %d found %u", says.frames, says.margin, check.found);
+    stance = true;
+  }
+  CHECK(stance);
   b = r.goal(KILO_MSG_SET_BALANCE);
   CHECK(b != nullptr && b->payload[0] == 1);
   // the run in the flight recorder

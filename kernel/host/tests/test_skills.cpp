@@ -115,6 +115,7 @@ void test_rows_clamped_to_reach() {
 }
 
 void test_the_screen_decides() {
+  const Numbers<real>::Loops::Check n;  // [loops.check]
   planner::BodyModel m;
   static Skills sk;
   CHECK(sk.screen_all(m, kAllSteps));
@@ -123,8 +124,8 @@ void test_the_screen_decides() {
     const Screen& s = sk.screen(i);
     CHECK(s.done);
     // the verdict is the prediction's: recomputed from its numbers here
-    bool r = (s.contacts & ~kMayCarry) != 0 || s.roll_most > kRiskRollDeg || s.nose_up_lo < -kRiskNoseDownDeg ||
-             s.nose_up_hi > kRiskNoseUpDeg || s.drop > kRiskDropMm;
+    bool r = (s.contacts & ~kMayCarry) != 0 || s.roll_most > n.margin_roll_deg || s.nose_up_lo < -n.margin_nose_down_deg ||
+             s.nose_up_hi > n.margin_nose_up_deg || s.drop > n.margin_drop_mm;
     CHECKF(r == s.risky && (s.why[0] != 0) == r, "%s", kSkills[i].name);
     if (s.risky) risky += std::string(kSkills[i].name) + " ";
     std::printf("skills: %-13s %-5s worst lean %5.1f deg, topple %4.1f mm, servo load %.2f kg cm"
@@ -135,7 +136,7 @@ void test_the_screen_decides() {
   CHECK(sk.screen(find_skill("play_dead")).risky && sk.screen(find_skill("handstand")).risky);
   // high five: risky (it tips on the way, and sits back on more than his feet, knees and haunches)
   const Screen& five = sk.screen(find_skill("high_five"));
-  CHECKF(five.risky && five.drop > kRiskDropMm, "%s", five.why);
+  CHECKF(five.risky && five.drop > n.margin_drop_mm, "%s", five.why);
   // every key of rows 2 and 3 plays a trick the model passes
   int keyed = 0;
   for (const remote::Key& k : remote::kKeyTable) {
@@ -246,9 +247,9 @@ void test_every_trick_plays_to_its_end() {
       // model said. On Kilo the body goes there (or the watch stops it).
       const tricks::Trick* tr = r.mind.player().trick();
       // What asks more of his servos than a step past anything he has been shown to hold is refused, the laptop's too
-      const bool heavy = p.limit.says == KILO_LIMIT_SAYS_UNTRIED;
-      std::printf("skills: %s: limit_says %d, held %u\n", name, (int)p.limit.says, (unsigned)p.limit.held);
-      CHECKF(p.refused == (heavy ? KILO_MOVE_CHECK_UNTRIED : KILO_MOVE_CHECK_NONE), "%s: refused %d", name, (int)p.refused);
+      const bool heavy = p.check.limit.says == KILO_LIMIT_SAYS_UNTRIED;
+      std::printf("skills: %s: limit_says %d, held %u\n", name, (int)p.check.limit.says, (unsigned)p.check.limit.held);
+      CHECKF(p.check.refused == (heavy ? KILO_MOVE_CHECK_UNTRIED : KILO_MOVE_CHECK_NONE), "%s: refused %d", name, (int)p.check.refused);
       if (!std::strcmp(name, "high_five") || !std::strcmp(name, "handstand") || !std::strcmp(name, "push_up")) CHECKF(heavy, "%s", name);
       if (heavy) continue;
       bool beyond = false;

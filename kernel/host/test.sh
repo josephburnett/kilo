@@ -1291,11 +1291,25 @@ r.some("PLAY_END", run=run, reason=P.PlayEnd.STOPPED)
 EOF
 }
 
+# What the model said of each move before it played (FORESEEN), what the check made of it (CHECK) and where a stop would
+# have taken him (STOP_WAYS): made again from the recording by the same stages, to the byte (kernel/host/core/moves.cpp).
+moves_again() {  # moves_again <recording> <moves at least>
+    recorded "$@" <<'EOF'
+from kilo.logs import moves
+r = Run(sys.argv[1])
+made = [m for m in moves.of(r.s) if m["again"] >= 0]
+check(len(made) >= int(sys.argv[2]), f"{len(made)} moves made again")
+check(all(m["again"] == 1 for m in made), str([(m["trick"], m["differs"]) for m in made if m["again"] != 1]))
+r.some("STOP_WAYS", ways=lambda n: n > 0)
+EOF
+}
+
 section_rear_up() {
     script <<< "$REAR_UP
 end"
     twice 20 --remote --seed 3
     rear_up_stopped run/recording.blocks
+    moves_again run/recording.blocks 2
 }
 
 # The same with the laptop: the recorder's status, a time range fetched and decoded, the metrics, the log's whole

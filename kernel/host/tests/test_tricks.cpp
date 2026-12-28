@@ -390,9 +390,9 @@ void test_every_move_is_watched() {
     r.body.sent.clear();
     CHECK(test::play(r.player, t) != 0);
     CHECK(r.run_until([&] { return !r.player.busy(); }, 2000));
-    CHECKF(r.player.result().state == PlayState::Failed && r.player.result().refused && r.keys().empty() &&
+    CHECKF(r.player.result().state == PlayState::Failed && r.player.result().check.refused && r.keys().empty() &&
                r.player.prediction().tips,
-           "state %d refused %d keys %zu", (int)r.player.result().state, (int)r.player.result().refused, r.keys().size());
+           "state %d refused %d keys %zu", (int)r.player.result().state, (int)r.player.result().check.refused, r.keys().size());
   }
   {  // the engine's pee: not refused; on a body that does what the model says it plays to its end, every key
      // carrying the model's attitude, the board's balance on while he is on four feet and off with the leg up
@@ -407,7 +407,7 @@ void test_every_move_is_watched() {
     CHECK(test::play(r.player, pee.trick()) != 0);
     CHECK(r.run_until([&] { return !r.player.busy(); }, 12000));
     const PlayResult& res = r.player.result();
-    CHECKF(res.state == PlayState::Done && res.reason == kDone && res.predicted && !res.refused && !res.off_balance,
+    CHECKF(res.state == PlayState::Done && res.reason == kDone && res.predicted && !res.check.refused && !res.off_balance,
            "state %d reason %d guard %s", (int)res.state, (int)res.reason, res.guard ? res.guard : "-");
     CHECKF(res.worst.any && std::abs(res.worst.off) < 3 * 16, "worst %d axis %d frame %d at %u us", res.worst.off,
            res.worst.axis, res.worst.frame, (unsigned)res.worst.us);
@@ -1109,8 +1109,90 @@ void test_every_move_says_what_he_stands_on() {
               moves, frames, lying.c_str(), refused.empty() ? " none" : refused.c_str());
 }
 
+// The one check (engine/check.h): what it finds and what refuses are two things, and a move's maker answers for what its
+// own checks cover.
+void test_the_one_check() {
+  static engine::Predictor p;
+  auto check = [&](const Trick& t, uint8_t at, const limits::Evidence& e) {
+    engine::Foresee a;
+    static uint32_t id = 0;
+    a.id = ++id;
+    a.trick = &t;
+    a.known = engine::posture_moment(at, &a.from);
+    engine::move_predict(kBody, a, &p);
+    CHECK(p.state() == engine::PlanState::Ready && p.steps() > 0 && p.slices() == 1);
+    engine::CheckAsk ask;
+    ask.trick = &t;
+    ask.evidence = e;
+    engine::Checked c;
+    engine::move_check(kBody, ask, p, &c);
+    CHECK(c.done);
+    return c;
+  };
+  const limits::Evidence none = {};
+  const engine::Checked pee = check(old_pee(), KILO_POSTURE_SIT, none);
+  CHECKF(pee.refused == KILO_MOVE_CHECK_TIPS && (pee.found & KILO_MOVE_FOUND_TIPS) && !pee.over(), "%u %u", pee.refused, pee.found);
+  // the original's: the model has scratch go over with his weight to the left, its margins do not; high five the other way
+  const engine::Checked scratch = check(test::skill("scratch", KILO_POSTURE_STAND), KILO_POSTURE_STAND, none);
+  CHECKF(scratch.refused != KILO_MOVE_CHECK_TIPS && (scratch.found & KILO_MOVE_FOUND_CORNER) && scratch.margin == nullptr, "%u %u",
+         scratch.refused, scratch.found);
+  const engine::Checked five = check(test::skill("high_five", KILO_POSTURE_SIT), KILO_POSTURE_SIT, none);
+  CHECKF((five.found & KILO_MOVE_FOUND_MARGINS) && !(five.found & KILO_MOVE_FOUND_TIPS) && five.margin != nullptr, "%u", five.found);
+  // a move the recordings show him fall in is refused, whoever made it
+  const limits::BalanceRow fell[] = {{"scratch", move_design("scratch"), 1, 0, 2}};
+  CHECK(check(test::skill("scratch", KILO_POSTURE_STAND), KILO_POSTURE_STAND, {nullptr, 0, fell, 1}).refused == KILO_MOVE_CHECK_FALLS);
+  // a prediction kept is the same prediction
+  const engine::Prediction kept = p.result();
+  p.hold(kept);
+  CHECK(p.state() == engine::PlanState::Ready && p.steps() == 0 && p.result().tips == kept.tips && std::memcmp(p.result().at, kept.at, sizeof kept.at) == 0);
+}
+
+// Where a stop would take him (engine/stops.h): from each frame that differs, into the way down where it has one, else
+// straight back; each followed from the attitude he is in there.
+void test_where_a_stop_takes_him() {
+  const Trick& hi = test::skill("hi", KILO_POSTURE_STAND);
+  static engine::Predictor p, q;
+  state::Moment stand;
+  CHECK(engine::posture_moment(KILO_POSTURE_STAND, &stand) && p.build(kBody, hi, false, &stand));
+  static engine::StopWays w;
+  auto run = [&](const Trick& t) {
+    w.begin(t, kSpeedUnity, p.result(), {}, kBody.probe_step_s);
+    int straight = 0, landing = 0;
+    while (const engine::Foresee* a = w.next()) {
+      CHECK(a->known && a->settled && a->corners && w.next() == a);  // (the same until it is taken)
+      straight += a->trick->n_frames == 1;
+      landing += a->trick->n_frames > 1;
+      engine::move_predict(kBody, *a, &q);
+      // it starts where the move has him: his attitude there, not the one those joints find from level
+      w.took(q.result());
+    }
+    CHECK(w.found().done && w.found().ways == straight + landing && w.next() == nullptr);
+    return landing;
+  };
+  CHECK(run(hi) > 0 && w.found().tips == 0 && w.found().frame < 0 && w.found().edge > 3);
+  std::printf("stops: hi: %u ways, the nearest %.1f mm inside (frame %d)\n", w.found().ways, (double)w.found().edge, w.found().edge_frame);
+  // a body whose weight is far to the right goes over where Kilo does not, but not from every frame: the ways say which stop
+  state::Body* odd = new state::Body(power::MoveTable{nullptr, 0, 7400});
+  odd->com_dy_mm -= 30;
+  w.begin(hi, kSpeedUnity, p.result(), {}, kBody.probe_step_s);
+  while (const engine::Foresee* a = w.next()) {
+    engine::move_predict(*odd, *a, &q);
+    w.took(q.result());
+  }
+  std::printf("stops: hi with his weight 30 mm to the right: %u of %u tip him, the first in frame %d\n", w.found().tips, w.found().ways, w.found().frame);
+  CHECK(w.found().tips > 0 && w.found().tips < w.found().ways && w.found().nominal > 0 && w.found().frame >= 0 && w.found().tip.point >= 0);
+  delete odd;
+  // a get-up has none: he lies, and stops where he is
+  static engine::Pop pop;
+  CHECK(pop.build(kBody, engine::PopGoal()));
+  w.begin(pop.trick(), kSpeedUnity, pop.prediction(), {}, kBody.probe_step_s);
+  CHECK(w.next() == nullptr && !w.found().done && w.found().ways == 0);
+}
+
 int main() {
   return run_cases("tricks", {
+      CASE(test_the_one_check),
+      CASE(test_where_a_stop_takes_him),
       CASE(test_the_watch_follows_the_bend),
       CASE(test_room_watch),
       CASE(test_losing_on_fewer_than_four_feet),

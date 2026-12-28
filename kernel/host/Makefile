@@ -175,7 +175,7 @@ READER_SRCS := mind/record/reader.cpp mind/record/plays.cpp mind/record/old_text
 # What his recordings teach the model (mind/learn): on the laptop, over a recording.
 LEARN_SRCS := $(filter-out mind/learn/fit.cpp,$(patsubst $(KERNEL)/%,%,$(wildcard $(KERNEL)/mind/learn/*.cpp)))
 DBL := -DKILO_PLANNER_DOUBLE -Dkilo=kilo_exact
-LIB_OBJS := $(CORE_CXX:%.cpp=$(B)/pic/%.o) $(CORE_C:%.c=$(B)/pic/%.o) $(B)/pic/host/core/core.o $(B)/pic/host/core/sense.o $(B)/pic/host/core/replay.o $(B)/pic/host/core/asked.o \
+LIB_OBJS := $(CORE_CXX:%.cpp=$(B)/pic/%.o) $(CORE_C:%.c=$(B)/pic/%.o) $(B)/pic/host/core/core.o $(B)/pic/host/core/sense.o $(B)/pic/host/core/replay.o $(B)/pic/host/core/asked.o $(B)/pic/host/core/moves.o \
             $(B)/pic/dbl/host/core/exact.o $(B)/pic/dbl/host/core/play.o $(B)/pic/dbl/host/core/fit.o $(EXACT_SRCS:%.cpp=$(B)/pic/dbl/%.o) \
             $(READER_SRCS:%.cpp=$(B)/pic/%.o) $(B)/pic/host/core/recording.o $(B)/pic/host/core/falls.o $(B)/pic/host/core/run_card.o \
             $(LEARN_SRCS:%.cpp=$(B)/pic/%.o) $(B)/pic/host/core/learn.o $(B)/pic/host/core/learn_pack.o $(B)/pic/host/core/learn_play.o $(B)/pic/host/core/cross.o

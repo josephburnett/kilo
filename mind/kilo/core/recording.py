@@ -197,6 +197,15 @@ class Recording:
     def watched(self, lo: int = FROM, hi: int = TO) -> list[dict[str, Any]]:
         return self._asked(core.lib().kr_watch, "kr_watched", lo, hi)
 
+    def moves(self) -> list[dict[str, Any]]:
+        """Every play that was sent keys, made again by today's planner and put to the one check (moves.cpp kr_move)."""
+        so, rows = core.lib(), np.zeros(256, _dtype("kr_move"))
+        n = so.kr_moves(self._h, rows.ctypes.data, len(rows))
+        if n > len(rows):
+            rows = np.zeros(n, _dtype("kr_move"))
+            so.kr_moves(self._h, rows.ctypes.data, n)
+        return _dicts(rows[:n])
+
     def ask(self, play_us: int, own: bool) -> tuple[dict[str, Any], list[dict[str, Any]], list[tuple[int, int, bytes]]]:
         """A play's keys put to today's predictor (recording.h kr_ask): what it says of the move, of each frame, and
         the records of the watch's inputs, (kind, t_us, payload) each, for the replay (kilo.logs.stages); none for a

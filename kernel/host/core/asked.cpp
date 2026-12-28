@@ -158,7 +158,7 @@ OwnPath own_path(const Recording& r, const std::vector<PathFrame>& said, bool mi
 }  // namespace
 
 std::unique_ptr<watch::Path> asked_path(const Recording& r, const Play& play, bool own, kr_asked* o, kr_asked_frame* frames, int cap,
-                                        std::vector<const Item*>* tel) {
+                                        std::vector<const Item*>* tel, std::vector<tricks::Keyframe>* sent) {
   *o = {};
   const int64_t play_us = play.play_us;
   // to where he was stopped: the keys from there on are the way down or back, which the watch is given anew
@@ -234,6 +234,7 @@ std::unique_ptr<watch::Path> asked_path(const Recording& r, const Play& play, bo
       memcpy(kf[i].ang, f.ang, sizeof kf[i].ang);
       land[i] = f.down ? (uint8_t)i : tricks::kNoLanding;
     }
+    if (sent != nullptr) sent->insert(sent->end(), kf, kf + t.n_frames);
     t.checks = checks;
     if (o->get_up) {
       auto p = std::make_unique<engine::Prediction>();

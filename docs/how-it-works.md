@@ -103,7 +103,9 @@ waits at. Only the loop writes the recording. What he is and his battery
 (`state/sensed.h`, `power/battery.h`) are stages of the control loop itself:
 each reading of the board goes through both before anything acts on it. So
 are the three of the watch (`watch/stages.h`), the two of the pack
-(`power/draw.h`), the arbiter (`state/owner.h`), which says who has the body,
+(`power/draw.h`), a move's two before it plays, what the model says of it
+(`engine/predict.h`, a slice at a time) and the one check of it
+(`engine/check.h`), the arbiter (`state/owner.h`), which says who has the body,
 and a walk's five: its plan (`engine/solve.h`), how that has him sway and turn,
 how far he leans off it (`engine/sway.h`), the gyro's offset and the heading
 hold (`engine/heading.h`).
@@ -307,8 +309,10 @@ Every move takes the same path, whoever asked for it.
    on a second sender. Every request is recorded with who asked and what
    judged the motion. A posture goal the board carries out by its own
    transition (into the calibration pose, rest before a restart, the
-   self-measurement's stance and stand) is recorded as unchecked: it has no
-   prediction, no watch and no support yet. The way out of the calibration
+   self-measurement's stance and stand) is recorded as unchecked: it goes at
+   once, with no watch and no support. Where it is known how he
+   stands as it begins, the model follows it as it goes, and what the check
+   finds of it is recorded; it refuses nothing. The way out of the calibration
    pose is judged: followed on the model first, but not watched.
 2. **Plan.** The movement engine (`kernel/mind/engine/`) makes the move from
    the model when it is asked. Posture changes (`posture.h`), walks
@@ -342,9 +346,21 @@ Every move takes the same path, whoever asked for it.
    not refused (Kilo made such rocks in scratch and come here and held). The
    posture planner asks the predictor before it takes a way: a way that tips
    him is set aside for its next best, and there is no move only when none
-   holds. A move that tips him is refused before anything moves, except the original
-   Nybble's tricks: a key and the random mode play only those their own
-   screen (`engine/skill.h`) passes.
+   holds.
+   One check (`engine/check.h`) judges that prediction for every move. What it
+   finds is one thing and what refuses is another, and both are recorded
+   (`FORESEEN`, `CHECK`). A move that tips him is refused before anything
+   moves. The original Nybble's tricks are held to named margins instead
+   (`[loops.check]`: how far he may roll, pitch and topple, and on what he may
+   rest): past one, a trick plays only when the laptop asks. The two do not
+   agree on every trick, and the record says where: a finding that refuses
+   other moves and not this one is marked. The rear-up is made with checks of
+   its own (`engine/rear.h`).
+   A stop is a move too: into the planned way down, or straight back. The
+   ways a stop would take from each frame are followed like any move
+   (`engine/stops.h`) while the move plays, in what a pass of the loop has
+   left, and recorded (`STOP_WAYS`): how many tip him, and what they ask of
+   his servos. They refuse nothing.
    What his servos may be asked is not a typed number. It is what his
    recordings show (`[limits]`, `kernel/mind/limits/limits.h`): after every
    fetch the laptop puts the keys of every recorded play to the predictor
@@ -371,7 +387,10 @@ Every move takes the same path, whoever asked for it.
    says which body it is of. `python -m kilo.logs limits` lists every move:
    what it asks, whether it may play and why, and its plays. A get-up is never refused for what it asks: nothing
    is safer. The check that refused a move, and what the plays said of it, are
-   recorded (`VERDICT` `refused`, `limit`).
+   recorded (`CHECK`; `VERDICT` `refused`, `limit`).
+   `python -m kilo.logs moves` makes every recorded play again from the posture
+   he was in, holds its poses against the keys that were sent, and puts it to
+   the check beside what happened.
    Every move asked for by name (the original Nybble's tricks, the rear-up,
    the face wash, the pee, the stretch), the walks by their gait, the ways
    to standing and to sitting, and the get-up also need enough
@@ -554,6 +573,12 @@ then limp. Only the get-up starts from there (a key's or the laptop's wish
 while he is down, or by himself once he lies still, if somebody has moved
 him since he started); while he is down every
 posture asked of the request module is refused with the reason.
+
+A move starts from Kilo at a moment and is a row of them: his joints, his
+attitude, what he stands on and how far he can be tipped
+(`state/moment.h`). The predictor starts from the one he is in and gives one
+for each frame; a `POSE` key is made of one, and the watch compares a reading
+with one.
 
 What the mind holds about him now is one structure (`kernel/mind/state/`):
 his battery, his posture (what was asked and by whom, what the estimate

@@ -195,6 +195,24 @@ bool posture_frame(uint8_t posture, int dur, tricks::Keyframe* f) {
   return true;
 }
 
+bool board_change(const BodyModel& m, uint8_t posture, int ticks, tricks::Keyframe* f, tricks::Trick* t) {
+  if (ticks <= 0) ticks = m.xfade_ticks;
+  if (posture == KILO_POSTURE_STANCE) {
+    const Joints j = stance_joints(m, m.stance_height(KILO_GAIT_STANCE_H_256));
+    posture_frame(KILO_POSTURE_STAND, ticks, f);
+    for (int k = 3; k < kJoints; k++) f->ang[k] = (int8_t)round_i(j.a[k]);
+  } else if (!posture_frame(posture, ticks, f)) {
+    return false;
+  }
+  *t = {};
+  t->name = "the board's own change";
+  t->legacy = "";
+  t->n_frames = 1;
+  t->frames = f;
+  t->end_posture = posture;
+  return true;
+}
+
 // ---- Trace: a way through the rest finder, a sample at a time --------------------------------
 
 void Trace::begin(const Joints& from, const Joints* at, int n, real cut, uint32_t allowed) {

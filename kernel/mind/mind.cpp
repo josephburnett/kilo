@@ -258,6 +258,8 @@ void Mind::poll() {
   intent_.warm();
   lap("the posture moves worked out ahead");
   req_.maker().poll();  // the trick being made, a slice; then the stretch made ahead and the skills screened
+  req_.foresee_board();
+  player_.foresee_stops();
   lap("the maker (a trick made)");
   remote_.poll();  // (the keys only with cfg_.remote; the laptop's tricks and postures always)
   lap("the remote");

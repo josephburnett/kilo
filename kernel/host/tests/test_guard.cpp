@@ -1308,9 +1308,9 @@ void test_alive_after_a_refusal() {
   static const tricks::Trick pee = test::old_pee();
   CHECK(r.req.ask(request::Request::play(request::Asker::Idle, pee)).accepted);
   for (int i = 0; i < 2000 / 4 && r.player.busy(); i++) r.pass(behaviour::Alive::Mode::Off, KILO_POSTURE_SIT);
-  CHECKF(r.player.result().state == tricks::PlayState::Failed && r.player.result().refused &&
+  CHECKF(r.player.result().state == tricks::PlayState::Failed && r.player.result().check.refused &&
              r.link.goal(KILO_MSG_SET_POSTURE) == nullptr,
-         "state %d refused %d", (int)r.player.result().state, (int)r.player.result().refused);
+         "state %d refused %d", (int)r.player.result().state, (int)r.player.result().check.refused);
   // not settled in either: nothing
   uint32_t looks = r.a.looks(), moves = r.a.moves();
   for (int i = 0; i < 4000 / 4; i++) r.pass(behaviour::Alive::Mode::Random, 0);

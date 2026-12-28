@@ -37,16 +37,13 @@
 //    it as each pose's expected attitude, logs it against the reading, and
 //    the flight recorder keeps it (`kilo log trick`), so every run is
 //    predicted-against-measured data for the model.
-// 5. Before anything plays, the same prediction screens each skill (screen()):
-//    one predicted to put him on his side or back, on his nose, or to tip
-//    over (kRiskRollDeg, kRiskNoseDownDeg, kRiskNoseUpDeg, kRiskDropMm, or
-//    anything but his feet, knees, haunches, belly and tail on the floor) is
-//    "risky": played only when the laptop asks (Use::Laptop), never from a key
-//    or the random mode. The screen is the nominal model's alone, with these
-//    limits of its own; it is not the predictor's verdict (engine/predict.h:
-//    the corners, and only what he rests on once he has gone over), which
-//    passes boxing, high five and hands up and refuses scratch (a corner
-//    puts him on his back).
+// 5. Before anything plays, the same prediction is held against the margins of
+//    the one check (engine/check.h past_margins, spec [loops.check]): a trick
+//    past one of them is "risky", played only when the laptop asks
+//    (Use::Laptop), never from a key or the random mode. Trick.checks says that
+//    these are what it is held to, in place of the verdict every other move
+//    has (he goes over in one of the models the predictor follows), which
+//    passes boxing, high five and hands up and refuses scratch.
 //
 // Nothing here is tuned per skill: what the original wrote is played, and the
 // model's prediction says how it should go. Made a slice at a time
@@ -103,10 +100,6 @@ bool convert(const BodyModel& m, const SkillInfo& s, Converted* c);
 void original_row(const SkillInfo& s, int row, Joints* j);
 
 // What the model says of a skill played from its posture and back (the rest finder, rigid).
-constexpr real kRiskRollDeg = 30;       // rolled further: on his side
-constexpr real kRiskNoseDownDeg = 45;   // nose down further: on his nose
-constexpr real kRiskNoseUpDeg = 60;     // nose up further: over backward (the body's fall detector: 75)
-constexpr real kRiskDropMm = 15;        // a topple dropping a point further: he falls over on the way
 struct Screen {
   bool done = false;
   bool risky = false;
@@ -136,26 +129,6 @@ struct Screen {
 // Who asks: a key and the random mode get only what the screen passes; the laptop gets all.
 enum class Use : uint8_t { Key, Random, Laptop };
 constexpr uint8_t kOwnPosture = 0xFF;
-
-// The rest finder along a list of poses, a sample at a time.
-class PathFollow {
- public:
-  void begin(const Joints& from, const Joints* at, int n);
-  bool step(const BodyModel& m, const Budget& b);  // true when done
-  bool done() const { return i_ >= n_; }
-  const Rest& end(int i) const { return ends_[i]; }  // the rest at pose i
-  const Along& along() const { return al_; }
-  const Rest& start() const { return start_; }
-
- private:
-  Joints from_ = {};
-  const Joints* at_ = nullptr;
-  int n_ = 0, i_ = 0, si_ = 0, sn_ = 0;
-  bool started_ = false;
-  Rest cur_ = {}, start_ = {};
-  Along al_;
-  Rest ends_[tricks::kMaxFrames];
-};
 
 // A straight move in joint space followed through the rest finder a sample at a time, its least
 // support_margin() (engine/rest.h: what is within kShareMm of the floor carries too): -1e9 when something
@@ -214,14 +187,15 @@ class Skills {
   PlanState fail(const char* why);
   void go_out(const BodyModel& m);
   bool land_step(const BodyModel& m, const Budget& b);  // the landings and the way back's margin: true when done
-  void finish(const BodyModel& m);
+  void finish();
   void add(const char* label, const Joints& j, uint8_t dur, uint8_t hold, uint8_t ease);
-  static void judge(Screen* s);
 
   // the screen, a skill at a time
   Screen screens_[kSkillCount];
   int si_ = 0;
-  PathFollow screen_path_;
+  Predictor screen_path_;
+  tricks::Trick screen_trick_ = {};
+  tricks::Keyframe screen_frames_[kSkillRows + 2] = {};
   Joints screen_at_[kSkillRows + 2] = {};
   bool screen_busy_ = false;
 
@@ -258,7 +232,8 @@ class Skills {
   Joints poses_[tricks::kMaxFrames] = {};
   tricks::Keyframe frames_[tricks::kMaxFrames] = {};
   const char* label_[tricks::kMaxFrames] = {};  // "in", "r3" (the original's row 3), "back": the log's frame names
-  PathFollow path_;
+  Predictor path_;
+  tricks::Trick draft_ = {};
   // the tricks made, the last two (only finish() writes one, never the one keep() names: a trick that plays
   // is never written); trick() is made_[cur_]
   struct Made {

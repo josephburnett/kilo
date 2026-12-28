@@ -113,24 +113,24 @@ void test_the_mind_plays_probes_and_refuses() {
   const LoadRow gave = row(kHind, true, 1, 1, 0.1);
   const BalanceRow held[] = {{"hands_up", tricks::move_design("hands_up"), 4, 0, 0}};
   Asked a = ask("hands_up", Evidence{&all, 1, held, 1});
-  CHECKF(a.result.refused == KILO_MOVE_CHECK_NONE && a.verdict.limit == KILO_LIMIT_SAYS_HELD && a.verdict.limit_held == 5,
-         "refused %d limit %d", (int)a.result.refused, (int)a.verdict.limit);
+  CHECKF(a.result.check.refused == KILO_MOVE_CHECK_NONE && a.verdict.limit == KILO_LIMIT_SAYS_HELD && a.verdict.limit_held == 5,
+         "refused %d limit %d", (int)a.result.check.refused, (int)a.verdict.limit);
   // his servos have been shown to hold it, but on this body and of this design he has not played it: a probe
   a = ask("hands_up", Evidence{&all, 1, nullptr, 0});
-  CHECKF(a.result.refused == KILO_MOVE_CHECK_NONE && a.verdict.limit == KILO_LIMIT_SAYS_PROBE && a.verdict.limit_asks == 0,
-         "refused %d limit %d", (int)a.result.refused, (int)a.verdict.limit);
+  CHECKF(a.result.check.refused == KILO_MOVE_CHECK_NONE && a.verdict.limit == KILO_LIMIT_SAYS_PROBE && a.verdict.limit_asks == 0,
+         "refused %d limit %d", (int)a.result.check.refused, (int)a.verdict.limit);
   a = ask("hands_up", Evidence{&other, 1, held, 1});
-  CHECKF(a.result.refused == KILO_MOVE_CHECK_NONE && a.verdict.limit == KILO_LIMIT_SAYS_PROBE && a.verdict.limit_group == kHind &&
-             a.verdict.limit_asks > 100, "refused %d limit %d", (int)a.result.refused, (int)a.verdict.limit);
+  CHECKF(a.result.check.refused == KILO_MOVE_CHECK_NONE && a.verdict.limit == KILO_LIMIT_SAYS_PROBE && a.verdict.limit_group == kHind &&
+             a.verdict.limit_asks > 100, "refused %d limit %d", (int)a.result.check.refused, (int)a.verdict.limit);
   a = ask("hands_up", Evidence{nullptr, 0, nullptr, 0});
-  CHECK(a.result.state == tricks::PlayState::Failed && a.result.refused == KILO_MOVE_CHECK_UNTRIED);
+  CHECK(a.result.state == tricks::PlayState::Failed && a.result.check.refused == KILO_MOVE_CHECK_UNTRIED);
   CHECK(a.verdict.refused == KILO_MOVE_CHECK_UNTRIED && a.verdict.limit == KILO_LIMIT_SAYS_UNTRIED && a.verdict.limit_level > 0);
   a = ask("hands_up", Evidence{&gave, 1, nullptr, 0});
-  CHECK(a.result.refused == KILO_MOVE_CHECK_SERVO_LOAD && a.verdict.limit == KILO_LIMIT_SAYS_FAILS && a.verdict.limit_gave == 1);
+  CHECK(a.result.check.refused == KILO_MOVE_CHECK_SERVO_LOAD && a.verdict.limit == KILO_LIMIT_SAYS_FAILS && a.verdict.limit_gave == 1);
   // he fell in it more often than not: refused, whatever it asks of his servos
   const BalanceRow fell = {"table", tricks::move_design("table"), 1, 0, 2};
   a = ask("table", Evidence{&all, 1, &fell, 1});
-  CHECK(a.result.refused == KILO_MOVE_CHECK_FALLS && a.verdict.limit == KILO_LIMIT_SAYS_FAILS && a.verdict.limit_gave == 2);
+  CHECK(a.result.check.refused == KILO_MOVE_CHECK_FALLS && a.verdict.limit == KILO_LIMIT_SAYS_FAILS && a.verdict.limit_gave == 2);
 }
 
 }  // namespace

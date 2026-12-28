@@ -5,14 +5,16 @@
 #include <vector>
 #include "record/plays.h"
 #include "recording.h"
+#include "tricks/model.h"
 #include "watch/stages.h"
 
 namespace kilo {
 namespace recording {
 
 // own, o, frames: as kr_ask's (recording.h). tel: the play's TELEMETRY, up to a stop. Null: nothing to compare.
+// sent: the frames his keys were, a loop played out (null: not wanted).
 std::unique_ptr<watch::Path> asked_path(const Recording& r, const Play& play, bool own, kr_asked* o, kr_asked_frame* frames, int cap,
-                                        std::vector<const Item*>* tel);
+                                        std::vector<const Item*>* tel, std::vector<tricks::Keyframe>* sent = nullptr);
 // The watch run again on the play's readings on that path (replay.h), up to a stop: each reading's t_us, expected, off,
 // frame, and what was made of it (watched, action, rule, axis). Empty: nothing to compare.
 std::vector<kr_watched> watched_again(const Recording& r, const Play& play, bool own, kr_asked* o, kr_asked_frame* frames, int cap);

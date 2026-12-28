@@ -1,4 +1,5 @@
 #include "record/recorder.h"
+#include "engine/move_records.h"
 #include "engine/walk_records.h"
 #include "link/names.h"
 #include "proto/kilo_names.h"
@@ -156,11 +157,11 @@ bool Recorder::span(const Run& r, uint32_t* first_seq, uint32_t* last_seq) const
 // servos' strength against the pack's voltage, the margin that separates the plays that held from those that fell;
 // kilo.logs.battery counts the dip of a play stopped past the load's frame.
 void Recorder::verdict(const tricks::PlayResult& r, uint64_t now) {
-  if (!r.worst.any && r.refused == KILO_MOVE_CHECK_NONE && r.limit.says == KILO_LIMIT_SAYS_NONE) return;
+  if (!r.worst.any && r.check.refused == KILO_MOVE_CHECK_NONE && r.check.limit.says == KILO_LIMIT_SAYS_NONE) return;
   kilo_rec_verdict_t v = {};
   v.run = trick_;
   v.off_balance = r.off_balance ? 1 : 0;
-  v.refused = r.refused;
+  v.refused = r.check.refused;
   v.reached = r.reached;
   if (r.worst.any) {
     v.has_worst = 1;
@@ -179,12 +180,12 @@ void Recorder::verdict(const tricks::PlayResult& r, uint64_t now) {
     v.load_frame = r.load_frame;
     v.margin = (int16_t)planner::round_i(r.margin_mm * 10);
   }
-  v.limit = r.limit.says;
-  v.limit_group = r.limit.group;
-  v.limit_held = r.limit.held;
-  v.limit_gave = r.limit.gave;
-  v.limit_level = (uint16_t)(r.limit.kgcm * 100 + 0.5f);
-  v.limit_asks = (uint16_t)(r.limit.asks_s * 100 + 0.5f);
+  v.limit = r.check.limit.says;
+  v.limit_group = r.check.limit.group;
+  v.limit_held = r.check.limit.held;
+  v.limit_gave = r.check.limit.gave;
+  v.limit_level = (uint16_t)(r.check.limit.kgcm * 100 + 0.5f);
+  v.limit_asks = (uint16_t)(r.check.limit.asks_s * 100 + 0.5f);
   typed_at(now, KILO_WALK_RECORD_VERDICT, &v, sizeof v, trick_name_);
 }
 
@@ -203,6 +204,31 @@ void Recorder::stop_record(const tricks::TrickPlayer& p, uint64_t now) {
   typed_at(now, KILO_WALK_RECORD_PLAY_STOP, &s, sizeof s, trick_name_, r.guard != nullptr ? r.guard : "");
 }
 
+// What the model said of the play before it played, and what the check made of it (engine/move_records.h).
+void Recorder::foreseen(const tricks::TrickPlayer& p, const tricks::PlayResult& r, uint64_t now) {
+  if (r.check.done && checked_ != r.play) {
+    checked_ = r.play;
+    const kilo_rec_foresee_t ask = engine::foresee_record(trick_, p.foresee(), p.speed(), p.foreseen().slices() == 0);
+    typed_at(now, KILO_WALK_RECORD_FORESEE, &ask, sizeof ask, trick_name_);
+    const kilo_rec_foreseen_t says = engine::foreseen_record(trick_, p.foreseen());
+    typed_at(now, KILO_WALK_RECORD_FORESEEN, &says, sizeof says);
+    const kilo_rec_check_t c = engine::check_record(trick_, r.check);
+    typed_at(now, KILO_WALK_RECORD_CHECK, &c, sizeof c, r.check.margin != nullptr ? r.check.margin : "");
+  }
+  if (p.stops().done && stops_ != r.play && checked_ == r.play) {
+    stops_ = r.play;
+    const kilo_rec_stop_ways_t s = engine::stop_ways_record(trick_, p.stops());
+    typed_at(now, KILO_WALK_RECORD_STOP_WAYS, &s, sizeof s);
+  }
+}
+
+void Recorder::foreseen(const char* name, const kilo_rec_foresee_t& asked, const kilo_rec_foreseen_t& says, const kilo_rec_check_t& check) {
+  const uint64_t now = clock_.now_us();
+  typed_at(now, KILO_WALK_RECORD_FORESEE, &asked, sizeof asked, name);
+  typed_at(now, KILO_WALK_RECORD_FORESEEN, &says, sizeof says);
+  typed_at(now, KILO_WALK_RECORD_CHECK, &check, sizeof check, "");
+}
+
 void Recorder::poll(const tricks::TrickPlayer& p) {
   uint64_t now = clock_.now_us();
   const tricks::PlayResult& r = p.result();
@@ -216,7 +242,7 @@ void Recorder::poll(const tricks::TrickPlayer& p) {
         end_trick(q.reason, q.guard != nullptr ? q.guard : "", q.elapsed_ms, q.expected_ticks, now);
       } else if (q.play == trick_play_ && q.state == tricks::PlayState::Failed) {
         verdict(q, now);
-        end_trick(q.refused ? KILO_PLAY_END_REFUSED : KILO_PLAY_END_FAILED, q.error != nullptr ? q.error : "?", 0,
+        end_trick(q.check.refused ? KILO_PLAY_END_REFUSED : KILO_PLAY_END_FAILED, q.error != nullptr ? q.error : "?", 0,
                   q.expected_ticks, now);
       } else {
         end_trick(KILO_PLAY_END_FAILED, "another play began", 0, 0, now);
@@ -236,6 +262,7 @@ void Recorder::poll(const tricks::TrickPlayer& p) {
       begin_trick(p, now);
     }
   }
+  if (following()) foreseen(p, r, now);
   judge(p, now);
   if (following()) {
     bool acked = p.playing() || (r.state == tricks::PlayState::Done);
@@ -270,7 +297,7 @@ void Recorder::poll(const tricks::TrickPlayer& p) {
     if (r.state == tricks::PlayState::Done)
       end_trick(r.reason, r.guard != nullptr ? r.guard : "", r.elapsed_ms, r.expected_ticks, now);
     else if (r.state == tricks::PlayState::Failed)
-      end_trick(r.refused ? KILO_PLAY_END_REFUSED : KILO_PLAY_END_FAILED, r.error != nullptr ? r.error : "?", 0,
+      end_trick(r.check.refused ? KILO_PLAY_END_REFUSED : KILO_PLAY_END_FAILED, r.error != nullptr ? r.error : "?", 0,
                 r.expected_ticks, now);
   }
   if (tail_end_us_ != 0 && now >= tail_end_us_) tail_end_us_ = 0;
@@ -325,7 +352,7 @@ void Recorder::judge(const tricks::TrickPlayer& p, uint64_t now) {
   judged_play_ = r.play;
   const char* name = p.trick() != nullptr ? p.trick()->name : "?";
   if (r.off_balance) metrics_->off_balance.add(name);
-  if (r.refused) metrics_->model_refused.add(name);
+  if (r.check.refused) metrics_->model_refused.add(name);
   for (uint8_t i = 0; i < r.adapted; i++) metrics_->adapted.add(name);
 }
 
