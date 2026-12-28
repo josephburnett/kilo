@@ -5,6 +5,8 @@ namespace engine {
 
 using planner::m_fabs;
 
+constexpr real kNow = 1e-4f;  // a share of a cycle: a lift this near the phase is at it
+
 static real frac(real x) {
   int32_t i = planner::floor_i(x);
   return x - (real)i;
@@ -23,8 +25,8 @@ uint8_t StepClock::advance(bool wait) {
   for (int i = 0; i < kLegs; i++) {
     real u = frac(lift_at_[i] - phase_);  // how far ahead the lift is
     // a lift exactly at the phase now was passed on the tick that reached it
-    if (u > (real)1e-4 && u <= d + (real)1e-4) out |= (uint8_t)(1u << i);
-    else if (u > (real)1.0 - (real)1e-4 && d >= (real)1.0) out |= (uint8_t)(1u << i);
+    if (u > kNow && u <= d + kNow) out |= (uint8_t)(1u << i);
+    else if (u > (real)1.0 - kNow && d >= (real)1.0) out |= (uint8_t)(1u << i);
   }
   phase_ = frac(phase_ + d);
   return out;
@@ -32,7 +34,7 @@ uint8_t StepClock::advance(bool wait) {
 
 real StepClock::ahead(int leg) const {
   const real u = frac(lift_at_[leg] - phase_);
-  return (u > (real)1e-4 ? u : u + 1) * cycle_;  // (at the phase now: passed, a cycle away)
+  return (u > kNow ? u : u + 1) * cycle_;  // (at the phase now: passed, a cycle away)
 }
 
 void StepClock::skip_to(int leg, real ticks) { phase_ = frac(lift_at_[leg] - ticks / cycle_); }

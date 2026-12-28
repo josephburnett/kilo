@@ -23,7 +23,8 @@
 // is the posture held: the one latched, or the end posture of the play that
 // ended; when neither (a play refused after one that ended and cleared its
 // goal), where the state estimate has him settled, as a key's trick is made
-// from; settled in neither, the layer does nothing.
+// from; settled in neither, the layer does nothing. Held or pushed off the
+// posture (state/sensed.h as_held) it starts nothing by itself; a trick asked for plays.
 //
 // Standing (STAND latched): each move is up to five keyframes off STAND and
 // back to it (plan_stand): mostly the head (a look

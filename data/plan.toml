@@ -482,9 +482,9 @@ tool = "a number to type"
 [seated_pee_filmed]
 items = [332]
 what = "which way he goes when he pees from sitting, and what carries him then"
-do = "Let the random mode (A5) run until he pees from sitting, or ask for it from the laptop, and film him from the side, the camera low. Three times. Keep the film; say what his feet, his haunches and his tail do."
+do = "Put him on something soft with no edge near. Let the random mode (A5) run until he pees from sitting, or ask for it from the laptop, and film him low from behind on his right, that hind foot in view. Three times. Keep the film; say what that foot does when it comes down and as he leans back onto it."
 minutes = 10
 with = "tools"
 sets = []
 tool = "python -m kilo.logs trick FILE"
-answered = [{ of = "PLAY_SHOWS", where = { move = "alive_pee_sit" }, n = 3 }]
+answered = [{ of = "PLAY_SHOWS", where = { move = "pee_sit", design = 2 }, n = 3 }]

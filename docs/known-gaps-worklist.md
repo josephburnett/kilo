@@ -257,7 +257,13 @@ numbers and titles).
       rear-up that got this far with the watch's room recorded shows it,
       those that finished too: it took 86 % or more of that room. Both
       hind feet stay put while his hips tilt; the tail's tip is within
-      4 mm of the middle. The dynamics do not move him: no change tried
+      4 mm of the middle. Boot 51 twice more: with the same keys he stood 3.4° to
+      his right in one and 4.9° to his left in the other, and in both he came
+      level as the nose fell from 67 to 55° up and then went over to his right
+      (12.5° off the model, stood back up; 15.9°, stopped at 6.02 s, landed on his
+      feet), at 76 and 135° a second, turning 7 and 23° to his right with it. The
+      nose is some 5° ahead of the model all the way down (100 to 125° a second).
+      The dynamics do not move him: no change tried
       gives a quarter of it. Inference: his right hind leg folds ahead of
       the left.
     - Why: the landing, not the plan, saved him.
@@ -969,7 +975,7 @@ Where the code is not yet one path, one model and one stream.
 
 149. **One recorded rear-up is far off the model.**
     - Gap: replayed on the dynamics, boot 20's three rear-ups are 6.3 to 6.5° rms off
-      Kilo in pitch; the ones made since boot 28 that ran on are 2.0 to 2.6°.
+      Kilo in pitch; the ones made since boot 28 that ran on are 2.0 to 2.8° (boot 51: 2.8 and 2.4).
     - Why: `data/model-accuracy.json` has all the rear-ups together (4.8° in pitch), these among them.
     - To close: the cause found in boot 20's plays.
 
@@ -1547,12 +1553,25 @@ Where the code is not yet one path, one model and one stream.
     - To close: each shoulder sent 2, 4 and 7° from rest with him standing on it, both ways, the
       attitude read: a step the attitude does not follow is the dead band.
 
-332. **The pee from sitting tips him back, and the dynamics have him stay up.**
-    - Gap: in its three recorded plays (boots 20 and 21, an older design) he sat back as the
+332. **The pee from sitting puts him over his right hind corner, and the dynamics have him stay up.**
+    - Gap: in its three older plays (boots 20 and 21, an older design) he sat back as the
       hind leg went up, to 21 to 23° nose up and 14 to 24° onto his right; the dynamics end 16°
-      nose down and 15 onto his left, 24 and 20° rms off.
-    - Why: the model says a move holds that did not.
-    - To close: item 331; the design he has now played once, recorded.
+      nose down and 15 onto his left, 24 and 20° rms off. The design with the lean (boot 51, one play) held
+      the leg up steadily, at 2.5° of roll for the model's 5.4 (4.8 on the dynamics), and went over
+      as the weight went back: -13.4° for +1.2. What the readings say of it: with the four feet down in
+      the lean he read 3.9 to 4.2° before the leg went up; the foot came down on time (a jolt at 4.60 s of
+      the play, the dynamics' 4.64 to 4.70), the keys were the same lean again, and he read 2.6 to 2.4°, as with it in
+      the air: the leg took nothing back. The load is not it: the most the move asks of a servo is
+      0.48 kg cm (the 1.43 of that boot is the rear-up's). The dynamics fall in none of their 20 bodies, nor with any leg
+      servo 12° off, that leg up to 10 times as soft, or no grip. They come nearest, 4.6 to 4.9 s, with that leg's
+      servos 100 ms or more late (0.2° rms for 2.6), but he goes on faster than any of them.
+      The weight went back at 4.68 s, when the dynamics have nothing on that foot yet; from design 2 the lean is
+      held 0.2 s there, and they have 76 g on it. With the servos 300 ms late that leaves him at worst 1.5° to his right for 4.3.
+    - Why: the model says a move holds that did not; whether the hold is enough only he can show. Design 2 starts with
+      no plays, so the fall of design 1 does not refuse it.
+    - To close: item 331; three plays of design 2 on something soft, filmed from his right hind side
+      (`data/plan.toml` `seated_pee_filmed`). If he reads the roll of the leg in the air after the hold again, the
+      weight is to wait for the roll of the four feet and not for a time.
 
 333. **The predictor and the dynamics differ on the way between poses.**
     - Gap: both start from the same moment and say him at each frame's end. Where a pose is
@@ -1672,7 +1691,8 @@ Where the code is not yet one path, one model and one stream.
     - Gap: replayed on the dynamics boot 34's rear-up (run 2) is 5.3° rms off in roll and 2.2 in pitch; what the
       keys say of it is 3.2 off in roll, so the dynamics make it worse. Until he is up they agree to half a degree; on the
       stand he reads 3 to 10° less roll than they have, growing for three seconds, and down again they
-      agree. So it is in boot 44's (run 4: 7 to 9° less); in boots 31 and 32 he reads 4 to 6 more, in 35 and 37
+      agree. Boot 51 has both sides with the same keys: 3 to 4° to his right in one play, 4 to 5 to his left in the next, where
+      the keys have 0.5, each held from the first second on the stand to the last (4.7 and 5.3° rms off in roll on the dynamics). So it is in boot 44's (run 4: 7 to 9° less); in boots 31 and 32 he reads 4 to 6 more, in 35 and 37
       they are within 2.
     - Why: which side he leans to on the tripod is what the rear-up falls by, and the dynamics cannot
       say it. All the rear-ups together are 9° rms off in roll, 8 by the keys.
@@ -1706,3 +1726,50 @@ Where the code is not yet one path, one model and one stream.
       reflection of item 290 is in the figure: nobody has looked.
     - To close: the plays read by half seconds as boot 34's rear-up in item 370, and the owner's
       notes of those boots.
+
+405. **REST asks his left front knee for -45°, 13° past the end of its servo.**
+    - Gap: the servo ends at -32.3° (its zero, 141); the other knees end at 106.3 (right front),
+      46.3 (right hind; SIT asks 45) and -114.3 (left hind), the shoulders at 62.3 (left front; REST asks 60, the walks up to 72:
+      cut 1.5 to 3° in boot 51), -90.3, 95 and 91. No other posture asks past an end. The end is right: in 21 of 24 rests of 17 boots he reads 7.3 to
+      9.1° onto his right, which the model has with the knee at -32 (7.8) and not at -45 (level); the other three lay
+      in the other stance that pose has. Asked for -32 he lies the same, but the knee then starts up with the other
+      one, and the model has no way up from lying with the weight 7.5 mm inside (at -45: 8.4, the first 13° being nothing).
+    - Why: the board says "past its travel" at every rest and every way out of it (67 times in all boots), and he lies crooked,
+      on three feet.
+    - To close: the owner picks. (a) Both front knees at -32: he lies level on four feet, his chest some 4° higher, the weight 34 mm inside
+      lying and on the way up, no event. (b) The servo's horn put on again some 13° round, and its zero measured. (c) As now.
+
+406. **An angle 0.00° past its servo's end is told as past its travel.**
+    - Gap: the board tells `JOINT_TRAVEL` for any cut, and says it in quarter degrees, so a cut under
+      a quarter is told as 0.00: 19 of the 35 of the right hind knee, whose end (46.3) is a degree from SIT's 45
+      and which the balance pushes over it.
+    - Why: an event of nothing hides those that are something.
+    - To close: in `travel_track` (`body/src/core/arbiter.cpp`) no event under `loops.foresee.travel_slack_deg`, as the
+      model counts it.
+
+407. **come_here from sitting goes the other way than the model has it.**
+    - Gap: three plays (boot 51), each stopped a third of a second in. He goes from 25° nose up to level at 190 to 217° a second and
+      over his right, to -9.6, -9.6 and -7.8° at the stop, where the predictor has +3.1 to 4.2; it has no time in it, so no
+      momentum. The dynamics have the side and the moment, not the size: -2.9° at 0.24 s and back to +2.4 at 0.36; the same in all 20 bodies.
+      Every play came back by itself within 0.2 s of the stop, to +1.8, +2.3 and +3.1°, on the stop's way: whether he would have in the move is not known.
+      On Kilo the check found nothing: the original's tricks are predicted with the nominal model alone (`tricks/player.cpp`: the
+      four others only for `Checks::Predictor`), and a rock is found only with the others (the laptop: 10.7° of 10, in frame 6). Found, it would not have refused: ROCKS
+      never does (`engine/check.h`), and a move with no play that held or fell is a probe.
+    - Why: the check cannot refuse what the model does not see, and says nothing of what it left out.
+    - To close: the owner says how he is to come from sitting; the dynamics' roll as he is thrown up against
+      recorded ones (boxing, "hands up", item 333), with his weight's place and the legs' give, before it judges any.
+
+408. **How far off his posture he may be to start a move by himself is one posture's own spread.**
+    - Gap: `loops.posture` spreads times spread_deg, 3.9°, off the model's attitude: the 171 recorded idle moves begun in their posture were
+      all within 3, the one begun in a hand 5.6 to 6.9 off (boot 51). On a floor that slopes more than that he plays nothing by
+      himself; a hand that holds him nearer is not seen. The looks of the head go on while he is held.
+    - Why: too tight and he sits like a statue on a slope, too wide and he moves in a hand.
+    - To close: `POSTURE_ERROR` before each idle move of the next boots, and one boot on a floor whose slope is measured.
+
+409. **The quick stop as it is now has not been seen on Kilo.**
+    - Gap: on the model the crawl stands still after 2.2 s in place of 4.1 at 8.9 mm/s, 2.4 for 3.3 at 22.2 and 2.4 for 2.8 at
+      27.8 (3.5 s at worst for 4.7), with his weight at least 3 mm inside the feet where it was up to 3.5 mm outside; on the dynamics with the model and
+      six wrong ones he is at most 7.0° off the plan for 7.6, and never falls. What is left is the steps home themselves and the levelling. The four recorded in boot 51 took 1.0 to 3.9 s,
+      2.6 to 4.7° off in roll at most.
+    - Why: a stop that is quicker on the model may rock him more than it says.
+    - To close: `WALK_STOP` to `WALK_END` and the roll against the keys' in the next recorded crawls' stops, against boot 51's.
