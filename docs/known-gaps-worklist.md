@@ -1373,3 +1373,23 @@ Where the code is not yet one path, one model and one stream.
     - Why: a play's battery and its falls are evidence of the design it had.
     - To close: the change of design said in the table of plays; the numbers
       raised now would throw away the plays of the body he has.
+
+280. **The board's waits and trips are chosen.**
+    - Gap: how long the board waits for the link, for a level of the pack, for
+      the motion sensor and on its way down (`params`, `[reflex]`,
+      `[board_battery]`) was set by hand. `python -m kilo.numbers item 280`
+      lists them.
+    - Why: one too short lies him down for nothing; one too long leaves him
+      driven by a mind that is gone.
+    - To close: the longest silence of the link, the longest dip of the pack
+      and the longest gap of the sensor over the boots in `data/`, and each
+      number set against them.
+
+281. **The stages' budgets are guesses.**
+    - Gap: the budgets of the mind's stages and of the board's steps are
+      chosen (`python -m kilo.numbers stages`, `board_stages`); those with an
+      item of their own are 63, 74, 191, 204 and 261.
+    - Why: a budget far above the time spent notices nothing, one below it
+      drops work.
+    - To close: `TIMES` and `BOARD_TIMES` of several boots of this build, and
+      each budget set near the worst seen.

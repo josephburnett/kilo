@@ -1580,21 +1580,92 @@ def gen_c_host(spec: dict, w) -> None:
 # ---------------------------------------------------------------------------
 # The model's numbers as a struct
 
-def gen_model_h(spec: dict) -> str:
-    """kilo_model.h: every number of model.toml and learned.toml as a field of one struct whose defaults are the
-    spec's, a struct per table, a row of an array of tables under its name; and each(f), which hands f the
-    spec's key and the field of every one. Code handed a Numbers can be run on other numbers (the laptop over a
-    recording); code that reads a macro of kilo_protocol.h cannot."""
+def number_tables(spec: dict) -> dict:
+    """Every table of the model's numbers, as kilo_model.h nests them: name -> its numbers and tables."""
     rows = lambda table, fields: {r["name"].lower(): {k: r[k] for k in fields if k in r} for r in spec[table]}
     md = spec["model"]
-    tables: dict = {
-        "params": {n: p["default"] for n, p in ((p["name"].lower(), p) for p in spec["params"])},
+    return {
+        "params": {p["name"].lower(): p["default"] for p in spec["params"]},
         "postures": rows("postures", ("angles", "pitch_deg", "roll_deg")),
         "joints": rows("joints", ("lo", "hi")),
         **{t: spec[t] for t in ("gait", "balance", "fall", "reflex", "head", "alive", "loops", "designs",
                                 "board_battery", "battery")},
         "sources": source_numbers(spec),
         "model": {**{k: md[k] for k in MODEL_KEYS}, **{t: {k: md[t][k] for k in keys} for t, keys in MODEL_TABLES.items()}}}
+
+
+# The numbers the code has elsewhere than in kilo_model.h: the board's chip, the stages' budgets, the pose queue.
+def numbers(spec: dict) -> dict[str, object]:
+    """Every number of the model by its key ("loops.walk.gate_deg"), a list as one: those of kilo_model.h, the board's
+    chip, the budgets of the stages and the pose queue of the link."""
+    out: dict[str, object] = {}
+
+    def walk(d: dict, at: str) -> None:
+        for k, v in d.items():
+            if isinstance(v, dict):
+                walk(v, f"{at}{k}.")
+            elif not any(isinstance(x, str) for x in (v if isinstance(v, list) else [v])):
+                out[at + k] = v
+
+    walk({**number_tables(spec), "board_imu": spec["board_imu"],
+          "stages": {n: {"budget_us": r["budget_us"]} for n, r in spec["stages"].items()},
+          "board_stages": {n: {"budget_us": r["budget_us"]} for n, r in spec["board_stages"].items()},
+          "link": {k: v for k, v in spec["link"].items() if k.startswith("pose_")}}, "")
+    return out
+
+
+# Where a number is from: the word its standing begins with, and what the word says.
+STANDINGS = {"MEASURED": "read or fitted from him: the text says from what and by which tool",
+             "LEARNED": "a tool writes it from his recordings into learned.toml, and writes it again after every fetch",
+             "GIVEN": "by a maker, the original firmware, the board's own code or the owner's word",
+             "DERIVED": "worked out from other numbers here",
+             "STYLE": "how he is to look and behave: no recording can say it, only the owner",
+             "CHOSEN": "by hand, and nothing has measured it: the text says what would, and the worklist's item"}
+STANDING = re.compile(r"([A-Z]+): \S.*", re.S)
+ITEM = re.compile(r"\(item (\d+)\)")
+WORKLIST = HERE.parent / "docs" / "known-gaps-worklist.md"
+
+
+def standings(spec: dict) -> dict[str, tuple[str, str]]:
+    """Where each number is from: its key -> (a word of STANDINGS, the text). [model]'s are in [model.about], [sources]'
+    in their `says`, the rest in [standing]: there a key says it of a number or of a whole table, the longest that
+    fits. A number without one is refused, and so is a line of [standing] that is of no number."""
+    table, about, out, used = spec["standing"], spec["model"]["about"], {}, set()
+    for key in numbers(spec):
+        head, _, rest = key.partition(".")
+        if head == "model":
+            text = about[rest][2]
+        elif head == "sources":
+            source, name = rest.split(".")
+            says = spec["sources"][source]["says"]
+            text = says[max((w for w in says if name == w or name.startswith(w + "_")), key=len)]
+            if text.startswith(("UNMEASURED: ", "NONE: ")):  # (the number is 0: check_sources)
+                text = "CHOSEN: 0 until it is measured: " + text.split(": ", 1)[1] + " (item 55)"
+        else:
+            at = max((k for k in table if key == k or key.startswith(k + ".")), key=len, default=None)
+            if at is None:
+                raise SpecError(f"{key}: a number without a standing: say in [standing] where it is from")
+            used.add(at)
+            text = table[at]
+        m = STANDING.fullmatch(text)
+        if not m or m[1] not in STANDINGS:
+            raise SpecError(f"{key}: its standing begins with one of {', '.join(STANDINGS)}: {text[:60]!r}")
+        if m[1] == "LEARNED" and not kilo_spec.in_learned(key):
+            raise SpecError(f"{key}: LEARNED, and not in {kilo_spec.LEARNED.name}, the one file a tool writes")
+        if m[1] == "CHOSEN" and not ITEM.search(text):
+            raise SpecError(f"{key}: a CHOSEN number names what would measure it and the worklist's item: (item N)")
+        out[key] = (m[1], text[m.end(1) + 2:])
+    if set(table) - used:
+        raise SpecError(f"standing: of no number: {', '.join(sorted(set(table) - used))}")
+    return out
+
+
+def gen_model_h(spec: dict) -> str:
+    """kilo_model.h: every number of model.toml and learned.toml as a field of one struct whose defaults are the
+    spec's, a struct per table, a row of an array of tables under its name; and each(f), which hands f the
+    spec's key and the field of every one. Code handed a Numbers can be run on other numbers (the laptop over a
+    recording); code that reads a macro of kilo_protocol.h cannot."""
+    tables = number_tables(spec)
     # a number of [model] is the planner's real; elsewhere an integer is an integer
     fields: list[str] = []
     calls: list[str] = []
@@ -2252,6 +2323,12 @@ def gen_py_shared(spec: dict, w) -> None:
             w("# One model: the corrections a self-measurement finds, Kilo's servo zeros, tail, outline, head,")
             w("# inertia box, sensor and travel; MODEL_ABOUT: key -> (what, unit, source).")
         w(f"MODEL_{k} = {tuple(v)!r}" if isinstance(v, list) else f"MODEL_{k} = {v!r}")
+    w("# Where every number of the model is from (kilo.numbers): its key -> (the word, the text).")
+    w("STANDINGS: dict[str, str] = {" + ", ".join(f"{k!r}: {v!r}" for k, v in STANDINGS.items()) + "}")
+    w("STANDING: dict[str, tuple[str, str]] = {")
+    for k, v in standings(spec).items():
+        w(f"    {k!r}: {v!r},")
+    w("}")
     w("MODEL_ABOUT: dict[str, tuple[str, str, str]] = {")
     for k in [*MODEL_KEYS, *(f"{t}.{k}" for t, keys in MODEL_TABLES.items() for k in keys)]:
         w(f"    {k!r}: {tuple(md['about'][k])!r},")

@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -102,3 +103,23 @@ def test_the_struct_holds_what_the_macros_say(tmp_path):
     r = subprocess.run([os.environ.get("CXX", "g++"), "-std=c++17", "-fsyntax-only", "-Wall", "-Wextra", "-Werror",
                         f"-I{PROTOCOL / 'c'}", str(src)], capture_output=True, text=True)
     assert r.returncode == 0, r.stderr[-3000:]
+
+
+def test_every_number_says_where_it_is_from():
+    """No number without a standing, no standing of nothing, no CHOSEN one without what would measure it and an item that
+    is on the worklist, and none called LEARNED that no tool writes."""
+    spec = gen.load_spec()
+    said = gen.standings(spec)
+    assert set(said) == set(gen.numbers(spec)) and len(said) > 800
+    assert {w for w, _ in said.values()} == set(gen.STANDINGS)
+    on_list = {int(n) for n in re.findall(r"^(\d+)\. \*\*", gen.WORKLIST.read_text(), re.M)}
+    gone = {k: [int(n) for n in gen.ITEM.findall(text) if int(n) not in on_list] for k, (_, text) in said.items()}
+    assert not {k: v for k, v in gone.items() if v}, "standings that name an item no longer on the worklist"
+    for key, text, wrong in (("loops.walk", None, "loops.walk.gate_deg: a number without"),
+                             ("loops.walk.gait_deg", "STYLE: x", "of no number: loops.walk.gait_deg"),
+                             ("loops.walk", "GUESSED: x", "loops.walk.gate_deg: its standing begins"),
+                             ("loops.walk", "CHOSEN: by hand", "loops.walk.gate_deg: a CHOSEN number names"),
+                             ("loops.walk", "LEARNED: x", "loops.walk.gate_deg: LEARNED, and not in")):
+        table = {k: v for k, v in spec["standing"].items() if k != key}
+        with pytest.raises(gen.SpecError, match=wrong):
+            gen.standings({**spec, "standing": table | ({} if text is None else {key: text})})

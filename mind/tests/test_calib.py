@@ -82,7 +82,7 @@ def test_proposal_writes_only_what_is_significant():
     c, about = new["model"]["correction"], new["model"]["about"]
     assert [c["servo_give"][j] for j in (8, 12, 10, 14)] == [1.6, 1.6, 1.0, 1.0]  # LF's two; RB within its error
     assert (new["model"]["servo_tau_ms"], new["model"]["servo_lag_ms"]) == (61, old["model"]["servo_lag_ms"])
-    assert c["com_dx_mm"] == 1.2 and about["correction.com_dx_mm"][2] == "a test"
+    assert c["com_dx_mm"] == 1.2 and about["correction.com_dx_mm"][2] == "LEARNED: a test"
     assert c["com_dz_mm"] == now["com_dz_mm"]  # at the edge of what is plausible
     assert np.allclose(np.subtract(c["leg_dz_mm"], now["leg_dz_mm"]), [0.5, -0.5, 0.5, -0.5])
     assert new["params"] == old["params"] and any("LEG_W_MM's default in protocol/model.toml to 74" in n for n in notes)

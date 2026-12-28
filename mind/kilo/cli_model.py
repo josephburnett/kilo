@@ -119,7 +119,7 @@ def show() -> str:
     L.append("Size")
     for name, what in LEG_PARAMS:
         p = P.PARAMS_BY_NAME[name]
-        row(name, _num(p.default), "mm", what, "measured 2026-10-11")
+        row(name, _num(p.default), "mm", what, ": ".join(P.STANDING[f"params.{name.lower()}"]))
     prefixes = dict.fromkeys(k.split(".")[0] if "." in k else "" for k in P.MODEL_ABOUT)
     for prefix, title in [*SECTIONS.items(), *((p, p) for p in prefixes if p not in SECTIONS)]:
         keys = [k for k in P.MODEL_ABOUT if (k.split(".")[0] if "." in k else "") == prefix]
@@ -162,7 +162,9 @@ def toml_set(text: str, table: str, key: str, value: str) -> str:
 
 
 def about_set(text: str, key: str, source: str) -> str:
-    """[model.about]'s source string of ``key`` (its third)."""
+    """[model.about]'s source string of ``key`` (its third): a tool wrote the number, so it is LEARNED
+    (protocol/standing.toml)."""
+    source = f"LEARNED: {source.removeprefix('LEARNED: ')}"
     a, b = _section(text, "model.about")
     k = f'"{key}"' if "." in key else key
     body, n = re.subn(rf'^({re.escape(k)} = \[".*", ".*", )".*"\]$', lambda m: f'{m.group(1)}"{source}"]',

@@ -1,7 +1,7 @@
 # Kilo protocol
 
 The spec is the single definition of the messages, the records, the model of
-Kilo and the streams. It is one spec in four files, split by what a change
+Kilo and the streams. It is one spec in five files, split by what a change
 means and who makes it:
 
 | File | What it holds | Who changes it |
@@ -10,6 +10,7 @@ means and who makes it:
 | `model.toml` | the model of Kilo kept by hand: the live params, postures, joints, balance, the loops' numbers, the battery's marks, his body, the camera's motion | by hand |
 | `learned.toml` | the part of the model his recordings teach: the battery's table and bounds, the servos' response, the corrections, how he travels | `python -m kilo.logs refresh`, `kilo model fit --apply`; by hand from what a command reports |
 | `streams.toml` | every stream and stage | by hand, with the code that makes or reads it |
+| `standing.toml` | where each number is from: measured, learned, given, derived, his style, or chosen and by what it would be measured | by hand, with the number; `python -m kilo.numbers` prints the numbers by it |
 
 `py/kilo_spec.py` loads them as one, and is the only thing that reads them.
 Two files may each have part of a table (`[model.travel]`); no key is in two:
