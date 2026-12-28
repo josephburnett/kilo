@@ -1,0 +1,194 @@
+0 I Kilo mind, build 656aa704 (KILO-MIND-KERNEL-1), options BEHAVIOUR=0 LIGHT_SLEEP=1 SOUND=1 MDNS=1 BOOT_PROBE=1 PLANNER_BENCH=0
+2 I host: authorized key 1 of 1: 1d104bb805e1b051 joe@rtb
+3 I sound: PWM on the 3.5 mm jack, 44100 Hz, range 5669, chunks of 512 frames, idle stopped
+5 I power: ARM 600 MHz, SoC 18 C, throttled 0x0; light sleep on (A7: servos off 3 s after, the Pi after 30 s of nothing)
+29 I camera: the sensor answers at I2C address 0x36, chip id 0x5647 (OV5647), try 1
+30 I camera: the receiver's power: the firmware answered (state 1)
+55 I camera: format 640x480, 10-bit Bayer GBRG, 15 frames/s; exposure, gain and white balance the sensor's own
+73 I camera: started, waiting for frames; 5 buffers, 3000 KB of memory (their cache cleaned in 564 us)
+76 I body link on ttyS1 (PL011, GPIO14/15), 250000 baud
+77 I flight recorder: 256 MB of RAM, 16 KB blocks; log history 4096 lines
+78 I balance on by default (Kp 253/256)
+79 I IR remote on
+79 I state estimate on; stand, sit and rest are the engine's moves from the model
+84 I righting: lying still on a side or his back for 2 s he gets up by himself (the engine's get-up, 3 tries, then limp); B1 asks for it too
+89 I distance guard on (walking forward BLUE from 200 mm, RED below 150 mm; otherwise BLUE below 120, RED below 80)
+95 I sound: 7 sounds (11.2 s) in the image, on, volume 70
+99 I link connected
+113 I camera: core 2 looks at its frames (core 3 halted)
+121 I card: core 1 runs the saver's card calls
+128 I power: the Pi's supply: no under-voltage (get_throttled 0x0), its flag read once a second
+128 I guard decides: zone=green mm=none raw=0 seen=none blue=120 floor_from=0 action=watch state=moving: clear
+128 I logger: Circle 51.1.1 started on Raspberry Pi 2 Model B 1GB
+128 I timer: SpeedFactor is 1.51
+128 I camera1: Camera Module 1 initialized
+158 I body alive
+200 I guard decides: zone=green mm=none raw=107 seen=floor blue=120 floor_from=-1 action=watch state=moving: nothing seen (lying: every reading is the floor)
+229 I camera: the first frame at 0.915 s, 72 ms after its start: 640x480, seq 3
+479 I state: UNKNOWN -> MOVING (pitch -10.4 roll -11.4, asked none, confidence 0)
+880 I state: MOVING -> UNKNOWN (pitch -13.5 roll -11.5, asked none, confidence 0)
+1127 W PL011 line errors: break 1 overrun 1 (FIFO 1, RX ring full 0) framing 0 parity 0 other 0; baud switches with bytes still queued 0; RX ring at most 53 of 2047 b
+1132 I HELLO proto 3.6 build 656aa704 reset COLD config OK caps 0x1f epoch 6
+1132 I first HELLO 1.893 s after the kernel started (answering HELLO_REQ)
+1666 I SD: FAT partition mounted in 530 ms (card 529 ms; the main loop waited)
+1684 I boot flash check: the body runs build 656aa704, the card has build 656aa704 (29660 bytes): no flash (card read in 549 ms)
+1684 I emmc: Found a valid version 4.xx SD card
+3310 I USB scan for Ethernet: done, 1625 ms (the main loop waited)
+3310 I network: asking DHCP as kilo; 169.254.75.73 if no lease 3000 ms after the link is up
+3312 I event WATCHDOG arg=0 epoch=7
+3316 I signal ready why=ready
+3317 I sound play name=mew asked=mew why=ready volume=70 ms=950
+3317 I usbdev0-1: Device ven424-9514, dev9-0-2 found (HS)
+3317 I usbdev0-1: Interface int9-0-1 found
+3317 W usbdev0-1: Function is not supported
+3317 I usbdev0-1: Interface int9-0-2 found
+3317 W PL011 line errors: break 1 overrun 2 (FIFO 1, RX ring full 1) framing 0 parity 0 other 0; baud switches with bytes still queued 0; RX ring at most 2047 of 2047
+3318 I event LINK_RESTORED arg=0 epoch=7
+3318 I body calibration (deg, joints 0-15): -17.00 +6.00 -5.00 +0.00 +0.00 +0.00 +0.00 +0.00 +11.00 -3.00 +14.00 +2.00 -21.00 +7.00 +7.00 +1.00
+3321 I usbdev0-1: Using device/interface int9-0-2
+3321 I usbdev0-1: Device ven424-ec00 found (HS)
+3321 I usbdev0-1: Using device/interface ven424-ec00
+3641 I state: UNKNOWN -> MOVING (pitch -4.6 roll -3.2, asked none, confidence 0)
+3746 I body params: 19 of 19 read, 0 off the spec's default
+3772 I card: kilorec/ has 113 files (1824589 KB) of earlier boots; this is boot 47
+3772 I card: room for 16384 MB of recordings; 10% of it is boots nobody has fetched (after boot 43)
+3880 I card: 22 runs of earlier boots listed (kilo runs --host)
+4935 M session: uptime_s=4 mind_build=656aa704 boot=47
+4935 M keys: pressed=0 acted=0 ignored=0 no_action=0 laptop_held=0 repeats=0 failed=0
+4935 M walks: started=0 ok=0 holds=0 catches=0
+4935 M tricks: started=0 | off_balance=0 | model_refused=0 | overload=0 | adapted=0 |
+4935 M refusals: total=0
+4935 M body: falls=0 lying=0 watchdog=1 low_battery=0 events=2 reboots=0 battery_mv=8409 battery_min_mv=8409
+4935 M link: rx=155 tx=49 heartbeats=7 decode_errors=1 crc=0 cobs=1 overflow=0 tx_deferred=0 tx_short=0
+4935 M record: ram_used=616670 ram_capacity=268435456 blocks=38 dropped_blocks=0 records=494 heartbeats=7 runs=0 loop_max_us=5756 period_max_us=2179686 long_passes=0 quiet_stalls=0
+4935 M card: state=saving save_on=1 boot=47 saved_seq=37 unsaved=10462 bytes=1868939323 files=114 writes=39 write_max_us=15541 write_max_what=creating_a_block_file slow=0 errors=0 troubles=0 unsaved_max_s=0
+4935 M guard: on=1 zone=green action=watch eyes=green eyes_driven=1 zone_changes=0 stops=0 pullbacks=0 refused=0 releases=0 reactions=0 hisses=0 readings=0 dropouts=0 floor_ignored=44 min_mm=-1
+4935 M alive: moves=0 looks=0 sit_failures=0 redraws=0 tricks=0 trick_failures=0
+4935 M power: state=awake for_s=4 light_sleep=on sleeps=0 wakes=0 last_wake=- awake_s=4 drowsy_s=0 asleep_s=0 servos=off limps=0 idle_sleeps=0
+4935 M power_hw: net=on net_device=yes net_saves=0 net_looks=0 net_errors=0 card_flushes=0 arm_mhz=600 temp_c=18 throttled=0x0
+4935 M battery: mv=8409 min_mv=8409 mv_per_min_1m=? 5m=? 15m=? 30m=? this_state=? samples=0 rested_mv=8434
+4935 M power_segments: none
+4935 M sound: on=1 volume=70 sounds=7 state=playing played=1 requests=1 unknown=0 dropped=0 replaced=0 stale=0 last=mew starts=1 late=0 interval_max_us=11616 callback_max_us=72 callback_mean_us=63
+4935 M state: now=MOVING confidence=0 changes=3 UNKNOWN=1 MOVING=2
+4935 M intents: asked=0 reached=0 gave_up=0 cancelled=0 moves=0 body_postures=0 failed_steps=0 get_ups=0 automatic=0 left_limp=0 battery_refused=0
+4935 M card_calls: core=42 loop=144 loop_max_us=839
+4935 M stages: frames=66 REDUCE=35 over=0 skipped=31 max_us=1320 RAW_PACK=1 over=0 skipped=0 max_us=5851 shed_raw=0 shed_reduced=0
+4959 I state: MOVING -> RESTING (pitch -6.1 roll -5.6, asked none, confidence 65)
+5313 I Ethernet link up, 5184 ms after the net task started
+8314 W no DHCP lease 3000 ms after the link came up: link-local 169.254.75.73/16 (DHCP keeps trying)
+8314 I listening on 169.254.75.73:5300 (link-local fallback): kilo status --host 169.254.75.73
+9080 I mDNS: kilo.local and kilo._kilo._tcp.local (port 5300, build 656aa704) at 169.254.75.73: kilo find, kilo status --host kilo.local
+9568 W dhcp: No response from server. Retrying.
+9575 I dhcp: IP address is 192.168.88.30
+9575 I DHCP lease arrived after the link-local fallback
+9575 I listening on 192.168.88.30:5300 (DHCP lease): kilo status --host 192.168.88.30
+9576 I mDNS: kilo.local and kilo._kilo._tcp.local (port 5300, build 656aa704) at 192.168.88.30: kilo find, kilo status --host kilo.local
+37084 I mDNS: first query answered, from 192.168.88.10 port 36789 (unicast reply)
+44770 I host: connection from 192.168.88.10:60544 (slot 0)
+44771 I host: client 0 connected (1 open)
+44876 I noise: client 0: handshake with key 1d104bb805e1b051 (joe@rtb) in 10.2 ms, slowest step 2645 us
+44876 I host: client 0 is a client (1 of 4)
+45617 I host: client 0 closed
+58171 I host: connection from 192.168.88.10:57992 (slot 0)
+58172 I host: client 0 connected (1 open)
+58292 I noise: client 0: handshake with key 1d104bb805e1b051 (joe@rtb) in 10.3 ms, slowest step 2644 us
+58292 I host: client 0 is a client (1 of 4)
+60258 D camera: seq 976, 975 whole, 0 dropped, 0 short, 0 with errors; interrupt max 5 us, hold max 113 us; the loop's longest pass this minute 5755 us
+87778 W card: BEHIND: nothing saved for 30 s, 4270 KB waiting: a laptop is reading the card; a power-off now loses it
+120352 D camera: seq 1950, 1949 whole, 0 dropped, 0 short, 0 with errors; interrupt max 5 us, hold max 113 us; the loop's longest pass this minute 4224 us
+120574 I host: client 0 closed
+123628 M session: uptime_s=122 mind_build=656aa704 boot=47
+123628 M keys: pressed=0 acted=0 ignored=0 no_action=0 laptop_held=0 repeats=0 failed=0
+123628 M walks: started=0 ok=0 holds=0 catches=0
+123628 M tricks: started=0 | off_balance=0 | model_refused=0 | overload=0 | adapted=0 |
+123628 M refusals: total=0
+123628 M body: falls=0 lying=0 watchdog=1 low_battery=0 events=2 reboots=0 battery_mv=8344 battery_min_mv=8343
+123628 M link: rx=4666 tx=1940 heartbeats=597 decode_errors=1 crc=0 cobs=1 overflow=0 tx_deferred=0 tx_short=0
+123628 M record: ram_used=19305273 ram_capacity=268435456 blocks=1179 dropped_blocks=0 records=13639 heartbeats=597 runs=0 loop_max_us=5756 period_max_us=2179686 long_passes=0 quiet_stalls=0
+123628 M card: state=behind save_on=1 boot=47 saved_seq=1178 unsaved=4921 bytes=1884770048 files=114 writes=1352 write_max_us=15541 write_max_what=creating_a_block_file slow=0 errors=0 troubles=1 unsaved_max_s=4
+123628 M guard: on=1 zone=green action=watch eyes=green eyes_driven=1 zone_changes=0 stops=0 pullbacks=0 refused=0 releases=0 reactions=0 hisses=0 readings=0 dropouts=0 floor_ignored=1528 min_mm=-1
+123628 M alive: moves=0 looks=0 sit_failures=0 redraws=0 tricks=0 trick_failures=0
+123628 M power: state=awake for_s=123 light_sleep=on sleeps=0 wakes=0 last_wake=- awake_s=123 drowsy_s=0 asleep_s=0 servos=off limps=0 idle_sleeps=0
+123628 M power_hw: net=on net_device=yes net_saves=0 net_looks=0 net_errors=0 card_flushes=0 arm_mhz=600 temp_c=28 throttled=0x0
+123628 M battery: mv=8344 min_mv=8343 mv_per_min_1m=-15.1 5m=-24.9 15m=-24.9 30m=-24.9 this_state=-18.4 samples=12 rested_mv=8354
+123628 M power_segments: none
+123628 M sound: on=1 volume=70 sounds=7 state=idle played=1 requests=1 unknown=0 dropped=0 replaced=0 stale=0 last=mew starts=1 late=0 interval_max_us=11616 callback_max_us=72 callback_mean_us=59
+123628 M state: now=RESTING confidence=64 changes=4 UNKNOWN=1 MOVING=2 RESTING=1
+123628 M intents: asked=0 reached=0 gave_up=0 cancelled=0 moves=0 body_postures=0 failed_steps=0 get_ups=0 automatic=0 left_limp=0 battery_refused=0
+123628 M card_calls: core=1521 loop=2398 loop_max_us=1088
+123628 M stages: frames=1989 REDUCE=1958 over=0 skipped=31 max_us=1336 RAW_PACK=25 over=0 skipped=0 max_us=5993 shed_raw=8 shed_reduced=0
+122864 I card: saving again: everything up to now is on the card (65 s behind)
+175831 I host: connection from 192.168.88.10:44474 (slot 0)
+175832 I host: client 0 connected (1 open)
+175885 I noise: client 0: handshake with key 1d104bb805e1b051 (joe@rtb) in 10.2 ms, slowest step 2642 us
+175885 I host: client 0 is a client (1 of 4)
+176045 I host: client 0 has control (keepalive)
+176046 I guard decides: zone=green mm=none raw=124 seen=floor blue=120 floor_from=-1 action=watch state=laptop: eyes only
+176051 I host: client 0 sends a body image: build 786ce396, 26288 bytes, crc32 474a71b3, persist
+176098 I flash: build 786ce396, 26288 bytes, 206 pages; the body ran 656aa704
+176099 D flash: resetting (attempt 1)
+176099 I host: client 0: flashing the body (link paused)
+176298 D flash: syncing (attempt 1)
+176665 I flash: optiboot in sync 466 ms after release (attempt 1)
+176669 D flash: programming (attempt 1)
+177125 W PL011 line errors: break 2 overrun 2 (FIFO 1, RX ring full 1) framing 0 parity 0 other 0; baud switches with bytes still queued 0; RX ring at most 2047 of 2047
+180847 I flash: programmed 206 pages in 4182 ms
+180847 D flash: verifying (attempt 1)
+184094 I flash: verified 206 pages, 7429 ms in all
+184126 W PL011 line errors: break 3 overrun 2 (FIFO 1, RX ring full 1) framing 0 parity 0 other 0; baud switches with bytes still queued 0; RX ring at most 2047 of 2047
+184147 I link disconnected
+184147 I link connected
+184147 D flash: booting (attempt 1)
+184147 I body lost (no telemetry for 300 ms)
+184147 D camera: seq 2983, 2982 whole, 0 dropped, 0 short, 0 with errors; interrupt max 5 us, hold max 113 us; the loop's longest pass this minute 3770 us
+184197 D STATS_REQ seq=104: no answer, retry 1
+184248 D STATS_REQ seq=105: no answer, retry 2
+184298 D STATS_REQ seq=106: no answer, retry 3
+184349 W STATS_REQ: no answer after 4 tries
+184670 W body rebooted: new HELLO (reset cause FLASHED)
+184670 I HELLO proto 3.7 build 786ce396 reset FLASHED config OK caps 0x1f epoch 6
+184671 I flash: done in 8573 ms: HELLO build 786ce396 reset FLASHED
+184671 I body flashed from the laptop: build 786ce396, HELLO build 786ce396 reset FLASHED
+184702 I --persist: wrote body.bin (26288 bytes) and body.json for build 786ce396: the boot flash check keeps it
+184710 I HELLO proto 3.7 build 786ce396 reset FLASHED config OK caps 0x1f epoch 6
+184710 I event BOOT arg=1 epoch=6
+184761 D CAL_GET seq=114: no answer, retry 1
+184812 D CAL_GET seq=117: no answer, retry 2
+184820 I host: client 0 sends a kernel image: 1310812 bytes, crc32 c460da58
+184864 D CAL_GET seq=118: no answer, retry 3
+184876 I body alive
+184914 W CAL_GET: no answer after 4 tries
+184914 W body reading: CAL_GET no answer: the calibration is not in this boot's record
+185828 M session: uptime_s=184 mind_build=656aa704 boot=47
+185828 M keys: pressed=0 acted=0 ignored=0 no_action=0 laptop_held=0 repeats=0 failed=0
+185828 M walks: started=0 ok=0 holds=0 catches=0
+185828 M tricks: started=0 | off_balance=0 | model_refused=0 | overload=0 | adapted=0 |
+185828 M refusals: total=0
+185828 M body: falls=0 lying=0 watchdog=1 low_battery=0 events=3 reboots=1 battery_mv=8330 battery_min_mv=8327
+185828 M link: rx=6710 tx=2816 heartbeats=864 decode_errors=5 crc=0 cobs=4 overflow=1 tx_deferred=0 tx_short=0
+185828 M record: ram_used=31062806 ram_capacity=268435456 blocks=1896 dropped_blocks=0 records=20065 heartbeats=864 runs=0 loop_max_us=5756 period_max_us=2179686 long_passes=0 quiet_stalls=0
+185828 M card: state=saving save_on=1 boot=47 saved_seq=1895 unsaved=15126 bytes=1893828673 files=115 writes=2260 write_max_us=86841 write_max_what=writing_blocks slow=0 errors=0 troubles=1 unsaved_max_s=65
+185828 M guard: on=1 zone=green action=watch eyes=green eyes_driven=1 zone_changes=0 stops=0 pullbacks=0 refused=0 releases=0 reactions=0 hisses=0 readings=0 dropouts=0 floor_ignored=2196 min_mm=-1
+185828 M alive: moves=0 looks=0 sit_failures=0 redraws=0 tricks=0 trick_failures=0
+185828 M power: state=awake for_s=185 light_sleep=on sleeps=0 wakes=0 last_wake=- awake_s=185 drowsy_s=0 asleep_s=0 servos=off limps=0 idle_sleeps=0
+185828 M power_hw: net=on net_device=yes net_saves=0 net_looks=0 net_errors=0 card_flushes=0 arm_mhz=600 temp_c=31 throttled=0x0
+185828 M battery: mv=8330 min_mv=8327 mv_per_min_1m=-7.2 5m=-17.6 15m=-17.6 30m=-17.6 this_state=-11.8 samples=18 rested_mv=8345
+185828 M power_segments: none
+185828 M sound: on=1 volume=70 sounds=7 state=idle played=1 requests=1 unknown=0 dropped=0 replaced=0 stale=0 last=mew starts=1 late=0 interval_max_us=11616 callback_max_us=72 callback_mean_us=59
+185828 M state: now=RESTING confidence=72 changes=4 UNKNOWN=1 MOVING=2 RESTING=1
+185828 M intents: asked=0 reached=0 gave_up=0 cancelled=0 moves=0 body_postures=0 failed_steps=0 get_ups=0 automatic=0 left_limp=0 battery_refused=0
+185828 M card_calls: core=2618 loop=2399 loop_max_us=1088
+185828 M stages: frames=2931 REDUCE=2840 over=0 skipped=90 max_us=1362 RAW_PACK=37 over=0 skipped=2 max_us=5993 shed_raw=8 shed_reduced=0
+185126 W PL011 line errors: break 3 overrun 7 (FIFO 6, RX ring full 1) framing 0 parity 0 other 0; baud switches with bytes still queued 0; RX ring at most 2047 of 2047
+185292 I body params: 19 of 19 read, 0 off the spec's default
+186736 I update: image good: 1310812 bytes, crc32 c460da58, the mind kernel's marker found
+186736 I host: client 0: updating the kernel on the SD card (link paused)
+186737 I update: writing kernel7.new (1310812 bytes; the link is paused)
+186962 I update: kernel7.new written: 1310812 bytes in 226 ms
+187277 I update: kernel7.new read back: 1310812 bytes, crc32 c460da58, in 313 ms
+187283 I update: kernel7.img -> kernel7.old (for the swap)
+187288 I update: installed: kernel7.img is the new kernel (1310812 bytes, crc32 c460da58), in 10 ms
+187288 W host: kernel updated on the SD card: rebooting into it (REST latched)
+187288 I event WATCHDOG arg=0 epoch=7
+187288 I cleared goals SET_POSTURE (WATCHDOG)
+187296 I event LINK_RESTORED arg=0 epoch=7

@@ -1,0 +1,428 @@
+0 I Kilo mind, build 656aa704 (KILO-MIND-KERNEL-1), options BEHAVIOUR=0 LIGHT_SLEEP=1 SOUND=1 MDNS=1 BOOT_PROBE=1 PLANNER_BENCH=0
+2 I host: authorized key 1 of 1: 1d104bb805e1b051 joe@rtb
+3 I sound: PWM on the 3.5 mm jack, 44100 Hz, range 5669, chunks of 512 frames, idle stopped
+5 I power: ARM 600 MHz, SoC 18 C, throttled 0x0; light sleep on (A7: servos off 3 s after, the Pi after 30 s of nothing)
+29 I camera: the sensor answers at I2C address 0x36, chip id 0x5647 (OV5647), try 1
+30 I camera: the receiver's power: the firmware answered (state 1)
+55 I camera: format 640x480, 10-bit Bayer GBRG, 15 frames/s; exposure, gain and white balance the sensor's own
+73 I camera: started, waiting for frames; 5 buffers, 3000 KB of memory (their cache cleaned in 563 us)
+76 I body link on ttyS1 (PL011, GPIO14/15), 250000 baud
+77 I flight recorder: 256 MB of RAM, 16 KB blocks; log history 4096 lines
+78 I balance on by default (Kp 253/256)
+79 I IR remote on
+79 I state estimate on; stand, sit and rest are the engine's moves from the model
+84 I righting: lying still on a side or his back for 2 s he gets up by himself (the engine's get-up, 3 tries, then limp); B1 asks for it too
+89 I distance guard on (walking forward BLUE from 200 mm, RED below 150 mm; otherwise BLUE below 120, RED below 80)
+95 I sound: 7 sounds (11.2 s) in the image, on, volume 70
+99 I link connected
+114 I camera: core 2 looks at its frames (core 3 halted)
+121 I card: core 1 runs the saver's card calls
+125 I body alive
+128 I power: the Pi's supply: no under-voltage (get_throttled 0x0), its flag read once a second
+128 I guard decides: zone=green mm=none raw=233 seen=reading blue=120 floor_from=0 action=watch state=moving: clear
+128 I logger: Circle 51.1.1 started on Raspberry Pi 2 Model B 1GB
+128 I timer: SpeedFactor is 1.51
+128 I camera1: Camera Module 1 initialized
+129 I HELLO proto 3.6 build 656aa704 reset COLD config OK caps 0x1f epoch 6
+129 I first HELLO 0.892 s after the kernel started (answering HELLO_REQ)
+663 I SD: FAT partition mounted in 530 ms (card 529 ms; the main loop waited)
+682 I boot flash check: the body runs build 656aa704, the card has build 656aa704 (29660 bytes): no flash (card read in 549 ms)
+2307 I USB scan for Ethernet: done, 1625 ms (the main loop waited)
+2307 I network: asking DHCP as kilo; 169.254.75.73 if no lease 3000 ms after the link is up
+2309 I event WATCHDOG arg=0 epoch=7
+2312 I camera: the first frame at 0.916 s, 72 ms after its start: 640x480, seq 37
+2312 I guard decides: zone=green mm=none raw=212 seen=floor blue=120 floor_from=-1 action=watch state=moving: nothing seen (lying: every reading is the floor)
+2313 I signal ready why=ready
+2314 I sound play name=mew asked=mew why=ready volume=70 ms=950
+2314 I emmc: Found a valid version 4.xx SD card
+2314 I usbdev0-1: Device ven424-9514, dev9-0-2 found (HS)
+2314 W PL011 line errors: break 1 overrun 1 (FIFO 0, RX ring full 1) framing 0 parity 0 other 0; baud switches with bytes still queued 0; RX ring at most 2047 of 2047
+2316 I body calibration (deg, joints 0-15): -17.00 +6.00 -5.00 +0.00 +0.00 +0.00 +0.00 +0.00 +11.00 -3.00 +14.00 +2.00 -21.00 +7.00 +7.00 +1.00
+2318 I usbdev0-1: Interface int9-0-1 found
+2318 W usbdev0-1: Function is not supported
+2318 I usbdev0-1: Interface int9-0-2 found
+2318 I usbdev0-1: Using device/interface int9-0-2
+2322 I usbdev0-1: Device ven424-ec00 found (HS)
+2322 I usbdev0-1: Using device/interface ven424-ec00
+2330 I event LINK_RESTORED arg=0 epoch=7
+2633 I state: UNKNOWN -> MOVING (pitch -14.2 roll -2.1, asked none, confidence 0)
+2740 I body params: 19 of 19 read, 0 off the spec's default
+2761 I card: kilorec/ has 110 files (1782686 KB) of earlier boots; this is boot 46
+2761 I card: room for 16384 MB of recordings; 10% of it is boots nobody has fetched (after boot 43)
+2864 I card: 22 runs of earlier boots listed (kilo runs --host)
+3033 I state: MOVING -> SITTING (pitch -14.3 roll -2.3, asked none, confidence 26)
+3942 M session: uptime_s=3 mind_build=656aa704 boot=46
+3942 M keys: pressed=0 acted=0 ignored=0 no_action=0 laptop_held=0 repeats=0 failed=0
+3942 M walks: started=0 ok=0 holds=0 catches=0
+3942 M tricks: started=0 | off_balance=0 | model_refused=0 | overload=0 | adapted=0 |
+3942 M refusals: total=0
+3942 M body: falls=0 lying=0 watchdog=1 low_battery=0 events=2 reboots=0 battery_mv=8322 battery_min_mv=8322
+3942 M link: rx=120 tx=38 heartbeats=2 decode_errors=1 crc=0 cobs=1 overflow=0 tx_deferred=0 tx_short=0
+3942 M record: ram_used=518366 ram_capacity=268435456 blocks=32 dropped_blocks=0 records=395 heartbeats=2 runs=0 loop_max_us=5809 period_max_us=2179303 long_passes=0 quiet_stalls=0
+3942 M card: state=saving save_on=1 boot=46 saved_seq=31 unsaved=10462 bytes=1825945697 files=111 writes=33 write_max_us=49266 write_max_what=writing_blocks slow=0 errors=0 troubles=0 unsaved_max_s=0
+3942 M guard: on=1 zone=green action=watch eyes=green eyes_driven=1 zone_changes=0 stops=0 pullbacks=0 refused=0 releases=0 reactions=0 hisses=0 readings=1 dropouts=0 floor_ignored=32 min_mm=-1
+3942 M alive: moves=0 looks=0 sit_failures=0 redraws=0 tricks=0 trick_failures=0
+3942 M power: state=awake for_s=3 light_sleep=on sleeps=0 wakes=0 last_wake=- awake_s=3 drowsy_s=0 asleep_s=0 servos=off limps=0 idle_sleeps=0
+3942 M power_hw: net=on net_device=yes net_saves=0 net_looks=0 net_errors=0 card_flushes=0 arm_mhz=600 temp_c=18 throttled=0x0
+3942 M battery: mv=8322 min_mv=8322 mv_per_min_1m=? 5m=? 15m=? 30m=? this_state=? samples=0 rested_mv=8343
+3942 M power_segments: none
+3942 M sound: on=1 volume=70 sounds=7 state=playing played=1 requests=1 unknown=0 dropped=0 replaced=0 stale=0 last=mew starts=1 late=0 interval_max_us=11613 callback_max_us=72 callback_mean_us=63
+3942 M state: now=SITTING confidence=26 changes=2 MOVING=1 SITTING=1
+3942 M intents: asked=0 reached=0 gave_up=0 cancelled=0 moves=0 body_postures=0 failed_steps=0 get_ups=0 automatic=0 left_limp=0 battery_refused=0
+3942 M card_calls: core=36 loop=140 loop_max_us=917
+3942 M stages: frames=50 REDUCE=18 over=0 skipped=32 max_us=1313 RAW_PACK=1 over=0 skipped=0 max_us=5850 shed_raw=0 shed_reduced=0
+6314 I Ethernet link up, 6185 ms after the net task started
+9315 W no DHCP lease 3000 ms after the link came up: link-local 169.254.75.73/16 (DHCP keeps trying)
+9315 I listening on 169.254.75.73:5300 (link-local fallback): kilo status --host 169.254.75.73
+10076 I mDNS: kilo.local and kilo._kilo._tcp.local (port 5300, build 656aa704) at 169.254.75.73: kilo find, kilo status --host kilo.local
+10567 W dhcp: No response from server. Retrying.
+18566 W dhcp: No response from server. Retrying.
+34566 W dhcp: No response from server. Retrying.
+62388 D camera: seq 1010, 1009 whole, 0 dropped, 0 short, 0 with errors; interrupt max 5 us, hold max 113 us; the loop's longest pass this minute 5807 us
+64521 M session: uptime_s=63 mind_build=656aa704 boot=46
+64521 M keys: pressed=0 acted=0 ignored=0 no_action=0 laptop_held=0 repeats=0 failed=0
+64521 M walks: started=0 ok=0 holds=0 catches=0
+64521 M tricks: started=0 | off_balance=0 | model_refused=0 | overload=0 | adapted=0 |
+64521 M refusals: total=0
+64521 M body: falls=0 lying=0 watchdog=1 low_battery=0 events=2 reboots=0 battery_mv=8285 battery_min_mv=8276
+64521 M link: rx=2423 tx=1005 heartbeats=304 decode_errors=1 crc=0 cobs=1 overflow=0 tx_deferred=0 tx_short=0
+64521 M record: ram_used=12763229 ram_capacity=268435456 blocks=780 dropped_blocks=0 records=7283 heartbeats=304 runs=0 loop_max_us=5809 period_max_us=2179303 long_passes=0 quiet_stalls=0
+64521 M card: state=saving save_on=1 boot=46 saved_seq=779 unsaved=93 bytes=1835513710 files=111 writes=983 write_max_us=49266 write_max_what=writing_blocks slow=0 errors=0 troubles=0 unsaved_max_s=3
+64521 M guard: on=1 zone=green action=watch eyes=green eyes_driven=1 zone_changes=0 stops=0 pullbacks=0 refused=0 releases=0 reactions=0 hisses=0 readings=1 dropouts=0 floor_ignored=789 min_mm=-1
+64521 M alive: moves=0 looks=0 sit_failures=0 redraws=0 tricks=0 trick_failures=0
+64521 M power: state=awake for_s=64 light_sleep=on sleeps=0 wakes=0 last_wake=- awake_s=64 drowsy_s=0 asleep_s=0 servos=off limps=0 idle_sleeps=0
+64521 M power_hw: net=on net_device=yes net_saves=0 net_looks=0 net_errors=0 card_flushes=0 arm_mhz=600 temp_c=26 throttled=0x0
+64521 M battery: mv=8285 min_mv=8276 mv_per_min_1m=-34.2 5m=-34.2 15m=-34.2 30m=-34.2 this_state=? samples=6 rested_mv=8291
+64521 M power_segments: none
+64521 M sound: on=1 volume=70 sounds=7 state=idle played=1 requests=1 unknown=0 dropped=0 replaced=0 stale=0 last=mew starts=1 late=0 interval_max_us=11613 callback_max_us=72 callback_mean_us=59
+64521 M state: now=SITTING confidence=26 changes=2 MOVING=1 SITTING=1
+64521 M intents: asked=0 reached=0 gave_up=0 cancelled=0 moves=0 body_postures=0 failed_steps=0 get_ups=0 automatic=0 left_limp=0 battery_refused=0
+64521 M card_calls: core=1181 loop=140 loop_max_us=917
+64521 M stages: frames=1031 REDUCE=999 over=0 skipped=32 max_us=1354 RAW_PACK=13 over=0 skipped=0 max_us=5956 shed_raw=0 shed_reduced=0
+66566 W dhcp: No response from server. Retrying.
+66566 W dhcp: Did not receive OFFER
+84995 I guard decides: zone=green mm=none raw=0 seen=no-echo blue=120 floor_from=-1 action=watch state=moving: clear
+85075 I guard decides: zone=green mm=none raw=1642 seen=floor blue=120 floor_from=-1 action=watch state=moving: nothing seen (lying: every reading is the floor)
+86608 I host: connection from 169.254.162.61:50112 (slot 0)
+86609 I host: client 0 connected (1 open)
+86635 I noise: client 0: handshake with key 1d104bb805e1b051 (joe@rtb) in 10.2 ms, slowest step 2635 us
+86635 I host: client 0 is a client (1 of 4)
+86856 I host: client 0 closed
+87475 I guard decides: zone=green mm=none raw=0 seen=no-echo blue=120 floor_from=-1 action=watch state=moving: clear
+87555 I guard decides: zone=green mm=none raw=1638 seen=floor blue=120 floor_from=-1 action=watch state=moving: nothing seen (lying: every reading is the floor)
+88515 I guard decides: zone=green mm=none raw=0 seen=no-echo blue=120 floor_from=-1 action=watch state=moving: clear
+88595 I guard decides: zone=green mm=none raw=1638 seen=floor blue=120 floor_from=-1 action=watch state=moving: nothing seen (lying: every reading is the floor)
+88995 I guard decides: zone=green mm=none raw=0 seen=no-echo blue=120 floor_from=-1 action=watch state=moving: clear
+89075 I guard decides: zone=green mm=none raw=1650 seen=floor blue=120 floor_from=-1 action=watch state=moving: nothing seen (lying: every reading is the floor)
+92500 I host: connection from 169.254.162.61:50144 (slot 0)
+92501 I host: client 0 connected (1 open)
+92525 I noise: client 0: handshake with key 1d104bb805e1b051 (joe@rtb) in 10.5 ms, slowest step 2703 us
+92525 I host: client 0 is a client (1 of 4)
+122427 D camera: seq 1983, 1982 whole, 0 dropped, 0 short, 0 with errors; interrupt max 5 us, hold max 113 us; the loop's longest pass this minute 3746 us
+122636 W card: BEHIND: nothing saved for 30 s, 4269 KB waiting: a laptop is reading the card; a power-off now loses it
+130567 W dhcp: No response from server. Retrying.
+138567 W dhcp: No response from server. Retrying.
+154567 W dhcp: No response from server. Retrying.
+182512 D camera: seq 2957, 2956 whole, 0 dropped, 0 short, 0 with errors; interrupt max 5 us, hold max 113 us; the loop's longest pass this minute 4119 us
+182637 W card: BEHIND: nothing saved for 90 s, 7640 KB waiting: a laptop is reading the card; a power-off now loses it
+186568 W dhcp: No response from server. Retrying.
+186568 W dhcp: Did not receive OFFER
+242605 D camera: seq 3931, 3930 whole, 0 dropped, 0 short, 0 with errors; interrupt max 5 us, hold max 113 us; the loop's longest pass this minute 3905 us
+242638 W card: BEHIND: nothing saved for 150 s, 7806 KB waiting: a laptop is reading the card; a power-off now loses it
+250566 W dhcp: No response from server. Retrying.
+258567 W dhcp: No response from server. Retrying.
+274567 W dhcp: No response from server. Retrying.
+302639 W card: BEHIND: nothing saved for 210 s, 7972 KB waiting: a laptop is reading the card; a power-off now loses it
+302699 D camera: seq 4905, 4904 whole, 0 dropped, 0 short, 0 with errors; interrupt max 5 us, hold max 113 us; the loop's longest pass this minute 3977 us
+306568 W dhcp: No response from server. Retrying.
+306568 W dhcp: Did not receive OFFER
+362639 W card: BEHIND: nothing saved for 270 s, 8138 KB waiting: a laptop is reading the card; a power-off now loses it
+362758 D camera: seq 5878, 5877 whole, 0 dropped, 0 short, 0 with errors; interrupt max 5 us, hold max 113 us; the loop's longest pass this minute 4008 us
+370567 W dhcp: No response from server. Retrying.
+378567 W dhcp: No response from server. Retrying.
+394566 W dhcp: No response from server. Retrying.
+422641 W card: BEHIND: nothing saved for 330 s, 8304 KB waiting: a laptop is reading the card; a power-off now loses it
+422855 D camera: seq 6852, 6851 whole, 0 dropped, 0 short, 0 with errors; interrupt max 5 us, hold max 113 us; the loop's longest pass this minute 4306 us
+426567 W dhcp: No response from server. Retrying.
+426567 W dhcp: Did not receive OFFER
+482642 W card: BEHIND: nothing saved for 390 s, 8470 KB waiting: a laptop is reading the card; a power-off now loses it
+482940 D camera: seq 7826, 7825 whole, 0 dropped, 0 short, 0 with errors; interrupt max 5 us, hold max 113 us; the loop's longest pass this minute 4015 us
+490567 W dhcp: No response from server. Retrying.
+498567 W dhcp: No response from server. Retrying.
+514566 W dhcp: No response from server. Retrying.
+542643 W card: BEHIND: nothing saved for 450 s, 8636 KB waiting: a laptop is reading the card; a power-off now loses it
+543026 D camera: seq 8800, 8799 whole, 0 dropped, 0 short, 0 with errors; interrupt max 5 us, hold max 113 us; the loop's longest pass this minute 3946 us
+546567 W dhcp: No response from server. Retrying.
+546567 W dhcp: Did not receive OFFER
+602645 W card: BEHIND: nothing saved for 510 s, 8803 KB waiting: a laptop is reading the card; a power-off now loses it
+603096 D camera: seq 9773, 9772 whole, 0 dropped, 0 short, 0 with errors; interrupt max 5 us, hold max 113 us; the loop's longest pass this minute 4046 us
+610567 W dhcp: No response from server. Retrying.
+618568 W dhcp: No response from server. Retrying.
+634567 W dhcp: No response from server. Retrying.
+662645 W card: BEHIND: nothing saved for 570 s, 8969 KB waiting: a laptop is reading the card; a power-off now loses it
+663122 D camera: seq 10746, 10745 whole, 0 dropped, 0 short, 0 with errors; interrupt max 5 us, hold max 113 us; the loop's longest pass this minute 4017 us
+666567 W dhcp: No response from server. Retrying.
+666567 W dhcp: Did not receive OFFER
+722645 W card: BEHIND: nothing saved for 630 s, 9135 KB waiting: a laptop is reading the card; a power-off now loses it
+723182 D camera: seq 11719, 11718 whole, 0 dropped, 0 short, 0 with errors; interrupt max 5 us, hold max 113 us; the loop's longest pass this minute 4175 us
+730567 W dhcp: No response from server. Retrying.
+738568 W dhcp: No response from server. Retrying.
+754568 W dhcp: No response from server. Retrying.
+782645 W card: BEHIND: nothing saved for 690 s, 9301 KB waiting: a laptop is reading the card; a power-off now loses it
+783240 D camera: seq 12693, 12692 whole, 0 dropped, 0 short, 0 with errors; interrupt max 5 us, hold max 113 us; the loop's longest pass this minute 4203 us
+786567 W dhcp: No response from server. Retrying.
+786567 W dhcp: Did not receive OFFER
+842646 W card: BEHIND: nothing saved for 750 s, 9467 KB waiting: a laptop is reading the card; a power-off now loses it
+843329 D camera: seq 13666, 13665 whole, 0 dropped, 0 short, 0 with errors; interrupt max 5 us, hold max 113 us; the loop's longest pass this minute 4031 us
+850568 W dhcp: No response from server. Retrying.
+858570 W dhcp: No response from server. Retrying.
+874567 W dhcp: No response from server. Retrying.
+902647 W card: BEHIND: nothing saved for 810 s, 9634 KB waiting: a laptop is reading the card; a power-off now loses it
+903410 D camera: seq 14640, 14639 whole, 0 dropped, 0 short, 0 with errors; interrupt max 5 us, hold max 113 us; the loop's longest pass this minute 4055 us
+906567 W dhcp: No response from server. Retrying.
+906567 W dhcp: Did not receive OFFER
+962648 W card: BEHIND: nothing saved for 870 s, 9800 KB waiting: a laptop is reading the card; a power-off now loses it
+963500 D camera: seq 15614, 15613 whole, 0 dropped, 0 short, 0 with errors; interrupt max 5 us, hold max 113 us; the loop's longest pass this minute 4099 us
+970568 W dhcp: No response from server. Retrying.
+978566 W dhcp: No response from server. Retrying.
+990751 I host: client 0 closed
+995230 M session: uptime_s=994 mind_build=656aa704 boot=46
+995230 M keys: pressed=0 acted=0 ignored=0 no_action=0 laptop_held=0 repeats=0 failed=0
+995230 M walks: started=0 ok=0 holds=0 catches=0
+995230 M tricks: started=0 | off_balance=0 | model_refused=0 | overload=0 | adapted=0 |
+995230 M refusals: total=0
+995230 M body: falls=0 lying=0 watchdog=1 low_battery=0 events=2 reboots=0 battery_mv=8233 battery_min_mv=8228
+995230 M link: rx=37787 tx=15827 heartbeats=4933 decode_errors=1 crc=0 cobs=1 overflow=0 tx_deferred=0 tx_short=0
+995230 M record: ram_used=29665738 ram_capacity=268435456 blocks=1811 dropped_blocks=0 records=92128 heartbeats=4933 runs=0 loop_max_us=5809 period_max_us=2179303 long_passes=0 quiet_stalls=0
+995230 M card: state=behind save_on=1 boot=46 saved_seq=1810 unsaved=10698 bytes=1850297786 files=112 writes=2135 write_max_us=49266 write_max_what=writing_blocks slow=0 errors=0 troubles=15 unsaved_max_s=3
+995230 M guard: on=1 zone=green action=watch eyes=green eyes_driven=1 zone_changes=0 stops=0 pullbacks=0 refused=0 releases=0 reactions=0 hisses=0 readings=1 dropouts=4 floor_ignored=12418 min_mm=-1
+995230 M alive: moves=0 looks=0 sit_failures=0 redraws=0 tricks=0 trick_failures=0
+995230 M power: state=awake for_s=995 light_sleep=on sleeps=0 wakes=0 last_wake=- awake_s=995 drowsy_s=0 asleep_s=0 servos=off limps=0 idle_sleeps=0
+995230 M power_hw: net=on net_device=yes net_saves=0 net_looks=0 net_errors=0 card_flushes=0 arm_mhz=600 temp_c=40 throttled=0x0
+995230 M battery: mv=8233 min_mv=8228 mv_per_min_1m=-3.6 5m=-1.8 15m=-2.6 30m=-3.2 this_state=-2.8 samples=99 rested_mv=8237
+995230 M power_segments: none
+995230 M sound: on=1 volume=70 sounds=7 state=idle played=1 requests=1 unknown=0 dropped=0 replaced=0 stale=0 last=mew starts=1 late=0 interval_max_us=11613 callback_max_us=72 callback_mean_us=59
+995230 M state: now=SITTING confidence=27 changes=2 MOVING=1 SITTING=1
+995230 M intents: asked=0 reached=0 gave_up=0 cancelled=0 moves=0 body_postures=0 failed_steps=0 get_ups=0 automatic=0 left_limp=0 battery_refused=0
+995230 M card_calls: core=2446 loop=33697 loop_max_us=2188
+995230 M stages: frames=16115 REDUCE=16083 over=0 skipped=32 max_us=1354 RAW_PACK=197 over=0 skipped=0 max_us=5985 shed_raw=173 shed_reduced=13451
+994472 I card: saving again: everything up to now is on the card (901 s behind)
+994567 W dhcp: No response from server. Retrying.
+997135 I host: connection from 169.254.162.61:50124 (slot 0)
+997136 I host: client 0 connected (1 open)
+997166 I noise: client 0: handshake with key 1d104bb805e1b051 (joe@rtb) in 10.3 ms, slowest step 2642 us
+997166 I host: client 0 is a client (1 of 4)
+997380 I host: client 0 closed
+1003862 I host: connection from 169.254.162.61:50156 (slot 0)
+1003863 I host: client 0 connected (1 open)
+1003885 I noise: client 0: handshake with key 1d104bb805e1b051 (joe@rtb) in 10.3 ms, slowest step 2637 us
+1003885 I host: client 0 is a client (1 of 4)
+1023530 D camera: seq 16587, 16586 whole, 0 dropped, 0 short, 0 with errors; interrupt max 5 us, hold max 113 us; the loop's longest pass this minute 3990 us
+1026567 W dhcp: No response from server. Retrying.
+1026567 W dhcp: Did not receive OFFER
+1033358 W card: BEHIND: nothing saved for 30 s, 4265 KB waiting: a laptop is reading the card; a power-off now loses it
+1083549 D camera: seq 17560, 17559 whole, 0 dropped, 0 short, 0 with errors; interrupt max 5 us, hold max 113 us; the loop's longest pass this minute 4312 us
+1090566 W dhcp: No response from server. Retrying.
+1093358 W card: BEHIND: nothing saved for 90 s, 7640 KB waiting: a laptop is reading the card; a power-off now loses it
+1098568 W dhcp: No response from server. Retrying.
+1114567 W dhcp: No response from server. Retrying.
+1143646 D camera: seq 18533, 18532 whole, 0 dropped, 0 short, 0 with errors; interrupt max 5 us, hold max 113 us; the loop's longest pass this minute 3960 us
+1146568 W dhcp: No response from server. Retrying.
+1146568 W dhcp: Did not receive OFFER
+1153359 W card: BEHIND: nothing saved for 150 s, 7806 KB waiting: a laptop is reading the card; a power-off now loses it
+1203737 D camera: seq 19507, 19506 whole, 0 dropped, 0 short, 0 with errors; interrupt max 5 us, hold max 113 us; the loop's longest pass this minute 3871 us
+1210568 W dhcp: No response from server. Retrying.
+1213360 W card: BEHIND: nothing saved for 210 s, 7972 KB waiting: a laptop is reading the card; a power-off now loses it
+1218568 W dhcp: No response from server. Retrying.
+1234569 W dhcp: No response from server. Retrying.
+1263799 D camera: seq 20481, 20480 whole, 0 dropped, 0 short, 0 with errors; interrupt max 5 us, hold max 113 us; the loop's longest pass this minute 4006 us
+1266567 W dhcp: No response from server. Retrying.
+1266567 W dhcp: Did not receive OFFER
+1273360 W card: BEHIND: nothing saved for 270 s, 8138 KB waiting: a laptop is reading the card; a power-off now loses it
+1323893 D camera: seq 21455, 21454 whole, 0 dropped, 0 short, 0 with errors; interrupt max 5 us, hold max 113 us; the loop's longest pass this minute 4040 us
+1330566 W dhcp: No response from server. Retrying.
+1333362 W card: BEHIND: nothing saved for 330 s, 8305 KB waiting: a laptop is reading the card; a power-off now loses it
+1338567 W dhcp: No response from server. Retrying.
+1354568 W dhcp: No response from server. Retrying.
+1383963 D camera: seq 22428, 22427 whole, 0 dropped, 0 short, 0 with errors; interrupt max 5 us, hold max 113 us; the loop's longest pass this minute 3987 us
+1386567 W dhcp: No response from server. Retrying.
+1386567 W dhcp: Did not receive OFFER
+1393363 W card: BEHIND: nothing saved for 390 s, 8471 KB waiting: a laptop is reading the card; a power-off now loses it
+1444030 D camera: seq 23402, 23401 whole, 0 dropped, 0 short, 0 with errors; interrupt max 5 us, hold max 113 us; the loop's longest pass this minute 3966 us
+1450567 W dhcp: No response from server. Retrying.
+1453364 W card: BEHIND: nothing saved for 450 s, 8637 KB waiting: a laptop is reading the card; a power-off now loses it
+1458568 W dhcp: No response from server. Retrying.
+1474567 W dhcp: No response from server. Retrying.
+1504041 D camera: seq 24374, 24373 whole, 0 dropped, 0 short, 0 with errors; interrupt max 5 us, hold max 113 us; the loop's longest pass this minute 4114 us
+1506567 W dhcp: No response from server. Retrying.
+1506567 W dhcp: Did not receive OFFER
+1513364 W card: BEHIND: nothing saved for 510 s, 8804 KB waiting: a laptop is reading the card; a power-off now loses it
+1564133 D camera: seq 25348, 25347 whole, 0 dropped, 0 short, 0 with errors; interrupt max 5 us, hold max 113 us; the loop's longest pass this minute 4074 us
+1570567 W dhcp: No response from server. Retrying.
+1573364 W card: BEHIND: nothing saved for 570 s, 8970 KB waiting: a laptop is reading the card; a power-off now loses it
+1578567 W dhcp: No response from server. Retrying.
+1594568 W dhcp: No response from server. Retrying.
+1624230 D camera: seq 26322, 26321 whole, 0 dropped, 0 short, 0 with errors; interrupt max 5 us, hold max 113 us; the loop's longest pass this minute 4172 us
+1626566 W dhcp: No response from server. Retrying.
+1626566 W dhcp: Did not receive OFFER
+1633366 W card: BEHIND: nothing saved for 630 s, 9136 KB waiting: a laptop is reading the card; a power-off now loses it
+1684301 D camera: seq 27296, 27295 whole, 0 dropped, 0 short, 0 with errors; interrupt max 5 us, hold max 113 us; the loop's longest pass this minute 4054 us
+1690568 W dhcp: No response from server. Retrying.
+1693366 W card: BEHIND: nothing saved for 690 s, 9302 KB waiting: a laptop is reading the card; a power-off now loses it
+1698568 W dhcp: No response from server. Retrying.
+1714567 W dhcp: No response from server. Retrying.
+1744306 D camera: seq 28268, 28267 whole, 0 dropped, 0 short, 0 with errors; interrupt max 5 us, hold max 113 us; the loop's longest pass this minute 4020 us
+1746568 W dhcp: No response from server. Retrying.
+1746568 W dhcp: Did not receive OFFER
+1753366 W card: BEHIND: nothing saved for 750 s, 9469 KB waiting: a laptop is reading the card; a power-off now loses it
+1804306 D camera: seq 29240, 29239 whole, 0 dropped, 0 short, 0 with errors; interrupt max 5 us, hold max 113 us; the loop's longest pass this minute 4142 us
+1810568 W dhcp: No response from server. Retrying.
+1813368 W card: BEHIND: nothing saved for 810 s, 9635 KB waiting: a laptop is reading the card; a power-off now loses it
+1818567 W dhcp: No response from server. Retrying.
+1834570 W dhcp: No response from server. Retrying.
+1864309 D camera: seq 30213, 30212 whole, 0 dropped, 0 short, 0 with errors; interrupt max 5 us, hold max 113 us; the loop's longest pass this minute 4085 us
+1866568 W dhcp: No response from server. Retrying.
+1866568 W dhcp: Did not receive OFFER
+1873368 W card: BEHIND: nothing saved for 870 s, 9801 KB waiting: a laptop is reading the card; a power-off now loses it
+1924310 D camera: seq 31185, 31184 whole, 0 dropped, 0 short, 0 with errors; interrupt max 5 us, hold max 113 us; the loop's longest pass this minute 4111 us
+1930567 W dhcp: No response from server. Retrying.
+1933371 W card: BEHIND: nothing saved for 930 s, 9967 KB waiting: a laptop is reading the card; a power-off now loses it
+1938568 W dhcp: No response from server. Retrying.
+1954568 W dhcp: No response from server. Retrying.
+1984366 D camera: seq 32158, 32157 whole, 0 dropped, 0 short, 0 with errors; interrupt max 5 us, hold max 113 us; the loop's longest pass this minute 4147 us
+1986567 W dhcp: No response from server. Retrying.
+1986567 W dhcp: Did not receive OFFER
+1993372 W card: BEHIND: nothing saved for 990 s, 10133 KB waiting: a laptop is reading the card; a power-off now loses it
+2044442 D camera: seq 33132, 33131 whole, 0 dropped, 0 short, 0 with errors; interrupt max 5 us, hold max 113 us; the loop's longest pass this minute 4037 us
+2050567 W dhcp: No response from server. Retrying.
+2053374 W card: BEHIND: nothing saved for 1050 s, 10300 KB waiting: a laptop is reading the card; a power-off now loses it
+2058568 W dhcp: No response from server. Retrying.
+2074568 W dhcp: No response from server. Retrying.
+2104507 D camera: seq 34106, 34105 whole, 0 dropped, 0 short, 0 with errors; interrupt max 5 us, hold max 113 us; the loop's longest pass this minute 4019 us
+2106567 W dhcp: No response from server. Retrying.
+2106567 W dhcp: Did not receive OFFER
+2113375 W card: BEHIND: nothing saved for 1110 s, 10466 KB waiting: a laptop is reading the card; a power-off now loses it
+2164591 D camera: seq 35079, 35078 whole, 0 dropped, 0 short, 0 with errors; interrupt max 5 us, hold max 113 us; the loop's longest pass this minute 4082 us
+2170566 W dhcp: No response from server. Retrying.
+2173375 W card: BEHIND: nothing saved for 1170 s, 10632 KB waiting: a laptop is reading the card; a power-off now loses it
+2178570 W dhcp: No response from server. Retrying.
+2194568 W dhcp: No response from server. Retrying.
+2224679 D camera: seq 36053, 36052 whole, 0 dropped, 0 short, 0 with errors; interrupt max 5 us, hold max 113 us; the loop's longest pass this minute 4157 us
+2226567 W dhcp: No response from server. Retrying.
+2226567 W dhcp: Did not receive OFFER
+2233376 W card: BEHIND: nothing saved for 1230 s, 10799 KB waiting: a laptop is reading the card; a power-off now loses it
+2284748 D camera: seq 37027, 37026 whole, 0 dropped, 0 short, 0 with errors; interrupt max 5 us, hold max 113 us; the loop's longest pass this minute 4252 us
+2290567 W dhcp: No response from server. Retrying.
+2293377 W card: BEHIND: nothing saved for 1290 s, 10965 KB waiting: a laptop is reading the card; a power-off now loses it
+2298568 W dhcp: No response from server. Retrying.
+2314567 W dhcp: No response from server. Retrying.
+2344847 D camera: seq 38001, 38000 whole, 0 dropped, 0 short, 0 with errors; interrupt max 5 us, hold max 113 us; the loop's longest pass this minute 3909 us
+2346570 W dhcp: No response from server. Retrying.
+2346570 W dhcp: Did not receive OFFER
+2353377 W card: BEHIND: nothing saved for 1350 s, 11131 KB waiting: a laptop is reading the card; a power-off now loses it
+2404941 D camera: seq 38974, 38973 whole, 0 dropped, 0 short, 0 with errors; interrupt max 5 us, hold max 113 us; the loop's longest pass this minute 4191 us
+2410569 W dhcp: No response from server. Retrying.
+2413380 W card: BEHIND: nothing saved for 1410 s, 11297 KB waiting: a laptop is reading the card; a power-off now loses it
+2418567 W dhcp: No response from server. Retrying.
+2434568 W dhcp: No response from server. Retrying.
+2465026 D camera: seq 39948, 39947 whole, 0 dropped, 0 short, 0 with errors; interrupt max 5 us, hold max 113 us; the loop's longest pass this minute 4095 us
+2466567 W dhcp: No response from server. Retrying.
+2466567 W dhcp: Did not receive OFFER
+2473380 W card: BEHIND: nothing saved for 1470 s, 11464 KB waiting: a laptop is reading the card; a power-off now loses it
+2525039 D camera: seq 40921, 40920 whole, 0 dropped, 0 short, 0 with errors; interrupt max 5 us, hold max 113 us; the loop's longest pass this minute 4123 us
+2530566 W dhcp: No response from server. Retrying.
+2533380 W card: BEHIND: nothing saved for 1530 s, 11630 KB waiting: a laptop is reading the card; a power-off now loses it
+2538568 W dhcp: No response from server. Retrying.
+2554567 W dhcp: No response from server. Retrying.
+2585119 D camera: seq 41894, 41893 whole, 0 dropped, 0 short, 0 with errors; interrupt max 5 us, hold max 113 us; the loop's longest pass this minute 4142 us
+2586567 W dhcp: No response from server. Retrying.
+2586567 W dhcp: Did not receive OFFER
+2593382 W card: BEHIND: nothing saved for 1590 s, 11796 KB waiting: a laptop is reading the card; a power-off now loses it
+2645182 D camera: seq 42868, 42867 whole, 0 dropped, 0 short, 0 with errors; interrupt max 5 us, hold max 113 us; the loop's longest pass this minute 4195 us
+2650567 W dhcp: No response from server. Retrying.
+2653382 W card: BEHIND: nothing saved for 1650 s, 11963 KB waiting: a laptop is reading the card; a power-off now loses it
+2658568 W dhcp: No response from server. Retrying.
+2674568 W dhcp: No response from server. Retrying.
+2705271 D camera: seq 43842, 43841 whole, 0 dropped, 0 short, 0 with errors; interrupt max 5 us, hold max 113 us; the loop's longest pass this minute 4254 us
+2706566 W dhcp: No response from server. Retrying.
+2706566 W dhcp: Did not receive OFFER
+2713383 W card: BEHIND: nothing saved for 1710 s, 12129 KB waiting: a laptop is reading the card; a power-off now loses it
+2765352 D camera: seq 44815, 44814 whole, 0 dropped, 0 short, 0 with errors; interrupt max 5 us, hold max 113 us; the loop's longest pass this minute 3941 us
+2770567 W dhcp: No response from server. Retrying.
+2773383 W card: BEHIND: nothing saved for 1770 s, 12295 KB waiting: a laptop is reading the card; a power-off now loses it
+2778567 W dhcp: No response from server. Retrying.
+2794568 W dhcp: No response from server. Retrying.
+2825409 D camera: seq 45789, 45788 whole, 0 dropped, 0 short, 0 with errors; interrupt max 5 us, hold max 113 us; the loop's longest pass this minute 3958 us
+2826567 W dhcp: No response from server. Retrying.
+2826567 W dhcp: Did not receive OFFER
+2833384 W card: BEHIND: nothing saved for 1830 s, 12462 KB waiting: a laptop is reading the card; a power-off now loses it
+2885475 D camera: seq 46762, 46761 whole, 0 dropped, 0 short, 0 with errors; interrupt max 5 us, hold max 113 us; the loop's longest pass this minute 3986 us
+2890567 W dhcp: No response from server. Retrying.
+2893385 W card: BEHIND: nothing saved for 1890 s, 12628 KB waiting: a laptop is reading the card; a power-off now loses it
+2898567 W dhcp: No response from server. Retrying.
+2914568 W dhcp: No response from server. Retrying.
+2945575 D camera: seq 47736, 47735 whole, 0 dropped, 0 short, 0 with errors; interrupt max 5 us, hold max 113 us; the loop's longest pass this minute 4225 us
+2946567 W dhcp: No response from server. Retrying.
+2946567 W dhcp: Did not receive OFFER
+2953386 W card: BEHIND: nothing saved for 1950 s, 12794 KB waiting: a laptop is reading the card; a power-off now loses it
+3005666 D camera: seq 48710, 48709 whole, 0 dropped, 0 short, 0 with errors; interrupt max 5 us, hold max 113 us; the loop's longest pass this minute 4274 us
+3010570 W dhcp: No response from server. Retrying.
+3013387 W card: BEHIND: nothing saved for 2010 s, 12960 KB waiting: a laptop is reading the card; a power-off now loses it
+3018568 W dhcp: No response from server. Retrying.
+3034567 W dhcp: No response from server. Retrying.
+3065756 D camera: seq 49684, 49683 whole, 0 dropped, 0 short, 0 with errors; interrupt max 5 us, hold max 113 us; the loop's longest pass this minute 4171 us
+3066567 W dhcp: No response from server. Retrying.
+3066567 W dhcp: Did not receive OFFER
+3073389 W card: BEHIND: nothing saved for 2070 s, 13127 KB waiting: a laptop is reading the card; a power-off now loses it
+3125840 D camera: seq 50658, 50657 whole, 0 dropped, 0 short, 0 with errors; interrupt max 5 us, hold max 113 us; the loop's longest pass this minute 4093 us
+3130566 W dhcp: No response from server. Retrying.
+3133389 W card: BEHIND: nothing saved for 2130 s, 13293 KB waiting: a laptop is reading the card; a power-off now loses it
+3138568 W dhcp: No response from server. Retrying.
+3154567 W dhcp: No response from server. Retrying.
+3185938 D camera: seq 51632, 51631 whole, 0 dropped, 0 short, 0 with errors; interrupt max 5 us, hold max 113 us; the loop's longest pass this minute 4201 us
+3186568 W dhcp: No response from server. Retrying.
+3186568 W dhcp: Did not receive OFFER
+3193391 W card: BEHIND: nothing saved for 2190 s, 13459 KB waiting: a laptop is reading the card; a power-off now loses it
+3246028 D camera: seq 52605, 52604 whole, 0 dropped, 0 short, 0 with errors; interrupt max 5 us, hold max 113 us; the loop's longest pass this minute 4692 us
+3250567 W dhcp: No response from server. Retrying.
+3253394 W card: BEHIND: nothing saved for 2250 s, 13626 KB waiting: a laptop is reading the card; a power-off now loses it
+3258567 W dhcp: No response from server. Retrying.
+3274569 W dhcp: No response from server. Retrying.
+3306125 D camera: seq 53579, 53578 whole, 0 dropped, 0 short, 0 with errors; interrupt max 5 us, hold max 113 us; the loop's longest pass this minute 4314 us
+3306566 W dhcp: No response from server. Retrying.
+3306566 W dhcp: Did not receive OFFER
+3313394 W card: BEHIND: nothing saved for 2310 s, 13792 KB waiting: a laptop is reading the card; a power-off now loses it
+3366185 D camera: seq 54553, 54552 whole, 0 dropped, 0 short, 0 with errors; interrupt max 5 us, hold max 114 us; the loop's longest pass this minute 4869 us
+3370567 W dhcp: No response from server. Retrying.
+3373394 W card: BEHIND: nothing saved for 2370 s, 13958 KB waiting: a laptop is reading the card; a power-off now loses it
+3378570 W dhcp: No response from server. Retrying.
+3394567 W dhcp: No response from server. Retrying.
+3426274 D camera: seq 55527, 55526 whole, 0 dropped, 0 short, 0 with errors; interrupt max 5 us, hold max 114 us; the loop's longest pass this minute 4840 us
+3426569 W dhcp: No response from server. Retrying.
+3426569 W dhcp: Did not receive OFFER
+3433395 W card: BEHIND: nothing saved for 2430 s, 14125 KB waiting: a laptop is reading the card; a power-off now loses it
+3478884 I host: client 0 closed
+3484213 M session: uptime_s=3483 mind_build=656aa704 boot=46
+3484213 M keys: pressed=0 acted=0 ignored=0 no_action=0 laptop_held=0 repeats=0 failed=0
+3484213 M walks: started=0 ok=0 holds=0 catches=0
+3484213 M tricks: started=0 | off_balance=0 | model_refused=0 | overload=0 | adapted=0 |
+3484213 M refusals: total=0
+3484213 M body: falls=0 lying=0 watchdog=1 low_battery=0 events=2 reboots=0 battery_mv=8126 battery_min_mv=8124
+3484213 M link: rx=132369 tx=55459 heartbeats=17310 decode_errors=1 crc=0 cobs=1 overflow=0 tx_deferred=0 tx_short=0
+3484213 M record: ram_used=47020671 ram_capacity=268435456 blocks=2870 dropped_blocks=0 records=315054 heartbeats=17310 runs=0 loop_max_us=5809 period_max_us=2179303 long_passes=0 quiet_stalls=0
+3484213 M card: state=behind save_on=1 boot=46 saved_seq=2869 unsaved=14975 bytes=1866574092 files=113 writes=3236 write_max_us=49266 write_max_what=writing_blocks slow=0 errors=0 troubles=56 unsaved_max_s=901
+3484213 M guard: on=1 zone=green action=watch eyes=green eyes_driven=1 zone_changes=0 stops=0 pullbacks=0 refused=0 releases=0 reactions=0 hisses=0 readings=1 dropouts=4 floor_ignored=43529 min_mm=-1
+3484213 M alive: moves=0 looks=0 sit_failures=0 redraws=0 tricks=0 trick_failures=0
+3484213 M power: state=awake for_s=3484 light_sleep=on sleeps=0 wakes=0 last_wake=- awake_s=3484 drowsy_s=0 asleep_s=0 servos=off limps=0 idle_sleeps=0
+3484213 M power_hw: net=on net_device=yes net_saves=0 net_looks=0 net_errors=0 card_flushes=0 arm_mhz=600 temp_c=41 throttled=0x0
+3484213 M battery: mv=8126 min_mv=8124 mv_per_min_1m=-3.8 5m=-4.0 15m=-3.5 30m=-2.9 this_state=-2.8 samples=180 rested_mv=8132
+3484213 M power_segments: none
+3484213 M sound: on=1 volume=70 sounds=7 state=idle played=1 requests=1 unknown=0 dropped=0 replaced=0 stale=0 last=mew starts=1 late=0 interval_max_us=11613 callback_max_us=72 callback_mean_us=59
+3484213 M state: now=SITTING confidence=26 changes=2 MOVING=1 SITTING=1
+3484213 M intents: asked=0 reached=0 gave_up=0 cancelled=0 moves=0 body_postures=0 failed_steps=0 get_ups=0 automatic=0 left_limp=0 battery_refused=0
+3484213 M card_calls: core=3584 loop=126950 loop_max_us=4335
+3484213 M stages: frames=56452 REDUCE=56420 over=0 skipped=32 max_us=1367 RAW_PACK=689 over=0 skipped=0 max_us=5988 shed_raw=658 shed_reduced=52442
+3483451 I card: saving again: everything up to now is on the card (2480 s behind)
+3486337 D camera: seq 56500, 56499 whole, 0 dropped, 0 short, 0 with errors; interrupt max 6 us, hold max 114 us; the loop's longest pass this minute 4723 us
+3490566 W dhcp: No response from server. Retrying.
+3495353 I state: SITTING -> UNKNOWN (pitch -14.0 roll -3.5, asked none, confidence 0)

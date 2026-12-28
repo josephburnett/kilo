@@ -5230,8 +5230,8 @@
    "files": {
     "card-b45-body-result.txt": 3223,
     "card-b45-body.json": 137,
-    "kilo-card-b45.log": 10270,
-    "rec-card-b45.krec": 540824
+    "kilo-card-b45.log": 501189,
+    "rec-card-b45.krec": 56759737
    },
    "boot": 45,
    "mind_build": "656aa704",
@@ -5274,24 +5274,32 @@
    "protocol": "3.6",
    "started": "2026-12-27T02:01:55Z",
    "started_from": "a laptop's clock at a network fetch during the boot less the mind's uptime then",
-   "duration_s": 119.2,
+   "duration_s": 11828.7,
    "battery_mv": {
     "first": 8357,
-    "last": 8296
+    "last": 7633
    },
    "pack": {
     "lowest": {
-     "true_mv": 8267,
-     "filtered_mv": 8295,
-     "at_s": 115.68,
+     "true_mv": 7621,
+     "filtered_mv": 7646,
+     "at_s": 11691.58,
      "playing": "at rest"
     },
     "signs": [],
-    "ended": null
+    "ended": {
+     "at_s": 11828.73,
+     "mid_move": false,
+     "playing": "at rest",
+     "true_mv": 7631,
+     "filtered_mv": 7633,
+     "last_move": "none",
+     "update": false
+    }
    },
    "moves": [],
-   "partial_to_s": 119.2,
-   "fetched_by": "network",
+   "partial_to_s": null,
+   "fetched_by": "card",
    "fetched_at": "2026-12-27T02:02:41Z",
    "laptop_clock": {
     "laptop": "2026-12-27T02:02:41Z",
@@ -5299,6 +5307,684 @@
    },
    "notes": "",
    "observations": []
+  },
+  {
+   "files": {
+    "kilo-card-b46.log": 38752,
+    "rec-card-b46.krec": 10375394
+   },
+   "boot": 46,
+   "mind_build": "656aa704",
+   "options": [
+    "BEHAVIOUR=0",
+    "LIGHT_SLEEP=1",
+    "SOUND=1",
+    "MDNS=1",
+    "BOOT_PROBE=1",
+    "PLANNER_BENCH=0"
+   ],
+   "calibration": [
+    -17.0,
+    6.0,
+    -5.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    11.0,
+    -3.0,
+    14.0,
+    2.0,
+    -21.0,
+    7.0,
+    7.0,
+    1.0
+   ],
+   "params": {
+    "read": 19,
+    "off_default": {}
+   },
+   "body": [
+    {
+     "build": "656aa704",
+     "protocol": "3.6"
+    }
+   ],
+   "protocol": "3.6",
+   "started": null,
+   "started_from": null,
+   "duration_s": 3496.0,
+   "battery_mv": {
+    "first": 8343,
+    "last": 8129
+   },
+   "pack": {
+    "lowest": {
+     "true_mv": 8105,
+     "filtered_mv": 8135,
+     "at_s": 3400.43,
+     "playing": "at rest"
+    },
+    "signs": [],
+    "ended": {
+     "at_s": 3495.95,
+     "mid_move": false,
+     "playing": "at rest",
+     "true_mv": 8115,
+     "filtered_mv": 8129,
+     "last_move": "none",
+     "update": false
+    }
+   },
+   "moves": [],
+   "partial_to_s": null,
+   "fetched_by": "card",
+   "fetched_at": "2026-12-28T21:33:52Z",
+   "laptop_clock": null,
+   "notes": "",
+   "observations": []
+  },
+  {
+   "files": {
+    "kilo-card-b47.log": 16539,
+    "rec-card-b47.krec": 859343
+   },
+   "boot": 47,
+   "mind_build": "656aa704",
+   "options": [
+    "BEHAVIOUR=0",
+    "LIGHT_SLEEP=1",
+    "SOUND=1",
+    "MDNS=1",
+    "BOOT_PROBE=1",
+    "PLANNER_BENCH=0"
+   ],
+   "calibration": [
+    -17.0,
+    6.0,
+    -5.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    11.0,
+    -3.0,
+    14.0,
+    2.0,
+    -21.0,
+    7.0,
+    7.0,
+    1.0
+   ],
+   "params": {
+    "read": 19,
+    "off_default": {}
+   },
+   "body": [
+    {
+     "build": "656aa704",
+     "protocol": "3.6"
+    },
+    {
+     "build": "786ce396",
+     "protocol": "3.7"
+    }
+   ],
+   "protocol": "3.7",
+   "started": null,
+   "started_from": null,
+   "duration_s": 187.4,
+   "battery_mv": {
+    "first": 8434,
+    "last": 8338
+   },
+   "pack": {
+    "lowest": {
+     "true_mv": 4937,
+     "filtered_mv": 8342,
+     "at_s": 184.8,
+     "playing": "at rest"
+    },
+    "signs": [],
+    "ended": {
+     "at_s": 187.36,
+     "mid_move": false,
+     "playing": "at rest",
+     "true_mv": 8348,
+     "filtered_mv": 8338,
+     "last_move": "none",
+     "update": true
+    }
+   },
+   "moves": [],
+   "partial_to_s": null,
+   "fetched_by": "card",
+   "fetched_at": "2026-12-28T21:33:52Z",
+   "laptop_clock": null,
+   "notes": "",
+   "observations": []
+  },
+  {
+   "files": {
+    "kilo-card-b48.log": 16359,
+    "rec-card-b48.krec": 787701
+   },
+   "boot": 48,
+   "mind_build": "786ce396",
+   "options": [
+    "BEHAVIOUR=0",
+    "LIGHT_SLEEP=1",
+    "SOUND=1",
+    "MDNS=1",
+    "BOOT_PROBE=1",
+    "PLANNER_BENCH=0"
+   ],
+   "calibration": [
+    -17.0,
+    6.0,
+    -5.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    11.0,
+    -3.0,
+    14.0,
+    2.0,
+    -21.0,
+    7.0,
+    7.0,
+    1.0
+   ],
+   "params": {
+    "read": 19,
+    "off_default": {}
+   },
+   "body": [
+    {
+     "build": "786ce396",
+     "protocol": "3.7"
+    }
+   ],
+   "protocol": "3.7",
+   "started": null,
+   "started_from": null,
+   "duration_s": 191.0,
+   "battery_mv": {
+    "first": 8362,
+    "last": 8327
+   },
+   "pack": {
+    "lowest": {
+     "true_mv": 8297,
+     "filtered_mv": 8342,
+     "at_s": 13.11,
+     "playing": "at rest"
+    },
+    "signs": [],
+    "ended": {
+     "at_s": 191.04,
+     "mid_move": false,
+     "playing": "at rest",
+     "true_mv": null,
+     "filtered_mv": null,
+     "last_move": "none",
+     "update": false
+    }
+   },
+   "moves": [],
+   "partial_to_s": null,
+   "fetched_by": "card",
+   "fetched_at": "2026-12-28T21:33:52Z",
+   "laptop_clock": null,
+   "notes": "",
+   "observations": []
+  },
+  {
+   "files": {
+    "kilo-card-b49.log": 41177,
+    "rec-card-b49.krec": 5266313
+   },
+   "boot": 49,
+   "mind_build": "786ce396",
+   "options": [
+    "BEHAVIOUR=0",
+    "LIGHT_SLEEP=1",
+    "SOUND=1",
+    "MDNS=1",
+    "BOOT_PROBE=1",
+    "PLANNER_BENCH=0"
+   ],
+   "calibration": [
+    -17.0,
+    6.0,
+    -5.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    11.0,
+    -3.0,
+    14.0,
+    2.0,
+    -21.0,
+    7.0,
+    7.0,
+    1.0
+   ],
+   "params": {
+    "read": 19,
+    "off_default": {}
+   },
+   "body": [
+    {
+     "build": "786ce396",
+     "protocol": "3.7"
+    },
+    {
+     "build": "d16862ef",
+     "protocol": "3.8"
+    }
+   ],
+   "protocol": "3.8",
+   "started": null,
+   "started_from": null,
+   "duration_s": 780.4,
+   "battery_mv": {
+    "first": 8397,
+    "last": 8274
+   },
+   "pack": {
+    "lowest": {
+     "true_mv": 8247,
+     "filtered_mv": 8277,
+     "at_s": 527.04,
+     "playing": "at rest"
+    },
+    "signs": [],
+    "ended": {
+     "at_s": 780.39,
+     "mid_move": false,
+     "playing": "at rest",
+     "true_mv": null,
+     "filtered_mv": null,
+     "last_move": "none",
+     "update": true
+    }
+   },
+   "moves": [],
+   "partial_to_s": null,
+   "fetched_by": "card",
+   "fetched_at": "2026-12-28T21:33:52Z",
+   "laptop_clock": null,
+   "notes": "",
+   "observations": []
+  },
+  {
+   "files": {
+    "kilo-card-b50.log": 26916,
+    "rec-card-b50.krec": 2432976
+   },
+   "boot": 50,
+   "mind_build": "d16862ef",
+   "options": [
+    "BEHAVIOUR=0",
+    "LIGHT_SLEEP=1",
+    "SOUND=1",
+    "MDNS=1",
+    "BOOT_PROBE=1",
+    "PLANNER_BENCH=0"
+   ],
+   "calibration": [
+    -17.0,
+    6.0,
+    -5.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    11.0,
+    -3.0,
+    14.0,
+    2.0,
+    -21.0,
+    7.0,
+    7.0,
+    1.0
+   ],
+   "params": {
+    "read": 19,
+    "off_default": {}
+   },
+   "body": [
+    {
+     "build": "d16862ef",
+     "protocol": "3.8"
+    }
+   ],
+   "protocol": "3.8",
+   "started": null,
+   "started_from": null,
+   "duration_s": 505.3,
+   "battery_mv": {
+    "first": 8295,
+    "last": 8262
+   },
+   "pack": {
+    "lowest": {
+     "true_mv": 8247,
+     "filtered_mv": 8275,
+     "at_s": 3.63,
+     "playing": "at rest"
+    },
+    "signs": [],
+    "ended": {
+     "at_s": 505.27,
+     "mid_move": false,
+     "playing": "at rest",
+     "true_mv": null,
+     "filtered_mv": null,
+     "last_move": "none",
+     "update": false
+    }
+   },
+   "moves": [],
+   "partial_to_s": null,
+   "fetched_by": "card",
+   "fetched_at": "2026-12-28T21:33:52Z",
+   "laptop_clock": null,
+   "notes": "",
+   "observations": []
+  },
+  {
+   "files": {
+    "card-b51-body-result.txt": 461,
+    "card-b51-body.json": 71,
+    "kilo-card-b51.log": 143098,
+    "rec-card-b51.krec": 7886368,
+    "run-b51-181s-trick-4.krec": 1709718,
+    "run-b51-348s-trick-5.krec": 68307,
+    "run-b51-352s-trick-6.krec": 53334,
+    "run-b51-354s-trick-7.krec": 107543,
+    "run-b51-37s-trick-3.krec": 1682898,
+    "run-b51-391s-trick-8.krec": 67292,
+    "run-b51-392s-walk-9.krec": 404952,
+    "run-b51-408s-trick-10.krec": 110088,
+    "run-b51-419s-trick-11.krec": 149929,
+    "run-b51-435s-walk-12.krec": 208472,
+    "run-b51-441s-walk-13.krec": 300802,
+    "run-b51-450s-walk-14.krec": 151009,
+    "run-b51-455s-trick-15.krec": 73727,
+    "run-b51-475s-trick-16.krec": 104458,
+    "run-b51-482s-trick-17.krec": 129506,
+    "run-b51-489s-trick-18.krec": 70298,
+    "run-b51-496s-trick-19.krec": 128870,
+    "run-b51-509s-trick-20.krec": 114774,
+    "run-b51-515s-trick-21.krec": 71582,
+    "run-b51-517s-trick-22.krec": 108330,
+    "run-b51-524s-trick-23.krec": 108215,
+    "run-b51-533s-trick-24.krec": 96239,
+    "run-b51-536s-trick-25.krec": 89003,
+    "run-b51-539s-trick-26.krec": 79403,
+    "run-b51-541s-trick-27.krec": 74594,
+    "run-b51-545s-trick-28.krec": 68806,
+    "run-b51-547s-trick-29.krec": 168626,
+    "run-b51-557s-trick-30.krec": 58710,
+    "run-b51-560s-trick-31.krec": 117632,
+    "run-b51-569s-trick-32.krec": 68627,
+    "run-b51-574s-trick-33.krec": 56725,
+    "run-b51-580s-trick-34.krec": 71935,
+    "run-b51-5s-trick-1.krec": 69757,
+    "run-b51-7s-trick-2.krec": 62645
+   },
+   "boot": 51,
+   "mind_build": "d16862ef",
+   "options": [
+    "BEHAVIOUR=0",
+    "LIGHT_SLEEP=1",
+    "SOUND=1",
+    "MDNS=1",
+    "BOOT_PROBE=1",
+    "PLANNER_BENCH=0"
+   ],
+   "calibration": [
+    -17.0,
+    6.0,
+    -5.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    11.0,
+    -3.0,
+    14.0,
+    2.0,
+    -21.0,
+    7.0,
+    7.0,
+    1.0
+   ],
+   "params": {
+    "read": 19,
+    "off_default": {}
+   },
+   "body": [
+    {
+     "build": "d16862ef",
+     "protocol": "3.8"
+    }
+   ],
+   "protocol": "3.8",
+   "started": null,
+   "started_from": null,
+   "duration_s": 595.9,
+   "battery_mv": {
+    "first": 8336,
+    "last": 8209
+   },
+   "pack": {
+    "lowest": {
+     "true_mv": 7409,
+     "filtered_mv": 8188,
+     "at_s": 179.34,
+     "playing": "at rest"
+    },
+    "signs": [],
+    "ended": {
+     "at_s": 595.86,
+     "mid_move": false,
+     "playing": "at rest",
+     "true_mv": 8216,
+     "filtered_mv": 8209,
+     "last_move": "be_resting at 579.4 s",
+     "update": false
+    }
+   },
+   "moves": [
+    {
+     "move": "be_standing",
+     "kind": "trick",
+     "plays": 3,
+     "ended": {
+      "DONE": 3
+     }
+    },
+    {
+     "move": "be_sitting",
+     "kind": "trick",
+     "plays": 6,
+     "ended": {
+      "DONE": 5,
+      "STOPPED": 1
+     }
+    },
+    {
+     "move": "alive_sit",
+     "kind": "trick",
+     "plays": 22,
+     "ended": {
+      "DONE": 14,
+      "STOPPED": 8
+     }
+    },
+    {
+     "move": "self-measurement",
+     "kind": "measure",
+     "plays": 2,
+     "ended": {
+      "DONE": 2
+     }
+    },
+    {
+     "move": "alive_stand",
+     "kind": "trick",
+     "plays": 8,
+     "ended": {
+      "DONE": 4,
+      "STOPPED": 4
+     }
+    },
+    {
+     "move": "pop",
+     "kind": "trick",
+     "plays": 2,
+     "ended": {
+      "DONE": 2
+     }
+    },
+    {
+     "move": "wave_head",
+     "kind": "trick",
+     "plays": 1,
+     "ended": {
+      "DONE": 1
+     }
+    },
+    {
+     "move": "walk back",
+     "kind": "walk",
+     "plays": 2,
+     "ended": {
+      "STOPPED": 2
+     }
+    },
+    {
+     "move": "scratch",
+     "kind": "trick",
+     "plays": 2,
+     "ended": {
+      "DONE": 2
+     }
+    },
+    {
+     "move": "rear_up",
+     "kind": "trick",
+     "plays": 2,
+     "ended": {
+      "DONE": 1,
+      "STOPPED": 1
+     }
+    },
+    {
+     "move": "crawl left",
+     "kind": "walk",
+     "plays": 1,
+     "ended": {
+      "STOPPED": 1
+     }
+    },
+    {
+     "move": "crawl forward",
+     "kind": "walk",
+     "plays": 1,
+     "ended": {
+      "STOPPED": 1
+     }
+    },
+    {
+     "move": "hi",
+     "kind": "trick",
+     "plays": 1,
+     "ended": {
+      "DONE": 1
+     }
+    },
+    {
+     "move": "table",
+     "kind": "trick",
+     "plays": 1,
+     "ended": {
+      "DONE": 1
+     }
+    },
+    {
+     "move": "be_resting",
+     "kind": "trick",
+     "plays": 3,
+     "ended": {
+      "DONE": 3
+     }
+    },
+    {
+     "move": "handshake",
+     "kind": "trick",
+     "plays": 1,
+     "ended": {
+      "DONE": 1
+     }
+    },
+    {
+     "move": "kick",
+     "kind": "trick",
+     "plays": 1,
+     "ended": {
+      "DONE": 1
+     }
+    },
+    {
+     "move": "sniff",
+     "kind": "trick",
+     "plays": 1,
+     "ended": {
+      "DONE": 1
+     }
+    },
+    {
+     "move": "come_here",
+     "kind": "trick",
+     "plays": 3,
+     "ended": {
+      "STOPPED": 3
+     }
+    },
+    {
+     "move": "pee_sit",
+     "kind": "trick",
+     "plays": 1,
+     "ended": {
+      "PREEMPTED": 1
+     }
+    }
+   ],
+   "partial_to_s": null,
+   "fetched_by": "card",
+   "fetched_at": "2026-12-28T21:33:52Z",
+   "laptop_clock": null,
+   "notes": "",
+   "observations": [
+    {
+     "file": "observations/b51-tail-first-swing.md",
+     "bytes": 578,
+     "source": "the owner, written in a task's comment after the run",
+     "play": "the self-calibration (C5, C5), run twice"
+    }
+   ]
   }
  ],
  "sets": [
