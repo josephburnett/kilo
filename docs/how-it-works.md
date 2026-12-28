@@ -140,9 +140,10 @@ signal; and he does not get up by himself until the two have agreed after all. T
 after a start of the mind alone (every update): the board's wait is long over and the mind has
 not seen how it ended (`UNSEEN`), so it compares by itself, 0.4 s when they agree. And when the
 board says that its motion sensor has failed (`FAULT`), the attitude stands still and is not
-believed: what moves him is stopped the ordinary way, he is laid down by the planned move,
-the only one that plays then, unwatched, and nothing goes by the readings until the
-board has started the sensor again. His attitude as the
+believed: what moves him is stopped the ordinary way, and from any posture he is laid down by
+the planned move, the only one that plays then, unwatched (`Mind::blind_step`). It is a request
+like any other, asked by the mind itself: a laptop's hold and C7 refuse it, and it is asked again
+as they let go. Nothing goes by the readings until the board has started the sensor again. His attitude as the
 gyro's samples carry it on from a moment before, less the board's, and the
 accelerometer's up less it while he is still (`TILT_*`). The joints as the
 commands have them, less what the board puts out (`JOINTS_*`); where the

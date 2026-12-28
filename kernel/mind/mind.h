@@ -246,6 +246,10 @@ class Mind final : public LinkListener,
   void intent_moves() override;
   void say_settled();
   void sensor_failed();
+  void blind_step();
+  // Off the floor by what was asked of him: on his feet, seated, or in a move. Not lying, limp or fallen, nor when the
+  // board alone says how he is and holds a pose it does not balance in (left lying before this mind began).
+  bool up() const;
   void own_move(double seconds_long);
   const ModelNumbers::Loops::Mind& waits() const { return kilo_.body.numbers.loops.mind; }
   const ModelNumbers::Loops::Percepts& touches() const { return kilo_.body.numbers.loops.percepts; }
@@ -489,7 +493,8 @@ class Mind final : public LinkListener,
   sound::SoundPlayer sound_;
   sound::Chatter chatter_;        // the behaviour's own sounds (A5)
   bool was_asleep_ = false;       // light sleep, the last pass
-  uint32_t gave_up_seen_ = 0;     // postures given up, as signal_events() saw them last
+  uint32_t gave_up_seen_ = 0;     // postures given up and he left as he was, as signal_events() saw them last
+  uint8_t blind_held_ = KILO_KEY_REASON_NONE;  // up without a motion sensor: what refused his way down, as recorded last
   bool ready_said_ = false;       // Ready signalled (ready_step())
   bool ready_held_ = false;       // ... not yet: the card flash check runs (hold_ready())
   void ready_step();

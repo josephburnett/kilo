@@ -785,7 +785,13 @@ bool RemoteControl::laptop_posture(const char* name, int8_t balance) {
   return !(phase_ == Phase::Idle && actions_ != before && last_failed_);
 }
 
-void RemoteControl::lie_down() { take(own_key_, 0, request::Asker::Mind); }
+void RemoteControl::lie_down() {
+  if (phase_ != Phase::Idle) {  // on his way to lying already, by himself or by A7; any other wish cannot be done now
+    if (key_->kind == Kind::Posture && str_eq(key_->name, own_key_.name)) return;
+    refuse("refused: his motion sensor has failed: he lies down", KILO_KEY_REASON_NO_SENSOR);
+  }
+  take(own_key_, 0, request::Asker::Mind);
+}
 
 request::Answer RemoteControl::take_posture(const char* name) {
   char who[24];

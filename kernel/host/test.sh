@@ -1498,21 +1498,22 @@ section_board_arith() {
 }
 
 # His motion sensor fails, against the board's own code (which then neither balances nor feels a fall, but plays the keys it
-# gets): in a trick, in a walk, and from the start.
+# gets): in a trick, in a walk, standing still, and from the start.
 section_sensor_fails() {
     local how
-    for how in trick walk start; do
+    for how in trick walk stand start; do
         mkdir -p $how
         case $how in
             trick) printf 'wait 1\nir 0x02\nwait 7\nir 0x38\nwait 2.2\nimu none\nwait 8\nir 0x68\nwait 1\nir 0xA2\nwait 2\nend\n' ;;
             walk) printf 'wait 1\nir 0x02\nwait 7\nir 0x68\nwait 3\nimu none\nwait 9\nir 0x02\nwait 1\nend\n' ;;
+            stand) printf 'wait 1\nir 0x02\nwait 9\nimu none\nwait 10\nir 0x02\nwait 1\nend\n' ;;
             start) printf 'imu none\nwait 12\nir 0x02\nwait 3\nir 0x68\nwait 3\nend\n' ;;
         esac > $how/script.txt
         (cd $how && one_run 26 --remote --seed 3 && [ "$status" -eq 0 ]) || fail "the run: $how"
     done
     recorded <<'EOF'
 H, Q, W, S = P.SettledHow, P.KeyReason, P.RequestWhat, P.StopCause
-for how in ("trick", "walk", "start"):
+for how in ("trick", "walk", "stand", "start"):
     r = Run(f"{how}/recording.blocks")
     failed = r.some("SETTLED", how=H.FAULT)
     check(len(failed) == 1, f"{how}: {failed}")
@@ -1533,6 +1534,9 @@ for how in ("trick", "walk", "start"):
     if how == "trick":
         check(plays[-2][1:] == ("STOPPED", "NO_SENSOR"), f"{how}: the trick stopped the ordinary way: {plays}")
         check(("A7", "DONE", "NONE") in r.keys(), "A7 does what it says")
+    elif how == "stand":
+        asked = r.all("REQUEST", asker=P.RequestAsker.MIND, what=W.POSTURE)
+        check([(q["posture"], q["accepted"]) for q in asked] == [(P.Posture.REST, 1)], f"{how}: he asked it himself, once: {asked}")
     else:
         r.some("WALK_END", ok=1, streamed=1, t_us=after)
         r.some("REQUEST", what=W.RELEASE, reason=Q.NO_SENSOR)

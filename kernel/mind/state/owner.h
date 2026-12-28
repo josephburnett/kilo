@@ -31,6 +31,8 @@
 //   - out of LIMP and the calibration pose only a posture leads: the board takes no pose there;
 //   - a trick playing is never cut short by a start: a play, a walk and the get-up are refused (HELD); a posture may
 //     be asked over it (the request path has it wait for the trick's end);
+//   - his own way down when his motion sensor has failed (Asker::Mind's REST) is refused like anybody's by a laptop that
+//     holds him and by frozen: a person is at him and has said so; it is asked again as they let go (mind.cpp blind_step);
 //   - otherwise rank decides (rank(): a person and the guard, then the behaviour's tree, then the alive layer and light
 //     sleep): equal or higher takes the body, lower is refused (HELD). A startle ranks as the tree does, but gives way
 //     to all a person asked, on its way or playing. The get-up he starts by himself takes it from nobody, nor before a
@@ -136,6 +138,8 @@ class Owner {
   const Ruling& ruling() const { return ruling_; }
   // Why who has him now refuses it (a Turn ASKED), or null: what the arbiter would say of it.
   Ruling judge(const Turn& asked, const Reading& reading) const;
+  // What of that a mode refuses, whatever moves him: a flash, an update, maintenance, frozen, the laptop's side.
+  Ruling mode_refusal(const kilo_rec_turn_t& asked) const;
   // Whether what is asked lays him down and no more: what goes in maintenance, and while he is frozen.
   static bool settles(const kilo_rec_turn_t& asked);
   // Who gives way to whom: equal or higher takes the body.

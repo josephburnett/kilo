@@ -1510,7 +1510,9 @@ Where the code is not yet one path, one model and one stream.
       without a fall reflex; the board takes 0.2 s to say it (10 ticks
       without a sample), and until then the last attitude is believed. Lying in
       REST his servos hold him, and the sensor is started again only once he is
-      limp: light sleep's idle time later, or by maintenance.
+      limp: light sleep's idle time later, or by maintenance. While a laptop
+      holds him, or C7, his own way down is refused and he stands without
+      balance until they let go.
     - Why: a fall on the way down is not felt by anybody.
     - To close: the first recording that has one (the run card's "gyro
       faults"): how long it took, how he lay, whether the sensor came back.

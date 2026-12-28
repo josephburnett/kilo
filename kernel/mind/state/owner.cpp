@@ -109,6 +109,17 @@ Ruling Owner::judge(const Turn& asked, const Reading& reading) const {
   return by;
 }
 
+Ruling Owner::mode_refusal(const kilo_rec_turn_t& r) const {
+  if (linkless()) return {KILO_KEY_REASON_HELD, words((modes_ & kFlash) != 0 ? KILO_ACTIVITY_FLASH : KILO_ACTIVITY_UPDATE)};
+  if (!settles(r)) {
+    if (maintenance()) return {KILO_KEY_REASON_MAINTENANCE, words(KILO_ACTIVITY_MAINTENANCE)};
+    if (frozen() && !person(r.asker)) return {KILO_KEY_REASON_FROZEN, words(KILO_ACTIVITY_FROZEN)};
+  }
+  if (laptop() && r.asker != KILO_REQUEST_ASKER_LAPTOP && !maintenance())  // (maintenance lays him down whoever has him)
+    return {KILO_KEY_REASON_LAPTOP, words(KILO_ACTIVITY_LAPTOP)};
+  return {};
+}
+
 Ruling Owner::held(const Turn& asked, const Reading& reading) const {
   const kilo_rec_turn_t& r = asked.r;
   const Ruling free;
@@ -117,13 +128,7 @@ Ruling Owner::held(const Turn& asked, const Reading& reading) const {
   // a step of the move that has him
   if (r.asker == KILO_REQUEST_ASKER_INTENT) return posing() ? free : by("it has the body no more");
   if (r.asker == KILO_REQUEST_ASKER_MEASURE && posture) return measuring() ? free : by("it has the body no more");
-  if (linkless()) return by(words((modes_ & kFlash) != 0 ? KILO_ACTIVITY_FLASH : KILO_ACTIVITY_UPDATE));
-  if (!settles(r)) {
-    if (maintenance()) return {KILO_KEY_REASON_MAINTENANCE, words(KILO_ACTIVITY_MAINTENANCE)};
-    if (frozen() && !person(r.asker)) return {KILO_KEY_REASON_FROZEN, words(KILO_ACTIVITY_FROZEN)};
-  }
-  if (laptop() && r.asker != KILO_REQUEST_ASKER_LAPTOP && !maintenance())  // (maintenance lays him down whoever has him)
-    return {KILO_KEY_REASON_LAPTOP, words(KILO_ACTIVITY_LAPTOP)};
+  if (const Ruling mode = mode_refusal(r); mode.why != nullptr) return mode;
   if (r.asker == KILO_REQUEST_ASKER_STARTLE) {
     if (asleep()) return by(words(KILO_ACTIVITY_ASLEEP));
     if (wish_.on || person(asker()) || asked.has(KILO_TURN_FLAGS_PROMISED)) return by("what a person asked for");
