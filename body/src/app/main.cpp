@@ -45,7 +45,9 @@ static constexpr uint32_t BUILD_TIME_HASH = fnv(__DATE__ " " __TIME__, 216613626
 #define RESET_BUILD_ID (FW_BUILD ^ BUILD_TIME_HASH ^ 0x4B494C4FUL)
 
 #define IMU_INIT_ATTEMPTS 3
-static uint8_t adc_on_bandgap;  // the conversion under way is the bandgap's
+// The ultrasonic's cadence is counted on the tick, whose wrap (65535 to 0) must keep it: two triggers a tick apart
+// would take one's echo for the other's.
+static_assert(65536UL % PARAM(US_PERIOD_TICKS) == 0, "US_PERIOD_TICKS does not divide the tick's wrap");
 
 Body g_body;
 BodyStats g_stats;
@@ -77,17 +79,20 @@ static void run_tick(void) {
   link_poll();
   times_lap(KILO_BOARD_STAGE_LINK_IN);
   // The sample started on an earlier tick (non-blocking ADC): the pack, then
-  // the bandgap, each followed by switching the input to the other.
+  // the bandgap, each followed by switching the input to the other
+  // (batt.on_bandgap: the one it is on, and so whose sample this is).
   uint16_t raw;
   in.bg_valid = 0;
   if (adc_take(&raw)) {
-    if (adc_on_bandgap) {
+    if (b.batt.on_bandgap) {
       in.bg_valid = 1;
       in.bg_counts = raw;
+      b.batt.on_bandgap = 0;
       adc_select(ADC_PACK);
     } else {
       in.batt_valid = 1;
       in.batt_counts = raw;
+      b.batt.on_bandgap = 1;
       adc_select(ADC_BANDGAP);
     }
   }
@@ -103,13 +108,7 @@ static void run_tick(void) {
 #if KILO_ULTRASONIC
   if (b.tick % (uint8_t)PARAM(US_PERIOD_TICKS) == 0) us_trigger(clock_micros());
 #endif
-  // The pack at phase 0 of BATT_SAMPLE_TICKS, the bandgap at phase 3: each
-  // input selected at least two ticks before its conversion starts.
-  uint8_t phase = (uint8_t)(b.tick % BATT_SAMPLE_TICKS);
-  if (phase == 0 || phase == 3) {
-    adc_on_bandgap = phase == 3;
-    adc_start();
-  }
+  if (battery_due(b.batt, b.tick)) adc_start();
 #if KILO_BUZZER
   if (notes_tick(b.notes, KILO_TICK_MS)) buzzer_set(b.notes.hz);
 #endif
@@ -159,7 +158,8 @@ static void background(void) {
       }
     }
   } else {
-    imu_reinit = 0;  // left LIMP: abandon (restarts from scratch next time)
+    imu_reinit = 0;      // left LIMP: abandon (restarts from scratch next time)
+    imu_retry_at = now;  // the next try waits for nothing; kept current, as it is only good for half of the clock's wrap
   }
 }
 

@@ -23,6 +23,7 @@ void battery_init(Battery& b) {
   b.fresh = 0;
   b.filt_q1 = 0;
   b.bg_q4 = b.bg_min_q4 = b.cut_q10 = 0;
+  b.on_bandgap = 0;
   b.bg_n = 0;
   b.seeded = 0;
   b.no_battery = 0;

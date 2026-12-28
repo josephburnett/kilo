@@ -1706,3 +1706,12 @@ Where the code is not yet one path, one model and one stream.
       reflection of item 290 is in the figure: nobody has looked.
     - To close: the plays read by half seconds as boot 34's rear-up in item 370, and the owner's
       notes of those boots.
+
+400. **The mind takes a board just past its tick's wrap for one just started.**
+    - Gap: `settle` (`kernel/mind/cross/settle.cpp`, `young`) reads the board's 16-bit tick as the time since its
+      sensor's start when it is under `board_imu.settled_most_ticks`. In the 10 s after each wrap (every 21 min
+      51 s) that is not so: a mind that starts then, or a sensor started again then, is given up to 10 s of waiting
+      that nobody did. A sensor started again within 10 s of the board's own start is given it too.
+    - Why: he may believe an attitude that has not settled; the waiting he records (`SETTLED` waited_ms) is too long.
+    - To close: the waiting counted from 0 when the sensor is started again (`again`), and for the first reading
+      from the board's uptime (`STATS`), which does not wrap; a test of `settle` across the wrap.
