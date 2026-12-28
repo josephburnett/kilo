@@ -1,5 +1,6 @@
 #include "core.h"
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 #include <memory>
 #include <vector>
@@ -163,10 +164,14 @@ kc_replay* kc_replay_new(const char* const* names, const double* values, int n, 
   for (int i = 0; i < n; i++) {
     bool found = false;
     numbers.each([&](const char* name, auto& v) {
-      if (strcmp(name, names[i]) != 0) return;
-      if constexpr (std::is_arithmetic_v<std::remove_reference_t<decltype(v)>>) {
-        v = (std::remove_reference_t<decltype(v)>)values[i];
-        found = true;
+      using T = std::remove_reference_t<decltype(v)>;
+      const size_t n = strlen(name);
+      if constexpr (std::is_arithmetic_v<T>) {
+        if (strcmp(name, names[i]) == 0) v = (T)values[i], found = true;
+      } else if constexpr (std::rank_v<T> == 1) {  // (one of a row: "battery.draw.sag_mv.3")
+        if (strncmp(name, names[i], n) != 0 || names[i][n] != '.') return;
+        const unsigned long k = strtoul(names[i] + n + 1, nullptr, 10);
+        if (k < std::extent_v<T>) v[k] = (std::remove_extent_t<T>)values[i], found = true;
       }
     });
     if (!found) {
@@ -446,7 +451,7 @@ int kc_skill(const kc_body* b, const char* name, int at, kc_trick* t, char why[1
 // ---- the predictor and the rest finder
 void kc_balance(const char* move, int tips, int in_a_corner, kc_limit_says* o) {
   const limits::Verdict v = limits::balance(limits::spec_evidence(), move, tricks::move_design(move), tips != 0, in_a_corner != 0);
-  *o = {v.says, v.group, v.held, v.gave, 0, 0};
+  *o = {v.says, v.group, v.held, v.gave, v.thin(), 0, 0};
 }
 void kc_limit(const kc_body* b, const float* past_s, const kc_load_row* rows, int n, kc_limit_says* o) {
   ServoLoad asks;
@@ -460,7 +465,7 @@ void kc_limit(const kc_body* b, const float* past_s, const kc_load_row* rows, in
   }
   if (n >= 0) e.loads = given.data(), e.n_loads = (uint32_t)n;
   const limits::Verdict v = limits::load(e, asks, b->probe_step_s);
-  *o = {v.says, v.group, v.held, v.gave, v.kgcm, v.asks_s};
+  *o = {v.says, v.group, v.held, v.gave, v.thin(), v.kgcm, v.asks_s};
 }
 
 namespace {

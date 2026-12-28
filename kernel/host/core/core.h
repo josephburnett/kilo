@@ -286,6 +286,7 @@ struct kc_load_row {
 };
 struct kc_limit_says {
   int32_t says, group, held, gave;
+  int32_t thin;  // shown by few plays (limits.h Verdict::thin)
   float kgcm, asks_s;
 };
 // A move's balance by the plays of his body in its design now (limits::balance), by the spec's evidence.

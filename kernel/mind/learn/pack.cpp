@@ -85,6 +85,7 @@ std::vector<Counted> count(std::vector<Need>* table, const std::vector<Taken>& p
                                                                                                           : NotCounted::Counted;
     if (c.why == NotCounted::Counted) {
       if (e == table->end()) e = table->insert(e, {p.move, empty_mv, 0, p.design_now, p.boot, p.boot, 0});
+      else c.before_mv = e->limit_mv;
       c.limit_mv = e->limit_mv = limit_after(e->limit_mv, p.dip_mv, floor_mv);
       e->plays++;
       e->last_boot = p.boot, e->last_ms = ms;
@@ -447,6 +448,15 @@ std::array<double, kLoads> sags(const std::vector<const SagSums*>& of) {
 }
 }  // namespace
 
+double sag_leaves(const SagSums& b, const std::array<double, kLoads>& mv) {
+  double left = b.yy;
+  for (int k = 0; k < kLoads; k++) {
+    left += 2 * mv[k] * b.xy[k];
+    for (int j = 0; j < kLoads; j++) left += mv[k] * b.xx[k][j] * mv[j];
+  }
+  return left;
+}
+
 Sag sag(const std::vector<SagSums>& boots) {
   Sag s;
   s.sd.fill(NAN);
@@ -462,11 +472,7 @@ Sag sag(const std::vector<SagSums>& boots) {
   for (int k = 0; k < kLoads; k++)
     if (!(s.known[k] = k == KILO_PACK_LOAD_LIMP || s.seconds[k] >= kSagMinS)) s.mv[k] = 0;
   for (const SagSums& b : boots) {
-    n += b.n, without += b.yy, with += b.yy;
-    for (int k = 0; k < kLoads; k++) {
-      with += 2 * s.mv[k] * b.xy[k];
-      for (int j = 0; j < kLoads; j++) with += s.mv[k] * b.xx[k][j] * s.mv[j];
-    }
+    n += b.n, without += b.yy, with += sag_leaves(b, s.mv);
   }
   if (n > 0) s.rms_without = sqrt(without / n), s.rms = sqrt(std::max(0.0, with) / n);
   if ((size_t)s.boots >= kDrawsMinBoots) {

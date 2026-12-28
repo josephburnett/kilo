@@ -6,6 +6,7 @@
 #include <algorithm>
 #include <memory>
 #include "asked.h"
+#include "engine/pop.h"
 #include "falls.h"
 #include "learn.h"
 #include "learn/held.h"
@@ -127,19 +128,20 @@ class Plays {
     say(f.reason, p.end_us != kNoTime ? p.reason : "?");
     f.run = p.run, f.t_us = p.play_us, f.end_us = p.end_us;
     f.rule_s = f.load_kgcm = f.over_s = f.margin_mm = f.worst_deg = f.worst_nose_up = f.worst_roll = NAN;
-    f.load_joint = f.tips = -1;
+    f.load_joint = f.tips = f.gave_group = -1;
     f.own_path = kr_own_checks(p.trick.c_str());
+    f.design = p.design;
     const Judged j = judged(p);
     const auto& v = p.verdict;
     const int64_t fell = falls_.in(p.play_us, p.end_us);
-    const Outcome o = outcome_of(fell != kNoTime || p.reason == "FELL", p.off_balance(), p.end_us != kNoTime && p.reason == "DONE",
-                                 p.stop_cause == KILO_STOP_CAUSE_REPLACED);
-    f.outcome = (int32_t)o;
-    say(f.why, !p.stop_why.empty() ? p.stop_why : !p.why.empty() || o != Outcome::Replaced ? p.why : "replaced by a key");
     if (j.stopped()) {
       const kr_watched& w = j.seen[(size_t)j.says.stop];
       f.rule = w.rule, f.rule_s = rounded((double)(w.t_us - p.play_us) / 1e6, 2);
     }
+    const Outcome o = outcome_of(fell != kNoTime || p.reason == "FELL", p.off_balance(), p.end_us != kNoTime && p.reason == "DONE",
+                                 p.stop_cause == KILO_STOP_CAUSE_REPLACED, (uint8_t)f.rule);
+    f.outcome = (int32_t)o;
+    say(f.why, !p.stop_why.empty() ? p.stop_why : !p.why.empty() || o != Outcome::Replaced ? p.why : "replaced by a key");
     f.legs = (int32_t)legs_of((uint8_t)f.rule, o);
     f.rested_mv = pack.at(p.play_us);
     const int64_t until = (p.end_us != kNoTime ? p.end_us : p.play_us) + kPlayAfterUs;
@@ -158,6 +160,39 @@ class Plays {
       if (!keys(p, &get_up)) from_the_start(p, &f);
     }
     return f;
+  }
+
+  // What the play asked of his servos (kl_play loads).
+  void loads(const Play& p, kl_play* f) const {
+    bool get_up = false;
+    if (!keys(p, &get_up)) return;
+    engine::ServoLoad load;
+    const bool gave = (Legs)f->legs == Legs::GaveWay;
+    if (get_up) {
+      // his keys go out by his own roll: the engine's own throw, the side that asks less at each level
+      if ((Outcome)f->outcome != Outcome::Held || p.design != tricks::move_design("pop")) return;
+      const auto a = std::make_unique<engine::Pop>(), b = std::make_unique<engine::Pop>();
+      engine::PopGoal right, left;
+      left.left = true;
+      if (!a->build(body_, right, body_.on_back_pitch_deg, body_.on_back_roll_deg) || !b->build(body_, left, body_.on_back_pitch_deg, body_.on_back_roll_deg)) return;
+      for (int g = 0; g < engine::kServoGroups; g++)
+        for (int l = 0; l < engine::kLoadLevels; l++)
+          load.past_s[g][l] = std::min(a->prediction().load.past_s[g][l], b->prediction().load.past_s[g][l]);
+    } else if ((Legs)f->legs == Legs::None || !recording::asked_load(r_, p, gave ? f->rule_s : INFINITY, &load)) {
+      return;
+    }
+    f->loads = 1;
+    for (int g = 0; g < engine::kServoGroups; g++)
+      for (int l = 0; l < engine::kLoadLevels; l++) f->past_s[g * engine::kLoadLevels + l] = (float)rounded(load.past_s[g][l], 2);
+    if (!gave || get_up) return;
+    const auto heavier = [&](int a, int b) {  // the one with the most time at the heaviest level reached
+      for (int l = engine::kLoadLevels - 1; l >= 0; l--)
+        if (load.past_s[a][l] != load.past_s[b][l]) return load.past_s[a][l] > load.past_s[b][l];
+      return false;
+    };
+    f->gave_group = 0;
+    for (int g = 1; g < engine::kServoGroups; g++)
+      if (heavier(g, f->gave_group)) f->gave_group = g;
   }
 
   // Each run of its frames on one support, by today's predictor, up to where he left the model.
@@ -227,6 +262,7 @@ class Plays {
   }
 
   const Recording& r_;
+  const planner::BodyModel body_;
   const recording::Falls falls_;
   std::vector<kr_watched> watched_;
   std::vector<recording::At<kilo_telemetry_t>> tel_;
@@ -245,11 +281,15 @@ Diagonal diagonal_of(const kl_diagonal& x) {
 
 extern "C" {
 
-int kl_plays(const void* r, const void* pack, kl_play* o, int cap) {
+int kl_plays(const void* r, const void* pack, int loads, kl_play* o, int cap) {
   Room<kl_play> room{o, cap};
   const Plays plays(rec(r));
   if (o == nullptr) return (int)plays.all().size();
-  for (const Play& p : plays.all()) room.add(plays.fact(p, *static_cast<const Pack*>(pack)));
+  for (const Play& p : plays.all()) {
+    kl_play f = plays.fact(p, *static_cast<const Pack*>(pack));
+    if (loads != 0) plays.loads(p, &f);
+    room.add(f);
+  }
   return room.n;
 }
 int kl_held_runs(const void* r, const void* body, kl_held_run* o, int cap) {

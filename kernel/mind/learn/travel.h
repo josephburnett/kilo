@@ -14,6 +14,7 @@
 #include <string>
 #include <vector>
 #include "engine/heading.h"
+#include "learn/held_out.h"
 #include "learn/stats.h"
 #include "learn/wall.h"
 #include "learn/walk.h"
@@ -73,6 +74,9 @@ struct Turning {
   double off = NAN, off_rms = NAN;           // measured less the model's
 };
 std::vector<Turning> turning(const std::vector<Stretch>& all, const planner::BodyModel& m);
+// The share and the own turn together (Turning::by_wheels) put to the boots they were not learned from, deg/s; nothing: the feet
+// turn him not at all. A boot without which the others' wheels spread too little for a line says nothing.
+HeldOut turning_held_out(const std::vector<Stretch>& all, const planner::BodyModel& m, int gait, Motion mo);
 
 // How far a gait goes of what its feet push, over the walks toward a wall that count.
 bool ground_counts(double commanded_mm, double ground_err);

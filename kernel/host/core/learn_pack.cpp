@@ -5,6 +5,7 @@
 #include <algorithm>
 #include <memory>
 #include "learn.h"
+#include "learn/held_out.h"
 #include "learn/pack.h"
 #include "over.h"
 
@@ -12,6 +13,7 @@ using namespace kilo;
 using namespace kilo::learn;
 
 static_assert(kKlLoads == kLoads && kKlLevels == kLevels);
+static_assert(kKlGroups == engine::kServoGroups && kKlLevelsAsked == engine::kLoadLevels);
 
 namespace {
 const Pack& pack_in(const void* p) { return *static_cast<const Pack*>(p); }
@@ -39,9 +41,55 @@ Pack pack_of(const recording::Recording& r) {
   });
   return Pack(std::move(readings), std::move(rests), recorded, recording::maintenance(r));
 }
+std::vector<SagSums> sums_in(const kl_sag_sums* boots, int n) {
+  std::vector<SagSums> all((size_t)n);
+  for (int i = 0; i < n; i++) {
+    SagSums& s = all[(size_t)i];
+    for (int k = 0; k < kLoads; k++) std::copy_n(boots[i].xx + kLoads * k, kLoads, s.xx[(size_t)k].begin());
+    std::copy_n(boots[i].xy, kLoads, s.xy.begin()), std::copy_n(boots[i].seconds, kLoads, s.seconds.begin());
+    s.yy = boots[i].yy, s.n = boots[i].n;
+  }
+  return all;
+}
+kl_held_out said(const HeldOut& h) { return {h.boots, h.left_out, h.left_out_sd, h.told, h.nothing}; }
+std::vector<Shown> shown_in(const kl_shown* plays, int n) {
+  std::vector<Shown> all((size_t)n);
+  for (int i = 0; i < n; i++) {
+    const kl_shown& x = plays[i];
+    Shown& s = all[(size_t)i];
+    s.move = x.move, s.design = (uint16_t)x.design, s.boot = x.boot, s.outcome = (Outcome)x.outcome, s.legs = (Legs)x.legs;
+    s.gave_group = x.gave_group;
+    static_assert(sizeof s.past_s == sizeof x.past_s);
+    memcpy(s.past_s, x.past_s, sizeof s.past_s);
+  }
+  return all;
+}
 }  // namespace
 
 extern "C" {
+
+void kl_held_out_middle(const double* boots, int n, int median, double told, kl_held_out* o) {
+  *o = said(held_out(Values(boots, boots + n), median != 0 ? Middle::Median : Middle::Mean, told));
+}
+void kl_held_out_sag(const kl_sag_sums* boots, int n, const double* told, kl_held_out* o) {
+  std::array<double, kLoads> mv{};
+  std::copy_n(told, kLoads, mv.begin());
+  *o = said(held_out(sums_in(boots, n), mv));
+}
+void kl_held_out_misses(const kl_miss* misses, int n, kl_held_out* o) {
+  std::vector<Miss> all;
+  for (int i = 0; i < n; i++) all.push_back({misses[i].boot, misses[i].off, misses[i].nothing});
+  *o = said(held_out(all));
+}
+void kl_judged(const kl_shown* plays, int n, const void* body, int32_t* says, int32_t* wrong) {
+  const std::vector<Shown> all = shown_in(plays, n);
+  const std::vector<int> judged = body != nullptr ? loads_judged(all, static_cast<const planner::BodyModel*>(body)->probe_step_s) : balance_judged(all);
+  for (int i = 0; i < n; i++) {
+    const Shown& p = all[(size_t)i];
+    says[i] = judged[(size_t)i];
+    wrong[i] = says[i] >= 0 && learn::wrong(says[i], body != nullptr ? p.legs == Legs::Held : p.outcome == Outcome::Held);
+  }
+}
 
 void* kl_pack_of(const void* r) { return new Pack(pack_of(*static_cast<const recording::Recording*>(r))); }
 void kl_pack_free(void* pack) { delete static_cast<Pack*>(pack); }
@@ -75,7 +123,7 @@ int kl_count(kl_need* table, int n, int cap, const kl_taken* plays, int n_plays,
     const kl_taken& p = plays[i];
     ps.push_back({p.move, p.boot, p.t_us, p.dip_mv, p.design, p.design_now, p.whole != 0});
   }
-  for (const Counted& c : count(&t, ps, floor_mv, empty_mv, since_boot)) *o++ = {(int32_t)c.why, c.limit_mv};
+  for (const Counted& c : count(&t, ps, floor_mv, empty_mv, since_boot)) *o++ = {(int32_t)c.why, c.limit_mv, c.before_mv};
   for (int i = 0; i < (int)t.size() && i < cap; i++) {
     const Need& e = t[(size_t)i];
     table[i] = {{}, e.limit_mv, e.plays, e.design, e.first_boot, e.last_boot, e.last_ms};
@@ -122,14 +170,7 @@ void kl_sag_of(const void* pack, kl_sag_sums* o) {
   o->yy = s.yy, o->n = s.n;
 }
 void kl_sag_fit(const kl_sag_sums* boots, int n, kl_sag* o) {
-  std::vector<SagSums> all((size_t)n);
-  for (int i = 0; i < n; i++) {
-    SagSums& s = all[(size_t)i];
-    for (int k = 0; k < kLoads; k++) std::copy_n(boots[i].xx + kLoads * k, kLoads, s.xx[(size_t)k].begin());
-    std::copy_n(boots[i].xy, kLoads, s.xy.begin()), std::copy_n(boots[i].seconds, kLoads, s.seconds.begin());
-    s.yy = boots[i].yy, s.n = boots[i].n;
-  }
-  const Sag s = sag(all);
+  const Sag s = sag(sums_in(boots, n));
   *o = {};
   o->boots = s.boots, o->rms = s.rms, o->rms_without = s.rms_without;
   copy(o->known, s.known), copy(o->seconds, s.seconds), copy(o->mv, s.mv), copy(o->sd, s.sd);

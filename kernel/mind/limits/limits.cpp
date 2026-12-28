@@ -23,9 +23,11 @@ constexpr const BalanceRow* kBalance = nullptr;
 
 constexpr real kTickS = (real)KILO_TICK_MS / 1000;  // a key's time is known to a tick
 
-// What plays that held and plays that failed say together (NONE: there are none).
+// What plays that held and plays that failed say together (NONE: too few, or none), by [loops.evidence].
 uint8_t shown(uint16_t held, uint16_t failed) {
-  return failed > 0 && failed >= held ? KILO_LIMIT_SAYS_FAILS : held > 0 ? KILO_LIMIT_SAYS_HELD : KILO_LIMIT_SAYS_NONE;
+  return failed > 0 && (real)held <= (real)KILO_LOOP_EVIDENCE_FELL_SHARE * failed ? KILO_LIMIT_SAYS_FAILS
+         : held >= KILO_LOOP_EVIDENCE_HELD_MIN                                   ? KILO_LIMIT_SAYS_HELD
+                                                                                 : KILO_LIMIT_SAYS_NONE;
 }
 
 // The seconds asked beyond what the row held, at the level where that is most (*at). heavier: the row's times each

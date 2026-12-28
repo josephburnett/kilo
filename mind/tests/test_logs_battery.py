@@ -7,12 +7,12 @@ from pathlib import Path
 import pytest
 
 from kilo.logs import battery as B
-from kilo.logs import flight, walkrec
+from kilo.logs import flight, learning, walkrec
 from kilo.protocol import kilo_protocol as P
 from kilo.protocol import kilo_spec
 from kilo.planner.model import GAITS
 from kilo.tricks.skills import ENGINE_MOVE_VARIANTS, ENGINE_MOVES, ENGINE_SKILLS
-from built import Tape
+from built import Tape, blocks
 
 S = 1_000_000
 LEARNED = kilo_spec.LEARNED
@@ -60,7 +60,7 @@ def test_a_play_dip_is_the_highest_of_20s_before_less_the_lowest_after():
     s = _stream()
     _tel(s, 0, 45, _sag)
     _play(s, 1, "hi", 30, 32)
-    ps, skips = B.plays_of(s.stream(), "x.krec")
+    ps, skips = B.plays_of(s.stream())
     assert not skips and len(ps) == 1
     p = ps[0]
     # the 20 s before 30 s: from 10 s on, 7900 (the 8000 before 10 s is older than 20 s)
@@ -189,7 +189,7 @@ def test_the_halving_rule():
 
 def _p(move: str, boot: int, t_s: float, dip: int, reason: str = "DONE", design: int = 1, reached: int = -1,
        load_frame: int = -1) -> B.Play:
-    return B.Play(move, boot, int(t_s * S), int(t_s * S) + S, reason, 8000, 8000 - dip, 1.0, False, "f", design,
+    return B.Play(move, boot, int(t_s * S), int(t_s * S) + S, reason, 8000, 8000 - dip, 1.0, False, design,
                   reached, load_frame)
 
 
@@ -206,7 +206,7 @@ def test_a_play_counts_once_it_had_the_hardest_part():
     new, applied, _ = B.apply(t, plays, D1)
     assert list(new.moves) == ["hi", "rear_up"] and new.moves["hi"].plays == 1 and new.moves["hi"].limit_mv == 6775
     assert new.moves["rear_up"].plays == 1 and new.moves["rear_up"].limit_mv == 7046
-    why = [w for _, lim, w in applied if lim is None]
+    why = [w for _, lim, w, _ in applied if lim is None]
     assert why == ["NOT_WHOLE"] * 3
     # the reason comes from the play's end mark, how far it got from the watch mark
     for reached, counts in ((3, 0), (11, 1)):
@@ -240,11 +240,11 @@ def test_apply_in_time_order_per_move_once():
     assert new.moves["hi"] == B.Entry(_limit(6800, 300), 2, 1, 4, 4, 50_000)
     assert new.moves["hi"].limit_mv == 6550 and new.moves["rear_up"].limit_mv == 6900
     assert "alive_stand" not in new.moves
-    why = {(p.move, p.boot): w for p, lim, w in applied if lim is None}
+    why = {(p.move, p.boot): w for p, lim, w, _ in applied if lim is None}
     assert why[("hi", 2)] == "BEFORE_THE_PACK" and why[("alive_stand", 4)] == "NOT_JUDGED"
     # again over the same plays: nothing changes (each counted already)
     again, applied2, _ = B.apply(new, plays, D1)
-    assert again == new and all(lim is None for _, lim, _ in applied2)
+    assert again == new and all(lim is None for _, lim, _, _ in applied2)
     # a later play adds to it
     more, _, _ = B.apply(new, plays + [_p("hi", 6, 1, 100)], D1)
     assert more.moves["hi"].plays == 3 and more.moves["hi"].limit_mv == _limit(6550, 100)
@@ -266,21 +266,33 @@ def test_an_entry_whose_recordings_are_here_is_worked_out_again():
     assert B.again(older, {4, 5}) == older
 
 
-def test_collect_counts_a_play_once_across_copies(tmp_path, monkeypatch):
-    # a boot's whole recording, a copy of it in a folder, and a run file with a short pre-roll
-    whole, run_file = _stream(), _stream()
-    _tel(whole, 0, 45, _sag)
-    _play(whole, 1, "hi", 30, 32)
-    _tel(run_file, 28, 45, _sag)
-    _play(run_file, 1, "hi", 30, 32)
-    streams = {"rec-b5.krec": whole.stream(), "copy/rec-b5.krec": whole.stream(),
-               "run-b5-30s-trick-1.krec": run_file.stream()}
-    for name in streams:
-        (tmp_path / name).parent.mkdir(parents=True, exist_ok=True)
-        (tmp_path / name).write_bytes(b"")
-    monkeypatch.setattr(flight, "load", lambda p: streams[str(Path(p).relative_to(tmp_path))])
-    plays, skips, bad, newest, *_ = B.collect([tmp_path])
-    assert len(plays) == 1 and plays[0].dip_mv == 200 and not skips and not bad and newest == 5
+def _krec(path: Path, s: Tape, boot: int, part: slice = slice(None)) -> None:
+    """The recording in a file, or a part of its records."""
+    path.parent.mkdir(parents=True, exist_ok=True)
+    flight.write_file(path, {}, blocks(s.records[part], boot=boot))
+
+
+def test_a_play_in_several_files_of_a_boot_counts_once(tmp_path):
+    # a boot's whole recording and a copy of it in a folder
+    s = _stream()
+    _tel(s, 0, 45, _sag)
+    _play(s, 1, "hi", 30, 32)
+    for name in ("rec-b5.krec", "copy/rec-b5.krec"):
+        _krec(tmp_path / name, s, 5)
+    kept = learning.over_boots([tmp_path], stages=("play_draws",))
+    (p,) = B.measured(kept)
+    assert p.dip_mv == 200 and not kept.of("PLAY_UNDRAWN") and not kept.bad and list(kept.bodies) == [5]
+
+
+def test_what_the_table_said_of_a_play_before_it_is_put_to_it():
+    """The residual of [battery.pack]: only a play that took more than its move's limit allowed is an error of it."""
+    t = B.Table(6000, 7400, 1, {})
+    _, applied, _ = B.apply(t, [_p("hi", 2, 10, 100), _p("hi", 3, 10, 100), _p("hi", 4, 10, 900)], D1)
+    assert [a.before_mv for a in applied] == [0, _limit(7400, 100), _limit(7400, 100, 100)]
+    show = B.needs_show(applied, B.apply(t, [], D1)[0], 6000)
+    over = 6900 - _limit(7400, 100, 100)
+    assert over > 0 and show.leaves["left_out"] == pytest.approx((over ** 2 / 2) ** 0.5, rel=0.01)
+    assert show.boots == [2, 3, 4]
 
 
 def test_the_spec_table_round_trips():
@@ -317,7 +329,7 @@ def test_the_engine_moves_count_under_the_name_they_are_asked_for():
     ps = B.plays_of(s.stream())[0]
     assert [p.move for p in ps] == ["wash_face", "stretch"]
     new, applied, _ = B.apply(B.Table(6000, 7400, 1, {}), ps, D1)
-    assert set(new.moves) == {"wash_face", "stretch"} and all(lim is not None for _, lim, _ in applied)
+    assert set(new.moves) == {"wash_face", "stretch"} and all(lim is not None for _, lim, _, _ in applied)
     # every variant name is one the kernel's engine sets (engine/paw.cpp, pee.cpp, stretch.cpp)
     engine = Path(__file__).resolve().parents[2] / "kernel" / "mind" / "engine"
     src = "".join((engine / f).read_text() for f in ("paw.cpp", "pee.cpp", "stretch.cpp"))
@@ -342,7 +354,7 @@ def test_only_plays_of_the_moves_design_count():
     new, applied, dropped = B.apply(t, plays, d)
     assert new.moves["rear_up"] == B.Entry(_limit(7400, 200), 1, 2, 2, 2, 20_000)
     assert new.moves["hi"].design == 1 and not dropped
-    why = [w for p, lim, w in applied if lim is None]
+    why = [w for p, lim, w, _ in applied if lim is None]
     assert why == ["OTHER_DESIGN"]
     # a play of a design the tree does not have yet (a newer branch's) does not count either
     new2, applied2, _ = B.apply(t, [_p("hi", 2, 30, 100, design=2)], D1)
@@ -360,7 +372,7 @@ def test_an_entry_of_an_older_design_starts_again():
     # a play of the new design starts a fresh entry from the unrun limit, even one before the old entry's last
     new, applied, dropped = B.apply(t, [_p("rear_up", 5, 10, 300, design=2), _p("rear_up", 12, 1, 250, design=1)], d)
     assert new.moves["rear_up"] == B.Entry(_limit(7400, 300), 1, 2, 5, 5, 10_000)
-    assert [w for _, lim, w in applied if lim is None] == ["OTHER_DESIGN"]
+    assert [w for _, lim, w, _ in applied if lim is None] == ["OTHER_DESIGN"]
     assert dropped == {"rear_up": old}
 
 
@@ -368,14 +380,15 @@ def test_a_card_whose_count_started_again():
     t = B.Table(6000, 7400, 10, {"hi": B.Entry(6500, 2, 1, 10, 14, 1000)})
     assert t.last_boot == 14
     # the newest recording before the table's last boot: a card reset or older recordings
-    assert B.behind(t, 14) is None and B.behind(t, 20) is None and B.behind(t, None) is None
-    assert B.behind(t, 3) is not None
-    assert B.behind(B.Table(6000, 7400, 10, {}), 9) is not None  # before the pack's boot as well
+    upto = lambda *boots: learning.Kept({b: 1 for b in boots})  # noqa: E731
+    assert B.behind(t, upto(14)) is None and B.behind(t, upto(3, 20)) is None and B.behind(t, upto()) is None
+    assert B.behind(t, upto(3)) is not None
+    assert B.behind(B.Table(6000, 7400, 10, {}), upto(9)) is not None  # before the pack's boot as well
     # --card-reset 1: the same pack on the new count, its plays from boot 1 on after every play in the table
     r = B.card_reset(t, 1)
-    assert r.since_boot == 1 and r.moves["hi"] == B.Entry(6500, 2, 1, 0, 1, 0) and B.behind(r, 1) is None
+    assert r.since_boot == 1 and r.moves["hi"] == B.Entry(6500, 2, 1, 0, 1, 0) and B.behind(r, upto(1)) is None
     new, applied, _ = B.apply(r, [_p("hi", 1, 30, 100), _p("hi", 2, 5, 100)], D1)
-    assert new.moves["hi"].plays == 4 and all(lim is not None for _, lim, _ in applied)
+    assert new.moves["hi"].plays == 4 and all(lim is not None for _, lim, _, _ in applied)
     out = B.with_table(LEARNED.read_text(), new)
     back = B.read_table(out)
     assert (back.since_boot, back.moves, back.pack_floor_mv) == (new.since_boot, new.moves, new.floor_mv)
@@ -392,12 +405,11 @@ def _args(tmp_path, files, **kw):
     return argparse.Namespace(**base)
 
 
-def test_write_is_refused_when_the_recordings_are_behind_the_table(tmp_path, monkeypatch):
+def test_write_is_refused_when_the_recordings_are_behind_the_table(tmp_path):
     s = _stream(boot=2)
     _tel(s, 0, 45, _sag)
     _play(s, 1, "hi", 30, 32)
-    (tmp_path / "rec-card-b2.krec").write_bytes(b"")
-    monkeypatch.setattr(flight, "load", lambda p: s.stream())
+    _krec(tmp_path / "rec-card-b2.krec", s, 2)
     args = _args(tmp_path, [str(tmp_path / "rec-card-b2.krec")])
     text = LEARNED.read_text()
     t = B.read_table(text)

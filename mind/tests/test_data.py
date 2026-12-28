@@ -8,13 +8,17 @@ from __future__ import annotations
 import json
 import subprocess
 import sys
-from dataclasses import replace
 from pathlib import Path
+from types import SimpleNamespace
+
+import pytest
 
 from kilo import recordings as R
+from kilo.cli_model import toml_get
 from kilo.log import DEFAULT_DIR
-from kilo.logs import flight, index
+from kilo.logs import flight, index, learning, refresh, sources, walks
 from kilo.protocol import kilo_protocol as P
+from kilo.protocol import kilo_spec
 from test_recordings import boot_blocks
 
 REPO_DATA = Path(__file__).resolve().parents[2] / "data"
@@ -76,8 +80,7 @@ def test_data_is_refreshed():
     gait's own turn is the mean over boots its walks show. A fetch or an observation not followed by the refresh
     fails here, saying which. What the refresh keeps because its boot is not in data/ would pass whatever it said:
     so every boot learned.toml's battery numbers name is there."""
-    from kilo.logs import battery, refresh
-    from kilo.protocol import kilo_spec
+    from kilo.logs import battery
 
     # on his model as it is, not the tests' frozen one: a process of its own
     r = subprocess.run([sys.executable, "-m", "kilo.logs", "refresh", "--check", str(REPO_DATA)], capture_output=True, text=True)
@@ -93,88 +96,106 @@ def test_data_is_refreshed():
     assert spec["battery"]["pack"]["since_boot"] in [b.get("first_boot") for b in spec["bodies"]]
 
 
-def test_the_refresh_writes_the_own_turn_only_with_write_and_then_has_nothing_to_do(tmp_path, monkeypatch):
+def _refreshed(tmp_path, monkeypatch, shows, **how):
+    """A refresh of an empty folder in which the stages over all boots show these."""
+    learned, folder = tmp_path / "learned.toml", tmp_path / "data"
+    if not learned.exists():
+        learned.write_text(kilo_spec.LEARNED.read_text())
+        folder.mkdir()
+        (folder / index.INDEX).write_text("{}")
+    kept = learning.Kept({b: 1 for b in range(28, 40)})
+
+    def derive(f, text, cache=True, accept=()):
+        monkeypatch.setattr(learning, "LEARNING", {"it": SimpleNamespace(name="it", over="all", fn="it")})
+        monkeypatch.setattr(learning, "_call", lambda fn: lambda k, t: (t, shows(t), []))
+        out, more, held = learning.over_all(kept, text, accept=accept)
+        return refresh.Derived("{}", kept.text(), out, held, more)
+    monkeypatch.setattr(refresh, "derive", derive)
+    return refresh.refresh(folder, path=learned, **how), learned
+
+
+def _turn(key, mean, by_boot, text, sd=None, n=9):
+    told = float(toml_get(text, "model.travel", key))
+    return learning.Shows(f"model.travel.{key}", "turn_learn", sorted(map(int, by_boot)), n, "straight stretches", "deg/s", told, mean, sd, by_boot,
+                          0.1, leaves=learning.leaves_middle(by_boot.values(), told))
+
+
+def test_the_refresh_writes_a_single_number_only_with_write_and_then_has_nothing_to_do(tmp_path, monkeypatch):
     """An own turn the walks put 0.3 deg/s from the spec's: reported, written (one decimal, its source in
-    [model.about]) only with --write and only from two boots or more, and a second refresh finds nothing."""
-    from kilo.cli_model import toml_get
-    from kilo.logs import refresh
-    from kilo.protocol import kilo_spec
+    [model.about], what it rests on in [evidence]) only with --write and only from two boots or more, and a second refresh
+    finds nothing."""
+    base = float(toml_get(kilo_spec.LEARNED.read_text(), "model.travel", "walk_yaw_dps"))
+    row = learning.evidence()["model.travel.walk_yaw_dps"]
 
-    learned = tmp_path / "learned.toml"
-    learned.write_text(kilo_spec.LEARNED.read_text())
-    folder = tmp_path / "data"
-    folder.mkdir()
-    (folder / index.INDEX).write_text("{}")
-    base = float(toml_get(learned.read_text(), "model.travel", "walk_yaw_dps"))
-    def turn(key, mean, by_boot, sd, count, what):
-        return refresh.Learned("model.travel", key, "deg/s", 0.0, mean, by_boot, sd, count, what, refresh.OWN_TOL, refresh.MIN_BOOTS, "walks")
-
-    own = [turn("walk_yaw_dps", base + 0.34, {"30": base, "31": base + 0.68}, 0.48, 9, "straight stretches"),
-           turn("crawl_turn_yaw_dps", 2.0, {"32": 2.0}, None, 1, "turns in place")]
-    monkeypatch.setattr(refresh, "derive",
-                        lambda f, text, cache=True: refresh.Derived(
-                            (f / index.INDEX).read_text(), text, None,
-                            [replace(o, spec=float(toml_get(text, "model.travel", o.key)))
-                             for o in own]))
-    res = refresh.refresh(folder, write=False, path=learned)
-    assert len(res.stale) == 1 and "walk_yaw_dps" in res.stale[0]
-    assert any("crawl_turn_yaw_dps" in h and "fewer than 2 boots" in h for h in res.held)
-    res = refresh.refresh(folder, write=True, path=learned)  # without --write: reported only
-    assert float(toml_get(learned.read_text(), "model.travel", "walk_yaw_dps")) == base and "--write sets it" in \
-        refresh.report(res, True)
-    res = refresh.refresh(folder, write=True, write_model=True, path=learned)
+    def shows(text):
+        return [_turn("walk_yaw_dps", base + 0.34, {"30": base, "31": base + 0.68}, text, 0.48),
+                _turn("crawl_turn_yaw_dps", 2.0, {"32": 2.0}, text, n=1)]
+    res, learned = _refreshed(tmp_path, monkeypatch, shows, write=False)
+    assert "walk_yaw_dps" in res.stale[-1] and any("crawl_turn_yaw_dps" in h and "fewer than 2 boots" in h for h in res.held)
+    res, learned = _refreshed(tmp_path, monkeypatch, shows)  # without --write: reported only
+    assert float(toml_get(learned.read_text(), "model.travel", "walk_yaw_dps")) == base and "--write sets it" in refresh.report(res, True)
+    assert learning.evidence(learned.read_text())["model.travel.walk_yaw_dps"] == row  # what the number was written with
+    res, _ = _refreshed(tmp_path, monkeypatch, shows, write_model=True)
     text = learned.read_text()
     assert toml_get(text, "model.travel", "walk_yaw_dps") == f"{base + 0.34:.1f}"
     assert f'9 straight stretches in 2 boots: {base:+.1f} to {base + 0.68:+.1f} by boot, sd 0.5' in text
     assert toml_get(text, "model.travel", "crawl_turn_yaw_dps") == "0.0"
-    res = refresh.refresh(folder, write=True, write_model=True, path=learned)
+    e = learning.evidence(text)["model.travel.walk_yaw_dps"]
+    assert (e["boots"], e["bodies"], e["n"]) == ([30, 31], [1], 9) and e["left_out"] == pytest.approx(0.68, abs=0.01)
+    res, _ = _refreshed(tmp_path, monkeypatch, shows, write_model=True)
     assert not res.stale and not res.wrote and learned.read_text() == text
 
 
-def test_a_gait_s_ground_share_is_written_from_two_boots_on(monkeypatch):
+def test_a_number_that_leaves_more_of_a_boot_left_out_is_told_and_not_written(tmp_path, monkeypatch):
+    """Two boots that agree, then a third far off them: the mean moved, and it tells a boot left out worse than when it was
+    written. It is kept as it was until somebody takes it."""
+    key = "model.travel.walk_yaw_dps"
+    agree = lambda text: [_turn("walk_yaw_dps", 3.0, {"30": 2.9, "31": 3.1}, text)]  # noqa: E731
+    apart = lambda text: [_turn("walk_yaw_dps", 5.0, {"30": 2.9, "31": 3.1, "32": 9.0}, text)]  # noqa: E731
+    _, learned = _refreshed(tmp_path, monkeypatch, agree, write_model=True, accept=(key,))
+    was = learned.read_text()
+    assert toml_get(was, "model.travel", "walk_yaw_dps") == "3.0"
+    res, _ = _refreshed(tmp_path, monkeypatch, apart, write_model=True)
+    assert learned.read_text() == was and not res.wrote and any(key in h and "WORSE" in h for h in res.held)
+    _refreshed(tmp_path, monkeypatch, apart, write_model=True, accept=(key,))
+    assert toml_get(learned.read_text(), "model.travel", "walk_yaw_dps") == "5.0"
+
+
+def _kept(stream, rows):
+    return learning.Kept({b: 1 for b in rows}, {stream: rows})
+
+
+def test_a_gait_s_ground_share_is_written_from_two_boots_on():
     """The walks toward a wall that count, each boot's mean and the mean over boots: one boot off the spec's is only told."""
-    from kilo.logs import refresh, walks
-    from kilo.protocol import kilo_spec
+    def trot(*rows):
+        walks_ = {}
+        for i, (boot, frac, push) in enumerate(rows):
+            wall = {"gait": "trot", "speed": 144.0, "travel_mm": push * frac, "commanded_mm": push, "ground_frac": frac, "ground_frac_err": 0.02,
+                    "fit_ground_frac": frac, "readings": 40}
+            walks_.setdefault(boot, []).append({"boot": boot, "build": "", "kernel": "engine", "run": i, "rows": [], "wall": wall, "heading": None})
+        return walks.learn_ground(_kept("WALK_SHOWS", walks_), kilo_spec.LEARNED.read_text())[1]
 
-    def shares(*rows):
-        walk = [{"boot": b, "ground_frac": g, "counted": c} for b, g, c in rows]
-        monkeypatch.setattr(walks, "data_facts", lambda f: [])
-        monkeypatch.setattr(walks, "ground", lambda f, m: [
-            {"gait": "trot", "walks": walk, "counted": sum(w["counted"] for w in walk), "sd": None}])
-        return refresh.ground_shares(None, kilo_spec.LEARNED.read_text())
-
-    (one,) = shares((44, 0.4, True), (45, 0.1, False))
-    assert one.key == "trot_ground_frac" and one.by_boot == {"44": 0.4} and one.differs and not one.stale
-    (two,) = shares((44, 0.4, True), (44, 0.5, True), (46, 0.35, True))
-    assert two.stale and two.value == "0.40" and two.boots == 2 and two.count == 3
-    assert shares((45, 0.1, False)) == []
+    (one,) = trot((44, 0.4, 500.0), (45, 0.1, 100.0))   # (the second did not go far enough to count)
+    assert one.number == "model.travel.trot_ground_frac" and one.by_boot == {"44": 0.4} and one.differs and not one.writable
+    (two,) = trot((44, 0.4, 500.0), (44, 0.5, 500.0), (46, 0.35, 500.0))
+    assert two.differs and two.writable and two.text == "0.40" and two.boots == [44, 46] and two.n == 3
+    (none,) = trot((45, 0.1, 100.0))
+    assert none.value is None and not none.boots
 
 
 def test_a_lag_the_recordings_put_elsewhere_is_told_and_left_to_a_person(tmp_path, monkeypatch):
     """[sources] lag_ms is kept by hand: further off than the tolerance and the boots' own spread, from three boots on, it is
     stale and nothing is written, --write or not."""
-    from kilo.logs import refresh, sources
-    from kilo.protocol import kilo_spec
-
-    learned = tmp_path / "learned.toml"
-    learned.write_text(kilo_spec.LEARNED.read_text())
-    folder = tmp_path / "data"
-    folder.mkdir()
-    (folder / index.INDEX).write_text("{}")
-
-    def stale(told, lag, spread, boots):
-        monkeypatch.setattr(sources, "over_boots", lambda f: [
-            {"source": "camera", "told_ms": told, "lag_ms": lag, "spread_ms": spread, "by_boot": {f"b{i}": lag for i in range(boots)}}])
-        numbers = refresh.source_lags(folder)
-        monkeypatch.setattr(refresh, "derive", lambda f, text, cache=True: refresh.Derived("{}", text, None, numbers))
-        res = refresh.refresh(folder, write=True, write_model=True, path=learned)
-        assert not res.wrote and learned.read_text() == kilo_spec.LEARNED.read_text()
+    def stale(lags):
+        kept = _kept("SOURCE_LAGS", {30 + i: [{"source": "camera", "lag_ms": x, "pairs": 1}] for i, x in enumerate(lags)})
+        res, learned = _refreshed(tmp_path, monkeypatch, lambda text: sources.learn(kept, text)[1], write_model=True, accept=("sources.camera.lag_ms",))
+        assert toml_get(learned.read_text(), "model.travel", "walk_yaw_dps") == toml_get(kilo_spec.LEARNED.read_text(), "model.travel", "walk_yaw_dps")
         return res
 
-    res = stale(0.0, 80.0, 4.0, 3)
-    assert len(res.stale) == 1 and "[sources.camera] lag_ms" in res.stale[0] and len(res.lines) == 1
-    assert not stale(0.0, 80.0, 4.0, 2).stale and stale(0.0, 80.0, 4.0, 2).held
-    assert not stale(78.0, 80.0, 1.0, 5).stale and not stale(60.0, 80.0, 25.0, 5).stale
+    res = stale([78.0, 80.0, 82.0])
+    assert any("[sources.camera] lag_ms" in x for x in res.stale) and any("by hand" in x for x in res.lines)
+    assert not any("camera" in x for x in stale([78.0, 80.0]).stale) and any("camera" in x for x in stale([78.0, 80.0]).held)
+    assert not any("camera" in x for x in stale([2.0, 3.0, 4.0]).stale) and not any("camera" in x for x in stale([5.0, 60.0, 120.0]).stale)
 
 
 def test_the_data_holds_no_key_and_no_file_too_large_for_github():

@@ -106,6 +106,18 @@ the files here.
 Anything a file does not say is null. `notes` is free text and survives a
 rebuild: a short line is enough; a fuller account is an observation.
 
+## What each boot shows, and what is still to be measured
+
+`learned.json` is made from the recordings, as the index is: per boot, a row
+a line, what the learning stages read out of it (`[learning]` in
+`protocol/streams.toml`): each play and how it ended, what it took from the
+battery, each stretch of a walk, each source's lag. Never edit it: the
+refresh writes it, and the model's learned numbers are made from it.
+
+`plan.toml` is kept by hand: the measurements the model still lacks, what the
+owner does for each, and what a recording must hold to answer it.
+`python -m kilo.logs plan` prints it.
+
 ## Observations
 
 What the owner saw in the room, and anything read off a photo or a video,

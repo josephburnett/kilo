@@ -4,7 +4,7 @@
 //
 // A play (record/plays.h Play) counts when it began on the body and neither failed nor was refused. A fall in it is
 // kernel/host/core/falls.h's; whether he went off balance the watch's stop on Kilo (Play::off_balance, as the run card
-// counts them). What today's watch would have done with an old recording is only its rule (legs_of).
+// counts them).
 #ifndef KILO_MIND_LEARN_PLAY_H
 #define KILO_MIND_LEARN_PLAY_H
 #include <stdint.h>
@@ -17,10 +17,14 @@ namespace learn {
 
 // How it ended, for his balance: he fell in it; the watch stopped it; it ran to its end; a newer key's move
 // took its place; a stop was asked for (a key, the guard, the behaviour, the battery), which says nothing of him.
-enum class Outcome : uint8_t { Held, OffBalance, Fell, Replaced, Stopped, kCount };
+// Held: it ran to its end, he did not go over, and today's watch, run over his readings, would have let it. One that ran to
+// its end past what the watch allows Lurched: nobody stopped it and he came back, which is no evidence that the move is
+// safe. (A recording whose keys are not in it cannot be judged so: what is known of its play is kl_play worst_deg.)
+enum class Outcome : uint8_t { Held, OffBalance, Fell, Replaced, Stopped, Lurched, kCount };
 const char* outcome_name(Outcome o);  // "held", "off balance", ...
-Outcome outcome_of(bool fell, bool off_balance, bool done, bool replaced);
-inline bool tells_balance(Outcome o) { return o == Outcome::Held || o == Outcome::OffBalance || o == Outcome::Fell; }
+// rule: enum watch_rule, that would have stopped it (one about his legs, NOT_UP, says nothing of his balance).
+Outcome outcome_of(bool fell, bool off_balance, bool done, bool replaced, uint8_t rule = KILO_WATCH_RULE_NONE);
+inline bool tells_balance(Outcome o) { return o == Outcome::Held || o == Outcome::OffBalance || o == Outcome::Fell || o == Outcome::Lurched; }
 
 // What it says of the servos: GaveWay: the watch's rule NOT_UP (his front feet lifted and he did not rise); Held: it ran
 // to its end and no rule of the watch, on Kilo or run again, had him off the model; None: anything else.
