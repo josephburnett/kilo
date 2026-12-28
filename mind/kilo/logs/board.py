@@ -37,7 +37,7 @@ import numpy as np
 from kilo import core
 from kilo.core import recording
 from kilo.logs import flight
-from kilo.logs.sources import JOINT
+from kilo.logs.sources import JOINT, limits
 from kilo.protocol import kilo_protocol as P
 
 GOALS = (P.SetBodyPose, P.SetEyes, P.Beep)
@@ -86,14 +86,14 @@ def _fields(r: Replayed) -> dict[str, tuple[np.ndarray, np.ndarray, np.ndarray, 
     """Each value the board reports of its own work: which readings have it, as said, as made (deg, mV), and from how
     far off it is another one (None: from any)."""
     said, made, all_ = r.held["said"], r.held["made"], np.ones(len(r.held), bool)
-    deg = P.LOOP_CROSS_DISAGREE_JOINT_DEG
+    deg, mv = limits()["joint_deg"], limits()["pack_mv"]
     out: dict[str, tuple[np.ndarray, np.ndarray, np.ndarray, float | None]] = {
         k: (all_, said[k], made[k], None) for k in ("mode", "owners", "epoch", "support", "limited", "pose_queued")}
     out["flags"] = (all_, said["flags"] & ~NOT_ITS_OWN, made["flags"] & ~NOT_ITS_OWN, None)
     for k in ("ref", "corr"):
         for a, axis in enumerate(("pitch", "roll")):
             out[f"{k}_{axis}"] = (all_, said[k][:, a] / 16, made[k][:, a] / 16, deg)
-    out["batt_mv"] = (r.held["pack"] != 0, said["batt_mv"], made["batt_mv"], P.LOOP_CROSS_DISAGREE_PACK_MV)
+    out["batt_mv"] = (r.held["pack"] != 0, said["batt_mv"], made["batt_mv"], mv)
     has = said["has_joints"] != 0
     for k, name in enumerate(JOINT):
         out[f"joint {name}"] = (has, said["joints"][:, k] / 16, made["joints"][:, k] / 16, deg)
