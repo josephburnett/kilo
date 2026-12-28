@@ -37,6 +37,7 @@ from pathlib import Path
 import numpy as np
 
 from kilo import core
+from kilo.logs import flight
 from kilo.measure import score as S
 from kilo.planner.model import BodyModel
 from kilo.protocol import kilo_protocol as P
@@ -225,7 +226,7 @@ def from_recordings(paths: list, walks: bool = False) -> tuple[list, dict]:
     """The self-measurements' segments (and with ``walks`` every gait segment of data/), and the
     head's and tail's signs from the runs that turned them."""
     segs, names, phases, meas = [], [], [], []
-    for boot, st in S.boots(paths).items():
+    for boot, st in flight.boots(paths):
         for seg in S.segments_of(boot, st):
             if seg.what != "measure":
                 continue

@@ -43,7 +43,7 @@ import functools
 import json
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Any, Callable
+from typing import Any, Callable, Iterable, Iterator
 
 import numpy as np
 
@@ -392,6 +392,43 @@ def load(path: str | Path) -> Stream:
     except ValueError as e:
         raise ValueError(f"{path}: not a flight recording ({e})") from None
     return Stream(rec, dict({"path": str(path)}, **meta))
+
+
+def recordings(paths: Iterable[str | Path]) -> list[Path]:
+    """The .krec files named, and those under the folders named (recursively), sorted."""
+    out: set[Path] = set()
+    for p in map(Path, paths):
+        out.update(q for q in p.rglob("*.krec") if q.is_file()) if p.is_dir() else out.add(p)
+    return sorted(out)
+
+
+def boots(paths: Iterable[str | Path], bad: list[str] | None = None) -> Iterator[tuple[int, Stream]]:
+    """Each boot in the recordings named (files, folders), joined: every block of every file once ((boot, seq): the fullest
+    copy), so that what several files hold (a whole boot, its runs, copies) is read once. In the boots' order, one at a
+    time. meta: its number, when the mind started if a file says (mind_t0_ms), and live when its last block is of a fetch while
+    Kilo was in it. bad: the files that could not be
+    read, with why."""
+    best: dict[int, dict[int, tuple[int, bytes, bool]]] = {}
+    began: dict[int, dict[str, int]] = {}
+    for p in recordings(paths):
+        try:
+            meta, data = read_file(p)
+        except (ValueError, OSError) as e:
+            if bad is not None:
+                bad.append(f"{p}: {e}")
+            continue
+        for b in parse_blocks(data).blocks:
+            if b.problem and b.problem != "cut":
+                continue
+            raw, of = data[b.offset:b.offset + b.have], best.setdefault(b.boot, {})
+            if "mind_t0_ms" in meta:
+                began.setdefault(b.boot, {"mind_t0_ms": meta["mind_t0_ms"]})
+            if b.seq not in of or len(raw) > of[b.seq][0]:
+                of[b.seq] = (len(raw), raw, bool(meta.get("live")))
+    for boot in sorted(best):
+        parts = [x for _, x in sorted(best.pop(boot).items())]
+        yield boot, parse_blocks(b"".join(raw for _, raw, _ in parts), 
+                                 {"boot": boot, **began.get(boot, {}), **({"live": True} if parts[-1][2] else {})})
 
 
 def load_boot(path: str | Path, log: str | Path | None = None) -> Stream:

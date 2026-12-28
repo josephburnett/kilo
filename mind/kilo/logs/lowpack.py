@@ -83,7 +83,6 @@ class Ending:
 @dataclass
 class BootLowPack:
     boot: int
-    source: str
     low: Low | None
     signs: list[Sign] = field(default_factory=list)
     ending: Ending | None = None
@@ -91,6 +90,8 @@ class BootLowPack:
     held_low_mv: int | None = None  # the lowest true voltage during a play that held the model's path
     scale_min_pm: int | None = None  # the least the board scaled its reading for its own supply (STATS)
     scale_min_s: float | None = None
+    stretches: list[dict[str, Any]] = field(default_factory=list)  # how the pack went over each stretch awake or asleep (PACK_STRETCH)
+    rested_span_mv: int | None = None  # how much of the pack's range the boot goes over, at rest, off the charger
 
     def to_dict(self) -> dict[str, Any]:
         return asdict(self)
@@ -146,9 +147,9 @@ def playing(s: Any, t_us: int) -> str:
 
 def from_dict(d: dict[str, Any]) -> BootLowPack:
     """BootLowPack.to_dict's inverse."""
-    b = BootLowPack(d["boot"], d["source"], Low(**d["low"]) if d.get("low") else None,
+    b = BootLowPack(d["boot"], Low(**d["low"]) if d.get("low") else None,
                     [Sign(**x) for x in d.get("signs", [])], Ending(**d["ending"]) if d.get("ending") else None,
-                    d.get("flag_read", False), d.get("held_low_mv"), d.get("scale_min_pm"), d.get("scale_min_s"))
+                    d.get("flag_read", False), d.get("held_low_mv"), d.get("scale_min_pm"), d.get("scale_min_s"), d.get("stretches", []), d.get("rested_span_mv"))
     return b
 
 
@@ -159,7 +160,7 @@ def _boot(s: Any) -> int | None:
     return boots.pop() if len(boots) == 1 else None
 
 
-def of_stream(s: Any, source: str = "") -> BootLowPack | None:
+def of_stream(s: Any) -> BootLowPack | None:
     """The boot's lowest true voltage, its signs and how it ended; None when the recording is of no single
     boot."""
     boot = _boot(s)
@@ -167,7 +168,7 @@ def of_stream(s: Any, source: str = "") -> BootLowPack | None:
         return None
     bat = readings(s)
     tru = pack(s)
-    out = BootLowPack(boot, source, None)
+    out = BootLowPack(boot, None)
     if tru:
         t_low, v_low = min(tru, key=lambda x: (x[1], x[0]))
         out.low = Low(t_low, round(s.uptime_s(t_low), 2), v_low, _at(bat, t_low) or 0, playing(s, t_low))
@@ -202,7 +203,7 @@ def of_stream(s: Any, source: str = "") -> BootLowPack | None:
         from kilo.logs import learn
 
         runs = {r.id: r for r in s.runs}
-        for p in learn.plays_of(s, source):
+        for p in learn.plays_of(s):
             r = runs.get(p.run) if p.run is not None else None
             end = r.end_us if r is not None and r.end_us is not None else p.t_us + int(REACH_S * 1e6)
             v = min((x for t, x in tru if p.t_us <= t <= end), default=None)
@@ -214,6 +215,7 @@ def of_stream(s: Any, source: str = "") -> BootLowPack | None:
     except (ValueError, KeyError, IndexError, AttributeError):
         pass
     out.signs.sort(key=lambda x: x.t_us)
+    out.stretches = [dict(r) for r in s.records("PACK_STRETCH")]
     ended_in = any(b == FOREVER for _, b in maintenance(s))  # on the charger or worked on: its end says nothing of the pack
     if not s.meta.get("live"):  # a boot fetched while Kilo was in it had not ended (kilo.recordings)
         out.ending = ending(s, [], []) if ended_in else ending(s, bat, tru)
@@ -238,26 +240,43 @@ def ending(s: Any, bat: list[tuple[int, int]], tru: list[tuple[int, int]]) -> En
                   mode_stream or open_run, playing(s, t_last), last_move, upd)
 
 
-def of_paths(paths: list[Any]) -> tuple[list[BootLowPack], list[str]]:
-    """Every boot in the recordings (the widest recording of a boot kept: the card's whole boot over a run
-    file), in boot order; the files that could not be read."""
-    from kilo.logs import battery, flight
+def told(s: Any, model: Any = None) -> list[dict[str, Any]]:
+    """PACK_LOW of a boot, a stage of [learning] (kilo.logs.learning): of_stream."""
+    from kilo.logs import learn
 
-    best: dict[int, tuple[int, BootLowPack]] = {}
-    bad: list[str] = []
-    for path in battery.recordings(paths):
-        try:
-            s = flight.load(path)
-        except (OSError, ValueError) as e:
-            bad.append(f"{path}: {e}")
-            continue
-        b = of_stream(s, str(path))
-        if b is None:
-            continue
-        width = (s.t_last_us or 0) - (s.t_first_us or 0)
-        if b.boot not in best or width > best[b.boot][0]:
-            best[b.boot] = (width, b)
-    return [best[k][1] for k in sorted(best)], bad
+    b = of_stream(s)
+    if b is None:
+        return []
+    if charge := learn.charge_of(s):
+        rests = [mv for _, mv, _ in charge.points]
+        b.rested_span_mv = max(rests) - min(rests)
+    return [b.to_dict()]
+
+
+def of_kept(kept: Any) -> list[BootLowPack]:
+    """PACK_LOW of every boot, in the boots' order, each restart given to the boot before it."""
+    boots = [from_dict(r) for _, rows in sorted(kept.of("PACK_LOW").items()) for r in rows]
+    attach_restarts(boots)
+    return boots
+
+
+def learn(kept: Any, learned: str) -> tuple[str, list[Any], list[str]]:
+    """[learning] bounds_learn: [battery.bounds] and move_floor_mv. Of boots behind the battery's table (another card's count):
+    nothing (battery.learn_needs says why)."""
+    from kilo.logs import battery
+    from kilo.logs.learning import Shows
+
+    cell, floor_from, had = battery.read_bounds(learned)
+    if battery.behind(battery.read_table(learned), kept):
+        return learned, [], []
+    boots = of_kept(kept)
+    bnd = bounds(boots, had)
+    said = sorted({b for o in bnd.values() for b in (o.survived_boot, o.failed_boot) if b in kept.bodies})
+    out = battery.with_bounds(learned, bnd, floor(cell, floor_from, bnd))
+    signs = [x.boot for b in boots for x in b.signs if x.kind in floor_from]
+    return out, [Shows("battery.bounds", "bounds_learn", said, len(boots), "boots with their lowest pack", "mV", tally=True),
+                 Shows("battery.move_floor_mv", "bounds_learn", sorted(set(signs)), len(signs), "failures that raise the floor (none: it is the cells' own)",
+                       "mV", tally=True)], []
 
 
 def attach_restarts(boots: list[BootLowPack]) -> None:
@@ -366,6 +385,8 @@ def format_boot(b: BootLowPack) -> list[str]:
                  f"{b.scale_min_s:.1f} s")
     if not b.signs:
         L.append("  no failure sign" + ("" if b.flag_read else " (the Pi's under-voltage flag not read by this build)"))
+    L += [f"  {'asleep' if x['asleep'] else 'awake'} {x['seconds']} s, {x['first_mv']} -> {x['last_mv']} mV"
+          + (f", {x['slope']:+.1f} mV a minute" if x["slope_told"] else "") for x in b.stretches]
     e = b.ending
     if e is not None:
         L.append(f"  ended at {e.uptime_s:.1f} s {'MID-MOVE' if e.mid_move else 'at rest'}: {e.playing}; "

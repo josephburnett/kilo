@@ -343,6 +343,40 @@ std::vector<kr_watched> watched_again(const Recording& r, const Play& play, bool
   return out;
 }
 
+bool asked_load(const Recording& r, const Play& play, double until_s, engine::ServoLoad* out) {
+  constexpr int kMost = 128;
+  kr_asked says;
+  std::vector<kr_asked_frame> frames((size_t)kMost);
+  std::vector<const Item*> tel;
+  std::vector<tricks::Keyframe> kf;
+  if (asked_path(r, play, false, &says, frames.data(), kMost, &tel, &kf) == nullptr) return false;
+  int n = 0, at = 0;
+  for (; n < says.n && at * KILO_TICK_MS / 1000.0 < until_s; n++) {  // (what he waited before a frame is in its way)
+    kf[(size_t)n].dur = (uint8_t)std::clamp(frames[(size_t)n].first - at, 1, 255);
+    kf[(size_t)n].hold = (uint8_t)std::clamp(frames[(size_t)n].last - frames[(size_t)n].first, 0, 255);
+    at = frames[(size_t)n].last;
+  }
+  const planner::BodyModel body;
+  state::Moment start;
+  engine::posture_moment((uint8_t)says.start, &start);
+  *out = {};
+  for (int lo = 0; lo < n; lo += kFrames) {  // (a longer play in parts, each from where the last ended)
+    tricks::Trick t = {};
+    t.name = play.trick.c_str(), t.legacy = "";
+    t.n_frames = (uint8_t)std::min(kFrames, n - lo);
+    t.repeats = 1;
+    t.end_posture = KILO_POSTURE_STAND;
+    t.frames = &kf[(size_t)lo];
+    const auto p = std::make_unique<engine::Predictor>();
+    if (!p->build(body, t, false, &start)) return false;
+    out->add(p->result().load, 1);
+    for (int i = 0; i < t.n_frames; i++)
+      for (int j = 0; j < engine::kJoints; j++)
+        if (t.frames[i].ang[j] != tricks::kAngleUnchanged) start.joint[j] = (int16_t)(t.frames[i].ang[j] * 16);
+  }
+  return n > 0;
+}
+
 }  // namespace recording
 }  // namespace kilo
 

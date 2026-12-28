@@ -4,7 +4,7 @@ learned.toml."""
 import pytest
 
 from kilo import engine
-from kilo.logs import limits
+from kilo.logs import flight, learning, limits
 from kilo.protocol import kilo_protocol as P
 from kilo.protocol import kilo_spec
 
@@ -13,10 +13,18 @@ HIND = P.ServoGroup.HIND_SHOULDER
 LEVELS = len(P.MODEL_SERVO_LOAD_LEVELS_KGCM)
 
 
+def evidence(paths, of: int = P.BODY) -> limits.Evidence:
+    """The recordings' plays as the mind has them, the loads of the body ``of``."""
+    rows, bodies = {}, {}
+    for boot, s in flight.boots(paths):
+        rows[boot], bodies[boot] = limits.shows(s, of=of), s.rec.says["body"]
+    return limits.tally(rows, bodies)
+
+
 def test_plays_whose_legs_gave_are_evidence_against():
     """Boot 20's rear-ups: in three he did not rise (the watch's NOT_UP). The hind shoulders are what gave, and no play
     of it is evidence that they hold."""
-    ev = limits.evidence(sorted(DATA.glob("run-b20-*-trick-*.krec")), of=1)
+    ev = evidence(sorted(DATA.glob("run-b20-*-trick-*.krec")), of=1)
     assert {(r.move, r.group) for r in ev.gave} == {("rear_up", HIND)}
     assert sum(len(r.boots) for r in ev.gave) == 3 and {b for r in ev.gave for b in r.boots} == {20}
     assert not any(r.move == "rear_up" for r in ev.held)
@@ -26,14 +34,14 @@ def test_plays_whose_legs_gave_are_evidence_against():
 
 def test_a_play_stopped_on_the_way_up_says_nothing_of_the_servos():
     """Boot 21's rear-ups were stopped before the rise was over: no evidence of what the hind shoulders hold."""
-    ev = limits.evidence(sorted(DATA.glob("run-b21-*-trick-*.krec")), of=1)
+    ev = evidence(sorted(DATA.glob("run-b21-*-trick-*.krec")), of=1)
     assert not ev.gave and not any(r.move == "rear_up" for r in ev.held)
 
 
 def test_a_play_that_ran_to_its_end_is_evidence_for():
     """Boot 34's rear-up ran to its end: his balance held, and his hind shoulders held what the predictor says of the
     keys that were played; the same asked again is held, and no more than that is claimed."""
-    ev = limits.evidence([DATA / "rec-card-b34.krec"], of=1)
+    ev = evidence([DATA / "rec-card-b34.krec"], of=1)
     assert not ev.gave
     b = ev.plays["rear_up", 1, P.MOVE_DESIGNS["rear_up"]]
     assert (b.held, b.off, b.fell, b.gave) == (1, 0, 0, 0) and b.boots == [34]
@@ -49,36 +57,80 @@ def test_a_play_that_ran_to_its_end_is_evidence_for():
 def test_another_body_s_plays_are_history_and_no_credit():
     """Boot 34 is of the body before the new pack: its plays are counted under that body, and what its servos carried
     is no evidence for the one he has."""
-    ev = limits.evidence([DATA / "rec-card-b34.krec"])
+    ev = evidence([DATA / "rec-card-b34.krec"])
     assert P.BODY != 1 and not ev.held and not ev.gave
     assert {body for _, body, _ in ev.plays} == {1}
-    ev = limits.evidence([DATA / "rec-card-b37.krec"])
+    ev = evidence([DATA / "rec-card-b37.krec"])
     assert {body for _, body, _ in ev.plays} == {2} and any(r.move == "rear_up" for r in ev.held)
 
 
 def test_a_fall_after_the_stop_is_the_play_s():
     """Boot 26's first "hi" was stopped and went over 1.6 s after it had ended, never upright between: it fell."""
-    ev = limits.evidence([DATA / "rec-card-b26.krec"])
+    ev = evidence([DATA / "rec-card-b26.krec"])
     assert sum(b.fell for (move, _, _), b in ev.plays.items() if move == "hi") == 2
 
 
+def test_a_play_that_came_back_past_what_the_watch_allows_is_not_held():
+    """Boot 32's second "hi" ran to its end 21 degrees off the model: today's watch stops it, so it is no evidence that he
+    holds the move; the first, inside what is allowed, is, and says how far off he came."""
+    ev = evidence([DATA / "rec-card-b32.krec"])
+    b = ev.plays["hi", 1, 1]
+    assert (b.held, b.off, b.fell) == (1, 1, 0) and 5 < b.off_deg < 15
+
+
 def test_the_same_play_in_two_files_counts_once():
-    one = limits.evidence([DATA / "rec-card-b34.krec"])
-    assert limits.evidence([DATA / "rec-card-b34.krec", *sorted(DATA.glob("run-b34-*-trick-*.krec"))]) == one
+    one = evidence([DATA / "rec-card-b34.krec"])
+    assert evidence([DATA / "rec-card-b34.krec", *sorted(DATA.glob("run-b34-*-trick-*.krec"))]) == one
 
 
 def test_it_is_written_in_place():
     learned = kilo_spec.LEARNED.read_text()
     ev = limits.Evidence([limits.Load("hi", HIND, (1.0,) + (0.0,) * (LEVELS - 1), [3, 5])], [],
-                         {("hi", 1, 1): limits.Plays(1, 0, 1, 0, [3, 5])})
+                         {("hi", 1, 1): limits.Plays(1, 0, 1, 0, 2.5, [3, 5])})
     out = limits.with_evidence(learned, ev)
     spec = kilo_spec.load(out)
     assert spec["limits"]["load_held"] == [{"move": "hi", "group": "HIND_SHOULDER", "plays": 2, "first_boot": 3,
                                             "last_boot": 5, "past_s": [1.0] + [0.0] * (LEVELS - 1)}]
     assert spec["limits"]["load_gave"] == [] and spec["limits"]["body"] == P.BODY
-    assert spec["limits"]["plays"] == [{"move": "hi", "body": 1, "design": 1, "held": 1, "off": 0, "fell": 1, "gave": 0,
+    assert spec["limits"]["plays"] == [{"move": "hi", "body": 1, "design": 1, "held": 1, "off": 0, "fell": 1, "gave": 0, "off_deg": 2.5,
                                         "first_boot": 3, "last_boot": 5}]
     assert limits.with_evidence(out, limits.Evidence()) == limits.with_evidence(learned, limits.Evidence())
     assert spec["battery"] == kilo_spec.load(learned)["battery"]
     with pytest.raises(ValueError):
         limits.with_evidence("[model]\n", ev)
+
+
+def _played(move: str, outcome: str, **more) -> dict:
+    return {"t_us": 0, "move": move, "design": 1, "outcome": outcome, "legs": "-", **more}
+
+
+def test_a_play_is_put_to_the_other_boots():
+    """He held "hi" in two boots and fell in it twice in a third: that boot's falls were to play as held, and with its falls
+    known the others' plays are refused."""
+    rows = {1: [_played("hi", "held")], 2: [_played("hi", "held")], 3: [_played("hi", "fell"), _played("hi", "fell")], 4: [_played("kick", "held")]}
+    j = {(x.boot, x.play["outcome"]): (x.says, x.wrong) for x in limits.judged(rows, dict.fromkeys(rows, 1), "balance")}
+    assert j[1, "held"] == j[2, "held"] == (P.LimitSays.FAILS, True) and j[3, "fell"] == (P.LimitSays.HELD, True)
+    assert j[4, "held"] == (P.LimitSays.PROBE, False)
+    # of another body they say nothing of each other
+    assert {x.says for x in limits.judged(rows, {1: 1, 2: 1, 3: 2, 4: 1}, "balance")} == {P.LimitSays.HELD, P.LimitSays.PROBE}
+    # his servos: what one boot held, another's asks as much of; one that asked far more held untried
+    past = lambda n, s: {HIND.name: [s] * n + [0.0] * (LEVELS - n)}  # noqa: E731
+    loads = {1: [_played("a", "held", legs="held", past_s=past(4, 2.0))], 2: [_played("b", "held", legs="held", past_s=past(4, 1.0))],
+             3: [_played("c", "held", legs="held", past_s=past(8, 3.0))]}
+    says = {x.play["move"]: (x.says, x.wrong) for x in limits.judged(loads, dict.fromkeys(loads, P.BODY), "loads")}
+    assert says["b"] == (P.LimitSays.HELD, False) and says["c"] == (P.LimitSays.UNTRIED, True)
+
+
+def test_a_limit_on_few_plays_is_told_as_thin_and_is_a_limit_all_the_same():
+    asks = [[0.0] * LEVELS for _ in P.ServoGroup]
+    asks[HIND][0] = 1.0
+    for plays, thin in ((P.LOOP_EVIDENCE_THIN_PLAYS - 1, True), (P.LOOP_EVIDENCE_THIN_PLAYS, False)):
+        says = engine.limit(asks, [(HIND, 0, plays, asks[HIND])])
+        assert says["says"] == P.LimitSays.HELD and says["thin"] == thin
+
+
+def test_the_evidence_kept_of_the_data_is_the_mind_s():
+    """[limits] is what the plays kept in data/learned.json add up to."""
+    kept = learning.Kept.read((DATA / learning.KEPT).read_text())
+    learned = kilo_spec.LEARNED.read_text()
+    assert limits.with_evidence(learned, limits.tally(kept.of("PLAY_SHOWS"), kept.bodies)) == learned

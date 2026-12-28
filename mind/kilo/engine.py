@@ -341,7 +341,7 @@ def keys(trick: Trick, attitudes, supports) -> list[tuple[int, P.Pose]]:
 
 def limit(past_s, rows=None, body: BodyModel | None = None) -> dict:
     """What the recorded plays say of a servo load (``predict``'s past_s; kernel/mind/limits/limits.h): {says:
-    P.LimitSays, group: P.ServoGroup, held, gave, kgcm, asks_s}. rows: (group, gave, plays, past_s) in place of the
+    P.LimitSays, group: P.ServoGroup, held, gave, thin (shown by few plays), kgcm, asks_s}. rows: (group, gave, plays, past_s) in place of the
     spec's evidence."""
     given = (core.struct("kc_load_row") * max(1, len(rows or ())))()
     for to, (group, gave, plays, past) in zip(given, rows or ()):
@@ -350,16 +350,16 @@ def limit(past_s, rows=None, body: BodyModel | None = None) -> dict:
     o = _new("kc_limit_says")
     core.lib().kc_limit(_on(body), (C.c_float * len(flat))(*flat), given, -1 if rows is None else len(rows), C.byref(o))
     d = core.as_dict(o)
-    return dict(d, says=P.LimitSays(d["says"]), group=P.ServoGroup(d["group"]))
+    return dict(d, says=P.LimitSays(d["says"]), group=P.ServoGroup(d["group"]), thin=bool(d["thin"]))
 
 
 def balance(move: str, tips: bool = False, in_a_corner: bool = False) -> dict:
     """What the recorded plays of the body he has say of his balance in ``move`` in its design now: {says, held, gave (the
-    plays he fell in)}. tips, in_a_corner: the predictor's word (``predict``'s tips, tip_model > 0)."""
+    plays he fell in), thin}. tips, in_a_corner: the predictor's word (``predict``'s tips, tip_model > 0)."""
     o = _new("kc_limit_says")
     core.lib().kc_balance(move.encode(), int(tips), int(in_a_corner), C.byref(o))
     d = core.as_dict(o)
-    return {"says": P.LimitSays(d["says"]), "held": d["held"], "gave": d["gave"]}
+    return {"says": P.LimitSays(d["says"]), "held": d["held"], "gave": d["gave"], "thin": bool(d["thin"])}
 
 
 def tripod(angles, body: BodyModel | None = None) -> dict:

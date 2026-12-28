@@ -73,7 +73,7 @@ def test_the_packs_own_voltage_is_the_boards_from_its_raw_counts():
 
 def test_a_boots_lowest():
     s = _boot([7400] * 30 + [6400] * 10 + [7400] * 30)
-    b = lowpack.of_stream(s, "x")
+    b = lowpack.of_stream(s)
     assert b.boot == 7 and b.low is not None and 6300 < b.low.true_mv < 6600 and b.low.filtered_mv > 6800
     assert b.low.playing == "at rest" and not b.signs
     assert b.ending is not None and not b.ending.mid_move and b.ending.last_move == "none"

@@ -1,6 +1,8 @@
 // What the recordings teach (learn/), on readings made with known numbers in them: the middles and lines the fits count
 // with, a range reading corrected for how he stands, the push of the plan's feet.
 #include "core/over.h"
+#include "learn/bound.h"
+#include "learn/held_out.h"
 #include "learn/pack.h"
 #include "learn/play.h"
 #include "learn/segment.h"
@@ -297,14 +299,53 @@ void test_the_battery_a_move_needs() {
 void test_what_a_play_says() {
   CHECK(outcome_of(true, true, true, false) == Outcome::Fell && outcome_of(false, true, true, false) == Outcome::OffBalance);
   CHECK(outcome_of(false, false, true, false) == Outcome::Held && outcome_of(false, false, false, true) == Outcome::Replaced);
+  // it ran to its end past what the watch allows: not held, and no fall; that he did not rise is his legs'
+  CHECK(outcome_of(false, false, true, false, KILO_WATCH_RULE_ROOM) == Outcome::Lurched && tells_balance(Outcome::Lurched));
+  CHECK(outcome_of(false, false, true, false, KILO_WATCH_RULE_NOT_UP) == Outcome::Held && outcome_of(true, false, true, false, KILO_WATCH_RULE_ROOM) == Outcome::Fell);
   CHECK(legs_of(KILO_WATCH_RULE_NOT_UP, Outcome::Fell) == Legs::GaveWay && legs_of(KILO_WATCH_RULE_NONE, Outcome::Held) == Legs::Held);
   CHECK(legs_of(KILO_WATCH_RULE_LOSING, Outcome::OffBalance) == Legs::None && legs_of(KILO_WATCH_RULE_NONE, Outcome::Stopped) == Legs::None);
   CHECK(legs_of(KILO_WATCH_RULE_ROOM, Outcome::Held) == Legs::None);  // (it ran on where today's watch stops it)
 }
 
+void test_a_number_put_to_the_boots_it_was_not_learned_from() {
+  // the mean of the others misses each of n values by n / (n - 1) of its distance from the mean of all
+  const Values boots = {3, 5, 4, 8};
+  const HeldOut h = held_out(boots, Middle::Mean, 5.0);
+  CHECKF(h.boots == 4 && near(h.told, sqrt(14.0 / 4)) && near(h.left_out, h.told * 4 / 3) && near(h.nothing, sqrt(114.0 / 4)), "%f %f %f", h.left_out, h.told, h.nothing);
+  CHECK(h.left_out_sd > 0 && isnan(held_out({3, 5}, Middle::Mean, 4).left_out_sd));  // (too few boots to draw again)
+  CHECK(isnan(held_out({3}, Middle::Mean, 3).left_out) && near(held_out({3}, Middle::Mean, 3).nothing, 3));
+  CHECK(near(held_out({1, 1, 1, 9}, Middle::Median, 1).left_out, 4));  // one wild boot does not move the others'
+  const HeldOut m = held_out({Miss{1, 3, 9}, Miss{1, 4, 9}, Miss{2, 0, 9}, Miss{2, 0, 9}});
+  CHECK(m.boots == 2 && near(m.left_out, 2.5) && near(m.nothing, 9));
+}
+
+void test_the_draw_put_to_a_boot_it_was_not_learned_from() {
+  constexpr uint8_t kLimp = KILO_PACK_LOAD_LIMP, kStand = KILO_PACK_LOAD_STANDING;
+  std::vector<SagSums> boots;
+  for (int b = 0; b < 5; b++) boots.push_back(sag_of(pack_read({{kLimp, 20, 0}, {kStand, 15. + b, 70}, {kLimp, 10, 0}}, 8300 - 100 * b, 30)));
+  std::array<double, kLoads> told{};
+  told[kStand] = 70;
+  HeldOut h = held_out(boots, told);
+  CHECKF(h.boots == 5 && h.left_out < 1 && h.told < 1 && h.nothing > 10, "%f %f %f", h.left_out, h.told, h.nothing);
+  // a boot of another pack, on which standing draws twice as much: left out, it is not told
+  boots.back() = sag_of(pack_read({{kLimp, 20, 0}, {kStand, 15, 140}, {kLimp, 10, 0}}, 8000, 30));
+  CHECK(held_out(boots, told).left_out > 10 * h.left_out);
+}
+
+void test_a_bound_against_what_is_left_over() {
+  Values off;
+  for (int i = 0; i < 10000; i++) off.push_back((i % 2 != 0 ? 1 : -1) * i / 1000.0);  // to 10 either way
+  const Stands s = stands(off, 9);
+  CHECKF(s.n == 10000 && s.past == 999 && near(s.usual, 9.989, 0.002) && near(s.most, 9.999), "%d %f", s.past, s.usual);
+  CHECK(stands({}, 1).n == 0 && isnan(stands({}, 1).usual));
+}
+
 }  // namespace
 
 int main() {
+  test_a_number_put_to_the_boots_it_was_not_learned_from();
+  test_the_draw_put_to_a_boot_it_was_not_learned_from();
+  test_a_bound_against_what_is_left_over();
   test_what_each_state_draws_is_found();
   test_what_a_play_took();
   test_the_battery_a_move_needs();

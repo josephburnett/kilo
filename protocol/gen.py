@@ -30,6 +30,7 @@ from __future__ import annotations
 
 import argparse
 import fcntl
+import fnmatch
 import hashlib
 import json
 import math
@@ -402,7 +403,7 @@ def check_limits(spec: dict) -> None:
     seen = set()
     for b in lim["plays"]:
         name = b.get("move")
-        if set(b) != {"move", *keys} or not all(isinstance(b[k], int) and 0 <= b[k] <= 0xFFFF for k in keys):
+        if set(b) - {"off_deg"} != {"move", *keys} or not all(isinstance(b[k], int) and 0 <= b[k] <= 0xFFFF for k in keys):
             raise SpecError(f"limits.plays: {name}: move, {', '.join(keys)} (integers)")
         if name in designs and not 1 <= b["design"] <= designs[name] or b["body"] not in ids:
             raise SpecError(f"limits.plays: {name}: a body of [[bodies]], its design at most its number in [designs]")
@@ -526,6 +527,62 @@ def validate_streams(spec: dict) -> None:
              if not any(r.get("msg") == "TELEMETRY" and r.get("field") == f["name"] for r in rows.values())]
     if lost:
         raise SpecError(f"streams: no row for {', '.join(lost)}")
+    check_learning(spec)
+
+
+LEARNING_KEYS = {"over", "fn", "by", "makes", "of", "code", "doc", "sets", "reads"}
+
+
+def learned_numbers(spec: dict) -> list[str]:
+    """Every number learned.toml keeps, by its path (a table that is learned whole by its own)."""
+    learned = tomllib.loads(kilo_spec.LEARNED.read_text())
+    whole = ("limits", "battery.pack", "battery.bounds", "battery.draw")
+
+    def walk(d: dict, at: str) -> list[str]:
+        out = []
+        for k, v in d.items():
+            path = at + k
+            if path in ("evidence", "model.about"):
+                continue
+            out += [path] if path in whole or not isinstance(v, dict) else walk(v, path + ".")
+        return out
+    return walk(learned, "")
+
+
+def sets(row: dict, number: str) -> bool:
+    """Whether a learning stage sets the number: named whole, by its table, or with * for a part of a name."""
+    return any(fnmatch.fnmatchcase(number, p) or number.startswith(p + ".") for p in row.get("sets", ()))
+
+
+def check_learning(spec: dict) -> None:
+    """[learning]: each stage whole, its inputs streams that are there before it, and every learned number set by one of
+    them; [evidence]: of such a number, by the stage that sets it."""
+    known, made = set(spec["streams"]), {}
+    for n, r in spec["learning"].items():
+        need = {"over", "of", "code", "doc"} | ({"fn", "makes"} if r.get("over") == "boot" else {"sets"})
+        if r.get("over") not in ("boot", "all") or set(r) - LEARNING_KEYS or not need <= set(r) or ("fn" in r) == ("by" in r):
+            raise SpecError(f"learning.{n}: over boot (fn, makes) or all (sets, and fn or by), of, code, doc")
+        if bad := [i for i in r["of"] if i not in known]:
+            raise SpecError(f"learning.{n}: made of {bad}: no such stream before it")
+        for m in r.get("makes", ()):
+            if m in known or m != m.upper():
+                raise SpecError(f"learning.{n}: {m}: a new upper case name")
+            known.add(m)
+            made[m] = n
+    read = {i for r in spec["learning"].values() for i in r["of"]}
+    if lost := [m for m, n in made.items() if m not in read and not spec["learning"][n].get("reads")]:
+        raise SpecError(f"learning: nothing reads {lost}")
+    for number in learned_numbers(spec):
+        by = [n for n, r in spec["learning"].items() if sets(r, number)]
+        if len(by) != 1:
+            raise SpecError(f"{number}: one stage of [learning] sets a learned number, not {by}")
+    keys = {"by", "bodies", "boots", "n", "what", "unit", "left_out", "left_out_sd", "nothing", "past", "usual", "now", "now_boots"}
+    for number, e in spec.get("evidence", {}).items():
+        by = spec["learning"].get(e.get("by"))
+        if set(e) - keys or not keys - {"left_out", "left_out_sd", "nothing", "past", "usual", "now", "now_boots"} <= set(e) or by is None or not sets(by, number):
+            raise SpecError(f"evidence.{number}: by (the stage that sets it), bodies, boots, n, what, unit, and what it leaves")
+        if set(e["bodies"]) - {b["id"] for b in spec["bodies"]} or e["n"] < len(e["boots"]):
+            raise SpecError(f"evidence.{number}: its bodies are of [[bodies]], and it is of as many or more than its boots")
 
 
 def slot_of(spec: dict, stream: str, whole: bool = False) -> tuple[str, str] | None:
@@ -685,6 +742,11 @@ def gen_streams_py(spec: dict) -> str:
          "    budget_us: int", "    loop: bool                # in the control loop: its times are TIMES, a second at a time",
          "", "", "@dataclass(frozen=True)", "class Part:", '    """What makes a stream without being a stage: no budget, no time of its own."""',
          "    name: str", "    code: str", "    doc: str", "", "",
+         "@dataclass(frozen=True)", "class Learning:", '    """A stage the laptop runs over the recordings (kilo.logs.learning)."""',
+         "    name: str", "    over: str                 # boot: one at a time; all: what those made of every boot",
+         "    fn: str                   # its call under kilo.logs, or", "    by: str                   # the command that runs it",
+         "    of: tuple[str, ...]", "    makes: tuple[str, ...]", "    sets: tuple[str, ...]     # the numbers it alone sets",
+         "    code: tuple[str, ...]", "    doc: str", "", "",
          "SOURCES: dict[str, str] = {"]
     w = L.append
     for n, d in spec["stream_sources"].items():
@@ -714,6 +776,12 @@ def gen_streams_py(spec: dict) -> str:
           f"{r.get('card', 'ALL')!r}, {r.get('network', 'ALL')!r}, {r.get('repository', 'ALL')!r}, "
           f"{r.get('every', '')!r}, {r.get('gives_way', 0)}, {tuple(r.get('mind', ()))!r}, "
           f"{tuple(r.get('laptop', ()))!r}),")
+    w(")}")
+    w("")
+    w("LEARNING: dict[str, Learning] = {s.name: s for s in (")
+    for n, r in spec["learning"].items():
+        w(f"    Learning({n!r}, {r['over']!r}, {r.get('fn', '')!r}, {r.get('by', '')!r}, {tuple(r['of'])!r}, "
+          f"{tuple(r.get('makes', ()))!r}, {tuple(r.get('sets', ()))!r}, {tuple(r['code'])!r}, {r['doc']!r}),")
     w(")}")
     return "\n".join(L) + "\n"
 
@@ -1622,7 +1690,7 @@ def numbers(spec: dict) -> dict[str, object]:
 
 # Where a number is from: the word its standing begins with, and what the word says.
 STANDINGS = {"MEASURED": "read or fitted from him: the text says from what and by which tool",
-             "LEARNED": "a tool writes it from his recordings into learned.toml, and writes it again after every fetch",
+             "LEARNED": "a learning stage works it out of his recordings into learned.toml ([learning] in streams.toml); what it rests on is said with it",
              "GIVEN": "by a maker, the original firmware, the board's own code or the owner's word",
              "DERIVED": "worked out from other numbers here",
              "STYLE": "how he is to look and behave: no recording can say it, only the owner",
@@ -1630,6 +1698,22 @@ STANDINGS = {"MEASURED": "read or fitted from him: the text says from what and b
 STANDING = re.compile(r"([A-Z]+): \S.*", re.S)
 ITEM = re.compile(r"\(item (\d+)\)")
 WORKLIST = HERE.parent / "docs" / "known-gaps-worklist.md"
+
+
+def rests_on(spec: dict, key: str) -> str:
+    """What the recordings have on a number, from [evidence] (kilo.logs refresh writes it); a table's is its numbers'."""
+    of = spec.get("evidence", {})
+    at = max((k for k in of if key == k or key.startswith(k + ".")), key=len, default=None)
+    if at is None or not of[at]["n"]:
+        return ""
+    e = of[at]
+    boots = f"boot {e['boots'][0]}" if len(e["boots"]) == 1 else f"{len(e['boots'])} boots, {e['boots'][0]} to {e['boots'][-1]}"
+    say = f"; evidence: {e['n']} {e['what']} ({boots})"
+    if "left_out" in e:
+        say += f", {e['left_out']:g} {e['unit']} off on a boot left out"
+    if "past" in e:
+        say += f", {e['past']} past it, all but one in a thousand within {e['usual']:g} {e['unit']}"
+    return say
 
 
 def standings(spec: dict) -> dict[str, tuple[str, str]]:
@@ -1660,7 +1744,7 @@ def standings(spec: dict) -> dict[str, tuple[str, str]]:
             raise SpecError(f"{key}: LEARNED, and not in {kilo_spec.LEARNED.name}, the one file a tool writes")
         if m[1] == "CHOSEN" and not ITEM.search(text):
             raise SpecError(f"{key}: a CHOSEN number names what would measure it and the worklist's item: (item N)")
-        out[key] = (m[1], text[m.end(1) + 2:])
+        out[key] = (m[1], text[m.end(1) + 2:] + rests_on(spec, key))
     if set(table) - used:
         raise SpecError(f"standing: of no number: {', '.join(sorted(set(table) - used))}")
     return out

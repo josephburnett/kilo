@@ -1,0 +1,309 @@
+# What the model still lacks and no recording gives yet: each measurement as the owner would do it. `python -m kilo.logs plan`
+# prints it, and every refresh says which of them a recording has now answered (kilo.logs.plan).
+#
+# A row, by its name:
+#   items    the worklist items it is for (docs/known-gaps-worklist.md)
+#   what     what it tells, in plain words
+#   do       what the owner does, in plain words
+#   minutes  how long he is at it
+#   with     floor (he on a floor, the remote), charge (a boot on a full pack, off the charger), camera, tools (a scale, a
+#            ruler, a meter, a film), hand (somebody holds or pushes)
+#   sets     the numbers of the model it gives
+#   tool     what reads the result
+#   answered when a recording has it: every one of these holds over what the boots show (data/learned.json), each a stream of
+#            [learning] and
+#              where   what a row must have ({ least = x }: at least, { most = x }: at most)
+#              n       this many such rows (default 1); boots: in this many boots
+#              sum     { field = x }: that field over the rows comes to this
+#              any_body  true: also of a body he had before
+#            none: a person has to say the number
+# Remove a row in the commit that closes its items.
+
+[hold_each_move]
+items = [173, 20]
+what = "which moves he can be trusted with on the body he has: most rest on one play or none"
+do = "On the floor, something soft beside him: press each of A3, B3, C3, A2, B2 and C2 three times, letting him finish each."
+minutes = 10
+with = "floor"
+sets = ["limits.plays", "limits.load_held", "battery.pack"]
+tool = "python -m kilo.logs limits"
+answered = [
+  { of = "PLAY_SHOWS", where = { move = "hi", outcome = "held" }, n = 3 },
+  { of = "PLAY_SHOWS", where = { move = "table", outcome = "held" }, n = 3 },
+  { of = "PLAY_SHOWS", where = { move = "handshake", outcome = "held" }, n = 3 },
+  { of = "PLAY_SHOWS", where = { move = "scratch", outcome = "held" }, n = 3 },
+  { of = "PLAY_SHOWS", where = { move = "kick", outcome = "held" }, n = 3 },
+  { of = "PLAY_SHOWS", where = { move = "come_here", outcome = "held" }, n = 3 },
+]
+
+[first_run_watch]
+items = [164, 163, 160, 261]
+what = "whether what judges a move as it plays works on him as it does on the recordings"
+do = "On something soft: press A1 (rear up) once and A3 (hi) once, letting him finish. Then, from standing, have the laptop put him in maintenance and take him out again."
+minutes = 5
+with = "floor"
+sets = ["loops.watch.losing_band_deg"]
+tool = "python -m kilo.logs stages FILE"
+answered = [
+  { of = "BOOT_HOLDS", where = { "records.JUDGED" = { least = 100 }, "records.FORESEEN" = { least = 1 }, "records.TIMES" = { least = 10 } } },
+  { of = "PLAY_SHOWS", where = { move = "rear_up" }, from_format = 24 },
+  { of = "PLAY_SHOWS", where = { move = "hi" }, from_format = 24 },
+]
+
+[ten_rear_ups]
+items = [165, 24]
+what = "how he rocks as he comes up onto his hind feet, so that a good one is not stopped"
+do = "On something soft: press A1 ten times over a few sessions, letting him finish each."
+minutes = 15
+with = "floor"
+sets = ["limits.load_held"]
+tool = "python -m kilo.logs learn data --only margin"
+answered = [{ of = "PLAY_SHOWS", where = { move = "rear_up", outcome = "held" }, n = 10 }]
+
+[rear_up_held_down]
+items = [167]
+what = "that he notices when he did not rise"
+do = "Press A1 and hold his front down lightly with a hand until he gives up."
+minutes = 2
+with = "hand"
+sets = ["loops.watch.not_up_deg"]
+tool = "python -m kilo.logs limits"
+answered = [{ of = "PLAY_SHOWS", where = { move = "rear_up", legs = "gave way" } }]
+
+[hi_filmed]
+items = [160, 12]
+what = "which feet carry him with a paw up, which nothing on him feels"
+do = "Film him from the front while he does A3 three times."
+minutes = 5
+with = "tools"
+sets = []
+tool = "python -m kilo.logs learn data --only poses"
+
+[left_paw_wash]
+items = [141]
+what = "whether he rocks when he washes his face with the left paw"
+do = "Let the random mode (A5) run until he has washed his face with his left paw, or ask for it from the laptop."
+minutes = 10
+with = "floor"
+sets = []
+tool = "python -m kilo.logs trick FILE"
+
+[trot_and_crawl_to_a_wall]
+items = [14]
+what = "how much of each step really carries him forward in the trot and the crawl"
+do = "Stand him square to a bare wall, about 1.5 m off. Press A4 (trot) and let him walk until he stops by himself. Again. Then the same twice with B4 (crawl). On another day, all of it once more."
+minutes = 10
+with = "floor"
+sets = ["model.travel.trot_ground_frac", "model.travel.crawl_ground_frac"]
+tool = "python -m kilo.logs wall FILE"
+answered = [
+  { of = "WALK_SHOWS", where = { "wall.gait" = "trot", "wall.ground_frac_err" = { most = 0.05 }, "wall.commanded_mm" = { least = 200 } }, boots = 2 },
+  { of = "WALK_SHOWS", where = { "wall.gait" = "crawl", "wall.ground_frac_err" = { most = 0.05 }, "wall.commanded_mm" = { least = 200 } }, boots = 2 },
+]
+
+[walk_to_a_wall]
+items = [14, 50]
+what = "the same for the walk, with the new battery and the camera on him"
+do = "Stand him square to a bare wall, about 1.5 m off. Press C4 (walk) and let him walk until he stops by himself. Twice, on two days."
+minutes = 5
+with = "floor"
+sets = ["model.travel.walk_ground_frac"]
+tool = "python -m kilo.logs wall FILE"
+answered = [{ of = "WALK_SHOWS", where = { "wall.gait" = "walk", "wall.ground_frac_err" = { most = 0.05 }, "wall.commanded_mm" = { least = 200 } }, boots = 2 }]
+
+[steered_walks]
+items = [15, 19]
+what = "how sharply he turns when steered, so that he holds a straight line better"
+do = "With 3 m of free floor: C4 (walk), then A6 twice, ten seconds, then C6 four times, ten seconds, then B6 to stop. The same with A4 (trot), at two speeds (B7 for faster)."
+minutes = 10
+with = "floor"
+sets = ["model.travel.walk_steer_frac", "model.travel.trot_steer_frac"]
+tool = "python -m kilo.logs walks"
+answered = [
+  { of = "WALK_SHOWS.rows", where = { gait = "walk", dir = "forward", steer = { least = 0.1 }, seconds = { least = 2 } }, n = 2 },
+  { of = "WALK_SHOWS.rows", where = { gait = "walk", dir = "forward", steer = { most = -0.1 }, seconds = { least = 2 } }, n = 2 },
+  { of = "WALK_SHOWS.rows", where = { gait = "trot", dir = "forward", steer = { least = 0.1 }, seconds = { least = 2 } }, n = 2 },
+  { of = "WALK_SHOWS.rows", where = { gait = "trot", dir = "forward", steer = { most = -0.1 }, seconds = { least = 2 } }, n = 2 },
+]
+
+[crawl_turns]
+items = [15]
+what = "how he turns on the spot in the crawl, which he has never done"
+do = "Press B4 (crawl), then B6 to stop, then A6 for ten seconds, B6, C6 for ten seconds, B6."
+minutes = 3
+with = "floor"
+sets = ["model.travel.crawl_turn_yaw_dps", "model.travel.crawl_turn_frac"]
+tool = "python -m kilo.logs walks"
+answered = [
+  { of = "WALK_SHOWS.rows", where = { gait = "crawl", dir = "left" } },
+  { of = "WALK_SHOWS.rows", where = { gait = "crawl", dir = "right" } },
+]
+
+[walks_of_this_body]
+items = [16, 50, 190, 191, 300]
+what = "how he sways and which way he pulls with the new battery and the camera, and how long planning a step takes him"
+do = "On a level floor with 3 m free: C4 (walk) for half a minute, B6. A4 (trot) for half a minute, B6. Once on a full battery and once on a low one. Say what floor it was."
+minutes = 5
+with = "floor"
+sets = ["model.travel.walk_yaw_dps", "model.travel.trot_yaw_dps", "model.sway.leg_stiffness_g_s2", "model.sway.leg_damping_g_s"]
+tool = "python -m kilo.logs walks"
+answered = [
+  { of = "WALK_SHOWS.rows", where = { gait = "walk", dir = "forward" }, boots = 2, sum = { seconds = 40 } },
+  { of = "WALK_SHOWS.rows", where = { gait = "trot", dir = "forward" }, boots = 2, sum = { seconds = 40 } },
+  { of = "BOOT_HOLDS", where = { "records.SWAY" = { least = 500 } } },
+]
+
+[full_to_empty]
+items = [28, 29, 31, 67, 221]
+what = "how long a battery lasts him, what lying, standing and dozing each cost, and what he does when it is nearly empty"
+do = "Start with a full battery, off the charger. Leave him lying three minutes (A7), standing three minutes (B6) and dozing three minutes, then use him as you like until the low-battery signal comes, without switching him off."
+minutes = 60
+with = "charge"
+sets = ["battery.curve_mv", "battery.curve_pct", "battery.draw"]
+tool = "python -m kilo.logs learn data --only charge"
+answered = [{ of = "PACK_LOW", where = { rested_span_mv = { least = 1260 } } }]
+
+[pack_to_its_end]
+items = [30, 31]
+what = "at what voltage something on him gives out"
+do = "After the low-battery signal, keep pressing A7 and B6 in turn until he lies down by himself and goes limp."
+minutes = 20
+with = "charge"
+sets = ["battery.bounds", "battery.move_floor_mv"]
+tool = "kilo log battery data"
+answered = [{ of = "PACK_LOW", where = { "low.true_mv" = { most = 5600 } } }]
+
+[meter_on_the_pack]
+items = [30, 55]
+what = "how far his own battery reading is off"
+do = "Hold a multimeter on the battery's leads while he stands, once full and once near empty, and write down both numbers and the time."
+minutes = 5
+with = "tools"
+sets = ["sources.pack.offset_mv"]
+tool = "a number to type"
+
+[rush_at_him]
+items = [131, 251]
+what = "whether he startles when something really comes at him, and only then"
+do = "While he idles standing, push something flat (a book on its edge) toward his face from 1.5 m, five times fast and five times slowly. Then the same as he walks. Say the time of each."
+minutes = 10
+with = "hand"
+sets = ["loops.range.approach_mm_s", "loops.range.approach_readings"]
+tool = "python -m kilo.logs stages FILE"
+
+[touched_at_said_times]
+items = [301, 250]
+what = "what a tap, a lift and a tilt feel like to him, and that he feels none when nobody is there"
+do = "Stand him up and leave him alone for two minutes. Then tap his back five times, lift him and put him down three times, and tilt him three times, some seconds between each. Say when you began."
+minutes = 5
+with = "hand"
+sets = ["loops.percepts.tap_min_deg", "loops.percepts.startle_deg", "loops.percepts.pickup_deg", "loops.percepts.tilt_deg"]
+tool = "python -m kilo.logs stages FILE"
+
+[wall_taped]
+items = [81]
+what = "how early he must stop for a wall"
+do = "Lay a tape from a bare wall. From 1.5 m, square to it, trot (A4) at it three times and walk (C4) at it three times. Each time write down how far from the wall his nose stopped."
+minutes = 15
+with = "tools"
+sets = ["sources.ultrasonic.lag_ms", "sources.ultrasonic.offset_mm", "loops.guard.react_margin_ms"]
+tool = "python -m kilo.logs wall FILE --tape START END"
+
+[held_in_a_hand]
+items = [80]
+what = "how still a hand can hold him, so that he does not try to get up in one"
+do = "With him limp (A7, then maintenance on), hold him on his side as still as you can for a minute, then on his back for a minute. Say when."
+minutes = 3
+with = "hand"
+sets = ["loops.still.floor_dps", "loops.righting.lie_ms"]
+tool = "python -m kilo.logs replay FILE"
+
+[first_seconds]
+items = [240, 59, 204]
+what = "how long after a start his sense of level can be trusted, and how long each part of the board's and the mind's work takes"
+do = "Switch him on three times, standing him on a level floor each time, and leave him a minute."
+minutes = 5
+with = "floor"
+sets = ["board_imu.settled_counts", "board_imu.settled_ticks"]
+tool = "python -m kilo.logs boot FILE"
+answered = [{ of = "BOOT_HOLDS", where = { "messages.IMU_RAW_a_second" = { least = 45 }, "messages.BOARD_TIMES" = { least = 100 }, "records.TIMES" = { least = 10 } }, boots = 3 }]
+
+[lying_start]
+items = [240, 310]
+what = "whether his sense of level is right when he starts on a side or on his back, and how far his accelerometer's zero is off across him"
+do = "Lay him limp on his left side, switch him on and leave him alone for a minute. Switch him off. The same on his right side, and once on his back."
+minutes = 6
+with = "floor"
+sets = ["sources.gyro.accel_offset_counts", "board_imu.settled_counts", "board_imu.settled_most_ticks"]
+tool = "python -m kilo.logs sources"
+answered = [
+  { of = "BOOT_HOLDS", where = { "still.ON_LEFT_SIDE" = { least = 100 }, "records.SETTLED" = { least = 1 } } },
+  { of = "BOOT_HOLDS", where = { "still.ON_RIGHT_SIDE" = { least = 100 }, "records.SETTLED" = { least = 1 } } },
+  { of = "BOOT_HOLDS", where = { "still.ON_BACK" = { least = 100 }, "records.SETTLED" = { least = 1 } } },
+]
+
+[camera_on]
+items = [48, 49, 62, 63, 74]
+what = "that the camera works as built, what it costs, and how its brightness follows the light"
+do = "With the camera connected, switch him on facing something you know. After a minute cover the lens with a hand for five seconds and uncover it, three times."
+minutes = 5
+with = "camera"
+sets = ["sources.camera.lag_ms", "loops.sight.exposure_us"]
+tool = "python -m kilo.logs pictures FILE"
+answered = [{ of = "BOOT_HOLDS", where = { "records.MOTION" = { least = 500 }, "records.EXPOSURE" = { least = 6 } } }]
+
+[camera_panned]
+items = [71, 72, 73]
+what = "how much of the picture a degree of turning is, so that what he sees can be checked against how he moves"
+do = "With the camera on, in a bright room: let him sit and look around by himself for two minutes (A5, then A7), then turn him slowly by hand a quarter turn each way."
+minutes = 4
+with = "camera"
+sets = ["sources.camera.lens_px_per_deg", "sources.camera.lag_ms"]
+tool = "python -m kilo.logs sources FILE"
+answered = [{ of = "SOURCE_LAGS", where = { source = "camera" } }]
+
+[on_the_scale]
+items = [1, 2, 50]
+what = "where his weight is with the new battery and the camera: every guess about tipping rests on it"
+do = "Kitchen scale: weigh him whole. Then stand him with his left feet on the scale and his right feet on a book of the same height; then the right feet on the scale; then the front feet; then the back feet. Write down the five numbers."
+minutes = 10
+with = "tools"
+sets = ["model.battery_mass", "model.correction.com_dx_mm", "model.correction.com_dy_mm", "model.correction.com_dz_mm"]
+tool = "kilo model scale"
+
+[level_on_its_back]
+items = [3]
+what = "whether his sense of level is off, or his legs are"
+do = "Hold his frame level against a spirit level, legs off the ground, for ten seconds. Say when."
+minutes = 2
+with = "tools"
+sets = ["model.correction.imu_pitch_deg", "model.correction.imu_roll_deg"]
+tool = "python -m kilo.logs plot FILE --fields pitch,roll"
+
+[foot_pulled]
+items = [68, 140, 142, 147]
+what = "how well his feet grip the floor he plays on"
+do = "Standing and switched on, pull one foot sideways with a kitchen scale's hook (or a luggage scale) until it slips, each foot once. Write down the four numbers and what floor it is."
+minutes = 5
+with = "tools"
+sets = ["model.contact.foot_mu"]
+tool = "a number to type"
+
+[tail_and_pan]
+items = [6, 7]
+what = "which way his head and his tail turn"
+do = "Look at him from behind while the laptop turns his head and then his tail: say left or right for each."
+minutes = 1
+with = "tools"
+sets = ["model.tail.sign", "model.head.pan_sign"]
+tool = "a number to type"
+
+[self_measurement]
+items = [10, 11, 13]
+what = "how strong and how quick each of his legs is"
+do = "On a level floor, charged and off the charger: press C5 twice and leave him alone until he stands up again."
+minutes = 6
+with = "charge"
+sets = ["model.servo_lag_ms", "model.servo_tau_ms", "model.correction.servo_give", "model.correction.sag_deg_per_kg_cm"]
+tool = "kilo model fit"
+answered = [{ of = "BOOT_HOLDS", where = { "records.MEASURE_END" = { least = 1 } } }]

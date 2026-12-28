@@ -19,6 +19,10 @@ std::unique_ptr<watch::Path> asked_path(const Recording& r, const Play& play, bo
 // frame, and what was made of it (watched, action, rule, axis). Empty: nothing to compare.
 std::vector<kr_watched> watched_again(const Recording& r, const Play& play, bool own, kr_asked* o, kr_asked_frame* frames, int cap);
 
+// What the play's keys asked of his leg servos by today's predictor, up to the frame he was on the way to until_s into it. False:
+// nothing to compare.
+bool asked_load(const Recording& r, const Play& play, double until_s, engine::ServoLoad* out);
+
 }  // namespace recording
 }  // namespace kilo
 
