@@ -41,6 +41,8 @@
                               against what it reported: every disagreement with its time (kilo.logs.board)
     python -m kilo.logs index [DIR]   rebuild DIR/index.json (default the repository's data/): which build each
                               boot and data set is from, its moves and how they ended (kilo.logs.index)
+    python -m kilo.logs scores [--json]   each gain, wait and number of the body: the model's value, the one the recordings
+                              prefer, and what each leaves of a boot (kilo.logs.scores)
     python -m kilo.logs plan [--all] [--json]   what the model still lacks, as things to do with him, and which of them
                               a recording has answered (data/plan.toml; kilo.logs.plan)
     python -m kilo.logs refresh [DIR] [--write] [--check]   after every fetch: the index, the battery table and
@@ -139,6 +141,9 @@ def build_parser() -> argparse.ArgumentParser:
     lm = sub.add_parser("limits", help="each move: what it asks of him, whether he may play it by what his recordings show "
                                        "(plays, probe, refused), and its plays on this body and before (kilo.logs.limits)")
     lm.add_argument("--json", action="store_true")
+    sc = sub.add_parser("scores", help="each gain, wait and number of the body nobody measured: which value the recordings prefer "
+                                       "(kilo.logs.scores)")
+    sc.add_argument("--json", action="store_true")
     pn = sub.add_parser("plan", help="what the model still lacks, as things to do with him: how long each takes, what it tells, and "
                                       "whether a recording has answered it (data/plan.toml; kilo.logs.plan)")
     pn.add_argument("--all", action="store_true", help="those answered too")
@@ -193,6 +198,8 @@ def build_parser() -> argparse.ArgumentParser:
                     help="also write each single number the recordings put elsewhere ([model.travel]), with its source")
     rf.add_argument("--accept", action="append", metavar="NUMBER", help="take this estimate although it leaves more of a boot left out")
     rf.add_argument("--evidence", action="store_true", help="what every learned number rests on, and what it leaves of a boot left out")
+    rf.add_argument("--set", action="append", metavar="NAME=VALUE", help="what the recordings would teach with another number of the learning's own "
+                                                                             "(loops.pack.step_s=20); writes nothing")
     rf.add_argument("--check", action="store_true", help="write nothing; exit 1 if anything is stale")
     rf.add_argument("--no-cache", action="store_true", help="read the folder afresh (the cache: kilo.logs.refresh)")
     return p
@@ -331,6 +338,10 @@ def main(argv: list[str] | None = None) -> int:
         from kilo.logs import plan
 
         return plan.main(args)
+    if args.cmd == "scores":
+        from kilo.logs import scores
+
+        return scores.main(args)
     if args.cmd == "limits":
         from kilo.logs import limits
 

@@ -9,7 +9,7 @@ body measured, the difference, the body's correction, the support and held
 flags, the legs in the air, the stability margin and how early each POSE
 arrived; and a summary (``summarize``): RMS and largest error per axis, the
 constant offset (an IMU mounted off level, a mass misplaced), the servo lag
-(kernel/mind/planner/errors.h, and from the attitude without lag), the
+(kernel/mind/learn/walk_error.h, and from the attitude without lag), the
 error by gait phase (which legs are in the air), the time the corrections
 were held, the smallest margin, holds, catches and waits.
 
@@ -257,8 +257,8 @@ def summarize(w: Walk, rows: list[dict[str, Any]] | None = None) -> dict[str, An
     out["lag"] = {
         "model_ms": lag_model,
         "tracker_vs_model_ms": est.get("lag_ms") if est else None,
-        "from_plan_roll_ms": None if kr is None else kr * P.TICK_MS, "quality_roll": qr,
-        "from_plan_pitch_ms": None if kp is None else kp * P.TICK_MS, "quality_pitch": qp,
+        "from_plan_roll_ms": None if kr is None else round(kr * P.TICK_MS, 1), "quality_roll": qr,
+        "from_plan_pitch_ms": None if kp is None else round(kp * P.TICK_MS, 1), "quality_pitch": qp,
     }
     # by gait phase: which legs are in the air
     by: dict[str, list[dict[str, Any]]] = defaultdict(list)

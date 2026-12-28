@@ -61,7 +61,9 @@ Mind::Mind(Serial& serial, Clock& clock, Log& platform_log, Listener* listener, 
   link_.set_quiet_log(&log_.status());  // a held IR key's repeats: not into the ring unless a laptop reads it
   req_.set_battery(&kilo_.now.battery, &cfg_.battery_moves);
   req_.set_events(&recorder_);
-  player_.set_evidence(cfg_.limits);
+  limits::Evidence shown = cfg_.limits;
+  shown.rule = limits::rule_of(kilo_.body.numbers);
+  player_.set_evidence(shown);
   req_.set_intent(&intent_);
   req_.set_alive(&alive_);
   req_.set_measure(&measure_);

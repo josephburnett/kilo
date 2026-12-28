@@ -30,10 +30,10 @@ double corr_of(const Values& x, const Values& y) {
 }
 
 // The comparisons from..to at a lag that is known for each: false when under four fifths of them are.
-bool known(const Pair& p, size_t lag, size_t from, size_t to, Values* said, Values* seen) {
+bool known(const Values& at_lag, const Values& all, size_t from, size_t to, Values* said, Values* seen) {
   said->clear(), seen->clear();
   for (size_t i = from; i < to; i++)
-    if (isfinite(p.said[lag][i])) said->push_back(p.said[lag][i]), seen->push_back(p.seen[i]);
+    if (isfinite(at_lag[i])) said->push_back(at_lag[i]), seen->push_back(all[i]);
   return said->size() >= 3 && said->size() * 5 >= (to - from) * 4;
 }
 
@@ -45,7 +45,7 @@ struct Fitted {
 Fitted at_lag(const Pair& p, size_t lag, size_t from, size_t to) {
   Values said, seen;
   Fitted f;
-  if (!known(p, lag, from, to, &said, &seen)) return f;
+  if (!known(p.said[lag], p.seen, from, to, &said, &seen)) return f;
   f.corr = corr_of(said, seen);
   f.line = line(said, seen);
   for (size_t i = 0; i < said.size(); i++) f.left.push_back(seen[i] - f.line.a - f.line.b * said[i]);
@@ -58,21 +58,24 @@ Fitted at_lag(const Pair& p, size_t lag, size_t from, size_t to) {
 
 // Where a part's two sources are most alike (a place among the lags, with its fraction); NAN: it does not say.
 double best_of(const Pair& p, size_t from, size_t to, const ModelNumbers& n) {
-  Values c;
-  Values said, seen;
-  for (size_t l = 0; l < p.said.size(); l++) c.push_back(known(p, l, from, to, &said, &seen) ? corr_of(said, seen) : NAN);
-  int top = -1;
-  for (int l = 0; l < (int)c.size(); l++)
-    if (isfinite(c[l]) && (top < 0 || c[l] > c[top])) top = l;
-  // (at either end the likest lag may lie beyond it)
-  if (top < 1 || top + 1 >= (int)c.size() || !isfinite(c[top - 1]) || !isfinite(c[top + 1]) || c[top] < n.loops.cross.corr_min) return NAN;
-  const Fitted f = at_lag(p, (size_t)top, from, to);
-  if (!(f.moved > n.loops.cross.moved_min * f.noise)) return NAN;
-  const double a = c[top - 1], b = c[top], d = c[top + 1], bend = a - 2 * b + d;
-  return top + (bend < 0 ? (a - d) / bend / 2 : 0);
+  const Likest l = likest(p.said, p.seen, from, to);
+  if (isnan(l.at) || l.corr < n.loops.cross.corr_min) return NAN;
+  const Fitted f = at_lag(p, (size_t)lrint(l.at), from, to);
+  return f.moved > n.loops.cross.moved_min * f.noise ? l.at : NAN;
 }
 
 }  // namespace
+
+Likest likest(const std::vector<Values>& all, const Values& all_seen, size_t from, size_t to) {
+  Values c, said, seen;
+  for (const Values& at_lag : all) c.push_back(known(at_lag, all_seen, from, to, &said, &seen) ? corr_of(said, seen) : NAN);
+  int top = -1;
+  for (int l = 0; l < (int)c.size(); l++)
+    if (isfinite(c[l]) && (top < 0 || c[l] > c[top])) top = l;
+  if (top < 1 || top + 1 >= (int)c.size() || !isfinite(c[top - 1]) || !isfinite(c[top + 1])) return {};
+  const double a = c[top - 1], b = c[top], d = c[top + 1], bend = a - 2 * b + d;
+  return {top + (bend < 0 ? (a - d) / bend / 2 : 0), b};
+}
 
 Lag lag_of(const Pair& p, const ModelNumbers& n) {
   Lag o;
@@ -155,6 +158,7 @@ struct Gathered {
         reading.heard_us = (uint64_t)i.t_us;
         reading.count++;
         reading.t = r.as<kilo_telemetry_t>(i);
+        if (reading.failed()) continue;
         streams::BoardClock::run(body, reading, &clock);
         cross::time_reading(clock, &reading);
         sent.on_reading(reading);

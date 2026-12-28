@@ -1,6 +1,7 @@
 #include "learn/walk.h"
 #include <math.h>
 #include <algorithm>
+#include "state/reading.h"
 
 namespace kilo {
 namespace learn {
@@ -31,7 +32,7 @@ Walk::Walk(const Recording& rec, const Run& of_run, const recording::Span& of_sp
     if (i.kind == KILO_WALK_RECORD_RX && i.msg == KILO_MSG_TELEMETRY && !old) {
       const auto t = r.as<kilo_telemetry_t>(i);
       last = last < 0 ? t.tick : unwrap(t.tick, last);
-      read.push_back({i.t_us, last, t});
+      if (!state::sensor_failed(t)) read.push_back({i.t_us, last, t});  // (a frozen attitude says nothing of the walk)
     } else if (i.kind == KILO_WALK_RECORD_TX && i.msg == KILO_MSG_POSE) {
       const kilo_pose_t p = old ? pose_of(r.as<kilo_old_feet_t>(i)) : r.as<kilo_pose_t>(i);
       sent.push_back({i.t_us, last < 0 ? p.tick : unwrap(p.tick, last), p});

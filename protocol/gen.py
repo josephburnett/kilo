@@ -536,7 +536,7 @@ def validate_streams(spec: dict) -> None:
     check_learning(spec)
 
 
-LEARNING_KEYS = {"over", "fn", "by", "makes", "of", "goes_by", "code", "doc", "sets", "reads"}
+LEARNING_KEYS = {"over", "fn", "by", "makes", "of", "goes_by", "code", "doc", "sets", "tells", "reads"}
 
 
 def learned_numbers(spec: dict) -> list[str]:
@@ -565,9 +565,9 @@ def check_learning(spec: dict) -> None:
     them; [evidence]: of such a number, by the stage that sets it."""
     known, made = set(spec["streams"]), {}
     for n, r in spec["learning"].items():
-        need = {"over", "of", "code", "doc"} | ({"fn", "makes"} if r.get("over") == "boot" else {"sets"})
+        need = {"over", "of", "code", "doc"} | ({"fn", "makes"} if r.get("over") == "boot" else {"tells"} if "tells" in r else {"sets"})
         if r.get("over") not in ("boot", "all") or set(r) - LEARNING_KEYS or not need <= set(r) or ("fn" in r) == ("by" in r):
-            raise SpecError(f"learning.{n}: over boot (fn, makes) or all (sets, and fn or by), of, code, doc")
+            raise SpecError(f"learning.{n}: over boot (fn, makes) or all (sets or tells, and fn or by), of, code, doc")
         if bad := [i for i in r["of"] if i not in known]:
             raise SpecError(f"learning.{n}: made of {bad}: no such stream before it")
         for m in r.get("makes", ()):
@@ -575,14 +575,13 @@ def check_learning(spec: dict) -> None:
                 raise SpecError(f"learning.{n}: {m}: a new upper case name")
             known.add(m)
             made[m] = n
-    every, judged = list(numbers(spec)), {}
+    every, judged = list(kilo_spec.flat(spec)), {}
     for n, r in spec["learning"].items():  # (a stage reads only what is made before it)
-        by = {w for i in r["of"] for w in judged.get(i, ())} | set(r.get("goes_by", ()))
-        judged.update({m: by for m in r.get("makes", ())})
-        of = {w: [x for x in every if x == w or x.startswith(w + ".")] for w in by}
-        if none := [w for w, xs in of.items() if not xs]:
+        if none := [p for p in r.get("goes_by", ()) if not kilo_spec.goes_by([p.removeprefix("!")], every)]:
             raise SpecError(f"learning.{n}: goes_by {none}: no such number")
-        if circle := sorted({x for xs in of.values() for x in xs if sets(r, x)}):
+        by = kilo_spec.goes_by(r.get("goes_by", ()), every).union(*(judged.get(i, set()) for i in r["of"]))
+        judged.update({m: by for m in r.get("makes", ())})
+        if circle := sorted(x for x in by if sets(r, x)):
             raise SpecError(f"learning.{n}: sets {circle}, by which what it reads was judged")
     read = {i for r in spec["learning"].values() for i in r["of"]}
     if lost := [m for m, n in made.items() if m not in read and not spec["learning"][n].get("reads")]:
@@ -591,11 +590,12 @@ def check_learning(spec: dict) -> None:
         by = [n for n, r in spec["learning"].items() if sets(r, number)]
         if len(by) != 1:
             raise SpecError(f"{number}: one stage of [learning] sets a learned number, not {by}")
-    keys = {"by", "bodies", "boots", "n", "what", "unit", "left_out", "left_out_sd", "nothing", "past", "usual", "now", "now_boots"}
+    must = {"by", "bodies", "boots", "n", "what", "unit"}
+    keys = must | {"left_out", "left_out_sd", "nothing", "past", "usual", "now", "now_boots", "best", "leaves", "leaves_best", "says", "wrong_allowed", "wrong_refused"}
     for number, e in spec.get("evidence", {}).items():
         by = spec["learning"].get(e.get("by"))
-        if set(e) - keys or not keys - {"left_out", "left_out_sd", "nothing", "past", "usual", "now", "now_boots"} <= set(e) or by is None or not sets(by, number):
-            raise SpecError(f"evidence.{number}: by (the stage that sets it), bodies, boots, n, what, unit, and what it leaves")
+        if set(e) - keys or not must <= set(e) or by is None or not (sets(by, number) or kilo_spec.named(number, by.get("tells", ()))):
+            raise SpecError(f"evidence.{number}: by (the stage that sets or tells it), bodies, boots, n, what, unit, and what it leaves")
         if set(e["bodies"]) - {b["id"] for b in spec["bodies"]} or e["n"] < len(e["boots"]):
             raise SpecError(f"evidence.{number}: its bodies are of [[bodies]], and it is of as many or more than its boots")
 
@@ -684,6 +684,11 @@ def gen_streams_h(spec: dict) -> str:
           "constexpr bool kLoop[kStages] = {" + ", ".join("true" if s.get("loop") else "false" for s in by_id) + "};",
           "constexpr uint32_t kBudgetUs[kStages] = {" +
           ", ".join(str(s["budget_us"]) for s in by_id) + "};", "",
+          "// The learning stages ([learning]), in their order; the laptop's (kernel/mind/learn/stages.h). Each list's words by spaces.",
+          "struct Learning {", "  const char* name;", "  bool all;  // over all boots, else over one at a time",
+          "  const char *of, *goes_by, *makes, *sets, *code;", "};", "constexpr Learning kLearning[] = {",
+          *(f'    {{"{n}", {"true" if r["over"] == "all" else "false"}, ' + ", ".join(f'"{" ".join(r.get(k, ()))}"' for k in ("of", "goes_by", "makes", "sets", "code")) + "},"
+            for n, r in spec["learning"].items()), "};", "",
           "}  // namespace streams", "}  // namespace kilo", "", "#endif", ""]
     return "\n".join(L)
 
@@ -769,7 +774,9 @@ def gen_streams_py(spec: dict) -> str:
          "@dataclass(frozen=True)", "class Learning:", '    """A stage the laptop runs over the recordings (kilo.logs.learning)."""',
          "    name: str", "    over: str                 # boot: one at a time; all: what those made of every boot",
          "    fn: str                   # its call under kilo.logs, or", "    by: str                   # the command that runs it",
-         "    of: tuple[str, ...]", "    makes: tuple[str, ...]", "    sets: tuple[str, ...]     # the numbers it alone sets",
+         "    of: tuple[str, ...]", "    goes_by: tuple[str, ...]  # the numbers of the model that it reads", "    makes: tuple[str, ...]",
+         "    sets: tuple[str, ...]     # the numbers it alone sets",
+         "    tells: tuple[str, ...]    # the numbers it judges and leaves as they are",
          "    code: tuple[str, ...]", "    doc: str", "", "",
          "SOURCES: dict[str, str] = {"]
     w = L.append
@@ -805,7 +812,7 @@ def gen_streams_py(spec: dict) -> str:
     w("LEARNING: dict[str, Learning] = {s.name: s for s in (")
     for n, r in spec["learning"].items():
         w(f"    Learning({n!r}, {r['over']!r}, {r.get('fn', '')!r}, {r.get('by', '')!r}, {tuple(r['of'])!r}, "
-          f"{tuple(r.get('makes', ()))!r}, {tuple(r.get('sets', ()))!r}, {tuple(r['code'])!r}, {r['doc']!r}),")
+          f"{tuple(r.get('goes_by', ()))!r}, {tuple(r.get('makes', ()))!r}, {tuple(r.get('sets', ()))!r}, {tuple(r.get('tells', ()))!r}, {tuple(r['code'])!r}, {r['doc']!r}),")
     w(")}")
     return "\n".join(L) + "\n"
 
@@ -1112,7 +1119,7 @@ def model_flat(md: dict) -> list[tuple[str, object]]:
 # What reads a number as a macro of kilo_protocol.h: the board (it has no structs of the model) and the laptop's readers
 # of recordings (their thresholds are no part of the mind). Everything else reads the Numbers (kilo_model.h).
 BOARD_MODEL = ("SERVO_CZP", "SERVO_A2P_X1000", "SERVO_B_US")
-LAPTOP_LOOPS = ("card", "wall", "travel", "pack", "plays", "held", "rock", "fit")
+LAPTOP_LOOPS = ("card",)
 
 
 def loops_flat(spec: dict, only: tuple[str, ...] | None = None) -> list[tuple[str, object]]:

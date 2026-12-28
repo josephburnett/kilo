@@ -693,7 +693,7 @@ def main(args: Any) -> int:
     kept = learning.over_boots(args.files, text, ("play_draws", "pack_low", "pack_sags"))
     out, shows, held = learning.over_all(kept, text, ("bounds_learn", "need_learn", "draw_learn"))
     boots, skips, warning = lowpack.of_kept(kept), [Skip(**r) for _, rows in sorted(kept.of("PLAY_UNDRAWN").items()) for r in rows], behind(table, kept)
-    bnd, floor_mv = lowpack.bounds(boots, had), read_table(out).floor_mv
+    bnd, floor_mv = lowpack.bounds(boots, had).kinds, read_table(out).floor_mv
     table, new, applied, dropped = needs(kept, out)
     draw, _, _ = draw_of(kept)
     if args.json:

@@ -310,6 +310,10 @@ def format_check(rows: list[dict]) -> str:
             L.append(f"{which:12s} {SWING_TRUTH[which]:+8.3f} "
                      f"{sg.get('diff_deg') or 0.0:+8.3f} {sg.get('pm') or 0.0:7.3f}  sign {sg.get('sign')}")
         L.append("")
+    if off := [(abs(r["values"][k] - r["truth"][k]) / r["pm"][k]) for r in rows for k in r["truth"] if r["pm"][k] > 0]:
+        rms = math.sqrt(sum(x * x for x in off) / len(off))
+        L.append(f"{len(off)} numbers of {len(rows)} runs: off by {rms:.2f} of their +- (rms; 1: the +- is right), {sum(x > P.LOOP_FIT_DIFFERS_PMS for x in off)} by "
+                 f"more than {P.LOOP_FIT_DIFFERS_PMS:g}: [loops.fit] block_pm_scale {P.LOOP_FIT_BLOCK_PM_SCALE:g} would be {P.LOOP_FIT_BLOCK_PM_SCALE * rms:.1f} by them")
     return "\n".join(L)
 
 

@@ -412,7 +412,7 @@ def recordings(paths: Iterable[str | Path]) -> list[Path]:
     return sorted(out)
 
 
-def boots(paths: Iterable[str | Path], bad: list[str] | None = None) -> Iterator[tuple[int, Stream]]:
+def joined(paths: Iterable[str | Path], bad: list[str] | None = None) -> Iterator[tuple[int, bytes, dict[str, Any]]]:
     """Each boot in the recordings named (files, folders), joined: every block of every file once ((boot, seq): the fullest
     copy), so that what several files hold (a whole boot, its runs, copies) is read once. In the boots' order, one at a
     time. meta: its number, when the mind started if a file says (mind_t0_ms), and live when its last block is of a fetch while
@@ -437,8 +437,12 @@ def boots(paths: Iterable[str | Path], bad: list[str] | None = None) -> Iterator
                 of[b.seq] = (len(raw), raw, bool(meta.get("live")))
     for boot in sorted(best):
         parts = [x for _, x in sorted(best.pop(boot).items())]
-        yield boot, parse_blocks(b"".join(raw for _, raw, _ in parts), 
-                                 {"boot": boot, **began.get(boot, {}), **({"live": True} if parts[-1][2] else {})})
+        yield boot, b"".join(raw for _, raw, _ in parts), {"boot": boot, **began.get(boot, {}), **({"live": True} if parts[-1][2] else {})}
+
+
+def boots(paths: Iterable[str | Path], bad: list[str] | None = None) -> Iterator[tuple[int, Stream]]:
+    """... each as it is read (joined)."""
+    return ((boot, parse_blocks(raw, meta)) for boot, raw, meta in joined(paths, bad))
 
 
 def load_boot(path: str | Path, log: str | Path | None = None) -> Stream:

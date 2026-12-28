@@ -1,4 +1,5 @@
 #include "learn/travel.h"
+#include "learn/numbers.h"
 #include <algorithm>
 #include <map>
 #include <set>
@@ -10,8 +11,6 @@ namespace learn {
 
 namespace {
 constexpr double kTickS = KILO_TICK_MS / 1000.0;
-constexpr double kSpreadMinDps = KILO_LOOP_TRAVEL_SPREAD_MIN_DPS;
-constexpr size_t kMinTicks = KILO_LOOP_TRAVEL_MIN_TICKS;
 
 int gait_index(const std::string& name) {
   const engine::Gait* g = engine::find_gait(name.c_str());
@@ -26,7 +25,7 @@ double swing(const Values& v, size_t cycle) {
     size_t n = 0;
     for (size_t k = i; k < i + cycle; k++)
       if (!isnan(v[k])) lo = std::min(lo, v[k]), hi = std::max(hi, v[k]), n++;
-    if ((double)n >= (double)cycle * KILO_LOOP_TRAVEL_SWING_MIN_SHARE) all.push_back(hi - lo);
+    if ((double)n >= (double)cycle * numbers().loops.travel.swing_min_share) all.push_back(hi - lo);
   }
   return rounded(mean(all), 2);
 }
@@ -44,13 +43,12 @@ Trend trend(const std::vector<FromBoot>& from, double least_spread, int slope_di
   for (const FromBoot& f : from) all.push_back(f.at), by[f.boot].push_back(f.at);
   t.line = weighted_line(all, least_spread);
   if (!t.line.any) return t;
-  if (by.size() >= KILO_LOOP_TRAVEL_DRAWS_MIN_BOOTS) {
+  if (by.size() >= (size_t)numbers().loops.travel.draws_min_boots) {
     std::vector<const std::vector<Point>*> boots;
     for (const auto& b : by) boots.push_back(&b.second);
-    constexpr int kDraws = KILO_LOOP_TRAVEL_DRAWS;
     SeededRandom chance(1);
     Values slopes, at0s;
-    for (int i = 0; i < kDraws; i++) {
+    for (int i = 0; i < numbers().loops.travel.draws; i++) {
       std::vector<Point> again;
       for (size_t k = 0; k < boots.size(); k++) {
         const auto& b = *boots[(size_t)(chance.random() * (double)boots.size())];
@@ -59,7 +57,7 @@ Trend trend(const std::vector<FromBoot>& from, double least_spread, int slope_di
       const Weighted w = weighted_line(again, least_spread);
       if (w.any) slopes.push_back(w.slope), at0s.push_back(w.at0);
     }
-    if ((double)slopes.size() >= kDraws * KILO_LOOP_TRAVEL_DRAWS_MIN_SHARE)
+    if ((double)slopes.size() >= numbers().loops.travel.draws * numbers().loops.travel.draws_min_share)
       t.slope_sd = rounded(spread_of_draws(slopes), slope_digits), t.at0_sd = rounded(spread_of_draws(at0s), at0_digits);
   }
   t.line.slope = rounded(t.line.slope, slope_digits);
@@ -72,7 +70,7 @@ Trend trend(const std::vector<FromBoot>& from, double least_spread, int slope_di
 bool turns(const Stretch& s, int gait, Motion mo) {
   return gait_index(s.gait) == gait && motion_of(s.direction) == mo && !isnan(s.yaw) && !isnan(s.wheels);
 }
-double weight_of(const Stretch& s) { return std::min(s.seconds, (double)KILO_LOOP_TRAVEL_WEIGHT_MAX_S); }
+double weight_of(const Stretch& s) { return std::min(s.seconds, (double)numbers().loops.travel.weight_max_s); }
 }  // namespace
 
 std::vector<Stretch> stretches_of(const Walk& w, double offset, const planner::BodyModel& m) {
@@ -83,7 +81,7 @@ std::vector<Stretch> stretches_of(const Walk& w, double offset, const planner::B
   for (size_t i = 0; i < w.settings.size(); i++) {
     const Setting& set = w.settings[i];
     if (!set.walking || !set.pending.empty()) continue;
-    const auto from = ticks.lower_bound(set.tick + KILO_LOOP_TRAVEL_SETTLE_TICKS);
+    const auto from = ticks.lower_bound(set.tick + numbers().loops.travel.settle_ticks);
     const int64_t until = i + 1 < w.settings.size() ? w.settings[i + 1].tick : end;
     Values yaw, turned, corr_roll, corr_nose, roll, roll_plan, nose, nose_plan;
     int64_t first = 0, last = 0;
@@ -102,7 +100,7 @@ std::vector<Stretch> stretches_of(const Walk& w, double offset, const planner::B
       const engine::Push p = push_between(*before->second.sent, *t.sent);
       if (p.both) turned.push_back(engine::wheels_dps(m, (p.side[1] - p.side[0]) / 2 / kTickS));
     }
-    if (yaw.size() < kMinTicks) continue;
+    if (yaw.size() < (size_t)numbers().loops.travel.min_ticks) continue;
     for (auto k = ticks.find(first); k != ticks.end() && k->first <= last; ++k) {
       const Tick& t = k->second;
       roll.push_back(t.read != nullptr ? t.read->t.roll / 16.0 : NAN), roll_plan.push_back(t.planned() ? t.roll() : NAN);
@@ -116,7 +114,7 @@ std::vector<Stretch> stretches_of(const Walk& w, double offset, const planner::B
     s.seconds = rounded((double)yaw.size() * kTickS, 2);
     s.offset = rounded(offset, 3);
     s.yaw = rounded(mean(yaw), 2);
-    if (turned.size() * 2 >= kMinTicks) s.wheels = rounded(mean(turned), 2);
+    if (turned.size() * 2 >= (size_t)numbers().loops.travel.min_ticks) s.wheels = rounded(mean(turned), 2);
     s.roll_swing = swing(roll, cycle), s.roll_swing_plan = swing(roll_plan, cycle);
     s.nose_swing = swing(nose, cycle), s.nose_swing_plan = swing(nose_plan, cycle);
     s.corr_roll = rounded(mean(corr_roll), 2), s.corr_nose = rounded(mean(corr_nose), 2);
@@ -171,9 +169,9 @@ std::vector<Turning> turning(const std::vector<Stretch>& all, const planner::Bod
         t.seconds = rounded(t.seconds, 1);
         t.own = rounded(mean(boots), 2), t.own_sd = rounded(sd(boots), 2);
         t.off = rounded(off / weights, 2), t.off_rms = rounded(sqrt(square / weights), 2);
-        t.by_wheels = trend(by_wheels, kSpreadMinDps, 3, 2);
-        t.by_speed = trend(by_speed, KILO_LOOP_TRAVEL_SPREAD_MIN_MM_S, 4, 2);
-        t.by_pack = trend(by_pack, KILO_LOOP_TRAVEL_SPREAD_MIN_V, 2, 1);
+        t.by_wheels = trend(by_wheels, numbers().loops.travel.spread_min_dps, 3, 2);
+        t.by_speed = trend(by_speed, numbers().loops.travel.spread_min_mm_s, 4, 2);
+        t.by_pack = trend(by_pack, numbers().loops.travel.spread_min_v, 2, 1);
       }
       out.push_back(t);
     }
@@ -196,7 +194,7 @@ HeldOut turning_held_out(const std::vector<Stretch>& all, const planner::BodyMod
         std::vector<Point> others;
         for (size_t i = 0; i < boots.size(); i++)
           if (i != k) others.insert(others.end(), boots[i]->begin(), boots[i]->end());
-        return weighted_line(others, kSpreadMinDps);
+        return weighted_line(others, numbers().loops.travel.spread_min_dps);
       },
       [&](const Weighted& l, size_t k) {
         LeftOver left;
@@ -207,7 +205,7 @@ HeldOut turning_held_out(const std::vector<Stretch>& all, const planner::BodyMod
 }
 
 bool ground_counts(double commanded_mm, double ground_err) {
-  return commanded_mm >= KILO_LOOP_TRAVEL_GROUND_PUSH_MIN_MM && ground_err <= KILO_LOOP_TRAVEL_GROUND_ERR_MAX;
+  return commanded_mm >= numbers().loops.travel.ground_push_min_mm && ground_err <= numbers().loops.travel.ground_err_max;
 }
 
 Ground ground(const Values& counted) {

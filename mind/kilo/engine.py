@@ -407,29 +407,26 @@ def servo_s(body: BodyModel | None = None) -> float:
 
 
 def walk_error(readings, body: BodyModel | None = None) -> dict | None:
-    """The model's error over a walk's readings (kernel/mind/planner/errors.h: its offset, lag and spike);
+    """The model's error over a walk's readings (kernel/mind/learn/walk_error.h: its offset, lag and spike);
     None with too few. ``readings``: (tick unwrapped, measured pitch, roll, predicted pitch, roll, the board's
     correction pitch, roll), degrees."""
     rs = list(readings)
-    a = (core.struct("kc_walk_reading") * len(rs))(*rs)
-    o = _new("kc_walk_error_says")
-    if not core.lib().kc_walk_error(_on(body), a, len(rs), C.byref(o)):
+    a = (core.struct("kl_walk_reading") * len(rs))(*rs)
+    o = _new("kl_walk_error")
+    if not core.lib().kl_walk_error_of(_on(body), a, len(rs), C.byref(o)):
         return None
-    d = {k: round(v, 2) for k, v in core.as_dict(o).items()}
-    if not d.pop("has_lag"):
-        d["lag_ms"] = d["lag_quality"] = None
-    return d
+    return {k: None if v != v else round(v, 2) for k, v in core.as_dict(o).items()}
 
 
-def lag_ticks(readings, max_ticks: int = 25, body: BodyModel | None = None) -> tuple[int | None, float | None]:
+def lag_ticks(readings, max_ticks: int = 25, body: BodyModel | None = None) -> tuple[float | None, float | None]:
     """How many ticks (0 to max_ticks) a measured angle comes after the predicted one, and the correlation there
-    (planner/errors.h best_lag); (None, None) while the prediction hardly moves. ``readings``: (tick unwrapped,
-    measured, predicted), degrees."""
-    a = (core.struct("kc_walk_reading") * len(readings))(*((t, 0, m, 0, p, 0, 0) for t, m, p in readings))
-    k, q = C.c_int(), C.c_float()
-    if not core.lib().kc_walk_lag(_on(body), a, len(a), max_ticks, C.byref(k), C.byref(q)):
+    (kernel/mind/learn/lag.h likest); (None, None) while the prediction hardly moves, or when they are most alike at either
+    end. ``readings``: (tick unwrapped, measured, predicted), degrees."""
+    a = (core.struct("kl_walk_reading") * len(readings))(*((t, 0, m, 0, p, 0, 0) for t, m, p in readings))
+    k, q = C.c_double(), C.c_double()
+    if not core.lib().kl_walk_lag(_on(body), a, len(a), max_ticks, C.byref(k), C.byref(q)):
         return None, None
-    return k.value, round(q.value, 2)
+    return round(k.value, 2), round(q.value, 2)
 
 
 def lies(pitch: float, roll: float, body: BodyModel | None = None) -> str:

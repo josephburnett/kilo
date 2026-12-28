@@ -10,9 +10,10 @@
 
 namespace kilo {
 
-// The number of that name ("loops.walk.gate_deg"), one of a row as "battery.draw.sag_mv.3", set to v. False: *why.
-inline bool set_number(ModelNumbers* numbers, const char* name, double v, char (&why)[160]) {
-  for (const auto& b : ModelNumbers::kBuiltIn) {
+// N: Numbers of either kind. The number of that name ("loops.walk.gate_deg"), one of a row as "battery.draw.sag_mv.3", set to v. False: *why.
+template <class N>
+bool set_number(N* numbers, const char* name, double v, char (&why)[160]) {
+  for (const auto& b : N::kBuiltIn) {
     const size_t n = strlen(b.key);
     if (strncmp(b.key, name, n) == 0 && (name[n] == '\0' || name[n] == '.')) {
       snprintf(why, sizeof why, "%s cannot be set: %s", name, b.why);
@@ -34,7 +35,8 @@ inline bool set_number(ModelNumbers* numbers, const char* name, double v, char (
   if (!found) snprintf(why, sizeof why, "the model has no number %s", name);
   return found;
 }
-inline bool set_numbers(ModelNumbers* numbers, const char* const* names, const double* values, int n, char (&why)[160]) {
+template <class N>
+bool set_numbers(N* numbers, const char* const* names, const double* values, int n, char (&why)[160]) {
   for (int i = 0; i < n; i++)
     if (!set_number(numbers, names[i], values[i], why)) return false;
   return true;

@@ -1,45 +1,21 @@
-// What the mind judges as it runs, asked again over a recording: the walk's error (planner/errors.h), how he lies
+// What the mind judges as it runs, asked again over a recording: how he lies
 // (intent/estimate.h), where the floor comes into the range (perception/range.h). A recording through the stages
 // is replay.h's.
 #include <stdio.h>
 #include <memory>
-#include <vector>
 #include "core.h"
 #include "engine/gait.h"
 #include "perception/range.h"
 #include "intent/estimate.h"
-#include "planner/errors.h"
 #include "tricks/model.h"
 
 using namespace kilo;
 
 namespace {
 int16_t a16(float deg) { return (int16_t)planner::round_i(deg * 16); }
-
-std::vector<planner::ErrorSample> samples(const kc_walk_reading* in, int n) {
-  std::vector<planner::ErrorSample> s;
-  for (int i = 0; i < n; i++)
-    s.push_back({in[i].tick, in[i].pitch, in[i].roll, in[i].ref_pitch, in[i].ref_roll, in[i].corr_pitch,
-                 in[i].corr_roll});
-  return s;
-}
 }  // namespace
 
 extern "C" {
-
-int kc_walk_error(const kc_body* b, const kc_walk_reading* in, int n, kc_walk_error_says* out) {
-  const std::vector<planner::ErrorSample> s = samples(in, n);
-  planner::ErrorEstimate e = {};
-  if (!planner::estimate(*b, {s.data(), n, 0, n}, &e)) return 0;
-  *out = {(int32_t)e.samples, e.has_lag,   e.offset_pitch_deg, e.offset_roll_deg, e.lag_ms,
-          e.lag_quality,      e.spike_deg, e.corr_pitch_deg,   e.corr_roll_deg};
-  return 1;
-}
-
-int kc_walk_lag(const kc_body* b, const kc_walk_reading* in, int n, int max_ticks, int* ticks, float* quality) {
-  const std::vector<planner::ErrorSample> s = samples(in, n);
-  return planner::best_lag(*b, {s.data(), n, 0, n}, 0, max_ticks, ticks, quality);
-}
 
 const char* kc_lies(const kc_body* b, float pitch, float roll) {
   using intent::Cmd;
