@@ -928,6 +928,20 @@ class Maker {
       say(h.detail, names);
     }
     event_count("gyro faults", KILO_EVENT_IMU_FAULT);
+    if (r_.settles()) {  // (an older recording does not say how the attitude came to be believed)
+      const auto waits = r_.of<kilo_rec_settled_t>(KILO_WALK_RECORD_SETTLED);
+      kr_health& h = count("attitudes never confirmed", 0, "starts of the motion sensor");
+      for (const auto& w : waits) {
+        h.of += w.v.how == KILO_SETTLED_HOW_WAITS;
+        if (w.v.how != KILO_SETTLED_HOW_TAKEN) continue;
+        one(&h, w.t_us);
+        const double off = std::max(abs(w.v.off_pitch), abs(w.v.off_roll)) / 256.0;
+        if (off >= h.worst) h.worst = off, h.worst_us = at(w.t_us);
+        snprintf(h.detail, sizeof h.detail, "taken as it was after %.1f s, %u of %u readings failed", w.v.waited_ms / 1000.0, (unsigned)w.v.failed, (unsigned)w.v.compared);
+      }
+      for (const auto& w : waits)
+        if (w.v.how == KILO_SETTLED_HOW_PROVEN) say(h.detail, h.detail + std::string("; confirmed later"));
+    }
     raw_imu();
     if (r_.reasons()) {  // (an older recording says it in its log's words alone)
       const auto asks = r_.of<kilo_rec_board_ask_t>(KILO_WALK_RECORD_BOARD_ASK);

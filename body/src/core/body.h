@@ -83,6 +83,7 @@ struct Body {
   uint8_t imu_stale_run, imu_err_run;
   uint16_t imu_stale_total;
   uint8_t settled;  // ticks in a row the accelerometer has agreed with the attitude, up to SETTLED_TICKS: there it stays
+  uint16_t settling;  // ticks since the sensor started, until then
 };
 
 // warm_angles: canonical-order angles read back from the PCA9685, or null
@@ -121,7 +122,9 @@ inline bool body_stream_on(const Body& b) { return stream_on(b.stream); }
 inline bool body_fallen(const Body& b) { return b.fall.state != FS_UPRIGHT; }
 // Past the fall's angles for as long as a fall takes, or fallen (TELEMETRY flag DOWN).
 inline bool body_down(const Body& b) { return b.fall.past >= FALL_SAMPLES || body_fallen(b); }
-// The attitude has agreed with the accelerometer since the motion sensor started (TELEMETRY flag SETTLING: not yet).
+// The attitude has agreed with the accelerometer since the motion sensor started, or SETTLED_MOST_TICKS are over and it
+// is taken as it is: the mind says which (TELEMETRY flag SETTLING: not yet).
+#define SETTLED_MOST_TICKS KILO_BOARD_IMU_SETTLED_MOST_TICKS
 #define SETTLED_TICKS KILO_BOARD_IMU_SETTLED_TICKS
 inline bool body_settled(const Body& b) { return b.settled >= SETTLED_TICKS; }
 // SET_BALANCE goal: enable, Kp (Q8), Kd (ms), dead band and clamp (deg).

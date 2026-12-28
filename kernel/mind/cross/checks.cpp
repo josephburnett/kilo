@@ -19,7 +19,7 @@ double gap_us(const state::Body& body) { return body.numbers.loops.cross.gap_ms 
 
 // ---- the board's clock ---------------------------------------------------------------------
 
-void board_clock(const state::Body& body, const state::Reading& r, const BoardProto& board, BoardClock* c) {
+void board_clock(const state::Body&, const state::Reading& r, BoardClock* c) {
   if (c->due || c->said_us == 0) {
     c->readings = c->together = 0;
     c->late_max_us = 0;
@@ -36,13 +36,6 @@ void board_clock(const state::Body& body, const state::Reading& r, const BoardPr
   c->late_sum_us += late;
   if (late > c->late_max_us) c->late_max_us = (uint32_t)d_min((double)late, 4e9);
   c->due = r.heard_us - c->said_us >= kSayUs;
-  c->settled = board.tells_settling() ? !(r.t.flags & KILO_TELEMETRY_FLAGS_SETTLING)
-                                      : (double)c->clock.tick() * KILO_TICK_MS >= body.numbers.sources.gyro.attitude_settle_ms;
-}
-
-void time_reading(const BoardClock& clock, state::Reading* r) {
-  r->at_us = (uint64_t)clock.taken_us;
-  r->settled = clock.settled;
 }
 
 kilo_rec_board_clock_t BoardClock::record() const {

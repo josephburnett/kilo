@@ -55,6 +55,25 @@ def test_the_models_lags_are_the_recordings():
         assert got and all(abs(ms - told) < 5 for ms in got), (boot, got)
 
 
+def test_the_attitude_agrees_with_the_accelerometer_in_every_posture_recorded_and_its_zeros_are_the_models():
+    """What the board's settle test has to go by: the direction agrees within its limit, however long the accelerometer
+    has gravity; and with the model's zeros taken off that is one length in all of them."""
+    rows = [x for b in (32, 36, 37, 42, 44, 45)
+            for x in sources.gravities(recording.Recording(flight.read_file(REPO / "data" / f"rec-card-b{b}.krec")[1]))]
+    lies = {x["lies"] for x in rows}
+    assert {"LEVEL", "NOSE_UP", "ON_BACK"} <= lies
+    many = [x for x in rows if x["n"] >= 10]
+    assert many and all(x["off_deg"] < 0.5 < sources.limits()["gravity_deg"] for x in many)
+    lengths = {x["lies"]: x["g"] for x in rows if x["n"] >= 4}
+    assert lengths["ON_BACK"] - lengths["NOSE_UP"] > 0.03
+    zeroed = [x["zeroed_g"] for x in rows if x["n"] >= 4]
+    assert max(zeroed) - min(zeroed) < 0.015, zeroed
+    zeros, g, left = sources.zeros(rows)
+    told = kilo_spec.load()["sources"]["gyro"]["accel_offset_counts"]
+    assert abs(zeros[0] - told[0]) < 150 and abs(zeros[2] - told[2]) < 100 and abs(g - 1) < 0.02 and left < 0.01, (zeros, g, left)
+    assert sources.zeros(rows[:4]) is None
+
+
 def rocking(fmt: int, leave_out: int | None = None, wrong: bool = False) -> recording.Recording:
     """He rocks; the recording has what the checks said, or lacks one, or says one wrong."""
     def tape() -> Tape:

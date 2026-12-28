@@ -139,7 +139,6 @@ struct Gathered {
   Gathered(const Recording& r, const state::Body& b) : body(b), ls(lags(b.numbers)) {
     joints.told_ms = b.numbers.sources.board.lag_ms;
     joints.said.resize(ls.size());
-    const cross::BoardProto board;  // (the clock is asked for the time alone)
     cross::BoardClock clock;
     state::Sent sent(body.numbers);
     state::Reading reading;
@@ -156,8 +155,8 @@ struct Gathered {
         reading.heard_us = (uint64_t)i.t_us;
         reading.count++;
         reading.t = r.as<kilo_telemetry_t>(i);
-        streams::BoardClock::run(body, reading, board, &clock);
-        cross::time_reading(clock, &reading);
+        streams::BoardClock::run(body, reading, &clock);
+        reading.at_us = (uint64_t)clock.taken_us;
         sent.on_reading(reading);
         read(reading, clock, sent);
         const double board = (double)clock.clock.tick() * KILO_TICK_MS / 1000;

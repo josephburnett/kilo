@@ -86,7 +86,7 @@ const LinkCounters& link_counters(void) { return L.cnt; }
 static inline uint16_t rd16(const uint8_t* p) { return (uint16_t)(p[0] | (p[1] << 8)); }
 
 // How long a reply or ACK may wait for TX room: well past a full drain of the
-// 128 B ring at 250000 baud (128 x 40 us = 5.12 ms). Longer means the UDRE ISR
+// ring at 250000 baud (KILO_TX_RING_BYTES x 40 us = 5.7 ms). Longer means the UDRE ISR
 // is not draining it; the frame is dropped then, instead of spinning until
 // the hardware watchdog reboots the body.
 #define TX_WAIT_US 8000u

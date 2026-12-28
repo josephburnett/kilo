@@ -227,5 +227,7 @@ const uint8_t* mpu_older(uint8_t* n) {
   return older[have ? KILO_IMU_SAMPLES_MAX - have : 0];
 }
 
+void mpu_not_read(void) { taken = 0; }
+
 uint16_t mpu_packet_count(void) { return packets; }
 uint16_t mpu_fifo_resets(void) { return resets; }

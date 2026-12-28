@@ -451,6 +451,39 @@ static void test_streams_and_priority(void) {
   CHECK(out.size() == 1 && out[0].payload[0] == KILO_EVENT_LINK_RESTORED);
 }
 
+// The most the board has to say in one tick, not a byte of it gone before the last is queued: every stream due, with a
+// pack sample and three motion samples. It fits, and an EVENT with it. Full of EVENTs, the least important go: the last
+// ones queued, each counted and told.
+static void test_worst_tick() {
+  const auto worst = [](int events, int cap) {
+    setup();
+    rx(KILO_MSG_SET_STREAM, 1, {2, 50, 1});
+    g_lh.drain = 0, g_lh.ring_used = 0, g_lh.cap = cap;
+    g_lh.raw.taken = g_lh.raw.n = 3;
+    b.batt.fresh = 1;
+    b.tick = 100;
+    for (int i = 0; i < events; i++) events_push(b.ev, EV_IR_KEY, (int16_t)i, b.tick, b.epoch);
+    link_tick();
+    std::vector<int> types;
+    for (const TxFrame& f : g_lh.take())
+      if (f.type != KILO_MSG_EVENT) types.push_back(f.type);
+    return types;
+  };
+  const int ring = KILO_TX_RING_BYTES - 1;
+  const std::vector<int> all = {KILO_MSG_TELEMETRY, KILO_MSG_BATTERY_RAW, KILO_MSG_JOINTS, KILO_MSG_IMU_RAW};
+  CHECK(worst(1, ring) == all && link_counters().tx_dropped == 0);
+  CHECKF(g_lh.ring_used == 129 + KILO_EVENT_LEN + KILO_FRAME_OVERHEAD && g_lh.ring_used <= ring, "%d bytes of %d", g_lh.ring_used, ring);
+  // two bytes short: IMU_RAW is left out, and an EVENT within the second says how many
+  CHECK(worst(0, 127) == std::vector<int>(all.begin(), all.end() - 1) && link_counters().tx_dropped == 1);
+  g_lh.drain = 1000, b.batt.fresh = 0;
+  int told = 0;
+  for (int i = 0; i < 50; i++) b.tick++, link_tick();
+  for (const TxFrame& f : g_lh.take()) told += f.type == KILO_MSG_EVENT && f.payload[0] == KILO_EVENT_TX_DROPPED ? i16(f.payload, 1) : 0;
+  CHECKF(told == 1, "%d told", told);
+  // the queue of events full: they go first, then what still has room
+  CHECK(worst(KILO_EVENT_QUEUE_DEPTH, ring) == (std::vector<int>{KILO_MSG_TELEMETRY}) && link_counters().tx_dropped == 3 && b.ev.count == 0);
+}
+
 // A stalled TX ring (the UDRE ISR not draining): a reply or ACK waits at
 // most TX_WAIT_US (8 ms) of link_hal_us() time, then is dropped and counted,
 // instead of spinning until the hardware watchdog fires. The command still
@@ -507,6 +540,7 @@ int main() {
   test_commands();
   test_times();
   test_streams_and_priority();
+  test_worst_tick();
   test_tx_stall();
   return report("link");
 }

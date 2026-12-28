@@ -281,6 +281,15 @@ int main() {
     // Fresh packets keep it healthy.
     run_more(1000000);
     CHECK(!g_body.imu_fault && mpu_packet_count() > 0);
+    // The samples of a tick go out once: a tick that does not read the sensor (a fault) had none.
+    kilo_imu_raw_t raw = {};
+    link_hal_imu_raw(&raw);
+    CHECKF(raw.taken > 0 && raw.n > 0, "%d taken", raw.taken);
+    g_body.imu_fault = 1;
+    attach_mpu(false);  // (nor can it be started again)
+    run_more(100000);
+    link_hal_imu_raw(&raw);
+    CHECKF(raw.taken == 0 && raw.n == 0, "%d taken by a tick that read none", raw.taken);
   }
 
   return report("hal_main");

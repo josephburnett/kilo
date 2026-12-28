@@ -294,7 +294,13 @@ Answer Requests::refuse(uint8_t reason, const char* why) {
   return a;
 }
 
+// No move plays on an attitude that is not to be believed yet (cross/settle.h): the watch could not hold him to the model.
+const char* Requests::unsettled() const {
+  return reading_.any() && !reading_.settled ? "which way up he is is not known yet: his board has just started" : nullptr;
+}
+
 Answer Requests::start_play(const Request& r) {
+  if (unsettled() != nullptr) return refuse(KILO_KEY_REASON_BOARD, unsettled());
   const char* why = nullptr;
   state::Moment from;
   const bool known = asking_ != nullptr && state::moment_now(asking_->now(), reading_, sent_, &from);
@@ -311,6 +317,7 @@ Answer Requests::start_play(const Request& r) {
 
 Answer Requests::start_walk(const Request& r) {
   const char* name = r.walk.gait != nullptr ? r.walk.gait->name : "walk";
+  if (!owner_.walking() && unsettled() != nullptr) return refuse(KILO_KEY_REASON_BOARD, unsettled());
   if (!owner_.walking() && battery_low_for(name)) return refuse(KILO_KEY_REASON_BATTERY, battery_why_);
   const char* why = walker_.start(r.walk);
   if (why != nullptr) return refuse(KILO_KEY_REASON_WALK, why);

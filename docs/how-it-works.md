@@ -122,12 +122,18 @@ His sources are held against each other by four stages (`kernel/mind/cross/check
 watch and record and change nothing he does, but the first: when each reading of the
 board was taken, by the mind's clock (`BOARD_CLOCK`). Every reader goes by
 that time and not by when the mind read it (`state/reading.h`), a play by the
-board's tick itself, which its keys count in. The same stage says when the
+board's tick itself, which its keys count in. A fifth stage (`cross/settle.h`) says when the
 board's attitude is to be believed: for some seconds after the board starts it is
 up to 50 degrees off while its sensor finds level (the board says so itself,
-`SETTLING`; for a recording of an older board the model has how long), and until then
+`SETTLING`, until its accelerometer points where the attitude has up; for a recording of an
+older board the model has how long), and until then
 nobody goes by it: he is in no posture, nothing touches him, nothing is
-compared with the model. His attitude as the
+compared with the model, and his eyes stay dark. That has an end, the same number on
+the board and in the mind (`[board_imu]` `settled_most_ticks`): past it the attitude is
+taken as it is, so he can be commanded and the watch compares. `SETTLED` says when
+the wait began, how it ended, how many readings failed the test and by how much the last
+one did; the run card counts the starts never confirmed; his eyes give the refused
+signal; and he does not get up by himself until the two have agreed after all. His attitude as the
 gyro's samples carry it on from a moment before, less the board's, and the
 accelerometer's up less it while he is still (`TILT_*`). The joints as the
 commands have them, less what the board puts out (`JOINTS_*`); where the
