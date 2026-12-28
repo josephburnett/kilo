@@ -9,6 +9,7 @@
 #include <stdint.h>
 #include <string>
 #include <vector>
+#include "learn/held_out.h"
 #include "learn/stats.h"
 #include "learn/walk.h"
 #include "planner/model.h"
@@ -53,6 +54,10 @@ struct RockSays {
   double longer_off = NAN;               // the longer swings' mean, measured less the model
 };
 RockSays rocking(const std::vector<Diagonal>& all, const planner::BodyModel& m);
+
+// How well the number that fits the others' trots best tells a boot's tips (deg), over the trots it is fitted to; nothing: no
+// extra time. sd: the number's own spread, by its fits without each boot (the jackknife's: they are of nearly the same boots).
+HeldOut rock_held_out(const std::vector<Diagonal>& all, const planner::BodyModel& m, double* sd_ms);
 
 // The pendulum's tips at extra_ms against the groups', held softly at the catch that fits them best, where the lifted
 // feet catch him (catch x tanh(tip / catch)): the rms and that catch.

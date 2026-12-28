@@ -16,8 +16,11 @@ generated from the spec is not its business: every build and every import makes 
 
 Idempotent: a second run finds nothing to do. ``--check`` writes nothing and exits 1 when any of it is stale
 (``test_data_is_refreshed`` runs it). ``--evidence`` prints what every learned number rests on. What it derives from the folder is
-cached (CACHE_DIR) under the folder's files, the spec and this checkout's code (CODE), so a check of a folder that has not
-changed takes a moment; reading data/ afresh takes a minute or two.
+cached (CACHE_DIR) under the folder's files, the spec and this checkout's code, so a check of a folder that has not
+changed takes a moment. When something has, a stage over a boot is run again where an input it names in ``[learning]`` (the
+boot's recording, a number, a file of its code) is not what its rows were made from, and nowhere else; what was run and why
+is told first (kilo.logs.learning Learner). ``--set loops.pack.step_s=20`` (again for more) says what the recordings would teach with
+another choice of the learning's own numbers (learning.TRIED), and writes nothing. ``--no-cache`` runs them all: a few minutes.
 """
 
 from __future__ import annotations
@@ -33,11 +36,12 @@ from typing import Any, Callable
 from kilo import protocol
 from kilo.logs import learning
 from kilo.logs.learning import Shows
+from kilo.logs.made_with import made_with
+from kilo.protocol import kilo_protocol as P
 from kilo.protocol import kilo_spec
 
 REPO = Path(__file__).resolve().parents[3]
-CACHE_VERSION = 8
-CODE = (("mind/kilo", (".py",)), ("kernel/mind", (".h", ".cpp")), ("kernel/host/core", (".h", ".cpp")))  # what derives
+CACHE_VERSION = 9
 CACHE_DIR = Path.home() / ".cache" / "kilo" / "refresh"
 HINT = "run python -m kilo.logs refresh"
 
@@ -50,6 +54,7 @@ class Derived:
     learned: str                     # learned.toml with the tables the recordings give
     held: list[str] = field(default_factory=list)       # what is not written, or got worse, and why
     shows: list[Shows] = field(default_factory=list)
+    ran: list[str] = field(default_factory=list)        # the stages that were run again, and why
 
 
 # ---- deriving ----------------------------------------------------------------------------------
@@ -66,33 +71,39 @@ def _key(folder: Path, learned: str, accept: tuple[str, ...]) -> str:
         h.update(f"{rel}:{st.st_size}:{st.st_mtime_ns}\n".encode())
     ix = folder / index.INDEX
     h.update(ix.read_bytes() if ix.exists() else b"")
-    code = [p for d, ends in CODE for p in (REPO / d).rglob("*") if p.suffix in ends]
-    for p in sorted(code):
-        h.update(p.relative_to(REPO).as_posix().encode())
-        h.update(p.read_bytes())
+    h.update(json.dumps(made_with("refresh.refresh")).encode())
     return h.hexdigest()[:24]
 
 
-def derive(folder: Path, learned: str, cache: bool = True, accept: tuple[str, ...] = ()) -> Derived:
-    """What the folder gives: the index, what each boot shows, what the model learns of it (cached)."""
+def derive(folder: Path, learned: str, cache: bool = True, accept: tuple[str, ...] = (), tried: dict[str, float] | None = None) -> Derived:
+    """What the folder gives: the index, what each boot shows, what the model learns of it (cached). ``tried``: with these numbers of the
+    learning in place of the spec's; nothing of that is cached."""
     from kilo.logs import index
 
     cp = CACHE_DIR / f"{_key(folder, learned, accept)}.json"
-    if cache and cp.exists():
+    if tried:
+        learning.go_by(tried)
+    if cache and not tried and cp.exists():
         try:
             d = json.loads(cp.read_text())
-            return Derived(d["index"], d["kept"], d["learned"], d["held"], [Shows(**o) for o in d["shows"]])
+            return Derived(d["index"], d["kept"], d["learned"], d["held"], [Shows(**o) for o in d["shows"]])  # (nothing was run)
         except (ValueError, TypeError, KeyError):
             pass
     ix = index.text(index.build(folder, index.load(folder)))
-    kept = learning.over_boots([folder], learned)
-    new, shows, held = learning.over_all(kept, learned, accept=accept)
-    d = Derived(ix, kept.text(), new, held, shows)
-    if cache:
+    kept_at, made_at = folder / learning.KEPT, CACHE_DIR / f"{hashlib.sha1(str(folder.resolve()).encode()).hexdigest()[:24]}.made"
+    was = learning.Kept.read(kept_at.read_text()) if kept_at.exists() else learning.Kept()
+    learner = learning.Learner(learned, made_at.read_text() if cache and made_at.exists() else "", tried)
+    kept = learning.over_boots([folder], learned, learner=learner, was=was)
+    new, shows, held = learning.over_all(kept, learned, accept=accept, learner=learner)
+    d = Derived(ix, kept.text(), new, held, shows, learner.report())
+    if cache and not tried:
         CACHE_DIR.mkdir(parents=True, exist_ok=True)
         tmp = cp.with_suffix(".part")
         tmp.write_text(json.dumps(asdict(d)))
         tmp.replace(cp)
+        tmp = made_at.with_suffix(".making")
+        tmp.write_text(learner.text())
+        tmp.replace(made_at)
     return d
 
 
@@ -180,6 +191,8 @@ class Result:
     held: list[str] = field(default_factory=list)      # what the folder says that is not written, and why
     wrote: list[str] = field(default_factory=list)     # the files written
     partial: list[str] = field(default_factory=list)   # the boots the folder holds only a part of
+    ran: list[str] = field(default_factory=list)       # the learning stages that were run again, and why
+    judged: list[str] = field(default_factory=list)    # how often the limits were wrong of the recorded plays, and of which
     evidence: list[str] = field(default_factory=list)  # what each learned number rests on (learning.evidence_report)
 
 
@@ -191,15 +204,16 @@ def _show_line(o: Shows) -> str:
 
 
 def refresh(folder: Path, write: bool = True, write_model: bool = False, cache: bool = True,
-            path: Path = kilo_spec.LEARNED, accept: tuple[str, ...] = ()) -> Result:
+            path: Path = kilo_spec.LEARNED, accept: tuple[str, ...] = (), tried: dict[str, float] | None = None) -> Result:
     """Everything derived from the folder: what is stale, what changed; written unless not write (and the single
     numbers only with write_model). path: the learned.toml (default the repository's)."""
     from kilo.cli_model import about_set, toml_set
-    from kilo.logs import index, learn, plan
+    from kilo.logs import index, learn, limits, plan
 
     res = Result()
     old = path.read_text()
-    d = derive(folder, old, cache, accept)
+    d = derive(folder, old, cache, accept, tried)
+    res.ran = d.ran
     res.partial = [f"boot {b['boot']}: partial, up to {b['partial_to_s']} s (Kilo was still in it at the fetch; the next "
                    "fetch replaces it)" for b in json.loads(d.index).get("boots", []) if b["partial_to_s"] is not None]
     for name, text, lines in ((index.INDEX, d.index, _index_lines), (learning.KEPT, d.kept, _kept_lines)):
@@ -217,12 +231,14 @@ def refresh(folder: Path, write: bool = True, write_model: bool = False, cache: 
         res.stale.append("the battery table, its bounds or the limits in protocol/learned.toml are not what the recordings give")
         res.lines += [*_battery_lines(old, d.learned), *_limit_lines(old, d.learned)] or ["learned.toml: its layout changed"]
     new, written = d.learned, []
+    bodies = learning.Kept.read(d.kept).bodies
     for o in d.shows:
-        if not o.differs or o.refused:
+        rule = learning.ruled(o.row(bodies), None, o)
+        if not rule.differs or o.refused:
             continue
         line = _show_line(o)
-        if not o.writable:
-            res.held.append(line + f": measured in fewer than {o.boots_min} boots, not written")
+        if not rule.enough:
+            res.held.append(line + f": measured in fewer than {o.boots_min or P.LOOP_EVIDENCE_BOOTS_MIN} boots, not written")
             continue
         table, key = o.number.rsplit(".", 1)
         res.stale.append(f"[{table}] {key} is not what the recordings show over the boots "
@@ -231,11 +247,12 @@ def refresh(folder: Path, write: bool = True, write_model: bool = False, cache: 
         if write_model and o.sets:
             new = about_set(toml_set(new, table, key, o.text), o.number.removeprefix("model."), o.source())
             written.append(o.number)
-    rows = learning.rows_of(d.shows, learning.Kept.read(d.kept).bodies, new, written)
+    rows = learning.rows_of(d.shows, bodies, new, written)
     if rows != learning.evidence(new):
         res.stale.append("[evidence] in protocol/learned.toml is not what the learned numbers rest on")
         res.lines += [f"evidence: {k}: {r['n']} {r['what']} in {len(r['boots'])} boots" for k, r in rows.items() if learning.evidence(new).get(k) != r]
         new = learning.with_evidence(new, rows)
+    res.judged = limits.misjudged(learning.Kept.read(d.kept)) + learning.no_better(rows)
     res.evidence = learning.evidence_report(rows) + learn.on_three_feet(learning.Kept.read(d.kept))
     if write and new != old:
         path.write_text(new)
@@ -246,9 +263,9 @@ def refresh(folder: Path, write: bool = True, write_model: bool = False, cache: 
 
 
 def report(res: Result, write: bool) -> str:
-    L = list(res.lines)
-    L += res.partial
+    L = [*res.ran, *res.lines, *res.partial]
     L += [f"told: {h}" for h in res.held]
+    L += res.judged
     if res.wrote:
         L += [f"wrote {w}" for w in res.wrote]
     elif not res.stale:
@@ -288,8 +305,9 @@ def main(args: argparse.Namespace) -> int:
         print(f"{folder} is not the repository's data/: its recordings do not write the repository's spec "
               "(--check only)", file=sys.stderr)
         return 1
-    res = refresh(folder, write=not args.check, write_model=args.write, cache=not args.no_cache, accept=tuple(args.accept or ()))
-    print(report(res, not args.check))
+    tried = {k: float(v) for k, _, v in (x.partition("=") for x in args.set or ())}
+    res = refresh(folder, write=not args.check and not tried, write_model=args.write and not tried, cache=not args.no_cache, accept=tuple(args.accept or ()), tried=tried)
+    print(report(res, not args.check and not tried))
     if args.evidence:
         print("\n".join(res.evidence))
     return 1 if args.check and res.stale else 0

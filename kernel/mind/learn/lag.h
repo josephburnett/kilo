@@ -20,6 +20,13 @@
 namespace kilo {
 namespace learn {
 
+// Where two sources are most alike, of the comparisons from..to: the place among the lags with its fraction, by a parabola about
+// the correlation's top; and that correlation. NAN: none known, or it is the first or the last lag: the likest may lie beyond.
+struct Likest {
+  double at = NAN, corr = NAN;
+};
+Likest likest(const std::vector<Values>& said, const Values& seen, size_t from, size_t to);
+
 struct Pair {
   const char* name;     // "gyro roll"
   const char* source;   // the source whose lag it is ([stream_sources]) ...

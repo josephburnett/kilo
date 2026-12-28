@@ -1,4 +1,5 @@
 #include "learn/wall.h"
+#include "learn/numbers.h"
 #include <algorithm>
 #include "perception/stillness.h"
 
@@ -7,11 +8,9 @@ namespace learn {
 
 namespace {
 constexpr double kTickS = KILO_TICK_MS / 1000.0;
-constexpr double kStrayMm = KILO_LOOP_WALL_STRAY_MM, kSkipS = KILO_LOOP_WALL_STEADY_SKIP_S;
 constexpr int kShared = 3;  // a range is the median of the last three readings (perception/range.h): one in three is new
-constexpr int64_t kSettleUs = KILO_LOOP_WALL_HEAD_SETTLE_MS * 1000ll;
 
-// When the head was straight ahead: from kSettleUs after it was told to be, or was let go (it follows the posture,
+// When the head was straight ahead: from (int64_t)(numbers().loops.wall.head_settle_ms * 1000ll) after it was told to be, or was let go (it follows the posture,
 // whose head is straight); held elsewhere, after the board lets go by itself.
 class Head {
  public:
@@ -21,8 +20,8 @@ class Head {
       if (!w.in(h.t_us)) continue;
       const bool held = h.v.mode == KILO_HEAD_MODE_HOLD, straight = !held || (h.v.pan == 0 && h.v.tilt == 0);
       if (said_.empty() || h.v.mode != was.mode || h.v.pan != was.pan || h.v.tilt != was.tilt)
-        said_.push_back({h.t_us, h.t_us + kSettleUs});
-      if (!straight) said_.back().straight_us = h.t_us + KILO_HEAD_HOLD_MS * 1000ll + kSettleUs;
+        said_.push_back({h.t_us, h.t_us + (int64_t)(numbers().loops.wall.head_settle_ms * 1000ll)});
+      if (!straight) said_.back().straight_us = h.t_us + KILO_HEAD_HOLD_MS * 1000ll + (int64_t)(numbers().loops.wall.head_settle_ms * 1000ll);
       was = h.v;
     }
   }
@@ -151,7 +150,7 @@ bool wall_walk(const Walk& w, const std::vector<Sighted>& ranges, double offset,
     if (!w.in(p.t_us)) continue;
     if (p.t_us < first_us && p.v.posture != asked) {
       asked = p.v.posture;
-      if (asked == KILO_POSTURE_STAND) stood_us = p.t_us + KILO_LOOP_WALL_STAND_MS * 1000ll;
+      if (asked == KILO_POSTURE_STAND) stood_us = p.t_us + numbers().loops.wall.stand_ms * 1000ll;
       else if (asked != KILO_POSTURE_STANCE) stood_us = INT64_MAX;
     }
     if (p.t_us > last_us && until_us == INT64_MAX && p.v.posture != KILO_POSTURE_STANCE && p.v.posture != KILO_POSTURE_STAND)
@@ -171,13 +170,13 @@ bool wall_walk(const Walk& w, const std::vector<Sighted>& ranges, double offset,
     const Sighted& s = ranges[at_range];
     const double t = (double)(x.tick - k0) * kTickS, pitch = x.t.pitch / 16.0;
     if (x.t_us >= until_us) leave(Left::Posture);
-    else if (t < -KILO_LOOP_WALL_STILL_WINDOW_S || t > o.seconds + KILO_LOOP_WALL_END_WINDOW_S) continue;
+    else if (t < -numbers().loops.wall.still_window_s || t > o.seconds + numbers().loops.wall.end_window_s) continue;
     else if (s.seen == perception::Seen::NoEcho) leave(Left::NoEcho);
     else if (s.seen == perception::Seen::TooFar) leave(Left::TooFar);
     else if (!head.straight(x.t_us, x.t.flags & KILO_TELEMETRY_FLAGS_HEAD_HELD)) leave(Left::Head);
     else if (x.tick < k0 && (x.t_us < stood_us || x.t.mode != KILO_MODE_IDLE || !held[i])) leave(Left::NotStill);
     else if (s.seen == perception::Seen::Floor) leave(Left::Floor);
-    else if (fabs(heading[i]) > KILO_LOOP_WALL_HEADING_MAX_DEG) leave(Left::Turned);
+    else if (fabs(heading[i]) > numbers().loops.wall.heading_max_deg) leave(Left::Turned);
     else if (!s.has) leave(Left::Alone);
     else {
       const Ranged r = ranged(m, s.mm, pitch, heading[i]);
@@ -188,18 +187,18 @@ bool wall_walk(const Walk& w, const std::vector<Sighted>& ranges, double offset,
     }
   }
   o.used = (int)good.size();
-  if (o.used < KILO_LOOP_WALL_MIN_READINGS) return true;
+  if (o.used < numbers().loops.wall.min_readings) return true;
 
   // one flat wall: its distance falls by the ground's share of the push
   Values at, walls;
   for (const Range& g : good) at.push_back(g.pushed), walls.push_back(g.wall);
-  const Line all = robust_line(at, walls, kStrayMm);
+  const Line all = robust_line(at, walls, numbers().loops.wall.stray_mm);
   o.noise = rounded(kMedianOfThreeHides * neighbours_noise(walls), 1);
   const double sigma = std::max(o.noise, 1.0);
   if (all.any) {
     o.fit_ground = rounded(-all.b, 4), o.fit_ground_se = rounded(all.b_se, 4);
     o.fit_rms = rounded(all.rms, 1);
-    if (all.rms > KILO_LOOP_WALL_ONE_WALL_NOISES * sigma + KILO_LOOP_WALL_ONE_WALL_MM) o.no_wall = NoWall::NotOneWall;
+    if (all.rms > numbers().loops.wall.one_wall_noises * sigma + numbers().loops.wall.one_wall_mm) o.no_wall = NoWall::NotOneWall;
   }
   Values before, after;
   for (const Range& g : good) {
@@ -211,7 +210,7 @@ bool wall_walk(const Walk& w, const std::vector<Sighted>& ranges, double offset,
   auto end_of = [&](const Values& stood, double pushed_mm, Term term) {
     End e;
     e.n = (int)stood.size();
-    e.still = e.n >= KILO_LOOP_WALL_STILL_MIN_READINGS;
+    e.still = e.n >= numbers().loops.wall.still_min_readings;
     if (e.still) {
       e.mm = rounded(median(stood), 1);
       err[(int)term] = kMedianSd * sigma / sqrt((double)e.n / kShared);
@@ -227,15 +226,15 @@ bool wall_walk(const Walk& w, const std::vector<Sighted>& ranges, double offset,
   o.end = end_of(after, o.commanded, Term::End);
   if (isnan(o.start.mm) || isnan(o.end.mm)) return true;
   o.travel = rounded(o.start.mm - o.end.mm, 1);
-  if (!taped) err[(int)Term::Sound] = KILO_LOOP_WALL_SOUND_SHARE * fabs(o.travel);
-  err[(int)Term::Square] = o.start.mm * (1 - cos(radians(KILO_LOOP_WALL_START_SQUARE_DEG)));
+  if (!taped) err[(int)Term::Sound] = numbers().loops.wall.sound_share * fabs(o.travel);
+  err[(int)Term::Square] = o.start.mm * (1 - cos(radians(numbers().loops.wall.start_square_deg)));
   if (o.offset_known) {
     std::map<int64_t, double> turned;
     for (size_t i = 0; i < w.read.size(); i++) turned[w.read[i].tick] = heading[i];
     const auto next = turned.upper_bound(k1);
     const double last = next == turned.begin() ? 0 : std::prev(next)->second;
     o.heading = rounded(last, 1);
-    o.heading_err = rounded(KILO_LOOP_WALL_OFFSET_ERR_DPS * o.seconds, 2);
+    o.heading_err = rounded(numbers().loops.wall.offset_err_dps * o.seconds, 2);
     err[(int)Term::Heading] = o.end.mm * fabs(sin(radians(last))) * radians(o.heading_err);
     // sideways: he went along his heading at the pace the readings say
     const double share = o.commanded != 0 ? o.travel / o.commanded : 1;
@@ -247,7 +246,7 @@ bool wall_walk(const Walk& w, const std::vector<Sighted>& ranges, double offset,
     }
     o.drift = rounded(y, 1);
   } else {
-    err[(int)Term::NoHeading] = fabs(o.travel) * KILO_LOOP_WALL_NO_HEADING_SHARE;
+    err[(int)Term::NoHeading] = fabs(o.travel) * numbers().loops.wall.no_heading_share;
   }
   err[(int)Term::Pitch] = o.pitch_corr / 2;
   double square = 0;
@@ -265,13 +264,13 @@ bool wall_walk(const Walk& w, const std::vector<Sighted>& ranges, double offset,
   bool forward = true;
   for (AtSpeed& s : o.stretches) {
     Values t, wall, feet_mm;
-    const double from = s.from_s + kSkipS;
+    const double from = s.from_s + numbers().loops.wall.steady_skip_s;
     for (const Range& g : good)
       if (g.t >= from && g.t <= s.to_s) t.push_back(g.t), wall.push_back(g.wall), feet_mm.push_back(g.pushed);
     s.n = (int)t.size();
     forward = forward && s.speed_set > 0;
-    if (s.n < KILO_LOOP_WALL_STRETCH_MIN_READINGS || s.to_s - s.from_s - kSkipS < KILO_LOOP_WALL_STRETCH_MIN_S) continue;
-    const Line speed = robust_line(t, wall, kStrayMm), fed = line(t, feet_mm);
+    if (s.n < numbers().loops.wall.stretch_min_readings || s.to_s - s.from_s - numbers().loops.wall.steady_skip_s < numbers().loops.wall.stretch_min_s) continue;
+    const Line speed = robust_line(t, wall, numbers().loops.wall.stray_mm), fed = line(t, feet_mm);
     if (speed.any) s.speed = rounded(-speed.b, 1), s.speed_se = rounded(speed.b_se, 1);
     if (fed.any) s.feet = rounded(fed.b, 1);
     if (s.period_ms > 0) s.per_cycle = rounded(s.speed * s.period_ms / 1000, 1), s.feet_per_cycle = rounded(s.feet * s.period_ms / 1000, 1);
@@ -281,7 +280,7 @@ bool wall_walk(const Walk& w, const std::vector<Sighted>& ranges, double offset,
 }
 
 bool says_ground(const WallWalk& w) {
-  return w.no_wall == NoWall::Is && !isnan(w.ground) && w.used >= KILO_LOOP_TRAVEL_WALL_READINGS && !w.steered &&
+  return w.no_wall == NoWall::Is && !isnan(w.ground) && w.used >= numbers().loops.travel.wall_readings && !w.steered &&
          std::all_of(w.stretches.begin(), w.stretches.end(), [&w](const AtSpeed& s) { return s.gait == w.gait; });
 }
 

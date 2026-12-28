@@ -5,13 +5,16 @@
 #include <algorithm>
 #include <memory>
 #include "learn.h"
+#include "learn/evidence.h"
 #include "learn/held_out.h"
+#include "learn/low.h"
 #include "learn/pack.h"
 #include "over.h"
 
 using namespace kilo;
 using namespace kilo::learn;
 
+static_assert(kKlFails == kFails);
 static_assert(kKlLoads == kLoads && kKlLevels == kLevels);
 static_assert(kKlGroups == engine::kServoGroups && kKlLevelsAsked == engine::kLoadLevels);
 
@@ -57,17 +60,89 @@ std::vector<Shown> shown_in(const kl_shown* plays, int n) {
   for (int i = 0; i < n; i++) {
     const kl_shown& x = plays[i];
     Shown& s = all[(size_t)i];
-    s.move = x.move, s.design = (uint16_t)x.design, s.boot = x.boot, s.outcome = (Outcome)x.outcome, s.legs = (Legs)x.legs;
+    s.move = x.move, s.design = (uint16_t)x.design, s.boot = x.boot, s.body = (uint8_t)x.body, s.off_deg = x.off_deg, s.outcome = (Outcome)x.outcome, s.legs = (Legs)x.legs;
     s.gave_group = x.gave_group;
     static_assert(sizeof s.past_s == sizeof x.past_s);
     memcpy(s.past_s, x.past_s, sizeof s.past_s);
   }
   return all;
 }
+Rests rests_in(const kl_rests* x) {
+  Rests r;
+  if (x == nullptr) return r;
+  r.boots = x->boots, r.his_body = x->his_body != 0, r.tally = x->tally != 0, r.by_hand = x->by_hand != 0;
+  if (x->boots_min > 0) r.boots_min = x->boots_min;
+  r.told = x->told, r.value = x->value, r.tolerance = x->tolerance;
+  r.left_out = x->left_out, r.left_out_sd = x->left_out_sd, r.nothing = x->nothing;
+  return r;
+}
 }  // namespace
 
 extern "C" {
 
+void kl_ruled(const kl_rests* now, const kl_rests* was, int accepted, kl_ruling* o) {
+  const Ruling r = ruled(rests_in(now), rests_in(was), accepted != 0);
+  *o = {r.differs, r.enough, r.worse, r.refused, r.writes, (r.cautions & kFewBoots) != 0, (r.cautions & kNotHisBody) != 0,
+        (r.cautions & kNoBetterThanNone) != 0};
+}
+void kl_tally(const kl_shown* plays, int n, kl_load_tally* loads, int* n_loads, kl_balance_tally* balance, int* n_balance, uint32_t* boots, int cap) {
+  const Tally t = tally(shown_in(plays, n));
+  int at = 0, i = 0;
+  const auto of = [&](const std::vector<uint32_t>& theirs, int32_t* from, int32_t* many) {
+    *from = at, *many = (int32_t)theirs.size();
+    for (uint32_t b : theirs)
+      if (at++ < cap) boots[at - 1] = b;
+  };
+  *n_loads = (int)t.loads.size(), *n_balance = (int)t.balance.size();
+  for (const LoadTally& r : t.loads) {
+    if (i >= cap) break;
+    kl_load_tally& x = loads[i++];
+    x = {};
+    say(x.move, r.move);
+    x.group = r.group, x.gave = r.gave;
+    copy(x.past_s, r.past_s);
+    of(r.boots, &x.boots_at, &x.n_boots);
+  }
+  i = 0;
+  for (const BalanceTally& r : t.balance) {
+    if (i >= cap) break;
+    kl_balance_tally& x = balance[i++];
+    x = {};
+    say(x.move, r.move);
+    x.body = r.body, x.design = r.design, x.held = r.held, x.off = r.off, x.fell = r.fell, x.gave = r.gave, x.off_deg = r.off_deg;
+    of(r.boots, &x.boots_at, &x.n_boots);
+  }
+}
+
+int kl_low(const kl_low_boot* boots, int n, const kl_low_sign* signs, kl_low_bound* bounds, const int32_t* raises, int cell_floor_mv, int* n_signs,
+           int* unforeseen) {
+  std::vector<LowBoot> all;
+  std::vector<std::vector<int>> places;  // of each boot's signs in the list
+  for (int i = 0; i < n; i++) {
+    const kl_low_boot& x = boots[i];
+    all.push_back({x.boot, x.low_mv, x.held_low_mv, x.flag_read != 0, {}});
+    places.emplace_back();
+    for (int j = x.signs_at; j < x.signs_at + x.n_signs; j++)
+      if (signs[j].kind >= 0) all.back().signs.push_back({(Fails)signs[j].kind, signs[j].mv, signs[j].ms, signs[j].at_low != 0}), places.back().push_back(j);
+  }
+  LowBounds had;
+  std::array<bool, kFails> up{};
+  for (int k = 0; k < kFails; k++) {
+    LowBound& h = had[(size_t)k];
+    h.survived_mv = bounds[k].survived_mv, h.survived_boot = bounds[k].survived_boot;
+    h.failed_mv = bounds[k].failed_mv, h.failed_boot = bounds[k].failed_boot, h.failed_ms = bounds[k].failed_ms;
+    up[(size_t)k] = raises[k] != 0;
+  }
+  const LowBounds b = low_bounds(all, had);
+  for (int k = 0; k < kFails; k++) {
+    const LowBound& x = b[(size_t)k];
+    bounds[k] = {x.survived_mv, x.survived_boot, x.failed_mv, x.failed_boot, x.boot_at < 0 ? -1 : places[(size_t)x.boot_at][(size_t)x.sign_at], x.failed_ms};
+  }
+  const LowJudged j = low_judged(all);
+  *n_signs = j.signs, *unforeseen = j.unforeseen;
+  return low_floor(cell_floor_mv, up, b);
+}
+double kl_sd(const double* v, int n) { return sd(Values(v, v + n)); }
 void kl_held_out_middle(const double* boots, int n, int median, double told, kl_held_out* o) {
   *o = said(held_out(Values(boots, boots + n), median != 0 ? Middle::Median : Middle::Mean, told));
 }
@@ -81,14 +156,10 @@ void kl_held_out_misses(const kl_miss* misses, int n, kl_held_out* o) {
   for (int i = 0; i < n; i++) all.push_back({misses[i].boot, misses[i].off, misses[i].nothing});
   *o = said(held_out(all));
 }
-void kl_judged(const kl_shown* plays, int n, const void* body, int32_t* says, int32_t* wrong) {
+void kl_judged(const kl_shown* plays, int n, const void* body, kl_judged_says* o) {
   const std::vector<Shown> all = shown_in(plays, n);
-  const std::vector<int> judged = body != nullptr ? loads_judged(all, static_cast<const planner::BodyModel*>(body)->probe_step_s) : balance_judged(all);
-  for (int i = 0; i < n; i++) {
-    const Shown& p = all[(size_t)i];
-    says[i] = judged[(size_t)i];
-    wrong[i] = says[i] >= 0 && learn::wrong(says[i], body != nullptr ? p.legs == Legs::Held : p.outcome == Outcome::Held);
-  }
+  for (const Judged& j : body != nullptr ? loads_judged(all, static_cast<const planner::BodyModel*>(body)->probe_step_s) : balance_judged(all))
+    *o++ = {j.any ? j.says.says : -1, j.says.held, j.says.gave, j.failed_allowed(), j.held_refused()};
 }
 
 void* kl_pack_of(const void* r) { return new Pack(pack_of(*static_cast<const recording::Recording*>(r))); }
@@ -146,6 +217,20 @@ void kl_charge_read(const void* charge, kl_charge_point* points, double* servo_s
   }
   copy(servo_steps, c.servo_steps);
   for (const Spell& s : c.spells) *spells++ = {s.start_s, s.span_s, s.mv_per_min, s.load, s.first_mv, s.last_mv};
+}
+void* kl_charge_again(const kl_charge_point* points, int n, const double* servo_steps, int n_steps) {
+  auto c = std::make_unique<BootCharge>();
+  for (int i = 0; i < n; i++) {
+    c->points.push_back({points[i].t_s, points[i].mv, {}});
+    std::copy_n(points[i].spent, kLoads, c->points.back().spent.begin());
+  }
+  c->servo_steps.assign(servo_steps, servo_steps + n_steps);
+  return c.release();
+}
+void kl_charge_held_out(const void* const* charges, int n, kl_held_out* o) {
+  std::vector<BootCharge> boots;
+  for (int i = 0; i < n; i++) boots.push_back(charge_in(charges[i]));
+  *o = said(charge_held_out(boots));
 }
 void kl_charge_free(void* charge) { delete static_cast<BootCharge*>(charge); }
 

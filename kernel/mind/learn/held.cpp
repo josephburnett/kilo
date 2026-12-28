@@ -1,4 +1,5 @@
 #include "learn/held.h"
+#include "learn/numbers.h"
 #include <algorithm>
 #include <map>
 #include "engine/posture.h"
@@ -15,7 +16,6 @@ namespace {
 constexpr int64_t kBeforeUs = 200000, kAfterUs = 1000000;  // a move has him from this long before it to this long after
 constexpr int64_t kGapUs = 200000;                         // a hold ends where readings are missing for this long
 constexpr int64_t kWalkEndUs = 300000;                     // a walk's last strides are its stop
-constexpr double kHeldMinS = KILO_LOOP_HELD_MIN_S;
 constexpr double kArriveS = 0.3;                           // a frame counts as held this long after its last key
 constexpr int kRangeA16 = 480;                             // POSE carries its attitude within +-30 deg
 constexpr double kA16 = 1 / 16.0;
@@ -45,7 +45,8 @@ uint8_t nearest_posture(double nose_up, double roll) {
 }
 
 std::vector<Hold> holds_of(const Recording& r) {
-  const auto tel = r.of<kilo_telemetry_t>(KILO_WALK_RECORD_RX, KILO_MSG_TELEMETRY);
+  auto tel = r.of<kilo_telemetry_t>(KILO_WALK_RECORD_RX, KILO_MSG_TELEMETRY);
+  tel.erase(std::remove_if(tel.begin(), tel.end(), [](const auto& t) { return state::sensor_failed(t.v); }), tel.end());  // (a frozen attitude holds nothing)
   const std::vector<Play> all = plays(r);
   std::map<int64_t, Label> labels;  // by the reading's time
   std::vector<Busy> busy;
@@ -67,7 +68,7 @@ std::vector<Hold> holds_of(const Recording& r) {
         for (char& c : way) c = (char)tolower(c);
         char speed[16] = "?";
         if (steps[i].v.speed_asked >= 0) snprintf(speed, sizeof speed, "%.0f mm/s", steps[i].v.speed_asked / 10.0);
-        label(steps[i].t_us + us(KILO_LOOP_HELD_WALK_SETTLE_S), (i + 1 < steps.size() ? steps[i + 1].t_us : end) - kWalkEndUs,
+        label(steps[i].t_us + us(numbers().loops.held.walk_settle_s), (i + 1 < steps.size() ? steps[i + 1].t_us : end) - kWalkEndUs,
               {"walk " + std::string(r.text(*steps[i].item, 0)) + " " + way + " " + speed, "walk"});
       }
       continue;
@@ -80,7 +81,7 @@ std::vector<Hold> holds_of(const Recording& r) {
       const int64_t from = play->play_us + us((at + f.dur) * (KILO_TICK_MS / 1000.0) + kArriveS);
       at += f.dur + f.hold;
       const int64_t to = std::min(play->play_us + us(at * (KILO_TICK_MS / 1000.0)), stop);
-      if (to - from >= us(kHeldMinS)) label(from, to, {play->trick + " " + f.name, "frame"});
+      if (to - from >= us(numbers().loops.held.min_s)) label(from, to, {play->trick + " " + f.name, "frame"});
     }
   }
   for (const Play& p : all)
@@ -101,7 +102,7 @@ std::vector<Hold> holds_of(const Recording& r) {
         std::any_of(busy.begin(), busy.end(), [&](const Busy& b) { return b.from <= t.t_us && t.t_us <= b.to; }))
       continue;
     const auto last = std::upper_bound(changes.begin(), changes.end(), t.t_us);
-    if (last != changes.begin() && t.t_us - *(last - 1) < us(KILO_LOOP_HELD_SETTLE_S)) continue;
+    if (last != changes.begin() && t.t_us - *(last - 1) < us(numbers().loops.held.settle_s)) continue;
     const uint8_t asked = set > 0 ? sets[set - 1].v.posture : (uint8_t)KILO_POSTURE_LIMP;
     const bool told = asked != KILO_POSTURE_LIMP && asked != KILO_POSTURE_CALIB && asked != KILO_POSTURE_ZERO;
     const uint8_t is = told ? asked : nearest_posture(-t.v.pitch * kA16, t.v.roll * kA16);
@@ -114,19 +115,26 @@ std::vector<Hold> holds_of(const Recording& r) {
   const auto close = [&]() {
     if (of == nullptr || now.empty()) return;
     const double s = (double)(now.back()->t_us - now.front()->t_us) / 1e6;
-    if (s < kHeldMinS) return;
-    Values corr_nose, corr_roll, nose, roll;
+    if (s < numbers().loops.held.min_s) return;
+    Values corr_nose, corr_roll, nose, roll, is_nose, is_roll;
     for (const auto* t : now) {
       const kilo_telemetry_t& v = t->v;
       corr_nose.push_back(-v.corr_pitch * kA16), corr_roll.push_back(v.corr_roll * kA16);
+      is_nose.push_back(-v.pitch * kA16), is_roll.push_back(v.roll * kA16);
       if (v.ref_pitch == 0 && v.ref_roll == 0) continue;
       // (a reference at the end of POSE's range is the range's end, not the model's attitude)
       const PitchRoll<int32_t> off = tilt_off_a16(v.pitch, v.roll, v.ref_pitch, v.ref_roll);
       if (abs(v.ref_pitch) < kRangeA16) nose.push_back(-off.pitch * kA16);
       if (abs(v.ref_roll) < kRangeA16) roll.push_back(off.roll * kA16);
     }
-    out.push_back({of->pose, of->kind, now.front()->t_us, rounded(s, 2), (int)now.size(), rounded(mean(corr_nose), 3),
-                   rounded(mean(corr_roll), 3), rounded(mean(nose), 3), rounded(mean(roll), 3)});
+    Hold h;
+    h.pose = of->pose, h.kind = of->kind, h.t_us = now.front()->t_us, h.s = rounded(s, 2), h.n = (int)now.size();
+    h.as_asked = of->kind != "posture" || of->pose.rfind(kilo_posture_name(nearest_posture(mean(is_nose), mean(is_roll))), 0) == 0 ||
+                 (of->pose == "STANCE" && nearest_posture(mean(is_nose), mean(is_roll)) == KILO_POSTURE_STAND);
+    h.corr_nose_up = rounded(mean(corr_nose), 3), h.corr_roll = rounded(mean(corr_roll), 3);
+    h.nose_up = rounded(mean(is_nose), 3), h.roll = rounded(mean(is_roll), 3);
+    h.off_nose_up = rounded(mean(nose), 3), h.off_roll = rounded(mean(roll), 3);
+    out.push_back(h);
   };
   int64_t before = INT64_MIN;
   for (const auto& t : tel) {
@@ -148,7 +156,7 @@ std::vector<Hold> holds_of(const Recording& r) {
 Lasting lasting(const Values& v) {
   Lasting l;
   l.mean = mean(v), l.sd = sd(v);
-  l.off_zero = v.size() >= KILO_LOOP_HELD_MIN_HOLDS && fabs(l.mean) >= KILO_LOOP_HELD_MIN_OFF_DEG &&
+  l.off_zero = v.size() >= (size_t)numbers().loops.held.min_holds && fabs(l.mean) >= numbers().loops.held.min_off_deg &&
                fabs(l.mean) > 2 * l.sd / sqrt((double)v.size());
   return l;
 }

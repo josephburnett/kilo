@@ -4,6 +4,7 @@
 #include <string.h>
 #include "learn.h"
 #include "learn/fit.h"
+#include "numbers.h"
 
 using namespace kilo::learn;
 using kilo::sim::kJoints;
@@ -30,6 +31,14 @@ void say(const Known& k, kcd_known* o, kcd_best* parts, int cap) {
 }  // namespace
 
 extern "C" {
+
+int kcd_go_by(const char* const* names, const double* values, int n) {
+  LearnNumbers to;
+  char why[160];
+  const bool ok = kilo::set_numbers(&to, names, values, n, why);
+  if (ok) go_by(to);
+  return ok;
+}
 
 void* kcd_runs_new(int threads) { return new Runs(threads); }
 void kcd_runs_free(void* h) { delete static_cast<Runs*>(h); }

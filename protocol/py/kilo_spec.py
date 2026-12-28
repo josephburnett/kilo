@@ -62,7 +62,7 @@ def in_learned(key: str) -> bool:
 def named(number: str, patterns: Iterable[str]) -> bool:
     """Whether a list of numbers names this one: whole, by its table, or with * for a part of a name (a learning stage's
     `sets`, a row of data/plan.toml)."""
-    return any(fnmatch.fnmatchcase(number, p) or number.startswith(p + ".") for p in patterns)
+    return any(fnmatch.fnmatchcase(number, p) or fnmatch.fnmatchcase(number, p + ".*") for p in patterns)
 
 
 def load(learned: str | None = None) -> dict[str, Any]:
@@ -81,3 +81,35 @@ def join(texts: dict[str, str]) -> dict[str, Any]:
         except tomllib.TOMLDecodeError as e:
             raise SpecError(f"{name}: {e}") from None
     return spec
+
+
+def goes_by(patterns: Iterable[str], numbers: Iterable[str]) -> set[str]:
+    """Of these numbers those a learning stage's `goes_by` names: one after a ! takes away what is named before it."""
+    out: set[str] = set()
+    for p in patterns:
+        of = {n for n in numbers if named(n, [p.removeprefix("!")])}
+        out = out - of if p.startswith("!") else out | of
+    return out
+
+
+NUMBERS = ("params", "postures", "joints", "gait", "balance", "fall", "reflex", "head", "alive", "loops", "designs", "board_battery", "board_imu",
+           "battery", "sources", "model", "bodies", "limits")   # the tables of the model's numbers
+
+
+def flat(spec: dict[str, Any]) -> dict[str, Any]:
+    """Every number of the spec by its path ("loops.walk.gate_deg", "postures.sit.pitch_deg"): what a learning stage's `numbers`
+    names. A list is one; what is said of a number (about, says) is none."""
+    out: dict[str, Any] = {}
+
+    def walk(d: dict[str, Any], at: str) -> None:
+        for k, v in d.items():
+            if k in ("about", "says"):
+                continue
+            if isinstance(v, list) and v and all(isinstance(r, dict) and "name" in r for r in v):
+                v = {str(r["name"]).lower(): r for r in v}
+            if isinstance(v, dict):
+                walk(v, f"{at}{k}.")
+            else:
+                out[at + k] = v
+    walk({t: spec[t] for t in NUMBERS}, "")
+    return out

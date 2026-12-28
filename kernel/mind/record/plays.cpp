@@ -252,26 +252,56 @@ void judged_as(const kilo_rec_judged_t& j, Watched* w) {
 }
 
 // The walks of a recording from before the watch followed them, gone over as the walker does now (engine/walker.cpp):
-// each tick's sway from what was planned and sent for it (learn/walk.h), each reading through the watch's stages against
-// it. What they say is today's model's, not his mind's: action -1.
+// each reading through the watch's stages against its tick's sway. What they say is today's model's, not his mind's: action -1.
 void old_walks(const Recording& r, int64_t lo, int64_t hi, std::vector<Watched>* out) {
   if (r.of<kilo_walk_plan_t>(KILO_WALK_RECORD_PLAN).empty()) return;
   const auto body = std::make_unique<state::Body>(power::MoveTable{nullptr, 0, 0});
   auto path = std::make_unique<watch::Path>();
+  uint32_t of = 0;
+  bool any = false;
+  int64_t tick = 0;  // since the walk's first reading
+  uint16_t last = 0;
+  watch::Expected e;
+  watch::Residual d;
+  watch::Judged j;
+  each_sway(r, ModelNumbers(), [&](uint32_t run, const state::Reading& reading, const engine::Sway& sway) {
+    if (run != of || !any) engine::walk_path(path.get()), e = {}, d = {}, j = {}, tick = 0, of = run, any = true;
+    else tick += (uint16_t)(reading.t.tick - last);
+    last = reading.t.tick;
+    engine::walk_on(sway, path.get());
+    watch::At at;
+    at.tick = reading.t.tick, at.ms = (uint32_t)tick * KILO_TICK_MS;
+    const watch::Expected e0 = e;
+    const watch::Residual d0 = d;
+    const watch::Judged j0 = j;
+    watch::expect(*body, *path, at, reading, e0, &e);
+    watch::residual(*body, at, reading, e, d0, &d);
+    watch::judge(*body, *path, at, reading, e, d, j0, &j);
+    if ((int64_t)reading.heard_us < lo || (int64_t)reading.heard_us > hi) return;
+    Watched x{};
+    judged_as(watch::judged_record(at, j), &x);
+    x.t_us = (int64_t)reading.heard_us, x.move = KILO_WATCH_MOVE_WALK, x.tick = at.tick, x.at_ms = at.ms;
+    x.support = reading.t.support;
+    x.action = -1;
+    for (int a = 0; a < 2; a++)
+      x.predicted[a] = e.predicted[a], x.expected[a] = e.at[a], x.off[a] = d.off[a], x.rate[a] = (float)d.rate[a], x.grown[a] = d.grown[a];
+    out->push_back(x);
+  });
+}
+
+}  // namespace
+
+void each_sway(const Recording& r, const ModelNumbers& n, const std::function<void(uint32_t, const state::Reading&, const engine::Sway&)>& each) {
+  const auto body = std::make_unique<state::Body>(power::MoveTable{nullptr, 0, 0}, n);
   for (const Run& run : runs(r)) {
     if (run.kind != KILO_RUN_KIND_WALK || run.begin_us == kNoTime) continue;
     const learn::Walk w(r, run);
-    const std::map<int64_t, learn::Tick> ticks = w.ticks();
-    engine::walk_path(path.get());
     engine::Sway sway;
-    int64_t swayed = 0, t0 = kNoTime;  // the tick of that sway
+    int64_t swayed = 0;  // the tick of that sway
     int gait = 0;
     bool turning = false;
     size_t set = 0;
-    watch::Expected e;
-    watch::Residual d;
-    watch::Judged j;
-    for (const auto& [tick, t] : ticks) {
+    for (const auto& [tick, t] : w.ticks()) {
       for (; set < w.settings.size() && w.settings[set].tick <= tick; set++) {
         if (!w.settings[set].walking) continue;
         const engine::Gait* g = engine::find_gait(w.settings[set].gait.c_str());
@@ -288,32 +318,12 @@ void old_walks(const Recording& r, int64_t lo, int64_t hi, std::vector<Watched>*
         swayed = tick;
       }
       if (t.read == nullptr || t.read->t.mode != KILO_MODE_STREAM || !sway.any || tick - swayed > KILO_POSE_LOOKAHEAD_TICKS) continue;
-      if (t0 == kNoTime) t0 = tick;
-      engine::walk_on(sway, path.get());
-      watch::At at;
-      at.tick = t.read->t.tick, at.ms = (uint32_t)(tick - t0) * KILO_TICK_MS;
       state::Reading reading;
-      reading.t = t.read->t;
-      const watch::Expected e0 = e;
-      const watch::Residual d0 = d;
-      const watch::Judged j0 = j;
-      watch::expect(*body, *path, at, reading, e0, &e);
-      watch::residual(*body, at, reading, e, d0, &d);
-      watch::judge(*body, *path, at, reading, e, d, j0, &j);
-      if (t.read->t_us < lo || t.read->t_us > hi) continue;
-      Watched x{};
-      judged_as(watch::judged_record(at, j), &x);
-      x.t_us = t.read->t_us, x.move = KILO_WATCH_MOVE_WALK, x.tick = at.tick, x.at_ms = at.ms;
-      x.support = reading.t.support;
-      x.action = -1;
-      for (int a = 0; a < 2; a++)
-        x.predicted[a] = e.predicted[a], x.expected[a] = e.at[a], x.off[a] = d.off[a], x.rate[a] = (float)d.rate[a], x.grown[a] = d.grown[a];
-      out->push_back(x);
+      reading.t = t.read->t, reading.heard_us = (uint64_t)t.read->t_us;
+      each(run.id, reading, sway);
     }
   }
 }
-
-}  // namespace
 
 std::vector<Watched> watched(const Recording& r, int64_t lo, int64_t hi, int* lost) {
   std::vector<Watched> out;

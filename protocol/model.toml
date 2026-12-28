@@ -688,6 +688,12 @@ draws_min_boots = 3            # ...of this many boots at least
 own_turn_tol_dps = 0.1         # deg/s: a gait's own turn this close to the model's is the model's
 share_tol = 0.01               # ...the share he turns of what his feet ask, this close or within two of its spreads
 
+# The gains and the waits scored: the stage run again over the recordings with other values (kernel/mind/learn/score.h, on the
+# laptop only). Chosen by hand.
+[loops.score]
+tried = [0.25, 0.5, 0.7, 1.0, 1.4, 2.0, 4.0]  # times the model's value
+tried_steps = [-4.0, -2.0, -1.0, 0.0, 1.0, 2.0, 4.0]  # a number the fit by the dynamics may change: the model's value and this many of its [loops.fit] steps
+
 # How far the board corrects him in the poses he holds (kernel/mind/learn/held.h, on the laptop only). Chosen by hand.
 [loops.held]
 settle_s = 1.5                 # s: a posture counts as held this long after the last move or posture change
@@ -735,7 +741,7 @@ run_max_ticks = 1000           # ticks: in the fit a run counts as at most this 
 ridge = 1e-4                   # of the misfit: what a step of a number costs, so one the readings hardly show stays near where it is
 halvings = 3                   # the slopes' steps are halved this many times before the fit has ended
 block_ticks = 250              # ticks: a run is cut in blocks of this many, each with a best value of its own
-block_pm_scale = 4.0           # the blocks' +- times this: on made-up runs with known numbers their spread was 2 to 8 times too small
+block_pm_scale = 4.0           # the blocks' +- times this: six made-up runs' 90 numbers are then off by half their +- (rms) and none by two: 1.9 would fit them, but a real run's blocks are less alike
 differs_pms = 2.0              # a number found this many +- from the model's is another
 swing_skip_ticks = 8           # ticks: a turn of the head or the tail is read from this long into its hold ...
 swing_readings = 5             # ...over at least this many readings

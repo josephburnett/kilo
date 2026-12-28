@@ -1,4 +1,6 @@
 #include "learn/pack.h"
+#include "learn/numbers.h"
+#include "learn/held_out.h"
 #include <algorithm>
 #include <map>
 #include "util/seeded_random.h"
@@ -7,13 +9,9 @@ namespace kilo {
 namespace learn {
 
 namespace {
-constexpr ModelNumbers kNumbers{};
 constexpr int64_t kSecond = 1000000;
-constexpr int64_t kWindowUs = (int64_t)kNumbers.loops.battery.rested_window_s * kSecond;
-constexpr int64_t kStepUs = (int64_t)KILO_LOOP_PACK_STEP_S * kSecond;
-constexpr double kStateMinS = KILO_LOOP_PACK_STATE_MIN_S, kSagMinS = KILO_LOOP_PACK_SAG_MIN_S;
-constexpr int kDraws = KILO_LOOP_PACK_DRAWS;
-constexpr size_t kDrawsMinBoots = KILO_LOOP_PACK_DRAWS_MIN_BOOTS;
+int64_t window_us() { return (int64_t)numbers().loops.battery.rested_window_s * kSecond; }
+int64_t step_us() { return (int64_t)numbers().loops.pack.step_s * kSecond; }
 
 // Seconds from one reading to the next, a gap in the recording at most one.
 double between_s(int64_t from, int64_t to) { return std::min(1.0, (double)(to - from) / 1e6); }
@@ -38,17 +36,17 @@ int64_t Pack::maintenance_from() const {
 
 uint16_t Pack::at(int64_t t_us) const {
   for (const recording::Span& s : maintenance_)
-    if (s.from_us < t_us && (s.to_us == recording::kNoTime || s.to_us > t_us - kWindowUs)) return 0;
+    if (s.from_us < t_us && (s.to_us == recording::kNoTime || s.to_us > t_us - window_us())) return 0;
   const auto after = std::partition_point(rests_.begin(), rests_.end(),
                                           [&](const PackRest& r) { return recorded_ ? r.t_us <= t_us : r.t_us < t_us; });
   if (after == rests_.begin()) return 0;
   const PackRest& last = *(after - 1);
-  return !recorded_ && last.t_us < t_us - kWindowUs ? 0 : last.mv;  // (made at each reading, not held between them)
+  return !recorded_ && last.t_us < t_us - window_us() ? 0 : last.mv;  // (made at each reading, not held between them)
 }
 
 bool Pack::covers(int64_t t_us, bool boot_start) const {
   if (at(t_us) == 0) return false;
-  return recorded_ || boot_start || pack_.front().t_us <= t_us - (kWindowUs - KILO_LOOP_PACK_COVER_SLACK_S * kSecond);
+  return recorded_ || boot_start || pack_.front().t_us <= t_us - (window_us() - numbers().loops.pack.cover_slack_s * kSecond);
 }
 
 // ---- what a play took ----------------------------------------------------------------------------------------------
@@ -59,7 +57,7 @@ Dip dip_of(const Pack& p, int64_t begin_us, int64_t end_us, int64_t next_us, boo
   if (d.rested_mv == 0) return d;
   d.why = DipWhy::NotCovered;
   if (!p.covers(begin_us, boot_start)) return d;
-  d.until_us = end_us + kPlayAfterUs;
+  d.until_us = end_us + play_after_us();
   d.cut = next_us != recording::kNoTime && next_us < d.until_us;
   if (d.cut) d.until_us = next_us;
   d.why = DipWhy::EndsEarly;
@@ -97,8 +95,8 @@ std::vector<Counted> count(std::vector<Need>* table, const std::vector<Taken>& p
 
 // ---- how fast he empties it ----------------------------------------------------------------------------------------
 double charge_pct(double mv) {
-  const auto& at = kNumbers.battery.curve_mv;
-  const auto& pct = kNumbers.battery.curve_pct;
+  const auto& at = numbers().battery.curve_mv;
+  const auto& pct = numbers().battery.curve_pct;
   constexpr int n = sizeof at / sizeof at[0];
   if (mv <= at[0]) return pct[0];
   for (int i = 1; i < n; i++)
@@ -116,12 +114,12 @@ bool charge_of(const Pack& p, int64_t start_us, BootCharge* out) {
   const auto since = [&](int64_t t) { return rounded((double)(t - start_us) / 1e6, 1); };
   out->span_s = rounded((double)(r.back().t_us - r.front().t_us) / 1e6, 1);
   std::array<double, kLoads> spent{};
-  int64_t before = r.front().t_us, next = r.front().t_us + kWindowUs;
+  int64_t before = r.front().t_us, next = r.front().t_us + window_us();
   for (const PackReading& x : r) {
     spent[x.load] += between_s(before, x.t_us);
     before = x.t_us;
     if (x.t_us < next) continue;
-    next = x.t_us + kStepUs;
+    next = x.t_us + step_us();
     const int mv = p.at(x.t_us + 1);  // (its own reading among them)
     if (mv == 0) continue;
     BootCharge::Point at{since(x.t_us), mv, spent};
@@ -135,9 +133,9 @@ bool charge_of(const Pack& p, int64_t start_us, BootCharge* out) {
     size_t k = i;
     while (k + 1 < r.size() && r[k + 1].load == r[i].load && r[k + 1].t_us - r[k].t_us <= kSecond) k++;
     const int64_t a = r[i].t_us, b = r[k].t_us;
-    if (b - a >= KILO_LOOP_PACK_SPELL_MIN_S * kSecond) {
+    if (b - a >= numbers().loops.pack.spell_min_s * kSecond) {
       Values minutes, mv;
-      for (int64_t t = a + kWindowUs; t <= b; t += kStepUs)
+      for (int64_t t = a + window_us(); t <= b; t += step_us())
         if (const int at = p.at(t + 1); at != 0) minutes.push_back((double)(t - a) / 6e7), mv.push_back(at);
       const Line l = line(minutes, mv);
       if (l.any)
@@ -152,7 +150,7 @@ namespace {
 
 int level_of(double mv) {
   int i = 0;
-  while (i < kLevels - 1 && mv < kLevelEdges[i]) i++;
+  while (i < kLevels - 1 && mv < numbers().loops.pack.level_mv[i]) i++;
   return i;
 }
 
@@ -174,7 +172,7 @@ std::vector<Stretch> stretches(const std::vector<BootCharge>& boots, double* lef
       const auto& to = ps[i];
       if (i > 0) {
         const auto& from = ps[i - 1];
-        const double window = (double)kNumbers.loops.battery.rested_window_s;
+        const double window = (double)numbers().loops.battery.rested_window_s;
         if (std::none_of(steps.begin(), steps.end(), [&](double x) { return from.t_s - window < x && x <= to.t_s; })) {
           Work w = all.back().work.back();
           const int level = level_of((from.mv + to.mv) / 2.0);
@@ -210,11 +208,11 @@ Tells tells(const std::vector<const Stretch*>& ss, const std::array<bool, kLoads
   for (int k = 0; k < kLoads; k++) {
     double sum = 0;
     for (double s : at[k]) sum += s;
-    t.loads[k] = (of == nullptr || (*of)[k]) && sum >= kStateMinS;
-    if (t.loads[k] && at[k][0] >= kStateMinS)
+    t.loads[k] = (of == nullptr || (*of)[k]) && sum >= numbers().loops.pack.state_min_s;
+    if (t.loads[k] && at[k][0] >= numbers().loops.pack.state_min_s)
       for (int j = 0; j < kLevels; j++) anchored[j] += at[k][j];
   }
-  for (int j = 1; j < kLevels; j++) t.levels[j] = anchored[j] >= kStateMinS;
+  for (int j = 1; j < kLevels; j++) t.levels[j] = anchored[j] >= numbers().loops.pack.state_min_s;
   return t;
 }
 
@@ -311,11 +309,11 @@ Charge charge(const std::vector<BootCharge>& boots) {
     for (int k = 0; k < kLoads; k++)
       for (double m : s.work.back()[k]) c.seconds[k] += m * 60;
   }
-  const auto& curve = kNumbers.battery.curve_mv;
+  const auto& curve = numbers().battery.curve_mv;
   const double full = curve[sizeof curve / sizeof curve[0] - 1];
   for (const BootCharge& b : boots) c.widest_mv = std::max(c.widest_mv, b.points.front().mv - b.points.back().mv);
   c.curve_span_mv = (int)full - curve[0];
-  c.curve_enough = c.widest_mv >= KILO_LOOP_PACK_COVER_SHARE * c.curve_span_mv;
+  c.curve_enough = c.widest_mv >= numbers().loops.pack.cover_share * c.curve_span_mv;
   const Tells t = tells(ss, nullptr);
   c.fitted = t.loads, c.told = t.levels, c.told[0] = true;
   c.used = (int)std::count(t.loads.begin(), t.loads.end(), true);
@@ -326,11 +324,11 @@ Charge charge(const std::vector<BootCharge>& boots) {
 
   std::array<Values, kLoads> falls;
   std::array<Values, kLevels> factors;
-  if (boots.size() >= kDrawsMinBoots) {
+  if (boots.size() >= (size_t)numbers().loops.pack.draws_min_boots) {
     std::vector<std::vector<const Stretch*>> of(boots.size());
     for (const Stretch* s : ss) of[s->boot].push_back(s);
     SeededRandom chance(1);
-    for (int i = 0; i < kDraws; i++) {
+    for (int i = 0; i < numbers().loops.pack.draws; i++) {
       std::vector<const Stretch*> again;
       for (size_t k = 0; k < boots.size(); k++) {
         const auto& b = of[(size_t)(chance.random() * (double)boots.size())];
@@ -367,12 +365,49 @@ Charge charge(const std::vector<BootCharge>& boots) {
         else if (!t.levels[j]) c.untold_s[k] += sec;
       }
   }
-  const auto edge = [&](int j) { return j == 0 ? full : j == kLevels ? (double)curve[0] : (double)kLevelEdges[j - 1]; };
+  const auto edge = [&](int j) { return j == 0 ? full : j == kLevels ? (double)curve[0] : (double)numbers().loops.pack.level_mv[j - 1]; };
   for (int j = 0; j < kLevels; j++) {
     c.factor_sd[j] = j == 0 ? NAN : spread_of_draws(factors[j]);
     c.spec[j] = steepness(edge(j), edge(j + 1)) / steepness(edge(0), edge(1));
   }
   return c;
+}
+
+HeldOut charge_held_out(const std::vector<BootCharge>& boots) {
+  double across = 0;
+  const std::vector<Stretch> all = stretches(boots, &across);
+  const auto of = [&](size_t boot, bool its) {
+    std::vector<const Stretch*> out;
+    for (const Stretch& s : all)
+      if ((s.boot == boot) == its) out.push_back(&s);
+    return out;
+  };
+  Falls flat;
+  flat.factor.fill(1);
+  HeldOut h = each_left_out(
+      boots.size(), flat, flat,
+      [&](size_t k) {
+        const auto others = of(k, false);
+        const Tells t = tells(others, nullptr);
+        return t.any() ? fit(others, t) : flat;
+      },
+      [&](const Falls& f, size_t k) {
+        LeftOver l;
+        for (const Stretch* s : of(k, true)) {
+          Values off;
+          for (size_t i = 0; i < s->mv.size(); i++) {
+            double fallen = 0;
+            for (int load = 0; load < kLoads; load++)
+              for (int j = 0; j < kLevels; j++) fallen += s->work[i][load][j] * f.fall[load] * f.factor[j];
+            off.push_back(s->mv[i] + fallen);
+          }
+          const double from = mean(off);
+          for (double x : off) l.square += (x - from) * (x - from), l.n++;
+        }
+        return l;
+      });
+  h.told = NAN;
+  return h;
 }
 
 // ---- how far each state draws the reading down -----------------------------------------------------------------------
@@ -382,7 +417,7 @@ SagSums sag_of(const Pack& p) {
   if (r.size() < 2) return out;
   constexpr int kColumns = kLoads + 1;  // each state's step through the filter, then the reading
   const double span_s = (double)(r.back().t_us - r.front().t_us) / 1e6;
-  const size_t knots = std::max<size_t>(2, (size_t)(span_s / KILO_LOOP_PACK_DRIFT_S) + 2);
+  const size_t knots = std::max<size_t>(2, (size_t)(span_s / numbers().loops.pack.drift_s) + 2);
   const double apart = std::max(span_s, 1e-6) / (double)(knots - 1);
   Values middle(knots, 1e-9), beside(knots, 0);  // of the line's own normal equations: tridiagonal
   std::vector<std::array<double, kColumns>> on(knots, std::array<double, kColumns>{});
@@ -390,7 +425,7 @@ SagSums sag_of(const Pack& p) {
   std::array<double, kColumns> x{};
   for (size_t i = 0; i < r.size(); i++) {
     const double dt = i == 0 ? INFINITY : (double)(r[i].t_us - r[i - 1].t_us) / 1e6;
-    const double through = dt > kNumbers.loops.battery.lost_s ? 1 : power::filtered(kNumbers, dt);
+    const double through = dt > numbers().loops.battery.lost_s ? 1 : power::filtered(kSpec, dt);
     for (int k = 0; k < kLoads; k++) x[k] += ((r[i].load == k) - x[k]) * through;
     x[kLoads] = r[i].mv;
     if (i > 0) out.seconds[r[i].load] += between_s(r[i - 1].t_us, r[i].t_us);
@@ -470,15 +505,15 @@ Sag sag(const std::vector<SagSums>& boots) {
   }
   s.mv = sags(all);
   for (int k = 0; k < kLoads; k++)
-    if (!(s.known[k] = k == KILO_PACK_LOAD_LIMP || s.seconds[k] >= kSagMinS)) s.mv[k] = 0;
+    if (!(s.known[k] = k == KILO_PACK_LOAD_LIMP || s.seconds[k] >= numbers().loops.pack.sag_min_s)) s.mv[k] = 0;
   for (const SagSums& b : boots) {
     n += b.n, without += b.yy, with += sag_leaves(b, s.mv);
   }
   if (n > 0) s.rms_without = sqrt(without / n), s.rms = sqrt(std::max(0.0, with) / n);
-  if ((size_t)s.boots >= kDrawsMinBoots) {
+  if ((size_t)s.boots >= (size_t)numbers().loops.pack.draws_min_boots) {
     SeededRandom chance(1);
     std::array<Values, kLoads> draws;
-    for (int i = 0; i < kDraws; i++) {
+    for (int i = 0; i < numbers().loops.pack.draws; i++) {
       std::vector<const SagSums*> again;
       std::array<double, kLoads> seconds{};
       for (size_t k = 0; k < boots.size(); k++) {
@@ -486,7 +521,7 @@ Sag sag(const std::vector<SagSums>& boots) {
         for (int j = 0; j < kLoads; j++) seconds[j] += again.back()->seconds[j];
       }
       const auto mv = sags(again);
-      for (int k = 0; k < kLoads; k++) draws[k].push_back(seconds[k] >= kSagMinS ? mv[k] : NAN);
+      for (int k = 0; k < kLoads; k++) draws[k].push_back(seconds[k] >= numbers().loops.pack.sag_min_s ? mv[k] : NAN);
     }
     for (int k = 0; k < kLoads; k++)
       if (s.known[k]) s.sd[k] = spread_of_draws(draws[k]);

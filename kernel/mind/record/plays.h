@@ -2,9 +2,12 @@
 #ifndef KILO_MIND_RECORD_PLAYS_H
 #define KILO_MIND_RECORD_PLAYS_H
 #include <stdint.h>
+#include <functional>
 #include <string>
 #include <vector>
+#include "engine/sway.h"
 #include "record/reader.h"
+#include "state/reading.h"
 
 namespace kilo {
 namespace recording {
@@ -103,6 +106,10 @@ struct Watched {
 };
 // lost: how many RESIDUAL and JUDGED records name a reading that is not in the recording, or EXPECTED ones have no RESIDUAL.
 std::vector<Watched> watched(const Recording& r, int64_t lo = INT64_MIN, int64_t hi = INT64_MAX, int* lost = nullptr);
+
+// Every walk gone over by the walk's own stage on these numbers: each reading of it, with the run's id and the sway of its tick
+// from what was planned and sent (learn/walk.h).
+void each_sway(const Recording& r, const ModelNumbers& n, const std::function<void(uint32_t, const state::Reading&, const engine::Sway&)>& each);
 
 // A stretch of the recording, from ACTIVITY's records: light sleep (its flag ASLEEP); maintenance (its holder), when
 // nothing may move him, no picture is recorded and the battery reads the charger as much as the pack.

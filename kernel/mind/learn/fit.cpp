@@ -1,4 +1,5 @@
 #include "learn/fit.h"
+#include "learn/numbers.h"
 #include <algorithm>
 #include <atomic>
 #include <map>
@@ -15,7 +16,7 @@ constexpr int kLeg[4][2] = {{8, 12}, {9, 13}, {10, 14}, {11, 15}};  // each leg'
 double lin(double x) { return x * x; }
 
 // Weighted so that a long run does not swamp the others: a run counts as run_max_ticks at most.
-double weight(size_t ticks) { return std::min(1.0, KILO_LOOP_FIT_RUN_MAX_TICKS / (double)ticks); }
+double weight(size_t ticks) { return std::min(1.0, numbers().loops.fit.run_max_ticks / (double)ticks); }
 
 Values weighted(const std::vector<Played>& runs, const std::vector<Attitudes>& predicted) {
   Values out;
@@ -89,45 +90,33 @@ Known known(const Values& at, const std::vector<Costs>& costs, const std::functi
   return k;
 }
 
-constexpr double kComX[3] = KILO_LOOP_FIT_COM_X_INIT;
-constexpr double kComY[3] = KILO_LOOP_FIT_COM_Y_INIT;
-constexpr double kComZ[3] = KILO_LOOP_FIT_COM_Z_INIT;
-constexpr double kLength[3] = KILO_LOOP_FIT_LENGTH_INIT;
-constexpr double kTrack[3] = KILO_LOOP_FIT_TRACK_INIT;
-constexpr double kImuPitch[3] = KILO_LOOP_FIT_IMU_PITCH_INIT;
-constexpr double kImuRoll[3] = KILO_LOOP_FIT_IMU_ROLL_INIT;
-constexpr double kLag[3] = KILO_LOOP_FIT_LAG_INIT;
-constexpr double kTau[3] = KILO_LOOP_FIT_TAU_INIT;
-constexpr double kSag[3] = KILO_LOOP_FIT_SAG_INIT;
-constexpr double kTwist[3] = KILO_LOOP_FIT_TWIST_INIT;
-constexpr double kDz[3] = KILO_LOOP_FIT_LEG_DZ_INIT, kGive[3] = KILO_LOOP_FIT_LEG_GIVE_INIT, kLegLag[3] = KILO_LOOP_FIT_LEG_LAG_INIT;
 Param param(const char* name, const char* what, const double (&n)[3]) { return {name, what, n[0], n[1], n[2]}; }
 
 const std::vector<Param>& table() {
   static const std::vector<Param> all = {
-      param("com_x", "centre of mass forward (mm, the correction com_dx_mm)", kComX),
-      param("com_y", "centre of mass to the left (mm, com_dy_mm)", kComY),
-      param("com_z", "centre of mass up (mm, com_dz_mm)", kComZ),
-      param("length", "feet front to back (mm, LEG_LB_MM)", kLength),
-      param("track", "feet left to right (mm, LEG_W_MM)", kTrack),
-      param("imu_pitch", "tilt sensor reads this nose down on a level body (deg)", kImuPitch),
-      param("imu_roll", "...and this right side up (deg)", kImuRoll),
-      param("lag", "every servo's dead time (ms)", kLag),
-      param("tau", "every servo's time constant (ms)", kTau),
-      param("sag", "every leg servo's give (deg per kg cm)", kSag),
-      param("twist", "LF and RB legs longer than RF and LB (mm in all: +t/2 and -t/2, leg_dz_mm)", kTwist),
-      param("dz_lf", "the LF leg longer than commanded (mm, leg_dz_mm)", kDz),
-      param("dz_rf", "the RF leg longer than commanded (mm, leg_dz_mm)", kDz),
-      param("dz_rb", "the RB leg longer than commanded (mm, leg_dz_mm)", kDz),
-      param("dz_lb", "the LB leg longer than commanded (mm, leg_dz_mm)", kDz),
-      param("give_lf", "the LF leg's servos give this many times the others (servo_give)", kGive),
-      param("give_rf", "the RF leg's servos give this many times the others (servo_give)", kGive),
-      param("give_rb", "the RB leg's servos give this many times the others (servo_give)", kGive),
-      param("give_lb", "the LB leg's servos give this many times the others (servo_give)", kGive),
-      param("lag_lf", "the LF leg's servos start this much later (ms, servo_lag_d_ms)", kLegLag),
-      param("lag_rf", "the RF leg's servos start this much later (ms, servo_lag_d_ms)", kLegLag),
-      param("lag_rb", "the RB leg's servos start this much later (ms, servo_lag_d_ms)", kLegLag),
-      param("lag_lb", "the LB leg's servos start this much later (ms, servo_lag_d_ms)", kLegLag)};
+      param("com_x", "centre of mass forward (mm, the correction com_dx_mm)", numbers().loops.fit.com_x),
+      param("com_y", "centre of mass to the left (mm, com_dy_mm)", numbers().loops.fit.com_y),
+      param("com_z", "centre of mass up (mm, com_dz_mm)", numbers().loops.fit.com_z),
+      param("length", "feet front to back (mm, LEG_LB_MM)", numbers().loops.fit.length),
+      param("track", "feet left to right (mm, LEG_W_MM)", numbers().loops.fit.track),
+      param("imu_pitch", "tilt sensor reads this nose down on a level body (deg)", numbers().loops.fit.imu_pitch),
+      param("imu_roll", "...and this right side up (deg)", numbers().loops.fit.imu_roll),
+      param("lag", "every servo's dead time (ms)", numbers().loops.fit.lag),
+      param("tau", "every servo's time constant (ms)", numbers().loops.fit.tau),
+      param("sag", "every leg servo's give (deg per kg cm)", numbers().loops.fit.sag),
+      param("twist", "LF and RB legs longer than RF and LB (mm in all: +t/2 and -t/2, leg_dz_mm)", numbers().loops.fit.twist),
+      param("dz_lf", "the LF leg longer than commanded (mm, leg_dz_mm)", numbers().loops.fit.leg_dz),
+      param("dz_rf", "the RF leg longer than commanded (mm, leg_dz_mm)", numbers().loops.fit.leg_dz),
+      param("dz_rb", "the RB leg longer than commanded (mm, leg_dz_mm)", numbers().loops.fit.leg_dz),
+      param("dz_lb", "the LB leg longer than commanded (mm, leg_dz_mm)", numbers().loops.fit.leg_dz),
+      param("give_lf", "the LF leg's servos give this many times the others (servo_give)", numbers().loops.fit.leg_give),
+      param("give_rf", "the RF leg's servos give this many times the others (servo_give)", numbers().loops.fit.leg_give),
+      param("give_rb", "the RB leg's servos give this many times the others (servo_give)", numbers().loops.fit.leg_give),
+      param("give_lb", "the LB leg's servos give this many times the others (servo_give)", numbers().loops.fit.leg_give),
+      param("lag_lf", "the LF leg's servos start this much later (ms, servo_lag_d_ms)", numbers().loops.fit.leg_lag),
+      param("lag_rf", "the RF leg's servos start this much later (ms, servo_lag_d_ms)", numbers().loops.fit.leg_lag),
+      param("lag_rb", "the RB leg's servos start this much later (ms, servo_lag_d_ms)", numbers().loops.fit.leg_lag),
+      param("lag_lb", "the LB leg's servos start this much later (ms, servo_lag_d_ms)", numbers().loops.fit.leg_lag)};
   return all;
 }
 constexpr int kTwistAt = 10, kFirstDz = 11, kFirstGive = 15, kFirstLag = 19;
@@ -161,12 +150,11 @@ Attitudes replay(const Played& p, const BodyModel& m) {
 
 Attitudes residuals(const Attitudes& read, const Attitudes& predicted, double most_deg) {
   Attitudes out;
-  for (size_t i = KILO_LOOP_FIT_SKIP_TICKS; i < read.size(); i++) {
-    constexpr double kLost = KILO_LOOP_FIT_LOST_DEG;
+  for (size_t i = numbers().loops.fit.skip_ticks; i < read.size(); i++) {
     const Attitude& r = read[i];
     if (!r.any() || fabs(r.pitch) >= most_deg || fabs(r.roll) >= most_deg) continue;
     if (!predicted[i].any()) {
-      out.push_back({kLost, kLost});
+      out.push_back({numbers().loops.fit.lost_deg, numbers().loops.fit.lost_deg});
       continue;
     }
     const PitchRoll<double> off = tilt_off_deg(r.pitch, r.roll, predicted[i].pitch, predicted[i].roll);
@@ -288,7 +276,7 @@ Fitted fit(const Evaluator& e, const BodyModel& m, const std::vector<int>& numbe
     Values b(n);
     for (size_t i = 0; i < n; i++) {
       for (size_t j = 0; j < n; j++) a[i][j] = dot(slope[i], slope[j]);
-      a[i][i] += KILO_LOOP_FIT_RIDGE * best;  // a number the readings hardly show is held near where it is
+      a[i][i] += learn::numbers().loops.fit.ridge * best;  // a number the readings hardly show is held near where it is
       b[i] = dot(slope[i], r);
     }
     const Values way = solve(a, b);
@@ -304,7 +292,7 @@ Fitted fit(const Evaluator& e, const BodyModel& m, const std::vector<int>& numbe
       if (dot(rs[k], rs[k]) < dot(rs[least], rs[least])) least = k;
     const double cost = dot(rs[least], rs[least]);
     if (cost >= best * (1 - 1e-4)) {
-      if (++narrower > KILO_LOOP_FIT_HALVINGS) break;
+      if (++narrower > learn::numbers().loops.fit.halvings) break;
       for (double& s : step) s /= 2;
       continue;
     }
@@ -351,19 +339,18 @@ Known by_blocks(const Evaluator& e, const BodyModel& m, int param) {
     Costs c;
     uint32_t block = 0;
     for (size_t i = 0; i < e.runs.size(); i++) {
-      constexpr size_t kTicks = KILO_LOOP_FIT_BLOCK_TICKS;
       const Attitudes r = residuals(e.runs[i].read, predicted[i]);
-      for (size_t b = 0; b + kTicks <= r.size(); b += kTicks, block++)
-        for (size_t k = b; k < b + kTicks; k++) c[block] += lin(r[k].pitch) + lin(r[k].roll);
+      for (size_t b = 0; b + (size_t)numbers().loops.fit.block_ticks <= r.size(); b += (size_t)numbers().loops.fit.block_ticks, block++)
+        for (size_t k = b; k < b + (size_t)numbers().loops.fit.block_ticks; k++) c[block] += lin(r[k].pitch) + lin(r[k].roll);
     }
     costs.push_back(c);
   }
   Known k = known(at, costs, [&](double v) { return isnan(v) ? v : std::clamp(v, at.front() - 2 * p.step, at.back() + 2 * p.step); });
-  k.pm *= KILO_LOOP_FIT_BLOCK_PM_SCALE;
+  k.pm *= numbers().loops.fit.block_pm_scale;
   return k;
 }
 
-bool differs(double was, double found, double pm) { return pm > 0 && fabs(found - was) >= KILO_LOOP_FIT_DIFFERS_PMS * pm; }
+bool differs(double was, double found, double pm) { return pm > 0 && fabs(found - was) >= numbers().loops.fit.differs_pms * pm; }
 
 void share_give(double* sag, double give[4]) {
   const double all = (give[0] + give[1] + give[2] + give[3]) / 4;
@@ -376,9 +363,9 @@ Swing swing(const std::vector<int>& side, const Values& roll) {
   for (size_t i = 0, to; i < side.size(); i = to) {
     for (to = i + 1; to < side.size() && side[to] == side[i];) to++;
     Values held;
-    for (size_t k = i + KILO_LOOP_FIT_SWING_SKIP_TICKS; k < to && side[i] != 0; k++)
+    for (size_t k = i + numbers().loops.fit.swing_skip_ticks; k < to && side[i] != 0; k++)
       if (isfinite(roll[k])) held.push_back(roll[k]);
-    if (held.size() >= KILO_LOOP_FIT_SWING_READINGS) (side[i] > 0 ? plus : minus).push_back(mean(held));
+    if (held.size() >= (size_t)numbers().loops.fit.swing_readings) (side[i] > 0 ? plus : minus).push_back(mean(held));
   }
   Swing s;
   s.pairs = (int)std::min(plus.size(), minus.size());
@@ -387,8 +374,8 @@ Swing swing(const std::vector<int>& side, const Values& roll) {
   for (int i = 0; i < s.pairs; i++) d.push_back(plus[(size_t)i] - minus[(size_t)i]);
   s.diff = mean(d);
   if (s.pairs < 2) return s;
-  s.pm = std::max(sd(d) / sqrt(s.pairs), KILO_LOOP_FIT_READING_NOISE_DEG / sqrt(s.pairs * 10));
-  if (fabs(s.diff) >= KILO_LOOP_FIT_SWING_SIGMAS * s.pm && fabs(s.diff) >= KILO_LOOP_FIT_SWING_MIN_DEG) s.sign = s.diff > 0 ? 1 : -1;
+  s.pm = std::max(sd(d) / sqrt(s.pairs), numbers().loops.fit.reading_noise_deg / sqrt(s.pairs * 10));
+  if (fabs(s.diff) >= numbers().loops.fit.swing_sigmas * s.pm && fabs(s.diff) >= numbers().loops.fit.swing_min_deg) s.sign = s.diff > 0 ? 1 : -1;
   return s;
 }
 

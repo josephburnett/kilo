@@ -254,6 +254,10 @@ values = [2, 2, 3, 3, 3, 4, 4, 5, 6, 7, 8, 9]
 why = "constants of statistics, steps of a search, sizes"
 values = [0.999]
 
+["kernel/mind/learn/evidence.h"]
+why = "bits of a set of flags"
+values = [2, 4]
+
 ["kernel/mind/learn/fit.cpp"]
 why = "constants of statistics, steps of a search, sizes"
 values = [0.0001, 0.1, 0.25, 0.5, 2, 5, 10, 11, 15, 19]
@@ -284,6 +288,10 @@ values = [4, 5]
 why = "constants of statistics, steps of a search, sizes"
 values = [10, 100000]
 owed = [100000]
+
+["kernel/mind/learn/stages.cpp"]
+why = "the digest's own constant (FNV-1a)"
+values = [1.4695981039346655e+19]
 
 ["kernel/mind/learn/stats.cpp"]
 why = "constants of statistics, steps of a search, sizes"
@@ -374,10 +382,6 @@ owed = [0.05, 20, 0.9]
 ["kernel/mind/perception/touch.h"]
 why = "sizes of buffers, rounding, pi"
 values = [32, 256]
-
-["kernel/mind/planner/errors.cpp"]
-why = "legs, gravity, a tick, pi, rounding"
-values = [0.5, 2]
 
 ["kernel/mind/planner/fmath.h"]
 why = "legs, gravity, a tick, pi, rounding"
@@ -725,6 +729,10 @@ values = [1000000]
 why = "units, sizes of a printed report, figures' looks, an older recording's codes, how near in time two records are one thing"
 values = [11, 16]
 
+["mind/kilo/logs/limits.py"]
+why = "\"or more\": past any count of plays"
+values = [1000]
+
 ["mind/kilo/logs/lowpack.py"]
 why = "units, sizes of a printed report, figures' looks, an older recording's codes, how near in time two records are one thing"
 values = [0.2, 1000]
@@ -739,7 +747,7 @@ values = [16]
 
 ["mind/kilo/logs/refresh.py"]
 why = "units, sizes of a printed report, figures' looks, an older recording's codes, how near in time two records are one thing"
-values = [8]
+values = [9]
 
 ["mind/kilo/logs/sources.py"]
 why = "units, sizes of a printed report, figures' looks, an older recording's codes, how near in time two records are one thing"

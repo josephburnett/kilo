@@ -24,7 +24,9 @@ struct Hold {
   int64_t t_us = 0;
   double s = 0;
   int n = 0;
+  bool as_asked = true;  // a posture's: he was in it (nearest_posture), and not still in another
   double corr_nose_up = 0, corr_roll = 0;       // means, deg; nose up +, the right side up +
+  double nose_up = NAN, roll = NAN;             // measured, deg
   double off_nose_up = NAN, off_roll = NAN;     // measured less the reference; NAN: none (the balance off, or past POSE's range)
 };
 std::vector<Hold> holds_of(const recording::Recording& r);

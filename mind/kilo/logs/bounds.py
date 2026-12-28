@@ -48,7 +48,7 @@ def learn_waits(kept: Any, learned: str) -> tuple[str, list[Any], list[str]]:
 
 
 def _over(kept: Any, stream: str, by_stage: str) -> list[Any]:
-    from kilo.logs.learning import BOOTS_MIN, Shows
+    from kilo.logs.learning import Shows
 
     by: dict[str, dict[int, dict[str, Any]]] = {}
     for boot, rows in kept.of(stream).items():
@@ -56,7 +56,7 @@ def _over(kept: Any, stream: str, by_stage: str) -> list[Any]:
             by.setdefault(r["number"], {})[boot] = r
     for k, of in by.items():
         now = {b: r for b, r in of.items() if kept.bodies[b] == P.BODY}
-        by[k] = now if len(now) >= BOOTS_MIN else of
+        by[k] = now if len(now) >= P.LOOP_EVIDENCE_BOOTS_MIN else of
     unit = lambda k: {"deg": "deg", "dps": "deg/s", "mv": "mV", "ms": "ms"}[k.rsplit("_", 1)[1]]  # noqa: E731
     return [Shows(k, by_stage, sorted(of), sum(r["n"] for r in of.values()), next(iter(of.values()))["what"], unit(k), tally=True, sets=False,
                   leaves={"past": sum(r["past"] for r in of.values()), "usual": round(median(r["usual"] for r in of.values()), 2)})

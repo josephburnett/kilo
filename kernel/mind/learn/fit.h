@@ -11,6 +11,7 @@
 #define KILO_MIND_LEARN_FIT_H
 #include <functional>
 #include <vector>
+#include "learn/numbers.h"
 #include "learn/stats.h"
 #include "sim/dynamics.h"
 
@@ -40,7 +41,7 @@ Attitudes replay(const Played& p, const BodyModel& m);
 // Read less predicted at the ticks that count: past the replay's own settling, and at an attitude the model is for. A
 // prediction lost to a fall that was none counts as far off.
 // most_deg: past this an attitude read is not one the model is for ([loops.fit] tilt_max_deg: a walk's; a play goes anywhere).
-Attitudes residuals(const Attitudes& read, const Attitudes& predicted, double most_deg = KILO_LOOP_FIT_TILT_MAX_DEG);
+Attitudes residuals(const Attitudes& read, const Attitudes& predicted, double most_deg = numbers().loops.fit.tilt_max_deg);
 struct Score {
   int n = 0;
   double rms[2] = {}, bias[2] = {}, shape[2] = {};  // pitch, roll; shape: the rms about the bias

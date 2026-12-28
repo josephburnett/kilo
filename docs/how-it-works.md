@@ -189,17 +189,36 @@ it changed. A stage over all boots reads those rows alone and makes numbers
 of the model. Each number of `protocol/learned.toml` is set by exactly one
 stage, which the table names (`protocol/gen.py` refuses anything else).
 
+A stage's row names all it reads: the streams, the model's numbers and the
+code. The refresh runs it again over a boot when one of these is not what its
+rows were made from, and only then, and says which stage it ran, over which
+boots and why (`kernel/mind/learn/stages.h`).
+
 A learned number has a residual like any prediction: what it leaves of a boot
 it was not learned from. It is fitted again without each boot in turn and put
 to that boot (`kernel/mind/learn/held_out.h`). Kept beside the number, with the
 boots, the bodies and how many readings it rests on (`[evidence]` in
 `learned.toml`), it says how far the number can be trusted. A number that tells
 a boot left out no better than no number would is not known, and the refresh
-says so. When the residual of an estimate got worse, the new value is told and
-not written. A tally, which says what happened and not what will (what he has
+says so after every fetch, and leaves it as it is: what to do about it is a person's
+to say. When the residual of an estimate got worse, the new value is told and
+not written (`kernel/mind/learn/evidence.h` holds these rules). A tally, which says what happened and not what will (what he has
 been shown to hold, the battery a move took), is written whatever it leaves.
 How much evidence is enough, for a number and for a limit that refuses a
-move, is one table: `[loops.evidence]` in `model.toml`.
+move, is one table: `[loops.evidence]` in `model.toml`. The limits have a
+residual too: each recorded play is judged by what the other boots showed, as
+the mind would have judged it, and every refresh says how many it would have
+got wrong and which. `python -m kilo.logs limits` says of each move what its
+permission rests on.
+
+A gain, a wait or a number of the body that nobody measured is scored the same
+way (`kernel/mind/learn/score.h`): the stage it belongs to is run over the
+recordings with other values, and what is left of its residual with each is
+added up, boot by boot. `python -m kilo.logs scores` says which value the
+recordings prefer, and whether that value, chosen without a boot, tells that
+boot better than the model's does. Nothing is set from it. What acts on him
+cannot be scored so: with another value he would have gone another way than the
+one recorded.
 
 What a play is evidence of (his legs held or gave way, he kept his balance or
 fell), what a held pose is, what a play took from the pack and how the battery

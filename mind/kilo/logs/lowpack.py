@@ -35,9 +35,11 @@ board's trips judge the filtered reading, which lags).
 
 from __future__ import annotations
 
+import ctypes as C
 from dataclasses import asdict, dataclass, field
 from typing import Any
 
+from kilo import core
 from kilo.logs import events
 from kilo.logs.battery import FOREVER, maintenance, pack, readings
 from kilo.protocol import kilo_protocol as P
@@ -269,11 +271,13 @@ def learn(kept: Any, learned: str) -> tuple[str, list[Any], list[str]]:
     if battery.behind(battery.read_table(learned), kept):
         return learned, [], []
     boots = of_kept(kept)
-    bnd = bounds(boots, had)
+    found = bounds(boots, had, cell, floor_from)
+    bnd = found.kinds
     said = sorted({b for o in bnd.values() for b in (o.survived_boot, o.failed_boot) if b in kept.bodies})
-    out = battery.with_bounds(learned, bnd, floor(cell, floor_from, bnd))
+    out = battery.with_bounds(learned, bnd, found.floor_mv)
     signs = [x.boot for b in boots for x in b.signs if x.kind in floor_from]
-    return out, [Shows("battery.bounds", "bounds_learn", said, len(boots), "boots with their lowest pack", "mV", tally=True),
+    return out, [Shows("battery.bounds", "bounds_learn", said, len(boots), f"boots with their lowest pack; {found.signs} failures, {found.unforeseen} at a voltage the other boots went under unharmed", "of the failures unforeseen",
+                       tally=True, leaves={"left_out": round(found.unforeseen / found.signs, 3)} if found.signs else {}),
                  Shows("battery.move_floor_mv", "bounds_learn", sorted(set(signs)), len(signs), "failures that raise the floor (none: it is the cells' own)",
                        "mV", tally=True)], []
 
@@ -309,58 +313,34 @@ class Bound:
     failed_move: str = ""
 
 
-def bounds(boots: list[BootLowPack], had: dict[str, Bound] | None = None) -> dict[str, Bound]:
-    """Per kind: the lowest true voltage survived (a boot's lowest with no sign of that kind within low_reach_s of
-    it; the Pi's flag only from builds that read it once a second; the Pi's restart only when the next boot is
-    of such a build and says nothing of one; a servo's the lowest a play held its path at), and the highest true
-    voltage at a sign of that kind. ``had`` (the spec's) stands in only for boots not given: where the boot a
-    bound came from is here, its recording says what it was."""
-    given = {b.boot for b in boots}
-    out = {}
-    for k in KINDS:
-        o = out[k] = Bound(**asdict(had[k])) if had and k in had else Bound()
-
-        def here(boot: int) -> bool:  # (the Pi's restart in a boot is told by the next one)
-            return {boot, boot + 1} <= given if k == "pi_restart" else boot in given
-
-        if here(o.failed_boot):
-            o.failed_mv, o.failed_boot, o.failed_ms, o.failed_move = 0, 0, 0, ""
-        if here(o.survived_boot):
-            o.survived_mv, o.survived_boot = 0, 0
-    nxt = {b.boot: b for b in boots}
-    for b in boots:
-        for sg in b.signs:
-            if sg.kind not in out or sg.true_mv is None:
-                continue
-            o = out[sg.kind]
-            if sg.true_mv > o.failed_mv:
-                boot = sg.boot - 1 if sg.kind == "pi_restart" else sg.boot
-                o.failed_mv, o.failed_boot, o.failed_ms, o.failed_move = sg.true_mv, boot, sg.t_us // 1000, sg.playing
-        if b.low is None:
-            continue
-        for k in KINDS:
-            low = b.low.true_mv
-            if k == "pi_undervoltage" and not b.flag_read:
-                continue  # a build that does not read the flag
-            if k == "pi_restart":
-                n = nxt.get(b.boot + 1)
-                if n is None or not n.flag_read or any(x.kind == "pi_restart" for x in n.signs):
-                    continue  # the next boot is not here, cannot tell, or says the Pi went down in this one
-            elif k == "servo_gave_way":
-                if b.held_low_mv is None:
-                    continue
-                low = b.held_low_mv  # the lowest a play held its path at
-            elif any(x.kind == k and abs(x.t_us - b.low.t_us) <= P.LOOP_READERS_LOW_REACH_S * 1e6 for x in b.signs):
-                continue
-            o = out[k]
-            if o.survived_mv == 0 or low < o.survived_mv:
-                o.survived_mv, o.survived_boot = low, b.boot
-    return out
+@dataclass
+class Bounds:
+    kinds: dict[str, Bound]
+    floor_mv: int            # the move rule's
+    signs: int = 0           # the failures with a voltage ...
+    unforeseen: int = 0      # ... and those at one that the other boots went under unharmed
 
 
-def floor(cell_floor_mv: int, floor_from: list[str], bnd: dict[str, Bound]) -> int:
-    """The move rule's floor: the cells' bottom, or the highest failure of a kind that raises it."""
-    return max([cell_floor_mv] + [bnd[k].failed_mv for k in floor_from if k in bnd])
+def bounds(boots: list[BootLowPack], had: dict[str, Bound] | None = None, cell_floor_mv: int = 0, floor_from: list[str] | tuple = ()) -> Bounds:
+    """Per kind, the lowest true voltage survived and the highest at a failure, and the floor these give (kernel/mind/learn/low.h).
+    A failure within low_reach_s of the boot's lowest is of that low. ``had``: the spec's, for the boots not given."""
+    signs = [x for b in boots for x in b.signs]
+    rows, places, at = (core.struct("kl_low_boot") * (len(boots) + 1))(), (core.struct("kl_low_sign") * (len(signs) + 1))(), 0
+    for row, b in zip(rows, boots):
+        row.boot, row.low_mv, row.held_low_mv, row.flag_read = b.boot, b.low.true_mv if b.low else 0, b.held_low_mv or 0, b.flag_read
+        row.signs_at, row.n_signs = at, len(b.signs)
+        for x in b.signs:
+            places[at] = (KINDS.index(x.kind) if x.kind in KINDS else -1, x.true_mv or 0,
+                          b.low is not None and abs(x.t_us - b.low.t_us) <= P.LOOP_READERS_LOW_REACH_S * 1e6, x.t_us // 1000)
+            at += 1
+    old = [(had or {}).get(k, Bound()) for k in KINDS]
+    o = (core.struct("kl_low_bound") * len(KINDS))(*((x.survived_mv, x.survived_boot, x.failed_mv, x.failed_boot, -1, x.failed_ms) for x in old))
+    n, unforeseen = C.c_int(), C.c_int()
+    floor = core.lib().kl_low(rows, len(boots), places, o, (C.c_int32 * len(KINDS))(*(k in floor_from for k in KINDS)), cell_floor_mv, C.byref(n),
+                              C.byref(unforeseen))
+    move = lambda x, was: "" if not x.failed_mv else was.failed_move if x.sign < 0 else signs[x.sign].playing  # noqa: E731
+    return Bounds({k: Bound(x.survived_mv, x.survived_boot, x.failed_mv, x.failed_boot, x.failed_ms, move(x, was)) for k, x, was in zip(KINDS, o, old)},
+                  floor, n.value, unforeseen.value)
 
 
 # ---- words ----------------------------------------------------------------------------------------------

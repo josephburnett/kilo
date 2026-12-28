@@ -6,6 +6,7 @@
 #include <algorithm>
 #include <memory>
 #include "asked.h"
+#include "learn/numbers.h"
 #include "engine/pop.h"
 #include "falls.h"
 #include "learn.h"
@@ -148,7 +149,7 @@ class Plays {
     say(f.why, !p.stop_why.empty() ? p.stop_why : !p.why.empty() || o != Outcome::Replaced ? p.why : "replaced by a key");
     f.legs = (int32_t)(blind ? Legs::None : legs_of((uint8_t)f.rule, o));
     f.rested_mv = pack.at(p.play_us);
-    const int64_t until = (p.end_us != kNoTime ? p.end_us : p.play_us) + kPlayAfterUs;
+    const int64_t until = (p.end_us != kNoTime ? p.end_us : p.play_us) + play_after_us();
     for (const PackReading& x : pack.pack())
       if (x.t_us >= p.play_us && x.t_us <= until && (f.low_mv == 0 || x.mv < f.low_mv)) f.low_mv = x.mv;
     numbers(p, j, &f);
@@ -219,7 +220,7 @@ class Plays {
         const int at = (int16_t)(uint16_t)(t->v.tick - (uint16_t)a.says.base_tick);
         if (t->t_us < cut && at >= lo && at <= hi) nose.push_back(-t->v.pitch * kA16), roll.push_back(t->v.roll * kA16);
       }
-      if (s >= KILO_LOOP_PLAYS_RUN_MIN_S && nose.size() >= KILO_LOOP_PLAYS_RUN_MIN_READINGS) {
+      if (s >= learn::numbers().loops.plays.run_min_s && nose.size() >= (size_t)learn::numbers().loops.plays.run_min_readings) {
         for (int k = f; k <= g; k++) model_nose.push_back(-a.frames[(size_t)k].pitch), model_roll.push_back(a.frames[(size_t)k].roll);
         kl_held_run x{};
         say(x.move, p.trick);
@@ -308,8 +309,8 @@ int kl_holds(const void* r, kl_hold* o, int cap) {
   for (const Hold& h : holds_of(rec(r))) {
     kl_hold x{};
     say(x.pose, h.pose), say(x.kind, h.kind);
-    x.t_us = h.t_us, x.n = h.n, x.s = h.s, x.corr_nose_up = h.corr_nose_up, x.corr_roll = h.corr_roll;
-    x.off_nose_up = h.off_nose_up, x.off_roll = h.off_roll;
+    x.t_us = h.t_us, x.n = h.n, x.as_asked = h.as_asked, x.s = h.s, x.corr_nose_up = h.corr_nose_up, x.corr_roll = h.corr_roll;
+    x.nose_up = h.nose_up, x.roll = h.roll, x.off_nose_up = h.off_nose_up, x.off_roll = h.off_roll;
     room.add(x);
   }
   return room.n;
@@ -371,6 +372,12 @@ int kl_rocking(const void* body, const kl_diagonal* all, int n, kl_rock_says* sa
     room.add(x);
   }
   return room.n;
+}
+void kl_rock_held_out(const void* body, const kl_diagonal* all, int n, double* sd_ms, kl_held_out* o) {
+  std::vector<Diagonal> ds;
+  for (int i = 0; i < n; i++) ds.push_back(diagonal_of(all[i]));
+  const HeldOut h = rock_held_out(ds, *static_cast<const planner::BodyModel*>(body), sd_ms);
+  *o = {h.boots, h.left_out, h.left_out_sd, h.told, h.nothing};
 }
 double kl_caught(const void* body, const kl_rock_group* groups, int n, double extra_ms, double* catch_deg) {
   std::vector<RockGroup> gs((size_t)n);
