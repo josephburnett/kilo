@@ -175,10 +175,13 @@ def test_a_gait_s_ground_share_is_written_from_two_boots_on():
             walks_.setdefault(boot, []).append({"boot": boot, "build": "", "kernel": "engine", "run": i, "rows": [], "wall": wall, "heading": None})
         return walks.learn_ground(_kept("WALK_SHOWS", walks_), kilo_spec.LEARNED.read_text())[1]
 
+    def rule(x):
+        return learning.ruled(x.row(dict.fromkeys(x.boots, P.BODY)), None, x)
+
     (one,) = trot((44, 0.4, 500.0), (45, 0.1, 100.0))   # (the second did not go far enough to count)
-    assert one.number == "model.travel.trot_ground_frac" and one.by_boot == {"44": 0.4} and one.differs and not one.writable
+    assert one.number == "model.travel.trot_ground_frac" and one.by_boot == {"44": 0.4} and rule(one).differs and not rule(one).enough
     (two,) = trot((44, 0.4, 500.0), (44, 0.5, 500.0), (46, 0.35, 500.0))
-    assert two.differs and two.writable and two.text == "0.40" and two.boots == [44, 46] and two.n == 3
+    assert rule(two).differs and rule(two).enough and two.text == "0.40" and two.boots == [44, 46] and two.n == 3
     (none,) = trot((45, 0.1, 100.0))
     assert none.value is None and not none.boots
 
