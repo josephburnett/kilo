@@ -12,6 +12,9 @@
 #include "tests/owner_check.h"
 #include "tests/check.h"
 #include "tests/mind_rig.h"
+#include "tests/fake_store.h"
+#include "tests/host_rig.h"
+#include "update/updater.h"
 #include "util/pass_watch.h"
 #include "tests/moves.h"
 #include "remote/client.h"
@@ -976,6 +979,79 @@ void test_laid_down_from(const Mode& m) {
   CHECKF(st.lying != 0, "%s: up again, held", m.name);
 }
 
+// The mind as a laptop's client has it, with a card a kernel can be written to.
+struct ServedRig : MindRig {
+  FakeRandom random;
+  FakeStore store;
+  std::vector<uint8_t> room = std::vector<uint8_t>(1u << 16);
+  KernelUpdater updater{room.data(), (uint32_t)room.size(), store, body.clock, log};
+  FakeConn* laptop = nullptr;
+  uint8_t seq = 0;
+  uint8_t seems = KILO_MODE_STREAM;  // else: the mode the board says from now on, whatever plays
+  ServedRig() : MindRig(remote_cfg(), true) {
+    use_test_keys(mind.host(), random);
+    mind.host().attach_updater(updater);
+  }
+  void pass() override {
+    if (seems != KILO_MODE_STREAM) body.mode = seems;
+    MindRig::pass();
+  }
+  // The answer to a command: a frame of the type, or its RESULT.
+  HostFrame ask(uint8_t type, const void* p, uint32_t n) {
+    laptop->send(type, ++seq, p, n);
+    for (int i = 0; i < 5; i++) {
+      pass();
+      for (const HostFrame& f : laptop->take())
+        if (f.seq == seq && (f.type == KILO_HOST_MSG_RESULT || f.type == KILO_HOST_MSG_LYING)) return f;
+    }
+    CHECKF(false, "no answer to %s", kilo_host_msg_name(type));
+    return {};
+  }
+  bool lies(uint8_t mode) { return ask(KILO_HOST_MSG_LIE_DOWN, &mode, 1).payload[0] != 0; }
+  uint8_t begin_update() {
+    const kilo_host_update_begin_t b = {100, 0, 0};
+    return ask(KILO_HOST_MSG_UPDATE_BEGIN, &b, sizeof b).payload[1];
+  }
+};
+
+// The board says REST, or LIMP, while the play that lays him down still goes: he does not lie yet, by LIE_DOWN and by an
+// update alike; and the first time LIE_DOWN says he lies an update begins, asked for at once. An idle move under him as he
+// stands is no other case.
+void test_lying_is_one_answer() {
+  for (const uint8_t seems : {KILO_MODE_IDLE, KILO_MODE_LIMP}) {
+    ServedRig r;
+    r.start();
+    r.body.support = 0xF;
+    r.key(0x02, 200);  // B6
+    CHECK(r.until_posture(KILO_POSTURE_STAND));
+    for (int i = 0; i < 10000 && !r.mind.alive().move_playing(); i++) r.pass();
+    CHECK(r.mind.alive().move_playing());
+    r.laptop = &connect_client(r.listener, 0, [&r] { r.pass(); });
+    const uint8_t take[2] = {1, 0};
+    CHECK(r.ask(KILO_HOST_MSG_CONTROL, take, 2).payload[1] == KILO_HOST_RESULT_CODE_OK);
+    CHECK(!r.lies(2) && r.begin_update() == KILO_HOST_RESULT_CODE_NOT_LYING);
+    r.lies(1);
+    const state::Owner& o = r.mind.kilo().now.owner;
+    for (int i = 0; i < 3000 && !(o.posing_to(KILO_POSTURE_REST) && r.mind.player().playing()); i++) r.pass();
+    r.run_ms(200);
+    // the window: the board already says it, the play has not ended
+    CHECK(r.mind.player().playing());
+    r.seems = seems;
+    r.body.support = 0;
+    for (int i = 0; i < 20 && (seems == KILO_MODE_LIMP ? !o.limp() : r.mind.kilo().now.reading.t.mode != seems); i++) r.pass();
+    CHECKF(o.mover() != KILO_ACTIVITY_IDLE, "mode %u: no window", seems);
+    CHECKF(!r.mind.lying() && r.mind.change_refusal() != nullptr, "mode %u: lying while a move has him", seems);
+    bool lies = false;
+    for (int i = 0; i < 6000 && !lies; i++) {
+      const bool had = o.mover() != KILO_ACTIVITY_IDLE;
+      lies = r.lies(2);
+      if (lies) CHECKF(r.begin_update() == KILO_HOST_RESULT_CODE_OK, "mode %u: he lies, and an update is refused", seems);
+      else if (had && i % 50 == 0) CHECKF(r.begin_update() == KILO_HOST_RESULT_CODE_NOT_LYING || o.mover() == KILO_ACTIVITY_IDLE, "mode %u: begun while a move has him", seems);
+    }
+    CHECKF(lies && r.updater.receiving(), "mode %u: he never lay", seems);
+  }
+}
+
 // Stopped by C7 on the way down it says so; asked again, he goes on down, as by A7.
 void test_c7_as_he_is_laid_down() {
   MindConfig cfg = MindRig::remote_cfg();
@@ -1551,6 +1627,7 @@ int main() {
       CASE(test_frozen_holds_everybody_else),
       CASE(test_c7_in_maintenance),
       CASE(test_c7_as_he_is_laid_down),
+      CASE(test_lying_is_one_answer),
       CASE(test_he_stays_lying_after_a_start),
       CASE(test_he_stays_lying_after_maintenance),
       CASE(test_the_newest_key_wins),

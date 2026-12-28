@@ -623,9 +623,12 @@ uint8_t Mind::maintenance_held() const {
   return o.frozen() ? (uint8_t)KILO_KEY_REASON_FROZEN : not_lying();
 }
 
+// The one answer to it: LIE_DOWN tells the laptop this, and a flash and an update begin on this. Nothing has him or is about
+// to (change_refusal), whatever the board already says of him: a reading of REST or LIMP may come while his play still goes.
 bool Mind::lying() {
-  const state::Owner& o = kilo_.now.owner;
-  return o.limp() || !link_.state().alive(clock_.now_us(), kBodyLostUs) || (kilo_.rest_held(clock_.now_us()) && o.mover() == KILO_ACTIVITY_IDLE && !kilo_.now.want.pending());
+  if (change_refusal() != nullptr) return false;
+  const uint64_t now = clock_.now_us();
+  return kilo_.now.owner.limp() || !link_.state().alive(now, kBodyLostUs) || kilo_.rest_held(now);
 }
 
 uint8_t Mind::not_lying() const {

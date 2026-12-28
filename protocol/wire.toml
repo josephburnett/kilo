@@ -652,9 +652,10 @@ fields = [
 # the link back at the link baud. While flashing, POSTURE
 # and another FLASH_BEGIN get FLASHING. Losing control while
 # receiving drops the image; once flashing it runs to the end. COMMIT is
-# refused (BUSY) while the battery reads under battery.flash_min_mv or a walk
-# or trick runs, as the boot flash check refuses a low battery; and while he is
-# not lying down (NOT_LYING), unless the flags say AS_HE_IS: the board says and
+# refused (BUSY) while the battery reads under battery.flash_min_mv, as the boot
+# flash check refuses a low battery; and while he is not lying down or something
+# moves him (NOT_LYING), unless the flags say AS_HE_IS (then BUSY while
+# something moves him): the board says and
 # hears nothing meanwhile, so he must not be on his feet. LIE_DOWN lays him down
 # first, by the checked way, as A7 does. An update is refused so too. Each
 # refusal, and each start, is recorded (CHANGE).
@@ -3292,7 +3293,7 @@ name = "FLASH_COMMIT"
 id = 0x42
 dir = "client_to_mind"
 kind = "command"
-doc = "Check the received image (size, CRC-32) and flash it. RESULT OK: flashing has started, FLASH_STATUS follows to this client until DONE or FAILED; IMAGE_BAD: the image is dropped, a FLASH_STATUS FAILED says why; BUSY: the battery reads under battery.flash_min_mv, or a walk or trick runs; NOT_LYING: he is not lying down and the flags did not say AS_HE_IS (the image stays: COMMIT again later)."
+doc = "Check the received image (size, CRC-32) and flash it. RESULT OK: flashing has started, FLASH_STATUS follows to this client until DONE or FAILED; IMAGE_BAD: the image is dropped, a FLASH_STATUS FAILED says why; BUSY: the battery reads under battery.flash_min_mv, or, with AS_HE_IS, something moves him; NOT_LYING: he does not lie by LYING's answer and the flags did not say AS_HE_IS (the image stays: COMMIT again later)."
 fields = []
 
 [[host_messages]]
@@ -3300,7 +3301,7 @@ name = "UPDATE_BEGIN"
 id = 0x48
 dir = "client_to_mind"
 kind = "command"
-doc = "Start receiving a mind kernel image for the SD card (controller only). Drops any image received before. RESULT IMAGE_BAD for an image_size of 0 or over the mind's buffer; FLASHING while a body flash runs or its image waits for SD; UPDATING while an update writes; UNSUPPORTED on a mind with no kernel store (kilo-mind-host without --card); BUSY while the battery reads under battery.flash_min_mv or a walk or trick runs; NOT_LYING while he is not lying down, unless the flags say AS_HE_IS."
+doc = "Start receiving a mind kernel image for the SD card (controller only). Drops any image received before. RESULT IMAGE_BAD for an image_size of 0 or over the mind's buffer; FLASHING while a body flash runs or its image waits for SD; UPDATING while an update writes; UNSUPPORTED on a mind with no kernel store (kilo-mind-host without --card); BUSY while the battery reads under battery.flash_min_mv; NOT_LYING while he does not lie by LYING's answer (once that says he lies, an update may begin at once), unless the flags say AS_HE_IS: then BUSY while something moves him."
 fields = [
   { name = "image_size", type = "u32", unit = "B", range = [1, 4194304], note = "bytes of kernel7.img" },
   { name = "crc32", type = "u32", note = "CRC-32 of the image (zlib.crc32)" },
@@ -3323,7 +3324,7 @@ name = "UPDATE_COMMIT"
 id = 0x4A
 dir = "client_to_mind"
 kind = "command"
-doc = "Check the received image (size, CRC-32, and unless FORCE host.update_marker) and install it on the SD card. RESULT OK: writing has started, UPDATE_STATUS follows to this client until DONE (then the mind reboots into it: REST to the body, the connection drops) or FAILED; IMAGE_BAD: the image is dropped, an UPDATE_STATUS FAILED says why; BUSY: the battery reads under battery.flash_min_mv, or a walk or trick runs; NOT_LYING as UPDATE_BEGIN (the image stays: COMMIT again later)."
+doc = "Check the received image (size, CRC-32, and unless FORCE host.update_marker) and install it on the SD card. RESULT OK: writing has started, UPDATE_STATUS follows to this client until DONE (then the mind reboots into it: REST to the body, the connection drops) or FAILED; IMAGE_BAD: the image is dropped, an UPDATE_STATUS FAILED says why; BUSY: the battery reads under battery.flash_min_mv, or something moves him; NOT_LYING as UPDATE_BEGIN (the image stays: COMMIT again later)."
 fields = []
 
 [[host_messages]]

@@ -220,7 +220,7 @@ class Mind final : public LinkListener,
   bool flinch() override;
   // ChangeGate: no board flash or kernel update while a walk or trick runs.
   const char* change_refusal() override;
-  // ... nor while he is not lying (limp, at rest in REST with nothing moving him or about to, or no board heard).
+  // Nothing moves him or is about to (change_refusal), and he is limp, at rest in REST, or no board is heard.
   bool lying() override;
   // TrickHook: the laptop's TRICK (the original firmware's tricks, engine/skill.h) goes to the remote as a key would
   const char* laptop_trick(const char* name) override;

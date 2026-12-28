@@ -977,7 +977,7 @@ void test_update_channel() {
 void test_not_while_he_is_up() {
   struct Gate final : ChangeGate {
     const char* change_refusal() override { return moves ? "a walk is running" : nullptr; }
-    bool lying() override { return lies; }
+    bool lying() override { return lies && !moves; }
     bool lies = false, moves = false;
   } gate;
   HostRig r;
@@ -997,7 +997,9 @@ void test_not_while_he_is_up() {
   r.send_image(a, k, 0x3D441EC0, crc, 0);
   CHECK(r.command(a, KILO_HOST_MSG_FLASH_COMMIT) == KILO_HOST_RESULT_CODE_NOT_LYING && !r.server.flashing());
   gate.lies = gate.moves = true;
-  CHECK(r.command(a, KILO_HOST_MSG_FLASH_COMMIT) == KILO_HOST_RESULT_CODE_BUSY && !r.server.flashing());
+  CHECK(r.command(a, KILO_HOST_MSG_FLASH_COMMIT) == KILO_HOST_RESULT_CODE_NOT_LYING && !r.server.flashing());
+  ub.flags |= KILO_UPDATE_FLAGS_AS_HE_IS;  // moving, not even as he is
+  CHECK(r.command(a, KILO_HOST_MSG_UPDATE_BEGIN, &ub, sizeof ub) == KILO_HOST_RESULT_CODE_BUSY && !r.updater.receiving());
   gate.moves = false;
   CHECK(r.command(a, KILO_HOST_MSG_FLASH_COMMIT) == KILO_HOST_RESULT_CODE_OK);  // (the image stayed)
   CHECK(r.server.flashing());
@@ -1013,7 +1015,8 @@ void test_not_while_he_is_up() {
   for (const auto& c : all<kilo_rec_change_t>(ram_records(rec.flight()), KILO_WALK_RECORD_CHANGE)) got.push_back({c.v.what, c.v.code, c.v.as_he_is});
   const std::vector<std::vector<int>> want = {
       {KILO_CHANGE_WHAT_UPDATE, KILO_HOST_RESULT_CODE_NOT_LYING, 0}, {KILO_CHANGE_WHAT_FLASH, KILO_HOST_RESULT_CODE_NOT_LYING, 0},
-      {KILO_CHANGE_WHAT_FLASH, KILO_HOST_RESULT_CODE_BUSY, 0},       {KILO_CHANGE_WHAT_FLASH, KILO_HOST_RESULT_CODE_OK, 0},
+      {KILO_CHANGE_WHAT_FLASH, KILO_HOST_RESULT_CODE_NOT_LYING, 0},  {KILO_CHANGE_WHAT_UPDATE, KILO_HOST_RESULT_CODE_BUSY, 1},
+      {KILO_CHANGE_WHAT_FLASH, KILO_HOST_RESULT_CODE_OK, 0},
       {KILO_CHANGE_WHAT_UPDATE, KILO_HOST_RESULT_CODE_NOT_LYING, 0}, {KILO_CHANGE_WHAT_UPDATE, KILO_HOST_RESULT_CODE_OK, 1}};
   CHECKF(got == want, "%zu records", got.size());
 }
