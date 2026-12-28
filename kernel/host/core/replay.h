@@ -174,7 +174,9 @@ class Replay {
       told_ = true;
       return false;
     }
-    if (kind == KILO_WALK_RECORD_STILL || kind == KILO_WALK_RECORD_RANGE || kind == KILO_WALK_RECORD_APPROACH) return finish();
+    if (kind == KILO_WALK_RECORD_STILL || kind == KILO_WALK_RECORD_RANGE || kind == KILO_WALK_RECORD_APPROACH ||
+        kind == KILO_WALK_RECORD_POSTURE_ERROR)
+      return finish();
     if (kind == KILO_WALK_RECORD_POSTURE) {
       const bool ran = finish();
       if (!told_ && n == sizeof(kilo_now_posture_t)) {  // (no PRIOR yet: the posture asked, as it was recorded)

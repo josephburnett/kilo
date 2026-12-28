@@ -167,8 +167,8 @@ def test_a_wrong_account_of_who_had_him_is_told():
     request the arbiter would refuse and he recorded as granted too."""
     G, W, K = P.TurnEvent, P.RequestWhat.WALK, P.RequestAsker.KEY
 
-    def tape(holder: int = P.Activity.WALK, asker: int = K, granted: int = 0) -> dict:
-        t, at = Tape(), 1_000_000
+    def tape(holder: int = P.Activity.WALK, asker: int = K, granted: int = 0, seq0: int = 0) -> dict:
+        t, at = Tape(seq0=seq0), 1_000_000
         t.frame(at, "rx", P.Telemetry(mode=P.Mode.IDLE, flags=P.TelemetryFlags.SERVOS_POWERED))
         def turn(event: int, **k) -> None:
             nonlocal at
@@ -192,3 +192,5 @@ def test_a_wrong_account_of_who_had_him_is_told():
     assert r["owner"]["turns"] and not r["unlike"] and r["records"]["ACTIVITY"] == 2 and r["owner"]["requests"] == 2
     assert [u["record"] for u in tape(asker=P.RequestAsker.GUARD)["unlike"]] == ["ACTIVITY"]
     assert [u["record"] for u in tape(granted=1)["unlike"]] == ["REQUEST"]
+    cut = tape(granted=1, seq0=5)  # who had him before it is not known
+    assert not cut["unlike"] and "not compared" in stages.report_text(cut)

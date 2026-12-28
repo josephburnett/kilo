@@ -284,7 +284,8 @@ def report(data: bytes, numbers: dict[str, float] | None = None) -> dict[str, An
             out["unlike"].append({"t_us": t, "record": P.WalkRecord(kind).name, "recorded_replayed": _apart(a, b)})
     out["owner"] = who = owners(source)
     out["records"]["ACTIVITY"] = who["activities"]
-    if who["turns"]:  # (else what he was told is made up of other records: said by itself)
+    who["whole"] = bool(source.blocks) and source.blocks[0]["seq"] == 0  # (cut from later on: who had him then is not known)
+    if who["turns"] and who["whole"]:  # (else what he was told is made up of other records: said by itself)
         out["unlike"] += who["unlike"] + who["ruled"]
     return out
 
@@ -316,6 +317,8 @@ def report_text(r: dict[str, Any], most: int = 20) -> str:
     if r["unwatched"]:
         out.append(f"watch       {r['unwatched']} readings without their path: not run")
     who = r["owner"]
+    if who["turns"] and not who["whole"]:
+        out.append("ACTIVITY    not compared: the recording begins later than the boot, and who had him then is not in it")
     if not who["turns"] and who["activities"]:
         out.append(f"no TURN     who had the body, made of its other records: {who['activities']} ACTIVITY compared, "
                    f"{len(who['unlike'])} not alike ({who['brief']} too brief); {who['requests']} requests, "
