@@ -254,7 +254,7 @@ bool Walker::begin_stream(uint64_t now) {
   sway_ = Sway();
   lean_ = Lean();
   hold_.start();
-  bound_logged_ = held_ = false;
+  held_ = false;
   const BodyState& st = link_.state();
   epoch_ = st.epoch;
   reboots_ = st.reboots;
@@ -271,9 +271,6 @@ bool Walker::begin_stream(uint64_t now) {
   walk_path(&watch_.path());
   watch_.follow(true);
   asks(true);
-  char v[16];
-  format_fixed(v, sizeof v, fixed_i(solver_.timing().speed_mm_s, 1), 1);
-  logf(log_, LogLevel::Info, "walk %s %s at %s mm/s", goal_.gait->name, direction_name(goal_.direction), v);
   // the servo load it starts from (the model's, four feet at the gait's height): logged; past what a servo
   // holds a warning (walks are known to work on the floor: never refused for it)
   {
@@ -294,10 +291,6 @@ void Walker::end(const char* why, bool ok, uint8_t as) {
   format(ended_buf_, sizeof ended_buf_, "%s", why);
   ended_ = ended_buf_;
   ok_ = ok;
-  logf(log_, ok ? LogLevel::Info : LogLevel::Warn, "walk ended: %s (sent %u skipped %u underruns %u)", ended_,
-       (unsigned)stats_.sent, (unsigned)stats_.skipped, (unsigned)stats_.underruns);
-  // The walk's summary (kept in the RAM log: Info). A walk that ended in its setup has none.
-  if (phase_ == WalkPhase::Streaming) log_status(LogLevel::Info);
   mark(WalkMark::End);
 }
 
@@ -488,15 +481,6 @@ bool Walker::wake(uint64_t now) {
   }
   if (!held_) hold();  // no reading since the last wake: the trim for what is asked now
   held_ = false;
-  if (hold_.at_bound() && !bound_logged_) {
-    bound_logged_ = true;
-    char t[16], own[16];
-    format_fixed(t, sizeof t, fixed_i(hold_.trim(), 2), 2);
-    format_fixed(own, sizeof own, fixed_i(hold_.learned(), 1), 1);
-    logf(log_, LogLevel::Warn,
-         "walk heading: the trim is at its bound (%s) %s: he turns more than the hold corrects (own %s deg/s)", t,
-         hold_.motion() == Motion::Turn ? "turning" : "walking straight", own);
-  }
   int64_t target = cur + kLookahead;
   uint32_t behind = 0;
   while ((int64_t)solver_.tick() <= target && !solver_.done()) {
@@ -564,67 +548,8 @@ void Walker::poll() {
       begin_setup(queued_goal_, now);
       return;
     }
-    logf(log_, LogLevel::Warn, "walk: the queued walk cannot start: %s", err);
     if (ends_ != nullptr) ends_->walk_ended(KILO_KEY_REASON_WALK, err);
   }
-}
-
-static void fixed(char* buf, size_t cap, real v, int decimals) { format_fixed(buf, cap, fixed_i(v, decimals), decimals); }
-
-void Walker::log_status(LogLevel level) const {
-  const Solver& p = solver_;
-  Timing tm = p.timing();
-  char speed[16], stride[16], margin[16], off_p[16], off_r[16];
-  fixed(speed, sizeof speed, tm.speed_mm_s, 1);
-  fixed(stride, sizeof stride, tm.stride_mm, 1);
-  if (p.stats().min_margin < m_inf()) fixed(margin, sizeof margin, p.stats().min_margin, 1);
-  else format(margin, sizeof margin, "-");
-  // One log line holds 159 characters: the counters of "walk ended" are not repeated here.
-  logf(log_, level,
-       "walk %s %s %s mm/s stride %s mm period %d ms%s%s: max behind %u holds %u catches %u waits %u "
-       "min margin %s mm",
-       p.gait().name, direction_name(p.direction()), speed, stride, (int)round_i(tm.period_ms),
-       p.stopping() ? " stopping" : "", p.changing() ? " changing" : "", (unsigned)stats_.max_behind,
-       (unsigned)p.stats().holds, (unsigned)p.stats().catches, (unsigned)p.stats().waits, margin);
-  fixed(off_p, sizeof off_p, lean_.offset[kPitchAxis], 2);
-  fixed(off_r, sizeof off_r, lean_.offset[kRollAxis], 2);
-  logf(log_, level, "walk error: %u readings, off the plan's feet by pitch %s roll %s deg", (unsigned)lean_.n, off_p, off_r);
-  // The heading (engine/heading.h): how far he turned, the turn once the hold had settled against the
-  // plan's, the trim and its learned part (the gait's own turn: [model.travel] *_yaw_dps walking straight,
-  // *_turn_yaw_dps turning in place), the gyro's offset.
-  const HeadingHold& h = hold_;
-  char turned[16], rate[16], plan[16], trim[16], learned[16], model[16], bias[16];
-  fixed(turned, sizeof turned, h.heading(), 1);
-  real r, rp;
-  if (h.settled_rate(&r, &rp)) {
-    fixed(rate, sizeof rate, r, 2);
-    fixed(plan, sizeof plan, rp, 2);
-  } else {
-    format(rate, sizeof rate, "-");
-    format(plan, sizeof plan, "-");
-  }
-  fixed(trim, sizeof trim, h.trim(), 2);
-  fixed(learned, sizeof learned, h.learned(), 2);
-  int k = h.key() >= 0 ? h.key() : 0;
-  fixed(model, sizeof model, model_own_dps(solver_.model(), k / 2, (Motion)(k % 2)), 2);
-  fixed(bias, sizeof bias, bias_.bias(), 2);
-  logf(log_, level,
-       "walk heading: %s %s turned %s deg, held %d s at %s deg/s (plan %s); trim %s, own %s (model %s); "
-       "gyro offset %s%s",
-       kGaitTable[k / 2].name, k % 2 ? "turning" : "straight", turned, (int)round_i(h.held_s()), rate, plan, trim,
-       learned, model, bias, bias_.known() ? "" : " (not known)");
-  // The odometry: the feet's push, and what the model's ground fraction makes of it (an estimate).
-  const Odometer& o = odo_;
-  real secs = (real)o.ticks() * kTickS;
-  char pushed[16], frac[16], went[16], v[16], x[16], y[16];
-  fixed(pushed, sizeof pushed, o.pushed_mm(), 0);
-  fixed(frac, sizeof frac, solver_.model().ground_frac[gait_index(solver_.gait())], 2);
-  fixed(went, sizeof went, o.travel_mm(), 0);
-  fixed(v, sizeof v, secs > 0 ? o.travel_mm() / secs : 0, 1);
-  fixed(x, sizeof x, o.x_mm(), 0);
-  fixed(y, sizeof y, o.y_mm(), 0);
-  logf(log_, level, "walk odometry: feet pushed %s mm in %d s, x %s (model) = went %s mm, %s mm/s; at %s ahead %s left",
-       pushed, (int)round_i(secs), frac, went, v, x, y);
 }
 
 }  // namespace engine

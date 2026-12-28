@@ -77,9 +77,9 @@ bool Intent::be(State goal, int8_t balance, const char* who, const char** why, p
   return true;
 }
 
-void Intent::cancel(const char* why, uint8_t reason) {
+void Intent::cancel(const char* why, uint8_t reason, uint8_t cause) {
   if (!active()) return;
-  if (phase_ == Phase::Move && move_started_ && owner_.plays(play_)) req_.stop_play();
+  if (phase_ == Phase::Move && move_started_ && owner_.plays(play_)) req_.stop_play(tricks::TrickPlayer::kTrickStopTicks, cause);
   n_.cancelled++;
   format(ended_buf_, sizeof ended_buf_, "dropped: %s", why);
   ended_ = ended_buf_;
@@ -108,17 +108,31 @@ void Intent::finish(bool reached, const char* why) {
 void Intent::give_up(State st, const char* why) {
   // upright: he is left as he is (no move the model has not planned); fallen, limp (no servo left pushing
   // against the floor), with a signal
-  if (!fallen(st)) {
-    logf(log_, LogLevel::Warn, "intent: he is left as he is (%s)", state_name(st));
-  } else {
-    if (phase_ == Phase::Move && move_started_ && owner_.plays(play_)) req_.stop_play();
-    bool ok = latch(KILO_POSTURE_LIMP, false, request::Check::Limp);
-    n_.left_limp++;
-    logf(log_, LogLevel::Warn, "intent: righting gave up: he is left LIMP on the floor, he needs a hand (or B1)%s",
-         ok ? "" : ": LIMP REFUSED by the link");
-    if (host_ != nullptr) host_->intent_gave_up_down();
-  }
+  if (fallen(st)) leave_limp();
   finish(false, why);
+}
+
+void Intent::leave_limp(uint8_t cause) {
+  if (phase_ == Phase::Move && move_started_ && owner_.plays(play_)) req_.stop_play(tricks::TrickPlayer::kTrickStopTicks, cause);
+  latch(KILO_POSTURE_LIMP, false, request::Check::Limp);  // (refused: its REQUEST says so)
+  n_.left_limp++;
+  if (host_ != nullptr) host_->intent_gave_up_down();
+}
+
+void Intent::let_go(const char* why, uint8_t cause) {
+  if (!active()) return;
+  leave_limp(cause);
+  finish(false, why);
+}
+
+State Intent::where() const {
+  if (!req_.reading().failed()) return est_.state();
+  switch (req_.asked_into()) {
+    case KILO_POSTURE_STAND: return State::Standing;
+    case KILO_POSTURE_SIT: return State::Sitting;
+    case KILO_POSTURE_REST: return State::Resting;
+    default: return State::Moving;  // nothing says where his joints are
+  }
 }
 
 // The body's own posture change toward `to` (a step of its own: Check follows).
@@ -143,8 +157,9 @@ void Intent::start_step(const Step& e, State st, uint64_t now) {
         return;
       }
       // the engine's get-up for this try: which side and how hard, from where he lies and the tries before
-      const BodyState& b = link_.state();
-      int16_t roll = b.has_telemetry ? b.telemetry.roll : 0;
+      const state::Reading& r = req_.reading();
+      const PitchRoll<int32_t> lies = state::attitude_of(r.t);
+      const int16_t roll = (int16_t)lies.roll;
       pop_goal_ = engine::pop_plan(model_, st == State::OnBack, st == State::OnLeftSide, roll, pop_history_,
                                    engine::pop_reach(model_));
       // the move from where he lies (without a reading: on his back)
@@ -153,8 +168,8 @@ void Intent::start_step(const Step& e, State st, uint64_t now) {
       make_.asker = KILO_REQUEST_ASKER_INTENT;
       make_.name = engine::kPopName;
       make_.from = engine::Start(KILO_POSTURE_LIMP);
-      make_.from.known = b.has_telemetry;
-      make_.from.at.at[state::kPitch] = b.telemetry.pitch;
+      make_.from.known = r.any();
+      make_.from.at.at[state::kPitch] = (int16_t)lies.pitch;
       make_.from.at.at[state::kRoll] = roll;
       make_.left = pop_goal_.left;
       make_.share = pop_goal_.windup;
@@ -166,7 +181,6 @@ void Intent::start_step(const Step& e, State st, uint64_t now) {
       char why[96] = "";
       if (host_ != nullptr && !host_->battery_allows(engine::kPopName, why, sizeof why)) {
         n_.battery_refused++;
-        logf(log_, LogLevel::Warn, "intent: the get-up refused: %s; he stays as he lies", why);
         finish(false, "the battery is too low for the get-up");
         return;
       }
@@ -226,8 +240,6 @@ void Intent::planned(engine::PlanState ps, uint64_t now) {
                      (uint8_t)way.tip.model, (uint8_t)way.tip.frame, (uint16_t)planner::round_i(way.tip.off_mm * 10)},
                     engine::point_name(way.tip.point));
   if (ps != engine::PlanState::Ready) {
-    logf(log_, LogLevel::Warn, "intent: the engine has no move from %s to %s:", state_name(from_), state_name(to_));
-    logf(log_, LogLevel::Warn, "intent: %s", posture_.why());
     give_up(from_, "the engine found no way");
     return;
   }
@@ -307,9 +319,7 @@ void Intent::decide(State st, uint64_t now) {
   if (req_.reading().limp()) {
     // the servos are off: REST first (the board takes no pose in LIMP), then look again. Resting he lies in it
     // already. Down: the body's fall reflex trips on it and holds him; the get-up then takes over
-    bool ok = latch(KILO_POSTURE_REST, false, st == State::Resting ? request::Check::Held : request::Check::Unchecked);
-    logf(log_, ok ? LogLevel::Info : LogLevel::Warn, "intent: the servos are off: REST first%s",
-         ok ? "" : ": REFUSED by the link");
+    latch(KILO_POSTURE_REST, false, st == State::Resting ? request::Check::Held : request::Check::Unchecked);
     if (host_ != nullptr) host_->intent_moves();
     enter(Phase::Wake, now);
     return;
@@ -321,7 +331,6 @@ void Intent::decide(State st, uint64_t now) {
   }
   if (next.kind == StepKind::Right && !get_up_) {
     // down, and this intent is not the get-up: it ends here; the get-up is the righting's (its guards)
-    logf(log_, LogLevel::Info, "intent: he is %s: the get-up is the righting's, not this intent's", state_name(st));
     finish(false, "he is down: the get-up is the righting's");
     return;
   }
@@ -331,11 +340,12 @@ void Intent::decide(State st, uint64_t now) {
 void Intent::poll() {
   if (phase_ == Phase::Idle) return;
   uint64_t now = clock_.now_us();
-  State st = est_.state();
+  State st = where();
   switch (phase_) {
     case Phase::Idle:
       return;
     case Phase::Settle:
+      if (req_.reading().failed() && now - phase_at_ < us(numbers_.posture_ms)) return;  // (nothing says he has come to rest: the time a posture takes)
       if (st == State::Moving) {
         if (now - phase_at_ < us(numbers_.settle_ms)) return;
         give_up(st, "he did not come to rest: nothing to plan a move from");
@@ -356,7 +366,6 @@ void Intent::poll() {
         request::Answer a = req_.ask(request::Request::play(request::Asker::Intent, *move_, mirror_));
         play_ = a.id;
         if (play_ == 0) {
-          logf(log_, LogLevel::Warn, "intent: the move %s was refused: %s", move_->name, a.detail[0] != 0 ? a.detail : "?");
           give_up(from_, "the move was refused");
           return;
         }
@@ -384,12 +393,6 @@ void Intent::poll() {
       if (done) {
         // the body is in the move's end posture: latch it, so nothing else pulls him out of it
         latch(move_->end_posture, to_ == goal_ && balance_, request::Check::Held);
-      } else {
-        logf(log_, LogLevel::Warn, "intent: the move %s did not finish: %s", move_->name,
-             r.play != play_ ? "another play took the trick player"
-                             : r.state == tricks::PlayState::Failed ? (r.error != nullptr ? r.error : "failed")
-                                                                   : r.guard != nullptr ? r.guard
-                                                                                        : tricks::done_reason_name(r.reason));
       }
       enter(Phase::Check, now);
       return;
@@ -405,8 +408,6 @@ void Intent::poll() {
       if (st != to_) {
         fails_++;
         n_.failed_steps++;
-        logf(log_, LogLevel::Warn, "intent: step %d meant to end %s; he is %s", steps_, state_name(to_),
-             state_name(st));
       }
       step_did(true, st, 0, "");
       if (pop_judge_) pop_judged(st);

@@ -8,15 +8,17 @@
 namespace kilo {
 namespace engine {
 
-const char* asker_name(Asker a) {
-  switch (a) {
-    case Asker::Key: return "a key";
-    case Asker::Laptop: return "the laptop";
-    case Asker::Behaviour: return "the behaviour";
-    case Asker::Idle: return "the idle moves";
+const char* asker_name(uint8_t asker) {
+  switch (asker) {
+    case KILO_REQUEST_ASKER_KEY: return "a key";
+    case KILO_REQUEST_ASKER_LAPTOP: return "the laptop";
+    case KILO_REQUEST_ASKER_BEHAVIOUR: return "the behaviour";
+    case KILO_REQUEST_ASKER_IDLE: return "the idle moves";
+    default: return "?";
   }
-  return "?";
 }
+static_assert(KILO_REQUEST_ASKER_KEY < KILO_REQUEST_ASKER_LAPTOP && KILO_REQUEST_ASKER_LAPTOP < KILO_REQUEST_ASKER_BEHAVIOUR &&
+                  KILO_REQUEST_ASKER_BEHAVIOUR < KILO_REQUEST_ASKER_IDLE && KILO_REQUEST_ASKER_IDLE == kAskers - 1, "who comes first");
 
 Maker::Maker(const tricks::TrickPlayer& player, Makers& makers, Log* log)
     : player_(player), log_(log), model_(player.model()), makers_(makers), tricks_(log) {}
@@ -67,8 +69,8 @@ bool Maker::starts_from(const char* name, uint8_t at) {
   return true;
 }
 
-bool Maker::same(const MoveAsk& a, const MoveAsk& b) {
-  return str_eq(a.name, b.name) && a.at == b.at && a.tempo == b.tempo && a.count == b.count;
+bool Maker::same(const MakeAsk& a, const MakeAsk& b) {
+  return str_eq(a.name, b.name) && a.from.posture == b.from.posture && a.tempo == b.tempo && a.count == b.count;
 }
 
 Maker::Entry* Maker::entry(uint32_t ticket) {
@@ -115,15 +117,19 @@ void Maker::fail(Entry& e, const char* why, uint8_t reason) {
   e.why = why;
 }
 
-uint32_t Maker::ask(const MoveAsk& a) {
-  const int who = (int)a.who;
+uint32_t Maker::ask(const MakeAsk& asked) {
+  const int who = asked.asker < kAskers ? asked.asker : kAskers - 1;
   Entry& e = entries_[who];
+  MakeAsk a = asked;
+  const Kind kind = TrickMaker::kind_of(a.name);
+  // (the original's from where he is or its own posture; the others from standing, unless he sits)
+  if (kind != Kind::Skill && a.from.posture != KILO_POSTURE_SIT) a.from = Start(KILO_POSTURE_STAND);
   if (e.ticket != 0 && (e.state == PlanState::Planning || e.state == PlanState::Ready) && same(e.a, a))
     return e.ticket;  // asked again for the same: it goes on
   if (making_ == who) making_ = -1;
   e.ticket = ++seq_ * kAskers + (uint32_t)who;
   e.a = a;
-  e.kind = TrickMaker::kind_of(a.name);
+  e.kind = kind;
   e.why = nullptr;
   e.reason = KILO_KEY_REASON_NONE;
   e.made = Made();
@@ -134,7 +140,7 @@ uint32_t Maker::ask(const MoveAsk& a) {
     if (o == who || !holds) continue;
     if (o < who) {
       format(e.why_buf, sizeof e.why_buf, "the planner is %s %s for %s",
-             x.state == PlanState::Planning ? "making" : "holding", x.a.name, asker_name((Asker)o));
+             x.state == PlanState::Planning ? "making" : "holding", x.a.name, asker_name((uint8_t)o));
       fail(e, e.why_buf, KILO_KEY_REASON_HELD);
       return e.ticket;
     }
@@ -147,7 +153,7 @@ uint32_t Maker::ask(const MoveAsk& a) {
   for (int o = who + 1; o < kAskers; o++) {
     Entry& x = entries_[o];
     if (x.ticket == 0 || (x.state != PlanState::Planning && x.state != PlanState::Ready)) continue;
-    format(x.why_buf, sizeof x.why_buf, "gave way to %s's %s", asker_name(a.who), a.name);
+    format(x.why_buf, sizeof x.why_buf, "gave way to %s's %s", asker_name(a.asker), a.name);
     fail(x, x.why_buf, KILO_KEY_REASON_HELD);
     if (making_ == o) making_ = -1;
   }
@@ -285,21 +291,14 @@ void Maker::start(Entry& e) {
     format(e.why_buf, sizeof e.why_buf, "the %s before it plays now", e.a.name);
     return fail(e, e.why_buf);
   }
-  ask_ = MakeAsk();
-  ask_.asker = (uint8_t)e.a.who;
-  ask_.name = e.a.name;
-  // (the original's from where he is or its own posture; the others from standing, unless he sits)
-  ask_.from = Start(e.kind == Kind::Skill || e.a.at == KILO_POSTURE_SIT ? e.a.at : (uint8_t)KILO_POSTURE_STAND);
-  ask_.tempo = e.a.tempo;
-  ask_.count = e.a.count;
   step(e, true);
 }
 
 // The move of e asked for, or a slice more of it.
 void Maker::step(Entry& e, bool begin) {
-  ask_.last = player_.trick();
-  ask_.plays = player_.busy();
-  const PlanState s = begin ? makers_.begin(&ask_, &tricks_) : makers_.go_on(&ask_, &tricks_, slice_left());
+  e.a.last = player_.trick();
+  e.a.plays = player_.busy();
+  const PlanState s = begin ? makers_.begin(&e.a, &tricks_) : makers_.go_on(&e.a, &tricks_, slice_left());
   making_ = -1;
   if (s == PlanState::Ready) return ready(e);
   if (s != PlanState::Planning) return fail(e, tricks_.why());

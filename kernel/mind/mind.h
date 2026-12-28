@@ -247,6 +247,7 @@ class Mind final : public LinkListener,
   // intent::IntentHost
   void intent_moves() override;
   void say_settled();
+  void sensor_failed();
   void own_move(double seconds_long);
   const ModelNumbers::Loops::Percepts& touches() const { return kilo_.body.numbers.loops.percepts; }
   void feel();

@@ -54,13 +54,14 @@ reached (+: past the end a positive angle turns toward).
 from __future__ import annotations
 
 import csv
+import dataclasses
 import json
 import math
 from pathlib import Path
 from typing import Any, Iterator
 
 from kilo.core.recording import joint_travel
-from kilo.logs import events, flight, proto2, trickrec
+from kilo.logs import events, flight, proto2, said, trickrec
 from kilo.protocol import kilo_protocol as P
 
 CSV_FIELDS = ("t_s", "uptime_s", "mode", "flags", "pitch_deg", "nose_up_deg", "roll_deg", "rate_pitch_dps",
@@ -125,8 +126,7 @@ def keys(s: flight.Stream) -> list[dict[str, Any]]:
     for f in s.frames:
         if f.direction == "rx" and isinstance(f.msg, P.Event) and f.msg.code == P.EventCode.IR_KEY:
             k = next((k for k in outcomes if 0 <= k.t_us - f.t_us <= KEY_OUTCOME_US), None)
-            line = "" if k is None else (f"remote {k.grid} (0x{(k.arg or 0) & 0xFF:02X}{', ' + k.label if k.label else ''})"
-                                         f"{' repeat' if k.repeat else ''}: {k.detail or k.outcome.lower()}")
+            line = "" if k is None else said.line("KEY", dataclasses.asdict(k)) or ""
             out.append({"t_us": f.t_us, "code": f"0x{f.msg.arg & 0xFFFF:04x}", "outcome": line,
                         "result": None if k is None else k.outcome, "reason": None if k is None else k.reason})
     return out

@@ -126,14 +126,14 @@ struct Request {
   uint8_t flags = 0;
   bool get_up = false;
   // Make
-  engine::MoveAsk make;
+  engine::MakeAsk make;
 
   static Request play(Asker who, const tricks::Trick& t, bool mirror = false,
                       uint8_t speed_q6 = tricks::kSpeedUnity);
   static Request walking(Asker who, const engine::WalkGoal& g);
   static Request goal(Asker who, uint8_t posture, Check check, uint8_t flags = 0, uint8_t ticks = 0);
   static Request small_move(Asker who, const tricks::Trick& t);  // the alive layer's; its lean back the guard asks
-  static Request making(Asker who, const engine::MoveAsk& a);
+  static Request making(Asker who, const engine::MakeAsk& a);  // (its asker: who)
   static Request measuring(Asker who);
 };
 
@@ -201,7 +201,7 @@ class Requests final : public engine::BatteryJudge, public MoveEnds, public stat
   // it is asked once that has ended (poll(), as a posture that waits; the newest of them goes).
   bool lean_back(Asker who);
   // The posture intent under way (a posture move, the get-up) dropped: a move under way stopped (C7).
-  void cancel_intent(const char* why);
+  void cancel_intent(const char* why, uint8_t reason = KILO_KEY_REASON_STOPPED, uint8_t cause = KILO_STOP_CAUSE_ASKED);
   // Once a pass, after the player's: a posture asked while a trick played is asked once it has ended; a wish that
   // came or went is in the record of who has the body.
   void poll();
@@ -236,7 +236,7 @@ class Requests final : public engine::BatteryJudge, public MoveEnds, public stat
   void what_plays(char* out, uint32_t n, uint64_t now) const;
 
   // The stops, for whoever asks.
-  void halt_walk();                                                  // the quick stop
+  void halt_walk(uint8_t reason = KILO_KEY_REASON_STOPPED);          // the quick stop
   void abort_walk(const char* why = "aborted", bool asked = false);  // the stream ended now
   void stop_play(int transition_ticks = tricks::TrickPlayer::kTrickStopTicks, uint8_t cause = KILO_STOP_CAUSE_ASKED);
   void cancel_play();
@@ -247,6 +247,8 @@ class Requests final : public engine::BatteryJudge, public MoveEnds, public stat
   // Kilo's body (state/kilo.h Body) every move is planned and judged on: the one the player was given.
   const state::Body& body() const { return player_.model(); }
   const engine::Walker& walker() const { return walker_; }
+  // The posture he was last asked into (state/asked.h into()).
+  uint8_t asked_into() const { return asking_ != nullptr ? asking_->now().into() : (uint8_t)0; }
   // The last reading of the board (Kilo::now.reading).
   const state::Reading& reading() const { return reading_; }
   const engine::Maker& maker() const { return maker_; }
@@ -262,7 +264,9 @@ class Requests final : public engine::BatteryJudge, public MoveEnds, public stat
   const Answer& last() const { return last_; }
 
  private:
-  const char* unsettled() const;  // why no move plays yet, or null
+  // Why r may not move him: his attitude is not to be believed (yet), or null. lying_down: it is his planned way down to
+  // lying, which goes also with a motion sensor that has failed (the board plays its keys without one).
+  Answer unbelieved(bool lying_down) const;
   Answer start_play(const Request& r);
   Answer start_walk(const Request& r);
   Answer latch(const Request& r);

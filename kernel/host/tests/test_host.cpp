@@ -23,6 +23,7 @@
 #include "tests/fake_net.h"
 #include "tests/fakes.h"
 #include "tests/host_rig.h"
+#include "tests/records.h"
 #include "util/logring.h"
 
 using namespace kilo;
@@ -465,6 +466,74 @@ void test_log_tail() {
   logf(r.ring, LogLevel::Error, "after");
   r.pass();
   CHECK(count(a.take(), KILO_HOST_MSG_LOG_LINE) == 0);
+}
+
+// LOG_SUB 2: the records shown live as they were recorded, each before the first line that is later, START first; a busy
+// line's frames are gone over a pass's share at a time; a block sealed under it loses nothing.
+void test_log_records() {
+  Rig r;
+  std::vector<uint8_t> mem(8 * record::kBlockBytes);
+  record::Recorder rec(r.clock, r.link);
+  FakeConn& a = r.connect(0);
+  const uint8_t sub[3] = {2, 255, KILO_LOG_LEVEL_DEBUG};
+  a.send(KILO_HOST_MSG_LOG_SUB, 1, sub, 3);
+  r.pass();
+  CHECK(result_code(a.take(), 1) == KILO_HOST_RESULT_CODE_BAD_ARG);  // (as a mind that knows none)
+  rec.attach(mem.data(), (uint32_t)mem.size(), 0x12345678u, 0);
+  r.server.attach_recorder(rec);
+  uint8_t pl[30] = {};
+  uint32_t said = 0;
+  auto more = [&](int n) {  // a line, a key and 200 frames each
+    for (int k = 0; k < n; k++) {
+      logf(r.ring, LogLevel::Info, "line %u", said);
+      r.clock.advance_ms(1);
+      char detail[16];
+      std::snprintf(detail, sizeof detail, "%u", said++);
+      rec.key_outcome(0x02, "B6", "stand", KILO_KEY_OUTCOME_REFUSED, KILO_KEY_REASON_NO_SENSOR, detail);
+      const kilo_event_t fell = {KILO_EVENT_FELL, 1, 0, 0}, key = {KILO_EVENT_IR_KEY, 2, 0, 0};
+      rec.on_frame(false, KILO_MSG_EVENT, 0, (const uint8_t*)&fell, sizeof fell, r.clock.now_us());
+      rec.on_frame(false, KILO_MSG_EVENT, 0, (const uint8_t*)&key, sizeof key, r.clock.now_us());
+      for (int f = 0; f < 200; f++) rec.on_frame(false, KILO_MSG_TELEMETRY, (uint8_t)f, pl, sizeof pl, r.clock.now_us());
+      r.clock.advance_ms(1);
+    }
+  };
+  more(10);
+  a.send(KILO_HOST_MSG_LOG_SUB, 2, sub, 3);
+  std::string order;  // S START, L our line, K its key, F the fall
+  uint32_t lines = 0, keys = 0;
+  auto listen = [&] {
+    for (int k = 0; k < 60; k++) {
+      r.pass();
+      for (const HostFrame& f : a.take()) {
+        if (f.type == KILO_HOST_MSG_LOG_LINE) {
+          const std::string text((const char*)f.payload + KILO_HOST_LOG_LINE_MIN_LEN, f.len - KILO_HOST_LOG_LINE_MIN_LEN);
+          if (text == "line " + std::to_string(lines)) order += 'L', lines++;
+        }
+        if (f.type != KILO_HOST_MSG_LOG_RECORD) continue;
+        kilo_host_log_record_t x = {};
+        std::memcpy(&x, f.payload, f.len);
+        const std::string data((const char*)x.data, f.len - KILO_HOST_LOG_RECORD_MIN_LEN);
+        if (x.kind == KILO_WALK_RECORD_KEY) {
+          CHECK(texts({x.kind, 0, data}, sizeof(kilo_rec_key_t)).back() == std::to_string(keys));
+          keys++;
+        }
+        order += x.kind == KILO_WALK_RECORD_START ? 'S' : x.kind == KILO_WALK_RECORD_KEY ? 'K' : x.kind == KILO_WALK_RECORD_RX && x.data[2] == KILO_EVENT_FELL ? 'F' : '?';
+      }
+    }
+  };
+  listen();
+  std::string want = "S";
+  for (int k = 0; k < 10; k++) want += "LKF";
+  CHECKF(order == want, "%s", order.c_str());
+  CHECK(rec.flight().last_seq() > rec.flight().first_seq());  // (over several blocks)
+  more(3);
+  listen();
+  CHECKF(order == want + "LKFLKFLKF", "%s", order.c_str());
+  const uint8_t plain[3] = {1, 0, KILO_LOG_LEVEL_DEBUG};
+  a.send(KILO_HOST_MSG_LOG_SUB, 3, plain, 3);
+  more(1);
+  r.pass();
+  CHECK(count(a.take(), KILO_HOST_MSG_LOG_RECORD) == 0);
 }
 
 void test_reboot() {
@@ -1357,6 +1426,7 @@ int main(int argc, char** argv) {
   test_keepalive();
   test_telem_rate();
   test_log_tail();
+  test_log_records();
   test_reboot();
   test_slow_client_dropped();
   test_runs();

@@ -4,7 +4,7 @@
 // posture moves and the get-up, intent/intent.h) are not made here: they are how an intent is reached, and
 // the intent layer plans each step of its own.
 //
-// Who asks (Asker), first first: a person's key (remote/remote.h), the laptop's TRICK (through the remote),
+// Who asks (MakeAsk.asker), first first: a person's key (remote/remote.h), the laptop's TRICK (through the remote),
 // the behaviour tree's tricks (the greet's "hi": Mind::Body), the idle layer's tricks (behaviour/alive.h).
 // The distance guard asks nothing here (its reactions are postures, the walk back and the idle layer's
 // flinch).
@@ -50,23 +50,8 @@ class Requests;  // the one path that starts a move (request/request.h)
 struct EngineTestAccess;  // the host tests' access to the engines themselves (kernel/host/tests/fakes.h)
 namespace engine {
 
-enum class Asker : uint8_t {  // first first (enum request_asker)
-  Key = KILO_REQUEST_ASKER_KEY,
-  Laptop = KILO_REQUEST_ASKER_LAPTOP,
-  Behaviour = KILO_REQUEST_ASKER_BEHAVIOUR,
-  Idle = KILO_REQUEST_ASKER_IDLE,
-};
-constexpr int kAskers = 4;
-const char* asker_name(Asker a);  // "a key", "the laptop", "the behaviour", "the idle moves"
-
-struct MoveAsk {
-  const char* name = "";     // one of the original's skills ("hi"), "rear_up", "wash_face", "pee", "stretch"
-  Asker who = Asker::Key;
-  uint8_t at = kOwnPosture;  // where he is, where the move starts and ends: STAND or SIT (a skill: REST too;
-                             // kOwnPosture: the skill's own)
-  real tempo = 1;            // the face wash, the pee, the stretch: this many times their own pace
-  int count = 0;             // the face wash's strokes, the pee's tail twitches
-};
+constexpr int kAskers = 4;  // first first, enum request_asker's first: KEY, LAPTOP, BEHAVIOUR, IDLE
+const char* asker_name(uint8_t asker);  // "a key", "the laptop", "the behaviour", "the idle moves"
 
 using tricks::Checks;
 Checks checks_of(const char* name);  // of a move by its name
@@ -160,20 +145,20 @@ class Maker {
   // tests of the maker itself through EngineTestAccess.
   friend class request::Requests;
   friend struct kilo::EngineTestAccess;
-  uint32_t ask(const MoveAsk& a);
+  uint32_t ask(const MakeAsk& a);
 
   using Kind = TrickMaker::Kind;
   struct Entry {
     uint32_t ticket = 0;
     PlanState state = PlanState::None;
     Kind kind = Kind::None;
-    MoveAsk a;
+    MakeAsk a;  // the move as it is asked of its maker, slice after slice
     const char* why = nullptr;
     uint8_t reason = KILO_KEY_REASON_NONE;  // Failed: reason()
     char why_buf[96] = {};
     Made made;
   };
-  static bool same(const MoveAsk& a, const MoveAsk& b);
+  static bool same(const MakeAsk& a, const MakeAsk& b);
   void start(Entry& e);
   void step(Entry& e, bool begin);
   void fail(Entry& e, const char* why, uint8_t reason = KILO_KEY_REASON_MODEL);
@@ -189,7 +174,6 @@ class Maker {
   const BodyModel& model_;
   Makers& makers_;
   TrickMaker tricks_;
-  MakeAsk ask_;  // the move being made
   Entry entries_[kAskers];
   int making_ = -1;  // the asker whose move is being made
   uint32_t seq_ = 0;

@@ -52,12 +52,10 @@
 // move is refused, or the body's LOW_BATT). The guard only
 // names the colour (eyes()); the Mind's eye language (signal/signal.h,
 // docs/keys-and-signals.md) sends it, blue and red over every other signal.
-// The log and the flight recorder: every zone change and action is a line
-// and a GUARD record,
-// and every change of what the guard makes of it (the state Kilo is in and
-// why it acts or not) one compact line: "guard decides: zone=red mm=89
-// raw=91 seen=reading state=sitting: lean back" or "... state=lying: eyes
-// only (lying: the floor)"; the counters in the metrics line "guard:".
+// The flight recorder: every zone change, every action and every change of
+// what the guard makes of it (the state Kilo is in and why it acts or not) is
+// a GUARD record with the readings and the bounds then, which `kilo log --host`
+// shows as it is made; the counters are in the metrics line "guard:".
 #ifndef KILO_MIND_GUARD_GUARD_H
 #define KILO_MIND_GUARD_GUARD_H
 #include <stdint.h>

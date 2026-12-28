@@ -31,14 +31,19 @@ inline bool board_moves(const kilo_telemetry_t& t) { return board_moves(t.mode);
 // ... but by the fall reflex, which holds him where he fell: what is done to him then is still to be felt.
 inline bool board_moves_unfallen(uint8_t mode) { return board_moves(mode) && mode != KILO_MODE_FALLEN; }
 
+// The board's motion sensor has failed: the attitude and the rates are the last it gave, and stand still; the board neither
+// balances nor feels a fall, and starts the sensor again once he is limp (body/src/app/main.cpp).
+inline bool sensor_failed(const kilo_telemetry_t& t) { return t.flags & KILO_TELEMETRY_FLAGS_IMU_FAULT; }
+
 struct Reading {
   uint64_t at_us = 0;     // when it was taken: what every reader goes by
   uint64_t heard_us = 0;  // when it was read from the line: its record's time
-  bool settled = false;   // its attitude is to be believed (cross/settle.h: some seconds after the board's start)
+  bool settled = false;   // its attitude is to be believed (cross/settle.h: some seconds after the board's start, and not once its sensor has failed)
   uint32_t count = 0;  // TELEMETRY since the start, this one included (0: none yet)
   kilo_telemetry_t t{};
   bool any() const { return count != 0; }
   bool limp() const { return any() && in_limp(t); }
+  bool failed() const { return any() && sensor_failed(t); }
 };
 
 }  // namespace state

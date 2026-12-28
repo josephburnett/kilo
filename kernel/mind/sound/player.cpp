@@ -147,8 +147,6 @@ void SoundPlayer::begin() {
   was_playing_ = true;
   ever_played_ = true;
   const kilo_rec_sound_t r = {volume_, (uint16_t)((uint64_t)s->samples * 1000u / s->rate)};
-  logf(log_, LogLevel::Info, "sound play name=%s asked=%s why=%s volume=%u ms=%u", s->name, asked_, why_,
-       (unsigned)r.volume, (unsigned)r.length);
   if (host_ != nullptr) host_->sound_began(r, s->name, asked_, why_);
 }
 

@@ -23,8 +23,7 @@
 // steps sound about even. Neither on/off nor the volume is kept over a
 // reboot (the distance guard's switch is not either).
 //
-// Every sound started is a log line and a SOUND record in the flight recorder
-// ("sound play name=meow2 asked=meow why=key:B2 volume=70 ms=1020").
+// Every sound started is a SOUND record in the flight recorder.
 #ifndef KILO_MIND_SOUND_PLAYER_H
 #define KILO_MIND_SOUND_PLAYER_H
 #include <stdint.h>

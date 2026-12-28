@@ -164,7 +164,6 @@ int main(int argc, char** argv) {
   }
   uint64_t walk_at = clock.now_us();
   uint64_t stop_at = walk_at + (uint64_t)(seconds * 1e6) + ms_to_us(body.feed.stance_ms);
-  uint64_t report_at = walk_at + 1000000u;
   bool stopped = false;
   while (step()) {
     uint64_t now = clock.now_us();
@@ -173,17 +172,12 @@ int main(int argc, char** argv) {
       stopped = true;
       logf(log, LogLevel::Info, "stop");
     }
-    if (now >= report_at) {
-      report_at += 1000000u;
-      walker.log_status(LogLevel::Info);
-    }
     if (!walker.active()) break;
     if (now - walk_at > (uint64_t)(seconds * 1e6) + 15000000u) {
       logf(log, LogLevel::Error, "the walk did not end");
       break;
     }
   }
-  walker.log_status(LogLevel::Info);
   uint32_t ticks = link.state().tick - tick0;
   const StreamStats& s = walker.stream_stats();
   logf(log, LogLevel::Info, "walked: body ticks %u, GAIT frames %u, support sets %d (mask %04x), ended: %s", ticks,

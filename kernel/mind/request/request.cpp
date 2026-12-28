@@ -43,11 +43,12 @@ Request Request::goal(Asker who, uint8_t posture, Check check, uint8_t flags, ui
   return r;
 }
 
-Request Request::making(Asker who, const engine::MoveAsk& a) {
+Request Request::making(Asker who, const engine::MakeAsk& a) {
   Request r;
   r.who = who;
   r.what = What::Make;
   r.make = a;
+  r.make.asker = (uint8_t)who;
   return r;
 }
 
@@ -203,6 +204,7 @@ void Requests::play_ended(const tricks::PlayResult& r, uint8_t end_posture) {
              : r.reason != tricks::kStopped                    ? KILO_KEY_REASON_BOARD
              : r.off_balance                                   ? KILO_KEY_REASON_MODEL
              : r.stop_cause == KILO_STOP_CAUSE_REPLACED        ? KILO_KEY_REASON_REPLACED
+             : r.stop_cause == KILO_STOP_CAUSE_NO_SENSOR       ? KILO_KEY_REASON_NO_SENSOR
                                                                : KILO_KEY_REASON_STOPPED;
     why = r.guard != nullptr ? r.guard : tricks::done_reason_name(r.reason);
   }
@@ -294,13 +296,19 @@ Answer Requests::refuse(uint8_t reason, const char* why) {
   return a;
 }
 
-// No move plays on an attitude that is not to be believed yet (cross/settle.h): the watch could not hold him to the model.
-const char* Requests::unsettled() const {
-  return reading_.any() && !reading_.settled ? "which way up he is is not known yet: his board has just started" : nullptr;
+// No move plays on an attitude that is not to be believed (cross/settle.h): the watch could not hold him to the model.
+Answer Requests::unbelieved(bool lying_down) const {
+  Answer a;
+  a.accepted = !reading_.any() || reading_.settled || (reading_.failed() && lying_down);
+  if (a.accepted) return a;
+  a.reason = reading_.failed() ? KILO_KEY_REASON_NO_SENSOR : KILO_KEY_REASON_BOARD;
+  a.detail = reading_.failed() ? "his motion sensor has failed: he can only lie down" : "which way up he is is not known yet: his board has just started";
+  return a;
 }
 
 Answer Requests::start_play(const Request& r) {
-  if (unsettled() != nullptr) return refuse(KILO_KEY_REASON_BOARD, unsettled());
+  const bool lying_down = r.who == Asker::Intent && r.trick != nullptr && r.trick->end_posture == KILO_POSTURE_REST;
+  if (const Answer no = unbelieved(lying_down); !no.accepted) return no;
   const char* why = nullptr;
   state::Moment from;
   const bool known = asking_ != nullptr && state::moment_now(asking_->now(), reading_, sent_, &from);
@@ -317,7 +325,7 @@ Answer Requests::start_play(const Request& r) {
 
 Answer Requests::start_walk(const Request& r) {
   const char* name = r.walk.gait != nullptr ? r.walk.gait->name : "walk";
-  if (!owner_.walking() && unsettled() != nullptr) return refuse(KILO_KEY_REASON_BOARD, unsettled());
+  if (const Answer no = unbelieved(false); !no.accepted && (reading_.failed() || !owner_.walking())) return no;
   if (!owner_.walking() && battery_low_for(name)) return refuse(KILO_KEY_REASON_BATTERY, battery_why_);
   const char* why = walker_.start(r.walk);
   if (why != nullptr) return refuse(KILO_KEY_REASON_WALK, why);
@@ -332,6 +340,9 @@ Answer Requests::start_walk(const Request& r) {
 
 Answer Requests::latch(const Request& r) {
   if (link_.state().proto_ok == 0) return refuse(KILO_KEY_REASON_NO_BODY, "protocol mismatch: refusing to drive");
+  // (the board's own change, REST and the steps of a move of the mind's apart, needs an attitude as a play does)
+  if (r.check == Check::Unchecked && r.posture != KILO_POSTURE_REST && r.who != Asker::Intent && r.who != Asker::Measure && reading_.failed())
+    return unbelieved(false);
   // the board's own change takes the legs from whatever had them
   if (r.who != Asker::Intent && r.who != Asker::Measure) take("another posture was asked for");
   if (!send_posture(link_, r.posture, r.ticks, r.flags)) return refuse(KILO_KEY_REASON_OTHER, "the link refused SET_POSTURE");
@@ -475,6 +486,7 @@ Answer Requests::be(Asker who, intent::State goal, int8_t balance, const char* w
   if (by.why != nullptr) a = refuse(by.reason, by.why);
   else if (intent_ == nullptr) a = refuse(KILO_KEY_REASON_OTHER, "no posture intents");
   else if (down != nullptr) a = refuse(KILO_KEY_REASON_FALLEN, down);
+  else if (reading_.failed() && (goal != intent::State::Resting || reading_.limp())) a = unbelieved(false);  // (settling, it waits for him to come to rest)
   else a = pose(r, goal, balance, words, tempo, false);
   record(r, a, name_of(r));
   note();
@@ -494,6 +506,8 @@ Answer Requests::get_up(Asker who, const char* words) {
     a = refuse(KILO_KEY_REASON_NOT_DOWN, down_why_);
   } else if (const state::Ruling by = ruled(r); by.why != nullptr) {
     a = refuse(by.reason, by.why);
+  } else if (reading_.failed()) {
+    a = unbelieved(false);
   } else {
     a = pose(r, intent::State::Standing, -1, words, 1, true);
   }
@@ -599,14 +613,14 @@ void Requests::what_plays(char* out, uint32_t n, uint64_t now) const {
     format(out, n, "at rest");
 }
 
-void Requests::halt_walk() { walker_.halt(); }
+void Requests::halt_walk(uint8_t reason) { walker_.halt(reason); }
 
 void Requests::abort_walk(const char* why, bool asked) { walker_.abort(why, asked); }
 
 void Requests::stop_play(int transition_ticks, uint8_t cause) { player_.stop(transition_ticks, cause); }
 
-void Requests::cancel_intent(const char* why) {
-  if (owner_.posing()) intent_->cancel(why, KILO_KEY_REASON_STOPPED);
+void Requests::cancel_intent(const char* why, uint8_t reason, uint8_t cause) {
+  if (owner_.posing()) intent_->cancel(why, reason, cause);
 }
 
 void Requests::cancel_play() { player_.cancel(); }

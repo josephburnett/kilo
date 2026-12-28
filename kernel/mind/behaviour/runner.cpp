@@ -9,13 +9,6 @@ namespace behaviour {
 
 namespace {
 
-// The events that get a log line.
-bool watched(uint8_t code) {
-  return code == KILO_EVENT_FELL || code == KILO_EVENT_WATCHDOG || code == KILO_EVENT_LOW_BATTERY ||
-         code == KILO_EVENT_BATTERY_OK || code == KILO_EVENT_BOOT || code == KILO_EVENT_LINK_RESTORED ||
-         code == KILO_EVENT_GOAL_REFUSED;
-}
-
 int pct(double v) { return (int)(v * 100.0 + 0.5); }
 
 }  // namespace
@@ -41,7 +34,6 @@ void Runner::restart() {
   has_last_now_ = false;  // no drive update across the stopped time
   has_key_ = false;
   ctx_.data.forget_goals();
-  be_primed_ = false;
   logged_choice_ = -2;
   run_ticks_ = 0;
   startled_ = false;
@@ -89,17 +81,6 @@ void Runner::body_events(const Snapshot& snap) {
     be_has_epoch_ = true;
     be_epoch_ = snap.epoch;
   }
-  uint32_t fresh = snap.event_count - be_events_seen_;
-  if (fresh > (uint32_t)snap.n_events) fresh = (uint32_t)snap.n_events;
-  if (be_primed_) {  // events already there at the start happened before the watcher
-    for (int i = snap.n_events - (int)fresh; i < snap.n_events; i++) {
-      const Snapshot::Event& e = snap.events[i];
-      if (watched(e.code))
-        logf(log_, LogLevel::Info, "behaviour: body event %s arg %d epoch %u", event_name(e.code), e.arg, e.epoch);
-    }
-  }
-  be_events_seen_ = snap.event_count;
-  be_primed_ = true;
 }
 
 void Runner::log_choice() {
@@ -107,9 +88,6 @@ void Runner::log_choice() {
   if (c.chosen == logged_choice_) return;
   logged_choice_ = c.chosen;
   const Drives& d = ctx_.drives;
-  logf(log_, LogLevel::Info, "behaviour: %s (%s) energy %d%% curiosity %d%% sociability %d%% arousal %d%%",
-       c.name != nullptr ? c.name : "none", c.reason, pct(d.energy), pct(d.curiosity), pct(d.sociability),
-       pct(d.arousal));
   if (events_ != nullptr)
     events_->choice(c.name, c.reason, (uint8_t)pct(d.energy), (uint8_t)pct(d.curiosity), (uint8_t)pct(d.sociability),
                     (uint8_t)pct(d.arousal));

@@ -8,6 +8,7 @@
 #include <cstring>
 #include <functional>
 #include <vector>
+#include "cross/turn.h"
 #include "link/serial_link.h"
 #include "proto/kilo_model.h"
 #include "tests/fakes.h"
@@ -24,6 +25,10 @@ struct FakeBody {
   uint16_t flags = KILO_TELEMETRY_FLAGS_SERVOS_POWERED;
   int16_t pitch = 0, roll = 0;
   int16_t rate_roll = 0;  // a16 deg/s (the others 0)
+  bool imu_raw = true;       // the motion sensor's sample after each TELEMETRY: gravity where the attitude has it ...
+  double accel_off_roll = 0;  // ... but for this much, deg
+  bool imu_fault = false;    // the sensor has failed: the attitude and the rates stand still, no sample, the flag
+  int16_t frozen[3] = {};    // (the last pitch, roll and rate it gave)
   uint16_t dist_mm = 0;
   uint8_t support = 0;  // TELEMETRY support: 0 as in REST (the real body: 0xF in SIT, STAND, STANCE)
   uint16_t batt_mv = 8000;
@@ -149,10 +154,22 @@ struct FakeBody {
     t.pitch = (int16_t)(pitch + mp);
     t.roll = (int16_t)(roll + mr);
     t.rate_roll = rate_roll;
+    if (imu_fault) t.flags |= KILO_TELEMETRY_FLAGS_IMU_FAULT, t.pitch = frozen[0], t.roll = frozen[1], t.rate_roll = frozen[2];
+    frozen[0] = t.pitch, frozen[1] = t.roll, frozen[2] = t.rate_roll;
     t.dist_mm = dist_mm;
     t.support = support;
     t.batt_mv = batt_mv;
     serial.feed_frame(KILO_MSG_TELEMETRY, seq++, &t, sizeof t);
+    if (!imu_raw || imu_fault) return;
+    kilo_imu_raw_t m = {};
+    m.tick = t.tick, m.taken = m.n = 1;
+    const cross::Up up = cross::up_of(t.pitch / 16.0, t.roll / 16.0 + accel_off_roll);
+    const double counts[3] = {up.x * 16384, up.y * 16384, up.z * 16384};
+    m.samples[0].accel_x = (int16_t)std::lround(counts[0]);
+    m.samples[0].accel_y = (int16_t)std::lround(counts[1]);
+    m.samples[0].accel_z = (int16_t)std::lround(counts[2]);
+    m.samples[0].gyro_x = (int16_t)std::lround(t.rate_roll / 16.0 * kSpec.sources.gyro.counts_per_dps);
+    serial.feed_frame(KILO_MSG_IMU_RAW, seq++, &m, KILO_IMU_RAW_LEN_FOR(1));
   }
   void event(uint8_t code, int16_t arg) {
     serial.feed_event(seq++, code, arg, epoch, tick);

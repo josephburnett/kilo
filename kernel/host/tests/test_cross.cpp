@@ -293,18 +293,18 @@ struct Settling {
   std::vector<kilo_rec_settled_t> said;
 
   // One tick: the attitude's roll, the accelerometer's and its length, the board's flag.
-  void tick(int tick, bool flag, double roll, double accel_roll, double g = 0.98) {
+  void tick(int tick, bool flag, double roll, double accel_roll, double g = 0.98, bool fault = false) {
     at += 20000;
     if (tick % 2 == 0) {
       state::Reading r;
       r.heard_us = at, r.count = ++count, r.t.tick = (uint16_t)tick, r.t.roll = (int16_t)std::lround(roll * 16);
-      r.t.flags = flag ? KILO_TELEMETRY_FLAGS_SETTLING : 0;
+      r.t.flags = (uint16_t)((flag ? KILO_TELEMETRY_FLAGS_SETTLING : 0) | (fault ? KILO_TELEMETRY_FLAGS_IMU_FAULT : 0));
       board_clock(b, r, &clock);
       settle(b, r, samples, clock, proto, &s);
       if (s.due) said.push_back(s.record);
       samples.add(sample_of(r.t, clock.clock.tick(), clock.taken_us));
     }
-    if (count == 0) return;
+    if (count == 0 || fault) return;
     kilo_imu_raw_t m = {};
     m.tick = (uint16_t)tick, m.taken = m.n = 1;
     m.samples[0].accel_y = (int16_t)std::lround(16384 * g * std::sin(accel_roll * M_PI / 180));
@@ -361,10 +361,49 @@ void test_a_board_that_never_settles() {
   }
 }
 
+// First heard when its wait is over, or in it with nobody knowing since when: how it ended is said only by what was seen
+// to agree. (The tick has 16 bits: a small one is no proof of a start.)
+void test_a_wait_not_seen() {
+  for (const int from : {6754, 120}) {
+    Settling x;
+    int t = from;
+    for (; t < from + 100; t++) x.tick(t, false, 40, 10);
+    CHECKF(x.s.settled && x.s.unproven() && x.said.size() == 1 && x.said[0].how == KILO_SETTLED_HOW_UNSEEN && x.said[0].compared == 0, "from %d: %zu records", from, x.said.size());
+    for (; t < from + 200; t++) x.tick(t, false, 40, 40);
+    CHECK(x.s.settled && !x.s.unproven() && x.said.size() == 2 && x.said.back().how == KILO_SETTLED_HOW_PROVEN);
+  }
+  Settling x;  // (its sensor started again at tick 3000, say)
+  for (int t = 3100; t < 3200; t++) x.tick(t, true, 40, 10);
+  CHECK(!x.s.settled);
+  x.tick(3200, false, 40, 10);
+  CHECK(x.s.unproven() && x.said.size() == 2 && x.said.back().how == KILO_SETTLED_HOW_UNSEEN);
+  Settling y;  // (no HELLO yet: it may be one that says so)
+  y.proto = {};
+  for (int t = 2000; t < 2010; t++) y.tick(t, false, 40, 10);
+  CHECK(y.s.unproven() && y.said.size() == 1);
+}
+
+// Its sensor fails: not believed from that reading on, whatever it was before, for as long as that lasts; then waited for anew.
+void test_a_sensor_that_fails() {
+  Settling x;
+  int t = 20;
+  for (; t < 100; t++) x.tick(t, t < 40, 5, 5);
+  CHECK(x.s.settled && !x.s.failed());
+  for (; t < 2000; t++) x.tick(t, false, 5, 5, 0.98, true);
+  CHECKF(!x.s.settled && x.s.failed() && !x.s.unproven() && x.said.size() == 3 && x.said.back().how == KILO_SETTLED_HOW_FAULT && x.said.back().tick == 100, "%zu records", x.said.size());
+  for (; t < 2010; t++) x.tick(t, true, 5, 30);
+  CHECK(!x.s.settled && !x.s.failed() && x.said.size() == 4 && x.said.back().how == KILO_SETTLED_HOW_WAITS && x.said.back().waited_ms == 0);
+  for (; t < 2100; t++) x.tick(t, t < 2050, 5, 5);
+  CHECK(x.s.settled && x.said.size() == 5 && x.said.back().how == KILO_SETTLED_HOW_AGREED);
+  Settling y;  // from the start: past the board's most too
+  for (int k = 0; k < 2 * kMost; k++) y.tick(k, k < kMost, 0, 0, 0.98, true);
+  CHECK(!y.s.settled && y.said.size() == 1 && y.said[0].how == KILO_SETTLED_HOW_FAULT);
+}
+
 // A board from before it said so: by the time since its start alone. Everything goes by when a reading was taken.
 void test_a_board_that_does_not_say() {
   Settling x;
-  x.proto = {};
+  x.proto = {KILO_SETTLING_PROTO_MINOR - 1};
   const int settles = (int)(x.b.numbers.sources.gyro.attitude_settle_ms / KILO_TICK_MS);
   for (int t = 2; t < settles + 10; t++) {
     x.tick(t, false, 40, 0);
@@ -555,6 +594,8 @@ int main() {
   test_a_board_that_settles();
   test_a_board_that_never_settles();
   test_a_board_that_does_not_say();
+  test_a_wait_not_seen();
+  test_a_sensor_that_fails();
   test_tilt();
   test_joints();
   test_sight();

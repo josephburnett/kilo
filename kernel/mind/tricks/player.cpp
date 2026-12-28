@@ -72,7 +72,6 @@ uint32_t TrickPlayer::start(const Trick& trick, const state::Moment* from, bool 
   else no = trick_problem(trick);
   if (no != nullptr) {
     if (why != nullptr) *why = no;
-    logf(log_, LogLevel::Warn, "trick %s: %s", trick.name, no);
     return 0;
   }
   trick_ = &trick;
@@ -153,8 +152,6 @@ bool TrickPlayer::gate_blocks(const TrickKey& k, int64_t cur) {
   shift_ += late;
   result_.gate_how[gate_] = how;
   result_.gate_wait_ms[gate_] = (uint16_t)(late * KILO_TICK_MS);
-  logf(log_, LogLevel::Info, "trick %s: gate %u (%s) %s after %u ms", t.name, (unsigned)gate_,
-       g.kind == kGateStill ? "still" : "past his side", gate_how_name(how), (unsigned)(late * KILO_TICK_MS));
   gate_++;
   wait_from_ = -1;
   gate_wait_.reset();
@@ -195,9 +192,6 @@ bool TrickPlayer::land() {
   // from here he is compared with the way down, not with the move he left
   landing_path(t, speed_, prediction(), to, (uint32_t)((last_sent_ - base_ - shift_) * kTickUs), &watch_.path());
   watch_.follow(false);
-  const char* from = t.frame_names != nullptr ? t.frame_names[last_frame_] : "";
-  const char* name = t.frame_names != nullptr ? t.frame_names[to] : "";
-  logf(log_, LogLevel::Info, "trick %s: landing: from %s the planned way down, from %s", t.name, from, name);
   return true;
 }
 
@@ -248,7 +242,6 @@ void TrickPlayer::cancel_queued(int64_t cur) {
   f = f < 0 ? 0 : f > 1024 ? 1024 : f;
   const state::Moment hold = state::between(reached->m, next->m, f);
   const uint8_t flags = (uint8_t)(reached->flags & ~(KILO_POSE_FLAGS_EASE | KILO_POSE_FLAGS_LAST));
-  uint32_t cancelled = 0;
   for (uint32_t i = 0; i < n; i++) {
     Sent& s = ring_[(ring_n_ - 1 - i) % kRing];
     if (s.tick <= cur) break;
@@ -256,12 +249,8 @@ void TrickPlayer::cancel_queued(int64_t cur) {
     if (link_.send_stream(KILO_MSG_POSE, (const uint8_t*)&k, sizeof k)) {
       s.m = hold;
       s.flags = flags;
-      cancelled++;
     }
   }
-  if (cancelled != 0)
-    logf(log_, LogLevel::Info, "trick %s: %u key%s queued on the body replaced by where it is", trick_->name,
-         (unsigned)cancelled, cancelled == 1 ? "" : "s");
 }
 
 // The way back from a stop: one last key, the end posture's joints with the attitude the model predicts
@@ -283,9 +272,6 @@ void TrickPlayer::stop_stream(uint8_t ticks, uint64_t now) {
       way_back_path(back, (uint32_t)(tick - cur), last_frame_, watch_clock(since_base(now)) / 1000u * 1000u, &watch_.path());
       watch_.follow(false);
       holding_ = false;
-      logf(log_, LogLevel::Info, "trick %s: stopping: back to %s over %u ticks (the model: pitch %d, roll %d tenths)",
-           trick_->name, engine::posture_word(trick_->end_posture), (unsigned)(tick - cur),
-           back.at[state::kPitch] * 10 / 16, back.at[state::kRoll] * 10 / 16);
       return;
     }
   }
@@ -303,7 +289,6 @@ void TrickPlayer::fail(const char* why) {
   result_.state = PlayState::Failed;
   if (why != error_) format(error_, sizeof error_, "%s", why);
   result_.error = error_;
-  logf(log_, LogLevel::Warn, "trick %s: %s", trick_ != nullptr ? trick_->name : "?", error_);
   if (ends_ != nullptr && trick_ != nullptr) ends_->play_ended(result_, trick_->end_posture);
 }
 
@@ -344,23 +329,6 @@ void TrickPlayer::finish() {
   result_.reason = reason_;
   watch_.end();
   if (played_at_ != 0) result_.worst = watch_.worst();
-  char off[128] = "";
-  if (result_.worst.any) {
-    const watch::Worst& w = result_.worst;
-    char a[12];
-    format(off, sizeof off, ";%s off the model at most %s deg at %u.%02u s (%s)", result_.off_balance ? " OFF BALANCE," : "",
-           fmt_a16(a, w.off), (unsigned)(w.us / 1000000u), (unsigned)(w.us / 10000u % 100u),
-           w.axis == watch::kRoll ? "roll" : "pitch");
-  }
-  if (result_.adapted != 0) {
-    uint32_t n = 0;
-    while (off[n] != 0) n++;
-    format(off + n, sizeof off - n, "; adapted %u time%s (%u ms held)", (unsigned)result_.adapted,
-           result_.adapted == 1 ? "" : "s", (unsigned)result_.adapt_ms);
-  }
-  logf(log_, result_.off_balance ? LogLevel::Warn : LogLevel::Info, "trick %s: %s after %u ms (expected %u ticks, %u keys)%s",
-       trick_->name, done_reason_name(reason_), (unsigned)result_.elapsed_ms, (unsigned)result_.expected_ticks,
-       (unsigned)sent_, off);
   if (ends_ != nullptr) ends_->play_ended(result_, trick_->end_posture);
 }
 
@@ -393,18 +361,14 @@ bool TrickPlayer::predict_step(uint64_t now) {
   return say_check();
 }
 
-// What the check found, into the play's result and the log. True when it may play.
+// What the check found, into the play's result. True when it may play.
 bool TrickPlayer::say_check() {
-  static const char* const kJoint[] = {"pan", "tilt", "tail", "lf shoulder", "rf shoulder", "rb shoulder",
-                                       "lb shoulder", "lf knee", "rf knee", "rb knee", "lb knee"};
   static const char* const kGroup[] = {"front shoulders", "hind shoulders", "front knees", "hind knees"};
-  static const char* const kSays[] = {"nothing a limit is about", "held before", "a probe", "untried", "gave way before"};
   const engine::Checked& c = result_.check;
   const limits::Verdict& v = c.load;
-  const int j = prediction().load_joint;
   result_.load_kgcm = prediction().load_kgcm;
   result_.over_s = prediction().over_s;
-  result_.load_joint = (int8_t)j;
+  result_.load_joint = (int8_t)prediction().load_joint;
   result_.load_frame = (uint8_t)prediction().load_frame;
   result_.margin_mm = prediction().margin;
   char asked[120] = "";
@@ -412,11 +376,6 @@ bool TrickPlayer::say_check() {
     const int level = planner::round_i(v.kgcm * 100), s = planner::round_i(v.asks_s * 100);
     format(asked, sizeof asked, ": the %s past %d.%02d for %d.%02d s, %u plays held as much, %u gave way", kGroup[v.group],
            level / 100, level % 100, s / 100, s % 100, (unsigned)v.held, (unsigned)v.gave);
-  }
-  if (result_.predicted) {
-    const int load = planner::round_i(prediction().load_kgcm * 100);
-    logf(log_, LogLevel::Info, "trick %s: servo load: at most %d.%02d kg cm (the %s, frame %d), %s%s", trick_->name,
-         load / 100, load % 100, j >= 0 && j < (int)KILO_JOINT_COUNT ? kJoint[j] : "?", prediction().load_frame, kSays[v.says], asked);
   }
   switch (c.refused) {
     case KILO_MOVE_CHECK_NONE:
@@ -473,10 +432,6 @@ bool TrickPlayer::begin(uint64_t now) {
   play_path(*trick_, speed_, prediction(), &watch_.path());
   watch_.follow(true);
   stops_.begin(*trick_, speed_, prediction(), evidence_, model_.probe_step_s);
-  char design[16] = "";
-  if (trick_->design != 0) format(design, sizeof design, ", design %u", (unsigned)trick_->design);
-  logf(log_, LogLevel::Info, "trick %s: playing (id %u, speed %u/64%s%s), from body tick %u", trick_->name,
-       result_.trick_id, speed_, mirror_ ? ", mirrored" : "", design, (unsigned)(base_ & 0xFFFF));
   return true;
 }
 
@@ -515,27 +470,21 @@ void TrickPlayer::watch_reading(const kilo_telemetry_t& t, int64_t tick, uint64_
   at.held_ms = (uint16_t)(play / 1000u - at.ms);
   at.keys_left = have_key_;
   if (!watch_.read(at, t)) return;
-  char a[12];
   switch (watch_.judged().action) {
     case KILO_WATCH_ACTION_HOLD:
       holding_ = true;
       hold_at_ = play;
       result_.adapted++;
-      logf(log_, LogLevel::Warn, "trick %s: ADAPT: holding at %u.%02u s in frame %u: waiting for him to settle",
-           trick_->name, (unsigned)(play / 1000000u), (unsigned)(play / 10000u % 100u), (unsigned)last_frame_);
       return;
     case KILO_WATCH_ACTION_GO_ON: {
       release(cur);
       uint32_t ms = (uint32_t)((play - hold_at_) / 1000u);
       result_.adapt_ms += ms;
-      logf(log_, LogLevel::Info, "trick %s: ADAPT: going on after %u ms (off the model: roll %s)", trick_->name,
-           (unsigned)ms, fmt_a16(a, watch_.off().off[watch::kRoll]));
       return;
     }
     case KILO_WATCH_ACTION_STOP:
       result_.guard = watch::say(watch_, guard_, sizeof guard_);
       result_.off_balance = true;
-      logf(log_, LogLevel::Warn, "trick %s: %s: stopping", trick_->name, guard_);
       if (!land()) stop_stream(stop_ticks(), now);
       return;
     default:

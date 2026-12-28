@@ -28,9 +28,8 @@
 //               try 1 over the side whose throw pushes further with the
 //               servos' travel, else the side he leans to; then the other
 //               side). Every move is checked against what each joint
-//               reaches before it plays (travel_check: a Warn and an
-//               "intent travel" mark). After each try the log says whether
-//               it got him up ("intent: get-up try N ... up"). Before a
+//               reaches before it plays (travel_check: TRAVEL). After each
+//               try GET_UP says whether it got him up. Before a
 //               try the host judges the battery for the get-up
 //               (IntentHost::battery_allows: the rule of every named move,
 //               Requests::battery_allows, Requests::move_min_mv("pop"));
@@ -63,7 +62,7 @@
 //            step meant to end: go on. Somewhere else: a failed step; go on
 //            from there all the same.
 //   It gives up after fails_max failed steps or steps_max steps in all: a
-//   log line says why, and he is left as he is (fallen: LIMP).
+//   INTENT record says why, and he is left as he is (fallen: LIMP).
 //
 // cancel(): someone else takes the body (a walk, a trick, the laptop): a
 // move under way is stopped (its end posture) and the intent forgotten.
@@ -131,7 +130,10 @@ class Intent {
   const engine::PostureMove& posture_move() const { return posture_.way(); }
   void forget_moves() { posture_.way().forget(); }  // (for the tests) the moves worked out ahead forgotten
   // Someone else takes the body, or C7: stop a move under way, forget the intent. reason: enum key_reason.
-  void cancel(const char* why, uint8_t reason = KILO_KEY_REASON_REPLACED);
+  // cause: enum stop_cause, of its move.
+  void cancel(const char* why, uint8_t reason = KILO_KEY_REASON_REPLACED, uint8_t cause = KILO_STOP_CAUSE_ASKED);
+  // The get-up under way can go on no more: it gives up, and he is left limp on the floor.
+  void let_go(const char* why, uint8_t cause);
   // The intent's work. Never blocks. After the trick player's collect() and poll().
   void poll();
   // Between moves: the engine's moves between the postures worked out ahead of time, a slice a pass.
@@ -157,6 +159,8 @@ class Intent {
   const Counters& counters() const { return n_; }
 
  private:
+  // Where he is, to go on from: by the estimate; with a motion sensor that has failed, the posture he was last asked into.
+  State where() const;
   void enter(Phase p, uint64_t now);
   void decide(State st, uint64_t now);
   void start_step(const Step& e, State st, uint64_t now);
@@ -167,6 +171,7 @@ class Intent {
   void body_posture(State to, uint64_t now, request::Check check);
   void finish(bool reached, const char* why);
   void give_up(State st, const char* why);
+  void leave_limp(uint8_t cause = KILO_STOP_CAUSE_ASKED);
   void did(uint8_t event, const char* why, uint32_t took_ms = 0);  // enum intent_event
   void step_did(bool ended, State state, uint32_t play, const char* move);
   void pop_tried(const tricks::PlayResult& r);

@@ -158,8 +158,6 @@ void Alive::chose(uint8_t event, bool asked, int k, const char* why) {
 // refused: the asked tricks' end is a refusal the key gives (not the random mode ended).
 void Alive::drop_asked(const char* why, bool refused) {
   if (!pending_ && !queued_) return;
-  logf(log_, LogLevel::Info, "alive: the trick%s asked for %s dropped (%s)", queued_ ? "s" : "", queued_ ? "are" : "is",
-       why);
   if (pending_) chose(KILO_TRICK_CHOICE_DROPPED, true, pending_k_, why);
   if (queued_) chose(KILO_TRICK_CHOICE_DROPPED, true, queued_k_, why);
   if (refused) refuse_asked(trick_name(pending_k_), why, KILO_KEY_REASON_OTHER);  // (it waited in vain for him to sit or stand)
@@ -233,11 +231,10 @@ bool Alive::play_trick(double now) {
   if (drawn) chose(KILO_TRICK_CHOICE_DRAWN, false, k);
   making_k_ = -1;
   // every one the maker's (engine/maker.h), from the pose he holds and back to it, at the personality's pace
-  engine::MoveAsk a;
+  engine::MakeAsk a;
   a.name = trick_name(k);
-  a.who = engine::Asker::Idle;
   // from the pose he holds: the layer's posture (standing or sitting)
-  a.at = held_ == intent::State::Standing ? KILO_POSTURE_STAND : KILO_POSTURE_SIT;
+  a.from = held_ == intent::State::Standing ? KILO_POSTURE_STAND : KILO_POSTURE_SIT;
   a.tempo = (planner::real)trick_speed();
   // the original's (engine/skill.h; the personality's sniff and check_around too) and the stretch take
   // passes to make: asked now, made a slice a loop pass; the trick stays due, and nothing else starts meanwhile
@@ -292,8 +289,6 @@ bool Alive::play_trick(double now) {
   if (play == 0) {
     trick_failures_++;
     trick_at_ = every > 0 ? now + every * trick_rng_.uniform(n_.trick_every_spread[0], n_.trick_every_spread[1]) : 0;
-    logf(log_, LogLevel::Warn, "alive: trick %s not played: %s%s", name, why != nullptr ? why : "?",
-         asked ? " (asked for)" : "");
     chose(KILO_TRICK_CHOICE_DROPPED, asked, k, why != nullptr ? why : "?");
     if (asked) refuse_asked(name, why, reason);  // the key's refusal; one the layer drew itself: silent
     return false;

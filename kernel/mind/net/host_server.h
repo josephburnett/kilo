@@ -8,7 +8,8 @@
 // - commands, one reply each (RESULT, or STATUS for STATUS_REQ): STATUS_REQ,
 //   CONTROL, POSTURE, TELEM_SUB, LOG_SUB, REBOOT;
 // - TELEM: the link's latest TELEMETRY and counters, at each client's rate;
-// - LOG_LINE: the RAM log (util/logring.h), the last lines then live;
+// - LOG_LINE: the RAM log (util/logring.h), the last lines then live; and LOG_RECORD, the flight recorder's records that a
+//   person asks about (the rows `live` of protocol/streams.toml), as they were recorded: the laptop says them in words;
 // - REBOOT (controller only): REST latched on the link, RESULT OK sent,
 //   then reboot_requested() is true; the platform restarts (the Circle
 //   kernel returns ShutdownReboot once the answer had time to leave).
@@ -301,6 +302,10 @@ class HostServer final : public record::BenchSink {
     uint32_t log_seq;          // the next history line to send
     uint32_t log_status;       // the next status line to send (LogRing::status_get)
     uint8_t log_min;
+    bool rec_on;               // LOG_SUB 2: LOG_RECORD, each in its place among the lines
+    bool rec_said;             // START is out
+    uint32_t rec_seq, rec_off;  // the block and the place in it looked at next (0: its first record)
+    uint64_t rec_from_us;      // nothing before the first line
     bool fetch_on;             // WALK_FETCH / REC_FETCH: sending fetch_id's blocks
     bool fetch_card;           // the card part (the saver reads), then RAM (this boot) or the end
     bool fetch_ram;            // a RAM part follows the card's
@@ -377,6 +382,10 @@ class HostServer final : public record::BenchSink {
   void camera_stop();
   void pump_camera(uint64_t now);
   void pump_log(uint32_t i);
+  // The records to be shown up to until_us (net/host_records.cpp). False: not all of them yet, for there is no more room, or
+  // it has looked at kLooks of them in this pass.
+  static constexpr uint32_t kLooks = 256;
+  bool pump_live(uint32_t i, uint64_t until_us, uint32_t* looks);
   bool body_limp() const;
   // Write out what is sealed, sealing at most a few records per call (all:
   // until the ring is empty or the connection takes no more, for an OK that

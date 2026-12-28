@@ -1487,10 +1487,18 @@ Where the code is not yet one path, one model and one stream.
       (`state/board_head.cpp`). A board flashed with an older build may differ.
       `JOINTS_RESIDUAL` says so: over 1896 joints of boots 32 to 44 it is 0 in
       most, over 1 degree in 6, each while the head moved (the tick a SET_HEAD
-      arrived in).
+      arrived in). The mind's copy also runs on the spec's params, and not on
+      those the board says it has (`PARAM_VALUE`: `body_reading.cpp` warns of one
+      that is another, and the copy goes on with the spec's). That the arithmetic is the same is shown for whole numbers as the Pi
+      has them (32-bit, long too; short enums): the same source built so gives
+      every joint, correction, count and head angle to the bit over the 436,475
+      ticks of boots 32 to 45 (`kernel/host/test.sh board_arith`), and the
+      laptop's build matches what the board's own chip reported (`kilo.logs
+      board`). Not shown: the Pi compiler's own output, which has not run on
+      these inputs; it is another version of the same compiler.
     - Why: a wrong head puts the floor where something is, or the other way.
     - To close: mind and board of one build on Kilo (`kilo update` sees to it), then
-      its `JOINTS_RESIDUAL`.
+      its `JOINTS_RESIDUAL` of the first run with the head moving: 0 says all of it.
 
 293. **A move refused because the one before it still plays has no code.**
     - Gap: the makers refuse to write over what the player plays
@@ -1499,3 +1507,35 @@ Where the code is not yet one path, one model and one stream.
     - Why: it reads as if the model had refused the move.
     - To close: the reason HELD for it, once it is looked at which signal and which
       second try of the random mode go by the reason.
+
+320. **A bound of the watch must not be set from the plays it calls held.**
+    - Gap: whether a recorded play "held" is judged by today's watch, so by
+      `[loops.watch]`. The generator refuses a learning stage that would set
+      one of those numbers from what was judged by them (`goes_by` in
+      `[learning]`). A person who sets `losing_band_deg` from "the plays that
+      held" closes the same circle by hand, and its comment rests on them.
+    - Why: a bound that moves the plays it is judged by proves itself right.
+    - To close: what a play did said without the watch: he fell, or he came to
+      rest in its end posture without a stop, from the board's events and
+      the attitude after its end; the bounds scored on that.
+
+321. **What he does when his motion sensor fails has only been tried on made-up failures.**
+    - Gap: no recording has the board's `IMU_FAULT`. On the virtual board, whose code
+      is the board's, he stops and lies down in 4 to 8 s, unwatched, without balance and
+      without a fall reflex; the board takes 0.2 s to say it (10 ticks
+      without a sample), and until then the last attitude is believed. Lying in
+      REST his servos hold him, and the sensor is started again only once he is
+      limp: light sleep's idle time later, or by maintenance.
+    - Why: a fall on the way down is not felt by anybody.
+    - To close: the first recording that has one (the run card's "gyro
+      faults"): how long it took, how he lay, whether the sensor came back.
+
+322. **Some log lines still stand beside a record.**
+    - Gap: the lines of the battery, the Pi's supply, the camera and the card
+      say what a record says and something more (the pack's voltage and
+      what played then); the saved text log, `kilo log --previous` and
+      `kilo record decode --log` show the lines alone, without the records
+      `kilo log --host` has among them.
+    - Why: two places to look, and one of them is not data.
+    - To close: what only the line has, in the record; then the line goes, and
+      the saved log is shown from the recording as the live one is.

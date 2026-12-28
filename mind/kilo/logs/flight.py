@@ -331,6 +331,16 @@ def parse_blocks(data: bytes, meta: dict[str, Any] | None = None) -> Stream:
     return Stream(recording.Recording(data), meta)
 
 
+def live(start: bytes, t_us: int, kind: int, data: bytes) -> Stream:
+    """One record as Kilo's mind shows it live (LOG_RECORD), as a recording of its own: after the START (its data; b"": none
+    yet) that says how it is written."""
+    parts = [(P.WalkRecord.START, start)] * (bool(start) and kind != P.WalkRecord.START) + [(kind, data)]
+    body = b"".join((P.WalkRecordLongHeader(kind=int(k), len_lo=len(d)) if k >= P.HOST_RECORD_LONG_KIND else
+                     P.WalkRecordHeader(kind=int(k), len=len(d))).pack() + d for k, d in parts)
+    return parse_blocks(P.RecordBlockHeader(magic=P.HOST_RECORD_BLOCK_MAGIC, used=P.RecordBlockHeader.SIZE + len(body), t0_us_lo=t_us & 0xFFFFFFFF,
+                                            t0_us_hi=t_us >> 32, records=len(parts)).pack() + body)
+
+
 def of_log(text: str) -> Stream:
     """A saved log's text (a card's bN.log) as a Stream: its lines, and what they say as records."""
     return Stream(recording.Recording(log=text))
