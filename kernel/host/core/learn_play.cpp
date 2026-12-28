@@ -305,7 +305,7 @@ int kl_holds(const void* r, kl_hold* o, int cap) {
     kl_hold x{};
     say(x.pose, h.pose), say(x.kind, h.kind);
     x.t_us = h.t_us, x.n = h.n, x.s = h.s, x.corr_nose_up = h.corr_nose_up, x.corr_roll = h.corr_roll;
-    x.off_nose_up = h.off_nose_up, x.off_roll = h.off_roll;
+    x.nose_up = h.nose_up, x.roll = h.roll, x.off_nose_up = h.off_nose_up, x.off_roll = h.off_roll;
     room.add(x);
   }
   return room.n;
@@ -367,6 +367,12 @@ int kl_rocking(const void* body, const kl_diagonal* all, int n, kl_rock_says* sa
     room.add(x);
   }
   return room.n;
+}
+void kl_rock_held_out(const void* body, const kl_diagonal* all, int n, double* sd_ms, kl_held_out* o) {
+  std::vector<Diagonal> ds;
+  for (int i = 0; i < n; i++) ds.push_back(diagonal_of(all[i]));
+  const HeldOut h = rock_held_out(ds, *static_cast<const planner::BodyModel*>(body), sd_ms);
+  *o = {h.boots, h.left_out, h.left_out_sd, h.told, h.nothing};
 }
 double kl_caught(const void* body, const kl_rock_group* groups, int n, double extra_ms, double* catch_deg) {
   std::vector<RockGroup> gs((size_t)n);

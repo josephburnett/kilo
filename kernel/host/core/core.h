@@ -165,17 +165,6 @@ struct kc_along {
   int32_t load_joint, samples;
 };
 
-// A tick of a walk for the model's error: measured, predicted and corrected (degrees).
-struct kc_walk_reading {
-  int64_t tick;
-  float pitch, roll, ref_pitch, ref_roll, corr_pitch, corr_roll;
-};
-// planner/errors.h ErrorEstimate.
-struct kc_walk_error_says {
-  int32_t samples, has_lag;
-  float offset_pitch_deg, offset_roll_deg, lag_ms, lag_quality, spike_deg, corr_pitch_deg, corr_roll_deg;
-};
-
 // A play on the trick dynamics (sim/dynamics.h Ask and Params, whose names these are). from_R: 1 when he starts
 // in the attitude R (body -> world). t_end < 0: to the commands' end.
 constexpr int kKcSimPoints = 33;  // sim::kSimPoints (play.cpp asserts it)
@@ -352,10 +341,6 @@ int kc_asked_by_posture(int posture);  // enum Cmd of a KILO_POSTURE_*
 int kc_state_meant(int asked);         // the resting state a posture asked for ends in; -1: none
 
 // ---- what the mind judges as it runs, over a recording (replay.cpp)
-// The walk's error over all its readings, and the lag of its roll behind the prediction, 0 to max_ticks
-// (planner/errors.h). 0: too few, or a prediction that hardly moves.
-int kc_walk_error(const kc_walk_reading* in, int n, kc_walk_error_says* out);
-int kc_walk_lag(const kc_walk_reading* in, int n, int max_ticks, int* ticks, float* quality);
 // The state the attitude (TELEMETRY degrees) alone names, still: intent/table.h state_name(), "UNKNOWN" for none.
 const char* kc_lies(const kc_body* b, float pitch, float roll);
 // Degrees still to turn to upright through the side the get-up throws over (tricks/model.h roll_to_go_a16).

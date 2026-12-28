@@ -535,7 +535,7 @@ def validate_streams(spec: dict) -> None:
     check_learning(spec)
 
 
-LEARNING_KEYS = {"over", "fn", "by", "makes", "of", "code", "doc", "sets", "reads"}
+LEARNING_KEYS = {"over", "fn", "by", "makes", "of", "numbers", "code", "doc", "sets", "tells", "reads"}
 
 
 def learned_numbers(spec: dict) -> list[str]:
@@ -554,19 +554,26 @@ def learned_numbers(spec: dict) -> list[str]:
     return walk(learned, "")
 
 
+def named(pattern: str, number: str) -> bool:
+    """Whether a learning stage's row names the number so: whole, by its table, or with * for a part of a name (the mind's
+    own: kernel/mind/learn/stages.h names)."""
+    return fnmatch.fnmatchcase(number, pattern) or fnmatch.fnmatchcase(number, pattern + ".*")
+
+
 def sets(row: dict, number: str) -> bool:
-    """Whether a learning stage sets the number: named whole, by its table, or with * for a part of a name."""
-    return any(fnmatch.fnmatchcase(number, p) or number.startswith(p + ".") for p in row.get("sets", ()))
+    return any(named(p, number) for p in row.get("sets", ()))
 
 
 def check_learning(spec: dict) -> None:
     """[learning]: each stage whole, its inputs streams that are there before it, and every learned number set by one of
     them; [evidence]: of such a number, by the stage that sets it."""
-    known, made = set(spec["streams"]), {}
+    known, made, numbers = set(spec["streams"]), {}, kilo_spec.flat(spec)
     for n, r in spec["learning"].items():
-        need = {"over", "of", "code", "doc"} | ({"fn", "makes"} if r.get("over") == "boot" else {"sets"})
+        if lost := [p for p in r.get("numbers", ()) if not any(named(p.removeprefix("!"), k) for k in numbers)]:
+            raise SpecError(f"learning.{n}: numbers {lost}: the model has none")
+        need = {"over", "of", "code", "doc"} | ({"fn", "makes"} if r.get("over") == "boot" else {"tells"} if "tells" in r else {"sets"})
         if r.get("over") not in ("boot", "all") or set(r) - LEARNING_KEYS or not need <= set(r) or ("fn" in r) == ("by" in r):
-            raise SpecError(f"learning.{n}: over boot (fn, makes) or all (sets, and fn or by), of, code, doc")
+            raise SpecError(f"learning.{n}: over boot (fn, makes) or all (sets or tells, and fn or by), of, code, doc")
         if bad := [i for i in r["of"] if i not in known]:
             raise SpecError(f"learning.{n}: made of {bad}: no such stream before it")
         for m in r.get("makes", ()):
@@ -581,11 +588,12 @@ def check_learning(spec: dict) -> None:
         by = [n for n, r in spec["learning"].items() if sets(r, number)]
         if len(by) != 1:
             raise SpecError(f"{number}: one stage of [learning] sets a learned number, not {by}")
-    keys = {"by", "bodies", "boots", "n", "what", "unit", "left_out", "left_out_sd", "nothing", "past", "usual", "now", "now_boots"}
+    must = {"by", "bodies", "boots", "n", "what", "unit"}
+    keys = must | {"left_out", "left_out_sd", "nothing", "past", "usual", "now", "now_boots", "best", "leaves", "leaves_best", "says", "wrong_allowed", "wrong_refused"}
     for number, e in spec.get("evidence", {}).items():
         by = spec["learning"].get(e.get("by"))
-        if set(e) - keys or not keys - {"left_out", "left_out_sd", "nothing", "past", "usual", "now", "now_boots"} <= set(e) or by is None or not sets(by, number):
-            raise SpecError(f"evidence.{number}: by (the stage that sets it), bodies, boots, n, what, unit, and what it leaves")
+        if set(e) - keys or not must <= set(e) or by is None or not (sets(by, number) or any(named(p, number) for p in by.get("tells", ()))):
+            raise SpecError(f"evidence.{number}: by (the stage that sets or tells it), bodies, boots, n, what, unit, and what it leaves")
         if set(e["bodies"]) - {b["id"] for b in spec["bodies"]} or e["n"] < len(e["boots"]):
             raise SpecError(f"evidence.{number}: its bodies are of [[bodies]], and it is of as many or more than its boots")
 
@@ -666,6 +674,11 @@ def gen_streams_h(spec: dict) -> str:
           "constexpr bool kLoop[kStages] = {" + ", ".join("true" if s.get("loop") else "false" for s in by_id) + "};",
           "constexpr uint32_t kBudgetUs[kStages] = {" +
           ", ".join(str(s["budget_us"]) for s in by_id) + "};", "",
+          "// The learning stages ([learning]), in their order; the laptop's (kernel/mind/learn/stages.h). Each list's words by spaces.",
+          "struct Learning {", "  const char* name;", "  bool all;  // over all boots, else over one at a time",
+          "  const char *of, *numbers, *makes, *sets, *code;", "};", "constexpr Learning kLearning[] = {",
+          *(f'    {{"{n}", {"true" if r["over"] == "all" else "false"}, ' + ", ".join(f'"{" ".join(r.get(k, ()))}"' for k in ("of", "numbers", "makes", "sets", "code")) + "},"
+            for n, r in spec["learning"].items()), "};", "",
           "}  // namespace streams", "}  // namespace kilo", "", "#endif", ""]
     return "\n".join(L)
 
@@ -750,7 +763,8 @@ def gen_streams_py(spec: dict) -> str:
          "@dataclass(frozen=True)", "class Learning:", '    """A stage the laptop runs over the recordings (kilo.logs.learning)."""',
          "    name: str", "    over: str                 # boot: one at a time; all: what those made of every boot",
          "    fn: str                   # its call under kilo.logs, or", "    by: str                   # the command that runs it",
-         "    of: tuple[str, ...]", "    makes: tuple[str, ...]", "    sets: tuple[str, ...]     # the numbers it alone sets",
+         "    of: tuple[str, ...]", "    numbers: tuple[str, ...]  # of the model, that it reads", "    makes: tuple[str, ...]",
+         "    sets: tuple[str, ...]     # the numbers it alone sets",
          "    code: tuple[str, ...]", "    doc: str", "", "",
          "SOURCES: dict[str, str] = {"]
     w = L.append
@@ -786,7 +800,7 @@ def gen_streams_py(spec: dict) -> str:
     w("LEARNING: dict[str, Learning] = {s.name: s for s in (")
     for n, r in spec["learning"].items():
         w(f"    Learning({n!r}, {r['over']!r}, {r.get('fn', '')!r}, {r.get('by', '')!r}, {tuple(r['of'])!r}, "
-          f"{tuple(r.get('makes', ()))!r}, {tuple(r.get('sets', ()))!r}, {tuple(r['code'])!r}, {r['doc']!r}),")
+          f"{tuple(r.get('numbers', ()))!r}, {tuple(r.get('makes', ()))!r}, {tuple(r.get('sets', ()))!r}, {tuple(r['code'])!r}, {r['doc']!r}),")
     w(")}")
     return "\n".join(L) + "\n"
 

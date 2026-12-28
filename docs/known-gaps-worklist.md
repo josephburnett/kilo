@@ -468,10 +468,13 @@ Where the code is not yet one path, one model and one stream.
       tabulate and draw. The trick recordings' reader (`logs/trickrec.py`)
       works out the keyframes' times (the library has them:
       `record/plays.h` played_frames). `logs/lowpack.py`: the signs of a
-      failing pack, what played then, the hardware's bounds. `logs/battery.py`
+      failing pack and what played then (what they say together is
+      `learn/low.h`). `logs/battery.py`
       `_phases`: what each part of a play drew; `again`, `refloor` and
-      `card_reset`: the table carried over. `logs/limits.py` `tally`: which
-      plays are one row. `logs/flight.py` `boots`: a boot's blocks joined from its files
+      `card_reset`: the table carried over. `logs/learning.py`: the learning stages are called from it, and their rows
+      are its JSON; which are due, what their evidence allows and every score is the
+      library's (`learn/stages.h`, `evidence.h`, `score.h`). `logs/plan.py`
+      `answered`: whether a recording answers a measurement. `logs/flight.py` `boots`: a boot's blocks joined from its files
       (once, for every tool). `measure/score.py`: the tick by tick replay through the board (`Segment.joints`), the pose's own
       prediction (`plan`, `plan_preds`). `measure/calib.py`: what a fit
       proposes (the twist and the give as the legs' numbers), the made-up run.
@@ -1208,15 +1211,6 @@ Where the code is not yet one path, one model and one stream.
     - Gap: `[stages]` gives it 100 us; it has run on the laptop only.
     - Why: a budget nobody measured says nothing when it is passed.
     - To close: `TIMES` of the first boot with format 20.
-
-213. **The lag between two sources is found in two places.**
-    - Gap: `planner::best_lag` (the walk's roll against its plan, whole
-      ticks) and `learn/lag.h` (any two sources, to a part of a tick, with its
-      spread) both look for the likest shift. The mind runs neither: the
-      first is left for `kilo log walk` (`planner/errors.h`).
-    - Why: two ways of finding one thing drift apart.
-    - To close: the walk's error asks `learn/lag.h`, and `planner/errors.*` leaves
-      the mind's sources.
 
 220. **What the laptop learns is not all in the stream form.**
     - Gap: the plays, the battery, the walks, the diagonals and the lags are

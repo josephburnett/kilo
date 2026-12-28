@@ -22,6 +22,7 @@ Two kinds of number, and one rule each for what the residual does ([loops.eviden
 from __future__ import annotations
 
 import ctypes as C
+import hashlib
 import importlib
 import json
 import math
@@ -31,6 +32,7 @@ from pathlib import Path
 from typing import Any
 
 from kilo import core
+from kilo.logs.made_with import made_with
 from kilo.protocol import kilo_protocol as P
 from kilo.protocol import kilo_spec
 from kilo.protocol.kilo_streams import LEARNING
@@ -126,6 +128,12 @@ def leaves_sag(sums: Any, n: int, told: list[int]) -> dict[str, float]:
     return leaves_of(o)
 
 
+def spread(v: list[float]) -> float | None:
+    """The boots' own, about their mean (kernel/mind/learn/stats.h sd); None: under two."""
+    x = core.lib().kl_sd(core.doubles(v), len(v))
+    return None if math.isnan(x) else x
+
+
 def leaves_misses(misses: list[tuple[int, float, float]]) -> dict[str, float]:
     """Of what was told before each came: (boot, how far off it was, how far off with no number)."""
     o = core.struct("kl_held_out")()
@@ -179,35 +187,109 @@ class Kept:
         return out
 
 
-def over_boots(paths: Iterable[str | Path], learned: str | None = None, stages: Iterable[str] | None = None) -> Kept:
+class Learner:
+    """Which stages are to be run again, because an input they name is another than their rows were made from, and why
+    (kernel/mind/learn/stages.h). ``text``: what the last one knew; nothing: every stage is to be run."""
+
+    RECORDING, ROWS, NUMBER, CODE = range(4)   # enum Input
+
+    def __init__(self, learned: str | None = None, text: str = "") -> None:
+        self._so = core.lib()
+        self._h = self._so.kl_learner_new(text.encode())
+        self.ran: dict[str, dict[str, list[int]]] = {}   # by stage and why: the boots it was run over (none: over all)
+        for name, v in kilo_spec.flat(kilo_spec.load(learned)).items():
+            self.now(self.NUMBER, name, json.dumps(v))
+        for st in LEARNING.values():
+            for file, d in made_with(st.fn).items() if st.fn else ():
+                self.now(self.CODE, f"{st.name} {file}", d)
+
+    def __del__(self) -> None:
+        self._so.kl_learner_free(self._h)
+
+    def now(self, what: int, name: str, value: str) -> None:
+        self._so.kl_learner_now(self._h, what, name.encode(), value.encode())
+
+    def rows(self, stream: str, boot: int, rows: list[dict[str, Any]]) -> None:
+        self.now(self.ROWS, f"{stream} {boot}", json.dumps(rows))
+
+    def due(self, stage: Any, boot: int = 0) -> bool:
+        why = C.create_string_buffer(400)
+        if not self._so.kl_learner_due(self._h, stage.name.encode(), boot, why, len(why)):
+            return False
+        self.ran.setdefault(stage.name, {}).setdefault(why.value.decode().replace(f" {boot} ", " "), []).extend([boot] if boot else [])
+        return True
+
+    def made(self, stage: Any, boot: int = 0) -> None:
+        self._so.kl_learner_made(self._h, stage.name.encode(), boot)
+
+    def text(self) -> str:
+        out = C.create_string_buffer(self._so.kl_learner_text(self._h, None, 0) + 1)
+        self._so.kl_learner_text(self._h, out, len(out))
+        return out.value.decode()
+
+    def report(self) -> list[str]:
+        """What was run again, and why."""
+        return [f"learned again: {stage}" + (f", boot{'s' if len(boots) > 1 else ''} {spans(boots)}" if boots else "") + f": {why}"
+                for stage, of in self.ran.items() for why, boots in of.items()]
+
+
+def over_boots(paths: Iterable[str | Path], learned: str | None = None, stages: Iterable[str] | None = None,
+               learner: Learner | None = None, was: Kept | None = None) -> Kept:
     """The stages over a boot, run over every boot in the recordings named; ``stages``: only those. ``learned``: the
-    learned.toml whose travel numbers the model has (default the repository's)."""
+    learned.toml whose travel numbers the model has (default the repository's). ``learner``: only what it says is due is run;
+    the other rows are ``was``'s."""
     from kilo.logs import flight, walks
 
     model, out = walks.live_model(learned), Kept()
     run = [s for s in LEARNING.values() if s.over == "boot" and (stages is None or s.name in stages)]
-    for boot, s in flight.boots(paths, out.bad):
+    for boot, raw, meta in flight.joined(paths, out.bad):
         if not boot:
             continue  # (the card was not read yet: of no boot anybody can name)
-        out.bodies[boot] = s.rec.says["body"]
+        s = None
+        if learner is not None and was is not None:
+            learner.now(Learner.RECORDING, str(boot), hashlib.sha1(raw + repr(sorted(meta.items())).encode()).hexdigest())
+            out.bodies[boot] = was.bodies.get(boot, 0)
         for st in run:
+            if learner is not None and was is not None:
+                before = {name: was.of(name).get(boot, []) for name in st.makes}
+                for name, rows in before.items():
+                    learner.rows(name, boot, rows)
+                if boot in was.bodies and not learner.due(st, boot):
+                    for name, rows in before.items():
+                        if rows:
+                            out.rows.setdefault(name, {})[boot] = rows
+                    continue
+            if s is None:
+                s = flight.parse_blocks(raw, meta)
+                out.bodies[boot] = s.rec.says["body"]
             made = _call(st.fn)(s, model)
             for name, rows in zip(st.makes, made if len(st.makes) > 1 else (made,)):
+                rows = _plain(rows)
                 if rows:
-                    out.rows.setdefault(name, {})[boot] = _plain(rows)
+                    out.rows.setdefault(name, {})[boot] = rows
+                if learner is not None:
+                    learner.rows(name, boot, rows)
+            if learner is not None:
+                learner.made(st, boot)
+        if s is None and boot not in (was.bodies if was else {}):
+            out.bodies[boot] = flight.parse_blocks(raw, meta).rec.says["body"]
     return out
 
 
-def over_all(kept: Kept, learned: str, stages: Iterable[str] | None = None, accept: Iterable[str] = ()
-             ) -> tuple[str, list[Shows], list[str]]:
+def over_all(kept: Kept, learned: str, stages: Iterable[str] | None = None, accept: Iterable[str] = (),
+             learner: Learner | None = None) -> tuple[str, list[Shows], list[str]]:
     """The stages over all boots (``stages``: only those): learned.toml with the tables they write, what they show of every
-    number, and what is not written, with why. An estimate that got worse is refused, but for those in ``accept``."""
+    number, and what is not written, with why. An estimate that got worse is refused, but for those in ``accept``. They take a
+    moment and are all run each time, so that what each says is told each time; ``learner`` notes those whose inputs changed."""
     shows: list[Shows] = []
     held: list[str] = []
     was = evidence(learned)
     for st in LEARNING.values():
         if st.over != "all" or not st.fn or (stages is not None and st.name not in stages):
             continue
+        if learner is not None:
+            learner.due(st)
+            learner.made(st)
         out, more, why = _call(st.fn)(kept, learned)
         held += why
         for x in more:
@@ -270,6 +352,12 @@ def cautions(number: str, e: dict[str, Any]) -> list[str]:
     return out
 
 
+def no_better(rows: dict[str, dict[str, Any]]) -> list[str]:
+    """The learned numbers in force that tell a boot left out no better than no number would: told after every fetch."""
+    return [f"NO BETTER THAN NO NUMBER: {k}: off by {e['left_out']:g} {e['unit']} on a boot left out, {e['nothing']:g} with none; it is in force as it is"
+            for k, e in rows.items() if ruled(e).no_better_than_none]
+
+
 def spans(boots: list[int]) -> str:
     """1, 2, 3, 7 as "1 to 3, 7"."""
     out: list[list[int]] = []
@@ -283,8 +371,13 @@ def spans(boots: list[int]) -> str:
 
 def evidence_report(rows: dict[str, dict[str, Any]]) -> list[str]:
     """Every learned number with what it rests on and what it leaves of a boot it was not learned from."""
+    from kilo.logs import scores
+
     out = []
     for k, e in rows.items():
+        if "best" in e:
+            out.append(scores.line(k, e))
+            continue
         boots = f" in boots {spans(e['boots'])} (body {', '.join(map(str, e['bodies']))})" if e["boots"] else ""
         left = f"; {e['past']} past it, all but one in a thousand within {e['usual']:g} {e['unit']}" if "usual" in e else "" if "left_out" not in e else (f"; off by {e['left_out']:g} {e['unit']} on a boot left out"
                                               + (f" (+- {e['left_out_sd']:g})" if "left_out_sd" in e else "")

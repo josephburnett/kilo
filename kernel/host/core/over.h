@@ -10,10 +10,10 @@
 
 namespace kilo {
 
-// each(over, reading): after every record up to until_us; reading: with it a TELEMETRY was gone over.
+// each(over, reading): after every record up to until_us, the stages on these numbers; reading: with it a TELEMETRY was gone over.
 template <class F>
-void over_records(const recording::Recording& r, F&& each, int64_t until_us = INT64_MAX) {
-  auto over = std::make_unique<Replay>();
+void over_records(const recording::Recording& r, F&& each, int64_t until_us = INT64_MAX, const ModelNumbers& n = ModelNumbers()) {
+  auto over = std::make_unique<Replay>(n);
   uint32_t seen = 0;
   const auto ran = [&]() {
     const bool reading = over->reading().count != seen;

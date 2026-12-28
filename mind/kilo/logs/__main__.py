@@ -41,6 +41,8 @@
                               against what it reported: every disagreement with its time (kilo.logs.board)
     python -m kilo.logs index [DIR]   rebuild DIR/index.json (default the repository's data/): which build each
                               boot and data set is from, its moves and how they ended (kilo.logs.index)
+    python -m kilo.logs scores [--json]   each gain, wait and number of the body: the model's value, the one the recordings
+                              prefer, and what each leaves of a boot (kilo.logs.scores)
     python -m kilo.logs plan [--all] [--json]   what the model still lacks, as things to do with him, and which of them
                               a recording has answered (data/plan.toml; kilo.logs.plan)
     python -m kilo.logs refresh [DIR] [--write] [--check]   after every fetch: the index, the battery table and
@@ -139,6 +141,9 @@ def build_parser() -> argparse.ArgumentParser:
     lm = sub.add_parser("limits", help="each move: what it asks of him, whether he may play it by what his recordings show "
                                        "(plays, probe, refused), and its plays on this body and before (kilo.logs.limits)")
     lm.add_argument("--json", action="store_true")
+    sc = sub.add_parser("scores", help="each gain, wait and number of the body nobody measured: which value the recordings prefer "
+                                       "(kilo.logs.scores)")
+    sc.add_argument("--json", action="store_true")
     pn = sub.add_parser("plan", help="what the model still lacks, as things to do with him: how long each takes, what it tells, and "
                                       "whether a recording has answered it (data/plan.toml; kilo.logs.plan)")
     pn.add_argument("--all", action="store_true", help="those answered too")
@@ -329,6 +334,10 @@ def main(argv: list[str] | None = None) -> int:
         from kilo.logs import plan
 
         return plan.main(args)
+    if args.cmd == "scores":
+        from kilo.logs import scores
+
+        return scores.main(args)
     if args.cmd == "limits":
         from kilo.logs import limits
 

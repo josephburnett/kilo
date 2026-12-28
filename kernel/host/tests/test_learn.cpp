@@ -2,13 +2,18 @@
 // with, a range reading corrected for how he stands, the push of the plan's feet.
 #include "core/over.h"
 #include "learn/bound.h"
+#include "learn/evidence.h"
 #include "learn/held_out.h"
+#include "learn/low.h"
 #include "learn/pack.h"
 #include "learn/play.h"
+#include "learn/score.h"
 #include "learn/segment.h"
+#include "learn/stages.h"
 #include "learn/stats.h"
 #include "learn/travel.h"
 #include "learn/walk.h"
+#include "learn/walk_error.h"
 #include "learn/wall.h"
 #include "tests/check.h"
 #include "tests/tape.h"
@@ -340,9 +345,131 @@ void test_a_bound_against_what_is_left_over() {
   CHECK(stands({}, 1).n == 0 && isnan(stands({}, 1).usual));
 }
 
+void test_what_the_evidence_allows() {
+  Rests was, now;
+  was.boots = now.boots = 4, was.his_body = now.his_body = true;
+  was.left_out = 1, was.left_out_sd = 0.5, now.left_out = 1.4, now.nothing = 3, now.told = 2, now.value = 3, now.tolerance = 0.5;
+  Ruling r = ruled(now, was, false);
+  CHECK(r.differs && r.enough && !r.worse && r.writes && r.cautions == 0);
+  now.left_out = 1.01 + 0.5 * kSpec.loops.evidence.worse_sds;
+  r = ruled(now, was, false);
+  CHECK(r.worse && r.refused && !r.writes && ruled(now, was, true).writes && !ruled(now, Rests(), false).worse);
+  now.tally = true;  // what happened is written whatever it leaves
+  CHECK(ruled(now, was, false).worse && ruled(now, was, false).writes);
+  now.by_hand = true;
+  CHECK(!ruled(now, was, false).writes && ruled(now, was, false).differs);
+  now.boots = 1, now.his_body = false, now.left_out = 3;
+  CHECK(ruled(now, was, true).cautions == (kFewBoots | kNotHisBody | kNoBetterThanNone));
+  now.boots = 0;
+  CHECK(ruled(now, was, true).cautions == (kFewBoots | kNoBetterThanNone) && !ruled(now, was, true).enough);
+}
+
+void test_a_stage_is_due_when_what_it_reads_changed() {
+  const streams::Learning boot = {"over a boot", false, "PITCH", "loops.watch !loops.watch.near_deg", "MADE", "", "a.cpp"};
+  const streams::Learning all = {"over all", true, "MADE", "model.*.sign", "", "", "b.cpp"};
+  CHECK(names("loops.watch model.*.sign", "loops.watch.near_deg") && names("model.*.sign", "model.tail.sign") && !names("loops.wat", "loops.watch.near_deg"));
+  CHECK(!names(boot.numbers, "loops.watch.near_deg") && names(boot.numbers, "loops.watch.losing_band_deg"));
+  Learner l;
+  std::string why;
+  const auto to = [&](const char* losing, const char* near_deg, const char* recording, const char* rows, const char* code) {
+    l.now(Input::Number, "loops.watch.losing_band_deg", losing), l.now(Input::Number, "loops.watch.near_deg", near_deg);
+    l.now(Input::Number, "model.tail.sign", "1"), l.now(Input::Recording, "7", recording), l.now(Input::Recording, "8", "eight");
+    l.now(Input::Rows, "MADE 7", rows), l.now(Input::Code, "over a boot a.cpp", code), l.now(Input::Code, "over all b.cpp", "b");
+  };
+  to("6", "3", "a", "[1]", "x");
+  CHECK(l.due(boot, 7, &why) && l.due(all, 0, &why));  // (never made)
+  l.made(boot, 7), l.made(boot, 8), l.made(all, 0);
+  CHECK(!l.due(boot, 7, &why) && !l.due(boot, 8, &why) && !l.due(all, 0, &why));
+  Learner again;  // from what was kept of it
+  CHECK(again.read(l.text()) && again.text() == l.text() && !again.read("no such text") && again.due(boot, 7, &why));
+  to("6", "4", "a", "[1]", "x");
+  CHECK(!l.due(boot, 7, &why));  // a number it does not read
+  to("7", "4", "a", "[1]", "x");
+  CHECK(l.due(boot, 7, &why) && why == "number loops.watch.losing_band_deg changed" && l.due(boot, 8, &why) && !l.due(all, 0, &why));
+  to("6", "4", "b", "[1]", "x");
+  CHECK(l.due(boot, 7, &why) && why == "recording 7 changed" && !l.due(boot, 8, &why));
+  to("6", "4", "a", "[2]", "x");  // (rows that are not those it made; and what is learned of them)
+  CHECK(l.due(boot, 7, &why) && !l.due(boot, 8, &why) && l.due(all, 0, &why) && why == "rows MADE 7 changed");
+  to("6", "4", "a", "[1]", "y");
+  CHECK(l.due(boot, 8, &why) && why == "code a.cpp changed" && !l.due(all, 0, &why));
+}
+
+void test_what_the_hardware_survived_and_where_it_failed() {
+  const LowSign restart = {Fails::BoardRestart, 5800, 1000, true}, flag = {Fails::PiUndervoltage, 6000, 2000, false}, unread = {Fails::BoardLimp, 0, 0, false};
+  const std::vector<LowBoot> boots = {{3, 5700, 0, true, {restart, flag, unread}}, {4, 5900, 6100, false, {}}, {5, 5600, 0, true, {{Fails::PiRestart, 5950, 50, false}}}};
+  const LowBounds b = low_bounds(boots, {});
+  const auto of = [&](Fails k) { return b[(size_t)k]; };
+  CHECK(of(Fails::BoardRestart).survived_mv == 5600 && of(Fails::BoardRestart).failed_mv == 5800 && of(Fails::BoardRestart).failed_boot == 3);
+  CHECK(of(Fails::BoardLimp).failed_mv == 0 && of(Fails::BoardLimp).survived_mv == 5600);
+  CHECK(of(Fails::PiUndervoltage).survived_boot == 5 && of(Fails::ServoGaveWay).survived_mv == 6100);
+  // boot 5 says that the Pi went down in boot 4; of boot 3 the next one's mind does not read the flag
+  CHECK(of(Fails::PiRestart).failed_boot == 4 && of(Fails::PiRestart).survived_mv == 0 && b[1].boot_at == 0 && b[1].sign_at == 0);
+  std::array<bool, kFails> raises{};
+  CHECK(low_floor(5000, raises, b) == 5000);
+  raises[(size_t)Fails::BoardRestart] = true;
+  CHECK(low_floor(5000, raises, b) == 5800 && low_floor(5900, raises, b) == 5900);
+  const LowJudged j = low_judged(boots);  // the restart at 5800 and the flag at 6000: boot 5 went under both unharmed
+  CHECKF(j.signs == 3 && j.unforeseen == 2, "%d %d", j.signs, j.unforeseen);
+  LowBounds had;
+  had[1].failed_mv = 6500, had[1].failed_boot = 1, had[1].survived_mv = 5000, had[1].survived_boot = 4;  // boot 4 is here, 1 is not
+  CHECK(low_bounds(boots, had)[1].failed_mv == 6500 && low_bounds(boots, had)[1].survived_mv == 5600 && low_bounds(boots, had)[1].sign_at == -1);
+}
+
+void test_a_gain_is_scored_on_the_boots_it_was_not_chosen_by() {
+  // what each of five values leaves of a boot whose own best is at `at`
+  const auto boot = [](double at, double more) {
+    std::vector<LeftOver> v;
+    for (int i = 0; i < 5; i++) v.push_back({100 * (1 + more + (i - at) * (i - at)), 100});
+    return v;
+  };
+  Scored s = scored({boot(3, 0), boot(3, 2), boot(3.2, 1), boot(2.9, 0)}, 1, Wants::Least);
+  CHECKF(s.best == 3 && !s.edge && s.prefers && s.held.left_out < s.told && near(s.n, 400), "%d %f %f", s.best, s.held.left_out, s.told);
+  CHECK(!scored({boot(3, 0), boot(3, 2), boot(3.2, 1), boot(2.9, 0)}, 3, Wants::Least).prefers);  // it is the model's
+  s = scored({boot(9, 0), boot(9, 2), boot(9, 1)}, 1, Wants::Least);  // the best lies past the last one tried
+  CHECK(s.best == 4 && s.edge && !s.prefers);
+  s = scored({boot(3, 0), boot(0, 0), boot(3, 0), boot(0, 0)}, 2, Wants::Least);  // the boots do not agree
+  CHECK(!s.prefers);
+  // a wait: the shortest that leaves no more than the longest
+  const auto wait = [](double more) { return std::vector<LeftOver>{{900 + more, 100}, {400 + more, 100}, {101 + more, 100}, {100 + more, 100}, {100 + more, 100}}; };
+  s = scored({wait(0), wait(5), wait(9), wait(3)}, 3, Wants::Shortest);
+  CHECKF(s.best == 2 && s.prefers && scored({}, 0, Wants::Least).best == -1, "%d", s.best);
+}
+
+void test_the_plays_as_evidence_and_judged_by_the_other_boots() {
+  const auto play = [](uint32_t boot, uint8_t body, Outcome o) {
+    Shown p;
+    p.move = "hi", p.design = 1, p.boot = boot, p.body = body, p.outcome = o;
+    return p;
+  };
+  std::vector<Shown> plays = {play(1, 1, Outcome::Held), play(2, 1, Outcome::Held), play(3, 1, Outcome::Fell), play(4, 2, Outcome::Held), play(4, 2, Outcome::Lurched)};
+  plays[3].legs = Legs::Held, plays[3].past_s[1][0] = 2, plays[3].off_deg = 4;
+  const Tally t = tally(plays);
+  CHECK(t.balance.size() == 2 && t.balance[0].body == 1 && t.balance[0].held == 2 && t.balance[0].fell == 1 && t.balance[1].off == 1 && near(t.balance[1].off_deg, 4));
+  CHECK(t.loads.size() == 1 && t.loads[0].group == 1 && !t.loads[0].gave && t.loads[0].boots.size() == 1);
+  const std::vector<Judged> j = balance_judged(plays);
+  CHECK(j[2].failed_allowed() && j[2].says.held == 2 && j[0].held_refused() && j[1].says.gave == 1);
+  CHECK(j[3].says.says == KILO_LIMIT_SAYS_PROBE && !j[4].any && !loads_judged(plays, 1)[0].any);
+}
+
+void test_the_lag_of_a_walk_is_found_to_a_part_of_a_tick() {
+  std::vector<WalkReading> w;
+  for (int i = 0; i < 300; i++) w.push_back({i, 0.4, 8 * sin(2 * kPi * (i - 2.5) / 75) + 1.5, 0, 8 * sin(2 * kPi * i / 75), 0, -0.5});
+  WalkError e;
+  CHECKF(walk_error(w, &e) && near(e.lag_ms, 2.5 * KILO_TICK_MS, 1) && near(e.offset_roll, 1.5, 0.2) && e.corr > 0.99, "%f %f", e.lag_ms, e.corr);
+  CHECK(isnan(walk_lag(w, 0, 2).at) && near(walk_lag(w, 0, 10).at, 2.5, 0.05));  // (at the last lag looked at: it may lie beyond)
+  w.resize(10);
+  CHECK(!walk_error(w, &e));
+}
+
 }  // namespace
 
 int main() {
+  test_what_the_evidence_allows();
+  test_a_stage_is_due_when_what_it_reads_changed();
+  test_what_the_hardware_survived_and_where_it_failed();
+  test_a_gain_is_scored_on_the_boots_it_was_not_chosen_by();
+  test_the_plays_as_evidence_and_judged_by_the_other_boots();
+  test_the_lag_of_a_walk_is_found_to_a_part_of_a_tick();
   test_a_number_put_to_the_boots_it_was_not_learned_from();
   test_the_draw_put_to_a_boot_it_was_not_learned_from();
   test_a_bound_against_what_is_left_over();

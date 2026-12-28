@@ -13,6 +13,7 @@
 #include "learn/pack.h"
 #include "learn/play.h"
 #include "learn/stats.h"
+#include "limits/limits.h"
 
 namespace kilo {
 namespace learn {
@@ -52,6 +53,9 @@ enum class Middle : uint8_t { Mean, Median };
 HeldOut held_out(const Values& boots, Middle by, double told);
 // What each state draws the reading down (learn/pack.h), told: the model's.
 HeldOut held_out(const std::vector<SagSums>& boots, const std::array<double, kLoads>& told);
+// How fast each state empties the pack: a boot's rested readings less what the others' falls make of the work he did, mV
+// (told: not known; nothing: a pack that does not fall).
+HeldOut charge_held_out(const std::vector<BootCharge>& boots);
 // What was already told before it came, each by itself: a play's dip less what the plays before it made of the move.
 struct Miss {
   uint32_t boot;
@@ -97,13 +101,18 @@ struct Tally {
 };
 Tally tally(const std::vector<Shown>& plays);
 
-// Each by the plays of its own body. What the others' evidence said of each (enum limit_says); -1: the play shows nothing to judge it by.
-std::vector<int> loads_judged(const std::vector<Shown>& plays, engine::real step_s);  // his servos: held or gave way
-std::vector<int> balance_judged(const std::vector<Shown>& plays);                     // his balance: held or fell
-// The evidence was wrong of a play: it refused one that held, or let one that failed play as held.
-constexpr bool wrong(int says, bool held) {
-  return held ? says == KILO_LIMIT_SAYS_UNTRIED || says == KILO_LIMIT_SAYS_FAILS : says == KILO_LIMIT_SAYS_HELD;
-}
+// Each by the plays of its own body: what the others' evidence said of it, and on how many plays. None: the play shows nothing
+// to judge it by.
+struct Judged {
+  bool any = false;
+  limits::Verdict says;
+  bool held = false;  // what he did
+  // The evidence was wrong of it: it let one that failed play as held, or refused one that held.
+  bool failed_allowed() const { return any && !held && says.says == KILO_LIMIT_SAYS_HELD; }
+  bool held_refused() const { return any && held && says.refuses(); }
+};
+std::vector<Judged> loads_judged(const std::vector<Shown>& plays, engine::real step_s);  // his servos: held or gave way
+std::vector<Judged> balance_judged(const std::vector<Shown>& plays);                     // his balance: held or fell
 
 }  // namespace learn
 }  // namespace kilo

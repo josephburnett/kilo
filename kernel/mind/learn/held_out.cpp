@@ -123,28 +123,28 @@ struct Others {
 };
 }  // namespace
 
-std::vector<int> loads_judged(const std::vector<Shown>& plays, engine::real step_s) {
-  std::vector<int> says;
-  for (const Shown& p : plays) {
-    says.push_back(-1);
+std::vector<Judged> loads_judged(const std::vector<Shown>& plays, engine::real step_s) {
+  std::vector<Judged> out(plays.size());
+  for (size_t i = 0; i < plays.size(); i++) {
+    const Shown& p = plays[i];
     if (!p.tells_loads()) continue;
     const Others others(plays, p);
     engine::ServoLoad asks;
     for (int g = 0; g < engine::kServoGroups; g++)
       for (int l = 0; l < engine::kLoadLevels; l++) asks.past_s[g][l] = p.past_s[g][l];
-    says.back() = limits::load(others.e(), asks, step_s).says;
+    out[i] = {true, limits::load(others.e(), asks, step_s), p.legs == Legs::Held};
   }
-  return says;
+  return out;
 }
 
-std::vector<int> balance_judged(const std::vector<Shown>& plays) {
-  std::vector<int> says;
-  for (const Shown& p : plays) {
-    says.push_back(-1);
+std::vector<Judged> balance_judged(const std::vector<Shown>& plays) {
+  std::vector<Judged> out(plays.size());
+  for (size_t i = 0; i < plays.size(); i++) {
+    const Shown& p = plays[i];
     if (p.design == 0 || (p.outcome != Outcome::Held && p.outcome != Outcome::Fell)) continue;
-    says.back() = limits::balance(Others(plays, p).e(), p.move.c_str(), p.design, false, false).says;
+    out[i] = {true, limits::balance(Others(plays, p).e(), p.move.c_str(), p.design, false, false), p.outcome == Outcome::Held};
   }
-  return says;
+  return out;
 }
 
 }  // namespace learn

@@ -97,6 +97,7 @@ battery = "LEARNED: kilo.logs.battery, kilo.logs.lowpack over data/ (python -m k
 "loops.evidence" = "CHOSEN: how much evidence is enough; to measure it: the plays and the boots left out that each choice would have judged wrongly (kilo.logs refresh --evidence) (item 173)"
 "loops.pack" = "CHOSEN: from the boots recorded, by hand; to measure it: the spread of what it learns with one boot left out (item 220)"
 "loops.plays" = "CHOSEN: by hand; to measure it: the spread of what it learns with one boot left out (item 220)"
+"loops.score" = "CHOSEN: far enough either way that a best value inside them is told from one at their end; to measure it: a best value at an end says that they are too near (kilo.logs scores) (item 75)"
 "loops.held" = "CHOSEN: by hand; to measure it: the spread of what it learns with one boot left out (item 220)"
 "loops.rock" = "CHOSEN: by hand; to measure it: the spread of what it learns with one boot left out (item 220)"
 "loops.fit" = "CHOSEN: by hand: the steps and what is plausible; to measure it: made-up runs with known numbers (item 222)"

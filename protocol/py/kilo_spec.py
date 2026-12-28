@@ -73,3 +73,26 @@ def join(texts: dict[str, str]) -> dict[str, Any]:
         except tomllib.TOMLDecodeError as e:
             raise SpecError(f"{name}: {e}") from None
     return spec
+
+
+NUMBERS = ("params", "postures", "joints", "gait", "balance", "fall", "reflex", "head", "alive", "loops", "designs", "board_battery", "board_imu",
+           "battery", "sources", "model", "bodies", "limits")   # the tables of the model's numbers
+
+
+def flat(spec: dict[str, Any]) -> dict[str, Any]:
+    """Every number of the spec by its path ("loops.walk.gate_deg", "postures.sit.pitch_deg"): what a learning stage's `numbers`
+    names. A list is one; what is said of a number (about, says) is none."""
+    out: dict[str, Any] = {}
+
+    def walk(d: dict[str, Any], at: str) -> None:
+        for k, v in d.items():
+            if k in ("about", "says"):
+                continue
+            if isinstance(v, list) and v and all(isinstance(r, dict) and "name" in r for r in v):
+                v = {str(r["name"]).lower(): r for r in v}
+            if isinstance(v, dict):
+                walk(v, f"{at}{k}.")
+            else:
+                out[at + k] = v
+    walk({t: spec[t] for t in NUMBERS}, "")
+    return out

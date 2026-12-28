@@ -664,6 +664,12 @@ draws_min_boots = 3            # ...of this many boots at least
 own_turn_tol_dps = 0.1         # deg/s: a gait's own turn this close to the model's is the model's
 share_tol = 0.01               # ...the share he turns of what his feet ask, this close or within two of its spreads
 
+# The gains and the waits scored: the stage run again over the recordings with other values (kernel/mind/learn/score.h, on the
+# laptop only). Chosen by hand.
+[loops.score]
+tried = [0.25, 0.5, 0.7, 1.0, 1.4, 2.0, 4.0]  # times the model's value
+tried_steps = [-4.0, -2.0, -1.0, 0.0, 1.0, 2.0, 4.0]  # a number the fit by the dynamics may change: the model's value and this many of its [loops.fit] steps
+
 # How far the board corrects him in the poses he holds (kernel/mind/learn/held.h, on the laptop only). Chosen by hand.
 [loops.held]
 settle_s = 1.5                 # s: a posture counts as held this long after the last move or posture change

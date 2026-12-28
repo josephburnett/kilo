@@ -115,10 +115,11 @@ std::vector<Hold> holds_of(const Recording& r) {
     if (of == nullptr || now.empty()) return;
     const double s = (double)(now.back()->t_us - now.front()->t_us) / 1e6;
     if (s < kHeldMinS) return;
-    Values corr_nose, corr_roll, nose, roll;
+    Values corr_nose, corr_roll, nose, roll, is_nose, is_roll;
     for (const auto* t : now) {
       const kilo_telemetry_t& v = t->v;
       corr_nose.push_back(-v.corr_pitch * kA16), corr_roll.push_back(v.corr_roll * kA16);
+      is_nose.push_back(-v.pitch * kA16), is_roll.push_back(v.roll * kA16);
       if (v.ref_pitch == 0 && v.ref_roll == 0) continue;
       // (a reference at the end of POSE's range is the range's end, not the model's attitude)
       const PitchRoll<int32_t> off = tilt_off_a16(v.pitch, v.roll, v.ref_pitch, v.ref_roll);
@@ -126,7 +127,7 @@ std::vector<Hold> holds_of(const Recording& r) {
       if (abs(v.ref_roll) < kRangeA16) roll.push_back(off.roll * kA16);
     }
     out.push_back({of->pose, of->kind, now.front()->t_us, rounded(s, 2), (int)now.size(), rounded(mean(corr_nose), 3),
-                   rounded(mean(corr_roll), 3), rounded(mean(nose), 3), rounded(mean(roll), 3)});
+                   rounded(mean(corr_roll), 3), rounded(mean(is_nose), 3), rounded(mean(is_roll), 3), rounded(mean(nose), 3), rounded(mean(roll), 3)});
   };
   int64_t before = INT64_MIN;
   for (const auto& t : tel) {

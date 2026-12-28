@@ -1,4 +1,5 @@
 #include "learn/pack.h"
+#include "learn/held_out.h"
 #include <algorithm>
 #include <map>
 #include "util/seeded_random.h"
@@ -373,6 +374,43 @@ Charge charge(const std::vector<BootCharge>& boots) {
     c.spec[j] = steepness(edge(j), edge(j + 1)) / steepness(edge(0), edge(1));
   }
   return c;
+}
+
+HeldOut charge_held_out(const std::vector<BootCharge>& boots) {
+  double across = 0;
+  const std::vector<Stretch> all = stretches(boots, &across);
+  const auto of = [&](size_t boot, bool its) {
+    std::vector<const Stretch*> out;
+    for (const Stretch& s : all)
+      if ((s.boot == boot) == its) out.push_back(&s);
+    return out;
+  };
+  Falls flat;
+  flat.factor.fill(1);
+  HeldOut h = each_left_out(
+      boots.size(), flat, flat,
+      [&](size_t k) {
+        const auto others = of(k, false);
+        const Tells t = tells(others, nullptr);
+        return t.any() ? fit(others, t) : flat;
+      },
+      [&](const Falls& f, size_t k) {
+        LeftOver l;
+        for (const Stretch* s : of(k, true)) {
+          Values off;
+          for (size_t i = 0; i < s->mv.size(); i++) {
+            double fallen = 0;
+            for (int load = 0; load < kLoads; load++)
+              for (int j = 0; j < kLevels; j++) fallen += s->work[i][load][j] * f.fall[load] * f.factor[j];
+            off.push_back(s->mv[i] + fallen);
+          }
+          const double from = mean(off);
+          for (double x : off) l.square += (x - from) * (x - from), l.n++;
+        }
+        return l;
+      });
+  h.told = NAN;
+  return h;
 }
 
 // ---- how far each state draws the reading down -----------------------------------------------------------------------

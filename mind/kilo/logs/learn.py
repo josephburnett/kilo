@@ -272,26 +272,19 @@ class Spell:
 
 
 class BootCharge:
-    """A boot's rested voltage against the time in each state (kernel/mind/learn/pack.h BootCharge)."""
+    """A boot's rested voltage against the time in each state (kernel/mind/learn/pack.h BootCharge), as PACK_CHARGES keeps it."""
 
-    def __init__(self, boot: int, pack: Any, start_us: int) -> None:
-        self.boot, self._so = boot, core.lib()
-        o = core.struct("kl_boot_charge")()
-        self.h = self._so.kl_charge_of(pack.h, start_us, C.byref(o))
-        points, spells = (np.zeros(n, recording._dtype(t)) for t, n in (("kl_charge_point", o.points), ("kl_spell", o.spells)))
-        steps = np.zeros(o.servo_steps)
-        if self.h:
-            self._so.kl_charge_read(self.h, points.ctypes.data, steps.ctypes.data, spells.ctypes.data)
-        self.span_s = o.span_s
-        self.points = [(t, mv, dict(zip(STATES, spent))) for t, mv, spent in
-                       zip(points["t_s"].tolist(), points["mv"].tolist(), points["spent"].tolist())]  # (s since boot, rested mV, s per state)
-        self.servo_steps: list[float] = steps.tolist()  # s since boot at which the servos' power changed
-        self.spells = [Spell(STATES[x["load"]], *(x[k] for k in ("start_s", "span_s", "first_mv", "last_mv", "mv_per_min")))
-                       for x in recording._dicts(spells)]
+    def __init__(self, boot: int, row: dict[str, Any]) -> None:
+        self.boot, self._so, self.span_s = boot, core.lib(), row["span_s"]
+        self.points = [(t, mv, {k: row["spent_s"].get(k, [0.0] * (i + 1))[i] for k in STATES})
+                       for i, (t, mv) in enumerate(zip(row["t_s"], row["mv"]))]   # (s since boot, rested mV, s per state)
+        self.servo_steps: list[float] = row["servo_steps_s"]  # since boot, when the servos' power changed
+        self.spells = [Spell(**x) for x in row["spells"]]
+        a = (core.struct("kl_charge_point") * (len(self.points) + 1))(*((t, tuple(spent.values()), mv) for t, mv, spent in self.points))
+        self.h = self._so.kl_charge_again(a, len(self.points), core.doubles(self.servo_steps), len(self.servo_steps))
 
     def __del__(self) -> None:
-        if self.h:
-            self._so.kl_charge_free(self.h)
+        self._so.kl_charge_free(self.h)
 
     @property
     def first_mv(self) -> int:
@@ -302,16 +295,45 @@ class BootCharge:
         return self.points[-1][1]
 
 
-def charge_of(s: Any) -> BootCharge | None:
-    """The boot's charge; None when the recording does not hold the boot's start, or no pack."""
-    boot = boot_of(s)
-    if boot is None or not any(b.seq == 0 and (not b.problem or b.problem == "cut") for b in s.blocks):
-        return None
+def charges(s: Any, model: Any = None) -> list[dict[str, Any]]:
+    """PACK_CHARGES of a boot, a stage of [learning] (kilo.logs.learning): the pack at rest every step and the time in each state
+    until then; none when the recording does not hold the boot's start, or no pack."""
     tel = s.telemetry()
-    if not tel:
-        return None
-    bc = BootCharge(boot, battery.Pack.of(s), tel[0][0] - int(s.uptime_s(tel[0][0]) * 1e6))
-    return bc if bc.points else None
+    if boot_of(s) is None or not tel or not any(b.seq == 0 and (not b.problem or b.problem == "cut") for b in s.blocks):
+        return []
+    so, o = core.lib(), core.struct("kl_boot_charge")()
+    h = so.kl_charge_of(battery.Pack.of(s).h, tel[0][0] - int(s.uptime_s(tel[0][0]) * 1e6), C.byref(o))
+    if not h:
+        return []
+    points, spells = (np.zeros(n, recording._dtype(t)) for t, n in (("kl_charge_point", o.points), ("kl_spell", o.spells)))
+    steps = np.zeros(o.servo_steps)
+    so.kl_charge_read(h, points.ctypes.data, steps.ctypes.data, spells.ctypes.data)
+    so.kl_charge_free(h)
+    return [{"span_s": o.span_s, "t_s": points["t_s"].tolist(), "mv": points["mv"].tolist(),
+             "spent_s": {k: v for k, v in zip(STATES, points["spent"].T.tolist()) if any(v)}, "servo_steps_s": steps.tolist(),
+             "spells": [{"state": STATES[x["load"]], **{k: x[k] for k in ("start_s", "span_s", "first_mv", "last_mv", "mv_per_min")}}
+                        for x in recording._dicts(spells)]}]
+
+
+def charge_of(s: Any) -> BootCharge | None:
+    """The boot's charge; None when it says none (charges)."""
+    return next((BootCharge(boot_of(s) or 0, r) for r in charges(s)), None)
+
+
+def learn_charge(kept: Any, learned: str) -> tuple[str, list[Any], list[str]]:
+    """[learning] charge_told: how fast each state empties the pack, held to the boots left out; and whether a boot covers the
+    curve ([battery] curve_mv, by hand). Of the pack he has now."""
+    from kilo.logs import learning
+
+    since = kilo_spec.load(learned)["battery"]["pack"]["since_boot"]
+    of = [BootCharge(b, r[0]) for b, r in sorted(kept.of("PACK_CHARGES").items()) if b >= since]
+    fit, o = charge(of), core.struct("kl_held_out")()
+    if not fit["slopes"]:
+        return learned, [], []
+    core.lib().kl_charge_held_out((C.c_void_p * (len(of) + 1))(*(b.h for b in of)), len(of), C.byref(o))
+    return learned, [learning.Shows("battery.curve_mv", "charge_told", [b.boot for b in of], sum(len(b.points) for b in of),
+                                    f"rested readings, over {fit['widest_mv']} of the curve's {fit['curve_span_mv']} mV at most", "mV", tally=True, sets=False,
+                                    leaves=learning.leaves_of(o))], []
 
 
 LEVEL_MV = P.LOOP_PACK_LEVEL_MV
@@ -365,6 +387,8 @@ class Hold:
     n: int
     corr_nose_up: float
     corr_roll: float
+    nose_up: float              # as he stood, corrected
+    roll: float
     off_nose_up: float | None   # measured - reference (None: no reference: the balance off)
     off_roll: float | None
 
@@ -375,8 +399,38 @@ def holds_of(s: Any) -> list[Hold]:
     boot = boot_of(s)
     if boot is None:
         return []
-    return [Hold(h["pose"], h["kind"], boot, h["t_us"], h["s"], h["n"], h["corr_nose_up"], h["corr_roll"], _known(h["off_nose_up"]),
-                 _known(h["off_roll"])) for h in _rows(core.lib().kl_holds, "kl_hold", s.rec._h)]
+    return [Hold(h["pose"], h["kind"], boot, h["t_us"], h["s"], h["n"], h["corr_nose_up"], h["corr_roll"], h["nose_up"], h["roll"],
+                 _known(h["off_nose_up"]), _known(h["off_roll"])) for h in _rows(core.lib().kl_holds, "kl_hold", s.rec._h)]
+
+
+def holds(s: Any, model: Any = None) -> list[dict[str, Any]]:
+    """POSE_HOLDS of a boot, a stage of [learning] (kilo.logs.learning)."""
+    return [asdict(h) for h in holds_of(s)]
+
+
+def learn_postures(kept: Any, learned: str) -> tuple[str, list[Any], list[str]]:
+    """[learning] postures_told: what the tilt sensor reads in each posture ([[postures]], by hand), the board's correction taken
+    off it: where he would stand with his legs as the pose has them. (That the board's correction moves him by as much as it
+    reports is the board's own account, not measured.)"""
+    from kilo.logs import learning
+
+    numbers, out = kilo_spec.flat(kilo_spec.load(learned)), []
+    by: dict[str, dict[int, list[Hold]]] = {}
+    for boot, rows in sorted(kept.of("POSE_HOLDS").items()):
+        for r in rows:
+            if r["kind"] == "posture" and " (" not in r["pose"]:
+                by.setdefault(r["pose"].lower(), {}).setdefault(boot, []).append(Hold(**r))
+    for pose, of in sorted(by.items()):
+        for key, sign, at, corr in (("pitch_deg", -1, "nose_up", "corr_nose_up"), ("roll_deg", 1, "roll", "corr_roll")):
+            number = f"postures.{pose}.{key}"
+            if number not in numbers:
+                continue
+            means = {str(b): sign * sum(getattr(h, at) - getattr(h, corr) for h in hs) / len(hs) for b, hs in of.items()}
+            sd = learning.spread(list(means.values()))
+            out.append(learning.Shows(number, "postures_told", sorted(of), sum(map(len, of.values())), "holds", "deg", numbers[number],
+                                      sum(means.values()) / len(means), sd, means, P.LOOP_POSTURE_SPREAD_DEG, sets=False,
+                                      leaves={k: v for k, v in learning.leaves_middle(means.values(), numbers[number]).items() if k != "nothing"}))
+    return learned, out, []
 
 
 def lasting(xs: list[float]) -> tuple[dict[str, Any], bool]:
@@ -594,6 +648,25 @@ def rock(diags: list[Diagonal], model: Any = None) -> dict[str, Any]:
     if says.longer_off == says.longer_off:
         out["long_mean_off_deg"] = round(says.longer_off, 2)
     return out
+
+
+def learn_rock(kept: Any, learned: str) -> tuple[str, list[Any], list[str]]:
+    """[learning] rock_learn: [model.travel] trot_rock_extra_ms: the number that fits the short trots' tips best, with its
+    spread (kernel/mind/learn/rock.h)."""
+    from kilo.logs import learning, walks
+
+    model = walks.live_model(learned)
+    diags = [Diagonal(**r) for _, rows in sorted(kept.of("TROT_ROCKS").items()) for r in rows]
+    says = rock(diags, model)
+    fitted = {b for g in says["groups"] if (g["swing_ticks"], g["lift_mm"]) == (P.LOOP_ROCK_FITTED_SWING_TICKS, P.LOOP_ROCK_FITTED_LIFT_MM) for b in g["boots"]}
+    if "short_best_extra_ms" not in says:
+        return learned, [], []
+    o, spread = core.struct("kl_held_out")(), C.c_double()
+    core.lib().kl_rock_held_out(model.on_the_pi(), _diagonals(diags), len(diags), C.byref(spread), C.byref(o))
+    sd = spread.value
+    return learned, [learning.Shows("model.travel.trot_rock_extra_ms", "rock_learn", sorted(fitted), sum(g["diagonals"] for g in says["groups"]
+                                    if set(g["boots"]) <= fitted), "diagonals of like short trots", "deg", model.trot_rock_extra_ms,
+                                    says["short_best_extra_ms"], sd, tol=2 * sd, leaves=learning.leaves_of(o))], []
 
 
 # ---- reading recordings -------------------------------------------------------------------------

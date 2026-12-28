@@ -3,7 +3,9 @@
 #include <stdio.h>
 #include <string.h>
 #include "learn/segment.h"
+#include "learn/stages.h"
 #include "learn/travel.h"
+#include "learn/walk_error.h"
 #include "learn/wall.h"
 #include "over.h"
 
@@ -61,12 +63,40 @@ std::vector<Stretch> stretches_in(const kl_stretch* s, int n) {
   for (int i = 0; i < n; i++) out.push_back(stretch_of(s[i]));
   return out;
 }
+std::vector<WalkReading> walk_in(const kl_walk_reading* w, int n) {
+  std::vector<WalkReading> out;
+  for (int i = 0; i < n; i++) out.push_back({w[i].tick, w[i].pitch, w[i].roll, w[i].ref_pitch, w[i].ref_roll, w[i].corr_pitch, w[i].corr_roll});
+  return out;
+}
 kl_trend trend_of(const Trend& t) {
   return {t.line.slope, t.line.at0, t.line.any ? t.line.rms : NAN, t.slope_sd, t.at0_sd};
 }
 }  // namespace
 
 extern "C" {
+
+void* kl_learner_new(const char* text) {
+  auto* l = new Learner;
+  l->read(text);
+  return l;
+}
+void kl_learner_free(void* learner) { delete static_cast<Learner*>(learner); }
+void kl_learner_now(void* learner, int what, const char* name, const char* value) { static_cast<Learner*>(learner)->now((Input)what, name, value); }
+int kl_learner_due(const void* learner, const char* stage, uint32_t boot, char* why, int cap) {
+  const streams::Learning* s = find_stage(stage);
+  std::string said;
+  const bool due = s != nullptr && static_cast<const Learner*>(learner)->due(*s, boot, &said);
+  snprintf(why, (size_t)cap, "%s", said.c_str());
+  return due;
+}
+void kl_learner_made(void* learner, const char* stage, uint32_t boot) {
+  if (const streams::Learning* s = find_stage(stage); s != nullptr) static_cast<Learner*>(learner)->made(*s, boot);
+}
+int kl_learner_text(const void* learner, char* o, int cap) {
+  const std::string t = static_cast<const Learner*>(learner)->text();
+  if (cap > 0) snprintf(o, (size_t)cap, "%s", t.c_str());
+  return (int)t.size();
+}
 
 int kl_wall_walk(const void* h, const void* body, uint32_t run, int taped, kl_wall* o, kl_wall_stretch* s, int cap) {
   const std::vector<Run> all = recording::runs(rec(h));
@@ -128,6 +158,18 @@ int kl_ticks(const void* h, int64_t lo, int64_t hi, kl_tick* o, int cap) {
     room.add(x);
   }
   return room.n;
+}
+
+int kl_walk_error_of(const kl_walk_reading* walk, int n, kl_walk_error* o) {
+  WalkError e;
+  if (!walk_error(walk_in(walk, n), &e)) return 0;
+  *o = {e.samples, e.offset_pitch, e.offset_roll, e.lag_ms, e.corr, e.spike, e.corr_pitch, e.corr_roll};
+  return 1;
+}
+int kl_walk_lag(const kl_walk_reading* walk, int n, int max_ticks, double* ticks, double* corr) {
+  const Likest l = walk_lag(walk_in(walk, n), 0, max_ticks);
+  *ticks = l.at, *corr = l.corr;
+  return !isnan(l.at);
 }
 
 int kl_stretches(const void* h, const void* body, uint32_t run, kl_stretch* o, int cap) {

@@ -110,22 +110,23 @@ def test_signs_with_their_voltage():
     assert b.flag_read and b.scale_min_pm == 912
     assert any("scaled down to 91.2 %" in x for x in lowpack.format_boot(b))
     # the bounds: each failure at its true voltage; survived only where no sign of the kind was near the low
-    bnd = lowpack.bounds([b])
+    found = lowpack.bounds([b], None, 5000, ["board_restart"])
+    bnd = found.kinds
     assert 5500 < bnd["board_restart"].failed_mv < 5900 and bnd["board_restart"].failed_boot == 7
     assert bnd["board_restart"].survived_mv == 0 and bnd["servo_gave_way"].survived_mv == 0
     # the floor: the cells' bottom, or the highest failure of a kind that raises it
-    assert lowpack.floor(5000, ["board_restart"], bnd) == bnd["board_restart"].failed_mv
-    assert lowpack.floor(5000, [], bnd) == 5000
+    assert found.floor_mv == bnd["board_restart"].failed_mv and lowpack.bounds([b], None, 5000).floor_mv == 5000
+    assert (found.signs, found.unforeseen) == (3, 0)  # (no other boot says anything of these voltages)
     # merged with what the spec had of boots that are not here: the lowest survived and the highest failure kept
     had = {k: lowpack.Bound() for k in lowpack.KINDS}
     had["board_restart"] = lowpack.Bound(6100, 3, 6000, 3, 1000, "kick")
-    m = lowpack.bounds([b], had)
+    m = lowpack.bounds([b], had).kinds
     assert m["board_restart"].failed_mv == 6000 and m["board_restart"].failed_move == "kick"
     assert m["board_restart"].survived_mv == 6100
     # what the spec had of a boot that is here is worked out again: a bound can go down as well as up
     had["board_restart"] = lowpack.Bound(4000, 7, 6900, 7, 1000, "kick")
     had["pi_restart"] = lowpack.Bound(4000, 7, 6900, 7, 1000, "kick")
-    m = lowpack.bounds([b], had)
+    m = lowpack.bounds([b], had).kinds
     assert m["board_restart"] == bnd["board_restart"]
     assert m["pi_restart"] == had["pi_restart"]  # told by the next boot's recording, which is not here
 
@@ -151,7 +152,7 @@ def test_a_pi_restart_belongs_to_the_boot_before():
     lowpack.attach_restarts(boots)
     sg = next(x for x in second.signs if x.kind == "pi_restart")
     assert sg.true_mv == first.ending.true_mv and "boot 4 ended at rest" in sg.playing
-    bnd = lowpack.bounds(boots)
+    bnd = lowpack.bounds(boots).kinds
     assert bnd["pi_restart"].failed_boot == 4 and bnd["pi_restart"].survived_mv == 0
     # an update's reboot is not a failure
     first.ending.update = True
@@ -172,7 +173,7 @@ def test_kilo_log_battery_writes_the_bounds_and_moves_the_floor(tmp_path):
     # a failure that raises the floor: every limit moves with it
     bnd = {k: lowpack.Bound(**vars(v)) for k, v in had.items()}
     bnd["board_restart"] = lowpack.Bound(0, 0, 5600, 40, 1234, "rear_up frame 4 (rise)")
-    assert lowpack.floor(cell, ["board_restart"], bnd) == max(cell, 5600)
+    assert lowpack.bounds([], bnd, cell, ["board_restart"]).floor_mv == max(cell, 5600)
     t2 = B.refloor(B.Table(5000, 6600, 1, {"hi": B.Entry(5300, 2, 1, 1, 2, 5)}, 5000), 5600)
     assert t2.floor_mv == 5600 and t2.pack_floor_mv == 5600 and t2.moves["hi"].limit_mv == 5900
     out = B.with_bounds(text, bnd, 5600)

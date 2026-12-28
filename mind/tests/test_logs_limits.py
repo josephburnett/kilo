@@ -114,8 +114,8 @@ def test_a_play_is_put_to_the_other_boots():
     known the others' plays are refused."""
     rows = {1: [_played("hi", "held")], 2: [_played("hi", "held")], 3: [_played("hi", "fell"), _played("hi", "fell")], 4: [_played("kick", "held")]}
     j = {(x.boot, x.play["outcome"]): (x.says, x.wrong) for x in limits.judged(rows, dict.fromkeys(rows, 1), "balance")}
-    assert j[1, "held"] == j[2, "held"] == (P.LimitSays.FAILS, True) and j[3, "fell"] == (P.LimitSays.HELD, True)
-    assert j[4, "held"] == (P.LimitSays.PROBE, False)
+    assert j[1, "held"] == j[2, "held"] == (P.LimitSays.FAILS, "refused") and j[3, "fell"] == (P.LimitSays.HELD, "allowed")
+    assert j[4, "held"] == (P.LimitSays.PROBE, "")
     # of another body they say nothing of each other
     assert {x.says for x in limits.judged(rows, {1: 1, 2: 1, 3: 2, 4: 1}, "balance")} == {P.LimitSays.HELD, P.LimitSays.PROBE}
     # his servos: what one boot held, another's asks as much of; one that asked far more held untried
@@ -123,7 +123,7 @@ def test_a_play_is_put_to_the_other_boots():
     loads = {1: [_played("a", "held", legs="held", past_s=past(4, 2.0))], 2: [_played("b", "held", legs="held", past_s=past(4, 1.0))],
              3: [_played("c", "held", legs="held", past_s=past(8, 3.0))]}
     says = {x.play["move"]: (x.says, x.wrong) for x in limits.judged(loads, dict.fromkeys(loads, P.BODY), "loads")}
-    assert says["b"] == (P.LimitSays.HELD, False) and says["c"] == (P.LimitSays.UNTRIED, True)
+    assert says["b"] == (P.LimitSays.HELD, "") and says["c"] == (P.LimitSays.UNTRIED, "refused")
 
 
 def test_a_limit_on_few_plays_is_told_as_thin_and_is_a_limit_all_the_same():
@@ -139,3 +139,30 @@ def test_the_evidence_kept_of_the_data_is_the_mind_s():
     kept = learning.Kept.read((DATA / learning.KEPT).read_text())
     learned = kilo_spec.LEARNED.read_text()
     assert limits.with_evidence(learned, limits.tally(kept.of("PLAY_SHOWS"), kept.bodies)) == learned
+
+
+def test_how_far_the_limits_can_be_trusted_is_kept_and_told():
+    """The plays of data/ the other boots' evidence was wrong of: as many as [evidence] says, each told with the plays it rested on."""
+    kept, e = learning.Kept.read((DATA / learning.KEPT).read_text()), learning.evidence()["limits.plays"]
+    j = limits.judged(kept.of("PLAY_SHOWS"), kept.bodies, "balance")
+    wrong = [x for x in j if x.wrong]
+    assert e["n"] == len(j) and e["wrong_allowed"] == sum(x.wrong == "allowed" for x in j) and e["wrong_refused"] == sum(x.wrong == "refused" for x in j)
+    assert e["left_out"] == pytest.approx(len(wrong) / len(j), abs=0.001) and len(limits.misjudged(kept)) == 2 + len(wrong)
+    for x in wrong:
+        assert (x.play["outcome"] == "fell") == (x.wrong == "allowed") and (x.held if x.wrong == "allowed" else x.gave) > 0
+    # of the plays allowed as held, by the held plays that rested on: all of them, each once
+    assert sum(x["plays"] for x in limits.by_plays(kept)) == sum(x.says == P.LimitSays.HELD for x in j)
+    assert sum(x["fell"] for x in limits.by_plays(kept)) == e["wrong_allowed"]
+
+
+def test_what_each_move_rests_on():
+    """On the model the tests are frozen to, by the plays of data/: a move allowed rests on plays of his body in its design now, and one
+    on fewer than the rule's count is said to be thin."""
+    kept = learning.Kept.read((DATA / learning.KEPT).read_text())
+    rows = {r["move"]: r for r in limits.rests(kept)}
+    hi, kick = rows["hi"], rows["kick"]
+    assert hi["plays"] == 1 and hi["boots"] == [44] and hi["body"] == P.BODY and hi["design"] == P.MOVE_DESIGNS["hi"] and hi["thin"]
+    assert kick["plays"] >= P.LOOP_EVIDENCE_THIN_PLAYS and not kick["thin"] and kick["may"] == "PLAYS"
+    for r in rows.values():
+        assert r["may"] == "REFUSED" or r["thin"] or r["plays"] is None or r["plays"] >= P.LOOP_EVIDENCE_THIN_PLAYS
+        assert r["servos"] != "HELD" or r["servos_plays"] >= len(r["servos_boots"]) > 0

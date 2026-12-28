@@ -76,7 +76,7 @@ def test_error_offset_lag_and_spike():
         return [(t, 0.4, ref(t - lag) + meas_off, 0.0, ref(t), 0.0, -0.5) for t in range(n)]
 
     e = engine.walk_error(walk(300, 2, 1.5, lambda t: 8 * math.sin(2 * math.pi * t / 75)))  # 40 ms late, 1.5 deg off
-    assert e["lag_ms"] == 40 and e["lag_quality"] > 0.95 and e["samples"] == 300
+    assert e["lag_ms"] == pytest.approx(40, abs=0.5) and e["lag_quality"] > 0.95 and e["samples"] == 300
     assert e["offset_roll_deg"] == pytest.approx(1.5, abs=0.2) and e["offset_pitch_deg"] == pytest.approx(0.4, abs=0.05)
     assert e["corr_roll_deg"] == pytest.approx(-0.5, abs=0.05)
     assert engine.walk_error([]) is None
