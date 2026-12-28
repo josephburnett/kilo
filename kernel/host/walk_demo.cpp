@@ -42,7 +42,7 @@ struct Watch : LinkListener {
     reading.heard_us = link.state().telemetry_at_us;
     reading.count++;
     reading.t = t;
-    cross::board_clock(body, reading, {}, &board);
+    cross::board_clock(body, reading, &board);
     cross::time_reading(board, &reading);
     walker.on_telemetry(reading, board.clock);
     if (t.mode == KILO_MODE_STREAM) {

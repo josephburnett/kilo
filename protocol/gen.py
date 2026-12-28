@@ -32,6 +32,7 @@ import argparse
 import fcntl
 import hashlib
 import json
+import math
 import os
 import re
 import sys
@@ -812,6 +813,10 @@ def validate_shared(spec: dict) -> None:
         "crit_samples": (1, 255), "no_battery_below_mv": (0, 10000), "no_battery_above_mv": (0, 10000)})
     if len(spec["board_imu"]["offsets"]) != 6 or any(not -32768 <= x <= 32767 for x in spec["board_imu"]["offsets"]):
         raise SpecError("board_imu.offsets: six i16")
+    ints({"board_imu": {k: v for k, v in spec["board_imu"].items() if k != "offsets"}}, "board_imu", {
+        "settled_counts": (1, 16384), "settled_ticks": (1, 254), "settled_most_ticks": (1, 60000)})
+    if spec["board_imu"]["settled_counts"] != round(16384 * math.sin(math.radians(spec["loops"]["cross"]["disagree_gravity_deg"]))):
+        raise SpecError("board_imu.settled_counts: loops.cross.disagree_gravity_deg as the sine's counts: the mind says by that which reading failed")
     # SET_BALANCE's field notes quote the defaults ("default 128 = 0.5").
     m = next(m for m in spec["messages"] if m["name"] == "SET_BALANCE")
     for f in m["fields"]:
@@ -1590,15 +1595,15 @@ def number_tables(spec: dict) -> dict:
         "postures": rows("postures", ("angles", "pitch_deg", "roll_deg")),
         "joints": rows("joints", ("lo", "hi")),
         **{t: spec[t] for t in ("gait", "balance", "fall", "reflex", "head", "alive", "loops", "designs",
-                                "board_battery", "battery")},
+                                "board_battery", "board_imu", "battery")},
         "sources": source_numbers(spec),
         "model": {**{k: md[k] for k in MODEL_KEYS}, **{t: {k: md[t][k] for k in keys} for t, keys in MODEL_TABLES.items()}}}
 
 
-# The numbers the code has elsewhere than in kilo_model.h: the board's chip, the stages' budgets, the pose queue.
+# The numbers the code has elsewhere than in kilo_model.h: the stages' budgets, the pose queue.
 def numbers(spec: dict) -> dict[str, object]:
-    """Every number of the model by its key ("loops.walk.gate_deg"), a list as one: those of kilo_model.h, the board's
-    chip, the budgets of the stages and the pose queue of the link."""
+    """Every number of the model by its key ("loops.walk.gate_deg"), a list as one: those of kilo_model.h, the
+    budgets of the stages and the pose queue of the link."""
     out: dict[str, object] = {}
 
     def walk(d: dict, at: str) -> None:
@@ -1608,7 +1613,7 @@ def numbers(spec: dict) -> dict[str, object]:
             elif not any(isinstance(x, str) for x in (v if isinstance(v, list) else [v])):
                 out[at + k] = v
 
-    walk({**number_tables(spec), "board_imu": spec["board_imu"],
+    walk({**number_tables(spec),
           "stages": {n: {"budget_us": r["budget_us"]} for n, r in spec["stages"].items()},
           "board_stages": {n: {"budget_us": r["budget_us"]} for n, r in spec["board_stages"].items()},
           "link": {k: v for k, v in spec["link"].items() if k.startswith("pose_")}}, "")

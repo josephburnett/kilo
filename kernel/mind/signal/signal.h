@@ -24,7 +24,7 @@
 //      and is dropped if that has not happened within kWaitUs (before, at
 //      once: a refused or failed card flash);
 //   5. not ready yet (no Signal::Ready since power-on): dark. Ready is the
-//      Mind's (Mind::ready_step()): the body alive, the boot-time card flash
+//      Mind's (Mind::ready_step()): the body alive and its attitude to be believed, the boot-time card flash
 //      check over, keys acted on. From then on the eyes have a colour: the
 //      one "ready" signal is dark -> steady green;
 //   6. light sleep: dark, a short dim green blink every 5 s;
@@ -54,7 +54,7 @@ enum class Signal : uint8_t {
   Ready,     // dark -> steady green from now on, "mew": ready after power-on (Mind::ready_step()); awake
              // again after light sleep (the mew only: the eyes are green again by themselves)
   Done,      // green x3, "trill": a job finished well (measured, righted)
-  Refused,   // purple x3, "hiss": not started (a key refused, a flash refused, the build lacks it)
+  Refused,   // purple x3, "hiss": not started (a key refused, a flash refused, the build lacks it); or the attitude taken unconfirmed (cross/settle.h)
   RefusedBattery,  // orange x3, "hiss": not started because the battery is too low for it (a move's battery
                    // at rest, power/battery.h move_min_mv; the self-measurement's): orange is the battery's colour
   Failed,    // red x3, "hiss": it went wrong (the body flash failed, the measurement stopped itself)

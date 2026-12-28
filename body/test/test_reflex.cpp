@@ -497,6 +497,22 @@ static void test_settling() {
   CHECK(body_settled(b));
   body_imu_recovered(b);  // the sensor started again
   CHECK(!body_settled(b));
+  // An accelerometer that never agrees, and a sensor that never gives a sample: the wait ends all the same, at its most.
+  for (const uint8_t imu : {(uint8_t)IMU_FRESH, (uint8_t)IMU_NONE}) {
+    reset();
+    in.att.agrees = 0;
+    in.imu = (ImuStatus)imu;
+    tick(SETTLED_MOST_TICKS - 1);
+    CHECK(!body_settled(b));
+    tick();
+    CHECK(body_settled(b));
+    CHECK(body_mode(b) == KILO_MODE_LIMP && body_goal_posture(b, b.epoch, POSTURE_STAND, 0, 0) == GOAL_OK);  // he can be asked
+    body_imu_recovered(b);  // ... and from there anew
+    tick(SETTLED_MOST_TICKS - 1);
+    CHECK(!body_settled(b));
+    tick();
+    CHECK(body_settled(b));
+  }
 }
 
 // ---- The calibration pose is a mode of its own ---------------------------------------------------------

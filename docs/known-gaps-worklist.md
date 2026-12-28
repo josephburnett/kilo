@@ -1276,16 +1276,21 @@ Where the code is not yet one path, one model and one stream.
       sample at every tick. Closed when no boot has a silence of the board's
       over 100 ms that is not a restart.
 
-240. **The board's settling numbers are chosen.**
-    - Gap: `[board_imu]` settled_counts (2 degrees) and settled_ticks (10)
-      say when the attitude is believed. At rest the two are 0.2 degrees
-      apart, so 2 is wide; how the attitude nears level in the first second
-      is in no recording beside the accelerometer, which the mind asks for
-      only after it.
-    - Why: too tight and he is never believed when he starts in a hand, too
-      wide and the end of the swing is.
-    - To close: `IMU_RAW` with the attitude from the board's first second (the
-      streams asked for with the first HELLO), in several boots.
+240. **The board's settling numbers are chosen, and not tried on his sides.**
+    - Gap: `[board_imu]` settled_ticks (10) and settled_most_ticks (10 s) are
+      chosen; settled_counts (2 degrees) is held against 8,288 recorded samples
+      of him still, of which 39 are over (`python -m kilo.logs sources`,
+      gravity). None of them is of him on a side, 2 on his end, 4 on his
+      back, 7 leaned over. How the attitude nears level in the first second is in no
+      recording beside the accelerometer, which the mind asks for only after
+      it.
+    - Why: too tight and he waits the whole 10 s when he starts in a hand, too
+      wide and the end of the swing is believed.
+    - To close: a start with him lying limp on each side, and one on his
+      back, left alone for a minute: `SETTLED` says how long it took and what
+      was off, and gravity's row of that posture how much room there is.
+      `IMU_RAW` with the attitude from the board's first second (the streams
+      asked for with the first HELLO), in several boots.
       From before the flag his attitude is believed `[sources.gyro]`
       `attitude_settle_ms` after the board's start, as long as the slowest of
       28 recorded starts took to come within 5 degrees; a flag that ends
@@ -1428,3 +1433,20 @@ Where the code is not yet one path, one model and one stream.
     - Why: two starts of one move.
     - To close: decided first, as it changes the keys sent: the first way's length and
       staging go by the joint that moves furthest, the head's among them.
+
+310. **His accelerometer's zeros are off, and his attitude with them.**
+    - Gap: at rest it has gravity 0.96 g long on his end, 0.975 sitting, 0.989
+      level and 1.02 on his back. Zeros of +770 counts along him and -275
+      upward (`[sources.gyro]` accel_offset_counts) make it one length in all of
+      them. The sensor's processor levels the attitude by the same counts, so
+      `TILT_RESIDUAL` cannot see it: the attitude is off by up to 2.8
+      degrees of pitch, by an amount that goes with which way up he is.
+    - Why: the board balances by that attitude, the watch judges by it, and
+      the model's own angles were fitted to it. The error is nearly the same
+      in every upright posture (2.4 to 2.9 degrees), so taking it off changes the attitude
+      everywhere by about that much and nothing may be changed on one side alone.
+    - To close: the zero across him, from him lying still on each side (item
+      240's recording; now anything from -100 to 300 counts fits); then the
+      zeros into the chip's own registers (`[board_imu]` offsets) in one change
+      with the posture attitudes and the sensor's mounting in the model, which
+      have that tilt in them.
