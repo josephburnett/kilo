@@ -664,8 +664,8 @@ void fall_right(Rig& r, double at_s, int16_t rate_roll_a16 = 0) {
 int by_himself(const Rig& r) { return (int)r.mind.requests().asked(request::Asker::Mind); }
 
 // When the mind may act by itself: its own waits (spec [loops.righting]).
-constexpr double kBootS = KILO_LOOP_RIGHTING_BOOT_MS / 1e3;
-constexpr uint32_t kLieMs = KILO_LOOP_RIGHTING_LIE_MS;
+const double kBootS = kNumbers.loops.righting.boot_ms / 1e3;
+const uint32_t kLieMs = kNumbers.loops.righting.lie_ms;
 
 // Standing, and a person asked it: before that his own get-up is refused (state/owner.h left_lying()).
 void stood_by_a_person(Rig& r) {

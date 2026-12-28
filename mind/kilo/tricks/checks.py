@@ -18,7 +18,7 @@ from kilo.protocol import kilo_protocol as P
 from .model import CANONICAL, Trick
 
 BASES = ("sit", "stand")
-DROP_MAX_MM = 6.0     # the largest single topple: a rock onto another foot, not a fall
+DROP_MAX_MM = P.LOOP_CHANGE_DROP_MAX_MM  # the largest single topple: a rock onto another foot, not a fall
 HEAD_CLEAR_MM = 10.0  # the least gap between the head and a front leg (knee servo, lower leg, foot)
 FEET = frozenset(("lf_foot", "rf_foot", "rb_foot", "lb_foot"))
 ALLOWED = FEET | {"lf_knee", "rf_knee", "rb_knee", "lb_knee", "tail", "haunch_l", "haunch_r"}  # what he may rest on

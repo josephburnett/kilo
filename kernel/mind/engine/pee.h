@@ -36,17 +36,17 @@
 namespace kilo {
 namespace engine {
 
-constexpr real kPeeMarginMm = 10;  // the weight inside the three feet while the leg is up: the paw's 7 and
+constexpr real kPeeMarginMm = kBuilt.loops.pee.margin_mm;  // the weight inside the three feet while the leg is up: the paw's 7 and
                                    // the model's 3 mm of doubt about the centre of mass
-constexpr int kPeeShoulder = 75;   // the lifted leg: the original's raised pose (its row 2), thigh forward and
-constexpr int kPeeKnee = 0;        // up beside the belly, the lower leg straight out
-constexpr real kPeeOffMm = 10;     // first just off the floor where it stood
-constexpr int kPeeTail = 45;       // the tail up (degrees)
-constexpr int kPeeTwitch = 15;     // ...and twitching this much
-constexpr int kPeePan = -30;       // the head turned back toward the leg (degrees; the player mirrors it)
-constexpr real kPeeTempoMin = (real)0.5;
-constexpr real kPeeTempoMax = 2;
-constexpr int kPeeTwitchesMax = 6;
+constexpr int kPeeShoulder = kSpec.loops.pee.shoulder_deg;   // the lifted leg: the original's raised pose (its row 2), thigh forward and
+constexpr int kPeeKnee = kSpec.loops.pee.knee_deg;        // up beside the belly, the lower leg straight out
+constexpr real kPeeOffMm = kBuilt.loops.pee.off_mm;     // first just off the floor where it stood
+constexpr int kPeeTail = kSpec.loops.pee.tail_deg;       // the tail up (degrees)
+constexpr int kPeeTwitch = kSpec.loops.pee.twitch_deg;     // ...and twitching this much
+constexpr int kPeePan = kSpec.loops.pee.pan_deg;       // the head turned back toward the leg (degrees; the player mirrors it)
+constexpr real kPeeTempoMin = kBuilt.loops.pee.tempo_min;
+constexpr real kPeeTempoMax = kBuilt.loops.pee.tempo_max;
+constexpr int kPeeTwitchesMax = kSpec.loops.pee.twitches_max;
 
 struct PeeGoal {
   real tempo = 1;           // 0.5..2: the trick's moves this many times as fast

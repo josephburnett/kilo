@@ -13,8 +13,10 @@
 // - With every support foot on flat ground,
 //     z_i + r = H - a X_i - b Y_i,  a = tan(pitch) / cos(roll),  b = tan(roll).
 //
-// The numbers are the spec's (protocol/model.toml, learned.toml: [model] and the LEG_* params), from
-// the generated header: change them there and regenerate.
+// The numbers are the spec's (protocol/model.toml, learned.toml), and reach the model by one way: the generated struct
+// that has every one of them (proto/kilo_model.h ModelNumbers) makes a BodyModel, which has what the engine works with,
+// in the planner's precision. So a BodyModel of other numbers is the engine on them: a study, a fit, a recording
+// replayed (--set).
 #ifndef KILO_MIND_PLANNER_MODEL_H
 #define KILO_MIND_PLANNER_MODEL_H
 #include <stdint.h>
@@ -32,8 +34,10 @@ constexpr bool kLeft[kLegs] = {true, false, false, true};
 constexpr real kGmmS2 = (real)9810.0;
 
 // The loads (kg cm) a move's time is counted at (engine/servo_load.h).
-constexpr real kLoadLevelsKgcm[] = KILO_MODEL_SERVO_LOAD_LEVELS_KGCM_INIT;
-constexpr int kLoadLevels = (int)(sizeof kLoadLevelsKgcm / sizeof kLoadLevelsKgcm[0]);
+constexpr int kLoadLevels = (int)(sizeof kSpec.model.servo.load_levels_kgcm / sizeof kSpec.model.servo.load_levels_kgcm[0]);
+// The spec's own numbers in the planner's precision, for what sizes memory or has no model to ask.
+inline constexpr Numbers<real> kBuilt{};
+inline constexpr const real (&kLoadLevelsKgcm)[kLoadLevels] = kBuilt.model.servo.load_levels_kgcm;
 
 struct Mass {
   real grams, x, y, z;  // a lumped mass at a point of the body frame
@@ -50,135 +54,132 @@ struct Attitude {
 };
 
 struct BodyModel {
-  // The defaults are the spec's (the LEG_* and SLEW_MAX_A16 params,
-  // [model]): geometry, measured
-  real l1_mm = KILO_PARAM_LEG_L1_MM_DEFAULT;
-  real l2_mm = KILO_PARAM_LEG_L2_MM_DEFAULT;
-  real foot_r_mm = KILO_MODEL_FOOT_R_MM;
-  real length_mm = KILO_PARAM_LEG_LB_MM_DEFAULT;  // front to back shoulder axle
-  real track_mm = KILO_PARAM_LEG_W_MM_DEFAULT;    // left to right foot centre
+  // The spec's numbers, or the ones given.
+  BodyModel() : BodyModel(ModelNumbers()) {}
+  explicit BodyModel(const ModelNumbers& n);
+  // geometry (the LEG_* params), measured
+  real l1_mm;
+  real l2_mm;
+  real foot_r_mm;
+  real length_mm;  // front to back shoulder axle
+  real track_mm;  // left to right foot centre
   // masses: a fit to the centre of gravity measured at STAND
-  real stand_com_x_mm = (real)KILO_MODEL_STAND_COM_X_MM;  // ahead of the origin
-  Mass body = KILO_MODEL_BODY_MASS_INIT;
-  Mass battery = KILO_MODEL_BATTERY_MASS_INIT;
-  Mass pi = KILO_MODEL_PI_MASS_INIT;
-  real upper_leg_g = KILO_MODEL_UPPER_LEG_G;
-  real upper_leg_at = (real)KILO_MODEL_UPPER_LEG_AT;
-  real lower_leg_g = KILO_MODEL_LOWER_LEG_G;
-  real lower_leg_at = (real)KILO_MODEL_LOWER_LEG_AT;
+  real stand_com_x_mm;  // ahead of the origin
+  Mass body;
+  Mass battery;
+  Mass pi;
+  real upper_leg_g;
+  real upper_leg_at;
+  real lower_leg_g;
+  real lower_leg_at;
   // servos: fitted to the floor recordings: a dead time, then a
   // first-order response
-  real servo_lag_ms = KILO_MODEL_SERVO_LAG_MS;
-  real servo_tau_ms = KILO_MODEL_SERVO_TAU_MS;
-  real slew_deg_per_tick = (real)KILO_PARAM_SLEW_MAX_A16_DEFAULT / 16;
-  real reach_frac = (real)KILO_MODEL_REACH_FRAC;
-  real knee_max_deg = KILO_MODEL_KNEE_MAX_DEG;
+  real servo_lag_ms;
+  real servo_tau_ms;
+  real slew_deg_per_tick;
+  real reach_frac;
+  real knee_max_deg;
   // corrections for this robot (spec [model.correction]): what a self-measurement finds, all
   // zero until one is applied (kilo model fit --apply); com() adds them.
-  real com_dx_mm = (real)KILO_MODEL_CORRECTION_COM_DX_MM;  // the whole robot's centre of mass, forward
-  real com_dy_mm = (real)KILO_MODEL_CORRECTION_COM_DY_MM;  // ...to the left
-  real com_dz_mm = (real)KILO_MODEL_CORRECTION_COM_DZ_MM;  // ...up
+  real com_dx_mm;  // the whole robot's centre of mass, forward
+  real com_dy_mm;  // ...to the left
+  real com_dz_mm;  // ...up
   // what TELEMETRY reads when he stands level: pitch nose down +, roll right side up + (the rest
   // finder's attitudes as TELEMETRY shows them, engine/rest.h)
-  real imu_pitch_deg = (real)KILO_MODEL_CORRECTION_IMU_PITCH_DEG;
-  real imu_roll_deg = (real)KILO_MODEL_CORRECTION_IMU_ROLL_DEG;
+  real imu_pitch_deg;
+  real imu_roll_deg;
   // on the hind feet and the tail tip alone he stands leaned up to this far to either side, where the rigid
   // rest finder has him level (engine/rest.h leg_load counts it)
-  real tripod_lean_deg = (real)KILO_MODEL_CORRECTION_TRIPOD_LEAN_DEG;
+  real tripod_lean_deg;
   // each leg longer than commanded: only the dynamics (sim/) and the fit of the recordings read it
-  real leg_dz_mm[kLegs] = KILO_MODEL_CORRECTION_LEG_DZ_MM_INIT;
+  real leg_dz_mm[kLegs];
   // the tail (spec [model.tail]) and the frame's outline ([model.outline]; some fitted): what may touch
   // the floor sitting and lying, for the rest finder (engine/rest.h)
   struct Tail {
-    real pivot_x = (real)KILO_MODEL_TAIL_PIVOT_X_MM, pivot_z = (real)KILO_MODEL_TAIL_PIVOT_Z_MM;
-    real len = (real)KILO_MODEL_TAIL_LEN_MM, droop_deg = (real)KILO_MODEL_TAIL_DROOP_DEG;
-    real axis_deg = (real)KILO_MODEL_TAIL_AXIS_DEG, sign = (real)KILO_MODEL_TAIL_SIGN;
-    real g = (real)KILO_MODEL_TAIL_G, com_frac = (real)KILO_MODEL_TAIL_COM_FRAC;
-    real servo_kgcm = (real)KILO_MODEL_TAIL_SERVO_KGCM, mu = (real)KILO_MODEL_TAIL_MU;  // ESTIMATES
+    real pivot_x, pivot_z;
+    real len, droop_deg;
+    real axis_deg, sign;
+    real g, com_frac;
+    real servo_kgcm, mu;  // ESTIMATES
   } tail;
   struct Outline {
-    real rear_x = (real)KILO_MODEL_OUTLINE_REAR_X_MM, belly_z = (real)KILO_MODEL_OUTLINE_BELLY_Z_MM;
-    real haunch_z = (real)KILO_MODEL_OUTLINE_HAUNCH_Z_MM;  // the rear corners' height (fitted to recorded rear-ups)
-    real back_z = (real)KILO_MODEL_OUTLINE_BACK_Z_MM, pi_rear_x = (real)KILO_MODEL_OUTLINE_PI_REAR_X_MM;
-    real pi_top_z = (real)KILO_MODEL_OUTLINE_PI_TOP_Z_MM, nose_x = (real)KILO_MODEL_OUTLINE_NOSE_X_MM;
-    real nose_z = (real)KILO_MODEL_OUTLINE_NOSE_Z_MM, half_width = (real)KILO_MODEL_OUTLINE_HALF_WIDTH_MM;
-    real hip_r = (real)KILO_MODEL_OUTLINE_HIP_R_MM, knee_r = (real)KILO_MODEL_OUTLINE_KNEE_R_MM;
-    real top_half_width = (real)KILO_MODEL_OUTLINE_TOP_HALF_WIDTH_MM;  // the top edges he rolls over (pi_top_z)
-    real floor_mu = (real)KILO_MODEL_OUTLINE_FLOOR_MU;  // his frame, head and feet sliding on what he lies on
+    real rear_x, belly_z;
+    real haunch_z;  // the rear corners' height (fitted to recorded rear-ups)
+    real back_z, pi_rear_x;
+    real pi_top_z, nose_x;
+    real nose_z, half_width;
+    real hip_r, knee_r;
+    real top_half_width;  // the top edges he rolls over (pi_top_z)
+    real floor_mu;  // his frame, head and feet sliding on what he lies on
   } outline;
   // the frame lump's inertia box (spec [model.inertia]; the trick dynamics, kernel/mind/sim)
-  real frame_box_mm[3] = KILO_MODEL_INERTIA_FRAME_BOX_MM_INIT;
+  real frame_box_mm[3];
   // the floor under his feet, in the trick dynamics (spec [model.contact]: none of it measured)
   struct Contact {
-    real foot_mu = (real)KILO_MODEL_CONTACT_FOOT_MU;                // feet and tail tip on the floor
-    real stiffness_g_s2 = (real)KILO_MODEL_CONTACT_STIFFNESS_G_S2;  // each contact a spring...
-    real damping_g_s = (real)KILO_MODEL_CONTACT_DAMPING_G_S;        // ...and a damper
+    real foot_mu;  // feet and tail tip on the floor
+    real stiffness_g_s2;  // each contact a spring...
+    real damping_g_s;  // ...and a damper
   } contact;
   // the head ([model.head], ESTIMATES): what the get-up keeps clear of the front legs (engine/pop.h)
   struct Head {
-    real neck_x_mm = (real)KILO_MODEL_HEAD_NECK_X_MM, neck_z_mm = (real)KILO_MODEL_HEAD_NECK_Z_MM;
-    real len_mm = (real)KILO_MODEL_HEAD_LEN_MM, half_width_mm = (real)KILO_MODEL_HEAD_HALF_WIDTH_MM;
-    real pan_sign = (real)KILO_MODEL_HEAD_PAN_SIGN;  // +1 a positive pan looks left, -1 right, 0 NOT KNOWN
+    real neck_x_mm, neck_z_mm;
+    real len_mm, half_width_mm;
+    real pan_sign;  // +1 a positive pan looks left, -1 right, 0 NOT KNOWN
     // what he lies and rolls on (the lying dynamics, kernel/mind/sim): the ears' tops and the chin from the neck,
     // and the head's moving part out of body's frame, its centre from the neck
-    real ear_x_mm = (real)KILO_MODEL_HEAD_EAR_X_MM, ear_z_mm = (real)KILO_MODEL_HEAD_EAR_Z_MM;
-    real chin_z_mm = (real)KILO_MODEL_HEAD_CHIN_Z_MM;
-    real g = (real)KILO_MODEL_HEAD_G;
-    real com_x_mm = (real)KILO_MODEL_HEAD_COM_X_MM, com_z_mm = (real)KILO_MODEL_HEAD_COM_Z_MM;
+    real ear_x_mm, ear_z_mm;
+    real chin_z_mm;
+    real g;
+    real com_x_mm, com_z_mm;
   } head;
   // what the body does with a joint angle (spec [model.servo], body/src/core/joints.cpp): servo =
   // czp + dir * angle, pulse = a2p / 1000 * servo + b us, clamped to pulse_lo..pulse_hi
-  real czp[16] = KILO_MODEL_SERVO_CZP_INIT;
-  real servo_dir[16] = KILO_MODEL_SERVO_DIR_INIT;
-  real a2p_x1000 = KILO_MODEL_SERVO_A2P_X1000;
-  real b_us = KILO_MODEL_SERVO_B_US;
-  real pulse_us[2] = KILO_MODEL_SERVO_PULSE_US_INIT;
+  real czp[16];
+  real servo_dir[16];
+  real a2p_x1000;
+  real b_us;
+  real pulse_us[2];
   // what the planners keep a pose he is to hold under (kg cm)
-  real hold_kgcm = (real)KILO_MODEL_SERVO_HOLD_KGCM;
+  real hold_kgcm;
   // how much longer than he has been shown to a servo may be asked to hold a load, to find out (s; limits/limits.h)
-  real probe_step_s = (real)KILO_MODEL_SERVO_PROBE_STEP_S;
+  real probe_step_s;
   // The angles joint `id` (legacy id 0..15) really reaches with servo zero `zero` (czp[id]: Kilo's):
   // its limits and its pulse window. A joint the body does not drive: its
   // limits.
   void reach(int id, real zero, real lo_limit, real hi_limit, real* lo, real* hi) const;
   // each servo's own performance, by legacy joint id 0..15 (none measured yet: all as the robot's)
-  real servo_lag_d_ms[16] = KILO_MODEL_CORRECTION_SERVO_LAG_D_MS_INIT;  // later than servo_lag_ms
-  real servo_tau_d_ms[16] = KILO_MODEL_CORRECTION_SERVO_TAU_D_MS_INIT;  // slower than servo_tau_ms
-  real servo_give[16] = KILO_MODEL_CORRECTION_SERVO_GIVE_INIT;  // gives this many times sag_deg_per_kgcm
+  real servo_lag_d_ms[16];  // later than servo_lag_ms
+  real servo_tau_d_ms[16];  // slower than servo_tau_ms
+  real servo_give[16];  // gives this many times sag_deg_per_kgcm
   // how he turns (spec [model.travel]; the heading hold, engine/heading.h), by gait (walk, trot, crawl:
   // engine/gait.h's table order): walking straight a steer turns him this share of what it would turn two
   // wheels track_mm apart; turning in place, this share; and the gait's own turn (deg/s, + left) walking
   // straight and turning in place, which the hold steers off
-  real steer_frac[3] = {(real)KILO_MODEL_TRAVEL_WALK_STEER_FRAC, (real)KILO_MODEL_TRAVEL_TROT_STEER_FRAC,
-                        (real)KILO_MODEL_TRAVEL_CRAWL_STEER_FRAC};
-  real turn_frac[3] = {(real)KILO_MODEL_TRAVEL_WALK_TURN_FRAC, (real)KILO_MODEL_TRAVEL_TROT_TURN_FRAC,
-                       (real)KILO_MODEL_TRAVEL_CRAWL_TURN_FRAC};
-  real yaw_dps[3] = {(real)KILO_MODEL_TRAVEL_WALK_YAW_DPS, (real)KILO_MODEL_TRAVEL_TROT_YAW_DPS,
-                     (real)KILO_MODEL_TRAVEL_CRAWL_YAW_DPS};
-  real turn_yaw_dps[3] = {(real)KILO_MODEL_TRAVEL_WALK_TURN_YAW_DPS, (real)KILO_MODEL_TRAVEL_TROT_TURN_YAW_DPS,
-                          (real)KILO_MODEL_TRAVEL_CRAWL_TURN_YAW_DPS};
+  real steer_frac[3];
+  real turn_frac[3];
+  real yaw_dps[3];
+  real turn_yaw_dps[3];
   // the share of the support feet's push he really goes over the floor, by gait (the walker's
   // odometry, engine/walker.h; `kilo log wall` measures it)
-  real ground_frac[3] = {(real)KILO_MODEL_TRAVEL_WALK_GROUND_FRAC, (real)KILO_MODEL_TRAVEL_TROT_GROUND_FRAC,
-                         (real)KILO_MODEL_TRAVEL_CRAWL_GROUND_FRAC};
+  real ground_frac[3];
   // the trot's rock (engine/gait.h Pendulum): each diagonal rocks him as if it lasted this much longer
   // than the plan's two-foot ticks
-  real trot_rock_extra_ms = (real)KILO_MODEL_TRAVEL_TROT_ROCK_EXTRA_MS;
+  real trot_rock_extra_ms;
   // the quick stop's way (spec [model.travel]; the distance guard, guard/guard.h): its deceleration by gait,
   // the slack at any speed, the crawl's lean as the legs square up
   struct Stop {
-    double walk_decel_mm_s2 = KILO_MODEL_TRAVEL_WALK_STOP_DECEL_MM_S2;
-    double trot_decel_mm_s2 = KILO_MODEL_TRAVEL_TROT_STOP_DECEL_MM_S2;
-    double slack_mm = KILO_MODEL_TRAVEL_STOP_SLACK_MM;
-    double crawl_mm = KILO_MODEL_TRAVEL_CRAWL_STOP_MM;
+    double walk_decel_mm_s2;
+    double trot_decel_mm_s2;
+    double slack_mm;
+    double crawl_mm;
   } stop;
   // the board's balance (spec [balance]): the gains it is given, how far it corrects, how fast the
   // correction follows (deg a tick) and its low-pass (k = 1 / 2^lowpass_shift a tick)
   struct Balance {
-    uint8_t kp_q8 = KILO_BALANCE_KP_Q8, kd_ms = KILO_BALANCE_KD_MS, deadband_deg = KILO_BALANCE_DEADBAND_DEG;
-    uint8_t max_corr_deg = KILO_BALANCE_MAX_CORR_DEG;
-    int slew_deg_per_tick = KILO_BALANCE_SLEW_DEG_PER_TICK;
-    int lowpass_shift = KILO_BALANCE_LOWPASS_SHIFT;
+    uint8_t kp_q8, kd_ms, deadband_deg;
+    uint8_t max_corr_deg;
+    int slew_deg_per_tick;
+    int lowpass_shift;
     // SET_BALANCE with these gains, on or off
     kilo_set_balance_t goal(bool on) const {
       return kilo_set_balance_t{(uint8_t)(on ? 1 : 0), kp_q8, kd_ms, deadband_deg, max_corr_deg};
@@ -187,24 +188,33 @@ struct BodyModel {
   // the board's fall reflex (spec [fall]): the tilt it trips past, the pitch it lets him reach on the
   // tripod, still (deg/s), and how long past the tilt before it trips
   struct Fall {
-    int deg = KILO_FALL_DEG;
-    int tripod_pitch_deg = KILO_FALL_TRIPOD_PITCH_DEG;
-    int still_dps = KILO_FALL_STILL_DPS;
-    double after_s = KILO_FALL_SAMPLES * KILO_TICK_MS / 1000.0;
+    int deg;
+    int tripod_pitch_deg;
+    int still_dps;
+    double after_s;
   } fall;
   // where he lies on his back when nothing says (spec [model.lying]; the get-up's start, engine/pop.h)
-  real on_back_pitch_deg = (real)KILO_MODEL_LYING_ON_BACK_PITCH_DEG;
-  real on_back_roll_deg = (real)KILO_MODEL_LYING_ON_BACK_ROLL_DEG;
+  real on_back_pitch_deg;
+  real on_back_roll_deg;
   // TELEMETRY's age and a key's way to the body (spec [model.servo] link_ms)
-  int link_ms = KILO_MODEL_SERVO_LINK_MS;
+  int link_ms;
   // a front leg's half thickness and room (spec [model.outline] leg_clear_mm; the get-up, engine/pop.h)
-  real leg_clear_mm = (real)KILO_MODEL_OUTLINE_LEG_CLEAR_MM;
+  real leg_clear_mm;
   // the rear-up's crouch: a hind foot at most this far from under its knee (spec [model.moves])
-  real rear_shank_mm = (real)KILO_MODEL_MOVES_REAR_SHANK_MM;
+  real rear_shank_mm;
   // each hind servo gives this much under load (spec [model.correction] sag_deg_per_kg_cm; engine/rear.h)
-  real sag_deg_per_kgcm = (real)KILO_MODEL_CORRECTION_SAG_DEG_PER_KG_CM;
+  real sag_deg_per_kgcm;
+  // STANCE's height, /256 of L1 + L2 (spec [gait]): the board's own, which a walk starts from and ends in
+  int stance_h_256;
   // the board's posture change when nothing says how long (the XFADE_TICKS param's default)
-  uint8_t xfade_ticks = KILO_PARAM_XFADE_TICKS_DEFAULT;
+  uint8_t xfade_ticks;
+  // the numbers of the walk's stages, of his getting up and of the pose feed, a table of the spec each ([loops.*], which
+  // says what each is)
+  Numbers<real>::Loops::Gaits gaits;
+  Numbers<real>::Loops::Walk walk;
+  Numbers<real>::Loops::Heading heading;
+  Numbers<real>::Loops::Righting righting;
+  Numbers<real>::Loops::Feed feed;
 
   real total_g() const;
   V2 hip(int leg) const;  // shoulder axle (x, y) in the body frame

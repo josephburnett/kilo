@@ -145,21 +145,25 @@ def _note(acc: dict, j: int, a: float, by: str) -> None:
         cur[1], cur[3] = a, by
 
 
-# The remote's speed levels (x the gait's spec speed) and steer levels: kernel/mind/remote/remote.cpp
-# kWalkSpeedFactors, kCrawlSpeedFactors (five levels each way), kTrotSpeedFactors, kSteerLevels; the trot backward
-# only to -3 (kTrotBackSteps) and steering one level at +4 and +5 (kTrotLongFrom, kTrotFastSteerSteps).
-SPEED_FACTORS = {"walk": (0.4, 0.6, 0.8, 1.0, 1.1), "crawl": (0.4, 0.6, 0.8, 1.0, 1.15)}
-# each gait's default speed (kernel/mind/engine/gait.cpp: the crawl's, its stride over its stance)
-DEFAULT_SPEED = {"walk": 58.0, "trot": 144.0, "crawl": 50.0 / ((127.5 - 15) * TICK_S)}
-TROT_SPEED_FACTORS = (0.4, 0.7, 1.0, 1.25, 1.4)
-STEER_LEVELS = (0.25, 0.5, 1.0)
+# The remote's speed levels (x the gait's 1 x speed) and steer levels (spec [loops.levels], [loops.gaits]).
+SPEED_FACTORS = {"walk": P.LOOP_LEVELS_WALK, "trot": P.LOOP_LEVELS_TROT, "crawl": P.LOOP_LEVELS_CRAWL}
+STEER_LEVELS = P.LOOP_LEVELS_STEER
+
+
+def _default_speed(i: int) -> float:
+    """Gait i's 1 x speed (kernel/mind/engine/gait.cpp numbers_of): the crawl's, its stride over its stance."""
+    cycle, swing = P.LOOP_GAITS_CYCLE_TICKS[i], P.LOOP_GAITS_SWING_TICKS[i]
+    return P.LOOP_GAITS_DEFAULT_MM_S[i] or P.LOOP_GAITS_DEFAULT_STRIDE_MM[i] / ((cycle - swing) * TICK_S)
+
+
+DEFAULT_SPEED = {g: _default_speed(i) for i, g in enumerate(("walk", "trot", "crawl"))}
 
 
 def _gait_cases():
     for gait in ("walk", "trot", "crawl"):
-        for lv, f in enumerate(TROT_SPEED_FACTORS if gait == "trot" else SPEED_FACTORS[gait], start=1):
-            trot_long = gait == "trot" and lv >= 4
-            steers = STEER_LEVELS[:1] if trot_long else STEER_LEVELS
+        for lv, f in enumerate(SPEED_FACTORS[gait], start=1):
+            trot_long = gait == "trot" and lv >= P.LOOP_LEVELS_TROT_LONG_FROM
+            steers = STEER_LEVELS[:P.LOOP_LEVELS_TROT_LONG_STEER] if trot_long else STEER_LEVELS
             yield gait, "forward", f, 0.0, f"{gait} +{lv}"
             if not trot_long:
                 yield gait, "back", f, 0.0, f"{gait} -{lv}"

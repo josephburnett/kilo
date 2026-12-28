@@ -3,7 +3,7 @@
 //
 //   Body  what he is: the one body model (planner/model.h BodyModel: geometry, masses, servo response and
 //         limits, travel, the board's balance and fall reflex, the corrections for this robot; built from
-//         the generated model, the live one on Kilo and the frozen one in the unit tests) and the pack's
+//         the model's numbers: the live ones on Kilo, the frozen ones in the unit tests, others in a replay) and the pack's
 //         marks (spec [battery], in mV); and the model's numbers as such (proto/kilo_model.h Numbers), which
 //         the stages read (protocol/streams.toml). The mind builds one; every planner, the predictor, the watch, the
 //         walker, the guard and the balance judge are given it (as the BodyModel it is) and read no model
@@ -55,7 +55,7 @@ struct Body : planner::BodyModel {
   // moves: what each named move needs of the pack (MindConfig::battery_moves). n: the model's numbers, others
   // than the source's to run the stages over a recording with them.
   explicit Body(const power::MoveTable& moves, const ModelNumbers& n = ModelNumbers())
-      : numbers(n), battery(power::battery_marks(n, moves)) {}
+      : BodyModel(n), numbers(n), battery(power::battery_marks(n, moves)) {}
   Body(const Body&) = delete;  // one body: everything holds a reference to it
   Body& operator=(const Body&) = delete;
 };

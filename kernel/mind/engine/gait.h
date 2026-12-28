@@ -41,6 +41,7 @@
 namespace kilo {
 namespace engine {
 
+using planner::kBuilt;
 using planner::real;
 using planner::kLegs;
 using planner::LF;
@@ -50,55 +51,16 @@ using planner::LB;
 
 constexpr real kTickMs = (real)KILO_TICK_MS;
 constexpr real kTickS = kTickMs / (real)1000.0;
-// The steps' timing (spec [loops.walk], which says what each number is).
-constexpr real kStrideMinMm = (real)KILO_LOOP_WALK_STRIDE_MIN_MM;
-constexpr real kTurnFrac = (real)KILO_LOOP_HEADING_TURN_STRIDE_FRAC;
-constexpr real kCadenceMin = (real)KILO_LOOP_WALK_CADENCE_MIN;
-constexpr real kCadenceMax = (real)KILO_LOOP_WALK_CADENCE_MAX;
 
-// The trot's schedule and pendulum.
-constexpr real kTrotVFrom = (real)KILO_LOOP_WALK_TROT_SWING_FROM_MM_S;
-constexpr real kTrotVStep = (real)KILO_LOOP_WALK_TROT_SWING_STEP_MM_S;
-constexpr int kTrotWMin = KILO_LOOP_WALK_TROT_SWING_MIN_TICKS;
-constexpr int kTrotWMax = KILO_LOOP_WALK_TROT_SWING_MAX_TICKS;
-constexpr int kTrotWOver = KILO_LOOP_WALK_TROT_SWING_OVER_TICKS;
-constexpr real kTrotTopMmS = (real)KILO_LOOP_WALK_TROT_TOP_MM_S;
-constexpr real kTrotTopBackMmS = (real)KILO_LOOP_WALK_TROT_TOP_BACK_MM_S;
-constexpr real kTrotStancePlus = (real)KILO_LOOP_WALK_TROT_STANCE_PLUS_TICKS;  // the stride: the speed x (swing + this)
-constexpr real kTrotStepMmPerTick = (real)KILO_LOOP_WALK_TROT_STEP_MM_PER_TICK;
-constexpr real kTrotJointDegPerTick = (real)KILO_LOOP_WALK_TROT_JOINT_DEG_PER_TICK;
-constexpr real kTrotSideMmPerTick = (real)KILO_LOOP_WALK_TROT_SIDE_MM_PER_TICK;
-constexpr real kTrotSideLessMm = (real)KILO_LOOP_WALK_TROT_SIDE_LESS_MM;
-// The walk's and the crawl's swing: the longer side's stride at most this much a tick of swing. The
-// walk at 58 mm/s with the heading trim (-0.23) steps 54 mm on its longer side in 10 ticks, a shoulder
-// then turning 10 degrees a tick, the body's slew limit (SLEW_MAX_A16): no quicker swing than that.
-constexpr real kSwingMmPerTick = (real)KILO_LOOP_WALK_SWING_MM_PER_TICK;
-// A swing longer than the gait's own (for a longer stride) only with the strides bent at most this
-// much (the heading trim's size): the walk's +5 has room for a trim to 0.3, past that it is slower.
-constexpr real kLongSwingBendMax = (real)KILO_LOOP_WALK_LONG_SWING_BEND_MAX;
-constexpr int kSwingMinPct = KILO_LOOP_WALK_SWING_MIN_PCT;
-constexpr real kFourFeetKeep = (real)KILO_LOOP_WALK_FOUR_FEET_KEEP_FRAC;
-
+// A way of walking: which legs lift together, in what order, and by which rules. Its numbers are the model's.
 struct Gait {
   const char* name;
   uint8_t n_groups;     // the legs that lift together, in the order they lift
   uint8_t group_size;
   uint8_t groups[4][2];
-  real gap_share[4];    // each group's share of the cycle's four-foot time, before its lift
-  int swing_ticks;      // a swing (the trot's at its slowest: it grows with the speed)
-  real cycle_ticks;     // the cycle at the gait's own cadence (the trot's: 2 x (swing + 1))
-  real stride_mm;       // the longest stride at the gait's own cadence
-  real step_h_mm;       // the foot's lift at mid-swing
-  int body_h_256;       // the body's height, /256 of L1 + L2
-  real margin_mm;       // the weight this far inside the feet that stay down; < 0: none (the trot)
-  real default_mm_s;
-  real stride_slew_mm;  // a side's stride changes at most this much a tick
   bool centre_com;      // the strides centred under the model's centre of mass
   bool pendulum;        // the trot: its swing by the speed, its landing by the pendulum
   bool stance_from_speed;  // the crawl: the speed sets the cycle (slower: a longer stance), not the stride
-  real cycle_max_ticks;    // ...as far as this
-  real roll_max_deg;       // the body's roll the solver may use for the weight
-  real roll_cost;          // a degree of it costs as this many mm of fore-aft shift (squared)
 };
 
 constexpr int kGaits = 3;
@@ -107,6 +69,23 @@ inline bool is_trot(const Gait& g) { return g.pendulum; }
 const Gait& default_gait();             // the trot
 int gait_index(const Gait& g);         // its place in the table; 0: none of it
 const Gait* find_gait(const char* name);  // by name, ignoring case; null if unknown
+
+// A gait's numbers, from the model (spec [loops.gaits], which says what each is; planner/model.h BodyModel::gaits).
+struct GaitNumbers {
+  real gap_share[4];
+  int swing_ticks;      // (the trot's at its slowest: it grows with the speed)
+  real cycle_ticks;     // (the trot's: 2 x (swing + 1))
+  real stride_mm;
+  real step_h_mm;
+  int body_h_256;
+  real margin_mm;
+  real default_mm_s;
+  real stride_slew_mm;
+  real cycle_max_ticks;
+  real roll_max_deg;
+  real roll_cost;
+};
+GaitNumbers numbers_of(const planner::BodyModel& m, const Gait& g);
 
 enum class Direction : uint8_t { Forward, Back, Left, Right, March };
 // By name, ignoring case ("backward", "backwards" = back); false if unknown.
@@ -118,7 +97,7 @@ struct Timing {
   real stride_mm;    // magnitude
   int swing_ticks;
   real cycle_ticks;  // one cycle of the clock
-  real stance_ticks;  // a foot's time on the ground: cycle - swing (the trot's: swing + kTrotStancePlus)
+  real stance_ticks;  // a foot's time on the ground: cycle - swing (the trot's: swing + trot_stance_plus_ticks)
   real period_ms;    // the cycle, ms
   real speed_mm_s;   // what it walks at
   real cadence;      // the cycle against the gait's own (1 = its own; > 1 faster)
@@ -129,10 +108,10 @@ struct Timing {
 // time (the walk and the crawl backward: RF RB LF LB, the weight crossing where it crosses forward;
 // in the forward order the walk backward waited for its weight a fifth to a third of the time and
 // pushed 0.69-0.88 of its speed, the crawl 0.76-0.84, the body model's simulation).
-void offsets(const Gait& g, int w, real cycle, real out[kLegs], bool reverse = false);
+void offsets(const planner::BodyModel& m, const Gait& g, int w, real cycle, real out[kLegs], bool reverse = false);
 
 // The trot's swing at |speed| (the build-up's target).
-int trot_swing_for(real speed_mm_s);
+int trot_swing_for(const planner::BodyModel& m, real speed_mm_s);
 // The trot's pendulum: on a diagonal pair the body falls sideways about the line between the two feet
 // down, an inverted pendulum from upright at the diagonal's start. Its mass is the body model's centre
 // of mass standing at the gait's height (mm ahead of the shoulders' middle, mm above the floor), and it
@@ -151,28 +130,26 @@ real pendulum_land_x(const Pendulum& p, int swing_ticks, real speed_mm_s);
 // between the feet down, crosses it with the walk and falls about it.
 real pendulum_tip_deg(const planner::BodyModel& m, const Pendulum& p, int swing_ticks, real speed_mm_s, real land_mm);
 
-real default_speed(const Gait& g);
-// The longest stride a side may take in a w-tick swing: the gait's longest, at most kSwingMmPerTick a
-// tick (the walk and the crawl, forward and backward; the trot's swing has its own rule).
-real side_cap(const Gait& g, int swing_ticks);
+real default_speed(const planner::BodyModel& m, const Gait& g);
+// The longest stride a side may take in a w-tick swing: the gait's longest, at most swing_mm_per_tick
+// of swing (the walk and the crawl, forward and backward; the trot's swing has its own rule).
+real side_cap(const planner::BodyModel& m, const Gait& g, int swing_ticks);
 // The slowest and fastest speed timing() gives at the gait's own cadence.
-void speed_range(const Gait& g, real* lo, real* hi);
+void speed_range(const planner::BodyModel& m, const Gait& g, real* lo, real* hi);
 // The timing for |speed|, clamped to what the gait can do; cadence 0: the gait's own. bend: the
 // strides' standing left-right difference walking forward or back (the heading hold's trim,
 // side_strides()): the walk and the crawl keep the longer side's stride within the gait's longest by
 // a quicker cadence, so the feet still push at the speed asked (until the cadence reaches its
 // shortest cycle: then slower, and speed_mm_s says how fast).
-Timing timing(const Gait& g, real speed_mm_s, Direction d = Direction::Forward, real cadence = 0, real bend = 0);
-// The lift at mid-swing for a stride (the gait's step_h_mm).
-inline real step_height(const Gait& g, real) { return g.step_h_mm; }
+Timing timing(const planner::BodyModel& m, const Gait& g, real speed_mm_s, Direction d = Direction::Forward, real cadence = 0, real bend = 0);
 // (left, right) stride, + = the feet push the body forward: forward and back
 // both sides, bent by steer (-1..1, + left: the left side's stride less steer
 // x its size, the right's plus it, both scaled down together when the longer
-// passes cap > 0); left and right turn in place (kTurnFrac of the stride, the
+// passes cap > 0); left and right turn in place ([loops.heading] turn_stride_frac of the stride, the
 // left side back and the right forward turning left), bent the same way (the
 // heading hold's trim: + turns left more, right less); march in place (steer
 // ignored).
-void side_strides(Direction d, real stride, real out[2], real steer = 0, real cap = 0);
+void side_strides(const planner::BodyModel& m, Direction d, real stride, real out[2], real steer = 0, real cap = 0);
 
 }  // namespace engine
 }  // namespace kilo

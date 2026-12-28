@@ -25,8 +25,8 @@ constexpr real kTickS = (real)KILO_TICK_MS / 1000;  // a key's time is known to 
 
 // What plays that held and plays that failed say together (NONE: too few, or none), by [loops.evidence].
 uint8_t shown(uint16_t held, uint16_t failed) {
-  return failed > 0 && (real)held <= (real)KILO_LOOP_EVIDENCE_FELL_SHARE * failed ? KILO_LIMIT_SAYS_FAILS
-         : held >= KILO_LOOP_EVIDENCE_HELD_MIN                                   ? KILO_LIMIT_SAYS_HELD
+  return failed > 0 && (real)held <= (real)kSpec.loops.evidence.fell_share * failed ? KILO_LIMIT_SAYS_FAILS
+         : held >= kSpec.loops.evidence.held_min                                   ? KILO_LIMIT_SAYS_HELD
                                                                                  : KILO_LIMIT_SAYS_NONE;
 }
 

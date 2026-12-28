@@ -1165,7 +1165,7 @@ void test_alive_moves() {
   CHECK(behaviour::stand_legs(model, {0, 0, 0, 0}, ang));
   for (int k = 3; k < (int)KILO_JOINT_COUNT; k++) CHECKF(ang[k] == stand.a[k], "joint %d: %.0f", k, ang[k]);
   // every standing move the layer can draw: no foot moves (each foot's place on the floor within a millimetre
-  // of STAND's, every foot on the floor), the centre of mass kStandMarginMm inside the feet, no servo past a
+  // of STAND's, every foot on the floor), the centre of mass stand_margin_mm inside the feet, no servo past a
   // light move's load, the head within the look's range; and
   // every move carries the head and the tail, most of them move the head or
   // the tail clearly, and the body's poses are small
@@ -1200,9 +1200,9 @@ void test_alive_moves() {
       engine::Joints j = stand;
       for (int k = 0; k < (int)KILO_JOINT_COUNT; k++)
         if (t.frames[f].ang[k] != tricks::kAngleUnchanged) j.a[k] = t.frames[f].ang[k];
-      CHECK(j.a[0] >= -behaviour::kLookPanDeg - 0.5 && j.a[0] <= behaviour::kLookPanDeg + 0.5 &&
-            j.a[1] >= behaviour::kLookTiltLoDeg - 0.5 && j.a[1] <= behaviour::kLookTiltHiDeg + 0.5 &&
-            j.a[2] >= -behaviour::kTailSideDeg - 0.5 && j.a[2] <= behaviour::kTailSideDeg + 0.5);
+      CHECK(j.a[0] >= -kNumbers.loops.alive.stand_look_pan_deg - 0.5 && j.a[0] <= kNumbers.loops.alive.stand_look_pan_deg + 0.5 &&
+            j.a[1] >= kNumbers.loops.alive.stand_look_tilt_lo_deg - 0.5 && j.a[1] <= kNumbers.loops.alive.stand_look_tilt_hi_deg + 0.5 &&
+            j.a[2] >= -kNumbers.loops.alive.tail_side_deg - 0.5 && j.a[2] <= kNumbers.loops.alive.tail_side_deg + 0.5);
       double xy[4][2], lift;
       feet_on_floor(model, j, xy, &lift);
       for (int leg = 0; leg < 4; leg++)
@@ -1220,13 +1220,13 @@ void test_alive_moves() {
   }
   CHECKF(worst_feet <= 1.0 && worst_lift <= 1.0, "a foot moved %.2f mm, lifted %.2f mm (STAND %.2f)", worst_feet,
          worst_lift, lift0);
-  CHECKF(worst_margin >= behaviour::kStandMarginMm - 0.5, "margin %.1f", worst_margin);
-  CHECKF(worst_load <= KILO_ALIVE_STAND_LOAD_KGCM, "load %.2f", worst_load);
+  CHECKF(worst_margin >= (double)kNumbers.loops.alive.stand_margin_mm - 0.5, "margin %.1f", worst_margin);
+  CHECKF(worst_load <= kNumbers.alive.stand_load_kgcm, "load %.2f", worst_load);
   CHECK(looks > 0 && most_roll >= 1.0 && most_dh <= -2 && most_pan >= 40 && most_tail >= 35);
   CHECKF(lively == n_moves, "%d of %d moves turn the head or the tail clearly", lively, n_moves);
   std::printf("alive: standing moves: the feet within %.2f mm of STAND's, %.2f mm off the floor at most, the least margin %.1f mm (at least %.0f), "
               "the most load %.2f kg cm (at most %.2f), roll up to %.1f deg, down to %.1f mm, the head to %.0f deg, the tail to %.0f\n",
-              worst_feet, worst_lift, worst_margin, behaviour::kStandMarginMm, worst_load, KILO_ALIVE_STAND_LOAD_KGCM, most_roll,
+              worst_feet, worst_lift, worst_margin, (double)kNumbers.loops.alive.stand_margin_mm, worst_load, kNumbers.alive.stand_load_kgcm, most_roll,
               -most_dh, most_pan, most_tail);
   // every sitting trick inside the limits, never the head
   for (int i = 0; i < 400; i++) {
@@ -1333,7 +1333,7 @@ void test_alive_after_a_refusal() {
 // The share of the standing moves the body's come to, drawn by their weights among all but the last one.
 double body_share() {
   constexpr int n = (int)behaviour::AliveMove::kCount;
-  const double* w = behaviour::alive_weights(true);
+  const double* w = behaviour::alive_weights(kNumbers.loops.alive, true);
   double total = 0, at[n], next[n];
   for (int i = 0; i < n; i++) total += w[i];
   for (int i = 0; i < n; i++) at[i] = w[i] / total;
@@ -1390,7 +1390,7 @@ void test_alive_standing_idle() {
     CHECKF(share > 0.15 && share < 0.18, "the body's share by the weights: %.3f", share);  // about one in six
     CHECK(r.recs().ended(nullptr, KILO_PLAY_END_REFUSED) == 0);
   }
-  // not before he has stood idle kIdleStandS: B6 again, the moves wait
+  // not before he has stood idle idle_stand_s: B6 again, the moves wait
   for (int i = 0; i < 10000 && !r.mind.alive().move_playing(); i++) r.pass();
   CHECK(r.mind.alive().move_playing());
   uint32_t moves = r.mind.alive().moves();
@@ -1464,7 +1464,7 @@ void test_alive_look_does_not_fool_the_guard() {
   r.key(B6);
   CHECK(r.until_posture(KILO_POSTURE_STAND, 6000));
   // the beam's floor at the lowest look (the body's STAND pitch, nose down, added as the guard adds it)
-  double down = -behaviour::kLookTiltLoDeg + 2.3;
+  double down = -kNumbers.loops.alive.stand_look_tilt_lo_deg + 2.3;
   double floor_mm = ModelNumbers().model.sensor.ultrasonic_height_mm / std::sin(down * 3.14159265358979 / 180.0);
   CHECKF(floor_mm > kRange.stand_blue_mm + kRange.stand_blue_exit_mm, "the floor at %.0f mm", floor_mm);
   r.fixed_mm = floor_mm;  // every reading the floor (as if he looked down all the time)

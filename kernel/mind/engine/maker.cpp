@@ -226,7 +226,7 @@ StretchGoal stretch_goal(const MakeAsk& a) {
 }
 }  // namespace
 
-PlanState TrickMaker::begin(const BodyModel& m, const MakeAsk& a) {
+PlanState TrickMaker::begin(const state::Body& m, const MakeAsk& a) {
   kind_ = kind_of(a.name);
   switch (kind_) {
     case Kind::Skill: {
@@ -255,7 +255,7 @@ PlanState TrickMaker::begin(const BodyModel& m, const MakeAsk& a) {
   return failed(NotMade(KILO_NOT_MADE_NO_SUCH_MOVE));
 }
 
-PlanState TrickMaker::plan(const BodyModel& m, const MakeAsk& a) {
+PlanState TrickMaker::plan(const state::Body& m, const MakeAsk& a) {
   switch (kind_) {
     case Kind::Skill:
       skills_.keep(a.last);
@@ -271,7 +271,7 @@ PlanState TrickMaker::plan(const BodyModel& m, const MakeAsk& a) {
 }
 
 // (Not beside a making of the same engine: it would be the same memory.)
-void TrickMaker::plan_ahead(const BodyModel& m, uint32_t steps) {
+void TrickMaker::plan_ahead(const state::Body& m, uint32_t steps) {
   Budget b(steps);
   const bool making = state() == PlanState::Planning;
   if (stretch_ahead() && !(making && kind_ == Kind::Stretch)) stretch_.warm(m, warm_goal_, b.remaining());

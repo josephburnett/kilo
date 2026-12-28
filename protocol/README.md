@@ -1,7 +1,7 @@
 # Kilo protocol
 
 The spec is the single definition of the messages, the records, the model of
-Kilo and the streams. It is one spec in four files, split by what a change
+Kilo and the streams. It is one spec in five files, split by what a change
 means and who makes it:
 
 | File | What it holds | Who changes it |
@@ -10,6 +10,7 @@ means and who makes it:
 | `model.toml` | the model of Kilo kept by hand: the live params, postures, joints, balance, the loops' numbers, the battery's marks, his body, the camera's motion | by hand |
 | `learned.toml` | the part of the model his recordings teach: the battery's table and bounds, the servos' response, the corrections, how he travels | `python -m kilo.logs refresh`, `kilo model fit --apply`; by hand from what a command reports |
 | `streams.toml` | every stream and stage | by hand, with the code that makes or reads it |
+| `standing.toml` | where each number is from: measured, learned, given, derived, his style, or chosen and by what it would be measured | by hand, with the number; `python -m kilo.numbers` prints the numbers by it |
 
 `py/kilo_spec.py` loads them as one, and is the only thing that reads them.
 Two files may each have part of a table (`[model.travel]`); no key is in two:
@@ -105,16 +106,18 @@ from. `kilo model fit RUN.krec --apply` writes what a self-measurement finds int
 `learned.toml`.
 
 `[loops.*]` holds the numbers the mind's motion loops act by, a table per
-loop: gains, limits, waits and counts. They become `KILO_LOOP_<LOOP>_<NAME>`
-in C and `LOOP_<LOOP>_<NAME>` in Python, and each is read in one place.
+loop: gains, limits, waits and counts. The mind reads them, and every other
+number, as fields of the structure in `kilo_model.h`, which it is given, so
+that the laptop can run it with others; Python has them as
+`LOOP_<LOOP>_<NAME>`. Macros are made only of what the board reads and of the
+thresholds of the laptop's readers of recordings. The few that size memory
+(`kSizes`) are as built.
 
 `kilo_model.h` has every number of `model.toml` and `learned.toml` again as a
-field of one struct, `Numbers`, with the spec's values as defaults: code that
-is handed its numbers can be run on others, which a macro does not allow. A
+field of one struct, `Numbers`, with the spec's values as defaults. A
 new number of `[loops.*]` is in it with no change to the generator; a new key
 of `[model]` is named in `gen.py` (`MODEL_KEYS`, `MODEL_TABLES`), which holds
-the frozen model to the same keys. No code reads it yet
-(`docs/known-gaps-worklist.md`).
+the frozen model to the same keys.
 
 ## Changing the spec
 

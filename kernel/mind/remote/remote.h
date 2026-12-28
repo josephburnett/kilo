@@ -174,12 +174,12 @@ namespace kilo {
 namespace remote {
 
 constexpr int kSpeedSteps = 5;                       // every gait's levels forward, the walk's and the crawl's backward
-extern const double kTrotSpeedFactors[kSpeedSteps];  // the trot's levels, both ways
-extern const double kWalkSpeedFactors[kSpeedSteps];  // the walk's, both ways
-extern const double kCrawlSpeedFactors[kSpeedSteps];  // the crawl's, both ways
-constexpr int kTrotBackSteps = 3;                    // the trot backward: to -3 (144 mm/s, its 8-tick swing)
-constexpr int kTrotLongFrom = 4;                     // the trot's long swing: from +4 (180 mm/s) ...
-constexpr int kTrotFastSteerSteps = 1;               // ... where it steers at kSteerLevels' first level only
+inline constexpr const double (&kTrotSpeedFactors)[kSpeedSteps] = kSpec.loops.levels.trot;  // (spec [loops.levels])
+inline constexpr const double (&kWalkSpeedFactors)[kSpeedSteps] = kSpec.loops.levels.walk;
+inline constexpr const double (&kCrawlSpeedFactors)[kSpeedSteps] = kSpec.loops.levels.crawl;
+constexpr int kTrotBackSteps = kSpec.loops.levels.trot_back;                    // the trot backward: to -3 (144 mm/s, its 8-tick swing)
+constexpr int kTrotLongFrom = kSpec.loops.levels.trot_long_from;                     // the trot's long swing: from +4 (180 mm/s) ...
+constexpr int kTrotFastSteerSteps = kSpec.loops.levels.trot_long_steer;               // ... where it steers at kSteerLevels' first level only
 // A level's factor (level +-1..5, the sign the direction) x the gait's default speed.
 double speed_factor(const engine::Gait& p, int level);
 // The levels a gait has backward (the trot 3, the walk and the crawl 5), and its 1 x level.
@@ -188,7 +188,7 @@ int default_level(const engine::Gait& p);
 // The level of gait `to` nearest in factor to `level` of gait `from`, the same way (a tie: the slower).
 int matching_level(const engine::Gait& from, const engine::Gait& to, int level);
 constexpr int kSteerSteps = 3;
-extern const double kSteerLevels[kSteerSteps];   // the steer's magnitudes, level 1..3
+inline constexpr const double (&kSteerLevels)[kSteerSteps] = kSpec.loops.levels.steer;   // the steer's magnitudes, level 1..3
 constexpr uint64_t kMeasureSettleUs = 1500000;    // the second C5: STAND, then the routine asked from this on ...
 constexpr uint64_t kMeasureWaitUs = 6000000;      // ... until it starts or this has passed
 
@@ -273,7 +273,7 @@ class TrickNotes {
 };
 
 // How long a planned stop may take.
-double stop_timeout_s(double period_ms);
+double stop_timeout_s(const planner::BodyModel& m, double period_ms);
 
 class RemoteControl {
  public:

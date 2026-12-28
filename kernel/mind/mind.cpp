@@ -175,7 +175,7 @@ void Mind::start() {
   logf(log_, LogLevel::Info,
        "righting: lying still on a side or his back for %u s he gets up by himself (the engine's get-up, "
        "%d tries, then limp); B1 asks for it too",
-       (unsigned)(kAutoRightStillUs / 1000000u), intent::Intent::kMaxRightings);
+       (unsigned)(righting().lie_ms / 1000), intent::Intent::kMaxRightings);
   logf(log_, LogLevel::Info,
        "distance guard %s (walking forward BLUE from %d mm, RED below %d mm; otherwise BLUE below %d, RED below %d)",
        guard_.enabled() ? "on" : "off", (int)kilo_.body.numbers.loops.range.ahead_min_mm,
@@ -488,7 +488,7 @@ void Mind::supply_step(uint64_t now) {
 // ---- Kilo's sounds ----------------------------------------------------------
 
 // The alive layer's Standing mode (behaviour/alive.h): the runner off, nothing asked of him for
-// behaviour::kIdleStandS (no key, no walk, no posture move, no trick but the layer's own moves, the remote
+// [loops.alive] idle_stand_s (no key, no walk, no posture move, no trick but the layer's own moves, the remote
 // idle, the guard only watching), no laptop holding the body, not frozen, not measuring, awake. Whether he
 // is standing is the layer's (the posture latched) and the state estimate's.
 bool Mind::idle_standing() {
@@ -499,7 +499,7 @@ bool Mind::idle_standing() {
               guard_.zone() != guard::Zone::Green;
   idle_keys_ = keys;
   if (busy || idle_since_us_ == 0) idle_since_us_ = now;
-  return now - idle_since_us_ >= (uint64_t)(behaviour::kIdleStandS * 1e6);
+  return now - idle_since_us_ >= (uint64_t)(kilo_.body.numbers.loops.alive.idle_stand_s * 1e6);
 }
 
 uint8_t Mind::say(const char* name, const char* why, bool always) {
@@ -856,7 +856,7 @@ bool Mind::battery_allows(const char* move, char* why, uint32_t n) {
 
 // The guards every get-up keeps, a person's as the automatic one's (righting_step): down on a side or his back
 // (not on his end: no get-up from there; the fall reflex holding him is no bar, the get-up's FALL_OK stream
-// takes the joints from it), the state estimate sure of it, and lying still as on a floor for kAutoRightStillUs. Null when they let it; else why, and *wait whether they may yet
+// takes the joints from it), the state estimate sure of it, and lying still as on a floor for lie_ms. Null when they let it; else why, and *wait whether they may yet
 // (not still yet, not sure yet). Not down: null (the request path's get_up() says so).
 const char* Mind::get_up_held(bool* wait) {
   const state::Sensed& is = kilo_.now.sensed;
@@ -868,8 +868,8 @@ const char* Mind::get_up_held(bool* wait) {
   if (!intent::get_up_from(e.state) || lie_from_us_ == 0 ||
       !is.still.still(perception::Still::Floor) || !is.estimator.settled())
     return "not lying still (carried or held?)";
-  if (e.confidence < kAutoRightConfidence) return "the state estimate is not sure";
-  if (lying_still_us() < kAutoRightStillUs) return "lying still, not long enough yet";
+  if (e.confidence < righting().confidence_pct) return "the state estimate is not sure";
+  if (lying_still_us() < ms_to_us(righting().lie_ms)) return "lying still, not long enough yet";
   *wait = false;
   return nullptr;
 }
@@ -883,8 +883,8 @@ uint64_t Mind::lying_still_us() const {
 }
 
 // Automatic righting, once a pass: down (Kilo::now.sensed down()) on a side or his back, settled, as still
-// as on a floor for kAutoRightStillUs, he gets up by himself with the same move as B1. Not: on his end (the
-// get-up has no way from there), in the first kAutoRightBootUs, with
+// as on a floor for lie_ms, he gets up by himself with the same move as B1. Not: on his end (the
+// get-up has no way from there), in the first boot_ms, with
 // the state estimate unsure, while carried or held (not that still), during the self-measurement, while a
 // laptop holds control, while anything else moves him, after this lying spell's get-up (tried, given up,
 // refused for the battery, stopped by a key) until he is up again, before a person has moved him (the request path
@@ -906,7 +906,7 @@ void Mind::righting_step() {
   if (lie_left_ && !kilo_.now.owner.left_lying()) lie_spent_ = lie_left_ = false;
   bool wait = false;
   const char* held = lie_spent_                               ? "this spell's get-up is over: B1 or any move key asks again"
-                     : now - started_us_ < kAutoRightBootUs   ? "just after the start"
+                     : now - started_us_ < ms_to_us(righting().boot_ms)   ? "just after the start"
                      : settle_.unproven()                     ? "the accelerometer never said the attitude is right: B1 or any move key asks"
                      : req_.self_get_up_held() != nullptr     ? req_.self_get_up_held()
                                                               : get_up_held(&wait);

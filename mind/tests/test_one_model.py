@@ -149,14 +149,12 @@ def typed_model_numbers(text: str, python: bool) -> list[tuple[str, str, str]]:
 def test_no_model_number_is_typed_again():
     for p in sources():
         hits = typed_model_numbers(p.read_text(), p.suffix == ".py")
-        assert not hits, f"{p.relative_to(REPO)}: {hits}: read the generated KILO_MODEL_* / P.MODEL_* instead"
+        assert not hits, f"{p.relative_to(REPO)}: {hits}: read the model it is given (BodyModel, ModelNumbers; P.MODEL_*)"
 
 
-def test_every_loop_number_has_one_reader_and_says_what_it_is():
-    """[loops.*]: each number's line in the spec says what it is, and the kernel reads each in one place (its
-    loop's own named constant; everything else reads that), or from the body model where that holds the loop's
-    table (planner/model.h). One the kernel does not need is read in one place on the laptop. Those of a stage it
-    reads from the numbers it is given, by name: they have no constant."""
+def test_every_loop_number_has_a_reader_and_says_what_it_is():
+    """[loops.*]: each number's line in the spec says what it is, and something reads it: the mind as a field of the
+    Numbers it is given (kilo_model.h), the laptop's readers of recordings (gen.LAPTOP_LOOPS) as a macro, in one place."""
     spec = code("protocol/model.toml")
     text = "\n".join(p.read_text() for p in sources() if p.suffix in (".cpp", ".h"))
     python = "\n".join(p.read_text() for p in sources() if p.suffix == ".py")
@@ -164,36 +162,31 @@ def test_every_loop_number_has_one_reader_and_says_what_it_is():
         table = spec.split(f"[loops.{loop}]\n", 1)[1].split("\n\n", 1)[0]
         for name, value in numbers.items():
             assert re.search(rf"^{name} = [^#]+# \S", table, re.M), f"loops.{loop}.{name}: no comment saying what it is"
-            if f"loops.{loop}" in gen.HANDED and re.search(rf"\.{name}\b", text):
-                continue
-            macro = f"KILO_LOOP_{loop}_{name}".upper() + ("_INIT" if isinstance(value, list) else "")
-            n = len(re.findall(rf"\b{macro}\b", text))
-            if n == 0 and re.search(rf"Loops::{loop.title()} {loop};", text) and re.search(rf"\.{name}\b", text):
-                continue
-            if n == 0:
-                macro = f"LOOP_{loop}_{name}".upper()
-                n = len(re.findall(rf"\b{macro}\b", python))
-            assert n == 1, f"{macro}: read in {n} places"
+            if loop in gen.LAPTOP_LOOPS:
+                macro = f"KILO_LOOP_{loop}_{name}".upper() + ("_INIT" if isinstance(value, list) else "")
+                n = len(re.findall(rf"\b{macro}\b", text)) or len(re.findall(rf"\bLOOP_{loop}_{name}\b".upper().replace(r"\B", r"\b"), python))
+                assert n == 1, f"{macro}: read in {n} places"
+            else:
+                assert re.search(rf"(?:\.|->|::){name}\b", text) or f"LOOP_{loop}_{name}".upper() in python, f"loops.{loop}.{name}: nothing reads it"
 
 
-def test_every_macro_of_a_model_number_has_a_reader():
-    """A number whose readers are all handed the Numbers (kilo_model.h) has no macro: a table whose macros nothing
-    reads goes into the generator's HANDED, and each number of a table there is read as a field."""
+def test_the_mind_reads_no_number_as_a_macro():
+    """Every number reaches the mind by one way, the generated struct (kilo_model.h ModelNumbers, planner/model.h
+    BodyModel), so that a replay, a fit or a study can change it. What has macros is the board's and the laptop's readers'."""
+    macro = re.compile(r"\bKILO_(?:MODEL|BALANCE|FALL|ALIVE|LOOP(?!_FLAGS)|GAIT|REFLEX|BOARD_BATTERY|BOARD_IMU)_[A-Z]\w*")
+    readers = {str(p.relative_to(REPO)): set(macro.findall(p.read_text())) for p in (REPO / "kernel/mind").rglob("*.[ch]*")
+               if p.suffix in (".h", ".cpp") and "proto" not in p.parts}
+    laptop = tuple(f"KILO_LOOP_{t.upper()}_" for t in gen.LAPTOP_LOOPS)
+    assert not {f: m for f, ms in readers.items() if (m := {x for x in ms if not x.startswith(laptop)})}
     header = (REPO / "protocol/c/kilo_protocol.h").read_text()
-    text = "\n".join(p.read_text() for d in ("kernel/mind", "kernel/src", "kernel/host/core", "body/src") for p in (REPO / d).rglob("*.[ch]*")
-                     if p.suffix in (".h", ".cpp", ".c") and "proto" not in p.parts)
-    made, read = (set(re.findall(rf"{at}\b(KILO_(?:MODEL|LOOP)_\w+)", t, re.M)) for at, t in ((r"^#define ", header), ("", text)))
-    laptops = {f"KILO_{n}{end}" for n in re.findall(r"\bP\.(LOOP_\w+)", "\n".join(p.read_text() for p in sources())) for end in ("", "_INIT")}
-    assert len(made) > 200 and not made - read - laptops, sorted(made - read - laptops)
-    model = kilo_spec.load()["model"]
-    for table in (t.removeprefix("model.") for t in gen.HANDED if t.startswith("model.")):
-        assert not [k for k in model[table] if not re.search(rf"\.{k}\b", text)], table
+    made = set(re.findall(r"^#define (KILO_LOOP_\w+)", header, re.M))
+    assert {m for m in made if not m.startswith((*laptop, "KILO_LOOP_FLAGS_"))} == set()
 
 
 # Where the rates decide that he is still, and where the distance sensor is filtered: nowhere else, the trick
 # dynamics included (which hands the body's bound on).
 STILLNESS, RANGE = ("kernel/mind/perception/stillness.cpp", "kernel/mind/perception/stillness.h",
-                    "kernel/mind/planner/model.h", "kernel/mind/sim/dynamics.cpp"), "kernel/mind/perception/range.cpp"
+                    "kernel/mind/planner/model.h", "kernel/mind/planner/model.cpp", "kernel/mind/sim/dynamics.cpp"), "kernel/mind/perception/range.cpp"
 RATES_JUDGED = re.compile(r"rate_(?:pitch|roll|yaw)\)?\s*(?:<|>)|abs\(\w+\.rate_\w+\)|(?i:still_?(?:dps|a16))")
 DISTANCE_READ = re.compile(r"\b[mt]\w*\.dist_mm\b")
 
@@ -231,19 +224,13 @@ def test_the_scan_finds_a_copy():
 def test_the_moved_numbers_are_the_models():
     """The numbers the guard, the get-up and the rear-up read from the spec, by name, into the one body
     (planner/model.h BodyModel, state/kilo.h Body), which they are given."""
-    body = code("kernel/mind/planner/model.h")
-    for name in ("KILO_MODEL_TRAVEL_WALK_STOP_DECEL_MM_S2", "KILO_MODEL_SERVO_LINK_MS",
-                 "KILO_MODEL_LYING_ON_BACK_PITCH_DEG", "KILO_MODEL_MOVES_REAR_SHANK_MM", "KILO_BALANCE_MAX_CORR_DEG",
-                 "KILO_FALL_STILL_DPS"):
+    body = code("kernel/mind/planner/model.cpp")
+    for name in ("n.model.travel.walk_stop_decel_mm_s2", "n.model.servo.link_ms", "n.model.lying.on_back_pitch_deg",
+                 "n.model.moves.rear_shank_mm", "n.balance.max_corr_deg", "n.fall.still_dps", "n.loops.walk"):
         assert name in body
     assert "m.stop.walk_decel_mm_s2" in code("kernel/mind/guard/guard.cpp")
     assert "m.link_ms" in code("kernel/mind/engine/pop.cpp") and "m.on_back_pitch_deg" in code("kernel/mind/engine/pop.h")
     assert "m.rear_shank_mm" in code("kernel/mind/engine/rear.cpp")
-    # nothing else in the mind reads the model's numbers itself: they come through the body it is given
-    readers = sorted(str(p.relative_to(REPO)) for p in (REPO / "kernel/mind").rglob("*.[ch]*")
-                     if p.suffix in (".h", ".cpp") and "proto" not in p.parts
-                     and re.search(r"\bKILO_(MODEL|BALANCE|FALL)_[A-Z]", p.read_text()))
-    assert readers == ["kernel/mind/planner/model.h"], readers
     alive = code("kernel/mind/behaviour/alive.cpp")
     assert "kPostureRows[KILO_POSTURE_ROW_SIT]" in alive and "kPostureRows[KILO_POSTURE_ROW_STAND]" in alive
 
@@ -256,7 +243,7 @@ def test_the_consumers_read_the_model():
     tip = engine.trot_tip_deg(8, 144.0, 20.0)
     assert tip != engine.trot_tip_deg(8, 144.0, 20.0, replace(M, com_dx_mm=M.com_dx_mm + 2))
     assert tip != engine.trot_tip_deg(8, 144.0, 20.0, replace(M, trot_rock_extra_ms=M.trot_rock_extra_ms + 20))
-    assert "KILO_MODEL_TRAVEL_TROT_ROCK_EXTRA_MS" in code("kernel/mind/planner/model.h")
+    assert "n.model.travel.trot_rock_extra_ms" in code("kernel/mind/planner/model.cpp")
     assert M.trot_rock_extra_ms == P.MODEL_TRAVEL_TROT_ROCK_EXTRA_MS
     # no part of the mind keeps numbers of its own beside the model
     assert "views" not in kilo_spec.load()["model"]

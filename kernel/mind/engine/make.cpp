@@ -8,7 +8,7 @@
 namespace kilo {
 namespace engine {
 
-void Making::take(const BodyModel& m, const MakeAsk& a) {
+void Making::take(const state::Body& m, const MakeAsk& a) {
   if (a.id == 0) return plan_ahead(m, a.steps);
   const uint32_t before = work().rest_steps;
   if (a.id != id_) {
@@ -25,14 +25,17 @@ void Making::take(const BodyModel& m, const MakeAsk& a) {
   passes_++;
 }
 
-PlanState WayMaker::begin(const BodyModel& m, const MakeAsk& a) {
+PlanState WayMaker::plan(const state::Body& m, const MakeAsk& a) { return said(way_.plan(m, a.steps)); }
+void WayMaker::plan_ahead(const state::Body& m, uint32_t steps) { way_.warm(m, steps); }
+
+PlanState WayMaker::begin(const state::Body& m, const MakeAsk& a) {
   PostureGoal g;
   g.posture = a.to;
   g.tempo = a.tempo;
   return said(way_.ask_from(m, a.from, g));
 }
 
-PlanState GetUpMaker::begin(const BodyModel& m, const MakeAsk& a) {
+PlanState GetUpMaker::begin(const state::Body& m, const MakeAsk& a) {
   PopGoal g;
   g.left = a.left;
   g.windup = a.share;

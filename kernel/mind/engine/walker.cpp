@@ -37,11 +37,11 @@ void pack_pose(uint8_t epoch, const TickPlan& tp, const BodyModel& m, kilo_pose_
 // ---- the walker -----------------------------------------------------------------------
 
 Walker::Walker(SerialLink& link, Clock& clock, Log& log, const BodyModel& model, const state::Sensed& sensed,
-               stream::Runner& runner, watch::Watch& watch, const SolverConfig& config)
-    : link_(link), clock_(clock), log_(log), sensed_(sensed), runner_(runner), watch_(watch), solver_(model, config), hold_(model) {}
+               stream::Runner& runner, watch::Watch& watch)
+    : link_(link), clock_(clock), log_(log), sensed_(sensed), runner_(runner), watch_(watch), solver_(model), hold_(model) {}
 
 real Walker::straight_trim(const Gait& g, real speed_mm_s) const {
-  return trim_for(learned_own(g, Motion::Straight), straight_gain_dps(solver_.model(), g, speed_mm_s));
+  return trim_for(solver_.model(), learned_own(g, Motion::Straight), straight_gain_dps(solver_.model(), g, speed_mm_s));
 }
 
 // What is asked now, into the solver at once (what it says of the walk is asked for before its next tick), and recorded.
@@ -103,7 +103,7 @@ const char* Walker::start(const WalkGoal& goal) {
     mark(WalkMark::Change);
     return nullptr;
   }
-  if (phase_ == WalkPhase::Streaming) {  // a planned stop under way: after it (or after kQueueWaitUs)
+  if (phase_ == WalkPhase::Streaming) {  // a planned stop under way: after it (or after walk_queue_ms)
     queued_ = true;
     queued_goal_ = goal;
     queued_at_ = now;
@@ -156,14 +156,14 @@ void Walker::halt(uint8_t as) {
 }
 
 // The solver put back to the first tick the body has not played yet (its
-// tick + kReplanAheadTicks: the POSE for the next one may be on the wire), so
+// tick + replan_ahead_ticks: the POSE for the next one may be on the wire), so
 // the next wake solves and sends those ticks again. Returns how many.
 uint32_t Walker::replan_from_now() {
   double body;
   if (board_ == nullptr || !board_->now(clock_.now_us(), &body)) return 0;
   int64_t cur = (int64_t)body;
   if ((double)cur > body) cur--;
-  int64_t from = cur + kReplanAheadTicks;
+  int64_t from = cur + feed().replan_ahead_ticks;
   if (from < 0 || from >= (int64_t)solver_.tick()) return 0;
   Snap& s = snaps_[(uint32_t)from % (uint32_t)kSnaps];
   if (!s.used || s.tick != (uint32_t)from) return 0;
@@ -208,7 +208,7 @@ void Walker::setup_step(uint64_t now) {
       if (link_.request(KILO_MSG_SET_STREAM, (const uint8_t*)&s, sizeof s)) {
         stream_req_sent_ = true;
         stream_req_seq_ = link_.req().seq;
-      } else if (now - phase_at_ > kSetStreamWaitUs) {  // the request slot stayed busy, or no link
+      } else if (now - phase_at_ > ms_to_us(feed().stream_rate_ms)) {  // the request slot stayed busy, or no link
         end("SET_STREAM could not be sent", false);
         teardown(false);
       }
@@ -233,7 +233,7 @@ void Walker::setup_step(uint64_t now) {
     phase_at_ = now;
     return;
   }
-  if (phase_ == WalkPhase::Stance && now - phase_at_ >= kStanceWaitUs) {
+  if (phase_ == WalkPhase::Stance && now - phase_at_ >= ms_to_us(feed().stance_ms)) {
     link_.clear_goal(KILO_MSG_SET_POSTURE);  // a refresh would end the stream
     if (!begin_stream(now)) {
       end("no telemetry from the body", false);
@@ -248,7 +248,7 @@ bool Walker::begin_stream(uint64_t now) {
   resets_before_ = board_->resets();
   int64_t first = (int64_t)now_tick;
   if ((double)first > now_tick) first--;
-  asked_ = {goal_.gait, goal_.direction, goal_.speed_mm_s >= 0 ? goal_.speed_mm_s : default_speed(*goal_.gait), goal_.steer,
+  asked_ = {goal_.gait, goal_.direction, goal_.speed_mm_s >= 0 ? goal_.speed_mm_s : default_speed(solver_.model(), *goal_.gait), goal_.steer,
             goal_.cadence};
   solver_.start(asked_, (uint32_t)(first + kLookahead));
   sway_ = Sway();
@@ -278,7 +278,7 @@ bool Walker::begin_stream(uint64_t now) {
   // holds a warning (walks are known to work on the floor: never refused for it)
   {
     const BodyModel& m = solver_.model();
-    WorstLoad w = stance_load(m, m.stance_height(goal_.gait->body_h_256));
+    WorstLoad w = stance_load(m, m.stance_height(m.gaits.body_h_256[gait_index(*goal_.gait)]));
     int l = round_i(w.kgcm * 100), h = round_i(m.hold_kgcm * 100);
     logf(log_, w.kgcm > m.hold_kgcm ? LogLevel::Warn : LogLevel::Info,
          "walk %s: servo load standing %d.%02d kg cm (joint %d; a servo holds %d.%02d)%s", goal_.gait->name, l / 100,
@@ -458,7 +458,7 @@ bool Walker::wake(uint64_t now) {
       end("stopped", true);
       return false;
     }
-    if (now - handover_at_ > kHandoverTimeoutUs) {
+    if (now - handover_at_ > ms_to_us(feed().walk_handover_ms)) {
       end("stopped (no STREAM_STOPPED seen after the STANCE posture)", true);
       return false;
     }
@@ -468,7 +468,7 @@ bool Walker::wake(uint64_t now) {
     if (!stalled_) {
       stalled_ = true;
       stalled_since_ = now;
-    } else if (now - stalled_since_ > kMindStallUs) {
+    } else if (now - stalled_since_ > ms_to_us(feed().mind_stall_ms)) {
       end("the mind's main loop stalled", false);
       return false;
     }
@@ -482,7 +482,7 @@ bool Walker::wake(uint64_t now) {
   if (!started_) {
     started_ = true;
     started_at_ = now;
-  } else if (!gait_seen_ && now - started_at_ > kEnterTimeoutUs) {
+  } else if (!gait_seen_ && now - started_at_ > ms_to_us(feed().enter_ms)) {
     end("the body did not start the stream", false);
     return false;
   }
@@ -547,12 +547,12 @@ void Walker::poll() {
       setup_step(now);
       break;
     case WalkPhase::Streaming:
-      if (queued_ && now - queued_at_ > kQueueWaitUs) end("aborted (a new walk waited for its stop)", false);
+      if (queued_ && now - queued_at_ > ms_to_us(feed().walk_queue_ms)) end("aborted (a new walk waited for its stop)", false);
       if (now >= next_wake_) {
         bool on = wake(now);
         next_wake_ += kTickUs;
         uint64_t after = clock_.now_us();
-        if (next_wake_ + kLateWakeUs < after) next_wake_ = after;  // far behind: no burst of wakes
+        if (next_wake_ + ticks_to_us((uint64_t)feed().late_wakes) < after) next_wake_ = after;  // far behind: no burst of wakes
         if (!on) teardown(true);
       }
       break;

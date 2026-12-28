@@ -968,7 +968,7 @@ void check_he_stays_lying(KeyRig& r) {
   const state::Owner& o = r.mind.kilo().now.owner;
   const size_t asks = r.recs().asks.size();
   bool limp = o.left_lying();
-  for (uint32_t i = 0; i < (KILO_LOOP_RIGHTING_BOOT_MS + 10 * KILO_LOOP_RIGHTING_LIE_MS + 60000) / 4; i++) {
+  for (uint32_t i = 0; i < (kSpec.loops.righting.boot_ms + 10 * kSpec.loops.righting.lie_ms + 60000) / 4; i++) {
     r.pass();
     limp = limp && o.limp() && o.mover() == KILO_ACTIVITY_IDLE;
   }
@@ -1012,10 +1012,10 @@ void test_he_stays_lying_after_a_start() {
     check_he_stays_lying(r);
     // laid down limp by the laptop he is not moved: still left lying
     r.mind.requests().posture(request::Asker::Laptop, "limp", -1, "test");
-    r.run_ms(5 * KILO_LOOP_RIGHTING_LIE_MS);
+    r.run_ms(5 * kSpec.loops.righting.lie_ms);
     CHECKF(r.mind.kilo().now.owner.left_lying() && !getting_up(r), "%s: moved by a limp", by.name);
     by.ask(r);
-    CHECKF(r.until(getting_up, 3 * KILO_LOOP_RIGHTING_LIE_MS), "%s: he stays lying", by.name);
+    CHECKF(r.until(getting_up, 3 * kSpec.loops.righting.lie_ms), "%s: he stays lying", by.name);
     CHECKF(!r.mind.kilo().now.owner.left_lying() && r.mind.kilo().now.owner.asker() == by.asker, "%s: by %u", by.name,
            r.mind.kilo().now.owner.asker());
   }
@@ -1032,7 +1032,7 @@ void test_he_stays_lying_after_maintenance() {
   CHECK(maintain(r, 1).why == KILO_KEY_REASON_NONE);
   const state::Owner& o = r.mind.kilo().now.owner;
   CHECK(r.until([](KeyRig& k) { return k.mind.kilo().now.owner.limp(); }, 30000));
-  r.run_ms(KILO_LOOP_RIGHTING_BOOT_MS + 2 * KILO_LOOP_RIGHTING_LIE_MS);  // the first minute after a start is no reason
+  r.run_ms(kSpec.loops.righting.boot_ms + 2 * kSpec.loops.righting.lie_ms);  // the first minute after a start is no reason
   maintain(r, 0);
   check_he_stays_lying(r);
   r.press(0x4A);  // B1

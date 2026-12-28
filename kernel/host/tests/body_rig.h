@@ -9,6 +9,7 @@
 #include <functional>
 #include <vector>
 #include "link/serial_link.h"
+#include "proto/kilo_model.h"
 #include "tests/fakes.h"
 
 namespace kilo {
@@ -76,7 +77,7 @@ struct FakeBody {
       posture_att_roll = kRows[row].roll;
     }
   }
-  static constexpr double kDeadTicks = (double)KILO_MODEL_SERVO_LAG_MS / KILO_TICK_MS;
+  static constexpr double kDeadTicks = (double)kSpec.model.servo_lag_ms / KILO_TICK_MS;
   struct ModelKey {
     int32_t tick;
     int16_t pitch, roll;
@@ -130,7 +131,7 @@ struct FakeBody {
       double dt = x - answered_at_ < 0.25 ? x - answered_at_ : 0.25;
       answered_at_ += dt;
       model_attitude(answered_at_, &cp, &cr);
-      double k = 1 - std::exp(-dt * KILO_TICK_MS / KILO_MODEL_SERVO_TAU_MS);
+      double k = 1 - std::exp(-dt * KILO_TICK_MS / kSpec.model.servo_tau_ms);
       answer_[0] += (cp - answer_[0]) * k;
       answer_[1] += (cr - answer_[1]) * k;
     }

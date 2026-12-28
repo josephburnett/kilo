@@ -61,13 +61,13 @@ class Making {
   uint16_t passes() const { return passes_; }
   // Something is left to make ahead of time.
   virtual bool ahead() const { return false; }
-  void take(const BodyModel& m, const MakeAsk& a);
+  void take(const state::Body& m, const MakeAsk& a);
 
  protected:
   ~Making() = default;
-  virtual PlanState begin(const BodyModel& m, const MakeAsk& a) = 0;
-  virtual PlanState plan(const BodyModel& /*m*/, const MakeAsk& /*a*/) { return state_; }
-  virtual void plan_ahead(const BodyModel& /*m*/, uint32_t /*steps*/) {}
+  virtual PlanState begin(const state::Body& m, const MakeAsk& a) = 0;
+  virtual PlanState plan(const state::Body& /*m*/, const MakeAsk& /*a*/) { return state_; }
+  virtual void plan_ahead(const state::Body& /*m*/, uint32_t /*steps*/) {}
   PlanState made(const tricks::Trick& t, bool mirror = false) {
     trick_ = &t;
     mirror_ = mirror;
@@ -95,9 +95,9 @@ class WayMaker final : public Making {
   PostureMove& way() { return way_; }  // (for the tests: forget(), judge_uncertainty())
 
  private:
-  PlanState begin(const BodyModel& m, const MakeAsk& a) override;
-  PlanState plan(const BodyModel& m, const MakeAsk& a) override { return said(way_.plan(m, a.steps)); }
-  void plan_ahead(const BodyModel& m, uint32_t steps) override { way_.warm(m, steps); }
+  PlanState begin(const state::Body& m, const MakeAsk& a) override;
+  PlanState plan(const state::Body& m, const MakeAsk& a) override;
+  void plan_ahead(const state::Body& m, uint32_t steps) override;
   PlanState said(PlanState s) { return s == PlanState::Ready ? made(way_.trick()) : s == PlanState::Failed ? failed(NotMade(KILO_NOT_MADE_NO_WAY, way_.why())) : s; }
   PostureMove way_;
 };
@@ -108,7 +108,7 @@ class GetUpMaker final : public Making {
   const Pop& pop() const { return pop_; }
 
  private:
-  PlanState begin(const BodyModel& m, const MakeAsk& a) override;
+  PlanState begin(const state::Body& m, const MakeAsk& a) override;
   Pop pop_;
 };
 

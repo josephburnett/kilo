@@ -68,24 +68,12 @@ namespace engine {
 using planner::Attitude;
 using planner::BodyModel;
 
-// The solver's numbers (spec [loops.walk], which says what each is; SolverConfig's below).
-constexpr int kHorizon = KILO_LOOP_WALK_WEIGHT_HORIZON_TICKS;
-constexpr int kSweeps = KILO_LOOP_WALK_WEIGHT_SWEEPS;
-constexpr real kFarInsideMm = (real)KILO_LOOP_WALK_WEIGHT_FAR_MM;
-constexpr int kCatchTicks = KILO_LOOP_WALK_CATCH_TICKS;
-constexpr real kLandPastMm = (real)KILO_LOOP_WALK_TROT_LAND_PAST_MM;
+// The solver's numbers are its model's (planner/model.h: walk, gaits; spec [loops.walk], [loops.gaits]). Here: the path's
+// length, which sizes its memory, and what a POSE can say.
+constexpr int kHorizon = kSpec.loops.walk.weight_horizon_ticks;
 constexpr real kXMinMm = -110, kXMaxMm = 110;  // POSE's feet: x within +-120 mm, z 15..110 mm
 constexpr real kZMinMm = 20, kZMaxMm = 105;
 constexpr real kAttMaxDeg = 30;  // POSE pitch / roll
-constexpr real kHeightSlewMm = (real)KILO_LOOP_WALK_HEIGHT_SLEW_MM;
-constexpr real kRecentredMm = (real)KILO_LOOP_WALK_HOME_MM;
-constexpr real kCentreSlewMm = (real)KILO_LOOP_WALK_CENTRE_SLEW_MM;
-constexpr real kStanceSlew = (real)KILO_LOOP_WALK_STANCE_SLEW;
-constexpr int kHaltTicks = KILO_LOOP_WALK_HALT_RAMP_TICKS;
-constexpr int kHaltHoldTicks = KILO_LOOP_WALK_HALT_HOLD_TICKS;
-constexpr real kHaltSquareMm = (real)KILO_LOOP_WALK_HALT_HOME_MM;
-constexpr int kLevelTicks = KILO_LOOP_WALK_LEVEL_TICKS;
-constexpr real kLevelMmS = (real)KILO_LOOP_WALK_LEVEL_MM_S;
 
 struct TickPlan {
   uint32_t tick;      // unwrapped body tick
@@ -101,19 +89,6 @@ struct TickPlan {
   real margin;        // mm of the centre of mass inside the support polygon
   real lean_dx;       // the body's shift over its feet this tick, mm forward
   real lean_roll;     // ...and its roll, degrees
-};
-
-struct SolverConfig {
-  real dx_max_mm = (real)KILO_LOOP_WALK_WEIGHT_SHIFT_MAX_MM;      // the body's fore-aft shift over its feet
-  real dx_step_mm = (real)KILO_LOOP_WALK_WEIGHT_SHIFT_STEP_MM;      // ...and its fastest change a tick
-  real roll_step_deg = (real)KILO_LOOP_WALK_WEIGHT_ROLL_STEP_DEG;
-  real smooth = (real)KILO_LOOP_WALK_WEIGHT_SMOOTH;         // the cost of a change from tick to tick, against the cost of the shift itself
-  real smooth2 = (real)KILO_LOOP_WALK_WEIGHT_SMOOTH2;       // ...and of a change of that change
-  real lean_tol_mm = (real)KILO_LOOP_WALK_WEIGHT_TOL_MM;  // a lift waits while the margin it leaves is this much short
-  real gate_deg = (real)KILO_LOOP_WALK_GATE_DEG;        // no lift while the body is off the plan by more than this
-  int hold_max = KILO_LOOP_WALK_HOLD_MAX_TICKS;        // ...for at most this many ticks
-  real catch_deg = (real)KILO_LOOP_WALK_CATCH_DEG;       // a swinging leg lands at once when the body tips toward it this far
-  bool lean = true;         // false: no weight target (the feet's path only)
 };
 
 // What is asked of a walk. The same asked twice changes nothing.
@@ -136,7 +111,7 @@ class Solver {
  public:
   // model: Kilo's body (state/kilo.h Body), which outlives the solver. Default: none (a snapshot to copy into).
   Solver() = default;
-  explicit Solver(const BodyModel& model, const SolverConfig& cfg = SolverConfig());
+  explicit Solver(const BodyModel& model);
 
   // A new walk from four feet at home. speed < 0: the gait's default; start_height < 0: STANCE's.
   void start(const Gait& g, Direction d, real speed_mm_s, uint32_t tick, real start_height = -1, real steer = 0,
@@ -145,7 +120,7 @@ class Solver {
   void set_speed(real speed_mm_s);
   void set_direction(Direction d);
   void set_steer(real steer);
-  void set_cadence(real cadence);  // 0: the gait's own; else kCadenceMin..kCadenceMax of it
+  void set_cadence(real cadence);  // 0: the gait's own; else cadence_min..cadence_max of it
   // A steer added to the one asked (the heading hold's, engine/heading.h): the strides bend by
   // steer + trim, within side_strides()'s -1..1 and the gait's longest stride. The timing makes room
   // for the trim (timing()'s bend: a quicker cadence, the same speed); a steer asked still shortens
@@ -162,7 +137,7 @@ class Solver {
   void ask(const Asked& a);
   const TickPlan& next();
 
-  Timing timing() const { return engine::timing(*gait_, speed_mm_s_, direction_, cadence_, trim_); }
+  Timing timing() const { return engine::timing(*model_, *gait_, speed_mm_s_, direction_, cadence_, trim_); }
   const Gait& gait() const { return *gait_; }
   const Gait* pending_gait() const { return pending_; }
   bool changing() const { return pending_ != nullptr; }
@@ -181,7 +156,6 @@ class Solver {
   const TickPlan& last() const { return last_; }
   bool has_last() const { return has_last_; }
   const BodyModel& model() const { return *model_; }
-  const SolverConfig& config() const { return cfg_; }
   const StepClock& clock() const { return k_.clock; }
   int swing_ticks() const { return trot() ? lw_ : w_tgt_; }  // the trot: its last step's; else the speed's
   int leg_swing_ticks(int leg) const { return k_.w[leg]; }
@@ -221,11 +195,10 @@ class Solver {
     real caught_lift[kLegs] = {};
     real lift[kLegs] = {};  // this tick's
     real land[2] = {}, slot_s[2] = {};  // the trot: this step's landing per side, the stride it was for
-    void step(const Ctx& c, bool wait);
+    void step(const BodyModel& m, const Ctx& c, bool wait);
     real trot_land(int leg) const;
     uint8_t swinging() const;
   };
-  static constexpr int kStartTicks = KILO_LOOP_WALK_START_TICKS;  // a walk's first lift this many ticks after its start
   static constexpr int kHistMax = 32;
 
   void apply_timing();
@@ -250,8 +223,9 @@ class Solver {
   void lagged(real* pitch, real* roll) const;
 
   const BodyModel* model_ = nullptr;
-  SolverConfig cfg_;
   const Gait* gait_ = nullptr;
+  GaitNumbers own_ = {};  // the gait's, from the model
+  void take(const Gait& g) { gait_ = &g, own_ = numbers_of(*model_, g); }
   const Gait* pending_ = nullptr;
   Kin k_;
   Direction direction_ = Direction::Forward;
@@ -263,7 +237,7 @@ class Solver {
   real s_tgt_[2] = {};
   real stance_tgt_ = 1;
   int w_tgt_ = 10;      // the gait's swing at the speed
-  int lw_ = kTrotWMin;  // the trot: the last pair's swing (the build-up)
+  int lw_ = 0;          // the trot: the last pair's swing (the build-up)
   bool halt_kept_[kLegs] = {};
   // the weight's path: (shift, roll) for this tick and the next kHorizon - 1
   real path_dx_[kHorizon] = {};

@@ -3,6 +3,130 @@
 namespace kilo {
 namespace planner {
 
+// Every field from the numbers: the one place that says which is which.
+template <int N, class T>
+static void copy(real (&to)[N], const T (&from)[N]) {
+  for (int i = 0; i < N; i++) to[i] = (real)from[i];
+}
+BodyModel::BodyModel(const ModelNumbers& n) {
+  l1_mm = (real)n.params.leg_l1_mm;
+  l2_mm = (real)n.params.leg_l2_mm;
+  foot_r_mm = (real)n.model.foot_r_mm;
+  length_mm = (real)n.params.leg_lb_mm;
+  track_mm = (real)n.params.leg_w_mm;
+  stand_com_x_mm = (real)n.model.stand_com_x_mm;
+  body = {(real)n.model.body_mass[0], (real)n.model.body_mass[1], (real)n.model.body_mass[2], (real)n.model.body_mass[3]};
+  battery = {(real)n.model.battery_mass[0], (real)n.model.battery_mass[1], (real)n.model.battery_mass[2], (real)n.model.battery_mass[3]};
+  pi = {(real)n.model.pi_mass[0], (real)n.model.pi_mass[1], (real)n.model.pi_mass[2], (real)n.model.pi_mass[3]};
+  upper_leg_g = (real)n.model.upper_leg_g;
+  upper_leg_at = (real)n.model.upper_leg_at;
+  lower_leg_g = (real)n.model.lower_leg_g;
+  lower_leg_at = (real)n.model.lower_leg_at;
+  servo_lag_ms = (real)n.model.servo_lag_ms;
+  servo_tau_ms = (real)n.model.servo_tau_ms;
+  slew_deg_per_tick = (real)n.params.slew_max_a16 / 16;
+  reach_frac = (real)n.model.reach_frac;
+  knee_max_deg = (real)n.model.knee_max_deg;
+  com_dx_mm = (real)n.model.correction.com_dx_mm;
+  com_dy_mm = (real)n.model.correction.com_dy_mm;
+  com_dz_mm = (real)n.model.correction.com_dz_mm;
+  imu_pitch_deg = (real)n.model.correction.imu_pitch_deg;
+  imu_roll_deg = (real)n.model.correction.imu_roll_deg;
+  tripod_lean_deg = (real)n.model.correction.tripod_lean_deg;
+  copy(leg_dz_mm, n.model.correction.leg_dz_mm);
+  tail.pivot_x = (real)n.model.tail.pivot_x_mm;
+  tail.pivot_z = (real)n.model.tail.pivot_z_mm;
+  tail.len = (real)n.model.tail.len_mm;
+  tail.droop_deg = (real)n.model.tail.droop_deg;
+  tail.axis_deg = (real)n.model.tail.axis_deg;
+  tail.sign = (real)n.model.tail.sign;
+  tail.g = (real)n.model.tail.g;
+  tail.com_frac = (real)n.model.tail.com_frac;
+  tail.servo_kgcm = (real)n.model.tail.servo_kgcm;
+  tail.mu = (real)n.model.tail.mu;
+  outline.rear_x = (real)n.model.outline.rear_x_mm;
+  outline.belly_z = (real)n.model.outline.belly_z_mm;
+  outline.haunch_z = (real)n.model.outline.haunch_z_mm;
+  outline.back_z = (real)n.model.outline.back_z_mm;
+  outline.pi_rear_x = (real)n.model.outline.pi_rear_x_mm;
+  outline.pi_top_z = (real)n.model.outline.pi_top_z_mm;
+  outline.nose_x = (real)n.model.outline.nose_x_mm;
+  outline.nose_z = (real)n.model.outline.nose_z_mm;
+  outline.half_width = (real)n.model.outline.half_width_mm;
+  outline.hip_r = (real)n.model.outline.hip_r_mm;
+  outline.knee_r = (real)n.model.outline.knee_r_mm;
+  outline.top_half_width = (real)n.model.outline.top_half_width_mm;
+  outline.floor_mu = (real)n.model.outline.floor_mu;
+  copy(frame_box_mm, n.model.inertia.frame_box_mm);
+  contact.foot_mu = (real)n.model.contact.foot_mu;
+  contact.stiffness_g_s2 = (real)n.model.contact.stiffness_g_s2;
+  contact.damping_g_s = (real)n.model.contact.damping_g_s;
+  head.neck_x_mm = (real)n.model.head.neck_x_mm;
+  head.neck_z_mm = (real)n.model.head.neck_z_mm;
+  head.len_mm = (real)n.model.head.len_mm;
+  head.half_width_mm = (real)n.model.head.half_width_mm;
+  head.pan_sign = (real)n.model.head.pan_sign;
+  head.ear_x_mm = (real)n.model.head.ear_x_mm;
+  head.ear_z_mm = (real)n.model.head.ear_z_mm;
+  head.chin_z_mm = (real)n.model.head.chin_z_mm;
+  head.g = (real)n.model.head.g;
+  head.com_x_mm = (real)n.model.head.com_x_mm;
+  head.com_z_mm = (real)n.model.head.com_z_mm;
+  copy(czp, n.model.servo.czp);
+  copy(servo_dir, n.model.servo.dir);
+  a2p_x1000 = (real)n.model.servo.a2p_x1000;
+  b_us = (real)n.model.servo.b_us;
+  copy(pulse_us, n.model.servo.pulse_us);
+  hold_kgcm = (real)n.model.servo.hold_kgcm;
+  probe_step_s = (real)n.model.servo.probe_step_s;
+  copy(servo_lag_d_ms, n.model.correction.servo_lag_d_ms);
+  copy(servo_tau_d_ms, n.model.correction.servo_tau_d_ms);
+  copy(servo_give, n.model.correction.servo_give);
+  steer_frac[0] = (real)n.model.travel.walk_steer_frac;
+  steer_frac[1] = (real)n.model.travel.trot_steer_frac;
+  steer_frac[2] = (real)n.model.travel.crawl_steer_frac;
+  turn_frac[0] = (real)n.model.travel.walk_turn_frac;
+  turn_frac[1] = (real)n.model.travel.trot_turn_frac;
+  turn_frac[2] = (real)n.model.travel.crawl_turn_frac;
+  yaw_dps[0] = (real)n.model.travel.walk_yaw_dps;
+  yaw_dps[1] = (real)n.model.travel.trot_yaw_dps;
+  yaw_dps[2] = (real)n.model.travel.crawl_yaw_dps;
+  turn_yaw_dps[0] = (real)n.model.travel.walk_turn_yaw_dps;
+  turn_yaw_dps[1] = (real)n.model.travel.trot_turn_yaw_dps;
+  turn_yaw_dps[2] = (real)n.model.travel.crawl_turn_yaw_dps;
+  ground_frac[0] = (real)n.model.travel.walk_ground_frac;
+  ground_frac[1] = (real)n.model.travel.trot_ground_frac;
+  ground_frac[2] = (real)n.model.travel.crawl_ground_frac;
+  trot_rock_extra_ms = (real)n.model.travel.trot_rock_extra_ms;
+  stop.walk_decel_mm_s2 = (double)n.model.travel.walk_stop_decel_mm_s2;
+  stop.trot_decel_mm_s2 = (double)n.model.travel.trot_stop_decel_mm_s2;
+  stop.slack_mm = (double)n.model.travel.stop_slack_mm;
+  stop.crawl_mm = (double)n.model.travel.crawl_stop_mm;
+  balance.kp_q8 = (uint8_t)n.balance.kp_q8;
+  balance.kd_ms = (uint8_t)n.balance.kd_ms;
+  balance.deadband_deg = (uint8_t)n.balance.deadband_deg;
+  balance.max_corr_deg = (uint8_t)n.balance.max_corr_deg;
+  balance.slew_deg_per_tick = (int)n.balance.slew_deg_per_tick;
+  balance.lowpass_shift = (int)n.balance.lowpass_shift;
+  fall.deg = (int)n.fall.deg;
+  fall.tripod_pitch_deg = (int)n.fall.tripod_pitch_deg;
+  fall.still_dps = (int)n.fall.still_dps;
+  fall.after_s = n.fall.samples * KILO_TICK_MS / 1000.0;
+  on_back_pitch_deg = (real)n.model.lying.on_back_pitch_deg;
+  on_back_roll_deg = (real)n.model.lying.on_back_roll_deg;
+  link_ms = (int)n.model.servo.link_ms;
+  leg_clear_mm = (real)n.model.outline.leg_clear_mm;
+  rear_shank_mm = (real)n.model.moves.rear_shank_mm;
+  sag_deg_per_kgcm = (real)n.model.correction.sag_deg_per_kg_cm;
+  stance_h_256 = (int)n.gait.stance_h_256;
+  xfade_ticks = (uint8_t)n.params.xfade_ticks;
+  gaits.fill(n.loops.gaits);
+  walk.fill(n.loops.walk);
+  heading.fill(n.loops.heading);
+  righting.fill(n.loops.righting);
+  feed.fill(n.loops.feed);
+}
+
 real BodyModel::total_g() const {
   return body.grams + battery.grams + pi.grams + 4 * (upper_leg_g + lower_leg_g);
 }

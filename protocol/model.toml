@@ -491,11 +491,10 @@ not_held = -32768
 stand_load_kgcm = 0.44
 
 # The loops: every gain, limit, time and count the mind's loops and beliefs act by, a table each
-# (docs/how-it-works.md, "Streams, stages and loops"). Each reaches code as KILO_LOOP_<LOOP>_<NAME>
-# (C, a list as ..._INIT) and LOOP_<LOOP>_<NAME> (Python), and is read in one place there; kilo_model.h has
-# each as a field too (Numbers::Loops), for code that is handed its numbers. The name ends in
-# its unit where it has one; a tick is link.tick_ms. All chosen or tuned by hand on the floor, none fitted
-# by the laptop yet. What a loop predicts from (the servos' response, how he turns, his masses) is [model].
+# (docs/how-it-works.md, "Streams, stages and loops"). Each reaches the mind as a field of the structure it is given
+# (kilo_model.h ModelNumbers, planner/model.h BodyModel) and Python as LOOP_<LOOP>_<NAME>; the thresholds of the
+# laptop's readers of recordings are macros too (KILO_LOOP_..., protocol/gen.py LAPTOP_LOOPS). The name ends in
+# its unit where it has one; a tick is link.tick_ms. Where each is from: standing.toml. What a loop predicts from (the servos' response, how he turns, his masses) is [model].
 
 # The heading hold (kernel/mind/engine/heading.h): a PI on the heading error, its command the trim that
 # bends the left and right strides.
@@ -726,8 +725,8 @@ stand_ticks = 40               # ticks: the board stands this long before a run'
 board_keys = 4                 # keys waiting on the board in the replay (its queue holds more: body/src/core/stream.h)
 
 # Walking (engine/solve.h, engine/gait.h, engine/clock.h, planner/errors.h): when a lift waits, when a
-# swinging foot lands early, how the weight is brought over the feet, and the steps' timing. Each gait's
-# own cycle, stride, lift and margin are the gaits' table (engine/gait.cpp).
+# swinging foot lands early, how the weight is brought over the feet, and the steps' timing. Each gait's own
+# cycle, stride, lift and margin: [loops.gaits].
 [loops.walk]
 gate_deg = 5.0                 # deg: no lift while he is off the plan by more than this
 hold_max_ticks = 25            # ticks: ...or while the weight is not there, for at most this long
@@ -779,6 +778,24 @@ halt_home_mm = 5.0             # mm: ...then steps home only the legs further of
 level_ticks = 5                # ticks: at the end the body levels over at least this and the servos' settling
 level_mm_s = 100.0             # mm/s: ...its shift going back at most this fast
 
+# Each gait's own numbers (engine/gait.h Gait: which legs lift together, and in what order), one for the walk, the trot and
+# the crawl, in that order. The longest strides (the longer side's, with the heading trim) are what the remote's fastest
+# level needs: the walk's 64 mm (at its 1 x, 58 mm/s, it steps 54 on the longer side in a 10-tick swing), the crawl's 60.
+[loops.gaits]
+gap_share = [[3, 1, 3, 1], [1, 1, 0, 0], [1, 1, 1, 1]]  # each group's share of the cycle's time on four feet, before its lift: the walk three before a hind leg's, one before a fore leg's (the weight crosses the diagonal there)
+swing_ticks = [10, 0, 15]      # ticks: a swing; the trot's (0) is [loops.walk] trot_swing_*, by the speed
+cycle_ticks = [48.0, 0.0, 127.5]  # ticks: the cycle at the gait's own cadence; the trot's (0): twice its swing and a tick
+stride_mm = [64.0, 52.0, 60.0] # mm: the longest stride at the gait's own cadence
+step_h_mm = [8.0, 8.0, 15.0]   # mm: the foot's lift at mid-swing
+body_h_256 = [205, 205, 179]   # /256 of L1 + L2: the body's height
+margin_mm = [3.5, -1.0, 8.0]   # mm: the weight this far inside the feet that stay down; under 0: none (the trot)
+default_mm_s = [58.0, 144.0, 0.0]  # mm/s: its 1 x speed; the crawl's (0): default_stride_mm over its stance
+default_stride_mm = [0.0, 0.0, 50.0]  # mm: ...that stride
+stride_slew_mm = [1.0, 0.75, 0.5]  # mm a tick: a side's stride's fastest change
+cycle_max_ticks = [0.0, 0.0, 200.0]  # ticks: the crawl's cycle is as long as this at most (slower: a longer stance)
+roll_max_deg = [6.0, 0.0, 12.0]  # deg: the body's roll the solver may use for the weight
+roll_cost = [16.0, 16.0, 4.0]  # a degree of it costs as this many mm of fore-aft shift (squared)
+
 # Getting up from a side or his back (engine/pop.h, tricks/model.h TrickGate; the trigger, mind.h). The
 # poses are built over his right side: the throwing (near) side is the right, mirrored for the left.
 # Angles in the board's joint degrees, a leg's as [shoulder, knee].
@@ -811,6 +828,176 @@ throw_near_hind_deg = [115, -9]   # deg: ...near hind leg, flat back
 throw_far_front_deg = [-3, 81]    # deg: ...far front leg, straight up
 throw_far_hind_deg = [0, -71]     # deg: ...far hind leg, straight up
 catch_tilt_deg = 17            # deg: the catch's head
+
+# The rear-up (engine/rear.h): how near an edge it goes, how fast, and its shapes. The crouch's shin: [model.moves].
+[loops.rear_up]
+back_margin_deg = 10.0         # deg: the stand is this much under the pitch past which the mind's watch stops him ...
+fall_room_deg = 5.0            # deg: ...and that this much under the board's fall reflex ([fall] tripod_pitch_deg)
+least_pitch_deg = 35.0         # deg: a stand lower than this is refused
+tail_deg = 0.0                 # deg: the tail straight back, centred under him, in every frame
+tuck_deg = [-15.0, 0.0]        # deg: the paws folded up in front (shoulder, knee)
+side_mm = 12.0                 # mm: the centre of mass at least this far inside the hind feet and the tail's tip, on the stand and the gather
+paw_clear_mm = 15.0            # mm: the front paws at least this far off the floor on the stand
+head_clear_mm = 3.0            # mm: the head at least this far from the front legs
+stop_rise_deg = 4.0            # deg: stopped on the way up, he may rise this much more
+slow_dps = 60.0                # deg/s: the largest joint's speed on all four feet, at tempo 1
+quick_dps = 450.0              # deg/s: ...while the hind legs carry more than they hold (gather, rear)
+lower_dps = 180.0              # deg/s: ...and off the stand onto the front feet, so that he does not pitch onto them
+reach_deg = [-50.0, 10.0]      # deg: the stretch: a front leg forward and up, opened (shoulder, knee)
+stop_ticks = 90                # ticks: stopped, he lands over this
+top_hold_ticks = 50            # ticks: the stand is held this long
+tempo_min = 0.5                # the tempo may be from this ...
+tempo_max = 2.0                # ...to this
+
+# The face wash (engine/paw.h, paw.cpp): the paw's way, and what the lean onto three feet may cost.
+[loops.wash_face]
+margin_mm = 7.0                # mm: the weight this far inside the three feet while the paw is up (held, not walked: twice the walk's 3.5)
+paw_x_mm = 43.0                # mm: the paw beside the muzzle: ahead of its shoulder ...
+paw_z_mm = 13.0                # mm: ...and below it, about as high as the cheek
+stroke_mm = 8.0                # mm: a stroke takes it this far down the face, and back up
+off_mm = 10.0                  # mm: first the paw just off the floor where it stood
+head_tilt_deg = -35            # deg: the head tilted down to meet it
+nod_deg = -6                   # deg: the head follows the paw down each stroke
+tempo_min = 0.5                # the tempo may be from this ...
+tempo_max = 2.0                # ...to this
+strokes_max = 8                # strokes at most
+lean_max_mm = 18               # mm: the body's shift over the three feet, at most
+lean_roll_max_deg = 8.0        # deg: ...and its roll
+roll_cost = 4.0                # a degree of roll costs as this many mm of shift (squared)
+
+# The pee (engine/pee.h, pee.cpp).
+[loops.pee]
+margin_mm = 10.0               # mm: the weight this far inside the three feet while the leg is up: the paw's 7 and the 3 the centre of mass may be off
+shoulder_deg = 75              # deg: the lifted leg: the original's raised pose, thigh forward and up beside the belly ...
+knee_deg = 0                   # deg: ...the lower leg straight out
+off_mm = 10.0                  # mm: first just off the floor where it stood
+tail_deg = 45                  # deg: the tail up ...
+twitch_deg = 15                # deg: ...and twitching this much
+pan_deg = -30                  # deg: the head turned back toward the leg
+tempo_min = 0.5                # the tempo may be from this ...
+tempo_max = 2.0                # ...to this
+twitches_max = 6               # twitches at most
+lean_max_mm = 25               # mm: the body's shift over the three feet, at most
+lean_roll_max_deg = 10.0       # deg: ...and its roll
+roll_cost = 4.0                # a degree of roll costs as this many mm of shift (squared)
+
+# The stretch (engine/stretch.h).
+[loops.stretch]
+front_reach_mm = 90.0          # mm: the front feet this far ahead of their shoulders ...
+front_drop_mm = 2.0            # mm: ...and this far below them
+hind_ahead_mm = 32.0           # mm: the hind feet this far forward of theirs, at standing depth
+pan_deg = 10                   # deg: the head ...
+tilt_deg = 45                  # deg: ...up
+tail_deg = -30                 # deg: the tail
+margin_mm = 15.0               # mm: the centre of mass at least this far inside the feet all along
+down_ticks = 20                # ticks: the way down: the original's pace from STAND
+hold_ticks = 100               # ticks: held this long (the original's)
+tempo_min = 0.5                # the tempo may be from this ...
+tempo_max = 2.0                # ...to this
+depth_min = 0.5                # the least depth, of the whole stretch
+
+# The moves from one posture to another (engine/posture.h).
+[loops.change]
+margin_mm = 7.5                # mm: the centre of mass this far inside what carries him, all along: the best way up from REST keeps 8.0 at its worst
+tie_mm = 0.5                   # mm: all at once wins over two stages no more than this better
+drop_max_mm = 6.0              # mm: the largest single topple (a rock onto a foot, not a fall)
+rate_deg_per_tick = 3.0        # deg a tick: tempo 1: the board's own pace (75 deg in POSTURE_TICKS)
+stage_min_ticks = 10           # ticks: a stage is never quicker than this at tempo 1
+stage_hold_ticks = 5           # ticks: between two stages
+end_hold_ticks = 5             # ticks: at the end, before the posture is latched
+stop_ticks = 40                # ticks: stopped, he goes to the end posture over this
+tempo_min = 0.5                # the tempo may be from this ...
+tempo_max = 1.5                # ...to this
+
+# What the rest finder and the predictor count as what (engine/rest.h, engine/predict.h). How far off his centre of
+# mass may be, and what is a knot: [loops.watch].
+[loops.foresee]
+touch_mm = 0.5                 # mm: a point this close to the floor touches it
+share_mm = 3.0                 # mm: a point this near the floor shares his weight (the legs give that much)
+tip_past_deg = 2.0             # deg: tipped this far past an edge he goes over it, or comes to rest beyond it
+travel_slack_deg = 0.5         # deg: an angle asked past a servo's travel by no more than this is not told (a frame's whole degrees)
+stance_deg = 10.0              # deg: with the centre of mass off, this far off the nominal is another stance: a rock
+balance_margin_mm = 10.0       # mm: the board corrects a frame he stands on all four feet this far inside
+
+# The trick dynamics (sim/dynamics.cpp). The floor: [model.contact].
+[loops.sim]
+carries_g = 5.0                # g: a point with less on it does not count as carrying him
+load_over_s = 0.1              # s: a servo's load is its mean over this, not an impact's peak
+give_max_deg = 25.0            # deg: a joint gives at most this
+
+# Light sleep (power/sleep.h).
+[loops.sleep]
+after_ms = 30000               # ms: laid down by A7, then nothing for this long: light sleep
+limp_ms = 3000                 # ms: laid down and nothing moving for this long: the servos off (the board's own way down takes 1 s, the servos a moment more)
+idle_ms = 120000               # ms: awake, lying in REST with nothing happening for this long: as after A7
+loop_ms = 10                   # ms: the loop's period asleep (awake: 1)
+net_every_ms = 10000           # ms: asleep with no link: a look for one this often ...
+net_look_ms = 3000             # ms: ...for this long
+save_wait_ms = 20000           # ms: the save before sleep is waited for at most this long
+soc_every_ms = 10000           # ms: the Pi's own clock and temperature are read this often
+
+# The self-measurement (measure/script.h, measure.h): how far each experiment goes, and when it stops.
+[loops.measure]
+level_max_deg = 10.0           # deg: it starts with his pitch and roll at most this
+stop_tilt_deg = 25.0           # deg: a tilt past this stops it
+stop_off_deg = 10.0            # deg: ...or this far from the model's (less the start's offset)
+lift_mm = 5                    # mm: a lifted foot's height: how far he can tip before the floor catches him
+ticks_per_mm = 6               # ticks a mm: a sweep's pace
+tip_extra_mm = 3               # mm: a sweep goes on this far past the tip
+tip_base_ticks = 10            # ticks: the tip's baseline is the mean of the lifted hold's last
+tip_rise_deg = 1.5             # deg: a tip: the tilt toward the lifted foot this far above the baseline ...
+tip_jump_deg = 1.0             # deg: ...and risen this much ...
+tip_jump_ticks = 8             # ticks: ...within this
+tip_up_share = 0.6             # tipped as the foot came up: this much of the model's tip
+lifted_ticks = 25              # ticks: the lifted hold (its lean is data)
+home_hold_ticks = 16           # ticks: an experiment's last hold, back at home
+step_pitch_mm = 6              # mm: the largest pitch stair: the front legs this much shorter, the back longer
+step_roll_mm = 4               # mm: the largest roll stair: the left legs shorter, the right longer
+stair_hold_ticks = 26          # ticks: a stair is held this long ...
+stair_move_ticks = 2           # ticks: ...after this long a move
+twist_x_mm = -20               # mm: the twist steps' feet: the body this far forward (-)
+splay_pitch_mm = 6             # mm: the splay's pitch
+splay_out_mm = 16              # mm: the front feet this far forward and the back feet as far back ...
+splay_in_mm = 14               # mm: ...and inward (the right hind shoulder's reach)
+roll_sweep_mm = 4              # mm: a rolled sweep away from the lifted foot
+roll_sweep_toward_mm = 3       # mm: ...and toward it (deeper leaves the mass too near the side)
+sweep_span_mm = 20             # mm: a sweep starts this far before the model's crossing and ends at most as far past
+roll_span_mm = 16              # mm: ...rolled (the feet's reach)
+rb_back_mm = 6                 # mm: the right hind foot's sweep starts this much further back ...
+rb_most_mm = 14                # mm: ...and ends here: that shoulder's pulse clamp with the foot up
+quick_up_ticks = 3             # ticks: a quick lift, a kick for the sway: up (or down) in this
+quick_hold_ticks = 25          # ticks: ...held up this long
+quick_down_ticks = 20          # ticks: ...and down again this long
+quick_repeats = 2              # ...this many times at each place
+quick_near_mm = 10             # mm: the places: the feet this far on the tripod's side of the crossing ...
+quick_far_mm = 20              # mm: ...and this far
+head_pan_deg = 45              # deg: the head turned this far each way
+tail_swing_deg = 45            # deg: the tail swung this far each way
+turn_ticks = 15                # ticks: ...each turn in this ...
+turn_hold_ticks = 25           # ticks: ...held this long ...
+turn_repeats = 3               # ...each way this many times
+
+# The eyes' timing (signal/signal.h) and brightness (guard/guard.h).
+[loops.eyes]
+level = 48                     # of 255: a colour's channels at this level
+flash_on_ms = 150              # ms: a quick flash: on ...
+flash_off_ms = 150             # ms: ...then off
+flashes = 3                    # of them
+wait_ms = 3000                 # ms: a signal waits at most this long for the guard's green
+busy_half_ms = 500             # ms: busy: this long on, this long off
+sleep_every_ms = 5000          # ms: light sleep: a blink this often ...
+sleep_blink_ms = 100           # ms: ...this long
+
+# The remote's levels (remote/remote.h): each a share of the gait's 1 x speed ([loops.gaits] default_mm_s). What a level
+# pushes with the trim, the engine's own solver says (kernel/host/tests/test_engine.cpp test_the_levels_are_honest).
+[loops.levels]
+walk = [0.4, 0.6, 0.8, 1.0, 1.1]  # the walk's five levels, both ways
+trot = [0.4, 0.7, 1.0, 1.25, 1.4]  # the trot's: 57.6 to 201.6 mm/s
+crawl = [0.4, 0.6, 0.8, 1.0, 1.15]  # the crawl's
+steer = [0.25, 0.5, 1.0]       # the steer's three (a share of the stride)
+trot_back = 3                  # the trot goes backward up to this level (its 8-tick swing)
+trot_long_from = 4             # the trot's long swing is from this level on ...
+trot_long_steer = 1            # ...where it steers at this many of the steer's levels only
 
 # Being where he was asked to be: standing, sitting or lying (intent/intent.h).
 [loops.intent]
@@ -1003,6 +1190,9 @@ lag_boots_min = 3              # boots a delay is said to be another than the mo
 # The original firmware's tricks (engine/skill.h).
 [loops.tricks]
 pace_pct = 50                  # they play at this % of its speed: 100 = its transform() pace, 50 = every move and pause twice as long (its own pace is too fast for him)
+legacy_step_us = 7400          # us: one pass of the original's transform(), worked out from its code (5.6 to 10.2 ms); no film of it has calibrated it
+legacy_delay_ms = 50           # ms: the unit of its delay byte
+posture_hold_ticks = 100       # ticks: one of its postures (buttUp) is held this long
 
 # What he feels (behaviour/drives.h): four drives, each 0 to 1; rates a second.
 [loops.drives]
@@ -1086,6 +1276,109 @@ trick_every_s = 40.0           # s: the mean wait between two tricks (drawn from
 trick_speed = 0.75             # the engine's tricks at this tempo (1.0: their own pace)
 trick_wait_s = 10              # s: a trick asked for waits this long for him to sit or stand ...
 trick_settle_s = 0.6           # s: ...and starts no sooner than this after he does
+trick_every_spread = [0.5, 1.5]  # ...the wait between two is drawn from this to this times trick_every_s
+trick_speed_range = [0.25, 3.98]  # ...and the tempo is kept in this
+wash_strokes_min = 2           # the face wash: this many strokes, or one or two more
+pee_twitches_min = 1           # the pee: this many twitches, or one or two more
+first_pause_s = [0.0, 2.0]     # s: the first move this much after settle_s ...
+sit_settle_s = 0.6             # s: ...sitting, after this ...
+sit_first_pause_s = [0.0, 1.0] # s: ...and this
+sit_first_look_s = [0.3, 1.5]  # s: sitting: the first look this soon
+sit_look_ahead_chance = 0.25   # sitting: a look goes straight ahead with this chance
+redraw_share = 0.5             # a move the model says tips or rocks him is drawn again this much smaller ...
+redraw_least = 0.2             # ...from a size over this; then none plays this time
+
+# How far and how fast the small moves go, standing (behaviour/alive.cpp plan_stand). [a, b]: drawn from a to b each time;
+# the side either way alike. turn: the way there; hold: how long there. The most a head or a tail goes: [loops.alive].
+[loops.idle_stand]
+look_pan_from_deg = 15.0       # deg: a look turns at least this far
+look_turn_s = [0.8, 1.4]       # s: ...
+look_hold_s = [1.0, 2.5]       # s: ...
+look_back_chance = 0.4         # ...then to the other side too with this chance
+look_back_turn_s = [1.2, 2.0]  # s: ...
+look_back_hold_s = [1.0, 2.0]  # s: ...
+glance_pan_from_deg = 25.0     # deg: a glance, quick, turns at least this far
+glance_turn_s = [0.25, 0.45]   # s: ...
+glance_hold_s = [0.4, 1.2]     # s: ...
+glance_tilt_deg = [-8.0, 12.0] # deg: ...
+scan_pan_from_deg = 30.0       # deg: a scan, from one side to the other, goes at least this far to each
+scan_tilt_deg = [-8.0, 10.0]   # deg: ...
+scan_turn_s = [1.0, 1.6]       # s: ...to the first side
+scan_hold_s = [0.2, 0.6]       # s: ...
+scan_across_s = [2.5, 3.5]     # s: ...across to the other
+scan_end_s = [0.4, 1.0]        # s: ...held there
+scan_tilt_change_deg = [-4.0, 4.0]  # deg: ...the tilt that much other
+cock_pan_deg = [5.0, 20.0]     # deg: the head cocked, as at a sound: this far to a side
+cock_turn_s = [0.6, 1.0]       # s: ...
+cock_hold_s = [1.0, 2.2]       # s: ...
+cock_up_chance = 0.7           # ...up with this chance, else down ...
+cock_tilt_from_deg = 8.0       # deg: ...at least this far
+tail_deg = [18.0, 35.0]        # deg: a swish of the tail: one way, the other, and a little back
+tail_turn_s = [0.3, 0.6]       # s: ...
+tail_hold_s = [0.05, 0.3]      # s: ...
+tail_last_share = 0.6          # ...the last this much of the first
+wave_from_deg = 20.0           # deg: a slow wave of the tail, side to side: at least this far
+wave_turn_s = [0.8, 1.3]       # s: ...
+wave_hold_s = 0.1              # s: ...
+wave_fade = 0.15               # ...each side this much of the first less
+twitch_deg = [10.0, 18.0]      # deg: two quick flicks of the tail
+twitch_turn_s = [0.12, 0.2]    # s: ...
+twitch_hold_s = 0.05           # s: ...
+twitch_rest_s = [0.3, 0.8]     # s: ...between them
+tail_side_from_deg = 25.0      # deg: the tail laid to one side: at least this far
+tail_side_turn_s = [0.8, 1.4]  # s: ...
+tail_side_hold_s = [1.5, 3.0]  # s: ...
+body_turn_s = [1.4, 2.2]       # s: the body's moves over his feet (shift, lean, height, dip) ...
+body_hold_s = [0.8, 1.8]       # s: ...
+shift_roll_deg = [1.0, 2.0]    # deg: the weight onto one side's feet
+lean_pitch_deg = [0.5, 1.2]    # deg: forward or back over the feet ...
+lean_mm = [2.0, 4.0]           # mm: ...
+crouch_mm = [2.0, 4.0]         # mm: a little lower ...
+rise_mm = [1.0, 2.0]           # mm: ...or higher
+dip_pitch_deg = [1.0, 2.0]     # deg: a shoulder dipping ...
+dip_roll_deg = [1.0, 1.8]      # deg: ...
+dip_mm = [0.0, 1.5]            # mm: ...
+sway_roll_deg = [1.0, 1.6]     # deg: a sway to one side and the other
+sway_turn_s = [1.5, 2.5]       # s: ...
+sway_across_s = [2.5, 3.5]     # s: ...
+sway_hold_s = 0.3              # s: ...
+stretch_turn_s = [2.0, 3.0]    # s: a small stretch, nose down and a little lower
+stretch_hold_s = [1.5, 2.5]    # s: ...
+stretch_pitch_deg = [2.0, 3.0] # deg: ...
+stretch_mm = [2.0, 3.0]        # mm: ...lower, and back
+body_look_pan_from_deg = 10.0  # deg: a move of the body has a look with it, at least this far ...
+body_swish_chance = 0.5        # ...and with this chance the tail
+swish_deg = [12.0, 28.0]       # deg: ...the tail with another move goes this far
+head_swish_chance = 0.45       # a move of the head has the tail with it under this ...
+head_after_chance = 0.7        # ...or after it under this
+after_deg = [15.0, 30.0]       # deg: ...
+after_turn_s = [0.35, 0.6]     # s: ...
+after_hold_s = 0.1             # s: ...
+after_back_share = 0.7         # ...back the other way this much of it
+tail_look_chance = 0.45        # a move of the tail has a look with it with this chance
+back_s = [1.0, 1.8]            # s: back to STAND
+
+# ...and sitting (behaviour/alive.cpp kSitMoves, which has each joint's share of the size).
+[loops.idle_sit]
+shift_deg = [4.0, 9.0]         # deg: the weight to one side
+lean_deg = [5.0, 12.0]         # deg: the shoulders forward
+dip_deg = [5.0, 10.0]          # deg: one shoulder down
+sway_deg = [3.0, 7.0]          # deg: to one side and the other
+stretch_deg = [8.0, 14.0]      # deg: the front legs stretched
+hips_deg = [4.0, 10.0]         # deg: the hips lower
+tail_deg = [15.0, 30.0]        # deg: a swish of the tail
+paw_deg = [20.0, 28.0]         # deg: a front paw lifted
+shrug_deg = [5.0, 10.0]        # deg: a shrug
+flinch_deg = [20.0, 20.0]      # deg: back from something very close
+turn_s = [0.5, 1.1]            # s: a frame's way ...
+hold_s = [0.3, 1.4]            # s: ...the last one held ...
+between_hold_s = [0.2, 0.6]    # s: ...the ones before it
+quick_turn_s = [0.25, 0.5]     # s: the tail's way ...
+quick_hold_s = [0.05, 0.3]     # s: ...and hold
+back_s = [0.6, 1.2]            # s: back to SIT
+flinch_turn_s = 0.25           # s: the flinch ...
+flinch_hold_s = 0.9            # s: ...held ...
+flinch_back_s = 1.0            # s: ...and back
 
 # His bodies: a new one here whenever his hardware changes in what he weighs, where, or what his joints do (a pack,
 # a part added or moved, a servo). The last is the one a build is for: it is compiled in, every block of a recording
@@ -1303,7 +1596,7 @@ upper_leg_at = 0.8
 lower_leg_g = 4
 lower_leg_at = 0.5
 # Everything below is also Kilo's body. It reaches code only through the
-# generated bindings (MODEL_* / KILO_MODEL_*) and BodyModel.
+# generated bindings (kilo_model.h, Python's MODEL_*) and BodyModel.
 #
 # The foot rectangle. The model takes the feet at x 0 to stand LEG_LB_MM x
 # LEG_W_MM apart (123 x 70: the shoulder axles' spacing and the track). The
@@ -1607,85 +1900,85 @@ exposure_lag = "UNMEASURED: how many frames after EXPOSURE a picture is the firs
 # What each number is, for `kilo model show`: [what, unit, where it comes from].
 # Python only (MODEL_ABOUT); keys are "name" for [model] and "table.name" below it.
 [model.about]
-foot_r_mm = ["the floor is this far below the centre of a foot's disc", "mm", "measured 2026-10-11"]
-reach_frac = ["a leg stretches to at most this share of its full length", "", "the body's limit (core/ik.h)"]
-knee_max_deg = ["a knee bends at most this far", "deg", "the body's limit (core/ik.h)"]
-stand_com_x_mm = ["centre of mass ahead of the shoulders' middle, standing", "mm", "measured 2026-11-14 (the owner, Pi mounted)"]
-body_mass = ["frame, head and tail servos: grams at x, y, z", "g, mm", "fitted so the whole gives the measured centre of mass (2026-11-14)"]
-battery_mass = ["the battery pack", "g, mm", "weighed 2026-10-15; its place the owner's 2026-11-14"]
-pi_mass = ["the Raspberry Pi on the back", "g, mm", "catalogue weight; its place estimated"]
-upper_leg_g = ["one upper leg with its knee servo", "g", "estimate"]
-upper_leg_at = ["...its centre this share of the way from shoulder to knee", "", "estimate"]
-lower_leg_g = ["one lower leg and foot", "g", "estimate"]
-lower_leg_at = ["...its centre this share of the way from knee to foot", "", "estimate"]
-"servo.czp" = ["each servo's zero, by joint id 0..15", "servo deg", "the board's CAL_VALUES, every boot from 32 on"]
-"servo.dir" = ["each servo turns this way for a positive joint angle, by joint id 0..15", "", "the body's joint table (body/src/core/joints.cpp)"]
-"servo.a2p_x1000" = ["the servo pulse per servo degree, times 1000", "us", "Kilo's EEPROM, read 2026-10-10"]
-"servo.b_us" = ["the servo pulse at servo angle 0", "us", "Kilo's EEPROM, read 2026-10-10"]
-"servo.pulse_us" = ["the body clamps every pulse to this range", "us", "the body (body/src/core/joints.cpp)"]
-"servo.hold_kgcm" = ["what the planners keep a held pose under", "kg cm", "estimate: held 0.47 always, gave way at a give load of 1.25 to 1.29 level, 1.47 leaned (boots 20, 21; kilo.measure.hold); the rear-up's stand held at 0.81 and gave way at 0.87 to 0.93 by each play's own lean"]
-"servo.link_ms" = ["TELEMETRY's age plus a key's way to the body, added to the servo's dead time", "ms", "estimate: the link's 20 ms tick and the board's"]
-"outline.leg_clear_mm" = ["a front leg's half thickness beside its plane, and room", "mm", "estimate"]
-"lying.on_back_pitch_deg" = ["on his back: what TELEMETRY's pitch reads", "deg", "the recorded get-ups from his back"]
-"lying.on_back_roll_deg" = ["...and its roll", "deg", "the recorded get-ups from his back"]
-"moves.rear_shank_mm" = ["the rear-up's crouch: a hind foot at most this far from under its knee", "mm", "a design choice (the shin upright)"]
-"servo.load_levels_kgcm" = ["the loads a move's time is counted at", "kg cm", "a design choice: 0.1 apart, about what the centre of mass 3 mm off does to the load"]
-"servo.probe_step_s" = ["how much longer than shown a probe may hold a load", "s", "a design choice: small beside the 2.4 s and more the hind shoulders carried before they gave way"]
-"travel.walk_stop_decel_mm_s2" = ["the distance guard's quick stop in the walk: its deceleration", "mm/s^2", "the planner's stop, its way at least doubled"]
-"travel.trot_stop_decel_mm_s2" = ["...in the trot", "mm/s^2", "the planner's stop, its way at least doubled"]
-"travel.stop_slack_mm" = ["...plus this way at any speed (the swing that lands)", "mm", "estimate"]
-"travel.crawl_stop_mm" = ["the crawl's stop: its lean as the legs square up", "mm", "the crawl's lean, up to 18 mm"]
-"tail.pivot_x_mm" = ["the tail's pivot, forward of the shoulders' middle", "mm", "the owner's ruler, 2026-11-16"]
-"tail.pivot_z_mm" = ["...and above the shoulder axles", "mm", "the owner's ruler, 2026-11-16"]
-"tail.len_mm" = ["the tail, pivot to tip", "mm", "the owner's ruler, 2026-11-16"]
-"tail.droop_deg" = ["the tail points this far below straight back at rest", "deg", "the owner's ruler, 2026-11-16"]
-"tail.axis_deg" = ["the tail servo's axis above straight back", "deg", "the owner's description, 2026-11-16"]
-"tail.g" = ["the tail's moving part", "g", "estimate"]
-"tail.com_frac" = ["...its centre this share of the way along", "", "estimate"]
-"tail.servo_kgcm" = ["what the tail's servo holds turned aside (at 0 the load goes through its shaft)", "kg cm", "estimate (the leg servos' stall, about 3, less a margin)"]
-"tail.mu" = ["the tail tip's friction on the floor", "", "estimate (the trick dynamics' 0.5)"]
-"outline.rear_x_mm" = ["the frame's back end", "mm", "estimate"]
-"outline.belly_z_mm" = ["the underside (battery), under the front axles", "mm", "estimate"]
-"outline.haunch_z_mm" = ["the underside's rear corners (the haunches), height", "mm", "fitted to the rear-ups of boots 22 and 25 (2026-12-04)"]
-"outline.back_z_mm" = ["the top of the frame at the rear", "mm", "estimate"]
-"outline.pi_rear_x_mm" = ["the Pi's rear edge", "mm", "estimate"]
-"outline.pi_top_z_mm" = ["the top edges he rolls over, height", "mm", "fitted to the get-ups on the floor, 2026-12-01"]
-"outline.top_half_width_mm" = ["...and how far out to each side", "mm", "fitted to the get-ups on the floor, 2026-12-01"]
-"outline.nose_x_mm" = ["the nose, forward", "mm", "estimate"]
-"outline.nose_z_mm" = ["the nose, height", "mm", "estimate"]
-"outline.half_width_mm" = ["half the frame's width", "mm", "estimate"]
-"outline.hip_r_mm" = ["the shoulder servo's housing and horn, as a ball this big about the axle's end", "mm", "fitted to the get-ups on the floor, 2026-12-01"]
-"outline.knee_r_mm" = ["the knee servo, as a ball this big about the knee", "mm", "fitted to the get-ups on the floor, 2026-12-01"]
-"outline.floor_mu" = ["friction of what he lies on: frame, head and feet sliding", "", "fitted to the get-ups on the floor, 2026-12-01 (boot 20 on a blanket)"]
-"head.neck_x_mm" = ["the neck (the head's pan axis), forward of the shoulders' middle", "mm", "estimate"]
-"head.neck_z_mm" = ["...and above the shoulder axles", "mm", "fitted to the get-ups on the floor, 2026-12-01"]
-"head.len_mm" = ["the head, neck to the end of the muzzle", "mm", "estimate"]
-"head.half_width_mm" = ["half the head's width", "mm", "estimate"]
-"head.ear_x_mm" = ["the tops of the ears, ahead of the neck", "mm", "estimate"]
-"head.ear_z_mm" = ["...and above it", "mm", "fitted to the get-ups on the floor, 2026-12-01"]
-"head.chin_z_mm" = ["the underside of the chin, below the neck", "mm", "estimate"]
-"head.g" = ["the head's moving part (tilt servo, sensor, shell)", "g", "fitted to the get-ups on the floor, 2026-12-01"]
-"head.com_x_mm" = ["...its centre ahead of the neck", "mm", "estimate"]
-"head.com_z_mm" = ["...and above it", "mm", "estimate"]
-"inertia.frame_box_mm" = ["the frame's mass spread as a box this size", "mm", "estimate"]
-"contact.foot_mu" = ["friction of the feet and the tail's tip on the floor he stands on", "", "NOT MEASURED: chosen; the tricks are checked from 0.3 to 1.0"]
-"contact.stiffness_g_s2" = ["a contact with the floor as a spring", "g/s^2", "NOT MEASURED: chosen stiff enough that he sinks under a millimetre"]
-"contact.damping_g_s" = ["...and its damping", "g/s", "NOT MEASURED: chosen, about half of critical"]
-"sensor.ultrasonic_height_mm" = ["the distance sensor above the floor, standing", "mm", "estimate (taken a little low)"]
-"sensor.ultrasonic_floor_tilt_deg" = ["looking down more than this, the sensor sees the floor", "deg", "estimate"]
-"camera.hidden_left_pct" = ["his face hides the picture's left side from the bottom up to this share of its height", "%", "measured on 998 pairs of his own reduced pictures of boot 44 in which the rest moved, the blurred edge (about 2 of 60 rows) counted as face"]
-"camera.hidden_bottom_pct" = ["... and its bottom from the left to this share of its width", "%", "measured, as hidden_left_pct; the blurred edge is about 6 of 80 columns"]
-"camera_motion.cols" = ["the grid of blocks the picture is matched in: across", "", "chosen: a block is 10 px of an 80 x 60 picture, 20 of a 160 x 120 one"]
-"camera_motion.rows" = ["...and down", "", "chosen, as cols"]
-"camera_motion.search_pct" = ["the largest shift between two frames it looks for, each way, as a share of the picture's width", "%", "chosen; how fast his picture moves is not measured"]
-"camera_motion.search_deg" = ["the largest turn about the optical axis it looks for, each way", "deg", "chosen; how fast his picture turns is not measured"]
-"camera_motion.search_turns" = ["...in this many steps", "", "chosen: a step moves the picture's corner less than a pixel of the 40 x 30 picture it searches"]
-"camera_motion.contrast_min" = ["a block takes part in the search from this spread of its brightness (rms)", "grey levels", "chosen on made pictures; the camera's noise is not measured"]
-"camera_motion.texture_min" = ["a block is measured from this mean squared gradient in its weakest direction", "(grey levels a pixel)^2", "chosen on made pictures; the camera's noise is not measured"]
-"camera_motion.match_pct" = ["a block's two places are the same thing from this likeness (squared correlation)", "%", "chosen on made pictures"]
-"camera_motion.agree_width_pct" = ["a block agrees with the picture's motion within this share of the picture's width (1 px of 160)", "%", "chosen on made pictures"]
-"camera_motion.blocks" = ["score of how many blocks have texture, and of how many agree", "", "chosen on made pictures"]
-"camera_motion.fit_pct" = ["score of how alike the pictures are at the best shift", "%", "chosen on made pictures"]
-"camera_motion.margin_pct" = ["score of how much better the best shift is than any other", "%", "chosen on made pictures"]
-"camera_motion.agree_pct" = ["score of the share of the measured blocks that agree", "%", "chosen on made pictures"]
-"camera_motion.lead_pct" = ["score of how many more blocks agree than share another motion", "%", "chosen on made pictures"]
+foot_r_mm = ["the floor is this far below the centre of a foot's disc", "mm", "MEASURED: 2026-10-11"]
+reach_frac = ["a leg stretches to at most this share of its full length", "", "GIVEN: the body's limit (core/ik.h)"]
+knee_max_deg = ["a knee bends at most this far", "deg", "GIVEN: the body's limit (core/ik.h)"]
+stand_com_x_mm = ["centre of mass ahead of the shoulders' middle, standing", "mm", "MEASURED: 2026-11-14 (the owner, Pi mounted)"]
+body_mass = ["frame, head and tail servos: grams at x, y, z", "g, mm", "MEASURED: fitted so the whole gives the measured centre of mass (2026-11-14)"]
+battery_mass = ["the battery pack", "g, mm", "MEASURED: weighed 2026-10-15; its place the owner's 2026-11-14"]
+pi_mass = ["the Raspberry Pi on the back", "g, mm", "GIVEN: catalogue weight; its place estimated"]
+upper_leg_g = ["one upper leg with its knee servo", "g", "CHOSEN: estimate; to measure it: a leg taken off and weighed, its balance point found (item 6)"]
+upper_leg_at = ["...its centre this share of the way from shoulder to knee", "", "CHOSEN: estimate; to measure it: a leg taken off and weighed, its balance point found (item 6)"]
+lower_leg_g = ["one lower leg and foot", "g", "CHOSEN: estimate; to measure it: a leg taken off and weighed, its balance point found (item 6)"]
+lower_leg_at = ["...its centre this share of the way from knee to foot", "", "CHOSEN: estimate; to measure it: a leg taken off and weighed, its balance point found (item 6)"]
+"servo.czp" = ["each servo's zero, by joint id 0..15", "servo deg", "GIVEN: the board's CAL_VALUES, every boot from 32 on"]
+"servo.dir" = ["each servo turns this way for a positive joint angle, by joint id 0..15", "", "GIVEN: the body's joint table (body/src/core/joints.cpp)"]
+"servo.a2p_x1000" = ["the servo pulse per servo degree, times 1000", "us", "GIVEN: Kilo's EEPROM, read 2026-10-10"]
+"servo.b_us" = ["the servo pulse at servo angle 0", "us", "GIVEN: Kilo's EEPROM, read 2026-10-10"]
+"servo.pulse_us" = ["the body clamps every pulse to this range", "us", "GIVEN: the body (body/src/core/joints.cpp)"]
+"servo.hold_kgcm" = ["what the planners keep a held pose under", "kg cm", "CHOSEN: estimate: held 0.47 always, gave way at a give load of 1.25 to 1.29 level, 1.47 leaned (boots 20, 21; kilo.measure.hold); the rear-up's stand held at 0.81 and gave way at 0.87 to 0.93 by each play's own lean; to measure it: the loads of recorded plays that held and that gave way (kilo.logs.limits) (item 10)"]
+"servo.link_ms" = ["TELEMETRY's age plus a key's way to the body, added to the servo's dead time", "ms", "CHOSEN: estimate: the link's 20 ms tick and the board's; to measure it: TELEMETRY's age and a key's way from a recording's BOARD_CLOCK and JOINTS (item 75)"]
+"outline.leg_clear_mm" = ["a front leg's half thickness beside its plane, and room", "mm", "CHOSEN: estimate; to measure it: a ruler on him (item 6)"]
+"lying.on_back_pitch_deg" = ["on his back: what TELEMETRY's pitch reads", "deg", "MEASURED: the recorded get-ups from his back"]
+"lying.on_back_roll_deg" = ["...and its roll", "deg", "MEASURED: the recorded get-ups from his back"]
+"moves.rear_shank_mm" = ["the rear-up's crouch: a hind foot at most this far from under its knee", "mm", "CHOSEN: a design choice (the shin upright); to measure it: rear-ups recorded with the shin less upright (item 170)"]
+"servo.load_levels_kgcm" = ["the loads a move's time is counted at", "kg cm", "CHOSEN: a design choice: 0.1 apart, about what the centre of mass 3 mm off does to the load; to measure it: none: only how finely a load is told (item 10)"]
+"servo.probe_step_s" = ["how much longer than shown a probe may hold a load", "s", "CHOSEN: a design choice: small beside the 2.4 s and more the hind shoulders carried before they gave way; to measure it: recorded probes: what step ends in a servo that gives way (item 170)"]
+"travel.walk_stop_decel_mm_s2" = ["the distance guard's quick stop in the walk: its deceleration", "mm/s^2", "CHOSEN: the planner's stop, its way at least doubled; to measure it: quick stops at a wall, the distance sensor read before and after (kilo log wall) (item 81)"]
+"travel.trot_stop_decel_mm_s2" = ["...in the trot", "mm/s^2", "CHOSEN: the planner's stop, its way at least doubled; to measure it: quick stops at a wall, the distance sensor read before and after (kilo log wall) (item 81)"]
+"travel.stop_slack_mm" = ["...plus this way at any speed (the swing that lands)", "mm", "CHOSEN: estimate; to measure it: quick stops at a wall, the distance sensor read before and after (kilo log wall) (item 81)"]
+"travel.crawl_stop_mm" = ["the crawl's stop: its lean as the legs square up", "mm", "CHOSEN: the crawl's lean, up to 18 mm; to measure it: quick stops at a wall, the distance sensor read before and after (kilo log wall) (item 81)"]
+"tail.pivot_x_mm" = ["the tail's pivot, forward of the shoulders' middle", "mm", "MEASURED: the owner's ruler, 2026-11-16"]
+"tail.pivot_z_mm" = ["...and above the shoulder axles", "mm", "MEASURED: the owner's ruler, 2026-11-16"]
+"tail.len_mm" = ["the tail, pivot to tip", "mm", "MEASURED: the owner's ruler, 2026-11-16"]
+"tail.droop_deg" = ["the tail points this far below straight back at rest", "deg", "MEASURED: the owner's ruler, 2026-11-16"]
+"tail.axis_deg" = ["the tail servo's axis above straight back", "deg", "GIVEN: the owner's description, 2026-11-16; not measured"]
+"tail.g" = ["the tail's moving part", "g", "CHOSEN: estimate; to measure it: the tail taken off and weighed; its servo loaded until it gives (item 6)"]
+"tail.com_frac" = ["...its centre this share of the way along", "", "CHOSEN: estimate; to measure it: the tail taken off and weighed; its servo loaded until it gives (item 6)"]
+"tail.servo_kgcm" = ["what the tail's servo holds turned aside (at 0 the load goes through its shaft)", "kg cm", "CHOSEN: estimate (the leg servos' stall, about 3, less a margin); to measure it: the tail taken off and weighed; its servo loaded until it gives (item 6)"]
+"tail.mu" = ["the tail tip's friction on the floor", "", "CHOSEN: estimate (the trick dynamics' 0.5); to measure it: the tail's tip dragged over his floor with a spring scale (item 68)"]
+"outline.rear_x_mm" = ["the frame's back end", "mm", "CHOSEN: estimate; to measure it: a ruler on him (item 6)"]
+"outline.belly_z_mm" = ["the underside (battery), under the front axles", "mm", "CHOSEN: estimate; to measure it: a ruler on him (item 6)"]
+"outline.haunch_z_mm" = ["the underside's rear corners (the haunches), height", "mm", "MEASURED: fitted to the rear-ups of boots 22 and 25 (2026-12-04)"]
+"outline.back_z_mm" = ["the top of the frame at the rear", "mm", "CHOSEN: estimate; to measure it: a ruler on him (item 6)"]
+"outline.pi_rear_x_mm" = ["the Pi's rear edge", "mm", "CHOSEN: estimate; to measure it: a ruler on him (item 6)"]
+"outline.pi_top_z_mm" = ["the top edges he rolls over, height", "mm", "MEASURED: fitted to the get-ups on the floor, 2026-12-01"]
+"outline.top_half_width_mm" = ["...and how far out to each side", "mm", "MEASURED: fitted to the get-ups on the floor, 2026-12-01"]
+"outline.nose_x_mm" = ["the nose, forward", "mm", "CHOSEN: estimate; to measure it: a ruler on him (item 6)"]
+"outline.nose_z_mm" = ["the nose, height", "mm", "CHOSEN: estimate; to measure it: a ruler on him (item 6)"]
+"outline.half_width_mm" = ["half the frame's width", "mm", "CHOSEN: estimate; to measure it: a ruler on him (item 6)"]
+"outline.hip_r_mm" = ["the shoulder servo's housing and horn, as a ball this big about the axle's end", "mm", "MEASURED: fitted to the get-ups on the floor, 2026-12-01"]
+"outline.knee_r_mm" = ["the knee servo, as a ball this big about the knee", "mm", "MEASURED: fitted to the get-ups on the floor, 2026-12-01"]
+"outline.floor_mu" = ["friction of what he lies on: frame, head and feet sliding", "", "MEASURED: fitted to the get-ups on the floor, 2026-12-01 (boot 20 on a blanket)"]
+"head.neck_x_mm" = ["the neck (the head's pan axis), forward of the shoulders' middle", "mm", "CHOSEN: estimate; to measure it: a ruler on the head; the head taken off and weighed (item 6)"]
+"head.neck_z_mm" = ["...and above the shoulder axles", "mm", "MEASURED: fitted to the get-ups on the floor, 2026-12-01"]
+"head.len_mm" = ["the head, neck to the end of the muzzle", "mm", "CHOSEN: estimate; to measure it: a ruler on the head; the head taken off and weighed (item 6)"]
+"head.half_width_mm" = ["half the head's width", "mm", "CHOSEN: estimate; to measure it: a ruler on the head; the head taken off and weighed (item 6)"]
+"head.ear_x_mm" = ["the tops of the ears, ahead of the neck", "mm", "CHOSEN: estimate; to measure it: a ruler on the head; the head taken off and weighed (item 6)"]
+"head.ear_z_mm" = ["...and above it", "mm", "MEASURED: fitted to the get-ups on the floor, 2026-12-01"]
+"head.chin_z_mm" = ["the underside of the chin, below the neck", "mm", "CHOSEN: estimate; to measure it: a ruler on the head; the head taken off and weighed (item 6)"]
+"head.g" = ["the head's moving part (tilt servo, sensor, shell)", "g", "MEASURED: fitted to the get-ups on the floor, 2026-12-01"]
+"head.com_x_mm" = ["...its centre ahead of the neck", "mm", "CHOSEN: estimate; to measure it: a ruler on the head; the head taken off and weighed (item 6)"]
+"head.com_z_mm" = ["...and above it", "mm", "CHOSEN: estimate; to measure it: a ruler on the head; the head taken off and weighed (item 6)"]
+"inertia.frame_box_mm" = ["the frame's mass spread as a box this size", "mm", "CHOSEN: estimate; to measure it: him swung on a thread and timed (item 6)"]
+"contact.foot_mu" = ["friction of the feet and the tail's tip on the floor he stands on", "", "CHOSEN: the tricks are checked from 0.3 to 1.0; to measure it: a foot dragged with a spring scale; a drop on one foot recorded (item 68)"]
+"contact.stiffness_g_s2" = ["a contact with the floor as a spring", "g/s^2", "CHOSEN: stiff enough that he sinks under a millimetre; to measure it: a foot dragged with a spring scale; a drop on one foot recorded (item 68)"]
+"contact.damping_g_s" = ["...and its damping", "g/s", "CHOSEN: about half of critical; to measure it: a foot dragged with a spring scale; a drop on one foot recorded (item 68)"]
+"sensor.ultrasonic_height_mm" = ["the distance sensor above the floor, standing", "mm", "CHOSEN: estimate (taken a little low); to measure it: a ruler from the floor to the sensor; the tilt at which the reading becomes the floor's (item 6)"]
+"sensor.ultrasonic_floor_tilt_deg" = ["looking down more than this, the sensor sees the floor", "deg", "CHOSEN: estimate; to measure it: a ruler from the floor to the sensor; the tilt at which the reading becomes the floor's (item 6)"]
+"camera.hidden_left_pct" = ["his face hides the picture's left side from the bottom up to this share of its height", "%", "MEASURED: on 998 pairs of his own reduced pictures of boot 44 in which the rest moved, the blurred edge (about 2 of 60 rows) counted as face"]
+"camera.hidden_bottom_pct" = ["... and its bottom from the left to this share of its width", "%", "MEASURED: as hidden_left_pct; the blurred edge is about 6 of 80 columns"]
+"camera_motion.cols" = ["the grid of blocks the picture is matched in: across", "", "CHOSEN: a block is 10 px of an 80 x 60 picture, 20 of a 160 x 120 one; to measure it: kilo.logs stages --set over recorded walks and head moves, against the gyro (item 73)"]
+"camera_motion.rows" = ["...and down", "", "CHOSEN: as cols; to measure it: kilo.logs stages --set over recorded walks and head moves, against the gyro (item 73)"]
+"camera_motion.search_pct" = ["the largest shift between two frames it looks for, each way, as a share of the picture's width", "%", "CHOSEN: how fast his picture moves is not measured; to measure it: kilo.logs stages --set over recorded walks and head moves, against the gyro (item 73)"]
+"camera_motion.search_deg" = ["the largest turn about the optical axis it looks for, each way", "deg", "CHOSEN: how fast his picture turns is not measured; to measure it: kilo.logs stages --set over recorded walks and head moves, against the gyro (item 73)"]
+"camera_motion.search_turns" = ["...in this many steps", "", "CHOSEN: a step moves the picture's corner less than a pixel of the 40 x 30 picture it searches; to measure it: kilo.logs stages --set over recorded walks and head moves, against the gyro (item 73)"]
+"camera_motion.contrast_min" = ["a block takes part in the search from this spread of its brightness (rms)", "grey levels", "CHOSEN: on made pictures; the camera's noise is not measured; to measure it: kilo.logs stages --set over recorded walks and head moves, against the gyro (item 73)"]
+"camera_motion.texture_min" = ["a block is measured from this mean squared gradient in its weakest direction", "(grey levels a pixel)^2", "CHOSEN: on made pictures; the camera's noise is not measured; to measure it: kilo.logs stages --set over recorded walks and head moves, against the gyro (item 73)"]
+"camera_motion.match_pct" = ["a block's two places are the same thing from this likeness (squared correlation)", "%", "CHOSEN: on made pictures; to measure it: kilo.logs stages --set over recorded walks and head moves, against the gyro (item 73)"]
+"camera_motion.agree_width_pct" = ["a block agrees with the picture's motion within this share of the picture's width (1 px of 160)", "%", "CHOSEN: on made pictures; to measure it: kilo.logs stages --set over recorded walks and head moves, against the gyro (item 73)"]
+"camera_motion.blocks" = ["score of how many blocks have texture, and of how many agree", "", "CHOSEN: on made pictures; to measure it: kilo.logs stages --set over recorded walks and head moves, against the gyro (item 73)"]
+"camera_motion.fit_pct" = ["score of how alike the pictures are at the best shift", "%", "CHOSEN: on made pictures; to measure it: kilo.logs stages --set over recorded walks and head moves, against the gyro (item 73)"]
+"camera_motion.margin_pct" = ["score of how much better the best shift is than any other", "%", "CHOSEN: on made pictures; to measure it: kilo.logs stages --set over recorded walks and head moves, against the gyro (item 73)"]
+"camera_motion.agree_pct" = ["score of the share of the measured blocks that agree", "%", "CHOSEN: on made pictures; to measure it: kilo.logs stages --set over recorded walks and head moves, against the gyro (item 73)"]
+"camera_motion.lead_pct" = ["score of how many more blocks agree than share another motion", "%", "CHOSEN: on made pictures; to measure it: kilo.logs stages --set over recorded walks and head moves, against the gyro (item 73)"]

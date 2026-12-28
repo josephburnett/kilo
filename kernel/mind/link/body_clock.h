@@ -6,13 +6,14 @@
 #define KILO_MIND_LINK_BODY_CLOCK_H
 #include <stdint.h>
 #include "link/consts.h"
+#include "proto/kilo_model.h"
 
 namespace kilo {
 
-// (spec [loops.feed])
-constexpr int kClockWindow = KILO_LOOP_FEED_CLOCK_WINDOW_FRAMES;
-constexpr int64_t kClockBehindUs = KILO_LOOP_FEED_CLOCK_BEHIND_TICKS * (int64_t)kTickUs;
-constexpr int kClockResetFrames = KILO_LOOP_FEED_CLOCK_RESET_FRAMES;
+// (spec [loops.feed]; they size its memory)
+constexpr int kClockWindow = kSpec.loops.feed.clock_window_frames;
+constexpr int64_t kClockBehindUs = kSpec.loops.feed.clock_behind_ticks * (int64_t)kTickUs;
+constexpr int kClockResetFrames = kSpec.loops.feed.clock_reset_frames;
 
 // The body's tick, estimated from TELEMETRY arrival times (the body's
 // clock): body time = local time + the largest (tick x 20 ms - arrival)

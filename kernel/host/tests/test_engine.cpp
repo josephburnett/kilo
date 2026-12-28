@@ -129,9 +129,9 @@ void test_every_gait_walks_inside_its_limits() {
     CHECKF(w.in_range, "%s: a foot outside POSE's range", g.name);
     CHECKF(w.fastest <= 10.0, "%s: a joint turned %.1f deg in a tick (the body's slew: 10)", g.name, w.fastest);
     CHECKF(w.most_up == g.group_size, "%s: %d feet up at once", g.name, w.most_up);
-    if (g.margin_mm >= 0)
-      CHECKF(w.min_margin >= g.margin_mm - 1.5, "%s: the weight %.2f mm inside three feet (target %.1f)", g.name,
-             w.min_margin, (double)g.margin_mm);
+    if (numbers_of(kBody, g).margin_mm >= 0)
+      CHECKF(w.min_margin >= numbers_of(kBody, g).margin_mm - 1.5, "%s: the weight %.2f mm inside three feet (target %.1f)", g.name,
+             w.min_margin, (double)numbers_of(kBody, g).margin_mm);
     double v = w.dist / ((w.ticks - 1) * 0.02);
     CHECKF(v > 0.6 * tm.speed_mm_s && v < 1.2 * tm.speed_mm_s, "%s: %.1f mm/s for %.1f", g.name, v,
            (double)tm.speed_mm_s);
@@ -191,7 +191,7 @@ void test_the_planned_stop_ends_at_home() {
     walk(s, 400);
     s.stop();
     walk(s, 1500);
-    check_home(s, g.name, kRecentredMm + (real)0.5);
+    check_home(s, g.name, kBody.walk.home_mm + (real)0.5);
   }
 }
 
@@ -205,12 +205,12 @@ void test_the_quick_stop() {
     s.halt();
     CHECK(s.halting() && s.stopping());
     int t = 0;
-    for (; t < kHaltHoldTicks && !s.done(); t++) {
+    for (; t < kBody.walk.halt_hold_ticks && !s.done(); t++) {
       const TickPlan& p = s.next();
-      if (t >= kCatchTicks) CHECKF(p.lifting == 0, "%s: feet up %x %d ticks after the halt", g.name, p.lifting, t);
+      if (t >= kBody.walk.catch_ticks) CHECKF(p.lifting == 0, "%s: feet up %x %d ticks after the halt", g.name, p.lifting, t);
     }
     walk(s, 1500);
-    check_home(s, g.name, kHaltSquareMm + (real)0.5, kept);
+    check_home(s, g.name, kBody.walk.halt_home_mm + (real)0.5, kept);
   }
 }
 
@@ -235,24 +235,24 @@ void test_the_clock_waits_for_the_gate_and_lands_a_caught_foot() {
   s.start(*find_gait("walk"), Direction::Forward, -1, 0);
   walk(s, 200);
   while (s.last().lifting != 0) s.next();  // four feet down
-  s.observe(s.config().gate_deg + 3, 0);    // off the plan: no lift
+  s.observe(s.model().walk.gate_deg + 3, 0);    // off the plan: no lift
   uint32_t holds = s.stats().holds;
-  for (int t = 0; t < s.config().hold_max + 5; t++) {
+  for (int t = 0; t < s.model().walk.hold_max_ticks + 5; t++) {
     const TickPlan& p = s.next();
-    if (s.stats().holds - holds < (uint32_t)s.config().hold_max)
+    if (s.stats().holds - holds < (uint32_t)s.model().walk.hold_max_ticks)
       CHECKF(p.lifting == 0, "tick %d: lifted %x while off the plan", t, p.lifting);
   }
-  CHECKF(s.stats().holds - holds == (uint32_t)s.config().hold_max, "holds %u", (unsigned)(s.stats().holds - holds));
+  CHECKF(s.stats().holds - holds == (uint32_t)s.model().walk.hold_max_ticks, "holds %u", (unsigned)(s.stats().holds - holds));
   s.observe(0, 0);
   while (s.last().lifting == 0) s.next();
   int leg = 0;
   while (!(s.last().lifting & (1u << leg))) leg++;
   // tip toward the swinging leg: + roll for a left leg, + pitch for a front one
-  const real tip = s.config().catch_deg + 3;
+  const real tip = s.model().walk.catch_deg + 3;
   s.observe(planner::kFront[leg] ? tip : -tip, 0);
   uint32_t catches = s.stats().catches;
   int t = 0;
-  for (; t < kCatchTicks + 2 && (s.last().lifting & (1u << leg)); t++) s.next();
+  for (; t < kBody.walk.catch_ticks + 2 && (s.last().lifting & (1u << leg)); t++) s.next();
   CHECKF(s.stats().catches == catches + 1 && !(s.last().lifting & (1u << leg)), "caught %u, down after %d ticks",
          (unsigned)(s.stats().catches - catches), t);
   s.observe(0, 0);
@@ -365,11 +365,11 @@ void test_the_pop() {
   for (int k = 0; k < kJoints; k++) CHECK(std::abs(th.ang[k] - w.ang[k]) <= th.dur * 10);
   // the head: rc's turn (30, then 62 away from the throwing legs: [model.head] pan_sign +1, inferred); not
   // known which way it turns, it comes down to what clears either way; toward the throwing legs, further
-  CHECKF(p.head_clear_mm() > 0 && w.ang[0] == kPopPanWind && th.ang[0] == kPopPanThrow, "clear %.2f pan %d",
+  CHECKF(p.head_clear_mm() > 0 && w.ang[0] == kBody.righting.wind_pan_deg && th.ang[0] == kBody.righting.throw_pan_deg, "clear %.2f pan %d",
          (double)p.head_clear_mm(), th.ang[0]);
   planner::BodyModel other = m;
   other.head.pan_sign = 0;
-  CHECK(p.build(other, PopGoal()) && p.trick().frames[2].ang[0] > 0 && p.trick().frames[2].ang[0] < kPopPanThrow &&
+  CHECK(p.build(other, PopGoal()) && p.trick().frames[2].ang[0] > 0 && p.trick().frames[2].ang[0] < kBody.righting.throw_pan_deg &&
         p.head_clear_mm() >= 0);
   other.head.pan_sign = -1;
   CHECK(p.build(other, PopGoal()) && p.trick().frames[2].ang[0] <= 20 && p.head_clear_mm() >= 0);
@@ -404,29 +404,29 @@ void test_the_pop() {
   // the other, then the better
   PopReach same;  // both sides alike: the lean decides (rc's rule)
   PopHistory h;
-  CHECK(!pop_plan(true, false, -177 * 16, h, same).left && pop_plan(true, false, 177 * 16, h, same).left);
-  CHECK(pop_plan(false, true, 100 * 16, h, same).left && !pop_plan(false, false, -100 * 16, h, same).left);
-  CHECK(pop_plan(true, false, -177 * 16, h, same).windup == 1);
+  CHECK(!pop_plan(m, true, false, -177 * 16, h, same).left && pop_plan(m, true, false, 177 * 16, h, same).left);
+  CHECK(pop_plan(m, false, true, 100 * 16, h, same).left && !pop_plan(m, false, false, -100 * 16, h, same).left);
+  CHECK(pop_plan(m, true, false, -177 * 16, h, same).windup == 1);
   // Kilo's reach: over his right from his back, also leaning to his left (boot 20's start: roll +176.8; a side's
   // reach a degree apart is the same push); lying on a side, still over that side
-  CHECK(!pop_plan(true, false, 2829, h, reach).left && pop_plan(false, true, 100 * 16, h, reach).left);
+  CHECK(!pop_plan(m, true, false, 2829, h, reach).left && pop_plan(m, false, true, 100 * 16, h, reach).left);
   PopReach close;
   close.hind[0] = 97;
   close.hind[1] = (real)97.8;
-  CHECK(pop_plan(true, false, 177 * 16, h, close).left && !pop_plan(true, false, -177 * 16, h, close).left);
+  CHECK(pop_plan(m, true, false, 177 * 16, h, close).left && !pop_plan(m, true, false, -177 * 16, h, close).left);
   PopReach flipped;  // the left pushes further: over his left
   flipped.hind[0] = 97;
   flipped.hind[1] = 91;
-  CHECK(pop_plan(true, false, -177 * 16, h, flipped).left);
+  CHECK(pop_plan(m, true, false, -177 * 16, h, flipped).left);
   h.n = 1;
   h.left[0] = false;
   h.best_a16[0] = 150 * 16;
-  PopGoal g2 = pop_plan(true, false, -177 * 16, h, reach);
+  PopGoal g2 = pop_plan(m, true, false, -177 * 16, h, reach);
   CHECK(g2.left && g2.windup == 1);
   h.n = 2;
   h.left[1] = true;
   h.best_a16[1] = 120 * 16;
-  PopGoal g3 = pop_plan(true, false, -177 * 16, h, reach);
+  PopGoal g3 = pop_plan(m, true, false, -177 * 16, h, reach);
   CHECK(g3.left && g3.windup == 0);
   // what the model says of it, from where he lies (on his back, roll +176.8): the wind-up on his back
   // (TELEMETRY pitch about +-180, reflected; roll about 180), the throw's mark on his right side (85 from
@@ -437,10 +437,10 @@ void test_the_pop() {
              std::abs(p.pitch(0)) > 165,
          "lie %.1f %.1f wind %.1f %.1f", (double)p.lie_pitch(), (double)p.lie_roll(), (double)p.pitch(0),
          (double)p.roll(0));
-  CHECK(p.roll(1) == p.roll(0) && p.pitch(1) == p.pitch(0) && p.roll(2) == -kPopCatchDeg &&
+  CHECK(p.roll(1) == p.roll(0) && p.pitch(1) == p.pitch(0) && p.roll(2) == -kBody.righting.catch_deg &&
         std::abs(p.pitch(3) - m.imu_pitch_deg) < 1 && std::abs(p.roll(3) - m.imu_roll_deg) < 1);
   CHECK(pt.own != nullptr && pt.own->n == pt.n_frames && pt.watch_from == 1 && pt.watch_until == 2 &&
-        pt.own->band == kPopWatchBandDeg * 16);
+        pt.own->band == kBody.righting.watch_band_deg * 16);
   // (on his side the feet underneath carry his weight, each its own share: the most past hold_kgcm only for an
   // instant)
   CHECKF(pt.own->load_kgcm > (real)0.1 && pt.own->load_kgcm < (real)1.2 && pt.own->load.past((real)0.9) < (real)0.1,
@@ -450,12 +450,12 @@ void test_the_pop() {
   // over his left: as built over his right in a mirrored world (the player mirrors the roll back)
   g.left = true;
   g.windup = 1;
-  CHECK(p.build(m, g, (real)-179.4, (real)176.8) && std::abs(p.roll(0)) > 170 && p.roll(2) == -kPopCatchDeg);
+  CHECK(p.build(m, g, (real)-179.4, (real)176.8) && std::abs(p.roll(0)) > 170 && p.roll(2) == -kBody.righting.catch_deg);
 }
 
 // The heading hold on its own (the walker's glue is test_walker's, the closed loop on the virtual
 // body mind/tests/test_heading.py's): a turn to the left bends the strides right, never past
-// kTrimMax, and is learned as an own turn to the left; an error past kErrMaxDeg is followed; marching
+// kBody.heading.trim_max, and is learned as an own turn to the left; an error past kBody.heading.error_max_deg is followed; marching
 // is not held; the gyro's offset.
 void test_the_heading_hold() {
   Solver& s = g_s;
@@ -480,42 +480,42 @@ void test_the_heading_hold() {
     s.next();
   }
   // at the bound the own turn learns no further that way: no wind-up
-  CHECKF(h.trim() == -kTrimMax && h.at_bound() && h.learned() > 0 && h.learned() < kTrimMax * hold_plan(s).gain_dps,
+  CHECKF(h.trim() == -kBody.heading.trim_max && h.at_bound() && h.learned() > 0 && h.learned() < kBody.heading.trim_max * hold_plan(s).gain_dps,
          "trim %.3f learned %.2f", (double)h.trim(), (double)h.learned());
-  CHECKF(h.error() <= kErrMaxDeg + 1e-3 && h.heading() > 150, "error %.1f heading %.1f", (double)h.error(),
+  CHECKF(h.error() <= kBody.heading.error_max_deg + 1e-3 && h.heading() > 150, "error %.1f heading %.1f", (double)h.error(),
          (double)h.heading());
   real longer = s.strides()[0] > s.strides()[1] ? s.strides()[0] : s.strides()[1];
-  CHECKF(longer <= find_gait("walk")->stride_mm + 1e-3, "the longer stride %.1f", (double)longer);
+  CHECKF(longer <= numbers_of(kBody, *find_gait("walk")).stride_mm + 1e-3, "the longer stride %.1f", (double)longer);
   s.set_direction(Direction::March);  // marching in place: no hold
   h.add(10, engine::kTickS);
   h.apply(s);
   CHECK(!h.holding() && h.error() == 0);
   // the gyro's offset: still readings teach it, a twitch counts little, a turn or moving not at all
   GyroBias b;
-  for (int i = 0; i < 200; i++) b.add((real)-0.5, true);
+  for (int i = 0; i < 200; i++) b.add(kBody.heading, (real)-0.5, true);
   CHECKF(b.known() && std::fabs(b.bias() + 0.5) < 1e-3, "offset %.3f", (double)b.bias());
-  b.add(30, true);
+  b.add(kBody.heading, 30, true);
   CHECK(std::fabs(b.bias() + 0.5) < 1e-3);
-  b.add(0, false);
+  b.add(kBody.heading, 0, false);
   CHECK(std::fabs(b.bias() + 0.5) < 1e-3);
-  b.add((real)0.5, true);
+  b.add(kBody.heading, (real)0.5, true);
   CHECK(b.bias() > (real)-0.5 && b.bias() < (real)-0.47);
   // boot 22: one reading during the board's flash must not seed it, and a bad seed gives way to a
   // consistent run of true still readings
   GyroBias c;
-  c.add(25, false);  // not still, or the board flashing or booting: not a reading
+  c.add(kBody.heading, 25, false);  // not still, or the board flashing or booting: not a reading
   CHECK(!c.known());
-  for (int i = 0; i < 10; i++) c.add((real)8, true);  // a short still run, then movement
-  c.add(0, false);
+  for (int i = 0; i < 10; i++) c.add(kBody.heading, (real)8, true);  // a short still run, then movement
+  c.add(kBody.heading, 0, false);
   CHECK(!c.known());
-  for (uint32_t i = 0; i < kBiasKnown; i++) c.add((real)8, true);  // a seed from a run (as bad as boot 22's)
+  for (uint32_t i = 0; i < (uint32_t)kBody.heading.offset_seed_readings; i++) c.add(kBody.heading, (real)8, true);  // a seed from a run (as bad as boot 22's)
   CHECK(c.known() && std::fabs(c.bias() - 8) < 1e-3);
-  for (uint32_t i = 0; i + 1 < kBiasReseed; i++) c.add((real)-0.7, true);
+  for (uint32_t i = 0; i + 1 < (uint32_t)kBody.heading.offset_reseed_readings; i++) c.add(kBody.heading, (real)-0.7, true);
   CHECK(std::fabs(c.bias() - 8) < 1e-3);  // not yet
-  c.add((real)-0.7, true);
+  c.add(kBody.heading, (real)-0.7, true);
   CHECKF(std::fabs(c.bias() + 0.7) < 1e-3 && c.reseeds() == 1, "offset %.3f", (double)c.bias());
   // a turn's readings disagree with each other: they do not replace it
-  for (int i = 0; i < 100; i++) c.add((real)(i % 2 ? 20 : 40), true);
+  for (int i = 0; i < 100; i++) c.add(kBody.heading, (real)(i % 2 ? 20 : 40), true);
   CHECK(std::fabs(c.bias() + 0.7) < 1e-3 && c.reseeds() == 1);
 }
 
@@ -527,7 +527,7 @@ void test_the_heading_hold() {
 void test_the_turn_in_place_is_held() {
   const BodyModel& m = g_s.model();
   const real v = 58;
-  const real wheels = 2 * kTurnFrac * v / m.track_mm * (real)(180.0 / 3.14159265358979);
+  const real wheels = 2 * kBody.heading.turn_stride_frac * v / m.track_mm * (real)(180.0 / 3.14159265358979);
   const real plan = m.turn_frac[0] * wheels;
   CHECKF(plan > 14 && plan < 16.5, "the walk's turn at 58 mm/s: %.2f deg/s", (double)plan);
   for (int left = 0; left < 2; left++)
@@ -561,7 +561,7 @@ void test_the_turn_in_place_is_held() {
       // the trim on a turn: both sides the same size; a trim to the right (an own turn left) makes the left
       // turn's strides shorter and the right turn's longer
       const real* st = s.strides();
-      const real t0 = kTurnFrac * s.timing().stride_mm;
+      const real t0 = kBody.heading.turn_stride_frac * s.timing().stride_mm;
       CHECKF(std::fabs(std::fabs(st[0]) - std::fabs(st[1])) < (real)0.01 &&
                  (left ? st[0] < 0 && st[1] > 0 : st[0] > 0 && st[1] < 0) &&
                  (left ? std::fabs(st[1]) < t0 - 1 : std::fabs(st[1]) > t0 + 1),
@@ -613,12 +613,12 @@ void test_the_trim_keeps_the_speed() {
     CHECKF(std::fabs(longer - (1 + std::fabs(c.trim)) * tm.stride_mm) < 0.2, "%s: strides %.1f %.1f", c.gait,
            (double)s.strides()[0], (double)s.strides()[1]);
   }
-  Timing a = timing(*find_gait("walk"), 58), b = timing(*find_gait("walk"), 58, Direction::Forward, 0, (real)-0.23);
+  Timing a = timing(kBody, *find_gait("walk"), 58), b = timing(kBody, *find_gait("walk"), 58, Direction::Forward, 0, (real)-0.23);
   CHECKF(a.swing_ticks == b.swing_ticks && std::fabs(a.cycle_ticks - b.cycle_ticks) < 0.5,
          "the walk at 58: %d/%.1f, %d/%.1f", a.swing_ticks, (double)a.cycle_ticks, b.swing_ticks,
          (double)b.cycle_ticks);
   // past what the walk can do with the trim: the timing says how fast it really goes
-  Timing top = timing(*find_gait("walk"), (real)72.5, Direction::Forward, 0, (real)-0.23);
+  Timing top = timing(kBody, *find_gait("walk"), (real)72.5, Direction::Forward, 0, (real)-0.23);
   CHECKF(top.speed_mm_s > 60 && top.speed_mm_s < 66, "the walk's top with -0.23: %.1f", (double)top.speed_mm_s);
 }
 
@@ -766,7 +766,7 @@ void test_the_servo_loads() {
   // a walk's stance (the walker logs it at every start): every gait's height well under what a servo holds
   for (const Gait* g : {find_gait("walk"), find_gait("trot"), find_gait("crawl")}) {
     if (g == nullptr) continue;
-    WorstLoad w = stance_load(m, m.stance_height(g->body_h_256));
+    WorstLoad w = stance_load(m, m.stance_height(numbers_of(m, *g).body_h_256));
     CHECKF(w.kgcm > 0.1 && w.kgcm < m.hold_kgcm / 2, "%s: %.3f kg cm", g->name, (double)w.kgcm);
     std::printf("engine: %s's stance: a leg servo holds at most %.2f kg cm\n", g->name, (double)w.kgcm);
   }
@@ -801,7 +801,7 @@ void test_the_rear_up() {
   // the tail tip, and the stand stays under the board's fall reflex on the tripod by the planning margins
   CHECKF(st.pitch > 66 && st.pitch <= rear_pitch_cap(kBody) && st.margin >= kRearSideMm, "%.1f %.1f", (double)st.pitch,
          (double)st.margin);
-  CHECK(rear_pitch_cap(kBody) + kRearBackMarginDeg + kRearFallRoomDeg == (real)KILO_FALL_TRIPOD_PITCH_DEG);
+  CHECK(rear_pitch_cap(kBody) + kRearBackMarginDeg + kRearFallRoomDeg == (real)kBody.fall.tripod_pitch_deg);
   CHECKF(st.room_deg >= m.tripod_lean_deg && st.room_kn_deg > 0 && st.back_deg > kRearBackMarginDeg, "%.1f %.1f %.1f",
          (double)st.room_deg, (double)st.room_kn_deg, (double)st.back_deg);
   // a stand without that room is passed over, though its servos carry less: the hind knees folded back near
@@ -951,7 +951,7 @@ void test_the_levels_are_honest() {
       Direction d = sign > 0 ? Direction::Forward : Direction::Back;
       double below = 0;
       for (int m = 1; m <= remote::kSpeedSteps; m++) {
-        real v = (real)(remote::speed_factor(g, sign * m) * (double)default_speed(g));
+        real v = (real)(remote::speed_factor(g, sign * m) * (double)default_speed(kBody, g));
         double pushed = level_pushed(g, d, v, kTrim);
         std::printf("  %s %+d: %.1f mm/s, the feet push %.1f\n", name, sign * m, (double)v, pushed);
         CHECKF(pushed > 0.9 * (double)v, "%s %+d: %.1f mm/s asked, the feet push %.1f", name, sign * m, (double)v,
@@ -962,8 +962,8 @@ void test_the_levels_are_honest() {
       }
       // the top keeps room for a larger trim
       for (real tr : {(real)-0.3, (real)0.3}) {
-        Timing top = timing(g, (real)(remote::speed_factor(g, sign * 5) * (double)default_speed(g)), d, 0, tr);
-        Timing next = timing(g, (real)(remote::speed_factor(g, sign * 4) * (double)default_speed(g)), d, 0, tr);
+        Timing top = timing(kBody, g, (real)(remote::speed_factor(g, sign * 5) * (double)default_speed(kBody, g)), d, 0, tr);
+        Timing next = timing(kBody, g, (real)(remote::speed_factor(g, sign * 4) * (double)default_speed(kBody, g)), d, 0, tr);
         CHECKF(top.speed_mm_s > (real)1.04 * next.speed_mm_s, "%s %+d at trim %.1f: %.1f against %.1f mm/s", name,
                sign * 5, (double)tr, (double)top.speed_mm_s, (double)next.speed_mm_s);
       }

@@ -13,10 +13,10 @@ double rms_of(const std::vector<LeftOver>& of) {
 }
 
 double sd_of(const std::vector<LeftOver>& boots) {
-  if (boots.size() < (size_t)KILO_LOOP_EVIDENCE_DRAWS_MIN_BOOTS) return NAN;
+  if (boots.size() < (size_t)kSpec.loops.evidence.draws_min_boots) return NAN;
   SeededRandom chance(1);
   Values draws;
-  for (int i = 0; i < KILO_LOOP_EVIDENCE_DRAWS; i++) {
+  for (int i = 0; i < kSpec.loops.evidence.draws; i++) {
     std::vector<LeftOver> again;
     for (size_t k = 0; k < boots.size(); k++) again.push_back(boots[(size_t)(chance.random() * (double)boots.size())]);
     draws.push_back(rms_of(again));

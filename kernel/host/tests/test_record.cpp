@@ -342,6 +342,25 @@ WalkAgain same_walk_again(const std::vector<Rec>& rs) {
   return n;
 }
 
+// The same recording with one number of the model another: how many of its plans (with their sway) and headings come out otherwise. This is
+// how a number is measured, so each of them has to reach the walk's code (kilo.logs stages --set).
+template <class Change>
+size_t walk_moved_by(const std::vector<Rec>& rs, Change change) {
+  auto numbers = std::make_unique<ModelNumbers>();
+  change(*numbers);
+  auto run = std::make_unique<Replay>(*numbers);
+  size_t moved = 0;
+  std::string sway;
+  for (const Rec& x : rs) {
+    if (x.kind == KILO_WALK_RECORD_SWAY) sway = x.payload;
+    run->feed(x.kind, x.t_us, (const uint8_t*)x.payload.data(), (uint32_t)x.payload.size());
+    const Replay::Walked& w = run->walked();
+    if (x.kind == KILO_WALK_RECORD_PLAN) moved += w.tick && (std::memcmp(x.payload.data(), &w.p, sizeof w.p) != 0 || std::memcmp(sway.data(), &w.s, sizeof w.s) != 0);
+    if (x.kind == KILO_WALK_RECORD_HEADING) moved += w.heading && std::memcmp(x.payload.data(), &w.h, sizeof w.h) != 0;
+  }
+  return moved;
+}
+
 void test_walk_run() {
   MindConfig cfg;
   cfg.remote = true;
@@ -408,6 +427,12 @@ void test_walk_run() {
   const WalkAgain w = same_walk_again(rs);
   CHECKF(w.plan == ss.sent + ss.skipped && w.lean == expected && w.heading >= expected && w.offset > 0,
          "again: %zu ticks, %zu leans, %zu headings, %zu offsets", w.plan, w.lean, w.heading, w.offset);
+  CHECK(walk_moved_by(rs, [](ModelNumbers&) {}) == 0);
+  CHECK(walk_moved_by(rs, [](ModelNumbers& n) { n.loops.walk.trot_stance_plus_ticks += 1; }) > 50);  // the solver's
+  CHECK(walk_moved_by(rs, [](ModelNumbers& n) { n.loops.gaits.stride_slew_mm[1] /= 2; }) > 50);     // the gait's own
+  CHECK(walk_moved_by(rs, [](ModelNumbers& n) { n.loops.heading.trim_max = 0; }) > 50);             // the hold's
+  CHECK(walk_moved_by(rs, [](ModelNumbers& n) { n.model.travel.trot_yaw_dps += 3; }) > 50);          // how he travels
+  CHECK(walk_moved_by(rs, [](ModelNumbers& n) { n.model.correction.imu_roll_deg += 1; }) > 50);      // his body's
   CHECK(r.metric("walks", "started") == "1" && r.metric("walks", "ok") == "1" && r.metric("walks", "stopped") == "1");
   CHECK(r.metric("keys", "pressed") == "3" && r.metric("keys", "acted") == "3" && r.metric("keys", "A4") == "1");
 }

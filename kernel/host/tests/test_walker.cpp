@@ -146,7 +146,7 @@ struct Rig : LinkListener {
       if (other[i].type == type) return &other[i];
     return nullptr;
   }
-  // start(), ACK the SET_STREAM, STANCE for kStanceWaitUs: then the stream runs.
+  // start(), ACK the SET_STREAM, STANCE for stance_ms: then the stream runs.
   void walk(const WalkGoal& g = WalkGoal()) {
     const char* err = test::walk(walker, g);
     CHECKF(err == nullptr, "start: %s", err ? err : "");
@@ -160,7 +160,7 @@ struct Rig : LinkListener {
     CHECK(walker.phase() == WalkPhase::Stance);
     const Goal* p = link.goal(KILO_MSG_SET_POSTURE);
     CHECK(p != nullptr && p->payload[1] == KILO_POSTURE_STANCE);
-    run_ms((uint32_t)(kStanceWaitUs / 1000));
+    run_ms((uint32_t)kBody.feed.stance_ms);
     CHECK(walker.phase() == WalkPhase::Streaming && link.goal(KILO_MSG_SET_POSTURE) == nullptr);
   }
   double body_now() const { return ((double)clock.t - (double)body_t0 - 1000.0) / 20000.0; }
@@ -355,14 +355,14 @@ void test_heading_hold() {
   g.gait = find_gait("walk");
   g.speed_mm_s = 58;
   r.walk(g);
-  CHECK(r.walker.learned_own(*g.gait, Motion::Straight) == (real)KILO_MODEL_TRAVEL_WALK_YAW_DPS);  // the model's
+  CHECK(r.walker.learned_own(*g.gait, Motion::Straight) == kBody.yaw_dps[0]);  // the model's
   r.rate_yaw = (int16_t)((3.0 - 0.5) * 16);  // walking: 3 deg/s to the left
   r.run_ms(3000);
   const HeadingHold& h = r.walker.heading();
   CHECKF(h.holding() && h.heading() > 7 && h.heading() < 10, "heading %.2f", (double)h.heading());
   CHECKF(r.walker.solver().trim() < -0.1 && r.walker.solver().trim() == h.trim(), "trim %.3f",
          (double)r.walker.solver().trim());
-  CHECK(h.learned() > (real)KILO_MODEL_TRAVEL_WALK_YAW_DPS + 0.02 && h.trim() >= -kTrimMax);
+  CHECK(h.learned() > kBody.yaw_dps[0] + 0.02 && h.trim() >= -kBody.heading.trim_max);
   const real* s = r.walker.solver().strides();
   CHECKF(s[0] > s[1] + 3, "strides left %.1f right %.1f", (double)s[0], (double)s[1]);  // bent right
   // a steer asked: no hold, the heading he has is the one held after; the own turn stays steered off
@@ -382,11 +382,11 @@ void test_heading_hold() {
   CHECKF(h.holding() && std::fabs(h.error()) < 0.5, "error %.2f", (double)h.error());
   r.walker.abort("test", true);
   CHECKF(std::fabs(r.walker.learned_own(*g.gait, Motion::Straight) - h.learned()) < 1e-6 &&
-             r.walker.learned_own(*g.gait, Motion::Straight) > (real)KILO_MODEL_TRAVEL_WALK_YAW_DPS + 0.02,
+             r.walker.learned_own(*g.gait, Motion::Straight) > kBody.yaw_dps[0] + 0.02,
          "learned %.3f", (double)r.walker.learned_own(*g.gait, Motion::Straight));
   // each gait and motion its own
-  CHECK(r.walker.learned_own(*find_gait("trot"), Motion::Straight) == (real)KILO_MODEL_TRAVEL_TROT_YAW_DPS);
-  CHECK(r.walker.learned_own(*g.gait, Motion::Turn) == (real)KILO_MODEL_TRAVEL_WALK_TURN_YAW_DPS);
+  CHECK(r.walker.learned_own(*find_gait("trot"), Motion::Straight) == kBody.yaw_dps[1]);
+  CHECK(r.walker.learned_own(*g.gait, Motion::Turn) == kBody.turn_yaw_dps[0]);
   // the next walk in the gait starts from it
   learned = r.walker.straight_trim(*g.gait, 58);
   r.mode = KILO_MODE_IDLE;
@@ -427,15 +427,15 @@ void test_turn_in_place_hold() {
   CHECKF(r.walker.solver().trim() < -0.15, "trim %.3f", (double)r.walker.solver().trim());
   r.rate_yaw = (int16_t)(5 * 16);  // he turns only 5 deg/s to the left: far short of the plan
   r.run_ms(6000);
-  CHECKF(h.learned() < (real)KILO_MODEL_TRAVEL_WALK_TURN_YAW_DPS - (real)0.3 && r.walker.solver().trim() > 0,
+  CHECKF(h.learned() < kBody.turn_yaw_dps[0] - (real)0.3 && r.walker.solver().trim() > 0,
          "own %.2f trim %.3f", (double)h.learned(), (double)r.walker.solver().trim());
   const real* s = r.walker.solver().strides();
-  CHECKF(s[0] < 0 && s[1] > 0 && s[1] > kTurnFrac * r.walker.solver().timing().stride_mm, "strides %.1f %.1f",
+  CHECKF(s[0] < 0 && s[1] > 0 && s[1] > kBody.heading.turn_stride_frac * r.walker.solver().timing().stride_mm, "strides %.1f %.1f",
          (double)s[0], (double)s[1]);
-  CHECK(r.walker.learned_own(*g.gait, Motion::Straight) == (real)KILO_MODEL_TRAVEL_WALK_YAW_DPS);  // not this one
+  CHECK(r.walker.learned_own(*g.gait, Motion::Straight) == kBody.yaw_dps[0]);  // not this one
   CHECK(h.at_bound());
   r.walker.abort("test", true);
-  CHECK(r.walker.learned_own(*g.gait, Motion::Turn) < (real)KILO_MODEL_TRAVEL_WALK_TURN_YAW_DPS - (real)0.3);
+  CHECK(r.walker.learned_own(*g.gait, Motion::Turn) < kBody.turn_yaw_dps[0] - (real)0.3);
 }
 
 // The watch follows a walk by the model's sway, both axes predicted, the residual there on both. A roll past what he

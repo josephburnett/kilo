@@ -163,7 +163,7 @@ int main(int argc, char** argv) {
     return 1;
   }
   uint64_t walk_at = clock.now_us();
-  uint64_t stop_at = walk_at + (uint64_t)(seconds * 1e6) + kStanceWaitUs;
+  uint64_t stop_at = walk_at + (uint64_t)(seconds * 1e6) + ms_to_us(body.feed.stance_ms);
   uint64_t report_at = walk_at + 1000000u;
   bool stopped = false;
   while (step()) {

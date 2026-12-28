@@ -272,7 +272,7 @@ void test_the_attitude_never_settles() {
 
   // on his side: left lying, for as long as nobody asks
   r.body.roll = -89 * 16;
-  run(KILO_LOOP_RIGHTING_BOOT_MS + 3 * KILO_LOOP_RIGHTING_LIE_MS);
+  run(kSpec.loops.righting.boot_ms + 3 * kSpec.loops.righting.lie_ms);
   CHECK(he.now.sensed.down() && !he.now.owner.left_lying() && !he.now.owner.getting_up());
   press("B1");
   bool up = false;

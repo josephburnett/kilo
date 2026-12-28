@@ -77,8 +77,8 @@ constexpr Personality made_of(const ModelNumbers& n) {
       // Nybble's that the model passes (engine/skill.h), each made by the movement engine from the posture he
       // holds and back to it (sitting, the face wash and the pee stand up first); A5 pressed while the random
       // mode runs plays one at once.
-      .alive_trick_every_s = KILO_LOOP_ALIVE_TRICK_EVERY_S,
-      .alive_trick_speed = KILO_LOOP_ALIVE_TRICK_SPEED,
+      .alive_trick_every_s = n.loops.alive.trick_every_s,
+      .alive_trick_speed = n.loops.alive.trick_speed,
       .n_alive_tricks = 5,
       .alive_tricks = {"stretch", "wash_face", "pee", "sniff", "check_around"},  // never the same twice in a row
   };

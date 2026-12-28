@@ -102,9 +102,9 @@ class TrickMaker final : public Making {
   const Rear& rear() const { return rear_; }  // the rear-up as last made (its loads, its stand)
 
  private:
-  PlanState begin(const BodyModel& m, const MakeAsk& a) override;
-  PlanState plan(const BodyModel& m, const MakeAsk& a) override;
-  void plan_ahead(const BodyModel& m, uint32_t steps) override;
+  PlanState begin(const state::Body& m, const MakeAsk& a) override;
+  PlanState plan(const state::Body& m, const MakeAsk& a) override;
+  void plan_ahead(const state::Body& m, uint32_t steps) override;
   bool stretch_ahead() const { return warm_ && !stretch_.warmed(warm_goal_); }
   template <typename Engine>
   PlanState said(PlanState s, const Engine& e) { return s == PlanState::Ready ? made(e.trick()) : s == PlanState::Failed ? failed(e.not_made()) : s; }

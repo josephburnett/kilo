@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -57,7 +58,7 @@ def test_a_changed_source_reaches_the_outputs_and_an_unchanged_output_is_not_tou
     learned = p / "learned.toml"
     learned.write_text(learned.read_text().replace("servo_tau_ms = 70\n", "servo_tau_ms = 71\n"))
     assert run()[0] == 0
-    assert "#define KILO_MODEL_SERVO_TAU_MS 71\n" in header.read_text() and "MODEL_SERVO_TAU_MS = 71\n" in py.read_text()
+    assert "Real servo_tau_ms = (Real)71;" in (p / "c" / "kilo_model.h").read_text() and "MODEL_SERVO_TAU_MS = 71\n" in py.read_text()
     assert names.stat().st_mtime == 1  # the same text: make rebuilds nothing for it
     # an output edited or gone is made again
     good = header.read_text()
@@ -70,25 +71,32 @@ def test_a_changed_source_reaches_the_outputs_and_an_unchanged_output_is_not_tou
     assert code == 1 and "model" in said and header.read_text() == good
 
 
-def test_the_struct_holds_what_the_macros_say(tmp_path):
-    """kilo_model.h's fields and kilo_protocol.h's macros are one set of numbers: every [model] and [loops] number
-    that has a macro (those of gen.HANDED have none) compared by the compiler."""
+def test_the_struct_holds_what_the_spec_and_the_macros_say(tmp_path):
+    """kilo_model.h's fields are the spec's numbers, and what the board (gen.BOARD_MODEL) and the laptop's readers of
+    recordings (gen.LAPTOP_LOOPS) have as macros of kilo_protocol.h is the same: compared by the compiler. The same
+    table fills one in another precision (fill), and kSizes names only numbers there are."""
     spec = gen.load_spec()
-    flat = {"model": dict(gen.model_flat(spec["model"], gen.HANDED)), "loop": dict(gen.loops_flat(spec, gen.HANDED))}
-    paths = {"model": {**{k.upper(): k for k in gen.MODEL_KEYS},
-                       **{f"{t}_{k}".upper(): f"{t}.{k}" for t, ks in gen.MODEL_TABLES.items() for k in ks}},
-             "loop": {f"{t}_{k}".upper(): f"{t}.{k}" for t, ks in spec["loops"].items() for k in ks}}
-    out = ['#include "kilo_protocol.h"', '#include "kilo_model.h"', "constexpr kilo::Numbers<double> N;"]
-    for kind, numbers in flat.items():
-        root = "model" if kind == "model" else "loops"
-        for name, v in numbers.items():
-            field, macro = f"N.{root}.{paths[kind][name]}", f"KILO_{kind.upper()}_{name}"
-            if isinstance(v, list):
-                out.append(f"constexpr double {kind}_{name}[] = {macro}_INIT;")
-                out += [f"static_assert({field}[{i}] == {kind}_{name}[{i}], \"{field}\");" for i in range(len(v))]
-            else:
-                out.append(f"static_assert({field} == {macro}, \"{field}\");")
-    assert len(out) > 200
+    out = ['#include "kilo_protocol.h"', '#include "kilo_model.h"', "constexpr kilo::Numbers<double> N;",
+           "constexpr kilo::Numbers<float> F = [] { kilo::Numbers<float> f{}; f.loops.walk.fill(N.loops.walk); return f; }();",
+           "static_assert(F.loops.walk.trot_swing_step_mm_s == 18.0f && F.loops.walk.hold_max_ticks == N.loops.walk.hold_max_ticks);"]
+
+    def same(field, v, other=None):
+        if isinstance(v, list):
+            for i, x in enumerate(v):
+                same(f"{field}[{i}]", x, other and f"{other}[{i}]")
+        else:
+            out.append(f"static_assert({field} == {other or repr(v).lower()}, \"{field}\");")
+
+    held = {k: v for k, v in gen.numbers(spec).items() if k.split(".")[0] in gen.number_tables(spec)}
+    for key, v in held.items():
+        same("N." + ".".join(gen.c_ident(x) for x in key.split(".")), v)
+    macros = {f"model.servo.{k.removeprefix('SERVO_').lower()}": f"KILO_MODEL_{k}" for k in gen.BOARD_MODEL}
+    macros |= {f"loops.{t}.{k}": f"KILO_LOOP_{t}_{k}".upper() for t in gen.LAPTOP_LOOPS for k in spec["loops"][t]}
+    for i, (key, macro) in enumerate(macros.items()):
+        if isinstance(held[key], list):
+            out.append(f"constexpr double m{i}[] = {macro}_INIT;")
+        same("N." + key, held[key], f"m{i}" if isinstance(held[key], list) else macro)
+    assert len(out) > 1000 and set(gen.SIZES) <= set(held)
     # each() names every one of them by the spec's key, and hands the field itself
     out += ["struct Set { int n = 0; template <class T> constexpr void operator()(const char* k, T& v) {",
             "  ++n; if constexpr (sizeof(T) == sizeof(double) && !__is_same(T, int32_t[2])) set(k, v); }",
@@ -102,3 +110,23 @@ def test_the_struct_holds_what_the_macros_say(tmp_path):
     r = subprocess.run([os.environ.get("CXX", "g++"), "-std=c++17", "-fsyntax-only", "-Wall", "-Wextra", "-Werror",
                         f"-I{PROTOCOL / 'c'}", str(src)], capture_output=True, text=True)
     assert r.returncode == 0, r.stderr[-3000:]
+
+
+def test_every_number_says_where_it_is_from():
+    """No number without a standing, no standing of nothing, no CHOSEN one without what would measure it and an item that
+    is on the worklist, and none called LEARNED that no tool writes."""
+    spec = gen.load_spec()
+    said = gen.standings(spec)
+    assert set(said) == set(gen.numbers(spec)) and len(said) > 800
+    assert {w for w, _ in said.values()} == set(gen.STANDINGS)
+    on_list = {int(n) for n in re.findall(r"^(\d+)\. \*\*", gen.WORKLIST.read_text(), re.M)}
+    gone = {k: [int(n) for n in gen.ITEM.findall(text) if int(n) not in on_list] for k, (_, text) in said.items()}
+    assert not {k: v for k, v in gone.items() if v}, "standings that name an item no longer on the worklist"
+    for key, text, wrong in (("loops.walk", None, "loops.walk.gate_deg: a number without"),
+                             ("loops.walk.gait_deg", "STYLE: x", "of no number: loops.walk.gait_deg"),
+                             ("loops.walk", "GUESSED: x", "loops.walk.gate_deg: its standing begins"),
+                             ("loops.walk", "CHOSEN: by hand", "loops.walk.gate_deg: a CHOSEN number names"),
+                             ("loops.walk", "LEARNED: x", "loops.walk.gate_deg: LEARNED, and not in")):
+        table = {k: v for k, v in spec["standing"].items() if k != key}
+        with pytest.raises(gen.SpecError, match=wrong):
+            gen.standings({**spec, "standing": table | ({} if text is None else {key: text})})

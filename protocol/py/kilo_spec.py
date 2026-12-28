@@ -2,7 +2,7 @@
 
 Each file has one kind of thing and one owner, which its head says: ``wire.toml`` what goes over a wire or onto
 the card, ``model.toml`` the model of Kilo kept by hand, ``learned.toml`` the part of it his recordings teach
-(the only one a tool writes), ``streams.toml`` the streams and the stages. A table may have numbers in two files
+(the only one a tool writes), ``streams.toml`` the streams and the stages, ``standing.toml`` where each number is from. A table may have numbers in two files
 ([model.travel]: how he turns is learned, the guard's stop is chosen); a key may not: ``load`` refuses it.
 
 This is the only reader of the files: the generator (protocol/gen.py) and the laptop's tools call ``load``.
@@ -15,7 +15,7 @@ from pathlib import Path
 from typing import Any
 
 DIR = Path(__file__).resolve().parents[1]
-FILES = ("wire.toml", "model.toml", "learned.toml", "streams.toml")
+FILES = ("wire.toml", "model.toml", "learned.toml", "streams.toml", "standing.toml")
 LEARNED = DIR / "learned.toml"
 
 
@@ -45,6 +45,16 @@ def merge(into: dict[str, Any], add: dict[str, Any], owner: dict[str, str], name
 
 def _owner(owner: dict[str, str], key: str) -> str:
     return owner.get(key) or next(f for k, f in owner.items() if k.startswith(key + "."))
+
+
+def in_learned(key: str) -> bool:
+    """learned.toml has the key ("model.travel.walk_yaw_dps")."""
+    at: Any = tomllib.loads(LEARNED.read_text())
+    for k in key.split("."):
+        if not isinstance(at, dict) or k not in at:
+            return False
+        at = at[k]
+    return True
 
 
 def load(learned: str | None = None) -> dict[str, Any]:

@@ -9,8 +9,8 @@
 // The clock can wait: a tick it does not advance (the solver holds a lift
 // while the body is off the plan, or while the weight is not yet where the
 // lift needs it). Its offsets can move under way (a longer swing, another
-// cadence: the four-foot time shared out again), at most kOffsetSlew of a
-// cycle a tick and only while the leg is on the ground and not about to
+// cadence: the four-foot time shared out again), at most a share of a
+// cycle a tick (clock_slew) and only while the leg is on the ground and not about to
 // lift, so no leg's swing is cut or doubled.
 #ifndef KILO_MIND_ENGINE_CLOCK_H
 #define KILO_MIND_ENGINE_CLOCK_H
@@ -20,8 +20,6 @@
 namespace kilo {
 namespace engine {
 
-constexpr real kOffsetSlew = (real)KILO_LOOP_WALK_CLOCK_SLEW;  // an offset moves at most this much of a cycle a tick
-
 class StepClock {
  public:
   void start(const real offsets[kLegs], real cycle_ticks, real phase = 0);
@@ -29,11 +27,12 @@ class StepClock {
   // legs whose lift point it passed (bit i: leg i).
   uint8_t advance(bool wait = false);
   void set_cycle(real cycle_ticks) { cycle_ = cycle_ticks < 2 ? 2 : cycle_ticks; }
-  // Move the offsets toward these (a new swing or cadence, a gait change under way), kOffsetSlew a tick.
+  // Move the offsets toward these (a new swing or cadence, a gait change under way): slew_offsets().
   void retarget(const real offsets[kLegs]) {
     for (int i = 0; i < kLegs; i++) target_[i] = offsets[i];
   }
-  void slew_offsets(uint8_t swinging);
+  // The offsets a tick nearer their targets: at most `most` of a cycle ([loops.walk] clock_slew).
+  void slew_offsets(uint8_t swinging, real most);
   real phase() const { return phase_; }
   real cycle() const { return cycle_; }
   real offset(int leg) const { return lift_at_[leg]; }

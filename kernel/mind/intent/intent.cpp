@@ -145,7 +145,7 @@ void Intent::start_step(const Step& e, State st, uint64_t now) {
       // the engine's get-up for this try: which side and how hard, from where he lies and the tries before
       const BodyState& b = link_.state();
       int16_t roll = b.has_telemetry ? b.telemetry.roll : 0;
-      pop_goal_ = engine::pop_plan(st == State::OnBack, st == State::OnLeftSide, roll, pop_history_,
+      pop_goal_ = engine::pop_plan(model_, st == State::OnBack, st == State::OnLeftSide, roll, pop_history_,
                                    engine::pop_reach(model_));
       // the move from where he lies (without a reading: on his back)
       make_ = engine::MakeAsk();

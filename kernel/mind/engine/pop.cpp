@@ -86,18 +86,18 @@ PopReach pop_reach(const BodyModel& m) {
   PopReach r;
   const int k = shoulder(kRB);  // the throwing hind shoulder as built (over his right); mirrored, the left's
   for (int i = 0; i < 2; i++)
-    r.hind[i] = applied_played(m, Servos::Calibrated, k, (real)kPopNearHindThrow[0], i == 0);
+    r.hind[i] = applied_played(m, Servos::Calibrated, k, (real)m.righting.throw_near_hind_deg[0], i == 0);
   return r;
 }
 
-PopGoal pop_plan(bool on_back, bool lying_left, int16_t roll_a16, const PopHistory& h, const PopReach& reach) {
+PopGoal pop_plan(const BodyModel& m, bool on_back, bool lying_left, int16_t roll_a16, const PopHistory& h, const PopReach& reach) {
   PopGoal g;
-  g.windup = kPopWindup[h.n < kPopTries ? h.n : kPopTries - 1];
+  g.windup = m.righting.windup[h.n < kPopTries ? h.n : kPopTries - 1];
   // try 1: on a side, over it; on his back, over the side whose throw pushes further, else the side he leans
   // to (roll > 0: his left side down)
   real dh = reach.hind[0] - reach.hind[1];
   bool first = !on_back                     ? lying_left
-               : m_fabs(dh) > kPopReachTieDeg ? dh > 0
+               : m_fabs(dh) > m.righting.reach_tie_deg ? dh > 0
                                             : roll_a16 > 0;
   if (h.n == 0) {
     g.left = first;
@@ -134,27 +134,27 @@ bool Pop::build(const BodyModel& m, const PopGoal& goal, real start_pitch, real 
   // 1. wind: standing angles, the throwing (right) side's legs drawn the other way (front back, hind forward),
   //    its hind knee folded, the head tucked
   Joints wind = stand;
-  wind.a[kPan] = kPopPanWind;
-  wind.a[kTilt] = kPopTiltWind;
+  wind.a[kPan] = m.righting.wind_pan_deg;
+  wind.a[kTilt] = m.righting.wind_tilt_deg;
   wind.a[kTailJ] = 0;
-  wind.a[shoulder(kRF)] = stand.a[shoulder(kRF)] + windup * kPopCockDeg;  // a front shoulder + swings it back
-  wind.a[shoulder(kRB)] = stand.a[shoulder(kRB)] - windup * kPopCockDeg;  // a hind shoulder - swings it forward
-  wind.a[knee(kRB)] = kPopNearHindKneeWind;
-  wind.a[knee(kLB)] = kPopFarHindKneeWind;
+  wind.a[shoulder(kRF)] = stand.a[shoulder(kRF)] + windup * m.righting.windup_deg;  // a front shoulder + swings it back
+  wind.a[shoulder(kRB)] = stand.a[shoulder(kRB)] - windup * m.righting.windup_deg;  // a hind shoulder - swings it forward
+  wind.a[knee(kRB)] = m.righting.wind_near_hind_knee_deg;
+  wind.a[knee(kLB)] = m.righting.wind_far_hind_knee_deg;
   reach(&wind);
   // 2. throw: the right legs flat along the body as far as they reach, the left legs straight up, head level
   Joints thr = wind;
-  thr.a[kPan] = kPopPanThrow;
-  thr.a[kTilt] = kPopTiltThrow;
-  set_leg(&thr, kRF, kPopNearFrontThrow[0], kPopNearFrontThrow[1]);
-  set_leg(&thr, kRB, kPopNearHindThrow[0], kPopNearHindThrow[1]);
-  set_leg(&thr, kLF, kPopFarFrontThrow[0], kPopFarFrontThrow[1]);
-  set_leg(&thr, kLB, kPopFarHindThrow[0], kPopFarHindThrow[1]);
+  thr.a[kPan] = m.righting.throw_pan_deg;
+  thr.a[kTilt] = m.righting.throw_tilt_deg;
+  set_leg(&thr, kRF, m.righting.throw_near_front_deg[0], m.righting.throw_near_front_deg[1]);
+  set_leg(&thr, kRB, m.righting.throw_near_hind_deg[0], m.righting.throw_near_hind_deg[1]);
+  set_leg(&thr, kLF, m.righting.throw_far_front_deg[0], m.righting.throw_far_front_deg[1]);
+  set_leg(&thr, kLB, m.righting.throw_far_hind_deg[0], m.righting.throw_far_hind_deg[1]);
   reach(&thr);
   // 3. catch: standing, the head a little up
   Joints cat = stand;
   cat.a[kPan] = 0;
-  cat.a[kTilt] = kPopTiltCatch;
+  cat.a[kTilt] = m.righting.catch_tilt_deg;
   cat.a[kTailJ] = 0;
   reach(&cat);
   // the head clear of the front legs in every pose and on the way between them, the way [model.head] says a
@@ -208,12 +208,12 @@ bool Pop::build(const BodyModel& m, const PopGoal& goal, real start_pitch, real 
     if (goal.left) lie_roll_ = -lie_roll_;
     Along a[3];
     Rest cur = lie;
-    follow(m, Servos::Asked, rest_js, wind, &cur, &a[0], kPopFollowDeg);
+    follow(m, Servos::Asked, rest_js, wind, &cur, &a[0], m.righting.follow_deg);
     real p = 0, r = 0;
     telemetry_any(m, cur, &p, &r);
     own_ = Prediction();
     own_.n = kPopFrames;
-    own_.band = (int16_t)round_i(kPopWatchBandDeg * 16);
+    own_.band = (int16_t)round_i(m.righting.watch_band_deg * 16);
     auto put = [&](int f, const Joints& j, real pitch, real roll, uint8_t support) {
       set_joints(j, &own_.at[f]);
       own_.at[f].at[state::kPitch] = (int16_t)round_i(pitch * 16);
@@ -223,15 +223,15 @@ bool Pop::build(const BodyModel& m, const PopGoal& goal, real start_pitch, real 
     // the wind-up and its settling: what of what he lies on can push (pop.h)
     put(0, wind, p, r, support_at(m, cur));
     put(1, wind, p, r, support_at(m, cur));
-    follow(m, Servos::Asked, wind, thr, &cur, &a[1], kPopFollowDeg);  // quasi-static: the load of the push, not where he goes
+    follow(m, Servos::Asked, wind, thr, &cur, &a[1], m.righting.follow_deg);  // quasi-static: the load of the push, not where he goes
     // in flight there is no rest to find: the gate's mark, on his right side, nose level
-    put(2, thr, m.imu_pitch_deg, -kPopCatchDeg, kNothingPushes);
+    put(2, thr, m.imu_pitch_deg, -m.righting.catch_deg, kNothingPushes);
     cur = rest(m, Servos::Asked, cat);  // landed: from level
     a[2].add(cur);
     a[2].add_load(worst_load(m, Servos::Asked, cat, cur));
     put(3, cat, telemetry_pitch(m, cur), telemetry_roll(m, cur), support_at(m, cur));
     real tick_s = (real)KILO_TICK_MS / 1000;
-    const int dur[3] = {kPopWindTicks + kPopWindHoldTicks + 1 + kPopSettleTicks, throw_ticks_, kPopCatchTicks};
+    const int dur[3] = {m.righting.wind_ticks + m.righting.wind_hold_ticks + 1 + m.righting.settle_ticks, throw_ticks_, m.righting.catch_ticks};
     for (int i = 0; i < 3; i++) {
       if (a[i].load_hi > own_.load_kgcm) {
         own_.load_kgcm = a[i].load_hi;
@@ -245,14 +245,14 @@ bool Pop::build(const BodyModel& m, const PopGoal& goal, real start_pitch, real 
   pose_[0] = wind;
   pose_[1] = thr;
   pose_[2] = cat;
-  frames_[0] = frame_of(wind, kPopWindTicks, kPopWindHoldTicks, tricks::kCosine);
-  frames_[1] = frame_of(wind, 1, kPopSettleTicks, tricks::kCosine);  // the same pose: he settles (watched)
+  frames_[0] = frame_of(wind, m.righting.wind_ticks, m.righting.wind_hold_ticks, tricks::kCosine);
+  frames_[1] = frame_of(wind, 1, m.righting.settle_ticks, tricks::kCosine);  // the same pose: he settles (watched)
   frames_[2] = frame_of(thr, throw_ticks_, 0, tricks::kLinear);
-  frames_[3] = frame_of(cat, kPopCatchTicks, 0, tricks::kCosine);
+  frames_[3] = frame_of(cat, m.righting.catch_ticks, 0, tricks::kCosine);
   // the waits: still before the throw; past his side (where he will be when the catch's legs move) before the catch
-  gates_[0] = {1, tricks::kGateStill, 0, 0, (uint8_t)kPopStillWaitTicks};
-  gates_[1] = {2, tricks::kGateRollPast, (int16_t)round_i(kPopCatchDeg * 16),
-               (uint16_t)round_i(m.servo_lag_ms + (real)m.link_ms), (uint8_t)kPopCatchWaitTicks};
+  gates_[0] = {1, tricks::kGateStill, 0, 0, (uint8_t)m.righting.still_max_ticks};
+  gates_[1] = {2, tricks::kGateRollPast, (int16_t)round_i(m.righting.catch_deg * 16),
+               (uint16_t)round_i(m.servo_lag_ms + (real)m.link_ms), (uint8_t)m.righting.catch_max_ticks};
   trick_ = {};
   trick_.name = kPopName;
   trick_.design = tricks::move_design(kPopName);
@@ -268,7 +268,7 @@ bool Pop::build(const BodyModel& m, const PopGoal& goal, real start_pitch, real 
   trick_.exp_roll = 0;
   trick_.exp_pitch = 0;
   trick_.frames = frames_;
-  trick_.stop_ticks = (uint8_t)kPopStopTicks;
+  trick_.stop_ticks = (uint8_t)m.righting.stop_ticks;
   trick_.gates = gates_;
   trick_.n_gates = 2;
   // the model's attitude at each pose (above): the watch holds him to it while he settles from the wind-up,

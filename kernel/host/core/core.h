@@ -250,12 +250,9 @@ const char* kc_point_name(int p);      // engine/rest.h's points; null past the 
 
 // ---- the one body model
 void kc_body_init(kc_body* b);         // the model as built
-void kc_gait(int i, void* gait);       // gait i's numbers (engine/gait.h Gait), for a study's change
-void kc_solver(void* cfg);             // the solver's (engine/solve.h SolverConfig)
 // ---- the walks (engine/solve.h, engine/heading.h)
 struct kc_walk;
-// gait_numbers, solver: null, or the study's structs.
-kc_walk* kc_walk_new(const kc_body* b, const kc_walk_ask* ask, const void* gait_numbers, const void* solver);
+kc_walk* kc_walk_new(const kc_body* b, const kc_walk_ask* ask);  // (a study's gait and solver are the body's: gaits, walk)
 void kc_walk_free(kc_walk* w);
 void kc_walk_speed(kc_walk* w, float mm_s);
 void kc_walk_steer(kc_walk* w, float steer);

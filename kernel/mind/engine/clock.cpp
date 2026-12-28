@@ -30,7 +30,7 @@ uint8_t StepClock::advance(bool wait) {
   return out;
 }
 
-void StepClock::slew_offsets(uint8_t swinging) {
+void StepClock::slew_offsets(uint8_t swinging, real most) {
   real d = (real)1.0 / cycle_;
   for (int i = 0; i < kLegs; i++) {
     real diff = target_[i] - lift_at_[i];
@@ -39,7 +39,7 @@ void StepClock::slew_offsets(uint8_t swinging) {
     if (m_fabs(diff) < (real)1e-6) continue;
     if (swinging & (1u << i)) continue;
     // not about to lift: the lift point stays more than two ticks ahead after the move
-    real step = diff > kOffsetSlew ? kOffsetSlew : diff < -kOffsetSlew ? -kOffsetSlew : diff;
+    real step = diff > most ? most : diff < -most ? -most : diff;
     real ahead = frac(lift_at_[i] + step - phase_);
     if (ahead < 3 * d || frac(lift_at_[i] - phase_) < 3 * d) continue;
     lift_at_[i] = frac(lift_at_[i] + step);

@@ -243,7 +243,7 @@ std::unique_ptr<watch::Path> asked_path(const Recording& r, const Play& play, bo
     if (o->get_up) {
       auto p = std::make_unique<engine::Prediction>();
       p->n = t.n_frames;
-      p->band = a16(engine::kPopWatchBandDeg);
+      p->band = a16(kSpec.loops.righting.watch_band_deg);
       for (int i = 0; i < t.n_frames; i++) {
         p->at[i].at[watch::kPitch] = (int16_t)-lying.nose_up[(size_t)i];
         p->at[i].at[watch::kRoll] = lying.roll[(size_t)i];

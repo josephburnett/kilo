@@ -6,9 +6,9 @@
 // A walk (Walker::start):
 // 1. TELEMETRY at 50 Hz: SET_STREAM telem_div 1, JOINTS and IMU_RAW kept
 //    as they are (link/consts.h); TELEMETRY's rate put back after the walk.
-// 2. The STANCE posture with the posture's balance flag, for kStanceWaitUs; then the posture goal is dropped (a
+// 2. The STANCE posture with the posture's balance flag, for stance_ms; then the posture goal is dropped (a
 //    SET_POSTURE refresh would end the stream on the body).
-// 3. The stream: every 20 ms on a deadline grid (a wake more than kLateWakeUs
+// 3. The stream: every 20 ms on a deadline grid (a wake more than late_wakes ticks
 //    late restarts the grid, no burst), the TELEMETRY and EVENTs since the
 //    last wake update the body clock and each go through the watch and the stages
 //    that answer it (below); then every solved tick up to the body's tick + KILO_POSE_LOOKAHEAD_TICKS
@@ -27,7 +27,7 @@
 // The stream also ends on STREAM_STOPPED from the body, GOAL_REFUSED for
 // POSE, FELL, a reboot, an epoch change, the body leaving mode STREAM, the
 // stream not started
-// within kEnterTimeoutUs, and the mind's loop stalling (mark_alive) for kMindStallUs.
+// within enter_ms, and the mind's loop stalling (mark_alive) for mind_stall_ms.
 //
 // The loops are stages (protocol/streams.toml), run here in this order and recorded as they come:
 //   each TELEMETRY of the stream   the watch (watch/watch.h) with the sway of its tick; walk_lean, walk_hold
@@ -39,7 +39,7 @@
 // (the link has one listener); time comes from the Clock it is given.
 //
 // A start during a planned stop is queued and started when that stop
-// ends, or after kQueueWaitUs with the old stream aborted; no per-tick log
+// ends, or after walk_queue_ms with the old stream aborted; no per-tick log
 // records (a WalkObserver gets each tick: the walk recorder). The end of every walk that streamed logs log_status()'s two lines.
 #ifndef KILO_MIND_ENGINE_WALKER_H
 #define KILO_MIND_ENGINE_WALKER_H
@@ -63,17 +63,9 @@ struct EngineTestAccess;  // the host tests' access to the engines themselves (k
 namespace engine {
 
 constexpr int kLookahead = KILO_POSE_LOOKAHEAD_TICKS;
-// The pose feed's numbers (spec [loops.feed], which says what each is); the self-measurement's stream
-// (measure/measure.h) and the trick player go by the same.
-constexpr uint64_t kLateWakeUs = KILO_LOOP_FEED_LATE_WAKES * kTickUs;
-constexpr uint64_t kSetStreamWaitUs = KILO_LOOP_FEED_STREAM_RATE_MS * 1000u;
-constexpr uint64_t kStanceWaitUs = KILO_LOOP_FEED_STANCE_MS * 1000u;
-constexpr uint64_t kEnterTimeoutUs = KILO_LOOP_FEED_ENTER_MS * 1000u;
-constexpr uint64_t kMindStallUs = KILO_LOOP_FEED_MIND_STALL_MS * 1000u;
-constexpr uint64_t kHandoverTimeoutUs = KILO_LOOP_FEED_WALK_HANDOVER_MS * 1000u;
-constexpr uint64_t kQueueWaitUs = KILO_LOOP_FEED_WALK_QUEUE_MS * 1000u;
+// (The pose feed's waits are its model's: planner/model.h BodyModel::feed, spec [loops.feed]; the self-measurement's
+// stream, measure/measure.h, and the trick player go by the same.)
 constexpr int kSnaps = kLookahead + 3;         // the solver as it was before each of the last ticks (halt)
-constexpr int kReplanAheadTicks = KILO_LOOP_FEED_REPLAN_AHEAD_TICKS;
 
 // POSE for one solved tick: four feet (quarter mm), the head left to
 // IDLE; the attitude the model predicts TELEMETRY reads (the plan's, on the
@@ -87,13 +79,13 @@ struct WalkGoal {
   Direction direction = Direction::Forward;
   real speed_mm_s = -1;  // < 0: the gait's default
   real steer = 0;        // -1..1, + left: bends a forward or backward walk (Solver::set_steer)
-  real cadence = 0;      // 0: the gait's own; else kCadenceMin..kCadenceMax of it (Solver::set_cadence)
+  real cadence = 0;      // 0: the gait's own; else cadence_min..cadence_max of it (Solver::set_cadence)
 };
 
 enum class WalkPhase : uint8_t {
   Idle,
   SetStream,  // SET_STREAM telem_div 1 sent, waiting for its ACK
-  Stance,     // the STANCE posture, waiting kStanceWaitUs
+  Stance,     // the STANCE posture, waiting stance_ms
   Streaming,  // POSE going out (also through the planned stop and the handover)
 };
 
@@ -166,8 +158,7 @@ class Walker {
   // model, sensed: Kilo's body and what he is (state/kilo.h Body, Now), which outlive the walker; runner, watch: the
   // mind's, which run the walk's stages and compare it with its sway (stream/stage.h, watch/watch.h).
   Walker(SerialLink& link, Clock& clock, Log& log, const BodyModel& model, const state::Sensed& sensed,
-         stream::Runner& runner, watch::Watch& watch,
-         const SolverConfig& config = SolverConfig());
+         stream::Runner& runner, watch::Watch& watch);
 
   // From the owner's LinkListener.
   // r: the reading as the state has it; board: the board's clock with it in (cross/checks.h BoardClock), which outlives the walker.
@@ -233,6 +224,7 @@ class Walker {
   static constexpr int kQueue = 32;
   static constexpr int kSways = 64;
 
+  const Numbers<real>::Loops::Feed& feed() const { return solver_.model().feed; }
   const char* check_can_walk() const;
   void update(const WalkGoal& goal);
   void begin_setup(const WalkGoal& goal, uint64_t now);

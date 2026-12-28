@@ -24,6 +24,7 @@ from pathlib import Path
 import pytest
 
 from kilo.protocol import kilo_protocol as P
+from kilo.protocol import kilo_spec
 from kilo.planner.model import BodyModel
 from kilo.tricks import checks as A
 
@@ -36,7 +37,7 @@ MIRROR = {"lf_shoulder": "rf_shoulder", "rf_shoulder": "lf_shoulder", "rb_should
           "lb_knee": "rb_knee"}
 MARGIN_MM = 2.0
 ROLL_MAX_DEG = 8.0
-DROP_MAX_MM = 6.0
+DROP_MAX_MM = A.DROP_MAX_MM
 
 
 def _source() -> str:
@@ -51,15 +52,16 @@ def sit() -> dict:
 def moves() -> list[dict]:
     src = _source()
     table = src[src.index("// SIT_MOVES_BEGIN"):src.index("// SIT_MOVES_END")]
+    sizes = kilo_spec.load()["loops"]["idle_sit"]
     out = []
     for line in table.splitlines():
-        m = re.match(r'\s*\{AliveMove::(\w+), "(\w+)", ([\d.]+), ([\d.]+), (true|false), (\d+), \{(.*)\}\},\s*$', line)
+        m = re.match(r'\s*\{AliveMove::(\w+), "(\w+)", &Sit::(\w+), (true|false), (\d+), \{(.*)\}\},\s*$', line)
         if not m:
             continue
-        frames = [[int(v) for v in f.split(",")] for f in re.findall(r"\{([-\d, ]+)\}", m.group(7))]
-        assert len(frames) == int(m.group(6)) and all(len(f) == len(NAMES) for f in frames), line
-        out.append({"name": m.group(2), "lo": float(m.group(3)), "hi": float(m.group(4)),
-                    "sided": m.group(5) == "true", "frames": frames})
+        frames = [[int(v) for v in f.split(",")] for f in re.findall(r"\{([-\d, ]+)\}", m.group(6))]
+        assert len(frames) == int(m.group(5)) and all(len(f) == len(NAMES) for f in frames), line
+        out.append({"name": m.group(2), "lo": sizes[m.group(3)][0], "hi": sizes[m.group(3)][1],
+                    "sided": m.group(4) == "true", "frames": frames})
     return out
 
 
@@ -115,8 +117,6 @@ def test_statically_stable(mv, a, mirror):
 
 
 def test_the_sitting_looks_are_inside_the_head_s_reach():
-    from kilo.protocol import kilo_spec
-
     alive = kilo_spec.load()["loops"]["alive"]
     pan, lo, hi = (float(alive[k]) for k in ("sit_look_pan_deg", "sit_look_tilt_lo_deg", "sit_look_tilt_hi_deg"))
     for j, (a, b) in ((0, (-pan, pan)), (1, (lo, hi))):

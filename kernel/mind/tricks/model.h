@@ -59,7 +59,7 @@ extern const uint8_t kMirror[KILO_JOINT_COUNT];
 //                  stays true: he has passed); the roll at rest (Roll) for kGateStillSamples
 //                  readings in a row short of it ends the wait too (he stopped: stalled).
 enum GateKind : uint8_t { kGateStill = 1, kGateRollPast = 2 };
-constexpr uint8_t kGateStillSamples = KILO_LOOP_RIGHTING_STILL_READINGS;
+constexpr uint8_t kGateStillSamples = kSpec.loops.righting.still_readings;
 struct TrickGate {
   uint8_t frame;
   uint8_t kind;        // GateKind

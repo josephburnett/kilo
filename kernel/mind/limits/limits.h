@@ -52,7 +52,7 @@ struct Verdict {
   engine::real kgcm = 0, asks_s = 0;    // where it is furthest past what its group held: more than kgcm for asks_s
   bool refuses() const { return says == KILO_LIMIT_SAYS_UNTRIED || says == KILO_LIMIT_SAYS_FAILS; }
   // Shown by so few plays that the next can turn it ([loops.evidence] thin_plays): told, nothing goes by it.
-  bool thin() const { return (says == KILO_LIMIT_SAYS_HELD || says == KILO_LIMIT_SAYS_FAILS) && held + gave < KILO_LOOP_EVIDENCE_THIN_PLAYS; }
+  bool thin() const { return (says == KILO_LIMIT_SAYS_HELD || says == KILO_LIMIT_SAYS_FAILS) && held + gave < kSpec.loops.evidence.thin_plays; }
 };
 // The servos: the worst of the groups. NONE: no group is past the first level.
 Verdict load(const Evidence& e, const engine::ServoLoad& asks, engine::real step_s);
