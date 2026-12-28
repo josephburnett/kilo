@@ -163,7 +163,7 @@ void test_percepts_and_snapshot() {
   r.body.pitch = 40 * 16;  // nose down 40 deg for 1 s: tilted
   r.run_ms(1000);
   CHECK(r.mind.percepts().tilted() &&
-        r.mind.percepts().imu().tilt_direction() == perception::TiltDirection::NoseDown);
+        r.mind.percepts().tilt_direction() == perception::TiltDirection::NoseDown);
   double at = 0;
   CHECK(r.mind.percepts().last_event_time(perception::Percept::Tilted, &at));
   r.body.pitch = 0;
@@ -1450,7 +1450,7 @@ void test_pose_from_the_stream() {
   r.body.pitch = 5 * 16;
   r.body.roll = -3 * 16;
   r.run_ms(100);
-  CHECKF(std::memcmp(&m.t, &b.telemetry, sizeof m.t) == 0 && m.at_us == b.telemetry_at_us,
+  CHECKF(std::memcmp(&m.t, &b.telemetry, sizeof m.t) == 0 && m.heard_us == b.telemetry_at_us && m.at_us <= m.heard_us && m.settled,
          "reading %d %d, link %d %d", m.t.pitch, m.t.roll, b.telemetry.pitch, b.telemetry.roll);
   r.body.pitch = r.body.roll = 0;
   r.body.event(KILO_EVENT_IR_KEY, 0x02);  // B6: stand

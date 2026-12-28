@@ -111,6 +111,7 @@ void Sent::step(Head* h) const {
     j.out = d_clamp(to, j.out - slew_, j.out + slew_);
     j.off = false;
     j.sure = j.sure || (there && j.out == to);
+    j.ever = j.ever || j.sure;
   }
   if (h->hold_left > 0) h->hold_left--;
 }
@@ -120,7 +121,7 @@ Sent::Was Sent::say(const Head& h) {
   w.tick = h.tick;
   for (int k = 0; k < kHead; k++) {
     const bool own = h.j[k].owner == Owner::Idle || h.j[k].owner == Owner::Stream;
-    w.a[k] = (int16_t)d_iround(h.j[k].out + (own ? h.lean[k] : 0));
+    if (h.j[k].ever) w.a[k] = (int16_t)d_iround(h.j[k].out + (own ? h.lean[k] : 0));
     if (h.j[k].sure && !h.j[k].off) w.given |= (uint8_t)(1u << k);
   }
   return w;

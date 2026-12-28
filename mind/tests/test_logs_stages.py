@@ -41,16 +41,26 @@ def test_how_still_he_is_is_the_minds_word(data):
     assert says == [(x < P.LOOP_STILL_LEVEL_DPS, x < P.LOOP_STILL_HELD_DPS) for x in tilt] and len(set(says)) == 3
 
 
+UP = 1000  # the board's tick once it has been up a while: its attitude has settled
+
+
+def _head(tape: Tape, t_us: int, tilt: float) -> None:
+    """The head held at a tilt, as the mind says it again every second."""
+    tape.frame(t_us, "tx", P.SetHead(mode=P.HeadMode.HOLD, pan=0, tilt=round(tilt * 16), tail=-32768))
+
+
 def test_the_floor_is_no_reading_where_the_head_was_held_down():
-    """The recorded PRIOR reaches the stage: the same readings are something ahead with the head level, the floor
-    with it held down, and what was asked is what kilo.logs.states says it was."""
+    """Where the commands had the head reaches the stage: the same readings are something ahead with the head level, the
+    floor with it held down, and what was asked is what kilo.logs.states says it was."""
     for tilt, floor in ((0, False), (-40, True)):
         tape = Tape()
         for i in range(100):
-            tape.frame(1_000_000 + 40_000 * i, "rx", P.Telemetry(tick=2 * i, mode=P.Mode.IDLE, dist_mm=400,
+            tape.frame(1_000_000 + 40_000 * i, "rx", P.Telemetry(tick=UP + 2 * i, mode=P.Mode.IDLE, dist_mm=400,
                                                                  flags=P.TelemetryFlags.DIST_FRESH))
             if i == 0:
-                tape.typed(1_000_001, P.WalkRecord.PRIOR, P.RecPrior(asked=P.EstimateCmd.STAND, head_tilt=tilt * 16))
+                tape.typed(1_000_001, P.WalkRecord.PRIOR, P.RecPrior(asked=P.EstimateCmd.STAND))
+            if i % 25 == 0:
+                _head(tape, 1_000_002 + 40_000 * i, tilt)
         s = tape.stream()
         *_, last = stages.replay(stages.records(s.rec))
         says = last[3]
@@ -128,10 +138,12 @@ def test_the_percepts_know_where_the_head_was_held(tmp_path):
     for tilt, near in ((0, 1), (-40, 0)):
         t = Tape()
         for i in range(100):
-            t.frame(1_000_000 + 40_000 * i, "rx", P.Telemetry(tick=2 * i, mode=P.Mode.IDLE, dist_mm=140 if i >= 50 else 0,
+            t.frame(1_000_000 + 40_000 * i, "rx", P.Telemetry(tick=UP + 2 * i, mode=P.Mode.IDLE, dist_mm=140 if i >= 50 else 0,
                                                               flags=P.TelemetryFlags.DIST_FRESH))
             if i == 0:
-                t.typed(1_000_001, P.WalkRecord.PRIOR, P.RecPrior(asked=P.EstimateCmd.STAND, head_tilt=tilt * 16))
+                t.typed(1_000_001, P.WalkRecord.PRIOR, P.RecPrior(asked=P.EstimateCmd.STAND))
+            if i % 25 == 0:
+                _head(t, 1_000_002 + 40_000 * i, tilt)
         f = tmp_path / f"{tilt}.krec"
         f.write_bytes(t.stream().rec.blocks_data)
         d = reader.LogData(f, "recording")
@@ -194,3 +206,64 @@ def test_a_wrong_account_of_who_had_him_is_told():
     assert [u["record"] for u in tape(granted=1)["unlike"]] == ["REQUEST"]
     cut = tape(granted=1, seq0=5)  # who had him before it is not known
     assert not cut["unlike"] and "not compared" in stages.report_text(cut)
+
+
+def _touched(boot: int) -> list[tuple[int, int, bytes]]:
+    out: list[tuple[int, int, bytes]] = []
+    rec = recording.Recording(flight.read_file(BOOT.with_name(f"rec-card-b{boot}.krec"))[1])
+    for _ in stages.replay(stages.records(rec), touched=out):
+        pass
+    return out
+
+
+@pytest.mark.parametrize("boot", [35, 37, 44])
+def test_the_head_is_where_the_commands_have_it(boot):
+    """JOINTS against the commands, the head's three at every one of them: held, streamed, in a posture, leaned by the
+    balance. (Boot 44 at 139 s: held 44 degrees from where the keys had left it, while they played on.)"""
+    rec = recording.Recording(flight.read_file(BOOT.with_name(f"rec-card-b{boot}.krec"))[1])
+    off = [x / 16 for *_, made in stages.replay(stages.records(rec)) if made and P.WalkRecord.JOINTS_RESIDUAL in made
+           for x in P.RecJointsResidual.unpack(made[P.WalkRecord.JOINTS_RESIDUAL]).off[:2] if x != -32768]
+    assert len(off) >= 50 and max(map(abs, off)) < 3 and sum(abs(x) < 1 for x in off) >= 0.9 * len(off)
+
+
+def test_nothing_is_felt_before_the_attitude_has_settled():
+    """Boot 22: the board's attitude began 54 degrees off, and he took himself for tilted."""
+    first = [P.RecPercept.unpack(p) for k, t, p in _touched(22) if k == P.WalkRecord.PERCEPT and t < 13_000_000]
+    assert not [x for x in first if x.percept in (P.Percept.TILTED, P.Percept.PICKED_UP, P.Percept.STARTLE)]
+
+
+def test_what_he_felt_is_held_to_what_is_made_of_the_readings_again():
+    """The loop of touch as he would have recorded it is alike; a percept missing, or one he did not have, is told; a
+    recording from before the loop is not asked for it."""
+    quiet = {"mode": P.Mode.IDLE, "flags": P.TelemetryFlags.SERVOS_POWERED}
+
+    def tape(leave_out: P.WalkRecord | None = None, fmt: int = 25) -> dict:
+        t = Tape()
+        t.typed(999_999, P.WalkRecord.START, P.RecStart(walk_format=fmt))
+        for i in range(300):
+            t.frame(1_000_000 + 40_000 * i, "rx", P.Telemetry(tick=UP + 2 * i, roll=20 * 16 if 100 <= i < 200 else 0, **quiet))
+        t.typed(1_000_000 + 40_000 * 249 + 1000, P.WalkRecord.OWN_MOVE, P.RecOwnMove(for_ms=300))
+        made: list[tuple[int, int, bytes]] = []
+        for _ in stages.replay(stages.records(t.stream().rec), touched=made):
+            pass
+        last = b""
+        for k, at, p in made:
+            if k == P.WalkRecord.TOUCH_EXPECTED:
+                if p[2:] == last:
+                    continue
+                last = p[2:]
+            if k != leave_out:
+                tick = int.from_bytes(p[:2], "little")
+                t.typed(1_000_000 + 20_000 * (tick - UP) + 1, k, P.RECORDS[k][0].unpack(p))
+        return stages.report(t.stream().rec.blocks_data)
+
+    def of(r: dict, *names: str) -> list:
+        return [u for u in r["unlike"] if u["record"] in names]
+
+    r = tape()
+    names = ("PERCEPT", "TOUCH_EXPECTED", "TOUCH_RESIDUAL")
+    assert not of(r, *names) and all(r["records"][n] for n in names) and r["percepts"]["STARTLE"] and r["percepts"]["PICKED_UP"]
+    for k in (P.WalkRecord.PERCEPT, P.WalkRecord.TOUCH_RESIDUAL):
+        assert {u["recorded_replayed"]["recorded"] for u in of(tape(k), k.name)} == {(0, 1)}
+    old = tape(P.WalkRecord.PERCEPT, 23)
+    assert not of(old, *names) and old["percepts"] and "percepts" in stages.report_text(old)

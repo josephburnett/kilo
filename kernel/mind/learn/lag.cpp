@@ -152,16 +152,17 @@ struct Gathered {
         const auto f = r.as<kilo_rec_frame_t>(i);
         frames.push_back({f.seq, (int64_t)((uint64_t)f.t_us_hi << 32 | f.t_us_lo)});
       } else if (i.kind == KILO_WALK_RECORD_RX && i.msg == KILO_MSG_TELEMETRY) {
-        reading.at_us = (uint64_t)i.t_us;
+        reading.heard_us = (uint64_t)i.t_us;
         reading.count++;
         reading.t = r.as<kilo_telemetry_t>(i);
-        sent.on_reading(reading);
         streams::BoardClock::run(body, reading, &clock);
+        cross::time_reading(body, clock, &reading);
+        sent.on_reading(reading);
         read(reading, clock, sent);
         const double board = (double)clock.clock.tick() * KILO_TICK_MS / 1000;
         if (!board_s.empty() && board < board_s.back()) board_s.clear(), mind_s.clear(), late_ms.clear();
         board_s.push_back(board), mind_s.push_back((double)clock.taken_us / 1e6);
-        late_ms.push_back((double)((int64_t)reading.at_us - clock.taken_us) / 1000);
+        late_ms.push_back((double)(reading.heard_us - reading.at_us) / 1000);
       } else if (i.kind == KILO_WALK_RECORD_RX && i.msg == KILO_MSG_IMU_RAW && reading.count > 0) {
         const auto m = r.as<kilo_imu_raw_t>(i);
         const int64_t tick = clock.tick_of(m.tick);

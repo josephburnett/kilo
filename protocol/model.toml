@@ -808,6 +808,13 @@ steps_max = 6                  # steps in all
 # How still he is (kernel/mind/perception/stillness.h): one percept from the gyro and the attitude, read by
 # everything that asks. "At rest" itself is [fall] still_dps, the board's own bound; these are the closer
 # looks. How long he must have been still is each reader's own number, in that reader's table.
+#
+# MEASURED, how these stand to the gyro's own noise: 231,100 readings (154 minutes) of him lying limp with nobody at him, 29
+# boots (b1 to b45): the largest of the three rates is 0.12 deg/s in the middle; a reading is over level_dps 1 time in 1,400
+# (pitch and roll alone, once in a minute), over floor_dps 1 in 6,100 (once in 4 minutes), over held_dps 1 in 77,000, over
+# [fall] still_dps 1 in 23,000 (somebody walking by, or a knock, is in these). And to a hand: in ten holds of him limp
+# (b3 to b43, 49 s) the middle is 17 deg/s, 22 of 100 readings are under floor_dps, and the longest stretch under it was
+# 1.96 s in b43, 1.08 in b39 and at most 0.56 in the other eight.
 [loops.still]
 floor_dps = 4.0                # deg/s: as still as on a floor, nobody holding him: every rate under this ...
 floor_drift_deg = 2.0          # deg: ...and the attitude within this of where that stillness began
@@ -863,7 +870,7 @@ stand_red_exit_mm = 120        # mm: ...until it is further than this
 clear_mm = 400                 # mm: clear: nothing closer than this ...
 clear_exit_mm = 350            # mm: ...until something is closer than this
 clear_no_echo_s = 1.0          # s: ...or no reading for this long
-speed_window_s = 0.8           # s: how fast something comes closer is the median of the steps in this
+speed_window_s = 0.81          # s: how fast something comes closer is the median of the steps in this: ten of the sensor's 80 ms, and a hair, so that the tenth is always in
 speed_min_points = 5           # ranges in that window at least
 own_sweep_deg = 3.0            # deg: his beam turned or tilted over more than this in that window: nothing is judged. The recordings: 3 to 5 deg doubles the detections at his own moves, 2 loses more time
 approach_mm_s = 100            # mm/s: rushing at him: it comes this much faster than his own walk explains ...
@@ -877,15 +884,18 @@ approach_cooldown_s = 2.0      # s: at most one approach event in this
 # own number elsewhere in this file, and the margin here) and the stop's own way ([model.travel]).
 [loops.guard]
 stop_gap_mm = 100              # mm: left between the sensor and the obstacle after the stop
-react_margin_ms = 50           # ms: added to those delays; nothing measured asks for it
+react_margin_ms = 50           # ms: added to those delays. MEASURED: they need none: in the five of his stops that say (b19, b21, b26, b31, b35) 120 to 140 ms from the first reading under blue to the first key the stop could change, and the delays make it 150. How old a reading is when it is taken is not in either ([sources.ultrasonic] lag, unmeasured)
 back_mm_s = 40                 # mm/s: backing off ...
 back_s = 2.0                   # s: ...for this long
 clear_s = 1.0                  # s: the way ahead clear this long lets him walk forward again
 backs_max = 2                  # times he backs off or leans back until then; after that only the eyes
 
-# What the attitude alone says is happening to him (perception/imu.h): tilted, picked up, tapped, petted,
+# What the attitude alone says is happening to him (perception/touch.h, percepts.h): tilted, picked up, tapped, petted,
 # startled.
 [loops.percepts]
+posture_move_s = 0.5           # s: a change of posture is taken to move him this long ...
+look_move_s = 0.3              # s: ...a look ...
+trick_move_s = 2.0             # s: ...and a trick, from where it is asked on (the stream says when it plays)
 event_hold_s = 1.0             # s: a tap or a startle reads true this long
 tilt_deg = 25.0                # deg: tilted: further than this from the posture's own attitude ...
 tilt_exit_deg = 18.0           # deg: ...until closer than this ...
@@ -1485,6 +1495,7 @@ counts_per_dps = 16.4
 counts_per_g = 16384.0
 gravity_offset_deg = [0.01, 0.03]  # pitch, roll: the accelerometer's up less the attitude's
 gravity_noise_deg = 0.2
+attitude_settle_ms = 5000.0  # after the board's start
 [sources.gyro.says]
 offset = "MEASURED: the middle of 44 boots' (b1 to b45), each over the stretches with every rate under loops.still.level_dps; yaw is -0.4 to -0.7 in eleven of them, which hold little stillness: the heading hold learns its own (loops.heading offset_*)"
 noise = "MEASURED: in the same stretches, a sixteenth is the least TELEMETRY can say; the middle of 44 boots"
@@ -1492,6 +1503,7 @@ lag = "MEASURED: the gyro summed over loops.cross.window_ms against the attitude
 counts = "GIVEN: the MPU-6050 at 2000 deg/s and 2 g full scale, as the board sets it (body/src/hal/mpu6050.cpp)"
 gravity_offset = "MEASURED: the raw samples of b38 to b45 while he was still (IMU_RAW, one a second): the middle of 7 boots, none further than 0.06"
 gravity_noise = "MEASURED: one sample's, in the same boots"
+attitude_settle = "MEASURED: how long after its start the board's attitude is still loops.cross.disagree_tilt_deg off where the gyro, summed back from its tick 450, has it: 28 starts he lay through (b2 to b45), the last at 4.96 s (b42), 4.08 (b31), 4.0 (b7), the rest sooner, 14 never; left out: b30, where he was in a hand (6.1), and b43's second, whose gyro drifts. Off by 9 to 31 when first heard after a cold start"
 
 [sources.ultrasonic]
 against = "how far his feet have pushed him ahead (POSE)"

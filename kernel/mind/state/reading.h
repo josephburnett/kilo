@@ -1,5 +1,6 @@
 // reading: one TELEMETRY as every stage that takes values of it gets it (protocol/streams.toml [slots]): the
-// frame, when it arrived by the mind's clock, and which one it is; and what its mode and flags say of the board,
+// frame, when the board took it and when the mind read it, both by the mind's clock (cross/checks.h board_clock says the
+// first), whether its attitude is to be believed, and which one it is; and what its mode and flags say of the board,
 // each once. What he is, made of the readings, is state/sensed.h.
 #ifndef KILO_MIND_STATE_READING_H
 #define KILO_MIND_STATE_READING_H
@@ -24,7 +25,9 @@ inline bool board_moves(const kilo_telemetry_t& t) { return board_moves(t.mode);
 inline bool board_moves_unfallen(uint8_t mode) { return board_moves(mode) && mode != KILO_MODE_FALLEN; }
 
 struct Reading {
-  uint64_t at_us = 0;
+  uint64_t at_us = 0;     // when it was taken: what every reader goes by
+  uint64_t heard_us = 0;  // when it was read from the line: its record's time
+  bool settled = false;   // the board's attitude has settled since the board started (spec sources.gyro.attitude_settle_ms)
   uint32_t count = 0;  // TELEMETRY since the start, this one included (0: none yet)
   kilo_telemetry_t t{};
   bool any() const { return count != 0; }

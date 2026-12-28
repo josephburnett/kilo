@@ -24,18 +24,25 @@ void board_clock(const state::Body&, const state::Reading& r, BoardClock* c) {
     c->readings = c->together = 0;
     c->late_max_us = 0;
     c->late_sum_us = 0;
-    c->said_us = r.at_us;
+    c->said_us = r.heard_us;
     c->due = false;
   }
-  if (r.count > 1 && r.at_us - c->at_us < kTogetherUs) c->together++;
-  c->clock.add(r.t.tick, r.at_us);
-  const uint64_t late = (uint64_t)d_max(0, (double)c->clock.late_us(r.at_us));
-  c->at_us = r.at_us;
-  c->taken_us = (int64_t)r.at_us - (int64_t)late;
+  if (r.count > 1 && r.heard_us - c->heard_us < kTogetherUs) c->together++;
+  c->clock.add(r.t.tick, r.heard_us);
+  const uint64_t late = (uint64_t)d_max(0, (double)c->clock.late_us(r.heard_us));
+  c->heard_us = r.heard_us;
+  c->taken_us = (int64_t)r.heard_us - (int64_t)late;
   c->readings++;
   c->late_sum_us += late;
   if (late > c->late_max_us) c->late_max_us = (uint32_t)d_min((double)late, 4e9);
-  c->due = r.at_us - c->said_us >= kSayUs;
+  c->due = r.heard_us - c->said_us >= kSayUs;
+}
+
+bool attitude_settled(const ModelNumbers& n, int64_t tick) { return (double)tick * KILO_TICK_MS >= n.sources.gyro.attitude_settle_ms; }
+
+void time_reading(const state::Body& body, const BoardClock& clock, state::Reading* r) {
+  r->at_us = (uint64_t)clock.taken_us;
+  r->settled = attitude_settled(body.numbers, clock.clock.tick());
 }
 
 kilo_rec_board_clock_t BoardClock::record() const {

@@ -284,11 +284,20 @@ class TrickPlayer {
   uint8_t land_from_ = 0, land_to_ = 0;
   bool stopping_ = false;  // stopped: the last key, the end posture with its predicted attitude, sent
   // the watch: a reading to it and what it says done; its clock (us since the play, less the holds), the hold
-  void watch_reading(uint64_t now, int64_t cur);
-  uint32_t watch_clock(uint64_t now) const;
+  void watch_reading(const kilo_telemetry_t& t, int64_t tick, uint64_t now, int64_t cur, bool newest);
+  uint32_t watch_clock(uint64_t play_us) const;
+  uint64_t since_base(uint64_t now) const;  // since the play's first tick (us), by the board's clock
+  // What came since the last pass, oldest first: each is compared, the newest judged.
+  struct Unread {
+    int64_t tick;  // the board's, counted on
+    kilo_telemetry_t t;
+  };
+  static constexpr int kUnread = 4;
+  Unread unread_[kUnread];
+  int unread_n_ = 0;
   void release(int64_t cur);
   bool holding_ = false;
-  uint64_t hold_at_ = 0;
+  uint64_t hold_at_ = 0;  // (since the play's first tick, us)
   uint64_t held_us_ = 0;
   void stop_stream(uint8_t ticks, uint64_t now);
   void cancel_queued(int64_t cur);  // the keys queued on the body, not reached: replaced by the last reached
@@ -309,7 +318,6 @@ class TrickPlayer {
   GateWait gate_wait_;
   bool have_to_go_ = false;
   uint32_t seen_gate_telemetry_ = 0;
-  uint32_t seen_telemetry_ = 0;
   bool stream_seen_ = false;  // TELEMETRY mode STREAM since the first key
 
   uint32_t plays_ = 0;

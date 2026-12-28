@@ -1,6 +1,6 @@
 // checks: his sources held against each other, on Kilo as he runs and over a recording (protocol/streams.toml): each
 // check says what one source should read given the others (*_EXPECTED) and what is left (*_RESIDUAL). They watch and
-// record; nothing he does depends on them. What each source is off by is the model's ([sources]), the checks' own
+// record; nothing he does depends on them, but for board_clock: every reader goes by when it says a reading was taken. What each source is off by is the model's ([sources]), the checks' own
 // numbers [loops.cross]; how late a source is they are told, not asked: learn/lag.h measures it from what they recorded.
 //
 //   board_clock   every TELEMETRY: when it was taken by the mind's clock (its tick, on the arrival of the least delayed
@@ -31,7 +31,7 @@ namespace cross {
 
 struct BoardClock {
   BodyClock clock;
-  uint64_t at_us = 0;     // the last reading's arrival
+  uint64_t heard_us = 0;  // the last reading's arrival
   int64_t taken_us = 0;   // ... and when its tick was
   // since the record before
   uint16_t readings = 0, together = 0;
@@ -46,6 +46,11 @@ struct BoardClock {
   kilo_rec_board_clock_t record() const;
 };
 void board_clock(const state::Body& body, const state::Reading& reading, BoardClock* out);
+// The attitude is another than the gyro says for some seconds after the board starts: the sensor's own processor finds
+// level first. One reading of a tick (counted from its start) is past that. Whoever reads an attitude asks this.
+bool attitude_settled(const ModelNumbers& n, int64_t tick);
+// What the clock says of the reading it was just given, in the reading: from here on everything goes by that.
+void time_reading(const state::Body& body, const BoardClock& clock, state::Reading* reading);
 
 struct Tilt {
   bool gyro = false, gravity = false;  // what was asked of this reading: expected is said, the residual's part is

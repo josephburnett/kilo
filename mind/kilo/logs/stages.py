@@ -1,16 +1,16 @@
 """A recording run through the stages again: what he is (state_estimate), his battery (battery_now), the pack against what
 draws on it (pack_expect, pack_residual), who has the body
 (arbiter: owners()), what he does against the model (the watch: play_expect, play_residual, play_judge), a walk's plan and its loops (walk_plan,
-walk_sway, walk_lean, walk_hold, gyro_offset) and how his picture moved (self_motion), by the mind's own code (kernel/host/core/replay.h) over the recorded TELEMETRY, POSE, SET_HEAD, EVENT, PRIOR, TURN, WANT, PATH, WALK_ASK and REDUCED pictures. The pictures come from the store outside the repository (kilo.pictures).
+walk_sway, walk_lean, walk_hold, gyro_offset), what touched him and what he saw (touch_expect, touch_residual, percepts) and how his picture moved (self_motion), by the mind's own code (kernel/host/core/replay.h) over the recorded TELEMETRY, POSE, SET_HEAD, SET_POSTURE, EVENT, PRIOR, OWN_MOVE, TURN, WANT, PATH, WALK_ASK and REDUCED pictures. The pictures come from the store outside the repository (kilo.pictures).
 
     python -m kilo.logs stages FILE.krec [--set loops.posture.side_deg=50 ...] [--json]
 
 With the source's numbers it says where the recording's POSTURE, POSTURE_ERROR, STILL, RANGE, APPROACH, PACK_STATE, PACK_EXPECTED, PACK_RESIDUAL, ACTIVITY, EXPECTED, RESIDUAL,
-JUDGED, PLAN, SWAY, LEAN, HEADING, GYRO_OFFSET, MOTION, BLOCKS and the checks' (CHECKS) records differ from what the stages make of the same readings today (of STILL and RANGE also
+JUDGED, PLAN, SWAY, LEAN, HEADING, GYRO_OFFSET, TOUCH_EXPECTED, TOUCH_RESIDUAL, PERCEPT, MOTION, BLOCKS and the checks' (CHECKS) records differ from what the stages make of the same readings today (of STILL and RANGE also
 a change he should have recorded and did not; a recording whose format is from before them has none to compare); with --set, what other numbers of the model (protocol/model.toml, by table and
 name) would have made of them. The marks of the battery (what a key's move needs) are today's. Then what the
 control loop's stages cost on Kilo (TIMES; sight's: kilo.logs pictures). In a recording from before PRIOR the
-posture asked is that of its POSTURE records, and where the head was held is not known. In one from before TURN what
+posture asked is that of its POSTURE records. In one from before TURN what
 the arbiter was told is made of its other records (kernel/host/core/turns.h), and the modes are ACTIVITY's own.
 """
 
@@ -43,6 +43,7 @@ WALK_SAYS = (1, 2, 4, 4, 8)  # ... and the bit of its answer that says each is t
 STRUCTS = {**{k: c for k, (c, _) in P.RECORDS.items()}, R.PLAN: P.WalkPlan}  # what a record of a kind starts with
 CHECKS = (R.BOARD_CLOCK, R.TILT_EXPECTED, R.TILT_RESIDUAL, R.JOINTS_EXPECTED, R.JOINTS_RESIDUAL, R.SIGHT_EXPECTED, R.SIGHT_RESIDUAL)
 SIGHT = CHECKS[-2:]
+TOUCH = (R.TOUCH_EXPECTED, R.TOUCH_RESIDUAL, R.PERCEPT)
 
 
 def records(rec: recording.Recording, made: bool = False) -> Iterator[tuple[int, int, bytes]]:
@@ -55,7 +56,8 @@ def records(rec: recording.Recording, made: bool = False) -> Iterator[tuple[int,
 
 
 def replay(recs: Iterable[tuple[int, int, bytes]], numbers: dict[str, float] | None = None,
-           felt: list[dict[str, Any]] | None = None, owner: Any | None = None) -> Iterator[
+           felt: list[dict[str, Any]] | None = None, owner: Any | None = None,
+           touched: list[tuple[int, int, bytes]] | None = None) -> Iterator[
         tuple[int | None, int, bytes, Any | None, dict[int, bytes] | None]]:
     """The records, each with what the stages say after it (a kc_stages_says, the same one each time; None before the
     first reading), and the records the stages make of it by kind: MOTION and BLOCKS for one that makes a reduced picture
@@ -64,7 +66,8 @@ def replay(recs: Iterable[tuple[int, int, bytes]], numbers: dict[str, float] | N
     his sources against each other say (CHECKS) for the TELEMETRY, JOINTS or MOTION they ran on. A
     TELEMETRY is run when the next frame or belief comes (what was asked follows it), the last one at the end, after
     the last record: kind None. felt: takes what the mind's detectors felt and saw (each a kc_percept as a dict); owner:
-    a kc_owner, who has the body after each record."""
+    a kc_owner, who has the body after each record; touched: takes the records of the loop of touch (kind, t_us, payload):
+    TOUCH_EXPECTED at each reading, TOUCH_RESIDUAL when its second is full, each PERCEPT."""
     so, numbers = core.lib(), numbers or {}
     names = (C.c_char_p * len(numbers))(*(n.encode() for n in numbers))
     why = C.create_string_buffer(160)
@@ -77,10 +80,15 @@ def replay(recs: Iterable[tuple[int, int, bytes]], numbers: dict[str, float] | N
     walk = [(k, C.create_string_buffer(STRUCTS[k].SIZE)) for k in WALK]
     check, size = C.create_string_buffer(64), C.c_int()
     events = (core.struct("kc_percept") * 8)()
+    touch = [(k, C.create_string_buffer(n * P.RECORDS[k][0].SIZE)) for k, n in ((R.TOUCH_EXPECTED, 1), (R.TOUCH_RESIDUAL, 1), (R.PERCEPT, 8))]
 
     def feel() -> None:
         if felt is not None:
             felt.extend(core.as_dict(e) for e in events[:so.kc_replay_felt(run, events, len(events))])
+        if touched is not None and (n := so.kc_replay_touched(run, *(b for _, b in touch), 8, C.byref(size))) >= 0:
+            for (k, b), many in zip(touch, (1, size.value, n)):
+                one = P.RECORDS[k][0].SIZE
+                touched.extend((int(k), t, b.raw[i * one:(i + 1) * one]) for i in range(many))
 
     try:
         for kind, t, p in recs:
@@ -243,6 +251,9 @@ def report(data: bytes, numbers: dict[str, float] | None = None) -> dict[str, An
     whole = bool(source.says["checks"]) and source.must_sense
     out["checks"] = bool(source.says["checks"])
     out["senses"], must = bool(source.says["senses"]), source.must_sense
+    out["feels"] = bool(source.says["feels"])
+    touched: list[tuple[int, int, bytes]] = []
+    felt_said: list[tuple[int, int, bytes]] = []
 
     def hold(kind: int, when: int, again: bytes | None, said: bytes | None) -> None:
         """A check's record as the stage makes it again and as he recorded it."""
@@ -262,7 +273,9 @@ def report(data: bytes, numbers: dict[str, float] | None = None) -> dict[str, An
                 out["unlike"].append({"t_us": when, "record": R(k).name, "recorded_replayed": _apart(
                     *(P.RECORDS[k][0].unpack(x) if x else None for x in (said.get(k, (0, b""))[1], p)))})
 
-    for kind, t, p, says, again in replay(records(source), numbers):
+    for kind, t, p, says, again in replay(records(source), numbers, touched=touched):
+        if kind in TOUCH:
+            felt_said.append((int(kind), t, p))
         if kind == R.EXPECTED:
             watch = again or {}
             out["unwatched"] += again is None  # its PATH, its tick or its reading is not there
@@ -358,12 +371,40 @@ def report(data: bytes, numbers: dict[str, float] | None = None) -> dict[str, An
         out["records"][P.WalkRecord(kind).name] += 1
         if p != again:
             out["unlike"].append({"t_us": t, "record": P.WalkRecord(kind).name, "recorded_replayed": _apart(a, b)})
+    _touches(out, felt_said, touched, must)
     out["owner"] = who = owners(source)
     out["records"]["ACTIVITY"] = who["activities"]
     who["whole"] = bool(source.blocks) and source.blocks[0]["seq"] == 0  # (cut from later on: who had him then is not known)
     if who["turns"] and who["whole"]:  # (else what he was told is made up of other records: said by itself)
         out["unlike"] += who["unlike"] + who["ruled"]
     return out
+
+
+def _touches(out: dict[str, Any], said: list[tuple[int, int, bytes]], again: list[tuple[int, int, bytes]], whole: bool) -> None:
+    """The loop of touch as he recorded it against the same made again: TOUCH_EXPECTED where it changes, the seconds'
+    TOUCH_RESIDUAL, each PERCEPT; met by their reading. In a recording cut from later on only what he recorded is asked for."""
+    made: dict[tuple[int, bytes], list[tuple[int, bytes]]] = {}  # (a tick comes again after 22 minutes)
+    last = b""
+    for k, t, p in again:
+        if k == R.TOUCH_EXPECTED:
+            if p[2:] == last:
+                continue
+            last = p[2:]
+        # (a percept by what it is, the others by their reading)
+        made.setdefault((k, p[:3] if k == R.PERCEPT else p[:2]), []).append((t, p))
+    out["percepts"] = Counter(P.Percept(p[2]).name for (k, _), v in made.items() for _, p in v if k == R.PERCEPT)
+    if not out["feels"]:
+        return
+    for k, t, p in said:
+        name, cls = R(k).name, P.RECORDS[k][0]
+        out["records"][name] += 1
+        at = made.get((k, p[:3] if k == R.PERCEPT else p[:2]))
+        q = at.pop(0)[1] if at else None
+        if q != p and (q is None or _far(cls.unpack(p), cls.unpack(q))):
+            out["unlike"].append({"t_us": t, "record": name, "recorded_replayed":
+                                  _apart(cls.unpack(p), cls.unpack(q)) if q else {"recorded": (1, 0)}})
+    if whole:
+        out["unlike"] += [{"t_us": t, "record": R(k).name, "recorded_replayed": {"recorded": (0, 1)}} for (k, _), v in made.items() for t, _ in v]
 
 
 def _far(a: Any, b: Any) -> bool:
@@ -389,10 +430,13 @@ def _words(d: dict[str, tuple[int, int]]) -> str:
 def report_text(r: dict[str, Any], most: int = 20) -> str:
     n = sum(r["records"].values())
     out = [f"readings    {r['readings']} through the stages, {r['priors']} changes of what was asked",
-           f"records     {', '.join(f'{r["records"][k]} {k}' for k in ('POSTURE', 'STILL', 'RANGE', 'APPROACH', 'PACK_STATE', 'PACK_EXPECTED', 'PACK_RESIDUAL', 'POSTURE_ERROR', 'ACTIVITY', 'EXPECTED', 'RESIDUAL', 'JUDGED', 'PLAN', 'SWAY', 'LEAN', 'HEADING', 'GYRO_OFFSET', 'MOTION', 'BLOCKS', *(c.name for c in CHECKS)) if r['records'][k])}: "
+           f"records     {', '.join(f'{r["records"][k]} {k}' for k in ('POSTURE', 'STILL', 'RANGE', 'APPROACH', 'PACK_STATE', 'PACK_EXPECTED', 'PACK_RESIDUAL', 'POSTURE_ERROR', 'ACTIVITY', 'EXPECTED', 'RESIDUAL', 'JUDGED', 'PLAN', 'SWAY', 'LEAN', 'HEADING', 'GYRO_OFFSET', 'MOTION', 'BLOCKS', *(c.name for c in (*TOUCH, *CHECKS))) if r['records'][k])}: "
            f"{n - len(r['unlike'])} alike, {len(r['unlike'])} not"]
     if not r["senses"]:
         out.append("no STILL, RANGE   the recording is from before them: worked out here, with none of his own to compare")
+    if r["percepts"]:
+        out.append("percepts    " + ", ".join(f"{k.lower()} {v}" for k, v in r["percepts"].most_common()) + ("" if r["feels"] else
+                   ": worked out here (the recording is from before OWN_MOVE: his own moves are taken from his postures and looks)"))
     for load, x in r["pack"].items():
         out.append(f"pack        {load}: {x['readings']} readings, off what the model expects by {x['sum'] / x['readings']:+.0f} mV "
                    f"on average, {(x['squares'] / x['readings']) ** 0.5:.0f} rms, {x['worst']:+d} at most")
@@ -412,7 +456,7 @@ def report_text(r: dict[str, Any], most: int = 20) -> str:
                    f"{len(who['ruled'])} today's arbiter answers otherwise")
         out += [f"  {u['t_us'] / 1e6:9.3f} s {u['record']}: {_words(u['recorded_replayed'])}" for u in (who["unlike"] + who["ruled"])[:most]]
     if not r["priors"]:
-        out.append("no PRIOR    the posture asked is that of the POSTURE records; the head's tilt is not known")
+        out.append("no PRIOR    the posture asked is that of the POSTURE records; that he lies with the head down is not known")
     for u in r["unlike"][:most]:
         out.append(f"  {u['t_us'] / 1e6:9.3f} s {u['record']}: {_words(u['recorded_replayed'])}")
     if len(r["unlike"]) > most:

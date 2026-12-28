@@ -30,7 +30,7 @@ int main() {
   BoardClock clock;
   r.t.flags = KILO_TELEMETRY_FLAGS_STREAM;
   timed("board_clock", streams::BoardClock::kBudgetUs, [&](int i) {
-    r.at_us = 1000000 + (uint64_t)i * 20000, r.count++, r.t.tick = (uint16_t)i;
+    r.heard_us = 1000000 + (uint64_t)i * 20000, r.count++, r.t.tick = (uint16_t)i;
     streams::BoardClock::run(body, r, &clock);
   });
   for (int i = 0; i < Samples::kKept; i++) {
@@ -56,6 +56,35 @@ int main() {
   m->motion.quality = 90, m->t_us = (uint64_t)clock.taken_us - 100000, m->before_us = m->t_us - 62000;
   Sight sight;
   timed("sight_check", streams::SightCheck::kBudgetUs, [&](int) { streams::SightCheck::run(body, *m, samples, sent, &sight); });
+  auto sensed = std::make_unique<state::Sensed>(body, body.numbers);
+  perception::OwnMove own;
+  auto expected = std::make_unique<perception::TouchExpected>();
+  auto touched = std::make_unique<perception::TouchResidual>();
+  auto percepts = std::make_unique<perception::Percepts>();
+  r.settled = true, r.t.flags = KILO_TELEMETRY_FLAGS_SERVOS_POWERED, r.t.mode = KILO_MODE_IDLE;
+  const auto next = [&](int i) {
+    r.at_us += 40000, r.count++, r.t.tick = (uint16_t)(r.t.tick + 2);
+    r.t.pitch = (int16_t)(i % 25), r.t.roll = (int16_t)(i % 7);
+  };
+  for (int i = 0; i < 300; i++) {  // (full windows)
+    next(i);
+    streams::StateEstimate::run(body, r, state::Prior(), sent, sensed.get());
+    streams::TouchExpect::run(body, r, *sensed, own, *percepts, expected.get());
+  }
+  timed("state_estimate", streams::StateEstimate::kBudgetUs, [&](int i) {
+    next(i);
+    sent.on_reading(r);
+    streams::StateEstimate::run(body, r, state::Prior(), sent, sensed.get());
+  });
+  timed("touch_expect", streams::TouchExpect::kBudgetUs, [&](int i) {
+    next(i);
+    streams::TouchExpect::run(body, r, *sensed, own, *percepts, expected.get());
+  });
+  timed("touch_residual", streams::TouchResidual::kBudgetUs, [&](int i) {
+    next(i);
+    streams::TouchResidual::run(body, r, *sensed, *expected, touched.get());
+  });
+  timed("percepts", streams::Percepts::kBudgetUs, [&](int) { streams::Percepts::run(body, r, *sensed, *expected, *touched, percepts.get()); });
   std::printf("%d %d %d\n", tilt.any(), off.any, sight.any);  // (1 1 1: each had all it asks)
   return tilt.any() && off.any && sight.any ? 0 : 1;
 }

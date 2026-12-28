@@ -48,6 +48,11 @@ class Watch {
   void end() { path_.n = 0; }
 
   bool read(const At& at, const kilo_telemetry_t& t);
+  // A reading that a newer one came with: compared and recorded (EXPECTED flag ASIDE), and neither judged nor kept for
+  // the next one's: read() goes on as if it had not been.
+  void aside(const At& at, const kilo_telemetry_t& t);
+  // The readings' attitude is to be believed (state/reading.h settled): without it nothing is compared.
+  void believe(bool attitude) { believed_ = attitude; }
   const Expected& expected() const { return expected_; }
   const Residual& off() const { return residual_; }
   const Judged& judged() const { return judged_; }
@@ -65,6 +70,7 @@ class Watch {
   Judged judged_;
   Worst worst_;
   uint32_t n_ = 0;
+  bool believed_ = true;
 };
 
 // What stopped the move, for the log and the PLAY_STOP record's text.

@@ -20,7 +20,7 @@ std::vector<Moment> account(const Recording& r) {
   auto over = std::make_unique<Replay>();
   const auto ran = [&]() {
     const state::Sensed& s = over->sensed();
-    const Moment now = {(int64_t)over->reading().at_us, s.is(), s.down()};
+    const Moment now = {(int64_t)over->reading().heard_us, s.is(), s.down()};
     if (out.empty() || out.back().state != now.state || out.back().down != now.down) out.push_back(now);
   };
   for (const Item& i : r.items()) {

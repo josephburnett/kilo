@@ -1,7 +1,7 @@
 // range: how far off what is ahead of his nose is: one percept, the one filter of the distance sensor and the
 // one definition of the zones, part of what the stage state_estimate makes (Kilo::now.sensed.range,
 // state/sensed.h), which knows where the floor is in view and is told how much room his walk needs. The guard
-// (guard/guard.h) acts on the zones; the percepts (perception/ultrasonic.h) make their events of it.
+// (guard/guard.h) acts on the zones; the percepts (perception/percepts.h) make their events of it.
 // Its numbers: spec [loops.range].
 //
 // 1. The filter. The board measures every 80 ms (12.5 Hz, TELEMETRY flag DIST_FRESH). Only fresh readings

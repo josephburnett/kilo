@@ -727,7 +727,7 @@ void test_battery_now() {
     bool any = false;
     for (uint64_t k = 0; k < ms; k += every_ms, t += every_ms * 1000) {
       tel.batt_mv = mv;
-      reading = {t, reading.count + 1, tel};
+      reading.at_us = t, reading.count++, reading.t = tel;
       any = judge() || any;
     }
     return any;

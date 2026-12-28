@@ -152,7 +152,8 @@ std::vector<Tilt> run_tilt(const Rocking& he, bool still, const ModelNumbers& n 
   for (int tick = 60000; tick < 60000 + 1000 && count < 70000; tick++) {  // (past the tick's wrap at 65536 below)
     const uint64_t at = 5000000 + (uint64_t)(tick - 60000) * 20000 + rng() % 4000;
     if (tick % 2 == 0) {
-      const state::Reading r = {at, ++count, he.telemetry(tick, still)};
+      state::Reading r;
+      r.heard_us = at, r.count = ++count, r.t = he.telemetry(tick, still);
       board_clock(b, r, &clock);
       samples.add(sample_of(r.t, clock.clock.tick(), clock.taken_us));
       tilt_check(b, r, samples, clock, &tilt);
@@ -226,8 +227,10 @@ void test_board_clock() {
   uint32_t count = 0;
   const auto read = [&](int tick, uint64_t at) {
     state::Reading r;
-    r.at_us = at, r.count = ++count, r.t.tick = (uint16_t)tick;
+    r.heard_us = at, r.count = ++count, r.t.tick = (uint16_t)tick;
     board_clock(b, r, &c);
+    time_reading(b, c, &r);
+    return r;
   };
   // each comes 1 ms after its tick is due; tick 40 waits 25 ms in the line and is read with tick 41
   for (int k = 0; k < 40; k++) read(k, 1000 + (uint64_t)k * 20000);
@@ -244,6 +247,23 @@ void test_board_clock() {
   read(k, 1000 + (uint64_t)k * 20000);
   CHECK(!c.due && c.readings == 1 && c.together == 0 && c.late_max_us == 0);
   CHECK(c.tick_of((uint16_t)(k + 1)) == k + 1 && c.taken_of(k + 1) == 1000 + (k + 1) * 20000);
+}
+
+// Everything goes by when a reading was taken, and believes its attitude only a while after the board's start; a board that
+// starts again is not believed again at first.
+void test_the_reading_is_timed() {
+  const state::Body& b = *body_with(numbers());
+  BoardClock c;
+  uint32_t count = 0;
+  const int settles = (int)(b.numbers.sources.gyro.attitude_settle_ms / KILO_TICK_MS);
+  for (int tick : {2, settles - 1, settles, settles + 1, 3}) {
+    state::Reading r;
+    const uint64_t due = 9000 + (uint64_t)tick * 20000 + (tick == 3 ? 20000000 : 0);
+    r.heard_us = due + (tick == settles ? 5000 : 0), r.count = ++count, r.t.tick = (uint16_t)tick;
+    board_clock(b, r, &c);
+    time_reading(b, c, &r);
+    CHECKF(r.settled == (tick >= settles) && r.at_us == due, "tick %d: at %llu", tick, (unsigned long long)r.at_us);
+  }
 }
 
 // ---- the joints -----------------------------------------------------------------------------------------------
@@ -273,7 +293,7 @@ void test_joints() {
   key(120, 0, 0, false);
   r.t.flags = KILO_TELEMETRY_FLAGS_STREAM;
   JointsOff o = ask(110, 5, 0);
-  CHECKF(o.residual.off[3] == kNoKey, "where a posture had the legs no key says");
+  CHECKF(!o.any, "where a posture had the legs no key says, nor the head before its key is reached");
   key(140, 40, 20, true);
   o = ask(130, 20 * 16, 10 * 16);
   CHECKF(o.any && o.residual.off[3] == 0 && o.residual.off[0] == 0 && o.residual.off[7] == 0 && o.residual.off[1] == kNoKey, "half way: %d %d",
@@ -423,6 +443,7 @@ int main() {
   test_picture_turn();
   test_samples();
   test_board_clock();
+  test_the_reading_is_timed();
   test_tilt();
   test_joints();
   test_sight();

@@ -40,7 +40,7 @@ struct Sent {
   // Where the commands have him at a tick.
   static constexpr int kPan = 0, kTilt = 1, kTail = 2, kHead = 3;
   struct Own {
-    double head[kHead] = {};  // degrees: + left, nose up. As last put out while nothing drives them
+    double head[kHead] = {};  // degrees: + left, nose up. As last put out while nothing drives them; 0 while nobody ever has
     uint8_t given = 0;        // a bit each (1 << kPan ..): the board drives it, and from where is known
     double ahead_mm = 0;      // since the start, by the feet on the ground through both of two keys that give feet
     double pan() const { return head[kPan]; }
@@ -73,7 +73,8 @@ struct Sent {
     Owner owner = Owner::None;
     double out = 0;             // put out last
     bool off = true;            // ... and nothing is now
-    bool sure = false;          // it got where it was sent since it was last not known
+    bool sure = false;          // it got where it was sent since it was last not known ...
+    bool ever = false;          // ... or at any time
     double from = 0;            // the posture's move: from here ...
     bool from_off = false;      // ... or from limp: nobody knows where, and only the slew paces it
     double fade = 0;            // a hand-over: from here ...

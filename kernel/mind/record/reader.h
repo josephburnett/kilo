@@ -124,6 +124,7 @@ class Recording {
   // PERCEPT, OWN_MOVE, CARD, WAY_TIPS, TOO_FAST, and a reason's code for every refusal of a flash, a key and the
   // self-measurement: an older one had these in its log's words or not at all, and none of them is a count of zero.
   bool reasons() const { return format_ >= 22; }
+  bool feels() const { return format_ >= 25; }   // TOUCH_EXPECTED, TOUCH_RESIDUAL, and a PERCEPT only once the board's attitude has settled
   bool checks() const { return format_ >= 21; }  // BOARD_CLOCK .. SIGHT_RESIDUAL: his sources against each other
   bool expects_pack() const { return format_ >= 24; }  // PACK_STATE .. PACK_STRETCH
   bool bare() const { return bare_; }            // host.walk_format 1

@@ -246,6 +246,8 @@ class Mind final : public LinkListener,
   // intent::IntentHost
   void intent_moves() override;
   void own_move(double seconds_long);
+  const ModelNumbers::Loops::Percepts& touches() const { return kilo_.body.numbers.loops.percepts; }
+  void feel();
   void intent_gave_up_down() override;
   bool battery_allows(const char* move, char* why, uint32_t n) override;
   void intent_did(const kilo_rec_intent_t& i, const char* why) override {
@@ -439,7 +441,11 @@ class Mind final : public LinkListener,
   engine::Walker walker_;
   tricks::TrickPlayer player_;
   request::Requests req_;  // every move asked (request/request.h): the maker's, the player's, the walker's, the postures
-  perception::Percepts percepts_{kilo_.body.numbers.loops.percepts};
+  perception::OwnMove own_move_;
+  perception::TouchExpected touch_expected_;
+  kilo_rec_touch_expected_t touch_said_ = {};  // as recorded last
+  perception::TouchResidual touch_residual_;
+  perception::Percepts percepts_;
   Body body_;
   behaviour::Runner runner_;
   RunnerHook runner_hook_;

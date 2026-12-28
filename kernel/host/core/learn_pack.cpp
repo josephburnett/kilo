@@ -33,9 +33,9 @@ Pack pack_of(const recording::Recording& r) {
   const bool recorded = !rests.empty();
   over_readings(r, [&](const Replay& over) {
     const state::Reading& x = over.reading();
-    readings.push_back({(int64_t)x.at_us, over.pack_expected().any ? x.t.batt_mv : (uint16_t)0, over.load(),
+    readings.push_back({(int64_t)x.heard_us, over.pack_expected().any ? x.t.batt_mv : (uint16_t)0, over.load(),
                         (x.t.flags & KILO_TELEMETRY_FLAGS_SERVOS_POWERED) != 0});
-    if (!recorded) rests.push_back({(int64_t)x.at_us, over.battery().now().rested_mv});
+    if (!recorded) rests.push_back({(int64_t)x.heard_us, over.battery().now().rested_mv});
   });
   return Pack(std::move(readings), std::move(rests), recorded, recording::maintenance(r));
 }

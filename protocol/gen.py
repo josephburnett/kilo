@@ -521,10 +521,11 @@ def validate_streams(spec: dict) -> None:
 def slot_of(spec: dict, stream: str, whole: bool = False) -> tuple[str, str] | None:
     """The C++ type a stream lies in memory as and what its argument is called: its own `slot`, or that of the
     body link frame it rides in ([slots]), one argument for all the values of the frame and for the frames that lie
-    in one type. whole: the frame's also for a value with a slot of its own."""
+    in one type, and one for all that one stage makes. whole: the frame's also for a value with a slot of its own."""
     r, slots = spec["streams"][stream], spec["slots"]
     if "slot" in r and not (whole and r.get("msg") in slots):
-        return r["slot"], stream.lower()
+        made = next((n for n, x in spec["streams"].items() if r["from"] in spec["stages"] and x["from"] == r["from"]), stream)
+        return r["slot"], made.lower()  # (all a stage makes is one slot: one argument, by the first of them)
     t = slots.get(r.get("msg"))
     return (t, next(m for m in slots if slots[m] == t).lower()) if t else None
 
