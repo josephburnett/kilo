@@ -182,7 +182,7 @@ def save_segments(segs: list[Segment], path) -> Path:
 # ---- the replay -----------------------------------------------------------------------------------------
 def replay(seg: Segment, model: BodyModel) -> np.ndarray:
     """(n, 2) the predicted reading (pitch, roll) for every tick of the segment; NaN once he has fallen. It
-    starts at rest in the posture he was in before it (kernel/mind/learn/held.h posture_before)."""
+    starts at rest in the posture the board last held before it (kernel/mind/learn/segment.h)."""
     return Evaluator([seg], 1).predict(model)[0]
 
 
