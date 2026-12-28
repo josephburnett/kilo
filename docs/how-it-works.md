@@ -908,7 +908,12 @@ behaviour, then the idle moves.
   bad image costs one try per card write, fresh cards included. A flash
   is refused while the pack at rest is below the flash battery mark (at
   boot the check waits for the board's first reading, and with Kilo still
-  that is the pack at rest) and while he walks or plays a trick. `kilo update --host` does over the network what `kilo card` does
+  that is the pack at rest) and while he walks or plays a trick; over the
+  network also while he does not lie (`Mind::lying`): the board hears nothing
+  of the mind meanwhile. So `kilo update` and `kilo flash` have him laid down
+  first (`LIE_DOWN`, the wish A7 sets), and what began or was refused is
+  recorded (`CHANGE`). At boot there is no such question: he was switched on
+  limp, or lies where the restart or the board's own watchdog laid him. `kilo update --host` does over the network what `kilo card` does
   on the card: it flashes the board and keeps its image on the card as
   `body.bin`/`body.json`, then writes the new kernel to the card and the
   mind reboots into it; both steps are refused as a flash is. No previous

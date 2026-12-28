@@ -159,7 +159,7 @@ def build_parser() -> argparse.ArgumentParser:
     s.add_argument("--flash-timeout", type=float, default=None, metavar="S",
                    help="seconds to wait for the body's flash to end (default 60)")
     s.add_argument("--force", action="store_true",
-                   help="install a kernel without the marker or without this laptop's key")
+                   help="install a kernel without the marker or without this laptop's key, and go on though he cannot be laid down")
     s.add_argument("--wait", type=float, default=60.0, metavar="S",
                    help="seconds to wait for the mind to come back after its reboot and for the checks of both "
                         "builds (default 60; 0: do not wait)")

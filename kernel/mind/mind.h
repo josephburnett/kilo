@@ -220,6 +220,8 @@ class Mind final : public LinkListener,
   bool flinch() override;
   // ChangeGate: no board flash or kernel update while a walk or trick runs.
   const char* change_refusal() override;
+  // ... nor while he is not lying (limp, at rest in REST with nothing moving him or about to, or no board heard).
+  bool lying() override;
   // TrickHook: the laptop's TRICK (the original firmware's tricks, engine/skill.h) goes to the remote as a key would
   const char* laptop_trick(const char* name) override;
   void guard_did(const kilo_rec_guard_t& g, const char* why, const char* gait) override {
@@ -299,6 +301,10 @@ class Mind final : public LinkListener,
   // The laptop's MAINTENANCE (net/host_server.h).
   const char* maintenance(uint8_t mode, kilo_host_maintenance_status_t* st);
   uint8_t maintenance_held() const;
+  // The laptop's LIE_DOWN: before the mind leaves the board alone.
+  kilo_host_lying_t lie_down(bool down);
+  // Not lying, and nothing laying him down: why (enum key_reason); NONE: he lies, or is on his way.
+  uint8_t not_lying() const;
 
  private:
   // the behaviour layer's body (behaviour/body.h BodyIface) and percepts (behaviour/runner.h PerceptSource)
@@ -370,6 +376,7 @@ class Mind final : public LinkListener,
           .accepted;
     }
     const char* maintenance(uint8_t mode, kilo_host_maintenance_status_t* st) override { return m_.maintenance(mode, st); }
+    kilo_host_lying_t lie_down(bool down) override { return m_.lie_down(down); }
     void holds(bool control, bool flash, bool update) override {
       m_.req_.mode(KILO_ACTIVITY_FLASH, flash);
       m_.req_.mode(KILO_ACTIVITY_UPDATE, update);

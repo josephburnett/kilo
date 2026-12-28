@@ -152,6 +152,24 @@ def _silence(r: dict[str, Any]) -> str:
     return f"the board heard NOTHING of the mind for {r['ms'] / 1000:.2f} s: {why}"
 
 
+CHANGE_REFUSED = (P.HostResultCode.BUSY, P.HostResultCode.NOT_LYING)  # what a CHANGE is refused with
+CHANGES = {"FLASH": "flashing the board", "UPDATE": "writing a new kernel to his card"}
+
+
+def change(what: str, code: str, why: str = "", as_he_is: bool = False) -> str:
+    """The board flashed or a kernel written (enum change_what), as it begins or is refused (enum host_result_code): the
+    record's words, and what `kilo update` and `kilo flash` say when the mind refuses them."""
+    if code == "OK":
+        return f"{CHANGES[what]}: begins, the mind silent to the board meanwhile" + (", whether he lies or not (forced)" if as_he_is else "")
+    return f"{CHANGES[what]}: refused ({low(code)})" + _because(why or ("he must lie first: the board is left alone meanwhile" if code == "NOT_LYING" else ""))
+
+
+def not_lying(why: str) -> str:
+    """Why he does not lie though it was asked (enum key_reason of LYING and MAINTENANCE_STATUS)."""
+    return {"FROZEN": "C7 stopped him on the way down", "OTHER": "nothing is laying him down",
+            "FALLEN": "he has fallen and lies on a side, his back or his end"}.get(why, f"lying down was refused ({low(why)})")
+
+
 def _event(r: dict[str, Any]) -> str | None:
     if r["code"] in ("POSE_REACHED", "BOOT") or (r["code"] == "STREAM_STOPPED" and r["arg"] == 0):
         return None  # (as planned; a start says itself: HELLO, SETTLED)
@@ -176,6 +194,7 @@ WORDS: dict[str, Callable[[dict[str, Any]], str | None]] = {
     "SOUND": lambda r: f"sound {r['name']}" + _because(r["why"]),
     "TRICK_CHOICE": lambda r: f"random trick {r['trick']} {low(r['event'])}" + _because(r["why"]),
     "CHOICE": lambda r: f"behaviour: {low(r['chosen'])}" + _because(r["reason"]),
+    "CHANGE": lambda r: change(r["what"], str(r["code"]), r["why"], bool(r["as_he_is"])),
     "RESTART": lambda r: f"restart asked by {low(r['by'])}{', at rest first' if r['rest'] else ''}",
 }
 

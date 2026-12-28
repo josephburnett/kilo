@@ -193,7 +193,7 @@ def warnings(s: flight.Stream) -> dict[str, int]:
 
 # What the mind did of itself: the records account() gathers, each as it was recorded, its enums by name.
 ACCOUNT = ("INTENT", "INTENT_STEP", "WAY_TIPS", "GET_UP", "TRAVEL", "TOO_FAST", "GUARD", "TRICK_CHOICE", "PERCEPT", "OWN_MOVE", "SIGNAL",
-           "SOUND", "RESTART")
+           "SOUND", "CHANGE", "RESTART")
 
 
 def account(s: flight.Stream) -> dict[str, list[dict[str, Any]]]:
@@ -243,7 +243,7 @@ def account_lines(a: dict[str, list[dict[str, Any]]]) -> list[str]:
         L.append("eye signals: " + tally(r["name"] for r in of("SIGNAL")))
     if of("SOUND"):
         L.append("sounds: " + tally(r["name"] or r["asked"] for r in of("SOUND")))
-    return L + each("RESTART")
+    return L + each("CHANGE") + each("RESTART")
 
 
 def verdict(rows: list[dict[str, Any]]) -> str:

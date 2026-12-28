@@ -1524,17 +1524,6 @@ Where the code is not yet one path, one model and one stream.
     - Why: two places to look, and one of them is not data.
     - To close: what only the line has, in the record; then the line goes.
 
-323. **A kernel update leaves him to the board's watchdog.**
-    - Gap: while it writes the card the mind says nothing to the board for 3.3 to
-      3.4 s (boots 39, 40, 42), and the board waits 0.5 s before it stops him and
-      1.5 s before it lies him down, limp 10 s later: its own change of posture, not
-      the checked way. What refuses an update (`Mind::change_refusal`) is a move
-      under way, not that he stands. In two of the three he was limp, in one idle.
-    - Why: he would be laid down by nobody's plan.
-    - To close: he is laid down by the checked way before the link is paused, as
-      `kilo maintenance on` does; or the card written by the core
-      that makes the saver's calls, the link going on.
-
 330. **On four feet he reads up to a degree off the model to his right.**
     - Gap: standing still in STAND within a play he reads 0.8° of roll less than the model
       (28 stretches), by boot from +0.2 (37) to -1.3 (26, 32), and not more or less with the date.

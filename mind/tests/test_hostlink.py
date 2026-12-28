@@ -49,6 +49,9 @@ class FakeMind:
         self.update_fail: int | None = None  # an UPDATE_ERROR the write ends in (after CHECKING)
         self.update_stays_down = False  # after DONE, stop listening (the mind never comes back)
         self.update_begin: Any = None
+        self.update_refuses: tuple[int, bytes] | None = None  # UPDATE_BEGIN's RESULT
+        self.lying: list[Any] = [P.HostLying(lying=1)]  # LIE_DOWN's answers, the last again and again; empty: an older build
+        self.mode = P.Mode.IDLE  # the board's, in STATUS
         self.update_data = bytearray()
         self.params = {i: p.default for i, p in P.PARAMS.items()}  # the body's values (PARAM_GET)
         self.fw_build = 0x45524F43  # the body's HELLO.fw_build in STATUS
@@ -101,7 +104,7 @@ class FakeMind:
                                         | P.HostState.HAS_TELEMETRY), clients=1, proto_ok=1, telemetry_age_ms=8,
                               telemetry_count=100)
             st.hello.proto_major, st.hello.fw_build = 2, self.fw_build
-            st.telemetry.mode, st.telemetry.batt_mv, st.telemetry.pitch = int(P.Mode.IDLE), 7400, -32
+            st.telemetry.mode, st.telemetry.batt_mv, st.telemetry.pitch = int(self.mode), 7400, -32
             st.link.frames_rx = 120
             self._send(c, st, seq)
         elif isinstance(m, P.HostControl):
@@ -136,10 +139,16 @@ class FakeMind:
             self._ok(c, seq, m, 0, b"rebooting")
             if self.reboot_closes:
                 c.shutdown(socket.SHUT_RDWR)
+        elif isinstance(m, P.HostLieDown):
+            if not self.lying:
+                return self._ok(c, seq, m, int(P.HostResultCode.UNKNOWN_TYPE), b"unknown type")
+            self._send(c, self.lying.pop(0) if len(self.lying) > 1 else self.lying[0], seq)
         elif isinstance(m, P.HostUpdateBegin):
             if not self.update_store:
                 self._ok(c, seq, m, int(P.HostResultCode.UNSUPPORTED), b"no kernel store (kilo-mind-host: --card DIR)")
                 return
+            if self.update_refuses is not None:
+                return self._ok(c, seq, m, *self.update_refuses)
             self.update_begin, self.update_data = m, bytearray()
             self._ok(c, seq, m)
         elif isinstance(m, P.HostUpdateData):
@@ -511,7 +520,7 @@ def test_cli_update_refuses_locally(mind, tmp_path, capsys):
     assert mind.got == []  # nothing reached the mind
     assert cli.main(["update", "--host", mind.addr, "--no-body", "--kernel", str(loader), "--force", "--wait", "0", "--json"]) == 0
     said = json.loads(capsys.readouterr().out)["steps"]
-    assert bytes(mind.update_data) == loader.read_bytes() and mind.update_begin.flags == int(P.UpdateFlags.FORCE)
+    assert bytes(mind.update_data) == loader.read_bytes() and mind.update_begin.flags == int(P.UpdateFlags.FORCE | P.UpdateFlags.AS_HE_IS)
     _, warnings = check_kernel(loader.read_bytes(), loader, True, hostkey.load())
     assert warnings and [s["why"] for s in said if s["step"] == "WARNING"] == warnings
 
@@ -526,6 +535,40 @@ def test_cli_update_failures(mind, tmp_path, capsys):
     mind.update_store = False
     code, did = update(capsys, mind, "--kernel", img)
     assert code == 1 and did["REFUSED"]["why"] == "UNSUPPORTED"  # (enum host_result_code)
+
+
+def test_cli_update_lays_him_down_first(mind, tmp_path, capsys):
+    img = tmp_path / "kernel7.img"
+    img.write_bytes(kernel_bytes(1000))
+
+    def run(*argv):
+        mind.got.clear()
+        code, did = update(capsys, mind, "--kernel", img, "--wait", "0", *argv)
+        return code, did, [m for m in mind.got if isinstance(m, (P.HostLieDown, P.HostUpdateBegin))]
+
+    moves = P.HostLying(mover=int(P.Activity.POSTURE_MOVE))
+    mind.lying = [moves, moves, P.HostLying(lying=1)]
+    code, did, asked = run()
+    assert code == 0 and "LIES_DOWN" in did and did["LYING"]["limp"] is False
+    assert [getattr(m, "mode", None) for m in asked] == [1, 2, 2, None]  # laid down, waited for, then the image
+    assert asked[-1].flags == 0
+    # he cannot be: why, and nothing is sent; --force: as he is
+    for why in (P.KeyReason.FALLEN, P.KeyReason.FROZEN):
+        mind.lying = [P.HostLying(why=int(why))]
+        code, did, asked = run()
+        assert code == 1 and did["NOT_LAID_DOWN"]["why"] == why.name and len(asked) == 1
+    code, did, asked = run("--force")
+    assert code == 0 and did["AS_HE_IS"]["why"] == "FROZEN" and asked[-1].flags & P.UpdateFlags.AS_HE_IS
+    # an older mind cannot be asked: only limp
+    mind.lying = []
+    code, did, asked = run()
+    assert code == 1 and did["NOT_LAID_DOWN"]["why"] == "OLDER_MIND" and len(asked) == 1
+    mind.mode = P.Mode.LIMP
+    assert run()[0] == 0
+    # up again between the two: the mind's own refusal
+    mind.lying, mind.update_refuses = [P.HostLying(lying=1)], (int(P.HostResultCode.NOT_LYING), b"")
+    code, did, asked = run()
+    assert code == 1 and did["REFUSED"]["why"] == "NOT_LYING"
 
 
 def test_cli_update_mind_does_not_come_back(mind, tmp_path, capsys):

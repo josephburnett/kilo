@@ -213,8 +213,15 @@ machine has it; `data/README.md` says what belongs there.
 firmware on the card as `body.bin`/`body.json`, so the check at boot keeps
 the board on it; then it writes the kernel to the card and the mind reboots
 into it. It checks afterwards that both builds are the ones sent and what
-the check at boot wrote. The mind refuses both steps while the battery is
-low or Kilo is moving. No previous kernel is kept: if Kilo does not come
+the check at boot wrote. Before either step Kilo is laid down, as key A7
+lays him down, and waited for: the mind leaves the board alone for some
+seconds then, and he must not be on his feet. He stays lying afterwards
+until a key or the laptop moves him. If he cannot be laid down (he has
+fallen, C7 stopped him), the command says why and sends nothing; `--force`
+goes on as he is. The mind itself refuses both steps while he does not lie,
+while the battery is low or while he is moving. A mind of an older build
+cannot be asked to lay him down: `kilo maintenance on` first, until he is
+limp. No previous kernel is kept: if Kilo does not come
 back after an update, take his card out, put it in the reader and write a
 build that works with `kilo card`. No previous board firmware is kept
 either: if a new one misbehaves, build the commit that worked and update

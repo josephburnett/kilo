@@ -617,14 +617,35 @@ const char* Mind::maintenance(uint8_t mode, kilo_host_maintenance_status_t* st) 
 // In maintenance with the servos on and nothing taking them off: why (enum key_reason); NONE: limp or on his way.
 uint8_t Mind::maintenance_held() const {
   const state::Owner& o = kilo_.now.owner;
-  const state::Want& want = kilo_.now.want;
   if (!o.maintenance() || o.limp()) return KILO_KEY_REASON_NONE;
-  if (o.frozen()) return KILO_KEY_REASON_FROZEN;
-  if (o.mover() != KILO_ACTIVITY_IDLE || want.pending() || kilo_.rest_held(clock_.now_us()) ||
-      kilo_.now.asked.now().posture == KILO_POSTURE_LIMP)
+  return o.frozen() ? (uint8_t)KILO_KEY_REASON_FROZEN : not_lying();
+}
+
+bool Mind::lying() {
+  const state::Owner& o = kilo_.now.owner;
+  return o.limp() || !link_.state().alive(clock_.now_us(), kBodyLostUs) || (kilo_.rest_held(clock_.now_us()) && o.mover() == KILO_ACTIVITY_IDLE && !kilo_.now.want.pending());
+}
+
+uint8_t Mind::not_lying() const {
+  const state::Owner& o = kilo_.now.owner;
+  const state::Want& want = kilo_.now.want;
+  const state::Asked& asked = kilo_.now.asked.now();
+  if (o.limp() || o.mover() != KILO_ACTIVITY_IDLE || want.pending() || kilo_.rest_held(clock_.now_us()) || asked.posture == KILO_POSTURE_LIMP)
     return KILO_KEY_REASON_NONE;
+  if (o.frozen()) return KILO_KEY_REASON_FROZEN;
+  if (kilo_.now.sensed.down()) return KILO_KEY_REASON_FALLEN;
+  if (asked.lying()) return KILO_KEY_REASON_NONE;  // (the board's reading of it is on its way)
   const uint8_t refused = want.step() == KILO_WANT_STEP_REFUSED ? want.now().reason : (uint8_t)KILO_KEY_REASON_NONE;
   return refused != KILO_KEY_REASON_NONE ? refused : (uint8_t)KILO_KEY_REASON_OTHER;
+}
+
+kilo_host_lying_t Mind::lie_down(bool down) {
+  if (down && !lying()) {
+    remote_.laptop_posture("rest", -1);
+    ask_posture();  // what was just asked is asked now: the answer rests on it
+  }
+  const state::Owner& o = kilo_.now.owner;
+  return {(uint8_t)(lying() ? 1 : 0), (uint8_t)(o.limp() ? 1 : 0), o.mover(), lying() ? (uint8_t)KILO_KEY_REASON_NONE : not_lying()};
 }
 
 // The eyes: what the eye language says now, as SET_EYES (when the body has eyes).

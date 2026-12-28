@@ -369,6 +369,16 @@ void HostServer::handle(uint32_t i, const HostFrame& f, uint64_t now) {
       reply(i, f.seq, &st, sizeof st, KILO_HOST_MSG_MAINTENANCE_STATUS);
       return;
     }
+    case KILO_HOST_MSG_LIE_DOWN: {
+      if (p[0] != 1 && p[0] != 2) return result(i, f.seq, f.type, KILO_HOST_RESULT_CODE_BAD_ARG, "mode: 1 lie down, 2 ask");
+      if (p[0] == 1 && !is_controller) return result(i, f.seq, f.type, KILO_HOST_RESULT_CODE_NOT_CONTROLLER, "take control first");
+      if (flashing()) return result(i, f.seq, f.type, KILO_HOST_RESULT_CODE_FLASHING, "the body is being flashed");
+      if (updating()) return result(i, f.seq, f.type, KILO_HOST_RESULT_CODE_UPDATING, "the kernel is being updated");
+      if (posture_hook_ == nullptr) return result(i, f.seq, f.type, KILO_HOST_RESULT_CODE_UNSUPPORTED, "no postures");
+      const kilo_host_lying_t st = posture_hook_->lie_down(p[0] == 1);
+      reply(i, f.seq, &st, sizeof st, KILO_HOST_MSG_LYING);
+      return;
+    }
     case KILO_HOST_MSG_GUARD: {
       if (guard_ == nullptr) return result(i, f.seq, f.type, KILO_HOST_RESULT_CODE_UNSUPPORTED, "no distance guard");
       if (p[0] > 2) return result(i, f.seq, f.type, KILO_HOST_RESULT_CODE_BAD_ARG, "mode: 0 off, 1 on, 2 ask");
@@ -541,6 +551,7 @@ void HostServer::flash_begin(uint32_t i, uint8_t seq, const uint8_t* p) {
     return result(i, seq, type, KILO_HOST_RESULT_CODE_IMAGE_BAD, why);
   }
   receiving_ = true;
+  as_he_is_ = (b.flags & KILO_FLASH_FLAGS_AS_HE_IS) != 0;
   persist_ = (b.flags & KILO_FLASH_FLAGS_PERSIST) != 0;
   flash_client_ = (int32_t)i;
   logf(log_, LogLevel::Info, "host: client %d sends a body image: build %08x, %u bytes, crc32 %08x%s", (int)i,
@@ -553,11 +564,7 @@ void HostServer::flash_commit(uint32_t i, uint8_t seq) {
   if (refused(i, seq, type, flasher_ != nullptr, kNoFlash | kNoUpdate | kNoReboot, kFlashBusy)) return;
   if (!receiving_ || flash_client_ != (int32_t)i)
     return result(i, seq, type, KILO_HOST_RESULT_CODE_BAD_ARG, "no FLASH_BEGIN from this client");
-  char busy[64];
-  if (const char* why = flash_refusal(busy, sizeof busy)) {
-    logf(log_, LogLevel::Warn, "host: client %d: flash refused: %s", (int)i, why);
-    return result(i, seq, type, KILO_HOST_RESULT_CODE_BUSY, why);
-  }
+  if (change_refused(i, seq, type, KILO_CHANGE_WHAT_FLASH, as_he_is_)) return;
   receiving_ = false;
   uint32_t got = image_->received(), crc = image_->crc();
   Manifest m = image_->manifest();  // finish() clears a bad image
@@ -577,14 +584,14 @@ void HostServer::flash_commit(uint32_t i, uint8_t seq) {
     return result(i, seq, type, KILO_HOST_RESULT_CODE_IMAGE_BAD, why);
   }
   if (!flasher_->start(*image_, persist_)) return result(i, seq, type, KILO_HOST_RESULT_CODE_FLASHING, "a flash is running");
-  logf(log_, LogLevel::Info, "host: client %d: flashing the body (link paused)", (int)i);
+  change(KILO_CHANGE_WHAT_FLASH, KILO_HOST_RESULT_CODE_OK, as_he_is_, "");
   result(i, seq, type, KILO_HOST_RESULT_CODE_OK);
   flash_status();  // RESETTING, right behind the RESULT
 }
 
 // The pack at rest under the flash mark (Kilo's battery, the boot flash check's rule: a flash, or a kernel
 // written to the card, wants margin above the body's LOW trip; no reading, as on USB power, is no refusal),
-// or a walk or trick running (the ChangeGate). FLASH_COMMIT, UPDATE_BEGIN and UPDATE_COMMIT ask it.
+// or a walk or trick running (the ChangeGate).
 const char* HostServer::flash_refusal(char* why, uint32_t n) {
   uint16_t mv = 0;
   if (battery_ != nullptr && battery_->rested_mv(&mv) && mv < battery_->marks().flash_min_mv) {
@@ -593,6 +600,25 @@ const char* HostServer::flash_refusal(char* why, uint32_t n) {
     return why;
   }
   return change_gate_ != nullptr ? change_gate_->change_refusal() : nullptr;
+}
+
+// FLASH_COMMIT, UPDATE_BEGIN and UPDATE_COMMIT: not now (flash_refusal), or he is not lying down: the board hears
+// nothing of the mind while it is flashed or the card written, so nobody would hold him or lay him down but its own
+// watchdog. True: answered, with the reason, and recorded.
+bool HostServer::change_refused(uint32_t i, uint8_t seq, uint8_t type, uint8_t what, bool as_he_is) {
+  char busy[64];
+  uint8_t code = KILO_HOST_RESULT_CODE_BUSY;
+  const char* why = flash_refusal(busy, sizeof busy);
+  if (why == nullptr && !as_he_is && change_gate_ != nullptr && !change_gate_->lying()) code = KILO_HOST_RESULT_CODE_NOT_LYING, why = "";
+  if (why == nullptr) return false;
+  change(what, code, as_he_is, why);
+  result(i, seq, type, code, why);
+  return true;
+}
+
+void HostServer::change(uint8_t what, uint8_t code, bool as_he_is, const char* why) {
+  const kilo_rec_change_t r = {what, code, (uint8_t)(as_he_is ? 1 : 0)};
+  if (rec_ != nullptr) rec_->typed(KILO_WALK_RECORD_CHANGE, &r, sizeof r, why);
 }
 
 void HostServer::drop_image(const char* why) {
@@ -647,14 +673,12 @@ void HostServer::update_begin(uint32_t i, uint8_t seq, const uint8_t* p) {
   const uint8_t type = KILO_HOST_MSG_UPDATE_BEGIN;
   if (refused(i, seq, type, updater_ != nullptr, kNoFlash | kNoPersist | kNoUpdate | kNoReboot, kUpdateBusy))
     return;
-  char busy[64];
-  if (const char* why = flash_refusal(busy, sizeof busy)) {
-    logf(log_, LogLevel::Warn, "host: client %d: kernel update refused: %s", (int)i, why);
-    return result(i, seq, type, KILO_HOST_RESULT_CODE_BUSY, why);
-  }
-  if (receiving_) drop_image("a kernel update began");
   kilo_host_update_begin_t b;
   mem_copy(&b, p, sizeof b);
+  const bool as_he_is = (b.flags & KILO_UPDATE_FLAGS_AS_HE_IS) != 0;
+  if (change_refused(i, seq, type, KILO_CHANGE_WHAT_UPDATE, as_he_is)) return;
+  if (receiving_) drop_image("a kernel update began");
+  as_he_is_ = as_he_is;
   update_client_ = -1;
   uint8_t e = updater_->begin(b.image_size, b.crc32, b.flags);
   update_sent_ = updater_->changes();  // a refused BEGIN has its RESULT; no status
@@ -675,11 +699,7 @@ void HostServer::update_commit(uint32_t i, uint8_t seq) {
   if (refused(i, seq, type, updater_ != nullptr, kNoUpdate, kUpdateBusy)) return;
   if (!updater_->receiving() || update_client_ != (int32_t)i)
     return result(i, seq, type, KILO_HOST_RESULT_CODE_BAD_ARG, "no UPDATE_BEGIN from this client");
-  char busy[64];
-  if (const char* why = flash_refusal(busy, sizeof busy)) {  // the image stays: COMMIT again later
-    logf(log_, LogLevel::Warn, "host: client %d: kernel update refused: %s", (int)i, why);
-    return result(i, seq, type, KILO_HOST_RESULT_CODE_BUSY, why);
-  }
+  if (change_refused(i, seq, type, KILO_CHANGE_WHAT_UPDATE, as_he_is_)) return;  // (the image stays: COMMIT again later)
   uint8_t e = updater_->commit();
   if (e != KILO_UPDATE_ERROR_NONE) {
     update_status();  // UPDATE_STATUS FAILED first, so the client has the error when RESULT arrives
@@ -691,7 +711,7 @@ void HostServer::update_commit(uint32_t i, uint8_t seq) {
              (unsigned)updater_->status().received, (unsigned)updater_->status().crc32);
     return result(i, seq, type, KILO_HOST_RESULT_CODE_IMAGE_BAD, why);
   }
-  logf(log_, LogLevel::Info, "host: client %d: updating the kernel on the SD card (link paused)", (int)i);
+  change(KILO_CHANGE_WHAT_UPDATE, KILO_HOST_RESULT_CODE_OK, as_he_is_, "");
   result(i, seq, type, KILO_HOST_RESULT_CODE_OK);
   update_status();  // CHECKING (passed), right behind the RESULT
 }

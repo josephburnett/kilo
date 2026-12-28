@@ -275,13 +275,22 @@ class HostLink:
             return False
         return True
 
+    def lie_down(self, ask: bool = False) -> Any:
+        """LIE_DOWN: he lies down as A7 lays him down (controller; ask: only how he lies), so that the mind may leave the
+        board alone. P.HostLying (HostRefused UNKNOWN_TYPE from a mind without it)."""
+        r = self.command(P.HostLieDown(mode=2 if ask else 1))
+        if not isinstance(r, P.HostLying):
+            raise HostError(f"LIE_DOWN: unexpected reply {type(r).__name__}")
+        return r
+
     def flash(self, image: bytes, build: int, crc32: int, persist: bool = False,
-              on_status: Callable[[Any], None] | None = None, timeout: float = FLASH_TIMEOUT_S) -> Any:
+              on_status: Callable[[Any], None] | None = None, timeout: float = FLASH_TIMEOUT_S, as_he_is: bool = False) -> Any:
         """Flash the body through the mind: take
         control (keepalive), FLASH_BEGIN, the image in FLASH_DATA chunks,
         FLASH_COMMIT, then wait for FLASH_STATUS DONE or FAILED and return
         that P.HostFlashStatus. ``on_status`` sees every FLASH_STATUS. Raises
-        HostRefused if the mind refuses (IMAGE_BAD: the mind's own size or
+        HostRefused if the mind refuses (NOT_LYING: he is not lying down,
+        lie_down(), and as_he_is is not given; IMAGE_BAD: the mind's own size or
         CRC check failed; the FAILED status that says why went to
         ``on_status`` first), HostError on a lost connection or no end in
         ``timeout``. Control stays taken: the caller releases it."""
@@ -289,7 +298,7 @@ class HostLink:
             self._flash_last = None
         self.on_flash = on_status
         self.take_control(keepalive=True)
-        flags = int(P.FlashFlags.PERSIST) if persist else 0
+        flags = int((P.FlashFlags.PERSIST if persist else 0) | (P.FlashFlags.AS_HE_IS if as_he_is else 0))
         self.command(P.HostFlashBegin(build=build, image_size=len(image), crc32=crc32, flags=flags))
         step = P.HOST_FLASH_CHUNK_MAX
         self.send_streams([P.HostFlashData(offset=off, data=bytes(image[off:off + step]))
@@ -313,13 +322,14 @@ class HostLink:
                 self._flash_cond.wait(min(left, 0.2))
 
     def update(self, image: bytes, force: bool = False, progress: Callable[[Any], None] | None = None,
-               timeout: float = UPDATE_TIMEOUT_S) -> Any:
+               timeout: float = UPDATE_TIMEOUT_S, as_he_is: bool = False) -> Any:
         """Write a new mind kernel onto the mind's SD card: take control
         (keepalive), UPDATE_BEGIN (size, zlib.crc32, FORCE), the image in
         UPDATE_DATA chunks, UPDATE_COMMIT, then wait for UPDATE_STATUS DONE
         or FAILED and return that P.HostUpdateStatus. ``progress`` sees every
         UPDATE_STATUS. After DONE the mind reboots into the new kernel (the
-        connection drops). Raises HostRefused if the mind refuses (IMAGE_BAD:
+        connection drops). Raises HostRefused if the mind refuses (NOT_LYING:
+        he is not lying down, lie_down(), and as_he_is is not given; IMAGE_BAD:
         its size, CRC or marker check failed, and the FAILED status that
         says why went to ``progress`` first; UNSUPPORTED: no kernel store),
         HostError on a lost connection or no end within ``timeout``."""
@@ -329,7 +339,7 @@ class HostLink:
             self._update_last = None
         self.on_update = progress
         self.take_control(keepalive=True)
-        flags = int(P.UpdateFlags.FORCE) if force else 0
+        flags = int((P.UpdateFlags.FORCE if force else 0) | (P.UpdateFlags.AS_HE_IS if as_he_is else 0))
         self.command(P.HostUpdateBegin(image_size=len(image), crc32=zlib.crc32(image), flags=flags))
         step = P.HOST_UPDATE_CHUNK_MAX
         batch = 64  # frames per send: about 13 KB, a dozen records

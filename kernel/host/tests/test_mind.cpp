@@ -931,6 +931,68 @@ void test_maintenance_from(const Mode& m) {
   check_who_had_him(r.records(), o, m.name);
 }
 
+// LIE_DOWN from every state, as `kilo update` asks it: he is laid down by checked moves, the laptop holding him, and lies
+// until he is let go; or it says why he will not. While he does not lie the gate of a flash and an update is shut.
+void test_laid_down_from(const Mode& m) {
+  MindConfig cfg = MindRig::remote_cfg();
+  cfg.seed = 7;
+  cfg.light_sleep = true;
+  cfg.battery_moves = MindRig::kFreshPack;
+  KeyRig r(cfg);
+  const bool in_mode = m.enter(r);
+  CHECKF(in_mode, "%s: the mode not reached", m.name);
+  if (!in_mode) return;
+  const state::Owner& o = r.mind.kilo().now.owner;
+  if (o.linkless()) return;  // (net/host_server.cpp answers it: test_flash.cpp)
+  const bool down = r.mind.kilo().now.sensed.down(), was = r.mind.lying();
+  const bool lay = m.holder == KILO_ACTIVITY_LIMP || m.holder == KILO_ACTIVITY_ASLEEP || m.holder == KILO_ACTIVITY_MAINTENANCE || std::strcmp(m.name, "lying") == 0;
+  CHECKF(was == lay && (r.mind.lie_down(false).lying != 0) == lay, "%s: lying %d", m.name, (int)was);
+  r.mind.requests().mode(KILO_ACTIVITY_LAPTOP, true);
+  r.body.flags &= (uint8_t)~KILO_TELEMETRY_FLAGS_STREAM;  // the board's own stream ends some time
+  const size_t asks = r.recs().asks.size();
+  kilo_host_lying_t st = r.mind.lie_down(true);
+  CHECKF((st.lying != 0) == lay, "%s: lying %u as it is asked", m.name, st.lying);
+  if (lay) CHECKF(r.recs().asks.size() == asks, "%s: lying already, asked for again", m.name);
+  bool gate = true;
+  for (int i = 0; i < 60000 / 4 && st.lying == 0 && st.why == KILO_KEY_REASON_NONE; i++) {
+    r.pass();
+    st = r.mind.lie_down(false);
+    gate = gate && (st.lying != 0) == r.mind.lying() && (st.lying == 0 || (o.mover() == KILO_ACTIVITY_IDLE && r.mind.change_refusal() == nullptr));
+  }
+  CHECKF(gate, "%s: the gate opened too soon", m.name);
+  if (down) {
+    CHECKF(st.lying != 0 || st.why == KILO_KEY_REASON_FALLEN, "%s: lying %u, why %u", m.name, st.lying, st.why);
+    return;
+  }
+  CHECKF(st.lying != 0 && st.why == KILO_KEY_REASON_NONE, "%s: lying %u, why %u, %s moves him", m.name, st.lying, st.why, kilo_activity_name(st.mover));
+  const Records recs = r.recs();
+  for (size_t i = asks; i < recs.asks.size(); i++) {
+    const kilo_rec_request_t& q = recs.asks[i].r;
+    const bool step = q.asker == KILO_REQUEST_ASKER_INTENT || q.asker == KILO_REQUEST_ASKER_MEASURE;
+    CHECKF(step || !(q.accepted && q.what == KILO_REQUEST_WHAT_POSTURE && q.check == KILO_REQUEST_CHECK_UNCHECKED),
+           "%s: %s unchecked", m.name, recs.asks[i].name.c_str());
+  }
+  for (int i = 0; i < 3000 / 4 && st.lying != 0; i++) r.pass(), st = r.mind.lie_down(false);
+  CHECKF(st.lying != 0, "%s: up again, held", m.name);
+}
+
+// Stopped by C7 on the way down it says so; asked again, he goes on down, as by A7.
+void test_c7_as_he_is_laid_down() {
+  MindConfig cfg = MindRig::remote_cfg();
+  cfg.seed = 7;
+  KeyRig r(cfg);
+  CHECK(stand_up(r));
+  r.mind.requests().mode(KILO_ACTIVITY_LAPTOP, true);
+  r.mind.lie_down(true);
+  CHECK(r.until([](KeyRig& k) { return k.mind.player().playing(); }, 4000));
+  r.press(0xE2);
+  r.run_ms(5000);
+  kilo_host_lying_t st = r.mind.lie_down(false);
+  CHECKF(st.lying == 0 && st.why == KILO_KEY_REASON_FROZEN && !r.mind.lying(), "lying %u, why %u", st.lying, st.why);
+  r.mind.lie_down(true);
+  CHECK(r.until([](KeyRig& k) { return k.mind.lying(); }, 10000));
+}
+
 // C7 on the way down stops him as he is; asked again, he is laid down.
 void test_c7_in_maintenance() {
   MindConfig cfg = MindRig::remote_cfg();
@@ -1488,6 +1550,7 @@ int main() {
       CASE(test_the_lean_back_waits),
       CASE(test_frozen_holds_everybody_else),
       CASE(test_c7_in_maintenance),
+      CASE(test_c7_as_he_is_laid_down),
       CASE(test_he_stays_lying_after_a_start),
       CASE(test_he_stays_lying_after_maintenance),
       CASE(test_the_newest_key_wins),
@@ -1496,6 +1559,7 @@ int main() {
       CASE(test_his_way_by_the_commands),
   };
   for (const Mode& m : kModes) cases.push_back({std::string("maintenance from ") + m.name, [&m] { test_maintenance_from(m); }});
+  for (const Mode& m : kModes) cases.push_back({std::string("laid down from ") + m.name, [&m] { test_laid_down_from(m); }});
   for (const Mode& m : kModes)
     for (int k = 0; k < remote::kKeys; k++)
       cases.push_back({std::string(m.name) + ", " + remote::kKeyTable[k].grid,
