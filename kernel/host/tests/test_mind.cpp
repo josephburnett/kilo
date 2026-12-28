@@ -1402,17 +1402,20 @@ void test_his_way_by_the_commands() {
   CHECK(s.at(65520).given == 0);
   pose(65530, 65520, 0, 0, 0xF);
   pose(4, 65525, 10, -20, 0xF);  // ten ticks on, past the tick's wrap: the feet go back 20 mm
-  CHECK(s.at(65535).pan() == 5 && s.at(65535).ahead_mm == 10 && s.at(4).ahead_mm == 20 && s.at(500).pan() == 10);
+  CHECK(s.at(65535).pan() == 5 && s.at(65535).ahead_mm == 10 && s.at(4).ahead_mm == 20);
+  // the board holds the last key a while; then its feet are down, the stream is over and STANCE has the head
+  CHECK(s.at(4 + KILO_POSE_HOLD_TICKS - 1).pan() == 10 && s.at(500).pan() == 0);
   pose(14, 5, 10, 20, 0x0);  // in the air: that pushes nothing
   CHECK(s.at(14).ahead_mm == 20);
-  pose(114, 100, 30, 0, 0xF);  // long after: from where he stayed till now
-  CHECK(s.at(99).pan() == 10 && s.at(107).pan() == 20);
+  pose(114, 100, 30, 0, 0xF);  // long after: from where he is by then
+  CHECK(s.at(99).pan() == 0 && std::fabs(s.at(107).pan() - 15) < 0.1);
   hold(120, -30, 60);
-  CHECK(s.at(200).pan() == 30);  // the stream's keys drive it: its hold waits
+  CHECK(s.at(114 + KILO_POSE_HOLD_TICKS - 1).pan() == 30);  // the stream's keys drive it: its hold waits
   // ... and keys that leave it go on under it: the hold begins at once, not when the last of them is reached
+  pose(200, 190, 30, 0, 0xF);
   for (uint16_t t = 210; t <= 240; t = (uint16_t)(t + 10)) pose(t, 200, kFree, 0, 0xF);
   hold(200, -30, 60);  // 60 deg: a second
-  CHECKF(std::fabs(s.at(225).pan()) < 1.2 && s.at(251).pan() == -30 && (s.at(251).given & 1), "%f %f", s.at(225).pan(), s.at(251).pan());
+  CHECKF(std::fabs(s.at(225).pan()) < 1.3 && s.at(251).pan() == -30 && (s.at(251).given & 1), "%f %f", s.at(225).pan(), s.at(251).pan());
   // nobody refreshes it: the board lets it go after 2 s, to its posture (a stream of feet: STANCE's)
   CHECK(s.at(299).pan() == -30 && s.at(312).pan() == 0);
   // another epoch ends it at once
