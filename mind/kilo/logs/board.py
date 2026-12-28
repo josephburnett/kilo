@@ -2,10 +2,10 @@
 
 The board's own streams and the mind's requests of it that nothing else reads, each held against its other side:
 
-    asked      each kind of request (HELLO_REQ, STATS_REQ, SET_STREAM, CAL_GET, PARAM_GET, PING, PCA_READ, REBOOT):
+    asked      each kind of request (HELLO_REQ, STATS_REQ, SET_STREAM, CAL_GET, PARAM_GET):
                how often, how many of them again for want of an answer, refused, never answered, and how long the
                answer took (ACK, or the message that is its reply; one is under way at a time, so the first after it)
-    goals      what is set and not answered (SET_BODY_POSE, SET_EYES, BEEP): how often it went out, and refused
+    goals      what is set and not answered (SET_EYES): how often it went out, and refused
     link       the delay to the board and back at most: from a frame's going out to the first TELEMETRY that says the
                board had it as its newest (LAST_RX_SEQ)
     owners     how long the stream, a reflex or a held head had his joints (OWNERS), of the readings' time
@@ -16,7 +16,10 @@ The board's own streams and the mind's requests of it that nothing else reads, e
                the joints, its mode, the joints themselves and each EVENT. Between two readings the attitude is taken
                on the straight line, so a correction may be a sixteenth of a degree or some off. (Its reading of the
                pack is held against its filter over the raw counts by kilo.logs.battery)
-    said       the lines of a debug build of the board (BOARD_LOG), and the servo counts asked for (PCA_COUNTS)
+    tick       what each step of the board's tick cost (BOARD_TIMES), against its budget ([board_stages] in streams.toml)
+    told       what its mode does not say: how long after each start its attitude was not to be believed (TELEMETRY flag
+               SETTLING), when he was down while a low pack or a lost link had the mode (DOWN), how many moves ended as
+               planned (POSE_REACHED) and how many streams ran dry (POSE_UNDERRUN)
 
     python -m kilo.logs board FILE.krec ... [--json]     the replay alone, every disagreement with its time
 """
@@ -40,13 +43,14 @@ from kilo.core import recording
 from kilo.logs import flight
 from kilo.logs.sources import JOINT, limits
 from kilo.protocol import kilo_protocol as P
+from kilo.protocol.kilo_streams import BOARD_STAGES
 
-GOALS = (P.SetBodyPose, P.SetEyes, P.Beep)
+GOALS = (P.SetEyes,)
 LINK_MOST_US = 1_000_000  # a sequence number comes round again: one seen later than this is another frame's
 
 
-# TELEMETRY's flags the board's core has from elsewhere (the distance sensor, the tick's clock).
-NOT_ITS_OWN = int(P.TelemetryFlags.DIST_FRESH | P.TelemetryFlags.OVERRUN)
+# TELEMETRY's flags the board's core has from elsewhere (the distance sensor, the tick's clock, the accelerometer).
+NOT_ITS_OWN = int(P.TelemetryFlags.DIST_FRESH | P.TelemetryFlags.OVERRUN | P.TelemetryFlags.SETTLING)
 _replays: "weakref.WeakKeyDictionary[recording.Recording, Replayed]" = weakref.WeakKeyDictionary()
 
 
@@ -224,12 +228,47 @@ def _eyes(s: flight.Stream) -> list[dict[str, Any]]:
                   key=lambda x: -x["for_s"])
 
 
+def _tick(s: flight.Stream) -> dict[str, dict[str, float]]:
+    """Each step's runs, mean and longest (us) and its budget; over: the seconds in which its longest went past that."""
+    out: dict[str, dict[str, float]] = {}
+    for f in s.frames:
+        if f.direction != "rx" or not isinstance(m := f.msg, P.BoardTimes) or m.stage not in BOARD_STAGES:
+            continue
+        step = BOARD_STAGES[m.stage]
+        x = out.setdefault(step.name, {"runs": 0, "sum_us": 0, "max_us": 0, "budget_us": step.budget_us, "over": 0})
+        x["runs"], x["sum_us"], x["max_us"] = x["runs"] + m.runs, x["sum_us"] + m.sum_us, max(x["max_us"], m.max_us)
+        x["over"] += m.max_us > step.budget_us
+    return {step.name: {**out[step.name], "mean_us": round(out[step.name]["sum_us"] / max(1, out[step.name]["runs"]), 1)}
+            for step in BOARD_STAGES.values() if step.name in out}
+
+
+def _told(s: flight.Stream) -> dict[str, Any] | None:
+    """None: a board from before it told them (protocol 3.8)."""
+    if not any(isinstance(f.msg, P.Hello) and (f.msg.proto_major, f.msg.proto_minor) >= (3, 8) for f in s.frames):
+        return None
+    F, tel = P.TelemetryFlags, s.telemetry()
+
+    def spans(on: Any) -> list[dict[str, float]]:
+        out: list[dict[str, float]] = []
+        begun: int | None = None
+        for t, m in [*tel, (s.t_last_us or 0, None)]:
+            if m is not None and on(m):
+                begun = t if begun is None else begun
+            elif begun is not None:
+                out.append({"t_s": round(s.uptime_s(begun), 2), "s": round((t - begun) / 1e6, 2)})
+                begun = None
+        return out
+
+    codes = Counter(f.msg.code for f in s.frames if f.direction == "rx" and isinstance(f.msg, P.Event))
+    return {"settling": spans(lambda m: m.flags & F.SETTLING),
+            "down_unsaid": spans(lambda m: m.flags & F.DOWN and m.mode in (P.Mode.LOW_BATT, P.Mode.LINK_LOST)),
+            "calib": spans(lambda m: m.mode == P.Mode.CALIB),
+            "reached": codes[P.EventCode.POSE_REACHED], "underruns": codes[P.EventCode.POSE_UNDERRUN]}
+
+
 def of_stream(s: flight.Stream) -> dict[str, Any]:
     return {"replay": against_itself(replayed(s.rec).between(s._lo, s._hi)), "asked": _asked(s), "goals": _goals(s), "link_ms": _link(s), "owners": _owners(s), "eyes": _eyes(s),
-            "said": [{"t_s": round(s.uptime_s(f.t_us), 2), "text": f.msg.text.decode("ascii", "replace")}
-                     for f in s.frames if f.direction == "rx" and isinstance(f.msg, P.Log)],
-            "pca_counts": [{"t_s": round(s.uptime_s(f.t_us), 2), "counts": list(f.msg.counts)}
-                           for f in s.frames if f.direction == "rx" and isinstance(f.msg, P.PcaCounts)]}
+            "tick": _tick(s), "told": _told(s)}
 
 
 def lines(b: dict[str, Any]) -> list[str]:
@@ -247,8 +286,15 @@ def lines(b: dict[str, Any]) -> list[str]:
         out.append("his eyes: " + "; ".join(
             ("dark" if not any(e["rgb"]) else f"lamps {e['lamps']:02x} rgb {'/'.join(map(str, e['rgb']))}")
             + f" {e['for_s']:g} s" for e in b["eyes"][:6]) + (f"; {len(b['eyes']) - 6} looks more" if len(b["eyes"]) > 6 else ""))
-    out += [f"the board said at {x['t_s']} s: {x['text']}" for x in b["said"]]
-    out += [f"servo counts at {x['t_s']} s: {x['counts']}" for x in b["pca_counts"]]
+    if b["tick"]:
+        out.append("the board's tick, a step's mean and longest (us): " + ", ".join(
+            f"{n} {x['mean_us']:.0f}/{x['max_us']}" + (f" OVER its {x['budget_us']} in {x['over']} s" if x["over"] else "")
+            for n, x in b["tick"].items()))
+    if (t := b["told"]) is not None:
+        out += [f"its attitude was not to be believed for {x['s']:g} s from {x['t_s']:g} s" for x in t["settling"]]
+        out += [f"DOWN for {x['s']:g} s from {x['t_s']:g} s, while a low pack or a lost link had the board" for x in t["down_unsaid"]]
+        out += [f"the calibration pose for {x['s']:g} s from {x['t_s']:g} s" for x in t["calib"]]
+        out.append(f"{t['reached']} moves reached their last key as planned, {t['underruns']} streams ran dry before it")
     return out
 
 

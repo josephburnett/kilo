@@ -11,7 +11,7 @@ a tick later.
 Its time is the simulated clock's (kilo.vbody.lockstep ``LockClock``): ``step`` moves it; in lockstep the mind
 and the script move it; on a pty it is the wall's.
 
-Boots (power-on, ``reset()``, an acked REBOOT) take ``boot_s`` (the AVR's DMP init): no ticks, the boot's HELLO is
+Boots (power-on, ``reset()``) take ``boot_s`` (the AVR's DMP init): no ticks, the boot's HELLO is
 held, and what the mind sends meanwhile waits (the UART's RX ring) and is handled first.
 
 What the fakes leave out: the TX ring never fills (no stream drops), the ultrasonic reads nothing.

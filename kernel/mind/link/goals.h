@@ -29,8 +29,8 @@ bool goal_is_motion(const Goal& g);
 
 class Goals {
  public:
-  // Latched goal types: SET_POSTURE, SET_HEAD, SET_BODY_POSE, SET_BALANCE,
-  // SET_EYES, BEEP.
+  // Latched goal types: SET_POSTURE, SET_HEAD, SET_BALANCE,
+  // SET_EYES.
   static constexpr uint32_t kSlots = 6;
 
   Goal* find(uint8_t type);

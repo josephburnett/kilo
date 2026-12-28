@@ -3,8 +3,7 @@
 // Ids are the SET_POSTURE values of the protocol. LIMP has no
 // angles (every channel full-off). STANCE has no table either: its
 // legs come from the IK (core/stream.h: all four feet under the shoulders at
-// STANCE's height, 0.80 (L1 + L2) by default, with SET_BODY_POSE and the
-// geometric balance on top; the arbiter reads them from stream_joints) and
+// STANCE's height, 0.80 (L1 + L2), with the geometric balance on top; the arbiter reads them from stream_joints) and
 // its head and tail are STAND's (all 0, which posture_angle returns for it).
 // It is IDLE's posture while a stream of feet plays, and the one such a
 // stream hands the legs back to. "balance" in

@@ -18,6 +18,7 @@ struct Attitude {
   int16_t pitch;  // a16, nose DOWN + (legacy ypr, incl. reflection; measured)
   int16_t roll;   // a16, RIGHT side up + (legacy ypr; measured)
   int16_t rate_pitch, rate_roll, rate_yaw;  // a16/s from the raw gyro
+  uint8_t agrees; // gravity by the attitude and by the accelerometer are within [board_imu] settled_counts
   int16_t gz;     // gravity z, Q14 (negative = upside down), for reflexes
 };
 
@@ -28,7 +29,8 @@ void attitude_quat_q14(const uint8_t* pkt, int16_t q[4]);
 
 // Pitch and roll from a Q14 quaternion. Exposed for the host test.
 // Returns false (and leaves out untouched) if q is not near unit length.
-bool attitude_from_quat(const int16_t q[4], Attitude& out);
+// g (if not null): the gravity vector, Q14 (as the accelerometer's counts have it: 16384 a g).
+bool attitude_from_quat(const int16_t q[4], Attitude& out, int16_t* g = 0);
 
 // Full decode of one 28 B packet: quaternion -> pitch/roll, and the raw
 // gyro (bytes 22..27, big-endian int16, +-2000 deg/s full scale) -> rates.

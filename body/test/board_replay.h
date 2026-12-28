@@ -4,7 +4,7 @@
 //
 // What goes in: every frame the mind sent, at the tick the board had it (TELEMETRY last_rx_seq says by which tick, the
 // time it went out says which of the ticks between two readings); the attitude and the rates of each TELEMETRY (of a
-// tick between two of them: on the straight line); the converter's counts (BATTERY_RAW; in a recording without them the
+// tick between two of them: the attitude on the straight line, the rates IMU_RAW's where there is one); the converter's counts (BATTERY_RAW; in a recording without them the
 // pack is not replayed). What the board was before the first of it is not recorded, so it begins at a reading that says
 // it all: limp, or a posture held with nothing else on, whose joints a JOINTS gives; and begins again there when it
 // has lost him.

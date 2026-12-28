@@ -103,7 +103,7 @@ def test_vectors_cover_every_message():
     types = {f["type"] for f in FRAMES["frames"]}
     assert types == set(P.MESSAGES)
     assert {f["dir"] for f in FRAMES["frames"]} == {"pi_to_body", "body_to_pi"}
-    assert any(len(f["payload"]) == 2 * P.MAX_PAYLOAD for f in FRAMES["frames"])
+    assert any(len(f["payload"]) == 2 * max(m.MAX_LEN for m in P.MESSAGES.values()) for f in FRAMES["frames"])
     assert any(f["payload"].count("00") >= 20 for f in FRAMES["frames"])
 
 
@@ -162,11 +162,9 @@ def test_build_rejects_oversize():
 
 def test_pack_rejects_bad_values():
     with pytest.raises(P.PayloadError):
-        P.Ping(token=0x10000).pack()
+        P.SetStream(telem_div=0x100).pack()
     with pytest.raises(P.PayloadError):
-        P.Beep(notes=[]).pack()
-    with pytest.raises(P.PayloadError):
-        P.Beep(notes=[P.Note()] * 9).pack()
+        P.ImuRaw(samples=[P.ImuSample()] * 4).pack()
     with pytest.raises(P.PayloadError):
         P.Joints(angle=[0] * 10).pack()
     with pytest.raises(P.PayloadError):
@@ -213,11 +211,11 @@ def test_random_roundtrip_every_message(msg_id):
     cls = P.MESSAGES[msg_id]
     rng = random.Random(msg_id)
     for _ in range(200):
-        if cls is P.Beep:
+        if cls is P.ImuRaw:
             # count field is derived; build the variable tail explicitly
-            items = [P.Note.unpack(bytes(rng.randrange(256) for _ in range(P.Note.SIZE)))
-                     for _ in range(rng.randint(1, 8))]
-            obj = cls(notes=items)
+            items = [P.ImuSample.unpack(bytes(rng.randrange(256) for _ in range(P.ImuSample.SIZE)))
+                     for _ in range(rng.randint(0, P.IMU_SAMPLES_MAX))]
+            obj = cls(tick=rng.randrange(65536), taken=len(items), samples=items)
         else:
             obj = _random_value(rng, cls)
         payload = obj.pack()
@@ -265,10 +263,10 @@ def test_python_encodes_c_decodes(tmp_path):
         cls = P.MESSAGES[rng.choice(ids)]
         lo, hi = cls.MIN_LEN, cls.MAX_LEN
         payload = bytearray(0 if rng.random() < 0.3 else rng.randrange(256) for _ in range(hi))
-        if cls is P.Beep:
-            k = rng.randint(1, 8)
-            payload = payload[:1 + 2 * k]
-            payload[0] = k
+        if cls is P.ImuRaw:
+            k = rng.randint(0, P.IMU_SAMPLES_MAX)
+            payload = payload[:lo + P.ImuSample.SIZE * k]
+            payload[lo - 1] = k
         else:
             payload = payload[:rng.randint(lo, hi)]
         payload = bytes(payload)

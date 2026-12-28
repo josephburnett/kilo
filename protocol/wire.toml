@@ -37,7 +37,7 @@
 
 [meta]
 proto_major = 3                # 3.0: one stream of poses (POSE) replaces FEET and the five TRICK messages; the body's trick player, its built-in get-up (rc) and param FALL_RC are gone; TELEMETRY reports which legs a limit cut
-proto_minor = 7                # 3.7: nothing sets the board's calibration or params, both compiled in; 3.6: BATTERY_RAW, the ADC counts behind TELEMETRY batt_mv; 3.5: STATS batt_scale_pm, the board's battery reading scaled for its own supply; 3.4: the balance follows the support every POSE key declares (no BALANCE flag): with joint-mode legs, all four feet in joint space, a hind foot and no front one the roll through the hind legs, three feet or the front alone held, nothing that can push none; 3.3: on the tripod (a POSE's support RB LB TAIL) the fall reflex judges the pitch against [fall] tripod_pitch_deg; 3.2: POSE pitch carries +-90 deg; support flag TAIL: on the hind feet and the tail tip the balance corrects the roll through the hind legs
+proto_minor = 8                # 3.8: every sample of the motion sensor (IMU_RAW), what each part of the tick costs (BOARD_TIMES), a move's last key says so (POSE LAST, EVENT POSE_REACHED), the mode CALIB is told, TELEMETRY flags SETTLING and DOWN; gone, as nothing sent them: PING, PCA_READ, SET_BODY_POSE, BEEP, REBOOT, LOG and the answers to them; 3.7: nothing sets the board's calibration or params, both compiled in; 3.6: BATTERY_RAW, the ADC counts behind TELEMETRY batt_mv; 3.5: STATS batt_scale_pm, the board's battery reading scaled for its own supply; 3.4: the balance follows the support every POSE key declares (no BALANCE flag): with joint-mode legs, all four feet in joint space, a hind foot and no front one the roll through the hind legs, three feet or the front alone held, nothing that can push none; 3.3: on the tripod (a POSE's support RB LB TAIL) the fall reflex judges the pitch against [fall] tripod_pitch_deg; 3.2: POSE pitch carries +-90 deg; support flag TAIL: on the hind feet and the tail tip the balance corrects the roll through the hind legs
 
 # ---------------------------------------------------------------------------
 [link]
@@ -72,14 +72,14 @@ body_lost_ms = 300             # mind treats the body as lost after this long wi
 hello_poll_hz = 2              # mind polls HELLO_REQ at this rate while the body is lost
 goal_refused_min_interval_ms = 1000   # EVENT GOAL_REFUSED rate limit, per message type
 head_hold_ms = 2000            # SET_HEAD hold released after this long without a refresh
-tx_ring_bytes = 96
+tx_ring_bytes = 128            # every stream due in one tick: TELEMETRY, IMU_RAW with three samples and JOINTS are 117 on the wire
 event_queue_depth = 8
-reboot_magic = 0x4B49          # "KI"
+imu_samples_max = 3            # IMU_RAW: samples of one tick kept (two as a rule; the two clocks drift by one)
+times_every_ticks = 5          # BOARD_TIMES: one step of the board's tick in so many ticks
 reset_pulse_ms = 100           # GPIO4 low time for the flash reset (Appendix F)
-beep_max_notes = 8
 joint_count = 11               # driven joints, canonical order (JOINTS; POSE legs and head)
 channel_count = 16             # PCA9685 channels / calibration slots
-pca_full_off_bit = 0x1000      # PCA_COUNTS: bit 12 = channel full-off
+pca_full_off_bit = 0x1000      # a PCA9685 OFF count: bit 12 = channel full-off
 
 # ---------------------------------------------------------------------------
 [enums.ack_status]
@@ -117,7 +117,8 @@ GOAL_REFUSED = 13       # arg = (type << 8) | goal_refused_reason
 EEPROM_SAVED = 16      # only in recordings: the board once kept its calibration in its EEPROM
 TX_DROPPED = 17         # rate-limited
 IR_KEY = 18             # arg = NEC command byte | 0x100 for a held-key repeat
-POSE_UNDERRUN = 19      # the stream reached its last key with none queued: arg = ticks since the last POSE arrived; the hold starts (link.pose_hold_ticks), then the swing feet settle
+POSE_UNDERRUN = 19      # the stream reached a key without the flag LAST with none queued: it came late, or a hold ran it dry: arg = ticks since the last POSE arrived; the hold starts (link.pose_hold_ticks), then the swing feet settle
+POSE_REACHED = 21       # the stream reached a key with the flag LAST and none queued: the move is over as planned; arg = ticks since the last POSE arrived. The pose is held as after an underrun
 JOINT_TRAVEL = 20       # a joint was asked past the end of its servo's travel (the pulse range, 500..2500 us, after this robot's calibration) and stopped there: arg = joint id (legacy 0..15) << 12 | the largest cut in quarter degrees (12 bits, signed: asked - reached as a joint angle, saturated at +-512 deg). Once per run past the end, when the cut stops growing (the pose held there) or the run ends
 
 [enums.mode]            # TELEMETRY.mode
@@ -152,7 +153,7 @@ HOLD = 1
 [enums.reset_cause]
 COLD = 0
 FLASHED = 1
-REQUESTED = 2
+REQUESTED = 2           # only in recordings: the board restarted itself when it was asked to (till 3.8)
 WARM_UNEXPECTED = 3
 
 [enums.battery_level]   # EVENT LOW_BATTERY arg
@@ -189,6 +190,8 @@ LINK_OK = 7
 OVERRUN = 8
 NO_BATTERY = 9
 DIST_FRESH = 11
+SETTLING = 13                  # the attitude is not to be believed yet: since the motion sensor started it has not agreed with the accelerometer ([board_imu] settled_*)
+DOWN = 14                      # he is past the fall's angles ([fall]) on as many samples as a fall takes, or the fall reflex holds him: whatever the mode names, and while the reflex is off (low pack, lost link, a get-up)
 BALANCE_HELD = 12              # the geometric balance holds its corrections (a support bit clear, and just after)
 
 [flags.hello_caps]
@@ -214,6 +217,7 @@ JOINT_RF = 1
 JOINT_RB = 2
 JOINT_LB = 3
 FALL_OK = 5                    # accepted while the fall reflex holds the joints (it lets go), no fall detection while the stream plays: the mind's get-up
+LAST = 7                       # the mind means to send none after this one: reached with none queued, it is the move's end (EVENT POSE_REACHED) and not a stream that came late
 EASE = 6                       # reach this key along a cosine ease from the last key (else in a straight line)
 
 [flags.limited_flags]         # TELEMETRY.limited: what the body could not do as asked this tick
@@ -232,10 +236,14 @@ L1 = 4
 L2 = 5
 
 # ---------------------------------------------------------------------------
-[structs.note]          # 2 B
+[structs.imu_sample]           # 12 B: one sample of the motion sensor, in counts, the sensor's own axes (x back, y right, z up)
 fields = [
-  { name = "note", type = "i8", unit = "note", note = "pitch index; mapping fixed by the body buzzer (P1)" },
-  { name = "dur_10ms", type = "u8", unit = "ms", scale = 10 },
+  { name = "accel_x", type = "i16" },
+  { name = "accel_y", type = "i16" },
+  { name = "accel_z", type = "i16" },
+  { name = "gyro_x", type = "i16" },
+  { name = "gyro_y", type = "i16" },
+  { name = "gyro_z", type = "i16" },
 ]
 
 # ---------------------------------------------------------------------------
@@ -259,17 +267,6 @@ doc = "Keep the link alive."
 fields = []
 
 [[messages]]
-name = "PING"
-query = true
-id = 0x03
-dir = "pi_to_body"
-kind = "command"
-doc = "Answered by PONG, for RTT."
-fields = [
-  { name = "token", type = "u16" },
-]
-
-[[messages]]
 name = "SET_STREAM"
 id = 0x04
 dir = "pi_to_body"
@@ -288,15 +285,6 @@ id = 0x05
 dir = "pi_to_body"
 kind = "command"
 doc = "Answered by STATS."
-fields = []
-
-[[messages]]
-name = "PCA_READ"
-query = true
-id = 0x06
-dir = "pi_to_body"
-kind = "command"
-doc = "Answered by PCA_COUNTS (debug and calibration checks)."
 fields = []
 
 [[messages]]
@@ -319,7 +307,7 @@ id = 0x11
 dir = "pi_to_body"
 kind = "stream"
 epoch = true
-doc = "One key of the mind's stream of poses: the pose the body is to reach by `tick`. The body queues up to link.pose_depth keys in tick order (a second key for a queued tick replaces it) and moves from where it is toward the next one, reaching it exactly on its tick: in a straight line, or along a cosine ease (flag EASE), from the last key reached (for the first key of a stream, from the joints' outputs when it arrived). So keys may come every tick (a walk) or far apart (a slow move, a hold). Every value passes the joint limits, the safety slew and the end of each servo's travel with his calibration ([model.servo] czp) (TELEMETRY.limited says which legs they cut; EVENT JOINT_TRAVEL which joint the travel cut, and by how much). Each leg is a foot (x, z in q2 = 1/4 mm, through the body's IK, SET_BODY_POSE on top) or, with its JOINT flag, two joint angles (a16); a leg changing between the two moves in joint space. -32768 in a head value leaves that joint to IDLE; the legs are always the stream's. Not acked, not refreshed, not retried. Refused (EVENT GOAL_REFUSED, rate-limited like a goal) BAD_ARG (a foot outside x -480..480, z 60..440 q2, a joint angle of -32768, a pitch beyond +-90 deg, a roll beyond +-30 deg, a support bit above 4, an unknown flag), STALE, FALLEN (unless FALL_OK), LOW_BATT, BUSY (another reflex holds the joints, or IDLE is LIMP or CALIB). A key already past, too far ahead or with no room is dropped (STATS pose_dropped). The first key accepted starts the stream (mode STREAM); a stream whose legs are all feet makes IDLE's posture STANCE, as a walk needs. The stream holds the joints until a SET_POSTURE, an epoch bump or a reflex (STREAM_STOPPED arg 0). Reaching its last key with none queued, the body holds it (EVENT POSE_UNDERRUN), and after link.pose_hold_ticks the feet whose support bit is clear settle at their x to the ground (the plane through the support feet when three are down, else their mean depth); a stream of feet then ends in STANCE (STREAM_STOPPED arg 1), one with joint-mode legs keeps holding. Balance (while SET_BALANCE has it on): the support says what he stands on, and the body balances through it. With every leg a foot it corrects through the support feet toward this pitch/roll and holds its corrections while any support bit is clear (TELEMETRY flag BALANCE_HELD; doc §3f). With joint-mode legs it goes by the support of the segment played (what both its keys declare): all four feet, in joint space; a hind foot and neither front one (the hind feet and the tail's tip, the hind feet alone), the roll only, through the hind legs (the raised side's hind foot drawn up along the body's z, through the IK about the leg's pose, no further than its knee's limit and its servo's travel allow; the pitch pivots on the hind feet and is not corrected); three feet, the front feet alone or a diagonal, the corrections held as they are; no foot, they decay. The roll's correction through the hind legs decays through them when that support ends, before the joint-space balance takes the legs."
+doc = "One key of the mind's stream of poses: the pose the body is to reach by `tick`. The body queues up to link.pose_depth keys in tick order (a second key for a queued tick replaces it) and moves from where it is toward the next one, reaching it exactly on its tick: in a straight line, or along a cosine ease (flag EASE), from the last key reached (for the first key of a stream, from the joints' outputs when it arrived). So keys may come every tick (a walk) or far apart (a slow move, a hold). Every value passes the joint limits, the safety slew and the end of each servo's travel with his calibration ([model.servo] czp) (TELEMETRY.limited says which legs they cut; EVENT JOINT_TRAVEL which joint the travel cut, and by how much). Each leg is a foot (x, z in q2 = 1/4 mm, through the body's IK) or, with its JOINT flag, two joint angles (a16); a leg changing between the two moves in joint space. -32768 in a head value leaves that joint to IDLE; the legs are always the stream's. Not acked, not refreshed, not retried. Refused (EVENT GOAL_REFUSED, rate-limited like a goal) BAD_ARG (a foot outside x -480..480, z 60..440 q2, a joint angle of -32768, a pitch beyond +-90 deg, a roll beyond +-30 deg, a support bit above 4, an unknown flag), STALE, FALLEN (unless FALL_OK), LOW_BATT, BUSY (another reflex holds the joints, or IDLE is LIMP or CALIB). A key already past, too far ahead or with no room is dropped (STATS pose_dropped). The first key accepted starts the stream (mode STREAM); a stream whose legs are all feet makes IDLE's posture STANCE, as a walk needs. The stream holds the joints until a SET_POSTURE, an epoch bump or a reflex (STREAM_STOPPED arg 0). Reaching its last key with none queued, the body holds it (EVENT POSE_REACHED when the key had the flag LAST, else POSE_UNDERRUN, counted), and after link.pose_hold_ticks the feet whose support bit is clear settle at their x to the ground (the plane through the support feet when three are down, else their mean depth); a stream of feet then ends in STANCE (STREAM_STOPPED arg 1), one with joint-mode legs keeps holding. Balance (while SET_BALANCE has it on): the support says what he stands on, and the body balances through it. With every leg a foot it corrects through the support feet toward this pitch/roll and holds its corrections while any support bit is clear (TELEMETRY flag BALANCE_HELD; doc §3f). With joint-mode legs it goes by the support of the segment played (what both its keys declare): all four feet, in joint space; a hind foot and neither front one (the hind feet and the tail's tip, the hind feet alone), the roll only, through the hind legs (the raised side's hind foot drawn up along the body's z, through the IK about the leg's pose, no further than its knee's limit and its servo's travel allow; the pitch pivots on the hind feet and is not corrected); three feet, the front feet alone or a diagonal, the corrections held as they are; no foot, they decay. The roll's correction through the hind legs decays through them when that support ends, before the joint-space balance takes the legs."
 fields = [
   { name = "epoch", type = "u8" },
   { name = "tick", type = "u16", unit = "tick", note = "the body tick by which the pose is reached (TELEMETRY.tick's clock)" },
@@ -345,21 +333,6 @@ fields = [
   { name = "tilt", type = "i16", unit = "deg", scale = 0.0625, note = "-32768 = not held" },
   { name = "tail", type = "i16", unit = "deg", scale = 0.0625, note = "-32768 = not held" },
   { name = "max_speed_dps", type = "u16", unit = "deg/s", note = "0 = no limit below the safety slew" },
-]
-
-[[messages]]
-name = "SET_BODY_POSE"
-id = 0x13
-dir = "pi_to_body"
-kind = "goal"
-epoch = true
-doc = "Body pitch, roll, height delta, x-shift (on top of STANCE and of a POSE stream's feet)."
-fields = [
-  { name = "epoch", type = "u8" },
-  { name = "pitch", type = "i16", unit = "deg", scale = 0.0625 },
-  { name = "roll", type = "i16", unit = "deg", scale = 0.0625 },
-  { name = "dheight_mm", type = "i8", unit = "mm" },
-  { name = "xshift_mm", type = "i8", unit = "mm" },
 ]
 
 [[messages]]
@@ -390,17 +363,6 @@ fields = [
 ]
 
 [[messages]]
-name = "BEEP"
-id = 0x31
-dir = "pi_to_body"
-kind = "goal"
-doc = "Append 1..8 notes to the buzzer queue."
-fields = [
-  { name = "n", type = "u8" },
-  { name = "notes", type = "note", count_field = "n", min = 1, max = 8 },
-]
-
-[[messages]]
 name = "CAL_GET"
 query = true
 id = 0x38
@@ -418,16 +380,6 @@ kind = "command"
 doc = "Answered by PARAM_VALUE."
 fields = [
   { name = "id", type = "u8" },
-]
-
-[[messages]]
-name = "REBOOT"
-id = 0x7E
-dir = "pi_to_body"
-kind = "command"
-doc = "Watchdog restart of the application (not the bootloader). magic must be 0x4B49."
-fields = [
-  { name = "magic", type = "u16", range = [0x4B49, 0x4B49] },
 ]
 
 # ---------------------------------------------------------------------------
@@ -475,7 +427,7 @@ fields = [
   { name = "flags", type = "u16", flags = "telemetry_flags" },
   { name = "last_rx_seq", type = "u8" },
   { name = "limited", type = "u8", flags = "limited_flags", note = "the legs (and the head) whose pose a joint limit, the slew limit, the end of a servo's travel (EVENT JOINT_TRAVEL) or the leg's reach cut this tick" },
-  { name = "ref_pitch", type = "i16", unit = "deg", scale = 0.0625, note = "the board's own set-point this tick: the attitude its balance steers to, worked out by the board whether the balance is on or not. While a POSE stream plays: the board's interpolation, at its own tick, between the attitudes of the two keys it is moving between (held when the queue runs dry), plus for feet the body pose it has slewed to; so not a POSE field sent back. In STANCE: its body pose on [[postures]] stance; in or moving into any other posture that posture's row; 0 in LIMP and under a reflex. Error = measured - ref, but where the balance is geometric (feet, STANCE, the hind legs) the controller acts on measured - corr - ref" },
+  { name = "ref_pitch", type = "i16", unit = "deg", scale = 0.0625, note = "the board's own set-point this tick: the attitude its balance steers to, worked out by the board whether the balance is on or not. While a POSE stream plays: the board's interpolation, at its own tick, between the attitudes of the two keys it is moving between (held when the queue runs dry); so not a POSE field sent back. In STANCE: [[postures]] stance; in or moving into any other posture that posture's row; 0 in LIMP and under a reflex. Error = measured - ref, but where the balance is geometric (feet, STANCE, the hind legs) the controller acts on measured - corr - ref" },
   { name = "ref_roll", type = "i16", unit = "deg", scale = 0.0625, note = "as ref_pitch" },
   { name = "corr_pitch", type = "i16", unit = "deg", scale = 0.0625, note = "the balance controller's own output this tick, after its low-pass, slew limit and clamp: the correction put into the legs (what they then did is not in it). Frozen while BALANCE_HELD; decays to 0 when the balance is off" },
   { name = "corr_roll", type = "i16", unit = "deg", scale = 0.0625, note = "as corr_pitch" },
@@ -504,15 +456,12 @@ id = 0x83
 dir = "body_to_pi"
 kind = "stream"
 drop_order = 1
-doc = "Raw accelerometer and gyro counts."
+doc = "Every sample of the motion sensor the board took from it at this tick (its processor makes 100 a second, [sources.gyro] sample_ms, and the board looks 50 times), as counts, oldest first. The last is the one its balance acted on and TELEMETRY's rates are of. None: there was no fresh one, and the board went on with the one before."
 fields = [
   { name = "tick", type = "u16", unit = "tick" },
-  { name = "accel_x", type = "i16" },
-  { name = "accel_y", type = "i16" },
-  { name = "accel_z", type = "i16" },
-  { name = "gyro_x", type = "i16" },
-  { name = "gyro_y", type = "i16" },
-  { name = "gyro_z", type = "i16" },
+  { name = "taken", type = "u8", note = "the samples it took; more than n: it was behind, and the oldest are not here" },
+  { name = "n", type = "u8" },
+  { name = "samples", type = "imu_sample", count_field = "n", min = 0, max = 3 },
 ]
 
 [[messages]]
@@ -567,18 +516,6 @@ fields = [
 ]
 
 [[messages]]
-name = "PONG"
-id = 0x89
-dir = "body_to_pi"
-kind = "event"
-reply_to = "PING"
-doc = "Echoed token plus the body tick."
-fields = [
-  { name = "token", type = "u16" },
-  { name = "tick", type = "u16", unit = "tick" },
-]
-
-[[messages]]
 name = "STATS"
 id = 0x8A
 dir = "body_to_pi"
@@ -596,19 +533,8 @@ fields = [
   { name = "imu_stale", type = "u16" },
   { name = "dmp_rate_hz", type = "u8", unit = "Hz" },
   { name = "pose_dropped", type = "u16", note = "POSE keys dropped: already past, too far ahead, or no room" },
-  { name = "pose_underruns", type = "u16", note = "times a stream reached its last key with none queued" },
+  { name = "pose_underruns", type = "u16", note = "times a stream reached a key with none queued that was not its last (EVENT POSE_UNDERRUN)" },
   { name = "batt_scale_pm", type = "u16", unit = "permille", note = "the factor the battery reading is scaled by now for the board's own supply (body/src/core/battery.h): 1000 its 5 V regulated; under 1000 the supply has sagged with the pack and the reading is cut by as much" },
-]
-
-[[messages]]
-name = "PCA_COUNTS"
-id = 0x8B
-dir = "body_to_pi"
-kind = "event"
-reply_to = "PCA_READ"
-doc = "16 PCA9685 OFF counts (bit 12 = full-off)."
-fields = [
-  { name = "counts", type = "u16", count = 16, unit = "count" },
 ]
 
 [[messages]]
@@ -625,14 +551,17 @@ fields = [
 ]
 
 [[messages]]
-name = "LOG"
-id = 0x8F
+name = "BOARD_TIMES"
+id = 0x8D
 dir = "body_to_pi"
 kind = "stream"
-drop_order = 0
-doc = "Debug builds only. ASCII text, 1..60 B, no terminator."
+drop_order = 1
+doc = "What one step of the board's tick ([board_stages] in streams.toml) cost since it was last told: the steps take turns, one in link.times_every_ticks, so each comes once a second. In the clock of the board, whose steps are 4 us; interrupts are in it."
 fields = [
-  { name = "text", type = "bytes", min = 1, max = 60 },
+  { name = "stage", type = "u8", enum = "board_stage" },
+  { name = "runs", type = "u8", note = "the ticks added up" },
+  { name = "max_us", type = "u16", unit = "us", note = "the longest in one tick" },
+  { name = "sum_us", type = "u32", unit = "us", note = "all of them together" },
 ]
 
 # ---------------------------------------------------------------------------
@@ -1812,6 +1741,33 @@ fields = [
 # trick store, and the ones that set, kept and undid what is compiled in since 3.7 (a joint's calibration offset, a
 # param). Nothing sends them. The reader of recordings (kernel/mind/record/reader.h is_old_frame) and what it is read
 # with know them from here alone: a type that a message of today has too is told by the length.
+[structs.old_imu_raw]          # 14 B: a tick's newest sample alone; the length tells it from today's
+old_msg = 0x83
+old_name = "IMU_RAW"
+until = "3.8"
+dir = "body_to_pi"
+fields = [
+  { name = "tick", type = "u16", unit = "tick" },
+  { name = "accel_x", type = "i16" },
+  { name = "accel_y", type = "i16" },
+  { name = "accel_z", type = "i16" },
+  { name = "gyro_x", type = "i16" },
+  { name = "gyro_y", type = "i16" },
+  { name = "gyro_z", type = "i16" },
+]
+
+[structs.old_set_body_pose]    # 7 B
+old_msg = 0x13
+old_name = "SET_BODY_POSE"
+until = "3.8"
+fields = [
+  { name = "epoch", type = "u8" },
+  { name = "pitch", type = "i16", unit = "deg", scale = 0.0625 },
+  { name = "roll", type = "i16", unit = "deg", scale = 0.0625 },
+  { name = "dheight_mm", type = "i8", unit = "mm" },
+  { name = "xshift_mm", type = "i8", unit = "mm" },
+]
+
 [structs.old_feet]             # 16 B: type 0x11 is POSE since (31 B): the length tells
 old_msg = 0x11
 old_name = "FEET"

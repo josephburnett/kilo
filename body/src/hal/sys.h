@@ -20,8 +20,6 @@ extern ResetRecord sys_reset_record;
 // resets, the PCA9685 keeps the pose, and the next boot is a warm start.
 void sys_wdt_arm(void);
 void sys_wdt_kick(void);
-// REBOOT: mark the record, then let the watchdog reset us in 15 ms.
-void sys_reboot(void) __attribute__((noreturn));
 
 // The stack grows down from the top of RAM towards the globals. At reset,
 // before anything runs, all free RAM is painted with 0xC5; the deepest the

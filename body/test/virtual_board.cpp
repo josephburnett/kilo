@@ -7,6 +7,7 @@
 #include "../src/core/link.h"
 #include "../src/core/params.h"
 #include "../src/core/reset.h"
+#include "../src/core/times.h"
 #include "board_replay.h"
 #include "body_fixture.h"
 #include "fake_link_hal.h"
@@ -16,6 +17,7 @@ static_assert(DRIVEN_COUNT == 11, "vb_state's joints");
 namespace {
 constexpr int kLevelBattery = 803;            // counts: 8.1 V
 TickIn scripted;  // the IMU inputs of every tick
+uint8_t scripted_agrees = 1;  // vb_settling()
 bool corrected = false;  // vb_correct()
 int16_t correction[2];
 int batt_counts = kLevelBattery, supply_counts = -1;
@@ -48,24 +50,25 @@ void board_boot(bool warm, uint8_t cause, uint8_t epoch, uint16_t last_alive, bo
 }
 
 void board_tick(const TickIn& in, void (*between)(void)) {
+  times_tick();
+  times_lap(KILO_BOARD_STAGE_IMU_READ);
   link_poll();
+  times_lap(KILO_BOARD_STAGE_LINK_IN);
   body_tick(g_body, in, counts);
   if (between != nullptr) between();
   link_poll();
+  times_lap(KILO_BOARD_STAGE_LINK_IN);
   memcpy(g_lh.pca, counts, sizeof counts);  // pca_write_all
+  times_lap(KILO_BOARD_STAGE_SERVO_WRITE);
   link_tick();
+  times_lap(KILO_BOARD_STAGE_LINK_OUT);
 }
-
-namespace {
-void reboot_if_asked() {
-  if (g_lh.reboots) vb_warm(RESET_REQUESTED);
-}
-}  // namespace
 
 void vb_cold(int imu_ok, int cause, uint32_t fw_build) {
   build = fw_build;
   scripted = TickIn();
   scripted.imu = IMU_FRESH;
+  scripted_agrees = 1;
   vb_attitude(0, 0, 0, 0, 0);
   corrected = false;
   batt_counts = kLevelBattery;
@@ -84,11 +87,13 @@ void vb_attitude(int pitch, int roll, int rate_pitch, int rate_roll, int rate_ya
   a.rate_pitch = (int16_t)rate_pitch;
   a.rate_roll = (int16_t)rate_roll;
   a.rate_yaw = (int16_t)rate_yaw;
+  a.agrees = scripted_agrees;
   // cos(pitch) cos(roll) in Q14 (negative upside down), as the DMP's gravity vector gives for that tilt
   a.gz = (int16_t)(((int32_t)fx_cos((int16_t)pitch) * fx_cos((int16_t)roll)) >> 14);
 }
 
 void vb_imu(int status) { scripted.imu = (decltype(scripted.imu))status; }
+void vb_settling(int on) { scripted.att.agrees = scripted_agrees = !on; }
 void vb_battery(int c) { batt_counts = c; }
 void vb_supply(int c) { supply_counts = c; }
 
@@ -101,7 +106,6 @@ void vb_correct(int roll, int pitch) {
 void vb_receive(const uint8_t* wire, int n) {
   g_lh.feed(std::vector<uint8_t>(wire, wire + n));
   link_poll();
-  reboot_if_asked();
 }
 
 void vb_tick(void) {
@@ -110,7 +114,19 @@ void vb_tick(void) {
   if (b.imu_fault) in.imu = IMU_NONE;  // main.cpp stops reading a faulted IMU
   if (in.imu == IMU_FRESH) {
     g_lh.packets = (uint16_t)(g_lh.packets + 2);  // the DMP runs at 100 Hz
-    g_lh.raw[2] = 16384;                          // accel z: 1 g
+    // ... and at rest its accelerometer reads up as the attitude has it, its gyro the rates
+    const Attitude& a = in.att;
+    kilo_imu_sample_t s = {};
+    s.accel_x = (int16_t)fx_sin(a.pitch);
+    s.accel_y = (int16_t)(((int32_t)fx_cos(a.pitch) * fx_sin(a.roll)) >> 14);
+    s.accel_z = (int16_t)(((int32_t)fx_cos(a.pitch) * fx_cos(a.roll)) >> 14);
+    s.gyro_x = (int16_t)(a.rate_roll * 41 / 40);
+    s.gyro_y = (int16_t)(-a.rate_pitch * 41 / 40);
+    s.gyro_z = (int16_t)(a.rate_yaw * 41 / 40);
+    g_lh.raw.taken = g_lh.raw.n = 2;
+    g_lh.raw.samples[0] = g_lh.raw.samples[1] = s;
+  } else {
+    g_lh.raw.taken = g_lh.raw.n = 0;
   }
   // main.cpp's phases of the two conversions
   in.batt_valid = batt_counts >= 0 && b.tick && b.tick % BATT_SAMPLE_TICKS == 0;
@@ -128,7 +144,6 @@ void vb_tick(void) {
     }
   }
   board_tick(in, nullptr);
-  reboot_if_asked();
 }
 
 int vb_take(uint8_t* wire, int room, int* at) {
@@ -172,10 +187,6 @@ void vb_says(vb_state* o) {
   o->stream_flags = g.cur.flags;
   o->pose_dropped = g.dropped;
   o->pose_underruns = g.underruns;
-  o->pose[0] = g.pose[0];
-  o->pose[1] = g.pose[1];
-  o->pose[2] = g.dh;
-  o->pose[3] = g.xs;
   o->limited = a.limited;
   o->fall_state = b.fall.state;
   o->fall_axis = b.fall.axis;

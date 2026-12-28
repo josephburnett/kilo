@@ -1,4 +1,4 @@
-// notes: the buzzer's note queue (BEEP goal, reflex chirps). The tick
+// notes: the buzzer's note queue (the reflexes' chirps). The tick
 // advances it; hal/buzzer only toggles the pin at the current frequency.
 //
 // Note numbers follow legacy beep(): 0 is a rest, each step is a semitone,
@@ -10,7 +10,7 @@
 #include <stdint.h>
 #include "../proto/kilo_protocol.h"
 
-#define NOTES_LEN KILO_BEEP_MAX_NOTES
+#define NOTES_LEN 4  // the two chirps there are, a fall's one note and the low pack's three
 #define NOTE_MIN (-60)
 #define NOTE_MAX_BODY 23
 

@@ -11,11 +11,11 @@
 #include <stdint.h>
 
 // What the mind cannot see directly. Per-joint lists in canonical order (pan, tilt, tail, shoulders LF RF RB LB,
-// knees LF RF RB LB); out: a16, -32768 limp. balance_corr: roll, pitch (a16). pose: pitch, roll, dh, xs.
+// knees LF RF RB LB); out: a16, -32768 limp. balance_corr: roll, pitch (a16).
 struct vb_state {
   int32_t tick, epoch, mode, posture, idle_moving, holder, reflex, reflex_posture, owner[11], out[11], head_ttl;
   int32_t wd_armed, wd_stage, wd_since, wd_limp_timer;
-  int32_t stream_state, pose_queued, stream_support, stream_flags, pose_dropped, pose_underruns, pose[4], limited;
+  int32_t stream_state, pose_queued, stream_support, stream_flags, pose_dropped, pose_underruns, limited;
   int32_t fall_state, fall_axis, fall_timer, balance_req, balance_enable, balance_active, balance_corr[2];
   int32_t batt_level, batt_mv, no_battery, imu_fault, events_queued;
 };
@@ -62,11 +62,12 @@ extern "C" {
 // Power on: epoch 0 (a real one starts at a random epoch), limp, HELLO(cause, the firmware's build), EVENT BOOT and
 // what the IMU's brings; level, 8.1 V.
 void vb_cold(int imu_ok, int cause, uint32_t fw_build);
-// A reset with the PCA9685 still driving: the outputs held, the epoch the last one's successor, HELLO(cause). A
-// REBOOT the board acked does this too, as the AVR's watchdog.
+// A reset with the PCA9685 still driving: the outputs held, the epoch the last one's successor, HELLO(cause): as
+// the AVR's watchdog does it.
 void vb_warm(int cause);
 void vb_attitude(int pitch, int roll, int rate_pitch, int rate_roll, int rate_yaw);  // the IMU's from now on (a16)
 void vb_imu(int status);      // core/body.h ImuStatus from now on
+void vb_settling(int on);     // the attitude is another than the accelerometer's up (1), or the same (0: as it starts)
 void vb_battery(int counts);  // the pack's ADC counts, sampled as main.cpp does (< 0: no samples)
 void vb_supply(int counts);   // ...the bandgap's
 // The balance's corrections (a16) are these from the next tick on, whatever the IMU says: a recording's, so that

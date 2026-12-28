@@ -10,7 +10,7 @@ namespace kilo {
 
 // Blocks as the recorder writes them.
 struct Tape {
-  std::vector<uint8_t> mem = std::vector<uint8_t>(16 * record::kBlockBytes);
+  std::vector<uint8_t> mem = std::vector<uint8_t>(32 * record::kBlockBytes);
   record::FlightStore f;
   explicit Tape(uint16_t format = 0, uint16_t body = 0, uint32_t boot = 7) {  // 0: a mind from before START
     const kilo_rec_start_t s = {1000000, 0, format, body};

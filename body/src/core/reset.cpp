@@ -13,12 +13,11 @@ ResetCause reset_classify(ResetRecord& r, uint32_t build, uint16_t& last_alive) 
   } else {
     last_alive = r.alive_tick;
     if (r.build != build) c = RESET_FLASHED;
-    else if (r.reason == RESET_REASON_REQUESTED) c = RESET_REQUESTED;
     else c = RESET_WARM_UNEXPECTED;
   }
   r.magic = RESET_MAGIC;
   r.build = build;
-  r.reason = RESET_REASON_NONE;
+  r.unused = 0;
   r.alive_tick = 0;
   r.epoch = reset_boot_epoch(r.epoch);  // garbage on a cold boot: still a start
   return c;

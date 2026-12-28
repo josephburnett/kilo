@@ -222,6 +222,19 @@ int main() {
     std::printf("attitude: rate signs: %d gyro steps within 20 deg of level, rate_roll = +gyro_x and rate_pitch = "
                 "-gyro_y agree with d/dt (max err %.1f%%)\n", checked, worst * 100);
   }
+  // The accelerometer against the attitude's gravity: level and at rest they agree, 1 deg apart too, 5 deg not, and not
+  // while it reads more than gravity.
+  {
+    const auto agrees = [](double accel_deg, double g) {
+      uint8_t pk[DMP_PACKET_SIZE] = {0x40, 0, 0, 0};
+      const int16_t a[3] = {(int16_t)std::lround(16384 * g * std::sin(accel_deg * M_PI / 180)), 0,
+                            (int16_t)std::lround(16384 * g * std::cos(accel_deg * M_PI / 180))};
+      for (int k = 0; k < 3; k++) pk[16 + 2 * k] = (uint8_t)((uint16_t)a[k] >> 8), pk[17 + 2 * k] = (uint8_t)a[k];
+      Attitude o;
+      return attitude_from_packet(pk, o) && o.agrees;
+    };
+    CHECK(agrees(0, 1) && agrees(1, 1) && agrees(-1, 0.98) && !agrees(5, 1) && !agrees(-5, 1) && !agrees(0, 1.2) && !agrees(0, 0));
+  }
   std::printf("attitude: %d random unit quaternions, max |pitch err| %.4f deg, max |roll err| %.4f deg\n"
               "          (%d on the gz=0 reflection seam and %d roll values within 3 deg of pitch +-90 not compared)\n",
               N, max_p, max_r, skipped, skipped_roll);

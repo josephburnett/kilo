@@ -3,7 +3,7 @@
 // Why not HardwareSerial: its 64 B RX buffer is smaller than one 66 B frame,
 // and it costs 157 B of RAM for features we do not use. Here the RX ring is
 // 192 B (7.7 ms of input at full rate: the slack the main loop has between
-// link_poll() calls) and the TX ring 96 B (one tick's worth of telemetry).
+// link_poll() calls) and the TX ring 128 B (every stream that can be due in one tick).
 //
 // 250000 baud is exact on a 16 MHz AVR: UBRR = 16e6 / (16 * 250000) - 1 = 3
 // with U2X off. (U2X with UBRR = 7 is also exact; normal speed samples each

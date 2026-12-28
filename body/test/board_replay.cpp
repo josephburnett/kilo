@@ -26,6 +26,11 @@ struct Sent {
   uint8_t msg, seq;
   std::vector<uint8_t> payload;
 };
+struct Rates {
+  uint16_t tick;
+  bool none;     // the sensor had none for it: the board went on with the reading before
+  Attitude att;  // its rates alone
+};
 struct Reading {
   int64_t t_us;
   kilo_telemetry_t t;
@@ -39,12 +44,14 @@ struct Replay {
   std::deque<Sent> sent;
   std::vector<kilo_battery_raw_t> counts;
   std::vector<kilo_joints_t> joints;
+  std::vector<Rates> rates;  // of each tick with a fresh sample (IMU_RAW)
   std::vector<vb_event_held> events;     // not met yet
   std::vector<vb_event_held> events_out;
   std::vector<vb_held> out;
   uint8_t posture = 0, balance_req = 0;  // what was last asked of him
   kilo_set_balance_t balance = {0, KILO_BALANCE_KP_Q8, KILO_BALANCE_KD_MS, KILO_BALANCE_DEADBAND_DEG, KILO_BALANCE_MAX_CORR_DEG};
   bool booted = false;
+  bool tells = false;      // his board tells DOWN and the mode CALIB (protocol 3.8)
   int since = 0, unlike = 0;
   vb_replayed n = {};
 };
@@ -81,7 +88,8 @@ void meet(int64_t t_us, const kilo_event_t& e, bool said) {
 
 vb_report report(const kilo_telemetry_t& t) {
   vb_report r = {};
-  r.mode = t.mode, r.owners = t.owners, r.flags = t.flags, r.limited = t.limited, r.pose_queued = t.pose_queued;
+  r.mode = !R.tells && t.mode == KILO_MODE_CALIB ? (uint8_t)KILO_MODE_IDLE : t.mode, r.owners = t.owners;
+  r.flags = t.flags & (R.tells ? 0xFFFF : (uint16_t)~KILO_TELEMETRY_FLAGS_DOWN), r.limited = t.limited, r.pose_queued = t.pose_queued;
   r.support = t.support, r.epoch = t.epoch;
   r.ref[0] = t.ref_pitch, r.ref[1] = t.ref_roll, r.corr[0] = t.corr_pitch, r.corr[1] = t.corr_roll;
   return r;
@@ -107,6 +115,8 @@ bool take_up(const Reading& r) {
   b.wd.armed = 1;
   b.att.pitch = t.pitch, b.att.roll = t.roll;
   b.att.rate_pitch = t.rate_pitch, b.att.rate_roll = t.rate_roll, b.att.rate_yaw = t.rate_yaw;
+  b.settled = t.flags & KILO_TELEMETRY_FLAGS_SETTLING ? 0 : SETTLED_TICKS;
+  b.fall.past = t.flags & KILO_TELEMETRY_FLAGS_DOWN ? FALL_SAMPLES : 0;
   b.batt.filt_q1 = (uint16_t)(t.batt_mv << 1);
   b.batt.seeded = t.batt_mv != 0;  // (0: no sample yet)
   b.batt.no_battery = (t.flags & KILO_TELEMETRY_FLAGS_NO_BATTERY) != 0;
@@ -165,7 +175,11 @@ void run_to(const Reading& r) {
     in.att.rate_pitch = between(a.rate_pitch, z.rate_pitch, i, n);
     in.att.rate_roll = between(a.rate_roll, z.rate_roll, i, n);
     in.att.rate_yaw = between(a.rate_yaw, z.rate_yaw, i, n);
+    in.att.agrees = !(z.flags & KILO_TELEMETRY_FLAGS_SETTLING);
     in.att.gz = abs(z.roll) > A16_90 || abs(z.pitch) > A16_90 ? -Q14_ONE : Q14_ONE;
+    for (const Rates& s : R.rates)
+      if (s.tick == tick && s.none) in.imu = IMU_NONE;
+      else if (s.tick == tick) in.att.rate_pitch = s.att.rate_pitch, in.att.rate_roll = s.att.rate_roll, in.att.rate_yaw = s.att.rate_yaw;
     for (const kilo_battery_raw_t& c : R.counts)
       if (c.tick == tick) {
         in.batt_valid = 1, in.batt_counts = c.pack_counts;
@@ -193,7 +207,7 @@ void run_to(const Reading& r) {
       for (int k = 0; k < (int)DRIVEN_COUNT; k++) h.said.joints[k] = j.angle[k], h.made.joints[k] = made_joints.angle[k];
     }
   R.out.push_back(h);
-  R.unlike = z.mode != made.mode || z.epoch != made.epoch ? R.unlike + 1 : 0;
+  R.unlike = h.said.mode != h.made.mode || z.epoch != made.epoch ? R.unlike + 1 : 0;
   if (R.unlike >= kLostReadings) R.on = false, R.n.lost++;
 }
 
@@ -224,7 +238,7 @@ void advance() {
   }
   R.at = R.next;
   R.has_at = true;
-  gone(&R.counts), gone(&R.joints);
+  gone(&R.counts), gone(&R.joints), gone(&R.rates);
   for (size_t i = 0; i < R.events.size();) {
     if (abs(since_tick(R.at.t.tick, (uint16_t)R.events[i].tick)) <= kEventTicks) {
       i++;
@@ -235,12 +249,26 @@ void advance() {
   }
 }
 
+// The board's own rates of a tick's newest sample: a packet that has it, and an attitude (level) that nobody reads.
+Attitude rates_of(const kilo_imu_raw_t& m) {
+  Attitude a = {};
+  if (m.n == 0) return a;
+  uint8_t packet[DMP_PACKET_SIZE] = {0x40};
+  uint8_t sample[sizeof(kilo_imu_sample_t)];
+  memcpy(sample, &m.samples[m.n - 1], sizeof sample);
+  for (size_t i = 0; i < sizeof sample; i++) packet[16 + (i ^ 1)] = sample[i];  // (big-endian there)
+  attitude_from_packet(packet, a);
+  return a;
+}
+
 void feed(const vb_frame& f, const uint8_t* p) {
   if (f.tx) {
     if (f.msg == KILO_MSG_SET_POSTURE && f.n == KILO_SET_POSTURE_LEN) R.posture = p[1], R.balance_req = p[3] & 1;
     if (f.msg == KILO_MSG_SET_BALANCE && f.n == KILO_SET_BALANCE_LEN) memcpy(&R.balance, p, sizeof R.balance);
     if (f.msg == KILO_MSG_SET_STREAM || f.msg == KILO_MSG_HEARTBEAT) return;
     R.sent.push_back({f.t_us + (int64_t)(f.n + KILO_FRAME_OVERHEAD) * kByteUs, f.msg, f.seq, std::vector<uint8_t>(p, p + f.n)});
+  } else if (f.msg == KILO_MSG_HELLO && f.n == KILO_HELLO_LEN) {
+    R.tells = p[0] == KILO_PROTO_MAJOR && p[1] >= 8;
   } else if (f.msg == KILO_MSG_TELEMETRY && f.n == KILO_TELEMETRY_LEN) {
     advance();
     R.next.t_us = f.t_us;
@@ -249,6 +277,10 @@ void feed(const vb_frame& f, const uint8_t* p) {
   } else if (f.msg == KILO_MSG_BATTERY_RAW && f.n == KILO_BATTERY_RAW_LEN) {
     R.counts.emplace_back();
     memcpy(&R.counts.back(), p, sizeof R.counts.back());
+  } else if (f.msg == KILO_MSG_IMU_RAW && f.n >= KILO_IMU_RAW_MIN_LEN && f.n <= KILO_IMU_RAW_MAX_LEN) {
+    kilo_imu_raw_t m = {};
+    memcpy(&m, p, f.n);
+    R.rates.push_back({m.tick, m.n == 0, rates_of(m)});
   } else if (f.msg == KILO_MSG_JOINTS && f.n == KILO_JOINTS_LEN) {
     R.joints.emplace_back();
     memcpy(&R.joints.back(), p, sizeof R.joints.back());

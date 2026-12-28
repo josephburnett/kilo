@@ -1,5 +1,6 @@
 #include "mpu6050.h"
 #include <avr/pgmspace.h>
+#include <string.h>
 #include "../proto/kilo_protocol.h"
 #include "clock.h"
 #include "dmp_image.h"
@@ -77,6 +78,8 @@ static uint32_t t_wait;
 static uint8_t waiting;
 static uint8_t misalign_run;
 static uint16_t packets, resets;
+static uint8_t older[KILO_IMU_SAMPLES_MAX - 1][DMP_RAW_SIZE];  // mpu_older()
+static uint8_t taken;
 
 static uint8_t write16(uint8_t reg, int16_t v) {
   // Offset registers are big-endian (legacy writeWord).
@@ -181,6 +184,7 @@ static void fifo_reset(void) {
 
 uint8_t mpu_fifo_read(uint8_t pkt[DMP_PACKET_SIZE]) {
   uint8_t c[2];
+  taken = 0;
   if (i2c_read(MPU_ADDR, FIFO_COUNTH, c, 2)) return 2;
   uint16_t count = (uint16_t)((c[0] << 8) | c[1]);
   if (count > FIFO_MAX) {
@@ -203,10 +207,24 @@ uint8_t mpu_fifo_read(uint8_t pkt[DMP_PACKET_SIZE]) {
   if (!n) return 0;
   // Drain whole packets; the last one read is the newest and stays in pkt.
   while (n--) {
-    if (i2c_read(MPU_ADDR, FIFO_R_W, pkt, DMP_PACKET_SIZE)) return 2;
+    if (taken) {  // the newest so far is one of the older ones
+      memmove(older[0], older[1], sizeof older - DMP_RAW_SIZE);
+      memcpy(older[KILO_IMU_SAMPLES_MAX - 2], pkt + DMP_RAW_AT, DMP_RAW_SIZE);
+    }
+    if (i2c_read(MPU_ADDR, FIFO_R_W, pkt, DMP_PACKET_SIZE)) {
+      taken = 0;  // (pkt is part of one sample and part of another)
+      return 2;
+    }
     packets++;
+    taken++;
   }
   return 1;
+}
+
+const uint8_t* mpu_older(uint8_t* n) {
+  *n = taken;
+  uint8_t have = taken > KILO_IMU_SAMPLES_MAX ? KILO_IMU_SAMPLES_MAX : taken;
+  return older[have ? KILO_IMU_SAMPLES_MAX - have : 0];
 }
 
 uint16_t mpu_packet_count(void) { return packets; }

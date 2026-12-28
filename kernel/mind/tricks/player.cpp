@@ -262,7 +262,7 @@ void TrickPlayer::cancel_queued(int64_t cur) {
       hold.head[i] = (int16_t)(reached->m.head[i] + (next->m.head[i] - reached->m.head[i]) * f / 1024);
   hold.pitch = (int16_t)(reached->m.pitch + (next->m.pitch - reached->m.pitch) * f / 1024);
   hold.roll = (int16_t)(reached->m.roll + (next->m.roll - reached->m.roll) * f / 1024);
-  hold.flags = (uint8_t)(hold.flags & ~KILO_POSE_FLAGS_EASE);
+  hold.flags = (uint8_t)(hold.flags & ~(KILO_POSE_FLAGS_EASE | KILO_POSE_FLAGS_LAST));
   uint32_t cancelled = 0;
   for (uint32_t i = 0; i < n; i++) {
     Sent& s = ring_[(ring_n_ - 1 - i) % kRing];
@@ -298,7 +298,7 @@ void TrickPlayer::stop_stream(uint8_t ticks, uint64_t now) {
     m.epoch = (uint8_t)epoch_;
     m.tick = (uint16_t)(tick & 0xFFFF);
     m.flags = KILO_POSE_FLAGS_JOINT_LF | KILO_POSE_FLAGS_JOINT_RF | KILO_POSE_FLAGS_JOINT_RB | KILO_POSE_FLAGS_JOINT_LB |
-              KILO_POSE_FLAGS_EASE;
+              KILO_POSE_FLAGS_EASE | KILO_POSE_FLAGS_LAST;
     for (uint8_t l = 0; l < 4; l++) {
       m.leg[2 * l] = (int16_t)planner::round_i(j.a[3 + l] * 16);
       m.leg[2 * l + 1] = (int16_t)planner::round_i(j.a[7 + l] * 16);
@@ -579,7 +579,7 @@ void TrickPlayer::watch_reading(uint64_t now, int64_t cur) {
   }
 }
 
-bool TrickPlayer::send_key(const TrickKey& k) {
+bool TrickPlayer::send_key(const TrickKey& k, bool last) {
   const Trick& t = *trick_;
   kilo_pose_t m = {};
   // (a key closer than the look-ahead could arrive after its tick: it waits, and so do the ones after it)
@@ -591,6 +591,7 @@ bool TrickPlayer::send_key(const TrickKey& k) {
   m.flags = KILO_POSE_FLAGS_JOINT_LF | KILO_POSE_FLAGS_JOINT_RF | KILO_POSE_FLAGS_JOINT_RB | KILO_POSE_FLAGS_JOINT_LB;
   if (t.flags & kTrickFallOk) m.flags |= KILO_POSE_FLAGS_FALL_OK;
   if (k.ease == kCosine) m.flags |= KILO_POSE_FLAGS_EASE;
+  if (last) m.flags |= KILO_POSE_FLAGS_LAST;
   for (uint8_t l = 0; l < 4; l++) {
     m.leg[2 * l] = trick_angle(t, k.frame, (uint8_t)(3 + l), mirror_);
     m.leg[2 * l + 1] = trick_angle(t, k.frame, (uint8_t)(7 + l), mirror_);
@@ -663,8 +664,9 @@ void TrickPlayer::poll() {
   while (have_key_ && (sent_ == 0 || last_sent_ <= cur + kLookahead)) {
     if (holding_) break;
     if (sent_ != 0 && gate_blocks(key_, cur)) break;
-    if (!send_key(key_)) return fail("POSE could not be sent");
+    const TrickKey k = key_;
     have_key_ = seq_.next(&key_);
+    if (!send_key(k, !have_key_)) return fail("POSE could not be sent");
     all_sent_ = !have_key_;
   }
   if (st.telemetry_count != seen_telemetry_) {

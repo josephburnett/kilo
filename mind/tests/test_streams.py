@@ -12,7 +12,7 @@ from pathlib import Path
 import pytest
 
 from kilo import streams
-from kilo.protocol.kilo_streams import PARTS, SOURCES, STAGES, STREAMS
+from kilo.protocol.kilo_streams import BOARD_STAGES, PARTS, SOURCES, STAGES, STREAMS
 
 REPO = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(REPO / "protocol"))
@@ -25,7 +25,7 @@ def spec():
 
 
 def spoilt(spec, change):
-    s = {**spec, **{k: copy.deepcopy(spec[k]) for k in ("streams", "stages", "parts", "slots", "enums")}}
+    s = {**spec, **{k: copy.deepcopy(spec[k]) for k in ("streams", "stages", "board_stages", "parts", "slots", "enums")}}
     change(s)
     with pytest.raises(gen.SpecError) as e:
         gen.validate_streams(s)
@@ -53,6 +53,12 @@ def test_a_row_may_not_pretend(spec):
     assert "from is a source, or a stage or a part" in spoilt(spec, lambda s: s["streams"]["KEY"].update({"from": "hearsay"}))
 
 
+def test_the_boards_budgets_are_shares_of_its_tick(spec):
+    assert sum(s.budget_us for s in BOARD_STAGES.values()) == spec["link"]["tick_ms"] * 1000
+    assert "no more than the" in spoilt(spec, lambda s: s["board_stages"]["link_out"].update(budget_us=2001))
+    assert "board_stages" in spoilt(spec, lambda s: s["board_stages"]["link_out"].update(id=4))
+
+
 def test_a_stream_nothing_reads_is_on_the_worklist():
     worklist = (REPO / "docs" / "known-gaps-worklist.md").read_text()
     missing = [n for n in streams.unread() if not re.search(rf"\b{n}\b", worklist)]
@@ -60,10 +66,11 @@ def test_a_stream_nothing_reads_is_on_the_worklist():
 
 
 def test_the_code_a_row_names_is_there():
-    for s in [*STAGES.values(), *PARTS.values()]:
+    board = {s.name for s in BOARD_STAGES.values()}
+    for s in [*STAGES.values(), *BOARD_STAGES.values(), *PARTS.values()]:
         assert (REPO / s.code).is_file(), s
     for s in STREAMS.values():
-        assert s.source in SOURCES or s.source in STAGES or s.source in PARTS
+        assert s.source in SOURCES or s.source in STAGES or s.source in board or s.source in PARTS
         for paths, base in ((s.mind, "kernel"), (s.laptop, "mind/kilo")):
             for p in paths:
                 learn = p.startswith("mind/learn/")  # the laptop's part of the mind's code

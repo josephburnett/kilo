@@ -695,6 +695,7 @@ class Maker {
     const auto lost = r_.gaps();
     kr_health& h = count("motion samples missed", 0, "motion samples due");
     kr_health& full = count("motion samples clipped", 0, "motion samples");
+    kr_health& none = count("ticks without a fresh motion sample", 0, "ticks");
     int64_t div = 0, from_us = kNoTime;            // asked for one in div ticks; due from this time on
     int64_t now = 0, heard_us = kNoTime;           // the board's ticks since the start, and when the last was heard
     int64_t late_us = 0;                           // how far the ticks heard are behind the time they are heard at
@@ -708,7 +709,7 @@ class Maker {
       last = -1;
     };
     for (const Item& i : r_.items()) {
-      if (i.flags & Item::kOld) continue;
+      if ((i.flags & Item::kOld) && i.msg != KILO_MSG_IMU_RAW) continue;
       if (i.kind == KILO_WALK_RECORD_TX && i.msg == KILO_MSG_SET_STREAM) {
         const int64_t d = r_.as<kilo_set_stream_t>(i).imu_raw_div;
         if (d != div) over(i.t_us), came = false;
@@ -737,13 +738,24 @@ class Maker {
         if (last < 0 && div != 0 && i.t_us >= from_us) last = now;
         continue;
       }
-      const auto v = r_.as<kilo_imu_raw_t>(i);
-      for (const int16_t x : {v.accel_x, v.accel_y, v.accel_z, v.gyro_x, v.gyro_y, v.gyro_z})
-        if (x == INT16_MAX || x == INT16_MIN) {
-          one(&full, i.t_us);
-          break;
-        }
-      full.of++, h.of++;
+      auto v = r_.as<kilo_imu_raw_t>(i);
+      if (i.flags & Item::kOld) {  // (one sample, and whether it was fresh is not said)
+        v.taken = v.n = 1;
+        memcpy(v.samples, r_.payload(i) + sizeof v.tick, sizeof v.samples[0]);
+      } else {
+        none.of++;
+        if (v.taken == 0) one(&none, i.t_us);
+      }
+      for (int k = 0; k < v.n; k++) {
+        const kilo_imu_sample_t& s = v.samples[k];
+        for (const int16_t x : {s.accel_x, s.accel_y, s.accel_z, s.gyro_x, s.gyro_y, s.gyro_z})
+          if (x == INT16_MAX || x == INT16_MIN) {
+            one(&full, i.t_us);
+            break;
+          }
+        full.of++;
+      }
+      h.of++;
       const int64_t n = last < 0 || div == 0 ? 0 : (now - last) / div - 1;
       if (n > 0) h.of += n, one(&h, i.t_us, n);
       last = now, came = true;

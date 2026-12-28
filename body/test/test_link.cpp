@@ -5,6 +5,7 @@
 // priority, calibration and params.
 #include <cstring>
 #include <fstream>
+#include <algorithm>
 #include <map>
 #include <sstream>
 #include <string>
@@ -13,6 +14,7 @@
 #include "../src/core/params.h"
 #include "../src/core/posture.h"
 #include "../src/core/reset.h"
+#include "../src/core/times.h"
 #include "check.h"
 #include "body_fixture.h"
 #include "fake_link_hal.h"
@@ -104,31 +106,24 @@ static const std::map<std::string, Expect> EXPECT = {
     {"hello_req_seq7", {REPLY, KILO_MSG_HELLO}},
     {"heartbeat", {NOTHING, 0}},
     {"heartbeat_seq255", {NOTHING, 0}},
-    {"ping", {REPLY, KILO_MSG_PONG}},
-    {"ping_zero_token", {REPLY, KILO_MSG_PONG}},
     {"set_stream_default", {ACK, KILO_ACK_STATUS_OK}},
     {"stats_req", {REPLY, KILO_MSG_STATS}},
-    {"pca_read", {REPLY, KILO_MSG_PCA_COUNTS}},
     {"set_posture_rest_epoch255", {NOTHING, 0}},  // REST is never stale
     {"pose_walk", {REFUSED, KILO_GOAL_REFUSED_REASON_STALE}},  // epoch 3, body at 0; a stream: never acked
     {"pose_zero", {REFUSED, KILO_GOAL_REFUSED_REASON_BUSY}},  // the fresh body is limp: a stream starts from a posture
     {"pose_joints", {REFUSED, KILO_GOAL_REFUSED_REASON_STALE}},  // epoch 7, body at 0
     {"set_head_hold", {REFUSED, KILO_GOAL_REFUSED_REASON_STALE}},  // epoch 3, body at 0
-    {"set_body_pose", {REFUSED, KILO_GOAL_REFUSED_REASON_STALE}},  // epoch 3, body at 0
     {"set_balance", {NOTHING, 0}},
 
     {"set_eyes_left_green", {NOTHING, 0}},  // shown (link_hal_eyes), never acked
-    {"beep_1", {NOTHING, 0}},
-    {"beep_8_max", {NOTHING, 0}},
     {"cal_get", {REPLY, KILO_MSG_CAL_VALUES}},
     {"param_get", {REPLY, KILO_MSG_PARAM_VALUE}},
-    {"reboot", {ACK, KILO_ACK_STATUS_OK}},
 };
 
 static void test_vectors(void) {
   std::vector<Vec> frames, errors;
   load_vectors(frames, errors);
-  CHECKF(frames.size() >= 38 && errors.size() >= 15, "frames.json: %zu frames, %zu errors", frames.size(),
+  CHECKF(frames.size() >= 30 && errors.size() >= 13, "frames.json: %zu frames, %zu errors", frames.size(),
          errors.size());
   bool seen[256] = {};
   for (const Vec& v : frames) {
@@ -221,24 +216,14 @@ static void test_hello_and_queries(void) {
   CHECK(out.size() == 1 && out[0].type == KILO_MSG_HELLO);
   std::memcpy(&h, out[0].payload.data(), sizeof h);
   CHECK(h.reset_cause == RESET_WARM_UNEXPECTED && h.epoch == 0x2A);
-  // PING: PONG echoes the token, never an ACK; a repeat (same seq) is answered again.
-  for (int i = 0; i < 2; i++) {
-    out = rx(KILO_MSG_PING, 9, {0xEF, 0xBE});
-    CHECK(out.size() == 1 && out[0].type == KILO_MSG_PONG && (uint16_t)i16(out[0].payload, 0) == 0xBEEF);
-  }
+  // A query is never de-duplicated: a repeat (same seq) is answered again.
+  for (int i = 0; i < 2; i++) CHECK(rx(KILO_MSG_CAL_GET, 9, {}).size() == 1);
   // PARAM_GET: value and bounds from the spec; an unknown id is ACK BAD_ARG.
   out = rx(KILO_MSG_PARAM_GET, 10, {KILO_PARAM_WD_STOP_MS});
   CHECK(out.size() == 1 && out[0].type == KILO_MSG_PARAM_VALUE && out[0].payload[0] == KILO_PARAM_WD_STOP_MS &&
         i16(out[0].payload, 1) == 500 && i16(out[0].payload, 3) == 100 && i16(out[0].payload, 5) == 5000 &&
         i16(out[0].payload, 7) == 500);
   CHECK(is_ack(rx(KILO_MSG_PARAM_GET, 11, {KILO_PARAM_COUNT}), 11, KILO_MSG_PARAM_GET, KILO_ACK_STATUS_BAD_ARG));
-  // PCA_READ: counts as read; an I2C error is ACK BUSY.
-  for (int c = 0; c < 16; c++) g_lh.pca[c] = (uint16_t)(c < 8 ? 0x1000 : 300 + c);
-  out = rx(KILO_MSG_PCA_READ, 15, {});
-  CHECK(out.size() == 1 && out[0].type == KILO_MSG_PCA_COUNTS && i16(out[0].payload, 0) == 0x1000 &&
-        i16(out[0].payload, 30) == 315);
-  g_lh.pca_ok = false;
-  CHECK(is_ack(rx(KILO_MSG_PCA_READ, 16, {}), 16, KILO_MSG_PCA_READ, KILO_ACK_STATUS_BUSY));
   // STATS: hardware fields from the HAL, the link's own counters added.
   g_lh.stats.max_tick_us = 4321;
   g_lh.stats.rx_overflow = 2;
@@ -250,24 +235,22 @@ static void test_hello_and_queries(void) {
   CHECK(s.max_tick_us == 4321 && s.rx_overflow == 2 && s.rx_crc_err == 1);
 }
 
+// SET_STREAM twice with the same seq is taken once and acked twice; a new seq, or the same after 500 ms (a new
+// session's), is another command. The streams that then come say which was taken.
 static void test_dedup(void) {
   setup();
-  const std::vector<uint8_t> GOOD = {0x49, 0x4B}, BAD = {0x49, 0x4C};
-  // REBOOT twice with the same seq: executed once, acked twice with the cached status.
-  CHECK(is_ack(rx(KILO_MSG_REBOOT, 40, GOOD), 40, KILO_MSG_REBOOT, KILO_ACK_STATUS_OK));
-  CHECK(is_ack(rx(KILO_MSG_REBOOT, 40, GOOD), 40, KILO_MSG_REBOOT, KILO_ACK_STATUS_OK));
-  CHECK(g_lh.reboots == 1);
-  // A new seq executes, and its status is what a retry of it gets back.
-  CHECK(is_ack(rx(KILO_MSG_REBOOT, 41, BAD), 41, KILO_MSG_REBOOT, KILO_ACK_STATUS_BAD_ARG));
-  CHECK(is_ack(rx(KILO_MSG_REBOOT, 41, GOOD), 41, KILO_MSG_REBOOT, KILO_ACK_STATUS_BAD_ARG));
-  CHECK(g_lh.reboots == 1);
-  // Same seq, other type: not a duplicate.
-  CHECK(is_ack(rx(KILO_MSG_SET_STREAM, 41, {2, 0, 0}), 41, KILO_MSG_SET_STREAM, KILO_ACK_STATUS_OK));
-  // The cache expires after 500 ms: a new session reusing the seq executes.
-  CHECK(is_ack(rx(KILO_MSG_REBOOT, 50, BAD), 50, KILO_MSG_REBOOT, KILO_ACK_STATUS_BAD_ARG));
+  b.tick = 10;  // (and stays: a tick of every divisor)
+  const auto joints = [] {
+    link_tick();
+    int n = 0;
+    for (const TxFrame& f : g_lh.take()) n += f.type == KILO_MSG_JOINTS;
+    return n == 1;
+  };
+  CHECK(is_ack(rx(KILO_MSG_SET_STREAM, 40, {0, 1, 0}), 40, KILO_MSG_SET_STREAM, KILO_ACK_STATUS_OK) && joints());
+  CHECK(is_ack(rx(KILO_MSG_SET_STREAM, 40, {0, 0, 0}), 40, KILO_MSG_SET_STREAM, KILO_ACK_STATUS_OK) && joints());
+  CHECK(is_ack(rx(KILO_MSG_SET_STREAM, 41, {0, 0, 0}), 41, KILO_MSG_SET_STREAM, KILO_ACK_STATUS_OK) && !joints());
   b.tick = (uint16_t)(b.tick + KILO_DEDUP_WINDOW_MS / 20);
-  CHECK(is_ack(rx(KILO_MSG_REBOOT, 50, GOOD), 50, KILO_MSG_REBOOT, KILO_ACK_STATUS_OK));
-  CHECK(g_lh.reboots == 2);
+  CHECK(is_ack(rx(KILO_MSG_SET_STREAM, 41, {0, 1, 0}), 41, KILO_MSG_SET_STREAM, KILO_ACK_STATUS_OK) && joints());
 }
 
 static void test_goals(void) {
@@ -303,10 +286,8 @@ static void test_goals(void) {
   CHECK(is_refused(rx(KILO_MSG_SET_POSTURE, 7, {0, POSTURE_SIT, 0, 0}), KILO_MSG_SET_POSTURE,
                    KILO_GOAL_REFUSED_REASON_LOW_BATT));
   CHECK(rx(KILO_MSG_SET_POSTURE, 8, {0, POSTURE_REST, 0, 0}).empty());
-  // BEEP queues its notes; goals never ACK. SET_EYES goes to the eyes as it comes (every refresh).
+  // SET_EYES goes to the eyes as it comes (every refresh).
   setup();
-  CHECK(rx(KILO_MSG_BEEP, 13, {2, 12, 10, 0, 5}).empty());
-  CHECK(b.notes.count == 2);
   int shown = g_lh.eyes_shown;
   CHECK(rx(KILO_MSG_SET_EYES, 14, {0x3F, 1, 2, 3}).empty());
   CHECK(rx(KILO_MSG_SET_EYES, 14, {0x3F, 1, 2, 3}).empty());
@@ -331,11 +312,54 @@ static void test_commands(void) {
   std::vector<TxFrame> s = g_lh.take();
   CHECK(s.size() == 2 && s[0].type == KILO_MSG_JOINTS && s[1].type == KILO_MSG_IMU_RAW);
   CHECK(s.size() == 2 && i16(s[0].payload, 2) == JOINT_OFF);  // cold boot: limp
-  // REBOOT: wrong magic BAD_ARG; right magic ACK OK, then the reboot.
-  CHECK(is_ack(rx(KILO_MSG_REBOOT, 20, {0x49, 0x4C}), 20, KILO_MSG_REBOOT, KILO_ACK_STATUS_BAD_ARG));
-  CHECK(g_lh.reboots == 0);
-  CHECK(is_ack(rx(KILO_MSG_REBOOT, 21, {0x49, 0x4B}), 21, KILO_MSG_REBOOT, KILO_ACK_STATUS_OK));
-  CHECK(g_lh.reboots == 1);
+  // IMU_RAW is every sample of the tick, and says when there was none.
+  CHECK(s.size() == 2 && s[1].payload.size() == 4 && s[1].payload[2] == 0 && s[1].payload[3] == 0);
+  g_lh.raw.taken = 5, g_lh.raw.n = 3;
+  for (int k = 0; k < 3; k++) g_lh.raw.samples[k].gyro_z = (int16_t)(100 + k);
+  link_tick();
+  s = g_lh.take();
+  CHECK(s.size() == 2 && s[1].payload.size() == KILO_IMU_RAW_MAX_LEN && s[1].payload[2] == 5 && s[1].payload[3] == 3 &&
+        i16(s[1].payload, 4 + 10) == 100 && i16(s[1].payload, 4 + 24 + 10) == 102);
+}
+
+// Each step of the tick, in turn: its laps of a second added up, the longest tick, and begun again.
+static void test_times(void) {
+  setup();
+  b.wd.armed = 0;
+  g_lh.us_step = 0;
+  const auto step = [](uint8_t stage, uint16_t us) {
+    g_lh.now_us = (uint16_t)(g_lh.now_us + us);
+    times_lap(stage);
+  };
+  b.tick = 24;  // (the limits are told at 38, 88: i 13 and 63)
+  std::vector<kilo_board_times_t> of[2];
+  int told[16] = {};
+  for (int i = 0; i < 101; i++) {
+    times_tick();
+    step(KILO_BOARD_STAGE_LINK_IN, 10);
+    step(KILO_BOARD_STAGE_BOARD_LIMITS, (uint16_t)(i == 40 ? 900 : 200));
+    step(KILO_BOARD_STAGE_LINK_IN, 30);  // in two pieces: 40 a tick
+    b.tick++;
+    link_tick();
+    for (const TxFrame& f : g_lh.take()) {
+      if (f.type != KILO_MSG_BOARD_TIMES) continue;
+      kilo_board_times_t m;
+      std::memcpy(&m, f.payload.data(), sizeof m);
+      told[m.stage]++;
+      if (m.stage == KILO_BOARD_STAGE_BOARD_LIMITS) of[0].push_back(m);
+      if (m.stage == KILO_BOARD_STAGE_LINK_IN) of[1].push_back(m);
+    }
+  }
+  for (int k = 0; k < 10; k++) CHECKF(told[k] == 2 || told[k] == 3, "step %d told %d times in two seconds", k, told[k]);
+  CHECK(of[0].size() >= 2 && of[1].size() >= 2);
+  // (the tick's own time is added up as the next begins)
+  int worst = 0;
+  for (size_t k = 1; k < of[0].size(); k++) {
+    worst = std::max<int>(worst, of[0][k].max_us);
+    CHECKF(of[0][k].runs == 50 && (of[0][k].sum_us == 50u * 200 || of[0][k].sum_us == 50u * 200 + 700), "sum %u", (unsigned)of[0][k].sum_us);
+  }
+  CHECKF(worst == 900 && of[1][1].sum_us == 50u * 40 && of[1][1].max_us == 40, "worst %d, in two pieces %u, %u at most", worst,
+         (unsigned)of[1][1].sum_us, of[1][1].max_us);
 }
 
 static void test_streams_and_priority(void) {
@@ -444,12 +468,12 @@ static void test_tx_stall() {
   CHECKF(g_lh.us_calls >= 80 && g_lh.us_calls <= 82, "us_calls %d", g_lh.us_calls);
   // A query reply is bounded the same way.
   g_lh.us_calls = 0;
-  out = rx(KILO_MSG_PING, 51, {1, 2});
+  out = rx(KILO_MSG_CAL_GET, 51, {});
   CHECK(out.empty() && link_counters().tx_dropped == 2 && g_lh.us_calls <= 82);
   // The clock wraps (16-bit microseconds): the bound still holds.
   g_lh.now_us = 0xFFF0;
   g_lh.us_calls = 0;
-  out = rx(KILO_MSG_PING, 52, {1, 2});
+  out = rx(KILO_MSG_CAL_GET, 52, {});
   CHECK(out.empty() && link_counters().tx_dropped == 3 && g_lh.us_calls >= 80 && g_lh.us_calls <= 82);
   // A slow drain that frees room within the bound: the ACK waits and goes.
   g_lh.ring_used = g_lh.cap;
@@ -481,6 +505,7 @@ int main() {
   test_dedup();
   test_goals();
   test_commands();
+  test_times();
   test_streams_and_priority();
   test_tx_stall();
   return report("link");

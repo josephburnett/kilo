@@ -154,6 +154,9 @@ int main() {
     mpu.push_packet(p, DMP_PACKET_SIZE);
     CHECK(mpu_fifo_read(pkt) == 1 && std::memcmp(pkt, p, DMP_PACKET_SIZE) == 0);
     CHECK(mpu_packet_count() == 1 && mpu.fifo.empty());
+    uint8_t taken;
+    mpu_older(&taken);
+    CHECK(taken == 1);
     // Three: all drained, the newest kept.
     for (uint8_t k = 0; k < 3; k++) {
       packet((uint8_t)(50 + k), p);
@@ -161,21 +164,30 @@ int main() {
     }
     CHECK(mpu_fifo_read(pkt) == 1 && pkt[0] == 52 && pkt[27] == 52 + 27);
     CHECK(mpu_packet_count() == 4 && mpu.fifo.empty());
+    // ... and the raw samples of the two before it, oldest first
+    const uint8_t* old = mpu_older(&taken);
+    CHECK(taken == 3 && old[0] == 50 + DMP_RAW_AT && old[11] == 50 + 27 && old[12] == 51 + DMP_RAW_AT && old[23] == 51 + 27);
+    CHECK(mpu_fifo_read(pkt) == 0 && (mpu_older(&taken), taken == 0));  // nothing new: none
+    for (uint8_t k = 0; k < 2; k++) {
+      packet((uint8_t)(60 + k), p);
+      mpu.push_packet(p, DMP_PACKET_SIZE);
+    }
+    CHECK(mpu_fifo_read(pkt) == 1 && pkt[0] == 61 && mpu_older(&taken)[0] == 60 + DMP_RAW_AT && taken == 2);
     // 200 B (7 packets + 4): read 7, leave the partial one; no reset.
     for (uint8_t k = 0; k < 7; k++) {
       packet((uint8_t)(100 + k), p);
       mpu.push_packet(p, DMP_PACKET_SIZE);
     }
     mpu.push_packet(p, 4);
-    CHECK(mpu_fifo_read(pkt) == 1 && pkt[0] == 106);
-    CHECK(mpu.fifo.size() == 4 && mpu_fifo_resets() == 0 && mpu_packet_count() == 11);
+    CHECK(mpu_fifo_read(pkt) == 1 && pkt[0] == 106 && mpu_older(&taken)[12] == 105 + DMP_RAW_AT && taken == 7);
+    CHECK(mpu.fifo.size() == 4 && mpu_fifo_resets() == 0 && mpu_packet_count() == 13);
     mpu.fifo.clear();
     // 201 B: too far behind (or overflowed): reset, no packet.
     for (int i = 0; i < 201; i++) mpu.fifo.push_back(0);
     CHECK(mpu_fifo_read(pkt) == 0);
     CHECK(mpu_fifo_resets() == 1 && mpu.fifo_resets == 1 && mpu.fifo.empty());
     CHECK(!mpu.writes.empty() && mpu.writes.back().reg == 0x6A && mpu.writes.back().val == 0xC4);  // DMP and FIFO stay on
-    CHECK(mpu_packet_count() == 11);
+    CHECK(mpu_packet_count() == 13);
     // A full hardware FIFO (1024 B) is the same case.
     for (int i = 0; i < 1024; i++) mpu.fifo.push_back(0);
     CHECK(mpu_fifo_read(pkt) == 0 && mpu_fifo_resets() == 2);

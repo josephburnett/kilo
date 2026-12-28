@@ -122,20 +122,23 @@ struct Rocking {
   double roll_rate(double t) const {
     return 2 * kPi * (0.7 * 12 * std::cos(2 * kPi * 0.7 * t) + 1.9 * 5 * std::cos(2 * kPi * 1.9 * t + 1));
   }
-  kilo_imu_raw_t raw(int tick, bool still = false) const {
-    const double t = tick * 0.02;
-    kilo_imu_raw_t m = {};
-    m.tick = (uint16_t)tick;
+  // What the sensor reads `ago_ms` before the board takes a tick's newest.
+  kilo_imu_sample_t sample(int tick, bool still = false, double ago_ms = 0) const {
+    const double t = tick * 0.02 - ago_ms / 1000;
+    kilo_imu_sample_t m = {};
     m.gyro_x = (int16_t)std::lround(still ? 0 : gyro_scale * 16.4 * roll_rate(t - gyro_late_ms / 1000));
     const double r = ((still ? 0 : roll(t)) + gravity_tip) * kPi / 180;
     m.accel_y = (int16_t)std::lround(16384 * std::sin(r)), m.accel_z = (int16_t)std::lround(16384 * std::cos(r));
     return m;
   }
+  kilo_imu_raw_t raw(int tick, bool still = false) const {
+    return {(uint16_t)tick, 2, 2, {sample(tick, still, 10), sample(tick, still), {}}};
+  }
   kilo_telemetry_t telemetry(int tick, bool still = false) const {
     kilo_telemetry_t t = {};
     t.tick = (uint16_t)tick;
     t.roll = (int16_t)std::lround(still ? 0 : roll(tick * 0.02) * 16);
-    t.rate_roll = (int16_t)(((int32_t)raw(tick, still).gyro_x * 999) >> 10);  // (body/src/core/attitude.cpp)
+    t.rate_roll = (int16_t)(((int32_t)sample(tick, still).gyro_x * 999) >> 10);  // (body/src/core/attitude.cpp)
     return t;
   }
 };
@@ -159,7 +162,8 @@ std::vector<Tilt> run_tilt(const Rocking& he, bool still, const ModelNumbers& n 
       if (tilt.any()) out.push_back(tilt);
     }
     const kilo_imu_raw_t m = he.raw(tick, still);
-    samples.add(sample_of(b.numbers, m, clock.tick_of(m.tick), clock.taken_of(clock.tick_of(m.tick))));
+    Sample two[KILO_IMU_SAMPLES_MAX];
+    for (int k = 0, n = samples_of(b.numbers, (const uint8_t*)&m, KILO_IMU_RAW_LEN_FOR(m.n), clock, two); k < n; k++) samples.add(two[k]);
   }
   CHECK(samples.unlike() == 0 && samples.size() == Samples::kKept);
   return out;
@@ -202,21 +206,49 @@ void test_samples() {
   const state::Body& b = *body_with(numbers());
   const Rocking he;
   Samples s;
-  for (int i = 0; i < 20; i++) s.add(sample_of(b.numbers, he.raw(i), i, 1000 + i * 20000));
+  BoardClock clock;
+  const auto take = [&](const kilo_imu_raw_t& m, const void* p, uint32_t len) {
+    clock.clock.add(m.tick, 1000 + m.tick * 20000), clock.taken_us = 1000 + m.tick * 20000;
+    Sample of_tick[KILO_IMU_SAMPLES_MAX];
+    const int n = samples_of(b.numbers, (const uint8_t*)p, len, clock, of_tick);
+    for (int k = 0; k < n; k++) s.add(of_tick[k]);
+    return n;
+  };
+  const auto two = [&](int tick) {
+    const kilo_imu_raw_t m = he.raw(tick);
+    return take(m, &m, KILO_IMU_RAW_LEN_FOR(m.n));
+  };
+  for (int i = 0; i < 20; i++) CHECK(two(i) == 2);
+  CHECK(s.size() == 40);
+  for (int i = 1; i < s.size(); i++) CHECK(s[i].at_us - s[i - 1].at_us == 10000 && s[i].tick == i / 2);
   double sum = 0, secs = 0;
   const auto add = [&](double dt, const double* rate) { sum += dt * rate[1], secs += dt; };
   CHECK(over(s, 11000, 311000, 50000, add));
   CHECKF(std::fabs(secs - 0.3) < 1e-9 && std::fabs(sum - (he.roll(0.31) - he.roll(0.01))) < 0.1, "%.3f s, %.3f deg", secs, sum);
-  CHECKF(!over(s, 0, 100000, 50000, add) && !over(s, 300000, 390000, 50000, add), "not from before the first, nor past the last");
-  s.add(sample_of(b.numbers, he.raw(30), 30, 1000 + 30 * 20000));
+  CHECKF(!over(s, -20000, 100000, 50000, add) && !over(s, 300000, 390000, 50000, add), "not from before the first, nor past the last");
+  two(30);
   CHECKF(!over(s, 370000, 500000, 50000, add), "nothing is known of what lay in a gap");
   kilo_telemetry_t t = he.telemetry(30);
   s.add(sample_of(t, 30, 1000 + 30 * 20000));
-  CHECK(s.unlike() == 0 && s.size() == 21);
+  CHECK(s.unlike() == 0 && s.size() == 42);
   t.rate_roll += 16;
   s.add(sample_of(t, 30, 1000 + 30 * 20000));
   CHECK(s.unlike() == 1 && s.last().raw);
-  s.add(sample_of(t, 2, 1000 + 31 * 20000));
+  // A TELEMETRY comes before its tick's samples: the newest is its own, the one before goes in front of it.
+  s.add(sample_of(he.telemetry(31), 31, 1000 + 31 * 20000));
+  CHECK(two(31) == 2 && s.size() == 44 && s.last().tick == 31 && s.last().raw && s[42].at_us == s.last().at_us - 10000 && s[42].older);
+  // Three (the clocks drifted by one): in order still, between the last of the tick before and the newest. None: none.
+  kilo_imu_raw_t m = he.raw(32);
+  m.taken = m.n = 3, m.samples[2] = m.samples[1];
+  CHECK(take(m, &m, sizeof m) == 3 && s.size() == 47);
+  for (int i = 41; i < 47; i++) CHECK(s[i].at_us > s[i - 1].at_us);
+  m = {33, 0, 0, {}};
+  CHECK(take(m, &m, KILO_IMU_RAW_MIN_LEN) == 0 && s.size() == 47);
+  // A board from before protocol 3.8: one of a tick.
+  kilo_old_imu_raw_t old = {};
+  old.tick = 34, old.gyro_x = 164, old.accel_z = 16384;
+  CHECK(take({34, 0, 0, {}}, &old, sizeof old) == 1 && s.size() == 48 && std::fabs(s.last().rate[1] - 10) < 1e-9 && s.last().accel[2] == 1);
+  s.add(sample_of(t, 2, 1000 + 35 * 20000));
   CHECKF(s.size() == 1, "the board started again");
 }
 
@@ -366,7 +398,7 @@ void test_recorded() {
   for (int tick = 0; tick < 5000; tick++) {
     const int64_t at = 2000000 + tick * 20000 + (int64_t)(rng() % 3000);
     if (tick % 2 == 0) tape.frame(at, KILO_MSG_TELEMETRY, he.telemetry(tick));
-    tape.frame(at, KILO_MSG_IMU_RAW, he.raw(tick));
+    tape.frame(at, KILO_MSG_IMU_RAW, he.raw(tick), KILO_IMU_RAW_LEN_FOR(2));
     if (tick % 4 != 3) continue;
     // a picture every 80 ms, stamped 90 ms after the light: it turns as he rolls
     const int64_t taken = 2000000 + tick * 20000;
