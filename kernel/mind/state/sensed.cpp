@@ -16,10 +16,18 @@ void state_estimate(const Body& body, const Reading& r, const Prior& prior, cons
   const double down = (r.settled ? from_a16((double)t.pitch) : 0) - own.tilt();
   s->floor_mm = prior.lying ? -1 : s->range.floor_from(down);
   s->range.feed((double)r.at_us / 1e6, t, s->floor_mm, (double)prior.ahead_mm / 16);
-  s->approach.feed((double)r.at_us / 1e6, s->range, from_a16((double)t.rate_yaw), own.pan(), down, own.ahead_mm);
+  if (!r.settled) s->approach = perception::Approach(body.numbers);  // (which way the beam points is not known)
+  else s->approach.feed((double)r.at_us / 1e6, s->range, from_a16((double)t.rate_yaw), own.pan(), down, own.ahead_mm);
 
   s->reflex = t.mode == KILO_MODE_FALLEN;
   s->board_rest = t.mode == KILO_MODE_IDLE && !servos_off(t) && !streams(t) && t.support == 0;
+  s->board_says = {};
+  if (t.flags & KILO_TELEMETRY_FLAGS_DOWN) {
+    s->board_says.down = true;
+    s->board_says.would = t.mode == KILO_MODE_LOW_BATT || t.mode == KILO_MODE_LINK_LOST;
+    s->board_says.mode = t.mode;
+    if (r.settled) s->estimator.attitude_class(t.pitch, t.roll, &s->board_says.lies);
+  }
   const intent::State before = s->is();
   const bool first = !s->estimator.started();
   // (which way up he is is not known before the attitude has settled: until then he has not come to rest)
@@ -68,6 +76,11 @@ kilo_rec_approach_t approach_record(const Reading& r, const Sensed& s) {
 kilo_rec_posture_error_t posture_error_record(const Reading& r, const Sensed& s) {
   const intent::Residual& e = s.estimator.residual();
   return {r.t.tick, (uint8_t)e.against, (uint8_t)(e.has_pitch ? 1 : 0), e.err_pitch, e.err_roll};
+}
+
+kilo_rec_board_down_t board_down_record(const Reading& r, const Sensed& s) {
+  const Sensed::Said& b = s.board_says;
+  return {r.t.tick, (uint8_t)b.down, b.mode, (uint8_t)b.lies, (uint8_t)s.down(), (uint8_t)b.would};
 }
 
 bool moved(const kilo_rec_posture_error_t& a, const kilo_rec_posture_error_t& said, double step_deg) {

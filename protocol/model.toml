@@ -434,15 +434,6 @@ joint_gain = [
   [-90, -45], [-90, -45], [90, -45], [90, -45],   # knees LF RF RB LB
 ]
 
-# The body pose (SET_BODY_POSE) on the board: how fast it goes to its goal, and how far.
-#   slew_a16_per_tick  pitch and roll, 1/16 deg a tick (8: 25 deg/s)
-#   max_deg            pitch and roll are clamped to +- this
-#   trim_mm_per_tick   the height and the x shift
-[body_pose]
-slew_a16_per_tick = 8
-max_deg = 30
-trim_mm_per_tick = 1
-
 # The body's fall reflex (body/src/core/reflex.h): the tilt past which, on `samples` IMU samples in a row,
 # he has fallen (TELEMETRY pitch and roll, deg).
 #   deg               the roll, and the pitch on every stance but the tripod.
@@ -577,6 +568,9 @@ match_deg = 4.0                # deg: a move whose every reading is within this 
 start_ms = 15000               # ms: the loop's passes before this are the start's (the card, the USB scan)
 told_ms = 500                  # ms: a refusal told twice (the key, the wish, the request) is told within this
 settled_ms = 1000              # ms: a fall is a move's until he has been upright this long after its end, or his next move begins (kernel/host/core/falls.h). Rests on the recorded falls: from 100 to 1500 it counts them alike; the "hi" that fell 1.6 s after its stop was never upright between, three that came 2.4 to 4 s after a move he had ended upright were not that move's
+imu_stall_ms = 5000            # ms: the raw motion samples may come this much later than their ticks (the loop stood still and then read them at once) and are not lost. Chosen: the longest stand-still recorded is 3.6 s
+imu_taken_ms = 40              # ms: ...samples are due from this long after the board was asked for them: two ticks. Chosen
+imu_asked_again_ms = 2000      # ms: ...and after a start of the board from this long after it: the mind has asked again by then. Chosen
 body_ms = 1500                 # ms: how long a posture asked of the board outside every play and walk is looked at
 body_again_ms = 2000           # ms: the same posture asked again within this is the same move
 body_deg = 3.0                 # deg: ...and it moved him when his pitch or his roll changed by this much
@@ -1179,6 +1173,12 @@ no_battery_above_mv = 5000
 #   offsets          accelerometer x, y, z, then gyro x, y, z, in the registers' counts
 [board_imu]
 offsets = [-2199, -257, 727, 82, 23, -17]
+# Whether the attitude is to be believed after the sensor's start: its processor finds level in the first second, and the
+# gyro reads nothing of that. It is when gravity by the attitude and by the accelerometer were this near on every axis
+# (16384 counts a g; 572: 2 deg, loops.cross disagree_gravity_deg) on so many ticks in a row. CHOSEN, not measured: still
+# and settled the two are 0.2 deg apart (sources.gyro gravity_noise_deg); how long the settling takes is in no recording.
+settled_counts = 572
+settled_ticks = 10
 
 # Battery (the mind's side; the body's own trips are the BATT_* params). A 2S
 # Li-ion pack, mV of TELEMETRY batt_mv (the board's reading, scaled for its own
@@ -1491,12 +1491,14 @@ against = "the attitude the board makes of it (PITCH, ROLL)"
 offset_dps = [0.06, -0.06, -0.05]  # pitch, roll, yaw
 noise_dps = 0.07
 lag_ms = -4.1
+sample_ms = 10.0               # from one sample to the next
 counts_per_dps = 16.4
 counts_per_g = 16384.0
 gravity_offset_deg = [0.01, 0.03]  # pitch, roll: the accelerometer's up less the attitude's
 gravity_noise_deg = 0.2
-attitude_settle_ms = 5000.0  # after the board's start
+attitude_settle_ms = 5000.0  # after the start of a board that does not say so itself (TELEMETRY flag SETTLING)
 [sources.gyro.says]
+sample = "GIVEN: its processor's program makes 100 a second; the board counted 100 in 7402 of 7564 seconds of b38 to b45 (STATS dmp_rate_hz)"
 offset = "MEASURED: the middle of 44 boots' (b1 to b45), each over the stretches with every rate under loops.still.level_dps; yaw is -0.4 to -0.7 in eleven of them, which hold little stillness: the heading hold learns its own (loops.heading offset_*)"
 noise = "MEASURED: in the same stretches, a sixteenth is the least TELEMETRY can say; the middle of 44 boots"
 lag = "MEASURED: the gyro summed over loops.cross.window_ms against the attitude's change, 23 boots (b2 to b44): the middle, spread 1.8 ms, all from -7.5 to +3.9: the attitude follows its gyro that much later"

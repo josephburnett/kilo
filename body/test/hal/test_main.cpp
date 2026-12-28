@@ -240,12 +240,11 @@ int main() {
     CHECK(pca.out_off[joint_channel(joint_id(0))] != pose[joint_channel(joint_id(0))]);
   }
 
-  // ---- REBOOT request and a reflash ----
+  // ---- a restart by the watchdog, and a reflash ----
   {
-    sys_reset_record.reason = RESET_REASON_REQUESTED;
     pca.power_on();
     boot(100000);
-    CHECK(g_stats.reset_cause == RESET_REQUESTED);
+    CHECK(g_stats.reset_cause == RESET_WARM_UNEXPECTED);
     sys_reset_record.build ^= 1;  // a different firmware ran before
     boot(100000);
     CHECK(g_stats.reset_cause == RESET_FLASHED);

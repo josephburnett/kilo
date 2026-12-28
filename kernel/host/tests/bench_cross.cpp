@@ -31,7 +31,7 @@ int main() {
   r.t.flags = KILO_TELEMETRY_FLAGS_STREAM;
   timed("board_clock", streams::BoardClock::kBudgetUs, [&](int i) {
     r.heard_us = 1000000 + (uint64_t)i * 20000, r.count++, r.t.tick = (uint16_t)i;
-    streams::BoardClock::run(body, r, &clock);
+    streams::BoardClock::run(body, r, BoardProto(), &clock);
   });
   for (int i = 0; i < Samples::kKept; i++) {
     Sample s;

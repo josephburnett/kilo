@@ -25,6 +25,7 @@
 // each run against the one before it: moved().
 #ifndef KILO_HOST_CORE_REPLAY_H
 #define KILO_HOST_CORE_REPLAY_H
+#include <stddef.h>
 #include <stdio.h>
 #include <string.h>
 #include "cross/checks.h"
@@ -197,23 +198,23 @@ class Replay {
     const uint8_t type = data[0];
     data += 2;  // type, seq
     n -= 2;
+    if (type == KILO_MSG_HELLO && n > offsetof(kilo_hello_t, proto_minor)) board_.minor = data[offsetof(kilo_hello_t, proto_minor)];
     if (type == KILO_MSG_TELEMETRY && n != 0) {
       state::Reading r;
       r.heard_us = t_us;
       r.count = (waiting_ ? next_ : reading_).count + 1;
       memcpy(&r.t, data, n < sizeof r.t ? n : sizeof r.t);
-      streams::BoardClock::run(body_, r, &clock_);
-      cross::time_reading(body_, clock_, &r);
+      streams::BoardClock::run(body_, r, board_, &clock_);
+      cross::time_reading(clock_, &r);
       timed_ = {r.at_us, r.settled};
       checked_.clock = &clock_;
       samples_.add(cross::sample_of(r.t, clock_.clock.tick(), clock_.taken_us));
       streams::TiltCheck::run(body_, r, samples_, clock_, &tilt_);
       if (tilt_.any()) checked_.tilt = &tilt_;
-    } else if (type == KILO_MSG_IMU_RAW && n == sizeof(kilo_imu_raw_t) && clock_.heard_us != 0) {
-      kilo_imu_raw_t m;
-      memcpy(&m, data, sizeof m);
-      const int64_t tick = clock_.tick_of(m.tick);
-      samples_.add(cross::sample_of(body_.numbers, m, tick, clock_.taken_of(tick)));
+    } else if (type == KILO_MSG_IMU_RAW && clock_.heard_us != 0) {
+      cross::Sample s[KILO_IMU_SAMPLES_MAX];
+      const int k = cross::samples_of(body_.numbers, data, n, clock_, s);
+      for (int i = 0; i < k; i++) samples_.add(s[i]);
     } else if (type == KILO_MSG_JOINTS && n == sizeof(kilo_joints_t)) {
       cross::Joints j;
       memcpy(&j.m, data, sizeof j.m);
@@ -388,7 +389,7 @@ class Replay {
       return false;
     }
     if (kind == KILO_WALK_RECORD_STILL || kind == KILO_WALK_RECORD_RANGE || kind == KILO_WALK_RECORD_APPROACH ||
-        kind == KILO_WALK_RECORD_POSTURE_ERROR || kind == KILO_WALK_RECORD_PACK_EXPECTED)
+        kind == KILO_WALK_RECORD_POSTURE_ERROR || kind == KILO_WALK_RECORD_BOARD_DOWN || kind == KILO_WALK_RECORD_PACK_EXPECTED)
       return finish();
     if (kind == KILO_WALK_RECORD_POSTURE) {
       const bool ran = finish();
@@ -537,6 +538,7 @@ class Replay {
   vision::SelfMotionWork work_;
   vision::SelfMotionResult motion_ = {};
   Checked checked_;
+  cross::BoardProto board_;
   cross::BoardClock clock_;
   struct {
     uint64_t at_us;

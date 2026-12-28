@@ -55,7 +55,7 @@ def quiets(rec: recording.Recording) -> list[dict[str, Any]]:
 
 
 def limits() -> dict[str, float]:
-    """From how much on a residual is a disagreement."""
+    """From how much on a residual is a disagreement (here, and the board's against its own code: kilo.logs.board)."""
     return {"tilt_deg": P.LOOP_CROSS_DISAGREE_TILT_DEG, "gravity_deg": P.LOOP_CROSS_DISAGREE_GRAVITY_DEG,
             "joint_deg": P.LOOP_CROSS_DISAGREE_JOINT_DEG, "roll_deg": P.LOOP_CROSS_DISAGREE_ROLL_DEG, "late_ms": P.LOOP_CROSS_DISAGREE_LATE_MS}
 

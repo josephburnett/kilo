@@ -226,7 +226,7 @@ class TrickPlayer {
   enum class Step : uint8_t { Idle, Starting, Playing, Ending };
 
   bool begin(uint64_t now);
-  bool send_key(const TrickKey& k);
+  bool send_key(const TrickKey& k, bool last);
   void end_posture(uint8_t ticks);
   void fail(const char* why);
   void ended(uint8_t reason, uint64_t now);  // the stream is over: Ending (or Done at once for FELL, PREEMPTED)

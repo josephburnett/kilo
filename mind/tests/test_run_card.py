@@ -343,6 +343,11 @@ def test_the_readers_streams_by_name():
     assert recording.joint_travel((11 << 12) | 22) == (11, 5.5)
 
 
+def samples(tick, gyro_x=0, n=2):
+    """What the board sends of a tick's motion samples."""
+    return P.ImuRaw(tick=tick, taken=n, samples=[P.ImuSample(gyro_x=gyro_x if k == n - 1 else 0) for k in range(n)])
+
+
 def test_the_motion_samples_missing_and_clipped():
     """Every sample due by the rate the board was asked for; none is due before it is asked, across a restart of the
     board, or at another rate than an old mind's."""
@@ -351,12 +356,12 @@ def test_the_motion_samples_missing_and_clipped():
         t.frame(S, "tx", P.SetStream(telem_div=2, joints_div=50, imu_raw_div=div))
         for k in ticks:
             x = 32767 if k in clipped else 100
-            t.frame(2 * S + 20_000 * k, "rx", P.ImuRaw(tick=k if restart is None or k < restart else k - restart, gyro_x=x))
+            t.frame(2 * S + 20_000 * k, "rx", samples(k if restart is None or k < restart else k - restart, x))
         c = card.of_stream(t.stream())
         return health(c, "motion samples missed"), health(c, "motion samples clipped")
 
     missed, clipped = card_of(range(100), 1)
-    assert (missed["count"], missed["of"], clipped["count"], clipped["of"]) == (0, 100, 0, 100)
+    assert (missed["count"], missed["of"], clipped["count"], clipped["of"]) == (0, 100, 0, 200)
     missed, clipped = card_of([k for k in range(100) if k not in (40, 41, 70)], 1, clipped=(5, 6))
     assert (missed["count"], missed["of"], clipped["count"]) == (3, 100, 2)
     assert missed["at_us"][:missed["n_at"]] == [2 * S + 20_000 * 42, 2 * S + 20_000 * 71]
@@ -378,7 +383,7 @@ def test_motion_samples_that_never_come_or_stop_are_counted(came, missed):
         if k % 2 == 0:
             t.frame(at, "rx", P.Telemetry(tick=(65500 + k) & 0xFFFF))  # (the board's tick comes round)
         if k < came:
-            t.frame(at + 1, "rx", P.ImuRaw(tick=(65500 + k) & 0xFFFF))
+            t.frame(at + 1, "rx", samples((65500 + k) & 0xFFFF))
     t.typed(4 * S, P.WalkRecord.BOARD_ASK, P.RecBoardAsk(msg=int(P.MsgId.SET_STREAM), answered=1, status=int(P.AckStatus.BAD_ARG)))
     c = card.of_stream(t.stream())
     h = health(c, "motion samples missed")
@@ -396,9 +401,21 @@ def test_samples_lost_while_the_loop_stood_still_are_counted():
     for k in [*range(50), *range(150, 160), *range(250, 300)]:
         at = 2 * S + 20_000 * k if k < 50 or k >= 250 else 2 * S + 20_000 * 249 + k  # (150..159: held in the line till then)
         t.frame(at, "rx", P.Telemetry(tick=1000 + k))
-        t.frame(at + 1, "rx", P.ImuRaw(tick=1000 + k))
+        t.frame(at + 1, "rx", samples(1000 + k))
     h = health(card.of_stream(t.stream()), "motion samples missed")
     assert (h["count"], h["of"]) == (190, 300)
+
+
+def test_a_tick_without_a_fresh_sample_is_told():
+    """The board says when the sensor had none for it; a board from before protocol 3.8 sent the last one again and did not."""
+    for old in (False, True):
+        t = Tape(boot=9)
+        t.frame(S, "tx", P.SetStream(telem_div=2, joints_div=50, imu_raw_div=1))
+        for k in range(100):
+            t.frame(2 * S + 20_000 * k, "rx", P.OldImuRaw(tick=k) if old else samples(k, n=0 if k in (30, 31) else 2))
+        c = card.of_stream(t.stream())
+        none, missed, full = (health(c, w) for w in ("ticks without a fresh motion sample", "motion samples missed", "motion samples clipped"))
+        assert (none["count"], none["of"], missed["count"], missed["of"], full["of"]) == ((0, 0, 0, 100, 100) if old else (2, 100, 0, 100, 196))
 
 
 def test_a_restart_of_the_board_owes_no_samples_until_they_are_asked_again():
@@ -409,7 +426,7 @@ def test_a_restart_of_the_board_owes_no_samples_until_they_are_asked_again():
         tick = 5000 + k if k < 100 else k - 100
         t.frame(2 * S + 20_000 * k, "rx", P.Telemetry(tick=tick))
         if k < 100 or k >= 131:
-            t.frame(2 * S + 20_000 * k + 1, "rx", P.ImuRaw(tick=tick))
+            t.frame(2 * S + 20_000 * k + 1, "rx", samples(tick))
     t.frame(2 * S + 20_000 * 130, "tx", ask)
     h = health(card.of_stream(t.stream()), "motion samples missed")
     assert (h["count"], h["of"]) == (0, 369)

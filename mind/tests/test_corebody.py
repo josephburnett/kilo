@@ -60,19 +60,19 @@ def test_two_boards_are_two():
     assert b.state()["posture"] == LIMP
 
 
-def test_an_asked_reboot_holds_the_pose_and_what_comes_meanwhile_waits():
+def test_a_restart_holds_the_pose_and_what_comes_meanwhile_waits():
     core = up()
     stand(core)
     out = core.state()["out"]
     n = len(core.sent)
-    core.send(P.Reboot(magic=0x4B49))
-    assert [name for _, name, _ in core.sent[n:]] == ["ACK"]
+    core.reset(warm=True)
+    assert not core.sent[n:]
     core.send(P.HelloReq())  # while it boots
     core.step(14)
     assert len(core.frames("HELLO")) == 1
     core.step(3)
     hellos = [m for _, m in core.frames("HELLO")]
-    assert len(hellos) == 3 and hellos[1].reset_cause == P.ResetCause.REQUESTED and hellos[1].epoch == 1
+    assert len(hellos) == 3 and hellos[1].reset_cause == P.ResetCause.WARM_UNEXPECTED and hellos[1].epoch == 1
     assert core.state()["posture"] == HOLD and core.state()["out"] == out
 
 

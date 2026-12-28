@@ -48,6 +48,7 @@ enum FallState : uint8_t { FS_UPRIGHT = 0, FS_FALLEN = 1, FS_LYING = 2 };
 struct Fall {
   uint8_t state;   // FallState
   uint8_t over;    // consecutive samples over FALL_DEG (UPRIGHT)
+  uint8_t past;    // ... and whatever holds the joints, up to FALL_SAMPLES (TELEMETRY flag DOWN: told, acted on by nothing here)
   uint8_t still;   // consecutive still samples (FALLEN)
   int8_t axis;     // the FELL arg: +-1 roll, +-2 pitch
   uint16_t timer;  // LYING's LIMP timer
@@ -61,6 +62,8 @@ struct Fall {
 // upside down), else a roll fall (+-1, the sign of roll: on a side or on
 // the back). A sample under the threshold restarts the count.
 int8_t fall_detect(uint8_t& over, const Attitude& a, bool tripod = false);
+// One sample past those angles.
+bool fall_past(const Attitude& a, bool tripod);
 // Every body rate under FALL_STILL_DPS.
 bool fall_still(const Attitude& a);
 

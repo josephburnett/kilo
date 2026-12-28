@@ -77,11 +77,12 @@ struct Body {
   uint8_t balance_req;  // SET_POSTURE flags bit 0; cleared by an epoch bump
   Balance bal;          // the balance layer: SET_BALANCE settings + controller
   Fall fall;            // the fall reflex (core/reflex.h)
-  Stream stream;        // the POSE stream, STANCE and the body pose (core/stream.h)
+  Stream stream;        // the POSE stream and STANCE (core/stream.h)
   // IMU health
   uint8_t imu_fault;
   uint8_t imu_stale_run, imu_err_run;
   uint16_t imu_stale_total;
+  uint8_t settled;  // ticks in a row the accelerometer has agreed with the attitude, up to SETTLED_TICKS: there it stays
 };
 
 // warm_angles: canonical-order angles read back from the PCA9685, or null
@@ -112,17 +113,17 @@ GoalResult body_goal_head(Body& b, const uint8_t* p);
 // until a SET_POSTURE, an epoch bump or a reflex (STREAM_STOPPED 0), or the
 // settle after an underrun with every leg a foot (STREAM_STOPPED 1).
 GoalResult body_pose(Body& b, const uint8_t* p);
-// SET_BODY_POSE goal (payload: epoch, pitch, roll (a16), dheight_mm,
-// xshift_mm): STALE, FALLEN, LOW_BATT. Applies to STANCE and on top of a
-// stream's feet (slewed; pitch and roll clamped to +-30 deg); zeroed by an
-// epoch bump.
-GoalResult body_goal_pose(Body& b, const uint8_t* p);
 // A POSE stream holds the joints (moving, holding, settling). TELEMETRY
 // mode STREAM, flags STREAM, leg owner nibble STREAM (unless a reflex holds
 // the legs).
 inline bool body_stream_on(const Body& b) { return stream_on(b.stream); }
 // The fall reflex holds the joints (FALLEN or LYING).
 inline bool body_fallen(const Body& b) { return b.fall.state != FS_UPRIGHT; }
+// Past the fall's angles for as long as a fall takes, or fallen (TELEMETRY flag DOWN).
+inline bool body_down(const Body& b) { return b.fall.past >= FALL_SAMPLES || body_fallen(b); }
+// The attitude has agreed with the accelerometer since the motion sensor started (TELEMETRY flag SETTLING: not yet).
+#define SETTLED_TICKS KILO_BOARD_IMU_SETTLED_TICKS
+inline bool body_settled(const Body& b) { return b.settled >= SETTLED_TICKS; }
 // SET_BALANCE goal: enable, Kp (Q8), Kd (ms), dead band and clamp (deg).
 // Live, not persisted. BAD_ARG if enable > 1 or a band/clamp > 30 deg.
 GoalResult body_goal_balance(Body& b, const uint8_t p[5]);
@@ -139,7 +140,7 @@ inline bool body_fall_suppressed(const Body& b) { return stream_on(b.stream) && 
 // IMU re-initialised (hal finished a runtime DMP upload while LIMP).
 void body_imu_recovered(Body& b);
 // TELEMETRY.mode: 1 LIMP, 2 IDLE, 3 STREAM (a POSE stream: moving,
-// holding or settling), 5 FALLEN, 7 LOW_BATT, 9 LINK_LOST.
+// holding or settling), 5 FALLEN, 7 LOW_BATT, 8 CALIB, 9 LINK_LOST.
 uint8_t body_mode(const Body& b);
 // TELEMETRY.support: the feet the balance corrects through this tick. The
 // stream's support bits while it is on; all four in IDLE SIT, STAND and

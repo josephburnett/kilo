@@ -122,7 +122,8 @@ board was taken, by the mind's clock (`BOARD_CLOCK`). Every reader goes by
 that time and not by when the mind read it (`state/reading.h`), a play by the
 board's tick itself, which its keys count in. The same stage says when the
 board's attitude is to be believed: for some seconds after the board starts it is
-up to 50 degrees off while its sensor finds level, and until then
+up to 50 degrees off while its sensor finds level (the board says so itself,
+`SETTLING`; for a recording of an older board the model has how long), and until then
 nobody goes by it: he is in no posture, nothing touches him, nothing is
 compared with the model. His attitude as the
 gyro's samples carry it on from a moment before, less the board's, and the
@@ -138,9 +139,18 @@ the checks over a recording, says where two sources disagree and when, and
 measures each lag again (`kernel/mind/learn/lag.h`: one way for every pair);
 `refresh` says when a lag is no longer the model's.
 
+The board's code is held to the same rule: `python -m kilo.logs board` runs it
+(`body/src/core`, unchanged) over a recording, tick by tick, on the frames he
+was sent and the readings he took, and holds what it then says of itself (its
+reference, its correction, the feet it goes by, what a limit cut, its mode, the joints it drives, its events) against what the board did
+say. What is left over says where the board on Kilo is not the board of this
+source, and when. The steps of its tick are stages too (`[board_stages]`), each
+with a budget, together the tick; the board times them and tells each once a
+second (`BOARD_TIMES`).
+
 What makes a stream without being run this way is listed in the table as a
-part, not a stage: the camera's state, and the board's own fusion and
-balance.
+part, not a stage: the camera's state, and the attitude, which the motion
+sensor's own chip makes of its samples.
 
 The state estimate's stage makes several streams at once: his posture
 (`POSTURE`), how still he is (`STILL`), how far off what is ahead of him is and
@@ -232,7 +242,8 @@ The body never depends on the mind for safety:
   motion, after 1.5 s it lies down (REST), and 10 s later it goes limp.
 - **Fall.** Pitch or roll past 75° on 6 consecutive samples trips the fall
   reflex: it holds the pose, reports `FELL`, and once still lies down and
-  goes limp. On the hind feet and the tail's tip (a stream whose keys say
+  goes limp. `TELEMETRY` says DOWN while he is past those angles, also where
+  the reflex is off (a low pack, a lost link, a get-up). On the hind feet and the tail's tip (a stream whose keys say
   so: the rear-up's stand, nose up by design) the pitch's limit is 85°;
   going over backward from there he passes upright and the roll trips it. The body has no get-up of its own. Getting up is a move the
   mind plans and streams with the `FALL_OK` flag.
@@ -761,14 +772,12 @@ behaviour, then the idle moves.
   spec's default is a warning. It also turns on the board's own joint
   angles (`JOINTS`, the angles it drives after its limits, slew and balance)
   once a second, and the raw accelerometer and gyro counts (`IMU_RAW`) of
-  every sample the board takes, one a tick, 50 a second, standing or walking:
-  1 kB a second of the link's 25 and 1.1 kB a second in the recording, which
-  takes about 3.4 kB a second at rest without it. The motion sensor makes
-  more samples than that; the board keeps the newest one of each tick and the
-  others never leave it. `JOINTS` at every tick would cost half as much again
-  as the raw counts, and with them and `TELEMETRY` would fill the board's
-  96-byte send buffer each walking tick. When the buffer is full the raw
-  counts are what is dropped, and the run card counts the samples missing. The mind's first log line names its build and every build option.
+  every sample its sensor makes, 100 a second, those of a tick together, standing or walking:
+  1.7 kB a second of the link's 25 and 1.8 kB a second in the recording, which
+  takes about 3.4 kB a second at rest without it. A tick in which the sensor
+  had none says so. The board's send buffer holds every stream one tick can
+  have; when it is full the raw counts are what is dropped, and the run card
+  counts the samples missing. The mind's first log line names its build and every build option.
   The Pi has no clock: the index dates a boot by the laptop's clock, beside
   the mind's uptime when a network fetch reaches him during the boot, or as
   an upper bound by when the boot was first fetched.

@@ -29,8 +29,15 @@ struct Body;
 }
 namespace cross {
 
+// What the board said of itself (HELLO): whether it tells that its attitude is settling.
+struct BoardProto {
+  uint8_t minor = 0;  // 0: not heard yet
+  bool tells_settling() const { return minor >= KILO_SETTLING_PROTO_MINOR; }
+};
+
 struct BoardClock {
   BodyClock clock;
+  bool settled = false;   // the last reading's attitude is to be believed
   uint64_t heard_us = 0;  // the last reading's arrival
   int64_t taken_us = 0;   // ... and when its tick was
   // since the record before
@@ -45,12 +52,12 @@ struct BoardClock {
   int64_t taken_of(int64_t tick) const { return taken_us + (tick - clock.tick()) * (int64_t)kTickUs; }
   kilo_rec_board_clock_t record() const;
 };
-void board_clock(const state::Body& body, const state::Reading& reading, BoardClock* out);
-// The attitude is another than the gyro says for some seconds after the board starts: the sensor's own processor finds
-// level first. One reading of a tick (counted from its start) is past that. Whoever reads an attitude asks this.
-bool attitude_settled(const ModelNumbers& n, int64_t tick);
-// What the clock says of the reading it was just given, in the reading: from here on everything goes by that.
-void time_reading(const state::Body& body, const BoardClock& clock, state::Reading* reading);
+void board_clock(const state::Body& body, const state::Reading& reading, const BoardProto& board, BoardClock* out);
+// What the clock says of the reading it was just given, in the reading: when it was taken, which everything goes by, and
+// whether its attitude is to be believed. For some seconds after the board starts it is another than the gyro says: the
+// sensor's own processor finds level first. The board says so itself (flag SETTLING); of one that does not
+// (BoardProto), by the ticks since its start (spec sources.gyro.attitude_settle_ms).
+void time_reading(const BoardClock& clock, state::Reading* reading);
 
 struct Tilt {
   bool gyro = false, gravity = false;  // what was asked of this reading: expected is said, the residual's part is

@@ -142,7 +142,7 @@ struct FakeBody {
     int16_t mp = 0, mr = 0;
     servo_answer(&mp, &mr);
     t.tick = tick++;
-    t.mode = mode;
+    t.mode = calib && mode == KILO_MODE_IDLE ? (uint8_t)KILO_MODE_CALIB : mode;  // (body_mode())
     t.epoch = epoch;
     t.flags = (uint16_t)(flags | (mode == KILO_MODE_STREAM ? KILO_TELEMETRY_FLAGS_STREAM : 0));  // (body_stream_on)
     t.pitch = (int16_t)(pitch + mp);
@@ -181,7 +181,7 @@ struct FakeBody {
           model_keys.clear();  // a walk's feet
       }
       if (s.type == KILO_MSG_SET_POSTURE) model_keys.clear();  // a posture ends the stream
-      if (s.type == KILO_MSG_POSE && s.payload.size() > 3 && s.payload[3] == 0) {  // a walk's four feet: STANCE
+      if (s.type == KILO_MSG_POSE && s.payload.size() > 3 && (s.payload[3] & 0x0F) == 0) {  // a walk's four feet: STANCE
         if (follow_model && posture_model) posture_attitude(KILO_POSTURE_STANCE);
         else if (posture_pitch) posture_att = 0;
       }
@@ -193,7 +193,7 @@ struct FakeBody {
         mode = KILO_MODE_IDLE;
         event(KILO_EVENT_STREAM_STOPPED, 0);
       }
-      // the servos off, the calibration pose (no mode of it is told): the board takes no POSE there
+      // the servos off, the calibration pose: the board takes no POSE there
       // (body/src/core/body.cpp body_pose); any other posture leaves them; the fall reflex lets go of him for LIMP alone
       if (s.type == KILO_MSG_SET_POSTURE && s.payload.size() == 4) {
         const uint8_t code = s.payload[1];

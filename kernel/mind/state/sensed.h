@@ -48,6 +48,13 @@ struct Sensed {
   double floor_mm = 0;
   bool reflex = false;
   bool board_rest = false;
+  // The board's own word that he is down (flag DOWN), what its attitude then makes of him, and whether he would be down
+  // by it where the mode hides the fall reflex. Recorded (BOARD_DOWN); nothing goes by it.
+  struct Said {
+    bool down = false, would = false;
+    uint8_t mode = 0;
+    intent::State lies = intent::State::Unknown;
+  } board_says;
   // The reading at which the estimate's state changed last, and the state before it.
   struct Turn {
     intent::State before = intent::State::Unknown;
@@ -72,6 +79,7 @@ kilo_rec_still_t still_record(const Reading& reading, const Sensed& sensed);
 kilo_rec_range_t range_record(const Reading& reading, const Sensed& sensed);
 kilo_rec_approach_t approach_record(const Reading& reading, const Sensed& sensed);
 kilo_rec_posture_error_t posture_error_record(const Reading& reading, const Sensed& sensed);
+kilo_rec_board_down_t board_down_record(const Reading& reading, const Sensed& sensed);
 // Whether it is to be recorded after the one recorded last: it is of another state, or step_deg further off or nearer.
 bool moved(const kilo_rec_posture_error_t& a, const kilo_rec_posture_error_t& said, double step_deg);
 // A record that says something else than the one before it (STILL, RANGE: a change), whatever its tick.

@@ -3,6 +3,7 @@
 #include "fx.h"
 #include "posture.h"
 #include "pgm.h"
+#include "times.h"
 
 void body_init(Body& b, const int16_t* warm_angles, bool imu_ok, uint8_t epoch) {
   // Everything starts at zero (queues empty, counters 0, filter unseeded,
@@ -40,15 +41,11 @@ static bool stream_end(Body& b, int16_t arg) {
 void body_epoch_bump(Body& b) {
   // A new epoch makes every goal the Pi sent before this moment stale, so
   // a goal re-sent from before a fall or a link loss cannot restart motion.
-  // Latched motion goals stop here: the head hold, the POSE stream and the
-  // body pose (it slews back to neutral). The IDLE posture is not a motion
+  // Latched motion goals stop here: the head hold and the POSE stream. The IDLE posture is not a motion
   // goal, but its balance flag is: the Pi re-asserts it with the new epoch.
   // The stream's STREAM_STOPPED carries the new epoch.
   b.epoch++;
-  Stream& f = b.stream;
   stream_end(b, 0);  // IDLE takes the joints where they are
-  f.pose_g[0] = f.pose_g[1] = 0;
-  f.dh_g = f.xs_g = 0;
   b.balance_req = 0;
   // SET_BALANCE's enable is a goal too (spec: goals go stale at a bump); a
   // client that set balance on and died must not leave every later STAND
@@ -233,6 +230,11 @@ static void imu_step(Body& b, const TickIn& in) {
     b.att = in.att;
     b.imu_stale_run = 0;
     b.imu_err_run = 0;
+    if (!body_settled(b)) b.settled = in.att.agrees ? (uint8_t)(b.settled + 1) : 0;
+    if (!fall_past(b.att, stream_on(b.stream) && stream_tripod(b.stream)))
+      b.fall.past = 0;
+    else if (b.fall.past < FALL_SAMPLES)
+      b.fall.past++;
     return;
   }
   if (in.imu == IMU_ERR) {
@@ -251,6 +253,7 @@ static void imu_step(Body& b, const TickIn& in) {
 void body_imu_recovered(Body& b) {
   b.imu_fault = 0;
   b.imu_stale_run = b.imu_err_run = 0;
+  b.settled = 0;
   event(b, EV_IMU_OK, 0);
 }
 
@@ -263,24 +266,27 @@ void body_tick(Body& b, const TickIn& in, uint16_t counts[JOINT_COUNT]) {
   warm_hold_step(b, in.imu == IMU_FRESH);
   fall_step(b, in.imu == IMU_FRESH);
   watchdog_step(b);
+  times_lap(KILO_BOARD_STAGE_BOARD_REFLEXES);
   if (in.bg_valid) battery_supply(b.batt, in.bg_counts);
   b.batt.fresh = in.batt_valid;
   if (in.batt_valid) battery_step(b, in.batt_counts);
   limp_timer_step(b, RH_BATTERY, &b.batt_limp_timer);
+  times_lap(KILO_BOARD_STAGE_PACK_FILTER);
   // The POSE stream (core/stream.h). A reflex ends it at once. The pose for
   // this tick (or the held one), the underrun's event, and the hand-over to
   // IDLE STANCE when a stream of feet has settled every foot down.
   Stream& f = b.stream;
   if (b.arb.reflex_active) stream_end(b, 0);
-  stream_pose_step(f);
   uint8_t fev = stream_step(f, b.tick, b.arb.last_on);
-  if (fev & STREAM_EV_UNDERRUN) event(b, EV_POSE_UNDERRUN, (int16_t)(uint16_t)(b.tick - f.rx_tick));
+  if (fev & (STREAM_EV_UNDERRUN | STREAM_EV_REACHED))
+    event(b, fev & STREAM_EV_REACHED ? EV_POSE_REACHED : EV_POSE_UNDERRUN, (int16_t)(uint16_t)(b.tick - f.rx_tick));
   if (fev & STREAM_EV_SETTLED) {
     stream_stance_default(f);
     stream_end(b, 1);
   }
   uint8_t p = arbiter_idle_posture(b.arb);
   bool on = stream_on(f);
+  times_lap(KILO_BOARD_STAGE_BOARD_REFERENCE);
   // The balance. Joint-space for IDLE SIT and STAND
   // once their move has settled; never under REFLEX (which also covers the
   // warm-boot hold) and never in LIMP, CALIB, ZERO or REST (lying on the
@@ -301,8 +307,8 @@ void body_tick(Body& b, const TickIn& in, uint16_t counts[JOINT_COUNT]) {
   // corrections tilt the body through the IK's leg lengths instead of being
   // added to joints. The controller sees the residual: what the body reads
   // less the correction's own effect and the attitude the legs are told to
-  // give it (measured - corr - ref, ref = stream_ref: the pose, plus the
-  // stream's prediction for this tick while it plays). So corr = -Kp *
+  // give it (measured - corr - ref, ref: the stream's prediction for this
+  // tick while it plays). So corr = -Kp *
   // residual: on a slope at Kp ~1 the body ends at the reference to within
   // the dead band, with no integrator to wind up (corr is bounded by the
   // clamp), and the loop stays stable for any leg response between 0 and
@@ -353,12 +359,8 @@ void body_tick(Body& b, const TickIn& in, uint16_t counts[JOINT_COUNT]) {
       b.bal.hold = BAL_HOLD_TICKS + 1;
     else if (b.bal.hold)
       b.bal.hold--;
-    ref_p = tri ? f.cur.pitch : stream_ref(f, 0);
-    ref_r = tri ? f.cur.roll : stream_ref(f, 1);
-    if (!on) {  // IDLE STANCE: its pose on the model's STANCE attitude (a stream's keys carry their own)
-      ref_p = (int16_t)(ref_p + posture_pitch(POSTURE_STANCE));
-      ref_r = (int16_t)(ref_r + posture_roll(POSTURE_STANCE));
-    }
+    ref_p = on || tri ? f.cur.pitch : posture_pitch(POSTURE_STANCE);
+    ref_r = on || tri ? f.cur.roll : posture_roll(POSTURE_STANCE);
     if (want && b.bal.hold) {
       b.bal.active = 1;
     } else {
@@ -386,21 +388,24 @@ void body_tick(Body& b, const TickIn& in, uint16_t counts[JOINT_COUNT]) {
     balance_step(b.bal, want, b.att, ref_r, ref_p);
   }
   // TELEMETRY ref_*: always the attitude the model predicts for what holds
-  // the legs, the controller on or not: a stream's key, STANCE's pose on
-  // its attitude, a posture's (or the one IDLE moves into) from the spec's
+  // the legs, the controller on or not: a stream's key, STANCE's
+  // attitude, a posture's (or the one IDLE moves into) from the spec's
   // table. So the error (measured - ref) is always there to read, whatever
   // moves him (a trick streamed with the balance off must not report 0
   // while he rolls). 0 only under a reflex (the fall's hold: he is
   // down, no model of it) and in LIMP (nothing is held).
   b.bal.ref[BAL_ROLL] = ref_r;
   b.bal.ref[BAL_PITCH] = ref_p;
+  times_lap(KILO_BOARD_STAGE_BOARD_BALANCE);
   // This tick's angles (the stream's pose, or STANCE's legs).
   int16_t j[DRIVEN_COUNT];
   bool ik = on || p == POSTURE_STANCE;
   if (ik) stream_joints(f, b.bal.ax[BAL_ROLL].corr, b.bal.ax[BAL_PITCH].corr, j);
+  times_lap(KILO_BOARD_STAGE_BOARD_LEGS);
   // Steps 5-6: owners, crossfade, layers, limits, slew, counts.
   arbiter_run(b.arb, counts, geo ? 0 : &b.bal, ik ? j : 0, on, &b.ev, b.tick, b.epoch);
   if (ik) b.arb.limited |= f.ik_cut;
+  times_lap(KILO_BOARD_STAGE_BOARD_LIMITS);
 }
 
 GoalResult body_goal_posture(Body& b, uint8_t epoch, uint8_t posture, uint8_t ticks, uint8_t flags) {
@@ -506,14 +511,6 @@ GoalResult body_pose(Body& b, const uint8_t* p) {
   return GOAL_OK;
 }
 
-GoalResult body_goal_pose(Body& b, const uint8_t* p) {
-  if (p[0] != b.epoch) return GOAL_STALE;
-  if (body_fallen(b)) return GOAL_FALLEN;
-  if (b.batt.level >= BATT_LOW) return GOAL_LOW_BATT;
-  stream_pose_goal(b.stream, p + 1);
-  return GOAL_OK;
-}
-
 uint8_t body_support(const Body& b) {
   if (stream_on(b.stream)) return b.stream.support;
   uint8_t p = arbiter_idle_posture(b.arb);
@@ -527,5 +524,6 @@ uint8_t body_mode(const Body& b) {
   if (b.fall.state) return KILO_MODE_FALLEN;
   if (body_stream_on(b)) return KILO_MODE_STREAM;
   if (arbiter_idle_posture(b.arb) == POSTURE_LIMP && !b.arb.reflex_active) return KILO_MODE_LIMP;
+  if (arbiter_idle_posture(b.arb) == POSTURE_CALIB && !b.arb.reflex_active) return KILO_MODE_CALIB;
   return KILO_MODE_IDLE;
 }

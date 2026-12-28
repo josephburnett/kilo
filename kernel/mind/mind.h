@@ -433,6 +433,7 @@ class Mind final : public LinkListener,
   // His sources held against each other (cross/checks.h): what came of the motion sensor, and each check's own.
   void check_reading(const state::Reading& r);
   void check_frame(uint8_t type, const uint8_t* payload, uint8_t len);
+  cross::BoardProto board_proto_;
   cross::BoardClock board_clock_;
   cross::Samples samples_;
   cross::Tilt tilt_;
@@ -441,6 +442,7 @@ class Mind final : public LinkListener,
   engine::Walker walker_;
   tricks::TrickPlayer player_;
   request::Requests req_;  // every move asked (request/request.h): the maker's, the player's, the walker's, the postures
+  kilo_rec_board_down_t down_said_ = {};  // as recorded last
   perception::OwnMove own_move_;
   perception::TouchExpected touch_expected_;
   kilo_rec_touch_expected_t touch_said_ = {};  // as recorded last

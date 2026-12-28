@@ -678,6 +678,7 @@ void Mind::on_connection(bool connected, bool alive) {
 }
 
 void Mind::on_hello(const kilo_hello_t& hello, bool solicited) {
+  board_proto_.minor = hello.proto_minor;
   if (tap_ != nullptr) tap_->on_hello(hello, solicited);
 }
 
@@ -707,8 +708,8 @@ void Mind::sense(const kilo_telemetry_t& t) {
   r.heard_us = link_.state().telemetry_at_us;
   r.count++;
   r.t = t;
-  loop_.run<streams::BoardClock>(r.count, 0, &board_clock_, r);
-  cross::time_reading(kilo_.body, board_clock_, &r);
+  loop_.run<streams::BoardClock>(r.count, 0, &board_clock_, r, board_proto_);
+  cross::time_reading(board_clock_, &r);
   move_watch_.believe(r.settled);
   kilo_.now.sent.on_reading(r);
   ask_posture();
@@ -735,6 +736,9 @@ void Mind::sense(const kilo_telemetry_t& t) {
     recorder_.typed(KILO_WALK_RECORD_POSTURE_ERROR, &error, sizeof error);
     error_said_ = error;
   }
+  const kilo_rec_board_down_t down = state::board_down_record(r, s);
+  if (r.count == 1 || state::says_else(down, down_said_)) recorder_.typed(KILO_WALK_RECORD_BOARD_DOWN, &down, sizeof down);
+  down_said_ = down;
   if (s.approach.state() != came) {
     const kilo_rec_approach_t a = state::approach_record(r, s);
     recorder_.typed(KILO_WALK_RECORD_APPROACH, &a, sizeof a);
@@ -923,13 +927,13 @@ void Mind::check_reading(const state::Reading& r) {
 // A frame of the board's that comes after the TELEMETRY of its tick.
 void Mind::check_frame(uint8_t type, const uint8_t* payload, uint8_t len) {
   if (kilo_.now.reading.count == 0) return;
-  if (type == KILO_MSG_IMU_RAW && len == sizeof(kilo_imu_raw_t)) {
-    kilo_imu_raw_t m;
-    mem_copy(&m, payload, sizeof m);
-    const int64_t tick = board_clock_.tick_of(m.tick);
-    const cross::Sample s = cross::sample_of(kilo_.body.numbers, m, tick, board_clock_.taken_of(tick));
-    samples_.add(s);
-    if (vision_ != nullptr) vision_->heard(s);
+  if (type == KILO_MSG_IMU_RAW) {
+    cross::Sample s[KILO_IMU_SAMPLES_MAX];
+    const int n = cross::samples_of(kilo_.body.numbers, payload, len, board_clock_, s);
+    for (int k = 0; k < n; k++) {
+      samples_.add(s[k]);
+      if (vision_ != nullptr) vision_->heard(s[k]);
+    }
   } else if (type == KILO_MSG_JOINTS && len == sizeof(kilo_joints_t)) {
     cross::Joints j;
     mem_copy(&j.m, payload, sizeof j.m);

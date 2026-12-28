@@ -214,6 +214,7 @@ struct kc_stages_says {
   uint8_t still[3];      // ... the STILL
   uint8_t range[8];      // ... the RANGE
   uint8_t error[8];      // ... the POSTURE_ERROR
+  uint8_t board_down[7]; // ... the BOARD_DOWN
   uint8_t has_pack;              // there is a pack to read, and:
   uint8_t pack_expected[7];      // ... the PACK_EXPECTED
   uint8_t pack_residual[4];      // ... and the PACK_RESIDUAL

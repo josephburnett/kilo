@@ -40,14 +40,17 @@ void link_hal_stats(kilo_stats_t* s) {
 
 uint16_t link_hal_imu_packets(void) { return mpu_packet_count(); }
 
-void link_hal_imu_raw(int16_t raw[6]) {
-  // MotionApps 6.12 packet: accel at bytes 16..21, gyro at 22..27, big-endian.
-  for (uint8_t i = 0; i < 6; i++) raw[i] = (int16_t)((g_pkt[16 + 2 * i] << 8) | g_pkt[17 + 2 * i]);
+static void counts_of(const uint8_t* be, kilo_imu_sample_t* s) {
+  uint8_t* to = (uint8_t*)s;
+  for (uint8_t i = 0; i < DMP_RAW_SIZE; i++) to[i ^ 1] = be[i];  // (big-endian there, little-endian here and on the wire)
 }
 
-bool link_hal_pca_read(uint16_t counts[KILO_CHANNEL_COUNT]) { return pca_read_all(counts) == I2C_OK; }
-
-void link_hal_reboot(void) { sys_reboot(); }
+void link_hal_imu_raw(kilo_imu_raw_t* m) {
+  static_assert(sizeof(kilo_imu_sample_t) == DMP_RAW_SIZE, "the packet's raw sample");
+  const uint8_t* p = mpu_older(&m->taken);
+  m->n = m->taken > KILO_IMU_SAMPLES_MAX ? (uint8_t)KILO_IMU_SAMPLES_MAX : m->taken;
+  for (uint8_t i = 0; i < m->n; i++) counts_of(i + 1 < m->n ? p + i * DMP_RAW_SIZE : g_pkt + DMP_RAW_AT, &m->samples[i]);
+}
 
 void link_hal_eyes(const uint8_t* p) {
 #if KILO_EYES

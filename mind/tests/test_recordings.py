@@ -297,6 +297,7 @@ def test_status_reads_the_card(setup, tmp_path, capsys, monkeypatch):
     ({"outcome": "refused", "why": "6.4 V", "error": "BATTERY"}, "6.4 V", "charge"),
     ({"outcome": "failed", "why": "no bootloader", "error": "SYNC_TIMEOUT"}, "no bootloader", "match"),
     ({"outcome": "same", "why": "", "error": "NONE"}, None, "match"),
+    ({"outcome": "refused", "why": "6.4 V", "next boot": "checked again: charge the battery first"}, "6.4 V", "charge"),
     (None, None, "match")])
 def test_why_he_is_not_driven(result, why, cure):
     """What `kilo status` and `kilo update` say of a board his mind does not drive is one judgement."""

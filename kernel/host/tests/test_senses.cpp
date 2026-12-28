@@ -175,10 +175,58 @@ void test_two_readings_in_a_pass() {
   CHECKF(aside >= 1 && aside <= 2 && compared == there, "%d beside another, %d compared of %d", aside, compared, there);
 }
 
+// While the board says its attitude is settling nothing is made of it: 50 degrees over he is in no posture and feels
+// nothing. Then he is where he is.
+void test_the_attitude_settles() {
+  Rig r;
+  r.body.roll = 50 * 16;
+  r.body.flags |= KILO_TELEMETRY_FLAGS_SETTLING;
+  r.start();
+  r.run_ms(3000);
+  const state::Sensed& s = r.mind.kilo().now.sensed;
+  CHECK(!r.mind.kilo().now.reading.settled && s.is() == intent::State::Moving && !s.down() && !r.mind.percepts().tilted());
+  CHECK(count_kind(r.records(), KILO_WALK_RECORD_PERCEPT) == 0);
+  r.body.roll = 0;
+  r.body.flags &= (uint16_t)~KILO_TELEMETRY_FLAGS_SETTLING;
+  r.run_ms(2500);
+  CHECK(r.mind.kilo().now.reading.settled && s.upright() && !r.mind.percepts().tilted());
+  CHECK(count_kind(r.records(), KILO_WALK_RECORD_PERCEPT) == 0);
+}
+
+// The board's word that he is down on a low pack is recorded with what would follow from it, and nothing follows.
+void test_what_the_board_says_of_him_down() {
+  Rig r;
+  r.start();
+  r.run_ms(1500);
+  const state::Sensed& s = r.mind.kilo().now.sensed;
+  CHECK(!s.board_says.down && !s.down());
+  r.body.roll = 90 * 16;
+  r.body.mode = KILO_MODE_LOW_BATT;
+  r.body.flags |= KILO_TELEMETRY_FLAGS_DOWN;
+  r.run_ms(100);
+  CHECK(s.board_says.would && s.board_says.lies == intent::State::OnLeftSide && !s.down());  // (the attitude alone, once he is still)
+  r.run_ms(1500);
+  CHECK(s.down());
+  r.body.mode = KILO_MODE_STREAM;  // a roll is past those angles by design
+  r.run_ms(100);
+  CHECK(s.board_says.down && !s.board_says.would);
+  auto run = std::make_unique<Replay>(ModelNumbers(), MindRig::kFreshPack);
+  std::vector<kilo_rec_board_down_t> said;
+  for (const Rec& x : r.records()) {
+    run->feed(x.kind, x.t_us, (const uint8_t*)x.payload.data(), (uint32_t)x.payload.size());
+    if (x.kind != KILO_WALK_RECORD_BOARD_DOWN) continue;
+    said.push_back(fields<kilo_rec_board_down_t>(x));
+    CHECKF(same(state::board_down_record(run->reading(), run->sensed()), x.payload), "BOARD_DOWN of tick %u", said.back().tick);
+  }
+  CHECKF(said.size() >= 3 && !said[0].says && said[1].would && !said[1].down && said[2].down, "%zu records", said.size());
+}
+
 }  // namespace
 
 int main() {
   test_still_and_range();
+  test_the_attitude_settles();
+  test_what_the_board_says_of_him_down();
   test_two_readings_in_a_pass();
   return report("senses");
 }

@@ -16,9 +16,10 @@ inline bool in_limp(const kilo_telemetry_t& t) { return t.mode == KILO_MODE_LIMP
 inline bool servos_off(const kilo_telemetry_t& t) { return in_limp(t) || !(t.flags & KILO_TELEMETRY_FLAGS_SERVOS_POWERED); }
 // The board plays a stream of poses.
 inline bool streams(const kilo_telemetry_t& t) { return (t.flags & KILO_TELEMETRY_FLAGS_STREAM) || t.mode == KILO_MODE_STREAM; }
-// The modes in which the board moves him by itself: a POSE stream, the fall reflex, the calibration, its boot.
+// The modes in which the board moves him by itself: a POSE stream, the fall reflex, its boot. (Not CALIB: that is a
+// posture it holds, as IDLE's others are.)
 inline bool board_moves(uint8_t mode) {
-  return mode == KILO_MODE_STREAM || mode == KILO_MODE_FALLEN || mode == KILO_MODE_CALIB || mode == KILO_MODE_BOOT;
+  return mode == KILO_MODE_STREAM || mode == KILO_MODE_FALLEN || mode == KILO_MODE_BOOT;
 }
 inline bool board_moves(const kilo_telemetry_t& t) { return board_moves(t.mode); }
 // ... but by the fall reflex, which holds him where he fell: what is done to him then is still to be felt.
