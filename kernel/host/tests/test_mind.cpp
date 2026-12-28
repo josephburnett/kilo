@@ -9,6 +9,7 @@
 #include "mind.h"
 #include "proto/kilo_names.h"
 #include "engine_access.h"
+#include "tests/owner_check.h"
 #include "tests/check.h"
 #include "tests/mind_rig.h"
 #include "util/pass_watch.h"
@@ -594,6 +595,7 @@ void test_every_key_in_every_mode(const Mode& m, int k) {
     if (moved)
       CHECKF(asked_all() > asked, "%s, %s: moved him without a request", m.name, key.grid);
   }
+  check_who_had_him(r.records(), owner, m.name);
 }
 
 // ---- the wish: a key sets what he should end up doing, the newest wins --------------------------
@@ -738,6 +740,7 @@ void test_a_rush_startles(const char* during, uint8_t reason, bool (*enter)(KeyR
     if (reason == KILO_KEY_REASON_NONE)
       CHECKF(r.until([](KeyRig& k) { return k.posture_goal() == KILO_POSTURE_STAND && !k.mind.intent().active(); }, 6000),
              "%s: he does not stand", during);
+    check_who_had_him(r.records(), r.mind.kilo().now.owner, during);
   }
 }
 
@@ -924,6 +927,7 @@ void test_maintenance_from(const Mode& m) {
   }
   CHECKF(r.until([](KeyRig& k) { return k.posture_goal() == KILO_POSTURE_STAND && !k.mind.intent().active(); }, 15000),
          "%s: B6 after it does not stand him up", m.name);
+  check_who_had_him(r.records(), o, m.name);
 }
 
 // C7 on the way down stops him as he is; asked again, he is laid down.

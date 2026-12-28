@@ -14,16 +14,20 @@
 // (record/plays.h watched()).
 // The detectors of touch and of what is near (perception/percepts.h) run after the estimate, as in the mind: felt().
 // When they stand down for his own moves no record says, so a move of his may give an event Kilo did not have.
+// The arbiter runs at each TURN and each WANT, on the last reading: owner(). A recording from before TURN has its turns
+// made of what else it says (turns.h).
 // The reduced pictures are put together from their parts (a recording with their bytes: kilo.pictures rebuild) and
 // each run against the one before it: moved().
 #ifndef KILO_HOST_CORE_REPLAY_H
 #define KILO_HOST_CORE_REPLAY_H
+#include <stdio.h>
 #include <string.h>
 #include "engine/walk_records.h"
 #include "perception/percepts.h"
 #include "power/battery.h"
 #include "proto/kilo_streams.h"
 #include "state/kilo.h"
+#include "turns.h"
 #include "watch/records.h"
 
 namespace kilo {
@@ -37,65 +41,14 @@ class Replay {
   bool feed(uint8_t kind, uint64_t t_us, const uint8_t* data, uint32_t n) {
     moved_ = false;
     felt_ = nullptr;
-    if (kind == KILO_WALK_RECORD_REDUCED) {
-      picture(data, n);
-      return false;
-    }
-    watched_ = false;
+    told_owner_ = ruled_ = false;
     walked_ = {};
-    if (walk_record(kind, data, n) || watch_record(kind, data, n)) return false;
-    if (kind == KILO_WALK_RECORD_PRIOR && n >= sizeof prior_) {
-      memcpy(&prior_, data, sizeof prior_);
-      told_ = true;
-      return false;
-    }
-    if (kind == KILO_WALK_RECORD_STILL || kind == KILO_WALK_RECORD_RANGE || kind == KILO_WALK_RECORD_APPROACH) return finish();
-    if (kind == KILO_WALK_RECORD_POSTURE) {
-      const bool ran = finish();
-      if (!told_ && n == sizeof(kilo_now_posture_t)) {  // (no PRIOR yet: the posture asked, as it was recorded)
-        kilo_now_posture_t p;
-        memcpy(&p, data, sizeof p);
-        prior_.asked = p.asked;
-      }
-      return ran;
-    }
-    if (kind == KILO_WALK_RECORD_BATTERY) {
-      const bool ran = finish();
-      said_.at_us = t_us;
-      streams::BatteryNow::run(body_, reading_, said_, &battery_);
-      return ran || reading_.count != 0;
-    }
-    if (kind == KILO_WALK_RECORD_TX && n >= 2) {
-      if (data[0] == KILO_MSG_HELLO_REQ) hello_asked_ = true;
-      if (data[0] != KILO_MSG_POSE && data[0] != KILO_MSG_SET_HEAD) return false;
-      const bool ran = told_ && finish();  // (no PRIOR yet: what was asked may still come)
-      sent_.on_sent(t_us, data[0], data + 2, (uint8_t)(n - 2), waiting_ ? next_.t.tick : reading_.t.tick);
-      return ran;
-    }
-    if (kind != KILO_WALK_RECORD_RX || n < 2) return false;
-    const bool ran = finish();
-    const uint8_t type = data[0];
-    data += 2;  // type, seq
-    n -= 2;
-    said_.at_us = t_us;
-    if (type == KILO_MSG_TELEMETRY && n != 0) {
-      next_.at_us = t_us;
-      next_.count = reading_.count + 1;
-      next_.t = {};  // (what an older board did not send reads as 0)
-      memcpy(&next_.t, data, n < sizeof next_.t ? n : sizeof next_.t);
-      waiting_ = true;
-      readings_[heard_++ % kReadings] = next_;
-    } else if (type == KILO_MSG_EVENT && n == sizeof(kilo_event_t)) {
-      kilo_event_t e;
-      memcpy(&e, data, sizeof e);
-      if (e.code == KILO_EVENT_LOW_BATTERY && e.arg >= KILO_BATTERY_LEVEL_CRITICAL) said_.critical = true;
-    } else if (type == KILO_MSG_HELLO) {  // one nobody asked for: the board started again
-      if (had_hello_ && !hello_asked_) {
-        said_.critical = false;
-        said_.started_at = reading_.count;
-      }
-      had_hello_ = true;
-      hello_asked_ = false;
+    if (turn(kind, data, n)) return false;
+    const bool ran = take(kind, t_us, data, n);
+    if (!turns_) {
+      state::Turn t[Turns::kMost];
+      const int k = old_.of(kind, data, n, owner_, sensed_.down(), t);
+      for (int i = 0; i < k; i++) tell(t[i]);
     }
     return ran;
   }
@@ -118,6 +71,12 @@ class Replay {
   const state::Reading& reading() const { return reading_; }
   const state::Prior& prior() const { return prior_; }  // what the mind told the estimate with it
   const state::Sensed& sensed() const { return sensed_; }
+  // Who has the body, as the arbiter has it; told(): the last record fed told it something; ruled(): what was asked in
+  // it, owner().ruling() says of it.
+  const state::Owner& owner() const { return owner_; }
+  bool told() const { return told_owner_; }
+  bool ruled() const { return ruled_; }
+  bool turns() const { return turns_; }
   const power::Battery& battery() const { return battery_; }
   // The events the detectors made of the reading the stages ran on with the last record fed; null: they did not run.
   const perception::PerceptEvents* felt() const { return felt_; }
@@ -147,6 +106,36 @@ class Replay {
   const Walked& walked() const { return walked_; }
 
  private:
+  void tell(const state::Turn& t) {
+    streams::Arbiter::run(body_, t, waiting_ ? next_ : reading_, want_, &owner_);
+    told_owner_ = true;
+    ruled_ = ruled_ || t.r.event == KILO_TURN_EVENT_ASKED;
+  }
+  // The arbiter's inputs; true: the record was one.
+  bool turn(uint8_t kind, const uint8_t* data, uint32_t n) {
+    state::Turn t;
+    char name[24];
+    if (kind == KILO_WALK_RECORD_START) {
+      kilo_rec_start_t s;
+      record_as(data, n, &s, &name);
+      turns_ = turns_ || s.walk_format >= 20;
+    }
+    if (kind == KILO_WALK_RECORD_TURN) {
+      turns_ = true;
+      t.name = record_as(data, n, &t.r, &name);
+    } else if (kind == KILO_WALK_RECORD_WANT) {
+      char grid[24];
+      record_as(data, n, &want_, &grid);
+      const uint32_t at = (uint32_t)(sizeof want_ + strlen(grid) + 1);  // the name comes after the grid
+      snprintf(name, sizeof name, "%.*s", (int)(n > at ? strnlen((const char*)data + at, n - at) : 0), (const char*)data + at);
+      t.name = name;
+    } else {
+      return false;
+    }
+    tell(t);
+    return true;
+  }
+
   // The watch's inputs; true: the record was one.
   bool watch_record(uint8_t kind, const uint8_t* data, uint32_t n) {
     if (kind == KILO_WALK_RECORD_PATH && n >= sizeof(kilo_rec_path_t)) {
@@ -280,6 +269,71 @@ class Replay {
     return false;
   }
 
+  // What a record is to the other stages; true: they ran.
+  bool take(uint8_t kind, uint64_t t_us, const uint8_t* data, uint32_t n) {
+    if (kind == KILO_WALK_RECORD_REDUCED) {
+      picture(data, n);
+      return false;
+    }
+    watched_ = false;
+    if (walk_record(kind, data, n) || watch_record(kind, data, n)) return false;
+    if (kind == KILO_WALK_RECORD_PRIOR && n >= sizeof prior_) {
+      memcpy(&prior_, data, sizeof prior_);
+      told_ = true;
+      return false;
+    }
+    if (kind == KILO_WALK_RECORD_STILL || kind == KILO_WALK_RECORD_RANGE || kind == KILO_WALK_RECORD_APPROACH ||
+        kind == KILO_WALK_RECORD_POSTURE_ERROR)
+      return finish();
+    if (kind == KILO_WALK_RECORD_POSTURE) {
+      const bool ran = finish();
+      if (!told_ && n == sizeof(kilo_now_posture_t)) {  // (no PRIOR yet: the posture asked, as it was recorded)
+        kilo_now_posture_t p;
+        memcpy(&p, data, sizeof p);
+        prior_.asked = p.asked;
+      }
+      return ran;
+    }
+    if (kind == KILO_WALK_RECORD_BATTERY) {
+      const bool ran = finish();
+      said_.at_us = t_us;
+      streams::BatteryNow::run(body_, reading_, said_, &battery_);
+      return ran || reading_.count != 0;
+    }
+    if (kind == KILO_WALK_RECORD_TX && n >= 2) {
+      if (data[0] == KILO_MSG_HELLO_REQ) hello_asked_ = true;
+      if (data[0] != KILO_MSG_POSE && data[0] != KILO_MSG_SET_HEAD) return false;
+      const bool ran = told_ && finish();  // (no PRIOR yet: what was asked may still come)
+      sent_.on_sent(t_us, data[0], data + 2, (uint8_t)(n - 2), waiting_ ? next_.t.tick : reading_.t.tick);
+      return ran;
+    }
+    if (kind != KILO_WALK_RECORD_RX || n < 2) return false;
+    const bool ran = finish();
+    const uint8_t type = data[0];
+    data += 2;  // type, seq
+    n -= 2;
+    said_.at_us = t_us;
+    if (type == KILO_MSG_TELEMETRY && n != 0) {
+      next_.at_us = t_us;
+      next_.count = reading_.count + 1;
+      next_.t = {};  // (what an older board did not send reads as 0)
+      memcpy(&next_.t, data, n < sizeof next_.t ? n : sizeof next_.t);
+      waiting_ = true;
+      readings_[heard_++ % kReadings] = next_;
+    } else if (type == KILO_MSG_EVENT && n == sizeof(kilo_event_t)) {
+      kilo_event_t e;
+      memcpy(&e, data, sizeof e);
+      if (e.code == KILO_EVENT_LOW_BATTERY && e.arg >= KILO_BATTERY_LEVEL_CRITICAL) said_.critical = true;
+    } else if (type == KILO_MSG_HELLO) {  // one nobody asked for: the board started again
+      if (had_hello_ && !hello_asked_) {
+        said_.critical = false;
+        said_.started_at = reading_.count;
+      }
+      had_hello_ = true;
+      hello_asked_ = false;
+    }
+    return ran;
+  }
   void picture(const uint8_t* data, uint32_t n) {
     kilo_rec_picture_t h;
     if (n < sizeof h) return;
@@ -302,6 +356,10 @@ class Replay {
   }
 
   state::Body body_;
+  state::Owner owner_;
+  kilo_now_want_t want_ = {};
+  Turns old_;
+  bool turns_ = false, told_owner_ = false, ruled_ = false;  // turns_: the recording has TURNs
   state::Sensed sensed_;
   power::Battery battery_;
   perception::Percepts percepts_{body_.numbers.loops.percepts};

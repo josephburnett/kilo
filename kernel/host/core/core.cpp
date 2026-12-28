@@ -132,6 +132,9 @@ int says_of(const kc_replay* r, bool ran, kc_stages_says* o) {
   const kilo_rec_range_t range = kilo::state::range_record(r->run.reading(), s);
   static_assert(sizeof range == sizeof o->range, "core.h's rec_range");
   memcpy(o->range, &range, sizeof range);
+  const kilo_rec_posture_error_t error = kilo::state::posture_error_record(r->run.reading(), s);
+  static_assert(sizeof error == sizeof o->error, "core.h's rec_posture_error");
+  memcpy(o->error, &error, sizeof error);
   o->level = b.level;
   o->tired = b.tired;
   o->board_low = b.board_low;
@@ -176,6 +179,18 @@ int kc_replay_moved(const kc_replay* r, uint8_t* motion, uint8_t* blocks) {
   memcpy(motion, &m->motion, sizeof m->motion);
   memcpy(blocks, &b, sizeof b);
   return 1;
+}
+
+int kc_replay_owner(const kc_replay* r, kc_owner* o) {
+  const kilo::state::Owner& w = r->run.owner();
+  const kilo_now_activity_t a = w.now();
+  *o = {};
+  o->holder = a.holder, o->asker = a.asker, o->flags = a.flags;
+  o->left_lying = w.left_lying(), o->turns = r->run.turns(), o->ruled = r->run.ruled();
+  o->reason = w.ruling().reason;
+  snprintf(o->name, sizeof o->name, "%s", w.name());
+  snprintf(o->why, sizeof o->why, "%s", w.ruling().why != nullptr ? w.ruling().why : "");
+  return r->run.told();
 }
 
 int kc_replay_watched(const kc_replay* r, uint8_t* expected, uint8_t* residual, uint8_t* judged) {

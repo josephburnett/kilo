@@ -180,9 +180,10 @@ struct Rig : LinkListener {
   WatchRig watch{body.clock, kBody};
   engine::Walker walker{link, body.clock, log, kBody, sensed, watch.runner, watch};
   tricks::TrickPlayer player{link, body.clock, log, kBody, sensed.still, watch};
-  state::Want want;
-  state::Owner owner{want};
-  request::Requests req{link, walker, player, owner, log};
+  RequestRig asks{link, walker, player, watch, log};
+  state::Want& want = asks.want;
+  const state::Owner& owner = asks.owner;
+  request::Requests& req = asks.req;
   RemoteControl remote{link, req, body.clock, log};
   FakeRunner runner;
   FakeMeasure measure;
@@ -206,6 +207,7 @@ struct Rig : LinkListener {
     body.sent.clear();
   }
   void on_telemetry(const kilo_telemetry_t& t) override {
+    asks.heard(link);
     sensed.still.on_telemetry(link.state().telemetry_at_us, t);
     walker.on_telemetry(t);
     player.on_telemetry(t);

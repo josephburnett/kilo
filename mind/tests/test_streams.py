@@ -41,13 +41,13 @@ def test_a_stream_without_a_row_is_refused(spec):
 
 def test_a_number_is_one_stage_or_one_kind(spec):
     assert "stage ids [2]" in spoilt(spec, lambda s: s["stages"]["self_motion"].update(id=2))
-    assert "count from 0" in spoilt(spec, lambda s: s["stages"]["self_motion"].update(id=99))
+    assert "one byte" in spoilt(spec, lambda s: s["stages"]["self_motion"].update(id=256))
     assert "record kinds [31]" in spoilt(spec, lambda s: s["enums"]["walk_record"].update(MOTION=31))
 
 
 def test_a_row_may_not_pretend(spec):
     assert "not a reading" in spoilt(spec, lambda s: s["streams"]["PITCH"].update(kind="reading"))
-    assert "made of" in spoilt(spec, lambda s: s["streams"]["ACTIVITY"].update(of=["NO_SUCH"]))
+    assert "made of" in spoilt(spec, lambda s: s["streams"]["CAMERA"].update(of=["NO_SUCH"]))
     assert "its keys are" in spoilt(spec, lambda s: s["streams"]["OWNERS"].update(gap="the worklist states defects"))
     assert "same record" in spoilt(spec, lambda s: s["streams"].update(AGAIN=dict(s["streams"]["PITCH"])))
     assert "from is a source, or a stage or a part" in spoilt(spec, lambda s: s["streams"]["KEY"].update({"from": "hearsay"}))

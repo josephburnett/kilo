@@ -428,8 +428,8 @@ def validate_streams(spec: dict) -> None:
                       ("record kinds", list(spec["enums"]["walk_record"].values()))):
         if len(set(ids)) != len(ids):
             raise SpecError(f"streams: {what} {sorted({i for i in ids if ids.count(i) > 1})} are taken twice")
-    if sorted(s["id"] for s in stages.values() if "id" in s) != list(range(len(stages))):
-        raise SpecError("streams: stage ids count from 0, one each")
+    if any("id" in s and not 0 <= s["id"] <= 255 for s in stages.values()):
+        raise SpecError("streams: a stage's id is one byte")
     if set(spec["slots"]) - set(msgs):
         raise SpecError(f"streams: [slots] is of body link messages, one of {sorted(spec['slots'])} is not")
     for n, st in makers.items():
@@ -552,9 +552,10 @@ def gen_streams_h(spec: dict) -> str:
           "// ... and a place for each that does, for what is kept of it.", f"constexpr uint32_t kGivers = {len(ways)};",
           "constexpr uint32_t giver(uint8_t kind) {",
           "  return " + " : ".join(f"kind == KILO_WALK_RECORD_{k} ? {i}" for i, (_, k) in enumerate(ways)) + " : kGivers;", "}", ""]
-    by_id = sorted(run.values(), key=lambda s: s["id"])
+    ids = {s["id"]: s for s in run.values()}
+    by_id = [ids.get(i, {"budget_us": 0}) for i in range(max(ids) + 1)]  # (an id no stage has: no budget)
     L += [f"constexpr uint32_t kRecordKinds = {max(spec['enums']['walk_record'].values()) + 1};  // enum walk_record's, 0 with them",
-          f"constexpr uint32_t kStages = {len(run)};",
+          f"constexpr uint32_t kStages = {len(by_id)};  // places by id; one no stage has: budget 0",
           "constexpr bool kLoop[kStages] = {" + ", ".join("true" if s.get("loop") else "false" for s in by_id) + "};",
           "constexpr uint32_t kBudgetUs[kStages] = {" +
           ", ".join(str(s["budget_us"]) for s in by_id) + "};", "",

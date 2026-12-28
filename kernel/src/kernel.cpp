@@ -605,12 +605,12 @@ void CCardFlashHost::card_signal (kilo::signals::Signal Signal, const char *pWhy
 }
 
 // A walk the remote started in the first seconds ends before the flasher
-// takes the UART (abort() may send SET_STREAM, which must go out first). A
+// takes the UART (its end may send SET_STREAM, which must go out first). A
 // trick is not stopped: the flash resets the body, and the player gives up
 // on it by its own timeout.
 void CCardFlashHost::card_before_flash (void)
 {
-	m_pMind->walker ().abort ();
+	m_pMind->requests ().abort_walk ();
 }
 
 void CCardFlashHost::card_flash_over (const kilo_rec_flash_t &rFlash, const char *pWhy)

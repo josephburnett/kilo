@@ -212,7 +212,8 @@ struct kc_stages_says {
   double range_mm, floor_mm;
   uint8_t approach[11];  // the APPROACH record of it (rec_approach of the spec)
   uint8_t still[3];      // ... the STILL
-  uint8_t range[8];      // ... and the RANGE
+  uint8_t range[8];      // ... the RANGE
+  uint8_t error[8];      // ... and the POSTURE_ERROR
 };
 
 struct kcd_rigid_says {
@@ -319,6 +320,15 @@ int kc_replay_watched(const kc_replay* r, uint8_t* expected, uint8_t* residual, 
 // What the stages of a walk made at the record just fed, as the payloads of the records they are; the answer says which:
 // 1 a LEAN's, 2 a HEADING's, 4 a PLAN's with its SWAY, 8 a GYRO_OFFSET's. 0: none (or a walk whose WALK_ASK is not there).
 int kc_replay_walked(const kc_replay* r, uint8_t* lean, uint8_t* heading, uint8_t* plan, uint8_t* sway, uint8_t* offset);
+// Who has the body as the arbiter has it after the last record fed (state/owner.h). 1: the record told it something.
+// ruled: something was asked in it, refused (why not empty: enum key_reason and the words) or not.
+struct kc_owner {
+  uint8_t holder, asker;
+  uint16_t flags;
+  uint8_t left_lying, turns, ruled, reason;  // turns: the recording says what it was told (TURN)
+  char name[24], why[80];
+};
+int kc_replay_owner(const kc_replay* r, kc_owner* out);
 // The events the detectors made of the reading the last call ran the stages on (0: it ran none, or none came): how
 // many, the first `max` of them in out. t: the mind's clock, s. (sense.cpp)
 int kc_replay_felt(const kc_replay* r, kc_percept* out, int max);

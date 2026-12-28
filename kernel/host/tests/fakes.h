@@ -13,6 +13,7 @@
 #include "platform.h"
 #include "proto/kilo_frame.h"
 #include "proto/kilo_protocol.h"
+#include "request/request.h"
 #include "watch/watch.h"
 
 namespace kilo {
@@ -146,6 +147,17 @@ struct LoopRig {
 };
 struct WatchRig : LoopRig, public watch::Watch {
   WatchRig(Clock& clock, const state::Body& body) : LoopRig(clock, body), Watch(clock, runner) {}
+  stream::Runner& loop() { return runner; }
+};
+// The request path of a rig without a Mind: what of Kilo::now it is given. heard(): every TELEMETRY.
+struct RequestRig {
+  state::Reading reading;
+  state::Want want;
+  state::Owner owner;
+  request::Requests req;
+  RequestRig(SerialLink& link, engine::Walker& walker, tricks::TrickPlayer& player, WatchRig& watch, Log& log)
+      : req(link, walker, player, reading, want, owner, watch.loop(), log) {}
+  void heard(const SerialLink& link) { reading = {link.state().telemetry_at_us, reading.count + 1, link.state().telemetry}; }
 };
 
 }  // namespace kilo

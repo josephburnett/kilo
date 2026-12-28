@@ -202,6 +202,7 @@ struct EventTap final : record::EventLog {
   void want(const kilo_now_want_t& w, const char* grid, const char* name, const char*) override {
     recs.wishes.push_back({w, grid != nullptr ? grid : "", name != nullptr ? name : ""});
   }
+  void turn(const kilo_rec_turn_t&, const char*) override {}
   void activity(const kilo_now_activity_t& a, const char* name) override {
     recs.had.push_back({a, name != nullptr ? name : ""});
   }
