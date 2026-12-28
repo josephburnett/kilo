@@ -1,10 +1,11 @@
-"""A recording run through the stages again: what he is (state_estimate), his battery (battery_now), what he does
+"""A recording run through the stages again: what he is (state_estimate), his battery (battery_now), the pack
+against what draws on it (pack_expect, pack_residual), what he does
 against the model (the watch: play_expect, play_residual, play_judge) and how his picture moved (self_motion), by the
 mind's own code (kernel/host/core/replay.h) over the recorded TELEMETRY, POSE, SET_HEAD, EVENT, PRIOR, PATH, PLAN and REDUCED pictures. The pictures come from the store outside the repository (kilo.pictures).
 
     python -m kilo.logs stages FILE.krec [--set loops.posture.side_deg=50 ...] [--json]
 
-With the source's numbers it says where the recording's POSTURE, STILL, RANGE, APPROACH, BATTERY, EXPECTED, RESIDUAL,
+With the source's numbers it says where the recording's POSTURE, STILL, RANGE, APPROACH, BATTERY, PACK_EXPECTED, PACK_RESIDUAL, EXPECTED, RESIDUAL,
 JUDGED, MOTION and BLOCKS records differ from what the stages make of the same readings today (of STILL and RANGE also
 a change he should have recorded and did not; a recording whose format is from before them has none to compare); with --set, what other numbers of the model (protocol/model.toml, by table and
 name) would have made of them. The marks of the battery (what a key's move needs) are today's. Then what the
@@ -34,6 +35,7 @@ POSTURE = ("state", "resting", "down", "reflex")
 BATTERY = ("level", "tired", "board_low", "board_critical", "rested_mv")
 SENSED = {R.STILL: "still", R.RANGE: "range", R.APPROACH: "approach"}  # each as kc_stages_says has it
 WATCH = (R.EXPECTED, R.RESIDUAL, R.JUDGED)
+PACK = {R.PACK_EXPECTED: "pack_expected", R.PACK_RESIDUAL: "pack_residual"}  # ... and these
 
 
 def records(rec: recording.Recording) -> Iterator[tuple[int, int, bytes]]:
@@ -137,7 +139,7 @@ def watched(recs: Iterable[tuple[int, int, bytes]], numbers: dict[str, float] | 
 
 
 def report(data: bytes, numbers: dict[str, float] | None = None) -> dict[str, Any]:
-    out: dict[str, Any] = {"readings": 0, "priors": 0, "records": Counter(), "unlike": [], "times": {}, "moved": 0, "unwatched": 0, "doubts": Counter()}
+    out: dict[str, Any] = {"readings": 0, "priors": 0, "records": Counter(), "unlike": [], "times": {}, "pack": {}, "moved": 0, "unwatched": 0, "doubts": Counter()}
     at = 0
     seen: dict[tuple[int, int], tuple[int, bytes]] = {}  # (kind, the picture's frame): the record
     made: dict[tuple[int, int], bytes] = {}
@@ -170,6 +172,14 @@ def report(data: bytes, numbers: dict[str, float] | None = None) -> dict[str, An
             untold()
             at = says.count
             out["readings"] += 1
+            if says.has_pack:
+                e = P.RecPackExpected.unpack(bytes(says.pack_expected))
+                off = P.RecPackResidual.unpack(bytes(says.pack_residual)).off_mv
+                x = out["pack"].setdefault(P.PackLoad(e.load).name.lower(), {"readings": 0, "sum": 0, "squares": 0, "worst": 0})
+                x["readings"] += 1
+                x["sum"] += off
+                x["squares"] += off * off
+                x["worst"] = max(x["worst"], off, key=abs)
             for k in (R.STILL, R.RANGE):
                 p_ = bytes(getattr(says, SENSED[k]))
                 now[k] = (says.at_us, p_, now[k][1] if k in now else b"" if must else p_)  # (the first is recorded)
@@ -184,6 +194,12 @@ def report(data: bytes, numbers: dict[str, float] | None = None) -> dict[str, An
             again_, name = bytes(getattr(says, SENSED[kind])), R(kind).name
             out["records"][name] += 1
             said[kind] = at, p
+            if p != again_:
+                a, b = (P.RECORDS[kind][0].unpack(x) for x in (p, again_))
+                out["unlike"].append({"t_us": t, "record": name, "recorded_replayed": _apart(a, b)})
+        elif kind in PACK and says is not None:
+            again_, name = bytes(getattr(says, PACK[kind])), R(kind).name
+            out["records"][name] += 1
             if p != again_:
                 a, b = (P.RECORDS[kind][0].unpack(x) for x in (p, again_))
                 out["unlike"].append({"t_us": t, "record": name, "recorded_replayed": _apart(a, b)})
@@ -226,10 +242,13 @@ def _words(d: dict[str, tuple[int, int]]) -> str:
 def report_text(r: dict[str, Any], most: int = 20) -> str:
     n = sum(r["records"].values())
     out = [f"readings    {r['readings']} through the stages, {r['priors']} changes of what was asked",
-           f"records     {', '.join(f'{r["records"][k]} {k}' for k in ('POSTURE', 'STILL', 'RANGE', 'APPROACH', 'BATTERY', 'EXPECTED', 'RESIDUAL', 'JUDGED', 'MOTION', 'BLOCKS'))}: "
+           f"records     {', '.join(f'{r["records"][k]} {k}' for k in ('POSTURE', 'STILL', 'RANGE', 'APPROACH', 'BATTERY', 'PACK_EXPECTED', 'PACK_RESIDUAL', 'EXPECTED', 'RESIDUAL', 'JUDGED', 'MOTION', 'BLOCKS'))}: "
            f"{n - len(r['unlike'])} alike, {len(r['unlike'])} not"]
     if not r["senses"]:
         out.append("no STILL, RANGE   the recording is from before them: worked out here, with none of his own to compare")
+    for load, x in r["pack"].items():
+        out.append(f"pack        {load}: {x['readings']} readings, off what the model expects by {x['sum'] / x['readings']:+.0f} mV "
+                   f"on average, {(x['squares'] / x['readings']) ** 0.5:.0f} rms, {x['worst']:+d} at most")
     if r["moved"]:
         out.append(f"pictures    {r['moved']} against the one before: {r['doubts']['used']} motions to be used; not: "
                    + (", ".join(f"{k} {v}" for k, v in r["doubts"].most_common() if k != "used") or "none"))

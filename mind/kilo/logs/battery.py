@@ -32,9 +32,9 @@ A play's dip, from a flight recording (.krec, kilo.logs.flight):
   under the name they are asked for, ``wash_face``; and carries its design: the play reader's,
   kernel/mind/record/plays.cpp) that started on the body (PLAY_START) and whose end is in
   the recording;
-- at rest before it: the pack at rest the mind judged it by (``PackAtRest``: the mind's BATTERY records;
-  in an older recording, the highest TELEMETRY ``batt_mv`` of the 20 s before its start, as the kernel's
-  RestedBattery took it, and the recording must hold those 20 s or the boot's start);
+- at rest before it: the pack at rest the mind judged it by (``Pack.at``: the mind's BATTERY records; in an older
+  recording what the mind's stage battery_now makes of its TELEMETRY, and the recording must hold the 20 s that rests
+  on, or the boot's start);
 - how far it got: the verdict's ``reached`` and ``load_frame`` (the reader has them of older recordings too);
 - the lowest: the lowest ``batt_mv`` from the start to ``POST_S`` after the end, or to the next move's start
   if that comes sooner. ``batt_mv`` is the body's filtered reading: the pack sampled 10 times a second (the
@@ -44,6 +44,11 @@ A play's dip, from a flight recording (.krec, kilo.logs.flight):
   recordings the lowest reading came 2.1 s after the end of rear-ups that were stopped, 2.9 s after ones
   that fell (the body righting itself after it). ``POST_S`` is 2.5 time constants past the end. The next move's start cuts it: a
   later play's draw is not this one's.
+
+How a dip is measured, what counts and how a limit moves is the mind's library's (kernel/mind/learn/pack.h; the numbers
+are ``[loops.pack]`` in protocol/model.toml), and so is how far each state draws the reading down ([battery.draw], what
+the mind expects the pack to read by: kernel/mind/power/draw.h), which the same run writes from the boots of the body he
+has.
 
 What each part of a move draws: the play's phases (each keyframe's move and hold at its time from the play's
 start on the body, as ``kilo log trick`` times them; from a stop, the landing; after the end, until the window's
@@ -69,32 +74,27 @@ empties it for a new pack.
 
 from __future__ import annotations
 
-import bisect
+import ctypes as C
 import json
 import re
 import sys
+import weakref
 from dataclasses import asdict, dataclass, field, replace
 from pathlib import Path
 from typing import Any
+
+import numpy as np
 
 from kilo import core
 from kilo.core import recording
 from kilo.protocol import kilo_protocol as P
 from kilo.protocol import kilo_spec
-from kilo.planner.model import GAITS
-from kilo.tricks.skills import ENGINE_MOVE_VARIANTS, ENGINE_MOVES, ENGINE_SKILLS
+from kilo.tricks.skills import ENGINE_MOVE_VARIANTS
 
 RESTED_S = P.LOOP_BATTERY_RESTED_WINDOW_S  # the pack at rest: the highest reading of this long, as on Kilo
-POST_S = 4.0       # after the end: the filtered reading's lag (2.5 x its 1.6 s time constant)
+POST_S = P.LOOP_PACK_PLAY_AFTER_S  # after the end: the filtered reading's lag
 FOREVER = 1 << 62  # us: later than any recording
-COVER_SLACK_S = 1  # the 20 s before a start count as held from 19 s on (TELEMETRY's own spacing)
-# The moves the battery gate judges (kernel request/request.h Requests::battery_allows), by the names it judges them by: every move
-# asked for by name, whoever asks (a key, the laptop, the behaviour, the random mode): the original's tricks,
-# the rear-up, the face wash, the pee and the stretch; and the get-up. The last three of those play under
-# their variant's name (ENGINE_MOVE_VARIANTS) and count under the name they are asked for. The walks, by their
-# gait, and the ways to standing and sitting, by their move's name, are judged by the same rule. Lying down is not
-# (it is where a low battery sends him), nor are the random mode's small moves: shown, not tabled.
-GATED = frozenset(ENGINE_SKILLS) | frozenset(ENGINE_MOVES) | {"rear_up", "pop", "be_standing", "be_sitting"} | frozenset(GAITS)
+LOADS = tuple(x.name.lower() for x in P.PackLoad)  # what draws on the pack (kernel/mind/power/draw.h load_of)
 
 
 def maintenance(s: Any) -> list[tuple[int, int]]:
@@ -108,45 +108,46 @@ def outside(spans: list[tuple[int, int]], series: list[tuple[int, int]]) -> list
     return [(t, v) for t, v in series if not any(a <= t < b for a, b in spans)] if spans else series
 
 
-class PackAtRest:
-    """The pack at rest in a recording, the one reader of it. A mind that records its battery (the BATTERY
-    record, spec now_battery: host.walk_format 5) has it as the mind held it: the last record at or before a
-    moment. An older recording: recomputed from its TELEMETRY as the kernel's RestedBattery took it (the
-    highest reading of the RESTED_S before the moment)."""
+class Pack:
+    """The pack in a recording (kernel/mind/learn/pack.h Pack): the mind's own stages run over it. One a recording (of)."""
 
-    def __init__(self, s: Any) -> None:
-        recs = s.of(P.WalkRecord.BATTERY)
-        self.recorded = bool(recs)
-        self._t = [r.t_us for r in recs]
-        self._mv = [int(r.rec.rested_mv) for r in recs]
-        self._bat = [] if self.recorded else readings(s)
-        self._first = self._bat[0][0] if self._bat else None
-        self._out = maintenance(s)
+    _made: "weakref.WeakKeyDictionary[Any, Pack]" = weakref.WeakKeyDictionary()
+
+    def __init__(self, rec: recording.Recording) -> None:
+        self._so = core.lib()
+        self.h = self._so.kl_pack_of(rec._h)
+        self.recorded = bool(self._so.kl_pack_recorded(self.h))  # the pack at rest is the mind's own (BATTERY)
+
+    def __del__(self) -> None:
+        self._so.kl_pack_free(self.h)
+
+    @classmethod
+    def of(cls, s: Any) -> "Pack":
+        if s.rec not in cls._made:
+            cls._made[s.rec] = cls(s.rec)
+        return cls._made[s.rec]
+
+    def table(self) -> np.ndarray:
+        """Each TELEMETRY: t_us, mv (0: none), load (P.PackLoad), servos (on)."""
+        out = np.zeros(self._so.kl_pack_readings(self.h, None, 0), recording._dtype("kl_pack_reading"))
+        self._so.kl_pack_readings(self.h, out.ctypes.data, len(out))
+        return out
 
     def at(self, t_us: int) -> int | None:
         """The pack at rest just before t_us; None if not known (or it rests on readings from maintenance)."""
-        if any(a < t_us and b > t_us - RESTED_S * 1_000_000 for a, b in self._out):
-            return None
-        if self.recorded:
-            i = bisect.bisect_right(self._t, t_us) - 1
-            return (self._mv[i] or None) if i >= 0 else None
-        w = [v for t, v in self._bat if t_us - RESTED_S * 1_000_000 <= t < t_us]
-        return max(w) if w else None
+        return self._so.kl_pack_at(self.h, t_us, 0, C.byref(C.c_int())) or None
 
-    def covers(self, t_us: int, boot_start: bool) -> bool:
-        """Whether the recording holds what the pack at rest before t_us rests on: a record before it, or the
-        RESTED_S of readings before it (from COVER_SLACK_S short; or the boot's start)."""
-        if self.recorded:
-            return self.at(t_us) is not None
-        if self._first is None or self.at(t_us) is None:
-            return False
-        return boot_start or self._first <= t_us - (RESTED_S - COVER_SLACK_S) * 1_000_000
+    def dip(self, begin: int, end: int, nxt: int | None, boot_start: bool) -> dict[str, Any]:
+        """What a play from begin to end took (kl_dip); nxt: the next move's start."""
+        d = core.struct("kl_dip")()
+        self._so.kl_pack_dip(self.h, begin, end, recording.NO_TIME if nxt is None else nxt, boot_start, C.byref(d))
+        return core.as_dict(d)
 
 
 def readings(s: Any) -> list[tuple[int, int]]:
     """Each TELEMETRY's battery reading (t_us, mV), USB power, no reading and maintenance left out."""
-    return outside(maintenance(s), [(t, int(m.batt_mv)) for t, m in s.telemetry()
-                                    if m.batt_mv and not (int(m.flags) & int(P.TelemetryFlags.NO_BATTERY))])
+    t = Pack.of(s).table()
+    return outside(maintenance(s), [(a, mv) for a, mv in zip(t["t_us"].tolist(), t["mv"].tolist()) if mv and s._lo <= a <= s._hi])
 
 
 def _array(name: str, rows: list[tuple]) -> Any:
@@ -253,6 +254,38 @@ class Table:
         return max([self.since_boot] + [e.last_boot for e in self.moves.values()])
 
 
+@dataclass
+class Draw:
+    """How far each of LOADS draws the reading down, against limp ([battery.draw]; kernel/mind/learn/pack.h Sag)."""
+    boots: int
+    seconds: list[int]
+    sag_mv: list[int]
+    sag_sd_mv: list[int]           # 0: not known
+    rms_mv: float                  # of the readings about the line of their charge, with it
+    rms_without_mv: float          # ... and without
+
+    @classmethod
+    def of(cls, sums: dict[int, Any]) -> "Draw":
+        Sums, o = core.struct("kl_sag_sums"), core.struct("kl_sag")()
+        core.lib().kl_sag_fit((Sums * (len(sums) + 1))(*(sums[b] for b in sorted(sums))), len(sums), C.byref(o))
+        whole = lambda v: [round(x) if x == x else 0 for x in v]  # noqa: E731
+        return cls(o.boots, whole(o.seconds), whole(o.mv), whole(o.sd), o.rms, o.rms_without)
+
+    def text(self) -> str:
+        """[battery.draw] as learned.toml holds it."""
+        return (f"[battery.draw]\nbody = {P.BODY}\nboots = {self.boots}\nseconds = {self.seconds}\nsag_mv = {self.sag_mv}\n"
+                f"sag_sd_mv = {self.sag_sd_mv}\n")
+
+    def report(self) -> list[str]:
+        was = kilo_spec.load()["battery"]["draw"]["sag_mv"]
+        out = [f"what each state draws the reading down, against limp ({self.boots} boots of this body; the readings about the "
+               f"charge's line: {self.rms_mv:.1f} mV rms with it, {self.rms_without_mv:.1f} without):"]
+        for k, s, mv, sd, m in zip(LOADS, self.seconds, self.sag_mv, self.sag_sd_mv, was):
+            out.append(f"  {k:9s} " + ("the reference" if k == "limp" else f"{mv:4d} mV" + (f" +- {sd}" if sd else "") + f", {m} in the model"
+                                      if mv or sd else "not known") + f" ({s} s)")
+        return out
+
+
 # ---- plays out of one recording ----------------------------------------------------------------
 
 @dataclass
@@ -304,8 +337,10 @@ def plays_of(s: Any, source: str = "") -> tuple[list[Play], list[Skip]]:
             skips.append(Skip(e.trick, -1, e.begin_us, f"the blocks are of {len(boots)} boots", source))
         return plays, skips
     boot = boots.pop()
-    tel = readings(s)
-    rest = PackAtRest(s)
+    tel, rest = readings(s), Pack.of(s)
+    unknown = {1: "no pack at rest recorded before it" if rest.recorded else f"the recording holds less than {RESTED_S} s before it",
+               3: "the recording ends before the reading recovered", 4: "no TELEMETRY during it"}  # pack.h DipWhy
+    unknown[2] = unknown[1]
     has_boot_start = any(b.seq == 0 and (not b.problem or b.problem == "cut") for b in s.blocks)
     starts = sorted({t for t, r in s.run_marks if r.event == P.RunEvent.BEGIN}
                     | {e.begin_us for e in every if not e.run})  # (the alive layer's small moves: no run)
@@ -319,29 +354,13 @@ def plays_of(s: Any, source: str = "") -> tuple[list[Play], list[Skip]]:
             continue
         if e.play_us is None or not begin <= e.play_us <= end:
             continue  # refused or failed before it played: no draw to measure
-        rested = rest.at(begin)
-        if rested is None or not rest.covers(begin, has_boot_start):
-            why = ("no pack at rest recorded before it" if rest.recorded
-                   else f"the recording holds less than {RESTED_S} s before it")
-            skips.append(Skip(name, boot, begin, why, source))
+        d = rest.dip(begin, end, next((t for t in starts if t > begin), None), has_boot_start)
+        if d["why"]:
+            skips.append(Skip(name, boot, begin, unknown[d["why"]], source))
             continue
-        nxt = next((t for t in starts if t > begin), None)
-        stop = end + int(POST_S * 1_000_000)
-        cut = nxt is not None and nxt < stop
-        if cut:
-            stop = nxt
-        if not tel or tel[-1][0] < stop - 100_000:
-            skips.append(Skip(name, boot, begin, "the recording ends before the reading recovered", source))
-            continue
-        during = [(t, v) for t, v in tel if begin <= t < stop or (t == stop and not cut)]
-        if not during:
-            skips.append(Skip(name, boot, begin, "no TELEMETRY during it", source))
-            continue
-        t_low, low = min(during, key=lambda x: (x[1], x[0]))
-        reason = e.reason
-        plays.append(Play(name, boot, begin, end, reason, rested, low, round((t_low - end) / 1e6, 2), cut,
-                          source, e.design, e.reached, e.load_frame,
-                          _phases(s, run, tel, end, stop, rested) if run is not None else []))
+        plays.append(Play(name, boot, begin, end, e.reason, d["rested_mv"], d["low_mv"], round((d["low_us"] - end) / 1e6, 2),
+                          bool(d["cut"]), source, e.design, e.reached, e.load_frame,
+                          _phases(s, run, tel, end, d["until_us"], d["rested_mv"]) if run is not None else []))
     return plays, skips
 
 
@@ -392,16 +411,17 @@ def recordings(paths: list[str | Path]) -> list[Path]:
     return sorted(out)
 
 
-def collect(paths: list[str | Path]) -> tuple[list[Play], list[Skip], list[str], int | None]:
+def collect(paths: list[str | Path]) -> tuple[list[Play], list[Skip], list[str], int | None, Draw]:
     """Every play in the recordings, each once, in time order (boot, then the mind's clock); the plays that
     could not be measured (and were measured in no other file); the files that could not be read; the newest
-    boot any recording read is of (None: no boot number in them)."""
+    boot any recording read is of (None: no boot number in them); what each state draws, from the boots of the body he has."""
     from kilo.logs import flight
 
     best: dict[tuple[int, int], Play] = {}
     skipped: dict[tuple[int, int], Skip] = {}
     bad: list[str] = []
     newest: int | None = None
+    sums: dict[int, Any] = {}  # each boot's (kl_sag_sums), of the file that holds most of it
     for path in recordings(paths):
         try:
             s = flight.load(path)
@@ -412,6 +432,13 @@ def collect(paths: list[str | Path]) -> tuple[list[Play], list[Skip], list[str],
             if b.boot and (not b.problem or b.problem == "cut"):
                 newest = b.boot if newest is None else max(newest, b.boot)
         ps, ss = plays_of(s, str(path))
+        boots = {b.boot for b in s.blocks if b.boot and (not b.problem or b.problem == "cut")}
+        if len(boots) == 1 and s.rec.says["body"] == P.BODY:
+            x = core.struct("kl_sag_sums")()
+            core.lib().kl_sag_of(Pack.of(s).h, C.byref(x))
+            boot = boots.pop()
+            if boot not in sums or x.n > sums[boot].n:
+                sums[boot] = x
         for p in ps:
             # copies of one play measure the same; a file with less around it can cut the window: keep the
             # widest, then the first by name (the same answer every time)
@@ -421,7 +448,7 @@ def collect(paths: list[str | Path]) -> tuple[list[Play], list[Skip], list[str],
         for k in ss:
             skipped.setdefault((k.boot, k.t_us), k)
     skips = [k for key, k in sorted(skipped.items()) if key not in best]
-    return [best[k] for k in sorted(best)], skips, bad, newest
+    return [best[k] for k in sorted(best)], skips, bad, newest, Draw.of(sums)
 
 
 def _width(p: Play) -> int:
@@ -434,54 +461,33 @@ def _neg(s: str) -> tuple[int, ...]:
 
 # ---- the rule ----------------------------------------------------------------------------------
 
-def step(limit_mv: int, dip_mv: int, floor_mv: int) -> int:
-    """One play: the limit moves halfway toward the floor plus the play's dip (rounded up: never under it)."""
-    return (limit_mv + floor_mv + dip_mv + 1) // 2
-
-
 def apply(table: Table, plays: list[Play], designs: dict[str, int] | None = None
           ) -> tuple[Table, list[tuple[Play, int | None, str]], dict[str, Entry]]:
     """The table after the plays (in time order), each move's design as in ``designs`` (default the spec's
-    [designs]). Per play: the limit after it, or None and why it did not count (another design, before the
-    pack, or at or before the move's last play already counted). And the entries dropped: of an older design
-    than the move's (a play of the current design then starts the move's entry again)."""
+    [designs]; a name without one is no move the battery judges): kernel/mind/learn/pack.h count. Per play: the limit
+    after it, or None and why it did not count. And the entries dropped: of an older design than the move's (a play of
+    the current design then starts the move's entry again)."""
     designs = P.MOVE_DESIGNS if designs is None else designs
-    moves: dict[str, Entry] = {}
-    dropped: dict[str, Entry] = {}
-    for k, v in table.moves.items():
-        if v.design == designs.get(k):
-            moves[k] = Entry(**asdict(v))
-        else:
-            dropped[k] = Entry(**asdict(v))
+    kept = {k: v for k, v in table.moves.items() if v.design == designs.get(k)}
+    dropped = {k: Entry(**asdict(v)) for k, v in table.moves.items() if k not in kept}
+    plays = sorted(plays, key=lambda p: p.key)
+    Need, Taken = core.struct("kl_need"), core.struct("kl_taken")
+    rows = (Need * (len(kept) + len(plays) + 1))(*(Need(move=k.encode(), **asdict(v)) for k, v in kept.items()))
+    asked = (Taken * (len(plays) + 1))(*(Taken(move=p.move.encode()[:31], boot=p.boot, dip_mv=p.dip_mv, design=p.design,
+                                               design_now=designs.get(p.move, 0), whole=p.reason == "DONE" or p.past_peak, t_us=p.t_us)
+                                         for p in plays))
+    says = (core.struct("kl_counted") * (len(plays) + 1))()
+    n = core.lib().kl_count(rows, len(kept), len(rows), asked, len(plays), table.floor_mv, table.unrun_mv, table.since_boot, says)
     out: list[tuple[Play, int | None, str]] = []
-    for p in sorted(plays, key=lambda p: p.key):
-        if p.move not in GATED:
-            out.append((p, None, "not a move the battery gate judges"))
-            continue
-        if p.reason != "DONE" and not p.past_peak:
-            far = (f"before the frame of its peak load (reached {p.reached}, the peak in {p.load_frame})"
-                   if p.load_frame >= 0 and p.reached >= 0 else "how far it got is not recorded")
-            out.append((p, None, f"ended {p.reason} {far}: less than the whole move"))
-            continue
-        cur = designs.get(p.move)
-        if p.design != cur:
-            out.append((p, None, f"of design {p.design}, the move is of design {cur}"))
-            continue
-        if p.boot < table.since_boot:
-            out.append((p, None, f"before the pack (since boot {table.since_boot})"))
-            continue
-        e = moves.get(p.move)
-        if e is not None and (p.boot, p.t_us // 1000) <= (e.last_boot, e.last_ms):
-            out.append((p, None, "counted already"))
-            continue
-        if e is None:
-            e = moves[p.move] = Entry(table.unrun_mv, 0, cur, p.boot, p.boot, 0)
-        e.limit_mv = step(e.limit_mv, p.dip_mv, table.floor_mv)
-        e.plays += 1
-        e.last_boot, e.last_ms = p.boot, p.t_us // 1000
-        out.append((p, e.limit_mv, ""))
-    return (Table(table.floor_mv, table.unrun_mv, table.since_boot, dict(sorted(moves.items())), table.floor_mv), out,
-            dropped)
+    for p, c in zip(plays, says):
+        far = (f"before the frame of its peak load (reached {p.reached}, the peak in {p.load_frame})"
+               if p.load_frame >= 0 and p.reached >= 0 else "how far it got is not recorded")
+        out.append((p, None if c.why else c.limit_mv, (  # pack.h NotCounted
+            "", "not a move the battery gate judges", f"ended {p.reason} {far}: less than the whole move",
+            f"of design {p.design}, the move is of design {designs.get(p.move)}", f"before the pack (since boot {table.since_boot})",
+            "counted already")[c.why]))
+    moves = {r.move.decode(): Entry(r.limit_mv, r.plays, r.design, r.first_boot, r.last_boot, r.last_ms) for r in rows[:n]}
+    return Table(table.floor_mv, table.unrun_mv, table.since_boot, dict(sorted(moves.items())), table.floor_mv), out, dropped
 
 
 def again(table: Table, boots: set[int]) -> Table:
@@ -544,6 +550,7 @@ def read_bounds(learned: str) -> tuple[int, list[str], dict[str, Any]]:
 
 _PACK = re.compile(r"^\[battery\.pack\]\n(?:.*\n)*?\[battery\.pack\.moves\]\n(?:[a-z0-9_]+ = \{.*\}\n)*", re.M)
 _BOUNDS = re.compile(r"^\[battery\.bounds\]\n(?:[a-z0-9_]+ = \{.*\}\n)*", re.M)
+_DRAW = re.compile(r"^\[battery\.draw\]\n(?:[a-z_]+ = .*\n)*", re.M)
 _FLOOR = re.compile(r"^move_floor_mv = \d+$", re.M)
 
 
@@ -582,6 +589,14 @@ def with_table(learned: str, t: Table) -> str:
     if m is None:
         raise ValueError("no [battery.pack] followed by [battery.pack.moves] in learned.toml")
     return learned[:m.start()] + table_text(t) + learned[m.end():]
+
+
+def with_draw(learned: str, d: Draw) -> str:
+    """learned.toml with its [battery.draw] replaced."""
+    m = _DRAW.search(learned)
+    if m is None:
+        raise ValueError("no [battery.draw] in learned.toml")
+    return learned[:m.start()] + d.text() + learned[m.end():]
 
 
 # ---- the command -------------------------------------------------------------------------------
@@ -659,7 +674,7 @@ def main(args: Any) -> int:
     bnd = lowpack.bounds(boots, had)
     floor_mv = lowpack.floor(cell, floor_from, bnd)
     table = refloor(table, floor_mv)
-    plays, skips, bad, newest = collect(args.files)
+    plays, skips, bad, newest, draw = collect(args.files)
     # told where the count stands (a new pack, a card reset): nothing to doubt
     warning = behind(table, newest) if args.new_pack is None and card_boot is None else None
     new, applied, dropped = apply(again(table, {b.boot for b in boots}), plays)
@@ -672,7 +687,7 @@ def main(args: Any) -> int:
                           "dropped": {k: asdict(v) for k, v in dropped.items()},
                           "moves": {k: asdict(v) for k, v in new.moves.items()},
                           "boots": [b.to_dict() for b in boots],
-                          "bounds": {k: asdict(v) for k, v in bnd.items()}}, indent=1))
+                          "bounds": {k: asdict(v) for k, v in bnd.items()}, "draw": asdict(draw)}, indent=1))
     else:
         print(format_report(table, new, applied, skips, bad, dropped, warning,
                             table_text(new) != table_text(read_table(text))))
@@ -682,11 +697,15 @@ def main(args: Any) -> int:
             print("\n".join(lowpack.format_boot(b)))
         print()
         print("\n".join(lowpack.format_bounds(bnd, cell, floor_from, floor_mv)))
+        print()
+        print("\n".join(draw.report()))
     if args.write and warning is not None:
         print(f"not written: {warning}", file=sys.stderr)
         return 1
     if args.write:
         out = with_bounds(with_table(text, new), bnd, floor_mv)
+        if draw.boots:  # (else none of these recordings has him doing anything on this pack)
+            out = with_draw(out, draw)
         if out != text:
             learned.write_text(out)
             print(f"wrote {learned}: rebuild for Kilo to have it", file=sys.stderr)

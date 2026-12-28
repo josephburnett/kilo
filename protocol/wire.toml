@@ -167,6 +167,15 @@ OK = 2                  # above the tired mark
 TIRED = 3               # tired: under the tired mark until it clears, or the board in LOW_BATT
 EMPTY = 4               # at or under empty (curve_mv's first point), or the board's CRITICAL trip since its start: wind down
 
+[enums.pack_load]       # what draws on the pack: the states [battery.draw] has a number for each (kernel power/draw.h load_of)
+ASLEEP = 0              # light sleep
+LIMP = 1                # the servos off
+LYING = 2               # the servos on and still, by the posture asked
+SITTING = 3
+STANDING = 4
+WALKING = 5             # a stream of feet: a walk, the self-measurement
+MOVE = 6                # a stream of joint angles: a trick, a posture move, the get-up; the board's own reflex
+
 # ---------------------------------------------------------------------------
 # Bit flags: name = bit number.
 [flags.telemetry_flags]
@@ -811,7 +820,7 @@ flash_baud = 115200            # optiboot's UART rate (the link's is link.baud)
 update_max_image = 4194304     # B: the largest mind kernel UPDATE_BEGIN.image_size may give (the Circle kernel's buffer, 4 MB)
 update_chunk_max = 200         # UPDATE_DATA data bytes per frame (as FLASH_DATA)
 update_marker = "KILO-MIND-KERNEL-1"  # must be in an image UPDATE_COMMIT installs unless FORCE: the mind kernel embeds it (kernel/src/kernel.cpp), no other file does
-walk_format = 19               # WALK_DATA's bytes: flight-recorder blocks (record_block_header + records); 3: the typed records (walk_record PLAY_BEGIN..) beside the text ones; 4: REQUEST; 5: the battery's (BATTERY); 6: the posture's and the activity's (POSTURE in place of STATE, ACTIVITY); 7: the wish (WANT), a key's REPLACED, a stop's REPLACED; 8: the camera's (CAMERA); 9: the camera's frames and pictures, the stages' timing, what was shed (FRAME .. RAW, long records); 10: the watch's streams (EXPECTED, RESIDUAL, JUDGED in place of WATCH; VERDICT in place of PLAY_VERDICT), the loop's stages' times (TIMES); 11: what the state estimate was told (PRIOR), the picture's own motion (MOTION, BLOCKS); 12: what the watch was given (PATH, WAY, the hold in EXPECTED), its fitted growth in RESIDUAL; 13: nothing decided is said in words only (START, TRICK_CHOICE .. FLASH; no MARK is written); 14: a REQUEST for the end of what had the body (RELEASE) and for the self-measurement, a walk's id, the holders FROZEN and MAINTENANCE; 15: a rise that did not come (NOT_UP in JUDGED); 16: what the recorded plays say of a move (VERDICT limit); 17: whether something comes at him, or his own motion hides it (APPROACH); 18: whose body it is (START body), a get-up of his own refused because nobody has moved him yet (LEFT_LYING); 19: how still he is and how far off what is ahead of him is (STILL, RANGE), how the camera exposes and what its receiver counts (EXPOSURE, CAMERA_COUNTERS); bump on any change
+walk_format = 20               # WALK_DATA's bytes: flight-recorder blocks (record_block_header + records); 3: the typed records (walk_record PLAY_BEGIN..) beside the text ones; 4: REQUEST; 5: the battery's (BATTERY); 6: the posture's and the activity's (POSTURE in place of STATE, ACTIVITY); 7: the wish (WANT), a key's REPLACED, a stop's REPLACED; 8: the camera's (CAMERA); 9: the camera's frames and pictures, the stages' timing, what was shed (FRAME .. RAW, long records); 10: the watch's streams (EXPECTED, RESIDUAL, JUDGED in place of WATCH; VERDICT in place of PLAY_VERDICT), the loop's stages' times (TIMES); 11: what the state estimate was told (PRIOR), the picture's own motion (MOTION, BLOCKS); 12: what the watch was given (PATH, WAY, the hold in EXPECTED), its fitted growth in RESIDUAL; 13: nothing decided is said in words only (START, TRICK_CHOICE .. FLASH; no MARK is written); 14: a REQUEST for the end of what had the body (RELEASE) and for the self-measurement, a walk's id, the holders FROZEN and MAINTENANCE; 15: a rise that did not come (NOT_UP in JUDGED); 16: what the recorded plays say of a move (VERDICT limit); 17: whether something comes at him, or his own motion hides it (APPROACH); 18: whose body it is (START body), a get-up of his own refused because nobody has moved him yet (LEFT_LYING); 19: how still he is and how far off what is ahead of him is (STILL, RANGE), how the camera exposes and what its receiver counts (EXPOSURE, CAMERA_COUNTERS); 20: the pack against the model (PACK_EXPECTED, PACK_RESIDUAL); bump on any change
 walk_text_max = 120            # WALK_INFO text bytes
 walk_chunk_max = 200           # WALK_DATA data bytes per frame
 camera_chunk_max = 230         # CAMERA_DATA data bytes per frame: whole groups of 4 pixels (5 bytes) of GBRG10P
@@ -1014,6 +1023,8 @@ STILL = 67                     # rec_still: by which bounds he is still changed
 RANGE = 68                     # rec_range: how far off what is ahead of him is, or its zones, changed
 EXPOSURE = 69                  # rec_exposure: how the camera's sensor exposes changed
 CAMERA_COUNTERS = 70           # rec_camera_counters: what the camera's receiver has counted since the start
+PACK_EXPECTED = 71             # rec_pack_expected: what the model expects the pack to read at one TELEMETRY: once a second, and when what draws on it changes
+PACK_RESIDUAL = 72             # rec_pack_residual: that reading less it
 
 [enums.trick_choice]           # rec_trick_choice.event
 DRAWN = 0                      # the next to play
@@ -2409,6 +2420,25 @@ fields = [
   { name = "need_mv", type = "u16", unit = "mV", note = "what every move on a key needs (the highest move limit of them, at least empty)" },
   { name = "tired_mv", type = "u16", unit = "mV", note = "tired under this (need_mv + tired_margin_mv) ..." },
   { name = "clear_mv", type = "u16", unit = "mV", note = "... until this (+ tired_clear_mv)" },
+]
+
+# The pack against the model ([battery.draw]; kernel power/draw.h), of one TELEMETRY.
+[structs.rec_pack_expected]    # 7 B: PACK_EXPECTED
+record = "PACK_EXPECTED"
+texts = []
+fields = [
+  { name = "tick", type = "u16", unit = "tick", note = "the TELEMETRY's" },
+  { name = "load", type = "u8", enum = "pack_load", note = "what draws on the pack" },
+  { name = "open_mv", type = "u16", unit = "mV", note = "what the model has the pack at with nothing but the electronics on it" },
+  { name = "mv", type = "u16", unit = "mV", note = "what batt_mv should read: open_mv less what the load draws it down, through the board's filter" },
+]
+
+[structs.rec_pack_residual]    # 4 B: PACK_RESIDUAL, right after the PACK_EXPECTED of its tick
+record = "PACK_RESIDUAL"
+texts = []
+fields = [
+  { name = "tick", type = "u16", unit = "tick", note = "the TELEMETRY's" },
+  { name = "off_mv", type = "i16", unit = "mV", note = "batt_mv less PACK_EXPECTED mv" },
 ]
 
 [structs.now_posture]          # 16 B: POSTURE, and the mind's posture now (kernel state/asked.h, state/sensed.h)

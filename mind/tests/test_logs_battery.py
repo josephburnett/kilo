@@ -10,7 +10,8 @@ from kilo.logs import battery as B
 from kilo.logs import flight, walkrec
 from kilo.protocol import kilo_protocol as P
 from kilo.protocol import kilo_spec
-from kilo.tricks.skills import ENGINE_MOVE_VARIANTS, ENGINE_MOVES
+from kilo.planner.model import GAITS
+from kilo.tricks.skills import ENGINE_MOVE_VARIANTS, ENGINE_MOVES, ENGINE_SKILLS
 from built import Tape
 
 S = 1_000_000
@@ -75,20 +76,19 @@ def _battery(s: Tape, t: float, rested_mv: int, level: str = "OK") -> None:
 
 
 def test_the_pack_at_rest_is_the_mind_s_record_when_the_recording_has_one():
-    """PackAtRest: a recording with BATTERY records gives the pack at rest the mind held (the last record at
+    """Pack: a recording with BATTERY records gives the pack at rest the mind held (the last record at
     or before the moment), not one recomputed from TELEMETRY; an older one is recomputed as the kernel did."""
     s = _stream()
     _tel(s, 0, 45, _sag)
-    old = B.PackAtRest(s.stream())
-    assert not old.recorded and old.at(30 * S) == 7900 and old.covers(30 * S, False)
+    old = B.Pack.of(s.stream())
+    assert not old.recorded and old.at(30 * S) == 7900
     _battery(s, 0.5, 8000)
     _battery(s, 25.0, 7850)
-    rest = B.PackAtRest(s.stream())
+    rest = B.Pack.of(s.stream())
     assert rest.recorded and rest.at(0) is None and rest.at(10 * S) == 8000 and rest.at(30 * S) == 7850
-    assert rest.covers(30 * S, False) and not rest.covers(0, True)
     # USB power recorded: no pack at rest
     _battery(s, 40.0, 0, "USB")
-    assert B.PackAtRest(s.stream()).at(41 * S) is None
+    assert B.Pack.of(s.stream()).at(41 * S) is None
 
 
 def _holder(s: Tape, t: float, holder: P.Activity) -> None:
@@ -105,7 +105,7 @@ def test_maintenance_teaches_nothing_about_the_pack():
     assert B.maintenance(x) == [(30 * S, 60 * S)]
     ts = [t for t, _ in B.readings(x)]
     assert ts[0] < 30 * S and ts[-1] > 60 * S and not any(30 * S <= t < 60 * S for t in ts)
-    rest = B.PackAtRest(x)
+    rest = B.Pack.of(x)
     assert rest.at(29 * S) == 7900 and rest.at(90 * S) == 7900
     assert rest.at(45 * S) is None and rest.at(65 * S) is None  # (its 20 s reach back into it)
     _holder(s, 90, P.Activity.MAINTENANCE)  # on to the recording's end
@@ -174,15 +174,17 @@ def test_what_is_not_a_measurable_play():
     assert not ps and skips
 
 
+def _limit(limit: int, *dips: int, floor: int = 6000) -> int:
+    """The limit of an entry after plays that dipped so much."""
+    table = B.Table(floor, limit, 1, {})
+    return B.apply(table, [_p("hi", 1, 10 + i, d) for i, d in enumerate(dips)], {"hi": 1})[0].moves["hi"].limit_mv
+
+
 def test_the_halving_rule():
-    assert B.step(7400, 200, 6000) == 6800
-    assert B.step(6800, 200, 6000) == 6500
-    assert B.step(6500, 201, 6000) == 6351  # rounded up
+    assert _limit(7400, 200) == 6800 and _limit(6800, 200) == 6500
+    assert _limit(6500, 201) == 6351  # rounded up
     # from the unrun limit, it converges on the floor plus the dip
-    lim = 7400
-    for _ in range(30):
-        lim = B.step(lim, 250, 6000)
-    assert lim == 6251  # a millivolt above it: rounded up, never under the rule
+    assert _limit(7400, *[250] * 30) == 6251  # a millivolt above it: rounded up, never under the rule
 
 
 def _p(move: str, boot: int, t_s: float, dip: int, reason: str = "DONE", design: int = 1, reached: int = -1,
@@ -191,7 +193,7 @@ def _p(move: str, boot: int, t_s: float, dip: int, reason: str = "DONE", design:
                   reached, load_frame)
 
 
-D1 = {name: 1 for name in B.GATED}  # every move of design 1
+D1 = {name: 1 for name in P.MOVE_DESIGNS}  # every move of design 1
 
 
 def test_a_play_counts_once_it_had_the_hardest_part():
@@ -237,7 +239,7 @@ def test_apply_in_time_order_per_move_once():
     plays = [_p("hi", 4, 50, 300), _p("hi", 4, 10, 200), _p("rear_up", 5, 1, 400), _p("hi", 2, 99, 999),
              _p("alive_stand", 4, 20, 50)]
     new, applied, _ = B.apply(t, plays, D1)
-    assert new.moves["hi"] == B.Entry(B.step(6800, 300, 6000), 2, 1, 4, 4, 50_000)
+    assert new.moves["hi"] == B.Entry(_limit(6800, 300), 2, 1, 4, 4, 50_000)
     assert new.moves["hi"].limit_mv == 6550 and new.moves["rear_up"].limit_mv == 6900
     assert "alive_stand" not in new.moves
     why = {(p.move, p.boot): w for p, lim, w in applied if lim is None}
@@ -247,7 +249,7 @@ def test_apply_in_time_order_per_move_once():
     assert again == new and all(lim is None for _, lim, _ in applied2)
     # a later play adds to it
     more, _, _ = B.apply(new, plays + [_p("hi", 6, 1, 100)], D1)
-    assert more.moves["hi"].plays == 3 and more.moves["hi"].limit_mv == B.step(6550, 100, 6000)
+    assert more.moves["hi"].plays == 3 and more.moves["hi"].limit_mv == _limit(6550, 100)
 
 
 def test_an_entry_whose_recordings_are_here_is_worked_out_again():
@@ -279,7 +281,7 @@ def test_collect_counts_a_play_once_across_copies(tmp_path, monkeypatch):
         (tmp_path / name).parent.mkdir(parents=True, exist_ok=True)
         (tmp_path / name).write_bytes(b"")
     monkeypatch.setattr(flight, "load", lambda p: streams[str(Path(p).relative_to(tmp_path))])
-    plays, skips, bad, newest = B.collect([tmp_path])
+    plays, skips, bad, newest, _ = B.collect([tmp_path])
     assert len(plays) == 1 and plays[0].dip_mv == 200 and not skips and not bad and newest == 5
 
 
@@ -290,7 +292,6 @@ def test_the_spec_table_round_trips():
     assert t.since_boot == P.BATTERY_PACK_SINCE_BOOT
     assert {k: (e.limit_mv, e.plays, e.design) for k, e in t.moves.items()} == P.BATTERY_MOVES
     assert B.with_table(text, t) == text  # learned.toml holds the table exactly as the command writes it
-    assert set(t.moves) <= B.GATED
     assert all(1 <= e.design <= P.MOVE_DESIGNS[k] for k, e in t.moves.items())
     t2 = B.Table(t.floor_mv, t.unrun_mv, t.since_boot,
                  {"hi": B.Entry(6700, 2, P.MOVE_DESIGNS["hi"], t.since_boot, t.since_boot + 1, 5)}, t.floor_mv)
@@ -303,11 +304,9 @@ def test_the_spec_table_round_trips():
     assert out3.replace(B.table_text(t3), "") == text.replace(B.table_text(t), "")
 
 
-def test_every_gated_move_has_a_design():
-    """The spec's [designs] names every move the battery gate judges (the engine's own moves, the face wash,
-    the pee and the stretch, among them): nothing else."""
-    assert set(ENGINE_MOVES) <= B.GATED
-    assert set(P.MOVE_DESIGNS) == B.GATED
+def test_every_move_asked_for_by_name_has_a_design():
+    """The battery judges a move by its name when [designs] has it: every one the engine makes by name."""
+    assert set(ENGINE_MOVES) | set(ENGINE_SKILLS) | set(GAITS) <= set(P.MOVE_DESIGNS)
     assert all(isinstance(d, int) and d >= 1 for d in P.MOVE_DESIGNS.values())
 
 
@@ -343,7 +342,7 @@ def test_only_plays_of_the_moves_design_count():
     t = B.Table(6000, 7400, 1, {})
     plays = [_p("rear_up", 2, 10, 300, design=1), _p("rear_up", 2, 20, 200, design=2), _p("hi", 2, 30, 100)]
     new, applied, dropped = B.apply(t, plays, d)
-    assert new.moves["rear_up"] == B.Entry(B.step(7400, 200, 6000), 1, 2, 2, 2, 20_000)
+    assert new.moves["rear_up"] == B.Entry(_limit(7400, 200), 1, 2, 2, 2, 20_000)
     assert new.moves["hi"].design == 1 and not dropped
     why = [w for p, lim, w in applied if lim is None]
     assert why == ["of design 1, the move is of design 2"]
@@ -362,7 +361,7 @@ def test_an_entry_of_an_older_design_starts_again():
     assert "rear_up" not in new.moves and new.moves["hi"] == t.moves["hi"] and dropped == {"rear_up": old}
     # a play of the new design starts a fresh entry from the unrun limit, even one before the old entry's last
     new, applied, dropped = B.apply(t, [_p("rear_up", 5, 10, 300, design=2), _p("rear_up", 12, 1, 250, design=1)], d)
-    assert new.moves["rear_up"] == B.Entry(B.step(7400, 300, 6000), 1, 2, 5, 5, 10_000)
+    assert new.moves["rear_up"] == B.Entry(_limit(7400, 300), 1, 2, 5, 5, 10_000)
     assert [w for _, lim, w in applied if lim is None] == ["of design 1, the move is of design 2"]
     assert dropped == {"rear_up": old}
     report = B.format_report(t, new, applied, [], [], dropped)

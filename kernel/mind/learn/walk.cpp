@@ -1,5 +1,8 @@
 #include "learn/walk.h"
+#include <math.h>
 #include <algorithm>
+#include "engine/heading.h"
+#include "perception/stillness.h"
 
 namespace kilo {
 namespace learn {
@@ -62,6 +65,22 @@ std::map<int64_t, Tick> Walk::ticks() const {
     if (at != out.end()) at->second.sent = &s;
   }
   return out;
+}
+
+double gyro_offset(const Walk& w) {
+  const int64_t begin = w.plans.empty() ? w.span.to_us : w.plans.front().t_us;
+  engine::GyroBias bias;
+  perception::Stillness still{ModelNumbers()};
+  for (const auto& t : w.r.of<kilo_telemetry_t>(KILO_WALK_RECORD_RX, KILO_MSG_TELEMETRY)) {
+    if (t.t_us >= begin) break;
+    still.on_telemetry((uint64_t)t.t_us, t.v);
+    // (a walk's own readings are not the offset's; the others' are not still, or not IDLE)
+    if (t.v.mode != KILO_MODE_STREAM) bias.add(t.v.rate_yaw / (planner::real)16, still.still(perception::Still::Level) && t.v.mode == KILO_MODE_IDLE);
+  }
+  if (bias.known()) return bias.bias();
+  for (const auto& h : w.of<kilo_rec_walk_heading_t>(KILO_WALK_RECORD_WALK_HEADING))
+    if (h.v.offset_known) return h.v.gyro_offset / 1000.0;
+  return NAN;
 }
 
 std::map<int64_t, double> pushed(const std::map<int64_t, Sent>& feet) {

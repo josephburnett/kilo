@@ -8,13 +8,16 @@
 #include <stdlib.h>
 #include <string.h>
 #include <algorithm>
+#include <map>
 #include <memory>
 #include "engine/maker.h"
 #include "engine/posture.h"
 #include "engine/predict.h"
+#include "learn/held.h"
 #include "record/old_text.h"
 #include "asked.h"
 #include "recording.h"
+#include "replay.h"
 #include "state/kilo.h"
 #include "tricks/path.h"
 #include "watch/records.h"
@@ -54,64 +57,28 @@ uint8_t posture_before(const Recording& r, int64_t t_us) {
   return is;
 }
 
-struct Rows {
-  std::vector<uint8_t> v;
-  template <class T>
-  void put(uint8_t kind, int64_t t_us, const T& x) {
-    raw(kind, t_us, (const uint8_t*)&x, sizeof x);
-  }
-  void raw(uint8_t kind, int64_t t_us, const uint8_t* p, uint32_t n) {
-    v.push_back(kind);
-    v.insert(v.end(), (const uint8_t*)&t_us, (const uint8_t*)&t_us + 8);
-    v.insert(v.end(), (const uint8_t*)&n, (const uint8_t*)&n + 4);
-    v.insert(v.end(), p, p + n);
-  }
-};
-
 }  // namespace
 
-extern "C" int kr_nearest_posture(double nose_up, double roll) {
-  int best = KILO_POSTURE_STAND;
-  double least = 1e9;
-  for (int p : {KILO_POSTURE_STAND, KILO_POSTURE_SIT, KILO_POSTURE_REST}) {
-    real pitch = 0, right_up = 0;
-    if (!engine::posture_attitude((uint8_t)p, &pitch, &right_up)) continue;
-    const double d = hypot(nose_up + pitch, roll - right_up);
-    if (d < least) least = d, best = p;
-  }
-  return best;
-}
+extern "C" int kr_nearest_posture(double nose_up, double roll) { return learn::nearest_posture(nose_up, roll); }
 
 namespace kilo {
 namespace recording {
 namespace {
 
-// The trick's frames as the recording says them (PLAY_FRAME, PLAY_START), in play order.
+// The trick's frames as the recording says them, and which are its way down.
 struct Said {
   int32_t dur, hold;  // ticks, as played
   bool down;
 };
 std::vector<Said> said_frames(const Recording& r, const Play& play, int64_t lo, int64_t hi) {
-  std::vector<Said> each, out;
-  std::vector<std::string> names;
-  const uint8_t speed = play.speed > 0 ? (uint8_t)play.speed : tricks::kSpeedUnity;
-  if (play.run == 0) return out;
-  for (const auto& f : r.of<kilo_rec_play_frame_t>(KILO_WALK_RECORD_PLAY_FRAME)) {
-    if (f.v.run != play.run || f.t_us < lo || f.t_us > hi || f.v.frame != each.size()) continue;
-    each.push_back({(int32_t)tricks::phase_ticks(f.v.dur, speed), (int32_t)tricks::phase_ticks(f.v.hold, speed), false});
-    names.emplace_back(r.text(*f.item, 0));
-  }
+  const std::vector<PlayedFrame> played = played_frames(r, play, lo, hi);
+  std::map<int, std::string> names;
+  for (const PlayedFrame& f : played) names[f.frame] = f.name;
   std::vector<const char*> as;
-  for (const std::string& n : names) as.push_back(n.c_str());
-  for (int f = engine::way_down_from(play.trick.c_str(), as.data(), (int)as.size()); f < (int)each.size(); f++) each[(size_t)f].down = true;
-  size_t loop_start = 0, loop_end = 0, plays = 1;
-  for (const auto& p : r.of<kilo_rec_play_start_t>(KILO_WALK_RECORD_PLAY_START))
-    if (p.v.run == play.run) loop_start = p.v.loop_start, loop_end = p.v.loop_end, plays = std::max(1, (int)p.v.repeats);
-  if (loop_start > loop_end || loop_end >= each.size()) return each;
-  out.assign(each.begin(), each.begin() + (long)loop_end + 1);
-  for (size_t k = 1; k < plays && out.size() <= watch::kMaxSegments; k++)
-    out.insert(out.end(), each.begin() + (long)loop_start, each.begin() + (long)loop_end + 1);
-  out.insert(out.end(), each.begin() + (long)loop_end + 1, each.end());
+  for (const auto& n : names) as.push_back(n.second.c_str());
+  const int from = engine::way_down_from(play.trick.c_str(), as.data(), (int)as.size());
+  std::vector<Said> out;
+  for (const PlayedFrame& f : played) out.push_back({f.dur, f.hold, f.frame >= from});
   return out;
 }
 
@@ -240,7 +207,7 @@ std::unique_ptr<watch::Path> asked_path(const Recording& r, const Play& play, bo
   double stand = 0;
   for (const PathFrame& f : said) stand = std::max(stand, f.nose_up);
   uint8_t from = posture_before(r, play_us);
-  if (from == 0xFF) from = (uint8_t)kr_nearest_posture(-first.pitch / 16.0, first.roll / 16.0);
+  if (from == 0xFF) from = learn::nearest_posture(-first.pitch / 16.0, first.roll / 16.0);
   o->start = from;
   engine::Joints start;
   engine::posture_joints(from, &start);
@@ -326,6 +293,54 @@ std::unique_ptr<watch::Path> asked_path(const Recording& r, const Play& play, bo
 }  // namespace recording
 }  // namespace kilo
 
+namespace kilo {
+namespace recording {
+namespace {
+
+// The records of the watch's inputs, one after the other in time: put(kind, t_us, payload, bytes).
+template <class Put>
+bool ask(const Recording& r, const Play& play, bool own, kr_asked* o, kr_asked_frame* frames, int cap, Put&& put) {
+  std::vector<const Item*> tel;
+  const auto path = asked_path(r, play, own, o, frames, cap, &tel);
+  if (path == nullptr) return false;
+  const auto typed = [&](uint8_t kind, int64_t t_us, const auto& x) { put(kind, t_us, (const uint8_t*)&x, (uint32_t)sizeof x); };
+  typed(KILO_WALK_RECORD_PATH, play.play_us, watch::path_record(*path, true));
+  for (int f = 0; f < o->n; f++) typed(KILO_WALK_RECORD_WAY, play.play_us, watch::way_record(*path, (uint8_t)f));
+  for (const Item* i : tel) {
+    put(KILO_WALK_RECORD_RX, i->t_us, r.payload(*i) - 2, i->len + 2);  // (its type and number are before it)
+    const uint16_t of = r.as<kilo_telemetry_t>(*i).tick;
+    const int32_t at = unwrap(of, o->base_tick);
+    kilo_rec_expected_t e = {};
+    e.tick = of;
+    e.at_ms = (uint32_t)std::max(0, at - o->base_tick) * KILO_TICK_MS;
+    e.move = KILO_WATCH_MOVE_PLAY;
+    typed(KILO_WALK_RECORD_EXPECTED, i->t_us, e);
+  }
+  return true;
+}
+
+}  // namespace
+
+std::vector<kr_watched> watched_again(const Recording& r, const Play& play, bool own, kr_asked* o, kr_asked_frame* frames, int cap) {
+  std::vector<kr_watched> out;
+  Replay over;
+  ask(r, play, own, o, frames, cap, [&](uint8_t kind, int64_t t_us, const uint8_t* p, uint32_t n) {
+    over.feed(kind, (uint64_t)t_us, p, n);
+    const Replay::Watched* w = kind == KILO_WALK_RECORD_EXPECTED ? over.watched() : nullptr;
+    if (w == nullptr) return;
+    kr_watched x = {};
+    x.t_us = t_us, x.move = w->e.move, x.tick = w->e.tick, x.at_ms = (int32_t)w->e.at_ms, x.frame = w->e.frame;
+    x.expected[0] = w->e.roll / 16.0, x.expected[1] = w->e.pitch / 16.0, x.off[0] = w->r.roll / 16.0, x.off[1] = w->r.pitch / 16.0;
+    x.watched = (w->j.flags & KILO_JUDGED_FLAGS_WATCHED) != 0;
+    x.action = w->j.action, x.rule = w->j.rule, x.axis = w->j.axis;
+    out.push_back(x);
+  });
+  return out;
+}
+
+}  // namespace recording
+}  // namespace kilo
+
 extern "C" int kr_own_checks(const char* name) { return engine::checks_of(name) == engine::Checks::Own; }
 
 extern "C" uint8_t* kr_ask(const void* h, int64_t play_us, int own, kr_asked* o, kr_asked_frame* frames, int cap, uint32_t* n_out) {
@@ -333,30 +348,17 @@ extern "C" uint8_t* kr_ask(const void* h, int64_t play_us, int own, kr_asked* o,
   const Recording& r = *static_cast<const Recording*>(h);
   const std::vector<Play> all = plays(r);
   const auto play = std::find_if(all.begin(), all.end(), [&](const Play& p) { return p.play_us == play_us; });
-  std::vector<const Item*> tel;
   *o = {};
-  const auto path = play == all.end() ? nullptr : asked_path(r, *play, own != 0, o, frames, cap, &tel);
-  if (path == nullptr) return nullptr;
-  const int n = o->n;
-
-  Rows rows;
-  rows.put(KILO_WALK_RECORD_PATH, play_us, watch::path_record(*path, true));
-  for (int f = 0; f < n; f++) rows.put(KILO_WALK_RECORD_WAY, play_us, watch::way_record(*path, (uint8_t)f));
-  for (const Item* i : tel) {
-    const uint8_t head[2] = {i->msg, i->seq};
-    std::vector<uint8_t> frame(head, head + 2);
-    frame.insert(frame.end(), r.payload(*i), r.payload(*i) + i->len);
-    rows.raw(KILO_WALK_RECORD_RX, i->t_us, frame.data(), (uint32_t)frame.size());
-    const uint16_t of = r.as<kilo_telemetry_t>(*i).tick;
-    const int32_t at = unwrap(of, o->base_tick);
-    kilo_rec_expected_t e = {};
-    e.tick = of;
-    e.at_ms = (uint32_t)std::max(0, at - o->base_tick) * KILO_TICK_MS;
-    e.move = KILO_WATCH_MOVE_PLAY;
-    rows.put(KILO_WALK_RECORD_EXPECTED, i->t_us, e);
-  }
-  uint8_t* out = (uint8_t*)malloc(rows.v.size() + 1);
-  memcpy(out, rows.v.data(), rows.v.size());
-  *n_out = (uint32_t)rows.v.size();
+  std::vector<uint8_t> rows;
+  const auto put = [&](uint8_t kind, int64_t t_us, const uint8_t* p, uint32_t n) {
+    rows.push_back(kind);
+    rows.insert(rows.end(), (const uint8_t*)&t_us, (const uint8_t*)&t_us + 8);
+    rows.insert(rows.end(), (const uint8_t*)&n, (const uint8_t*)&n + 4);
+    rows.insert(rows.end(), p, p + n);
+  };
+  if (play == all.end() || !ask(r, *play, own != 0, o, frames, cap, put)) return nullptr;
+  uint8_t* out = (uint8_t*)malloc(rows.size() + 1);
+  memcpy(out, rows.data(), rows.size());
+  *n_out = (uint32_t)rows.size();
   return out;
 }

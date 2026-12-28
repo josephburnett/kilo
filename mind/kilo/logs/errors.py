@@ -62,6 +62,8 @@ from kilo import core
 from kilo.logs import battery, learn
 from kilo.protocol import kilo_spec
 
+A16 = 16.0  # an angle of TELEMETRY's, a degree
+
 CACHE_VERSION = 3
 SURPRISE_K = 3.0       # a residual this many spreads from the earlier mean is a surprise
 MIN_EARLIER = 3        # the expectation needs this many earlier values
@@ -154,7 +156,7 @@ QUANTITIES: dict[str, Q] = {
     "board_battery": Q("board", "mV", "the board's battery reading against its filter replayed from the raw counts", (
         "board_battery.mv_per_64", "board_battery.filter_shift", "board_battery.supply_filter_shift",
         "board_battery.supply_slack_q4"), (
-        (67, "The battery's raw counts have not come from Kilo"),
+        (67, "The filter still stands between a dip and the limits of the oldest boots"),
         (31, "The battery reading rises when the servos go on"))),
     "give_way": Q("strength", "kg cm", "the peak servo load of a play that gave way, against hold_kgcm", (
         "model.servo.hold_kgcm", "limits.load_held", "limits.load_gave"), ((10, "What a leg servo holds, and at what voltage"),)),
@@ -166,6 +168,7 @@ AREAS = ("tricks", "way down", "room", "poses", "walk pose", "walk turn", "walk 
 WRITTEN_BACK = (
     ("battery.pack.moves", "kilo log battery --write, and kilo log refresh after every fetch (each move's battery "
                            "limit, from its plays' dips)"),
+    ("battery.draw", "kilo log battery --write, and kilo log refresh (how far each thing he does draws the reading down)"),
     ("battery.bounds", "kilo log battery --write, and kilo log refresh (the voltages the hardware survived and "
                        "failed at)"),
     ("model.correction.*, model.servo_lag_ms, model.servo_tau_ms, LEG_LB_MM, LEG_W_MM",
@@ -296,8 +299,8 @@ def pose_residuals(s: Any, r: learn.Readings, bp: list[Any], boot: int) -> list[
         if att is None or not ms:
             continue
         t = round(s.uptime_s(h.t_us), 2)
-        nose = sum(-m.pitch for m in ms) / learn.A16 / len(ms)
-        roll = sum(m.roll for m in ms) / learn.A16 / len(ms)
+        nose = sum(-m.pitch for m in ms) / A16 / len(ms)
+        roll = sum(m.roll for m in ms) / A16 / len(ms)
         w = f"{h.pose} at {t:.0f} s, {h.s:.1f} s held"
         out.append(Residual(boot, "posture_nose_up", name, w, round(nose + att[0], 2), h.off_nose_up, t))
         out.append(Residual(boot, "posture_roll", name, w, round(roll - att[1], 2), h.off_roll, t))
@@ -461,7 +464,7 @@ def residuals_of(s: Any, source: str = "", judged: list | None = None, readings:
             boot = int(s.meta.get("boot", -1) or -1)
     if judged is None:
         judged = [(p, watch.judged(p)) for p in watch.plays(s)]
-    r = readings if readings is not None else learn.read_stream(s, source, judged)
+    r = readings if readings is not None else learn.read_stream(s, source)
     bp, _ = battery.plays_of(s, source)
     hold = kilo_spec.load()["model"]["servo"]["hold_kgcm"]
     return (trick_residuals(s, judged, bp, boot) + way_residuals(s, boot) + pose_residuals(s, r, bp, boot) + walk_residuals(r, boot)

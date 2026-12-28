@@ -381,3 +381,19 @@ def test_frames_the_board_left_out_are_counted():
     h = health(card.of_stream(s), what)
     assert h["count"] == sum(f.msg.arg for f in s.frames if f.type == P.MsgId.EVENT and f.msg.code == P.EventCode.TX_DROPPED)
     assert h["of"] == sum(f.direction == "rx" for f in s.frames)
+
+
+def test_a_battery_reading_far_off_the_model_is_counted():
+    """PACK_RESIDUAL past [loops.card] pack_off_mv: how many, the furthest, and what drew then; not what was read in
+    maintenance."""
+    s = Tape(boot=9)
+    off = P.LOOP_CARD_PACK_OFF_MV
+    for t, load, mv in ((1, P.PackLoad.LIMP, 10), (2, P.PackLoad.WALKING, -off), (3, P.PackLoad.WALKING, 1 - off),
+                        (4, P.PackLoad.STANDING, off + 60), (7, P.PackLoad.LIMP, 900)):
+        s.typed(t * 1_000_000, P.WalkRecord.PACK_EXPECTED, P.RecPackExpected(tick=t, load=int(load), open_mv=8000, mv=7900))
+        s.typed(t * 1_000_000, P.WalkRecord.PACK_RESIDUAL, P.RecPackResidual(tick=t, off_mv=mv))
+        if t == 4:
+            s.typed(6_000_000, P.WalkRecord.ACTIVITY, P.NowActivity(holder=int(P.Activity.MAINTENANCE)))
+    h = next(h for h in card.of_stream(s.stream())["health"] if h["what"] == "battery readings off the model")
+    assert (h["count"], h["of"], h["worst"], h["n_at"]) == (2, 4, off + 60, 2)
+    assert h["detail"] == "1 standing, 1 walking"

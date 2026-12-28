@@ -132,6 +132,13 @@ int says_of(const kc_replay* r, bool ran, kc_stages_says* o) {
   const kilo_rec_range_t range = kilo::state::range_record(r->run.reading(), s);
   static_assert(sizeof range == sizeof o->range, "core.h's rec_range");
   memcpy(o->range, &range, sizeof range);
+  o->has_pack = r->run.pack_expected().any;
+  const kilo_rec_pack_expected_t pack = kilo::power::expected_record(r->run.pack_expected());
+  static_assert(sizeof pack == sizeof o->pack_expected, "core.h's rec_pack_expected");
+  memcpy(o->pack_expected, &pack, sizeof pack);
+  const kilo_rec_pack_residual_t off = kilo::power::residual_record(r->run.pack_expected(), r->run.pack_residual());
+  static_assert(sizeof off == sizeof o->pack_residual, "core.h's rec_pack_residual");
+  memcpy(o->pack_residual, &off, sizeof off);
   o->level = b.level;
   o->tired = b.tired;
   o->board_low = b.board_low;

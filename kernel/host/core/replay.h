@@ -7,6 +7,8 @@
 // was asked, in a recording from before PRIOR (its head and its lying are not told then).
 // The watch (play_expect, play_residual, play_judge) runs at each EXPECTED, on what it ran on: the path of the last
 // PATH and its WAYs (a walk's attitude: PLAN's), the reading of its tick, and its clock: watched().
+// The pack against the model (power/draw.h) runs with every TELEMETRY after the battery, on who has the body as ACTIVITY
+// says it (light sleep); the posture asked is PRIOR's, before PRIOR the last SET_POSTURE sent.
 // The detectors of touch and of what is near (perception/percepts.h) run after the estimate, as in the mind: felt().
 // When they stand down for his own moves no record says, so a move of his may give an event Kilo did not have.
 // The reduced pictures are put together from their parts (a recording with their bytes: kilo.pictures rebuild) and
@@ -16,6 +18,7 @@
 #include <string.h>
 #include "perception/percepts.h"
 #include "power/battery.h"
+#include "power/draw.h"
 #include "proto/kilo_streams.h"
 #include "state/kilo.h"
 #include "watch/records.h"
@@ -42,7 +45,14 @@ class Replay {
       told_ = true;
       return false;
     }
-    if (kind == KILO_WALK_RECORD_STILL || kind == KILO_WALK_RECORD_RANGE || kind == KILO_WALK_RECORD_APPROACH) return finish();
+    if (kind == KILO_WALK_RECORD_STILL || kind == KILO_WALK_RECORD_RANGE || kind == KILO_WALK_RECORD_APPROACH ||
+        kind == KILO_WALK_RECORD_PACK_EXPECTED)
+      return finish();
+    if (kind == KILO_WALK_RECORD_ACTIVITY && n >= sizeof activity_next_) {  // (from the next reading on)
+      memcpy(&activity_next_, data, sizeof activity_next_);
+      if (!waiting_) activity_ = activity_next_;
+      return false;
+    }
     if (kind == KILO_WALK_RECORD_POSTURE) {
       const bool ran = finish();
       if (!told_ && n == sizeof(kilo_now_posture_t)) {  // (no PRIOR yet: the posture asked, as it was recorded)
@@ -60,6 +70,11 @@ class Replay {
     }
     if (kind == KILO_WALK_RECORD_TX && n >= 2) {
       if (data[0] == KILO_MSG_HELLO_REQ) hello_asked_ = true;
+      if (data[0] == KILO_MSG_SET_POSTURE && n >= 2 + sizeof(kilo_set_posture_t)) {
+        kilo_set_posture_t p;
+        memcpy(&p, data + 2, sizeof p);
+        goal_ = (uint8_t)intent::cmd_of_posture(p.posture);
+      }
       if (data[0] != KILO_MSG_POSE && data[0] != KILO_MSG_SET_HEAD) return false;
       const bool ran = told_ && finish();  // (no PRIOR yet: what was asked may still come)
       sent_.on_sent(t_us, data[0], data + 2, (uint8_t)(n - 2), waiting_ ? next_.t.tick : reading_.t.tick);
@@ -100,6 +115,14 @@ class Replay {
     streams::StateEstimate::run(body_, reading_, prior_, sent_, &sensed_);
     felt_ = &percepts_.update(reading_.t, (double)reading_.at_us / 1e6, sensed_.range, sensed_.approach, sensed_.still);
     streams::BatteryNow::run(body_, reading_, said_, &battery_);
+    state::Prior asked = prior_;
+    if (!told_) asked.asked = goal_;
+    const power::PackExpected before = pack_expected_;
+    const power::PackResidual off = pack_residual_;
+    streams::PackExpect::run(body_, reading_, activity_, asked, sent_, sensed_, before, off, &pack_expected_);
+    load_ = power::load_of(reading_, activity_, asked, sent_, sensed_);
+    streams::PackResidual::run(body_, reading_, pack_expected_, &pack_residual_);
+    activity_ = activity_next_;
     return true;
   }
 
@@ -107,6 +130,9 @@ class Replay {
   const state::Prior& prior() const { return prior_; }  // what the mind told the estimate with it
   const state::Sensed& sensed() const { return sensed_; }
   const power::Battery& battery() const { return battery_; }
+  uint8_t load() const { return load_; }  // power/draw.h load_of at reading(), on USB power too
+  const power::PackExpected& pack_expected() const { return pack_expected_; }
+  const power::PackResidual& pack_residual() const { return pack_residual_; }
   // The events the detectors made of the reading the stages ran on with the last record fed; null: they did not run.
   const perception::PerceptEvents* felt() const { return felt_; }
 
@@ -195,6 +221,11 @@ class Replay {
   state::Body body_;
   state::Sensed sensed_;
   power::Battery battery_;
+  power::PackExpected pack_expected_;
+  power::PackResidual pack_residual_;
+  kilo_now_activity_t activity_ = {}, activity_next_ = {};
+  uint8_t load_ = KILO_PACK_LOAD_LIMP;
+  uint8_t goal_ = KILO_ESTIMATE_CMD_NONE;  // the last SET_POSTURE's, as PRIOR has it
   perception::Percepts percepts_{body_.numbers.loops.percepts};
   const perception::PerceptEvents* felt_ = nullptr;
   state::Reading reading_, next_;

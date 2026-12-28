@@ -71,6 +71,15 @@ struct Play {
   Verdict verdict;
 };
 
+// The trick's frames (PLAY_FRAME) in the order it plays them, its loop played out (PLAY_START; one that repeats until it is
+// stopped: once), each as long as it takes at the play's speed. Of the records from lo to hi. None: not said.
+struct PlayedFrame {
+  int frame;         // the trick's
+  std::string name;  // "frame 3" where it has none
+  int32_t dur, hold;  // ticks: the way to it, the stay
+};
+std::vector<PlayedFrame> played_frames(const Recording& r, const Play& play, int64_t lo = INT64_MIN, int64_t hi = INT64_MAX);
+
 // What the watch made of one reading, whichever records say it: EXPECTED and, by its tick, RESIDUAL and JUDGED.
 // A recording from before them (host.walk_format 10) has a play's readings in WATCH and a walk's in PLAN: their
 // residual is made here, by the watch's own stage (watch/stages.h residual), and so is `grown` before PATH (12).

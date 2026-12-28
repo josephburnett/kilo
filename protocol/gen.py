@@ -808,7 +808,7 @@ def validate_shared(spec: dict) -> None:
             raise SpecError("old_zeros: joint 0..15, czp in servo degrees 0..180, last_boot 1..65535")
     bt = spec["battery"]
     if set(bt) != {"curve_mv", "curve_pct", "flash_min_mv", "measure_min_mv", "tired_margin_mv", "tired_clear_mv",
-                   "cell_floor_mv", "move_floor_mv", "floor_from", "pack", "bounds"}:
+                   "cell_floor_mv", "move_floor_mv", "floor_from", "pack", "bounds", "draw"}:
         raise SpecError("battery: unexpected or missing keys")
     mv, pct = bt["curve_mv"], bt["curve_pct"]
     if len(mv) != len(pct) or len(mv) < 2 or not all(isinstance(v, int) for v in mv + pct):
@@ -846,6 +846,11 @@ def validate_shared(spec: dict) -> None:
     if floor != worst:
         raise SpecError(f"battery: move_floor_mv {floor} is not the higher of cell_floor_mv and the floor_from "
                         f"failures ({worst}): kilo log battery --write")
+    draw, loads = bt["draw"], len(spec["enums"]["pack_load"])
+    if set(draw) != {"body", "boots", "seconds", "sag_mv", "sag_sd_mv"} or not all(
+            isinstance(draw[k], list) and len(draw[k]) == loads and all(isinstance(v, int) for v in draw[k])
+            for k in ("seconds", "sag_mv", "sag_sd_mv")):
+        raise SpecError("battery.draw: body, boots, and for each of enum pack_load seconds, sag_mv, sag_sd_mv (integers)")
     pack = bt["pack"]
     if set(pack) != {"since_boot", "floor_mv", "moves"} or not (
             isinstance(pack["since_boot"], int) and pack["since_boot"] >= 0 and isinstance(pack["floor_mv"], int)):

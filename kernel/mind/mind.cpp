@@ -408,6 +408,29 @@ void Mind::judge_battery(uint32_t seq) {
   battery_said_ = b;
 }
 
+void Mind::judge_draw() {
+  state::Now& now = kilo_.now;
+  const power::PackExpected before = now.pack_expected;
+  const power::PackResidual off = now.pack_residual;
+  const uint32_t seq = now.reading.count;
+  loop_.run<streams::PackExpect>(seq, 0, &now.pack_expected, now.reading, now.owner.now(), prior_, now.sent, now.sensed, before, off);
+  loop_.run<streams::PackResidual>(seq, 0, &now.pack_residual, now.reading, now.pack_expected);
+  const power::PackExpected& e = now.pack_expected;
+  if (!e.any) {
+    draw_said_us_ = 0;
+    return;
+  }
+  if (draw_said_us_ != 0 && e.load == draw_load_ &&
+      e.at_us - draw_said_us_ < (uint64_t)kilo_.body.numbers.loops.battery.expect_every_ms * 1000)
+    return;
+  draw_said_us_ = e.at_us;
+  draw_load_ = e.load;
+  const kilo_rec_pack_expected_t x = power::expected_record(e);
+  const kilo_rec_pack_residual_t r = power::residual_record(e, now.pack_residual);
+  recorder_.typed(KILO_WALK_RECORD_PACK_EXPECTED, &x, sizeof x);
+  recorder_.typed(KILO_WALK_RECORD_PACK_RESIDUAL, &r, sizeof r);
+}
+
 // The pack for a warning: "pack 6123 mV (filtered), 7012 mV at rest".
 void Mind::pack_now(char* out, uint32_t n) {
   const power::Battery& bat = kilo_.now.battery;
@@ -867,6 +890,7 @@ void Mind::on_telemetry(const kilo_telemetry_t& t) {
   walker_.on_telemetry(t);
   measure_.on_telemetry(t);
   judge_battery(kilo_.now.reading.count);
+  judge_draw();
   guard_.on_telemetry();
   // every TELEMETRY, at its arrival time
   const perception::PerceptEvents& ev = percepts_.update(

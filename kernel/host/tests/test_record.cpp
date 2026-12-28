@@ -144,7 +144,7 @@ void test_records_from_boot() {
 
 // Kilo's battery (power/battery.h Battery) is recorded when it changes, not with every reading: a BATTERY
 // record with the pack at rest, the level and the marks (spec now_battery), which the laptop reads
-// (kilo.logs.battery.PackAtRest). A sag under a load is no change.
+// (kilo.logs.battery.Pack). A sag under a load is no change.
 void test_battery_records() {
   MindConfig cfg;
   Rig r(cfg);

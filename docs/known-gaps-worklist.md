@@ -151,9 +151,11 @@ numbers and titles).
 
 14. **Ground travel of the trot and the crawl.**
     - Gap: their ground fractions are 1 in the model; the one trot toward
-      a wall that counts went 0.61 of the feet's push, on a pack sagging
-      to its end; the walk's 0.76 rests on three walks at one speed. All
-      of it is the body before the new battery and the camera.
+      a wall that counts (boot 44, the body he has) went 0.71 of the feet's
+      push. The walk's 0.76 was the mean of three walks at one speed, one of
+      which (boot 19, 0.81) had turned 65° with the gyro's offset not
+      known; the two that count went 0.78 and 0.69, both of the body before
+      the new battery and the camera.
     - Why: he covers less ground than planned.
     - To close: an unsteered trot and crawl toward a wall from over 300
       mm; a slow walk.
@@ -307,12 +309,16 @@ numbers and titles).
     - To close: one boot from full to the low warning, recorded.
 
 29. **What lying and light sleep draw.**
-    - Gap: lying draws more than standing, within the spread; REST asks
-      two joints past their reach. Light sleep wakes 8400 times a second,
-      8000 of them for the USB start-of-frame interrupt.
+    - Gap: on the new pack lying draws the reading down by 64 mV (+- 11, 113 s
+      in five boots), standing by 71 (+- 9), sitting by 35 (+- 6, 13 s), a walk
+      by 134 (+- 6, 35 s), a move by 96 (+- 21): `[battery.draw]`, against
+      limp. Light sleep was never recorded on this pack. How fast each empties
+      the pack is not in the model: only the first pack's boots say it, and
+      REST still asks two joints past their reach. Light sleep wakes 8400 times
+      a second, 8000 of them for the USB start-of-frame interrupt.
     - Why: how he lies decides how long a pack lasts.
     - To close: three minutes each of REST, STAND and light sleep on a
-      full pack; mask that interrupt.
+      full pack, off the charger, in one boot; mask that interrupt.
 
 30. **Where the hardware gives out on a low pack.**
     - Gap: nothing has failed yet; the lowest pack seen is 6.07 V. From the
@@ -322,19 +328,16 @@ numbers and titles).
     - To close: play down to it; `kilo log battery --write`.
 
 31. **The battery reading rises when the servos go on.**
-    - Gap: at 13 of 37 switchings, by 230 to 470 mV. The board now scales
-      the reading by its own supply, not yet run on Kilo.
+    - Gap: at 13 of 37 switchings of the first pack's boots, by 230 to 470 mV,
+      read before the board scaled the reading by its own supply. Over those
+      31 boots what he does explains 11 mV of the 76 the readings stray, and
+      standing seems to draw less than limp. The new pack's boots do not show
+      it: standing, lying and moving draw the reading down in each. But the
+      pack was never under 7.5 V in one that records the scale (boots 44 and
+      45, where it never left 1).
     - Why: the battery gate judges this reading.
-    - To close: the next recordings; a voltmeter beside the reading.
-
-32. **Walks and postures are not on the battery rule.**
-    - Gap: only named moves pass the learned limit; walks and postures
-      meet only the board's trips, and the behaviour rests when Kilo is
-      tired (the pack at rest within 100 mV of the highest limit among
-      the moves on the keys), the same mark as the orange eyes. A fast
-      trot drew the pack lowest.
-    - Why: one rule for every move.
-    - To close: waits on the owner's decision.
+    - To close: a boot of the new pack played down below 6.5 V, where the
+      board's 5 V sags; a voltmeter beside the reading.
 
 33. **A new battery pack is known only by `--new-pack BOOT`.**
     - Gap: `[battery.pack]` counts plays by boot number, one count across
@@ -342,7 +345,8 @@ numbers and titles).
       pack change, so a new pack counts as the old one until someone runs
       `--new-pack BOOT`.
     - Why: the gate's limits come from this table.
-    - To close: waits on the owner's decision.
+    - To close: waits on the owner's decision. The body in `[[bodies]]` has said
+      it since the pack changed (173).
 
 ## Not recorded, or not yet seen on Kilo
 
@@ -396,21 +400,31 @@ Where the code is not yet one path, one model and one stream.
     - To close: the stamp taken on arrival.
 
 42. **Python still computes what the mind should.**
-    - Gap: about 4,500 lines of the laptop's Python work things out and do
-      not only ask, tabulate and draw. The trick recordings' reader
-      (`logs/trickrec.py`) works out the keyframes' times as the kernel's
-      player does. The fits and estimators are Python alone
-      (`logs/learn.py`, `logs/battery.py`, `logs/lowpack.py`,
-      `measure/hold.py`, `measure/scale.py`), and so are the readings of a move
-      (`tricks/model.py`, `tricks/righting.py`, `logs/errors.py`).
-      `calibration.py` types the remote's and the gaits'
-      speeds; `logs/battery.py` (`GATED`) types a list of moves.
+    - Gap: the laptop's Python that works things out and does not only ask,
+      tabulate and draw. The trick recordings' reader (`logs/trickrec.py`)
+      works out the keyframes' times (the library has them:
+      `record/plays.h` played_frames). `logs/lowpack.py`: the signs of a
+      failing pack, what played then, the hardware's bounds. `logs/battery.py`
+      `_phases`: what each part of a play drew; `again`, `refloor` and
+      `card_reset`: the table carried over. `logs/limits.py`: the plays as load
+      curves, and which are one row. `logs/learn.py` `collect` and
+      `once_each`: which of several files' copies of one play, hold or walk
+      counts. `measure/score.py`: a boot's blocks joined from its files, the
+      tick by tick replay through the board (`Segment.joints`), the pose's own
+      prediction (`plan`, `plan_preds`). `measure/calib.py`: what a fit
+      proposes (the twist and the give as the legs' numbers), the made-up run.
+      `logs/walks.py`: which mind walked him, beside the library's `clocked`;
+      `live_model`, the travel numbers set by name. `logs/walkrec.py`
+      `tick_table`: the error and the lead of a tick. `measure/hold.py`,
+      `measure/scale.py`, and the readings of a move (`tricks/model.py`,
+      `tricks/righting.py`, `logs/errors.py`). `calibration.py` types the
+      remote's and the gaits' speeds.
       The compiler checks the library's structs as
       Python reads them (`core/header.py`), not its calls' arguments.
     - Why: each change is made twice or the copy goes stale, and an
       estimator in Python cannot run on Kilo.
     - To close: each through the kernel's code (`mind/kilo/core/`); the
-      copies deleted; the speeds and the lists from the spec.
+      copies deleted; the speeds from the spec.
 
 43. **The live model's fit to old plays is not reported.**
     - Gap: a change to a learned number is not checked against the plays
@@ -450,19 +464,19 @@ Where the code is not yet one path, one model and one stream.
       board's flash; the tick and the rates alone in a frame of their own,
       0.7 kB a second and some 100 bytes of flash.
 
-67. **The battery's raw counts have not come from Kilo.**
-    - Gap: the board sends each ADC sample of the pack and of its own
-      supply (`BATTERY_RAW`, 10 a second), and the boot's check replays the
-      reading's filter from them; no boot has run it. The replay takes the
-      spec's scale for the one stored on the board, which nothing records.
-      The mind and the laptop still act on the smoothed reading
-      (`BATTERY_MV`); the laptop's true voltage under load comes from
-      undoing the filter by its slope, not from these samples.
+67. **The filter still stands between a dip and the limits of the oldest boots.**
+    - Gap: every limit read from boots before 44 has its true voltage from
+      undoing the board's filter by its slope, not from the raw samples
+      (`BATTERY_RAW`). In boots 44 and 45, which have both, the two agree
+      within 7 mV on the lowest voltage (7543 undone, 7550 sampled; 8263 and
+      8267), and the board's code over the samples gives each of the 8534
+      reported readings exactly. The replay takes the spec's scale for the one
+      stored on the board, which nothing records. The mind acts on the
+      smoothed reading (`BATTERY_MV`).
     - Why: the filter lags a dip by a second and a half, and every limit
       rests on the dips.
-    - To close: a boot with a move in it; the replay within a few mV of
-      `batt_mv`; then the lowest true voltage read from the samples, its
-      learned bounds compared before and after.
+    - To close: the lowest voltages survived read again from samples: a boot
+      played down on the new pack.
 
 47. **Kilo's state is held in pieces, and its ideas are defined many times.**
     - Gap: Kilo (`state/kilo.h`) holds his body (the one body model,
@@ -975,9 +989,13 @@ Where the code is not yet one path, one model and one stream.
 
 161. **Off-balance plays are counted in three places.**
     - Gap: `kilo.logs.boot` and `kilo.logs.watch` judge each play again in
-      Python beside the run card.
-    - Why: three counts of one thing can disagree.
-    - To close: both read the card's numbers.
+      Python beside the run card. What the learning says of a play (`kl_plays`,
+      `kernel/host/core/learn_play.cpp`) is worked out in the library, from the
+      watch's records or the watch run again; the run card has its own reading
+      of the same.
+    - Why: counts of one thing can disagree.
+    - To close: `watch.judged` and the run card take a play's verdict from
+      `learn_play.cpp`'s `Plays::judged`.
 
 162. **Moves too far past what he has done to try.**
     - Gap: boxing, the high five, the hands up and the check-around hold
@@ -1192,3 +1210,40 @@ Where the code is not yet one path, one model and one stream.
       sentence need not.
     - To close: each command puts what it found in one structure, prints from
       it, and gives it with `--json`; its tests read that.
+
+220. **What the laptop learns is not in the stream form.**
+    - Gap: what the learning works out of a recording (how a play ended and
+      what it says of his legs, a pose held, a stretch's turn, a walk's ground
+      share, a boot's draw) is no named stream and is kept nowhere: it is made
+      again each time and only the numbers it ends in are written. Its inputs
+      are declared in comments (`kernel/mind/learn/*.h`), not in the table of
+      streams, and its thresholds are compiled in, so another number cannot be
+      tried over a recording as `kilo.logs stages --set` does for a stage. The
+      battery is the exception: what draws on the pack, what it should read
+      and how far off it is are stages.
+    - Why: what was learned from which recording is not data, and cannot be
+      compared from one build to the next.
+    - To close: a play's evidence (first, since the limits rest on it), a hold
+      and a stretch each a row of `[streams]` made by a stage with declared
+      inputs, given the model's numbers, run by the replay and written beside
+      the recording; the fits read those.
+
+221. **The model's pack does not know how fast he empties it.**
+    - Gap: `PACK_EXPECTED` has what each state draws the reading down, not the
+      charge it takes: the model's pack follows the readings over a minute
+      ([loops.battery] follow_s), so on this pack it runs 16 mV above them
+      limp and 13 on average (40,244 readings of boots 36, 37, 38, 42 and 44;
+      22 mV rms, 130 at most).
+    - Why: with the fall in it the model says how long a pack lasts.
+    - To close: a boot of this pack from full to the low warning, off the
+      charger, with each state for some minutes (28 and 29 need the same
+      boot); the fall per minute of each state from it beside its sag.
+
+222. **`[loops.fit]` block_pm_scale was found with another spread.**
+    - Gap: the +- of a fitted number is the parts' spread over the root of
+      their number, with the spread a sample's (over one less than there are);
+      block_pm_scale was set on made-up runs with it over their number, which
+      gave a +- smaller by 3 % at 16 parts.
+    - Why: a number is called different from the model's at so many +-.
+    - To close: `kilo model fit --simulate` on enough runs, the scale read
+      from them.

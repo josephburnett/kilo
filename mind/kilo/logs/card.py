@@ -199,7 +199,7 @@ def _health(hs: list[dict[str, Any]], so_far: str) -> tuple[list[tuple[int, str]
         at = _times(h["at_us"][:h["n_at"]])
         text = f"{h['what']}: {h['count']} of {h['of']} {h['of_what']}" + (f", first at {at} s" if at else "")
         if h["worst"]:
-            unit = " deg" if "travel" in h["what"] else " ms"
+            unit = " deg" if "travel" in h["what"] else " mV" if "battery" in h["what"] else " ms"
             text += f"; worst {h['worst']:+.1f}{unit} at {_s(h['worst_us'])}" if "deg" in unit else \
                     f"; worst {h['worst']:.1f}{unit} at {_s(h['worst_us'])}"
         rows.append((recording.NO_TIME, text + (f" ({h['detail'].replace('SKIPPED_', '').lower()})" if h["detail"] else "")))

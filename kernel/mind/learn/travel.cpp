@@ -3,7 +3,6 @@
 #include <map>
 #include <set>
 #include <tuple>
-#include "perception/stillness.h"
 #include "util/seeded_random.h"
 
 namespace kilo {
@@ -16,19 +15,6 @@ constexpr size_t kMinTicks = KILO_LOOP_TRAVEL_MIN_TICKS;
 int gait_index(const std::string& name) {
   const engine::Gait* g = engine::find_gait(name.c_str());
   return g == nullptr ? -1 : (int)(g - engine::kGaitTable);
-}
-
-// The gyro's resting offset just before the walk: the still readings', but no turn's. NAN: too few.
-double offset_before(const Recording& r, int64_t begin_us) {
-  perception::Stillness still{ModelNumbers()};
-  Values rates;
-  for (const auto& t : r.of<kilo_telemetry_t>(KILO_WALK_RECORD_RX, KILO_MSG_TELEMETRY)) {
-    if (t.t_us < begin_us - (int64_t)(KILO_LOOP_TRAVEL_OFFSET_WINDOW_S * 1e6) || t.t_us >= begin_us) continue;
-    still.on_telemetry((uint64_t)t.t_us, t.v);
-    const double yaw = t.v.rate_yaw / 16.0;
-    if (still.still(perception::Still::Level) && fabs(yaw) < engine::kBiasTurn) rates.push_back(yaw);
-  }
-  return rates.size() >= KILO_LOOP_TRAVEL_OFFSET_READINGS ? median(rates) : NAN;
 }
 
 // The most less the least over each whole step cycle, the mean over the cycles. NAN: no whole one.
@@ -89,7 +75,7 @@ Trend trend(const std::vector<FromBoot>& from, double least_spread, int slope_di
       if (w.any) slopes.push_back(w.slope), at0s.push_back(w.at0);
     }
     if ((double)slopes.size() >= kDraws * KILO_LOOP_TRAVEL_DRAWS_MIN_SHARE)
-      t.slope_sd = rounded(sd(slopes), slope_digits), t.at0_sd = rounded(sd(at0s), at0_digits);
+      t.slope_sd = rounded(spread_of_draws(slopes), slope_digits), t.at0_sd = rounded(spread_of_draws(at0s), at0_digits);
   }
   t.line.slope = rounded(t.line.slope, slope_digits);
   t.line.at0 = rounded(t.line.at0, at0_digits);
@@ -103,10 +89,7 @@ std::vector<Stretch> stretches_of(const Walk& w, const planner::BodyModel& m) {
   std::vector<Stretch> out;
   const std::map<int64_t, Tick> ticks = w.ticks();
   if (ticks.empty() || w.read.empty()) return out;
-  double offset = w.run.begin_us != recording::kNoTime ? offset_before(w.r, w.run.begin_us) : NAN;
-  if (isnan(offset))
-    for (const auto& h : w.of<kilo_rec_walk_heading_t>(KILO_WALK_RECORD_WALK_HEADING))
-      offset = h.v.offset_known ? h.v.gyro_offset / 1000.0 : NAN;
+  const double offset = gyro_offset(w);
   const int64_t end = std::max_element(w.read.begin(), w.read.end(), [](const Read& a, const Read& b) { return a.tick < b.tick; })->tick;
   for (size_t i = 0; i < w.settings.size(); i++) {
     const Setting& set = w.settings[i];

@@ -10,7 +10,7 @@ import re
 
 import pytest
 
-from kilo.logs import boot, flight, learn, walkrec
+from kilo.logs import battery, boot, learn, walkrec
 from kilo.protocol import kilo_protocol as P
 from built import Tape
 
@@ -162,12 +162,13 @@ def test_the_held_poses_against_today_s_model():
 
 def test_the_rested_voltage_against_time_in_each_state():
     s = _stream()
+    s.frame(0, "tx", P.SetPosture(posture=int(P.Posture.STAND), transition_ticks=50))
     # standing 0..300 s, falling 60 mV a minute; then limp 300..600 s, falling 20 mV a minute
     _tel(s, 0, 300, lambda t: 8000 - t)
     _tel(s, 300, 600, lambda t: 7700 - (t - 300) / 3, flags=0, mode=int(P.Mode.LIMP))
     bc = learn.charge_of(s.stream(), "x.krec")
     assert bc is not None and bc.boot == 7 and bc.first_mv > bc.last_mv
-    ch = learn.charge([bc], learn.spec_numbers()["battery"])
+    ch = learn.charge([bc])
     assert set(ch["states_fitted"]) == {"standing", "limp"}
     assert ch["slopes"]["standing"]["mv_per_min"] == pytest.approx(60, abs=3)
     assert ch["slopes"]["limp"]["mv_per_min"] == pytest.approx(20, abs=3)
@@ -184,7 +185,8 @@ def test_the_rested_voltage_against_time_in_each_state():
     s3.frame(0, "tx", P.SetPosture(posture=int(P.Posture.STAND), transition_ticks=50))
     s3.frame(200 * S, "tx", P.SetPosture(posture=int(P.Posture.REST), transition_ticks=50))
     _tel(s3, 0, 400)
-    seen = {st for _, st, _ in learn.states_of(s3.stream())[:4000]}, {st for _, st, _ in learn.states_of(s3.stream())[6000:]}
+    loads = [battery.LOADS[x] for x in battery.Pack.of(s3.stream()).table()["load"]]
+    seen = set(loads[:4000]), set(loads[6000:])
     assert seen == ({"standing"}, {"lying"})
     # no boot start in the recording: no charge from it
     s2 = _stream(seq0=False)
@@ -197,14 +199,16 @@ def test_a_state_seen_only_on_a_low_pack_is_not_charged_with_the_pack_s_steepeni
     # a minute's worth on a full pack (one boot) and 40 on the low one (another); light sleep, only on the low
     # pack, falls 20 there: 10 on a full pack. A fit blind to the level gives sleep the steepening.
     a = _stream(7)
+    a.frame(0, "tx", P.SetPosture(posture=int(P.Posture.STAND), transition_ticks=50))
     _tel(a, 0, 300, lambda t: 8000 - t / 3)
     b = _stream(8)
+    b.frame(0, "tx", P.SetPosture(posture=int(P.Posture.STAND), transition_ticks=50))
     _tel(b, 0, 150, lambda t: 7490 - t * 40 / 60)
     _tel(b, 150, 390, lambda t: 7390 - (t - 150) / 3, flags=0, mode=int(P.Mode.LIMP))
     b.log(150 * S, 1, "power: light sleep (30 s after A7 with nothing else): servos off (LIMP)")
     boots = [learn.charge_of(a.stream(), "a.krec"), learn.charge_of(b.stream(), "b.krec")]
     assert boots[1].servo_steps == [150.0]
-    ch = learn.charge(boots, learn.spec_numbers()["battery"])
+    ch = learn.charge(boots)
     assert set(ch["states_fitted"]) == {"standing", "asleep"}
     assert ch["slopes"]["standing"]["mv_per_min"] == pytest.approx(20, abs=1.5)
     assert ch["slopes"]["asleep"]["mv_per_min"] == pytest.approx(10, abs=1.5)
