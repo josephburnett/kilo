@@ -812,7 +812,7 @@ Where the code is not yet one path, one model and one stream.
 75. **Most of the loops' numbers are chosen.**
     - Gap: `python -m kilo.numbers CHOSEN` lists them, each with what would
       measure it. 13 bounds say how they stand to what the loop leaves over
-      (`kilo.logs refresh --evidence`); ten gains, waits and sway numbers are scored
+      (`kilo.logs refresh --evidence`), seven waits to how long what they wait for took; nine gains, waits and sway numbers are scored
       by what other values leave (`python -m kilo.logs scores`). Of those: the
       sway's two and the gyro offset's step are as good as any value tried;
       `[loops.percepts]` settle_s leaves a little less at 1.4 s than at 1.0 (8.9
@@ -821,7 +821,9 @@ Where the code is not yet one path, one model and one stream.
       recorded shows that they are needed; `[loops.battery]` follow_s and `[loops.walk]`
       error_offset_s leave least at the quickest tried, which their residual cannot
       judge: a pack or an offset that follows at once explains everything and
-      predicts nothing. The rest have no score.
+      predicts nothing. How long the attitude takes to settle has a score and no
+      recording to run it on (none has gravity against the attitude in a start's first
+      minute). The rest have no score.
     - Why: a wait too long or a gain too low shows only as Kilo being slow
       or unsteady, and nothing points at the number.
     - To close: the hands and knocks from recordings that say them (`python -m
