@@ -74,7 +74,7 @@ def test_a_changed_source_reaches_the_outputs_and_an_unchanged_output_is_not_tou
 def test_the_struct_holds_what_the_spec_and_the_macros_say(tmp_path):
     """kilo_model.h's fields are the spec's numbers, and what the board (gen.BOARD_MODEL) and the laptop's readers of
     recordings (gen.LAPTOP_LOOPS) have as macros of kilo_protocol.h is the same: compared by the compiler. The same
-    table fills one in another precision (fill), and kSizes names only numbers there are."""
+    table fills one in another precision (fill), and [built_in] has a reason for each it lists."""
     spec = gen.load_spec()
     out = ['#include "kilo_protocol.h"', '#include "kilo_model.h"', "constexpr kilo::Numbers<double> N;",
            "constexpr kilo::Numbers<float> F = [] { kilo::Numbers<float> f{}; f.loops.walk.fill(N.loops.walk); return f; }();",
@@ -96,7 +96,7 @@ def test_the_struct_holds_what_the_spec_and_the_macros_say(tmp_path):
         if isinstance(held[key], list):
             out.append(f"constexpr double m{i}[] = {macro}_INIT;")
         same("N." + key, held[key], f"m{i}" if isinstance(held[key], list) else macro)
-    assert len(out) > 1000 and set(gen.SIZES) <= set(held)
+    assert len(out) > 1000 and all(gen.built_in(spec).values())
     # each() names every one of them by the spec's key, and hands the field itself
     out += ["struct Set { int n = 0; template <class T> constexpr void operator()(const char* k, T& v) {",
             "  ++n; if constexpr (sizeof(T) == sizeof(double) && !__is_same(T, int32_t[2])) set(k, v); }",
@@ -130,3 +130,13 @@ def test_every_number_says_where_it_is_from():
         table = {k: v for k, v in spec["standing"].items() if k != key}
         with pytest.raises(gen.SpecError, match=wrong):
             gen.standings({**spec, "standing": table | ({} if text is None else {key: text})})
+
+
+def test_a_built_in_number_is_one_there_is_and_no_number_is_left_without_a_way_in():
+    spec = gen.load_spec()
+    with pytest.raises(gen.SpecError, match="built_in: of no number: loops.nothing"):
+        gen.built_in({**spec, "built_in": {**spec["built_in"], "loops.nothing": "x"}})
+    with pytest.raises(gen.SpecError, match="no code can be given stages"):
+        gen.built_in({**spec, "built_in": {k: v for k, v in spec["built_in"].items() if k != "stages"}})
+    with pytest.raises(gen.SpecError, match="on_the_laptop: of no chosen number: loops.eyes.level"):
+        gen.on_the_laptop({**spec, "on_the_laptop": {"loops.eyes.level": "x"}})

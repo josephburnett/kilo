@@ -1480,6 +1480,10 @@ Where the code is not yet one path, one model and one stream.
 
 341. **The main loop's own waits and the link's are chosen.**
     - Gap: `[loops.mind]`, `[loops.link]` and `[loops.feed] joints_div`.
+      Over boots 1 to 45 the mind was silent to a board it heard for longer than
+      the board waits (`WD_STOP_MS`, 500 ms) 68 times: 64 in a boot's first 20 s,
+      four later (b19 at 274 s, 0.6 s; b39 at 3187 s, b40 at 103 s and b42 at 219 s,
+      3.4 to 3.6 s). What held it up is not known.
     - Why: as 280, from the mind's side.
     - To close: the plan's `started_again`; the longest gap of each over the
       recorded boots, as `waits_told` has it of the answers to HELLO_REQ and
@@ -1518,3 +1522,11 @@ Where the code is not yet one path, one model and one stream.
     - Why: a run by itself sets none of them.
     - To close: a learning stage a table: the residual its loop leaves, scored
       for each number changed, over the recorded boots.
+
+346. **What a source is off by and how noisy it is, no code goes by.**
+    - Gap: nine of `[sources]` (the gyro's, the range's, the pack's, the board
+      clock's and the camera's `offset_*` and `noise_*`) are measured and read by
+      nothing but the account of the model.
+    - Why: a number nothing reads cannot be found wrong by what it does.
+    - To close: the checks (`cross/checks.h`) say a source is off by its own noise
+      in place of the bounds typed for each pair (`[loops.cross]`).

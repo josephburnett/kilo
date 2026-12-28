@@ -469,3 +469,22 @@ with = "hand"
 sets = []
 records = ["model.contact.stiffness_g_s2", "model.contact.damping_g_s"]
 tool = "python -m kilo.logs plot FILE --fields pitch,roll"
+
+[hi_hind_leg]
+items = [331, 160]
+what = "whether his left hind leg stops short of where it is sent while he waves, which would be why he leans to one side in it"
+do = "Press A3. While he holds the paw up, hold a protractor (or a phone's angle app) to his left hind thigh and to his body's side, seen square from the left, and write down the angle between them. Or take a photo square from the left and say in words what it shows. Say also whether his left hind foot is flat on the floor, on its edge, or off it. Three times."
+minutes = 5
+with = "tools"
+sets = []
+tool = "a number to type"
+
+[seated_pee_filmed]
+items = [332]
+what = "which way he goes when he pees from sitting, and what carries him then"
+do = "Let the random mode (A5) run until he pees from sitting, or ask for it from the laptop, and film him from the side, the camera low. Three times. Keep the film; say what his feet, his haunches and his tail do."
+minutes = 10
+with = "tools"
+sets = []
+tool = "python -m kilo.logs trick FILE"
+answered = [{ of = "PLAY_SHOWS", where = { move = "alive_pee_sit" }, n = 3 }]

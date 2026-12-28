@@ -249,7 +249,8 @@ struct EyeRig : MindRig {
     std::vector<Sent> s = body.of(KILO_MSG_SET_EYES);
     for (size_t i = from; i < s.size(); i++) {
       if (s[i].payload.size() != 4) continue;
-      Look l = {s[i].payload[0], s[i].payload[1], s[i].payload[2], s[i].payload[3]};
+      auto thirds = [&](int k) { return (uint8_t)(s[i].payload[k] * 3 / kEyes.level); };  // (as look() has them)
+      Look l = {s[i].payload[0], thirds(1), thirds(2), thirds(3)};
       const char* n = look_name(l);
       if (out.empty() || out.back() != n) out.push_back(n);
     }
