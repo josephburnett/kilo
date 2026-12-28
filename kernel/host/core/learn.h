@@ -110,7 +110,7 @@ struct kl_taken {
   int64_t t_us;
 };
 struct kl_counted {
-  int32_t why, limit_mv;  // why: enum NotCounted
+  int32_t why, limit_mv, before_mv;  // why: enum NotCounted; before: the limit the play met, 0: its move's first
 };
 struct kl_boot_charge {
   double span_s;
@@ -137,6 +137,8 @@ struct kl_sag {
   double seconds[kKlLoads], mv[kKlLoads], sd[kKlLoads], rms, rms_without;
 };
 
+constexpr int kKlGroups = 4;  // (learn_pack.cpp asserts them)
+constexpr int kKlLevelsAsked = 11;
 // A play as evidence (learn/play.h; learn_play.cpp puts it together), NAN and -1 where a number is not known.
 struct kl_play {
   char move[48], reason[32], why[256];
@@ -152,7 +154,12 @@ struct kl_play {
   int32_t by_watch, by_asking;  // whose numbers: the verdict of then, the predictor asked again
   double worst_deg, worst_nose_up, worst_roll;  // measured less the model
   int32_t own_path;           // a move with checks of its own
+  int32_t design;             // as recorded
   int32_t tips;               // the predictor asked again says he tips; -1: not asked
+  // What it asked of his leg servos where they held or gave way (loads: 1), by today's model along the keys he was sent, up to
+  // the one he was on the way to when they gave: s by group (enum servo_group) past each of [model.servo] load_levels_kgcm.
+  int32_t loads, gave_group;  // gave_group: the one that gave way; -1
+  float past_s[kKlGroups * kKlLevelsAsked];
 };
 // A run of a play's frames on one support, held: what he read over it less what today's model predicts (deg).
 struct kl_held_run {
@@ -187,6 +194,22 @@ struct kl_hold {
 struct kl_lasting {
   double mean, sd;
   int32_t off_zero;
+};
+// How well a number tells the boots it was not learned from, and a play put to the other boots' evidence (learn/held_out.h,
+// whose names these are).
+struct kl_held_out {
+  int32_t boots;
+  double left_out, left_out_sd, told, nothing;
+};
+struct kl_miss {
+  uint32_t boot;
+  double off, nothing;
+};
+struct kl_shown {
+  char move[48];
+  uint32_t boot;
+  int32_t design, outcome, legs, gave_group;
+  float past_s[kKlGroups * kKlLevelsAsked];
 };
 // A trot's diagonal (learn/rock.h), and what they say.
 constexpr int kKlRoll = 40;
@@ -267,8 +290,24 @@ double kl_charge_pct(double mv);
 void kl_sag_of(const void* pack, kl_sag_sums* o);
 void kl_sag_fit(const kl_sag_sums* boots, int n, kl_sag* o);
 
+void kl_held_out_middle(const double* boots, int n, int median, double told, kl_held_out* o);
+void kl_held_out_sag(const kl_sag_sums* boots, int n, const double* told, kl_held_out* o);
+void kl_held_out_misses(const kl_miss* misses, int n, kl_held_out* o);
+// Each play put to the evidence of the other boots: his balance, or with a body (its step past what was shown) his servos. What it
+// says of each (enum limit_says; -1: not judged), and whether that was wrong.
+void kl_judged(const kl_shown* plays, int n, const void* body, int32_t* says, int32_t* wrong);
+
+// How each bound a loop goes by stands to what the loop leaves over in the recording (learn/bound.h Stands, whose names these are):
+// how many there are something of, the first cap of them in o.
+struct kl_bound {
+  char number[48], what[64];
+  int32_t n, past;
+  double usual, most;
+};
+int kl_bounds(const void* r, kl_bound* o, int cap);
+
 // The plays of a recording, each on the model; its held runs; its held poses.
-int kl_plays(const void* r, const void* pack, kl_play* o, int cap);
+int kl_plays(const void* r, const void* pack, int loads, kl_play* o, int cap);  // loads: what they asked of his servos too
 int kl_held_runs(const void* r, const void* body, kl_held_run* o, int cap);
 int kl_holds(const void* r, kl_hold* o, int cap);
 const char* kl_outcome_name(int outcome);  // null past the last

@@ -58,7 +58,7 @@ from typing import Any
 
 import numpy as np
 
-from kilo.logs import battery, board, learn
+from kilo.logs import battery, board, flight, learn
 from kilo.protocol import kilo_protocol as P
 from kilo.protocol import kilo_spec
 
@@ -437,8 +437,8 @@ def residuals_of(s: Any, source: str = "", judged: list | None = None, readings:
             boot = int(s.meta.get("boot", -1) or -1)
     if judged is None:
         judged = [(p, watch.judged(p)) for p in watch.plays(s)]
-    r = readings if readings is not None else learn.read_stream(s, source)
-    bp, _ = battery.plays_of(s, source)
+    r = readings if readings is not None else learn.read_stream(s)
+    bp, _ = battery.plays_of(s)
     hold = kilo_spec.load()["model"]["servo"]["hold_kgcm"]
     return (trick_residuals(s, judged, bp, boot) + way_residuals(s, boot) + pose_residuals(s, r, bp, boot) + walk_residuals(r, boot)
             + battery_residuals(bp, boot) + play_residuals(s, r, bp, boot, hold) + board_residuals(s, boot))
@@ -467,7 +467,7 @@ def family_of(protocol: str | None) -> str:
 
 def boots_of(data_dir: Path) -> list[BootInfo]:
     """Each boot the folder's index.json lists, with its flight recordings (the whole boot's and its run
-    files: kilo.measure.score.boots joins their blocks, the fullest copy of each)."""
+    files: kilo.logs.flight.boots joins their blocks, the fullest copy of each)."""
     idx = json.loads((data_dir / "index.json").read_text())
     out = []
     for b in idx.get("boots", []):
@@ -505,8 +505,6 @@ def _cache_path(files: list[Path]) -> Path:
 
 def boot_residuals(b: BootInfo, cache: bool = True) -> list[Residual]:
     """A boot's residuals, from the cache when the recordings, the spec and the code are as they were."""
-    from kilo.measure import score
-
     if not b.files:
         return []
     cp = _cache_path(b.files)
@@ -515,7 +513,7 @@ def boot_residuals(b: BootInfo, cache: bool = True) -> list[Residual]:
             return [Residual(**x) for x in json.loads(cp.read_text())]
         except (ValueError, TypeError):
             pass
-    streams = score.boots([str(f) for f in b.files])
+    streams = dict(flight.boots(b.files))
     s = streams.get(b.boot)
     if s is None:
         return []

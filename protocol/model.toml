@@ -651,6 +651,19 @@ margin_min_each = 5            # plays that held, and that went over, before a m
 run_min_s = 0.5                # s: a run of frames on one support counts when held this long, from its first key and the servos' time on ...
 run_min_readings = 3           # ...with this many readings
 
+# When what is recorded is enough to go by: one rule for every learned number and for every limit. What a play is evidence
+# of is learn/play.h's, and whose it is [[bodies]]' and [designs]'. How a move stands by it: limits/limits.h. How a number
+# is put to the boots it was not learned from: learn/held_out.h. All chosen: no recording says how much is enough.
+[loops.evidence]
+held_min = 1                   # plays that held let a move play again: this many at least ...
+fell_share = 1.0               # ...and more than this many times those he fell in (or his legs gave way in); else it is refused
+thin_plays = 3                 # a limit that rests on fewer plays than this is told as thin; it is a limit all the same
+boots_min = 2                  # a number over the boots is written from this many boots on
+worse_sds = 1.0                # what it leaves of the boots left out may be this many of its own spreads over what it left when last written: further, it is told and not written
+draws = 200                    # that spread is over the boots drawn again this many times ...
+draws_min_boots = 3            # ...of this many boots at least
+own_turn_tol_dps = 0.1         # deg/s: a gait's own turn this close to the model's is the model's
+
 # How far the board corrects him in the poses he holds (kernel/mind/learn/held.h, on the laptop only). Chosen by hand.
 [loops.held]
 settle_s = 1.5                 # s: a posture counts as held this long after the last move or posture change

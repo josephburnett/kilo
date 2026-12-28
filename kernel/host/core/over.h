@@ -1,4 +1,4 @@
-// over: a recording run through the control loop's stages (replay.h), a call for every TELEMETRY with what they made of it:
+// over: a recording run through the control loop's stages (replay.h), a call with what they made of it:
 // what the learning takes of the mind's own beliefs.
 #ifndef KILO_HOST_CORE_OVER_H
 #define KILO_HOST_CORE_OVER_H
@@ -10,15 +10,15 @@
 
 namespace kilo {
 
-// Of the records up to until_us.
+// each(over, reading): after every record up to until_us; reading: with it a TELEMETRY was gone over.
 template <class F>
-void over_readings(const recording::Recording& r, F&& each, int64_t until_us = INT64_MAX) {
+void over_records(const recording::Recording& r, F&& each, int64_t until_us = INT64_MAX) {
   auto over = std::make_unique<Replay>();
   uint32_t seen = 0;
   const auto ran = [&]() {
-    if (over->reading().count == seen) return;  // (no reading gone over with this record)
+    const bool reading = over->reading().count != seen;
     seen = over->reading().count;
-    each(*over);
+    each(*over, reading);
   };
   for (const recording::Item& i : r.items()) {
     if (i.t_us > until_us) break;
@@ -30,6 +30,13 @@ void over_readings(const recording::Recording& r, F&& each, int64_t until_us = I
     ran();
   }
   if (over->finish()) ran();
+}
+// A call for every TELEMETRY.
+template <class F>
+void over_readings(const recording::Recording& r, F&& each, int64_t until_us = INT64_MAX) {
+  over_records(r, [&](const Replay& over, bool reading) {
+    if (reading) each(over);
+  }, until_us);
 }
 
 // The gyro's resting offset as a walk begins (deg/s): what gyro_offset had made of the readings before its first plan; where

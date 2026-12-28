@@ -27,7 +27,7 @@ def of(s: Any, source: str = "") -> list[dict[str, Any]]:
     """The recording's plays, each as kr_moves has it, with how it ended (learn.PlayFact) and whose body it was."""
     from kilo.logs import learn
 
-    facts = {f.t_us: f for f in learn.plays_of(s, source)}
+    facts = {f.t_us: f for f in learn.plays_of(s)}
     out = []
     for m in s.rec.moves():
         f = facts.get(m["t_us"])

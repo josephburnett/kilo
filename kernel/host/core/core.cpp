@@ -446,7 +446,7 @@ int kc_skill(const kc_body* b, const char* name, int at, kc_trick* t, char why[1
 // ---- the predictor and the rest finder
 void kc_balance(const char* move, int tips, int in_a_corner, kc_limit_says* o) {
   const limits::Verdict v = limits::balance(limits::spec_evidence(), move, tricks::move_design(move), tips != 0, in_a_corner != 0);
-  *o = {v.says, v.group, v.held, v.gave, 0, 0};
+  *o = {v.says, v.group, v.held, v.gave, v.thin(), 0, 0};
 }
 void kc_limit(const kc_body* b, const float* past_s, const kc_load_row* rows, int n, kc_limit_says* o) {
   ServoLoad asks;
@@ -460,7 +460,7 @@ void kc_limit(const kc_body* b, const float* past_s, const kc_load_row* rows, in
   }
   if (n >= 0) e.loads = given.data(), e.n_loads = (uint32_t)n;
   const limits::Verdict v = limits::load(e, asks, b->probe_step_s);
-  *o = {v.says, v.group, v.held, v.gave, v.kgcm, v.asks_s};
+  *o = {v.says, v.group, v.held, v.gave, v.thin(), v.kgcm, v.asks_s};
 }
 
 int kc_predict(const kc_body* b, const kc_trick* t, const float* from, int mirror, kc_prediction* o) {

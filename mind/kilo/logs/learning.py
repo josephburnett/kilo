@@ -1,0 +1,298 @@
+"""What his recordings teach the model, in the form everything else has (docs/how-it-works.md, "Learning"): the stages of
+``[learning]`` in protocol/streams.toml, run over the recordings by the one mechanism here.
+
+A stage over a boot reads one boot (its files joined: kilo.logs.flight.boots) and makes named streams of what it shows: how
+each play ended and what it asked of his servos, what it took from the pack, how each stretch of a walk turned him, how late
+each source was. They are kept, a list of rows a boot, in ``data/learned.json`` (KEPT), so what was learned from which recording
+is data: a change of the code or of the model shows there as the rows it changed.
+
+A stage over all boots reads those rows, as they are kept and nothing else, and makes numbers of the model: ``sets`` names
+them, and no other stage sets one of them (protocol/gen.py refuses it). Each comes with its evidence (Shows): the boots,
+the bodies and how many of what it rests on, and its residual, what it leaves of a boot it was not learned from
+(kernel/mind/learn/held_out.h). The evidence is kept beside the numbers, in ``[evidence]`` of protocol/learned.toml.
+
+Two kinds of number, and one rule each for what the residual does ([loops.evidence]):
+
+- a tally (``tally``: what he has been shown to do, what the hardware survived, the battery a move took) says what happened. It is
+  written whatever it leaves: a dip nobody expected must raise its move's limit. A residual that got worse is told.
+- an estimate (a turn, a ground share, a sag) says what will happen. When what it leaves of the boots left out got worse by
+  more than ``worse_sds`` of its own spread, it is told and not written: something changed that the number does not have.
+"""
+
+from __future__ import annotations
+
+import ctypes as C
+import functools
+import importlib
+import json
+import math
+from collections.abc import Callable, Iterable
+from dataclasses import dataclass, field
+from pathlib import Path
+from typing import Any
+
+from kilo import core
+from kilo.protocol import kilo_protocol as P
+from kilo.protocol import kilo_spec
+from kilo.protocol.kilo_streams import LEARNING
+
+KEPT = "learned.json"   # in the recordings folder
+BOOTS_MIN = P.LOOP_EVIDENCE_BOOTS_MIN      # a number over the boots is known from this many
+Rows = dict[int, list[dict[str, Any]]]     # a stream's rows, by boot
+
+
+# ---- what a learned number rests on ----------------------------------------------------------------------
+
+@dataclass
+class Shows:
+    """What the recordings show of one learned number (or of a table learned whole), and what that rests on."""
+    number: str                       # its path in the spec: "model.travel.walk_yaw_dps", "battery.draw"
+    by: str                           # the stage
+    boots: list[int]
+    n: int                            # how many ...
+    what: str                         # ... "straight stretches"
+    unit: str                         # of the number, or of what it leaves
+    told: Any = None                  # the model's now
+    value: Any = None                 # the recordings' (None: a table, which the stage writes itself)
+    sd: float | None = None           # over the boots
+    by_boot: dict[str, float] = field(default_factory=dict)
+    tol: float = 0.0                  # this close is the same
+    digits: int = 1                   # it is written with
+    tally: bool = False               # it says what happened, not what will
+    sets: bool = True                 # the refresh may write it (else its file is kept by hand)
+    refused: bool = False             # an estimate that leaves more of the boots left out than when it was last written
+    leaves: dict[str, float] = field(default_factory=dict)  # left_out, left_out_sd, told, nothing (held_out.h)
+    boots_min: int = BOOTS_MIN
+
+    @property
+    def off(self) -> float:
+        return self.value - self.told
+
+    @property
+    def differs(self) -> bool:
+        return self.value is not None and abs(self.off) > self.tol
+
+    @property
+    def writable(self) -> bool:
+        return len(self.boots) >= self.boots_min
+
+    @property
+    def text(self) -> str:
+        return f"{self.value:.{self.digits}f}"
+
+    def source(self) -> str:
+        """Its [model.about] source: where the number comes from."""
+        vals, n = list(self.by_boot.values()), self.digits
+        sd = f", sd {self.sd:.{n}f}" if self.sd is not None else ""
+        return (f"{self.n} {self.what} in {len(self.boots)} boots: {min(vals):+.{n}f} to {max(vals):+.{n}f} by boot{sd}; "
+                f"the middle over boots (python -m kilo.logs refresh over data/)")
+
+    def row(self, bodies: dict[int, int]) -> dict[str, Any]:
+        """Its row of [evidence] (what the model's number of now leaves is of the report alone: it goes with the number)."""
+        return {"by": self.by, "bodies": sorted({bodies[b] for b in self.boots}), "boots": sorted(self.boots), "n": self.n,
+                "what": self.what, "unit": self.unit, **{k: v for k, v in self.leaves.items() if k != "told"},
+                **self._now(bodies)}
+
+    def _now(self, bodies: dict[int, int]) -> dict[str, Any]:
+        """The same of the boots of the body he has alone, where others are among them."""
+        now = [v for b, v in self.by_boot.items() if bodies[int(b)] == P.BODY]
+        return {"now": round(sum(now) / len(now), self.digits + 1), "now_boots": len(now)} if 0 < len(now) < len(self.by_boot) else {}
+
+
+def worse(now: dict[str, Any], was: dict[str, Any] | None) -> bool:
+    """What a number leaves of the boots left out got worse since it was last written ([loops.evidence] worse_sds)."""
+    if was is None or "left_out" not in now or "left_out" not in was:
+        return False
+    return now["left_out"] > was["left_out"] + P.LOOP_EVIDENCE_WORSE_SDS * was.get("left_out_sd", 0.0)
+
+
+# ---- the residual on what a number was not learned from: the library's -------------------------------------
+
+def _leaves(o: Any) -> dict[str, float]:
+    return {k: float(f"{v:.3g}") for k, v in core.as_dict(o).items() if k != "boots" and not math.isnan(v)}
+
+
+def leaves_middle(by_boot: Iterable[float], told: float, median: bool = False) -> dict[str, float]:
+    """Of a number that is the mean (the median) of the boots' own."""
+    v, o = list(by_boot), core.struct("kl_held_out")()
+    core.lib().kl_held_out_middle(core.doubles(v), len(v), median, told, C.byref(o))
+    return _leaves(o)
+
+
+def leaves_sag(sums: Any, n: int, told: list[int]) -> dict[str, float]:
+    o = core.struct("kl_held_out")()
+    core.lib().kl_held_out_sag(sums, n, core.doubles(told), C.byref(o))
+    return _leaves(o)
+
+
+def leaves_misses(misses: list[tuple[int, float, float]]) -> dict[str, float]:
+    """Of what was told before each came: (boot, how far off it was, how far off with no number)."""
+    o = core.struct("kl_held_out")()
+    core.lib().kl_held_out_misses((core.struct("kl_miss") * (len(misses) + 1))(*misses), len(misses), C.byref(o))
+    return _leaves(o)
+
+
+# ---- the mechanism -----------------------------------------------------------------------------------------
+
+def _call(fn: str) -> Callable[..., Any]:
+    module, name = fn.split(".")
+    return getattr(importlib.import_module(f"kilo.logs.{module}"), name)
+
+
+def _plain(v: Any) -> Any:
+    """As it is kept: seven digits of a number that is not whole, None for one not known."""
+    if isinstance(v, float):
+        return float(f"{v:.7g}") if math.isfinite(v) else None
+    if isinstance(v, dict):
+        return {str(k): _plain(x) for k, x in v.items()}
+    return [_plain(x) for x in v] if isinstance(v, (list, tuple)) else v
+
+
+@dataclass
+class Kept:
+    """What the stages over a boot made: per boot its body, and each stream's rows."""
+    bodies: dict[int, int] = field(default_factory=dict)
+    rows: dict[str, Rows] = field(default_factory=dict)
+    bad: list[str] = field(default_factory=list)         # the files that could not be read (not kept)
+
+    def of(self, stream: str) -> Rows:
+        return self.rows.get(stream, {})
+
+    def text(self) -> str:
+        """data/learned.json: a row a line, so that a change shows as the rows it changed."""
+        line = lambda x: json.dumps(x, separators=(",", ":"))  # noqa: E731
+        out = []
+        for boot in sorted(self.bodies):
+            streams = [f'  "{name}": [\n   ' + ",\n   ".join(map(line, of[boot])) + "\n  ]"
+                       for name, of in sorted(self.rows.items()) if of.get(boot)]
+            out.append(f' "{boot}": {{' + ",\n".join([f'\n  "body": {self.bodies[boot]}', *streams]) + "\n }")
+        return "{\n" + ",\n".join(out) + "\n}\n"
+
+    @classmethod
+    def read(cls, text: str) -> "Kept":
+        out = cls()
+        for boot, x in json.loads(text).items():
+            out.bodies[int(boot)] = x.pop("body")
+            for name, rows in x.items():
+                out.rows.setdefault(name, {})[int(boot)] = rows
+        return out
+
+
+def over_boots(paths: Iterable[str | Path], learned: str | None = None, stages: Iterable[str] | None = None) -> Kept:
+    """The stages over a boot, run over every boot in the recordings named; ``stages``: only those. ``learned``: the
+    learned.toml whose travel numbers the model has (default the repository's)."""
+    from kilo.logs import flight, walks
+
+    model, out = walks.live_model(learned), Kept()
+    run = [s for s in LEARNING.values() if s.over == "boot" and (stages is None or s.name in stages)]
+    for boot, s in flight.boots(paths, out.bad):
+        if not boot:
+            continue  # (the card was not read yet: of no boot anybody can name)
+        out.bodies[boot] = s.rec.says["body"]
+        for st in run:
+            made = _call(st.fn)(s, model)
+            for name, rows in zip(st.makes, made if len(st.makes) > 1 else (made,)):
+                if rows:
+                    out.rows.setdefault(name, {})[boot] = _plain(rows)
+    return out
+
+
+def over_all(kept: Kept, learned: str, stages: Iterable[str] | None = None, accept: Iterable[str] = ()
+             ) -> tuple[str, list[Shows], list[str]]:
+    """The stages over all boots (``stages``: only those): learned.toml with the tables they write, what they show of every
+    number, and what is not written, with why. An estimate that got worse is refused, but for those in ``accept``."""
+    shows: list[Shows] = []
+    held: list[str] = []
+    was = evidence(learned)
+    for st in LEARNING.values():
+        if st.over != "all" or not st.fn or (stages is not None and st.name not in stages):
+            continue
+        out, more, why = _call(st.fn)(kept, learned)
+        held += why
+        for x in more:
+            if not worse(x.row(kept.bodies), was.get(x.number)):
+                continue
+            x.refused = not x.tally and x.number not in accept
+            held.append(f"{x.number}: off by {x.leaves['left_out']:g} {x.unit} on a boot left out, {was[x.number]['left_out']:g} when it was last "
+                        "written: WORSE" + (f"; not written (refresh --accept {x.number} takes it)" if x.refused else ""))
+        if not any(x.refused for x in more if x.value is None):  # (a table the stage wrote)
+            learned = out
+        shows += more
+    return learned, shows, held
+
+
+def rows_of(shows: list[Shows], bodies: dict[int, int], learned: str, written: Iterable[str] = ()) -> dict[str, dict[str, Any]]:
+    """[evidence] after these: of a number the recordings still show as it is, or that was just ``written``, or of a table,
+    what they are; one they put elsewhere keeps what it was written with (never written: it rests on nothing)."""
+    out, written = dict(evidence(learned)), set(written)
+    for x in shows:
+        if x.refused:
+            continue
+        if x.value is None and x.boots or not x.differs or x.number in written:
+            out[x.number] = x.row(bodies)
+        elif x.number not in out:
+            out[x.number] = {"by": x.by, "bodies": [], "boots": [], "n": 0, "what": x.what, "unit": x.unit}
+    return out
+
+
+# ---- [evidence] in learned.toml -----------------------------------------------------------------------------
+
+_HEAD = """[evidence]
+"""
+
+
+def evidence(learned: str | None = None) -> dict[str, dict[str, Any]]:
+    return kilo_spec.load(learned).get("evidence", {})
+
+
+def _toml(v: Any) -> str:
+    return "{ " + ", ".join(f"{k} = {_toml(x)}" for k, x in v.items()) + " }" if isinstance(v, dict) else json.dumps(v)
+
+
+def with_evidence(learned: str, rows: dict[str, dict[str, Any]]) -> str:
+    """learned.toml with its [evidence], the last of its tables, replaced."""
+    at = learned.index("\n" + _HEAD) + 1
+    return learned[:at] + _HEAD + "".join(f'"{k}" = {_toml(rows[k])}\n' for k in sorted(rows))
+
+
+@functools.cache
+def _bodies() -> list[int]:
+    return sorted(P.BODIES)
+
+
+def cautions(number: str, e: dict[str, Any]) -> list[str]:
+    """What makes little of a learned number: told, by [loops.evidence]; nothing goes by it but the reader."""
+    out = []
+    if len(e["boots"]) < BOOTS_MIN:
+        out.append(f"it rests on {len(e['boots']) or 'no'} boot{'' if len(e['boots']) == 1 else 's'}")
+    if e["boots"] and _bodies()[-1] not in e["bodies"]:
+        out.append("no boot of the body he has now is among them")
+    if "left_out" in e and "nothing" in e and e["left_out"] >= e["nothing"]:
+        out.append(f"it tells a boot left out no better ({e['left_out']:g} {e['unit']}) than no number would ({e['nothing']:g})")
+    return out
+
+
+def spans(boots: list[int]) -> str:
+    """1, 2, 3, 7 as "1 to 3, 7"."""
+    out: list[list[int]] = []
+    for b in boots:
+        if out and b == out[-1][-1] + 1:
+            out[-1].append(b)
+        else:
+            out.append([b])
+    return ", ".join(str(r[0]) if len(r) == 1 else f"{r[0]} to {r[-1]}" for r in out)
+
+
+def evidence_report(rows: dict[str, dict[str, Any]]) -> list[str]:
+    """Every learned number with what it rests on and what it leaves of a boot it was not learned from."""
+    out = []
+    for k, e in rows.items():
+        boots = f" in boots {spans(e['boots'])} (body {', '.join(map(str, e['bodies']))})" if e["boots"] else ""
+        left = f"; {e['past']} past it, all but one in a thousand within {e['usual']:g} {e['unit']}" if "usual" in e else "" if "left_out" not in e else (f"; off by {e['left_out']:g} {e['unit']} on a boot left out"
+                                              + (f" (+- {e['left_out_sd']:g})" if "left_out_sd" in e else "")
+                                              + (f", {e['nothing']:g} with no number" if "nothing" in e else ""))
+        out.append(f"{k}: {e['n']} {e['what']}{boots}{left}")
+        if "now" in e:
+            out.append(f"  of the body he has now alone: {e['now']:g} {e['unit']}, {e['now_boots']} of the {len(e['boots'])} boots")
+        out += [f"  CAUTION: {c}" for c in cautions(k, e)]
+    return out

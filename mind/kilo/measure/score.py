@@ -43,33 +43,12 @@ from kilo.tricks import dynamics as D
 
 A16 = 16.0
 
-# ---- the recordings, one stream per boot -------------------------------------------------------------
+# ---- the recordings -------------------------------------------------------------
 def default_files() -> list[str]:
     """Every recording in the repository's data/ (kilo.log.DEFAULT_DIR), its sub-folders too."""
     from kilo.log import DEFAULT_DIR
 
     return sorted(glob.glob(str(DEFAULT_DIR) + "/**/*.krec", recursive=True))
-
-
-def boots(paths) -> dict[int, flight.Stream]:
-    """Every block of every file once ((boot, seq): the fullest copy), one Stream per boot."""
-    best: dict[tuple[int, int], tuple[int, bytes]] = {}
-    for p in paths:
-        try:
-            _, data = flight.read_file(p)
-        except (ValueError, OSError):
-            continue
-        for b in flight.parse_blocks(data).blocks:
-            if b.problem and b.problem != "cut":
-                continue
-            raw = data[b.offset:b.offset + b.have]
-            if (b.boot, b.seq) not in best or len(raw) > best[(b.boot, b.seq)][0]:
-                best[(b.boot, b.seq)] = (len(raw), raw)
-    by: dict[int, list[tuple[int, bytes]]] = defaultdict(list)
-    for (boot, seq), (_, raw) in best.items():
-        by[boot].append((seq, raw))
-    return {boot: flight.parse_blocks(b"".join(r for _, r in sorted(parts)), {"boot": boot})
-            for boot, parts in sorted(by.items())}
 
 
 # ---- a segment ------------------------------------------------------------------------------------------
@@ -182,7 +161,7 @@ def load_segments(paths=None, tricks: bool = False) -> list[Segment]:
         out += [Segment.from_json(x) for x in (d["segments"] if isinstance(d, dict) else d)]
     rec = [p for p in paths if not str(p).endswith(".json")]
     if rec:
-        for boot, s in boots(rec).items():
+        for boot, s in flight.boots(rec):
             out += segments_of(boot, s, tricks=tricks)
     return [s for s in out if s.boot not in P.LOOP_FIT_LEFT_OUT_BOOTS]
 

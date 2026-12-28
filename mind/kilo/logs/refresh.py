@@ -1,199 +1,64 @@
 """``python -m kilo.logs refresh [DIR] [--write] [--check]``: everything the repository derives from the
 recordings folder (default its data/), brought up to date in one step after every fetch.
 
-In this order:
-
 1. **the index** (``DIR/index.json``, kilo.logs.index): every file listed, the observations too, each
    entry described by the code of now, the notes kept;
-2. **the battery table and the hardware's bounds** (``[battery.pack]``, ``[battery.bounds]`` and
-   ``move_floor_mv`` in protocol/learned.toml): exactly what ``kilo log battery --write DIR`` writes (it is run
-   here), refused as it refuses: when the recordings are behind the table (a new card or pack: that command's
-   ``--card-reset`` or ``--new-pack``); and **what he has been shown to do** (``[limits]``, kilo.logs.limits);
-3. **each gait's own turn** (``[model.travel]`` ``*_yaw_dps`` walking straight, ``*_turn_yaw_dps`` turning in
-   place, kilo.logs.walks): the mean over boots of what the walks show, against the spec's. One that differs
-   by more than OWN_TOL is reported; with ``--write`` its new value (one decimal) and its ``[model.about]``
-   source are written, when it is measured in MIN_BOOTS boots or more (fewer: reported, not written, and not
-   counted as stale);
-4. **how far each gait goes of what its feet push** (``[model.travel]`` ``*_ground_frac``, kilo.logs.walks): the mean over
-   boots of the walks toward a wall that count, against the spec's, reported and written the same way when it is
-   further off than such a walk may be out (``[loops.travel]`` ``ground_err_max``);
-5. **how late each source is** (``[sources]`` ``lag_ms``, kilo.logs.sources): the middle over the boots that say,
-   against the model's, reported the same way when it is further off than ``[loops.cross]`` ``lag_tol_ms`` and the
-   boots' own spread, from ``lag_boots_min`` boots on. It is kept by hand (protocol/model.toml): never written.
+2. **what each boot shows** (``DIR/learned.json``) and **what the model learns from all of them** (protocol/learned.toml):
+   the stages of ``[learning]`` in protocol/streams.toml, run by kilo.logs.learning, with what each learned number rests on and
+   what it leaves of a boot it was not learned from (``[evidence]``). The tables (the battery, what he has been shown to do)
+   are written each time. A single number that the recordings put elsewhere, further than its tolerance and from
+   ``[loops.evidence]`` ``boots_min`` boots or more, is told, and written with ``--write``. The battery table is refused when the
+   recordings are behind it (a new card or pack: ``kilo log battery --card-reset`` or ``--new-pack``); an estimate that leaves
+   more of the boots left out than when it was last written is told and refused (``--accept NUMBER`` takes it).
 
-It writes no file of the spec but learned.toml. What is generated from the spec is not its business: every build
-and every import makes that (protocol/gen.py).
+It writes no file of the spec but learned.toml: a source's lag, kept by hand in protocol/model.toml, is only told. What is
+generated from the spec is not its business: every build and every import makes that (protocol/gen.py).
 
 Idempotent: a second run finds nothing to do. ``--check`` writes nothing and exits 1 when any of it is stale
-(``test_data_is_refreshed`` runs it). What it derives from the folder is cached (CACHE_DIR) under the folder's
-files, the spec and this checkout's code (CODE), so a check of a folder that has not changed takes a moment;
-reading data/ afresh takes a minute or two.
+(``test_data_is_refreshed`` runs it). ``--evidence`` prints what every learned number rests on. What it derives from the folder is
+cached (CACHE_DIR) under the folder's files, the spec and this checkout's code (CODE), so a check of a folder that has not
+changed takes a moment; reading data/ afresh takes a minute or two.
 """
 
 from __future__ import annotations
 
 import argparse
-import contextlib
 import hashlib
-import io
 import json
-import statistics
 import sys
-import tempfile
 from dataclasses import asdict, dataclass, field
 from pathlib import Path
 from typing import Any, Callable
 
 from kilo import protocol
-from kilo.protocol import kilo_protocol as P
+from kilo.logs import learning
+from kilo.logs.learning import Shows
 from kilo.protocol import kilo_spec
 
 REPO = Path(__file__).resolve().parents[3]
-OWN_TOL = 0.1          # deg/s: an own turn this close to the mean over boots is the mean
-MIN_BOOTS = 2          # an own turn or a ground share is written only from this many boots or more
-CACHE_VERSION = 7
+CACHE_VERSION = 8
 CODE = (("mind/kilo", (".py",)), ("kernel/mind", (".h", ".cpp")), ("kernel/host/core", (".h", ".cpp")))  # what derives
 CACHE_DIR = Path.home() / ".cache" / "kilo" / "refresh"
 HINT = "run python -m kilo.logs refresh"
 
 
 @dataclass
-class Learned:
-    """A number of the model the recordings measure over the boots: the spec's and theirs."""
-    table: str               # its table and key: "model.travel", "walk_turn_yaw_dps"
-    key: str
-    unit: str
-    spec: float
-    mean: float              # over the boots
-    by_boot: dict[str, float]
-    sd: float | None
-    count: int               # of what each boot's is made of
-    what: str                # ... "straight stretches"
-    tol: float               # this close is the same
-    boots_min: int           # known from this many boots or more
-    tool: str                # what measures it
-    digits: int = 1          # it is written with
-    sets: bool = True        # --write sets it (learned.toml's); else a person does (model.toml's)
-
-    @property
-    def boots(self) -> int:
-        return len(self.by_boot)
-
-    @property
-    def off(self) -> float:
-        return self.mean - self.spec
-
-    @property
-    def differs(self) -> bool:
-        return abs(self.off) > self.tol
-
-    @property
-    def writable(self) -> bool:
-        return self.boots >= self.boots_min
-
-    @property
-    def stale(self) -> bool:
-        return self.differs and self.writable
-
-    @property
-    def value(self) -> str:
-        return f"{self.mean:.{self.digits}f}"
-
-    def source(self) -> str:
-        """Its [model.about] source: where the number comes from."""
-        vals = list(self.by_boot.values())
-        n = self.digits
-        sd = f", sd {self.sd:.{n}f}" if self.sd is not None else ""
-        return (f"{self.count} {self.what} in {self.boots} boots: {min(vals):+.{n}f} to {max(vals):+.{n}f} by boot{sd}; "
-                f"the mean over boots ({self.tool} over data/)")
-
-
-@dataclass
 class Derived:
     """What the folder gives, before anything is written."""
     index: str                       # index.json's text
-    learned: str                     # learned.toml with the battery table, its bounds and the limits the recordings give
-    battery_held: str | None         # why the battery table is not written (the recordings behind it)
-    numbers: list[Learned] = field(default_factory=list)
+    kept: str                        # learned.json's
+    learned: str                     # learned.toml with the tables the recordings give
+    held: list[str] = field(default_factory=list)       # what is not written, or got worse, and why
+    shows: list[Shows] = field(default_factory=list)
 
 
 # ---- deriving ----------------------------------------------------------------------------------
 
-def _battery(folder: Path, learned: str) -> tuple[str, str | None]:
-    """learned.toml as ``kilo log battery --write folder`` leaves it (run on a copy), and why it would not write."""
-    from kilo.logs import battery
-
-    with tempfile.TemporaryDirectory() as tmp:
-        copy = Path(tmp) / kilo_spec.LEARNED.name
-        copy.write_text(learned)
-        args = argparse.Namespace(learned=str(copy), files=[str(folder)], new_pack=None, card_reset=None, json=False,
-                                  write=True)
-        err = io.StringIO()
-        with contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(err):
-            rc = battery.main(args)
-        if rc != 0:
-            why = next((ln for ln in err.getvalue().splitlines() if ln.startswith("not written")),
-                       err.getvalue().strip() or f"kilo log battery exited {rc}")
-            return learned, why
-        return copy.read_text(), None
-
-
-def _limits(folder: Path, learned: str) -> str:
-    """learned.toml with [limits] as the recordings give it."""
-    from kilo.logs import limits, walks
-
-    return limits.with_evidence(learned, limits.evidence([folder], walks.live_model(learned)))
-
-
-def own_turns(folder: Path, learned: str) -> list[Learned]:
-    """Each gait and motion the engine's walks in the folder show, its own turn against the spec's."""
-    from kilo.logs import walks
-
-    travel = kilo_spec.load(learned)["model"]["travel"]
-    out = []
-    for g in walks.turning(walks.data_facts(folder), walks.live_model(learned)):
-        if not g["stretches"]:
-            continue
-        key = f"{g['gait']}_{'yaw_dps' if g['motion'] == 'straight' else 'turn_yaw_dps'}"
-        what = "turns in place" if g["motion"] == "turn" else "straight stretches"
-        out.append(Learned("model.travel", key, "deg/s", float(travel[key]), float(g["own_mean_dps"]), dict(g["own_by_boot"]),
-                           g["own_sd_dps"], int(g["stretches"]), what, OWN_TOL, MIN_BOOTS, "kilo.logs.walks"))
-    return out
-
-
-def ground_shares(folder: Path, learned: str) -> list[Learned]:
-    """How far each gait goes of what its feet push, over the walks toward a wall that count, against the spec's."""
-    from kilo.logs import walks
-
-    travel = kilo_spec.load(learned)["model"]["travel"]
-    out = []
-    for g in walks.ground(walks.data_facts(folder), walks.live_model(learned)):
-        by: dict[str, list[float]] = {}
-        for w in g["walks"]:
-            if w["counted"]:
-                by.setdefault(str(w["boot"]), []).append(w["ground_frac"])
-        if by:
-            boots = {b: statistics.fmean(v) for b, v in by.items()}
-            key = f"{g['gait']}_ground_frac"
-            out.append(Learned("model.travel", key, "of the push", float(travel[key]), statistics.fmean(boots.values()), boots, g["sd"],
-                               g["counted"], "walks toward a wall", P.LOOP_TRAVEL_GROUND_ERR_MAX, MIN_BOOTS, "kilo.logs.walks", digits=2))
-    return out
-
-
-def source_lags(folder: Path) -> list[Learned]:
-    """How late each source is against the one it is held to ([sources] lag_ms), over the boots that say."""
-    from kilo.logs import sources
-
-    return [Learned(f"sources.{x['source']}", "lag_ms", "ms", x["told_ms"], x["lag_ms"], x["by_boot"], x["spread_ms"], len(x["by_boot"]),
-                    "lags", max(P.LOOP_CROSS_LAG_TOL_MS, x["spread_ms"]), P.LOOP_CROSS_LAG_BOOTS_MIN, "kilo.logs.sources", sets=False)
-            for x in sources.over_boots(folder) if x["told_ms"] is not None]
-
-
-def _key(folder: Path, learned: str) -> str:
+def _key(folder: Path, learned: str, accept: tuple[str, ...]) -> str:
     """The cache's key: the folder's files (names, sizes, times), its index, the spec, the code that derives."""
     from kilo.logs import index
 
-    h = hashlib.sha1(f"{CACHE_VERSION}:{folder.resolve()}".encode())
+    h = hashlib.sha1(f"{CACHE_VERSION}:{folder.resolve()}:{accept}".encode())
     for text in (learned, *(p.read_text() for p in kilo_spec.paths() if p != kilo_spec.LEARNED)):
         h.update(text.encode())
     for rel in sorted(index.data_files(folder)):
@@ -208,21 +73,21 @@ def _key(folder: Path, learned: str) -> str:
     return h.hexdigest()[:24]
 
 
-def derive(folder: Path, learned: str, cache: bool = True) -> Derived:
-    """What the folder gives: the index, learned.toml's battery sections, the own turns (cached)."""
+def derive(folder: Path, learned: str, cache: bool = True, accept: tuple[str, ...] = ()) -> Derived:
+    """What the folder gives: the index, what each boot shows, what the model learns of it (cached)."""
     from kilo.logs import index
 
-    cp = CACHE_DIR / f"{_key(folder, learned)}.json"
+    cp = CACHE_DIR / f"{_key(folder, learned, accept)}.json"
     if cache and cp.exists():
         try:
             d = json.loads(cp.read_text())
-            return Derived(d["index"], d["learned"], d["battery_held"], [Learned(**o) for o in d["numbers"]])
+            return Derived(d["index"], d["kept"], d["learned"], d["held"], [Shows(**o) for o in d["shows"]])
         except (ValueError, TypeError, KeyError):
             pass
     ix = index.text(index.build(folder, index.load(folder)))
-    new, held = _battery(folder, learned)
-    new = _limits(folder, new)
-    d = Derived(ix, new, held, own_turns(folder, learned) + ground_shares(folder, learned) + source_lags(folder))
+    kept = learning.over_boots([folder], learned)
+    new, shows, held = learning.over_all(kept, learned, accept=accept)
+    d = Derived(ix, kept.text(), new, held, shows)
     if cache:
         CACHE_DIR.mkdir(parents=True, exist_ok=True)
         tmp = cp.with_suffix(".part")
@@ -249,6 +114,16 @@ def _index_lines(old: str, new: str) -> list[str]:
     out += [f"index: {k} gone" for k in a if k not in b]
     out += [f"index: {k} changed" for k in b if k in a and a[k] != b[k]]
     return out or ["index: changed (its layout)"]
+
+
+def _kept_lines(old: str, new: str) -> list[str]:
+    """Which boots' rows of which streams came, went or changed."""
+    a, b = (learning.Kept.read(t or "{}") for t in (old, new))
+    out: dict[str, list[int]] = {}
+    for name in sorted({*a.rows, *b.rows}):
+        out[name] = [boot for boot in sorted({*a.of(name), *b.of(name)}) if a.of(name).get(boot) != b.of(name).get(boot)]
+    return [f"what the boots show: {name} of boots {', '.join(map(str, boots))}" for name, boots in out.items() if boots] or \
+        [f"{learning.KEPT}: changed (its layout)"]
 
 
 def _battery_lines(old: str, new: str) -> list[str]:
@@ -305,48 +180,63 @@ class Result:
     held: list[str] = field(default_factory=list)      # what the folder says that is not written, and why
     wrote: list[str] = field(default_factory=list)     # the files written
     partial: list[str] = field(default_factory=list)   # the boots the folder holds only a part of
+    evidence: list[str] = field(default_factory=list)  # what each learned number rests on (learning.evidence_report)
+
+
+def _show_line(o: Shows) -> str:
+    left = "" if "told" not in o.leaves else f"; the spec's leaves {o.leaves['told']:g} over them, {o.leaves['left_out']:g} on one left out" \
+        if "left_out" in o.leaves else f"; the spec's leaves {o.leaves['told']:g}"
+    return (f"{o.number} {o.told:+.{o.digits}f} {o.unit} in the spec, the recordings {o.value:+.2f} ({o.off:+.2f}; "
+            f"{o.n} {o.what} in {len(o.boots)} boots{'' if o.sd is None else f', sd {o.sd:.{o.digits}f}'}{left})")
 
 
 def refresh(folder: Path, write: bool = True, write_model: bool = False, cache: bool = True,
-            path: Path = kilo_spec.LEARNED) -> Result:
-    """Everything derived from the folder: what is stale, what changed; written unless not write (and the own
-    turns only with write_model). path: the learned.toml (default the repository's)."""
+            path: Path = kilo_spec.LEARNED, accept: tuple[str, ...] = ()) -> Result:
+    """Everything derived from the folder: what is stale, what changed; written unless not write (and the single
+    numbers only with write_model). path: the learned.toml (default the repository's)."""
     from kilo.cli_model import about_set, toml_set
-    from kilo.logs import index
+    from kilo.logs import index, plan
 
     res = Result()
     old = path.read_text()
-    d = derive(folder, old, cache)
+    d = derive(folder, old, cache, accept)
     res.partial = [f"boot {b['boot']}: partial, up to {b['partial_to_s']} s (Kilo was still in it at the fetch; the next "
                    "fetch replaces it)" for b in json.loads(d.index).get("boots", []) if b["partial_to_s"] is not None]
-    ix_path = folder / index.INDEX
-    old_ix = ix_path.read_text(encoding="utf-8") if ix_path.exists() else ""
-    if d.index != old_ix:
-        res.stale.append("data/index.json does not list the folder's files as they are")
-        res.lines += _index_lines(old_ix, d.index)
-        if write:
-            index.write(folder, d.index)
-            res.wrote.append(str(ix_path))
-    new = old
-    if d.battery_held:
-        res.held.append(f"battery: {d.battery_held}")
+    for name, text, lines in ((index.INDEX, d.index, _index_lines), (learning.KEPT, d.kept, _kept_lines)):
+        p = folder / name
+        was = p.read_text(encoding="utf-8") if p.exists() else ""
+        if text != was:
+            res.stale.append(f"{name} is not what the folder's files give")
+            res.lines += lines(was, text)
+            res.lines += plan.newly(folder, was, text) if name == learning.KEPT else []
+            if write:
+                index.write(folder, text, name)
+                res.wrote.append(str(p))
+    res.held += d.held
     if d.learned != old:
         res.stale.append("the battery table, its bounds or the limits in protocol/learned.toml are not what the recordings give")
         res.lines += [*_battery_lines(old, d.learned), *_limit_lines(old, d.learned)] or ["learned.toml: its layout changed"]
-        new = d.learned
-    for o in d.numbers:
-        if not o.differs:
+    new, written = d.learned, []
+    for o in d.shows:
+        if not o.differs or o.refused:
             continue
-        line = (f"{o.table.removeprefix('model.')}: {o.key} {o.spec:+.{o.digits}f} {o.unit} in the spec, the recordings {o.mean:+.2f} ({o.off:+.2f}; "
-                f"{o.count} {o.what} in {o.boots} boots{'' if o.sd is None else f', sd {o.sd:.{o.digits}f}'})")
+        line = _show_line(o)
         if not o.writable:
             res.held.append(line + f": measured in fewer than {o.boots_min} boots, not written")
             continue
-        res.stale.append(f"[{o.table}] {o.key} is not what the recordings show over the boots "
+        table, key = o.number.rsplit(".", 1)
+        res.stale.append(f"[{table}] {key} is not what the recordings show over the boots "
                          f"({'python -m kilo.logs refresh --write' if o.sets else 'protocol/model.toml: set it, and says.lag, by hand'})")
         res.lines.append(line + ("" if write_model and o.sets else ": --write sets it" if o.sets else ": protocol/model.toml has it, by hand"))
         if write_model and o.sets:
-            new = about_set(toml_set(new, o.table, o.key, o.value), f"{o.table.removeprefix('model.')}.{o.key}", o.source())
+            new = about_set(toml_set(new, table, key, o.text), o.number.removeprefix("model."), o.source())
+            written.append(o.number)
+    rows = learning.rows_of(d.shows, learning.Kept.read(d.kept).bodies, new, written)
+    if rows != learning.evidence(new):
+        res.stale.append("[evidence] in protocol/learned.toml is not what the learned numbers rest on")
+        res.lines += [f"evidence: {k}: {r['n']} {r['what']} in {len(r['boots'])} boots" for k, r in rows.items() if learning.evidence(new).get(k) != r]
+        new = learning.with_evidence(new, rows)
+    res.evidence = learning.evidence_report(rows)
     if write and new != old:
         path.write_text(new)
         if path == kilo_spec.LEARNED:
@@ -358,7 +248,7 @@ def refresh(folder: Path, write: bool = True, write_model: bool = False, cache: 
 def report(res: Result, write: bool) -> str:
     L = list(res.lines)
     L += res.partial
-    L += [f"not written: {h}" for h in res.held]
+    L += [f"told: {h}" for h in res.held]
     if res.wrote:
         L += [f"wrote {w}" for w in res.wrote]
     elif not res.stale:
@@ -398,6 +288,8 @@ def main(args: argparse.Namespace) -> int:
         print(f"{folder} is not the repository's data/: its recordings do not write the repository's spec "
               "(--check only)", file=sys.stderr)
         return 1
-    res = refresh(folder, write=not args.check, write_model=args.write, cache=not args.no_cache)
+    res = refresh(folder, write=not args.check, write_model=args.write, cache=not args.no_cache, accept=tuple(args.accept or ()))
     print(report(res, not args.check))
+    if args.evidence:
+        print("\n".join(res.evidence))
     return 1 if args.check and res.stale else 0
