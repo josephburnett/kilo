@@ -12,10 +12,10 @@ import sys
 from pathlib import Path
 from typing import Any, NoReturn
 
-from kilo.logs import events, flight, said
+from kilo.logs import card, events, flight, said
 from kilo.protocol import kilo_protocol as P
 
-__all__ = ["P", "Path", "Run", "brought", "check", "events", "fail", "flight", "holds", "json", "said", "shown", "sys"]
+__all__ = ["P", "Path", "Run", "brought", "card", "check", "events", "fail", "flight", "holds", "json", "said", "shown", "sys"]
 
 
 def fail(what: str) -> NoReturn:

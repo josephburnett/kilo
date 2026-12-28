@@ -975,6 +975,7 @@ class Maker {
         else snprintf(h.detail, sizeof h.detail, "taken as it was after %.1f s, %u of %u readings failed%s", w.v.waited_ms / 1000.0, (unsigned)w.v.failed, (unsigned)w.v.compared,
                       how(i + 1) == KILO_SETTLED_HOW_PROVEN ? "; confirmed later" : "");
       }
+      blind_ways_down(said);
     }
     raw_imu();
     if (r_.reasons()) {  // (an older recording says it in its log's words alone)
@@ -996,6 +997,27 @@ class Maker {
         if ((p.v.event == KILO_PI_POWER_EVENT_NOW && (p.v.throttled & 1)) ||
             (p.v.event == KILO_PI_POWER_EVENT_BETWEEN && (p.v.throttled & 0x10000)))
           one(&h, p.t_us);
+    }
+  }
+
+  // His motion sensor failed and he lay down for it, by the first move since: how long after. Not when somebody held him up
+  // meanwhile (what he asked himself was refused).
+  void blind_ways_down(const std::vector<At<kilo_rec_settled_t>>& said) {
+    kr_health& h = count("blind ways down out of their time", 0, "ways down");
+    const auto asks = r_.of<kilo_rec_request_t>(KILO_WALK_RECORD_REQUEST);
+    for (size_t i = 0; i < said.size(); i++) {
+      if (said[i].v.how != KILO_SETTLED_HOW_FAULT) continue;
+      const int64_t from = said[i].t_us, until = i + 1 < said.size() ? said[i + 1].t_us : INT64_MAX;
+      const auto p = std::find_if(plays_.begin(), plays_.end(), [&](const Play& x) { return x.begin_us > from && x.begin_us < until; });
+      if (p == plays_.end() || p->trick != "be_resting" || p->reason != "DONE") continue;
+      if (std::any_of(asks.begin(), asks.end(), [&](const At<kilo_rec_request_t>& a) {
+            return a.t_us >= from && a.t_us < p->end_us && a.v.asker == KILO_REQUEST_ASKER_MIND && a.v.what == KILO_REQUEST_WHAT_POSTURE && !a.v.accepted;
+          }))
+        continue;
+      const double s = (double)(p->end_us - from) / 1e6;
+      h.of++;
+      worst(&h, from, s * 1000);
+      if (s < numbers_.loops.readers.sensor_down_s[0] || s > numbers_.loops.readers.sensor_down_s[1]) one(&h, from);
     }
   }
 

@@ -1605,9 +1605,9 @@ for how in ("trick", "walk", "stand", "start"):
         r.some("WALK_END", ok=1, streamed=1, t_us=after)
         r.some("REQUEST", what=W.RELEASE, reason=Q.NO_SENSOR)
     check(r.mind_sent(P.SetPosture)[-1].posture == P.Posture.REST, f"{how}: rested")
-    took = (events.plays(r.s)[-1].end_us - at) / 1e6
-    least, most = P.LOOP_READERS_SENSOR_DOWN_S
-    check(least <= took <= most, f"{how}: lying after {took:.1f} s, not in {least} to {most}")
+    (down,) = [h for h in card.of_stream(r.s)["health"] if h["what"] == "blind ways down out of their time"]
+    took = down["worst"] / 1000
+    check((down["count"], down["of"]) == (0, 1), f"{how}: lying after {took:.1f} s: {down}")
     print(f"   {how}: stopped, and lying {took:.1f} s after the sensor failed")
 EOF
 }

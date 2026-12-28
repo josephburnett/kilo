@@ -1521,7 +1521,7 @@ Where the code is not yet one path, one model and one stream.
       balance until they let go.
     - Why: a fall on the way down is not felt by anybody.
     - To close: the first recording that has one (the run card's "gyro
-      faults"): how long it took, how he lay, whether the sensor came back, and how long
+      faults" and "blind ways down"): how long it took, how he lay, whether the sensor came back, and how long
       its start took (limp to `IMU_OK`: the virtual board takes a guess, 0.3 s).
 
 322. **Some log lines still stand beside a record.**
