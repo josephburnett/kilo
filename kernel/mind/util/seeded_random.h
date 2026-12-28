@@ -19,6 +19,7 @@ class SeededRandom {
   }
   double random() { return (double)(next() >> 11) * (1.0 / 9007199254740992.0); }  // [0, 1), 53 bits
   double uniform(double a, double b) { return a + (b - a) * random(); }
+  uint64_t state() const { return state_; }  // SeededRandom(state()) goes on where this one is
 
  private:
   uint64_t state_;
