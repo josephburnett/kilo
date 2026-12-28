@@ -28,6 +28,7 @@
 #include "tests/fake_net.h"
 #include "tests/fake_store.h"
 #include "tests/fakes.h"
+#include "tests/records.h"
 #include "tests/battery_feed.h"
 #include "tests/host_rig.h"
 #include "update/updater.h"
@@ -971,6 +972,52 @@ void test_update_channel() {
   CHECK(r.command(a, KILO_HOST_MSG_UPDATE_BEGIN, &ub, sizeof ub) == KILO_HOST_RESULT_CODE_UPDATING);
 }
 
+// He must lie before the board is left alone: neither a flash nor a kernel begins while he is up, unless it is asked for as
+// he is; and each that began or was refused is recorded, with why.
+void test_not_while_he_is_up() {
+  struct Gate final : ChangeGate {
+    const char* change_refusal() override { return moves ? "a walk is running" : nullptr; }
+    bool lying() override { return lies; }
+    bool lies = false, moves = false;
+  } gate;
+  HostRig r;
+  std::vector<uint8_t> mem(8 * record::kBlockBytes);
+  record::Recorder rec(r.clock, r.link);
+  rec.attach(mem.data(), (uint32_t)mem.size(), 0x12345678u, 0);
+  r.server.attach_recorder(rec);
+  r.server.attach_change_gate(gate);
+  FakeConn& a = r.connect(0);
+  uint8_t take[2] = {1, 0};
+  CHECK(r.command(a, KILO_HOST_MSG_CONTROL, take, 2) == KILO_HOST_RESULT_CODE_OK);
+  const std::vector<uint8_t> k = pattern(3000, 3);
+  const uint32_t crc = crc32(k.data(), (uint32_t)k.size());
+
+  kilo_host_update_begin_t ub = {(uint32_t)k.size(), crc, KILO_UPDATE_FLAGS_FORCE};
+  CHECK(r.command(a, KILO_HOST_MSG_UPDATE_BEGIN, &ub, sizeof ub) == KILO_HOST_RESULT_CODE_NOT_LYING && !r.updater.receiving());
+  r.send_image(a, k, 0x3D441EC0, crc, 0);
+  CHECK(r.command(a, KILO_HOST_MSG_FLASH_COMMIT) == KILO_HOST_RESULT_CODE_NOT_LYING && !r.server.flashing());
+  gate.lies = gate.moves = true;
+  CHECK(r.command(a, KILO_HOST_MSG_FLASH_COMMIT) == KILO_HOST_RESULT_CODE_BUSY && !r.server.flashing());
+  gate.moves = false;
+  CHECK(r.command(a, KILO_HOST_MSG_FLASH_COMMIT) == KILO_HOST_RESULT_CODE_OK);  // (the image stayed)
+  CHECK(r.server.flashing());
+  for (int t = 0; t < 20000 && r.server.flashing(); t++) r.run_ms(1);
+  // up again after the image was begun: refused as it is to be written; as he is, it goes
+  r.send_kernel(a, k, crc, KILO_UPDATE_FLAGS_FORCE);
+  gate.lies = false;
+  CHECK(r.command(a, KILO_HOST_MSG_UPDATE_COMMIT) == KILO_HOST_RESULT_CODE_NOT_LYING && r.updater.receiving() && !r.server.updating());
+  r.send_kernel(a, k, crc, KILO_UPDATE_FLAGS_FORCE | KILO_UPDATE_FLAGS_AS_HE_IS);
+  CHECK(r.command(a, KILO_HOST_MSG_UPDATE_COMMIT) == KILO_HOST_RESULT_CODE_OK && r.server.updating());
+
+  std::vector<std::vector<int>> got;
+  for (const auto& c : all<kilo_rec_change_t>(ram_records(rec.flight()), KILO_WALK_RECORD_CHANGE)) got.push_back({c.v.what, c.v.code, c.v.as_he_is});
+  const std::vector<std::vector<int>> want = {
+      {KILO_CHANGE_WHAT_UPDATE, KILO_HOST_RESULT_CODE_NOT_LYING, 0}, {KILO_CHANGE_WHAT_FLASH, KILO_HOST_RESULT_CODE_NOT_LYING, 0},
+      {KILO_CHANGE_WHAT_FLASH, KILO_HOST_RESULT_CODE_BUSY, 0},       {KILO_CHANGE_WHAT_FLASH, KILO_HOST_RESULT_CODE_OK, 0},
+      {KILO_CHANGE_WHAT_UPDATE, KILO_HOST_RESULT_CODE_NOT_LYING, 0}, {KILO_CHANGE_WHAT_UPDATE, KILO_HOST_RESULT_CODE_OK, 1}};
+  CHECKF(got == want, "%zu records", got.size());
+}
+
 // Losing control (or the client) while receiving drops the kernel image.
 void test_update_dropped() {
   static HostRig r;
@@ -1538,6 +1585,7 @@ int main(int argc, char** argv) {
   test_short_writes();
   test_host_channel();
   test_update_channel();
+  test_not_while_he_is_up();
   test_update_dropped();
   test_no_flasher();
   test_card_record();

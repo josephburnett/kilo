@@ -1511,7 +1511,9 @@ Where the code is not yet one path, one model and one stream.
       without a fall reflex; the board takes 0.2 s to say it (10 ticks
       without a sample), and until then the last attitude is believed. Lying in
       REST his servos hold him, and the sensor is started again only once he is
-      limp: light sleep's idle time later, or by maintenance.
+      limp: light sleep's idle time later, or by maintenance. While a laptop
+      holds him, or C7, his own way down is refused and he stands without
+      balance until they let go.
     - Why: a fall on the way down is not felt by anybody.
     - To close: the first recording that has one (the run card's "gyro
       faults"): how long it took, how he lay, whether the sensor came back.
@@ -1519,23 +1521,9 @@ Where the code is not yet one path, one model and one stream.
 322. **Some log lines still stand beside a record.**
     - Gap: the lines of the battery, the Pi's supply, the camera and the card
       say what a record says and something more (the pack's voltage and
-      what played then); the saved text log, `kilo log --previous` and
-      `kilo record decode --log` show the lines alone, without the records
-      `kilo log --host` has among them.
+      what played then).
     - Why: two places to look, and one of them is not data.
-    - To close: what only the line has, in the record; then the line goes, and
-      the saved log is shown from the recording as the live one is.
-
-323. **A kernel update leaves him to the board's watchdog.**
-    - Gap: while it writes the card the mind says nothing to the board for 3.3 to
-      3.4 s (boots 39, 40, 42), and the board waits 0.5 s before it stops him and
-      1.5 s before it lies him down, limp 10 s later: its own change of posture, not
-      the checked way. What refuses an update (`Mind::change_refusal`) is a move
-      under way, not that he stands. In two of the three he was limp, in one idle.
-    - Why: he would be laid down by nobody's plan.
-    - To close: he is laid down by the checked way before the link is paused, as
-      `kilo maintenance on` does; or the card written by the core
-      that makes the saver's calls, the link going on.
+    - To close: what only the line has, in the record; then the line goes.
 
 330. **On four feet he reads up to a degree off the model to his right.**
     - Gap: standing still in STAND within a play he reads 0.8° of roll less than the model

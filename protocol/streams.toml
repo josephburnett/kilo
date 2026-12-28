@@ -204,6 +204,7 @@ INTENT = { kind = "command", from = "mind", rec = "INTENT", hz = 0, live = true,
 INTENT_STEP = { kind = "command", from = "mind", rec = "INTENT_STEP", hz = 0, live = true, laptop = ["logs/boot.py"] }
 GET_UP = { kind = "residual", from = "mind", rec = "GET_UP", hz = 0, live = true, laptop = ["logs/boot.py"] }
 TRAVEL = { kind = "prediction", from = "mind", rec = "TRAVEL", hz = 0, live = true, laptop = ["logs/boot.py"] }
+CHANGE = { kind = "command", from = "mind", rec = "CHANGE", hz = 0, live = true, laptop = ["logs/boot.py"] }
 RESTART = { kind = "command", from = "mind", rec = "RESTART", hz = 0, live = true, laptop = ["logs/boot.py", "logs/lowpack.py"] }
 FLASH = { kind = "belief", from = "mind", rec = "FLASH", hz = 0, laptop = ["core/run_card.cpp"] }
 KEY = { kind = "reading", from = "mind", rec = "KEY", hz = 0, live = true, laptop = ["logs/boot.py", "logs/decode.py", "logs/index.py", "core/run_card.cpp"] }

@@ -12,11 +12,14 @@ today, and so what works here:
     kilo log --host IP [--lines N] [--level L] [--duration S] [--no-follow] [--save [DIR]]
                                                    the mind's log: all it kept (or the last N lines), then live,
                                                    with what it recorded meanwhile: keys, moves, refusals and why (R)
-    kilo log --host IP --previous [BOOT] [--save [DIR]]   an earlier boot's log, saved on the SD card
+    kilo log --host IP --previous [BOOT] [--level L] [--save [DIR]]   an earlier boot's log the same way, from what the
+                                                   SD card saved of it
     kilo --host IP flash [--persist] [--image body.bin [--manifest body.json]]   build and flash the body
     kilo reboot --host IP                          restart the mind (the Pi boots the SD card's kernel
                                                    again); the body gets REST first
     kilo update --host IP [NAME=VALUE ...] [--no-build] [--kernel IMG] [--image BIN] [--no-kernel] [--no-body]
+                                                   he is laid down first and stays lying; if he cannot be,
+                                                   nothing is sent (--as-he-is: sent without). Then
                                                    what kilo card PATH writes, through the mind: the body
                                                    flashed and kept on the card, the kernel onto the card; it
                                                    reboots into it, and this checks both builds when it is back
@@ -65,13 +68,17 @@ from kilo import cli_camera, cli_power, cli_record, cli_sound, mdns
 from kilo.hostlink import REBOOT_CLOSE_WAIT_S, HostError, HostKeyProblem, HostKeyRefused, HostLink, HostRefused, enum_name
 from kilo.log import DEFAULT_DIR
 from kilo.logs import flight, said
+from kilo.logs.said import CHANGE_REFUSED, change
 from kilo.protocol import kilo_protocol as P
 from kilo.report import Report
 from kilo.tools import body_image as BI
 
-LEVEL_TAG = "DIWE"
 # After an update: how often `kilo update` tries to reach the rebooted mind.
 UPDATE_POLL_S = 0.5
+# Before a flash or an update: how often he is asked whether he lies, and how long he may take (a walk or a trick stopped
+# first, a get-up under way over; the mind says at once when nothing is laying him down).
+LIE_DOWN_POLL_S = 0.1
+LIE_DOWN_WAIT_S = 60.0
 # After the body's flash: how long `kilo update` waits for the mind to have written it to the card.
 UPDATE_CARD_WAIT_S = 15.0
 
@@ -185,9 +192,7 @@ def maintenance_line(m: Any) -> str:
     elif m.why == P.KeyReason.NONE:
         now = "NOT limp yet: he is lying down, then his servos go off"
     else:
-        why = {P.KeyReason.FROZEN: "C7 stopped him on the way down", P.KeyReason.OTHER: "nothing is laying him down"}.get(
-            m.why, f"lying down was refused ({enum_name(P.KeyReason, m.why).lower()})")
-        now = f"but he is NOT limp, his servos are on: {why}. Press A7, or: kilo maintenance on"
+        now = f"but he is NOT limp, his servos are on: {said.not_lying(enum_name(P.KeyReason, m.why))}. Press A7, or: kilo maintenance on"
     return f"maintenance ON for {m.for_s} s, {now}"
 
 
@@ -480,8 +485,8 @@ def cmd_log(args: argparse.Namespace, hl: HostLink) -> int:
     have them. --level warn and above: the mind's lines alone. Status lines
     (bit 31 of the seq: the once-a-second counters) are live only and
     not counted. --save copies what is printed to a file; --no-follow stops
-    once the history is shown; --previous prints an earlier boot's log from
-    the SD card."""
+    once the history is shown; --previous prints an earlier boot's log the
+    same way, from what the SD card has of it."""
     if getattr(args, "previous", None) is not None:
         return _previous_log(args, hl)
     out = _log_file(args.save)
@@ -509,8 +514,8 @@ def cmd_log(args: argparse.Namespace, hl: HostLink) -> int:
                 emit(f"({gap} lines lost here: the ring overwrote them before they were sent)")
             st["last"] = m.seq
             st["lines"] += 1
-        tag = LEVEL_TAG[m.level] if m.level < len(LEVEL_TAG) else "?"
-        emit(f"{m.t_ms // 1000:6d}.{m.t_ms % 1000:03d} {tag} {m.text.decode('utf-8', 'replace')}")
+        tag = flight.LEVEL_TAG[m.level] if m.level < len(flight.LEVEL_TAG) else "?"
+        emit(said.stamped(m.t_ms, tag, m.text.decode("utf-8", "replace")))
 
     start, teller = {"rec": b"", "us": 0}, said.Teller()
 
@@ -521,12 +526,11 @@ def cmd_log(args: argparse.Namespace, hl: HostLink) -> int:
             start.update(rec=bytes(m.data), us=s.clock_hi << 32 | s.clock_lo)
         for t_us, kind, row in said.rows(flight.live(start["rec"], m.t_us_hi << 32 | m.t_us_lo, m.kind, bytes(m.data))):
             if text := teller.line(kind, row):
-                ms = max(0, t_us - start["us"]) // 1000
-                emit(f"{ms // 1000:6d}.{ms % 1000:03d} R {text}")
+                emit(said.stamped(max(0, t_us - start["us"]) // 1000, "R", text))
 
     level = P.LogLevel[args.level.upper()]
     try:
-        if not hl.subscribe_log(show, tail=tail, min_level=level, records=show_record if level <= P.LogLevel.INFO else None):
+        if not hl.subscribe_log(show, tail=tail, min_level=level, records=show_record if said.shows_records(level) else None):
             emit("(this mind is of an older build: no records here, only its lines)")
         if args.no_follow:
             end = None if args.duration is None else time.monotonic() + args.duration
@@ -541,7 +545,26 @@ def cmd_log(args: argparse.Namespace, hl: HostLink) -> int:
             out.close()
 
 
+def _recording_of(hl: HostLink, boot: int, log: bytes | None) -> Any:
+    """An earlier boot's recording: the repository's, if that is of this very boot (its saved log is the card's, byte for
+    byte), else from the card. None: the card has none."""
+    from kilo import recordings as R
+
+    mine = R.log_file(DEFAULT_DIR, boot)
+    if log is not None and R.have_boot(DEFAULT_DIR, boot) and mine.is_file() and mine.read_bytes() == log:
+        return flight.load(R.boot_file(DEFAULT_DIR, boot))
+    print(f"(fetching boot {boot}'s recording from the SD card, for what he recorded among the lines; --level warn "
+          "does without)", file=sys.stderr, flush=True)
+    try:
+        return flight.parse_blocks(hl.rec_fetch(0, 0xFFFFFFFF, boot=boot), R.boot_meta(boot))
+    except (HostError, ValueError):  # (refused, or gone from the card meanwhile)
+        if hl.closed:
+            raise
+        return None
+
+
 def _previous_log(args: argparse.Namespace, hl: HostLink) -> int:
+    level = P.LogLevel[args.level.upper()]
     try:
         rs = hl.rec_status()
     except HostRefused as e:
@@ -555,22 +578,25 @@ def _previous_log(args: argparse.Namespace, hl: HostLink) -> int:
     if boot <= 0:
         print(f"kilo log --previous: this is boot {rs.boot}, the first the card knows: no earlier log", file=sys.stderr)
         return EXIT_ERR
+    data, refused = None, ""
     try:
         data = hl.rec_fetch(0, 0xFFFFFFFF, boot=boot, what=P.RecFetchWhat.LOG)
     except HostRefused as e:
-        print(f"kilo log --previous: no saved log for boot {boot} on the card ({e})", file=sys.stderr)
+        refused = str(e)
+    saved = None if data is None else flight.of_log(data.decode("utf-8", "replace"))
+    s = _recording_of(hl, boot, data) if said.shows_records(level) else None
+    if saved is None and s is None:
+        print(f"kilo log --previous: no saved log for boot {boot} on the card ({refused})", file=sys.stderr)
         return EXIT_ERR
+    if s is not None and saved is not None:
+        flight.on_log_clock(s, saved)
     out = _log_file(args.save, f"-boot{boot}")
-    text = data.decode("utf-8", "replace")
-    print(f"(boot {boot}'s log as saved on the SD card: {text.count(chr(10))} lines; this is boot {rs.boot})")
+    print(f"(boot {boot}'s log as saved on the SD card: "
+          + ("no lines but the recording's" if saved is None else f"{len(said.view(None, saved))} lines")
+          + ("" if s is not None or not said.shows_records(level) else "; no recording of it there, so what he recorded is not shown")
+          + f"; this is boot {rs.boot})")
     try:
-        for ln in text.splitlines():
-            t, _, rest = ln.partition(" ")
-            try:
-                ms = int(t)
-                ln = f"{ms // 1000:6d}.{ms % 1000:03d} {rest}"
-            except ValueError:
-                pass
+        for ln in said.view(s, saved, level):
             print(ln)
             if out is not None:
                 out.write(ln + "\n")
@@ -605,9 +631,12 @@ def cmd_flash(args: argparse.Namespace, hl: HostLink) -> int:
     a silent connection's keepalive)."""
     from kilo.tools.flash import FlashError, describe_flash_status, flash_host
 
+    if not _laid_down(hl, hl.status(), Report("flash"), args.as_he_is):
+        _release(hl)
+        return EXIT_ERR
     try:
         data, m = args.flash_image
-        st = flash_host(hl, data, m, persist=args.persist, timeout=args.flash_timeout)
+        st = flash_host(hl, data, m, persist=args.persist, timeout=args.flash_timeout, as_he_is=args.as_he_is)
         build = m.build
     except FlashError as e:
         print(f"kilo flash: {e}", file=sys.stderr)
@@ -715,8 +744,10 @@ def _update_body(args: argparse.Namespace, hl: HostLink, st: Any, data: bytes, m
                                          else "missing or unreadable")
     said.say("BODY_FLASH", f"the body {'runs' if runs else 'does not run'} build {m.build:08x}; {have}: flashing it through the "
              "mind, kept on the card as body.bin and body.json", build=f"{m.build:08x}", runs=runs)
+    if not _laid_down(hl, st, said, args.as_he_is):
+        return False
     try:
-        fs = flash_host(hl, data, m, persist=True, timeout=args.flash_timeout)
+        fs = flash_host(hl, data, m, persist=True, timeout=args.flash_timeout, as_he_is=args.as_he_is)
     except FlashError as e:
         said.problem("BODY_NOT_FLASHED", f"body: {e}; the kernel was not sent", why=str(e))
         return False
@@ -753,6 +784,36 @@ def cmd_update(args: argparse.Namespace, hl: HostLink) -> int:
     return said.end(_update(args, hl, args.update_plan, said))
 
 
+def _laid_down(hl: HostLink, st: Any, report: Report, as_he_is: bool) -> bool:
+    """He lies before the mind leaves the board alone: laid down as A7 lays him down, and waited for. False: he does not, it
+    is said why, and nothing is to be sent. as_he_is: nothing is asked of him, up or not."""
+    if as_he_is:
+        report.say("AS_HE_IS", "he is not laid down first (--as-he-is): if he is up, the board lets go of him or lays him down by itself")
+        return True
+    hl.take_control(keepalive=True)
+    end, why = time.monotonic() + LIE_DOWN_WAIT_S, None
+    try:
+        lies = hl.lie_down()
+        if not lies.lying:
+            report.say("LIES_DOWN", "he is laid down first, as key A7 lays him down")
+        while not lies.lying and lies.why == P.KeyReason.NONE and time.monotonic() < end:
+            time.sleep(LIE_DOWN_POLL_S)
+            lies = hl.lie_down(ask=True)
+        if lies.lying:
+            report.say("LYING", "he is limp" if lies.limp else "he lies", limp=bool(lies.limp))
+            return True
+        name = enum_name(P.KeyReason, lies.why)
+        why = said.not_lying(name) if lies.why else f"he was not down within {LIE_DOWN_WAIT_S:g} s"
+    except HostRefused as e:
+        if e.code != P.HostResultCode.UNKNOWN_TYPE:
+            raise
+        if not st.state & P.HostState.HAS_TELEMETRY or st.telemetry.mode == P.Mode.LIMP:
+            return True
+        name, why = "OLDER_MIND", "this mind is of an older build and cannot be asked to: kilo maintenance on, until he is limp, then again"
+    report.problem("NOT_LAID_DOWN", f"he does not lie, so nothing is sent: {why}", why=name)
+    return False
+
+
 def _update(args: argparse.Namespace, hl: HostLink, plan: Any, said: Report) -> int:
     st = hl.status()
     before = st.mind_build
@@ -783,13 +844,16 @@ def _update(args: argparse.Namespace, hl: HostLink, plan: Any, said: Report) -> 
     if serviced:
         said.say("ENDS_MAINTENANCE", f"{ENDS}: " + ("it is switched on again once he is back" if args.wait > 0 else
                                                     "with --wait 0 it stays off"), again=args.wait > 0)
+    if not _laid_down(hl, hl.status(), said, args.as_he_is):
+        _release(hl)
+        return EXIT_ERR
     data = plan.kernel
     said.say("SENDING", f"sending {plan.kernel_path} ({len(data)} bytes, crc32 {zlib.crc32(data):08x})"
              f"{' with --force' if args.force else ''}", bytes=len(data), crc32=zlib.crc32(data), force=bool(args.force))
     end = time.monotonic() + UPDATE_CARD_WAIT_S
     while True:
         try:
-            ust = hl.update(data, force=args.force, progress=_update_progress(args, said))
+            ust = hl.update(data, force=args.force, as_he_is=args.as_he_is, progress=_update_progress(args, said))
             break
         except HostRefused as e:
             if e.code == P.HostResultCode.FLASHING and time.monotonic() < end:
@@ -798,7 +862,7 @@ def _update(args: argparse.Namespace, hl: HostLink, plan: Any, said: Report) -> 
             if e.code == P.HostResultCode.IMAGE_BAD and e.text:
                 said.problem("IMAGE_REFUSED", f"FAILED: the mind refused the image: {e.text}", why=e.code_name)
             else:
-                said.problem("REFUSED", f"the mind refused: {e}", why=e.code_name)
+                said.problem("REFUSED", change("UPDATE", e.code_name, e.text) if e.code in CHANGE_REFUSED else f"the mind refused: {e}", why=e.code_name)
             _release(hl)
             return EXIT_ERR
     if ust.phase != P.UpdatePhase.DONE:

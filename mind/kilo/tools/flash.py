@@ -211,20 +211,21 @@ class _Progress:
 
 
 def flash_host(hl: Any, data: bytes, manifest: Any, persist: bool = False,
-               say: Callable[[str], None] = print, timeout: float | None = None) -> Any:
+               say: Callable[[str], None] = print, timeout: float | None = None, as_he_is: bool = False) -> Any:
     """Flash through the mind's host channel; prints progress (phase
     changes, every ~10% of pages). Returns the final P.HostFlashStatus.
     Raises FlashError for a refusal or a lost connection."""
     from kilo.hostlink import FLASH_TIMEOUT_S, HostError, HostRefused
+    from kilo.logs.said import CHANGE_REFUSED, change
 
     progress = _Progress(say)
     say(f"sending {manifest.size} bytes to the mind at {hl.address}" + (" (persist to SD)" if persist else ""))
     t0 = time.monotonic()
     try:
         st = hl.flash(data, manifest.build, manifest.crc32, persist=persist, on_status=progress,
-                      timeout=timeout or FLASH_TIMEOUT_S)
+                      timeout=timeout or FLASH_TIMEOUT_S, as_he_is=as_he_is)
     except HostRefused as e:
-        raise FlashError(f"the mind refused: {e}") from None
+        raise FlashError(change("FLASH", e.code_name, e.text) if e.code in CHANGE_REFUSED else f"the mind refused: {e}") from None
     except HostError as e:
         raise FlashError(str(e)) from None
     progress.last(st)

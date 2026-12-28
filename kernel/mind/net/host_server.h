@@ -107,6 +107,8 @@ namespace kilo {
 class ChangeGate {
  public:
   virtual const char* change_refusal() { return nullptr; }
+  // Whether he lies, so that the board may go without the mind (the Mind's lying()).
+  virtual bool lying() { return true; }
 
  protected:
   ~ChangeGate() = default;
@@ -138,6 +140,8 @@ class HostPostureHook {
   virtual void holds(bool /*control*/, bool /*flash*/, bool /*update*/) {}
   // MAINTENANCE: 0 off, 1 on, 2 only ask; how it stands then in *st. Why not, or null.
   virtual const char* maintenance(uint8_t /*mode*/, kilo_host_maintenance_status_t* /*st*/) { return "no maintenance"; }
+  // LIE_DOWN: laid down as A7 does (down), or only asked; how he lies then.
+  virtual kilo_host_lying_t lie_down(bool /*down*/) { return {1, 1, KILO_ACTIVITY_IDLE, KILO_KEY_REASON_NONE}; }
 
  protected:
   ~HostPostureHook() = default;
@@ -354,6 +358,8 @@ class HostServer final : public record::BenchSink {
   void flash_commit(uint32_t i, uint8_t seq);
   // Why the body must not be flashed now (the battery, a walk or trick), or null; why: room for the text.
   const char* flash_refusal(char* why, uint32_t n);
+  bool change_refused(uint32_t i, uint8_t seq, uint8_t type, uint8_t what, bool as_he_is);
+  void change(uint8_t what, uint8_t code, bool as_he_is, const char* why);
   void drop_image(const char* why);
   void flash_status();
   void update_begin(uint32_t i, uint8_t seq, const uint8_t* p);
@@ -432,6 +438,7 @@ class HostServer final : public record::BenchSink {
 
   // Kernel updates (attach_updater()).
   KernelUpdater* updater_ = nullptr;
+  bool as_he_is_ = false;        // the image under way goes on whether he lies or not (its BEGIN's flag AS_HE_IS)
   int32_t update_client_ = -1;   // the client receiving, then the one UPDATE_STATUS goes to
   uint32_t update_sent_ = 0;     // the updater's changes() last sent
 

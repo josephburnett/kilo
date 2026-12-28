@@ -127,6 +127,7 @@ class FlashMind:
         self.image = bytearray()
         self.begin: Any = None
         self.got: list[str] = []
+        self.lying = P.HostLying(lying=1)  # LIE_DOWN's answer
         threading.Thread(target=self._accept, daemon=True).start()
 
     def _accept(self) -> None:
@@ -170,9 +171,11 @@ class FlashMind:
                         result(f.seq, m.ID)
                     elif isinstance(m, P.HostStatusReq):
                         st = P.HostStatus(state=int(P.HostState.HAS_HELLO | P.HostState.BODY_ALIVE))
-                        st.hello.fw_build = self.fw_build if self.fw_build is not None else self.begin.build
+                        st.hello.fw_build = self.fw_build if self.fw_build is not None else self.begin.build if self.begin else 0
                         st.hello.reset_cause = int(P.ResetCause.FLASHED)
                         send(st, f.seq)
+                    elif isinstance(m, P.HostLieDown):
+                        send(self.lying, f.seq)
                     elif isinstance(m, P.HostFlashBegin):
                         if not controller:
                             result(f.seq, m.ID, int(P.HostResultCode.NOT_CONTROLLER))
@@ -243,6 +246,23 @@ def test_cli_flash_host(image):
     try:
         assert cli.main(["flash", "--host", mind.addr, "--image", str(path), "--persist"]) == 0
         assert mind.got[-1] == "CONTROL" and bytes(mind.image) == data  # control released at the end
+    finally:
+        mind.close()
+
+
+def test_cli_flash_lays_him_down_first(image):
+    path, data, _ = image
+    mind = FlashMind()
+
+    def flash(*argv):
+        mind.got.clear()
+        return cli.main(["flash", "--host", mind.addr, "--image", str(path), *argv]), [x for x in mind.got if x in ("LIE_DOWN", "FLASH_BEGIN")]
+
+    try:
+        assert flash() == (0, ["LIE_DOWN", "FLASH_BEGIN"]) and mind.begin.flags == 0
+        mind.lying = P.HostLying(why=int(P.KeyReason.FALLEN))
+        assert flash() == (1, ["LIE_DOWN"])  # he cannot be: nothing is sent
+        assert flash("--as-he-is") == (0, ["FLASH_BEGIN"]) and mind.begin.flags == int(P.FlashFlags.AS_HE_IS)
     finally:
         mind.close()
 

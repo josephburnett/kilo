@@ -140,9 +140,10 @@ signal; and he does not get up by himself until the two have agreed after all. T
 after a start of the mind alone (every update): the board's wait is long over and the mind has
 not seen how it ended (`UNSEEN`), so it compares by itself, 0.4 s when they agree. And when the
 board says that its motion sensor has failed (`FAULT`), the attitude stands still and is not
-believed: what moves him is stopped the ordinary way, he is laid down by the planned move,
-the only one that plays then, unwatched, and nothing goes by the readings until the
-board has started the sensor again. His attitude as the
+believed: what moves him is stopped the ordinary way, and from any posture he is laid down by
+the planned move, the only one that plays then, unwatched (`Mind::blind_step`). It is a request
+like any other, asked by the mind itself: a laptop's hold, C7 and the calibration pose refuse it, and it is asked again
+as that is over. Nothing goes by the readings until the board has started the sensor again. His attitude as the
 gyro's samples carry it on from a moment before, less the board's, and the
 accelerometer's up less it while he is still (`TILT_*`). The joints as the
 commands have them, less what the board puts out (`JOINTS_*`); where the
@@ -866,7 +867,9 @@ behaviour, then the idle moves.
   was and, for a move, what the watch made of it. The mind composes no log
   line of what a record holds. `kilo log --host` shows the records a person
   asks about as they are made (`live` in `protocol/streams.toml`), among the
-  log's lines and in the words the reports have (`mind/kilo/logs/said.py`). One reader opens every recording:
+  log's lines and in the words the reports have (`mind/kilo/logs/said.py`);
+  an earlier boot's log is shown the same way, from its recording
+  (`kilo log --previous`, `kilo record decode --log`). One reader opens every recording:
   `kernel/mind/record/reader.h`, C++ beside the writer and sharing its
   structs, which the laptop's tools call through the core library
   (`mind/kilo/core/recording.py`). It gives the blocks and what is wrong
@@ -924,7 +927,12 @@ behaviour, then the idle moves.
   bad image costs one try per card write, fresh cards included. A flash
   is refused while the pack at rest is below the flash battery mark (at
   boot the check waits for the board's first reading, and with Kilo still
-  that is the pack at rest) and while he walks or plays a trick. `kilo update --host` does over the network what `kilo card` does
+  that is the pack at rest) and while he walks or plays a trick; over the
+  network also while he does not lie (`Mind::lying`): the board hears nothing
+  of the mind meanwhile. So `kilo update` and `kilo flash` have him laid down
+  first (`LIE_DOWN`, the wish A7 sets), and what began or was refused is
+  recorded (`CHANGE`). At boot there is no such question: he was switched on
+  limp, or lies where the restart or the board's own watchdog laid him. `kilo update --host` does over the network what `kilo card` does
   on the card: it flashes the board and keeps its image on the card as
   `body.bin`/`body.json`, then writes the new kernel to the card and the
   mind reboots into it; both steps are refused as a flash is. No previous

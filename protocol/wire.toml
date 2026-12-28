@@ -653,7 +653,11 @@ fields = [
 # and another FLASH_BEGIN get FLASHING. Losing control while
 # receiving drops the image; once flashing it runs to the end. COMMIT is
 # refused (BUSY) while the battery reads under battery.flash_min_mv or a walk
-# or trick runs, as the boot flash check refuses a low battery.
+# or trick runs, as the boot flash check refuses a low battery; and while he is
+# not lying down (NOT_LYING), unless the flags say AS_HE_IS: the board says and
+# hears nothing meanwhile, so he must not be on his feet. LIE_DOWN lays him down
+# first, by the checked way, as A7 does. An update is refused so too. Each
+# refusal, and each start, is recorded (CHANGE).
 #
 # Persist: a flash with flags PERSIST also leaves the image on the SD card as
 # body.bin and body.json once it is DONE (kernel/mind/flash/keeper.h), so the
@@ -751,7 +755,7 @@ flash_baud = 115200            # optiboot's UART rate (the link's is link.baud)
 update_max_image = 4194304     # B: the largest mind kernel UPDATE_BEGIN.image_size may give (the Circle kernel's buffer, 4 MB)
 update_chunk_max = 200         # UPDATE_DATA data bytes per frame (as FLASH_DATA)
 update_marker = "KILO-MIND-KERNEL-1"  # must be in an image UPDATE_COMMIT installs unless FORCE: the mind kernel embeds it (kernel/src/kernel.cpp), no other file does
-walk_format = 31               # WALK_DATA's bytes: flight-recorder blocks (record_block_header + records); 3: the typed records (walk_record PLAY_BEGIN..) beside the text ones; 4: REQUEST; 5: the battery's (BATTERY); 6: the posture's and the activity's (POSTURE in place of STATE, ACTIVITY); 7: the wish (WANT), a key's REPLACED, a stop's REPLACED; 8: the camera's (CAMERA); 9: the camera's frames and pictures, the stages' timing, what was shed (FRAME .. RAW, long records); 10: the watch's streams (EXPECTED, RESIDUAL, JUDGED in place of WATCH; VERDICT in place of PLAY_VERDICT), the loop's stages' times (TIMES); 11: what the state estimate was told (PRIOR), the picture's own motion (MOTION, BLOCKS); 12: what the watch was given (PATH, WAY, the hold in EXPECTED), its fitted growth in RESIDUAL; 13: nothing decided is said in words only (START, TRICK_CHOICE .. FLASH; no MARK is written); 14: a REQUEST for the end of what had the body (RELEASE) and for the self-measurement, a walk's id, the holders FROZEN and MAINTENANCE; 15: a rise that did not come (NOT_UP in JUDGED); 16: what the recorded plays say of a move (VERDICT limit); 17: whether something comes at him, or his own motion hides it (APPROACH); 18: whose body it is (START body), a get-up of his own refused because nobody has moved him yet (LEFT_LYING); 19: how still he is and how far off what is ahead of him is (STILL, RANGE), how the camera exposes and what its receiver counts (EXPOSURE, CAMERA_COUNTERS); 20: what the arbiter is told (TURN), how far the attitude is from the posture's own (POSTURE_ERROR); 21: his sources held against each other (BOARD_CLOCK .. SIGHT_RESIDUAL); 22: what he perceives and when the mind has the percepts look away (PERCEPT, OWN_MOVE), what kept a thing from the card (CARD), which ways between postures tip him (WAY_TIPS), a play faster than the balance follows (TOO_FAST), what the board was asked at its start and did not give (BOARD_ASK), and each reason a flash, a self-measurement and a key was refused or ended by (flash_error JSON_SYNTAX .., measure_end REPLACED .., key_reason NOT_DOWN ..); 23: the walk's loops (WALK_ASK, SWAY, LEAN, HEADING, GYRO_OFFSET), a walk's EXPECTED with the sway of both axes, no WALK_ERROR (LEAN and RESIDUAL have it); 24: the pack as the mind holds it, without a copy of the board's words (PACK_STATE in place of BATTERY), and against the model (PACK_EXPECTED, PACK_RESIDUAL), what a move it refused needed (PACK_REFUSAL), its fall over each stretch awake or asleep (PACK_STRETCH); 25: the board's protocol 3.8 (every motion sample of a tick in IMU_RAW, BOARD_TIMES, POSE_REACHED, the flags SETTLING and DOWN); 26: what the model says of a move before it plays (FORESEE, FORESEEN), what the one check finds of it (CHECK) and where a stop would take him (STOP_WAYS); 27: what touches him against what the model has (TOUCH_EXPECTED, TOUCH_RESIDUAL), what the board says of him being down (BOARD_DOWN), a reading compared beside a newer one (EXPECTED flag ASIDE), what sight did not get (SHED SIGHT), no tilt of the head in PRIOR; 28: what was asked of the makers and what they made (MAKE, MADE); 29: whether and how the attitude came to be believed after a start (SETTLED); 30: a fall that is why he moves (TOUCH_EXPECTED flag FALL), every reading judged (no EXPECTED flag ASIDE), what comes at him by the measured bound (APPROACH hourly), why a move could not be made as a code (MADE why_not); 31: an attitude nobody saw confirmed, and a motion sensor that failed (SETTLED UNSEEN, FAULT), what that stops and refuses (stop_cause, key_reason NO_SENSOR), and how long the board heard nothing of the mind (SILENCE); bump on any change
+walk_format = 32               # WALK_DATA's bytes: flight-recorder blocks (record_block_header + records); 3: the typed records (walk_record PLAY_BEGIN..) beside the text ones; 4: REQUEST; 5: the battery's (BATTERY); 6: the posture's and the activity's (POSTURE in place of STATE, ACTIVITY); 7: the wish (WANT), a key's REPLACED, a stop's REPLACED; 8: the camera's (CAMERA); 9: the camera's frames and pictures, the stages' timing, what was shed (FRAME .. RAW, long records); 10: the watch's streams (EXPECTED, RESIDUAL, JUDGED in place of WATCH; VERDICT in place of PLAY_VERDICT), the loop's stages' times (TIMES); 11: what the state estimate was told (PRIOR), the picture's own motion (MOTION, BLOCKS); 12: what the watch was given (PATH, WAY, the hold in EXPECTED), its fitted growth in RESIDUAL; 13: nothing decided is said in words only (START, TRICK_CHOICE .. FLASH; no MARK is written); 14: a REQUEST for the end of what had the body (RELEASE) and for the self-measurement, a walk's id, the holders FROZEN and MAINTENANCE; 15: a rise that did not come (NOT_UP in JUDGED); 16: what the recorded plays say of a move (VERDICT limit); 17: whether something comes at him, or his own motion hides it (APPROACH); 18: whose body it is (START body), a get-up of his own refused because nobody has moved him yet (LEFT_LYING); 19: how still he is and how far off what is ahead of him is (STILL, RANGE), how the camera exposes and what its receiver counts (EXPOSURE, CAMERA_COUNTERS); 20: what the arbiter is told (TURN), how far the attitude is from the posture's own (POSTURE_ERROR); 21: his sources held against each other (BOARD_CLOCK .. SIGHT_RESIDUAL); 22: what he perceives and when the mind has the percepts look away (PERCEPT, OWN_MOVE), what kept a thing from the card (CARD), which ways between postures tip him (WAY_TIPS), a play faster than the balance follows (TOO_FAST), what the board was asked at its start and did not give (BOARD_ASK), and each reason a flash, a self-measurement and a key was refused or ended by (flash_error JSON_SYNTAX .., measure_end REPLACED .., key_reason NOT_DOWN ..); 23: the walk's loops (WALK_ASK, SWAY, LEAN, HEADING, GYRO_OFFSET), a walk's EXPECTED with the sway of both axes, no WALK_ERROR (LEAN and RESIDUAL have it); 24: the pack as the mind holds it, without a copy of the board's words (PACK_STATE in place of BATTERY), and against the model (PACK_EXPECTED, PACK_RESIDUAL), what a move it refused needed (PACK_REFUSAL), its fall over each stretch awake or asleep (PACK_STRETCH); 25: the board's protocol 3.8 (every motion sample of a tick in IMU_RAW, BOARD_TIMES, POSE_REACHED, the flags SETTLING and DOWN); 26: what the model says of a move before it plays (FORESEE, FORESEEN), what the one check finds of it (CHECK) and where a stop would take him (STOP_WAYS); 27: what touches him against what the model has (TOUCH_EXPECTED, TOUCH_RESIDUAL), what the board says of him being down (BOARD_DOWN), a reading compared beside a newer one (EXPECTED flag ASIDE), what sight did not get (SHED SIGHT), no tilt of the head in PRIOR; 28: what was asked of the makers and what they made (MAKE, MADE); 29: whether and how the attitude came to be believed after a start (SETTLED); 30: a fall that is why he moves (TOUCH_EXPECTED flag FALL), every reading judged (no EXPECTED flag ASIDE), what comes at him by the measured bound (APPROACH hourly), why a move could not be made as a code (MADE why_not); 31: an attitude nobody saw confirmed, and a motion sensor that failed (SETTLED UNSEEN, FAULT), what that stops and refuses (stop_cause, key_reason NO_SENSOR), and how long the board heard nothing of the mind (SILENCE); 32: a board flash or a kernel update that began or was refused, and why (CHANGE); bump on any change
 walk_text_max = 120            # WALK_INFO text bytes
 walk_chunk_max = 200           # WALK_DATA data bytes per frame
 camera_chunk_max = 230         # CAMERA_DATA data bytes per frame: whole groups of 4 pixels (5 bytes) of GBRG10P
@@ -776,6 +780,7 @@ BAD_LEN = 4                    # payload length wrong for the type (CRC good)
 UNKNOWN_TYPE = 5
 NO_BODY = 6                    # the link is down, or the body speaks another protocol (major or minor)
 BUSY = 7                       # CONTROL take=1 while another client has control
+NOT_LYING = 8                  # FLASH_COMMIT, UPDATE_BEGIN, UPDATE_COMMIT: he is not lying down (LIE_DOWN lays him down; the flag AS_HE_IS does without)
 IMAGE_BAD = 10                 # FLASH_COMMIT: the image does not check (FLASH_STATUS.error says why); FLASH_BEGIN: a bad manifest
 FLASHING = 11                  # refused while the body is being flashed
 UPDATING = 12                  # refused while the mind writes a new kernel to its SD card (UPDATE_COMMIT until DONE or FAILED)
@@ -851,6 +856,7 @@ FLASHER_BUSY = 28              # the flasher was taken as the check came to it
 
 [flags.flash_flags]            # FLASH_BEGIN.flags
 PERSIST = 0                    # after DONE the mind writes body.bin + body.json to SD (flash/keeper.h): the boot flash check keeps the body on it
+AS_HE_IS = 1                   # flash the board though he is not lying down: his servos let go where he is
 
 [enums.update_phase]           # UPDATE_STATUS.phase
 IDLE = 0
@@ -876,6 +882,7 @@ CARD_BROKEN = 9                # kernel7.img moved away, the new one not install
 
 [flags.update_flags]           # UPDATE_BEGIN.flags
 FORCE = 0                      # skip the host.update_marker check: install any image
+AS_HE_IS = 1                   # write the kernel though he is not lying down: the board then lays him down by itself while the link is paused
 
 [flags.walk_flags]             # WALK_INFO.flags
 RECORDING = 0                  # still being recorded (the run, or its host.walk_postroll_ms): not fetchable yet
@@ -1002,6 +1009,11 @@ MAKE = 190                     # rec_make: a move asked of its maker: which, fro
 MADE = 191                     # rec_made: the move made of it, or why there is none
 SETTLED = 225                  # rec_settled: the wait for the attitude after a start of the motion sensor began, or is over, and how; or the sensor has failed
 SILENCE = 230                  # rec_silence: the board heard nothing of the mind for longer than it waits before it stops him
+CHANGE = 245                   # rec_change: the laptop asked for the board to be flashed or for a new kernel on the card: it began, or why not
+
+[enums.change_what]            # rec_change.what
+FLASH = 0                      # the board's firmware (FLASH_COMMIT)
+UPDATE = 1                     # the mind's kernel (UPDATE_BEGIN, UPDATE_COMMIT)
 
 [enums.silence_why]            # rec_silence.why
 PASS = 0                       # the loop did not come round: a part of a pass took it (part, part_ms)
@@ -2707,6 +2719,15 @@ fields = [
   { name = "part_ms", type = "u32", unit = "ms", note = "the longest part of a pass in that time" },
 ]
 
+[structs.rec_change]           # 3 B: CHANGE
+record = "CHANGE"
+texts = ["why"]
+fields = [
+  { name = "what", type = "u8", enum = "change_what" },
+  { name = "code", type = "u8", enum = "host_result_code", note = "OK: it begins now, the link paused for it; else why it was refused, as the laptop was told" },
+  { name = "as_he_is", type = "u8", note = "1: asked for whether he lies or not (flag AS_HE_IS)" },
+]
+
 [structs.rec_restart]          # 2 B: RESTART
 record = "RESTART"
 texts = []
@@ -3271,7 +3292,7 @@ name = "FLASH_COMMIT"
 id = 0x42
 dir = "client_to_mind"
 kind = "command"
-doc = "Check the received image (size, CRC-32) and flash it. RESULT OK: flashing has started, FLASH_STATUS follows to this client until DONE or FAILED; IMAGE_BAD: the image is dropped, a FLASH_STATUS FAILED says why; BUSY: the battery reads under battery.flash_min_mv, or a walk or trick runs (the image stays: COMMIT again later)."
+doc = "Check the received image (size, CRC-32) and flash it. RESULT OK: flashing has started, FLASH_STATUS follows to this client until DONE or FAILED; IMAGE_BAD: the image is dropped, a FLASH_STATUS FAILED says why; BUSY: the battery reads under battery.flash_min_mv, or a walk or trick runs; NOT_LYING: he is not lying down and the flags did not say AS_HE_IS (the image stays: COMMIT again later)."
 fields = []
 
 [[host_messages]]
@@ -3279,7 +3300,7 @@ name = "UPDATE_BEGIN"
 id = 0x48
 dir = "client_to_mind"
 kind = "command"
-doc = "Start receiving a mind kernel image for the SD card (controller only). Drops any image received before. RESULT IMAGE_BAD for an image_size of 0 or over the mind's buffer; FLASHING while a body flash runs or its image waits for SD; UPDATING while an update writes; UNSUPPORTED on a mind with no kernel store (kilo-mind-host without --card); BUSY while the battery reads under battery.flash_min_mv or a walk or trick runs."
+doc = "Start receiving a mind kernel image for the SD card (controller only). Drops any image received before. RESULT IMAGE_BAD for an image_size of 0 or over the mind's buffer; FLASHING while a body flash runs or its image waits for SD; UPDATING while an update writes; UNSUPPORTED on a mind with no kernel store (kilo-mind-host without --card); BUSY while the battery reads under battery.flash_min_mv or a walk or trick runs; NOT_LYING while he is not lying down, unless the flags say AS_HE_IS."
 fields = [
   { name = "image_size", type = "u32", unit = "B", range = [1, 4194304], note = "bytes of kernel7.img" },
   { name = "crc32", type = "u32", note = "CRC-32 of the image (zlib.crc32)" },
@@ -3302,7 +3323,7 @@ name = "UPDATE_COMMIT"
 id = 0x4A
 dir = "client_to_mind"
 kind = "command"
-doc = "Check the received image (size, CRC-32, and unless FORCE host.update_marker) and install it on the SD card. RESULT OK: writing has started, UPDATE_STATUS follows to this client until DONE (then the mind reboots into it: REST to the body, the connection drops) or FAILED; IMAGE_BAD: the image is dropped, an UPDATE_STATUS FAILED says why; BUSY: the battery reads under battery.flash_min_mv, or a walk or trick runs (the image stays: COMMIT again later)."
+doc = "Check the received image (size, CRC-32, and unless FORCE host.update_marker) and install it on the SD card. RESULT OK: writing has started, UPDATE_STATUS follows to this client until DONE (then the mind reboots into it: REST to the body, the connection drops) or FAILED; IMAGE_BAD: the image is dropped, an UPDATE_STATUS FAILED says why; BUSY: the battery reads under battery.flash_min_mv, or a walk or trick runs; NOT_LYING as UPDATE_BEGIN (the image stays: COMMIT again later)."
 fields = []
 
 [[host_messages]]
@@ -3399,6 +3420,17 @@ query = true
 doc = "Maintenance, while he is charged or worked on: mode 0 off, 1 on, 2 only ask. On: he lies down by the checked path and goes limp, then nothing may move him and the camera's pictures are not recorded. A restart ends it. Off, and after any restart, he stays as he lies until a key or the laptop moves him. Answered by MAINTENANCE_STATUS; BUSY during a flash or an update. Any client (kilo maintenance on|off|status --host)."
 fields = [
   { name = "mode", type = "u8", range = [0, 2] },
+]
+
+[[host_messages]]
+name = "LIE_DOWN"
+id = 0x60
+dir = "client_to_mind"
+kind = "command"
+query = true
+doc = "Before a board flash, a kernel update: mode 1, he lies down by the checked path, the wish A7 sets (controller only; lying or limp already, nothing is asked of him); 2 only ask (any client). Answered by LYING at once: ask again until he lies, or it says why he will not. FLASHING, UPDATING during either."
+fields = [
+  { name = "mode", type = "u8", range = [1, 2] },
 ]
 
 [[host_messages]]
@@ -3638,6 +3670,20 @@ fields = [
   { name = "mover", type = "u8", enum = "activity", note = "what still moves him (IDLE: nothing)" },
   { name = "for_s", type = "u32", unit = "s", note = "how long it has been on; 0 while off" },
   { name = "why", type = "u8", enum = "key_reason", note = "on, not limp, and nothing is laying him down: why (FROZEN: C7 stopped him; what refused the lie-down; OTHER: not known). NONE: he is limp or on his way" },
+]
+
+[[host_messages]]
+name = "LYING"
+id = 0x94
+dir = "mind_to_client"
+kind = "event"
+reply_to = "LIE_DOWN"
+doc = "Whether he lies, so that the mind may leave the board alone."
+fields = [
+  { name = "lying", type = "u8", note = "1: at rest lying in REST with nothing moving him or about to, or the servos off, or no board heard" },
+  { name = "limp", type = "u8", note = "1: the servos are off (or no board is heard)" },
+  { name = "mover", type = "u8", enum = "activity", note = "what still moves him (IDLE: nothing)" },
+  { name = "why", type = "u8", enum = "key_reason", note = "not lying, and nothing is laying him down: why (what refused it; FALLEN: he is on a side, his back or his end; FROZEN; OTHER: nothing asked it). NONE: he lies, or is on his way" },
 ]
 
 [[host_messages]]

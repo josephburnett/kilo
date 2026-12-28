@@ -417,22 +417,171 @@ void test_a_sensor_that_dies_in_a_walk() {
   nothing_but_down(r, at, 1);
 }
 
-// It dies while nothing moves him: he stays as he is, and it is recorded and shown.
-void test_a_sensor_that_dies_at_rest() {
-  Rig r;
+// Standing, and nothing moves him (the alive layer's small moves may).
+void stand(Rig& r) {
   r.body.support = 0xF;
   r.start();
   r.press("B6");
   CHECK(r.until_posture(KILO_POSTURE_STAND));
   for (int i = 0; i < 1000 && r.mind.kilo().now.owner.mover() != KILO_ACTIVITY_IDLE; i++) r.pass();
-  const uint32_t streams = r.body.streams;
   CHECKF(r.mind.kilo().now.owner.mover() == KILO_ACTIVITY_IDLE, "%s", state::Owner::words(r.mind.kilo().now.owner.mover()));
+}
+// What the mind asked for him to lie down: granted, and the reasons it was refused for.
+struct AskedDown {
+  int granted = 0;
+  std::vector<uint8_t> refused;
+  explicit AskedDown(const Records& recs) {
+    for (const auto& a : recs.asks) {
+      if (a.r.asker != KILO_REQUEST_ASKER_MIND || a.r.what != KILO_REQUEST_WHAT_POSTURE) continue;
+      CHECK(a.r.posture == KILO_POSTURE_REST);
+      if (a.r.accepted) granted++;
+      else refused.push_back(a.r.reason);
+    }
+  }
+};
+
+// It dies while nothing moves him and he is up, in whatever posture: he lies down by himself, once, by the way A7 has.
+struct Up {
+  const char* name;
+  void (*enter)(Rig& r);
+};
+const Up kUp[] = {
+    {"standing", [](Rig&) {}},
+    {"sitting", [](Rig& r) {
+       CHECK(r.mind.requests().posture(request::Asker::Laptop, "sit", -1, "test").accepted);
+       CHECK(r.until_posture(KILO_POSTURE_SIT));
+       r.run_ms(1500);
+     }},
+    {"his head held to a side", [](Rig& r) {
+       CHECK(r.mind.behaviour_body().look(30, -10));
+       r.run_ms(600);
+       CHECK(r.mind.link().goal(KILO_MSG_SET_HEAD) != nullptr);
+     }},
+    {"the random mode on", [](Rig& r) {
+       r.press("A5");
+       r.run_ms(3000);
+       CHECK(r.mind.kilo().now.owner.random());
+     }},
+};
+void test_a_sensor_that_dies_while_he_is_up(const Up& up) {
+  Rig r;
+  stand(r);
+  up.enter(r);
+  r.body.imu_fault = true;
+  r.run_ms(60);
+  const uint64_t at = failed_at(r);
+  CHECKF(r.until_posture(KILO_POSTURE_REST, 15000), "%s: not laid down", up.name);
+  r.run_ms(10000);
+  const state::Kilo& he = r.mind.kilo();
+  CHECKF(r.posture_goal() == KILO_POSTURE_REST && he.now.owner.mover() == KILO_ACTIVITY_IDLE && !he.now.owner.random(), "%s: lying, and nothing after it", up.name);
+  const AskedDown asked(r.recs());
+  CHECKF(asked.granted == 1 && asked.refused.empty(), "%s: asked %d times", up.name, asked.granted);
+  CHECKF(r.recs().plays.back().name == "be_resting" && r.recs().plays.back().end == KILO_PLAY_END_DONE, "%s: %s", up.name, r.recs().plays.back().name.c_str());
+  CHECKF(r.signals(signals::Signal::Refused) == 1 && r.signals(signals::Signal::GaveUp) == 0, "%s: %u signals", up.name, r.signals(signals::Signal::Refused));
+  nothing_but_down(r, at, 1);
+}
+
+// Lying already, his servos on or off: nothing is asked of him.
+void test_a_sensor_that_dies_while_he_lies() {
+  for (const bool limp : {false, true}) {
+    Rig r;
+    stand(r);
+    r.press("A7");
+    CHECK(r.until_posture(KILO_POSTURE_REST));
+    r.run_ms(1000);
+    if (limp) CHECK(r.mind.requests().posture(request::Asker::Laptop, "limp", -1, "test").accepted);
+    r.run_ms(200);
+    const uint32_t streams = r.body.streams;
+    r.body.imu_fault = true;
+    r.run_ms(8000);
+    const AskedDown asked(r.recs());
+    CHECKF(asked.granted == 0 && asked.refused.empty() && r.body.streams == streams, "limp %d: asked %d", (int)limp, asked.granted);
+    CHECK(r.signals(signals::Signal::Refused) == 1);
+    nothing_but_down(r, failed_at(r), 0);
+  }
+}
+
+// In the calibration pose he stays, for a hand may be on his legs: refused once, with why; A7 lays him down from it.
+void test_a_sensor_that_dies_in_the_calibration_pose() {
+  Rig r;
+  stand(r);
+  r.press("C5");
+  CHECK(r.until_posture(KILO_POSTURE_CALIB));
+  r.run_ms(1000);
+  const uint32_t streams = r.body.streams;
   r.body.imu_fault = true;
   r.run_ms(8000);
-  CHECK(r.posture_goal() == KILO_POSTURE_STAND && r.body.streams == streams && r.signals(signals::Signal::Refused) == 1);
-  nothing_but_down(r, failed_at(r), 0);
+  const AskedDown held(r.recs());
+  CHECK(held.granted == 0 && held.refused == std::vector<uint8_t>{KILO_KEY_REASON_HELD});
+  CHECK(r.posture_goal() == KILO_POSTURE_CALIB && r.body.streams == streams);
+  CHECK(r.signals(signals::Signal::Refused) == 1 && r.signals(signals::Signal::GaveUp) == 0);
   r.press("A7");
-  CHECK(r.until_posture(KILO_POSTURE_REST));
+  CHECK(r.until_posture(KILO_POSTURE_REST, 15000));
+  r.run_ms(3000);
+  CHECK(r.recs().last("A7", KILO_KEY_OUTCOME_DONE) && AskedDown(r.recs()).granted == 0);
+  nothing_but_down(r, failed_at(r), 1);
+}
+
+// Who holds him by a mode keeps him, recorded once with who; as they let go he is laid down.
+void test_a_sensor_that_dies_while_he_is_held() {
+  {
+    Rig r;
+    stand(r);
+    r.mind.requests().mode(KILO_ACTIVITY_LAPTOP, true);
+    const uint32_t streams = r.body.streams;
+    r.body.imu_fault = true;
+    r.run_ms(8000);
+    const AskedDown held(r.recs());
+    CHECK(held.granted == 0 && held.refused == std::vector<uint8_t>{KILO_KEY_REASON_LAPTOP} && r.body.streams == streams && r.posture_goal() == KILO_POSTURE_STAND);
+    r.mind.requests().mode(KILO_ACTIVITY_LAPTOP, false);
+    CHECK(r.until_posture(KILO_POSTURE_REST, 10000));
+    r.run_ms(3000);
+    CHECK(AskedDown(r.recs()).granted == 1 && AskedDown(r.recs()).refused.size() == 1);
+    nothing_but_down(r, failed_at(r), 1);
+  }
+  for (const char* key : {"B6", "A7"}) {
+    Rig r;
+    stand(r);
+    r.press("C7");
+    r.run_ms(200);
+    CHECK(r.mind.kilo().now.owner.frozen());
+    r.body.imu_fault = true;
+    r.run_ms(8000);
+    const AskedDown held(r.recs());
+    CHECK(held.granted == 0 && held.refused == std::vector<uint8_t>{KILO_KEY_REASON_FROZEN} && r.mind.kilo().now.owner.frozen() && r.posture_goal() == KILO_POSTURE_STAND);
+    r.press(key);
+    CHECKF(r.until_posture(KILO_POSTURE_REST, 10000), "%s", key);
+    r.run_ms(3000);
+    const bool person = std::strcmp(key, "A7") == 0;  // (A7 asks it itself)
+    CHECKF(AskedDown(r.recs()).granted == (person ? 0 : 1), "%s: %d", key, AskedDown(r.recs()).granted);
+    CHECKF(person ? r.recs().last(key, KILO_KEY_OUTCOME_DONE) : r.recs().last(key, KILO_KEY_OUTCOME_REFUSED, KILO_KEY_REASON_NO_SENSOR), "%s", key);
+    nothing_but_down(r, failed_at(r), 1);
+  }
+  {
+    Rig r;
+    stand(r);
+    kilo_host_maintenance_status_t st = {};
+    CHECK(r.mind.maintenance(1, &st) == nullptr);
+    r.run_ms(40);
+    r.body.imu_fault = true;
+    CHECK(r.until_posture(KILO_POSTURE_REST, 10000));
+    r.run_ms(3000);
+    CHECK(AskedDown(r.recs()).granted == 0 && AskedDown(r.recs()).refused.empty());
+  }
+}
+
+// It dies in a pose nothing leads out of: he is let go limp, which is told once.
+void test_a_sensor_that_dies_where_no_way_leads_down() {
+  Rig r;
+  stand(r);
+  CHECK(r.mind.requests().posture(request::Asker::Laptop, "zero", -1, "test").accepted);
+  r.run_ms(1000);
+  r.body.imu_fault = true;
+  r.run_ms(8000);
+  CHECK(r.body.mode == KILO_MODE_LIMP && r.posture_goal() == KILO_POSTURE_LIMP);
+  CHECK(r.signals(signals::Signal::GaveUp) == 1 && r.signals(signals::Signal::Refused) == 1);
+  CHECK(AskedDown(r.recs()).granted == 1);
+  nothing_but_down(r, failed_at(r), 0);
 }
 
 // It dies in the get-up: that gives up as one that failed, and he is left limp, which is told.
@@ -513,7 +662,11 @@ int main() {
   test_a_sensor_dead_from_the_start();
   test_a_sensor_that_dies_in_a_trick();
   test_a_sensor_that_dies_in_a_walk();
-  test_a_sensor_that_dies_at_rest();
+  for (const Up& up : kUp) test_a_sensor_that_dies_while_he_is_up(up);
+  test_a_sensor_that_dies_while_he_lies();
+  test_a_sensor_that_dies_in_the_calibration_pose();
+  test_a_sensor_that_dies_while_he_is_held();
+  test_a_sensor_that_dies_where_no_way_leads_down();
   test_a_sensor_that_dies_in_the_get_up();
   test_a_silence_of_the_mind();
   test_what_the_board_says_of_him_down();

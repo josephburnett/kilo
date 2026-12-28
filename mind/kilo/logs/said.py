@@ -1,10 +1,12 @@
 """One record in words: what the mind decided and what befell him, a line each, for whoever reads it as it happens
-(`kilo log --host`) and in the reports of a boot (kilo.logs.boot, kilo.logs.decode). The mind composes no sentence of
-what a record holds; this is the one place that does.
+(`kilo log --host`), in a saved boot's log read later (`kilo log --previous`, `kilo record decode --log`) and in the reports
+of a boot (kilo.logs.boot, kilo.logs.decode). The mind composes no sentence of what a record holds; this is the one place
+that does.
 
     rows(s)          (t_us, kind, row) of every record shown live, in the order they were made: a row is the record's fields, each in
                      its unit, its enums by name, and its texts; an EVENT of the board's is a row of kind EVENT
     line(kind, row)  the row in words; None: nothing in it for a person (a request granted)
+    view(s)          a boot's log: the mind's own lines and, marked R, those rows in words, as they are shown live
 
 A line is for a person and may change: tools and tests read the rows.
 """
@@ -34,12 +36,15 @@ def named(kind: str, r: dict[str, Any]) -> dict[str, Any]:
 
 
 def rows(s: flight.Stream) -> list[tuple[int, str, dict[str, Any]]]:
+    """(A record the reader made of an older recording's line is not one: the line itself is there.)"""
     out = []
     items = s.rec.items
+    made = items["flags"] & recording.MADE != 0
     for kind in KINDS:
-        out += [(n, r["t_us"], kind, named(kind, r)) for n, r in zip(np.flatnonzero(items["kind"] == P.WalkRecord[kind]).tolist(), s.rec.records(kind))]
+        out += [(n, r["t_us"], kind, named(kind, r)) for n, r in zip(np.flatnonzero(items["kind"] == P.WalkRecord[kind]).tolist(), s.rec.records(kind))
+                if not made[n]]
     # the board's EVENTs but the keys (each is a KEY of the mind's)
-    at = np.flatnonzero((items["kind"] == P.WalkRecord.RX) & (items["msg"] == P.MsgId.EVENT) & (items["flags"] & recording.MADE == 0)).tolist()
+    at = np.flatnonzero((items["kind"] == P.WalkRecord.RX) & (items["msg"] == P.MsgId.EVENT) & ~made).tolist()
     for n, f in zip(at, (f for f in (s._whole or s).frames if f.direction == "rx" and f.type == P.MsgId.EVENT)):
         if isinstance(f.msg, P.Event) and f.msg.code != P.EventCode.IR_KEY:
             out.append((n, f.t_us, "EVENT", {"code": proto2.event_name(f.msg.code), "arg": f.msg.arg}))
@@ -147,6 +152,24 @@ def _silence(r: dict[str, Any]) -> str:
     return f"the board heard NOTHING of the mind for {r['ms'] / 1000:.2f} s: {why}"
 
 
+CHANGE_REFUSED = (P.HostResultCode.BUSY, P.HostResultCode.NOT_LYING)  # what a CHANGE is refused with
+CHANGES = {"FLASH": "flashing the board", "UPDATE": "writing a new kernel to his card"}
+
+
+def change(what: str, code: str, why: str = "", as_he_is: bool = False) -> str:
+    """The board flashed or a kernel written (enum change_what), as it begins or is refused (enum host_result_code): the
+    record's words, and what `kilo update` and `kilo flash` say when the mind refuses them."""
+    if code == "OK":
+        return f"{CHANGES[what]}: begins, the mind silent to the board meanwhile" + (", whether he lies or not (forced)" if as_he_is else "")
+    return f"{CHANGES[what]}: refused ({low(code)})" + _because(why or ("he must lie first: the board is left alone meanwhile" if code == "NOT_LYING" else ""))
+
+
+def not_lying(why: str) -> str:
+    """Why he does not lie though it was asked (enum key_reason of LYING and MAINTENANCE_STATUS)."""
+    return {"FROZEN": "C7 stopped him on the way down", "OTHER": "nothing is laying him down",
+            "FALLEN": "he has fallen and lies on a side, his back or his end"}.get(why, f"lying down was refused ({low(why)})")
+
+
 def _event(r: dict[str, Any]) -> str | None:
     if r["code"] in ("POSE_REACHED", "BOOT") or (r["code"] == "STREAM_STOPPED" and r["arg"] == 0):
         return None  # (as planned; a start says itself: HELLO, SETTLED)
@@ -171,6 +194,7 @@ WORDS: dict[str, Callable[[dict[str, Any]], str | None]] = {
     "SOUND": lambda r: f"sound {r['name']}" + _because(r["why"]),
     "TRICK_CHOICE": lambda r: f"random trick {r['trick']} {low(r['event'])}" + _because(r["why"]),
     "CHOICE": lambda r: f"behaviour: {low(r['chosen'])}" + _because(r["reason"]),
+    "CHANGE": lambda r: change(r["what"], str(r["code"]), r["why"], bool(r["as_he_is"])),
     "RESTART": lambda r: f"restart asked by {low(r['by'])}{', at rest first' if r['rest'] else ''}",
 }
 
@@ -192,3 +216,29 @@ class Teller:
                 return None
             self.state = row["state"]
         return line(kind, row)
+
+
+def stamped(ms: int, tag: str, text: str) -> str:
+    """A line of the log as it is shown: the mind's time, the line's level or R (a record), the text."""
+    return f"{ms // 1000:6d}.{ms % 1000:03d} {tag} {text}"
+
+
+def shows_records(level: int) -> bool:
+    """Whether a log shown from this level on has the records among its lines (warn and above: the mind's lines alone)."""
+    return level <= P.LogLevel.INFO
+
+
+def view(s: flight.Stream | None, saved: flight.Stream | None = None, level: int = P.LogLevel.DEBUG) -> list[str]:
+    """A boot's log as `kilo log --host` shows it: s, its recording (None: there is none), whose uptimes are the log's
+    (flight.on_log_clock). saved: the text log saved with it (flight.of_log), whose lines then stand for the recording's: it
+    has those from before the recorder began, and not the counters of every second (its lines of metrics, M, are not the log's)."""
+    lines: list[tuple[int, str, str]] = []
+    if saved is not None:
+        lines = [(g.t_us // 1000, g.tag, g.text) for g in saved.logs if level <= g.level <= P.LogLevel.ERROR]
+    elif s is not None:
+        lines = [(s.log_ms(g.t_us), g.tag, g.text) for g in s.logs if g.level >= level]
+    if s is not None and shows_records(level):
+        teller = Teller()
+        told = ((t, teller.line(kind, row)) for t, kind, row in rows(s))
+        lines += [(s.log_ms(t), "R", text) for t, text in told if text]
+    return [stamped(*x) for x in sorted(lines, key=lambda x: x[0])]

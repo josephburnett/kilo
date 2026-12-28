@@ -6,7 +6,8 @@ kilorec/ folder) as readable rows.
     kilo record decode FILE --csv OUT.csv   one row per TELEMETRY (the columns below)
     kilo record decode FILE --json          one JSON object per line: every TELEMETRY row, and every
                                             log line, key press, body event and command as its own row
-    kilo record decode FILE --log           the mind's log lines only
+    kilo record decode FILE --log           the mind's log: its lines and what it recorded among them, as kilo log
+                                            --host shows it live (kilo.logs.said), at the mind's own time
     kilo record decode FILE --plot OUT.png  pitch, roll, battery and the runs over time (CSV without matplotlib)
     --from S --to S                         only seconds S..S of the file (from its start)
 
@@ -262,11 +263,6 @@ def summary(s: flight.Stream) -> str:
     return "\n".join(L)
 
 
-def log_lines(s: flight.Stream) -> list[str]:
-    t0 = s.t_first_us or 0
-    return [f"{(g.t_us - t0) / 1e6:9.3f} {g.tag} {g.text}" for g in s.logs]
-
-
 def plot(rs: list[dict[str, Any]], out: str | Path, title: str = "") -> tuple[Path, str]:
     out = Path(out)
     try:
@@ -303,7 +299,7 @@ def main(args: Any) -> int:
     import sys
 
     try:
-        s = flight.load(args.file)
+        s = flight.load_boot(args.file)
     except (OSError, ValueError) as e:
         print(f"kilo record decode: {e}", file=sys.stderr)
         return 1
@@ -316,7 +312,7 @@ def main(args: Any) -> int:
             print(json.dumps(d))
         return 0
     if args.log:
-        for ln in log_lines(s):
+        for ln in said.view(s):
             print(ln)
         return 0
     print(summary(s))

@@ -287,6 +287,7 @@ void Mind::poll() {
   head_for_walk();
   posture_moves();
   righting_step();
+  blind_step();
   // something close while a standing move of the alive layer plays: the move gives way first (back to
   // standing over a few ticks), and the guard reacts to him standing still (still(): not while it stops)
   if (guard_.zone() != guard::Zone::Green) alive_.give_way();
@@ -562,8 +563,9 @@ void Mind::signal_events() {
     key_battery_seen_ = remote_.battery_refusals();
   }
   // (a posture's key is done when it is asked; waited for in vain while the attitude settles, it is refused after all)
-  if (intent_.counters().gave_up != gave_up_seen_) {
-    gave_up_seen_ = intent_.counters().gave_up;
+  // (left limp it was told as it happened: intent_gave_up_down)
+  if (const uint32_t n = intent_.counters().gave_up - intent_.counters().left_limp; n != gave_up_seen_) {
+    gave_up_seen_ = n;
     if (!kilo_.now.reading.settled && !kilo_.now.want.pending()) signal(signals::Signal::Refused, "a posture given up: the attitude is not known yet");
   }
   if (righting_on_ && !kilo_.now.owner.posing()) {
@@ -617,14 +619,35 @@ const char* Mind::maintenance(uint8_t mode, kilo_host_maintenance_status_t* st) 
 // In maintenance with the servos on and nothing taking them off: why (enum key_reason); NONE: limp or on his way.
 uint8_t Mind::maintenance_held() const {
   const state::Owner& o = kilo_.now.owner;
-  const state::Want& want = kilo_.now.want;
   if (!o.maintenance() || o.limp()) return KILO_KEY_REASON_NONE;
-  if (o.frozen()) return KILO_KEY_REASON_FROZEN;
-  if (o.mover() != KILO_ACTIVITY_IDLE || want.pending() || kilo_.rest_held(clock_.now_us()) ||
-      kilo_.now.asked.now().posture == KILO_POSTURE_LIMP)
+  return o.frozen() ? (uint8_t)KILO_KEY_REASON_FROZEN : not_lying();
+}
+
+bool Mind::lying() {
+  const state::Owner& o = kilo_.now.owner;
+  return o.limp() || !link_.state().alive(clock_.now_us(), kBodyLostUs) || (kilo_.rest_held(clock_.now_us()) && o.mover() == KILO_ACTIVITY_IDLE && !kilo_.now.want.pending());
+}
+
+uint8_t Mind::not_lying() const {
+  const state::Owner& o = kilo_.now.owner;
+  const state::Want& want = kilo_.now.want;
+  const state::Asked& asked = kilo_.now.asked.now();
+  if (o.limp() || o.mover() != KILO_ACTIVITY_IDLE || want.pending() || kilo_.rest_held(clock_.now_us()) || asked.posture == KILO_POSTURE_LIMP)
     return KILO_KEY_REASON_NONE;
+  if (o.frozen()) return KILO_KEY_REASON_FROZEN;
+  if (kilo_.now.sensed.down()) return KILO_KEY_REASON_FALLEN;
+  if (asked.lying()) return KILO_KEY_REASON_NONE;  // (the board's reading of it is on its way)
   const uint8_t refused = want.step() == KILO_WANT_STEP_REFUSED ? want.now().reason : (uint8_t)KILO_KEY_REASON_NONE;
   return refused != KILO_KEY_REASON_NONE ? refused : (uint8_t)KILO_KEY_REASON_OTHER;
+}
+
+kilo_host_lying_t Mind::lie_down(bool down) {
+  if (down && !lying()) {
+    remote_.laptop_posture("rest", -1);
+    ask_posture();  // what was just asked is asked now: the answer rests on it
+  }
+  const state::Owner& o = kilo_.now.owner;
+  return {(uint8_t)(lying() ? 1 : 0), (uint8_t)(o.limp() ? 1 : 0), o.mover(), lying() ? (uint8_t)KILO_KEY_REASON_NONE : not_lying()};
 }
 
 // The eyes: what the eye language says now, as SET_EYES (when the body has eyes).
@@ -775,22 +798,49 @@ void Mind::say_settled() {
 
 // The board's motion sensor has failed: nothing can say whether he does what the model has, and the board neither balances
 // nor feels a fall. What moves him is stopped the ordinary way, for the board plays its keys without a sensor too, and he
-// is laid down as A7 lays him down, the one move the request path still lets play (Requests::unbelieved); the board starts
-// its sensor again once he is limp. In the get-up there is no such way: it gives up, and he is limp. At rest nothing moves.
+// is laid down (blind_step); the board starts its sensor again once he is limp. In the get-up there is no such way: it gives
+// up, and he is limp. Lying, nothing moves.
 void Mind::sensor_failed() {
   const state::Owner& o = kilo_.now.owner;
   static const char* const kWhy = "his motion sensor failed";
   constexpr uint8_t kReason = KILO_KEY_REASON_NO_SENSOR, kCause = KILO_STOP_CAUSE_NO_SENSOR;
   if (o.getting_up()) {  // (its own signal: left limp, he needs a hand)
     intent_.let_go(kWhy, kCause);
-    gave_up_seen_ = intent_.counters().gave_up;
     return;
   }
   signal(signals::Signal::Refused, kWhy);
-  if (o.mover() == KILO_ACTIVITY_IDLE && !o.random()) return;
   if (o.posing() && !o.posing_to(KILO_POSTURE_REST)) req_.cancel_intent(kWhy, kReason, kCause);
   if (o.walking()) req_.halt_walk(kReason);
-  if (!o.frozen() && !o.maintenance() && !o.posing()) remote_.lie_down();
+  blind_step();
+}
+
+bool Mind::up() const {
+  const state::Sensed& is = kilo_.now.sensed;
+  if (kilo_.laid_down() || is.down() || is.board_says.down) return false;
+  return kilo_.now.asked.now().source != KILO_POSTURE_SOURCE_NONE || !is.board_rest;
+}
+
+// Off the floor with a motion sensor that has failed, whatever he was doing: he is laid down as A7 lays him down, the one
+// move the request path still lets play (Requests::unbelieved); as it fails, and again once a pass while he is still up and
+// nothing is laying him down (a key came between; what refused it has let go). Who holds him by a mode keeps him, and it is
+// recorded once by whom: a laptop, whose hold ends with REST; frozen (C7), until B6 or A7. So does the calibration pose, until
+// he is asked out of it. In maintenance he is laid down
+// already. If the way down cannot be made he is let go limp (Intent::give_up).
+void Mind::blind_step() {
+  const state::Owner& o = kilo_.now.owner;
+  if (!kilo_.now.reading.failed() || (!up() && !o.random())) {
+    blind_held_ = KILO_KEY_REASON_NONE;
+    return;
+  }
+  if (o.posing() || o.maintenance()) return;
+  const uint8_t held = req_.self_lie_down_held().reason;
+  if (held == KILO_KEY_REASON_NONE) {
+    remote_.lie_down();
+  } else if (held != blind_held_) {
+    if (o.playing()) req_.stop_play(tricks::TrickPlayer::kTrickStopTicks, KILO_STOP_CAUSE_NO_SENSOR);
+    req_.be(request::Asker::Mind, intent::State::Resting, -1, "his motion sensor failed");  // (refused: its REQUEST says by whom)
+  }
+  blind_held_ = held;
 }
 
 // The mind is about to move him: what he feels meanwhile is his own doing (perception/touch.h).
@@ -804,7 +854,7 @@ void Mind::intent_moves() { own_move(touches().posture_move_s); }
 
 void Mind::intent_gave_up_down() {
   gave_up_said_ = true;
-  signal(signals::Signal::GaveUp, "righting gave up");
+  signal(signals::Signal::GaveUp, kilo_.now.owner.getting_up() ? "righting gave up" : "the way down could not be made");
 }
 
 // ---- righting ------------------------------------------------------------

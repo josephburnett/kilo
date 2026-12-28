@@ -6,7 +6,11 @@ from __future__ import annotations
 import dataclasses
 from typing import Any
 
+import pytest
+
 from built import Tape
+from kilo import recordings
+from kilo.log import DEFAULT_DIR
 from kilo.logs import flight, said
 from kilo.protocol import kilo_protocol as P
 from kilo.protocol.kilo_streams import STREAMS
@@ -73,3 +77,34 @@ def test_a_record_shown_live_is_the_recordings_own():
     assert (key["grid"], key["outcome"], key["reason"], key["detail"]) == ("A4", "REFUSED", "DISTANCE_GUARD", "holding: red, 80 mm ahead")
     words = said.line("KEY", key)
     assert words is not None and all(x in words for x in ("A4", "refused", "distance guard", "80 mm"))
+
+
+def test_a_saved_log_reads_as_the_live_one():
+    """The lines and the records of a boot in their order; a saved text log's lines in place of the recording's."""
+    t, at = Tape(), 5_000_000_000
+    t.typed(at, P.WalkRecord.START, dataclasses.replace(START, clock_lo=at & 0xFFFFFFFF, clock_hi=at >> 32))
+    t.log(at + 1_000_400, 1, "one")
+    t.typed(at + 1_500_999, P.WalkRecord.RESTART, P.RecRestart(by=int(P.RestartBy.UPDATE), rest=1))
+    t.log(at + 2_000_000, 2, "two")
+    s = t.stream()
+    kinds = [x.split(None, 2)[:2] for x in said.view(s)]
+    assert kinds == [["1.000", "I"], ["1.500", "R"], ["2.000", "W"]]
+    saved = flight.of_log("20 I before the recorder\n1000 I one\n2000 W two\n")
+    assert said.view(s, saved) == [said.stamped(20, "I", "before the recorder"), *said.view(s)]
+    assert said.view(s, saved, P.LogLevel.WARN) == said.view(None, saved, P.LogLevel.WARN) == [said.stamped(2000, "W", "two")]
+
+
+@pytest.mark.parametrize("boot", [31, 45])
+def test_a_recorded_boot_reads_as_the_live_one(boot):
+    """A real boot, older than START: its records fall among its saved lines at the log's own time."""
+    path, text = recordings.boot_file(DEFAULT_DIR, boot), recordings.log_file(DEFAULT_DIR, boot)
+    s, saved = flight.load_boot(path), flight.of_log(text.read_text(errors="replace"))
+    got = said.view(s, saved)
+    assert [x for x in got if x.split()[1] != "R"] == said.view(None, saved)
+    shown = [x for x in got if x.split()[1] == "R"]
+    teller = said.Teller()
+    assert [x.split(None, 2)[2] for x in shown] == [w for _, k, r in said.rows(s) if (w := teller.line(k, r))]
+    # the recording has the lines too, but those from before it began: at the same time in both
+    own = {(x.split(None, 2)[2]): float(x.split()[0]) for x in said.view(s) if x.split()[1] != "R"}
+    both = [(float(x.split()[0]), own[x.split(None, 2)[2]]) for x in said.view(None, saved) if x.split(None, 2)[2] in own]
+    assert len(both) > 30 and max(abs(a - b) for a, b in both[:30]) < 0.05

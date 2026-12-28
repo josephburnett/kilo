@@ -60,6 +60,9 @@ TRICK_NAMES = tuple(ENGINE_SKILLS)
 
 
 # ---- argument parsing -------------------------------------------------------------
+AS_HE_IS = "send though he is not lying down: he is not laid down first (moving, he is still refused)"
+
+
 def build_parser() -> argparse.ArgumentParser:
     p = argparse.ArgumentParser(prog="kilo", description="Kilo mind command line")
     p.add_argument("--version", action="version", version=f"kilo {__version__}")
@@ -127,7 +130,7 @@ def build_parser() -> argparse.ArgumentParser:
         "update", help="update Kilo over the network as kilo card PATH does on his SD card: the body firmware and "
                        "the mind kernel; the mind reboots into the new kernel, then both builds are checked",
         usage="kilo update [--host IP[:PORT]] [NAME=VALUE ...] [--no-build] [--kernel IMG] "
-              "[--image BIN [--manifest JSON]] [--no-kernel] [--no-body] [--force] [--wait S]",
+              "[--image BIN [--manifest JSON]] [--no-kernel] [--no-body] [--force] [--as-he-is] [--wait S]",
         description="Build the mind kernel (make -C kernel, with the NAME=VALUE options, e.g. KILO_BEHAVIOUR=1) and "
                     "the body firmware (as kilo flash does) and check them, as kilo card does. Then, through the "
                     "mind: the body first, unless it runs that build and the card's body.json is that image: "
@@ -160,6 +163,7 @@ def build_parser() -> argparse.ArgumentParser:
                    help="seconds to wait for the body's flash to end (default 60)")
     s.add_argument("--force", action="store_true",
                    help="install a kernel without the marker or without this laptop's key")
+    s.add_argument("--as-he-is", action="store_true", help=AS_HE_IS)
     s.add_argument("--wait", type=float, default=60.0, metavar="S",
                    help="seconds to wait for the mind to come back after its reboot and for the checks of both "
                         "builds (default 60; 0: do not wait)")
@@ -183,6 +187,7 @@ def build_parser() -> argparse.ArgumentParser:
     s.add_argument("--persist", action="store_true",
                    help="after a good flash the mind also writes the image to its SD card as body.bin and "
                         "body.json, so its boot flash check keeps the body on it")
+    s.add_argument("--as-he-is", action="store_true", help=AS_HE_IS)
     s.add_argument("--flash-timeout", type=float, default=None, metavar="S",
                    help="seconds to wait for the flash to end (default 60)")
 

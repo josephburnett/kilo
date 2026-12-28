@@ -98,7 +98,7 @@ def add_parsers(sub: Any) -> None:
     d.add_argument("file")
     d.add_argument("--csv", metavar="OUT", help="one row per TELEMETRY")
     d.add_argument("--json", action="store_true", help="every row (telemetry, log, key, event, command, ...) as JSON")
-    d.add_argument("--log", action="store_true", help="the mind's log lines only")
+    d.add_argument("--log", action="store_true", help="the mind's log, with what it recorded among its lines (kilo log --host)")
     d.add_argument("--plot", metavar="OUT", help="pitch, roll, battery, runs (PNG; CSV without matplotlib)")
     d.add_argument("--from", dest="t_from", type=float, metavar="S", help="from S seconds of the file")
     d.add_argument("--to", dest="t_to", type=float, metavar="S", help="to S seconds of the file")

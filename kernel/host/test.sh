@@ -566,7 +566,10 @@ open(f"{sys.argv[1]}/kernel7.img", "wb").write(img[:100000] + pub + img[100000 +
 open(f"{sys.argv[1]}/nokey.img", "wb").write(img)
 open(f"{sys.argv[1]}/loader.img", "wb").write(pattern[:60000])
 EOF
-    serve_mind --card card
+    serve_mind --remote --card card
+    play "ir 0x02
+until 15 posture stand
+wait 2"  # he stands: an update lays him down first
     set +e
     kilo update --host "$H" --no-body --kernel "loader.img" > "cli_loader.txt" 2>&1
     s1=$?
@@ -591,7 +594,12 @@ from kilo.protocol import kilo_protocol as P
 seen = []
 with HostLink.connect(sys.argv[1]) as hl:
     try:
-        hl.update(open(sys.argv[2], "rb").read(), progress=seen.append)
+        hl.update(open(sys.argv[2], "rb").read())
+        raise SystemExit("the mind took a kernel while he stood")
+    except HostRefused as e:
+        assert e.code == P.HostResultCode.NOT_LYING, e
+    try:
+        hl.update(open(sys.argv[2], "rb").read(), progress=seen.append, as_he_is=True)
         raise SystemExit("the mind installed an image without the marker")
     except HostRefused as e:
         assert e.code == P.HostResultCode.IMAGE_BAD and "NOT_A_KERNEL" in e.text, e
@@ -600,7 +608,10 @@ with HostLink.connect(sys.argv[1]) as hl:
 EOF
     [ "$(cat "card/kernel7.img")" = "OLD KERNEL" ] && [ ! -e "card/kernel7.new" ] \
         || { echo "FAILED: a refused image changed the card"; ls -l "card"; exit 1; }
-    kilo maintenance on --host "$H" > /dev/null
+    play "wait 3
+ir 0x02
+until 15 posture stand
+wait 2"  # (the REST the laptop's hold ended with, and up again)
     kilo update --host "$H" --no-body --kernel "kernel7.img" --wait 20 > "cli_update.txt" 2>&1 &
     CLI_PID=$!
     set +e
@@ -616,8 +627,6 @@ EOF
     set -e
     cat "cli_update.txt"
     [ "$s2" -eq 0 ] || { echo "FAILED: kilo update --host exit $s2"; cat mind.log "mind2.log"; exit 1; }
-    kilo maintenance --host "$H" --json > "cli_maintenance.json"
-    recorded <<< 'holds("cli_maintenance.json", on=1)'  # as it was before the restart ended it
     "$PYTHON" - "$H" <<'EOF'
 import sys
 from kilo.hostlink import HostLink, HostRefused
@@ -637,8 +646,20 @@ EOF
     [ ! -e "card/kernel7.new" ] || { echo "FAILED: kernel7.new left on the card"; exit 1; }
     cmp "$REPO/kernel/boot/config.txt" "card/config.txt" || { echo "FAILED: config.txt changed"; exit 1; }
     echo "   the card: kernel7.img the new kernel, no kernel7.old, no kernel7.new"
-    recorded mind.blocks <<'EOF'
-check([(x["by"], x["rest"]) for x in Run(sys.argv[1]).all("RESTART")] == [(P.RestartBy.UPDATE, 1)], "for the update, REST first")
+    recorded mind.blocks mind2.blocks <<'EOF'
+r, R, W = Run(sys.argv[1]), P.HostResultCode, P.ChangeWhat.UPDATE
+check([(x["by"], x["rest"]) for x in r.all("RESTART")] == [(P.RestartBy.UPDATE, 1)], "for the update, REST first")
+changes = [(c["what"], c["code"], c["as_he_is"]) for c in r.all("CHANGE")]
+check(changes == [(W, R.NOT_LYING, 0), (W, R.OK, 0)], f"refused while he stood, begun once he lay: {changes}")
+began = r.all("CHANGE", code=R.OK)[0]["t_us"]
+ways = [(p.trick, p.reason) for p in events.plays(r.s) if p.begin_us < began]
+check(ways[-2:] == [("be_standing", "DONE"), ("be_resting", "DONE")], f"he stood, and was laid down by the model's way: {ways}")
+last = [x for x in r.all("REQUEST", what=P.RequestWhat.POSTURE, asker=P.RequestAsker.LAPTOP) if x["t_us"] < began][-1]
+check((last["posture"], last["accepted"]) == (P.Posture.REST, 1), f"asked for as the laptop's: {last}")
+r.none("PLAY_BEGIN", t_us=lambda t: t > began)
+after = Run(sys.argv[2])  # and he is left as he lies
+after.none("PLAY_BEGIN")
+check(not after.mind_sent(P.Pose), "nothing moved him after the restart")
 EOF
 }
 
@@ -905,6 +926,7 @@ section_update_all() {
     fake_kernels . 300000
     optiboot_body --new-build "$FLASH_BUILD"
     serve_mind --reset-fifo reset.fifo --card card
+    kilo maintenance on --host "$H" > /dev/null
     kilo update --host "$H" --kernel "kernel7.img" --image "$IMAGE/body.bin" --wait 40 > "cli.txt" 2>&1 &
     CLI_PID=$!
     set +e
@@ -928,6 +950,8 @@ a, b = (BI.Manifest.from_json(open(f).read()) for f in sys.argv[1:3])
 assert (a.build, a.size, a.crc32) == (b.build, b.size, b.crc32), (a, b)  # the mind writes its own layout
 print(f"   the card's body.json: build {b.build:08x}, the image sent")
 EOF
+    kilo maintenance --host "$H" --json > "cli_maintenance.json"
+    recorded <<< 'holds("cli_maintenance.json", on=1)'  # as it was before the restart ended it
     # Again, the body only: it runs the image and the card has it: nothing flashed.
     kilo status --host "$H" --json > status.json
     kilo update --host "$H" --no-kernel --image "$IMAGE/body.bin" > "cli2.txt" 2>&1 \
@@ -1414,8 +1438,10 @@ check(earlier == [(1, i + 1, "trick", *play, True) for i, play in enumerate(play
 saved = Path("card/kilorec/b00001.log").read_text()
 check(saved == Path("netfetch/kilo-card-b1.log").read_text() == Path("cardfetch/kilo-card-b1.log").read_text(), "boot 1's saved log")
 brought("mind1.log", "netfetch/kilo-card-b1.log", ms=True)
-previous = {x.strip() for x in open("flight2_prev.txt")}
-check({x.strip() for x in cli_card.text_tail(saved, 1 << 20)} <= previous, "kilo log --previous is not boot 1's saved log")
+previous, whole = open("flight2_prev.txt").read().splitlines()[1:], said.view(r.s, flight.of_log(saved))
+check(previous == whole, f"kilo log --previous: {[x for x in zip(previous, whole) if x[0] != x[1]][:2]}, {len(previous)} of {len(whole)}")
+check([x.strip() for x in previous if x.split()[1] != "R"] == [x.strip() for x in cli_card.text_tail(saved, 1 << 20)], "its lines are not boot 1's saved log")
+shown(r, "flight2_prev.txt")
 holds("flight2_status.json", card__boot=2, card__card_boots=1, card__body_json=None)
 trick = holds("card_trick.json", trick="rear_up", played=True)
 check(trick["end"]["reason"] == "STOPPED", f"kilo log trick on the card's run: {trick['end']}")
@@ -1496,21 +1522,22 @@ section_board_arith() {
 }
 
 # His motion sensor fails, against the board's own code (which then neither balances nor feels a fall, but plays the keys it
-# gets): in a trick, in a walk, and from the start.
+# gets): in a trick, in a walk, standing still, and from the start.
 section_sensor_fails() {
     local how
-    for how in trick walk start; do
+    for how in trick walk stand start; do
         mkdir -p $how
         case $how in
             trick) printf 'wait 1\nir 0x02\nwait 7\nir 0x38\nwait 2.2\nimu none\nwait 8\nir 0x68\nwait 1\nir 0xA2\nwait 2\nend\n' ;;
             walk) printf 'wait 1\nir 0x02\nwait 7\nir 0x68\nwait 3\nimu none\nwait 9\nir 0x02\nwait 1\nend\n' ;;
+            stand) printf 'wait 1\nir 0x02\nwait 9\nimu none\nwait 10\nir 0x02\nwait 1\nend\n' ;;
             start) printf 'imu none\nwait 12\nir 0x02\nwait 3\nir 0x68\nwait 3\nend\n' ;;
         esac > $how/script.txt
         (cd $how && one_run 26 --remote --seed 3 && [ "$status" -eq 0 ]) || fail "the run: $how"
     done
     recorded <<'EOF'
 H, Q, W, S = P.SettledHow, P.KeyReason, P.RequestWhat, P.StopCause
-for how in ("trick", "walk", "start"):
+for how in ("trick", "walk", "stand", "start"):
     r = Run(f"{how}/recording.blocks")
     failed = r.some("SETTLED", how=H.FAULT)
     check(len(failed) == 1, f"{how}: {failed}")
@@ -1531,6 +1558,9 @@ for how in ("trick", "walk", "start"):
     if how == "trick":
         check(plays[-2][1:] == ("STOPPED", "NO_SENSOR"), f"{how}: the trick stopped the ordinary way: {plays}")
         check(("A7", "DONE", "NONE") in r.keys(), "A7 does what it says")
+    elif how == "stand":
+        asked = r.all("REQUEST", asker=P.RequestAsker.MIND, what=W.POSTURE)
+        check([(q["posture"], q["accepted"]) for q in asked] == [(P.Posture.REST, 1)], f"{how}: he asked it himself, once: {asked}")
     else:
         r.some("WALK_END", ok=1, streamed=1, t_us=after)
         r.some("REQUEST", what=W.RELEASE, reason=Q.NO_SENSOR)

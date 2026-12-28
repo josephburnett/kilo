@@ -107,8 +107,8 @@ void Intent::finish(bool reached, const char* why) {
 
 void Intent::give_up(State st, const char* why) {
   // upright: he is left as he is (no move the model has not planned); fallen, limp (no servo left pushing
-  // against the floor), with a signal
-  if (fallen(st)) leave_limp();
+  // against the floor), with a signal; and with a motion sensor that has failed, for then nothing balances him
+  if (fallen(st) || req_.reading().failed()) leave_limp();
   finish(false, why);
 }
 
@@ -127,6 +127,7 @@ void Intent::let_go(const char* why, uint8_t cause) {
 
 State Intent::where() const {
   if (!req_.reading().failed()) return est_.state();
+  if (req_.calib()) return State::Unknown;  // (decide() knows the way out of it)
   switch (req_.asked_into()) {
     case KILO_POSTURE_STAND: return State::Standing;
     case KILO_POSTURE_SIT: return State::Sitting;

@@ -140,6 +140,10 @@ const char* Requests::self_get_up_held() const {
   return by.reason == KILO_KEY_REASON_LEFT_LYING ? nullptr : by.why;  // (that one is asked for, and refused, once a spell)
 }
 
+state::Ruling Requests::self_lie_down_held() const {
+  return owner_.mode_refusal(turn(KILO_TURN_EVENT_ASKED, Request::goal(Asker::Mind, KILO_POSTURE_REST, Check::Planned), "").r);
+}
+
 void Requests::take(const char* why) {
   switch (owner_.grant() != 0 ? owner_.mover() : (uint8_t)KILO_ACTIVITY_IDLE) {
     case KILO_ACTIVITY_WALK: walker_.abort(); break;  // the stream under him ends, so none restarts it
