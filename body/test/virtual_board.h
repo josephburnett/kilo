@@ -32,13 +32,31 @@ struct vb_battery_sample {
 struct vb_battery_reading {
   int32_t tick, filtered_mv, mv;
 };
-// The gains of a SET_BALANCE as they act on one axis, and a reading of that axis (a16, a16/s): ticks since the
-// reading before, and the correction (the first's is where the replay starts).
-struct vb_law {
-  int32_t active, kp_q8, kd_ms, deadband_deg, max_deg;
+// What the board says of itself at a tick: TELEMETRY's fields that are its own work ([0] pitch, [1] roll), and the
+// joints it drives (JOINTS; has_joints 0: not at this tick).
+struct vb_report {
+  int32_t mode, owners, flags, limited, pose_queued, support, epoch, batt_mv, ref[2], corr[2], has_joints, joints[11];
 };
-struct vb_law_reading {
-  int32_t ticks, measured, ref, rate, corr;
+// ... as he recorded it and as the replay of the same tick makes it. since: the ticks replayed without a break before it;
+// pack: the converter's counts were there, so batt_mv and the level are the replay's own.
+struct vb_held {
+  int64_t t_us;
+  int32_t tick, since, pack;
+  vb_report said, made;
+};
+// An EVENT he recorded (said), the replay made (made), or both.
+struct vb_event_held {
+  int64_t t_us;
+  int32_t tick, code, arg, said, made;
+};
+// A body link frame of a recording: its payload is n bytes from `at`; tx: the mind sent it.
+struct vb_frame {
+  int64_t t_us;
+  uint32_t at, n;
+  uint8_t tx, msg, seq;
+};
+struct vb_replayed {
+  int32_t readings, held, events, begun, lost, ticks;  // begun: how often it took him up; lost: ... had to let him go
 };
 
 extern "C" {
@@ -61,13 +79,15 @@ void vb_tick(void);
 int vb_take(uint8_t* wire, int room, int* boot_at);
 void vb_says(vb_state* out);
 
+// A recording through the board (board_replay.h): its frames in their order, and how much came of it; then the readings
+// and the events themselves, as many as it said.
+void vb_replay(const uint8_t* bytes, const vb_frame* frames, int n, vb_replayed* out);
+void vb_replay_take(vb_held* held, vb_event_held* events);
+
 // The board's own battery reading (core/battery.cpp) over recorded counts, from a board that has just started.
 void vb_battery_replay(vb_battery_sample* samples, int n);
 // ...and its filter undone over recorded readings.
 void vb_battery_undo(vb_battery_reading* readings, int n);
-// Its balance on one axis (core/balance.cpp balance_axis_step) over recorded readings, from the correction the
-// first of them has.
-void vb_law_replay(const vb_law* law, vb_law_reading* readings, int n);
 // Its leg (core/ik.cpp): a foot at x, z (mm, z down) as shoulder and knee a16. 0: out of reach.
 int vb_ik(int leg, float x, float z, int* shoulder, int* knee);
 }

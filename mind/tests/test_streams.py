@@ -67,7 +67,7 @@ def test_the_code_a_row_names_is_there():
         for paths, base in ((s.mind, "kernel"), (s.laptop, "mind/kilo")):
             for p in paths:
                 learn = p.startswith("mind/learn/")  # the laptop's part of the mind's code
-                f = REPO / ("kernel" if learn else "kernel/host" if s.laptop is paths and p.endswith(".cpp") else base) / p
+                f = REPO / ("" if p.startswith("body/") else "kernel" if learn else "kernel/host" if s.laptop is paths and p.endswith(".cpp") else base) / p
                 assert f.is_file(), f"{s.name}: {f}"
                 if s.field:  # a value of a frame is read by its name
                     assert s.field in f.read_text(), f"{s.name}: {p} does not name {s.field}"

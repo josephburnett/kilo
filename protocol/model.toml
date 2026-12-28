@@ -914,6 +914,7 @@ disagree_tilt_deg = 5.0        # deg: the attitude is another than the gyro says
 disagree_gravity_deg = 2.0     # deg: ...than the accelerometer says ...
 disagree_joint_deg = 1.0       # deg: ...a joint than its keys say, where the board added nothing ...
 disagree_roll_deg = 2.0        # deg: ...a picture's turn than the gyro and the head say
+disagree_pack_mv = 3.0         # mV: the board's filtered reading of the pack is another than its own filter's over the same counts: where the replay takes it up in the middle it is up to 2 off for its first seconds, and then the same
 disagree_late_ms = 20.0        # ms: a reading read this much later than it was taken: a tick
 clock_min_s = 100              # s: the board's second is held against the mind's over this much at least
 lag_tol_ms = 5.0               # ms: the model's delay is another than the recordings' from this on (and from their spread on)

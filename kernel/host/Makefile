@@ -231,7 +231,7 @@ $(B)/libkilocore-frozen.so: $(FRZ_OBJS)
 # zeros are compiled in, so a board on the frozen body is a build of its own.
 BODY_DIR := $(REPO)/body
 BOARD_OBJS := $(patsubst $(BODY_DIR)/%.cpp,$(B)/board/%.o,$(wildcard $(BODY_DIR)/src/core/*.cpp) \
-                $(addprefix $(BODY_DIR)/test/,virtual_board.cpp fake_link_hal.cpp)) \
+                $(addprefix $(BODY_DIR)/test/,virtual_board.cpp board_replay.cpp fake_link_hal.cpp)) \
               $(patsubst $(BODY_DIR)/%.c,$(B)/board/%.o,$(wildcard $(BODY_DIR)/src/proto/*.c)) $(B)/board/layout.o
 FRZ_BOARD_OBJS := $(BOARD_OBJS:$(B)/board/%=$(B)/frz-board/%)
 $(B)/board/%.o: $(BODY_DIR)/%.cpp

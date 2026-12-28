@@ -482,18 +482,15 @@ Where the code is not yet one path, one model and one stream.
       board's flash; the tick and the rates alone in a frame of their own,
       0.7 kB a second and some 100 bytes of flash.
 
-67. **The battery's raw counts have not come from Kilo.**
+67. **The battery's raw counts are read by nothing that acts.**
     - Gap: the board sends each ADC sample of the pack and of its own
-      supply (`BATTERY_RAW`, 10 a second), and the boot's check replays the
-      reading's filter from them; no boot has run it. The replay takes the
-      spec's scale for the one stored on the board, which nothing records.
-      The mind and the laptop still act on the smoothed reading
-      (`BATTERY_MV`); the laptop's true voltage under load comes from
-      undoing the filter by its slope, not from these samples.
+      supply (`BATTERY_RAW`, 10 a second), and its own filter run over them
+      gives its reading back (`kilo.logs board`: boot 44 to the last bit, boot
+      45 within 2 mV in its first seconds). The mind and the laptop still act
+      on the smoothed reading (`BATTERY_MV`).
     - Why: the filter lags a dip by a second and a half, and every limit
       rests on the dips.
-    - To close: a boot with a move in it; the replay within a few mV of
-      `batt_mv`; then the lowest true voltage read from the samples, its
+    - To close: the lowest true voltage read from the samples, its
       learned bounds compared before and after.
 
 47. **Kilo's state is held in pieces, and its ideas are defined many times.**

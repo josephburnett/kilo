@@ -127,6 +127,14 @@ the checks over a recording, says where two sources disagree and when, and
 measures each lag again (`kernel/mind/learn/lag.h`: one way for every pair);
 `refresh` says when a lag is no longer the model's.
 
+The board's code is held to the same rule: `python -m kilo.logs board` runs it
+(`body/src/core`, unchanged) over a recording, tick by tick, on the frames he
+was sent and the readings he took, and holds what it then says of itself (its
+reference, its correction, the feet it goes by, what a limit cut, its filtered
+pack, its mode, the joints it drives, its events) against what the board did
+say. What is left over says where the board on Kilo is not the board of this
+source, and when.
+
 What makes a stream without being run this way is listed in the table as a
 part, not a stage: the camera's state, and the board's own fusion and
 balance.

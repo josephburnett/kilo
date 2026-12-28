@@ -7,6 +7,7 @@
 #include "../src/core/link.h"
 #include "../src/core/params.h"
 #include "../src/core/reset.h"
+#include "board_replay.h"
 #include "body_fixture.h"
 #include "fake_link_hal.h"
 
@@ -23,8 +24,9 @@ uint32_t build = 0;  // HELLO.fw_build
 size_t taken = 0;   // bytes of g_lh.tx already taken
 long boot_at = -1;  // where in g_lh.tx the last boot began
 
-// main.cpp's boot sequence.
-void boot(bool warm, uint8_t cause, uint8_t epoch, uint16_t last_alive, bool imu_ok) {
+}  // namespace
+
+void board_boot(bool warm, uint8_t cause, uint8_t epoch, uint16_t last_alive, bool imu_ok) {
   boot_at = (long)g_lh.tx.size();
   int16_t held[DRIVEN_COUNT];
   if (warm) memcpy(held, g_body.arb.out, sizeof held);
@@ -45,6 +47,16 @@ void boot(bool warm, uint8_t cause, uint8_t epoch, uint16_t last_alive, bool imu
   if (!imu_ok) events_push(g_body.ev, EV_IMU_FAULT, 0, 0, g_body.epoch);
 }
 
+void board_tick(const TickIn& in, void (*between)(void)) {
+  link_poll();
+  body_tick(g_body, in, counts);
+  if (between != nullptr) between();
+  link_poll();
+  memcpy(g_lh.pca, counts, sizeof counts);  // pca_write_all
+  link_tick();
+}
+
+namespace {
 void reboot_if_asked() {
   if (g_lh.reboots) vb_warm(RESET_REQUESTED);
 }
@@ -58,11 +70,11 @@ void vb_cold(int imu_ok, int cause, uint32_t fw_build) {
   corrected = false;
   batt_counts = kLevelBattery;
   supply_counts = -1;
-  boot(false, (uint8_t)cause, 0, 0, imu_ok != 0);
+  board_boot(false, (uint8_t)cause, 0, 0, imu_ok != 0);
 }
 
 void vb_warm(int cause) {
-  boot(true, (uint8_t)cause, reset_boot_epoch(g_body.epoch), g_body.tick, !g_body.imu_fault);
+  board_boot(true, (uint8_t)cause, reset_boot_epoch(g_body.epoch), g_body.tick, !g_body.imu_fault);
 }
 
 void vb_attitude(int pitch, int roll, int rate_pitch, int rate_roll, int rate_yaw) {
@@ -105,7 +117,7 @@ void vb_tick(void) {
   if (in.batt_valid) in.batt_counts = (uint16_t)batt_counts;
   in.bg_valid = supply_counts >= 0 && b.tick % BATT_SAMPLE_TICKS == 3;
   if (in.bg_valid) in.bg_counts = (uint16_t)supply_counts;
-  link_poll();
+  link_poll();  // (before the correction below: a goal of the balance's does not undo it)
   if (corrected) {  // the loop at rest (no gain) steps from here to the correction asked: its low-pass takes its share
     constexpr int kWhole = 1 << KILO_BALANCE_LOWPASS_SHIFT;
     b.bal.kp_q8 = b.bal.kd_ms = 0;
@@ -115,10 +127,7 @@ void vb_tick(void) {
       b.bal.ax[a].lp = (int16_t)(correction[a] * 16 * kWhole / (kWhole - 1));
     }
   }
-  body_tick(b, in, counts);
-  link_poll();
-  memcpy(g_lh.pca, counts, sizeof counts);  // pca_write_all
-  link_tick();
+  board_tick(in, nullptr);
   reboot_if_asked();
 }
 
@@ -213,25 +222,6 @@ void vb_battery_undo(vb_battery_reading* r, int n) {
     const double was = i ? r[i - 1].filtered_mv : 0;
     r[i].mv = !samples ? -1 : !was ? r[i].filtered_mv  // (the filter starts at its first sample)
                                     : (int)lround(was + (r[i].filtered_mv - was) / (1.0 - pow(kKept, samples)));
-  }
-}
-
-void vb_law_replay(const vb_law* law, vb_law_reading* r, int n) {
-  Balance b;
-  balance_init(b);
-  b.kd_ms = (uint8_t)law->kd_ms;
-  b.db_deg = (uint8_t)law->deadband_deg;
-  b.max_deg = (uint8_t)law->max_deg;
-  BalAxis s = {0, 0};
-  if (n > 0) {
-    s.corr = (int16_t)r[0].corr;
-    s.lp = (int16_t)(s.corr * 16);
-  }
-  for (int i = 1; i < n; i++) {
-    for (int t = 0; t < r[i].ticks; t++)
-      balance_axis_step(b, s, law->active != 0, (int16_t)r[i].measured, (int16_t)r[i].ref, (int16_t)r[i].rate,
-                        (int16_t)law->kp_q8);
-    r[i].corr = s.corr;
   }
 }
 
