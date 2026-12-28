@@ -572,6 +572,7 @@ adapt_max_holds = 3            # holds in one play at most
 near_share = 0.8               # of what stops a move (its room, its band, how much farther off he may get): a near miss from here on. In the recordings the plays stay below it but for those that lurched
 near_deg = 10.0                # deg: ...and where a recording has no room to hold the error against
 surprise_share = 0.25          # of the room: a smaller error is not listed
+pack_off_mv = 150              # mV: a battery reading this far off what the model expects of it (PACK_RESIDUAL) is listed. On this pack none was: the furthest of 40,000 readings run through the model was 130
 match_deg = 4.0                # deg: a move whose every reading is within this of the model matches it
 start_ms = 15000               # ms: the loop's passes before this are the start's (the card, the USB scan)
 told_ms = 500                  # ms: a refusal told twice (the key, the wish, the request) is told within this
@@ -592,7 +593,6 @@ still_window_s = 1.5           # s: readings standing still this long before the
 end_window_s = 1.5             # s: ...and up to this long after the last one, where he ended
 still_min_readings = 3         # readings standing still that say an end; with fewer the line through all of them does
 min_readings = 6               # readings of a walk below which nothing is measured
-jump_mm = 40.0                 # mm: a reading this far off its neighbours' median is a stray echo
 stray_mm = 5.0                 # mm: a line's fit leaves out what lies further off than this and three times the rest
 one_wall_noises = 2.5          # the readings are of one flat wall when they stray from it by less than this many times one reading's noise ...
 one_wall_mm = 10.0             # mm: ...and this
@@ -600,8 +600,7 @@ heading_max_deg = 15.0         # deg: turned further than this from the start, a
 start_square_deg = 3.0         # deg: how far off square to the wall he may have started
 sound_share = 0.015            # the speed of sound the sensor assumes is right to this share (about 10 degrees C of air)
 no_heading_share = 0.02        # of the travel: the error of not knowing the heading
-offset_min_readings = 20       # readings standing still that say the gyro's offset
-offset_err_min_dps = 0.05      # deg/s: the gyro's offset is known no better than this (it wanders)
+offset_err_dps = 0.05          # deg/s: the gyro's offset ([loops.heading] offset_*, Kilo's own estimate of it) is known this well (it wanders)
 steady_skip_s = 0.5            # s: a stretch at one speed is measured from this long after it starts ...
 stretch_min_s = 1.5            # s: ...over at least this long ...
 stretch_min_readings = 8       # ...and this many readings
@@ -611,8 +610,6 @@ stretch_min_readings = 8       # ...and this many readings
 [loops.travel]
 settle_ticks = 50              # ticks: a stretch is measured from this long after it was set (the strides come to the new ones) ...
 min_ticks = 40                 # ticks: ...and only when it lasts this long after that
-offset_window_s = 60.0         # s: the gyro's offset is the median of the still readings of this long before the walk ...
-offset_readings = 20           # ...at least this many of them
 swing_min_share = 0.8          # a step cycle's swing is read with this share of its readings
 wall_readings = 20             # readings that count, for a walk toward a wall to say a gait's ground fraction ...
 ground_push_min_mm = 200.0     # mm: ...pushed this far or more ...
@@ -624,6 +621,54 @@ spread_min_v = 0.1             # V: ...and against the pack from packs spread th
 draws = 200                    # a line's spread is that of the same line over the boots drawn again this many times ...
 draws_min_share = 0.9          # ...when this share of the draws has a line
 draws_min_boots = 3            # ...of this many boots at least
+
+# What the recorded pack teaches (kernel/mind/learn/pack.h, on the laptop only): how fast he empties it in each state,
+# how far each state draws its reading down ([battery.draw]), what each play took. Chosen by hand from the boots recorded.
+[loops.pack]
+step_s = 10                    # s: the pack at rest is read this often
+state_min_s = 120              # s: a state's fall, or a level's factor, needs this long over all boots
+cover_share = 0.7              # a measured curve needs a boot that spans this share of the curve's mV
+level_mv = [7700, 7500, 7300]  # mV: the levels' lower edges: the full pack, which the others are held against, then each below it
+spell_min_s = 40               # s: a stretch of one state this long is listed by itself
+draws = 200                    # a number's spread is that of the same fit over the boots drawn again this many times ...
+draws_min_boots = 5            # ...of this many boots at least
+drift_s = 60.0                 # s: with nothing drawn the pack may go any way that is straight for this long: what is left is what the state draws
+sag_min_s = 5.0                # s: a state's sag needs this long over all boots
+play_after_s = 4.0             # s: a play's lowest reading is looked for until this long after its end (2.5 of the board's filter's time constants)
+cover_slack_s = 1              # s: the pack at rest before a play is known from readings this much shorter than its window
+
+# What the recorded plays teach (kernel/mind/learn/play.h, on the laptop only): the strength of his servos against the
+# pack's voltage, the margin a move keeps, the held poses against the model. Chosen by hand.
+[loops.plays]
+high_load = 0.5                # of [model.servo] hold_kgcm: a play with this peak load or more says something of his strength
+strength_min_each = 5          # plays that held, and plays that gave way, before their parting is fitted ...
+span_mv = 300                  # mV: ...over packs at least this far apart
+at_mv = 7400                   # mV: the pack the fit gives the load he gives way at for
+margin_min_each = 5            # plays that held, and that went over, before a margin is proposed
+run_min_s = 0.5                # s: a run of frames on one support counts when held this long, from its first key and the servos' time on ...
+run_min_readings = 3           # ...with this many readings
+
+# How far the board corrects him in the poses he holds (kernel/mind/learn/held.h, on the laptop only). Chosen by hand.
+[loops.held]
+settle_s = 1.5                 # s: a posture counts as held this long after the last move or posture change
+walk_settle_s = 1.0            # s: a walk's first second, and the one after each change, is its start and not its stance
+min_s = 0.6                    # s: a shorter hold is not counted
+min_holds = 3                  # a pose's mean is judged with this many holds ...
+min_off_deg = 0.3              # deg: ...and only when it is at least this (a reading is 1/16)
+
+# The trot's rock against the model's pendulum (kernel/mind/learn/rock.h, on the laptop only). Chosen by hand.
+[loops.rock]
+settle_ticks = 30              # ticks: a diagonal counts this long after its speed was set
+least = 4                      # a group's tip is read from this many diagonals ...
+draws = 200                    # ...and its spread is over its diagonals drawn again this many times
+fitted_swing_ticks = 8         # ticks: the trots [model.travel] trot_rock_extra_ms is fitted to: their swing ...
+fitted_lift_mm = 8             # mm: ...and how high they lift the feet
+fit_groups = 3                 # groups of them before a fit is told
+catch_from_deg = 1.5           # deg: where the lifted feet may catch him: from here ...
+catch_step_deg = 0.05          # deg: ...in steps of this ...
+catches = 51                   # ...this many
+extra_most_ms = 200            # ms: the extra time is looked for up to this ...
+extra_step_ms = 2              # ms: ...in steps of this
 
 # The model's numbers found by prediction: what he was sent replayed on the dynamics against what the tilt sensor read
 # (kernel/mind/learn/fit.h, on the laptop only). First each number a fit may change: the step its slope is taken over
@@ -657,6 +702,11 @@ swing_readings = 5             # ...over at least this many readings
 swing_sigmas = 3.0             # a turn's side is told at this many +- of the roll between its two sides ...
 swing_min_deg = 0.02           # deg: ...and at least this much of it
 reading_noise_deg = 0.03       # deg: one reading's noise, standing still
+held_out_boots = [14, 16, 17, 21]  # boots the fit never sees, so that they say whether what it found predicts: the old trot, long trot, crawl and walk; the new walk and trot; the step clock's walks and trots
+held_out_run = [15, 2]         # ...and one run of a boot that is otherwise in the fit: the second self-measurement, Kilo turned round
+left_out_boots = [3]           # boots in neither: he walked held in a hand, so what his feet did says nothing about the floor
+stand_ticks = 40               # ticks: the board stands this long before a run's first tick is replayed
+board_keys = 4                 # keys waiting on the board in the replay (its queue holds more: body/src/core/stream.h)
 
 # Walking (engine/solve.h, engine/gait.h, engine/clock.h, planner/errors.h): when a lift waits, when a
 # swinging foot lands early, how the weight is brought over the feet, and the steps' timing. Each gait's
@@ -880,6 +930,9 @@ trend_samples = 180            # samples kept (half an hour)
 trend_min_samples = 3          # samples a slope needs
 trend_settle_s = 60            # s: a stretch's slope leaves out this much at its start (the load's jump)
 trend_segments = 4             # finished stretches kept
+follow_s = 60.0                # s: the model's pack (power/draw.h) comes this slowly to what the readings say it is: slow beside a move, so that what a move draws shows as a residual, quick beside the pack's own fall
+lost_s = 20.0                  # s: with no reading for this long it starts again from the next
+expect_every_ms = 1000         # ms: PACK_EXPECTED and PACK_RESIDUAL are recorded this often, and when what draws changes
 
 # Sight (vision/): what is kept of the camera's pictures, and what gives way when there is no room. The room is
 # the RAM's while records wait for the card, and the card's while recordings wait to be fetched.
@@ -1122,7 +1175,7 @@ offsets = [-2199, -257, 727, 82, 23, -17]
 # supply: body/src/core/battery.h). Every mark below is judged against one value,
 # the pack at rest (the highest reading of the last 20 s: moving legs only pull
 # the reading down), which the mind keeps in one place (kernel power/battery.h
-# Battery, recorded as now_battery whenever it changes).
+# Battery, recorded as PACK_STATE whenever it changes).
 #   curve_mv, curve_pct  the resting curve, pack mV -> percent, interpolated
 #                 linearly and clamped at both ends (est.; replace with a measured
 #                 curve for Kilo's ZCF503060 pack): a percent only to show

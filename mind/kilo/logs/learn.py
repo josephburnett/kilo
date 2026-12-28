@@ -25,22 +25,21 @@ each trot diagonal counted once) and says when they are too few to fit.
    the stand's lean, which their own checks judge, not by the margin. The verdict's count beside it: how many
    that went over it refuses and how many that held.
 3. **charge**: ``[battery] curve_mv/curve_pct`` is an estimate. Per boot (a recording that holds the boot's
-   start): the pack at rest (the kernel's RestedBattery: the highest reading of the last 20 s) every 10 s,
-   against the time since boot in each power state (asleep, limp, lying, sitting, standing, walking, a
+   start; kernel/mind/learn/pack.h charge, its numbers ``[loops.pack]``): the pack at rest every 10 s, against the time since boot in each power state (asleep, limp, lying, sitting, standing, walking, a
    move). There is no current sensor; time in a state is the work there is. The moves' dips are not
    counted: the filtered reading climbs back after each, so a dip is the load's sag, not charge used.
    The pack falls faster for the same work the emptier it is, and the states are not spread evenly over
    its charge (light sleep comes late in a boot, on a low pack), so a fall per state that ignores the
    level credits the pack's steepening to whichever state sits low. The fit therefore takes each 10 s
-   step's fall as the state's fall on a full pack (the reading at LEVEL_MV[0] or more) times the
-   steepening at the step's level, one factor per band of LEVEL_MV, fitted together over every step of
+   step's fall as the state's fall on a full pack (the first of level_mv or more) times the
+   steepening at the step's level, one factor per band of level_mv, fitted together over every step of
    every boot; a step across a change of the servos' power is left out (the reading steps there). The
-   spread of each number is that of the same fit over the boots drawn again (BOOTSTRAP_N times), since the
+   spread of each number is that of the same fit over the boots drawn again, since the
    readings of one boot are not independent. The factors are the pack's own curve, relative: they are
-   set beside the spec's curve's steepness in the same bands. Each spell of one state of SPELL_MIN_S or
+   set beside the spec's curve's steepness in the same bands. Each spell of one state of spell_min_s or
    more (its rested readings its own) is listed with its fall: the direct evidence the fit pools. Each
    boot's curve (the rested voltage every 10 s) is in ``--json``; it can replace the estimate only when
-   one boot covers COVER_FRAC of the curve's range, and the table says whether one does (nothing writes the
+   one boot covers cover_share of the curve's range, and the table says whether one does (nothing writes the
    spec: the curve's shape is read off by hand).
 4. **corrections**: the board corrects his balance in each pose it holds and reports by how much (TELEMETRY
    corr_pitch, corr_roll), and how far he is from its reference (pitch, roll less ref_pitch, ref_roll). A
@@ -49,7 +48,7 @@ each trot diagonal counted once) and says when they are too few to fit.
    spread of both over every hold, and the poses whose mean is off zero beyond its spread, with the model
    number each points at. Nose up +, roll right side up + throughout.
 5. **poses**: every held pose of every trick, posture move and small move against today's model: per play, each
-   run of frames on one support (four feet, a foot up, the hind feet and the tail) held RUN_MIN_S or more, the
+   run of frames on one support (four feet, a foot up, the hind feet and the tail) held run_min_s or more, the
    measured nose up and roll over it less the predictor's (asked again with the play's keys from the posture he
    started in: kilo.engine.predict, today's model), by move and support: the residual
    that the centre of mass to the side, the tilt sensor's offset and the servos' give must account for
@@ -57,8 +56,8 @@ each trot diagonal counted once) and says when they are too few to fit.
    do not give").
 6. **rock**: the trot lands each pair where the model's pendulum says the diagonal ends upright
    (``[model.travel] trot_rock_extra_ms``). Per straight trot (by the kernel's build, direction, speed, stride,
-   swing and lift): the tip its diagonals end with (rock_tip), its spread, where its pairs landed, the
-   pendulum's tip there and the difference; the rms over the trots the number is fitted to (ROCK_FITTED) and
+   swing and lift): the tip its diagonals end with (kernel/mind/learn/rock.h tip_of), its spread, where its pairs landed, the
+   pendulum's tip there and the difference; the rms over the trots the number is fitted to and
    the number that fits them best, and the longer swings' mean difference apart.
    ``mind/tests/fixtures/trot_rock.json`` holds the same over every recorded trot.
 6. **walks**: how he turns, goes and rocks against ``[model.travel]`` (kilo.logs.walks). Per stretch of each walk
@@ -71,67 +70,48 @@ each trot diagonal counted once) and says when they are too few to fit.
 
 from __future__ import annotations
 
+import ctypes as C
+import functools
 import json
 import math
-from dataclasses import asdict, dataclass, field, replace
+from dataclasses import asdict, dataclass, field
 from pathlib import Path
 from typing import Any
 
-from kilo import engine
+import numpy as np
+
+from kilo import core, engine
 from kilo.core import recording
-from kilo.logs import battery, events, stages
+from kilo.logs import battery
 from kilo.protocol import kilo_protocol as P
 from kilo.protocol import kilo_spec
 from kilo.tricks.model import TICK_S
 
-A16 = 16.0
-POSE_REF_MAX_A16 = 480  # POSE pitch and roll go out within +-30 deg (spec POSE: range -480..480): its end is no reference
-SERVOS = 1 << 2        # TELEMETRY flags SERVOS_POWERED
-NO_BATTERY = 1 << 9
 JOINT = ("pan", "tilt", "tail", "lf shoulder", "rf shoulder", "rb shoulder", "lb shoulder", "lf knee", "rf knee",
          "rb knee", "lb knee")  # canonical ids 0..10, as the mind's VERDICT and the predictor give them
-
-# strength: a fit needs this many plays that held and that gave way at more than HIGH_LOAD of hold_kgcm,
-# over voltages at least SPAN_MV apart
-STRENGTH_MIN_EACH = 5
-HIGH_LOAD = 0.5
-SPAN_MV = 300
-# margin: a separation is proposed only with this many plays that held and that went over
-MARGIN_MIN_EACH = 5
-# charge
-STEP_S = 10            # a rested reading every 10 s
-STATE_MIN_S = 120      # a state's slope (and a level's factor) needs this much time over all boots
-COVER_FRAC = 0.7       # a measured curve needs a boot spanning this share of the curve's mV range
-LEVEL_MV = (7700, 7500, 7300)  # the levels' lower edges: the full pack (the reference), then each band below
-SPELL_MIN_S = 40       # a spell of one state this long is listed (its rested readings from 20 s in)
-BOOTSTRAP_N = 200      # the fit again over the boots drawn again: the spread of its numbers
-BOOTSTRAP_MIN = 5      # with fewer boots there is no spread
-# corrections
-SETTLE_S = 1.5         # a posture counts as held this long after the last move or posture change
-WALK_SETTLE_S = 1.0    # a walk's first second (and after each change) is its start, not its stance
-HOLD_MIN_S = 0.6       # a hold shorter than this is not counted
-MIN_HOLDS = 3          # a pose's mean is judged with this many holds or more
-MIN_OFF_DEG = 0.3      # and only when its mean is at least this (the readings are 1/16 degree)
-# poses
-RUN_MIN_S = 0.5        # a run of frames on one support counts when held this long (from its first key, the lag on)
 SUPPORT = {0b01111: "four feet", 0b01110: "left front up", 0b01101: "right front up", 0b01011: "right hind up",
            0b00111: "left hind up", 0b11100: "hind feet and tail", 0b01100: "hind feet"}  # POSE support bits
 
 
-def _flags(m: Any) -> int:
-    return int(getattr(m, "flags", 0) or 0)
+def _known(v: float) -> float | None:
+    return None if v != v else v
+
+
+def _nan(v: float | None) -> float:
+    return math.nan if v is None else v
+
+
+def _rows(call: Any, name: str, *args: Any) -> list[dict[str, Any]]:
+    """The structs a call of the library's gives, as dicts: how many there are, then as many."""
+    out = np.zeros(call(*args, None, 0), recording._dtype(name))
+    n = call(*args, out.ctypes.data, len(out))
+    return recording._dicts(out[:n])
 
 
 def boot_of(s: Any) -> int | None:
     """The boot a recording is of (its blocks' boot number), None when it holds several."""
     boots = {b.boot for b in s.blocks if not b.problem or b.problem == "cut"}
     return boots.pop() if len(boots) == 1 else None
-
-
-def rested_at(rest: Any, t_us: int) -> int | None:
-    """The pack at rest just before t_us (kilo.logs.battery.PackAtRest: the mind's record, or an older
-    recording's readings)."""
-    return rest.at(t_us)
 
 
 # ---- the plays -----------------------------------------------------------------------------------
@@ -170,215 +150,112 @@ class PlayFact:
 
 
 
-def plays_of(s: Any, source: str = "", judged: list[tuple[Any, dict[str, Any]]] | None = None) -> list[PlayFact]:
-    """Every trick play in a recording (kilo.logs.watch's plays, the alive layer's small moves too) with what
-    the strength and margin readings need. ``judged``: the watch's judgements when the caller has them."""
-    from kilo.logs import watch
-
+def plays_of(s: Any, source: str = "") -> list[PlayFact]:
+    """Every trick play in a recording (the alive layer's small moves too) with what the strength and margin readings need
+    (kernel/host/core/learn_play.cpp puts each on the model)."""
     boot = boot_of(s)
     if boot is None:
         return []
-    if judged is None:
-        judged = [(p, watch.judged(p)) for p in watch.plays(s)]
-    tel = s.telemetry()
-    bat = battery.readings(s)
-    rest = battery.PackAtRest(s)
-    out: list[PlayFact] = []
-    for p, j in judged:
-        if p.reason in ("FAILED", "REFUSED"):
-            continue
-        end = p.end_us if p.end_us is not None else p.t_us
-        e = p.event
-        why = (e.stop_why or e.why) if e is not None else ""  # the watch's words when it stopped it, else the end's
-        w = p.watch or {}
-        off = bool(j.get("off_balance")) or bool(w.get("off_balance"))
-        # the watch's verdict, or its stop (PLAY_STOP cause WATCH; an older run's "stopping" line): a stop asked
-        # for (a key, the distance guard, the behaviour, the battery, a new play) says nothing of his balance
-        watch_stop = e is not None and e.watch_stop_us is not None
-        if e is not None and e.fell_us is not None:
-            outcome = "fell"
-        elif off or watch_stop:
-            outcome = "off balance"
-        elif p.reason == "DONE":
-            outcome = "held"
-        elif e is not None and e.stop_cause == "REPLACED":
-            outcome = "replaced"
-            why = why or "replaced by a key"
-        else:
-            outcome = "stopped"
-        run = (e.run or None) if e is not None else None
-        f = PlayFact(p.name, boot, p.t_us, round(s.uptime_s(p.t_us), 2), p.reason, outcome, why, run,
-                     rested_at(rest, p.t_us), None, source=source, own_path=recording.own_checks(p.name))
-        if j.get("onset"):
-            f.rule, f.rule_s = j["onset"]["rule"], j["onset"]["at_s"]
-        if j.get("by") == "today":
-            f.tips = bool(j.get("tips"))
-        during = [v for t, v in bat if p.t_us <= t <= end + int(battery.POST_S * 1e6)]
-        f.low_mv = min(during) if during else None
-        if w.get("load_kgcm") is not None:
-            f.load_kgcm = w["load_kgcm"]
-            f.over_s = w.get("over_s", 0.0)
-            jt = w.get("joint")
-            f.load_joint = JOINT[jt] if isinstance(jt, int) and 0 <= jt < 11 else None
-            f.numbers_from = "the mind's watch"
-        if w.get("margin_mm") is not None:
-            f.margin_mm = w["margin_mm"]
-        nums = j.get("numbers")
-        if j.get("by") in ("mind", "kilo"):
-            # the watch went by the mind's own prediction: today's predictor asked again for the margin and verdict
-            a = p.asked()
-            if a.records:
-                nums = a.numbers
-                if not f.own_path:
-                    f.tips = bool(a.says["tips"])
-        if nums and (f.load_kgcm is None or f.margin_mm is None):
-            if f.load_kgcm is None and nums.get("load_kgcm"):
-                f.load_kgcm = round(nums["load_kgcm"], 2)
-                f.over_s = round(nums.get("over_s", 0.0), 2)
-                lj = nums.get("load_joint")
-                f.load_joint = JOINT[lj] if isinstance(lj, int) and 0 <= lj < 11 else None
-            if f.margin_mm is None and nums.get("margin") is not None:
-                f.margin_mm = round(nums["margin"], 1)
-            f.numbers_from = (f.numbers_from + " and " if f.numbers_from else "") + "the predictor asked again"
-        ax = j.get("axes")
-        if ax:
-            f.worst_nose_up, f.worst_roll = ax["nose_up"]["worst"], ax["roll"]["worst"]
-            f.worst_deg = round(max(abs(f.worst_nose_up), abs(f.worst_roll)), 1)
-        elif w.get("worst_deg") is not None:  # the mind's own: the worst reading and the model's there
-            f.worst_deg = w["worst_deg"]
-            if all(w.get(k) is not None for k in ("nose_up", "model_nose_up", "roll", "model_roll")):
-                f.worst_nose_up = round(w["nose_up"] - w["model_nose_up"], 2)
-                f.worst_roll = round(w["roll"] - w["model_roll"], 2)
-        elif isinstance(j.get("worst"), (int, float)):
-            f.worst_deg, f.worst_roll = j["worst"], j.get("worst_roll")
-        out.append(f)
+    so = core.lib()
+    out = []
+    for p in _rows(so.kl_plays, "kl_play", s.rec._h, battery.Pack.of(s).h):
+        by = [w for w, on in (("the mind's watch", p["by_watch"]), ("the predictor asked again", p["by_asking"])) if on]
+        out.append(PlayFact(
+            p["move"], boot, p["t_us"], round(s.uptime_s(p["t_us"]), 2), p["reason"], so.kl_outcome_name(p["outcome"]).decode(), p["why"],
+            p["run"] or None, p["rested_mv"] or None, p["low_mv"] or None, _known(p["load_kgcm"]),
+            JOINT[p["load_joint"]] if 0 <= p["load_joint"] < 11 else None, _known(p["over_s"]), _known(p["margin_mm"]), " and ".join(by),
+            _known(p["worst_deg"]), _known(p["worst_nose_up"]), _known(p["worst_roll"]), source, bool(p["own_path"]),
+            P.WatchRule(p["rule"]).name if p["rule"] else "", _known(p["rule_s"]), None if p["tips"] < 0 else bool(p["tips"])))
     return out
+
+
+BALANCE = ("held", "off balance", "fell")   # the outcomes that say something of his balance
 
 
 # ---- 1. strength ----------------------------------------------------------------------------------
 
 
 
+LEGS = ("-", "held", "gave way")   # enum Legs (kernel/mind/learn/play.h)
+
+
+@functools.cache
+def _outcomes() -> dict[str, int]:
+    """enum Outcome (kernel/mind/learn/play.h) by name."""
+    names: list[str] = []
+    while (n := core.lib().kl_outcome_name(len(names))) is not None:
+        names.append(n.decode())
+    return {n: i for i, n in enumerate(names)}
+
+
+def _legs(p: PlayFact) -> int:
+    return core.lib().kl_legs(P.WatchRule[p.rule or "NONE"], _outcomes()[p.outcome])
+
+
 def legs(p: PlayFact) -> str:
-    """What a play says of the servos' strength: "gave way" (the watch's NOT_UP: its frame lifted his front feet and he
-    did not rise), "held" (it ran to its end with him where the model said), or "-" (nothing: any other stop, or a
-    fall)."""
-    return "gave way" if p.rule == "NOT_UP" else "held" if p.outcome == "held" else "-"
+    """What a play says of the servos' strength (kernel/mind/learn/play.h legs_of): "gave way" (the watch's NOT_UP: its
+    frame lifted his front feet and he did not rise), "held" (it ran to its end with him where the model said), or "-"
+    (nothing: any other stop, or a fall)."""
+    return LEGS[_legs(p)]
 
 
 def strength(plays: list[PlayFact], hold_kgcm: float) -> dict[str, Any]:
     """The plays with a predicted load: the table, and the fit of where a servo gives way against the pack's
-    voltage when there are enough (else why not)."""
-    rows = [p for p in plays if p.load_kgcm is not None and p.outcome in ("held", "off balance", "fell")]
+    voltage when there are enough (else why not): kernel/mind/learn/play.h strength."""
+    rows = [p for p in plays if p.load_kgcm is not None and p.outcome in BALANCE]
     rows.sort(key=lambda p: (-(p.load_kgcm or 0), p.boot, p.t_us))
-    hi = HIGH_LOAD * hold_kgcm
-    held = [p for p in rows if legs(p) == "held" and p.load_kgcm >= hi and p.rested_mv]
-    gave = [p for p in rows if legs(p) == "gave way" and p.load_kgcm >= hi and p.rested_mv]
-    mvs = [p.rested_mv for p in held + gave]
-    out: dict[str, Any] = {"hold_kgcm": hold_kgcm,
-                           "plays": [dict(asdict(p), strength=legs(p)) for p in rows],
-                           "held_high": len(held), "gave_high": len(gave),
-                           "mv_span": (max(mvs) - min(mvs)) if mvs else 0}
-    bounds: dict[str, Any] = {}
-    if held:
-        bounds["held_most_kgcm"] = max(p.load_kgcm for p in held)
-    if gave:
-        bounds["gave_least_kgcm"] = min(p.load_kgcm for p in gave)
-    out["bounds"] = bounds
-    if len(held) < STRENGTH_MIN_EACH or len(gave) < STRENGTH_MIN_EACH or out["mv_span"] < SPAN_MV:
+    o = core.struct("kl_strength")()
+    core.lib().kl_strength_of((core.struct("kl_pull") * (len(rows) + 1))(*((p.load_kgcm, p.rested_mv or 0, _legs(p)) for p in rows)),
+                              len(rows), hold_kgcm, C.byref(o))
+    out: dict[str, Any] = {"hold_kgcm": hold_kgcm, "high_kgcm": o.high_kgcm, "plays": [dict(asdict(p), strength=legs(p)) for p in rows],
+                           "held_high": o.held, "gave_high": o.gave, "mv_span": o.span_mv,
+                           "bounds": {k: v for k, v in (("held_most_kgcm", o.held_most), ("gave_least_kgcm", o.gave_least)) if v == v}}
+    if not o.enough:
         out["fit"] = None
-        out["why"] = (f"{len(held)} plays held and {len(gave)} gave way with a peak load of {hi:.2f} kg cm or more "
-                      f"with the pack known, over {out['mv_span']} mV: too few to fit (a fit needs {STRENGTH_MIN_EACH} of each over "
-                      f"{SPAN_MV} mV)")
-        return out
-    if max(p.load_kgcm for p in held) < min(p.load_kgcm for p in gave):
+        out["why"] = (f"{o.held} plays held and {o.gave} gave way with a peak load of {o.high_kgcm:.2f} kg cm or more "
+                      f"with the pack known, over {o.span_mv} mV: too few to fit (a fit needs {P.LOOP_PLAYS_STRENGTH_MIN_EACH} of each over "
+                      f"{P.LOOP_PLAYS_SPAN_MV} mV)")
+    elif o.separates:
         out["fit"] = {"separates": True}  # the load alone parts them: no finite fit, the bracket is the answer
-        return out
-    out["fit"] = _logistic([(p.load_kgcm, p.rested_mv, legs(p) == "gave way") for p in held + gave])
+    else:
+        out["fit"] = {"separates": False, "kgcm_at_7400": round(o.kgcm, 2), "kgcm_at_7400_sd": round(o.kgcm_sd, 2),
+                      "kgcm_per_volt": round(o.per_volt, 2), "kgcm_per_volt_sd": round(o.per_volt_sd, 2)}
     return out
-
-
-def _logistic(pts: list[tuple[float, int, bool]]) -> dict[str, Any]:
-    """P(gave way) = 1 / (1 + exp(-(w0 + w1 load + w2 (mV - 7400) / 1000))): the load it gives way at, at
-    7400 mV, and its change per volt, with their standard errors (the inverse Hessian, the delta method).
-    A clean separation has no finite fit: then the bracket."""
-    import numpy as np
-
-    X = np.array([[1.0, a, (v - 7400) / 1000] for a, v, _ in pts])
-    y = np.array([1.0 if g else 0.0 for _, _, g in pts])
-    w = np.zeros(3)
-    for _ in range(50):
-        p = 1 / (1 + np.exp(-X @ w))
-        H = X.T @ (X * (p * (1 - p))[:, None]) + 1e-6 * np.eye(3)
-        step = np.linalg.solve(H, X.T @ (y - p))
-        w += step
-        if np.max(np.abs(step)) < 1e-8:
-            break
-    if not np.all(np.isfinite(w)) or abs(w[1]) > 1e3 or abs(w[1]) < 1e-9:
-        return {"separates": True}
-    p = 1 / (1 + np.exp(-X @ w))
-    cov = np.linalg.inv(X.T @ (X * (p * (1 - p))[:, None]) + 1e-9 * np.eye(3))
-    at = -w[0] / w[1]
-    per_v = -w[2] / w[1]
-    g_at = np.array([-1 / w[1], w[0] / w[1] ** 2, 0.0])
-    g_pv = np.array([0.0, w[2] / w[1] ** 2, -1 / w[1]])
-    return {"separates": False, "kgcm_at_7400": round(float(at), 2), "kgcm_at_7400_sd": round(float(math.sqrt(g_at @ cov @ g_at)), 2),
-            "kgcm_per_volt": round(float(per_v), 2), "kgcm_per_volt_sd": round(float(math.sqrt(g_pv @ cov @ g_pv)), 2)}
 
 
 # ---- 2. margin ------------------------------------------------------------------------------------
 
 def margin(plays: list[PlayFact]) -> dict[str, Any]:
     """The margin each play kept and how it ended; the separation over the moves on the one path (those with
-    their own path apart, counted), and the predictor's verdict against the outcome where it was asked."""
-    every = [p for p in plays if p.margin_mm is not None and p.outcome in ("held", "off balance", "fell")]
-    every.sort(key=lambda p: (p.margin_mm, p.boot, p.t_us))
-    rows = [p for p in every if not p.own_path]
-    held = [p for p in rows if p.outcome == "held"]
-    over = [p for p in rows if p.outcome != "held"]
-    own = [p for p in every if p.own_path]
-    out: dict[str, Any] = {"plays": [asdict(p) for p in every], "held": len(held), "over": len(over),
-                           "no_margin": sum(1 for p in plays if p.margin_mm is None and p.outcome in
-                                            ("held", "off balance", "fell")),
-                           "own_path": {"held": sum(1 for p in own if p.outcome == "held"),
-                                        "over": sum(1 for p in own if p.outcome != "held")}}
-    asked = [p for p in rows if p.tips is not None]
-    out["verdict"] = {"asked": len(asked),
-                      "over_refused": sum(1 for p in asked if p.tips and p.outcome != "held"),
-                      "over_passed": sum(1 for p in asked if not p.tips and p.outcome != "held"),
-                      "held_refused": sum(1 for p in asked if p.tips and p.outcome == "held"),
-                      "held_passed": sum(1 for p in asked if not p.tips and p.outcome == "held")}
-    out["over_most_mm"] = max((p.margin_mm for p in over), default=None)
-    out["held_least_mm"] = min((p.margin_mm for p in held), default=None)
-    if out["over_most_mm"] is not None and out["held_least_mm"] is not None:
-        out["overlap"] = out["over_most_mm"] >= out["held_least_mm"]
-        out["in_overlap"] = sum(1 for p in rows if out["held_least_mm"] <= p.margin_mm <= out["over_most_mm"])
+    their own path apart, counted), and the predictor's verdict against the outcome where it was asked
+    (kernel/mind/learn/play.h margin)."""
+    of = [p for p in plays if p.outcome in BALANCE]
+    every = sorted((p for p in of if p.margin_mm is not None), key=lambda p: (p.margin_mm, p.boot, p.t_us))
+    m = core.struct("kl_margin")()
+    core.lib().kl_margin_of((core.struct("kl_kept") * (len(every) + 1))(
+        *((p.margin_mm, p.outcome == "held", p.own_path, -1 if p.tips is None else p.tips) for p in every)), len(every), C.byref(m))
+    out: dict[str, Any] = {"plays": [asdict(p) for p in every], "held": m.held, "over": m.over, "no_margin": len(of) - len(every),
+                           "own_path": {"held": m.own_held, "over": m.own_over},
+                           "verdict": {k: getattr(m, k) for k in ("asked", "over_refused", "over_passed", "held_refused", "held_passed")},
+                           "over_most_mm": _known(m.over_most), "held_least_mm": _known(m.held_least),
+                           "overlap": bool(m.overlap) if m.known else None, "rule": None if m.rule != m.rule else round(m.rule, 1)}
+    if m.known:
+        out["in_overlap"] = m.between
+    if not m.enough:
+        out["why"] = (f"{m.held} plays held and {m.over} went over with a margin known: too few to choose a "
+                      f"rule (it needs {P.LOOP_PLAYS_MARGIN_MIN_EACH} of each)")
+    elif m.overlap:
+        out["why"] = (f"no margin separates them: plays went over at up to {m.over_most:.1f} mm and held from "
+                      f"{m.held_least:.1f} mm ({m.between} plays in between)")
     else:
-        out["overlap"] = None
-    if len(held) < MARGIN_MIN_EACH or len(over) < MARGIN_MIN_EACH:
-        out["rule"] = None
-        out["why"] = (f"{len(held)} plays held and {len(over)} went over with a margin known: too few to choose a "
-                      f"rule (it needs {MARGIN_MIN_EACH} of each)")
-    elif out["overlap"]:
-        out["rule"] = None
-        out["why"] = (f"no margin separates them: plays went over at up to {out['over_most_mm']:.1f} mm and held from "
-                      f"{out['held_least_mm']:.1f} mm ({out['in_overlap']} plays in between)")
-    else:
-        out["rule"] = round(out["over_most_mm"] + (out["held_least_mm"] - out["over_most_mm"]) / 2, 1)
-        out["why"] = (f"every play that went over had {out['over_most_mm']:.1f} mm or less, every one that held "
-                      f"{out['held_least_mm']:.1f} or more: a rule of {out['rule']:.1f} mm separates them")
+        out["why"] = (f"every play that went over had {m.over_most:.1f} mm or less, every one that held "
+                      f"{m.held_least:.1f} or more: a rule of {out['rule']:.1f} mm separates them")
     return out
 
 
 # ---- 3. charge ------------------------------------------------------------------------------------
 
-STATES = ("asleep", "limp", "lying", "sitting", "standing", "walking", "move")
-
-
-def _posture_of(nose_up: float, roll: float) -> str:
-    from kilo.logs import watch
-
-    return {"rest": "lying", "sit": "sitting", "stand": "standing"}[watch.start_posture(nose_up, roll)]
+STATES = battery.LOADS
 
 
 @dataclass
@@ -391,14 +268,27 @@ class Spell:
     mv_per_min: float   # the least-squares fall of its rested readings
 
 
-@dataclass
 class BootCharge:
-    boot: int
-    source: str
-    span_s: float
-    points: list[tuple[float, int, dict[str, float]]] = field(default_factory=list)  # (s since boot, rested mV, s per state)
-    servo_steps: list[float] = field(default_factory=list)  # s since boot at which the servos' power changed
-    spells: list[Spell] = field(default_factory=list)
+    """A boot's rested voltage against the time in each state (kernel/mind/learn/pack.h BootCharge)."""
+
+    def __init__(self, boot: int, source: str, pack: Any, start_us: int) -> None:
+        self.boot, self.source, self._so = boot, source, core.lib()
+        o = core.struct("kl_boot_charge")()
+        self.h = self._so.kl_charge_of(pack.h, start_us, C.byref(o))
+        points, spells = (np.zeros(n, recording._dtype(t)) for t, n in (("kl_charge_point", o.points), ("kl_spell", o.spells)))
+        steps = np.zeros(o.servo_steps)
+        if self.h:
+            self._so.kl_charge_read(self.h, points.ctypes.data, steps.ctypes.data, spells.ctypes.data)
+        self.span_s = o.span_s
+        self.points = [(t, mv, dict(zip(STATES, spent))) for t, mv, spent in
+                       zip(points["t_s"].tolist(), points["mv"].tolist(), points["spent"].tolist())]  # (s since boot, rested mV, s per state)
+        self.servo_steps: list[float] = steps.tolist()  # s since boot at which the servos' power changed
+        self.spells = [Spell(STATES[x["load"]], *(x[k] for k in ("start_s", "span_s", "first_mv", "last_mv", "mv_per_min")))
+                       for x in recording._dicts(spells)]
+
+    def __del__(self) -> None:
+        if self.h:
+            self._so.kl_charge_free(self.h)
 
     @property
     def first_mv(self) -> int:
@@ -409,122 +299,19 @@ class BootCharge:
         return self.points[-1][1]
 
 
-def states_of(s: Any) -> list[tuple[int, str, int]]:
-    """Each TELEMETRY as (t_us, power state, batt_mv or 0): asleep (the mind's light sleep, by its power
-    lines), limp (servos off), walking (a walk run or the body's STREAM), move (a trick play), and with the
-    servos on and still: lying, sitting or standing by the last SET_POSTURE (STANCE is standing), else by the
-    attitude (nearest the posture the model has). The posture asked comes first: Kilo has lain in REST level,
-    as he stands (the model has him rolled 8 deg), and the attitude alone counts that as standing."""
-    from kilo.logs import proto2, watch
-
-    asked = {int(P.Posture.REST): "lying", int(P.Posture.SIT): "sitting", int(P.Posture.STAND): "standing",
-             int(P.Posture.STANCE): "standing"}
-    sets = [(f.t_us, int(f.msg.posture)) for f in s.frames if f.direction == "tx" and isinstance(f.msg, P.SetPosture)]
-    sleeps = events.sleeps(s)
-    walks = [(r.begin_us, r.end_us) for r in s.runs if r.kind == "walk" and r.begin_us is not None]
-    moves = [(p.t_us, p.end_us if p.end_us is not None else p.t_us) for p in watch.plays(s)]
-    moves += [(r.begin_us, r.end_us) for r in s.runs if r.kind == "trick" and r.begin_us is not None]
-    out = []
-    si, asleep = 0, False
-    pi, last_posture = 0, None
-    for t, m in s.telemetry():
-        while si < len(sleeps) and sleeps[si][0] <= t:
-            asleep = sleeps[si][1]
-            si += 1
-        while pi < len(sets) and sets[pi][0] <= t:
-            last_posture = sets[pi][1]
-            pi += 1
-        mode = proto2.mode_name(int(m.mode))
-        mv = 0 if (_flags(m) & NO_BATTERY) else int(m.batt_mv or 0)
-        if asleep:
-            st = "asleep"
-        elif any(a <= t <= (b if b is not None else t) for a, b in walks) or mode in ("STREAM", "GAIT"):
-            st = "walking"
-        elif any(a <= t <= (b if b is not None else t) for a, b in moves) or mode in ("TRICK", "FALLEN", "RECOVERING"):
-            st = "move"
-        elif mode in ("LIMP", "LINK_LOST", "BOOT", "LOW_BATT") or not (_flags(m) & SERVOS):
-            st = "limp"
-        else:
-            st = asked.get(last_posture) or _posture_of(-m.pitch / A16, m.roll / A16)
-        out.append((t, st, mv))
-    return out
-
-
 def charge_of(s: Any, source: str = "") -> BootCharge | None:
-    """The boot's rested voltage every STEP_S against the time spent in each state since the boot's start;
-    None when the recording does not hold the boot's start."""
+    """The boot's charge; None when the recording does not hold the boot's start, or no pack."""
     boot = boot_of(s)
     if boot is None or not any(b.seq == 0 and (not b.problem or b.problem == "cut") for b in s.blocks):
         return None
-    # up to maintenance: a pack charged in the boot no longer falls with the time since its start
-    until = min((a for a, _ in battery.maintenance(s)), default=battery.FOREVER)
-    st = [x for x in states_of(s) if x[0] < until]
-    if not st:
+    tel = s.telemetry()
+    if not tel:
         return None
-    t_boot = st[0][0] - int(s.uptime_s(st[0][0]) * 1e6)  # the mind's start
-    if not any(mv for _, _, mv in st):
-        return None
-    bat = battery.PackAtRest(s)
-    bc = BootCharge(boot, source, round((st[-1][0] - st[0][0]) / 1e6, 1))
-    spent = dict.fromkeys(STATES, 0.0)
-    prev_t = st[0][0]
-    nxt = st[0][0] + battery.RESTED_S * 1_000_000
-    for t, state, _ in st:
-        spent[state] += min(1.0, (t - prev_t) / 1e6)  # a gap in the recording counts at most a second
-        prev_t = t
-        if t >= nxt:
-            r = rested_at(bat, t + 1)
-            if r is not None:
-                bc.points.append((round((t - t_boot) / 1e6, 1), r, {k: round(v, 1) for k, v in spent.items()}))
-            nxt = t + STEP_S * 1_000_000
-    powered = [(t, bool(_flags(m) & SERVOS)) for t, m in s.telemetry()]
-    bc.servo_steps = [round((t - t_boot) / 1e6, 1) for (_, a), (t, b) in zip(powered, powered[1:]) if a != b]
-    bc.spells = _spells(st, bat, t_boot)
+    bc = BootCharge(boot, source, battery.Pack.of(s), tel[0][0] - int(s.uptime_s(tel[0][0]) * 1e6))
     return bc if bc.points else None
 
 
-def _spells(st: list[tuple[int, str, int]], bat: Any, t_boot: int) -> list[Spell]:
-    """Each stretch of one state of SPELL_MIN_S or more (a gap of more than a second ends it) with its rested
-    readings every STEP_S from RESTED_S into it (from there the window holds that state alone)."""
-    import numpy as np
-
-    runs: list[list] = []
-    for t, state, _ in st:
-        if runs and runs[-1][0] == state and t - runs[-1][2] <= 1_000_000:
-            runs[-1][2] = t
-        else:
-            runs.append([state, t, t])
-    out = []
-    for state, a, b in runs:
-        if b - a < SPELL_MIN_S * 1_000_000:
-            continue
-        pts = []
-        t = a + battery.RESTED_S * 1_000_000
-        while t <= b:
-            r = rested_at(bat, t + 1)
-            if r is not None:
-                pts.append((t / 6e7, r))
-            t += STEP_S * 1_000_000
-        if len(pts) < 3:
-            continue
-        slope = float(np.polyfit([p[0] for p in pts], [float(p[1]) for p in pts], 1)[0])
-        out.append(Spell(state, round((a - t_boot) / 1e6, 1), round((b - a) / 1e6, 1), pts[0][1], pts[-1][1],
-                         round(-slope, 1)))
-    return out
-
-
-def curve_pct(mv: float, spec: dict[str, Any]) -> float:
-    import numpy as np
-
-    return float(np.interp(mv, spec["curve_mv"], spec["curve_pct"]))
-
-
-def level_of(mv: float) -> int:
-    """The band of LEVEL_MV a rested reading is in: 0 the full pack, then down."""
-    return next((i for i, e in enumerate(LEVEL_MV) if mv >= e), len(LEVEL_MV))
-
-
-NLEVELS = len(LEVEL_MV) + 1
+LEVEL_MV = P.LOOP_PACK_LEVEL_MV
 
 
 def level_names() -> list[str]:
@@ -532,175 +319,34 @@ def level_names() -> list[str]:
         [f"<{LEVEL_MV[-1]}"]
 
 
-@dataclass
-class _Stretch:
-    """Rested readings of one boot with no change of the servos' power among them (the reading steps at
-    one): each reading and the minutes since the stretch's first in each state at each level."""
-    boot: int  # index into the boots
-    mv: list[float] = field(default_factory=list)
-    work: list[dict[tuple[str, int], float]] = field(default_factory=list)
-
-
-def _stretches(boots: list[BootCharge]) -> tuple[list[_Stretch], float]:
-    """Each boot's readings cut where the servos' power changed (within RESTED_S before a 10 s step's end,
-    or in it), the level of each step its mean reading's; and the seconds of the steps cut out."""
-    out, left = [], 0.0
-    for bi, b in enumerate(boots):
-        cur = None
-        for i, (t1, v1, s1) in enumerate(b.points):
-            if cur is not None:
-                t0, v0, s0 = b.points[i - 1]
-                if any(t0 - battery.RESTED_S < x <= t1 for x in b.servo_steps):
-                    left += t1 - t0
-                    cur = None
-                else:
-                    w = dict(cur.work[-1])
-                    lv = level_of((v0 + v1) / 2)
-                    for k in STATES:
-                        if s1[k] > s0[k]:
-                            w[(k, lv)] = w.get((k, lv), 0.0) + (s1[k] - s0[k]) / 60
-                    cur.mv.append(v1)
-                    cur.work.append(w)
-                    continue
-            cur = _Stretch(bi, [v1], [{}])
-            out.append(cur)
-    return [s for s in out if len(s.mv) > 1], left
-
-
-def _fit_levels(stretches: list[_Stretch], used: list[str], levels: list[int]) -> tuple[list[float], list[float]]:
-    """Each reading = its stretch's start less the sum over the steps since of the step's level's factor x
-    (each state's fall on a full pack x the minutes in it); the full pack's factor 1 and those of the levels
-    not in ``levels`` held at 1. Alternating least squares: the starts and the states' falls with the factors
-    held, then the starts and the factors with the falls held."""
-    import numpy as np
-
-    n = len(stretches)
-    rows = [(si, w) for si, s in enumerate(stretches) for w in s.work]
-    y = np.array([v for s in stretches for v in s.mv], float)
-    one = np.zeros((len(rows), n))
-    for i, (si, _) in enumerate(rows):
-        one[i, si] = 1.0
-    W = np.array([[[w.get((k, j), 0.0) for j in range(NLEVELS)] for k in used] for _, w in rows])  # rows x states x levels
-    f = np.ones(NLEVELS)
-    r = np.zeros(len(used))
-    for _ in range(100):
-        X = np.hstack([one, -(W * f[None, None, :]).sum(axis=2)])
-        r = np.linalg.lstsq(X, y, rcond=None)[0][n:]
-        old = f.copy()
-        if levels:
-            per = (W * r[None, :, None]).sum(axis=1)  # rows x levels: the work at each level, mV at a full pack
-            fixed = sum(per[:, j] for j in range(NLEVELS) if j not in levels)
-            c = np.linalg.lstsq(np.hstack([one, -per[:, levels]]), y + fixed, rcond=None)[0][n:]
-            for j, v in zip(levels, c):
-                f[j] = v
-        if np.max(np.abs(f - old)) < 1e-4:
-            break
-    return [float(x) for x in r], [float(x) for x in f]
-
-
-def _fittable(stretches: list[_Stretch], states: list[str] | None = None) -> tuple[list[str], list[int]]:
-    """The states with STATE_MIN_S over the stretches, and the levels below the full pack whose factor they
-    tell: STATE_MIN_S in that level of states that also have STATE_MIN_S on the full pack."""
-    at = {(k, j): 0.0 for k in STATES for j in range(NLEVELS)}
-    for s in stretches:
-        for key, m in s.work[-1].items():
-            at[key] += m * 60
-    used = [k for k in (states or STATES) if sum(at[(k, j)] for j in range(NLEVELS)) >= STATE_MIN_S]
-    anchored = [k for k in used if at[(k, 0)] >= STATE_MIN_S]
-    levels = [j for j in range(1, NLEVELS) if sum(at[(k, j)] for k in anchored) >= STATE_MIN_S]
-    return used, levels
-
-
-def charge(boots: list[BootCharge], spec_battery: dict[str, Any]) -> dict[str, Any]:
+def charge(boots: list[BootCharge]) -> dict[str, Any]:
     """Per boot: its span, the rested voltage first and last and the time in each state; its spells of one
     state; over all: each state's fall on a full pack and the pack's steepening at each level below (with
     their spread over the boots drawn again), where each state's seconds lie, the range covered."""
-    import numpy as np
+    so, o = core.lib(), core.struct("kl_charge")()
+    so.kl_charge_fit((C.c_void_p * (len(boots) + 1))(*(b.h for b in boots)), len(boots), C.byref(o))
 
-    per = []
-    for b in boots:
-        last = b.points[-1][2]
-        per.append({"boot": b.boot, "source": b.source, "span_s": b.span_s, "first_mv": b.first_mv,
-                    "last_mv": b.last_mv, "first_pct": round(curve_pct(b.first_mv, spec_battery)),
-                    "last_pct": round(curve_pct(b.last_mv, spec_battery)), "seconds": {k: v for k, v in last.items() if v},
-                    "curve": [(t, mv) for t, mv, _ in b.points]})
-    stretches, left = _stretches(boots)
-    total = dict.fromkeys(STATES, 0.0)
-    for s in stretches:
-        for (k, _), m in s.work[-1].items():
-            total[k] += m * 60
-    used, levels = _fittable(stretches)
+    def told(v: float, digits: int) -> float | None:
+        return None if v != v else round(v, digits)
     names = level_names()
-    out: dict[str, Any] = {"boots": per, "seconds": {k: round(v) for k, v in total.items() if v}, "slopes": {},
-                           "states_fitted": used, "levels": names, "left_out_s": round(left),
-                           "spells": [dict(asdict(sp), boot=b.boot) for b in boots for sp in b.spells]}
-    lo_mv, hi_mv = spec_battery["curve_mv"][0], spec_battery["curve_mv"][-1]
-    widest = max((b.first_mv - b.last_mv for b in boots), default=0)
-    out["widest_mv"] = widest
-    out["curve_span_mv"] = hi_mv - lo_mv
-    out["curve_enough"] = widest >= COVER_FRAC * (hi_mv - lo_mv)
-    if not used or sum(len(s.mv) - 1 for s in stretches) < len(used) + len(levels) + 3:
-        out["why"] = (f"{len(boots)} boots, no state with {STATE_MIN_S} s or more: too few to fit" if not used else
+    out: dict[str, Any] = {
+        "boots": [{"boot": b.boot, "source": b.source, "span_s": b.span_s, "first_mv": b.first_mv, "last_mv": b.last_mv,
+                   "first_pct": round(so.kl_charge_pct(b.first_mv)), "last_pct": round(so.kl_charge_pct(b.last_mv)),
+                   "seconds": {k: v for k, v in b.points[-1][2].items() if v}, "curve": [(t, mv) for t, mv, _ in b.points]} for b in boots],
+        "seconds": {k: round(v) for k, v in zip(STATES, o.seconds) if v}, "slopes": {},
+        "states_fitted": [k for k, f in zip(STATES, o.fitted) if f], "levels": names, "left_out_s": round(o.left_out_s),
+        "spells": [dict(asdict(sp), boot=b.boot) for b in boots for sp in b.spells],
+        "widest_mv": o.widest_mv, "curve_span_mv": o.curve_span_mv, "curve_enough": bool(o.curve_enough)}
+    if not o.enough:
+        out["why"] = (f"{len(boots)} boots, no state with {P.LOOP_PACK_STATE_MIN_S} s or more: too few to fit" if not o.used else
                       "too few rested readings to fit")
         return out
-    r, f = _fit_levels(stretches, used, levels)
-    # the spread: the same fit over the boots drawn again (a state or level a draw cannot tell: not counted);
-    # half the range of the middle 68 % of the draws (a few draws without a boot that anchors a number are
-    # wild, and a standard deviation would be theirs)
-    draws_r: list[list[float]] = []
-    draws_f: list[list[float]] = []
-    if len(boots) >= BOOTSTRAP_MIN:
-        by_boot: dict[int, list[_Stretch]] = {}
-        for s in stretches:
-            by_boot.setdefault(s.boot, []).append(s)
-        rng = np.random.default_rng(0)
-        for _ in range(BOOTSTRAP_N):
-            pick = rng.integers(0, len(boots), len(boots))
-            again = [s for bi in pick for s in by_boot.get(int(bi), [])]
-            u, lv = _fittable(again, used)
-            rr, ff = _fit_levels(again, u, lv) if u else ([], [])
-            draws_r.append([rr[u.index(k)] if k in u else math.nan for k in used])
-            draws_f.append([ff[j] if j in lv else math.nan for j in range(NLEVELS)])
-
-    def sd(draws: list[list[float]], i: int) -> float | None:
-        xs = [d[i] for d in draws if not math.isnan(d[i])]
-        if len(xs) < BOOTSTRAP_N // 2:
-            return None
-        lo, hi = np.percentile(xs, [16, 84])
-        return round(float(hi - lo) / 2, 2)
-
-    seconds_at: dict[str, list[tuple[float, float]]] = {k: [] for k in used}
-    for b in boots:
-        for (_, v0, s0), (_, v1, s1) in zip(b.points, b.points[1:]):
-            for k in used:
-                if s1[k] - s0[k] > 0:
-                    seconds_at[k].append(((v0 + v1) / 2, s1[k] - s0[k]))
-    for i, k in enumerate(used):
-        xs = sorted(seconds_at[k])
-        cum = np.cumsum([w for _, w in xs])
-
-        def q(p: float) -> int:
-            return int(round(xs[int(np.searchsorted(cum, p * cum[-1]))][0]))
-
-        full = sum(s.work[-1].get((k, 0), 0.0) * 60 for s in stretches)
-        # its seconds at a level whose factor the fit could not tell (held at 1): there its number is its
-        # fall where it was, not on a full pack
-        untold = sum(m * 60 for s in stretches for (kk, j), m in s.work[-1].items()
-                     if kk == k and j and j not in levels)
-        out["slopes"][k] = {"mv_per_min": round(r[i], 1), "mv_per_min_sd": sd(draws_r, i) if draws_r else None,
-                            "mv_quartiles": [q(0.25), q(0.5), q(0.75)], "full_s": round(full),
-                            "untold_s": round(untold)}
-    # the spec's curve's steepness in each level (mV per %), against the full pack's
-    curve = spec_battery["curve_mv"]
-    edges = [curve[-1], *LEVEL_MV, curve[0]]
-
-    def steep(hi: float, lo: float) -> float:
-        return (hi - lo) / max(1e-9, curve_pct(hi, spec_battery) - curve_pct(lo, spec_battery))
-
-    ref = steep(edges[0], edges[1])
-    out["level_factors"] = [{"level": names[j], "factor": round(f[j], 2),
-                             "sd": sd(draws_f, j) if draws_f and j else None, "fitted": j == 0 or j in levels,
-                             "spec": round(steep(edges[j], edges[j + 1]) / ref, 2)} for j in range(NLEVELS)]
+    for i, k in enumerate(STATES):
+        if o.fitted[i]:
+            out["slopes"][k] = {"mv_per_min": round(o.mv_per_min[i], 1), "mv_per_min_sd": told(o.mv_per_min_sd[i], 2),
+                                "mv_quartiles": o.quartiles[3 * i:3 * i + 3], "full_s": round(o.full_s[i]), "untold_s": round(o.untold_s[i])}
+    out["level_factors"] = [{"level": n, "factor": round(o.factor[j], 2), "sd": told(o.factor_sd[j], 2), "fitted": bool(o.told[j]),
+                             "spec": round(o.spec[j], 2)} for j, n in enumerate(names)]
     return out
 
 
@@ -722,114 +368,20 @@ class Hold:
 
 
 def holds_of(s: Any, source: str = "") -> list[Hold]:
-    """The stretches in which the board held one pose still: a posture (its last SET_POSTURE, or the
-    nearest by attitude; SETTLE_S after the last move, servos on, still), a walk's stance by gait and asked
-    speed (its first WALK_SETTLE_S and after each change left out), a trick's held frame (the hold of a
-    frame of HOLD_MIN_S or more, from its move's end plus 0.3 s)."""
-    from kilo.logs import proto2, trickrec, walkrec, watch
-
+    """The stretches in which the board held one pose still (kernel/mind/learn/held.h): a posture (its last SET_POSTURE,
+    or the nearest by the attitude), a walk's stance by gait and asked speed, a trick's held frame."""
     boot = boot_of(s)
     if boot is None:
         return []
-    tel = s.telemetry()
-    label: dict[int, tuple[str, str]] = {}
-    busy: list[tuple[int, int]] = []
-    # walks: the gait and speed asked
-    for r in s.runs:
-        if r.kind != "walk" or r.begin_us is None:
-            continue
-        end = r.end_us if r.end_us is not None else (s.t_last_us or r.begin_us)
-        busy.append((r.begin_us - 200_000, end + 1_000_000))
-        steps = [g for g in s.records("WALK_GOAL", r.id) if g["step"] != P.WalkGoalStep.QUEUED]
-        for i, g in enumerate(steps):
-            t0, t1 = g["t_us"], steps[i + 1]["t_us"] if i + 1 < len(steps) else end
-            spd = f"{g['speed_asked']:.0f} mm/s" if g["speed_asked"] >= 0 else "?"
-            name = f"walk {g['gait']} {walkrec.way(g)} {spd}"
-            for t, m in tel:
-                if t0 + WALK_SETTLE_S * 1e6 <= t <= t1 - 300_000:
-                    label[t] = (name, "walk")
-    # tricks: their held frames
-    for r in s.runs:
-        if r.kind != "trick" or r.begin_us is None:
-            continue
-        end = r.end_us if r.end_us is not None else r.begin_us
-        busy.append((r.begin_us - 200_000, end + 1_000_000))
-        try:
-            tr = trickrec.trick_run(s, r)
-        except (ValueError, KeyError):
-            continue
-        if tr.play_us is None:
-            continue
-        name = tr.name
-        stop = tr.stop_us or tr.end_us or end
-        for kf in trickrec.keyframes(tr):
-            a = tr.play_us + int((kf.move_end_s + 0.3) * 1e6)
-            b = min(tr.play_us + int(kf.end_s * 1e6), stop)
-            if b - a < HOLD_MIN_S * 1e6:
-                continue
-            for t, m in tel:
-                if a <= t <= b:
-                    label[t] = (f"{name} {kf.name}", "frame")
-    for p in watch.plays(s):
-        busy.append((p.t_us - 200_000, (p.end_us or p.t_us) + 1_000_000))
-    # postures: the last SET_POSTURE, settled
-    sets = [(f.t_us, int(f.msg.posture)) for f in s.frames if f.direction == "tx" and isinstance(f.msg, P.SetPosture)]
-    names = {v: k for k, v in P.Posture.__members__.items()}
-    events = sorted([a for a, _ in busy] + [b for _, b in busy] + [t for t, _ in sets])
-    si = 0
-    last_posture: int | None = None
-    held = [bool(r.still_held) for r in stages.readings(tel)]
-    for (t, m), still in zip(tel, held, strict=True):
-        while si < len(sets) and sets[si][0] <= t:
-            last_posture = sets[si][1]
-            si += 1
-        if t in label or any(a <= t <= b for a, b in busy):
-            continue
-        if proto2.mode_name(int(m.mode)) != "IDLE" or not (_flags(m) & SERVOS):
-            continue
-        if any(0 <= t - e < SETTLE_S * 1e6 for e in events):
-            continue
-        if not still:
-            continue
-        nm = names.get(last_posture) if last_posture is not None else None
-        if nm in (None, "LIMP", "CALIB", "ZERO"):
-            nm = {"lying": "REST", "sitting": "SIT", "standing": "STAND"}[_posture_of(-m.pitch / A16, m.roll / A16)] + \
-                " (by attitude)"
-        label[t] = (nm, "posture")
-    # contiguous stretches of one label
-    out: list[Hold] = []
-    cur: list[tuple[int, Any]] = []
-    cur_lab: tuple[str, str] | None = None
+    return [Hold(h["pose"], h["kind"], boot, h["t_us"], h["s"], h["n"], h["corr_nose_up"], h["corr_roll"], _known(h["off_nose_up"]),
+                 _known(h["off_roll"]), source) for h in _rows(core.lib().kl_holds, "kl_hold", s.rec._h)]
 
-    def close() -> None:
-        if not cur or cur_lab is None:
-            return
-        span = (cur[-1][0] - cur[0][0]) / 1e6
-        if span < HOLD_MIN_S:
-            return
-        ms = [m for _, m in cur]
-        refd = [m for m in ms if m.ref_pitch or m.ref_roll]
-        # a reference at POSE's range (+-30 deg) is the range's end, not the model's attitude (the rear-up's
-        # stand, 57 nose up, goes out as 30): no reference for that axis
-        rp = [m for m in refd if abs(m.ref_pitch) < POSE_REF_MAX_A16]
-        rr = [m for m in refd if abs(m.ref_roll) < POSE_REF_MAX_A16]
-        n = len(ms)
-        out.append(Hold(cur_lab[0], cur_lab[1], boot, cur[0][0], round(span, 2), n,
-                        round(sum(-m.corr_pitch for m in ms) / A16 / n, 3), round(sum(m.corr_roll for m in ms) / A16 / n, 3),
-                        round(sum(-(m.pitch - m.ref_pitch) for m in rp) / A16 / len(rp), 3) if rp else None,
-                        round(sum(m.roll - m.ref_roll for m in rr) / A16 / len(rr), 3) if rr else None, source))
 
-    prev_t = None
-    for t, m in tel:
-        lab = label.get(t)
-        if lab != cur_lab or (prev_t is not None and t - prev_t > 200_000):
-            close()
-            cur, cur_lab = [], lab
-        if lab is not None:
-            cur.append((t, m))
-        prev_t = t
-    close()
-    return out
+def lasting(xs: list[float]) -> tuple[dict[str, Any], bool]:
+    """What the holds of a pose say together: their mean and spread, and whether it is off zero beyond it."""
+    o = core.struct("kl_lasting")()
+    core.lib().kl_lasting_of(core.doubles(xs), len(xs), C.byref(o))
+    return {"mean": round(o.mean, 2), "sd": None if o.sd != o.sd else round(o.sd, 2)}, bool(o.off_zero)
 
 
 # the model number each pose's lasting offset points at, by the kind of pose and the axis
@@ -858,13 +410,11 @@ def corrections(holds: list[Hold]) -> dict[str, Any]:
             xs = [getattr(h, what) for h in hs if getattr(h, what) is not None]
             if not xs:
                 continue
-            mean = sum(xs) / len(xs)
-            sd = math.sqrt(sum((x - mean) ** 2 for x in xs) / (len(xs) - 1)) if len(xs) > 1 else None
-            row[what] = {"mean": round(mean, 2), "sd": None if sd is None else round(sd, 2), "holds": len(xs)}
-            if (len(xs) >= MIN_HOLDS and sd is not None and abs(mean) >= MIN_OFF_DEG
-                    and abs(mean) > 2 * sd / math.sqrt(len(xs))):
+            says, off = lasting(xs)
+            row[what] = dict(says, holds=len(xs))
+            if off:
                 ax = "nose_up" if what.endswith("nose_up") else "roll"
-                row["off_zero"].append({"what": what, "mean": round(mean, 2), "points_at": POINTS[(row["kind"], ax)]})
+                row["off_zero"].append({"what": what, "mean": says["mean"], "points_at": POINTS[(row["kind"], ax)]})
         rows.append(row)
     return {"poses": rows, "holds": len(holds)}
 
@@ -889,46 +439,16 @@ class HeldRun:
 
 
 def held_runs(s: Any, source: str = "") -> list[HeldRun]:
-    """Every play with keys in a recording, asked again of today's predictor from the posture he started in
-    (kilo.logs.watch Play.asked), cut into runs of frames on one support: each run held RUN_MIN_S or more gives
-    the mean of his readings over it (from its first key, the servos' lag on, to its last) less the mean of the
-    predictor's frames in it. A play that went over is cut where it left the model's band."""
-    from kilo.logs import watch
-
+    """Every play with keys in a recording, asked again of today's predictor from the posture he started in, cut into runs
+    of frames on one support, each held [loops.plays] run_min_s or more (kernel/host/core/learn_play.cpp held_runs): the mean
+    of his readings over it (from its first key, the servos' lag on, to its last) less the mean of the predictor's frames in
+    it. A play that went over is cut where it left the model's band."""
     boot = boot_of(s)
     if boot is None:
         return []
-    out: list[HeldRun] = []
-    for p in watch.plays(s):
-        if p.reason in ("FAILED", "REFUSED") or not p.keys or p.get_up:
-            continue
-        tel = [(t, m) for t, m in p.telemetry if p.end_us is None or t <= p.end_us]
-        if not tel:
-            continue
-        pred, base = p.asked().frames, p.asked().says["base_tick"]
-        j = watch.judged(p)
-        cut = None
-        if j.get("onset"):
-            cut = p.t_us + int(j["onset"]["at_s"] * 1e6)
-        reads = [(((m.tick - base + 0x8000) & 0xFFFF) - 0x8000, -m.pitch / A16, m.roll / A16) for t, m in tel if cut is None or t < cut]
-        lag = round(engine.servo_s() / TICK_S)  # ticks: a key's pose is read this long after it
-        n = len(pred)
-        f = 0
-        while f < n:
-            sup = pred[f]["support"]
-            g = f
-            while g + 1 < n and pred[g + 1]["support"] == sup:
-                g += 1
-            lo, hi = pred[f]["first"] + lag, pred[g]["last"] + lag
-            w = [(a, b) for tk, a, b in reads if lo <= tk <= hi]
-            if (hi - lo) * TICK_S >= RUN_MIN_S and len(w) >= 3:
-                mn = sum(-pred[k]["pitch"] for k in range(f, g + 1)) / (g - f + 1)
-                mr = sum(pred[k]["roll"] for k in range(f, g + 1)) / (g - f + 1)
-                out.append(HeldRun(p.name, boot, p.t_us, (f, g), sup, round((hi - lo) * TICK_S, 2), len(w), round(mn, 2),
-                                   round(mr, 2), round(sum(a for a, _ in w) / len(w) - mn, 2),
-                                   round(sum(b for _, b in w) / len(w) - mr, 2), source))
-            f = g + 1
-    return out
+    return [HeldRun(r["move"], boot, r["t_us"], (r["first"], r["last"]), r["support"], r["s"], r["n"], r["model_nose_up"], r["model_roll"],
+                    r["off_nose_up"], r["off_roll"], source)
+            for r in _rows(core.lib().kl_held_runs, "kl_held_run", s.rec._h, engine._on(None))]
 
 
 def poses(runs: list[HeldRun]) -> dict[str, Any]:
@@ -943,28 +463,16 @@ def poses(runs: list[HeldRun]) -> dict[str, Any]:
                                "model_nose_up": round(sum(r.model_nose_up for r in rs) / len(rs), 1),
                                "model_roll": round(sum(r.model_roll for r in rs) / len(rs), 1)}
         for what in ("d_nose_up", "d_roll"):
-            xs = [getattr(r, what) for r in rs]
-            mean = sum(xs) / len(xs)
-            sd = math.sqrt(sum((x - mean) ** 2 for x in xs) / (len(xs) - 1)) if len(xs) > 1 else None
-            row[what] = {"mean": round(mean, 2), "sd": None if sd is None else round(sd, 2)}
+            row[what] = lasting([getattr(r, what) for r in rs])[0]
         rows.append(row)
     return {"poses": rows, "runs": len(runs)}
 
 
 # ---- the trot's rock ------------------------------------------------------------------------------
-# A trot's diagonal: the plan's two-foot ticks of one pair, from a four-foot tick to the next.
-AIR_LF_RB, AIR_RF_LB = 0b1010, 0b0101   # the plan's support bits (LF RF RB LB) with that pair in the air
-ROCK_SETTLE_TICKS = 30   # a diagonal counts this long after its speed was set
-ROCK_MIN = 4             # a group's tip is read with this many diagonals or more
-ROCK_RESAMPLE = 200      # its spread: the tip over this many resamplings of its diagonals
-ROCK_FITTED = (8, 8)     # the trots trot_rock_extra_ms is fitted to: an 8-tick swing lifting the feet 8 mm
-
-
 @dataclass
 class Diagonal:
-    """One diagonal of a straight trot: the measured roll from the tick before it to two after its pair's
-    next four-foot tick (swing_ticks + 4 ticks), where its standing pair had landed and how high the pair
-    in the air lifted."""
+    """One diagonal of a straight trot (kernel/mind/learn/rock.h): the measured roll from the tick before it to two after its
+    pair's next four-foot tick, where its standing pair had landed and how high the pair in the air lifted."""
     boot: int | None
     build: str
     source: str
@@ -984,145 +492,81 @@ class Diagonal:
         return (self.direction, self.speed_mm_s, self.sign, tuple(round(r, 3) for r in self.roll))
 
 
-def _feet_by_tick(w: Any) -> dict[int, tuple[list, list]]:
-    """The streamed feet (x, z per leg) by body tick, as walkrec.tick_table counts the ticks."""
-    from kilo.logs import proto2, walkrec
-
-    if not w.plans:
-        return {}
-    last = w.plans[0][1].tick
-    feet: dict[int, tuple[list, list]] = {}
-    for f in w.frames:
-        if f.msg is None:
-            continue
-        if f.direction == "tx" and proto2.is_stream(f.msg):
-            feet.setdefault(walkrec._unwrap(f.msg.tick, last), proto2.feet_of(f.msg))
-        elif f.direction == "rx" and isinstance(f.msg, walkrec.P.Telemetry):
-            last = walkrec._unwrap(f.msg.tick, last)
-    return feet
+def _build(hexed: str) -> int:
+    """A build's number (0: a recording that does not say it as one)."""
+    try:
+        return int(hexed, 16)
+    except ValueError:
+        return 0
 
 
-def diagonals_of(w: Any, boot: int | None = None, source: str = "") -> list[Diagonal]:
-    """Every diagonal of a straight, unsteered trot in a walk (walkrec.Walk) ROCK_SETTLE_TICKS or more after
-    its speed was set, whole and streamed. Its swing is the plan's: its two-foot ticks and the touchdown."""
-    from kilo.logs import walkrec
-
-    rows = walkrec.tick_table(w)
-    if not rows:
-        return []
-    feet = _feet_by_tick(w)
-    build, segs = w.build, w.settings()
-    by = {r["tick"]: r for r in rows}
-    out: list[Diagonal] = []
-    for r in rows:
-        k, sup = r["tick"], r["support_plan"]
-        prev = by.get(k - 1)
-        if prev is None or sup not in (AIR_LF_RB, AIR_RF_LB) or prev["support_plan"] != 0xF:
-            continue
-        lab = None
-        for i, (t, f) in enumerate(segs):
-            end = segs[i + 1][0] if i + 1 < len(segs) else 1 << 62
-            if t + ROCK_SETTLE_TICKS <= k and k + 10 < end:
-                lab = f
-        if lab is None or lab["gait"] not in ("trot", "longtrot") or walkrec.way(lab) not in ("forward", "back") or lab["steer"]:
-            continue
-        two = 0
-        while by.get(k + two) is not None and by[k + two]["support_plan"] == sup:
-            two += 1
-        swing = two + 1
-        seg = [by.get(k - 1 + i) for i in range(swing + 4)]
-        if any(s is None or s["meas_roll"] is None or s["mode"] != "STREAM" for s in seg):
-            continue
-        down = [i for i in range(4) if sup >> i & 1]
-        air = [i for i in range(4) if not sup >> i & 1]
-        touch, before = feet.get(k - 2), feet.get(k - 1)     # the standing pair's touchdown; four feet down
-        lifted = [feet.get(k + i) for i in range(two)]
-        if touch is None or before is None or any(f is None for f in lifted) \
-                or any(v is None for v in touch[0] + before[1]) or any(f[1][i] is None for f in lifted for i in air):
-            continue
-        out.append(Diagonal(
-            boot, build, source, k, walkrec.way(lab), lab["speed"], lab["stride"], swing,
-            sum(before[1][i] - min(f[1][i] for f in lifted) for i in air) / len(air),
-            sum(touch[0][i] for i in down) / len(down),
-            1 if sup == AIR_LF_RB else -1, [s["meas_roll"] for s in seg]))
+def _diagonals(diags: list[Diagonal]) -> Any:
+    T = core.struct("kl_diagonal")
+    out = (T * (len(diags) + 1))()
+    for x, d in zip(out, diags):
+        x.boot, x.build, x.tick, x.direction = d.boot or 0, _build(d.build), d.tick, P.WalkDirection[d.direction.upper()]
+        x.swing_ticks, x.sign, x.speed, x.stride, x.lift, x.land = d.swing_ticks, d.sign, d.speed_mm_s, d.stride_mm, d.lift_mm, d.land_mm
+        x.n_roll = len(d.roll)
+        x.roll[:len(d.roll)] = d.roll
     return out
 
 
+def diagonals_of(w: Any, boot: int | None = None, source: str = "") -> list[Diagonal]:
+    """Every diagonal of a straight, unsteered trot in a walk (walkrec.Walk), whole and streamed."""
+    if w.stream is None:
+        return []
+    return [Diagonal(boot, w.build, source, d["tick"], P.WalkDirection(d["direction"]).name.lower(), d["speed"], d["stride"],
+                     d["swing_ticks"], d["lift"], d["land"], d["sign"], d["roll"][:d["n_roll"]])
+            for d in _rows(core.lib().kl_diagonals, "kl_diagonal", w.stream.rec._h, w.run or 0, w.stream._lo, w.stream._hi)]
+
+
 def rock_tip(diags: list[Diagonal]) -> float:
-    """The tip the diagonals end with (deg of roll, + toward the front foot in the air): each one's roll, its
-    mean taken out and signed by which pair is in the air, averaged tick by tick; half that average's swing,
-    signed by where it is two ticks after the touchdown against where it started."""
-    n, w = len(diags[0].roll), diags[0].swing_ticks
-    m = [sum(d.sign * (d.roll[i] - sum(d.roll) / n) for d in diags) / len(diags) for i in range(n)]
-    return (max(m) - min(m)) / 2 * (1 if m[w + 1] > m[0] else -1)
+    """The tip the diagonals end with (deg of roll, + toward the front foot in the air)."""
+    return core.lib().kl_tip(_diagonals(diags), len(diags))
 
 
 def rock_catch(groups: list[dict[str, Any]], model: Any, extra_ms: float | None = None) -> tuple[float, float]:
-    """(rms, catch): the pendulum's tips against the groups' at the extra_ms given (the model's), held softly
-    at the catch that fits them best, where the lifted feet catch him (catch x tanh(tip / catch))."""
-    m = model if extra_ms is None else replace(model, trot_rock_extra_ms=extra_ms)
-    tips = [engine.trot_tip_deg(g["swing_ticks"], g["speed_mm_s"] * (1 if g["dir"] == "forward" else -1),
-                                g["land_mm"], m) for g in groups]
-    best = (math.inf, 0.0)
-    for i in range(51):
-        c = 1.5 + 0.05 * i
-        e = [g["tip_deg"] - c * math.tanh(t / c) for g, t in zip(groups, tips)]
-        r = math.sqrt(sum(x * x for x in e) / len(e)) if e else math.inf
-        if r < best[0]:
-            best = (r, c)
-    return best
+    """(rms, catch): the pendulum's tips against the groups' at the extra_ms given (default the model's), held softly
+    at the catch that fits them best (kernel/mind/learn/rock.h caught)."""
+    G, catch = core.struct("kl_rock_group"), C.c_double()
+    gs = (G * (len(groups) + 1))(*(G(direction=P.WalkDirection[g["dir"].upper()], swing_ticks=g["swing_ticks"], speed=g["speed_mm_s"],
+                                     land=g["land_mm"], tip=g["tip_deg"]) for g in groups))
+    rms = core.lib().kl_caught(model.on_the_pi(), gs, len(groups), model.trot_rock_extra_ms if extra_ms is None else extra_ms, C.byref(catch))
+    return rms, catch.value
 
 
 def rock(diags: list[Diagonal], model: Any = None) -> dict[str, Any]:
-    """The trot's rock against the model ([model.travel] trot_rock_extra_ms): the diagonals grouped by the
-    kernel that made them (its build), direction, speed, stride, swing and lift; per group with ROCK_MIN or
-    more its tip, the tip's spread over resamplings of its diagonals, where its pairs landed, and the
-    pendulum's tip at the model's number with the catch that fits the ROCK_FITTED groups best. Those are the
-    trots the number is fitted to: their rms, and the number that fits them best, are given apart from the
-    longer swings' (worklist "The trot's rock")."""
-    import random
-
+    """The trot's rock against the model ([model.travel] trot_rock_extra_ms; kernel/mind/learn/rock.h rocking): the
+    diagonals grouped by the kernel that made them (its build), direction, speed, stride, swing and lift; per group its tip,
+    the tip's spread, where its pairs landed, and the pendulum's tip at the model's number with the catch that fits the
+    fitted groups best. Those are the trots the number is fitted to: their rms, and the number that fits them best, are
+    given apart from the longer swings' (worklist "The trot's rock")."""
     from kilo.planner.model import BodyModel
 
-    m = model or BodyModel()
-    by: dict[tuple, list[Diagonal]] = {}
-    for d in diags:
-        by.setdefault((d.build, d.direction, d.speed_mm_s, d.stride_mm, d.swing_ticks, round(d.lift_mm)), []).append(d)
-    rng = random.Random(1)
-    groups = []
-    for (build, direction, v, s, w, lift), ds in sorted(by.items()):
-        if len(ds) < ROCK_MIN:
-            continue
-        tips = [rock_tip([rng.choice(ds) for _ in ds]) for _ in range(ROCK_RESAMPLE)]
-        mean = sum(tips) / len(tips)
-        groups.append({"build": build, "boots": sorted({d.boot for d in ds if d.boot is not None}), "dir": direction,
-                       "speed_mm_s": v, "stride_mm": s, "swing_ticks": w, "lift_mm": lift, "diagonals": len(ds),
-                       "land_mm": round(sum(d.land_mm for d in ds) / len(ds), 2), "tip_deg": round(rock_tip(ds), 2),
-                       "tip_sd_deg": round(math.sqrt(sum((t - mean) ** 2 for t in tips) / len(tips)), 2)})
-    out: dict[str, Any] = {"extra_ms": m.trot_rock_extra_ms, "groups": groups, "few": len(diags) - sum(
-        g["diagonals"] for g in groups)}
-    if not groups:
-        out["why"] = f"no straight trot with {ROCK_MIN} diagonals or more at one speed"
+    says, groups = core.struct("kl_rock_says")(), np.zeros(len(diags) + 1, recording._dtype("kl_rock_group"))
+    boots = (C.c_uint32 * (len(diags) + 1))()
+    n = core.lib().kl_rocking((model or BodyModel()).on_the_pi(), _diagonals(diags), len(diags), C.byref(says), groups.ctypes.data, len(groups),
+                              boots, len(boots))
+    names = {_build(d.build): d.build for d in diags}
+    out: dict[str, Any] = {"extra_ms": says.extra_ms, "few": says.few, "groups": [
+        {"build": names[g["build"]], "boots": [b for b in boots[g["boots_at"]:g["boots_at"] + g["n_boots"]] if b],
+         "dir": P.WalkDirection(g["direction"]).name.lower(), "speed_mm_s": g["speed"], "stride_mm": g["stride"],
+         "swing_ticks": g["swing_ticks"], "lift_mm": g["lift"], "diagonals": g["diagonals"], "land_mm": g["land"], "tip_deg": g["tip"],
+         "tip_sd_deg": round(g["tip_sd"], 2), "model_deg": g["model"], "off_deg": round(g["tip"] - g["model"], 2)}
+        for g in recording._dicts(groups[:n])]}
+    if not n:
+        out["why"] = f"no straight trot with {P.LOOP_ROCK_LEAST} diagonals or more at one speed"
         return out
-    short = [g for g in groups if (g["swing_ticks"], g["lift_mm"]) == ROCK_FITTED]
-    catch = rock_catch(short or groups, m)[1]   # the catch the 8-tick swing's groups give, when there are any
-    for g in groups:
-        v = g["speed_mm_s"] * (1 if g["dir"] == "forward" else -1)
-        g["model_deg"] = round(catch * math.tanh(engine.trot_tip_deg(g["swing_ticks"], v, g["land_mm"], m) / catch), 2)
-        g["off_deg"] = round(g["tip_deg"] - g["model_deg"], 2)
-    out.update(catch_deg=round(catch, 2),
-               rms_deg=round(math.sqrt(sum(g["off_deg"] ** 2 for g in groups) / len(groups)), 2))
-    if short:
-        out["short_rms_deg"] = round(math.sqrt(sum(g["off_deg"] ** 2 for g in short) / len(short)), 2)
-    if len(short) >= 3:
-        fit = min((rock_catch(short, m, float(e))[0], e) for e in range(0, 201, 2))
-        out["short_best_extra_ms"] = fit[1]
-        out["short_best_rms_deg"] = round(fit[0], 2)
+    out.update(catch_deg=round(says.catch_deg, 2), rms_deg=round(says.rms, 2))
+    if says.fitted:
+        out["short_rms_deg"] = round(says.fitted_rms, 2)
+    if says.best_rms == says.best_rms:
+        out["short_best_extra_ms"], out["short_best_rms_deg"] = round(says.best_extra_ms), round(says.best_rms, 2)
     else:
-        out["why"] = f"{len(short)} group(s) of 8-tick trots: a fit of trot_rock_extra_ms needs 3 or more"
-    longer = [g for g in groups if g["swing_ticks"] > ROCK_FITTED[0]]
-    if longer:
-        out["long_mean_off_deg"] = round(sum(g["off_deg"] for g in longer) / len(longer), 2)
+        out["why"] = (f"{says.fitted} group(s) of {P.LOOP_ROCK_FITTED_SWING_TICKS}-tick trots: a fit of trot_rock_extra_ms needs "
+                      f"{P.LOOP_ROCK_FIT_GROUPS} or more")
+    if says.longer_off == says.longer_off:
+        out["long_mean_off_deg"] = round(says.longer_off, 2)
     return out
 
 
@@ -1141,9 +585,9 @@ class Readings:
     files: int = 0
 
 
-def read_stream(s: Any, source: str = "", judged: list | None = None) -> Readings:
+def read_stream(s: Any, source: str = "") -> Readings:
     r = Readings(files=1)
-    r.plays = plays_of(s, source, judged)
+    r.plays = plays_of(s, source)
     if battery.maintenance(s):
         r.maintenance.append(boot_of(s) or 0)
     bc = charge_of(s, source)
@@ -1227,7 +671,7 @@ def once_each(holds: list[Hold]) -> list[Hold]:
 
 def spec_numbers() -> dict[str, Any]:
     d = kilo_spec.load()
-    return {"hold_kgcm": d["model"]["servo"]["hold_kgcm"], "battery": d["battery"]}
+    return {"hold_kgcm": d["model"]["servo"]["hold_kgcm"]}
 
 
 def report(r: Readings) -> dict[str, Any]:
@@ -1236,7 +680,7 @@ def report(r: Readings) -> dict[str, Any]:
 
     return {"files": r.files, "unreadable": r.bad,
             "strength": strength(r.plays, nums["hold_kgcm"]), "margin": margin(r.plays),
-            "charge": charge(r.charges, nums["battery"]), "corrections": corrections(r.holds),
+            "charge": charge(r.charges), "corrections": corrections(r.holds),
             "poses": poses(r.runs), "rock": rock(r.diagonals), "walks": walks.report(r.walks)}
 
 
@@ -1269,7 +713,7 @@ def format_report(d: dict[str, Any], sections: tuple[str, ...] = SECTIONS) -> st
                      f"{_f(p['rested_mv'], '{}')} | {_f(p['low_mv'], '{}')} | {p['outcome']}"
                      f"{' (' + p['why'][:48] + ')' if p['why'] else ''} | {p['strength']} | {p['numbers_from']} |")
         b = st["bounds"]
-        L.append(f"with the pack known, a peak load of {HIGH_LOAD * st['hold_kgcm']:.2f} kg cm or more: held with a "
+        L.append(f"with the pack known, a peak load of {st['high_kgcm']:.2f} kg cm or more: held with a "
                  f"peak up to {_f(b.get('held_most_kgcm'))} kg cm, gave way with a peak from {_f(b.get('gave_least_kgcm'))}")
         f = st.get("fit")
         if f is None:
@@ -1314,7 +758,7 @@ def format_report(d: dict[str, Any], sections: tuple[str, ...] = SECTIONS) -> st
             L.append(f"| b{b['boot']} | {b['span_s']:.0f} | {b['first_mv']} -> {b['last_mv']} | {b['first_pct']} -> "
                      f"{b['last_pct']} | {', '.join(f'{k} {v:.0f}' for k, v in b['seconds'].items())} |")
         if ch.get("spells"):
-            L += [f"spells of one state of {SPELL_MIN_S} s or more (the rested readings from {battery.RESTED_S} s in), "
+            L += [f"spells of one state of {P.LOOP_PACK_SPELL_MIN_S} s or more (the rested readings from {battery.RESTED_S} s in), "
                   "by state and the pack's level:",
                   "| boot | state | from s | s | rested mV first -> last | fall mV/min |", "|---|---|---|---|---|---|"]
             for sp in sorted(ch["spells"], key=lambda x: (STATES.index(x["state"]), -x["first_mv"])):
@@ -1331,7 +775,7 @@ def format_report(d: dict[str, Any], sections: tuple[str, ...] = SECTIONS) -> st
             for k, v in ch["slopes"].items():
                 q1, q2, q3 = v["mv_quartiles"]
                 where = f"its seconds at {q1}..{q3} mV, median {q2}"
-                if v["full_s"] < STATE_MIN_S:
+                if v["full_s"] < P.LOOP_PACK_STATE_MIN_S:
                     where += f"; {v['full_s']} s on a full pack: " + (
                         "its number there rests on the factors" if not v["untold_s"] else
                         f"{v['untold_s']} s at a level whose factor is not told, so in part its fall where it was")
@@ -1350,12 +794,12 @@ def format_report(d: dict[str, Any], sections: tuple[str, ...] = SECTIONS) -> st
                          f"{stand['mv_per_min']:.1f} mV/min by the fit; the spells above are the direct comparison")
             else:
                 L.append(f"lying with the servos on against standing (worklist item 29): {ch['seconds'].get('lying', 0)} s lying, "
-                         f"{ch['seconds'].get('standing', 0)} s standing; a fall needs {STATE_MIN_S} s of each")
+                         f"{ch['seconds'].get('standing', 0)} s standing; a fall needs {P.LOOP_PACK_STATE_MIN_S} s of each")
         elif ch.get("why"):
             L.append(ch["why"])
         L.append(f"the widest boot spans {ch['widest_mv']} mV of the curve's {ch['curve_span_mv']}"
                  + (": enough to measure the curve (each boot's curve: --json)" if ch["curve_enough"] else
-                    f": not enough to measure the curve (it needs {COVER_FRAC:.0%} of its range in one boot)"))
+                    f": not enough to measure the curve (it needs {P.LOOP_PACK_COVER_SHARE:.0%} of its range in one boot)"))
     if "corrections" in sections:
         co = d["corrections"]
         L += ["", "the board's corrections per held pose (deg, nose up + / roll right side up +; mean +- spread between holds)",
@@ -1374,7 +818,7 @@ def format_report(d: dict[str, Any], sections: tuple[str, ...] = SECTIONS) -> st
     if "poses" in sections and "poses" in d:
         po = d["poses"]
         L += ["", "every held pose against today's model: each run of a play's frames on one support held "
-                  f"{RUN_MIN_S} s or more, measured - model (deg, nose up + / roll right side up +; mean +- spread "
+                  f"{P.LOOP_PLAYS_RUN_MIN_S} s or more, measured - model (deg, nose up + / roll right side up +; mean +- spread "
                   "between runs)"]
         if po["poses"]:
             L += ["| move | support | runs | boots | model nose up | model roll | measured - model nose up | roll |",
@@ -1411,7 +855,7 @@ def format_report(d: dict[str, Any], sections: tuple[str, ...] = SECTIONS) -> st
         if rk.get("why"):
             L.append(rk["why"])
         if rk.get("few"):
-            L.append(f"{rk['few']} diagonals in groups of fewer than {ROCK_MIN} are not counted")
+            L.append(f"{rk['few']} diagonals in groups of fewer than {P.LOOP_ROCK_LEAST} are not counted")
     if "walks" in sections and "walks" in d:
         from kilo.logs import walks
 

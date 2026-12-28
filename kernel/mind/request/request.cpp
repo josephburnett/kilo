@@ -273,7 +273,10 @@ bool Requests::battery_allows(const char* move, char* why, uint32_t n) {
   uint16_t need = move_min_mv(move, &plays);
   if (b.has_telemetry && mv >= need) return true;
   power::battery_refusal(why, n, mv, at_rest, need, plays);
-  if (events_ != nullptr) events_->move_refused(move, why);
+  if (events_ != nullptr) {
+    events_->pack_refused({mv, at_rest, need, plays}, move);
+    events_->move_refused(move, why);
+  }
   return false;
 }
 

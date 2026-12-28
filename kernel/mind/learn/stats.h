@@ -44,9 +44,20 @@ struct Point {
 };
 Weighted weighted_line(const std::vector<Point>& points, double least_spread);
 
+double percentile(Values v, double share);  // between the two nearest, by their distance; NAN: none
+// The spread of a number over draws of the boots: half the range of the middle 68 % of them (a draw without the boot that
+// anchors a number is wild, and a standard deviation would be its). NAN draws tell nothing; NAN: fewer than half told.
+double spread_of_draws(const Values& draws);
+
+// a x = b for a symmetric a (its rows), what a cannot tell at 0: a pivot under 1e-9 of its diagonal.
+Values solve_told(std::vector<Values> a, Values b);
+
 // One reading's noise from its neighbours: the robust spread of the second differences (a steady approach cancels in
 // them; white noise gives sqrt(6) times its own). 0: too few.
 double neighbours_noise(const Values& v);
+// ... of values that are each the median of the last three readings: such neighbours share two of them, so their
+// differences show the noise this many times too small (for white noise).
+constexpr double kMedianOfThreeHides = 2.21;
 
 }  // namespace learn
 }  // namespace kilo

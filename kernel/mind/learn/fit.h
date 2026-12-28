@@ -44,6 +44,7 @@ struct Score {
   double rms[2] = {}, bias[2] = {}, shape[2] = {};  // pitch, roll; shape: the rms about the bias
 };
 Score score(const Attitudes& residual);
+Score total(const std::vector<Score>& runs);  // over every tick of them (their bias and shape: no more than each run's own)
 
 // ---- the model's numbers by name ----------------------------------------------------------------------------
 struct Param {

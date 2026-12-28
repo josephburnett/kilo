@@ -1058,7 +1058,7 @@ r.some("REQUEST", asker=P.RequestAsker.BEHAVIOUR, what=P.RequestWhat.POSTURE, ac
 check(P.Posture.SIT in [m.posture for m in r.mind_sent(P.SetPosture)], "idle sat down through the link")
 r.none("REQUEST", accepted=0)
 r.none("POSTURE", down=1)
-r.none("BATTERY", tired=1)
+r.none("PACK_STATE", tired=1)
 r.link_is_clean()
 EOF
 }

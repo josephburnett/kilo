@@ -51,6 +51,12 @@ void kcd_score(const double* read, const double* predicted, int n, kcd_score_say
   const Score s = score(residuals(attitudes(read, n), attitudes(predicted, n)));
   *o = {s.n, s.rms[0], s.rms[1], s.bias[0], s.bias[1], s.shape[0], s.shape[1]};
 }
+void kcd_total(const kcd_score_says* runs, int n, kcd_score_says* o) {
+  std::vector<Score> all((size_t)n);
+  for (int i = 0; i < n; i++) all[(size_t)i].n = runs[i].n, all[(size_t)i].rms[0] = runs[i].rms_pitch, all[(size_t)i].rms[1] = runs[i].rms_roll;
+  const Score t = total(all);
+  *o = {t.n, t.rms[0], t.rms[1], 0, 0, 0, 0};
+}
 
 int kcd_param(int i, kcd_param_says* o) {
   const Param* all;

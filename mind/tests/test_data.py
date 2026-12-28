@@ -131,6 +131,25 @@ def test_the_refresh_writes_the_own_turn_only_with_write_and_then_has_nothing_to
     assert not res.stale and not res.wrote and learned.read_text() == text
 
 
+def test_a_gait_s_ground_share_is_written_from_two_boots_on(monkeypatch):
+    """The walks toward a wall that count, each boot's mean and the mean over boots: one boot off the spec's is only told."""
+    from kilo.logs import refresh, walks
+    from kilo.protocol import kilo_spec
+
+    def shares(*rows):
+        walk = [{"boot": b, "ground_frac": g, "counted": c} for b, g, c in rows]
+        monkeypatch.setattr(walks, "data_facts", lambda f: [])
+        monkeypatch.setattr(walks, "ground", lambda f, m: [
+            {"gait": "trot", "walks": walk, "counted": sum(w["counted"] for w in walk), "sd": None}])
+        return refresh.ground_shares(None, kilo_spec.LEARNED.read_text())
+
+    (one,) = shares((44, 0.4, True), (45, 0.1, False))
+    assert one.key == "trot_ground_frac" and one.by_boot == {"44": 0.4} and one.differs and not one.stale
+    (two,) = shares((44, 0.4, True), (44, 0.5, True), (46, 0.35, True))
+    assert two.stale and two.value == "0.40" and two.boots == 2 and two.count == 3
+    assert shares((45, 0.1, False)) == []
+
+
 def test_a_lag_the_recordings_put_elsewhere_is_told_and_left_to_a_person(tmp_path, monkeypatch):
     """[sources] lag_ms is kept by hand: further off than the tolerance and the boots' own spread, from three boots on, it is
     stale and nothing is written, --write or not."""

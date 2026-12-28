@@ -1,5 +1,6 @@
 #include "perception/approach.h"
 #include "util/dmath.h"
+#include "util/median.h"
 
 namespace kilo {
 namespace perception {
@@ -30,12 +31,7 @@ void Approach::feed(double t, const Range& r, double yaw_dps, double pan_deg, do
     lo[0] = d_min(lo[0], p.turn), hi[0] = d_max(hi[0], p.turn);
     lo[1] = d_min(lo[1], p.down), hi[1] = d_max(hi[1], p.down);
     if (p.mm < 0) continue;
-    if (last >= 0) {  // sorted in as it comes
-      const double v = (pt(last).mm - p.mm) / d_max(p.t - pt(last).t, KILO_TICK_MS / 1000.0);
-      int k = n++;
-      for (; k > 0 && step[k - 1] > v; k--) step[k] = step[k - 1];
-      step[k] = v;
-    }
+    if (last >= 0) step[n++] = (pt(last).mm - p.mm) / d_max(p.t - pt(last).t, KILO_TICK_MS / 1000.0);
     last = i;
   }
   sweep_ = d_max(hi[0] - lo[0], hi[1] - lo[1]);
@@ -46,7 +42,7 @@ void Approach::feed(double t, const Range& r, double yaw_dps, double pan_deg, do
     return;
   }
   const bool known = n + 1 >= n_.speed_min_points;
-  closing_ = !known ? 0 : n % 2 ? step[n / 2] : (step[n / 2 - 1] + step[n / 2]) / 2;
+  closing_ = !known ? 0 : median(step, n);
   own_ = !known ? 0 : d_max(0, (pt(last).ahead - pt(first).ahead) / (pt(last).t - pt(first).t));
   if (!approaching()) {
     fast_ = known && left_mm_s() > n_.approach_mm_s && r.mm() <= n_.approach_max_mm ? fast_ + 1 : 0;

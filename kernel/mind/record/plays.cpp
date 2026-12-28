@@ -10,6 +10,7 @@
 #include "proto/kilo_names.h"
 #include "record/old_text.h"
 #include "state/kilo.h"
+#include "tricks/model.h"
 #include "watch/records.h"
 
 namespace kilo {
@@ -25,6 +26,34 @@ std::vector<Run> runs(const Recording& r, int64_t lo, int64_t hi) {
     if (m.event == KILO_RUN_EVENT_BEGIN) it->begin_us = i.t_us;
     if (m.event == KILO_RUN_EVENT_END) it->end_us = i.t_us;
   }
+  return out;
+}
+
+std::vector<PackState> pack_states(const Recording& r) {
+  std::vector<PackState> out;
+  for (const auto& p : r.of<kilo_rec_pack_state_t>(KILO_WALK_RECORD_PACK_STATE)) out.push_back({p.t_us, p.v});
+  for (const auto& b : r.of<kilo_rec_battery_t>(KILO_WALK_RECORD_BATTERY)) out.push_back({b.t_us, {b.v.level, b.v.tired, b.v.rested_mv}});
+  return out;
+}
+
+std::vector<PlayedFrame> played_frames(const Recording& r, const Play& play, int64_t lo, int64_t hi) {
+  std::vector<PlayedFrame> each;
+  const uint8_t speed = play.speed > 0 ? (uint8_t)play.speed : tricks::kSpeedUnity;
+  if (play.run == 0) return each;
+  for (const auto& f : r.of<kilo_rec_play_frame_t>(KILO_WALK_RECORD_PLAY_FRAME)) {
+    if (f.v.run != play.run || f.t_us < lo || f.t_us > hi || f.v.frame != each.size()) continue;
+    const std::string_view name = r.text(*f.item, 0);
+    each.push_back({f.v.frame, name.empty() ? "frame " + std::to_string(f.v.frame) : std::string(name),
+                    (int32_t)tricks::phase_ticks(f.v.dur, speed), (int32_t)tricks::phase_ticks(f.v.hold, speed)});
+  }
+  size_t from = 0, to = 0, plays = 1;
+  for (const auto& p : r.of<kilo_rec_play_start_t>(KILO_WALK_RECORD_PLAY_START))
+    if (p.v.run == play.run) from = p.v.loop_start, to = p.v.loop_end, plays = p.v.repeats == tricks::kRepeatForever ? 1 : std::max<size_t>(1, p.v.repeats);
+  if (from > to || to >= each.size()) return each;
+  std::vector<PlayedFrame> out(each.begin(), each.begin() + (long)to + 1);
+  for (size_t k = 1; k < plays && out.size() <= watch::kMaxSegments; k++)
+    out.insert(out.end(), each.begin() + (long)from, each.begin() + (long)to + 1);
+  out.insert(out.end(), each.begin() + (long)to + 1, each.end());
   return out;
 }
 

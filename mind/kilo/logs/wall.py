@@ -117,7 +117,7 @@ def _quality(o: dict[str, Any]) -> str:
 def _notes(w: WallWalk, o: dict[str, Any]) -> list[str]:
     out = []
     if not o["offset_known"]:
-        out.append("the gyro's resting offset is not known (under 0.4 s still before the walk): no heading, no heading correction")
+        out.append("the gyro's resting offset is not known (too short a time still before the walk): no heading, no heading correction")
     if w.used < P.LOOP_WALL_MIN_READINGS:
         return out + ["too few readings to measure"]
     if w.travel_mm is None:
