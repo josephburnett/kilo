@@ -74,6 +74,15 @@ def test_every_boot_fits_one_screen_and_no_board_fall_is_missing(boot):
         assert sum(ln.startswith(title) for ln in lines) == 1, title
 
 
+def test_no_fall_loses_its_row_to_what_else_a_boot_has_to_say():
+    """Boot 51 has more to say than one screen: both its falls are told whole, the knock and the one in the pee."""
+    c = of_boot(51)
+    text = card.text(c)
+    falls = text[text.index("\nfalls"):text.index("\nstopped")]
+    assert [f["move"] for f in c["falls"]] == ["alive_stand", "pee_sit"]
+    assert all(f"{card._s(f['t_us'])}  {f['move']}" in falls for f in c["falls"])
+
+
 def test_a_boot_with_many_fells_in_one_tumble_shows_each():
     c = of_boot(16)
     assert len(c["fells"]) == 10 and len(c["falls"]) == 1

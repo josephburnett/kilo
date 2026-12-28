@@ -1,5 +1,6 @@
 #include "learn/travel.h"
 #include "learn/numbers.h"
+#include "power/battery.h"
 #include <algorithm>
 #include <map>
 #include <set>
@@ -94,7 +95,7 @@ std::vector<Stretch> stretches_of(const Walk& w, double offset, const planner::B
       last = k->first;
       yaw.push_back(r.rate_yaw / 16.0 - offset);
       corr_roll.push_back(r.corr_roll / 16.0), corr_nose.push_back(r.corr_pitch / 16.0);
-      if (r.batt_mv != 0 && !(r.flags & KILO_TELEMETRY_FLAGS_NO_BATTERY)) s.low_mv = isnan(s.low_mv) ? r.batt_mv : std::min(s.low_mv, (double)r.batt_mv);
+      if (power::reads_pack(r)) s.low_mv = isnan(s.low_mv) ? r.batt_mv : std::min(s.low_mv, (double)r.batt_mv);
       const auto before = ticks.find(k->first - 1);
       if (before == ticks.end() || t.sent == nullptr || before->second.sent == nullptr) continue;
       const engine::Push p = push_between(*before->second.sent, *t.sent);

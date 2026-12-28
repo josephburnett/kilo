@@ -6,7 +6,7 @@ from pathlib import Path
 import pytest
 
 from kilo.core import recording
-from kilo.logs import card, flight, pictures, stages, states
+from kilo.logs import board, card, flight, pictures, stages, states
 from kilo.protocol import kilo_protocol as P
 from built import Tape
 
@@ -276,3 +276,18 @@ def test_what_he_felt_is_held_to_what_is_made_of_the_readings_again():
         assert {u["recorded_replayed"]["recorded"] for u in of(tape(k), k.name)} == {(0, 1)}
     old = tape(P.WalkRecord.PERCEPT, 23)
     assert not of(old, *names) and old["percepts"] and "percepts" in stages.report_text(old)
+
+
+def test_a_run_over_its_budget_is_told_with_the_rest():
+    """Boot 51: a stage of the loop over its budget is a record of its own (TIMING), beside the seconds' TIMES of the others: the
+    runs, the worst and how many were over are of all of them, and today's budgets hold what was measured there."""
+    raw = flight.read_file(BOOT.with_name("rec-card-b51.krec"))[1]
+    times, s = stages.report(raw)["times"], flight.parse_blocks(raw)
+    for name in ("walk_plan", "move_make", "move_predict"):
+        over = [r["took_us"] for r in s.records("TIMING") if r["stage"] == P.Stage[name.upper()] and r["result"] == P.StageResult.OVERRAN]
+        within = [r for r in s.records("TIMES") if r["stage"] == P.Stage[name.upper()]]
+        x = times[name]
+        assert x["over"] == len(over) > 400 and x["runs"] == len(over) + sum(r["runs"] for r in within)
+        assert x["worst_us"] == max(over) <= x["budget_us"]
+    assert all(x["worst_us"] <= x["budget_us"] for x in times.values())
+    assert all(x["over"] == 0 for x in board._tick(s).values())

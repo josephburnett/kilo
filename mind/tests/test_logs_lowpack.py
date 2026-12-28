@@ -5,7 +5,7 @@ from __future__ import annotations
 
 
 from kilo.logs import battery as B
-from kilo.logs import flight, lowpack
+from kilo.logs import card, flight, learning, lowpack, plan
 from kilo.protocol import kilo_protocol as P
 from kilo.protocol import kilo_spec
 from built import HEADER, Tape, typed
@@ -198,3 +198,35 @@ def test_a_cut_save_leaves_every_earlier_block_readable():
         assert [b.seq for b in good] == [b.seq for b in whole.blocks if b.offset + b.used <= cut]
         kept = sum(b.records for b in good)
         assert len(s.telemetry()) >= kept
+
+
+def test_a_conversion_of_the_other_input_is_no_reading_of_the_pack():
+    """Boot 46: the board's tick wraps and BATTERY_RAW has its reference twice (219 and 219), 2.2 V to whoever believes it;
+    boot 47: the first conversion after the board's restart has the pack twice (825 and 826). The pack was never under
+    8.1 V in the one and 8.3 in the other, by every tool that says its lowest."""
+    for boot, least, bad in ((46, 8100, 2), (47, 8300, 1)):
+        s = flight.load(kilo_spec.DIR.parent / "data" / f"rec-card-b{boot}.krec")
+        raws = [f.msg for f in s.frames if f.direction == "rx" and isinstance(f.msg, P.BatteryRaw)]
+        assert sum(abs(m.pack_counts - m.supply_counts) < 100 for m in raws) == bad
+        at, seen = B.replayed(s)
+        assert len(at) == len(seen) == len(raws) - bad
+        assert min(v for _, v in B.pack(s)) >= least and min(v for _, v in B.readings(s)) >= least
+        assert lowpack.of_stream(s).low.true_mv >= least and card.of_stream(s)["battery_low_mv"] >= least
+
+
+def test_the_filter_is_not_undone_across_a_restart_of_the_board():
+    """Boot 39's board started again after 53 minutes, before BATTERY_RAW: what is worked out of its readings stays by them."""
+    s = flight.load(kilo_spec.DIR.parent / "data" / "rec-card-b39.krec")
+    at = [f.t_us for f in s.frames if f.direction == "rx" and isinstance(f.msg, P.Hello)][1]
+    said, own = dict(B.readings(s)), B.pack(s)
+    near = [abs(v - said[t]) for t, v in own if at <= t < at + 2_000_000 and t in said]
+    assert near and max(near) < 150
+
+
+def test_the_pack_has_not_been_run_to_its_end():
+    """What a bound or the plan rests on is a reading of the pack: none under 6 V, so the measurement is still to be made."""
+    for k, b in kilo_spec.load()["battery"]["bounds"].items():
+        assert b["survived_mv"] > 6000, k
+    kept = learning.Kept.read((kilo_spec.DIR.parent / "data" / learning.KEPT).read_text())
+    (row,) = [r for r in plan.read(kilo_spec.DIR.parent / "data") if r.name == "pack_to_its_end"]
+    assert plan.answered(row, kept) is False

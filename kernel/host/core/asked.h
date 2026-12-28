@@ -3,6 +3,7 @@
 #define KILO_HOST_CORE_ASKED_H
 #include <memory>
 #include <vector>
+#include "engine/predict.h"
 #include "record/plays.h"
 #include "recording.h"
 #include "tricks/model.h"
@@ -10,6 +11,11 @@
 
 namespace kilo {
 namespace recording {
+
+// The posture he began a play in: by the joints it was foreseen from (FORESEE, engine/posture.h posture_of), as the check on Kilo
+// has it; a recording from before them: the posture the mind had him in, else the one nearest his attitude.
+uint8_t began_from(const Recording& r, const Play& play);
+bool foreseen_as(const Recording& r, const Play& play, engine::Foresee* out);  // its FORESEE (without its trick); false: none
 
 // own, o, frames: as kr_ask's (recording.h). tel: the play's TELEMETRY, up to a stop. Null: nothing to compare.
 // sent: the frames his keys were, a loop played out (null: not wanted).

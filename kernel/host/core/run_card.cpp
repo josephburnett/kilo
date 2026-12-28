@@ -178,7 +178,7 @@ class Maker {
     h.battery_low_us = kNoTime;
     for (const auto& t : tel_) {
       const int32_t mv = t.v.batt_mv;
-      if (mv == 0 || std::any_of(serviced_.begin(), serviced_.end(), [&](const Span& s) { return s.has(t.t_us); })) continue;
+      if (!power::reads_pack(t.v) || std::any_of(serviced_.begin(), serviced_.end(), [&](const Span& s) { return s.has(t.t_us); })) continue;
       if (h.battery_first_mv == 0) h.battery_first_mv = mv;
       h.battery_last_mv = mv;
       if (h.battery_low_mv == 0 || mv < h.battery_low_mv) h.battery_low_mv = mv, h.battery_low_us = at(t.t_us);
@@ -822,12 +822,11 @@ class Maker {
       for (const auto& k : last) h.count += k.second;
     }
     const auto timings = r_.of<kilo_rec_timing_t>(KILO_WALK_RECORD_TIMING);
-    // every run of a camera stage is a TIMING; a control loop's are added up in TIMES, and one over its budget a TIMING too
+    // every run of a camera stage is a TIMING; a control loop's are added up in TIMES, but for one over its budget: a TIMING
     int64_t stage_runs = 0;
     const auto times = r_.of<kilo_rec_times_t>(KILO_WALK_RECORD_TIMES);
     for (const auto& t : times) stage_runs += t.v.runs;
-    for (const auto& t : timings)
-      stage_runs += std::none_of(times.begin(), times.end(), [&](const auto& x) { return x.v.stage == t.v.stage; });
+    stage_runs += (int64_t)timings.size();
     for (const bool over : {true, false}) {
       kr_health& h = count(over ? "stages over their budget" : "stages skipped", stage_runs, "stage runs");
       std::map<std::string, int> kinds;

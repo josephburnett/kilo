@@ -196,13 +196,13 @@ load_gave = [
   { move = "rear_up", group = "HIND_SHOULDER", plays = 3, first_boot = 20, last_boot = 20, past_s = [4.42, 4.39, 4.35, 4.33, 4.11, 4.06, 4.01, 3.99, 3.99, 1.86, 0.00] },
 ]
 plays = [
-  { move = "butt_up", body = 2, design = 1, held = 2, off = 0, fell = 0, gave = 0, first_boot = 32, last_boot = 37 },
-  { move = "handshake", body = 2, design = 1, held = 1, off = 0, fell = 0, gave = 0, first_boot = 44, last_boot = 44 },
-  { move = "hi", body = 2, design = 1, held = 2, off = 1, fell = 0, gave = 0, first_boot = 32, last_boot = 44 },
-  { move = "kick", body = 2, design = 1, held = 4, off = 0, fell = 0, gave = 0, first_boot = 32, last_boot = 44 },
-  { move = "pop", body = 2, design = 1, held = 1, off = 0, fell = 0, gave = 0, first_boot = 44, last_boot = 44 },
-  { move = "rear_up", body = 2, design = 4, held = 4, off = 2, fell = 1, gave = 0, first_boot = 31, last_boot = 44 },
-  { move = "scratch", body = 2, design = 1, held = 1, off = 0, fell = 0, gave = 0, first_boot = 44, last_boot = 44 },
-  { move = "table", body = 2, design = 1, held = 1, off = 0, fell = 0, gave = 0, first_boot = 44, last_boot = 44 },
-  { move = "wave_head", body = 2, design = 1, held = 1, off = 0, fell = 0, gave = 0, first_boot = 35, last_boot = 35 },
+  { move = "butt_up", body = 2, design = 1, from = "STAND", held = 2, off = 0, fell = 0, gave = 0, first_boot = 32, last_boot = 37 },
+  { move = "handshake", body = 2, design = 1, from = "STAND", held = 1, off = 0, fell = 0, gave = 0, first_boot = 44, last_boot = 44 },
+  { move = "hi", body = 2, design = 1, from = "STAND", held = 2, off = 1, fell = 0, gave = 0, first_boot = 32, last_boot = 44 },
+  { move = "kick", body = 2, design = 1, from = "STAND", held = 4, off = 0, fell = 0, gave = 0, first_boot = 32, last_boot = 44 },
+  { move = "pop", body = 2, design = 1, from = "LIMP", held = 1, off = 0, fell = 0, gave = 0, first_boot = 44, last_boot = 44 },
+  { move = "rear_up", body = 2, design = 4, from = "STAND", held = 4, off = 2, fell = 1, gave = 0, first_boot = 31, last_boot = 44 },
+  { move = "scratch", body = 2, design = 1, from = "STAND", held = 1, off = 0, fell = 0, gave = 0, first_boot = 44, last_boot = 44 },
+  { move = "table", body = 2, design = 1, from = "STAND", held = 1, off = 0, fell = 0, gave = 0, first_boot = 44, last_boot = 44 },
+  { move = "wave_head", body = 2, design = 1, from = "STAND", held = 1, off = 0, fell = 0, gave = 0, first_boot = 35, last_boot = 35 },
 ]

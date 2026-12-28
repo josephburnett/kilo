@@ -5442,9 +5442,9 @@
    },
    "pack": {
     "lowest": {
-     "true_mv": 4937,
-     "filtered_mv": 8342,
-     "at_s": 184.8,
+     "true_mv": 8307,
+     "filtered_mv": 8341,
+     "at_s": 173.45,
      "playing": "at rest"
     },
     "signs": [],
@@ -5978,6 +5978,30 @@
    "laptop_clock": null,
    "notes": "",
    "observations": [
+    {
+     "file": "observations/b51-come-here-from-sitting.md",
+     "bytes": 597,
+     "source": "the recording, read by a session",
+     "play": "533.2 s, 536.0 s and 538.8 s, come_here"
+    },
+    {
+     "file": "observations/b51-knocked-over.md",
+     "bytes": 1159,
+     "source": "the owner's report the same day, and what the recording says of the same moments",
+     "play": "341.4 s, alive_stand"
+    },
+    {
+     "file": "observations/b51-on-a-table.md",
+     "bytes": 951,
+     "source": "the recording's pictures, seen by a session, and its other records",
+     "play": "whole boot"
+    },
+    {
+     "file": "observations/b51-pee-fell.md",
+     "bytes": 1135,
+     "source": "the recording, read by a session; the owner's report names one fall only, the one he made himself (b51-knocked-over.md)",
+     "play": "565.0 s, pee_sit"
+    },
     {
      "file": "observations/b51-tail-first-swing.md",
      "bytes": 578,

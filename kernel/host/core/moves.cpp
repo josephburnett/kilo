@@ -150,7 +150,7 @@ const Trick* make(AllMakers* makers, const state::Body& body, const Asks& asks, 
     return t;
   }
   MakeAsk a;
-  a.name = asked_as(play.trick.c_str());
+  a.name = tricks::move_of(play.trick.c_str()).move;
   a.asker = KILO_REQUEST_ASKER_LAPTOP;  // (whose moves the margins do not refuse)
   a.from = at;
   std::vector<MakeAsk> tries;
@@ -220,18 +220,45 @@ extern "C" int kr_makes(const void* h, kr_make* out, int cap, const char* const*
     o.made = 1, o.steps = (int32_t)then->steps, o.passes = then->passes;
     now.steps = then->steps, now.passes = then->passes;  // (what was made ahead took none)
     o.alike = memcmp(&now, then, sizeof now) == 0;
+    say(o.differs, o.alike                       ? nullptr
+                   : now.ready != then->ready    ? "ready"
+                   : now.frames != then->frames  ? "frames"
+                   : now.crc != then->crc        ? "crc"
+                   : now.design != then->design  ? "design"
+                                                 : "other");
   }
   return n;
 }
 
-extern "C" int kr_moves(const void* h, kr_move* out, int cap, const char* const* names, const double* values, int n_set, char why[160]) {
+namespace {
+// The evidence of a build, as its [limits] had it; else today's.
+struct Had {
+  std::vector<limits::LoadRow> loads;
+  std::vector<limits::BalanceRow> plays;
+  limits::Evidence e;
+  Had(const kr_evidence* had, const kr_load_row* l, const kr_balance_row* p, const ModelNumbers& n) : e(limits::spec_evidence(n)) {
+    if (had == nullptr) return;
+    for (int i = 0; i < had->loads; i++) {
+      loads.push_back({l[i].move, (uint8_t)l[i].group, (uint8_t)l[i].gave, (uint16_t)l[i].plays, (uint16_t)l[i].first_boot, (uint16_t)l[i].last_boot, {}});
+      static_assert(sizeof l[i].past_s / sizeof l[i].past_s[0] == engine::kLoadLevels);
+      for (int k = 0; k < engine::kLoadLevels; k++) loads.back().past_cs[k] = (uint16_t)planner::round_i(l[i].past_s[k] * 100);
+    }
+    for (int i = 0; i < had->plays; i++)
+      plays.push_back({p[i].move, (uint8_t)p[i].from, (uint16_t)p[i].design, (uint16_t)p[i].held, (uint16_t)p[i].off, (uint16_t)p[i].fell});
+    e.loads = loads.data(), e.n_loads = (uint32_t)loads.size(), e.balance = plays.data(), e.n_balance = (uint32_t)plays.size();
+  }
+};
+}  // namespace
+
+extern "C" int kr_moves(const void* h, const kr_evidence* had, const kr_load_row* loads, const kr_balance_row* played, kr_move* out, int cap,
+                        const char* const* names, const double* values, int n_set, char why[160]) {
   const auto body = body_with(names, values, n_set, why);
   if (body == nullptr) return -1;
   const Recording& r = *static_cast<const Recording*>(h);
   const auto makers = std::make_unique<AllMakers>();
   const Asks asks(r);
-  const auto foresees = r.of<kilo_rec_foresee_t>(KILO_WALK_RECORD_FORESEE);
   const auto seen = r.of<kilo_rec_foreseen_t>(KILO_WALK_RECORD_FORESEEN);
+  const Had evidence(had, loads, played, body->numbers);
   const auto checks = r.of<kilo_rec_check_t>(KILO_WALK_RECORD_CHECK);
   const auto stopped = r.of<kilo_rec_stop_ways_t>(KILO_WALK_RECORD_STOP_WAYS);
   int n = 0;
@@ -248,7 +275,7 @@ extern "C" int kr_moves(const void* h, kr_move* out, int cap, const char* const*
     o = {};
     o.t_us = play.play_us;
     say(o.trick, play.trick.c_str());
-    o.design = play.design, o.today = tricks::move_design(asked_as(play.trick.c_str()));
+    o.design = play.design, o.today = tricks::move_design(play.trick.c_str());
     o.start = says.start, o.frames = (int32_t)sent.size();
     o.holds = play.has_verdict ? play.verdict.adapted : 0;
     o.whole = play.reason == "DONE" && play.stop_us == kNoTime;
@@ -268,17 +295,17 @@ extern "C" int kr_moves(const void* h, kr_move* out, int cap, const char* const*
       keys.checks = checks_of(keys.name);
       t = &keys;
     }
-    const kilo_rec_foresee_t* asked = of_run(foresees, play.run, play.begin_us, play.end_us != kNoTime ? play.end_us : INT64_MAX);
     Foresee a;
-    if (asked != nullptr) a = foresee_of(*asked);
-    else a.known = posture_moment((uint8_t)says.start, &a.from), a.mirror = t != &keys && play.mirror, a.corners = true;
+    const bool asked = foreseen_as(r, play, &a);
+    if (!asked) a.known = posture_moment((uint8_t)says.start, &a.from), a.mirror = t != &keys && play.mirror, a.corners = true;
     a.id = 1;
     a.trick = t;
     const auto p = std::make_unique<Predictor>(), q = std::make_unique<Predictor>();
     CheckAsk c;
     c.trick = t;
     c.speed_q6 = play.speed > 0 ? (uint8_t)play.speed : tricks::kSpeedUnity;
-    c.evidence = limits::spec_evidence(body->numbers);
+    if (a.known) c.from = posture_of(a.from);
+    c.evidence = evidence.e;
     Checked checked;
     auto run = [&] {
       streams::MovePredict::run(*body, a, p.get());
@@ -292,7 +319,7 @@ extern "C" int kr_moves(const void* h, kr_move* out, int cap, const char* const*
       ways.took(q->result());
     }
     const StopFound& s = ways.found();
-    if (asked != nullptr && t != &keys) {
+    if (asked && t != &keys) {
       const kilo_rec_foreseen_t *x = of_run(seen, play.run, play.begin_us, INT64_MAX);
       const kilo_rec_check_t* y = of_run(checks, play.run, play.begin_us, INT64_MAX);
       const kilo_rec_stop_ways_t* z = of_run(stopped, play.run, play.begin_us, INT64_MAX);

@@ -94,6 +94,9 @@ struct Start {
 };
 bool same(const Start& a, const Start& b);
 inline bool stands_or_sits(const Start& s) { return s.in(KILO_POSTURE_STAND) || s.in(KILO_POSTURE_SIT); }
+// The posture he is in, or nearest to, by his legs' joints: STAND, SIT or REST. What a move's evidence is told apart by
+// (limits/limits.h): he may hold it from one and not from another.
+uint8_t posture_of(const state::Moment& m);
 // The attitude the one model predicts TELEMETRY reads there (spec [[postures]], STANCE's too), degrees:
 // pitch nose down +, roll right side up +. The body's reference while it holds the posture. False for LIMP.
 bool posture_attitude(uint8_t posture, real* pitch, real* roll);

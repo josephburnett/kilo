@@ -36,10 +36,24 @@ struct MoveDesign {
 constexpr MoveDesign kDesigns[KILO_MOVE_DESIGN_COUNT] = KILO_MOVE_DESIGNS_INIT;
 }  // namespace
 
-uint16_t move_design(const char* name) {
+MoveId move_of(const char* played) {
+  static const char* const kVariants[][2] = {{"paw_wash", "wash_face"}, {"paw_wash_sit", "wash_face"}, {"pee_stand", "pee"},
+                                             {"pee_sit", "pee"},        {"stretch_stand", "stretch"},  {"stretch_sit", "stretch"}};
+  static const char* const kNoDesign[] = {
+      "be_resting",                // lying down is never refused for what is learned
+      "alive_sit", "alive_stand",  // the idle layer's small moves: drawn anew each time
+      kBoardChange,
+      // moves he has no more, in the recordings of his first body
+      "alive_check_around_sit", "alive_pee_sit", "alive_sniff_sit", "alive_stretch_sit", "alive_wash_face_sit",
+      "intent_righting_back", "rear_up_3"};
+  MoveId is = {played};
+  if (played == nullptr) return is;
+  for (const auto& v : kVariants)
+    if (str_eq(v[0], played)) is.move = v[1];
   for (const MoveDesign& d : kDesigns)
-    if (name != nullptr && str_eq(d.name, name)) return d.design;
-  return 0;
+    if (str_eq(d.name, is.move)) is.design = d.design, is.known = true;
+  for (const char* name : kNoDesign) is.known = is.known || str_eq(name, played);
+  return is;
 }
 
 uint8_t trick_id_for(const Trick& t) {

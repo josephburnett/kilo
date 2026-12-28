@@ -83,9 +83,9 @@ Tally tally(const std::vector<Shown>& plays) {
     }
     if (p.design == 0 || !tells_balance(p.outcome)) continue;
     auto row = std::find_if(t.balance.begin(), t.balance.end(), [&](const BalanceTally& x) {
-      return x.move == p.move && x.body == p.body && x.design == p.design;
+      return x.move == p.move && x.body == p.body && x.design == p.design && x.from == p.from;
     });
-    if (row == t.balance.end()) row = t.balance.insert(row, {p.move, p.body, p.design, 0, 0, 0, 0, 0, {}});
+    if (row == t.balance.end()) row = t.balance.insert(row, {p.move, p.body, p.design, p.from, 0, 0, 0, 0, 0, {}});
     const bool held = p.outcome == Outcome::Held;
     (held ? row->held : p.outcome == Outcome::Fell ? row->fell : row->off)++;
     row->gave += p.legs == Legs::GaveWay;
@@ -96,7 +96,7 @@ Tally tally(const std::vector<Shown>& plays) {
     return std::tie(a.group, a.past_s, a.move) < std::tie(b.group, b.past_s, b.move);
   });
   std::sort(t.balance.begin(), t.balance.end(), [](const BalanceTally& a, const BalanceTally& b) {
-    return std::tie(a.move, a.body, a.design) < std::tie(b.move, b.body, b.design);
+    return std::tie(a.move, a.body, a.design, a.from) < std::tie(b.move, b.body, b.design, b.from);
   });
   return t;
 }
@@ -118,7 +118,7 @@ struct Others {
       for (int l = 0; l < engine::kLoadLevels; l++) loads.back().past_cs[l] = (uint16_t)lrint(r.past_s[(size_t)l] * 100);
     }
     for (const BalanceTally& r : t.balance)
-      balance.push_back({r.move.c_str(), r.design, (uint16_t)r.held, (uint16_t)r.off, (uint16_t)r.fell});
+      balance.push_back({r.move.c_str(), r.from, r.design, (uint16_t)r.held, (uint16_t)r.off, (uint16_t)r.fell});
   }
   limits::Evidence e() const {
     return {loads.data(), (uint32_t)loads.size(), balance.data(), (uint32_t)balance.size(), limits::rule_of(numbers())};
@@ -144,8 +144,8 @@ std::vector<Judged> balance_judged(const std::vector<Shown>& plays) {
   std::vector<Judged> out(plays.size());
   for (size_t i = 0; i < plays.size(); i++) {
     const Shown& p = plays[i];
-    if (p.design == 0 || (p.outcome != Outcome::Held && p.outcome != Outcome::Fell)) continue;
-    out[i] = {true, limits::balance(Others(plays, p).e(), p.move.c_str(), p.design, false, false), p.outcome == Outcome::Held};
+    if (p.design == 0 || !tells_balance(p.outcome)) continue;
+    out[i] = {true, limits::balance(Others(plays, p).e(), p.move.c_str(), p.design, p.from, false, false), p.outcome == Outcome::Held};
   }
   return out;
 }

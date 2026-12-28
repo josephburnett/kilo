@@ -7,11 +7,13 @@
 //     TIPS      he goes over in it, in any of the models the predictor follows (CORNER: only with his centre of mass off)
 //     MARGINS   the nominal model takes him past [loops.check]: the named margins of the original's tricks
 //     ROCKS     a topple, or another stance within what the model does not know (never refuses)
+//     NO_DESIGN its name is no move's (tricks/model.h move_of): nothing recorded can be held against it (never refuses)
 //   refused (enum move_check), the first of these:
 //     NO_PREDICTION  the model gives none of it (a get-up brings its own: engine/pop.h)
 //     MARGINS        for a key and the random mode, one of the original's (Checks::Screen): asked as it is made
 //                    (engine/skill.h), so that nothing is made ready that would not play
-//     FALLS          he fell in as many of its recorded plays as he held, or more (limits/limits.h)
+//     FALLS          he fell or was stopped off balance in as many of its recorded plays from that posture as he held, or
+//                    more (limits/limits.h)
 //     TIPS           by the model, and no play shows otherwise; not a move checked otherwise (Checks::Screen, Own)
 //     SERVO_LOAD, UNTRIED  what it asks of his leg servos, against what the plays showed them to carry
 // A get-up is never refused for what it asks: nothing is safer.
@@ -40,10 +42,11 @@ const char* past_margins(const N& n, const Prediction& p) {
   return nullptr;
 }
 
-// What is asked: a play (a trick at its speed), and the evidence to hold it against.
+// What is asked: a play (a trick at its speed, from the posture he is in), and the evidence to hold it against.
 struct CheckAsk {
   const tricks::Trick* trick = nullptr;
   uint8_t speed_q6 = tricks::kSpeedUnity;
+  uint8_t from = limits::kAnyPosture;  // enum posture (engine/posture.h posture_of)
   limits::Evidence evidence = {};
 };
 

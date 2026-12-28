@@ -353,11 +353,20 @@ def limit(past_s, rows=None, body: BodyModel | None = None) -> dict:
     return dict(d, says=P.LimitSays(d["says"]), group=P.ServoGroup(d["group"]), thin=bool(d["thin"]))
 
 
-def balance(move: str, tips: bool = False, in_a_corner: bool = False) -> dict:
-    """What the recorded plays of the body he has say of his balance in ``move`` in its design now: {says, held, gave (the
-    plays he fell in), thin}. tips, in_a_corner: the predictor's word (``predict``'s tips, tip_model > 0)."""
+def move_of(played: str) -> tuple[str, int, bool]:
+    """Which move a play of this name is (kernel/mind/tricks/model.h move_of): the name it is asked for by, its design number
+    (0: a move with none), and whether it is a move's name at all."""
+    design, known = C.c_int(), C.c_int()
+    move = core.lib().kc_move_of(played.encode(), C.byref(design), C.byref(known))
+    return move.decode(), design.value, bool(known.value)
+
+
+def balance(move: str, start: int, tips: bool = False, in_a_corner: bool = False) -> dict:
+    """What the recorded plays of the body he has say of his balance in ``move`` in its design now, begun in posture ``start``:
+    {says, held, gave (the plays that failed: he fell, or was stopped off balance), thin}. tips, in_a_corner: the predictor's
+    word (``predict``'s tips, tip_model > 0)."""
     o = _new("kc_limit_says")
-    core.lib().kc_balance(move.encode(), int(tips), int(in_a_corner), C.byref(o))
+    core.lib().kc_balance(move.encode(), int(start), int(tips), int(in_a_corner), C.byref(o))
     d = core.as_dict(o)
     return {"says": P.LimitSays(d["says"]), "held": d["held"], "gave": d["gave"], "thin": bool(d["thin"])}
 

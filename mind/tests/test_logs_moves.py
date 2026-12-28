@@ -51,3 +51,14 @@ def test_a_move_he_has_no_more_is_said_to_be_one():
     pee = [p for p in plays(21) if p["trick"] == "alive_pee_sit"]
     assert len(pee) == 2 and {p["made"] for p in pee} == {"he has it no more"} and {p["refused"] for p in pee} == {"TIPS"}
     assert "a move he has no more" in moves.text(moves.table(pee))
+
+
+def test_a_recording_s_moves_are_made_again_of_what_kilo_had():
+    """Boot 51: every ask comes out again as his maker made it, the small moves' dice too; and what the model and the check said of
+    each play is said again, by the numbers and the recorded plays of the build that ran, but for the pee: that build looked
+    its limit up under a name nothing is filed by."""
+    s = flight.load(DATA / "rec-card-b51.krec")
+    makes = [m for m in moves.makes_of(s) if m["made"]]
+    assert len(makes) == 62 and all(m["alike"] for m in makes)
+    again = [p for p in moves.of(s) if p["again"] >= 0]
+    assert len(again) > 50 and [(p["trick"], p["differs"]) for p in again if not p["again"]] == [("pee_sit", "CHECK")]

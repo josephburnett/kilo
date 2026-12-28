@@ -117,7 +117,10 @@ def boot_of(s: Any) -> int | None:
 
 @dataclass
 class PlayFact:
-    move: str
+    move: str                   # as it played ("pee_sit") ...
+    asked: str                  # ... the move that is (kernel/mind/tricks/model.h move_of: "pee")
+    known: bool                 # ... False: no move's name
+    start: P.Posture            # he began it in; LIMP: a get-up, from where he lay
     boot: int
     t_us: int
     uptime_s: float
@@ -140,7 +143,7 @@ class PlayFact:
     rule: str = ""                     # the watch's rule that stopped it, or would have (enum watch_rule), and when: s into it
     rule_s: float | None = None
     tips: bool | None = None           # the predictor asked again: he tips (refused today); None: not asked
-    design: int = 1
+    design: int = 1                    # 0: a move with none
     past_s: dict[P.ServoGroup, list[float]] | None = None  # what it asked of his servos, where they held or gave way (asked for)
     gave_group: P.ServoGroup | None = None                 # those that gave way
 
@@ -162,7 +165,7 @@ def plays_of(s: Any, loads: bool = False) -> list[PlayFact]:
     for p in _rows(so.kl_plays, "kl_play", s.rec._h, battery.Pack.of(s).h, loads):
         by = [w for w, on in (("the mind's watch", p["by_watch"]), ("the predictor asked again", p["by_asking"])) if on]
         out.append(PlayFact(
-            p["move"], boot, p["t_us"], round(s.uptime_s(p["t_us"]), 2), p["reason"], so.kl_outcome_name(p["outcome"]).decode(), p["why"],
+            p["move"], p["asked"], bool(p["known"]), P.Posture(p["from"]), boot, p["t_us"], round(s.uptime_s(p["t_us"]), 2), p["reason"], so.kl_outcome_name(p["outcome"]).decode(), p["why"],
             p["run"] or None, p["rested_mv"] or None, p["low_mv"] or None, _known(p["load_kgcm"]),
             JOINT[p["load_joint"]] if 0 <= p["load_joint"] < 11 else None, _known(p["over_s"]), _known(p["margin_mm"]), " and ".join(by),
             _known(p["worst_deg"]), _known(p["worst_nose_up"]), _known(p["worst_roll"]), bool(p["own_path"]),

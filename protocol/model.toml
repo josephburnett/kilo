@@ -683,7 +683,7 @@ run_min_readings = 3           # ...with this many readings
 # is put to the boots it was not learned from: learn/held_out.h. All chosen: no recording says how much is enough.
 [loops.evidence]
 held_min = 1                   # plays that held let a move play again: this many at least ...
-fell_share = 1.0               # ...and more than this many times those he fell in (or his legs gave way in); else it is refused
+fell_share = 1.0               # ...and more than this many times those that failed (he fell, the watch stopped him off balance, his legs gave way); else it is refused
 thin_plays = 3                 # a limit that rests on fewer plays than this is told as thin; it is a limit all the same
 boots_min = 2                  # a number over the boots is written from this many boots on
 worse_sds = 1.0                # what it leaves of the boots left out may be this many of its own spreads over what it left when last written: further, it is told and not written
@@ -1241,6 +1241,7 @@ trend_segments = 4             # finished stretches kept
 follow_s = 60.0                # s: the model's pack (power/draw.h) comes this slowly to what the readings say it is: slow beside a move, so that what a move draws shows as a residual, quick beside the pack's own fall
 lost_s = 20.0                  # s: with no reading for this long it starts again from the next
 expect_every_ms = 1000         # ms: PACK_EXPECTED and PACK_RESIDUAL are recorded this often, and when what draws changes
+one_input_counts = 8           # counts: BATTERY_RAW's two this close are one input converted twice, and no reading of the pack (kernel/mind/power/battery.h)
 
 # Sight (vision/): what is kept of the camera's pictures, and what gives way when there is no room. The room is
 # the RAM's while records wait for the card, and the card's while recordings wait to be fetched.

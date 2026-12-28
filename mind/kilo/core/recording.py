@@ -197,14 +197,28 @@ class Recording:
     def watched(self, lo: int = FROM, hi: int = TO) -> list[dict[str, Any]]:
         return self._asked(core.lib().kr_watch, "kr_watched", lo, hi)
 
-    def moves(self, numbers: dict[str, float] | None = None) -> list[dict[str, Any]]:
+    def moves(self, numbers: dict[str, float] | None = None, limits: dict[str, Any] | None = None) -> list[dict[str, Any]]:
         """Every play that was sent keys, made again by today's planner and put to the one check (moves.cpp kr_move).
-        ``numbers``: of the model, others than the spec's, by name. ValueError: one that cannot be set."""
-        so, rows = core.lib(), np.zeros(256, _dtype("kr_move"))
-        n = core.with_numbers(numbers, lambda *set_: so.kr_moves(self._h, rows.ctypes.data, len(rows), *set_))
+        ``numbers``: of the model, others than the spec's, by name. ``limits``: the [limits] of the build that played them, in
+        place of today's. ValueError: a number that cannot be set."""
+        so, had, loads, plays = core.lib(), None, None, None
+        if limits is not None:
+            of = [(r, gave) for gave, t in ((0, "load_held"), (1, "load_gave")) for r in limits[t]]
+            loads = (core.struct("kr_load_row") * (len(of) + 1))()
+            for x, (r, gave) in zip(loads, of):
+                x.move, x.group, x.gave, x.plays, x.first_boot, x.last_boot = r["move"].encode(), P.ServoGroup[r["group"]], gave, r["plays"], r["first_boot"], r["last_boot"]
+                x.past_s[:] = r["past_s"]
+            mine = [r for r in limits["plays"] if r["body"] == limits["body"]]
+            plays = (core.struct("kr_balance_row") * (len(mine) + 1))()
+            for x, r in zip(plays, mine):
+                x.move, x.design, x.held, x.off, x.fell = r["move"].encode(), r["design"], r["held"], r["off"], r["fell"]
+                setattr(x, "from", P.Posture[r["from"]] if "from" in r else 255)
+            had = C.byref(core.struct("kr_evidence")(len(of), len(mine)))
+        rows = np.zeros(256, _dtype("kr_move"))
+        n = core.with_numbers(numbers, lambda *set_: so.kr_moves(self._h, had, loads, plays, rows.ctypes.data, len(rows), *set_))
         if n > len(rows):
             rows = np.zeros(n, _dtype("kr_move"))
-            core.with_numbers(numbers, lambda *set_: so.kr_moves(self._h, rows.ctypes.data, n, *set_))
+            core.with_numbers(numbers, lambda *set_: so.kr_moves(self._h, had, loads, plays, rows.ctypes.data, n, *set_))
         return _dicts(rows[:n])
 
     def makes(self, numbers: dict[str, float] | None = None) -> list[dict[str, Any]]:

@@ -101,6 +101,14 @@ struct kl_pack_reading {
   int64_t t_us;
   int32_t mv, load, servos;
 };
+// What the board said of its battery that reads the pack (power/battery.h reads_pack). restarts: how often the board had started
+// again before it: its filter began anew there, so nothing is worked out across one.
+struct kl_pack_sample {
+  int64_t t_us;
+  int32_t tick, pack_counts, supply_counts;  // BATTERY_RAW's
+  int32_t mv;                                // TELEMETRY's, filtered
+  int32_t restarts;
+};
 struct kl_dip {
   int32_t why;  // enum DipWhy
   int32_t rested_mv, low_mv, cut;
@@ -161,7 +169,9 @@ struct kl_play {
   int32_t by_watch, by_asking;  // whose numbers: the verdict of then, the predictor asked again
   double worst_deg, worst_nose_up, worst_roll;  // measured less the model
   int32_t own_path;           // a move with checks of its own
-  int32_t design;             // as recorded
+  char asked[48];             // the move it is (tricks/model.h move_of): the name it is asked for by ...
+  int32_t design, known;      // ... its design as recorded, 0: a move with none; known 0: no move's name
+  int32_t from;               // enum posture he began it in; LIMP: a get-up, from where he lay
   int32_t tips;               // the predictor asked again says he tips; -1: not asked
   // What it asked of his leg servos where they held or gave way (loads: 1), by today's model along the keys he was sent, up to
   // the one he was on the way to when they gave: s by group (enum servo_group) past each of [model.servo] load_levels_kgcm.
@@ -215,7 +225,7 @@ struct kl_miss {
 struct kl_shown {
   char move[48];
   uint32_t boot;
-  int32_t body, design, outcome, legs, gave_group;
+  int32_t body, design, from, outcome, legs, gave_group;  // from: kl_play's
   float past_s[kKlGroups * kKlLevelsAsked];
   double off_deg;
 };
@@ -232,7 +242,7 @@ struct kl_load_tally {
 };
 struct kl_balance_tally {
   char move[48];
-  int32_t body, design, held, off, fell, gave, boots_at, n_boots;
+  int32_t body, design, from, held, off, fell, gave, boots_at, n_boots;
   double off_deg;
 };
 // What a learned number rests on and what that allows (learn/evidence.h, whose names these are). boots_min 0: the rule's own.
@@ -350,6 +360,7 @@ void* kl_pack_of(const void* r);
 void kl_pack_free(void* pack);
 int kl_pack_recorded(const void* pack);  // the rests are the mind's own (BATTERY)
 int kl_pack_readings(const void* pack, kl_pack_reading* o, int cap);
+int kl_pack_samples(const void* r, int reported, kl_pack_sample* o, int cap);  // BATTERY_RAW's; reported: TELEMETRY's
 int kl_pack_at(const void* pack, int64_t t_us, int boot_start, int* covered);
 void kl_pack_dip(const void* pack, int64_t begin_us, int64_t end_us, int64_t next_us, int boot_start, kl_dip* o);
 // The plays in time order put to the table of n moves (room for cap): how many moves it has then.

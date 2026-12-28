@@ -11,6 +11,7 @@
 #include <map>
 #include <memory>
 #include "engine/maker.h"
+#include "engine/move_records.h"
 #include "engine/posture.h"
 #include "engine/predict.h"
 #include "learn/held.h"
@@ -41,7 +42,7 @@ struct Frame {
   int16_t pitch = 0, roll = 0;  // as its key carried them
 };
 
-// The posture he starts from: as the mind held it, else the one whose attitude is nearest his first reading.
+// The posture the mind had him in then; 0xFF: none.
 uint8_t posture_before(const Recording& r, int64_t t_us) {
   uint8_t is = 0xFF;
   for (const auto& p : r.of<kilo_now_posture_t>(KILO_WALK_RECORD_POSTURE)) {
@@ -161,6 +162,25 @@ OwnPath own_path(const Recording& r, const std::vector<PathFrame>& said, bool mi
 
 }  // namespace
 
+bool foreseen_as(const Recording& r, const Play& play, engine::Foresee* out) {
+  for (const auto& x : r.of<kilo_rec_foresee_t>(KILO_WALK_RECORD_FORESEE)) {
+    if (x.v.run != play.run || x.t_us < play.begin_us || (play.end_us != kNoTime && x.t_us > play.end_us)) continue;
+    *out = engine::foresee_of(x.v);
+    return true;
+  }
+  return false;
+}
+
+uint8_t began_from(const Recording& r, const Play& play) {
+  engine::Foresee a;
+  if (foreseen_as(r, play, &a) && a.known) return engine::posture_of(a.from);
+  if (const uint8_t from = posture_before(r, play.play_us); from != 0xFF) return from;
+  const int64_t end = play.end_us != kNoTime ? play.end_us : play.play_us + kNoEndUs;
+  for (const auto& t : r.of<kilo_telemetry_t>(KILO_WALK_RECORD_RX, KILO_MSG_TELEMETRY))
+    if (t.t_us >= play.play_us && t.t_us <= end) return learn::nearest_posture(-t.v.pitch / 16.0, t.v.roll / 16.0);
+  return KILO_POSTURE_STAND;  // (nothing of him in it)
+}
+
 std::unique_ptr<watch::Path> asked_path(const Recording& r, const Play& play, bool own, kr_asked* o, kr_asked_frame* frames, int cap,
                                         std::vector<const Item*>* tel, std::vector<tricks::Keyframe>* sent) {
   *o = {};
@@ -210,8 +230,7 @@ std::unique_ptr<watch::Path> asked_path(const Recording& r, const Play& play, bo
   o->own = own;
   double stand = 0;
   for (const PathFrame& f : said) stand = std::max(stand, f.nose_up);
-  uint8_t from = posture_before(r, play_us);
-  if (from == 0xFF) from = learn::nearest_posture(-first.pitch / 16.0, first.roll / 16.0);
+  const uint8_t from = began_from(r, play);
   o->start = from;
   state::Moment start;
   engine::posture_moment(from, &start);

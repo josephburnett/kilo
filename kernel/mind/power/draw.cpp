@@ -43,7 +43,7 @@ void pack_expect(const state::Body& body, const state::Reading& reading, const s
                  const state::Sent& sent, const state::Sensed& sensed, const PackExpected& before, const PackResidual& off, PackExpected* out) {
   const ModelNumbers& n = body.numbers;
   PackExpected e;
-  e.any = reading.count != 0 && reading.t.batt_mv != 0 && !(reading.t.flags & KILO_TELEMETRY_FLAGS_NO_BATTERY);
+  e.any = reading.count != 0 && reads_pack(reading.t);
   e.at_us = reading.at_us;
   e.tick = reading.t.tick;
   if (e.any) {

@@ -400,6 +400,31 @@ void test_a_wait_not_seen() {
   CHECK(y.s.unproven() && y.said.size() == 1);
 }
 
+// The board's tick has 16 bits: 21 min 51 s after its start it is small again, and no proof of one. Heard first there, its
+// flag up (its sensor was started again, nobody knows when): once its age is known (STATS) the wait counts from when it was
+// heard, and the flag going says nothing of how it ended. A board just started has the tick's time behind it.
+void test_a_tick_that_has_wrapped() {
+  for (const bool old : {true, false}) {
+    Settling x;
+    x.proto.up_s = old ? 0 : 2;
+    int t = 65536 + 100;
+    for (; t < 65536 + 110; t++) x.tick(t, true, 40, 10);
+    x.proto.up_s = old ? 1313 : 2;
+    for (; t < 65536 + kMost - 2; t++) x.tick(t, true, 40, 10);
+    CHECK(!x.s.settled);
+    for (; !x.s.settled; t++) x.tick(t, true, 40, 10);
+    CHECKF(x.said.back().how == KILO_SETTLED_HOW_TAKEN && std::abs((int)x.said.back().waited_ms - (int)(kMost * KILO_TICK_MS)) <= 40 && std::abs((t - 1 - 65536) - (kMost + (old ? 100 : 0))) <= 2,
+           "old %d: how %u at %d after %u ms", old, x.said.back().how, t - 1 - 65536, x.said.back().waited_ms);
+  }
+  // across the wrap itself nothing begins again
+  Settling x;
+  for (int t = 65400; t < 65700; t++) x.tick(t, false, 5, 5);
+  CHECK(x.s.settled && x.said.size() == 2 && x.said[0].how == KILO_SETTLED_HOW_UNSEEN && x.said[0].waited_ms == 0 && x.said[1].how == KILO_SETTLED_HOW_PROVEN);
+  // its sensor started again just after the wrap: the wait begins there
+  for (int t = 65700; t < 65720; t++) x.tick(t, true, 5, 5);
+  CHECKF(!x.s.settled && x.said.back().how == KILO_SETTLED_HOW_WAITS && x.said.back().waited_ms == 0, "waited %u", x.said.back().waited_ms);
+}
+
 // Its sensor fails: not believed from that reading on, whatever it was before, for as long as that lasts; then waited for anew.
 void test_a_sensor_that_fails() {
   Settling x;
@@ -623,6 +648,7 @@ int main() {
   test_a_board_that_does_not_say();
   test_a_sample_between_readings_counts();
   test_a_wait_not_seen();
+  test_a_tick_that_has_wrapped();
   test_a_sensor_that_fails();
   test_tilt();
   test_joints();

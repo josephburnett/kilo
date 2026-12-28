@@ -15,21 +15,67 @@ Per move: its plays; how many are made again with the poses that were sent, how 
 same design and other numbers of the model) or not at all (an idle move whose draw is not recorded; a move he has no more,
 whose verdict is of the keys that were sent and refuses nothing he plays); what the check
 finds and whether it refuses; the ways a stop would take that tip him (kernel/mind/engine/stops.h); and how the plays
-ended, by the learning's own words (kilo.logs.learn: held, off balance, fell, replaced, stopped). Whether a play of the
-new records' (FORESEEN, CHECK, STOP_WAYS) is made again to the byte is in it too.
+ended, by the learning's own words (kilo.logs.learn: held, off balance, fell, replaced, stopped).
+
+Whether a play's records (FORESEEN, CHECK, STOP_WAYS) and an ask's (MADE) come out again to the byte is in it too. That is
+of the code alone, so it is worked out from what Kilo had: the numbers of the model and the recorded plays ([limits]) of the
+commit his mind was built from (its PLAY_BEGIN's), read out of the repository. What today's say is all the rest.
 """
 
 from __future__ import annotations
 
+import functools
 import json
+import subprocess
 import sys
 from collections import Counter
 from pathlib import Path
 from typing import Any
 
+from kilo import core
 from kilo.protocol import kilo_protocol as P
+from kilo.protocol import kilo_spec
 
 MADE = ("he has it no more", "same", "other poses", "not made today", "its draw is not recorded")  # enum kr_made
+
+
+@functools.cache
+def _settable(name: str) -> bool:
+    try:
+        core.with_numbers({name: 0.0}, core.lib().kc_numbers_ok)
+    except ValueError:
+        return False
+    return True
+
+
+@functools.cache
+def went_by(build: int) -> tuple[dict[str, float], dict[str, Any]] | None:
+    """What a build of the mind (its commit's first eight digits) had: the numbers of the model a replay can set, and its [limits].
+    None: this repository has no such commit."""
+    texts = {}
+    for name in kilo_spec.FILES:
+        r = subprocess.run(["git", "-C", str(kilo_spec.DIR), "show", f"{build:08x}:protocol/{name}"], capture_output=True, text=True)
+        if r.returncode and name in ("model.toml", "learned.toml"):
+            return None
+        texts[name] = r.stdout  # (a file that did not exist yet: nothing)
+    spec = kilo_spec.join(texts)
+    numbers = {}
+    for name, v in kilo_spec.flat(spec).items():
+        for at, x in [(f"{name}.{k}", x) for k, x in enumerate(v)] if isinstance(v, list) else [(name, v)]:
+            if isinstance(x, (int, float)) and not isinstance(x, bool) and _settable(at):
+                numbers[at] = float(x)
+    return numbers, spec["limits"]
+
+
+def _had(s: Any) -> tuple[dict[str, float], dict[str, Any]] | None:
+    build = next((b["mind_build"] for b in s.records("PLAY_BEGIN") if b["mind_build"]), 0)
+    return went_by(build) if build else None
+
+
+def makes_of(s: Any) -> list[dict[str, Any]]:
+    """The recorded asks, each made again of what Kilo had (today's, where that is not known)."""
+    had = _had(s)
+    return s.rec.makes(had[0] if had else None)
 
 
 def of(s: Any, source: str = "", numbers: dict[str, float] | None = None) -> list[dict[str, Any]]:
@@ -37,8 +83,12 @@ def of(s: Any, source: str = "", numbers: dict[str, float] | None = None) -> lis
     from kilo.logs import learn
 
     facts = {f.t_us: f for f in learn.plays_of(s)}
+    had = _had(s) if s.records("FORESEE") else None
+    again = {m["t_us"]: m for m in s.rec.moves(*had)} if had else {}
     out = []
     for m in s.rec.moves(numbers):
+        if m["t_us"] in again:
+            m |= {k: again[m["t_us"]][k] for k in ("again", "differs")}
         f = facts.get(m["t_us"])
         out.append(m | {"made": MADE[m["made"]], "source": source, "outcome": f.outcome if f else "?",
                         "reason": f.reason if f else "?", "boot": f.boot if f else 0,
@@ -65,7 +115,8 @@ def table(plays: list[dict[str, Any]]) -> list[dict[str, Any]]:
                     "refused": dict(Counter(p["refused"] for p in ps)), "found": sorted({f.name for p in ps for f in P.MoveFound if f in p["found"]}),
                     "over": sum(p["over"] for p in ps), "tip": last["tip"], "ways": last["ways"], "stop_tips": max(p["stop_tips"] for p in ps),
                     "stop_nominal": max(p["stop_nominal"] for p in ps), "stop_limit": P.LimitSays(max(p["stop_limit"] for p in ps)).name,
-                    "outcomes": dict(Counter(p["outcome"] for p in ps)), "again": sum(p["again"] == 1 for p in ps), "not_again": sum(p["again"] == 0 for p in ps)})
+                    "outcomes": dict(Counter(p["outcome"] for p in ps)), "again": sum(p["again"] == 1 for p in ps), "not_again": sum(p["again"] == 0 for p in ps),
+                    "differs": dict(Counter(p["differs"] for p in ps if p["again"] == 0))})
     return out
 
 
@@ -92,7 +143,7 @@ def text(rows: list[dict[str, Any]]) -> str:
         out.append(f"    a stop: {r['stop_tips']} of {r['ways']} ways tip him, {r['stop_nominal']} with his weight where the model has it; what they ask: {r['stop_limit'].lower()}")
         out.append(f"    what happened: {_count(r['outcomes'])}")
         if r["again"] or r["not_again"]:
-            out.append(f"    its records made again: {r['again']} alike, {r['not_again']} not")
+            out.append(f"    its records made again: {r['again']} alike, {r['not_again']} not" + (f" ({_count(r['differs'])})" if r["differs"] else ""))
     return "\n".join(out)
 
 
@@ -105,12 +156,11 @@ def asks_text(makes: list[dict[str, Any]]) -> str:
         if ms:
             out.append(f"asked of the maker {maker.name.lower()}: {len(ms)}, {len(done)} made, {sum(m['alike'] for m in done)} made again alike; "
                        f"at most {max((m['steps'] for m in done), default=0)} steps in {max((m['passes'] for m in done), default=0)} slices")
-            out += [f"    not alike: {m['move']} at {m['t_us'] / 1e6:.1f} s" for m in done if not m["alike"]]
+            out += [f"    not alike: {m['move']} at {m['t_us'] / 1e6:.1f} s ({m['differs']})" for m in done if not m["alike"]]
     return "\n".join(out)
 
 
 def main(args: Any) -> int:
-    from kilo import core
     from kilo.logs import flight
 
     try:
@@ -128,7 +178,7 @@ def main(args: Any) -> int:
             print(f"{path}: {e}")
             continue
         plays += of(s, Path(path).name, numbers)
-        makes += s.rec.makes(numbers)
+        makes += makes_of(s)
     seen: set[tuple[str, int]] = set()  # (a run saved by itself is in its boot's recording too)
     once = [p for p in sorted(plays, key=lambda p: not p["source"].startswith("rec-card")) if (k := (p["trick"], p["boot"], p["t_us"])) not in seen and not seen.add(k)]
     if args.json:

@@ -184,6 +184,20 @@ bool posture_moment(uint8_t posture, state::Moment* m) {
   return true;
 }
 
+uint8_t posture_of(const state::Moment& m) {
+  uint8_t best = KILO_POSTURE_STAND;
+  int least = INT32_MAX;
+  static const uint8_t kOf[] = {KILO_POSTURE_STAND, KILO_POSTURE_SIT, KILO_POSTURE_REST};
+  for (const uint8_t p : kOf) {
+    state::Moment in;
+    if (!posture_moment(p, &in)) continue;
+    int off = 0;
+    for (int k = 3; k < kJoints; k++) off += in.joint[k] > m.joint[k] ? in.joint[k] - m.joint[k] : m.joint[k] - in.joint[k];
+    if (off < least) least = off, best = p;
+  }
+  return best;
+}
+
 bool same(const Start& a, const Start& b) {
   return a.posture == b.posture && a.known == b.known && same(a.joints(), b.joints());
 }
@@ -209,7 +223,7 @@ bool board_change(const BodyModel& m, uint8_t posture, int ticks, tricks::Keyfra
     return false;
   }
   *t = {};
-  t->name = "the board's own change";
+  t->name = tricks::kBoardChange;
   t->legacy = "";
   t->n_frames = 1;
   t->frames = f;

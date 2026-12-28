@@ -68,7 +68,8 @@ HeldOut held_out(const std::vector<Miss>& misses);
 // Each recorded play put to the evidence of the other boots, as the mind would have judged it.
 struct Shown {
   std::string move;
-  uint16_t design = 0;  // 0: no named move
+  uint16_t design = 0;  // 0: a move with none (tricks/model.h move_of)
+  uint8_t from = KILO_POSTURE_LIMP;  // enum posture he began it in; LIMP: a get-up, from where he lay
   uint32_t boot = 0;
   uint8_t body = 0;     // [[bodies]]
   Outcome outcome = Outcome::Stopped;
@@ -79,7 +80,7 @@ struct Shown {
   bool tells_loads() const;  // it is known what it asked of his servos, and they held or gave way
 };
 // The plays as the evidence the mind judges by (spec [limits]): those that asked the same of a group of servos are one row,
-// and those of a move on one body, of one design.
+// and those of a move on one body, of one design, from one posture.
 struct LoadTally {
   std::string move;
   int group = 0;
@@ -91,13 +92,14 @@ struct BalanceTally {
   std::string move;
   uint8_t body = 0;
   uint16_t design = 0;
+  uint8_t from = KILO_POSTURE_LIMP;
   int held = 0, off = 0, fell = 0, gave = 0;  // off: lurched too; gave: his legs gave way
   double off_deg = 0;                         // the most he was off the model in one that held
   std::vector<uint32_t> boots;
 };
 struct Tally {
   std::vector<LoadTally> loads;      // by group, what they asked, move
-  std::vector<BalanceTally> balance;  // by move, body, design
+  std::vector<BalanceTally> balance;  // by move, body, design, posture
 };
 Tally tally(const std::vector<Shown>& plays);
 
@@ -112,7 +114,7 @@ struct Judged {
   bool held_refused() const { return any && held && says.refuses(); }
 };
 std::vector<Judged> loads_judged(const std::vector<Shown>& plays, engine::real step_s);  // his servos: held or gave way
-std::vector<Judged> balance_judged(const std::vector<Shown>& plays);                     // his balance: held or fell
+std::vector<Judged> balance_judged(const std::vector<Shown>& plays);                     // his balance: held or failed
 
 }  // namespace learn
 }  // namespace kilo

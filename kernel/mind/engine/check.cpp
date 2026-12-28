@@ -9,7 +9,9 @@ void move_check(const state::Body& body, const CheckAsk& ask, const Predictor& f
   out->done = true;
   const Prediction& p = foreseen.result();
   const tricks::Trick& t = *ask.trick;
+  const tricks::MoveId is = tricks::move_of(t.name);
   const bool lying = (t.flags & tricks::kTrickFallOk) != 0;
+  if (!is.known) out->found |= KILO_MOVE_FOUND_NO_DESIGN;
   if (p.n != t.n_frames) {
     out->refused = KILO_MOVE_CHECK_NO_PREDICTION;
     return;
@@ -21,7 +23,7 @@ void move_check(const state::Body& body, const CheckAsk& ask, const Predictor& f
 
   if (!lying) {
     const bool tips = p.tips && t.checks == tricks::Checks::Predictor;
-    out->balance = limits::balance(ask.evidence, t.name, tricks::move_design(t.name), tips, p.tip.model > 0);
+    out->balance = limits::balance(ask.evidence, is.move, is.design, ask.from, tips, p.tip.model > 0);
     if (out->balance.refuses()) out->refused = KILO_MOVE_CHECK_FALLS;
     else if (tips && out->balance.says == KILO_LIMIT_SAYS_NONE) out->refused = KILO_MOVE_CHECK_TIPS;
     if (out->balance.refuses() || (!out->refuses() && out->balance.says == KILO_LIMIT_SAYS_PROBE)) out->limit = out->balance;

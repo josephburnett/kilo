@@ -28,14 +28,6 @@ Checks checks_of(const char* name) {
   return str_eq(name, kRearName) || str_eq(name, kPopName) ? Checks::Own : Checks::Predictor;
 }
 
-const char* asked_as(const char* played) {
-  static const char* const kVariants[][2] = {{"paw_wash", "wash_face"}, {"paw_wash_sit", "wash_face"}, {"pee_stand", "pee"},
-                                             {"pee_sit", "pee"},        {"stretch_stand", "stretch"},  {"stretch_sit", "stretch"}};
-  for (const auto& v : kVariants)
-    if (str_eq(v[0], played)) return v[1];
-  return played;
-}
-
 int way_down_from(const char* name, const char* const* names, int n) {
   int at = n;
   if (find_skill(name) >= 0) {  // its last row, and what follows

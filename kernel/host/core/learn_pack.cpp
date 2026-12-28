@@ -60,7 +60,7 @@ std::vector<Shown> shown_in(const kl_shown* plays, int n) {
   for (int i = 0; i < n; i++) {
     const kl_shown& x = plays[i];
     Shown& s = all[(size_t)i];
-    s.move = x.move, s.design = (uint16_t)x.design, s.boot = x.boot, s.body = (uint8_t)x.body, s.off_deg = x.off_deg, s.outcome = (Outcome)x.outcome, s.legs = (Legs)x.legs;
+    s.move = x.move, s.design = (uint16_t)x.design, s.from = (uint8_t)x.from, s.boot = x.boot, s.body = (uint8_t)x.body, s.off_deg = x.off_deg, s.outcome = (Outcome)x.outcome, s.legs = (Legs)x.legs;
     s.gave_group = x.gave_group;
     static_assert(sizeof s.past_s == sizeof x.past_s);
     memcpy(s.past_s, x.past_s, sizeof s.past_s);
@@ -109,7 +109,7 @@ void kl_tally(const kl_shown* plays, int n, kl_load_tally* loads, int* n_loads, 
     kl_balance_tally& x = balance[i++];
     x = {};
     say(x.move, r.move);
-    x.body = r.body, x.design = r.design, x.held = r.held, x.off = r.off, x.fell = r.fell, x.gave = r.gave, x.off_deg = r.off_deg;
+    x.body = r.body, x.design = r.design, x.from = r.from, x.held = r.held, x.off = r.off, x.fell = r.fell, x.gave = r.gave, x.off_deg = r.off_deg;
     of(r.boots, &x.boots_at, &x.n_boots);
   }
 }
@@ -166,6 +166,25 @@ void* kl_pack_of(const void* r) { return new Pack(pack_of(*static_cast<const rec
 void kl_pack_free(void* pack) { delete static_cast<Pack*>(pack); }
 int kl_pack_recorded(const void* pack) { return pack_in(pack).recorded(); }
 
+int kl_pack_samples(const void* h, int reported, kl_pack_sample* o, int cap) {
+  const recording::Recording& r = *static_cast<const recording::Recording*>(h);
+  std::vector<kl_pack_sample> all;
+  if (reported != 0) {
+    for (const auto& t : r.of<kilo_telemetry_t>(KILO_WALK_RECORD_RX, KILO_MSG_TELEMETRY))
+      if (power::reads_pack(t.v)) all.push_back({t.t_us, t.v.tick, 0, 0, t.v.batt_mv, 0});
+  } else {
+    for (const auto& s : r.of<kilo_battery_raw_t>(KILO_WALK_RECORD_RX, KILO_MSG_BATTERY_RAW))
+      if (power::reads_pack(s.v, numbers())) all.push_back({s.t_us, s.v.tick, s.v.pack_counts, s.v.supply_counts, 0, 0});
+  }
+  const auto hellos = r.of<kilo_hello_t>(KILO_WALK_RECORD_RX, KILO_MSG_HELLO);
+  size_t met = 0;
+  for (kl_pack_sample& x : all) {
+    while (met < hellos.size() && hellos[met].t_us <= x.t_us) met++;
+    x.restarts = met > 0 ? (int32_t)met - 1 : 0;  // (the first is the link meeting it)
+  }
+  std::copy_n(all.begin(), std::min((size_t)cap, all.size()), o);
+  return (int)all.size();
+}
 int kl_pack_readings(const void* pack, kl_pack_reading* o, int cap) {
   int n = 0;
   for (const PackReading& r : pack_in(pack).all())

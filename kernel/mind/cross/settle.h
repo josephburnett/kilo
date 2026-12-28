@@ -40,6 +40,7 @@ struct Settle {
   bool began_ = false;   // the sensor's start is known: waited_ is since then
   uint16_t raw_tick_ = 0;
   uint32_t waited_ = 0;  // ticks since the sensor's start (else since it was first heard)
+  uint32_t before_ = 0;  // ... those of them before it was first heard: the board's tick then, as long as that is its age
   // the reading before
   int64_t tick_ = 0;
   int64_t from_ = 0;     // the tick of the sensor's start, of a board that does not say how it settles

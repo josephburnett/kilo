@@ -30,10 +30,14 @@ struct Body;
 }
 namespace cross {
 
-// What the board said of itself (HELLO): whether it tells that its attitude is settling.
+// What the board said of itself: whether it tells that its attitude is settling (HELLO), and how long it has been up (STATS).
 struct BoardProto {
   uint8_t minor = 0;  // 0: not heard yet
+  uint32_t up_s = 0;  // 0: not known since its last HELLO
   bool tells_settling() const { return minor >= KILO_SETTLING_PROTO_MINOR; }
+  // Its tick has 16 bits and began again at 0 since: it is no longer the time since its start.
+  bool tick_wrapped() const { return (uint64_t)up_s * 1000 / KILO_TICK_MS > 0xFFFF; }
+  void hello(uint8_t proto_minor) { minor = proto_minor, up_s = 0; }
 };
 
 struct BoardClock {

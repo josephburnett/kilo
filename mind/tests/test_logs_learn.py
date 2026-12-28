@@ -70,7 +70,7 @@ def test_a_play_s_load_servo_and_margin_from_the_watch_mark():
 
 
 def _fact(load: float, mv: int, outcome: str, why: str = "", margin: float | None = None, t: int = 0):
-    return learn.PlayFact("rear_up", 30, t, t / 1e6, "?", outcome, why, rested_mv=mv, load_kgcm=load,
+    return learn.PlayFact("rear_up", "rear_up", True, P.Posture.STAND, 30, t, t / 1e6, "?", outcome, why, rested_mv=mv, load_kgcm=load,
                           margin_mm=margin)
 
 

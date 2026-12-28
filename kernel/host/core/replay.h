@@ -200,7 +200,8 @@ class Replay {
     const uint8_t type = data[0];
     data += 2;  // type, seq
     n -= 2;
-    if (type == KILO_MSG_HELLO && n > offsetof(kilo_hello_t, proto_minor)) board_.minor = data[offsetof(kilo_hello_t, proto_minor)];
+    if (type == KILO_MSG_HELLO && n > offsetof(kilo_hello_t, proto_minor)) board_.hello(data[offsetof(kilo_hello_t, proto_minor)]);
+    if (type == KILO_MSG_STATS && n >= offsetof(kilo_stats_t, uptime_s) + 4) memcpy(&board_.up_s, data + offsetof(kilo_stats_t, uptime_s), 4);
     if (type == KILO_MSG_TELEMETRY && n != 0) {
       state::Reading r;
       r.heard_us = t_us;
