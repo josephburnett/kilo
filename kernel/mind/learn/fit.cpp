@@ -146,23 +146,25 @@ Attitudes replay(const Played& p, const BodyModel& m) {
     f.dur = 1, f.hold = 0, f.easing = tricks::kLinear;
     ask.frames.push_back(f);
   }
-  std::copy(std::begin(p.start.a), std::end(p.start.a), ask.start);
+  real R[3][3];
+  ask.from(m, p.start, &R[0]);
+  if (!p.lying) ask.R0 = nullptr;  // (on his feet he comes to rest from level, by the same dynamics)
   std::fill(std::begin(ask.end), std::end(ask.end), 0);
   ask.t_end = (double)p.sent.size() * kTickS;
-  const sim::Played was = sim::play(sim::Params(m), ask);
+  const sim::Played was = sim::play(sim::Params(m, p.lying), ask);
   Attitudes out;
-  const double fell = was.fell_t < 0 ? INFINITY : floor(was.fell_t / kTickS);
+  const double fell = was.fell_t < 0 || p.lying ? INFINITY : floor(was.fell_t / kTickS);
   for (size_t i = 0; i < was.nose_up.size(); i++)
     out.push_back((double)i < fell ? Attitude{-was.nose_up[i], was.roll[i]} : Attitude{NAN, NAN});
   return out;
 }
 
-Attitudes residuals(const Attitudes& read, const Attitudes& predicted) {
+Attitudes residuals(const Attitudes& read, const Attitudes& predicted, double most_deg) {
   Attitudes out;
   for (size_t i = KILO_LOOP_FIT_SKIP_TICKS; i < read.size(); i++) {
-    constexpr double kMost = KILO_LOOP_FIT_TILT_MAX_DEG, kLost = KILO_LOOP_FIT_LOST_DEG;
+    constexpr double kLost = KILO_LOOP_FIT_LOST_DEG;
     const Attitude& r = read[i];
-    if (!r.any() || fabs(r.pitch) >= kMost || fabs(r.roll) >= kMost) continue;
+    if (!r.any() || fabs(r.pitch) >= most_deg || fabs(r.roll) >= most_deg) continue;
     if (!predicted[i].any()) {
       out.push_back({kLost, kLost});
       continue;
@@ -192,9 +194,13 @@ Score total(const std::vector<Score>& runs) {
   Score t;
   for (const Score& s : runs) {
     t.n += s.n;
-    for (int a = 0; a < 2; a++) t.rms[a] += s.n * lin(s.rms[a]);
+    for (int a = 0; a < 2; a++) t.rms[a] += s.n * lin(s.rms[a]), t.bias[a] += s.n * s.bias[a];
   }
-  for (double& r : t.rms) r = t.n > 0 ? sqrt(r / t.n) : 0;
+  for (int a = 0; a < 2 && t.n > 0; a++) {
+    t.bias[a] /= t.n;
+    t.shape[a] = sqrt(std::max(0.0, t.rms[a] / t.n - lin(t.bias[a])));
+    t.rms[a] = sqrt(t.rms[a] / t.n);
+  }
   return t;
 }
 

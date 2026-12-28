@@ -75,7 +75,7 @@ def play(rear, case: str, kp: float | None):
     t, info, pred, track = rear
     p = CASES[case]
     st = D.starts(t)
-    b = Board(t, pred, track=track, kp=kp)
+    b = Board.playing(t, pred, track=track, kp=kp)
     pr = D.simulate(t, p, end=D.STAND, t_end=float(st[-1]) + 0.5, board=b)
     k = np.array([g["k"] for g in b.log]) * D.TICK_S
     top, down = info["top_frame"], info["down_frame"]
@@ -101,7 +101,7 @@ def test_every_key_says_what_he_stands_on(planned):
     t, info, pred, track = planned
     on = [i for i, f in enumerate(pred["frames"]) if f["tripod"]]
     assert on == list(range(4, 11)), on  # rear, stretch, bat_l, unbat, bat_r, unbat, fold
-    b = Board(t, pred, track=track, kp=KP)
+    b = Board.playing(t, pred, track=track, kp=KP)
     per = {}
     i = 0
     for f, kf in enumerate(t.frames):

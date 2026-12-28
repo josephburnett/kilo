@@ -125,7 +125,8 @@ def test_the_recorded_paw_wash():
     for s in segs:
         pr = S.replay(s, BodyModel())
         assert np.isfinite(pr).all()
-        up = slice(*((200, 300) if s.what.endswith("_sit") else (60, 160)))
+        began = int(np.argmax(np.isfinite(s.meas[:, 0])))  # (the plays before it, back to where the board held a posture, come first)
+        up = slice(*(began + t for t in ((80, 235) if s.what.endswith("_sit") else (60, 160))))
         kilo, model = s.meas[up, 1][np.isfinite(s.meas[up, 1])], pr[up, 1]
         assert np.ptp(kilo) <= 0.2 and 0.8 < model.mean() - kilo.mean() < 1.6, (s.name, np.ptp(kilo), model.mean(), kilo.mean())
 

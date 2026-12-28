@@ -28,7 +28,7 @@ def test_the_fixture_round_trips(segs, tmp_path):
     again = S.load_segments([p])
     assert [s.name for s in again] == [s.name for s in segs]
     for a, b in zip(segs, again):
-        assert a.k0 == b.k0 and a.keys == b.keys
+        assert a.k0 == b.k0 and [k[1:] for k in a.keys] == [k[1:] for k in b.keys]
         assert np.allclose(np.nan_to_num(a.meas), np.nan_to_num(b.meas))
 
 
@@ -41,7 +41,7 @@ def test_the_model_predicts_the_held_out_recordings():
     assert t["n"] > 13_000
     assert t["rms_pitch"] < SCORE_PITCH and t["rms_roll"] < SCORE_ROLL, t
     # ...and better than the planner's own rigid prediction (no lag, no tipping) in both
-    plan = S.total([S.score(s, p) for s, p in zip(segs, S.plan_preds(segs, M))])
+    plan = S.total([S.score(s, p) for s, p in ((s, s.plan) for s in segs)])
     assert t["rms_pitch"] < plan["rms_pitch"] and t["rms_roll"] < plan["rms_roll"], (t, plan)
 
 
@@ -103,11 +103,11 @@ def test_trick_runs_are_fitting_data_when_asked(tmp_path):
     assert len(segs) == 1
     seg = segs[0]
     assert seg.what == "trick:nod" and len(seg.keys) == 3 and seg.n == 80
-    assert seg.plan[15][0] == pytest.approx(-2.0) and seg.plan[-1][0] == 0.0  # the keys' predicted pitch
+    assert seg.start == "STAND" and seg.plan[-1][0] == 0.0  # the board's reference as TELEMETRY had it
     pred = S.replay(seg, M)
     assert np.isfinite(pred).all()
     again = S.load_segments([S.save_segments(segs, tmp_path / "t.json")])
-    assert again[0].keys.keys() == seg.keys.keys() and again[0].what == "trick:nod"
+    assert [k for _, k, _ in again[0].keys] == [k for _, k, _ in seg.keys] and again[0].what == "trick:nod"
     assert np.allclose(S.replay(again[0], M), pred)
 
 
@@ -143,7 +143,7 @@ def test_the_self_measurement_is_a_segment_of_its_own():
         assert [g.what for g in segs] == ["measure"], tricks
         g = segs[0]
         assert g.n == 80 and len(g.keys) == 80
-        assert g.keys[g.k0 + 79].leg[1] == 78 * 4 and np.isfinite(g.meas).all()
+        assert g.keys[-1][1] == g.k0 + 79 and g.keys[-1][2].leg[1] == 78 * 4 and np.isfinite(g.meas).all()
 
 
 

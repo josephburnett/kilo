@@ -3,6 +3,7 @@
 #ifndef KILO_HOST_CORE_LEARN_H
 #define KILO_HOST_CORE_LEARN_H
 #include <stdint.h>
+#include "core.h"
 
 constexpr int kKlLeft = 9;   // learn/wall.h's (learn.cpp asserts them)
 constexpr int kKlTerms = 7;
@@ -72,14 +73,10 @@ struct kl_segment {
   char what[64];
   int64_t k0;  // its first tick
   int32_t n_keys, n_ticks, n_steps;
-};
-struct kl_key {
-  int64_t tick;
-  int16_t leg[8], head[3], pitch, roll;
-  uint8_t flags, support;
+  int32_t start, lying;  // enum posture; a get-up's
 };
 struct kl_segment_tick {
-  double pitch, roll, corr_pitch, corr_roll;
+  double pitch, roll, corr_pitch, corr_roll, ref_pitch, ref_roll;
 };
 struct kl_segment_step {
   int32_t at;
@@ -324,17 +321,19 @@ double kl_caught(const void* body, const kl_rock_group* groups, int n, double ex
 
 // A run in which the mind streamed poses (learn/segment.h segment_of), and its lists, as long as it says; null: none.
 void* kl_segment_of(const void* r, uint32_t run, int tricks, int min_ticks, kl_segment* o);
-void kl_segment_read(const void* segment, kl_key* keys, kl_segment_tick* ticks, kl_segment_step* steps);
+void* kl_segment_of_play(const void* r, int64_t play_us, int min_ticks, kl_segment* o);  // a play without a run
+void kl_segment_read(const void* segment, kcd_key* keys, kl_segment_tick* ticks, kl_segment_step* steps);
 void kl_segment_free(void* segment);
 
 // ---- the model judged and fitted by the dynamics (learn/fit.h; fit.cpp), on core.h's body in double. Attitudes are rows
 // of TELEMETRY's pitch and roll (deg), NAN: none; joints rows of 11 (deg).
 void* kcd_runs_new(int threads);
 void kcd_runs_free(void* runs);
-void kcd_runs_add(void* runs, uint32_t boot, const double* start, const double* sent, const double* read, int n);
+// lay: the attitude he starts lying in, or null.
+void kcd_runs_add(void* runs, uint32_t boot, const double* start, const double* lay, const double* sent, const double* read, int n);
 void kcd_predict(const void* runs, const void* body, double* out);  // every run's ticks, one run after the other
-void kcd_score(const double* read, const double* predicted, int n, kcd_score_says* o);
-void kcd_total(const kcd_score_says* runs, int n, kcd_score_says* o);  // over every tick of them: n and the rms
+void kcd_score(const double* read, const double* predicted, int n, double most_deg, kcd_score_says* o);  // most_deg: learn/fit.h residuals
+void kcd_total(const kcd_score_says* runs, int n, kcd_score_says* o);  // over every tick of them
 int kcd_param(int i, kcd_param_says* o);  // 0: no such
 double kcd_value_of(const void* body, int param);
 void kcd_set_value(void* body, int param, double v);

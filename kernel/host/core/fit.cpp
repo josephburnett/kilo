@@ -33,10 +33,11 @@ extern "C" {
 
 void* kcd_runs_new(int threads) { return new Runs(threads); }
 void kcd_runs_free(void* h) { delete static_cast<Runs*>(h); }
-void kcd_runs_add(void* h, uint32_t boot, const double* start, const double* sent, const double* read, int n) {
+void kcd_runs_add(void* h, uint32_t boot, const double* start, const double* lay, const double* sent, const double* read, int n) {
   Played p;
   p.boot = boot;
-  memcpy(p.start.a, start, sizeof p.start.a);
+  for (int k = 0; k < kJoints; k++) p.start.joint[k] = (int16_t)lrint(start[k] * 16);
+  if (lay != nullptr) p.lying = true, p.start.at[kilo::state::kPitch] = (int16_t)lrint(lay[0] * 16), p.start.at[kilo::state::kRoll] = (int16_t)lrint(lay[1] * 16);
   p.sent.resize((size_t)n);
   for (int i = 0; i < n; i++) memcpy(p.sent[(size_t)i].a, sent + i * kJoints, sizeof p.sent[0].a);
   p.read = attitudes(read, n);
@@ -47,15 +48,15 @@ void kcd_predict(const void* h, const void* body, double* out) {
   for (const Attitudes& run : all[0])
     for (const Attitude& a : run) *out++ = a.pitch, *out++ = a.roll;
 }
-void kcd_score(const double* read, const double* predicted, int n, kcd_score_says* o) {
-  const Score s = score(residuals(attitudes(read, n), attitudes(predicted, n)));
+void kcd_score(const double* read, const double* predicted, int n, double most_deg, kcd_score_says* o) {
+  const Score s = score(residuals(attitudes(read, n), attitudes(predicted, n), most_deg));
   *o = {s.n, s.rms[0], s.rms[1], s.bias[0], s.bias[1], s.shape[0], s.shape[1]};
 }
 void kcd_total(const kcd_score_says* runs, int n, kcd_score_says* o) {
   std::vector<Score> all((size_t)n);
-  for (int i = 0; i < n; i++) all[(size_t)i].n = runs[i].n, all[(size_t)i].rms[0] = runs[i].rms_pitch, all[(size_t)i].rms[1] = runs[i].rms_roll;
+  for (int i = 0; i < n; i++) all[(size_t)i].n = runs[i].n, all[(size_t)i].rms[0] = runs[i].rms_pitch, all[(size_t)i].rms[1] = runs[i].rms_roll, all[(size_t)i].bias[0] = runs[i].bias_pitch, all[(size_t)i].bias[1] = runs[i].bias_roll;
   const Score t = total(all);
-  *o = {t.n, t.rms[0], t.rms[1], 0, 0, 0, 0};
+  *o = {t.n, t.rms[0], t.rms[1], t.bias[0], t.bias[1], t.shape[0], t.shape[1]};
 }
 
 int kcd_param(int i, kcd_param_says* o) {

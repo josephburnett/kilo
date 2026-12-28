@@ -270,7 +270,7 @@ def synth_segment(truth: dict, seed: int = 0, noise: float = P.LOOP_FIT_READING_
     rng = np.random.default_rng(seed)
     keys, names, phases = script(model)
     n = len(keys)
-    seg = S.Segment(f"synthetic {seed}", 0, seed, "measure", 0, dict(enumerate(keys)), np.zeros((n, 2)),
+    seg = S.Segment(f"synthetic {seed}", 0, seed, "measure", 0, [(math.nan, i, k) for i, k in enumerate(keys)], np.zeros((n, 2)),
                     np.zeros((n, 2)))
     y = S.replay(seg, S.with_values(model, truth))
     for i, k in enumerate(keys):

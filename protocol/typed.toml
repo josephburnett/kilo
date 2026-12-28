@@ -280,6 +280,11 @@ values = [50, 1000]
 why = "constants of statistics, steps of a search, sizes"
 values = [4, 5]
 
+["kernel/mind/learn/segment.cpp"]
+why = "constants of statistics, steps of a search, sizes"
+values = [10, 100000]
+owed = [100000]
+
 ["kernel/mind/learn/stats.cpp"]
 why = "constants of statistics, steps of a search, sizes"
 values = [0.16, 0.84, 1.4826, 1.4826]
@@ -473,7 +478,7 @@ values = [10]
 
 ["kernel/mind/sim/dynamics.cpp"]
 why = "the solver's steps and tolerances, a type's largest value"
-values = [0.0001, 0.0001, 0.0001, 0.0001, 0.02, 0.4, 0.5, 0.5, 0.6, 0.6, 0.8, 0.8, 1.5, 8, 64, 9810, 32767, 32767]
+values = [0.0001, 0.0001, 0.0001, 0.0001, 0.02, 0.3, 0.4, 0.5, 0.5, 0.6, 0.6, 0.8, 0.8, 1.5, 1.5, 8, 64, 90, 9810, 32767, 32767]
 owed = [0.8, 0.4, 0.6, 0.8, 0.6]
 
 ["kernel/mind/sim/dynamics.h"]
@@ -766,7 +771,7 @@ values = [0.04, 0.08, 0.8, 1.2, 1.3, 1.5, 2, 10, 32768]
 
 ["mind/kilo/measure/hold.py"]
 why = "the study's own runs and settings"
-values = [0.05, 0.1, 0.2, 0.2, 1.51, 1.6, 1.6, 2.26, 2.26, 2.48, 2.92, 2.95, 3.1, 4.92, 12, 20, 30, 30, 30, 30, 30, 30, 30, 30]
+values = [0.05, 0.1, 0.2, 0.2, 1.51, 1.6, 1.6, 2.26, 2.26, 2.48, 2.92, 2.95, 3.1, 4.92, 20]
 
 ["mind/kilo/measure/scale.py"]
 why = "the study's own runs and settings"
@@ -774,7 +779,7 @@ values = [0.1, 0.5, 45, 45, 45, 45, 50, 50, 50, 50]
 
 ["mind/kilo/measure/score.py"]
 why = "the study's own runs and settings"
-values = [10, 16, 50]
+values = [10, 16, 50, 360]
 
 ["mind/kilo/planner/model.py"]
 why = "legs, a tick"
@@ -792,18 +797,9 @@ values = [1500]
 why = "made files' formats"
 folder = true
 
-["mind/kilo/tricks/board.py"]
-why = "the original firmware's format, and what its recordings were studied with"
-values = [4]
-
-["mind/kilo/tricks/checks.py"]
-why = "the original firmware's format, and what its recordings were studied with"
-values = [10]
-owed = [10]
-
 ["mind/kilo/tricks/dynamics.py"]
 why = "the original firmware's format, and what its recordings were studied with"
-values = [0.05, 0.3, 0.6, 0.6, 1.5, 75]
+values = [0.05, 0.6, 0.6, 75]
 
 ["mind/kilo/tricks/legacy.py"]
 why = "the original firmware's format, and what its recordings were studied with"
