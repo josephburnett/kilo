@@ -8,12 +8,14 @@ namespace state {
 
 void state_estimate(const Body& body, const Reading& r, const Prior& prior, const Sent& sent, Sensed* s) {
   const kilo_telemetry_t& t = r.t;
+  const PitchRoll<int32_t> at = attitude_of(t);
+  const int16_t pitch = (int16_t)at.pitch, roll = (int16_t)at.roll;
   s->still.on_telemetry(r.at_us, t, r.settled);
 
   // his own motion as the servos show it now: the commands of their dead time ago
   const Sent::Own own = sent.at((uint16_t)(t.tick - (uint16_t)body.lag_ticks(KILO_TICK_MS)));
   // the beam's tilt below level: the head held down, plus the body nose down (level, while that is not known)
-  const double down = (r.settled ? from_a16((double)t.pitch) : 0) - own.tilt();
+  const double down = (r.settled ? from_a16((double)pitch) : 0) - own.tilt();
   s->floor_mm = prior.lying ? -1 : s->range.floor_from(down);
   s->range.feed((double)r.at_us / 1e6, t, s->floor_mm, (double)prior.ahead_mm / 16);
   if (!r.settled) s->approach = perception::Approach(body.numbers);  // (which way the beam points is not known)
@@ -26,15 +28,15 @@ void state_estimate(const Body& body, const Reading& r, const Prior& prior, cons
     s->board_says.down = true;
     s->board_says.would = t.mode == KILO_MODE_LOW_BATT || t.mode == KILO_MODE_LINK_LOST;
     s->board_says.mode = t.mode;
-    if (r.settled) s->estimator.attitude_class(t.pitch, t.roll, &s->board_says.lies);
+    if (r.settled) s->estimator.attitude_class(pitch, roll, &s->board_says.lies);
   }
   const intent::State before = s->is();
   const bool first = !s->estimator.started();
   // (which way up he is is not known before the attitude has settled: until then he has not come to rest)
-  if (s->estimator.feed({r.at_us, t.pitch, t.roll, r.settled ? s->still.for_us(perception::Still::Rest, r.at_us) : 0, t.mode,
+  if (s->estimator.feed({r.at_us, pitch, roll, r.settled ? s->still.for_us(perception::Still::Rest, r.at_us) : 0, t.mode,
                          (intent::Cmd)prior.asked}) ||
       first)
-    s->turn = {before, s->estimator.estimate().confidence, t.pitch, t.roll};
+    s->turn = {before, s->estimator.estimate().confidence, pitch, roll};
 }
 
 kilo_rec_still_t still_record(const Reading& r, const Sensed& s) {

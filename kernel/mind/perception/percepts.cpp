@@ -13,8 +13,9 @@ TiltDirection direction(double dp, double dr) {
 // An event whose numbers are the attitude it came at.
 void at_attitude(const state::Reading& r, PerceptEvent* e) {
   e->has_a = e->has_b = true;
-  e->a = from_a16((double)r.t.pitch);
-  e->b = from_a16((double)r.t.roll);
+  const PitchRoll<int32_t> at = state::attitude_of(r.t);
+  e->a = from_a16((double)at.pitch);
+  e->b = from_a16((double)at.roll);
 }
 }  // namespace
 

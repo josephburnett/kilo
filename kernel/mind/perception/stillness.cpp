@@ -1,4 +1,5 @@
 #include "perception/stillness.h"
+#include "state/reading.h"
 #include "util/angle.h"
 
 namespace kilo {
@@ -27,19 +28,20 @@ void Stillness::on_telemetry(uint64_t at_us, const kilo_telemetry_t& t, bool set
   step(Still::Roll, roll < rest_a16_, at_us);
   step(Still::Level, tilt < (int32_t)(n_.level_dps * 16), at_us);
   step(Still::Held, tilt < (int32_t)(n_.held_dps * 16), at_us);
+  const PitchRoll<int32_t> at = state::attitude_of(t);
   bool floor = settled && rate_a16_ < (int32_t)(n_.floor_dps * 16);
   const int32_t drift = (int32_t)(n_.floor_drift_deg * 16);
-  if (floor && still(Still::Floor)) floor = tilt_off_a16(t.pitch, t.roll, floor_pitch_, floor_roll_).most() < drift;
+  if (floor && still(Still::Floor)) floor = tilt_off_a16(at.pitch, at.roll, floor_pitch_, floor_roll_).most() < drift;
   step(Still::Floor, floor, at_us);
   if (readings(Still::Floor) == 1) {
-    floor_pitch_ = t.pitch;
-    floor_roll_ = t.roll;
+    floor_pitch_ = (int16_t)at.pitch;
+    floor_roll_ = (int16_t)at.roll;
   }
   if (!settled) {
     seen_n_ = 0;
     return;
   }
-  seen_[(seen_head_ + seen_n_) % kSeen] = {at_us, t.pitch, t.roll};
+  seen_[(seen_head_ + seen_n_) % kSeen] = {at_us, (int16_t)at.pitch, (int16_t)at.roll};
   if (seen_n_ < kSeen) seen_n_++;
   else seen_head_ = (seen_head_ + 1) % kSeen;
 }

@@ -464,6 +464,25 @@ def test_a_refusal_says_what_it_needed_or_why_the_move_was_not_made():
             for r in card.of_stream(t.stream())["refused"]] == [("BATTERY", 6300, 6700, "", "", 0), ("MODEL", 0, 0, "DROPS", "rise", 31)]
 
 
+def test_a_start_whose_attitude_was_never_confirmed_is_counted():
+    """SETTLED (host.walk_format 29): of the starts of the motion sensor, those the time ran out for; an older recording
+    has no such count, never one of zero."""
+    H, what = P.SettledHow, "attitudes never confirmed"
+    for fmt in (28, 29):
+        t = Tape(boot=5)
+        t.typed(0, P.WalkRecord.START, P.RecStart(walk_format=fmt))
+        for at, how, off in ((1, H.WAITS, 0), (4, H.AGREED, 9), (50, H.WAITS, 0), (60, H.TAKEN, -7 * 256), (90, H.PROVEN, -7 * 256)):
+            t.typed(at * S, P.WalkRecord.SETTLED, P.RecSettled(how=int(how), waited_ms=10_000, compared=250, failed=240, off_roll=off))
+        c = card.of_stream(t.stream())
+        if fmt == 28:
+            assert what not in {h["what"] for h in c["health"]}
+            continue
+        h = health(c, what)
+        assert (h["count"], h["of"], h["worst"], h["at_us"][0]) == (1, 2, 7, 60 * S)
+        assert "240 of 250" in h["detail"] and "confirmed" in h["detail"]
+        assert " deg" in next(x for x in card.text(c).splitlines() if what in x)
+
+
 def test_a_battery_reading_far_off_the_model_is_counted():
     """PACK_RESIDUAL past [loops.card] pack_off_mv: how many, the furthest, and what drew then; not what was read in
     maintenance."""

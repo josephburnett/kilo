@@ -6,9 +6,15 @@
 #define KILO_MIND_STATE_READING_H
 #include <stdint.h>
 #include "proto/kilo_protocol.h"
+#include "util/angle.h"
 
 namespace kilo {
 namespace state {
+
+// His attitude by a reading, a16: what the percepts, the stillness, the estimate, the watch and a move's start go by. What
+// is found to be off in it (the accelerometer's zeros, sources.gyro) is taken off here, for all of them at once. Not for
+// the checks of the sources against each other (cross/), which hold what was read.
+inline PitchRoll<int32_t> attitude_of(const kilo_telemetry_t& t) { return {t.pitch, t.roll}; }
 
 // The board is in LIMP: it takes no pose (a posture first).
 inline bool in_limp(const kilo_telemetry_t& t) { return t.mode == KILO_MODE_LIMP; }
@@ -28,7 +34,7 @@ inline bool board_moves_unfallen(uint8_t mode) { return board_moves(mode) && mod
 struct Reading {
   uint64_t at_us = 0;     // when it was taken: what every reader goes by
   uint64_t heard_us = 0;  // when it was read from the line: its record's time
-  bool settled = false;   // the board's attitude has settled since the board started (spec sources.gyro.attitude_settle_ms)
+  bool settled = false;   // its attitude is to be believed (cross/settle.h: some seconds after the board's start)
   uint32_t count = 0;  // TELEMETRY since the start, this one included (0: none yet)
   kilo_telemetry_t t{};
   bool any() const { return count != 0; }

@@ -7,6 +7,10 @@ Per recording:
   lag        two sources that say the same thing, put together (kernel/mind/learn/lag.h): how much later one says it, the
              scale between them, what one adds by itself, what is left (its noise)
   quiet      a source by itself while nothing moves him: its middle and its noise
+  gravity    the accelerometer against the board's attitude while he is still, by which way up he is: what the board's test
+             of its attitude after a start has to go by (body/src/core/attitude.h gravity_agrees), and how long gravity is
+             with the model's zeros of the accelerometer ([sources.gyro] accel_offset_counts) taken off: alike in every
+             posture when they are right. Over several recordings the zeros are worked out again
   residuals  what the checks (kernel/mind/cross/checks.h) leave: made again from the readings by the same code, so a
              recording from before he recorded them has them too; and of the board's clock how late its readings are read
   disagree   the residuals further off than [loops.cross] disagree_* allows, each with its time
@@ -33,6 +37,7 @@ from kilo import core, pictures
 from kilo.core import recording
 from kilo.logs import flight, stages
 from kilo.protocol import kilo_protocol as P
+from kilo.protocol import kilo_spec
 
 R = P.WalkRecord
 DATA = Path(__file__).resolve().parents[3] / "data"
@@ -52,6 +57,26 @@ def lags(rec: recording.Recording) -> list[dict[str, Any]]:
 
 def quiets(rec: recording.Recording) -> list[dict[str, Any]]:
     return [x for x in _asked(core.lib().kl_quiets, "kl_quiet", rec) if x["n"]]
+
+
+def gravities(rec: recording.Recording) -> list[dict[str, Any]]:
+    """Per posture (kernel/host/core/cross.h kl_gravity)."""
+    return [{**x, "accel": list(x["accel"])} for x in _asked(core.lib().kl_gravities, "kl_gravity", rec)]
+
+
+def zeros(rows: list[dict[str, Any]]) -> tuple[list[float], float, float] | None:
+    """The accelerometer's zeros (counts), a g by it and what is left (g): the sphere its middles in every posture of every
+    boot lie on. None: too few ways up to tell."""
+    p = np.array([x["accel"] for x in rows])
+    if len(p) < 8:
+        return None
+    w = np.sqrt(np.minimum([x["n"] for x in rows], 20))
+    m = np.c_[2 * p, np.ones(len(p))]
+    at, _, rank, _ = np.linalg.lstsq(m * w[:, None], (p**2).sum(1) * w, rcond=None)
+    if rank < 4:
+        return None
+    r = math.sqrt(at[3] + at[:3] @ at[:3])
+    return (at[:3] * kilo_spec.load()["sources"]["gyro"]["counts_per_g"]).tolist(), r, float(np.sqrt(np.average((np.linalg.norm(p - at[:3], axis=1) - r)**2, weights=w**2)))
 
 
 def limits() -> dict[str, float]:
@@ -133,7 +158,7 @@ def measure(path: Path) -> dict[str, Any]:
     except pictures.Missing:
         pass
     rec = recording.Recording(data)
-    return {"file": path.name, "lags": lags(rec), "quiet": quiets(rec), **residuals(rec)}
+    return {"file": path.name, "lags": lags(rec), "quiet": quiets(rec), "gravity": gravities(rec), **residuals(rec)}
 
 
 def boots(folder: Path) -> list[Path]:
@@ -180,6 +205,9 @@ def report_text(r: dict[str, Any], most: int = 12) -> str:
                    f"{_n(x['worst_at_s'], 1)} s")
     for x in r["quiet"]:
         out.append(f"  quiet      {x['name']}: {_n(x['middle'], 3)} {x['unit']}, noise {_n(x['noise'], 3)} ({x['n']} readings)")
+    for x in r["gravity"]:
+        out.append(f"  gravity    {x['lies'].lower().replace('_', ' ')}: {x['n']} samples, the attitude {x['off_deg']:.2f} deg off (99 in 100 "
+                   f"under {x['off_p99_deg']:.2f}), {x['over']} past {limits()['gravity_deg']:g}; {x['g']:.3f} g long, {x['zeroed_g']:.3f} by the model's zeros")
     for name, x in r["residuals"].items():
         out.append(f"  residual   {name}: {x['n']}, middle {x['middle']:+.2f}, spread {x['spread']:.2f}, worst {x['worst']:+.2f} at {x['worst_at_s']:.1f} s")
     c = r["clock"]
@@ -208,4 +236,7 @@ def main(args: argparse.Namespace) -> int:
         return 1
     if args.json:
         print(json.dumps(out, indent=1))
+    elif (z := zeros([x for r in out for x in r["gravity"]])) is not None:
+        print("the accelerometer's zeros, all together: " + ", ".join(f"{a} {v:+.0f}" for a, v in zip("xyz", z[0]))
+              + f" counts; a g is {z[1]:.3f}, left {z[2]:.4f}")
     return 0

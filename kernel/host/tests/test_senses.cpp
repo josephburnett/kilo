@@ -2,6 +2,7 @@
 // is (RANGE), whole: at every reading the last record says what the stage has, and the stage run over the recording
 // (core/replay.h) says the same; and the loop of touch run over it (perception/touch.h, percepts.h) makes the records he
 // made: what he expected, the seconds' largest residuals, each percept, his own moves being in the recording.
+#include <cmath>
 #include <cstring>
 #include <memory>
 #include <vector>
@@ -195,6 +196,90 @@ void test_the_attitude_settles() {
   CHECK(count_kind(r.records(), KILO_WALK_RECORD_PERCEPT) == 0);
 }
 
+// A board that never says its attitude has settled, its accelerometer 20 degrees off it: until the most is over he is not
+// ready (dark) and a key is refused; then the attitude is taken as it is, which is recorded and shown as a refusal, and
+// he can be commanded and is watched. Down, he does not get up by himself, but does when asked.
+void test_the_attitude_never_settles() {
+  Rig r;
+  r.body.tick = 5;
+  r.body.flags |= KILO_TELEMETRY_FLAGS_SETTLING;
+  uint16_t heard = r.body.tick;
+  const auto run = [&](uint32_t ms) {  // (each tick's raw sample after its TELEMETRY)
+    for (uint32_t t = 0; t < ms; t += 4) {
+      r.pass();
+      if (r.body.tick == heard) continue;
+      heard = r.body.tick;
+      kilo_imu_raw_t m = {};
+      m.tick = (uint16_t)(heard - 1), m.taken = m.n = 1;
+      const double up = (r.body.roll / 16.0 + 20) * M_PI / 180;
+      m.samples[0].accel_y = (int16_t)std::lround(16000 * std::sin(up)), m.samples[0].accel_z = (int16_t)std::lround(16000 * std::cos(up));
+      r.body.serial.feed_frame(KILO_MSG_IMU_RAW, r.body.seq++, &m, KILO_IMU_RAW_LEN_FOR(1));
+    }
+  };
+  const auto press = [&](const char* grid) {
+    for (const remote::Key& k : remote::kKeyTable)
+      if (std::strcmp(k.grid, grid) == 0) r.body.event(KILO_EVENT_IR_KEY, (int16_t)k.command);
+  };
+  const auto most_ms = (uint32_t)ModelNumbers().board_imu.settled_most_ticks * KILO_TICK_MS;
+  const state::Kilo& he = r.mind.kilo();
+  r.start(0);
+  run(1500);
+  press("B6");  // a posture, a trick, a walk: none starts, each is refused
+  run(3500);
+  CHECKF(r.signals(signals::Signal::Refused) == 1, "%u refused", r.signals(signals::Signal::Refused));
+  press("A3");
+  run(3800);
+  press("C4");
+  run(200);
+  CHECK(!he.now.reading.settled && !r.mind.ready() && he.now.sensed.is() == intent::State::Moving);
+  CHECK(r.recs().last("A3", KILO_KEY_OUTCOME_REFUSED) && r.recs().last("C4", KILO_KEY_OUTCOME_REFUSED, KILO_KEY_REASON_BOARD));
+  CHECK(r.signals(signals::Signal::Refused) == 3 && r.body.streams == 0);
+  run(most_ms - 8500);
+  CHECK(he.now.reading.settled && r.mind.ready() && he.now.sensed.is() != intent::State::Moving);
+  CHECKF(r.signals(signals::Signal::Refused) == 4, "%u refused", r.signals(signals::Signal::Refused));
+
+  std::vector<kilo_rec_settled_t> said;
+  auto replay = std::make_unique<Replay>(ModelNumbers(), MindRig::kFreshPack);
+  std::vector<std::string> again;
+  for (const Rec& x : r.records()) {
+    replay->feed(x.kind, x.t_us, (const uint8_t*)x.payload.data(), (uint32_t)x.payload.size());
+    if (x.kind == KILO_WALK_RECORD_RX && replay->checked().settle != nullptr)
+      again.push_back(std::string((const char*)&replay->checked().settle->record, sizeof(kilo_rec_settled_t)));
+    if (x.kind != KILO_WALK_RECORD_SETTLED) continue;
+    said.push_back(fields<kilo_rec_settled_t>(x));
+    CHECKF(said.size() <= again.size() && again[said.size() - 1] == x.payload, "SETTLED %zu", said.size());
+  }
+  CHECKF(said.size() == 2 && again.size() == 2 && said[0].how == KILO_SETTLED_HOW_WAITS && said[1].how == KILO_SETTLED_HOW_TAKEN, "%zu, %zu", said.size(), again.size());
+  CHECKF(said.back().waited_ms == most_ms && said.back().failed == said.back().compared && said.back().failed > 400 && std::abs(said.back().off_roll - 20 * 256) < 2 * 256,
+         "%u ms, %u of %u, roll %d", said.back().waited_ms, said.back().failed, said.back().compared, said.back().off_roll);
+
+  // a move by a key, held against the model at each reading, and stopped when he is not where it has him
+  press("B6");
+  run(6000);
+  CHECKF(r.recs().last("B6", KILO_KEY_OUTCOME_DONE), "he stands as asked");
+  press("A3");
+  for (int i = 0; i < 1000 && !r.mind.player().playing(); i++) run(4);
+  CHECK(r.mind.player().playing());
+  run(400);
+  const std::vector<Rec> before = r.records();
+  CHECKF(count_kind(before, KILO_WALK_RECORD_EXPECTED) >= 10 && count_kind(before, KILO_WALK_RECORD_RESIDUAL) == count_kind(before, KILO_WALK_RECORD_EXPECTED),
+         "%zu readings held against the model", (size_t)count_kind(before, KILO_WALK_RECORD_EXPECTED));
+  r.body.roll = 35 * 16;
+  run(1500);
+  int stops = 0;
+  for (const Rec& x : r.records()) stops += x.kind == KILO_WALK_RECORD_JUDGED && fields<kilo_rec_judged_t>(x).rule != KILO_WATCH_RULE_NONE;
+  CHECKF(stops > 0, "%d verdicts to stop", stops);
+
+  // on his side: left lying, for as long as nobody asks
+  r.body.roll = -89 * 16;
+  run(KILO_LOOP_RIGHTING_BOOT_MS + 3 * KILO_LOOP_RIGHTING_LIE_MS);
+  CHECK(he.now.sensed.down() && !he.now.owner.left_lying() && !he.now.owner.getting_up());
+  press("B1");
+  bool up = false;
+  for (int i = 0; i < 1000 && !up; i++) run(4), up = he.now.owner.getting_up();
+  CHECKF(up, "asked, he gets up");
+}
+
 // The board's word that he is down on a low pack is recorded with what would follow from it, and nothing follows.
 void test_what_the_board_says_of_him_down() {
   Rig r;
@@ -228,6 +313,7 @@ void test_what_the_board_says_of_him_down() {
 int main() {
   test_still_and_range();
   test_the_attitude_settles();
+  test_the_attitude_never_settles();
   test_what_the_board_says_of_him_down();
   test_two_readings_in_a_pass();
   return report("senses");

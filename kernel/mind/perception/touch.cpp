@@ -27,11 +27,12 @@ bool TouchExpected::falls(const state::Body& body, const state::Reading& r, cons
   const int ticks = (uint16_t)(r.t.tick - tick_);
   tick_ = r.t.tick;
   // (his back reads past 90 in pitch, and past a side in roll)
-  const bool past = d_max(d_fabs(from_a16((double)r.t.pitch)), d_fabs(from_a16((double)r.t.roll))) > n.deg;
+  const PitchRoll<int32_t> at = state::attitude_of(r.t);
+  const bool past = from_a16((double)at.most()) > n.deg;
   past_ = !past || s.reflex ? 0 : past_ + (past_ == 0 ? 1 : ticks);
   if (!r.settled || state::servos_off(r.t)) return false;
   intent::State lies;
-  if (s.reflex) return s.estimator.attitude_class(r.t.pitch, r.t.roll, &lies);
+  if (s.reflex) return s.estimator.attitude_class((int16_t)at.pitch, (int16_t)at.roll, &lies);
   return past && past_ <= n.samples;
 }
 
@@ -75,7 +76,8 @@ void touch_expect(const state::Body& body, const state::Reading& r, const state:
   const double keep = d_max(d_max(n.pet_window_s, n.before_window_s), d_max(n.put_down_calm_s, n.pickup_window_s)) + 0.5;
   const auto drop = [&] { e->head_ = (e->head_ + 1) % TouchExpected::kKept, e->n_--; };
   if (e->n_ == TouchExpected::kKept) drop();
-  e->kept_[(e->head_ + e->n_++) % TouchExpected::kKept] = {t, from_a16((double)r.t.pitch), from_a16((double)r.t.roll)};
+  const PitchRoll<int32_t> at = state::attitude_of(r.t);
+  e->kept_[(e->head_ + e->n_++) % TouchExpected::kKept] = {t, from_a16((double)at.pitch), from_a16((double)at.roll)};
   while (t - (*e)[0].t > keep) drop();
   e->judged = !moves && t >= e->quiet_from_;
 
@@ -126,7 +128,8 @@ bool TouchResidual::under(double at, double below, double within) const {
 
 void touch_residual(const state::Body& body, const state::Reading& r, const state::Sensed& sensed, const TouchExpected& e, TouchResidual* o) {
   const auto& n = body.numbers.loops.percepts;
-  const double t = seconds(r), pitch = from_a16((double)r.t.pitch), roll = from_a16((double)r.t.roll);
+  const PitchRoll<int32_t> at = state::attitude_of(r.t);
+  const double t = seconds(r), pitch = from_a16((double)at.pitch), roll = from_a16((double)at.roll);
   o->t = t;
   const PitchRoll<double> tilt = e.known() ? tilt_off_deg(pitch, roll, e.pitch, e.roll) : PitchRoll<double>{0, 0};
   o->tilt_pitch = tilt.pitch, o->tilt_roll = tilt.roll;

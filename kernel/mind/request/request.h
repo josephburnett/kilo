@@ -262,6 +262,7 @@ class Requests final : public engine::BatteryJudge, public MoveEnds, public stat
   const Answer& last() const { return last_; }
 
  private:
+  const char* unsettled() const;  // why no move plays yet, or null
   Answer start_play(const Request& r);
   Answer start_walk(const Request& r);
   Answer latch(const Request& r);

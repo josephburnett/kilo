@@ -39,7 +39,8 @@ bool moment_now(const Asked& asked, const Reading& reading, const Sent* sent, Mo
     for (int k = 0; k < Sent::kHead; k++)
       if (own.given >> k & 1) out->joint[k] = (int16_t)d_iround(to_a16(own.head[k]));
   }
-  if (reading.any()) out->at[kRoll] = reading.t.roll, out->at[kPitch] = reading.t.pitch;
+  const PitchRoll<int32_t> at = attitude_of(reading.t);
+  if (reading.any()) out->at[kRoll] = (int16_t)at.roll, out->at[kPitch] = (int16_t)at.pitch;
   return true;
 }
 

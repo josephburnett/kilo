@@ -572,7 +572,7 @@ adapt_max_holds = 3            # holds in one play at most
 near_share = 0.8               # of what stops a move (its room, its band, how much farther off he may get): a near miss from here on. In the recordings the plays stay below it but for those that lurched
 near_deg = 10.0                # deg: ...and where a recording has no room to hold the error against
 surprise_share = 0.25          # of the room: a smaller error is not listed
-pack_off_mv = 150              # mV: a battery reading this far off what the model expects of it (PACK_RESIDUAL) is listed. On this pack none was: the furthest of 40,000 readings run through the model was 130
+pack_off_mv = 100              # mV: a battery reading this far off what the model expects of it (PACK_RESIDUAL) is listed. From the spread on this pack, as often as PACK_RESIDUAL is recorded (8,442 of them made again from b36 to b45, the boots the model was fitted to): the middle within 5, 1 in 100 past 53, 1 in 1,000 past 71, one past 100 (124, in a move of b44). So about one in two hours is the pack's own noise; more is a finding
 match_deg = 4.0                # deg: a move whose every reading is within this of the model matches it
 start_ms = 15000               # ms: the loop's passes before this are the start's (the card, the USB scan)
 told_ms = 500                  # ms: a refusal told twice (the key, the wish, the request) is told within this
@@ -1183,12 +1183,22 @@ no_battery_above_mv = 5000
 #   offsets          accelerometer x, y, z, then gyro x, y, z, in the registers' counts
 [board_imu]
 offsets = [-2199, -257, 727, 82, 23, -17]
-# Whether the attitude is to be believed after the sensor's start: its processor finds level in the first second, and the
-# gyro reads nothing of that. It is when gravity by the attitude and by the accelerometer were this near on every axis
-# (16384 counts a g; 572: 2 deg, loops.cross disagree_gravity_deg) on so many ticks in a row. CHOSEN, not measured: still
-# and settled the two are 0.2 deg apart (sources.gyro gravity_noise_deg); how long the settling takes is in no recording.
+# Whether the attitude is to be believed after the sensor's start: its processor finds level in the first seconds, and the
+# gyro reads nothing of that. It is when the accelerometer pointed where the attitude has up (body/src/core/attitude.h
+# gravity_agrees), to so much, on so many ticks in a row; past the most, it is taken as it is.
+#   settled_counts     off on each axis, at 16384 counts a g: 572 is 2 deg, loops.cross disagree_gravity_deg. The direction
+#                    alone is judged: how long the accelerometer has gravity goes with which way up he is (sources.gyro
+#                    accel_offset_counts), 0.95 g on his end and 1.02 on his back. Of 8,288 samples of him still (b32
+#                    to b45; python -m kilo.logs sources, gravity) 39 were over; by posture, the middle and how many: level
+#                    0.2 deg, 21 of 4,406; nose up as he sits or lies 0.2, 17 of 3,869; on his back 0.1, 0 of 4; leaned over
+#                    0.3, 0 of 7; on his end 1 of 2. On a side: UNMEASURED, no sample of him still there is
+#                    recorded (a start with him lying on each side, limp, for a minute gives it)
+#   settled_ticks      CHOSEN: at rest 1 sample in 200 is over, so ten in a row come at once
+#   settled_most_ticks CHOSEN: 10 s. Of 15 starts he lay still through (b2 to b45) the slowest was within 2 deg of where
+#                    it ended after 6.0 s (b42), the middle one after 2.9
 settled_counts = 572
 settled_ticks = 10
+settled_most_ticks = 500
 
 # Battery (the mind's side; the body's own trips are the BATT_* params). A 2S
 # Li-ion pack, mV of TELEMETRY batt_mv (the board's reading, scaled for its own
@@ -1506,6 +1516,7 @@ counts_per_dps = 16.4
 counts_per_g = 16384.0
 gravity_offset_deg = [0.01, 0.03]  # pitch, roll: the accelerometer's up less the attitude's
 gravity_noise_deg = 0.2
+accel_offset_counts = [770.0, 0.0, -275.0]  # x, y, z: what the accelerometer reads more than gravity on each axis
 attitude_settle_ms = 5000.0  # after the start of a board that does not say so itself (TELEMETRY flag SETTLING)
 [sources.gyro.says]
 sample = "GIVEN: its processor's program makes 100 a second; the board counted 100 in 7402 of 7564 seconds of b38 to b45 (STATS dmp_rate_hz)"
@@ -1515,6 +1526,7 @@ lag = "MEASURED: the gyro summed over loops.cross.window_ms against the attitude
 counts = "GIVEN: the MPU-6050 at 2000 deg/s and 2 g full scale, as the board sets it (body/src/hal/mpu6050.cpp)"
 gravity_offset = "MEASURED: the raw samples of b38 to b45 while he was still (IMU_RAW, one a second): the middle of 7 boots, none further than 0.06"
 gravity_noise = "MEASURED: one sample's, in the same boots"
+accel = "MEASURED: x and z: at rest it has gravity 0.989 long level, 0.975 nose up as he sits or lies, 0.96 on his end, 1.02 on his back (8,288 samples of him still, b32 to b45: kilo.logs.sources, gravity and the zeros): a sphere of 1.006 g about these zeros, 0.003 g left; without one boot or another x 750 to 850, z -245 to -320 (4 samples on his back, all of b44). y is not measured, so 0: anything from -100 to 300 fits, and he lying still on each side for a minute gives it. The attitude is levelled by the same counts, so gravity_offset does not show it: it is off by up to 2.8 deg (worklist 310)"
 attitude_settle = "MEASURED: how long after its start the board's attitude is still loops.cross.disagree_tilt_deg off where the gyro, summed back from its tick 450, has it: 28 starts he lay through (b2 to b45), the last at 4.96 s (b42), 4.08 (b31), 4.0 (b7), the rest sooner, 14 never; left out: b30, where he was in a hand (6.1), and b43's second, whose gyro drifts. Off by 9 to 31 when first heard after a cold start"
 
 [sources.ultrasonic]

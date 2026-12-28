@@ -545,6 +545,7 @@ void Mind::ready_step() {
   if (ready_said_ || ready_held_) return;
   const BodyState& b = link_.state();
   if (!b.has_hello || b.proto_ok != 1 || !b.alive(clock_.now_us(), kBodyLostUs)) return;
+  if (!kilo_.now.reading.settled) return;  // which way up he is is not known: a key's move would be refused
   ready_said_ = true;
   signal(signals::Signal::Ready, "ready");
 }
@@ -557,6 +558,11 @@ void Mind::signal_events() {
     if (remote_.battery_refusals() != key_battery_seen_) signal(signals::Signal::RefusedBattery, "key refused: battery");
     else signal(signals::Signal::Refused, "key refused");
     key_battery_seen_ = remote_.battery_refusals();
+  }
+  // (a posture's key is done when it is asked; waited for in vain while the attitude settles, it is refused after all)
+  if (intent_.counters().gave_up != gave_up_seen_) {
+    gave_up_seen_ = intent_.counters().gave_up;
+    if (!kilo_.now.reading.settled && !kilo_.now.want.pending()) signal(signals::Signal::Refused, "a posture given up: the attitude is not known yet");
   }
   if (righting_on_ && !kilo_.now.owner.posing()) {
     righting_on_ = false;
@@ -710,8 +716,11 @@ void Mind::sense(const kilo_telemetry_t& t) {
   r.heard_us = link_.state().telemetry_at_us;
   r.count++;
   r.t = t;
-  loop_.run<streams::BoardClock>(r.count, 0, &board_clock_, r, board_proto_);
+  loop_.run<streams::BoardClock>(r.count, 0, &board_clock_, r);
   cross::time_reading(board_clock_, &r);
+  loop_.run<streams::Settle>(r.count, 0, &settle_, r, samples_, board_clock_, board_proto_);
+  r.settled = settle_.settled;
+  if (settle_.due) say_settled();
   move_watch_.believe(r.settled);
   kilo_.now.sent.on_reading(r);
   ask_posture();
@@ -757,6 +766,22 @@ void Mind::sense(const kilo_telemetry_t& t) {
   }
   record_posture();
   check_reading(r);
+}
+
+// The attitude is waited for, or believed from now on. Taken without the accelerometer's word, the person beside him is
+// told as for a key that cannot be done: something did not go as it should, he may stand crooked or be refused.
+void Mind::say_settled() {
+  const kilo_rec_settled_t& s = settle_.record;
+  recorder_.typed(KILO_WALK_RECORD_SETTLED, &s, sizeof s);
+  if (s.how == KILO_SETTLED_HOW_WAITS) return;
+  const bool taken = s.how == KILO_SETTLED_HOW_TAKEN;
+  const int32_t off = d_fabs(s.off_pitch) > d_fabs(s.off_roll) ? s.off_pitch : s.off_roll;
+  char deg[12];
+  format_fixed(deg, sizeof deg, off * 10 / 256, 1, true);
+  logf(log_, taken ? LogLevel::Warn : LogLevel::Info, "attitude: %s after %u ms; %u of %u readings failed against the accelerometer, the last by %s deg",
+       taken ? "taken as it is, never confirmed," : s.how == KILO_SETTLED_HOW_PROVEN ? "confirmed after all" : "settled", (unsigned)s.waited_ms,
+       (unsigned)s.failed, (unsigned)s.compared, deg);
+  if (taken) signal(signals::Signal::Refused, "the attitude was never confirmed");
 }
 
 // The mind is about to move him: what he feels meanwhile is his own doing (perception/touch.h).
@@ -882,6 +907,7 @@ void Mind::righting_step() {
   bool wait = false;
   const char* held = lie_spent_                               ? "this spell's get-up is over: B1 or any move key asks again"
                      : now - started_us_ < kAutoRightBootUs   ? "just after the start"
+                     : settle_.unproven()                     ? "the accelerometer never said the attitude is right: B1 or any move key asks"
                      : req_.self_get_up_held() != nullptr     ? req_.self_get_up_held()
                                                               : get_up_held(&wait);
   if (held != nullptr) {

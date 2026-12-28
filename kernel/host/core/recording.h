@@ -20,6 +20,7 @@ struct kr_says_t {
   int32_t senses;    // its format has STILL, RANGE, EXPOSURE and CAMERA_COUNTERS (record/reader.h senses())
   int32_t feels;     // ... TOUCH_EXPECTED and TOUCH_RESIDUAL, by today's percepts (feels())
   int32_t checks;    // ... BOARD_CLOCK, TILT_*, JOINTS_* and SIGHT_* (checks())
+  int32_t settles;   // ... SETTLED (settles())
 };
 
 // A stretch of the recording's bytes (a MARK's word, key or value: of the text it was given).
