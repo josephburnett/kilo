@@ -2,6 +2,7 @@
 #include "engine/rest.h"
 #include "planner/fmath.h"
 #include "state/kilo.h"
+#include "tricks/model.h"
 #include "util/dmath.h"
 
 namespace kilo {
@@ -102,19 +103,17 @@ void tilt_check(const state::Body& body, const state::Reading& r, const Samples&
 
 // ---- the joints against the keys -----------------------------------------------------------------
 
-bool joints_by_keys(const state::Body& body, const state::Sent& sent, uint16_t tick, double angle[kDriven]) {
+bool joints_by_keys(const state::Body& body, const state::Sent& sent, uint16_t tick, bool streams, double angle[kDriven]) {
   using state::Sent;
   for (int j = 0; j < kDriven; j++) angle[j] = kNoKey;
+  const Sent::Own own = sent.at(tick);
+  for (int k = 0; k < Sent::kHead; k++)
+    if (own.given >> k & 1) angle[k] = to_a16(own.head[k]);
   const Sent::Way *a, *b;
   double u;
-  if (!sent.between(tick, &a, &b, &u)) return false;
-  if (b->flags & KILO_POSE_FLAGS_EASE) u = (1 - planner::m_cos((planner::real)u * planner::kPi)) / 2;
-  const uint8_t given = a->given & b->given;
+  if (!streams || !sent.between(tick, &a, &b, &u) || !a->legs || !b->legs) return own.given != 0;
+  if (b->flags & KILO_POSE_FLAGS_EASE) u = (double)tricks::eased((planner::real)u);
   const auto between = [u](double x, double y) { return x + u * (y - x); };
-  if (given & Sent::kPan) angle[0] = between(to_a16(a->pan), to_a16(b->pan));
-  if (given & Sent::kTilt) angle[1] = between(to_a16(a->tilt), to_a16(b->tilt));
-  if (given & Sent::kTail) angle[2] = between(a->tail, b->tail);
-  if (!(given & Sent::kLegs)) return given != 0;
   for (int leg = 0; leg < planner::kLegs; leg++) {
     double v[2][2];  // each way's shoulder and knee
     const uint8_t joint = (uint8_t)(1u << leg);  // KILO_POSE_FLAGS_JOINT_*
@@ -142,8 +141,7 @@ bool joints_by_keys(const state::Body& body, const state::Sent& sent, uint16_t t
 
 void joints_check(const state::Body& body, const Joints& joints, const state::Reading& r, const state::Sent& sent, JointsOff* o) {
   double angle[kDriven];
-  o->any = r.count > 0 && r.t.tick == joints.m.tick && (r.t.flags & KILO_TELEMETRY_FLAGS_STREAM) &&
-           joints_by_keys(body, sent, joints.m.tick, angle);
+  o->any = r.count > 0 && r.t.tick == joints.m.tick && joints_by_keys(body, sent, joints.m.tick, state::streams(r.t), angle);
   if (!o->any) return;
   o->expected.tick = o->residual.tick = joints.m.tick;
   for (int j = 0; j < kDriven; j++) {
@@ -161,10 +159,10 @@ bool head_turned(const state::Body& body, const state::Sent& sent, double tick0,
   const double at[2] = {tick0 - behind, tick1 - behind};
   for (int i = 0; i < 2; i++) {
     const int64_t t = (int64_t)at[i] - (at[i] < 0);
-    const state::Sent::Way a = sent.at((uint16_t)t), b = sent.at((uint16_t)(t + 1));
+    const state::Sent::Own a = sent.at((uint16_t)t), b = sent.at((uint16_t)(t + 1));
     const double u = at[i] - (double)t;
-    pan[i] = body.head.pan_sign * (a.pan + u * (b.pan - a.pan));
-    tilt[i] = a.tilt + u * (b.tilt - a.tilt);
+    pan[i] = body.head.pan_sign * (a.pan() + u * (b.pan() - a.pan()));
+    tilt[i] = a.tilt() + u * (b.tilt() - a.tilt());
   }
   return body.head.pan_sign != 0 || pan[0] == pan[1];
 }

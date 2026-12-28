@@ -21,18 +21,26 @@ const uint8_t* bytes(const Packed& p, uint32_t* n) {
 Worker::Worker(Clock& clock, camera::Camera& camera, const state::Body& body)
     : clock_(clock), camera_(camera), numbers_(body.numbers), runner_(clock, body, notes_) {}
 
-void Worker::heard(const cross::Sample& s) {
+Worker::FromBody* Worker::claim_body(bool sent) {
   FromBody* b = body_.claim();
+  if (b == nullptr) lost_[sent]++;
+  return b;
+}
+
+void Worker::heard(const cross::Sample& s, const state::Reading* r) {
+  FromBody* b = claim_body(false);
   if (b == nullptr) return;
   b->type = 0;
   b->sample = s;
+  b->now = r != nullptr ? *r : state::Reading();
   body_.publish();
 }
 
-void Worker::said(uint8_t type, const uint8_t* payload, uint8_t len, const kilo_telemetry_t& now) {
-  FromBody* b = len <= sizeof(FromBody::payload) ? body_.claim() : nullptr;
+void Worker::said(uint64_t at_us, uint8_t type, const uint8_t* payload, uint8_t len, const state::Reading& now) {
+  FromBody* b = len <= sizeof(FromBody::payload) ? claim_body(true) : nullptr;
   if (b == nullptr) return;
   b->type = type;
+  b->at_us = at_us;
   b->len = len;
   mem_copy(b->payload, payload, len);
   b->now = now;
@@ -41,8 +49,12 @@ void Worker::said(uint8_t type, const uint8_t* payload, uint8_t len, const kilo_
 
 void Worker::take_body() {
   for (const FromBody* b; (b = body_.front()) != nullptr; body_.pop()) {
-    if (b->type == 0) samples_.add(b->sample);
-    else sent_.on_sent(0, b->type, b->payload, b->len, b->now);
+    if (b->type != 0) {
+      sent_.on_sent(b->at_us, b->type, b->payload, b->len, b->now);
+      continue;
+    }
+    samples_.add(b->sample);
+    if (b->now.any()) sent_.on_reading(b->now);
   }
 }
 
@@ -126,6 +138,12 @@ bool Worker::send(record::Recorder& rec, C& from, uint32_t* at, uint8_t kind, ui
 
 void Worker::record(record::Recorder& rec, uint64_t now_us, uint32_t unsaved_seq, uint32_t card_pct) {
   ledger_.record(notes_, rec, now_us);
+  for (int sent = 0; sent < 2; sent++) {
+    if (lost_[sent] == lost_said_[sent]) continue;
+    lost_said_[sent] = lost_[sent];
+    const kilo_rec_shed_t r = {(uint8_t)(sent ? KILO_WALK_RECORD_TX : KILO_WALK_RECORD_RX), KILO_SHED_WHY_SIGHT, 0, lost_[sent]};
+    rec.typed(KILO_WALK_RECORD_SHED, &r, sizeof r);
+  }
   while (const SelfMotionResult* m = motion_.front()) {
     rec.typed(KILO_WALK_RECORD_MOTION, &m->motion, sizeof m->motion);
     if (blocks_every_.due(now_us)) {

@@ -69,11 +69,12 @@ struct JointsOff {
   kilo_rec_joints_expected_t expected = {};
   kilo_rec_joints_residual_t residual = {};
 };
-// Where the keys have each joint (JOINTS' order) at a tick, in a16; what they do not say: KILO_JOINT_OFF. False: nothing.
+// Where the commands have each joint (JOINTS' order) at a tick, in a16: the head always, the legs while a stream has
+// them (streams: the reading of that tick says so); what they do not say: kNoKey. False: nothing.
 constexpr int kDriven = sizeof(kilo_joints_t::angle) / sizeof(int16_t);
 constexpr int16_t kNoKey = INT16_MIN;
-bool joints_by_keys(const state::Body& body, const state::Sent& sent, uint16_t tick, double angle[kDriven]);
-// (reading: the TELEMETRY of the same tick, which says whether the keys have the joints)
+bool joints_by_keys(const state::Body& body, const state::Sent& sent, uint16_t tick, bool streams, double angle[kDriven]);
+// (reading: the TELEMETRY of the same tick)
 void joints_check(const state::Body& body, const Joints& joints, const state::Reading& reading, const state::Sent& sent, JointsOff* out);
 
 // Where the head was between two of the board's ticks, as late as the servos follow its keys (deg: pan + left, tilt + nose

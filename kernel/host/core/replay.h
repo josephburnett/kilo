@@ -2,7 +2,7 @@
 // and battery_now of the control loop, the watch's three, self_motion of sight), with the model's numbers as they are or others. It takes
 // the recording's records one by one, in their order: the TELEMETRY, EVENTs and HELLOs received, and PRIOR, which
 // lies after the TELEMETRY it was first told with and before the next frame received or sent; so a TELEMETRY is run
-// once the next of them has come, or at finish(). Of the frames sent POSE and SET_HEAD count (state/pose.h Sent). A POSTURE or a BATTERY record lies after what it was made of; of a
+// once the next of them has come, or at finish(). Of the frames sent those state/pose.h Sent takes count. A POSTURE or a BATTERY record lies after what it was made of; of a
 // BATTERY's making only the time is taken, for the pack at rest's window moves on with it; of a POSTURE only what
 // was asked, in a recording from before PRIOR (its head and its lying are not told then).
 // The watch (play_expect, play_residual, play_judge) runs at each EXPECTED, on what it ran on: the path of the last
@@ -365,9 +365,9 @@ class Replay {
     }
     if (kind == KILO_WALK_RECORD_TX && n >= 2) {
       if (data[0] == KILO_MSG_HELLO_REQ) hello_asked_ = true;
-      if (data[0] != KILO_MSG_POSE && data[0] != KILO_MSG_SET_HEAD) return false;
+      if (!state::Sent::takes(data[0])) return false;
       const bool ran = told_ && finish();  // (no PRIOR yet: what was asked may still come)
-      sent_.on_sent(t_us, data[0], data + 2, (uint8_t)(n - 2), waiting_ ? next_.t : reading_.t);
+      sent_.on_sent(t_us, data[0], data + 2, (uint8_t)(n - 2), waiting_ ? next_ : reading_);
       return ran;
     }
     if (kind != KILO_WALK_RECORD_RX || n < 2) return false;
@@ -383,6 +383,7 @@ class Replay {
       memcpy(&next_.t, data, n < sizeof next_.t ? n : sizeof next_.t);
       waiting_ = true;
       readings_[heard_++ % kReadings] = next_;
+      sent_.on_reading(next_);
     } else if (type == KILO_MSG_EVENT && n == sizeof(kilo_event_t)) {
       kilo_event_t e;
       memcpy(&e, data, sizeof e);
@@ -430,7 +431,7 @@ class Replay {
   const perception::PerceptEvents* felt_ = nullptr;
   state::Reading reading_, next_;
   state::Prior prior_ = {};
-  state::Sent sent_;
+  state::Sent sent_{body_.numbers};
   power::BoardSaid said_;
   bool waiting_ = false, told_ = false, had_hello_ = false, hello_asked_ = false;
   watch::Path path_;

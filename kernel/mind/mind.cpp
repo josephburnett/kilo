@@ -681,14 +681,14 @@ void Mind::sense(const kilo_telemetry_t& t) {
   r.at_us = link_.state().telemetry_at_us;
   r.count++;
   r.t = t;
+  kilo_.now.sent.on_reading(r);
   ask_posture();
   state::Prior p;
   p.asked = (uint8_t)kilo_.now.asked.now().cmd();
   p.lying = kilo_.laid_down() ? 1 : 0;
-  p.head_tilt = (int16_t)d_iround(head_tilt_now() * 16);
+  p.reserved = 0;
   p.ahead_mm = (uint16_t)d_iround(guard_.ahead_mm() * 16);
-  if (r.count == 1 || p.asked != prior_.asked || p.lying != prior_.lying || p.head_tilt != prior_.head_tilt ||
-      p.ahead_mm != prior_.ahead_mm)
+  if (r.count == 1 || p.asked != prior_.asked || p.lying != prior_.lying || p.ahead_mm != prior_.ahead_mm)
     recorder_.typed(KILO_WALK_RECORD_PRIOR, &p, sizeof p);
   prior_ = p;
   const state::Sensed& s = kilo_.now.sensed;
@@ -870,10 +870,10 @@ void Mind::righting_step() {
 }
 
 void Mind::on_frame(bool tx, uint8_t type, uint8_t seq, const uint8_t* payload, uint8_t len, uint64_t now) {
-  if (tx) kilo_.now.sent.on_sent(now, type, payload, len, kilo_.now.reading.t);
+  if (tx) kilo_.now.sent.on_sent(now, type, payload, len, kilo_.now.reading);
   if (recorder_.attached()) recorder_.on_frame(tx, type, seq, payload, len, now);
   if (!tx) check_frame(type, payload, len);
-  else if (vision_ != nullptr && (type == KILO_MSG_POSE || type == KILO_MSG_SET_HEAD)) vision_->said(type, payload, len, kilo_.now.reading.t);
+  else if (vision_ != nullptr && state::Sent::takes(type)) vision_->said(now, type, payload, len, kilo_.now.reading);
 }
 
 // ---- his sources held against each other (cross/checks.h) ------------------------------------------
@@ -886,7 +886,7 @@ void Mind::check_reading(const state::Reading& r) {
   }
   const cross::Sample s = cross::sample_of(r.t, board_clock_.clock.tick(), board_clock_.taken_us);
   samples_.add(s);
-  if (vision_ != nullptr) vision_->heard(s);
+  if (vision_ != nullptr) vision_->heard(s, &r);
   loop_.run<streams::TiltCheck>(r.count, 0, &tilt_, r, samples_, board_clock_);
   if (tilt_.gyro) recorder_.typed(KILO_WALK_RECORD_TILT_EXPECTED, &tilt_.expected, sizeof tilt_.expected);
   if (tilt_.any()) recorder_.typed(KILO_WALK_RECORD_TILT_RESIDUAL, &tilt_.residual, sizeof tilt_.residual);
@@ -1229,23 +1229,7 @@ void Mind::metric_line(uint32_t i, char* out, uint32_t n) {
 
 // ---- the distance guard ---------------------------------------------------------------------
 
-// The SET_HEAD goal's pan (field 2) or tilt (field 4), degrees; 0 when not held.
-// Where the head's tilt is now (degrees, + nose up): a trick's (the last key the player sent that holds it),
-// else the SET_HEAD hold, else the posture's own (SIT -20, REST -80: spec [[postures]]).
-double Mind::head_tilt_now() const {
-  double d = 0;
-  if (kilo_.now.owner.playing() && player_.head_tilt(&d)) return d;
-  const Goal* h = const_cast<SerialLink&>(link_).goal(KILO_MSG_SET_HEAD);
-  if (h != nullptr && h->payload[1] == KILO_HEAD_MODE_HOLD) {
-    int16_t v = (int16_t)(h->payload[4] | (h->payload[5] << 8));
-    if (v != KILO_HEAD_NOT_HELD) return from_a16((double)v);
-  }
-  const Goal* g = const_cast<SerialLink&>(link_).goal(KILO_MSG_SET_POSTURE);
-  engine::Joints j;
-  if (g != nullptr && engine::posture_joints(g->payload[1], &j)) return (double)j.a[1];
-  return 0;
-}
-
+// The SET_HEAD goal's pan (field 2) or tilt (field 4), degrees; 0 when not held. (Where the head is: Kilo::now.sent.)
 double Mind::head_held(int field) const {
   const Goal* g = const_cast<SerialLink&>(link_).goal(KILO_MSG_SET_HEAD);
   if (g == nullptr || g->payload[1] != KILO_HEAD_MODE_HOLD) return 0;

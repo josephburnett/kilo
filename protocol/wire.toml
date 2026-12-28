@@ -1229,6 +1229,7 @@ RECORDED_AGAIN = 0             # there is room again
 RAM = 1                        # too much waits for the card ([loops.sight] shed_*_kb)
 CARD = 2                       # the card is nearly full of recordings nobody has fetched ([loops.sight] shed_*_pct)
 NOTES = 3                      # the worker's small records came faster than the loop took them
+SIGHT = 4                      # recorded, but sight's core had no room for it: what the pictures are held to lacks it (kind RX: motion samples, TX: frames that move the joints)
 
 [flags.picture_flags]          # rec_picture.flags
 DIGEST = 0                     # the bytes are not here: a picture_digest in their place (the repository's filter)
@@ -1654,7 +1655,7 @@ texts = []
 fields = [
   { name = "asked", type = "u8", enum = "estimate_cmd", note = "the posture asked of the body, or left in" },
   { name = "lying", type = "u8", note = "1: lying with the head down (REST or LIMP asked and no walk, or limp by itself): what the distance sensor reads is the floor" },
-  { name = "head_tilt", type = "i16", unit = "a16", note = "where the head's tilt is held, nose up +" },
+  { name = "reserved", type = "i16", note = "0 (older recordings: where the head's tilt was held, which POSE, SET_HEAD and SET_POSTURE say themselves)" },
   { name = "ahead_mm", type = "u16", unit = "mm", scale = 16, note = "the room ahead a forward walk needs now (kernel guard/guard.h ahead_mm)" },
 ]
 

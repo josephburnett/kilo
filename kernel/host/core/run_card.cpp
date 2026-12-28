@@ -773,7 +773,7 @@ class Maker {
       kr_health& h = count(pictures ? "pictures not kept" : "records not kept", records, "records");
       std::map<uint8_t, int64_t> last;  // SHED counts since the boot
       for (const auto& s : sheds) {
-        if (kept_as_digest(s.v.kind) != pictures) continue;
+        if (kept_as_digest(s.v.kind) != pictures || s.v.why == KILO_SHED_WHY_SIGHT) continue;
         if (s.v.why != KILO_SHED_WHY_RECORDED_AGAIN) one(&h, s.t_us, 0);
         last[s.v.kind] = std::max<int64_t>(last[s.v.kind], s.v.count);
       }
@@ -783,6 +783,16 @@ class Maker {
         names += (names.empty() ? "" : ", ") + std::to_string(k.second) + " " + kilo_walk_record_name(k.first);
       }
       say(h.detail, names);
+    }
+    {
+      kr_health& h = count("readings sight did not get", records, "records");
+      std::map<uint8_t, int64_t> last;
+      for (const auto& s : sheds) {
+        if (s.v.why != KILO_SHED_WHY_SIGHT) continue;
+        one(&h, s.t_us, 0);
+        last[s.v.kind] = std::max<int64_t>(last[s.v.kind], s.v.count);
+      }
+      for (const auto& k : last) h.count += k.second;
     }
     const auto timings = r_.of<kilo_rec_timing_t>(KILO_WALK_RECORD_TIMING);
     // every run of a camera stage is a TIMING; a control loop's are added up in TIMES, and one over its budget a TIMING too

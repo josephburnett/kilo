@@ -10,15 +10,13 @@ void state_estimate(const Body& body, const Reading& r, const Prior& prior, cons
   const kilo_telemetry_t& t = r.t;
   s->still.on_telemetry(r.at_us, t);
 
-  // the beam's tilt below level: the head held down, plus the body nose down
-  const double down = from_a16((double)t.pitch - (double)prior.head_tilt);
-  s->floor_mm = prior.lying ? -1 : s->range.floor_from(down);
-  s->range.feed((double)r.at_us / 1e6, t.dist_mm, (t.flags & KILO_TELEMETRY_FLAGS_DIST_FRESH) != 0, s->floor_mm,
-                (double)prior.ahead_mm / 16);
   // his own motion as the servos show it now: the commands of their dead time ago
-  const Sent::Way own = sent.at((uint16_t)(t.tick - (uint16_t)body.lag_ticks(KILO_TICK_MS)));
-  s->approach.feed((double)r.at_us / 1e6, s->range, from_a16((double)t.rate_yaw), own.pan, from_a16((double)t.pitch) - own.tilt,
-                   own.ahead_mm);
+  const Sent::Own own = sent.at((uint16_t)(t.tick - (uint16_t)body.lag_ticks(KILO_TICK_MS)));
+  // the beam's tilt below level: the head held down, plus the body nose down
+  const double down = from_a16((double)t.pitch) - own.tilt();
+  s->floor_mm = prior.lying ? -1 : s->range.floor_from(down);
+  s->range.feed((double)r.at_us / 1e6, t, s->floor_mm, (double)prior.ahead_mm / 16);
+  s->approach.feed((double)r.at_us / 1e6, s->range, from_a16((double)t.rate_yaw), own.pan(), down, own.ahead_mm);
 
   s->reflex = t.mode == KILO_MODE_FALLEN;
   s->board_rest = t.mode == KILO_MODE_IDLE && !servos_off(t) && !streams(t) && t.support == 0;
