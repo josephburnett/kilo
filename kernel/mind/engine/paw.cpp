@@ -30,10 +30,10 @@ real sigma(int leg) { return planner::kFront[leg] ? (real)1.0 : (real)-1.0; }
 
 // A foot (x, z) as the leg's two joints (degrees, OpenCat convention: core/ik.h before the per-joint dir).
 void angles(const BodyModel& m, int leg, real x, real z, int* sh, int* kn) {
-  real t1, t2;
-  m.ik(leg, x, z, &t1, &t2);
-  *sh = round_i(-degrees(t1));
-  *kn = round_i(-(degrees(t2) - sigma(leg) * 90));
+  real s, k;
+  leg_joints(m, leg, x, z, &s, &k);
+  *sh = round_i(s);
+  *kn = round_i(k);
 }
 
 struct Pose {

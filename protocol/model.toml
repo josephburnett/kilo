@@ -948,6 +948,31 @@ shed_reduced_kb = 8192         # ... and REDUCED ones and BLOCKS (at most 1/2 of
 shed_raw_pct = 75              # of the card's room taken by boots nobody has fetched: from here no RAW ...
 shed_reduced_pct = 90          # ... and from here no REDUCED or BLOCKS, so sight never pushes out the body's records
 
+# His sources held against each other (cross/checks.h on Kilo; learn/lag.h over a recording): over how long two are
+# compared, and how the delay between them is looked for. What each source is off by is [sources].
+[loops.cross]
+window_ms = 400                # ms: the gyro is summed over this, then held against the board's attitude: long enough to turn some degrees, too short for its drift to show
+gap_ms = 100                   # ms: samples further apart than this say nothing of what lay between
+gravity_from = 0.9             # g: the accelerometer has nothing but gravity from this ...
+gravity_to = 1.1               # g: ...to this
+lag_from_ms = -200             # ms: a delay is looked for from this ...
+lag_to_ms = 600                # ms: ...to this ...
+lag_step_ms = 5                # ms: ...in these steps
+part_pairs = 30                # comparisons in a part of a recording, each of which gives a delay of its own
+parts_min = 3                  # parts a delay is known from at least; its spread is theirs
+corr_min = 0.9                 # a part's delay counts when the two sources are this alike at it
+moved_min = 3.0                # ...and when they moved this many times the noise that is left between them
+least_deg = 1.0                # deg: a comparison counts when he, a joint or a picture turned at least this far in it ...
+least_mm = 15.0                # mm: ...or his feet pushed him this far
+disagree_tilt_deg = 5.0        # deg: the attitude is another than the gyro says from this on ...
+disagree_gravity_deg = 2.0     # deg: ...than the accelerometer says ...
+disagree_joint_deg = 1.0       # deg: ...a joint than its keys say, where the board added nothing ...
+disagree_roll_deg = 2.0        # deg: ...a picture's turn than the gyro and the head say
+disagree_late_ms = 20.0        # ms: a reading read this much later than it was taken: a tick
+clock_min_s = 100              # s: the board's second is held against the mind's over this much at least
+lag_tol_ms = 5.0               # ms: the model's delay is another than the recordings' from this on (and from their spread on)
+lag_boots_min = 3              # boots a delay is said to be another than the model's from
+
 # The original firmware's tricks (engine/skill.h).
 [loops.tricks]
 pace_pct = 50                  # they play at this % of its speed: 100 = its transform() pace, 50 = every move and pause twice as long (its own pace is too fast for him)
@@ -1151,7 +1176,7 @@ offsets = [-2199, -257, 727, 82, 23, -17]
 # supply: body/src/core/battery.h). Every mark below is judged against one value,
 # the pack at rest (the highest reading of the last 20 s: moving legs only pull
 # the reading down), which the mind keeps in one place (kernel power/battery.h
-# Battery, recorded as now_battery whenever it changes).
+# Battery, recorded as PACK_STATE whenever it changes).
 #   curve_mv, curve_pct  the resting curve, pack mV -> percent, interpolated
 #                 linearly and clamped at both ends (est.; replace with a measured
 #                 curve for Kilo's ZCF503060 pack): a percent only to show
@@ -1446,6 +1471,89 @@ walk_stop_decel_mm_s2 = 400.0
 trot_stop_decel_mm_s2 = 700.0
 stop_slack_mm = 5.0
 crawl_stop_mm = 20.0
+
+# What his sources are worth ([stream_sources]: one table each): held against what, how far off (offset), how noisy and how
+# late. A number is `<word>_<unit>`, and `says.<word>` where it comes from: MEASURED: from which recordings and how
+# (`python -m kilo.logs sources` measures them again); GIVEN: by its maker, or by the program that sets it; UNMEASURED: what
+# would measure it, and the number, where a stage reads it, is 0; NONE: there is no such number. A lag is how much later than
+# `against` it says the same (- earlier).
+[sources.gyro]
+against = "the attitude the board makes of it (PITCH, ROLL)"
+offset_dps = [0.06, -0.06, -0.05]  # pitch, roll, yaw
+noise_dps = 0.07
+lag_ms = -4.1
+counts_per_dps = 16.4
+counts_per_g = 16384.0
+gravity_offset_deg = [0.01, 0.03]  # pitch, roll: the accelerometer's up less the attitude's
+gravity_noise_deg = 0.2
+[sources.gyro.says]
+offset = "MEASURED: the middle of 44 boots' (b1 to b45), each over the stretches with every rate under loops.still.level_dps; yaw is -0.4 to -0.7 in eleven of them, which hold little stillness: the heading hold learns its own (loops.heading offset_*)"
+noise = "MEASURED: in the same stretches, a sixteenth is the least TELEMETRY can say; the middle of 44 boots"
+lag = "MEASURED: the gyro summed over loops.cross.window_ms against the attitude's change, 23 boots (b2 to b44): the middle, spread 1.8 ms, all from -7.5 to +3.9: the attitude follows its gyro that much later"
+counts = "GIVEN: the MPU-6050 at 2000 deg/s and 2 g full scale, as the board sets it (body/src/hal/mpu6050.cpp)"
+gravity_offset = "MEASURED: the raw samples of b38 to b45 while he was still (IMU_RAW, one a second): the middle of 7 boots, none further than 0.06"
+gravity_noise = "MEASURED: one sample's, in the same boots"
+
+[sources.ultrasonic]
+against = "how far his feet have pushed him ahead (POSE)"
+noise_mm = 0.0
+lag_ms = 0.0
+[sources.ultrasonic.says]
+offset = "UNMEASURED: he stands square to a flat wall at three distances taken with a tape, from the sensor's front"
+noise = "MEASURED: he still and what is ahead of him still: the same millimetre again in 38 of 43 boots (b1 to b45), 6 mm at most (b4)"
+lag = "UNMEASURED: his walks say nothing of it (15 boots, b19 to b44: the range and his feet's push are alike to 0.5 at best, for other things come into the beam as he rocks): straight at a flat wall from 1.5 m, the speed changed on the way, the head held still"
+
+[sources.pack]
+against = "a meter on the pack; BATTERY_MV's lag: against BATTERY_RAW"
+noise_mv = 12.0
+lag_ms = 1550.0
+[sources.pack.says]
+offset = "UNMEASURED: a multimeter on the pack's leads while he stands, beside the reading of that moment, full and near empty"
+noise = "MEASURED: BATTERY_RAW from one sample to the next in b45, in which he lay still; 43 in b44, in which he moved"
+lag = "GIVEN: the board's filter of BATTERY_MV ([board_battery] filter_shift over sample_ticks); BATTERY_RAW has none"
+
+[sources.remote_eye]
+against = "a film of a finger on the key and his eyes"
+[sources.remote_eye.says]
+offset = "NONE: a key is a code"
+noise = "NONE: a code that comes through wrong is no key"
+lag = "UNMEASURED: from the press to the EVENT: a film of the key and of the eyes' answer, less the mind's own part of it (KEY to SET_EYES in the recording)"
+
+[sources.board]
+against = "the mind's clock; what it puts out to the joints: the keys sent"
+offset_ppm = 48.0
+noise_ms = 0.8
+lag_ms = 0.5
+[sources.board.says]
+offset = "MEASURED: his second is that much longer than the mind's: 32 boots of over 100 s, 30 to 70 by boot"
+noise = "MEASURED: how much later than the least delayed of late a reading is read, the middle of 45 boots; 10 ms in a pass that is held up, and now and then a tick and more (kilo.logs.sources)"
+lag = "MEASURED: JOINTS against the keys at its tick, where the board adds nothing: b32, b35, b44, 0.1 to 1.0: none. From the tick to the first byte the mind can read it is not known (the board's tick, TICK_LOAD, and the frame's 2 ms on the wire): every source on the board shares it, so only the camera's lag has it in it"
+
+[sources.mind]
+against = "itself: its clock is the one every other is held to"
+[sources.mind.says]
+offset = "NONE: by definition"
+noise = "NONE: by definition"
+lag = "NONE: what it commands is recorded as it is sent; how late the servos follow is model.servo_lag_ms and servo_tau_ms"
+
+[sources.pi]
+against = "a meter on the Pi's 5 V"
+[sources.pi.says]
+offset = "UNMEASURED: at what voltage its under-voltage flag comes on: a meter on the 5 V pins while the pack runs down"
+noise = "NONE: a flag"
+lag = "NONE: it is asked once a second, and keeps what came between (the since-boot bits)"
+
+[sources.camera]
+against = "the gyro and the head's keys"
+noise_ms = 0.001
+lens_px_per_deg = 0.0          # of the reduced picture ([loops.sight] picture_bin 8: 80 x 60)
+lag_ms = 0.0
+[sources.camera.says]
+offset = "UNMEASURED: how it sits in the head: what is left of the picture's turn when he pans, once the lens is known"
+noise = "MEASURED: from one frame's time to the next, 61.704 ms: b44 and b45, 5500 frames; the lines of one frame are read one after another over most of that"
+lens = "UNMEASURED: b44 and b45 have no MOTION and their pictures are not on every machine: the first boot that records MOTION with the head panned gives it (kilo.logs.sources, picture x: scale)"
+lag = "UNMEASURED: the same boot (kilo.logs.sources, picture roll and x: lag)"
+exposure_lag = "UNMEASURED: how many frames after EXPOSURE a picture is the first exposed so: the pictures' brightness against EXPOSURE in that boot"
 
 # What each number is, for `kilo model show`: [what, unit, where it comes from].
 # Python only (MODEL_ABOUT); keys are "name" for [model] and "table.name" below it.

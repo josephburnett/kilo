@@ -100,7 +100,7 @@ namespace {
 int says_of(const kc_replay* r, bool ran, kc_stages_says* o) {
   if (!ran) return 0;
   const kilo::state::Sensed& s = r->run.sensed();
-  const kilo_now_battery_t& b = r->run.battery().now();
+  const kilo::power::PackNow& b = r->run.battery().now();
   *o = {};
   const kilo::intent::Estimate& e = s.estimator.estimate();
   o->at_us = r->run.reading().at_us;
@@ -147,7 +147,7 @@ int says_of(const kc_replay* r, bool ran, kc_stages_says* o) {
   o->board_low = b.board_low;
   o->board_critical = b.board_critical;
   o->rested_mv = b.rested_mv;
-  o->need_mv = b.need_mv;
+  o->need_mv = r->run.battery().marks().need_mv;
   return 1;
 }
 }  // namespace

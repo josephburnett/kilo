@@ -427,6 +427,13 @@ class Mind final : public LinkListener,
   stream::Notes loop_notes_;
   stream::Runner loop_;
   stream::Ledger loop_ledger_;
+  // His sources held against each other (cross/checks.h): what came of the motion sensor, and each check's own.
+  void check_reading(const state::Reading& r);
+  void check_frame(uint8_t type, const uint8_t* payload, uint8_t len);
+  cross::BoardClock board_clock_;
+  cross::Samples samples_;
+  cross::Tilt tilt_;
+  cross::JointsOff joints_off_;
   watch::Watch move_watch_;  // what he does against the model: the walker's, the player's
   engine::Walker walker_;
   tricks::TrickPlayer player_;
@@ -453,7 +460,8 @@ class Mind final : public LinkListener,
   uint64_t battery_at_us_ = 0;          // battery_now ran last
   uint64_t draw_said_us_ = 0;           // PACK_EXPECTED recorded last (0: none), and what drew then
   uint8_t draw_load_ = 0;
-  kilo_now_battery_t battery_said_ = {};  // Kilo's battery and posture as last recorded
+  bool battery_said_once_ = false;
+  kilo_rec_pack_state_t battery_said_ = {};  // Kilo's battery and posture as last recorded
   kilo_now_posture_t posture_said_ = {};
   bool posture_said_once_ = false;
   void sense(const kilo_telemetry_t& t);  // Kilo::now.reading and .sensed, every TELEMETRY

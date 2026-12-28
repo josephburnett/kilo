@@ -376,7 +376,8 @@ def validate_host(spec: dict) -> None:
 
 STREAM_KEYS = {"kind", "from", "of", "rec", "msg", "field", "hz", "card", "network", "repository", "gives_way",
                "mind", "laptop", "slot", "every", "bytes"}
-STAGE_KEYS = {"code", "doc", "id", "fn", "budget_us", "lossless", "loop", "work"}
+STAGE_KEYS = {"code", "doc", "id", "fn", "budget_us", "lossless", "loop", "work", "whole"}
+MOST_STAGES = 32
 SINKS = ("card", "network", "repository")
 
 
@@ -409,6 +410,38 @@ def check_limits(spec: dict) -> None:
         seen.add((name, b["body"], b["design"]))
 
 
+SOURCE_WORDS = ("MEASURED: ", "GIVEN: ", "UNMEASURED: ", "NONE: ")
+SAYS_A_NUMBER = SOURCE_WORDS[:2]
+
+
+def source_numbers(spec: dict) -> dict:
+    """[sources]' numbers, a table a source, without the words."""
+    return {n: {k: v for k, v in r.items() if k not in ("against", "says")} for n, r in spec["sources"].items()}
+
+
+def check_sources(spec: dict) -> None:
+    """[sources]: a table for each of [stream_sources]: what it is held against, and of each of its numbers (each belongs to
+    the word of `says` its name begins with; offset, noise and lag always have one) where it comes from, or what would measure it: then it is 0. GIVEN: by its maker or by the program that sets it."""
+    if set(spec["sources"]) != set(spec["stream_sources"]):
+        raise SpecError(f"sources: a table for each of [stream_sources]: {sorted(set(spec['sources']) ^ set(spec['stream_sources']))}")
+    for n, numbers in source_numbers(spec).items():
+        r = spec["sources"][n]
+        says = r.get("says", {})
+        if not isinstance(r.get("against"), str) or not {"offset", "noise", "lag"} <= set(says):
+            raise SpecError(f"sources.{n}: against, and says of offset, noise and lag at least")
+        used = set()
+        for k, v in numbers.items():
+            word = max((w for w in says if k == w or k.startswith(w + "_")), key=len, default=None)
+            if word is None or not all(isinstance(x, float) for x in (v if isinstance(v, list) else [v])):
+                raise SpecError(f"sources.{n}.{k}: decimal numbers, whose name begins with a word of says")
+            used.add(word)
+            if not says[word].startswith(SAYS_A_NUMBER) and any(v if isinstance(v, list) else [v]):
+                raise SpecError(f"sources.{n}.{k}: not measured, so it is 0")
+        for w, text in says.items():
+            if not text.startswith(SOURCE_WORDS) or text.startswith(SAYS_A_NUMBER) and w not in used:
+                raise SpecError(f"sources.{n}.says.{w}: MEASURED: or GIVEN: with its number, UNMEASURED: or NONE:")
+
+
 def stage_enum(spec: dict) -> None:
     """[enums.stage], from [stages] (rec_timing.stage)."""
     spec["enums"]["stage"] = {n.upper(): r["id"] for n, r in spec["stages"].items()}
@@ -428,8 +461,8 @@ def validate_streams(spec: dict) -> None:
                       ("record kinds", list(spec["enums"]["walk_record"].values()))):
         if len(set(ids)) != len(ids):
             raise SpecError(f"streams: {what} {sorted({i for i in ids if ids.count(i) > 1})} are taken twice")
-    if not all(isinstance(s.get("id"), int) and 0 <= s["id"] <= 0xFF for s in stages.values()):
-        raise SpecError("streams: a stage's id is 0..255 (a number no stage has is left out: kLoop, kBudgetUs)")
+    if not all(0 <= s["id"] < MOST_STAGES for s in stages.values() if "id" in s):
+        raise SpecError(f"streams: a stage id is under {MOST_STAGES} (each has its place in memory)")
     if set(spec["slots"]) - set(msgs):
         raise SpecError(f"streams: [slots] is of body link messages, one of {sorted(spec['slots'])} is not")
     for n, st in makers.items():
@@ -485,12 +518,12 @@ def validate_streams(spec: dict) -> None:
         raise SpecError(f"streams: no row for {', '.join(lost)}")
 
 
-def slot_of(spec: dict, stream: str) -> tuple[str, str] | None:
+def slot_of(spec: dict, stream: str, whole: bool = False) -> tuple[str, str] | None:
     """The C++ type a stream lies in memory as and what its argument is called: its own `slot`, or that of the
     body link frame it rides in ([slots]), one argument for all the values of the frame and for the frames that lie
-    in one type."""
+    in one type. whole: the frame's also for a value with a slot of its own."""
     r, slots = spec["streams"][stream], spec["slots"]
-    if "slot" in r:
+    if "slot" in r and not (whole and r.get("msg") in slots):
         return r["slot"], stream.lower()
     t = slots.get(r.get("msg"))
     return (t, next(m for m in slots if slots[m] == t).lower()) if t else None
@@ -530,7 +563,7 @@ def gen_streams_h(spec: dict) -> str:
     L += ["", "namespace kilo {", "namespace streams {", ""]
     for n, s in run.items():
         out, row = next((k, r) for k, r in spec["streams"].items() if r["from"] == n)
-        ins = list(dict.fromkeys(slot_of(spec, i) for i in dict.fromkeys(row["of"])))
+        ins = list(dict.fromkeys(slot_of(spec, i, s.get("whole", False)) for i in dict.fromkeys(row["of"])))
         for i in {i for i in row["of"] if row["of"].count(i) == 2}:  # its newest item and the one before it
             t, v = slot_of(spec, i)
             ins.insert(ins.index((t, v)) + 1, (t, f"{v}_before"))
@@ -552,10 +585,11 @@ def gen_streams_h(spec: dict) -> str:
           "// ... and a place for each that does, for what is kept of it.", f"constexpr uint32_t kGivers = {len(ways)};",
           "constexpr uint32_t giver(uint8_t kind) {",
           "  return " + " : ".join(f"kind == KILO_WALK_RECORD_{k} ? {i}" for i, (_, k) in enumerate(ways)) + " : kGivers;", "}", ""]
-    by_id = {s["id"]: s for s in run.values()}
-    by_id = [by_id.get(i, {"budget_us": 0}) for i in range(max(by_id) + 1)]  # (0 us: no stage has the number)
+    # (an id nothing has: a budget of 0)
+    of_id = {s["id"]: s for s in run.values()}
+    by_id = [of_id.get(i, {"budget_us": 0}) for i in range(max(of_id) + 1)]
     L += [f"constexpr uint32_t kRecordKinds = {max(spec['enums']['walk_record'].values()) + 1};  // enum walk_record's, 0 with them",
-          f"constexpr uint32_t kStages = {len(by_id)};",
+          f"constexpr uint32_t kStages = {len(by_id)};  // enum stage's; one nothing has: no budget",
           "constexpr bool kLoop[kStages] = {" + ", ".join("true" if s.get("loop") else "false" for s in by_id) + "};",
           "constexpr uint32_t kBudgetUs[kStages] = {" +
           ", ".join(str(s["budget_us"]) for s in by_id) + "};", "",
@@ -872,6 +906,7 @@ def validate_shared(spec: dict) -> None:
             raise SpecError(f"battery.pack.moves.{name}: its plays from boot {e['first_boot']}, before the pack "
                             f"(since_boot {pack['since_boot']}): a new pack empties moves")
     check_limits(spec)
+    check_sources(spec)
     md = spec["model"]
     if set(md) != set(MODEL_KEYS) | set(MODEL_TABLES) | {"about"}:
         raise SpecError("model: unexpected or missing keys")
@@ -962,7 +997,7 @@ def model_flat(md: dict, but: tuple[str, ...] = ()) -> list[tuple[str, object]]:
 # The tables of [loops] and [model] whose readers are all handed the Numbers (kilo_model.h: the stages): no macro
 # of them is made. A table belongs here once nothing reads its macros: mind/tests/test_one_model.py has every macro read.
 HANDED = ("loops.still", "loops.posture", "loops.range", "loops.battery", "loops.sight", "loops.watch", "loops.drives",
-          "loops.choose", "loops.behave", "loops.percepts", "loops.intent", "loops.guard", "model.sensor", "model.camera", "model.camera_motion")
+          "loops.choose", "loops.behave", "loops.percepts", "loops.intent", "loops.guard", "loops.cross", "model.sensor", "model.camera", "model.camera_motion")
 
 
 def loops_flat(spec: dict, but: tuple[str, ...] = ()) -> list[tuple[str, object]]:
@@ -1542,6 +1577,7 @@ def gen_model_h(spec: dict) -> str:
         "joints": rows("joints", ("lo", "hi")),
         **{t: spec[t] for t in ("gait", "balance", "body_pose", "fall", "reflex", "head", "alive", "loops", "designs",
                                 "board_battery", "battery")},
+        "sources": source_numbers(spec),
         "model": {**{k: md[k] for k in MODEL_KEYS}, **{t: {k: md[t][k] for k in keys} for t, keys in MODEL_TABLES.items()}}}
     # a number of [model] is the planner's real; elsewhere an integer is an integer
     fields: list[str] = []

@@ -111,6 +111,20 @@ stages FILE` runs the same code over a recording, says where it now gives
 something else than he recorded, and with `--set` shows what another number
 would have made of the same readings.
 
+His sources are held against each other by four stages (`kernel/mind/cross/checks.h`), which
+watch and record and change nothing he does. When each reading of the
+board was taken, by the mind's clock (`BOARD_CLOCK`). His attitude as the
+gyro's samples carry it on from a moment before, less the board's, and the
+accelerometer's up less it while he is still (`TILT_*`). The joints as the
+keys sent have them, less what the board puts out (`JOINTS_*`). How a
+picture should have moved by the gyro and the head, less how it did
+(`SIGHT_*`), on sight's core. What each source is off by, how noisy and how
+late it is, is `[sources]` in the model, each number measured or marked as
+not measured with what would measure it. `python -m kilo.logs sources` runs
+the checks over a recording, says where two sources disagree and when, and
+measures each lag again (`kernel/mind/learn/lag.h`: one way for every pair);
+`refresh` says when a lag is no longer the model's.
+
 What makes a stream without being run this way is listed in the table as a
 part, not a stage: the walking engine, the camera's state, and the board's
 own fusion and balance.
@@ -387,7 +401,7 @@ Every move takes the same path, whoever asked for it.
    keeps the last reading, the pack at rest, the level judged against these
    marks and the tired latch; the eyes, the behaviour, the move rule, the
    flash check and the self-measurement all read it, and every change of it
-   is recorded (the BATTERY record), so the laptop reads the pack at rest
+   is recorded (the `PACK_STATE` record), so the laptop reads the pack at rest
    the mind judged by. A percent of the charge curve is only shown.
    A refusal is logged with the numbers and recorded as a refused trick;
    only a key's, the laptop's and the get-up's flash the eyes.

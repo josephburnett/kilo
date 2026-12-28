@@ -109,6 +109,12 @@ struct Span {
   int64_t from_us, to_us;  // to_us kNoTime: not over in it
   bool has(int64_t t) const { return t >= from_us && (to_us == kNoTime || t < to_us); }
 };
+// The pack as the mind held it, each time that changed: PACK_STATE, or BATTERY before it (host.walk_format 22).
+struct PackState {
+  int64_t t_us;
+  kilo_rec_pack_state_t v;
+};
+std::vector<PackState> pack_states(const Recording& r);
 std::vector<Span> sleeps(const Recording& r, int64_t lo = INT64_MIN, int64_t hi = INT64_MAX);
 std::vector<Span> maintenance(const Recording& r, int64_t lo = INT64_MIN, int64_t hi = INT64_MAX);
 std::vector<Span> maintenance_not_limp(const Recording& r);  // ... with the servos still on (no flag LIMP)

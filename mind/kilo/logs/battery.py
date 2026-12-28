@@ -32,7 +32,7 @@ A play's dip, from a flight recording (.krec, kilo.logs.flight):
   under the name they are asked for, ``wash_face``; and carries its design: the play reader's,
   kernel/mind/record/plays.cpp) that started on the body (PLAY_START) and whose end is in
   the recording;
-- at rest before it: the pack at rest the mind judged it by (``Pack.at``: the mind's BATTERY records; in an older
+- at rest before it: the pack at rest the mind judged it by (``Pack.at``: the mind's PACK_STATE records; in an older
   recording what the mind's stage battery_now makes of its TELEMETRY, and the recording must hold the 20 s that rests
   on, or the boot's start);
 - how far it got: the verdict's ``reached`` and ``load_frame`` (the reader has them of older recordings too);

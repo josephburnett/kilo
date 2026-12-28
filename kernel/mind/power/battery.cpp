@@ -167,10 +167,6 @@ bool RestedBattery::mv(uint64_t now_us, uint16_t* out) const {
 
 Battery::Battery(const ModelNumbers& n, const BatteryMarks& marks)
     : marks_(marks), rested_((uint32_t)n.loops.battery.rested_window_s) {
-  now_.level = KILO_PACK_LEVEL_UNKNOWN;
-  now_.need_mv = marks_.need_mv;
-  now_.tired_mv = marks_.tired_mv;
-  now_.clear_mv = marks_.clear_mv;
 }
 
 void Battery::step(const state::Reading& r, const BoardSaid& said) {
@@ -183,17 +179,16 @@ void Battery::step(const state::Reading& r, const BoardSaid& said) {
     if (!usb_ && t.batt_mv != 0) {
       readings_++;
       now_.reading_mv = t.batt_mv;
-      now_.reading_ms = (uint32_t)(r.at_us / 1000u);
       if (min_mv_ == 0 || t.batt_mv < min_mv_) min_mv_ = t.batt_mv;
     }
   }
-  now_.board_low = r.count > said.started_at && t.mode == KILO_MODE_LOW_BATT ? 1 : 0;
-  now_.board_critical = said.critical ? 1 : 0;
+  now_.board_low = r.count > said.started_at && t.mode == KILO_MODE_LOW_BATT;
+  now_.board_critical = said.critical;
 
   uint16_t mv = 0;
   bool has = !usb_ && rested_.mv(fresh ? r.at_us : said.at_us, &mv);
   now_.rested_mv = has ? mv : 0;
-  now_.tired = power::tired(now_.tired != 0, now_.board_low != 0, has, mv, marks_) ? 1 : 0;
+  now_.tired = power::tired(now_.tired, now_.board_low, has, mv, marks_);
   if (now_.board_critical || (has && mv <= marks_.empty_mv)) now_.level = KILO_PACK_LEVEL_EMPTY;
   else if (now_.tired) now_.level = KILO_PACK_LEVEL_TIRED;
   else if (usb_) now_.level = KILO_PACK_LEVEL_USB;
@@ -205,9 +200,10 @@ void battery_now(const state::Body&, const state::Reading& reading, const BoardS
   battery->step(reading, said);
 }
 
-bool differs(const kilo_now_battery_t& a, const kilo_now_battery_t& b) {
-  return a.level != b.level || a.tired != b.tired || a.board_low != b.board_low ||
-         a.board_critical != b.board_critical || a.rested_mv != b.rested_mv || a.need_mv != b.need_mv;
+kilo_rec_pack_state_t record(const PackNow& now) { return {now.level, now.tired, now.rested_mv}; }
+
+bool differs(const kilo_rec_pack_state_t& a, const kilo_rec_pack_state_t& b) {
+  return a.level != b.level || a.tired != b.tired || a.rested_mv != b.rested_mv;
 }
 
 bool Battery::rested_mv(uint16_t* mv) const {

@@ -1,0 +1,61 @@
+// What the checks of his sources against each other cost (cross/checks.h), the mean of many runs: as they run on Kilo, on
+// a ring of samples that is full and keys that are close.
+#include <chrono>
+#include <cstdio>
+#include <memory>
+#include "cross/checks.h"
+#include "power/battery.h"
+#include "proto/kilo_streams.h"
+#include "state/kilo.h"
+
+using namespace kilo;
+using namespace kilo::cross;
+
+namespace {
+template <class F>
+void timed(const char* name, unsigned budget_us, F f) {
+  constexpr int kRuns = 20000;
+  const auto t0 = std::chrono::steady_clock::now();
+  for (int i = 0; i < kRuns; i++) f(i);
+  const double us = std::chrono::duration<double, std::micro>(std::chrono::steady_clock::now() - t0).count() / kRuns;
+  std::printf("%-14s %7.2f us a run, of %u\n", name, us, budget_us);
+}
+}  // namespace
+
+int main() {
+  const state::Body body(power::spec_moves());
+  Samples samples;
+  state::Sent sent;
+  state::Reading r;
+  BoardClock clock;
+  r.t.flags = KILO_TELEMETRY_FLAGS_STREAM;
+  timed("board_clock", streams::BoardClock::kBudgetUs, [&](int i) {
+    r.at_us = 1000000 + (uint64_t)i * 20000, r.count++, r.t.tick = (uint16_t)i;
+    streams::BoardClock::run(body, r, &clock);
+  });
+  for (int i = 0; i < Samples::kKept; i++) {
+    Sample s;
+    s.tick = clock.clock.tick() - Samples::kKept + 1 + i, s.at_us = clock.taken_of(s.tick), s.raw = true;
+    s.rate[1] = i % 7 * 0.2, s.accel[2] = 1;
+    samples.add(s);
+    kilo_pose_t p = {};
+    p.tick = (uint16_t)(s.tick + 3);
+    p.leg[1] = p.leg[3] = p.leg[5] = p.leg[7] = (int16_t)(320 + i % 5);
+    sent.on_sent(0, KILO_MSG_POSE, (const uint8_t*)&p, sizeof p, r.t);
+  }
+  Tilt tilt;
+  timed("tilt_check", streams::TiltCheck::kBudgetUs, [&](int) {
+    tilt.from_any = true, tilt.from_us = clock.taken_us - 400000;  // (a whole window at each)
+    streams::TiltCheck::run(body, r, samples, clock, &tilt);
+  });
+  Joints j;
+  j.m.tick = r.t.tick;
+  JointsOff off;
+  timed("joints_check", streams::JointsCheck::kBudgetUs, [&](int) { streams::JointsCheck::run(body, j, r, sent, &off); });
+  auto m = std::make_unique<vision::SelfMotionResult>();
+  m->motion.quality = 90, m->t_us = (uint64_t)clock.taken_us - 100000, m->before_us = m->t_us - 62000;
+  Sight sight;
+  timed("sight_check", streams::SightCheck::kBudgetUs, [&](int) { streams::SightCheck::run(body, *m, samples, sent, &sight); });
+  std::printf("%d %d %d\n", tilt.any(), off.any, sight.any);  // (1 1 1: each had all it asks)
+  return tilt.any() && off.any && sight.any ? 0 : 1;
+}

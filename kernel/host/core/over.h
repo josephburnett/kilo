@@ -13,7 +13,7 @@ void over_readings(const recording::Recording& r, F&& each) {
   auto over = std::make_unique<Replay>();
   uint32_t seen = 0;
   const auto ran = [&]() {
-    if (over->reading().count == seen) return;  // (a BATTERY record between two readings)
+    if (over->reading().count == seen) return;  // (a PACK_STATE record between two readings)
     seen = over->reading().count;
     each(*over);
   };

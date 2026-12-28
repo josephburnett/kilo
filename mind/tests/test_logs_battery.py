@@ -70,13 +70,13 @@ def test_a_play_dip_is_the_highest_of_20s_before_less_the_lowest_after():
 
 
 def _battery(s: Tape, t: float, rested_mv: int, level: str = "OK") -> None:
-    """The mind's BATTERY record at t (s): its pack at rest (spec now_battery)."""
+    """The mind's BATTERY record at t (s): its pack at rest (before host.walk_format 22; PACK_STATE since)."""
     s.typed(int(t * S), int(P.WalkRecord.BATTERY),
-            P.NowBattery(level=int(P.PackLevel[level]), rested_mv=rested_mv))
+            P.RecBattery(level=int(P.PackLevel[level]), rested_mv=rested_mv))
 
 
 def test_the_pack_at_rest_is_the_mind_s_record_when_the_recording_has_one():
-    """Pack: a recording with BATTERY records gives the pack at rest the mind held (the last record at
+    """Pack: a recording with PACK_STATE (or BATTERY) records gives the pack at rest the mind held (the last record at
     or before the moment), not one recomputed from TELEMETRY; an older one is recomputed as the kernel did."""
     s = _stream()
     _tel(s, 0, 45, _sag)

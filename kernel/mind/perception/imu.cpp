@@ -1,6 +1,7 @@
 #include "perception/imu.h"
 #include "link/consts.h"
 #include "proto/kilo_protocol.h"
+#include "state/reading.h"
 #include "util/dmath.h"
 #include "util/median.h"
 
@@ -9,13 +10,7 @@ namespace perception {
 
 namespace {
 
-constexpr uint16_t kSelfMotionFlags = KILO_TELEMETRY_FLAGS_STREAM;
-
 uint64_t us(double s) { return (uint64_t)(s * 1e6 + 0.5); }
-
-bool self_motion_mode(int mode) {
-  return mode == KILO_MODE_STREAM || mode == KILO_MODE_CALIB || mode == KILO_MODE_BOOT;
-}
 
 TiltDirection direction(double dp, double dr) {
   if (d_fabs(dp) >= d_fabs(dr)) return dp > 0 ? TiltDirection::NoseDown : TiltDirection::NoseUp;
@@ -93,7 +88,7 @@ void ImuDetector::feed(const ImuSample& s, const Stillness& still, PerceptEvents
     relearn_from_ = t;
   }
   // self motion
-  bool moving = self_motion_mode(s.mode) || (s.has_flags && (s.flags & kSelfMotionFlags) != 0);
+  bool moving = (s.mode >= 0 && state::board_moves_unfallen((uint8_t)s.mode)) || (s.has_flags && (s.flags & KILO_TELEMETRY_FLAGS_STREAM) != 0);
   if (s.mode >= 0 && mode_ >= 0 && s.mode != mode_ && s.mode != KILO_MODE_FALLEN) {
     quiet_from_ = d_max(quiet_from_, t + c.settle_s);
     if (!ref_fixed_) {

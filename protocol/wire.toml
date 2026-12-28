@@ -160,7 +160,7 @@ WARN = 1
 LOW = 2
 CRITICAL = 3
 
-[enums.pack_level]      # now_battery.level: the pack at rest judged against the marks of [battery]
+[enums.pack_level]      # rec_pack_state.level: the pack at rest judged against the marks of [battery]
 UNKNOWN = 0             # no reading (no TELEMETRY yet, or none for 20 s)
 USB = 1                 # on USB power: no pack to judge
 OK = 2                  # above the tired mark
@@ -820,7 +820,7 @@ flash_baud = 115200            # optiboot's UART rate (the link's is link.baud)
 update_max_image = 4194304     # B: the largest mind kernel UPDATE_BEGIN.image_size may give (the Circle kernel's buffer, 4 MB)
 update_chunk_max = 200         # UPDATE_DATA data bytes per frame (as FLASH_DATA)
 update_marker = "KILO-MIND-KERNEL-1"  # must be in an image UPDATE_COMMIT installs unless FORCE: the mind kernel embeds it (kernel/src/kernel.cpp), no other file does
-walk_format = 21               # WALK_DATA's bytes: flight-recorder blocks (record_block_header + records); 3: the typed records (walk_record PLAY_BEGIN..) beside the text ones; 4: REQUEST; 5: the battery's (BATTERY); 6: the posture's and the activity's (POSTURE in place of STATE, ACTIVITY); 7: the wish (WANT), a key's REPLACED, a stop's REPLACED; 8: the camera's (CAMERA); 9: the camera's frames and pictures, the stages' timing, what was shed (FRAME .. RAW, long records); 10: the watch's streams (EXPECTED, RESIDUAL, JUDGED in place of WATCH; VERDICT in place of PLAY_VERDICT), the loop's stages' times (TIMES); 11: what the state estimate was told (PRIOR), the picture's own motion (MOTION, BLOCKS); 12: what the watch was given (PATH, WAY, the hold in EXPECTED), its fitted growth in RESIDUAL; 13: nothing decided is said in words only (START, TRICK_CHOICE .. FLASH; no MARK is written); 14: a REQUEST for the end of what had the body (RELEASE) and for the self-measurement, a walk's id, the holders FROZEN and MAINTENANCE; 15: a rise that did not come (NOT_UP in JUDGED); 16: what the recorded plays say of a move (VERDICT limit); 17: whether something comes at him, or his own motion hides it (APPROACH); 18: whose body it is (START body), a get-up of his own refused because nobody has moved him yet (LEFT_LYING); 19: how still he is and how far off what is ahead of him is (STILL, RANGE), how the camera exposes and what its receiver counts (EXPOSURE, CAMERA_COUNTERS); 20: what the arbiter is told (TURN), how far the attitude is from the posture's own (POSTURE_ERROR); 21: the pack against the model (PACK_EXPECTED, PACK_RESIDUAL); bump on any change
+walk_format = 22               # WALK_DATA's bytes: flight-recorder blocks (record_block_header + records); 3: the typed records (walk_record PLAY_BEGIN..) beside the text ones; 4: REQUEST; 5: the battery's (BATTERY); 6: the posture's and the activity's (POSTURE in place of STATE, ACTIVITY); 7: the wish (WANT), a key's REPLACED, a stop's REPLACED; 8: the camera's (CAMERA); 9: the camera's frames and pictures, the stages' timing, what was shed (FRAME .. RAW, long records); 10: the watch's streams (EXPECTED, RESIDUAL, JUDGED in place of WATCH; VERDICT in place of PLAY_VERDICT), the loop's stages' times (TIMES); 11: what the state estimate was told (PRIOR), the picture's own motion (MOTION, BLOCKS); 12: what the watch was given (PATH, WAY, the hold in EXPECTED), its fitted growth in RESIDUAL; 13: nothing decided is said in words only (START, TRICK_CHOICE .. FLASH; no MARK is written); 14: a REQUEST for the end of what had the body (RELEASE) and for the self-measurement, a walk's id, the holders FROZEN and MAINTENANCE; 15: a rise that did not come (NOT_UP in JUDGED); 16: what the recorded plays say of a move (VERDICT limit); 17: whether something comes at him, or his own motion hides it (APPROACH); 18: whose body it is (START body), a get-up of his own refused because nobody has moved him yet (LEFT_LYING); 19: how still he is and how far off what is ahead of him is (STILL, RANGE), how the camera exposes and what its receiver counts (EXPOSURE, CAMERA_COUNTERS); 20: what the arbiter is told (TURN), how far the attitude is from the posture's own (POSTURE_ERROR); 21: his sources held against each other (BOARD_CLOCK .. SIGHT_RESIDUAL); 22: the pack as the mind holds it, without a copy of the board's words (PACK_STATE in place of BATTERY), and against the model (PACK_EXPECTED, PACK_RESIDUAL); bump on any change
 walk_text_max = 120            # WALK_INFO text bytes
 walk_chunk_max = 200           # WALK_DATA data bytes per frame
 camera_chunk_max = 230         # CAMERA_DATA data bytes per frame: whole groups of 4 pixels (5 bytes) of GBRG10P
@@ -970,7 +970,7 @@ LOOP = 16                      # rec_loop: the loop's timing and the link's erro
 BOOT = 17                      # rec_boot: the mind's build and options, at boot
 PI_POWER = 18                  # rec_pi_power: the Pi's supply flags changed, or the Pi started again under the board
 REQUEST = 19                   # rec_request: a move asked of the one request path (kernel/mind/request/request.h) and its answer
-BATTERY = 20                   # now_battery: the battery as the mind judges it changed (its pack at rest, its level, tired)
+BATTERY = 20                   # rec_battery: the battery as the mind judged it changed (before host.walk_format 22; PACK_STATE since)
 POSTURE = 21                   # now_posture: the posture as the mind holds it changed (what was asked and by whom, what the estimate says he is, down)
 ACTIVITY = 22                  # now_activity: who has the body changed (a trick, a walk, a posture move, the get-up, ...)
 WANT = 23                      # now_want: the wish (what a key or the laptop asked him to end up doing) changed: asked, a step on its way, started, refused, replaced, cleared
@@ -1025,8 +1025,16 @@ EXPOSURE = 69                  # rec_exposure: how the camera's sensor exposes c
 CAMERA_COUNTERS = 70           # rec_camera_counters: what the camera's receiver has counted since the start
 TURN = 71                      # rec_turn: what the arbiter was told (kernel/mind/state/owner.h): asked, given, over, a mode; what the wish says it hears from WANT
 POSTURE_ERROR = 72             # rec_posture_error: how far his attitude is from the model's for the posture he is held to be in
+BOARD_CLOCK = 100              # rec_board_clock: the board's clock by the mind's, and how late its readings were read
+TILT_EXPECTED = 101            # rec_tilt_expected: the attitude the gyro says, from the board's own a moment before
+TILT_RESIDUAL = 102            # rec_tilt_residual: the board's attitude less that, and the accelerometer's less the board's
+JOINTS_EXPECTED = 103          # rec_joints_expected: the joints by the keys sent, at the tick of a JOINTS
+JOINTS_RESIDUAL = 104          # rec_joints_residual: that JOINTS less them
+SIGHT_EXPECTED = 105           # rec_sight_expected: how a picture should have moved by the gyro and the head
+SIGHT_RESIDUAL = 106           # rec_sight_residual: how it did (MOTION) less that
 PACK_EXPECTED = 140            # rec_pack_expected: what the model expects the pack to read at one TELEMETRY: once a second, and when what draws on it changes
 PACK_RESIDUAL = 141            # rec_pack_residual: that reading less it
+PACK_STATE = 142               # rec_pack_state: the pack as the mind judges it changed
 
 [enums.trick_choice]           # rec_trick_choice.event
 DRAWN = 0                      # the next to play
@@ -1396,6 +1404,14 @@ OWN_BAND = 5                   # the get-up (lying): its own band on the nose up
 [flags.loop_flags]             # rec_loop.flags
 BENCH = 0                      # the planner bench ran in this second
 LIGHT_SLEEP = 1                # the second was light sleep (10 ms passes)
+
+[flags.tilt_flags]             # rec_tilt_residual.flags
+GYRO = 0x01                    # pitch and roll are said: there was a sample of the gyro all the way
+GRAVITY = 0x02                 # gravity_* are
+UNLIKE = 0x04                  # TELEMETRY's rates were not the raw sample's of the same tick
+
+[flags.sight_flags]            # rec_sight_residual.flags
+SCALE = 0x01                   # x and y are said: the lens's scale is in the model
 
 [enums.pi_power_event]         # rec_pi_power.event
 FIRST = 0                      # the first read of the flags
@@ -2437,20 +2453,30 @@ fields = [
   { name = "planner_bench", type = "u8" },
 ]
 
-[structs.now_battery]          # 18 B: BATTERY, and the mind's battery now (kernel power/battery.h Battery)
+# (Before host.walk_format 22; PACK_STATE since. It held a copy of the board's reading and words, and the model's marks.)
+[structs.rec_battery]          # 18 B: BATTERY
 record = "BATTERY"
 texts = []
 fields = [
   { name = "level", type = "u8", enum = "pack_level", note = "the pack at rest against the marks" },
-  { name = "tired", type = "u8", note = "1: tired (the eyes orange, the behaviour rests); latched until the clear mark" },
-  { name = "board_low", type = "u8", note = "1: the board's mode is LOW_BATT (TELEMETRY)" },
+  { name = "tired", type = "u8" },
+  { name = "board_low", type = "u8", note = "1: the board's mode was LOW_BATT (TELEMETRY)" },
   { name = "board_critical", type = "u8", note = "1: EVENT LOW_BATTERY CRITICAL since the board's start" },
-  { name = "rested_mv", type = "u16", unit = "mV", note = "the pack at rest: the highest reading of the last 20 s; 0: none" },
-  { name = "reading_mv", type = "u16", unit = "mV", note = "the last TELEMETRY reading (the board's filter), kept across a board restart; 0: none" },
+  { name = "rested_mv", type = "u16", unit = "mV", note = "the pack at rest; 0: none" },
+  { name = "reading_mv", type = "u16", unit = "mV", note = "the last TELEMETRY's" },
   { name = "reading_ms", type = "u32", unit = "ms", note = "the mind's clock at that reading" },
-  { name = "need_mv", type = "u16", unit = "mV", note = "what every move on a key needs (the highest move limit of them, at least empty)" },
-  { name = "tired_mv", type = "u16", unit = "mV", note = "tired under this (need_mv + tired_margin_mv) ..." },
-  { name = "clear_mv", type = "u16", unit = "mV", note = "... until this (+ tired_clear_mv)" },
+  { name = "need_mv", type = "u16", unit = "mV", note = "the marks of the mind that made the recording" },
+  { name = "tired_mv", type = "u16", unit = "mV" },
+  { name = "clear_mv", type = "u16", unit = "mV" },
+]
+
+[structs.rec_pack_state]       # 4 B: PACK_STATE: the pack as the mind holds it (kernel power/battery.h Battery), when it changed
+record = "PACK_STATE"
+texts = []
+fields = [
+  { name = "level", type = "u8", enum = "pack_level", note = "the pack at rest against the marks ([battery], and [battery.pack.moves] of the build)" },
+  { name = "tired", type = "u8", note = "1: tired (the eyes orange, the behaviour rests); latched until the clear mark" },
+  { name = "rested_mv", type = "u16", unit = "mV", note = "the pack at rest: the highest reading of the last 20 s; 0: none" },
 ]
 
 # The pack against the model ([battery.draw]; kernel power/draw.h), of one TELEMETRY.
@@ -2541,6 +2567,81 @@ fields = [
   { name = "interrupts", type = "u32" },
   { name = "isr_max_us", type = "u32", unit = "us", note = "the longest interrupt" },
   { name = "hold_max_us", type = "u32", unit = "us", note = "the longest a reader took to get a frame" },
+]
+
+[structs.rec_board_clock]      # 22 B: BOARD_CLOCK, once a second
+record = "BOARD_CLOCK"
+texts = []
+fields = [
+  { name = "tick", type = "u16", note = "of the last TELEMETRY" },
+  { name = "taken_us_lo", type = "u32", unit = "us", note = "when that tick was, by the mind's clock: the arrival of the least delayed frame of late, carried on by the tick; low half" },
+  { name = "taken_us_hi", type = "u32", unit = "us", note = "... high half" },
+  { name = "readings", type = "u16", note = "TELEMETRY since the record before" },
+  { name = "together", type = "u16", note = "... of them read in one go with the one before" },
+  { name = "late_mean_us", type = "u32", unit = "us", note = "how much later than its tick asks one was read" },
+  { name = "late_max_us", type = "u32", unit = "us" },
+]
+
+[structs.rec_tilt_expected]    # 8 B: TILT_EXPECTED, one in [loops.cross] window_ms
+record = "TILT_EXPECTED"
+texts = []
+fields = [
+  { name = "tick", type = "u16", note = "the TELEMETRY it is for" },
+  { name = "over_ms", type = "u16", unit = "ms", note = "since the TELEMETRY whose attitude it starts from" },
+  { name = "pitch", type = "i16", unit = "a16", note = "TELEMETRY's conventions" },
+  { name = "roll", type = "i16", unit = "a16" },
+]
+
+[structs.rec_tilt_residual]    # 15 B: TILT_RESIDUAL, right after the TILT_EXPECTED of its tick, or alone when only the accelerometer could be asked
+record = "TILT_RESIDUAL"
+texts = []
+fields = [
+  { name = "tick", type = "u16" },
+  { name = "over_ms", type = "u16", unit = "ms" },
+  { name = "pitch", type = "i16", unit = "deg/256", note = "the board's less the gyro's" },
+  { name = "roll", type = "i16", unit = "deg/256" },
+  { name = "gravity_pitch", type = "i16", unit = "deg/256", note = "the accelerometer's less the board's, while he is still" },
+  { name = "gravity_roll", type = "i16", unit = "deg/256" },
+  { name = "gravity", type = "u16", unit = "1/1000", note = "how long the accelerometer has gravity: 1000 is right; 0: not asked" },
+  { name = "flags", type = "u8", flags = "tilt_flags" },
+]
+
+[structs.rec_joints_expected]  # 24 B: JOINTS_EXPECTED
+record = "JOINTS_EXPECTED"
+texts = []
+fields = [
+  { name = "tick", type = "u16", note = "the JOINTS it is for" },
+  { name = "angle", type = "i16", count = 11, unit = "a16", note = "as JOINTS has them; -32768: no key says" },
+]
+
+[structs.rec_joints_residual]  # 24 B: JOINTS_RESIDUAL, right after it
+record = "JOINTS_RESIDUAL"
+texts = []
+fields = [
+  { name = "tick", type = "u16" },
+  { name = "off", type = "i16", count = 11, unit = "a16", note = "the board's less the key's: its balance (TELEMETRY corr_*), its limits (limited), or a disagreement; -32768: not known" },
+]
+
+[structs.rec_sight_expected]   # 14 B: SIGHT_EXPECTED, a picture late: what it needs of the body has come by then
+record = "SIGHT_EXPECTED"
+texts = []
+fields = [
+  { name = "seq", type = "u32", note = "the later picture (MOTION)" },
+  { name = "before", type = "u32" },
+  { name = "x", type = "i16", unit = "deg/256", note = "how far what he sees should have gone to the right: the camera's turn to the left" },
+  { name = "y", type = "i16", unit = "deg/256", note = "down" },
+  { name = "roll", type = "i16", unit = "deg/256", note = "clockwise as seen" },
+]
+
+[structs.rec_sight_residual]   # 11 B: SIGHT_RESIDUAL, right after it, when the MOTION can be used
+record = "SIGHT_RESIDUAL"
+texts = []
+fields = [
+  { name = "seq", type = "u32" },
+  { name = "x", type = "i16", unit = "px/256", note = "MOTION's less the expected by the lens's scale; 0 while the scale is not measured (flags)" },
+  { name = "y", type = "i16", unit = "px/256" },
+  { name = "roll", type = "i16", unit = "deg/256" },
+  { name = "flags", type = "u8", flags = "sight_flags" },
 ]
 
 [structs.rec_pi_power]         # 13 B: PI_POWER

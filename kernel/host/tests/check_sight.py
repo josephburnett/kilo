@@ -23,7 +23,7 @@ from kilo.protocol import kilo_protocol as P
 
 W, H, BIN = 640, 480, P.LOOP_SIGHT_PICTURE_BIN
 K = P.WalkRecord
-OF_SIGHT = (K.CAMERA, K.FRAME, K.EXPOSURE, K.CAMERA_COUNTERS, K.TIMING, K.SHED, K.REDUCED, K.RAW, K.MOTION, K.BLOCKS, K.LOG, K.LOOP)
+OF_SIGHT = (K.CAMERA, K.FRAME, K.EXPOSURE, K.CAMERA_COUNTERS, K.TIMING, K.SHED, K.REDUCED, K.RAW, K.MOTION, K.BLOCKS, K.SIGHT_EXPECTED, K.SIGHT_RESIDUAL, K.LOG, K.LOOP)
 
 
 def pattern(seq: int) -> np.ndarray:
@@ -62,6 +62,7 @@ for p in raw:
 again = stages.report(seen)
 assert not again["unlike"] and again["records"]["MOTION"] == again["moved"] == len(frames) - 1, again
 assert again["records"]["BLOCKS"] == len(s.of(K.BLOCKS)) >= len(frames) // 15 - 1 and again["records"]["POSTURE"], again
+assert again["records"]["SIGHT_EXPECTED"] >= len(frames) - 6, again["records"]  # a picture late, and once there are samples
 
 compare("with and without the camera", others(seen), others(blind))
 compare("with and without room for the pictures", others(seen), others(short))

@@ -170,7 +170,18 @@ struct BoardSaid {
   uint32_t started_at = 0;   // the readings there were when the board started last: its mode in them is over
 };
 
-// The battery now (spec now_battery), one owner: everything that asks about the pack reads it (the eyes, the
+// The pack as it is now. What the mind makes of it is recorded when it changes (record(): PACK_STATE); the board's words
+// and the reading are its own, in its frames.
+struct PackNow {
+  uint8_t level = KILO_PACK_LEVEL_UNKNOWN;  // enum pack_level
+  bool tired = false, board_low = false, board_critical = false;
+  uint16_t rested_mv = 0;   // 0: none
+  uint16_t reading_mv = 0;  // the last one, kept across a board restart; 0: none
+};
+kilo_rec_pack_state_t record(const PackNow& now);
+bool differs(const kilo_rec_pack_state_t& a, const kilo_rec_pack_state_t& b);
+
+// The battery now, one owner: everything that asks about the pack reads it (the eyes, the
 // behaviour, a move's refusal, the flash and update refusal, the self-measurement, the metrics, the trend, the
 // warnings).
 //   level   USB on USB power; else EMPTY at or under empty, or after the board's CRITICAL trip (until it
@@ -185,11 +196,11 @@ class Battery {
   // The reading and what the board said, as they are now: a new reading is taken, and the whole of it judged.
   void step(const state::Reading& r, const BoardSaid& said);
 
-  const kilo_now_battery_t& now() const { return now_; }
+  const PackNow& now() const { return now_; }
   const BatteryMarks& marks() const { return marks_; }
   bool usb() const { return usb_; }  // the last TELEMETRY said USB power (no pack to read)
   uint32_t readings() const { return readings_; }  // so far (0 mV and USB power are none)
-  bool tired() const { return now_.tired != 0; }
+  bool tired() const { return now_.tired; }
   uint8_t level() const { return now_.level; }
   // The pack at rest; false if none (no reading for rested_window_s, or USB power).
   bool rested_mv(uint16_t* mv) const;
@@ -200,16 +211,13 @@ class Battery {
 
  private:
   const BatteryMarks& marks_;
-  kilo_now_battery_t now_ = {};
+  PackNow now_;
   RestedBattery rested_;
   uint32_t seen_ = 0;  // the reading taken last
   uint32_t readings_ = 0;
   uint16_t min_mv_ = 0;
   bool usb_ = false;
 };
-
-// Whether the one says something else than the other, the last reading aside (it changes all the time).
-bool differs(const kilo_now_battery_t& a, const kilo_now_battery_t& b);
 
 // The stage. battery: what it made last.
 void battery_now(const state::Body& body, const state::Reading& reading, const BoardSaid& said, Battery* battery);

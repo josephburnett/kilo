@@ -113,7 +113,7 @@ class Recorder final : public FrameTap, public engine::WalkObserver, public Log,
   void pi_power(uint8_t event, uint32_t throttled, uint32_t board_up_s = 0, uint32_t mind_up_s = 0);
   // The battery as the mind judges it now (Kilo::now.battery), whenever it changed.
   void camera(const kilo_now_camera_t& c);
-  void battery(const kilo_now_battery_t& b);
+  void battery(const kilo_rec_pack_state_t& b);
   // The platform's records: the loop's second, the build at boot.
   void loop(const kilo_rec_loop_t& l) { typed(KILO_WALK_RECORD_LOOP, &l, sizeof l); }
   void boot(const kilo_rec_boot_t& b, const char* marker) { typed(KILO_WALK_RECORD_BOOT, &b, sizeof b, marker); }

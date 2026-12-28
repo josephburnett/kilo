@@ -29,7 +29,7 @@ void copy(To* to, const From& from) {
 Pack pack_of(const recording::Recording& r) {
   std::vector<PackReading> readings;
   std::vector<PackRest> rests;
-  for (const auto& b : r.of<kilo_now_battery_t>(KILO_WALK_RECORD_BATTERY)) rests.push_back({b.t_us, b.v.rested_mv});
+  for (const recording::PackState& b : recording::pack_states(r)) rests.push_back({b.t_us, b.v.rested_mv});
   const bool recorded = !rests.empty();
   over_readings(r, [&](const Replay& over) {
     const state::Reading& x = over.reading();

@@ -121,7 +121,8 @@ class Recording {
   uint16_t body() const;
   bool facts() const { return format_ >= 13; }   // everything the mind did is a record: no words are read
   bool senses() const { return format_ >= 19; }  // STILL, RANGE, EXPOSURE, CAMERA_COUNTERS: he records them himself
-  bool expects_pack() const { return format_ >= 21; }  // PACK_EXPECTED, PACK_RESIDUAL
+  bool checks() const { return format_ >= 21; }  // BOARD_CLOCK .. SIGHT_RESIDUAL: his sources against each other
+  bool expects_pack() const { return format_ >= 22; }  // PACK_STATE, PACK_EXPECTED, PACK_RESIDUAL
   bool bare() const { return bare_; }            // host.walk_format 1
 
   const uint8_t* payload(const Item& i) const { return bytes_.data() + i.at; }

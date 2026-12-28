@@ -710,17 +710,17 @@ void test_battery_now() {
   uint64_t t = 1000000;
   state::Reading reading;
   power::BoardSaid said;
-  kilo_now_battery_t was = {};  // as last recorded
+  kilo_rec_pack_state_t was = {0xFF, 0, 0};  // as last recorded
   auto judge = [&] {
     said.at_us = t;
     power::battery_now(body, reading, said, &b);
-    return power::differs(b.now(), was);
+    return power::differs(power::record(b.now()), was);
   };
-  auto recorded = [&] { was = b.now(); };
+  auto recorded = [&] { was = power::record(b.now()); };
   // nothing yet: UNKNOWN, a change to record (the first state)
   CHECK(judge() && b.level() == KILO_PACK_LEVEL_UNKNOWN && !b.tired() && b.reading_mv() == 0);
   recorded();
-  CHECK(!judge() && b.now().need_mv == 7400 && b.now().tired_mv == marks.tired_mv);
+  CHECK(!judge());
   kilo_telemetry_t tel = {};
   tel.mode = KILO_MODE_IDLE;
   auto feed = [&](uint16_t mv, uint64_t ms, uint64_t every_ms = 40) {
@@ -737,7 +737,7 @@ void test_battery_now() {
   uint16_t mv = 0;
   bool at_rest = false;
   CHECK(b.level() == KILO_PACK_LEVEL_OK && b.rested_mv(&mv) && mv == 8000 && b.reading_mv() == 8000 &&
-        b.min_mv() == 8000 && b.now().reading_ms == (uint32_t)((t - 40000) / 1000));
+        b.min_mv() == 8000);
   recorded();
   // a sag: the reading follows, the pack at rest does not, nothing to record
   CHECK(!feed(6900, 500));

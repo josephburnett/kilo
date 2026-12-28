@@ -2,8 +2,8 @@
 // and battery_now of the control loop, the watch's three, self_motion of sight), with the model's numbers as they are or others. It takes
 // the recording's records one by one, in their order: the TELEMETRY, EVENTs and HELLOs received, and PRIOR, which
 // lies after the TELEMETRY it was first told with and before the next frame received or sent; so a TELEMETRY is run
-// once the next of them has come, or at finish(). Of the frames sent POSE and SET_HEAD count (state/pose.h Sent). A POSTURE or a BATTERY record lies after what it was made of; of a
-// BATTERY's making only the time is taken, for the pack at rest's window moves on with it; of a POSTURE only what
+// once the next of them has come, or at finish(). Of the frames sent POSE and SET_HEAD count (state/pose.h Sent). A POSTURE or a PACK_STATE record lies after what it was made of; of a
+// PACK_STATE's making only the time is taken, for the pack at rest's window moves on with it; of a POSTURE only what
 // was asked, in a recording from before PRIOR (its head and its lying are not told then).
 // The watch (play_expect, play_residual, play_judge) runs at each EXPECTED, on what it ran on: the path of the last
 // PATH and its WAYs (a walk's attitude: PLAN's), the reading of its tick, and its clock: watched().
@@ -13,12 +13,16 @@
 // When they stand down for his own moves no record says, so a move of his may give an event Kilo did not have.
 // The arbiter runs at each TURN and each WANT, on the last reading: owner(). A recording from before TURN has its turns
 // made of what else it says (turns.h).
+// The checks of his sources against each other (cross/checks.h) run on the frames as they come: board_clock and tilt_check
+// at each TELEMETRY, joints_check at each JOINTS, sight_check at each MOTION, on the one before it, as sight's worker
+// does; so they need no picture. checked() says which ran. When the pictures came: FRAME.
 // The reduced pictures are put together from their parts (a recording with their bytes: kilo.pictures rebuild) and
 // each run against the one before it: moved().
 #ifndef KILO_HOST_CORE_REPLAY_H
 #define KILO_HOST_CORE_REPLAY_H
 #include <stdio.h>
 #include <string.h>
+#include "cross/checks.h"
 #include "perception/percepts.h"
 #include "power/battery.h"
 #include "power/draw.h"
@@ -38,6 +42,8 @@ class Replay {
   bool feed(uint8_t kind, uint64_t t_us, const uint8_t* data, uint32_t n) {
     moved_ = false;
     felt_ = nullptr;
+    checked_ = {};
+    check(kind, t_us, data, n);
     told_owner_ = ruled_ = false;
     if (turn(kind, data, n)) return false;
     const bool ran = take(kind, t_us, data, n);
@@ -83,6 +89,17 @@ class Replay {
   // The events the detectors made of the reading the stages ran on with the last record fed; null: they did not run.
   const perception::PerceptEvents* felt() const { return felt_; }
 
+  // The checks that ran on the last record fed; null: that one did not, or had nothing to say.
+  struct Checked {
+    const cross::BoardClock* clock = nullptr;  // (at each TELEMETRY; its record() when `due`)
+    const cross::Tilt* tilt = nullptr;
+    const cross::JointsOff* joints = nullptr;
+    const cross::Sight* sight = nullptr;
+  };
+  const Checked& checked() const { return checked_; }
+  const cross::Samples& samples() const { return samples_; }
+  const state::Sent& sent() const { return sent_; }
+
   // How the picture moved, when the last record fed made one whole that has one before it; else null.
   const vision::SelfMotionResult* moved() const { return moved_ ? &motion_ : nullptr; }
 
@@ -124,6 +141,52 @@ class Replay {
     }
     tell(t);
     return true;
+  }
+
+
+  void check(uint8_t kind, uint64_t t_us, const uint8_t* data, uint32_t n) {
+    if (kind == KILO_WALK_RECORD_FRAME && n >= sizeof(kilo_rec_frame_t)) {
+      kilo_rec_frame_t f;
+      memcpy(&f, data, sizeof f);
+      frames_[f.seq % kFrames] = {f.seq, (uint64_t)f.t_us_hi << 32 | f.t_us_lo};
+      return;
+    }
+    if (kind == KILO_WALK_RECORD_MOTION && n >= sizeof(kilo_rec_motion_t)) {
+      const vision::SelfMotionResult before = seen_;
+      memcpy(&seen_.motion, data, sizeof seen_.motion);
+      const Frame &a = frames_[seen_.motion.seq % kFrames], &b = frames_[seen_.motion.before % kFrames];
+      seen_.t_us = a.seq == seen_.motion.seq ? a.t_us : 0;
+      seen_.before_us = b.seq == seen_.motion.before ? b.t_us : 0;
+      if (before.t_us == 0) return;
+      streams::SightCheck::run(body_, before, samples_, sent_, &sight_);
+      if (sight_.any) checked_.sight = &sight_;
+      return;
+    }
+    if (kind != KILO_WALK_RECORD_RX || n < 2) return;
+    const uint8_t type = data[0];
+    data += 2;  // type, seq
+    n -= 2;
+    if (type == KILO_MSG_TELEMETRY && n != 0) {
+      state::Reading r;
+      r.at_us = t_us;
+      r.count = (waiting_ ? next_ : reading_).count + 1;
+      memcpy(&r.t, data, n < sizeof r.t ? n : sizeof r.t);
+      streams::BoardClock::run(body_, r, &clock_);
+      checked_.clock = &clock_;
+      samples_.add(cross::sample_of(r.t, clock_.clock.tick(), clock_.taken_us));
+      streams::TiltCheck::run(body_, r, samples_, clock_, &tilt_);
+      if (tilt_.any()) checked_.tilt = &tilt_;
+    } else if (type == KILO_MSG_IMU_RAW && n == sizeof(kilo_imu_raw_t) && clock_.at_us != 0) {
+      kilo_imu_raw_t m;
+      memcpy(&m, data, sizeof m);
+      const int64_t tick = clock_.tick_of(m.tick);
+      samples_.add(cross::sample_of(body_.numbers, m, tick, clock_.taken_of(tick)));
+    } else if (type == KILO_MSG_JOINTS && n == sizeof(kilo_joints_t)) {
+      cross::Joints j;
+      memcpy(&j.m, data, sizeof j.m);
+      streams::JointsCheck::run(body_, j, waiting_ ? next_ : reading_, sent_, &joints_);
+      if (joints_.any) checked_.joints = &joints_;
+    }
   }
 
   // The watch's inputs; true: the record was one.
@@ -199,7 +262,7 @@ class Replay {
       }
       return ran;
     }
-    if (kind == KILO_WALK_RECORD_BATTERY) {
+    if (kind == KILO_WALK_RECORD_PACK_STATE || kind == KILO_WALK_RECORD_BATTERY) {  // (BATTERY: before PACK_STATE)
       const bool ran = finish();
       said_.at_us = t_us;
       streams::BatteryNow::run(body_, reading_, said_, &battery_);
@@ -214,7 +277,7 @@ class Replay {
       }
       if (data[0] != KILO_MSG_POSE && data[0] != KILO_MSG_SET_HEAD) return false;
       const bool ran = told_ && finish();  // (no PRIOR yet: what was asked may still come)
-      sent_.on_sent(t_us, data[0], data + 2, (uint8_t)(n - 2), waiting_ ? next_.t.tick : reading_.t.tick);
+      sent_.on_sent(t_us, data[0], data + 2, (uint8_t)(n - 2), waiting_ ? next_.t : reading_.t);
       return ran;
     }
     if (kind != KILO_WALK_RECORD_RX || n < 2) return false;
@@ -258,6 +321,7 @@ class Replay {
     p.seq = h.seq;
     p.width = h.width;
     p.height = h.height;
+    p.t_us = frames_[h.seq % kFrames].seq == h.seq ? frames_[h.seq % kFrames].t_us : 0;
     newest_ ^= 1;
     if (whole_++ == 0) return;
     streams::SelfMotion::run(body_, p, pictures_[newest_ ^ 1], work_, &motion_);
@@ -301,6 +365,19 @@ class Replay {
   bool moved_ = false;
   vision::SelfMotionWork work_;
   vision::SelfMotionResult motion_ = {};
+  Checked checked_;
+  cross::BoardClock clock_;
+  cross::Samples samples_;
+  cross::Tilt tilt_;
+  cross::JointsOff joints_;
+  cross::Sight sight_;
+  struct Frame {
+    uint32_t seq = 0;
+    uint64_t t_us = 0;
+  };
+  static constexpr uint32_t kFrames = 64;
+  Frame frames_[kFrames];
+  vision::SelfMotionResult seen_ = {};  // the last MOTION recorded
 };
 
 }  // namespace kilo

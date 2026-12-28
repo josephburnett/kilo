@@ -25,6 +25,13 @@ std::vector<Run> runs(const Recording& r, int64_t lo, int64_t hi) {
   return out;
 }
 
+std::vector<PackState> pack_states(const Recording& r) {
+  std::vector<PackState> out;
+  for (const auto& p : r.of<kilo_rec_pack_state_t>(KILO_WALK_RECORD_PACK_STATE)) out.push_back({p.t_us, p.v});
+  for (const auto& b : r.of<kilo_rec_battery_t>(KILO_WALK_RECORD_BATTERY)) out.push_back({b.t_us, {b.v.level, b.v.tired, b.v.rested_mv}});
+  return out;
+}
+
 std::vector<PlayedFrame> played_frames(const Recording& r, const Play& play, int64_t lo, int64_t hi) {
   std::vector<PlayedFrame> each;
   const uint8_t speed = play.speed > 0 ? (uint8_t)play.speed : tricks::kSpeedUnity;
