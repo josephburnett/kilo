@@ -505,6 +505,27 @@ def test_a_motion_sensor_that_failed_is_counted():
     assert (health(c, "attitudes never confirmed")["count"], health(c, "gyro faults")["of"]) == (1, 1)
 
 
+def test_a_way_down_without_the_motion_sensor_is_held_to_its_time():
+    """From SETTLED FAULT to the end of the first move since, which lays him down; not when he was held up meanwhile."""
+    least, most = P.LOOP_READERS_SENSOR_DOWN_S
+
+    def down(took_s: float, held: bool = False) -> tuple[int, int, float]:
+        t = Tape(boot=5)
+        t.typed(0, P.WalkRecord.START, P.RecStart(walk_format=31))
+        t.typed(60 * S, P.WalkRecord.SETTLED, P.RecSettled(how=int(P.SettledHow.FAULT)))
+        if held:
+            t.typed(60 * S + 1, P.WalkRecord.REQUEST, P.RecRequest(asker=int(P.RequestAsker.MIND), what=int(P.RequestWhat.POSTURE), accepted=0), {"name": "rest"})
+        for at, kind, r in ((200_000, P.WalkRecord.PLAY_BEGIN, P.RecPlayBegin(run=1)), (300_000, P.WalkRecord.PLAY_START, P.RecPlayStart(run=1)),
+                            (round(took_s * S), P.WalkRecord.PLAY_END, P.RecPlayEnd(run=1, reason=int(P.PlayEnd.DONE)))):
+            t.typed(60 * S + at, kind, r, {"trick": "be_resting"})
+        h = health(card.of_stream(t.stream()), "blind ways down out of their time")
+        return h["count"], h["of"], h["worst"]
+
+    assert down(3.0) == (0, 1, pytest.approx(3000))
+    assert down(most + 0.1)[:2] == (1, 1) and down(least - 0.1)[:2] == (1, 1)
+    assert down(60.0, held=True)[:2] == (0, 0)
+
+
 def test_a_silence_of_the_minds_is_counted_with_its_length():
     W, what = P.SilenceWhy, "silences past the board's wait"
     for fmt in (30, 31):
