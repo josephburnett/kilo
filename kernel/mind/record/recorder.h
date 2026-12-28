@@ -96,6 +96,7 @@ class Recorder final : public FrameTap, public engine::WalkObserver, public Log,
     const kilo_rec_trick_choice_t c = {event, (uint8_t)(asked ? 1 : 0)};
     typed(KILO_WALK_RECORD_TRICK_CHOICE, &c, sizeof c, trick, why);
   }
+  void board_ask(const kilo_rec_board_ask_t& a) override { typed(KILO_WALK_RECORD_BOARD_ASK, &a, sizeof a); }
   // Kilo's posture as the mind holds it, whenever it changed (state/sensed.h: what was asked, what he is).
   void posture(const kilo_now_posture_t& p) { typed(KILO_WALK_RECORD_POSTURE, &p, sizeof p); }
   // What the arbiter was told (state/owner.h).
@@ -114,6 +115,13 @@ class Recorder final : public FrameTap, public engine::WalkObserver, public Log,
   // The battery as the mind judges it now (Kilo::now.battery), whenever it changed.
   void camera(const kilo_now_camera_t& c);
   void battery(const kilo_rec_pack_state_t& b);
+  void pack_refused(const kilo_rec_pack_refusal_t& r, const char* move) override { typed(KILO_WALK_RECORD_PACK_REFUSAL, &r, sizeof r, move); }
+  // The boot flash check could not write its result to the card (flash/cardflash.h).
+  void result_lost() {
+    kilo_rec_card_t c = {};
+    c.event = KILO_CARD_EVENT_RESULT_LOST;
+    typed(KILO_WALK_RECORD_CARD, &c, sizeof c, "");
+  }
   // The platform's records: the loop's second, the build at boot.
   void loop(const kilo_rec_loop_t& l) { typed(KILO_WALK_RECORD_LOOP, &l, sizeof l); }
   void boot(const kilo_rec_boot_t& b, const char* marker) { typed(KILO_WALK_RECORD_BOOT, &b, sizeof b, marker); }

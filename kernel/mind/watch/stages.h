@@ -152,6 +152,16 @@ struct Losing {
 Losing losing(const state::Body& body, const Path& path, const state::Reading& reading, const Expected& expected,
               const Residual& residual);
 
+// What NOT_UP holds his nose against (a16) once the way that lifts his front feet (segment e.seg) has had its time.
+struct NotUp {
+  bool may = false;                      // it looks here
+  int32_t off = 0;                       // his nose less where the way leads
+  int32_t from = 0;                      // ... and less where it began
+  real band = 0;
+  bool past() const { return may && (off < 0 ? -off : off) > (from < 0 ? -from : from) && (real)(off < 0 ? -off : off) > band; }
+};
+NotUp not_up(const state::Body& body, const Path& path, uint32_t us, int16_t pitch, const Expected& expected);
+
 // The path's attitude on an axis at t_us as commanded, no servo between; false: past where it is cut.
 bool path_at(const Path& p, const int16_t start[2], uint32_t t_us, int axis, real* a16, uint8_t* seg);
 

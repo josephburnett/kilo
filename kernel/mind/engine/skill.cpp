@@ -513,7 +513,7 @@ PlanState Skills::plan(const BodyModel& m, uint32_t steps) {
              "skill %s: %d angle%s of its rows past what the joint reaches, clamped there (the most: canonical joint "
              "%d, %d tenths of a degree)",
              kSkills[want_].name, reach_cuts_, reach_cuts_ == 1 ? "" : "s", reach_joint_,
-             round_i(reach_worst_ * 10));
+             (int)round_i(reach_worst_ * 10));
       }
       row_end_ = n_;
       last_ = c_.rows - 1;

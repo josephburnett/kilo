@@ -133,7 +133,7 @@ struct kr_card {
   int32_t held_plays, holds;                        // plays the watch held back, and how often
   double near_share, near_deg, surprise_share, hold_kgcm;
   int64_t flash_us;  // the board's flash (FLASH): what became of it
-  char flash[12], flash_why[96];
+  char flash[12], flash_why[96], flash_error[20];  // enum flash_outcome, its words, enum flash_error
 };
 
 // Every FELL of the board's, and the fall (kr_fall) it belongs to.
@@ -167,7 +167,7 @@ struct kr_off {
   int32_t frame, roll_axis;
   double off_deg, ahead_deg, room_deg, share, measured_deg, model_deg;
   int32_t board_takes, walk, count, todays;  // todays: the mind that made the recording had no such rule
-  double grown_deg, grown_room_deg;
+  double grown_deg, grown_room_deg;  // (NOT_UP: off_deg is his nose from where the frame has it, room_deg the band)
   double worst_deg;
   double lean_deg;  // a walk's largest roll, which the watch's model of a walk does not predict
   double down_deg;  // stopped: the largest error on the way down (0: not recorded)
@@ -182,6 +182,7 @@ struct kr_refused {
   // when a check on the model refused the move (enum move_check, else 0): the evidence it rested on, as kr_load's
   int32_t check, limit, limit_group, limit_held, limit_gave;
   double limit_kgcm, limit_s;
+  int32_t pack_mv, need_mv;  // refused for the pack: what there was and what the move needs (PACK_REFUSAL); 0: not that
 };
 
 struct kr_load {

@@ -111,7 +111,7 @@ def _off(o: dict[str, Any]) -> str:
     if o["ahead_deg"]:
         t += f", {o['ahead_deg']:+.1f} " + ("past the move's way" if o["rule"] == "LOSING" else "coming")
     if o["room_deg"]:
-        t += f", {'band' if o['rule'] in ('LOSING', 'GET_UP_BAND') else 'room'} {o['room_deg']:.1f}"
+        t += f", {'band' if o['rule'] in ('LOSING', 'GET_UP_BAND', 'NOT_UP') else 'room'} {o['room_deg']:.1f}"
     if o["grown_room_deg"]:
         t += f", {o['grown_deg']:+.1f} more while the board acted (allowed {o['grown_room_deg']:.1f})"
     if o["room_deg"]:
@@ -180,6 +180,8 @@ def _refused(rs: list[dict[str, Any]]) -> list[tuple[int, str]]:
     for (key, what, how, reason), xs in sorted(by.items(), key=lambda kv: (-len(kv[1]), kv[1][0]["t_us"])):
         why = xs[0]["detail"]
         why = why[len(how):].lstrip(": ") if why.lower().startswith(how.lower()) else why
+        if xs[0]["need_mv"]:
+            why = f"{xs[0]['pack_mv']} mV, needs {xs[0]['need_mv']}"
         if xs[0]["limit"] != P.LimitSays.NONE:  # (else a check that rests on no recorded play)
             why = P.MoveCheck(xs[0]["check"]).name.replace("_", " ").lower() + ": " + _evidence(
                 xs[0], xs[0]["check"] == P.MoveCheck.FALLS)
@@ -227,7 +229,7 @@ def text(c: dict[str, Any]) -> str:
     head = [_cut(f"RUN CARD {n}: {build} (protocol {c['body_proto'] // 100}.{c['body_proto'] % 100}); "
                  f"{int(span // 60)} min {span % 60:.0f} s, {c['records']} records; "
                  f"board {'flashed' if c['flashed'] else 'not flashed'}"
-                 + (f" ({c['flash'].lower()})" if c["flash"] in ("FAILED", "REFUSED") else "")
+                 + (f" ({c['flash'].lower()}" + (f": {c['flash_error'].lower()}" if c['flash_error'] not in ('', 'NONE') else "") + ")" if c["flash"] in ("FAILED", "REFUSED") else "")
                  + ("" if c["log_clock"] else "; no saved log: times up to 1 s late")),
             _cut("battery      " + (f"{c['battery_first_mv'] / 1000:.2f} V first, {c['battery_low_mv'] / 1000:.2f} V lowest at "
                                     f"{_s(c['battery_low_us'])}, {c['battery_last_mv'] / 1000:.2f} V last{skipped}"

@@ -16,7 +16,7 @@ from typing import Any
 
 import pytest
 
-from kilo import cli, cli_host, recordings as R
+from kilo import cli, cli_card, cli_host, recordings as R
 from kilo.logs import flight
 from kilo.protocol import kilo_protocol as P
 from kilo.tools import body_image as BI
@@ -203,8 +203,9 @@ def test_a_second_fetch_leaves_whole_boots(setup, tmp_path, capsys):
     asked = [f.boot for f in mind.got if isinstance(f, P.HostRecFetch) and f.what == P.RecFetchWhat.BLOCKS]
     assert asked.count(4) == 1 and asked.count(0) == 2  # boot 4 once; the live boot each time
     # the card route agrees: nothing to do
-    assert cli.main(["card", str(card), "--force-dir", "--force", "--fetch", "--out", str(out_dir)]) == 0
-    assert "left as they are: boots 4-5" in capsys.readouterr().out and files(out_dir) == before
+    capsys.readouterr()
+    assert cli.main(["card", str(card), "--force-dir", "--force", "--fetch", "--out", str(out_dir), "--json"]) == 0
+    assert json.loads(capsys.readouterr().out)["had"] == [4, 5] and files(out_dir) == before
 
 
 def test_the_rest_of_a_running_boot_replaces_its_part(setup, tmp_path, capsys):
@@ -259,9 +260,9 @@ def test_a_renumbered_card_is_not_mixed_in(setup, tmp_path, capsys):
     old = card_with(tmp_path / "old", other)
     assert cli.main(["card", str(old), "--force-dir", "--force", "--fetch", "--out", str(out_dir)]) == 0
     capsys.readouterr()
-    assert cli.main(["card", str(card), "--force-dir", "--force", "--fetch", "--out", str(out_dir)]) == 1
-    out = capsys.readouterr().out
-    assert "boot 4: NOT fetched" in out and "rec-card-b5.krec" in out
+    assert cli.main(["card", str(card), "--force-dir", "--force", "--fetch", "--out", str(out_dir), "--json"]) == 1
+    d = json.loads(capsys.readouterr().out)
+    assert d["clash"] == [4] and str(out_dir / "rec-card-b5.krec") in d["written"]
     assert flight.read_file(out_dir / "rec-card-b4.krec")[1] == other[4]
     # over the network: the mind lists boot 4's runs at other times than the folder's
     mind.listed = {4: [(1, 999_000)], 5: []}
@@ -279,31 +280,28 @@ def test_status_reads_the_card(setup, tmp_path, capsys, monkeypatch):
     (card / "body-result.txt").write_text(
         f"kilo-body-result 1\noutcome: same\nimage: build {m.build:08x} size {m.size} crc32 {m.crc32:08x}\n")
     monkeypatch.setattr("kilo.cli_record.DEFAULT_OUT", str(tmp_path / "logs"))
-    assert cli.main(["--host", mind.addr, "status", "--lines", "5"]) == 0
-    out = capsys.readouterr().out
-    assert f"body.json build {m.build:08x}, {m.size} bytes" in out
-    assert "body-result.txt: outcome SAME (about the body.json on the card now)" in out
-    assert "this is boot 6; the card holds 5 earlier boots" in out
-    assert "lacks boots 1-5" in out
-    assert "the last 1 lines of boot 5's saved log:" in out and "I boot 5" in out
+    assert cli.main(["--host", mind.addr, "status", "--lines", "5", "--json"]) == 0
+    d = json.loads(capsys.readouterr().out)["card"]
+    assert d["body_json"] == {"build": f"{m.build:08x}", "size": m.size, "crc32": f"{m.crc32:08x}"}
+    assert d["body_result"]["outcome"] == "same" and cli_card.about(d["body_result"], m)
+    assert d["boot"] == 6 and d["card_boots"] == 5 and d["folder_lacks"] == [1, 2, 3, 4, 5]
+    assert len(d["previous_log_tail"]) == 1 and d["previous_log_tail"][0].endswith("I boot 5")
     (card / "body-result.txt").unlink()
     (card / "body.json").unlink()
     assert cli.main(["--host", mind.addr, "status", "--json"]) == 0
-    import json
     d = json.loads(capsys.readouterr().out)["card"]
     assert d["body_json"] is None and d["body_result"] is None and d["folder_lacks"] == [1, 2, 3, 4, 5]
 
 
 @pytest.mark.parametrize("result, why, cure", [
-    ({"outcome": "refused", "why": "the battery is too low to flash: 6.4 V", "next boot":
-      "checked again: charge the battery first"}, "the battery is too low to flash: 6.4 V", "charge"),
-    ({"outcome": "failed", "why": "no bootloader", "next boot": "not retried"}, "no bootloader", "match"),
-    ({"outcome": "same", "why": "", "next boot": ""}, None, "match"),
+    ({"outcome": "refused", "why": "6.4 V", "error": "BATTERY"}, "6.4 V", "charge"),
+    ({"outcome": "failed", "why": "no bootloader", "error": "SYNC_TIMEOUT"}, "no bootloader", "match"),
+    ({"outcome": "same", "why": "", "error": "NONE"}, None, "match"),
     (None, None, "match")])
 def test_why_he_is_not_driven(result, why, cure):
     """What `kilo status` and `kilo update` say of a board his mind does not drive is one judgement."""
     st = P.HostStatus(state=int(P.HostState.HAS_HELLO), proto_ok=0)
-    assert cli_host.undriven(st, result) == {"why": why, "cure": cure}
+    assert cli_host.undriven(st, result) == {"why": why, "cure": cure, "error": (result or {}).get("error")}
     st.proto_ok = 1
     assert cli_host.undriven(st, result) is None
     assert cli_host.undriven(P.HostStatus(state=0, proto_ok=-1), result) is None  # no HELLO: nothing known of its protocol

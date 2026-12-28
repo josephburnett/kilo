@@ -211,9 +211,9 @@ class BehaviourHook {
     *what = "no tricks";
     return false;
   }
-  // A trick taken by trick() that then did not play, once: why (the log line), *battery whether the battery
-  // refused it. The remote counts it as the key's refusal (failures(), battery_refusals()). Null: none.
-  virtual const char* trick_refused(bool* /*battery*/) { return nullptr; }
+  // A trick taken by trick() that then did not play, once: why (the log line), *reason (enum key_reason). The
+  // remote counts it as the key's refusal (failures(), battery_refusals()). Null: none.
+  virtual const char* trick_refused(uint8_t* /*reason*/) { return nullptr; }
 
  protected:
   ~BehaviourHook() = default;
@@ -235,13 +235,11 @@ class PostureHook {
   ~PostureHook() = default;
 };
 
-// The self-measurement routine, as the remote starts and stops it (the Mind's). Not pure (as BehaviourHook).
+// The self-measurement routine, as the remote starts and stops it (the Mind's).
 class MeasureHook {
  public:
-  // Start it: null, or why not.
-  virtual const char* start() { return "no self-measurement"; }
-  // The last start() refused for the battery.
-  virtual bool refused_battery() { return false; }
+  // Start it: accepted, or why not.
+  virtual request::Answer start() = 0;
   // Stop it now (into STAND); why: the key, for its log.
   virtual void stop(const char* /*why*/) {}
 
@@ -252,11 +250,11 @@ class MeasureHook {
 // The get-up for a wish, as B1 or any move key while he is down asks it (the Mind's).
 class RightingHook {
  public:
-  // Start it: null, or why not (he is not lying on a side or his back, he is on his end) and *wait: ask again, the guards may yet let it (he is not lying still yet, the estimate is not
+  // Start it: accepted, or why not (he is not lying on a side or his back, he is on his end) and *wait: ask again, the guards may yet let it (he is not lying still yet, the estimate is not
   // sure). then: a move follows it (the wish's outcome is the signal, not the get-up's own).
-  virtual const char* start(request::Asker who, bool then, bool* wait) = 0;
-  // After one ran: null when it got him up; else why not, and *battery when the battery refused a try.
-  virtual const char* failed(bool* battery) = 0;
+  virtual request::Answer start(request::Asker who, bool then, bool* wait) = 0;
+  // After one ran: accepted when it got him up; else why not.
+  virtual request::Answer ran() = 0;
 
  protected:
   ~RightingHook() = default;
@@ -359,7 +357,7 @@ class RemoteControl {
   bool turn_to(const Key& key, const char** why);
   // A gait, turn or speed key on the walk he has: walking, changed now through the request path; coming, the
   // request on its way is changed and he starts as it says. what: the outcome's words. False: refused, as it was.
-  bool change_walk(const Key& key, bool coming, char* what, uint32_t n);
+  uint8_t change_walk(const Key& key, bool coming, char* what, uint32_t n);
   void walk_text(char* what, uint32_t n, const char* where = "", const char* note = "") const;
   int steer_most() const;
   engine::Timing timing_now() const;

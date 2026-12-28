@@ -245,6 +245,7 @@ class Mind final : public LinkListener,
   measure::Measure& measure() { return measure_; }
   // intent::IntentHost
   void intent_moves() override;
+  void own_move(double seconds_long);
   void intent_gave_up_down() override;
   bool battery_allows(const char* move, char* why, uint32_t n) override;
   void intent_did(const kilo_rec_intent_t& i, const char* why) override {
@@ -255,6 +256,9 @@ class Mind final : public LinkListener,
   }
   void get_up_tried(const kilo_rec_get_up_t& g, const char* still, const char* caught) override {
     recorder_.typed(KILO_WALK_RECORD_GET_UP, &g, sizeof g, still, caught);
+  }
+  void ways_tip(const kilo_rec_way_tips_t& w, const char* point) override {
+    recorder_.typed(KILO_WALK_RECORD_WAY_TIPS, &w, sizeof w, point);
   }
   void travel_cut(const kilo_rec_travel_t& t, const char* move) override {
     recorder_.typed(KILO_WALK_RECORD_TRAVEL, &t, sizeof t, move);
@@ -320,7 +324,7 @@ class Mind final : public LinkListener,
     bool start(request::Asker who, const char** what) override;
     void stop() override;
     bool trick(const char** what) override;
-    const char* trick_refused(bool* battery) override;
+    const char* trick_refused(uint8_t* reason) override;
 
    private:
     Mind& m_;
@@ -370,8 +374,7 @@ class Mind final : public LinkListener,
   class MeasureHookImpl final : public remote::MeasureHook {
    public:
     explicit MeasureHookImpl(Mind& m) : m_(m) {}
-    const char* start() override;
-    bool refused_battery() override { return m_.measure_.refused_battery(); }
+    request::Answer start() override { return m_.measure_.start(m_.kilo_.now.battery); }
     void stop(const char* why) override { m_.measure_.stop(why); }
 
    private:
@@ -381,12 +384,11 @@ class Mind final : public LinkListener,
   class RightingHookImpl final : public remote::RightingHook {
    public:
     explicit RightingHookImpl(Mind& m) : m_(m) {}
-    const char* start(request::Asker who, bool then, bool* wait) override;
-    const char* failed(bool* battery) override;
+    request::Answer start(request::Asker who, bool then, bool* wait) override;
+    request::Answer ran() override;
 
    private:
     Mind& m_;
-    char why_[96] = {};
   };
   class NoListener final : public Listener {
    public:
@@ -460,6 +462,7 @@ class Mind final : public LinkListener,
   uint64_t battery_at_us_ = 0;          // battery_now ran last
   uint64_t draw_said_us_ = 0;           // PACK_EXPECTED recorded last (0: none), and what drew then
   uint8_t draw_load_ = 0;
+  uint32_t stretches_said_ = 0;         // the battery trend's, recorded (PACK_STRETCH)
   bool battery_said_once_ = false;
   kilo_rec_pack_state_t battery_said_ = {};  // Kilo's battery and posture as last recorded
   kilo_now_posture_t posture_said_ = {};

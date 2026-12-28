@@ -91,12 +91,10 @@ struct Rig : MindRig {
     attach_history();
     attach_recorder(store);
   }
-  bool ring_has(const char* t) const {
-    const LogRing& r = const_cast<Mind&>(mind).log();
-    for (uint32_t s = r.first_seq(); s < r.next_seq(); s++) {
-      const LogEntry* e = r.get(s);
-      if (e != nullptr && std::strstr(e->text, t) != nullptr) return true;
-    }
+  // A CARD record says this (enum card_event, card_why).
+  bool card_said(uint8_t event, uint8_t why) {
+    for (const auto& c : all<kilo_rec_card_t>(records(), KILO_WALK_RECORD_CARD))
+      if (c.v.event == event && c.v.why == why) return true;
     return false;
   }
   // The recording's blocks as the card would hold them, to $KILO_RECORD_OUT/<name>.blocks when that is set:
@@ -1262,7 +1260,17 @@ void test_saver_falls_behind() {
     for (size_t i = 1; i < bs.size(); i++) dup += bs[i].h.seq <= bs[i - 1].h.seq;
     std::printf("  64 KB of RAM, the card 12 s a call: %zu whole blocks on the card in %zu files, %u cut short, %u "
                 "written twice\n", bs.size(), names(card, ".krc").size(), (unsigned)cut_short, (unsigned)dup);
-    CHECKF(r.ring_has("were overwritten in RAM before they could be saved") && dup == 0 && !bs.empty() &&
+    // the blocks the RAM lost are recorded by number, and none of them is whole on the card (a CARD record can be lost
+    // with its own block: the gap in the numbers is then all there is)
+    uint32_t lost = 0, there = 0;
+    for (const Block& b : bs)
+      for (const auto& c : all<kilo_rec_card_t>(b.recs, KILO_WALK_RECORD_CARD)) {
+        if (c.v.event != KILO_CARD_EVENT_BLOCKS_LOST) continue;
+        lost += c.v.count;
+        for (const Block& x : bs) there += x.h.seq - c.v.first < c.v.count;
+      }
+    CHECKF(lost > 0 && there == 0, "%u said lost, %u of them on the card", lost, there);
+    CHECKF(dup == 0 && !bs.empty() &&
                names(card, ".krc").size() >= 2,
            "%u written twice, %zu files", (unsigned)dup, names(card, ".krc").size());
     CHECK(r.core.out_of_order == 0);
@@ -1299,7 +1307,7 @@ void test_saver_card_taken() {
   uint32_t core = card.core_calls;
   CHECK(!r.saver.handed() && r.hand.free());  // the call under way ended, its result taken
   run(35000);
-  CHECKF(card.core_calls == core && r.saver.behind() && r.ring_has("the card is taken (a kernel update)"),
+  CHECKF(card.core_calls == core && r.saver.behind() && r.card_said(KILO_CARD_EVENT_BEHIND, KILO_CARD_WHY_TAKEN),
          "%u calls, behind %d", card.core_calls - core, (int)r.saver.behind());
   m.card_free = true;
   m.taken = nullptr;
@@ -1356,7 +1364,7 @@ void test_saver_boot25_session() {
   CHECK(r.saver.troubles() == 0);
 }
 
-// A card that fails is never silent in the log: each failed call a warning (the card: metrics line's troubles=),
+// A card that fails is never silent: each failed call a CARD record (the card: metrics line's troubles=),
 // no eye signal (the person beside him can do nothing about it then), and the save tried again (2 s, doubling to 60 s) for as long as it takes; nothing saved for 30 s is BEHIND,
 // said with its reason (and again every minute), until a save ends.
 void test_saver_failures() {
@@ -1378,7 +1386,7 @@ void test_saver_failures() {
     r.saver.fill_status(st);
     CHECKF(st.card_state == KILO_RECORD_CARD_STATE_BACKOFF, "state %u", st.card_state);
     r.run_ms(40000);
-    CHECKF(r.saver.behind() && r.ring_has("card calls fail"),  // (why, here and below: in the log only, worklist 180)
+    CHECKF(r.saver.behind() && r.card_said(KILO_CARD_EVENT_BEHIND, KILO_CARD_WHY_CALLS_FAIL),
            "behind %d", (int)r.saver.behind());
     st = {};
     r.saver.fill_status(st);
@@ -1389,7 +1397,7 @@ void test_saver_failures() {
     // the card works again: everything is saved at the next try (60 s at most), BEHIND over
     card->fail_writes = 0;
     r.run_ms(62000);
-    CHECKF(!r.saver.behind() &&
+    CHECKF(!r.saver.behind() && r.card_said(KILO_CARD_EVENT_SAVING_AGAIN, KILO_CARD_WHY_NONE) &&
                (double)r.body.clock.t / 1e6 - card_newest_s(*card, 1) < 1.5,
            "behind %d, newest %.1f s old", (int)r.saver.behind(),
            (double)r.body.clock.t / 1e6 - card_newest_s(*card, 1));
@@ -1412,7 +1420,7 @@ void test_saver_failures() {
     r2.start();
     r2.run_ms(40000);
     CHECKF(r2.saver.behind() && !r2.saver.scanned() &&
-               r2.ring_has("no quiet moment to read it in (the body moving by itself"),
+               r2.card_said(KILO_CARD_EVENT_BEHIND, KILO_CARD_WHY_NO_MOMENT),
            "behind %d", (int)r2.saver.behind());
     r2.body.mode = KILO_MODE_IDLE;
     r2.run_ms(2000);
@@ -1428,7 +1436,7 @@ void test_saver_failures() {
     n.run_ms(3000);
     CHECK(!n.saver.scanned() && none->calls == 0 && n.mind.recorder().flight().records() > 100);
     n.run_ms(30000);
-    CHECK(n.saver.behind() && n.ring_has("no SD card") && n.saver.troubles() >= 1);
+    CHECK(n.saver.behind() && n.card_said(KILO_CARD_EVENT_BEHIND, KILO_CARD_WHY_NO_CARD) && n.saver.troubles() >= 1);
   }
 }
 

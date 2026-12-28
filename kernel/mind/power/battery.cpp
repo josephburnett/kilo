@@ -136,6 +136,7 @@ void BatteryTrend::state_changed(uint64_t now_us, uint8_t state) {
   for (uint32_t i = (n_seg_ < kSegments ? n_seg_ : kSegments - 1); i > 0; i--) seg_[i] = seg_[i - 1];
   seg_[0] = g;
   if (n_seg_ < kSegments) n_seg_++;
+  ended_++;
   cur_state_ = state;
   cur_start_s_ = now_s;
 }
@@ -198,6 +199,12 @@ void Battery::step(const state::Reading& r, const BoardSaid& said) {
 
 void battery_now(const state::Body&, const state::Reading& reading, const BoardSaid& said, Battery* battery) {
   battery->step(reading, said);
+}
+
+kilo_rec_pack_stretch_t record(const BatteryTrend::Segment& s, bool asleep) {
+  const bool told = s.slope_x10 != BatteryTrend::kNoTrend;
+  const int32_t slope = !told ? 0 : s.slope_x10 > INT16_MAX ? INT16_MAX : s.slope_x10 < INT16_MIN ? INT16_MIN : s.slope_x10;
+  return {asleep, s.end_s - s.start_s, s.first_mv, s.last_mv, told, (int16_t)slope};
 }
 
 kilo_rec_pack_state_t record(const PackNow& now) { return {now.level, now.tired, now.rested_mv}; }

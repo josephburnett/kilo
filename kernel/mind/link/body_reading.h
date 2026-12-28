@@ -23,13 +23,14 @@
 // about half a second, about 500 bytes on the link both ways. It never
 // holds back the ready signal; a walk asked meanwhile waits for one
 // request's answer (a few ms; 0.2 s if the body does not answer). A request the body does not
-// answer (the link's retries spent) is logged and passed over: the reading
+// answer (the link's retries spent) is recorded (BOARD_ASK) and passed over: the reading
 // goes on with the next one.
 #ifndef KILO_MIND_LINK_BODY_READING_H
 #define KILO_MIND_LINK_BODY_READING_H
 #include <stdint.h>
 #include "link/serial_link.h"
 #include "platform.h"
+#include "record/events.h"
 
 namespace kilo {
 
@@ -39,6 +40,8 @@ class BodyReading {
 
   BodyReading(SerialLink& link, Clock& clock, Log& log) : link_(link), clock_(clock), log_(log) {}
 
+  // Who records what the board refused or did not answer (BOARD_ASK).
+  void set_events(record::EventLog* events) { events_ = events; }
   // From the start again (the body restarted): at the next poll once it is heard.
   void restart();
   // Once a pass, after the link's poll. may_ask false: someone else wants the command slot now.
@@ -66,11 +69,13 @@ class BodyReading {
 
   bool send(uint64_t now);
   void answered(const Request& r);
+  void missing(const Request& r, uint32_t param = 0);
   void param_line();
 
   SerialLink& link_;
   Clock& clock_;
   Log& log_;
+  record::EventLog* events_ = nullptr;
   int step_ = kIdle;
   bool waiting_ = false;  // our request is in the slot
   uint32_t cmd_ = 0;  // the link's command count at our request: another request since means it is not ours

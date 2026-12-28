@@ -145,6 +145,7 @@ class BatteryTrend {
   int32_t segment_trend() const;
   uint32_t samples() const { return n_; }
   const Sample& sample(uint32_t i) const;  // 0 = the oldest kept
+  uint32_t ended() const { return ended_; }  // segments that ended since the start
   uint32_t segments() const { return n_seg_; }
   const Segment& segment(uint32_t i) const { return seg_[i]; }  // 0 = the most recent finished one
 
@@ -160,8 +161,11 @@ class BatteryTrend {
   uint8_t cur_state_ = 0;
   uint32_t cur_start_s_ = 0;
   Segment seg_[kSegments] = {};
-  uint32_t n_seg_ = 0;
+  uint32_t n_seg_ = 0, ended_ = 0;
 };
+
+// A segment as it is recorded (PACK_STRETCH).
+kilo_rec_pack_stretch_t record(const BatteryTrend::Segment& s, bool asleep);
 
 // What the board says of its supply besides TELEMETRY: its EVENTs and its starts, held by the Mind.
 struct BoardSaid {

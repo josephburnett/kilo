@@ -549,8 +549,8 @@ void test_every_key_in_every_mode(const Mode& m, int k) {
            "%s, %s: reason %u", m.name, key.grid, out->reason);
   CHECKF(out->outcome != KILO_KEY_OUTCOME_IGNORED, "%s, %s: silent", m.name, key.grid);
   if (no_action) {
-    // (every key stops the self-measurement, C1 too)
-    CHECKF(out->outcome == (measuring ? KILO_KEY_OUTCOME_DONE : KILO_KEY_OUTCOME_NO_ACTION), "%s, %s: outcome %u", m.name, key.grid, out->outcome);
+    // (every key stops the self-measurement, C1 too: MEASURE_END says so, and the key itself does nothing)
+    CHECKF(out->outcome == KILO_KEY_OUTCOME_NO_ACTION, "%s, %s: outcome %u", m.name, key.grid, out->outcome);
   } else if (refusal) {
     __atomic_fetch_add(&g_keys->refused, 1, __ATOMIC_SEQ_CST);
     CHECKF(signalled, "%s, %s: refused without the refused signal: reason %u", m.name, key.grid, out->reason);
@@ -1205,6 +1205,8 @@ void test_battery_judges_every_asker() {
     CHECK(signals() == before + 1 && r.signals(signals::Signal::Refused) == 0);  // (the orange one, as a trick key's)
     CHECK(!r.mind.walker().active() && recs.last("B4", KILO_KEY_OUTCOME_REFUSED, KILO_KEY_REASON_BATTERY) &&
           recs.asked(KILO_REQUEST_WHAT_WALK, false, KILO_KEY_REASON_BATTERY) == 1);
+    const auto pack = all<kilo_rec_pack_refusal_t>(r.records(), KILO_WALK_RECORD_PACK_REFUSAL);  // what it needed, what there was
+    CHECK(!pack.empty() && pack.back().v.mv < pack.back().v.need_mv && pack.back().v.need_mv == r.mind.requests().move_min_mv("crawl"));
     const request::Answer sit = r.mind.requests().posture(request::Asker::Laptop, "sit", -1, "test");
     CHECK(!sit.accepted && sit.reason == KILO_KEY_REASON_BATTERY);
     CHECK(r.mind.requests().posture(request::Asker::Laptop, "rest", -1, "test").accepted);
@@ -1248,7 +1250,7 @@ void test_battery_judges_every_asker() {
   a.at = KILO_POSTURE_STAND;
   a.count = 2;
   uint32_t t = r.mind.requests().ask(request::Request::making(request::Asker::Idle, a)).id;
-  CHECK(r.mind.maker().state(t) == engine::PlanState::Failed && r.mind.maker().battery_refused(t));
+  CHECK(r.mind.maker().state(t) == engine::PlanState::Failed && r.mind.maker().reason(t) == KILO_KEY_REASON_BATTERY);
   CHECKF(std::string(r.mind.maker().why(t)) == battery_why(r.mind, "wash_face", low), "%s", r.mind.maker().why(t));
   r.mind.maker().release(t);
   CHECK(r.mind.recorder().runs_total() == runs0 + 5 && last_run(r) == "trick=wash_face end=REFUSED");
@@ -1260,7 +1262,7 @@ void test_battery_judges_every_asker() {
   r.body.batt_mv = wash_need > at ? wash_need : at;
   r.run_ms(200);
   t = r.mind.requests().ask(request::Request::making(request::Asker::Idle, a)).id;
-  CHECK(r.mind.maker().state(t) != engine::PlanState::Failed && !r.mind.maker().battery_refused(t));
+  CHECK(r.mind.maker().state(t) != engine::PlanState::Failed);
   r.mind.maker().release(t);
   uint32_t h = b.play("hi");
   behaviour::Status st = h != 0 ? behaviour::Status::Running : behaviour::Status::Failure;
@@ -1296,13 +1298,13 @@ void test_battery_judges_every_asker() {
   r.body.flags |= KILO_TELEMETRY_FLAGS_NO_BATTERY;
   r.run_ms(200);
   t = r.mind.requests().ask(request::Request::making(request::Asker::Idle, a)).id;
-  CHECK(r.mind.maker().state(t) != engine::PlanState::Failed && !r.mind.maker().battery_refused(t));
+  CHECK(r.mind.maker().state(t) != engine::PlanState::Failed);
   r.mind.maker().release(t);
   a.name = "hi";
   a.who = engine::Asker::Key;
   a.count = 0;
   t = r.mind.requests().ask(request::Request::making(request::Asker::Key, a)).id;
-  CHECK(r.mind.maker().state(t) != engine::PlanState::Failed && !r.mind.maker().battery_refused(t));
+  CHECK(r.mind.maker().state(t) != engine::PlanState::Failed);
   r.mind.maker().release(t);
   h = b.play("hi");
   CHECK(h != 0);
@@ -1334,6 +1336,7 @@ void test_body_reading_after_each_boot() {
   r.body.answer = [](const Sent& s) -> uint8_t {      // the body never answers PARAM_GET 5
     return s.type == KILO_MSG_PARAM_GET && !s.payload.empty() && s.payload[0] == 5 ? 0xFF : KILO_ACK_STATUS_OK;
   };
+  r.attach_recorder();
   r.start(100);
   CHECK(r.mind.ready());  // the reading does not hold the ready signal back
   r.run_ms(100);
@@ -1354,8 +1357,10 @@ void test_body_reading_after_each_boot() {
   CHECK(got.param(KILO_PARAM_LEG_W_MM, &v) && v == 72 && got.param(KILO_PARAM_WD_LIMP_S, &v) && v == 20);
   CHECK(!got.param(KILO_PARAM_SLEW_MAX_A16, &v));
   CHECK(r.mind.body_reading().params_off_default() == 2 && r.mind.body_reading().has_cal());
-  // the body restarts (an unsolicited HELLO): read again
-  r.body.answer = [](const Sent&) -> uint8_t { return KILO_ACK_STATUS_OK; };
+  auto asks = all<kilo_rec_board_ask_t>(r.records(), KILO_WALK_RECORD_BOARD_ASK);
+  CHECK(asks.size() == 1 && asks[0].v.msg == KILO_MSG_PARAM_GET && asks[0].v.answered == 0 && asks[0].v.param == 5);
+  // the body restarts (an unsolicited HELLO): read again; its streams refused: recorded, and the rest read
+  r.body.answer = [](const Sent& s) -> uint8_t { return s.type == KILO_MSG_SET_STREAM ? KILO_ACK_STATUS_BAD_ARG : KILO_ACK_STATUS_OK; };
   r.body.cal[3] = 0;
   r.body.hello();
   r.run_ms(1500);
@@ -1363,6 +1368,8 @@ void test_body_reading_after_each_boot() {
   CHECK(r.body.count(KILO_MSG_CAL_GET) == 2 && r.mind.body_reading().cal()[3] == 0);
   for (uint32_t id = 0; id < KILO_PARAM_COUNT; id++) CHECKF(got.param(id, &v), "param %u", (unsigned)id);
   CHECK(got.params_off_default() == 2);
+  asks = all<kilo_rec_board_ask_t>(r.records(), KILO_WALK_RECORD_BOARD_ASK);
+  CHECK(asks.size() == 2 && asks[1].v.msg == KILO_MSG_SET_STREAM && asks[1].v.answered == 1 && asks[1].v.status == KILO_ACK_STATUS_BAD_ARG);
 }
 
 // Where the commands have him (state/pose.h Sent::at): by the keys between two ticks, a SET_HEAD at the speed it

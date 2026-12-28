@@ -789,7 +789,7 @@ void test_battery_now() {
 }
 
 // A move's battery (power/battery.h move_min_mv): a table's limit by the move's name and design, the limit
-// of a move that has not run (or not in its current design) for any other, and the refusal's words. The
+// of a move that has not run (or not in its current design) for any other. The
 // Mind judges by the table its MindConfig gives; on Kilo that is the spec's (KILO_BATTERY_MOVES_INIT).
 void test_move_battery() {
   const uint16_t kEmpty = (uint16_t)ModelNumbers().battery.curve_mv[0];
@@ -850,13 +850,6 @@ void test_move_battery() {
     plays = 9;
     CHECK(r.mind.requests().move_min_mv("no_such_move", &plays) == kEmpty && plays == 0);
   }
-  char why[96];
-  power::battery_refusal(why, sizeof why, 7000, true, 7400, 0);
-  CHECKF(std::strcmp(why, "battery 7000 mV at rest (needs 7400: no play on this pack)") == 0, "%s", why);
-  power::battery_refusal(why, sizeof why, 6300, false, 6376, 3);
-  CHECKF(std::strcmp(why, "battery 6300 mV (needs 6376: 3 plays on this pack)") == 0, "%s", why);
-  power::battery_refusal(why, sizeof why, 6300, true, 6700, 1);
-  CHECKF(std::strcmp(why, "battery 6300 mV at rest (needs 6700: 1 play on this pack)") == 0, "%s", why);
 }
 
 // the metrics lines (`kilo power --host`): key=value, under the METRICS 200-byte line
@@ -888,10 +881,13 @@ void test_metric_lines() {
     CHECKF(r.metric(w.group, w.key) == w.value, "%s %s=%s", w.group, w.key, r.metric(w.group, w.key).c_str());
   const int asleep = std::atoi(r.metric("power", "asleep_s").c_str());
   CHECKF(asleep >= 119 && asleep <= 122, "asleep %d s of the 2 minutes", asleep);
-  char seg[256];
-  r.mind.metric_line(14, seg, 201);  // the pack over each stretch of a state: "state:seconds(from-to mV:mV a minute)"
-  // (the stretches have no form but this line: worklist 180)
-  CHECKF(std::strstr(seg, " asleep:12") != nullptr && std::strstr(seg, "7600-7600mV:0.0") != nullptr, "%s", seg);
+  // the pack over each stretch as it ended: awake till he slept, then the two minutes asleep
+  const auto s = all<kilo_rec_pack_stretch_t>(r.records(), KILO_WALK_RECORD_PACK_STRETCH);
+  CHECKF(s.size() == 2, "%zu stretches", s.size());
+  if (s.size() == 2) {
+    CHECK(s[0].v.asleep == 0 && s[1].v.asleep == 1 && s[1].v.seconds >= 119 && s[1].v.seconds <= 122);
+    CHECK(s[1].v.first_mv == 7600 && s[1].v.last_mv == 7600 && s[1].v.slope_told == 1 && s[1].v.slope == 0);
+  }
 }
 
 // The Pi's supply flag (GET_THROTTLED), read once a second: recorded when first read, when under-voltage

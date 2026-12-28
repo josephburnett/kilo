@@ -208,19 +208,20 @@ void hold(const state::Body& body, const At& at, int32_t off, int32_t wide, Judg
   out->hold_n = 0;
 }
 
-// NOT_UP: segment e.seg's way lifts his front feet and is over, and he did not go it.
-bool not_up(const state::Body& body, const Path& path, const At& at, int16_t pitch, const Expected& e) {
+}  // namespace
+
+NotUp not_up(const state::Body& body, const Path& path, uint32_t us, int16_t pitch, const Expected& e) {
   constexpr uint8_t kFront = KILO_SUPPORT_FLAGS_LF | KILO_SUPPORT_FLAGS_RF, kHind = KILO_SUPPORT_FLAGS_RB | KILO_SUPPORT_FLAGS_LB;
   const Segment& s = path.seg[e.seg];
-  if (e.seg == 0 || !e.predicted[kPitch] || (s.support & kFront) != 0 || (s.support & kHind) != kHind ||
-      at.us() < s.to_us + servo_us(body))
-    return false;
-  const int32_t to = wrap_a16(pitch - s.at[kPitch]), from = wrap_a16(pitch - path.seg[e.seg - 1].at[kPitch]);
-  const real band = body.numbers.loops.watch.not_up_deg * 16 + (real)s.wide;
-  return (to < 0 ? -to : to) > (from < 0 ? -from : from) && (real)(to < 0 ? -to : to) > band;
+  NotUp out;
+  out.may = e.seg != 0 && e.predicted[kPitch] && (s.support & kFront) == 0 && (s.support & kHind) == kHind &&
+            us >= s.to_us + servo_us(body);
+  if (!out.may) return out;
+  out.off = wrap_a16(pitch - s.at[kPitch]);
+  out.from = wrap_a16(pitch - path.seg[e.seg - 1].at[kPitch]);
+  out.band = body.numbers.loops.watch.not_up_deg * 16 + (real)s.wide;
+  return out;
 }
-
-}  // namespace
 
 Losing losing(const state::Body& body, const Path& path, const state::Reading& reading, const Expected& e, const Residual& r) {
   const auto& n = body.numbers.loops.watch;
@@ -299,7 +300,7 @@ void judge(const state::Body& body, const Path& path, const At& at, const state:
         out->axis = kRoll;
       }
     }
-    if (not_up(body, path, at, reading.t.pitch, e)) {
+    if (not_up(body, path, at.us(), reading.t.pitch, e).past()) {
       out->flags |= KILO_JUDGED_FLAGS_NOT_UP;
       out->not_up = inc(before.not_up);
       if (out->rule == KILO_WATCH_RULE_NONE && out->not_up >= n.over_readings) {

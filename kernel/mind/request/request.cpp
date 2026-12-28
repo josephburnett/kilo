@@ -273,7 +273,10 @@ bool Requests::battery_allows(const char* move, char* why, uint32_t n) {
   uint16_t need = move_min_mv(move, &plays);
   if (b.has_telemetry && mv >= need) return true;
   power::battery_refusal(why, n, mv, at_rest, need, plays);
-  if (events_ != nullptr) events_->move_refused(move, why);
+  if (events_ != nullptr) {
+    events_->pack_refused({mv, at_rest, need, plays}, move);
+    events_->move_refused(move, why);
+  }
   return false;
 }
 
@@ -345,7 +348,7 @@ Answer Requests::start_make(const Request& r) {
     a.accepted = true;
     return a;
   }
-  a.reason = maker_.battery_refused(a.id) ? (uint8_t)KILO_KEY_REASON_BATTERY : (uint8_t)KILO_KEY_REASON_MODEL;
+  a.reason = maker_.reason(a.id);
   a.detail = maker_.why(a.id);
   return a;
 }
@@ -447,7 +450,7 @@ Answer Requests::get_up(Asker who, const char* words) {
     a = refuse(KILO_KEY_REASON_OTHER, "no posture intents");
   } else if (sensed_ == nullptr || !sensed_->down() || !intent::get_up_from(from)) {
     format(down_why_, sizeof down_why_, "he is %s: the get-up is only from a side or his back", intent::state_name(st));
-    a = refuse(KILO_KEY_REASON_OTHER, down_why_);
+    a = refuse(KILO_KEY_REASON_NOT_DOWN, down_why_);
   } else if (const state::Ruling by = ruled(r); by.why != nullptr) {
     a = refuse(by.reason, by.why);
   } else {

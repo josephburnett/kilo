@@ -363,7 +363,56 @@ def test_the_motion_samples_missing_and_clipped():
     assert card_of(range(0, 1000, 50), 50)[0]["count"] == 0  # (once a second, as older minds asked)
     assert card_of([k for k in range(100) if k != 50], 1, restart=51)[0]["count"] == 0
     missed, _ = card_of([], 1)
-    assert missed["of"] == 0
+    assert missed["of"] == 0  # (nothing heard of the board at all: other counts say so)
+
+
+@pytest.mark.parametrize("came, missed", [(0, 97), (30, 68), (100, 0)])
+def test_motion_samples_that_never_come_or_stop_are_counted(came, missed):
+    """Asked for at every tick, TELEMETRY goes on, and no sample comes, or none after the first 30: what the board's
+    ticks say was due and is not there is the count. All of them there: none, with the last still on its way."""
+    t = Tape(boot=9)
+    t.typed(0, P.WalkRecord.START, P.RecStart(walk_format=P.HOST_WALK_FORMAT))
+    t.frame(S, "tx", P.SetStream(telem_div=2, joints_div=50, imu_raw_div=1))
+    for k in range(100):
+        at = 2 * S + 20_000 * k
+        if k % 2 == 0:
+            t.frame(at, "rx", P.Telemetry(tick=(65500 + k) & 0xFFFF))  # (the board's tick comes round)
+        if k < came:
+            t.frame(at + 1, "rx", P.ImuRaw(tick=(65500 + k) & 0xFFFF))
+    t.typed(4 * S, P.WalkRecord.BOARD_ASK, P.RecBoardAsk(msg=int(P.MsgId.SET_STREAM), answered=1, status=int(P.AckStatus.BAD_ARG)))
+    c = card.of_stream(t.stream())
+    h = health(c, "motion samples missed")
+    # from the tick after the first heard (after the last sample) to the one before the last heard
+    assert (h["count"], h["of"], bool(h["detail"])) == (missed, came + missed, came == 0)
+    asked = health(c, "board requests not granted")
+    assert asked["count"] == 1 and "SET_STREAM BAD_ARG" in asked["detail"]
+
+
+def test_samples_lost_while_the_loop_stood_still_are_counted():
+    """The Pi hears nothing for 2.2 s, then the first of what the board sent, late, then what it sends now: the ticks
+    between are the board's own, and it did not start again."""
+    t = Tape(boot=9)
+    t.frame(S, "tx", P.SetStream(telem_div=2, joints_div=50, imu_raw_div=1))
+    for k in [*range(50), *range(150, 160), *range(250, 300)]:
+        at = 2 * S + 20_000 * k if k < 50 or k >= 250 else 2 * S + 20_000 * 249 + k  # (150..159: held in the line till then)
+        t.frame(at, "rx", P.Telemetry(tick=1000 + k))
+        t.frame(at + 1, "rx", P.ImuRaw(tick=1000 + k))
+    h = health(card.of_stream(t.stream()), "motion samples missed")
+    assert (h["count"], h["of"]) == (190, 300)
+
+
+def test_a_restart_of_the_board_owes_no_samples_until_they_are_asked_again():
+    t = Tape(boot=9)
+    ask = P.SetStream(telem_div=2, joints_div=50, imu_raw_div=1)
+    t.frame(S, "tx", ask)
+    for k in range(400):  # it starts again at 4 s, is asked again 0.6 s on, and sends them from then
+        tick = 5000 + k if k < 100 else k - 100
+        t.frame(2 * S + 20_000 * k, "rx", P.Telemetry(tick=tick))
+        if k < 100 or k >= 131:
+            t.frame(2 * S + 20_000 * k + 1, "rx", P.ImuRaw(tick=tick))
+    t.frame(2 * S + 20_000 * 130, "tx", ask)
+    h = health(card.of_stream(t.stream()), "motion samples missed")
+    assert (h["count"], h["of"]) == (0, 369)
 
 
 def test_frames_the_board_left_out_are_counted():
@@ -383,6 +432,18 @@ def test_frames_the_board_left_out_are_counted():
     assert h["of"] == sum(f.direction == "rx" for f in s.frames)
 
 
+def test_a_refusal_for_the_battery_says_what_it_needed():
+    """PACK_REFUSAL beside the REQUEST refused for BATTERY: the pack's reading and the move's; another refusal has none."""
+    t = Tape(boot=9)
+    for at, reason in ((3, P.KeyReason.BATTERY), (60, P.KeyReason.MODEL)):
+        if reason == P.KeyReason.BATTERY:
+            t.typed(at * S, P.WalkRecord.PACK_REFUSAL, P.RecPackRefusal(mv=6300, at_rest=1, need_mv=6700, plays=2), {"move": "hi"})
+        t.typed(at * S + 1, P.WalkRecord.REQUEST, P.RecRequest(
+            asker=int(P.RequestAsker.IDLE), what=int(P.RequestWhat.PLAY), accepted=0, reason=int(reason)), {"name": "hi"})
+    assert [(r["reason"], r["pack_mv"], r["need_mv"]) for r in card.of_stream(t.stream())["refused"]] == \
+        [("BATTERY", 6300, 6700), ("MODEL", 0, 0)]
+
+
 def test_a_battery_reading_far_off_the_model_is_counted():
     """PACK_RESIDUAL past [loops.card] pack_off_mv: how many, the furthest, and what drew then; not what was read in
     maintenance."""
@@ -397,3 +458,60 @@ def test_a_battery_reading_far_off_the_model_is_counted():
     h = next(h for h in card.of_stream(s.stream())["health"] if h["what"] == "battery readings off the model")
     assert (h["count"], h["of"], h["worst"], h["n_at"]) == (2, 4, off + 60, 2)
     assert h["detail"] == "1 standing, 1 walking"
+
+
+def test_what_did_not_get_onto_the_card_is_counted_where_it_is_recorded():
+    """CARD (host.walk_format 22): BEHIND said each minute is one time; an older recording has no such count at all,
+    never one of zero."""
+    counts = {"times the saving fell behind": 2, "card calls that failed": 1, "card calls too slow": 1,
+              "blocks lost before they were saved": 7, "flash results not on the card": 1}
+    for fmt in (21, 22):
+        t = Tape(boot=5)
+        t.typed(0, P.WalkRecord.START, P.RecStart(walk_format=fmt))
+        for at, event, more in ((40, "BEHIND", {"why": int(P.CardWhy.CALLS_FAIL)}), (100, "BEHIND", {}), (130, "SAVING_AGAIN", {}),
+                                (200, "BEHIND", {}), (210, "BLOCKS_LOST", {"first": 3, "count": 7}), (220, "CALL_SLOW", {"took": 240}),
+                                (5, "RESULT_LOST", {}), (20, "CALL_FAILED", {"count": 1})):
+            t.typed(at * S, P.WalkRecord.CARD, P.RecCard(event=int(P.CardEvent[event]), **more), {"what": "writing blocks"})
+        c = card.of_stream(t.stream())
+        got = {h["what"]: h["count"] for h in c["health"] if h["what"] in counts}
+        assert got == (counts if fmt == 22 else {})
+        if fmt == 22:
+            assert health(c, "card calls too slow")["worst"] == 240
+            assert "calls_fail" not in health(c, "card calls too slow")["detail"].lower()
+
+
+def test_the_card_says_why_a_flash_was_refused():
+    t = Tape(boot=5)
+    t.typed(3 * S, P.WalkRecord.FLASH, P.RecFlash(by=int(P.FlashBy.CARD), outcome=int(P.FlashOutcome.REFUSED),
+                                                 error=int(P.FlashError.BATTERY)), {"why": "6.4 V"})
+    c = card.of_stream(t.stream())
+    assert (c["flash"], c["flash_error"], c["flash_why"]) == ("REFUSED", "BATTERY", "6.4 V")
+
+
+def test_a_rise_that_did_not_come_says_how_far_short_it_was():
+    """A stop by NOT_UP: his nose against where the frame has it, by the rule's own band. The frame leads 60 deg nose up
+    off four feet; he stays 5 deg up."""
+    t = Tape(boot=5)
+    t.typed(9 * S, P.WalkRecord.START, P.RecStart(walk_format=P.HOST_WALK_FORMAT))
+    t.typed(10 * S, P.WalkRecord.PLAY_BEGIN, P.RecPlayBegin(run=1, by=int(P.PlayBy.REMOTE), battery_mv=8000), {"trick": "rear_up"})
+    t.typed(10 * S, P.WalkRecord.PLAY_START, P.RecPlayStart(run=1, tick=100, speed=64))
+    t.typed(10 * S, P.WalkRecord.PATH, P.RecPath(n=2, move=int(P.WatchMove.PLAY), flags=int(P.PathFlags.ROLL | P.PathFlags.PITCH | P.PathFlags.ROOMS)))
+    t.typed(10 * S, P.WalkRecord.WAY, P.RecWay(i=0, support=0b1111, way_ms=100, stay_ms=100))
+    t.typed(10 * S, P.WalkRecord.WAY, P.RecWay(i=1, frame=1, support=HIND, from_ms=200, way_ms=400, stay_ms=5000, pitch=-60 * 16))
+    for i in range(40):
+        at, tick, ms = 10 * S + i * 40_000, 100 + 2 * i, 40 * i
+        stop = i == 39
+        want = 0 if ms < 200 else -60 * min(1.0, (ms - 200) / 400)
+        t.frame(at, "rx", P.Telemetry(tick=tick, batt_mv=8000, pitch=-5 * 16, support=HIND))
+        t.typed(at + 1, P.WalkRecord.EXPECTED, P.RecExpected(
+            tick=tick, at_ms=ms, move=int(P.WatchMove.PLAY), frame=int(ms >= 200), pitch=round(want * 16),
+            flags=int(P.ExpectedFlags.ROLL | P.ExpectedFlags.PITCH)))
+        t.typed(at + 2, P.WalkRecord.RESIDUAL, P.RecResidual(tick=tick, pitch=round((-5 - want) * 16)))
+        t.typed(at + 3, P.WalkRecord.JUDGED, P.RecJudged(
+            tick=tick, action=int(P.WatchAction.STOP if stop else P.WatchAction.NONE), rule=int(P.WatchRule.NOT_UP if stop else 0),
+            axis=1, flags=int(P.JudgedFlags.WATCHED), room_roll=70 * 16, room_pitch=70 * 16))
+    t.typed(at + 4, P.WalkRecord.PLAY_STOP, P.RecPlayStop(run=1, cause=int(P.StopCause.WATCH)), {"trick": "rear_up", "why": "not up"})
+    t.typed(at + 5, P.WalkRecord.PLAY_END, P.RecPlayEnd(run=1, reason=int(P.PlayEnd.STOPPED)), {"trick": "rear_up"})
+    (o,) = card.of_stream(t.stream())["stops"]
+    assert o["rule"] == "NOT_UP" and not o["roll_axis"] and o["off_deg"] == pytest.approx(-55, abs=0.1)
+    assert o["room_deg"] == pytest.approx(P.LOOP_WATCH_NOT_UP_DEG) and o["share"] > 1

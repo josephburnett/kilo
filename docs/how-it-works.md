@@ -403,7 +403,8 @@ Every move takes the same path, whoever asked for it.
    flash check and the self-measurement all read it, and every change of it
    is recorded (the `PACK_STATE` record), so the laptop reads the pack at rest
    the mind judged by. A percent of the charge curve is only shown.
-   A refusal is logged with the numbers and recorded as a refused trick;
+   A refusal is recorded with the pack it was judged by and what the move
+   needs (`PACK_REFUSAL`), and the run card shows both;
    only a key's, the laptop's and the get-up's flash the eyes.
    Each move's dip is learned from its recorded plays on the pack in Kilo
    (`kilo log battery`, the table `[battery.pack]` in the spec); a move with
@@ -433,7 +434,9 @@ Every move takes the same path, whoever asked for it.
    while it lasts. Nothing is decided by it: there is no current sensor, and
    the marks judge the pack at rest, which is a reading. The run card lists
    readings far off it, and `python -m kilo.logs stages` says how far off
-   each of the seven is, over any recording. The
+   each of the seven is, over any recording. How far the pack fell over each
+   stretch awake or asleep is recorded as the stretch ends (`PACK_STRETCH`);
+   `kilo log battery` lists them. The
    report also shows what each phase of a play drew, with the filter
    undone, so the costly part of a move can be seen. Each move has a design number
    (`[designs]` in the spec), raised when the move is redesigned: only plays
@@ -704,8 +707,10 @@ behaviour, then the idle moves.
   answer, each play's begin, frames, start, stop, verdict and end, each
   walk's goal, timing, stop and end, the self-measurement's steps, the
   distance guard's zones and actions, the random mode's choices, the board
-  flash's result, a restart that was asked for, each remote key's arrival
-  and outcome with the reason for a refusal, his posture (asked and is), who
+  flash's result and why one was refused, a restart that was asked for, each
+  remote key's arrival and outcome with the reason for a refusal (the request
+  module's own), what he perceived, what kept a record from the SD card, the
+  ways between two postures the model says tip him, his posture (asked and is), who
   has the body and the wish on each change, the behaviour's choices, the
   loop's and the link's second, the build, the Pi's supply, and on every
   reading during a move or a walk what the model expected, how far off he
@@ -764,7 +769,8 @@ behaviour, then the idle moves.
   public keys built in (`kernel/keys/authorized_keys`) and holds no secret.
 - **Flashing and updates** (`flash/`, `update/`). At boot the mind reads
   `body.json` on the card and reprograms the board if it runs another
-  build. If that flash fails, `body-result.txt` on the card says so and
+  build. If that flash fails, `body-result.txt` on the card says so (its keys
+  `outcome` and `error` are the data, from which the laptop says what to do) and
   the same image is not tried again until a card write replaces it, so a
   bad image costs one try per card write, fresh cards included. A flash
   is refused while the pack at rest is below the flash battery mark (at

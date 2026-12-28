@@ -38,8 +38,8 @@ constexpr const char* kManifestFile = "body.json";
 //
 // build and crc32 are 8 hex digits in a string, size a decimal number,
 // format must be 1; other keys (the laptop adds "commit") are skipped.
-// Returns null, or why the text is not a manifest (a static string).
-const char* parse_manifest(const char* text, uint32_t len, Manifest& out);
+// Returns NONE, or why the text is not a manifest (JSON_*).
+uint8_t parse_manifest(const char* text, uint32_t len, Manifest& out);
 
 // Write a manifest as body.json text (null-terminated; what the platform
 // writes to SD after a FLASH_BEGIN with PERSIST). Returns the length, 0 if

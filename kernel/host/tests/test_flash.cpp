@@ -378,36 +378,36 @@ void test_manifest() {
   Manifest m = {};
   const char* py = "{\n  \"format\": 1,\n  \"build\": \"3d441ec0\",\n  \"size\": 31234,\n  \"crc32\": \"CBF43926\",\n"
                    "  \"commit\": \"3d441ec0aa\",\n  \"note\": null,\n  \"n\": 5, \"ok\": true\n}\n";
-  CHECKF(parse_manifest(py, (uint32_t)std::strlen(py), m) == nullptr, "python's json.dumps(indent=2)");
+  CHECKF(parse_manifest(py, (uint32_t)std::strlen(py), m) == KILO_FLASH_ERROR_NONE, "python's json.dumps(indent=2)");
   CHECK(m.build == 0x3D441EC0u && m.size == 31234 && m.crc32 == 0xCBF43926u);
 
   char buf[96];
   uint32_t n = format_manifest(Manifest{0xDEADBEEF, 7, 0x0000000A}, buf, sizeof buf);
   CHECKF(std::string(buf, n) == "{\"format\": 1, \"build\": \"deadbeef\", \"size\": 7, \"crc32\": \"0000000a\"}\n", "%s", buf);
   Manifest back = {};
-  CHECK(parse_manifest(buf, n, back) == nullptr && back.build == 0xDEADBEEF && back.size == 7 && back.crc32 == 10);
+  CHECK(parse_manifest(buf, n, back) == KILO_FLASH_ERROR_NONE && back.build == 0xDEADBEEF && back.size == 7 && back.crc32 == 10);
   CHECK(format_manifest(back, buf, 20) == 0);
 
   struct Bad {
     const char* text;
-    const char* why;
+    uint8_t error;
   } bad[] = {
-      {"", "not a JSON object"},
-      {"[1]", "not a JSON object"},
-      {"{\"format\": 2, \"build\": \"3d441ec0\", \"size\": 1, \"crc32\": \"00000000\"}", "format is not 1"},
-      {"{\"format\": 1, \"build\": \"3d441ec\", \"size\": 1, \"crc32\": \"00000000\"}", "build: not 8 hex digits"},
-      {"{\"format\": 1, \"build\": 1023, \"size\": 1, \"crc32\": \"00000000\"}", "build: not 8 hex digits"},
-      {"{\"format\": 1, \"build\": \"3d441ec0\", \"crc32\": \"00000000\"}", "missing"},
-      {"{\"format\": 1, \"build\": \"3d441ec0\", \"size\": 1.5, \"crc32\": \"00000000\"}", "size: not a number"},
-      {"{\"format\": 1, \"build\": \"3d441ec0\", \"size\": 99999999999, \"crc32\": \"0\"}", "size: not a number"},
-      {"{\"format\": 1, \"x\": {\"y\": 1}, \"build\": \"3d441ec0\", \"size\": 1, \"crc32\": \"00000000\"}", "not a string"},
-      {"{\"format\": 1, \"build\": \"3d441ec0\", \"size\": 1, \"crc32\": \"00000000\"} x", "text after"},
-      {"{\"format\": 1 \"build\": \"3d441ec0\"}", "no ','"},
-      {"{\"for\\\"mat\": 1}", "plain string"},
+      {"", KILO_FLASH_ERROR_JSON_SYNTAX},
+      {"[1]", KILO_FLASH_ERROR_JSON_SYNTAX},
+      {"{\"format\": 2, \"build\": \"3d441ec0\", \"size\": 1, \"crc32\": \"00000000\"}", KILO_FLASH_ERROR_JSON_FORMAT},
+      {"{\"format\": 1, \"build\": \"3d441ec\", \"size\": 1, \"crc32\": \"00000000\"}", KILO_FLASH_ERROR_JSON_FIELD},
+      {"{\"format\": 1, \"build\": 1023, \"size\": 1, \"crc32\": \"00000000\"}", KILO_FLASH_ERROR_JSON_FIELD},
+      {"{\"format\": 1, \"build\": \"3d441ec0\", \"crc32\": \"00000000\"}", KILO_FLASH_ERROR_JSON_MISSING},
+      {"{\"format\": 1, \"build\": \"3d441ec0\", \"size\": 1.5, \"crc32\": \"00000000\"}", KILO_FLASH_ERROR_JSON_FIELD},
+      {"{\"format\": 1, \"build\": \"3d441ec0\", \"size\": 99999999999, \"crc32\": \"0\"}", KILO_FLASH_ERROR_JSON_FIELD},
+      {"{\"format\": 1, \"x\": {\"y\": 1}, \"build\": \"3d441ec0\", \"size\": 1, \"crc32\": \"00000000\"}", KILO_FLASH_ERROR_JSON_SYNTAX},
+      {"{\"format\": 1, \"build\": \"3d441ec0\", \"size\": 1, \"crc32\": \"00000000\"} x", KILO_FLASH_ERROR_JSON_SYNTAX},
+      {"{\"format\": 1 \"build\": \"3d441ec0\"}", KILO_FLASH_ERROR_JSON_SYNTAX},
+      {"{\"for\\\"mat\": 1}", KILO_FLASH_ERROR_JSON_SYNTAX},
   };
   for (const Bad& b : bad) {
-    const char* why = parse_manifest(b.text, (uint32_t)std::strlen(b.text), m);
-    CHECKF(why != nullptr && std::strstr(why, b.why) != nullptr, "%s -> %s", b.text, why ? why : "ok");
+    const uint8_t e = parse_manifest(b.text, (uint32_t)std::strlen(b.text), m);
+    CHECKF(e == b.error, "%s -> %s", b.text, flash_error_name(e));
   }
 }
 
@@ -1047,7 +1047,7 @@ struct Sounds final : CardFlashHost {
   std::vector<std::string> said;
   std::vector<kilo_rec_flash_t> flashes;  // the FLASH records
   std::vector<std::string> whys;
-  int before = 0;
+  int before = 0, lost = 0;  // lost: the result could not be written
   uint64_t flashing_us = 0, before_us = 0;
   std::function<void()> on_before;  // what else happens as the flasher is about to be asked
   void card_signal(signals::Signal s, const char*) override {
@@ -1058,6 +1058,7 @@ struct Sounds final : CardFlashHost {
     flashes.push_back(f);
     whys.push_back(why);
   }
+  void card_result_lost() override { lost++; }
   void card_before_flash() override {
     before++;
     before_us = clock.now_us();
@@ -1104,8 +1105,6 @@ Manifest card_image(FakeStore& card, uint32_t size, uint32_t build, uint32_t see
   return m;
 }
 
-bool contains(const std::string& s, const char* part) { return s.find(part) != std::string::npos; }
-
 // A line of body-result.txt ("key: value") before its log; "": none.
 std::string said(FakeStore& card, const char* key) {
   const std::string t = card.text(kResultFile), start = std::string("\n") + key + ": ";
@@ -1137,13 +1136,13 @@ void test_card_record() {
 
 void test_card_decide() {
   CardFacts f = {};
-  const char* why = nullptr;
-  CHECK(decide_card_flash(f, &why) == CardAction::Nothing);
+  uint8_t why = 0xFF;
+  CHECK(decide_card_flash(f, &why) == CardAction::Nothing && why == KILO_FLASH_ERROR_NONE);
   f.has_manifest = true;
   f.manifest = Manifest{0xAAAA0001, 1000, 0x11111111};
-  f.image_bad = "body.bin is 500 bytes, body.json says 1000: half copied?";
-  CHECK(decide_card_flash(f, &why) == CardAction::Refuse && why == f.image_bad);
-  f.image_bad = nullptr;
+  f.image_error = KILO_FLASH_ERROR_SHORT;
+  CHECK(decide_card_flash(f, &why) == CardAction::Refuse && why == KILO_FLASH_ERROR_SHORT);
+  f.image_error = KILO_FLASH_ERROR_NONE;
   // match
   f.has_hello = true;
   f.body_build = 0xAAAA0001;
@@ -1159,13 +1158,13 @@ void test_card_decide() {
   f.has_battery = true;
   f.flash_min_mv = (uint16_t)ModelNumbers().battery.flash_min_mv;
   f.rested_mv = (uint16_t)ModelNumbers().battery.flash_min_mv - 1;
-  CHECK(decide_card_flash(f, &why) == CardAction::Refuse);
+  CHECK(decide_card_flash(f, &why) == CardAction::Refuse && why == KILO_FLASH_ERROR_BATTERY);
   f.rested_mv = (uint16_t)ModelNumbers().battery.flash_min_mv;
   CHECK(decide_card_flash(f, &why) == CardAction::Flash);
   // a failed flash of this very image: not retried; the body running it anyway wins
   f.has_record = true;
   f.record = CardRecord{CardOutcome::Failed, f.manifest};
-  CHECK(decide_card_flash(f, &why) == CardAction::NotRetried);
+  CHECK(decide_card_flash(f, &why) == CardAction::NotRetried && why == KILO_FLASH_ERROR_NOT_RETRIED);
   f.body_build = 0xAAAA0001;
   CHECK(decide_card_flash(f, &why) == CardAction::Same);
   f.body_build = 0xBBBB0002;
@@ -1183,8 +1182,8 @@ void test_card_decide() {
   }
   // the image's checks come first
   f.record.outcome = CardOutcome::Failed;
-  f.image_bad = "x";
-  CHECK(decide_card_flash(f, &why) == CardAction::Refuse);
+  f.image_error = KILO_FLASH_ERROR_CRC_MISMATCH;
+  CHECK(decide_card_flash(f, &why) == CardAction::Refuse && why == KILO_FLASH_ERROR_CRC_MISMATCH);
 }
 
 void test_card_flash_boots() {
@@ -1212,8 +1211,8 @@ void test_card_flash_boots() {
     CHECKF(t.rfind("kilo-body-result 1\noutcome: flashed\nimage: build 3d441ec0 size 31234 crc32 ", 0) == 0, "%s",
            t.c_str());
     CHECK(said(card, "body before") == "build 46414b45" && said(card, "body after") == "build 3d441ec0 reset FLASHED");
-    CHECK(said(card, "error") == "none" && said(card, "mind").rfind("build 12345678", 0) == 0);
-    CHECK(!said(card, "battery").empty() && !said(card, "next boot").empty());
+    CHECK(said(card, "error") == "NONE" && said(card, "mind").rfind("build 12345678", 0) == 0);
+    CHECK(!said(card, "battery").empty());
     // The log lines from the check on (the flasher's own go to the rig's log here; on the Pi, to the same ring).
     CHECK(b.ring.get(0) != nullptr && t.find("\nlog:\n") != std::string::npos &&
           t.find(b.ring.get(0)->text, t.find("\nlog:\n")) != std::string::npos);
@@ -1285,38 +1284,37 @@ void test_a_board_left_undriven_says_why() {
     const char* name;
     void (*set)(Boot& b);
     uint8_t outcome, error;
-    const char* next;  // what body-result.txt says of the next boot
   };
   const Left kLeft[] = {
-      {"no image on the card", [](Boot&) {}, KILO_FLASH_OUTCOME_REFUSED, 0, "must be of one build"},
+      {"no image on the card", [](Boot&) {}, KILO_FLASH_OUTCOME_REFUSED, KILO_FLASH_ERROR_OTHER_PROTOCOL},
       {"the card's image is what it runs",
-       [](Boot& b) { card_image(b.card, 3000, b.r.body.build, 7); }, KILO_FLASH_OUTCOME_REFUSED, 0,
-       "must be of one build"},
+       [](Boot& b) { card_image(b.card, 3000, b.r.body.build, 7); }, KILO_FLASH_OUTCOME_REFUSED,
+       KILO_FLASH_ERROR_OTHER_PROTOCOL},
       {"half copied",
        [](Boot& b) {
          card_image(b.card, 3000, 0x3D441EC0, 7);
          b.card.files[kImageFile].resize(2500);
        },
-       KILO_FLASH_OUTCOME_REFUSED, 0, "whole"},
+       KILO_FLASH_OUTCOME_REFUSED, KILO_FLASH_ERROR_SHORT},
       {"the battery",
        [](Boot& b) {
          card_image(b.card, 3000, 0x3D441EC0, 7);
          b.r.body.send_telemetry(6000);
        },
-       KILO_FLASH_OUTCOME_REFUSED, 0, "charge"},
+       KILO_FLASH_OUTCOME_REFUSED, KILO_FLASH_ERROR_BATTERY},
       {"no bootloader",
        [](Boot& b) {
          card_image(b.card, 3000, 0x3D441EC0, 7);
          b.r.body.bootloader = false;
        },
-       KILO_FLASH_OUTCOME_FAILED, KILO_FLASH_ERROR_SYNC_TIMEOUT, "not retried"},
+       KILO_FLASH_OUTCOME_FAILED, KILO_FLASH_ERROR_SYNC_TIMEOUT},
       {"the flasher taken by a laptop's image",  // between the check's last look at it and its own start
        [](Boot& b) {
          card_image(b.card, 3000, 0x3D441EC0, 7);
          b.r.load(2000, 0xA0000001);
          b.host.on_before = [&r = b.r] { CHECK(r.flasher.start(r.image, false)); };
        },
-       KILO_FLASH_OUTCOME_REFUSED, 0, "checked again"},
+       KILO_FLASH_OUTCOME_REFUSED, KILO_FLASH_ERROR_FLASHER_BUSY},
   };
   for (const Left& l : kLeft) {
     Rig r;
@@ -1334,10 +1332,16 @@ void test_a_board_left_undriven_says_why() {
     const std::string t = card.text(kResultFile);
     CardRecord rec = {};
     CHECKF(parse_card_record(t.c_str(), (uint32_t)t.size(), rec) && (uint8_t)rec.outcome == l.outcome &&
-               said(card, "why") == b.host.whys[0] &&
-               contains(said(card, "next boot"), l.next),  // (kilo status reads it: worklist 180)
+               said(card, "error") == flash_error_name(l.error) && said(card, "why") == b.host.whys[0],
            "%s: %s", l.name, t.c_str());
   }
+}
+
+// The check refused the card's image for this: the FLASH record and body-result.txt say so alike.
+bool refused(const Boot& b, FakeStore& card, uint8_t error) {
+  return b.cf.outcome() == CardOutcome::Refused && b.host.flashes.size() == 1 && b.host.flashes[0].error == error &&
+         b.host.flashes[0].outcome == KILO_FLASH_OUTCOME_REFUSED && said(card, "outcome") == "refused" &&
+         said(card, "error") == flash_error_name(error);
 }
 
 void test_card_flash_refused() {
@@ -1351,8 +1355,7 @@ void test_card_flash_refused() {
     b.run();
     CHECK(b.cf.done() && b.cf.outcome() == CardOutcome::Refused && r.gpio.edges.empty());
     CHECK(b.host.said == std::vector<std::string>({"refused"}));
-    std::string t = card.text(kResultFile);
-    CHECKF(said(card, "outcome") == "refused" && contains(t, "half copied"), "%s", t.c_str());  // (why: worklist 180)
+    CHECK(refused(b, card, KILO_FLASH_ERROR_SHORT));
   }
   // Damaged: the right size, a flipped bit.
   card_image(card, 4000, 0x3D441EC0, 9);
@@ -1361,7 +1364,7 @@ void test_card_flash_refused() {
     Boot b(r, card);
     b.run();
     CHECK(b.cf.outcome() == CardOutcome::Refused && r.gpio.edges.empty());
-    CHECK(contains(card.text(kResultFile), "CRC_MISMATCH"));
+    CHECK(refused(b, card, KILO_FLASH_ERROR_CRC_MISMATCH));
   }
   // Longer than the manifest says; a manifest that is not one; no body.bin.
   card_image(card, 4000, 0x3D441EC0, 9);
@@ -1369,22 +1372,20 @@ void test_card_flash_refused() {
   {
     Boot b(r, card);
     b.run();
-    CHECK(b.cf.outcome() == CardOutcome::Refused && contains(card.text(kResultFile), "do not belong"));
+    CHECK(refused(b, card, KILO_FLASH_ERROR_TOO_LONG));
   }
   put(card, kManifestFile, std::string("{\"format\": 1, \"build\": \"3d44"));
   {
     Boot b(r, card);
     b.run();
-    std::string t = card.text(kResultFile);
-    CHECKF(b.cf.outcome() == CardOutcome::Refused && said(card, "image") == "none" && contains(t, "not a manifest"),
-           "%s", t.c_str());
+    CHECK(refused(b, card, KILO_FLASH_ERROR_JSON_FIELD) && said(card, "image") == "none");
   }
   card_image(card, 4000, 0x3D441EC0, 9);
   card.files.erase(kImageFile);
   {
     Boot b(r, card);
     b.run();
-    CHECK(b.cf.outcome() == CardOutcome::Refused && contains(card.text(kResultFile), "is missing"));
+    CHECK(refused(b, card, KILO_FLASH_ERROR_NO_IMAGE));
   }
   // No body.json at all: nothing, nothing written.
   card.files.clear();
@@ -1418,7 +1419,8 @@ void test_card_flash_failed_not_retried() {
   for (int boot = 0; boot < 2; boot++) {
     Boot b(r, card);
     b.run();
-    CHECK(b.cf.done() && b.cf.action() == CardAction::NotRetried && b.host.said.empty());
+    CHECK(b.cf.done() && b.cf.action() == CardAction::NotRetried && b.host.said.empty() && b.host.flashes.size() == 1 &&
+          b.host.flashes[0].error == KILO_FLASH_ERROR_NOT_RETRIED);
     CHECK(r.gpio.edges.size() == 4 && card.text(kResultFile) == failed);
   }
   // A changed image: tried again (with a bootloader this time: flashed).
@@ -1449,7 +1451,7 @@ void test_card_flash_failed_not_retried() {
 }
 
 void test_card_result_write_fails() {
-  // A write-protected card: the flash still happens; the log says the result is not on the card.
+  // A write-protected card: the flash still happens; that its result is not on the card is recorded.
   static Rig r;
   FakeStore card;
   Manifest m = card_image(card, 1000, 0x3D441EC0, 13);
@@ -1457,8 +1459,7 @@ void test_card_result_write_fails() {
   card.fail_create = true;
   Boot b(r, card);
   b.run();
-  CHECK(b.cf.outcome() == CardOutcome::Flashed && !card.has(kResultFile));
-  CHECK(r.log.has("body-result.txt is NOT on the card"));  // (in the log only: worklist 180)
+  CHECK(b.cf.outcome() == CardOutcome::Flashed && !card.has(kResultFile) && b.host.lost == 1);
 }
 
 }  // namespace
@@ -1506,7 +1507,7 @@ void test_keeper() {
   CHECK(card.files[kImageFile] == std::vector<uint8_t>(b.page(0), b.page(0) + 2500));
   Manifest mb;
   std::string json = card.text(kManifestFile);
-  CHECK(parse_manifest(json.c_str(), (uint32_t)json.size(), mb) == nullptr && mb.build == 0xB0000002);
+  CHECK(parse_manifest(json.c_str(), (uint32_t)json.size(), mb) == KILO_FLASH_ERROR_NONE && mb.build == 0xB0000002);
   CHECKF(card.files.size() == 2, "%zu files on the card", card.files.size());
   // A failed flash with persist leaves the card as it was.
   card.ops.clear();
