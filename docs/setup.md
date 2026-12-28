@@ -217,8 +217,10 @@ the check at boot wrote. Before either step Kilo is laid down, as key A7
 lays him down, and waited for: the mind leaves the board alone for some
 seconds then, and he must not be on his feet. He stays lying afterwards
 until a key or the laptop moves him. If he cannot be laid down (he has
-fallen, C7 stopped him), the command says why and sends nothing; `--force`
-goes on as he is. The mind itself refuses both steps while he does not lie,
+fallen, C7 stopped him), the command says why and sends nothing;
+`--as-he-is` sends without laying him down, up or not (`kilo flash` has the
+same). `--force` is another thing: a kernel without the marker or this
+laptop's key. The mind itself refuses both steps while he does not lie,
 while the battery is low or while he is moving. A mind of an older build
 cannot be asked to lay him down: `kilo maintenance on` first, until he is
 limp. No previous kernel is kept: if Kilo does not come

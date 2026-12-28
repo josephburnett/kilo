@@ -520,7 +520,7 @@ def test_cli_update_refuses_locally(mind, tmp_path, capsys):
     assert mind.got == []  # nothing reached the mind
     assert cli.main(["update", "--host", mind.addr, "--no-body", "--kernel", str(loader), "--force", "--wait", "0", "--json"]) == 0
     said = json.loads(capsys.readouterr().out)["steps"]
-    assert bytes(mind.update_data) == loader.read_bytes() and mind.update_begin.flags == int(P.UpdateFlags.FORCE | P.UpdateFlags.AS_HE_IS)
+    assert bytes(mind.update_data) == loader.read_bytes() and mind.update_begin.flags == int(P.UpdateFlags.FORCE)
     _, warnings = check_kernel(loader.read_bytes(), loader, True, hostkey.load())
     assert warnings and [s["why"] for s in said if s["step"] == "WARNING"] == warnings
 
@@ -552,13 +552,15 @@ def test_cli_update_lays_him_down_first(mind, tmp_path, capsys):
     assert code == 0 and "LIES_DOWN" in did and did["LYING"]["limp"] is False
     assert [getattr(m, "mode", None) for m in asked] == [1, 2, 2, None]  # laid down, waited for, then the image
     assert asked[-1].flags == 0
-    # he cannot be: why, and nothing is sent; --force: as he is
+    # he cannot be: why, and nothing is sent, --force (the image's checks) or not
     for why in (P.KeyReason.FALLEN, P.KeyReason.FROZEN):
         mind.lying = [P.HostLying(why=int(why))]
-        code, did, asked = run()
-        assert code == 1 and did["NOT_LAID_DOWN"]["why"] == why.name and len(asked) == 1
-    code, did, asked = run("--force")
-    assert code == 0 and did["AS_HE_IS"]["why"] == "FROZEN" and asked[-1].flags & P.UpdateFlags.AS_HE_IS
+        for force in ((), ("--force",)):
+            code, did, asked = run(*force)
+            assert code == 1 and did["NOT_LAID_DOWN"]["why"] == why.name and len(asked) == 1
+    # --as-he-is: nothing is asked of him, and the mind is told
+    code, did, asked = run("--as-he-is")
+    assert code == 0 and "AS_HE_IS" in did and [m.flags for m in asked] == [int(P.UpdateFlags.AS_HE_IS)]
     # an older mind cannot be asked: only limp
     mind.lying = []
     code, did, asked = run()

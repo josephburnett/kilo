@@ -823,7 +823,8 @@ bool Mind::up() const {
 // Off the floor with a motion sensor that has failed, whatever he was doing: he is laid down as A7 lays him down, the one
 // move the request path still lets play (Requests::unbelieved); as it fails, and again once a pass while he is still up and
 // nothing is laying him down (a key came between; what refused it has let go). Who holds him by a mode keeps him, and it is
-// recorded once by whom: a laptop, whose hold ends with REST; frozen (C7), until B6 or A7. In maintenance he is laid down
+// recorded once by whom: a laptop, whose hold ends with REST; frozen (C7), until B6 or A7. So does the calibration pose, until
+// he is asked out of it. In maintenance he is laid down
 // already. If the way down cannot be made he is let go limp (Intent::give_up).
 void Mind::blind_step() {
   const state::Owner& o = kilo_.now.owner;

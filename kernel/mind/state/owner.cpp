@@ -117,6 +117,8 @@ Ruling Owner::mode_refusal(const kilo_rec_turn_t& r) const {
   }
   if (laptop() && r.asker != KILO_REQUEST_ASKER_LAPTOP && !maintenance())  // (maintenance lays him down whoever has him)
     return {KILO_KEY_REASON_LAPTOP, words(KILO_ACTIVITY_LAPTOP)};
+  if (r.asker == KILO_REQUEST_ASKER_MIND && r.what == KILO_REQUEST_WHAT_POSTURE && r.posture == KILO_POSTURE_REST && (r.flags & KILO_TURN_FLAGS_CALIB))
+    return {KILO_KEY_REASON_HELD, "the calibration pose: a hand may be on his legs"};
   return {};
 }
 

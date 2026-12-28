@@ -19,7 +19,7 @@ today, and so what works here:
                                                    again); the body gets REST first
     kilo update --host IP [NAME=VALUE ...] [--no-build] [--kernel IMG] [--image BIN] [--no-kernel] [--no-body]
                                                    he is laid down first and stays lying; if he cannot be,
-                                                   nothing is sent (--force: as he is). Then
+                                                   nothing is sent (--as-he-is: sent without). Then
                                                    what kilo card PATH writes, through the mind: the body
                                                    flashed and kept on the card, the kernel onto the card; it
                                                    reboots into it, and this checks both builds when it is back
@@ -631,12 +631,12 @@ def cmd_flash(args: argparse.Namespace, hl: HostLink) -> int:
     a silent connection's keepalive)."""
     from kilo.tools.flash import FlashError, describe_flash_status, flash_host
 
-    if not _laid_down(hl, hl.status(), Report("flash")):
+    if not _laid_down(hl, hl.status(), Report("flash"), args.as_he_is):
         _release(hl)
         return EXIT_ERR
     try:
         data, m = args.flash_image
-        st = flash_host(hl, data, m, persist=args.persist, timeout=args.flash_timeout)
+        st = flash_host(hl, data, m, persist=args.persist, timeout=args.flash_timeout, as_he_is=args.as_he_is)
         build = m.build
     except FlashError as e:
         print(f"kilo flash: {e}", file=sys.stderr)
@@ -744,10 +744,10 @@ def _update_body(args: argparse.Namespace, hl: HostLink, st: Any, data: bytes, m
                                          else "missing or unreadable")
     said.say("BODY_FLASH", f"the body {'runs' if runs else 'does not run'} build {m.build:08x}; {have}: flashing it through the "
              "mind, kept on the card as body.bin and body.json", build=f"{m.build:08x}", runs=runs)
-    if not _laid_down(hl, st, said, args.force):
+    if not _laid_down(hl, st, said, args.as_he_is):
         return False
     try:
-        fs = flash_host(hl, data, m, persist=True, timeout=args.flash_timeout, as_he_is=args.force)
+        fs = flash_host(hl, data, m, persist=True, timeout=args.flash_timeout, as_he_is=args.as_he_is)
     except FlashError as e:
         said.problem("BODY_NOT_FLASHED", f"body: {e}; the kernel was not sent", why=str(e))
         return False
@@ -784,9 +784,12 @@ def cmd_update(args: argparse.Namespace, hl: HostLink) -> int:
     return said.end(_update(args, hl, args.update_plan, said))
 
 
-def _laid_down(hl: HostLink, st: Any, report: Report, force: bool = False) -> bool:
+def _laid_down(hl: HostLink, st: Any, report: Report, as_he_is: bool) -> bool:
     """He lies before the mind leaves the board alone: laid down as A7 lays him down, and waited for. False: he does not, it
-    is said why, and nothing is to be sent. force: it goes on as he is."""
+    is said why, and nothing is to be sent. as_he_is: nothing is asked of him, up or not."""
+    if as_he_is:
+        report.say("AS_HE_IS", "he is not laid down first (--as-he-is): if he is up, the board lets go of him or lays him down by itself")
+        return True
     hl.take_control(keepalive=True)
     end, why = time.monotonic() + LIE_DOWN_WAIT_S, None
     try:
@@ -807,9 +810,6 @@ def _laid_down(hl: HostLink, st: Any, report: Report, force: bool = False) -> bo
         if not st.state & P.HostState.HAS_TELEMETRY or st.telemetry.mode == P.Mode.LIMP:
             return True
         name, why = "OLDER_MIND", "this mind is of an older build and cannot be asked to: kilo maintenance on, until he is limp, then again"
-    if force:
-        report.say("AS_HE_IS", f"he does not lie: {why}; going on as he is (--force)", why=name)
-        return True
     report.problem("NOT_LAID_DOWN", f"he does not lie, so nothing is sent: {why}", why=name)
     return False
 
@@ -844,7 +844,7 @@ def _update(args: argparse.Namespace, hl: HostLink, plan: Any, said: Report) -> 
     if serviced:
         said.say("ENDS_MAINTENANCE", f"{ENDS}: " + ("it is switched on again once he is back" if args.wait > 0 else
                                                     "with --wait 0 it stays off"), again=args.wait > 0)
-    if not _laid_down(hl, hl.status(), said, args.force):
+    if not _laid_down(hl, hl.status(), said, args.as_he_is):
         _release(hl)
         return EXIT_ERR
     data = plan.kernel
@@ -853,7 +853,7 @@ def _update(args: argparse.Namespace, hl: HostLink, plan: Any, said: Report) -> 
     end = time.monotonic() + UPDATE_CARD_WAIT_S
     while True:
         try:
-            ust = hl.update(data, force=args.force, as_he_is=args.force, progress=_update_progress(args, said))
+            ust = hl.update(data, force=args.force, as_he_is=args.as_he_is, progress=_update_progress(args, said))
             break
         except HostRefused as e:
             if e.code == P.HostResultCode.FLASHING and time.monotonic() < end:

@@ -462,11 +462,6 @@ const Up kUp[] = {
        r.run_ms(3000);
        CHECK(r.mind.kilo().now.owner.random());
      }},
-    {"the calibration pose", [](Rig& r) {
-       r.press("C5");
-       CHECK(r.until_posture(KILO_POSTURE_CALIB));
-       r.run_ms(1000);
-     }},
 };
 void test_a_sensor_that_dies_while_he_is_up(const Up& up) {
   Rig r;
@@ -504,6 +499,27 @@ void test_a_sensor_that_dies_while_he_lies() {
     CHECK(r.signals(signals::Signal::Refused) == 1);
     nothing_but_down(r, failed_at(r), 0);
   }
+}
+
+// In the calibration pose he stays, for a hand may be on his legs: refused once, with why; A7 lays him down from it.
+void test_a_sensor_that_dies_in_the_calibration_pose() {
+  Rig r;
+  stand(r);
+  r.press("C5");
+  CHECK(r.until_posture(KILO_POSTURE_CALIB));
+  r.run_ms(1000);
+  const uint32_t streams = r.body.streams;
+  r.body.imu_fault = true;
+  r.run_ms(8000);
+  const AskedDown held(r.recs());
+  CHECK(held.granted == 0 && held.refused == std::vector<uint8_t>{KILO_KEY_REASON_HELD});
+  CHECK(r.posture_goal() == KILO_POSTURE_CALIB && r.body.streams == streams);
+  CHECK(r.signals(signals::Signal::Refused) == 1 && r.signals(signals::Signal::GaveUp) == 0);
+  r.press("A7");
+  CHECK(r.until_posture(KILO_POSTURE_REST, 15000));
+  r.run_ms(3000);
+  CHECK(r.recs().last("A7", KILO_KEY_OUTCOME_DONE) && AskedDown(r.recs()).granted == 0);
+  nothing_but_down(r, failed_at(r), 1);
 }
 
 // Who holds him by a mode keeps him, recorded once with who; as they let go he is laid down.
@@ -648,6 +664,7 @@ int main() {
   test_a_sensor_that_dies_in_a_walk();
   for (const Up& up : kUp) test_a_sensor_that_dies_while_he_is_up(up);
   test_a_sensor_that_dies_while_he_lies();
+  test_a_sensor_that_dies_in_the_calibration_pose();
   test_a_sensor_that_dies_while_he_is_held();
   test_a_sensor_that_dies_where_no_way_leads_down();
   test_a_sensor_that_dies_in_the_get_up();

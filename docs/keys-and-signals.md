@@ -83,7 +83,9 @@ all; a trick, a walk or the random mode under way is first stopped the way a
 key stops it. A get-up under way gives up and he is limp, and so he is, with
 the "gave up" signal, if there is no way down from the pose he is in. Lying,
 he stays as he is. Frozen by C7 he holds still until B6 or A7 is pressed, and
-then lies down; while a laptop holds him he stands until it lets go.
+then lies down; while a laptop holds him he stands until it lets go. The
+calibration pose (C5) he keeps, for a hand may be on his legs: A7 lays him
+down from it.
 Until the sensor works again only A7 (and C7, and maintenance) does what it
 says, and limp not even that: the other move keys are refused. The board tries to start the sensor
 again every 5 s, but only while he is limp: he goes limp a while after he

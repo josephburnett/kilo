@@ -214,7 +214,7 @@ class Requests final : public engine::BatteryJudge, public MoveEnds, public stat
   bool calib() const { return holds_calib(link_); }
   // Why the get-up he starts by himself would be refused now (who has him), or null.
   const char* self_get_up_held() const;
-  // What refuses his own way down to lying now, whatever moves him (a mode: Owner::mode_refusal).
+  // What refuses his own way down to lying now, whatever moves him (Owner::mode_refusal).
   state::Ruling self_lie_down_held() const;
   // A mode begins or ends, said by the part it is of (what: enum activity FLASH, UPDATE, LAPTOP, FROZEN, BEHAVIOUR,
   // ASLEEP, MAINTENANCE). As the laptop's side takes the body, the self-measurement, a walk and any posture move not
