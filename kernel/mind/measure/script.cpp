@@ -351,15 +351,19 @@ bool Script::tip(uint32_t tick_seen) {
   return true;
 }
 
+uint32_t Script::ticks_of(const Step& s) const {
+  return s.kind == StepKind::Sweep ? (uint32_t)(iabs(sweep_end_ - sx_[0]) * kTicksPerMm) : s.ticks;
+}
+
+bool Script::last() const { return !done_ && i_ + 1 == n_ && j_ > 0 && j_ >= ticks_of(steps_[i_]); }
+
 bool Script::next(Pose* out, bool* first) {
   if (done_) return false;
   const Step* st;
   for (;;) {
     st = &steps_[i_];
     if (j_ == 0) begin();
-    uint32_t need = st->ticks;
-    if (st->kind == StepKind::Sweep) need = (uint32_t)(iabs(sweep_end_ - sx_[0]) * kTicksPerMm);
-    if (j_ < need) break;
+    if (j_ < ticks_of(*st)) break;
     i_++;
     j_ = 0;
     if (i_ == n_) {

@@ -164,14 +164,15 @@ struct FakeRunner : BehaviourHook {
 // The Mind's postures as the remote sees them: he is in each at once, and that is where he stays.
 struct FakePostures : PostureHook {
   request::Requests* req = nullptr;
-  uint8_t at = 0;
+  uint8_t is = 0;
   request::Answer posture(request::Asker who, const char* name, int8_t, const char*) override {
     const uint8_t code = (uint8_t)posture_code(name);
     request::Answer a = req->ask(request::Request::goal(who, code, request::Check::Held));
-    if (a.accepted) at = code <= KILO_POSTURE_STAND ? code : (uint8_t)0;
+    if (a.accepted) is = code <= KILO_POSTURE_STAND ? code : (uint8_t)0;
     return a;
   }
-  uint8_t where() override { return at; }
+  uint8_t where() override { return is; }
+  uint8_t at() override { return is != 0 ? is : (uint8_t)KILO_POSTURE_STAND; }
 };
 
 struct Rig : LinkListener {
@@ -790,7 +791,7 @@ void test_rear_up_key() {
     CHECKF(std::strncmp(d, "rear_up started: up to ", 23) == 0, "%s", d);
     // the player's first keys, once the model's prediction of the move is made (a slice a pass)
     for (int i = 0; i < 200 && r.body.count(KILO_MSG_POSE) == 0; i++) r.run_ms(4);
-    CHECK(r.body.count(KILO_MSG_POSE) >= 1 && r.player.busy() && r.player.trick()->track_a16 != nullptr);
+    CHECK(r.body.count(KILO_MSG_POSE) >= 1 && r.player.busy() && r.player.trick()->checks == tricks::Checks::Own);
     CHECK(r.recs.last("A1", KILO_KEY_OUTCOME_DONE));
     r.run_ms(40);
     // pressed again while it plays: one press is one action, the rear-up goes on (a

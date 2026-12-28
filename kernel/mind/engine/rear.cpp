@@ -762,7 +762,7 @@ void Rear::finish() {
   trick_.end_posture = KILO_POSTURE_STAND;
   trick_.frames = kf_;
   trick_.stop_ticks = (uint8_t)kRearStopTicks;
-  trick_.track_a16 = track_;
+  trick_.checks = tricks::Checks::Own;
   trick_.watch_from = kRearWatchFrom;
   trick_.watch_until = (uint8_t)(n_ - 1);  // ...until he stands up at the end
   trick_.frame_names = frame_names_;

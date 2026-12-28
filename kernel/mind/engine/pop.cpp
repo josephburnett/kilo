@@ -211,32 +211,36 @@ bool Pop::build(const BodyModel& m, const PopGoal& goal, real start_pitch, real 
     follow(m, Servos::Asked, rest_js, wind, &cur, &a[0], kPopFollowDeg);
     real p = 0, r = 0;
     telemetry_any(m, cur, &p, &r);
-    track_pitch_[0] = track_pitch_[1] = (int16_t)round_i(p * 16);  // the wind-up and its settling
-    track_roll_[0] = track_roll_[1] = (int16_t)round_i(r * 16);
-    // what of what he lies on can push (pop.h)
-    support_[0] = support_[1] = support_at(m, cur);
+    own_ = Prediction();
+    own_.n = kPopFrames;
+    own_.band = (int16_t)round_i(kPopWatchBandDeg * 16);
+    auto put = [&](int f, const Joints& j, real pitch, real roll, uint8_t support) {
+      set_joints(j, &own_.at[f]);
+      own_.at[f].at[state::kPitch] = (int16_t)round_i(pitch * 16);
+      own_.at[f].at[state::kRoll] = (int16_t)round_i(roll * 16);
+      own_.at[f].support = support;
+    };
+    // the wind-up and its settling: what of what he lies on can push (pop.h)
+    put(0, wind, p, r, support_at(m, cur));
+    put(1, wind, p, r, support_at(m, cur));
     follow(m, Servos::Asked, wind, thr, &cur, &a[1], kPopFollowDeg);  // quasi-static: the load of the push, not where he goes
-    track_pitch_[2] = (int16_t)round_i(m.imu_pitch_deg * 16);  // the gate's mark: on his right side, nose level
-    track_roll_[2] = (int16_t)round_i(-kPopCatchDeg * 16);
-    support_[2] = kNothingPushes;  // in flight: no rest to find
+    // in flight there is no rest to find: the gate's mark, on his right side, nose level
+    put(2, thr, m.imu_pitch_deg, -kPopCatchDeg, kNothingPushes);
     cur = rest(m, Servos::Asked, cat);  // landed: from level
-    support_[3] = support_at(m, cur);
     a[2].add(cur);
     a[2].add_load(worst_load(m, Servos::Asked, cat, cur));
-    track_pitch_[3] = (int16_t)round_i(telemetry_pitch(m, cur) * 16);
-    track_roll_[3] = (int16_t)round_i(telemetry_roll(m, cur) * 16);
-    for (int i = 0; i < kPopFrames; i++) track_a16_[i] = (int16_t)-track_pitch_[i];
-    load_ = {};
+    put(3, cat, telemetry_pitch(m, cur), telemetry_roll(m, cur), support_at(m, cur));
     real tick_s = (real)KILO_TICK_MS / 1000;
     const int dur[3] = {kPopWindTicks + kPopWindHoldTicks + 1 + kPopSettleTicks, throw_ticks_, kPopCatchTicks};
     for (int i = 0; i < 3; i++) {
-      if (a[i].load_hi > load_.kgcm) {
-        load_.kgcm = (float)a[i].load_hi;
-        load_.joint = (uint8_t)a[i].load_joint;
-        load_.frame = (uint8_t)(i == 0 ? 0 : i + 1);  // the wind-up, the throw (frame 2), the catch (3)
+      if (a[i].load_hi > own_.load_kgcm) {
+        own_.load_kgcm = a[i].load_hi;
+        own_.load_joint = a[i].load_joint;
+        own_.load_frame = i == 0 ? 0 : i + 1;  // the wind-up, the throw (frame 2), the catch (3)
       }
-      a[i].load_over((real)dur[i] * tick_s, 1, &load_.load);
+      a[i].load_over((real)dur[i] * tick_s, 1, &own_.load);
     }
+    own_.over_s = own_.load.past(m.hold_kgcm);
   }
   pose_[0] = wind;
   pose_[1] = thr;
@@ -271,14 +275,11 @@ bool Pop::build(const BodyModel& m, const PopGoal& goal, real start_pitch, real 
   // until the throw begins (the wind-up's own move rocks him, up to 16 degrees past his
   // back and back again; it is not watched)
   static const char* const kNames[kPopFrames] = {"the wind-up", "the wind-up, settling", "the throw", "the catch"};
-  trick_.track_a16 = track_a16_;
-  trick_.track_roll_a16 = track_roll_;
-  trick_.track_band_a16 = (int16_t)round_i(kPopWatchBandDeg * 16);
+  trick_.checks = tricks::Checks::Own;
+  trick_.own = &own_;
   trick_.watch_from = kPopWatchFrom;
   trick_.watch_until = kPopWatchUntil;
   trick_.frame_names = kNames;
-  trick_.load = &load_;
-  trick_.track_support = support_;
   const char* p = tricks::trick_problem(trick_);
   if (p != nullptr) {
     why_ = p;

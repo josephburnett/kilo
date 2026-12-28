@@ -45,6 +45,7 @@
 #include "planner/fmath.h"
 #include "planner/model.h"
 #include "proto/kilo_protocol.h"
+#include "state/moment.h"
 
 namespace kilo {
 namespace state {
@@ -57,19 +58,17 @@ using planner::BodyModel;
 using planner::real;
 
 constexpr uint8_t kMaxSegments = 128;  // a move's frame plays (a loop's repeats unrolled)
-constexpr int kRoll = 0, kPitch = 1;  // the axes, everywhere an [2] is one
+using state::kPitch;
+using state::kRoll;
 
-// The way to one key and the stay there.
-struct Segment {
+// The way to one key and the stay there: the moment the model has him in at its end, and how he gets there.
+struct Segment : state::Moment {
   uint32_t from_us = 0, to_us = 0, end_us = 0;  // the watch's clock: the way begins, arrives, the stay ends
   uint8_t frame = 0;
   bool eased = false;     // a cosine, else a straight line
   bool down = false;      // stopping here would play the same way down: LOSING does not
-  uint8_t support = 0;    // what he stands on, there (POSE support bits)
-  int16_t at[2] = {};     // the attitude at its end
   uint8_t knot_u[2] = {};  // per axis: the path bends this far along (/ 255; 0: it does not) ...
   int16_t knot[2] = {};   // ... at this attitude
-  int16_t room[2][2] = {};  // per axis: growing, falling
   int16_t wide = 0;       // what the band is widened by here
 };
 

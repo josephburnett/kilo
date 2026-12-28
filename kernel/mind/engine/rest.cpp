@@ -220,6 +220,29 @@ real poly_margin(const HullPt* poly, int n, real cx, real cy, int* fa, int* fb) 
 
 }  // namespace
 
+Joints joints_of(const state::Moment& m) {
+  Joints j;
+  for (int k = 0; k < kJoints; k++) j.a[k] = m.joint[k] == (int16_t)KILO_HEAD_NOT_HELD ? (real)0 : (real)m.joint[k] / 16;
+  return j;
+}
+
+void set_joints(const Joints& j, state::Moment* m) {
+  for (int k = 0; k < kJoints; k++) m->joint[k] = (int16_t)planner::round_i(j.a[k] * 16);
+}
+
+state::Moment mirrored(const state::Moment& m) {
+  state::Moment o = m;
+  for (int k = 0; k < kJoints; k++) {
+    const int16_t v = m.joint[tricks::kMirror[k]];
+    o.joint[k] = (k == kPan || k == kTailJ) && v != (int16_t)KILO_HEAD_NOT_HELD ? (int16_t)-v : v;
+  }
+  o.at[state::kRoll] = (int16_t)-m.at[state::kRoll];
+  o.support = mirror_support(m.support);
+  o.room[state::kRoll][0] = m.room[state::kRoll][1];
+  o.room[state::kRoll][1] = m.room[state::kRoll][0];
+  return o;
+}
+
 const char* point_name(int p) { return p >= 0 && p < kPoints ? kNames[p] : "?"; }
 
 V3 tail_at(const BodyModel& m, real tail_deg, real frac) { return tail_point(m, tail_deg, frac); }
@@ -657,12 +680,27 @@ WorstLoad worst_load(const BodyModel& m, Servos s, const Joints& j, const Rest& 
   return w;
 }
 
+namespace {
+real knee_side(int leg) { return planner::kFront[leg] ? (real)1 : (real)-1; }  // which way the knee points
+}  // namespace
+
+void leg_foot(const BodyModel& m, int leg, real sh, real kn, real* x, real* z) {
+  m.fk(planner::radians(-sh), planner::radians(knee_side(leg) * 90 - kn), x, z);
+}
+
+bool leg_degrees(const BodyModel& m, int leg, real x, real z, int* sh, int* kn) {
+  real s, k;
+  leg_joints(m, leg, x, z, &s, &k);
+  *sh = planner::round_i(s);
+  *kn = planner::round_i(k);
+  return m.reachable(x, z);
+}
+
 void leg_joints(const BodyModel& m, int leg, real x, real z, real* sh, real* kn) {
   real t1 = 0, t2 = 0;
   m.ik(leg, x, z, &t1, &t2);
-  const real sigma = planner::kFront[leg] ? (real)1 : (real)-1;  // which way the knee points
   *sh = -planner::degrees(t1);
-  *kn = -(planner::degrees(t2) - sigma * 90);
+  *kn = -(planner::degrees(t2) - knee_side(leg) * 90);
 }
 
 Joints stance_joints(const BodyModel& m, real h) {

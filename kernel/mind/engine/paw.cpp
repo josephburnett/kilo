@@ -26,16 +26,6 @@ constexpr real kRollCost = 4;      // a degree of roll costs as this many mm of 
 constexpr int kPostureTicks = 25;  // back to STAND no quicker than the body's own posture change
 constexpr uint8_t kSupport = (1u << RF) | (1u << RB) | (1u << LB);  // the left paw up
 
-real sigma(int leg) { return planner::kFront[leg] ? (real)1.0 : (real)-1.0; }
-
-// A foot (x, z) as the leg's two joints (degrees, OpenCat convention: core/ik.h before the per-joint dir).
-void angles(const BodyModel& m, int leg, real x, real z, int* sh, int* kn) {
-  real s, k;
-  leg_joints(m, leg, x, z, &s, &k);
-  *sh = round_i(s);
-  *kn = round_i(k);
-}
-
 struct Pose {
   real x[kLegs], z[kLegs];
 };
@@ -64,8 +54,7 @@ void frame(tricks::Keyframe* f, const BodyModel& m, const Pose& p, int pan, int 
   f->ang[2] = (int8_t)tail;
   for (int leg = 0; leg < kLegs; leg++) {
     int sh, kn;
-    if (!m.reachable(p.x[leg], p.z[leg])) *ok = false;
-    angles(m, leg, p.x[leg], p.z[leg], &sh, &kn);
+    if (!leg_degrees(m, leg, p.x[leg], p.z[leg], &sh, &kn)) *ok = false;
     if (sh < -127 || sh > 127 || kn < -127 || kn > 127) *ok = false;
     f->ang[3 + leg] = (int8_t)clamp((real)sh, -127, 127);
     f->ang[7 + leg] = (int8_t)clamp((real)kn, -127, 127);
@@ -88,9 +77,7 @@ bool PawWash::build(const BodyModel& m, const PawGoal& g) {
   Pose base;
   real h = 0;
   for (int leg = 0; leg < kLegs; leg++) {
-    real t1 = radians((real)-kStandShoulder[leg]);
-    real t2 = radians(sigma(leg) * 90 - (real)kStandKnee[leg]);
-    m.fk(t1, t2, &base.x[leg], &base.z[leg]);
+    leg_foot(m, leg, (real)kStandShoulder[leg], (real)kStandKnee[leg], &base.x[leg], &base.z[leg]);
     h += base.z[leg] / kLegs;
   }
   // the weight onto the three feet: the least shift and roll (roll costing kRollCost) that keeps

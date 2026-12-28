@@ -395,7 +395,9 @@ void test_the_way_holds_in_every_model() {
     CHECK(nominal.build_to(m, from, to, g) && nominal.way().refused == 0);  // Kilo's 3 mm: it holds
     // the nominal best, judged 11 mm off: it tips (the same predictor, the same trick)
     static engine::Predictor pr;
-    CHECK(pr.ask(m, nominal.trick(), false, &from, true, 11) == engine::PlanState::Planning &&
+    state::Moment start;
+    engine::set_joints(from, &start);
+    CHECK(pr.ask(m, nominal.trick(), false, &start, true, 11) == engine::PlanState::Planning &&
           pr.plan(engine::kAllSteps) == engine::PlanState::Ready && pr.result().tips && pr.result().tip.model == KILO_COM_SHIFT_LEFT);
     judged.judge_uncertainty(11);
     CHECKF(judged.build_to(m, from, to, g), "%s", judged.why() != nullptr ? judged.why() : "-");
@@ -410,7 +412,7 @@ void test_the_way_holds_in_every_model() {
     std::printf("posture: the best way (%s) tips him 11 mm off (%s); taken: %s, %.1f mm inside\n",
                 nominal.plan_text(), tip, judged.plan_text(), (double)judged.margin());
     // what it takes holds there
-    CHECK(pr.ask(m, judged.trick(), false, &from, true, 11) == engine::PlanState::Planning &&
+    CHECK(pr.ask(m, judged.trick(), false, &start, true, 11) == engine::PlanState::Planning &&
           pr.plan(engine::kAllSteps) == engine::PlanState::Ready && !pr.result().tips);
     // a slice at a time: the same way, every slice within the pass's budget
     sliced = engine::PostureMove();

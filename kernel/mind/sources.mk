@@ -25,6 +25,9 @@ MIND_SRCS = \
 	mind/engine/maker.cpp \
 	mind/engine/pop.cpp \
 	mind/engine/predict.cpp \
+	mind/engine/check.cpp \
+	mind/engine/stops.cpp \
+	mind/engine/move_records.cpp \
 	mind/engine/pee.cpp \
 	mind/engine/heading.cpp \
 	mind/engine/sway.cpp \

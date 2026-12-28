@@ -170,6 +170,20 @@ bool posture_attitude(uint8_t posture, real* pitch, real* roll) {
   return true;
 }
 
+bool posture_moment(uint8_t posture, state::Moment* m) {
+  Joints j;
+  real pitch = 0, roll = 0;
+  if (!posture_joints(posture == KILO_POSTURE_STANCE ? (uint8_t)KILO_POSTURE_STAND : posture, &j) ||
+      !posture_attitude(posture, &pitch, &roll))
+    return false;
+  *m = state::Moment();
+  set_joints(j, m);
+  m->at[state::kPitch] = (int16_t)round_i(pitch * 16);
+  m->at[state::kRoll] = (int16_t)round_i(roll * 16);
+  m->support = (uint8_t)kFeet;
+  return true;
+}
+
 bool posture_frame(uint8_t posture, int dur, tricks::Keyframe* f) {
   int r = posture_row(posture);
   if (r < 0) return false;
@@ -178,6 +192,24 @@ bool posture_frame(uint8_t posture, int dur, tricks::Keyframe* f) {
   f->hold = 0;
   f->flags = tricks::kCosine;
   for (int k = 0; k < kJoints; k++) f->ang[k] = kPostureRows[r].ang[k];
+  return true;
+}
+
+bool board_change(const BodyModel& m, uint8_t posture, int ticks, tricks::Keyframe* f, tricks::Trick* t) {
+  if (ticks <= 0) ticks = m.xfade_ticks;
+  if (posture == KILO_POSTURE_STANCE) {
+    const Joints j = stance_joints(m, m.stance_height(KILO_GAIT_STANCE_H_256));
+    posture_frame(KILO_POSTURE_STAND, ticks, f);
+    for (int k = 3; k < kJoints; k++) f->ang[k] = (int8_t)round_i(j.a[k]);
+  } else if (!posture_frame(posture, ticks, f)) {
+    return false;
+  }
+  *t = {};
+  t->name = "the board's own change";
+  t->legacy = "";
+  t->n_frames = 1;
+  t->frames = f;
+  t->end_posture = posture;
   return true;
 }
 
@@ -371,7 +403,9 @@ bool WaySearch::run(const BodyModel& m, const Budget& b) {
     if (job_ == Job::Judge) {
       if (!judge_asked_) {
         way_trick(from_, best_.at, best_.n, to_posture_, 1, kRateDegPerTick, judge_frames_, &judge_trick_);
-        judge_.ask(m, judge_trick_, false, &from_, true, uncertain_mm_);
+        state::Moment start;
+        set_joints(from_, &start);
+        judge_.ask(m, judge_trick_, false, &start, true, uncertain_mm_);
         judge_asked_ = true;
       }
       if (judge_.plan(b.remaining()) == PlanState::Planning) break;

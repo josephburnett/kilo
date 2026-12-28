@@ -8,7 +8,7 @@
 // The watch (play_expect, play_residual, play_judge) runs at each EXPECTED, on what it ran on: the path of the last
 // PATH and its WAYs, the reading of its tick, and its clock: watched().
 // A walk's stages (gyro_offset, walk_plan, walk_sway, walk_lean, walk_hold) run where Kilo ran them: the offset at each
-// reading between walks, the lean and the hold after the EXPECTED and at the HEADING of a reading, the plan and the sway
+// reading between walks, the lean and the hold at the LEAN and the HEADING of a reading, the plan and the sway
 // at each PLAN, from the walk's WALK_ASK on; a tick planned again (the quick stop) from the solver before it: walked().
 // A recording from before WALK_ASK has none of them here; its walks are gone over from their PLAN and POSE
 // (record/plays.h watched()).
@@ -236,9 +236,8 @@ class Replay {
     const state::Reading* of = reading_of(e.tick);
     if (path_.n == 0 || path_.n != ways_ || path_.move != e.move || of == nullptr) return true;
     const state::Reading& reading = *of;
-    const engine::Sway* sway = nullptr;
     if (path_.move == KILO_WATCH_MOVE_WALK) {
-      sway = sway_of(e.tick);
+      const engine::Sway* sway = sway_of(e.tick);
       if (sway == nullptr) return true;
       engine::walk_on(*sway, &path_);
     }
@@ -252,10 +251,6 @@ class Replay {
     streams::PlayJudge::run(body_, path_, at, reading, expected_, residual_, j0, &judged_);
     saw_ = {watch::expected_record(path_, at, expected_), watch::residual_record(at, residual_), watch::judged_record(at, judged_)};
     watched_ = true;
-    if (sway != nullptr) {
-      const engine::Lean before = lean_;
-      streams::WalkLean::run(body_, residual_, *sway, before, &lean_);
-    }
     return true;
   }
 
@@ -312,7 +307,19 @@ class Replay {
       return walked_.offset = true;
     }
     if (!walking_) return false;
-    if (kind == KILO_WALK_RECORD_LEAN) {
+    if (kind == KILO_WALK_RECORD_LEAN && n >= sizeof(kilo_rec_lean_t)) {
+      kilo_rec_lean_t r;
+      memcpy(&r, data, sizeof r);
+      // its reading: the oldest not leaned yet whose sway is of the tick it names (each reading has one LEAN, in order)
+      for (uint32_t k = heard_ > kReadings ? heard_ - kReadings : 0; k < heard_; k++) {
+        const state::Reading& reading = readings_[k % kReadings];
+        const engine::Sway* sway = reading.count > leaned_ ? sway_of(reading.t.tick) : nullptr;
+        if (sway == nullptr || (uint16_t)sway->tick != r.tick) continue;
+        const engine::Lean before = lean_;
+        streams::WalkLean::run(body_, reading, *sway, before, &lean_);
+        leaned_ = reading.count;
+        break;
+      }
       walked_.l = engine::lean_record(lean_);
       return walked_.lean = true;
     }
@@ -468,6 +475,7 @@ class Replay {
   engine::Solver solver_;
   engine::Sway sway_, sways_[kSways];
   engine::Lean lean_;
+  uint32_t leaned_ = 0;  // the last reading it was made of
   engine::GyroBias offset_;
   engine::HeadingHold hold_;
   struct Before {

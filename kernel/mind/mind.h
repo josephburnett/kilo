@@ -338,6 +338,7 @@ class Mind final : public LinkListener,
       return m_.req_.posture(who, name, balance, words);
     }
     uint8_t where() override { return m_.kilo_.now.sensed.where(); }
+    uint8_t at() override { return state::posture_at(m_.kilo_.now); }
     const char* down() override { return m_.kilo_.now.sensed.down_words(); }
 
    private:
@@ -410,7 +411,6 @@ class Mind final : public LinkListener,
   double head_held(int field) const;  // the SET_HEAD goal's pan (2) or tilt (4) in degrees, 0 when not held
   void startle();
   void behaviour_mode(uint8_t asker = state::kNobody);  // the behaviour runner began (who asked) or stopped: told to the request path
-  double head_tilt_now() const;      // where the head's tilt is now: a trick's, the hold's, the posture's
   void stats(uint64_t now);
   void lap(const char* what);  // the part of the pass called `what` ends now (watch_)
   void pass_end();

@@ -1,10 +1,13 @@
 #include "request/request.h"
+#include "engine/move_records.h"
+#include "engine/posture.h"
 #include "behaviour/alive.h"
 #include "intent/intent.h"
 #include "measure/measure.h"
 #include "proto/kilo_names.h"
 #include "proto/kilo_streams.h"
 #include "remote/client.h"
+#include "state/kilo.h"
 #include "util/fmt.h"
 #include "util/str.h"
 
@@ -293,7 +296,9 @@ Answer Requests::refuse(uint8_t reason, const char* why) {
 
 Answer Requests::start_play(const Request& r) {
   const char* why = nullptr;
-  uint32_t play = r.trick != nullptr ? player_.start(*r.trick, r.mirror, r.speed_q6, &why) : 0;
+  state::Moment from;
+  const bool known = asking_ != nullptr && state::moment_now(asking_->now(), reading_, &from);
+  uint32_t play = r.trick != nullptr ? player_.start(*r.trick, known ? &from : nullptr, r.mirror, r.speed_q6, &why) : 0;
   if (play == 0) return refuse(KILO_KEY_REASON_OTHER, r.trick == nullptr ? "no trick" : why);
   given(r, r.trick->name, false, play);
   if (r.who != Asker::Intent) take("a trick started");
@@ -323,13 +328,42 @@ Answer Requests::latch(const Request& r) {
   // the board's own change takes the legs from whatever had them
   if (r.who != Asker::Intent && r.who != Asker::Measure) take("another posture was asked for");
   if (!send_posture(link_, r.posture, r.ticks, r.flags)) return refuse(KILO_KEY_REASON_OTHER, "the link refused SET_POSTURE");
-  if (r.check == Check::Unchecked) unchecked_++;
+  if (r.check == Check::Unchecked) {
+    unchecked_++;
+    follow_board(r);
+  }
   given(r, name_of(r), true);
   // an intent's own goal: who asked the intent
   if (asking_ != nullptr) asking_->asked_by(r.who == Asker::Intent ? owner_.asker() : (uint8_t)r.who);
   Answer a;
   a.accepted = true;
   return a;
+}
+
+// (From where the posture asked before has him: where nothing says, limp or after a fall, nothing can be followed.)
+void Requests::follow_board(const Request& r) {
+  board_ask_.id++;
+  board_ask_.trick = &board_trick_;
+  board_posture_ = r.posture;
+  board_on_ = asking_ != nullptr && !reading_.limp() && state::moment_now(asking_->now(), reading_, &board_ask_.from) &&
+              engine::board_change(body(), r.posture, r.ticks, &board_frame_, &board_trick_);
+  board_ask_.known = board_on_;
+}
+
+void Requests::foresee_board() {
+  if (!board_on_ || engine::slice_left() == 0) return;
+  board_ask_.steps = engine::slice_left();
+  loop_.run<streams::MovePredict>(board_ask_.id, 0, &board_predictor_, board_ask_);
+  if (board_predictor_.state() == engine::PlanState::Planning) return;
+  board_on_ = false;
+  engine::CheckAsk ask;
+  ask.trick = &board_trick_;
+  ask.evidence = player_.evidence();
+  engine::Checked found;
+  loop_.run<streams::MoveCheck>(board_ask_.id, 0, &found, ask, board_predictor_);
+  if (events_ != nullptr)
+    events_->foreseen(kilo_posture_name(board_posture_), engine::foresee_record(0, board_ask_, tricks::kSpeedUnity, false),
+                      engine::foreseen_record(0, board_predictor_), engine::check_record(0, found));
 }
 
 Answer Requests::start_measure(const Request& r) {

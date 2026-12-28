@@ -749,7 +749,7 @@ flash_baud = 115200            # optiboot's UART rate (the link's is link.baud)
 update_max_image = 4194304     # B: the largest mind kernel UPDATE_BEGIN.image_size may give (the Circle kernel's buffer, 4 MB)
 update_chunk_max = 200         # UPDATE_DATA data bytes per frame (as FLASH_DATA)
 update_marker = "KILO-MIND-KERNEL-1"  # must be in an image UPDATE_COMMIT installs unless FORCE: the mind kernel embeds it (kernel/src/kernel.cpp), no other file does
-walk_format = 25               # WALK_DATA's bytes: flight-recorder blocks (record_block_header + records); 3: the typed records (walk_record PLAY_BEGIN..) beside the text ones; 4: REQUEST; 5: the battery's (BATTERY); 6: the posture's and the activity's (POSTURE in place of STATE, ACTIVITY); 7: the wish (WANT), a key's REPLACED, a stop's REPLACED; 8: the camera's (CAMERA); 9: the camera's frames and pictures, the stages' timing, what was shed (FRAME .. RAW, long records); 10: the watch's streams (EXPECTED, RESIDUAL, JUDGED in place of WATCH; VERDICT in place of PLAY_VERDICT), the loop's stages' times (TIMES); 11: what the state estimate was told (PRIOR), the picture's own motion (MOTION, BLOCKS); 12: what the watch was given (PATH, WAY, the hold in EXPECTED), its fitted growth in RESIDUAL; 13: nothing decided is said in words only (START, TRICK_CHOICE .. FLASH; no MARK is written); 14: a REQUEST for the end of what had the body (RELEASE) and for the self-measurement, a walk's id, the holders FROZEN and MAINTENANCE; 15: a rise that did not come (NOT_UP in JUDGED); 16: what the recorded plays say of a move (VERDICT limit); 17: whether something comes at him, or his own motion hides it (APPROACH); 18: whose body it is (START body), a get-up of his own refused because nobody has moved him yet (LEFT_LYING); 19: how still he is and how far off what is ahead of him is (STILL, RANGE), how the camera exposes and what its receiver counts (EXPOSURE, CAMERA_COUNTERS); 20: what the arbiter is told (TURN), how far the attitude is from the posture's own (POSTURE_ERROR); 21: his sources held against each other (BOARD_CLOCK .. SIGHT_RESIDUAL); 22: what he perceives and when the mind has the percepts look away (PERCEPT, OWN_MOVE), what kept a thing from the card (CARD), which ways between postures tip him (WAY_TIPS), a play faster than the balance follows (TOO_FAST), what the board was asked at its start and did not give (BOARD_ASK), and each reason a flash, a self-measurement and a key was refused or ended by (flash_error JSON_SYNTAX .., measure_end REPLACED .., key_reason NOT_DOWN ..); 23: the walk's loops (WALK_ASK, SWAY, LEAN, HEADING, GYRO_OFFSET), a walk's EXPECTED with the sway of both axes, no WALK_ERROR (LEAN and RESIDUAL have it); 24: the pack as the mind holds it, without a copy of the board's words (PACK_STATE in place of BATTERY), and against the model (PACK_EXPECTED, PACK_RESIDUAL), what a move it refused needed (PACK_REFUSAL), its fall over each stretch awake or asleep (PACK_STRETCH); 25: the board's protocol 3.8 (every motion sample of a tick in IMU_RAW, BOARD_TIMES, POSE_REACHED, the flags SETTLING and DOWN); bump on any change
+walk_format = 26               # WALK_DATA's bytes: flight-recorder blocks (record_block_header + records); 3: the typed records (walk_record PLAY_BEGIN..) beside the text ones; 4: REQUEST; 5: the battery's (BATTERY); 6: the posture's and the activity's (POSTURE in place of STATE, ACTIVITY); 7: the wish (WANT), a key's REPLACED, a stop's REPLACED; 8: the camera's (CAMERA); 9: the camera's frames and pictures, the stages' timing, what was shed (FRAME .. RAW, long records); 10: the watch's streams (EXPECTED, RESIDUAL, JUDGED in place of WATCH; VERDICT in place of PLAY_VERDICT), the loop's stages' times (TIMES); 11: what the state estimate was told (PRIOR), the picture's own motion (MOTION, BLOCKS); 12: what the watch was given (PATH, WAY, the hold in EXPECTED), its fitted growth in RESIDUAL; 13: nothing decided is said in words only (START, TRICK_CHOICE .. FLASH; no MARK is written); 14: a REQUEST for the end of what had the body (RELEASE) and for the self-measurement, a walk's id, the holders FROZEN and MAINTENANCE; 15: a rise that did not come (NOT_UP in JUDGED); 16: what the recorded plays say of a move (VERDICT limit); 17: whether something comes at him, or his own motion hides it (APPROACH); 18: whose body it is (START body), a get-up of his own refused because nobody has moved him yet (LEFT_LYING); 19: how still he is and how far off what is ahead of him is (STILL, RANGE), how the camera exposes and what its receiver counts (EXPOSURE, CAMERA_COUNTERS); 20: what the arbiter is told (TURN), how far the attitude is from the posture's own (POSTURE_ERROR); 21: his sources held against each other (BOARD_CLOCK .. SIGHT_RESIDUAL); 22: what he perceives and when the mind has the percepts look away (PERCEPT, OWN_MOVE), what kept a thing from the card (CARD), which ways between postures tip him (WAY_TIPS), a play faster than the balance follows (TOO_FAST), what the board was asked at its start and did not give (BOARD_ASK), and each reason a flash, a self-measurement and a key was refused or ended by (flash_error JSON_SYNTAX .., measure_end REPLACED .., key_reason NOT_DOWN ..); 23: the walk's loops (WALK_ASK, SWAY, LEAN, HEADING, GYRO_OFFSET), a walk's EXPECTED with the sway of both axes, no WALK_ERROR (LEAN and RESIDUAL have it); 24: the pack as the mind holds it, without a copy of the board's words (PACK_STATE in place of BATTERY), and against the model (PACK_EXPECTED, PACK_RESIDUAL), what a move it refused needed (PACK_REFUSAL), its fall over each stretch awake or asleep (PACK_STRETCH); 25: the board's protocol 3.8 (every motion sample of a tick in IMU_RAW, BOARD_TIMES, POSE_REACHED, the flags SETTLING and DOWN); 26: what the model says of a move before it plays (FORESEE, FORESEEN), what the one check finds of it (CHECK) and where a stop would take him (STOP_WAYS); bump on any change
 walk_text_max = 120            # WALK_INFO text bytes
 walk_chunk_max = 200           # WALK_DATA data bytes per frame
 camera_chunk_max = 230         # CAMERA_DATA data bytes per frame: whole groups of 4 pixels (5 bytes) of GBRG10P
@@ -989,6 +989,10 @@ PACK_RESIDUAL = 141            # rec_pack_residual: that reading less it
 PACK_STATE = 142               # rec_pack_state: the pack as the mind judges it changed
 PACK_REFUSAL = 143             # rec_pack_refusal: a move refused for the pack: what it needs, what there was
 PACK_STRETCH = 144             # rec_pack_stretch: a stretch awake or asleep is over: how the pack went in it
+FORESEE = 180                  # rec_foresee: a move about to play, and where he starts it from: what its prediction is asked of
+FORESEEN = 181                 # rec_foreseen: what the model says of it
+CHECK = 182                    # rec_check: what the one check found of it, and whether it may play
+STOP_WAYS = 183                # rec_stop_ways: where a stop would take him from its frames, by the model
 
 [enums.percept]                # rec_percept.percept (kernel/mind/perception/events.h Percept, in its order)
 NEAR = 0
@@ -1135,6 +1139,7 @@ NO_PREDICTION = 1              # the model gives no attitude for it
 TIPS = 2                       # he goes over in it
 SERVO_LOAD = 3                 # leg servos asked so much gave way in the recordings (before host.walk_format 16: past a typed limit)
 UNTRIED = 4                    # more of a leg servo than a step past anything he has been shown to hold
+MARGINS = 6                    # one of the original's, from a key or the random mode: past the margins it keeps ([loops.check])
 FALLS = 5                      # he fell in as many of its recorded plays, on this body and of this design, as he held, or more
 
 [enums.limit_says]             # rec_verdict.limit: what the evidence says of a move (kernel/mind/limits/limits.h)
@@ -1408,6 +1413,18 @@ READ = 3                       # a new reading: expected and off are its
 [flags.way_flags]              # rec_way.flags
 EASED = 0                      # a cosine, else a straight line
 DOWN = 1                       # stopping here would play the same way down
+
+[flags.foresee_flags]          # rec_foresee.flags
+KNOWN = 0                      # where he starts is known (joint, roll, pitch hold)
+MIRROR = 1
+CORNERS = 2                    # the models with his centre of mass off are followed too
+KEPT = 3                       # the same was predicted before: not followed again
+
+[flags.move_found]             # rec_check.found: what the check on the model found of a move (kernel/mind/engine/check.h)
+TIPS = 0                       # he goes over in it, in one of the models the predictor follows
+CORNER = 1                     # ... only with his centre of mass off by what it may be
+ROCKS = 2                      # a topple, or another stance within what the model does not know
+MARGINS = 3                    # the nominal model takes him past [loops.check]
 
 [flags.judged_flags]           # rec_judged.flags
 WATCHED = 0                    # a rule applies
@@ -2204,6 +2221,75 @@ texts = ["trick", "why"]
 fields = [
   { name = "event", type = "u8", enum = "trick_choice" },
   { name = "asked", type = "u8", note = "1: a key asked for it; 0: it was due" },
+]
+
+[structs.rec_foresee]          # 32 B: FORESEE, of a play before it plays (its frames: PLAY_FRAME)
+record = "FORESEE"
+texts = ["trick"]
+fields = [
+  { name = "run", type = "u32", note = "0: one of the idle layer's small moves" },
+  { name = "speed", type = "u8", unit = "1/64" },
+  { name = "flags", type = "u8", flags = "foresee_flags" },
+  { name = "joint", type = "i16", count = 11, unit = "a16", note = "where he starts, canonical order; HEAD_NOT_HELD: left to the board" },
+  { name = "roll", type = "i16", unit = "a16", note = "as he read then" },
+  { name = "pitch", type = "i16", unit = "a16" },
+]
+
+[structs.rec_foreseen]         # 24 B: FORESEEN, after its FORESEE
+record = "FORESEEN"
+texts = []
+fields = [
+  { name = "run", type = "u32" },
+  { name = "frames", type = "u8", note = "0: the model gives none of it" },
+  { name = "found", type = "u8", flags = "move_found", note = "without MARGINS" },
+  { name = "tip_frame", type = "u8", note = "TIPS: in the way into this frame" },
+  { name = "tip_point", type = "u8", note = "TIPS: what of him comes on the floor (kernel/mind/engine/rest.h Point)" },
+  { name = "tip_shift", type = "u8", enum = "com_shift", note = "TIPS: with his centre of mass off that way" },
+  { name = "load_frame", type = "u8" },
+  { name = "load", type = "u16", unit = "0.01 kg cm", note = "the most any leg servo carries" },
+  { name = "margin", type = "i16", unit = "0.1 mm", note = "the least of his weight inside what carries him" },
+  { name = "edge", type = "i16", unit = "0.1 mm", note = "the least to the edge where no topple moves him" },
+  { name = "spread", type = "i16", unit = "a16", note = "the most a model with its centre of mass off stands off the nominal" },
+  { name = "steps", type = "u32", note = "the rest finder's steps it took" },
+  { name = "passes", type = "u16", note = "slices it took; 0: kept from before" },
+]
+
+[structs.rec_check]            # 14 B: CHECK, after its FORESEEN
+record = "CHECK"
+texts = ["margin"]
+fields = [
+  { name = "run", type = "u32" },
+  { name = "refused", type = "u8", enum = "move_check" },
+  { name = "found", type = "u8", flags = "move_found" },
+  { name = "balance", type = "u8", enum = "limit_says", note = "what his recorded plays say of his balance in it" },
+  { name = "load", type = "u8", enum = "limit_says", note = "... of what it asks of his servos" },
+  { name = "group", type = "u8", enum = "servo_group", note = "the servos that is about" },
+  { name = "over", type = "u8", note = "1: a finding that refuses other moves did not refuse this one (its maker answers for it)" },
+  { name = "held", type = "u16", note = "plays that held as much" },
+  { name = "gave", type = "u16", note = "plays that gave way under no more" },
+]
+
+[structs.rec_stop_ways]        # 24 B: STOP_WAYS, once all are followed
+record = "STOP_WAYS"
+texts = []
+fields = [
+  { name = "run", type = "u32" },
+  { name = "ways", type = "u8", note = "different ones, one from the end of a frame" },
+  { name = "tips", type = "u8", note = "that tip him, in any of the models" },
+  { name = "nominal", type = "u8", note = "... with his weight where the model has it" },
+  { name = "landing", type = "u8", note = "1: the first that tips him is into the planned way down, 0: straight back" },
+  { name = "frame", type = "u8", note = "... for a stop in this frame; 255: none does" },
+  { name = "tip_point", type = "u8" },
+  { name = "tip_shift", type = "u8", enum = "com_shift" },
+  { name = "edge_frame", type = "u8" },
+  { name = "edge", type = "i16", unit = "0.1 mm", note = "the least any keeps" },
+  { name = "load", type = "u16", unit = "0.01 kg cm", note = "the most a leg servo carries on one" },
+  { name = "load_frame", type = "u8" },
+  { name = "limit", type = "u8", enum = "limit_says", note = "what the recorded plays say of the one that asks most" },
+  { name = "limit_group", type = "u8", enum = "servo_group" },
+  { name = "limit_frame", type = "u8" },
+  { name = "limit_level", type = "u16", unit = "0.01 kg cm" },
+  { name = "limit_asks", type = "u16", unit = "0.01 s" },
 ]
 
 [structs.rec_play_start]       # 10 B: PLAY_START

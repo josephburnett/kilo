@@ -46,7 +46,7 @@
 //     key is reached (a segment balances on what both its keys declare), and balances on his four feet there.
 //   - the servo load: worst_load along the wind (from the lying rest), the throw (quasi-static: what the
 //     legs push on the floor without his momentum) and the catch (standing): the peak, which joint, which
-//     frame, the time past hold_kgcm; the player logs it at the start, as for every move (TrickLoad).
+//     frame, the time past hold_kgcm; the player logs it at the start, as for every move (Trick.own).
 //   - checked each build: every angle inside the joint limits and the pulse window of Kilo's calibration
 //     (engine/rest.h applied_played: the servo that plays it, mirrored); the head clear of the front legs
 //     ([model.head], turned the way its pan_sign says, both ways when 0: then the turn comes down to what
@@ -156,24 +156,21 @@ class Pop {
   // The model's TELEMETRY pitch (nose down +) and roll (right side up +) at each frame (wind-up, settling,
   // throw, catch), as built (over his right side; the player mirrors the roll), degrees; and where he lies at
   // the start (the lying rest).
-  real pitch(int i) const { return (real)track_pitch_[i] / 16; }
-  real roll(int i) const { return (real)track_roll_[i] / 16; }
+  real pitch(int i) const { return (real)own_.at[i].at[state::kPitch] / 16; }
+  real roll(int i) const { return (real)own_.at[i].at[state::kRoll] / 16; }
   // What the model has him on at each frame's end, as built (POSE support bits; the player mirrors them):
   // what each key declares (above).
-  uint8_t support(int i) const { return support_[i]; }
+  uint8_t support(int i) const { return own_.at[i].support; }
   real lie_pitch() const { return lie_pitch_; }
   real lie_roll() const { return lie_roll_; }
-  const tricks::TrickLoad& load() const { return load_; }
+  // The whole of it, with the servo load, as the predictor gives every other move's (Trick.own).
+  const Prediction& prediction() const { return own_; }
 
  private:
   tricks::Keyframe frames_[kPopFrames] = {};
   tricks::TrickGate gates_[2] = {};
   tricks::Trick trick_ = {};
-  tricks::TrickLoad load_ = {};
-  int16_t track_a16_[kPopFrames] = {};    // nose up (the watch's): -pitch
-  int16_t track_pitch_[kPopFrames] = {};
-  int16_t track_roll_[kPopFrames] = {};
-  uint8_t support_[kPopFrames] = {};
+  Prediction own_;
   Joints pose_[3] = {};
   bool mirror_ = false;
   const char* why_ = nullptr;

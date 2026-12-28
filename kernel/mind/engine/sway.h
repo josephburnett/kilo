@@ -3,8 +3,9 @@
 //   walk_sway   predict   for each tick of the plan (engine/solve.h): the attitude TELEMETRY should read then, the turn
 //                         and the way. The watch compares him with it (watch/watch.h, the same three stages as for a
 //                         trick), the heading hold with its turn (engine/heading.h), the odometry adds up its way.
-//   walk_lean   residual  the watch's residual of a reading put back on the attitude of the plan's feet alone, less its
-//                         running mean: what holds a lift back and lands a foot early (the solver's gate and catch).
+//   walk_lean   residual  a reading less the attitude of the plan's feet alone (the sway's, with its swing put back), less
+//                         its running mean: what holds a lift back and lands a foot early (the solver's gate and catch).
+//                         It asks nothing of the watch: a watch that ended leaves no old lean for them to go by.
 //
 // The sway. The attitude the plan's feet give (planner::fit_attitude) is not his: with two feet down, or three and the
 // weight near their edge, he falls about them until the next foot takes him. So he is a body on four legs, each a spring
@@ -26,6 +27,7 @@
 #define KILO_MIND_ENGINE_SWAY_H
 #include <stdint.h>
 #include "engine/solve.h"
+#include "state/reading.h"
 
 namespace kilo {
 namespace watch {
@@ -86,7 +88,7 @@ struct Lean {
   uint32_t n = 0;
   real err[2] = {}, offset[2] = {};
 };
-void walk_lean(const state::Body& body, const watch::Residual& residual, const Sway& sway, const Lean& before, Lean* out);
+void walk_lean(const state::Body& body, const state::Reading& reading, const Sway& sway, const Lean& before, Lean* out);
 
 }  // namespace engine
 }  // namespace kilo

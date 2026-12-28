@@ -30,7 +30,7 @@
 // within kEnterTimeoutUs, and the mind's loop stalling (mark_alive) for kMindStallUs.
 //
 // The loops are stages (protocol/streams.toml), run here in this order and recorded as they come:
-//   each TELEMETRY of the stream   the watch (watch/watch.h) with the sway of its tick, walk_lean, walk_hold
+//   each TELEMETRY of the stream   the watch (watch/watch.h) with the sway of its tick; walk_lean, walk_hold
 //   each tick planned              walk_plan with what is asked, the hold's trim and the lean; walk_sway
 //   each TELEMETRY between walks   gyro_offset
 // The walk's end logs what the hold learned with the turn the plan asked and the turn he made ("walk heading").

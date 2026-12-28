@@ -165,14 +165,15 @@ void walk_on(const Sway& s, watch::Path* path) {
   }
 }
 
-void walk_lean(const state::Body&, const watch::Residual& residual, const Sway& sway, const Lean& before, Lean* out) {
+void walk_lean(const state::Body&, const state::Reading& reading, const Sway& sway, const Lean& before, Lean* out) {
   *out = before;
-  if (!residual.any || !sway.any) return;
+  if (!sway.any) return;
+  const int16_t reads[2] = {reading.t.roll, reading.t.pitch};
   out->tick = (uint16_t)sway.tick;
   out->n++;
   const real least = kTickS / (real)KILO_LOOP_WALK_ERROR_OFFSET_S, a = m_max(least, (real)1 / (real)out->n);
   for (int w = 0; w < 2; w++) {
-    const real e = from_a16((real)residual.off[w]) + sway.swing_deg(w);  // off the sway, and the sway off the feet
+    const real e = from_a16((real)watch::wrap_a16(reads[w] - sway.at[w])) + sway.swing_deg(w);  // off the sway, and the sway off the feet
     out->offset[w] += (e - out->offset[w]) * a;
     out->err[w] = e - out->offset[w];
   }

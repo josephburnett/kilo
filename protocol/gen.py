@@ -374,7 +374,7 @@ def validate_host(spec: dict) -> None:
 
 # ---- the table of streams -------------------------------------------------------------------
 
-STREAM_KEYS = {"kind", "from", "of", "rec", "msg", "field", "hz", "card", "network", "repository", "gives_way",
+STREAM_KEYS = {"kind", "from", "of", "rec", "msg", "field", "hz", "walk_hz", "card", "network", "repository", "gives_way",
                "mind", "laptop", "slot", "every", "bytes"}
 STAGE_KEYS = {"code", "doc", "id", "fn", "budget_us", "lossless", "loop", "work", "whole"}
 MOST_STAGES = 32
@@ -672,6 +672,7 @@ def gen_streams_py(spec: dict) -> str:
          "    of: tuple[str, ...]       # what a derived one is made of",
          "    record: str               # enum walk_record's name", "    msg: str", "    field: str",
          "    hz: float                 # 0: on a change, or when asked for",
+         "    walk_hz: float            # while he walks, for what is made only then",
          "    bytes: int                # one record's, its header with it, without its texts",
          "    card: str                 # the sinks' filters: enum sink_filter's names", "    network: str",
          "    repository: str",
@@ -707,7 +708,7 @@ def gen_streams_py(spec: dict) -> str:
     w("STREAMS: dict[str, Stream] = {s.name: s for s in (")
     for n, r in spec["streams"].items():
         w(f"    Stream({n!r}, {r['kind']!r}, {r['from']!r}, {tuple(r.get('of', ()))!r}, {r['rec']!r}, "
-          f"{r.get('msg', '')!r}, {r.get('field', '')!r}, {r['hz']!r}, {stream_bytes(spec, n)}, "
+          f"{r.get('msg', '')!r}, {r.get('field', '')!r}, {r['hz']!r}, {r.get('walk_hz', 0)!r}, {stream_bytes(spec, n)}, "
           f"{r.get('card', 'ALL')!r}, {r.get('network', 'ALL')!r}, {r.get('repository', 'ALL')!r}, "
           f"{r.get('every', '')!r}, {r.get('gives_way', 0)}, {tuple(r.get('mind', ()))!r}, "
           f"{tuple(r.get('laptop', ()))!r}),")
@@ -1010,7 +1011,7 @@ def model_flat(md: dict, but: tuple[str, ...] = ()) -> list[tuple[str, object]]:
 
 # The tables of [loops] and [model] whose readers are all handed the Numbers (kilo_model.h: the stages): no macro
 # of them is made. A table belongs here once nothing reads its macros: mind/tests/test_one_model.py has every macro read.
-HANDED = ("loops.still", "loops.posture", "loops.range", "loops.battery", "loops.sight", "loops.watch", "loops.drives",
+HANDED = ("loops.still", "loops.posture", "loops.range", "loops.battery", "loops.sight", "loops.watch", "loops.check", "loops.drives",
           "loops.choose", "loops.behave", "loops.percepts", "loops.intent", "loops.guard", "loops.cross", "model.sway", "model.sensor", "model.camera", "model.camera_motion")
 
 
