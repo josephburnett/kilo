@@ -6,8 +6,8 @@ namespace kilo {
 namespace cross {
 
 namespace {
-// A start is seen this many ticks late at most: TELEMETRY comes every other.
-constexpr uint32_t kSeenLateTicks = KILO_TELEMETRY_DEFAULT_DIV + 1;
+constexpr int kReadingTicks = KILO_TELEMETRY_DEFAULT_DIV;  // from one reading to the next at rest
+constexpr uint32_t kSeenLateTicks = kReadingTicks + 1;     // a start is seen this late at most
 int16_t q8(double v) { return (int16_t)d_iround(d_clamp(v * 256, -32767, 32767)); }
 uint16_t u16(uint32_t v) { return (uint16_t)(v > 0xFFFF ? 0xFFFF : v); }
 }  // namespace
@@ -22,14 +22,15 @@ bool gravity_agrees(const ModelNumbers& n, const double accel[3], double pitch, 
   return read.x * up.x + read.y * up.y + read.z * up.z > 0 && d_fabs(off->pitch) < most && d_fabs(off->roll) < most;
 }
 
-// The reading before against the newest sample of its tick.
-void Settle::compare(const ModelNumbers& n, const Samples& raw) {
+// The reading before against the newest sample of its tick. It speaks for the ticks up to the reading after it, `step`, but
+// for no more than lie between two at rest: what was lost was not compared.
+void Settle::compare(const ModelNumbers& n, const Samples& raw, int step) {
   int i = raw.size() - 1;
   while (i >= 0 && raw[i].tick > tick_) i--;
   if (i < 0 || raw[i].tick != tick_ || !raw[i].raw) return;
   Gravity off;
   const bool agrees = gravity_agrees(n, raw[i].accel, pitch_, roll_, &off);
-  in_a_row_ = agrees ? in_a_row_ + 1 : 0;
+  agreed_ticks_ = agrees ? agreed_ticks_ + (step < kReadingTicks ? step : kReadingTicks) : 0;
   record.compared = u16(record.compared + 1u);
   if (agrees && record.failed != 0) return;  // (the last that failed stays said)
   if (!agrees) record.failed = u16(record.failed + 1u);
@@ -58,7 +59,7 @@ void settle(const state::Body& body, const state::Reading& r, const Samples& raw
     s->due = true;
   } else {
     s->waited_ += (uint32_t)step;
-    if (!s->settled || s->unproven()) s->compare(n, raw);
+    if (!s->settled || s->unproven()) s->compare(n, raw, step);
   }
   s->flag_ = flag;
   s->raw_tick_ = r.t.tick;
@@ -75,11 +76,11 @@ void settle(const state::Body& body, const state::Reading& r, const Samples& raw
     } else if (flag) {  // (its own most is the same, so it says so sooner)
       if (s->waited_ >= most) how = KILO_SETTLED_HOW_TAKEN;
     } else {  // it believes the attitude: they agreed, or the most is over there
-      const bool agreed = (s->in_a_row_ + 1) * (int)KILO_TELEMETRY_DEFAULT_DIV >= n.board_imu.settled_ticks;
+      const bool agreed = s->agreed_ticks_ + kReadingTicks >= n.board_imu.settled_ticks;  // (this reading's own sample is still to come)
       how = agreed ? KILO_SETTLED_HOW_AGREED : !s->began_ ? KILO_SETTLED_HOW_UNSEEN
             : s->waited_ + kSeenLateTicks > most ? KILO_SETTLED_HOW_TAKEN : KILO_SETTLED_HOW_AGREED;
     }
-  } else if (s->unproven() && s->in_a_row_ >= n.board_imu.settled_ticks) {
+  } else if (s->unproven() && s->agreed_ticks_ >= n.board_imu.settled_ticks) {
     how = KILO_SETTLED_HOW_PROVEN;
   }
   if (how != s->record.how) s->due = true;

@@ -57,8 +57,6 @@ const char* flash_error_name(uint8_t error);
 
 class Flasher {
  public:
-  static constexpr uint8_t kAttempts = 2;
-
   // What FLASH_STATUS reports (KILO_FLASH_PHASE_*, KILO_FLASH_ERROR_*).
   struct Status {
     uint8_t phase;

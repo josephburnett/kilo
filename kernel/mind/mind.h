@@ -220,8 +220,8 @@ class Mind final : public LinkListener,
   bool flinch() override;
   // ChangeGate: no board flash or kernel update while a walk or trick runs.
   const char* change_refusal() override;
-  // Nothing moves him or is about to (change_refusal), and he is limp, at rest in REST, or no board is heard.
-  bool lying() override;
+  // How he lies now (state/lying.h).
+  state::Lying lying() override;
   // TrickHook: the laptop's TRICK (the original firmware's tricks, engine/skill.h) goes to the remote as a key would
   const char* laptop_trick(const char* name) override;
   void guard_did(const kilo_rec_guard_t& g, const char* why, const char* gait) override {
@@ -251,7 +251,6 @@ class Mind final : public LinkListener,
   void blind_step();
   // Off the floor by what was asked of him: on his feet, seated, or in a move. Not lying, limp or fallen, nor when the
   // board alone says how he is and holds a pose it does not balance in (left lying before this mind began).
-  bool up() const;
   void own_move(double seconds_long);
   const ModelNumbers::Loops::Mind& waits() const { return kilo_.body.numbers.loops.mind; }
   const ModelNumbers::Loops::Percepts& touches() const { return kilo_.body.numbers.loops.percepts; }
@@ -300,11 +299,9 @@ class Mind final : public LinkListener,
 
   // The laptop's MAINTENANCE (net/host_server.h).
   const char* maintenance(uint8_t mode, kilo_host_maintenance_status_t* st);
-  uint8_t maintenance_held() const;
+  uint8_t maintenance_held();
   // The laptop's LIE_DOWN: before the mind leaves the board alone.
   kilo_host_lying_t lie_down(bool down);
-  // Not lying, and nothing laying him down: why (enum key_reason); NONE: he lies, or is on his way.
-  uint8_t not_lying() const;
 
  private:
   // the behaviour layer's body (behaviour/body.h BodyIface) and percepts (behaviour/runner.h PerceptSource)

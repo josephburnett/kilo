@@ -7,6 +7,8 @@ joints it gave its servos played on the dynamics, and the tilt they predict agai
 from __future__ import annotations
 
 import math
+import subprocess
+import sys
 from pathlib import Path
 
 import numpy as np
@@ -23,13 +25,10 @@ FEET = ("lf_foot", "rf_foot", "rb_foot", "lb_foot")
 
 
 # ---- the recordings -------------------------------------------------------------------------------------
-# (boot, run): what it is, and the rms (degrees) of read - predicted, pitch and roll, it must stay under. The
-# numbers are what the dynamics reached and a fifth: a change that takes one past has to say why.
+# (boot, run): what it is.
 RECORDED = {
-    (15, 1): ("measure", 0.55, 1.0), (20, 2): ("walk", 0.7, 1.2), (20, 3): ("crawl", 0.55, 1.25),
-    (20, 13): ("trick:rear_up", 7.6, 2.2), (26, 2): ("trot", 0.55, 1.05), (26, 16): ("trick:come_here", 0.7, 2.3),
-    (27, 18): ("trick:table", 0.35, 0.8), (31, 3): ("walk", 0.55, 0.95), (34, 2): ("trick:rear_up", 2.6, 6.3),
-    (37, 6): ("trick:butt_up", 0.8, 1.8),
+    (15, 1): "measure", (20, 2): "walk", (20, 3): "crawl", (20, 13): "trick:rear_up", (26, 2): "trot", (26, 16): "trick:come_here",
+    (27, 18): "trick:table", (31, 3): "walk", (34, 2): "trick:rear_up", (37, 6): "trick:butt_up",
 }
 
 
@@ -40,16 +39,27 @@ def recorded() -> dict:
 
 
 @pytest.mark.parametrize("run", RECORDED, ids=lambda r: f"b{r[0]} run {r[1]}")
-def test_the_dynamics_do_what_kilo_did(recorded, run):
-    seg = recorded[run]
-    what, pitch, roll = RECORDED[run]
+def test_the_dynamics_are_nearer_to_him_than_the_plan(recorded, run):
+    seg, what = recorded[run], RECORDED[run]
     assert seg.what == what
     got = S.score(seg, S.replay(seg, D.BODY))
     plan = S.score(seg, seg.plan)
-    assert got["rms_pitch"] < pitch and got["rms_roll"] < roll, got
-    # ...and nearer than the plan, which has no servo lag, no give and no tipping (the table is slow and on four feet:
+    # (the plan has no servo lag, no give and no tipping (the table is slow and on four feet:
     # there the two are one within a tenth of a degree)
     assert math.hypot(got["rms_pitch"], got["rms_roll"]) < math.hypot(plan["rms_pitch"], plan["rms_roll"]) + 0.1 * (what == "trick:table"), (got, plan)
+
+
+def test_the_dynamics_are_no_further_from_him_than_was_kept(capsys):
+    """Every recorded walk and play, a move together: no further off than data/model-accuracy.json has it, and [loops.readers]
+    worse_*. Of the model Kilo has, so in a program of its own (the tests have the frozen one). A change that is to
+    cost a move something says why and keeps the new figures (kilo model score --keep)."""
+    def check(*argv: str) -> subprocess.CompletedProcess:
+        return subprocess.run([sys.executable, "-m", "kilo.cli", "model", "score", "--check", "--procs", "2", *argv], capture_output=True, text=True)
+    as_it_is = check()
+    assert as_it_is.returncode == 0, as_it_is.stdout + as_it_is.stderr
+    # it can tell: his mass 6 mm further forward (the model has it at -3), his servos 20 ms later (50), are worse
+    for changed in ("com_x=3", "lag=70"):
+        assert check("--set", changed).returncode == 1, changed
 
 
 # ---- what any body on a floor does -------------------------------------------------------------------------

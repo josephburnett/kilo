@@ -47,7 +47,7 @@
 // `error` (enum flash_error) the reason the laptop says what to do from, then the log.
 //
 // The signals (CardFlashHost::card_signal, signal/signal.h):
-// before a flash Flashing (the eyes steady white), then kAnnounceUs for the
+// before a flash Flashing (the eyes steady white), then flash_announce_ms for the
 // Mind to send it before the flasher takes the line (the body cannot drive
 // its lights while it is reprogrammed: they keep that white); after it
 // nothing when it worked (the white lasts until the Mind's ready, which
@@ -123,12 +123,10 @@ class CardFlashHost {
 
 class CardFlash {
  public:
-  static constexpr uint64_t kTelemetryWaitUs = 1000000; // after the HELLO, wait this long for a TELEMETRY
   static constexpr uint32_t kLogLines = 48;             // log lines kept in the result file, at most
   static constexpr uint32_t kResultMax = 9216;
   static constexpr uint32_t kManifestMax = 1024;
   static constexpr uint32_t kRecordReadMax = 1024;      // the result file's head: its key lines
-  static constexpr uint64_t kAnnounceUs = 150000;       // Flashing signalled this long before the flasher starts
 
   // card: the FAT partition (the kernel updater's store: the same files
   // next to kernel7.img). image: a 32 KB image of its own (not the laptop's).

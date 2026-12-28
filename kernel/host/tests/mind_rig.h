@@ -111,7 +111,7 @@ struct MindRig {
   // Every pass of every Mind test is held to the engine's budget, counted, not timed (engine/work.h): the
   // planners' slice and the walk's solves. A pass over it starves the loop: a posture move worked out in one go
   // holds it for hundreds of ms on the Pi, past the board's link watchdog.
-  static constexpr uint32_t kRestStepsMax = engine::kPassRestSteps + engine::kRestCallSteps;
+  static constexpr uint32_t kRestStepsMax = (uint32_t)kSpec.loops.mind.slice_steps + engine::kRestCallSteps;
   static constexpr uint32_t kSolverTicksMax = 4;  // a walk fills its 3-tick look-ahead at the start (88 us a tick on the Pi)
   void pass_work(const engine::WorkCount& before) {
     WorkMax& w = work_max();

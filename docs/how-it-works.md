@@ -138,7 +138,7 @@ the wait began, how it ended, how many readings failed the test and by how much 
 one did; the run card counts the starts never confirmed; his eyes give the refused
 signal; and he does not get up by himself until the two have agreed after all. The same holds
 after a start of the mind alone (every update): the board's wait is long over and the mind has
-not seen how it ended (`UNSEEN`), so it compares by itself, 0.4 s when they agree. And when the
+not seen how it ended (`UNSEEN`), so it compares by itself, 0.2 s when they agree. And when the
 board says that its motion sensor has failed (`FAULT`), the attitude stands still and is not
 believed: what moves him is stopped the ordinary way, and from any posture he is laid down by
 the planned move, the only one that plays then, unwatched (`Mind::blind_step`). It is a request
@@ -454,7 +454,8 @@ Every move takes the same path, whoever asked for it.
    in the loop (`kernel/host/core/board_loop.h`) they are what the simulator, the virtual
    body and the replay of a recording run. `kilo model score` replays every
    recorded walk and play so, from the posture the board last held and with the keys as they were
-   sent, and says for each move how far the dynamics, and the keys' own attitudes, are from what he read. A topple onto the next foot, or a corner that rocks onto
+   sent, and says for each move how far the dynamics, and the keys' own attitudes, are from what he read;
+   `--keep` writes that into `data/model-accuracy.json`, and a test holds the dynamics to it (`[loops.readers] worse_*`). A topple onto the next foot, or a corner that rocks onto
    another stance, is a rock: reported, and kept out of the small idle moves,
    not refused (Kilo made such rocks in scratch and come here and held). The
    posture planner asks the predictor before it takes a way: a way that tips
@@ -928,8 +929,10 @@ behaviour, then the idle moves.
   is refused while the pack at rest is below the flash battery mark (at
   boot the check waits for the board's first reading, and with Kilo still
   that is the pack at rest) and while he walks or plays a trick; over the
-  network also while he does not lie (`Mind::lying`): the board hears nothing
-  of the mind meanwhile. So `kilo update` and `kilo flash` have him laid down
+  network also while he does not lie (`state/lying.h`): the board hears nothing
+  of the mind meanwhile. With no board heard that is not known: one never heard since the start, or
+  lost as he lay, is flashed all the same (it may have no firmware that works, and only a flash mends
+  that); one that fell silent while he was up is not. So `kilo update` and `kilo flash` have him laid down
   first (`LIE_DOWN`, the wish A7 sets), and what began or was refused is
   recorded (`CHANGE`). At boot there is no such question: he was switched on
   limp, or lies where the restart or the board's own watchdog laid him. `kilo update --host` does over the network what `kilo card` does

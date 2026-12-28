@@ -262,6 +262,12 @@ def test_cli_flash_lays_him_down_first(image):
         assert flash() == (0, ["LIE_DOWN", "FLASH_BEGIN"]) and mind.begin.flags == 0
         mind.lying = P.HostLying(why=int(P.KeyReason.FALLEN))
         assert flash() == (1, ["LIE_DOWN"])  # he cannot be: nothing is sent
+        mind.lying = P.HostLying(lying=int(P.Lies.LOST_UP), why=int(P.KeyReason.NO_BODY))
+        assert flash() == (1, ["LIE_DOWN"])
+        for lies in (P.Lies.NOT_HEARD, P.Lies.LOST_LYING):  # a board with no firmware that works is mended so
+            mind.lying = P.HostLying(lying=int(lies))
+            assert flash() == (0, ["LIE_DOWN", "FLASH_BEGIN"]) and mind.begin.flags == 0
+        mind.lying = P.HostLying(why=int(P.KeyReason.FALLEN))
         assert flash("--as-he-is") == (0, ["FLASH_BEGIN"]) and mind.begin.flags == int(P.FlashFlags.AS_HE_IS)
     finally:
         mind.close()

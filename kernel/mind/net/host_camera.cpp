@@ -86,7 +86,7 @@ void HostServer::pump_camera(uint64_t now) {
   if (shot_.offset >= total) {
     stats_.camera_frames_sent++;
     camera_stop();
-  } else if (now - shot_.moved_us > kCameraStallUs) {
+  } else if (now - shot_.moved_us > link_.config().laptop_stall_us) {
     drop(i, "too slow: it stopped reading in the middle of a camera frame");  // the frame is not held for ever
   }
 }

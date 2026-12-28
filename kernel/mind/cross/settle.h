@@ -10,7 +10,7 @@
 //           he can be commanded, and the watch compares. The mind says so (Signal::Refused) and starts no get-up by itself
 //   UNSEEN  the board was past its wait when this mind first heard it (an update or a restart of the mind alone), so how it
 //           ended is not known: the attitude is taken, and no get-up starts by itself, until it is PROVEN
-//   PROVEN  they agreed after all, as long in a row
+//   PROVEN  they agreed after all, for settled_ticks as well
 //
 // And at any time FAULT: the board says its motion sensor has failed. The attitude stands still and is not believed, for as
 // long as that lasts (request/request.h unbelieved: he lies down and does nothing else); the sensor started again, it is waited for anew.
@@ -35,7 +35,7 @@ struct Settle {
 
  private:
   friend void settle(const state::Body&, const state::Reading&, const Samples&, const BoardClock&, const BoardProto&, Settle*);
-  void compare(const ModelNumbers& n, const Samples& raw);
+  void compare(const ModelNumbers& n, const Samples& raw, int step);
   bool any_ = false, flag_ = false;
   bool began_ = false;   // the sensor's start is known: waited_ is since then
   uint16_t raw_tick_ = 0;
@@ -44,7 +44,7 @@ struct Settle {
   int64_t tick_ = 0;
   int64_t from_ = 0;     // the tick of the sensor's start, of a board that does not say how it settles
   double pitch_ = 0, roll_ = 0;
-  int in_a_row_ = 0;
+  int agreed_ticks_ = 0;  // how long they have agreed without a break (spec [board_imu] settled_ticks is held to it)
 };
 // imu_raw has the samples up to the reading before this one.
 void settle(const state::Body& body, const state::Reading& reading, const Samples& imu_raw, const BoardClock& clock, const BoardProto& board, Settle* out);

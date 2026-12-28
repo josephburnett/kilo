@@ -654,8 +654,8 @@ fields = [
 # receiving drops the image; once flashing it runs to the end. COMMIT is
 # refused (BUSY) while the battery reads under battery.flash_min_mv, as the boot
 # flash check refuses a low battery; and while he is not lying down or something
-# moves him (NOT_LYING), unless the flags say AS_HE_IS (then BUSY while
-# something moves him): the board says and
+# moves him, or the board fell silent while he was up (NOT_LYING), unless the
+# flags say AS_HE_IS (then BUSY while something moves him): the board says and
 # hears nothing meanwhile, so he must not be on his feet. LIE_DOWN lays him down
 # first, by the checked way, as A7 does. An update is refused so too. Each
 # refusal, and each start, is recorded (CHANGE).
@@ -1261,6 +1261,13 @@ DROPPED = 4                    # recordings before host.walk_format 7: queued, t
 CANCELLED = 5                  # on its way when C7 froze Kilo
 ACCEPTED = 6                   # the key arrived and goes to its action: its outcome follows (DONE, REFUSED, ...)
 REPLACED = 7                   # on its way (not started yet) when a newer key replaced it: the newest key wins (detail: which)
+
+[enums.lies]                   # LYING.lying: whether he lies (kernel/mind/state/lying.h)
+NO = 0                         # up, on his way down, or fallen
+YES = 1                        # limp, or at rest in REST, and nothing has him or is about to
+NOT_HEARD = 2                  # not known: no board heard since the mind started (no firmware that works, or no power)
+LOST_LYING = 3                 # not known: the board has fallen silent; he lay when it was last heard
+LOST_UP = 4                    # not known: the board has fallen silent; he was up when it was last heard
 
 [enums.key_reason]             # rec_key.reason: why a key was refused; rec_request.reason: why a request was, or (RELEASE) why it is over
 NONE = 0                       # not refused; RELEASE: it ended by itself, done
@@ -3679,12 +3686,12 @@ id = 0x94
 dir = "mind_to_client"
 kind = "event"
 reply_to = "LIE_DOWN"
-doc = "Whether he lies, so that the mind may leave the board alone."
+doc = "Whether he lies, so that the mind may leave the board alone. With no board heard that is not known, and who asks decides: a board without firmware must still be flashed, one lost while he was up must not."
 fields = [
-  { name = "lying", type = "u8", note = "1: at rest lying in REST with nothing moving him or about to, or the servos off, or no board heard" },
-  { name = "limp", type = "u8", note = "1: the servos are off (or no board is heard)" },
+  { name = "lying", type = "u8", enum = "lies" },
+  { name = "limp", type = "u8", note = "1: the servos are off, by the last reading" },
   { name = "mover", type = "u8", enum = "activity", note = "what still moves him (IDLE: nothing)" },
-  { name = "why", type = "u8", enum = "key_reason", note = "not lying, and nothing is laying him down: why (what refused it; FALLEN: he is on a side, his back or his end; FROZEN; OTHER: nothing asked it). NONE: he lies, or is on his way" },
+  { name = "why", type = "u8", enum = "key_reason", note = "not lying, and nothing is laying him down: why (what refused it; FALLEN: he is on a side, his back or his end; FROZEN; OTHER: nothing asked it; NO_BODY: LOST_UP). NONE: he lies, or is on his way" },
 ]
 
 [[host_messages]]

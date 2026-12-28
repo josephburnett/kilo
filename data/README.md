@@ -40,6 +40,7 @@ For boot N (the number Kilo's card gives each boot):
 | `run-bN-<s>s-<kind>-<id>.krec` | one walk or trick cut from the boot, starting `<s>` seconds after the Pi started |
 | `run-bN-....kilolog` | the same walk's frames, from fetches by older tools; the recording beside it holds them too |
 | `card-bN-body-result.txt`, `card-bN-body.json` | the card's own record of the last board flash, and the board firmware it keeps, as the fetch found them; N is the newest boot then |
+| `model-accuracy.json` | how far the replay of every recorded walk and play on the dynamics is from what he read, a move, over the boots it names (`kilo model score --keep`); a test holds the dynamics to it |
 | `*.fit.json` | numbers a fit (`kilo model fit`) took from the recording beside it |
 | `rec-<date>-<time>.krec`, `run-<date>-<time>-...`, `kilo-<date>-<time>.log` | a time range, a run or a log fetched without a boot number, named by the fetching computer's clock |
 | `observations/bN-<name>.md` | what someone saw, written down (below) |

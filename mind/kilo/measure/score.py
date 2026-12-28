@@ -18,6 +18,8 @@ number's +- by each boot's own best value.
     kilo model score --fit PARAM,PARAM,...            find the numbers that predict best (of the walks and the
                                                       self-measurements), and score them
 
+    kilo model score --keep | --check                 keep how far off it is, a move; hold it to what was kept
+
 Recordings are read from the repository's data/ (recursively) unless given; the same
 boot is in several files, and each block of it is used once.
 """
@@ -320,6 +322,39 @@ def by_move(segs: list[Segment], preds: dict[str, list[np.ndarray]]) -> list[dic
     return [{"move": what, "from": start.lower(), "play": segs[at[0]].play, "runs": len(at),
              "scores": {n: total([score(segs[i], p[i]) for i in at]) for n, p in preds.items()}}
             for (what, start), at in sorted(rows.items(), key=lambda kv: (segs[kv[1][0]].play, kv[0]))]
+
+
+def accuracy_file() -> Path:
+    """How far the dynamics were from him, a move: ``kilo model score --keep`` writes it, over the boots it names."""
+    from kilo.log import DEFAULT_DIR
+
+    return Path(DEFAULT_DIR) / "model-accuracy.json"
+
+
+def accuracy(rows: list[dict], name: str) -> list[dict]:
+    """The prediction ``name`` of by_move()'s rows as it is kept: a row a move, degrees rms."""
+    return [{"move": r["move"], "from": r["from"], "runs": r["runs"], "ticks": t["n"], "pitch": round(t["rms_pitch"], 2), "roll": round(t["rms_roll"], 2)}
+            for r in rows if (t := r["scores"][name])["n"]]
+
+
+def keep_accuracy(segs: list[Segment], now: list[dict], path: Path) -> None:
+    rows = ",\n  ".join(json.dumps(r) for r in now)
+    path.write_text(f'{{"boots": {json.dumps(sorted({s.boot for s in segs}))},\n "moves": [\n  {rows}\n]}}\n')
+
+
+def worse(now: list[dict], kept: list[dict]) -> list[str]:
+    """What the dynamics do worse than was kept, by more than [loops.readers] worse_*, over the same recordings."""
+    def by(rows: list[dict]) -> dict[tuple[str, str, int, int], dict]:
+        return {(r["move"], r["from"], r["runs"], r["ticks"]): r for r in rows}
+
+    was, are = by(kept), by(now)
+    out = [f"{k}: {'kept and not made' if k in was else 'made and not kept'}" for k in was.keys() ^ are.keys()]
+    for k in was.keys() & are.keys():
+        for axis in ("pitch", "roll"):
+            most = was[k][axis] * (1 + P.LOOP_READERS_WORSE_SHARE) + P.LOOP_READERS_WORSE_DEG
+            if are[k][axis] > most:
+                out.append(f"{k[0]} from {k[1]}: {axis} {are[k][axis]:.2f} deg off, kept {was[k][axis]:.2f}, at most {most:.2f}")
+    return sorted(out)
 
 
 def moves_table(rows: list[dict]) -> str:

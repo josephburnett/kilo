@@ -3,7 +3,9 @@
 from __future__ import annotations
 
 import functools
+import tomllib
 from collections import Counter
+from pathlib import Path
 
 import pytest
 
@@ -19,7 +21,9 @@ def test_the_table_counts_every_number_once():
     rows = numbers.counts()
     total = sum(rows.values(), Counter())
     assert sum(total.values()) == len(P.STANDING) and total == Counter(word for word, _ in P.STANDING.values())
-    assert rows["loops.still"]["MEASURED"] >= 3 and rows["battery"]["LEARNED"] > 10 and rows["stages"]["MEASURED"] == 0
+    assert rows["loops.still"]["MEASURED"] >= 3 and rows["battery"]["LEARNED"] > 10
+    # of the stages' budgets only what a slice of a move costs has been seen on Kilo
+    assert {k for k, (word, _) in P.STANDING.items() if k.startswith("stages.") and word == "MEASURED"} == {"stages.move_make.budget_us", "stages.move_predict.budget_us"}
 
 
 def test_every_chosen_number_is_found_by_its_item(capsys):
@@ -49,9 +53,7 @@ def test_every_chosen_number_waits_for_a_run_the_laptop_or_nothing_planned():
 # ---- the numbers typed in the code (kilo.typed, protocol/typed.toml) ----------------------------------------------
 
 def test_no_number_is_typed_that_is_not_on_the_list():
-    table = typed.listed()
-    assert typed.differences(typed.found(table), table) == []
-    assert all(r["why"] for r in table.values())
+    assert typed.differences(typed.found(), typed.listed()) == []
 
 
 def test_the_scan_finds_what_it_says_and_a_change_of_a_listed_file():
@@ -59,10 +61,22 @@ def test_the_scan_finds_what_it_says_and_a_change_of_a_listed_file():
            '  for (int leg = 0; leg < 4; leg++) f("5 > 6", 0xFF);\n  worst = 1e9;\n  if (n == 1) go(ticks(20));\n')
     assert list(typed.in_cpp(cpp)) == [(1, 6000000), (2, 12), (3, 0.8), (4, 0.9)]
     assert [v for _, v in typed.in_python("WAIT_S = 5.0\ndef f(n=12):\n    return n > 3 or n < -40 or n * 0.25 or g(7)\n")] == [5, 12, 40, 0.25]
-    table = {"a.cpp": {"why": "x", "values": [12, 0.8]}}
+    table = {"a.cpp": {"sizes": [12], typed.OWED: [0.8]}}
     assert typed.differences({"a.cpp": [(1, 12.0), (2, 0.8)]}, table) == []
     assert len(typed.differences({"a.cpp": [(1, 13.0), (2, 0.8)]}, table)) == 2  # (the new one, and the one that is gone)
     assert len(typed.differences({"b.cpp": [(1, 5.0)]}, table)) == 3
+    # made anew, a new literal has no reason, in a listed file or another, and fails until it is given one
+    have = {"a.cpp": [(1, 12.0), (2, 0.8), (3, 12.0)], "b.cpp": [(1, 5.0)]}
+    made = tomllib.loads(typed.written(have, table, "# head"))
+    assert made == {"a.cpp": {"sizes": [12], "owed": [0.8], "": [12]}, "b.cpp": {"": [5]}}
+    assert len(typed.differences(have, made)) == 2
+    made["a.cpp"]["a second size"], made["b.cpp"]["steps"] = made["a.cpp"].pop(""), made["b.cpp"].pop("")
+    assert typed.differences(have, made) == [] and tomllib.loads(typed.written(have, made, "# head")) == made
+
+
+def test_no_folder_is_left_out():
+    seen = {str(Path(p).parent) for p in typed.files()}
+    assert {"kernel/mind/flash", "kernel/mind/net", "kernel/mind/third_party/monocypher", "mind/kilo/tools", "mind/kilo/link"} <= seen
 
 
 # ---- another number reaches the code ------------------------------------------------------------------------------

@@ -421,13 +421,13 @@ void test_the_way_holds_in_every_model() {
     uint32_t worst = 0;
     while (s == engine::PlanState::Planning) {
       uint32_t w0 = engine::work().rest_steps;
-      s = sliced.plan(m, engine::kPassRestSteps);
+      s = sliced.plan(m, (uint32_t)kSpec.loops.mind.slice_steps);
       uint32_t d = engine::work().rest_steps - w0;
       if (d > worst) worst = d;
     }
     CHECK(s == engine::PlanState::Ready && std::strcmp(sliced.plan_text(), judged.plan_text()) == 0 &&
           sliced.way().refused == 1);
-    CHECKF(worst <= engine::kPassRestSteps + engine::kRestCallSteps, "a slice of %u rest steps", (unsigned)worst);
+    CHECKF(worst <= (uint32_t)kSpec.loops.mind.slice_steps + engine::kRestCallSteps, "a slice of %u rest steps", (unsigned)worst);
     std::printf("posture: with a way set aside, worked out in %u rest steps (%u judging the nominal best only)\n",
                 (unsigned)sliced.plan_steps(), (unsigned)nominal.plan_steps());
   }
@@ -459,7 +459,7 @@ void test_the_way_holds_in_every_model() {
 void test_sliced_planning() {
   planner::BodyModel m;
   const uint8_t ps[3] = {KILO_POSTURE_STAND, KILO_POSTURE_SIT, KILO_POSTURE_REST};
-  const uint32_t most = engine::kPassRestSteps + engine::kRestCallSteps;
+  const uint32_t most = (uint32_t)kSpec.loops.mind.slice_steps + engine::kRestCallSteps;
   static engine::PostureMove whole, sliced, warm;
   engine::PostureGoal g;
   uint32_t total = 0, worst = 0;
@@ -475,7 +475,7 @@ void test_sliced_planning() {
       int passes = 0;
       while (s == engine::PlanState::Planning && passes < 100000) {
         uint32_t w0 = engine::work().rest_steps;
-        s = sliced.plan(m, engine::kPassRestSteps);
+        s = sliced.plan(m, (uint32_t)kSpec.loops.mind.slice_steps);
         uint32_t d = engine::work().rest_steps - w0;
         if (d > worst) worst = d;
         passes++;
@@ -493,7 +493,7 @@ void test_sliced_planning() {
   CHECKF(worst <= most, "a slice of %u rest steps", (unsigned)worst);
   // ahead of time: then every one is ready at once, from any tempo
   int passes = 0;
-  while (!warm.warm(m, engine::kPassRestSteps) && passes < 100000) passes++;
+  while (!warm.warm(m, (uint32_t)kSpec.loops.mind.slice_steps) && passes < 100000) passes++;
   std::printf("intent: the six moves worked out ahead in %d slices, %u rest steps\n", passes, (unsigned)total);
   for (uint8_t a : ps)
     for (uint8_t b : ps) {
@@ -516,7 +516,7 @@ void test_sliced_planning() {
     engine::PlanState s = engine::PlanState::Planning;
     while (s == engine::PlanState::Planning && n < 100000) {
       uint32_t p0 = engine::work().rest_steps;
-      s = ss.plan(m, engine::kPassRestSteps);
+      s = ss.plan(m, (uint32_t)kSpec.loops.mind.slice_steps);
       CHECK(engine::work().rest_steps - p0 <= most);
       CHECK(ss.ask(m, sg) == s);  // asked again while it is made: it goes on (Ready: the trick)
       n++;

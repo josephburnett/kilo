@@ -33,6 +33,9 @@ struct FakeBody {
   double accel_off_roll = 0;  // ... but for this much, deg
   bool imu_fault = false;    // the sensor has failed: the attitude and the rates stand still, no sample, the flag
   int16_t frozen[3] = {};    // (the last pitch, roll and rate it gave)
+  uint32_t sensor_starts_ms = 0;  // a failed sensor starts again once he has been limp this long, and then only (body/src/app/main.cpp background()); 0: never
+  uint64_t limp_since_ = 0;
+  int settling_ = 0;              // ticks until its attitude has agreed for as long as the board asks
   uint16_t dist_mm = 0;
   uint8_t support = 0;  // TELEMETRY support: 0 as in REST (the real body: 0xF in SIT, STAND, STANCE)
   uint16_t batt_mv = 8000;
@@ -115,7 +118,18 @@ struct FakeBody {
     *p = (int16_t)std::lround(answer_[state::kPitch]);
     *r = (int16_t)std::lround(answer_[state::kRoll]);
   }
+  void sensor_step() {
+    if (settling_ > 0) settling_--;
+    if (!imu_fault || mode != KILO_MODE_LIMP) limp_since_ = 0;
+    else if (limp_since_ == 0) limp_since_ = clock.t;
+    else if (sensor_starts_ms != 0 && clock.t - limp_since_ >= sensor_starts_ms * 1000ull) {
+      imu_fault = false;
+      settling_ = kSpec.board_imu.settled_ticks;
+      event(KILO_EVENT_IMU_OK, 0);
+    }
+  }
   void telemetry() {
+    sensor_step();
     kilo_telemetry_t t = {};
     int16_t mp = 0, mr = 0;
     servo_answer(&mp, &mr);
@@ -126,6 +140,7 @@ struct FakeBody {
     t.pitch = (int16_t)(pitch + mp);
     t.roll = (int16_t)(roll + mr);
     t.rate_roll = rate_roll;
+    if (settling_ > 0) t.flags |= KILO_TELEMETRY_FLAGS_SETTLING;
     if (imu_fault) t.flags |= KILO_TELEMETRY_FLAGS_IMU_FAULT, t.pitch = frozen[0], t.roll = frozen[1], t.rate_roll = frozen[2];
     frozen[0] = t.pitch, frozen[1] = t.roll, frozen[2] = t.rate_roll;
     t.dist_mm = dist_mm;

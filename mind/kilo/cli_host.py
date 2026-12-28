@@ -786,7 +786,9 @@ def cmd_update(args: argparse.Namespace, hl: HostLink) -> int:
 
 def _laid_down(hl: HostLink, st: Any, report: Report, as_he_is: bool) -> bool:
     """He lies before the mind leaves the board alone: laid down as A7 lays him down, and waited for. False: he does not, it
-    is said why, and nothing is to be sent. as_he_is: nothing is asked of him, up or not."""
+    is said why, and nothing is to be sent. as_he_is: nothing is asked of him, up or not.
+    With no board heard nobody knows whether he lies. It goes on when none was ever heard or he lay when it fell silent: that is
+    a board with no firmware that works, and only a flash mends it. Lost while he was up it does not."""
     if as_he_is:
         report.say("AS_HE_IS", "he is not laid down first (--as-he-is): if he is up, the board lets go of him or lays him down by itself")
         return True
@@ -794,13 +796,16 @@ def _laid_down(hl: HostLink, st: Any, report: Report, as_he_is: bool) -> bool:
     end, why = time.monotonic() + LIE_DOWN_WAIT_S, None
     try:
         lies = hl.lie_down()
-        if not lies.lying:
+        if lies.lying == P.Lies.NO:
             report.say("LIES_DOWN", "he is laid down first, as key A7 lays him down")
-        while not lies.lying and lies.why == P.KeyReason.NONE and time.monotonic() < end:
+        while lies.lying == P.Lies.NO and lies.why == P.KeyReason.NONE and time.monotonic() < end:
             time.sleep(LIE_DOWN_POLL_S)
             lies = hl.lie_down(ask=True)
-        if lies.lying:
+        if lies.lying == P.Lies.YES:
             report.say("LYING", "he is limp" if lies.limp else "he lies", limp=bool(lies.limp))
+            return True
+        if lies.lying in said.NO_BOARD:
+            report.say("NO_BOARD", said.NO_BOARD[lies.lying], lies=enum_name(P.Lies, lies.lying))
             return True
         name = enum_name(P.KeyReason, lies.why)
         why = said.not_lying(name) if lies.why else f"he was not down within {LIE_DOWN_WAIT_S:g} s"

@@ -87,9 +87,13 @@ then lies down; while a laptop holds him he stands until it lets go. The
 calibration pose (C5) he keeps, for a hand may be on his legs: A7 lays him
 down from it.
 Until the sensor works again only A7 (and C7, and maintenance) does what it
-says, and limp not even that: the other move keys are refused. The board tries to start the sensor
-again every 5 s, but only while he is limp: he goes limp a while after he
-lies down, or at once by maintenance.
+says, and limp not even that: the other move keys are refused.
+To get him back, make him limp, for only then does his board start the sensor again:
+press A7 and leave him alone for 3 seconds. Without a key he goes limp by himself after
+2 minutes, and `kilo maintenance on` does it too. Then wait about 15 seconds and
+press B6: he stands up if the sensor works again. If his eyes give the refused signal, it does not
+yet; the board goes on trying every 5 seconds while he is limp. If he still will not
+stand after a minute, switch him off and on with him lying still.
 
 **Maintenance.** For charging him or working on him, from the laptop:
 `kilo maintenance on --host IP` (`off`, `status`). He lies down, goes limp

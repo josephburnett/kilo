@@ -237,7 +237,7 @@ struct Rig : LinkListener {
     return player.result().state == tricks::PlayState::Done && player.result().reason == tricks::kStopped;
   }
   void pass() {
-    engine::begin_pass();  // the planners' slice (engine/work.h), as the Mind's loop
+    engine::begin_pass((uint32_t)kSpec.loops.mind.slice_steps);  // the planners' slice (engine/work.h), as the Mind's loop
     body.step();
     link.mark_alive();
     link.poll();

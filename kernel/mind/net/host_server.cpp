@@ -611,7 +611,10 @@ bool HostServer::change_refused(uint32_t i, uint8_t seq, uint8_t type, uint8_t w
   const char* why = flash_refusal(busy, sizeof busy);
   if (why == nullptr && change_gate_ != nullptr) {
     why = change_gate_->change_refusal();
-    if (!as_he_is && !change_gate_->lying()) code = KILO_HOST_RESULT_CODE_NOT_LYING, why = why != nullptr ? why : "";
+    const state::Lying l = change_gate_->lying();
+    if (!as_he_is && !l.may_be_left())
+      code = KILO_HOST_RESULT_CODE_NOT_LYING,
+      why = why != nullptr ? why : l.how == KILO_LIES_LOST_UP ? "the board fell silent while he was up" : "";
   }
   if (why == nullptr) return false;
   change(what, code, as_he_is, why);

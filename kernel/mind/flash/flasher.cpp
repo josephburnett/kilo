@@ -41,9 +41,6 @@ constexpr uint64_t kWriteStallUs = 200000;
 // After LEAVE_PROGMODE's answer: optiboot's 16 ms watchdog reset, then the
 // firmware's start; bytes meanwhile are optiboot's last or line noise.
 constexpr uint64_t kLeaveSettleUs = 50000;
-// The new firmware's HELLO: `kilo flash --verify-timeout`'s default (reset,
-// DMP init and the first HELLO take about 2.2 s on Kilo).
-constexpr uint64_t kHelloUs = 8000000;
 
 // A phase's name in lower case ("programming"), for the log: the spec's, from proto/kilo_names.h.
 struct PhaseName {
@@ -183,7 +180,7 @@ void Flasher::poll() {
           return fail(KILO_FLASH_ERROR_BAD_RESET_CAUSE);
         return finish_ok();
       }
-      if (now - step_at_us_ >= kHelloUs) fail(KILO_FLASH_ERROR_NO_HELLO);
+      if (now - step_at_us_ >= link_.config().flash_hello_us) fail(KILO_FLASH_ERROR_NO_HELLO);
       return;
     }
   }
@@ -364,7 +361,7 @@ void Flasher::discard_rx() {
 void Flasher::attempt_failed(uint8_t error, uint64_t now) {
   logf(log_, LogLevel::Warn, "flash: attempt %u failed in %s: %s (command %02x)", (unsigned)status_.attempt,
        PhaseName(status_.phase).s, flash_error_name(error), (unsigned)status_.stk_cmd);
-  if (status_.attempt >= kAttempts) return fail(error);
+  if (status_.attempt >= link_.config().flash_attempts) return fail(error);
   // A desynced optiboot has already reset into the firmware (or will, 1 s
   // after the last byte): a fresh reset starts it over.
   status_.error = error;  // the last attempt's, until the next one ends

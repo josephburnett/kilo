@@ -219,7 +219,10 @@ seconds then, and he must not be on his feet. He stays lying afterwards
 until a key or the laptop moves him. If he cannot be laid down (he has
 fallen, C7 stopped him), the command says why and sends nothing;
 `--as-he-is` sends without laying him down, up or not (`kilo flash` has the
-same). `--force` is another thing: a kernel without the marker or this
+same). If his board is not heard, nobody can say whether he lies. The command says so
+and goes on when the board was never heard since the Pi started, or he lay when it fell
+silent, for a board whose firmware does not work is mended this way. If he was up
+when it fell silent it sends nothing: look at him, and if he lies, use `--as-he-is`. `--force` is another thing: a kernel without the marker or this
 laptop's key. The mind itself refuses both steps while he does not lie,
 while the battery is low or while he is moving. A mind of an older build
 cannot be asked to lay him down: `kilo maintenance on` first, until he is

@@ -969,10 +969,9 @@ Where the code is not yet one path, one model and one stream.
 
 149. **One recorded rear-up is far off the model.**
     - Gap: replayed on the dynamics, boot 20's three rear-ups are 6.3 to 6.5° rms off
-      Kilo in pitch; the ones made since boot 28 that ran on are 2.0 to 2.6°. The test's bound on
-      it (`mind/tests/test_dynamics.py`, 7.6) is that figure and a fifth.
-    - Why: a bound that wide would pass a model that is wrong about it.
-    - To close: the cause found in boot 20's play, then its bound.
+      Kilo in pitch; the ones made since boot 28 that ran on are 2.0 to 2.6°.
+    - Why: `data/model-accuracy.json` has all the rear-ups together (4.8° in pitch), these among them.
+    - To close: the cause found in boot 20's plays.
 
 150. **Finished worktrees fill the laptop's disk.**
     - Gap: over 40 worktrees of finished work under `.claude/worktrees/`,
@@ -1323,13 +1322,19 @@ Where the code is not yet one path, one model and one stream.
     - To close: the keys carry the path's, and `Trick.own` stays the
       get-up's alone. The board's balance reference moves by as much.
 
-261. **What the model says of a move has not been timed on Kilo.**
-    - Gap: the budgets of `move_make` and `move_predict` (3 ms a slice each) and `move_check` are
-      chosen. A stop's ways are followed with what each pass has left while
+261. **What the model says of a move has been timed on Kilo once, and never in a walk.**
+    - Gap: one live reading (d16862ef, limp, not from a fetched recording): a slice of
+      `move_make`, 64 rest steps, took up to 4.2 ms, and a pass of the loop at most 6.5 ms of
+      the tick's 20. The budgets of `move_make` and `move_predict` (7 and 5.5 ms) are the laptop's
+      times of every trick's slices scaled by it, with margin; `move_check`'s is chosen. With a walk
+      on top while moves are made ahead a pass is estimated at up to about 11 ms: nothing has
+      shown it. A stop's ways are followed with what each pass has left while
       the move plays; whether they are done before it ends is not known there.
     - Why: a slice that is slow on the Pi delays the pose feed.
-    - To close, on the first run with a trick: `TIMES` of the three, `FORESEEN`'s
-      steps and passes, and which plays have a `STOP_WAYS`.
+    - To close: in the first recorded walk after a start, `TIMES` of `move_make` and the walk's stages
+      and the loop's longest pass, held to 11 ms; on the first run with a trick `TIMES` of the three,
+      `FORESEEN`'s steps and passes, and which plays have a `STOP_WAYS`. A pass that is too long: fewer
+      `loops.mind.slice_steps`, at the price of a later start (`standing.toml`).
 
 262. **A design number was not raised when its move changed.**
     - Gap: `dig` and `butt_up` were cut to the reach of the left front leg's
@@ -1507,11 +1512,11 @@ Where the code is not yet one path, one model and one stream.
 
 321. **What he does when his motion sensor fails has only been tried on made-up failures.**
     - Gap: no recording has the board's `IMU_FAULT`. On the virtual board, whose code
-      is the board's, he stops and lies down in 3 to 4 s, unwatched, without balance and
+      is the board's, he stops and lies down in 2 to 4 s, unwatched, without balance and
       without a fall reflex; the board takes 0.2 s to say it (10 ticks
       without a sample), and until then the last attitude is believed. Lying in
       REST his servos hold him, and the sensor is started again only once he is
-      limp: light sleep's idle time later, or by maintenance. While a laptop
+      limp: 3 s after A7, light sleep's idle time later, or by maintenance (each tried there). While a laptop
       holds him, or C7, his own way down is refused and he stands without
       balance until they let go.
     - Why: a fall on the way down is not felt by anybody.
@@ -1645,7 +1650,7 @@ Where the code is not yet one path, one model and one stream.
     - To close: each into its table of the spec, off the list.
 
 345. **The planned runs record what most chosen numbers need, and nothing works it out.**
-    - Gap: of 686 chosen numbers 373 wait for a score over what a planned run records
+    - Gap: of 696 chosen numbers 381 wait for a score over what a planned run records
       (`python -m kilo.numbers`; `records` in `data/plan.toml`). 17 of them have
       something from the recordings: six a score (`gains_told`), eleven how the bound
       or the wait stands to what it is held to (`bounds_told`, `waits_told`). None of the
@@ -1661,3 +1666,37 @@ Where the code is not yet one path, one model and one stream.
     - Why: a number nothing reads cannot be found wrong by what it does.
     - To close: the checks (`cross/checks.h`) say a source is off by its own noise
       in place of the bounds typed for each pair (`[loops.cross]`).
+
+370. **On his hind feet and tail he leans to another side than the dynamics have him, boot 34's rear-up most plainly.**
+    - Gap: replayed on the dynamics boot 34's rear-up (run 2) is 5.3° rms off in roll and 2.2 in pitch; what the
+      keys say of it is 3.2 off in roll, so the dynamics make it worse. Until he is up they agree to half a degree; on the
+      stand he reads 3 to 10° less roll than they have, growing for three seconds, and down again they
+      agree. So it is in boot 44's (run 4: 7 to 9° less); in boots 31 and 32 he reads 4 to 6 more, in 35 and 37
+      they are within 2.
+    - Why: which side he leans to on the tripod is what the rear-up falls by, and the dynamics cannot
+      say it. All the rear-ups together are 9° rms off in roll, 8 by the keys.
+    - To close: ten rear-ups (`data/plan.toml` `ten_rear_ups`) filmed from behind: whether the side changes from
+      play to play with the same keys; then where the tail tip lands put to the replay.
+
+371. **A trick that is not made ahead starts seconds after its key.**
+    - Gap: the laptop's times scaled to the Pi (`loops.mind.slice_steps`, one live reading) put
+      the making of "hi" from standing and its check at 3.0 s, `butt_up` sitting at 3.0,
+      `cheers` sitting at 2.5, `come_here` at 2.0 to 2.2, the rest under 1.6. Only the
+      ways between postures and the stretch are made ahead.
+    - Why: whoever pressed the key does not know whether it was heard.
+    - To close: `MAKE` to `PLAY_START` of the tricks in the next recording with some; then
+      what the search repeats, or the tricks of the keys made ahead.
+
+372. **By how much the dynamics may get worse at a move is chosen.**
+    - Gap: `loops.readers.worse_share` and `worse_deg`: a tenth and 0.05° over what
+      `data/model-accuracy.json` has.
+    - Why: too tight stops every fit, too wide lets a fault by.
+    - To close: the servos fitted without each boot in turn, and each move's rms with it.
+
+373. **The dynamics do not explain two sitting moves.**
+    - Gap: the pee sitting (three plays, boots 20 and 21) is 24° rms off in pitch and 20 in roll,
+      `alive_check_around_sit` 16 in pitch; what the keys say is nearer in the pee (19 and 13). Each is
+      of the body before the new battery.
+    - Why: he fell or was held in them, or the dynamics fall where he did not: nobody has looked.
+    - To close: the plays read by half seconds as boot 34's rear-up in item 370, and the owner's
+      notes of those boots.
