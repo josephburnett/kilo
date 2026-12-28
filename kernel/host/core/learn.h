@@ -61,7 +61,7 @@ struct kl_trend {
 struct kl_turning {
   char gait[16];
   int32_t turn, stretches, unclocked, boots_at, n_boots;
-  double seconds, wheels_least, wheels_most, own, own_sd, off, off_rms;
+  double seconds, wheels_least, wheels_most, own, own_sd, own_tol, share_tol, off, off_rms;
   kl_trend by_wheels, by_speed, by_pack;
 };
 struct kl_boot_own {
@@ -422,8 +422,10 @@ void kcd_runs_add(void* runs, uint32_t boot, const double* start, const double* 
 void kcd_predict(const void* runs, const void* body, double* out);  // every run's ticks, one run after the other
 void kcd_score(const double* read, const double* predicted, int n, double most_deg, kcd_score_says* o);  // most_deg: learn/fit.h residuals
 void kcd_total(const kcd_score_says* runs, int n, kcd_score_says* o);  // over every tick of them
+int kcd_part_of(uint32_t boot, uint32_t run);  // enum Part: 0 the fit's, 1 held out, 2 neither
 int kcd_param(int i, kcd_param_says* o);  // 0: no such
 double kcd_value_of(const void* body, int param);
+double kcd_tried(const void* body, int param, int i);  // the i-th of the kKlTried values it is scored with: [loops.score] tried_steps of its steps from its own
 void kcd_set_value(void* body, int param, double v);
 void kcd_fit(const void* runs, const void* body, const int32_t* numbers, int n, int rounds, kcd_round_fn say, double* start, double* values,
              double* cost0, double* cost);

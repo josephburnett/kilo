@@ -49,6 +49,11 @@ struct Score {
 Score score(const Attitudes& residual);
 Score total(const std::vector<Score>& runs);  // over every tick of them
 
+// What a run is to a fit ([loops.fit] held_out_*, left_out_boots): it looks at Fit alone; HeldOut says whether what it found
+// predicts what it never saw; Neither says nothing of the floor.
+enum class Part : uint8_t { Fit, HeldOut, Neither };
+Part part_of(uint32_t boot, uint32_t run);
+
 // ---- the model's numbers by name ----------------------------------------------------------------------------
 struct Param {
   const char* name;

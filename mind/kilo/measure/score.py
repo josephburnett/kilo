@@ -53,6 +53,11 @@ def default_files() -> list[str]:
     return sorted(glob.glob(str(DEFAULT_DIR) + "/**/*.krec", recursive=True))
 
 
+def part_of(boot: int, run: int = 0) -> str:
+    """What a run is to a fit: "fit" (it may look at it), "held out" or "neither" (kernel/mind/learn/fit.h Part)."""
+    return ("fit", "held out", "neither")[core.lib().kcd_part_of(boot, run)]
+
+
 # ---- a segment ------------------------------------------------------------------------------------------
 @dataclass
 class Segment:
@@ -76,7 +81,7 @@ class Segment:
 
     @property
     def held_out(self) -> bool:
-        return self.boot in P.LOOP_FIT_HELD_OUT_BOOTS or [self.boot, self.run] == list(P.LOOP_FIT_HELD_OUT_RUN)
+        return part_of(self.boot, self.run) == "held out"
 
     @property
     def plan(self) -> np.ndarray:
@@ -170,7 +175,7 @@ def load_segments(paths=None, tricks: bool = False) -> list[Segment]:
     if rec:
         for boot, s in flight.boots(rec):
             out += segments_of(boot, s, tricks=tricks)
-    return [s for s in out if s.boot not in P.LOOP_FIT_LEFT_OUT_BOOTS]
+    return [s for s in out if part_of(s.boot, s.run) != "neither"]
 
 
 def save_segments(segs: list[Segment], path) -> Path:
@@ -227,6 +232,11 @@ _PLACE = {k: i for i, k in enumerate(PARAMS)}
 
 def values_of(model: BodyModel) -> dict[str, float]:
     return {k: core.lib().kcd_value_of(model._p, i) for k, i in _PLACE.items()}
+
+
+def tried(model: BodyModel, name: str) -> list[float]:
+    """The values the recordings score a number with, the model's own the middle one (learn.h kcd_tried)."""
+    return [core.lib().kcd_tried(model._p, _PLACE[name], i) for i in range(len(core.struct("kl_tried")().at))]
 
 
 def with_values(model: BodyModel, v: dict[str, float]) -> BodyModel:

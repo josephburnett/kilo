@@ -3,10 +3,10 @@
 //
 // One way for every two sources that say the same thing. A source says something changed by so much between two moments
 // (Pair::seen); the other says how much that should have been, had the first been late by each of a row of lags
-// (Pair::said). The lag is the one at which the two are most alike (their correlation, to a parabola about its
-// top), found for each part of the recording by itself: the middle of the parts' is the answer and their spread is how well
-// it is known. At that lag the line through the two gives the scale, what the source adds by itself, and what is left:
-// its noise. A part in which nothing moved, or in which the two are not alike at any lag, says nothing.
+// (Pair::said). The lag is the one at which the two are most alike (their correlation, then likest() for the part of a
+// step), found for each part of the recording by itself: the middle of the parts' is the answer and their spread is how
+// well it is known. At that lag the line through the two gives the scale, what the source adds by itself, and what is
+// left: its noise. A part in which nothing moved, or in which the two are not alike at any lag, says nothing.
 //
 // Reads TELEMETRY, IMU_RAW, JOINTS, POSE, SET_HEAD, MOTION, FRAME and BATTERY_RAW. What the others say comes from the
 // checks' own code (cross/). The numbers are [loops.cross]'s.
@@ -20,8 +20,13 @@
 namespace kilo {
 namespace learn {
 
-// Where two sources are most alike, of the comparisons from..to: the place among the lags with its fraction, by a parabola about
-// the correlation's top; and that correlation. NAN: none known, or it is the first or the last lag: the likest may lie beyond.
+// Where two sources are most alike, of the comparisons from..to: the place among the lags with its fraction, and the correlation
+// there. The place is the lag of the largest correlation; the part of a step beyond it is how much of the way to the next lag
+// what is seen still lacks, by least squares. A lag that is one of the row comes out as it is; one between two of them to within
+// a sixth of the square of how far a wave turns in a step (radians): 0.04 ms for a cycle of 50 ticks. NAN: none known, or it is the
+// first or the last lag: the likest may lie beyond.
+// (Not a parabola through the correlations: the ends of the comparisons put its top 0.05 ms off a lag of the row, and on recordings
+// what it said moved with where the row began: over 1 ms in 9 of 45 pairs and 3.8 at worst, where this does in 2 and 1.1.)
 struct Likest {
   double at = NAN, corr = NAN;
 };

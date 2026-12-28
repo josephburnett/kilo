@@ -350,6 +350,15 @@ Known by_blocks(const Evaluator& e, const BodyModel& m, int param) {
   return k;
 }
 
+Part part_of(uint32_t boot, uint32_t run) {
+  const auto& n = numbers().loops.fit;
+  for (const auto b : n.left_out_boots)
+    if ((uint32_t)b == boot) return Part::Neither;
+  for (const auto b : n.held_out_boots)
+    if ((uint32_t)b == boot) return Part::HeldOut;
+  return (uint32_t)n.held_out_run[0] == boot && (uint32_t)n.held_out_run[1] == run ? Part::HeldOut : Part::Fit;
+}
+
 bool differs(double was, double found, double pm) { return pm > 0 && fabs(found - was) >= numbers().loops.fit.differs_pms * pm; }
 
 void share_give(double* sag, double give[4]) {

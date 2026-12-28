@@ -94,7 +94,6 @@ Verdict judge(const Evidence& e, const real* asks, int group, real step_s) {
 }
 }  // namespace
 
-Rule rule_of(const ModelNumbers& n) { return {n.loops.evidence.held_min, n.loops.evidence.thin_plays, (real)n.loops.evidence.fell_share}; }
 Evidence spec_evidence(const ModelNumbers& n) { return Evidence{kLoads, KILO_LIMITS_LOAD_COUNT, kBalance, KILO_LIMITS_BALANCE_COUNT, rule_of(n)}; }
 
 Verdict load(const Evidence& e, const engine::ServoLoad& asks, real step_s) {

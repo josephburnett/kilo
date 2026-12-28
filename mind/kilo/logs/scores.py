@@ -48,7 +48,7 @@ def body_tries(s: Any, model: Any) -> list[dict[str, Any]]:
     from kilo.measure import score as S
 
     boot = learn.boot_of(s)
-    segs = [] if boot in P.LOOP_FIT_LEFT_OUT_BOOTS or s.rec.says["body"] != P.BODY else S.segments_of(boot or 0, s, tricks=True)
+    segs = [] if S.part_of(boot or 0) == "neither" or s.rec.says["body"] != P.BODY else S.segments_of(boot or 0, s, tricks=True)
     if not segs:
         return []
     ev, told, out = S.Evaluator(segs, 2), S.values_of(model), []
@@ -60,7 +60,7 @@ def body_tries(s: Any, model: Any) -> list[dict[str, Any]]:
     if not as_is[1]:
         return []
     for name, number in BODY.items():
-        at = [told[name] + k * S.PARAMS[name][0] for k in P.LOOP_SCORE_TRIED_STEPS]
+        at = S.tried(model, name)
         of = [as_is if v == told[name] else left(S.with_values(model, {name: v})) for v in at]
         out.append({"number": f"model.{number}", "of": "readings of an axis in his walks and plays, on the dynamics", "unit": "deg", "shortest": False,
                     "at": at, "square": [q for q, _ in of], "n": [n for _, n in of]})
