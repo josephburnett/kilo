@@ -225,7 +225,7 @@ void test_full_run() {
     kilo_pose_t a, c;
     std::memcpy(&a, feet[i - 1].payload.data(), sizeof a);
     std::memcpy(&c, feet[i].payload.data(), sizeof c);
-    seq = seq && (uint16_t)(a.tick + 1) == c.tick && c.flags == 0;
+    seq = seq && (uint16_t)(a.tick + 1) == c.tick && (c.flags & ~KILO_POSE_FLAGS_LAST) == 0;
     for (int k = 0; k < 4; k++)
       ranges = ranges && c.leg[2 * k] >= -240 && c.leg[2 * k] <= 240 && c.leg[2 * k + 1] >= 120 &&
                c.leg[2 * k + 1] <= 380 && c.leg[2 * k] % 4 == 0 && c.leg[2 * k + 1] % 4 == 0;
