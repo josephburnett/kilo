@@ -232,7 +232,7 @@ $(B)/libkilocore-frozen.so: $(FRZ_OBJS)
 BODY_DIR := $(REPO)/body
 BOARD_OBJS := $(patsubst $(BODY_DIR)/%.cpp,$(B)/board/%.o,$(wildcard $(BODY_DIR)/src/core/*.cpp) \
                 $(addprefix $(BODY_DIR)/test/,virtual_board.cpp board_replay.cpp fake_link_hal.cpp)) \
-              $(patsubst $(BODY_DIR)/%.c,$(B)/board/%.o,$(wildcard $(BODY_DIR)/src/proto/*.c)) $(B)/board/layout.o $(B)/board/board_sensor.o
+              $(patsubst $(BODY_DIR)/%.c,$(B)/board/%.o,$(wildcard $(BODY_DIR)/src/proto/*.c)) $(B)/board/layout.o $(B)/board/board_main.o
 FRZ_BOARD_OBJS := $(BOARD_OBJS:$(B)/board/%=$(B)/frz-board/%)
 $(B)/board/%.o: $(BODY_DIR)/%.cpp
 	@mkdir -p $(dir $@)
@@ -252,10 +252,10 @@ $(B)/board/layout.cpp: $(HEADER_PY) $(BODY_DIR)/test/virtual_board.h
 $(B)/board/layout.o $(B)/frz-board/layout.o: $(B)/board/layout.cpp
 	@mkdir -p $(dir $@)
 	$(CXX) -std=c++17 $(WARN) -fPIC -I$(BODY_DIR)/test -c $< -o $@
-$(B)/board/board_sensor.o: core/board_sensor.cpp
+$(B)/board/board_main.o: core/board_main.cpp
 	@mkdir -p $(dir $@)
 	$(CXX) -std=c++17 $(WARN) -O2 -fPIC -MMD -MP -c $< -o $@
-$(B)/frz-board/board_sensor.o: core/board_sensor.cpp $(FROZEN_H)
+$(B)/frz-board/board_main.o: core/board_main.cpp $(FROZEN_H)
 	@mkdir -p $(dir $@)
 	$(CXX) -std=c++17 $(WARN) $(FROZEN) -O2 -fPIC -MMD -MP -c $< -o $@
 $(B)/libkiloboard.so: $(BOARD_OBJS)

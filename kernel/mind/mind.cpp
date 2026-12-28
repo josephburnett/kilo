@@ -610,7 +610,7 @@ const char* Mind::maintenance(uint8_t mode, kilo_host_maintenance_status_t* st) 
   if (why != nullptr) logf(log_, LogLevel::Warn, "maintenance: he was not laid down: %s", why);
   ask_posture();  // what was just asked is asked now: the answer rests on it
   st->on = o.maintenance();
-  st->limp = o.limp();
+  st->limp = lying().limp;
   st->mover = o.mover();
   st->for_s = o.maintenance() ? (uint32_t)((clock_.now_us() - maintenance_since_us_) / 1000000u) : 0;
   st->why = maintenance_held();
@@ -620,8 +620,9 @@ const char* Mind::maintenance(uint8_t mode, kilo_host_maintenance_status_t* st) 
 // In maintenance with the servos on and nothing taking them off: why (enum key_reason); NONE: limp or on his way.
 uint8_t Mind::maintenance_held() {
   const state::Owner& o = kilo_.now.owner;
-  if (!o.maintenance() || o.limp()) return KILO_KEY_REASON_NONE;
-  return o.frozen() ? (uint8_t)KILO_KEY_REASON_FROZEN : lying().why;
+  const state::Lying l = lying();
+  if (!o.maintenance() || l.limp) return KILO_KEY_REASON_NONE;
+  return o.frozen() ? (uint8_t)KILO_KEY_REASON_FROZEN : l.why;
 }
 
 state::Lying Mind::lying() { return kilo_.lying(clock_.now_us(), link_.state().alive(clock_.now_us(), kBodyLostUs)); }

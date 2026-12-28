@@ -572,7 +572,8 @@ adapt_max_ms = 1000            # ms: a hold lasts at most this
 adapt_max_holds = 3            # holds in one play at most
 
 # What the laptop's readers of recordings count as what: the errors compared boot by boot (kilo.logs.errors), his held
-# postures (kilo.logs.states), the signs around a low pack (kilo.logs.lowpack), a move the dynamics do worse (kilo model score --check).
+# postures (kilo.logs.states), the signs around a low pack (kilo.logs.lowpack), a move the dynamics do worse (kilo model score --check),
+# a way down that took too long.
 [loops.readers]
 surprise_spreads = 3.0         # a residual this many spreads from the earlier boots' mean is a surprise ...
 earlier_min = 3                # ...with this many earlier values ...
@@ -591,6 +592,7 @@ floor_kgcm = 0.1               # kg cm: ...a servo's load ...
 worse_share = 0.1              # the dynamics are worse at a move when its rms, read less predicted, is this share over what data/model-accuracy.json has ...
 worse_deg = 0.05               # deg: ...and this much more
 floor_wrong = 0.8              # ...a verdict: of 1, so that it takes a wrong one after right ones
+sensor_down_s = [2.0, 4.5]     # s: his motion sensor failed while he is up: he lies this long after, whatever he was doing
 
 # The run card (kernel/host/core/run_card.cpp): from where on what a recording holds is told.
 [loops.card]

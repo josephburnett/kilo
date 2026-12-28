@@ -64,7 +64,7 @@ Lying Kilo::lying(uint64_t now_us, bool heard) const {
   const Asked& asked = now.asked.now();
   const bool rests = rest_held(now_us);
   Lying l;
-  l.limp = now.reading.any() && o.limp();
+  l.limp = now.reading.any() && servos_off(now.reading.t);
   l.laid_down = o.limp() || (asked.lying() && !o.walking());
   l.up = !l.laid_down && !now.sensed.down() && !now.sensed.board_says.down &&
          (asked.source != KILO_POSTURE_SOURCE_NONE || !now.sensed.board_rest);

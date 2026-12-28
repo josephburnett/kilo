@@ -22,6 +22,7 @@ RECORDING = "kernel/host/core/recording.h"
 LEARN = "kernel/host/core/learn.h"
 CROSS = "kernel/host/core/cross.h"
 BOARD = "body/test/virtual_board.h"
+BOARD_MAIN = "kernel/host/core/board_main.h"
 # where each struct the laptop has is declared: header -> the structs (None: all of them)
 HEADERS = {CORE: None, "kernel/mind/planner/model.h": ("Mass", "BodyModel"), "kernel/mind/record/reader.h": ("Item", "Block"),
            RECORDING: None, LEARN: None, CROSS: None}

@@ -11,6 +11,9 @@ recordings folder (default its data/), brought up to date in one step after ever
    recordings are behind it (a new card or pack: ``kilo log battery --card-reset`` or ``--new-pack``); an estimate that leaves
    more of the boots left out than when it was last written is told and refused (``--accept NUMBER`` takes it).
 
+It says which boots ``DIR/model-accuracy.json`` has not gone over (what holds the model to his recordings): keeping its figures
+is a person's to do, for the model may have got worse (``kilo model score --check``, ``--keep``).
+
 It writes no file of the spec but learned.toml: a source's lag, kept by hand in protocol/model.toml, is only told. What is
 generated from the spec is not its business: every build and every import makes that (protocol/gen.py).
 
@@ -193,6 +196,7 @@ class Result:
     partial: list[str] = field(default_factory=list)   # the boots the folder holds only a part of
     ran: list[str] = field(default_factory=list)       # the learning stages that were run again, and why
     judged: list[str] = field(default_factory=list)    # how often the limits were wrong of the recorded plays, and of which
+    lacks: list[int] = field(default_factory=list)     # the boots model-accuracy.json has not gone over (kilo.measure.score)
     evidence: list[str] = field(default_factory=list)  # what each learned number rests on (learning.evidence_report)
 
 
@@ -209,6 +213,7 @@ def refresh(folder: Path, write: bool = True, write_model: bool = False, cache: 
     numbers only with write_model). path: the learned.toml (default the repository's)."""
     from kilo.cli_model import about_set, toml_set
     from kilo.logs import index, learn, limits, plan
+    from kilo.measure import score
 
     res = Result()
     old = path.read_text()
@@ -227,6 +232,13 @@ def refresh(folder: Path, write: bool = True, write_model: bool = False, cache: 
                 index.write(folder, text, name)
                 res.wrote.append(str(p))
     res.held += d.held
+    kept = folder / score.accuracy_file().name
+    if kept.exists():
+        res.lacks = sorted(set(score.recorded(d.index)) - set(json.loads(kept.read_text())["boots"]))
+    if res.lacks:
+        res.stale.append(f"{kept.name} has not gone over every boot, so nothing holds the model to them")
+        res.lines.append(f"{kept.name}: not gone over: boots {', '.join(map(str, res.lacks))}: kilo model score --check, and when "
+                         "nothing is worse kilo model score --keep")
     if d.learned != old:
         res.stale.append("the battery table, its bounds or the limits in protocol/learned.toml are not what the recordings give")
         res.lines += [*_battery_lines(old, d.learned), *_limit_lines(old, d.learned)] or ["learned.toml: its layout changed"]

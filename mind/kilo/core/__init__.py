@@ -83,12 +83,13 @@ def _so(name: str) -> Path:
 
 
 def board() -> C.CDLL:
-    """A board of its own: the firmware's core with state nobody else has (body/test/virtual_board.h). The
+    """A board of its own: the firmware's core with state nobody else has (body/test/virtual_board.h,
+    run by kernel/host/core/board_main.h). The
     firmware keeps one board's state in its globals, so each is loaded from a copy of the library."""
     _built()
     with tempfile.NamedTemporaryFile(suffix=".so") as copy:
         shutil.copyfile(_so("libkiloboard"), copy.name)
-        return _typed(Path(copy.name), board_header())
+        return _typed(Path(copy.name), board_header(), header.Header(header.BOARD_MAIN))
 
 
 @functools.cache

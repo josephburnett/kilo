@@ -8,6 +8,7 @@ from __future__ import annotations
 import json
 import subprocess
 import sys
+from dataclasses import replace
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -17,6 +18,7 @@ from kilo import recordings as R
 from kilo.cli_model import toml_get
 from kilo.log import DEFAULT_DIR
 from kilo.logs import flight, index, learning, refresh, sources, walks
+from kilo.measure import score
 from kilo.protocol import kilo_protocol as P
 from kilo.protocol import kilo_spec
 from test_recordings import boot_blocks
@@ -159,6 +161,23 @@ def test_a_number_that_leaves_more_of_a_boot_left_out_is_told_and_not_written(tm
     assert learned.read_text() == was and not res.wrote and any(key in h and "WORSE" in h for h in res.held)
     _refreshed(tmp_path, monkeypatch, apart, write_model=True, accept=(key,))
     assert toml_get(learned.read_text(), "model.travel", "walk_yaw_dps") == "5.0"
+
+
+def test_a_boot_the_model_s_accuracy_has_not_gone_over_is_named(tmp_path, monkeypatch):
+    """Fetched and not kept (kilo model score --keep): stale, by its number, until it is; a boot with a log alone has nothing to go over."""
+    _, learned = _refreshed(tmp_path, monkeypatch, lambda text: [])
+    folder = tmp_path / "data"
+    boots = json.dumps({"boots": [{"boot": 44, "files": {"rec-card-b44.krec": 1}, "partial_to_s": None}, {"boot": 45, "files": {"kilo-card-b45.log": 1}, "partial_to_s": None},
+                                  {"boot": 46, "files": {"rec-card-b46.krec": 1}, "partial_to_s": None}]})
+    derive = refresh.derive
+    monkeypatch.setattr(refresh, "derive", lambda *a, **k: replace(derive(*a, **k), index=boots))
+
+    def lacking(have):
+        score.keep_accuracy(have, [], folder / score.accuracy_file().name)
+        res = refresh.refresh(folder, path=learned, write=False)
+        return res.lacks, len(res.stale)
+    held, stale = lacking([44, 46])
+    assert held == [] and lacking([44]) == ([46], stale + 1)
 
 
 def _kept(stream, rows):

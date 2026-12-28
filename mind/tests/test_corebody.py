@@ -9,6 +9,7 @@ from kilo.protocol import kilo_link_codec as codec
 from kilo.protocol import kilo_protocol as P
 from kilo.tricks import dynamics as D
 from kilo.vbody.core import CORE_BUILD, CoreBody
+from kilo.vbody.lockstep import TICK_US
 
 LIMP, STAND = P.Posture.LIMP, P.Posture.STAND
 HOLD = 0xFE  # core/posture.h POSTURE_HOLD: the pose a warm boot found
@@ -52,6 +53,22 @@ def test_a_dead_imu_is_said():
     core = up(imu_ok=False)
     core.step(2)
     assert core.events("IMU_FAULT") and core.state()["imu_fault"]
+
+
+def test_a_failed_sensor_that_works_again_is_started_once_he_is_limp():
+    core = up()
+    stand(core)
+    core.set_imu("none")
+    step(core, 20)
+    core.set_imu("fresh")
+    step(core, 100)
+    assert core.state()["imu_fault"]  # up, it is not tried
+    core.send(P.SetPosture(epoch=core.state()["epoch"], posture=LIMP, transition_ticks=0, flags=0))
+    starts = core.boot_us // TICK_US
+    step(core, starts - 1)
+    assert core.state()["imu_fault"] and not core.events("IMU_OK")
+    step(core, 3)
+    assert not core.state()["imu_fault"] and len(core.events("IMU_OK")) == 1
 
 
 def test_two_boards_are_two():

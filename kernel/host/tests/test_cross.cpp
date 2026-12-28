@@ -323,8 +323,8 @@ void test_a_board_that_settles() {
   CHECKF(x.said.size() == 2 && x.s.settled && !x.s.unproven(), "%zu records", x.said.size());
   CHECK(x.said[0].how == KILO_SETTLED_HOW_WAITS && x.said[0].tick == 20 && x.said[0].waited_ms == 400);
   const auto& e = x.said[1];
-  CHECKF(e.how == KILO_SETTLED_HOW_AGREED && e.tick == 90 && e.waited_ms == 1800 && e.compared == 35 && e.failed == 30 && e.off_tick == 78 &&
-             std::abs(e.off_roll + 25 * 256) < 5 * 256 && e.gravity == 980,
+  CHECKF(e.how == KILO_SETTLED_HOW_AGREED && e.tick == 90 && e.waited_ms == 1800 && e.compared == 70 && e.failed == 60 && e.off_tick == 79 &&
+             std::abs(e.off_roll + 12.5 * 256) < 256 && e.gravity == 980,
          "how %u at %u after %u: %u of %u failed, the last at %u by %d, %u", e.how, e.tick, e.waited_ms, e.failed, e.compared, e.off_tick, e.off_roll, e.gravity);
   // The board started again: waited for anew, whether its tick falls back or its sensor alone was started again.
   x.tick(2, true, 0, 0);
@@ -352,8 +352,8 @@ void test_a_board_that_never_settles() {
     x.tick(t++, stuck, 40, 10, 0.96);
     CHECKF(x.s.settled && x.s.unproven() && x.said.size() == 2, "stuck %d: %zu records", stuck, x.said.size());
     const auto& e = x.said.back();
-    CHECKF(e.how == KILO_SETTLED_HOW_TAKEN && e.tick == kMost && e.waited_ms == kMost * KILO_TICK_MS && e.compared == e.failed && e.compared == (kMost - 10) / 2 &&
-               e.off_tick == kMost - 2 && std::abs(e.off_roll + 29 * 256) < 2 * 256 && e.off_pitch == 0 && e.gravity == 960,
+    CHECKF(e.how == KILO_SETTLED_HOW_TAKEN && e.tick == kMost && e.waited_ms == kMost * KILO_TICK_MS && e.compared == e.failed && e.compared == kMost - 10 &&
+               e.off_tick == kMost - 1 && std::abs(e.off_roll + 29 * 256) < 2 * 256 && e.off_pitch == 0 && e.gravity == 960,
            "how %u at %u after %u: %u of %u failed, the last at %u by %d, %u", e.how, e.tick, e.waited_ms, e.failed, e.compared, e.off_tick, e.off_roll, e.gravity);
     for (; t < kMost + 100; t++) x.tick(t, stuck, 40, 10);
     CHECK(x.s.unproven() && x.said.size() == 2);
@@ -362,6 +362,20 @@ void test_a_board_that_never_settles() {
     CHECKF(x.s.settled && !x.s.unproven() && x.said.size() == 3 && x.said.back().how == KILO_SETTLED_HOW_PROVEN && x.said.back().tick == kMost + 100 + kSpec.board_imu.settled_ticks,
            "%zu records, at %u", x.said.size(), x.said.back().tick);
   }
+}
+
+// The samples between two readings count: one of them off, he is not PROVEN; and what was lost with the readings is not
+// taken for agreeing.
+void test_a_sample_between_readings_counts() {
+  const int ticks = kSpec.board_imu.settled_ticks;
+  Settling x;
+  int t = 6000;
+  for (; t < 6200; t++) x.tick(t, false, 40, t % ticks == 1 ? 30 : 40);  // (an odd tick: no reading's own)
+  CHECKF(x.s.unproven() && x.said.size() == 1 && x.s.record.failed == 200 / ticks, "%u of %u failed", x.s.record.failed, x.s.record.compared);
+  Settling y;  // a reading in four ticks gets here: one sample in four has an attitude to be held against
+  y.every = 4;
+  for (t = 6000; y.s.unproven() || t == 6000; t++) y.tick(t, false, 40, 40);
+  CHECKF(y.said.back().how == KILO_SETTLED_HOW_PROVEN && y.said.back().tick == 6000 + 4 * ticks && y.s.record.compared == ticks, "at %u, %u compared", y.said.back().tick, y.s.record.compared);
 }
 
 // First heard when its wait is over, or in it with nobody knowing since when: how it ended is said only by what was seen
@@ -607,6 +621,7 @@ int main() {
   test_a_board_that_settles();
   test_a_board_that_never_settles();
   test_a_board_that_does_not_say();
+  test_a_sample_between_readings_counts();
   test_a_wait_not_seen();
   test_a_sensor_that_fails();
   test_tilt();

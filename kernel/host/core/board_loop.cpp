@@ -33,7 +33,7 @@ BoardLoop::BoardLoop(void* library, uint8_t posture, int kp_q8) {
   find(library, "vb_attitude", &attitude_);
   find(library, "vb_correct", &correct_);
   find(library, "vb_receive", &receive_);
-  find(library, "vb_tick", &tick_);
+  find(library, "vb_main", &tick_);
   find(library, "vb_take", &take_);
   find(library, "vb_says", &says_);
   cold(1, KILO_RESET_CAUSE_COLD, 0);

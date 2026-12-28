@@ -134,7 +134,7 @@ nobody goes by it: he is in no posture, nothing touches him, nothing is
 compared with the model, no trick or walk starts, and his eyes stay dark until he is first ready. That has an end, the same number on
 the board and in the mind (`[board_imu]` `settled_most_ticks`): past it the attitude is
 taken as it is, so he can be commanded and the watch compares. `SETTLED` says when
-the wait began, how it ended, how many readings failed the test and by how much the last
+the wait began, how it ended, how many samples failed the test and by how much the last
 one did; the run card counts the starts never confirmed; his eyes give the refused
 signal; and he does not get up by himself until the two have agreed after all. The same holds
 after a start of the mind alone (every update): the board's wait is long over and the mind has

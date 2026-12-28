@@ -3056,7 +3056,7 @@ fields = [
   { name = "tick", type = "u16", note = "the TELEMETRY's" },
   { name = "how", type = "u8", enum = "settled_how" },
   { name = "waited_ms", type = "u16", unit = "ms", note = "since the motion sensor's start, by the board's ticks" },
-  { name = "compared", type = "u16", note = "the readings held against the raw sample of their tick in that time" },
+  { name = "compared", type = "u16", note = "the raw samples, one a tick, held against the attitude in that time" },
   { name = "failed", type = "u16", note = "... of them further off than [loops.cross] disagree_gravity_deg" },
   { name = "off_tick", type = "u16", note = "the last that failed (none: the last compared), and how far off it was" },
   { name = "off_pitch", type = "i16", unit = "deg/256", note = "the accelerometer's up less the attitude's" },
@@ -3674,7 +3674,7 @@ reply_to = "MAINTENANCE"
 doc = "Whether Kilo is in maintenance, and whether he has come to rest in it."
 fields = [
   { name = "on", type = "u8" },
-  { name = "limp", type = "u8", note = "1: the servos are off" },
+  { name = "limp", type = "u8", note = "1: the servos are off, by the last reading" },
   { name = "mover", type = "u8", enum = "activity", note = "what still moves him (IDLE: nothing)" },
   { name = "for_s", type = "u32", unit = "s", note = "how long it has been on; 0 while off" },
   { name = "why", type = "u8", enum = "key_reason", note = "on, not limp, and nothing is laying him down: why (FROZEN: C7 stopped him; what refused the lie-down; OTHER: not known). NONE: he is limp or on his way" },
