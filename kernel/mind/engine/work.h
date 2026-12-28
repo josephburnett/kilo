@@ -7,15 +7,14 @@
 //   rest_steps    one pass of the rest finder's loop (engine/rest.h rest():
 //                 the body set down on its lowest point, or one topple), what
 //                 the posture planner and the stretch spend their time on:
-//                 about 19 us on the Pi 2 B (its slowest loop passes
-//                 against the same plans counted on the laptop).
+//                 about 45 us on the Pi 2 B (standing.toml, loops.mind.slice_steps).
 //   solver_ticks  one Solver::next() (engine/solve.h): a tick of a walk with
 //                 its 0.8 s look-ahead.
 //
-// The slice: the mind's loop calls begin_pass() at the start of every pass; a planner spends at most
-// slice_left() rest steps (plus the end of the rest() call under way, at most kRestCallSteps) and goes on in
-// the next pass. kPassRestSteps is about 1.2 ms on the Pi: the POSE stream's look-ahead is 60 ms, the
-// board's link watchdog 500 ms.
+// The slice: the mind's loop calls begin_pass() at the start of every pass with [loops.mind] slice_steps; a planner
+// spends at most slice_left() rest steps (plus the end of the rest() call under way, at most kRestCallSteps) and goes on
+// in the next pass. What a slice costs on the Pi, and the budgets of move_make and move_predict that hold it, are in
+// protocol/standing.toml: the POSE stream's look-ahead is 60 ms, the board's link watchdog 500 ms.
 //
 // One core, no threads: plain counters that only grow (differences are taken unsigned, so they may wrap).
 #ifndef KILO_MIND_ENGINE_WORK_H
@@ -25,7 +24,6 @@
 namespace kilo {
 namespace engine {
 
-constexpr uint32_t kPassRestSteps = 64;   // a loop pass's slice
 constexpr uint32_t kRestCallSteps = 41;   // the most one rest() call takes (it gives up after 40 topples)
 constexpr uint32_t kAllSteps = 0xFFFFFFFFu;  // no limit: the laptop's tools and tests, never the mind
 
@@ -33,6 +31,7 @@ struct WorkCount {
   uint32_t rest_steps = 0;
   uint32_t solver_ticks = 0;
   uint32_t pass_start = 0;  // rest_steps when this pass began
+  uint32_t slice = 0;       // the most this pass may add
 };
 
 inline WorkCount& work() {
@@ -43,10 +42,13 @@ inline WorkCount& work() {
 // A plan worked out a slice at a time: not asked, under way, ready, or no plan to be had.
 enum class PlanState : uint8_t { None, Planning, Ready, Failed };
 
-inline void begin_pass() { work().pass_start = work().rest_steps; }
+inline void begin_pass(uint32_t slice) {
+  work().pass_start = work().rest_steps;
+  work().slice = slice;
+}
 inline uint32_t slice_left() {
   uint32_t used = work().rest_steps - work().pass_start;
-  return used >= kPassRestSteps ? 0 : kPassRestSteps - used;
+  return used >= work().slice ? 0 : work().slice - used;
 }
 
 // A planner's allowance from the moment it is made: `steps` rest steps more.

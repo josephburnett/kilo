@@ -596,7 +596,7 @@ void test_a_write_that_stalls() {
   const uint32_t ms = always.run();
   const Flasher::Status& f = always.flasher.status();
   CHECKF(f.phase == KILO_FLASH_PHASE_FAILED && f.error == KILO_FLASH_ERROR_WRITE_STALLED, "%s", flash_error_name(f.error));
-  CHECKF(f.stk_cmd == stk::kProgPage && f.attempt == Flasher::kAttempts && f.page == 5 && ms < 3000, "%u ms, page %u", ms, f.page);
+  CHECKF(f.stk_cmd == stk::kProgPage && f.attempt == kSpec.loops.link.flash_attempts && f.page == 5 && ms < 3000, "%u ms, page %u", ms, f.page);
   CHECK(!always.flasher.owns_uart() && always.body.baud == KILO_BAUD && !always.gpio.low);
 }
 
@@ -977,8 +977,13 @@ void test_update_channel() {
 void test_not_while_he_is_up() {
   struct Gate final : ChangeGate {
     const char* change_refusal() override { return moves ? "a walk is running" : nullptr; }
-    bool lying() override { return lies && !moves; }
-    bool lies = false, moves = false;
+    state::Lying lying() override {
+      state::Lying l;
+      l.how = moves ? (uint8_t)KILO_LIES_NO : lies;
+      return l;
+    }
+    uint8_t lies = KILO_LIES_NO;
+    bool moves = false;
   } gate;
   HostRig r;
   std::vector<uint8_t> mem(8 * record::kBlockBytes);
@@ -996,7 +1001,7 @@ void test_not_while_he_is_up() {
   CHECK(r.command(a, KILO_HOST_MSG_UPDATE_BEGIN, &ub, sizeof ub) == KILO_HOST_RESULT_CODE_NOT_LYING && !r.updater.receiving());
   r.send_image(a, k, 0x3D441EC0, crc, 0);
   CHECK(r.command(a, KILO_HOST_MSG_FLASH_COMMIT) == KILO_HOST_RESULT_CODE_NOT_LYING && !r.server.flashing());
-  gate.lies = gate.moves = true;
+  gate.lies = KILO_LIES_YES, gate.moves = true;
   CHECK(r.command(a, KILO_HOST_MSG_FLASH_COMMIT) == KILO_HOST_RESULT_CODE_NOT_LYING && !r.server.flashing());
   ub.flags |= KILO_UPDATE_FLAGS_AS_HE_IS;  // moving, not even as he is
   CHECK(r.command(a, KILO_HOST_MSG_UPDATE_BEGIN, &ub, sizeof ub) == KILO_HOST_RESULT_CODE_BUSY && !r.updater.receiving());
@@ -1006,7 +1011,7 @@ void test_not_while_he_is_up() {
   for (int t = 0; t < 20000 && r.server.flashing(); t++) r.run_ms(1);
   // up again after the image was begun: refused as it is to be written; as he is, it goes
   r.send_kernel(a, k, crc, KILO_UPDATE_FLAGS_FORCE);
-  gate.lies = false;
+  gate.lies = KILO_LIES_NO;
   CHECK(r.command(a, KILO_HOST_MSG_UPDATE_COMMIT) == KILO_HOST_RESULT_CODE_NOT_LYING && r.updater.receiving() && !r.server.updating());
   r.send_kernel(a, k, crc, KILO_UPDATE_FLAGS_FORCE | KILO_UPDATE_FLAGS_AS_HE_IS);
   CHECK(r.command(a, KILO_HOST_MSG_UPDATE_COMMIT) == KILO_HOST_RESULT_CODE_OK && r.server.updating());
@@ -1254,7 +1259,7 @@ void test_card_flash_boots() {
            card_outcome_name(b.cf.outcome()), ms);
     CHECK(r.gpio.edges == std::vector<char>({'L', 'H'}) && b.host.before == 1);
     CHECK(b.host.said == std::vector<std::string>({"flashing"}));  // the eyes white, then (the Mind's ready) green
-    CHECKF(b.host.before_us - b.host.flashing_us >= CardFlash::kAnnounceUs, "the flasher took the line %u ms "
+    CHECKF(b.host.before_us - b.host.flashing_us >= ms_to_us(kSpec.loops.link.flash_announce_ms), "the flasher took the line %u ms "
            "after the eyes' white was asked for", (unsigned)((b.host.before_us - b.host.flashing_us) / 1000));
     CHECK(r.link.state().hello.fw_build == m.build);
     std::string t = card.text(kResultFile);

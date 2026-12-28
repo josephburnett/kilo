@@ -1272,7 +1272,7 @@ struct AliveRig : LinkListener {
   }
   void on_event(const kilo_event_t& e) override { player.on_event(e); }
   void pass(behaviour::Alive::Mode mode, uint8_t where) {
-    engine::begin_pass();
+    engine::begin_pass((uint32_t)kSpec.loops.mind.slice_steps);
     body.step();
     link.mark_alive();
     link.poll();

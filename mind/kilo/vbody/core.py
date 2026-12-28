@@ -67,6 +67,7 @@ class CoreBody:
         self._joints = False       # the mind's last POSE had a leg in joint angles
         self._follow: tuple[int, int] | None = None  # the attitude the next tick's IMU reports (a16)
         self._following = False
+        self._sensor_works = imu_ok
         self._next = self.clock.us
         self.reset(cause=cause, imu_ok=imu_ok)
 
@@ -142,6 +143,7 @@ class CoreBody:
         if warm:
             self.board.vb_warm(int(P.ResetCause.WARM_UNEXPECTED if cause is None else cause))
         else:
+            self._sensor_works = imu_ok
             self.board.vb_cold(int(imu_ok), int(P.ResetCause.COLD if cause is None else cause),
                                self.fw_build)
         self._collect()
@@ -158,7 +160,9 @@ class CoreBody:
         self.set_attitude(*deg)
 
     def set_imu(self, status: str) -> None:
-        """The IMU read's result from the next tick on: "fresh", "none" (stale) or "err"."""
+        """The IMU read's result from the next tick on: "fresh", "none" (stale) or "err". One that has failed for good is read
+        no more; "fresh", it starts again once he is limp, as the board's main loop has it (kernel/host/core/board_sensor.cpp)."""
+        self._sensor_works = status == "fresh"
         self.board.vb_imu(IMU[status])
 
     def set_battery(self, mv: float | None = None, *, counts: int | None = None) -> None:
@@ -188,6 +192,7 @@ class CoreBody:
             f, self._follow = self._follow, None
             self._following = f != (0, 0)
             self.board.vb_attitude(*f, 0, 0, 0)
+        self.board.vb_sensor_background(int(self._sensor_works), self.boot_us // TICK_US)
         self.board.vb_tick()
         if self.floor is not None:
             self._stand()

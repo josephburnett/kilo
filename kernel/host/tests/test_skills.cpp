@@ -193,10 +193,10 @@ void test_each_is_made() {
     CHECK(sliced.ask(m, name, Use::Laptop) == PlanState::Planning);
     int passes = 0;
     for (; passes < 5000 && sliced.state() == PlanState::Planning; passes++) {
-      begin_pass();
+      begin_pass((uint32_t)kSpec.loops.mind.slice_steps);
       uint32_t before = work().rest_steps;
       sliced.plan(m, slice_left());
-      CHECKF(work().rest_steps - before <= kPassRestSteps + kRestCallSteps, "%s pass %d", name, passes);
+      CHECKF(work().rest_steps - before <= (uint32_t)kSpec.loops.mind.slice_steps + kRestCallSteps, "%s pass %d", name, passes);
     }
     CHECKF(sliced.state() == PlanState::Ready && tricks::trick_crc16(sliced.trick()) == tricks::trick_crc16(t), "%s",
            name);
@@ -490,7 +490,7 @@ struct MakerRig : LinkListener {
   }
   void on_event(const kilo_event_t& e) override { player.on_event(e); }
   void pass() {
-    begin_pass();
+    begin_pass((uint32_t)kSpec.loops.mind.slice_steps);
     body.step();
     link.mark_alive();
     link.poll();

@@ -29,12 +29,6 @@ void fill_run_info(kilo_host_walk_info_t& w, const record::Run& r, uint32_t id, 
 
 }  // namespace
 
-bool HostServer::body_limp() const {
-  const BodyState& b = link_.state();
-  if (!b.has_telemetry || !link_.connected()) return true;  // no body: nothing can move
-  return state::servos_off(b.telemetry);
-}
-
 void HostServer::walk_list(uint32_t i, uint8_t seq, const uint8_t* p, uint64_t now) {
   if (rec_ == nullptr)
     return result(i, seq, KILO_HOST_MSG_WALK_LIST, KILO_HOST_RESULT_CODE_UNSUPPORTED, "no recorder on this mind");
@@ -393,7 +387,8 @@ void HostServer::rec_bench(uint32_t i, uint8_t seq, const uint8_t* p) {
   kilo_host_rec_bench_t q;
   mem_copy(&q, p, sizeof q);
   const char* why = nullptr;
-  if (!saver_->start_bench(q.count, *this, body_limp(), &why))
+  const state::Lying l = change_gate_ != nullptr ? change_gate_->lying() : state::Lying();
+  if (!saver_->start_bench(q.count, *this, l.limp || l.how == KILO_LIES_NOT_HEARD, &why))  // (no board: nothing can move)
     return result(i, seq, type, KILO_HOST_RESULT_CODE_BUSY, why);
   bench_client_ = (int32_t)i;
   logf(log_, LogLevel::Info, "host: client %d: SD card bench, %u writes a size", (int)i, (unsigned)q.count);

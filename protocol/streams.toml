@@ -90,8 +90,8 @@ tilt_check = { code = "kernel/mind/cross/checks.cpp", doc = "the board's attitud
 joints_check = { code = "kernel/mind/cross/checks.cpp", doc = "what the board drives the joints to against the keys sent", fn = "cross::joints_check", id = 22, budget_us = 200, loop = true }
 sight_check = { code = "kernel/mind/cross/checks.cpp", doc = "how the picture moved against the gyro and the head", fn = "cross::sight_check", id = 23, budget_us = 500 }
 gyro_offset = { code = "kernel/mind/engine/heading.cpp", doc = "what the gyro reads about the up axis when nothing turns, learned while he is still between walks", fn = "engine::gyro_offset", id = 24, budget_us = 100, loop = true }
-move_make = { code = "kernel/mind/engine/make.cpp", doc = "a move made of the model, a slice at a time: a trick, the way from one posture to another, a small move, the get-up", fn = "engine::move_make", id = 9, budget_us = 3000, loop = true }
-move_predict = { code = "kernel/mind/engine/predict.cpp", doc = "what the model says a move will do to him, a slice at a time", fn = "engine::move_predict", id = 18, budget_us = 3000, loop = true }
+move_make = { code = "kernel/mind/engine/make.cpp", doc = "a move made of the model, a slice at a time: a trick, the way from one posture to another, a small move, the get-up", fn = "engine::move_make", id = 9, budget_us = 7000, loop = true }
+move_predict = { code = "kernel/mind/engine/predict.cpp", doc = "what the model says a move will do to him, a slice at a time", fn = "engine::move_predict", id = 18, budget_us = 5500, loop = true }
 move_check = { code = "kernel/mind/engine/check.cpp", doc = "whether the move may play, and by what", fn = "engine::move_check", id = 19, budget_us = 500, loop = true }
 walk_plan = { code = "kernel/mind/engine/solve.cpp", doc = "a walk's next tick: the clock, the feet, the weight over the ones that stay down", fn = "engine::walk_plan", id = 25, budget_us = 500, loop = true }
 walk_sway = { code = "kernel/mind/engine/sway.cpp", doc = "how that tick has him sway on his legs, turn and go", fn = "engine::walk_sway", id = 26, budget_us = 200, loop = true }

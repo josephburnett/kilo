@@ -39,6 +39,7 @@
 #include "power/draw.h"
 #include "proto/kilo_model.h"
 #include "state/asked.h"
+#include "state/lying.h"
 #include "state/moment.h"
 #include "state/owner.h"
 #include "state/pose.h"
@@ -71,6 +72,7 @@ struct Now {
   camera::State camera;
   Want want;
   Owner owner;
+  bool lay = false;  // whether he lay when the board was last heard (Mind::poll, once a pass): lying()'s word once it is silent
   explicit Now(const Body& b) : battery(b.numbers, b.battery), sensed(b, b.numbers) {}
 };
 
@@ -95,9 +97,8 @@ struct Kilo {
   explicit Kilo(const power::MoveTable& moves, const ModelNumbers* n = nullptr) : body(moves, n != nullptr ? *n : kSpec), now(body) {}
   Kilo(const Kilo&) = delete;  // Now refers to Body
   Kilo& operator=(const Kilo&) = delete;
-  // Lying with the head down, where the distance sensor reads the floor: he was asked to (REST or LIMP: A7, light
-  // sleep, the fall reflex's REST) and no walk moves him, or he is limp by himself.
-  bool laid_down() const { return now.owner.limp() || (now.asked.now().lying() && !now.owner.walking()); }
+  // How he lies (state/lying.h). heard: the board is.
+  Lying lying(uint64_t now_us, bool heard) const;
   // Lying in REST with the servos powered and nothing moving him, for light sleep's idle count (power/sleep.h): the board holds a pose
   // it does not balance in (sensed.board_rest), and REST the goal asked. With no goal (after a mind restart the
   // board kept the REST its watchdog took, or the last one asked) TELEMETRY alone must say it; that is also the

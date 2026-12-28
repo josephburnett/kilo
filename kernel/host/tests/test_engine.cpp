@@ -871,10 +871,10 @@ void test_the_rear_up() {
   CHECK(sliced.ask(m, RearGoal()) == PlanState::Planning);
   int passes = 0;
   for (; passes < 2000 && sliced.state() == PlanState::Planning; passes++) {
-    begin_pass();
+    begin_pass((uint32_t)kSpec.loops.mind.slice_steps);
     uint32_t before = work().rest_steps;
     sliced.plan(m, slice_left());
-    CHECKF(work().rest_steps - before <= kPassRestSteps + kRestCallSteps, "pass %d: %u steps", passes,
+    CHECKF(work().rest_steps - before <= (uint32_t)kSpec.loops.mind.slice_steps + kRestCallSteps, "pass %d: %u steps", passes,
            (unsigned)(work().rest_steps - before));
   }
   CHECKF(sliced.state() == PlanState::Ready && passes > 3 && passes < 400, "%d passes", passes);

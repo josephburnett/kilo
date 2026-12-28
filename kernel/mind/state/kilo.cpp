@@ -59,5 +59,30 @@ bool Kilo::rest_held(uint64_t now_us) const {
          mm <= n.floor_max_mm;
 }
 
+Lying Kilo::lying(uint64_t now_us, bool heard) const {
+  const Owner& o = now.owner;
+  const Asked& asked = now.asked.now();
+  const bool rests = rest_held(now_us);
+  Lying l;
+  l.limp = now.reading.any() && o.limp();
+  l.laid_down = o.limp() || (asked.lying() && !o.walking());
+  l.up = !l.laid_down && !now.sensed.down() && !now.sensed.board_says.down &&
+         (asked.source != KILO_POSTURE_SOURCE_NONE || !now.sensed.board_rest);
+  // (whatever the board already says of him: a reading of REST or LIMP may come while his play still goes)
+  l.how = o.change_refusal() != nullptr ? KILO_LIES_NO
+          : heard                       ? (o.limp() || rests ? KILO_LIES_YES : KILO_LIES_NO)
+          : !now.reading.any()          ? KILO_LIES_NOT_HEARD
+          : now.lay && (asked.source == KILO_POSTURE_SOURCE_NONE || asked.lying()) ? KILO_LIES_LOST_LYING  // (nobody asked him up since)
+                                        : KILO_LIES_LOST_UP;
+  if (o.limp() || rests || o.mover() != KILO_ACTIVITY_IDLE || now.want.pending() || asked.posture == KILO_POSTURE_LIMP) return l;
+  if (o.frozen()) l.why = KILO_KEY_REASON_FROZEN;
+  else if (now.sensed.down()) l.why = KILO_KEY_REASON_FALLEN;
+  else if (!asked.lying()) {  // (else the board's reading of it is on its way)
+    l.why = now.want.step() == KILO_WANT_STEP_REFUSED ? now.want.now().reason : (uint8_t)KILO_KEY_REASON_NONE;
+    if (l.why == KILO_KEY_REASON_NONE) l.why = KILO_KEY_REASON_OTHER;
+  }
+  return l;
+}
+
 }  // namespace state
 }  // namespace kilo

@@ -47,7 +47,7 @@
 //   CAMERA_FRAME and sends the frame as CAMERA_DATA, paced as a run's
 //   download is. One client's frame at a time (another gets BUSY); the frame
 //   is held, so it cannot change on the way, until its last chunk is
-//   queued, its client is gone, or it stopped reading for kCameraStallUs.
+//   queued, its client is gone, or it stopped reading for laptop_stall_ms.
 //
 // Who may connect (the spec's [host] comments): every connection starts with a clear hello naming the
 // laptop's static public key, which must be in the list set_keys() gives,
@@ -98,6 +98,7 @@
 #include "record/recorder.h"
 #include "record/saver.h"
 #include "sound/player.h"
+#include "state/lying.h"
 #include "update/updater.h"
 #include "util/logring.h"
 
@@ -107,8 +108,8 @@ namespace kilo {
 class ChangeGate {
  public:
   virtual const char* change_refusal() { return nullptr; }
-  // Whether he lies, so that the board may go without the mind (the Mind's lying()): never while change_refusal() has a why.
-  virtual bool lying() { return true; }
+  // How he lies, so whether the board may go without the mind: never while change_refusal() has a why.
+  virtual state::Lying lying() { return {}; }
 
  protected:
   ~ChangeGate() = default;
@@ -141,7 +142,7 @@ class HostPostureHook {
   // MAINTENANCE: 0 off, 1 on, 2 only ask; how it stands then in *st. Why not, or null.
   virtual const char* maintenance(uint8_t /*mode*/, kilo_host_maintenance_status_t* /*st*/) { return "no maintenance"; }
   // LIE_DOWN: laid down as A7 does (down), or only asked; how he lies then.
-  virtual kilo_host_lying_t lie_down(bool /*down*/) { return {1, 1, KILO_ACTIVITY_IDLE, KILO_KEY_REASON_NONE}; }
+  virtual kilo_host_lying_t lie_down(bool /*down*/) { return {KILO_LIES_NOT_HEARD, 0, KILO_ACTIVITY_IDLE, KILO_KEY_REASON_NONE}; }
 
  protected:
   ~HostPostureHook() = default;
@@ -158,7 +159,6 @@ class HostServer final : public record::BenchSink {
   // as they were but for one 213-byte frame).
   static constexpr uint32_t kFetchChunks = 8;
   static constexpr uint32_t kFetchChunksRecording = 1;
-  static constexpr uint64_t kCameraStallUs = 5000000;  // a client that takes none of its frame for this long is closed
 
   struct Stats {
     uint32_t accepted;
@@ -392,7 +392,6 @@ class HostServer final : public record::BenchSink {
   // it has looked at kLooks of them in this pass.
   static constexpr uint32_t kLooks = 256;
   bool pump_live(uint32_t i, uint64_t until_us, uint32_t* looks);
-  bool body_limp() const;
   // Write out what is sealed, sealing at most a few records per call (all:
   // until the ring is empty or the connection takes no more, for an OK that
   // must leave now).

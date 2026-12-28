@@ -558,6 +558,14 @@ def test_cli_update_lays_him_down_first(mind, tmp_path, capsys):
         for force in ((), ("--force",)):
             code, did, asked = run(*force)
             assert code == 1 and did["NOT_LAID_DOWN"]["why"] == why.name and len(asked) == 1
+    # no board heard: said, and sent for one never heard or lost as he lay; for one lost while he was up not
+    for lies in (P.Lies.NOT_HEARD, P.Lies.LOST_LYING):
+        mind.lying = [P.HostLying(lying=int(lies))]
+        code, did, asked = run()
+        assert code == 0 and did["NO_BOARD"]["lies"] == lies.name and "LYING" not in did and asked[-1].flags == 0
+    mind.lying = [P.HostLying(lying=int(P.Lies.LOST_UP), why=int(P.KeyReason.NO_BODY))]
+    code, did, asked = run()
+    assert code == 1 and did["NOT_LAID_DOWN"]["why"] == "NO_BODY" and len(asked) == 1
     # --as-he-is: nothing is asked of him, and the mind is told
     code, did, asked = run("--as-he-is")
     assert code == 0 and "AS_HE_IS" in did and [m.flags for m in asked] == [int(P.UpdateFlags.AS_HE_IS)]

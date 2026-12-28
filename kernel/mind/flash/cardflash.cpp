@@ -118,7 +118,7 @@ void CardFlash::poll(bool card_free) {
       if (b.has_hello && hello_seen_us_ == 0) hello_seen_us_ = now;
       if (!b.has_hello) {
         if (now - begin_us_ < link_.config().card_hello_us) return;
-      } else if (!b.has_telemetry && now - hello_seen_us_ < kTelemetryWaitUs) {
+      } else if (!b.has_telemetry && now - hello_seen_us_ < link_.config().card_telemetry_us) {
         return;  // the battery reading comes with the first TELEMETRY, 40 ms after the HELLO normally
       }
       if (!card_free || flasher_.busy()) return;  // a laptop's flash or an update first
@@ -126,7 +126,7 @@ void CardFlash::poll(bool card_free) {
       return;
     }
     case Step::Announce:
-      if (now - flash_us_ < kAnnounceUs) return;
+      if (now - flash_us_ < link_.config().flash_announce_us) return;
       if (!card_free || flasher_.busy()) return;  // a laptop's flash or an update came in between: wait
       start_flash();
       return;
@@ -329,7 +329,7 @@ void CardFlash::decide() {
   step_ = Step::Announce;
 }
 
-// kAnnounceUs after Flashing: the walk stopped, then the flasher takes the UART.
+// flash_announce_ms after Flashing: the walk stopped, then the flasher takes the UART.
 void CardFlash::start_flash() {
   if (host_ != nullptr) host_->card_before_flash();
   flash_us_ = clock_.now_us();
@@ -365,7 +365,7 @@ void CardFlash::finish_flash() {
     record(CardOutcome::Flashed, s.error, why_);  // no signal: the Mind's ready (dark -> green) follows, which ends the white
   } else {
     format(why_, sizeof why_, "the flash FAILED: %s (STK500 command %02x, attempt %u of %u)", flash_error_name(s.error),
-           (unsigned)s.stk_cmd, (unsigned)s.attempt, (unsigned)Flasher::kAttempts);
+           (unsigned)s.stk_cmd, (unsigned)s.attempt, (unsigned)link_.config().flash_attempts);
     over(CardOutcome::Failed, s.error, why_);
     record(CardOutcome::Failed, s.error, why_);
     tell(signals::Signal::Failed, "card flash failed");

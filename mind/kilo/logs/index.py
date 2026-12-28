@@ -51,7 +51,7 @@ from kilo.logs import events, flight, walkrec
 from kilo.protocol import kilo_protocol as P
 
 INDEX = "index.json"
-NOT_DATA = ("README.md", INDEX, "learned.json", "plan.toml", ".gitattributes")  # the folder's own files, not data
+NOT_DATA = ("README.md", INDEX, "learned.json", "model-accuracy.json", "plan.toml", ".gitattributes")  # the folder's own files, not data
 SUFFIXES = (".fit.json", ".krec", ".kwalk", ".kilolog", ".log", ".txt", ".json", ".jsonl")
 
 _BOOT_FILE = re.compile(r"^(?:rec-card-|kilo-card-|card-|run-)b(\d+)[-.]")

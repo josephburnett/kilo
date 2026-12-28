@@ -166,7 +166,7 @@ struct Rig : LinkListener {
   }
   void on_event(const kilo_event_t& e) override { player.on_event(e); }
   void pass() {
-    engine::begin_pass();  // the planners' slice (engine/work.h: the player's prediction), as the Mind's loop
+    engine::begin_pass((uint32_t)kSpec.loops.mind.slice_steps);  // the planners' slice (engine/work.h: the player's prediction), as the Mind's loop
     body.step();
     link.mark_alive();
     link.poll();

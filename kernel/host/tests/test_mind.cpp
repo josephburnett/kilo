@@ -947,27 +947,27 @@ void test_laid_down_from(const Mode& m) {
   if (!in_mode) return;
   const state::Owner& o = r.mind.kilo().now.owner;
   if (o.linkless()) return;  // (net/host_server.cpp answers it: test_flash.cpp)
-  const bool down = r.mind.kilo().now.sensed.down(), was = r.mind.lying();
+  const bool down = r.mind.kilo().now.sensed.down(), was = r.mind.lying().lies();
   const bool lay = m.holder == KILO_ACTIVITY_LIMP || m.holder == KILO_ACTIVITY_ASLEEP || m.holder == KILO_ACTIVITY_MAINTENANCE || std::strcmp(m.name, "lying") == 0;
-  CHECKF(was == lay && (r.mind.lie_down(false).lying != 0) == lay, "%s: lying %d", m.name, (int)was);
+  CHECKF(was == lay && (r.mind.lie_down(false).lying == KILO_LIES_YES) == lay, "%s: lying %d", m.name, (int)was);
   r.mind.requests().mode(KILO_ACTIVITY_LAPTOP, true);
   r.body.flags &= (uint8_t)~KILO_TELEMETRY_FLAGS_STREAM;  // the board's own stream ends some time
   const size_t asks = r.recs().asks.size();
   kilo_host_lying_t st = r.mind.lie_down(true);
-  CHECKF((st.lying != 0) == lay, "%s: lying %u as it is asked", m.name, st.lying);
+  CHECKF((st.lying == KILO_LIES_YES) == lay, "%s: lying %u as it is asked", m.name, st.lying);
   if (lay) CHECKF(r.recs().asks.size() == asks, "%s: lying already, asked for again", m.name);
   bool gate = true;
-  for (int i = 0; i < 60000 / 4 && st.lying == 0 && st.why == KILO_KEY_REASON_NONE; i++) {
+  for (int i = 0; i < 60000 / 4 && st.lying == KILO_LIES_NO && st.why == KILO_KEY_REASON_NONE; i++) {
     r.pass();
     st = r.mind.lie_down(false);
-    gate = gate && (st.lying != 0) == r.mind.lying() && (st.lying == 0 || (o.mover() == KILO_ACTIVITY_IDLE && r.mind.change_refusal() == nullptr));
+    gate = gate && (st.lying == KILO_LIES_YES) == r.mind.lying().lies() && (st.lying == KILO_LIES_NO || (o.mover() == KILO_ACTIVITY_IDLE && r.mind.change_refusal() == nullptr));
   }
   CHECKF(gate, "%s: the gate opened too soon", m.name);
   if (down) {
-    CHECKF(st.lying != 0 || st.why == KILO_KEY_REASON_FALLEN, "%s: lying %u, why %u", m.name, st.lying, st.why);
+    CHECKF(st.lying == KILO_LIES_YES || st.why == KILO_KEY_REASON_FALLEN, "%s: lying %u, why %u", m.name, st.lying, st.why);
     return;
   }
-  CHECKF(st.lying != 0 && st.why == KILO_KEY_REASON_NONE, "%s: lying %u, why %u, %s moves him", m.name, st.lying, st.why, kilo_activity_name(st.mover));
+  CHECKF(st.lying == KILO_LIES_YES && st.why == KILO_KEY_REASON_NONE, "%s: lying %u, why %u, %s moves him", m.name, st.lying, st.why, kilo_activity_name(st.mover));
   const Records recs = r.recs();
   for (size_t i = asks; i < recs.asks.size(); i++) {
     const kilo_rec_request_t& q = recs.asks[i].r;
@@ -975,8 +975,8 @@ void test_laid_down_from(const Mode& m) {
     CHECKF(step || !(q.accepted && q.what == KILO_REQUEST_WHAT_POSTURE && q.check == KILO_REQUEST_CHECK_UNCHECKED),
            "%s: %s unchecked", m.name, recs.asks[i].name.c_str());
   }
-  for (int i = 0; i < 3000 / 4 && st.lying != 0; i++) r.pass(), st = r.mind.lie_down(false);
-  CHECKF(st.lying != 0, "%s: up again, held", m.name);
+  for (int i = 0; i < 3000 / 4 && st.lying == KILO_LIES_YES; i++) r.pass(), st = r.mind.lie_down(false);
+  CHECKF(st.lying == KILO_LIES_YES, "%s: up again, held", m.name);
 }
 
 // The mind as a laptop's client has it, with a card a kernel can be written to.
@@ -1007,9 +1007,9 @@ struct ServedRig : MindRig {
     CHECKF(false, "no answer to %s", kilo_host_msg_name(type));
     return {};
   }
-  bool lies(uint8_t mode) { return ask(KILO_HOST_MSG_LIE_DOWN, &mode, 1).payload[0] != 0; }
-  uint8_t begin_update() {
-    const kilo_host_update_begin_t b = {100, 0, 0};
+  bool lies(uint8_t mode) { return ask(KILO_HOST_MSG_LIE_DOWN, &mode, 1).payload[0] == KILO_LIES_YES; }
+  uint8_t begin_update(uint8_t flags = 0) {
+    const kilo_host_update_begin_t b = {100, 0, flags};
     return ask(KILO_HOST_MSG_UPDATE_BEGIN, &b, sizeof b).payload[1];
   }
 };
@@ -1040,7 +1040,7 @@ void test_lying_is_one_answer() {
     r.body.support = 0;
     for (int i = 0; i < 20 && (seems == KILO_MODE_LIMP ? !o.limp() : r.mind.kilo().now.reading.t.mode != seems); i++) r.pass();
     CHECKF(o.mover() != KILO_ACTIVITY_IDLE, "mode %u: no window", seems);
-    CHECKF(!r.mind.lying() && r.mind.change_refusal() != nullptr, "mode %u: lying while a move has him", seems);
+    CHECKF(!r.mind.lying().lies() && r.mind.change_refusal() != nullptr, "mode %u: lying while a move has him", seems);
     bool lies = false;
     for (int i = 0; i < 6000 && !lies; i++) {
       const bool had = o.mover() != KILO_ACTIVITY_IDLE;
@@ -1049,6 +1049,52 @@ void test_lying_is_one_answer() {
       else if (had && i % 50 == 0) CHECKF(r.begin_update() == KILO_HOST_RESULT_CODE_NOT_LYING || o.mover() == KILO_ACTIVITY_IDLE, "mode %u: begun while a move has him", seems);
     }
     CHECKF(lies && r.updater.receiving(), "mode %u: he never lay", seems);
+  }
+}
+
+// No board heard: whether he lies is not known, and what is known is said. Never heard, or lost as he lay, an update begins (so
+// would the flash that mends it); lost while he was up it does not, unless it is asked for as he is.
+void test_lying_with_no_board() {
+  struct Case {
+    const char* name;
+    uint8_t want;
+  };
+  for (const Case& c : {Case{"never heard", KILO_LIES_NOT_HEARD}, Case{"lost lying", KILO_LIES_LOST_LYING}, Case{"lost up", KILO_LIES_LOST_UP}}) {
+    ServedRig r;
+    if (c.want == KILO_LIES_NOT_HEARD) {
+      r.body.telemetry_on = false;
+      r.body.drop_hellos = 1 << 30;
+      r.mind.start();
+      r.run_ms(3000);
+    } else {
+      r.start();
+      r.body.support = 0xF;
+      r.key(0x02, 200);  // B6
+      CHECK(r.until_posture(KILO_POSTURE_STAND));
+      if (c.want == KILO_LIES_LOST_LYING) {
+        r.key(0xA2, 200);  // A7
+        CHECK(r.until_posture(KILO_POSTURE_REST));
+        r.body.support = 0;
+      }
+      r.run_ms(3000);
+    }
+    r.laptop = &connect_client(r.listener, 0, [&r] { r.pass(); });
+    const uint8_t take[2] = {1, 0}, down = 1;
+    CHECK(r.ask(KILO_HOST_MSG_CONTROL, take, 2).payload[1] == KILO_HOST_RESULT_CODE_OK);
+    if (c.want != KILO_LIES_NOT_HEARD) {
+      for (int i = 0; i < 5000 && r.mind.kilo().now.owner.mover() != KILO_ACTIVITY_IDLE; i++) r.pass();
+      CHECKF(r.mind.lying().lies() == (c.want == KILO_LIES_LOST_LYING), "%s: before it", c.name);
+      r.body.telemetry_on = false;
+      r.run_ms(KILO_BODY_LOST_MS + 100);
+    }
+    const size_t asks = r.recs().asks.size();
+    const HostFrame said = r.ask(KILO_HOST_MSG_LIE_DOWN, &down, 1);
+    const auto& says = said.payload;
+    const bool up = c.want == KILO_LIES_LOST_UP;
+    CHECKF(says[0] == c.want && says[3] == (up ? KILO_KEY_REASON_NO_BODY : KILO_KEY_REASON_NONE), "%s: lying %u, why %u", c.name, says[0], says[3]);
+    CHECKF(r.recs().asks.size() == asks, "%s: asked of a board that does not hear", c.name);
+    CHECKF(r.begin_update() == (up ? KILO_HOST_RESULT_CODE_NOT_LYING : KILO_HOST_RESULT_CODE_OK), "%s: an update", c.name);
+    CHECKF(!up || r.begin_update(KILO_UPDATE_FLAGS_AS_HE_IS) == KILO_HOST_RESULT_CODE_OK, "%s: as he is", c.name);
   }
 }
 
@@ -1064,9 +1110,9 @@ void test_c7_as_he_is_laid_down() {
   r.press(0xE2);
   r.run_ms(5000);
   kilo_host_lying_t st = r.mind.lie_down(false);
-  CHECKF(st.lying == 0 && st.why == KILO_KEY_REASON_FROZEN && !r.mind.lying(), "lying %u, why %u", st.lying, st.why);
+  CHECKF(st.lying == KILO_LIES_NO && st.why == KILO_KEY_REASON_FROZEN && !r.mind.lying().lies(), "lying %u, why %u", st.lying, st.why);
   r.mind.lie_down(true);
-  CHECK(r.until([](KeyRig& k) { return k.mind.lying(); }, 10000));
+  CHECK(r.until([](KeyRig& k) { return k.mind.lying().lies(); }, 10000));
 }
 
 // C7 on the way down stops him as he is; asked again, he is laid down.
@@ -1626,6 +1672,7 @@ int main() {
       CASE(test_the_lean_back_waits),
       CASE(test_frozen_holds_everybody_else),
       CASE(test_c7_in_maintenance),
+      CASE(test_lying_with_no_board),
       CASE(test_c7_as_he_is_laid_down),
       CASE(test_lying_is_one_answer),
       CASE(test_he_stays_lying_after_a_start),

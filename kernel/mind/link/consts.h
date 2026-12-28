@@ -60,7 +60,10 @@ struct LinkConfig {
   LinkConfig() : LinkConfig(kSpec.loops.link) {}
   explicit LinkConfig(const ModelNumbers::Loops::Link& n)
       : hello_retry_us((uint32_t)ms_to_us(n.hello_retry_ms)), hello_answer_us((uint32_t)ms_to_us(n.hello_answer_ms)),
-        reboot_once_us((uint32_t)ms_to_us(n.reboot_once_ms)), card_hello_us((uint32_t)ms_to_us(n.card_hello_ms)) {}
+        reboot_once_us((uint32_t)ms_to_us(n.reboot_once_ms)), card_hello_us((uint32_t)ms_to_us(n.card_hello_ms)),
+        card_telemetry_us((uint32_t)ms_to_us(n.card_telemetry_ms)), flash_announce_us((uint32_t)ms_to_us(n.flash_announce_ms)),
+        flash_hello_us((uint32_t)ms_to_us(n.flash_hello_ms)), relay_wait_us((uint32_t)ms_to_us(n.relay_wait_ms)),
+        laptop_stall_us((uint32_t)ms_to_us(n.laptop_stall_ms)), flash_attempts((uint8_t)n.flash_attempts) {}
   uint32_t heartbeat_idle_us = KILO_HEARTBEAT_IDLE_MS * 1000u;  // HEARTBEAT after this much TX silence
   uint32_t liveness_window_us = KILO_MIND_ALIVE_MS * 1000u;     // autonomous TX only while the mind is alive
   uint32_t goal_refresh_us = 1000000u / KILO_GOAL_REFRESH_HZ;   // latched goals re-sent at 5 Hz
@@ -72,6 +75,8 @@ struct LinkConfig {
   uint32_t hello_answer_us;  // a HELLO this soon after a HELLO_REQ answers it
   uint32_t reboot_once_us;   // one reboot's HELLO and tick reset count once
   uint32_t card_hello_us;    // no HELLO this long after the start: the card is read, a flash decided, without one
+  uint32_t card_telemetry_us, flash_announce_us, flash_hello_us, relay_wait_us, laptop_stall_us;
+  uint8_t flash_attempts;
 };
 
 }  // namespace kilo

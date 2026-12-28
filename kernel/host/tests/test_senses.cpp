@@ -15,10 +15,11 @@ using namespace kilo;
 namespace {
 
 struct Rig : MindRig {
-  Rig() : MindRig(config()) { body.flags |= KILO_TELEMETRY_FLAGS_DIST_FRESH; }
-  static MindConfig config() {
+  explicit Rig(bool light_sleep = false) : MindRig(config(light_sleep)) { body.flags |= KILO_TELEMETRY_FLAGS_DIST_FRESH; }
+  static MindConfig config(bool light_sleep) {
     MindConfig c = remote_cfg();
     c.battery_moves = kFreshPack;
+    c.light_sleep = light_sleep;
     return c;
   }
   void press(const char* grid) {
@@ -343,7 +344,7 @@ void test_a_sensor_dead_from_the_start() {
 }
 
 // It dies in a trick: the ordinary stop, back to standing by the model's way, then he lies down as by A7; keys refused but
-// A7; and once the sensor is back he is waited for and takes keys again.
+// A7.
 void test_a_sensor_that_dies_in_a_trick() {
   Rig r;
   r.body.support = 0xF;
@@ -376,20 +377,6 @@ void test_a_sensor_that_dies_in_a_trick() {
   r.press("A7");
   r.run_ms(1000);
   CHECK(r.recs().last("A7", KILO_KEY_OUTCOME_DONE));
-  // limp, the board starts its sensor again
-  r.body.mode = KILO_MODE_LIMP;
-  r.run_ms(200);
-  r.body.imu_fault = false;
-  r.body.flags |= KILO_TELEMETRY_FLAGS_SETTLING;
-  r.run_ms(1000);
-  CHECK(!r.mind.kilo().now.reading.settled);
-  r.body.flags &= (uint16_t)~KILO_TELEMETRY_FLAGS_SETTLING;
-  r.run_ms(1000);
-  CHECK(r.mind.kilo().now.reading.settled);
-  const std::vector<uint8_t> want = {KILO_SETTLED_HOW_UNSEEN, KILO_SETTLED_HOW_PROVEN, KILO_SETTLED_HOW_FAULT, KILO_SETTLED_HOW_WAITS, KILO_SETTLED_HOW_AGREED};
-  CHECKF(r.settled() == want, "%zu records", r.settled().size());
-  r.press("B6");
-  CHECK(r.until_posture(KILO_POSTURE_STAND));
 }
 
 // It dies in a walk: the quick stop, then he lies down.
@@ -479,6 +466,55 @@ void test_a_sensor_that_dies_while_he_is_up(const Up& up) {
   CHECKF(r.recs().plays.back().name == "be_resting" && r.recs().plays.back().end == KILO_PLAY_END_DONE, "%s: %s", up.name, r.recs().plays.back().name.c_str());
   CHECKF(r.signals(signals::Signal::Refused) == 1 && r.signals(signals::Signal::GaveUp) == 0, "%s: %u signals", up.name, r.signals(signals::Signal::Refused));
   nothing_but_down(r, at, 1);
+}
+
+// Laid down by himself he lies in REST with his servos on, and the board starts its sensor again only once he is limp. Each
+// way there: A7 and a few seconds, two minutes with nobody at him, maintenance. Until then his keys are refused; after it he
+// is waited for, and they are taken again.
+struct Back {
+  const char* name;
+  void (*ask)(Rig& r);
+  uint32_t not_before_ms, by_ms;  // from the asking until he is limp
+};
+const Back kBack[] = {
+    {"A7", [](Rig& r) { r.press("A7"); }, (uint32_t)kSpec.loops.sleep.limp_ms, (uint32_t)kSpec.loops.sleep.limp_ms + 1000},
+    {"nobody at him", [](Rig&) {}, (uint32_t)kSpec.loops.sleep.idle_ms - 5000, (uint32_t)kSpec.loops.sleep.idle_ms + 1000},
+    {"maintenance", [](Rig& r) {
+       kilo_host_maintenance_status_t st = {};
+       CHECK(r.mind.maintenance(1, &st) == nullptr);
+     }, (uint32_t)kSpec.loops.sleep.limp_ms, (uint32_t)kSpec.loops.sleep.limp_ms + 1000},
+};
+void test_the_way_back_from_a_failed_sensor(const Back& way) {
+  Rig r(true);
+  stand(r);
+  r.body.sensor_starts_ms = 500;
+  r.body.imu_fault = true;
+  r.run_ms(60);
+  CHECKF(r.until_posture(KILO_POSTURE_REST, 15000), "%s: not laid down", way.name);
+  r.body.support = 0;  // (the board balances through nothing in REST)
+  r.run_ms(1000);
+  const state::Kilo& he = r.mind.kilo();
+  const auto limp = [&] { return r.body.mode == KILO_MODE_LIMP; };
+  CHECKF(!limp() && r.body.imu_fault && he.now.owner.mover() == KILO_ACTIVITY_IDLE, "%s: at rest, his servos on, the sensor still failed", way.name);
+  if (std::strcmp(way.name, "nobody at him") != 0) {  // (a key starts that wait again)
+    r.press("B6");
+    r.run_ms(8000);
+    CHECKF(r.recs().last("B6", KILO_KEY_OUTCOME_REFUSED, KILO_KEY_REASON_NO_SENSOR) && !limp(), "%s: B6 before it", way.name);
+  }
+  const uint64_t asked = r.body.clock.t;
+  way.ask(r);
+  while (!limp() && r.body.clock.t - asked < way.by_ms * 1000ull) r.pass();
+  const uint32_t took = (uint32_t)((r.body.clock.t - asked) / 1000u);
+  CHECKF(limp() && took >= way.not_before_ms, "%s: limp %d after %u ms", way.name, (int)limp(), took);
+  CHECKF(r.body.imu_fault && r.posture_goal() == KILO_POSTURE_LIMP, "%s: made limp by the mind", way.name);
+  r.run_ms(2000);
+  CHECKF(!r.body.imu_fault && he.now.reading.settled && !he.now.reading.failed(), "%s: the sensor started again", way.name);
+  const std::vector<uint8_t> want = {KILO_SETTLED_HOW_UNSEEN, KILO_SETTLED_HOW_PROVEN, KILO_SETTLED_HOW_FAULT, KILO_SETTLED_HOW_WAITS, KILO_SETTLED_HOW_AGREED};
+  CHECKF(r.settled() == want, "%s: %zu records", way.name, r.settled().size());
+  kilo_host_maintenance_status_t st = {};
+  if (he.now.owner.maintenance()) CHECK(r.mind.maintenance(0, &st) == nullptr);
+  r.press("B6");
+  CHECKF(r.until_posture(KILO_POSTURE_STAND, 15000), "%s: B6 after it", way.name);
 }
 
 // Lying already, his servos on or off: nothing is asked of him.
@@ -663,6 +699,7 @@ int main() {
   test_a_sensor_that_dies_in_a_trick();
   test_a_sensor_that_dies_in_a_walk();
   for (const Up& up : kUp) test_a_sensor_that_dies_while_he_is_up(up);
+  for (const Back& way : kBack) test_the_way_back_from_a_failed_sensor(way);
   test_a_sensor_that_dies_while_he_lies();
   test_a_sensor_that_dies_in_the_calibration_pose();
   test_a_sensor_that_dies_while_he_is_held();

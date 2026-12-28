@@ -6,7 +6,7 @@ then the core again as the new firmware. For kilo-mind-host
 (kernel/host/test.sh).
 
   fake_optiboot.py --lockstep SOCKET --reset-fifo PATH [--build HEX] [--new-build HEX]
-                   [--no-bootloader] [--listen-ms MS] [--image-out FILE] [--script FILE] [--control FIFO]
+                   [--no-bootloader] [--no-firmware] [--listen-ms MS] [--image-out FILE] [--script FILE] [--control FIFO]
 
 RESET is a named pipe this program creates: 'L' pulls the line low (the
 firmware stops), 'H' releases it. Then, as the Uno's optiboot:
@@ -23,7 +23,7 @@ cannot run AVR code, so after a programming session it reports --new-build
 as HELLO.fw_build; the reset cause follows the body's reset record
 : FLASHED when the build changed, else
 WARM_UNEXPECTED. --no-bootloader: RESET just restarts the firmware, which speaks
-as soon as it runs.
+as soon as it runs. --no-firmware: nothing runs until it has been programmed.
 --image-out: after LEAVE_PROGMODE, the programmed bytes (up to the last page
 written) go to FILE.
 
@@ -54,6 +54,7 @@ class Body:
         self.fifo = fifo
         self.args = args
         self.build = args.build
+        self.firmware = not args.no_firmware
         self.mode = "app"  # app, reset (RESET low), boot
         self.app: CoreBody | None = None
         self.app_at = NEVER
@@ -76,7 +77,7 @@ class Body:
     def start_app(self, now: int, delay: int = APP_BOOT_US) -> None:
         was = self.build
         if self.programmed:
-            self.build = self.args.new_build
+            self.build, self.firmware = self.args.new_build, True
         if delay > 0:  # a reset, not power-on
             self.cause = P.ResetCause.FLASHED if self.build != was else P.ResetCause.WARM_UNEXPECTED
         self.programmed = False
@@ -125,7 +126,7 @@ class Body:
         if self.mode == "boot":
             return self.listen_at if self.clock.us < self.listen_at else self.last_rx + WATCHDOG_US
         if self.mode == "app":
-            return self.app.next_us() if self.app is not None else self.app_at
+            return self.app.next_us() if self.app is not None else self.app_at if self.firmware else NEVER
         return NEVER
 
     def run(self, now_us: int) -> None:
@@ -136,7 +137,7 @@ class Body:
                 self.say("optiboot: watchdog, starting the firmware")
                 self.start_app(now_us)
         if self.mode == "app":
-            if self.app is None and now_us >= self.app_at:
+            if self.app is None and now_us >= self.app_at and self.firmware:
                 self.app_at = NEVER
                 self.app = CoreBody(self.clock, fw_build=self.build, cause=int(self.cause), boot_s=0.0)
                 self.say(f"firmware: build {self.build:08x} reset {P.ResetCause(self.cause).name}")
@@ -208,6 +209,7 @@ def main() -> int:
     ap.add_argument("--build", type=lambda x: int(x, 16), default=CORE_BUILD)
     ap.add_argument("--new-build", type=lambda x: int(x, 16), default=None)
     ap.add_argument("--no-bootloader", action="store_true")
+    ap.add_argument("--no-firmware", action="store_true")
     ap.add_argument("--listen-ms", type=float, default=440.0)
     ap.add_argument("--image-out", default=None)
     Script.add_arguments(ap)

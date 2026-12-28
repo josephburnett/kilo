@@ -772,6 +772,28 @@ EOF
     [ "$(grep -c '^RESET low$' body.log)" -eq 2 ] || fail "not two attempts"
 }
 
+section_flash_no_firmware() {  # a board with nothing but its bootloader is never heard, and is flashed as any other
+    optiboot_body --no-firmware --new-build "$FLASH_BUILD" --image-out programmed.bin
+    serve_mind --reset-fifo reset.fifo
+    kilo --host "$H" status --json > status_before.json
+    kilo flash --host "$H" --image "$IMAGE/body.bin" > flash.txt 2>&1 || { cat flash.txt mind.log body.log; fail "kilo flash --host"; }
+    cat flash.txt
+    play "wait 1"
+    kilo --host "$H" status --json > status_after.json
+    stop_mind
+    recorded mind.blocks "$IMAGE/body.bin" "$FLASH_BUILD" <<'EOF'
+image, programmed = Path(sys.argv[2]).read_bytes(), Path("programmed.bin").read_bytes()
+check(programmed[:len(image)] == image, "the board holds the image")
+holds("status_before.json", state=lambda s: "BODY_ALIVE" not in s and "HAS_TELEMETRY" not in s)
+holds("status_after.json", hello__fw_build=sys.argv[3], state=lambda s: "BODY_ALIVE" in s)
+r = Run(sys.argv[1])
+got = [(c["what"], c["code"], c["as_he_is"]) for c in r.all("CHANGE")]
+check(got == [(P.ChangeWhat.FLASH, P.HostResultCode.OK, 0)], f"begun as any flash is, not as he is: {got}")
+begun = r.some("CHANGE")[0]["t_us"]
+r.none("REQUEST", asker=P.RequestAsker.LAPTOP, t_us=lambda t: t < begun)  # nobody is asked to lie down
+EOF
+}
+
 # ---- the card (kilo card PATH; mind/flash/cardflash.h) ------------------------------------------------------
 # kilo card writes a directory standing for the SD card; kilo-mind-host --card DIR does at its start what the
 # Pi does at power-on: flash body.bin once if the body runs another build, and write body-result.txt.
@@ -1526,21 +1548,35 @@ section_board_arith() {
 }
 
 # His motion sensor fails, against the board's own code (which then neither balances nor feels a fall, but plays the keys it
-# gets): in a trick, in a walk, standing still, and from the start.
+# gets): in a trick, in a walk, standing still, and from the start; and it is started again once the mind has him limp.
 section_sensor_fails() {
-    local how
-    for how in trick walk stand start; do
+    local how secs sleeps
+    for how in trick walk stand start a7 idle; do
+        secs=26 sleeps=()
         mkdir -p $how
         case $how in
             trick) printf 'wait 1\nir 0x02\nwait 7\nir 0x38\nwait 2.2\nimu none\nwait 8\nir 0x68\nwait 1\nir 0xA2\nwait 2\nend\n' ;;
             walk) printf 'wait 1\nir 0x02\nwait 7\nir 0x68\nwait 3\nimu none\nwait 9\nir 0x02\nwait 1\nend\n' ;;
             stand) printf 'wait 1\nir 0x02\nwait 9\nimu none\nwait 10\nir 0x02\nwait 1\nend\n' ;;
             start) printf 'imu none\nwait 12\nir 0x02\nwait 3\nir 0x68\nwait 3\nend\n' ;;
+            # the sensor would work again, and is started once he is limp: by A7, or with nobody at him
+            a7) secs=40 sleeps=(--light-sleep); printf 'wait 1\nir 0x02\nwait 9\nimu none\nwait 1\nimu fresh\nwait 8\nir 0x02\nwait 1\nir 0xA2\nwait 8\nir 0x02\nuntil 10 posture stand\nend\n' ;;
+            idle) secs=150 sleeps=(--light-sleep); printf 'wait 1\nir 0x02\nwait 9\nimu none\nwait 1\nimu fresh\nwait 128\nir 0x02\nuntil 10 posture stand\nend\n' ;;
         esac > $how/script.txt
-        (cd $how && one_run 26 --remote --seed 3 && [ "$status" -eq 0 ]) || fail "the run: $how"
+        (cd $how && one_run $secs --remote --seed 3 "${sleeps[@]}" && [ "$status" -eq 0 ]) || fail "the run: $how"
     done
     recorded <<'EOF'
 H, Q, W, S = P.SettledHow, P.KeyReason, P.RequestWhat, P.StopCause
+for how in ("a7", "idle"):
+    r = Run(f"{how}/recording.blocks")
+    settled = [s["how"] for s in r.all("SETTLED")]
+    check(settled[-3:] == [H.FAULT, H.WAITS, H.AGREED], f"{how}: failed, started again, believed: {settled}")
+    failed, back = r.some("SETTLED", how=H.FAULT)[0]["t_us"], r.all("SETTLED")[-2]["t_us"]
+    limp = [f.t_us for f in r.s.frames if f.direction == "tx" and isinstance(f.msg, P.SetPosture) and f.msg.posture == P.Posture.LIMP and f.t_us > failed]
+    check(limp and 0 < back - limp[0] < 1e6, f"{how}: started again once the mind had him limp: {limp}, {back}")
+    keys = [k for k in r.keys() if k[0] == "B6"]
+    check(keys == [("B6", "DONE", "NONE")] + [("B6", "REFUSED", "NO_SENSOR")] * (how == "a7") + [("B6", "DONE", "NONE")], f"{how}: {r.keys()}")
+    print(f"   {how}: limp {(limp[0] - failed) / 1e6:.1f} s after the sensor failed, and it was started again")
 for how in ("trick", "walk", "stand", "start"):
     r = Run(f"{how}/recording.blocks")
     failed = r.some("SETTLED", how=H.FAULT)
@@ -1569,7 +1605,9 @@ for how in ("trick", "walk", "stand", "start"):
         r.some("WALK_END", ok=1, streamed=1, t_us=after)
         r.some("REQUEST", what=W.RELEASE, reason=Q.NO_SENSOR)
     check(r.mind_sent(P.SetPosture)[-1].posture == P.Posture.REST, f"{how}: rested")
-    print(f"   {how}: stopped, and lying {(events.plays(r.s)[-1].end_us - at) / 1e6:.1f} s after the sensor failed")
+    took = (events.plays(r.s)[-1].end_us - at) / 1e6
+    check(2 <= took < 4.5, f"{how}: lying after {took:.1f} s (docs/keys-and-signals.md: 2 to 4)")
+    print(f"   {how}: stopped, and lying {took:.1f} s after the sensor failed")
 EOF
 }
 
@@ -1580,7 +1618,7 @@ section_bench() { make -s -C "$HERE" bench; }
 # Longest first, so that none is left alone at the end.
 SECTIONS=(self_measurement senses flight_recorder walk_recordings laptop_params laptop_calibration laptop_drive
           laptop_camera laptop_sound laptop_refused laptop_status laptop_reboot sight update_kernel update_all
-          card_route card_fresh flash flash_no_bootloader realtime righting remote_keys trot_long_swing
+          card_route card_fresh flash flash_no_bootloader flash_no_firmware realtime righting remote_keys trot_long_swing
           behaviour_idle behaviour_reacts intents rear_up walk_demo find_by_name generated board_arith sensor_fails)
 
 run_section() {  # NAME.txt, NAME.secs, NAME.status (last: it is there once the section has ended)

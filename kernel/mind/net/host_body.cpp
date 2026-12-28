@@ -17,12 +17,6 @@
 
 namespace kilo {
 
-namespace {
-
-constexpr uint64_t kSlotWaitUs = 2000000;  // the command slot busy this long: BUSY
-
-}  // namespace
-
 // CAL (no payload) or PARAM_GET (pid).
 void HostServer::relay_request(uint32_t i, uint8_t seq, uint8_t type, uint8_t pid) {
   if (flashing()) return result(i, seq, type, KILO_HOST_RESULT_CODE_FLASHING, "the body is being flashed");
@@ -36,7 +30,7 @@ void HostServer::relay_request(uint32_t i, uint8_t seq, uint8_t type, uint8_t pi
   relay_.request = type;
   relay_.pid = pid;
   relay_.step = RelayStep::Ask;
-  relay_.deadline_us = clock_.now_us() + kSlotWaitUs;
+  relay_.deadline_us = clock_.now_us() + link_.config().relay_wait_us;
   relay_step(clock_.now_us());
 }
 

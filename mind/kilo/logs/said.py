@@ -164,10 +164,16 @@ def change(what: str, code: str, why: str = "", as_he_is: bool = False) -> str:
     return f"{CHANGES[what]}: refused ({low(code)})" + _because(why or ("he must lie first: the board is left alone meanwhile" if code == "NOT_LYING" else ""))
 
 
+# No board heard, and nothing says he is up (enum lies of LYING).
+NO_BOARD = {P.Lies.NOT_HEARD: "no board is heard, so whether he lies is not known: going on, for a board without firmware that works is mended this way",
+            P.Lies.LOST_LYING: "the board is not heard any more; he lay when it last was: going on"}
+
+
 def not_lying(why: str) -> str:
     """Why he does not lie though it was asked (enum key_reason of LYING and MAINTENANCE_STATUS)."""
     return {"FROZEN": "C7 stopped him on the way down", "OTHER": "nothing is laying him down",
-            "FALLEN": "he has fallen and lies on a side, his back or his end"}.get(why, f"lying down was refused ({low(why)})")
+            "FALLEN": "he has fallen and lies on a side, his back or his end",
+            "NO_BODY": "his board fell silent while he was up, and he may still be: look at him, and if he lies, again with --as-he-is"}.get(why, f"lying down was refused ({low(why)})")
 
 
 def _event(r: dict[str, Any]) -> str | None:

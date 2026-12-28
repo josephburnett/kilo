@@ -5,7 +5,8 @@ back beside the model unnoticed (mind/tests/test_numbers.py runs it).
     python -m kilo.typed            what is typed and not listed, and what is listed and gone
     python -m kilo.typed --all      every literal found, with its line
     python -m kilo.typed --owed     the literals on the list that are about Kilo all the same and wait to be moved (item 343)
-    python -m kilo.typed --write    the list made anew: the reasons kept, a new file's to be written by hand
+    python -m kilo.typed --write    the list made anew: what is gone taken off, what is new put under no reason (""), which fails
+                                    until someone writes why it may stay typed
 
 What it finds: a literal compared with (``x > 12``; a whole number up to 4 is taken for a count of legs or axes), one assigned,
 a named constant's or a default's (``kWait = 6000``, ``int level = 4``; not 0 or 1), and one with a fraction anywhere (``* 0.9``).
@@ -96,66 +97,66 @@ def files() -> Iterator[str]:
                 yield str(p.relative_to(ROOT))
 
 
-def listed() -> dict[str, dict[str, object]]:
+Reasons = dict[str, list[float]]  # of one file: why, and the literals it is the reason of (OWED: about Kilo all the same)
+OWED, NONE_YET = "owed", ""
+
+
+def listed() -> dict[str, Reasons]:
     return tomllib.loads(LIST.read_text())
 
 
-def left_out(path: str, table: dict[str, dict[str, object]]) -> bool:
-    """A folder whose literals are none of Kilo's (``folder = true``)."""
-    return any(r.get("folder") and path.startswith(k + "/") for k, r in table.items())
-
-
-def found(table: dict[str, dict[str, object]]) -> dict[str, list[tuple[int, float]]]:
+def found() -> dict[str, list[tuple[int, float]]]:
     out = {}
     for path in files():
-        if not left_out(path, table):
-            text = (ROOT / path).read_text()
-            if of := list(in_python(text) if path.endswith(".py") else in_cpp(text)):
-                out[path] = of
+        text = (ROOT / path).read_text()
+        if of := list(in_python(text) if path.endswith(".py") else in_cpp(text)):
+            out[path] = of
     return out
 
 
-def _values(of: list[tuple[int, float]]) -> list[float]:
-    return sorted(v for _, v in of)
+def _held(of: list[tuple[int, float]], reasons: Reasons) -> tuple[Reasons, list[tuple[int, float]], list[float]]:
+    """The literals of a file under their reasons; those with none; what the list has and the file does not."""
+    left = [(why, float(v)) for why, vs in reasons.items() if why != NONE_YET for v in vs]
+    kept: Reasons = {why: [] for why in reasons if why != NONE_YET}
+    new = []
+    for line, v in of:
+        why = next((w for w, x in left if x == v), None)
+        if why is None:
+            new.append((line, v))
+        else:
+            left.remove((why, v))
+            kept[why].append(v)
+    return kept, new, [v for _, v in left]
 
 
-def differences(have: dict[str, list[tuple[int, float]]], table: dict[str, dict[str, object]]) -> list[str]:
-    """What is typed and not listed (with its line), and what is listed and not there."""
+def differences(have: dict[str, list[tuple[int, float]]], table: dict[str, Reasons]) -> list[str]:
+    """What is typed and has no reason on the list (with its line), and what is listed and not there."""
     out = []
-    for path in sorted(set(have) | {k for k, r in table.items() if not r.get("folder")}):
-        left = [float(v) for v in table.get(path, {}).get("values", [])]  # type: ignore[attr-defined]
-        for line, v in have.get(path, []):
-            if v in left:
-                left.remove(v)
-            else:
-                out.append(f"{path}:{line}: {v:g} is typed here: a number about Kilo belongs in protocol/model.toml, another on "
-                           "the list in protocol/typed.toml with why")
-        out += [f"{path}: {v:g} is owed and not on its list of values" for v in table.get(path, {}).get("owed", [])  # type: ignore[attr-defined]
-                if v not in table[path]["values"]]  # type: ignore[operator]
-        out += [f"{path}: {v:g} is on the list in protocol/typed.toml and not in the file any more" for v in left]
+    for path in sorted(set(have) | set(table)):
+        _, new, gone = _held(have.get(path, []), table.get(path, {}))
+        out += [f"{path}:{line}: {v:g} is typed here: a number about Kilo belongs in protocol/model.toml, another in "
+                "protocol/typed.toml under a reason of its own" for line, v in new]
+        out += [f"{path}: {v:g} is on the list in protocol/typed.toml and not in the file any more" for v in gone]
     return out
 
 
-def written(have: dict[str, list[tuple[int, float]]], table: dict[str, dict[str, object]], head: str) -> str:
+def written(have: dict[str, list[tuple[int, float]]], table: dict[str, Reasons], head: str) -> str:
     def value(v: float) -> str:
         return str(int(v)) if v == int(v) and abs(v) < 1e15 else repr(v)
 
     out = [head.rstrip("\n")]
-    for path in sorted({k for k, r in table.items() if r.get("folder")} | set(have)):
-        r = table.get(path, {})
-        out += ["", f'["{path}"]', f"why = {json.dumps(r.get('why', ''))}"]
-        if r.get("folder"):
-            out.append("folder = true")
-            continue
-        out.append(f"values = [{', '.join(value(v) for v in _values(have[path]))}]")
-        if owed := [v for v in r.get("owed", []) if float(v) in _values(have[path])]:  # type: ignore[attr-defined]
-            out.append(f"owed = [{', '.join(value(float(v)) for v in owed)}]")
+    for path in sorted(have):
+        kept, new, _ = _held(have[path], table.get(path, {}))
+        if new:
+            kept[NONE_YET] = [v for _, v in new]
+        out += ["", f'["{path}"]']
+        out += [f"{why if why == OWED else json.dumps(why)} = [{', '.join(value(v) for v in sorted(vs))}]" for why, vs in kept.items() if vs]
     return "\n".join(out) + "\n"
 
 
 def main(argv: list[str]) -> int:
     table = listed()
-    have = found(table)
+    have = found()
     if argv == ["--all"]:
         for path, of in have.items():
             lines = (ROOT / path).read_text().split("\n")
@@ -163,9 +164,9 @@ def main(argv: list[str]) -> int:
                 print(f"{path}:{line}: {v:g}: {lines[line - 1].strip()[:140]}")
         return 0
     if argv == ["--owed"]:
-        owed = {k: r["owed"] for k, r in table.items() if r.get("owed")}
-        print("\n".join(f"{k}: {', '.join(f'{v:g}' for v in of)}" for k, of in owed.items()))  # type: ignore[attr-defined]
-        print(f"{sum(map(len, owed.values()))} numbers about Kilo still typed, in {len(owed)} files")  # type: ignore[arg-type]
+        owed = {k: r[OWED] for k, r in table.items() if OWED in r}
+        print("\n".join(f"{k}: {', '.join(f'{v:g}' for v in of)}" for k, of in owed.items()))
+        print(f"{sum(map(len, owed.values()))} numbers about Kilo still typed, in {len(owed)} files")
         return 0
     if argv == ["--write"]:
         text = LIST.read_text()

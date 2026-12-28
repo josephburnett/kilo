@@ -282,7 +282,7 @@ void test_board_clock() {
 }
 
 // ---- whether the attitude is to be believed ------------------------------------------------------------------
-// A board from its start on: a TELEMETRY every other tick, the raw sample of every tick after it, as the mind takes them.
+// A board from its start on: a TELEMETRY every so many ticks, the raw sample of every tick after it, as the mind takes them.
 struct Settling {
   const state::Body& b = *body_with(numbers());
   BoardProto proto = {KILO_SETTLING_PROTO_MINOR};
@@ -291,12 +291,13 @@ struct Settling {
   Settle s;
   uint64_t at = 9000;
   uint32_t count = 0;
+  int every = 2;  // ticks from one TELEMETRY to the next (1 while a stream plays)
   std::vector<kilo_rec_settled_t> said;
 
   // One tick: the attitude's roll, the accelerometer's and its length, the board's flag.
   void tick(int tick, bool flag, double roll, double accel_roll, double g = 0.98, bool fault = false) {
     at += 20000;
-    if (tick % 2 == 0) {
+    if (tick % every == 0) {
       state::Reading r;
       r.heard_us = at, r.count = ++count, r.t.tick = (uint16_t)tick, r.t.roll = (int16_t)std::lround(roll * 16);
       r.t.flags = (uint16_t)((flag ? KILO_TELEMETRY_FLAGS_SETTLING : 0) | (fault ? KILO_TELEMETRY_FLAGS_IMU_FAULT : 0));
@@ -356,8 +357,9 @@ void test_a_board_that_never_settles() {
            "how %u at %u after %u: %u of %u failed, the last at %u by %d, %u", e.how, e.tick, e.waited_ms, e.failed, e.compared, e.off_tick, e.off_roll, e.gravity);
     for (; t < kMost + 100; t++) x.tick(t, stuck, 40, 10);
     CHECK(x.s.unproven() && x.said.size() == 2);
+    x.every = stuck ? 1 : 2;  // (as long, however often he is read)
     for (; t < kMost + 200; t++) x.tick(t, stuck, 40, 40);
-    CHECKF(x.s.settled && !x.s.unproven() && x.said.size() == 3 && x.said.back().how == KILO_SETTLED_HOW_PROVEN && x.said.back().tick == kMost + 120,
+    CHECKF(x.s.settled && !x.s.unproven() && x.said.size() == 3 && x.said.back().how == KILO_SETTLED_HOW_PROVEN && x.said.back().tick == kMost + 100 + kSpec.board_imu.settled_ticks,
            "%zu records, at %u", x.said.size(), x.said.back().tick);
   }
 }
