@@ -403,7 +403,7 @@ plays = [
 "battery.pack" = { by = "need_learn", bodies = [2], boots = [36, 37, 38, 44], n = 29, what = "plays that had their move's hardest part", unit = "mV too little", left_out = 0.0, left_out_sd = 0.0, nothing = 102.0 }
 "limits.load_held" = { by = "limits_learn", bodies = [2], boots = [36, 37, 38, 44], n = 16, what = "plays whose servos held or gave way", unit = "of them judged wrongly", left_out = 0.0 }
 "limits.plays" = { by = "limits_learn", bodies = [1, 2], boots = [2, 8, 9, 17, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 30, 31, 32, 34, 35, 36, 37, 38, 44], n = 125, what = "plays that ended on his feet or fell", unit = "of them judged wrongly", left_out = 0.088 }
-"loops.card.pack_off_mv" = { by = "bounds_told", bodies = [2], boots = [36, 37, 38, 39, 40, 41, 42, 43, 44, 45], n = 213552, what = "readings of the pack", unit = "mV", past = 0, usual = 54.81 }
+"loops.card.pack_off_mv" = { by = "bounds_told", bodies = [2], boots = [36, 37, 38, 39, 40, 41, 42, 43, 44, 45], n = 213552, what = "readings of the pack", unit = "mV", past = 24, usual = 54.81 }
 "loops.cross.disagree_late_ms" = { by = "bounds_told", bodies = [2], boots = [36, 37, 38, 39, 40, 41, 42, 43, 44, 45], n = 8078, what = "seconds, the latest reading of each", unit = "ms", past = 23, usual = 2133.52 }
 "loops.cross.disagree_tilt_deg" = { by = "bounds_told", bodies = [2], boots = [36, 37, 38, 39, 40, 41, 42, 43, 44, 45], n = 42308, what = "readings of an axis he turned about", unit = "deg", past = 4, usual = 0.76 }
 "loops.percepts.pet_min_deg" = { by = "bounds_told", bodies = [2], boots = [36, 37, 38, 39, 40, 41, 42, 43, 44, 45], n = 7969, what = "seconds his own doing did not move him", unit = "deg", past = 148, usual = 21.64 }

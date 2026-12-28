@@ -1,5 +1,6 @@
 #include "core.h"
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 #include <memory>
 #include <vector>
@@ -163,10 +164,14 @@ kc_replay* kc_replay_new(const char* const* names, const double* values, int n, 
   for (int i = 0; i < n; i++) {
     bool found = false;
     numbers.each([&](const char* name, auto& v) {
-      if (strcmp(name, names[i]) != 0) return;
-      if constexpr (std::is_arithmetic_v<std::remove_reference_t<decltype(v)>>) {
-        v = (std::remove_reference_t<decltype(v)>)values[i];
-        found = true;
+      using T = std::remove_reference_t<decltype(v)>;
+      const size_t n = strlen(name);
+      if constexpr (std::is_arithmetic_v<T>) {
+        if (strcmp(name, names[i]) == 0) v = (T)values[i], found = true;
+      } else if constexpr (std::rank_v<T> == 1) {  // (one of a row: "battery.draw.sag_mv.3")
+        if (strncmp(name, names[i], n) != 0 || names[i][n] != '.') return;
+        const unsigned long k = strtoul(names[i] + n + 1, nullptr, 10);
+        if (k < std::extent_v<T>) v[k] = (std::remove_extent_t<T>)values[i], found = true;
       }
     });
     if (!found) {

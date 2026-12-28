@@ -210,7 +210,7 @@ def _asked() -> dict[str, dict[str, Any]]:
     for name, (t, _) in (("rear_up", engine.rear()), ("wash_face", engine.paw_wash()), ("pee", engine.pee()), ("stretch", engine.stretch())):
         out[name] = put(t, "stand")
         if name == "rear_up":
-            out[name]["tips"] = 0  # (its maker checked its attitudes itself: tricks/player.cpp balance_check)
+            out[name]["tips"] = 0  # (its maker checks its attitudes itself: kernel/mind/engine/maker.h checks_of, Own)
     for name, to, starts in (("be_standing", "stand", ("sit", "rest")), ("be_sitting", "sit", ("stand", "rest")),
                              ("be_resting", "rest", ("stand", "sit"))):
         out[name] = max((put(engine.posture(a, to)[0], a) for a in starts), key=lambda q: q["load_kgcm"])

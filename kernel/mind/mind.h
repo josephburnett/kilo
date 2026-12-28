@@ -73,6 +73,7 @@
 #include "intent/intent.h"
 #include "link/body_reading.h"
 #include "util/str.h"
+#include "cross/settle.h"
 #include "link/serial_link.h"
 #include "measure/measure.h"
 #include "net/host_server.h"
@@ -245,6 +246,7 @@ class Mind final : public LinkListener,
   measure::Measure& measure() { return measure_; }
   // intent::IntentHost
   void intent_moves() override;
+  void say_settled();
   void own_move(double seconds_long);
   const ModelNumbers::Loops::Percepts& touches() const { return kilo_.body.numbers.loops.percepts; }
   void feel();
@@ -436,6 +438,7 @@ class Mind final : public LinkListener,
   void check_frame(uint8_t type, const uint8_t* payload, uint8_t len);
   cross::BoardProto board_proto_;
   cross::BoardClock board_clock_;
+  cross::Settle settle_;
   cross::Samples samples_;
   cross::Tilt tilt_;
   cross::JointsOff joints_off_;
@@ -485,6 +488,7 @@ class Mind final : public LinkListener,
   sound::SoundPlayer sound_;
   sound::Chatter chatter_;        // the behaviour's own sounds (A5)
   bool was_asleep_ = false;       // light sleep, the last pass
+  uint32_t gave_up_seen_ = 0;     // postures given up, as signal_events() saw them last
   bool ready_said_ = false;       // Ready signalled (ready_step())
   bool ready_held_ = false;       // ... not yet: the card flash check runs (hold_ready())
   void ready_step();

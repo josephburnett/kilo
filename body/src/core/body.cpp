@@ -225,12 +225,19 @@ static void battery_step(Body& b, uint16_t counts) {
   if (lvl == BATT_OK) event(b, EV_BATTERY_OK, 0);
 }
 
+// Every tick, a sample or none: the wait ends also with a sensor that never gives one.
+static void settle_step(Body& b, const TickIn& in) {
+  if (body_settled(b)) return;
+  if (in.imu == IMU_FRESH) b.settled = in.att.agrees ? (uint8_t)(b.settled + 1) : 0;
+  if (++b.settling >= SETTLED_MOST_TICKS) b.settled = SETTLED_TICKS;
+}
+
 static void imu_step(Body& b, const TickIn& in) {
+  settle_step(b, in);
   if (in.imu == IMU_FRESH) {
     b.att = in.att;
     b.imu_stale_run = 0;
     b.imu_err_run = 0;
-    if (!body_settled(b)) b.settled = in.att.agrees ? (uint8_t)(b.settled + 1) : 0;
     if (!fall_past(b.att, stream_on(b.stream) && stream_tripod(b.stream)))
       b.fall.past = 0;
     else if (b.fall.past < FALL_SAMPLES)
@@ -254,6 +261,7 @@ void body_imu_recovered(Body& b) {
   b.imu_fault = 0;
   b.imu_stale_run = b.imu_err_run = 0;
   b.settled = 0;
+  b.settling = 0;
   event(b, EV_IMU_OK, 0);
 }
 

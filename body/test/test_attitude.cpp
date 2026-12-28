@@ -1,6 +1,7 @@
 // Integer attitude vs the legacy float math, in double: V6_12
 // dmpGetQuaternion(Quaternion*) (int16 / 16384), dmpGetGravity(VectorFloat*),
 // and the active dmpGetYawPitchRoll() branch with the gz < 0 reflection.
+#include "../src/proto/kilo_model.h"
 #include <cmath>
 #include <cstdlib>
 #include <random>
@@ -222,8 +223,8 @@ int main() {
     std::printf("attitude: rate signs: %d gyro steps within 20 deg of level, rate_roll = +gyro_x and rate_pitch = "
                 "-gyro_y agree with d/dt (max err %.1f%%)\n", checked, worst * 100);
   }
-  // The accelerometer against the attitude's gravity: level and at rest they agree, 1 deg apart too, 5 deg not, and not
-  // while it reads more than gravity.
+  // The accelerometer against the attitude's gravity, level: the same way they agree, 1 deg apart too, however long it
+  // has gravity; 5 deg not, upside down not, in free fall not.
   {
     const auto agrees = [](double accel_deg, double g) {
       uint8_t pk[DMP_PACKET_SIZE] = {0x40, 0, 0, 0};
@@ -233,7 +234,39 @@ int main() {
       Attitude o;
       return attitude_from_packet(pk, o) && o.agrees;
     };
-    CHECK(agrees(0, 1) && agrees(1, 1) && agrees(-1, 0.98) && !agrees(5, 1) && !agrees(-5, 1) && !agrees(0, 1.2) && !agrees(0, 0));
+    CHECK(agrees(0, 1) && agrees(1, 1) && agrees(-1, 0.98) && !agrees(5, 1) && !agrees(-5, 1) && !agrees(180, 1) && !agrees(0, 0));
+    CHECK(agrees(1.8, 0.9) && agrees(1.8, 1.1) && !agrees(2.2, 0.9) && !agrees(2.2, 1.1));
+  }
+  // ... in every posture, by an accelerometer whose zeros are off as his are (spec sources.gyro accel_offset_counts; y is
+  // not measured: on his sides as much as x, both ways): the attitude is levelled by the same counts, so it has their direction and agrees; 3 deg about any
+  // of the axes across it does not. (Held to a g on each axis, it would not on his end, and on a side with zeros like x's.)
+  {
+    const auto& off = kilo::ModelNumbers().sources.gyro.accel_offset_counts;
+    static const struct {
+      const char* what;
+      double up[3];
+      double y;
+    } POSTURES[] = {{"level", {0, 0, 1}, 0},           {"sitting", {-0.44, 0, 0.9}, 0},     {"right side up", {0, 1, 0.05}, 800},
+                    {"right side up", {0, 1, 0.05}, -800}, {"left side up", {0, -1, 0.05}, 800}, {"left side up", {0, -1, 0.05}, -800},
+                    {"on his back", {0, 0.1, -1}, 0},  {"nose down", {1, 0, 0.05}, 0},      {"nose up", {-1, 0, 0.05}, 0}};
+    for (const auto& p : POSTURES) {
+      double a[3], n = 0;
+      for (int k = 0; k < 3; k++) a[k] = 16384 * p.up[k] / std::sqrt(p.up[0] * p.up[0] + p.up[1] * p.up[1] + p.up[2] * p.up[2]) + (k == 1 ? p.y : off[k]);
+      for (int k = 0; k < 3; k++) n += a[k] * a[k];
+      n = std::sqrt(n);
+      const int16_t accel[3] = {(int16_t)std::lround(a[0]), (int16_t)std::lround(a[1]), (int16_t)std::lround(a[2])};
+      int16_t g[3];
+      for (int k = 0; k < 3; k++) g[k] = (int16_t)std::lround(16384 * a[k] / n);
+      CHECKF(gravity_agrees(accel, g), "%s, %.3f g", p.what, n / 16384);
+      for (int axis = 0; axis < 3; axis++) {
+        const int j = (axis + 1) % 3, k = (axis + 2) % 3;
+        if (std::hypot((double)g[j], (double)g[k]) < 0.9 * 16384) continue;  // (gravity along it: no turn to see)
+        const double s = std::sin(3 * M_PI / 180), c = std::cos(3 * M_PI / 180);
+        int16_t t[3];
+        t[axis] = g[axis], t[j] = (int16_t)std::lround(c * g[j] - s * g[k]), t[k] = (int16_t)std::lround(s * g[j] + c * g[k]);
+        CHECKF(!gravity_agrees(accel, t), "%s, turned about axis %d", p.what, axis);
+      }
+    }
   }
   std::printf("attitude: %d random unit quaternions, max |pitch err| %.4f deg, max |roll err| %.4f deg\n"
               "          (%d on the gz=0 reflection seam and %d roll values within 3 deg of pitch +-90 not compared)\n",

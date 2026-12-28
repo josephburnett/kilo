@@ -228,6 +228,20 @@ sets = ["board_imu.settled_counts", "board_imu.settled_ticks"]
 tool = "python -m kilo.logs boot FILE"
 answered = [{ of = "BOOT_HOLDS", where = { "messages.IMU_RAW_a_second" = { least = 45 }, "messages.BOARD_TIMES" = { least = 100 }, "records.TIMES" = { least = 10 } }, boots = 3 }]
 
+[lying_start]
+items = [240, 310]
+what = "whether his sense of level is right when he starts on a side or on his back, and how far his accelerometer's zero is off across him"
+do = "Lay him limp on his left side, switch him on and leave him alone for a minute. Switch him off. The same on his right side, and once on his back."
+minutes = 6
+with = "floor"
+sets = ["sources.gyro.accel_offset_counts", "board_imu.settled_counts", "board_imu.settled_most_ticks"]
+tool = "python -m kilo.logs sources"
+answered = [
+  { of = "BOOT_HOLDS", where = { "still.ON_LEFT_SIDE" = { least = 100 }, "records.SETTLED" = { least = 1 } } },
+  { of = "BOOT_HOLDS", where = { "still.ON_RIGHT_SIDE" = { least = 100 }, "records.SETTLED" = { least = 1 } } },
+  { of = "BOOT_HOLDS", where = { "still.ON_BACK" = { least = 100 }, "records.SETTLED" = { least = 1 } } },
+]
+
 [camera_on]
 items = [48, 49, 62, 63, 74]
 what = "that the camera works as built, what it costs, and how its brightness follows the light"

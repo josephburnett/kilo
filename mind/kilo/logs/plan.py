@@ -30,7 +30,9 @@ TEST = {"of", "where", "n", "boots", "sum", "any_body", "from_format"}
 
 def holds(s: Any, model: Any = None) -> list[dict[str, Any]]:
     """BOOT_HOLDS of a boot, a stage of [learning] (kilo.logs.learning): the recording's format, how long it is, and how many
-    records of each kind and frames of each of the board's messages it has."""
+    records of each kind and frames of each of the board's messages it has; and how many samples of him still, by how he lay."""
+    from kilo.logs import sources
+
     kinds, n = Counter(s.rec.items["kind"].tolist()), Counter(getattr(f.msg, "NAME", "?") for f in s.frames if f.direction == "rx")
     seconds = ((s.t_last_us or 0) - (s.t_first_us or 0)) / 1e6
     messages: dict[str, Any] = dict(sorted(n.items()))
@@ -38,7 +40,7 @@ def holds(s: Any, model: Any = None) -> list[dict[str, Any]]:
         messages["IMU_RAW_a_second"] = round(n["IMU_RAW"] / seconds, 1)
     return [{"format": next((r["walk_format"] for r in s.records("START")), 0), "seconds": round(seconds),
              "records": {P.WalkRecord(k).name: v for k, v in sorted(kinds.items()) if k in set(P.WalkRecord) and k not in (P.WalkRecord.RX, P.WalkRecord.TX)},
-             "messages": messages}]
+             "messages": messages, "still": {x["lies"]: x["n"] for x in sources.gravities(s.rec)}}]
 
 
 @dataclass

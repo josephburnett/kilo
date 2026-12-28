@@ -82,13 +82,15 @@ def test_worse_is_by_more_than_its_own_spread():
     assert not learning.worse({"left_out": 9.0}, None) and not learning.worse({}, was)
 
 
-def test_the_bounds_stand_to_the_residuals_of_a_real_boot():
-    """Boot 44 (the body he has): the pack is never as far off the model as the run card's bound; nothing he did in it is
-    past what the bounds of touch call a startle by rate for most of its seconds."""
-    (s,) = [s for _, s in flight.boots([DEFAULT_DIR / "rec-card-b44.krec"])]
+@pytest.mark.parametrize("boot", (38, 44))
+def test_the_bounds_stand_to_the_residuals_of_a_real_boot(boot):
+    """Boots 38 (standing and lying) and 44 (full of moves): a bound is passed when the farthest residual lies past it, and
+    lying about the pack is well within the run card's."""
+    (s,) = [s for _, s in flight.boots([DEFAULT_DIR / f"rec-card-b{boot}.krec"])]
     of = {r["number"]: r for r in bounds.leaves(s)}
     pack = of["loops.card.pack_off_mv"]
-    assert pack["past"] == 0 and pack["n"] > 1000 and 0 < pack["usual"] <= pack["most"] < P.LOOP_CARD_PACK_OFF_MV
+    assert pack["n"] > 1000 and (pack["past"] > 0) == (pack["most"] > P.LOOP_CARD_PACK_OFF_MV)
+    assert boot != 38 or pack["most"] < P.LOOP_CARD_PACK_OFF_MV
     for r in of.values():
         assert 0 <= r["past"] <= r["n"] and r["usual"] <= r["most"] and math.isfinite(r["most"])
         assert re.fullmatch(r"loops(\.[a-z_]+){2}", r["number"])

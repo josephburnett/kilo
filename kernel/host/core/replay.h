@@ -18,7 +18,7 @@
 // of his own that the mind said are OWN_MOVE's; a recording from before it has them of its postures and looks.
 // The arbiter runs at each TURN and each WANT, on the last reading: owner(). A recording from before TURN has its turns
 // made of what else it says (turns.h).
-// The checks of his sources against each other (cross/checks.h) run on the frames as they come: board_clock and tilt_check
+// The checks of his sources against each other (cross/checks.h) run on the frames as they come: board_clock, settle and tilt_check
 // at each TELEMETRY, joints_check at each JOINTS, sight_check at each MOTION, on the one before it, as sight's worker
 // does; so they need no picture. checked() says which ran. When the pictures came: FRAME.
 // The reduced pictures are put together from their parts (a recording with their bytes: kilo.pictures rebuild) and
@@ -29,6 +29,7 @@
 #include <stdio.h>
 #include <string.h>
 #include "cross/checks.h"
+#include "cross/settle.h"
 #include "engine/walk_records.h"
 #include "perception/percepts.h"
 #include "perception/touch.h"
@@ -112,6 +113,7 @@ class Replay {
   // The checks that ran on the last record fed; null: that one did not, or had nothing to say.
   struct Checked {
     const cross::BoardClock* clock = nullptr;  // (at each TELEMETRY; its record() when `due`)
+    const cross::Settle* settle = nullptr;
     const cross::Tilt* tilt = nullptr;
     const cross::JointsOff* joints = nullptr;
     const cross::Sight* sight = nullptr;
@@ -204,8 +206,11 @@ class Replay {
       r.heard_us = t_us;
       r.count = (waiting_ ? next_ : reading_).count + 1;
       memcpy(&r.t, data, n < sizeof r.t ? n : sizeof r.t);
-      streams::BoardClock::run(body_, r, board_, &clock_);
+      streams::BoardClock::run(body_, r, &clock_);
       cross::time_reading(clock_, &r);
+      streams::Settle::run(body_, r, samples_, clock_, board_, &settle_);
+      r.settled = settle_.settled;
+      if (settle_.due) checked_.settle = &settle_;
       timed_ = {r.at_us, r.settled};
       checked_.clock = &clock_;
       samples_.add(cross::sample_of(r.t, clock_.clock.tick(), clock_.taken_us));
@@ -548,6 +553,7 @@ class Replay {
   Checked checked_;
   cross::BoardProto board_;
   cross::BoardClock clock_;
+  cross::Settle settle_;
   struct {
     uint64_t at_us;
     bool settled;

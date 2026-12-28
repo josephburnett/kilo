@@ -33,6 +33,7 @@ import fcntl
 import fnmatch
 import hashlib
 import json
+import math
 import os
 import re
 import sys
@@ -880,6 +881,10 @@ def validate_shared(spec: dict) -> None:
         "crit_samples": (1, 255), "no_battery_below_mv": (0, 10000), "no_battery_above_mv": (0, 10000)})
     if len(spec["board_imu"]["offsets"]) != 6 or any(not -32768 <= x <= 32767 for x in spec["board_imu"]["offsets"]):
         raise SpecError("board_imu.offsets: six i16")
+    ints({"board_imu": {k: v for k, v in spec["board_imu"].items() if k != "offsets"}}, "board_imu", {
+        "settled_counts": (1, 16384), "settled_ticks": (1, 254), "settled_most_ticks": (1, 60000)})
+    if spec["board_imu"]["settled_counts"] != round(16384 * math.sin(math.radians(spec["loops"]["cross"]["disagree_gravity_deg"]))):
+        raise SpecError("board_imu.settled_counts: loops.cross.disagree_gravity_deg as the sine's counts: the mind says by that which reading failed")
     # SET_BALANCE's field notes quote the defaults ("default 128 = 0.5").
     m = next(m for m in spec["messages"] if m["name"] == "SET_BALANCE")
     for f in m["fields"]:
@@ -1660,7 +1665,7 @@ def gen_model_h(spec: dict) -> str:
         "postures": rows("postures", ("angles", "pitch_deg", "roll_deg")),
         "joints": rows("joints", ("lo", "hi")),
         **{t: spec[t] for t in ("gait", "balance", "fall", "reflex", "head", "alive", "loops", "designs",
-                                "board_battery", "battery")},
+                                "board_battery", "board_imu", "battery")},
         "sources": source_numbers(spec),
         "model": {**{k: md[k] for k in MODEL_KEYS}, **{t: {k: md[t][k] for k in keys} for t, keys in MODEL_TABLES.items()}}}
     # a number of [model] is the planner's real; elsewhere an integer is an integer

@@ -82,7 +82,8 @@ reduce = { code = "kernel/mind/vision/stages.cpp", doc = "each square of raw pix
 raw_pack = { code = "kernel/mind/vision/stages.cpp", doc = "a whole frame's 10-bit pixels packed, four in five bytes", fn = "vision::pack_raw", id = 1, budget_us = 20000, lossless = true }
 arbiter = { code = "kernel/mind/state/owner.cpp", doc = "who has the body: whether what is asked may have him, who is given him, and that he is let go", fn = "state::arbiter", id = 8, budget_us = 100, loop = true }
 self_motion = { code = "kernel/mind/vision/self_motion.cpp", doc = "how the picture moved since the one before it, and what each block of it did", fn = "vision::self_motion", work = "vision::SelfMotionWork", id = 7, budget_us = 15000 }
-board_clock = { code = "kernel/mind/cross/checks.cpp", doc = "when each reading of the board was taken, by the mind's clock, and whether its attitude is to be believed yet", fn = "cross::board_clock", whole = true, id = 20, budget_us = 100, loop = true }
+board_clock = { code = "kernel/mind/cross/checks.cpp", doc = "when each reading of the board was taken, by the mind's clock", fn = "cross::board_clock", whole = true, id = 20, budget_us = 100, loop = true }
+settle = { code = "kernel/mind/cross/settle.cpp", doc = "whether the board's attitude is to be believed yet, and how it came to be", fn = "cross::settle", whole = true, id = 10, budget_us = 100, loop = true }
 tilt_check = { code = "kernel/mind/cross/checks.cpp", doc = "the board's attitude against its own gyro and accelerometer", fn = "cross::tilt_check", id = 21, budget_us = 200, loop = true }
 joints_check = { code = "kernel/mind/cross/checks.cpp", doc = "what the board drives the joints to against the keys sent", fn = "cross::joints_check", id = 22, budget_us = 200, loop = true }
 sight_check = { code = "kernel/mind/cross/checks.cpp", doc = "how the picture moved against the gyro and the head", fn = "cross::sight_check", id = 23, budget_us = 500 }
@@ -131,7 +132,7 @@ DISTANCE = { kind = "reading", from = "ultrasonic", rec = "RX", msg = "TELEMETRY
 BATTERY_MV = { kind = "belief", from = "pack_filter", of = ["BATTERY_RAW"], rec = "RX", msg = "TELEMETRY", field = "batt_mv", hz = 25, mind = ["mind/power/battery.cpp"], laptop = ["logs/battery.py", "logs/lowpack.py", "core/learn_pack.cpp", "core/run_card.cpp"] }
 BOARD_MODE = { kind = "belief", from = "board", rec = "RX", msg = "TELEMETRY", field = "mode", hz = 25, mind = ["mind/state/sensed.cpp", "mind/tricks/player.cpp", "mind/intent/intent.cpp", "mind/state/pose.cpp", "mind/perception/touch.cpp"], laptop = ["logs/errors.py", "logs/lowpack.py", "mind/learn/held.cpp", "body/test/board_replay.cpp"] }
 OWNERS = { kind = "belief", from = "board", rec = "RX", msg = "TELEMETRY", field = "owners", hz = 25, laptop = ["logs/board.py", "body/test/board_replay.cpp"] }
-BOARD_FLAGS = { kind = "belief", from = "board", rec = "RX", msg = "TELEMETRY", field = "flags", hz = 25, mind = ["mind/cross/checks.cpp", "mind/state/sensed.cpp", "mind/tricks/player.cpp"], laptop = ["logs/errors.py", "mind/learn/held.cpp", "logs/battery.py", "body/test/board_replay.cpp"] }
+BOARD_FLAGS = { kind = "belief", from = "board", rec = "RX", msg = "TELEMETRY", field = "flags", hz = 25, mind = ["mind/cross/settle.cpp", "mind/state/sensed.cpp", "mind/tricks/player.cpp"], laptop = ["logs/errors.py", "mind/learn/held.cpp", "logs/battery.py", "body/test/board_replay.cpp"] }
 LAST_RX_SEQ = { kind = "timing", from = "board", rec = "RX", msg = "TELEMETRY", field = "last_rx_seq", hz = 25, laptop = ["logs/board.py", "body/test/board_replay.cpp"] }
 LIMITED = { kind = "residual", from = "board_limits", of = ["POSE"], rec = "RX", msg = "TELEMETRY", field = "limited", hz = 25, laptop = ["logs/boot.py", "logs/decode.py", "body/test/board_replay.cpp"] }
 REF_PITCH = { kind = "prediction", from = "board_reference", of = ["POSE"], rec = "RX", msg = "TELEMETRY", field = "ref_pitch", hz = 25, laptop = ["logs/walkrec.py", "body/test/board_replay.cpp"] }
@@ -144,10 +145,10 @@ TICK_LOAD = { kind = "timing", from = "board", rec = "RX", msg = "TELEMETRY", fi
 BOARD_RX_ERR = { kind = "timing", from = "board", rec = "RX", msg = "TELEMETRY", field = "rx_err", hz = 25, laptop = ["logs/analysis.py"] }
 EPOCH = { kind = "belief", from = "board", rec = "RX", msg = "TELEMETRY", field = "epoch", hz = 25, mind = ["mind/link/body_state.cpp", "mind/link/serial_link.cpp", "mind/state/pose.cpp"], laptop = ["logs/walkrec.py", "body/test/board_replay.cpp"] }
 # --- the board's other frames
-HELLO = { kind = "belief", from = "board", rec = "RX", msg = "HELLO", hz = 0, slot = "cross::BoardProto", mind = ["mind/cross/checks.cpp", "mind/link/serial_link.cpp"], laptop = ["logs/events.py", "logs/index.py", "logs/lowpack.py", "core/run_card.cpp"] }
+HELLO = { kind = "belief", from = "board", rec = "RX", msg = "HELLO", hz = 0, slot = "cross::BoardProto", mind = ["mind/cross/settle.cpp", "mind/link/serial_link.cpp"], laptop = ["logs/events.py", "logs/index.py", "logs/lowpack.py", "core/run_card.cpp"] }
 JOINTS = { kind = "command", from = "board_limits", of = ["POSE", "SET_POSTURE", "SET_HEAD", "CORR_PITCH", "CORR_ROLL"], rec = "RX", msg = "JOINTS", hz = 1, slot = "cross::Joints", mind = ["mind/cross/checks.cpp"], laptop = ["mind/learn/lag.cpp", "body/test/board_replay.cpp"] }
 BATTERY_RAW = { kind = "reading", from = "pack", rec = "RX", msg = "BATTERY_RAW", hz = 10, laptop = ["logs/battery.py", "body/test/board_replay.cpp"] }
-IMU_RAW = { kind = "reading", from = "gyro", rec = "RX", msg = "IMU_RAW", hz = 50, slot = "cross::Samples", mind = ["mind/cross/checks.cpp"], laptop = ["core/run_card.cpp", "mind/learn/lag.cpp"] }
+IMU_RAW = { kind = "reading", from = "gyro", rec = "RX", msg = "IMU_RAW", hz = 50, slot = "cross::Samples", mind = ["mind/cross/checks.cpp", "mind/cross/settle.cpp"], laptop = ["core/run_card.cpp", "mind/learn/lag.cpp"] }
 BOARD_TIMES = { kind = "timing", from = "board", rec = "RX", msg = "BOARD_TIMES", hz = 10, laptop = ["logs/board.py"] }
 ACK = { kind = "belief", from = "board", rec = "RX", msg = "ACK", hz = 0, mind = ["mind/link/serial_link.cpp"], laptop = ["logs/trickrec.py", "logs/board.py"] }
 EVENT = { kind = "reading", from = "remote_eye", rec = "RX", msg = "EVENT", hz = 0, slot = "power::BoardSaid", mind = ["mind/mind.cpp"], laptop = ["logs/boot.py", "logs/lowpack.py", "core/run_card.cpp", "body/test/board_replay.cpp"] }
@@ -247,7 +248,8 @@ BLOCKS = { kind = "belief", from = "self_motion", of = ["REDUCED", "REDUCED"], r
 TIMING = { kind = "timing", from = "mind", rec = "TIMING", hz = 15, laptop = ["logs/events.py", "logs/pictures.py", "core/run_card.cpp"] }
 TIMES = { kind = "timing", from = "mind", rec = "TIMES", hz = 8, laptop = ["logs/stages.py", "core/run_card.cpp"] }
 SHED = { kind = "timing", from = "mind", rec = "SHED", hz = 0, laptop = ["logs/events.py", "logs/pictures.py", "core/run_card.cpp"] }
-BOARD_CLOCK = { kind = "belief", from = "board_clock", of = ["TICK", "BOARD_FLAGS", "HELLO"], rec = "BOARD_CLOCK", hz = 1, slot = "cross::BoardClock", mind = ["mind/cross/checks.cpp"], laptop = ["logs/sources.py", "logs/stages.py"] }
+BOARD_CLOCK = { kind = "belief", from = "board_clock", of = ["TICK"], rec = "BOARD_CLOCK", hz = 1, slot = "cross::BoardClock", mind = ["mind/cross/checks.cpp"], laptop = ["logs/sources.py", "logs/stages.py"] }
+SETTLED = { kind = "belief", from = "settle", of = ["PITCH", "ROLL", "BOARD_FLAGS", "IMU_RAW", "BOARD_CLOCK", "HELLO"], rec = "SETTLED", hz = 0, slot = "cross::Settle", mind = ["mind/mind.cpp"], laptop = ["core/run_card.cpp", "logs/stages.py"] }
 TILT_EXPECTED = { kind = "prediction", from = "tilt_check", of = ["PITCH", "ROLL", "RATE_PITCH", "RATE_ROLL", "RATE_YAW", "IMU_RAW", "BOARD_CLOCK"], rec = "TILT_EXPECTED", hz = 2.5, slot = "cross::Tilt", laptop = ["logs/stages.py"] }
 TILT_RESIDUAL = { kind = "residual", from = "tilt_check", of = ["PITCH", "ROLL", "RATE_PITCH", "RATE_ROLL", "RATE_YAW", "IMU_RAW", "BOARD_CLOCK"], rec = "TILT_RESIDUAL", hz = 2.5, slot = "cross::Tilt", laptop = ["logs/sources.py", "logs/stages.py"] }
 JOINTS_EXPECTED = { kind = "prediction", from = "joints_check", of = ["JOINTS", "BOARD_FLAGS", "POSE", "SET_HEAD", "SET_POSTURE"], rec = "JOINTS_EXPECTED", hz = 0, slot = "cross::JointsOff", laptop = ["logs/stages.py"] }

@@ -1,9 +1,15 @@
 // The library's calls for his sources against each other: cross.h.
 #include "cross.h"
+#include <math.h>
+#include <algorithm>
+#include <map>
 #include <memory>
+#include <string>
+#include <vector>
 #include <stdio.h>
 #include <string.h>
 #include "learn/lag.h"
+#include "proto/kilo_names.h"
 #include "replay.h"
 
 using namespace kilo;
@@ -64,6 +70,63 @@ int kl_quiets(const void* r, kl_quiet* o, int cap) {
   return n;
 }
 
+int kl_gravities(const void* p, kl_gravity* o, int cap) {
+  const recording::Recording& r = rec(p);
+  const auto body = std::make_unique<state::Body>(power::spec_moves());
+  const auto& gyro = body->numbers.sources.gyro;
+  const intent::Estimator which(*body, body->numbers);
+  struct Row {
+    std::vector<double> off, g, zeroed, accel[3];
+    int over = 0;
+  };
+  std::map<std::string, Row> rows;
+  cross::BoardClock clock;
+  state::Reading reading;
+  for (const recording::Item& i : r.items()) {
+    if (i.kind != KILO_WALK_RECORD_RX) continue;
+    if (i.msg == KILO_MSG_TELEMETRY) {
+      reading.heard_us = (uint64_t)i.t_us, reading.count++, reading.t = r.as<kilo_telemetry_t>(i);
+      cross::board_clock(*body, reading, &clock);
+      continue;
+    }
+    cross::Sample s[KILO_IMU_SAMPLES_MAX];
+    if (i.msg != KILO_MSG_IMU_RAW || reading.count == 0 || cross::samples_of(body->numbers, r.payload(i), i.len, clock, s) == 0) continue;
+    // (the newest, of the same tick; a sensor that has started long since, and nothing turns)
+    const double still = body->numbers.loops.still.level_dps;
+    if (s[0].tick != clock.clock.tick() || (double)s[0].tick * KILO_TICK_MS < 2 * gyro.attitude_settle_ms) continue;
+    if (fabs(s[0].rate[0]) >= still || fabs(s[0].rate[1]) >= still || fabs(s[0].rate[2]) >= still) continue;
+    const double pitch = reading.t.pitch / 16.0, roll = reading.t.roll / 16.0;
+    cross::Gravity off;
+    const bool agrees = cross::gravity_agrees(body->numbers, s[0].accel, pitch, roll, &off);
+    intent::State down;
+    const std::string lies = which.attitude_class(reading.t.pitch, reading.t.roll, &down) ? kilo_estimate_state_name((uint8_t)down)
+                             : fabs(roll) > 15 ? "LEANED" : pitch > 10 ? "NOSE_DOWN" : pitch < -10 ? "NOSE_UP" : "LEVEL";
+    Row& w = rows[lies];
+    w.over += !agrees;
+    w.off.push_back(std::max(fabs(off.pitch), fabs(off.roll)));
+    w.g.push_back(off.g);
+    double z = 0;
+    for (int k = 0; k < 3; k++) w.accel[k].push_back(s[0].accel[k]), z += pow(s[0].accel[k] - gyro.accel_offset_counts[k] / gyro.counts_per_g, 2);
+    w.zeroed.push_back(sqrt(z));
+  }
+  const auto at = [](std::vector<double>& v, double q) {
+    std::sort(v.begin(), v.end());
+    return v[(size_t)(q * (double)(v.size() - 1) + 0.5)];
+  };
+  int n = 0;
+  for (auto& [lies, w] : rows) {
+    if (n++ >= cap) continue;
+    kl_gravity& x = o[n - 1];
+    x = {};
+    say(x.lies, lies.c_str());
+    x.n = (int32_t)w.off.size(), x.over = w.over;
+    x.off_deg = at(w.off, 0.5), x.off_p99_deg = at(w.off, 0.99), x.off_worst_deg = w.off.back();
+    x.g = at(w.g, 0.5), x.zeroed_g = at(w.zeroed, 0.5);
+    for (int k = 0; k < 3; k++) x.accel[k] = at(w.accel[k], 0.5);
+  }
+  return n;
+}
+
 int kc_replay_checked(const kc_replay* r, int k, uint8_t* out, int cap, int* bytes) {
   const Replay::Checked& c = r->run.checked();
   const auto give = [&](int kind, const auto& rec) {
@@ -74,6 +137,7 @@ int kc_replay_checked(const kc_replay* r, int k, uint8_t* out, int cap, int* byt
   };
   int kind = 0;
   if (kind == 0 && c.clock != nullptr && c.clock->due) kind = give(KILO_WALK_RECORD_BOARD_CLOCK, c.clock->record());
+  if (kind == 0 && c.settle != nullptr) kind = give(KILO_WALK_RECORD_SETTLED, c.settle->record);
   if (kind == 0 && c.tilt != nullptr && c.tilt->gyro) kind = give(KILO_WALK_RECORD_TILT_EXPECTED, c.tilt->expected);
   if (kind == 0 && c.tilt != nullptr) kind = give(KILO_WALK_RECORD_TILT_RESIDUAL, c.tilt->residual);
   if (kind == 0 && c.joints != nullptr) kind = give(KILO_WALK_RECORD_JOINTS_EXPECTED, c.joints->expected);

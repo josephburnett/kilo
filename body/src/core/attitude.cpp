@@ -48,16 +48,26 @@ bool attitude_from_quat(const int16_t q[4], Attitude& out, int16_t* g) {
 // 16/16.4 = 40/41 ~= 999/1024 (2.4e-5 relative error; a shift beats a divide).
 static int16_t gyro_to_a16s(int16_t raw) { return (int16_t)(((int32_t)raw * 999) >> 10); }
 
+uint8_t gravity_agrees(const int16_t a[3], const int16_t g[3]) {
+  // a x g is as long as the sine of the angle between them, a . g as its cosine, both times the same length: what the
+  // accelerometer reads too much or too little of (its zeros are up to 5 % of a g off) falls out. |g| is 1.2 g at
+  // most (attitude_from_quat), so every product and sum below fits.
+  int32_t most = ((mul(a[0], g[0]) + mul(a[1], g[1]) + mul(a[2], g[2])) >> 14) * KILO_BOARD_IMU_SETTLED_COUNTS;
+  for (uint8_t i = 0; i < 3; i++) {
+    uint8_t j = i == 2 ? 0 : (uint8_t)(i + 1), k = (uint8_t)(3 - i - j);
+    int32_t c = mul(a[j], g[k]) - mul(a[k], g[j]);
+    if (c >= most || c <= -most) return 0;
+  }
+  return 1;
+}
+
 bool attitude_from_packet(const uint8_t* pkt, Attitude& out) {
   int16_t q[4], g[3];
   attitude_quat_q14(pkt, q);
   if (!attitude_from_quat(q, out, g)) return false;
-  // The accelerometer (bytes 16..21) at rest reads up, on the same axes and to the same scale.
-  out.agrees = 1;
-  for (uint8_t i = 0; i < 3; i++) {
-    int32_t d = (int32_t)be16(pkt + 16 + 2 * i) - g[i];
-    if (d > KILO_BOARD_IMU_SETTLED_COUNTS || d < -KILO_BOARD_IMU_SETTLED_COUNTS) out.agrees = 0;
-  }
+  int16_t a[3];
+  for (uint8_t i = 0; i < 3; i++) a[i] = be16(pkt + 16 + 2 * i);
+  out.agrees = gravity_agrees(a, g);
   // Body rates = d(roll)/dt and d(pitch)/dt of the angles above, so the
   // balance Kd term has the same sign as its Kp term. A positive rotation
   // about the sensor's x axis raises gy, so roll rate = +gx_gyro; a positive

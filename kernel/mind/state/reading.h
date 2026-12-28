@@ -28,7 +28,7 @@ inline bool board_moves_unfallen(uint8_t mode) { return board_moves(mode) && mod
 struct Reading {
   uint64_t at_us = 0;     // when it was taken: what every reader goes by
   uint64_t heard_us = 0;  // when it was read from the line: its record's time
-  bool settled = false;   // the board's attitude has settled since the board started (spec sources.gyro.attitude_settle_ms)
+  bool settled = false;   // its attitude is to be believed (cross/settle.h: some seconds after the board's start)
   uint32_t count = 0;  // TELEMETRY since the start, this one included (0: none yet)
   kilo_telemetry_t t{};
   bool any() const { return count != 0; }
