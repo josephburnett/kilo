@@ -56,3 +56,13 @@ def test_a_protocol_2_tricks_end_posture_is_what_was_asked():
     s = _stream((1.0, (0.0, 0.0)), begin, done, (1.0, (0.0, 0.0)))
     rows = states.said(s)
     assert (rows[0].asked, rows[-1].asked) == ("none", "sit")
+
+
+def test_how_far_his_attitude_is_from_the_postures_own():
+    """Each still stretch counts once, by its mean, signed: 3 deg more nose up than the model has him standing."""
+    pitch, roll = _rest("STAND", "stand")
+    s = _stream(P.SetPosture(epoch=0, posture=P.Posture.STAND), (8.0, (pitch - 3.0, roll)))
+    table = states.Table()
+    table.add("made", s, states.said(s))
+    (up, side), = table.errors["STANDING"]
+    assert abs(up - 3.0) < 0.1 and abs(side) < 0.1

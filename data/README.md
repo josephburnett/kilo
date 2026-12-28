@@ -61,6 +61,9 @@ prints them all, with what reads each. Of what he senses:
 | battery | `BATTERY_RAW`, 10 a second | `TELEMETRY` `batt_mv`, `BATTERY` |
 | camera | `FRAME` each picture's time, `RAW` one whole picture in 5 s, `EXPOSURE` the shutter time and gain the sensor chose, `CAMERA_COUNTERS` the frames whole and spoiled | `REDUCED`, `MOTION`, `BLOCKS` |
 
+What the arbiter was told, one thing at a time, is `TURN` (from format 20 on); who then had the body, `ACTIVITY`.
+How far his attitude is from the model's for the posture he is held to be in is `POSTURE_ERROR` (from 20 on).
+
 `STILL`, `RANGE`, `APPROACH` and `EXPOSURE` are written with the first reading
 and then when they change: the last one before a moment holds then.
 

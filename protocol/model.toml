@@ -792,6 +792,7 @@ before_pct = 40                # %: ...in the one he was in before, when several
 floor_min_mm = 40              # mm: lying in REST the distance sensor (its median) reads the floor from this ...
 floor_max_mm = 90              # mm: ...to this
 floor_fresh_ms = 2000          # ms: ...and that reading counts this long
+error_step_deg = 0.5           # deg: how far the attitude is from the posture's own is recorded again (POSTURE_ERROR) when it moved this much: chosen, well inside spread_deg
 
 # The distance reading (perception/range.h): one filter, and the zones it falls in. Walking forward and
 # otherwise he keeps different distances; each zone is entered under one number and left over another.

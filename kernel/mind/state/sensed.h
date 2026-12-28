@@ -66,10 +66,14 @@ struct Sensed {
 // The stage. sensed: what it made of the readings before.
 void state_estimate(const Body& body, const Reading& reading, const Prior& prior, const Sent& sent, Sensed* sensed);
 // What the stage says at that reading, as it is recorded: how still he is (STILL), how far off what is ahead is
-// (RANGE), whether it comes at him (APPROACH: when its state changes).
+// (RANGE), whether it comes at him (APPROACH: when its state changes), how far his attitude is from the model's for the
+// posture he is held to be in (POSTURE_ERROR: intent/estimate.h Residual).
 kilo_rec_still_t still_record(const Reading& reading, const Sensed& sensed);
 kilo_rec_range_t range_record(const Reading& reading, const Sensed& sensed);
 kilo_rec_approach_t approach_record(const Reading& reading, const Sensed& sensed);
+kilo_rec_posture_error_t posture_error_record(const Reading& reading, const Sensed& sensed);
+// Whether it is to be recorded after the one recorded last: it is of another state, or step_deg further off or nearer.
+bool moved(const kilo_rec_posture_error_t& a, const kilo_rec_posture_error_t& said, double step_deg);
 // A record that says something else than the one before it (STILL, RANGE: a change), whatever its tick.
 template <class T>
 bool says_else(const T& a, T b) {

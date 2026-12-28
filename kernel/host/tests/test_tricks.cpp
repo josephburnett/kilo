@@ -1066,9 +1066,8 @@ void test_every_move_says_what_he_stands_on() {
     WatchRig watch(body.clock, kBody);
     TrickPlayer player(link, body.clock, ring, kBody, still, watch);
     engine::Walker walker(link, body.clock, ring, kBody, still, watch);
-    state::Want want;
-    state::Owner owner(want);
-    request::Requests req(link, walker, player, owner, ring);
+    RequestRig asks(link, walker, player, watch, ring);
+    request::Requests& req = asks.req;
     behaviour::Alive a(link, req, ring, 7);
     for (int k = 0; k < (int)behaviour::AliveMove::kCount; k++) {
       behaviour::AliveMove mv = (behaviour::AliveMove)k;

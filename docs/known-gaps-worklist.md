@@ -375,7 +375,7 @@ numbers and titles).
 Where the code is not yet one path, one model and one stream.
 
 37. **The keys' screen is a second verdict.**
-    - Gap: keys play the original's tricks only if `engine/skill.h`'s own
+    - Gap: keys and the random mode play the original's tricks only if `engine/skill.h`'s own
       screen passes them; it disagrees with the predictor on four.
     - Why: one verdict for every move.
     - To close: the predictor's verdict; scratch and the push-up wait on
@@ -387,6 +387,8 @@ Where the code is not yet one path, one model and one stream.
       self-measurement's stance and its stand at the end. The way out of the
       calibration pose is judged on the model first and has no watch.
     - Why: these moves are never checked for tipping.
+      (Every one is asked of the request path, and a recording says which were
+      `UNCHECKED`.)
     - To close: every posture through the planner.
 
 40. **A frame from the board is stamped up to a loop pass late.**
@@ -476,7 +478,8 @@ Where the code is not yet one path, one model and one stream.
       sequence of Kilo; the watch compares a reading with a path made of those
       arrays, not one pose with another; the engine's moves still read the
       TELEMETRY the link hands them, not the pose; the head's tilt now
-      is worked out from the player's keys and the goals; the battery's
+      is worked out from the player's keys and the goals (`mind.cpp`), though
+      the last keys sent say it too (`state/pose.h`); the battery's
       empty mark is still read where no move table is given; the
       walking bench on the Pi has no body to plan on when built in; the
       remote keeps its own last posture asked as a fallback; the tick
@@ -765,16 +768,6 @@ Where the code is not yet one path, one model and one stream.
       crosses, when the feet slow and where he stands; the margin becomes
       what is missing, or goes.
 
-82. **The posture belief's error is kept but not recorded.**
-    - Gap: for every settled reading the belief holds how far the attitude
-      is from the model's (`intent/estimate.h` Residual), also when no
-      posture fits; no stream carries it. The laptop can make it again
-      (`kernel/host/core/replay.h`), but no tool scores it.
-    - Why: the sitting and standing attitudes drift with the body, and only
-      a change of state records one reading.
-    - To close: the residual over a recording from the replay, and the
-      learned attitudes scored from it.
-
 83. **Records that hold a copy of the board's reading.**
     - Gap: POSTURE (`pitch`, `roll`, `reflex`), BATTERY (`reading_mv`,
       `board_low`, `board_critical`)
@@ -972,12 +965,6 @@ Where the code is not yet one path, one model and one stream.
       shows IDLE there.
     - To close: the board sends the mode (a few bytes of its flash), or the
       value leaves the spec.
-
-161. **Off-balance plays are counted in three places.**
-    - Gap: `kilo.logs.boot` and `kilo.logs.watch` judge each play again in
-      Python beside the run card.
-    - Why: three counts of one thing can disagree.
-    - To close: both read the card's numbers.
 
 162. **Moves too far past what he has done to try.**
     - Gap: boxing, the high five, the hands up and the check-around hold
@@ -1192,3 +1179,42 @@ Where the code is not yet one path, one model and one stream.
       sentence need not.
     - To close: each command puts what it found in one structure, prints from
       it, and gives it with `--json`; its tests read that.
+
+200. **The board says one mode, and a low pack hides a fall in it.**
+    - Gap: the board's mode names the first of low pack, lost link, fallen,
+      streaming, limp (`body_mode`, `body/src/core/body.cpp`). On a low pack
+      it never says FALLEN or STREAM, so the mind's `reflex`
+      (`state/sensed.cpp`) is off while the fall reflex holds him, and the
+      arbiter does not say the board moves him. His lying is then known by
+      the attitude alone, once he lies still.
+    - Why: he is likeliest to fall when the pack gives out.
+    - To close: the fall as a flag of its own in `TELEMETRY` (board bytes,
+      item 46); until then `EVENT` FELL and LYING told to the estimate.
+
+201. **What counts as the board moving him is said three ways.**
+    - Gap: the arbiter counts STREAM, FALLEN, CALIB and BOOT
+      (`state/reading.h`), the state estimate STREAM and BOOT
+      (`intent/estimate.cpp`), the shake detectors STREAM, CALIB and BOOT
+      (`perception/imu.cpp`). FALLEN is left out of the last two because a
+      fallen Kilo is to be judged; CALIB in the estimate has no reason given.
+    - Why: three lists drift apart.
+    - To close: one list in `state/reading.h` and the exceptions named
+      there; a recording with C5 in it says whether CALIB belongs.
+
+202. **The Pi's planner bench asks the engines, not who has the body.**
+    - Gap: `kernel/src/kernel.cpp` runs its bench when the walker and the
+      trick player are idle, so also while the self-measurement streams.
+    - Why: a late pass there spoils a measurement.
+    - To close: it asks the arbiter for nobody (`Owner::card_busy`).
+
+203. **`TURN` and `REQUEST` both say who asked what.**
+    - Gap: a request is a `TURN` when the arbiter is asked and a `REQUEST`
+      when it is answered; asker, what, check and posture are in both.
+    - Why: two copies can disagree.
+    - To close: `REQUEST` keeps the answer (reason, words, id) and names its
+      turn; its readers take the rest from there.
+
+204. **The arbiter's budget is chosen, not measured.**
+    - Gap: `[stages]` gives it 100 us; it has run on the laptop only.
+    - Why: a budget nobody measured says nothing when it is passed.
+    - To close: `TIMES` of the first boot with format 20.

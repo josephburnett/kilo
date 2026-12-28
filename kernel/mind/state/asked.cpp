@@ -18,7 +18,7 @@ void Asking::ask(const uint8_t* goal, bool mind_moves) {
 void Asking::on_event(const kilo_event_t& e) {
   if (e.code == KILO_EVENT_FELL) left_ = Asked();
   else if (e.code == KILO_EVENT_LYING)  // the body's fall reflex lays him down (REST), then LIMP
-    left_ = {(uint8_t)KILO_POSTURE_REST, 0, (uint8_t)KILO_POSTURE_SOURCE_REFLEX, kNoAsker};
+    left_ = {(uint8_t)KILO_POSTURE_REST, 0, (uint8_t)KILO_POSTURE_SOURCE_REFLEX, kNobody};
 }
 
 void Asking::play_ended(bool done, uint8_t end, uint8_t asker) {

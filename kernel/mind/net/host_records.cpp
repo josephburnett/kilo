@@ -31,7 +31,7 @@ void fill_run_info(kilo_host_walk_info_t& w, const record::Run& r, uint32_t id, 
 bool HostServer::body_limp() const {
   const BodyState& b = link_.state();
   if (!b.has_telemetry || !link_.connected()) return true;  // no body: nothing can move
-  return b.telemetry.mode == KILO_MODE_LIMP || !(b.telemetry.flags & KILO_TELEMETRY_FLAGS_SERVOS_POWERED);
+  return state::servos_off(b.telemetry);
 }
 
 void HostServer::walk_list(uint32_t i, uint8_t seq, const uint8_t* p, uint64_t now) {
