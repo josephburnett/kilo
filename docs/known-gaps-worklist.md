@@ -1651,7 +1651,7 @@ Where the code is not yet one path, one model and one stream.
     - To close: each into its table of the spec, off the list.
 
 345. **The planned runs record what most chosen numbers need, and nothing works it out.**
-    - Gap: of 696 chosen numbers 381 wait for a score over what a planned run records
+    - Gap: of 699 chosen numbers 381 wait for a score over what a planned run records
       (`python -m kilo.numbers`; `records` in `data/plan.toml`). 17 of them have
       something from the recordings: six a score (`gains_told`), eleven how the bound
       or the wait stands to what it is held to (`bounds_told`, `waits_told`). None of the
