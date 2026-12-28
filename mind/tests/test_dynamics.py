@@ -6,6 +6,7 @@ joints it gave its servos played on the dynamics, and the tilt they predict agai
 
 from __future__ import annotations
 
+import json
 import math
 import subprocess
 import sys
@@ -49,17 +50,29 @@ def test_the_dynamics_are_nearer_to_him_than_the_plan(recorded, run):
     assert math.hypot(got["rms_pitch"], got["rms_roll"]) < math.hypot(plan["rms_pitch"], plan["rms_roll"]) + 0.1 * (what == "trick:table"), (got, plan)
 
 
-def test_the_dynamics_are_no_further_from_him_than_was_kept(capsys):
+def test_the_dynamics_are_no_further_from_him_than_was_kept():
     """Every recorded walk and play, a move together: no further off than data/model-accuracy.json has it, and [loops.readers]
     worse_*. Of the model Kilo has, so in a program of its own (the tests have the frozen one). A change that is to
     cost a move something says why and keeps the new figures (kilo model score --keep)."""
-    def check(*argv: str) -> subprocess.CompletedProcess:
-        return subprocess.run([sys.executable, "-m", "kilo.cli", "model", "score", "--check", "--procs", "2", *argv], capture_output=True, text=True)
+    def check(*argv: str) -> dict:
+        r = subprocess.run([sys.executable, "-m", "kilo.cli", "model", "score", "--check", "--json", "--procs", "2", *argv], capture_output=True, text=True)
+        assert r.stdout, r.stderr
+        return json.loads(r.stdout)
     as_it_is = check()
-    assert as_it_is.returncode == 0, as_it_is.stdout + as_it_is.stderr
+    assert as_it_is["moves"] and as_it_is["worse"] == []
     # it can tell: his mass 6 mm further forward (the model has it at -3), his servos 20 ms later (50), are worse
     for changed in ("com_x=3", "lag=70"):
-        assert check("--set", changed).returncode == 1, changed
+        got = check("--set", changed)
+        rows = {(r["move"], r["from"]): r for r in got["moves"]}
+        assert got["worse"], changed
+        for w in got["worse"]:  # (of the same runs, and further off than it may be)
+            assert w["axis"] in ("pitch", "roll") and rows[w["move"], w["from"]][w["axis"]] == w["off"] > w["most"] > w["kept"], (changed, w)
+
+
+def test_a_move_that_is_not_the_one_kept_is_told():
+    row = {"move": "hi", "from": "stand", "runs": 4, "ticks": 767, "pitch": 1.0, "roll": 1.0}
+    assert S.worse([row], [row]) == []
+    assert [(w["runs"], w["axis"], w["off"], w["kept"]) for w in S.worse([row | {"runs": 5}], [row])] == [(4, None, None, 1.0), (5, None, 1.0, None)]
 
 
 # ---- what any body on a floor does -------------------------------------------------------------------------

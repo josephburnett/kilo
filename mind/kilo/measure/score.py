@@ -337,24 +337,41 @@ def accuracy(rows: list[dict], name: str) -> list[dict]:
             for r in rows if (t := r["scores"][name])["n"]]
 
 
-def keep_accuracy(segs: list[Segment], now: list[dict], path: Path) -> None:
+def recorded(index: str) -> list[int]:
+    """The boots of a folder's index (kilo.logs.index) that have a recording."""
+    return [b["boot"] for b in json.loads(index).get("boots", []) if any(f.endswith(".krec") for f in b["files"])]
+
+
+def keep_accuracy(boots: list[int], now: list[dict], path: Path) -> None:
+    """``boots``: every one gone over, those without a move too: kilo.logs.refresh says which it lacks."""
     rows = ",\n  ".join(json.dumps(r) for r in now)
-    path.write_text(f'{{"boots": {json.dumps(sorted({s.boot for s in segs}))},\n "moves": [\n  {rows}\n]}}\n')
+    path.write_text(f'{{"boots": {json.dumps(sorted(boots))},\n "moves": [\n  {rows}\n]}}\n')
 
 
-def worse(now: list[dict], kept: list[dict]) -> list[str]:
-    """What the dynamics do worse than was kept, by more than [loops.readers] worse_*, over the same recordings."""
+def worse(now: list[dict], kept: list[dict]) -> list[dict]:
+    """What the dynamics do worse than was kept, by more than [loops.readers] worse_*, over the same recordings: a row a move
+    and axis. axis None: the move, its runs or its ticks are not those kept, so nothing says how good it is (off or kept
+    None: it was not made, or not kept)."""
     def by(rows: list[dict]) -> dict[tuple[str, str, int, int], dict]:
         return {(r["move"], r["from"], r["runs"], r["ticks"]): r for r in rows}
 
+    def row(k: tuple[str, str, int, int], axis: str | None, off: float | None, had: float | None, most: float | None) -> dict:
+        return {"move": k[0], "from": k[1], "runs": k[2], "ticks": k[3], "axis": axis, "off": off, "kept": had, "most": most}
+
     was, are = by(kept), by(now)
-    out = [f"{k}: {'kept and not made' if k in was else 'made and not kept'}" for k in was.keys() ^ are.keys()]
+    out = [row(k, None, are[k]["pitch"] if k in are else None, was[k]["pitch"] if k in was else None, None) for k in was.keys() ^ are.keys()]
     for k in was.keys() & are.keys():
         for axis in ("pitch", "roll"):
             most = was[k][axis] * (1 + P.LOOP_READERS_WORSE_SHARE) + P.LOOP_READERS_WORSE_DEG
             if are[k][axis] > most:
-                out.append(f"{k[0]} from {k[1]}: {axis} {are[k][axis]:.2f} deg off, kept {was[k][axis]:.2f}, at most {most:.2f}")
-    return sorted(out)
+                out.append(row(k, axis, are[k][axis], was[k][axis], round(most, 3)))
+    return sorted(out, key=lambda r: (r["move"], r["from"], r["runs"], r["ticks"], r["axis"] or ""))
+
+
+def worse_line(r: dict) -> str:
+    if r["axis"] is None:
+        return f"{r['move']} from {r['from']}, {r['runs']} runs, {r['ticks']} ticks: {'kept and not made' if r['off'] is None else 'made and not kept'}"
+    return f"{r['move']} from {r['from']}: {r['axis']} {r['off']:.2f} deg off, kept {r['kept']:.2f}, at most {r['most']:.2f}"
 
 
 def moves_table(rows: list[dict]) -> str:

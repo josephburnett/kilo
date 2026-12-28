@@ -1325,8 +1325,8 @@ Where the code is not yet one path, one model and one stream.
 261. **What the model says of a move has been timed on Kilo once, and never in a walk.**
     - Gap: one live reading (d16862ef, limp, not from a fetched recording): a slice of
       `move_make`, 64 rest steps, took up to 4.2 ms, and a pass of the loop at most 6.5 ms of
-      the tick's 20. The budgets of `move_make` and `move_predict` (7 and 5.5 ms) are the laptop's
-      times of every trick's slices scaled by it, with margin; `move_check`'s is chosen. With a walk
+      the tick's 20. The budgets of `move_make` and `move_predict` (7 and 5.5 ms) are chosen: the laptop's
+      times of every trick's slices scaled by it, with margin; so is `move_check`'s. With a walk
       on top while moves are made ahead a pass is estimated at up to about 11 ms: nothing has
       shown it. A stop's ways are followed with what each pass has left while
       the move plays; whether they are done before it ends is not known there.
@@ -1512,7 +1512,7 @@ Where the code is not yet one path, one model and one stream.
 
 321. **What he does when his motion sensor fails has only been tried on made-up failures.**
     - Gap: no recording has the board's `IMU_FAULT`. On the virtual board, whose code
-      is the board's, he stops and lies down in 2 to 4 s, unwatched, without balance and
+      is the board's, he stops and lies down in 2.3 to 4.1 s (held to `[loops.readers]` `sensor_down_s`), unwatched, without balance and
       without a fall reflex; the board takes 0.2 s to say it (10 ticks
       without a sample), and until then the last attitude is believed. Lying in
       REST his servos hold him, and the sensor is started again only once he is
@@ -1521,7 +1521,8 @@ Where the code is not yet one path, one model and one stream.
       balance until they let go.
     - Why: a fall on the way down is not felt by anybody.
     - To close: the first recording that has one (the run card's "gyro
-      faults"): how long it took, how he lay, whether the sensor came back.
+      faults"): how long it took, how he lay, whether the sensor came back, and how long
+      its start took (limp to `IMU_OK`: the virtual board takes a guess, 0.3 s).
 
 322. **Some log lines still stand beside a record.**
     - Gap: the lines of the battery, the Pi's supply, the camera and the card
@@ -1693,10 +1694,15 @@ Where the code is not yet one path, one model and one stream.
     - Why: too tight stops every fit, too wide lets a fault by.
     - To close: the servos fitted without each boot in turn, and each move's rms with it.
 
-373. **The dynamics do not explain two sitting moves.**
-    - Gap: the pee sitting (three plays, boots 20 and 21) is 24° rms off in pitch and 20 in roll,
-      `alive_check_around_sit` 16 in pitch; what the keys say is nearer in the pee (19 and 13). Each is
-      of the body before the new battery.
-    - Why: he fell or was held in them, or the dynamics fall where he did not: nobody has looked.
+373. **The dynamics do not explain several moves, most of them sitting.**
+    - Gap: `data/model-accuracy.json` has these far off, ° rms in pitch and roll: the pee sitting (three
+      plays, boots 20 and 21) 24.3 and 20.1, `alive_check_around_sit` (one) 15.7 and 1.1,
+      `alive_sit` from standing (one) 20.6 and 1.4 (sitting, 48: 3.9 and 2.3), `hi` from sitting (one) 4.1 and 15.2 and from
+      standing (four) 1.7 and 8.5, the face wash sitting (three) 5.7 and 5.9, `wave_head` (two) 5.9 and 1.1,
+      the righting off his back (three) 6.1 and 20.0, `pop` (one) 4.3 and 80.6. What the keys say is
+      nearer in the pee (19 and 13). The rear-ups are items 149 and 370. For these rows the test
+      that holds the dynamics to their figures holds nothing that means anything.
+    - Why: he fell or was held in them, or the dynamics fall where he did not, or in the get-ups the
+      reflection of item 290 is in the figure: nobody has looked.
     - To close: the plays read by half seconds as boot 34's rear-up in item 370, and the owner's
       notes of those boots.

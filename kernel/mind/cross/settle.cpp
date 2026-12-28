@@ -22,21 +22,30 @@ bool gravity_agrees(const ModelNumbers& n, const double accel[3], double pitch, 
   return read.x * up.x + read.y * up.y + read.z * up.z > 0 && d_fabs(off->pitch) < most && d_fabs(off->roll) < most;
 }
 
-// The reading before against the newest sample of its tick. It speaks for the ticks up to the reading after it, `step`, but
-// for no more than lie between two at rest: what was lost was not compared.
-void Settle::compare(const ModelNumbers& n, const Samples& raw, int step) {
-  int i = raw.size() - 1;
-  while (i >= 0 && raw[i].tick > tick_) i--;
-  if (i < 0 || raw[i].tick != tick_ || !raw[i].raw) return;
-  Gravity off;
-  const bool agrees = gravity_agrees(n, raw[i].accel, pitch_, roll_, &off);
-  agreed_ticks_ = agrees ? agreed_ticks_ + (step < kReadingTicks ? step : kReadingTicks) : 0;
-  record.compared = u16(record.compared + 1u);
-  if (agrees && record.failed != 0) return;  // (the last that failed stays said)
-  if (!agrees) record.failed = u16(record.failed + 1u);
-  record.off_tick = (uint16_t)tick_;
-  record.off_pitch = q8(off.pitch), record.off_roll = q8(off.roll);
-  record.gravity = (uint16_t)d_iround(off.g * 1000);
+// Every sample since the reading before (its own tick's too) up to this one, whose own is still to come: the newest of each
+// tick, as the board counts. Of the tick between two readings the attitude is taken halfway; over a longer gap it is not known,
+// and only the reading's own sample is compared.
+void Settle::compare(const ModelNumbers& n, const Samples& raw, int64_t tick, double pitch, double roll) {
+  const int64_t over = tick - tick_, until = over <= kReadingTicks ? tick : tick_ + 1;
+  const Up from = up_of(pitch_, roll_), to = up_of(pitch, roll);
+  int i = raw.size();
+  while (i > 0 && raw[i - 1].tick >= tick_) i--;
+  for (; i < raw.size() && raw[i].tick < until; i++) {
+    const Sample& x = raw[i];
+    if (!x.raw || x.older) continue;
+    const double u = (double)(x.tick - tick_) / (double)over;
+    double at_pitch, at_roll;
+    attitude_of({from.x + u * (to.x - from.x), from.y + u * (to.y - from.y), from.z + u * (to.z - from.z)}, &at_pitch, &at_roll);
+    Gravity off;
+    const bool agrees = gravity_agrees(n, x.accel, at_pitch, at_roll, &off);
+    agreed_ticks_ = agrees ? agreed_ticks_ + 1 : 0;
+    record.compared = u16(record.compared + 1u);
+    if (agrees && record.failed != 0) continue;  // (the last that failed stays said)
+    if (!agrees) record.failed = u16(record.failed + 1u);
+    record.off_tick = (uint16_t)x.tick;
+    record.off_pitch = q8(off.pitch), record.off_roll = q8(off.roll);
+    record.gravity = (uint16_t)d_iround(off.g * 1000);
+  }
 }
 
 void settle(const state::Body& body, const state::Reading& r, const Samples& raw, const BoardClock& clock, const BoardProto& board, Settle* s) {
@@ -45,6 +54,7 @@ void settle(const state::Body& body, const state::Reading& r, const Samples& raw
   const bool flag = board.tells_settling() && (r.t.flags & KILO_TELEMETRY_FLAGS_SETTLING);
   const bool fault = state::sensor_failed(r.t);
   const int step = (int16_t)(uint16_t)(r.t.tick - s->raw_tick_);
+  const double pitch = from_a16((double)r.t.pitch), roll = from_a16((double)r.t.roll);
   s->due = false;
   // the first reading, or the board started again; or its sensor alone did
   const bool first = !s->any_ || step < 0, again = !first && ((flag && !s->flag_ && s->settled) || (s->failed() && !fault));
@@ -59,12 +69,12 @@ void settle(const state::Body& body, const state::Reading& r, const Samples& raw
     s->due = true;
   } else {
     s->waited_ += (uint32_t)step;
-    if (!s->settled || s->unproven()) s->compare(n, raw, step);
+    if (!s->settled || s->unproven()) s->compare(n, raw, clock.clock.tick(), pitch, roll);
   }
   s->flag_ = flag;
   s->raw_tick_ = r.t.tick;
   s->tick_ = clock.clock.tick();
-  s->pitch_ = from_a16((double)r.t.pitch), s->roll_ = from_a16((double)r.t.roll);
+  s->pitch_ = pitch, s->roll_ = roll;
 
   uint8_t how = s->record.how;
   if (fault) {
@@ -76,7 +86,7 @@ void settle(const state::Body& body, const state::Reading& r, const Samples& raw
     } else if (flag) {  // (its own most is the same, so it says so sooner)
       if (s->waited_ >= most) how = KILO_SETTLED_HOW_TAKEN;
     } else {  // it believes the attitude: they agreed, or the most is over there
-      const bool agreed = s->agreed_ticks_ + kReadingTicks >= n.board_imu.settled_ticks;  // (this reading's own sample is still to come)
+      const bool agreed = s->agreed_ticks_ + 1 >= n.board_imu.settled_ticks;  // (this reading's own sample is still to come)
       how = agreed ? KILO_SETTLED_HOW_AGREED : !s->began_ ? KILO_SETTLED_HOW_UNSEEN
             : s->waited_ + kSeenLateTicks > most ? KILO_SETTLED_HOW_TAKEN : KILO_SETTLED_HOW_AGREED;
     }

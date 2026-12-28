@@ -60,6 +60,7 @@ def add_parser(sub: Any) -> None:
                                                         "what --check holds it to from then on")
     sc.add_argument("--check", action="store_true", help="what the model (as changed by --set) does worse than was kept, over the same boots; "
                                                          "fails if anything is")
+    sc.add_argument("--json", action="store_true", help="as data: the boots, a row a move, and with --check what is worse")
     sc.add_argument("--fit", metavar="NAMES", help="find the numbers that predict the fit set best, e.g. "
                                                   "imu_pitch,imu_roll,com_x (slow: minutes)")
     sc.add_argument("--procs", type=int, default=0, help="threads (default: half the CPUs, at most 8)")
@@ -255,11 +256,14 @@ def report(before: dict, after: dict) -> str:
 def score_cmd(args: argparse.Namespace) -> int:
     """``kilo model score``: the table of kilo.measure.score, for the model as it is (and as changed by
     --set, or as fitted by --fit)."""
+    from kilo.logs.index import INDEX
     from kilo.measure import score as SC
     from kilo.planner.model import BodyModel
 
     if args.keep and (args.files or args.set or args.fit or args.check) or args.check and (args.files or args.fit):
         raise ValueError("--keep and --check: of the model, over every recording")
+    if args.json and (args.fit or args.runs):
+        raise ValueError("--json: the moves' rows, without --fit and --runs")
     segs = SC.load_segments(args.files or None, tricks=True)
     kept = json.loads(SC.accuracy_file().read_text()) if args.check else {}
     if args.check:
@@ -294,16 +298,20 @@ def score_cmd(args: argparse.Namespace) -> int:
             print(f"  {k:<10} {out.start[k]:8.2f} -> {out.values[k]:8.2f}   boots: median {sp['median']:.2f} "
                   f"+- {sp['pm']:.2f} ({len(sp['boots'])} boots)   {SC.PARAMS[k][1]}")
         preds["fitted"] = ev.predict(fitted)
+    rows = SC.by_move(segs, preds)
+    now = SC.accuracy(rows, "changed" if changed else "the model")
+    worse = SC.worse(now, kept["moves"]) if args.check else []
+    if args.keep:
+        SC.keep_accuracy(SC.recorded((SC.accuracy_file().parent / INDEX).read_text()), now, SC.accuracy_file())
+    if args.json:
+        print(json.dumps({"boots": sorted({s.boot for s in segs}), "moves": now, "worse": worse}))
+        return EXIT_ERR if worse else EXIT_OK
     print("rms of (read - predicted), degrees, pitch / roll; the predictions are the dynamics' with the board's own "
           "code before them, \"the planner's own\" is what each POSE said")
-    print(SC.table(segs, preds) if args.runs else SC.moves_table(SC.by_move(segs, preds)))
-    now = SC.accuracy(SC.by_move(segs, preds), "changed" if changed else "the model")
-    if args.keep:
-        SC.keep_accuracy(segs, now, SC.accuracy_file())
-    if args.check and (lines := SC.worse(now, kept["moves"])):
-        print("worse than was kept (kilo model score --keep):", *lines, sep="\n  ")
-        return EXIT_ERR
-    return EXIT_OK
+    print(SC.table(segs, preds) if args.runs else SC.moves_table(rows))
+    if worse:
+        print("worse than was kept (kilo model score --keep):", *map(SC.worse_line, worse), sep="\n  ")
+    return EXIT_ERR if worse else EXIT_OK
 
 
 def fit_cmd(args: argparse.Namespace) -> int:

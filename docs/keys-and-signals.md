@@ -78,8 +78,8 @@ key is refused.
 **When his motion sensor has failed.** The board says so. Nothing can then
 tell him whether he does what the model says, and the board neither balances
 nor feels a fall. Whatever he is doing, on his feet or sitting, his eyes give
-the refused signal and he lies down as A7 lays him down, 2 to 4 seconds in
-all; a trick, a walk or the random mode under way is first stopped the way a
+the refused signal and he lies down as A7 lays him down, 2 to 4.5 seconds in
+all (`[loops.readers]` `sensor_down_s`); a trick, a walk or the random mode under way is first stopped the way a
 key stops it. A get-up under way gives up and he is limp, and so he is, with
 the "gave up" signal, if there is no way down from the pose he is in. Lying,
 he stays as he is. Frozen by C7 he holds still until B6 or A7 is pressed, and
@@ -90,9 +90,10 @@ Until the sensor works again only A7 (and C7, and maintenance) does what it
 says, and limp not even that: the other move keys are refused.
 To get him back, make him limp, for only then does his board start the sensor again:
 press A7 and leave him alone for 3 seconds. Without a key he goes limp by himself after
-2 minutes, and `kilo maintenance on` does it too. Then wait about 15 seconds and
-press B6: he stands up if the sensor works again. If his eyes give the refused signal, it does not
-yet; the board goes on trying every 5 seconds while he is limp. If he still will not
+2 minutes, and `kilo maintenance on` does it too. Limp, his board starts the
+sensor at once (how long that takes on him nobody has timed), and then believes what it says after 10 seconds
+at the latest (`[board_imu]` `settled_most_ticks`). Then press B6: he stands up if the sensor works again. If
+his eyes give the refused signal, it does not yet; the board goes on trying every 5 seconds while he is limp. If he still will not
 stand after a minute, switch him off and on with him lying still.
 
 **Maintenance.** For charging him or working on him, from the laptop:

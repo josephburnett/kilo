@@ -1098,6 +1098,25 @@ void test_lying_with_no_board() {
   }
 }
 
+// The line closed: whether he is limp is what the last reading said, in every answer that has it.
+void test_limp_with_the_line_closed() {
+  for (const bool limp : {false, true}) {
+    ServedRig r;
+    r.start();
+    r.body.support = 0xF;
+    r.key(0x02, 200);  // B6
+    CHECK(r.until_posture(KILO_POSTURE_STAND));
+    if (limp) CHECK(r.mind.requests().posture(request::Asker::Laptop, "limp", -1, "test").accepted);
+    r.run_ms(3000);
+    r.body.serial.failed = true;
+    r.run_ms(KILO_BODY_LOST_MS + 100);
+    kilo_host_maintenance_status_t st = {};
+    CHECK(!r.mind.link().connected() && r.mind.maintenance(2, &st) == nullptr);
+    const kilo_host_lying_t l = r.mind.lie_down(false);
+    CHECKF((l.limp != 0) == limp && (st.limp != 0) == limp, "limp %d: LYING %u, MAINTENANCE_STATUS %u", (int)limp, l.limp, st.limp);
+  }
+}
+
 // Stopped by C7 on the way down it says so; asked again, he goes on down, as by A7.
 void test_c7_as_he_is_laid_down() {
   MindConfig cfg = MindRig::remote_cfg();
@@ -1673,6 +1692,7 @@ int main() {
       CASE(test_frozen_holds_everybody_else),
       CASE(test_c7_in_maintenance),
       CASE(test_lying_with_no_board),
+      CASE(test_limp_with_the_line_closed),
       CASE(test_c7_as_he_is_laid_down),
       CASE(test_lying_is_one_answer),
       CASE(test_he_stays_lying_after_a_start),

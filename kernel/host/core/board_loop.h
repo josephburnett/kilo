@@ -9,6 +9,7 @@
 #include <stdint.h>
 #include <vector>
 #include "../../../body/test/virtual_board.h"
+#include "board_main.h"
 #include "core.h"
 #include "planner/model.h"
 
@@ -35,7 +36,7 @@ class BoardLoop {
   decltype(&vb_attitude) attitude_;
   decltype(&vb_correct) correct_;
   decltype(&vb_receive) receive_;
-  decltype(&vb_tick) tick_;
+  decltype(&vb_main) tick_;
   decltype(&vb_take) take_;
   decltype(&vb_says) says_;
   uint8_t seq_ = 0;

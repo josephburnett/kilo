@@ -1606,7 +1606,8 @@ for how in ("trick", "walk", "stand", "start"):
         r.some("REQUEST", what=W.RELEASE, reason=Q.NO_SENSOR)
     check(r.mind_sent(P.SetPosture)[-1].posture == P.Posture.REST, f"{how}: rested")
     took = (events.plays(r.s)[-1].end_us - at) / 1e6
-    check(2 <= took < 4.5, f"{how}: lying after {took:.1f} s (docs/keys-and-signals.md: 2 to 4)")
+    least, most = P.LOOP_READERS_SENSOR_DOWN_S
+    check(least <= took <= most, f"{how}: lying after {took:.1f} s, not in {least} to {most}")
     print(f"   {how}: stopped, and lying {took:.1f} s after the sensor failed")
 EOF
 }

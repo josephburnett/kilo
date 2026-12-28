@@ -22,8 +22,6 @@ def test_the_table_counts_every_number_once():
     total = sum(rows.values(), Counter())
     assert sum(total.values()) == len(P.STANDING) and total == Counter(word for word, _ in P.STANDING.values())
     assert rows["loops.still"]["MEASURED"] >= 3 and rows["battery"]["LEARNED"] > 10
-    # of the stages' budgets only what a slice of a move costs has been seen on Kilo
-    assert {k for k, (word, _) in P.STANDING.items() if k.startswith("stages.") and word == "MEASURED"} == {"stages.move_make.budget_us", "stages.move_predict.budget_us"}
 
 
 def test_every_chosen_number_is_found_by_its_item(capsys):

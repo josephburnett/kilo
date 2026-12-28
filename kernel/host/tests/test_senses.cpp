@@ -507,6 +507,14 @@ void test_the_way_back_from_a_failed_sensor(const Back& way) {
   const uint32_t took = (uint32_t)((r.body.clock.t - asked) / 1000u);
   CHECKF(limp() && took >= way.not_before_ms, "%s: limp %d after %u ms", way.name, (int)limp(), took);
   CHECKF(r.body.imu_fault && r.posture_goal() == KILO_POSTURE_LIMP, "%s: made limp by the mind", way.name);
+  // B6 before the sensor is back is refused, and he stays limp, or the board would try it no more
+  const size_t keys = r.recs().keys.size();
+  r.press("B6");
+  r.run_ms(200);
+  const Records recs = r.recs();
+  CHECKF(recs.keys.size() > keys && recs.last("B6", KILO_KEY_OUTCOME_REFUSED, he.now.owner.maintenance() ? KILO_KEY_REASON_MAINTENANCE : KILO_KEY_REASON_NO_SENSOR),
+         "%s: B6 while he is limp", way.name);
+  CHECKF(limp() && r.body.imu_fault && r.posture_goal() == KILO_POSTURE_LIMP, "%s: and he stays limp", way.name);
   r.run_ms(2000);
   CHECKF(!r.body.imu_fault && he.now.reading.settled && !he.now.reading.failed(), "%s: the sensor started again", way.name);
   const std::vector<uint8_t> want = {KILO_SETTLED_HOW_UNSEEN, KILO_SETTLED_HOW_PROVEN, KILO_SETTLED_HOW_FAULT, KILO_SETTLED_HOW_WAITS, KILO_SETTLED_HOW_AGREED};

@@ -249,8 +249,6 @@ class Mind final : public LinkListener,
   void say_settled();
   void sensor_failed();
   void blind_step();
-  // Off the floor by what was asked of him: on his feet, seated, or in a move. Not lying, limp or fallen, nor when the
-  // board alone says how he is and holds a pose it does not balance in (left lying before this mind began).
   void own_move(double seconds_long);
   const ModelNumbers::Loops::Mind& waits() const { return kilo_.body.numbers.loops.mind; }
   const ModelNumbers::Loops::Percepts& touches() const { return kilo_.body.numbers.loops.percepts; }
