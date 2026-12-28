@@ -663,6 +663,7 @@ worse_sds = 1.0                # what it leaves of the boots left out may be thi
 draws = 200                    # that spread is over the boots drawn again this many times ...
 draws_min_boots = 3            # ...of this many boots at least
 own_turn_tol_dps = 0.1         # deg/s: a gait's own turn this close to the model's is the model's
+share_tol = 0.01               # ...the share he turns of what his feet ask, this close or within two of its spreads
 
 # How far the board corrects him in the poses he holds (kernel/mind/learn/held.h, on the laptop only). Chosen by hand.
 [loops.held]

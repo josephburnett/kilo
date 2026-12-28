@@ -81,10 +81,10 @@ def text(rows: list[dict[str, Any]]) -> str:
 
 
 def main(args: Any) -> int:
-    from kilo.logs import battery, flight
+    from kilo.logs import flight
 
     plays: list[dict[str, Any]] = []
-    for path in battery.recordings(args.files or ["data"]):
+    for path in flight.recordings(args.files or ["data"]):
         try:
             s = flight.load(path)
         except (ValueError, OSError) as e:

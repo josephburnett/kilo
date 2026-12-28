@@ -219,6 +219,25 @@ def learn_turn(kept: Any, learned: str) -> tuple[str, list[Any], list[str]]:
     return learned, out, []
 
 
+def learn_shares(kept: Any, learned: str) -> tuple[str, list[Any], list[str]]:
+    """[learning] share_learn: the share of what his feet ask of two wheels that he turns, steered and in place: the line of
+    ``turning``, where the wheels spread enough for one. The other gaits' are borrowed from the walk's ([model.about])."""
+    from kilo.logs import learning
+
+    model, facts, out = live_model(learned), of_kept(kept), []
+    rows = [r for f in facts for r in f.rows]
+    for g in turning(facts, model):
+        fit, o = g.get("fit"), core.struct("kl_held_out")()
+        core.lib().kl_turning_held_out(model.on_the_pi(), _stretches(rows), len(rows), g["gait"].encode(), g["motion"] == "turn", C.byref(o))
+        sd = (fit or {}).get("frac_sd")
+        out.append(learning.Shows(
+            f"model.travel.{g['gait']}_{'turn' if g['motion'] == 'turn' else 'steer'}_frac", "share_learn", sorted(g["boots"]) if fit else [],
+            g["stretches"] if fit else 0, "turns in place" if g["motion"] == "turn" else "straight stretches, steered or trimmed", "deg/s",
+            g["model_frac"], fit["frac"] if fit else None, sd, tol=max(2 * (sd or 0.0), P.LOOP_EVIDENCE_SHARE_TOL), digits=2,
+            leaves=learning.leaves_of(o) if fit else {}))
+    return learned, out, []
+
+
 def learn_ground(kept: Any, learned: str) -> tuple[str, list[Any], list[str]]:
     """[learning] ground_learn: how far each gait goes of its feet's push: the mean over the boots of the walks that count."""
     from kilo.logs import learning

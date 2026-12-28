@@ -465,13 +465,12 @@ Where the code is not yet one path, one model and one stream.
     - Gap: the numbers a refresh learns each have their residual on the
       boots they were not learned from beside them (`[evidence]` in
       `protocol/learned.toml`), and one that got worse is told and not written. The
-      ones a person types from a report (`[learning]` `share_fit`, `rock_fit`,
-      `body_fit`: the steer and turn shares, the trot's rock, the servos' answer,
-      the centre of mass, the sway) have none there: what they leave of the
+      ones a person types from a report (`[learning]` `rock_fit`, `body_fit`: the
+      trot's rock, the servos' answer, the centre of mass, the sway) have none there: what they leave of the
       boots held out is in their `[model.about]` words or nowhere.
     - Why: a number can get better for the newest run and worse for the
       rest, unseen.
-    - To close: those three fits as stages the refresh runs, or that their
+    - To close: those two fits as stages the refresh runs, or that their
       command writes the evidence of.
 
 44. **Body numbers typed outside the spec.**

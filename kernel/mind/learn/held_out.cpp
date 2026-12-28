@@ -6,77 +6,57 @@
 namespace kilo {
 namespace learn {
 
-namespace {
-struct Left {
-  double square = 0, n = 0;
-};
-
-double rms(const std::vector<Left>& of) {
-  Left all;
-  for (const Left& l : of) all.square += l.square, all.n += l.n;
+double rms_of(const std::vector<LeftOver>& of) {
+  LeftOver all;
+  for (const LeftOver& l : of) all.square += l.square, all.n += l.n;
   return all.n > 0 ? sqrt(all.square / all.n) : NAN;
 }
 
-double sd_of(const std::vector<Left>& boots) {
+double sd_of(const std::vector<LeftOver>& boots) {
   if (boots.size() < (size_t)KILO_LOOP_EVIDENCE_DRAWS_MIN_BOOTS) return NAN;
   SeededRandom chance(1);
   Values draws;
   for (int i = 0; i < KILO_LOOP_EVIDENCE_DRAWS; i++) {
-    std::vector<Left> again;
+    std::vector<LeftOver> again;
     for (size_t k = 0; k < boots.size(); k++) again.push_back(boots[(size_t)(chance.random() * (double)boots.size())]);
-    draws.push_back(rms(again));
+    draws.push_back(rms_of(again));
   }
   return spread_of_draws(draws);
 }
 
-// fit(k): the number without boot k (null: with none left out); miss(value, k): what it leaves of boot k.
-template <class V, class Fit, class Miss>
-HeldOut hold(size_t n, const V& told, const V& nothing, Fit fit, Miss miss) {
-  HeldOut o;
-  o.boots = (int)n;
-  std::vector<Left> left, as_told, none;
-  for (size_t k = 0; k < n; k++) {
-    if (n > 1) left.push_back(miss(fit(k), k));
-    as_told.push_back(miss(told, k)), none.push_back(miss(nothing, k));
-  }
-  o.left_out = rms(left), o.left_out_sd = sd_of(left), o.told = rms(as_told), o.nothing = rms(none);
-  return o;
-}
-}  // namespace
-
 HeldOut held_out(const Values& boots, Middle by, double told) {
-  return hold(
+  return each_left_out(
       boots.size(), told, 0.0,
       [&](size_t k) {
         Values others = boots;
         others.erase(others.begin() + (long)k);
         return by == Middle::Mean ? mean(others) : median(others);
       },
-      [&](double v, size_t k) { return Left{(boots[k] - v) * (boots[k] - v), 1}; });
+      [&](double v, size_t k) { return LeftOver{(boots[k] - v) * (boots[k] - v), 1}; });
 }
 
 HeldOut held_out(const std::vector<SagSums>& boots, const std::array<double, kLoads>& told) {
   using Sags = std::array<double, kLoads>;
-  return hold(
+  return each_left_out(
       boots.size(), told, Sags{},
       [&](size_t k) {
         std::vector<SagSums> others = boots;
         others.erase(others.begin() + (long)k);
         return sag(others).mv;
       },
-      [&](const Sags& mv, size_t k) { return Left{std::max(0.0, sag_leaves(boots[k], mv)), boots[k].n}; });
+      [&](const Sags& mv, size_t k) { return LeftOver{std::max(0.0, sag_leaves(boots[k], mv)), boots[k].n}; });
 }
 
 HeldOut held_out(const std::vector<Miss>& misses) {
-  std::map<uint32_t, Left> left, none;
+  std::map<uint32_t, LeftOver> left, none;
   for (const Miss& m : misses) {
     left[m.boot].square += m.off * m.off, left[m.boot].n++;
     none[m.boot].square += m.nothing * m.nothing, none[m.boot].n++;
   }
-  std::vector<Left> l, n;
+  std::vector<LeftOver> l, n;
   for (const auto& [boot, x] : left) l.push_back(x), n.push_back(none[boot]);
   HeldOut o;
-  o.boots = (int)l.size(), o.left_out = rms(l), o.left_out_sd = sd_of(l), o.nothing = rms(n);
+  o.boots = (int)l.size(), o.left_out = rms_of(l), o.left_out_sd = sd_of(l), o.nothing = rms_of(n);
   return o;
 }
 

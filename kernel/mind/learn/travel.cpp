@@ -10,6 +10,7 @@ namespace learn {
 
 namespace {
 constexpr double kTickS = KILO_TICK_MS / 1000.0;
+constexpr double kSpreadMinDps = KILO_LOOP_TRAVEL_SPREAD_MIN_DPS;
 constexpr size_t kMinTicks = KILO_LOOP_TRAVEL_MIN_TICKS;
 
 int gait_index(const std::string& name) {
@@ -67,6 +68,11 @@ Trend trend(const std::vector<FromBoot>& from, double least_spread, int slope_di
   return t;
 }
 
+// A stretch of that gait and motion whose turn and wheels are known, and what it weighs.
+bool turns(const Stretch& s, int gait, Motion mo) {
+  return gait_index(s.gait) == gait && motion_of(s.direction) == mo && !isnan(s.yaw) && !isnan(s.wheels);
+}
+double weight_of(const Stretch& s) { return std::min(s.seconds, (double)KILO_LOOP_TRAVEL_WEIGHT_MAX_S); }
 }  // namespace
 
 std::vector<Stretch> stretches_of(const Walk& w, double offset, const planner::BodyModel& m) {
@@ -139,7 +145,7 @@ std::vector<Turning> turning(const std::vector<Stretch>& all, const planner::Bod
       std::map<uint32_t, std::pair<double, double>> own;  // weighted sum, weight
       double weights = 0, off = 0, square = 0;
       for (const Stretch& s : all) {
-        if (gait_index(s.gait) != g || motion_of(s.direction) != mo || isnan(s.yaw) || isnan(s.wheels)) continue;
+        if (!turns(s, g, mo)) continue;
         if (!s.clocked) {
           t.unclocked++;
           continue;
@@ -147,7 +153,7 @@ std::vector<Turning> turning(const std::vector<Stretch>& all, const planner::Bod
         t.stretches++;
         t.seconds += s.seconds;
         t.wheels_least = fmin(t.wheels_least, s.wheels), t.wheels_most = fmax(t.wheels_most, s.wheels);
-        const double w = std::min(s.seconds, (double)KILO_LOOP_TRAVEL_WEIGHT_MAX_S), his = own_yaw(m, s);
+        const double w = weight_of(s), his = own_yaw(m, s);
         const double o = s.yaw - model_yaw(m, s.gait, mo, s.wheels);
         weights += w, off += o * w, square += o * o * w;
         own[s.boot].first += his * w, own[s.boot].second += w;
@@ -165,7 +171,7 @@ std::vector<Turning> turning(const std::vector<Stretch>& all, const planner::Bod
         t.seconds = rounded(t.seconds, 1);
         t.own = rounded(mean(boots), 2), t.own_sd = rounded(sd(boots), 2);
         t.off = rounded(off / weights, 2), t.off_rms = rounded(sqrt(square / weights), 2);
-        t.by_wheels = trend(by_wheels, KILO_LOOP_TRAVEL_SPREAD_MIN_DPS, 3, 2);
+        t.by_wheels = trend(by_wheels, kSpreadMinDps, 3, 2);
         t.by_speed = trend(by_speed, KILO_LOOP_TRAVEL_SPREAD_MIN_MM_S, 4, 2);
         t.by_pack = trend(by_pack, KILO_LOOP_TRAVEL_SPREAD_MIN_V, 2, 1);
       }
@@ -173,6 +179,31 @@ std::vector<Turning> turning(const std::vector<Stretch>& all, const planner::Bod
     }
   }
   return out;
+}
+
+HeldOut turning_held_out(const std::vector<Stretch>& all, const planner::BodyModel& m, int gait, Motion mo) {
+  std::map<uint32_t, std::vector<Point>> by;
+  for (const Stretch& s : all)
+    if (turns(s, gait, mo) && s.clocked) by[s.boot].push_back({s.wheels, s.yaw, weight_of(s)});
+  std::vector<const std::vector<Point>*> boots;
+  for (const auto& b : by) boots.push_back(&b.second);
+  Weighted told, nothing;
+  told.any = nothing.any = true;
+  told.slope = engine::model_wheel_share(m, gait, mo), told.at0 = engine::model_own_dps(m, gait, mo);
+  return each_left_out(
+      boots.size(), told, nothing,
+      [&](size_t k) {
+        std::vector<Point> others;
+        for (size_t i = 0; i < boots.size(); i++)
+          if (i != k) others.insert(others.end(), boots[i]->begin(), boots[i]->end());
+        return weighted_line(others, kSpreadMinDps);
+      },
+      [&](const Weighted& l, size_t k) {
+        LeftOver left;
+        if (!l.any) return left;
+        for (const Point& p : *boots[k]) left.square += p.weight * (p.y - l.slope * p.x - l.at0) * (p.y - l.slope * p.x - l.at0), left.n += p.weight;
+        return left;
+      });
 }
 
 bool ground_counts(double commanded_mm, double ground_err) {

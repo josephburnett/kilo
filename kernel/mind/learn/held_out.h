@@ -26,6 +26,27 @@ struct HeldOut {
   double nothing = NAN;      // by 0
 };
 
+// What a number leaves of a boot: the sum of the squares, and of how much.
+struct LeftOver {
+  double square = 0, n = 0;
+};
+double rms_of(const std::vector<LeftOver>& boots);
+double sd_of(const std::vector<LeftOver>& boots);  // over the boots drawn again
+
+// Of n boots, for any number V: fit(k) is it without boot k, miss(value, k) what it leaves of boot k (n 0: it cannot say).
+template <class V, class Fit, class Leaves>
+HeldOut each_left_out(size_t n, const V& told, const V& nothing, Fit fit, Leaves miss) {
+  HeldOut o;
+  o.boots = (int)n;
+  std::vector<LeftOver> left, as_told, none;
+  for (size_t k = 0; k < n; k++) {
+    if (n > 1) left.push_back(miss(fit(k), k));
+    as_told.push_back(miss(told, k)), none.push_back(miss(nothing, k));
+  }
+  o.left_out = rms_of(left), o.left_out_sd = sd_of(left), o.told = rms_of(as_told), o.nothing = rms_of(none);
+  return o;
+}
+
 // A number that is the middle of the boots' own.
 enum class Middle : uint8_t { Mean, Median };
 HeldOut held_out(const Values& boots, Middle by, double told);

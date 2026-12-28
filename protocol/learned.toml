@@ -1,7 +1,7 @@
 # The one model of Kilo, the part learned from his recordings. Tools write it, in place, keeping these comments;
 # it is the kept output of the stages of [learning] (streams.toml), each number set by one of them:
-#   python -m kilo.logs refresh          [battery], [limits] and [evidence] below and, with --write, [model.travel] *_yaw_dps and
-#                                        *_ground_frac (every fetch ends with it)
+#   python -m kilo.logs refresh          [battery], [limits] and [evidence] below and, with --write, [model.travel] *_yaw_dps,
+#                                        *_ground_frac, *_steer_frac and *_turn_frac (every fetch ends with it)
 #   kilo model fit --apply   what a self-measurement found: [model] servo_*, [model.correction],
 #                                        the tail's and the head's sign
 # and each writes [model.about]'s source of the number with it. The numbers of a stage that no command writes ([learning]
@@ -416,12 +416,18 @@ plays = [
 "loops.walk.gate_deg" = { by = "bounds_told", bodies = [2], boots = [37, 44], n = 3882, what = "readings of an axis in a walk", unit = "deg", past = 4, usual = 5.09 }
 "loops.watch.losing_band_deg" = { by = "bounds_told", bodies = [2], boots = [36, 37, 38, 44], n = 4928, what = "readings of an axis in a play", unit = "deg", past = 103, usual = 7.37 }
 "model.travel.crawl_ground_frac" = { by = "ground_learn", bodies = [], boots = [], n = 0, what = "walks toward a wall", unit = "of the push" }
+"model.travel.crawl_steer_frac" = { by = "share_learn", bodies = [], boots = [], n = 0, what = "straight stretches, steered or trimmed", unit = "deg/s" }
+"model.travel.crawl_turn_frac" = { by = "share_learn", bodies = [], boots = [], n = 0, what = "turns in place", unit = "deg/s" }
 "model.travel.crawl_turn_yaw_dps" = { by = "turn_learn", bodies = [], boots = [], n = 0, what = "turns in place", unit = "deg/s" }
 "model.travel.crawl_yaw_dps" = { by = "turn_learn", bodies = [1, 2], boots = [19, 20, 44], n = 6, what = "straight stretches", unit = "deg/s", left_out = 1.31, left_out_sd = 0.315, nothing = 1.31, now = -0.25, now_boots = 1 }
 "model.travel.trot_ground_frac" = { by = "ground_learn", bodies = [], boots = [], n = 0, what = "walks toward a wall", unit = "of the push" }
+"model.travel.trot_steer_frac" = { by = "share_learn", bodies = [1, 2], boots = [19, 20, 21, 22, 23, 26, 27, 31, 32, 34, 35, 37, 44], n = 31, what = "straight stretches, steered or trimmed", unit = "deg/s", left_out = 2.17, left_out_sd = 0.316, nothing = 3.44 }
+"model.travel.trot_turn_frac" = { by = "share_learn", bodies = [1, 2], boots = [20, 21, 22, 26, 27, 37, 44], n = 11, what = "turns in place", unit = "deg/s", left_out = 5.22, left_out_sd = 0.642, nothing = 25.2 }
 "model.travel.trot_turn_yaw_dps" = { by = "turn_learn", bodies = [1, 2], boots = [20, 21, 22, 26, 27, 37, 44], n = 11, what = "turns in place", unit = "deg/s", left_out = 4.26, left_out_sd = 0.566, nothing = 5.31, now = 0.19, now_boots = 2 }
 "model.travel.trot_yaw_dps" = { by = "turn_learn", bodies = [1, 2], boots = [19, 20, 21, 22, 23, 26, 27, 31, 32, 34, 35, 37, 44], n = 31, what = "straight stretches", unit = "deg/s", left_out = 1.74, left_out_sd = 0.366, nothing = 1.61, now = -0.2, now_boots = 2 }
 "model.travel.walk_ground_frac" = { by = "ground_learn", bodies = [1], boots = [20], n = 2, what = "walks toward a wall", unit = "of the push" }
+"model.travel.walk_steer_frac" = { by = "share_learn", bodies = [], boots = [], n = 0, what = "straight stretches, steered or trimmed", unit = "deg/s" }
+"model.travel.walk_turn_frac" = { by = "share_learn", bodies = [1], boots = [21, 24, 31, 32], n = 6, what = "turns in place", unit = "deg/s", left_out = 1.21, left_out_sd = 0.378, nothing = 15.4 }
 "model.travel.walk_turn_yaw_dps" = { by = "turn_learn", bodies = [1], boots = [21, 24, 31, 32], n = 6, what = "turns in place", unit = "deg/s", left_out = 1.52, left_out_sd = 0.368, nothing = 3.89 }
 "model.travel.walk_yaw_dps" = { by = "turn_learn", bodies = [1], boots = [19, 20, 21, 24, 25, 27], n = 18, what = "straight stretches", unit = "deg/s", left_out = 2.05, left_out_sd = 0.614, nothing = 4.61 }
 "sources.board.lag_ms" = { by = "lag_learn", bodies = [1, 2], boots = [32, 35, 44], n = 3, what = "boots that show a lag", unit = "ms", left_out = 0.238, left_out_sd = 0.0589, nothing = 0.16, now = -0.03, now_boots = 1 }

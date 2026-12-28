@@ -267,6 +267,7 @@ double kl_model_yaw(const void* body, const char* gait, int turn, double wheels)
 double kl_own_yaw(const void* body, const kl_stretch* s);
 // ... and what many say together: how many rows, their boots in a list of their own.
 int kl_turnings(const void* body, const kl_stretch* s, int n, kl_turning* o, int cap, kl_boot_own* boots, int boots_cap);
+void kl_turning_held_out(const void* body, const kl_stretch* s, int n, const char* gait, int turn, kl_held_out* o);
 int kl_rocks(const kl_stretch* s, int n, kl_rock* o, int cap, uint32_t* boots, int boots_cap);
 int kl_ground_counts(double commanded_mm, double ground_err);
 void kl_ground_of(const double* counted, int n, kl_ground* o);

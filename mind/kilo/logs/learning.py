@@ -83,6 +83,8 @@ class Shows:
     def source(self) -> str:
         """Its [model.about] source: where the number comes from."""
         vals, n = list(self.by_boot.values()), self.digits
+        if not vals:
+            return f"{self.n} {self.what} in {len(self.boots)} boots" + (f", +- {self.sd:.{n}f}" if self.sd is not None else "") + " (python -m kilo.logs refresh over data/)"
         sd = f", sd {self.sd:.{n}f}" if self.sd is not None else ""
         return (f"{self.n} {self.what} in {len(self.boots)} boots: {min(vals):+.{n}f} to {max(vals):+.{n}f} by boot{sd}; "
                 f"the middle over boots (python -m kilo.logs refresh over data/)")
@@ -108,7 +110,8 @@ def worse(now: dict[str, Any], was: dict[str, Any] | None) -> bool:
 
 # ---- the residual on what a number was not learned from: the library's -------------------------------------
 
-def _leaves(o: Any) -> dict[str, float]:
+def leaves_of(o: Any) -> dict[str, float]:
+    """The library's kl_held_out as [evidence] has it: what is not known left out."""
     return {k: float(f"{v:.3g}") for k, v in core.as_dict(o).items() if k != "boots" and not math.isnan(v)}
 
 
@@ -116,20 +119,20 @@ def leaves_middle(by_boot: Iterable[float], told: float, median: bool = False) -
     """Of a number that is the mean (the median) of the boots' own."""
     v, o = list(by_boot), core.struct("kl_held_out")()
     core.lib().kl_held_out_middle(core.doubles(v), len(v), median, told, C.byref(o))
-    return _leaves(o)
+    return leaves_of(o)
 
 
 def leaves_sag(sums: Any, n: int, told: list[int]) -> dict[str, float]:
     o = core.struct("kl_held_out")()
     core.lib().kl_held_out_sag(sums, n, core.doubles(told), C.byref(o))
-    return _leaves(o)
+    return leaves_of(o)
 
 
 def leaves_misses(misses: list[tuple[int, float, float]]) -> dict[str, float]:
     """Of what was told before each came: (boot, how far off it was, how far off with no number)."""
     o = core.struct("kl_held_out")()
     core.lib().kl_held_out_misses((core.struct("kl_miss") * (len(misses) + 1))(*misses), len(misses), C.byref(o))
-    return _leaves(o)
+    return leaves_of(o)
 
 
 # ---- the mechanism -----------------------------------------------------------------------------------------
