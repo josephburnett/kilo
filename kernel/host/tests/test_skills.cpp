@@ -92,9 +92,9 @@ void test_sign_and_zero_by_the_model() {
   static Skills sk;
   CHECK(sk.build(m, "good_boy"));
   const tricks::Trick& t = sk.trick();
-  CHECK(t.track_a16 != nullptr && t.track_roll_a16 != nullptr);
+  CHECK(t.own != nullptr && t.own->n == t.n_frames);
   int last_row = sk.rows_end() - 1;
-  real nose_up = (real)t.track_a16[last_row] / 16 + m.imu_pitch_deg;  // back to the body's pitch
+  real nose_up = -(real)t.own->at[last_row].at[state::kPitch] / 16 + m.imu_pitch_deg;  // back to the body's pitch
   CHECKF(std::fabs(nose_up - 30) < 6, "good boy %.1f (the original: 30)", (double)nose_up);
 }
 
@@ -252,9 +252,8 @@ void test_every_trick_plays_to_its_end() {
       if (!std::strcmp(name, "high_five") || !std::strcmp(name, "handstand") || !std::strcmp(name, "push_up")) CHECKF(heavy, "%s", name);
       if (heavy) continue;
       bool beyond = false;
-      for (int f = 0; tr != nullptr && tr->track_a16 != nullptr && f < tr->n_frames; f++)
-        beyond = beyond || tr->track_a16[f] > 30 * 16 || tr->track_a16[f] < -30 * 16 ||
-                 (tr->track_roll_a16 != nullptr && (tr->track_roll_a16[f] > 30 * 16 || tr->track_roll_a16[f] < -30 * 16));
+      for (int f = 0; tr != nullptr && tr->own != nullptr && f < tr->n_frames; f++)
+        for (int16_t a16 : tr->own->at[f].at) beyond = beyond || a16 > 30 * 16 || a16 < -30 * 16;
       if (beyond) {
         CHECKF(p.state == tricks::PlayState::Done &&
                    (p.reason == tricks::kDone ||

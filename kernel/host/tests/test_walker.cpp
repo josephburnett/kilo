@@ -460,9 +460,54 @@ void test_the_watch_compares_the_walk_and_stops_nothing() {
   CHECK(!r.walker.active() && r.watch.path().n == 0 && r.watch.readings() == n);
 }
 
+// What holds a lift back and lands a foot early asks nothing of the watch: with the watch ended in the middle of a walk
+// (as the trick player ends it) every reading still has its lean, as it has him now, and the same poses go out as with
+// the watch on, through a push and after it.
+void test_the_gates_do_not_go_by_the_watch() {
+  struct Out {
+    std::vector<kilo_pose_t> feet;
+    uint32_t leaned = 0, compared = 0;
+    real pushed = 0, after = 0;
+  };
+  auto walk = [](bool ended) {
+    Rig r;
+    r.up();
+    r.walk();
+    r.run_ms(1500);
+    if (ended) r.watch.end();
+    const uint32_t leans = r.walker.lean().n, readings = r.watch.readings();
+    r.roll = -12 * 16;
+    r.run_ms(400);
+    Out o;
+    o.pushed = r.walker.lean().err[kRollAxis];
+    r.roll = 0;
+    r.run_ms(3000);
+    CHECK(r.walker.active());
+    o.after = r.walker.lean().err[kRollAxis];
+    o.leaned = r.walker.lean().n - leans;
+    o.compared = r.watch.readings() - readings;
+    o.feet = r.feet;
+    return o;
+  };
+  const Out on = walk(false), off = walk(true);
+  CHECKF(on.compared > 150 && off.compared == 0, "compared %u and %u", (unsigned)on.compared, (unsigned)off.compared);
+  CHECKF(off.leaned == on.leaned && off.leaned > 150, "leaned %u and %u", (unsigned)on.leaned, (unsigned)off.leaned);
+  CHECKF(off.pushed < -5 && std::fabs(off.after) < 5, "%.1f pushed, %.1f after", (double)off.pushed, (double)off.after);
+  CHECK(on.feet.size() == off.feet.size() && std::memcmp(on.feet.data(), off.feet.data(), on.feet.size() * sizeof(kilo_pose_t)) == 0);
+  bool held = false;  // (the push does act on the walk: without it other poses go out)
+  Rig calm;
+  calm.up();
+  calm.walk();
+  calm.run_ms(4900);
+  for (size_t i = 0; i < calm.feet.size() && i < off.feet.size(); i++)
+    held = held || std::memcmp(calm.feet[i].leg, off.feet[i].leg, sizeof calm.feet[i].leg) != 0;
+  CHECK(held);
+}
+
 }  // namespace
 
 int main() {
+  test_the_gates_do_not_go_by_the_watch();
   test_the_watch_compares_the_walk_and_stops_nothing();
   test_body_clock_takes_the_least_delayed_frame();
   test_body_clock_follows_a_body_stall();

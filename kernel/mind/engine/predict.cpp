@@ -19,6 +19,12 @@ const real kDy[kCorners] = {1, -1, 0, 0};
 const char* const kCornerName[kCorners] = {"left", "right", "forward", "back"};
 }  // namespace
 
+void mirrored(const Prediction& p, Prediction* out) {
+  *out = p;
+  for (int f = 0; f < p.n; f++) out->at[f] = mirrored(p.at[f]);
+  if (p.load_joint >= 3) out->load_joint = tricks::kMirror[p.load_joint];
+}
+
 bool Predictor::is_of(const tricks::Trick& t, bool mirror) const {
   return state_ == PlanState::Ready && t_ != nullptr && mirror_ == mirror && n_frames_ == t.n_frames &&
          crc_ == tricks::trick_crc16(t);
@@ -31,13 +37,13 @@ void Predictor::pose(int f, Joints* j) const {
   }
 }
 
-PlanState Predictor::ask(const BodyModel& m, const tricks::Trick& t, bool mirror, const Joints* from, bool corners,
+PlanState Predictor::ask(const BodyModel& m, const tricks::Trick& t, bool mirror, const state::Moment* from, bool corners,
                          real off_mm) {
   t_ = &t;
   n_models_ = corners ? kModels : 1;
   off_mm_ = off_mm;
   have_start_ = from != nullptr;
-  if (from != nullptr) start_ = *from;
+  if (from != nullptr) start_ = joints_of(*from);
   mirror_ = mirror;
   crc_ = tricks::trick_crc16(t);
   n_frames_ = t.n_frames;
@@ -108,18 +114,20 @@ void Predictor::finish(int f, bool back) {
     real deg = landed >= 0 ? planner::m_max(landed, room_[w]) : (room_[w] > (real)1e8 ? 0 : room_[w]);
     room[w] = a16(planner::m_min(deg, kRoomMostDeg));
   }
+  state::Moment& at = p_.at[f];
   if (!back) {
-    p_.pitch[f] = a16(telemetry_pitch(m_[0], r));
-    p_.roll[f] = a16(telemetry_roll(m_[0], r));
+    for (int k = 0; k < kJoints; k++) at.joint[k] = tricks::trick_angle(*t_, (uint8_t)f, (uint8_t)k, mirror_);
+    at.at[state::kPitch] = a16(telemetry_pitch(m_[0], r));
+    at.at[state::kRoll] = a16(telemetry_roll(m_[0], r));
     p_.four_feet[f] = r.contacts == kFeet && r.margin >= kBalanceMarginMm;
     p_.tripod[f] = r.contacts == kHindTripod;
-    p_.support[f] = support_at(m_[0], r);
-    for (int w = 0; w < 4; w++) p_.room[f][w] = room[w];
+    at.support = support_at(m_[0], r);
+    for (int w = 0; w < 4; w++) at.room[w / 2][w % 2] = room[w];
     if (f == t_->loop_end)
       for (int v = 0; v < n_models_; v++) at_end_[v] = cur_[v];
   } else {  // the loop's way back into frame f: the least of it and the first way in
     for (int w = 0; w < 4; w++)
-      if (room[w] < p_.room[f][w]) p_.room[f][w] = room[w];
+      if (room[w] < at.room[w / 2][w % 2]) at.room[w / 2][w % 2] = room[w];
   }
   int16_t w = a16(wide_);
   if (w > p_.wide[f]) p_.wide[f] = w;
@@ -301,7 +309,7 @@ PlanState Predictor::plan(uint32_t steps) {
   return state_;
 }
 
-bool Predictor::build(const BodyModel& m, const tricks::Trick& t, bool mirror, const Joints* from, bool corners) {
+bool Predictor::build(const BodyModel& m, const tricks::Trick& t, bool mirror, const state::Moment* from, bool corners) {
   if (ask(m, t, mirror, from, corners) != PlanState::Planning) return false;
   return plan(kAllSteps) == PlanState::Ready;
 }

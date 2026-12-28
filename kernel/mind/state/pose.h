@@ -34,6 +34,8 @@ struct Sent {
     int16_t leg[8] = {};       // as POSE has them
   };
   static constexpr uint8_t kPan = 1, kTilt = 2, kTail = 4, kLegs = 8;
+  // Where the last SET_HEAD holds the pan (0) or the tilt (1), degrees; false: it is not held.
+  bool held(int axis, double* deg) const;
   Way at(uint16_t tick) const;  // on a straight line between two ways; before the oldest and after the newest: that one
   // The two ways a tick lies between and how far along, 0 to 1; after the newest: that one twice. False: before the oldest.
   bool between(uint16_t tick, const Way** a, const Way** b, double* u) const;

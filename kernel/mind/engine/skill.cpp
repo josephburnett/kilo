@@ -636,8 +636,8 @@ void Skills::finish(const BodyModel& m) {
     o.frames[i] = frames_[i];
     o.land[i] = land_[i];
     const Rest& r = path_.end(i);
-    o.track[i] = (int16_t)clamp((real)round_i(-telemetry_pitch(m, r) * 16), -32000, 32000);
-    o.track_roll[i] = (int16_t)clamp((real)round_i(telemetry_roll(m, r) * 16), -32000, 32000);
+    o.own.at[i].at[state::kPitch] = (int16_t)clamp((real)round_i(telemetry_pitch(m, r) * 16), -32000, 32000);
+    o.own.at[i].at[state::kRoll] = (int16_t)clamp((real)round_i(telemetry_roll(m, r) * 16), -32000, 32000);
   }
   for (int i = 0; i < n_; i++) o.names[i] = label_[i];
   tricks::Trick t = {};
@@ -652,12 +652,13 @@ void Skills::finish(const BodyModel& m) {
   for (int k = 0; k < kJoints; k++) t.joint_mask = (uint16_t)(t.joint_mask | (1u << tricks::kCanonical[k]));
   t.flags = 0;
   t.end_posture = home_;
-  t.exp_roll = (int8_t)clamp((real)round_i((real)o.track_roll[n_ - 1] / 16), -127, 127);
-  t.exp_pitch = (int8_t)clamp((real)round_i((real)-o.track[n_ - 1] / 16), -127, 127);
+  o.own.n = (uint8_t)n_;
+  t.exp_roll = (int8_t)clamp((real)round_i((real)o.own.at[n_ - 1].at[state::kRoll] / 16), -127, 127);
+  t.exp_pitch = (int8_t)clamp((real)round_i((real)o.own.at[n_ - 1].at[state::kPitch] / 16), -127, 127);
   t.frames = o.frames;
   t.stop_ticks = (uint8_t)kStopTicks;
-  t.track_a16 = o.track;
-  t.track_roll_a16 = o.track_roll;
+  t.checks = tricks::Checks::Screen;
+  t.own = &o.own;
   t.frame_names = o.names;
   t.watch_from = 0;
   t.watch_until = 0;

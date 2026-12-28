@@ -33,7 +33,7 @@
 //    to the posture (the player's stop without a landing): hi's raised paw is put down first.
 // 4. The model predicts it: the rest finder (engine/rest.h) follows the whole
 //    trick, and each frame carries what TELEMETRY should read at its end
-//    (pitch and roll, Trick.track_a16 and track_roll_a16): the player streams
+//    (pitch and roll, Trick.own): the player streams
 //    it as each pose's expected attitude, logs it against the reading, and
 //    the flight recorder keeps it (`kilo log trick`), so every run is
 //    predicted-against-measured data for the model.
@@ -55,6 +55,7 @@
 #define KILO_MIND_ENGINE_SKILL_H
 #include <stdint.h>
 #include "engine/posture.h"
+#include "engine/predict.h"
 #include "engine/rest.h"
 #include "tricks/model.h"
 #include "util/log.h"
@@ -264,7 +265,7 @@ class Skills {
     int skill = -1;
     uint8_t at = 0;
     tricks::Keyframe frames[tricks::kMaxFrames] = {};
-    int16_t track[tricks::kMaxFrames] = {}, track_roll[tricks::kMaxFrames] = {};
+    Prediction own;  // the attitudes of its angles as worked out
     const char* names[tricks::kMaxFrames] = {};
     uint8_t land[tricks::kMaxFrames] = {};
     tricks::Trick trick = {};

@@ -685,7 +685,7 @@ void Mind::sense(const kilo_telemetry_t& t) {
   state::Prior p;
   p.asked = (uint8_t)kilo_.now.asked.now().cmd();
   p.lying = kilo_.laid_down() ? 1 : 0;
-  p.head_tilt = (int16_t)d_iround(head_tilt_now() * 16);
+  p.head_tilt = (int16_t)d_iround(state::head_tilt(kilo_.now) * 16);
   p.ahead_mm = (uint16_t)d_iround(guard_.ahead_mm() * 16);
   if (r.count == 1 || p.asked != prior_.asked || p.lying != prior_.lying || p.head_tilt != prior_.head_tilt ||
       p.ahead_mm != prior_.ahead_mm)
@@ -1230,22 +1230,6 @@ void Mind::metric_line(uint32_t i, char* out, uint32_t n) {
 // ---- the distance guard ---------------------------------------------------------------------
 
 // The SET_HEAD goal's pan (field 2) or tilt (field 4), degrees; 0 when not held.
-// Where the head's tilt is now (degrees, + nose up): a trick's (the last key the player sent that holds it),
-// else the SET_HEAD hold, else the posture's own (SIT -20, REST -80: spec [[postures]]).
-double Mind::head_tilt_now() const {
-  double d = 0;
-  if (kilo_.now.owner.playing() && player_.head_tilt(&d)) return d;
-  const Goal* h = const_cast<SerialLink&>(link_).goal(KILO_MSG_SET_HEAD);
-  if (h != nullptr && h->payload[1] == KILO_HEAD_MODE_HOLD) {
-    int16_t v = (int16_t)(h->payload[4] | (h->payload[5] << 8));
-    if (v != KILO_HEAD_NOT_HELD) return from_a16((double)v);
-  }
-  const Goal* g = const_cast<SerialLink&>(link_).goal(KILO_MSG_SET_POSTURE);
-  engine::Joints j;
-  if (g != nullptr && engine::posture_joints(g->payload[1], &j)) return (double)j.a[1];
-  return 0;
-}
-
 double Mind::head_held(int field) const {
   const Goal* g = const_cast<SerialLink&>(link_).goal(KILO_MSG_SET_HEAD);
   if (g == nullptr || g->payload[1] != KILO_HEAD_MODE_HOLD) return 0;

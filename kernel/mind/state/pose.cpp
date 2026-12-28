@@ -101,6 +101,12 @@ Sent::Way Sent::at(uint16_t tick) const {
   return w;
 }
 
+bool Sent::held(int axis, double* deg) const {
+  if (held_[axis] == (int16_t)KILO_HEAD_NOT_HELD) return false;
+  *deg = from_a16(held_[axis]);
+  return true;
+}
+
 bool Sent::joint_deg(int k, double* deg) const {
   if (!has || k < 3 || k > 10) return false;
   int leg = (k - 3) % 4;

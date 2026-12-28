@@ -23,15 +23,6 @@ constexpr real kRollCost = 4;      // a degree of roll costs as this many mm of 
 constexpr int kPostureTicks = 25;  // a posture change no quicker than the body's own
 constexpr uint8_t kSupport = (1u << LF) | (1u << RF) | (1u << LB);  // the right hind leg up
 
-real sigma(int leg) { return planner::kFront[leg] ? (real)1.0 : (real)-1.0; }
-
-void angles(const BodyModel& m, int leg, real x, real z, int* sh, int* kn) {
-  real s, k;
-  leg_joints(m, leg, x, z, &s, &k);
-  *sh = round_i(s);
-  *kn = round_i(k);
-}
-
 struct Feet {
   real x[kLegs], z[kLegs];
 };
@@ -70,8 +61,7 @@ void frame(tricks::Keyframe* f, const BodyModel& m, const Feet& p, int pan, int 
       f->ang[7 + leg] = (int8_t)kPeeKnee;
       continue;
     }
-    if (!m.reachable(p.x[leg], p.z[leg])) *ok = false;
-    angles(m, leg, p.x[leg], p.z[leg], &sh, &kn);
+    if (!leg_degrees(m, leg, p.x[leg], p.z[leg], &sh, &kn)) *ok = false;
     if (sh < -127 || sh > 127 || kn < -127 || kn > 127) *ok = false;
     f->ang[3 + leg] = (int8_t)clamp((real)sh, -127, 127);
     f->ang[7 + leg] = (int8_t)clamp((real)kn, -127, 127);
@@ -96,14 +86,12 @@ bool Pee::build(const BodyModel& m, const PeeGoal& g) {
   Feet base;
   real h = 0;
   for (int leg = 0; leg < kLegs; leg++) {
-    real t1 = radians((real)-kStandShoulder[leg]);
-    real t2 = radians(sigma(leg) * 90 - (real)kStandKnee[leg]);
-    m.fk(t1, t2, &base.x[leg], &base.z[leg]);
+    leg_foot(m, leg, (real)kStandShoulder[leg], (real)kStandKnee[leg], &base.x[leg], &base.z[leg]);
     h += base.z[leg] / kLegs;
   }
   // the lifted foot, in the right hind leg's frame (where the original's raised pose puts it)
   real px, pz;
-  m.fk(radians((real)-kPeeShoulder), radians(sigma(RB) * 90 - (real)kPeeKnee), &px, &pz);
+  leg_foot(m, RB, (real)kPeeShoulder, (real)kPeeKnee, &px, &pz);
   // the weight onto the three feet: the least shift and roll (roll costing kRollCost) that keeps the
   // centre of mass kPeeMarginMm inside them with the leg up, and with it just off the floor
   real dx = 0, roll = 0;

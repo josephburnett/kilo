@@ -1208,11 +1208,13 @@ Where the code is not yet one path, one model and one stream.
 
 191. **The walk's loops have not run on Kilo.**
     - Gap: the five stages' budgets (`protocol/streams.toml`) are chosen;
-      their times on the Pi are not measured. The records of a walk grew by
+      their times on the Pi are not measured. `walk_plan`'s 500 us is likely
+      too little for most ticks there: it still runs, and each tick over it
+      is a `TIMING` record. The records of a walk grew by
       some 5 kB a second (`SWAY`, `LEAN`, `HEADING`, `JUDGED`).
     - Why: a stage that is slow there would delay the pose feed, and nothing
       here shows it.
-    - To close, on the first walk: `TIMES` of the five against their budgets,
+    - To close, on the first walk: the five budgets set from its `TIMES`,
       the ticks sent late in `WALK_END`, and `kilo.logs stages` on the
       recording: every `PLAN`, `SWAY`, `LEAN` and `HEADING` made again alike.
 

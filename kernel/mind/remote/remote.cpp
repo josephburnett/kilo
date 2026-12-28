@@ -377,8 +377,7 @@ void RemoteControl::begin(const Key& key, uint16_t arg, bool laptop) {
 }
 
 uint8_t RemoteControl::needs_posture(uint8_t* where) const {
-  uint8_t at = posture_hook_->where();
-  if (at == 0) at = at_;  // moving or not known: the posture he was last put in
+  const uint8_t at = posture_hook_->at();
   *where = at;
   const bool limp = req_.reading().limp();
   const bool held = limp || req_.calib();  // the board takes no pose: a posture first
@@ -689,7 +688,6 @@ void RemoteControl::step() {
     case Phase::StandFirst: {  // sitting or resting: the planned stand, then the key's move
       if (owner_.posing_to(first_) && now < deadline_) return;
       if (posture_hook_->where() == first_) {
-        at_ = first_;
         act();
         return;
       }
@@ -763,9 +761,7 @@ void RemoteControl::start_trick() {
   engine::MoveAsk a;
   a.name = key_->name;
   a.who = laptop_ ? engine::Asker::Laptop : engine::Asker::Key;
-  uint8_t seen = posture_hook_->where();
-  if (seen != 0) at_ = seen;
-  a.at = at_;
+  a.at = posture_hook_->at();
   request::Answer made = req_.ask(request::Request::making(asker(), a));
   ticket_ = made.id;
   if (!made.accepted) {
@@ -822,9 +818,6 @@ bool RemoteControl::laptop_posture(const char* name, int8_t balance) {
 }
 
 request::Answer RemoteControl::take_posture(const char* name) {
-  int code = posture_code(name);  // where the next trick starts from (engine/skill.h): stand, sit or rest
-  at_ = code == KILO_POSTURE_STAND || code == KILO_POSTURE_SIT || code == KILO_POSTURE_REST ? (uint8_t)code
-                                                                                              : engine::kOwnPosture;
   char who[24];
   format(who, sizeof who, laptop_ ? "laptop" : "remote %s", key_->grid);
   return posture_hook_->posture(asker(), name, balance_, who);
@@ -891,7 +884,6 @@ void RemoteControl::act() {
         return;
       }
       walk_ = w.id;
-      at_ = KILO_POSTURE_STAND;  // a walk ends standing
       walk_text(what, sizeof what);
       done(what, false);
       return;

@@ -242,8 +242,8 @@ std::unique_ptr<watch::Path> asked_path(const Recording& r, const Play& play, bo
   uint8_t from = posture_before(r, play_us);
   if (from == 0xFF) from = (uint8_t)kr_nearest_posture(-first.pitch / 16.0, first.roll / 16.0);
   o->start = from;
-  engine::Joints start;
-  engine::posture_joints(from, &start);
+  state::Moment start;
+  engine::posture_moment(from, &start);
   const auto body = std::make_unique<planner::BodyModel>();
   auto path = std::make_unique<watch::Path>();
   o->margin_mm = 1e9;
@@ -267,14 +267,18 @@ std::unique_ptr<watch::Path> asked_path(const Recording& r, const Play& play, bo
       memcpy(kf[i].ang, f.ang, sizeof kf[i].ang);
       land[i] = f.down ? (uint8_t)i : tricks::kNoLanding;
     }
+    t.checks = checks;
     if (o->get_up) {
-      t.flags = tricks::kTrickFallOk;
-      t.track_a16 = lying.nose_up.data();
-      t.track_roll_a16 = lying.roll.data();
-      t.track_band_a16 = a16(engine::kPopWatchBandDeg);
+      auto p = std::make_unique<engine::Prediction>();
+      p->n = t.n_frames;
+      p->band = a16(engine::kPopWatchBandDeg);
+      for (int i = 0; i < t.n_frames; i++) {
+        p->at[i].at[watch::kPitch] = (int16_t)-lying.nose_up[(size_t)i];
+        p->at[i].at[watch::kRoll] = lying.roll[(size_t)i];
+      }
       t.watch_from = engine::kPopWatchFrom;
       t.watch_until = engine::kPopWatchUntil;
-      tricks::play_path(t, tricks::kSpeedUnity, false, nullptr, path.get());
+      tricks::play_path(t, tricks::kSpeedUnity, *p, path.get());
       break;
     }
     if (checks == engine::Checks::Own) {  // the rear-up: until it stands up at the end
@@ -297,8 +301,8 @@ std::unique_ptr<watch::Path> asked_path(const Recording& r, const Play& play, bo
       for (int i = 0; i < t.n_frames; i++) {  // with the attitudes of the mind's own model
         const Frame& f = fs[(size_t)(lo + i)];
         // (POSE carried at most 30 deg once: the stand's keys have the path's instead)
-        as.pitch[i] = stand > 30 && abs(f.pitch) == 30 * 16 ? a16((real)-stand) : f.pitch;
-        as.roll[i] = f.roll;
+        as.at[i].at[watch::kPitch] = stand > 30 && abs(f.pitch) == 30 * 16 ? a16((real)-stand) : f.pitch;
+        as.at[i].at[watch::kRoll] = f.roll;
         if (!(said[0].modelled & 2)) continue;
         as.knot_u[i] = 0;  // (a loop played out: its frames are not the trick's one to one)
         if (n != modelled || !said[(size_t)(lo + i)].bent) continue;
@@ -307,11 +311,11 @@ std::unique_ptr<watch::Path> asked_path(const Recording& r, const Play& play, bo
         as.knot_pitch[i] = a16((real)x.knot_pitch);
         as.knot_roll[i] = a16((real)x.knot_roll);
       }
-    if (lo == 0) tricks::play_path(t, tricks::kSpeedUnity, false, &as, path.get());
+    if (lo == 0) tricks::play_path(t, tricks::kSpeedUnity, as, path.get());
     else tricks::play_on(t, tricks::kSpeedUnity, as, path.get());
     for (int i = 0; i < t.n_frames; i++)
       for (int j = 0; j < engine::kJoints; j++)
-        if (kf[i].ang[j] != tricks::kAngleUnchanged) start.a[j] = kf[i].ang[j];
+        if (kf[i].ang[j] != tricks::kAngleUnchanged) start.joint[j] = (int16_t)(kf[i].ang[j] * 16);
   }
   path->cut = stopped || n < (int)fs.size();
   path->may_hold = false;  // (the keys lie where they were played, holds and all)

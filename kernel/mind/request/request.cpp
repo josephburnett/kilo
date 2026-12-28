@@ -5,6 +5,7 @@
 #include "proto/kilo_names.h"
 #include "proto/kilo_streams.h"
 #include "remote/client.h"
+#include "state/kilo.h"
 #include "util/fmt.h"
 #include "util/str.h"
 
@@ -290,7 +291,9 @@ Answer Requests::refuse(uint8_t reason, const char* why) {
 
 Answer Requests::start_play(const Request& r) {
   const char* why = nullptr;
-  uint32_t play = r.trick != nullptr ? player_.start(*r.trick, r.mirror, r.speed_q6, &why) : 0;
+  state::Moment from;
+  const bool known = asking_ != nullptr && state::moment_now(asking_->now(), reading_, &from);
+  uint32_t play = r.trick != nullptr ? player_.start(*r.trick, known ? &from : nullptr, r.mirror, r.speed_q6, &why) : 0;
   if (play == 0) return refuse(KILO_KEY_REASON_OTHER, r.trick == nullptr ? "no trick" : why);
   given(r, r.trick->name, false, play);
   if (r.who != Asker::Intent) take("a trick started");

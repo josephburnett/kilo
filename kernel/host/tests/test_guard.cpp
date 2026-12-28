@@ -1214,7 +1214,8 @@ void test_alive_moves() {
     }
     if (i < 24) {  // the one predictor (as the player has it) from STAND: never tips, on his four feet
       static engine::Predictor p;
-      CHECK(p.build(model, t, false, &stand) && !p.result().tips);
+      state::Moment from;
+      CHECK(engine::posture_moment(KILO_POSTURE_STAND, &from) && p.build(model, t, false, &from) && !p.result().tips);
     }
   }
   CHECKF(worst_feet <= 1.0 && worst_lift <= 1.0, "a foot moved %.2f mm, lifted %.2f mm (STAND %.2f)", worst_feet,

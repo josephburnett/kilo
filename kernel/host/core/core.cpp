@@ -348,10 +348,10 @@ int kc_pop(const kc_body* b, int left, float windup, float lie_pitch, float lie_
   o->lead_ms = p->lead_ms();
   o->lie_pitch = p->lie_pitch();
   o->lie_roll = p->lie_roll();
-  const tricks::TrickLoad& l = p->load();
-  o->load_kgcm = l.kgcm;
-  o->load_joint = l.joint;
-  o->load_frame = l.frame;
+  const Prediction& l = p->prediction();
+  o->load_kgcm = l.load_kgcm;
+  o->load_joint = l.load_joint;
+  o->load_frame = l.load_frame;
   memcpy(o->past_s, l.load.past_s, sizeof o->past_s);
   for (int i = 0; i < kPopFrames; i++) {
     o->pitch[i] = p->pitch(i);
@@ -472,8 +472,8 @@ int kc_predict(const kc_body* b, const kc_trick* t, const float* from, int mirro
   trick.repeats = (uint8_t)t->repeats;
   trick.end_posture = (uint8_t)t->end_posture;
   trick.frames = kf;
-  Joints start;
-  if (from != nullptr) start = joints_of(from);
+  state::Moment start;
+  if (from != nullptr) set_joints(joints_of(from), &start);
   auto p = std::make_unique<Predictor>();
   uint32_t before = work().rest_steps;
   if (!p->build(*b, trick, mirror != 0, from != nullptr ? &start : nullptr)) return 0;
@@ -498,13 +498,14 @@ int kc_predict(const kc_body* b, const kc_trick* t, const float* from, int mirro
   memcpy(o->past_s, r.load.past_s, sizeof o->past_s);
   o->steps = work().rest_steps - before;
   for (int f = 0; f < r.n; f++) {
-    o->pitch[f] = r.pitch[f] / 16.0f;
-    o->roll[f] = r.roll[f] / 16.0f;
+    const state::Moment& at = r.at[f];
+    o->pitch[f] = at.at[state::kPitch] / 16.0f;
+    o->roll[f] = at.at[state::kRoll] / 16.0f;
     o->wide[f] = r.wide[f] / 16.0f;
     o->four_feet[f] = r.four_feet[f];
     o->tripod[f] = r.tripod[f];
-    o->support[f] = r.support[f];
-    for (int w = 0; w < 4; w++) o->room[f * 4 + w] = r.room[f][w] / 16.0f;
+    o->support[f] = at.support;
+    for (int w = 0; w < 4; w++) o->room[f * 4 + w] = at.room[w / 2][w % 2] / 16.0f;
     o->knot_u[f] = r.knot_u[f] / 255.0f;
     o->knot_pitch[f] = r.knot_pitch[f] / 16.0f;
     o->knot_roll[f] = r.knot_roll[f] / 16.0f;

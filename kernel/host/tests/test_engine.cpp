@@ -439,12 +439,12 @@ void test_the_pop() {
          (double)p.roll(0));
   CHECK(p.roll(1) == p.roll(0) && p.pitch(1) == p.pitch(0) && p.roll(2) == -kPopCatchDeg &&
         std::abs(p.pitch(3) - m.imu_pitch_deg) < 1 && std::abs(p.roll(3) - m.imu_roll_deg) < 1);
-  CHECK(pt.track_a16 != nullptr && pt.track_roll_a16 != nullptr && pt.watch_from == 1 && pt.watch_until == 2 &&
-        pt.track_band_a16 == kPopWatchBandDeg * 16 && pt.track_a16[0] == -(int)std::lround(p.pitch(0) * 16));
+  CHECK(pt.own != nullptr && pt.own->n == pt.n_frames && pt.watch_from == 1 && pt.watch_until == 2 &&
+        pt.own->band == kPopWatchBandDeg * 16);
   // (on his side the feet underneath carry his weight, each its own share: the most past hold_kgcm only for an
   // instant)
-  CHECKF(pt.load != nullptr && pt.load->kgcm > (real)0.1 && pt.load->kgcm < (real)1.2 && pt.load->load.past((real)0.9) < (real)0.1,
-         "load %.2f over %.2f", (double)pt.load->kgcm, (double)pt.load->load.past((real)0.9));
+  CHECKF(pt.own->load_kgcm > (real)0.1 && pt.own->load_kgcm < (real)1.2 && pt.own->load.past((real)0.9) < (real)0.1,
+         "load %.2f over %.2f", (double)pt.own->load_kgcm, (double)pt.own->load.past((real)0.9));
   // from a side the model has the wind-up roll him onto his back, as rc's first pose did 3 of 3
   CHECK(p.build(m, PopGoal(), (real)178.6, (real)-115.8) && std::abs(p.roll(0)) > 170);
   // over his left: as built over his right in a mirrored world (the player mirrors the roll back)
@@ -793,7 +793,7 @@ void test_the_rear_up() {
   static Rear whole, sliced, quick;
   CHECKF(whole.build(m, RearGoal()), "%s", whole.why() ? whole.why() : "");
   const tricks::Trick& t = whole.trick();
-  CHECK(tricks::trick_problem(t) == nullptr && t.end_posture == KILO_POSTURE_STAND && t.track_a16 != nullptr &&
+  CHECK(tricks::trick_problem(t) == nullptr && t.end_posture == KILO_POSTURE_STAND && t.checks == tricks::Checks::Own &&
         t.land_to != nullptr && t.frame_names != nullptr);
   const RearStand& st = whole.stand();
   // the stand: near 70 deg nose up on the hind feet and the tail tip, the paws over 20 cm up, every servo
@@ -852,7 +852,7 @@ void test_the_rear_up() {
   const int dn = whole.down_frame();
   CHECK(std::strcmp(t.frame_names[dn], "lower") == 0 && dn == t.n_frames - 4);
   CHECK(std::strcmp(t.frame_names[t.n_frames - 1], "stand") == 0);
-  CHECKF(t.track_a16[4] > t.track_a16[3] + 30 * 16, "the nose rises to the stand");
+  CHECKF(whole.predicted(4) > whole.predicted(3) + 30, "the nose rises to the stand");
   // before the settle a stop is the straight line to STAND; the settle goes back to the crouch; from the
   // gather on, the way down
   for (int i = 0; i < 2; i++) CHECK(t.land_to[i] == tricks::kNoLanding);
@@ -908,7 +908,7 @@ void test_the_rear_up() {
   for (int f = 0; f < t.n_frames; f++) {
     at += t.frames[f].dur + t.frames[f].hold;
     std::printf("engine: rear-up frame %2d %-9s ends %5.2f s, nose up %+5.1f, most load %.2f\n", f, t.frame_names[f],
-                (double)at * KILO_TICK_MS / 1000, (double)t.track_a16[f] / 16, (double)whole.frame_load(f));
+                (double)at * KILO_TICK_MS / 1000, (double)whole.predicted(f), (double)whole.frame_load(f));
   }
 }
 

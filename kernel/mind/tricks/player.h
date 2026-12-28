@@ -51,14 +51,14 @@
 // compares him with that; it stops nothing more.
 //
 // Every move is checked on the model. Before step 2 the player has the one predictor (engine/predict.h) work out, a
-// slice per pass, what the body model says the trick does to his attitude, from the posture he is in (the latched
-// SET_POSTURE goal's), mirrored as it plays (kept for the last kCacheSize tricks). It is refused, whoever asked and
+// slice per pass, what the body model says the trick does to his attitude, from where he is
+// (state/kilo.h moment_now), mirrored as it plays (kept for the last kCacheSize tricks). It is refused, whoever asked and
 // whatever it is (Failed, result().refused says which check, enum move_check):
 //   NO_PREDICTION  the model gives none (a get-up brings its own: engine/pop.h, its attitudes, load and support);
 //   FALLS          he fell in as many of its recorded plays as he held, or more (limits/limits.h);
 //   TIPS           he goes over in it by the model and no play shows otherwise (a move with its own attitude path
 //                  has had that checked by what made it: engine/rear.h; engine/skill.h, whose risky ones only the
-//                  laptop plays);
+//                  laptop plays: Trick.checks);
 //   SERVO_LOAD     it asks of his leg servos what made them give way in the recordings;
 //   UNTRIED        it asks more of them than a step past what they have been shown to hold.
 // Within that step it plays as a probe (result().limit): its recording moves the limit. A get-up is never refused
@@ -183,14 +183,6 @@ class TrickPlayer {
   // Who hears that a play is over (the request path, which granted it the body).
   void set_ends(request::MoveEnds* ends) { ends_ = ends; }
   bool busy() const { return step_ != Step::Idle; }
-  // The head's tilt (degrees) of the last key sent that holds it; false when none does.
-  bool head_tilt(double* deg) const {
-    if (ring_n_ == 0) return false;
-    int16_t v = ring_[(ring_n_ - 1) % kRing].m.head[1];
-    if (v == (int16_t)KILO_HEAD_NOT_HELD) return false;
-    *deg = (double)v / 16;
-    return true;
-  }
   // Stopped, on its way back: the last key (the end posture, its predicted attitude) is out, not reached.
   bool stopping() const { return stopping_ && step_ == Step::Playing; }
   // Stopped (a guard, a key): on the planned way down (a landing) or on the way back to the end posture;
@@ -223,18 +215,20 @@ class TrickPlayer {
 
  private:
   request::MoveEnds* ends_ = nullptr;
-  // Play trick. Returns the play's number (> 0), or 0 with *why set: an
-  // invalid trick or speed, or a play still running (stop or cancel it first). Only the request path
+  // Play trick from where he is (from: state/kilo.h moment_now; null: not known). Returns the play's number (> 0), or 0
+  // with *why set: an invalid trick or speed, or a play still running (stop or cancel it first). Only the request path
   // starts a play (request/request.h); the host tests of the player itself through EngineTestAccess.
   friend class request::Requests;
   friend struct kilo::EngineTestAccess;
-  uint32_t start(const Trick& trick, bool mirror = false, uint8_t speed_q6 = kSpeedUnity,
+  uint32_t start(const Trick& trick, const state::Moment* from, bool mirror = false, uint8_t speed_q6 = kSpeedUnity,
                  const char** why = nullptr);
 
   enum class Step : uint8_t { Idle, Starting, Playing, Ending };
 
   bool begin(uint64_t now);
   bool send_key(const TrickKey& k);
+  // The key that has him in `m` at body tick `tick`, sent and kept; false: the link did not take it.
+  bool send_moment(const state::Moment& m, int64_t tick, uint8_t flags);
   void end_posture(uint8_t ticks);
   void fail(const char* why);
   void ended(uint8_t reason, uint64_t now);  // the stream is over: Ending (or Done at once for FELL, PREEMPTED)
@@ -280,13 +274,15 @@ class TrickPlayer {
     const Trick* trick;
     uint16_t crc;
     bool mirror;
-    uint8_t from;  // the posture he started in (0: not known)
+    bool known;  // ...from where he started (`from`), or not known
+    state::Moment from;
     engine::Prediction p;
   };
   static constexpr int kCacheSize = 6;
   Cached cache_[kCacheSize] = {};
   uint8_t cache_next_ = 0;
-  uint8_t from_posture_ = 0;
+  bool from_known_ = false;  // where he started
+  state::Moment from_;
   bool land();
   bool landing_ = false;   // stopped: on the trick's planned way down (Trick.land_to)
   uint8_t land_from_ = 0, land_to_ = 0;
@@ -302,7 +298,8 @@ class TrickPlayer {
   void cancel_queued(int64_t cur);  // the keys queued on the body, not reached: replaced by the last reached
   struct Sent {
     int64_t tick;
-    kilo_pose_t m;
+    state::Moment m;  // as sent (its attitude cut to what POSE carries)
+    uint8_t flags;
   };
   static constexpr uint32_t kRing = 8;
   Sent ring_[kRing] = {};

@@ -91,7 +91,7 @@ void stages() {
       const Sway s0 = sway;
       const GyroBias o0 = offset;
       before = solver;
-      timed(streams::WalkLean::kId, [&] { streams::WalkLean::run(g_body, residual, s0, l0, &lean); });
+      timed(streams::WalkLean::kId, [&] { streams::WalkLean::run(g_body, reading, s0, l0, &lean); });
       timed(streams::WalkHold::kId, [&] { streams::WalkHold::run(g_body, reading, offset, before, s0, h0, &hold); });
       timed(streams::GyroOffset::kId, [&] { streams::GyroOffset::run(g_body, reading, sensed, o0, &offset); });
       timed(streams::WalkPlan::kId, [&] { streams::WalkPlan::run(g_body, asked, hold, lean, before, &solver); });

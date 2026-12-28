@@ -22,6 +22,7 @@
 #   rec       the record it is (enum walk_record), or it rides in: a body link frame in RX or TX, whose
 #             `msg` and, for one value of it, `field` say where
 #   hz        how often: records a second as a rule (the rate at rest); 0: when it changes or is asked for
+#   walk_hz   how often while he walks, for what is made only then (a tick, or a reading, of a walk)
 #   card, network, repository    the filter to each sink (enum sink_filter); ALL when not said
 #   every     the filter EVERY's period
 #   bytes     one record's (all the parts of a picture's), when no struct says it
@@ -154,7 +155,7 @@ CAL_GET = { kind = "command", from = "mind", rec = "TX", msg = "CAL_GET", hz = 0
 PARAM_GET = { kind = "command", from = "mind", rec = "TX", msg = "PARAM_GET", hz = 0, laptop = ["logs/board.py"] }
 REBOOT = { kind = "command", from = "mind", rec = "TX", msg = "REBOOT", hz = 0, laptop = ["logs/board.py"] }
 # --- the mind's records
-PLAN = { kind = "command", from = "walk_plan", of = ["WALK_ASK", "HEADING", "LEAN", "PLAN"], rec = "PLAN", hz = 0, slot = "engine::Solver", mind = ["mind/engine/walker.cpp", "mind/engine/sway.cpp", "mind/engine/heading.cpp"], laptop = ["core/replay.cpp", "logs/walkrec.py", "core/run_card.cpp"] }
+PLAN = { kind = "command", from = "walk_plan", of = ["WALK_ASK", "HEADING", "LEAN", "PLAN"], rec = "PLAN", hz = 0, walk_hz = 50, slot = "engine::Solver", mind = ["mind/engine/walker.cpp", "mind/engine/sway.cpp", "mind/engine/heading.cpp"], laptop = ["core/replay.cpp", "logs/walkrec.py", "core/run_card.cpp"] }
 PLANNER = { kind = "residual", from = "walk_plan", of = ["WALK_ASK", "HEADING", "LEAN", "PLAN"], rec = "PLANNER", hz = 0, slot = "engine::Solver", laptop = ["logs/walkrec.py", "core/run_card.cpp"] }
 MARK = { kind = "belief", from = "mind", rec = "MARK", hz = 0, laptop = ["core/recording.cpp"] }
 LOG = { kind = "belief", from = "mind", rec = "LOG", hz = 1, laptop = ["logs/boot.py", "logs/events.py", "logs/index.py"] }
@@ -233,10 +234,10 @@ JOINTS_EXPECTED = { kind = "prediction", from = "joints_check", of = ["JOINTS", 
 JOINTS_RESIDUAL = { kind = "residual", from = "joints_check", of = ["JOINTS", "BOARD_FLAGS", "POSE", "SET_HEAD"], rec = "JOINTS_RESIDUAL", hz = 0, slot = "cross::JointsOff", laptop = ["logs/sources.py", "logs/stages.py"] }
 # a walk's loops: what was asked, what it has him do (SWAY), how far off he is (LEAN, HEADING) and what answers it
 WALK_ASK = { kind = "command", from = "mind", rec = "WALK_ASK", hz = 0, slot = "engine::Asked", mind = ["mind/engine/solve.cpp"], laptop = ["core/replay.cpp"] }
-SWAY = { kind = "prediction", from = "walk_sway", of = ["PLAN", "SWAY"], rec = "SWAY", hz = 0, slot = "engine::Sway", mind = ["mind/engine/walker.cpp", "mind/engine/heading.cpp"], laptop = ["logs/stages.py"] }
-LEAN = { kind = "residual", from = "walk_lean", of = ["RESIDUAL", "SWAY", "LEAN"], rec = "LEAN", hz = 0, slot = "engine::Lean", mind = ["mind/engine/solve.cpp"], laptop = ["logs/stages.py"] }
+SWAY = { kind = "prediction", from = "walk_sway", of = ["PLAN", "SWAY"], rec = "SWAY", hz = 0, walk_hz = 50, slot = "engine::Sway", mind = ["mind/engine/walker.cpp", "mind/engine/heading.cpp"], laptop = ["logs/stages.py"] }
+LEAN = { kind = "residual", from = "walk_lean", of = ["ROLL", "PITCH", "SWAY", "LEAN"], rec = "LEAN", hz = 0, walk_hz = 50, slot = "engine::Lean", mind = ["mind/engine/solve.cpp"], laptop = ["logs/stages.py"] }
 GYRO_OFFSET = { kind = "belief", from = "gyro_offset", of = ["RATE_YAW", "BOARD_MODE", "STILL", "GYRO_OFFSET"], rec = "GYRO_OFFSET", hz = 0, slot = "engine::GyroBias", mind = ["mind/engine/heading.cpp"], laptop = ["logs/stages.py"] }
-HEADING = { kind = "residual", from = "walk_hold", of = ["RATE_YAW", "BOARD_MODE", "GYRO_OFFSET", "PLAN", "SWAY", "HEADING"], rec = "HEADING", hz = 0, slot = "engine::HeadingHold", mind = ["mind/engine/solve.cpp"], laptop = ["logs/stages.py"] }
+HEADING = { kind = "residual", from = "walk_hold", of = ["RATE_YAW", "BOARD_MODE", "GYRO_OFFSET", "PLAN", "SWAY", "HEADING"], rec = "HEADING", hz = 0, walk_hz = 50, slot = "engine::HeadingHold", mind = ["mind/engine/solve.cpp"], laptop = ["logs/stages.py"] }
 PATH = { kind = "prediction", from = "mind", rec = "PATH", hz = 0, slot = "watch::Path", mind = ["mind/watch/stages.cpp"], laptop = ["core/replay.cpp"] }
 WAY = { kind = "prediction", from = "mind", rec = "WAY", hz = 0, mind = ["mind/watch/stages.cpp"], laptop = ["core/replay.cpp", "core/run_card.cpp"] }
 EXPECTED = { kind = "prediction", from = "play_expect", of = ["PATH", "TICK", "ROLL", "PITCH", "EXPECTED"], rec = "EXPECTED", hz = 0, slot = "watch::Expected", mind = ["mind/watch/stages.cpp"], laptop = ["core/replay.cpp", "logs/events.py", "logs/stages.py", "logs/watch.py", "logs/trickrec.py", "core/run_card.cpp"] }

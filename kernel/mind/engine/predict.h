@@ -56,6 +56,7 @@
 #include <stdint.h>
 #include "engine/rest.h"
 #include "engine/work.h"
+#include "state/moment.h"
 #include "tricks/model.h"
 
 namespace kilo {
@@ -80,22 +81,18 @@ void tip_text(const Tip& t, char* out, size_t n);
 
 struct Prediction {
   uint8_t n = 0;                                 // frames predicted (0: none)
-  int16_t pitch[tricks::kMaxFrames] = {};        // TELEMETRY pitch (nose down +), a16, at each frame's end
-  int16_t roll[tricks::kMaxFrames] = {};         // TELEMETRY roll (right side up +), a16
+  // Kilo at each frame's end: its joints as they are sent, TELEMETRY's attitude there, what can push on the floor by
+  // the model (engine/rest.h support_at: the feet and the tail's tip among the rest's contacts, kNothingPushes where
+  // the key cannot carry his attitude), and his room: how far he can be tipped each way, along the move into the frame
+  // and its hold, before his centre of mass is over the edge of what carries him (engine/rest.h tilt_room, the nominal
+  // model; the least along the move, where no topple moves him). A way over whose edge he lands on what he may rest on
+  // (engine/rest.h landed_room: off the hind feet onto the front ones, three feet onto the fourth) runs on to the
+  // landing's own edge. The watch stops a move whose error against the model, as it will be when anything can act, is
+  // past it (watch/watch.h).
+  state::Moment at[tricks::kMaxFrames];
   int16_t wide[tricks::kMaxFrames] = {};         // the band's widening along the move to frame f, a16
   bool four_feet[tricks::kMaxFrames] = {};       // on his four feet only, kBalanceMarginMm inside them
   bool tripod[tricks::kMaxFrames] = {};          // on the hind feet and the tail's tip only
-  // what can push on the floor at frame f's end, by the model (engine/rest.h support_at: the feet and the
-  // tail's tip among the rest's contacts, kNothingPushes where the key cannot carry his attitude): what the
-  // key declares and the board balances through
-  uint8_t support[tricks::kMaxFrames] = {};
-  // how far he can be tipped each way, along the move into frame f and its hold, before his centre of mass is
-  // over the edge of what carries him (engine/rest.h tilt_room, the nominal model; the least along the move,
-  // where no topple moves him): TELEMETRY a16, [0] the roll growing, [1] falling, [2] the pitch (nose down)
-  // growing, [3] falling. A way over whose edge he lands on what he may rest on (engine/rest.h landed_room:
-  // off the hind feet onto the front ones, three feet onto the fourth) runs on to the landing's own edge. The watch stops a move whose error against the model,
-  // as it will be when anything can act, is past it (watch/watch.h)
-  int16_t room[tricks::kMaxFrames][4] = {};
   // the knot of the move into frame f (from the frame before it, or for frame 0 from the pose he started
   // in): knot_u[f] / 255 of the way along the move in joint space (0: none), the TELEMETRY pitch and roll
   // there (a16)
@@ -122,21 +119,26 @@ struct Prediction {
   int load_frame = 0;                            // ...in the move into this frame
   real over_s = 0;                               // the longest any group carries more than hold_kgcm (of `load`)
   ServoLoad load;                                // how long each group of servos carries how much, at its own pace (1x)
+  // A get-up's (engine/pop.h, which works its own out): the measured attitude more than this off `at` stops it (a16,
+  // watch/stages.h GET_UP_BAND); it lies, and has no feet and no room.
+  int16_t band = 0;
 };
+// The same played mirrored: every moment's sides swapped, the roll and the servo loaded most with them.
+void mirrored(const Prediction& p, Prediction* out);
 
 class Predictor {
  public:
-  // Begin predicting trick t (mirrored as it will play) from the pose `from` he is in (null: not known,
-  // frame 0's own rest from level); then plan() a slice at a time until Ready.
+  // Begin predicting trick t (mirrored as it will play) from where he is, `from` (null: not known, frame 0's own rest
+  // from level); then plan() a slice at a time until Ready.
   // corners = false: the nominal model alone (a move planned on the model with its own checks, the
   // rear-up: its attitude path only, a fifth of the work; no verdict from the corners). off_mm: how far off
   // the corners' centre of mass is (the tests' wider uncertainty; every move on Kilo kComUncertainMm).
-  PlanState ask(const BodyModel& m, const tricks::Trick& t, bool mirror, const Joints* from = nullptr,
+  PlanState ask(const BodyModel& m, const tricks::Trick& t, bool mirror, const state::Moment* from = nullptr,
                 bool corners = true, real off_mm = kComUncertainMm);
   PlanState plan(uint32_t steps);
   PlanState state() const { return state_; }
   // All at once.
-  bool build(const BodyModel& m, const tricks::Trick& t, bool mirror, const Joints* from = nullptr, bool corners = true);
+  bool build(const BodyModel& m, const tricks::Trick& t, bool mirror, const state::Moment* from = nullptr, bool corners = true);
   const Prediction& result() const { return p_; }
   // Which trick the result is of (a cache key: the frames' CRC and the mirror).
   bool is_of(const tricks::Trick& t, bool mirror) const;

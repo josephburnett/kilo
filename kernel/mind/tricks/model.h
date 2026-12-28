@@ -18,6 +18,9 @@
 #include "planner/model.h"
 
 namespace kilo {
+namespace engine {
+struct Prediction;  // engine/predict.h
+}
 namespace tricks {
 
 constexpr int8_t kAngleUnchanged = -128;
@@ -71,15 +74,12 @@ const char* gate_how_name(uint8_t how);
 // right side (mirrored: his left): 0 upright, 90 on that side, 180 on his back, 270 on the other side.
 int32_t roll_to_go_a16(int16_t roll_a16, bool mirror);
 
-// The servo load a move made with its own checks carries (the get-up, engine/pop.h: it is not followed by the
-// predictor, engine/predict.h, whose rest finder cannot follow a throw): the most any leg servo carries along
-// it (kg cm), which joint (canonical: shoulders 3..6, knees 7..10, as built), in the move into which frame,
-// and how long each group of servos carries how much, judged as every predicted move's is.
-struct TrickLoad {
-  float kgcm;
-  uint8_t joint;
-  uint8_t frame;
-  engine::ServoLoad load;
+// What says whether a move may play. A move with other checks than the predictor's is followed on the nominal model
+// alone while it plays: no corners, so no widening by them and no verdict.
+enum class Checks : uint8_t {
+  Predictor,  // the predictor's, its corners' verdict
+  Screen,     // one of the original's: its margins, on the nominal model (engine/skill.h)
+  Own,        // the rear-up's and the get-up's: made with their own (engine/rear.h, engine/pop.h)
 };
 
 struct Trick {
@@ -100,34 +100,21 @@ struct Trick {
   uint8_t n_gates = 0;
   // The engine's continuous moves (engine/rear.h, engine/pop.h), watched while they play (watch/watch.h,
   // TrickPlayer):
-  //   track_a16      TELEMETRY nose up (a16) the model predicts at the end of each frame's move (and its
-  //                  hold), as its engine worked it out: its keys carry it, and the watch goes by it where the
-  //                  predictor does not follow the move (tricks/path.h).
   //   watch_from, watch_until  judged from the one frame's move on until the other's starts (0: to the end; the
   //                  rear-up's last move is quicker than the servos answer and needs no watch).
-  //   track_band_a16 the get-up's alone (FALL_OK: lying, he has no feet under him and no room): the
-  //                  measured nose up more than this off the path stops it (watch/stages.h GET_UP_BAND).
   //   land_to        a stop (a guard, a key) while frame f plays goes on from frame land_to[f] instead of the
   //                  straight line to the end posture: the planned way down from there (kNoLanding: the
   //                  straight line). The player then plays to the trick's last frame and ends STOPPED.
   //   frame_names    for the log (null: numbers).
-  //   track_roll_a16 TELEMETRY roll (a16, right side up +) the model predicts at the end of each frame's move
-  //                  (null: none). With it, each key's POSE carries the frame's predicted pitch and roll as
-  //                  its expected attitude (in place of exp_pitch, exp_roll), and the log line has the roll's
-  //                  prediction too (engine/skill.h).
-  const int16_t* track_a16 = nullptr;
-  const int16_t* track_roll_a16 = nullptr;
-  int16_t track_band_a16 = 0;
   uint8_t watch_from = 0;
   uint8_t watch_until = 0;
   const char* const* frame_names = nullptr;
   const uint8_t* land_to = nullptr;
-  const TrickLoad* load = nullptr;  // a move with its own load (the get-up); null: the predictor's
-  // A move the predictor does not follow (FALL_OK: the get-up) says what the model has him on at each frame's
-  // end itself (POSE support bits, as built: the player mirrors them with the trick; engine/rest.h
-  // kNothingPushes where nothing that can push is on the floor). Every other move's support is the
-  // predictor's (engine/predict.h).
-  const uint8_t* track_support = nullptr;
+  Checks checks = Checks::Predictor;
+  // What its maker worked out of it, as built (the player mirrors it with the trick): the get-up's whole prediction
+  // (FALL_OK: the predictor's rest finder cannot follow a throw), and the attitudes a skill's keys carry, of its
+  // angles before they were cut to whole degrees (engine/skill.h). Null: the predictor's is all there is.
+  const engine::Prediction* own = nullptr;
   // The move's design number (spec [designs], move_design): its engine sets it into every move it makes;
   // the play's log line and its PLAY_BEGIN carry it. 0: a move with none (the postures, the
   // idle layer's small moves).
@@ -135,9 +122,8 @@ struct Trick {
 };
 constexpr uint8_t kNoLanding = 0xFF;
 // The moves that turn him faster than the board's balance follows ([balance] slew_deg_per_tick a tick): per
-// frame from 1 on, the attitude change of the move into it (TELEMETRY pitch: Trick.track_a16's nose up, else
-// `pitch`; roll: `roll`, null none; a16) over its time at speed_q6, at the cosine ease's peak (pi/2 x the
-// mean). Saying so is all it does: a move is the owner's to change.
+// frame from 1 on, the attitude change of the move into it by its prediction (the pitch: the keys' own) over its time
+// at speed_q6, at the cosine ease's peak (pi/2 x the mean). Saying so is all it does: a move is the owner's to change.
 struct TooFast {
   int16_t follows = 0;               // what the balance follows, deg/s
   uint8_t n = 0;                     // the moves that are faster, in order:
@@ -147,7 +133,7 @@ struct TooFast {
     int16_t rate;                    // deg/s, TELEMETRY's signs
   } at[kMaxFrames] = {};
 };
-TooFast too_fast(const planner::BodyModel& m, const Trick& t, uint8_t speed_q6, const int16_t* pitch, const int16_t* roll);
+TooFast too_fast(const planner::BodyModel& m, const Trick& t, uint8_t speed_q6, const engine::Prediction& p);
 
 // a16 (1/16 deg) as "-12.3" into buf (12 B).
 const char* fmt_a16(char* buf, int a16);

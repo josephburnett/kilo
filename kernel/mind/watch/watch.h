@@ -11,7 +11,7 @@
 //
 // A walk is followed too, by the sway the model has of it (engine/sway.h), and judged by the same rules; what they say
 // is recorded and stops nothing. What acts on a walk: the lift that waits and the foot that lands early, on the same
-// residual (engine/sway.h walk_lean, engine/solve.h), and the board's fall reflex.
+// reading (engine/sway.h walk_lean, engine/solve.h), and the board's fall reflex.
 #ifndef KILO_MIND_WATCH_WATCH_H
 #define KILO_MIND_WATCH_WATCH_H
 #include <stdint.h>
