@@ -275,7 +275,7 @@ class Walker {
   uint64_t queued_at_ = 0;
 
   // setup and teardown
-  uint8_t divs_[3] = {KILO_TELEMETRY_DEFAULT_DIV, kJointsDiv, kImuRawDiv};
+  uint8_t divs_[3];
   uint8_t telem_div_before_ = KILO_TELEMETRY_DEFAULT_DIV;
   bool stream_req_sent_ = false;
   uint8_t stream_req_seq_ = 0;  // our SET_STREAM's seq (a restore may be the request before it)

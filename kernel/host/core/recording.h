@@ -288,8 +288,9 @@ int kr_plays(const void* r, int64_t lo, int64_t hi, kr_play* o, int cap);
 // Freed by kr_free; null: nothing to compare (o says what there is).
 uint8_t* kr_ask(const void* r, int64_t play_us, int own, kr_asked* o, kr_asked_frame* frames, int cap, uint32_t* n);
 // Every play that was sent keys, made again by today's planner and put to the one check; how many there are.
-int kr_moves(const void* r, kr_move* out, int cap);
-int kr_makes(const void* r, kr_make* out, int cap);
+// (names, values: numbers of the model other than the spec's, core/numbers.h set_numbers; -1 with *why: one cannot be set)
+int kr_moves(const void* r, kr_move* out, int cap, const char* const* names, const double* values, int n_set, char why[160]);
+int kr_makes(const void* r, kr_make* out, int cap, const char* const* names, const double* values, int n_set, char why[160]);
 int kr_own_checks(const char* name);  // engine/maker.h checks_of: by its own (the rear-up, the get-up)
 int kr_nearest_posture(double nose_up, double roll);  // the posture whose attitude by the model is nearest
 void kr_tilt_off(double pitch, double roll, double from_pitch, double from_roll, double out[2]);  // util/angle.h tilt_off, deg

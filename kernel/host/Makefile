@@ -169,7 +169,7 @@ $(B)/walk-demo: $(CORE_OBJS) $(B)/obj/host/walk_demo.o $(B)/obj/host/body_port.o
 # The model again in double precision, for the laptop's fits (core/exact.cpp) and the trick dynamics
 # (mind/sim, core/play.cpp): the same sources, compiled into a namespace of their own.
 EXACT_SRCS := mind/planner/model.cpp mind/engine/rest.cpp mind/tricks/model.cpp mind/tricks/gate.cpp mind/perception/stillness.cpp \
-              mind/util/fmt.cpp mind/sim/dynamics.cpp mind/sim/rigid.cpp mind/measure/script.cpp mind/learn/fit.cpp mind/learn/stats.cpp
+              mind/util/fmt.cpp mind/sim/dynamics.cpp mind/sim/rigid.cpp mind/measure/script.cpp mind/learn/fit.cpp mind/learn/numbers.cpp mind/learn/stats.cpp
 # The reader of recordings, beside their writer: only the laptop reads them.
 READER_SRCS := mind/record/reader.cpp mind/record/plays.cpp mind/record/old_text.cpp mind/record/pictures.cpp
 # What his recordings teach the model (mind/learn): on the laptop, over a recording.
@@ -178,7 +178,7 @@ DBL := -DKILO_PLANNER_DOUBLE -Dkilo=kilo_exact
 LIB_OBJS := $(CORE_CXX:%.cpp=$(B)/pic/%.o) $(CORE_C:%.c=$(B)/pic/%.o) $(B)/pic/host/core/core.o $(B)/pic/host/core/sense.o $(B)/pic/host/core/replay.o $(B)/pic/host/core/asked.o $(B)/pic/host/core/moves.o \
             $(B)/pic/dbl/host/core/exact.o $(B)/pic/dbl/host/core/play.o $(B)/pic/dbl/host/core/board_loop.o $(B)/pic/dbl/host/core/fit.o $(EXACT_SRCS:%.cpp=$(B)/pic/dbl/%.o) \
             $(READER_SRCS:%.cpp=$(B)/pic/%.o) $(B)/pic/host/core/recording.o $(B)/pic/host/core/falls.o $(B)/pic/host/core/run_card.o \
-            $(LEARN_SRCS:%.cpp=$(B)/pic/%.o) $(B)/pic/host/core/learn.o $(B)/pic/host/core/learn_pack.o $(B)/pic/host/core/learn_play.o $(B)/pic/host/core/learn_loops.o $(B)/pic/host/core/learn_score.o $(B)/pic/host/core/cross.o
+            $(LEARN_SRCS:%.cpp=$(B)/pic/%.o) $(B)/pic/host/core/learn.o $(B)/pic/host/core/learn_pack.o $(B)/pic/host/core/learn_play.o $(B)/pic/host/core/learn_loops.o $(B)/pic/host/core/learn_score.o $(B)/pic/host/core/learn_waits.o $(B)/pic/host/core/cross.o
 FRZ_OBJS := $(LIB_OBJS:$(B)/pic/%=$(B)/frz/%)
 PIC := -fPIC -fno-semantic-interposition
 # What the laptop read of the headers' structs (mind/kilo/core/header.py), checked by the compiler in both

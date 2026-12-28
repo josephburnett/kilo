@@ -1,4 +1,5 @@
 #include "learn/rock.h"
+#include "learn/numbers.h"
 #include <algorithm>
 #include <set>
 #include <tuple>
@@ -10,7 +11,6 @@ namespace learn {
 
 namespace {
 constexpr uint8_t kLfRbUp = 0b1010, kRfLbUp = 0b0101;  // the plan's support bits (LF RF RB LB) with that pair in the air
-constexpr int kFittedSwing = KILO_LOOP_ROCK_FITTED_SWING_TICKS, kFittedLift = KILO_LOOP_ROCK_FITTED_LIFT_MM;
 constexpr int kAfter = 4;                              // ticks of roll past the swing: one before it, three after
 
 bool trots(const Setting& s) {
@@ -55,7 +55,7 @@ std::vector<Diagonal> diagonals_of(const Walk& w) {
     if (!t.planned() || before == nullptr || before->support() != 0xF || (t.support() != kLfRbUp && t.support() != kRfLbUp)) continue;
     const Setting* now = nullptr;
     for (size_t i = 0; i < w.settings.size(); i++)
-      if (w.settings[i].tick + KILO_LOOP_ROCK_SETTLE_TICKS <= k && (i + 1 == w.settings.size() || k + 10 < w.settings[i + 1].tick))
+      if (w.settings[i].tick + numbers().loops.rock.settle_ticks <= k && (i + 1 == w.settings.size() || k + 10 < w.settings[i + 1].tick))
         now = &w.settings[i];
     if (now == nullptr || !trots(*now)) continue;
     int two = 0;
@@ -110,8 +110,8 @@ Catch caught(const std::vector<RockGroup>& groups, const planner::BodyModel& m, 
   const engine::Pendulum p = pendulum(m, extra_ms);
   Values tips;
   for (const RockGroup& g : groups) tips.push_back(tip_at(g, p, m));
-  for (int i = 0; i < KILO_LOOP_ROCK_CATCHES; i++) {
-    const double at = KILO_LOOP_ROCK_CATCH_FROM_DEG + KILO_LOOP_ROCK_CATCH_STEP_DEG * i;
+  for (int i = 0; i < numbers().loops.rock.catches; i++) {
+    const double at = numbers().loops.rock.catch_from_deg + numbers().loops.rock.catch_step_deg * i;
     double s = 0;
     for (size_t k = 0; k < tips.size(); k++) s += (groups[k].tip - held(tips[k], at)) * (groups[k].tip - held(tips[k], at));
     const double rms = sqrt(s / (double)tips.size());
@@ -129,7 +129,7 @@ std::vector<RockGroup> grouped(const std::vector<Diagonal>& all, bool spread, in
     by[{d.build, d.direction == KILO_WALK_DIRECTION_FORWARD, d.speed, d.stride, d.swing_ticks, (int)lrint(d.lift)}].push_back(&d);
   SeededRandom chance(1);
   for (const auto& [key, ds] : by) {
-    if (ds.size() < KILO_LOOP_ROCK_LEAST) {
+    if (ds.size() < (size_t)numbers().loops.rock.least) {
       *few += (int)ds.size();
       continue;
     }
@@ -141,7 +141,7 @@ std::vector<RockGroup> grouped(const std::vector<Diagonal>& all, bool spread, in
     for (const Diagonal* d : ds) g.land += d->land / (double)ds.size(), boots.insert(d->boot);
     g.land = rounded(g.land, 2);
     g.boots.assign(boots.begin(), boots.end());
-    for (int i = 0; spread && i < KILO_LOOP_ROCK_DRAWS; i++) {
+    for (int i = 0; spread && i < numbers().loops.rock.draws; i++) {
       std::vector<const Diagonal*> again;
       for (size_t k = 0; k < ds.size(); k++) again.push_back(ds[(size_t)(chance.random() * (double)ds.size())]);
       tips.push_back(tip_of(again));
@@ -155,7 +155,7 @@ std::vector<RockGroup> grouped(const std::vector<Diagonal>& all, bool spread, in
 std::vector<RockGroup> fitted_to(const std::vector<RockGroup>& groups) {
   std::vector<RockGroup> out;
   for (const RockGroup& g : groups)
-    if (g.like.swing_ticks == kFittedSwing && g.lift == kFittedLift) out.push_back(g);
+    if (g.like.swing_ticks == numbers().loops.rock.fitted_swing_ticks && g.lift == numbers().loops.rock.fitted_lift_mm) out.push_back(g);
   return out;
 }
 struct Best {
@@ -164,7 +164,7 @@ struct Best {
 };
 Best best_of(const std::vector<RockGroup>& groups, const planner::BodyModel& m) {
   Best best;
-  for (int e = 0; e <= KILO_LOOP_ROCK_EXTRA_MOST_MS; e += KILO_LOOP_ROCK_EXTRA_STEP_MS)
+  for (int e = 0; e <= numbers().loops.rock.extra_most_ms; e += numbers().loops.rock.extra_step_ms)
     if (const Catch c = caught(groups, m, e); c.rms < best.at.rms) best = {(double)e, c};
   return best;
 }
@@ -183,11 +183,11 @@ RockSays rocking(const std::vector<Diagonal>& all, const planner::BodyModel& m) 
   for (RockGroup& g : out.groups) {
     g.model = rounded(held(tip_at(g, p, m), out.catch_deg), 2);
     every.push_back(&g);
-    if (g.like.swing_ticks == kFittedSwing && g.lift == kFittedLift) theirs.push_back(&g);
-    if (g.like.swing_ticks > kFittedSwing) longer.push_back(g.tip - g.model);
+    if (g.like.swing_ticks == numbers().loops.rock.fitted_swing_ticks && g.lift == numbers().loops.rock.fitted_lift_mm) theirs.push_back(&g);
+    if (g.like.swing_ticks > numbers().loops.rock.fitted_swing_ticks) longer.push_back(g.tip - g.model);
   }
   out.rms = rms_off(every), out.fitted_rms = rms_off(theirs), out.longer_off = mean(longer);
-  if (out.fitted >= KILO_LOOP_ROCK_FIT_GROUPS) {
+  if (out.fitted >= numbers().loops.rock.fit_groups) {
     const Best b = best_of(fitted, m);
     out.best_extra_ms = b.extra_ms, out.best_rms = b.at.rms;
   }

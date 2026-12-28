@@ -101,6 +101,7 @@ struct Request {
 class SerialLink {
  public:
   SerialLink(Serial& serial, Clock& clock, Log& log, const LinkConfig& cfg = LinkConfig());
+  const LinkConfig& config() const { return cfg_; }
 
   void set_listener(LinkListener* listener) { listener_ = listener; }
   void set_frame_tap(FrameTap* tap) { tap_ = tap; }

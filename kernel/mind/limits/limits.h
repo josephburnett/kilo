@@ -37,13 +37,21 @@ struct BalanceRow {
 };
 
 // The mind judges by the one its MindConfig gives (MindConfig::limits): on Kilo spec_evidence().
+// ... with the rule it is judged by, [loops.evidence]'s: how many plays that held are enough, how many falls outweigh them, and
+// under how many plays what is shown is thin.
+struct Rule {
+  int held_min, thin_plays;
+  engine::real fell_share;
+};
+Rule rule_of(const ModelNumbers& n);
 struct Evidence {
   const LoadRow* loads;
   uint32_t n_loads;
   const BalanceRow* balance;
   uint32_t n_balance;
+  Rule rule = {kSpec.loops.evidence.held_min, kSpec.loops.evidence.thin_plays, (engine::real)kSpec.loops.evidence.fell_share};
 };
-Evidence spec_evidence();
+Evidence spec_evidence(const ModelNumbers& n = kSpec);
 
 struct Verdict {
   uint8_t says = KILO_LIMIT_SAYS_NONE;  // enum limit_says
@@ -52,7 +60,8 @@ struct Verdict {
   engine::real kgcm = 0, asks_s = 0;    // where it is furthest past what its group held: more than kgcm for asks_s
   bool refuses() const { return says == KILO_LIMIT_SAYS_UNTRIED || says == KILO_LIMIT_SAYS_FAILS; }
   // Shown by so few plays that the next can turn it ([loops.evidence] thin_plays): told, nothing goes by it.
-  bool thin() const { return (says == KILO_LIMIT_SAYS_HELD || says == KILO_LIMIT_SAYS_FAILS) && held + gave < kSpec.loops.evidence.thin_plays; }
+  bool thin() const { return (says == KILO_LIMIT_SAYS_HELD || says == KILO_LIMIT_SAYS_FAILS) && held + gave < thin_plays; }
+  int thin_plays = 0;  // the rule's
 };
 // The servos: the worst of the groups. NONE: no group is past the first level.
 Verdict load(const Evidence& e, const engine::ServoLoad& asks, engine::real step_s);

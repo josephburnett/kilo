@@ -30,15 +30,16 @@
 #define KILO_MIND_SOUND_RENDER_H
 #include <stdint.h>
 #include "platform.h"
+#include "proto/kilo_model.h"
 #include "sound/sound.h"
 
 namespace kilo {
 namespace sound {
 
 constexpr uint32_t kOutRate = 44100;   // the output's rate (the PWM carrier: 44.1 kHz, above hearing)
-constexpr uint32_t kFadeInMs = 5;
-constexpr uint32_t kFadeOutMs = 15;
-constexpr uint32_t kRampMs = 80;       // the DC level's ramp at power on and off
+// ([loops.sound]; as built: the platform makes its output before there is a mind)
+constexpr uint32_t kFadeInMs = kSpec.loops.sound.fade_in_ms, kFadeOutMs = kSpec.loops.sound.fade_out_ms;
+constexpr uint32_t kRampMs = kSpec.loops.sound.ramp_ms;  // the DC level's ramp at power on and off
 constexpr uint32_t kUnity = 65536;     // gain 1.0 (Q16)
 
 class Renderer {

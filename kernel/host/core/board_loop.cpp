@@ -1,4 +1,5 @@
 #include "board_loop.h"
+#include "learn/numbers.h"
 #include <dlfcn.h>
 #include <math.h>
 #include <stdio.h>
@@ -44,7 +45,7 @@ BoardLoop::BoardLoop(void* library, uint8_t posture, int kp_q8) {
   }
   const kilo_set_posture_t p = {(uint8_t)now_.epoch, posture, 1, 0};
   send(KILO_MSG_SET_POSTURE, &p, sizeof p);
-  for (int i = 0; i < KILO_LOOP_FIT_STAND_TICKS; i++) {
+  for (int i = 0; i < kilo::learn::numbers().loops.fit.stand_ticks; i++) {
     if (i % kHeartbeatTicks == 0) send(KILO_MSG_HEARTBEAT, nullptr, 0);
     step();
   }
@@ -69,7 +70,7 @@ const kcd_board_says& BoardLoop::tick(int k, const real* reads) {
   for (size_t i = sent_; i-- > 0 && keys_[i].tick > k;) waiting++;
   for (; sent_ < keys_.size(); sent_++, waiting++) {
     const kcd_key& key = keys_[sent_];
-    if (isnan(key.at_s) ? key.tick - k >= KILO_POSE_MAX_AHEAD_TICKS || waiting >= KILO_LOOP_FIT_BOARD_KEYS
+    if (isnan(key.at_s) ? key.tick - k >= KILO_POSE_MAX_AHEAD_TICKS || waiting >= kilo::learn::numbers().loops.fit.board_keys
                         : key.at_s >= (k + 1) * KILO_TICK_MS / 1000.0)
       break;
     kilo_pose_t p = {};

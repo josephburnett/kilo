@@ -24,9 +24,9 @@ constexpr const BalanceRow* kBalance = nullptr;
 constexpr real kTickS = (real)KILO_TICK_MS / 1000;  // a key's time is known to a tick
 
 // What plays that held and plays that failed say together (NONE: too few, or none), by [loops.evidence].
-uint8_t shown(uint16_t held, uint16_t failed) {
-  return failed > 0 && (real)held <= (real)kSpec.loops.evidence.fell_share * failed ? KILO_LIMIT_SAYS_FAILS
-         : held >= kSpec.loops.evidence.held_min                                   ? KILO_LIMIT_SAYS_HELD
+uint8_t shown(const Rule& by, uint16_t held, uint16_t failed) {
+  return failed > 0 && (real)held <= by.fell_share * failed ? KILO_LIMIT_SAYS_FAILS
+         : held >= by.held_min                                   ? KILO_LIMIT_SAYS_HELD
                                                                                  : KILO_LIMIT_SAYS_NONE;
 }
 
@@ -71,6 +71,7 @@ uint16_t gave(const Evidence& e, const real* asks, int group) {
 
 Verdict judge(const Evidence& e, const real* asks, int group, real step_s) {
   Verdict v;
+  v.thin_plays = e.rule.thin_plays;
   v.group = (uint8_t)group;
   if (asks[0] <= 0) return v;
   v.held = held(e, asks, group), v.gave = gave(e, asks, group);
@@ -87,13 +88,14 @@ Verdict judge(const Evidence& e, const real* asks, int group, real step_s) {
   }
   v.kgcm = kLoadLevelsKgcm[at];
   v.asks_s = asks[at];
-  v.says = shown(v.held, v.gave);
+  v.says = shown(e.rule, v.held, v.gave);
   if (v.says == KILO_LIMIT_SAYS_NONE) v.says = step ? KILO_LIMIT_SAYS_PROBE : KILO_LIMIT_SAYS_UNTRIED;
   return v;
 }
 }  // namespace
 
-Evidence spec_evidence() { return Evidence{kLoads, KILO_LIMITS_LOAD_COUNT, kBalance, KILO_LIMITS_BALANCE_COUNT}; }
+Rule rule_of(const ModelNumbers& n) { return {n.loops.evidence.held_min, n.loops.evidence.thin_plays, (real)n.loops.evidence.fell_share}; }
+Evidence spec_evidence(const ModelNumbers& n) { return Evidence{kLoads, KILO_LIMITS_LOAD_COUNT, kBalance, KILO_LIMITS_BALANCE_COUNT, rule_of(n)}; }
 
 Verdict load(const Evidence& e, const engine::ServoLoad& asks, real step_s) {
   static_assert(KILO_LIMIT_SAYS_HELD < KILO_LIMIT_SAYS_PROBE && KILO_LIMIT_SAYS_PROBE < KILO_LIMIT_SAYS_UNTRIED &&
@@ -108,12 +110,13 @@ Verdict load(const Evidence& e, const engine::ServoLoad& asks, real step_s) {
 
 Verdict balance(const Evidence& e, const char* move, uint16_t design, bool tips, bool in_a_corner) {
   Verdict v;
+  v.thin_plays = e.rule.thin_plays;
   if (design == 0) return v;
   for (uint32_t i = 0; i < e.n_balance; i++) {
     const BalanceRow& r = e.balance[i];
     if (r.design != design || !str_eq(r.move, move)) continue;
     v.held = r.held, v.gave = r.fell;
-    v.says = shown(r.held, r.fell);
+    v.says = shown(e.rule, r.held, r.fell);
   }
   if (v.says == KILO_LIMIT_SAYS_NONE && (!tips || in_a_corner)) v.says = KILO_LIMIT_SAYS_PROBE;
   return v;

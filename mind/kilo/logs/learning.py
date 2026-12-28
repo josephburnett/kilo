@@ -39,7 +39,6 @@ from kilo.protocol import kilo_spec
 from kilo.protocol.kilo_streams import LEARNING
 
 KEPT = "learned.json"   # in the recordings folder
-BOOTS_MIN = P.LOOP_EVIDENCE_BOOTS_MIN      # a number over the boots is known from this many
 TELLS = {s.name for s in LEARNING.values() if s.tells}   # the stages that judge a number and set none
 Rows = dict[int, list[dict[str, Any]]]     # a stream's rows, by boot
 
@@ -189,18 +188,39 @@ class Kept:
         return out
 
 
+# The tables of numbers the learning goes by and nothing of the mind does: another choice of them can be tried.
+TRIED = ("evidence", "pack", "plays", "held", "rock", "travel", "wall", "fit", "score")
+
+
+def go_by(numbers: dict[str, float]) -> None:
+    """The learning goes by these in place of the spec's from here on, in this process (kernel/mind/learn/numbers.h; the few rules
+    still in Python read theirs of ``P``). ValueError: one is not the learning's, or there is none."""
+    if other := [k for k in numbers if k.split(".")[:1] != ["loops"] or k.split(".")[1] not in TRIED]:
+        raise ValueError(f"{', '.join(other)}: not of [loops.{'], [loops.'.join(TRIED)}]; what the mind goes by is tried with kilo.logs stages --set")
+    names, values, why = (C.c_char_p * len(numbers))(*(k.encode() for k in numbers)), core.doubles(numbers.values()), C.create_string_buffer(160)
+    if not core.lib().kl_go_by(names, values, len(numbers), why, len(why)):
+        raise ValueError(why.value.decode())
+    core.lib().kcd_go_by(names, values, len(numbers))
+    for k, v in numbers.items():
+        name = "LOOP_" + k.split(".", 1)[1].replace(".", "_").upper()
+        if isinstance(was := getattr(P, name, None), (int, float)):
+            setattr(P, name, type(was)(v))
+
+
 class Learner:
     """Which stages are to be run again, because an input they name is another than their rows were made from, and why
     (kernel/mind/learn/stages.h). ``text``: what the last one knew; nothing: every stage is to be run."""
 
     RECORDING, ROWS, NUMBER, CODE = range(4)   # enum Input
 
-    def __init__(self, learned: str | None = None, text: str = "") -> None:
+    def __init__(self, learned: str | None = None, text: str = "", tried: dict[str, float] | None = None) -> None:
         self._so = core.lib()
         self._h = self._so.kl_learner_new(text.encode())
         self.ran: dict[str, dict[str, list[int]]] = {}   # by stage and why: the boots it was run over (none: over all)
         for name, v in kilo_spec.flat(kilo_spec.load(learned)).items():
             self.now(self.NUMBER, name, json.dumps(v))
+        for name, x in (tried or {}).items():
+            self.now(self.NUMBER, name, json.dumps(x))
         for st in LEARNING.values():
             for file, d in made_with(st.fn).items() if st.fn else ():
                 self.now(self.CODE, f"{st.name} {file}", d)

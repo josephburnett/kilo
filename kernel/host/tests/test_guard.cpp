@@ -51,6 +51,7 @@ using namespace kilo;
 using namespace kilo::guard;
 using namespace kilo::perception;
 
+static constexpr int kLevel = kilo::kSpec.loops.eyes.level;  // of the eyes' channels
 static const kilo::state::Body kBody{kilo::power::MoveTable{nullptr, 0, 7400}};  // Kilo's body: the (frozen) model as built
 static const kilo::ModelNumbers kNumbers;     // ... and its numbers
 static const ModelNumbers::Loops::Range& kRange = kNumbers.loops.range;
@@ -512,7 +513,7 @@ void test_light_sleep_floor() {
   // green until he sleeps, then dark with the dim green blink (signal/signal.h): never blue or red
   const Goal* g = r.mind.link().goal(KILO_MSG_SET_EYES);
   CHECK(g != nullptr && g->payload[1] == 0 && g->payload[3] == 0 &&
-        (g->payload[2] == 0 || g->payload[2] == signals::kDimGreen.g));
+        (g->payload[2] == 0 || g->payload[2] == kLevel / 3));
   CHECK(r.posture_goal() == KILO_POSTURE_LIMP);
   std::vector<Sent> sent = r.body.of(KILO_MSG_SET_EYES);
   size_t eyes = sent.size() - eyes_before, other = 0;
@@ -581,18 +582,18 @@ void test_eyes() {
     WallRig r(WallRig::remote_cfg(), true);
     r.run_ms(1000);
     const Goal* g = r.mind.link().goal(KILO_MSG_SET_EYES);
-    CHECK(g != nullptr && g->payload[0] == 0x3F && g->payload[2] == kEyeLevel && g->payload[1] == 0 &&
+    CHECK(g != nullptr && g->payload[0] == 0x3F && g->payload[2] == kLevel && g->payload[1] == 0 &&
           g->payload[3] == 0);
     CHECK(r.mind.guard().eyes_driven());
     r.wall_mm = 700;
     r.key(A4);
     CHECK(r.run_until_hold(20000));
     g = r.mind.link().goal(KILO_MSG_SET_EYES);
-    CHECK(g != nullptr && g->payload[3] == kEyeLevel && r.mind.guard().eyes() == Eyes::Blue);
+    CHECK(g != nullptr && g->payload[3] == kLevel && r.mind.guard().eyes() == Eyes::Blue);
     r.wall_mm = r.travel + 60;  // closer: red (the walk has ended: the still thresholds)
     r.run_ms(600);
     g = r.mind.link().goal(KILO_MSG_SET_EYES);
-    CHECK(g != nullptr && g->payload[1] == kEyeLevel && r.mind.guard().eyes() == Eyes::Red);
+    CHECK(g != nullptr && g->payload[1] == kLevel && r.mind.guard().eyes() == Eyes::Red);
   }
   {  // the old firmware (no EYES in HELLO caps): no SET_EYES, the colour kept in the mind only
     WallRig r(WallRig::remote_cfg(), false);
@@ -983,8 +984,8 @@ void test_low_at_rest_rests_and_the_eyes_are_orange() {
     const Goal* g = r.mind.link().goal(KILO_MSG_SET_EYES);
     return g == nullptr ? -1 : (g->payload[1] << 16) | (g->payload[2] << 8) | g->payload[3];
   };
-  const int green = kEyeLevel << 8, orange = (kEyeLevel << 16) | (kOrangeGreen << 8), blue = kEyeLevel,
-            red = kEyeLevel << 16;
+  const int green = kLevel << 8, orange = (kLevel << 16) | (kLevel / 3 << 8), blue = kLevel,
+            red = kLevel << 16;
   // each runner tick: it rests (low_battery) exactly while the Mind is tired
   auto run_watching = [](WallRig& r, int ms, uint32_t& mismatches) {
     uint32_t ticks = r.mind.runner().ticks();

@@ -17,7 +17,7 @@ struct Rests {
   bool his_body = false;   // a boot of the body he has now is among them
   bool tally = false;
   bool by_hand = false;    // its file is kept by a person: told, never written
-  int boots_min = kSpec.loops.evidence.boots_min;
+  int boots_min = numbers().loops.evidence.boots_min;
   double told = NAN, value = NAN;  // the model's now, the recordings' (NAN: a table)
   double tolerance = 0;            // this close is the same
   double left_out = NAN, left_out_sd = NAN, nothing = NAN;  // HeldOut's

@@ -287,15 +287,15 @@ void test_the_paw_wash() {
   CHECK(t.end_posture == KILO_POSTURE_STAND && t.flags == 0);
   const int8_t stand[KILO_JOINT_COUNT] = {0, 0, 0, 30, 30, -30, -30, 30, 30, -30, -30};
   CHECK(std::memcmp(t.frames[6].ang, stand, sizeof stand) == 0);
-  CHECKF(w.margin() >= kPawMarginMm - (real)0.06 && w.lean_dx() < 0 && w.lean_roll() < 0, "margin %.2f lean %.2f %.2f",
+  CHECKF(w.margin() >= kBody.wash_face.margin_mm - (real)0.06 && w.lean_dx() < 0 && w.lean_roll() < 0, "margin %.2f lean %.2f %.2f",
          (double)w.margin(), (double)w.lean_dx(), (double)w.lean_roll());
   // the left paw up (its shoulder forward of the lean's), the other legs as in the lean
   CHECK(t.frames[2].ang[3] < t.frames[0].ang[3] && std::memcmp(&t.frames[2].ang[4], &t.frames[0].ang[4], 3) == 0);
   uint32_t slow = 0, quick = 0;
   CHECK(tricks::total_ticks(t, tricks::kSpeedUnity, &slow));
   g.tempo = 2;
-  g.strokes = 20;  // at most kPawStrokesMax
-  CHECK(w.build(m, g) && w.trick().repeats == kPawStrokesMax);
+  g.strokes = 20;  // at most wash_face.strokes_max
+  CHECK(w.build(m, g) && w.trick().repeats == kBody.wash_face.strokes_max);
   g.strokes = 3;
   CHECK(w.build(m, g) && tricks::total_ticks(w.trick(), tricks::kSpeedUnity, &quick));
   // (the still holds and the way back to STAND do not shorten with the tempo)
@@ -775,8 +775,8 @@ void test_the_servo_loads() {
 // The rear-up (engine/rear.h) from the model: the crouch with the hind feet under the knees,
 // the tail put down centred under him with the four feet still carrying, the quick
 // gather over the hind feet and the tail tip, the stand on them alone (held), the stretch and the bats, and
-// down the way it went up, ending standing; never nearer than kEdgeMm to the edge of what carries him, no
-// topple over kDropMaxMm; made a slice at a time,
+// down the way it went up, ending standing; never nearer than watch.com_uncertain_mm to the edge of what carries him, no
+// topple over change.drop_max_mm; made a slice at a time,
 // the same at every slice size; quicker at a higher tempo.
 void test_the_rear_up() {
   // The stand the hind servos hold least loaded (each hind foot as he stands leaned toward it, [model.correction]
@@ -797,12 +797,12 @@ void test_the_rear_up() {
   const RearStand& st = whole.stand();
   // the stand: near 70 deg nose up on the hind feet and the tail tip, the paws over 20 cm up, every servo
   // under what it holds there (the hip more than the knee), the tail servo next to nothing; room for the
-  // board's balance to take back the lean he stands with; he pitches back kRearBackMarginDeg before going over
+  // board's balance to take back the lean he stands with; he pitches back rear_up.back_margin_deg before going over
   // the tail tip, and the stand stays under the board's fall reflex on the tripod by the planning margins
-  CHECKF(st.pitch > 66 && st.pitch <= rear_pitch_cap(kBody) && st.margin >= kRearSideMm, "%.1f %.1f", (double)st.pitch,
+  CHECKF(st.pitch > 66 && st.pitch <= rear_pitch_cap(kBody) && st.margin >= kBody.rear_up.side_mm, "%.1f %.1f", (double)st.pitch,
          (double)st.margin);
-  CHECK(rear_pitch_cap(kBody) + kRearBackMarginDeg + kRearFallRoomDeg == (real)kBody.fall.tripod_pitch_deg);
-  CHECKF(st.room_deg >= m.tripod_lean_deg && st.room_kn_deg > 0 && st.back_deg > kRearBackMarginDeg, "%.1f %.1f %.1f",
+  CHECK(rear_pitch_cap(kBody) + kBody.rear_up.back_margin_deg + kBody.rear_up.fall_room_deg == (real)kBody.fall.tripod_pitch_deg);
+  CHECKF(st.room_deg >= m.tripod_lean_deg && st.room_kn_deg > 0 && st.back_deg > kBody.rear_up.back_margin_deg, "%.1f %.1f %.1f",
          (double)st.room_deg, (double)st.room_kn_deg, (double)st.back_deg);
   // a stand without that room is passed over, though its servos carry less: the hind knees folded back near
   // the end of their travel (45 / -110: under a degree for the left), or 60 / -105 (under 2)
@@ -825,17 +825,17 @@ void test_the_rear_up() {
   // the crouch: the hind feet under the knees, on all four feet
   CHECKF(std::fabs((double)whole.crouch_shank_mm()) <= kBody.rear_shank_mm, "%.1f", (double)whole.crouch_shank_mm());
   CHECK(whole.crouch_sh_kgcm() <= m.hold_kgcm && whole.crouch_kn_kgcm() <= m.hold_kgcm);
-  // the gather within 5 deg of the settle (the front feet stay down), kRearSideMm inside the hind feet and the tail tip once the paws lift
-  CHECKF(std::fabs((double)(st.gather_pitch - st.settle_pitch)) < 5 && st.gather_margin >= kRearSideMm, "%.1f %.1f",
+  // the gather within 5 deg of the settle (the front feet stay down), rear_up.side_mm inside the hind feet and the tail tip once the paws lift
+  CHECKF(std::fabs((double)(st.gather_pitch - st.settle_pitch)) < 5 && st.gather_margin >= kBody.rear_up.side_mm, "%.1f %.1f",
          (double)st.gather_pitch, (double)st.settle_pitch);
   // along the whole move and every stop's way down: the one rule, no fall
-  CHECKF(whole.edge() >= kEdgeMm && whole.drop() <= kDropMaxMm && whole.stop_drop() <= kDropMaxMm, "%.1f %.1f %.1f",
+  CHECKF(whole.edge() >= kBody.watch.com_uncertain_mm && whole.drop() <= kBody.change.drop_max_mm && whole.stop_drop() <= kBody.change.drop_max_mm, "%.1f %.1f %.1f",
          (double)whole.edge(), (double)whole.drop(), (double)whole.stop_drop());
   CHECKF(whole.load_peak() > m.hold_kgcm && whole.over_up_s() > 0 && whole.over_down_s() > 0, "%.3f %.3f %.3f",
          (double)whole.load_peak(), (double)whole.over_up_s(), (double)whole.over_down_s());
   CHECK(whole.load_joint() == shoulder(planner::RB));
   // the tail centred in every frame; every eased move inside the body's slew at its fastest
-  for (int f = 0; f < t.n_frames; f++) CHECK(t.frames[f].ang[2] == (int8_t)kRearTail);
+  for (int f = 0; f < t.n_frames; f++) CHECK(t.frames[f].ang[2] == (int8_t)kBody.rear_up.tail_deg);
   for (int f = 1; f < t.n_frames; f++) {
     const tricks::Keyframe& a = t.frames[f - 1];
     const tricks::Keyframe& b = t.frames[f];
@@ -889,7 +889,7 @@ void test_the_rear_up() {
   {
     static Rear capped;
     RearGoal g;
-    g.pitch_max = kRearMinTop;
+    g.pitch_max = kBody.rear_up.least_pitch_deg;
     CHECK(!capped.build(m, g) && capped.not_made().why != KILO_NOT_MADE_NONE);
   }
   std::printf("engine: rear-up stand: %.1f deg nose up, the paws %.0f mm up (%.0f stretched), the muzzle %.0f, the hips "
@@ -951,7 +951,7 @@ void test_the_levels_are_honest() {
       Direction d = sign > 0 ? Direction::Forward : Direction::Back;
       double below = 0;
       for (int m = 1; m <= remote::kSpeedSteps; m++) {
-        real v = (real)(remote::speed_factor(g, sign * m) * (double)default_speed(kBody, g));
+        real v = (real)(remote::speed_factor(kSpec.loops.levels, g, sign * m) * (double)default_speed(kBody, g));
         double pushed = level_pushed(g, d, v, kTrim);
         std::printf("  %s %+d: %.1f mm/s, the feet push %.1f\n", name, sign * m, (double)v, pushed);
         CHECKF(pushed > 0.9 * (double)v, "%s %+d: %.1f mm/s asked, the feet push %.1f", name, sign * m, (double)v,
@@ -962,8 +962,8 @@ void test_the_levels_are_honest() {
       }
       // the top keeps room for a larger trim
       for (real tr : {(real)-0.3, (real)0.3}) {
-        Timing top = timing(kBody, g, (real)(remote::speed_factor(g, sign * 5) * (double)default_speed(kBody, g)), d, 0, tr);
-        Timing next = timing(kBody, g, (real)(remote::speed_factor(g, sign * 4) * (double)default_speed(kBody, g)), d, 0, tr);
+        Timing top = timing(kBody, g, (real)(remote::speed_factor(kSpec.loops.levels, g, sign * 5) * (double)default_speed(kBody, g)), d, 0, tr);
+        Timing next = timing(kBody, g, (real)(remote::speed_factor(kSpec.loops.levels, g, sign * 4) * (double)default_speed(kBody, g)), d, 0, tr);
         CHECKF(top.speed_mm_s > (real)1.04 * next.speed_mm_s, "%s %+d at trim %.1f: %.1f against %.1f mm/s", name,
                sign * 5, (double)tr, (double)top.speed_mm_s, (double)next.speed_mm_s);
       }

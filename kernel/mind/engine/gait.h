@@ -41,7 +41,6 @@
 namespace kilo {
 namespace engine {
 
-using planner::kBuilt;
 using planner::real;
 using planner::kLegs;
 using planner::LF;

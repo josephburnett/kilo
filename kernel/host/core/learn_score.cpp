@@ -7,6 +7,7 @@
 #include <memory>
 #include "learn.h"
 #include "learn/score.h"
+#include "numbers.h"
 #include "over.h"
 #include "perception/stillness.h"
 #include "util/angle.h"
@@ -16,8 +17,7 @@ using namespace kilo;
 using namespace kilo::learn;
 
 namespace {
-constexpr auto& kTried = kSpec.loops.score.tried;  // times the model's value
-constexpr int kValues = sizeof kTried / sizeof kTried[0];
+constexpr int kValues = sizeof kSpec.loops.score.tried / sizeof kSpec.loops.score.tried[0];
 static_assert(kValues == kKlTried);
 
 struct Sum {
@@ -138,11 +138,12 @@ constexpr Subject kSubjects[] = {
 // The model's numbers with that one times so much.
 ModelNumbers with(const char* number, double times, double* is) {
   ModelNumbers n;
-  n.each([&](const char* name, auto& v) {
-    using T = std::remove_reference_t<decltype(v)>;
-    if constexpr (std::is_arithmetic_v<T>)
-      if (strcmp(name, number) == 0) v = (T)((double)v * times), *is = (double)v;
+  char why[160];
+  n.each([&](const char* key, auto& v) {
+    if constexpr (std::is_arithmetic_v<std::remove_reference_t<decltype(v)>>)
+      if (strcmp(key, number) == 0) *is = (double)v * times;
   });
+  set_number(&n, number, *is, why);
   return n;
 }
 }  // namespace
@@ -158,10 +159,10 @@ extern "C" int kl_tries(const void* h, kl_tried* o, int cap) {
     x.shortest = s.wants == Wants::Shortest, x.values = kValues;
     bool some = false;
     for (int i = 0; i < kValues; i++) {
-      const ModelNumbers numbers = with(s.number, kTried[i], &x.at[i]);
-      const auto known = kTried[i] == 1 ? as_is.find(s.leaves) : as_is.end();
-      const LeftOver l = known != as_is.end() ? known->second : s.leaves(r, numbers);
-      if (kTried[i] == 1) as_is[s.leaves] = l;
+      const ModelNumbers other = with(s.number, learn::numbers().loops.score.tried[i], &x.at[i]);
+      const auto known = learn::numbers().loops.score.tried[i] == 1 ? as_is.find(s.leaves) : as_is.end();
+      const LeftOver l = known != as_is.end() ? known->second : s.leaves(r, other);
+      if (learn::numbers().loops.score.tried[i] == 1) as_is[s.leaves] = l;
       x.square[i] = l.square, x.n[i] = l.n, some = some || l.n > 0;
       if (l.n == 0 && s.wants == Wants::Least) break;  // (nothing of it in this recording)
     }

@@ -12,12 +12,11 @@ namespace sim {
 struct RigidCheck {
   // margin, drop, contacts, roll and pitch over every sample, the start's rest among them. A tilt that is only
   // quick (the body turning steadily as a leg straightens) shows as a long topple between two samples; a real
-  // topple stays as long however finely the move is sampled: past kDropMm the drop is the one found between those
+  // topple stays as long however finely the move is sampled: past change.drop_max_mm the drop is the one found between those
   // two samples, kFiner times as finely.
   engine::Along along;
   planner::real head_mm = (planner::real)1e9;  // the least gap between the head and a front leg
 };
-constexpr planner::real kDropMm = planner::kBuilt.loops.change.drop_max_mm;  // (the posture moves' largest topple)
 constexpr int kFiner = 8;
 
 // From rest in poses[0], straight from each pose to the next.

@@ -25,9 +25,9 @@ const behaviour::Personality& personality(const MindConfig& c) {
 Mind::Mind(Serial& serial, Clock& clock, Log& platform_log, Listener* listener, const MindConfig& cfg)
     : clock_(clock),
       cfg_(cfg),
-      kilo_(cfg.battery_moves),
+      kilo_(cfg.battery_moves, cfg.numbers),
       log_(clock, &platform_log),
-      link_(serial, clock, log_),
+      link_(serial, clock, log_, LinkConfig(kilo_.body.numbers.loops.link)),
       listener_(listener),
       host_(listener != nullptr ? *listener : no_listener_, link_, clock, log_, log_, cfg.mind_build),
       loop_(clock, kilo_.body, loop_notes_),
@@ -38,21 +38,22 @@ Mind::Mind(Serial& serial, Clock& clock, Log& platform_log, Listener* listener, 
       body_(*this),
       runner_(body_, personality(cfg), log_, cfg.seed),
       runner_hook_(*this),
-      remote_(link_, req_, clock, log_),
+      remote_(link_, req_, clock, log_, kilo_.body.numbers),
       measure_(link_, req_, clock, log_, kilo_.body, kilo_.now.sensed.still),
       measure_hook_(*this),
       intent_(link_, clock, log_, req_, kilo_.now.sensed.estimator, kilo_.body.numbers.loops.intent),
       posture_hook_(*this),
       host_posture_hook_(*this),
       righting_hook_(*this),
-      sleep_(link_, req_, clock, log_, kilo_.now.battery),
+      sleep_(link_, req_, clock, log_, kilo_.now.battery, kilo_.body.numbers.loops.sleep),
       guard_(link_, req_, clock, kilo_.now.sensed, kilo_.body.numbers),
       alive_(link_, req_, log_, cfg.seed, personality(cfg)),
-      sound_(clock, log_, cfg.seed),
-      chatter_(cfg.seed),
-      eye_driver_(link_),
+      sound_(clock, log_, cfg.seed, kilo_.body.numbers.loops.sound),
+      chatter_(cfg.seed, kilo_.body.numbers.loops.sound),
+      eyes_(kilo_.body.numbers.loops.eyes),
+      eye_driver_(link_, kilo_.body.numbers.loops.eyes),
       recorder_(clock, link_),
-      reading_(link_, clock, log_) {
+      reading_(link_, clock, log_, kilo_.body.numbers.loops.feed) {
   sleep_.set_enabled(cfg.light_sleep);
   guard_.set_battery(&kilo_.now.battery);
   link_.set_listener(this);
@@ -60,7 +61,9 @@ Mind::Mind(Serial& serial, Clock& clock, Log& platform_log, Listener* listener, 
   link_.set_quiet_log(&log_.status());  // a held IR key's repeats: not into the ring unless a laptop reads it
   req_.set_battery(&kilo_.now.battery, &cfg_.battery_moves);
   req_.set_events(&recorder_);
-  player_.set_evidence(cfg_.limits);
+  limits::Evidence shown = cfg_.limits;
+  shown.rule = limits::rule_of(kilo_.body.numbers);
+  player_.set_evidence(shown);
   req_.set_intent(&intent_);
   req_.set_alive(&alive_);
   req_.set_measure(&measure_);
@@ -89,7 +92,6 @@ Mind::Mind(Serial& serial, Clock& clock, Log& platform_log, Listener* listener, 
   sound_.set_sounds(cfg.sounds, cfg.sound_count);
   sound_.set_output(cfg.sound_output);
   sound_.set_host(this);
-  sound_.set_volume(cfg.sound_volume);
   sound_.set_enabled(cfg.sound);
   host_.attach_sound(sound_);
   host_.attach_tricks(*this);
@@ -135,19 +137,17 @@ void Mind::attach_vision(vision::Worker& v, bool own_core) {
 // The card saver's moment (record/saver.h). A save's calls run on the card's own core, moving or not, while
 // no one else has the card (card_free: no kernel update, no body flash). A card call the loop makes itself
 // (the mount, the scan, a laptop's read-back, a delete, the bench) stalls it (29-95 ms on the Pi), so those
-// only in a quiet pass (safe): nothing streams to the body or moves, for kCardQuietUs.
+// only in a quiet pass (safe): nothing streams to the body or moves, for card_quiet_ms.
 record::Saver::Moment Mind::card_moment(uint64_t now) {
-  constexpr uint64_t kCardQuietUs = 200000;
-  constexpr uint64_t kCardHelloWaitUs = 3000000;  // as the boot flash check (flash/cardflash.h kHelloWaitUs)
   const BodyState& b = link_.state();
   // Not before the body's first HELLO (or 3 s without one): the card's first call mounts it,
   // which stalls the loop (1.5 s on the Pi), and the HELLO's answer was lost in that stall.
-  bool booting = !b.has_hello && now - started_us_ < kCardHelloWaitUs;
+  bool booting = !b.has_hello && now - started_us_ < link_.config().card_hello_us;
   const char* moves = kilo_.now.owner.card_busy();
   const char* busy = booting ? "waiting for the body's HELLO" : moves != nullptr ? moves : recorder_.in_run() ? "a run" : nullptr;
   if (busy != nullptr) unsafe_at_us_ = now;
   record::Saver::Moment m;
-  m.safe = busy == nullptr && now - unsafe_at_us_ >= kCardQuietUs;
+  m.safe = busy == nullptr && now - unsafe_at_us_ >= ms_to_us(waits().card_quiet_ms);
   m.taken = host_.updating() ? "a kernel update" : host_.flashing() ? "a body flash" : nullptr;
   m.card_free = m.taken == nullptr;
   m.limp = kilo_.now.owner.limp();
@@ -197,8 +197,8 @@ bool Mind::liveness(uint64_t now) {
   if (!behaviour_active()) return true;
   double last;
   bool ok;
-  if (!runner_.last_tick(&last)) ok = now - runner_started_us_ < kRunnerStartGraceUs;
-  else ok = (double)now / 1e6 - last < (double)kRunnerStallUs / 1e6;
+  if (!runner_.last_tick(&last)) ok = now - runner_started_us_ < ms_to_us(waits().runner_start_ms);
+  else ok = (double)now / 1e6 - last < (double)ms_to_us(waits().runner_stall_ms) / 1e6;
   if (ok != stamping_)
     logf(log_, LogLevel::Warn, ok ? "behaviour runner ticking again: stamping liveness"
                                   : "behaviour runner has not ticked for 1 s: no longer stamping the link's "
@@ -259,7 +259,7 @@ void Mind::poll() {
   lap("the maker (a trick made)");
   remote_.poll();  // (the keys only with cfg_.remote; the laptop's tricks and postures always)
   lap("the remote");
-  if (clock_.now_us() - battery_at_us_ >= kBatteryEveryUs) judge_battery(kilo_.now.reading.count);
+  if (clock_.now_us() - battery_at_us_ >= ms_to_us(waits().battery_every_ms)) judge_battery(kilo_.now.reading.count);
   if (kilo_.now.owner.getting_up() && !righting_on_) righting_began();
   body_.poll();  // a trick the tree asked for, made by the maker
   if (behaviour_on_) runner_.poll((double)clock_.now_us() / 1e6);
@@ -346,7 +346,7 @@ void Mind::pass_end() {
 
 void Mind::camera_step(uint64_t now) {
   if (camera_ == nullptr || now < camera_next_us_) return;
-  camera_next_us_ = now + kCameraEveryUs;
+  camera_next_us_ = now + ms_to_us(waits().camera_every_ms);
   camera::Counters c;
   camera_->counters(&c);
   camera::State& cam = kilo_.now.camera;
@@ -371,7 +371,7 @@ void Mind::camera_step(uint64_t now) {
   if (cam.now().state != KILO_CAMERA_STATE_CAPTURING) return;
   const uint32_t spoiled = c.dropped + c.short_frames + c.rx_errors;
   if (now < camera_counted_us_ && spoiled == camera_spoiled_) return;
-  camera_counted_us_ = now + kCameraCountersUs;
+  camera_counted_us_ = now + ms_to_us(waits().camera_say_ms);
   camera_spoiled_ = spoiled;
   const kilo_rec_camera_counters_t r = {c.seq,       c.frames,     c.dropped,    c.short_frames, c.short_at,
                                         c.rx_errors, c.rx_status, c.interrupts, c.isr_max_us,   c.hold_max_us};
@@ -450,7 +450,7 @@ void Mind::pack_now(char* out, uint32_t n) {
 // what plays; the now-bits clearing is a line. The red power light on the Pi board goes out with bit 0.
 void Mind::supply_step(uint64_t now) {
   if (now < throttled_next_us_) return;
-  throttled_next_us_ = now + kThrottledEveryUs;
+  throttled_next_us_ = now + ms_to_us(waits().supply_every_ms);
   uint32_t bits = 0;
   if (!sleep_.throttled(&bits)) return;
   constexpr uint32_t kSeen = 0xF000Fu;
@@ -658,7 +658,7 @@ void Mind::stats(uint64_t now) {
       uint32_t mind_s = (uint32_t)((now - started_us_) / 1000000u);
       if (!body_ahead_checked_) {
         body_ahead_checked_ = true;
-        if (st.uptime_s > mind_s + kBodyAheadS) {
+        if (st.uptime_s > mind_s + (uint32_t)waits().body_ahead_s) {
           char pack[64];
           pack_now(pack, sizeof pack);
           logf(log_, LogLevel::Warn,

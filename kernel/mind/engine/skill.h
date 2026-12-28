@@ -14,7 +14,7 @@
 //    the original firmware's transform() took for it (round(largest joint
 //    change / (speed / 4)) + 1 steps of about 7.4 ms, the largest change over
 //    all 16 slots from where the row before left them) and its hold is its
-//    delay (x 50 ms), both over kPacePct ([host] trick_pace_pct: 50, twice as
+//    delay (x 50 ms), both over tricks.pace_pct ([loops.tricks]: 50, twice as
 //    long: the original's pace is too fast for him).
 //    No move is quicker than the board's safety slew lets its largest joint
 //    change go along its ease (the original's fastest rows asked up to 45 deg
@@ -76,11 +76,6 @@ extern const SkillInfo kSkills[kSkillCount];  // in the original's order
 int find_skill(const char* name);
 
 constexpr int kSkillRows = 32;           // the most rows a skill plays (unrolled); more keeps its loop
-constexpr int kSkillPostureHold = kSpec.loops.tricks.posture_hold_ticks;   // a posture skill (buttUp) is held 2 s (the original held it until the next command)
-// The original firmware's pace.
-constexpr int kLegacyStepUs = kSpec.loops.tricks.legacy_step_us;      // one transform() pass
-constexpr int kLegacyDelayMs = kSpec.loops.tricks.legacy_delay_ms;       // the delay byte's unit
-constexpr int kPacePct = kSpec.loops.tricks.pace_pct;  // the share of the original's speed the tricks play at
 
 // A skill converted to this body: its rows in play order.
 struct Converted {
@@ -132,8 +127,8 @@ enum class Use : uint8_t { Key, Random, Laptop };
 constexpr uint8_t kOwnPosture = 0xFF;
 
 // A straight move in joint space followed through the rest finder a sample at a time, its least
-// support_margin() (engine/rest.h: what is within kShareMm of the floor carries too): -1e9 when something
-// but his feet, knees, haunches, belly or tail touches, or a topple drops a point more than kDropMaxMm.
+// support_margin() (engine/rest.h: what is within foresee.share_mm of the floor carries too): -1e9 when something
+// but his feet, knees, haunches, belly or tail touches, or a topple drops a point more than change.drop_max_mm.
 class Straight {
  public:
   // From a, at rest `at` (the orientation the trick's path has him in there; null: a's rest from level), to b.
@@ -190,7 +185,7 @@ class Skills {
   PlanState fail(const NotMade& why);
   void go_out(const BodyModel& m);
   bool land_step(const BodyModel& m, const Budget& b);  // the landings and the way back's margin: true when done
-  void finish();
+  void finish(const BodyModel& m);
   void add(const char* label, const Joints& j, uint8_t dur, uint8_t hold, uint8_t ease);
 
   // the screen, a skill at a time
@@ -215,7 +210,7 @@ class Skills {
   PostureGoal pg_;
   int n_ = 0, row0_ = 0, row_end_ = 0;
   // The trim (Step::Trim): where the straight move into the original's last row keeps less than
-  // kPostureMarginMm and the engine's way back to the posture from the row before keeps that margin, the
+  // change.margin_mm and the engine's way back to the posture from the row before keeps that margin, the
   // row is left out and the engine's way back taken from the row before (again for the row before, while
   // that holds). The original's last rows are mostly its own way back to its posture (hi's stand-up).
   int last_ = 0, trimmed_ = 0;

@@ -1,4 +1,5 @@
 #include "learn/held_out.h"
+#include "learn/numbers.h"
 #include <algorithm>
 #include <map>
 #include <tuple>
@@ -15,10 +16,10 @@ double rms_of(const std::vector<LeftOver>& of) {
 }
 
 double sd_of(const std::vector<LeftOver>& boots) {
-  if (boots.size() < (size_t)kSpec.loops.evidence.draws_min_boots) return NAN;
+  if (boots.size() < (size_t)numbers().loops.evidence.draws_min_boots) return NAN;
   SeededRandom chance(1);
   Values draws;
-  for (int i = 0; i < kSpec.loops.evidence.draws; i++) {
+  for (int i = 0; i < numbers().loops.evidence.draws; i++) {
     std::vector<LeftOver> again;
     for (size_t k = 0; k < boots.size(); k++) again.push_back(boots[(size_t)(chance.random() * (double)boots.size())]);
     draws.push_back(rms_of(again));
@@ -119,7 +120,8 @@ struct Others {
     for (const BalanceTally& r : t.balance)
       balance.push_back({r.move.c_str(), r.design, (uint16_t)r.held, (uint16_t)r.off, (uint16_t)r.fell});
   }
-  limits::Evidence e() const { return {loads.data(), (uint32_t)loads.size(), balance.data(), (uint32_t)balance.size()}; }
+  limits::Evidence e() const { const auto& n = numbers().loops.evidence;
+    return {loads.data(), (uint32_t)loads.size(), balance.data(), (uint32_t)balance.size(), {n.held_min, n.thin_plays, (engine::real)n.fell_share}}; }
 };
 }  // namespace
 

@@ -182,6 +182,32 @@ def test_the_mind_reads_no_number_as_a_macro():
     assert {m for m in made if not m.startswith((*laptop, "KILO_LOOP_FLAGS_"))} == set()
 
 
+def test_the_code_reads_the_specs_own_numbers_only_where_they_are_built_in():
+    """kSpec, the numbers as built, in the mind and in the library: only a number [built_in] says cannot be given, or a whole
+    table as the default of what is given it. The rest come with the body or the numbers handed in."""
+    for p in sources():
+        if p.suffix in (".cpp", ".h"):
+            for path in re.findall(r"(?<!sizeof )\bkSpec\.([a-z_][\w.]*)", re.sub(r"//.*", "", p.read_text())):
+                table = any(k.startswith(path + ".") for k in P.STANDING) and path not in P.STANDING
+                assert table or any(kilo_spec.named(path, [k]) for k in P.BUILT_IN), f"{p.relative_to(REPO)}: kSpec.{path}"
+
+
+def test_every_number_is_either_given_to_the_code_or_built_in():
+    """A number of the model is read off what the code is given (kilo_model.h, the body) and can be set for a replay, or is on
+    [built_in] with why; never both."""
+    code_ = "\n".join(re.sub(r"//.*", "", p.read_text()) for p in sources() if p.suffix in (".cpp", ".h")
+                      and p.name != "learn_waits.cpp")  # (which holds each wait against the recordings, the board's too)
+    given = re.sub(r"\bkSpec\.[\w.]+", "", code_)
+    for key in P.STANDING:
+        parts = key.split(".")
+        if any(kilo_spec.named(key, [k]) for k in P.BUILT_IN):
+            at = parts[1:] if parts[0] == "loops" else parts
+            assert len(at) < 2 or not re.search(r"\bn\." + ("loops\\." if parts[0] == "loops" else "") + r"\.".join(map(re.escape, at)) + r"\b", given), \
+                f"{key}: on [built_in], and read off the numbers given"
+        else:
+            assert re.search(rf"(?:\.|->|::){parts[-1]}\b", given), f"{key}: nothing is given it, and [built_in] does not say why"
+
+
 # Where the rates decide that he is still, and where the distance sensor is filtered: nowhere else, the trick
 # dynamics included (which hands the body's bound on).
 STILLNESS, RANGE = ("kernel/mind/perception/stillness.cpp", "kernel/mind/perception/stillness.h",

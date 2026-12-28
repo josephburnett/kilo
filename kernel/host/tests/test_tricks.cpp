@@ -419,7 +419,7 @@ void test_every_move_is_watched() {
     CHECK(all_match);
     // the lifted frames (2..5: up, the twitches, with the stand first from sitting) are not four feet
     for (int f = 0; f < p.n; f++) {
-      bool lifted = pee.trick().frames[f].ang[5] == engine::kPeeShoulder;
+      bool lifted = pee.trick().frames[f].ang[5] == kBody.pee.shoulder_deg;
       if (lifted && p.four_feet[f]) balance_on_four = false;
     }
     CHECK(balance_on_four);
@@ -1156,7 +1156,7 @@ void test_where_a_stop_takes_him() {
   CHECK(engine::posture_moment(KILO_POSTURE_STAND, &stand) && p.build(kBody, hi, false, &stand));
   static engine::StopWays w;
   auto run = [&](const Trick& t) {
-    w.begin(t, kSpeedUnity, p.result(), {}, kBody.probe_step_s);
+    w.begin(t, kSpeedUnity, p.result(), {}, kBody);
     int straight = 0, landing = 0;
     while (const engine::Foresee* a = w.next()) {
       CHECK(a->known && a->settled && a->corners && w.next() == a);  // (the same until it is taken)
@@ -1174,7 +1174,7 @@ void test_where_a_stop_takes_him() {
   // a body whose weight is far to the right goes over where Kilo does not, but not from every frame: the ways say which stop
   state::Body* odd = new state::Body(power::MoveTable{nullptr, 0, 7400});
   odd->com_dy_mm -= 30;
-  w.begin(hi, kSpeedUnity, p.result(), {}, kBody.probe_step_s);
+  w.begin(hi, kSpeedUnity, p.result(), {}, kBody);
   while (const engine::Foresee* a = w.next()) {
     engine::move_predict(*odd, *a, &q);
     w.took(q.result());
@@ -1185,7 +1185,7 @@ void test_where_a_stop_takes_him() {
   // a get-up has none: he lies, and stops where he is
   static engine::Pop pop;
   CHECK(pop.build(kBody, engine::PopGoal()));
-  w.begin(pop.trick(), kSpeedUnity, pop.prediction(), {}, kBody.probe_step_s);
+  w.begin(pop.trick(), kSpeedUnity, pop.prediction(), {}, kBody);
   CHECK(w.next() == nullptr && !w.found().done && w.found().ways == 0);
 }
 

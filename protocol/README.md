@@ -110,8 +110,12 @@ loop: gains, limits, waits and counts. The mind reads them, and every other
 number, as fields of the structure in `kilo_model.h`, which it is given, so
 that the laptop can run it with others; Python has them as
 `LOOP_<LOOP>_<NAME>`. Macros are made only of what the board reads and of the
-thresholds of the laptop's readers of recordings. The few that size memory
-(`kSizes`) are as built.
+thresholds of the laptop's readers of recordings. The ones no run of the same
+code can be given (they size memory, or are the board's own) are listed with
+why in `standing.toml` `[built_in]`; `--set` refuses them with that reason.
+
+`typed.toml` lists the literals that may stay in the code, file by file, with
+what they are. `python -m kilo.typed` holds the code to it.
 
 `kilo_model.h` has every number of `model.toml` and `learned.toml` again as a
 field of one struct, `Numbers`, with the spec's values as defaults. A

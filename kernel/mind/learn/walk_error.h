@@ -25,9 +25,9 @@ struct WalkError {
   double corr_pitch = 0, corr_roll = 0;
 };
 // A whole recorded walk. False: too few readings.
-bool walk_error(const std::vector<WalkReading>& walk, WalkError* out);
+bool walk_error(const planner::BodyModel& m, const std::vector<WalkReading>& walk, WalkError* out);
 // How many ticks, from lo to hi, the measured roll comes after the predicted one.
-Likest walk_lag(const std::vector<WalkReading>& walk, int lo, int hi);
+Likest walk_lag(const planner::BodyModel& m, const std::vector<WalkReading>& walk, int lo, int hi);
 
 }  // namespace learn
 }  // namespace kilo

@@ -312,6 +312,10 @@ struct kl_scored_says {
 typedef void (*kcd_round_fn)(int round, double cost, double cost0, const double* values);
 
 extern "C" {
+// The numbers the learning goes by from now on: the spec's but for these (learn/numbers.h). 0: why not.
+int kl_go_by(const char* const* names, const double* values, int n, char* why, int cap);
+int kcd_go_by(const char* const* names, const double* values, int n);  // ... and those of the fits by the dynamics
+
 // Which learning stages are to be run again (learn/stages.h Learner). text: as kl_learner_text gave it, or empty.
 void* kl_learner_new(const char* text);
 void kl_learner_free(void* learner);
@@ -327,8 +331,8 @@ const char* kl_term_name(int term);  // a term of the travel's error; null past 
 
 // The ticks of the records from lo to hi (learn/walk.h Walk::ticks): how many, the first cap of them in o.
 int kl_ticks(const void* r, int64_t lo, int64_t hi, kl_tick* o, int cap);
-int kl_walk_error_of(const kl_walk_reading* walk, int n, kl_walk_error* o);  // 0: too few
-int kl_walk_lag(const kl_walk_reading* walk, int n, int max_ticks, double* ticks, double* corr);  // 0: it does not say
+int kl_walk_error_of(const void* body, const kl_walk_reading* walk, int n, kl_walk_error* o);  // 0: too few
+int kl_walk_lag(const void* body, const kl_walk_reading* walk, int n, int max_ticks, double* ticks, double* corr);  // 0: it does not say
 // The stretches of the walk of that run id.
 int kl_stretches(const void* r, const void* body, uint32_t run, kl_stretch* o, int cap);
 double kl_model_yaw(const void* body, const char* gait, int turn, double wheels);  // NAN: not a gait
@@ -382,6 +386,7 @@ struct kl_bound {
   double usual, most;
 };
 int kl_bounds(const void* r, kl_bound* o, int cap);
+int kl_waits(const void* r, kl_bound* o, int cap);  // each wait of the model to how long what it waits for took (learn/waits.h)
 
 // Each gain and wait the recording has a residual of, with each value tried; and many boots' of one number (told: the model's).
 int kl_tries(const void* r, kl_tried* o, int cap);

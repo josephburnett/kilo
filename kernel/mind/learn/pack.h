@@ -12,6 +12,7 @@
 #include <array>
 #include <string>
 #include <vector>
+#include "learn/numbers.h"
 #include "learn/stats.h"
 #include "power/draw.h"
 #include "record/plays.h"
@@ -20,10 +21,9 @@ namespace kilo {
 namespace learn {
 
 using power::kLoads;
-constexpr int kLevelEdges[] = KILO_LOOP_PACK_LEVEL_MV_INIT;
-constexpr int kLevels = sizeof kLevelEdges / sizeof kLevelEdges[0] + 1;  // 0: the full pack, then down
+constexpr int kLevels = sizeof kSpec.loops.pack.level_mv / sizeof kSpec.loops.pack.level_mv[0] + 1;  // 0: the full pack, then down
 
-constexpr int64_t kPlayAfterUs = (int64_t)(KILO_LOOP_PACK_PLAY_AFTER_S * 1e6);  // a play's draw shows until this long after its end
+inline int64_t play_after_us() { return (int64_t)(numbers().loops.pack.play_after_s * 1e6); }  // a play's draw shows until this long after its end
 
 struct PackReading {
   int64_t t_us;

@@ -57,7 +57,7 @@ def test_the_code_a_stage_names_is_there():
 def names(patterns, number) -> bool:
     out = False
     for p in patterns:
-        if gen.named(p.removeprefix("!"), number):
+        if gen.kilo_spec.named(number, [p.removeprefix("!")]):
             out = not p.startswith("!")
     return out
 

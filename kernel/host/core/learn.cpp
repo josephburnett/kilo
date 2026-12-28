@@ -2,11 +2,13 @@
 #include "learn.h"
 #include <stdio.h>
 #include <string.h>
+#include "learn/numbers.h"
 #include "learn/segment.h"
 #include "learn/stages.h"
 #include "learn/travel.h"
 #include "learn/walk_error.h"
 #include "learn/wall.h"
+#include "numbers.h"
 #include "over.h"
 
 using namespace kilo;
@@ -74,6 +76,15 @@ kl_trend trend_of(const Trend& t) {
 }  // namespace
 
 extern "C" {
+
+int kl_go_by(const char* const* names, const double* values, int n, char* why, int cap) {
+  LearnNumbers to;
+  char said[160] = "";
+  const bool ok = set_numbers(&to, names, values, n, said);
+  if (ok) go_by(to);
+  snprintf(why, (size_t)cap, "%s", said);
+  return ok;
+}
 
 void* kl_learner_new(const char* text) {
   auto* l = new Learner;
@@ -160,14 +171,14 @@ int kl_ticks(const void* h, int64_t lo, int64_t hi, kl_tick* o, int cap) {
   return room.n;
 }
 
-int kl_walk_error_of(const kl_walk_reading* walk, int n, kl_walk_error* o) {
+int kl_walk_error_of(const void* body, const kl_walk_reading* walk, int n, kl_walk_error* o) {
   WalkError e;
-  if (!walk_error(walk_in(walk, n), &e)) return 0;
+  if (!walk_error(body_of(body), walk_in(walk, n), &e)) return 0;
   *o = {e.samples, e.offset_pitch, e.offset_roll, e.lag_ms, e.corr, e.spike, e.corr_pitch, e.corr_roll};
   return 1;
 }
-int kl_walk_lag(const kl_walk_reading* walk, int n, int max_ticks, double* ticks, double* corr) {
-  const Likest l = walk_lag(walk_in(walk, n), 0, max_ticks);
+int kl_walk_lag(const void* body, const kl_walk_reading* walk, int n, int max_ticks, double* ticks, double* corr) {
+  const Likest l = walk_lag(body_of(body), walk_in(walk, n), 0, max_ticks);
   *ticks = l.at, *corr = l.corr;
   return !isnan(l.at);
 }

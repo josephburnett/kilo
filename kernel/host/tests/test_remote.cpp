@@ -187,7 +187,7 @@ struct Rig : LinkListener {
   state::Want& want = asks.want;
   const state::Owner& owner = asks.owner;
   request::Requests& req = asks.req;
-  RemoteControl remote{link, req, body.clock, log};
+  RemoteControl remote{link, req, body.clock, log, kBody.numbers};
   FakeRunner runner;
   FakeMeasure measure;
   FakePostures postures;
@@ -778,7 +778,7 @@ void follow_path(Rig& r, int ms, int16_t roll_a16 = 0, int16_t nose_down_a16 = 0
 }
 
 void test_rear_up_key() {
-  const uint8_t stop = (uint8_t)engine::kRearStopTicks;
+  const uint8_t stop = (uint8_t)kBody.rear_up.stop_ticks;
   {
     Rig r;
     CHECK(r.does_in_full("A1") && std::strcmp(r.player.trick()->name, "rear_up") == 0);

@@ -1,10 +1,10 @@
 #include "learn/play.h"
+#include "learn/numbers.h"
 #include <algorithm>
 
 namespace kilo {
 namespace learn {
 
-constexpr int kStrengthEach = KILO_LOOP_PLAYS_STRENGTH_MIN_EACH, kMarginEach = KILO_LOOP_PLAYS_MARGIN_MIN_EACH;
 
 const char* outcome_name(Outcome o) {
   constexpr const char* kNames[] = {"held", "off balance", "fell", "replaced", "stopped", "lurched"};
@@ -23,7 +23,7 @@ Legs legs_of(uint8_t rule, Outcome o) {
 
 Strength strength(const std::vector<Pull>& plays, double hold_kgcm) {
   Strength s;
-  s.high_kgcm = KILO_LOOP_PLAYS_HIGH_LOAD * hold_kgcm;
+  s.high_kgcm = numbers().loops.plays.high_load * hold_kgcm;
   std::vector<Pull> of;
   int lo = INT32_MAX, hi = 0;
   for (const Pull& p : plays) {
@@ -34,7 +34,7 @@ Strength strength(const std::vector<Pull>& plays, double hold_kgcm) {
     else s.gave++, s.gave_least = fmin(s.gave_least, p.kgcm);
   }
   if (!of.empty()) s.span_mv = hi - lo;
-  s.enough = s.held >= kStrengthEach && s.gave >= kStrengthEach && s.span_mv >= KILO_LOOP_PLAYS_SPAN_MV;
+  s.enough = s.held >= numbers().loops.plays.strength_min_each && s.gave >= numbers().loops.plays.strength_min_each && s.span_mv >= numbers().loops.plays.span_mv;
   if (!s.enough) return s;
   s.separates = s.held_most < s.gave_least;
   if (s.separates) return s;
@@ -44,7 +44,7 @@ Strength strength(const std::vector<Pull>& plays, double hold_kgcm) {
     std::vector<Values> h(3, Values(3, 0));
     if (slope != nullptr) slope->assign(3, 0);
     for (const Pull& p : of) {
-      const double x[3] = {1, p.kgcm, (p.rested_mv - KILO_LOOP_PLAYS_AT_MV) / 1000.0};
+      const double x[3] = {1, p.kgcm, (p.rested_mv - numbers().loops.plays.at_mv) / 1000.0};
       const double is = 1 / (1 + exp(-(x[0] * w[0] + x[1] * w[1] + x[2] * w[2])));
       for (int i = 0; i < 3; i++) {
         if (slope != nullptr) (*slope)[(size_t)i] += x[i] * ((p.legs == Legs::GaveWay) - is);
@@ -95,7 +95,7 @@ Margin margin(const std::vector<Kept>& plays) {
   m.known = m.held > 0 && m.over > 0;
   m.overlap = m.known && m.over_most >= m.held_least;
   for (const Kept& p : plays) m.between += m.known && !p.own_path && p.margin_mm >= m.held_least && p.margin_mm <= m.over_most;
-  m.enough = m.held >= kMarginEach && m.over >= kMarginEach;
+  m.enough = m.held >= numbers().loops.plays.margin_min_each && m.over >= numbers().loops.plays.margin_min_each;
   if (m.enough && !m.overlap) m.rule = m.over_most + (m.held_least - m.over_most) / 2;
   return m;
 }

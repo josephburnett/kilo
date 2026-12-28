@@ -10,7 +10,9 @@ Standard library only.
 """
 from __future__ import annotations
 
+import fnmatch
 import tomllib
+from collections.abc import Iterable
 from pathlib import Path
 from typing import Any
 
@@ -55,6 +57,12 @@ def in_learned(key: str) -> bool:
             return False
         at = at[k]
     return True
+
+
+def named(number: str, patterns: Iterable[str]) -> bool:
+    """Whether a list of numbers names this one: whole, by its table, or with * for a part of a name (a learning stage's
+    `sets`, a row of data/plan.toml)."""
+    return any(fnmatch.fnmatchcase(number, p) or fnmatch.fnmatchcase(number, p + ".*") for p in patterns)
 
 
 def load(learned: str | None = None) -> dict[str, Any]:

@@ -15,8 +15,7 @@ using planner::round_i;
 namespace {
 
 constexpr int kRB = planner::RB, kLB = planner::LB;
-constexpr real kDownRate = (real)105 / kStretchDownTicks;  // the original's pace down (the front shoulders' 105 deg)
-constexpr real kBackRate = (real)105 / kStretchBackTicks;  // ...and back up
+constexpr real kShoulderTurn = 105;  // deg: how far the front shoulders go down there from STAND, and back
 
 Joints joints_of(const tricks::Keyframe& f) {
   Joints j;
@@ -62,10 +61,10 @@ int shake_frames(const BodyModel& m, const tricks::Keyframe& pose, const Shake& 
   return n;
 }
 
-StretchGoal Stretch::clamped(const StretchGoal& g) {
+StretchGoal Stretch::clamped(const BodyModel& m, const StretchGoal& g) {
   StretchGoal c = g;
-  c.tempo = clamp(g.tempo, kStretchTempoMin, kStretchTempoMax);
-  c.depth = clamp(g.depth, kStretchDepthMin, 1);
+  c.tempo = clamp(g.tempo, m.stretch.tempo_min, m.stretch.tempo_max);
+  c.depth = clamp(g.depth, m.stretch.depth_min, 1);
   c.shake.cycles = c.shake.cycles < 1 ? 1 : c.shake.cycles > 4 ? 4 : c.shake.cycles;
   c.shake.amp_mm = clamp(c.shake.amp_mm, 0, 6);
   c.shake.tail_deg = clamp(c.shake.tail_deg, 0, 30);
@@ -108,7 +107,7 @@ PlanState Stretch::fail(const NotMade& why) {
 }
 
 PlanState Stretch::ask(const BodyModel& m, const StretchGoal& goal) {
-  StretchGoal c = clamped(goal);
+  StretchGoal c = clamped(m, goal);
   if (state_ == PlanState::Planning && same_goal(c, g_)) return state_;  // being made: it goes on
   why_ = NotMade();
   g_ = c;
@@ -135,23 +134,23 @@ PlanState Stretch::ask(const BodyModel& m, const StretchGoal& goal) {
   for (int leg = 0; leg < kLegs; leg++) {
     real x, z;
     leg_foot(m, leg, stand.a[shoulder(leg)], stand.a[knee(leg)], &x, &z);
-    real tx = kFront[leg] ? kFrontReachMm : kHindDxMm, tz = kFront[leg] ? kFrontDropMm : z;
+    real tx = kFront[leg] ? m.stretch.front_reach_mm : m.stretch.hind_ahead_mm, tz = kFront[leg] ? m.stretch.front_drop_mm : z;
     int a, k;
     if (!leg_degrees(m, leg, x + (tx - x) * g_.depth, z + (tz - z) * g_.depth, &a, &k))
       return fail(NotMade(KILO_NOT_MADE_REACH));
     pose_.a[shoulder(leg)] = (real)a;
     pose_.a[knee(leg)] = (real)k;
   }
-  pose_.a[kPan] = kStretchPan;
-  pose_.a[kTilt] = kStretchTilt;
-  pose_.a[kTailJ] = kStretchTail;
+  pose_.a[kPan] = m.stretch.pan_deg;
+  pose_.a[kTilt] = m.stretch.tilt_deg;
+  pose_.a[kTailJ] = m.stretch.tail_deg;
   // down there, held, the shake, back: the ways from the posture planner (from SIT: up first), at the
   // original's pace
   n_ = 0;
   pg_ = PostureGoal();
   pg_.posture = g_.from.posture;
-  pg_.tempo = clamp(g_.tempo, kPostureTempoMin, kPostureTempoMax);
-  pg_.rate = kDownRate * g_.tempo / pg_.tempo;  // (the posture planner's tempo range is narrower: the rest in the pace)
+  pg_.tempo = clamp(g_.tempo, m.change.tempo_min, m.change.tempo_max);
+  pg_.rate = kShoulderTurn / m.stretch.down_ticks * g_.tempo / pg_.tempo;  // (the original's pace; the posture planner's tempo range is narrower: the rest in the pace)
   step_ = Step::Down;
   posture_.ask_to(m, base_, pose_, pg_);
   return state_ = PlanState::Planning;
@@ -163,7 +162,7 @@ PlanState Stretch::plan(const BodyModel& m, uint32_t steps) {
   for (;;) {
     if (step_ == Step::Check) {
       if (!trace_.step(m, b)) return state_;
-      return finish();
+      return finish(m);
     }
     PlanState ps = posture_.plan(m, b.remaining());
     if (ps == PlanState::Planning) return state_;
@@ -175,13 +174,13 @@ PlanState Stretch::plan(const BodyModel& m, uint32_t steps) {
       int half = round_i((real)g_.shake.half_ticks / g_.tempo);
       if (half < 4) half = 4;  // (as shake_frames times it)
       int shake_ticks = (2 * g_.shake.cycles - 1) * half + 2 * ((half + 1) / 2);
-      int still = round_i((real)kStretchHoldTicks / g_.tempo) - shake_ticks;
+      int still = round_i((real)m.stretch.hold_ticks / g_.tempo) - shake_ticks;
       frames_[n_ - 1].hold = (uint8_t)clamp((real)still, 10, 255);
       shake_at_ = n_;
       int ns = shake_frames(m, held, g_.shake, g_.tempo, frames_ + n_);
       if (ns == 0) return fail(NotMade(KILO_NOT_MADE_REACH));
       n_ += ns;
-      pg_.rate = kBackRate * g_.tempo / pg_.tempo;
+      pg_.rate = kShoulderTurn / m.posture_ticks * g_.tempo / pg_.tempo;
       step_ = Step::Back;
       posture_.ask_to(m, pose_, base_, pg_);
       continue;
@@ -190,21 +189,21 @@ PlanState Stretch::plan(const BodyModel& m, uint32_t steps) {
     for (int i = 0; i < t.n_frames; i++) {
       frames_[n_] = t.frames[i];
       // back no quicker than the body's own posture change
-      if (frames_[n_].dur < kStretchBackTicks) frames_[n_].dur = (uint8_t)kStretchBackTicks;
+      if (frames_[n_].dur < m.posture_ticks) frames_[n_].dur = (uint8_t)m.posture_ticks;
       n_++;
     }
     // the whole of it in the rest finder: on his feet (and knees, haunches, tail) with room
     for (int i = 0; i < n_; i++) check_[i] = joints_of(frames_[i]);
-    trace_.begin(base_, check_, n_, kStretchMarginMm, kFeet | kKnees | kHaunches | kTail);
+    trace_.begin(base_, check_, n_, m.stretch.margin_mm, kFeet | kKnees | kHaunches | kTail);
     trace_.mark(shake_at_ - 1);
     step_ = Step::Check;
   }
 }
 
-PlanState Stretch::finish() {
+PlanState Stretch::finish(const BodyModel& m) {
   real margin = trace_.margin();
   real pitch = -trace_.marked().pitch;
-  if (trace_.lost() || margin < kStretchMarginMm)
+  if (trace_.lost() || margin < m.stretch.margin_mm)
     return fail(NotMade(KILO_NOT_MADE_EDGE));
   tricks::Trick t = {};
   t.name = g_.from.in(KILO_POSTURE_SIT) ? "stretch_sit" : "stretch_stand";
@@ -221,7 +220,7 @@ PlanState Stretch::finish() {
   t.exp_roll = 0;
   t.exp_pitch = 0;
   t.frames = frames_;
-  t.stop_ticks = (uint8_t)kStretchBackTicks;
+  t.stop_ticks = (uint8_t)m.posture_ticks;
   const char* p = tricks::trick_problem(t);
   if (p != nullptr) return fail(NotMade(KILO_NOT_MADE_BAD_TRICK, p));
   remember(NotMade(), &t, margin, pitch);
@@ -235,15 +234,15 @@ bool Stretch::warm(const BodyModel& m, const StretchGoal& g, uint32_t steps) {
   for (uint8_t from : kFrom) {
     StretchGoal w = g;
     w.from = from;
-    if (made_for(clamped(w)) != nullptr) continue;
+    if (made_for(clamped(m, w)) != nullptr) continue;
     if (!b.left()) return false;
     if (ask(m, w) == PlanState::Planning && plan(m, b.remaining()) == PlanState::Planning) return false;
   }
   return true;
 }
 
-bool Stretch::warmed(const StretchGoal& g) const {
-  StretchGoal stand = clamped(g), sit = stand;
+bool Stretch::warmed(const BodyModel& m, const StretchGoal& g) const {
+  StretchGoal stand = clamped(m, g), sit = stand;
   stand.from = KILO_POSTURE_STAND;
   sit.from = KILO_POSTURE_SIT;
   return made_for(stand) != nullptr && made_for(sit) != nullptr;

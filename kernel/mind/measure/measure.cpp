@@ -27,7 +27,7 @@ int16_t a16(real d) {
 
 Measure::Measure(SerialLink& link, request::Requests& requests, Clock& clock, Log& log,
                  const planner::BodyModel& model, const perception::Stillness& still)
-    : link_(link), req_(requests), clock_(clock), log_(log), model_(model), still_(still) {
+    : link_(link), req_(requests), clock_(clock), log_(log), model_(model), still_(still), script_(model) {
   for (Planned& p : ring_) p.tick = -1;
 }
 
@@ -69,11 +69,11 @@ void Measure::watch(const kilo_telemetry_t& t, int64_t tick) {
   int64_t ts = tick - tick0_;
   if (ts < 0 || abort_why_ != nullptr) return;
   real p = deg(t.pitch), r = deg(t.roll);
-  if (rabs(p) > kAbortTiltDeg || rabs(r) > kAbortTiltDeg) {
+  if (rabs(p) > model_.measure.stop_tilt_deg || rabs(r) > model_.measure.stop_tilt_deg) {
     char a[16], b[16];
     fixed2(a, sizeof a, p);
     fixed2(b, sizeof b, r);
-    format(abort_buf_, sizeof abort_buf_, "tilted past %d deg (pitch %s roll %s)", (int)kAbortTiltDeg, a, b);
+    format(abort_buf_, sizeof abort_buf_, "tilted past %d deg (pitch %s roll %s)", (int)model_.measure.stop_tilt_deg, a, b);
     abort_why_ = abort_buf_;
     abort_reason_ = KILO_MEASURE_END_TILTED;
     return;
@@ -86,20 +86,18 @@ void Measure::watch(const kilo_telemetry_t& t, int64_t tick) {
     off_p_ = ep;
     off_r_ = er;
   }
-  if (have_offset_ && (rabs(ep - off_p_) > kAbortOffDeg || rabs(er - off_r_) > kAbortOffDeg)) {
+  if (have_offset_ && (rabs(ep - off_p_) > model_.measure.stop_off_deg || rabs(er - off_r_) > model_.measure.stop_off_deg)) {
     char a[16], b[16];
     fixed2(a, sizeof a, ep - off_p_);
     fixed2(b, sizeof b, er - off_r_);
-    format(abort_buf_, sizeof abort_buf_, "%d deg off the model's prediction (pitch %s roll %s)", (int)kAbortOffDeg,
+    format(abort_buf_, sizeof abort_buf_, "%d deg off the model's prediction (pitch %s roll %s)", (int)model_.measure.stop_off_deg,
            a, b);
     abort_why_ = abort_buf_;
     abort_reason_ = KILO_MEASURE_END_OFF_MODEL;
     return;
   }
-  const Step* steps;
-  int n = measure::steps(&steps);
-  if (pl.step < 0 || pl.step >= n) return;
-  const Step& st = steps[pl.step];
+  if (pl.step < 0 || pl.step >= script_.steps()) return;
+  const Step& st = script_.at(pl.step);
   const Experiment& ex = kExperimentTable[st.exp];
   if (ex.lifted < 0) return;
   if (str_eq(st.phase, "settle")) {  // the first baseline: all four feet down, before the lift
@@ -126,10 +124,10 @@ void Measure::watch(const kilo_telemetry_t& t, int64_t tick) {
   const char* how = nullptr;
   real rel = 0;
   if (lifted) {
-    if (proj >= kTipUpFraction * T) {  // tipped as the foot came up
+    if (proj >= model_.measure.tip_up_share * T) {  // tipped as the foot came up
       how = "up";
       rel = proj;
-    } else if (pl.into >= (int)st.ticks - kTipBaseTicks) {  // the second baseline: the lifted hold's end
+    } else if (pl.into >= (int)st.ticks - model_.measure.tip_base_ticks) {  // the second baseline: the lifted hold's end
       lift_p_ = (lift_p_ * (real)lift_n_ + p) / (real)(lift_n_ + 1);
       lift_r_ = (lift_r_ * (real)lift_n_ + r) / (real)(lift_n_ + 1);
       lift_n_++;
@@ -145,11 +143,11 @@ void Measure::watch(const kilo_telemetry_t& t, int64_t tick) {
     real base = ((lift_p_ - base_p_) * up + (lift_r_ - base_r_) * ur) / T;
     rel = proj - base;
     rel_[ts % kRel] = {ts, rel};
-    // what it was kTipJumpTicks ago (the baseline before the sweep's first tick; a TELEMETRY lost: the one before)
+    // what it was tip_jump_ticks ago (the baseline before the sweep's first tick; a TELEMETRY lost: the one before)
     int64_t first = ts - pl.into;
     bool have = false;
     real old = 0;
-    for (int back = kTipJumpTicks; back < kTipJumpTicks + 5 && !have; back++) {
+    for (int back = model_.measure.tip_jump_ticks; back < model_.measure.tip_jump_ticks + 5 && !have; back++) {
       int64_t k = ts - back;
       if (k < first) {
         have = true;
@@ -158,7 +156,7 @@ void Measure::watch(const kilo_telemetry_t& t, int64_t tick) {
         have = true;
       }
     }
-    if (have && rel >= kTipRiseDeg && rel - old >= kTipJumpDeg) how = "tip";
+    if (have && rel >= model_.measure.tip_rise_deg && rel - old >= model_.measure.tip_jump_deg) how = "tip";
   }
   if (how == nullptr) return;
   tip_fired_ = true;
@@ -207,13 +205,13 @@ request::Answer Measure::start(const power::Battery& battery) {
   const perception::Moved m = still_.moved(now, (uint64_t)n.window_ms * 1000u);
   const bool known = m.readings >= (uint32_t)n.window_min_readings;
   const real moved = deg(m.a16);
-  if (rabs(p) > kLevelMaxDeg || rabs(r) > kLevelMaxDeg || moved > (real)n.measure_moved_deg || !known) {
+  if (rabs(p) > model_.measure.level_max_deg || rabs(r) > model_.measure.level_max_deg || moved > (real)n.measure_moved_deg || !known) {
     char a[16], b[16], c[16];
     fixed2(a, sizeof a, p);
     fixed2(b, sizeof b, r);
     fixed2(c, sizeof c, moved);
     format(why_, sizeof why_, "not level and still (pitch %s roll %s, moved %s deg in 1 s; wants %d and %d)", a, b, c,
-           (int)kLevelMaxDeg, (int)n.measure_moved_deg);
+           (int)model_.measure.level_max_deg, (int)n.measure_moved_deg);
     return refuse(KILO_KEY_REASON_NOT_LEVEL, why_);
   }
   request::Answer body = req_.ask(request::Request::measuring(request::Asker::Measure));
@@ -243,8 +241,8 @@ request::Answer Measure::start(const power::Battery& battery) {
   runs_++;
   phase_ = Phase::SetStream;
   phase_at_ = now;
-  logf(log_, LogLevel::Info, "measure: starting (%u ticks at most, %u s; battery %u mV)", (unsigned)max_ticks(),
-       (unsigned)((max_ticks() * KILO_TICK_MS + 999u) / 1000u), (unsigned)mv);
+  logf(log_, LogLevel::Info, "measure: starting (%u ticks at most, %u s; battery %u mV)", (unsigned)script_.max_ticks(),
+       (unsigned)((script_.max_ticks() * KILO_TICK_MS + 999u) / 1000u), (unsigned)mv);
   return body;
 }
 
@@ -273,19 +271,18 @@ void Measure::begin_stream(uint64_t now) {
   phase_at_ = now;
   stream_at_ = now;
   next_wake_ = now;
-  const Step* sp;
-  int n_steps = measure::steps(&sp);
-  real xs[4] = {0, 0, 0, 0}, zs[4] = {(real)kHomeZ, (real)kHomeZ, (real)kHomeZ, (real)kHomeZ};
+  const int home = home_z(model_);
+  real xs[4] = {0, 0, 0, 0}, zs[4] = {(real)home, (real)home, (real)home, (real)home};
   const planner::V3 c = model_.com(xs, zs);
   kilo_rec_measure_begin_t b = {};
   b.script = kScriptVersion;
   b.tick0 = (uint16_t)tick0_;
-  b.steps = (uint16_t)n_steps;
-  b.max_ticks = max_ticks();
-  b.home_z = kHomeZ, b.lift = kLiftMm, b.ticks_per_mm = kTicksPerMm;
-  b.tip_rise = (uint16_t)hundredths(kTipRiseDeg), b.tip_jump = (uint16_t)hundredths(kTipJumpDeg);
-  b.tip_jump_ticks = kTipJumpTicks, b.tip_base_ticks = kTipBaseTicks;
-  b.tip_up_pct = (uint8_t)planner::round_i(kTipUpFraction * 100), b.tip_extra = kTipExtraMm;
+  b.steps = (uint16_t)script_.steps();
+  b.max_ticks = script_.max_ticks();
+  b.home_z = home, b.lift = model_.measure.lift_mm, b.ticks_per_mm = model_.measure.ticks_per_mm;
+  b.tip_rise = (uint16_t)hundredths(model_.measure.tip_rise_deg), b.tip_jump = (uint16_t)hundredths(model_.measure.tip_jump_deg);
+  b.tip_jump_ticks = model_.measure.tip_jump_ticks, b.tip_base_ticks = model_.measure.tip_base_ticks;
+  b.tip_up_pct = (uint8_t)planner::round_i(model_.measure.tip_up_share * 100), b.tip_extra = model_.measure.tip_extra_mm;
   b.battery_mv = reading_.t.batt_mv;
   b.com_x = hundredths(c.x), b.com_y = hundredths(c.y), b.com_z = hundredths(c.z);
   b.mass = (uint16_t)planner::round_i(model_.total_g() * 100);
@@ -413,7 +410,7 @@ void Measure::finish(uint8_t reason, const char* why) {
 
 void Measure::ending(uint64_t now) {
   if (restore_divs_ && link_.connected()) {
-    kilo_set_stream_t s = {KILO_TELEMETRY_DEFAULT_DIV, kJointsDiv, kImuRawDiv};
+    kilo_set_stream_t s = {KILO_TELEMETRY_DEFAULT_DIV, (uint8_t)model_.feed.joints_div, (uint8_t)model_.feed.imu_raw_div};
     if (link_.request(KILO_MSG_SET_STREAM, (const uint8_t*)&s, sizeof s) || now - restore_at_ > 1000000u)
       restore_divs_ = false;
   }
@@ -431,7 +428,7 @@ void Measure::poll() {
       return;
     case Phase::SetStream: {
       if (!req_sent_) {
-        kilo_set_stream_t s = {1, kJointsDiv, kImuRawDiv};
+        kilo_set_stream_t s = {1, (uint8_t)model_.feed.joints_div, (uint8_t)model_.feed.imu_raw_div};
         if (link_.request(KILO_MSG_SET_STREAM, (const uint8_t*)&s, sizeof s)) {
           req_sent_ = true;
           req_seq_ = link_.req().seq;

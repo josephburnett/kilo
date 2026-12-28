@@ -1,4 +1,5 @@
 #include "learn/score.h"
+#include "learn/numbers.h"
 #include "util/seeded_random.h"
 
 namespace kilo {
@@ -49,13 +50,13 @@ Scored scored(const Boots& boots, size_t model, Wants wants) {
   }
   s.held.boots = s.boots, s.held.told = s.told;
   s.held.left_out = rms_of(without), s.held.left_out_sd = sd_of(without);
-  s.few = without.size() < (size_t)kSpec.loops.evidence.draws_min_boots;
+  s.few = without.size() < (size_t)numbers().loops.evidence.draws_min_boots;
   if (s.few) return s;
   // how much less it leaves than the model's, over the boots drawn again: both of the same boots, so that what one boot
   // leaves whatever the value does not count
   SeededRandom chance(1);
   Values less;
-  for (int i = 0; i < kSpec.loops.evidence.draws; i++) {
+  for (int i = 0; i < numbers().loops.evidence.draws; i++) {
     std::vector<LeftOver> a, b;
     for (size_t k = 0; k < boots.size(); k++) {
       const size_t of = (size_t)(chance.random() * (double)boots.size());
@@ -66,7 +67,7 @@ Scored scored(const Boots& boots, size_t model, Wants wants) {
   const double by = s.told - s.held.left_out;
   // (a wait that is shorter and leaves no more is the better one)
   s.prefers = (size_t)s.best != model && !s.edge &&
-              (wants == Wants::Least ? by > kSpec.loops.evidence.worse_sds * spread_of_draws(less) : -by <= spread_of_draws(less));
+              (wants == Wants::Least ? by > numbers().loops.evidence.worse_sds * spread_of_draws(less) : -by <= spread_of_draws(less));
   return s;
 }
 

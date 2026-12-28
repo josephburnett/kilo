@@ -872,24 +872,6 @@ Where the code is not yet one path, one model and one stream.
     - To close: the fields dropped, their readers taking the board's
       frame at the record's time.
 
-101. **Some of the model's numbers are as built in the mind's code.**
-    - Gap: every number is in the spec and reaches the mind through one
-      structure. The moves' makers (rear-up, face wash, pee, stretch, change
-      of posture, the original's tricks), the rest finder, the predictor, the
-      trick dynamics, the self-measurement, light sleep, the eyes and the
-      remote's levels still read it as built (`kSpec`, `kBuilt`) and not from
-      the body they are given, so `--set` and a fit do not move theirs. The
-      laptop's learning reads its thresholds as macros
-      (`protocol/gen.py LAPTOP_LOOPS`). A few that size memory cannot be moved
-      in a replay, which says so (`kSizes`).
-      Where the head is comes from the board's own code
-      (`kernel/mind/state/board_head.cpp`), which has the board's numbers as
-      built, as the board has.
-    - Why: a limit of a move cannot be judged by making the recorded plays
-      again with another one (item 170).
-    - To close: each maker reads `m.` in place of `kBuilt.`: its table added to
-      `BodyModel`, the constant gone.
-
 102. **The planner takes his legs as alike in length.**
     - Gap: `[model.correction] leg_dz_mm` says the left front and right
       hind legs are 0.34 mm longer than the other two. The replay of
@@ -1240,12 +1222,11 @@ Where the code is not yet one path, one model and one stream.
     - Gap: `kilo log learn` works its tables out of the recordings again and not
       from the rows kept in `data/learned.json`, which have the diagonals, the held
       poses, the charge and the runs of frames, but not a play's margin and load. The
-      thresholds of the learning (`[loops.pack]`, `plays`, `held`, `rock`, `travel`,
-      `wall`, `fit`) are compiled in, so another number cannot be tried as
-      `kilo.logs stages --set` does.
-    - Why: a threshold nobody can vary cannot be scored.
+      learning's own numbers can be tried (`kilo.logs refresh --set`), but nobody has
+      scored them: whether another step or threshold tells a boot left out better.
+    - Why: two ways to one table; a threshold chosen by eye.
     - To close: the plays' margin and load among the rows, the report read from them;
-      the learning's code handed the model's numbers (item 101).
+      the residuals of `[evidence]` over a row of values of each threshold.
 
 221. **The model's pack does not know how fast he empties it.**
     - Gap: `PACK_EXPECTED` has what each state draws the reading down, not the
@@ -1257,15 +1238,6 @@ Where the code is not yet one path, one model and one stream.
     - To close: a boot of this pack from full to the low warning, off the
       charger, with each state for some minutes (28 and 29 need the same
       boot); the fall per minute of each state from it beside its sag.
-
-222. **`[loops.fit]` block_pm_scale was found with another spread.**
-    - Gap: the +- of a fitted number is the parts' spread over the root of
-      their number, with the spread a sample's (over one less than there are);
-      block_pm_scale was set on made-up runs with it over their number, which
-      gave a +- smaller by 3 % at 16 parts.
-    - Why: a number is called different from the model's at so many +-.
-    - To close: `kilo model fit --simulate` on enough runs, the scale read
-      from them.
 
 230. **The Pi hears nothing for seconds at a time.**
     - Gap: in each of boots 35 to 45 the mind's loop stands still once, for
@@ -1379,23 +1351,10 @@ Where the code is not yet one path, one model and one stream.
     - To close: `TIMES` and `BOARD_TIMES` of several boots of this build, and
       each budget set near the worst seen.
 
-282. **Some waits and settings are still typed in the mind's code.**
-    - Gap: the remote's waits (`remote/remote.h`, `remote.cpp`), the mind's
-      own (`mind.h`, `mind.cpp`: the runner, the camera, the card), the
-      sounds' (`sound/player.h`, `render.h`), the eyes' repeat
-      (`signal/signal.h`), what the board streams for the recording alone and
-      the link's retries (`link/consts.h`), how the picture's motion is
-      searched (`vision/self_motion.cpp`), the rear-up's head
-      (`engine/rear.cpp`), and the laptop's readers
-      (`mind/kilo/logs/errors.py`, `states.py`, `lowpack.py`, `refresh.py`).
-      They have no standing, so `python -m kilo.numbers` does not count them.
-    - Why: the count says more is known of the model than is.
-    - To close: a table of the spec each, as the others have.
-
 283. **Two ideas of when a foot touches the floor.**
     - Gap: a point touches the floor within 0.5 mm for the rest finder
       (`[loops.foresee] touch_mm`) and within 0.1 for the self-measurement
-      (`measure/script.h` `kTouchMm`), whose keys rest on it. With 0.5 there too, 40 of the
+      (`[loops.measure] touch_mm`), whose keys rest on it. With 0.5 there too, 40 of the
       6331 keys of a measurement change (as a foot leaves the floor or comes
       down): four feet in place of three, and up to 0.4° of the attitude.
     - Why: one of the two is wrong, and nothing says which.
@@ -1593,3 +1552,59 @@ Where the code is not yet one path, one model and one stream.
     - Why: `test_data_is_refreshed` runs it.
     - To close: the library's calls split so that a stage includes what it uses (`core/recording.h`'s `makes` brings
       in the engine).
+
+340. **How long a key waits, and how often a flash is sent again, are chosen.**
+    - Gap: the remote's waits (`[loops.remote]`) and the eyes' repeat
+      (`[loops.eyes] repeat_ms`, `repeats`) were set by hand.
+    - Why: a wait too short fails a key that was on its way; one too long leaves
+      whoever pressed it with nothing.
+    - To close: the plan's `up_and_down`, `gets_up_by_himself` and `eyes_filmed`;
+      `python -m kilo.logs refresh --evidence` has how long a stopped move took
+      to end (`waits_told`), and wants the same of the others.
+
+341. **The main loop's own waits and the link's are chosen.**
+    - Gap: `[loops.mind]`, `[loops.link]` and `[loops.feed] joints_div`.
+      Over boots 1 to 45 the mind was silent to a board it heard for longer than
+      the board waits (`WD_STOP_MS`, 500 ms) 68 times: 64 in a boot's first 20 s,
+      four later (b19 at 274 s, 0.6 s; b39 at 3187 s, b40 at 103 s and b42 at 219 s,
+      3.4 to 3.6 s). What held it up is not known.
+    - Why: as 280, from the mind's side.
+    - To close: the plan's `started_again`; the longest gap of each over the
+      recorded boots, as `waits_told` has it of the answers to HELLO_REQ and
+      SET_STREAM.
+
+342. **What a report calls a surprise is chosen.**
+    - Gap: `[loops.readers]`, what the laptop's reports of errors, held postures
+      and low packs count as what.
+    - Why: a report that lists too much is not read; one that lists too little
+      hides a finding.
+    - To close: the reports of the recorded boots made with one boot left out.
+
+343. **Some numbers about Kilo are still typed in the code.**
+    - Gap: `python -m kilo.typed --owed` lists them: the shake at the end of a
+      stretch, the moods he wakes with, the shape of his head in the get-up and
+      the dynamics, half the tail's stiffness, some waits of the learning. The
+      scan (`python -m kilo.typed`, a test) keeps new ones out, but cannot see a
+      whole number handed to a call or in a written-out table: the lengths of
+      the face wash's, the pee's and the self-measurement's own frames are
+      such, and the search grids of the rear-up.
+    - Why: they have no standing, so the count says more is known than is.
+    - To close: each into its table of the spec, off the list.
+
+345. **The planned runs record what most chosen numbers need, and nothing works it out.**
+    - Gap: of 686 chosen numbers 373 wait for a score over what a planned run records
+      (`python -m kilo.numbers`; `records` in `data/plan.toml`). 17 of them have
+      something from the recordings: six a score (`gains_told`), eleven how the bound
+      or the wait stands to what it is held to (`bounds_told`, `waits_told`). None of the
+      get-up's, the gaits' or the balance's has.
+    - Why: a run by itself sets none of them.
+    - To close: a row of `kSubjects` (`kernel/host/core/learn_score.cpp`) for each number with
+      a residual of its own; what acts on him by item 353.
+
+346. **What a source is off by and how noisy it is, no code goes by.**
+    - Gap: nine of `[sources]` (the gyro's, the range's, the pack's, the board
+      clock's and the camera's `offset_*` and `noise_*`) are measured and read by
+      nothing but the account of the model.
+    - Why: a number nothing reads cannot be found wrong by what it does.
+    - To close: the checks (`cross/checks.h`) say a source is off by its own noise
+      in place of the bounds typed for each pair (`[loops.cross]`).

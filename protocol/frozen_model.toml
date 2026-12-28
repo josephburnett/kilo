@@ -129,6 +129,11 @@ fit_pct = [25, 55]
 margin_pct = [8, 25]
 agree_pct = [50, 85]
 lead_pct = [40, 90]
+rival_px = 2
+refine_px = 2
+group_min = 3
+proposals = 300
+align_rounds = 6
 
 [model.travel]
 walk_ground_frac = 0.76

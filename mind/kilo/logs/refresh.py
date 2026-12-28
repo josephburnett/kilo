@@ -19,7 +19,8 @@ Idempotent: a second run finds nothing to do. ``--check`` writes nothing and exi
 cached (CACHE_DIR) under the folder's files, the spec and this checkout's code, so a check of a folder that has not
 changed takes a moment. When something has, a stage over a boot is run again where an input it names in ``[learning]`` (the
 boot's recording, a number, a file of its code) is not what its rows were made from, and nowhere else; what was run and why
-is told first (kilo.logs.learning Learner). ``--no-cache`` runs them all: a few minutes.
+is told first (kilo.logs.learning Learner). ``--set loops.pack.step_s=20`` (again for more) says what the recordings would teach with
+another choice of the learning's own numbers (learning.TRIED), and writes nothing. ``--no-cache`` runs them all: a few minutes.
 """
 
 from __future__ import annotations
@@ -36,6 +37,7 @@ from kilo import protocol
 from kilo.logs import learning
 from kilo.logs.learning import Shows
 from kilo.logs.made_with import made_with
+from kilo.protocol import kilo_protocol as P
 from kilo.protocol import kilo_spec
 
 REPO = Path(__file__).resolve().parents[3]
@@ -73,12 +75,15 @@ def _key(folder: Path, learned: str, accept: tuple[str, ...]) -> str:
     return h.hexdigest()[:24]
 
 
-def derive(folder: Path, learned: str, cache: bool = True, accept: tuple[str, ...] = ()) -> Derived:
-    """What the folder gives: the index, what each boot shows, what the model learns of it (cached)."""
+def derive(folder: Path, learned: str, cache: bool = True, accept: tuple[str, ...] = (), tried: dict[str, float] | None = None) -> Derived:
+    """What the folder gives: the index, what each boot shows, what the model learns of it (cached). ``tried``: with these numbers of the
+    learning in place of the spec's; nothing of that is cached."""
     from kilo.logs import index
 
     cp = CACHE_DIR / f"{_key(folder, learned, accept)}.json"
-    if cache and cp.exists():
+    if tried:
+        learning.go_by(tried)
+    if cache and not tried and cp.exists():
         try:
             d = json.loads(cp.read_text())
             return Derived(d["index"], d["kept"], d["learned"], d["held"], [Shows(**o) for o in d["shows"]])  # (nothing was run)
@@ -87,11 +92,11 @@ def derive(folder: Path, learned: str, cache: bool = True, accept: tuple[str, ..
     ix = index.text(index.build(folder, index.load(folder)))
     kept_at, made_at = folder / learning.KEPT, CACHE_DIR / f"{hashlib.sha1(str(folder.resolve()).encode()).hexdigest()[:24]}.made"
     was = learning.Kept.read(kept_at.read_text()) if kept_at.exists() else learning.Kept()
-    learner = learning.Learner(learned, made_at.read_text() if cache and made_at.exists() else "")
+    learner = learning.Learner(learned, made_at.read_text() if cache and made_at.exists() else "", tried)
     kept = learning.over_boots([folder], learned, learner=learner, was=was)
     new, shows, held = learning.over_all(kept, learned, accept=accept, learner=learner)
     d = Derived(ix, kept.text(), new, held, shows, learner.report())
-    if cache:
+    if cache and not tried:
         CACHE_DIR.mkdir(parents=True, exist_ok=True)
         tmp = cp.with_suffix(".part")
         tmp.write_text(json.dumps(asdict(d)))
@@ -199,7 +204,7 @@ def _show_line(o: Shows) -> str:
 
 
 def refresh(folder: Path, write: bool = True, write_model: bool = False, cache: bool = True,
-            path: Path = kilo_spec.LEARNED, accept: tuple[str, ...] = ()) -> Result:
+            path: Path = kilo_spec.LEARNED, accept: tuple[str, ...] = (), tried: dict[str, float] | None = None) -> Result:
     """Everything derived from the folder: what is stale, what changed; written unless not write (and the single
     numbers only with write_model). path: the learned.toml (default the repository's)."""
     from kilo.cli_model import about_set, toml_set
@@ -207,7 +212,7 @@ def refresh(folder: Path, write: bool = True, write_model: bool = False, cache: 
 
     res = Result()
     old = path.read_text()
-    d = derive(folder, old, cache, accept)
+    d = derive(folder, old, cache, accept, tried)
     res.ran = d.ran
     res.partial = [f"boot {b['boot']}: partial, up to {b['partial_to_s']} s (Kilo was still in it at the fetch; the next "
                    "fetch replaces it)" for b in json.loads(d.index).get("boots", []) if b["partial_to_s"] is not None]
@@ -233,7 +238,7 @@ def refresh(folder: Path, write: bool = True, write_model: bool = False, cache: 
             continue
         line = _show_line(o)
         if not rule.enough:
-            res.held.append(line + f": measured in fewer than {o.boots_min or learning.BOOTS_MIN} boots, not written")
+            res.held.append(line + f": measured in fewer than {o.boots_min or P.LOOP_EVIDENCE_BOOTS_MIN} boots, not written")
             continue
         table, key = o.number.rsplit(".", 1)
         res.stale.append(f"[{table}] {key} is not what the recordings show over the boots "
@@ -300,8 +305,9 @@ def main(args: argparse.Namespace) -> int:
         print(f"{folder} is not the repository's data/: its recordings do not write the repository's spec "
               "(--check only)", file=sys.stderr)
         return 1
-    res = refresh(folder, write=not args.check, write_model=args.write, cache=not args.no_cache, accept=tuple(args.accept or ()))
-    print(report(res, not args.check))
+    tried = {k: float(v) for k, _, v in (x.partition("=") for x in args.set or ())}
+    res = refresh(folder, write=not args.check and not tried, write_model=args.write and not tried, cache=not args.no_cache, accept=tuple(args.accept or ()), tried=tried)
+    print(report(res, not args.check and not tried))
     if args.evidence:
         print("\n".join(res.evidence))
     return 1 if args.check and res.stale else 0

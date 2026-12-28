@@ -105,7 +105,7 @@ def _refreshed(tmp_path, monkeypatch, shows, **how):
         (folder / index.INDEX).write_text("{}")
     kept = learning.Kept({b: 1 for b in range(28, 40)})
 
-    def derive(f, text, cache=True, accept=()):
+    def derive(f, text, cache=True, accept=(), tried=None):
         monkeypatch.setattr(learning, "LEARNING", {"it": SimpleNamespace(name="it", over="all", fn="it")})
         monkeypatch.setattr(learning, "_call", lambda fn: lambda k, t: (t, shows(t), []))
         out, more, held = learning.over_all(kept, text, accept=accept)

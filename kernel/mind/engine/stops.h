@@ -37,7 +37,7 @@ struct StopFound {
 
 class StopWays {
  public:
-  void begin(const tricks::Trick& t, uint8_t speed_q6, const Prediction& p, const limits::Evidence& e, real step_s);
+  void begin(const tricks::Trick& t, uint8_t speed_q6, const Prediction& p, const limits::Evidence& e, const BodyModel& m);
   void drop() { n_ = 0; f_ = 0; found_ = StopFound(); }
   const Foresee* next();
   void took(const Prediction& p);

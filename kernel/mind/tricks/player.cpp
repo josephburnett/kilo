@@ -472,7 +472,7 @@ bool TrickPlayer::begin(uint64_t now) {
   step_ = Step::Playing;
   play_path(*trick_, speed_, prediction(), &watch_.path());
   watch_.follow(true);
-  stops_.begin(*trick_, speed_, prediction(), evidence_, model_.probe_step_s);
+  stops_.begin(*trick_, speed_, prediction(), evidence_, model_);
   char design[16] = "";
   if (trick_->design != 0) format(design, sizeof design, ", design %u", (unsigned)trick_->design);
   logf(log_, LogLevel::Info, "trick %s: playing (id %u, speed %u/64%s%s), from body tick %u", trick_->name,

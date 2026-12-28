@@ -28,29 +28,29 @@ void test_body_clock_takes_the_least_delayed_frame() {
   double t;
   CHECK(!bc.now(5000000, &t));
   const uint64_t delays[4] = {4000, 1000, 9000, 2000};
-  for (int i = 0; i < 4; i++) bc.add((uint16_t)(100 + i), 10000000u + i * 20000u + delays[i]);
+  for (int i = 0; i < 4; i++) bc.add((uint16_t)(100 + i), 10000000u + i * 20000u + delays[i], kBody.feed);
   // the frame of tick 101 arrived 1 ms after its tick: body time = local + (101 x 20 ms - 10.021 s)
   CHECK(bc.now(10021000, &t) && std::fabs(t - 101.0) < 1e-9);
   CHECK(bc.now(10031000, &t) && std::fabs(t - 101.5) < 1e-9);
-  bc.add(0xFFFF, 0);  // backwards: a restart
-  CHECK(bc.tick() == 0xFFFF && bc.add(2, 60000) == 0x10002);  // unwrapped across the u16 wrap
+  bc.add(0xFFFF, 0, kBody.feed);  // backwards: a restart
+  CHECK(bc.tick() == 0xFFFF && bc.add(2, 60000, kBody.feed) == 0x10002);  // unwrapped across the u16 wrap
 }
 
 void test_body_clock_follows_a_body_stall() {
   BodyClock bc;
   const uint64_t t0 = 10000000;
   const int n = kClockWindow;
-  for (int i = 0; i < n; i++) bc.add((uint16_t)i, t0 + i * 20000u + 1000u + (i % 3) * 2000u);
+  for (int i = 0; i < n; i++) bc.add((uint16_t)i, t0 + i * 20000u + 1000u + (i % 3) * 2000u, kBody.feed);
   double t;
   CHECK(bc.now(t0 + (n - 1) * 20000u + 1000u, &t) && std::fabs(t - (n - 1)) < 1e-9);
   const uint64_t stall = 80000;  // the body's tick falls back 80 ms
-  for (int i = n; i < n + kClockResetFrames; i++) bc.add((uint16_t)i, t0 + i * 20000u + stall + 1000u);
-  uint64_t rx = t0 + (n + kClockResetFrames - 1) * 20000u + stall + 1000u;
-  CHECK(bc.now(rx, &t) && std::fabs(t - (n + kClockResetFrames - 1)) < 0.15 && bc.resets() == 1);
+  for (int i = n; i < n + kBody.feed.clock_reset_frames; i++) bc.add((uint16_t)i, t0 + i * 20000u + stall + 1000u, kBody.feed);
+  uint64_t rx = t0 + (n + kBody.feed.clock_reset_frames - 1) * 20000u + stall + 1000u;
+  CHECK(bc.now(rx, &t) && std::fabs(t - (n + kBody.feed.clock_reset_frames - 1)) < 0.15 && bc.resets() == 1);
   // a late frame or two (the reader paused) does not restart it
-  bc.add((uint16_t)(n + kClockResetFrames), rx + 20000 + 50000);
-  bc.add((uint16_t)(n + kClockResetFrames + 1), rx + 40000 + 1000);
-  CHECK(bc.resets() == 1 && bc.now(rx + 41000, &t) && std::fabs(t - (n + kClockResetFrames + 1)) < 0.15);
+  bc.add((uint16_t)(n + kBody.feed.clock_reset_frames), rx + 20000 + 50000, kBody.feed);
+  bc.add((uint16_t)(n + kBody.feed.clock_reset_frames + 1), rx + 40000 + 1000, kBody.feed);
+  CHECK(bc.resets() == 1 && bc.now(rx + 41000, &t) && std::fabs(t - (n + kBody.feed.clock_reset_frames + 1)) < 0.15);
 }
 
 // ---- the walk on a link ------------------------------------------------------------------

@@ -32,8 +32,8 @@ walks' swing has only the plan's own.
 What each residual is expected to be: the spread of the same quantity (the same move and design and frame,
 gait and motion, pose, ...) over the earlier boots of the same family. A family is the board's protocol
 major version (the index's ``protocol``: 2, the boots before the keys were recorded; 3, from boot 19). The
-expectation needs MIN_EARLIER values from MIN_BOOTS boots, else it says there is too little to say. A
-residual further from the earlier mean than SURPRISE_K times their spread (and at least the unit's FLOOR) is
+expectation needs [loops.readers] earlier_min values from earlier_boots boots, else it says there is too little to say. A
+residual further from the earlier mean than surprise_spreads times their spread (and at least the unit's FLOOR) is
 a surprise; the report leads with the surprises, each with the model numbers it bears on (QUANTITIES).
 
 A score per area and boot: the rms of its residuals (the verdicts: the share wrong), so "is the model
@@ -65,13 +65,8 @@ from kilo.protocol import kilo_spec
 A16 = 16.0  # an angle of TELEMETRY's, a degree
 
 CACHE_VERSION = 4
-SURPRISE_K = 3.0       # a residual this many spreads from the earlier mean is a surprise
-MIN_EARLIER = 3        # the expectation needs this many earlier values
-MIN_BOOTS = 2          # ...from this many earlier boots
-WAY_GAP_US = 400_000   # readings of one move further apart are two
-MIN_READINGS = 3       # a frame's mean counts with this many readings
-BOARD_MIN_S = 1.0      # a stretch of the board's balance counts when this long
-FLOOR = {"deg": 1.0, "deg/s": 1.0, "mV": 100.0, "frac": 0.05, "kg cm": 0.1, "wrong": 0.8}
+FLOOR = {"deg": P.LOOP_READERS_FLOOR_DEG, "deg/s": P.LOOP_READERS_FLOOR_DPS, "mV": P.LOOP_READERS_FLOOR_MV, "frac": P.LOOP_READERS_FLOOR_SHARE,
+         "kg cm": P.LOOP_READERS_FLOOR_KGCM, "wrong": P.LOOP_READERS_FLOOR_WRONG}
 # the least a residual must be off its expectation to surprise, per unit (the readings' own resolution and
 # the run-to-run noise no spread from three values shows); a verdict surprises when it is wrong where the
 # earlier ones were right (share wrong under 0.2), or right where they were wrong
@@ -239,7 +234,7 @@ def trick_residuals(s: Any, judged: list[tuple[Any, dict[str, Any]]], bp: list[A
         d = _design(bp, p.name, p.t_us)
         t = round(s.uptime_s(p.t_us), 2)
         for f in today.get("frames", []):
-            if f["readings"] < MIN_READINGS:
+            if f["readings"] < P.LOOP_READERS_FRAME_READINGS:
                 continue
             o = own.get(f["frame"])
             for q, ax in (("trick_nose_up", "nose_up"), ("trick_roll", "roll")):
@@ -264,12 +259,12 @@ def way_residuals(s: Any, boot: int) -> list[Residual]:
     out: list[Residual] = []
     spans: list[list[events.WatchSample]] = []
     for o in events.watch(s, None):
-        if spans and spans[-1][-1].move == o.move and o.t_us - spans[-1][-1].t_us < WAY_GAP_US:
+        if spans and spans[-1][-1].move == o.move and o.t_us - spans[-1][-1].t_us < P.LOOP_READERS_WAY_GAP_MS * 1000:
             spans[-1].append(o)
         else:
             spans.append([o])
     for x in spans:
-        if x[0].move == "PLAY" or len(x) < MIN_READINGS:
+        if x[0].move == "PLAY" or len(x) < P.LOOP_READERS_FRAME_READINGS:
             continue
         kind, t = "walk" if x[0].move == "WALK" else "way", round(s.uptime_s(x[0].t_us), 2)
         name = x[0].move.lower().replace("_", " ")
@@ -384,7 +379,7 @@ def play_residuals(s: Any, r: learn.Readings, bp: list[Any], boot: int, hold_kgc
 # ---- the board against its own code -------------------------------------------------------------------------------
 
 def board_stretches(s: Any) -> list[dict[str, Any]]:
-    """Each stretch of BOARD_MIN_S or more in which the board's balance ran (TELEMETRY BALANCE_ACTIVE, not held) with
+    """Each stretch of balance_min_s or more in which the board's balance ran (TELEMETRY BALANCE_ACTIVE, not held) with
     the correction it reported against the one its own code makes of the same readings (kilo.logs.board replayed): per
     axis the rms of reported less made (deg) and the largest correction."""
     held = board.replayed(s.rec).between(s._lo, s._hi).held
@@ -394,7 +389,7 @@ def board_stretches(s: Any) -> list[dict[str, Any]]:
     kind = np.where(on, 1 + said["mode"] * 2 + tripod, 0)
     out = []
     for i in np.split(np.arange(len(held)), np.flatnonzero(np.diff(kind)) + 1):
-        if not len(i) or not kind[i[0]] or (held["t_us"][i[-1]] - held["t_us"][i[0]]) / 1e6 < BOARD_MIN_S:
+        if not len(i) or not kind[i[0]] or (held["t_us"][i[-1]] - held["t_us"][i[0]]) / 1e6 < P.LOOP_READERS_BALANCE_MIN_S:
             continue
         was, made = said["corr"][i] / 16, held["made"]["corr"][i] / 16
         rms, largest = np.sqrt(((was - made) ** 2).mean(axis=0)), np.abs(was).max(axis=0)
@@ -537,13 +532,13 @@ def expect(x: Residual, earlier: list[Residual]) -> dict[str, Any]:
     same = [e.value for e in earlier if e.quantity == x.quantity and e.group == x.group]
     boots = {e.boot for e in earlier if e.quantity == x.quantity and e.group == x.group}
     out: dict[str, Any] = {"n": len(same), "boots": len(boots)}
-    if len(same) < MIN_EARLIER or len(boots) < MIN_BOOTS:
+    if len(same) < P.LOOP_READERS_EARLIER_MIN or len(boots) < P.LOOP_READERS_EARLIER_BOOTS:
         out["why"] = f"{len(same)} earlier from {len(boots)} boots: too few to say"
         out["surprise"] = None
         return out
     mean, sd = _mean_sd(same)
     unit = QUANTITIES[x.quantity].unit
-    band = FLOOR[unit] if unit == "wrong" else max(SURPRISE_K * sd, FLOOR[unit])
+    band = FLOOR[unit] if unit == "wrong" else max(P.LOOP_READERS_SURPRISE_SPREADS * sd, FLOOR[unit])
     out.update(mean=round(mean, 3), sd=round(sd, 3), band=round(band, 3),
                surprise=abs(x.value - mean) > band, off=round((x.value - mean) / band, 2) if band else 0.0)
     return out
@@ -593,7 +588,7 @@ def account(this: list[Residual], boot: int, build: str | None, family: str,
     for a, v in sc.items():
         before = [score(rs)[a]["score"] for b, (fam, rs) in sorted(history.items())
                   if b < boot and fam == family and any(r.area == a for r in rs)]
-        if len(before) >= MIN_BOOTS:
+        if len(before) >= P.LOOP_READERS_EARLIER_BOOTS:
             lo, hi = min(before), max(before)
             if not lo <= v["score"] <= hi:
                 moved[a] = {"score": v["score"], "earlier": [lo, hi], "boots": len(before),
@@ -666,7 +661,7 @@ def format_boot(x: BootErrors, everything: bool = True, max_surprises: int | Non
     sp = x.surprises
     L = [f"boot {x.boot} (build {x.build or '?'}, {x.family}): {len(x.residuals)} residuals, {len(sp)} surprises",
          f"({HEADER}; expected: the spread over the earlier boots of the family, a surprise more than "
-         f"{SURPRISE_K:.0f} spreads or the unit's floor from their mean)"]
+         f"{P.LOOP_READERS_SURPRISE_SPREADS:.0f} spreads or the unit's floor from their mean)"]
     if sp:
         L.append("surprises, the largest first:")
         shown = sp if max_surprises is None else sp[:max_surprises]

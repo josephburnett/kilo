@@ -93,17 +93,17 @@ void test_enter_after_30s() {
   CHECK(r.state() == State::Awake && r.mind.sleep().loop_period_us() == 0);
   r.key(kA7);
   CHECK(r.posture_goal() == KILO_POSTURE_REST && r.state() == State::Drowsy);
-  r.run_ms((uint32_t)(power::kLimpSettleUs / 1000) - 200);  // still settling: REST
+  r.run_ms((uint32_t)(kSpec.loops.sleep.limp_ms) - 200);  // still settling: REST
   CHECK(r.state() == State::Drowsy && r.posture_goal() == KILO_POSTURE_REST && !r.mind.sleep().limp());
   r.run_ms(300);  // the settle is over: LIMP, the Pi still awake
   CHECK(r.state() == State::Drowsy && r.posture_goal() == KILO_POSTURE_LIMP && r.mind.sleep().limp());
   CHECK(r.mind.sleep().limps() == 1);
-  r.run_ms((uint32_t)(power::kSleepAfterUs / 1000) - 4000);  // 29 s after the key
+  r.run_ms((uint32_t)(kSpec.loops.sleep.after_ms) - 4000);  // 29 s after the key
   CHECK(r.state() == State::Drowsy && r.posture_goal() == KILO_POSTURE_LIMP);
   r.run_ms(1100);
   CHECKF(r.state() == State::Asleep, "state %s", power::state_name(r.state()));
   CHECK(r.posture_goal() == KILO_POSTURE_LIMP && r.mind.sleep().asleep());
-  CHECK(r.mind.sleep().loop_period_us() == power::kSleepLoopUs && power::kSleepLoopUs == 10000);
+  CHECK(r.mind.sleep().loop_period_us() == 10000);
   CHECK(r.mind.sleep().sleeps() == 1 && r.mind.sleep().wakes() == 0 && r.mind.sleep().limps() == 1);
   // the body's watchdog stays fed: heartbeats or goal refreshes keep going while asleep
   size_t before = r.body.sent.size();
@@ -312,7 +312,7 @@ void test_no_limp_while_stopping() {
     }
   }
   CHECK(saw_busy && !limp_while_busy && limp_at != 0);
-  CHECKF(limp_at - free_at + 10000 >= power::kLimpSettleUs && limp_at - free_at < power::kLimpSettleUs + 100000,
+  CHECKF(limp_at - free_at + 10000 >= ms_to_us(kSpec.loops.sleep.limp_ms) && limp_at - free_at < ms_to_us(kSpec.loops.sleep.limp_ms) + 100000,
          "limp %llu us after the stop", (unsigned long long)(limp_at - free_at));
   r.run_ms(100);  // the LIMP goal goes out
   std::vector<int> p = r.postures_since(0);
@@ -409,7 +409,7 @@ void test_righted_before_limp() {
 
 // awake, lying in REST with nothing happening for 2 min: asleep as after A7 (LIMP at once, Asleep 30 s later)
 void test_idle_sleep() {
-  CHECK(power::kIdleSleepUs == 120000000);
+  CHECK(kSpec.loops.sleep.idle_ms == 120000);
   {  // the mind restarted while the body kept REST: no goal on record, TELEMETRY support 0
     Rig r(sleep_cfg(), true);
     r.body.flags |= KILO_TELEMETRY_FLAGS_DIST_FRESH;  // the sensor measures
@@ -799,11 +799,11 @@ void test_move_battery() {
   MindConfig dflt;
   CHECK(dflt.battery_moves.moves == spec.moves && dflt.battery_moves.n == spec.n);
 #if KILO_BATTERY_MOVE_COUNT > 0
-  static const power::MoveLimit kSpec[KILO_BATTERY_MOVE_COUNT] = KILO_BATTERY_MOVES_INIT;
+  static const power::MoveLimit kMoves[KILO_BATTERY_MOVE_COUNT] = KILO_BATTERY_MOVES_INIT;
   {
     MindRig r(dflt);
     for (uint32_t i = 0; i < spec.n; i++) {  // the spec's table, whatever it holds
-      const power::MoveLimit& m = kSpec[i];
+      const power::MoveLimit& m = kMoves[i];
       CHECKF(std::strcmp(spec.moves[i].name, m.name) == 0 && spec.moves[i].limit_mv == m.limit_mv &&
                  spec.moves[i].plays == m.plays && spec.moves[i].design == m.design,
              "%s", m.name);

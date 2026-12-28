@@ -546,6 +546,11 @@ play_start_ms = 2000           # ms: a move fails with the board not heard this 
 play_late_ms = 1000            # ms: a move fails with its last key not reached this long after its tick
 play_end_ms = 1000             # ms: a move is done with the board still in the stream this long after its end
 measure_end_ms = 1500          # ms: the self-measurement is done this long after its end posture
+stop_strides = 2.0             # a walk's stop is waited for this many of its strides ...
+stop_extra_ms = 3500           # ms: ...and this (the stride's ramp-down is up to 2 s)
+# (what the board streams for the recording alone, as a divisor of its 50 Hz tick)
+joints_div = 50                # JOINTS, the board's own joint angles: once a second, 30 B a second on the link
+imu_raw_div = 1                # IMU_RAW, every sample the motion sensor makes: 1700 B a second, 7 % of what the link carries
 
 # The watch on what he does against the model, and the hold that adapts a move (watch/stages.h). Its delays are
 # not here: they follow from [model] servo_*, [balance] and [link].
@@ -565,6 +570,25 @@ adapt_settle_pct = 30          # % of it: an error within this ...
 adapt_settle_readings = 3      # ...this many readings in a row lets it go on
 adapt_max_ms = 1000            # ms: a hold lasts at most this
 adapt_max_holds = 3            # holds in one play at most
+
+# What the laptop's readers of recordings count as what: the errors compared boot by boot (kilo.logs.errors), his held
+# postures (kilo.logs.states), the signs around a low pack (kilo.logs.lowpack).
+[loops.readers]
+surprise_spreads = 3.0         # a residual this many spreads from the earlier boots' mean is a surprise ...
+earlier_min = 3                # ...with this many earlier values ...
+earlier_boots = 2              # ...from this many earlier boots
+way_gap_ms = 400               # ms: readings of one move further apart are of two
+frame_readings = 3             # a frame's mean counts with this many readings
+balance_min_s = 1.0            # s: a stretch of the board's balance counts when this long
+held_readings = 25             # readings: a still stretch counts when this long (a second)
+asked_s = 3.0                  # s: a posture counts as held once it has been the one asked for this long
+low_reach_s = 5.0              # s: a sign this close to a low is the low's
+floor_deg = 1.0                # deg: a residual surprises only this far off its expectation (the readings' own resolution) ...
+floor_dps = 1.0                # deg/s: ...a rate ...
+floor_mv = 100.0               # mV: ...the pack ...
+floor_share = 0.05             # ...a share ...
+floor_kgcm = 0.1               # kg cm: ...a servo's load ...
+floor_wrong = 0.8              # ...a verdict: of 1, so that it takes a wrong one after right ones
 
 # The run card (kernel/host/core/run_card.cpp): from where on what a recording holds is told.
 [loops.card]
@@ -717,7 +741,7 @@ run_max_ticks = 1000           # ticks: in the fit a run counts as at most this 
 ridge = 1e-4                   # of the misfit: what a step of a number costs, so one the readings hardly show stays near where it is
 halvings = 3                   # the slopes' steps are halved this many times before the fit has ended
 block_ticks = 250              # ticks: a run is cut in blocks of this many, each with a best value of its own
-block_pm_scale = 4.0           # the blocks' +- times this: on made-up runs with known numbers their spread was 2 to 8 times too small
+block_pm_scale = 4.0           # the blocks' +- times this: six made-up runs' 90 numbers are then off by half their +- (rms) and none by two: 1.9 would fit them, but a real run's blocks are less alike
 differs_pms = 2.0              # a number found this many +- from the model's is another
 swing_skip_ticks = 8           # ticks: a turn of the head or the tail is read from this long into its hold ...
 swing_readings = 5             # ...over at least this many readings
@@ -851,6 +875,7 @@ quick_dps = 450.0              # deg/s: ...while the hind legs carry more than t
 lower_dps = 180.0              # deg/s: ...and off the stand onto the front feet, so that he does not pitch onto them
 reach_deg = [-50.0, 10.0]      # deg: the stretch: a front leg forward and up, opened (shoulder, knee)
 stop_ticks = 90                # ticks: stopped, he lands over this
+head_up_deg = -35.0            # deg: the head's tilt on the stand (kept clear of the front legs)
 top_hold_ticks = 50            # ticks: the stand is held this long
 tempo_min = 0.5                # the tempo may be from this ...
 tempo_max = 2.0                # ...to this
@@ -982,6 +1007,12 @@ tail_swing_deg = 45            # deg: the tail swung this far each way
 turn_ticks = 15                # ticks: ...each turn in this ...
 turn_hold_ticks = 25           # ticks: ...held this long ...
 turn_repeats = 3               # ...each way this many times
+touch_mm = 0.1                 # mm: a foot this close to the plane of the others stands on it
+crossing_front_mm = 8          # mm: the model's crossing, the feet's x where he tips onto a lifted front foot, flat ...
+crossing_back_mm = 8           # mm: ...onto a lifted back foot ...
+crossing_away_mm = -12         # mm: ...rolled roll_sweep_mm away from a lifted front foot ...
+crossing_lf_toward_mm = 23     # mm: ...roll_sweep_toward_mm toward the left front ...
+crossing_lb_toward_mm = -7     # mm: ...and toward the left back
 
 # The eyes' timing (signal/signal.h) and brightness (guard/guard.h).
 [loops.eyes]
@@ -993,6 +1024,8 @@ wait_ms = 3000                 # ms: a signal waits at most this long for the gu
 busy_half_ms = 500             # ms: busy: this long on, this long off
 sleep_every_ms = 5000          # ms: light sleep: a blink this often ...
 sleep_blink_ms = 100           # ms: ...this long
+repeat_ms = 40                 # ms: a change goes out again this much later (the board skips one while it times an echo) ...
+repeats = 2                    # ...this many times
 
 # The remote's levels (remote/remote.h): each a share of the gait's 1 x speed ([loops.gaits] default_mm_s). What a level
 # pushes with the trim, the engine's own solver says (kernel/host/tests/test_engine.cpp test_the_levels_are_honest).
@@ -1004,6 +1037,49 @@ steer = [0.25, 0.5, 1.0]       # the steer's three (a share of the stride)
 trot_back = 3                  # the trot goes backward up to this level (its 8-tick swing)
 trot_long_from = 4             # the trot's long swing is from this level on ...
 trot_long_steer = 1            # ...where it steers at this many of the steer's levels only
+start = 4                      # the level a walk starts at: the walk's and the crawl's 1 x ...
+trot_start = 3                 # ...and the trot's
+
+# How long a key waits for what must come first (remote/remote.cpp).
+[loops.remote]
+trick_stop_ms = 6000           # ms: a stopped trick's end (the body leaving the stream; the rear-up lands the way it went up)
+plan_ms = 6000                 # ms: a key's trick is made within this, or the key fails: the most work one takes, hi, is 0.8 s on the Pi, 2.5 s in the host tests' 4 ms passes
+get_up_ms = 10000              # ms: the get-up's guards (lying still, sure) are waited for this long
+stand_ms = 20000               # ms: the planned stand before a move, at most this long
+measure_settle_ms = 1500       # ms: the second C5: STAND, then the routine is asked from this on ...
+measure_wait_ms = 6000         # ms: ...until it starts or this has passed
+
+# The main loop's own waits (mind.h, mind.cpp).
+[loops.mind]
+runner_stall_ms = 1000         # ms: the link is told he is alive only while the behaviour runner ticked within this ...
+runner_start_ms = 10000        # ms: ...and its first tick may take this long
+battery_every_ms = 1000        # ms: with no TELEMETRY the pack at rest's window still moves on this often
+camera_every_ms = 100          # ms: the camera's state is looked at this often ...
+camera_say_ms = 60000          # ms: ...and its counters are told this often
+supply_every_ms = 1000         # ms: the Pi's supply is asked about this often (GET_THROTTLED)
+body_ahead_s = 60              # s: the board up this much longer than the mind: it kept its power while the Pi restarted
+card_quiet_ms = 200            # ms: the card may be used once nothing has streamed or moved for this long
+
+# The link's waits that are the mind's own ([link] and [host] have the protocol's; link/consts.h).
+[loops.link]
+hello_retry_ms = 1000          # ms: HELLO_REQ this often while the board is alive and has not said HELLO
+hello_answer_ms = 1000         # ms: a HELLO this soon after a HELLO_REQ answers it
+reboot_once_ms = 3000          # ms: one reboot's HELLO and tick reset within this count once
+card_hello_ms = 3000           # ms: with no HELLO this long after the start the card is read, and a flash decided, without one
+
+# His sounds (sound/player.h, render.h).
+[loops.sound]
+volume = 70                    # of 100: how loud, until the laptop says otherwise
+gap_ms = 1000                  # ms: silence between two sounds, at least
+stale_ms = 2000                # ms: a sound not started by then is dropped (a meow seconds after the key is no answer to it)
+fade_in_ms = 5                 # ms: up at a sound's start ...
+fade_out_ms = 15               # ms: ...and down at its end: no click
+ramp_ms = 80                   # ms: the output's level at power on and off, a slow step in place of a pop
+first_s = [20.0, 60.0]         # s: the behaviour's own first sound, between these after he settles into a mode ...
+sit_s = [45.0, 120.0]          # s: ...the next, sitting ...
+stand_s = [90.0, 240.0]        # s: ...standing or exploring
+sit_say = [0.6, 0.75, 0.85]    # sitting: a purr for a draw (0 to 1) under the first, a trill under the second, a meow under the third, else nothing
+stand_say = [0.3, 0.5]         # standing: a trill under the first, a meow under the second
 
 # Being where he was asked to be: standing, sitting or lying (intent/intent.h).
 [loops.intent]
@@ -1801,6 +1877,11 @@ fit_pct = [25, 55]
 margin_pct = [8, 25]
 agree_pct = [50, 85]
 lead_pct = [40, 90]
+rival_px = 2
+refine_px = 2
+group_min = 3
+proposals = 300
+align_rounds = 6
 
 # The distance guard's quick stop (kernel/mind/guard/guard.h): how far he goes after the halt,
 # slack + v^2 / 2 decel. The decelerations are the planner's own stop (the support feet's travel from
@@ -1988,3 +2069,8 @@ lower_leg_at = ["...its centre this share of the way from knee to foot", "", "CH
 "camera_motion.margin_pct" = ["score of how much better the best shift is than any other", "%", "CHOSEN: on made pictures; to measure it: kilo.logs stages --set over recorded walks and head moves, against the gyro (item 73)"]
 "camera_motion.agree_pct" = ["score of the share of the measured blocks that agree", "%", "CHOSEN: on made pictures; to measure it: kilo.logs stages --set over recorded walks and head moves, against the gyro (item 73)"]
 "camera_motion.lead_pct" = ["score of how many more blocks agree than share another motion", "%", "CHOSEN: on made pictures; to measure it: kilo.logs stages --set over recorded walks and head moves, against the gyro (item 73)"]
+"camera_motion.rival_px" = ["a shift this far from the best is another one, not its slope", "px of the 40 x 30 picture", "CHOSEN: on made pictures; to measure it: kilo.logs stages --set over recorded walks and head moves, against the gyro (item 73)"]
+"camera_motion.refine_px" = ["the search around the first answer, each way", "px of the 80 x 60 picture", "CHOSEN: on made pictures; to measure it: kilo.logs stages --set over recorded walks and head moves, against the gyro (item 73)"]
+"camera_motion.group_min" = ["this many blocks that agree on a motion say something: any two can", "blocks", "CHOSEN: on made pictures; to measure it: kilo.logs stages --set over recorded walks and head moves, against the gyro (item 73)"]
+"camera_motion.proposals" = ["about so many pairs of blocks propose a motion, spread evenly over all pairs", "", "CHOSEN: on made pictures; to measure it: kilo.logs stages --set over recorded walks and head moves, against the gyro (item 73)"]
+"camera_motion.align_rounds" = ["a block is moved onto its match in at most this many steps", "", "CHOSEN: on made pictures; to measure it: kilo.logs stages --set over recorded walks and head moves, against the gyro (item 73)"]

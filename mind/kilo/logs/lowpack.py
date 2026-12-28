@@ -29,7 +29,7 @@ last reading, the last move and whether a move was under way at the last record 
 is a sign only with the next boot's ``pi_restart``, as the card holds at most what was recorded a second
 before the power went (kernel record/saver.h).
 
-A failure sign is "within reach" of a low when it came no more than ``REACH_S`` after it (or before it: the
+A failure sign is "within reach" of a low when it came no more than ``[loops.readers] low_reach_s`` after it (or before it: the
 board's trips judge the filtered reading, which lags).
 """
 
@@ -44,7 +44,6 @@ from kilo.logs import events
 from kilo.logs.battery import FOREVER, maintenance, pack, readings
 from kilo.protocol import kilo_protocol as P
 
-REACH_S = 5.0      # a sign this close to a low is the low's
 KINDS = ("board_limp", "board_restart", "pi_undervoltage", "pi_restart", "servo_gave_way")
 SHOWN = ("board_low", "board_warn")
 
@@ -177,7 +176,7 @@ def of_stream(s: Any) -> BootLowPack | None:
 
     def sign(kind: str, t: int, text: str, true_mv: int | None = None, filtered: int | None = None) -> None:
         f = filtered if filtered is not None else _at(bat, t)
-        v = true_mv if true_mv is not None else _lowest_near(tru, t, REACH_S, 0.2)
+        v = true_mv if true_mv is not None else _lowest_near(tru, t, P.LOOP_READERS_LOW_REACH_S, 0.2)
         out.signs.append(Sign(kind, boot, t, round(s.uptime_s(t), 2), f, v, playing(s, t), text))
 
     levels = {3: "board_limp", 2: "board_low", 1: "board_warn"}
@@ -207,7 +206,7 @@ def of_stream(s: Any) -> BootLowPack | None:
         runs = {r.id: r for r in s.runs}
         for p in learn.plays_of(s):
             r = runs.get(p.run) if p.run is not None else None
-            end = r.end_us if r is not None and r.end_us is not None else p.t_us + int(REACH_S * 1e6)
+            end = r.end_us if r is not None and r.end_us is not None else p.t_us + int(P.LOOP_READERS_LOW_REACH_S * 1e6)
             v = min((x for t, x in tru if p.t_us <= t <= end), default=None)
             legs = learn.legs(p)
             if legs == "gave way":
@@ -324,7 +323,7 @@ class Bounds:
 
 def bounds(boots: list[BootLowPack], had: dict[str, Bound] | None = None, cell_floor_mv: int = 0, floor_from: list[str] | tuple = ()) -> Bounds:
     """Per kind, the lowest true voltage survived and the highest at a failure, and the floor these give (kernel/mind/learn/low.h).
-    A failure within REACH_S of the boot's lowest is of that low. ``had``: the spec's, for the boots not given."""
+    A failure within low_reach_s of the boot's lowest is of that low. ``had``: the spec's, for the boots not given."""
     signs = [x for b in boots for x in b.signs]
     rows, places, at = (core.struct("kl_low_boot") * (len(boots) + 1))(), (core.struct("kl_low_sign") * (len(signs) + 1))(), 0
     for row, b in zip(rows, boots):
@@ -332,7 +331,7 @@ def bounds(boots: list[BootLowPack], had: dict[str, Bound] | None = None, cell_f
         row.signs_at, row.n_signs = at, len(b.signs)
         for x in b.signs:
             places[at] = (KINDS.index(x.kind) if x.kind in KINDS else -1, x.true_mv or 0,
-                          b.low is not None and abs(x.t_us - b.low.t_us) <= REACH_S * 1e6, x.t_us // 1000)
+                          b.low is not None and abs(x.t_us - b.low.t_us) <= P.LOOP_READERS_LOW_REACH_S * 1e6, x.t_us // 1000)
             at += 1
     old = [(had or {}).get(k, Bound()) for k in KINDS]
     o = (core.struct("kl_low_bound") * len(KINDS))(*((x.survived_mv, x.survived_boot, x.failed_mv, x.failed_boot, -1, x.failed_ms) for x in old))

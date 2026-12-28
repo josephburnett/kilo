@@ -457,10 +457,10 @@ void test_the_lag_of_a_walk_is_found_to_a_part_of_a_tick() {
   std::vector<WalkReading> w;
   for (int i = 0; i < 300; i++) w.push_back({i, 0.4, 8 * sin(2 * kPi * (i - 2.5) / 75) + 1.5, 0, 8 * sin(2 * kPi * i / 75), 0, -0.5});
   WalkError e;
-  CHECKF(walk_error(w, &e) && near(e.lag_ms, 2.5 * KILO_TICK_MS, 1) && near(e.offset_roll, 1.5, 0.2) && e.corr > 0.99, "%f %f", e.lag_ms, e.corr);
-  CHECK(isnan(walk_lag(w, 0, 2).at) && near(walk_lag(w, 0, 10).at, 2.5, 0.05));  // (at the last lag looked at: it may lie beyond)
+  CHECKF(walk_error(planner::BodyModel(), w, &e) && near(e.lag_ms, 2.5 * KILO_TICK_MS, 1) && near(e.offset_roll, 1.5, 0.2) && e.corr > 0.99, "%f %f", e.lag_ms, e.corr);
+  CHECK(isnan(walk_lag(planner::BodyModel(), w, 0, 2).at) && near(walk_lag(planner::BodyModel(), w, 0, 10).at, 2.5, 0.05));  // (at the last lag looked at: it may lie beyond)
   w.resize(10);
-  CHECK(!walk_error(w, &e));
+  CHECK(!walk_error(planner::BodyModel(), w, &e));
 }
 
 }  // namespace
