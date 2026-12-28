@@ -162,6 +162,10 @@ def build_parser() -> argparse.ArgumentParser:
     sg.add_argument("--set", action="append", default=[], metavar="NAME=VALUE", help="another number of the model, by "
                                                                                     "its table (loops.posture.side_deg)")
     sg.add_argument("--json", action="store_true")
+    so = sub.add_parser("sources", help="what his sources say of each other, boot by boot: how late, how noisy and how far "
+                                        "off each is, and where two disagree (kilo.logs.sources)")
+    so.add_argument("files", nargs="*", help="recordings, or folders of boots (default: data/)")
+    so.add_argument("--json", action="store_true")
     rf = sub.add_parser("refresh", help="after every fetch, everything derived from data/: the index, the battery "
                                         "table and bounds, the generated protocol files, each gait's own turn "
                                         "(kilo.logs.refresh)")
@@ -326,6 +330,10 @@ def main(argv: list[str] | None = None) -> int:
         from kilo.logs import stages
 
         return stages.main(args)
+    if args.cmd == "sources":
+        from kilo.logs import sources
+
+        return sources.main(args)
     if args.cmd == "refresh":
         from kilo.logs import refresh
 

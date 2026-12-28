@@ -415,11 +415,17 @@ Where the code is not yet one path, one model and one stream.
       `UNCHECKED`.)
     - To close: every posture through the planner.
 
-40. **A frame from the board is stamped up to a loop pass late.**
-    - Gap: its time is when the Pi reads it from the line, not when its bytes
-      arrived; how much later is not recorded.
-    - Why: a lag learned from the recordings includes it.
-    - To close: the stamp taken on arrival.
+40. **What reads the board's readings goes by when the mind read them.**
+    - Gap: when each reading was taken is known now (`BOARD_CLOCK`, `cross::BoardClock`:
+      its tick, on the arrival of the least delayed frame), and the checks of
+      one source against another go by it. The stillness, the range, the
+      approach and the watch still go by the arrival, 0.8 ms later in the
+      middle, up to 10 ms in a pass that is held up, and in 22 of 45 boots
+      now and then more than a tick (boot 28: 77 of its seconds). From the
+      board's tick to the first byte the mind can read is in neither.
+    - Why: a lag learned from the arrival includes the mind's own delay.
+    - To close: `state::Reading` carries the time it was taken and its readers
+      go by that; the constant part from the camera's lag against a lamp.
 
 42. **Python still computes what the mind should.**
     - Gap: about 4,500 lines of the laptop's Python work things out and do
@@ -568,21 +574,26 @@ Where the code is not yet one path, one model and one stream.
     - To close: transfers of our own with a limit, or a timeout in the
       driver.
 
-71. **The picture's motion is not checked against the gyro or the head.**
-    - Gap: nothing compares the picture's shift and turn with what the
-      gyro and the commanded head say they should be. A thing that fills
-      most of the picture and moves by itself looks, to the picture
-      alone, like his own motion; so does a texture that repeats further
-      apart than the search range.
-    - Why: only another source can tell those from his own motion, and the
-      picture is what can show the gyro's drift.
-    - To close: the predicted picture motion from the gyro and the head,
-      its residual a stream, scored per boot.
+71. **The picture's motion has not been held against the gyro or the head on Kilo.**
+    - Gap: the check is there (`SIGHT_EXPECTED`, `SIGHT_RESIDUAL`), and no
+      recording has fed it: `MOTION` is newer than the last boot with the
+      camera (45). The turn about the optical axis is judged as it is, the
+      shift only once the lens's scale is in the model (72). What it finds is
+      reported (`kilo.logs.sources`) and nothing on Kilo acts on it.
+    - Why: a thing that fills most of the picture and moves by itself, and a
+      texture that repeats further apart than the search range, look like his
+      own motion to the picture alone; and the picture is what can show the
+      gyro's drift.
+    - To close: the first boot with the camera, the head panned and he turned;
+      then motions that disagree are not used as his own.
 
 72. **The lens's scale and the camera's delay are not in the model.**
     - Gap: how many pixels of the picture a degree of turning is, how the
       camera sits in the head, the lens's distortion, and how long after
-      the light a frame's time stamp comes are unknown. The rows are read
+      the light a frame's time stamp comes are unknown (`[sources.camera]`: 0,
+      UNMEASURED). `kilo.logs.sources` measures the scale and the delay
+      from any recording that has `MOTION`, or its pictures: boot 44 has a
+      panned head, and its pictures are on the laptop only. The rows are read
       one after another, so a fast turn also skews a picture.
     - Why: a shift in pixels cannot be compared with a rate in degrees a
       second without them.
@@ -646,18 +657,20 @@ Where the code is not yet one path, one model and one stream.
     - To close: the laptop's posture sets the wish as the key does and
       leaves; when the laptop goes away he holds still where he is.
 
-55. **No source's trust or lag is in the model, and sources are not checked against each other.**
-    - Gap: each reading is compared with the model alone. The gyro, the
-      distance sensor, the battery reading, the commanded pose and the
-      camera have no measured offset, noise or delay in the model, and
-      nothing compares one with another. What the owner reports is
-      recorded as text and reconciled by hand.
+55. **Not every source is checked against another, and the owner's reports are not readings.**
+    - Gap: each source has its table in the model (`[sources]`), its offset,
+      noise and lag measured or said to be unmeasured, and four checks run
+      (`cross/checks.h`): the board's clock, its attitude against the gyro and
+      the accelerometer, its joints against the keys, the picture against the
+      gyro and the head. Unmeasured: the distance sensor's offset and lag, the
+      pack's offset, the remote's lag, the Pi's flag's voltage, everything of
+      the camera but its clock. The distance sensor is held against his walk
+      only while he judges an approach (`APPROACH`), the pack against
+      nothing. What the owner reports is recorded as text and reconciled by
+      hand. None of the checks has run on Kilo.
     - Why: a wrong reading cannot be told from a wrong belief.
-    - To close: for each source, in the model, what it should read given
-      the others, with its offset, noise and delay learned from the
-      recordings; the disagreements scored per boot beside the model's
-      errors; the owner's reports entered as readings with what would
-      confirm each.
+    - To close: the measurement each `says` names; the owner's reports entered
+      as readings with what would confirm each.
 
 56. **Not all that derives a stream is a stage.**
     - Gap: the camera's state is a part of older code (`[parts]` in
@@ -683,27 +696,22 @@ Where the code is not yet one path, one model and one stream.
       what was done; the board's health), or the stream removed.
       `python -m kilo.streams` marks each stream nothing reads.
 
-59. **The raw motion samples and the joints' own report are not checked against anything.**
-    - Gap: every sample of the gyro and accelerometer is recorded
-      (`IMU_RAW`), and the run card counts those missing or clipped, but
-      nothing compares them with the attitude and the rates the board makes of
-      them. `JOINTS`, once a second, is read by nothing. The samples at 50 a
-      second have not run on Kilo. Once a second, with `JOINTS`, sending them
-      took 0.4 ms of the board's 20 ms tick, which is 5 to 10 ms long, and
-      none was dropped (boots 41 to 45); at every tick both are to be read
-      again in the first boot (`TICK_LOAD`, EVENT `TX_DROPPED`). In a tick
-      with no fresh packet from the sensor the board sends the last sample
-      again under the new tick (`link_hal_imu_raw`), and nothing in the
-      record says so: boot 43 had 59 such ticks in all (`STATS` `imu_stale`),
-      and which they were is not known. Six counts equal to the tick's before
-      are a hint and not proof: at rest a fresh sample can read the same.
-    - Why: the attitude is the board's sum of gyro and accelerometer; unless
-      each is held against the sum, neither is known to be right.
-    - To close: a repeat told from a fresh sample by the board: a mark in
-      `IMU_RAW`, or nothing sent in a tick without a fresh packet (the run
-      card then counts it as missed); until then the equal samples between
-      two `STATS` against the rise of `imu_stale`. The attitude made again
-      from the samples and scored against `PITCH` and `ROLL`; `JOINTS` against the `POSE` keys.
+59. **A repeated motion sample looks like a fresh one, and the samples at every tick have not run on Kilo.**
+    - Gap: in a tick with no fresh packet from the sensor the board sends the
+      last sample again under the new tick (`link_hal_imu_raw`), and nothing
+      in the record says so: boot 43 had 59 such ticks in all (`STATS`
+      `imu_stale`), and which they were is not known. Six counts equal to the
+      tick's before are a hint and not proof: at rest a fresh sample can read
+      the same. Once a second, with `JOINTS`, sending them took 0.4 ms of the
+      board's 20 ms tick, which is 5 to 10 ms long, and none was dropped
+      (boots 41 to 45); at every tick both are to be read again in the first
+      boot (`TICK_LOAD`, EVENT `TX_DROPPED`). The attitude is held against the
+      samples (`TILT_RESIDUAL`), in the recordings so far with TELEMETRY's
+      rates, 25 or 50 a second: in a fast roll (over 300 deg/s) they are too
+      few, and 5 to 13 degrees stay over.
+    - Why: a repeat reads as no change of the rate, and the sum is wrong by it.
+    - To close: a mark in `IMU_RAW`, or nothing sent in a tick without a fresh
+      packet; the fast rolls again with a sample a tick.
 
 60. **Derived values recorded as readings, and values recorded twice.**
     - Gap: pitch and roll are worked out on the board but are all that is
@@ -1006,16 +1014,18 @@ Where the code is not yet one path, one model and one stream.
       dropped.
 
 163. **Two readings between two passes are judged as one.**
-    - Gap: in a play the watch runs on the newest `TELEMETRY`. When a pass
-      of the loop waits long enough for two to come, the first is recorded
-      and never compared, and nothing counts it. (A walk keeps each until
-      its next tick and has every one compared.) The three stages' budgets are chosen;
-      their times on the Pi are recorded (`TIMES`) and not yet read against
-      them.
+    - Gap: in a play the watch runs on the newest `TELEMETRY`. When a pass of the loop
+      waits long enough for two to come, the first is recorded and never
+      compared. `BOARD_CLOCK` counts them (`together`): of 90 713 readings
+      while the mind streamed poses (boots 19 to 44) one came with another
+      (boot 27); of 422 274 later than 20 s after the start, 245, most when
+      the mind stopped at the end of a boot. (A walk keeps each until its
+      next tick and has every one compared.) The three stages' budgets are
+      chosen; their times on the Pi are recorded (`TIMES`) and not yet read
+      against them.
     - Why: a rule that wants two readings in a row then waits longer.
-    - To close: compare the `TELEMETRY` and `EXPECTED` counts of a run on
-      Kilo; if any are missed, judge each as it comes. Set the budgets from
-      `TIMES`.
+    - To close: each reading judged as it comes (the player's and the walker's
+      poll). Set the budgets from `TIMES`.
 
 164. **The watch has not judged a move on Kilo as it is now.**
     - Gap: its rules, its path and its records are tested on recordings of
@@ -1259,15 +1269,15 @@ Where the code is not yet one path, one model and one stream.
     - To close: the fall as a flag of its own in `TELEMETRY` (board bytes,
       item 46); until then `EVENT` FELL and LYING told to the estimate.
 
-201. **What counts as the board moving him is said three ways.**
-    - Gap: the arbiter counts STREAM, FALLEN, CALIB and BOOT
-      (`state/reading.h`), the state estimate STREAM and BOOT
-      (`intent/estimate.cpp`), the shake detectors STREAM, CALIB and BOOT
-      (`perception/imu.cpp`). FALLEN is left out of the last two because a
-      fallen Kilo is to be judged; CALIB in the estimate has no reason given.
-    - Why: three lists drift apart.
-    - To close: one list in `state/reading.h` and the exceptions named
-      there; a recording with C5 in it says whether CALIB belongs.
+201. **What counts as the board moving him is said two ways.**
+    - Gap: the list is in `state/reading.h` (STREAM, FALLEN, CALIB, BOOT:
+      `board_moves`); the shake detectors read it less the fall reflex, which
+      it names too (`board_moves_unfallen`). The state estimate has a list of
+      its own, STREAM and BOOT (`intent/estimate.cpp`), and no reason given
+      for leaving CALIB out.
+    - Why: two lists drift apart.
+    - To close: the estimate reads it; a recording with C5 in it says whether
+      CALIB belongs.
 
 202. **The Pi's planner bench asks the engines, not who has the body.**
     - Gap: `kernel/src/kernel.cpp` runs its bench when the walker and the
@@ -1286,3 +1296,41 @@ Where the code is not yet one path, one model and one stream.
     - Gap: `[stages]` gives it 100 us; it has run on the laptop only.
     - Why: a budget nobody measured says nothing when it is passed.
     - To close: `TIMES` of the first boot with format 20.
+
+210. **Where the mind has the head is wrong while a stream plays and the head is held elsewhere.**
+    - Gap: a `SET_HEAD` that comes while keys are queued is taken to begin
+      when the last of them is reached (kernel/mind/state/pose.cpp
+      `Sent::begin`); the board begins at once. `JOINTS` against the keys
+      shows it: up to 44 degrees of pan and 20 of tilt for a second or so, 33
+      times in boots 32, 35, 37, 38 and 44; every leg is within a degree of
+      where its keys say (1194 of them, 1041 exactly), the tail but once. An
+      eased key's head is taken on a straight line besides.
+    - Why: the approach goes by it (`perception/approach.h`: whether his own
+      beam turned), and so does the picture's prediction.
+    - To close: the head's way kept apart from the legs' in `Sent`. It changes
+      when something coming at him is judged.
+
+211. **Four parts each keep the board's clock.**
+    - Gap: the walker, the player and the self-measurement each feed a
+      `BodyClock` of their own from the same `TELEMETRY`; `BOARD_CLOCK` is the
+      fourth, and the one that is recorded.
+    - Why: four estimates of one thing can differ, and three are not seen.
+    - To close: they read the one the stage makes.
+
+212. **In the board's first second its attitude is not to be believed, and nothing says so.**
+    - Gap: in 15 of 45 boots the attitude swings 5 to 40 degrees within the
+      first second or so after the board starts while the gyro reads nothing:
+      the sensor's own processor finds level (inference). The mind takes it as
+      it comes.
+    - Why: the posture and a fall are judged on it.
+    - To close: `TILT_RESIDUAL` says when the two agree; the state estimate
+      waits for it, or the board does.
+
+213. **The lag between two sources is found in two places.**
+    - Gap: `planner::best_lag` (the walk's roll against its plan, whole
+      ticks) and `learn/lag.h` (any two sources, to a part of a tick, with its
+      spread) both look for the likest shift. The mind runs neither: the
+      first is left for `kilo log walk` (`planner/errors.h`).
+    - Why: two ways of finding one thing drift apart.
+    - To close: the walk's error asks `learn/lag.h`, and `planner/errors.*` leaves
+      the mind's sources.

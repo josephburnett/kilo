@@ -26,10 +26,10 @@ constexpr uint8_t kSupport = (1u << LF) | (1u << RF) | (1u << LB);  // the right
 real sigma(int leg) { return planner::kFront[leg] ? (real)1.0 : (real)-1.0; }
 
 void angles(const BodyModel& m, int leg, real x, real z, int* sh, int* kn) {
-  real t1, t2;
-  m.ik(leg, x, z, &t1, &t2);
-  *sh = round_i(-degrees(t1));
-  *kn = round_i(-(degrees(t2) - sigma(leg) * 90));
+  real s, k;
+  leg_joints(m, leg, x, z, &s, &k);
+  *sh = round_i(s);
+  *kn = round_i(k);
 }
 
 struct Feet {

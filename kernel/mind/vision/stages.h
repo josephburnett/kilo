@@ -26,6 +26,7 @@ constexpr uint32_t kPackedBytes = kWidth * kHeight / 4u * 5u;
 struct Reduced {
   uint32_t seq;  // the frame's
   uint16_t width, height;
+  uint64_t t_us;  // the frame's
   uint8_t px[(kWidth / kMinBin) * (kHeight / kMinBin)];
 };
 
