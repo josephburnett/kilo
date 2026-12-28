@@ -17,6 +17,7 @@
 //               startle, the automatic righting, the remote's refusals and the request path's rule read it
 //   upright()   the estimate has him standing, sitting or resting
 //   where()     what he is as a posture code (STAND, SIT, REST; 0 for none): what a move is made from
+//   as_held()   his attitude is the one he has in that posture by himself: nobody holds or pushes him off it
 #ifndef KILO_MIND_STATE_SENSED_H
 #define KILO_MIND_STATE_SENSED_H
 #include <stdint.h>
@@ -66,6 +67,7 @@ struct Sensed {
   bool down() const;
   bool upright() const;
   uint8_t where() const;  // KILO_POSTURE_STAND, _SIT or _REST; 0 for none
+  bool as_held(intent::State posture) const { return estimator.as_held(posture); }
   // For a person: "he lies on his left side", "he is on his back", ...; null when not down.
   const char* down_words() const;
 };

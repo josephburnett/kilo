@@ -214,6 +214,42 @@ void test_the_quick_stop() {
   }
 }
 
+// The quick stop from every point of a slow gait's cycle: he waits on four feet for his weight and for nothing else, and
+// lifts no foot before the weight is where the gait asks it (the weight's wait runs out in none of these).
+void test_the_quick_stop_waits_for_the_weight_alone() {
+  const auto& n = kBody.walk;
+  const struct { const char* gait; real mm_s; Direction d; } cases[] = {
+      {"crawl", (real)8.9, Direction::Forward}, {"crawl", (real)22.2, Direction::Forward}, {"crawl", (real)8.9, Direction::Back},
+      {"crawl", (real)22.2, Direction::Left}, {"walk", (real)23.2, Direction::Forward}};
+  for (const auto& c : cases) {
+    const Gait& g = *find_gait(c.gait);
+    real least = 1000;
+    int longest = 0;
+    for (int at = 200; at < 370; at += 5) {
+      Solver& s = g_s;
+      s.start(g, c.d, c.mm_s, 0);
+      walk(s, at);
+      s.halt();
+      int down = 0;  // ticks on four feet since the hold was over or the last foot landed
+      for (int t = 0; t < 1500 && !s.done(); t++) {
+        const TickPlan& p = s.next();
+        if (t < n.halt_hold_ticks) continue;
+        if (p.n_lifting == 0) {
+          down++;
+          continue;
+        }
+        longest = std::max(longest, down);
+        down = 0;
+        least = std::min(least, p.margin);
+      }
+      CHECK(s.done());
+    }
+    CHECKF(longest <= n.crawl_gap_min_ticks + n.hold_max_ticks, "%s %.1f: %d ticks on four feet before a lift", c.gait, (double)c.mm_s, longest);
+    CHECKF(least >= numbers_of(kBody, g).margin_mm - 2 * n.weight_tol_mm, "%s %.1f: the weight %.1f mm inside with a foot up", c.gait,
+           (double)c.mm_s, (double)least);
+  }
+}
+
 void test_a_gait_change_goes_through_home() {
   Solver& s = g_s;
   s.start(*find_gait("walk"), Direction::Forward, -1, 0);
@@ -978,6 +1014,7 @@ int main() {
       CASE(test_speed_cadence_and_steer_change_without_a_stop),
       CASE(test_the_planned_stop_ends_at_home),
       CASE(test_the_quick_stop),
+      CASE(test_the_quick_stop_waits_for_the_weight_alone),
       CASE(test_a_gait_change_goes_through_home),
       CASE(test_the_clock_waits_for_the_gate_and_lands_a_caught_foot),
       CASE(test_a_copy_solves_the_same_ticks),

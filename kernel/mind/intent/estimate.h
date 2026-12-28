@@ -79,6 +79,10 @@ class Estimator {
   uint32_t changes() const { return changes_; }
   bool started() const { return started_; }  // it has been fed
 
+  // The last reading is as he holds the state by himself: no further off the model's attitude for it than one posture's
+  // reading varies (table.h varies_deg). Further, and something pushes or holds him, though he may still be in it.
+  bool as_held(State s) const;
+
   // What the model has him read in each upright state.
   const Table& table() const { return table_; }
 
@@ -89,6 +93,7 @@ class Estimator {
   Table table_;
   Estimate est_;
   Residual residual_;
+  int16_t pitch_ = 0, roll_ = 0;  // the last reading's
   State resting_ = State::Unknown;
   bool settled_ = false;
   State cand_ = State::Unknown;

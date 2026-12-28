@@ -131,9 +131,8 @@ bool Pee::build(const BodyModel& m, const PeeGoal& g) {
   off.z[RB] -= w.off_mm;
   int n = 0;
   if (sitting && !posture_frame(KILO_POSTURE_STAND, P(25), &frames_[n++])) ok = false;
-  // the lean held until the servos have it (their dead time and 1.5 time constants, and two ticks),
-  // whatever the tempo, before the foot leaves the floor
-  int settle = m.settle_ticks() + 2;
+  // the lean held until the servos have it before the foot leaves the floor, and before the weight goes back onto it
+  const int settle = m.carry_ticks();
   frame(&frames_[n++], m, lean, 0, 0, 0, T(25), T(4) > settle ? T(4) : settle, &ok);
   frame(&frames_[n++], m, off, w.pan_deg / 2, 0, w.tail_deg / 2, T(20), 0, &ok);
   frame(&frames_[n++], m, up, w.pan_deg, -10, w.tail_deg, T(20), T(15), &ok, true);
@@ -142,7 +141,7 @@ bool Pee::build(const BodyModel& m, const PeeGoal& g) {
   frame(&frames_[n++], m, up, w.pan_deg, -10, w.tail_deg - w.twitch_deg, T(6), 0, &ok, true);
   int loop_end = n - 1;
   frame(&frames_[n++], m, off, w.pan_deg / 2, 0, w.tail_deg / 2, T(15), 0, &ok);
-  frame(&frames_[n++], m, lean, 0, 0, 0, T(12), 0, &ok);
+  frame(&frames_[n++], m, lean, 0, 0, 0, T(12), settle, &ok);
   frame(&frames_[n++], m, base, 0, 0, 0, P(20), 0, &ok);
   if (sitting && !posture_frame(KILO_POSTURE_SIT, P(25), &frames_[n++])) ok = false;
   if (!ok) {

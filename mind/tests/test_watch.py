@@ -138,6 +138,21 @@ def test_the_engine_pee_is_not_refused_and_holds_in_the_dynamics():
         assert sim.roll.min() > -3 and sim.roll.max() < 10, (label, sim.roll.min(), sim.roll.max())
 
 
+def test_the_pee_waits_for_the_foot_it_puts_down():
+    """Boot 51: he fell over the right hind corner as the weight went back onto the foot he had just put down; the model has
+    that foot off the floor still when the servos' lag is not waited for. When the weight goes back it carries its share."""
+    from kilo.tricks import dynamics as D
+
+    t, _ = engine.pee("stand", tempo=0.75)
+    back = len(t.frames) - 1  # the way back to STAND
+    at = D.starts(t)[back]
+    for label, p in D.bands():
+        sim = D.simulate(t, p, start=D.STAND, end=D.STAND)
+        i = int(abs(sim.t - at).argmin())
+        four = [sim.load[f"{leg}_foot"][i] for leg in D.LEGS]
+        assert min(four) > 0.1 * sum(four), (label, four)
+
+
 @pytest.mark.parametrize("name,base", [("sniff", "sit"), ("sniff", "stand"), ("check_around", "sit"),
                                        ("check_around", "stand")])
 def test_the_random_modes_own_tricks_are_not_refused(name, base):

@@ -75,7 +75,6 @@ crawl = { limit_mv = 5279, plays = 3, design = 1, first_boot = 44, last_boot = 5
 handshake = { limit_mv = 5480, plays = 2, design = 1, first_boot = 44, last_boot = 51, last_ms = 496491 }
 hi = { limit_mv = 5474, plays = 2, design = 1, first_boot = 44, last_boot = 51, last_ms = 475004 }
 kick = { limit_mv = 5194, plays = 4, design = 1, first_boot = 44, last_boot = 51, last_ms = 517116 }
-pee = { limit_mv = 5835, plays = 1, design = 1, first_boot = 51, last_boot = 51, last_ms = 560055 }
 pop = { limit_mv = 5283, plays = 3, design = 1, first_boot = 44, last_boot = 51, last_ms = 569748 }
 rear_up = { limit_mv = 5168, plays = 5, design = 4, first_boot = 37, last_boot = 51, last_ms = 547514 }
 scratch = { limit_mv = 5308, plays = 3, design = 1, first_boot = 44, last_boot = 51, last_ms = 509051 }
@@ -429,7 +428,7 @@ plays = [
 "battery.curve_mv" = { by = "charge_told", bodies = [2], boots = [36, 37, 38, 39, 40, 41, 42, 43, 44, 45, 46, 47, 48, 49, 51], n = 2493, what = "rested readings, over 717 of the curve's 1800 mV at most", unit = "mV", left_out = 127.0, left_out_sd = 43.4, nothing = 140.0 }
 "battery.draw" = { by = "draw_learn", bodies = [2], boots = [36, 37, 38, 42, 44, 51], n = 1346, what = "seconds of him doing something", unit = "mV", left_out = 19.5, left_out_sd = 4.4, nothing = 21.3 }
 "battery.move_floor_mv" = { by = "bounds_learn", bodies = [], boots = [], n = 0, what = "failures that raise the floor (none: it is the cells' own)", unit = "mV" }
-"battery.pack" = { by = "need_learn", bodies = [2], boots = [36, 37, 38, 44, 51], n = 55, what = "plays that had their move's hardest part", unit = "mV too little", left_out = 15.7, left_out_sd = 9.08, nothing = 107.0 }
+"battery.pack" = { by = "need_learn", bodies = [2], boots = [36, 37, 38, 44, 51], n = 54, what = "plays that had their move's hardest part", unit = "mV too little", left_out = 15.7, left_out_sd = 9.08, nothing = 107.0 }
 "limits.load_held" = { by = "limits_learn", bodies = [2], boots = [36, 37, 38, 44, 51], n = 30, what = "plays whose servos held or gave way", unit = "of them judged wrongly", left_out = 0.0, wrong_allowed = 0, wrong_refused = 0 }
 "limits.plays" = { by = "limits_learn", bodies = [1, 2], boots = [2, 8, 9, 17, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 30, 31, 32, 34, 35, 36, 37, 38, 44, 51], n = 177, what = "plays that held or failed", unit = "of them judged wrongly", left_out = 0.051, wrong_allowed = 3, wrong_refused = 6 }
 "loops.battery.follow_s" = { by = "gains_told", bodies = [2], boots = [36, 37, 38, 39, 40, 41, 42, 43, 44, 45, 46, 47, 48, 49, 50, 51], n = 636170, what = "readings of the pack", unit = "mV", left_out = 6.68, left_out_sd = 1.95, best = 15.0, leaves = 10.4, leaves_best = 6.68, says = "END" }

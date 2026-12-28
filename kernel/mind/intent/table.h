@@ -49,7 +49,8 @@ uint8_t posture_of(State s);  // KILO_POSTURE_STAND, _SIT or _REST for the three
 struct Row {
   State state;
   int16_t pitch, roll;
-  int16_t tol;  // each way, pitch and roll alike
+  int16_t tol;     // each way, pitch and roll alike: a reading this near may be the state (fit_deg)
+  int16_t varies;  // ... and this near it is as he holds it by himself (varies_deg)
 };
 
 // How far a reading may be from the model's attitude and still fit the state (spec [loops.posture]): the
@@ -58,7 +59,9 @@ struct Row {
 // short of its angle, is the worst), and spreads times how much one posture's reading varies from one time to
 // the next. When a self-measurement has put the IMU's offsets and the legs' give into the model, model_error_deg
 // is the number to bring down.
-inline double fit_deg(const ModelNumbers::Loops::Posture& n) { return n.model_error_deg + n.spreads * n.spread_deg; }
+// varies_deg alone: how far one posture's reading goes from one time to the next while nobody touches him.
+inline double varies_deg(const ModelNumbers::Loops::Posture& n) { return n.spreads * n.spread_deg; }
+inline double fit_deg(const ModelNumbers::Loops::Posture& n) { return n.model_error_deg + varies_deg(n); }
 
 // The upright states as the body model predicts them: each posture's joints on the rest finder
 // (engine/rest.h), as the IMU would read them. Worked out once, when the mind builds what he is.

@@ -885,7 +885,8 @@ bool Alive::play_move(AliveMove m, double now, bool standing) {
 }
 
 void Alive::poll(double now, Mode mode, bool moving, bool calm, double head_pan, double head_tilt, uint8_t asked,
-                 uint8_t where) {
+                 const state::Sensed& sensed) {
+  const uint8_t where = sensed.where();
   head_pan_ = head_pan;
   head_tilt_ = head_tilt;
   if (mode != mode_) {  // another mode: what plays of ours stops, the layer starts again
@@ -924,13 +925,15 @@ void Alive::poll(double now, Mode mode, bool moving, bool calm, double head_pan,
   if (held_ == intent::State::Unknown) return;  // no posture held to move from: nothing
   const BodyState& b = link_.state();
   bool idle = b.has_telemetry && b.telemetry.mode == KILO_MODE_IDLE;
+  // held or pushed off the posture he plays nothing by himself; a trick asked for plays
+  const bool free = sensed.as_held(held_);
   if (held_ == intent::State::Standing) {
     if (owner_.playing() || !idle) return;
     if (!ready(where, KILO_POSTURE_STAND)) return;
-    if (random && ((pending_ && now >= entered_ + n_.trick_settle_s) || now >= next_at_) && trick_due(now) &&
+    if (random && (pending_ || free) && ((pending_ && now >= entered_ + n_.trick_settle_s) || now >= next_at_) && trick_due(now) &&
         play_trick(now))
       return;
-    if (making_k_ >= 0) return;  // the trick due is being made: nothing else meanwhile
+    if (making_k_ >= 0 || !free) return;  // the trick due is being made: nothing else meanwhile
     if (drawn_) {
       check_drawn(now);
       return;
@@ -943,8 +946,8 @@ void Alive::poll(double now, Mode mode, bool moving, bool calm, double head_pan,
   if (b.has_telemetry && (b.telemetry.mode == KILO_MODE_IDLE || b.telemetry.mode == KILO_MODE_STREAM)) sit_look(now);
   if (owner_.playing() || !idle) return;
   if (!ready(where, KILO_POSTURE_SIT)) return;
-  if (((pending_ && now >= entered_ + n_.trick_settle_s) || now >= next_at_) && trick_due(now) && play_trick(now)) return;
-  if (making_k_ >= 0) return;  // the trick due is being made: nothing else meanwhile
+  if ((pending_ || free) && ((pending_ && now >= entered_ + n_.trick_settle_s) || now >= next_at_) && trick_due(now) && play_trick(now)) return;
+  if (making_k_ >= 0 || !free) return;  // the trick due is being made: nothing else meanwhile
   if (drawn_) {
     check_drawn(now);
     return;

@@ -1,7 +1,9 @@
 #include "intent/table.h"
 #include "engine/posture.h"
 #include "engine/rest.h"
+#include "link/consts.h"
 #include "proto/kilo_protocol.h"
+#include "util/dmath.h"
 
 namespace kilo {
 namespace intent {
@@ -45,13 +47,13 @@ uint8_t posture_of(State s) {
 }
 
 Table::Table(const planner::BodyModel& m, const ModelNumbers::Loops::Posture& n) {
-  const int16_t tol = (int16_t)(fit_deg(n) * 16 + 0.5);
+  const int16_t tol = (int16_t)d_iround(to_a16(fit_deg(n))), varies = (int16_t)d_iround(to_a16(varies_deg(n)));
   for (int i = 0; i < kGoals; i++) {
     engine::Joints j;
     engine::posture_joints(posture_of(kGoalStates[i]), &j);
     engine::Rest r = engine::rest(m, engine::Servos::Calibrated, j);
     rows[i] = {kGoalStates[i], (int16_t)planner::round_i(engine::telemetry_pitch(m, r) * 16),
-               (int16_t)planner::round_i(engine::telemetry_roll(m, r) * 16), tol};
+               (int16_t)planner::round_i(engine::telemetry_roll(m, r) * 16), tol, varies};
   }
 }
 

@@ -278,8 +278,10 @@ real Solver::centre_target() const {
   return model_->com(xs, zs).x;
 }
 
+bool Solver::strides_gone() const { return m_fabs(k_.s[0]) < (real)0.05 && m_fabs(k_.s[1]) < (real)0.05; }
+
 bool Solver::leg_home(int leg) const {
-  if (!(m_fabs(k_.s[0]) < (real)0.05 && m_fabs(k_.s[1]) < (real)0.05)) return false;
+  if (!strides_gone()) return false;
   real tol = halting_ ? model_->walk.halt_home_mm : model_->walk.home_mm;
   return m_fabs(k_.x[leg]) < tol || halt_kept_[leg];
 }
@@ -518,6 +520,24 @@ real Solver::lift_margin(const Ctx& c) const {
   return lo;
 }
 
+// The quick stop: the clock passes over the turns of the legs that are home already, and over the slow gait's time on
+// four feet, to the next leg that steps home. It lifts crawl_gap_min_ticks after the last foot is down (or the hold is over), and later while the weight is not there (next()).
+void Solver::skip_wait(uint8_t steps_home) {
+  if (!strides_gone()) return;  // which legs are home is not known yet
+  int down = 0;
+  for (int leg = 0; leg < kLegs; leg++) {
+    if (k_.j[leg] == 0) continue;
+    steps_home &= (uint8_t)~(1u << leg);
+    down = planner::m_max(down, k_.w[leg] - k_.j[leg]);
+  }
+  int next = -1;
+  for (int leg = 0; leg < kLegs; leg++)
+    if ((steps_home & (1u << leg)) && (next < 0 || k_.clock.ahead(leg) < k_.clock.ahead(next))) next = leg;
+  const int held = model_->walk.halt_hold_ticks - halt_t_;  // (the clock stands meanwhile)
+  const real due = (real)(down + model_->walk.crawl_gap_min_ticks - (held > 0 ? held : 0));
+  if (next >= 0 && due >= 1 && k_.clock.ahead(next) > due) k_.clock.skip_to(next, due);
+}
+
 const TickPlan& Solver::next() {
   work().solver_ticks++;
   const auto& n = model_->walk;
@@ -547,14 +567,15 @@ const TickPlan& Solver::next() {
   for (int leg = 0; leg < kLegs; leg++)
     if (homing() && leg_home(leg)) allow &= (uint8_t)~(1u << leg);
   c.allow = allow;
+  if (halting_ && !c.trot) skip_wait(allow);
   StepClock peek = k_.clock;
   if (!c.trot) peek.set_cycle(k_.stance + (real)c.w_new);
   uint8_t due = c.hold_clock ? 0 : peek.advance(false) & allow & (uint8_t)~k_.swinging();
 
-  // the clock waits: a lift due while the body is off the plan, or the weight not yet there
+  // the clock waits: a lift due while the body is off the plan (not in the quick stop), or the weight not yet there
   bool wait = false;
-  if (due != 0 && !halting_ && held_ < n.hold_max_ticks) {
-    if (m_max(m_fabs(err_[0]), m_fabs(err_[1])) > n.gate_deg) {
+  if (due != 0 && held_ < n.hold_max_ticks) {
+    if (!halting_ && m_max(m_fabs(err_[0]), m_fabs(err_[1])) > n.gate_deg) {
       wait = true;
       stats_.holds++;
     } else if (own_.margin_mm >= 0 && lift_margin(c) < own_.margin_mm - n.weight_tol_mm) {

@@ -17,7 +17,8 @@
 //    of his belly (the original's raised pose, pee.shoulder_deg and pee.knee_deg): with the lean the right side is up,
 //    so the leg shows lifted to the side; the head turned back toward it, the tail up;
 // 3. held, the tail twitching `twitches` times (the loop);
-// 4. the foot down where it was, the weight back, STAND (and SIT if he started sitting).
+// 4. the foot down where it was, held there as long as the lean was before it lifted, the weight back, STAND (and SIT if he
+//    started sitting).
 // The right hind leg; the player mirrors it for the left. The board's balance correction is off while the
 // leg is up (three feet: it would push through the pivot); the player's watch (engine/predict.h) is the
 // guard, and the predictor's corners (the centre of mass 3 mm off each way) must not tip him or the player

@@ -64,7 +64,7 @@ owed = [1.5]
 "sizes of buffers, how often it is said, rounding, pi" = [3.141592653589793]
 
 ["kernel/mind/engine/clock.cpp"]
-"sizes of buffers and counts of things in the code, a type's largest value, rounding, steps of a search and how near is equal" = [0.0001, 0.0001, 0.0001, 0.5, 0.5]
+"sizes of buffers and counts of things in the code, a type's largest value, rounding, steps of a search and how near is equal" = [0.0001, 0.5, 0.5]
 
 ["kernel/mind/engine/clock.h"]
 "sizes of buffers and counts of things in the code, a type's largest value, rounding, steps of a search and how near is equal" = [48]
@@ -189,7 +189,7 @@ owed = [3, 4, 5, 20]
 "enumerators, sizes, rounding" = [16, 90]
 
 ["kernel/mind/intent/table.cpp"]
-"enumerators, sizes, rounding" = [0.5, 5]
+"enumerators, sizes, rounding" = [5]
 
 ["kernel/mind/intent/table.h"]
 "enumerators, sizes, rounding" = [2, 2, 3, 3, 3, 4, 4, 5, 6, 7, 8, 9]
