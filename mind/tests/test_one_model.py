@@ -83,7 +83,6 @@ JOINT_LITERALS_ALLOWED = {
     # the original firmware's get-up and the slow kick, as the recordings played them
     "mind/kilo/tricks/righting.py": 6,
     # the rear-up study's start: NOT the spec's STAND (the knees' signs differ); see the worklist
-    "mind/kilo/measure/hold.py": 1,
 }
 
 

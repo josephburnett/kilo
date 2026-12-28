@@ -1,6 +1,7 @@
-// dynamics: Kilo as one compliant body on the floor, his joints moved frame by frame: what the tricks are
-// judged on (the servos' lag, the legs' give, friction), where the predictor (engine/predict.h) is rigid and at
-// rest at every sample.
+// dynamics: Kilo as one compliant body on the floor, his joints moved tick by tick: what the tricks are judged on, what
+// a recording is replayed on (learn/fit.h) and what the virtual board stands on (the servos' lag, the legs' give,
+// friction), where the predictor (engine/predict.h) is rigid and at rest at every sample. It starts from Kilo at a
+// moment (state/moment.h), as the predictor does, and says where it has him as one.
 //
 // Not in the Pi's image: the laptop's library only (kernel/host/core), in double precision.
 //
@@ -32,6 +33,7 @@
 #include <stdint.h>
 #include <vector>
 #include "engine/rest.h"
+#include "state/moment.h"
 #include "tricks/model.h"
 
 namespace kilo {
@@ -88,6 +90,28 @@ struct Imu {
   real rate_pitch, rate_roll, rate_yaw;  // deg/s
 };
 
+// How fast he turns about the vertical (deg/s, to his left +): the rates' part along the world's up. Nose up near 70
+// degrees the yaw rate is mostly a sideways tip and the roll rate mostly this turn.
+real turn_rate(const Imu& reads);
+
+// The bodies a design must survive: the model and one thing off it at a time, to the edges of what the recordings allow
+// and a little past, and the ends of the line the recorded rear-ups leave open (they fix only a mix of the legs' give and
+// the centre of mass). Band i of them: its name, m as it has it, *foot_mu every point's friction. Null: no such.
+const char* band(int i, BodyModel* m, real* foot_mu);
+
+// Kilo at an instant, moving: what state/moment.h says of him, unrounded, and what a moment has no place for: how fast he
+// goes and turns, what his legs give, and where each contact holds on to the floor. All that a step goes on from, but
+// the commands and the last kinematics (World).
+struct Motion {
+  real joint[kJoints];       // where the servos have the joints (degrees) ...
+  real give[kJoints] = {};   // ... and what they give under load
+  real R[3][3];              // body -> world
+  V3 w = {0, 0, 0};          // his turning (world, rad/s)
+  V3 at, v = {0, 0, 0};      // the centre of mass (world, mm) and its speed
+  bool held[kSimPoints] = {};                      // the point is on the floor ...
+  real hold_x[kSimPoints] = {}, hold_y[kSimPoints] = {};  // ... held here
+};
+
 // Kilo on the floor, a step at a time: his joints' commands in, his motion and the floor's push out.
 // play() below runs one through a whole play; the laptop runs one under the board's own code (kilo.vbody.core).
 class World {
@@ -98,6 +122,9 @@ class World {
   // Standing still at t0 (s) with his joints at `start`, his lowest point just touching: level, or as R0 turns him.
   World(const Params& p, const real start[kJoints], double t0 = 0, const real (*R0)[3] = nullptr);
   void step();
+  // Kilo now, as everything else has him: where the servos have his joints, what TELEMETRY reads, what of the points
+  // that carry him can push. (Its room is the predictor's to say.)
+  state::Moment moment() const;
 
   double now() const { return t0_ + step_ * kDt; }  // when the next step is
   // The board's reading now: TELEMETRY's pitch and roll (degrees).
@@ -106,11 +133,9 @@ class World {
   void reach(Row* r) const;
   void reach(Row* r, const Row& last) const;
   const Row& start() const { return start_; }
-  const V3& at() const { return x_; }  // the centre of mass (world, mm)
 
   std::vector<Row> sent;  // the command of each 20 ms tick from t 0 (past the last: the last)
-  real R[3][3];           // body -> world
-  V3 w = {0, 0, 0};       // his turning (world, rad/s)
+  Motion is;              // him, now
   // of the step just made
   V3 F[kSimPoints];            // the floor's push on each point (g mm/s^2)
   real z[kSimPoints];          // its height above the floor (mm)
@@ -131,11 +156,8 @@ class World {
   double t0_;
   long step_ = 0;
   real lag_[kJoints], tau_[kJoints], sag_[kJoints];
-  real q_[kJoints], qd_[kJoints], defl_[kJoints] = {};  // the servos' angles; ...with what they give
+  real qd_[kJoints];  // the joints with what they give
   Shape shape_;
-  V3 x_, v_ = {0, 0, 0};  // the centre of mass (world, mm) and its speed
-  bool held_[kSimPoints] = {};
-  real ax_[kSimPoints] = {}, ay_[kSimPoints] = {};  // each contact's anchor on the floor
   // the points' and the centre of mass's velocity in the body frame, from the commanded joints
   bool have_prev_ = false, have_lumps_ = false, have_h_ = false;
   V3 p_prev_[kSimPoints], c_prev_ = {0, 0, 0}, pdot_[kSimPoints] = {}, cdot_ = {0, 0, 0};
@@ -152,6 +174,8 @@ struct Ask {
   int after_ticks = 100;                // held after the last command
   real t_end = -1;                      // s after the play's first tick (< 0: to the commands' end)
   const real (*R0)[3] = nullptr;        // body -> world he starts in (null: level)
+  // Starting as he is at a moment, his joints and his attitude, and nothing moving. R: where the attitude goes.
+  void from(const BodyModel& m, const state::Moment& at, real (*R)[3]);
   std::vector<tricks::TrickGate> gates;  // read on the model's own TELEMETRY as the player reads them (tricks/gate.h)
   bool gate_mirror = false;             // the trick plays mirrored
   uint64_t tripod = 0;  // the frames whose keys carry the tripod's support (when no board says)
@@ -178,6 +202,7 @@ struct Played {
   double slid[kSimPoints] = {};                    // mm each point slid along the floor
   double torque[kJoints] = {}, torque_t[kJoints] = {};  // the most of `servo`, and when
   std::vector<Event> events;
+  std::vector<state::Moment> at;  // him at the end of each frame played whole: what the predictor says of the same (Prediction::at)
   double fell_t = -1;  // when the body's fall reflex would have tripped (-1: never)
   double over_t = -1;  // when he went over, the predictor's verdict (engine/predict.h): something but what he may
   int over_what = -1;  // ...rest on carried him (the point), or the reflex tripped (-1)

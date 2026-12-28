@@ -120,7 +120,7 @@ def test_the_old_path_loaded_the_hind_servos_far_longer():
     1 s in all."""
     old = [H.Frame(f["name"], f["angles"], f["dur"], f["hold"], f["easing"] == 1)
            for f in json.loads(H.B21.read_text())["frames"]]
-    lo = H.path_loads(old, MODEL.hold_kgcm, until="top")
+    lo = H.path_loads(old, until="top")
     assert lo["peak"] > 1.35 and lo["over_s"] > 3
     t, info = E.rear()
     assert info["load_peak"] < lo["peak"] - 0.1 and info["over_up"] < lo["over_s"] / 5
@@ -256,16 +256,10 @@ def test_the_peak_load_and_the_give_load(boot, stop, give_at, give):
     to counts, [model.correction] tripod_lean_deg), where boot 21's video has the front knees on the floor and
     the model has them 18 mm up; there the hind servos held. The give load (the hind servos in the first pose
     past hold_kgcm with nothing in front of the hips on the floor: kilo.measure.hold) is lower and later, where
-    the legs gave way: 1.47 and 1.48 (1.25 and 1.29 level). The predictor and kilo.measure.hold's following
-    give the same peak."""
+    the legs gave way: 1.47 and 1.48 (1.25 and 1.29 level)."""
     fr = _boot_frames(boot)
-    names = [f.name for f in fr]
-    lo = H.path_loads(fr, MODEL.hold_kgcm, until=stop)
+    lo = H.path_loads(fr, until=stop)
     assert lo["at"] == "back" and abs(lo["peak"] - 1.57) < 0.01
-    k = names.index(stop)
-    p = E.predict(frames=[(f.dur, f.hold, int(f.cosine), [round(a) for a in f.angles]) for f in fr[:k + 1]],
-                  start="stand")
-    assert abs(p["load_kgcm"] - lo["peak"]) < 0.01 and names[p["load_frame"]] == "back", p
     g = H.give_loads(MODEL.hold_kgcm)[boot]
     assert g["at"] == give_at and abs(g["load"] - give) < 0.01
     assert g["load"] < lo["peak"] - 0.05

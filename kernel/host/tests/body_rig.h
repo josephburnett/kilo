@@ -8,9 +8,13 @@
 #include <cstring>
 #include <functional>
 #include <vector>
+#include "engine/posture.h"
 #include "link/serial_link.h"
+#include "planner/model.h"
 #include "proto/kilo_model.h"
+#include "state/moment.h"
 #include "tests/fakes.h"
+#include "tricks/model.h"
 
 namespace kilo {
 
@@ -48,8 +52,8 @@ struct FakeBody {
     serial.feed_hello(seq++, h);
   }
   // A body that does what the model says: from a trick's first key (joint angles) until a posture ends the
-  // stream, the attitude it reports is the POSE keys' (the mind's prediction; the first key's move from the
-  // posture's attitude it held), along the key's ease, in straight lines (the model's bends, engine/predict.h
+  // stream, the attitude it reports is the POSE keys' (the mind's prediction; the first key's move from where
+  // the posture had him), along the key's ease, in straight lines (the model's bends, engine/predict.h
   // knots, are not in it),
   // answered as the model's servos answer ([model] servo_lag_ms, then a first-order servo_tau_ms, as the
   // mind's watch has it), plus `pitch` and `roll` (what a test adds: a push, a tip);
@@ -59,84 +63,52 @@ struct FakeBody {
   // with posture_pitch, SIT's -26 deg), as the tests that script the attitude want.
   bool follow_model = true;
   bool posture_model = true;     // a posture's attitude the model's (false: level, the test scripts it)
-  int16_t posture_att = 0;       // the posture's own attitude (a16, TELEMETRY's): pitch ...
-  int16_t posture_att_roll = 0;  // ... and roll
-  void posture_attitude(uint8_t code) {
-    static const struct {
-      int8_t ang[KILO_JOINT_COUNT];
-      int16_t roll, pitch;
-    } kRows[KILO_POSTURE_ROWS] = KILO_POSTURE_TABLE_INIT;
-    int row = code == KILO_POSTURE_REST ? KILO_POSTURE_ROW_REST : code == KILO_POSTURE_SIT ? KILO_POSTURE_ROW_SIT
-              : code == KILO_POSTURE_STAND ? KILO_POSTURE_ROW_STAND
-              : code == KILO_POSTURE_CALIB || code == KILO_POSTURE_ZERO ? KILO_POSTURE_ROW_CALIB : -1;
-    if (code == KILO_POSTURE_STANCE) {
-      posture_att = KILO_POSTURE_STANCE_PITCH_A16;
-      posture_att_roll = KILO_POSTURE_STANCE_ROLL_A16;
-    } else if (row >= 0) {
-      posture_att = kRows[row].pitch;
-      posture_att_roll = kRows[row].roll;
-    }
-  }
+  state::Moment held;            // where the posture has him, by the model
+  void hold_posture(uint8_t code) { engine::posture_moment(code, &held); }
   static constexpr double kDeadTicks = (double)kSpec.model.servo_lag_ms / KILO_TICK_MS;
   struct ModelKey {
     int32_t tick;
-    int16_t pitch, roll;
+    state::Moment at;
     bool ease;
   };
   std::vector<ModelKey> model_keys;
   int32_t tick_unwrapped(uint16_t t16) const { return (int32_t)tick + (int16_t)(t16 - tick); }
   bool following() const { return follow_model && !model_keys.empty(); }
-  // the keys' attitude at tick `at` (as commanded)
-  void model_attitude(double at, double* p, double* r) const {
-    *p = *r = 0;
-    if (!following()) {
-      *p = posture_att;
-      *r = posture_att_roll;
-      return;
-    }
-    const ModelKey* prev = nullptr;
-    for (const ModelKey& k : model_keys) {
-      if (k.tick > at) {
-        if (prev == nullptr) {
-          *p = k.pitch;
-          *r = k.roll;
-          return;
-        }
-        double u = (at - prev->tick) / (double)(k.tick - prev->tick);
-        if (u < 0) u = 0;
-        if (k.ease) u = (1 - std::cos(3.14159265358979 * u)) / 2;
-        *p = prev->pitch + (k.pitch - prev->pitch) * u;
-        *r = prev->roll + (k.roll - prev->roll) * u;
-        return;
-      }
-      prev = &k;
-    }
-    *p = model_keys.back().pitch;
-    *r = model_keys.back().roll;
+  // where the keys have him at tick `at` (as commanded)
+  state::Moment commanded(double at) const {
+    if (!following()) return held;
+    size_t i = 0;
+    while (i < model_keys.size() && model_keys[i].tick <= at) i++;
+    if (i == 0) return model_keys.front().at;
+    const ModelKey& prev = model_keys[i - 1];
+    if (i == model_keys.size()) return prev.at;
+    const ModelKey& to = model_keys[i];
+    const planner::real u = (planner::real)((at - prev.tick) / (to.tick - prev.tick));
+    return state::between(prev.at, to.at, planner::round_i((to.ease ? tricks::eased(u) : u) * 1024));
   }
   // the body's answer to the keys (a16), stepped in quarter ticks up to answered_at_
   double answer_[2] = {};
   double answered_at_ = 0;
   bool answering_ = false;
   void servo_answer(int16_t* p, int16_t* r) {
-    double x = (double)tick - kDeadTicks, cp = 0, cr = 0;
+    static const planner::BodyModel body;
+    const double x = (double)tick - kDeadTicks;
+    const auto toward = [this](double at, double k) {
+      const state::Moment to = commanded(at);
+      for (int w = 0; w < 2; w++) answer_[w] += (to.at[w] - answer_[w]) * k;
+    };
     if (!following() || !answering_) {
-      model_attitude(x, &cp, &cr);
-      answer_[0] = cp;
-      answer_[1] = cr;
+      toward(x, 1);
       answered_at_ = x;
       answering_ = following();
     }
     while (answered_at_ < x) {
-      double dt = x - answered_at_ < 0.25 ? x - answered_at_ : 0.25;
+      const double dt = x - answered_at_ < 0.25 ? x - answered_at_ : 0.25;
       answered_at_ += dt;
-      model_attitude(answered_at_, &cp, &cr);
-      double k = 1 - std::exp(-dt * KILO_TICK_MS / kSpec.model.servo_tau_ms);
-      answer_[0] += (cp - answer_[0]) * k;
-      answer_[1] += (cr - answer_[1]) * k;
+      toward(answered_at_, body.response_alpha((planner::real)dt * KILO_TICK_MS));
     }
-    *p = (int16_t)std::lround(answer_[0]);
-    *r = (int16_t)std::lround(answer_[1]);
+    *p = (int16_t)std::lround(answer_[state::kPitch]);
+    *r = (int16_t)std::lround(answer_[state::kRoll]);
   }
   void telemetry() {
     kilo_telemetry_t t = {};
@@ -176,19 +148,21 @@ struct FakeBody {
         std::memcpy(&k, s.payload.data(), sizeof k);
         if ((k.flags & 0x0F) == 0x0F) {  // joint angles: a trick
           // the first key's move starts where he is (the posture's attitude), not at its end
-          if (model_keys.empty()) model_keys.push_back({(int32_t)tick, posture_att, posture_att_roll, false});
-          model_keys.push_back({tick_unwrapped(k.tick), k.pitch, k.roll, (k.flags & KILO_POSE_FLAGS_EASE) != 0});
+          if (model_keys.empty()) model_keys.push_back({(int32_t)tick, held, false});
+          state::Moment to = held;
+          to.at[state::kPitch] = k.pitch, to.at[state::kRoll] = k.roll;
+          model_keys.push_back({tick_unwrapped(k.tick), to, (k.flags & KILO_POSE_FLAGS_EASE) != 0});
         } else
           model_keys.clear();  // a walk's feet
       }
       if (s.type == KILO_MSG_SET_POSTURE) model_keys.clear();  // a posture ends the stream
       if (s.type == KILO_MSG_POSE && s.payload.size() > 3 && (s.payload[3] & 0x0F) == 0) {  // a walk's four feet: STANCE
-        if (follow_model && posture_model) posture_attitude(KILO_POSTURE_STANCE);
-        else if (posture_pitch) posture_att = 0;
+        if (follow_model && posture_model) hold_posture(KILO_POSTURE_STANCE);
+        else if (posture_pitch) held.at[state::kPitch] = 0;
       }
       if (s.type == KILO_MSG_SET_POSTURE && s.payload.size() == 4) {
-        if (follow_model && posture_model) posture_attitude(s.payload[1]);
-        else if (posture_pitch) posture_att = s.payload[1] == KILO_POSTURE_SIT ? (int16_t)(-26 * 16) : (int16_t)0;
+        if (follow_model && posture_model) hold_posture(s.payload[1]);
+        else if (posture_pitch) held.at[state::kPitch] = s.payload[1] == KILO_POSTURE_SIT ? (int16_t)(-26 * 16) : (int16_t)0;
       }
       if (s.type == KILO_MSG_SET_POSTURE && s.payload.size() == 4 && mode == KILO_MODE_STREAM) {
         mode = KILO_MODE_IDLE;

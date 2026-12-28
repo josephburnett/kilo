@@ -29,22 +29,24 @@ using Attitudes = std::vector<Attitude>;
 
 struct Played {
   uint32_t boot;
-  sim::Row start;               // the joints he stood with before it (engine/rest.h's order, deg)
+  state::Moment start;          // him before it, at rest: his joints; lying (a get-up), the attitude he lies in too
+  bool lying = false;           // (sim/dynamics.h Params)
   std::vector<sim::Row> sent;   // ... and those sent at each tick
   Attitudes read;               // what he read at each
 };
-// What he would have read. A run is taken to start standing still with its first joints.
+// What he would have read. A run is taken to start at rest with its first joints.
 Attitudes replay(const Played& p, const BodyModel& m);
 
 // Read less predicted at the ticks that count: past the replay's own settling, and at an attitude the model is for. A
 // prediction lost to a fall that was none counts as far off.
-Attitudes residuals(const Attitudes& read, const Attitudes& predicted);
+// most_deg: past this an attitude read is not one the model is for ([loops.fit] tilt_max_deg: a walk's; a play goes anywhere).
+Attitudes residuals(const Attitudes& read, const Attitudes& predicted, double most_deg = KILO_LOOP_FIT_TILT_MAX_DEG);
 struct Score {
   int n = 0;
   double rms[2] = {}, bias[2] = {}, shape[2] = {};  // pitch, roll; shape: the rms about the bias
 };
 Score score(const Attitudes& residual);
-Score total(const std::vector<Score>& runs);  // over every tick of them (their bias and shape: no more than each run's own)
+Score total(const std::vector<Score>& runs);  // over every tick of them
 
 // ---- the model's numbers by name ----------------------------------------------------------------------------
 struct Param {

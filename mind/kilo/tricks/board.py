@@ -1,108 +1,81 @@
-"""board: the board's own code in the trick dynamics' loop.
+"""board: the board's own code in the dynamics' loop (kernel/host/core/board_loop.h, through the core library).
 
-``Board`` runs the body's real core (kilo.vbody.core.CoreBody: the
-POSE stream, the balance, the arbiter's limits and slew, as on Kilo's ATmega) and plays a trick to it as
-the mind's player sends it, its keys made by the mind's own code (kilo.engine.keys): a key at the end of each frame's
-move (its ease) and one at the end of its hold, every leg joint angles, the attitude the predictor gives
-the frame (or the trick's own path), and the support the predictor has him on there (the feet and the
-tail's tip it has on the floor): the board balances through it.
-kilo.tricks.dynamics.simulate(board=...) gives it the dynamics' IMU reading every tick and plays its
-joint outputs: the board's balance closes the loop through the model of his body on the floor.
-
-What it leaves out: the link's timing (each key reaches the board well before its tick), the player's
-watch (the dynamics' own checks stand for it; a stop is the straight line to the end posture on its four
-feet, as the player's stop without a landing), and the IMU's own lag and noise.
+``Board`` is the body's real core (``kilo.core.board()``: the POSE stream, the balance, the arbiter's limits and slew,
+as on Kilo's ATmega) standing in a posture, given the keys of a play. The keys are a trick's, made by the mind's own code
+(kilo.engine.keys: a key at the end of each frame's move and one at the end of its hold, every leg joint angles, the
+attitude the predictor gives the frame, or the trick's own path, and what the predictor has him stand on there), or a
+recorded play's as they were sent. ``kilo.tricks.dynamics.simulate(board=...)`` closes the loop through his body on the
+floor; ``joints`` runs it on its own.
 """
 
 from __future__ import annotations
 
+import ctypes as C
+import math
+from typing import Iterable
+
 import numpy as np
 
-from kilo import engine
+from kilo import core, engine
+from kilo.core import recording
 from kilo.protocol import kilo_protocol as P
-from kilo.vbody.core import CoreBody
-
-from . import model as M
 
 TRIPOD = P.SupportFlags.RB | P.SupportFlags.LB | P.SupportFlags.TAIL
-QUEUED = 4  # keys sent ahead of the one being played toward (the body queues P.POSE_DEPTH)
 
 
 class Board:
-    """The core playing ``trick`` (a kilo.tricks.model.Trick) from STAND. ``pred``: the one predictor's
-    view of it (kilo.engine.predict: per frame pitch, roll, support); ``track``: the trick's own
-    nose-up path per frame (the rear-up's, kilo.engine.rear info["predicted"]), the keys' pitch where
-    given. ``kp``: SET_BALANCE's Kp, the spec's; None: SET_BALANCE never sent, the
-    balance off (a study). The servos' zeros, so the ends of each one's travel, are those of this process's model,
-    as in the dynamics (Params.body czp). ``sent``: instead of ``trick`` and ``pred``, the keys a
-    recorded play's mind sent, each at the time it sent it (``_recorded``): the play as it was. Call ``tick``
-    once per 20 ms from the play's first tick."""
+    """The board standing in the posture ``start``. ``kp``: SET_BALANCE's Kp; None: never sent, the balance off. The
+    servos' zeros, so the ends of each one's travel, are those of this process's model."""
 
-    def __init__(self, trick, pred: dict | None, track=None, kp: float | None = P.BALANCE_DEFAULTS["kp_q8"] / 256,
-                 start: str = "STAND", sent: list | None = None):
-        self.core = CoreBody()
+    def __init__(self, start: str = "STAND", kp: float | None = P.BALANCE_DEFAULTS["kp_q8"] / 256):
+        self._library = core.board()  # (it keeps one board: a copy of its own)
+        self._h = core.lib().kcd_board(self._library._handle, P.Posture[start], -1 if kp is None else round(kp * 256))
         self.keys: list[tuple[int, P.Pose]] = []
-        self.log: list[dict] = []  # per tick: the core's state (corr, active, support, on the tripod, fall state)
-        self.epoch = self.core.state()["epoch"]
-        if kp is not None:  # as the mind sets it on Kilo
-            self.core.send(P.SetBalance(enable=1, **{**P.BALANCE_DEFAULTS, "kp_q8": round(kp * 256)}))
-        self.core.send(P.SetPosture(epoch=self.epoch, posture=P.Posture[start], transition_ticks=1, flags=0))
-        self.core.set_attitude(0, 0)
-        for i in range(40):
-            if i % 5 == 0:
-                self.core.send(P.Heartbeat())
-            self.core.step(1)
-        d = self.core.state()
-        assert d["epoch"] == self.epoch and d["posture"] == P.Posture[start], d
-        self.t0 = d["tick"] + 1  # the body tick of the play's tick 0
-        self.at: list[float] | None = None  # a recorded play's keys: when each was sent (s from the play)
-        if sent is not None:
-            self._recorded(sent)
-        else:
-            self._make_keys(trick, pred, track)
-        self.sent = 0
 
-    def _make_keys(self, trick, pred: dict, track) -> None:
-        fs = pred["frames"]
-        self.keys = engine.keys(trick, [(-track[i] if track is not None else f["pitch"], f["roll"]) for i, f in enumerate(fs)],
-                                [f["support"] for f in fs])
-        for _, m in self.keys:
-            m.epoch = self.epoch
-        self.end = self.keys[-1][0]
+    @classmethod
+    def playing(cls, trick, pred: dict, track=None, **how) -> "Board":
+        """``trick`` (a kilo.tricks.model.Trick) by ``pred``, the predictor's view of it (kilo.engine.predict: per frame
+        pitch, roll, support); ``track``: the trick's own nose-up path per frame (the rear-up's, kilo.engine.rear
+        info["predicted"]), the keys' pitch where given."""
+        b, fs = cls(**how), pred["frames"]
+        b.send((math.nan, at, m) for at, m in engine.keys(
+            trick, [(-track[i] if track is not None else f["pitch"], f["roll"]) for i, f in enumerate(fs)], [f["support"] for f in fs]))
+        return b
 
-    def _recorded(self, sent: list) -> None:
-        """A recorded play's keys as its mind sent them: (s from the play's first tick, the key's tick from it,
-        flags, support, leg a16 x 8, head a16 x 3, pitch a16, roll a16), each sent at that time, as today's board takes them (P.POSE_OLD_FLAGS)."""
-        self.at = []
-        for at, tick, flags, support, leg, head, pitch, roll in sent:
-            self.at.append(float(at))
-            self.keys.append((int(tick), P.Pose(epoch=self.epoch, tick=0, flags=int(flags) & ~P.POSE_OLD_FLAGS, leg=list(leg),
-                                                head=list(head), pitch=int(pitch), roll=int(roll),
-                                                support=int(support))))
-        self.end = max(k for k, _ in self.keys)
+    @classmethod
+    def recorded(cls, sent: list, **how) -> "Board":
+        """A recorded play's keys as its mind sent them: (s from the play's first tick, the key's tick from it, flags,
+        support, leg a16 x 8, head a16 x 3, pitch a16, roll a16)."""
+        b = cls(**how)
+        b.send((at, tick, P.Pose(flags=flags, leg=list(leg), head=list(head), pitch=pitch, roll=roll, support=support))
+               for at, tick, flags, support, leg, head, pitch, roll in sent)
+        return b
 
-    def tick(self, k: int, pitch: float, roll: float, rate_pitch: float, rate_roll: float) -> np.ndarray:
-        """The play's tick ``k``: the IMU reads (TELEMETRY degrees) this; the joints' outputs (degrees,
-        canonical order) after the body's tick."""
-        while self.sent < len(self.keys) and (
-                self.at[self.sent] < (k + 1) * M.TICK_MS / 1000.0 if self.at is not None else
-                self.keys[self.sent][0] - k < P.POSE_MAX_AHEAD_TICKS and
-                sum(1 for at, _ in self.keys[:self.sent] if at > k) < QUEUED):
-            at, m = self.keys[self.sent]
-            m.tick = (self.t0 + at) & 0xFFFF
-            self.core.send(m)
-            self.sent += 1
-        if k % 5 == 0:
-            self.core.send(P.Heartbeat())
-        self.core.set_attitude(pitch, roll, rate_pitch, rate_roll)
-        self.core.step(1)
-        d = self.core.state()
-        self.log.append({"k": k, "corr": d["balance_corr"], "active": d["balance_active"],
-                         "support": d["stream_support"], "out": d["out"], "limited": d["limited"],
-                         "on_tripod": d["stream_state"] != 0 and not d["stream_support"] & 3 and bool(d["stream_support"] & 12),
-                         "fall": d["fall_state"]})
-        return np.array(d["out"], float) / 16.0
+    def send(self, keys: Iterable[tuple[float, int, P.Pose]]) -> None:
+        """Keys in the order they are sent: (when, s from the play's first tick, NaN as soon as the board takes it; the
+        tick each is for, from it; the POSE)."""
+        new = [(float(at), int(tick), m) for at, tick, m in keys]
+        self.keys += [(tick, m) for _, tick, m in new]
+        rows = np.array([(at, tick, m.leg, m.head, m.pitch, m.roll, int(m.flags), int(m.support)) for at, tick, m in new], recording._dtype("kcd_key"))
+        core.lib().kcd_board_keys(self._h, rows.ctypes.data, len(rows))
 
+    @property
+    def log(self) -> list[dict]:
+        """Per tick: the joints it sent and its correction (a16), whether it corrects, what it stands on, the legs a limit
+        cut, whether that is the tripod, its fall reflex's state."""
+        n = core.lib().kcd_board_log(self._h, None, 0)
+        rows = np.zeros(n, recording._dtype("kcd_board_says"))
+        core.lib().kcd_board_log(self._h, rows.ctypes.data, n)
+        return [dict(r, k=k) for k, r in enumerate(recording._dicts(rows))]
 
-JOINTS = tuple(M.JOINT_NAMES[j] for j in M.CANONICAL)
+    def joints(self, corr: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
+        """Without a body, its corrections these ((n, 2) roll, pitch, a16): the joints it stands with, and (n, 11) those
+        it sends at each tick (degrees)."""
+        corr = np.ascontiguousarray(corr, np.int32)
+        start, out = np.empty(core.JOINTS), np.empty((len(corr), core.JOINTS))
+        core.lib().kcd_board_joints(self._h, corr.ctypes.data, len(corr), start.ctypes.data, out.ctypes.data)
+        return start, out
 
+    def __del__(self) -> None:
+        if (h := getattr(self, "_h", None)) is not None:
+            core.lib().kcd_board_free(h)
