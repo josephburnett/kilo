@@ -162,14 +162,16 @@ void Sent::on_reading(const Reading& r) {
     h.hold_left = 0;
     h.stream = false;
   }
+  const bool had = h.reflex;
   h.reflex = reflex_has(r.t.mode);
-  if (h.reflex) {  // it lays him down, and leaves him so
+  if (h.reflex) {  // it holds him as he is, then lays him down: when, no reading says
     h.stream = false;
-    h.posture = KILO_POSTURE_REST;
+    reflex_tick_ = r.t.tick;
+  } else if (had) {  // ... and leaves him so, but for what was asked since
     for (int k = 0; k < kHead; k++) h.j[k].out = posture_head(KILO_POSTURE_REST, k);
-  } else if (in_limp(r.t) && later(r.t.tick, (uint16_t)(asked_ + kAnswerTicks))) {
-    h.posture = KILO_POSTURE_LIMP;
+    if (!later(asked_, reflex_tick_)) h.posture = KILO_POSTURE_REST;
   }
+  if (!h.reflex && in_limp(r.t) && later(r.t.tick, (uint16_t)(asked_ + kAnswerTicks))) h.posture = KILO_POSTURE_LIMP;
   leans(r.t);
   was_[h.tick % kKept] = say(h);
 }

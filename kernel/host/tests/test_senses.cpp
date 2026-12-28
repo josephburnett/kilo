@@ -189,7 +189,7 @@ void test_the_attitude_settles() {
   r.body.roll = 0;
   r.body.flags &= (uint16_t)~KILO_TELEMETRY_FLAGS_SETTLING;
   r.run_ms(2500);
-  CHECK(r.mind.kilo().now.reading.settled && s.upright() && !r.mind.percepts().tilted());
+  CHECK(r.mind.kilo().now.reading.settled && s.is() != intent::State::Moving && !s.down() && !r.mind.percepts().tilted());
   CHECK(count_kind(r.records(), KILO_WALK_RECORD_PERCEPT) == 0);
 }
 

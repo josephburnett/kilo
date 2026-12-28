@@ -95,7 +95,8 @@ struct Sent {
   } head_;
   bool began_ = false;
   uint8_t epoch_ = 0;
-  uint16_t asked_ = 0;  // the tick the last SET_POSTURE came in
+  uint16_t asked_ = 0;        // the tick the last SET_POSTURE came in
+  uint16_t reflex_tick_ = 0;  // the last in which a reflex had him
   static constexpr int kKept = 128;  // ticks: the servos' lag, a picture's way to the check
   struct Was {
     uint16_t tick = 0;

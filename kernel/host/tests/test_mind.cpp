@@ -786,7 +786,8 @@ const Case kRushes[] = {
      [] {
        test_a_rush_startles("his own trick", KILO_KEY_REASON_NONE, [](KeyRig& r) {
          if (!r.until([](KeyRig& k) { return !k.mind.player().busy(); }, 10000)) return false;
-         return r.mind.requests().ask(request::Request::play(request::Asker::Idle, test::skill("table"))).accepted;
+         if (!r.mind.requests().ask(request::Request::play(request::Asker::Idle, test::skill("table"))).accepted) return false;
+         return r.until([](KeyRig& k) { return k.mind.kilo().now.sent.at(k.mind.kilo().now.reading.t.tick).pan() < 0; }, 2000);  // (its head is on its way round)
        }, true);
      }},
     {"a rush: a key's trick",
