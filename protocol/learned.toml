@@ -407,15 +407,15 @@ plays = [
 "loops.cross.disagree_late_ms" = { by = "bounds_told", bodies = [2], boots = [36, 37, 38, 39, 40, 41, 42, 43, 44, 45], n = 8078, what = "seconds, the latest reading of each", unit = "ms", past = 23, usual = 2133.52 }
 "loops.cross.disagree_tilt_deg" = { by = "bounds_told", bodies = [2], boots = [36, 37, 38, 39, 40, 41, 42, 43, 44, 45], n = 42308, what = "readings of an axis he turned about", unit = "deg", past = 4, usual = 0.76 }
 "loops.percepts.pet_min_deg" = { by = "bounds_told", bodies = [2], boots = [36, 37, 38, 39, 40, 41, 42, 43, 44, 45], n = 7969, what = "seconds his own doing did not move him", unit = "deg", past = 148, usual = 21.64 }
-"loops.percepts.pickup_deg" = { by = "bounds_told", bodies = [2], boots = [36, 37, 38, 39, 40, 41, 42, 43, 44, 45], n = 7969, what = "seconds his own doing did not move him", unit = "deg", past = 27, usual = 18.37 }
-"loops.percepts.startle_deg" = { by = "bounds_told", bodies = [2], boots = [36, 37, 38, 39, 40, 41, 42, 43, 44, 45], n = 7969, what = "seconds his own doing did not move him", unit = "deg", past = 24, usual = 10.84 }
+"loops.percepts.pickup_deg" = { by = "bounds_told", bodies = [2], boots = [36, 37, 38, 39, 40, 41, 42, 43, 44, 45], n = 7969, what = "seconds his own doing did not move him", unit = "deg", past = 26, usual = 11.87 }
+"loops.percepts.startle_deg" = { by = "bounds_told", bodies = [2], boots = [36, 37, 38, 39, 40, 41, 42, 43, 44, 45], n = 7969, what = "seconds his own doing did not move him", unit = "deg", past = 24, usual = 12.04 }
 "loops.percepts.startle_rate_dps" = { by = "bounds_told", bodies = [2], boots = [36, 37, 38, 39, 40, 41, 42, 43, 44, 45], n = 7969, what = "seconds his own doing did not move him", unit = "deg/s", past = 0, usual = 58.2 }
-"loops.percepts.tap_min_deg" = { by = "bounds_told", bodies = [2], boots = [36, 37, 38, 39, 40, 41, 42, 43, 44, 45], n = 7969, what = "seconds his own doing did not move him", unit = "deg", past = 59, usual = 10.84 }
+"loops.percepts.tap_min_deg" = { by = "bounds_told", bodies = [2], boots = [36, 37, 38, 39, 40, 41, 42, 43, 44, 45], n = 7969, what = "seconds his own doing did not move him", unit = "deg", past = 59, usual = 12.04 }
 "loops.percepts.tilt_deg" = { by = "bounds_told", bodies = [2], boots = [36, 37, 38, 39, 40, 41, 42, 43, 44, 45], n = 7969, what = "seconds his own doing did not move him", unit = "deg", past = 37, usual = 16.73 }
 "loops.posture.model_error_deg" = { by = "bounds_told", bodies = [2], boots = [36, 37, 38, 42, 44], n = 29350, what = "readings of an axis in a posture held", unit = "deg", past = 29, usual = 5.06 }
 "loops.walk.catch_deg" = { by = "bounds_told", bodies = [2], boots = [37, 44], n = 3882, what = "readings of an axis in a walk", unit = "deg", past = 0, usual = 5.09 }
 "loops.walk.gate_deg" = { by = "bounds_told", bodies = [2], boots = [37, 44], n = 3882, what = "readings of an axis in a walk", unit = "deg", past = 4, usual = 5.09 }
-"loops.watch.losing_band_deg" = { by = "bounds_told", bodies = [2], boots = [36, 37, 38, 44], n = 4928, what = "readings of an axis in a play", unit = "deg", past = 103, usual = 7.37 }
+"loops.watch.losing_band_deg" = { by = "bounds_told", bodies = [2], boots = [36, 37, 38, 44], n = 4928, what = "readings of an axis in a play", unit = "deg", past = 97, usual = 7.37 }
 "model.travel.crawl_ground_frac" = { by = "ground_learn", bodies = [], boots = [], n = 0, what = "walks toward a wall", unit = "of the push" }
 "model.travel.crawl_steer_frac" = { by = "share_learn", bodies = [], boots = [], n = 0, what = "straight stretches, steered or trimmed", unit = "deg/s" }
 "model.travel.crawl_turn_frac" = { by = "share_learn", bodies = [], boots = [], n = 0, what = "turns in place", unit = "deg/s" }
@@ -431,5 +431,5 @@ plays = [
 "model.travel.walk_turn_frac" = { by = "share_learn", bodies = [1], boots = [21, 24, 31, 32], n = 6, what = "turns in place", unit = "deg/s", left_out = 1.21, left_out_sd = 0.378, nothing = 15.4 }
 "model.travel.walk_turn_yaw_dps" = { by = "turn_learn", bodies = [1], boots = [21, 24, 31, 32], n = 6, what = "turns in place", unit = "deg/s", left_out = 1.52, left_out_sd = 0.368, nothing = 3.89 }
 "model.travel.walk_yaw_dps" = { by = "turn_learn", bodies = [1], boots = [19, 20, 21, 24, 25, 27], n = 18, what = "straight stretches", unit = "deg/s", left_out = 2.05, left_out_sd = 0.614, nothing = 4.61 }
-"sources.board.lag_ms" = { by = "lag_learn", bodies = [1, 2], boots = [32, 35, 44], n = 3, what = "boots that show a lag", unit = "ms", left_out = 0.238, left_out_sd = 0.0589, nothing = 0.16, now = -0.03, now_boots = 1 }
+"sources.board.lag_ms" = { by = "lag_learn", bodies = [1, 2], boots = [32, 35, 44], n = 3, what = "boots that show a lag", unit = "ms", left_out = 0.206, left_out_sd = 0.0456, nothing = 0.138, now = 0.07, now_boots = 1 }
 "sources.gyro.lag_ms" = { by = "lag_learn", bodies = [1, 2], boots = [2, 3, 5, 8, 11, 14, 15, 16, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 31, 32, 37, 44], n = 23, what = "boots that show a lag", unit = "ms", left_out = 2.56, left_out_sd = 0.583, nothing = 4.52, now = -4.53, now_boots = 2 }

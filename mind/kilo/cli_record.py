@@ -33,6 +33,7 @@ from kilo.hostlink import HostError, HostLink, HostRefused, enum_name
 from kilo.log import DEFAULT_DIR_TEXT
 from kilo.logs import flight, trickrec, walkrec
 from kilo.protocol import kilo_protocol as P
+from kilo.report import told
 
 DEFAULT_OUT = DEFAULT_DIR_TEXT
 EARLIER_SHIFT = 20
@@ -56,7 +57,7 @@ def add_parsers(sub: Any) -> None:
     s.add_argument("--fetch", nargs="?", const="all", default=None, metavar="N|all|last",
                    help="download run N, the last run, or every run that has ended (the default with no value)")
     s.add_argument("--out", default=DEFAULT_OUT, metavar="DIR", help=f"where --fetch writes (default {DEFAULT_OUT})")
-    s.add_argument("--json", action="store_true", help="the list as JSON")
+    s.add_argument("--json", action="store_true", help="the list, or what --fetch wrote, as JSON")
     s.add_argument("--quiet", "-q", action="store_true", help="--fetch: no analysis per run")
     s.add_argument("--delete", metavar="BOOT|all", default=None,
                    help="delete an earlier boot's recordings from the SD card (takes control)")
@@ -75,6 +76,7 @@ def add_parsers(sub: Any) -> None:
                     "card's body-result.txt and body.json (card-bN-...), the folder's index.json, and into data/ "
                     "everything derived from it (python -m kilo.logs refresh).")
     s.add_argument("--out", default=DEFAULT_OUT, metavar="DIR", help=f"the recordings folder (default {DEFAULT_OUT})")
+    s.add_argument("--json", action="store_true", help="what was fetched and what was not, as one JSON object")
 
     s = sub.add_parser("record", help="the flight recorder over --host: status, fetch a time range, the card "
                                       "saver; decode a recording (no Kilo needed)")
@@ -231,36 +233,42 @@ def cmd_runs(args: argparse.Namespace, hl: HostLink) -> int:
         raise
     store = hl.walk_store
     rs = _rec_status(hl)
-    if args.fetch is None:
-        if args.json:
-            print(json.dumps([dict(describe(w), start_wall=None if _when(w, st.uptime_ms, now) is None
-                                   else round(_when(w, st.uptime_ms, now), 3)) for w in runs], indent=1))
-            return EXIT_OK
-        this = [w for w in runs if not w.flags & P.WalkFlags.EARLIER_BOOT]
-        earlier = len(runs) - len(this)
-        walks = sum(1 for w in this if not w.flags & P.WalkFlags.TRICK)
-        line = (f"mind build {st.mind_build:08x}, up {st.uptime_ms / 1000:.0f} s: {len(this)} runs this boot "
-                f"({walks} walks, {len(this) - walks} tricks)" + (f", {earlier} from earlier boots" if earlier else ""))
-        if rs is not None:
-            line += f"; RAM {rs.used / 1048576:.1f} of {rs.capacity / 1048576:.0f} MB"
-        else:
-            line += f"; {store.used / 1048576:.2f} of {store.capacity / 1048576:.2f} MB used"
-        if store is not None and store.dropped_walks:
-            line += f", {store.dropped_walks} older dropped for room"
-        if store is not None and store.recording:
-            line += f", run {store.recording} being recorded"
-        print(line)
-        if runs:
-            print("run  started (this laptop)   kind  what                         duration        size  "
-                  "kept  end")
-            for w in runs:
-                print(_row(w, _when(w, st.uptime_ms, now)))
+    if args.fetch is not None:
+        return told(args.json, lambda did: _fetch_runs(args, hl, runs, st, rs, now, did))
+    if args.json:
+        print(json.dumps([dict(describe(w), start_wall=None if _when(w, st.uptime_ms, now) is None
+                               else round(_when(w, st.uptime_ms, now), 3)) for w in runs], indent=1))
         return EXIT_OK
+    this = [w for w in runs if not w.flags & P.WalkFlags.EARLIER_BOOT]
+    earlier = len(runs) - len(this)
+    walks = sum(1 for w in this if not w.flags & P.WalkFlags.TRICK)
+    line = (f"mind build {st.mind_build:08x}, up {st.uptime_ms / 1000:.0f} s: {len(this)} runs this boot "
+            f"({walks} walks, {len(this) - walks} tricks)" + (f", {earlier} from earlier boots" if earlier else ""))
+    if rs is not None:
+        line += f"; RAM {rs.used / 1048576:.1f} of {rs.capacity / 1048576:.0f} MB"
+    else:
+        line += f"; {store.used / 1048576:.2f} of {store.capacity / 1048576:.2f} MB used"
+    if store is not None and store.dropped_walks:
+        line += f", {store.dropped_walks} older dropped for room"
+    if store is not None and store.recording:
+        line += f", run {store.recording} being recorded"
+    print(line)
+    if runs:
+        print("run  started (this laptop)   kind  what                         duration        size  "
+              "kept  end")
+        for w in runs:
+            print(_row(w, _when(w, st.uptime_ms, now)))
+    return EXIT_OK
+
+
+def _fetch_runs(args: argparse.Namespace, hl: HostLink, runs: list[Any], st: Any, rs: Any | None, now: float, did: dict[str, Any]) -> int:
+    did.update(files=[], running=[], failed=[])  # paths; run ids: not ended yet, not fetched
     ended = [w for w in runs if not w.flags & P.WalkFlags.RECORDING]
     if args.fetch == "all":
         chosen = ended
         for w in runs:
             if w.flags & P.WalkFlags.RECORDING:
+                did["running"].append(w.id)
                 print(f"run {w.id}: still being recorded; fetch it once it has ended", file=sys.stderr)
     elif args.fetch == "last":
         this = [w for w in ended if not w.flags & P.WalkFlags.EARLIER_BOOT] or ended
@@ -284,10 +292,13 @@ def cmd_runs(args: argparse.Namespace, hl: HostLink) -> int:
     status = EXIT_OK
     for w in chosen:
         if w.flags & P.WalkFlags.RECORDING:
+            did["running"].append(w.id)
             print(f"run {w.id}: still being recorded; fetch it once it has ended", file=sys.stderr)
             status = EXIT_ERR
             continue
-        if fetch_one(hl, w, st, rs, now, out, quiet=args.quiet) is None:
+        path = fetch_one(hl, w, st, rs, now, out, quiet=args.quiet)
+        did["files" if path is not None else "failed"].append(str(path) if path is not None else w.id)
+        if path is None:
             status = EXIT_ERR
     _index(out)
     return status
@@ -361,6 +372,10 @@ def cmd_fetch(args: argparse.Namespace, hl: HostLink) -> int:
     every earlier boot on the mind's card that the folder does not hold whole, with its saved log, then the
     boot Kilo is in (RAM and card), into the same files (kilo.recordings). Each boot is whole in the folder
     or not there: a broken link costs the boot under way, and the next fetch starts with it."""
+    return told(args.json, lambda did: _fetch(args, hl, did))
+
+
+def _fetch(args: argparse.Namespace, hl: HostLink, did: dict[str, Any]) -> int:
     from kilo import recordings as R
 
     out = Path(args.out).expanduser()
@@ -396,6 +411,8 @@ def cmd_fetch(args: argparse.Namespace, hl: HostLink) -> int:
         listed.setdefault(b, {})[local_id(w)] = w.start_ms
     folder = R.folder_runs(out)
     have, gone, clash, failed, wrote = [], [], [], [], []
+    # as the card's fetch says it (cli_card.Fetched); and the boots brought, not on the card, broken off, runs without blocks
+    did.update(boot=rs.boot, written=[], had=have, clash=clash, boots=wrote, gone=gone, broke_off=failed, lost={})
     status = EXIT_OK
     print(f"boot {rs.boot} now; the card holds {rs.card_boots} earlier boots ({rs.card_bytes / 1048576:.1f} MB); "
           f"into {out}", flush=True)
@@ -433,12 +450,14 @@ def cmd_fetch(args: argparse.Namespace, hl: HostLink) -> int:
             continue
         w = R.write_boot(out, b, data, log, live=live)
         wrote.append(b)
+        did["written"] += w.paths
         took = time.monotonic() - t
         for line in w.lines:
             print(line, flush=True)
         print(f"  ({len(data or b'') + len(log or b'')} bytes in {took:.1f} s)", flush=True)
         lost = sorted(set(listed.get(b, {})) - set(w.runs))
         if lost and data:
+            did["lost"][b] = lost
             print(f"  boot {b}: the mind lists run{'s' if len(lost) > 1 else ''} {', '.join(map(str, lost))} "
                   "but its blocks are not in the recording (the card keeps the newest, up to its room, or the run is "
                   "still under way)", flush=True)

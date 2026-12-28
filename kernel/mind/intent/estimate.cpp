@@ -1,6 +1,7 @@
 #include "intent/estimate.h"
 #include "proto/kilo_protocol.h"
 #include "state/reading.h"
+#include "util/angle.h"
 
 namespace kilo {
 namespace intent {
@@ -8,7 +9,6 @@ namespace intent {
 namespace {
 constexpr int32_t kA16 = 16;
 int32_t iabs(int32_t v) { return v < 0 ? -v : v; }
-int32_t imax(int32_t a, int32_t b) { return a > b ? a : b; }
 }  // namespace
 
 namespace {
@@ -67,12 +67,12 @@ Answer Estimator::classify(int16_t pitch, int16_t roll, Cmd cmd, State prev) con
   int32_t fit_dp[kGoals], fit_dr[kGoals];
   int fits = 0;
   for (int i = 0; i < kGoals; i++) {
-    int32_t dp = (int32_t)pitch - rows[i].pitch, dr = (int32_t)roll - rows[i].roll;
-    if (iabs(dp) <= rows[i].tol && iabs(dr) <= rows[i].tol) {
+    const PitchRoll<int32_t> off = tilt_off_a16(pitch, roll, rows[i].pitch, rows[i].roll);
+    if (off.most() <= rows[i].tol) {
       fit_row[fits] = i;
-      fit_score[fits] = imax(iabs(dp), iabs(dr)) * 1000 / rows[i].tol;
-      fit_dp[fits] = dp;
-      fit_dr[fits] = dr;
+      fit_score[fits] = off.most() * 1000 / rows[i].tol;
+      fit_dp[fits] = off.pitch;
+      fit_dr[fits] = off.roll;
       fits++;
     }
   }
@@ -110,8 +110,9 @@ void Estimator::residual(const Sample& s, const Answer& ans) {
     if (row.state != who) continue;
     residual_.against = who;
     residual_.has_pitch = true;
-    residual_.err_pitch = (int16_t)(s.pitch - row.pitch);
-    residual_.err_roll = (int16_t)(s.roll - row.roll);
+    const PitchRoll<int32_t> off = tilt_off_a16(s.pitch, s.roll, row.pitch, row.roll);
+    residual_.err_pitch = (int16_t)off.pitch;
+    residual_.err_roll = (int16_t)off.roll;
     return;
   }
 }

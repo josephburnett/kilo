@@ -288,10 +288,10 @@ class TrickPlayer {
   uint8_t land_from_ = 0, land_to_ = 0;
   bool stopping_ = false;  // stopped: the last key, the end posture with its predicted attitude, sent
   // the watch: a reading to it and what it says done; its clock (us since the play, less the holds), the hold
-  void watch_reading(const kilo_telemetry_t& t, int64_t tick, uint64_t now, int64_t cur, bool newest);
+  void watch_reading(const kilo_telemetry_t& t, int64_t tick, uint64_t now, int64_t cur);
   uint32_t watch_clock(uint64_t play_us) const;
   uint64_t since_base(uint64_t now) const;  // since the play's first tick (us), by the board's clock
-  // What came since the last pass, oldest first: each is compared, the newest judged.
+  // What came since the last pass, oldest first: each is compared and judged.
   struct Unread {
     int64_t tick;  // the board's, counted on
     kilo_telemetry_t t;

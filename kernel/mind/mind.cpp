@@ -46,7 +46,7 @@ Mind::Mind(Serial& serial, Clock& clock, Log& platform_log, Listener* listener, 
       host_posture_hook_(*this),
       righting_hook_(*this),
       sleep_(link_, req_, clock, log_, kilo_.now.battery),
-      guard_(link_, req_, clock, log_, kilo_.now.sensed, kilo_.body.numbers),
+      guard_(link_, req_, clock, kilo_.now.sensed, kilo_.body.numbers),
       alive_(link_, req_, log_, cfg.seed, personality(cfg)),
       sound_(clock, log_, cfg.seed),
       chatter_(cfg.seed),
@@ -735,6 +735,7 @@ void Mind::sense(const kilo_telemetry_t& t) {
   const state::Sensed& s = kilo_.now.sensed;
   const intent::State before = s.is();
   const uint8_t came = s.approach.state();
+  const bool hourly = s.approach.hourly();
   loop_.run<streams::StateEstimate>(r.count, 0, &kilo_.now.sensed, r, p, kilo_.now.sent);
   const kilo_rec_still_t still = state::still_record(r, s);
   if (r.count == 1 || state::says_else(still, still_said_)) recorder_.typed(KILO_WALK_RECORD_STILL, &still, sizeof still);
@@ -750,7 +751,7 @@ void Mind::sense(const kilo_telemetry_t& t) {
   const kilo_rec_board_down_t down = state::board_down_record(r, s);
   if (r.count == 1 || state::says_else(down, down_said_)) recorder_.typed(KILO_WALK_RECORD_BOARD_DOWN, &down, sizeof down);
   down_said_ = down;
-  if (s.approach.state() != came) {
+  if (s.approach.state() != came || s.approach.hourly() != hourly) {
     const kilo_rec_approach_t a = state::approach_record(r, s);
     recorder_.typed(KILO_WALK_RECORD_APPROACH, &a, sizeof a);
   }

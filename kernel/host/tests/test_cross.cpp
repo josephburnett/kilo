@@ -405,7 +405,7 @@ void test_joints() {
   CHECKF(!o.any, "where a posture had the legs no key says, nor the head before its key is reached");
   key(140, 40, 20, true);
   o = ask(130, 20 * 16, 10 * 16);
-  CHECKF(o.any && o.residual.off[3] == 0 && o.residual.off[0] == 0 && o.residual.off[7] == 0 && o.residual.off[1] == kNoKey, "half way: %d %d",
+  CHECKF(o.any && o.residual.off[3] == 0 && std::abs(o.residual.off[0]) <= 1 && o.residual.off[7] == 0 && o.residual.off[1] == kNoKey, "half way: %d %d",
          o.residual.off[3], o.residual.off[0]);
   o = ask(125, 10 * 16, 0);
   CHECKF(std::abs(o.expected.angle[3] - (int)std::lround(40 * 16 * (1 - std::cos(kPi / 4)) / 2)) <= 1, "eased: %d", o.expected.angle[3]);

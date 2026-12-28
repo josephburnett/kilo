@@ -73,6 +73,7 @@
 #ifndef KILO_MIND_ENGINE_REAR_H
 #define KILO_MIND_ENGINE_REAR_H
 #include <stdint.h>
+#include "engine/not_made.h"
 #include "engine/posture.h"
 #include "engine/predict.h"
 #include "engine/rest.h"
@@ -182,7 +183,8 @@ class Rear {
   bool build(const BodyModel& m, const RearGoal& g);  // all at once (tools, tests)
 
   const tricks::Trick& trick() const { return trick_; }
-  const char* why() const { return why_; }
+  const NotMade& not_made() const { return why_; }
+  const char* why() const { return why_.words; }
   const RearStand& stand() const { return stand_; }
   int top_frame() const { return top_frame_; }        // "rear": onto the stand, held
   int down_frame() const { return down_frame_; }      // "lower": the way down's first
@@ -226,8 +228,8 @@ class Rear {
   Cand cand_[kKeep] = {}, stands_[kKeep] = {};  // the settles or the gathers; the stands
   int n_cand_ = 0, n_stand_ = 0, ci_ = 0;
   static void keep(Cand* list, int* n, const Cand& c);  // into list by the least score (the kKeep best)
-  PlanState fail(const char* why);
-  PlanState fail_at(const char* why, int frame, real value);
+  PlanState fail(const NotMade& why);
+  PlanState fail_at(uint8_t why, int frame, real value);
   char why_buf_[112] = {};
   bool stand_ok(const BodyModel& m, const Joints& j, const Rest& r, RearStand* out) const;
   bool front_down(const BodyModel& m, const Joints& tucked, const Rest& r, Joints* out) const;
@@ -278,7 +280,7 @@ class Rear {
   bool pawed_ = false;
   Joints end_ = {};   // STAND's joints, where he ends
   tricks::Trick trick_ = {};
-  const char* why_ = nullptr;
+  NotMade why_;
 };
 
 }  // namespace engine

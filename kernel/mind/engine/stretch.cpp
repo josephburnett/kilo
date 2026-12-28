@@ -86,7 +86,7 @@ const Stretch::Made* Stretch::made_for(const StretchGoal& g) const {
 }
 
 // What was made for g_: its trick (t, its frames frames_[0..n_-1]) or why there is none.
-void Stretch::remember(const char* why, const tricks::Trick* t, real margin, real pitch) {
+void Stretch::remember(const NotMade& why, const tricks::Trick* t, real margin, real pitch) {
   if (!stands_or_sits(g_.from)) return;
   Made& k = made_[g_.from.in(KILO_POSTURE_SIT) ? 1 : 0];
   k.g = g_;
@@ -101,7 +101,7 @@ void Stretch::remember(const char* why, const tricks::Trick* t, real margin, rea
   k.valid = true;
 }
 
-PlanState Stretch::fail(const char* why) {
+PlanState Stretch::fail(const NotMade& why) {
   why_ = why;
   remember(why, nullptr, 0, 0);
   return state_ = PlanState::Failed;
@@ -110,11 +110,11 @@ PlanState Stretch::fail(const char* why) {
 PlanState Stretch::ask(const BodyModel& m, const StretchGoal& goal) {
   StretchGoal c = clamped(goal);
   if (state_ == PlanState::Planning && same_goal(c, g_)) return state_;  // being made: it goes on
-  why_ = nullptr;
+  why_ = NotMade();
   g_ = c;
   if (const Made* k = made_for(g_)) {
     // trick() is only ever set here, never while it may be playing: making one writes frames_
-    if (k->why != nullptr) {
+    if (k->why.words != nullptr) {
       why_ = k->why;
       return state_ = PlanState::Failed;
     }
@@ -127,7 +127,7 @@ PlanState Stretch::ask(const BodyModel& m, const StretchGoal& goal) {
     return state_ = PlanState::Ready;
   }
   Joints stand;
-  if (!stands_or_sits(g_.from) || !posture_joints(KILO_POSTURE_STAND, &stand)) return fail("the stretch starts from STAND or SIT");
+  if (!stands_or_sits(g_.from) || !posture_joints(KILO_POSTURE_STAND, &stand)) return fail(NotMade(KILO_NOT_MADE_FROM));
   base_ = g_.from.joints();
   // the stretch: from STAND's feet, the front ones `depth` of the way to straight out in front, the hind
   // ones drawn forward at standing depth; the head up, the tail low
@@ -138,7 +138,7 @@ PlanState Stretch::ask(const BodyModel& m, const StretchGoal& goal) {
     real tx = kFront[leg] ? kFrontReachMm : kHindDxMm, tz = kFront[leg] ? kFrontDropMm : z;
     int a, k;
     if (!leg_degrees(m, leg, x + (tx - x) * g_.depth, z + (tz - z) * g_.depth, &a, &k))
-      return fail("the stretch is outside a leg's reach");
+      return fail(NotMade(KILO_NOT_MADE_REACH));
     pose_.a[shoulder(leg)] = (real)a;
     pose_.a[knee(leg)] = (real)k;
   }
@@ -167,7 +167,7 @@ PlanState Stretch::plan(const BodyModel& m, uint32_t steps) {
     }
     PlanState ps = posture_.plan(m, b.remaining());
     if (ps == PlanState::Planning) return state_;
-    if (ps != PlanState::Ready) return fail(posture_.why());
+    if (ps != PlanState::Ready) return fail(NotMade(KILO_NOT_MADE_NO_WAY, posture_.why()));
     const tricks::Trick& t = posture_.trick();
     if (step_ == Step::Down) {
       for (int i = 0; i < t.n_frames; i++) frames_[n_++] = t.frames[i];
@@ -179,14 +179,14 @@ PlanState Stretch::plan(const BodyModel& m, uint32_t steps) {
       frames_[n_ - 1].hold = (uint8_t)clamp((real)still, 10, 255);
       shake_at_ = n_;
       int ns = shake_frames(m, held, g_.shake, g_.tempo, frames_ + n_);
-      if (ns == 0) return fail("the shake is outside a hind leg's reach");
+      if (ns == 0) return fail(NotMade(KILO_NOT_MADE_REACH));
       n_ += ns;
       pg_.rate = kBackRate * g_.tempo / pg_.tempo;
       step_ = Step::Back;
       posture_.ask_to(m, pose_, base_, pg_);
       continue;
     }
-    if (n_ + t.n_frames > tricks::kMaxFrames) return fail("too many frames");
+    if (n_ + t.n_frames > tricks::kMaxFrames) return fail(NotMade(KILO_NOT_MADE_FRAMES));
     for (int i = 0; i < t.n_frames; i++) {
       frames_[n_] = t.frames[i];
       // back no quicker than the body's own posture change
@@ -205,7 +205,7 @@ PlanState Stretch::finish() {
   real margin = trace_.margin();
   real pitch = -trace_.marked().pitch;
   if (trace_.lost() || margin < kStretchMarginMm)
-    return fail("the stretch comes too close to the edge of his feet, or puts something else on the floor");
+    return fail(NotMade(KILO_NOT_MADE_EDGE));
   tricks::Trick t = {};
   t.name = g_.from.in(KILO_POSTURE_SIT) ? "stretch_sit" : "stretch_stand";
   t.design = tricks::move_design("stretch");
@@ -223,8 +223,8 @@ PlanState Stretch::finish() {
   t.frames = frames_;
   t.stop_ticks = (uint8_t)kStretchBackTicks;
   const char* p = tricks::trick_problem(t);
-  if (p != nullptr) return fail(p);
-  remember(nullptr, &t, margin, pitch);
+  if (p != nullptr) return fail(NotMade(KILO_NOT_MADE_BAD_TRICK, p));
+  remember(NotMade(), &t, margin, pitch);
   return state_ = PlanState::Ready;
 }
 

@@ -261,16 +261,6 @@ class Replay {
     const watch::Expected e0 = expected_;
     const watch::Residual r0 = residual_;
     const watch::Judged j0 = judged_;
-    if (e.flags & KILO_EXPECTED_FLAGS_ASIDE) {  // compared beside a newer one: nothing of it is kept (watch/watch.h aside())
-      watch::Expected x;
-      watch::Residual y;
-      streams::PlayExpect::run(body_, path_, at, reading, e0, &x);
-      if (!x.any) return true;
-      streams::PlayResidual::run(body_, at, reading, x, r0, &y);
-      saw_ = {watch::expected_record(path_, at, x), watch::residual_record(at, y), watch::judged_record(at, watch::Judged())};
-      saw_.e.flags |= KILO_EXPECTED_FLAGS_ASIDE;
-      return watched_ = true;
-    }
     streams::PlayExpect::run(body_, path_, at, reading, e0, &expected_);
     if (!expected_.any) return true;
     streams::PlayResidual::run(body_, at, reading, expected_, r0, &residual_);
@@ -518,7 +508,7 @@ class Replay {
   bool felt_ = false;
   state::Reading reading_, next_;
   state::Prior prior_ = {};
-  state::Sent sent_{body_.numbers};
+  state::Sent sent_;
   power::BoardSaid said_;
   bool waiting_ = false, told_ = false, had_hello_ = false, hello_asked_ = false;
   watch::Path path_;

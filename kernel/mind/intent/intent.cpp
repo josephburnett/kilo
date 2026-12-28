@@ -8,12 +8,6 @@ namespace intent {
 
 bool get_up_from(State s) { return next_step(s, State::Standing).kind == StepKind::Right; }
 
-namespace {
-const char* posture_word(uint8_t posture) {
-  return posture == KILO_POSTURE_SIT ? "sit" : posture == KILO_POSTURE_REST ? "rest" : "stand";
-}
-}  // namespace
-
 void Intent::did(uint8_t event, const char* why, uint32_t took_ms) {
   if (host_ == nullptr) return;
   host_->intent_did({event, (uint8_t)goal_, (uint8_t)est_.state(), (uint8_t)steps_, (uint8_t)fails_, took_ms}, why);
@@ -34,8 +28,6 @@ void Intent::travel_check() {
   engine::TravelCut c = engine::travel_cut(model_, engine::Servos::Calibrated, *move_, mirror_);
   if (c.frame < 0) return;
   int id = tricks::kCanonical[c.k], reach10 = planner::round_i(c.reached * 10);
-  logf(log_, LogLevel::Info, "intent: the move %s asks joint %d for %d deg in frame %d: it reaches %d tenths", move_->name,
-       id, (int)planner::round_i(c.asked), c.frame, reach10);
   if (host_ != nullptr)
     host_->travel_cut({(uint8_t)c.frame, (uint8_t)id, (int16_t)planner::round_i(c.asked), (int16_t)reach10}, move_->name);
 }
@@ -81,7 +73,6 @@ bool Intent::be(State goal, int8_t balance, const char* who, const char** why, p
     enter(Phase::Settle, now);
   }
   // (a new goal while a step runs: the step ends, then Check goes on toward the new goal)
-  logf(log_, LogLevel::Info, "intent: be %s (%s; he is %s)", state_name(goal), who_, state_name(est_.state()));
   did(KILO_INTENT_EVENT_ASKED, who_);
   return true;
 }
@@ -90,7 +81,6 @@ void Intent::cancel(const char* why, uint8_t reason) {
   if (!active()) return;
   if (phase_ == Phase::Move && move_started_ && owner_.plays(play_)) req_.stop_play();
   n_.cancelled++;
-  logf(log_, LogLevel::Info, "intent: %s dropped (%s)", state_name(goal_), why);
   format(ended_buf_, sizeof ended_buf_, "dropped: %s", why);
   ended_ = ended_buf_;
   reached_ = false;
@@ -107,12 +97,8 @@ void Intent::finish(bool reached, const char* why) {
   ended_ = ended_buf_;
   if (reached) {
     n_.reached++;
-    logf(log_, LogLevel::Info, "intent: %s reached (%d step%s, %u ms)", state_name(goal_), steps_,
-         steps_ == 1 ? "" : "s", ms);
   } else {
     n_.gave_up++;
-    logf(log_, LogLevel::Warn, "intent: %s given up: %s (%d step%s, %d failed, %u ms)", state_name(goal_), why, steps_,
-         steps_ == 1 ? "" : "s", fails_, ms);
   }
   did(reached ? KILO_INTENT_EVENT_REACHED : KILO_INTENT_EVENT_GAVE_UP, why, ms);
   phase_ = Phase::Idle;
@@ -136,7 +122,7 @@ void Intent::give_up(State st, const char* why) {
 }
 
 // The body's own posture change toward `to` (a step of its own: Check follows).
-void Intent::body_posture(State to, uint64_t now, request::Check check, const char* why) {
+void Intent::body_posture(State to, uint64_t now, request::Check check) {
   uint8_t posture = posture_of(to);
   from_ = est_.state();
   to_ = to;
@@ -144,9 +130,7 @@ void Intent::body_posture(State to, uint64_t now, request::Check check, const ch
   steps_++;
   n_.postures++;
   if (host_ != nullptr) host_->intent_moves();
-  bool ok = latch(posture, to == goal_ && balance_, check);
-  logf(log_, ok ? LogLevel::Info : LogLevel::Warn, "intent: step %d: the body's own change to %s (%s)%s", steps_,
-       posture_word(posture), why, ok ? "" : ": REFUSED by the link");
+  latch(posture, to == goal_ && balance_, check);  // (refused: its REQUEST says so)
   step_did(false, from_, 0, "");
   enter(Phase::Posture, now);
 }
@@ -210,7 +194,7 @@ void Intent::start_step(const Step& e, State st, uint64_t now) {
       return;
     }
     case StepKind::Posture:
-      body_posture(e.to, now, request::Check::Unchecked, "no pose the model knows");
+      body_posture(e.to, now, request::Check::Unchecked);  // (no pose the model knows)
       return;
     default:
       give_up(st, "no step leads from there");
@@ -254,7 +238,7 @@ void Intent::planned(engine::PlanState ps, uint64_t now) {
       give_up(from_, "the board's own way out of the calibration pose tips him");
       return;
     }
-    body_posture(State::Standing, now, request::Check::Judged, "out of the calibration pose, its way followed on the model");
+    body_posture(State::Standing, now, request::Check::Judged);  // (out of the calibration pose, its way followed on the model)
     return;
   }
   move_ = posture_.trick();
@@ -279,9 +263,6 @@ void Intent::pop_tried(const tricks::PlayResult& r) {
   // degrees short of upright, going round through the throwing side: 180 on his back, 90 on that side
   pop_judge_ = true;  // up or not: Check says, once the estimate has followed
   int from = (int)(r.to_go_start_a16 / 16), best = (int)(r.to_go_best_a16 / 16);
-  logf(log_, LogLevel::Info, "intent: get-up try %d over his %s side: %d deg to go at the start, %d at best; catch %s +%u ms",
-       rightings_, mirror_ ? "left" : "right", from, best, tricks::gate_how_name(r.gate_how[1]),
-       (unsigned)r.gate_wait_ms[1]);
   if (host_ != nullptr)
     host_->get_up_tried({0, (uint8_t)rightings_, (uint8_t)(mirror_ ? 1 : 0), 0, (uint8_t)planner::round_i(pop_goal_.windup * 100),
                          (int16_t)from, (int16_t)best, r.gate_wait_ms[1]},
@@ -292,8 +273,6 @@ void Intent::pop_tried(const tricks::PlayResult& r) {
 void Intent::pop_judged(State st) {
   pop_judge_ = false;
   const bool up = !fallen(st) && st != State::Moving && st != State::Unknown;
-  logf(log_, LogLevel::Info, "intent: get-up try %d over his %s side: %s (he is %s)", rightings_,
-       mirror_ ? "left" : "right", up ? "up" : "not up", state_name(st));
   if (host_ != nullptr)
     host_->get_up_tried({1, (uint8_t)rightings_, (uint8_t)(mirror_ ? 1 : 0), (uint8_t)(up ? 1 : 0), 0, 0, 0, 0}, "", "");
 }

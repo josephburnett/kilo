@@ -8,6 +8,10 @@
 //                 that ended before_gap_s ago. A move of his own is not predicted as an attitude here (the watch does
 //                 that, watch/stages.h): while the board moves him, or the mind said it would (OWN_MOVE), and for settle_s
 //                 after, nothing that differs is anybody's: `judged` is off.
+//                 A fall takes him from his feet to a side, his back or an end, rocks him there and has the reflex lay
+//                 his legs down; it never brings him out of those attitudes. So while the reflex holds him in one (and
+//                 before it, past the fall's angles, for as long as the board takes to say so) the way he goes is the fall's:
+//                 `fall`. Out of them under the reflex, somebody has him.
 // touch_residual  the reading less that: the tilt from where he rests; the jolt from where he just was, and from how little it
 //                 rose how fast; how far the attitude went over a window; how fast he turns; and whether the last
 //                 seconds rock to and fro.
@@ -44,6 +48,7 @@ struct OwnMove {
 struct TouchExpected {
   bool judged = false;           // nothing of his own moves him, nor did a moment ago
   bool own = false;              // the board moves him now
+  bool fall = false;             // a fall moves him: no pick-up
   double pitch = 0, roll = 0;    // where he rests, by the calm since he last moved
   bool before = false;           // where he was the moment before is known:
   double before_pitch = 0, before_roll = 0;
@@ -59,6 +64,7 @@ struct TouchExpected {
   const At& operator[](int i) const { return kept_[(head_ + i) % kKept]; }
   const At& now() const { return (*this)[n_ - 1]; }
   int from(double seconds) const;  // the first of the last `seconds`
+  At beside(int i, const At& from) const;  // (*this)[i] as an attitude that runs on from another's, past 180 degrees too (util/angle.h)
 
   kilo_rec_touch_expected_t record(uint16_t tick) const;
 
@@ -68,6 +74,9 @@ struct TouchExpected {
   int head_ = 0, n_ = 0;
   int mode_ = -1;
   double quiet_from_ = -1e300;
+  int past_ = 0;                 // ticks he has been past the fall's angles, and the board does not say he fell
+  uint16_t tick_ = 0;            // the last reading's
+  bool falls(const state::Body& body, const state::Reading& r, const state::Sensed& s);
   bool learns_ = true;           // where he rests is to be learned, from the calm after:
   double learns_from_ = 0;
   uint32_t own_moves_ = 0, put_downs_ = 0;

@@ -16,7 +16,7 @@ void Making::take(const state::Body& m, const MakeAsk& a) {
     steps_ = passes_ = 0;
     trick_ = nullptr;
     mirror_ = false;
-    why_ = nullptr;
+    why_ = NotMade();
     state_ = begin(m, a);
   } else if (state_ == PlanState::Planning) {
     state_ = plan(m, a);
@@ -40,7 +40,7 @@ PlanState GetUpMaker::begin(const state::Body& m, const MakeAsk& a) {
   g.left = a.left;
   g.windup = a.share;
   const bool ok = a.from.known ? pop_.build(m, g, (real)a.from.at.at[state::kPitch] / 16, (real)a.from.at.at[state::kRoll] / 16) : pop_.build(m, g);
-  return ok ? made(pop_.trick(), pop_.mirror()) : failed(pop_.why());
+  return ok ? made(pop_.trick(), pop_.mirror()) : failed(pop_.not_made());
 }
 
 void move_make(const state::Body& body, const MakeAsk& ask, Making* out) { out->take(body, ask); }
@@ -49,7 +49,7 @@ PlanState Makers::run(const MakeAsk& a, Making* m) {
   loop_.run<streams::MoveMake>(a.id, 0, m, a);
   const PlanState s = m->state();
   if (s != PlanState::Planning && events_ != nullptr)
-    events_->made(made_record(a.id, *m), m->trick() != nullptr ? m->trick()->name : a.name, m->why());
+    events_->made(made_record(a.id, *m), m->trick() != nullptr ? m->trick()->name : a.name, m->why(), m->not_made().where);
   return s;
 }
 

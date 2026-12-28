@@ -21,12 +21,12 @@ the _kilo._tcp service count. `kilo find -v` lists the ones left out.
 from __future__ import annotations
 
 import argparse
-import json
 import sys
 from typing import Any
 
 from kilo import EXIT_ERR, EXIT_OK
 from kilo import mdns
+from kilo.report import Report
 
 
 
@@ -46,19 +46,21 @@ def add_parser(sub: Any) -> None:
                    help="ask this address directly (unicast, port 5353 unless given) instead of the network")
 
 
-def _build_over_host(f: mdns.Found, key: str | None) -> str | None:
+def _build_over_host(f: mdns.Found, key: str | None, said: Report) -> str | None:
     from kilo.hostlink import HostError, HostLink
 
     try:
         with HostLink.connect(f.host_arg, timeout=2.0, key=key) as hl:
             return f"{hl.status().mind_build:08x}"
     except (HostError, OSError, ValueError) as e:
-        print(f"kilo find: {f.address}: no build in the answer, and STATUS failed: {e}", file=sys.stderr)
+        said.problem("NO_STATUS", f"{f.address}: no build in the answer, and STATUS failed: {e}", address=f.address)
         return None
 
 
 def cmd_find(args: argparse.Namespace) -> int:
+    said = Report("find", args.json)
     name = args.name if mdns.is_mdns_name(args.name) else args.name + ".local"
+    said.facts = {"name": name, "found": [], "ignored": []}
     targets = None
     if args.ask:
         from kilo.hostlink import parse_address
@@ -66,33 +68,30 @@ def cmd_find(args: argparse.Namespace) -> int:
         try:
             targets = [parse_address(args.ask, mdns.PORT)]
         except ValueError as e:
-            print(f"kilo find: {e}", file=sys.stderr)
-            return EXIT_ERR
-    ignored: list[str] = []
+            said.problem("BAD_ADDRESS", str(e))
+            return said.end(EXIT_ERR)
     try:
-        found = mdns.resolve(name, args.find_timeout, targets=targets, ignored=ignored)
+        found = mdns.resolve(name, args.find_timeout, targets=targets, ignored=said.facts["ignored"])
     except mdns.MdnsError as e:
-        print(f"kilo find: {e}", file=sys.stderr)
-        return EXIT_ERR
-    if getattr(args, "verbose", 0) or getattr(args, "find_verbose", 0):  # other devices' answers (mDNS is heard by everyone): only with -v
-        for line in ignored:
+        said.problem("CANNOT_ASK", str(e))
+        return said.end(EXIT_ERR)
+    if (getattr(args, "verbose", 0) or getattr(args, "find_verbose", 0)) and not args.json:  # other devices' answers (mDNS is heard by everyone): only with -v
+        for line in said.facts["ignored"]:
             print(f"kilo find: ignored {line}", file=sys.stderr)
     if not found:
-        print(f"kilo find: no answer for {name} within {args.find_timeout:g} s"
-              + (f" from {args.ask}" if args.ask else
-                 f" (asked on {', '.join(mdns.interfaces()) or 'no interface'})")
-              + ": is Kilo on, his network cable in, and this machine on the same network?", file=sys.stderr)
-        return EXIT_ERR
+        on = [] if args.ask else mdns.interfaces()
+        said.problem("NO_ANSWER", f"no answer for {name} within {args.find_timeout:g} s"
+                     + (f" from {args.ask}" if args.ask else f" (asked on {', '.join(on) or 'no interface'})")
+                     + ": is Kilo on, his network cable in, and this machine on the same network?", asked=args.ask, interfaces=on)
+        return said.end(EXIT_ERR)
     for f in found:
         if f.build is None:
-            f.build = _build_over_host(f, getattr(args, "key", None))
-    if args.json:
-        print(json.dumps([{"name": f.name, "address": f.address, "port": f.port, "build": f.build,
-                           "host": f.host_arg, "via": f.via} for f in found], indent=1))
-        return EXIT_OK
-    for f in found:
-        port = f"port {f.port}" if f.port else "port ? (no service answer)"
-        print(f"{f.name}  {f.address}  {port}  build {f.build or '?'}  ({f.via})")
-    if len(found) == 1:
-        print(f"use: kilo status --host {found[0].name}   (or --host {found[0].host_arg})")
-    return EXIT_OK
+            f.build = _build_over_host(f, getattr(args, "key", None), said)
+        said.facts["found"].append({"name": f.name, "address": f.address, "port": f.port, "build": f.build, "host": f.host_arg, "via": f.via})
+    if not args.json:
+        for d in said.facts["found"]:
+            port = f"port {d['port']}" if d["port"] else "port ? (no service answer)"
+            print(f"{d['name']}  {d['address']}  {port}  build {d['build'] or '?'}  ({d['via']})")
+        if len(found) == 1:
+            print(f"use: kilo status --host {found[0].name}   (or --host {found[0].host_arg})")
+    return said.end(EXIT_OK)

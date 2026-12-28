@@ -104,29 +104,32 @@ def test_pack_a_directory(tmp_path):
     assert pack.main([str(src), str(out)]) == 0 and out.stat().st_mtime_ns == mtime
 
 
+def packed(capsys, *argv: object) -> tuple[int, dict]:
+    """The pack tool's --json: its exit status and its report."""
+    code = pack.main([*map(str, argv), "--json"])
+    return code, json.loads(capsys.readouterr().out)
+
+
 def test_pack_nothing(tmp_path, capsys):
     out = tmp_path / "gen.cpp"
-    assert pack.main([str(tmp_path / "missing"), str(out), "--shown-as", "kernel/sounds"]) == 0
+    code, d = packed(capsys, tmp_path / "missing", out, "--shown-as", "kernel/sounds")
+    assert code == 0 and d == {"ok": True, "changed": True, "budget": pack.BUDGET, "bytes": 0, "sounds": []}
     text = out.read_text()
     assert "const uint32_t kSoundCount = 0u;" in text and "kSounds[1]" in text
-    assert "0 sounds, 0.00 s, 0 KB of samples in the image (budget 1536 KB): none in kernel/sounds" in \
-        capsys.readouterr().out
     (tmp_path / "empty").mkdir()
-    assert pack.main([str(tmp_path / "empty"), str(out)]) == 0
+    assert packed(capsys, tmp_path / "empty", out)[0] == 0
 
 
 def test_the_report(tmp_path, capsys):
     src = tmp_path / "s"
     src.mkdir()
     tone(src / "purr.wav", 1.0)
-    assert pack.main([str(src), str(tmp_path / "o.cpp")]) == 0
-    out = capsys.readouterr().out
-    assert re.search(r"SOUND +purr +1\.00 s +22050 Hz +22050 B +\(from 22050 Hz mono 16-bit, peak -12\.\d dBFS", out)
-    assert "1 sounds, 1.00 s, 22 KB of samples in the image (budget 1536 KB)" in out
-    assert pack.main([str(src), str(tmp_path / "o.cpp")]) == 0
-    assert "SOUND  purr" not in capsys.readouterr().out  # unchanged: the summary only
-    assert pack.main([str(src), str(tmp_path / "o.cpp"), "--report"]) == 0
-    assert "SOUND  purr" in capsys.readouterr().out
+    code, d = packed(capsys, src, tmp_path / "o.cpp")
+    s, = d["sounds"]
+    assert code == 0 and d["changed"] and d["bytes"] == 22050 and -13 < s["peak_db"] < -12
+    assert (s["name"], s["seconds"], s["rate"], s["bytes"], s["source"]) == ("purr", 1.0, 22050, 22050, "22050 Hz mono 16-bit")
+    code, again = packed(capsys, src, tmp_path / "o.cpp")
+    assert code == 0 and again == {**d, "changed": False}
 
 
 def test_over_the_budget_fails_and_says_what_is_largest(tmp_path, capsys):
@@ -135,37 +138,32 @@ def test_over_the_budget_fails_and_says_what_is_largest(tmp_path, capsys):
     tone(src / "purr.wav", 2.0)
     tone(src / "mew.wav", 0.2)
     out = tmp_path / "o.cpp"
-    assert pack.main([str(src), str(out), "--budget", "40000"]) == 1
-    err = capsys.readouterr().err
-    assert "over the budget of 39 KB" in err and "the largest: purr 43 KB (2.0 s), mew" in err
+    code, d = packed(capsys, src, out, "--budget", "40000")
+    assert code == 1 and (d["ok"], d["why"], d["budget"], d["bytes"], d["largest"]) == (False, "BUDGET", 40000, 48510, ["purr", "mew"])
     assert not out.exists()  # nothing half-written: the build stops
 
 
-@pytest.mark.parametrize("name,why", [("Big-Meow.wav", "is not one kilo takes"),
-                                      ("a_name_much_too_long.wav", "is not one kilo takes")])
-def test_bad_names(tmp_path, capsys, name, why):
+@pytest.mark.parametrize("name", ["Big-Meow.wav", "a_name_much_too_long.wav"])
+def test_bad_names(tmp_path, capsys, name):
     src = tmp_path / "s"
     src.mkdir()
     tone(src / name)
-    assert pack.main([str(src), str(tmp_path / "o.cpp")]) == 1
-    assert why in capsys.readouterr().err
+    code, d = packed(capsys, src, tmp_path / "o.cpp")
+    assert code == 1 and d["why"] == "NAME"
 
 
 def test_bad_files(tmp_path, capsys):
     src = tmp_path / "s"
     src.mkdir()
     (src / "broken.wav").write_bytes(b"RIFF....WAVEfmt nonsense")
-    assert pack.main([str(src), str(tmp_path / "o.cpp")]) == 1
-    assert "not a PCM WAV file kilo can read" in capsys.readouterr().err
+    assert packed(capsys, src, tmp_path / "o.cpp") == (1, {"ok": False, "why": "NOT_WAV"})
     (src / "broken.wav").unlink()
     tone(src / "slow.wav", rate=4000)
-    assert pack.main([str(src), str(tmp_path / "o.cpp")]) == 1
-    assert "4000 Hz; 8000 to 48000 Hz only" in capsys.readouterr().err
+    assert packed(capsys, src, tmp_path / "o.cpp") == (1, {"ok": False, "why": "RATE", "rate": 4000})
     (src / "slow.wav").unlink()
     tone(src / "a.wav")
     tone(src / "A.WAV")
-    assert pack.main([str(src), str(tmp_path / "o.cpp")]) == 1
-    assert "the same name as" in capsys.readouterr().err
+    assert packed(capsys, src, tmp_path / "o.cpp") == (1, {"ok": False, "why": "SAME_NAME"})
 
 
 def test_no_normalise_keeps_the_level(tmp_path):
@@ -218,52 +216,34 @@ def ns(**kw):
 
 def test_cli_sound_actions(capsys):
     h = FakeHost()
-    assert cli_sound.cmd_sound(ns(), h) == 0
-    out = capsys.readouterr().out
-    assert "sound       on  volume 70  4 sounds in the image  idle  last -" in out
-    assert "sound count played 3  requests 5  unknown 1  dropped 1  late chunks 0  longest callback 41 us" in out
-    assert cli_sound.cmd_sound(ns(action="play", value="Meow"), h) == 0
-    assert h.calls[-1] == (P.SoundOp.PLAY, 0, "meow")
-    assert "sound       Meow: queued" in capsys.readouterr().out
-    assert cli_sound.cmd_sound(ns(action="play", value="bark"), h) == 1
-    assert "bark: no such sound in the image (kilo sound list)" in capsys.readouterr().out
-    assert cli_sound.cmd_sound(ns(action="off"), h) == 0
-    assert "sound       OFF  volume 70" in capsys.readouterr().out
-    assert cli_sound.cmd_sound(ns(action="play", value="purr"), h) == 1
-    assert "purr: sounds are off (kilo sound on)" in capsys.readouterr().out
-    assert cli_sound.cmd_sound(ns(action="on"), h) == 0
-    assert cli_sound.cmd_sound(ns(action="volume", value="35"), h) == 0
-    assert h.calls[-1] == (P.SoundOp.VOLUME, 35, "") and "volume 35" in capsys.readouterr().out
-    for bad in ("101", "-1", "loud", None):
-        assert cli_sound.cmd_sound(ns(action="volume", value=bad), h) == 1
-        assert "a number 0..100" in capsys.readouterr().err
-    assert cli_sound.cmd_sound(ns(action="play"), h) == 1
-    assert "name a sound or a family" in capsys.readouterr().err
-    assert cli_sound.cmd_sound(ns(action="play", value="x" * 16), h) == 1
-    assert "at most 15 characters" in capsys.readouterr().err
+
+    def does(code: int, **kw) -> dict:
+        assert cli_sound.cmd_sound(ns(json=True, **kw), h) == code
+        return json.loads(capsys.readouterr().out)
+
+    st = does(0)
+    assert (st["enabled"], st["volume"], st["sounds"], st["state"], st["last"], st["result"]) == (1, 70, 4, "idle", "", "ok")
+    assert (st["played"], st["requests"], st["unknown"], st["dropped"], st["late"], st["callback_max_us"]) == (3, 5, 1, 1, 0, 41)
+    assert does(0, action="play", value="Meow")["result"] == "queued" and h.calls[-1] == (P.SoundOp.PLAY, 0, "meow")
+    assert does(1, action="play", value="bark")["result"] == "unknown"
+    assert does(0, action="off")["enabled"] == 0
+    assert does(1, action="play", value="purr")["result"] == "off"
+    assert does(0, action="on")["enabled"] == 1
+    assert does(0, action="volume", value="35")["volume"] == 35 and h.calls[-1] == (P.SoundOp.VOLUME, 35, "")
+    asked = len(h.calls)
+    for value in ("101", "-1", "loud", None):
+        assert does(1, action="volume", value=value)["steps"][0]["step"] == "BAD_VOLUME"
+    assert does(1, action="play")["steps"][0]["step"] == "NO_NAME"
+    assert does(1, action="play", value="x" * 16)["steps"][0]["step"] == "LONG_NAME"
+    assert len(h.calls) == asked  # nothing of these reached him
 
 
-def test_cli_sound_list_and_json(capsys):
-    h = FakeHost()
-    assert cli_sound.cmd_sound(ns(action="list"), h) == 0
-    out = capsys.readouterr().out
-    assert "hiss              0.50 s  22050 Hz" in out and "4 sounds, 5.0 s" in out
-    assert cli_sound.cmd_sound(ns(action="list", json=True), h) == 0
+def test_cli_sound_list(capsys):
+    assert cli_sound.cmd_sound(ns(action="list", json=True), FakeHost()) == 0
     rows = json.loads(capsys.readouterr().out)
-    assert rows[1] == {"name": "meow1", "rate": 22050, "samples": 22050, "seconds": 1.0}
-    assert cli_sound.cmd_sound(ns(json=True), h) == 0
-    d = json.loads(capsys.readouterr().out)
-    assert d["enabled"] == 1 and d["volume"] == 70 and d["state"] == "idle" and d["result"] == "ok"
-    empty = FakeHost(names=())
-    assert cli_sound.cmd_sound(ns(action="list"), empty) == 0
-    assert "no sounds in this image" in capsys.readouterr().out
-
-
-def test_status_line_without_an_output():
-    st = P.HostSoundStatus(result=0, enabled=1, volume=70, sounds=0, state=P.SoundState.NONE, played=0,
-                           requests=2, unknown=0, dropped=2, late=0, callback_max_us=0, last=b"")
-    assert cli_sound.status_lines(st) == ["sound       on  volume 70  0 sounds in the image  none  last -  "
-                                          "(no sound output: built with KILO_SOUND=0)"]
+    assert len(rows) == 4 and rows[1] == {"name": "meow1", "rate": 22050, "samples": 22050, "seconds": 1.0}
+    assert cli_sound.cmd_sound(ns(action="list", json=True), FakeHost(names=())) == 0
+    assert json.loads(capsys.readouterr().out) == []
 
 
 def test_kilo_sound_is_a_host_command():

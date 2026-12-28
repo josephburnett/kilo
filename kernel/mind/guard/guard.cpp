@@ -3,7 +3,6 @@
 #include "remote/remote.h"
 #include "util/dmath.h"
 #include "util/fmt.h"
-#include "util/log.h"
 #include "util/mem.h"
 #include "util/str.h"
 
@@ -65,9 +64,9 @@ double blue_mm(const planner::BodyModel& m, const ModelNumbers& n, const char* g
 
 // ---- the guard ------------------------------------------------------------------------------
 
-DistanceGuard::DistanceGuard(SerialLink& link, request::Requests& requests, Clock& clock, Log& log,
+DistanceGuard::DistanceGuard(SerialLink& link, request::Requests& requests, Clock& clock,
                              const state::Sensed& sensed, const ModelNumbers& n)
-    : link_(link), req_(requests), owner_(requests.owner()), walker_(requests.walker()), clock_(clock), log_(log), sensed_(sensed),
+    : link_(link), req_(requests), owner_(requests.owner()), walker_(requests.walker()), clock_(clock), sensed_(sensed),
       numbers_(n), n_(n.loops.guard), range_(sensed.range), blue_(range_.numbers().stand_blue_mm), red_(range_.numbers().stand_red_mm),
       blue_walk_(range_.numbers().ahead_min_mm) {}
 
@@ -111,10 +110,6 @@ void DistanceGuard::did(uint8_t event, const char* why) {
   r.raw = range_.raw();
   r.blue = (int16_t)d_iround(blue_), r.red = (int16_t)d_iround(red_), r.floor_from = (int16_t)d_iround(sensed_.floor_mm);
   r.speed = (int16_t)d_iround(v_);
-  logf(log_, LogLevel::Info, "guard %s: zone=%s mm=%d raw=%u seen=%s%s blue=%d red=%d floor_from=%d v=%d gait=%s action=%s %s",
-       on_ ? kilo_guard_event_name(event) : "off", zone_name(zone_), (int)r.range, (unsigned)r.raw, seen_name(range_.last()),
-       r.close ? " (holding: no echo after very close)" : "", (int)r.blue, (int)r.red, (int)r.floor_from, (int)r.speed,
-       gait_[0] ? gait_ : "-", action_name(action_), why);
   if (host_ != nullptr) host_->guard_did(r, why, gait_);
 }
 

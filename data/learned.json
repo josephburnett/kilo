@@ -29,12 +29,12 @@
    {"format":0,"seconds":370,"records":{"PLAN":3358,"PLANNER":4,"MARK":153,"LOG":2465,"RUN":18,"PLAY_BEGIN":2,"KEY":268,"CHOICE":2,"LOOP":370,"PLAY_START":2,"PLAY_FRAME":24,"WALK_BEGIN":7,"WALK_GOAL":23,"WALK_TIMING":23,"WALK_STOP":7,"WALK_ERROR":7,"WALK_END":7},"messages":{"ACK":28,"EVENT":240,"HELLO":1,"STATS":367,"TELEMETRY":10815,"IMU_RAW_a_second":0.0},"still":{}}
   ],
   "LOOP_LEAVES": [
-   {"number":"loops.percepts.tilt_deg","what":"seconds his own doing did not move him","n":276,"past":27,"usual":179.74,"most":179.88},
-   {"number":"loops.percepts.pickup_deg","what":"seconds his own doing did not move him","n":276,"past":17,"usual":359.56,"most":359.56},
-   {"number":"loops.percepts.tap_min_deg","what":"seconds his own doing did not move him","n":276,"past":25,"usual":356.77,"most":357.06},
-   {"number":"loops.percepts.startle_deg","what":"seconds his own doing did not move him","n":276,"past":18,"usual":356.77,"most":357.06},
+   {"number":"loops.percepts.tilt_deg","what":"seconds his own doing did not move him","n":276,"past":27,"usual":174.7,"most":174.75},
+   {"number":"loops.percepts.pickup_deg","what":"seconds his own doing did not move him","n":276,"past":15,"usual":177.18,"most":177.75},
+   {"number":"loops.percepts.tap_min_deg","what":"seconds his own doing did not move him","n":276,"past":25,"usual":157.22,"most":157.56},
+   {"number":"loops.percepts.startle_deg","what":"seconds his own doing did not move him","n":276,"past":18,"usual":157.22,"most":157.56},
    {"number":"loops.percepts.startle_rate_dps","what":"seconds his own doing did not move him","n":276,"past":5,"usual":535.55,"most":546.0},
-   {"number":"loops.percepts.pet_min_deg","what":"seconds his own doing did not move him","n":276,"past":62,"usual":359.36,"most":359.38},
+   {"number":"loops.percepts.pet_min_deg","what":"seconds his own doing did not move him","n":276,"past":62,"usual":349.04,"most":353.56},
    {"number":"loops.card.pack_off_mv","what":"readings of the pack","n":10815,"past":4230,"usual":240.25,"most":243.18},
    {"number":"loops.posture.model_error_deg","what":"readings of an axis in a posture held","n":2260,"past":0,"usual":3.92,"most":4.62},
    {"number":"loops.cross.disagree_tilt_deg","what":"readings of an axis he turned about","n":1650,"past":1,"usual":4.46,"most":10.82},
@@ -139,18 +139,18 @@
    {"format":0,"seconds":485,"records":{"PLAN":1602,"PLANNER":338,"MARK":35,"LOG":2721,"RUN":6,"KEY":95,"LOOP":484,"WALK_BEGIN":3,"WALK_GOAL":3,"WALK_TIMING":3,"WALK_STOP":1,"WALK_ERROR":3,"WALK_END":3},"messages":{"ACK":10,"EVENT":99,"HELLO":1,"STATS":482,"TELEMETRY":12864,"IMU_RAW_a_second":0.0},"still":{}}
   ],
   "LOOP_LEAVES": [
-   {"number":"loops.percepts.tilt_deg","what":"seconds his own doing did not move him","n":427,"past":20,"usual":182.35,"most":182.38},
-   {"number":"loops.percepts.pickup_deg","what":"seconds his own doing did not move him","n":427,"past":44,"usual":359.79,"most":359.81},
-   {"number":"loops.percepts.tap_min_deg","what":"seconds his own doing did not move him","n":427,"past":72,"usual":357.2,"most":357.81},
-   {"number":"loops.percepts.startle_deg","what":"seconds his own doing did not move him","n":427,"past":37,"usual":357.2,"most":357.81},
+   {"number":"loops.percepts.tilt_deg","what":"seconds his own doing did not move him","n":427,"past":20,"usual":170.15,"most":172.25},
+   {"number":"loops.percepts.pickup_deg","what":"seconds his own doing did not move him","n":427,"past":41,"usual":196.79,"most":204.19},
+   {"number":"loops.percepts.tap_min_deg","what":"seconds his own doing did not move him","n":427,"past":72,"usual":169.14,"most":170.69},
+   {"number":"loops.percepts.startle_deg","what":"seconds his own doing did not move him","n":427,"past":37,"usual":169.14,"most":170.69},
    {"number":"loops.percepts.startle_rate_dps","what":"seconds his own doing did not move him","n":427,"past":4,"usual":940.75,"most":1017.0},
-   {"number":"loops.percepts.pet_min_deg","what":"seconds his own doing did not move him","n":427,"past":88,"usual":359.56,"most":359.75},
+   {"number":"loops.percepts.pet_min_deg","what":"seconds his own doing did not move him","n":427,"past":88,"usual":355.14,"most":356.5},
    {"number":"loops.card.pack_off_mv","what":"readings of the pack","n":12864,"past":2130,"usual":352.58,"most":354.14},
    {"number":"loops.posture.model_error_deg","what":"readings of an axis in a posture held","n":1162,"past":163,"usual":10.25,"most":10.31},
    {"number":"loops.cross.disagree_tilt_deg","what":"readings of an axis he turned about","n":2352,"past":2,"usual":4.04,"most":7.5},
    {"number":"loops.cross.disagree_late_ms","what":"seconds, the latest reading of each","n":458,"past":2,"usual":24.91,"most":25.37},
-   {"number":"loops.walk.gate_deg","what":"readings of an axis in a walk","n":3180,"past":920,"usual":166.77,"most":176.88},
-   {"number":"loops.walk.catch_deg","what":"readings of an axis in a walk","n":3180,"past":671,"usual":166.77,"most":176.88}
+   {"number":"loops.walk.gate_deg","what":"readings of an axis in a walk","n":3180,"past":920,"usual":91.41,"most":145.06},
+   {"number":"loops.walk.catch_deg","what":"readings of an axis in a walk","n":3180,"past":671,"usual":91.41,"most":145.06}
   ],
   "PACK_LOW": [
    {"boot":3,"low":{"t_us":452883075,"uptime_s":452.88,"true_mv":7151,"filtered_mv":7706,"playing":"at rest"},"signs":[],"ending":{"t_us":485363087,"uptime_s":485.36,"filtered_mv":7690,"true_mv":7675,"mid_move":false,"playing":"at rest","last_move":"a walk at 462.4 s","update":false},"flag_read":false,"held_low_mv":null,"scale_min_pm":null,"scale_min_s":null,"stretches":[],"rested_span_mv":367}
@@ -304,12 +304,12 @@
    {"format":0,"seconds":312,"records":{"PLAN":3486,"PLANNER":66,"MARK":263,"LOG":2661,"RUN":24,"PLAY_BEGIN":2,"KEY":324,"CHOICE":14,"LOOP":311,"PLAY_START":2,"PLAY_FRAME":30,"WALK_BEGIN":10,"WALK_GOAL":21,"WALK_TIMING":20,"WALK_STOP":9,"WALK_ERROR":9,"WALK_END":10,"GUARD":92,"SOUND":9},"messages":{"ACK":103,"EVENT":336,"HELLO":1,"STATS":309,"TELEMETRY":9647,"IMU_RAW_a_second":0.0},"still":{}}
   ],
   "LOOP_LEAVES": [
-   {"number":"loops.percepts.tilt_deg","what":"seconds his own doing did not move him","n":208,"past":114,"usual":182.1,"most":182.12},
-   {"number":"loops.percepts.pickup_deg","what":"seconds his own doing did not move him","n":208,"past":35,"usual":359.75,"most":359.75},
-   {"number":"loops.percepts.tap_min_deg","what":"seconds his own doing did not move him","n":208,"past":49,"usual":358.0,"most":358.06},
-   {"number":"loops.percepts.startle_deg","what":"seconds his own doing did not move him","n":208,"past":31,"usual":358.0,"most":358.06},
+   {"number":"loops.percepts.tilt_deg","what":"seconds his own doing did not move him","n":208,"past":114,"usual":171.86,"most":171.88},
+   {"number":"loops.percepts.pickup_deg","what":"seconds his own doing did not move him","n":208,"past":32,"usual":184.43,"most":186.06},
+   {"number":"loops.percepts.tap_min_deg","what":"seconds his own doing did not move him","n":208,"past":49,"usual":176.96,"most":178.81},
+   {"number":"loops.percepts.startle_deg","what":"seconds his own doing did not move him","n":208,"past":30,"usual":176.96,"most":178.81},
    {"number":"loops.percepts.startle_rate_dps","what":"seconds his own doing did not move him","n":208,"past":11,"usual":576.3,"most":591.0},
-   {"number":"loops.percepts.pet_min_deg","what":"seconds his own doing did not move him","n":208,"past":115,"usual":359.24,"most":359.25},
+   {"number":"loops.percepts.pet_min_deg","what":"seconds his own doing did not move him","n":208,"past":115,"usual":351.63,"most":352.62},
    {"number":"loops.card.pack_off_mv","what":"readings of the pack","n":9647,"past":4849,"usual":277.28,"most":278.99},
    {"number":"loops.posture.model_error_deg","what":"readings of an axis in a posture held","n":5574,"past":535,"usual":10.38,"most":10.5},
    {"number":"loops.cross.disagree_tilt_deg","what":"readings of an axis he turned about","n":1526,"past":2,"usual":6.4,"most":11.88},
@@ -695,12 +695,12 @@
    {"format":0,"seconds":145,"records":{"PLAN":3051,"PLANNER":37,"MARK":165,"LOG":1279,"RUN":8,"KEY":180,"CHOICE":8,"LOOP":145,"WALK_BEGIN":4,"WALK_GOAL":18,"WALK_TIMING":18,"WALK_STOP":4,"WALK_ERROR":4,"WALK_END":4,"GUARD":56,"SOUND":3,"FLASH":1},"messages":{"ACK":79,"EVENT":179,"HELLO":1,"STATS":142,"TELEMETRY":5169,"IMU_RAW_a_second":0.0},"still":{}}
   ],
   "LOOP_LEAVES": [
-   {"number":"loops.percepts.tilt_deg","what":"seconds his own doing did not move him","n":40,"past":31,"usual":178.13,"most":178.25},
-   {"number":"loops.percepts.pickup_deg","what":"seconds his own doing did not move him","n":40,"past":5,"usual":359.06,"most":359.06},
-   {"number":"loops.percepts.tap_min_deg","what":"seconds his own doing did not move him","n":40,"past":8,"usual":357.28,"most":357.38},
-   {"number":"loops.percepts.startle_deg","what":"seconds his own doing did not move him","n":40,"past":4,"usual":357.28,"most":357.38},
+   {"number":"loops.percepts.tilt_deg","what":"seconds his own doing did not move him","n":40,"past":31,"usual":161.93,"most":163.06},
+   {"number":"loops.percepts.pickup_deg","what":"seconds his own doing did not move him","n":40,"past":5,"usual":170.51,"most":175.0},
+   {"number":"loops.percepts.tap_min_deg","what":"seconds his own doing did not move him","n":40,"past":8,"usual":150.29,"most":154.12},
+   {"number":"loops.percepts.startle_deg","what":"seconds his own doing did not move him","n":40,"past":4,"usual":150.29,"most":154.12},
    {"number":"loops.percepts.startle_rate_dps","what":"seconds his own doing did not move him","n":40,"past":1,"usual":565.27,"most":579.0},
-   {"number":"loops.percepts.pet_min_deg","what":"seconds his own doing did not move him","n":40,"past":27,"usual":358.04,"most":358.06},
+   {"number":"loops.percepts.pet_min_deg","what":"seconds his own doing did not move him","n":40,"past":27,"usual":186.0,"most":186.0},
    {"number":"loops.card.pack_off_mv","what":"readings of the pack","n":5169,"past":3959,"usual":324.51,"most":327.32},
    {"number":"loops.posture.model_error_deg","what":"readings of an axis in a posture held","n":2638,"past":0,"usual":2.62,"most":2.62},
    {"number":"loops.cross.disagree_tilt_deg","what":"readings of an axis he turned about","n":696,"past":0,"usual":3.22,"most":3.86},
@@ -832,12 +832,12 @@
    {"format":0,"seconds":165,"records":{"PLAN":1754,"MARK":224,"LOG":1335,"RUN":16,"PLAY_BEGIN":6,"KEY":99,"STATE":37,"CHOICE":4,"LOOP":165,"PLAY_START":6,"PLAY_FRAME":18,"WALK_BEGIN":2,"WALK_GOAL":12,"WALK_TIMING":12,"WALK_STOP":2,"WALK_ERROR":2,"WALK_END":2,"GUARD":68,"SIGNAL":7,"SOUND":5,"INTENT":4,"INTENT_STEP":12},"messages":{"ACK":72,"EVENT":126,"HELLO":2,"STATS":155,"TELEMETRY":4818,"IMU_RAW_a_second":0.0},"still":{}}
   ],
   "LOOP_LEAVES": [
-   {"number":"loops.percepts.tilt_deg","what":"seconds his own doing did not move him","n":76,"past":57,"usual":181.53,"most":181.56},
-   {"number":"loops.percepts.pickup_deg","what":"seconds his own doing did not move him","n":76,"past":28,"usual":359.25,"most":359.25},
-   {"number":"loops.percepts.tap_min_deg","what":"seconds his own doing did not move him","n":76,"past":31,"usual":358.58,"most":358.62},
-   {"number":"loops.percepts.startle_deg","what":"seconds his own doing did not move him","n":76,"past":28,"usual":358.58,"most":358.62},
+   {"number":"loops.percepts.tilt_deg","what":"seconds his own doing did not move him","n":76,"past":57,"usual":179.6,"most":179.62},
+   {"number":"loops.percepts.pickup_deg","what":"seconds his own doing did not move him","n":76,"past":23,"usual":85.81,"most":86.25},
+   {"number":"loops.percepts.tap_min_deg","what":"seconds his own doing did not move him","n":76,"past":31,"usual":82.5,"most":82.62},
+   {"number":"loops.percepts.startle_deg","what":"seconds his own doing did not move him","n":76,"past":26,"usual":82.5,"most":82.62},
    {"number":"loops.percepts.startle_rate_dps","what":"seconds his own doing did not move him","n":76,"past":10,"usual":313.7,"most":314.0},
-   {"number":"loops.percepts.pet_min_deg","what":"seconds his own doing did not move him","n":76,"past":55,"usual":358.84,"most":358.88},
+   {"number":"loops.percepts.pet_min_deg","what":"seconds his own doing did not move him","n":76,"past":55,"usual":173.25,"most":179.38},
    {"number":"loops.card.pack_off_mv","what":"readings of the pack","n":4816,"past":2667,"usual":591.73,"most":592.14},
    {"number":"loops.posture.model_error_deg","what":"readings of an axis in a posture held","n":1126,"past":17,"usual":9.61,"most":9.69},
    {"number":"loops.cross.disagree_tilt_deg","what":"readings of an axis he turned about","n":758,"past":1,"usual":5.32,"most":6.69},
@@ -871,12 +871,12 @@
    {"t_us":92835618,"move":"alive_sit","design":0,"outcome":"held","legs":"held","off_deg":0.4},
    {"t_us":98351232,"move":"alive_sit","design":0,"outcome":"held","legs":"held","off_deg":2.1},
    {"t_us":105258360,"move":"alive_sit","design":0,"outcome":"held","legs":"held","off_deg":0.4},
-   {"t_us":136157894,"move":"intent_righting_back","design":0,"outcome":"fell","legs":"-","off_deg":356.9},
-   {"t_us":139635240,"move":"intent_righting_back","design":0,"outcome":"fell","legs":"-","off_deg":356.8},
-   {"t_us":143117603,"move":"intent_righting_back","design":0,"outcome":"fell","legs":"-","off_deg":356.1},
-   {"t_us":149232444,"move":"intent_righting_back","design":0,"outcome":"fell","legs":"-","off_deg":356.5},
-   {"t_us":152716989,"move":"intent_righting_back","design":0,"outcome":"fell","legs":"-","off_deg":354.6},
-   {"t_us":156197658,"move":"intent_righting_back","design":0,"outcome":"fell","legs":"-","off_deg":354.7}
+   {"t_us":136157894,"move":"intent_righting_back","design":0,"outcome":"fell","legs":"-","off_deg":34.4},
+   {"t_us":139635240,"move":"intent_righting_back","design":0,"outcome":"fell","legs":"-","off_deg":36.1},
+   {"t_us":143117603,"move":"intent_righting_back","design":0,"outcome":"fell","legs":"-","off_deg":35.6},
+   {"t_us":149232444,"move":"intent_righting_back","design":0,"outcome":"fell","legs":"-","off_deg":33.2},
+   {"t_us":152716989,"move":"intent_righting_back","design":0,"outcome":"fell","legs":"-","off_deg":34.6},
+   {"t_us":156197658,"move":"intent_righting_back","design":0,"outcome":"fell","legs":"-","off_deg":36.1}
   ],
   "SOURCE_LAGS": [
    {"source":"gyro","lag_ms":-5.560865,"pairs":2}
@@ -992,12 +992,12 @@
    {"format":0,"seconds":280,"records":{"PLAN":3948,"PLANNER":53,"MARK":428,"LOG":2145,"RUN":44,"PLAY_BEGIN":15,"KEY":101,"STATE":80,"CHOICE":8,"LOOP":280,"PLAY_START":15,"PLAY_FRAME":27,"WALK_BEGIN":7,"WALK_GOAL":7,"WALK_TIMING":7,"WALK_STOP":7,"WALK_ERROR":7,"WALK_END":7,"GUARD":113,"SIGNAL":13,"SOUND":3,"INTENT":42,"INTENT_STEP":30},"messages":{"ACK":21,"EVENT":143,"HELLO":2,"STATS":270,"TELEMETRY":8856,"IMU_RAW_a_second":0.0},"still":{}}
   ],
   "LOOP_LEAVES": [
-   {"number":"loops.percepts.tilt_deg","what":"seconds his own doing did not move him","n":109,"past":20,"usual":181.66,"most":181.75},
-   {"number":"loops.percepts.pickup_deg","what":"seconds his own doing did not move him","n":109,"past":11,"usual":359.88,"most":359.88},
-   {"number":"loops.percepts.tap_min_deg","what":"seconds his own doing did not move him","n":109,"past":14,"usual":357.95,"most":358.25},
-   {"number":"loops.percepts.startle_deg","what":"seconds his own doing did not move him","n":109,"past":8,"usual":357.95,"most":358.25},
+   {"number":"loops.percepts.tilt_deg","what":"seconds his own doing did not move him","n":109,"past":20,"usual":179.06,"most":179.25},
+   {"number":"loops.percepts.pickup_deg","what":"seconds his own doing did not move him","n":109,"past":8,"usual":333.59,"most":353.0},
+   {"number":"loops.percepts.tap_min_deg","what":"seconds his own doing did not move him","n":109,"past":14,"usual":160.06,"most":160.56},
+   {"number":"loops.percepts.startle_deg","what":"seconds his own doing did not move him","n":109,"past":8,"usual":160.06,"most":160.56},
    {"number":"loops.percepts.startle_rate_dps","what":"seconds his own doing did not move him","n":109,"past":2,"usual":445.49,"most":451.0},
-   {"number":"loops.percepts.pet_min_deg","what":"seconds his own doing did not move him","n":109,"past":71,"usual":358.6,"most":358.62},
+   {"number":"loops.percepts.pet_min_deg","what":"seconds his own doing did not move him","n":109,"past":71,"usual":355.16,"most":357.75},
    {"number":"loops.card.pack_off_mv","what":"readings of the pack","n":8854,"past":3556,"usual":435.13,"most":443.55},
    {"number":"loops.posture.model_error_deg","what":"readings of an axis in a posture held","n":3504,"past":433,"usual":9.06,"most":9.06},
    {"number":"loops.cross.disagree_tilt_deg","what":"readings of an axis he turned about","n":1322,"past":0,"usual":3.53,"most":4.0},
@@ -1140,12 +1140,12 @@
    {"format":0,"seconds":291,"records":{"PLAN":5331,"PLANNER":100,"MARK":391,"LOG":2150,"RUN":36,"PLAY_BEGIN":11,"KEY":170,"STATE":59,"CHOICE":2,"LOOP":290,"PLAY_START":11,"PLAY_FRAME":40,"WALK_BEGIN":7,"WALK_GOAL":17,"WALK_TIMING":17,"WALK_STOP":7,"WALK_ERROR":7,"WALK_HEADING":7,"WALK_END":7,"GUARD":80,"SIGNAL":15,"SOUND":3,"INTENT":26,"INTENT_STEP":16,"GET_UP":2},"messages":{"ACK":21,"EVENT":170,"HELLO":2,"STATS":282,"TELEMETRY":9656,"IMU_RAW_a_second":0.0},"still":{}}
   ],
   "LOOP_LEAVES": [
-   {"number":"loops.percepts.tilt_deg","what":"seconds his own doing did not move him","n":108,"past":43,"usual":181.1,"most":181.12},
-   {"number":"loops.percepts.pickup_deg","what":"seconds his own doing did not move him","n":108,"past":17,"usual":358.62,"most":358.62},
-   {"number":"loops.percepts.tap_min_deg","what":"seconds his own doing did not move him","n":108,"past":22,"usual":353.49,"most":353.5},
-   {"number":"loops.percepts.startle_deg","what":"seconds his own doing did not move him","n":108,"past":7,"usual":353.49,"most":353.5},
+   {"number":"loops.percepts.tilt_deg","what":"seconds his own doing did not move him","n":108,"past":43,"usual":177.25,"most":177.25},
+   {"number":"loops.percepts.pickup_deg","what":"seconds his own doing did not move him","n":108,"past":14,"usual":70.54,"most":72.38},
+   {"number":"loops.percepts.tap_min_deg","what":"seconds his own doing did not move him","n":108,"past":22,"usual":109.08,"most":110.44},
+   {"number":"loops.percepts.startle_deg","what":"seconds his own doing did not move him","n":108,"past":6,"usual":109.08,"most":110.44},
    {"number":"loops.percepts.startle_rate_dps","what":"seconds his own doing did not move him","n":108,"past":2,"usual":332.51,"most":337.0},
-   {"number":"loops.percepts.pet_min_deg","what":"seconds his own doing did not move him","n":108,"past":64,"usual":357.92,"most":357.94},
+   {"number":"loops.percepts.pet_min_deg","what":"seconds his own doing did not move him","n":108,"past":64,"usual":348.38,"most":348.38},
    {"number":"loops.card.pack_off_mv","what":"readings of the pack","n":9654,"past":3810,"usual":475.32,"most":480.56},
    {"number":"loops.posture.model_error_deg","what":"readings of an axis in a posture held","n":3670,"past":309,"usual":9.0,"most":10.06},
    {"number":"loops.cross.disagree_tilt_deg","what":"readings of an axis he turned about","n":1258,"past":1,"usual":2.93,"most":5.35},
@@ -1846,12 +1846,12 @@
    {"format":0,"seconds":297,"records":{"PLAN":1870,"PLANNER":8,"MARK":794,"LOG":2892,"RUN":72,"PLAY_BEGIN":27,"KEY":169,"STATE":88,"CHOICE":3,"LOOP":297,"PLAY_START":25,"PLAY_FRAME":261,"WALK_BEGIN":9,"WALK_GOAL":20,"WALK_TIMING":18,"WALK_STOP":8,"WALK_ODOMETRY":18,"WALK_ERROR":8,"WALK_HEADING":9,"WALK_END":9,"GUARD":128,"SIGNAL":8,"SOUND":8,"INTENT":42,"INTENT_STEP":15,"GET_UP":4,"TRAVEL":6},"messages":{"ACK":18,"EVENT":237,"HELLO":3,"STATS":290,"TELEMETRY":8279,"IMU_RAW_a_second":0.0},"still":{}}
   ],
   "LOOP_LEAVES": [
-   {"number":"loops.percepts.tilt_deg","what":"seconds his own doing did not move him","n":92,"past":33,"usual":181.97,"most":182.06},
-   {"number":"loops.percepts.pickup_deg","what":"seconds his own doing did not move him","n":92,"past":10,"usual":358.68,"most":358.69},
-   {"number":"loops.percepts.tap_min_deg","what":"seconds his own doing did not move him","n":92,"past":12,"usual":354.85,"most":354.94},
-   {"number":"loops.percepts.startle_deg","what":"seconds his own doing did not move him","n":92,"past":9,"usual":354.85,"most":354.94},
+   {"number":"loops.percepts.tilt_deg","what":"seconds his own doing did not move him","n":92,"past":33,"usual":179.35,"most":179.38},
+   {"number":"loops.percepts.pickup_deg","what":"seconds his own doing did not move him","n":92,"past":4,"usual":172.07,"most":180.06},
+   {"number":"loops.percepts.tap_min_deg","what":"seconds his own doing did not move him","n":92,"past":11,"usual":161.65,"most":162.25},
+   {"number":"loops.percepts.startle_deg","what":"seconds his own doing did not move him","n":92,"past":8,"usual":161.65,"most":162.25},
    {"number":"loops.percepts.startle_rate_dps","what":"seconds his own doing did not move him","n":92,"past":3,"usual":435.08,"most":446.0},
-   {"number":"loops.percepts.pet_min_deg","what":"seconds his own doing did not move him","n":92,"past":58,"usual":358.5,"most":358.56},
+   {"number":"loops.percepts.pet_min_deg","what":"seconds his own doing did not move him","n":92,"past":58,"usual":353.97,"most":354.19},
    {"number":"loops.card.pack_off_mv","what":"readings of the pack","n":8277,"past":4676,"usual":494.04,"most":499.51},
    {"number":"loops.posture.model_error_deg","what":"readings of an axis in a posture held","n":1262,"past":0,"usual":2.38,"most":2.38},
    {"number":"loops.cross.disagree_tilt_deg","what":"readings of an axis he turned about","n":1418,"past":2,"usual":5.91,"most":7.63},
@@ -2200,12 +2200,12 @@
    {"format":0,"seconds":613,"records":{"MARK":192,"LOG":3864,"RUN":14,"PLAY_BEGIN":7,"KEY":13,"STATE":38,"LOOP":612,"ACTIVITY":1,"PLAY_START":7,"PLAY_FRAME":57,"GUARD":36,"SIGNAL":4,"SOUND":3,"INTENT":8,"INTENT_STEP":8,"GET_UP":4,"TRAVEL":2},"messages":{"EVENT":56,"HELLO":3,"STATS":605,"TELEMETRY":15100,"IMU_RAW_a_second":0.0},"still":{}}
   ],
   "LOOP_LEAVES": [
-   {"number":"loops.percepts.tilt_deg","what":"seconds his own doing did not move him","n":521,"past":14,"usual":181.03,"most":181.06},
-   {"number":"loops.percepts.pickup_deg","what":"seconds his own doing did not move him","n":521,"past":17,"usual":358.62,"most":358.62},
-   {"number":"loops.percepts.tap_min_deg","what":"seconds his own doing did not move him","n":521,"past":20,"usual":353.19,"most":354.06},
-   {"number":"loops.percepts.startle_deg","what":"seconds his own doing did not move him","n":521,"past":15,"usual":353.19,"most":354.06},
+   {"number":"loops.percepts.tilt_deg","what":"seconds his own doing did not move him","n":521,"past":14,"usual":177.87,"most":177.94},
+   {"number":"loops.percepts.pickup_deg","what":"seconds his own doing did not move him","n":521,"past":12,"usual":105.55,"most":124.62},
+   {"number":"loops.percepts.tap_min_deg","what":"seconds his own doing did not move him","n":521,"past":20,"usual":90.21,"most":111.69},
+   {"number":"loops.percepts.startle_deg","what":"seconds his own doing did not move him","n":521,"past":13,"usual":90.21,"most":111.69},
    {"number":"loops.percepts.startle_rate_dps","what":"seconds his own doing did not move him","n":521,"past":3,"usual":436.2,"most":574.0},
-   {"number":"loops.percepts.pet_min_deg","what":"seconds his own doing did not move him","n":521,"past":51,"usual":357.96,"most":358.19},
+   {"number":"loops.percepts.pet_min_deg","what":"seconds his own doing did not move him","n":521,"past":51,"usual":353.3,"most":355.25},
    {"number":"loops.card.pack_off_mv","what":"readings of the pack","n":15098,"past":5015,"usual":400.55,"most":408.01},
    {"number":"loops.posture.model_error_deg","what":"readings of an axis in a posture held","n":704,"past":335,"usual":8.46,"most":8.5},
    {"number":"loops.cross.disagree_tilt_deg","what":"readings of an axis he turned about","n":2992,"past":0,"usual":3.46,"most":4.29},
@@ -2268,12 +2268,12 @@
    {"format":0,"seconds":35,"records":{"MARK":26,"LOG":269,"STATE":7,"LOOP":35,"GUARD":16,"SIGNAL":2,"SOUND":1},"messages":{"EVENT":5,"HELLO":3,"STATS":27,"TELEMETRY":653,"IMU_RAW_a_second":0.0},"still":{}}
   ],
   "LOOP_LEAVES": [
-   {"number":"loops.percepts.tilt_deg","what":"seconds his own doing did not move him","n":18,"past":8,"usual":154.56,"most":154.56},
-   {"number":"loops.percepts.pickup_deg","what":"seconds his own doing did not move him","n":18,"past":9,"usual":161.27,"most":161.38},
-   {"number":"loops.percepts.tap_min_deg","what":"seconds his own doing did not move him","n":18,"past":10,"usual":154.62,"most":154.62},
-   {"number":"loops.percepts.startle_deg","what":"seconds his own doing did not move him","n":18,"past":9,"usual":154.62,"most":154.62},
+   {"number":"loops.percepts.tilt_deg","what":"seconds his own doing did not move him","n":18,"past":8,"usual":103.49,"most":103.5},
+   {"number":"loops.percepts.pickup_deg","what":"seconds his own doing did not move him","n":18,"past":9,"usual":103.74,"most":103.75},
+   {"number":"loops.percepts.tap_min_deg","what":"seconds his own doing did not move him","n":18,"past":10,"usual":103.67,"most":103.69},
+   {"number":"loops.percepts.startle_deg","what":"seconds his own doing did not move him","n":18,"past":9,"usual":103.67,"most":103.69},
    {"number":"loops.percepts.startle_rate_dps","what":"seconds his own doing did not move him","n":18,"past":5,"usual":471.35,"most":472.0},
-   {"number":"loops.percepts.pet_min_deg","what":"seconds his own doing did not move him","n":18,"past":12,"usual":161.08,"most":161.19},
+   {"number":"loops.percepts.pet_min_deg","what":"seconds his own doing did not move him","n":18,"past":12,"usual":103.74,"most":103.75},
    {"number":"loops.card.pack_off_mv","what":"readings of the pack","n":651,"past":532,"usual":241.8,"most":242.14},
    {"number":"loops.cross.disagree_tilt_deg","what":"readings of an axis he turned about","n":110,"past":0,"usual":3.53,"most":3.53},
    {"number":"loops.cross.disagree_late_ms","what":"seconds, the latest reading of each","n":23,"past":3,"usual":1548.62,"most":1549.5}
@@ -2565,7 +2565,7 @@
   ],
   "SOURCE_LAGS": [
    {"source":"gyro","lag_ms":-3.909953,"pairs":1},
-   {"source":"board","lag_ms":-0.2109884,"pairs":1}
+   {"source":"board","lag_ms":-0.1810372,"pairs":1}
   ],
   "TROT_ROCKS": [
    {"boot":32,"build":"d057cb46","tick":3786,"direction":"forward","speed_mm_s":144.0,"stride_mm":27.4,"swing_ticks":8,"lift_mm":8.0,"land_mm":13.5,"sign":1,"roll":[0.375,0.25,0.3125,0.3125,0.3125,0.8125,1.125,1.0625,0.625,0.5,0.5,0.625]},
@@ -2772,7 +2772,7 @@
    {"move":"wave_head","boot":35,"t_us":53562112,"frames":[0,10],"support":15,"s":3.72,"n":92,"model_nose_up":10.62,"model_roll":0.5,"d_nose_up":0.6,"d_roll":-0.91}
   ],
   "SOURCE_LAGS": [
-   {"source":"board","lag_ms":0.1771539,"pairs":1}
+   {"source":"board","lag_ms":0.138827,"pairs":1}
   ],
   "TROT_ROCKS": [
    {"boot":35,"build":"1adb2985","tick":659,"direction":"forward","speed_mm_s":201.6,"stride_mm":50.4,"swing_ticks":11,"lift_mm":7.75,"land_mm":18.75,"sign":-1,"roll":[-1.25,-0.75,-0.1875,0.25,1.0625,0.8125,1.0625,1.75,2.5625,3.25,3.5,3.8125,3.9375,3.6875,3.5625]},
@@ -2853,12 +2853,12 @@
    {"format":0,"seconds":84,"records":{"PLAN":537,"MARK":161,"LOG":852,"RUN":14,"PLAY_BEGIN":9,"PLAY_END":9,"PLAY_VERDICT":9,"KEY":40,"CHOICE":1,"WATCH":774,"LOOP":84,"BOOT":1,"PI_POWER":1,"REQUEST":578,"BATTERY":15,"POSTURE":69,"ACTIVITY":51,"WANT":43,"PLAY_START":9,"PLAY_FRAME":28,"WALK_BEGIN":2,"WALK_GOAL":5,"WALK_TIMING":5,"WALK_STOP":2,"WALK_ODOMETRY":5,"WALK_ERROR":2,"WALK_HEADING":2,"WALK_END":2,"GUARD":46,"SIGNAL":1,"SOUND":1,"INTENT":10,"INTENT_STEP":6,"TRAVEL":2,"FLASH":1},"messages":{"?":82,"ACK":5,"CAL_VALUES":1,"EVENT":80,"HELLO":1,"JOINTS":82,"PARAM_VALUE":19,"STATS":81,"TELEMETRY":2395,"IMU_RAW_a_second":0.0},"still":{"LEANED":1,"LEVEL":8,"NOSE_UP":13,"ON_END":1}}
   ],
   "LOOP_LEAVES": [
-   {"number":"loops.percepts.tilt_deg","what":"seconds his own doing did not move him","n":24,"past":16,"usual":186.18,"most":186.19},
-   {"number":"loops.percepts.pickup_deg","what":"seconds his own doing did not move him","n":24,"past":13,"usual":359.42,"most":359.44},
-   {"number":"loops.percepts.tap_min_deg","what":"seconds his own doing did not move him","n":24,"past":17,"usual":348.56,"most":348.75},
-   {"number":"loops.percepts.startle_deg","what":"seconds his own doing did not move him","n":24,"past":10,"usual":348.56,"most":348.75},
+   {"number":"loops.percepts.tilt_deg","what":"seconds his own doing did not move him","n":24,"past":16,"usual":178.93,"most":179.12},
+   {"number":"loops.percepts.pickup_deg","what":"seconds his own doing did not move him","n":24,"past":13,"usual":107.92,"most":108.06},
+   {"number":"loops.percepts.tap_min_deg","what":"seconds his own doing did not move him","n":24,"past":17,"usual":90.21,"most":90.25},
+   {"number":"loops.percepts.startle_deg","what":"seconds his own doing did not move him","n":24,"past":10,"usual":90.21,"most":90.25},
    {"number":"loops.percepts.startle_rate_dps","what":"seconds his own doing did not move him","n":24,"past":0,"usual":238.01,"most":239.0},
-   {"number":"loops.percepts.pet_min_deg","what":"seconds his own doing did not move him","n":24,"past":21,"usual":357.62,"most":357.62},
+   {"number":"loops.percepts.pet_min_deg","what":"seconds his own doing did not move him","n":24,"past":21,"usual":345.62,"most":345.81},
    {"number":"loops.card.pack_off_mv","what":"readings of the pack","n":2395,"past":2,"usual":97.78,"most":101.53},
    {"number":"loops.posture.model_error_deg","what":"readings of an axis in a posture held","n":716,"past":0,"usual":7.12,"most":7.12},
    {"number":"loops.cross.disagree_tilt_deg","what":"readings of an axis he turned about","n":402,"past":0,"usual":2.36,"most":2.54},
@@ -3079,19 +3079,19 @@
    {"format":0,"seconds":225,"records":{"PLAN":1232,"PLANNER":14,"MARK":426,"LOG":2116,"RUN":44,"PLAY_BEGIN":22,"PLAY_END":22,"PLAY_STOP":5,"PLAY_VERDICT":22,"KEY":82,"CHOICE":7,"WATCH":1563,"LOOP":225,"BOOT":1,"PI_POWER":1,"REQUEST":71,"BATTERY":46,"POSTURE":148,"ACTIVITY":127,"WANT":95,"CAMERA":2,"FRAME":3574,"TIMING":3622,"SHED":1,"PLAY_START":22,"PLAY_FRAME":146,"WALK_BEGIN":4,"WALK_GOAL":10,"WALK_TIMING":8,"WALK_STOP":4,"WALK_ODOMETRY":8,"WALK_ERROR":4,"WALK_HEADING":4,"WALK_END":4,"GUARD":126,"SIGNAL":5,"SOUND":3,"INTENT":25,"INTENT_STEP":17,"GET_UP":2,"TRAVEL":2,"REDUCED":3487,"RAW":2160},"messages":{"?":215,"ACK":10,"BATTERY_RAW":2142,"CAL_VALUES":2,"EVENT":140,"HELLO":3,"JOINTS":215,"PARAM_VALUE":35,"STATS":212,"TELEMETRY":6071,"IMU_RAW_a_second":0.0},"still":{"LEVEL":98,"NOSE_UP":21,"ON_BACK":4}}
   ],
   "LOOP_LEAVES": [
-   {"number":"loops.percepts.tilt_deg","what":"seconds his own doing did not move him","n":100,"past":4,"usual":181.94,"most":181.94},
-   {"number":"loops.percepts.pickup_deg","what":"seconds his own doing did not move him","n":100,"past":1,"usual":310.54,"most":343.88},
-   {"number":"loops.percepts.tap_min_deg","what":"seconds his own doing did not move him","n":100,"past":2,"usual":10.75,"most":11.19},
-   {"number":"loops.percepts.startle_deg","what":"seconds his own doing did not move him","n":100,"past":1,"usual":10.75,"most":11.19},
+   {"number":"loops.percepts.tilt_deg","what":"seconds his own doing did not move him","n":100,"past":4,"usual":174.74,"most":174.75},
+   {"number":"loops.percepts.pickup_deg","what":"seconds his own doing did not move him","n":100,"past":0,"usual":1.18,"most":1.19},
+   {"number":"loops.percepts.tap_min_deg","what":"seconds his own doing did not move him","n":100,"past":2,"usual":152.77,"most":168.81},
+   {"number":"loops.percepts.startle_deg","what":"seconds his own doing did not move him","n":100,"past":1,"usual":152.77,"most":168.81},
    {"number":"loops.percepts.startle_rate_dps","what":"seconds his own doing did not move him","n":100,"past":0,"usual":43.8,"most":44.0},
-   {"number":"loops.percepts.pet_min_deg","what":"seconds his own doing did not move him","n":100,"past":32,"usual":359.46,"most":359.5},
+   {"number":"loops.percepts.pet_min_deg","what":"seconds his own doing did not move him","n":100,"past":32,"usual":352.37,"most":352.75},
    {"number":"loops.card.pack_off_mv","what":"readings of the pack","n":6069,"past":22,"usual":123.22,"most":129.61},
    {"number":"loops.posture.model_error_deg","what":"readings of an axis in a posture held","n":1606,"past":0,"usual":2.75,"most":4.06},
    {"number":"loops.cross.disagree_tilt_deg","what":"readings of an axis he turned about","n":1058,"past":4,"usual":13.2,"most":13.67},
    {"number":"loops.cross.disagree_late_ms","what":"seconds, the latest reading of each","n":203,"past":2,"usual":514.78,"most":522.86},
    {"number":"loops.walk.gate_deg","what":"readings of an axis in a walk","n":2828,"past":4,"usual":5.51,"most":6.81},
    {"number":"loops.walk.catch_deg","what":"readings of an axis in a walk","n":2828,"past":0,"usual":5.51,"most":6.81},
-   {"number":"loops.watch.losing_band_deg","what":"readings of an axis in a play","n":3126,"past":87,"usual":174.26,"most":175.12}
+   {"number":"loops.watch.losing_band_deg","what":"readings of an axis in a play","n":3126,"past":81,"usual":85.49,"most":98.19}
   ],
   "PACK_LOW": [
    {"boot":44,"low":{"t_us":164704832,"uptime_s":164.7,"true_mv":7550,"filtered_mv":8173,"playing":"table frame 5 (r4), 2.89 s in"},"signs":[],"ending":{"t_us":226266510,"uptime_s":226.27,"filtered_mv":8267,"true_mv":8307,"mid_move":false,"playing":"at rest","last_move":"be_resting at 221.6 s","update":false},"flag_read":true,"held_low_mv":7550,"scale_min_pm":1000,"scale_min_s":14.6,"stretches":[],"rested_span_mv":168}
@@ -3176,7 +3176,7 @@
   ],
   "SOURCE_LAGS": [
    {"source":"gyro","lag_ms":-4.242392,"pairs":2},
-   {"source":"board","lag_ms":-0.02815217,"pairs":1}
+   {"source":"board","lag_ms":0.06931296,"pairs":1}
   ],
   "TROT_ROCKS": [
    {"boot":44,"build":"656aa704","tick":4139,"direction":"forward","speed_mm_s":201.6,"stride_mm":50.4,"swing_ticks":11,"lift_mm":7.75,"land_mm":16.75,"sign":-1,"roll":[-2.5,-1.875,-0.625,-0.5,0.0625,0.375,1.0,2.1875,3.5,4.25,4.8125,4.8125,4.375,3.4375,2.3125]},

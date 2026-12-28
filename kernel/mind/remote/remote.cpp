@@ -170,7 +170,6 @@ bool RemoteControl::take(const Key& key, uint16_t arg, bool laptop) {
   if (owner_.maintenance() && !(stops ? owner_.mover() != KILO_ACTIVITY_IDLE || phase_ != Phase::Idle
                                       : key.kind == Kind::Posture && str_eq(key.name, "rest"))) {
     failures_++;
-    logf(log_, LogLevel::Info, "remote %s: refused (maintenance)", laptop ? "laptop" : key.grid);
     outcome(&key, arg, KILO_KEY_OUTCOME_REFUSED, KILO_KEY_REASON_MAINTENANCE, "maintenance: nothing may move him");
     return false;
   }
@@ -181,11 +180,9 @@ bool RemoteControl::take(const Key& key, uint16_t arg, bool laptop) {
   if (phase_ == Phase::MeasureStand) {  // any key, C5 too, ends the wait to measure
     replaced(key);
   } else if (walk_coming() && !laptop && (key.kind == Kind::Turn || key.kind == Kind::Speed)) {
-    char what[160], d[48];
+    char what[160];
     const uint8_t reason = change_walk(key, true, what, sizeof what);
     const bool ok = reason == KILO_KEY_REASON_NONE;
-    describe(arg, d, sizeof d);
-    logf(log_, ok ? LogLevel::Info : LogLevel::Warn, "remote %s: %s", d, what);
     actions_++;
     if (!ok) failures_++;
     outcome(&key, arg, ok ? KILO_KEY_OUTCOME_DONE : KILO_KEY_OUTCOME_REFUSED, reason, what);
@@ -193,10 +190,6 @@ bool RemoteControl::take(const Key& key, uint16_t arg, bool laptop) {
   } else if (phase_ != Phase::Idle) {
     // the same key again while its own wish is on its way: it is the wish already (no restart)
     if (key_ != nullptr && laptop == laptop_ && str_eq(key.grid, key_->grid) && str_eq(key.name, key_->name)) {
-      char d[48];
-      if (laptop) format(d, sizeof d, "laptop (0x00, %s)", key.name);
-      else describe(arg, d, sizeof d);
-      logf(log_, LogLevel::Info, "remote %s: already on its way (the first press goes on)", d);
       outcome(&key, arg, KILO_KEY_OUTCOME_DONE, KILO_KEY_REASON_NONE, "already on its way (the first press goes on)");
       return true;
     }
@@ -212,7 +205,6 @@ bool RemoteControl::take(const Key& key, uint16_t arg, bool laptop) {
 void RemoteControl::replaced(const Key& by) {
   char why[48];
   format(why, sizeof why, "replaced by %s", by.grid);
-  logf(log_, LogLevel::Info, "remote %s: %s%s", text_, note_, why);
   outcome(key_, arg_, KILO_KEY_OUTCOME_REPLACED, KILO_KEY_REASON_NONE, why);
   req_.release(ticket_);
   ticket_ = 0;
@@ -226,7 +218,6 @@ void RemoteControl::poll() {
   const char* refused = behaviour_ != nullptr ? behaviour_->trick_refused(&reason) : nullptr;
   if (refused != nullptr) {  // the trick A5 asked for did not play: the key refused, as it comes
     failures_++;
-    logf(log_, LogLevel::Warn, "remote %s: %s", asked_text_, refused);
     outcome(key_for(key_command(asked_arg_)), asked_arg_, KILO_KEY_OUTCOME_REFUSED, reason, refused);
   }
 }
@@ -242,15 +233,15 @@ void RemoteControl::done(const char* what, bool failed) {
   last_failed_ = failed;
   actions_++;
   if (failed) failures_++;
-  format(last_, sizeof last_, "%s%s", note_, what);
-  logf(log_, failed ? LogLevel::Warn : LogLevel::Info, "remote %s: %s", text_, last_);
+  char said[160];
+  format(said, sizeof said, "%s%s", note_, what);
   const uint8_t reason =
       failed ? (reason_ != KILO_KEY_REASON_NONE ? reason_ : (uint8_t)KILO_KEY_REASON_OTHER) : (uint8_t)KILO_KEY_REASON_NONE;
   outcome(key_, arg_, failed                          ? KILO_KEY_OUTCOME_REFUSED
                       : key_->kind == Kind::Ignore    ? KILO_KEY_OUTCOME_NO_ACTION
                                                       : KILO_KEY_OUTCOME_DONE,
-          reason, last_);
-  if (want_ != nullptr) want_->end(failed ? KILO_WANT_STEP_REFUSED : KILO_WANT_STEP_STARTED, reason, last_);
+          reason, said);
+  if (want_ != nullptr) want_->end(failed ? KILO_WANT_STEP_REFUSED : KILO_WANT_STEP_STARTED, reason, said);
   reason_ = KILO_KEY_REASON_NONE;
 }
 
@@ -277,7 +268,6 @@ void RemoteControl::walk_text(char* what, uint32_t n, const char* where, const c
 void RemoteControl::freeze(const Key& key, uint16_t arg) {
   if (want_ != nullptr) want_->end(KILO_WANT_STEP_CLEARED, KILO_KEY_REASON_NONE, "C7 cleared it");
   if (phase_ != Phase::Idle) {  // the action on its way: cancelled (its posture or walk never goes out)
-    logf(log_, LogLevel::Info, "remote %s: cancelled (C7 froze Kilo)", text_);
     outcome(key_, arg_, KILO_KEY_OUTCOME_CANCELLED, KILO_KEY_REASON_NONE, "C7 froze Kilo");
     req_.release(ticket_);
     ticket_ = 0;
@@ -397,7 +387,6 @@ void RemoteControl::dispatch(uint64_t now) {
     if (key.kind == Kind::Behaviour) {  // A5 again: one of the random mode's tricks (behaviour/alive.h)
       const char* what = nullptr;
       bool ok = behaviour_->trick(&what);
-      format(asked_text_, sizeof asked_text_, "%s", text_);
       asked_arg_ = arg_;
       done(what != nullptr ? what : ok ? "random mode: a trick" : "random mode: no trick", !ok);
       return;

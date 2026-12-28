@@ -22,6 +22,7 @@
 #ifndef KILO_MIND_ENGINE_PAW_H
 #define KILO_MIND_ENGINE_PAW_H
 #include <stdint.h>
+#include "engine/not_made.h"
 #include "engine/gait.h"
 #include "engine/posture.h"
 #include "planner/model.h"
@@ -56,7 +57,8 @@ class PawWash {
   // kPawMarginMm inside the three feet, or a pose falls outside a joint's limits.
   bool build(const planner::BodyModel& m, const PawGoal& g);
   const tricks::Trick& trick() const { return trick_; }
-  const char* why() const { return why_; }
+  const NotMade& not_made() const { return why_; }
+  const char* why() const { return why_.words; }
   real lean_dx() const { return dx_; }      // the body's shift over its feet, mm forward
   real lean_roll() const { return roll_; }  // degrees, right side up +
   real margin() const { return margin_; }   // the least margin with the paw up (and stroking), mm
@@ -64,7 +66,7 @@ class PawWash {
  private:
   tricks::Keyframe frames_[9] = {};
   tricks::Trick trick_ = {};
-  const char* why_ = nullptr;
+  NotMade why_;
   real dx_ = 0, roll_ = 0, margin_ = 0;
 };
 

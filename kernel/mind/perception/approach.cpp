@@ -7,7 +7,7 @@ namespace perception {
 
 void Approach::feed(double t, const Range& r, double yaw_dps, double pan_deg, double down_deg, double ahead_mm) {
   if (count_ > 0) turn_ += yaw_dps * d_min(t - pt(count_ - 1).t, n_.stale_s);
-  while (count_ > 0 && (count_ == kHist || t - pt(0).t > n_.speed_window_s)) {
+  while (count_ > 0 && (count_ == kHist || t - pt(0).t > window_s_)) {
     head_ = (head_ + 1) % kHist;
     count_--;
   }
@@ -16,7 +16,7 @@ void Approach::feed(double t, const Range& r, double yaw_dps, double pan_deg, do
     for (int i = 0; i < count_; i++) hist_[(head_ + i) % kHist].mm = -1;
     state_ = KILO_APPROACH_STATE_NO_RANGE;
     closing_ = own_ = sweep_ = 0;
-    fast_ = slow_ = 0;
+    rush_ = hourly_ = Rush();
     return;
   }
   if (!r.renewed()) return;
@@ -38,22 +38,19 @@ void Approach::feed(double t, const Range& r, double yaw_dps, double pan_deg, do
   if (sweep_ > n_.own_sweep_deg) {
     state_ = KILO_APPROACH_STATE_OWN_MOTION;
     closing_ = own_ = 0;
-    fast_ = slow_ = 0;
+    rush_ = hourly_ = Rush();
     return;
   }
   const bool known = n + 1 >= n_.speed_min_points;
   closing_ = !known ? 0 : median(step, n);
   own_ = !known ? 0 : d_max(0, (pt(last).ahead - pt(first).ahead) / (pt(last).t - pt(first).t));
-  if (!approaching()) {
-    fast_ = known && left_mm_s() > n_.approach_mm_s && r.mm() <= n_.approach_max_mm ? fast_ + 1 : 0;
-    slow_ = 0;
-    state_ = fast_ >= n_.approach_readings ? KILO_APPROACH_STATE_APPROACHING
-             : known                      ? KILO_APPROACH_STATE_NONE
-                                          : KILO_APPROACH_STATE_NO_RANGE;
-    return;
-  }
-  slow_ = known && left_mm_s() >= n_.approach_release_mm_s ? 0 : slow_ + 1;
-  if (slow_ >= n_.approach_readings) state_ = KILO_APPROACH_STATE_NONE, fast_ = 0;
+  const auto see = [&](Rush* r, double bound, double far) {
+    const bool fast = known && left_mm_s() > bound && far <= n_.approach_max_mm, slow = !known || left_mm_s() < n_.approach_release_mm_s;
+    r->see(r->on ? slow : fast, n_.approach_readings);
+  };
+  see(&rush_, n_.approach_mm_s, r.mm());
+  see(&hourly_, n_.approach_hourly_mm_s, r.mm());
+  state_ = rush_.on ? KILO_APPROACH_STATE_APPROACHING : known ? KILO_APPROACH_STATE_NONE : KILO_APPROACH_STATE_NO_RANGE;
 }
 
 }  // namespace perception

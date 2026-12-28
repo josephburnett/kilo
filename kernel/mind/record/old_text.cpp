@@ -108,7 +108,7 @@ Verdict verdict_of(const MarkLine& m) {
     v.worst_frame = (uint8_t)num("frame");
     v.measured[0] = tenths("roll"), v.model[0] = tenths("model_roll");
     v.measured[1] = (int16_t)-tenths("nose_up"), v.model[1] = (int16_t)-tenths("model_nose_up");
-    v.worst_axis = abs(watch::wrap_a16(v.measured[0] - v.model[0])) >= abs(watch::wrap_a16(v.measured[1] - v.model[1])) ? 0 : 1;
+    v.worst_axis = abs(wrap_a16(v.measured[0] - v.model[0])) >= abs(wrap_a16(v.measured[1] - v.model[1])) ? 0 : 1;
   }
   if (m.has("load")) {
     v.loaded = true;

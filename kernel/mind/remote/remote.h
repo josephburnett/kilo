@@ -321,7 +321,6 @@ class RemoteControl {
   // The key on its way is a walk's, not started yet.
   bool walk_coming() const;
   // The last action's outcome ("walk forward (trot) 55.6 mm/s", "posture stand") and whether it failed.
-  const char* last() const { return last_; }
   bool last_failed() const { return last_failed_; }
   // Actions done, and failed or refused, since start (the session metrics). A trick A5 asked for that the
   // random mode then could not play is its key's refusal, counted when it comes (BehaviourHook::trick_refused).
@@ -407,14 +406,12 @@ class RemoteControl {
   uint64_t settle_us_ = 0;  // the stopped trick's crossfade, waited for before act()
   const char* note_ = "";  // "behaviour runner stopped, ", "unfrozen, ": put before the outcome
   char text_[48] = {};
-  char asked_text_[48] = {};  // the key that asked the random mode for its trick (A5), for its refusal's line
-  char last_[160] = {};
   bool last_failed_ = false;
   uint32_t actions_ = 0, failures_ = 0, battery_refusals_ = 0;
   TrickNotes* notes_ = nullptr;
   record::EventLog* events_ = nullptr;
   uint8_t reason_ = KILO_KEY_REASON_NONE;  // why the key under way is refused (refuse(): enum key_reason)
-  uint16_t asked_arg_ = 0;                 // asked_text_'s key
+  uint16_t asked_arg_ = 0;                 // the key that asked the random mode for its trick (A5)
   // The key's outcome into the record (outcome enum key_outcome).
   void outcome(const Key* key, uint16_t arg, uint8_t outcome, uint8_t reason, const char* detail);
   // done(what, true) with why (enum key_reason).

@@ -240,19 +240,19 @@ PlanState TrickMaker::begin(const state::Body& m, const MakeAsk& a) {
       g.from = a.from;
       g.tempo = a.tempo;
       g.strokes = a.count;
-      return paw_.build(m, g) ? made(paw_.trick()) : failed(paw_.why());
+      return paw_.build(m, g) ? made(paw_.trick()) : failed(paw_.not_made());
     }
     case Kind::Pee: {
       PeeGoal g;
       g.from = a.from;
       g.tempo = a.tempo;
       g.twitches = a.count;
-      return pee_.build(m, g) ? made(pee_.trick()) : failed(pee_.why());
+      return pee_.build(m, g) ? made(pee_.trick()) : failed(pee_.not_made());
     }
     case Kind::Stretch: return said(stretch_.ask(m, stretch_goal(a)), stretch_);
     case Kind::None: break;
   }
-  return failed("no such move");
+  return failed(NotMade(KILO_NOT_MADE_NO_SUCH_MOVE));
 }
 
 PlanState TrickMaker::plan(const state::Body& m, const MakeAsk& a) {

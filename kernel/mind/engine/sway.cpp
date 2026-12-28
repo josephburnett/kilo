@@ -173,7 +173,7 @@ void walk_lean(const state::Body& body, const state::Reading& reading, const Swa
   out->n++;
   const real least = kTickS / body.walk.error_offset_s, a = m_max(least, (real)1 / (real)out->n);
   for (int w = 0; w < 2; w++) {
-    const real e = from_a16((real)watch::wrap_a16(reads[w] - sway.at[w])) + sway.swing_deg(w);  // off the sway, and the sway off the feet
+    const real e = from_a16((real)wrap_a16(reads[w] - sway.at[w])) + sway.swing_deg(w);  // off the sway, and the sway off the feet
     out->offset[w] += (e - out->offset[w]) * a;
     out->err[w] = e - out->offset[w];
   }

@@ -7,24 +7,20 @@
 //
 // The head is the one belief of where the board has pan, tilt and tail (a servo follows as late as [model] says:
 // the reader asks for the tick that long before). It is not only what was commanded last: the board gives each of the
-// three to the stream whose keys drive it, else to a SET_HEAD hold, at that hold's speed and at once, whatever keys
-// are queued, else to the posture IDLE holds; it fades from one to the next (body/src/core/arbiter.cpp), and its balance in
-// joint space leans the head too, but not a held one ([balance] joint_gain). So it is carried on a tick at a time by
-// those rules, and the readings say how much the board corrects, when a hold or a stream is over by itself (another
-// epoch) and when a reflex has the joints. JOINTS holds it to what the board puts out (cross/checks.h).
+// three to who has it, fades from one to the next and leans them with its balance, so it is carried on a tick at a time
+// by the board's own code (state/board_head.h), told what was sent when it arrives and what the readings say. JOINTS
+// holds it to what the board puts out (cross/checks.h).
 #ifndef KILO_MIND_STATE_POSE_H
 #define KILO_MIND_STATE_POSE_H
 #include <stdint.h>
-#include "proto/kilo_model.h"
 #include "proto/kilo_protocol.h"
+#include "state/board_head.h"
 #include "state/reading.h"
 
 namespace kilo {
 namespace state {
 
 struct Sent {
-  explicit Sent(const ModelNumbers& n = ModelNumbers());
-
   bool has = false;
   uint64_t at_us = 0;
   kilo_pose_t key{};  // legs (a16 joints, or q2 feet: its JOINT_* flags), head, the expected attitude, support
@@ -67,34 +63,9 @@ struct Sent {
   Way begin(uint16_t tick);  // where a key arriving after that tick starts from
   void add(const Way& w);
 
-  // The head as the board has it after a tick of its own. In 1/16 deg.
-  enum class Owner : uint8_t { None, Idle, Hold, Stream, Reflex };
-  struct Joint {
-    Owner owner = Owner::None;
-    double out = 0;             // put out last
-    bool off = true;            // ... and nothing is now
-    bool sure = false;          // it got where it was sent since it was last not known ...
-    bool ever = false;          // ... or at any time
-    double from = 0;            // the posture's move: from here ...
-    bool from_off = false;      // ... or from limp: nobody knows where, and only the slew paces it
-    double fade = 0;            // a hand-over: from here ...
-    int fade_i = 0, fade_n = 0;  // ... so far along
-    double cur = 0;             // the stream's own
-    bool cur_any = false;
-  };
-  struct Head {
-    uint16_t tick = 0;
-    Joint j[kHead];
-    uint8_t posture = KILO_POSTURE_LIMP;  // IDLE's
-    int move_i = 0, move_n = 0;           // its move
-    int16_t hold[kHead] = {KILO_HEAD_NOT_HELD, KILO_HEAD_NOT_HELD, KILO_HEAD_NOT_HELD};
-    double hold_step = 0;
-    int hold_left = 0;  // ticks until a hold nobody refreshes is let go
-    bool stream = false, stream_feet = false, reflex = false;
-    double lean[kHead] = {};  // what the board's balance adds to a joint nobody holds, by the last reading
-  } head_;
+  BoardHead head_;    // after the last tick it was carried on to
+  BoardHead before_;  // ... and before that tick; the same as head_: something was sent in it
   bool began_ = false;
-  uint8_t epoch_ = 0;
   uint16_t asked_ = 0;        // the tick the last SET_POSTURE came in
   uint16_t reflex_tick_ = 0;  // the last in which a reflex had him
   static constexpr int kKept = 128;  // ticks: the servos' lag, a picture's way to the check
@@ -103,14 +74,10 @@ struct Sent {
     uint8_t given = 0;
     int16_t a[kHead] = {};
   } was_[kKept];
-  int slew_, fade_ticks_, move_ticks_;
-  ModelNumbers::Balance balance_;
 
-  void idle(uint8_t posture, int ticks, bool again);
-  void step(Head* h) const;  // one tick on
   void to(uint16_t tick);    // head_ carried on, each tick kept
-  static Was say(const Head& h);
-  void leans(const kilo_telemetry_t& t);
+  static Was say(const BoardHead& h);
+  static int tick_of(const BoardHead& h) { return h.tick() % kKept; }
 };
 
 }  // namespace state

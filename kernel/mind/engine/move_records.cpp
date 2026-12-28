@@ -61,7 +61,11 @@ kilo_rec_made_t made_record(uint32_t id, const Making& m) {
   r.steps = m.steps();
   r.passes = m.passes();
   const tricks::Trick* t = m.trick();
-  if (t == nullptr) return r;
+  if (t == nullptr) {
+    r.why_not = m.not_made().why;
+    r.value = m.not_made().value;
+    return r;
+  }
   r.ready = 1;
   r.frames = t->n_frames;
   r.crc = tricks::trick_crc16(*t);

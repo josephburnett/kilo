@@ -314,7 +314,7 @@ class Maker {
       return {};
     for (int a = 0; a < 2; a++)
       e.start[a] = start[a], e.predicted[a] = w.predicted[a], r.off[a] = w.off[a], r.rate[a] = w.rate[a], r.grown[a] = w.grown[a];
-    reading.t.roll = (int16_t)watch::wrap_a16(w.expected[watch::kRoll] + w.off[watch::kRoll]);
+    reading.t.roll = (int16_t)wrap_a16(w.expected[watch::kRoll] + w.off[watch::kRoll]);
     return watch::losing(body_, path, reading, e, r);
   }
 
@@ -325,7 +325,7 @@ class Maker {
     float at;
     if (!watch::path_at(path, start, us > dead ? us - dead : 0, watch::kPitch, &at, &e.seg)) return {};
     e.predicted[watch::kPitch] = w.predicted[watch::kPitch];
-    return watch::not_up(body_, path, us, (int16_t)watch::wrap_a16(w.expected[watch::kPitch] + w.off[watch::kPitch]), e);
+    return watch::not_up(body_, path, us, (int16_t)wrap_a16(w.expected[watch::kPitch] + w.off[watch::kPitch]), e);
   }
 
   std::vector<Look> looks(const Play& p) const {
@@ -345,7 +345,7 @@ class Maker {
       if (w.t_us < p.play_us || w.t_us > end || w.move != KILO_WATCH_MOVE_PLAY) continue;
       if (first == nullptr) {
         first = &w;
-        for (int a = 0; a < 2; a++) start[a] = (int16_t)watch::wrap_a16(w.expected[a] + w.off[a]);
+        for (int a = 0; a < 2; a++) start[a] = (int16_t)wrap_a16(w.expected[a] + w.off[a]);
       }
       while (way + 1 < ways_.size() && ways_[way + 1].from_us <= w.t_us) way++;
       const watch::Path* path = ways_.empty() ? asked.get() : ways_[way].path.get();
@@ -411,7 +411,7 @@ class Maker {
     const double up = a == watch::kRoll ? 1 : -1;
     o.roll_axis = a == watch::kRoll;
     if (v.found) {
-      o.off_deg = up * watch::wrap_a16(v.measured[a] - v.model[a]) * kA16;
+      o.off_deg = up * wrap_a16(v.measured[a] - v.model[a]) * kA16;
       o.measured_deg = up * v.measured[a] * kA16, o.model_deg = up * v.model[a] * kA16;
     } else {
       o.off_deg = up * v.worst * kA16;
@@ -556,6 +556,16 @@ class Maker {
       int64_t near = kSameUs;
       for (const auto& p : r_.of<kilo_rec_pack_refusal_t>(KILO_WALK_RECORD_PACK_REFUSAL))
         if (llabs(p.t_us - t) <= near) near = llabs(p.t_us - t), x.pack_mv = p.v.mv, x.need_mv = p.v.need_mv;
+    }
+    if (strcmp(reason, kilo_key_reason_name(KILO_KEY_REASON_MODEL)) == 0) {
+      int64_t near = kSameUs;
+      for (const auto& m : r_.of<kilo_rec_made_t>(KILO_WALK_RECORD_MADE)) {
+        if (m.v.ready || llabs(m.t_us - t) > near) continue;
+        near = llabs(m.t_us - t);
+        say(x.not_made, kilo_not_made_name(m.v.why_not));
+        say(x.where, r_.text(*m.item, 2));
+        x.made_value = m.v.value;
+      }
     }
     // the verdict of the move it is about: the nearest one refused at that moment
     int64_t nearest = kSameUs;

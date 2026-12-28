@@ -73,7 +73,7 @@ def replayed(rec: recording.Recording) -> Replayed:
     items = rec.items
     i = items[np.isin(items["kind"], (P.WalkRecord.RX, P.WalkRecord.TX)) &
               ((items["flags"] & (recording.OLD | recording.MADE)) == 0)]
-    i = i[np.argsort(i["at"], kind="stable")]  # in the order they were made
+    i = i[np.argsort(i["order"], kind="stable")]  # in the order they were made
     frames = np.zeros(len(i), np.dtype(structs["vb_frame"]))
     frames["tx"] = i["kind"] == P.WalkRecord.TX
     for to, of in (("t_us", "t_us"), ("at", "at"), ("n", "len"), ("msg", "msg"), ("seq", "seq")):

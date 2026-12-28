@@ -786,8 +786,7 @@ void test_the_rear_up() {
     static Rear low;
     RearGoal g;
     g.pitch_max = 58;
-    CHECK(!low.build(planner::BodyModel(), g) && low.why() != nullptr &&
-          std::strcmp(low.why(), "no stand on the hind feet and the tail that the servos hold") == 0);
+    CHECK(!low.build(planner::BodyModel(), g) && low.not_made().why == KILO_NOT_MADE_NO_STAND);
   }
   const planner::BodyModel m;
   static Rear whole, sliced, quick;
@@ -891,7 +890,7 @@ void test_the_rear_up() {
     static Rear capped;
     RearGoal g;
     g.pitch_max = kRearMinTop;
-    CHECK(!capped.build(m, g) && capped.why() != nullptr);
+    CHECK(!capped.build(m, g) && capped.not_made().why != KILO_NOT_MADE_NONE);
   }
   std::printf("engine: rear-up stand: %.1f deg nose up, the paws %.0f mm up (%.0f stretched), the muzzle %.0f, the hips "
               "%.0f; hind shoulders %.2f, knees %.2f, tail %.4f kg cm (%.0f g on the tip); legs %.0f/%.0f; the gather "

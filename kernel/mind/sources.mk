@@ -24,6 +24,7 @@ MIND_SRCS = \
 	mind/engine/skill_table.cpp \
 	mind/engine/make.cpp \
 	mind/engine/maker.cpp \
+	mind/engine/not_made.cpp \
 	mind/engine/pop.cpp \
 	mind/engine/predict.cpp \
 	mind/engine/check.cpp \
@@ -105,6 +106,7 @@ MIND_SRCS += \
 	mind/state/kilo.cpp \
 	mind/state/sensed.cpp \
 	mind/state/pose.cpp \
+	mind/state/board_head.cpp \
 	mind/state/owner.cpp \
 	mind/state/want.cpp \
 	mind/mind.cpp

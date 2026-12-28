@@ -111,12 +111,12 @@ PopGoal pop_plan(const BodyModel& m, bool on_back, bool lying_left, int16_t roll
 }
 
 bool Pop::build(const BodyModel& m, const PopGoal& goal, real start_pitch, real start_roll) {
-  why_ = nullptr;
+  why_ = NotMade();
   mirror_ = goal.left;
   real windup = clamp(goal.windup, 0, 1);
   Joints stand;
   if (!posture_joints(KILO_POSTURE_STAND, &stand)) {
-    why_ = "no standing pose";
+    why_ = NotMade(KILO_NOT_MADE_REACH);
     return false;
   }
   // every angle as the servo that plays it really reaches it (the limits, the end of its travel with
@@ -181,7 +181,7 @@ bool Pop::build(const BodyModel& m, const PopGoal& goal, real start_pitch, real 
         c = engine::head_clear_mm(m, mid);
       }
       if (c < 0) {
-        why_ = "the head would meet a front leg";
+        why_ = NotMade(KILO_NOT_MADE_HEAD_MEETS_LEG);
         return false;
       }
       head_clear_ = m_min(head_clear_, c);
@@ -198,7 +198,7 @@ bool Pop::build(const BodyModel& m, const PopGoal& goal, real start_pitch, real 
   {
     Joints rest_js;
     if (!posture_joints(KILO_POSTURE_REST, &rest_js)) {
-      why_ = "no resting pose";
+      why_ = NotMade(KILO_NOT_MADE_REACH);
       return false;
     }
     Rest lie;
@@ -282,7 +282,7 @@ bool Pop::build(const BodyModel& m, const PopGoal& goal, real start_pitch, real 
   trick_.frame_names = kNames;
   const char* p = tricks::trick_problem(trick_);
   if (p != nullptr) {
-    why_ = p;
+    why_ = NotMade(KILO_NOT_MADE_BAD_TRICK, p);
     return false;
   }
   return true;

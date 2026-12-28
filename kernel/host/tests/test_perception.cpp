@@ -63,6 +63,7 @@ struct He {
   explicit He(const ModelNumbers& n = kNumbers) : body(power::spec_moves(), n) { reading.settled = true; }
   const PerceptEvents& tell(const kilo_telemetry_t& m, double t) {
     reading.at_us = reading.heard_us = 1000000 + (uint64_t)std::llround(t * 1e6), reading.count++, reading.t = m;
+    reading.t.tick = (uint16_t)std::llround((1 + t) * 1000 / KILO_TICK_MS);
     streams::StateEstimate::run(body, reading, state::Prior(), state::Sent(), &sensed);
     streams::TouchExpect::run(body, reading, sensed, own, feels, &expected);
     streams::TouchResidual::run(body, reading, sensed, expected, &residual);
@@ -335,6 +336,68 @@ void test_touches() {
   }
 }
 
+// ---- a fall, and the seam at 180 degrees -----------------------------------------------------------
+
+// One attitude's two readings beside each other, at his back, over a side and past the vertical; and plain differences
+// where nothing is crossed.
+void test_the_difference_of_two_attitudes() {
+  struct {
+    int pitch, roll, from_pitch, from_roll, by_pitch, by_roll;
+  } const all[] = {{10, -5, 4, 3, 6, -8},          {179, -179, -179, 179, -2, 2}, {-172, 179, -174, -178, 2, -3},
+                   {178, 91, 1, 89, 1, 2},         {-168, -92, -23, -88, 11, -4}, {1, 89, 178, 91, -1, -2},
+                   {91, 178, 89, -1, 2, -1},       {-91, 3, -88, -178, -3, 1},    {0, 170, 0, -20, 0, -170}};
+  for (const auto& a : all) {
+    const PitchRoll<int32_t> d = tilt_off_a16(a.pitch * 16, a.roll * 16, a.from_pitch * 16, a.from_roll * 16);
+    CHECKF(d.pitch == a.by_pitch * 16 && d.roll == a.by_roll * 16, "%d %d from %d %d: %g %g", a.pitch, a.roll, a.from_pitch, a.from_roll,
+           d.pitch / 16.0, d.roll / 16.0);
+    const PitchRoll<double> e = tilt_off_deg(a.pitch, a.roll, a.from_pitch, a.from_roll);
+    CHECK(e.pitch == a.by_pitch && e.roll == a.by_roll);
+  }
+}
+
+// As the board reads him turned about his length by `roll`: past a side his pitch is reflected, past his back it goes round.
+Trace& over(Trace& tr, double seconds, Shape roll, uint16_t flags, int mode) {
+  const size_t from = tr.rows.size();
+  tr.add(seconds, nullptr, nullptr, flags, mode);
+  for (size_t i = from; i < tr.rows.size(); i++) {
+    const double r = std::remainder(roll((double)(i - from) * kImuDt) + tr.rng.uniform(-0.3, 0.3), 360), p = 2 + tr.rng.uniform(-0.3, 0.3);
+    tr.rows[i].m.roll = a16(r), tr.rows[i].m.pitch = a16(std::fabs(r) > 90 ? 180 - p : p);
+  }
+  return tr;
+}
+
+void test_a_fall_is_not_a_hand() {
+  const uint16_t held = KILO_TELEMETRY_FLAGS_SERVOS_POWERED;
+  const auto tumbles = [&](Trace& tr) {  // over a side in 0.4 s, the board says so past [fall] deg, on to his back
+    tr.add(4);
+    over(tr, 0.4, [](double u) { return 200 * u; }, held, KILO_MODE_IDLE);
+    over(tr, 1, [](double u) { return 80 + 108 * std::fmin(1, u / 0.5) + 6 * std::sin(kPi2 * 1.5 * u); }, held, KILO_MODE_FALLEN);
+  };
+  {  // the tumble, the rocking on his back across the seam, the legs laid down: nobody has him, and he lies limp then
+    Trace tr(20);
+    tumbles(tr);
+    over(tr, 2, [](double u) { return 188 - 10 * std::sin(kPi2 * 0.8 * u) * std::exp(-u); }, held, KILO_MODE_FALLEN);
+    over(tr, 4, [](double) { return 180.0; }, 0, KILO_MODE_LIMP);
+    He det;
+    CHECK(count(tr.run(det), Percept::PickedUp) == 0 && !det.feels.picked_up() && !det.expected.fall && det.sensed.still.calm(det.reading.at_us, 1000000));
+  }
+  {  // turned up again while the reflex holds him: a hand
+    Trace tr(21);
+    tumbles(tr);
+    CHECK(tr.rows.size() > 0);
+    over(tr, 2, [](double u) { return 188 * std::fmax(0, 1 - u); }, held, KILO_MODE_FALLEN);
+    He det;
+    CHECK(count(tr.run(det), Percept::PickedUp) == 1 && det.feels.picked_up());
+  }
+  {  // on his side, held up by his servos and nobody saying that he fell: the fall explains it no longer than the board takes
+    Trace tr(22);
+    tr.add(4);
+    over(tr, 2, [](double u) { return std::fmin(80, 200 * u); }, held, KILO_MODE_IDLE);
+    He det;
+    CHECK(count(tr.run(det), Percept::PickedUp) == 1);
+  }
+}
+
 // ---- what is so now, and the seconds' largest ------------------------------------------------------
 
 void test_what_is_so_now() {
@@ -485,6 +548,8 @@ int main() {
   test_ranges();
   test_quiet_and_tilts();
   test_touches();
+  test_the_difference_of_two_attitudes();
+  test_a_fall_is_not_a_hand();
   test_what_is_so_now();
   test_stillness();
   test_the_floor_under_his_nose();
