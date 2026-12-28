@@ -18,23 +18,32 @@ struct Sent {
   kilo_pose_t key{};  // legs (a16 joints, or q2 feet: its JOINT_* flags), head, the expected attitude, support
   // Leg joint `k` of the key (canonical 3..10, shoulders then knees; degrees), when that leg is in joint mode.
   bool joint_deg(int k, double* deg) const;
-  // A frame the link sent; now_tick: the last reading's. Only POSE and SET_HEAD tell it anything.
-  void on_sent(uint64_t at, uint8_t type, const uint8_t* payload, uint8_t len, uint16_t now_tick);
+  // A frame the link sent; now: the last reading. Only POSE and SET_HEAD tell it anything.
+  void on_sent(uint64_t at, uint8_t type, const uint8_t* payload, uint8_t len, const kilo_telemetry_t& now);
 
   // Where the commands have him at a tick.
   struct Way {
     uint16_t tick = 0;
     double pan = 0, tilt = 0;  // degrees; a head joint left to the posture stays where it was last commanded
     double ahead_mm = 0;       // since the start, by the feet on the ground through both of two keys that give feet
+    // What the keys themselves say of the joints: `given`, a bit each: kPan, kTilt, kTail, kLegs. The others are the
+    // board's own (a posture's), which no command tells.
+    uint8_t given = 0;
+    uint8_t flags = 0;         // the key's: which legs are joints (else feet), and whether the way to it is eased
+    int16_t tail = 0;          // a16
+    int16_t leg[8] = {};       // as POSE has them
   };
+  static constexpr uint8_t kPan = 1, kTilt = 2, kTail = 4, kLegs = 8;
   Way at(uint16_t tick) const;  // on a straight line between two ways; before the oldest and after the newest: that one
+  // The two ways a tick lies between and how far along, 0 to 1; after the newest: that one twice. False: before the oldest.
+  bool between(uint16_t tick, const Way** a, const Way** b, double* u) const;
 
  private:
   static constexpr int kWays = 32;  // the keys the board queues, the servos' dead time, and room
   Way ways_[kWays];
   int n_ = 0;
   int16_t held_[2] = {KILO_HEAD_NOT_HELD, KILO_HEAD_NOT_HELD};  // the last SET_HEAD's (it is refreshed)
-  Way begin(uint16_t now_tick);  // where a command arriving now starts from
+  Way begin(const kilo_telemetry_t& now);  // where a command arriving now starts from
   void add(const Way& w);
 };
 

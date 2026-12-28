@@ -123,7 +123,8 @@ class Recording {
   bool senses() const { return format_ >= 19; }  // STILL, RANGE, EXPOSURE, CAMERA_COUNTERS: he records them himself
   // PERCEPT, OWN_MOVE, CARD, WAY_TIPS, TOO_FAST, and a reason's code for every refusal of a flash, a key and the
   // self-measurement: an older one had these in its log's words or not at all, and none of them is a count of zero.
-  bool reasons() const { return format_ >= 21; }
+  bool reasons() const { return format_ >= 22; }
+  bool checks() const { return format_ >= 21; }  // BOARD_CLOCK .. SIGHT_RESIDUAL: his sources against each other
   bool bare() const { return bare_; }            // host.walk_format 1
 
   const uint8_t* payload(const Item& i) const { return bytes_.data() + i.at; }

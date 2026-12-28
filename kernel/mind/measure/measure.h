@@ -131,7 +131,7 @@ class Measure {
   const perception::Stillness& still_;
   MeasureObserver* obs_ = nullptr;
   Script script_;
-  engine::BodyClock clock_est_;
+  BodyClock clock_est_;
 
   Phase phase_ = Phase::Idle;
   uint32_t grant_ = 0;  // its hold of the body (state/owner.h)

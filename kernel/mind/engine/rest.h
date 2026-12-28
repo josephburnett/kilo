@@ -204,6 +204,8 @@ WorstLoad worst_load(const BodyModel& m, Servos s, const Joints& j, const Rest& 
 // The same standing on all four feet under the shoulders at body height h (mm; STANCE's IK stand, a walk's
 // stance): the load a walk starts from (the walker logs it at each start against hold_kgcm).
 WorstLoad stance_load(const BodyModel& m, real h);
+// A foot at (x, z) (mm, z down) under its shoulder as the leg's two joints (deg, as POSE and the board have them).
+void leg_joints(const BodyModel& m, int leg, real x, real z, real* shoulder, real* knee);
 Joints stance_joints(const BodyModel& m, real h);  // that stand's joints
 // TELEMETRY's pitch (nose DOWN +) and roll (right side up +) at rest r, degrees.
 real telemetry_pitch(const BodyModel& m, const Rest& r);

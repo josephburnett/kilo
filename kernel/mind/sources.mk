@@ -3,6 +3,7 @@
 MIND_SRCS = \
 	mind/util/fmt.cpp \
 	mind/util/log.cpp \
+	mind/link/body_clock.cpp \
 	mind/link/body_reading.cpp \
 	mind/link/body_state.cpp \
 	mind/link/consts.cpp \
@@ -146,3 +147,9 @@ MIND_SRCS += \
 	mind/intent/table.cpp \
 	mind/intent/estimate.cpp \
 	mind/intent/intent.cpp
+
+# His sources held against each other (cross/): the stages and what they read.
+MIND_SRCS += \
+	mind/cross/samples.cpp \
+	mind/cross/turn.cpp \
+	mind/cross/checks.cpp

@@ -45,6 +45,7 @@
 #ifndef KILO_MIND_ENGINE_WALKER_H
 #define KILO_MIND_ENGINE_WALKER_H
 #include <stdint.h>
+#include "link/body_clock.h"
 #include "link/serial_link.h"
 #include "engine/heading.h"
 #include "perception/stillness.h"
@@ -67,9 +68,6 @@ using planner::ErrorTracker;
 constexpr int kLookahead = KILO_POSE_LOOKAHEAD_TICKS;
 // The pose feed's numbers (spec [loops.feed], which says what each is); the self-measurement's stream
 // (measure/measure.h) and the trick player go by the same.
-constexpr int kClockWindow = KILO_LOOP_FEED_CLOCK_WINDOW_FRAMES;
-constexpr int64_t kClockBehindUs = KILO_LOOP_FEED_CLOCK_BEHIND_TICKS * (int64_t)kTickUs;
-constexpr int kClockResetFrames = KILO_LOOP_FEED_CLOCK_RESET_FRAMES;
 constexpr uint64_t kLateWakeUs = KILO_LOOP_FEED_LATE_WAKES * kTickUs;
 constexpr uint64_t kSetStreamWaitUs = KILO_LOOP_FEED_STREAM_RATE_MS * 1000u;
 constexpr uint64_t kStanceWaitUs = KILO_LOOP_FEED_STANCE_MS * 1000u;
@@ -79,32 +77,6 @@ constexpr uint64_t kHandoverTimeoutUs = KILO_LOOP_FEED_WALK_HANDOVER_MS * 1000u;
 constexpr uint64_t kQueueWaitUs = KILO_LOOP_FEED_WALK_QUEUE_MS * 1000u;
 constexpr int kSnaps = kLookahead + 3;         // the solver as it was before each of the last ticks (halt)
 constexpr int kReplanAheadTicks = KILO_LOOP_FEED_REPLAN_AHEAD_TICKS;
-
-// The body's tick, estimated from TELEMETRY arrival times (the body's
-// clock): body time = local time + the largest (tick x 20 ms - arrival)
-// of the window, the least delayed frame; restarted from the newest frames
-// when kClockResetFrames in a row are more than kClockBehindUs below that maximum
-// (the body's tick fell back after a stall of its loop).
-class BodyClock {
- public:
-  void reset();
-  // One TELEMETRY: its u16 tick and arrival (us). Returns the tick unwrapped.
-  int64_t add(uint16_t raw_tick, uint64_t rx_us);
-  // The body's tick (fractional) at local time t_us; false before any TELEMETRY.
-  bool now(uint64_t t_us, double* tick) const;
-  int64_t tick() const { return tick_; }
-  uint32_t resets() const { return resets_; }
-
- private:
-  int64_t offs_[kClockWindow] = {};  // tick x 20 ms - arrival, us; a ring
-  int head_ = 0, n_ = 0;
-  bool has_raw_ = false;
-  uint16_t raw_ = 0;
-  int64_t max_ = 0;
-  int below_ = 0;
-  int64_t tick_ = 0;
-  uint32_t resets_ = 0;
-};
 
 // POSE for one solved tick: four feet (quarter mm), the head left to
 // IDLE; the attitude the model predicts TELEMETRY reads (the plan's, on the

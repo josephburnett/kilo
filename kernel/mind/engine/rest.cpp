@@ -657,15 +657,17 @@ WorstLoad worst_load(const BodyModel& m, Servos s, const Joints& j, const Rest& 
   return w;
 }
 
+void leg_joints(const BodyModel& m, int leg, real x, real z, real* sh, real* kn) {
+  real t1 = 0, t2 = 0;
+  m.ik(leg, x, z, &t1, &t2);
+  const real sigma = planner::kFront[leg] ? (real)1 : (real)-1;  // which way the knee points
+  *sh = -planner::degrees(t1);
+  *kn = -(planner::degrees(t2) - sigma * 90);
+}
+
 Joints stance_joints(const BodyModel& m, real h) {
   Joints j = {};
-  for (int leg = 0; leg < planner::kLegs; leg++) {
-    real t1 = 0, t2 = 0;
-    m.ik(leg, 0, h, &t1, &t2);
-    real sigma = planner::kFront[leg] ? (real)1 : (real)-1;
-    j.a[3 + leg] = -planner::degrees(t1);
-    j.a[7 + leg] = -(planner::degrees(t2) - sigma * 90);
-  }
+  for (int leg = 0; leg < planner::kLegs; leg++) leg_joints(m, leg, 0, h, &j.a[3 + leg], &j.a[7 + leg]);
   return j;
 }
 

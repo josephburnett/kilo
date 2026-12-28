@@ -27,12 +27,11 @@ void foot_of(const BodyModel& m, int leg, real sh, real kn, real* x, real* z) {
 
 // ...and back (paw.cpp's angles()); false outside the leg's reach.
 bool angles_of(const BodyModel& m, int leg, real x, real z, int* sh, int* kn) {
-  real t1, t2;
-  bool ok = m.reachable(x, z);
-  m.ik(leg, x, z, &t1, &t2);
-  *sh = round_i(-degrees(t1));
-  *kn = round_i(-(degrees(t2) - sigma(leg) * 90));
-  return ok;
+  real s, k;
+  leg_joints(m, leg, x, z, &s, &k);
+  *sh = round_i(s);
+  *kn = round_i(k);
+  return m.reachable(x, z);
 }
 
 Joints joints_of(const tricks::Keyframe& f) {

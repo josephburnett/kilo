@@ -1,0 +1,33 @@
+// turn: turning as the gyro and the head's keys say it: which way is up after a turn, and how a picture moves with the
+// camera. Angles in degrees, pitch and roll as TELEMETRY has them (nose down +, right side up +), yaw + left.
+#ifndef KILO_MIND_CROSS_TURN_H
+#define KILO_MIND_CROSS_TURN_H
+#include "cross/samples.h"
+
+namespace kilo {
+namespace cross {
+
+// A direction in the sensor's axes (x back, y right, z up): up, as its accelerometer has it at rest.
+struct Up {
+  double x = 0, y = 0, z = 1;
+};
+Up up_of(double pitch_deg, double roll_deg);
+void attitude_of(const Up& u, double* pitch_deg, double* roll_deg);
+// Up after he turned at these rates for dt_s.
+Up carried(const Up& u, double dt_s, const double rate[3]);
+// Up at `from_us` carried by the samples to to_us. False: they do not say.
+template <class S>
+bool carry(const S& s, double from_us, double to_us, double gap_us, Up* u) {
+  return over(s, from_us, to_us, gap_us, [u](double dt, const double* rate) { *u = carried(*u, dt, rate); });
+}
+// How far `read` is tipped from `expected`: about his side axis (pitch) and his long one (roll).
+void apart(const Up& read, const Up& expected, double* pitch_deg, double* roll_deg);
+
+// How a picture moves (deg: to the right, down, clockwise as seen) when the body turned by `body` (pitch, roll, yaw) and the
+// head from (pan0, tilt0) to (pan1, tilt1): pan + left, tilt + nose up. The camera looks along the head.
+void picture_turn(const double body[3], double pan0, double tilt0, double pan1, double tilt1, double out[3]);
+
+}  // namespace cross
+}  // namespace kilo
+
+#endif

@@ -20,6 +20,12 @@ def rates(sink: str = "card") -> dict[str, float]:
     return dict(sorted(out.items(), key=lambda kv: -kv[1]))
 
 
+def of_camera(name: str, seen: frozenset[str] = frozenset()) -> bool:
+    """Whether there is no such stream without the camera."""
+    s = STREAMS.get(name)
+    return s is not None and (s.source == "camera" or any(of_camera(n, seen | {name}) for n in s.of if n not in seen and n != name))
+
+
 def card_room(partition: int) -> int:
     """The bytes of recordings a partition of this size keeps (kernel/mind/record/saver.cpp, its scan)."""
     least = P.HOST_RECORD_CARD_CAP_MB << 20
@@ -32,9 +38,9 @@ def card_minutes(partition: int) -> tuple[float, float]:
     loops.sight.shed_reduced_pct of it), and without a camera."""
     r = rates()
     whole = sum(r.values())
-    pictures = sum(r.get(n, 0) for n in PICTURES)
+    seen = sum(v for n, v in r.items() if of_camera(n))
     room = card_room(partition)
-    return room * P.LOOP_SIGHT_SHED_REDUCED_PCT / 100 / whole / 60, room / (whole - pictures) / 60
+    return room * P.LOOP_SIGHT_SHED_REDUCED_PCT / 100 / whole / 60, room / (whole - seen) / 60
 
 
 def unread() -> list[str]:

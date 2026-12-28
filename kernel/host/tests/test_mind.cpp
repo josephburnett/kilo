@@ -1374,12 +1374,17 @@ void test_body_reading_after_each_boot() {
 // asks, and ahead by the planted feet of a walk alone.
 void test_his_way_by_the_commands() {
   state::Sent s;
-  auto pose = [&s](uint16_t tick, uint16_t now, double pan, int x_mm, uint8_t support, uint8_t flags) {
+  auto reading = [](uint16_t tick) {
+    kilo_telemetry_t t = {};
+    t.tick = tick;
+    return t;
+  };
+  auto pose = [&](uint16_t tick, uint16_t now, double pan, int x_mm, uint8_t support, uint8_t flags) {
     kilo_pose_t p = {};
     p.tick = tick, p.flags = flags, p.support = support;
     p.head[0] = (int16_t)(pan * 16), p.head[1] = (int16_t)KILO_HEAD_NOT_HELD;
     for (int leg = 0; leg < 4; leg++) p.leg[2 * leg] = (int16_t)(x_mm * 4), p.leg[2 * leg + 1] = 300;
-    s.on_sent(0, KILO_MSG_POSE, (const uint8_t*)&p, sizeof p, now);
+    s.on_sent(0, KILO_MSG_POSE, (const uint8_t*)&p, sizeof p, reading(now));
   };
   pose(65530, 65520, 0, 0, 0xF, 0);
   pose(4, 65525, 10, -20, 0xF, 0);  // ten ticks on, past the tick's wrap: the feet go back 20 mm
@@ -1391,7 +1396,7 @@ void test_his_way_by_the_commands() {
   kilo_set_head_t h = {};
   h.mode = KILO_HEAD_MODE_HOLD;
   h.pan = -30 * 16, h.tilt = (int16_t)KILO_HEAD_NOT_HELD, h.max_speed_dps = 60;  // 60 deg: a second
-  for (uint16_t now : {200, 210}) s.on_sent(0, KILO_MSG_SET_HEAD, (const uint8_t*)&h, sizeof h, now);  // (refreshed)
+  for (uint16_t now : {200, 210}) s.on_sent(0, KILO_MSG_SET_HEAD, (const uint8_t*)&h, sizeof h, reading(now));  // (refreshed)
   CHECK(s.at(200).pan == 30 && std::fabs(s.at(226).pan) < 1.2 && s.at(251).pan == -30);
 }
 

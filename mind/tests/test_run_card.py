@@ -433,11 +433,11 @@ def test_frames_the_board_left_out_are_counted():
 
 
 def test_what_did_not_get_onto_the_card_is_counted_where_it_is_recorded():
-    """CARD (host.walk_format 21): BEHIND said each minute is one time; an older recording has no such count at all,
+    """CARD (host.walk_format 22): BEHIND said each minute is one time; an older recording has no such count at all,
     never one of zero."""
     counts = {"times the saving fell behind": 2, "card calls that failed": 1, "card calls too slow": 1,
               "blocks lost before they were saved": 7, "flash results not on the card": 1}
-    for fmt in (20, 21):
+    for fmt in (21, 22):
         t = Tape(boot=5)
         t.typed(0, P.WalkRecord.START, P.RecStart(walk_format=fmt))
         for at, event, more in ((40, "BEHIND", {"why": int(P.CardWhy.CALLS_FAIL)}), (100, "BEHIND", {}), (130, "SAVING_AGAIN", {}),
@@ -446,8 +446,8 @@ def test_what_did_not_get_onto_the_card_is_counted_where_it_is_recorded():
             t.typed(at * S, P.WalkRecord.CARD, P.RecCard(event=int(P.CardEvent[event]), **more), {"what": "writing blocks"})
         c = card.of_stream(t.stream())
         got = {h["what"]: h["count"] for h in c["health"] if h["what"] in counts}
-        assert got == (counts if fmt == 21 else {})
-        if fmt == 21:
+        assert got == (counts if fmt == 22 else {})
+        if fmt == 22:
             assert health(c, "card calls too slow")["worst"] == 240
             assert "calls_fail" not in health(c, "card calls too slow")["detail"].lower()
 

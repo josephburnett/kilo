@@ -89,6 +89,8 @@ TESTS += test_camera
 TESTS += test_vision
 # What he senses and makes of it, whole in the recording: how still, how far off (tests/check_senses.py: with the board).
 TESTS += test_senses
+# His sources against each other (cross/, learn/lag.h): made motions with known errors, and a recording of one.
+TESTS += test_cross
 # How the camera exposes, in the recording.
 TESTS += test_exposure
 # The picture's own motion (vision/self_motion): made pictures moved by known amounts, at both sizes.
@@ -176,7 +178,7 @@ DBL := -DKILO_PLANNER_DOUBLE -Dkilo=kilo_exact
 LIB_OBJS := $(CORE_CXX:%.cpp=$(B)/pic/%.o) $(CORE_C:%.c=$(B)/pic/%.o) $(B)/pic/host/core/core.o $(B)/pic/host/core/sense.o $(B)/pic/host/core/replay.o $(B)/pic/host/core/asked.o \
             $(B)/pic/dbl/host/core/exact.o $(B)/pic/dbl/host/core/play.o $(B)/pic/dbl/host/core/fit.o $(EXACT_SRCS:%.cpp=$(B)/pic/dbl/%.o) \
             $(READER_SRCS:%.cpp=$(B)/pic/%.o) $(B)/pic/host/core/recording.o $(B)/pic/host/core/falls.o $(B)/pic/host/core/run_card.o \
-            $(LEARN_SRCS:%.cpp=$(B)/pic/%.o) $(B)/pic/host/core/learn.o
+            $(LEARN_SRCS:%.cpp=$(B)/pic/%.o) $(B)/pic/host/core/learn.o $(B)/pic/host/core/cross.o
 FRZ_OBJS := $(LIB_OBJS:$(B)/pic/%=$(B)/frz/%)
 PIC := -fPIC -fno-semantic-interposition
 # What the laptop read of the headers' structs (mind/kilo/core/header.py), checked by the compiler in both
@@ -184,7 +186,7 @@ PIC := -fPIC -fno-semantic-interposition
 HEADER_PY := $(REPO)/mind/kilo/core/header.py
 LAYOUT := $(B)/gen/layout.cpp
 LAYOUT_OBJS := $(B)/pic/gen/layout.o $(B)/pic/dbl/gen/layout.o
-$(LAYOUT): $(HEADER_PY) core/core.h core/recording.h core/learn.h $(PROTOCOL)/c/kilo_model.h $(addprefix $(KERNEL)/mind/,record/reader.h record/old_text.h planner/model.h engine/gait.h engine/solve.h)
+$(LAYOUT): $(HEADER_PY) core/core.h core/recording.h core/learn.h core/cross.h $(PROTOCOL)/c/kilo_model.h $(addprefix $(KERNEL)/mind/,record/reader.h record/old_text.h planner/model.h engine/gait.h engine/solve.h)
 	$(PYTHON) $(HEADER_PY) core $@
 	@touch $@
 $(LAYOUT_OBJS): $(LAYOUT)
@@ -304,12 +306,16 @@ $(B)/bench_walks: tests/bench_walks.cpp $(CORE_OBJS)
 # The picture's own motion, a pair of pictures.
 $(B)/bench_self_motion: tests/bench_self_motion.cpp $(CORE_OBJS)
 	$(CXX) $(CXXFLAGS) $< $(CORE_OBJS) -o $@
-benches: $(B)/bench_engine $(B)/bench_noise $(B)/bench_walks $(B)/bench_self_motion
+# The checks of his sources against each other.
+$(B)/bench_cross: tests/bench_cross.cpp $(CORE_OBJS)
+	$(CXX) $(CXXFLAGS) $< $(CORE_OBJS) -o $@
+benches: $(B)/bench_cross $(B)/bench_engine $(B)/bench_noise $(B)/bench_walks $(B)/bench_self_motion
 bench: benches
 	$(B)/bench_engine
 	$(B)/bench_noise
 	$(B)/bench_walks
 	$(B)/bench_self_motion
+	$(B)/bench_cross
 
 # ---- freestanding check -----------------------------------------------------
 # Only the compiler's own headers (stdint.h, stddef.h, stdarg.h), no libc's;

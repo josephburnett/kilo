@@ -21,11 +21,37 @@ const uint8_t* bytes(const Packed& p, uint32_t* n) {
 Worker::Worker(Clock& clock, camera::Camera& camera, const state::Body& body)
     : clock_(clock), camera_(camera), numbers_(body.numbers), runner_(clock, body, notes_) {}
 
+void Worker::heard(const cross::Sample& s) {
+  FromBody* b = body_.claim();
+  if (b == nullptr) return;
+  b->type = 0;
+  b->sample = s;
+  body_.publish();
+}
+
+void Worker::said(uint8_t type, const uint8_t* payload, uint8_t len, const kilo_telemetry_t& now) {
+  FromBody* b = len <= sizeof(FromBody::payload) ? body_.claim() : nullptr;
+  if (b == nullptr) return;
+  b->type = type;
+  b->len = len;
+  mem_copy(b->payload, payload, len);
+  b->now = now;
+  body_.publish();
+}
+
+void Worker::take_body() {
+  for (const FromBody* b; (b = body_.front()) != nullptr; body_.pop()) {
+    if (b->type == 0) samples_.add(b->sample);
+    else sent_.on_sent(0, b->type, b->payload, b->len, b->now);
+  }
+}
+
 bool Worker::step() {
   // busy first, then the look at closed: a close() that finds it idle knows no frame is taken after it
   __atomic_store_n(&busy_, 1u, __ATOMIC_SEQ_CST);
   camera::Frame f;
   bool any = __atomic_load_n(&closed_, __ATOMIC_SEQ_CST) == 0 && camera_.hold(last_seq_, &f);
+  take_body();
   if (any) {
     last_seq_ = f.seq;
     notes_.put(KILO_WALK_RECORD_FRAME, kilo_rec_frame_t{f.seq, (uint32_t)f.t_us, (uint32_t)(f.t_us >> 32)});
@@ -34,8 +60,14 @@ bool Worker::step() {
     if (runner_.run<streams::Reduce>(f.seq, next, reduced_.claim(), f)) {
       reduced_.publish();
       const Reduced* before = reduced_.back(1);
-      if (before != nullptr && runner_.run<streams::SelfMotion>(f.seq, next, motion_.claim(), *reduced_.back(0), *before, work_))
+      if (before != nullptr && runner_.run<streams::SelfMotion>(f.seq, next, motion_.claim(), *reduced_.back(0), *before, work_)) {
         motion_.publish();
+        const SelfMotionResult* m = motion_.back(1);
+        if (m != nullptr && runner_.run<streams::SightCheck>(m->motion.seq, next, &sight_, *m, samples_, sent_) && sight_.any) {
+          notes_.put(KILO_WALK_RECORD_SIGHT_EXPECTED, sight_.expected);
+          if (sight_.seen) notes_.put(KILO_WALK_RECORD_SIGHT_RESIDUAL, sight_.residual);
+        }
+      }
     }
     if (raw_every_.due(f.t_us) && runner_.run<streams::RawPack>(f.seq, next, raw_.claim(), f)) {
       raw_.publish();
