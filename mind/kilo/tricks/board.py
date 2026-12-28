@@ -72,11 +72,11 @@ class Board:
 
     def _recorded(self, sent: list) -> None:
         """A recorded play's keys as its mind sent them: (s from the play's first tick, the key's tick from it,
-        flags, support, leg a16 x 8, head a16 x 3, pitch a16, roll a16), each sent at that time."""
+        flags, support, leg a16 x 8, head a16 x 3, pitch a16, roll a16), each sent at that time, as today's board takes them (P.POSE_OLD_FLAGS)."""
         self.at = []
         for at, tick, flags, support, leg, head, pitch, roll in sent:
             self.at.append(float(at))
-            self.keys.append((int(tick), P.Pose(epoch=self.epoch, tick=0, flags=int(flags), leg=list(leg),
+            self.keys.append((int(tick), P.Pose(epoch=self.epoch, tick=0, flags=int(flags) & ~P.POSE_OLD_FLAGS, leg=list(leg),
                                                 head=list(head), pitch=int(pitch), roll=int(roll),
                                                 support=int(support))))
         self.end = max(k for k, _ in self.keys)

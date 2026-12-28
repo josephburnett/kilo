@@ -63,6 +63,7 @@ pose_lookahead_ticks = 3       # how far ahead of the body's tick the mind strea
 settling_proto_minor = 8       # boards of this protocol minor and later say when their attitude is not to be believed yet, and that he is down whatever the mode names (TELEMETRY flags SETTLING, DOWN)
 pose_hold_ticks = 5            # the last key reached and none queued: hold this long before the swing feet settle (100 ms)
 pose_settle_q2 = 8             # ...then a swing foot goes down to the ground this far a tick, in quarter mm (2 mm)
+pose_old_flags = 16            # flags POSE had once and has no more: the balance's (till protocol 3.4; the support each key declares says it since). A recording keeps them as they were sent; whoever hands a recorded key to today's board takes them off, for it refuses a flag it does not know
 pose_max_ahead_ticks = 250     # a key at most this far ahead of the body's tick (5 s): a slow move may be one key
 heartbeat_idle_ms = 100        # mind sends HEARTBEAT after this long with nothing sent
 mind_alive_ms = 1000           # ...but only while its asyncio loop proved alive within this

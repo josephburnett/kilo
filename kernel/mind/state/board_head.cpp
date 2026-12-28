@@ -41,7 +41,9 @@ void BoardHead::pose(const kilo_pose_t& p) {
   board::Body& b = of(body_);
   not_limp();  // (it takes a pose from a posture alone)
   b.epoch = p.epoch;
-  board::body_pose(b, reinterpret_cast<const uint8_t*>(&p));
+  kilo_pose_t key = p;
+  key.flags &= (uint8_t)~KILO_POSE_OLD_FLAGS;  // (an older mind's, out of a recording)
+  board::body_pose(b, reinterpret_cast<const uint8_t*>(&key));
   if (board::arbiter_idle_posture(b.arb) == board::POSTURE_STANCE) guess_ = false;
 }
 
