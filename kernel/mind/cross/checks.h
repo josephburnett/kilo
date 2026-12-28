@@ -1,6 +1,7 @@
 // checks: his sources held against each other, on Kilo as he runs and over a recording (protocol/streams.toml): each
 // check says what one source should read given the others (*_EXPECTED) and what is left (*_RESIDUAL). They watch and
-// record; nothing he does depends on them, but for board_clock: every reader goes by when it says a reading was taken. What each source is off by is the model's ([sources]), the checks' own
+// record; nothing he does depends on them, but for board_clock (every reader goes by when it says a reading was taken) and
+// settle (settle.h: whether its attitude is to be believed yet). What each source is off by is the model's ([sources]), the checks' own
 // numbers [loops.cross]; how late a source is they are told, not asked: learn/lag.h measures it from what they recorded.
 //
 //   board_clock   every TELEMETRY: when it was taken by the mind's clock (its tick, on the arrival of the least delayed
@@ -37,7 +38,6 @@ struct BoardProto {
 
 struct BoardClock {
   BodyClock clock;
-  bool settled = false;   // the last reading's attitude is to be believed
   uint64_t heard_us = 0;  // the last reading's arrival
   int64_t taken_us = 0;   // ... and when its tick was
   // since the record before
@@ -52,11 +52,8 @@ struct BoardClock {
   int64_t taken_of(int64_t tick) const { return taken_us + (tick - clock.tick()) * (int64_t)kTickUs; }
   kilo_rec_board_clock_t record() const;
 };
-void board_clock(const state::Body& body, const state::Reading& reading, const BoardProto& board, BoardClock* out);
-// What the clock says of the reading it was just given, in the reading: when it was taken, which everything goes by, and
-// whether its attitude is to be believed. For some seconds after the board starts it is another than the gyro says: the
-// sensor's own processor finds level first. The board says so itself (flag SETTLING); of one that does not
-// (BoardProto), by the ticks since its start (spec sources.gyro.attitude_settle_ms).
+void board_clock(const state::Body& body, const state::Reading& reading, BoardClock* out);
+// When the reading the clock was just given was taken, in the reading: what everything goes by.
 void time_reading(const BoardClock& clock, state::Reading* reading);
 
 struct Tilt {

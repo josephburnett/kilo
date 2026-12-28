@@ -158,4 +158,5 @@ MIND_SRCS += \
 MIND_SRCS += \
 	mind/cross/samples.cpp \
 	mind/cross/turn.cpp \
-	mind/cross/checks.cpp
+	mind/cross/checks.cpp \
+	mind/cross/settle.cpp

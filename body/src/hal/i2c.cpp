@@ -15,9 +15,9 @@
 #define SPIN_LIMIT 3000
 // Per tick period: every wait (act() and the STOP) is charged to a budget
 // that app/main.cpp refills at the start of each tick (and i2c_init, and
-// each MPU init step). 17000 passes is about 9.6 ms, twice the I2C of a
-// healthy busy tick (IMU FIFO count and up to two packets, the 16-channel
-// PCA burst and a PCA_READ: about 210 byte times, 4.8 ms). A slow (not dead)
+// each MPU init step). 17000 passes is about 9.6 ms, three times the I2C of a
+// healthy busy tick (the IMU's FIFO count, two packets and the 16-channel PCA
+// burst: about 135 byte times, 3.1 ms). A slow (not dead)
 // bus therefore costs at most ~10 ms per tick instead of overrunning it: an
 // action that runs out mid-transfer ends as I2C_TIMEOUT (bus recovered), and
 // a transfer begun with the budget spent is refused as I2C_BUDGET without

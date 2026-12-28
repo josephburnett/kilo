@@ -69,6 +69,8 @@ static void run_tick(void) {
   if (imu_present && !b.imu_fault && !imu_reinit) {
     in.imu = mpu_fifo_read(g_pkt);
     if (in.imu == IMU_FRESH && !attitude_from_packet(g_pkt, in.att)) in.imu = IMU_NONE;
+  } else {
+    mpu_not_read();
   }
   times_lap(KILO_BOARD_STAGE_IMU_READ);
   // 3. Goals that arrived during the IMU read.

@@ -31,7 +31,7 @@ int main() {
   r.t.flags = KILO_TELEMETRY_FLAGS_STREAM;
   timed("board_clock", streams::BoardClock::kBudgetUs, [&](int i) {
     r.heard_us = 1000000 + (uint64_t)i * 20000, r.count++, r.t.tick = (uint16_t)i;
-    streams::BoardClock::run(body, r, BoardProto(), &clock);
+    streams::BoardClock::run(body, r, &clock);
   });
   for (int i = 0; i < Samples::kKept; i++) {
     Sample s;
@@ -43,6 +43,12 @@ int main() {
     p.leg[1] = p.leg[3] = p.leg[5] = p.leg[7] = (int16_t)(320 + i % 5);
     sent.on_sent(0, KILO_MSG_POSE, (const uint8_t*)&p, sizeof p, r);
   }
+  Settle settling;
+  timed("settle", streams::Settle::kBudgetUs, [&](int i) {  // (waiting, and each held against its sample)
+    r.t.flags = KILO_TELEMETRY_FLAGS_SETTLING, r.t.tick = (uint16_t)(clock.clock.tick() + (i & 1));
+    streams::Settle::run(body, r, samples, clock, {KILO_SETTLING_PROTO_MINOR}, &settling);
+    r.t.flags = KILO_TELEMETRY_FLAGS_STREAM, r.t.tick = (uint16_t)clock.clock.tick();
+  });
   Tilt tilt;
   timed("tilt_check", streams::TiltCheck::kBudgetUs, [&](int) {
     tilt.from_any = true, tilt.from_us = clock.taken_us - 400000;  // (a whole window at each)

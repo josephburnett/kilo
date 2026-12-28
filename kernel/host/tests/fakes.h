@@ -156,7 +156,7 @@ struct WatchRig : LoopRig, public watch::Watch {
     reading.heard_us = link.state().telemetry_at_us;
     reading.count++;
     reading.t = link.state().telemetry;
-    cross::board_clock(body_, reading, {}, &board);
+    cross::board_clock(body_, reading, &board);
     cross::time_reading(board, &reading);
     reading.settled = true;
     return reading;

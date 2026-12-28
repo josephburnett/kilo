@@ -157,7 +157,7 @@ std::vector<Tilt> run_tilt(const Rocking& he, bool still, const ModelNumbers& n 
     if (tick % 2 == 0) {
       state::Reading r;
       r.heard_us = at, r.count = ++count, r.t = he.telemetry(tick, still);
-      board_clock(b, r, {}, &clock);
+      board_clock(b, r, &clock);
       samples.add(sample_of(r.t, clock.clock.tick(), clock.taken_us));
       tilt_check(b, r, samples, clock, &tilt);
       if (tilt.any()) out.push_back(tilt);
@@ -260,8 +260,7 @@ void test_board_clock() {
   const auto read = [&](int tick, uint64_t at) {
     state::Reading r;
     r.heard_us = at, r.count = ++count, r.t.tick = (uint16_t)tick;
-    board_clock(b, r, {}, &c);
-    time_reading(c, &r);
+    board_clock(b, r, &c);
     return r;
   };
   // each comes 1 ms after its tick is due; tick 40 waits 25 ms in the line and is read with tick 41
@@ -281,29 +280,99 @@ void test_board_clock() {
   CHECK(c.tick_of((uint16_t)(k + 1)) == k + 1 && c.taken_of(k + 1) == 1000 + (k + 1) * 20000);
 }
 
-// Everything goes by when a reading was taken, and believes its attitude only a while after the board's start; a board that
-// starts again is not believed again at first.
-void test_the_reading_is_timed() {
+// ---- whether the attitude is to be believed ------------------------------------------------------------------
+// A board from its start on: a TELEMETRY every other tick, the raw sample of every tick after it, as the mind takes them.
+struct Settling {
   const state::Body& b = *body_with(numbers());
-  BoardClock c;
+  BoardProto proto = {KILO_SETTLING_PROTO_MINOR};
+  BoardClock clock;
+  Samples samples;
+  Settle s;
+  uint64_t at = 9000;
   uint32_t count = 0;
-  const int settles = (int)(b.numbers.sources.gyro.attitude_settle_ms / KILO_TICK_MS);
-  for (int tick : {2, settles - 1, settles, settles + 1, 3}) {
-    state::Reading r;
-    const uint64_t due = 9000 + (uint64_t)tick * 20000 + (tick == 3 ? 20000000 : 0);
-    r.heard_us = due + (tick == settles ? 5000 : 0), r.count = ++count, r.t.tick = (uint16_t)tick;
-    board_clock(b, r, {}, &c);
-    time_reading(c, &r);
-    CHECKF(r.settled == (tick >= settles) && r.at_us == due, "tick %d: at %llu", tick, (unsigned long long)r.at_us);
+  std::vector<kilo_rec_settled_t> said;
+
+  // One tick: the attitude's roll, the accelerometer's and its length, the board's flag.
+  void tick(int tick, bool flag, double roll, double accel_roll, double g = 0.98) {
+    at += 20000;
+    if (tick % 2 == 0) {
+      state::Reading r;
+      r.heard_us = at, r.count = ++count, r.t.tick = (uint16_t)tick, r.t.roll = (int16_t)std::lround(roll * 16);
+      r.t.flags = flag ? KILO_TELEMETRY_FLAGS_SETTLING : 0;
+      board_clock(b, r, &clock);
+      settle(b, r, samples, clock, proto, &s);
+      if (s.due) said.push_back(s.record);
+      samples.add(sample_of(r.t, clock.clock.tick(), clock.taken_us));
+    }
+    if (count == 0) return;
+    kilo_imu_raw_t m = {};
+    m.tick = (uint16_t)tick, m.taken = m.n = 1;
+    m.samples[0].accel_y = (int16_t)std::lround(16384 * g * std::sin(accel_roll * M_PI / 180));
+    m.samples[0].accel_z = (int16_t)std::lround(16384 * g * std::cos(accel_roll * M_PI / 180));
+    Sample one[KILO_IMU_SAMPLES_MAX];
+    if (samples_of(b.numbers, (const uint8_t*)&m, KILO_IMU_RAW_LEN_FOR(1), clock, one) == 1) samples.add(one[0]);
   }
-  // a board that says so itself is taken at its word, whatever its tick
-  for (const bool settling : {true, false, true}) {
-    state::Reading r;
-    r.heard_us = 40000000 + count * 20000, r.t.tick = (uint16_t)++count, r.count = count;
-    r.t.flags = settling ? KILO_TELEMETRY_FLAGS_SETTLING : 0;
-    board_clock(b, r, {KILO_SETTLING_PROTO_MINOR}, &c);
-    CHECK(c.settled == !settling);
+};
+const int kMost = ModelNumbers().board_imu.settled_most_ticks;
+
+void test_a_board_that_settles() {
+  Settling x;
+  for (int t = 20; t < 100; t++) x.tick(t, t < 90, t < 80 ? 30 : 5, 5);  // (they agree from tick 80 on, ten in a row: 89)
+  CHECKF(x.said.size() == 2 && x.s.settled && !x.s.unproven(), "%zu records", x.said.size());
+  CHECK(x.said[0].how == KILO_SETTLED_HOW_WAITS && x.said[0].tick == 20 && x.said[0].waited_ms == 400);
+  const auto& e = x.said[1];
+  CHECKF(e.how == KILO_SETTLED_HOW_AGREED && e.tick == 90 && e.waited_ms == 1800 && e.compared == 35 && e.failed == 30 && e.off_tick == 78 &&
+             std::abs(e.off_roll + 25 * 256) < 5 * 256 && e.gravity == 980,
+         "how %u at %u after %u: %u of %u failed, the last at %u by %d, %u", e.how, e.tick, e.waited_ms, e.failed, e.compared, e.off_tick, e.off_roll, e.gravity);
+  // The board started again: waited for anew, whether its tick falls back or its sensor alone was started again.
+  x.tick(2, true, 0, 0);
+  CHECK(x.said.size() == 3 && !x.s.settled && x.said.back().how == KILO_SETTLED_HOW_WAITS && x.said.back().waited_ms == 40);
+  for (int t = 3; t < 1000; t++) x.tick(t, t < 12, 0, 0);
+  CHECK(x.said.size() == 4 && x.s.settled);
+  x.tick(1000, true, 0, 0);
+  CHECK(x.said.size() == 5 && !x.s.settled && x.said.back().waited_ms == 0);
+  // (a tick that falls back half its range looks as if it went on: the flag says it)
+  for (int t = 1001; t < 40000; t += 1) x.tick(t, t < 1012, 0, 0);
+  x.tick(6, true, 0, 0);
+  CHECKF(!x.s.settled && x.said.back().how == KILO_SETTLED_HOW_WAITS && x.said.back().waited_ms == 120, "waited %u", x.said.back().waited_ms);
+}
+
+// One whose accelerometer never says the same: the board's most is over (its flag goes), or the flag never goes and the
+// mind's is; believed as it is at the same tick, with what was off. Later they agree after all.
+void test_a_board_that_never_settles() {
+  for (const bool stuck : {false, true}) {
+    Settling x;
+    int t = 10;
+    for (; t < kMost; t++) {
+      x.tick(t, true, 40, 10, 0.96);
+      CHECK(!x.s.settled);
+    }
+    x.tick(t++, stuck, 40, 10, 0.96);
+    CHECKF(x.s.settled && x.s.unproven() && x.said.size() == 2, "stuck %d: %zu records", stuck, x.said.size());
+    const auto& e = x.said.back();
+    CHECKF(e.how == KILO_SETTLED_HOW_TAKEN && e.tick == kMost && e.waited_ms == kMost * KILO_TICK_MS && e.compared == e.failed && e.compared == (kMost - 10) / 2 &&
+               e.off_tick == kMost - 2 && std::abs(e.off_roll + 29 * 256) < 2 * 256 && e.off_pitch == 0 && e.gravity == 960,
+           "how %u at %u after %u: %u of %u failed, the last at %u by %d, %u", e.how, e.tick, e.waited_ms, e.failed, e.compared, e.off_tick, e.off_roll, e.gravity);
+    for (; t < kMost + 100; t++) x.tick(t, stuck, 40, 10);
+    CHECK(x.s.unproven() && x.said.size() == 2);
+    for (; t < kMost + 200; t++) x.tick(t, stuck, 40, 40);
+    CHECKF(x.s.settled && !x.s.unproven() && x.said.size() == 3 && x.said.back().how == KILO_SETTLED_HOW_PROVEN && x.said.back().tick == kMost + 120,
+           "%zu records, at %u", x.said.size(), x.said.back().tick);
   }
+}
+
+// A board from before it said so: by the time since its start alone. Everything goes by when a reading was taken.
+void test_a_board_that_does_not_say() {
+  Settling x;
+  x.proto = {};
+  const int settles = (int)(x.b.numbers.sources.gyro.attitude_settle_ms / KILO_TICK_MS);
+  for (int t = 2; t < settles + 10; t++) {
+    x.tick(t, false, 40, 0);
+    CHECKF(x.s.settled == (t >= settles) && x.clock.taken_us == 9000 + (t / 2 * 2 - 1) * 20000, "tick %d", t);
+  }
+  CHECK(x.said.size() == 2 && x.said.back().how == KILO_SETTLED_HOW_AGREED);
+  x.tick(4, false, 0, 0);
+  CHECK(!x.s.settled);
 }
 
 // ---- the joints -----------------------------------------------------------------------------------------------
@@ -483,7 +552,9 @@ int main() {
   test_picture_turn();
   test_samples();
   test_board_clock();
-  test_the_reading_is_timed();
+  test_a_board_that_settles();
+  test_a_board_that_never_settles();
+  test_a_board_that_does_not_say();
   test_tilt();
   test_joints();
   test_sight();

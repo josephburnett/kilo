@@ -34,6 +34,8 @@ uint8_t mpu_fifo_read(uint8_t pkt[DMP_PACKET_SIZE]);
 // The raw samples of this tick's read before the newest (which is in pkt), the last KILO_IMU_SAMPLES_MAX - 1 of them,
 // oldest first; *taken: how many packets the read took in all.
 const uint8_t* mpu_older(uint8_t* taken);
+// This tick reads nothing (a fault, a bring-up under way): it took none.
+void mpu_not_read(void);
 
 // Packets read since boot (STATS dmp_rate_hz is its rate) and FIFO resets.
 uint16_t mpu_packet_count(void);

@@ -41,7 +41,7 @@ PACK = {R.PACK_EXPECTED: "pack_expected", R.PACK_RESIDUAL: "pack_residual"}  # .
 WALK = (R.LEAN, R.HEADING, R.PLAN, R.SWAY, R.GYRO_OFFSET)  # as kc_replay_walked has them ...
 WALK_SAYS = (1, 2, 4, 4, 8)  # ... and the bit of its answer that says each is there
 STRUCTS = {**{k: c for k, (c, _) in P.RECORDS.items()}, R.PLAN: P.WalkPlan}  # what a record of a kind starts with
-CHECKS = (R.BOARD_CLOCK, R.TILT_EXPECTED, R.TILT_RESIDUAL, R.JOINTS_EXPECTED, R.JOINTS_RESIDUAL, R.SIGHT_EXPECTED, R.SIGHT_RESIDUAL)
+CHECKS = (R.BOARD_CLOCK, R.SETTLED, R.TILT_EXPECTED, R.TILT_RESIDUAL, R.JOINTS_EXPECTED, R.JOINTS_RESIDUAL, R.SIGHT_EXPECTED, R.SIGHT_RESIDUAL)
 SIGHT = CHECKS[-2:]
 TOUCH = (R.TOUCH_EXPECTED, R.TOUCH_RESIDUAL, R.PERCEPT)
 
@@ -263,7 +263,7 @@ def report(data: bytes, numbers: dict[str, float] | None = None) -> dict[str, An
             a, b = cls.unpack(said), cls.unpack(again)
             if _far(a, b):
                 out["unlike"].append({"t_us": when, "record": name, "recorded_replayed": _apart(a, b)})
-        elif whole:  # (cut from later in a boot: a window may have begun elsewhere)
+        elif whole and (kind != R.SETTLED or source.says["settles"]):  # (cut from later in a boot: a window may have begun elsewhere)
             out["unlike"].append({"t_us": when, "record": name, "recorded_replayed": {"recorded": (int(said is not None), int(again is not None))}})
 
     def untold() -> None:

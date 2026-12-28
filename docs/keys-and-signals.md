@@ -145,10 +145,10 @@ What the eyes show, highest priority first:
 | steady dim cyan | Maintenance: he is limp and will not move. |
 | slow dim cyan blink | Maintenance, but his servos are still on. If it goes on, press A7 to lay him down. |
 | three quick green flashes | A job finished well (measured, got up). |
-| three quick purple flashes | Refused: the key or request did not start. |
+| three quick purple flashes | Refused: the key or request did not start. Without a key pressed, some 10 s after his board started: his sense of which way is up was never confirmed, and he goes by it as it is. He takes keys, but gets up by himself only when asked; if he stands or moves oddly, lay him down and start him again, held still. |
 | three quick orange flashes | Refused because the battery is too low for it. |
 | three quick red flashes | Failed, or the get-up gave up and left him limp. |
-| dark after power-on | Not ready yet. If they stay dark, the board may be running a program his mind may not drive: `kilo status` says so, and what to do. |
+| dark after power-on | Not ready yet: also while he finds out which way is up, a few seconds if he is left still, 10 at most. If they stay dark, the board may be running a program his mind may not drive: `kilo status` says so, and what to do. |
 | dark with a dim green blink every 5 s | Light sleep. |
 | slow white blink | Busy with a job he must not be disturbed in (the self-measurement, the get-up). |
 | steady green | Ready, nothing in front. |
