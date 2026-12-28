@@ -89,9 +89,10 @@ struct WallWalk {
   std::vector<AtSpeed> stretches;           // none: the travel was not measured
 };
 
+// offset: the gyro's as the walk begins, deg/s (GYRO_OFFSET); NAN: not known.
 // taped: the distances were measured with a tape too, so the speed of sound is no error of theirs.
 // False: not a walk forward with planned steps.
-bool wall_walk(const Walk& w, const std::vector<Sighted>& ranges, const planner::BodyModel& m, bool taped, WallWalk* out);
+bool wall_walk(const Walk& w, const std::vector<Sighted>& ranges, double offset, const planner::BodyModel& m, bool taped, WallWalk* out);
 
 // It says how far one gait goes of what its feet push: one gait straight at one wall, with enough readings used.
 bool says_ground(const WallWalk& w);

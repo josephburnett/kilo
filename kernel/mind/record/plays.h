@@ -82,8 +82,9 @@ struct PlayedFrame {
 std::vector<PlayedFrame> played_frames(const Recording& r, const Play& play, int64_t lo = INT64_MIN, int64_t hi = INT64_MAX);
 
 // What the watch made of one reading, whichever records say it: EXPECTED and, by its tick, RESIDUAL and JUDGED.
-// A recording from before them (host.walk_format 10) has a play's readings in WATCH and a walk's in PLAN: their
-// residual is made here, by the watch's own stage (watch/stages.h residual), and so is `grown` before PATH (12).
+// A recording from before them (host.walk_format 10) has a play's readings in WATCH: their residual is made here, by the
+// watch's own stage (watch/stages.h residual), and so is `grown` before PATH (12). A walk's are gone over whole, from its
+// PLAN and POSE, by the walk's own stage and the watch's (engine/sway.h).
 struct Watched {
   int64_t t_us;
   uint8_t move;              // enum watch_move
@@ -109,7 +110,7 @@ struct Span {
   int64_t from_us, to_us;  // to_us kNoTime: not over in it
   bool has(int64_t t) const { return t >= from_us && (to_us == kNoTime || t < to_us); }
 };
-// The pack as the mind held it, each time that changed: PACK_STATE, or BATTERY before it (host.walk_format 23).
+// The pack as the mind held it, each time that changed: PACK_STATE, or BATTERY before it (host.walk_format 24).
 struct PackState {
   int64_t t_us;
   kilo_rec_pack_state_t v;

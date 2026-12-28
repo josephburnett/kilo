@@ -1,5 +1,6 @@
 // What the recordings teach (learn/), on readings made with known numbers in them: the middles and lines the fits count
 // with, a range reading corrected for how he stands, the push of the plan's feet.
+#include "core/over.h"
 #include "learn/pack.h"
 #include "learn/play.h"
 #include "learn/segment.h"
@@ -153,7 +154,7 @@ void test_a_stretch_says_the_turn_asked_and_the_turn_made() {
   const auto ticks = w.ticks();
   CHECK(ticks.size() == kWalkTicks && ticks.begin()->first == kFirst && ticks.rbegin()->first == kFirst + kWalkTicks - 1);
   const planner::BodyModel m;
-  const auto all = stretches_of(w, m);
+  const auto all = stretches_of(w, offset_before(w), m);
   CHECK(all.size() == 1);
   if (all.empty()) return;
   const Stretch& s = all[0];

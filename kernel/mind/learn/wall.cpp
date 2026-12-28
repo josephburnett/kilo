@@ -73,7 +73,7 @@ Ranged ranged(const planner::BodyModel& m, double raw_mm, double pitch_deg, doub
   return {wall, along - (raw_mm + m.outline.nose_x), wall - along};
 }
 
-bool wall_walk(const Walk& w, const std::vector<Sighted>& ranges, const planner::BodyModel& m, bool taped, WallWalk* out) {
+bool wall_walk(const Walk& w, const std::vector<Sighted>& ranges, double offset, const planner::BodyModel& m, bool taped, WallWalk* out) {
   *out = WallWalk();
   WallWalk& o = *out;
   std::fill(std::begin(o.err), std::end(o.err), NAN);
@@ -135,7 +135,6 @@ bool wall_walk(const Walk& w, const std::vector<Sighted>& ranges, const planner:
     held.push_back(still.still(perception::Still::Held));
   }
   std::vector<double> heading(w.read.size(), 0.0);
-  const double offset = gyro_offset(w);
   o.offset_known = !isnan(offset);
   if (o.offset_known) {
     o.offset = rounded(offset, 3);

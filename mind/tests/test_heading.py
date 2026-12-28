@@ -1,9 +1,9 @@
 """The heading hold (kernel/mind/engine/heading.h) in a closed loop: the kernel's own engine walks him, the board's
-own code balances him, he stands on the dynamics' floor (enginejudge.walked), and his right feet hardly grip it, so
+own code balances him, he stands on the dynamics' floor (walksim.walked), and his right feet hardly grip it, so
 he turns left, as Kilo does. That it is grip that turns Kilo is not known, and the floor here turns him half as fast
 (docs/known-gaps-worklist.md, "He pulls to the left"). The gyro's yaw rate goes back to the hold as on Kilo.
 
-``python mind/tests/enginejudge.py heading`` prints the table of every gait and speed."""
+``python mind/tests/walksim.py heading`` prints the table of every gait and speed."""
 
 from __future__ import annotations
 
@@ -13,7 +13,7 @@ import pytest
 from kilo.logs import walks
 from kilo.protocol import kilo_protocol as P
 
-from enginejudge import N, SLIPS, rms, walked
+from walksim import N, SLIPS, rms, walked
 
 MIRROR = N.with_(mu_at=(("lf_foot", 0.15), ("lb_foot", 0.15)))
 

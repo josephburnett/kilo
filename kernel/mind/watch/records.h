@@ -21,11 +21,6 @@ kilo_rec_judged_t judged_record(const At& at, const Judged& j);
 // It is recorded when a rule applied or something was asked.
 inline bool says_something(const Judged& j) { return j.flags != 0 || j.action != KILO_WATCH_ACTION_NONE; }
 
-// The attitude a walk's one way has for a reading: the pitch PLAN gives (the feet's plane) for the tick whose key the
-// servos show then, their dead time earlier (a16, as recorded), on TELEMETRY's zero.
-uint16_t plan_tick(const BodyModel& m, uint16_t reading_tick);
-int16_t walk_pitch(const BodyModel& m, int16_t plan_a16);
-
 }  // namespace watch
 }  // namespace kilo
 

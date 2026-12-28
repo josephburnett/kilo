@@ -1224,7 +1224,7 @@ check(len(list(Path(sys.argv[2]).parent.glob("run-*-3.krec"))) == 0, "the trot, 
 walk, trot = r.some("WALK_END")
 check(walk["ok"] and trot["ok"] and trot["sent"] > 0 and trot["skipped"] == trot["underruns"] == 0,
       f"the trot during the download: no tick skipped, no underrun: {trot}")
-r.some("WALK_ERROR", run=walk["run"], samples=lambda n: n > 0)
+check(len(r.all("LEAN")) > 250 and len(r.all("SWAY")) >= walk["sent"] + trot["sent"], "the walks' sway and lean are recorded")
 check(fetched.all("WALK_END") == [walk], "the fetched walk is the one that was recorded")
 begun = fetched.some("WALK_BEGIN", run=walk["run"])[0]["t_us"]
 stops = [f.t_us for f in fetched.s.between(begun, None).frames if isinstance(f.msg, P.Event) and f.msg.code == P.EventCode.STREAM_STOPPED]

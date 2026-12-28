@@ -3,7 +3,7 @@
     PYTHONPATH=mind python mind/tests/walkstudy.py [FILE ...]
 
 The heading and the travel of every walk are kilo.logs.walks's; the engine's walks in the virtual body are
-mind/tests/enginejudge.py's (the judge).
+mind/tests/walksim.py's.
 """
 
 from __future__ import annotations

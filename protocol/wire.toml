@@ -820,7 +820,7 @@ flash_baud = 115200            # optiboot's UART rate (the link's is link.baud)
 update_max_image = 4194304     # B: the largest mind kernel UPDATE_BEGIN.image_size may give (the Circle kernel's buffer, 4 MB)
 update_chunk_max = 200         # UPDATE_DATA data bytes per frame (as FLASH_DATA)
 update_marker = "KILO-MIND-KERNEL-1"  # must be in an image UPDATE_COMMIT installs unless FORCE: the mind kernel embeds it (kernel/src/kernel.cpp), no other file does
-walk_format = 23               # WALK_DATA's bytes: flight-recorder blocks (record_block_header + records); 3: the typed records (walk_record PLAY_BEGIN..) beside the text ones; 4: REQUEST; 5: the battery's (BATTERY); 6: the posture's and the activity's (POSTURE in place of STATE, ACTIVITY); 7: the wish (WANT), a key's REPLACED, a stop's REPLACED; 8: the camera's (CAMERA); 9: the camera's frames and pictures, the stages' timing, what was shed (FRAME .. RAW, long records); 10: the watch's streams (EXPECTED, RESIDUAL, JUDGED in place of WATCH; VERDICT in place of PLAY_VERDICT), the loop's stages' times (TIMES); 11: what the state estimate was told (PRIOR), the picture's own motion (MOTION, BLOCKS); 12: what the watch was given (PATH, WAY, the hold in EXPECTED), its fitted growth in RESIDUAL; 13: nothing decided is said in words only (START, TRICK_CHOICE .. FLASH; no MARK is written); 14: a REQUEST for the end of what had the body (RELEASE) and for the self-measurement, a walk's id, the holders FROZEN and MAINTENANCE; 15: a rise that did not come (NOT_UP in JUDGED); 16: what the recorded plays say of a move (VERDICT limit); 17: whether something comes at him, or his own motion hides it (APPROACH); 18: whose body it is (START body), a get-up of his own refused because nobody has moved him yet (LEFT_LYING); 19: how still he is and how far off what is ahead of him is (STILL, RANGE), how the camera exposes and what its receiver counts (EXPOSURE, CAMERA_COUNTERS); 20: what the arbiter is told (TURN), how far the attitude is from the posture's own (POSTURE_ERROR); 21: his sources held against each other (BOARD_CLOCK .. SIGHT_RESIDUAL); 22: what he perceives and when the mind has the percepts look away (PERCEPT, OWN_MOVE), what kept a thing from the card (CARD), which ways between postures tip him (WAY_TIPS), a play faster than the balance follows (TOO_FAST), what the board was asked at its start and did not give (BOARD_ASK), and each reason a flash, a self-measurement and a key was refused or ended by (flash_error JSON_SYNTAX .., measure_end REPLACED .., key_reason NOT_DOWN ..); 23: the pack as the mind holds it, without a copy of the board's words (PACK_STATE in place of BATTERY), and against the model (PACK_EXPECTED, PACK_RESIDUAL), what a move it refused needed (PACK_REFUSAL), its fall over each stretch awake or asleep (PACK_STRETCH); bump on any change
+walk_format = 24               # WALK_DATA's bytes: flight-recorder blocks (record_block_header + records); 3: the typed records (walk_record PLAY_BEGIN..) beside the text ones; 4: REQUEST; 5: the battery's (BATTERY); 6: the posture's and the activity's (POSTURE in place of STATE, ACTIVITY); 7: the wish (WANT), a key's REPLACED, a stop's REPLACED; 8: the camera's (CAMERA); 9: the camera's frames and pictures, the stages' timing, what was shed (FRAME .. RAW, long records); 10: the watch's streams (EXPECTED, RESIDUAL, JUDGED in place of WATCH; VERDICT in place of PLAY_VERDICT), the loop's stages' times (TIMES); 11: what the state estimate was told (PRIOR), the picture's own motion (MOTION, BLOCKS); 12: what the watch was given (PATH, WAY, the hold in EXPECTED), its fitted growth in RESIDUAL; 13: nothing decided is said in words only (START, TRICK_CHOICE .. FLASH; no MARK is written); 14: a REQUEST for the end of what had the body (RELEASE) and for the self-measurement, a walk's id, the holders FROZEN and MAINTENANCE; 15: a rise that did not come (NOT_UP in JUDGED); 16: what the recorded plays say of a move (VERDICT limit); 17: whether something comes at him, or his own motion hides it (APPROACH); 18: whose body it is (START body), a get-up of his own refused because nobody has moved him yet (LEFT_LYING); 19: how still he is and how far off what is ahead of him is (STILL, RANGE), how the camera exposes and what its receiver counts (EXPOSURE, CAMERA_COUNTERS); 20: what the arbiter is told (TURN), how far the attitude is from the posture's own (POSTURE_ERROR); 21: his sources held against each other (BOARD_CLOCK .. SIGHT_RESIDUAL); 22: what he perceives and when the mind has the percepts look away (PERCEPT, OWN_MOVE), what kept a thing from the card (CARD), which ways between postures tip him (WAY_TIPS), a play faster than the balance follows (TOO_FAST), what the board was asked at its start and did not give (BOARD_ASK), and each reason a flash, a self-measurement and a key was refused or ended by (flash_error JSON_SYNTAX .., measure_end REPLACED .., key_reason NOT_DOWN ..); 23: the walk's loops (WALK_ASK, SWAY, LEAN, HEADING, GYRO_OFFSET), a walk's EXPECTED with the sway of both axes, no WALK_ERROR (LEAN and RESIDUAL have it); 24: the pack as the mind holds it, without a copy of the board's words (PACK_STATE in place of BATTERY), and against the model (PACK_EXPECTED, PACK_RESIDUAL), what a move it refused needed (PACK_REFUSAL), its fall over each stretch awake or asleep (PACK_STRETCH); bump on any change
 walk_text_max = 120            # WALK_INFO text bytes
 walk_chunk_max = 200           # WALK_DATA data bytes per frame
 camera_chunk_max = 230         # CAMERA_DATA data bytes per frame: whole groups of 4 pixels (5 bytes) of GBRG10P
@@ -982,7 +982,7 @@ LOOP = 16                      # rec_loop: the loop's timing and the link's erro
 BOOT = 17                      # rec_boot: the mind's build and options, at boot
 PI_POWER = 18                  # rec_pi_power: the Pi's supply flags changed, or the Pi started again under the board
 REQUEST = 19                   # rec_request: a move asked of the one request path (kernel/mind/request/request.h) and its answer
-BATTERY = 20                   # rec_battery: the battery as the mind judged it changed (before host.walk_format 23; PACK_STATE since)
+BATTERY = 20                   # rec_battery: the battery as the mind judged it changed (before host.walk_format 24; PACK_STATE since)
 POSTURE = 21                   # now_posture: the posture as the mind holds it changed (what was asked and by whom, what the estimate says he is, down)
 ACTIVITY = 22                  # now_activity: who has the body changed (a trick, a walk, a posture move, the get-up, ...)
 WANT = 23                      # now_want: the wish (what a key or the laptop asked him to end up doing) changed: asked, a step on its way, started, refused, replaced, cleared
@@ -1009,7 +1009,7 @@ WALK_GOAL = 43                 # rec_walk_goal: what walk was asked for
 WALK_TIMING = 44               # rec_walk_timing: the steps' timing from this tick on: as the stream begins and as it changes
 WALK_STOP = 45                 # rec_walk_stop: the walk's stop begins
 WALK_ODOMETRY = 46             # rec_walk_odometry: how far the walk has gone, by the feet's push and the model's share of it on the ground
-WALK_ERROR = 47                # rec_walk_error: the walk's measured attitude against its plan, estimated at its end (kernel/mind/planner/errors.h)
+WALK_ERROR = 47                # rec_walk_error: the walk's measured attitude against its plan, estimated at its end (before host.walk_format 23; LEAN and RESIDUAL since)
 WALK_HEADING = 48              # rec_walk_heading: what the walk's heading hold learned (kernel/mind/engine/heading.h)
 WALK_END = 49                  # rec_walk_end: how the walk ended, and its stream's counts
 MEASURE_BEGIN = 50             # rec_measure_begin: the self-measurement's stream begins: its script and the model it is held against
@@ -1050,6 +1050,11 @@ JOINTS_EXPECTED = 103          # rec_joints_expected: the joints by the keys sen
 JOINTS_RESIDUAL = 104          # rec_joints_residual: that JOINTS less them
 SIGHT_EXPECTED = 105           # rec_sight_expected: how a picture should have moved by the gyro and the head
 SIGHT_RESIDUAL = 106           # rec_sight_residual: how it did (MOTION) less that
+WALK_ASK = 120                 # rec_walk_ask: what is asked of the walk from this tick on, as the solver takes it
+SWAY = 121                     # rec_sway: how the model has him sway, turn and go at a tick of the walk, beside its PLAN
+LEAN = 122                     # rec_lean: how far off the plan's feet he leans at a reading of the walk
+HEADING = 123                  # rec_heading: the walk's turn at a reading against the model's, and the trim that answers it
+GYRO_OFFSET = 124              # rec_gyro_offset: the gyro's resting offset about the up axis changed
 PACK_EXPECTED = 140            # rec_pack_expected: what the model expects the pack to read at one TELEMETRY: once a second, and when what draws on it changes
 PACK_RESIDUAL = 141            # rec_pack_residual: that reading less it
 PACK_STATE = 142               # rec_pack_state: the pack as the mind judges it changed
@@ -1458,6 +1463,18 @@ ROOMS = 2                      # the WAYs' rooms hold (else no rule by them)
 MAY_HOLD = 3                   # the watch may hold it
 CUT = 4                        # the move goes on past the WAYs: nothing is expected there
 FRESH = 5                      # a new move; else what goes on from the one before (a landing, the way back)
+ANSWERED = 6                   # its attitudes are as the servos have answered already (a walk's SWAY)
+
+[flags.walk_ask_flags]         # rec_walk_ask.flags
+BEGINS = 0                     # the walk's first
+STOP = 1                       # home, level, done
+HALT = 2                       # ... the quick way
+
+[flags.heading_flags]          # rec_heading.flags
+HOLDING = 0                    # held: straight with no steer, or turning on the spot
+TURN = 1                       # turning on the spot
+AT_BOUND = 2                   # the trim has been at its bound in this walk
+READ = 3                       # a new reading: expected and off are its
 
 [flags.way_flags]              # rec_way.flags
 EASED = 0                      # a cosine, else a straight line
@@ -2041,7 +2058,7 @@ fields = [
   { name = "over", type = "u8", note = "readings past the room in a row" },
 ]
 
-[structs.rec_path]             # 13 B: PATH, what the watch is given of a move (kernel watch/stages.h Path), before its first reading; a walk's one way has the attitude of PLAN's tick instead
+[structs.rec_path]             # 13 B: PATH, what the watch is given of a move (kernel watch/stages.h Path), before its first reading; a walk's one way is SWAY's of the reading's tick instead
 record = "PATH"
 texts = []
 fields = [
@@ -2091,7 +2108,7 @@ fields = [
 # What the watch and every reader of a recording mean by "off the model": this record, made once by the stage
 # play_residual and never worked out again. The reading less EXPECTED of the same tick, the shorter way round, on
 # both axes, also one EXPECTED does not predict (its flag is off: the model there is where he was when the path
-# began, a walk's roll). + is what + is in TELEMETRY: the right side up, the nose down.
+# began). + is what + is in TELEMETRY: the right side up, the nose down.
 [structs.rec_residual]         # 14 B: RESIDUAL, right after the EXPECTED of its tick
 record = "RESIDUAL"
 texts = []
@@ -2103,6 +2120,71 @@ fields = [
   { name = "rate_pitch", type = "i16", unit = "a16/s" },
   { name = "grown_roll", type = "i16", unit = "a16", note = "how much farther off he got while the board's correction acts: the slope of a line through the readings of that time, times it (0: too few of them yet; - he comes back)" },
   { name = "grown_pitch", type = "i16", unit = "a16" },
+]
+
+[structs.rec_walk_ask]         # 20 B: WALK_ASK, as the stream begins and at every change
+record = "WALK_ASK"
+texts = []
+fields = [
+  { name = "tick", type = "u32", unit = "tick", note = "the next tick to be planned; after a quick stop one planned before" },
+  { name = "gait", type = "u8", note = "its place in the gaits' table (kernel/mind/engine/gait.cpp)" },
+  { name = "direction", type = "u8", enum = "walk_direction" },
+  { name = "flags", type = "u8", flags = "walk_ask_flags" },
+  { name = "speed", type = "i32", unit = "2^-18 mm/s", note = "(so fine that the plan made again is the same)" },
+  { name = "steer", type = "i32", unit = "2^-24", note = "+ left" },
+  { name = "cadence", type = "i32", unit = "2^-24", note = "0: the gait's own" },
+]
+
+[structs.rec_sway]             # 21 B: SWAY, with each PLAN (one planned again too)
+record = "SWAY"
+texts = []
+fields = [
+  { name = "tick", type = "u32", unit = "tick" },
+  { name = "roll", type = "i16", unit = "a16", note = "TELEMETRY's (right side up +), the servos' answer in it" },
+  { name = "pitch", type = "i16", unit = "a16", note = "TELEMETRY's (nose down +)" },
+  { name = "swing_roll", type = "i16", unit = "a16", note = "the part of it that is not the attitude of the plan's feet: he sways on his legs" },
+  { name = "swing_pitch", type = "i16", unit = "a16" },
+  { name = "turn", type = "i16", unit = "a16/s", note = "the yaw rate his strides ask, the model's share of it (+ left), without the gait's own turn" },
+  { name = "push", type = "i16", unit = "0.01 mm", note = "how far his feet push him ahead in the tick" },
+  { name = "travel", type = "i16", unit = "0.01 mm", note = "the model's share of it, over the ground" },
+  { name = "support", type = "u8", flags = "support_flags", note = "the feet that carry him" },
+  { name = "roll_room", type = "u8", unit = "deg", note = "how far he tips to a side, all feet down, before his weight is over the edge" },
+  { name = "pitch_room", type = "u8", unit = "deg", note = "... to an end" },
+]
+
+[structs.rec_lean]             # 10 B: LEAN, after the RESIDUAL it is made of
+record = "LEAN"
+texts = []
+fields = [
+  { name = "tick", type = "u16", unit = "tick", note = "the TELEMETRY's" },
+  { name = "roll", type = "i16", unit = "0.01 deg", note = "off the plan's feet, less the steady offset" },
+  { name = "pitch", type = "i16", unit = "0.01 deg" },
+  { name = "offset_roll", type = "i16", unit = "0.01 deg", note = "that offset: the running mean" },
+  { name = "offset_pitch", type = "i16", unit = "0.01 deg" },
+]
+
+[structs.rec_heading]          # 23 B: HEADING, at each reading of a walk, and when it plans with none come
+record = "HEADING"
+texts = []
+fields = [
+  { name = "tick", type = "u16", unit = "tick", note = "the TELEMETRY's" },
+  { name = "flags", type = "u8", flags = "heading_flags" },
+  { name = "expected", type = "i16", unit = "a16/s", note = "the yaw rate the model says: SWAY's turn and the gait's own" },
+  { name = "off", type = "i16", unit = "a16/s", note = "the gyro's, less its offset, less that" },
+  { name = "error", type = "i32", unit = "0.001 deg", note = "the heading less the one held (+ left)" },
+  { name = "own", type = "i32", unit = "0.001 deg/s", note = "the gait's own turn as learned so far" },
+  { name = "trim", type = "i32", unit = "10^-6", note = "the steer added against it" },
+  { name = "gain", type = "i32", unit = "0.001 deg/s", note = "what the model has a trim of 1 turn him" },
+]
+
+[structs.rec_gyro_offset]      # 7 B: GYRO_OFFSET, when it is first known, replaced, or a sixteenth of a deg/s from the last one said
+record = "GYRO_OFFSET"
+texts = []
+fields = [
+  { name = "tick", type = "u16", unit = "tick", note = "the TELEMETRY's" },
+  { name = "known", type = "u8" },
+  { name = "offset", type = "i16", unit = "0.001 deg/s" },
+  { name = "reseeds", type = "u16", note = "how often it was replaced" },
 ]
 
 [structs.rec_judged]           # 15 B: JUDGED, on a reading a rule applies to
@@ -2532,7 +2614,7 @@ fields = [
   { name = "planner_bench", type = "u8" },
 ]
 
-# (Before host.walk_format 23; PACK_STATE since. It held a copy of the board's reading and words, and the model's marks.)
+# (Before host.walk_format 24; PACK_STATE since. It held a copy of the board's reading and words, and the model's marks.)
 [structs.rec_battery]          # 18 B: BATTERY
 record = "BATTERY"
 texts = []

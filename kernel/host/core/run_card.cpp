@@ -507,8 +507,6 @@ class Maker {
       big.walk = 1;
       for (const Watched& x : watch_) {
         if (x.move != KILO_WATCH_MOVE_WALK || x.t_us < from || x.t_us > to) continue;
-        const double roll = (x.expected[watch::kRoll] + x.off[watch::kRoll]) * kA16;
-        if (!x.predicted[watch::kRoll] && fabs(roll) > fabs(big.lean_deg)) big.lean_deg = roll;
         for (const int a : {watch::kRoll, watch::kPitch}) {
           if (!x.predicted[a] || abs(x.off[a]) * kA16 <= fabs(big.off_deg)) continue;
           const double up = a == watch::kRoll ? 1 : -1;
@@ -520,7 +518,7 @@ class Maker {
         }
       }
       big.worst_deg = fabs(big.off_deg);
-      if (big.off_deg != 0 || big.lean_deg != 0) c_.surprises.push_back(big);
+      if (big.off_deg != 0) c_.surprises.push_back(big);
       kr_off caught = big;
       for (const auto& p : counts)
         if (p.t_us >= from && p.t_us <= to && (int32_t)p.v.catches > caught.count) {
@@ -535,7 +533,7 @@ class Maker {
         say(o.why, r_.text(*w.end->item, 0));
         c_.stops.push_back(o);
       }
-      if (!stopped && (caught.count > 0 || fabs(caught.lean_deg) >= c_.head.near_deg)) c_.near.push_back(caught);
+      if (!stopped && (caught.count > 0 || caught.worst_deg >= c_.head.near_deg)) c_.near.push_back(caught);
     }
   }
 

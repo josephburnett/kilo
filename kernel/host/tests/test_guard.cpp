@@ -1148,10 +1148,10 @@ void test_alive_moves() {
   CaptureLog log;
   SerialLink link(body.serial, body.clock, log);
   LogRing ring(body.clock, &log);
-  const perception::Stillness still{ModelNumbers()};
+  const state::Sensed sensed{kBody, kBody.numbers};
   WatchRig watch(body.clock, kBody);
-  tricks::TrickPlayer player(link, body.clock, ring, kBody, still, watch);
-  engine::Walker walker(link, body.clock, ring, kBody, still, watch);
+  tricks::TrickPlayer player(link, body.clock, ring, kBody, sensed.still, watch);
+  engine::Walker walker(link, body.clock, ring, kBody, sensed, watch.runner, watch);
   RequestRig asks(link, walker, player, watch, ring);
   request::Requests& req = asks.req;
   behaviour::Alive a(link, req, ring, 3);
@@ -1247,10 +1247,10 @@ struct AliveRig : LinkListener {
   CaptureLog log;
   SerialLink link{body.serial, body.clock, log};
   LogRing ring{body.clock, &log};
-  perception::Stillness still{ModelNumbers()};
+  state::Sensed sensed{kBody, kBody.numbers};
   WatchRig watch{body.clock, kBody};
-  tricks::TrickPlayer player{link, body.clock, ring, kBody, still, watch};
-  engine::Walker walker{link, body.clock, ring, kBody, still, watch};
+  tricks::TrickPlayer player{link, body.clock, ring, kBody, sensed.still, watch};
+  engine::Walker walker{link, body.clock, ring, kBody, sensed, watch.runner, watch};
   RequestRig asks{link, walker, player, watch, ring};
   request::Requests& req = asks.req;
   behaviour::Alive a{link, req, ring, 5};
@@ -1263,7 +1263,7 @@ struct AliveRig : LinkListener {
   }
   void on_telemetry(const kilo_telemetry_t& t) override {
     asks.heard(link);
-    still.on_telemetry(link.state().telemetry_at_us, t);
+    sensed.still.on_telemetry(link.state().telemetry_at_us, t);
     player.on_telemetry(t);
   }
   void on_event(const kilo_event_t& e) override { player.on_event(e); }

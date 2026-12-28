@@ -33,6 +33,12 @@ const Gait kGaitTable[kGaits] = {
 
 const Gait& default_gait() { return kGaitTable[1]; }
 
+int gait_index(const Gait& g) {
+  for (int i = 0; i < kGaits; i++)
+    if (&kGaitTable[i] == &g) return i;
+  return 0;
+}
+
 const Gait* find_gait(const char* name) {
   for (const Gait& g : kGaitTable)
     if (str_ieq(name, g.name)) return &g;

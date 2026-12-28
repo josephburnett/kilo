@@ -10,8 +10,8 @@
 //    SET_POSTURE refresh would end the stream on the body).
 // 3. The stream: every 20 ms on a deadline grid (a wake more than kLateWakeUs
 //    late restarts the grid, no burst), the TELEMETRY and EVENTs since the
-//    last wake update the body clock, the error tracker and the planner;
-//    then every solved tick up to the body's tick + KILO_POSE_LOOKAHEAD_TICKS
+//    last wake update the body clock and each go through the watch and the stages
+//    that answer it (below); then every solved tick up to the body's tick + KILO_POSE_LOOKAHEAD_TICKS
 //    goes out through SerialLink::send_stream, so the body's 5-deep queue
 //    holds about 3 (ticks already played are planned but not sent).
 // 4. The planned stop: the solver steps every leg home and levels; when it
@@ -29,12 +29,11 @@
 // stream not started
 // within kEnterTimeoutUs, and the mind's loop stalling (mark_alive) for kMindStallUs.
 //
-// The heading hold (engine/heading.h): every TELEMETRY outside a walk that finds him still teaches
-// the gyro's offset; in the stream each one's yaw rate, less that offset, goes to the hold, and
-// before each wake's ticks the hold sets the solver's trim. The walker keeps each gait's learned
-// own turn, walking straight and turning in place, from walk to walk (starting from the model's
-// [model.travel] *_yaw_dps and *_turn_yaw_dps) and logs it at the end with the turn the plan asked
-// and the turn he made ("walk heading").
+// The loops are stages (protocol/streams.toml), run here in this order and recorded as they come:
+//   each TELEMETRY of the stream   the watch (watch/watch.h) with the sway of its tick, walk_lean, walk_hold
+//   each tick planned              walk_plan with what is asked, the hold's trim and the lean; walk_sway
+//   each TELEMETRY between walks   gyro_offset
+// The walk's end logs what the hold learned with the turn the plan asked and the turn he made ("walk heading").
 //
 // The owner forwards its LinkListener's on_telemetry and on_event here
 // (the link has one listener); time comes from the Clock it is given.
@@ -48,11 +47,12 @@
 #include "link/body_clock.h"
 #include "link/serial_link.h"
 #include "engine/heading.h"
-#include "perception/stillness.h"
 #include "engine/solve.h"
-#include "planner/errors.h"
+#include "engine/sway.h"
 #include "platform.h"
 #include "request/ends.h"
+#include "state/reading.h"
+#include "stream/stage.h"
 #include "watch/watch.h"
 
 namespace kilo {
@@ -61,9 +61,6 @@ class Requests;  // the one path that starts a move (request/request.h)
 }
 struct EngineTestAccess;  // the host tests' access to the engines themselves (kernel/host/tests/fakes.h)
 namespace engine {
-
-using planner::ErrorEstimate;
-using planner::ErrorTracker;
 
 constexpr int kLookahead = KILO_POSE_LOOKAHEAD_TICKS;
 // The pose feed's numbers (spec [loops.feed], which says what each is); the self-measurement's stream
@@ -109,17 +106,14 @@ struct StreamStats {
   uint32_t dropped_rx;  // TELEMETRY/EVENTs dropped between two wakes (queue full)
 };
 
-// How far a walk took him (the odometry): the plan's push, and the floor's share of it. Each solved
-// tick, the feet on the ground at both ends of it moved back under the hips by their mean: the push
-// (forward +; `kilo log wall` reckons the same from the POSE stream). The model's [model.travel]
-// *_ground_frac of it is how far the body really went over the floor (the walk's measured against a
-// wall), along the heading the gyro says (engine/heading.h). An estimate for the
+// How far a walk took him (the odometry): the plan's push and the model's share of it on the ground, added up from each
+// tick's (engine/sway.h Sway push_mm, travel_mm), along the heading the gyro says (engine/heading.h). An estimate for the
 // log and the recording only: nothing drives by it. A quick stop solves a few ticks again from an
 // earlier copy of the solver: a tick at or before the last one counted takes back the ones from it on.
 class Odometer {
  public:
   void reset();
-  void add(const TickPlan& tp, real ground_frac, real heading_deg);
+  void add(const Sway& s, real heading_deg);
   real pushed_mm() const { return pushed_; }  // the feet's push, forward +
   real travel_mm() const { return travel_; }  // ...x the gait's ground fraction
   real x_mm() const { return x_; }            // where that put him: ahead of where he started ...
@@ -129,8 +123,6 @@ class Odometer {
  private:
   struct Step {
     uint32_t tick;
-    int16_t xq[kLegs];
-    uint8_t support;
     real push, travel, dx, dy;
   };
   static constexpr int kRing = 16;  // more than a quick stop solves again (kSnaps)
@@ -144,7 +136,7 @@ class Walker;
 
 // What a walk did, as it happens (the walk recorder, record/recorder.h). The
 // observer reads the rest from the Walker (goal(), solver(), stream_stats(),
-// tracker(), ended()); it must not call back into it.
+// ended()); it must not call back into it.
 enum class WalkMark : uint8_t {
   Setup,   // start(): the setup began (goal() is what was asked)
   Stream,  // the stream began: solver() has the walk's timing, config and model
@@ -159,6 +151,8 @@ class WalkObserver {
   virtual void on_walk_mark(const Walker& w, WalkMark mark) = 0;
   // Every tick the solver solved: sent as POSE, or skipped (already past).
   virtual void on_walk_tick(const Walker& w, const TickPlan& tp, bool sent) = 0;
+  // A record of one of the walk's streams (engine/walk_records.h).
+  virtual void on_walk_stream(uint8_t kind, const void* data, uint32_t n) = 0;
 
  protected:
   ~WalkObserver() = default;
@@ -169,10 +163,10 @@ class Walker {
   // A walk starts from standing (its STANCE): from a sit or rest its asker takes him to standing first (the
   // planned stand).
   static bool starts_from(uint8_t at) { return at == KILO_POSTURE_STAND || at == KILO_POSTURE_STANCE; }
-  // model, still: Kilo's body and how still he is (state/kilo.h Body, Now), which outlive the walker; watch: the
-  // mind's, which compares the walk with its plan (watch/watch.h).
-  Walker(SerialLink& link, Clock& clock, Log& log, const BodyModel& model, const perception::Stillness& still,
-         watch::Watch& watch,
+  // model, sensed: Kilo's body and what he is (state/kilo.h Body, Now), which outlive the walker; runner, watch: the
+  // mind's, which run the walk's stages and compare it with its sway (stream/stage.h, watch/watch.h).
+  Walker(SerialLink& link, Clock& clock, Log& log, const BodyModel& model, const state::Sensed& sensed,
+         stream::Runner& runner, watch::Watch& watch,
          const SolverConfig& config = SolverConfig());
 
   // From the owner's LinkListener.
@@ -207,7 +201,8 @@ class Walker {
   bool ended_ok() const { return ok_; }
   const StreamStats& stream_stats() const { return stats_; }
   const Solver& solver() const { return solver_; }
-  const ErrorTracker& tracker() const { return tracker_; }
+  const Lean& lean() const { return lean_; }
+  const Sway& sway() const { return sway_; }
   const BodyClock& body_clock() const { return clock_est_; }
   const HeadingHold& heading() const { return hold_; }
   const GyroBias& gyro_bias() const { return bias_; }
@@ -215,7 +210,7 @@ class Walker {
   const Odometer& odometry() const { return odo_; }
   // The gait's own turn (deg/s, + left) walking straight or turning in place, as learned so far this boot
   // (the model's until a walk in it has run).
-  real learned_own(const Gait& g, Motion mo) const;
+  real learned_own(const Gait& g, Motion mo) const { return hold_.own(gait_index(g), mo); }
   // The trim walking straight in this gait at this speed starts from: its own turn steered off.
   real straight_trim(const Gait& g, real speed_mm_s) const;
   // The log lines: gait, speed, what the stream did, the model's error, the heading, the odometry.
@@ -235,7 +230,7 @@ class Walker {
     uint64_t rx_us;
   };
   static constexpr int kQueue = 32;
-  static constexpr int kPred = 64;
+  static constexpr int kSways = 64;
 
   const char* check_can_walk() const;
   void update(const WalkGoal& goal);
@@ -249,7 +244,8 @@ class Walker {
   void teardown(bool streamed);
   void posture_stance(bool balance);
   void send_stream_divs_step();
-  void hold_key();
+  void asks(bool begins);
+  void hold();
 
   void mark(WalkMark m) {
     if (obs_ != nullptr) obs_->on_walk_mark(*this, m);
@@ -258,21 +254,23 @@ class Walker {
   SerialLink& link_;
   Clock& clock_;
   Log& log_;
-  const perception::Stillness& still_;
+  const state::Sensed& sensed_;
+  stream::Runner& runner_;
   watch::Watch& watch_;
   int64_t watch_from_ = 0;  // the body's tick the watch's clock began at
-  void follow();
-  void watch_reading(const kilo_telemetry_t& m, int64_t tick);
+  const Sway* sway_of(uint16_t tick) const;
+  void read(const kilo_telemetry_t& m, int64_t tick);
   WalkObserver* obs_ = nullptr;
+  Asked asked_;
   Solver solver_;
-  ErrorTracker tracker_;
+  Sway sway_;                 // the last tick planned's
+  Lean lean_;
   GyroBias bias_;
   HeadingHold hold_;
   Odometer odo_;
-  real learned_[kGaits][2] = {};  // each gait's own turn, straight and turning (Motion), deg/s
-  int hold_key_ = -1;         // the gait and motion whose own turn the hold has (gait index x 2 + motion)
-  bool has_yaw_tick_ = false;
-  int64_t yaw_tick_ = 0;      // the last STREAM TELEMETRY's tick (the hold's time step)
+  state::Reading reading_;    // the last TELEMETRY, of the stream one the watch has seen
+  kilo_rec_gyro_offset_t offset_said_ = {};
+  bool held_ = false;         // the hold has run since the last wake
   bool bound_logged_ = false;
   BodyClock clock_est_;
 
@@ -325,16 +323,13 @@ class Walker {
   bool ok_ = false;
   uint8_t ended_as_ = KILO_KEY_REASON_NONE, halted_as_ = KILO_KEY_REASON_NONE;
   request::MoveEnds* ends_ = nullptr;
-  struct Pred {
-    bool used;
-    uint16_t tick;
-    Attitude att;
-  };
-  Pred pred_[kPred] = {};  // u16 tick -> the attitude sent for it (the last 64)
+  Sway sways_[kSways];  // of the last ticks sent, by tick
   struct Snap {
     bool used = false;
     uint32_t tick = 0;  // the solver's tick() then: the copy solves this tick next
+    Asked asked;
     Solver p;
+    Sway sway;
   };
   Snap snaps_[kSnaps];
   uint32_t replanned_ = 0;

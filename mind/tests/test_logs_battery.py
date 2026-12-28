@@ -70,7 +70,7 @@ def test_a_play_dip_is_the_highest_of_20s_before_less_the_lowest_after():
 
 
 def _battery(s: Tape, t: float, rested_mv: int, level: str = "OK") -> None:
-    """The mind's BATTERY record at t (s): its pack at rest (before host.walk_format 23; PACK_STATE since)."""
+    """The mind's BATTERY record at t (s): its pack at rest (before host.walk_format 24; PACK_STATE since)."""
     s.typed(int(t * S), int(P.WalkRecord.BATTERY),
             P.RecBattery(level=int(P.PackLevel[level]), rested_mv=rested_mv))
 

@@ -1,8 +1,6 @@
 #include "learn/walk.h"
 #include <math.h>
 #include <algorithm>
-#include "engine/heading.h"
-#include "perception/stillness.h"
 
 namespace kilo {
 namespace learn {
@@ -67,20 +65,16 @@ std::map<int64_t, Tick> Walk::ticks() const {
   return out;
 }
 
-double gyro_offset(const Walk& w) {
-  const int64_t begin = w.plans.empty() ? w.span.to_us : w.plans.front().t_us;
-  engine::GyroBias bias;
-  perception::Stillness still{ModelNumbers()};
-  for (const auto& t : w.r.of<kilo_telemetry_t>(KILO_WALK_RECORD_RX, KILO_MSG_TELEMETRY)) {
-    if (t.t_us >= begin) break;
-    still.on_telemetry((uint64_t)t.t_us, t.v);
-    // (a walk's own readings are not the offset's; the others' are not still, or not IDLE)
-    if (t.v.mode != KILO_MODE_STREAM) bias.add(t.v.rate_yaw / (planner::real)16, still.still(perception::Still::Level) && t.v.mode == KILO_MODE_IDLE);
-  }
-  if (bias.known()) return bias.bias();
-  for (const auto& h : w.of<kilo_rec_walk_heading_t>(KILO_WALK_RECORD_WALK_HEADING))
-    if (h.v.offset_known) return h.v.gyro_offset / 1000.0;
-  return NAN;
+engine::Push push_between(const Sent& before, const Sent& s) {
+  int16_t x[2][4];
+  uint8_t down[2] = {before.support(), s.support()};
+  const Sent* at[2] = {&before, &s};
+  for (int k = 0; k < 2; k++)
+    for (int leg = 0; leg < 4; leg++) {
+      x[k][leg] = at[k]->pose.leg[2 * leg];
+      if (!at[k]->foot(leg)) down[k] &= (uint8_t)~(1u << leg);  // (joint angles say no foot)
+    }
+  return engine::push_of(x[0], down[0], x[1], down[1]);
 }
 
 std::map<int64_t, double> pushed(const std::map<int64_t, Sent>& feet) {
@@ -88,13 +82,7 @@ std::map<int64_t, double> pushed(const std::map<int64_t, Sent>& feet) {
   double x = 0;
   const Sent* before = nullptr;
   for (const auto& [tick, s] : feet) {
-    if (before != nullptr && tick == before->tick + 1) {
-      double sum = 0;
-      int n = 0;
-      for (int i = 0; i < 4; i++)
-        if (s.support() & before->support() & (1 << i)) sum += before->x(i) - s.x(i), n++;
-      if (n > 0) x += sum / n;
-    }
+    if (before != nullptr && tick == before->tick + 1) x += push_between(*before, s).mean;
     out[tick] = x;
     before = &s;
   }

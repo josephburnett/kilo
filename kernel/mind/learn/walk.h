@@ -7,6 +7,7 @@
 #include <map>
 #include <string>
 #include <vector>
+#include "engine/sway.h"
 #include "record/plays.h"
 #include "record/reader.h"
 
@@ -85,13 +86,11 @@ struct Walk {
   }
 };
 
-// The gyro's resting offset as the walk begins (deg/s): Kilo's own estimate of it (engine/heading.h GyroBias) run over what
-// the recording holds before, fed as the walker feeds it; where that is too little (a file cut just before the walk), what
-// he recorded of it (WALK_HEADING). NAN: neither.
-double gyro_offset(const Walk& w);
+// How far the feet on the floor pushed him from one tick to the next, as Kilo reckons it (engine/sway.h push_of); a leg
+// sent as joint angles is no foot.
+engine::Push push_between(const Sent& before, const Sent& s);
 
-// How far the plan had pushed the body forward by each tick (mm): each tick, the mean backward travel under the hips of
-// the feet on the floor at both ends of it.
+// How far the plan had pushed the body forward by each tick (mm).
 std::map<int64_t, double> pushed(const std::map<int64_t, Sent>& feet);
 
 }  // namespace learn

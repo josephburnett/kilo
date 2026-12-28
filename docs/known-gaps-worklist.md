@@ -150,12 +150,15 @@ numbers and titles).
 ## Walking
 
 14. **Ground travel of the trot and the crawl.**
-    - Gap: their ground fractions are 1 in the model; the one trot toward
-      a wall that counts (boot 44, the body he has) went 0.71 of the feet's
-      push. The walk's 0.76 was the mean of three walks at one speed, one of
-      which (boot 19, 0.81) had turned 65° with the gyro's offset not
-      known; the two that count went 0.78 and 0.69, both of the body before
-      the new battery and the camera.
+    - Gap: their ground fractions are 1 in the model; the two trots toward
+      a wall, both at 144 mm/s, went 0.61 and 0.71 of the feet's push. Only
+      the second counts (boot 44, the body he has): in the first (boot 35,
+      the pack sagging to its end) the readings on the way lie 74 mm off a
+      steady approach, so they do not say it was one wall or one speed. One
+      boot is not enough to write it (`kilo.logs refresh` reports it).
+      The walk's 0.76 was the mean of three walks at one speed, one of
+      which (boot 19, 0.81) had turned 65°; the two that count went 0.78
+      and 0.69, both of the body before the new battery and the camera.
     - Why: he covers less ground than planned.
     - To close: an unsteered trot and crawl toward a wall from over 300
       mm; a slow walk.
@@ -176,20 +179,40 @@ numbers and titles).
 17. **The trot's rock.**
     - Gap: above 150 mm/s every trot ends 2.0 to 2.7° tipped whatever the
       landing (`trot_rock_extra_ms`); a fixed fall time fits better. One
-      plan ends up to 3.3° apart between boots.
+      plan ends up to 3.3° apart between boots. The rock is in the model
+      twice: the landing is chosen by a pendulum of its own
+      (`engine/gait.h` `Pendulum`), while the sway (`engine/sway.h`) predicts
+      the whole of it. Off the sway the trots at 180 and 202 mm/s are 1.3°
+      rms in roll and 0.7° in pitch, and lean 0.7 to 0.8° right side up and 0.5 to
+      0.7° nose down on average; at 144 mm/s 0.9 and 0.5, no lean.
     - Why: it tilts every diagonal.
-    - To close: fast trots with the landing stepped either side.
+    - To close: the landing that the sway says ends a diagonal upright, in
+      place of the pendulum (it changes how he trots: the owner's yes); fast
+      trots with it and as now.
 
-18. **The plan predicts no swing.**
-    - Gap: the trot rocks 3.4 to 6.3° of roll a cycle against 0; the walk
-      3.6 against 1.6; the nose 1.3 to 2.9 against 0.
-    - Why: the walk's watch and the trot's landing rest on it.
-    - To close: the swing from the dynamics per gait and speed.
+18. **The board is not told of the sway.**
+    - Gap: the attitude a walk's `POSE` carries, which the board balances
+      to, is that of its feet, not the sway the model has of him since. On
+      four feet the board so corrects what is only his rock. What this costs
+      is not measured.
+    - Why: a correction against a sway that ends by itself works against
+      the step.
+    - To close: `SWAY` beside the board's correction (`CORR_ROLL`) on a
+      recorded walk; then the sway as the reference, one walk each way.
 
 19. **The heading hold assumes the feet deliver the whole stride.**
-    - Gap: at the fastest trot they deliver 0.7 to 0.9 of it.
-    - Why: the hold corrects too little at speed.
-    - To close: its gain from the measured ground travel.
+    - Gap: its gain is one share of the stride's turn per gait at every
+      speed. The straight trots at 202 mm/s turned 0.092 +- 0.020 of it
+      against the model's 0.10 (16 stretches, 11 boots). At 144 mm/s
+      (0.13 +- 0.06), at 58, and in the walk (0.28 +- 0.13 against 0.20 at
+      58 mm/s) the recordings are too few to say; no walk was
+      steered. Straight, the turn is 0.5 to 3.2°/s rms off the model
+      by gait and speed, in the trot's turns in place 3.7 to 4.2
+      (`kilo.logs walks`). What the hold expected and what the gyro read is recorded a
+      reading at a time (`HEADING`), on no walk yet.
+    - Why: with a wrong gain the hold corrects too little or too much.
+    - To close: steered walks and trots at two speeds (item 15), then a
+      share by speed where they show one.
 
 ## Moves and balance
 
@@ -273,15 +296,18 @@ numbers and titles).
       attitude against the angles the board drives (`JOINTS`). Then the
       lean in the model (item 12), and a room that is the real one.
 
-84. **The walk's roll is not predicted.**
-    - Gap: the plan has the attitude of the feet's plane, not the 3 to 6° he
-      rocks on two feet, so the watch marks the roll of a walk "not
-      predicted" and has no room for it: it cannot stop a walk.
+84. **The watch stops no walk.**
+    - Gap: a walk is predicted on both axes and judged by a play's rules, and
+      what they say is recorded only. Over the 57 recorded walks of the step
+      clock, 21000 readings, they pass on one (`LOSING`, a trot at 202 mm/s
+      that went on). The one recorded walk that went over (boot 3, the crawl
+      of the planner before the step clock) passes `ROOM` 0.4 s before he is
+      on his side; the same boot's crawls pass `LOSING` twice where he came
+      back by himself.
     - Why: a walk going over is caught only by the lift gate, the early
       landing and the board's fall reflex.
-    - To close: the pendulum of `[model.travel]` run through the plan's
-      support, fitted to the walks' `RESIDUAL`, then a bound the recordings
-      of good walks support.
+    - To close: the owner says whether the watch may end a walk by the quick
+      stop; a walk tipped by hand first, recorded and not stopped.
 
 25. **Where nothing balances yet.**
     - Gap: on three feet (every walk) the board holds its correction. A
@@ -667,14 +693,13 @@ Where the code is not yet one path, one model and one stream.
       as readings with what would confirm each.
 
 56. **Not all that derives a stream is a stage.**
-    - Gap: the walking engine and the camera's state are
-      parts of older code (`[parts]` in `protocol/streams.toml`): no budget,
-      no timing of their own, and no recording can be run through them. The
-      board's fusion, filter and balance are parts too; they run on the
+    - Gap: the camera's state is a part of older code (`[parts]` in
+      `protocol/streams.toml`): no budget, no timing of its own, and no
+      recording can be run through it. The board's fusion, filter and balance are parts too; they run on the
       board.
     - Why: a derived value that cannot be derived again cannot be checked.
-    - To close: the engine made a stage, handed the model's numbers;
-      each then in `kernel/host/core/replay.h`.
+    - To close: the camera's state made a stage, then in
+      `kernel/host/core/replay.h`.
 
 58. **Streams nothing on the laptop reads.**
     - Gap: in `STATS`, `stack_free_min`,
@@ -823,7 +848,8 @@ Where the code is not yet one path, one model and one stream.
       and `[model]` but for the sensor and the camera. `planner/model.h
       BodyModel` copies part of `[model]` by hand beside the generated
       struct that has all of it (`kilo_model.h` `Numbers`), and the engine is
-      handed only that copy. The percepts' thresholds are single
+      handed only that copy: of the walk's five stages `--set` moves only
+      `[model.sway]`. The percepts' thresholds are single
       precision now, as every number so handed is; they were double, and the
       detectors still count in double. Five are not
       exact in it (`tap_rise_s`, `tap_return_deg`, `tap_max_s`,
@@ -883,6 +909,15 @@ Where the code is not yet one path, one model and one stream.
       gains nothing on the held-out recordings; a floor half as stiff and
       twice as damped gains 2 to 3 %, but with many such floors the get-up
       that rights Kilo five times in five fails on the model.
+      These are the trick dynamics' figures. The sway he is watched by while
+      he walks (`engine/sway.h`, two numbers fitted to every other boot) is
+      0.54° rms off in pitch and 1.08 in roll on the boots left out, each
+      walk's mean taken off (the feet's attitude alone: 0.62 and 1.42). By
+      it the backward walk of boot 21 is among the best (0.45 and 0.64);
+      worst in roll are the trot backward (1.4), the crawl (1.2 to 1.3) and the
+      trots at 180 and 202 mm/s (1.3), the last worst in pitch too (0.7).
+      The boots with the new battery and the camera (36 on) have five
+      trots and a crawl.
     - Why: he rocks on two feet in every step of these gaits.
     - To close: item 68, then the contact fitted to the walks and the
       get-ups together.
@@ -939,12 +974,6 @@ Where the code is not yet one path, one model and one stream.
     - Why: the heading hold is tested on less than it has to steer off.
     - To close: item 68, each foot by itself.
 
-148. **`enginejudge.py` is a simulator of a walk, not a judge.**
-    - Gap: the name (`mind/tests/enginejudge.py`) is of a program that is
-      gone.
-    - Why: the next reader looks for the wrong thing.
-    - To close: renamed for what it does.
-
 149. **One recorded rear-up is far off the model.**
     - Gap: replayed on the dynamics, boot 20's rear-up is 6.6° rms off
       Kilo in pitch; boot 34's is 1.5°. The test's bound on it
@@ -993,12 +1022,13 @@ Where the code is not yet one path, one model and one stream.
       dropped.
 
 163. **Two readings between two passes are judged as one.**
-    - Gap: the watch runs on the newest `TELEMETRY`. When a pass of the loop
+    - Gap: in a play the watch runs on the newest `TELEMETRY`. When a pass of the loop
       waits long enough for two to come, the first is recorded and never
       compared. `BOARD_CLOCK` counts them (`together`): of 90 713 readings
       while the mind streamed poses (boots 19 to 44) one came with another
       (boot 27); of 422 274 later than 20 s after the start, 245, most when
-      the mind stopped at the end of a boot. The three stages' budgets are
+      the mind stopped at the end of a boot. (A walk keeps each until its
+      next tick and has every one compared.) The three stages' budgets are
       chosen; their times on the Pi are recorded (`TIMES`) and not yet read
       against them.
     - Why: a rule that wants two readings in a row then waits longer.
@@ -1156,7 +1186,7 @@ Where the code is not yet one path, one model and one stream.
       posture's way have their numbers: `Tip`, `WAY_TIPS`). What the screen shows
       is text by nature. The new codes (`host.walk_format` 22: `PERCEPT`,
       `CARD`, `WAY_TIPS`, `TOO_FAST`, the reasons of `FLASH`, `MEASURE_END` and
-      `KEY`; 23: `PACK_REFUSAL`, `PACK_STRETCH`) have not come from Kilo yet.
+      `KEY`; 24: `PACK_REFUSAL`, `PACK_STRETCH`) have not come from Kilo yet.
     - Why: a changed sentence breaks a tool or a test, and a change of
       behaviour behind an unchanged sentence goes unseen.
     - To close: a code for why a move could not be made, beside its sentence.
@@ -1174,6 +1204,39 @@ Where the code is not yet one path, one model and one stream.
       sentence need not.
     - To close: each command puts what it found in one structure, prints from
       it, and gives it with `--json`; its tests read that.
+
+190. **What the sway leaves out.**
+    - Gap: turning in place at the trot he leans to the outside by about a
+      degree (1.2° left turning left, 0.7° right turning right) and reads up
+      to 1.6° nose down, which the model has level. The board's correction,
+      the feet's slipping and legs that differ are not in it either
+      (`engine/sway.h`). Its two numbers are fitted to the body before the new
+      battery and the camera but for boots 37 and 44.
+    - Why: the watch's room and the lift gate rest on what is left over.
+    - To close: walks with the body he has now; then the fit again on every
+      other boot, the board's correction as an input, and a leg's own
+      spring where the boots left out gain by it.
+
+191. **The walk's loops have not run on Kilo.**
+    - Gap: the five stages' budgets (`protocol/streams.toml`) are chosen;
+      their times on the Pi are not measured. The records of a walk grew by
+      some 5 kB a second (`SWAY`, `LEAN`, `HEADING`, `JUDGED`).
+    - Why: a stage that is slow there would delay the pose feed, and nothing
+      here shows it.
+    - To close, on the first walk: `TIMES` of the five against their budgets,
+      the ticks sent late in `WALK_END`, and `kilo.logs stages` on the
+      recording: every `PLAN`, `SWAY`, `LEAN` and `HEADING` made again alike.
+
+193. **The lift gate and the early landing count his sway as an error.**
+    - Gap: both act on how far he is off the attitude of the plan's feet
+      (`engine/sway.h` `walk_lean`), so a rock the model expects can hold a
+      lift back. In the recorded crawls 35 of 3100 readings are past the
+      gate's 5° by the feet and 8 by the sway; in the trots 32 and 26 of
+      8700; past 7° there is no difference; in the walks none is past either.
+    - Why: a lift held for nothing breaks the step; one that should be held
+      is told from it only by the bound.
+    - To close: the owner's yes, for it changes when he waits; then the lean
+      made of `RESIDUAL` alone (one term less).
 
 200. **The board says one mode, and a low pack hides a fall in it.**
     - Gap: the board's mode names the first of low pack, lost link, fallen,
@@ -1246,10 +1309,11 @@ Where the code is not yet one path, one model and one stream.
 213. **The lag between two sources is found in two places.**
     - Gap: `planner::best_lag` (the walk's roll against its plan, whole
       ticks) and `learn/lag.h` (any two sources, to a part of a tick, with its
-      spread) both look for the likest shift.
+      spread) both look for the likest shift. The mind runs neither: the
+      first is left for `kilo log walk` (`planner/errors.h`).
     - Why: two ways of finding one thing drift apart.
-    - To close: the walk's error asks `learn/lag.h` on the laptop, and what the
-      mind itself needs of it, if anything, is the same code.
+    - To close: the walk's error asks `learn/lag.h`, and `planner/errors.*` leaves
+      the mind's sources.
 
 220. **What the laptop learns is not in the stream form.**
     - Gap: what the learning works out of a recording (how a play ended and

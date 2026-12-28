@@ -30,22 +30,6 @@ double swing(const Values& v, size_t cycle) {
   return rounded(mean(all), 2);
 }
 
-// How much further back the right side's standing feet went than the left's from one tick to the next (mm).
-bool sides(const Tick& a, const Tick& b, double* out) {
-  if (a.sent == nullptr || b.sent == nullptr) return false;
-  const uint8_t down = a.support() & b.support();
-  double back[2] = {};
-  int n[2] = {};
-  for (int leg = 0; leg < 4; leg++) {
-    if (!(down >> leg & 1) || !a.sent->foot(leg) || !b.sent->foot(leg)) continue;
-    const int side = planner::kLeft[leg] ? 0 : 1;
-    back[side] += a.sent->x(leg) - b.sent->x(leg), n[side]++;
-  }
-  if (n[0] == 0 || n[1] == 0) return false;
-  *out = back[1] / n[1] - back[0] / n[0];
-  return true;
-}
-
 // A line through the stretches' points, and its spread: the same line over the boots drawn again, for the stretches of
 // one boot are not independent (the floor, the pack and the heading hold's state are theirs in common).
 struct FromBoot {
@@ -85,11 +69,10 @@ Trend trend(const std::vector<FromBoot>& from, double least_spread, int slope_di
 
 }  // namespace
 
-std::vector<Stretch> stretches_of(const Walk& w, const planner::BodyModel& m) {
+std::vector<Stretch> stretches_of(const Walk& w, double offset, const planner::BodyModel& m) {
   std::vector<Stretch> out;
   const std::map<int64_t, Tick> ticks = w.ticks();
   if (ticks.empty() || w.read.empty()) return out;
-  const double offset = gyro_offset(w);
   const int64_t end = std::max_element(w.read.begin(), w.read.end(), [](const Read& a, const Read& b) { return a.tick < b.tick; })->tick;
   for (size_t i = 0; i < w.settings.size(); i++) {
     const Setting& set = w.settings[i];
@@ -109,8 +92,9 @@ std::vector<Stretch> stretches_of(const Walk& w, const planner::BodyModel& m) {
       corr_roll.push_back(r.corr_roll / 16.0), corr_nose.push_back(r.corr_pitch / 16.0);
       if (r.batt_mv != 0 && !(r.flags & KILO_TELEMETRY_FLAGS_NO_BATTERY)) s.low_mv = isnan(s.low_mv) ? r.batt_mv : std::min(s.low_mv, (double)r.batt_mv);
       const auto before = ticks.find(k->first - 1);
-      double d;
-      if (before != ticks.end() && t.planned() && before->second.planned() && sides(before->second, t, &d)) turned.push_back(d);
+      if (before == ticks.end() || t.sent == nullptr || before->second.sent == nullptr) continue;
+      const engine::Push p = push_between(*before->second.sent, *t.sent);
+      if (p.both) turned.push_back(engine::wheels_dps(m, (p.side[1] - p.side[0]) / 2 / kTickS));
     }
     if (yaw.size() < kMinTicks) continue;
     for (auto k = ticks.find(first); k != ticks.end() && k->first <= last; ++k) {
@@ -126,7 +110,7 @@ std::vector<Stretch> stretches_of(const Walk& w, const planner::BodyModel& m) {
     s.seconds = rounded((double)yaw.size() * kTickS, 2);
     s.offset = rounded(offset, 3);
     s.yaw = rounded(mean(yaw), 2);
-    if (turned.size() * 2 >= kMinTicks) s.wheels = rounded(mean(turned) / kTickS / m.track_mm * (180 / kPi), 2);
+    if (turned.size() * 2 >= kMinTicks) s.wheels = rounded(mean(turned), 2);
     s.roll_swing = swing(roll, cycle), s.roll_swing_plan = swing(roll_plan, cycle);
     s.nose_swing = swing(nose, cycle), s.nose_swing_plan = swing(nose_plan, cycle);
     s.corr_roll = rounded(mean(corr_roll), 2), s.corr_nose = rounded(mean(corr_nose), 2);

@@ -6,7 +6,12 @@
 // PACK_STATE's making only the time is taken, for the pack at rest's window moves on with it; of a POSTURE only what
 // was asked, in a recording from before PRIOR (its head and its lying are not told then).
 // The watch (play_expect, play_residual, play_judge) runs at each EXPECTED, on what it ran on: the path of the last
-// PATH and its WAYs (a walk's attitude: PLAN's), the reading of its tick, and its clock: watched().
+// PATH and its WAYs, the reading of its tick, and its clock: watched().
+// A walk's stages (gyro_offset, walk_plan, walk_sway, walk_lean, walk_hold) run where Kilo ran them: the offset at each
+// reading between walks, the lean and the hold after the EXPECTED and at the HEADING of a reading, the plan and the sway
+// at each PLAN, from the walk's WALK_ASK on; a tick planned again (the quick stop) from the solver before it: walked().
+// A recording from before WALK_ASK has none of them here; its walks are gone over from their PLAN and POSE
+// (record/plays.h watched()).
 // The pack against the model (power/draw.h) runs with every TELEMETRY after the battery, on who has the body (light
 // sleep); the posture asked is PRIOR's, before PRIOR the last SET_POSTURE sent.
 // The detectors of touch and of what is near (perception/percepts.h) run after the estimate, as in the mind: felt().
@@ -23,6 +28,7 @@
 #include <stdio.h>
 #include <string.h>
 #include "cross/checks.h"
+#include "engine/walk_records.h"
 #include "perception/percepts.h"
 #include "power/battery.h"
 #include "power/draw.h"
@@ -36,7 +42,7 @@ namespace kilo {
 class Replay {
  public:
   explicit Replay(const ModelNumbers& n = ModelNumbers(), const power::MoveTable& moves = power::spec_moves())
-      : body_(moves, n), sensed_(body_, body_.numbers), battery_(body_.numbers, body_.battery) {}
+      : body_(moves, n), sensed_(body_, body_.numbers), battery_(body_.numbers, body_.battery), hold_(body_) {}
 
   // A record (kind: enum walk_record; data: its payload). True: the stages ran, on reading().
   bool feed(uint8_t kind, uint64_t t_us, const uint8_t* data, uint32_t n) {
@@ -45,6 +51,7 @@ class Replay {
     checked_ = {};
     check(kind, t_us, data, n);
     told_owner_ = ruled_ = false;
+    walked_ = {};
     if (turn(kind, data, n)) return false;
     const bool ran = take(kind, t_us, data, n);
     if (!turns_) {
@@ -70,6 +77,10 @@ class Replay {
     streams::PackExpect::run(body_, reading_, owner_, asked, sent_, sensed_, before, off, &pack_expected_);
     streams::PackResidual::run(body_, reading_, pack_expected_, &pack_residual_);
     load_ = power::load_of(reading_, owner_, asked, sent_, sensed_);
+    if (!walking_) {
+      const engine::GyroBias before = offset_;
+      streams::GyroOffset::run(body_, reading_, sensed_, before, &offset_);
+    }
     return true;
   }
 
@@ -83,6 +94,7 @@ class Replay {
   bool ruled() const { return ruled_; }
   bool turns() const { return turns_; }
   const power::Battery& battery() const { return battery_; }
+  const engine::GyroBias& offset() const { return offset_; }  // the gyro's, learned between walks
   uint8_t load() const { return load_; }  // power/draw.h load_of at reading(), on USB power too
   const power::PackExpected& pack_expected() const { return pack_expected_; }
   const power::PackResidual& pack_residual() const { return pack_residual_; }
@@ -111,6 +123,18 @@ class Replay {
     kilo_rec_judged_t j;
   };
   const Watched* watched() const { return watched_ ? &saw_ : nullptr; }
+  // What a walk's stages made at the last record fed, as their records, each where that record is one it says: the lean
+  // (LEAN), the hold (HEADING), the plan and the sway of a tick (PLAN; its `sent` as recorded), the gyro's offset
+  // (GYRO_OFFSET, whose reading may be one of those before).
+  struct Walked {
+    bool lean = false, heading = false, tick = false, offset = false;
+    kilo_rec_lean_t l;
+    kilo_rec_heading_t h;
+    kilo_walk_plan_t p;
+    kilo_rec_sway_t s;
+    kilo_rec_gyro_offset_t o;
+  };
+  const Walked& walked() const { return walked_; }
 
  private:
   void tell(const state::Turn& t) {
@@ -207,22 +231,17 @@ class Replay {
       watch::add_way(w, &path_);
       return true;
     }
-    if (kind == KILO_WALK_RECORD_PLAN && n >= sizeof(kilo_walk_plan_t)) {
-      kilo_walk_plan_t p;
-      memcpy(&p, data, sizeof p);
-      if (p.sent) plan_[p.tick % kPlan] = {true, (uint16_t)p.tick, p.pitch};
-      return true;
-    }
     if (kind != KILO_WALK_RECORD_EXPECTED || n < sizeof(kilo_rec_expected_t)) return false;
     kilo_rec_expected_t e;
     memcpy(&e, data, sizeof e);
-    const state::Reading& reading = waiting_ ? next_ : reading_;
-    if (path_.n == 0 || path_.n != ways_ || path_.move != e.move || reading.count == 0 || reading.t.tick != e.tick) return true;
+    const state::Reading* of = reading_of(e.tick);
+    if (path_.n == 0 || path_.n != ways_ || path_.move != e.move || of == nullptr) return true;
+    const state::Reading& reading = *of;
+    const engine::Sway* sway = nullptr;
     if (path_.move == KILO_WATCH_MOVE_WALK) {
-      const uint16_t of = watch::plan_tick(body_, e.tick);
-      const Plan& p = plan_[of % kPlan];
-      if (!p.any || p.tick != of) return true;
-      path_.seg[0].at[watch::kPitch] = watch::walk_pitch(body_, p.pitch);
+      sway = sway_of(e.tick);
+      if (sway == nullptr) return true;
+      engine::walk_on(*sway, &path_);
     }
     const watch::At at = watch::at_of(e);
     const watch::Expected e0 = expected_;
@@ -234,7 +253,97 @@ class Replay {
     streams::PlayJudge::run(body_, path_, at, reading, expected_, residual_, j0, &judged_);
     saw_ = {watch::expected_record(path_, at, expected_), watch::residual_record(at, residual_), watch::judged_record(at, judged_)};
     watched_ = true;
+    if (sway != nullptr) {
+      const engine::Lean before = lean_;
+      streams::WalkLean::run(body_, residual_, *sway, before, &lean_);
+    }
     return true;
+  }
+
+  // The reading of a tick: of the last ones (two may come before the first is gone over).
+  const state::Reading* reading_of(uint16_t tick) const {
+    for (uint32_t k = 0; k < kReadings && k < heard_; k++) {
+      const state::Reading& r = readings_[(heard_ - 1 - k) % kReadings];
+      if (r.t.tick == tick) return &r;
+    }
+    return nullptr;
+  }
+  // (as engine/walker.cpp sway_of())
+  const engine::Sway* sway_of(uint16_t tick) const {
+    for (int back = 0; back <= (int)KILO_POSE_LOOKAHEAD_TICKS; back++) {
+      const engine::Sway& s = sways_[(uint16_t)(tick - back) % kSways];
+      if (s.any && (uint16_t)s.tick == (uint16_t)(tick - back)) return &s;
+    }
+    return nullptr;
+  }
+  // The solver and the sway put back to before a tick planned already. False: too long ago.
+  bool back_to(uint32_t tick) {
+    if (tick == solver_.tick()) return true;
+    const Before& b = before_[tick % kSways];
+    if (!b.any || b.solver.tick() != tick) return false;
+    solver_ = b.solver;
+    sway_ = b.sway;
+    return true;
+  }
+
+  // The records of a walk's stages; true: it was one.
+  bool walk_record(uint8_t kind, const uint8_t* data, uint32_t n) {
+    if (kind == KILO_WALK_RECORD_WALK_ASK && n >= sizeof(kilo_rec_walk_ask_t)) {
+      kilo_rec_walk_ask_t r;
+      memcpy(&r, data, sizeof r);
+      asked_ = engine::asked_of(r);
+      if (r.flags & KILO_WALK_ASK_FLAGS_BEGINS) {
+        solver_ = engine::Solver(body_);
+        solver_.start(asked_, r.tick);
+        sway_ = engine::Sway();
+        lean_ = engine::Lean();
+        hold_.start();
+        for (auto& s : sways_) s.any = false;
+        for (auto& b : before_) b.any = false;
+        walking_ = true;
+      }
+      if (walking_ && !back_to(r.tick)) walking_ = false;
+      if (walking_) solver_.ask(asked_);
+      return true;
+    }
+    if (kind == KILO_WALK_RECORD_WALK_END) walking_ = false;
+    if (kind == KILO_WALK_RECORD_GYRO_OFFSET && n >= sizeof(kilo_rec_gyro_offset_t)) {
+      finish();
+      walked_.o = engine::gyro_offset_record(reading_.t.tick, offset_);
+      return walked_.offset = true;
+    }
+    if (!walking_) return false;
+    if (kind == KILO_WALK_RECORD_LEAN) {
+      walked_.l = engine::lean_record(lean_);
+      return walked_.lean = true;
+    }
+    if (kind == KILO_WALK_RECORD_HEADING && n >= sizeof(kilo_rec_heading_t)) {
+      kilo_rec_heading_t r;
+      memcpy(&r, data, sizeof r);
+      const state::Reading* reading = reading_of(r.tick);
+      if (reading == nullptr) return true;
+      const engine::Sway* sway = sway_of(r.tick);
+      const engine::HeadingHold before = hold_;
+      streams::WalkHold::run(body_, *reading, offset_, solver_, sway != nullptr ? *sway : sway_, before, &hold_);
+      walked_.h = engine::heading_record(hold_);
+      return walked_.heading = true;
+    }
+    if (kind == KILO_WALK_RECORD_PLAN && n >= sizeof(kilo_walk_plan_t)) {
+      kilo_walk_plan_t r;
+      memcpy(&r, data, sizeof r);
+      if (r.tick != solver_.tick()) return true;
+      Before& b = before_[r.tick % kSways];
+      b.any = true;
+      b.solver = solver_;
+      b.sway = sway_;
+      streams::WalkPlan::run(body_, asked_, hold_, lean_, b.solver, &solver_);
+      streams::WalkSway::run(body_, solver_, b.sway, &sway_);
+      if (r.sent) sways_[r.tick % kSways] = sway_;
+      walked_.p = engine::plan_record(solver_.last(), r.sent != 0);
+      walked_.s = engine::sway_record(sway_);
+      return walked_.tick = true;
+    }
+    return false;
   }
 
   // What a record is to the other stages; true: they ran.
@@ -244,7 +353,7 @@ class Replay {
       return false;
     }
     watched_ = false;
-    if (watch_record(kind, data, n)) return false;
+    if (walk_record(kind, data, n) || watch_record(kind, data, n)) return false;
     if (kind == KILO_WALK_RECORD_PRIOR && n >= sizeof prior_) {
       memcpy(&prior_, data, sizeof prior_);
       told_ = true;
@@ -292,6 +401,7 @@ class Replay {
       next_.t = {};  // (what an older board did not send reads as 0)
       memcpy(&next_.t, data, n < sizeof next_.t ? n : sizeof next_.t);
       waiting_ = true;
+      readings_[heard_++ % kReadings] = next_;
     } else if (type == KILO_MSG_EVENT && n == sizeof(kilo_event_t)) {
       kilo_event_t e;
       memcpy(&e, data, sizeof e);
@@ -351,13 +461,22 @@ class Replay {
   watch::Expected expected_;
   watch::Residual residual_;
   watch::Judged judged_;
-  struct Plan {
+  static constexpr uint32_t kReadings = 32, kSways = 64;  // (as many as the walker keeps, powers of two)
+  state::Reading readings_[kReadings];
+  uint32_t heard_ = 0;
+  bool walking_ = false;  // its WALK_ASK is known
+  engine::Asked asked_;
+  engine::Solver solver_;
+  engine::Sway sway_, sways_[kSways];
+  engine::Lean lean_;
+  engine::GyroBias offset_;
+  engine::HeadingHold hold_;
+  struct Before {
     bool any = false;
-    uint16_t tick = 0;
-    int16_t pitch = 0;
-  };
-  static constexpr uint32_t kPlan = 64;  // (as many as the walker keeps, a power of two)
-  Plan plan_[kPlan];
+    engine::Solver solver;
+    engine::Sway sway;
+  } before_[kSways];
+  Walked walked_;
   bool watched_ = false;
   Watched saw_ = {};
   vision::Reduced pictures_[2] = {};

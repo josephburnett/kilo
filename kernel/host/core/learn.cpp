@@ -72,7 +72,9 @@ int kl_wall_walk(const void* h, const void* body, uint32_t run, int taped, kl_wa
   const std::vector<Run> all = recording::runs(rec(h));
   const Run* of = find(all, run);
   WallWalk w;
-  if (of == nullptr || !wall_walk(Walk(rec(h), *of), sighted(rec(h)), body_of(body), taped != 0, &w)) return -1;
+  if (of == nullptr) return -1;
+  const Walk walk(rec(h), *of);
+  if (!wall_walk(walk, sighted(rec(h)), offset_before(walk), body_of(body), taped != 0, &w)) return -1;
   *o = {};
   say(o->gait, w.gait);
   o->speed_set = w.speed_set, o->seconds = w.seconds, o->cycles = w.cycles;
@@ -133,7 +135,8 @@ int kl_stretches(const void* h, const void* body, uint32_t run, kl_stretch* o, i
   const Run* of = find(all, run);
   Room<kl_stretch> room{o, cap};
   if (of == nullptr) return 0;
-  for (const Stretch& s : stretches_of(Walk(rec(h), *of), body_of(body))) {
+  const Walk walk(rec(h), *of);
+  for (const Stretch& s : stretches_of(walk, offset_before(walk), body_of(body))) {
     kl_stretch x{};
     say(x.gait, s.gait);
     x.boot = s.boot, x.rested_mv = s.rested_mv, x.clocked = s.clocked, x.direction = s.direction;

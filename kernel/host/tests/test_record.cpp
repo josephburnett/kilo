@@ -308,6 +308,40 @@ size_t same_watch_again(const std::vector<Rec>& rs) {
   return n;
 }
 
+// So is a walk's plan and its loops: every PLAN, SWAY, LEAN, HEADING and GYRO_OFFSET made again from what was asked and
+// what he read. How many of each.
+struct WalkAgain {
+  size_t plan = 0, lean = 0, heading = 0, offset = 0;
+};
+WalkAgain same_walk_again(const std::vector<Rec>& rs) {
+  auto run = std::make_unique<Replay>();
+  WalkAgain n;
+  std::string sway;
+  auto same = [](const auto& a, const std::string& p) { return p.size() == sizeof a && std::memcmp(p.data(), &a, sizeof a) == 0; };
+  for (const Rec& x : rs) {
+    if (x.kind == KILO_WALK_RECORD_SWAY) sway = x.payload;
+    run->feed(x.kind, x.t_us, (const uint8_t*)x.payload.data(), (uint32_t)x.payload.size());
+    const Replay::Walked& w = run->walked();
+    if (x.kind == KILO_WALK_RECORD_PLAN) {
+      const uint32_t tick = fields<kilo_walk_plan_t>(x).tick;
+      CHECKF(w.tick && same(w.p, x.payload), "the plan of tick %u: roll %d again %d", tick, fields<kilo_walk_plan_t>(x).roll, w.p.roll);
+      CHECKF(w.tick && same(w.s, sway), "the sway of tick %u", tick);
+      n.plan += w.tick;
+    } else if (x.kind == KILO_WALK_RECORD_LEAN) {
+      CHECKF(w.lean && same(w.l, x.payload), "the lean at %.3f s", (double)x.t_us / 1e6);
+      n.lean += w.lean;
+    } else if (x.kind == KILO_WALK_RECORD_HEADING) {
+      const kilo_rec_heading_t h = fields<kilo_rec_heading_t>(x);
+      CHECKF(w.heading && same(w.h, x.payload), "the heading of tick %u: trim %d again %d", h.tick, (int)h.trim, (int)w.h.trim);
+      n.heading += w.heading;
+    } else if (x.kind == KILO_WALK_RECORD_GYRO_OFFSET) {
+      CHECKF(w.offset && same(w.o, x.payload), "the gyro's offset at %.3f s", (double)x.t_us / 1e6);
+      n.offset += w.offset;
+    }
+  }
+  return n;
+}
+
 void test_walk_run() {
   MindConfig cfg;
   cfg.remote = true;
@@ -348,10 +382,7 @@ void test_walk_run() {
   CHECK(ends.size() == 1 && ends[0].v.run == 1 && ends[0].v.ok == 1 && ends[0].v.streamed == 1 && ends[0].text.at(0) == "stopped");
   CHECK(count_kind(rs, KILO_WALK_RECORD_WALK_ODOMETRY) == 2);  // so far at the change, and at the end
   CHECK(count_kind(rs, KILO_WALK_RECORD_WALK_STOP) >= 1);  // (planned again when the timing changes under it)
-  for (const uint8_t kind : {KILO_WALK_RECORD_WALK_ERROR,
-                             KILO_WALK_RECORD_WALK_HEADING})
-    CHECKF(count_kind(rs, kind) == 1, "%zu of kind %u", count_kind(rs, kind), kind);
-  CHECK(all<kilo_rec_walk_error_t>(rs, KILO_WALK_RECORD_WALK_ERROR).at(0).v.samples > 0);
+  CHECK(count_kind(rs, KILO_WALK_RECORD_WALK_HEADING) == 1 && count_kind(rs, KILO_WALK_RECORD_WALK_ERROR) == 0);
   const auto start = all<kilo_rec_start_t>(rs, KILO_WALK_RECORD_START);
   CHECK(start.size() == rec.flight().blocks() && start[0].v.walk_format == KILO_HOST_WALK_FORMAT &&
         start[0].v.body == KILO_BODY);  // each block says it
@@ -372,7 +403,11 @@ void test_walk_run() {
     if (x.kind == KILO_WALK_RECORD_EXPECTED) expected += fields<kilo_rec_expected_t>(x).move == KILO_WATCH_MOVE_WALK;
   const size_t again = same_watch_again(rs);
   CHECKF(expected > 100 && again >= expected, "%u of %u", (unsigned)again, (unsigned)expected);
-  CHECK(count_kind(rs, KILO_WALK_RECORD_WALK_ERROR) == 1);
+  const auto stops = all<kilo_rec_walk_stop_t>(rs, KILO_WALK_RECORD_WALK_STOP);
+  CHECK(!stops.empty() && stops[0].v.quick == 1 && stops[0].v.replanned > 0);  // ticks planned twice are among them
+  const WalkAgain w = same_walk_again(rs);
+  CHECKF(w.plan == ss.sent + ss.skipped && w.lean == expected && w.heading >= expected && w.offset > 0,
+         "again: %zu ticks, %zu leans, %zu headings, %zu offsets", w.plan, w.lean, w.heading, w.offset);
   CHECK(r.metric("walks", "started") == "1" && r.metric("walks", "ok") == "1" && r.metric("walks", "stopped") == "1");
   CHECK(r.metric("keys", "pressed") == "3" && r.metric("keys", "acted") == "3" && r.metric("keys", "A4") == "1");
 }

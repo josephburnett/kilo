@@ -1,11 +1,12 @@
 #include "engine/walker.h"
 #include "engine/rest.h"
+#include "engine/walk_records.h"
 #include "link/names.h"
 #include "request/goal.h"
+#include "state/kilo.h"
 #include "util/fmt.h"
 #include "util/log.h"
 #include "util/mem.h"
-#include "watch/records.h"
 
 namespace kilo {
 namespace engine {
@@ -35,42 +36,19 @@ void pack_pose(uint8_t epoch, const TickPlan& tp, const BodyModel& m, kilo_pose_
 
 // ---- the walker -----------------------------------------------------------------------
 
-Walker::Walker(SerialLink& link, Clock& clock, Log& log, const BodyModel& model, const perception::Stillness& still,
-               watch::Watch& watch, const SolverConfig& config)
-    : link_(link), clock_(clock), log_(log), still_(still), watch_(watch), solver_(model, config) {
-  for (int g = 0; g < kGaits; g++)
-    for (int mo = 0; mo < 2; mo++) learned_[g][mo] = model_own_dps(model, g, (Motion)mo);
-}
-
-static int gait_index(const Gait& g) {
-  for (int i = 0; i < kGaits; i++)
-    if (&kGaitTable[i] == &g) return i;
-  return 0;
-}
-
-real Walker::learned_own(const Gait& g, Motion mo) const {
-  int k = gait_index(g) * 2 + (int)mo;
-  if (phase_ == WalkPhase::Streaming && k == hold_key_) return hold_.learned();
-  return learned_[k / 2][k % 2];
-}
+Walker::Walker(SerialLink& link, Clock& clock, Log& log, const BodyModel& model, const state::Sensed& sensed,
+               stream::Runner& runner, watch::Watch& watch, const SolverConfig& config)
+    : link_(link), clock_(clock), log_(log), sensed_(sensed), runner_(runner), watch_(watch), solver_(model, config), hold_(model) {}
 
 real Walker::straight_trim(const Gait& g, real speed_mm_s) const {
   return trim_for(learned_own(g, Motion::Straight), straight_gain_dps(solver_.model(), g, speed_mm_s));
 }
 
-// The hold has the own turn of the gait the solver walks now and of its motion (straight, turning in place;
-// a gait change under way keeps the old one until the new gait starts: through home, no hold meanwhile).
-// A walk's first: start(); a change within the walk keeps the heading turned so far.
-void Walker::hold_key() {
-  int k = gait_index(solver_.gait()) * 2 + (int)motion_of(solver_.direction());
-  if (k == hold_key_) return;
-  if (hold_key_ >= 0) {
-    learned_[hold_key_ / 2][hold_key_ % 2] = hold_.learned();
-    hold_.relearn(learned_[k / 2][k % 2]);
-  } else {
-    hold_.start(learned_[k / 2][k % 2]);
-  }
-  hold_key_ = k;
+// What is asked now, into the solver at once (what it says of the walk is asked for before its next tick), and recorded.
+void Walker::asks(bool begins) {
+  solver_.ask(asked_);
+  const kilo_rec_walk_ask_t r = ask_record(solver_.tick(), asked_, begins);
+  if (obs_ != nullptr) obs_->on_walk_stream(KILO_WALK_RECORD_WALK_ASK, &r, sizeof r);
 }
 
 void Walker::on_telemetry(const kilo_telemetry_t& t) {
@@ -78,8 +56,17 @@ void Walker::on_telemetry(const kilo_telemetry_t& t) {
   seen_[(seen_head_ + seen_n_) % kClockWindow] = {t.tick, rx};
   if (seen_n_ < kClockWindow) seen_n_++;
   else seen_head_ = (seen_head_ + 1) % kClockWindow;
-  if (phase_ != WalkPhase::Streaming) {  // still between walks: the gyro's offset
-    bias_.add(from_a16((real)t.rate_yaw), still_.still(perception::Still::Level) && t.mode == KILO_MODE_IDLE);
+  if (phase_ != WalkPhase::Streaming) {  // between walks: the gyro's offset
+    reading_.at_us = rx;
+    reading_.count++;
+    reading_.t = t;
+    const GyroBias before = bias_;
+    runner_.run<streams::GyroOffset>(t.tick, 0, &bias_, reading_, sensed_, before);
+    const kilo_rec_gyro_offset_t r = gyro_offset_record(t.tick, bias_);
+    if (says_else(r, offset_said_) && obs_ != nullptr) {
+      obs_->on_walk_stream(KILO_WALK_RECORD_GYRO_OFFSET, &r, sizeof r);
+      offset_said_ = r;
+    }
     return;
   }
   if (tel_n_ == kQueue) {  // a wake very late: the oldest goes (BodyState.history keeps the newest too)
@@ -136,20 +123,22 @@ const char* Walker::start(const WalkGoal& goal) {
 }
 
 void Walker::update(const WalkGoal& goal) {
-  solver_.set_gait(*goal.gait);
-  solver_.set_direction(goal.direction);
-  solver_.set_steer(goal.steer);
-  solver_.set_cadence(goal.cadence);
-  if (goal.speed_mm_s >= 0) solver_.set_speed(goal.speed_mm_s);
+  asked_.gait = goal.gait;
+  asked_.direction = goal.direction;
+  asked_.steer = goal.steer;
+  asked_.cadence = goal.cadence;
+  if (goal.speed_mm_s >= 0) asked_.speed_mm_s = goal.speed_mm_s;
+  asks(false);
   goal_ = goal;
 }
 
 void Walker::stop() {
   queued_ = false;
   if (phase_ == WalkPhase::Streaming) {
-    bool was = solver_.stopping();
-    solver_.stop();
-    if (!was) mark(WalkMark::Stop);
+    if (solver_.stopping()) return;
+    asked_.stop = true;
+    asks(false);
+    mark(WalkMark::Stop);
   } else if (phase_ != WalkPhase::Idle) {  // not streaming yet: no walk at all
     end("stopped before the stream started", true);
     teardown(false);
@@ -162,7 +151,8 @@ void Walker::halt(uint8_t as) {
     if (solver_.halting() || solver_.done() || handover_) return;
     halted_as_ = as;
     replanned_ = replan_from_now();
-    solver_.halt();
+    asked_.stop = asked_.halt = true;
+    asks(false);
     mark(WalkMark::Stop);
   } else if (phase_ != WalkPhase::Idle) {  // not streaming yet: no walk at all
     halted_as_ = as;
@@ -184,7 +174,9 @@ uint32_t Walker::replan_from_now() {
   Snap& s = snaps_[(uint32_t)from % (uint32_t)kSnaps];
   if (!s.used || s.tick != (uint32_t)from) return 0;
   uint32_t n = solver_.tick() - (uint32_t)from;
+  asked_ = s.asked;
   solver_ = s.p;
+  sway_ = s.sway;
   return n;
 }
 
@@ -266,13 +258,13 @@ bool Walker::begin_stream(uint64_t now) {
   if (!clock_est_.now(now, &now_tick)) return false;
   int64_t first = (int64_t)now_tick;
   if ((double)first > now_tick) first--;
-  tracker_.reset();
-  solver_.start(*goal_.gait, goal_.direction, goal_.speed_mm_s, (uint32_t)(first + kLookahead), -1, goal_.steer,
-                goal_.cadence);
-  hold_key_ = -1;
-  hold_key();
-  has_yaw_tick_ = false;
-  bound_logged_ = false;
+  asked_ = {goal_.gait, goal_.direction, goal_.speed_mm_s >= 0 ? goal_.speed_mm_s : default_speed(*goal_.gait), goal_.steer,
+            goal_.cadence};
+  solver_.start(asked_, (uint32_t)(first + kLookahead));
+  sway_ = Sway();
+  lean_ = Lean();
+  hold_.start();
+  bound_logged_ = held_ = false;
   const BodyState& st = link_.state();
   epoch_ = st.epoch;
   reboots_ = st.reboots;
@@ -280,13 +272,15 @@ bool Walker::begin_stream(uint64_t now) {
   stats_ = {};
   odo_.reset();
   gait_seen_ = has_last_tel_ = handover_ = started_ = stalled_ = false;
-  for (Pred& p : pred_) p.used = false;
+  for (Sway& s : sways_) s.any = false;
   for (Snap& s : snaps_) s.used = false;
   replanned_ = 0;
   phase_ = WalkPhase::Streaming;
   next_wake_ = now;
   watch_from_ = first;
-  follow();
+  walk_path(&watch_.path());
+  watch_.follow(true);
+  asks(true);
   char v[16];
   format_fixed(v, sizeof v, fixed_i(solver_.timing().speed_mm_s, 1), 1);
   logf(log_, LogLevel::Info, "walk %s %s at %s mm/s", goal_.gait->name, direction_name(goal_.direction), v);
@@ -312,12 +306,8 @@ void Walker::end(const char* why, bool ok, uint8_t as) {
   ok_ = ok;
   logf(log_, ok ? LogLevel::Info : LogLevel::Warn, "walk ended: %s (sent %u skipped %u underruns %u)", ended_,
        (unsigned)stats_.sent, (unsigned)stats_.skipped, (unsigned)stats_.underruns);
-  // The walk's summary (kept in the RAM log: Info): what the solver and the
-  // error tracker made of it. A walk that ended in its setup has none.
-  if (phase_ == WalkPhase::Streaming) {
-    if (hold_key_ >= 0) learned_[hold_key_ / 2][hold_key_ % 2] = hold_.learned();  // the next walk starts there
-    log_status(LogLevel::Info);
-  }
+  // The walk's summary (kept in the RAM log: Info). A walk that ended in its setup has none.
+  if (phase_ == WalkPhase::Streaming) log_status(LogLevel::Info);
   mark(WalkMark::End);
 }
 
@@ -350,11 +340,11 @@ void Odometer::reset() {
   ticks_ = 0;
 }
 
-void Odometer::add(const TickPlan& tp, real ground_frac, real heading_deg) {
+void Odometer::add(const Sway& s, real heading_deg) {
   // a tick solved again (the quick stop): what was counted from it on is taken back
   while (n_ > 0) {
     const Step& last = ring_[(head_ + kRing - 1) % kRing];
-    if (last.tick < tp.tick) break;
+    if (last.tick < s.tick) break;
     pushed_ -= last.push;
     travel_ -= last.travel;
     x_ -= last.dx;
@@ -364,30 +354,18 @@ void Odometer::add(const TickPlan& tp, real ground_frac, real heading_deg) {
     n_--;
   }
   Step st = {};
-  st.tick = tp.tick;
-  st.support = tp.support;
-  for (int leg = 0; leg < kLegs; leg++) st.xq[leg] = tp.xq[leg];
-  if (n_ > 0) {
-    const Step& prev = ring_[(head_ + kRing - 1) % kRing];
-    if (prev.tick + 1 == tp.tick) {
-      int k = 0;
-      real d = 0;
-      for (int leg = 0; leg < kLegs; leg++)
-        if (prev.support & tp.support & (1u << leg)) {
-          d += (real)(prev.xq[leg] - tp.xq[leg]) / 4;
-          k++;
-        }
-      if (k > 0) st.push = d / (real)k;
-      st.travel = st.push * ground_frac;
-      real h = radians(heading_deg);
-      st.dx = st.travel * m_cos(h);
-      st.dy = st.travel * m_sin(h);
-      pushed_ += st.push;
-      travel_ += st.travel;
-      x_ += st.dx;
-      y_ += st.dy;
-      ticks_++;
-    }
+  st.tick = s.tick;
+  if (n_ > 0) {  // (the first tick pushed him from nowhere)
+    st.push = s.push_mm;
+    st.travel = s.travel_mm;
+    real h = radians(heading_deg);
+    st.dx = st.travel * m_cos(h);
+    st.dy = st.travel * m_sin(h);
+    pushed_ += st.push;
+    travel_ += st.travel;
+    x_ += st.dx;
+    y_ += st.dy;
+    ticks_++;
   }
   ring_[head_] = st;
   head_ = (head_ + 1) % kRing;
@@ -396,28 +374,42 @@ void Odometer::add(const TickPlan& tp, real ground_frac, real heading_deg) {
 
 // ---- the stream -----------------------------------------------------------------------
 
-// The walk as the watch compares it: one way, whose attitude is the plan's for each reading's tick. The plan has
-// the pitch of the feet's plane; the rock of the two-foot phases is not in it, so the roll is not predicted.
-void Walker::follow() {
-  watch::Path& p = watch_.path();
-  p = watch::Path();
-  p.move = KILO_WATCH_MOVE_WALK;
-  p.predicted[watch::kPitch] = true;
-  p.n = 1;
-  p.seg[0] = watch::Segment();
-  watch_.follow(true);
+// The sway of the tick that plays when the body reports this one; of a tick that did not go out the last before it,
+// for the body holds that one. Null: none lately.
+const Sway* Walker::sway_of(uint16_t tick) const {
+  for (int back = 0; back <= kLookahead; back++) {
+    const Sway& s = sways_[(uint16_t)(tick - back) % kSways];
+    if (s.any && (uint16_t)s.tick == (uint16_t)(tick - back)) return &s;
+  }
+  return nullptr;
 }
 
-void Walker::watch_reading(const kilo_telemetry_t& m, int64_t tick) {
-  const uint16_t of = watch::plan_tick(solver_.model(), m.tick);
-  const Pred& p = pred_[of % kPred];
-  watch::Path& path = watch_.path();
-  if (!p.used || p.tick != of || path.move != KILO_WATCH_MOVE_WALK || tick < watch_from_) return;
-  path.seg[0].at[watch::kPitch] = watch::walk_pitch(solver_.model(), (int16_t)round_i(p.att.pitch * 16));
-  watch::At at;
-  at.tick = m.tick;
-  at.ms = (uint32_t)(tick - watch_from_) * KILO_TICK_MS;
-  watch_.read(at, m);
+// One TELEMETRY of the stream: against the sway of its tick, then what answers the difference.
+void Walker::read(const kilo_telemetry_t& m, int64_t tick) {
+  const Sway* sway = sway_of(m.tick);
+  if (sway != nullptr && watch_.path().move == KILO_WATCH_MOVE_WALK && tick >= watch_from_) {
+    walk_on(*sway, &watch_.path());
+    watch::At at;
+    at.tick = m.tick;
+    at.ms = (uint32_t)(tick - watch_from_) * KILO_TICK_MS;
+    if (watch_.read(at, m)) {
+      const Lean before = lean_;
+      runner_.run<streams::WalkLean>(m.tick, 0, &lean_, watch_.off(), *sway, before);
+      const kilo_rec_lean_t r = lean_record(lean_);
+      if (obs_ != nullptr) obs_->on_walk_stream(KILO_WALK_RECORD_LEAN, &r, sizeof r);
+    }
+  }
+  hold();
+}
+
+// The heading hold on the last reading (one it has counted already changes only what the plan now asks).
+void Walker::hold() {
+  const Sway* sway = sway_of(reading_.t.tick);
+  const HeadingHold before = hold_;
+  runner_.run<streams::WalkHold>(reading_.t.tick, 0, &hold_, reading_, bias_, solver_, sway != nullptr ? *sway : sway_, before);
+  held_ = true;
+  const kilo_rec_heading_t r = heading_record(hold_);
+  if (obs_ != nullptr) obs_->on_walk_stream(KILO_WALK_RECORD_HEADING, &r, sizeof r);
 }
 
 void Walker::ingest() {
@@ -445,21 +437,12 @@ void Walker::ingest() {
     int64_t tick = clock_est_.add(m.tick, q.rx_us);
     has_last_tel_ = true;
     last_mode_ = m.mode;
+    reading_.at_us = q.rx_us;
+    reading_.count++;
+    reading_.t = m;
     if (m.mode == KILO_MODE_STREAM) {
       gait_seen_ = true;
-      const Pred& p = pred_[m.tick % kPred];
-      const Attitude* ref = p.used && p.tick == m.tick ? &p.att : nullptr;
-      Attitude e = tracker_.add(tick, m.pitch, m.roll, m.ref_pitch, m.ref_roll, m.corr_pitch, m.corr_roll, ref);
-      solver_.observe(e.pitch, e.roll);
-      watch_reading(m, tick);
-      // the heading: this reading's yaw rate less the gyro's offset, over the ticks since the last
-      int64_t dk = has_yaw_tick_ ? tick - yaw_tick_ : 1;
-      if (dk > 0) {
-        if (dk > kLostTicksMax) dk = kLostTicksMax;  // readings lost
-        hold_.add(from_a16((real)m.rate_yaw) - bias_.bias(), (real)dk * kTickS);
-      }
-      has_yaw_tick_ = true;
-      yaw_tick_ = tick;
+      read(m, tick);
     } else if (gait_seen_ && !handover_ && ended_ == nullptr) {
       format(why_, sizeof why_, "the body left the stream (mode %s)", mode_name(m.mode));
       end(why_, false, m.mode == KILO_MODE_FALLEN ? KILO_KEY_REASON_FALLEN : KILO_KEY_REASON_BOARD);
@@ -515,9 +498,8 @@ bool Walker::wake(uint64_t now) {
     end("the body did not start the stream", false);
     return false;
   }
-  // the heading hold's trim for the ticks planned now
-  hold_key();
-  hold_.apply(solver_);
+  if (!held_) hold();  // no reading since the last wake: the trim for what is asked now
+  held_ = false;
   if (hold_.at_bound() && !bound_logged_) {
     bound_logged_ = true;
     char t[16], own[16];
@@ -530,14 +512,16 @@ bool Walker::wake(uint64_t now) {
   int64_t target = cur + kLookahead;
   uint32_t behind = 0;
   while ((int64_t)solver_.tick() <= target && !solver_.done()) {
-    if (!solver_.halting()) {  // the solver before this tick, for a quick stop that comes later (halt())
-      Snap& s = snaps_[solver_.tick() % (uint32_t)kSnaps];
-      s.used = true;
-      s.tick = solver_.tick();
-      s.p = solver_;
-    }
-    const TickPlan& tp = solver_.next();
-    odo_.add(tp, solver_.model().ground_frac[gait_index(solver_.gait())], hold_.heading());
+    Snap& before = snaps_[solver_.tick() % (uint32_t)kSnaps];  // for a quick stop that comes later too (halt())
+    before.used = true;
+    before.tick = solver_.tick();
+    before.asked = asked_;
+    before.p = solver_;
+    before.sway = sway_;
+    runner_.run<streams::WalkPlan>(before.tick, 0, &solver_, asked_, hold_, lean_, before.p);
+    runner_.run<streams::WalkSway>(before.tick, 0, &sway_, solver_, before.sway);
+    const TickPlan& tp = solver_.last();
+    odo_.add(sway_, hold_.heading());
     if ((int64_t)tp.tick <= cur) {
       stats_.skipped++;
       if (obs_ != nullptr) obs_->on_walk_tick(*this, tp, false);
@@ -549,8 +533,7 @@ bool Walker::wake(uint64_t now) {
     bool sent = link_.send_stream(KILO_MSG_POSE, (const uint8_t*)&f, sizeof f);
     if (sent) {
       stats_.sent++;
-      Pred& p = pred_[f.tick % kPred];
-      p = {true, f.tick, {tp.pitch, tp.roll}};
+      sways_[f.tick % kSways] = sway_;
     }
     if (obs_ != nullptr) obs_->on_walk_tick(*this, tp, sent);
   }
@@ -602,7 +585,7 @@ static void fixed(char* buf, size_t cap, real v, int decimals) { format_fixed(bu
 void Walker::log_status(LogLevel level) const {
   const Solver& p = solver_;
   Timing tm = p.timing();
-  char speed[16], stride[16], margin[16], off_p[16], off_r[16], spike[16];
+  char speed[16], stride[16], margin[16], off_p[16], off_r[16];
   fixed(speed, sizeof speed, tm.speed_mm_s, 1);
   fixed(stride, sizeof stride, tm.stride_mm, 1);
   if (p.stats().min_margin < m_inf()) fixed(margin, sizeof margin, p.stats().min_margin, 1);
@@ -614,17 +597,9 @@ void Walker::log_status(LogLevel level) const {
        p.gait().name, direction_name(p.direction()), speed, stride, (int)round_i(tm.period_ms),
        p.stopping() ? " stopping" : "", p.changing() ? " changing" : "", (unsigned)stats_.max_behind,
        (unsigned)p.stats().holds, (unsigned)p.stats().catches, (unsigned)p.stats().waits, margin);
-  ErrorEstimate e;
-  if (tracker_.estimate(&e)) {
-    fixed(off_p, sizeof off_p, e.offset_pitch_deg, 2);
-    fixed(off_r, sizeof off_r, e.offset_roll_deg, 2);
-    fixed(spike, sizeof spike, e.spike_deg, 2);
-    char lag[16];
-    if (e.has_lag) format(lag, sizeof lag, "%d ms", (int)e.lag_ms);
-    else format(lag, sizeof lag, "-");
-    logf(log_, level, "walk error: %u samples offset pitch %s roll %s deg, lag %s, spike %s deg", (unsigned)e.samples,
-         off_p, off_r, lag, spike);
-  }
+  fixed(off_p, sizeof off_p, lean_.offset[kPitchAxis], 2);
+  fixed(off_r, sizeof off_r, lean_.offset[kRollAxis], 2);
+  logf(log_, level, "walk error: %u readings, off the plan's feet by pitch %s roll %s deg", (unsigned)lean_.n, off_p, off_r);
   // The heading (engine/heading.h): how far he turned, the turn once the hold had settled against the
   // plan's, the trim and its learned part (the gait's own turn: [model.travel] *_yaw_dps walking straight,
   // *_turn_yaw_dps turning in place), the gyro's offset.
@@ -641,7 +616,7 @@ void Walker::log_status(LogLevel level) const {
   }
   fixed(trim, sizeof trim, h.trim(), 2);
   fixed(learned, sizeof learned, h.learned(), 2);
-  int k = hold_key_ >= 0 ? hold_key_ : 0;
+  int k = h.key() >= 0 ? h.key() : 0;
   fixed(model, sizeof model, model_own_dps(solver_.model(), k / 2, (Motion)(k % 2)), 2);
   fixed(bias, sizeof bias, bias_.bias(), 2);
   logf(log_, level,

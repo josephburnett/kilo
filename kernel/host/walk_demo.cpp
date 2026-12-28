@@ -122,12 +122,12 @@ int main(int argc, char** argv) {
   serial.set_baud(KILO_BAUD);
   SerialLink link(serial, clock, log);
   static const state::Body body(power::MoveTable{nullptr, 0, 0});  // the one model as built
-  static perception::Stillness still{ModelNumbers()};
+  static state::Sensed sensed{body, body.numbers};
   static stream::Notes notes;  // (the demo records nothing)
   static stream::Runner runner(clock, body, notes);
   static watch::Watch model_watch(clock, runner);
-  static Walker walker(link, clock, log, body, still, model_watch);  // static: the walker holds the solver, a few KB
-  Watch watch(walker, link, still);
+  static Walker walker(link, clock, log, body, sensed, runner, model_watch);  // static: the walker holds the solver, a few KB
+  Watch watch(walker, link, sensed.still);
   link.set_listener(&watch);
   link.connect();
 
