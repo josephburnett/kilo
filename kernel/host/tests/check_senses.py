@@ -4,7 +4,7 @@
 
 The motion sensor's raw sample of every tick of the board's, standing and walking, each with its tick and its time; how
 still he is and how far off what is ahead of him is, the same when the stage runs over the recording; how the camera
-exposed. What each costs is printed: bytes a second in the recording, on the link, and the time it took."""
+exposed; what one source should read by the others and what is left (the checks of cross/), the same over the recording. What each costs is printed: bytes a second in the recording, on the link, and the time it took."""
 
 import sys
 from pathlib import Path
@@ -39,6 +39,12 @@ assert r.some("START")[0]["walk_format"] >= 19 and s.rec.must_sense, "its format
 again = stages.report(data)
 assert again["senses"] and not again["unlike"], again["unlike"][:5]
 assert again["records"]["STILL"] > 3 and again["records"]["RANGE"] >= 1, again["records"]
+n = again["records"]
+assert n["TILT_EXPECTED"] >= 2 * (n["BOARD_CLOCK"] - 2) and n["BOARD_CLOCK"] > 8 and n["TILT_RESIDUAL"] >= n["TILT_EXPECTED"], n
+assert n["JOINTS_EXPECTED"] == n["JOINTS_RESIDUAL"] >= 2 and n["SIGHT_EXPECTED"] > 50, n
+off = [x / 16 for j in s.records("JOINTS_RESIDUAL") for x in j["off"] if x != -32768]
+print(f"joints: {len(off)} held to their keys, the worst {max(map(abs, off)):.2f} deg off with the board's balance on")
+assert not any(r["flags"] & P.TiltFlags.UNLIKE for r in s.records("TILT_RESIDUAL")), "TELEMETRY's rates are the raw samples'"
 assert stages.report(data, {"loops.still.held_dps": 0.0})["unlike"], "other numbers, another stillness: it is compared"
 
 x = exposure(s)

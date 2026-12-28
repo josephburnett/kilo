@@ -560,6 +560,8 @@ void self_motion(const state::Body& body, const Reduced& after, const Reduced& b
   SelfMotionResult& out = *result;
   const int w = before.width, h = before.height;
   SelfMotion& m = out.motion;
+  out.t_us = after.t_us;
+  out.before_us = before.t_us;
   m = {after.seq, before.seq, 0, 0, 0, 0, KILO_MOTION_DOUBT_BAD_INPUT, 0, 0, 0, 0, 0, 0};
   for (Block& b : out.blocks) b = {0, 0, 0, 0, 0, 0, KILO_BLOCK_STATE_OUTSIDE};
   if ((w != kMidW && w != 2 * kMidW) || h != w / kMidW * kMidH || after.width != w || after.height != h)

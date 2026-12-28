@@ -38,6 +38,7 @@ void bin(const Frame& f, Reduced* out) {
 
 void reduce(const state::Body& body, const Frame& f, Reduced* out) {
   out->seq = f.seq;
+  out->t_us = f.t_us;
   out->width = out->height = 0;
   if (!fits(f)) return;
   if (body.numbers.loops.sight.picture_bin == (int32_t)kMinBin) bin<kMinBin>(f, out);

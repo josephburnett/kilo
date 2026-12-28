@@ -121,6 +121,7 @@ class Recording {
   uint16_t body() const;
   bool facts() const { return format_ >= 13; }   // everything the mind did is a record: no words are read
   bool senses() const { return format_ >= 19; }  // STILL, RANGE, EXPOSURE, CAMERA_COUNTERS: he records them himself
+  bool checks() const { return format_ >= 20; }  // BOARD_CLOCK .. SIGHT_RESIDUAL: his sources against each other
   bool bare() const { return bare_; }            // host.walk_format 1
 
   const uint8_t* payload(const Item& i) const { return bytes_.data() + i.at; }

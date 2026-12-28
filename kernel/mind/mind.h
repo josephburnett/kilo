@@ -427,6 +427,13 @@ class Mind final : public LinkListener,
   stream::Notes loop_notes_;
   stream::Runner loop_;
   stream::Ledger loop_ledger_;
+  // His sources held against each other (cross/checks.h): what came of the motion sensor, and each check's own.
+  void check_reading(const state::Reading& r);
+  void check_frame(uint8_t type, const uint8_t* payload, uint8_t len);
+  cross::BoardClock board_clock_;
+  cross::Samples samples_;
+  cross::Tilt tilt_;
+  cross::JointsOff joints_off_;
   watch::Watch move_watch_;  // what he does against the model: the walker's, the player's
   engine::Walker walker_;
   tricks::TrickPlayer player_;

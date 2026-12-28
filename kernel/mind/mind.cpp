@@ -719,6 +719,7 @@ void Mind::sense(const kilo_telemetry_t& t) {
          intent::cmd_name(kilo_.now.asked.now().cmd()), (unsigned)s.estimator.estimate().confidence);
   }
   record_posture();
+  check_reading(r);
 }
 
 void Mind::intent_moves() { percepts_.notify_self_motion(seconds(this), kPostureMoveS); }
@@ -857,8 +858,46 @@ void Mind::righting_step() {
 }
 
 void Mind::on_frame(bool tx, uint8_t type, uint8_t seq, const uint8_t* payload, uint8_t len, uint64_t now) {
-  if (tx) kilo_.now.sent.on_sent(now, type, payload, len, kilo_.now.reading.t.tick);
+  if (tx) kilo_.now.sent.on_sent(now, type, payload, len, kilo_.now.reading.t);
   if (recorder_.attached()) recorder_.on_frame(tx, type, seq, payload, len, now);
+  if (!tx) check_frame(type, payload, len);
+  else if (vision_ != nullptr && (type == KILO_MSG_POSE || type == KILO_MSG_SET_HEAD)) vision_->said(type, payload, len, kilo_.now.reading.t);
+}
+
+// ---- his sources held against each other (cross/checks.h) ------------------------------------------
+
+void Mind::check_reading(const state::Reading& r) {
+  loop_.run<streams::BoardClock>(r.count, 0, &board_clock_, r);
+  if (board_clock_.due) {
+    const kilo_rec_board_clock_t c = board_clock_.record();
+    recorder_.typed(KILO_WALK_RECORD_BOARD_CLOCK, &c, sizeof c);
+  }
+  const cross::Sample s = cross::sample_of(r.t, board_clock_.clock.tick(), board_clock_.taken_us);
+  samples_.add(s);
+  if (vision_ != nullptr) vision_->heard(s);
+  loop_.run<streams::TiltCheck>(r.count, 0, &tilt_, r, samples_, board_clock_);
+  if (tilt_.gyro) recorder_.typed(KILO_WALK_RECORD_TILT_EXPECTED, &tilt_.expected, sizeof tilt_.expected);
+  if (tilt_.any()) recorder_.typed(KILO_WALK_RECORD_TILT_RESIDUAL, &tilt_.residual, sizeof tilt_.residual);
+}
+
+// A frame of the board's that comes after the TELEMETRY of its tick.
+void Mind::check_frame(uint8_t type, const uint8_t* payload, uint8_t len) {
+  if (kilo_.now.reading.count == 0) return;
+  if (type == KILO_MSG_IMU_RAW && len == sizeof(kilo_imu_raw_t)) {
+    kilo_imu_raw_t m;
+    mem_copy(&m, payload, sizeof m);
+    const int64_t tick = board_clock_.tick_of(m.tick);
+    const cross::Sample s = cross::sample_of(kilo_.body.numbers, m, tick, board_clock_.taken_of(tick));
+    samples_.add(s);
+    if (vision_ != nullptr) vision_->heard(s);
+  } else if (type == KILO_MSG_JOINTS && len == sizeof(kilo_joints_t)) {
+    cross::Joints j;
+    mem_copy(&j.m, payload, sizeof j.m);
+    loop_.run<streams::JointsCheck>(kilo_.now.reading.count, 0, &joints_off_, j, kilo_.now.reading, kilo_.now.sent);
+    if (!joints_off_.any) return;
+    recorder_.typed(KILO_WALK_RECORD_JOINTS_EXPECTED, &joints_off_.expected, sizeof joints_off_.expected);
+    recorder_.typed(KILO_WALK_RECORD_JOINTS_RESIDUAL, &joints_off_.residual, sizeof joints_off_.residual);
+  }
 }
 
 void Mind::on_telemetry(const kilo_telemetry_t& t) {

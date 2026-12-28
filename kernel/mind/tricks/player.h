@@ -7,7 +7,7 @@
 //
 // A play (start()):
 // 1. Waits for the body to be heard on this connection, its epoch and its
-//    clock (TELEMETRY: engine::BodyClock), at most kStartWaitUs.
+//    clock (TELEMETRY: BodyClock), at most kStartWaitUs.
 // 2. Clears the latched SET_POSTURE goal (a refresh would end the stream),
 //    then sends the keys (KeySeq: per frame its move's end, a step's jump,
 //    its hold's end) as POSE with every leg as joint angles, the head joints
@@ -242,7 +242,7 @@ class TrickPlayer {
   SerialLink& link_;
   Clock& clock_;
   Log& log_;
-  engine::BodyClock body_;
+  BodyClock body_;
 
   Step step_ = Step::Idle;
   const Trick* trick_ = nullptr;

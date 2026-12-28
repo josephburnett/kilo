@@ -8,6 +8,9 @@
 //   REDUCED    every frame, small and grey; the last few stay in memory for the stages after it (reduced())
 //   MOTION     how each picture moved since the one before it; BLOCKS what every block of it did, for one pair in
 //              [loops.sight] blocks_every_s
+//   SIGHT_*    what the motion before should have been by the gyro and the head (cross/checks.h sight_check), and what is
+//              left: the loop hands over what it hears and says to the body (heard(), said()); a picture late, so that all
+//              of it has come
 //   RAW        one whole frame in [loops.sight] raw_every_s, as the sensor sent it
 //   EXPOSURE   how the sensor exposes, when that changed: asked once a frame after everything else, and not when the
 //              next frame is too near ([loops.sight] exposure_us)
@@ -20,6 +23,7 @@
 #define KILO_MIND_VISION_WORKER_H
 #include <stdint.h>
 #include "camera/camera.h"
+#include "cross/checks.h"
 #include "record/recorder.h"
 #include "stream/ledger.h"
 #include "stream/stage.h"
@@ -40,6 +44,9 @@ class Worker {
   const Reduced* reduced(uint32_t k) const { return reduced_.back(k); }
 
   // ---- the loop's side ----
+  // A sample of the motion sensor; a POSE or SET_HEAD sent, with the last reading then: what the pictures are held to.
+  void heard(const cross::Sample& s);
+  void said(uint8_t type, const uint8_t* payload, uint8_t len, const kilo_telemetry_t& now);
   // Every small record waiting, and at most one part of a picture. unsaved_seq, card_pct: Recorder::admit's.
   void record(record::Recorder& rec, uint64_t now_us, uint32_t unsaved_seq, uint32_t card_pct);
   // Nothing more to be done by the worker (a restart comes; maintenance: until it is over): idle() once the frame
@@ -58,6 +65,16 @@ class Worker {
 
   void ask_exposure(uint32_t seq, uint64_t next_us);
 
+  // One thing from the body link, for sight's core.
+  struct FromBody {
+    uint8_t type = 0;  // of a frame sent; 0: a sample
+    uint8_t len = 0;
+    uint8_t payload[sizeof(kilo_pose_t)] = {};
+    kilo_telemetry_t now = {};
+    cross::Sample sample;
+  };
+  void take_body();
+
   Clock& clock_;
   camera::Camera& camera_;
   const ModelNumbers& numbers_;
@@ -66,6 +83,10 @@ class Worker {
   stream::Channel<Reduced, 4> reduced_;  // a loop held up for three frames loses none
   stream::Channel<SelfMotionResult, 4> motion_;
   stream::Channel<Packed, 1> raw_;
+  stream::Channel<FromBody, 256> body_;  // 1.5 s of all there is; what finds no room is a gap in the samples, and says nothing
+  cross::Samples samples_;               // the worker's own, of what came through it
+  state::Sent sent_;
+  cross::Sight sight_;
   SelfMotionWork work_;
   stream::Every raw_every_{numbers_.loops.sight.raw_every_s * 1000000ull};
   uint32_t last_seq_ = 0;  // the worker's
