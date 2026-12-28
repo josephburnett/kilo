@@ -8,6 +8,7 @@ from __future__ import annotations
 import json
 import subprocess
 import sys
+from dataclasses import replace
 from pathlib import Path
 
 from kilo import recordings as R
@@ -105,13 +106,15 @@ def test_the_refresh_writes_the_own_turn_only_with_write_and_then_has_nothing_to
     folder.mkdir()
     (folder / index.INDEX).write_text("{}")
     base = float(toml_get(learned.read_text(), "model.travel", "walk_yaw_dps"))
-    own = [refresh.OwnTurn("walk_yaw_dps", "walk", "straight", base, base + 0.34, {"30": base, "31": base + 0.68},
-                           0.48, 9),
-           refresh.OwnTurn("crawl_turn_yaw_dps", "crawl", "turn", 0.0, 2.0, {"32": 2.0}, None, 1)]
+    def turn(key, mean, by_boot, sd, count, what):
+        return refresh.Learned("model.travel", key, "deg/s", 0.0, mean, by_boot, sd, count, what, refresh.OWN_TOL, refresh.MIN_BOOTS, "walks")
+
+    own = [turn("walk_yaw_dps", base + 0.34, {"30": base, "31": base + 0.68}, 0.48, 9, "straight stretches"),
+           turn("crawl_turn_yaw_dps", 2.0, {"32": 2.0}, None, 1, "turns in place")]
     monkeypatch.setattr(refresh, "derive",
                         lambda f, text, cache=True: refresh.Derived(
                             (f / index.INDEX).read_text(), text, None,
-                            [refresh.OwnTurn(**{**o.__dict__, "spec_dps": float(toml_get(text, "model.travel", o.key))})
+                            [replace(o, spec=float(toml_get(text, "model.travel", o.key)))
                              for o in own]))
     res = refresh.refresh(folder, write=False, path=learned)
     assert len(res.stale) == 1 and "walk_yaw_dps" in res.stale[0]
@@ -126,6 +129,33 @@ def test_the_refresh_writes_the_own_turn_only_with_write_and_then_has_nothing_to
     assert toml_get(text, "model.travel", "crawl_turn_yaw_dps") == "0.0"
     res = refresh.refresh(folder, write=True, write_model=True, path=learned)
     assert not res.stale and not res.wrote and learned.read_text() == text
+
+
+def test_a_lag_the_recordings_put_elsewhere_is_told_and_left_to_a_person(tmp_path, monkeypatch):
+    """[sources] lag_ms is kept by hand: further off than the tolerance and the boots' own spread, from three boots on, it is
+    stale and nothing is written, --write or not."""
+    from kilo.logs import refresh, sources
+    from kilo.protocol import kilo_spec
+
+    learned = tmp_path / "learned.toml"
+    learned.write_text(kilo_spec.LEARNED.read_text())
+    folder = tmp_path / "data"
+    folder.mkdir()
+    (folder / index.INDEX).write_text("{}")
+
+    def stale(told, lag, spread, boots):
+        monkeypatch.setattr(sources, "over_boots", lambda f: [
+            {"source": "camera", "told_ms": told, "lag_ms": lag, "spread_ms": spread, "by_boot": {f"b{i}": lag for i in range(boots)}}])
+        numbers = refresh.source_lags(folder)
+        monkeypatch.setattr(refresh, "derive", lambda f, text, cache=True: refresh.Derived("{}", text, None, numbers))
+        res = refresh.refresh(folder, write=True, write_model=True, path=learned)
+        assert not res.wrote and learned.read_text() == kilo_spec.LEARNED.read_text()
+        return res
+
+    res = stale(0.0, 80.0, 4.0, 3)
+    assert len(res.stale) == 1 and "[sources.camera] lag_ms" in res.stale[0] and len(res.lines) == 1
+    assert not stale(0.0, 80.0, 4.0, 2).stale and stale(0.0, 80.0, 4.0, 2).held
+    assert not stale(78.0, 80.0, 1.0, 5).stale and not stale(60.0, 80.0, 25.0, 5).stale
 
 
 def test_the_data_holds_no_key_and_no_file_too_large_for_github():

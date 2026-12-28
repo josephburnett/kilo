@@ -73,6 +73,7 @@ struct Block {
 using SelfMotion = kilo_rec_motion_t;
 struct SelfMotionResult {
   SelfMotion motion;
+  uint64_t t_us = 0, before_us = 0;  // when the later picture came, and the earlier (Reduced's)
   Block blocks[kBlocks];  // row after row from the top left
 };
 // ... those as they are recorded (BLOCKS).

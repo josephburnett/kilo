@@ -41,7 +41,7 @@ def test_a_stream_without_a_row_is_refused(spec):
 
 def test_a_number_is_one_stage_or_one_kind(spec):
     assert "stage ids [2]" in spoilt(spec, lambda s: s["stages"]["self_motion"].update(id=2))
-    assert "count from 0" in spoilt(spec, lambda s: s["stages"]["self_motion"].update(id=99))
+    assert "a stage id is under" in spoilt(spec, lambda s: s["stages"]["self_motion"].update(id=99))
     assert "record kinds [31]" in spoilt(spec, lambda s: s["enums"]["walk_record"].update(MOTION=31))
 
 

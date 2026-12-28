@@ -13,7 +13,10 @@ In this order:
    place, kilo.logs.walks): the mean over boots of what the walks show, against the spec's. One that differs
    by more than OWN_TOL is reported; with ``--write`` its new value (one decimal) and its ``[model.about]``
    source are written, when it is measured in MIN_BOOTS boots or more (fewer: reported, not written, and not
-   counted as stale).
+   counted as stale);
+4. **how late each source is** (``[sources]`` ``lag_ms``, kilo.logs.sources): the middle over the boots that say,
+   against the model's, reported the same way when it is further off than ``[loops.cross]`` ``lag_tol_ms`` and the
+   boots' own spread, from ``lag_boots_min`` boots on. It is kept by hand (protocol/model.toml): never written.
 
 It writes no file of the spec but learned.toml. What is generated from the spec is not its business: every build
 and every import makes that (protocol/gen.py).
@@ -38,28 +41,34 @@ from pathlib import Path
 from typing import Any, Callable
 
 from kilo import protocol
+from kilo.protocol import kilo_protocol as P
 from kilo.protocol import kilo_spec
 
 REPO = Path(__file__).resolve().parents[3]
 OWN_TOL = 0.1          # deg/s: an own turn this close to the mean over boots is the mean
 MIN_BOOTS = 2          # an own turn is written only from this many boots or more
-CACHE_VERSION = 5
+CACHE_VERSION = 6
 CODE = (("mind/kilo", (".py",)), ("kernel/mind", (".h", ".cpp")), ("kernel/host/core", (".h", ".cpp")))  # what derives
 CACHE_DIR = Path.home() / ".cache" / "kilo" / "refresh"
 HINT = "run python -m kilo.logs refresh"
 
 
 @dataclass
-class OwnTurn:
-    """One gait and motion's own turn: the spec's and what the walks show."""
-    key: str                 # [model.travel]'s key, e.g. walk_turn_yaw_dps
-    gait: str
-    motion: str              # straight, turn
-    spec_dps: float
-    mean_dps: float          # the mean over boots of each boot's (seconds-weighted) mean
+class Learned:
+    """A number of the model the recordings measure over the boots: the spec's and theirs."""
+    table: str               # its table and key: "model.travel", "walk_turn_yaw_dps"
+    key: str
+    unit: str
+    spec: float
+    mean: float              # over the boots
     by_boot: dict[str, float]
-    sd_dps: float | None
-    stretches: int
+    sd: float | None
+    count: int               # of what each boot's is made of
+    what: str                # ... "straight stretches"
+    tol: float               # this close is the same
+    boots_min: int           # known from this many boots or more
+    tool: str                # what measures it
+    sets: bool = True        # --write sets it (learned.toml's); else a person does (model.toml's)
 
     @property
     def boots(self) -> int:
@@ -67,15 +76,15 @@ class OwnTurn:
 
     @property
     def off(self) -> float:
-        return self.mean_dps - self.spec_dps
+        return self.mean - self.spec
 
     @property
     def differs(self) -> bool:
-        return abs(self.off) > OWN_TOL
+        return abs(self.off) > self.tol
 
     @property
     def writable(self) -> bool:
-        return self.boots >= MIN_BOOTS
+        return self.boots >= self.boots_min
 
     @property
     def stale(self) -> bool:
@@ -83,15 +92,14 @@ class OwnTurn:
 
     @property
     def value(self) -> str:
-        return f"{self.mean_dps:.1f}"
+        return f"{self.mean:.1f}"
 
     def source(self) -> str:
         """Its [model.about] source: where the number comes from."""
         vals = list(self.by_boot.values())
-        what = "turns in place" if self.motion == "turn" else "straight stretches"
-        sd = f", sd {self.sd_dps:.1f}" if self.sd_dps is not None else ""
-        return (f"{self.stretches} {what} in {self.boots} boots: {min(vals):+.1f} to {max(vals):+.1f} by boot{sd}; "
-                f"the mean over boots (kilo.logs.walks over data/)")
+        sd = f", sd {self.sd:.1f}" if self.sd is not None else ""
+        return (f"{self.count} {self.what} in {self.boots} boots: {min(vals):+.1f} to {max(vals):+.1f} by boot{sd}; "
+                f"the mean over boots ({self.tool} over data/)")
 
 
 @dataclass
@@ -100,7 +108,7 @@ class Derived:
     index: str                       # index.json's text
     learned: str                     # learned.toml with the battery table, its bounds and the limits the recordings give
     battery_held: str | None         # why the battery table is not written (the recordings behind it)
-    own: list[OwnTurn] = field(default_factory=list)
+    numbers: list[Learned] = field(default_factory=list)
 
 
 # ---- deriving ----------------------------------------------------------------------------------
@@ -131,7 +139,7 @@ def _limits(folder: Path, learned: str) -> str:
     return limits.with_evidence(learned, limits.evidence([folder], walks.live_model(learned)))
 
 
-def own_turns(folder: Path, learned: str) -> list[OwnTurn]:
+def own_turns(folder: Path, learned: str) -> list[Learned]:
     """Each gait and motion the engine's walks in the folder show, its own turn against the spec's."""
     from kilo.logs import walks
 
@@ -141,9 +149,19 @@ def own_turns(folder: Path, learned: str) -> list[OwnTurn]:
         if not g["stretches"]:
             continue
         key = f"{g['gait']}_{'yaw_dps' if g['motion'] == 'straight' else 'turn_yaw_dps'}"
-        out.append(OwnTurn(key, g["gait"], g["motion"], float(travel[key]), float(g["own_mean_dps"]),
-                           dict(g["own_by_boot"]), g["own_sd_dps"], int(g["stretches"])))
+        what = "turns in place" if g["motion"] == "turn" else "straight stretches"
+        out.append(Learned("model.travel", key, "deg/s", float(travel[key]), float(g["own_mean_dps"]), dict(g["own_by_boot"]),
+                           g["own_sd_dps"], int(g["stretches"]), what, OWN_TOL, MIN_BOOTS, "kilo.logs.walks"))
     return out
+
+
+def source_lags(folder: Path) -> list[Learned]:
+    """How late each source is against the one it is held to ([sources] lag_ms), over the boots that say."""
+    from kilo.logs import sources
+
+    return [Learned(f"sources.{x['source']}", "lag_ms", "ms", x["told_ms"], x["lag_ms"], x["by_boot"], x["spread_ms"], len(x["by_boot"]),
+                    "lags", max(P.LOOP_CROSS_LAG_TOL_MS, x["spread_ms"]), P.LOOP_CROSS_LAG_BOOTS_MIN, "kilo.logs.sources", sets=False)
+            for x in sources.over_boots(folder) if x["told_ms"] is not None]
 
 
 def _key(folder: Path, learned: str) -> str:
@@ -173,13 +191,13 @@ def derive(folder: Path, learned: str, cache: bool = True) -> Derived:
     if cache and cp.exists():
         try:
             d = json.loads(cp.read_text())
-            return Derived(d["index"], d["learned"], d["battery_held"], [OwnTurn(**o) for o in d["own"]])
+            return Derived(d["index"], d["learned"], d["battery_held"], [Learned(**o) for o in d["numbers"]])
         except (ValueError, TypeError, KeyError):
             pass
     ix = index.text(index.build(folder, index.load(folder)))
     new, held = _battery(folder, learned)
     new = _limits(folder, new)
-    d = Derived(ix, new, held, own_turns(folder, learned))
+    d = Derived(ix, new, held, own_turns(folder, learned) + source_lags(folder))
     if cache:
         CACHE_DIR.mkdir(parents=True, exist_ok=True)
         tmp = cp.with_suffix(".part")
@@ -291,19 +309,19 @@ def refresh(folder: Path, write: bool = True, write_model: bool = False, cache: 
         res.stale.append("the battery table, its bounds or the limits in protocol/learned.toml are not what the recordings give")
         res.lines += [*_battery_lines(old, d.learned), *_limit_lines(old, d.learned)] or ["learned.toml: its layout changed"]
         new = d.learned
-    for o in d.own:
+    for o in d.numbers:
         if not o.differs:
             continue
-        line = (f"travel: {o.key} {o.spec_dps:+.1f} in the spec, the recordings {o.mean_dps:+.2f} ({o.off:+.2f}; "
-                f"{o.stretches} stretches in {o.boots} boots{'' if o.sd_dps is None else f', sd {o.sd_dps:.1f}'})")
+        line = (f"{o.table.removeprefix('model.')}: {o.key} {o.spec:+.1f} {o.unit} in the spec, the recordings {o.mean:+.2f} ({o.off:+.2f}; "
+                f"{o.count} {o.what} in {o.boots} boots{'' if o.sd is None else f', sd {o.sd:.1f}'})")
         if not o.writable:
-            res.held.append(line + f": measured in fewer than {MIN_BOOTS} boots, not written")
+            res.held.append(line + f": measured in fewer than {o.boots_min} boots, not written")
             continue
-        res.stale.append(f"[model.travel] {o.key} is not the mean over boots the walks show "
-                         "(python -m kilo.logs refresh --write)")
-        res.lines.append(line + ("" if write_model else ": --write sets it"))
-        if write_model:
-            new = about_set(toml_set(new, "model.travel", o.key, o.value), f"travel.{o.key}", o.source())
+        res.stale.append(f"[{o.table}] {o.key} is not what the recordings show over the boots "
+                         f"({'python -m kilo.logs refresh --write' if o.sets else 'protocol/model.toml: set it, and says.lag, by hand'})")
+        res.lines.append(line + ("" if write_model and o.sets else ": --write sets it" if o.sets else ": protocol/model.toml has it, by hand"))
+        if write_model and o.sets:
+            new = about_set(toml_set(new, o.table, o.key, o.value), f"{o.table.removeprefix('model.')}.{o.key}", o.source())
     if write and new != old:
         path.write_text(new)
         if path == kilo_spec.LEARNED:

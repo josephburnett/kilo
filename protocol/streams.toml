@@ -66,7 +66,8 @@ SET_HEAD = "state::Sent"
 # recorded. `loop`: it runs in the control loop, on every item (one over its budget is recorded, the next still
 # runs), and its times are recorded a second at a time (TIMES). `lossless`: it only packs a reading, so what it
 # makes is still one. `work`: the type of the memory it works in, the caller's; nothing in it is kept. An input named
-# twice in `of` is its newest item and the one before it. A stage may make several streams, all in one slot.
+# twice in `of` is its newest item and the one before it. `whole`: a value of a frame reaches it as the frame of
+# [slots], also when the value's row has a slot of its own. A stage may make several streams, all in one slot.
 [stages]
 state_estimate = { code = "kernel/mind/state/sensed.cpp", doc = "what he is from what the board senses: how still, how far off what is ahead of him is, standing, sitting, lying or fallen", fn = "state::state_estimate", id = 5, budget_us = 1000, loop = true }
 battery_now = { code = "kernel/mind/power/battery.cpp", doc = "the pack at rest, its level, tired", fn = "power::battery_now", id = 6, budget_us = 500, loop = true }
@@ -77,6 +78,10 @@ reduce = { code = "kernel/mind/vision/stages.cpp", doc = "each square of raw pix
 raw_pack = { code = "kernel/mind/vision/stages.cpp", doc = "a whole frame's 10-bit pixels packed, four in five bytes", fn = "vision::pack_raw", id = 1, budget_us = 20000, lossless = true }
 arbiter = { code = "kernel/mind/state/owner.cpp", doc = "who has the body: whether what is asked may have him, who is given him, and that he is let go", fn = "state::arbiter", id = 8, budget_us = 100, loop = true }
 self_motion = { code = "kernel/mind/vision/self_motion.cpp", doc = "how the picture moved since the one before it, and what each block of it did", fn = "vision::self_motion", work = "vision::SelfMotionWork", id = 7, budget_us = 15000 }
+board_clock = { code = "kernel/mind/cross/checks.cpp", doc = "when each reading of the board was taken, by the mind's clock", fn = "cross::board_clock", whole = true, id = 20, budget_us = 100, loop = true }
+tilt_check = { code = "kernel/mind/cross/checks.cpp", doc = "the board's attitude against its own gyro and accelerometer", fn = "cross::tilt_check", id = 21, budget_us = 200, loop = true }
+joints_check = { code = "kernel/mind/cross/checks.cpp", doc = "what the board drives the joints to against the keys sent", fn = "cross::joints_check", id = 22, budget_us = 200, loop = true }
+sight_check = { code = "kernel/mind/cross/checks.cpp", doc = "how the picture moved against the gyro and the head", fn = "cross::sight_check", id = 23, budget_us = 500 }
 
 # What else makes one stream of others: a part of a program that does more than that. No stage: the mechanism does
 # not run it, it has no budget and no time of its own, and a recording cannot be played through it by itself.
@@ -115,9 +120,9 @@ BOARD_RX_ERR = { kind = "timing", from = "board", rec = "RX", msg = "TELEMETRY",
 EPOCH = { kind = "belief", from = "board", rec = "RX", msg = "TELEMETRY", field = "epoch", hz = 25, mind = ["mind/link/body_state.cpp", "mind/link/serial_link.cpp"], laptop = ["logs/walkrec.py"] }
 # --- the board's other frames
 HELLO = { kind = "belief", from = "board", rec = "RX", msg = "HELLO", hz = 0, mind = ["mind/link/serial_link.cpp"], laptop = ["logs/events.py", "logs/index.py", "logs/lowpack.py", "core/run_card.cpp"] }
-JOINTS = { kind = "command", from = "board", rec = "RX", msg = "JOINTS", hz = 1 }
+JOINTS = { kind = "command", from = "board", rec = "RX", msg = "JOINTS", hz = 1, slot = "cross::Joints", mind = ["mind/cross/checks.cpp"], laptop = ["mind/learn/lag.cpp"] }
 BATTERY_RAW = { kind = "reading", from = "pack", rec = "RX", msg = "BATTERY_RAW", hz = 10, laptop = ["logs/battery.py"] }
-IMU_RAW = { kind = "reading", from = "gyro", rec = "RX", msg = "IMU_RAW", hz = 50, laptop = ["core/run_card.cpp"] }
+IMU_RAW = { kind = "reading", from = "gyro", rec = "RX", msg = "IMU_RAW", hz = 50, slot = "cross::Samples", mind = ["mind/cross/checks.cpp"], laptop = ["core/run_card.cpp", "mind/learn/lag.cpp"] }
 ACK = { kind = "belief", from = "board", rec = "RX", msg = "ACK", hz = 0, mind = ["mind/link/serial_link.cpp"], laptop = ["logs/trickrec.py"] }
 EVENT = { kind = "reading", from = "remote_eye", rec = "RX", msg = "EVENT", hz = 0, slot = "power::BoardSaid", mind = ["mind/mind.cpp"], laptop = ["logs/boot.py", "logs/learn.py", "logs/lowpack.py", "core/run_card.cpp"] }
 CAL_VALUES = { kind = "belief", from = "board", rec = "RX", msg = "CAL_VALUES", hz = 0, mind = ["mind/link/body_reading.cpp"], laptop = ["logs/index.py"] }
@@ -204,10 +209,17 @@ EXPOSURE = { kind = "reading", from = "camera", rec = "EXPOSURE", hz = 0, laptop
 REDUCED = { kind = "belief", from = "reduce", of = ["FRAME"], rec = "REDUCED", hz = 15, bytes = 4828, slot = "vision::Reduced", repository = "DIGEST", gives_way = 2, mind = ["mind/vision/worker.cpp"], laptop = ["logs/events.py", "logs/pictures.py"] }
 RAW = { kind = "reading", from = "raw_pack", of = ["FRAME"], rec = "RAW", hz = 0.2, bytes = 385344, slot = "vision::Packed", card = "EVERY", network = "EVERY", repository = "DIGEST", every = "raw_every_s", gives_way = 1, laptop = ["logs/events.py", "logs/pictures.py"] }
 MOTION = { kind = "belief", from = "self_motion", of = ["REDUCED", "REDUCED"], rec = "MOTION", hz = 15, slot = "vision::SelfMotionResult", laptop = ["logs/pictures.py", "logs/stages.py"] }
+SIGHT_EXPECTED = { kind = "prediction", from = "sight_check", of = ["MOTION", "IMU_RAW", "POSE", "SET_HEAD"], rec = "SIGHT_EXPECTED", hz = 15, slot = "cross::Sight", laptop = ["logs/stages.py"] }
+SIGHT_RESIDUAL = { kind = "residual", from = "sight_check", of = ["MOTION", "IMU_RAW", "POSE", "SET_HEAD"], rec = "SIGHT_RESIDUAL", hz = 15, slot = "cross::Sight", laptop = ["logs/sources.py", "logs/stages.py"] }
 BLOCKS = { kind = "belief", from = "self_motion", of = ["REDUCED", "REDUCED"], rec = "BLOCKS", hz = 1, slot = "vision::SelfMotionResult", card = "EVERY", network = "EVERY", every = "blocks_every_s", gives_way = 2, laptop = ["logs/stages.py"] }
 TIMING = { kind = "timing", from = "mind", rec = "TIMING", hz = 15, laptop = ["logs/events.py", "logs/pictures.py", "core/run_card.cpp"] }
 TIMES = { kind = "timing", from = "mind", rec = "TIMES", hz = 6, laptop = ["logs/stages.py", "core/run_card.cpp"] }
 SHED = { kind = "timing", from = "mind", rec = "SHED", hz = 0, laptop = ["logs/events.py", "logs/pictures.py", "core/run_card.cpp"] }
+BOARD_CLOCK = { kind = "belief", from = "board_clock", of = ["TICK"], rec = "BOARD_CLOCK", hz = 1, slot = "cross::BoardClock", mind = ["mind/cross/checks.cpp"], laptop = ["logs/sources.py", "logs/stages.py"] }
+TILT_EXPECTED = { kind = "prediction", from = "tilt_check", of = ["PITCH", "ROLL", "RATE_PITCH", "RATE_ROLL", "RATE_YAW", "IMU_RAW", "BOARD_CLOCK"], rec = "TILT_EXPECTED", hz = 2.5, slot = "cross::Tilt", laptop = ["logs/stages.py"] }
+TILT_RESIDUAL = { kind = "residual", from = "tilt_check", of = ["PITCH", "ROLL", "RATE_PITCH", "RATE_ROLL", "RATE_YAW", "IMU_RAW", "BOARD_CLOCK"], rec = "TILT_RESIDUAL", hz = 2.5, slot = "cross::Tilt", laptop = ["logs/sources.py", "logs/stages.py"] }
+JOINTS_EXPECTED = { kind = "prediction", from = "joints_check", of = ["JOINTS", "BOARD_FLAGS", "POSE", "SET_HEAD"], rec = "JOINTS_EXPECTED", hz = 0, slot = "cross::JointsOff", laptop = ["logs/stages.py"] }
+JOINTS_RESIDUAL = { kind = "residual", from = "joints_check", of = ["JOINTS", "BOARD_FLAGS", "POSE", "SET_HEAD"], rec = "JOINTS_RESIDUAL", hz = 0, slot = "cross::JointsOff", laptop = ["logs/sources.py", "logs/stages.py"] }
 PATH = { kind = "prediction", from = "mind", rec = "PATH", hz = 0, slot = "watch::Path", mind = ["mind/watch/stages.cpp"], laptop = ["core/replay.cpp"] }
 WAY = { kind = "prediction", from = "mind", rec = "WAY", hz = 0, mind = ["mind/watch/stages.cpp"], laptop = ["core/replay.cpp", "core/run_card.cpp"] }
 EXPECTED = { kind = "prediction", from = "play_expect", of = ["PATH", "TICK", "ROLL", "PITCH", "EXPECTED"], rec = "EXPECTED", hz = 0, slot = "watch::Expected", mind = ["mind/watch/stages.cpp"], laptop = ["core/replay.cpp", "logs/events.py", "logs/stages.py", "logs/watch.py", "logs/trickrec.py", "core/run_card.cpp"] }
