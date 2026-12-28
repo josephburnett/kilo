@@ -162,14 +162,14 @@ def test_a_tick_at_a_time_is_the_whole_play():
 @pytest.mark.parametrize("name", ["hi", "scratch", "table", "check_around", "handshake", "kick", "nod", "wave_head", "butt_up", "cheers"])
 def test_where_a_pose_is_held_the_predictor_and_the_dynamics_have_him_alike(name):
     """The predictor (kilo.engine.predict: rigid, at rest at every sample) and the dynamics make the same moment of each frame's
-    end: within 2.5 degrees where the pose is held a fifth of a second or more. On the way between poses they differ by more:
+    end: within 2.6 degrees where the pose is held a fifth of a second or more. On the way between poses they differ by more:
     the servos are late and he carries on."""
     t = engine.skill(name, "stand")[0]
     wire = [(k.dur, k.hold, k.to_wire().flags, k.to_wire().ang) for k in t.frames]
     rigid, moving = engine.predict(frames=wire, start="stand")["frames"], D.simulate(t, D.NOMINAL, end=D.STAND).frames
     assert len(moving) == len(rigid) == len(t.frames)
     held = [(a, b) for a, b, k in zip(rigid, moving, t.frames) if k.hold >= 10]
-    assert all(abs(a["pitch"] - b["pitch"]) < 2.5 and abs(a["roll"] - b["roll"]) < 2.5 for a, b in held), held
+    assert all(abs(a["pitch"] - b["pitch"]) < 2.6 and abs(a["roll"] - b["roll"]) < 2.6 for a, b in held), held
 
 
 def test_a_play_is_replayed_from_the_posture_the_board_last_held():

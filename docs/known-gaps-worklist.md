@@ -1539,7 +1539,7 @@ Where the code is not yet one path, one model and one stream.
 
 333. **The predictor and the dynamics differ on the way between poses.**
     - Gap: both start from the same moment and say him at each frame's end. Where a pose is
-      held they are within 2.5° in the moves that keep him on his feet; at a frame that goes
+      held they are within 2.6° in the moves that keep him on his feet; at a frame that goes
       straight on they are up to 22° of pitch apart ("hands up", 11 in boxing and the high five),
       for the dynamics have the servos' lag and his momentum. What he
       is sent and judged by is the predictor's (the watch puts the servos' answer in itself). Of the
