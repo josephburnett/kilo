@@ -151,12 +151,10 @@ const char* deg(char* buf, int a16) {
 
 const char* fmt_a16(char* buf, int a16) { return deg(buf, a16); }
 
-int too_fast(const planner::BodyModel& m, const Trick& t, uint8_t speed_q6, const int16_t* pitch, const int16_t* roll,
-             char* out, size_t n) {
+TooFast too_fast(const planner::BodyModel& m, const Trick& t, uint8_t speed_q6, const int16_t* pitch, const int16_t* roll) {
   const planner::real follow = (planner::real)(m.balance.slew_deg_per_tick * 1000) / KILO_TICK_MS;  // deg/s
-  size_t len = 0;
-  int count = 0;
-  if (n > 0) out[0] = 0;
+  TooFast out;
+  out.follows = (int16_t)planner::round_i(follow);
   for (uint8_t f = 1; f < t.n_frames; f++) {
     uint32_t ticks = phase_ticks(t.frames[f].dur, speed_q6);
     if (ticks == 0) continue;
@@ -166,19 +164,13 @@ int too_fast(const planner::BodyModel& m, const Trick& t, uint8_t speed_q6, cons
     if (t.track_a16 != nullptr) dp = -watch::wrap_a16(t.track_a16[f] - t.track_a16[f - 1]);
     else if (pitch != nullptr) dp = watch::wrap_a16(pitch[f] - pitch[f - 1]);
     if (roll != nullptr) dr = watch::wrap_a16(roll[f] - roll[f - 1]);
-    planner::real rp = (planner::real)(dp < 0 ? -dp : dp) / 16 / s * peak;
-    planner::real rr = (planner::real)(dr < 0 ? -dr : dr) / 16 / s * peak;
-    if (rp <= follow && rr <= follow) continue;
-    bool on_pitch = rp >= rr;
-    const char* way = on_pitch ? (dp > 0 ? "nose down" : "nose up") : (dr > 0 ? "roll right side up" : "roll left side up");
-    char name[8];
-    const char* nm = t.frame_names != nullptr ? t.frame_names[f] : name;
-    if (t.frame_names == nullptr) format(name, sizeof name, "%u", (unsigned)f);
-    if (len < n) len += format(out + len, n - len, "%s%s %s %d deg/s", count ? ", " : "", nm, way,
-                               planner::round_i(on_pitch ? rp : rr));
-    count++;
+    const bool on_roll = (dr < 0 ? -dr : dr) > (dp < 0 ? -dp : dp);
+    const int32_t d = on_roll ? dr : dp;
+    const planner::real rate = (planner::real)(d < 0 ? -d : d) / 16 / s * peak;
+    if (rate <= follow) continue;
+    out.at[out.n++] = {f, on_roll, (int16_t)planner::clamp(d < 0 ? -rate : rate, -32767, 32767)};
   }
-  return count;
+  return out;
 }
 
 bool KeySeq::next(TrickKey* k) {

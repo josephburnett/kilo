@@ -249,6 +249,10 @@ void Recorder::poll(const tricks::TrickPlayer& p) {
       kilo_rec_play_start_t s = {trick_, (uint16_t)p.base_tick(), p.speed(), 0, 0, 0};
       if (t != nullptr) s.loop_start = t->loop_start, s.loop_end = t->loop_end, s.repeats = t->repeats;
       typed_at(at, KILO_WALK_RECORD_PLAY_START, &s, sizeof s);
+      for (uint8_t i = 0; i < r.fast.n; i++) {
+        const kilo_rec_too_fast_t f = {trick_, r.fast.at[i].frame, (uint8_t)(r.fast.at[i].roll ? 1 : 0), r.fast.at[i].rate, r.fast.follows};
+        typed_at(at, KILO_WALK_RECORD_TOO_FAST, &f, sizeof f, trick_name_);
+      }
       if (run_ != nullptr) run_->flags |= KILO_WALK_FLAGS_STREAMED;
     }
     if (play_marked_ && !stop_marked_ && p.stopped()) {
@@ -398,7 +402,7 @@ void Recorder::measure_begin(kilo_rec_measure_begin_t m) {
   uint64_t now = clock_.now_us();
   if (measure_ != 0) {
     kilo_rec_measure_end_t e = {};
-    e.reason = KILO_MEASURE_END_ABORTED;
+    e.reason = KILO_MEASURE_END_REPLACED;
     measure_end(e, "another measurement began");
   }
   Run* r = begin_run(KILO_RUN_KIND_TRICK, now);

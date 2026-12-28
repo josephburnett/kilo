@@ -188,8 +188,8 @@ class Alive {
   // remote's log line. False: refused (one under way and one next already, or the personality has none).
   bool request_trick(double now, const char** what);
   // The trick a key asked for that did not play, once: the remote's line ("random mode: hi asked for refused:
-  // ..."), *battery whether the maker refused it for the battery; null when none is owed.
-  const char* asked_refused(bool* battery);
+  // ..."), *reason (enum key_reason) the maker's or the request path's; null when none is owed.
+  const char* asked_refused(uint8_t* reason);
   // An asked trick waits to start (the next, or one he is got up for).
   bool trick_waiting() const { return pending_; }
   // Asked tricks still owed: one waiting, one after it, or the asked one playing.
@@ -253,7 +253,7 @@ class Alive {
   const char* trick_name(int k) const;  // k < the personality's count: its trick; past it, skill k - count
   bool in_pool(int skill) const;        // a skill the random mode may draw now (engine/skill.h)
   void drop_asked(const char* why, bool refused);
-  void refuse_asked(const char* name, const char* why, bool battery);
+  void refuse_asked(const char* name, const char* why, uint8_t reason);
   bool play_trick(double now);
   double trick_speed() const;
   bool trick_due(double now) const;
@@ -303,7 +303,7 @@ class Alive {
   uint32_t tricks_ = 0, trick_failures_ = 0;
   char what_[96] = {};
   char refused_[160] = {};  // an asked trick's refusal, owed to the remote (asked_refused())
-  bool refused_owed_ = false, refused_battery_ = false;
+  uint8_t refused_reason_ = KILO_KEY_REASON_NONE;  // enum key_reason; NONE: none owed
 };
 
 }  // namespace behaviour

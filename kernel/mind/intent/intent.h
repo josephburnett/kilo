@@ -86,11 +86,12 @@ class IntentHost {
   // A step begins: Kilo is about to move himself (the perception's self-motion window).
   virtual void intent_moves() {}
   // A line for the flight recorder ("intent goal=STANDING ...").
-  // For the flight recorder (INTENT, INTENT_STEP, GET_UP, TRAVEL).
+  // For the flight recorder (INTENT, INTENT_STEP, GET_UP, TRAVEL, WAY_TIPS).
   virtual void intent_did(const kilo_rec_intent_t& /*i*/, const char* /*why*/) {}
   virtual void intent_step(const kilo_rec_intent_step_t& /*s*/, const char* /*move*/) {}
   virtual void get_up_tried(const kilo_rec_get_up_t& /*g*/, const char* /*still*/, const char* /*caught*/) {}
   virtual void travel_cut(const kilo_rec_travel_t& /*t*/, const char* /*move*/) {}
+  virtual void ways_tip(const kilo_rec_way_tips_t& /*w*/, const char* /*point*/) {}
   // The get-up gave up and left him limp: a signal for the person beside him.
   virtual void intent_gave_up_down() {}
   // The battery for the move `move` (the rule of every named move, Requests::battery_allows): false (and why, for

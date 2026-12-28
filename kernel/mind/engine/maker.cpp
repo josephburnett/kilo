@@ -84,9 +84,9 @@ const char* Maker::why(uint32_t ticket) const {
   return e->why != nullptr ? e->why : "";
 }
 
-bool Maker::battery_refused(uint32_t ticket) const {
+uint8_t Maker::reason(uint32_t ticket) const {
   const Entry* e = entry(ticket);
-  return e != nullptr && e->state == PlanState::Failed && e->battery;
+  return e != nullptr ? e->reason : (uint8_t)KILO_KEY_REASON_HELD;  // (let go: a newer ask has its place)
 }
 
 const Made* Maker::ready(uint32_t ticket) const {
@@ -102,8 +102,9 @@ void Maker::release(uint32_t ticket) {
   e->ticket = 0;
 }
 
-void Maker::fail(Entry& e, const char* why) {
+void Maker::fail(Entry& e, const char* why, uint8_t reason) {
   e.state = PlanState::Failed;
+  e.reason = reason;
   e.why = why;
 }
 
@@ -117,7 +118,7 @@ uint32_t Maker::ask(const MoveAsk& a) {
   e.a = a;
   e.kind = kind_of(a.name);
   e.why = nullptr;
-  e.battery = false;
+  e.reason = KILO_KEY_REASON_NONE;
   e.made = Made();
   // an asker before this one with a move being made or made and not yet played: refused; after it: it gives way
   for (int o = 0; o < kAskers; o++) {
@@ -127,21 +128,20 @@ uint32_t Maker::ask(const MoveAsk& a) {
     if (o < who) {
       format(e.why_buf, sizeof e.why_buf, "the planner is %s %s for %s",
              x.state == PlanState::Planning ? "making" : "holding", x.a.name, asker_name((Asker)o));
-      fail(e, e.why_buf);
+      fail(e, e.why_buf, KILO_KEY_REASON_HELD);
       return e.ticket;
     }
   }
   // the move's battery, for every asker alike: refused, nothing else changes
   if (e.kind != Kind::None && battery_ != nullptr && !battery_->battery_allows(a.name, e.why_buf, sizeof e.why_buf)) {
-    e.battery = true;
-    fail(e, e.why_buf);
+    fail(e, e.why_buf, KILO_KEY_REASON_BATTERY);
     return e.ticket;
   }
   for (int o = who + 1; o < kAskers; o++) {
     Entry& x = entries_[o];
     if (x.ticket == 0 || (x.state != PlanState::Planning && x.state != PlanState::Ready)) continue;
     format(x.why_buf, sizeof x.why_buf, "gave way to %s's %s", asker_name(a.who), a.name);
-    fail(x, x.why_buf);
+    fail(x, x.why_buf, KILO_KEY_REASON_HELD);
     if (making_ == o) making_ = -1;
   }
   start(e);

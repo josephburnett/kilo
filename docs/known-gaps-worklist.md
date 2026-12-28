@@ -531,9 +531,11 @@ Where the code is not yet one path, one model and one stream.
       that came late. When the last key's tick falls between two
       telemetry frames, the board gets there before the mind closes the
       stream and sends `POSE_UNDERRUN`; one tick to the side it does not.
-    - Why: `STATS.pose_underruns` counts ordinary endings and late
-      streams together, so a recording cannot show how many poses were
-      late.
+      A move held back (a gate, the watch) sends it too. The run card tells
+      them apart in a recording (only a walk's stream can be late, with more
+      of its keys still to come), but `STATS.pose_underruns` cannot.
+    - Why: the board's own count holds ordinary endings and late
+      streams together, and `kilo status` shows only that.
     - To close: the last key of a move says that it is the last (a flag
       on `POSE`), and the board counts an underrun only after a key that
       is not. Closed when moves that all ended as planned leave the
@@ -682,18 +684,17 @@ Where the code is not yet one path, one model and one stream.
       `kernel/host/core/replay.h`.
 
 58. **Streams nothing on the laptop reads.**
-    - Gap: recorded, and read by nothing but a test or a print: `OWNERS`,
-      `LAST_RX_SEQ` (it would give the link's delay), `BOARD_RX_ERR`, what
-      the eyes showed (`SET_EYES`), `CAMERA`, and the commands whose
-      answer alone is read: `HELLO_REQ`, `STATS_REQ`, `SET_STREAM`, `CAL_GET`,
-      `PARAM_GET`; in `STATS`,
-      `stack_free_min`, `i2c_err`, `imu_stale` and `dmp_rate_hz`. The mind
-      does not use `LIMITED`, so a leg cut short in a move is seen only on
-      the laptop.
+    - Gap: in `STATS`, `stack_free_min`,
+      `i2c_err`, `imu_stale` and `dmp_rate_hz`; `CAMERA` is read by the mind
+      alone. The mind does not use `LIMITED`, so a leg cut short in a move is
+      seen only on the laptop. What the boot report makes of the other board
+      streams (`kilo.logs.board`: requests against answers, the link's delay,
+      who held the joints, what the eyes showed) is said, not judged: no
+      number of the model says what it should be.
     - Why: a stream nothing reads is a defect: it is unproven, and what it
       could show is missed.
-    - To close: a reader for each in the boot report (what was asked against
-      what was done; the board's health), or the stream removed.
+    - To close: a reader for each; the link's delay as a number of the model
+      that the report holds each boot against.
       `python -m kilo.streams` marks each stream nothing reads.
 
 59. **A repeated motion sample looks like a fresh one, and the samples at every tick have not run on Kilo.**
@@ -731,7 +732,9 @@ Where the code is not yet one path, one model and one stream.
 61. **`EVENT` carries many sources in one, and `LOG` repeats records.**
     - Gap: `EVENT` is one stream of many sources: the remote's keys (`KEY`
       has only what became of each) and the board's falls, resets, limits
-      and battery marks. Many `LOG` lines repeat a typed record.
+      and battery marks. Many `LOG` lines still repeat a typed record (the
+      keys', the intents', the guard's, the plays'); the card saver's are
+      made from its `CARD` records.
     - Why: a reader must know the codes to know whose reading it is.
     - To close: a stream for each source; a log line made from its record.
 
@@ -854,16 +857,14 @@ Where the code is not yet one path, one model and one stream.
     - To close: the feet's heights in `planner/model.h` and
       `engine/rest.h` with it; the walks' recorded roll predicted no worse.
 
-130. **Some of the mind's tests judge by the log's wording.**
-    - Gap: checks in `kernel/host/tests/` (`test_host`, `test_flash`,
-      `test_update`, `test_camera`, `test_sound`, `test_record`) look for
-      sentences in the log, and one in `test_camera` counts its lines. The
-      whole of `kernel/host/test.sh` does: over 200 `expect` of a sentence,
-      and its waits for one.
-    - Why: a reworded line breaks a test though nothing went wrong, and a
-      fact with no record cannot be learned from.
-    - To close: each fact a record or a state the test reads
-      (`kernel/host/tests/records.h`).
+130. **Some of the mind's tests judge by the remote's words.**
+    - Gap: `test_remote` compares what the remote last said of a key ("posture
+      stand", "walk forward (trot) 144.0 mm/s") in some 40 places, where the
+      key's record has its outcome and the walk its goal; `test_mind` and
+      `test_guard` print those words but do not judge by them.
+    - Why: a reworded line breaks a test though nothing went wrong.
+    - To close: each reads the key's record (`kernel/host/tests/records.h`)
+      and the walk's goal; then the remote's `last()` goes.
 
 131. **What rushes at him is not proven, and not judged while he moves.**
     - Gap: an approach is the range closing faster than his own walk
@@ -880,14 +881,6 @@ Where the code is not yet one path, one model and one stream.
       moves and walks, each written down with its time. To judge during his
       own turns as well: what stands around him, by direction, so that the
       range at the new direction is predicted too.
-
-132. **The Pi's build warns of number formats.**
-    - Gap: eleven `%d` for an `int32_t`, which is a `long` there
-      (`engine/predict.cpp`, `engine/skill.cpp`, `intent/intent.cpp`,
-      `tricks/model.cpp`, `tricks/player.cpp`).
-    - Why: harmless on the Pi, but a warning that matters is lost among
-      them.
-    - To close: casts, then the Pi's build with `-Werror` as the laptop's.
 
 140. **The backward walk and the fast trot are the model's worst.**
     - Gap: over the held-out recordings the model is 0.83° rms off Kilo in
@@ -932,17 +925,16 @@ Where the code is not yet one path, one model and one stream.
     - Why: whether a get-up works is decided there.
     - To close: item 68; the servos' speed under load.
 
-143. **When the percepts stand down is not recorded.**
-    - Gap: how still he is and what the distance sensor's readings come to
-      are recorded, and the percepts (picked up, tapped, petted, startled)
-      can be run over a recording with where his head was held. When the mind
-      tells them to look away because he is about to move himself
-      (`notify_self_motion`) is in no record, nor are the events they gave
-      (item 180).
-    - Why: over a recording a move of his own may read as a touch he did not
-      feel, and what he did feel can only be guessed.
-    - To close: the standing down recorded with item 180's events, and both
-      compared by `kilo.logs stages` as the others are.
+143. **The percepts are not run again over a recording.**
+    - Gap: what he perceived (`PERCEPT`) and when the mind had the percepts of
+      touch look away for a move of his own (`OWN_MOVE`) are recorded, but
+      `kilo.logs stages` does not yet run the percepts over the recorded
+      readings and compare. No boot of Kilo's has them yet
+      (`host.walk_format` 22).
+    - Why: a threshold of the percepts cannot be tried on what he recorded
+      and held against what he felt then.
+    - To close: the percepts a stage, or run as one by `kilo.logs stages`,
+      with `OWN_MOVE` an input, and its events compared with `PERCEPT`.
 
 144. **Parts of the mind and the board run without a budget or a time.**
     - Gap: eight stages run in the mechanism (`kernel/mind/stream/`); eight
@@ -1080,13 +1072,6 @@ Where the code is not yet one path, one model and one stream.
     - To close: a rear-up held down by hand once, and the rule read in its
       `JUDGED`; what he stands on, sensed (item 160).
 
-168. **The run card does not say how far short a rise was.**
-    - Gap: a stop by `NOT_UP` is named on the card without its numbers: how
-      far his nose was from where the frame has it.
-    - Why: whether the stop was needed cannot be told from the card.
-    - To close: the card takes them from the watch's own rule, as it takes
-      `LOSING`'s.
-
 170. **Limits that refuse a move and are still typed.**
     - Gap: these rest on no recording: the screen of the original's tricks,
       which keeps those it calls risky from the keys and the random mode
@@ -1179,40 +1164,31 @@ Where the code is not yet one path, one model and one stream.
       his side. (c) The mode waits, lying still, until a key or the laptop
       first moves him, and then runs as after A5.
 180. **Some facts are said in words only.**
-    - Gap: no record or code carries them, so the laptop tools cannot count
-      them and the tests that guard them still compare wording (each marked
-      with this number): what he perceives (tilted, level, picked up,
-      startled), why nothing is saved to the card, that the flash's result
-      could not be written to the card, why the self-measurement ended early (`MEASURE_END` `ABORTED`) or
-      was refused (`KEY` `OTHER`: on USB power, not level), and why a body
-      image was refused (`FLASH` `REFUSED`). Reasons given to a caller as a
-      sentence: a bad `body.json`, a rear-up with no stand, a play the body
-      refused, a way up or down that would tip him (which way, how far). The
-      battery over each stretch awake or asleep is a line of `kilo metrics`
-      only. What the screen shows is text by nature. `kilo status` tells what to do from the words of
-      `body-result.txt` ("next boot").
+    - Gap: no record or code carries them. Why the rear-up, the paw wash, the
+      pee and the stretch could not be made (the engine's sentence, in the
+      `REQUEST` refused for `MODEL` beside it; the predictor's tip and a
+      posture's way have their numbers: `Tip`, `WAY_TIPS`). The battery
+      refusal's millivolts (`REQUEST` says `BATTERY`, `BATTERY` holds the
+      marks, the needed one is in the sentence). The battery over each stretch
+      awake or asleep is a line of `kilo metrics` only. What the screen shows
+      is text by nature. The new codes (`host.walk_format` 22: `PERCEPT`,
+      `CARD`, `WAY_TIPS`, `TOO_FAST`, the reasons of `FLASH`, `MEASURE_END` and
+      `KEY`) have not come from Kilo yet.
     - Why: a changed sentence breaks a tool or a test, and a change of
       behaviour behind an unchanged sentence goes unseen.
-    - To close: a `PERCEPT` record (which, begun or over); the card's state
-      and its reason as a record on change; a reason code in `FLASH`,
-      `MEASURE_END` and the refused `KEY` of C5 (there is one for USB power); then the marked
-      assertions read them.
+    - To close: a code for why a move could not be made, beside its sentence;
+      the needed voltage a field; the stretches a record; then the marked
+      assertion (`test_power`) reads it.
 
-181. **B1 refused while he stands is recorded as a walk that could not start.**
-    - Gap: the key's reason is `WALK` (kernel/mind/remote/remote.cpp), though
-      nothing asked for a walk; the request beside it says `OTHER`.
-    - Why: counts of refused keys by reason put it with the wrong ones.
-    - To close: the key takes its reason from the request's answer.
-
-182. **`kilo card` and the analyses give their answers as printed text only.**
-    - Gap: `kilo card --status`, the notices of `kilo card` and `kilo update`,
-      `kilo find`, and the reports of `kilo.logs` have no data form for what
-      they say, so their tests compare the printed words. Of some answers
-      nothing is checked but that something was printed, or that the command
-      ended well: how much a power cut now loses (`kilo record status`), the
-      table of `kilo bench sd` (write times, the slowest, over or not), the
-      status line of `kilo camera`, and `kilo log summary` (the walking time,
-      the stream's stops, the model's error).
+182. **`kilo update` and `kilo fetch` give their answers as printed text only.**
+    - Gap: `kilo card`, its `--status` and `--fetch`, `kilo status`, `kilo
+      record status`, `kilo bench sd`, `kilo camera` and the reports of
+      `kilo.logs` print from one structure and give it with `--json`. The
+      steps of `kilo update --host`, the network's `kilo fetch` and `kilo
+      runs --fetch`, and the notices of `kilo find`, `kilo key`, `kilo sound`
+      and the packing of the sounds do not, and the tests of those
+      (`test_mdns`, `test_hostkey`, `test_sound`, part of `test_hostlink`,
+      `test_recordings` and `test_flight`) compare printed words.
     - Why: a reworded line fails a test, and a wrong number in a kept
       sentence need not.
     - To close: each command puts what it found in one structure, prints from
@@ -1334,3 +1310,22 @@ Where the code is not yet one path, one model and one stream.
     - Why: two ways of finding one thing drift apart.
     - To close: the walk's error asks `learn/lag.h`, and `planner/errors.*` leaves
       the mind's sources.
+
+230. **The Pi hears nothing for seconds at a time.**
+    - Gap: in each of boots 35 to 45 the mind's loop stands still once, for
+      1.7 to 2.2 s, two to thirteen seconds after its start (`LOOP`
+      `period_max`), about when the SD card is first read. In boots 39, 40 and
+      42 it heard nothing for 3.4 to 3.6 s much later (at 3186, 102 and 218 s
+      after the start) with no `LOOP` near saying so; why is not known. The
+      board goes on meanwhile and sends more than the serial line holds: of
+      one raw motion sample a second, eight boots lost one to three. At 50 a
+      second it will be most of each stretch; the run card counts them
+      ("motion samples missed").
+    - Why: a stretch of the recording is missing and the board is without the
+      mind that long; and a real loss of samples stands beside one that comes
+      with every start.
+    - To close: the card's mount and first scan on the core that makes the
+      saver's other calls (`kernel/mind/record/saver.h`), so the loop goes on;
+      the later stretches found in the first recording that has `CARD` and a
+      sample at every tick. Closed when no boot has a silence of the board's
+      over 100 ms that is not a restart.

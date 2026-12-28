@@ -118,6 +118,7 @@ struct PlayResult {
   bool has_expected;
   uint32_t expected_ticks;
   const char* error;     // Failed: why
+  uint8_t board_refused; // Failed: the board refused a pose of it (enum goal_refused_reason); 0: it did not
   const char* guard;     // the mind stopped it: which guard and why (null: it did not)
   uint8_t stop_cause;    // a stop asked (stop()): enum stop_cause ASKED, or REPLACED (a newer key's move)
   // A trick with gates (model.h TrickGate): how each opened and how long it held the trick back, and the
@@ -132,6 +133,7 @@ struct PlayResult {
   uint8_t refused;
   limits::Verdict limit;  // what the recorded plays say of it: the check that weighs most
   bool off_balance;
+  TooFast fast;     // the frames that turn him faster than the board's balance follows
   float load_kgcm;  // the model's most a leg servo carries along it (predicted), and seconds past hold_kgcm
   float over_s;
   int8_t load_joint;  // ...which servo (canonical id, as played: mirrored with the trick)

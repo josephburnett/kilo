@@ -9,8 +9,7 @@
 // start() refuses (and nothing moves) when: the body's protocol is not
 // ours or its TELEMETRY is older than KILO_BODY_LOST_MS; it is on USB power;
 // the pack at rest (Kilo's battery, power/battery.h Battery, as the tricks')
-// is under its self-measurement mark (spec [battery] measure_min_mv,
-// refused_battery()); it is not IDLE in STAND or
+// is under its self-measurement mark (spec [battery] measure_min_mv); it is not IDLE in STAND or
 // STANCE; it is not level and still (|pitch|, |roll| over kLevelMaxDeg, or
 // either moved more than kMovedMaxDeg over the last second's TELEMETRY:
 // picked up, on a slope, still settling).
@@ -92,11 +91,10 @@ class Measure {
   void on_telemetry(const kilo_telemetry_t& t);
   void on_event(const kilo_event_t& e);
 
-  // Begin a run: null, or why not (nothing sent then). battery: Kilo's (Kilo::now.battery): the pack at
+  // Begin a run: accepted, or why not (nothing sent then). battery: Kilo's (Kilo::now.battery): the pack at
   // rest (else the last reading) at or above its measure_min_mv mark, a measurement wants the servos at
   // their full strength; none on USB power.
-  const char* start(const power::Battery& battery);
-  bool refused_battery() const { return refused_battery_; }  // the last start() refused under measure_min_mv
+  request::Answer start(const power::Battery& battery);
   // Stop now (into STAND); why: for the log and the run's end ("B6 (0x02, stand)").
   void stop(const char* why);
   // The run's work. Never blocks.
@@ -117,7 +115,7 @@ class Measure {
  private:
   static constexpr int kRing = 256;  // script ticks remembered (predictions, steps)
 
-  void abort(const char* why, uint8_t reason);  // enum measure_end
+  request::Answer refuse(uint8_t reason, const char* why) const;
   void begin_stream(uint64_t now);
   void wake(uint64_t now);
   void finish(uint8_t reason, const char* why);
@@ -185,13 +183,12 @@ class Measure {
   int last_mark_step_ = -1;
 
   const char* abort_why_ = nullptr;  // set from a callback, acted on in poll()
-  uint8_t abort_reason_ = KILO_MEASURE_END_ABORTED;  // with abort_why_
+  uint8_t abort_reason_ = KILO_MEASURE_END_DONE;  // with abort_why_: enum measure_end
   char abort_buf_[96] = {};
   const char* ended_ = nullptr;
   char ended_buf_[112] = {};
   bool ok_ = false;
   char why_[112] = {};
-  bool refused_battery_ = false;
 };
 
 }  // namespace measure

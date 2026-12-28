@@ -1,4 +1,5 @@
 #include "record/saver.h"
+#include "proto/kilo_names.h"
 #include "util/fmt.h"
 #include "util/log.h"
 #include "util/mem.h"
@@ -139,15 +140,18 @@ void Saver::took(uint32_t dt, const char* what) {
     if (!slow_said_ || now - slow_said_us_ >= kSlowSayUs) {
       slow_said_ = true;
       slow_said_us_ = now;
-      logf(log_, LogLevel::Warn, "card: %s took %u ms (over %u; %u slow calls so far)", what, (unsigned)(dt / 1000u),
-           (unsigned)(kSlowUs / 1000u), (unsigned)slow_);
+      kilo_rec_card_t c = {};
+      c.event = KILO_CARD_EVENT_CALL_SLOW;
+      c.took = dt / 1000u;
+      c.count = slow_;
+      say(c, what);
     }
   }
 }
 
 // A card call failed: the save over, the file it had open closed (Abort: the card core's next call), tried
 // again after the back-off (kRetryUs, doubling to kRetryMaxUs), for as long as it takes. Each failure a
-// warning and a trouble.
+// record and a trouble.
 void Saver::failure(const char* what) {
   errors_++;
   failures_++;
@@ -160,8 +164,10 @@ void Saver::failure(const char* what) {
   bench_.on = false;
   backoff_us_ = backoff_us_ == 0 ? kRetryUs : (backoff_us_ * 2 > kRetryMaxUs ? kRetryMaxUs : backoff_us_ * 2);
   backoff_until_ = clock_.now_us() + backoff_us_;
-  logf(log_, LogLevel::Warn, "card: %s failed (%u in a row, %u in all): trying again in %u s; unsaved until then",
-       what, (unsigned)failures_, (unsigned)errors_, (unsigned)(backoff_us_ / 1000000u));
+  kilo_rec_card_t c = {};
+  c.event = KILO_CARD_EVENT_CALL_FAILED;
+  c.count = failures_;
+  say(c, what);
 }
 
 bool Saver::timed_ok(RecordCard::Result r, uint64_t t0, const char* what) {
@@ -393,8 +399,11 @@ void Saver::begin_save() {
 void Saver::next_save_part() {
   const FlightStore& f = rec_.flight();
   if (!f.empty() && saved_seq_ < f.first_seq()) {
-    logf(log_, LogLevel::Warn, "card: blocks %u..%u were overwritten in RAM before they could be saved",
-         (unsigned)saved_seq_, (unsigned)(f.first_seq() - 1));
+    kilo_rec_card_t c = {};
+    c.event = KILO_CARD_EVENT_BLOCKS_LOST;
+    c.first = saved_seq_;
+    c.count = f.first_seq() - saved_seq_;
+    say(c, "");
     saved_seq_ = f.first_seq();
     file_seq_ = kNoFile;  // a gap: the next blocks start a file of their own
   }
@@ -434,9 +443,12 @@ void Saver::next_save_part() {
 void Saver::saved_ok(uint64_t now) {
   uint64_t waited = now > ok_us_ ? now - ok_us_ : 0;
   if (waited > behind_max_us_) behind_max_us_ = waited;
-  if (behind_)
-    logf(log_, LogLevel::Info, "card: saving again: everything up to now is on the card (%u s behind)",
-         (unsigned)(waited / 1000000u));
+  if (behind_) {
+    kilo_rec_card_t c = {};
+    c.event = KILO_CARD_EVENT_SAVING_AGAIN;
+    c.waited = (uint32_t)(waited / 1000000u);
+    say(c, "");
+  }
   behind_ = false;
   ok_us_ = now;
 }
@@ -452,29 +464,33 @@ void Saver::watch_behind(const Moment& m, uint64_t now) {
   // (a save that ended later in this same pass stamped ok_us_ after this pass's now: nothing has waited)
   uint64_t waited = now > ok_us_ ? now - ok_us_ : 0;
   if (behind_ ? now - behind_said_us_ < kBehindRepeatUs : waited < kBehindUs) return;
-  const char* why;
-  char busy[96];
-  if (phase_ == Phase::NoCard && !m.safe) {
-    format(busy, sizeof busy, "the card is not read yet: no quiet moment to read it in (%s)",
-           m.busy != nullptr ? m.busy : "busy");
-    why = busy;
-  } else if (phase_ == Phase::NoCard) why = card_.ready() ? "the card is being read" : "no SD card (it did not mount)";
-  else if (phase_ == Phase::Scan) why = "the card is still being read (kilorec/)";
-  else if (now < backoff_until_ || failures_ > 0) why = "card calls fail (see the warnings above)";
-  else if (hand_.closed()) why = "the card's core takes no calls (it did not start, or he restarts)";
-  else if (handed_) {
-    format(busy, sizeof busy, "a card call that does not end (%s, call %u)", pend_what_, (unsigned)hand_.posted());
-    why = busy;
-  } else if (!m.card_free) {
-    format(busy, sizeof busy, "the card is taken (%s)", m.taken != nullptr ? m.taken : "busy");
-    why = busy;
-  } else if (bench_.on) why = "the card bench runs";
-  else why = "a save that does not end";
+  kilo_rec_card_t c = {};
+  c.event = KILO_CARD_EVENT_BEHIND;
+  c.waited = (uint32_t)(waited / 1000000u);
+  const char* what = "";
+  if (phase_ == Phase::NoCard && !m.safe) c.why = KILO_CARD_WHY_NO_MOMENT, what = m.busy;
+  else if (phase_ == Phase::NoCard) c.why = card_.ready() ? KILO_CARD_WHY_READING : KILO_CARD_WHY_NO_CARD;
+  else if (phase_ == Phase::Scan) c.why = KILO_CARD_WHY_READING;
+  else if (now < backoff_until_ || failures_ > 0) c.why = KILO_CARD_WHY_CALLS_FAIL;
+  else if (hand_.closed()) c.why = KILO_CARD_WHY_CORE_CLOSED;
+  else if (handed_) c.why = KILO_CARD_WHY_CALL_HANGS, what = pend_what_;
+  else if (!m.card_free) c.why = KILO_CARD_WHY_TAKEN, what = m.taken;
+  else if (bench_.on) c.why = KILO_CARD_WHY_BENCH;
+  else c.why = KILO_CARD_WHY_SAVE_HANGS;
   behind_ = true;
   behind_said_us_ = now;
   troubles_++;
-  logf(log_, LogLevel::Warn, "card: BEHIND: nothing saved for %u s, %u KB waiting: %s; a power-off now loses it",
-       (unsigned)(waited / 1000000u), (unsigned)(unsaved_bytes() >> 10), why);
+  say(c, what);
+}
+
+// A CARD record, and the log's line of it: a laptop that listens now sees it before the card has it.
+void Saver::say(kilo_rec_card_t c, const char* what) {
+  c.waiting = unsaved_bytes() >> 10;
+  rec_.typed(KILO_WALK_RECORD_CARD, &c, sizeof c, what != nullptr ? what : "");
+  logf(log_, c.event == KILO_CARD_EVENT_SAVING_AGAIN ? LogLevel::Info : LogLevel::Warn,
+       "card: %s why=%s what=\"%s\" waited=%us waiting=%uKB took=%ums first=%u count=%u", kilo_card_event_name(c.event),
+       kilo_card_why_name(c.why), what != nullptr ? what : "", (unsigned)c.waited, (unsigned)c.waiting, (unsigned)c.took,
+       (unsigned)c.first, (unsigned)c.count);
 }
 
 uint32_t Saver::fill_log(uint8_t* buf, uint32_t n) {
@@ -555,8 +571,6 @@ void Saver::issue_save() {
         }
         if (!f.has(save_seq_) || !f.sealed(save_seq_)) {  // overwritten meanwhile: the file ends here
           if (save_off_ != 0) file_seq_ = kNoFile;          // (a block cut short: the next file starts clean)
-          logf(log_, LogLevel::Warn, "card: blocks from %u on were overwritten in RAM before they could be saved%s",
-               (unsigned)save_seq_, save_off_ != 0 ? " (the block file ends with that one cut short)" : "");
           save_end_ = save_seq_;
           job_ = Job::BlocksClose;
           continue;

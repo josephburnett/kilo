@@ -396,17 +396,19 @@ void test_the_way_holds_in_every_model() {
     // the nominal best, judged 11 mm off: it tips (the same predictor, the same trick)
     static engine::Predictor pr;
     CHECK(pr.ask(m, nominal.trick(), false, &from, true, 11) == engine::PlanState::Planning &&
-          pr.plan(engine::kAllSteps) == engine::PlanState::Ready && pr.result().tips && pr.result().tip_model == 1);
+          pr.plan(engine::kAllSteps) == engine::PlanState::Ready && pr.result().tips && pr.result().tip.model == KILO_COM_SHIFT_LEFT);
     judged.judge_uncertainty(11);
     CHECKF(judged.build_to(m, from, to, g), "%s", judged.why() != nullptr ? judged.why() : "-");
     CHECKF(judged.way().refused == 1 && std::strcmp(judged.plan_text(), nominal.plan_text()) != 0 &&
                judged.margin() >= engine::kPostureMarginMm && judged.margin() <= nominal.margin(),
            "refused %d: %s (%.2f mm) against %s (%.2f mm)", judged.way().refused, judged.plan_text(),
            (double)judged.margin(), nominal.plan_text(), (double)nominal.margin());
-    // (which way and how far the centre of mass is off, here and below: in the words only, worklist 180)
-    CHECKF(std::strstr(judged.way().why, "(the centre of mass 11 mm left)") != nullptr, "%s", judged.way().why);
+    CHECKF(judged.way().tip.model == KILO_COM_SHIFT_LEFT && judged.way().tip.off_mm == 11, "model %d, %.1f mm",
+           judged.way().tip.model, (double)judged.way().tip.off_mm);
+    char tip[128];
+    engine::tip_text(judged.way().tip, tip, sizeof tip);
     std::printf("posture: the best way (%s) tips him 11 mm off (%s); taken: %s, %.1f mm inside\n",
-                nominal.plan_text(), judged.way().why, judged.plan_text(), (double)judged.margin());
+                nominal.plan_text(), tip, judged.plan_text(), (double)judged.margin());
     // what it takes holds there
     CHECK(pr.ask(m, judged.trick(), false, &from, true, 11) == engine::PlanState::Planning &&
           pr.plan(engine::kAllSteps) == engine::PlanState::Ready && !pr.result().tips);
@@ -440,10 +442,9 @@ void test_the_way_holds_in_every_model() {
     CHECK(!judged.build_from(m, KILO_POSTURE_REST, g) && judged.state() == engine::PlanState::Failed);
     std::string why_s = judged.why() != nullptr ? judged.why() : "";
     const char* why = why_s.c_str();
-    // (what the best way would do to him: in the words only, worklist 180)
-    CHECKF(judged.way().refused == 1 &&
-               std::strncmp(why, "every way there that keeps the weight inside tips him (1); the best: ", 69) == 0 &&
-               std::strstr(why, "(the centre of mass 9 mm forward), his nose_l on the floor in frame 1") != nullptr,
+    const engine::Tip& tip = judged.way().tip;
+    CHECKF(judged.way().refused == 1 && tip.model == KILO_COM_SHIFT_FORWARD && tip.off_mm == 9 && tip.frame == 1 &&
+               std::strcmp(engine::point_name(tip.point), "nose_l") == 0,
            "%d: %s", judged.way().refused, why);
     std::printf("posture: no way: %s\n", why);
     CHECK(judged.ask_from(m, KILO_POSTURE_REST, g) == engine::PlanState::Failed && judged.plan_steps() == 0 &&

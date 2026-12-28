@@ -63,6 +63,7 @@ from kilo import cli_camera, cli_power, cli_record, cli_sound, mdns
 from kilo.hostlink import REBOOT_CLOSE_WAIT_S, HostError, HostKeyRefused, HostLink, HostRefused, enum_name
 from kilo.log import DEFAULT_DIR
 from kilo.protocol import kilo_protocol as P
+from kilo.tools import body_image as BI
 
 LEVEL_TAG = "DIWE"
 # After an update: how often `kilo update` tries to reach the rebooted mind.
@@ -256,7 +257,6 @@ def boot_count_behind(rs: Any, data_dir: Path) -> str | None:
 def card_manifest(hl: HostLink) -> Any:
     """The card's body.json (a body_image.Manifest), "unreadable: why", or None (none on the card, or the mind
     cannot read it)."""
-    from kilo.tools import body_image as BI
 
     raw = hl.card_file(P.RecFetchWhat.MANIFEST)
     if raw is None:
@@ -275,74 +275,91 @@ def card_result(hl: HostLink) -> dict[str, str] | None:
     return None if raw is None else parse_result(raw.decode("utf-8", "replace"))
 
 
-def card_status(hl: HostLink, rs: Any, tail: int) -> tuple[dict[str, Any], list[str]]:
+def card_status(hl: HostLink, rs: Any, tail: int) -> dict[str, Any]:
     """What `kilo card PATH --status` reads off the card, over the network: body.json, body-result.txt, the
     saved boots and the saver, which of them the recordings folder lacks, and (tail > 0) the last lines of the
-    previous boot's saved log. As JSON and as lines."""
+    previous boot's saved log."""
     from kilo import recordings as R
-    from kilo.cli_card import result_lines, text_tail
+    from kilo.cli_card import text_tail
 
-    man, r = card_manifest(hl), card_result(hl)
+    man = card_manifest(hl)
+    d: dict[str, Any] = {"body_json": None, "body_json_error": man if isinstance(man, str) else None,
+                         "body_result": card_result(hl)}
+    if isinstance(man, BI.Manifest):
+        d["body_json"] = {"build": f"{man.build:08x}", "size": man.size, "crc32": f"{man.crc32:08x}"}
+    if rs is None or not rs.boot:
+        return d
+    d.update(boot=rs.boot, card_boots=rs.card_boots, card_bytes=rs.card_bytes,
+             folder_lacks=[b for b in range(1, rs.boot) if not R.have_boot(Path(cli_record.DEFAULT_OUT).expanduser(), b)])
+    if tail > 0 and rs.boot > 1:
+        try:
+            text = hl.rec_fetch(0, 0xFFFFFFFF, boot=rs.boot - 1, what=P.RecFetchWhat.LOG).decode("utf-8", "replace")
+            d["previous_log_tail"] = text_tail(text, tail)
+        except (HostRefused, HostError) as e:
+            if hl.closed:
+                raise
+            d["previous_log_error"] = str(e)
+    return d
+
+
+def card_status_lines(d: dict[str, Any]) -> list[str]:
+    from kilo import recordings as R
+    from kilo.cli_card import result_lines
+
     lines: list[str] = []
-    d: dict[str, Any] = {"body_json": None, "body_result": r}
-    if isinstance(man, str):
-        lines.append(f"card        body.json {man}")
-        man = None
-    elif man is None:
+    b, r, man = d["body_json"], d["body_result"], None
+    if d["body_json_error"] is not None:
+        lines.append(f"card        body.json {d['body_json_error']}")
+    elif b is None:
         lines.append("card        body.json: none (no body firmware on the card for the boot flash check), or the "
                      "mind cannot read its card")
     else:
-        d["body_json"] = {"build": f"{man.build:08x}", "size": man.size, "crc32": f"{man.crc32:08x}"}
-        lines.append(f"card        body.json build {man.build:08x}, {man.size} bytes, crc32 {man.crc32:08x}: what the "
+        man = BI.Manifest(build=int(b["build"], 16), size=b["size"], crc32=int(b["crc32"], 16))
+        lines.append(f"card        body.json build {b['build']}, {b['size']} bytes, crc32 {b['crc32']}: what the "
                      "boot flash check keeps the body on")
     if r is not None:
         lines += ["card        " + x if i == 0 else "            " + x for i, x in enumerate(result_lines(r, man))]
     else:
         lines.append("card        body-result.txt: none (no boot flash check has written one since the card was "
                      "last written), or the mind cannot read its card")
-    if rs is not None and rs.boot:
-        lacks = [b for b in range(1, rs.boot) if not R.have_boot(Path(cli_record.DEFAULT_OUT).expanduser(), b)]
-        d.update(boot=rs.boot, card_boots=rs.card_boots, folder_lacks=lacks)
-        lines.append(f"saved       this is boot {rs.boot}; the card holds {rs.card_boots} earlier boots "
-                     f"({rs.card_bytes / 1048576:.1f} MB)")
-        lines.append(f"            {cli_record.DEFAULT_OUT} lacks " + (
-            f"{R.ranges(lacks)} (kilo fetch brings those still on the card)" if lacks else "no earlier boot"))
-        if tail > 0 and rs.boot > 1:
-            try:
-                text = hl.rec_fetch(0, 0xFFFFFFFF, boot=rs.boot - 1, what=P.RecFetchWhat.LOG).decode("utf-8", "replace")
-                got = text_tail(text, tail)
-                lines.append(f"the last {len(got)} lines of boot {rs.boot - 1}'s saved log:")
-                lines += ["  " + x for x in got]
-                d["previous_log_tail"] = got
-            except (HostRefused, HostError) as e:
-                if hl.closed:
-                    raise
-                lines.append(f"boot {rs.boot - 1}'s saved log: not on the card ({e})")
-    return d, lines
+    if "boot" not in d:
+        return lines
+    lines.append(f"saved       this is boot {d['boot']}; the card holds {d['card_boots']} earlier boots "
+                 f"({d['card_bytes'] / 1048576:.1f} MB)")
+    lines.append(f"            {cli_record.DEFAULT_OUT} lacks " + (
+        f"{R.ranges(d['folder_lacks'])} (kilo fetch brings those still on the card)" if d["folder_lacks"] else "no earlier boot"))
+    if (got := d.get("previous_log_tail")) is not None:
+        lines.append(f"the last {len(got)} lines of boot {d['boot'] - 1}'s saved log:")
+        lines += ["  " + x for x in got]
+    elif "previous_log_error" in d:
+        lines.append(f"boot {d['boot'] - 1}'s saved log: not on the card ({d['previous_log_error']})")
+    return lines
 
 
 def undriven(st: Any, result: dict[str, str] | None) -> dict[str, Any] | None:
     """His board speaks another protocol than his mind, which does not drive it: why the flash at the start did not
-    put it right (None: the card's body-result.txt, ``result``, does not say), and the cure: "charge" him, or
-    "match" the software of the two. None when it speaks his mind's, or has not spoken."""
+    put it right (None: the card's body-result.txt, ``result``, does not say), and the cure (kilo.cli_card.CURES):
+    "charge" him, or "match" the software of the two. None when it speaks his mind's, or has not spoken."""
+    from kilo.cli_card import cure
+
     if not st.state & P.HostState.HAS_HELLO or st.proto_ok:
         return None
     r = result or {}
     return {"why": r.get("why") if r.get("outcome") in ("refused", "failed", "flashed") else None,
-            "cure": "charge" if r.get("next boot", "").endswith("charge the battery first") else "match"}
+            "error": r.get("error"), "cure": "charge" if cure(result) == "charge" else "match"}
 
 
 def undriven_lines(u: dict[str, Any] | None) -> list[str]:
     """``undriven`` in plain words, for `kilo status` and `kilo update`."""
     if u is None:
         return []
-    todo = {"charge": "charge him, then switch him off and on",
-            "match": "put matching software on both: kilo update --host IP, or kilo card with his card in the reader"}
+    from kilo.cli_card import CURES
+
     return ["He cannot move, and his eyes stay dark: the software on the board in his body does not match his mind's, "
             "so his mind does not drive it.",
             "  why it was not put right at the start: "
             + (u["why"] or "the report on his card (body-result.txt) is missing or says nothing of it"),
-            f"  what to do: {todo[u['cure']]}"]
+            f"  what to do: {CURES[u['cure']]}"]
 
 
 def cmd_status(args: argparse.Namespace, hl: HostLink) -> int:
@@ -351,14 +368,13 @@ def cmd_status(args: argparse.Namespace, hl: HostLink) -> int:
     m = _maintenance(hl)
     g = _guard(hl)
     snd = _sound(hl)
-    card, card_lines = card_status(hl, rs, getattr(args, "lines", 0))
+    card = card_status(hl, rs, getattr(args, "lines", 0))
     if args.json:
         d = status_dict(st)
         d["card"] = card
         d["undriven"] = undriven(st, card["body_result"])
         if rs is not None:
-            d["recorder"] = P.to_dict(rs)
-            d["recorder"]["card_state"] = enum_name(P.RecordCardState, rs.card_state)
+            d["recorder"] = cli_record.status_dict(rs)
         if lines:
             d["metrics"] = lines
         if m is not None:
@@ -379,8 +395,8 @@ def cmd_status(args: argparse.Namespace, hl: HostLink) -> int:
         if snd is not None:
             print("\n".join(cli_sound.status_lines(snd)))
         if rs is not None:
-            print(cli_record.recorder_line(rs))
-        print("\n".join(card_lines))
+            print(cli_record.recorder_line(cli_record.status_dict(rs)))
+        print("\n".join(card_status_lines(card)))
         behind = boot_count_behind(rs, DEFAULT_DIR)
         if behind:
             print(f"boot count  BEHIND: {behind}")
@@ -855,14 +871,14 @@ def _maintenance_again(hl: HostLink, deadline: float) -> None:
 def _check_body_back(hl: HostLink, m: Any, deadline: float) -> int:
     """After the reboot: the body's HELLO is m's build and the mind speaks its protocol, and the boot flash
     check (which runs once the body has spoken) wrote body-result.txt about m."""
-    from kilo.cli_card import result_lines
+    from kilo.cli_card import about, result_lines
 
     st, r = None, None
     while time.monotonic() < deadline:
         st = hl.status()
         if st.state & P.HostState.HAS_HELLO:
             r = card_result(hl)
-            if r is not None and r.get("image") == f"build {m.build:08x} size {m.size} crc32 {m.crc32:08x}":
+            if about(r, m):
                 break
         time.sleep(UPDATE_POLL_S)
     if st is None or not st.state & P.HostState.HAS_HELLO:
@@ -875,7 +891,7 @@ def _check_body_back(hl: HostLink, m: Any, deadline: float) -> int:
               *undriven_lines(held), sep="\n", file=sys.stderr)
         return EXIT_ERR
     print(f"update: {seen}, the mind's protocol", flush=True)
-    if r is None or r.get("image") != f"build {m.build:08x} size {m.size} crc32 {m.crc32:08x}":
+    if not about(r, m):
         print("kilo update: the boot flash check's body-result.txt is not about the image sent (yet?): "
               "kilo status --host shows it", file=sys.stderr)
         return EXIT_ERR

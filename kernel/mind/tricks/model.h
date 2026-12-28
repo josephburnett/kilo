@@ -137,9 +137,17 @@ constexpr uint8_t kNoLanding = 0xFF;
 // The moves that turn him faster than the board's balance follows ([balance] slew_deg_per_tick a tick): per
 // frame from 1 on, the attitude change of the move into it (TELEMETRY pitch: Trick.track_a16's nose up, else
 // `pitch`; roll: `roll`, null none; a16) over its time at speed_q6, at the cosine ease's peak (pi/2 x the
-// mean). "NAME nose down 115 deg/s, ..." into out (the frame's number without names); the count. Naming is
-// all it does: a move is the owner's to change.
-int too_fast(const planner::BodyModel& m, const Trick& t, uint8_t speed_q6, const int16_t* pitch, const int16_t* roll, char* out, size_t n);
+// mean). Saying so is all it does: a move is the owner's to change.
+struct TooFast {
+  int16_t follows = 0;               // what the balance follows, deg/s
+  uint8_t n = 0;                     // the moves that are faster, in order:
+  struct {
+    uint8_t frame;                   // the move into it
+    bool roll;                       // on the roll, else the pitch
+    int16_t rate;                    // deg/s, TELEMETRY's signs
+  } at[kMaxFrames] = {};
+};
+TooFast too_fast(const planner::BodyModel& m, const Trick& t, uint8_t speed_q6, const int16_t* pitch, const int16_t* roll);
 
 // a16 (1/16 deg) as "-12.3" into buf (12 B).
 const char* fmt_a16(char* buf, int a16);
