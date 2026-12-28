@@ -87,7 +87,8 @@ class Measure {
   void set_observer(MeasureObserver* o) { obs_ = o; }
 
   // From the owner's LinkListener.
-  void on_telemetry(const kilo_telemetry_t& t);
+  // r: the reading as the state has it; board: the board's clock with it in (cross/checks.h BoardClock), which outlives this.
+  void on_telemetry(const state::Reading& r, const BodyClock& board);
   void on_event(const kilo_event_t& e);
 
   // Begin a run: accepted, or why not (nothing sent then). battery: Kilo's (Kilo::now.battery): the pack at
@@ -130,7 +131,8 @@ class Measure {
   const perception::Stillness& still_;
   MeasureObserver* obs_ = nullptr;
   Script script_;
-  BodyClock clock_est_;
+  const BodyClock* board_ = nullptr;  // null: no reading yet
+  state::Reading reading_;            // the last
 
   Phase phase_ = Phase::Idle;
   uint32_t grant_ = 0;  // its hold of the body (state/owner.h)

@@ -108,12 +108,19 @@ numbers and titles).
       then the walks and the measurement fitted together (`--walks`).
 
 12. **The predictor's legs do not give.**
-    - Gap: its rest stands on rigid legs. On three legs he leans off it by
-      up to 6.5° of roll, more than any leg zero explains; one give for
-      every leg fitted worse (2.1 against 1.4° rms).
+    - Gap: its rest stands on rigid legs. On three legs he leans off it by up to 7.4° of roll. The
+      trick dynamics have the give the recordings gave the whole robot
+      (`sag_deg_per_kg_cm` 4.0) and do no better on seven poses held on three
+      feet in the recordings: 3.0° of roll off (rms), rigid legs 3.1. "hi" stays
+      5.3° off, scratch 5.2, the beckoning paw 2.4; the kick comes from 2.0 to 0.7. A give for each
+      servo, fitted to six of the poses, puts the seventh further off (3.6° on both axes,
+      2.3 without it). Nor is it one number of the body: his weight 3.5 mm to the side, the tail
+      lying the other way, legs of another length, the haunches' height and the
+      sensor's roll each leave 2.9 to 3.6° of roll.
     - Why: the margin, the watch's room and every lean rest on it.
-    - To close: a give per joint in the kernel's rest, fitted to the held
-      poses `kilo log learn` lists, checked on plays left out.
+    - To close: item 160's measurement: what carries him with a paw up. A give
+      for the kernel's rest only once it says more than rigid legs do on
+      poses left out.
 
 68. **The feet's grip and the floor's springiness are not measured.**
     - Gap: `[model.contact]` holds what the trick dynamics assume: a foot's
@@ -290,6 +297,17 @@ numbers and titles).
       once in three. The stop of the first that fell comes
       2.3 s in, no sooner than his weight was already going: whether standing
       back up from there saves him is not known; it did not in the recording.
+      In the three plays that held (boots 32 and 44) he leans 2 to 3° where the
+      model says 9.4, from the first second on, the same each time; the board
+      drives every joint to the key's angle there (`JOINTS`) and corrects
+      nothing, so it is neither a servo at its end nor the balance. Item 12
+      says what else it is not.
+      The one check finds nothing in "hi" (two of its five plays fell), and
+      finds that scratch tips him with his weight 3 mm to the left (all four
+      held). The trick dynamics with the give say the same of both: "hi" goes
+      over in none of their 20 bodies, scratch in 2 (sitting) and 4 (standing), his weight
+      3 mm to the left among them, and the rear-up in none (of its seven plays as it is made now
+      one fell and two were stopped).
     - Why: a late stop is a fall.
     - To close: which feet carry him, which nothing on him senses: "hi"
       held for some ten seconds a few times and filmed from the front, the
@@ -516,11 +534,9 @@ Where the code is not yet one path, one model and one stream.
     - Gap: Kilo (`state/kilo.h`) holds his body, his battery, his posture, his
       pose, who has the body and the wish, and a move is planned, sent and
       watched as a row of one structure (`state/moment.h`). Still in pieces:
-      the makers of the moves (`engine/paw`, `pee`, `stretch`, `rear`, `skill`,
-      `posture`) start from a posture by its code, not from the moment he is
-      in; the simulator (`sim/dynamics.h`) steps a world of its own and starts
-      from joints; the player, the walker and the self-measurement read the
-      TELEMETRY the link holds, not `Kilo::now.reading`; the battery's empty
+      the makers of the moves are given Kilo at a moment, but whoever asks gives them
+      the posture's by the model, not where he is (item 272); the simulator (`sim/dynamics.h`) steps a world of its own and starts
+      from joints; the battery's empty
       mark is still read where no move table is given; the walking bench on
       the Pi has no body to plan on when built in; the tick and the servo's
       response are typed again on the laptop; the board's REST support is its
@@ -529,9 +545,8 @@ Where the code is not yet one path, one model and one stream.
       first reading.
     - Why: a change misses a copy, parts act on different beliefs, and
       the analysis can mislabel what happened.
-    - To close, in order: the makers given the moment; the simulator's world
-      made from one and read as one; the player's and the walker's readings
-      from `Kilo::now`; the laptop's copies reading the recorded posture;
+    - To close, in order: the simulator's world
+      made from a moment and read as one; the laptop's copies reading the recorded posture;
       then item 42.
 
 ## The camera
@@ -669,20 +684,14 @@ Where the code is not yet one path, one model and one stream.
       as readings with what would confirm each.
 
 56. **Not all that derives a stream is a stage.**
-    - Gap: the moves are made by older code: the original's tricks, the
-      rear-up, the face wash, the pee, the stretch and the ways between
-      postures (`engine/maker.h`, `engine/posture.h`) are worked out a slice a
-      pass with no budget and no time of their own, and what was asked of
-      them (the tempo, how many strokes) is not recorded: the laptop finds it
-      by trying (`kernel/host/core/moves.cpp`). The camera's state is a part
-      too (`[parts]` in `protocol/streams.toml`). The attitude is made in the motion
+    - Gap: the camera's state is made by a part
+      (`[parts]` in `protocol/streams.toml`). The attitude is made in the motion
       sensor's own chip, by its maker's program: its inputs are recorded
       (`IMU_RAW`) and it is checked against them (`TILT_RESIDUAL`), but it
-      cannot be run again.
+      cannot be run again. Where a stop would take him (`STOP_WAYS`) is worked out
+      by the player, its predictions by the stage `move_predict`.
     - Why: a derived value that cannot be derived again cannot be checked.
-    - To close: the maker's engines as one stage given a recorded ask, the
-      posture planner as another, each run again and held against the frames
-      sent; the camera's state made a stage, then in
+    - To close: the camera's state made a stage, then in
       `kernel/host/core/replay.h`.
 
 58. **Streams nothing on the laptop reads.**
@@ -832,10 +841,13 @@ Where the code is not yet one path, one model and one stream.
       hind legs are 0.34 mm longer than the other two. The replay of
       recordings and the trick dynamics have it; the walk's planner, the
       rest finder and the predictor do not. On the rear-up's stand it
-      leans him about 0.6°.
+      leans him about 0.6°. The poses held on three feet do not settle it: with
+      the legs alike the trick dynamics are 3.06° of roll off them, with the
+      0.34 mm 3.01, with four times it 3.23.
     - Why: a lean of his own body is seen as an error of the move.
     - To close: the feet's heights in `planner/model.h` and
       `engine/rest.h` with it; the walks' recorded roll predicted no worse.
+      Every key's attitude then changes by up to that much.
 
 130. **Some of the mind's tests judge by the remote's words.**
     - Gap: `test_remote` compares what the remote last said of a key ("posture
@@ -1199,13 +1211,6 @@ Where the code is not yet one path, one model and one stream.
     - Why: a budget nobody measured says nothing when it is passed.
     - To close: `TIMES` of the first boot with format 20.
 
-211. **Four parts each keep the board's clock.**
-    - Gap: the walker, the player and the self-measurement each feed a
-      `BodyClock` of their own from the same `TELEMETRY`; `BOARD_CLOCK` is the
-      fourth, and the one that is recorded.
-    - Why: four estimates of one thing can differ, and three are not seen.
-    - To close: they read the one the stage makes.
-
 213. **The lag between two sources is found in two places.**
     - Gap: `planner::best_lag` (the walk's roll against its plan, whole
       ticks) and `learn/lag.h` (any two sources, to a part of a tick, with its
@@ -1337,11 +1342,11 @@ Where the code is not yet one path, one model and one stream.
       get-up's alone. The board's balance reference moves by as much.
 
 261. **What the model says of a move has not been timed on Kilo.**
-    - Gap: the budgets of `move_predict` (3 ms a slice) and `move_check` are
+    - Gap: the budgets of `move_make` and `move_predict` (3 ms a slice each) and `move_check` are
       chosen. A stop's ways are followed with what each pass has left while
       the move plays; whether they are done before it ends is not known there.
     - Why: a slice that is slow on the Pi delays the pose feed.
-    - To close, on the first run with a trick: `TIMES` of both, `FORESEEN`'s
+    - To close, on the first run with a trick: `TIMES` of the three, `FORESEEN`'s
       steps and passes, and which plays have a `STOP_WAYS`.
 
 262. **A design number was not raised when its move changed.**
@@ -1351,6 +1356,8 @@ Where the code is not yet one path, one model and one stream.
       three plays. They are of the body he had then, so no limit rests on
       them now; the history (`[limits] plays`) counts "hi"'s two falls of
       boot 26 against the design he has.
+      A maker changed from here on without its number fails
+      `mind/tests/test_design_numbers.py`, which knows these three.
     - Why: a play's battery and its falls are evidence of the design it had.
     - To close: the change of design said in the table of plays; the numbers
       raised now would throw away the plays of the body he has.
@@ -1398,3 +1405,26 @@ Where the code is not yet one path, one model and one stream.
     - Why: one of each two is wrong, and nothing says which.
     - To close: the room of the recorded plays decides the first; the other
       two read the spec's, and what they give is compared with before.
+
+270. **A play begun with no posture goal latched has not run as it is predicted now.**
+    - Gap: such a play (a small move soon after another ended) is predicted
+      from the posture he was left in; it was predicted from its first frame
+      set down from level. Its keys carry another attitude and other support
+      bits for it: the ones the same move has when the goal is latched. One
+      recorded play differs much, boot 37's sitting move at 53.9 s: its keys
+      said 7.6° of roll on three feet, today's say 0.8° on what the posture
+      stands on, and he read 1.2°.
+    - Why: the board balances through the support a key gives, about its
+      attitude.
+    - To close: one sitting small move on Kilo begun with no goal latched:
+      the support and the roll of its `POSE` keys against `TELEMETRY`.
+
+272. **A move is made from the posture, not from where he is.**
+    - Gap: the makers take Kilo at a moment (`engine/posture.h` `Start`), and
+      the request path gives them the posture's own: the head, and whatever he is
+      off the posture by, are not in it. The prediction does start from where he is
+      (`FORESEE`), so a move's first way is predicted from other joints than it was
+      made from.
+    - Why: two starts of one move.
+    - To close: decided first, as it changes the keys sent: the first way's length and
+      staging go by the joint that moves furthest, the head's among them.

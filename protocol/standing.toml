@@ -54,6 +54,7 @@ link = "CHOSEN: to measure it: what the board's queue held at each wake (TELEMET
 stages = "CHOSEN: a budget is a guess until the stage has run on Kilo; to measure it: its TIMES of a boot (kilo.logs stages) (item 281)"
 "stages.arbiter" = "CHOSEN: a guess; to measure it: TIMES of the first boot with format 20 (item 204)"
 "stages.move_predict" = "CHOSEN: a guess; to measure it: TIMES of the first run with a trick (item 261)"
+"stages.move_make" = "CHOSEN: a guess; to measure it: TIMES of the first run with a trick (item 261)"
 "stages.move_check" = "CHOSEN: a guess; to measure it: TIMES of the first run with a trick (item 261)"
 "stages.walk_plan" = "CHOSEN: a guess; to measure it: TIMES of the first walk (item 191)"
 "stages.walk_sway" = "CHOSEN: a guess; to measure it: TIMES of the first walk (item 191)"

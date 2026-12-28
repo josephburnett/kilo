@@ -66,7 +66,7 @@ Request Request::measuring(Asker who) {
 
 Requests::Requests(SerialLink& link, engine::Walker& walker, tricks::TrickPlayer& player, const state::Reading& reading,
                    state::Want& want, state::Owner& owner, stream::Runner& loop, Log& log)
-    : link_(link), player_(player), log_(log), walker_(walker), maker_(player, &log), reading_(reading), want_(want), owner_(owner),
+    : link_(link), player_(player), log_(log), walker_(walker), makers_(loop), maker_(player, makers_, &log), reading_(reading), want_(want), owner_(owner),
       loop_(loop) {
   want_.set_heard(this);
   maker_.set_battery(this);

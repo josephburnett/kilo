@@ -9,8 +9,67 @@ using planner::round_i;
 namespace {
 int16_t i16(real v) { return (int16_t)round_i(planner::clamp(v, -32767, 32767)); }
 uint16_t u16(real v) { return (uint16_t)round_i(planner::clamp(v, 0, 65535)); }
+constexpr float kQ24 = 16777216;
+int32_t q24(real v) { return (int32_t)((float)v * kQ24); }
+real of_q24(int32_t v) { return (real)((float)v / kQ24); }
 uint8_t frame(int f) { return f < 0 ? (uint8_t)255 : (uint8_t)f; }
 }  // namespace
+
+kilo_rec_make_t make_record(const MakeAsk& a) {
+  kilo_rec_make_t r = {};
+  r.id = a.id;
+  r.maker = a.maker;
+  r.asker = a.asker;
+  r.posture = a.from.posture;
+  r.to = a.to;
+  r.flags = (uint8_t)((a.from.known ? KILO_MAKE_FLAGS_KNOWN : 0) | (a.left ? KILO_MAKE_FLAGS_LEFT : 0));
+  r.count = (uint8_t)a.count;
+  r.roll = a.from.at.at[state::kRoll];
+  r.pitch = a.from.at.at[state::kPitch];
+  for (int k = 0; k < kJoints; k++) r.joint[k] = a.from.at.joint[k];
+  r.tempo = q24(a.tempo);
+  r.share = q24(a.share);
+  r.seed_lo = (uint32_t)a.seed;
+  r.seed_hi = (uint32_t)(a.seed >> 32);
+  return r;
+}
+
+MakeAsk make_of(const kilo_rec_make_t& r, const char* name) {
+  MakeAsk a;
+  a.id = r.id;
+  a.maker = r.maker;
+  a.asker = r.asker;
+  a.name = name;
+  a.from.posture = r.posture;
+  a.from.known = (r.flags & KILO_MAKE_FLAGS_KNOWN) != 0;
+  a.from.at = state::Moment();
+  a.from.at.at[state::kRoll] = r.roll;
+  a.from.at.at[state::kPitch] = r.pitch;
+  for (int k = 0; k < kJoints; k++) a.from.at.joint[k] = r.joint[k];
+  a.to = r.to;
+  a.tempo = of_q24(r.tempo);
+  a.count = r.count;
+  a.share = of_q24(r.share);
+  a.left = (r.flags & KILO_MAKE_FLAGS_LEFT) != 0;
+  a.seed = (uint64_t)r.seed_hi << 32 | r.seed_lo;
+  return a;
+}
+
+kilo_rec_made_t made_record(uint32_t id, const Making& m) {
+  kilo_rec_made_t r = {};
+  r.id = id;
+  r.steps = m.steps();
+  r.passes = m.passes();
+  const tricks::Trick* t = m.trick();
+  if (t == nullptr) return r;
+  r.ready = 1;
+  r.frames = t->n_frames;
+  r.crc = tricks::trick_crc16(*t);
+  r.design = t->design;
+  r.end = t->end_posture;
+  r.mirror = m.mirror() ? 1 : 0;
+  return r;
+}
 
 kilo_rec_foresee_t foresee_record(uint32_t run, const Foresee& a, uint8_t speed_q6, bool kept) {
   kilo_rec_foresee_t r = {};

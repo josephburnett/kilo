@@ -31,10 +31,10 @@ Measure::Measure(SerialLink& link, request::Requests& requests, Clock& clock, Lo
   for (Planned& p : ring_) p.tick = -1;
 }
 
-void Measure::on_telemetry(const kilo_telemetry_t& t) {
-  const BodyState& st = link_.state();
-  uint64_t rx = st.telemetry_at_us;
-  int64_t tick = clock_est_.add(t.tick, rx);
+void Measure::on_telemetry(const state::Reading& r, const BodyClock& board) {
+  board_ = &board;
+  reading_ = r;
+  const kilo_telemetry_t& t = r.t;
   if (phase_ != Phase::Streaming && phase_ != Phase::Finish) return;
   if (t.mode == KILO_MODE_STREAM) {
     gait_seen_ = true;
@@ -44,7 +44,7 @@ void Measure::on_telemetry(const kilo_telemetry_t& t) {
     abort_reason_ = t.mode == KILO_MODE_FALLEN ? KILO_MEASURE_END_FELL : KILO_MEASURE_END_LEFT_STREAM;
     return;
   }
-  if (t.mode == KILO_MODE_STREAM) watch(t, tick);
+  if (t.mode == KILO_MODE_STREAM) watch(t, board.tick());
 }
 
 void Measure::on_event(const kilo_event_t& e) {
@@ -182,9 +182,9 @@ request::Answer Measure::start(const power::Battery& battery) {
   const BodyState& st = link_.state();
   uint64_t now = clock_.now_us();
   if (st.proto_ok == 0) return refuse(KILO_KEY_REASON_NO_BODY, "protocol mismatch: refusing to drive");
-  if (!st.has_telemetry || st.epoch == kNoEpoch || !st.alive(now, KILO_BODY_LOST_MS * 1000u))
+  if (!reading_.any() || st.epoch == kNoEpoch || !st.alive(now, KILO_BODY_LOST_MS * 1000u))
     return refuse(KILO_KEY_REASON_NO_BODY, "no telemetry from the body");
-  const kilo_telemetry_t& t = st.telemetry;
+  const kilo_telemetry_t& t = reading_.t;
   if (battery.usb()) return refuse(KILO_KEY_REASON_USB_POWER, "on USB power (no battery)");
   uint16_t mv = 0;
   bool at_rest = false;
@@ -260,7 +260,7 @@ void Measure::stop(const char* why) {
 
 void Measure::begin_stream(uint64_t now) {
   double body;
-  if (!clock_est_.now(now, &body)) {
+  if (board_ == nullptr || !board_->now(now, &body)) {
     finish(KILO_MEASURE_END_NO_TELEMETRY, "no telemetry from the body");
     return;
   }
@@ -273,7 +273,6 @@ void Measure::begin_stream(uint64_t now) {
   phase_at_ = now;
   stream_at_ = now;
   next_wake_ = now;
-  const BodyState& st = link_.state();
   const Step* sp;
   int n_steps = measure::steps(&sp);
   real xs[4] = {0, 0, 0, 0}, zs[4] = {(real)kHomeZ, (real)kHomeZ, (real)kHomeZ, (real)kHomeZ};
@@ -287,7 +286,7 @@ void Measure::begin_stream(uint64_t now) {
   b.tip_rise = (uint16_t)hundredths(kTipRiseDeg), b.tip_jump = (uint16_t)hundredths(kTipJumpDeg);
   b.tip_jump_ticks = kTipJumpTicks, b.tip_base_ticks = kTipBaseTicks;
   b.tip_up_pct = (uint8_t)planner::round_i(kTipUpFraction * 100), b.tip_extra = kTipExtraMm;
-  b.battery_mv = st.has_telemetry ? st.telemetry.batt_mv : 0;
+  b.battery_mv = reading_.t.batt_mv;
   b.com_x = hundredths(c.x), b.com_y = hundredths(c.y), b.com_z = hundredths(c.z);
   b.mass = (uint16_t)planner::round_i(model_.total_g() * 100);
   b.servo_lag = (uint16_t)planner::round_i(model_.servo_lag_ms), b.servo_tau = (uint16_t)planner::round_i(model_.servo_tau_ms);
@@ -325,7 +324,7 @@ void Measure::wake(uint64_t now) {
     return;
   }
   double body;
-  if (!clock_est_.now(now, &body)) return;
+  if (!board_->now(now, &body)) return;
   int64_t cur = (int64_t)body;
   if ((double)cur > body) cur--;
   if (phase_ == Phase::Finish) {
@@ -398,9 +397,8 @@ void Measure::finish(uint8_t reason, const char* why) {
   format(ended_buf_, sizeof ended_buf_, "%s", why);
   ended_ = ended_buf_;
   ok_ = ok;
-  const BodyState& st = link_.state();
   const uint32_t played = streamed ? script_.tick() : 0;
-  const kilo_rec_measure_end_t e = {0, reason, (uint8_t)(streamed ? 1 : 0), played, sent_, late_, (uint8_t)tips_, st.has_telemetry ? st.telemetry.batt_mv : (uint16_t)0};
+  const kilo_rec_measure_end_t e = {0, reason, (uint8_t)(streamed ? 1 : 0), played, sent_, late_, (uint8_t)tips_, reading_.t.batt_mv};
   logf(log_, ok ? LogLevel::Info : LogLevel::Warn, "measure: %s (%u ticks, %u s, %u tips)", why, (unsigned)played,
        (unsigned)((played * KILO_TICK_MS + 500u) / 1000u), (unsigned)tips_);
   if (obs_ != nullptr) obs_->measure_end(e, why);
@@ -419,8 +417,7 @@ void Measure::ending(uint64_t now) {
     if (link_.request(KILO_MSG_SET_STREAM, (const uint8_t*)&s, sizeof s) || now - restore_at_ > 1000000u)
       restore_divs_ = false;
   }
-  const BodyState& st = link_.state();
-  bool left = !st.has_telemetry || st.telemetry.mode != KILO_MODE_STREAM;
+  bool left = !reading_.any() || reading_.t.mode != KILO_MODE_STREAM;
   if ((left && !restore_divs_) || now - phase_at_ > ms_to_us(model_.feed.measure_end_ms)) {
     phase_ = Phase::Idle;
     req_.release(grant_, ended_as_, ended_);

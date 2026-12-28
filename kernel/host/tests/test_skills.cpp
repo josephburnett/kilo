@@ -476,7 +476,8 @@ struct MakerRig : LinkListener {
   perception::Stillness still{ModelNumbers()};
   WatchRig watch{body.clock, kBody};
   tricks::TrickPlayer player{link, body.clock, log, kBody, still, watch};
-  Maker maker{player, &log};
+  Makers makers{watch.stages()};
+  Maker maker{player, makers, &log};
   MakerRig() {
     body.follow_model = false;
     link.set_listener(this);
@@ -485,7 +486,7 @@ struct MakerRig : LinkListener {
   }
   void on_telemetry(const kilo_telemetry_t& t) override {
     still.on_telemetry(link.state().telemetry_at_us, t);
-    player.on_telemetry(t);
+    player.on_telemetry(watch.heard(link), watch.board.clock);
   }
   void on_event(const kilo_event_t& e) override { player.on_event(e); }
   void pass() {

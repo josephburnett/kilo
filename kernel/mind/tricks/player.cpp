@@ -40,14 +40,15 @@ const char* done_reason_name(uint8_t reason) {
   }
 }
 
-void TrickPlayer::on_telemetry(const kilo_telemetry_t& t) {
-  const int64_t tick = body_.add(t.tick, link_.state().telemetry_at_us);
+void TrickPlayer::on_telemetry(const state::Reading& r, const BodyClock& board) {
+  board_ = &board;
+  reading_ = r;
   if (unread_n_ == kUnread) {
     for (int i = 1; i < kUnread; i++) unread_[i - 1] = unread_[i];
     unread_n_--;
   }
-  unread_[unread_n_++] = {tick, t};
-  if (step_ == Step::Playing && t.mode == KILO_MODE_STREAM) stream_seen_ = true;
+  unread_[unread_n_++] = {board.tick(), r.t};
+  if (step_ == Step::Playing && r.t.mode == KILO_MODE_STREAM) stream_seen_ = true;
 }
 
 void TrickPlayer::on_event(const kilo_event_t& e) {
@@ -134,7 +135,7 @@ uint32_t TrickPlayer::start(const Trick& trick, const state::Moment* from, bool 
   last_frame_ = 0;
   gate_wait_.reset();
   have_to_go_ = false;
-  seen_gate_telemetry_ = link_.state().telemetry_count;
+  seen_gate_telemetry_ = reading_.count;
   return result_.play;
 }
 
@@ -308,7 +309,7 @@ void TrickPlayer::fail(const char* why) {
 
 int64_t TrickPlayer::body_tick_now(uint64_t now) const {
   double t = 0;
-  if (!body_.now(now, &t)) return -1;
+  if (board_ == nullptr || !board_->now(now, &t)) return -1;
   return (int64_t)t;
 }
 
@@ -481,7 +482,7 @@ bool TrickPlayer::begin(uint64_t now) {
 
 uint64_t TrickPlayer::since_base(uint64_t now) const {
   double tick = 0;
-  return body_.now(now, &tick) && tick > (double)base_ ? (uint64_t)((tick - (double)base_) * kTickUs) : 0;
+  return board_ != nullptr && board_->now(now, &tick) && tick > (double)base_ ? (uint64_t)((tick - (double)base_) * kTickUs) : 0;
 }
 
 // The watch's clock at `at` (us since the play's first tick): the play's, less the holds; while one lasts it runs on to
@@ -594,8 +595,7 @@ void TrickPlayer::poll() {
       if (now - step_at_ > ms_to_us(model_.feed.play_start_ms)) fail("the body was not heard (no contact, epoch or TELEMETRY)");
       return;
     case Step::Ending: {
-      const BodyState& st = link_.state();
-      bool left = st.has_telemetry && st.telemetry_at_us > step_at_ && st.telemetry.mode != KILO_MODE_STREAM;
+      bool left = reading_.any() && reading_.heard_us > step_at_ && reading_.t.mode != KILO_MODE_STREAM;
       if (left || now - step_at_ > ms_to_us(model_.feed.play_end_ms) || !link_.connected()) finish();
       return;
     }
@@ -603,13 +603,12 @@ void TrickPlayer::poll() {
       break;
   }
   if (!link_.connected()) return fail("no link to the body");
-  const BodyState& st = link_.state();
-  if (st.epoch != epoch_) return ended(kPreempted, now);  // the body moved on (a reflex, a reboot)
+  if (link_.state().epoch != epoch_) return ended(kPreempted, now);  // the body moved on (a reflex, a reboot)
   // The keys due: each once the one before it is within the look-ahead.
   int64_t cur = body_tick_now(now);
-  if (trick_->n_gates > 0 && st.telemetry_count != seen_gate_telemetry_) {
-    seen_gate_telemetry_ = st.telemetry_count;
-    if (st.has_telemetry) gate_feed(st.telemetry);
+  if (trick_->n_gates > 0 && reading_.count != seen_gate_telemetry_) {
+    seen_gate_telemetry_ = reading_.count;
+    gate_feed(reading_.t);
   }
   while (have_key_ && (sent_ == 0 || last_sent_ <= cur + kLookahead)) {
     if (holding_) break;
@@ -625,14 +624,14 @@ void TrickPlayer::poll() {
     for (int i = 0; i < came; i++) watch_reading(unread_[i].t, unread_[i].tick, now, cur, i + 1 == came);
     if (step_ != Step::Playing || stopped() != stopping) return;  // the watch stopped it
     // Someone else's goal or a reflex took the joints without an event seen.
-    if (!result_.off_balance && !stopping_ && stream_seen_ && st.telemetry.mode != KILO_MODE_STREAM) return ended(kPreempted, now);
+    if (!result_.off_balance && !stopping_ && stream_seen_ && reading_.t.mode != KILO_MODE_STREAM) return ended(kPreempted, now);
   }
   // The end: the body's own tick has reached the last key.
-  if (all_sent_ && body_.tick() >= last_sent_) {
+  if (all_sent_ && board_->tick() >= last_sent_) {
     end_posture(0);
     return ended(landing_ || stopping_ ? kStopped : kDone, now);
   }
-  if (all_sent_ && now > played_at_ && body_.tick() < last_sent_ &&
+  if (all_sent_ && now > played_at_ && board_->tick() < last_sent_ &&
       now - played_at_ > (uint64_t)((last_sent_ - base_) * kTickUs) + ms_to_us(model_.feed.play_late_ms)) {
     format(error_, sizeof error_, "the body did not reach the last key within %u ms", (unsigned)model_.feed.play_late_ms);
     fail(error_);

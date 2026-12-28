@@ -40,6 +40,10 @@ class EventLog {
   // The random mode drew a trick or let one go (rec_trick_choice): event enum trick_choice, asked: for a key.
   virtual void trick_choice(uint8_t event, bool asked, const char* trick, const char* why) = 0;
 
+  // A move asked of its maker, and what was made of it (engine/make.h): name the move's.
+  virtual void make(const kilo_rec_make_t& /*asked*/, const char* /*name*/) {}
+  virtual void made(const kilo_rec_made_t& /*m*/, const char* /*name*/, const char* /*why*/) {}
+
   // What the model said of a posture the board changes to by itself, and what the check found of it (the plays' the
   // recorder reads off the player; engine/move_records.h). name: the posture.
   virtual void foreseen(const char* /*name*/, const kilo_rec_foresee_t& /*asked*/, const kilo_rec_foreseen_t& /*says*/,

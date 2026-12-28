@@ -51,21 +51,16 @@ void Walker::asks(bool begins) {
   if (obs_ != nullptr) obs_->on_walk_stream(KILO_WALK_RECORD_WALK_ASK, &r, sizeof r);
 }
 
-void Walker::on_telemetry(const kilo_telemetry_t& t) {
-  uint64_t rx = link_.state().telemetry_at_us;
-  seen_[(seen_head_ + seen_n_) % kClockWindow] = {t.tick, rx};
-  if (seen_n_ < kClockWindow) seen_n_++;
-  else seen_head_ = (seen_head_ + 1) % kClockWindow;
+void Walker::on_telemetry(const state::Reading& r, const BodyClock& board) {
+  board_ = &board;
   if (phase_ != WalkPhase::Streaming) {  // between walks: the gyro's offset
-    reading_.at_us = rx;
-    reading_.count++;
-    reading_.t = t;
+    reading_ = r;
     const GyroBias before = bias_;
-    runner_.run<streams::GyroOffset>(t.tick, 0, &bias_, reading_, sensed_, before);
-    const kilo_rec_gyro_offset_t r = gyro_offset_record(t.tick, bias_);
-    if (says_else(r, offset_said_) && obs_ != nullptr) {
-      obs_->on_walk_stream(KILO_WALK_RECORD_GYRO_OFFSET, &r, sizeof r);
-      offset_said_ = r;
+    runner_.run<streams::GyroOffset>(r.t.tick, 0, &bias_, reading_, sensed_, before);
+    const kilo_rec_gyro_offset_t o = gyro_offset_record(r.t.tick, bias_);
+    if (says_else(o, offset_said_) && obs_ != nullptr) {
+      obs_->on_walk_stream(KILO_WALK_RECORD_GYRO_OFFSET, &o, sizeof o);
+      offset_said_ = o;
     }
     return;
   }
@@ -74,7 +69,7 @@ void Walker::on_telemetry(const kilo_telemetry_t& t) {
     tel_n_--;
     stats_.dropped_rx++;
   }
-  tel_q_[(tel_head_ + tel_n_++) % kQueue] = {t, rx};
+  tel_q_[(tel_head_ + tel_n_++) % kQueue] = {r, board.tick()};
 }
 
 void Walker::on_event(const kilo_event_t& e) {
@@ -92,8 +87,7 @@ const char* Walker::check_can_walk() const {
   if (st.proto_ok == 0) return "protocol mismatch: refusing to drive";
   if (st.epoch == kNoEpoch || !st.alive(clock_.now_us(), KILO_BODY_LOST_MS * 1000u))
     return "no telemetry from the body";
-  uint8_t mode = st.telemetry.mode;
-  if (mode == KILO_MODE_FALLEN) return "Kilo is down: the fall reflex holds the joints";
+  if (reading_.t.mode == KILO_MODE_FALLEN) return "Kilo is down: the fall reflex holds the joints";
   return nullptr;
 }
 
@@ -166,7 +160,7 @@ void Walker::halt(uint8_t as) {
 // the next wake solves and sends those ticks again. Returns how many.
 uint32_t Walker::replan_from_now() {
   double body;
-  if (!clock_est_.now(clock_.now_us(), &body)) return 0;
+  if (board_ == nullptr || !board_->now(clock_.now_us(), &body)) return 0;
   int64_t cur = (int64_t)body;
   if ((double)cur > body) cur--;
   int64_t from = cur + feed().replan_ahead_ticks;
@@ -249,13 +243,9 @@ void Walker::setup_step(uint64_t now) {
 }
 
 bool Walker::begin_stream(uint64_t now) {
-  clock_est_.reset();
-  for (int i = 0; i < seen_n_; i++) {
-    const Seen& s = seen_[(seen_head_ + i) % kClockWindow];
-    clock_est_.add(s.tick, s.rx_us);
-  }
   double now_tick;
-  if (!clock_est_.now(now, &now_tick)) return false;
+  if (board_ == nullptr || !board_->now(now, &now_tick)) return false;
+  resets_before_ = board_->resets();
   int64_t first = (int64_t)now_tick;
   if ((double)first > now_tick) first--;
   asked_ = {goal_.gait, goal_.direction, goal_.speed_mm_s >= 0 ? goal_.speed_mm_s : default_speed(solver_.model(), *goal_.gait), goal_.steer,
@@ -434,16 +424,13 @@ void Walker::ingest() {
   }
   for (; tel_n_ > 0; tel_head_ = (tel_head_ + 1) % kQueue, tel_n_--) {
     const Tel& q = tel_q_[tel_head_];
-    const kilo_telemetry_t& m = q.t;
-    int64_t tick = clock_est_.add(m.tick, q.rx_us);
+    const kilo_telemetry_t& m = q.r.t;
     has_last_tel_ = true;
     last_mode_ = m.mode;
-    reading_.at_us = q.rx_us;
-    reading_.count++;
-    reading_.t = m;
+    reading_ = q.r;
     if (m.mode == KILO_MODE_STREAM) {
       gait_seen_ = true;
-      read(m, tick);
+      read(m, q.tick);
     } else if (gait_seen_ && !handover_ && ended_ == nullptr) {
       format(why_, sizeof why_, "the body left the stream (mode %s)", mode_name(m.mode));
       end(why_, false, m.mode == KILO_MODE_FALLEN ? KILO_KEY_REASON_FALLEN : KILO_KEY_REASON_BOARD);
@@ -489,7 +476,7 @@ bool Walker::wake(uint64_t now) {
   }
   stalled_ = false;
   double body;
-  if (!clock_est_.now(now, &body)) return true;
+  if (!board_->now(now, &body)) return true;
   int64_t cur = (int64_t)body;
   if ((double)cur > body) cur--;
   if (!started_) {

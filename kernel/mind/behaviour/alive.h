@@ -103,6 +103,7 @@
 #define KILO_MIND_BEHAVIOUR_ALIVE_H
 #include <stdint.h>
 #include "behaviour/personality.h"
+#include "engine/make.h"
 #include "engine/predict.h"
 #include "link/serial_link.h"
 #include "planner/model.h"
@@ -118,6 +119,7 @@ namespace kilo {
 namespace behaviour {
 
 using AliveNumbers = ModelNumbers::Loops::Alive;  // spec [loops.alive], which says what each is
+inline double draw_from(SeededRandom& dice, const double (&r)[2]) { return dice.uniform(r[0], r[1]); }
 
 // The body's pose over STAND's feet: degrees (pitch nose down +, roll right side up +, as TELEMETRY) and mm
 // (lower -, forward +).
@@ -154,9 +156,31 @@ struct SitMoveDef {
 };
 const SitMoveDef* sit_move_def(AliveMove m);
 
-class Alive {
+// The small moves' maker (the stage move_make, engine/make.h): the move by its name, from STAND or SIT, its sizes and
+// times drawn from the dice it is given. A standing move starts and ends with the head where the start has it.
+class SmallMaker final : public engine::Making {
  public:
   static constexpr int kMaxSteps = 6;  // keyframes in one move, the one back included
+  SmallMaker();
+  const tricks::Trick& standing() const { return stand_; }
+  const tricks::Trick& sitting() const { return sit_; }
+  const BodyPose& pose() const { return stand_pose_; }    // the last standing move's largest
+  const SeededRandom& dice() const { return rng_; }       // after it
+
+ private:
+  engine::PlanState begin(const state::Body& m, const engine::MakeAsk& a) override;
+  void plan_stand(const state::Body& model, AliveMove m, double scale, double head_pan, double head_tilt);
+  void plan_sit(const state::Body& model, AliveMove m, double scale);
+  void build_sit(const state::Body& model, const SitMoveDef& d, double a, bool mirror, bool head);
+
+  SeededRandom rng_;
+  tricks::Keyframe sit_frames_[kMaxSteps] = {}, stand_frames_[kMaxSteps] = {};
+  tricks::Trick sit_ = {}, stand_ = {};
+  BodyPose stand_pose_ = {0, 0, 0, 0};
+};
+
+class Alive {
+ public:
   enum class Mode : uint8_t { Off, Random, Standing };
 
   // Its moves and tricks are asked of the request path (request/request.h) as the Idle layer's.
@@ -216,13 +240,13 @@ class Alive {
   // scale: the body's share (and a sitting move's amplitude) as poll() scales it down after the model said
   // the drawn one tips him (1: as drawn).
   const tricks::Trick& plan_stand_move(AliveMove m, BodyPose* pose = nullptr, double scale = 1.0) {
-    plan_stand(m, scale);
-    if (pose != nullptr) *pose = stand_pose_;
-    return stand_;
+    make_small(m, true, scale);
+    if (pose != nullptr) *pose = small_.pose();
+    return small_.standing();
   }
   const tricks::Trick& plan_sit_move(AliveMove m, double scale = 1.0) {
-    plan_sit(m, scale);
-    return trick_;
+    make_small(m, false, scale);
+    return small_.sitting();
   }
   // The moves the model said tip him, drawn again smaller before any was played (never a refusal).
   uint32_t redraws() const { return redraws_; }
@@ -233,15 +257,13 @@ class Alive {
   void enter(intent::State v, double now);
   void leave();
   AliveMove pick(bool standing);
-  void plan_stand(AliveMove m, double scale);
-  bool stand_fits(const BodyPose& p) const;
-  void plan_sit(AliveMove m, double scale);
+  engine::PlanState make_small(AliveMove m, bool standing, double scale, request::Asker who = request::Asker::Idle);
   // the drawn move checked on the one predictor first (as the player will): drawn smaller while it tips
   void draw(AliveMove m, bool standing, double now);
   void check_drawn(double now);
-  void build_sit(const SitMoveDef& d, double a, bool mirror, bool head);
   void sit_look(double now);
-  bool play_move(const tricks::Trick& t, AliveMove m, double now, bool standing);
+  const char* ask_play(request::Asker who);
+  bool play_move(AliveMove m, double now, bool standing);
   bool ready(uint8_t where, uint8_t posture) const;
   int pick_trick(int avoid);
   const char* trick_name(int k) const;  // k < the personality's count: its trick; past it, skill k - count
@@ -261,19 +283,12 @@ class Alive {
   engine::Maker& maker_;  // makes the tricks (engine/maker.h), asked through req_ as for every other asker
   LogRing& log_;
   SeededRandom rng_;
-  const state::Body& model_;  // Kilo's body (state/kilo.h Body), the request path's
-  const AliveNumbers& n_;     // ... and this layer's numbers
-  double draw_from(const double (&r)[2]) { return rng_.uniform(r[0], r[1]); }
+  const AliveNumbers& n_;  // this layer's numbers, of Kilo's body (state/kilo.h Body)
   intent::State held_ = intent::State::Unknown;
   Mode mode_ = Mode::Off;
   double entered_ = 0, next_at_ = 0;
   AliveMove last_ = AliveMove::kCount;
-  // the small moves: their tricks (sitting, standing)
-  tricks::Keyframe frames_[kMaxSteps] = {};
-  tricks::Trick trick_ = {};
-  tricks::Keyframe stand_frames_[kMaxSteps] = {};
-  tricks::Trick stand_ = {};
-  BodyPose stand_pose_ = {0, 0, 0, 0};  // the last standing move's largest pose
+  SmallMaker small_;  // the small move drawn last
   uint32_t play_ = 0;
   engine::Foresee foresee_;
   engine::Predictor pred_;          // the small move drawn, predicted before it is played

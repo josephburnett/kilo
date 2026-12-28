@@ -162,7 +162,7 @@ struct Rig : LinkListener {
   }
   void on_telemetry(const kilo_telemetry_t& t) override {
     sensed.still.on_telemetry(link.state().telemetry_at_us, t);
-    player.on_telemetry(t);
+    player.on_telemetry(watch.heard(link), watch.board.clock);
   }
   void on_event(const kilo_event_t& e) override { player.on_event(e); }
   void pass() {

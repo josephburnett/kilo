@@ -92,6 +92,18 @@ bool posture_joints(uint8_t posture, Joints* j);
 // Kilo in a body posture: its joints (STANCE: STAND's legs, which a move starts from there), its attitude, all four feet
 // to balance through (STAND and SIT stand on them by the model, mind/tests/test_one_model.py). False: LIMP, or none.
 bool posture_moment(uint8_t posture, state::Moment* m);
+// Where a move starts, and for all but a way the posture it comes back to and the board then holds: Kilo as he is
+// there. From a posture's code: Kilo in it by the model (known false: none it has).
+struct Start {
+  uint8_t posture;
+  state::Moment at;
+  bool known;  // (after at, which it fills)
+  Start(uint8_t p = KILO_POSTURE_STAND) : posture(p), known(posture_moment(p, &at)) {}  // NOLINT: a posture is one
+  Joints joints() const { return joints_of(at); }
+  bool in(uint8_t p) const { return known && posture == p; }
+};
+bool same(const Start& a, const Start& b);
+inline bool stands_or_sits(const Start& s) { return s.in(KILO_POSTURE_STAND) || s.in(KILO_POSTURE_SIT); }
 // The attitude the one model predicts TELEMETRY reads there (spec [[postures]], STANCE's too), degrees:
 // pitch nose down +, roll right side up +. The body's reference while it holds the posture. False for LIMP.
 bool posture_attitude(uint8_t posture, real* pitch, real* roll);
@@ -221,11 +233,10 @@ class PostureMove {
  public:
   static constexpr int kKept = 8;
 
-  // Ask for the move from joints `from` to the goal's posture (ask), from the body posture `from` (ask_from:
-  // its table's joints), or from joints to joints (ask_to: a trick's pose; g.posture is the posture the board
+  // Ask for the move from joints `from` to the goal's posture (ask), from where he starts (ask_from), or from joints to joints (ask_to: a trick's pose; g.posture is the posture the board
   // takes at its end). Ready at once when the way is kept; Failed (why()) when the goal is not a posture.
   PlanState ask(const BodyModel& m, const Joints& from, const PostureGoal& g);
-  PlanState ask_from(const BodyModel& m, uint8_t from, const PostureGoal& g);
+  PlanState ask_from(const BodyModel& m, const Start& from, const PostureGoal& g);
   PlanState ask_to(const BodyModel& m, const Joints& from, const Joints& to, const PostureGoal& g);
   // Work on the move asked for, at most `steps` rest steps more (and the rest() call under way): Ready (the
   // trick), Planning (again next pass) or Failed (why(): no way keeps kPostureMarginMm, or every one that does
@@ -236,6 +247,7 @@ class PostureMove {
   // Ahead of time, while no move is being worked out: the six moves between STAND, SIT and REST, a slice
   // at a time. True once all are kept.
   bool warm(const BodyModel& m, uint32_t steps);
+  bool warmed() const;  // all are
   void forget() {  // (for the tests) no way kept
     for (Kept& k : kept_) k.valid = false;
   }
@@ -248,7 +260,7 @@ class PostureMove {
 
   // All at once (the laptop's tools and tests; never in the mind's loop): ask, then plan with no limit.
   bool build(const BodyModel& m, const Joints& from, const PostureGoal& g);
-  bool build_from(const BodyModel& m, uint8_t from, const PostureGoal& g);
+  bool build_from(const BodyModel& m, const Start& from, const PostureGoal& g);
   bool build_to(const BodyModel& m, const Joints& from, const Joints& to, const PostureGoal& g);
 
   const tricks::Trick& trick() const { return trick_; }
@@ -265,6 +277,7 @@ class PostureMove {
                   const PostureGoal& g);
   PlanState ready(const BodyModel& m);
   bool timed(const BodyModel& m, const Joints& from, const Joints& to, const PostureGoal& g);
+  bool has(const Joints& from, const Joints& to) const;
   const PostureWay* kept(const Joints& from, const Joints& to);
   void keep(const WaySearch& s);
 

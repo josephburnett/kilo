@@ -65,7 +65,7 @@ void frame(tricks::Keyframe* f, const BodyModel& m, const Pose& p, int pan, int 
 
 bool PawWash::build(const BodyModel& m, const PawGoal& g) {
   why_ = nullptr;
-  if (g.from != KILO_POSTURE_STAND && g.from != KILO_POSTURE_SIT) {
+  if (!stands_or_sits(g.from)) {
     why_ = "from STAND or SIT only";
     return false;
   }
@@ -121,7 +121,7 @@ bool PawWash::build(const BodyModel& m, const PawGoal& g) {
   // the lean held until the servos have it (their dead time and 1.5 time constants, and two ticks)
   // before the paw leaves the floor, whatever the tempo
   int settle = m.settle_ticks() + 2;
-  const bool sitting = g.from == KILO_POSTURE_SIT;
+  const bool sitting = g.from.in(KILO_POSTURE_SIT);
   int n = 0;
   if (sitting && !posture_frame(KILO_POSTURE_STAND, T(25) > kPostureTicks ? T(25) : kPostureTicks, &frames_[n++]))
     ok = false;

@@ -74,8 +74,8 @@ bool Pee::build(const BodyModel& m, const PeeGoal& g) {
   why_ = nullptr;
   real tempo = clamp(g.tempo, kPeeTempoMin, kPeeTempoMax);
   int twitches = g.twitches < 1 ? 1 : g.twitches > kPeeTwitchesMax ? kPeeTwitchesMax : g.twitches;
-  bool sitting = g.from == KILO_POSTURE_SIT;
-  if (!sitting && g.from != KILO_POSTURE_STAND) {
+  bool sitting = g.from.in(KILO_POSTURE_SIT);
+  if (!stands_or_sits(g.from)) {
     why_ = "from STAND or SIT only";
     return false;
   }

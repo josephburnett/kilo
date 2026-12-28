@@ -292,6 +292,9 @@ void kc_limit(const kc_body* b, const float* past_s, const kc_load_row* rows, in
 // ---- the predictor and the rest finder
 // from: the pose he starts in, or null (frame 0's own rest). 0: the predictor could not follow it.
 int kc_predict(const kc_body* b, const kc_trick* t, const float* from, int mirror, kc_prediction* out);
+// The keys (kilo_pose_t each, its epoch and tick 0) of a move with these attitudes and supports at its frames' ends, as the
+// player makes them (tricks/model.h KeySeq, state/moment.h pose_key), and the tick each is for, from the play's first; how many.
+int kc_keys(const kc_trick* t, const float* pitch, const float* roll, const uint8_t* support, void* keys, int32_t* at, int cap);
 float kc_servo_s(const kc_body* b);  // how long after a key the servos are there (watch/stages.h servo_us), s
 void kc_tripod(const kc_body* b, const float* joints, kc_tripod_says* out);
 // servos: engine/rest.h Servos (0 as asked within the limits, 1 Kilo's calibration). from_R: the

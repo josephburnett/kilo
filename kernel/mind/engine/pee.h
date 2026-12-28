@@ -28,6 +28,7 @@
 #define KILO_MIND_ENGINE_PEE_H
 #include <stdint.h>
 #include "engine/gait.h"
+#include "engine/posture.h"
 #include "planner/model.h"
 #include "tricks/model.h"
 
@@ -49,7 +50,7 @@ constexpr int kPeeTwitchesMax = kSpec.loops.pee.twitches_max;
 struct PeeGoal {
   real tempo = 1;           // 0.5..2: the trick's moves this many times as fast
   int twitches = 2;         // 1..kPeeTwitchesMax
-  uint8_t from = KILO_POSTURE_STAND;  // STAND or SIT: where he is and goes back to
+  Start from;               // STAND or SIT: where he is and goes back to
 };
 
 class Pee {
