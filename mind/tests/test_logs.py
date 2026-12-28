@@ -150,12 +150,12 @@ def test_kilolog_records_are_wire_frames(tmp_path):
     p = tmp_path / "x.kilolog.gz"
     with gzip.open(p, "wb") as fh:
         fh.write(kilolog([(0.25, "rx", C.build_frame(int(P.MsgId.TELEMETRY), 7, P.Telemetry(tick=1).pack())),
-                          (0.5, "tx", C.build_frame(int(P.MsgId.PING), 8, P.Ping().pack()))]))
+                          (0.5, "tx", C.build_frame(int(P.MsgId.STATS_REQ), 8, P.StatsReq().pack()))]))
     meta, recs = read_kilolog(p)
     recs = list(recs)
     assert meta["version"] == 1 and meta["tick_hz"] == 50
     assert [(r.t, r.direction, r.frame.type, r.frame.seq) for r in recs] == [
-        (0.25, "rx", int(P.MsgId.TELEMETRY), 7), (0.5, "tx", int(P.MsgId.PING), 8)]
+        (0.25, "rx", int(P.MsgId.TELEMETRY), 7), (0.5, "tx", int(P.MsgId.STATS_REQ), 8)]
     # the stored bytes are exactly the wire frame, replayable through the stream decoder
     dec = C.StreamDecoder()
     out = [f for r in recs for f in dec.feed(r.wire)]

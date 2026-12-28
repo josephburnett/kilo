@@ -338,13 +338,13 @@ static void test_frames(const Json &frames) {
             kilo_param_value_t pv;
             memcpy(&pv, p.data(), sizeof pv);
             CHECK(pv.default_ == v["fields"]["default"].num && pv.min == v["fields"]["min"].num, "param struct");
-        } else if (v["name"].str == "beep_8_max") {
-            kilo_beep_t bp;
-            CHECK(p.size() == KILO_BEEP_LEN_FOR(8) && p.size() == KILO_BEEP_MAX_LEN, "beep len");
-            memcpy(&bp, p.data(), p.size());
-            CHECK(bp.n == 8 && bp.notes[7].note == v["fields"]["notes"].arr[7]["note"].num &&
-                      bp.notes[7].dur_10ms == v["fields"]["notes"].arr[7]["dur_10ms"].num,
-                  "beep struct");
+        } else if (v["name"].str == "imu_raw_3_max") {
+            kilo_imu_raw_t m;
+            CHECK(p.size() == KILO_IMU_RAW_LEN_FOR(3) && p.size() == KILO_IMU_RAW_MAX_LEN, "imu_raw len");
+            memcpy(&m, p.data(), p.size());
+            CHECK(m.n == 3 && m.taken == 5 && m.samples[2].accel_x == v["fields"]["samples"].arr[2]["accel_x"].num &&
+                      m.samples[2].gyro_y == v["fields"]["samples"].arr[2]["gyro_y"].num,
+                  "imu_raw struct");
         } else if (v["msg"].str == "POSE") {
             kilo_pose_t ps;
             memcpy(&ps, p.data(), sizeof ps);

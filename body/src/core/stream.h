@@ -31,12 +31,13 @@
 // arrive exactly on the next key's tick: 1 / (ticks left) in a straight
 // line, or the step of a cosine ease (EASE). On that tick `cur` becomes the
 // key. A leg that is a foot in both stays a foot (x and z interpolate, and
-// it gets the IK, SET_BODY_POSE and the geometric balance); a leg that is
+// it gets the IK and the geometric balance); a leg that is
 // or becomes joint angles moves in joint space (a foot is converted by the
 // IK) and is a foot again once the key is reached.
 //
-// The queue dry with the last key reached: EVENT POSE_UNDERRUN (arg = ticks
-// since the last POSE arrived), the pose is held for POSE_HOLD_TICKS, then
+// The queue dry with the last key reached: EVENT POSE_REACHED when that key
+// has the flag LAST (the move is over), else POSE_UNDERRUN (arg = ticks
+// since the last POSE arrived); either way the pose is held for POSE_HOLD_TICKS, then
 // the foot-mode feet whose support bit is clear go down SETTLE_Q2 per tick
 // at their x to the ground (the plane through the three support feet when
 // three are down, else their mean depth, else STANCE's height), their bit
@@ -46,7 +47,7 @@
 // that arrives meanwhile is played toward from the held pose.
 //
 // The balance (body.cpp runs the controller). Every leg a foot:
-// geometric, the reference the key's pitch and roll (plus SET_BODY_POSE),
+// geometric, the reference the key's pitch and roll,
 // the corrections lengthening or shortening only the legs whose foot is
 // down; each leg's share ramps 1/4 per tick toward 4 while its support bit
 // is set and toward 0 while clear (bits of `share`), so a lifting foot lets
@@ -67,8 +68,7 @@
 // Every played value then goes through the arbiter's safety stage (limits,
 // the 10 deg/tick slew): a late, missing or wild key never snaps a joint.
 //
-// RAM: 5 x 30 B queue + 30 B pose + about 20 B of state, STANCE and the
-// body pose. The leg angles are body_tick's, on the stack.
+// RAM: 5 x 30 B queue + 30 B pose + about 14 B of state and STANCE. The leg angles are body_tick's, on the stack.
 #ifndef KILO_CORE_STREAM_H
 #define KILO_CORE_STREAM_H
 #include <stdint.h>
@@ -108,12 +108,7 @@ struct Stream {
   uint16_t rx_tick;       // the body's tick when the last POSE was queued
   uint16_t share;         // 4 bits per leg (LF in bits 0-3): its share of the correction, 0..4 quarters
   uint16_t dropped, underruns;  // STATS pose_dropped, pose_underruns
-  // STANCE's height and the body pose (SET_BODY_POSE goal and its slewed
-  // value: pitch, roll a16; height delta and x-shift mm), applied to STANCE
-  // and on top of every foot-mode leg.
   int16_t h;  // STANCE's body height, q2
-  int16_t pose_g[2], pose[2];  // [0] pitch, [1] roll
-  int8_t dh_g, xs_g, dh, xs;
   uint8_t geo;  // the geometric balance ran this tick: its corrections enter the IK
   uint8_t tri;  // ...on the tripod (joint-mode legs): its roll enters the two hind legs
 };
@@ -122,11 +117,6 @@ void stream_init(Stream& s);
 // STANCE's height when IDLE enters STANCE from another posture, and after a
 // settle: 0.80 (L1 + L2) (spec gait.stance_h_256).
 void stream_stance_default(Stream& s);
-// Latch a SET_BODY_POSE goal (payload after the epoch: pitch, roll i16 a16,
-// dheight, xshift i8 mm); pitch and roll are clamped to +-30 deg.
-void stream_pose_goal(Stream& s, const uint8_t* p);
-// The body pose slews toward its goal (every tick, streaming or not).
-void stream_pose_step(Stream& s);
 
 // POSE payload check (feet within x -480..480, z 60..440 q2; pitch within
 // +-90 deg, roll within +-30 deg; support bits 0-4; known flags). Returns a
@@ -145,6 +135,7 @@ void stream_stop(Stream& s);
 // the joints' last outputs (where a joint the stream takes over starts).
 // Returns STREAM_EV_* bits.
 #define STREAM_EV_UNDERRUN 1  // the last key reached with none queued: EVENT POSE_UNDERRUN
+#define STREAM_EV_REACHED 4   // ... which had the flag LAST: EVENT POSE_REACHED instead
 #define STREAM_EV_SETTLED 2   // every leg a foot and down: hand the legs to IDLE STANCE
 uint8_t stream_step(Stream& s, uint16_t tick, const int16_t out[DRIVEN_COUNT]);
 
@@ -168,11 +159,6 @@ uint8_t stream_balance(const Stream& s);
 inline bool stream_tripod(const Stream& s) { return !(s.support & SUPPORT_FRONT) && (s.support & SUPPORT_HIND); }
 // Keys waiting in the queue.
 inline uint8_t stream_queued(const Stream& s) { return s.n; }
-// The attitude the joints are told to give the body, a16 ([0] pitch, [1]
-// roll): the body pose, plus the stream's prediction while it plays. The
-// balance's reference.
-int16_t stream_ref(const Stream& s, uint8_t axis);
-
 // This tick's joint angles (a16, canonical order; JOINT_OFF = not the
 // stream's) into j[11]: the stream's pose while it plays, else STANCE's legs
 // (j[0..2] JOINT_OFF). corr: the balance corrections (roll, pitch, a16),

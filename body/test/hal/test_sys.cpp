@@ -1,8 +1,7 @@
 // hal/sys.cpp on the fake AVR: the stack high-water scan behind STATS
 // stack_free_min (over a fake free-RAM region painted as the .init1 code
-// paints the real one: 0xC5 from _end up to and including __stack), the
-// watchdog calls, and REBOOT marking the .noinit reset record so that the
-// next boot classifies itself as RESET_REQUESTED. (reset_classify's own
+// paints the real one: 0xC5 from _end up to and including __stack) and the
+// watchdog calls. (reset_classify's own
 // cases are covered by test/test_body.cpp.)
 #include "../check.h"
 #include "fake_avr.h"
@@ -64,29 +63,6 @@ int main() {
   sys_wdt_kick();
   sys_wdt_kick();
   CHECK(fake_wdt_resets == 2);
-
-  // ---- REBOOT: the record says "requested", the next boot agrees ----
-  {
-    const uint32_t BUILD = 0x12345678u;
-    uint16_t last = 0;
-    sys_reset_record.magic = 0;  // power-on garbage
-    CHECK(reset_classify(sys_reset_record, BUILD, last) == RESET_COLD);
-    sys_reset_record.alive_tick = 4321;  // the loop ran a while
-    sys_reset_record.epoch = 9;
-    fake_wdt_throw = true;
-    bool fired = false;
-    try {
-      sys_reboot();
-    } catch (const FakeWdtFired& f) {
-      fired = f.timeout == WDTO_15MS;
-    }
-    CHECK(fired);
-    CHECK(sys_reset_record.reason == RESET_REASON_REQUESTED);
-    CHECK(reset_classify(sys_reset_record, BUILD, last) == RESET_REQUESTED);
-    CHECK(last == 4321 && sys_reset_record.epoch == 10);
-    // The boot after that, if the watchdog bites without a REBOOT: unexpected.
-    CHECK(reset_classify(sys_reset_record, BUILD, last) == RESET_WARM_UNEXPECTED);
-  }
 
   return report("hal_sys");
 }

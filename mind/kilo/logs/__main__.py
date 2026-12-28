@@ -37,6 +37,8 @@
     python -m kilo.logs stages FILE.krec [--set loops.posture.side_deg=50 ...] [--json]   the recording's readings
                               through the control loop's stages as this source has them, or with other numbers of
                               the model, against what he recorded; and what they cost him (kilo.logs.stages)
+    python -m kilo.logs board FILE.krec ... [--json]   the board's own code over what it was sent and what it read,
+                              against what it reported: every disagreement with its time (kilo.logs.board)
     python -m kilo.logs index [DIR]   rebuild DIR/index.json (default the repository's data/): which build each
                               boot and data set is from, its moves and how they ended (kilo.logs.index)
     python -m kilo.logs refresh [DIR] [--write] [--check]   after every fetch: the index, the battery table and
@@ -161,6 +163,10 @@ def build_parser() -> argparse.ArgumentParser:
     pc.add_argument("--out", type=Path, default=None, metavar="DIR", help="--export: here (never in the repository)")
     pc.add_argument("--kind", choices=("reduced", "raw"), default=None, help="--export: only these")
     pc.add_argument("--json", action="store_true")
+    bd = sub.add_parser("board", help="the board's own code over what it was sent and read, against what it reported "
+                                      "(kilo.logs.board)")
+    bd.add_argument("files", nargs="+", metavar="FILE.krec")
+    bd.add_argument("--json", action="store_true")
     sg = sub.add_parser("stages", help="the recording's readings through the control loop's stages again, against what "
                                        "he recorded (kilo.logs.stages)")
     sg.add_argument("file")
@@ -335,6 +341,10 @@ def main(argv: list[str] | None = None) -> int:
         from kilo.logs import pictures
 
         return pictures.main(args)
+    if args.cmd == "board":
+        from kilo.logs import board
+
+        return board.main(args)
     if args.cmd == "stages":
         from kilo.logs import stages
 

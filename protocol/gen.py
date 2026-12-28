@@ -443,8 +443,9 @@ def check_sources(spec: dict) -> None:
 
 
 def stage_enum(spec: dict) -> None:
-    """[enums.stage], from [stages] (rec_timing.stage)."""
+    """[enums.stage], from [stages] (rec_timing.stage), and [enums.board_stage], from [board_stages] (BOARD_TIMES.stage)."""
     spec["enums"]["stage"] = {n.upper(): r["id"] for n, r in spec["stages"].items()}
+    spec["enums"]["board_stage"] = {n.upper(): r["id"] for n, r in spec["board_stages"].items()}
 
 
 def validate_streams(spec: dict) -> None:
@@ -454,8 +455,16 @@ def validate_streams(spec: dict) -> None:
     kinds = {k.lower() for k in spec["enums"]["stream_kind"]}
     filters = spec["enums"]["sink_filter"]
     msgs = {m["name"]: m for m in spec["messages"]}
-    makers = {**parts, **stages}
-    if len(makers) != len(parts) + len(stages) or set(makers) & set(sources):
+    board = spec["board_stages"]
+    makers = {**parts, **stages, **board}
+    link = spec["link"]
+    if sorted(b.get("id") for b in board.values()) != list(range(len(board))) or \
+            any(set(b) != {"code", "doc", "id", "budget_us"} for b in board.values()) or \
+            sum(b["budget_us"] for b in board.values()) > link["tick_ms"] * 1000 or \
+            len(board) * link["times_every_ticks"] > link["tick_hz"]:
+        raise SpecError("board_stages: code, doc, id (0, 1, ...) and budget_us each; the budgets together no more than the "
+                        "tick, and each told once a second (link.times_every_ticks)")
+    if len(makers) != len(parts) + len(stages) + len(board) or set(makers) & set(sources):
         raise SpecError("streams: one name is both a stage, a part or a source")
     for what, ids in (("stage ids", [s["id"] for s in stages.values() if "id" in s]),
                       ("record kinds", list(spec["enums"]["walk_record"].values()))):
@@ -471,7 +480,7 @@ def validate_streams(spec: dict) -> None:
         if n in stages and (set(st) - STAGE_KEYS or not {"code", "doc", "fn", "id", "budget_us"} <= set(st)):
             raise SpecError(f"stage {n}: its keys are {sorted(STAGE_KEYS)}")
         makes = [s for s, r in rows.items() if r["from"] == n]
-        if not makes or (n in stages and len({(rows[s].get("slot"), *rows[s].get("of", [])) for s in makes}) != 1):
+        if (not makes and n not in board) or (n in stages and len({(rows[s].get("slot"), *rows[s].get("of", [])) for s in makes}) != 1):
             raise SpecError(f"{n}: makes {makes}; what a stage makes is of the same streams and lies in one slot")
         if n in stages and not all(i in rows and slot_of(spec, i) for i in rows[makes[0]].get("of", []) + makes):
             raise SpecError(f"stage {n}: its inputs and its output need a slot (the C++ type held in memory)")
@@ -685,6 +694,12 @@ def gen_streams_py(spec: dict) -> str:
         w(f"    Stage({n!r}, {s['code']!r}, {s['doc']!r}, {s['budget_us']}, {bool(s.get('loop'))}),")
     w(")}")
     w("")
+    w("# The steps of the board's tick, by their number in BOARD_TIMES: the same dataclass, their time told by the board.")
+    w("BOARD_STAGES: dict[int, Stage] = {")
+    for n, s in spec["board_stages"].items():
+        w(f"    {s['id']}: Stage({n!r}, {s['code']!r}, {s['doc']!r}, {s['budget_us']}, True),")
+    w("}")
+    w("")
     w("PARTS: dict[str, Part] = {p.name: p for p in (")
     for n, s in spec["parts"].items():
         w(f"    Part({n!r}, {s['code']!r}, {s['doc']!r}),")
@@ -718,8 +733,7 @@ def ints(spec: dict, table: str, ranges: dict, whole: bool = True) -> None:
 
 
 # The board's own tables, generated whole: each key as TABLE_KEY.
-BOARD_TABLES = {"body_pose": "The body pose (SET_BODY_POSE) on the board",
-                "reflex": "What the board's reflexes share, in ticks",
+BOARD_TABLES = {"reflex": "What the board's reflexes share, in ticks",
                 "board_battery": "The board's reading of the pack: from the ADC's counts (BATTERY_RAW) to batt_mv",
                 "board_imu": "The gyro chip's offset registers"}
 
@@ -789,7 +803,6 @@ def validate_shared(spec: dict) -> None:
     if len(b["joint_gain"]) != link["joint_count"] or any(
             len(r) != 2 or not abs(r[0]) <= 120 or not abs(r[1]) <= 60 for r in b["joint_gain"]):
         raise SpecError(f"balance.joint_gain: {link['joint_count']} rows [roll, pitch], within 120 and 60")
-    ints(spec, "body_pose", {"slew_a16_per_tick": (1, 480), "max_deg": (1, 30), "trim_mm_per_tick": (1, 20)})
     ints(spec, "reflex", {"rest_move_ticks": (1, 255), "batt_limp_ticks": (1, 60000), "warm_hold_ticks": (1, 255),
                           "imu_stale_ticks": (1, 255), "imu_err_run": (1, 255)})
     ints(spec, "board_battery", {
@@ -1081,7 +1094,7 @@ def gen_c(spec: dict) -> str:
     w(f"#define KILO_PROTO_MINOR {meta['proto_minor']}u")
     for k, v in link.items():
         suffix = "UL" if v > 0xFFFF else "u"
-        val = f"0x{v:04X}{suffix}" if k in ("crc_init", "crc_poly", "crc_check", "reboot_magic", "pca_full_off_bit") else f"{v}{suffix}"
+        val = f"0x{v:04X}{suffix}" if k in ("crc_init", "crc_poly", "crc_check", "pca_full_off_bit") else f"{v}{suffix}"
         w(f"#define KILO_{k.upper()} {val}")
     w("")
     w("/* ---- Message ids ---- */")
@@ -1577,7 +1590,7 @@ def gen_model_h(spec: dict) -> str:
         "params": {n: p["default"] for n, p in ((p["name"].lower(), p) for p in spec["params"])},
         "postures": rows("postures", ("angles", "pitch_deg", "roll_deg")),
         "joints": rows("joints", ("lo", "hi")),
-        **{t: spec[t] for t in ("gait", "balance", "body_pose", "fall", "reflex", "head", "alive", "loops", "designs",
+        **{t: spec[t] for t in ("gait", "balance", "fall", "reflex", "head", "alive", "loops", "designs",
                                 "board_battery", "battery")},
         "sources": source_numbers(spec),
         "model": {**{k: md[k] for k in MODEL_KEYS}, **{t: {k: md[t][k] for k in keys} for t, keys in MODEL_TABLES.items()}}}
@@ -1778,7 +1791,7 @@ def gen_py(spec: dict) -> str:
     w(f"PROTO_MAJOR = {meta['proto_major']}")
     w(f"PROTO_MINOR = {meta['proto_minor']}")
     for k, v in link.items():
-        val = f"0x{v:04X}" if k in ("crc_init", "crc_poly", "crc_check", "reboot_magic", "pca_full_off_bit") else str(v)
+        val = f"0x{v:04X}" if k in ("crc_init", "crc_poly", "crc_check", "pca_full_off_bit") else str(v)
         w(f"{k.upper()} = {val}")
     w("")
     w("")

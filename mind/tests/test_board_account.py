@@ -53,6 +53,31 @@ def test_the_link_the_owners_and_the_eyes():
     assert board.lines(b)
 
 
+def test_the_boards_tick_and_what_its_mode_does_not_say():
+    F, t = P.TelemetryFlags, _t()
+    _put(t, 0, "rx", P.Hello(proto_major=3, proto_minor=8))
+    limits = P.BoardStage.BOARD_LIMITS
+    for k, (longest, total) in enumerate(((900, 40000), (2600, 50000))):
+        _put(t, 1000 * k + 500, "rx", P.BoardTimes(stage=int(limits), runs=50, max_us=longest, sum_us=total))
+    for i in range(100):
+        flags = (F.SETTLING if i < 20 else 0) | (F.DOWN if 50 <= i < 80 else 0)
+        mode = P.Mode.LOW_BATT if 60 <= i < 80 else P.Mode.CALIB if i >= 90 else P.Mode.IDLE
+        _put(t, 40 * i, "rx", P.Telemetry(tick=2 * i, flags=int(flags), mode=int(mode)))
+    for code in (P.EventCode.POSE_REACHED, P.EventCode.POSE_REACHED, P.EventCode.POSE_UNDERRUN):
+        _put(t, 4100, "rx", P.Event(code=int(code)))
+    b = board.of_stream(t.stream())
+    x = b["tick"]["board_limits"]
+    assert (x["runs"], x["mean_us"], x["max_us"], x["budget_us"], x["over"]) == (100, 900.0, 2600, 2500, 1)
+    told = b["told"]
+    assert told["settling"] == [{"t_s": 0.0, "s": 0.8}] and told["down_unsaid"] == [{"t_s": 2.4, "s": 0.8}]
+    assert [x["t_s"] for x in told["calib"]] == [3.6] and (told["reached"], told["underruns"]) == (2, 1)
+    assert board.lines(b)
+    old = _t()
+    _put(old, 0, "rx", P.Hello(proto_major=3, proto_minor=7))
+    _put(old, 40, "rx", P.Telemetry(tick=2))
+    assert board.of_stream(old.stream())["told"] is None  # (it never said)
+
+
 def test_what_he_perceived_and_what_was_set_aside_is_data():
     t = _t()
     t.typed(1_000_000, P.WalkRecord.PERCEPT, P.RecPercept(percept=int(P.Percept.TILTED), direction=int(P.TiltDirection.NOSE_DOWN)))

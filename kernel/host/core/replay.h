@@ -200,11 +200,10 @@ class Replay {
       samples_.add(cross::sample_of(r.t, clock_.clock.tick(), clock_.taken_us));
       streams::TiltCheck::run(body_, r, samples_, clock_, &tilt_);
       if (tilt_.any()) checked_.tilt = &tilt_;
-    } else if (type == KILO_MSG_IMU_RAW && n == sizeof(kilo_imu_raw_t) && clock_.at_us != 0) {
-      kilo_imu_raw_t m;
-      memcpy(&m, data, sizeof m);
-      const int64_t tick = clock_.tick_of(m.tick);
-      samples_.add(cross::sample_of(body_.numbers, m, tick, clock_.taken_of(tick)));
+    } else if (type == KILO_MSG_IMU_RAW && clock_.at_us != 0) {
+      cross::Sample s[KILO_IMU_SAMPLES_MAX];
+      const int k = cross::samples_of(body_.numbers, data, n, clock_, s);
+      for (int i = 0; i < k; i++) samples_.add(s[i]);
     } else if (type == KILO_MSG_JOINTS && n == sizeof(kilo_joints_t)) {
       cross::Joints j;
       memcpy(&j.m, data, sizeof j.m);

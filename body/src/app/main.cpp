@@ -11,6 +11,7 @@
 #include "../core/link.h"
 #include "../core/params.h"
 #include "../core/sched.h"
+#include "../core/times.h"
 #include "../hal/adc.h"
 #include "../hal/buzzer.h"
 #include "../hal/clock.h"
@@ -58,6 +59,7 @@ static uint32_t imu_retry_at; // after a failed attempt, wait before the next
 
 static void run_tick(void) {
   uint32_t t0 = clock_micros();
+  times_tick();
   i2c_budget_reset();  // this tick period's I2C time (hal/i2c.h)
   Body& b = g_body;
   TickIn in;
@@ -68,8 +70,10 @@ static void run_tick(void) {
     in.imu = mpu_fifo_read(g_pkt);
     if (in.imu == IMU_FRESH && !attitude_from_packet(g_pkt, in.att)) in.imu = IMU_NONE;
   }
+  times_lap(KILO_BOARD_STAGE_IMU_READ);
   // 3. Goals that arrived during the IMU read.
   link_poll();
+  times_lap(KILO_BOARD_STAGE_LINK_IN);
   // The sample started on an earlier tick (non-blocking ADC): the pack, then
   // the bandgap, each followed by switching the input to the other.
   uint16_t raw;
@@ -89,6 +93,7 @@ static void run_tick(void) {
   body_tick(b, in, g_counts);
   // 7.
   link_poll();
+  times_lap(KILO_BOARD_STAGE_LINK_IN);
   // 8. One burst for all 16 channels (errors are counted by the I2C driver;
   //    the PCA keeps the previous pose, and the next tick tries again).
   pca_write_all(g_counts);
@@ -106,8 +111,10 @@ static void run_tick(void) {
 #if KILO_BUZZER
   if (notes_tick(b.notes, KILO_TICK_MS)) buzzer_set(b.notes.hz);
 #endif
+  times_lap(KILO_BOARD_STAGE_SERVO_WRITE);
   // 10. Telemetry, watchdog, canary, timing.
   link_tick();
+  times_lap(KILO_BOARD_STAGE_LINK_OUT);
   sys_wdt_kick();
   sys_reset_record.alive_tick = b.tick;
   sys_reset_record.epoch = b.epoch;  // the next boot starts past it

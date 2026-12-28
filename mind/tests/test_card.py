@@ -418,8 +418,27 @@ def test_status(tmp_path, no_key, capsys):
                                  ("refused", "FLASHER_BUSY", "again"), ("same", "NONE", "nothing")):
         r = cli_card.parse_result(f"kilo-body-result 1\noutcome: {outcome}\nimage: none\nerror: {error}\n")
         assert P.FlashError[error] is not None and cli_card.cure(r) == todo and todo in cli_card.CURES
-    assert cli_card.cure({"outcome": "refused", "why": "charge it"}) is None  # an older mind's file does not say
+    assert cli_card.cure({"outcome": "refused", "why": "charge it"}) is None  # (nothing in it says)
     assert cli_card.status_lines(d)
+
+
+def test_what_an_older_minds_result_says_to_do(tmp_path):
+    """A body-result.txt from before `error:` was in every one: the file as those minds wrote it."""
+    old = ("kilo-body-result 1\noutcome: {}\nimage: build 47e7a72e size 29504 crc32 64166456\nwhy: {}\n"
+           "body before: build 9b2272aa\n{}battery: 6400 mV at rest\nmind: build 47e7a72e, 588 ms after the link came up\n"
+           "next boot: {}\nlog:\n  0.652 I SD: mounted\n")
+    for outcome, error, said, todo in (
+            ("refused", "", "checked again: charge the battery first", "charge"),
+            ("refused", "", "checked again: copy body.bin and body.json whole (kilo card)", "write"),
+            ("refused", "", "checked again: the mind and the board's image must be of one build: write both (kilo card)", "match"),
+            ("refused", "", "checked again", "again"),
+            ("failed", "error: SYNC_TIMEOUT\n", "not retried while body.bin and body.json stay as they are; kilo card", "write"),
+            ("flashed", "error: none\n", "checked again: the mind and the board's image must be of one build: write both", "match"),
+            ("same", "", "nothing to do: the body runs the card's build", "nothing")):
+        r = cli_card.parse_result(old.format(outcome, "a reason", error, said))
+        assert cli_card.cure(r) == todo and any(cli_card.CURES[todo] in x for x in cli_card.result_lines(r, None)), said
+    for f in sorted((Path(__file__).resolve().parents[2] / "data").glob("card-b*-body-result.txt")):  # what he has written
+        assert cli_card.cure(cli_card.parse_result(f.read_text())) == "nothing", f.name
 
 
 def test_fetch_layout_and_analysis(tmp_path, capsys):

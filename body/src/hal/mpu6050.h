@@ -28,6 +28,12 @@ bool mpu_init_blocking(uint8_t attempts);
 // ticks in a row (a packet boundary was lost). Returns core/body.h ImuStatus:
 // 0 none, 1 fresh packet in pkt, 2 I2C error.
 uint8_t mpu_fifo_read(uint8_t pkt[DMP_PACKET_SIZE]);
+// Where a packet has the raw sample: accel xyz, gyro xyz, big-endian (MotionApps 6.12).
+#define DMP_RAW_AT 16
+#define DMP_RAW_SIZE 12
+// The raw samples of this tick's read before the newest (which is in pkt), the last KILO_IMU_SAMPLES_MAX - 1 of them,
+// oldest first; *taken: how many packets the read took in all.
+const uint8_t* mpu_older(uint8_t* taken);
 
 // Packets read since boot (STATS dmp_rate_hz is its rate) and FIFO resets.
 uint16_t mpu_packet_count(void);

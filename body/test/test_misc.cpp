@@ -55,8 +55,7 @@ int main() {
   r.alive_tick = 500;
   CHECK(reset_classify(r, 78, last) == RESET_FLASHED && last == 500);
   r.alive_tick = 9;
-  r.reason = RESET_REASON_REQUESTED;
-  CHECK(reset_classify(r, 78, last) == RESET_REQUESTED && last == 9);
+  CHECK(reset_classify(r, 78, last) == RESET_WARM_UNEXPECTED && last == 9);
   r.alive_tick = 4242;
   CHECK(reset_classify(r, 78, last) == RESET_WARM_UNEXPECTED && last == 4242);
   // ---- boot epoch: the epoch counter runs on across resets.

@@ -5,20 +5,12 @@
 #include "params.h"
 #include "pgm.h"
 
-#define POSE_MAX (KILO_BODY_POSE_MAX_DEG * 16)     // body pose pitch/roll, a16
 #define SHARE_FULL KILO_BALANCE_SHARE_RAMP_TICKS  // a leg's whole share of the correction, in steps of one a tick
-#define FLAGS_KNOWN (POSE_JOINT_LEGS | KILO_POSE_FLAGS_FALL_OK | KILO_POSE_FLAGS_EASE)
+#define FLAGS_KNOWN (POSE_JOINT_LEGS | KILO_POSE_FLAGS_FALL_OK | KILO_POSE_FLAGS_EASE | KILO_POSE_FLAGS_LAST)
 
 static_assert(sizeof(PoseKey) == 30, "PoseKey: 30 B");
 
 static inline uint16_t rd16(const uint8_t* p) { return (uint16_t)(p[0] | (p[1] << 8)); }
-
-// v toward t by at most s.
-KILO_NOINLINE static int16_t slew(int16_t v, int16_t t, int16_t s) {
-  if (t > v + s) return (int16_t)(v + s);
-  if (t < v - s) return (int16_t)(v - s);
-  return t;
-}
 
 void stream_init(Stream& s) {
   memset(&s, 0, sizeof s);
@@ -26,21 +18,6 @@ void stream_init(Stream& s) {
 }
 
 void stream_stance_default(Stream& s) { s.h = (int16_t)(((int32_t)ik_reach_q2() * KILO_GAIT_STANCE_H_256) >> 8); }
-
-void stream_pose_goal(Stream& s, const uint8_t* p) {
-  for (uint8_t i = 0; i < 2; i++) {
-    int16_t v = (int16_t)rd16(p + 2 * i);
-    s.pose_g[i] = v > POSE_MAX ? POSE_MAX : v < -POSE_MAX ? (int16_t)-POSE_MAX : v;
-  }
-  s.dh_g = (int8_t)p[4];
-  s.xs_g = (int8_t)p[5];
-}
-
-void stream_pose_step(Stream& s) {
-  for (uint8_t i = 0; i < 2; i++) s.pose[i] = slew(s.pose[i], s.pose_g[i], KILO_BODY_POSE_SLEW_A16_PER_TICK);
-  s.dh = (int8_t)slew(s.dh, s.dh_g, KILO_BODY_POSE_TRIM_MM_PER_TICK);
-  s.xs = (int8_t)slew(s.xs, s.xs_g, KILO_BODY_POSE_TRIM_MM_PER_TICK);
-}
 
 // Payload offsets (kilo_pose_t; link.cpp static_asserts them): epoch 0,
 // tick 1, flags 3, leg 4 (8 x i16: per leg its two values), head 20
@@ -57,8 +34,8 @@ uint8_t stream_check(const uint8_t* p) {
     }
   }
   // pitch within +-90 deg (on the hind feet and the tail he stands past
-  // 30), roll within +-30 deg: the reference adds SET_BODY_POSE's +-30 deg
-  // and the balance subtracts it from the attitude, all in int16.
+  // 30), roll within +-30 deg: the balance subtracts it from the
+  // attitude, all in int16.
   int16_t pitch = (int16_t)rd16(p + 26), roll = (int16_t)rd16(p + 28);
   if (pitch < KILO_POSE_PITCH_MIN || pitch > KILO_POSE_PITCH_MAX || roll < KILO_POSE_ROLL_MIN || roll > KILO_POSE_ROLL_MAX) return 2;
   return (p[30] & 0xE0u) ? 2 : 0;
@@ -132,12 +109,6 @@ uint8_t stream_balance(const Stream& s) {
   if (f == 0xF) return BAL_JOINTS;
   if (stream_tripod(s)) return BAL_TRIPOD;
   return f ? BAL_HOLD : BAL_NONE;
-}
-
-int16_t stream_ref(const Stream& s, uint8_t axis) {
-  int16_t r = s.pose[axis];
-  if (s.state) r = (int16_t)(r + (axis ? s.cur.roll : s.cur.pitch));
-  return r;
 }
 
 // c + (t - c) * w, w Q14 (the difference of two int16 fits 17 bits).
@@ -290,8 +261,12 @@ uint8_t stream_step(Stream& s, uint16_t tick, const int16_t out[DRIVEN_COUNT]) {
   } else {
     if (s.state == ST_PLAY) {  // the last key reached, none queued: hold
       s.state = ST_HOLD;
-      if (s.underruns < 0xFFFF) s.underruns++;
-      ev = STREAM_EV_UNDERRUN;
+      if (s.cur.flags & KILO_POSE_FLAGS_LAST) {
+        ev = STREAM_EV_REACHED;
+      } else {
+        if (s.underruns < 0xFFFF) s.underruns++;
+        ev = STREAM_EV_UNDERRUN;
+      }
     }
     if (s.state == ST_HOLD && ++s.held > POSE_HOLD_TICKS) s.state = ST_SETTLE;
     if (s.state == ST_SETTLE && settle(s)) ev |= STREAM_EV_SETTLED;
@@ -352,20 +327,12 @@ static bool tripod_leg(uint8_t leg, int16_t dz, int16_t* sh, int16_t* kn) {
 void stream_joints(Stream& s, int16_t corr_roll, int16_t corr_pitch, int16_t j[DRIVEN_COUNT]) {
   bool play = s.state != ST_OFF;
   const PoseKey& c = s.cur;
-  // Pose terms: the raised end or side gets the longer legs.
-  // STANCE: pose and correction together on all four legs. A stream's
-  // feet: the pose on all four, the correction on each leg by its share.
-  int16_t pitch = s.pose[0], roll = s.pose[1];
-  if (s.geo && !play) {
-    pitch = (int16_t)(pitch + corr_pitch);
-    roll = (int16_t)(roll + corr_roll);
-  }
-  int16_t lb = PARAM(LEG_LB_MM), w = PARAM(LEG_W_MM);
-  int16_t dz_p = half_sin_q2(lb, pitch), dz_r = half_sin_q2(w, roll);
+  // The raised end or side gets the longer legs: STANCE's all four carry the whole correction, a stream's
+  // feet each its share.
   int16_t dc_p = 0, dc_r = 0;
-  if (s.geo && play) {
-    dc_p = half_sin_q2(lb, corr_pitch);
-    dc_r = half_sin_q2(w, corr_roll);
+  if (s.geo) {
+    dc_p = half_sin_q2(PARAM(LEG_LB_MM), corr_pitch);
+    dc_r = half_sin_q2(PARAM(LEG_W_MM), corr_roll);
   }
   for (uint8_t i = 0; i < 3; i++) j[i] = play ? c.v[i] : JOINT_OFF;
   s.ik_cut = 0;
@@ -381,13 +348,11 @@ void stream_joints(Stream& s, int16_t corr_roll, int16_t corr_pitch, int16_t j[D
         s.ik_cut |= (uint8_t)(1u << i);
       continue;
     }
-    int16_t x = (int16_t)(s.xs * 4);
-    int16_t z = (int16_t)(s.dh * 4 + ep * dz_p + sr * dz_r);
+    int16_t x = 0, z = (int16_t)(ep * dc_p + sr * dc_r);
     if (play) {
-      x = (int16_t)(x + c.v[3 + i]);
-      z = (int16_t)(z + c.v[7 + i]);
+      x = c.v[3 + i];
       int16_t share = (int16_t)((s.share >> (4 * i)) & 0xFu);
-      z = (int16_t)(z + ((ep * dc_p + sr * dc_r) * share) / (int16_t)SHARE_FULL);
+      z = (int16_t)(c.v[7 + i] + z * share / (int16_t)SHARE_FULL);
     } else {
       z = (int16_t)(z + s.h);
     }

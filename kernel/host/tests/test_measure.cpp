@@ -240,6 +240,10 @@ void test_full_run() {
   CHECK(p != nullptr && p->payload[1] == KILO_POSTURE_STAND);
   // the body, its STANCE and its STAND asked of the one request path as the self-measurement's, the postures unchecked
   CHECK(r.mind.requests().asked(request::Asker::Measure) == 3 && r.mind.requests().unchecked() >= 2);
+  // the stream's last key says it is the last, and no other does
+  const std::vector<Sent> keys = r.body.of(KILO_MSG_POSE);
+  for (size_t i = 0; i < keys.size(); i++)
+    CHECKF(((keys[i].payload[3] & KILO_POSE_FLAGS_LAST) != 0) == (i + 1 == keys.size()), "key %zu of %zu", i, keys.size());
   // its STANCE, the board's own change from STAND, followed on the model as it went: he stays on his feet, and it is said
   const std::vector<Rec> rs = r.records();
   bool stance = false;

@@ -56,15 +56,11 @@ void link_hal_sample(LinkSample* s) {
 
 void link_hal_stats(kilo_stats_t* s) { *s = g_lh.stats; }
 uint16_t link_hal_imu_packets(void) { return g_lh.packets; }
-void link_hal_imu_raw(int16_t raw[6]) { std::memcpy(raw, g_lh.raw, sizeof g_lh.raw); }
-
-bool link_hal_pca_read(uint16_t counts[16]) {
-  std::memcpy(counts, g_lh.pca, sizeof g_lh.pca);
-  return g_lh.pca_ok;
+void link_hal_imu_raw(kilo_imu_raw_t* m) {
+  m->taken = g_lh.raw.taken;
+  m->n = g_lh.raw.n;
+  std::memcpy(m->samples, g_lh.raw.samples, sizeof m->samples);
 }
-
-
-void link_hal_reboot(void) { g_lh.reboots++; }
 
 void link_hal_eyes(const uint8_t* p) {
   std::memcpy(g_lh.eyes, p, sizeof g_lh.eyes);

@@ -57,10 +57,3 @@ uint16_t sys_stack_free_min(void) {
 
 void sys_wdt_arm(void) { wdt_enable(WDTO_250MS); }
 void sys_wdt_kick(void) { wdt_reset(); }
-
-void sys_reboot(void) {
-  sys_reset_record.reason = RESET_REASON_REQUESTED;
-  wdt_enable(WDTO_15MS);
-  for (;;) {
-  }
-}

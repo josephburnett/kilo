@@ -19,9 +19,8 @@ unit. Each is read by the code that already reads it (nothing here computes a re
   (its limit less the floor);
 - **verdicts** (kilo.logs.learn.plays_of): the predictor's verdict (plays or tips) against how the play ended;
   1 when they disagree, 0 when they agree;
-- **board** (here: the board's law, body/src/core/balance.cpp, replayed): per stretch of the board's balance,
-  the rms of its reported correction less what its law gives from the tilt, the reference and the rate it
-  reported;
+- **board** (here, from kilo.logs.board replayed): per stretch of the board's balance, the rms of its reported
+  correction less what its own code (body/src/core) makes of what it was sent and what it read;
 - **strength** (kilo.logs.learn.legs): at a give-way, the peak servo load less ``hold_kgcm``.
 
 Every boot is predicted again with today's model (the spec as it is now, the predictor built from
@@ -48,7 +47,6 @@ recordings' sizes and times and a hash of the spec, this code and the engine's s
 
 from __future__ import annotations
 
-import ctypes
 import dataclasses
 import hashlib
 import json
@@ -58,13 +56,15 @@ from dataclasses import asdict, dataclass, field
 from pathlib import Path
 from typing import Any
 
-from kilo import core
-from kilo.logs import battery, learn
+import numpy as np
+
+from kilo.logs import battery, board, learn
+from kilo.protocol import kilo_protocol as P
 from kilo.protocol import kilo_spec
 
 A16 = 16.0  # an angle of TELEMETRY's, a degree
 
-CACHE_VERSION = 3
+CACHE_VERSION = 4
 SURPRISE_K = 3.0       # a residual this many spreads from the earlier mean is a surprise
 MIN_EARLIER = 3        # the expectation needs this many earlier values
 MIN_BOOTS = 2          # ...from this many earlier boots
@@ -150,11 +150,11 @@ QUANTITIES: dict[str, Q] = {
     "verdict": Q("verdicts", "wrong", "the predictor's verdict against how the play ended", (
         "model.stand_com_x_mm", "model.correction.com_dz_mm", "model.servo.hold_kgcm"), (
         (10, "What a leg servo holds, and at what voltage"), (20, "Tipping margin"))),
-    "board_roll": Q("board", "deg", "the board's roll correction against its law", (
+    "board_roll": Q("board", "deg", "the board's roll correction against its own code's", (
         "balance.kp_q8", "balance.kd_ms", "balance.deadband_deg", "balance.max_corr_deg",
         "balance.tripod_share_256"), (
         (22, "The balance on the hind feet"),)),
-    "board_pitch": Q("board", "deg", "the board's nose-up correction against its law", (
+    "board_pitch": Q("board", "deg", "the board's nose-up correction against its own code's", (
         "balance.kp_q8", "balance.kd_ms", "balance.deadband_deg", "balance.max_corr_deg"), ()),
     "board_battery": Q("board", "mV", "the board's battery reading against its filter replayed from the raw counts", (
         "board_battery.mv_per_64", "board_battery.filter_shift", "board_battery.supply_filter_shift",
@@ -284,7 +284,6 @@ def way_residuals(s: Any, boot: int) -> list[Residual]:
 def pose_residuals(s: Any, r: learn.Readings, bp: list[Any], boot: int) -> list[Residual]:
     """Each held run of a play on one support (today's model), and each posture held still against the
     posture's attitude today (own: against the reference the board held)."""
-    from kilo.protocol import kilo_protocol as P
 
     out: list[Residual] = []
     for h in r.runs:
@@ -382,67 +381,36 @@ def play_residuals(s: Any, r: learn.Readings, bp: list[Any], boot: int, hold_kgc
     return out
 
 
-# ---- the board's law -------------------------------------------------------------------------------
+# ---- the board against its own code -------------------------------------------------------------------------------
 
-def board_law(s: Any) -> list[dict[str, Any]]:
-    """Each stretch of BOARD_MIN_S or more in which the board's balance ran (TELEMETRY BALANCE_ACTIVE, not
-    held, not a stream's geometric balance) with the correction it reported against its law replayed from
-    the stretch's first reading: every tick from the readings (each reading's tilt and rate held to the next,
-    the readings come every other tick), the gains the last SET_BALANCE sent, else the spec's. Per axis the
-    rms of reported less replayed (deg) and the largest correction."""
-    from kilo.logs import proto2
-    from kilo.protocol import kilo_protocol as P
-
-    board, structs = core.board(), core.board_header().structs
-    law = structs["vb_law"]
-    F = P.TelemetryFlags
-    d = P.BALANCE_DEFAULTS
-    gains = [(0, (d["kp_q8"], d["kd_ms"], d["deadband_deg"], d["max_corr_deg"]))]
-    gains += [(f.t_us, (f.msg.kp_q8, f.msg.kd_ms, f.msg.deadband_deg, f.msg.max_corr_deg)) for f in s.frames
-              if f.direction == "tx" and isinstance(f.msg, P.SetBalance)]
-    tri_bits = int(P.SupportFlags.RB | P.SupportFlags.LB | P.SupportFlags.TAIL)
-    spans: list[list[tuple[int, Any]]] = []
-    prev = None
-    for t, m in s.telemetry():
-        fl = int(getattr(m, "flags", 0) or 0)
-        ok = (fl & F.BALANCE_ACTIVE and not fl & F.BALANCE_HELD and not fl & F.STREAM and fl & F.SERVOS_POWERED
-              and proto2.mode_name(int(m.mode)) not in ("STREAM", "GAIT"))
-        if ok and prev is not None and spans and ((m.tick - prev.tick) & 0xFFFF) <= 4 \
-                and (int(getattr(m, "support", 0)) == tri_bits) == (int(getattr(prev, "support", 0)) == tri_bits):
-            spans[-1].append((t, m))
-        elif ok:
-            spans.append([(t, m)])
-        prev = m if ok else None
+def board_stretches(s: Any) -> list[dict[str, Any]]:
+    """Each stretch of BOARD_MIN_S or more in which the board's balance ran (TELEMETRY BALANCE_ACTIVE, not held) with
+    the correction it reported against the one its own code makes of the same readings (kilo.logs.board replayed): per
+    axis the rms of reported less made (deg) and the largest correction."""
+    held = board.replayed(s.rec).between(s._lo, s._hi).held
+    said, F, S = held["said"], P.TelemetryFlags, P.SupportFlags
+    on = (said["flags"] & (F.BALANCE_ACTIVE | F.BALANCE_HELD)) == F.BALANCE_ACTIVE
+    tripod = on & ((said["support"] & (S.LF | S.RF)) == 0)
+    kind = np.where(on, 1 + said["mode"] * 2 + tripod, 0)
     out = []
-    for sp in spans:
-        if (sp[-1][0] - sp[0][0]) / 1e6 < BOARD_MIN_S:
+    for i in np.split(np.arange(len(held)), np.flatnonzero(np.diff(kind)) + 1):
+        if not len(i) or not kind[i[0]] or (held["t_us"][i[-1]] - held["t_us"][i[0]]) / 1e6 < BOARD_MIN_S:
             continue
-        t0, m0 = sp[0]
-        kp, kd, db, mx = [g for tt, g in gains if tt <= t0][-1]
-        tri = int(getattr(m0, "support", 0)) == tri_bits
-        kp_roll = (kp * P.BALANCE_TRIPOD_SHARE_256 + 128) >> 8 if tri else kp
-        axes = {"roll": ("roll", "ref_roll", "rate_roll", "corr_roll", kp_roll, True),
-                "pitch": ("pitch", "ref_pitch", "rate_pitch", "corr_pitch", kp, not tri)}
-        readings = structs["vb_law_reading"] * len(sp)
-        row: dict[str, Any] = {"t_us": t0, "s": round((sp[-1][0] - t0) / 1e6, 2), "readings": len(sp),
-                               "mode": proto2.mode_name(int(m0.mode)), "tripod": tri}
-        for ax, (meas, ref, rate, corr, k, active) in axes.items():
-            said = [int(getattr(m, corr)) for _, m in sp]
-            r = readings(*((0 if i == 0 else (m.tick - sp[i - 1][1].tick) & 0xFFFF, int(getattr(m, meas)),
-                            int(getattr(m, ref)), int(getattr(m, rate)), said[i]) for i, (_, m) in enumerate(sp)))
-            board.vb_law_replay(ctypes.byref(law(active, k, kd, db, mx)), r, len(sp))
-            sq = sum((c - x.corr) ** 2 for c, x in zip(said[1:], r[1:]))
-            big = max(map(abs, said))
-            row[ax] = {"rms": round(math.sqrt(sq / max(1, len(sp) - 1)) / 16, 2), "largest": round(big / 16, 2)}
-        out.append(row)
+        was, made = said["corr"][i] / 16, held["made"]["corr"][i] / 16
+        rms, largest = np.sqrt(((was - made) ** 2).mean(axis=0)), np.abs(was).max(axis=0)
+        t = held["t_us"][i]
+        out.append({"t_us": int(t[0]), "s": round(float(t[-1] - t[0]) / 1e6, 2), "readings": len(i),
+                    "mode": P.Mode(int(said["mode"][i[0]])).name, "tripod": bool(tripod[i[0]]),
+                    **{ax: {"rms": round(float(rms[a]), 2), "largest": round(float(largest[a]), 2)}
+                       for a, ax in enumerate(("pitch", "roll"))}})
     return out
 
 
 def board_residuals(s: Any, boot: int) -> list[Residual]:
     out = []
-    for row in board_law(s):
+    for row in board_stretches(s):
         t = round(s.uptime_s(row["t_us"]), 2)
-        g = f"{row['mode']}{' on the hind feet and the tail' if row['tripod'] else ''}"
+        g = f"{row['mode']}{' on the hind feet' if row['tripod'] else ''}"
         for ax, q in (("roll", "board_roll"), ("pitch", "board_pitch")):
             if ax == "pitch" and row["tripod"]:
                 continue

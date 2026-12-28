@@ -9,6 +9,7 @@
 #include "pgm.h"
 #include "posture.h"
 #include "reset.h"
+#include "times.h"
 
 // Enum values of the body and of the spec are different C++ enum types.
 #define SAME(a, b) ((int16_t)(a) == (int16_t)(b))
@@ -21,7 +22,7 @@ static_assert(SAME(EV_BOOT, KILO_EVENT_BOOT) && SAME(EV_FELL, KILO_EVENT_FELL) &
                   SAME(EV_STREAM_STOPPED, KILO_EVENT_STREAM_STOPPED) &&
                   SAME(EV_GOAL_REFUSED, KILO_EVENT_GOAL_REFUSED) &&
                   SAME(EV_TX_DROPPED, KILO_EVENT_TX_DROPPED) && SAME(EV_IR_KEY, KILO_EVENT_IR_KEY) &&
-                  SAME(EV_POSE_UNDERRUN, KILO_EVENT_POSE_UNDERRUN) && SAME(EV_JOINT_TRAVEL, KILO_EVENT_JOINT_TRAVEL),
+                  SAME(EV_POSE_UNDERRUN, KILO_EVENT_POSE_UNDERRUN) && SAME(EV_POSE_REACHED, KILO_EVENT_POSE_REACHED) && SAME(EV_JOINT_TRAVEL, KILO_EVENT_JOINT_TRAVEL),
               "core/events.h codes != spec");
 static_assert(SAME(GOAL_BAD_ARG, KILO_GOAL_REFUSED_REASON_BAD_ARG) && SAME(GOAL_LOW_BATT, KILO_GOAL_REFUSED_REASON_LOW_BATT) &&
                   SAME(GOAL_STALE, KILO_GOAL_REFUSED_REASON_STALE) &&
@@ -36,7 +37,7 @@ static_assert(SAME(KILO_POSE_LEN, 31) && offsetof(kilo_pose_t, tick) == 1 && off
                   SAME(KILO_SUPPORT_FLAGS_RB, 1u << LEG_RB) && SAME(KILO_SUPPORT_FLAGS_LB, 1u << LEG_LB) &&
                   SAME(KILO_POSE_FLAGS_JOINT_LF, 1u << LEG_LF) && SAME(KILO_POSE_FLAGS_JOINT_LB, 1u << LEG_LB) &&
                   SAME(KILO_LIMITED_FLAGS_LF, 1u << LEG_LF) && SAME(KILO_LIMITED_FLAGS_LB, 1u << LEG_LB) &&
-                  SAME(KILO_LIMITED_FLAGS_HEAD, 0x10) && SAME(KILO_SET_BODY_POSE_LEN, 7),
+                  SAME(KILO_LIMITED_FLAGS_HEAD, 0x10),
               "core/stream.cpp's payload offsets and leg bits != spec");
 static_assert(SAME(POSTURE_LIMP, KILO_POSTURE_LIMP) && SAME(POSTURE_REST, KILO_POSTURE_REST) &&
                   SAME(POSTURE_SIT, KILO_POSTURE_SIT) && SAME(POSTURE_STAND, KILO_POSTURE_STAND) &&
@@ -44,7 +45,6 @@ static_assert(SAME(POSTURE_LIMP, KILO_POSTURE_LIMP) && SAME(POSTURE_REST, KILO_P
                   SAME(POSTURE_ZERO, KILO_POSTURE_ZERO),
               "core/posture.h ids != spec");
 static_assert(SAME(RESET_COLD, KILO_RESET_CAUSE_COLD) && SAME(RESET_FLASHED, KILO_RESET_CAUSE_FLASHED) &&
-                  SAME(RESET_REQUESTED, KILO_RESET_CAUSE_REQUESTED) &&
                   SAME(RESET_WARM_UNEXPECTED, KILO_RESET_CAUSE_WARM_UNEXPECTED),
               "core/reset.h causes != spec");
 static_assert(SAME(OWN_IDLE, KILO_OWNER_IDLE) && SAME(OWN_STREAM, KILO_OWNER_STREAM) &&
@@ -67,7 +67,7 @@ static struct {
   uint8_t tx_seq, last_rx_seq;
   uint8_t div_telem, div_joints, div_imu;  // SET_STREAM divisors, 0 = off
   // De-dup cache: the last executed non-query command.
-  uint8_t dd_seq, dd_type, dd_status;
+  uint8_t dd_seq, dd_type;
   uint16_t dd_tick;
   uint8_t refused_mask;  // GOAL_REFUSED sent this second, one bit per goal type
   uint8_t sec_ticks;
@@ -85,8 +85,8 @@ const LinkCounters& link_counters(void) { return L.cnt; }
 
 static inline uint16_t rd16(const uint8_t* p) { return (uint16_t)(p[0] | (p[1] << 8)); }
 
-// How long a reply or ACK may wait for TX room: twice a full drain of the
-// 96 B ring at 250000 baud (96 x 40 us = 3.84 ms). Longer means the UDRE ISR
+// How long a reply or ACK may wait for TX room: well past a full drain of the
+// 128 B ring at 250000 baud (128 x 40 us = 5.12 ms). Longer means the UDRE ISR
 // is not draining it; the frame is dropped then, instead of spinning until
 // the hardware watchdog reboots the body.
 #define TX_WAIT_US 8000u
@@ -142,7 +142,7 @@ static void send_hello(void) {
 
 // One bit per goal type (and POSE) for the 1/s GOAL_REFUSED rate limit.
 static uint8_t goal_bit(uint8_t t) {
-  if (t >= KILO_MSG_SET_EYES) return (uint8_t)(0x20u << (t & 1u));  // SET_EYES, BEEP
+  if (t == KILO_MSG_SET_EYES) return 0x20u;
   if (t == KILO_MSG_HEARTBEAT) return 0x80u;
   return (uint8_t)(1u << (t & 7u));  // SET_POSTURE .. SET_BALANCE
 }
@@ -168,20 +168,11 @@ static void goal(uint8_t t, const uint8_t* p) {
       if (r != GOAL_OK) refuse(t, r);
       return;
     }
-    case KILO_MSG_SET_BODY_POSE: {
-      uint8_t r = body_goal_pose(*B, p);
-      if (r != GOAL_OK) refuse(t, r);
-      return;
-    }
     case KILO_MSG_SET_BALANCE: {
       uint8_t r = body_goal_balance(*B, p);
       if (r != GOAL_OK) refuse(t, r);
       return;
     }
-    case KILO_MSG_BEEP:
-      // A full queue drops the rest: BEEP is sent once, not refreshed.
-      for (uint8_t i = 0; i < p[0]; i++) notes_push(B->notes, (int8_t)p[1 + 2 * i], p[2 + 2 * i]);
-      return;
     default:  // SET_EYES (the only other goal that passes the length check)
       link_hal_eyes(p);
       return;
@@ -191,9 +182,7 @@ static void goal(uint8_t t, const uint8_t* p) {
 // Queries: send the data reply and return OK, or return the failure status.
 static uint8_t query(uint8_t t, const uint8_t* p) {
   union {
-    kilo_pong_t pong;
     kilo_stats_t st;
-    kilo_pca_counts_t pc;
     kilo_cal_values_t cv;
     kilo_param_value_t pv;
   } u;
@@ -202,12 +191,6 @@ static uint8_t query(uint8_t t, const uint8_t* p) {
     case KILO_MSG_HELLO_REQ:
       send_hello();
       return KILO_ACK_STATUS_OK;
-    case KILO_MSG_PING:
-      u.pong.token = rd16(p);
-      u.pong.tick = B->tick;
-      rt = KILO_MSG_PONG;
-      len = sizeof u.pong;
-      break;
     case KILO_MSG_STATS_REQ:
       link_hal_stats(&u.st);
       u.st.uptime_s = L.cnt.uptime_s;
@@ -221,14 +204,6 @@ static uint8_t query(uint8_t t, const uint8_t* p) {
       rt = KILO_MSG_STATS;
       len = sizeof u.st;
       break;
-    case KILO_MSG_PCA_READ: {
-      uint16_t c[KILO_CHANNEL_COUNT];
-      if (!link_hal_pca_read(c)) return KILO_ACK_STATUS_BUSY;
-      memcpy(u.pc.counts, c, sizeof c);
-      rt = KILO_MSG_PCA_COUNTS;
-      len = sizeof u.pc;
-      break;
-    }
     case KILO_MSG_CAL_GET:
       for (uint8_t j = 0; j < KILO_CHANNEL_COUNT; j++) u.cv.offset[j] = joint_offset_a16(j);
       rt = KILO_MSG_CAL_VALUES;
@@ -251,19 +226,6 @@ static uint8_t query(uint8_t t, const uint8_t* p) {
   }
   emit(rt, &u, len, true);
   return KILO_ACK_STATUS_OK;
-}
-
-// Non-query commands: execute and return the ACK status.
-static uint8_t command(uint8_t t, const uint8_t* p) {
-  switch (t) {
-    case KILO_MSG_SET_STREAM:
-      L.div_telem = p[0];
-      L.div_joints = p[1];
-      L.div_imu = p[2];
-      return KILO_ACK_STATUS_OK;
-    default:  // KILO_MSG_REBOOT (the only other command)
-      return rd16(p) == KILO_REBOOT_MAGIC ? KILO_ACK_STATUS_OK : KILO_ACK_STATUS_BAD_ARG;
-  }
 }
 
 static void on_frame(uint8_t st, const kilo_frame_t& f) {
@@ -300,16 +262,17 @@ static void on_frame(uint8_t st, const kilo_frame_t& f) {
     return;
   }
   if (t == L.dd_type && f.seq == L.dd_seq && (uint16_t)(B->tick - L.dd_tick) < DEDUP_TICKS) {
-    ack(f.seq, t, L.dd_status);  // a retry after a lost ACK: do not execute again
+    ack(f.seq, t, KILO_ACK_STATUS_OK);  // a retry after a lost ACK: do not execute again
     return;
   }
-  uint8_t s = command(t, f.payload);
+  // SET_STREAM (the only command that is not a query)
+  L.div_telem = f.payload[0];
+  L.div_joints = f.payload[1];
+  L.div_imu = f.payload[2];
   L.dd_seq = f.seq;
   L.dd_type = t;
-  L.dd_status = s;
   L.dd_tick = B->tick;
-  ack(f.seq, t, s);
-  if (t == KILO_MSG_REBOOT && s == KILO_ACK_STATUS_OK) link_hal_reboot();
+  ack(f.seq, t, KILO_ACK_STATUS_OK);
 }
 
 void link_init(uint32_t build, uint16_t capabilities) {
@@ -387,6 +350,8 @@ static void telemetry(const Body& b) {
   if (s.dist_fresh) fl |= KILO_TELEMETRY_FLAGS_DIST_FRESH;
   if (body_stream_on(b)) fl |= KILO_TELEMETRY_FLAGS_STREAM;
   if (arbiter_head_held(b.arb)) fl |= KILO_TELEMETRY_FLAGS_HEAD_HELD;
+  if (!body_settled(b)) fl |= KILO_TELEMETRY_FLAGS_SETTLING;
+  if (body_down(b)) fl |= KILO_TELEMETRY_FLAGS_DOWN;
   m.flags = fl;
   m.last_rx_seq = L.last_rx_seq;
   m.limited = b.arb.limited;
@@ -441,10 +406,17 @@ void link_tick(void) {
   }
   if (due(b.tick, L.div_imu)) {
     kilo_imu_raw_t m;
-    int16_t r[6];
     m.tick = b.tick;
-    link_hal_imu_raw(r);
-    memcpy((uint8_t*)&m + 2, r, sizeof r);
-    emit(KILO_MSG_IMU_RAW, &m, sizeof m, false);
+    link_hal_imu_raw(&m);
+    emit(KILO_MSG_IMU_RAW, &m, (uint8_t)KILO_IMU_RAW_LEN_FOR(m.n), false);
+  }
+  // One step's times, on ticks that have neither a TELEMETRY of the default rate and a JOINTS nor a pack sample.
+  if (b.tick % KILO_TIMES_EVERY_TICKS == 3) {
+    uint8_t stage = (uint8_t)(b.tick / KILO_TIMES_EVERY_TICKS % (KILO_TICK_HZ / KILO_TIMES_EVERY_TICKS));
+    if (stage < BOARD_STAGES) {
+      kilo_board_times_t m;
+      times_take(stage, &m);
+      emit(KILO_MSG_BOARD_TIMES, &m, sizeof m, false);
+    }
   }
 }

@@ -1,4 +1,4 @@
-// hal/uart.cpp on fake registers: the ring arithmetic (96 B TX, 192 B RX,
+// hal/uart.cpp on fake registers: the ring arithmetic (128 B TX, 192 B RX,
 // neither a power of two, so the wrap is explicit), all-or-nothing writes and
 // the drop hook, RX overflow and hardware-error counting, and the ISR
 // contract: the UDRE interrupt is enabled whenever bytes are queued, drains
@@ -10,6 +10,7 @@
 #include "fake_avr.h"
 #include "../../src/hal/uart.cpp"
 
+static const uint8_t ROOM = UART_TX_SIZE - 1;  // what the TX ring holds
 static bool udrie() { return UCSR0B & _BV(UDRIE0); }
 
 // One UDRE interrupt; returns the byte it sent, or -1 if it sent nothing.
@@ -58,7 +59,7 @@ int main() {
     uint8_t msg[10];
     for (uint8_t i = 0; i < 10; i++) msg[i] = (uint8_t)(0xA0 + i);
     CHECK(uart_write(msg, 10, 3));
-    CHECK(uart_tx_free() == 85);
+    CHECK(uart_tx_free() == ROOM - 10);
     CHECK(udrie());
     CHECK(SREG == _BV(SREG_I));  // interrupts back on as they were
     cli();
@@ -67,9 +68,9 @@ int main() {
     sei();
     for (uint8_t i = 0; i < 10; i++) CHECK(udre() == 0xA0 + i);
     CHECK(udre() == 0xA0);
-    CHECK(uart_tx_free() == 95 && udrie());
+    CHECK(uart_tx_free() == ROOM && udrie());
     CHECK(udre() == -1);  // empty: the ISR switches itself off and sends nothing
-    CHECK(!udrie() && uart_tx_free() == 95);
+    CHECK(!udrie() && uart_tx_free() == ROOM);
     // An empty ring at power-up: the ISR only switches itself off.
     reset_all();
     UCSR0B |= _BV(UDRIE0);
@@ -80,8 +81,8 @@ int main() {
   {
     reset_all();
     uart_set_drop_hook(hook);
-    uint8_t big[100] = {};
-    CHECK(uart_write(big, 95, 1));
+    uint8_t big[ROOM + 1] = {};
+    CHECK(uart_write(big, ROOM, 1));
     CHECK(uart_tx_free() == 0);
     CHECK(!uart_write(big, 1, 7));
     CHECK(drops == 1 && drop_prio == 7 && drop_len == 1);
@@ -91,7 +92,7 @@ int main() {
     CHECK(!uart_write(big, 6, 2));  // 6 > 5 free: nothing is queued
     CHECK(drops == 2 && drop_prio == 2 && drop_len == 6 && uart_tx_free() == 5);
     CHECK(uart_write(big, 5, 2) && uart_tx_free() == 0 && drops == 2);
-    CHECK(!uart_write(big, 96, 0));  // longer than the ring itself
+    CHECK(!uart_write(big, ROOM + 1, 0));  // longer than the ring itself
     // No hook: a refusal is just false.
     uart_set_drop_hook(nullptr);
     CHECK(!uart_write(big, 1, 0));
@@ -111,7 +112,7 @@ int main() {
         uint8_t len = (uint8_t)(std::rand() % 40);
         uint8_t buf[40];
         for (uint8_t i = 0; i < len; i++) buf[i] = next++;
-        bool fits = len <= 95 - model.size();
+        bool fits = len <= ROOM - model.size();
         bool ok = uart_write(buf, len, 0);
         if (ok != fits) order = false;
         if (ok)
@@ -127,7 +128,7 @@ int main() {
           if (!model.empty()) model.pop_front();
         }
       }
-      if (uart_tx_free() != 95 - model.size()) free_ok = false;
+      if (uart_tx_free() != ROOM - model.size()) free_ok = false;
       // The ISR contract: queued bytes always have the interrupt armed.
       if (!model.empty() && !udrie()) invariant = false;
     }

@@ -241,7 +241,7 @@ void TrickPlayer::cancel_queued(int64_t cur) {
   int32_t f = span > 0 ? (int32_t)((cur - reached->tick) * 1024 / span) : 1024;
   f = f < 0 ? 0 : f > 1024 ? 1024 : f;
   const state::Moment hold = state::between(reached->m, next->m, f);
-  const uint8_t flags = (uint8_t)(reached->flags & ~KILO_POSE_FLAGS_EASE);
+  const uint8_t flags = (uint8_t)(reached->flags & ~(KILO_POSE_FLAGS_EASE | KILO_POSE_FLAGS_LAST));
   uint32_t cancelled = 0;
   for (uint32_t i = 0; i < n; i++) {
     Sent& s = ring_[(ring_n_ - 1 - i) % kRing];
@@ -270,7 +270,7 @@ void TrickPlayer::stop_stream(uint8_t ticks, uint64_t now) {
   if (!(trick_->flags & kTrickFallOk) && cur >= 0 && engine::posture_moment(trick_->end_posture, &back)) {
     int64_t tick = cur + (ticks > kLookahead ? ticks : kLookahead);
     if (tick <= last_sent_) tick = last_sent_ + (ticks > 0 ? ticks : 1);
-    if (send_moment(back, tick, KILO_POSE_FLAGS_EASE)) {
+    if (send_moment(back, tick, KILO_POSE_FLAGS_EASE | KILO_POSE_FLAGS_LAST)) {
       have_key_ = false;
       all_sent_ = true;
       stopping_ = true;
@@ -545,7 +545,7 @@ bool TrickPlayer::send_moment(const state::Moment& m, int64_t tick, uint8_t flag
   return true;
 }
 
-bool TrickPlayer::send_key(const TrickKey& k) {
+bool TrickPlayer::send_key(const TrickKey& k, bool last) {
   const Trick& t = *trick_;
   // (a key closer than the look-ahead could arrive after its tick: it waits, and so do the ones after it)
   int64_t tick = base_ + shift_ + (int64_t)k.at;
@@ -555,6 +555,7 @@ bool TrickPlayer::send_key(const TrickKey& k) {
   // error), what he stands on (what the board balances through)
   state::Moment m = prediction().at[k.frame];
   uint8_t flags = k.ease == kCosine ? KILO_POSE_FLAGS_EASE : 0;
+  if (last) flags |= KILO_POSE_FLAGS_LAST;
   if (t.flags & kTrickFallOk) {
     flags |= KILO_POSE_FLAGS_FALL_OK;
     const int p = m.at[state::kPitch], r = m.at[state::kRoll];
@@ -603,8 +604,9 @@ void TrickPlayer::poll() {
   while (have_key_ && (sent_ == 0 || last_sent_ <= cur + kLookahead)) {
     if (holding_) break;
     if (sent_ != 0 && gate_blocks(key_, cur)) break;
-    if (!send_key(key_)) return fail("POSE could not be sent");
+    const TrickKey k = key_;
     have_key_ = seq_.next(&key_);
+    if (!send_key(k, !have_key_)) return fail("POSE could not be sent");
     all_sent_ = !have_key_;
   }
   if (st.telemetry_count != seen_telemetry_) {

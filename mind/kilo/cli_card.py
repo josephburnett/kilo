@@ -607,11 +607,22 @@ def about(r: dict[str, str] | None, man: Any) -> bool | None:
     return r.get("image") == f"build {man.build:08x} size {man.size} crc32 {man.crc32:08x}"
 
 
+# What a body-result.txt from before `error:` was in every one said to do, by how its `next boot:` line begins. (Its
+# `error:`, where it has one, is only a failed flash's.) The minds that wrote them write no others.
+OLD_NEXT_BOOT = (("nothing to do", "nothing"), ("checked again: charge the battery first", "charge"),
+                 ("checked again: the mind and the board's image must be of one build", "match"),
+                 ("checked again: copy body.bin", "write"), ("not retried", "write"), ("checked again", "again"))
+
+
 def cure(r: dict[str, str] | None) -> str | None:
     """What puts right what the boot flash check found, by its outcome and error (enum flash_error): "nothing",
     "charge" him, "write" the card again (the image on it is damaged, or it failed), "match" (the board and the mind
     need software of one protocol), "again" (it looks again by itself at the next start). None: the file does not say."""
-    if r is None or "error" not in r:
+    if r is None:
+        return None
+    if "next boot" in r:
+        return next((todo for said, todo in OLD_NEXT_BOOT if r["next boot"].startswith(said)), None)
+    if "error" not in r:
         return None
     error = r["error"]
     if error == "OTHER_PROTOCOL":
@@ -635,6 +646,8 @@ def result_lines(r: dict[str, str], man: Any) -> list[str]:
           False: " (about ANOTHER image than the body.json on the card now)"}[about(r, man)]
     out = [f"{RESULT_FILE}: outcome {r.get('outcome', '?').upper()}{of}"]
     out += [f"  {k}: {r[k]}" for k in ("image", "error", "why", "body before", "body after", "battery", "mind") if k in r]
+    if "next boot" in r:
+        out.append("  (written by an older build of the mind)")
     if (c := cure(r)) is not None:
         out.append(f"  what to do: {CURES[c]}")
     if r.get("log"):

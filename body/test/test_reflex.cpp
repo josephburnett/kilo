@@ -438,6 +438,77 @@ static void test_watchdog_takes_over() {
   CHECK(b.fall.state == FS_FALLEN && count(EV_FELL) == 2);
 }
 
+// ---- What the mode does not say: down while a low pack or a lost link holds him ------------------------
+static void test_down_is_told() {
+  // Upright and then on his side on a low pack: the reflex is off (the pack's holds him, lying down and then limp),
+  // the mode names the pack, no FELL is sent; the flag says he is down, after as many samples as a fall takes.
+  reset();
+  in.att.agrees = 1;
+  stand();
+  in.batt_valid = 1;
+  in.batt_counts = (uint16_t)(5050 * 64 / KILO_BOARD_BATTERY_MV_PER_64);  // between LOW and CRITICAL
+  b.batt.filt_q1 = 5050 * 2;
+  tick(60);
+  CHECK(b.batt.level == BATT_LOW && body_mode(b) == KILO_MODE_LOW_BATT && !body_down(b));
+  att(90, 0, 0);
+  tick(FALL_SAMPLES - 1);
+  CHECK(!body_down(b));
+  tick();
+  CHECK(body_down(b) && !body_fallen(b) && body_mode(b) == KILO_MODE_LOW_BATT && b.holder == RH_BATTERY);
+  tick(200);
+  CHECK(body_down(b) && count(EV_FELL) == 0 && count(EV_LYING) == 0);
+  att(0, 0, 0);  // set on his feet again
+  tick();
+  CHECK(!body_down(b));
+  // With the pack well the reflex takes it, and the flag stays through FALLEN and LYING.
+  reset();
+  stand();
+  att(90, 0, 0);
+  tick(FALL_SAMPLES);
+  CHECK(body_down(b) && body_mode(b) == KILO_MODE_FALLEN && count(EV_FELL) == 1);
+  tick(FALL_STILL_TICKS + 5);
+  CHECK(body_down(b) && b.fall.state == FS_LYING);
+  // The mind's get-up is on his back by design: told too, and nothing acts on it.
+  reset();
+  stand();
+  CHECK(pose(KILO_POSE_FLAGS_FALL_OK, JOINT_OFF, 100) == GOAL_OK);
+  att(180, 0, 0);
+  tick(FALL_SAMPLES);
+  CHECK(body_down(b) && body_mode(b) == KILO_MODE_STREAM && count(EV_FELL) == 0);
+}
+
+// ---- The attitude is not to be believed until the accelerometer says the same -------------------------
+static void test_settling() {
+  reset();
+  in.att.agrees = 0;
+  tick(200);
+  CHECK(!body_settled(b));
+  in.att.agrees = 1;
+  tick(SETTLED_TICKS - 1);
+  in.att.agrees = 0;  // not yet: from the start again
+  tick();
+  in.att.agrees = 1;
+  tick(SETTLED_TICKS - 1);
+  CHECK(!body_settled(b));
+  tick();
+  CHECK(body_settled(b));
+  in.att.agrees = 0;  // he moves: the accelerometer has more than gravity, and it is believed all the same
+  tick(100);
+  CHECK(body_settled(b));
+  body_imu_recovered(b);  // the sensor started again
+  CHECK(!body_settled(b));
+}
+
+// ---- The calibration pose is a mode of its own ---------------------------------------------------------
+static void test_calib_mode() {
+  reset();
+  CHECK(body_goal_posture(b, b.epoch, POSTURE_CALIB, 0, 0) == GOAL_OK);
+  tick(40);
+  CHECK(body_mode(b) == KILO_MODE_CALIB && pose(0) == GOAL_BUSY);
+  CHECK(body_goal_posture(b, b.epoch, POSTURE_ZERO, 0, 0) == GOAL_OK);
+  CHECK(body_mode(b) == KILO_MODE_IDLE);
+}
+
 // ---- Head layer --------------------------------------------------------------
 static void test_head() {
   reset();
@@ -569,6 +640,9 @@ int main() {
   test_getup();
   test_goals_while_fallen();
   test_watchdog_takes_over();
+  test_down_is_told();
+  test_settling();
+  test_calib_mode();
   test_head();
   test_head_precedence();
   return report("reflex");

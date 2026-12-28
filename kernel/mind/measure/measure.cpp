@@ -365,7 +365,7 @@ void Measure::wake(uint64_t now) {
       kilo_pose_t f = {};
       f.epoch = (uint8_t)epoch_;
       f.tick = (uint16_t)(planned_ & 0xFFFF);
-      f.flags = 0;  // four feet
+      f.flags = script_.last() ? KILO_POSE_FLAGS_LAST : 0;  // four feet
       for (int k = 0; k < 4; k++) {
         f.leg[2 * k] = (int16_t)(pose.x[k] * 4);  // whole mm, in q2
         f.leg[2 * k + 1] = (int16_t)(pose.z[k] * 4);

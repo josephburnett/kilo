@@ -1,7 +1,7 @@
 """kilo.logs.errors: one account of how wrong the model was on each boot. The map from each quantity to the model
 numbers and worklist items holds to the spec and the worklist; a made-up play read off the model by a known
 offset (through the servos' dead time and lag, as the watch has the body answer) gives that offset back,
-frame by frame; the board's law replayed gives its own corrections back; surprises and the scores' moves
+frame by frame; the board's corrections against its own code's; surprises and the scores' moves
 are told against the earlier boots of the family; two of data/'s boots run through the command."""
 
 from __future__ import annotations
@@ -18,8 +18,7 @@ from kilo.logs import boot, errors, flight, watch
 from kilo.logs import __main__ as logs_main
 from kilo.protocol import kilo_protocol as P
 from kilo.protocol import kilo_spec
-from built import Tape
-from kilo.vbody.core import CoreBody
+from built import Tape, standing_nose_up
 from kilo.logs import events, stages
 
 REPO = Path(__file__).resolve().parents[2]
@@ -139,43 +138,17 @@ def test_what_the_watch_compares_outside_a_play_is_read_from_its_records():
     assert got == {"way_nose_up": (-2.0, "landing"), "way_roll": (-3.0, "landing"), "walk_nose_up": (-2.0, "walk")}
 
 
-# ---- the board's law -------------------------------------------------------------------------------
+# ---- the board against its own code -----------------------------------------------------------------
 
-def _law_stream(bump_a16: int) -> flight.Stream:
-    """The board standing (kilo.vbody.core), nose up 10 deg for 4 s, as its TELEMETRY has it; from there on with its
-    correction ``bump_a16`` off."""
-    core = CoreBody()
-    core.step(20)
-    core.send(P.SetBalance(enable=1, kp_q8=128, kd_ms=30, deadband_deg=2, max_corr_deg=15))
-    core.send(P.SetPosture(epoch=0, posture=P.Posture.STAND, transition_ticks=1, flags=0))
-    for i in range(400):
-        if i % 10 == 0:
-            core.send(P.Heartbeat())
-        if i in (80, 280):  # (between two readings: the replay holds each to the next)
-            assert len(core.frames("TELEMETRY")) and core.state()["tick"] % 2 == 0
-            core.set_attitude(-10.0 if i == 80 else 0.0)
-        core.step()
-    s = Tape(boot=99)
-    # the law's gains, sent
-    s.frame(0, "tx", P.SetBalance(enable=1, kp_q8=128, kd_ms=30, deadband_deg=2, max_corr_deg=15))
-    tel = core.frames("TELEMETRY")
-    off = 160 + tel[-1][1].ref_pitch - 32  # nose up past the dead band: half of it corrected (balance.cpp)
-    assert abs(max(m.corr_pitch for _, m in tel) - off / 2) <= 1
-    assert tel[-1][1].corr_pitch == max(0, (tel[-1][1].ref_pitch - 32 + 1) // 2)  # rounded away from zero
-    for t, m in tel:
-        m.corr_pitch += bump_a16 if t > tel[len(tel) // 2][0] else 0
-        s.frame(int(t * 1e6), "rx", m)
-    return s.stream()
-
-
-def test_the_boards_law_replayed_gives_its_corrections_back():
-    rows = errors.board_law(_law_stream(0))
-    assert len(rows) == 1 and rows[0]["pitch"]["rms"] == 0.0 and rows[0]["roll"]["rms"] == 0.0
-    assert rows[0]["pitch"]["largest"] == pytest.approx(5.2, abs=0.1)  # half of 10 + 2.3 (the stand's) - 2 deg
-    off = errors.board_law(_law_stream(16))   # the board's correction 1 deg off its law for half the stretch
-    assert 0.6 < off[0]["pitch"]["rms"] < 0.8
-    rs = errors.board_residuals(_law_stream(16), 99)
-    assert {r.quantity for r in rs} == {"board_roll", "board_pitch"}
+def test_a_correction_that_is_not_its_codes_is_a_residual():
+    for bump in (0, 16):  # the board's correction 1 deg off its own code's for half the stretch
+        s = standing_nose_up(bump).stream()
+        rows = errors.board_stretches(s)
+        assert len(rows) == 1 and (rows[0]["mode"], rows[0]["roll"]["rms"]) == ("IDLE", 0.0)
+        # (his tip up and down is a step between two readings, which the replay takes on the straight line: 0.05)
+        assert rows[0]["pitch"]["rms"] < 0.1 if bump == 0 else 0.6 < rows[0]["pitch"]["rms"] < 0.8
+        assert {r.quantity: r.value for r in errors.board_residuals(s, 99)} == {
+            "board_roll": 0.0, "board_pitch": rows[0]["pitch"]["rms"], "board_battery": 0.0}
 
 
 # ---- expectations, surprises, scores ---------------------------------------------------------------

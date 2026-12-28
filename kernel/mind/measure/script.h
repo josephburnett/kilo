@@ -133,6 +133,7 @@ class Script {
   // sweep or sweep is under way, or this one has tipped already.
   bool tip(uint32_t tick_seen);
   bool done() const { return done_; }
+  bool last() const;  // the tick next() gave last is the script's last
   // The step the next tick belongs to (valid until done()), the ticks planned so far.
   int step_index() const { return i_; }
   const Step& step() const { return steps_[i_]; }
@@ -145,6 +146,7 @@ class Script {
   int x_at(uint32_t tick) const;
 
  private:
+  uint32_t ticks_of(const Step& s) const;  // of the step under way
   static constexpr int kHistory = 64;
   void begin();
   const Step* steps_;

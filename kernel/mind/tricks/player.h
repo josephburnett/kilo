@@ -228,7 +228,7 @@ class TrickPlayer {
   enum class Step : uint8_t { Idle, Starting, Playing, Ending };
 
   bool begin(uint64_t now);
-  bool send_key(const TrickKey& k);
+  bool send_key(const TrickKey& k, bool last);
   // The key that has him in `m` at body tick `tick`, sent and kept; false: the link did not take it.
   bool send_moment(const state::Moment& m, int64_t tick, uint8_t flags);
   void end_posture(uint8_t ticks);
