@@ -811,7 +811,7 @@ flash_baud = 115200            # optiboot's UART rate (the link's is link.baud)
 update_max_image = 4194304     # B: the largest mind kernel UPDATE_BEGIN.image_size may give (the Circle kernel's buffer, 4 MB)
 update_chunk_max = 200         # UPDATE_DATA data bytes per frame (as FLASH_DATA)
 update_marker = "KILO-MIND-KERNEL-1"  # must be in an image UPDATE_COMMIT installs unless FORCE: the mind kernel embeds it (kernel/src/kernel.cpp), no other file does
-walk_format = 21               # WALK_DATA's bytes: flight-recorder blocks (record_block_header + records); 3: the typed records (walk_record PLAY_BEGIN..) beside the text ones; 4: REQUEST; 5: the battery's (BATTERY); 6: the posture's and the activity's (POSTURE in place of STATE, ACTIVITY); 7: the wish (WANT), a key's REPLACED, a stop's REPLACED; 8: the camera's (CAMERA); 9: the camera's frames and pictures, the stages' timing, what was shed (FRAME .. RAW, long records); 10: the watch's streams (EXPECTED, RESIDUAL, JUDGED in place of WATCH; VERDICT in place of PLAY_VERDICT), the loop's stages' times (TIMES); 11: what the state estimate was told (PRIOR), the picture's own motion (MOTION, BLOCKS); 12: what the watch was given (PATH, WAY, the hold in EXPECTED), its fitted growth in RESIDUAL; 13: nothing decided is said in words only (START, TRICK_CHOICE .. FLASH; no MARK is written); 14: a REQUEST for the end of what had the body (RELEASE) and for the self-measurement, a walk's id, the holders FROZEN and MAINTENANCE; 15: a rise that did not come (NOT_UP in JUDGED); 16: what the recorded plays say of a move (VERDICT limit); 17: whether something comes at him, or his own motion hides it (APPROACH); 18: whose body it is (START body), a get-up of his own refused because nobody has moved him yet (LEFT_LYING); 19: how still he is and how far off what is ahead of him is (STILL, RANGE), how the camera exposes and what its receiver counts (EXPOSURE, CAMERA_COUNTERS); 20: what the arbiter is told (TURN), how far the attitude is from the posture's own (POSTURE_ERROR); 21: his sources held against each other (BOARD_CLOCK .. SIGHT_RESIDUAL); bump on any change
+walk_format = 22               # WALK_DATA's bytes: flight-recorder blocks (record_block_header + records); 3: the typed records (walk_record PLAY_BEGIN..) beside the text ones; 4: REQUEST; 5: the battery's (BATTERY); 6: the posture's and the activity's (POSTURE in place of STATE, ACTIVITY); 7: the wish (WANT), a key's REPLACED, a stop's REPLACED; 8: the camera's (CAMERA); 9: the camera's frames and pictures, the stages' timing, what was shed (FRAME .. RAW, long records); 10: the watch's streams (EXPECTED, RESIDUAL, JUDGED in place of WATCH; VERDICT in place of PLAY_VERDICT), the loop's stages' times (TIMES); 11: what the state estimate was told (PRIOR), the picture's own motion (MOTION, BLOCKS); 12: what the watch was given (PATH, WAY, the hold in EXPECTED), its fitted growth in RESIDUAL; 13: nothing decided is said in words only (START, TRICK_CHOICE .. FLASH; no MARK is written); 14: a REQUEST for the end of what had the body (RELEASE) and for the self-measurement, a walk's id, the holders FROZEN and MAINTENANCE; 15: a rise that did not come (NOT_UP in JUDGED); 16: what the recorded plays say of a move (VERDICT limit); 17: whether something comes at him, or his own motion hides it (APPROACH); 18: whose body it is (START body), a get-up of his own refused because nobody has moved him yet (LEFT_LYING); 19: how still he is and how far off what is ahead of him is (STILL, RANGE), how the camera exposes and what its receiver counts (EXPOSURE, CAMERA_COUNTERS); 20: what the arbiter is told (TURN), how far the attitude is from the posture's own (POSTURE_ERROR); 21: his sources held against each other (BOARD_CLOCK .. SIGHT_RESIDUAL); 22: what he perceives and when the mind has the percepts look away (PERCEPT, OWN_MOVE), what kept a thing from the card (CARD), which ways between postures tip him (WAY_TIPS), a play faster than the balance follows (TOO_FAST), what the board was asked at its start and did not give (BOARD_ASK), and each reason a flash, a self-measurement and a key was refused or ended by (flash_error JSON_SYNTAX .., measure_end REPLACED .., key_reason NOT_DOWN ..); bump on any change
 walk_text_max = 120            # WALK_INFO text bytes
 walk_chunk_max = 200           # WALK_DATA data bytes per frame
 camera_chunk_max = 230         # CAMERA_DATA data bytes per frame: whole groups of 4 pixels (5 bytes) of GBRG10P
@@ -896,6 +896,18 @@ WRONG_BUILD = 14               # HELLO.fw_build after the flash is not build
 BAD_RESET_CAUSE = 15           # HELLO.reset_cause after the flash is not FLASHED
 CONTROL_LOST = 16              # the controller let go while receiving: the image is dropped
 WRITE_STALLED = 17             # the UART took no byte of an STK500 command in time (every attempt)
+# why the boot check (kernel/mind/flash/cardflash.h) did not flash the card's image (rec_flash.outcome REFUSED), or a FLASH_BEGIN's manifest is none
+JSON_SYNTAX = 18               # body.json is not one flat JSON object
+JSON_FIELD = 19                # body.json: a field is not what it must be
+JSON_FORMAT = 20               # body.json: its format is not one this mind reads
+JSON_MISSING = 21              # body.json: no build, size or crc32
+NO_IMAGE = 22                  # body.json is there, body.bin is not
+UNREADABLE = 23                # a file of the card's cannot be read
+TOO_LONG = 24                  # body.bin is longer than body.json says
+BATTERY = 25                   # the pack at rest is under [battery] flash_min_mv
+OTHER_PROTOCOL = 26            # the board speaks another protocol than this mind, and the card has no image that would change it
+NOT_RETRIED = 27               # a flash of this very image failed at an earlier boot
+FLASHER_BUSY = 28              # the flasher was taken as the check came to it
 
 [flags.flash_flags]            # FLASH_BEGIN.flags
 PERSIST = 0                    # after DONE the mind writes body.bin + body.json to SD (flash/keeper.h): the boot flash check keeps the body on it
@@ -1016,6 +1028,12 @@ EXPOSURE = 69                  # rec_exposure: how the camera's sensor exposes c
 CAMERA_COUNTERS = 70           # rec_camera_counters: what the camera's receiver has counted since the start
 TURN = 71                      # rec_turn: what the arbiter was told (kernel/mind/state/owner.h): asked, given, over, a mode; what the wish says it hears from WANT
 POSTURE_ERROR = 72             # rec_posture_error: how far his attitude is from the model's for the posture he is held to be in
+PERCEPT = 80                   # rec_percept: he perceived something, or it is over
+OWN_MOVE = 81                  # rec_own_move: the mind is about to move him: the percepts of touch look away for so long
+CARD = 82                      # rec_card: something that should be on the SD card is not, or not yet, and why
+WAY_TIPS = 83                  # rec_way_tips: ways from one posture to another the model says tip him, set aside
+TOO_FAST = 84                  # rec_too_fast: a move of a play turns him faster than the board's balance follows
+BOARD_ASK = 85                 # rec_board_ask: what the mind asks of the board after each of its starts (its streams, its calibration, its params) and did not get
 BOARD_CLOCK = 100              # rec_board_clock: the board's clock by the mind's, and how late its readings were read
 TILT_EXPECTED = 101            # rec_tilt_expected: the attitude the gyro says, from the board's own a moment before
 TILT_RESIDUAL = 102            # rec_tilt_residual: the board's attitude less that, and the accelerometer's less the board's
@@ -1023,6 +1041,52 @@ JOINTS_EXPECTED = 103          # rec_joints_expected: the joints by the keys sen
 JOINTS_RESIDUAL = 104          # rec_joints_residual: that JOINTS less them
 SIGHT_EXPECTED = 105           # rec_sight_expected: how a picture should have moved by the gyro and the head
 SIGHT_RESIDUAL = 106           # rec_sight_residual: how it did (MOTION) less that
+
+[enums.percept]                # rec_percept.percept (kernel/mind/perception/events.h Percept, in its order)
+NEAR = 0
+APPROACHING = 1
+CLEAR = 2                      # what was near is not any more
+TILTED = 3
+LEVEL = 4                      # not tilted any more
+PICKED_UP = 5
+PUT_DOWN = 6                   # not held any more
+TAP = 7
+PET = 8
+STARTLE = 9
+
+[enums.tilt_direction]         # rec_percept.direction (kernel/mind/perception/events.h TiltDirection)
+NONE = 0
+NOSE_DOWN = 1
+NOSE_UP = 2
+RIGHT_UP = 3
+LEFT_UP = 4
+
+[enums.com_shift]              # rec_way_tips.shift: which of the models the predictor follows a move on (kernel/mind/engine/predict.h Tip)
+NONE = 0                       # his centre of mass where the model has it
+LEFT = 1
+RIGHT = 2
+FORWARD = 3
+BACK = 4
+
+[enums.card_event]             # rec_card.event
+CALL_FAILED = 0                # a card call failed: the save is tried again
+CALL_SLOW = 1                  # a card call took longer than host.record_slow_write_ms
+BEHIND = 2                     # nothing saved for long with records waiting (why)
+SAVING_AGAIN = 3               # ... and that is over: all of it is on the card
+BLOCKS_LOST = 4                # the RAM was needed again before these blocks could be saved
+RESULT_LOST = 5                # body-result.txt could not be written: the card does not say how the flash went
+
+[enums.card_why]               # rec_card.why: BEHIND: what keeps the records from the card
+NONE = 0
+NO_CARD = 1                    # it did not mount
+NO_MOMENT = 2                  # not read yet, and no quiet moment to read it in (what: who moves him)
+READING = 3                    # its recordings are still being listed
+CALLS_FAIL = 4
+CORE_CLOSED = 5                # the card's core takes no calls: it did not start, or he restarts
+CALL_HANGS = 6                 # a card call that does not end (what: which)
+TAKEN = 7                      # an update or a flash has the card (what)
+BENCH = 8                      # the card bench runs
+SAVE_HANGS = 9                 # a save that does not end
 
 [enums.trick_choice]           # rec_trick_choice.event
 DRAWN = 0                      # the next to play
@@ -1045,7 +1109,17 @@ MARCH = 4                      # on the spot
 DONE = 0
 STOPPED = 1                    # asked
 FELL = 2
-ABORTED = 3                    # something was not as it must be
+ABORTED = 3                    # something was not as it must be (before host.walk_format 22; which it was since, below)
+REPLACED = 4                   # another measurement began
+TILTED = 5                     # tilted further than a measurement ever does
+OFF_MODEL = 6                  # further from the model's prediction than a measurement ever is
+LEFT_STREAM = 7                # the board left the stream: a posture or an epoch bump took the legs
+UNDERRUN = 8                   # the board settled: the stream was late
+POSE_REFUSED = 9               # the board refused a POSE (EVENT GOAL_REFUSED says why)
+BODY_RESTARTED = 10            # the board started again, or its epoch changed
+MIND_STALLED = 11              # the mind's loop stood still
+NOT_STARTED = 12               # the board did not start the stream, or not the rate asked for it
+NO_TELEMETRY = 13              # nothing heard from the board
 
 [enums.guard_event]            # rec_guard.event
 SWITCHED = 0                   # on or off
@@ -1209,6 +1283,9 @@ STOPPED = 13                   # RELEASE: stopped as asked (B6, C7, the guard)
 BOARD = 14                     # RELEASE: the board ended it (its reflex, a posture, a restart, an epoch bump)
 MAINTENANCE = 15               # Kilo is in maintenance: nothing may move him
 LEFT_LYING = 16                # the get-up he starts by himself: nobody has moved him since the start, or since maintenance ended
+NOT_DOWN = 17                  # the get-up: he does not lie on a side or his back
+NOT_STANDING = 18              # the self-measurement: he does not stand still on the board's own
+NOT_LEVEL = 19                 # the self-measurement: not level and still (picked up, on a slope, still settling)
 
 [enums.want_kind]              # now_want.kind: what the wish is (kernel state/want.h)
 NONE = 0                       # no wish
@@ -2391,7 +2468,7 @@ texts = ["why"]
 fields = [
   { name = "by", type = "u8", enum = "flash_by" },
   { name = "outcome", type = "u8", enum = "flash_outcome" },
-  { name = "error", type = "u8", enum = "flash_error" },
+  { name = "error", type = "u8", enum = "flash_error", note = "FAILED, REFUSED: why (REFUSED: NONE before host.walk_format 22)" },
   { name = "image_build", type = "u32", note = "0: none" },
   { name = "body_build", type = "u32", note = "the board's afterwards; 0: no HELLO" },
 ]
@@ -2526,6 +2603,69 @@ fields = [
   { name = "interrupts", type = "u32" },
   { name = "isr_max_us", type = "u32", unit = "us", note = "the longest interrupt" },
   { name = "hold_max_us", type = "u32", unit = "us", note = "the longest a reader took to get a frame" },
+]
+
+[structs.rec_percept]          # 4 B: PERCEPT
+record = "PERCEPT"
+texts = []
+fields = [
+  { name = "tick", type = "u16", note = "the TELEMETRY it came with" },
+  { name = "percept", type = "u8", enum = "percept" },
+  { name = "direction", type = "u8", enum = "tilt_direction", note = "TILTED: which way" },
+]
+
+[structs.rec_own_move]         # 4 B: OWN_MOVE, from the TELEMETRY after it on
+record = "OWN_MOVE"
+texts = []
+fields = [
+  { name = "for_ms", type = "u32", unit = "ms", note = "how long the move is taken to last" },
+]
+
+[structs.rec_card]             # 22 B: CARD
+record = "CARD"
+texts = ["what"]
+fields = [
+  { name = "event", type = "u8", enum = "card_event" },
+  { name = "why", type = "u8", enum = "card_why" },
+  { name = "waited", type = "u32", unit = "s", note = "BEHIND, SAVING_AGAIN: since the last save" },
+  { name = "waiting", type = "u32", unit = "KB", note = "what a power cut now would lose" },
+  { name = "took", type = "u32", unit = "ms", note = "CALL_SLOW" },
+  { name = "first", type = "u32", note = "BLOCKS_LOST: the first block's seq" },
+  { name = "count", type = "u32", note = "BLOCKS_LOST: how many; CALL_FAILED: failed calls in a row; CALL_SLOW: slow calls since the start" },
+]
+
+[structs.rec_way_tips]         # 8 B: WAY_TIPS, before the move that is taken instead; the numbers are the best of those set aside
+record = "WAY_TIPS"
+texts = ["point"]
+fields = [
+  { name = "state", type = "u8", enum = "estimate_state", note = "from" },
+  { name = "to", type = "u8", enum = "estimate_state" },
+  { name = "tried", type = "u8", note = "ways set aside" },
+  { name = "none", type = "u8", note = "1: none is left, no move is made" },
+  { name = "shift", type = "u8", enum = "com_shift", note = "it tips him with his centre of mass `off` that way" },
+  { name = "frame", type = "u8", note = "in the move into this frame" },
+  { name = "off", type = "u16", unit = "0.1 mm" },
+]
+
+[structs.rec_too_fast]         # 10 B: TOO_FAST, with the play's PLAY_START, one for each such move of it
+record = "TOO_FAST"
+texts = ["trick"]
+fields = [
+  { name = "run", type = "u32" },
+  { name = "frame", type = "u8", note = "the move into this frame" },
+  { name = "roll_axis", type = "u8" },
+  { name = "rate", type = "i16", unit = "deg/s", note = "TELEMETRY's signs: nose down, right side up" },
+  { name = "follows", type = "i16", unit = "deg/s", note = "what the balance follows ([balance] slew_deg_per_tick)" },
+]
+
+[structs.rec_board_ask]        # 4 B: BOARD_ASK
+record = "BOARD_ASK"
+texts = []
+fields = [
+  { name = "msg", type = "u8", note = "the request's message id (SET_STREAM: he sends no raw motion samples and no JOINTS)" },
+  { name = "answered", type = "u8", note = "0: no answer after every try; 1: refused (status), or an answer that is not one" },
+  { name = "status", type = "u8", enum = "ack_status" },
+  { name = "param", type = "u8", note = "PARAM_GET: which; else 0" },
 ]
 
 [structs.rec_board_clock]      # 22 B: BOARD_CLOCK, once a second

@@ -12,7 +12,7 @@
 // The way of every ask:
 // 1. ask() gives a ticket. Every ask that may be made (2.: no asker before it holds a move) is judged by the
 //    move's battery first (BatteryJudge: the request path's battery_allows, the one rule for every named move, spec
-//    [battery] move_*): refused, the ticket is Failed with the judge's why and battery_refused() says so; nothing else changes.
+//    [battery] move_*): refused, the ticket is Failed with the judge's why and reason() says so; nothing else changes.
 //    The move is Ready at once when it is made already (a skill made before from the
 //    same posture, the stretch made ahead) or quick to make (the face wash, the pee); else Planning: one
 //    move is made at a time, a slice a loop pass (poll(), engine/work.h); else Failed, and why() says why
@@ -104,7 +104,7 @@ class Maker {
 
   PlanState state(uint32_t ticket) const;  // Planning, Ready, Failed (why()); Failed for a ticket let go
   const char* why(uint32_t ticket) const;
-  bool battery_refused(uint32_t ticket) const;  // Failed because the battery judge refused it
+  uint8_t reason(uint32_t ticket) const;  // Failed: enum key_reason (BATTERY: the judge's; HELD: the planner is another's; MODEL)
   const Made* ready(uint32_t ticket) const;  // Ready: the move; else null
   void release(uint32_t ticket);  // the asker is done with it: played, or not wanted (a make under way stops)
   // Whether the named move is made from posture `at` (enum posture): one of the original's from STAND, SIT or
@@ -134,7 +134,7 @@ class Maker {
     Kind kind = Kind::None;
     MoveAsk a;
     const char* why = nullptr;
-    bool battery = false;  // refused by the battery judge
+    uint8_t reason = KILO_KEY_REASON_NONE;  // Failed: reason()
     char why_buf[96] = {};
     Made made;
   };
@@ -144,7 +144,7 @@ class Maker {
   bool plays(const tricks::Trick& t) const { return playing() == &t; }
   void start(Entry& e);
   void step(Entry& e);
-  void fail(Entry& e, const char* why);
+  void fail(Entry& e, const char* why, uint8_t reason = KILO_KEY_REASON_MODEL);
   void ready_skill(Entry& e);
   void ready(Entry& e, const tricks::Trick& t, real load);
   void ready_rear(Entry& e);  // and the model's loads, stand and margins into the log

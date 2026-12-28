@@ -66,50 +66,50 @@ bool hex32(const char* s, uint32_t n, uint32_t* v) { return parse_hex32(s, s + n
 
 }  // namespace
 
-const char* parse_manifest(const char* text, uint32_t len, Manifest& out) {
+uint8_t parse_manifest(const char* text, uint32_t len, Manifest& out) {
   Cursor c = {text, text + len};
   bool have_format = false, have_build = false, have_size = false, have_crc = false;
   uint32_t format = 0;
   Manifest m = {};
-  if (!c.eat('{')) return "not a JSON object";
+  if (!c.eat('{')) return KILO_FLASH_ERROR_JSON_SYNTAX;
   if (!c.eat('}')) {
     for (;;) {
       const char* key;
       uint32_t key_len;
-      if (!c.string(&key, &key_len)) return "a key is not a plain string";
-      if (!c.eat(':')) return "no ':' after a key";
+      if (!c.string(&key, &key_len)) return KILO_FLASH_ERROR_JSON_SYNTAX;
+      if (!c.eat(':')) return KILO_FLASH_ERROR_JSON_SYNTAX;
       c.skip_ws();
       const char* s;
       uint32_t n;
       uint32_t v;
       if (equals(key, key_len, "format")) {
-        if (!c.number(&format)) return "format: not a number";
+        if (!c.number(&format)) return KILO_FLASH_ERROR_JSON_FIELD;
         have_format = true;
       } else if (equals(key, key_len, "size")) {
-        if (!c.number(&m.size)) return "size: not a number";
+        if (!c.number(&m.size)) return KILO_FLASH_ERROR_JSON_FIELD;
         have_size = true;
       } else if (equals(key, key_len, "build")) {
-        if (!c.string(&s, &n) || !hex32(s, n, &m.build)) return "build: not 8 hex digits in a string";
+        if (!c.string(&s, &n) || !hex32(s, n, &m.build)) return KILO_FLASH_ERROR_JSON_FIELD;
         have_build = true;
       } else if (equals(key, key_len, "crc32")) {
-        if (!c.string(&s, &n) || !hex32(s, n, &m.crc32)) return "crc32: not 8 hex digits in a string";
+        if (!c.string(&s, &n) || !hex32(s, n, &m.crc32)) return KILO_FLASH_ERROR_JSON_FIELD;
         have_crc = true;
       } else if (c.p < c.end && *c.p == '"') {  // another key: skip its value
-        if (!c.string(&s, &n)) return "a value is not a plain string";
+        if (!c.string(&s, &n)) return KILO_FLASH_ERROR_JSON_SYNTAX;
       } else if (!c.number(&v) && !c.word("true") && !c.word("false") && !c.word("null")) {
-        return "a value is not a string, number, true, false or null";
+        return KILO_FLASH_ERROR_JSON_SYNTAX;
       }
       if (c.eat(',')) continue;
       if (c.eat('}')) break;
-      return "no ',' or '}' after a value";
+      return KILO_FLASH_ERROR_JSON_SYNTAX;
     }
   }
   c.skip_ws();
-  if (c.p != c.end) return "text after the object";
-  if (!have_format || format != kManifestFormat) return "format is not 1";
-  if (!have_build || !have_size || !have_crc) return "build, size or crc32 missing";
+  if (c.p != c.end) return KILO_FLASH_ERROR_JSON_SYNTAX;
+  if (!have_format || format != kManifestFormat) return KILO_FLASH_ERROR_JSON_FORMAT;
+  if (!have_build || !have_size || !have_crc) return KILO_FLASH_ERROR_JSON_MISSING;
   out = m;
-  return nullptr;
+  return KILO_FLASH_ERROR_NONE;
 }
 
 uint32_t format_manifest(const Manifest& m, char* out, uint32_t cap) {

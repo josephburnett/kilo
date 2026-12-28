@@ -685,8 +685,10 @@ behaviour, then the idle moves.
   answer, each play's begin, frames, start, stop, verdict and end, each
   walk's goal, timing, stop and end, the self-measurement's steps, the
   distance guard's zones and actions, the random mode's choices, the board
-  flash's result, a restart that was asked for, each remote key's arrival
-  and outcome with the reason for a refusal, his posture (asked and is), who
+  flash's result and why one was refused, a restart that was asked for, each
+  remote key's arrival and outcome with the reason for a refusal (the request
+  module's own), what he perceived, what kept a record from the SD card, the
+  ways between two postures the model says tip him, his posture (asked and is), who
   has the body and the wish on each change, the behaviour's choices, the
   loop's and the link's second, the build, the Pi's supply, and on every
   reading during a move or a walk what the model expected, how far off he
@@ -745,7 +747,8 @@ behaviour, then the idle moves.
   public keys built in (`kernel/keys/authorized_keys`) and holds no secret.
 - **Flashing and updates** (`flash/`, `update/`). At boot the mind reads
   `body.json` on the card and reprograms the board if it runs another
-  build. If that flash fails, `body-result.txt` on the card says so and
+  build. If that flash fails, `body-result.txt` on the card says so (its keys
+  `outcome` and `error` are the data, from which the laptop says what to do) and
   the same image is not tried again until a card write replaces it, so a
   bad image costs one try per card write, fresh cards included. A flash
   is refused while the pack at rest is below the flash battery mark (at

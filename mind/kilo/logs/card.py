@@ -111,7 +111,7 @@ def _off(o: dict[str, Any]) -> str:
     if o["ahead_deg"]:
         t += f", {o['ahead_deg']:+.1f} " + ("past the move's way" if o["rule"] == "LOSING" else "coming")
     if o["room_deg"]:
-        t += f", {'band' if o['rule'] in ('LOSING', 'GET_UP_BAND') else 'room'} {o['room_deg']:.1f}"
+        t += f", {'band' if o['rule'] in ('LOSING', 'GET_UP_BAND', 'NOT_UP') else 'room'} {o['room_deg']:.1f}"
     if o["grown_room_deg"]:
         t += f", {o['grown_deg']:+.1f} more while the board acted (allowed {o['grown_room_deg']:.1f})"
     if o["room_deg"]:
@@ -227,7 +227,7 @@ def text(c: dict[str, Any]) -> str:
     head = [_cut(f"RUN CARD {n}: {build} (protocol {c['body_proto'] // 100}.{c['body_proto'] % 100}); "
                  f"{int(span // 60)} min {span % 60:.0f} s, {c['records']} records; "
                  f"board {'flashed' if c['flashed'] else 'not flashed'}"
-                 + (f" ({c['flash'].lower()})" if c["flash"] in ("FAILED", "REFUSED") else "")
+                 + (f" ({c['flash'].lower()}" + (f": {c['flash_error'].lower()}" if c['flash_error'] not in ('', 'NONE') else "") + ")" if c["flash"] in ("FAILED", "REFUSED") else "")
                  + ("" if c["log_clock"] else "; no saved log: times up to 1 s late")),
             _cut("battery      " + (f"{c['battery_first_mv'] / 1000:.2f} V first, {c['battery_low_mv'] / 1000:.2f} V lowest at "
                                     f"{_s(c['battery_low_us'])}, {c['battery_last_mv'] / 1000:.2f} V last{skipped}"

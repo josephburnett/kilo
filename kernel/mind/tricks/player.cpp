@@ -54,7 +54,8 @@ void TrickPlayer::on_event(const kilo_event_t& e) {
   } else if (e.code == KILO_EVENT_STREAM_STOPPED) {
     ended(kPreempted, now);
   } else if (e.code == KILO_EVENT_GOAL_REFUSED && ((uint16_t)e.arg >> 8) == KILO_MSG_POSE) {
-    format(error_, sizeof error_, "the body refused POSE: %s", ack_status_name((uint8_t)(e.arg & 0xFF)));
+    result_.board_refused = (uint8_t)(e.arg & 0xFF);
+    format(error_, sizeof error_, "the body refused POSE: %s", ack_status_name(result_.board_refused));
     fail(error_);
   }
 }
@@ -320,7 +321,7 @@ void TrickPlayer::stop_stream(uint8_t ticks, uint64_t now) {
       holding_ = false;
       logf(log_, LogLevel::Info, "trick %s: stopping: back to %s over %u ticks (the model: pitch %d, roll %d tenths)",
            trick_->name, engine::posture_word(trick_->end_posture), (unsigned)(tick - cur),
-           planner::round_i(pitch * 10), planner::round_i(roll * 10));
+           (int)planner::round_i(pitch * 10), (int)planner::round_i(roll * 10));
       return;
     }
   }
@@ -437,7 +438,7 @@ bool TrickPlayer::balance_check() {
   if (trick_->flags & kTrickFallOk) return true;  // he lies
   const uint16_t design = move_design(trick_->name);
   const bool tips = result_.predicted && pred_.tips && trick_->track_a16 == nullptr;
-  const limits::Verdict v = limits::balance(evidence_, trick_->name, design, tips, pred_.tip_model > 0);
+  const limits::Verdict v = limits::balance(evidence_, trick_->name, design, tips, pred_.tip.model > 0);
   if (v.refuses()) {
     result_.refused = KILO_MOVE_CHECK_FALLS;
     result_.limit = v;
@@ -489,12 +490,8 @@ bool TrickPlayer::load_check() {
     fail(error_);
     return false;
   }
-  // the moves that turn him faster than the board's balance follows: named, played as planned
-  char fast[200];
-  int nf = result_.predicted ? too_fast(model_, *trick_, speed_, pred_.pitch, pred_.roll, fast, sizeof fast) : 0;
-  if (nf > 0)
-    logf(log_, LogLevel::Info, "trick %s: faster than the balance follows (%d deg/s): %s", trick_->name,
-         (int)(model_.balance.slew_deg_per_tick * 1000 / (int)KILO_TICK_MS), fast);
+  // the moves that turn him faster than the board's balance follows: recorded, played as planned
+  if (result_.predicted) result_.fast = too_fast(model_, *trick_, speed_, pred_.pitch, pred_.roll);
   return true;
 }
 

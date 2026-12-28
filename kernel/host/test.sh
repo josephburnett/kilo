@@ -59,10 +59,6 @@ end_jobs() { jobs -p | xargs -r kill 2>/dev/null || true; }  # a shell's trap: n
 
 fail() { echo "FAILED: $*"; exit 1; }
 
-expect() {  # expect <log> <grep -E pattern> <what>
-    grep -Eq "$2" "$1" || { echo "FAILED: $3 (no /$2/ in $1):"; cat "$1"; exit 1; }
-}
-
 wait_until() {  # wait_until <SECONDS> <command>: until it succeeds (the machine's time)
     local end=$((SECONDS + $1)); shift
     until "$@"; do
@@ -826,7 +822,7 @@ r = Run(sys.argv[1])
 ready, over = r.some("SIGNAL", name="ready"), r.some("FLASH")[0]
 check(len(ready) == 1 and ready[0]["t_us"] >= over["t_us"], f"ready (the eyes green) once, after the flash: {ready}, {over}")
 EOF
-    card_says "$FLASH_BUILD" flashed none
+    card_says "$FLASH_BUILD" flashed NONE
     [ ! -e "card/body-good.img" ] && [ ! -e "card/body-prev.img" ] \
         || { echo "FAILED: boot 1: the mind kept an earlier body image on the card"; ls -l "card"; exit 1; }
     kilo card card --force-dir --status > status1.txt
@@ -839,7 +835,7 @@ EOF
     card_says "$VBODY_BUILD" failed SYNC_TIMEOUT
     cp "card/body-result.txt" "result3.txt"
     card_boot boot4 card 4 --no-bootloader
-    flashed_at_boot boot4 "$VBODY_BUILD" REFUSED NONE   # a flash of this same image failed at an earlier boot
+    flashed_at_boot boot4 "$VBODY_BUILD" REFUSED NOT_RETRIED
     ! grep -q "^RESET low$" boot4/body.log || fail "boot4 flashed"
     cmp "result3.txt" "card/body-result.txt" || { echo "FAILED: boot 4 rewrote body-result.txt"; exit 1; }
     kilo card "card" --force-dir --out "data" --firmware "fw" --no-kernel --image "$IMAGE/body.bin" > write2.txt
@@ -848,7 +844,7 @@ EOF
     card_boot boot5 card 10 --no-bootloader
     flashed_at_boot boot5 "$VBODY_BUILD" FAILED SYNC_TIMEOUT
     card_boot boot6 card 4 --no-bootloader
-    flashed_at_boot boot6 "$VBODY_BUILD" REFUSED NONE   # a flash of this same image failed at an earlier boot
+    flashed_at_boot boot6 "$VBODY_BUILD" REFUSED NOT_RETRIED
     ! grep -q "^RESET low$" boot6/body.log || fail "boot6 flashed"
     echo "   card route: flashed at start, the same build left alone, a failure recorded and not retried; a card write: one try"
 }
@@ -1080,14 +1076,13 @@ att 0 0
 end
 END
     twice 9 --behaviour --seed 3
-    # (a percept is said in the log only: worklist 180)
-    expect run/mind.log "percept tilted nose_down" "the tilt seen"
-    expect run/mind.log "percept level" "level again"
     recorded run/recording.blocks <<'EOF'
 r = Run(sys.argv[1])
 fell = [e for e in r.body_sent(P.Event) if e.code == P.EventCode.FELL]
 check([e.arg for e in fell] == [2], f"the body's fall reflex, nose down: {fell}")
-r.in_order(("POSTURE", dict(reflex=1, down=1)), ("CHOICE", dict(chosen="fallen")))
+r.in_order(("PERCEPT", dict(percept=P.Percept.TILTED, direction=P.TiltDirection.NOSE_DOWN)),
+           ("PERCEPT", dict(percept=P.Percept.LEVEL)),
+           ("POSTURE", dict(reflex=1, down=1)), ("CHOICE", dict(chosen="fallen")))
 EOF
 }
 
@@ -1157,7 +1152,7 @@ END
     recorded run/recording.blocks <<'EOF'
 r = Run(sys.argv[1])
 S, E, A, W = P.EstimateState, P.IntentEvent, P.RequestAsker, P.RequestWhat
-check(r.keys() == [("B6", "DONE", "NONE"), ("B1", "REFUSED", "WALK")], f"B1 refused standing: {r.keys()}")
+check(r.keys() == [("B6", "DONE", "NONE"), ("B1", "REFUSED", "NOT_DOWN")], f"B1 refused standing: {r.keys()}")
 of = {n: [e.arg for e in r.body_sent(P.Event) if e.code == P.EventCode[n]] for n in ("FELL", "LYING")}
 check(of["FELL"][0] == -1 and of["LYING"][0] == -1, f"the fall tripped, and the body laid him down (no get-up of its own): {of}")
 # By himself, once on each side, after lying still; and not again.
@@ -1382,7 +1377,7 @@ assert b[1] is None and b[2] > 0, b" || fail "kilo fetch: boot 1 whole, boot 2 (
     play "wait 8"
     stop_mind
     # The card in a laptop's reader: kilo card --status lists what was saved, --fetch copies it for the analysis.
-    kilo card "card" --force-dir --force --status --lines 1000 > card_status.txt 2> /dev/null
+    kilo card "card" --force-dir --force --status --lines 1000 --json > card_status.json 2> /dev/null
     kilo card "card" --force-dir --force --fetch --out cardfetch > card_fetch.txt 2> /dev/null
     CREC="$(ls cardfetch/run-b1-*-trick-2.krec)"
     kilo log trick "$CREC" --json > card_trick.json
@@ -1405,8 +1400,9 @@ trick = holds("card_trick.json", trick="rear_up", played=True)
 check(trick["end"]["reason"] == "STOPPED", f"kilo log trick on the card's run: {trick['end']}")
 boots = cli_card.recordings(Path("card"))
 check(list(boots) == [1, 2] and boots[1].blocks and boots[1].log, f"the card's boots: {boots}")
-said = Path("card_status.txt").read_text()
-check(all(x in said for x in cli_card.status_lines(Path("card"), 1000)), "kilo card --status: the card's boots and the newest log")
+holds("card_status.json", boots=lambda bs: [(b["boot"], b["files"], bool(b["log"])) for b in bs] ==
+      [(b.boot, len(b.blocks), bool(b.log)) for b in boots.values()], log_tail__boot=2,
+      log_tail__lines=lambda x: x == cli_card.log_tail(boots[2].log, 1000) and len(x) > 0)
 EOF
     # The same boot by card and by network: the same files, byte for byte (kilo.recordings).
     ls "cardfetch" | grep -E -- "-b1([-.])" | sort > "card_b1.txt"

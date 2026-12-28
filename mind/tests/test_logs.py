@@ -5,6 +5,7 @@ from __future__ import annotations
 import csv
 import gzip
 import json
+import math
 import random
 import struct
 from pathlib import Path
@@ -267,3 +268,23 @@ def test_kilo_log_says_what_the_tools_are(capsys):
 
     assert main(["log", "--help"]) == 0
     assert "states" in capsys.readouterr().out
+
+
+def test_summary_of_a_walk():
+    """`kilo log summary` of a stream: how long he walked, how it stopped, what the board refused, and how far the
+    measured attitude was off the plan (4 s at 25 readings a second, the pitch 2 deg over its reference)."""
+    from kilo.logs.reader import LogData, LogEvent, TelemetrySample
+
+    data = LogData(Path("walk"), "recording")
+    for i in range(150):
+        walking = 25 <= i < 125
+        ref = 3.0 * math.sin(i / 5) if walking else 0.0
+        data.samples.append(TelemetrySample(t=i / 25, tick=2 * i, pitch_deg=ref + 2.0, roll_deg=0.0, ref_pitch_deg=ref,
+                                            ref_roll_deg=0.0, corr_pitch_deg=0.0, corr_roll_deg=0.0,
+                                            mode="STREAM" if walking else "IDLE"))
+    stale = (int(P.MsgId.POSE) << 8) | int(P.GoalRefusedReason.STALE)
+    data.events += [LogEvent(4.9, "POSE_UNDERRUN", 3), LogEvent(5.0, "STREAM_STOPPED", 1), LogEvent(5.1, "GOAL_REFUSED", stale)]
+    g = analysis.summary(data)["gait"]
+    assert g["walking_s"] == pytest.approx(4.0) and (g["stops"], g["stopped_underrun"], g["underruns"]) == (1, 1, 1)
+    assert g["refused"] == ["POSE: STALE"] and g["error"]["offset_pitch_deg"] == pytest.approx(2.0, abs=0.1)
+    assert abs(g["error"]["offset_roll_deg"]) < 0.1 and analysis.format_summary(analysis.summary(data))

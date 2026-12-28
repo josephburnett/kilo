@@ -177,23 +177,21 @@ void Alive::drop_asked(const char* why, bool refused) {
        why);
   if (pending_) chose(KILO_TRICK_CHOICE_DROPPED, true, pending_k_, why);
   if (queued_) chose(KILO_TRICK_CHOICE_DROPPED, true, queued_k_, why);
-  if (refused) refuse_asked(trick_name(pending_k_), why, false);
+  if (refused) refuse_asked(trick_name(pending_k_), why, KILO_KEY_REASON_OTHER);  // (it waited in vain for him to sit or stand)
   pending_ = queued_ = false;
 }
 
 // A trick a key asked for did not play: owed to the remote as the key's refusal (one at a time; a second before
 // the remote took the first is the same refusal to the person, its line kept, the battery kept if either was).
-void Alive::refuse_asked(const char* name, const char* why, bool battery) {
+void Alive::refuse_asked(const char* name, const char* why, uint8_t reason) {
   format(refused_, sizeof refused_, "random mode: %s asked for refused: %s", name, why != nullptr ? why : "?");
-  refused_battery_ = (refused_owed_ && refused_battery_) || battery;
-  refused_owed_ = true;
+  if (refused_reason_ != KILO_KEY_REASON_BATTERY) refused_reason_ = reason;
 }
 
-const char* Alive::asked_refused(bool* battery) {
-  if (!refused_owed_) return nullptr;
-  refused_owed_ = false;
-  *battery = refused_battery_;
-  refused_battery_ = false;
+const char* Alive::asked_refused(uint8_t* reason) {
+  if (refused_reason_ == KILO_KEY_REASON_NONE) return nullptr;
+  *reason = refused_reason_;
+  refused_reason_ = KILO_KEY_REASON_NONE;
   return refused_;
 }
 
@@ -294,13 +292,13 @@ bool Alive::play_trick(double now) {
   const engine::Made* made = maker_.ready(ticket_);
   const tricks::Trick* t = made != nullptr ? made->trick : nullptr;
   const char* why = t != nullptr ? nullptr : maker_.why(ticket_);
-  const bool battery = t == nullptr && maker_.battery_refused(ticket_);
+  uint8_t reason = maker_.reason(ticket_);
   const uint8_t q6 = tricks::kSpeedUnity;  // the engine's moves: the personality's pace is in their frames
   uint32_t play = 0;
   if (t != nullptr) {
     request::Answer pa = req_.ask(request::Request::play(request::Asker::Idle, *t, mirror, q6));
     play = pa.id;
-    if (!pa.accepted) why = pa.detail;
+    if (!pa.accepted) why = pa.detail, reason = pa.reason;
   }
   maker_.release(ticket_);  // played or not: the maker holds nothing more for it
   ticket_ = 0;
@@ -311,7 +309,7 @@ bool Alive::play_trick(double now) {
     logf(log_, LogLevel::Warn, "alive: trick %s not played: %s%s", name, why != nullptr ? why : "?",
          asked ? " (asked for)" : "");
     chose(KILO_TRICK_CHOICE_DROPPED, asked, k, why != nullptr ? why : "?");
-    if (asked) refuse_asked(name, why, battery);  // the key's refusal; one the layer drew itself: silent
+    if (asked) refuse_asked(name, why, reason);  // the key's refusal; one the layer drew itself: silent
     return false;
   }
   lib_ = t;

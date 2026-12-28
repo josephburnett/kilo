@@ -110,6 +110,8 @@ CPPFLAGS += $(CIRCLE_DEFINES)
 # computes), sqrt as an instruction.
 FPFLAGS := -ffp-contract=off -fno-math-errno
 $(BUILD)/mind/%.o: CPPFLAGS += $(FPFLAGS)
+# As the host's: a warning stops the build. (Here an int32_t is a long, so a %d for one is found here alone.)
+$(BUILD)/mind/%.o: CPPFLAGS += -Werror
 # The picture's arithmetic is long loops over whole numbers: at -O3 the compiler does several pixels at once.
 $(BUILD)/mind/vision/%.o: CPPFLAGS += -O3
 

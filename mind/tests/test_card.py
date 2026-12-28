@@ -72,6 +72,13 @@ def kcard(*argv: str) -> int:
     return cli.main(["card", *argv, *([] if "--out" in argv else ["--out", str(DATA[0])])])
 
 
+def jcard(capsys, *argv: str) -> dict[str, Any]:
+    """What `kilo card ... --json` gives, which its words are made from; it ends well."""
+    capsys.readouterr()
+    assert kcard(*argv, "--json") == 0
+    return json.loads(capsys.readouterr().out)
+
+
 # ---- which folder ----------------------------------------------------------------------------
 
 def test_check_card_refusals(tmp_path):
@@ -112,23 +119,20 @@ def test_write_kernel_and_body(tmp_path, no_key, capsys):
     kernel = tmp_path / "kernel7.img"
     kernel.write_bytes(b"new " + MARK + b"\1" * 5000)
     body, m = body_files(tmp_path)
-    assert kcard(str(card), "--force-dir", "--kernel", str(kernel), "--image", str(body)) == 0
-    out, err = capsys.readouterr()
+    d = jcard(capsys, str(card), "--force-dir", "--kernel", str(kernel), "--image", str(body))
     assert (card / "kernel7.img").read_bytes() == kernel.read_bytes()
     assert not (card / "kernel7.old").exists() and not (card / "kernel7.bad").exists()
     assert not (card / "kernel7.new").exists()
     assert (card / "body.bin").read_bytes() == body.read_bytes()
     assert BI.Manifest.from_json((card / "body.json").read_text()) == m
     assert not (card / "body-result.txt").exists()
-    assert "removed body-result.txt (it said: failed, none)" in out
-    assert "removed kernel7.old, kernel7.bad" in out
-    assert f"compares body.json (build {m.build:08x})" in out and f"kilo card {card} --status" in out
-    assert "this laptop has no key" in err  # a warning, not a refusal
+    assert d["body"]["result_removed"] and d["body"]["old_result"] == {"outcome": "failed", "image": "none", "log": ""}
+    assert d["stale"]["removed"] == ["kernel7.old", "kernel7.bad"] and d["kernel"]["written"]
+    assert d["body"]["build"] == f"{m.build:08x}" and len(d["warnings"]) == 1  # (no key here: a warning, not a refusal)
 
     # Again with the same kernel: left alone, a kernel7.old left from before removed all the same.
     (card / "kernel7.old").write_bytes(b"older")
-    assert kcard(str(card), "--force-dir", "--kernel", str(kernel), "--no-body") == 0
-    assert "already this image" in capsys.readouterr().out
+    assert not jcard(capsys, str(card), "--force-dir", "--kernel", str(kernel), "--no-body")["kernel"]["written"]
     assert not (card / "kernel7.old").exists() and (card / "kernel7.img").read_bytes() == kernel.read_bytes()
 
 
@@ -219,6 +223,12 @@ def test_builds_with_options(tmp_path, no_key, monkeypatch, capsys):
     assert "$ make -C" in out and "At the next power-on:" in out
 
 
+def clean(d: dict[str, Any]) -> bool:
+    """`--status`: nothing on the card differs from the source."""
+    s = d["source"]
+    return not (s["differs"] or s["missing"] or s["stale"])
+
+
 def test_boot_files_from_the_repository(tmp_path, no_key, capsys):
     """config.txt and the Pi's firmware are the repository's after every write; a card's own copy that drifted
     is named by --status and replaced by the next write; firmware not downloaded here is left and said so."""
@@ -226,20 +236,17 @@ def test_boot_files_from_the_repository(tmp_path, no_key, capsys):
     (card / "bootcode.bin").write_bytes(b"an older firmware")
     (card / "body-good.img").write_bytes(b"kept by an older mind")
     (card / "body-prev.img").write_bytes(b"kept by an older mind")
-    assert kcard(str(card), "--force-dir", "--status") == 0
-    out = capsys.readouterr().out
-    assert "config.txt: DIFFERS from the repository's" in out and "bootcode.bin: DIFFERS" in out
-    assert "start_cd.elf: MISSING" in out
-    assert "body-good.img, body-prev.img: left from before; nothing reads them" in out
+    d = jcard(capsys, str(card), "--force-dir", "--status")["source"]
+    assert d["differs"] == ["config.txt", "bootcode.bin"] and "start_cd.elf" in d["missing"]
+    assert d["stale"] == ["body-good.img", "body-prev.img"]
     kernel = tmp_path / "kernel7.img"
     kernel.write_bytes(b"new " + MARK + b"\1" * 100)
     steps = tmp_path / "steps.txt"
-    assert kcard(str(card), "--force-dir", "--kernel", str(kernel), "--no-body", "--steps", str(steps)) == 0
-    out = capsys.readouterr().out
+    d = jcard(capsys, str(card), "--force-dir", "--kernel", str(kernel), "--no-body", "--steps", str(steps))
     assert (card / "config.txt").read_bytes() == cli_card.CONFIG_SOURCE.read_bytes()
     assert all((card / n).read_bytes() == b for n, b in FIRMWARE.items())
     assert not (card / "body-good.img").exists() and not (card / "body-prev.img").exists()
-    assert "boot files: wrote config.txt, bootcode.bin, start_cd.elf" in out
+    assert d["boot_files"]["written"] == ["config.txt", *FIRMWARE] and not d["boot_files"]["same"]
     assert not any(p.name.endswith(".new") for p in card.iterdir())
     # The changes in order, for a writer that makes them on the card itself (tools/card-via-windows.sh).
     lines = steps.read_text().splitlines()
@@ -248,21 +255,17 @@ def test_boot_files_from_the_repository(tmp_path, no_key, capsys):
                          "write LICENCE.broadcom LICENCE.broadcom.new"]
     assert lines[5] == "write kernel7.img kernel7.new"
     assert [x.split()[1] for x in lines[6:]] == list(cli_card.STALE)
-    assert kcard(str(card), "--force-dir", "--status") == 0
-    out = capsys.readouterr().out
-    assert "DIFFERS" not in out and "MISSING" not in out and "left from before" not in out
+    assert clean(jcard(capsys, str(card), "--force-dir", "--status"))
     # Again: nothing to write; the removes are listed all the same (a no-op on a card that has none).
-    assert kcard(str(card), "--force-dir", "--kernel", str(kernel), "--no-body", "--steps", str(steps)) == 0
-    assert "already the repository's" in capsys.readouterr().out
+    d = jcard(capsys, str(card), "--force-dir", "--kernel", str(kernel), "--no-body", "--steps", str(steps))
+    assert not d["boot_files"]["written"] and d["boot_files"]["same"] == ["config.txt", *FIRMWARE]
     assert all(x.startswith("remove ") for x in steps.read_text().splitlines())
     # The firmware not downloaded here: left as it is on the card, said so; config.txt still written.
     cli_card.FIRMWARE_DIR = tmp_path / "nowhere"  # (the fixture's monkeypatch puts it back)
     (card / "config.txt").write_text("drifted\n")
     assert kcard(str(card), "--force-dir", "--no-kernel", "--no-body") == 1  # nothing to write: refused as before
-    capsys.readouterr()
-    assert kcard(str(card), "--force-dir", "--kernel", str(kernel), "--no-body") == 0
-    out = capsys.readouterr().out
-    assert "the Pi's firmware is not downloaded here" in out and "boot files: wrote config.txt" in out
+    d = jcard(capsys, str(card), "--force-dir", "--kernel", str(kernel), "--no-body")
+    assert d["boot_files"]["not_here"] == list(FIRMWARE) and d["boot_files"]["written"] == ["config.txt"]
     assert (card / "bootcode.bin").read_bytes() == FIRMWARE["bootcode.bin"]
 
 
@@ -290,9 +293,8 @@ def test_a_new_card(tmp_path, source, no_key, capsys):
     assert sorted(p.name for p in card.iterdir() if p.is_file()) == sorted(
         [*FIRMWARE, "config.txt", "kernel7.img", "body.bin", "body.json"])
     assert sorted(p.name for p in (card / "kilorec").iterdir()) == ["b00032.known"]
-    assert kcard(str(card), "--force-dir", "--status", "--firmware", str(fw)) == 0
-    out = capsys.readouterr().out
-    assert "DIFFERS" not in out and "MISSING" not in out and "the next boot is 33" in out
+    d = jcard(capsys, str(card), "--force-dir", "--status", "--firmware", str(fw))
+    assert clean(d) and d["source"]["boot_count"]["next"] == 33
 
 
 def boots_in(data: Path, boots: range) -> None:
@@ -309,39 +311,40 @@ def test_boot_count(tmp_path, source, no_key, capsys):
     kernel.write_bytes(b"new " + MARK + b"\1" * 100)
     # A fresh card: it would start again at 1; --status says so.
     card = make_card(tmp_path)
-    assert kcard(str(card), "--force-dir", "--status") == 0
-    assert "the next boot is 1 (" in (out := capsys.readouterr().out) and "BEHIND: boots 1-32 would be numbered" in out
-    assert kcard(str(card), "--force-dir", "--kernel", str(kernel), "--no-body") == 0
-    assert "boot count: kilorec/b00032.known: the next boot is 33" in capsys.readouterr().out
+    def count() -> tuple[int, int, bool]:
+        b = jcard(capsys, str(card), "--force-dir", "--status")["source"]["boot_count"]
+        return b["next"], b["known"], b["behind"]
+
+    def write() -> dict[str, Any]:
+        return jcard(capsys, str(card), "--force-dir", "--kernel", str(kernel), "--no-body")["boot_count"]
+
+    assert count() == (1, 32, True)
+    assert (d := write())["next"] == 33 and d["file"] == "kilorec/b00032.known"
     assert sorted(p.name for p in (card / "kilorec").iterdir()) == ["b00032.known"]
-    assert kcard(str(card), "--force-dir", "--status") == 0
-    out = capsys.readouterr().out
-    assert "boot count: the next boot is 33 (" in out and "BEHIND" not in out
+    assert count() == (33, 32, False)
     # The card runs boots 33 and 34; data/ fetches them; the next write moves the count on.
     rec = card / "kilorec"
     for b in (33, 34):
         records, _ = trick_records(run_id=1)
         (rec / f"b{b:05d}-s00000000.krc").write_bytes(blocks(records, boot=b))
         (rec / f"b{b:05d}.log").write_text("1000 I hello\n")
-    assert kcard(str(card), "--force-dir", "--status") == 0
-    assert "the next boot is 35" in capsys.readouterr().out
+    assert count() == (35, 32, False)
     assert kcard(str(card), "--force-dir", "--fetch") == 0
     assert (source / "rec-card-b33.krec").exists() and (source / "rec-card-b34.krec").exists()
-    capsys.readouterr()
-    assert kcard(str(card), "--force-dir", "--kernel", str(kernel), "--no-body") == 0
+    write()
     assert sorted(p.name for p in rec.glob("*.known")) == ["b00034.known"]
     # A card with a count above data/'s (data/ not fetched yet): not set back.
     (rec / "b00034.known").rename(rec / "b00050.known")
-    assert kcard(str(card), "--force-dir", "--kernel", str(kernel), "--no-body") == 0
-    assert "the next boot is 51 or above the newest the card holds (" in capsys.readouterr().out
+    d = write()
+    assert d["next"] == 51 and d["known"] == 34
     assert sorted(p.name for p in rec.glob("*.known")) == ["b00050.known"]
     # An empty data/: no count written, said so.
     empty = tmp_path / "empty"
     empty.mkdir()
     (tmp_path / "two").mkdir()
     card2 = make_card(tmp_path / "two")
-    assert kcard(str(card2), "--force-dir", "--kernel", str(kernel), "--no-body", "--out", str(empty)) == 0
-    assert "knows no boot; the card counts its own" in capsys.readouterr().out
+    d = jcard(capsys, str(card2), "--force-dir", "--kernel", str(kernel), "--no-body", "--out", str(empty))
+    assert d["boot_count"]["next"] is None
     assert not (card2 / "kilorec").exists()
 
 
@@ -371,7 +374,6 @@ body after: build {build:08x} reset FLASHED
 error: none
 battery: 7810 mV
 mind: build 1234abcd, 4100 ms after the link came up
-next boot: nothing to do: the body runs the card's build
 log:
   3.100 I boot flash check: the body runs build 56424f44, the card has build {build:08x} (3000 bytes), battery 7810 mV: flashing
   7.900 I flash: done in 4700 ms: HELLO build {build:08x} reset FLASHED
@@ -383,15 +385,12 @@ def test_status(tmp_path, no_key, capsys):
     body, m = body_files(tmp_path)
     (card / "kilorec").mkdir()
     (card / "kilorec" / "SAVE_ON").write_text("")  # an older mind's switch: a write removes it
-    assert kcard(str(card), "--force-dir", "--no-kernel", "--image", str(body)) == 0
-    assert "kilorec/SAVE_ON" in capsys.readouterr().out and not (card / "kilorec" / "SAVE_ON").exists()
+    d = jcard(capsys, str(card), "--force-dir", "--no-kernel", "--image", str(body))
+    assert d["stale"]["removed"] == ["kilorec/SAVE_ON"] and not (card / "kilorec" / "SAVE_ON").exists()
     (card / "kilorec").rmdir()
-    assert kcard(str(card), "--force-dir", "--status") == 0
-    out = capsys.readouterr().out
-    assert "the mind kernel" in out and "body.bin matches it" in out
-    assert "DIFFERS" not in out and "MISSING" not in out and "left from before" not in out
-    assert "body-result.txt: none: the Pi has not booted from this card" in out
-    assert "kilorec/: none\n" in out
+    d = jcard(capsys, str(card), "--force-dir", "--status")
+    assert clean(d) and d["kernel"]["mind"] and d["body_bin_error"] is None and d["body_json"]["build"] == f"{m.build:08x}"
+    assert d["body_result"] is None and not d["body_result_there"] and not d["recordings_folder"] and d["boots"] == []
 
     (card / "body-result.txt").write_text(RESULT.format(outcome="flashed", build=m.build, size=m.size, crc=m.crc32,
                                                         why="flashed build 3d441ec0"))
@@ -401,20 +400,26 @@ def test_status(tmp_path, no_key, capsys):
     (rec / "b000002-s00000064.krc").write_bytes(b"\0" * 1024)
     (rec / "b000002.log").write_text("".join(f"{1000 * i} I line {i}\n" for i in range(60)) + "61000 M power: x\n")
     (rec / "b000001.log").write_text("5 I older boot\n")
-    assert kcard(str(card), "--force-dir", "--status", "--lines", "5") == 0
-    out = capsys.readouterr().out
-    assert "body-result.txt: outcome FLASHED (about the body.json on the card now)" in out
-    assert "  body after: build 3d441ec0 reset FLASHED" in out
-    assert "flash: done in 4700 ms" in out
-    assert "kilorec/: recordings of 2 boots" in out
-    assert "boot 2: 2 block files, 0.0 MB, a saved log" in out
-    assert "the last 5 lines of boot 2's saved log" in out
-    assert "line 59" in out and "line 54" not in out and "power: x" not in out
+    d = jcard(capsys, str(card), "--force-dir", "--status", "--lines", "5")
+    r = d["body_result"]
+    assert r["outcome"] == "flashed" and d["body_result_about_it"] and d["body_result_cure"] == "nothing"
+    assert r["body after"] == "build 3d441ec0 reset FLASHED" and len(r["log"].splitlines()) == 2
+    assert [(b["boot"], b["files"], b["bytes"], bool(b["log"])) for b in d["boots"]] == [(1, 0, 0, True), (2, 2, 3072, True)]
+    t = d["log_tail"]
+    assert t["boot"] == 2 and [x.split()[-1] for x in t["lines"]] == ["55", "56", "57", "58", "59"]  # (no metrics line)
     # A result about an earlier image.
     other_body, _ = body_files(tmp_path, build=0x11112222, seed=2)
     BI.write_image(card, other_body.read_bytes(), BI.read_image(other_body)[1])
-    assert kcard(str(card), "--force-dir", "--status") == 0
-    assert "(about ANOTHER image than the body.json on the card now)" in capsys.readouterr().out
+    d = jcard(capsys, str(card), "--force-dir", "--status")
+    assert d["body_result_about_it"] is False
+    # What to do comes from the reason's code (enum flash_error), never from a sentence.
+    for outcome, error, todo in (("refused", "BATTERY", "charge"), ("refused", "CRC_MISMATCH", "write"),
+                                 ("refused", "OTHER_PROTOCOL", "match"), ("failed", "SYNC_TIMEOUT", "write"),
+                                 ("refused", "FLASHER_BUSY", "again"), ("same", "NONE", "nothing")):
+        r = cli_card.parse_result(f"kilo-body-result 1\noutcome: {outcome}\nimage: none\nerror: {error}\n")
+        assert P.FlashError[error] is not None and cli_card.cure(r) == todo and todo in cli_card.CURES
+    assert cli_card.cure({"outcome": "refused", "why": "charge it"}) is None  # an older mind's file does not say
+    assert cli_card.status_lines(d)
 
 
 def test_fetch_layout_and_analysis(tmp_path, capsys):
@@ -430,10 +435,9 @@ def test_fetch_layout_and_analysis(tmp_path, capsys):
         (rec / "b000004-s00000001.krc").write_bytes(data[half:])
     (rec / "b000004.log").write_text("1000 I hello\n")
     out_dir = tmp_path / "logs"
-    assert kcard(str(card), "--force-dir", "--fetch", "--out", str(out_dir)) == 0
-    out = capsys.readouterr().out
-    assert "1 runs" in out
+    d = jcard(capsys, str(card), "--force-dir", "--fetch", "--out", str(out_dir))
     whole = out_dir / "rec-card-b4.krec"
+    assert str(whole) in d["written"] and not d["had"] and not d["clash"]
     meta, raw = flight.read_file(whole)
     assert raw == data and meta["boot"] == 4 and meta["what"] == "blocks"
     runs = sorted(out_dir.glob("run-b4-*-trick-3.krec"))
@@ -446,8 +450,8 @@ def test_fetch_layout_and_analysis(tmp_path, capsys):
     assert "trick run 3: rear_up_2" in capsys.readouterr().out
     # Fetching again leaves the boot the folder holds whole as it is (kilo.recordings).
     before = {p.name: p.read_bytes() for p in out_dir.iterdir()}
-    assert kcard(str(card), "--force-dir", "--fetch", "--out", str(out_dir)) == 0
-    assert "left as they are: boot 4" in capsys.readouterr().out
+    d = jcard(capsys, str(card), "--force-dir", "--fetch", "--out", str(out_dir))
+    assert d["had"] == [4] and not d["written"]
     assert {p.name: p.read_bytes() for p in out_dir.iterdir()} == before and len(before) == 4  # and index.json
     assert json.loads(before["index.json"])["boots"][0]["fetched_by"] == "card"
 

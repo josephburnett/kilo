@@ -62,12 +62,19 @@ PlanState Predictor::ask(const BodyModel& m, const tricks::Trick& t, bool mirror
   return state_;
 }
 
+void tip_text(const Tip& t, char* out, size_t n) {
+  size_t k = 0;
+  if (t.model > 0)
+    k = format(out, n, "within the model's uncertainty (the centre of mass %d mm %s), ", (int)round_i(t.off_mm), kCornerName[t.model - 1]);
+  if (k < n) format(out + k, n - k, "his %s on the floor in frame %d", point_name(t.point), t.frame);
+}
+
 void Predictor::rock(const char* what, int f, real a, real b) {
   if (p_.rocks) return;
   p_.rocks = true;
   p_.rock_frame = f;
   int t = round_i(a * 10);
-  format(rock_buf_, sizeof rock_buf_, "%s in frame %d (%d.%d against %d)", what, f, t / 10, t % 10, round_i(b));
+  format(rock_buf_, sizeof rock_buf_, "%s in frame %d (%d.%d against %d)", what, f, t / 10, t % 10, (int)round_i(b));
   p_.rock_why = rock_buf_;
 }
 
@@ -122,14 +129,9 @@ void Predictor::finish(int f, bool back) {
     if (bad != 0 && !p_.tips) {
       int pt = 0;
       while (pt < kPoints && !(bad & (1u << pt))) pt++;
-      if (v == 0) format(why_buf_, sizeof why_buf_, "his %s on the floor in frame %d", point_name(pt), f);
-      else
-        format(why_buf_, sizeof why_buf_,
-               "within the model's uncertainty (the centre of mass %d mm %s), his %s on the floor in frame %d",
-               round_i(off_mm_), kCornerName[v - 1], point_name(pt), f);
       p_.tips = true;
-      p_.tip_frame = f;
-      p_.tip_model = v;
+      p_.tip = {f, v, pt, v == 0 ? (real)0 : off_mm_};
+      tip_text(p_.tip, why_buf_, sizeof why_buf_);
       p_.why = why_buf_;
     }
     if (!(f == 0 && !have_start_)) {

@@ -114,7 +114,7 @@ struct PostureWay {
   uint8_t via = 0;                 // the posture it goes through (0: straight there)
   char text[176] = {};             // the stages, for the log ("hind shoulders+hind knees, then ...")
   int refused = 0;                 // better ways set aside: the predictor says they tip him
-  char why[128] = {};              // the best one's tip, in the predictor's words
+  Tip tip;                         // the best one's
 };
 
 // A way followed through the rest finder a sample at a time (what judging a candidate takes): from `from`

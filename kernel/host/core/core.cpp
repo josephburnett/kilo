@@ -469,8 +469,8 @@ int kc_predict(const kc_body* b, const kc_trick* t, const float* from, int mirro
   const Prediction& r = p->result();
   o->n = r.n;
   o->tips = r.tips;
-  o->tip_frame = r.tip_frame;
-  o->tip_model = r.tip_model;
+  o->tip_frame = r.tip.frame;
+  o->tip_model = r.tip.model;
   o->rocks = r.rocks;
   o->rock_frame = r.rock_frame;
   o->drop = r.drop;

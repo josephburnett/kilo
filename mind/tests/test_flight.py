@@ -14,7 +14,7 @@ from typing import Any
 
 import pytest
 
-from kilo import cli
+from kilo import cli, cli_record
 from kilo.core import recording
 from kilo.logs import decode, flight, proto2, trickrec, walkrec
 from kilo.protocol import kilo_protocol as P
@@ -548,9 +548,20 @@ def test_cli_record_status_fetch_save(rmind, tmp_path, capsys):
 
 
 def test_cli_bench_metrics_status(rmind, capsys):
-    assert cli.main(["--host", rmind.addr, "bench", "sd", "--count", "8"]) == 0
-    capsys.readouterr()
+    assert cli.main(["--host", rmind.addr, "bench", "sd", "--count", "8", "--json"]) == 0
+    d = json.loads(capsys.readouterr().out)
     assert [m.count for m in rmind.got if isinstance(m, P.HostRecBench)] == [8]
+    assert [(r["write_bytes"], r["count"], r["min_us"], r["mean_us"], r["max_us"], r["sync_us"]) for r in d["sizes"]] == [
+        (512, 8, 800, 1500, 9000, 3000), (4096, 8, 800, 1500, 150_000, 3000)]
+    assert (d["close_us"], d["remove_us"], d["error"]) == (2000, 1500, 0)
+    assert d["slowest_us"] == 150_000 and d["limit_us"] == P.HOST_RECORD_SLOW_WRITE_MS * 1000 and d["over"]
+    under = cli_record.bench_dict([P.HostBenchResult(write_bytes=512, max_us=9000, sync_us=3000), P.HostBenchResult(close_us=20_000)])
+    assert under["slowest_us"] == 20_000 and not under["over"]  # (the close is a call like the others)
+    # what a power cut now would lose, and the card's own part, from the one structure the words are made of
+    assert cli.main(["--host", rmind.addr, "record", "status", "--json"]) == 0
+    d = json.loads(capsys.readouterr().out)
+    assert (d["unsaved_bytes"], d["saved_seq"], d["card_state"], d["write_max_us"]) == (180_000, 180, "IDLE", 42000)
+    assert "loses 176 KB" in cli_record.recorder_line(d) and any("loses 176 KB" in x for x in cli_record.status_lines(d))
     assert cli.main(["--host", rmind.addr, "metrics"]) == 0
     assert capsys.readouterr().out.splitlines() == ["keys: total=4 acted=3 ignored=1 refused=0",
                                                     "tricks: started=1 FELL=1"]

@@ -454,8 +454,7 @@ void WaySearch::judged(const Prediction* p) {
     job_ = Job::Done;
     return;
   }
-  if (way_.refused == 0)  // the best way's tip, in the predictor's words: why, if none holds
-    format(way_.why, sizeof way_.why, "%s", p->why != nullptr ? p->why : "?");
+  if (way_.refused == 0) way_.tip = p->tip;  // the best way's: why, if none holds
   way_.refused++;
   if (via_ == 0) out_[best_.way[0]] = true;
   else via_out_[best_vi_] = true;
@@ -580,8 +579,9 @@ bool PostureMove::build_to(const BodyModel& m, const Joints& from, const Joints&
 bool PostureMove::timed(const BodyModel& m, const Joints& from, const Joints& to, const PostureGoal& g) {
   if (way_.margin < kPostureMarginMm || way_.n == 0) {
     if (way_.refused > 0) {
-      format(why_buf_, sizeof why_buf_, "every way there that keeps the weight inside tips him (%d); the best: %s",
-             way_.refused, way_.why);
+      const size_t n = format(why_buf_, sizeof why_buf_, "every way there that keeps the weight inside tips him (%d); the best: ",
+                              way_.refused);
+      if (n < sizeof why_buf_) tip_text(way_.tip, why_buf_ + n, sizeof why_buf_ - n);
       why_ = why_buf_;
     } else {
       why_ = "no way there keeps the weight inside what carries him";

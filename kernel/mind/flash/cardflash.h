@@ -43,7 +43,8 @@
 // What is written (body-result.txt, via body-result.new and a rename): for
 // FLASHED, FAILED and REFUSED, and for SAME unless the file already says
 // FLASHED or SAME for this image (so a good flash's record, with its log,
-// stays until the next image). See format_card_result() for the layout.
+// stays until the next image). record() writes it: a line a key,
+// `error` (enum flash_error) the reason the laptop says what to do from, then the log.
 //
 // The signals (CardFlashHost::card_signal, signal/signal.h):
 // before a flash Flashing (the eyes steady white), then kAnnounceUs for the
@@ -88,7 +89,7 @@ bool parse_card_record(const char* text, uint32_t len, CardRecord& out);
 // What the decision looks at.
 struct CardFacts {
   bool has_manifest;         // body.json is on the card
-  const char* image_bad;     // why body.json/body.bin fail their checks; null: the image is good
+  uint8_t image_error;       // enum flash_error: why body.json/body.bin fail their checks; NONE: the image is good
   Manifest manifest;         // body.json's (when it parsed)
   bool has_hello;            // the body's HELLO
   uint32_t body_build;       // ... its fw_build
@@ -102,8 +103,8 @@ struct CardFacts {
 
 enum class CardAction : uint8_t { Nothing, Refuse, Same, NotRetried, Flash };
 
-// The rules above. *why: a static string for the log and the result file.
-CardAction decide_card_flash(const CardFacts& f, const char** why);
+// The rules above. Refuse, NotRetried: *error says why (enum flash_error), else it is NONE.
+CardAction decide_card_flash(const CardFacts& f, uint8_t* error);
 
 // Who hears of the outcome: the signals (the eyes and the sounds), and a walk to stop before the flash.
 class CardFlashHost {
@@ -113,6 +114,8 @@ class CardFlashHost {
   virtual void card_before_flash() {}
   // What became of the card's image, for the flight recorder (FLASH).
   virtual void card_flash_over(const kilo_rec_flash_t& /*f*/, const char* /*why*/) {}
+  // body-result.txt could not be written: the card does not say what became of it.
+  virtual void card_result_lost() {}
 
  protected:
   ~CardFlashHost() = default;
@@ -160,11 +163,11 @@ class CardFlash {
   void decide();
   void load(CardFacts& f);
   int32_t read_file(const char* name, char* buf, uint32_t cap);  // bytes, -1 missing, -2 too big, -3 failed
-  const char* load_image(const Manifest& m);
+  uint8_t load_image(const Manifest& m);  // enum flash_error; not NONE: why_ says it
   void start_flash();
   void finish_flash();
-  void record(CardOutcome outcome, const char* why);
-  void over(CardOutcome outcome, const char* why);  // told once a boot, whatever was decided
+  void record(CardOutcome outcome, uint8_t error, const char* why);                // the result file
+  void over(CardOutcome outcome, uint8_t error, const char* why);  // told once a boot, whatever was decided
   bool write_result();
   bool other_protocol() const { return link_.state().has_hello && link_.state().proto_ok == 0; }
   void tell(signals::Signal s, const char* why);

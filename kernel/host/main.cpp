@@ -202,6 +202,7 @@ class CardHost final : public CardFlashHost {
   void card_flash_over(const kilo_rec_flash_t& f, const char* why) override {
     mind_.recorder().typed(KILO_WALK_RECORD_FLASH, &f, sizeof f, why);
   }
+  void card_result_lost() override { mind_.recorder().result_lost(); }
 
  private:
   Mind& mind_;

@@ -77,19 +77,23 @@ bool BodyReading::send(uint64_t now) {
   return true;
 }
 
+// The board refused r, never answered it, or answered something else: the record, and the log's line of it.
+void BodyReading::missing(const Request& r, uint32_t param) {
+  const kilo_rec_board_ask_t a = {r.type, (uint8_t)(r.state == RequestState::Done ? 1 : 0), r.status, (uint8_t)param};
+  if (events_ != nullptr) events_->board_ask(a);
+  logf(log_, LogLevel::Warn, "board ask: %s param=%u answered=%u status=%s", msg_name(a.msg), (unsigned)a.param,
+       (unsigned)a.answered, ack_status_name(a.status));
+}
+
 void BodyReading::answered(const Request& r) {
-  const char* name = msg_name(r.type);
   bool ok = r.state == RequestState::Done && r.status == KILO_ACK_STATUS_OK;
-  const char* why = r.state == RequestState::TimedOut ? "no answer" : ack_status_name(r.status);
   if (step_ == kSetStream) {
-    if (!ok)
-      logf(log_, LogLevel::Warn, "body reading: SET_STREAM (JOINTS once a second, IMU_RAW every tick) %s: not streamed", why);
+    if (!ok) missing(r);
     return;
   }
   if (step_ == kCal) {
     if (!ok || r.reply_len != sizeof cal_) {
-      logf(log_, LogLevel::Warn, "body reading: %s %s: the calibration is not in this boot's record", name,
-           ok ? "gave no CAL_VALUES" : why);
+      missing(r);
       return;
     }
     mem_copy(cal_, r.reply, sizeof cal_);
@@ -106,14 +110,13 @@ void BodyReading::answered(const Request& r) {
   }
   uint32_t id = (uint32_t)(step_ - kParam0);
   if (!ok || r.reply_len != sizeof(kilo_param_value_t)) {
-    logf(log_, LogLevel::Warn, "body reading: PARAM_GET %s (id %u) %s", kilo_param_name(id), (unsigned)id,
-         ok ? "gave no PARAM_VALUE" : why);
+    missing(r, id);
     return;
   }
   kilo_param_value_t v;
   mem_copy(&v, r.reply, sizeof v);
   if (v.id != id) {
-    logf(log_, LogLevel::Warn, "body reading: PARAM_GET id %u answered for id %u", (unsigned)id, (unsigned)v.id);
+    missing(r, id);
     return;
   }
   got_[id] = true;

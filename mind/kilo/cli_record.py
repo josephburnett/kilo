@@ -79,7 +79,8 @@ def add_parsers(sub: Any) -> None:
     s = sub.add_parser("record", help="the flight recorder over --host: status, fetch a time range, the card "
                                       "saver; decode a recording (no Kilo needed)")
     rs = s.add_subparsers(dest="rec_cmd", required=True, metavar="ACTION")
-    rs.add_parser("status", help="the RAM ring, what a power cut would lose, the SD card saver")
+    st = rs.add_parser("status", help="the RAM ring, what a power cut would lose, the SD card saver")
+    st.add_argument("--json", action="store_true")
     f = rs.add_parser("fetch", help="download a time range of everything recorded")
     g = f.add_mutually_exclusive_group()
     g.add_argument("--last", metavar="DUR", help="the last DUR (10m, 90s, 2h)")
@@ -104,6 +105,7 @@ def add_parsers(sub: Any) -> None:
     bs = s.add_subparsers(dest="bench_cmd", required=True, metavar="WHAT")
     b = bs.add_parser("sd", help="the SD card's write times: Kilo limp (REST), takes control")
     b.add_argument("--count", type=int, default=32, help="writes of each size (default 32)")
+    b.add_argument("--json", action="store_true", help="the times as one JSON object; the table goes to stderr")
 
     sub.add_parser("metrics", help="the session's counters since boot, over --host")
 
@@ -516,19 +518,23 @@ def _release(hl: HostLink) -> None:
 
 CARD_STATE_HELP = {"NONE": "no SD card", "IDLE": "nothing to save now (saved once a second, moving or not)",
                    "SAVING": "writing", "BACKOFF": "a card call failed: trying "
-                   "again shortly", "BEHIND": "nothing saved for 30 s or more with data waiting (the log says why; "
+                   "again shortly", "BEHIND": "nothing saved for 30 s or more with data waiting (the recording's CARD records and the log say why; "
                    "the card: line's troubles= counts them); it keeps trying"}
 
 
-def recorder_line(rs: Any) -> str:
+def status_dict(rs: Any) -> dict[str, Any]:
+    """REC_STATUS, its card state by name (enum record_card_state): what --json gives and the lines are made from."""
+    return dict(P.to_dict(rs), card_state=enum_name(P.RecordCardState, rs.card_state))
+
+
+def recorder_line(d: dict[str, Any]) -> str:
     """One line: RAM used, what a power cut would lose, the card."""
-    card = enum_name(P.RecordCardState, rs.card_state)
-    s = (f"recorder    RAM {rs.used / 1048576:.1f} of {rs.capacity / 1048576:.0f} MB "
-         f"({(rs.clock_ms - rs.oldest_ms) / 60000:.0f} min kept); a power cut now loses "
-         f"{rs.unsaved_bytes / 1024:.0f} KB; card {card}")
-    if rs.card_state not in (P.RecordCardState.NONE,):
-        s += f" ({rs.card_bytes / 1048576:.1f} MB, {rs.card_boots} earlier boots, slowest write " \
-             f"{rs.write_max_us / 1000:.0f} ms)"
+    s = (f"recorder    RAM {d['used'] / 1048576:.1f} of {d['capacity'] / 1048576:.0f} MB "
+         f"({(d['clock_ms'] - d['oldest_ms']) / 60000:.0f} min kept); a power cut now loses "
+         f"{d['unsaved_bytes'] / 1024:.0f} KB; card {d['card_state']}")
+    if d["card_state"] != "NONE":
+        s += f" ({d['card_bytes'] / 1048576:.1f} MB, {d['card_boots']} earlier boots, slowest write " \
+             f"{d['write_max_us'] / 1000:.0f} ms)"
     return s
 
 
@@ -555,24 +561,24 @@ def cmd_record(args: argparse.Namespace, hl: HostLink) -> int:
         print(f"kilo record: this mind has no flight recorder ({e.code_name})", file=sys.stderr)
         return EXIT_ERR
     if args.rec_cmd == "status":
-        print_rec_status(rs)
+        d = status_dict(rs)
+        print(json.dumps(d, indent=1) if args.json else "\n".join(status_lines(d)))
         return EXIT_OK
     return _record_fetch(args, hl, rs)
 
 
-def print_rec_status(rs: Any) -> None:
-    card = enum_name(P.RecordCardState, rs.card_state)
-    print(f"flight recorder  boot {rs.boot or '? (card not read)'}, clock {rs.clock_ms / 1000:.1f} s, "
-          f"{rs.runs} runs this boot")
-    print(f"  RAM     {rs.used / 1048576:.2f} of {rs.capacity / 1048576:.1f} MB, {rs.blocks} blocks of "
-          f"{rs.block_bytes // 1024} KB (#{rs.first_seq}..#{rs.next_seq}), oldest at {rs.oldest_ms / 1000:.1f} s, "
-          f"{rs.dropped_blocks} overwritten")
-    print(f"  records {rs.records}, heartbeats counted {rs.skipped}")
-    print(f"  card    {card}: {CARD_STATE_HELP.get(card, '')}")
-    print(f"          saved up to block #{rs.saved_seq}; a power cut now loses {rs.unsaved_bytes / 1024:.0f} KB")
-    print(f"          {rs.card_bytes / 1048576:.2f} MB in {rs.card_files} files, {rs.card_boots} earlier boots")
-    print(f"          {rs.writes} writes, slowest {rs.write_max_us / 1000:.1f} ms, {rs.slow_writes} over "
-          f"{P.HOST_RECORD_SLOW_WRITE_MS} ms, {rs.card_errors} errors")
+def status_lines(d: dict[str, Any]) -> list[str]:
+    return [f"flight recorder  boot {d['boot'] or '? (card not read)'}, clock {d['clock_ms'] / 1000:.1f} s, "
+            f"{d['runs']} runs this boot",
+            f"  RAM     {d['used'] / 1048576:.2f} of {d['capacity'] / 1048576:.1f} MB, {d['blocks']} blocks of "
+            f"{d['block_bytes'] // 1024} KB (#{d['first_seq']}..#{d['next_seq']}), oldest at {d['oldest_ms'] / 1000:.1f} s, "
+            f"{d['dropped_blocks']} overwritten",
+            f"  records {d['records']}, heartbeats counted {d['skipped']}",
+            f"  card    {d['card_state']}: {CARD_STATE_HELP.get(d['card_state'], '')}",
+            f"          saved up to block #{d['saved_seq']}; a power cut now loses {d['unsaved_bytes'] / 1024:.0f} KB",
+            f"          {d['card_bytes'] / 1048576:.2f} MB in {d['card_files']} files, {d['card_boots']} earlier boots",
+            f"          {d['writes']} writes, slowest {d['write_max_us'] / 1000:.1f} ms, {d['slow_writes']} over "
+            f"{P.HOST_RECORD_SLOW_WRITE_MS} ms, {d['card_errors']} errors"]
 
 
 def _record_fetch(args: argparse.Namespace, hl: HostLink, rs: Any) -> int:
@@ -626,31 +632,43 @@ def _record_fetch(args: argparse.Namespace, hl: HostLink, rs: Any) -> int:
 
 # ---- kilo bench sd ----------------------------------------------------------------------
 
-def cmd_bench(args: argparse.Namespace, hl: HostLink) -> int:
-    print("SD card write bench: Kilo must be limp (REST or no servo power); taking control", flush=True)
-    print(" write size  count   min ms  mean ms   max ms  sync ms", flush=True)
+def bench_dict(results: list[Any]) -> dict[str, Any]:
+    """What `bench sd` measured: a row for each write size, the end of its file, and its slowest call against what the
+    saver takes for slow (host.record_slow_write_ms)."""
+    last = results[-1]
+    slowest = max(max(r.max_us, r.sync_us, r.close_us) for r in results)
+    limit = P.HOST_RECORD_SLOW_WRITE_MS * 1000
+    return {"sizes": [P.to_dict(r) for r in results if r.write_bytes], "close_us": last.close_us, "remove_us": last.remove_us,
+            "error": last.error, "slowest_us": slowest, "limit_us": limit, "over": slowest >= limit}
 
-    def show(r: Any) -> None:
-        if r.write_bytes:
-            print(f"{r.write_bytes:9d} B {r.count:6d} {r.min_us / 1000:8.2f} {r.mean_us / 1000:8.2f} "
-                  f"{r.max_us / 1000:8.2f} {r.sync_us / 1000:8.2f}" + (f"  ERROR {r.error}" if r.error else ""),
-                  flush=True)
+
+def bench_row(r: dict[str, Any]) -> str:
+    return (f"{r['write_bytes']:9d} B {r['count']:6d} {r['min_us'] / 1000:8.2f} {r['mean_us'] / 1000:8.2f} "
+            f"{r['max_us'] / 1000:8.2f} {r['sync_us'] / 1000:8.2f}" + (f"  ERROR {r['error']}" if r["error"] else ""))
+
+
+def cmd_bench(args: argparse.Namespace, hl: HostLink) -> int:
+    def say(line: str) -> None:
+        print(line, file=sys.stderr if args.json else sys.stdout, flush=True)
+
+    say("SD card write bench: Kilo must be limp (REST or no servo power); taking control")
+    say(" write size  count   min ms  mean ms   max ms  sync ms")
     try:
         hl.take_control(keepalive=True)
-        res = hl.bench(count=args.count, on_result=show)
+        res = hl.bench(count=args.count, on_result=lambda r: say(bench_row(P.to_dict(r))) if r.write_bytes else None)
     except HostRefused as e:
         print(f"kilo bench sd: the mind refused: {e}", file=sys.stderr)
         return EXIT_ERR
     finally:
         _release(hl)
-    last = res[-1]
-    print(f"close {last.close_us / 1000:.2f} ms, delete {last.remove_us / 1000:.2f} ms"
-          + (f"; FAILED: card error {last.error}" if last.error else ""))
-    worst = max([r.max_us for r in res] + [r.sync_us for r in res] + [last.close_us])
-    verdict = ("under" if worst < P.HOST_RECORD_SLOW_WRITE_MS * 1000 else "OVER")
-    print(f"slowest {worst / 1000:.1f} ms: {verdict} the saver's {P.HOST_RECORD_SLOW_WRITE_MS} ms limit (the body's "
-          "watchdog is 500 ms)")
-    return EXIT_ERR if last.error else EXIT_OK
+    d = bench_dict(res)
+    say(f"close {d['close_us'] / 1000:.2f} ms, delete {d['remove_us'] / 1000:.2f} ms"
+        + (f"; FAILED: card error {d['error']}" if d["error"] else ""))
+    say(f"slowest {d['slowest_us'] / 1000:.1f} ms: {'OVER' if d['over'] else 'under'} the saver's "
+        f"{P.HOST_RECORD_SLOW_WRITE_MS} ms limit (the body's watchdog is 500 ms)")
+    if args.json:
+        print(json.dumps(d, indent=1))
+    return EXIT_ERR if d["error"] else EXIT_OK
 
 
 # ---- kilo metrics -----------------------------------------------------------------------
