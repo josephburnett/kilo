@@ -89,7 +89,7 @@ def _shows(kept: Any, stream: str, by: str) -> list[Any]:
         first = next(iter(boots.values()))
         x = _scored(list(boots.values()), first["at"][len(first["at"]) // 2])
         found = {"best": float(f"{x.best:.4g}"), "leaves": float(f"{x.told:.3g}"), "leaves_best": float(f"{x.left:.3g}"),
-                 "says": "END" if x.edge else "ANOTHER" if x.prefers else "ITS OWN"}
+                 "says": "FEW" if x.few else "END" if x.edge else "ANOTHER" if x.prefers else "ITS OWN"}
         out.append(learning.Shows(number, by, sorted(boots), int(x.n), first["of"], first["unit"], tally=True, sets=False,
                                   leaves={k: v for k, v in learning.leaves_of(x.held).items() if k != "told"} | found))
     return out
@@ -105,7 +105,8 @@ def body(kept: Any, learned: str) -> tuple[str, list[Any], list[str]]:
     return learned, _shows(kept, "BODY_TRIES", "body_told"), []
 
 
-SAYS = {"END": "NOT TOLD: the best value is the last one tried, it may lie beyond", "ANOTHER": "THE RECORDINGS PREFER IT, on boots it was not chosen by too",
+SAYS = {"FEW": f"NOT TOLD: of fewer than {P.LOOP_EVIDENCE_DRAWS_MIN_BOOTS} boots", 
+        "END": "NOT TOLD: the best value is the last one tried, it may lie beyond", "ANOTHER": "THE RECORDINGS PREFER IT, on boots it was not chosen by too",
         "ITS OWN": "no better than the model's on a boot left out"}
 
 
@@ -113,7 +114,7 @@ def line(number: str, e: dict[str, Any]) -> str:
     """A scored number's row of [evidence], for a person."""
     told: Any = kilo_spec.flat(kilo_spec.load())[number]
     left = f", off by {e['left_out']:g} on a boot left out" if "left_out" in e else ""
-    return (f"{number}: {told if not isinstance(told, list) else told[0]} in the model leaves {e['leaves']:g} {e['unit']}, {e['best']:g} would leave "
+    return (f"{number}: {told if not isinstance(told, list) else told[0]} in the model leaves {e['leaves']:g}{' ' if e['unit'] else ''}{e['unit']}, {e['best']:g} would leave "
             f"{e['leaves_best']:g}{left} ({e['n']} {e['what']} in {len(e['boots'])} boots): {SAYS[e['says']]}")
 
 

@@ -26,6 +26,7 @@ import hashlib
 import importlib
 import json
 import math
+import re
 from collections.abc import Callable, Iterable
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -39,6 +40,7 @@ from kilo.protocol.kilo_streams import LEARNING
 
 KEPT = "learned.json"   # in the recordings folder
 BOOTS_MIN = P.LOOP_EVIDENCE_BOOTS_MIN      # a number over the boots is known from this many
+TELLS = {s.name for s in LEARNING.values() if s.tells}   # the stages that judge a number and set none
 Rows = dict[int, list[dict[str, Any]]]     # a stream's rows, by boot
 
 
@@ -216,7 +218,7 @@ class Learner:
         why = C.create_string_buffer(400)
         if not self._so.kl_learner_due(self._h, stage.name.encode(), boot, why, len(why)):
             return False
-        self.ran.setdefault(stage.name, {}).setdefault(why.value.decode().replace(f" {boot} ", " "), []).extend([boot] if boot else [])
+        self.ran.setdefault(stage.name, {}).setdefault(re.sub(rf"\b(recording|rows [A-Z_]+) {boot}\b", r"\1", why.value.decode()), []).extend([boot] if boot else [])
         return True
 
     def made(self, stage: Any, boot: int = 0) -> None:
@@ -254,7 +256,7 @@ def over_boots(paths: Iterable[str | Path], learned: str | None = None, stages: 
                 before = {name: was.of(name).get(boot, []) for name in st.makes}
                 for name, rows in before.items():
                     learner.rows(name, boot, rows)
-                if boot in was.bodies and not learner.due(st, boot):
+                if not learner.due(st, boot) and boot in was.bodies:
                     for name, rows in before.items():
                         if rows:
                             out.rows.setdefault(name, {})[boot] = rows
@@ -355,7 +357,7 @@ def cautions(number: str, e: dict[str, Any]) -> list[str]:
 def no_better(rows: dict[str, dict[str, Any]]) -> list[str]:
     """The learned numbers in force that tell a boot left out no better than no number would: told after every fetch."""
     return [f"NO BETTER THAN NO NUMBER: {k}: off by {e['left_out']:g} {e['unit']} on a boot left out, {e['nothing']:g} with none; it is in force as it is"
-            for k, e in rows.items() if ruled(e).no_better_than_none]
+            for k, e in rows.items() if "best" not in e and e["by"] not in TELLS and ruled(e).no_better_than_none]
 
 
 def spans(boots: list[int]) -> str:

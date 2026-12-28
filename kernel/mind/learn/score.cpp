@@ -49,7 +49,8 @@ Scored scored(const Boots& boots, size_t model, Wants wants) {
   }
   s.held.boots = s.boots, s.held.told = s.told;
   s.held.left_out = rms_of(without), s.held.left_out_sd = sd_of(without);
-  if (without.size() < (size_t)kSpec.loops.evidence.draws_min_boots) return s;
+  s.few = without.size() < (size_t)kSpec.loops.evidence.draws_min_boots;
+  if (s.few) return s;
   // how much less it leaves than the model's, over the boots drawn again: both of the same boots, so that what one boot
   // leaves whatever the value does not count
   SeededRandom chance(1);

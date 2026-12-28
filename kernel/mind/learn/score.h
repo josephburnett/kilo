@@ -23,6 +23,7 @@ struct Scored {
   int boots = 0, best = -1;      // best: the place of the value all the boots prefer; -1: none
   double n = 0;                  // readings, with the model's value
   double told = NAN, left = NAN; // the rms over the boots with the model's value, with the best one
+  bool few = false;              // too few boots to tell one value from another
   bool edge = false, prefers = false;
   HeldOut held;                  // left_out: each boot by the value the others prefer; told: by the model's; nothing: not known
 };

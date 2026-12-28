@@ -765,6 +765,7 @@ def gen_streams_py(spec: dict) -> str:
          "    fn: str                   # its call under kilo.logs, or", "    by: str                   # the command that runs it",
          "    of: tuple[str, ...]", "    numbers: tuple[str, ...]  # of the model, that it reads", "    makes: tuple[str, ...]",
          "    sets: tuple[str, ...]     # the numbers it alone sets",
+         "    tells: tuple[str, ...]    # the numbers it judges and leaves as they are",
          "    code: tuple[str, ...]", "    doc: str", "", "",
          "SOURCES: dict[str, str] = {"]
     w = L.append
@@ -800,7 +801,7 @@ def gen_streams_py(spec: dict) -> str:
     w("LEARNING: dict[str, Learning] = {s.name: s for s in (")
     for n, r in spec["learning"].items():
         w(f"    Learning({n!r}, {r['over']!r}, {r.get('fn', '')!r}, {r.get('by', '')!r}, {tuple(r['of'])!r}, "
-          f"{tuple(r.get('numbers', ()))!r}, {tuple(r.get('makes', ()))!r}, {tuple(r.get('sets', ()))!r}, {tuple(r['code'])!r}, {r['doc']!r}),")
+          f"{tuple(r.get('numbers', ()))!r}, {tuple(r.get('makes', ()))!r}, {tuple(r.get('sets', ()))!r}, {tuple(r.get('tells', ()))!r}, {tuple(r['code'])!r}, {r['doc']!r}),")
     w(")}")
     return "\n".join(L) + "\n"
 

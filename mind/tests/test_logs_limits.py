@@ -1,6 +1,10 @@
 """The evidence of what he has been shown to do (kilo.logs.limits): from recordings whose plays are known, and its text in
 learned.toml."""
 
+import json
+import subprocess
+import sys
+
 import pytest
 
 from kilo import engine
@@ -156,13 +160,13 @@ def test_how_far_the_limits_can_be_trusted_is_kept_and_told():
 
 
 def test_what_each_move_rests_on():
-    """On the model the tests are frozen to, by the plays of data/: a move allowed rests on plays of his body in its design now, and one
-    on fewer than the rule's count is said to be thin."""
-    kept = learning.Kept.read((DATA / learning.KEPT).read_text())
-    rows = {r["move"]: r for r in limits.rests(kept)}
-    hi, kick = rows["hi"], rows["kick"]
-    assert hi["plays"] == 1 and hi["boots"] == [44] and hi["body"] == P.BODY and hi["design"] == P.MOVE_DESIGNS["hi"] and hi["thin"]
-    assert kick["plays"] >= P.LOOP_EVIDENCE_THIN_PLAYS and not kick["thin"] and kick["may"] == "PLAYS"
-    for r in rows.values():
-        assert r["may"] == "REFUSED" or r["thin"] or r["plays"] is None or r["plays"] >= P.LOOP_EVIDENCE_THIN_PLAYS
-        assert r["servos"] != "HELD" or r["servos_plays"] >= len(r["servos_boots"]) > 0
+    """On his model as it is, by the plays of data/ (a process of its own: the tests' model is frozen): a move allowed rests on plays of
+    his body in its design now, and one on fewer than the rule's count is said to be thin."""
+    r = subprocess.run([sys.executable, "-m", "kilo.logs", "limits", "--json"], capture_output=True, text=True, check=True)
+    rows, plays = {x["move"]: x for x in json.loads(r.stdout)["rests"]}, kilo_spec.load()["limits"]["plays"]
+    assert {"PLAYS", "PROBE", "REFUSED"} == {x["may"] for x in rows.values()}
+    for x in rows.values():
+        mine = [p for p in plays if (p["move"], p["body"], p["design"]) == (x["move"], P.BODY, x["design"])]
+        assert (x["plays"] or 0) == sum(p["held"] + p["fell"] for p in mine) and bool(x["boots"]) == bool(mine)
+        assert x["may"] == "REFUSED" or x["thin"] or x["plays"] is None or x["plays"] >= P.LOOP_EVIDENCE_THIN_PLAYS
+        assert x["servos"] != "HELD" or x["servos_plays"] >= len(x["servos_boots"]) > 0

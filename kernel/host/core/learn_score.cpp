@@ -2,6 +2,7 @@
 // the mind's own stages with each value of a number that is tried, and what the number's residual then comes to.
 #include <stdio.h>
 #include <string.h>
+#include <algorithm>
 #include <map>
 #include <memory>
 #include "learn.h"
@@ -31,11 +32,14 @@ struct AboutMiddle {
 };
 
 // ---- the residuals ---------------------------------------------------------------------------------------------------------
-// The pack's reading less what the model expects of it.
+// The pack's reading less what the model expects of it: of the pack and the body the draws are of, outside maintenance.
 LeftOver pack_off(const recording::Recording& r, const ModelNumbers& n) {
   Sum s;
+  const std::vector<recording::Span> serviced = recording::maintenance(r);
   over_records(r, [&](const Replay& over, bool reading) {
-    if (reading && over.pack_residual().any) s.add(over.pack_residual().off_mv);
+    const int64_t t = (int64_t)over.reading().heard_us;
+    if (reading && over.pack_residual().any && std::none_of(serviced.begin(), serviced.end(), [t](const recording::Span& x) { return x.has(t); }))
+      s.add(over.pack_residual().off_mv);
   }, INT64_MAX, n);
   return s.all;
 }
@@ -53,12 +57,13 @@ LeftOver offset_off(const recording::Recording& r, const ModelNumbers& n) {
   }, INT64_MAX, n);
   return s.all;
 }
-// How far from where he should be a second has him that his own doing is not taken to have moved him in.
+// The seconds whose jolt is past a tap's bound though his own doing is not taken to have moved him in them: 1 each, else 0 (its
+// size would be a hand's). A wait too short for a move of his own to be over shows as more of them.
 LeftOver touch_off(const recording::Recording& r, const ModelNumbers& n) {
   Sum s;
   over_records(r, [&](const Replay& over, bool reading) {
     const perception::TouchResidual& t = over.touch_residual();
-    if (reading && t.due && t.second.readings != 0) s.add(t.second.tilt / 16.0);
+    if (reading && t.due && t.second.readings != 0) s.add(t.second.jolt / 16.0 > n.loops.percepts.tap_min_deg);
   }, INT64_MAX, n);
   return s.all;
 }
@@ -104,6 +109,7 @@ bool sent(const recording::Recording& r, uint8_t msg) {
   return false;
 }
 bool any(const recording::Recording&) { return true; }
+bool his(const recording::Recording& r) { return r.body() == KILO_BODY; }
 bool walks(const recording::Recording& r) { return !r.of<kilo_walk_plan_t>(KILO_WALK_RECORD_PLAN).empty(); }
 bool postures(const recording::Recording& r) { return sent(r, KILO_MSG_SET_POSTURE); }
 bool looks(const recording::Recording& r) { return sent(r, KILO_MSG_SET_HEAD); }
@@ -117,12 +123,12 @@ struct Subject {
   LeftOver (*leaves)(const recording::Recording&, const ModelNumbers&);
 };
 constexpr Subject kSubjects[] = {
-    {"loops.battery.follow_s", "readings of the pack", "mV", Wants::Least, any, pack_off},
+    {"loops.battery.follow_s", "readings of the pack", "mV", Wants::Least, his, pack_off},
     {"loops.heading.offset_step", "still readings of the gyro", "deg/s", Wants::Least, any, offset_off},
-    {"loops.percepts.posture_move_s", "seconds his own doing did not move him", "deg", Wants::Shortest, postures, touch_off},
-    {"loops.percepts.look_move_s", "seconds his own doing did not move him", "deg", Wants::Shortest, looks, touch_off},
-    {"loops.percepts.trick_move_s", "seconds his own doing did not move him", "deg", Wants::Shortest, played, touch_off},
-    {"loops.percepts.settle_s", "seconds his own doing did not move him", "deg", Wants::Shortest, moves, touch_off},
+    {"loops.percepts.posture_move_s", "seconds his own doing did not move him (the root of the share past a tap's bound)", "", Wants::Shortest, postures, touch_off},
+    {"loops.percepts.look_move_s", "seconds his own doing did not move him (the root of the share past a tap's bound)", "", Wants::Shortest, looks, touch_off},
+    {"loops.percepts.trick_move_s", "seconds his own doing did not move him (the root of the share past a tap's bound)", "", Wants::Shortest, played, touch_off},
+    {"loops.percepts.settle_s", "seconds his own doing did not move him (the root of the share past a tap's bound)", "", Wants::Shortest, moves, touch_off},
     {"sources.gyro.attitude_settle_ms", "readings of an axis against gravity in a start's first minute", "deg", Wants::Shortest, any, settle_off},
     {"loops.walk.error_offset_s", "readings of an axis in a walk", "deg", Wants::Least, walks, lean_off},
     {"model.sway.leg_stiffness_g_s2", "readings of an axis in a walk", "deg", Wants::Least, walks, sway_off},
@@ -175,6 +181,6 @@ extern "C" void kl_scored(const kl_tried* boots, int n, double told, kl_scored_s
     }
   }
   const Scored s = scored(all, model, n > 0 && boots[0].shortest ? Wants::Shortest : Wants::Least);
-  *o = {s.boots, s.edge, s.prefers, s.n, s.best >= 0 ? boots[0].at[s.best] : NAN, s.told, s.left,
+  *o = {s.boots, s.few, s.edge, s.prefers, s.n, s.best >= 0 ? boots[0].at[s.best] : NAN, s.told, s.left,
         {s.held.boots, s.held.left_out, s.held.left_out_sd, s.held.told, s.held.nothing}};
 }

@@ -389,6 +389,7 @@ class Hold:
     corr_roll: float
     nose_up: float              # as he stood, corrected
     roll: float
+    as_asked: bool              # he was in that posture, not still in another
     off_nose_up: float | None   # measured - reference (None: no reference: the balance off)
     off_roll: float | None
 
@@ -399,7 +400,7 @@ def holds_of(s: Any) -> list[Hold]:
     boot = boot_of(s)
     if boot is None:
         return []
-    return [Hold(h["pose"], h["kind"], boot, h["t_us"], h["s"], h["n"], h["corr_nose_up"], h["corr_roll"], h["nose_up"], h["roll"],
+    return [Hold(h["pose"], h["kind"], boot, h["t_us"], h["s"], h["n"], h["corr_nose_up"], h["corr_roll"], h["nose_up"], h["roll"], bool(h["as_asked"]),
                  _known(h["off_nose_up"]), _known(h["off_roll"])) for h in _rows(core.lib().kl_holds, "kl_hold", s.rec._h)]
 
 
@@ -418,18 +419,21 @@ def learn_postures(kept: Any, learned: str) -> tuple[str, list[Any], list[str]]:
     by: dict[str, dict[int, list[Hold]]] = {}
     for boot, rows in sorted(kept.of("POSE_HOLDS").items()):
         for r in rows:
-            if r["kind"] == "posture" and " (" not in r["pose"]:
+            if r["kind"] == "posture" and " (" not in r["pose"] and r["as_asked"]:
                 by.setdefault(r["pose"].lower(), {}).setdefault(boot, []).append(Hold(**r))
     for pose, of in sorted(by.items()):
         for key, sign, at, corr in (("pitch_deg", -1, "nose_up", "corr_nose_up"), ("roll_deg", 1, "roll", "corr_roll")):
             number = f"postures.{pose}.{key}"
             if number not in numbers:
                 continue
-            means = {str(b): sign * sum(getattr(h, at) - getattr(h, corr) for h in hs) / len(hs) for b, hs in of.items()}
-            sd = learning.spread(list(means.values()))
-            out.append(learning.Shows(number, "postures_told", sorted(of), sum(map(len, of.values())), "holds", "deg", numbers[number],
-                                      sum(means.values()) / len(means), sd, means, P.LOOP_POSTURE_SPREAD_DEG, sets=False,
-                                      leaves={k: v for k, v in learning.leaves_middle(means.values(), numbers[number]).items() if k != "nothing"}))
+            means = [sign * sum(getattr(h, at) - getattr(h, corr) for h in hs) / len(hs) for hs in of.values()]
+            left = learning.leaves_middle(means, float(numbers[number]))
+            boots = {"boots": sorted(of), "bodies": []}
+            says = "FEW" if "left_out_sd" not in left else \
+                "ANOTHER" if learning.ruled({**boots, "left_out": left["told"]}, {**boots, **left}).worse else "ITS OWN"
+            out.append(learning.Shows(number, "postures_told", sorted(of), sum(map(len, of.values())), "holds", "deg", tally=True, sets=False, leaves={
+                **{k: v for k, v in left.items() if k in ("left_out", "left_out_sd")}, "best": round(sum(means) / len(means), 1), "leaves": left["told"],
+                "leaves_best": float(f"{math.sqrt(sum((m - sum(means) / len(means)) ** 2 for m in means) / len(means)):.3g}"), "says": says}))
     return learned, out, []
 
 

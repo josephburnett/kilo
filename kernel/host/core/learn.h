@@ -195,7 +195,7 @@ struct kl_margin {
 struct kl_hold {
   char pose[64], kind[12];
   int64_t t_us;
-  int32_t n;
+  int32_t n, as_asked;
   double s, corr_nose_up, corr_roll, nose_up, roll, off_nose_up, off_roll;
 };
 struct kl_lasting {
@@ -300,12 +300,12 @@ struct kl_low_bound {
 // What a number's residual comes to in a boot with each value tried (learn/score.h); shortest: a wait.
 constexpr int kKlTried = 7;
 struct kl_tried {
-  char number[48], of[80], unit[8];
+  char number[48], of[96], unit[8];
   int32_t shortest, values;
   double at[kKlTried], square[kKlTried], n[kKlTried];
 };
 struct kl_scored_says {
-  int32_t boots, edge, prefers;
+  int32_t boots, few, edge, prefers;
   double n, best, told, left;
   kl_held_out held;
 };

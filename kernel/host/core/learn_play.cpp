@@ -304,7 +304,7 @@ int kl_holds(const void* r, kl_hold* o, int cap) {
   for (const Hold& h : holds_of(rec(r))) {
     kl_hold x{};
     say(x.pose, h.pose), say(x.kind, h.kind);
-    x.t_us = h.t_us, x.n = h.n, x.s = h.s, x.corr_nose_up = h.corr_nose_up, x.corr_roll = h.corr_roll;
+    x.t_us = h.t_us, x.n = h.n, x.as_asked = h.as_asked, x.s = h.s, x.corr_nose_up = h.corr_nose_up, x.corr_roll = h.corr_roll;
     x.nose_up = h.nose_up, x.roll = h.roll, x.off_nose_up = h.off_nose_up, x.off_roll = h.off_roll;
     room.add(x);
   }

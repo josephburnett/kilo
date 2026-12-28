@@ -126,8 +126,14 @@ std::vector<Hold> holds_of(const Recording& r) {
       if (abs(v.ref_pitch) < kRangeA16) nose.push_back(-off.pitch * kA16);
       if (abs(v.ref_roll) < kRangeA16) roll.push_back(off.roll * kA16);
     }
-    out.push_back({of->pose, of->kind, now.front()->t_us, rounded(s, 2), (int)now.size(), rounded(mean(corr_nose), 3),
-                   rounded(mean(corr_roll), 3), rounded(mean(is_nose), 3), rounded(mean(is_roll), 3), rounded(mean(nose), 3), rounded(mean(roll), 3)});
+    Hold h;
+    h.pose = of->pose, h.kind = of->kind, h.t_us = now.front()->t_us, h.s = rounded(s, 2), h.n = (int)now.size();
+    h.as_asked = of->kind != "posture" || of->pose.rfind(kilo_posture_name(nearest_posture(mean(is_nose), mean(is_roll))), 0) == 0 ||
+                 (of->pose == "STANCE" && nearest_posture(mean(is_nose), mean(is_roll)) == KILO_POSTURE_STAND);
+    h.corr_nose_up = rounded(mean(corr_nose), 3), h.corr_roll = rounded(mean(corr_roll), 3);
+    h.nose_up = rounded(mean(is_nose), 3), h.roll = rounded(mean(is_roll), 3);
+    h.off_nose_up = rounded(mean(nose), 3), h.off_roll = rounded(mean(roll), 3);
+    out.push_back(h);
   };
   int64_t before = INT64_MIN;
   for (const auto& t : tel) {

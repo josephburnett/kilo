@@ -428,7 +428,7 @@ void test_a_gain_is_scored_on_the_boots_it_was_not_chosen_by() {
   CHECKF(s.best == 3 && !s.edge && s.prefers && s.held.left_out < s.told && near(s.n, 400), "%d %f %f", s.best, s.held.left_out, s.told);
   CHECK(!scored({boot(3, 0), boot(3, 2), boot(3.2, 1), boot(2.9, 0)}, 3, Wants::Least).prefers);  // it is the model's
   s = scored({boot(9, 0), boot(9, 2), boot(9, 1)}, 1, Wants::Least);  // the best lies past the last one tried
-  CHECK(s.best == 4 && s.edge && !s.prefers);
+  CHECK(s.best == 4 && s.edge && !s.prefers && !s.few && scored({boot(3, 0), boot(3, 1)}, 1, Wants::Least).few);
   s = scored({boot(3, 0), boot(0, 0), boot(3, 0), boot(0, 0)}, 2, Wants::Least);  // the boots do not agree
   CHECK(!s.prefers);
   // a wait: the shortest that leaves no more than the longest

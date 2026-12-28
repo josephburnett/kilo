@@ -508,17 +508,19 @@ Where the code is not yet one path, one model and one stream.
     - To close: each through the kernel's code (`mind/kilo/core/`); the
       copies deleted; the speeds from the spec.
 
-43. **Not every learned number says how well it predicts.**
-    - Gap: the numbers a refresh learns each have their residual on the
-      boots they were not learned from beside them (`[evidence]` in
-      `protocol/learned.toml`), and one that got worse is told and not written. The
-      ones a person types from a report (`[learning]` `rock_fit`, `body_fit`: the
-      trot's rock, the servos' answer, the centre of mass, the sway) have none there: what they leave of the
-      boots held out is in their `[model.about]` words or nowhere.
+43. **The body's numbers were fitted without saying how well they predict.**
+    - Gap: `kilo model fit --apply` writes no evidence with what it sets (`[learning]`
+      `body_fit`: the centre of mass, the servos' answer and give, what the sensor reads
+      level, the two signs). The refresh scores them on the dynamics (`body_told`,
+      `python -m kilo.logs scores`), but only two boots of the body he has hold a
+      walk or a play it can replay, which is too few to say (4.27 deg off
+      with the model's numbers, 4.21 to 4.27 with any other value of one of them).
+      The trot's rock is learned with its residual now (1.33 deg on a boot left
+      out, 1.73 with no extra time).
     - Why: a number can get better for the newest run and worse for the
       rest, unseen.
-    - To close: those two fits as stages the refresh runs, or that their
-      command writes the evidence of.
+    - To close: walks and plays of this body in three boots or more (`walks_of_this_body`
+      in the plan); the command writes the row `body_told` gives.
 
 44. **Body numbers typed outside the spec.**
     - Gap: `kilo.measure.hold`'s STAND has the knees' signs reversed
@@ -808,21 +810,23 @@ Where the code is not yet one path, one model and one stream.
     - To close: the fetch tells the mind which boots it has.
 
 75. **Most of the loops' numbers are chosen.**
-    - Gap: of the spec's `[loops.*]` a dozen are measured; the rest were
-      chosen or tuned by hand (`python -m kilo.numbers CHOSEN` lists them,
-      each with what would measure it; `item 75` those that wait on this). Of
-      13 bounds the list and `kilo.logs refresh --evidence` say how they stand
-      to what the loop leaves over in every recording (how many readings are
-      past them, and within what all but one in a thousand lie:
-      `mind/kilo/logs/bounds.py`); whether what was past one was a hand no
-      recording says, so none is set from it. The gains, the waits and the
-      other bounds have no such score.
+    - Gap: `python -m kilo.numbers CHOSEN` lists them, each with what would
+      measure it. 13 bounds say how they stand to what the loop leaves over
+      (`kilo.logs refresh --evidence`); ten gains, waits and sway numbers are scored
+      by what other values leave (`python -m kilo.logs scores`). Of those: the
+      sway's two and the gyro offset's step are as good as any value tried;
+      `[loops.percepts]` settle_s leaves a little less at 1.4 s than at 1.0 (8.9
+      seconds in a hundred past a tap's bound, not 9.5); the posture's, the look's and
+      the trick's wait are no worse at a quarter of their length, so nothing
+      recorded shows that they are needed; `[loops.battery]` follow_s and `[loops.walk]`
+      error_offset_s leave least at the quickest tried, which their residual cannot
+      judge: a pack or an offset that follows at once explains everything and
+      predicts nothing. The rest have no score.
     - Why: a wait too long or a gain too low shows only as Kilo being slow
       or unsteady, and nothing points at the number.
-    - To close: a row in `kernel/host/core/learn_loops.cpp` for each bound that
-      has a residual; the gains scored on what is left with others, which the
-      mind's code now takes (`--set`); the hands and knocks from recordings
-      that say them (`python -m kilo.logs plan`).
+    - To close: the hands and knocks from recordings that say them (`python -m
+      kilo.logs plan`), so that a wait's residual is his own; those two by how well they
+      say the reading some seconds ahead; what acts on him (item 353).
 
 80. **How still a hand can hold him is known from 49 seconds.**
     - Gap: the bounds of `[loops.still]` stand to the gyro's own noise as
@@ -1091,7 +1095,12 @@ Where the code is not yet one path, one model and one stream.
       plays on one held play (boot 44), and fell in two of four before
       (boot 26; a third came back past what the watch allows, boot 32).
       Put to the evidence of the other boots, 11 of 125 plays were judged
-      wrongly: 6 that fell were to play, 5 that held were refused. The
+      wrongly: 6 that fell were to play, 5 that held were refused (every
+      refresh names them). Of 17 plays allowed on one held play he fell in 3, of
+      8 on two in none, of 18 on three to nine in 3, of 64 on more in none: asking
+      for three plays in place of one would not have kept him from falling. Six
+      moves play on fewer than three plays now: "hi", "handshake", "scratch", "table",
+      "butt_up" and the rear-up. The
       boot the body changed is taken from the pack's dip, and the camera may
       have come some boots later. A pack change is still told twice: the body
       in `[[bodies]]`, the battery table by `--new-pack` (`test_data` holds
@@ -1228,18 +1237,15 @@ Where the code is not yet one path, one model and one stream.
     - To close: `TIMES` of the first boot with format 20.
 
 220. **What the laptop learns is not all in the stream form.**
-    - Gap: the plays, the battery, the walks, the diagonals and the lags are
-      stages (`[learning]` in `protocol/streams.toml`), kept in
-      `data/learned.json`, and a refresh writes the numbers from those rows
-      alone. Not yet: the pack's charge in each state (its fit still runs
-      on the recordings, `learn.charge`), the poses held and the runs of
-      frames against the model (`learn.corrections`, `learn.poses`): they are made
-      again each time and set no number. The thresholds of the learning are
-      compiled in, so another number cannot be tried as `kilo.logs stages
-      --set` does.
-    - Why: what is not kept cannot be compared from one build to the next.
-    - To close: each a row of `[learning]` over a boot, its report read from
-      the rows; the learning's code handed the model's numbers (item 101).
+    - Gap: `kilo log learn` works its tables out of the recordings again and not
+      from the rows kept in `data/learned.json`, which have the diagonals, the held
+      poses, the charge and the runs of frames, but not a play's margin and load. The
+      thresholds of the learning (`[loops.pack]`, `plays`, `held`, `rock`, `travel`,
+      `wall`, `fit`) are compiled in, so another number cannot be tried as
+      `kilo.logs stages --set` does.
+    - Why: a threshold nobody can vary cannot be scored.
+    - To close: the plays' margin and load among the rows, the report read from them;
+      the learning's code handed the model's numbers (item 101).
 
 221. **The model's pack does not know how fast he empties it.**
     - Gap: `PACK_EXPECTED` has what each state draws the reading down, not the
@@ -1550,3 +1556,40 @@ Where the code is not yet one path, one model and one stream.
       dynamics 1.1° of pitch and 1.4 of roll in the trot (`kilo model score`).
     - Why: a number learned for one does not reach the others.
     - To close: the sway's springs worked out of the joints' give, and the walks' residual no worse.
+
+350. **He sits a degree and a half to his right of the model.**
+    - Gap: over 28 holds in 8 boots he reads -1.0 degrees of roll sitting, the board's correction
+      taken off, where `[[postures]]` has +0.5; standing -0.1 for +0.5 (18 holds, 8 boots).
+      Chosen without a boot the recordings' numbers tell that boot better than the
+      model's: 0.78 degrees off for 1.68, and 0.39 for 0.66 (`postures_told`). The
+      pitch of both is right within what a boot differs. With item 330 the same side.
+    - Why: the estimate, the touch and the balance's reference go by it.
+    - To close: with items 1 and 330: what makes him lean, not the two numbers alone.
+
+351. **How fast each state empties the pack tells a new boot nothing.**
+    - Gap: the falls fitted to nine boots of this pack leave 79.8 mV of the tenth's rested
+      readings, a pack that does not fall at all 47.5 (`charge_told`). The widest boot goes over 232
+      of the curve's 1800 mV.
+    - Why: how long a pack lasts cannot be said; `[battery]` curve_mv stays an estimate.
+    - To close: the boot of item 221, from full to the low warning.
+
+352. **The voltage does not say when something fails.**
+    - Gap: each of the 4 failures recorded on a low pack (`[battery.bounds]`) came at a voltage another boot
+      went under unharmed.
+    - Why: the floor of the move rule is a voltage. No kind raises it now.
+    - To close: the failures against the load at that moment (`PLAY_DRAWS` phases), once there are more.
+
+353. **A gain that acts on him has no score.**
+    - Gap: the heading hold's speed, damping and trim, the walk's gate and catch and the board's balance change
+      where he goes, so a recording cannot say what another value would have done. No recording has a walk's
+      own asks yet (`WALK_ASK`: the first walk of this build), from which its stages can be run again.
+    - Why: they were tuned by eye.
+    - To close: the recorded walks started on the one dynamics (`kernel/mind/sim/`) with the mind's stages in the
+      loop, first shown to repeat what was recorded, then with other values.
+
+354. **A change of the mind's code learns everything again.**
+    - Gap: a learning stage's code is all the C++ its calls include, most of the mind, so a change of any of it
+      runs every stage over every boot: about four minutes of one core, of which the scores are more than half.
+    - Why: `test_data_is_refreshed` runs it.
+    - To close: the library's calls split so that a stage includes what it uses (`core/recording.h`'s `makes` brings
+      in the engine).
