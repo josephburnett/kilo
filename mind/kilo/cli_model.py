@@ -2,7 +2,7 @@
 
     kilo model show                         every number of the model in plain words: what it is, its
                                             unit, where it came from
-    kilo model score [FILES] [--set NAME=VALUE] [--fit NAMES] [--tricks]
+    kilo model score [FILES] [--set NAME=VALUE] [--fit NAMES] [--runs]
                                             how well the model predicts the recordings (data/): what
                                             Kilo was sent, replayed in the model, against what his
                                             tilt sensor read; --fit finds the numbers that predict best;
@@ -55,9 +55,7 @@ def add_parser(sub: Any) -> None:
     sc.add_argument("--set", action="append", default=[], metavar="NAME=VALUE",
                     help="score the model with this number changed (names: kilo.measure.score PARAMS), e.g. "
                          "com_x=-3; repeatable")
-    sc.add_argument("--tricks", action="store_true",
-                    help="also the trick runs (the original firmware's tricks, the rear-up): each pose the mind sent, "
-                         "with the attitude the model predicted there, replayed against what he read")
+    sc.add_argument("--runs", action="store_true", help="a line for each run in place of one for each move")
     sc.add_argument("--fit", metavar="NAMES", help="find the numbers that predict the fit set best, e.g. "
                                                   "imu_pitch,imu_roll,com_x (slow: minutes)")
     sc.add_argument("--procs", type=int, default=0, help="threads (default: half the CPUs, at most 8)")
@@ -256,9 +254,9 @@ def score_cmd(args: argparse.Namespace) -> int:
     from kilo.measure import score as SC
     from kilo.planner.model import BodyModel
 
-    segs = SC.load_segments(args.files or None, tricks=args.tricks)
+    segs = SC.load_segments(args.files or None, tricks=True)
     if not segs:
-        print("kilo model score: no recording with a walk in it" + (" or a trick" if args.tricks else ""), file=sys.stderr)
+        print("kilo model score: no recording with a walk or a play in it", file=sys.stderr)
         return EXIT_ERR
     model = BodyModel()
     changed = {}
@@ -268,7 +266,7 @@ def score_cmd(args: argparse.Namespace) -> int:
             raise ValueError(f"--set {k}: not one of " + ", ".join(SC.PARAMS))
         changed[k] = float(v)
     ev = SC.Evaluator(segs, args.procs)
-    preds = {"the planner's own": SC.plan_preds(segs, model), "the model": ev.predict(model)}
+    preds = {"the planner's own": [s.plan for s in segs], "the model": ev.predict(model)}
     base = SC.with_values(model, changed)
     if changed:
         preds["changed"] = ev.predict(base)
@@ -277,7 +275,7 @@ def score_cmd(args: argparse.Namespace) -> int:
         bad = [n for n in names if n not in SC.PARAMS]
         if bad:
             raise ValueError("--fit: not known: " + ", ".join(bad))
-        out = SC.fit(SC.Evaluator([s for s in segs if not s.held_out], args.procs), base, names, say=print)
+        out = SC.fit(SC.Evaluator([s for s in segs if not s.held_out and not s.play], args.procs), base, names, say=print)
         fitted = SC.with_values(base, out.values)
         print("fitted on the fit set; +-: each boot's own best value, every recording (their median and spread "
               "over the root of their number):")
@@ -289,7 +287,7 @@ def score_cmd(args: argparse.Namespace) -> int:
         preds["fitted"] = ev.predict(fitted)
     print("rms of (read - predicted), degrees, pitch / roll; the predictions are the dynamics' with the board's own "
           "code before them, \"the planner's own\" is what each POSE said")
-    print(SC.table(segs, preds))
+    print(SC.table(segs, preds) if args.runs else SC.moves_table(SC.by_move(segs, preds)))
     return EXIT_OK
 
 

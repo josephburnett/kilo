@@ -42,13 +42,13 @@ def tries(s: Any, model: Any = None) -> list[dict[str, Any]]:
 
 
 def body_tries(s: Any, model: Any) -> list[dict[str, Any]]:
-    """BODY_TRIES of a boot: its walks and self-measurements on the dynamics with each value of each number (off the attitude
+    """BODY_TRIES of a boot: its walks, plays and self-measurements on the dynamics (as `kilo model score` has them) with each value of each number (off the attitude
     read, both axes). Only of the body he has: the numbers are its, and another's weight would be scored for his."""
     from kilo.logs import learn
     from kilo.measure import score as S
 
     boot = learn.boot_of(s)
-    segs = [] if boot in P.LOOP_FIT_LEFT_OUT_BOOTS or s.rec.says["body"] != P.BODY else S.segments_of(boot or 0, s)
+    segs = [] if boot in P.LOOP_FIT_LEFT_OUT_BOOTS or s.rec.says["body"] != P.BODY else S.segments_of(boot or 0, s, tricks=True)
     if not segs:
         return []
     ev, told, out = S.Evaluator(segs, 2), S.values_of(model), []
@@ -62,7 +62,7 @@ def body_tries(s: Any, model: Any) -> list[dict[str, Any]]:
     for name, number in BODY.items():
         at = [told[name] + k * S.PARAMS[name][0] for k in P.LOOP_SCORE_TRIED_STEPS]
         of = [as_is if v == told[name] else left(S.with_values(model, {name: v})) for v in at]
-        out.append({"number": f"model.{number}", "of": "readings of an axis in a walk, on the dynamics", "unit": "deg", "shortest": False,
+        out.append({"number": f"model.{number}", "of": "readings of an axis in his walks and plays, on the dynamics", "unit": "deg", "shortest": False,
                     "at": at, "square": [q for q, _ in of], "n": [n for _, n in of]})
     return out
 

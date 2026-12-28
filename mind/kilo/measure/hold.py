@@ -64,6 +64,7 @@ import numpy as np
 from kilo import engine as E
 from kilo.logs import stages
 from kilo.planner.model import BodyModel
+from kilo.protocol import kilo_protocol as P
 from kilo.tricks.model import CANONICAL, JOINT_NAMES, TICK_S
 
 FIXTURES = Path(__file__).resolve().parents[2] / "tests" / "fixtures"
@@ -116,39 +117,20 @@ def plays() -> list[Play]:
     return out
 
 
-STAND = [0, 0, 0, 30, 30, -30, -30, -30, -30, 30, 30]
-
-
-def follow(frames: list[Frame], n: int = 12) -> list[dict]:
-    """Each frame's move followed as the engine does (n samples, each rest from the one before, from
-    STAND): per frame its end rest and each sample's most loaded leg servo (kg cm)."""
-    prev_a, pitch = STAND, None
-    out = []
-    for f in frames:
-        loads = []
-        for k in range(1, n + 1):
-            j = [x + (y - x) * k / n for x, y in zip(prev_a, f.angles)]
-            r = E.rest(j, "calibrated", start_pitch=pitch)
-            pitch = r["pitch"]
-            loads.append(max(r["hind"][1], r["hind"][2], r["front"][1], r["front"][2]))
-        out.append({"rest": r, "loads": loads})
-        prev_a = f.angles
-    return out
-
-
 def frame_states(frames: list[Frame], m: BodyModel | None = None) -> list[dict]:
-    """Each frame's end as the model has it: the rest (followed from STAND), the nose up the path watch
-    would predict (on the tripod: its given pitch), the hind servos' most and how far the front paws and
+    """Each frame's end as the model has it: the rest, followed from STAND by the engine (kilo.engine.follow), the nose up
+    the path watch would predict (on the tripod: its given pitch), the hind servos' most and how far the front paws and
     knees are off the floor."""
     m = m or BodyModel()
+    at, R = P.POSTURE_ANGLES["stand"], E.rest(P.POSTURE_ANGLES["stand"], body=m)["R"]
     out = []
-    for f, fl in zip(frames, follow(frames)):
-        r = fl["rest"]
+    for f in frames:
+        R = E.follow(at, f.angles, R, body=m)["R"]
+        at, r = f.angles, E.rest(f.angles, start_R=R, body=m)
         pred = -r["telemetry"][0]
         if r["contacts"] == {"rb_foot", "lb_foot", "tail"}:
-            pred = E.tripod(f.angles)["given"] - m.imu_pitch_deg
-        out.append({"name": f.name, "pred": pred, "load": max(r["hind"][1], r["hind"][2]), "clear": r["clear"],
-                    "rest": r, "loads": fl["loads"]})
+            pred = E.tripod(f.angles, body=m)["given"] - m.imu_pitch_deg
+        out.append({"name": f.name, "pred": pred, "load": max(r["hind"][1], r["hind"][2]), "clear": r["clear"]})
     return out
 
 
@@ -216,20 +198,13 @@ def give_loads(hold_kgcm: float, m: BodyModel | None = None) -> dict:
     return out
 
 
-def path_loads(frames: list[Frame], hold_kgcm: float, until: str | None = None) -> dict:
-    """A trick's peak load (the most any leg servo carries along its moves, followed as the engine does) and
-    the seconds any servo spends past hold_kgcm (the moves' share, and the holds of frames that end past it),
-    up to the end of frame ``until`` (None: all)."""
-    peak, at, over = 0.0, "", 0.0
-    for f, fl in zip(frames, follow(frames)):
-        if max(fl["loads"]) > peak:
-            peak, at = max(fl["loads"]), f.name
-        over += sum(x > hold_kgcm for x in fl["loads"]) / len(fl["loads"]) * f.dur * TICK_S
-        if fl["loads"][-1] > hold_kgcm:
-            over += f.hold * TICK_S
-        if f.name == until:
-            break
-    return {"peak": peak, "at": at, "over_s": over}
+def path_loads(frames: list[Frame], until: str | None = None) -> dict:
+    """A trick's peak load (the most any leg servo carries along its moves) and the longest a group of servos spends past
+    hold_kgcm, up to the end of frame ``until`` (None: all): the predictor's (kilo.engine.predict)."""
+    names = [f.name for f in frames]
+    n = len(frames) if until is None else names.index(until) + 1
+    p = E.predict([(f.dur, f.hold, int(f.cosine), [round(a) for a in f.angles]) for f in frames[:n]], start="stand")
+    return {"peak": p["load_kgcm"], "at": names[p["load_frame"]], "over_s": p["over_s"]}
 
 
 def boot22(**params) -> dict:
@@ -325,7 +300,7 @@ def main() -> None:
     gl = give_loads(m.hold_kgcm, m)
     print("the give load (the hind servos where the legs gave way): "
           + ", ".join(f"boot {b} {g['load']:.2f} kg cm in {g['at']}" for b, g in sorted(gl.items())))
-    lo = path_loads(old, m.hold_kgcm, until="top")
+    lo = path_loads(old, until="top")
     print(f"boot 21's rear-up, to its top: peak load {lo['peak']:.2f} kg cm (in {lo['at']}), "
           f"{lo['over_s']:.2f} s past {m.hold_kgcm}")
     t, info = E.rear()

@@ -19,6 +19,7 @@ import numpy as np
 
 from kilo import core
 from kilo.calibration import POSTURES
+from kilo.core.recording import _dicts, _dtype
 from kilo.engine import changed
 from kilo.planner.model import BodyModel
 
@@ -59,29 +60,17 @@ class Params:
 NOMINAL = Params()                       # the one model
 
 
-def bands(p: Params | None = None) -> list[tuple[str, Params]]:
-    """The model and one thing off it at a time, to the edges of what the recordings allow and a little past:
-    the corners a design must survive."""
-    p = p or NOMINAL
-    b = p.body
-    out = [("fitted", p)]
-    for key, now, vals in (("com_dx_mm", b.com_dx_mm, (-4.0, +4.0)), ("com_dy_mm", b.com_dy_mm, (-3.0, +3.0)),
-                           ("com_dz_mm", b.com_dz_mm, (-10.0, +10.0)),
-                           ("sag_deg_per_kgcm", b.sag_deg_per_kgcm, (-1.0, +1.5)),
-                           ("tail__droop_deg", b.tail.droop_deg, (-4.0, +4.0)),
-                           ("tail__len", b.tail.len, (-3.0, +3.0))):
-        for d in vals:
-            out.append((f"{key}{d:+g}", p.with_(**{key: now + d})))
-    sag, dx = b.sag_deg_per_kgcm, b.com_dx_mm
-    out.append(("mu=0.3", p.with_(mu=0.3)))
-    out.append(("mu=1.0", p.with_(mu=1.0)))
-    out.append(("slow servos 70+100ms", p.with_(servo_lag_ms=70.0, servo_tau_ms=100.0)))
-    out.append(("rear corner 10 mm higher", p.with_(outline__haunch_z=b.outline.haunch_z + 10.0)))
-    # the recorded rear-ups fix only a mix of the legs' give and the centre of mass: the ends of that line
-    out.append(("stiffer, further back", p.with_(sag_deg_per_kgcm=sag - 1.0, com_dx_mm=dx - 3.0)))
-    out.append(("softer, further forward", p.with_(sag_deg_per_kgcm=sag + 1.0, com_dx_mm=dx + 3.0)))
-    out.append(("softer, further right", p.with_(sag_deg_per_kgcm=sag + 1.0, com_dy_mm=b.com_dy_mm - 3.0)))
-    return out
+def bands(p: Params = NOMINAL) -> list[tuple[str, Params]]:
+    """The model and one thing off it at a time, to the edges of what the recordings allow and a little past: the corners
+    a design must survive (kernel/mind/sim/dynamics.h band)."""
+    out: list[tuple[str, Params]] = []
+    named: list[bytes | None] = []
+    while True:
+        mu = C.c_double(p.mu)
+        body = p.body.changed(lambda b: named.append(core.lib().kcd_band(len(out), b, C.byref(mu))))
+        if (name := named[-1]) is None:
+            return out
+        out.append((name.decode(), replace(p, body=body, mu=mu.value)))
 
 
 # ---- what is played ---------------------------------------------------------------------------------
@@ -153,6 +142,10 @@ class Prediction:
         # joint -> (the largest load on its servo, 0.1 s mean, kg cm; when)
         self.torque = {j: (s.torque[i], s.torque_t[i]) for i, j in enumerate(JOINTS) if s.torque[i] > 0}
         self.slide = {p: s.slid[i] for i, p in enumerate(points()) if s.slid[i] > 0.05}  # mm along the floor
+        # at the end of each frame played whole, what the predictor says of the same (kilo.engine.predict's frames)
+        at = np.zeros(so.kcd_moments(h, None, 0), _dtype("kcd_moment"))
+        so.kcd_moments(h, at.ctypes.data, len(at))
+        self.frames = _dicts(at)
         self.events: list[tuple[float, str]] = []
         e = core.struct("kcd_event")()
         for i in range(s.n_events):
@@ -206,9 +199,6 @@ def _grips(p: Params) -> list[float]:
     return [at.get(name, p.mu) for name in points()]
 
 
-_BOARD = C.CFUNCTYPE(None, C.c_void_p, C.c_int, C.POINTER(C.c_double), C.POINTER(C.c_double), C.POINTER(C.c_int))
-
-
 def simulate(frames, p: Params = NOMINAL, start: Mapping = STAND, settle_s: float = 0.6,
              stop_tick: int | None = None, stop_ticks: int = 75, end: Mapping = SIT, t_end: float | None = None,
              R0: np.ndarray | None = None, lying: bool = False, gates: Sequence[tuple] = (),
@@ -246,22 +236,9 @@ def simulate(frames, p: Params = NOMINAL, start: Mapping = STAND, settle_s: floa
     rows = np.empty((len(fr), core.JOINTS + 3))
     for i, (js, dur, hold, ease) in enumerate(fr):
         rows[i] = [np.nan if (a := js.get(j)) is None else a for j in JOINTS] + [dur, hold, ease]
-    failed: list[BaseException] = []
-
-    def tick(_ctx, k, imu, joints, on_tripod) -> None:
-        try:
-            if not failed:
-                for j, a in enumerate(board.tick(k, *imu[:4])):
-                    joints[j] = float(a)
-                on_tripod[0] = int(board.log[-1]["on_tripod"])
-        except BaseException as e:  # nothing passes through the library: raised once it returns
-            failed.append(e)
-
     so = core.lib()
-    h = so.kcd_play(p.body._p, C.byref(ask), rows.ctypes.data, len(fr), _BOARD(tick) if board else _BOARD())
+    h = so.kcd_play(p.body._p, C.byref(ask), rows.ctypes.data, len(fr), board._h if board else None)
     try:
-        if failed:
-            raise failed[0]
         return Prediction(h)
     finally:
         so.kcd_free(h)
@@ -275,7 +252,7 @@ def played(joints: np.ndarray, p: Params = NOMINAL, start: Mapping = STAND) -> P
     ask.mu[:] = _grips(p)
     rows = np.hstack([np.asarray(joints, float), np.tile([1.0, 0.0, float(M.Easing.LINEAR)], (len(joints), 1))])
     so = core.lib()
-    h = so.kcd_play(p.body._p, C.byref(ask), rows.ctypes.data, len(rows), _BOARD())
+    h = so.kcd_play(p.body._p, C.byref(ask), rows.ctypes.data, len(rows), None)
     try:
         return Prediction(h)
     finally:
@@ -327,10 +304,6 @@ def stance_joints(p: Params = NOMINAL) -> dict:
 
 
 def turn_rate(nose_up: np.ndarray, roll: np.ndarray, gyro: np.ndarray) -> np.ndarray:
-    """How fast he turns about the vertical (deg/s, to his left +) from TELEMETRY's nose up, roll and rates (the
-    rates as Prediction.gyro has them): the rates' part along the world's up. Nose up near 70 deg the yaw rate
-    is mostly a sideways tip and the roll rate mostly this turn."""
-    nu, ro = np.radians(nose_up), np.radians(roll)
-    up = np.stack([np.sin(nu), -np.cos(nu) * np.sin(ro), np.cos(nu) * np.cos(ro)], 1)
-    w = np.stack([-gyro[:, 1], gyro[:, 0], gyro[:, 2]], 1)
-    return (up * w).sum(1)
+    """How fast he turns about the vertical (deg/s, to his left +) at each reading (kernel/mind/sim/dynamics.h turn_rate;
+    the rates as Prediction.gyro has them)."""
+    return np.array([core.lib().kcd_turn_rate(n, r, core.doubles(g)) for n, r, g in zip(nose_up, roll, gyro)])

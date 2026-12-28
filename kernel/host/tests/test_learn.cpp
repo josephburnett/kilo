@@ -183,8 +183,10 @@ void test_a_run_as_the_model_is_judged_on_it() {
   CHECK(segment_of(r, runs[0], false, 50, &s));
   CHECK(s.what == "walk" && s.from == kFirst && s.steps.empty());
   CHECK(s.keys.size() == kWalkTicks && s.ticks.size() == kWalkTicks);
-  // the board of today refuses a key with protocol 3.0's flag: the replay asks for the pose without it
-  for (const auto& [tick, key] : s.keys) CHECK(key.flags == 0 && key.support == 0xF && key.tick == (uint16_t)tick);
+  // as they were sent, protocol 3.0's flag among them (whoever hands them to today's board takes it off); in time
+  for (const auto& key : s.keys)
+    CHECK((key.pose.flags & ~KILO_POSE_OLD_FLAGS) == 0 && key.pose.support == 0xF && key.pose.tick == (uint16_t)key.tick && isnan(key.at_s));
+  CHECK(s.start == KILO_POSTURE_STANCE && !s.lying);
   CHECK(s.ticks[5].roll == 3 && s.ticks[5].corr_roll == -0.5 && s.ticks[5].corr_pitch == 0);
   CHECK(!segment_of(r, runs[0], false, kWalkTicks + 1, &s));  // too short to count
 }

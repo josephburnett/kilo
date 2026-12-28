@@ -3,6 +3,7 @@
 #include <string.h>
 #include <algorithm>
 #include <cmath>
+#include "board_loop.h"
 #include "core.h"
 #include "measure/script.h"
 #include "sim/dynamics.h"
@@ -15,8 +16,7 @@ static_assert(kKcSimPoints == kSimPoints && kKcSimFrame == kJoints + 3);
 extern "C" {
 const char* kcd_point_name(int p) { return sim::point_name(p); }
 
-void* kcd_play(const void* b, const kcd_play_ask* a, const double* frames, int n,
-               void (*board)(void*, int, const double*, double*, int*)) {
+void* kcd_play(const void* b, const kcd_play_ask* a, const double* frames, int n, void* board) {
   Params p(*(const BodyModel*)b, a->lying != 0);
   memcpy(p.mu, a->mu, sizeof p.mu);
   memcpy(p.offset_deg, a->offset_deg, sizeof p.offset_deg);
@@ -42,7 +42,7 @@ void* kcd_play(const void* b, const kcd_play_ask* a, const double* frames, int n
                          (uint16_t)a->gate_lead_ms[i], (uint8_t)a->gate_max_ticks[i]});
   ask.gate_mirror = a->gate_mirror != 0;
   ask.tripod = a->tripod;
-  ask.board = board;
+  if (board != nullptr) ask.board = BoardLoop::in_play, ask.board_ctx = board;
   return new Played(play(p, ask));
 }
 
@@ -51,7 +51,7 @@ struct Standing {
   Params p;
   World w;
   V3 from;
-  Standing(const BodyModel& b, const double* start, const double* mu) : p(b), w(p, start), from(w.at()) {
+  Standing(const BodyModel& b, const double* start, const double* mu) : p(b), w(p, start), from(w.is.at) {
     memcpy(p.mu, mu, sizeof p.mu);
   }
 };
@@ -67,7 +67,7 @@ void kcd_world_tick(void* world, const double* joints, kcd_world_says* out) {
   memcpy(r.a, joints, sizeof r.a);
   w.reach(&r);
   w.sent.push_back(r);
-  auto heading = [&w] { return planner::degrees(std::atan2(w.R[1][0], w.R[0][0])); };
+  auto heading = [&w] { return planner::degrees(std::atan2(w.is.R[1][0], w.is.R[0][0])); };
   const sim::Imu was = w.imu();
   const double from = heading();
   for (int i = 0; i < World::kTickSteps; i++) w.step();
@@ -80,8 +80,8 @@ void kcd_world_tick(void* world, const double* joints, kcd_world_says* out) {
   out->rate_roll = (reads.roll - was.roll) * 1000 / KILO_TICK_MS;
   out->rate_yaw = turned * 1000 / KILO_TICK_MS;
   out->heading += turned;
-  out->x = w.at().x - ((Standing*)world)->from.x;
-  out->y = w.at().y - ((Standing*)world)->from.y;
+  out->x = w.is.at.x - ((Standing*)world)->from.x;
+  out->y = w.is.at.y - ((Standing*)world)->from.y;
 }
 
 int kcd_measure_script(const void* b, kcd_measure_tick* out, int max) {
@@ -149,6 +149,20 @@ const void* kcd_column(const void* played, const char* name, int* n) {
   }
   *n = 0;
   return nullptr;
+}
+
+double kcd_turn_rate(double nose_up, double roll, const double* rates) {
+  return turn_rate({nose_up, roll, rates[0], rates[1], rates[2]});
+}
+const char* kcd_band(int i, void* body, double* foot_mu) { return band(i, (BodyModel*)body, foot_mu); }
+int kcd_moments(const void* played, kcd_moment* out, int cap) {
+  const auto& at = ((const Played*)played)->at;
+  for (int i = 0; i < cap && i < (int)at.size(); i++) {
+    const state::Moment& m = at[(size_t)i];
+    out[i] = {m.at[state::kPitch] / 16.0, m.at[state::kRoll] / 16.0, {}, m.support};
+    for (int k = 0; k < kJoints; k++) out[i].joints[k] = m.joint[k] / 16.0;
+  }
+  return (int)at.size();
 }
 
 void kcd_event_at(const void* played, int i, kcd_event* o) {
