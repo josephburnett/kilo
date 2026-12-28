@@ -828,7 +828,8 @@ Where the code is not yet one path, one model and one stream.
       and `[model]` but for the sensor and the camera. `planner/model.h
       BodyModel` copies part of `[model]` by hand beside the generated
       struct that has all of it (`kilo_model.h` `Numbers`), and the engine is
-      handed only that copy. The percepts' thresholds are single
+      handed only that copy: of the walk's five stages `--set` moves only
+      `[model.sway]`. The percepts' thresholds are single
       precision now, as every number so handed is; they were double, and the
       detectors still count in double. Five are not
       exact in it (`tap_rise_s`, `tap_return_deg`, `tap_max_s`,
@@ -1248,3 +1249,14 @@ Where the code is not yet one path, one model and one stream.
       sum again.
     - Why: a change to one makes the walk's travel and the wall's two things.
     - To close: both call `push_of`.
+
+193. **The lift gate and the early landing count his sway as an error.**
+    - Gap: both act on how far he is off the attitude of the plan's feet
+      (`engine/sway.h` `walk_lean`), so a rock the model expects can hold a
+      lift back. In the recorded crawls 35 of 3100 readings are past the
+      gate's 5° by the feet and 8 by the sway; in the trots 32 and 26 of
+      8700; past 7° there is no difference; in the walks none is past either.
+    - Why: a lift held for nothing breaks the step; one that should be held
+      is told from it only by the bound.
+    - To close: the owner's yes, for it changes when he waits; then the lean
+      made of `RESIDUAL` alone (one term less).
