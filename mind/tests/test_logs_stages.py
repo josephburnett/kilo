@@ -138,3 +138,57 @@ def test_the_percepts_know_where_the_head_was_held(tmp_path):
         d.samples = [reader.sample_from_fields(m[0] / 1e6, m[1]) for m in t.stream().telemetry()]
         ev = analysis.replay(d)
         assert sum(e.name == "near" for e in ev) == near and all(e.t >= 1.0 for e in ev)
+
+
+def _owners(boot: int) -> dict:
+    return stages.owners(recording.Recording(flight.read_file(BOOT.with_name(f"rec-card-b{boot}.krec"))[1]))
+
+
+@pytest.mark.parametrize("boot", [33, 34, 36, 37, 38, 42])
+def test_the_arbiter_gives_him_to_who_had_him(boot):
+    """Recordings from before TURN: what the arbiter was told is made of their other records; who had him then comes out."""
+    o = _owners(boot)
+    assert not o["turns"] and o["activities"] >= 7 and o["requests"] >= 3
+    assert not o["unlike"] and not o["ruled"], (o["unlike"][:3], o["ruled"][:3])
+
+
+def test_an_idle_move_no_longer_takes_him_from_a_posture_move():
+    """Boot 44, at 126 s: the behaviour was standing him up and an idle move took him. The arbiter refuses that now."""
+    o = _owners(44)
+    assert o["activities"] > 100 and not o["unlike"]
+    taken = [u for u in o["ruled"] if u["asker"] == "IDLE"]
+    assert [round(u["t_us"] / 1e6, 1) for u in taken] == [126.0]
+    was, now = taken[0]["recorded_replayed"]["answer"]
+    assert was == "ACCEPTED" and now.startswith("HELD")
+
+
+def test_a_wrong_account_of_who_had_him_is_told():
+    """TURN and ACTIVITY as the mind writes them: a walk granted and over; an ACTIVITY that says otherwise is unlike, a
+    request the arbiter would refuse and he recorded as granted too."""
+    G, W, K = P.TurnEvent, P.RequestWhat.WALK, P.RequestAsker.KEY
+
+    def tape(holder: int = P.Activity.WALK, asker: int = K, granted: int = 0) -> dict:
+        t, at = Tape(), 1_000_000
+        t.frame(at, "rx", P.Telemetry(mode=P.Mode.IDLE, flags=P.TelemetryFlags.SERVOS_POWERED))
+        def turn(event: int, **k) -> None:
+            nonlocal at
+            at += 1000
+            t.typed(at, P.WalkRecord.TURN, P.RecTurn(event=event, **{"asker": 255, "posture": 255, **k}), {"name": "trot"})
+        turn(G.BOARD, flags=P.TurnFlags.ON)
+        turn(G.ASKED, what=W, asker=K)
+        turn(G.GIVEN, what=W, asker=K)
+        t.typed(at + 1, P.WalkRecord.REQUEST, P.RecRequest(asker=K, what=W, accepted=1, posture=255, id=1), {"name": "trot"})
+        t.typed(at + 2, P.WalkRecord.ACTIVITY, P.NowActivity(holder=holder, asker=asker, flags=P.ActivityFlags.WALK), {"name": "trot"})
+        idle = P.RequestAsker.IDLE
+        turn(G.ASKED, what=P.RequestWhat.WALK, asker=idle)
+        t.typed(at + 1, P.WalkRecord.REQUEST, P.RecRequest(asker=idle, what=W, accepted=granted, posture=255,
+                                                           reason=0 if granted else P.KeyReason.HELD),
+                {"name": "trot", "detail": "" if granted else "a walk"})
+        turn(G.OVER, what=P.Activity.WALK, id=1)
+        t.typed(at + 1, P.WalkRecord.ACTIVITY, P.NowActivity(holder=P.Activity.IDLE, asker=255))
+        return stages.report(t.stream().rec.blocks_data)
+
+    r = tape()
+    assert r["owner"]["turns"] and not r["unlike"] and r["records"]["ACTIVITY"] == 2 and r["owner"]["requests"] == 2
+    assert [u["record"] for u in tape(asker=P.RequestAsker.GUARD)["unlike"]] == ["ACTIVITY"]
+    assert [u["record"] for u in tape(granted=1)["unlike"]] == ["REQUEST"]

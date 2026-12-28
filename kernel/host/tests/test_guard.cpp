@@ -1153,9 +1153,8 @@ void test_alive_moves() {
   WatchRig watch(body.clock, kBody);
   tricks::TrickPlayer player(link, body.clock, ring, kBody, still, watch);
   engine::Walker walker(link, body.clock, ring, kBody, still, watch);
-  state::Want want;
-  state::Owner owner(want);
-  request::Requests req(link, walker, player, owner, ring);
+  RequestRig asks(link, walker, player, watch, ring);
+  request::Requests& req = asks.req;
   behaviour::Alive a(link, req, ring, 3);
   planner::BodyModel model;
   engine::Joints stand;
@@ -1253,9 +1252,8 @@ struct AliveRig : LinkListener {
   WatchRig watch{body.clock, kBody};
   tricks::TrickPlayer player{link, body.clock, ring, kBody, still, watch};
   engine::Walker walker{link, body.clock, ring, kBody, still, watch};
-  state::Want want;
-  state::Owner owner{want};
-  request::Requests req{link, walker, player, owner, ring};
+  RequestRig asks{link, walker, player, watch, ring};
+  request::Requests& req = asks.req;
   behaviour::Alive a{link, req, ring, 5};
   state::Asking asked;  // as the Mind keeps it (the test gives where the estimate has him)
   AliveRig() {
@@ -1265,6 +1263,7 @@ struct AliveRig : LinkListener {
     for (int i = 0; i < 15; i++) pass(behaviour::Alive::Mode::Off, 0);
   }
   void on_telemetry(const kilo_telemetry_t& t) override {
+    asks.heard(link);
     still.on_telemetry(link.state().telemetry_at_us, t);
     player.on_telemetry(t);
   }

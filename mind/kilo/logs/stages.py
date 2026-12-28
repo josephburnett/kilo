@@ -1,15 +1,16 @@
-"""A recording run through the stages again: what he is (state_estimate), his battery (battery_now), what he does
-against the model (the watch: play_expect, play_residual, play_judge) and how his picture moved (self_motion), by the
-mind's own code (kernel/host/core/replay.h) over the recorded TELEMETRY, POSE, SET_HEAD, EVENT, PRIOR, PATH, PLAN and REDUCED pictures. The pictures come from the store outside the repository (kilo.pictures).
+"""A recording run through the stages again: what he is (state_estimate), his battery (battery_now), who has the body
+(arbiter: owners()), what he does against the model (the watch: play_expect, play_residual, play_judge) and how his picture moved (self_motion), by the
+mind's own code (kernel/host/core/replay.h) over the recorded TELEMETRY, POSE, SET_HEAD, EVENT, PRIOR, TURN, WANT, PATH, PLAN and REDUCED pictures. The pictures come from the store outside the repository (kilo.pictures).
 
     python -m kilo.logs stages FILE.krec [--set loops.posture.side_deg=50 ...] [--json]
 
-With the source's numbers it says where the recording's POSTURE, STILL, RANGE, APPROACH, BATTERY, EXPECTED, RESIDUAL,
+With the source's numbers it says where the recording's POSTURE, POSTURE_ERROR, STILL, RANGE, APPROACH, BATTERY, ACTIVITY, EXPECTED, RESIDUAL,
 JUDGED, MOTION and BLOCKS records differ from what the stages make of the same readings today (of STILL and RANGE also
 a change he should have recorded and did not; a recording whose format is from before them has none to compare); with --set, what other numbers of the model (protocol/model.toml, by table and
 name) would have made of them. The marks of the battery (what a key's move needs) are today's. Then what the
 control loop's stages cost on Kilo (TIMES; sight's: kilo.logs pictures). In a recording from before PRIOR the
-posture asked is that of its POSTURE records, and where the head was held is not known.
+posture asked is that of its POSTURE records, and where the head was held is not known. In one from before TURN what
+the arbiter was told is made of its other records (kernel/host/core/turns.h), and the modes are ACTIVITY's own.
 """
 
 from __future__ import annotations
@@ -32,27 +33,28 @@ from kilo.protocol.kilo_streams import STAGES
 R = P.WalkRecord
 POSTURE = ("state", "resting", "down", "reflex")
 BATTERY = ("level", "tired", "board_low", "board_critical", "rested_mv")
-SENSED = {R.STILL: "still", R.RANGE: "range", R.APPROACH: "approach"}  # each as kc_stages_says has it
+SENSED = {R.STILL: "still", R.RANGE: "range", R.APPROACH: "approach", R.POSTURE_ERROR: "error"}  # each as kc_stages_says has it
 WATCH = (R.EXPECTED, R.RESIDUAL, R.JUDGED)
 
 
-def records(rec: recording.Recording) -> Iterator[tuple[int, int, bytes]]:
+def records(rec: recording.Recording, made: bool = False) -> Iterator[tuple[int, int, bytes]]:
     """(kind, t_us, payload) of every record in the order they were made (a frame's: its type and sequence number,
-    then its payload), without what a mind of before the typed records said otherwise."""
-    items, raw = rec.items[rec.items["flags"] == 0], rec.bytes
-    for i in items[np.argsort(items["at"])].tolist():
-        t, at, n, kind = i[:4]
+    then its payload), without what a mind of before the typed records said otherwise; made: with it, by its time."""
+    items, raw = rec.items[(rec.items["flags"] & (recording.OLD if made else recording.OLD | recording.MADE)) == 0], rec.bytes
+    for i in items if made else items[np.argsort(items["at"])]:
+        t, at, n, kind = i.tolist()[:4]
         yield kind, t, raw[at - 2 * (kind in (R.RX, R.TX)):at + n]
 
 
 def replay(recs: Iterable[tuple[int, int, bytes]], numbers: dict[str, float] | None = None,
-           felt: list[dict[str, Any]] | None = None) -> Iterator[
+           felt: list[dict[str, Any]] | None = None, owner: Any | None = None) -> Iterator[
         tuple[int | None, int, bytes, Any | None, dict[int, bytes] | None]]:
     """The records, each with what the stages say after it (a kc_stages_says, the same one each time; None before the
     first reading), and the records the stages make of it by kind: MOTION and BLOCKS for one that makes a reduced picture
     whole, EXPECTED, RESIDUAL and JUDGED for an EXPECTED (its clock is taken, and the PATH before it). A
     TELEMETRY is run when the next frame or belief comes (what was asked follows it), the last one at the end, after
-    the last record: kind None. felt: takes what the mind's detectors felt and saw (each a kc_percept as a dict)."""
+    the last record: kind None. felt: takes what the mind's detectors felt and saw (each a kc_percept as a dict); owner:
+    a kc_owner, who has the body after each record."""
     so, numbers = core.lib(), numbers or {}
     names = (C.c_char_p * len(numbers))(*(n.encode() for n in numbers))
     why = C.create_string_buffer(160)
@@ -72,6 +74,8 @@ def replay(recs: Iterable[tuple[int, int, bytes]], numbers: dict[str, float] | N
         for kind, t, p in recs:
             any_ = bool(so.kc_replay_feed(run, int(kind), t, p, len(p), C.byref(says))) or any_
             feel()
+            if owner is not None:
+                so.kc_replay_owner(run, C.byref(owner))
             made = (sight if so.kc_replay_moved(run, *(b for _, b in sight)) else
                     watch if so.kc_replay_watched(run, *(b for _, b in watch)) else ())
             yield kind, t, p, says if any_ else None, {k: b.raw for k, b in made} or None
@@ -126,6 +130,76 @@ def expected_nose_up(frames: Iterable[tuple[int, int, bool, float]], ts: Iterabl
     in ticks, eased, nose up) end there; ``start``: the reading it began with."""
     fs = [{"dur": d, "hold": h, "eased": e, "pitch": -n} for d, h, e, n in frames]
     return [n for n, _ in expected(fs, [0] + [max(0, round(1000 * t / P.TICK_MS)) for t in ts], start, 0.0)[1:]]
+
+
+# What only the arbiter answers a request with.
+RULED = (P.KeyReason.LAPTOP, P.KeyReason.FROZEN, P.KeyReason.HELD, P.KeyReason.MAINTENANCE, P.KeyReason.LEFT_LYING)
+NEAR_US = 5000  # an ACTIVITY's making in a recording from before TURN: what ended is recorded a pass later
+
+
+def owners(rec: recording.Recording) -> dict[str, Any]:
+    """Who had the body, by the arbiter run over the recording, against what the mind recorded of it: each ACTIVITY (its
+    holder, asker, flags, name), each REQUEST the arbiter ruled on (refused, and why). In a recording from before TURN an
+    ACTIVITY is compared at the end of the time it held, and one that held no longer than two passes is not (brief)."""
+    at = core.struct("kc_owner")()
+    out: dict[str, Any] = {"turns": False, "activities": 0, "requests": 0, "brief": 0, "unlike": [], "ruled": []}
+    asks: list[tuple[tuple[int, int, int], int, str]] = []  # asked and not answered yet, the last one on top
+    states: list[tuple[int, tuple[Any, ...]]] = []
+    said: list[tuple[int, tuple[Any, ...]]] = []
+
+    def unlike(t: int, a: tuple[Any, ...], b: tuple[Any, ...]) -> None:
+        out["activities"] += 1
+        if any(x is not None and x != y for x, y in zip(a, b)):
+            out["unlike"].append({"t_us": t, "record": "ACTIVITY", "recorded_replayed": {
+                k: (x, y) for k, x, y in zip(("holder", "asker", "flags", "name"), a, b) if x is not None and x != y}})
+
+    def answered(t: int, q: P.RecRequest, why: str) -> None:
+        for i in range(len(asks) - 1, -1, -1):
+            if asks[i][0] == (q.asker, q.what, q.posture):
+                _, reason, words = asks.pop(i)
+                break
+        else:
+            return  # (nobody asked the arbiter: the tree's own refusal, a posture that waits)
+        out["requests"] += 1
+        if words if q.accepted or q.reason not in RULED else (reason, words) != (q.reason, why):
+            out["ruled"].append({"t_us": t, "record": "REQUEST", "recorded_replayed": {
+                "answer": (("ACCEPTED" if q.accepted else P.KeyReason(q.reason).name) + (f" ({why})" if why else ""),
+                           f"{P.KeyReason(reason).name} ({words})" if words else "ACCEPTED")}, "what": P.RequestWhat(q.what).name,
+                "asker": P.RequestAsker(q.asker).name})
+
+    for kind, t, p, _, _ in replay(records(rec, made=True), owner=at):
+        out["turns"] = out["turns"] or bool(at.turns)
+        if kind == R.REQUEST:
+            q, why = P.RecRequest.unpack(p[:P.RecRequest.SIZE]), p[P.RecRequest.SIZE:].decode("utf-8", "replace").split("\0")
+            if q.what in (P.RequestWhat.MAKE, P.RequestWhat.RELEASE):
+                continue
+            if at.ruled:
+                asks.append(((q.asker, q.what, q.posture), at.reason, at.why.decode()))
+            answered(t, q, why[1] if len(why) > 1 else "")
+        elif kind == R.TURN and at.ruled:
+            q = P.RecTurn.unpack(p[:P.RecTurn.SIZE])
+            asks.append(((q.asker, q.what, q.posture), at.reason, at.why.decode()))
+        now = (at.holder, at.asker, at.flags, at.name.decode("utf-8", "replace"))
+        if not states or states[-1][1] != now:
+            states.append((t, now))
+        if kind == R.ACTIVITY:
+            a = P.NowActivity.unpack(p[:P.NowActivity.SIZE])
+            rec = (a.holder, a.asker, a.flags, p[P.NowActivity.SIZE:].decode("utf-8", "replace").rstrip("\0"))
+            if out["turns"]:
+                unlike(t, rec, now)
+            else:
+                said.append((t, rec if rec[3] != "key" else (*rec[:3], None)))  # (what older minds called any wish)
+        end = t
+    if said:
+        i = 0
+        for (t, rec), (till, _) in zip(said, said[1:] + [(end + NEAR_US + 1, ())]):
+            if till - t <= 2 * NEAR_US:
+                out["brief"] += 1
+                continue
+            while i + 1 < len(states) and states[i + 1][0] <= till - NEAR_US:
+                i += 1
+            unlike(t, rec, states[i][1])
+    return out
 
 
 def watched(recs: Iterable[tuple[int, int, bytes]], numbers: dict[str, float] | None = None) -> Iterator[
@@ -208,6 +282,10 @@ def report(data: bytes, numbers: dict[str, float] | None = None) -> dict[str, An
         out["records"][P.WalkRecord(kind).name] += 1
         if p != again:
             out["unlike"].append({"t_us": t, "record": P.WalkRecord(kind).name, "recorded_replayed": _apart(a, b)})
+    out["owner"] = who = owners(source)
+    out["records"]["ACTIVITY"] = who["activities"]
+    if who["turns"]:  # (else what he was told is made up of other records: said by itself)
+        out["unlike"] += who["unlike"] + who["ruled"]
     return out
 
 
@@ -218,7 +296,7 @@ def _apart(a: Any, b: Any) -> dict[str, tuple[Any, Any]]:
 
 def _words(d: dict[str, tuple[int, int]]) -> str:
     def say(f: str, v: int) -> str:
-        e = {"state": P.EstimateState, "resting": P.EstimateState, "level": P.PackLevel}.get(f)
+        e = {"state": P.EstimateState, "resting": P.EstimateState, "level": P.PackLevel, "holder": P.Activity, "against": P.EstimateState}.get(f)
         return e(v).name if e is not None and v in e._value2member_map_ else str(v)
     return ", ".join(f"{f} differs" if isinstance(a, list) else f"{f} {say(f, a)} recorded, {say(f, b)} replayed" for f, (a, b) in d.items())
 
@@ -226,7 +304,7 @@ def _words(d: dict[str, tuple[int, int]]) -> str:
 def report_text(r: dict[str, Any], most: int = 20) -> str:
     n = sum(r["records"].values())
     out = [f"readings    {r['readings']} through the stages, {r['priors']} changes of what was asked",
-           f"records     {', '.join(f'{r["records"][k]} {k}' for k in ('POSTURE', 'STILL', 'RANGE', 'APPROACH', 'BATTERY', 'EXPECTED', 'RESIDUAL', 'JUDGED', 'MOTION', 'BLOCKS'))}: "
+           f"records     {', '.join(f'{r["records"][k]} {k}' for k in ('POSTURE', 'STILL', 'RANGE', 'APPROACH', 'BATTERY', 'POSTURE_ERROR', 'ACTIVITY', 'EXPECTED', 'RESIDUAL', 'JUDGED', 'MOTION', 'BLOCKS'))}: "
            f"{n - len(r['unlike'])} alike, {len(r['unlike'])} not"]
     if not r["senses"]:
         out.append("no STILL, RANGE   the recording is from before them: worked out here, with none of his own to compare")
@@ -237,6 +315,12 @@ def report_text(r: dict[str, Any], most: int = 20) -> str:
         out.append(f"pictures    not run: {r['missing']}")
     if r["unwatched"]:
         out.append(f"watch       {r['unwatched']} readings without their path: not run")
+    who = r["owner"]
+    if not who["turns"] and who["activities"]:
+        out.append(f"no TURN     who had the body, made of its other records: {who['activities']} ACTIVITY compared, "
+                   f"{len(who['unlike'])} not alike ({who['brief']} too brief); {who['requests']} requests, "
+                   f"{len(who['ruled'])} today's arbiter answers otherwise")
+        out += [f"  {u['t_us'] / 1e6:9.3f} s {u['record']}: {_words(u['recorded_replayed'])}" for u in (who["unlike"] + who["ruled"])[:most]]
     if not r["priors"]:
         out.append("no PRIOR    the posture asked is that of the POSTURE records; the head's tilt is not known")
     for u in r["unlike"][:most]:

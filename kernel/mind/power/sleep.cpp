@@ -350,7 +350,7 @@ void Sleep::metric_line(uint32_t i, char* out, uint32_t n) const {
       const BodyState& b = link_.state();
       const char* servos = "?";
       if (b.has_telemetry)
-        servos = b.telemetry.mode == KILO_MODE_LIMP || !(b.telemetry.flags & KILO_TELEMETRY_FLAGS_SERVOS_POWERED)
+        servos = state::servos_off(b.telemetry)
                      ? "off"
                      : "on";
       format(out, n, "power: state=%s for_s=%u light_sleep=%s sleeps=%u wakes=%u last_wake=%s awake_s=%u "

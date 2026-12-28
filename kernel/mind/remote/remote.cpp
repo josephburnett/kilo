@@ -155,11 +155,6 @@ engine::Direction RemoteControl::dir() const {
   return level_ > 0 ? engine::Direction::Forward : engine::Direction::Back;
 }
 
-int RemoteControl::mode() const {
-  const BodyState& s = link_.state();
-  return s.has_telemetry ? s.telemetry.mode : -1;
-}
-
 // The remote's own walk is going on; when it has ended (by a key or by
 // itself), the level and heading go back to the start.
 bool RemoteControl::walking() {
@@ -383,7 +378,7 @@ uint8_t RemoteControl::needs_posture(uint8_t* where) const {
   uint8_t at = posture_hook_->where();
   if (at == 0) at = at_;  // moving or not known: the posture he was last put in
   *where = at;
-  const bool limp = mode() == KILO_MODE_LIMP;
+  const bool limp = req_.reading().limp();
   const bool held = limp || req_.calib();  // the board takes no pose: a posture first
   if (!held && at != KILO_POSTURE_SIT && at != KILO_POSTURE_REST) return 0;
   bool starts = false;

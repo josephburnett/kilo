@@ -10,24 +10,13 @@
 //     walker (the STANCE a walk it started begins from) and the trick player (the end posture of a play it
 //     started) call it. kernel/host/tests/test_mind.cpp test_one_path scans the sources for any other.
 //
-// It is the arbiter: who has the body (Kilo::now.owner, state/owner.h) is granted and taken back here and nowhere
-// else. A request is judged against who has him (refusal()):
-//   - a step of the move that has him (a posture move's play, the self-measurement's posture) goes;
-//   - the laptop's side holding the body refuses everybody else (LAPTOP); a flash or an update everybody (HELD);
-//   - maintenance refuses everybody (MAINTENANCE), frozen everybody who does not ask as a person (FROZEN), but for
-//     what lays him down: a person's REST, LIMP, the REST before a restart;
-//   - out of LIMP and the calibration pose only a posture leads: the board takes no pose there;
-//   - a trick playing is never cut short by a start: a play, a walk and the get-up are refused (HELD), a named
-//     posture waits for its end and is asked then (the newest one);
-//   - otherwise rank decides (rank(): a person and the guard, then the behaviour's tree, then the alive layer
-//     and light sleep): equal or higher takes the body, and what had it is stopped here; lower is refused (HELD).
-//     A startle (startle()) ranks as the tree does, but gives way to all a person asked, on its way or playing, and
-//     cuts one of his own tricks short.
-//     The get-up he starts by himself takes it from nobody, nor before a wish on its way, nor before a person has
-//     moved him (LEFT_LYING: state/owner.h).
-// So who may act does not hang on who asks first in a pass. The owner says when it has ended (play_ended(),
-// walk_ended(), release_posture(), release()), and a mode is told on and off by the part it is of (mode()).
-// Every grant and release is an ACTIVITY record as it happens, and every release a REQUEST record with why.
+// It is who tells the arbiter (state/owner.h, the stage that decides who has the body) what is asked, what began and
+// what is over, and does what comes of it: it refuses what the arbiter refuses, stops what had him when a request takes
+// him (take()), and starts what was asked. The owner says when it has ended (play_ended(), walk_ended(),
+// release_posture(), release()), and a mode is told on and off by the part it is of (mode()). A startle (startle())
+// cuts one of his own tricks short; a posture asked over a trick waits for its end and is asked then (the newest one).
+// Everything told is a TURN record as it happens, every change of who has him an ACTIVITY record, and every release a
+// REQUEST record with why.
 //
 // The battery: every named move the maker makes, a walk as it begins (by its gait), the way to standing or sitting,
 // and each try of the get-up, is judged here (battery_allows:
@@ -68,6 +57,8 @@
 #include "state/asked.h"
 #include "state/owner.h"
 #include "state/sensed.h"
+#include "state/want.h"
+#include "stream/stage.h"
 #include "tricks/player.h"
 #include "util/log.h"
 
@@ -154,9 +145,11 @@ struct Answer {
                                           // move, the self-measurement: the grant (state::Owner::holds)
 };
 
-class Requests final : public engine::BatteryJudge, public MoveEnds {
+class Requests final : public engine::BatteryJudge, public MoveEnds, public state::WishHeard {
  public:
-  Requests(SerialLink& link, engine::Walker& walker, tricks::TrickPlayer& player, state::Owner& owner, Log& log);
+  // reading, want, owner: Kilo::now's; the stage arbiter runs in loop, and it alone writes owner.
+  Requests(SerialLink& link, engine::Walker& walker, tricks::TrickPlayer& player, const state::Reading& reading,
+           state::Want& want, state::Owner& owner, stream::Runner& loop, Log& log);
   void set_events(record::EventLog* events) { events_ = events; }
   // Kilo's battery now (Kilo::now.battery) and the table of what each named move needs (MindConfig's).
   // Without them no move is judged for the battery.
@@ -222,11 +215,12 @@ class Requests final : public engine::BatteryJudge, public MoveEnds {
   // its own are stopped (a walk by its quick stop; released REPLACED).
   // asker: who switched it, where a person's hand in it counts (BEHAVIOUR: state/owner.h left_lying()).
   void mode(uint8_t what, bool on, uint8_t asker = state::kNobody);
-  // What the board says of itself, after the link's poll.
+  // What the board says of itself (the last reading), after the link's poll.
   void board(bool connected);
   // The owner's end, said by itself: the trick player and the walker (MoveEnds), the posture move, a grant's holder.
   void play_ended(const tricks::PlayResult& r, uint8_t end_posture) override;
   void walk_ended(uint8_t reason, const char* why) override;
+  void wish_changed() override;
   void release_posture(uint8_t reason, const char* why);
   void release(uint32_t grant, uint8_t reason, const char* why);
   // The self-measurement is at its end: whoever asks next may have him before it has released him.
@@ -249,6 +243,8 @@ class Requests final : public engine::BatteryJudge, public MoveEnds {
   // Kilo's body (state/kilo.h Body) every move is planned and judged on: the one the player was given.
   const planner::BodyModel& body() const { return player_.model(); }
   const engine::Walker& walker() const { return walker_; }
+  // The last reading of the board (Kilo::now.reading).
+  const state::Reading& reading() const { return reading_; }
   const engine::Maker& maker() const { return maker_; }
   engine::Maker& maker() { return maker_; }  // its poll and warm-up (ask() is this module's alone)
 
@@ -265,11 +261,16 @@ class Requests final : public engine::BatteryJudge, public MoveEnds {
   Answer latch(const Request& r);
   Answer start_make(const Request& r);
   Answer start_measure(const Request& r);
-  // Why who has him now refuses r (reason: enum key_reason), or null: it may be granted.
-  const char* refusal(const Request& r, uint8_t* reason) const;
-  // The posture intent asked for goal by who (get_up: as the get-up), granted: what be() and get_up() share.
+  // r as the arbiter is told it (event: enum turn_event).
+  state::Turn turn(uint8_t event, const Request& r, const char* name) const;
+  // The arbiter told: recorded, then its stage run.
+  void tell(const state::Turn& t);
+  // What the arbiter says of r.
+  state::Ruling ruled(const Request& r);
+  // r is accepted; no_grant: he is nobody's for it (a goal only latched, a posture that waits for a trick's end).
+  void given(const Request& r, const char* name, bool no_grant = false, uint32_t play = 0);
+  // The posture intent asked for goal by who (get_up: as the get-up), which may have him: what be() and get_up() share.
   Answer pose(const Request& r, intent::State goal, int8_t balance, const char* words, double tempo, bool get_up);
-  uint32_t grant(uint8_t what, uint8_t asker, const char* name, uint8_t posture = 255);
   // What has him, if it is not a trick, stopped for a request that takes his body.
   void take(const char* why);
   void released(uint8_t asker, uint32_t id, uint8_t reason, const char* name, const char* why);
@@ -293,8 +294,13 @@ class Requests final : public engine::BatteryJudge, public MoveEnds {
   const state::Sensed* sensed_ = nullptr;
   state::Asking* asking_ = nullptr;
   measure::Measure* measure_ = nullptr;
-  state::Owner& owner_;
-  uint32_t grants_ = 0;                 // the last grant's number
+  const state::Reading& reading_;
+  state::Want& want_;
+  state::Owner& owner_;  // the stage's output
+  stream::Runner& loop_;
+  uint32_t turns_ = 0;                  // what the arbiter was told, counted
+  uint32_t board_count_ = 0;            // the board as it was last told it: which reading, connected
+  bool board_connected_ = false;
   kilo_now_activity_t noted_ = {};      // who had him, as last recorded
   char noted_name_[24] = {};
   bool noted_once_ = false;
