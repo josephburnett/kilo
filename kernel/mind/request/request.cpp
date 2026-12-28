@@ -297,7 +297,7 @@ Answer Requests::refuse(uint8_t reason, const char* why) {
 Answer Requests::start_play(const Request& r) {
   const char* why = nullptr;
   state::Moment from;
-  const bool known = asking_ != nullptr && state::moment_now(asking_->now(), reading_, &from);
+  const bool known = asking_ != nullptr && state::moment_now(asking_->now(), reading_, sent_, &from);
   uint32_t play = r.trick != nullptr ? player_.start(*r.trick, known ? &from : nullptr, r.mirror, r.speed_q6, &why) : 0;
   if (play == 0) return refuse(KILO_KEY_REASON_OTHER, r.trick == nullptr ? "no trick" : why);
   given(r, r.trick->name, false, play);
@@ -345,7 +345,7 @@ void Requests::follow_board(const Request& r) {
   board_ask_.id++;
   board_ask_.trick = &board_trick_;
   board_posture_ = r.posture;
-  board_on_ = asking_ != nullptr && !reading_.limp() && state::moment_now(asking_->now(), reading_, &board_ask_.from) &&
+  board_on_ = asking_ != nullptr && !reading_.limp() && state::moment_now(asking_->now(), reading_, sent_, &board_ask_.from) &&
               engine::board_change(body(), r.posture, r.ticks, &board_frame_, &board_trick_);
   board_ask_.known = board_on_;
 }

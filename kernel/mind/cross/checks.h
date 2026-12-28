@@ -1,6 +1,6 @@
 // checks: his sources held against each other, on Kilo as he runs and over a recording (protocol/streams.toml): each
 // check says what one source should read given the others (*_EXPECTED) and what is left (*_RESIDUAL). They watch and
-// record; nothing he does depends on them. What each source is off by is the model's ([sources]), the checks' own
+// record; nothing he does depends on them, but for board_clock: every reader goes by when it says a reading was taken. What each source is off by is the model's ([sources]), the checks' own
 // numbers [loops.cross]; how late a source is they are told, not asked: learn/lag.h measures it from what they recorded.
 //
 //   board_clock   every TELEMETRY: when it was taken by the mind's clock (its tick, on the arrival of the least delayed
@@ -29,9 +29,16 @@ struct Body;
 }
 namespace cross {
 
+// What the board said of itself (HELLO): whether it tells that its attitude is settling.
+struct BoardProto {
+  uint8_t minor = 0;  // 0: not heard yet
+  bool tells_settling() const { return minor >= KILO_SETTLING_PROTO_MINOR; }
+};
+
 struct BoardClock {
   BodyClock clock;
-  uint64_t at_us = 0;     // the last reading's arrival
+  bool settled = false;   // the last reading's attitude is to be believed
+  uint64_t heard_us = 0;  // the last reading's arrival
   int64_t taken_us = 0;   // ... and when its tick was
   // since the record before
   uint16_t readings = 0, together = 0;
@@ -45,7 +52,12 @@ struct BoardClock {
   int64_t taken_of(int64_t tick) const { return taken_us + (tick - clock.tick()) * (int64_t)kTickUs; }
   kilo_rec_board_clock_t record() const;
 };
-void board_clock(const state::Body& body, const state::Reading& reading, BoardClock* out);
+void board_clock(const state::Body& body, const state::Reading& reading, const BoardProto& board, BoardClock* out);
+// What the clock says of the reading it was just given, in the reading: when it was taken, which everything goes by, and
+// whether its attitude is to be believed. For some seconds after the board starts it is another than the gyro says: the
+// sensor's own processor finds level first. The board says so itself (flag SETTLING); of one that does not
+// (BoardProto), by the ticks since its start (spec sources.gyro.attitude_settle_ms).
+void time_reading(const BoardClock& clock, state::Reading* reading);
 
 struct Tilt {
   bool gyro = false, gravity = false;  // what was asked of this reading: expected is said, the residual's part is
@@ -69,11 +81,12 @@ struct JointsOff {
   kilo_rec_joints_expected_t expected = {};
   kilo_rec_joints_residual_t residual = {};
 };
-// Where the keys have each joint (JOINTS' order) at a tick, in a16; what they do not say: KILO_JOINT_OFF. False: nothing.
+// Where the commands have each joint (JOINTS' order) at a tick, in a16: the head always, the legs while a stream has
+// them (streams: the reading of that tick says so); what they do not say: kNoKey. False: nothing.
 constexpr int kDriven = sizeof(kilo_joints_t::angle) / sizeof(int16_t);
 constexpr int16_t kNoKey = INT16_MIN;
-bool joints_by_keys(const state::Body& body, const state::Sent& sent, uint16_t tick, double angle[kDriven]);
-// (reading: the TELEMETRY of the same tick, which says whether the keys have the joints)
+bool joints_by_keys(const state::Body& body, const state::Sent& sent, uint16_t tick, bool streams, double angle[kDriven]);
+// (reading: the TELEMETRY of the same tick)
 void joints_check(const state::Body& body, const Joints& joints, const state::Reading& reading, const state::Sent& sent, JointsOff* out);
 
 // Where the head was between two of the board's ticks, as late as the servos follow its keys (deg: pan + left, tilt + nose

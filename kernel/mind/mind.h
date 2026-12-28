@@ -246,6 +246,8 @@ class Mind final : public LinkListener,
   // intent::IntentHost
   void intent_moves() override;
   void own_move(double seconds_long);
+  const ModelNumbers::Loops::Percepts& touches() const { return kilo_.body.numbers.loops.percepts; }
+  void feel();
   void intent_gave_up_down() override;
   bool battery_allows(const char* move, char* why, uint32_t n) override;
   void intent_did(const kilo_rec_intent_t& i, const char* why) override {
@@ -432,6 +434,7 @@ class Mind final : public LinkListener,
   // His sources held against each other (cross/checks.h): what came of the motion sensor, and each check's own.
   void check_reading(const state::Reading& r);
   void check_frame(uint8_t type, const uint8_t* payload, uint8_t len);
+  cross::BoardProto board_proto_;
   cross::BoardClock board_clock_;
   cross::Samples samples_;
   cross::Tilt tilt_;
@@ -440,7 +443,12 @@ class Mind final : public LinkListener,
   engine::Walker walker_;
   tricks::TrickPlayer player_;
   request::Requests req_;  // every move asked (request/request.h): the maker's, the player's, the walker's, the postures
-  perception::Percepts percepts_{kilo_.body.numbers.loops.percepts};
+  kilo_rec_board_down_t down_said_ = {};  // as recorded last
+  perception::OwnMove own_move_;
+  perception::TouchExpected touch_expected_;
+  kilo_rec_touch_expected_t touch_said_ = {};  // as recorded last
+  perception::TouchResidual touch_residual_;
+  perception::Percepts percepts_;
   Body body_;
   behaviour::Runner runner_;
   RunnerHook runner_hook_;

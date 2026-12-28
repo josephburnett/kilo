@@ -1,8 +1,8 @@
 // estimate: which posture Kilo is in, from every TELEMETRY, what the mind last asked for and the attitude
 // the body model has him read in each posture (table.h Table). Its numbers: spec [loops.posture].
 //
-// 1. MOVING while the body's mode is a moving one (STREAM, BOOT) or it has not been at rest for still_ms
-//    (perception/stillness.h Rest). Under the fall reflex (FALLEN) he is judged like any other time.
+// 1. MOVING while the board moves him by itself (state/reading.h board_moves_unfallen) or he has not been at rest for
+//    still_ms (perception/stillness.h Rest), or it is not known, the board's attitude not settled yet. Under the fall reflex (FALLEN) he is judged like any other time.
 // 2. A fallen state from the attitude alone: ON_END (|pitch| folded about 90 deg at least end_deg), ON_BACK
 //    (|roll| over back_deg), ON_LEFT_SIDE or ON_RIGHT_SIDE (|roll| from side_deg; roll + is the right side up:
 //    he lies on his left).

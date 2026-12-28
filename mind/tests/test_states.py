@@ -8,7 +8,7 @@ from built import Tape
 
 def _stream(*parts) -> flight.Stream:
     """(seconds, attitude) of TELEMETRY at 25 Hz, or a message sent (the board's EVENT: received) at that moment."""
-    tape, t, tick = Tape(), 1_000_000, 0
+    tape, t, tick = Tape(), 1_000_000, 1000  # (the board up a while: its attitude has settled)
     for part in parts:
         if not isinstance(part, tuple):
             tape.frame(t, "rx" if isinstance(part, P.Event) else "tx", part)

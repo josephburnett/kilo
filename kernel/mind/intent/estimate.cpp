@@ -1,5 +1,6 @@
 #include "intent/estimate.h"
 #include "proto/kilo_protocol.h"
+#include "state/reading.h"
 
 namespace kilo {
 namespace intent {
@@ -8,7 +9,6 @@ namespace {
 constexpr int32_t kA16 = 16;
 int32_t iabs(int32_t v) { return v < 0 ? -v : v; }
 int32_t imax(int32_t a, int32_t b) { return a > b ? a : b; }
-bool moving_mode(uint8_t mode) { return mode == KILO_MODE_STREAM || mode == KILO_MODE_BOOT; }
 }  // namespace
 
 namespace {
@@ -119,7 +119,7 @@ void Estimator::residual(const Sample& s, const Answer& ans) {
 bool Estimator::feed(const Sample& s) {
   settled_ = s.still_us >= (uint64_t)n_.still_ms * 1000u;
   Answer ans;
-  if (moving_mode(s.mode) || !settled_) ans = {State::Moving, 0, 0, 0};
+  if (state::board_moves_unfallen(s.mode) || !settled_) ans = {State::Moving, 0, 0, 0};
   else ans = classify(s.pitch, s.roll, s.cmd == Cmd::None && s.mode == KILO_MODE_LIMP ? Cmd::Limp : s.cmd, resting_);
   residual(s, ans);
   if (!started_) {

@@ -42,7 +42,7 @@ std::vector<Sighted> sighted(const Recording& r) {
   std::vector<Sighted> out;
   over_readings(r, [&](const Replay& over) {
     const perception::Range& x = over.sensed().range;
-    out.push_back({(int64_t)over.reading().at_us, x.last(), x.renewed(), x.mm()});
+    out.push_back({(int64_t)over.reading().heard_us, x.last(), x.renewed(), x.mm()});
   });
   return out;
 }

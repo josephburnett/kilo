@@ -2,6 +2,7 @@
 #include <algorithm>
 #include <array>
 #include "cross/checks.h"
+#include "perception/range.h"
 #include "proto/kilo_streams.h"
 
 namespace kilo {
@@ -127,6 +128,7 @@ struct Gathered {
   std::vector<Sample> samples;
   std::vector<Way> ways;
   std::vector<Attitude> attitudes;
+  perception::Range range{body.numbers};  // (its judgement of what is a reading; its median would add a lag of its own)
   std::vector<Way> ranges;  // (ahead: the reading, mm; pan, tilt: where the beam was, his own turn with the head's)
   std::vector<kilo_rec_motion_t> motions;
   std::vector<std::pair<uint32_t, int64_t>> frames;
@@ -137,29 +139,31 @@ struct Gathered {
   Gathered(const Recording& r, const state::Body& b) : body(b), ls(lags(b.numbers)) {
     joints.told_ms = b.numbers.sources.board.lag_ms;
     joints.said.resize(ls.size());
+    const cross::BoardProto board;  // (the clock is asked for the time alone)
     cross::BoardClock clock;
-    state::Sent sent;
+    state::Sent sent(body.numbers);
     state::Reading reading;
     for (const Item& i : r.items()) {
       if ((i.flags & Item::kOld) && i.msg != KILO_MSG_IMU_RAW) continue;
       if (i.kind == KILO_WALK_RECORD_TX) {
-        if (i.msg == KILO_MSG_POSE || i.msg == KILO_MSG_SET_HEAD)
-          sent.on_sent((uint64_t)i.t_us, i.msg, r.payload(i), (uint8_t)i.len, reading.t);
+        sent.on_sent((uint64_t)i.t_us, i.msg, r.payload(i), (uint8_t)i.len, reading);
       } else if (i.kind == KILO_WALK_RECORD_MOTION) {
         motions.push_back(r.as<kilo_rec_motion_t>(i));
       } else if (i.kind == KILO_WALK_RECORD_FRAME) {
         const auto f = r.as<kilo_rec_frame_t>(i);
         frames.push_back({f.seq, (int64_t)((uint64_t)f.t_us_hi << 32 | f.t_us_lo)});
       } else if (i.kind == KILO_WALK_RECORD_RX && i.msg == KILO_MSG_TELEMETRY) {
-        reading.at_us = (uint64_t)i.t_us;
+        reading.heard_us = (uint64_t)i.t_us;
         reading.count++;
         reading.t = r.as<kilo_telemetry_t>(i);
-        streams::BoardClock::run(body, reading, &clock);
+        streams::BoardClock::run(body, reading, board, &clock);
+        cross::time_reading(clock, &reading);
+        sent.on_reading(reading);
         read(reading, clock, sent);
         const double board = (double)clock.clock.tick() * KILO_TICK_MS / 1000;
         if (!board_s.empty() && board < board_s.back()) board_s.clear(), mind_s.clear(), late_ms.clear();
         board_s.push_back(board), mind_s.push_back((double)clock.taken_us / 1e6);
-        late_ms.push_back((double)((int64_t)reading.at_us - clock.taken_us) / 1000);
+        late_ms.push_back((double)(reading.heard_us - reading.at_us) / 1000);
       } else if (i.kind == KILO_WALK_RECORD_RX && i.msg == KILO_MSG_IMU_RAW && reading.count > 0) {
         Sample s[KILO_IMU_SAMPLES_MAX];
         const int n = cross::samples_of(body.numbers, r.payload(i), i.len, clock, s);
@@ -192,8 +196,9 @@ struct Gathered {
     cross::head_turned(body, sent, (double)tick, (double)tick, pan, tilt);
     const double behind = (body.servo_lag_ms + body.servo_tau_ms) / KILO_TICK_MS;
     ways.push_back({at, pan[0], tilt[0], sent.at((uint16_t)(tick - (int64_t)(behind + 0.5))).ahead_mm});
-    if ((r.t.flags & KILO_TELEMETRY_FLAGS_DIST_FRESH) && r.t.dist_mm > 0 && r.t.dist_mm <= body.numbers.loops.range.max_mm)
-      ranges.push_back({at, pan[0], r.t.pitch / 16.0 - tilt[0], (double)r.t.dist_mm});
+    const double down = r.t.pitch / 16.0 - tilt[0];
+    range.feed((double)at / 1e6, r.t, range.floor_from(down), 0);
+    if (range.reading()) ranges.push_back({at, pan[0], down, (double)range.raw()});
   }
 
   // A joint the keys move, where the board adds nothing of its own.
@@ -204,7 +209,7 @@ struct Gathered {
       const double t = (double)j.m.tick - ls[l] / KILO_TICK_MS;
       const int64_t t0 = (int64_t)floor(t);
       double a[cross::kDriven], b[cross::kDriven];
-      const bool any = cross::joints_by_keys(body, sent, (uint16_t)t0, a) && cross::joints_by_keys(body, sent, (uint16_t)(t0 + 1), b);
+      const bool any = cross::joints_by_keys(body, sent, (uint16_t)t0, true, a) && cross::joints_by_keys(body, sent, (uint16_t)(t0 + 1), true, b);
       for (int k = 0; k < cross::kDriven; k++)
         by[l][(size_t)k] = !any || a[k] == cross::kNoKey || b[k] == cross::kNoKey ? NAN : (a[k] + (t - (double)t0) * (b[k] - a[k])) / 16;
     }

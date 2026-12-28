@@ -108,7 +108,10 @@ are the three of the watch (`watch/stages.h`), the two of the pack
 (`engine/check.h`), the arbiter (`state/owner.h`), which says who has the body,
 and a walk's five: its plan (`engine/solve.h`), how that has him sway and turn,
 how far he leans off it (`engine/sway.h`), the gyro's offset and the heading
-hold (`engine/heading.h`).
+hold (`engine/heading.h`). So are the three of touch: where he should be if nobody touches
+him, and whether a move of his own is why he is not (`perception/touch.h`); how far he is off that; and
+what it is, tilted, picked up, tapped, petted or startled, with what he sees
+(`perception/percepts.h`).
 
 A stage is handed the model's numbers with its inputs. So `python -m kilo.logs
 stages FILE` runs the same code over a recording, says where it now gives
@@ -116,11 +119,20 @@ something else than he recorded, and with `--set` shows what another number
 would have made of the same readings.
 
 His sources are held against each other by four stages (`kernel/mind/cross/checks.h`), which
-watch and record and change nothing he does. When each reading of the
-board was taken, by the mind's clock (`BOARD_CLOCK`). His attitude as the
+watch and record and change nothing he does, but the first: when each reading of the
+board was taken, by the mind's clock (`BOARD_CLOCK`). Every reader goes by
+that time and not by when the mind read it (`state/reading.h`), a play by the
+board's tick itself, which its keys count in. The same stage says when the
+board's attitude is to be believed: for some seconds after the board starts it is
+up to 50 degrees off while its sensor finds level (the board says so itself,
+`SETTLING`; for a recording of an older board the model has how long), and until then
+nobody goes by it: he is in no posture, nothing touches him, nothing is
+compared with the model. His attitude as the
 gyro's samples carry it on from a moment before, less the board's, and the
 accelerometer's up less it while he is still (`TILT_*`). The joints as the
-keys sent have them, less what the board puts out (`JOINTS_*`). How a
+commands have them, less what the board puts out (`JOINTS_*`); where the
+head is, is one belief (`state/pose.h`), carried on a tick at a time as the board does
+it: driven by a stream's keys, else held, else in its posture. How a
 picture should have moved by the gyro and the head, less how it did
 (`SIGHT_*`), on sight's core. What each source is off by, how noisy and how
 late it is, is `[sources]` in the model, each number measured or marked as

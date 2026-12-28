@@ -214,6 +214,7 @@ struct kc_stages_says {
   uint8_t still[3];      // ... the STILL
   uint8_t range[8];      // ... the RANGE
   uint8_t error[8];      // ... the POSTURE_ERROR
+  uint8_t board_down[7]; // ... the BOARD_DOWN
   uint8_t has_pack;              // there is a pack to read, and:
   uint8_t pack_expected[7];      // ... the PACK_EXPECTED
   uint8_t pack_residual[4];      // ... and the PACK_RESIDUAL
@@ -226,7 +227,7 @@ struct kcd_rigid_says {
 };
 
 // ---- what the mind makes of the body's reports (sense.cpp)
-// A reading for the detectors (perception/percepts.h Sample): degrees, deg/s, mm, seconds. What a log does
+// A reading for the percepts: degrees, deg/s, mm, seconds. What a log does
 // not say: has_rates 0; dist_mm 0 (as no echo); mode and flags -1.
 struct kc_sensed {
   double t, pitch, roll, rates[3], dist_mm;
@@ -335,6 +336,9 @@ int kc_replay_owner(const kc_replay* r, kc_owner* out);
 // The events the detectors made of the reading the last call ran the stages on (0: it ran none, or none came): how
 // many, the first `max` of them in out. t: the mind's clock, s. (sense.cpp)
 int kc_replay_felt(const kc_replay* r, kc_percept* out, int max);
+// The loop of touch at that reading, as the payloads of its records: TOUCH_EXPECTED, TOUCH_RESIDUAL (second: it is full, and
+// is one), and how many PERCEPTs, the first `max` in percepts. -1: it did not run.
+int kc_replay_touched(const kc_replay* r, uint8_t* expected, uint8_t* residual, uint8_t* percepts, int max, int* second);
 // ---- what the mind makes of the body's reports (sense.cpp)
 // The detectors over n readings of a log that is no recording (nothing says where the head was held or what was asked),
 // oldest first: how many events, the first `max` of them in out.

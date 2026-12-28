@@ -1438,20 +1438,20 @@ void test_saver_failures() {
            (double)r.body.clock.t / 1e6 - card_newest_s(*card, 1));
   }
   {
-    // no quiet moment: the body in a mode of its own (here CALIB) for 40 s. The card once read, the saves go
+    // no quiet moment: the body in a mode of its own (here BOOT) for 40 s. The card once read, the saves go
     // on meanwhile (the card's core makes them); never read, the loop has no moment to read it in: BEHIND,
     // saying what with.
     FakeCard card;
     CardRig r(cfg, card);
     r.start();
     r.run_ms(3000);
-    r.body.mode = KILO_MODE_CALIB;
+    r.body.mode = KILO_MODE_BOOT;
     r.run_ms(40000);
     CHECKF(!r.saver.behind() && (double)r.body.clock.t / 1e6 - card_newest_s(card, 1) < 1.5, "behind %d",
            (int)r.saver.behind());
     FakeCard card2;
     CardRig r2(cfg, card2);
-    r2.body.mode = KILO_MODE_CALIB;
+    r2.body.mode = KILO_MODE_BOOT;
     r2.start();
     r2.run_ms(40000);
     CHECKF(r2.saver.behind() && !r2.saver.scanned() &&

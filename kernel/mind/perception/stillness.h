@@ -13,7 +13,7 @@
 //   Held    pitch and roll rates under held_dps: a pose held, not a move. The laptop asks, over a recording.
 // moved() is how far the attitude went over a window of the reader's own: the self-measurement's start, a
 // pick-up, the quiet before a tap. calm() is that under the one bound calm_deg over nearly all of the window:
-// what an attitude is learned from, and what ends a pick-up (perception/imu.h).
+// what an attitude is learned from, and what ends a pick-up (perception/percepts.h).
 #ifndef KILO_MIND_PERCEPTION_STILLNESS_H
 #define KILO_MIND_PERCEPTION_STILLNESS_H
 #include <stdint.h>
@@ -36,8 +36,9 @@ class Stillness {
  public:
   // The model's numbers: [loops.still] and [fall] still_dps.
   explicit Stillness(const ModelNumbers& n) : n_(n.loops.still), rest_a16_(n.fall.still_dps * 16) {}
-  // Every TELEMETRY (at_us: its arrival), before anything that reads it.
-  void on_telemetry(uint64_t at_us, const kilo_telemetry_t& t);
+  // Every TELEMETRY (at_us: when it was taken), before anything that reads it. settled: its attitude is to be believed
+  // (state/reading.h); while it is not, nothing is said that needs one: not Floor, not moved(), not calm().
+  void on_telemetry(uint64_t at_us, const kilo_telemetry_t& t, bool settled = true);
 
   // The last reading was still by this bound.
   bool still(Still s) const { return run_[(int)s].readings != 0; }

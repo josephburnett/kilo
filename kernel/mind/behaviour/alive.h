@@ -43,7 +43,7 @@
 // [alive]); a pose past either is scaled down until it fits. The looks
 // stay above kLookTiltLoDeg: the beam then meets the floor beyond the still
 // guard's BLUE (guard.h), and the guard takes the look's tilt from the trick
-// (Mind::head_tilt_now).
+// (state/pose.h).
 //
 // Sitting (SIT latched): each move is a short trick off SIT (kSitMoves): a
 // lean to one side (the front knees and shoulders against each other), the

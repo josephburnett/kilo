@@ -2,7 +2,7 @@
 // and battery_now of the control loop, the watch's three, self_motion of sight), with the model's numbers as they are or others. It takes
 // the recording's records one by one, in their order: the TELEMETRY, EVENTs and HELLOs received, and PRIOR, which
 // lies after the TELEMETRY it was first told with and before the next frame received or sent; so a TELEMETRY is run
-// once the next of them has come, or at finish(). Of the frames sent POSE and SET_HEAD count (state/pose.h Sent). A POSTURE or a PACK_STATE record lies after what it was made of; of a
+// once the next of them has come, or at finish(). Of the frames sent those state/pose.h Sent takes count. A POSTURE or a PACK_STATE record lies after what it was made of; of a
 // PACK_STATE's making only the time is taken, for the pack at rest's window moves on with it; of a POSTURE only what
 // was asked, in a recording from before PRIOR (its head and its lying are not told then).
 // The watch (play_expect, play_residual, play_judge) runs at each EXPECTED, on what it ran on: the path of the last
@@ -14,8 +14,8 @@
 // (record/plays.h watched()).
 // The pack against the model (power/draw.h) runs with every TELEMETRY after the battery, on who has the body (light
 // sleep); the posture asked is PRIOR's, before PRIOR the last SET_POSTURE sent.
-// The detectors of touch and of what is near (perception/percepts.h) run after the estimate, as in the mind: felt().
-// When they stand down for his own moves no record says, so a move of his may give an event Kilo did not have.
+// The loop of touch and what he sees (perception/touch.h, percepts.h) run after the estimate, as in the mind: felt(). The moves
+// of his own that the mind said are OWN_MOVE's; a recording from before it has them of its postures and looks.
 // The arbiter runs at each TURN and each WANT, on the last reading: owner(). A recording from before TURN has its turns
 // made of what else it says (turns.h).
 // The checks of his sources against each other (cross/checks.h) run on the frames as they come: board_clock and tilt_check
@@ -25,11 +25,13 @@
 // each run against the one before it: moved().
 #ifndef KILO_HOST_CORE_REPLAY_H
 #define KILO_HOST_CORE_REPLAY_H
+#include <stddef.h>
 #include <stdio.h>
 #include <string.h>
 #include "cross/checks.h"
 #include "engine/walk_records.h"
 #include "perception/percepts.h"
+#include "perception/touch.h"
 #include "power/battery.h"
 #include "power/draw.h"
 #include "proto/kilo_streams.h"
@@ -47,7 +49,7 @@ class Replay {
   // A record (kind: enum walk_record; data: its payload). True: the stages ran, on reading().
   bool feed(uint8_t kind, uint64_t t_us, const uint8_t* data, uint32_t n) {
     moved_ = false;
-    felt_ = nullptr;
+    felt_ = false;
     checked_ = {};
     check(kind, t_us, data, n);
     told_owner_ = ruled_ = false;
@@ -68,7 +70,10 @@ class Replay {
     reading_ = next_;
     said_.at_us = reading_.at_us;
     streams::StateEstimate::run(body_, reading_, prior_, sent_, &sensed_);
-    felt_ = &percepts_.update(reading_.t, (double)reading_.at_us / 1e6, sensed_.range, sensed_.approach, sensed_.still);
+    streams::TouchExpect::run(body_, reading_, sensed_, own_move_, percepts_, &touch_expected_);
+    streams::TouchResidual::run(body_, reading_, sensed_, touch_expected_, &touch_residual_);
+    streams::Percepts::run(body_, reading_, sensed_, touch_expected_, touch_residual_, &percepts_);
+    felt_ = true;
     streams::BatteryNow::run(body_, reading_, said_, &battery_);
     state::Prior asked = prior_;
     if (!told_) asked.asked = goal_;
@@ -98,8 +103,11 @@ class Replay {
   uint8_t load() const { return load_; }  // power/draw.h load_of at reading(), on USB power too
   const power::PackExpected& pack_expected() const { return pack_expected_; }
   const power::PackResidual& pack_residual() const { return pack_residual_; }
-  // The events the detectors made of the reading the stages ran on with the last record fed; null: they did not run.
-  const perception::PerceptEvents* felt() const { return felt_; }
+  // The loop of touch, and what he saw: true when it ran with the last record fed, on reading().
+  bool felt() const { return felt_; }
+  const perception::Percepts& percepts() const { return percepts_; }
+  const perception::TouchExpected& touch_expected() const { return touch_expected_; }
+  const perception::TouchResidual& touch_residual() const { return touch_residual_; }
 
   // The checks that ran on the last record fed; null: that one did not, or had nothing to say.
   struct Checked {
@@ -190,17 +198,20 @@ class Replay {
     const uint8_t type = data[0];
     data += 2;  // type, seq
     n -= 2;
+    if (type == KILO_MSG_HELLO && n > offsetof(kilo_hello_t, proto_minor)) board_.minor = data[offsetof(kilo_hello_t, proto_minor)];
     if (type == KILO_MSG_TELEMETRY && n != 0) {
       state::Reading r;
-      r.at_us = t_us;
+      r.heard_us = t_us;
       r.count = (waiting_ ? next_ : reading_).count + 1;
       memcpy(&r.t, data, n < sizeof r.t ? n : sizeof r.t);
-      streams::BoardClock::run(body_, r, &clock_);
+      streams::BoardClock::run(body_, r, board_, &clock_);
+      cross::time_reading(clock_, &r);
+      timed_ = {r.at_us, r.settled};
       checked_.clock = &clock_;
       samples_.add(cross::sample_of(r.t, clock_.clock.tick(), clock_.taken_us));
       streams::TiltCheck::run(body_, r, samples_, clock_, &tilt_);
       if (tilt_.any()) checked_.tilt = &tilt_;
-    } else if (type == KILO_MSG_IMU_RAW && clock_.at_us != 0) {
+    } else if (type == KILO_MSG_IMU_RAW && clock_.heard_us != 0) {
       cross::Sample s[KILO_IMU_SAMPLES_MAX];
       const int k = cross::samples_of(body_.numbers, data, n, clock_, s);
       for (int i = 0; i < k; i++) samples_.add(s[i]);
@@ -245,6 +256,16 @@ class Replay {
     const watch::Expected e0 = expected_;
     const watch::Residual r0 = residual_;
     const watch::Judged j0 = judged_;
+    if (e.flags & KILO_EXPECTED_FLAGS_ASIDE) {  // compared beside a newer one: nothing of it is kept (watch/watch.h aside())
+      watch::Expected x;
+      watch::Residual y;
+      streams::PlayExpect::run(body_, path_, at, reading, e0, &x);
+      if (!x.any) return true;
+      streams::PlayResidual::run(body_, at, reading, x, r0, &y);
+      saw_ = {watch::expected_record(path_, at, x), watch::residual_record(at, y), watch::judged_record(at, watch::Judged())};
+      saw_.e.flags |= KILO_EXPECTED_FLAGS_ASIDE;
+      return watched_ = true;
+    }
     streams::PlayExpect::run(body_, path_, at, reading, e0, &expected_);
     if (!expected_.any) return true;
     streams::PlayResidual::run(body_, at, reading, expected_, r0, &residual_);
@@ -360,13 +381,22 @@ class Replay {
     }
     watched_ = false;
     if (walk_record(kind, data, n) || watch_record(kind, data, n)) return false;
+    if (kind == KILO_WALK_RECORD_OWN_MOVE && n >= sizeof(kilo_rec_own_move_t)) {
+      const bool ran = finish();  // (said after the reading before it)
+      kilo_rec_own_move_t m;
+      memcpy(&m, data, sizeof m);
+      own_moves_ = true;
+      own_move_.comes((double)t_us / 1e6, m.for_ms / 1000.0);
+      return ran;
+    }
+    if (kind == KILO_WALK_RECORD_TOUCH_EXPECTED || kind == KILO_WALK_RECORD_TOUCH_RESIDUAL || kind == KILO_WALK_RECORD_PERCEPT) return finish();
     if (kind == KILO_WALK_RECORD_PRIOR && n >= sizeof prior_) {
       memcpy(&prior_, data, sizeof prior_);
       told_ = true;
       return false;
     }
     if (kind == KILO_WALK_RECORD_STILL || kind == KILO_WALK_RECORD_RANGE || kind == KILO_WALK_RECORD_APPROACH ||
-        kind == KILO_WALK_RECORD_POSTURE_ERROR || kind == KILO_WALK_RECORD_PACK_EXPECTED)
+        kind == KILO_WALK_RECORD_POSTURE_ERROR || kind == KILO_WALK_RECORD_BOARD_DOWN || kind == KILO_WALK_RECORD_PACK_EXPECTED)
       return finish();
     if (kind == KILO_WALK_RECORD_POSTURE) {
       const bool ran = finish();
@@ -390,9 +420,10 @@ class Replay {
         memcpy(&p, data + 2, sizeof p);
         goal_ = (uint8_t)intent::cmd_of_posture(p.posture);
       }
-      if (data[0] != KILO_MSG_POSE && data[0] != KILO_MSG_SET_HEAD) return false;
+      if (!state::Sent::takes(data[0])) return false;
       const bool ran = told_ && finish();  // (no PRIOR yet: what was asked may still come)
-      sent_.on_sent(t_us, data[0], data + 2, (uint8_t)(n - 2), waiting_ ? next_.t : reading_.t);
+      if (!own_moves_) moves_by(data[0], t_us, data + 2, n - 2);
+      sent_.on_sent(t_us, data[0], data + 2, (uint8_t)(n - 2), waiting_ ? next_ : reading_);
       return ran;
     }
     if (kind != KILO_WALK_RECORD_RX || n < 2) return false;
@@ -402,12 +433,13 @@ class Replay {
     n -= 2;
     said_.at_us = t_us;
     if (type == KILO_MSG_TELEMETRY && n != 0) {
-      next_.at_us = t_us;
+      next_.at_us = timed_.at_us, next_.heard_us = t_us, next_.settled = timed_.settled;  // (check() has it first)
       next_.count = reading_.count + 1;
       next_.t = {};  // (what an older board did not send reads as 0)
       memcpy(&next_.t, data, n < sizeof next_.t ? n : sizeof next_.t);
       waiting_ = true;
       readings_[heard_++ % kReadings] = next_;
+      sent_.on_reading(next_);
     } else if (type == KILO_MSG_EVENT && n == sizeof(kilo_event_t)) {
       kilo_event_t e;
       memcpy(&e, data, sizeof e);
@@ -421,6 +453,22 @@ class Replay {
       hello_asked_ = false;
     }
     return ran;
+  }
+  // In a recording from before OWN_MOVE: the postures and the looks its mind said the same of, by their frames. (Its tricks'
+  // are a stream, which says itself that the board moves him.)
+  void moves_by(uint8_t type, uint64_t t_us, const uint8_t* data, uint32_t n) {
+    const auto& touches = body_.numbers.loops.percepts;
+    if (type == KILO_MSG_SET_POSTURE && n >= sizeof(kilo_set_posture_t)) {
+      if (postured_[0] == data[1] && postured_[1] == data[3]) return;  // (refreshed)
+      postured_[0] = data[1], postured_[1] = data[3];
+      own_move_.comes((double)t_us / 1e6, touches.posture_move_s);
+    } else if (type == KILO_MSG_SET_HEAD && n >= sizeof(kilo_set_head_t)) {
+      kilo_set_head_t h;
+      memcpy(&h, data, sizeof h);
+      if (looked_[0] == h.pan && looked_[1] == h.tilt) return;
+      looked_[0] = h.pan, looked_[1] = h.tilt;
+      own_move_.comes((double)t_us / 1e6, touches.look_move_s);
+    }
   }
   void picture(const uint8_t* data, uint32_t n) {
     kilo_rec_picture_t h;
@@ -455,11 +503,17 @@ class Replay {
   power::PackResidual pack_residual_;
   uint8_t load_ = KILO_PACK_LOAD_LIMP;
   uint8_t goal_ = KILO_ESTIMATE_CMD_NONE;  // the last SET_POSTURE's, as PRIOR has it
-  perception::Percepts percepts_{body_.numbers.loops.percepts};
-  const perception::PerceptEvents* felt_ = nullptr;
+  perception::OwnMove own_move_;
+  bool own_moves_ = false;  // the recording says them (OWN_MOVE)
+  uint8_t postured_[2] = {0xFF, 0xFF};
+  int16_t looked_[2] = {KILO_HEAD_NOT_HELD, KILO_HEAD_NOT_HELD};
+  perception::TouchExpected touch_expected_;
+  perception::TouchResidual touch_residual_;
+  perception::Percepts percepts_;
+  bool felt_ = false;
   state::Reading reading_, next_;
   state::Prior prior_ = {};
-  state::Sent sent_;
+  state::Sent sent_{body_.numbers};
   power::BoardSaid said_;
   bool waiting_ = false, told_ = false, had_hello_ = false, hello_asked_ = false;
   watch::Path path_;
@@ -492,7 +546,12 @@ class Replay {
   vision::SelfMotionWork work_;
   vision::SelfMotionResult motion_ = {};
   Checked checked_;
+  cross::BoardProto board_;
   cross::BoardClock clock_;
+  struct {
+    uint64_t at_us;
+    bool settled;
+  } timed_ = {};  // the TELEMETRY being fed
   cross::Samples samples_;
   cross::Tilt tilt_;
   cross::JointsOff joints_;

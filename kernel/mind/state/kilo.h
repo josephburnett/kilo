@@ -71,7 +71,7 @@ struct Now {
   camera::State camera;
   Want want;
   Owner owner;
-  explicit Now(const Body& b) : battery(b.numbers, b.battery), sensed(b, b.numbers) {}
+  explicit Now(const Body& b) : battery(b.numbers, b.battery), sensed(b, b.numbers), sent(b.numbers) {}
 };
 
 // Kilo's posture as it is recorded (spec now_posture): what he is and what was asked, in one.
@@ -80,15 +80,13 @@ kilo_now_posture_t posture_now(const Now& now);
 bool differs(const kilo_now_posture_t& a, const kilo_now_posture_t& b);
 
 // Kilo now, as a move starts from him: the joints the posture asked of him gives (what he was given last; STANCE: STAND's
-// legs), what he stands on in it, and the attitude he reads. False: nothing says where his joints are (a walk or a
+// legs), but the head's where it is (sent: state/pose.h, the one place that has it; null: not known), what he stands on
+// in it, and the attitude he reads. False: nothing says where his joints are (a walk or a
 // trick has them, he fell, he is limp).
-bool moment_now(const Asked& asked, const Reading& reading, Moment* out);
+bool moment_now(const Asked& asked, const Reading& reading, const Sent* sent, Moment* out);
 // The posture he is in (enum posture STAND, SIT, REST): as the estimate has him; while it cannot tell (he moves), the
 // one he was last asked into, and standing while he walks or nothing was asked. 0: another one (the calibration's).
 uint8_t posture_at(const Now& now);
-// Where his head's tilt is by what it was told, degrees, nose up +: a playing trick's keys, else the SET_HEAD that
-// holds it, else the posture asked.
-double head_tilt(const Now& now);
 
 struct Kilo {
   Body body;

@@ -1,7 +1,7 @@
 // range: how far off what is ahead of his nose is: one percept, the one filter of the distance sensor and the
 // one definition of the zones, part of what the stage state_estimate makes (Kilo::now.sensed.range,
 // state/sensed.h), which knows where the floor is in view and is told how much room his walk needs. The guard
-// (guard/guard.h) acts on the zones; the percepts (perception/ultrasonic.h) make their events of it.
+// (guard/guard.h) acts on the zones; the percepts (perception/percepts.h) make their events of it.
 // Its numbers: spec [loops.range].
 //
 // 1. The filter. The board measures every 80 ms (12.5 Hz, TELEMETRY flag DIST_FRESH). Only fresh readings
@@ -46,9 +46,9 @@ class Range {
   // ultrasonic_floor_tilt_deg or less); readings from the return on are the floor (the sensor
   // ultrasonic_height_mm above it standing).
   double floor_from(double tilt_down_deg) const;
-  // One TELEMETRY: its range, whether it is a new reading, from where on a reading is the floor (0: no floor
-  // in view; < 0: every reading), and the room a forward walk needs now. t in seconds.
-  void feed(double t, uint16_t raw_mm, bool fresh, double floor_mm, double ahead_mm);
+  // One TELEMETRY: from where on a reading of the sensor is the floor (0: no floor in view; < 0: every reading), and
+  // the room a forward walk needs now. t in seconds.
+  void feed(double t, const kilo_telemetry_t& m, double floor_mm, double ahead_mm);
 
   bool has() const { return has_; }
   double mm() const { return mm_; }
@@ -65,6 +65,9 @@ class Range {
     return echo_.any && t - echo_.at <= within_s;
   }
 
+  // The last feed brought a reading, raw() mm: an echo, not the floor's, near enough to be one. (Whoever needs the moment
+  // of it and not the range: learn/lag.h.)
+  bool reading() const { return fresh_ && last_ == Seen::Reading; }
   uint16_t raw() const { return raw_; }
   Seen last() const { return last_; }
   bool close_hold() const { return hold_; }  // no echo after something near: holding the range
@@ -95,6 +98,7 @@ class Range {
   bool has_ = false;
   double mm_ = 0;
   uint16_t raw_ = 0;
+  bool fresh_ = false;
   uint32_t readings_ = 0, dropouts_ = 0, floor_ = 0;
   Seen last_ = Seen::None;
   bool hold_ = false;

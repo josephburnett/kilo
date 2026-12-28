@@ -44,9 +44,10 @@ class Worker {
   const Reduced* reduced(uint32_t k) const { return reduced_.back(k); }
 
   // ---- the loop's side ----
-  // A sample of the motion sensor; a POSE or SET_HEAD sent, with the last reading then: what the pictures are held to.
-  void heard(const cross::Sample& s);
-  void said(uint8_t type, const uint8_t* payload, uint8_t len, const kilo_telemetry_t& now);
+  // A sample of the motion sensor (r: the reading, when it is one's); a frame sent that says where the joints are to be
+  // (state::Sent), with the last reading then: what the pictures are held to. One that finds no room is counted (SHED).
+  void heard(const cross::Sample& s, const state::Reading* r = nullptr);
+  void said(uint64_t at_us, uint8_t type, const uint8_t* payload, uint8_t len, const state::Reading& now);
   // Every small record waiting, and at most one part of a picture. unsaved_seq, card_pct: Recorder::admit's.
   void record(record::Recorder& rec, uint64_t now_us, uint32_t unsaved_seq, uint32_t card_pct);
   // Nothing more to be done by the worker (a restart comes; maintenance: until it is over): idle() once the frame
@@ -67,10 +68,11 @@ class Worker {
 
   // One thing from the body link, for sight's core.
   struct FromBody {
-    uint8_t type = 0;  // of a frame sent; 0: a sample
+    uint8_t type = 0;  // of a frame sent; 0: a sample, of a reading when `now` is one
+    uint64_t at_us = 0;
     uint8_t len = 0;
     uint8_t payload[sizeof(kilo_pose_t)] = {};
-    kilo_telemetry_t now = {};
+    state::Reading now;
     cross::Sample sample;
   };
   void take_body();
@@ -83,9 +85,9 @@ class Worker {
   stream::Channel<Reduced, 4> reduced_;  // a loop held up for three frames loses none
   stream::Channel<SelfMotionResult, 4> motion_;
   stream::Channel<Packed, 1> raw_;
-  stream::Channel<FromBody, 256> body_;  // 1.5 s of all there is; what finds no room is a gap in the samples, and says nothing
+  stream::Channel<FromBody, 256> body_;  // 1.5 s of all there is; what finds no room: lost_
   cross::Samples samples_;               // the worker's own, of what came through it
-  state::Sent sent_;
+  state::Sent sent_{numbers_};
   cross::Sight sight_;
   SelfMotionWork work_;
   stream::Every raw_every_{numbers_.loops.sight.raw_every_s * 1000000ull};
@@ -97,6 +99,9 @@ class Worker {
   uint32_t reduced_at_ = 0, raw_at_ = 0;  // the loop's from here on
   stream::Every blocks_every_{numbers_.loops.sight.blocks_every_s * 1000000ull};
   stream::Ledger ledger_;
+  // What found no room in body_, samples and frames sent, since the boot; and as recorded last.
+  uint32_t lost_[2] = {}, lost_said_[2] = {};
+  FromBody* claim_body(bool sent);
 };
 
 }  // namespace vision

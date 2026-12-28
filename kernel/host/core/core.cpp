@@ -142,6 +142,9 @@ int says_of(const kc_replay* r, bool ran, kc_stages_says* o) {
   const kilo_rec_posture_error_t error = kilo::state::posture_error_record(r->run.reading(), s);
   static_assert(sizeof error == sizeof o->error, "core.h's rec_posture_error");
   memcpy(o->error, &error, sizeof error);
+  const kilo_rec_board_down_t down = kilo::state::board_down_record(r->run.reading(), s);
+  static_assert(sizeof down == sizeof o->board_down, "core.h's rec_board_down");
+  memcpy(o->board_down, &down, sizeof down);
   o->level = b.level;
   o->tired = b.tired;
   o->board_low = b.board_low;

@@ -101,7 +101,7 @@ void Range::filter(double t, uint16_t raw_mm, bool fresh, double floor_mm) {
   if (ranged_.settle(n_.min_readings)) {
     mm_ = ranged_.mm;
     has_ = true;
-    renewed_ = last_ == Seen::Reading && fresh;
+    renewed_ = reading();
   } else if (hold_) {
     // no echo after something very close: the last range holds (close_hold_s)
   } else if (ranged_.n == 0 || (has_ && t - ranged_.pts[ranged_.n - 1].t > n_.stale_s)) {
@@ -110,15 +110,16 @@ void Range::filter(double t, uint16_t raw_mm, bool fresh, double floor_mm) {
   // one reading left in the window: the last range holds until stale_s
 }
 
-void Range::feed(double t, uint16_t raw_mm, bool fresh, double floor_mm, double ahead_mm) {
+void Range::feed(double t, const kilo_telemetry_t& m, double floor_mm, double ahead_mm) {
+  fresh_ = (m.flags & KILO_TELEMETRY_FLAGS_DIST_FRESH) != 0;
   if (!started_) {
     started_ = true;
     seen_t_ = t;
   }
-  filter(t, raw_mm, fresh, floor_mm);
+  filter(t, m.dist_mm, fresh_, floor_mm);
   ahead_ = next_zone(ahead_, has_, mm_, ahead_mm, n_.near_mm, n_.ahead_exit_mm, n_.near_exit_mm);
   stand_ = next_zone(stand_, has_, mm_, n_.stand_blue_mm, n_.stand_red_mm, n_.stand_blue_exit_mm, n_.stand_red_exit_mm);
-  if (fresh && last_ == Seen::Reading) seen_t_ = t;
+  if (reading()) seen_t_ = t;
   if (has_) clear_ = clear_ ? mm_ >= n_.clear_exit_mm : mm_ > n_.clear_mm;
   else if (t - seen_t_ >= n_.clear_no_echo_s) clear_ = true;
 }

@@ -172,10 +172,12 @@ class Requests final : public engine::BatteryJudge, public MoveEnds, public stat
   // ... and the self-measurement, stopped when a laptop takes the body.
   void set_measure(measure::Measure* measure) { measure_ = measure; }
   // What he is (Kilo::now.sensed), for the rule while he is down; and what is asked of him (Kilo::now.asked),
-  // told who asked and how each play ended. Without them nobody is down and nothing is told.
-  void set_posture(const state::Sensed* sensed, state::Asking* asked) {
+  // told who asked and how each play ended; and what was sent (Kilo::now.sent), for where his head is as a move begins.
+  // Without them nobody is down, nothing is told and the head is the posture's.
+  void set_posture(const state::Sensed* sensed, state::Asking* asked, const state::Sent* sent = nullptr) {
     sensed_ = sensed;
     asking_ = asked;
+    sent_ = sent;
   }
 
   // The one entry: start what r asks, or refuse it; recorded either way.
@@ -296,6 +298,7 @@ class Requests final : public engine::BatteryJudge, public MoveEnds, public stat
   behaviour::Alive* alive_ = nullptr;
   const state::Sensed* sensed_ = nullptr;
   state::Asking* asking_ = nullptr;
+  const state::Sent* sent_ = nullptr;
   measure::Measure* measure_ = nullptr;
   const state::Reading& reading_;
   state::Want& want_;

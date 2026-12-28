@@ -1,6 +1,7 @@
 // The library's calls for what the mind makes of the body's reports (core.h): the detectors over a log, on what
 // the stage state_estimate makes of it, and what the states are called.
 #include <stdio.h>
+#include <string.h>
 #include "core.h"
 #include "intent/estimate.h"
 #include "perception/percepts.h"
@@ -58,48 +59,59 @@ void put(const perception::PerceptEvent& e, kc_percept* o) {
 extern "C" {
 
 int kc_replay_felt(const kc_replay* r, kc_percept* out, int max) {
-  const perception::PerceptEvents* ev = r->run.felt();
-  if (ev == nullptr) return 0;
-  for (int j = 0; j < ev->n && j < max; j++) put(ev->e[j], &out[j]);
-  return ev->n;
+  if (!r->run.felt()) return 0;
+  const perception::PerceptEvents& ev = r->run.percepts().events();
+  for (int j = 0; j < ev.n && j < max; j++) put(ev.e[j], &out[j]);
+  return ev.n;
+}
+
+int kc_replay_touched(const kc_replay* r, uint8_t* expected, uint8_t* residual, uint8_t* percepts, int max, int* second) {
+  if (!r->run.felt()) return -1;
+  const uint16_t tick = r->run.reading().t.tick;
+  const kilo_rec_touch_expected_t e = r->run.touch_expected().record(tick);
+  memcpy(expected, &e, sizeof e);
+  memcpy(residual, &r->run.touch_residual().second, sizeof(kilo_rec_touch_residual_t));
+  *second = r->run.touch_residual().due ? 1 : 0;
+  const int n = r->run.percepts().events().n;
+  for (int i = 0; i < n && i < max; i++) {
+    const kilo_rec_percept_t p = r->run.percepts().record(i, tick);
+    memcpy(percepts + (size_t)i * sizeof p, &p, sizeof p);
+  }
+  return n;
 }
 
 int kc_percepts(const kc_sensed* in, int n, kc_percept* out, int max) {
   const state::Body body(power::spec_moves());
-  perception::Percepts p(body.numbers.loops.percepts);
   state::Sensed sensed(body, body.numbers);
+  perception::TouchExpected expected;
+  perception::TouchResidual residual;
+  perception::Percepts p;
   const state::Prior prior = {};  // (what was asked and what was commanded, such a log does not say; a recording: kc_replay_felt)
   const state::Sent sent;
+  const perception::OwnMove own;
   bool marks_fresh = false;       // the board has been seen to say which readings are new
   int k = 0;
   for (int i = 0; i < n; i++) {
     const kc_sensed& r = in[i];
-    perception::Sample s = {};
-    s.t = r.t;
-    s.pitch = r.pitch;
-    s.roll = r.roll;
-    s.has_rates = r.has_rates != 0;
-    for (int j = 0; j < 3; j++) s.rates[j] = r.rates[j];
-    s.mode = r.mode;
-    s.has_flags = r.flags >= 0;
-    s.flags = s.has_flags ? (uint16_t)r.flags : (uint16_t)0;
-    const bool fresh = (s.flags & KILO_TELEMETRY_FLAGS_DIST_FRESH) != 0;
-    marks_fresh = marks_fresh || fresh;
+    const uint16_t flags = r.flags >= 0 ? (uint16_t)r.flags : (uint16_t)KILO_TELEMETRY_FLAGS_SERVOS_POWERED;
+    marks_fresh = marks_fresh || (flags & KILO_TELEMETRY_FLAGS_DIST_FRESH) != 0;
     state::Reading reading;
-    reading.at_us = (uint64_t)(r.t * 1e6 + 0.5);
+    reading.at_us = reading.heard_us = (uint64_t)(r.t * 1e6 + 0.5);
+    reading.settled = true;  // (when its board started is not known)
     reading.count = (uint32_t)i + 1;
     kilo_telemetry_t& m = reading.t;
     m = {};
     m.pitch = a16(r.pitch);
     m.roll = a16(r.roll);
-    m.rate_pitch = a16(s.rates[0]);
-    m.rate_roll = a16(s.rates[1]);
-    m.rate_yaw = a16(s.rates[2]);
+    if (r.has_rates != 0) m.rate_pitch = a16(r.rates[0]), m.rate_roll = a16(r.rates[1]), m.rate_yaw = a16(r.rates[2]);
     m.dist_mm = r.dist_mm > 0 ? (uint16_t)r.dist_mm : (uint16_t)0;
-    m.flags = (uint16_t)(s.flags | (marks_fresh ? 0 : KILO_TELEMETRY_FLAGS_DIST_FRESH));
-    m.mode = (uint8_t)r.mode;
+    m.flags = (uint16_t)(flags | (marks_fresh ? 0 : KILO_TELEMETRY_FLAGS_DIST_FRESH));
+    m.mode = r.mode >= 0 ? (uint8_t)r.mode : (uint8_t)KILO_MODE_IDLE;
     streams::StateEstimate::run(body, reading, prior, sent, &sensed);
-    const perception::PerceptEvents& ev = p.update(s, sensed.range, sensed.approach, sensed.still);
+    streams::TouchExpect::run(body, reading, sensed, own, p, &expected);
+    streams::TouchResidual::run(body, reading, sensed, expected, &residual);
+    streams::Percepts::run(body, reading, sensed, expected, residual, &p);
+    const perception::PerceptEvents& ev = p.events();
     for (int j = 0; j < ev.n; j++, k++)
       if (k < max) put(ev.e[j], &out[k]);
   }

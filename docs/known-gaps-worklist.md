@@ -436,18 +436,6 @@ Where the code is not yet one path, one model and one stream.
       where the board takes a stream (not into or out of the calibration
       pose); it changes how he gets there, so the owner's yes.
 
-40. **What reads the board's readings goes by when the mind read them.**
-    - Gap: when each reading was taken is known now (`BOARD_CLOCK`, `cross::BoardClock`:
-      its tick, on the arrival of the least delayed frame), and the checks of
-      one source against another go by it. The stillness, the range, the
-      approach and the watch still go by the arrival, 0.8 ms later in the
-      middle, up to 10 ms in a pass that is held up, and in 22 of 45 boots
-      now and then more than a tick (boot 28: 77 of its seconds). From the
-      board's tick to the first byte the mind can read is in neither.
-    - Why: a lag learned from the arrival includes the mind's own delay.
-    - To close: `state::Reading` carries the time it was taken and its readers
-      go by that; the constant part from the camera's lag against a lamp.
-
 42. **Python still computes what the mind should.**
     - Gap: the laptop's Python that works things out and does not only ask,
       tabulate and draw. The trick recordings' reader (`logs/trickrec.py`)
@@ -671,7 +659,8 @@ Where the code is not yet one path, one model and one stream.
       the accelerometer, its joints against the keys, the picture against the
       gyro and the head. Unmeasured: the distance sensor's offset and lag, the
       pack's offset, the remote's lag, the Pi's flag's voltage, everything of
-      the camera but its clock. The distance sensor is held against his walk
+      the camera but its clock, and how long from the board's tick to the
+      first byte the mind can read (every source on the board shares it). The distance sensor is held against his walk
       only while he judges an approach (`APPROACH`), the pack against
       nothing. What the owner reports is recorded as text and reconciled by
       hand. None of the checks has run on Kilo.
@@ -789,26 +778,34 @@ Where the code is not yet one path, one model and one stream.
       score per number from it; the constants still in code moved beside
       the others.
 
-80. **What counts as still is chosen, not measured.**
-    - Gap: the bounds of `[loops.still]` and `[fall] still_dps` were set by
-      hand; the gyro's own noise when nothing moves him, on a floor and in
-      a hand, has not been taken from the recordings.
+80. **How still a hand can hold him is known from 49 seconds.**
+    - Gap: the bounds of `[loops.still]` stand to the gyro's own noise as
+      measured there (154 minutes of him lying limp in 29 boots). To a hand
+      they stand on ten holds of him limp, 49 s in all, and one of those (boot 43, at
+      2634 s) stayed under `floor_dps` for 1.96 s, a hair under the 2 s after
+      which he gets up by himself. Whether that was a hand or the floor no
+      record says. `floor_drift_deg`, `calm_deg` and `measure_moved_deg`
+      are chosen.
     - Why: too loose, he gets up in a hand or learns an offset from a
       turn; too tight, he lies waiting.
-    - To close: the rates and the drift of the recorded stretches known to
-      be on the floor and in a hand, each bound set between them.
+    - To close: he limp in a hand held as still as one can, a minute, on his
+      side and on his back, said so as it is done; then the longest stretch
+      under `floor_dps` against `[loops.righting]` `lie_ms`, and how far he
+      drifted.
 
-81. **The guard's margin over the delays stands for nothing measured.**
-    - Gap: the way he goes before a stop begins is the sum of the delays
-      in the model (two readings, the link, the keys already sent, the
-      servos) plus `[loops.guard] react_margin_ms`, which nothing asks
-      for. The reading's own age when it is sent, and the walk's step at
-      that moment, are in no number.
+81. **The guard allows 50 ms more than his delays, and how old a distance is is not known.**
+    - Gap: `[loops.guard] react_margin_ms` stands on top of the delays in the
+      model (two readings, the link, the keys already sent, the servos). In the
+      five stops in the recordings that say (boots 19, 21, 26, 31, 35) those
+      delays cover it: 120 to 140 ms from the first reading under blue to
+      the first key a stop could change, against 150. What no recording says
+      is how old a distance is when the board takes it, how far he then stood
+      from it, and the walk's step at that moment.
     - Why: too long, he stops for what is not in his way; too short, he
       walks into it.
-    - To close: from recordings of him walking at a wall, the range when it
-      crosses, when the feet slow and where he stands; the margin becomes
-      what is missing, or goes.
+    - To close: he walks square at a flat wall from 1.5 m, trot and walk,
+      three times each, the wall's distance taped where he stops: the
+      distance sensor's lag, then the margin 0 or what is left over.
 
 83. **Records that hold a copy of the board's reading.**
     - Gap: POSTURE (`pitch`, `roll`, `reflex`) repeats what TELEMETRY
@@ -921,17 +918,6 @@ Where the code is not yet one path, one model and one stream.
     - Why: whether a get-up works is decided there.
     - To close: item 68; the servos' speed under load.
 
-143. **The percepts are not run again over a recording.**
-    - Gap: what he perceived (`PERCEPT`) and when the mind had the percepts of
-      touch look away for a move of his own (`OWN_MOVE`) are recorded, but
-      `kilo.logs stages` does not yet run the percepts over the recorded
-      readings and compare. No boot of Kilo's has them yet
-      (`host.walk_format` 22).
-    - Why: a threshold of the percepts cannot be tried on what he recorded
-      and held against what he felt then.
-    - To close: the percepts a stage, or run as one by `kilo.logs stages`,
-      with `OWN_MOVE` an input, and its events compared with `PERCEPT`.
-
 144. **The camera's state runs without a budget or a time.**
     - Gap: it is the one part of the mind that makes a stream and is no
       stage (`protocol/streams.toml` `[parts]`). The board's steps have a
@@ -991,19 +977,18 @@ Where the code is not yet one path, one model and one stream.
       grows a quarter of a second a run, a design that loads him less, or
       dropped.
 
-163. **Two readings between two passes are judged as one.**
-    - Gap: in a play the watch runs on the newest `TELEMETRY`. When a pass of the loop
-      waits long enough for two to come, the first is recorded and never
-      compared. `BOARD_CLOCK` counts them (`together`): of 90 713 readings
-      while the mind streamed poses (boots 19 to 44) one came with another
-      (boot 27); of 422 274 later than 20 s after the start, 245, most when
-      the mind stopped at the end of a boot. (A walk keeps each until its
-      next tick and has every one compared.) The three stages' budgets are
-      chosen; their times on the Pi are recorded (`TIMES`) and not yet read
-      against them.
+163. **A reading that comes with a newer one is compared and not judged.**
+    - Gap: when a pass of the loop waits long enough for two to come, the
+      older one's residual is recorded (`EXPECTED` flag ASIDE) and the judge does
+      not have it. `BOARD_CLOCK` counts them (`together`): 1 of 90 713 readings while
+      the mind streamed poses (boots 19 to 44). Judging it too would stop a
+      move sooner in that case alone: of the 16 of 263 recorded plays today's watch
+      stops, leaving out one reading of the last 200 ms puts the stop 40 ms
+      later for a third of the readings (80 ms once; one play is then not
+      stopped at all). The three stages' budgets are chosen; their times on
+      the Pi are recorded (`TIMES`) and not yet read against them.
     - Why: a rule that wants two readings in a row then waits longer.
-    - To close: each reading judged as it comes (the player's and the walker's
-      poll). Set the budgets from `TIMES`.
+    - To close: decided whether the judge has it; it changes when a move stops.
 
 164. **The watch has not judged a move on Kilo as it is now.**
     - Gap: its rules, its path and its records are tested on recordings of
@@ -1200,27 +1185,20 @@ Where the code is not yet one path, one model and one stream.
     - To close: the owner's yes, for it changes when he waits; then the lean
       made of `RESIDUAL` alone (one term less).
 
-200. **On a low pack or a lost link no fall is looked for, and the mind does not use what the board says of it.**
+200. **On a low pack or a lost link no fall is looked for, and nothing goes by what the board says of it.**
     - Gap: the pack's reflex (and the lost link's) lays him down and lets him
       go limp, and the fall reflex is off meanwhile, so there is no `EVENT`
       FELL or LYING. The board tells it by a flag of its own (`TELEMETRY`
-      DOWN: past the fall's angles, whatever the mode names), which the
-      laptop reads (`kilo.logs boot`); the mind still learns that he lies
-      from the attitude, once he is still.
+      DOWN). The state estimate records what it says, how he lies by the
+      attitude and that he would be down by it (`BOARD_DOWN`, `would`);
+      `kilo.logs stages` counts the readings in which the mind had him
+      otherwise. The mind still learns that he lies from the attitude, once
+      he is still.
     - Why: he is likeliest to fall when the pack gives out.
-    - To close: the state estimate takes DOWN as it takes the mode FALLEN
-      where the mode is LOW_BATT or LINK_LOST (`state/sensed.cpp`), not
-      elsewhere: a get-up and a roll are past those angles by design.
-
-201. **What counts as the board moving him is said two ways.**
-    - Gap: the list is in `state/reading.h` (STREAM, FALLEN, CALIB, BOOT:
-      `board_moves`); the shake detectors read it less the fall reflex, which
-      it names too (`board_moves_unfallen`). The state estimate has a list of
-      its own, STREAM and BOOT (`intent/estimate.cpp`), and no reason given
-      for leaving CALIB out.
-    - Why: two lists drift apart.
-    - To close: the estimate reads it; a recording with C5 in it says whether
-      CALIB belongs.
+    - To close: decided whether he counts as fallen then (what the keys and the
+      behaviour do with him changes); `Sensed::down()` takes
+      `board_says.would`, not elsewhere: a get-up and a roll are past those
+      angles by design.
 
 202. **The Pi's planner bench asks the engines, not who has the body.**
     - Gap: `kernel/src/kernel.cpp` runs its bench when the walker and the
@@ -1240,35 +1218,12 @@ Where the code is not yet one path, one model and one stream.
     - Why: a budget nobody measured says nothing when it is passed.
     - To close: `TIMES` of the first boot with format 20.
 
-210. **Where the mind has the head is wrong while a stream plays and the head is held elsewhere.**
-    - Gap: a `SET_HEAD` that comes while keys are queued is taken to begin
-      when the last of them is reached (kernel/mind/state/pose.cpp
-      `Sent::begin`); the board begins at once. `JOINTS` against the keys
-      shows it: up to 44 degrees of pan and 20 of tilt for a second or so, 33
-      times in boots 32, 35, 37, 38 and 44; every leg is within a degree of
-      where its keys say (1194 of them, 1041 exactly), the tail but once. An
-      eased key's head is taken on a straight line besides.
-    - Why: the approach goes by it (`perception/approach.h`: whether his own
-      beam turned), and so does the picture's prediction.
-    - To close: the head's way kept apart from the legs' in `Sent`. It changes
-      when something coming at him is judged.
-
 211. **Four parts each keep the board's clock.**
     - Gap: the walker, the player and the self-measurement each feed a
       `BodyClock` of their own from the same `TELEMETRY`; `BOARD_CLOCK` is the
       fourth, and the one that is recorded.
     - Why: four estimates of one thing can differ, and three are not seen.
     - To close: they read the one the stage makes.
-
-212. **The mind takes the attitude as it comes while the board says it has not settled.**
-    - Gap: in 15 of 45 boots the attitude swings 5 to 40 degrees within the
-      first second or so after the board starts while the gyro reads nothing:
-      the sensor's own processor finds level (inference). The board now says
-      so (`TELEMETRY` SETTLING, until the accelerometer has agreed for
-      `[board_imu]` settled_ticks), and only the laptop reads it.
-    - Why: the posture and a fall are judged on it.
-    - To close: the state estimate waits for it. First a boot that has the
-      flag: how long it stays, and that it is off before the swing is not.
 
 213. **The lag between two sources is found in two places.**
     - Gap: `planner::best_lag` (the walk's roll against its plan, whole
@@ -1345,6 +1300,10 @@ Where the code is not yet one path, one model and one stream.
       wide and the end of the swing is.
     - To close: `IMU_RAW` with the attitude from the board's first second (the
       streams asked for with the first HELLO), in several boots.
+      From before the flag his attitude is believed `[sources.gyro]`
+      `attitude_settle_ms` after the board's start, as long as the slowest of
+      28 recorded starts took to come within 5 degrees; a flag that ends
+      sooner than its swing shows in `TILT_RESIDUAL`.
 
 241. **Between two readings the board's correction is replayed on a guess.**
     - Gap: `TELEMETRY` has the attitude every other tick outside walks; the
@@ -1361,6 +1320,31 @@ Where the code is not yet one path, one model and one stream.
       `body/test/board_replay.cpp` each take it off a recorded key.
     - Why: three copies of one fact.
     - To close: the reader of recordings takes it off, once.
+
+250. **A fall, and lying on his back, read as being picked up.**
+    - Gap: of the 70 "picked up" he logged (boots 1 to 45) ten came in the fall
+      reflex's hold. Two were right: somebody turned him up in it (boot 3 at
+      449.4 s, boot 8 at 276.0). Five are the tumble itself, up to half a second after the
+      reflex took him (boots 3 twice, 16, 19, 26). Three came 1.56 s after it as he
+      rocked on his back (boot 26 at 140.6, boot 28 at 141.3 and 208.8): the
+      attitude there goes from +179 to -179 degrees, which `Stillness::moved()`
+      takes for 358 degrees of way. By the same he is never calm there, so never put down. Of the 54 startles two
+      came in the hold and both were somebody turning him over (boot 11 at 281.8 s, boot
+      16 at 163.3).
+    - Why: while he counts as picked up the guard does nothing.
+    - To close: the way an attitude went taken the shorter way round; what the
+      fall itself does to him not judged for `settle_s` from its start, as any
+      other move he did not choose. Both change when he is picked up: decided
+      first.
+
+251. **What comes at him is told by a hair.**
+    - Gap: of the 16 approaches today's code finds in boots 1 to 45, 5 closed at under
+      115 mm/s, and `[loops.range]` `approach_mm_s` is 100, chosen. The range is
+      whole millimetres every 80 ms, so a step is 12.5 mm/s: the median of ten of them moves by
+      that much with one reading more or less in the window.
+    - Why: whether he startles then hangs on one reading.
+    - To close: with item 131's recording: how fast what was pushed at him
+      closed, and the bound set between that and the rest.
 
 260. **A skill's keys and its watch have attitudes from two sets of angles.**
     - Gap: the attitude an original trick's key carries is worked out on its

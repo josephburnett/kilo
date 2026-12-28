@@ -81,8 +81,7 @@ MIND_SRCS += \
 	mind/perception/approach.cpp \
 	mind/perception/range.cpp \
 	mind/perception/stillness.cpp \
-	mind/perception/ultrasonic.cpp \
-	mind/perception/imu.cpp \
+	mind/perception/touch.cpp \
 	mind/perception/percepts.cpp \
 	mind/behaviour/drives.cpp \
 	mind/behaviour/personality.cpp \

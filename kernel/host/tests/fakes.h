@@ -157,7 +157,12 @@ struct RequestRig {
   request::Requests req;
   RequestRig(SerialLink& link, engine::Walker& walker, tricks::TrickPlayer& player, WatchRig& watch, Log& log)
       : req(link, walker, player, reading, want, owner, watch.loop(), log) {}
-  void heard(const SerialLink& link) { reading = {link.state().telemetry_at_us, reading.count + 1, link.state().telemetry}; }
+  void heard(const SerialLink& link) {
+    reading.at_us = reading.heard_us = link.state().telemetry_at_us;
+    reading.settled = true;
+    reading.count++;
+    reading.t = link.state().telemetry;
+  }
 };
 
 }  // namespace kilo

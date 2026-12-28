@@ -195,22 +195,20 @@ def test_every_macro_of_a_model_number_has_a_reader():
 STILLNESS, RANGE = ("kernel/mind/perception/stillness.cpp", "kernel/mind/perception/stillness.h",
                     "kernel/mind/planner/model.h", "kernel/mind/sim/dynamics.cpp"), "kernel/mind/perception/range.cpp"
 RATES_JUDGED = re.compile(r"rate_(?:pitch|roll|yaw)\)?\s*(?:<|>)|abs\(\w+\.rate_\w+\)|(?i:still_?(?:dps|a16))")
-DISTANCE_READ = re.compile(r"\bt\w*\.dist_mm\b")
+DISTANCE_READ = re.compile(r"\b[mt]\w*\.dist_mm\b")
 
 
 def test_still_and_near_are_worked_out_in_one_place():
     """The gyro's rates are compared with a bound in the stillness percept alone (the bound of "at rest" comes
-    to it through the body model), and the distance sensor's reading goes into the range alone, by the state estimate:
-    a fit over a recording takes the range from that, run over it (learn/wall.h). (What a recording teaches of the
-    sensor's own lag has its raw readings: learn/lag.h.)"""
+    to it through the body model), and the distance sensor's reading is taken by the range alone: a fit over a recording
+    runs it (learn/wall.h, learn/lag.h)."""
     mind = {str(p.relative_to(REPO)): p.read_text() for p in (REPO / "kernel/mind").rglob("*.[ch]*")
             if p.suffix in (".h", ".cpp") and "proto" not in p.parts and "third_party" not in p.parts}
     assert "kernel/mind/sim/dynamics.cpp" in mind
     judged = {f for f, t in mind.items() if RATES_JUDGED.search(re.sub(r"//.*", "", t))}
     assert judged == set(STILLNESS)
-    assert {f for f, t in mind.items() if DISTANCE_READ.search(t)} == {
-        "kernel/mind/state/sensed.cpp", "kernel/mind/learn/lag.cpp"}
-    assert mind["kernel/mind/state/sensed.cpp"].count("t.dist_mm") == 1 and "Range::filter" in mind[RANGE]
+    assert {f for f, t in mind.items() if DISTANCE_READ.search(t)} == {RANGE}
+    assert mind[RANGE].count("m.dist_mm") == 1 and "Range::filter" in mind[RANGE]
 
 
 def test_the_scan_finds_a_copy():

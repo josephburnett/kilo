@@ -38,7 +38,7 @@ inline double offset_before(const learn::Walk& w) {
   const int64_t begin = w.plans.empty() ? w.span.to_us : w.plans.front().t_us;
   double offset = NAN;
   over_readings(w.r, [&](const Replay& over) {
-    if ((int64_t)over.reading().at_us < begin && over.offset().known()) offset = over.offset().bias();
+    if ((int64_t)over.reading().heard_us < begin && over.offset().known()) offset = over.offset().bias();
   }, begin);
   if (!isnan(offset)) return offset;
   for (const auto& h : w.of<kilo_rec_walk_heading_t>(KILO_WALK_RECORD_WALK_HEADING))

@@ -18,7 +18,7 @@ void Stillness::step(Still s, bool still, uint64_t at_us) {
   if (r.readings != 0xFFFFFFFFu) r.readings++;
 }
 
-void Stillness::on_telemetry(uint64_t at_us, const kilo_telemetry_t& t) {
+void Stillness::on_telemetry(uint64_t at_us, const kilo_telemetry_t& t, bool settled) {
   const int32_t roll = iabs(t.rate_roll);
   const int32_t tilt = imax(iabs(t.rate_pitch), roll);
   rate_a16_ = imax(tilt, iabs(t.rate_yaw));
@@ -26,13 +26,17 @@ void Stillness::on_telemetry(uint64_t at_us, const kilo_telemetry_t& t) {
   step(Still::Roll, roll < rest_a16_, at_us);
   step(Still::Level, tilt < (int32_t)(n_.level_dps * 16), at_us);
   step(Still::Held, tilt < (int32_t)(n_.held_dps * 16), at_us);
-  bool floor = rate_a16_ < (int32_t)(n_.floor_dps * 16);
+  bool floor = settled && rate_a16_ < (int32_t)(n_.floor_dps * 16);
   const int32_t drift = (int32_t)(n_.floor_drift_deg * 16);
   if (floor && still(Still::Floor)) floor = iabs(t.pitch - floor_pitch_) < drift && iabs(t.roll - floor_roll_) < drift;
   step(Still::Floor, floor, at_us);
   if (readings(Still::Floor) == 1) {
     floor_pitch_ = t.pitch;
     floor_roll_ = t.roll;
+  }
+  if (!settled) {
+    seen_n_ = 0;
+    return;
   }
   seen_[(seen_head_ + seen_n_) % kSeen] = {at_us, t.pitch, t.roll};
   if (seen_n_ < kSeen) seen_n_++;

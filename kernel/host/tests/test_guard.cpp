@@ -41,6 +41,7 @@
 #include "remote/keys.h"
 #include "state/kilo.h"
 #include "tests/check.h"
+#include "tests/echo.h"
 #include "tests/mind_rig.h"
 #include "tests/moves.h"
 #include "tricks/model.h"
@@ -79,7 +80,7 @@ void test_filter() {
   double t = 0;
   auto feed = [&](uint16_t mm, bool floor = false) {
     t += 0.08;
-    f.feed(t, mm, true, floor, kRange.ahead_min_mm);
+    f.feed(t, echo(mm), floor, kRange.ahead_min_mm);
   };
   feed(500);
   CHECK(!f.has());  // one reading is not enough
@@ -101,7 +102,7 @@ void test_filter() {
   // non-fresh telemetry between readings changes nothing
   feed(400);
   feed(410);
-  f.feed(t + 0.02, 50, false, false, kRange.ahead_min_mm);
+  f.feed(t + 0.02, echo(50, false), false, kRange.ahead_min_mm);
   CHECK(f.has() && f.mm() == 400);  // 300, 400, 410 in the window
 }
 

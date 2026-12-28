@@ -17,7 +17,7 @@ struct FakeBody {
   FakeSerial serial;
   FakeClock clock;
   uint8_t seq = 0;
-  uint16_t tick = 100;
+  uint16_t tick = 1000;  // it has been up a while: its attitude has settled (sources.gyro.attitude_settle_ms)
   uint8_t epoch = 4;
   uint8_t mode = KILO_MODE_IDLE;
   uint16_t flags = KILO_TELEMETRY_FLAGS_SERVOS_POWERED;

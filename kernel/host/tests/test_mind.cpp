@@ -163,7 +163,7 @@ void test_percepts_and_snapshot() {
   r.body.pitch = 40 * 16;  // nose down 40 deg for 1 s: tilted
   r.run_ms(1000);
   CHECK(r.mind.percepts().tilted() &&
-        r.mind.percepts().imu().tilt_direction() == perception::TiltDirection::NoseDown);
+        r.mind.percepts().tilt_direction() == perception::TiltDirection::NoseDown);
   double at = 0;
   CHECK(r.mind.percepts().last_event_time(perception::Percept::Tilted, &at));
   r.body.pitch = 0;
@@ -786,7 +786,8 @@ const Case kRushes[] = {
      [] {
        test_a_rush_startles("his own trick", KILO_KEY_REASON_NONE, [](KeyRig& r) {
          if (!r.until([](KeyRig& k) { return !k.mind.player().busy(); }, 10000)) return false;
-         return r.mind.requests().ask(request::Request::play(request::Asker::Idle, test::skill("table"))).accepted;
+         if (!r.mind.requests().ask(request::Request::play(request::Asker::Idle, test::skill("table"))).accepted) return false;
+         return r.until([](KeyRig& k) { return k.mind.kilo().now.sent.at(k.mind.kilo().now.reading.t.tick).pan() < 0; }, 2000);  // (its head is on its way round)
        }, true);
      }},
     {"a rush: a key's trick",
@@ -1372,34 +1373,68 @@ void test_body_reading_after_each_boot() {
   CHECK(asks.size() == 2 && asks[1].v.msg == KILO_MSG_SET_STREAM && asks[1].v.answered == 1 && asks[1].v.status == KILO_ACK_STATUS_BAD_ARG);
 }
 
-// Where the commands have him (state/pose.h Sent::at): by the keys between two ticks, a SET_HEAD at the speed it
-// asks, and ahead by the planted feet of a walk alone.
+// Where the commands have him (state/pose.h Sent::at): the head by whatever drives it on the board, and ahead by the
+// planted feet of a walk alone.
 void test_his_way_by_the_commands() {
+  constexpr double kFree = 1e9;
   state::Sent s;
-  auto reading = [](uint16_t tick) {
-    kilo_telemetry_t t = {};
-    t.tick = tick;
-    return t;
+  auto reading = [](uint16_t tick, uint8_t epoch = 0, uint8_t mode = KILO_MODE_IDLE) {
+    state::Reading r;
+    r.count = 1;
+    r.t.tick = tick, r.t.epoch = epoch, r.t.mode = mode;
+    return r;
   };
-  auto pose = [&](uint16_t tick, uint16_t now, double pan, int x_mm, uint8_t support, uint8_t flags) {
+  auto pose = [&](uint16_t tick, uint16_t now, double pan, int x_mm, uint8_t support) {
     kilo_pose_t p = {};
-    p.tick = tick, p.flags = flags, p.support = support;
-    p.head[0] = (int16_t)(pan * 16), p.head[1] = (int16_t)KILO_HEAD_NOT_HELD;
+    p.tick = tick, p.support = support;
+    p.head[0] = pan == kFree ? (int16_t)KILO_HEAD_NOT_HELD : (int16_t)(pan * 16), p.head[1] = p.head[2] = (int16_t)KILO_HEAD_NOT_HELD;
     for (int leg = 0; leg < 4; leg++) p.leg[2 * leg] = (int16_t)(x_mm * 4), p.leg[2 * leg + 1] = 300;
     s.on_sent(0, KILO_MSG_POSE, (const uint8_t*)&p, sizeof p, reading(now));
   };
-  pose(65530, 65520, 0, 0, 0xF, 0);
-  pose(4, 65525, 10, -20, 0xF, 0);  // ten ticks on, past the tick's wrap: the feet go back 20 mm
-  CHECK(s.at(65535).pan == 5 && s.at(65535).ahead_mm == 10 && s.at(4).ahead_mm == 20 && s.at(500).pan == 10);
-  pose(14, 5, 10, 20, 0x0, 0);  // in the air: that pushes nothing
+  auto hold = [&](uint16_t now, double pan, uint16_t dps) {
+    kilo_set_head_t h = {};
+    h.mode = KILO_HEAD_MODE_HOLD;
+    h.pan = (int16_t)(pan * 16), h.tilt = h.tail = (int16_t)KILO_HEAD_NOT_HELD, h.max_speed_dps = dps;
+    s.on_sent(0, KILO_MSG_SET_HEAD, (const uint8_t*)&h, sizeof h, reading(now));
+  };
+  auto posture = [&](uint16_t now, uint8_t p) {
+    const kilo_set_posture_t m = {0, p, 0, 0};
+    s.on_sent(0, KILO_MSG_SET_POSTURE, (const uint8_t*)&m, sizeof m, reading(now));
+  };
+  CHECK(s.at(65520).given == 0);
+  pose(65530, 65520, 0, 0, 0xF);
+  pose(4, 65525, 10, -20, 0xF);  // ten ticks on, past the tick's wrap: the feet go back 20 mm
+  CHECK(s.at(65535).pan() == 5 && s.at(65535).ahead_mm == 10 && s.at(4).ahead_mm == 20 && s.at(500).pan() == 10);
+  pose(14, 5, 10, 20, 0x0);  // in the air: that pushes nothing
   CHECK(s.at(14).ahead_mm == 20);
-  pose(114, 100, 30, 0, 0xF, 0);  // a new stream, long after: from where he stayed till now
-  CHECK(s.at(99).pan == 10 && s.at(107).pan == 20);
-  kilo_set_head_t h = {};
-  h.mode = KILO_HEAD_MODE_HOLD;
-  h.pan = -30 * 16, h.tilt = (int16_t)KILO_HEAD_NOT_HELD, h.max_speed_dps = 60;  // 60 deg: a second
-  for (uint16_t now : {200, 210}) s.on_sent(0, KILO_MSG_SET_HEAD, (const uint8_t*)&h, sizeof h, reading(now));  // (refreshed)
-  CHECK(s.at(200).pan == 30 && std::fabs(s.at(226).pan) < 1.2 && s.at(251).pan == -30);
+  pose(114, 100, 30, 0, 0xF);  // long after: from where he stayed till now
+  CHECK(s.at(99).pan() == 10 && s.at(107).pan() == 20);
+  hold(120, -30, 60);
+  CHECK(s.at(200).pan() == 30);  // the stream's keys drive it: its hold waits
+  // ... and keys that leave it go on under it: the hold begins at once, not when the last of them is reached
+  for (uint16_t t = 210; t <= 240; t = (uint16_t)(t + 10)) pose(t, 200, kFree, 0, 0xF);
+  hold(200, -30, 60);  // 60 deg: a second
+  CHECKF(std::fabs(s.at(225).pan()) < 1.2 && s.at(251).pan() == -30 && (s.at(251).given & 1), "%f %f", s.at(225).pan(), s.at(251).pan());
+  // nobody refreshes it: the board lets it go after 2 s, to its posture (a stream of feet: STANCE's)
+  CHECK(s.at(299).pan() == -30 && s.at(312).pan() == 0);
+  // another epoch ends it at once
+  hold(300, 40, 0);
+  s.on_reading(reading(320));
+  CHECK(s.at(320).pan() == 40);
+  s.on_reading(reading(321, 1));
+  CHECK(s.at(340).pan() == 0);
+  // a posture has the head its own way: over its time
+  posture(400, KILO_POSTURE_REST);
+  CHECK(s.at(400).tilt() == 0 && s.at(440).tilt() == -80 && s.at(440).pan() == -30);
+  // the board's balance leans it, but not a held one
+  state::Reading r = reading(500, 1);
+  posture(440, KILO_POSTURE_SIT);
+  r.t.corr_pitch = 57, r.t.support = 0xF;
+  s.on_reading(r);
+  CHECKF(std::fabs(s.at(500).tilt() - (-20 - 57 * 60 / 57.3 / 16)) < 0.1, "%f", s.at(500).tilt());
+  // limp: nothing drives it
+  posture(510, KILO_POSTURE_LIMP);
+  CHECK(s.at(520).given == 0);
 }
 
 // Kilo::now.reading: the last TELEMETRY as the link has it; Kilo::now.sent: the last POSE sent, whoever sent it
@@ -1416,7 +1451,7 @@ void test_pose_from_the_stream() {
   r.body.pitch = 5 * 16;
   r.body.roll = -3 * 16;
   r.run_ms(100);
-  CHECKF(std::memcmp(&m.t, &b.telemetry, sizeof m.t) == 0 && m.at_us == b.telemetry_at_us,
+  CHECKF(std::memcmp(&m.t, &b.telemetry, sizeof m.t) == 0 && m.heard_us == b.telemetry_at_us && m.at_us <= m.heard_us && m.settled,
          "reading %d %d, link %d %d", m.t.pitch, m.t.roll, b.telemetry.pitch, b.telemetry.roll);
   r.body.pitch = r.body.roll = 0;
   r.body.event(KILO_EVENT_IR_KEY, 0x02);  // B6: stand
@@ -1428,8 +1463,8 @@ void test_pose_from_the_stream() {
   if (!poses.empty())
     CHECK(poses.back().payload.size() == sizeof(kilo_pose_t) &&
           std::memcmp(poses.back().payload.data(), &sent.key, sizeof(kilo_pose_t)) == 0);
-  const state::Sent::Way end = sent.at(sent.key.tick);
-  CHECK(end.pan == (double)sent.key.head[0] / 16 && end.tilt == (double)sent.key.head[1] / 16 && end.ahead_mm == 0);
+  const state::Sent::Own end = sent.at(sent.key.tick);
+  CHECK(end.pan() == (double)sent.key.head[0] / 16 && end.tilt() == (double)sent.key.head[1] / 16 && end.ahead_mm == 0);
   double d = 0;
   CHECK(sent.joint_deg(3, &d) && d == (double)sent.key.leg[0] / 16);
   CHECK(sent.joint_deg(10, &d) && d == (double)sent.key.leg[7] / 16 && !sent.joint_deg(2, &d));

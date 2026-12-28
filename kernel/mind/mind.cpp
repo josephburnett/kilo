@@ -15,10 +15,6 @@ namespace kilo {
 namespace {
 
 constexpr uint32_t kBodyLostUs = KILO_BODY_LOST_MS * 1000u;
-// How long each move the behaviours start keeps the IMU detectors quiet
-constexpr double kPostureMoveS = 0.5;
-constexpr double kLookMoveS = 0.3;
-constexpr double kTrickMoveS = 2.0;
 
 const behaviour::Personality& personality(const MindConfig& c) {
   return c.personality != nullptr ? *c.personality : behaviour::kPersonality;
@@ -68,7 +64,7 @@ Mind::Mind(Serial& serial, Clock& clock, Log& platform_log, Listener* listener, 
   req_.set_intent(&intent_);
   req_.set_alive(&alive_);
   req_.set_measure(&measure_);
-  req_.set_posture(&kilo_.now.sensed, &kilo_.now.asked);
+  req_.set_posture(&kilo_.now.sensed, &kilo_.now.asked, &kilo_.now.sent);
   remote_.set_behaviour(&runner_hook_);
   remote_.set_events(&recorder_);
   runner_.set_events(&recorder_);
@@ -684,6 +680,7 @@ void Mind::on_connection(bool connected, bool alive) {
 }
 
 void Mind::on_hello(const kilo_hello_t& hello, bool solicited) {
+  board_proto_.minor = hello.proto_minor;
   if (tap_ != nullptr) tap_->on_hello(hello, solicited);
 }
 
@@ -710,17 +707,20 @@ void Mind::record_posture() {
 // the reading's own), and the stage state_estimate of them. A change of the estimate is a log line and a counter.
 void Mind::sense(const kilo_telemetry_t& t) {
   state::Reading& r = kilo_.now.reading;
-  r.at_us = link_.state().telemetry_at_us;
+  r.heard_us = link_.state().telemetry_at_us;
   r.count++;
   r.t = t;
+  loop_.run<streams::BoardClock>(r.count, 0, &board_clock_, r, board_proto_);
+  cross::time_reading(board_clock_, &r);
+  move_watch_.believe(r.settled);
+  kilo_.now.sent.on_reading(r);
   ask_posture();
   state::Prior p;
   p.asked = (uint8_t)kilo_.now.asked.now().cmd();
   p.lying = kilo_.laid_down() ? 1 : 0;
-  p.head_tilt = (int16_t)d_iround(state::head_tilt(kilo_.now) * 16);
+  p.reserved = 0;
   p.ahead_mm = (uint16_t)d_iround(guard_.ahead_mm() * 16);
-  if (r.count == 1 || p.asked != prior_.asked || p.lying != prior_.lying || p.head_tilt != prior_.head_tilt ||
-      p.ahead_mm != prior_.ahead_mm)
+  if (r.count == 1 || p.asked != prior_.asked || p.lying != prior_.lying || p.ahead_mm != prior_.ahead_mm)
     recorder_.typed(KILO_WALK_RECORD_PRIOR, &p, sizeof p);
   prior_ = p;
   const state::Sensed& s = kilo_.now.sensed;
@@ -738,6 +738,9 @@ void Mind::sense(const kilo_telemetry_t& t) {
     recorder_.typed(KILO_WALK_RECORD_POSTURE_ERROR, &error, sizeof error);
     error_said_ = error;
   }
+  const kilo_rec_board_down_t down = state::board_down_record(r, s);
+  if (r.count == 1 || state::says_else(down, down_said_)) recorder_.typed(KILO_WALK_RECORD_BOARD_DOWN, &down, sizeof down);
+  down_said_ = down;
   if (s.approach.state() != came) {
     const kilo_rec_approach_t a = state::approach_record(r, s);
     recorder_.typed(KILO_WALK_RECORD_APPROACH, &a, sizeof a);
@@ -755,14 +758,14 @@ void Mind::sense(const kilo_telemetry_t& t) {
   check_reading(r);
 }
 
-// The mind is about to move him: the percepts of touch look away for that long.
+// The mind is about to move him: what he feels meanwhile is his own doing (perception/touch.h).
 void Mind::own_move(double seconds_long) {
-  percepts_.notify_self_motion(seconds(this), seconds_long);
+  own_move_.comes((double)clock_.now_us() / 1e6, seconds_long);
   const kilo_rec_own_move_t m = {(uint32_t)d_iround(seconds_long * 1000)};
   recorder_.typed(KILO_WALK_RECORD_OWN_MOVE, &m, sizeof m);
 }
 
-void Mind::intent_moves() { own_move(kPostureMoveS); }
+void Mind::intent_moves() { own_move(touches().posture_move_s); }
 
 void Mind::intent_gave_up_down() {
   gave_up_said_ = true;
@@ -902,23 +905,22 @@ void Mind::righting_step() {
 }
 
 void Mind::on_frame(bool tx, uint8_t type, uint8_t seq, const uint8_t* payload, uint8_t len, uint64_t now) {
-  if (tx) kilo_.now.sent.on_sent(now, type, payload, len, kilo_.now.reading.t);
+  if (tx) kilo_.now.sent.on_sent(now, type, payload, len, kilo_.now.reading);
   if (recorder_.attached()) recorder_.on_frame(tx, type, seq, payload, len, now);
   if (!tx) check_frame(type, payload, len);
-  else if (vision_ != nullptr && (type == KILO_MSG_POSE || type == KILO_MSG_SET_HEAD)) vision_->said(type, payload, len, kilo_.now.reading.t);
+  else if (vision_ != nullptr && state::Sent::takes(type)) vision_->said(now, type, payload, len, kilo_.now.reading);
 }
 
 // ---- his sources held against each other (cross/checks.h) ------------------------------------------
 
 void Mind::check_reading(const state::Reading& r) {
-  loop_.run<streams::BoardClock>(r.count, 0, &board_clock_, r);
   if (board_clock_.due) {
     const kilo_rec_board_clock_t c = board_clock_.record();
     recorder_.typed(KILO_WALK_RECORD_BOARD_CLOCK, &c, sizeof c);
   }
   const cross::Sample s = cross::sample_of(r.t, board_clock_.clock.tick(), board_clock_.taken_us);
   samples_.add(s);
-  if (vision_ != nullptr) vision_->heard(s);
+  if (vision_ != nullptr) vision_->heard(s, &r);
   loop_.run<streams::TiltCheck>(r.count, 0, &tilt_, r, samples_, board_clock_);
   if (tilt_.gyro) recorder_.typed(KILO_WALK_RECORD_TILT_EXPECTED, &tilt_.expected, sizeof tilt_.expected);
   if (tilt_.any()) recorder_.typed(KILO_WALK_RECORD_TILT_RESIDUAL, &tilt_.residual, sizeof tilt_.residual);
@@ -952,17 +954,29 @@ void Mind::on_telemetry(const kilo_telemetry_t& t) {
   judge_battery(kilo_.now.reading.count);
   judge_draw();
   guard_.on_telemetry();
-  // every TELEMETRY, at its arrival time
-  const perception::PerceptEvents& ev = percepts_.update(
-      t, (double)kilo_.now.reading.at_us / 1e6, kilo_.now.sensed.range, kilo_.now.sensed.approach,
-      kilo_.now.sensed.still);
-  for (int i = 0; i < ev.n; i++) {
-    const perception::PerceptEvent& e = ev.e[i];
-    const kilo_rec_percept_t p = {t.tick, (uint8_t)e.kind, (uint8_t)e.direction};
-    recorder_.typed(KILO_WALK_RECORD_PERCEPT, &p, sizeof p);
-    if (e.kind == perception::Percept::Approaching && behaviour_active()) startle();
-  }
+  feel();
   if (tap_ != nullptr) tap_->on_telemetry(t);
+}
+
+// What somebody does to him, and what he sees: the loop of touch (perception/touch.h, percepts.h).
+void Mind::feel() {
+  const state::Reading& r = kilo_.now.reading;
+  const state::Sensed& s = kilo_.now.sensed;
+  loop_.run<streams::TouchExpect>(r.count, 0, &touch_expected_, r, s, own_move_, percepts_);
+  const kilo_rec_touch_expected_t e = touch_expected_.record(r.t.tick);
+  if (r.count == 1 || state::says_else(e, touch_said_)) {
+    recorder_.typed(KILO_WALK_RECORD_TOUCH_EXPECTED, &e, sizeof e);
+    touch_said_ = e;
+  }
+  loop_.run<streams::TouchResidual>(r.count, 0, &touch_residual_, r, s, touch_expected_);
+  if (touch_residual_.due) recorder_.typed(KILO_WALK_RECORD_TOUCH_RESIDUAL, &touch_residual_.second, sizeof touch_residual_.second);
+  loop_.run<streams::Percepts>(r.count, 0, &percepts_, r, s, touch_expected_, touch_residual_);
+  const perception::PerceptEvents& ev = percepts_.events();
+  for (int i = 0; i < ev.n; i++) {
+    const kilo_rec_percept_t p = percepts_.record(i, r.t.tick);
+    recorder_.typed(KILO_WALK_RECORD_PERCEPT, &p, sizeof p);
+    if (ev.e[i].kind == perception::Percept::Approaching && behaviour_active()) startle();
+  }
 }
 
 void Mind::on_event(const kilo_event_t& e) {
@@ -1262,7 +1276,7 @@ void Mind::metric_line(uint32_t i, char* out, uint32_t n) {
 
 // ---- the distance guard ---------------------------------------------------------------------
 
-// The SET_HEAD goal's pan (field 2) or tilt (field 4), degrees; 0 when not held.
+// The SET_HEAD goal's pan (field 2) or tilt (field 4), degrees; 0 when not held. (Where the head is: Kilo::now.sent.)
 double Mind::head_held(int field) const {
   const Goal* g = const_cast<SerialLink&>(link_).goal(KILO_MSG_SET_HEAD);
   if (g == nullptr || g->payload[1] != KILO_HEAD_MODE_HOLD) return 0;
@@ -1333,13 +1347,13 @@ intent::State Mind::still() {
 // BLUE while still: the head straight at it (the behaviour tree may look elsewhere again later).
 void Mind::notice() {
   bool ok = client_look(link_, 0, 0);
-  own_move(kLookMoveS);
+  own_move(touches().look_move_s);
   logf(log_, LogLevel::Info, "guard: looks at it (the head ahead)%s", ok ? "" : ": refused");
 }
 
 // RED while sitting: the alive layer's lean back (a short trick on the legs, the head and the tail).
 bool Mind::flinch() {
-  own_move(kTrickMoveS);
+  own_move(touches().trick_move_s);
   bool ok = req_.lean_back(request::Asker::Guard);
   logf(log_, ok ? LogLevel::Info : LogLevel::Warn, "guard: leans back%s", ok ? "" : ": not played");
   return ok;
@@ -1354,7 +1368,7 @@ void Mind::posture_moves() {
   uint16_t now = g == nullptr || g->len < 4 ? 0xFFFFu : (uint16_t)(g->payload[1] | (g->payload[3] << 8));
   if (now == posture_seen_) return;
   posture_seen_ = now;
-  if (now != 0xFFFFu) own_move(kPostureMoveS);
+  if (now != 0xFFFFu) own_move(touches().posture_move_s);
 }
 
 // While the mind walks and the behaviour runner is off, the head looks straight ahead: the sensor is
@@ -1402,7 +1416,7 @@ bool Mind::alive_wake(bool calm) {
 // Something rushes at him in the random mode: he braces, unless the request path says who has him instead (recorded).
 void Mind::startle() {
   if (!req_.startle(runner_.root().safety(), sitting_variant_).accepted) return;
-  own_move(kPostureMoveS);
+  own_move(touches().posture_move_s);
   runner_.startle();
 }
 
@@ -1482,7 +1496,7 @@ void Mind::Body::snapshot(behaviour::Snapshot& out) {
 }
 
 bool Mind::Body::posture(const char* name, int8_t balance) {
-  m_.own_move(kPostureMoveS);
+  m_.own_move(m_.touches().posture_move_s);
   if (m_.sitting_variant_ && (str_eq(name, "stand") || str_eq(name, "balance") || str_eq(name, "stance"))) {
     logf(m_.log_, LogLevel::Info, "behaviour: posture %s: sit (the sitting variant)", name);
     name = "sit";
@@ -1495,7 +1509,7 @@ bool Mind::Body::posture(const char* name, int8_t balance) {
 }
 
 bool Mind::Body::look(double pan, double tilt) {
-  m_.own_move(kLookMoveS);
+  m_.own_move(m_.touches().look_move_s);
   return client_look(m_.link_, pan, tilt);
 }
 
@@ -1517,7 +1531,7 @@ uint32_t Mind::Body::play(const char* trick) {
     ticket_ = 0;
     return 0;
   }
-  m_.own_move(kTrickMoveS);
+  m_.own_move(m_.touches().trick_move_s);
   making_ = kMadeHandle | ++seq_;
   poll();
   return making_ != 0 ? making_ : made_for_;

@@ -41,7 +41,12 @@ const char* done_reason_name(uint8_t reason) {
 }
 
 void TrickPlayer::on_telemetry(const kilo_telemetry_t& t) {
-  body_.add(t.tick, link_.state().telemetry_at_us);
+  const int64_t tick = body_.add(t.tick, link_.state().telemetry_at_us);
+  if (unread_n_ == kUnread) {
+    for (int i = 1; i < kUnread; i++) unread_[i - 1] = unread_[i];
+    unread_n_--;
+  }
+  unread_[unread_n_++] = {tick, t};
   if (step_ == Step::Playing && t.mode == KILO_MODE_STREAM) stream_seen_ = true;
 }
 
@@ -274,7 +279,7 @@ void TrickPlayer::stop_stream(uint8_t ticks, uint64_t now) {
       have_key_ = false;
       all_sent_ = true;
       stopping_ = true;
-      way_back_path(back, (uint32_t)(tick - cur), last_frame_, watch_clock(now) / 1000u * 1000u, &watch_.path());
+      way_back_path(back, (uint32_t)(tick - cur), last_frame_, watch_clock(since_base(now)) / 1000u * 1000u, &watch_.path());
       watch_.follow(false);
       holding_ = false;
       logf(log_, LogLevel::Info, "trick %s: stopping: back to %s over %u ticks (the model: pitch %d, roll %d tenths)",
@@ -462,7 +467,7 @@ bool TrickPlayer::begin(uint64_t now) {
   link_.hold_goal(KILO_MSG_SET_POSTURE, true);
   own_goal_ = false;
   epoch_ = link_.state().epoch;
-  seen_telemetry_ = link_.state().telemetry_count;
+  unread_n_ = 0;
   step_ = Step::Playing;
   play_path(*trick_, speed_, prediction(), &watch_.path());
   watch_.follow(true);
@@ -474,10 +479,14 @@ bool TrickPlayer::begin(uint64_t now) {
   return true;
 }
 
-// The watch's clock at `at` (us since the play): the play's, less the holds; while one lasts it runs on to the last
-// key sent, where the body stops, and waits there.
-uint32_t TrickPlayer::watch_clock(uint64_t now) const {
-  uint64_t at = now > played_at_ ? now - played_at_ : 0;
+uint64_t TrickPlayer::since_base(uint64_t now) const {
+  double tick = 0;
+  return body_.now(now, &tick) && tick > (double)base_ ? (uint64_t)((tick - (double)base_) * kTickUs) : 0;
+}
+
+// The watch's clock at `at` (us since the play's first tick): the play's, less the holds; while one lasts it runs on to
+// the last key sent, where the body stops, and waits there.
+uint32_t TrickPlayer::watch_clock(uint64_t at) const {
   uint64_t t = at > held_us_ ? at - held_us_ : 0;
   if (holding_) {
     int64_t k = last_sent_ - base_ - shift_;
@@ -496,15 +505,16 @@ void TrickPlayer::release(int64_t cur) {
   holding_ = false;
 }
 
-void TrickPlayer::watch_reading(uint64_t now, int64_t cur) {
-  const BodyState& st = link_.state();
-  uint64_t play = st.telemetry_at_us > played_at_ ? st.telemetry_at_us - played_at_ : 0;
+// A reading is of its tick, as the keys are: when the mind read it says nothing of him.
+void TrickPlayer::watch_reading(const kilo_telemetry_t& t, int64_t tick, uint64_t now, int64_t cur, bool newest) {
+  const uint64_t play = tick > base_ ? (uint64_t)(tick - base_) * kTickUs : 0;
   watch::At at;
-  at.tick = st.telemetry.tick;
-  at.ms = watch_clock(st.telemetry_at_us) / 1000u;
+  at.tick = t.tick;
+  at.ms = watch_clock(play) / 1000u;
   at.held_ms = (uint16_t)(play / 1000u - at.ms);
   at.keys_left = have_key_;
-  if (!watch_.read(at, st.telemetry)) return;
+  if (!newest) return watch_.aside(at, t);
+  if (!watch_.read(at, t)) return;
   char a[12];
   switch (watch_.judged().action) {
     case KILO_WATCH_ACTION_HOLD:
@@ -609,10 +619,10 @@ void TrickPlayer::poll() {
     if (!send_key(k, !have_key_)) return fail("POSE could not be sent");
     all_sent_ = !have_key_;
   }
-  if (st.telemetry_count != seen_telemetry_) {
-    seen_telemetry_ = st.telemetry_count;
+  if (const int came = unread_n_; came != 0) {
+    unread_n_ = 0;
     bool stopping = stopped();
-    watch_reading(now, cur);
+    for (int i = 0; i < came; i++) watch_reading(unread_[i].t, unread_[i].tick, now, cur, i + 1 == came);
     if (step_ != Step::Playing || stopped() != stopping) return;  // the watch stopped it
     // Someone else's goal or a reflex took the joints without an event seen.
     if (!result_.off_balance && !stopping_ && stream_seen_ && st.telemetry.mode != KILO_MODE_STREAM) return ended(kPreempted, now);
