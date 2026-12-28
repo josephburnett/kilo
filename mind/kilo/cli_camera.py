@@ -58,26 +58,27 @@ def status_dict(st: Any) -> dict[str, Any]:
     d["now"]["state"] = enum_name(P.CameraState, st.now.state).lower()
     d["now"]["error"] = enum_name(P.CameraError, st.now.error).lower()
     d["now"]["format"] = enum_name(P.CameraFormat, st.now.format)
+    d["age_ms"] = st.clock_ms - st.frame_ms if st.seq else None  # of the newest whole frame
     return d
 
 
-def status_lines(st: Any) -> list[str]:
-    n = st.now
-    line = f"camera      {enum_name(P.CameraState, n.state).lower()}"
-    if n.error:
-        line += f": {ERROR_TEXT.get(n.error, enum_name(P.CameraError, n.error))}"
-    if n.sensor:
-        line += f"  sensor id 0x{n.sensor:04x}"
-    if n.format:
-        line += f"  {n.width}x{n.height} {enum_name(P.CameraFormat, n.format)} at {n.fps}/s"
-    out = [line]
-    if n.format:
-        age = f"seq {st.seq}, {st.clock_ms - st.frame_ms} ms old" if st.seq else "none yet"
-        out.append(f"frames      {st.frames} whole (first {st.first_ms / 1000:.2f} s after the mind's start), newest "
-                   f"{age}" if st.seq else f"frames      {age}")
-        out.append(f"            dropped {st.dropped}  short {st.short_frames}  with errors {st.rx_errors}  status bits "
-                   f"0x{st.rx_status:x}  interrupts {st.interrupts} (longest {st.isr_max_us} us)  longest hold "
-                   f"{st.hold_max_us} us")
+def status_lines(d: dict[str, Any]) -> list[str]:
+    """status_dict in words."""
+    n = d["now"]
+    line = f"camera      {n['state']}"
+    if n["error"] != "none":
+        line += f": {ERROR_TEXT.get(P.CameraError.__members__.get(n['error'].upper()), n['error'])}"
+    if n["sensor"]:
+        line += f"  sensor id 0x{n['sensor']:04x}"
+    if n["format"] == "NONE":
+        return [line]
+    out = [line + f"  {n['width']}x{n['height']} {n['format']} at {n['fps']}/s"]
+    out.append("frames      none yet" if d["age_ms"] is None else
+               f"frames      {d['frames']} whole (first {d['first_ms'] / 1000:.2f} s after the mind's start), newest "
+               f"seq {d['seq']}, {d['age_ms']} ms old")
+    out.append(f"            dropped {d['dropped']}  short {d['short_frames']}  with errors {d['rx_errors']}  status bits "
+               f"0x{d['rx_status']:x}  interrupts {d['interrupts']} (longest {d['isr_max_us']} us)  longest hold "
+               f"{d['hold_max_us']} us")
     return out
 
 
@@ -168,10 +169,11 @@ def cmd_camera(args: argparse.Namespace, hl: Any) -> int:
             return EXIT_ERR
         raise
     except NoCamera:
-        print("\n".join(status_lines(hl.camera())), file=sys.stderr)
+        print("\n".join(status_lines(status_dict(hl.camera()))), file=sys.stderr)
         return EXIT_ERR
     except (ValueError, OSError) as e:
         print(f"kilo camera {args.action}: {e}", file=sys.stderr)
         return EXIT_ERR
-    print(json.dumps(status_dict(st), indent=2) if args.json else "\n".join(status_lines(st)))
+    d = status_dict(st)
+    print(json.dumps(d, indent=2) if args.json else "\n".join(status_lines(d)))
     return EXIT_OK

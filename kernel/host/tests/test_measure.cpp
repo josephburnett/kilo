@@ -167,10 +167,6 @@ struct Rig : MindRig {
     const auto e = found<kilo_rec_measure_end_t>(KILO_WALK_RECORD_MEASURE_END);
     return !e.empty() && e.back().v.reason == reason;
   }
-  bool end_why(const char* part) {  // (its reasons share ABORTED, told apart by the record's words: worklist 180)
-    const auto e = found<kilo_rec_measure_end_t>(KILO_WALK_RECORD_MEASURE_END);
-    return !e.empty() && e.back().text.at(0).find(part) != std::string::npos;
-  }
   // The first baseline is of the front left foot, settled level; how far he leaned with it lifted, 0.01 deg of pitch.
   int lifted_pitch() {
     const auto b = found<kilo_rec_measure_base_t>(KILO_WALK_RECORD_MEASURE_BASE);
@@ -293,7 +289,8 @@ void test_stops() {
     CHECK(r.measuring());
     size_t feet = r.body.count(KILO_MSG_POSE);
     r.key(c.key, 60);
-    auto over = [&] { return r.recs().keys.back().grid == c.grid && r.recs().last(c.grid, KILO_KEY_OUTCOME_DONE); };
+    const int done = std::strcmp(c.grid, "C1") == 0 ? KILO_KEY_OUTCOME_NO_ACTION : KILO_KEY_OUTCOME_DONE;
+    auto over = [&] { return r.recs().keys.back().grid == c.grid && r.recs().last(c.grid, done); };
     for (int i = 0; i < 200 && (r.mind.remote().busy() || !over()); i++) r.run_ms(40);  // (after its end; a trick is made first)
     CHECKF(over(), "key %s: its outcome", c.grid);
     CHECKF(!r.measuring(), "key 0x%02x: still measuring", c.key);
@@ -339,7 +336,7 @@ void test_fall_and_tilt() {
     r.body.roll = 30 * 16;  // picked up, or over
     r.run_ms(200);
     r.run_ms(1600);
-    CHECK(!r.measuring() && r.ended(KILO_MEASURE_END_ABORTED) && r.end_why("tilted past 25 deg"));
+    CHECK(!r.measuring() && r.ended(KILO_MEASURE_END_TILTED));
     const Goal* p = r.goal(KILO_MSG_SET_POSTURE);
     CHECK(p != nullptr && p->payload[1] == KILO_POSTURE_STAND);
   }
@@ -351,7 +348,7 @@ void test_fall_and_tilt() {
     r.follow = false;
     r.body.pitch = 12 * 16;  // 12 deg off the model's level
     r.run_ms(1800);
-    CHECK(!r.measuring() && r.ended(KILO_MEASURE_END_ABORTED) && r.end_why("deg off the model's prediction"));
+    CHECK(!r.measuring() && r.ended(KILO_MEASURE_END_OFF_MODEL));
   }
 }
 
@@ -361,19 +358,18 @@ void test_refusals() {
     std::function<void(Rig&)> before;  // before the start (the battery at rest is the last 20 s' highest)
     std::function<void(Rig&)> set;     // after standing
     int reason;
-    const char* why;  // (the reasons under OTHER are told apart by the record's words: worklist 180)
   } cases[] = {
-      {"battery", [](Rig& r) { r.body.batt_mv = 7300; }, [](Rig&) {}, KILO_KEY_REASON_BATTERY, "battery"},
+      {"battery", [](Rig& r) { r.body.batt_mv = 7300; }, [](Rig&) {}, KILO_KEY_REASON_BATTERY},
       {"usb", [](Rig& r) { r.body.flags |= KILO_TELEMETRY_FLAGS_NO_BATTERY; }, [](Rig&) {},
-       KILO_KEY_REASON_OTHER, "USB power"},
+       KILO_KEY_REASON_USB_POWER},
       {"tilted", [](Rig&) {}, [](Rig& r) { r.body.pitch = 12 * 16; r.run_ms(1100); },
-       KILO_KEY_REASON_OTHER, "not level and still"},
+       KILO_KEY_REASON_NOT_LEVEL},
       {"moving", [](Rig&) {},
        [](Rig& r) {
          r.each = [](Rig& q) { q.body.roll = (int16_t)((q.body.tick / 5) % 2 ? 4 * 16 : 0); };
          r.run_ms(1100);
        },
-       KILO_KEY_REASON_OTHER, "not level and still"},
+       KILO_KEY_REASON_NOT_LEVEL},
   };
   for (const Case& c : cases) {
     Rig r(cfg());
@@ -387,7 +383,7 @@ void test_refusals() {
     r.run_ms(7000);
     const auto last = r.found<kilo_rec_key_t>(KILO_WALK_RECORD_KEY).back();
     CHECKF(!r.measuring() && last.text.at(0) == "C5" && last.v.outcome == KILO_KEY_OUTCOME_REFUSED &&
-               last.v.reason == c.reason && last.text.at(2).find(c.why) != std::string::npos,
+               last.v.reason == c.reason,
            "%s: %s", c.name, last.text.at(2).c_str());
     CHECK(r.body.count(KILO_MSG_POSE) == 0 && r.mind.recorder().runs_total() == 0);
     // the battery's refusal has its own eye signal (three orange flashes); the others the plain purple

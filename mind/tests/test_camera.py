@@ -142,10 +142,15 @@ def test_status(capsys):
     d = json.loads(capsys.readouterr().out)
     assert d["now"]["state"] == "capturing" and d["now"]["error"] == "none"
     assert (d["now"]["sensor"], d["now"]["format"], d["now"]["fps"]) == (0x5647, "GBRG10P", 15)
-    assert (d["seq"], d["frames"], d["first_ms"], d["clock_ms"] - d["frame_ms"]) == (90, 88, 3100, 20)
+    assert (d["seq"], d["frames"], d["first_ms"], d["age_ms"]) == (90, 88, 3100, 20)
+    line, frames, counts = cli_camera.status_lines(d)  # the words are made of it: every number is in its line
+    assert all(str(d["now"][k]) in line for k in ("state", "width", "height", "format", "fps"))
+    assert all(str(d[k]) in frames for k in ("frames", "seq", "age_ms"))
+    assert all(str(d[k]) in counts for k in ("dropped", "short_frames", "rx_errors", "interrupts", "isr_max_us", "hold_max_us"))
     assert cli_camera.cmd_camera(args("status", "--json"), FakeHost(P.CameraFetchResult.NO_CAMERA)) == 0
     d = json.loads(capsys.readouterr().out)
     assert (d["now"]["state"], d["now"]["error"]) == ("absent", "no_answer")
+    assert len(cli_camera.status_lines(d)) == 1 and cli_camera.ERROR_TEXT[P.CameraError.NO_ANSWER] in cli_camera.status_lines(d)[0]
 
 
 def test_every_error_has_its_words():

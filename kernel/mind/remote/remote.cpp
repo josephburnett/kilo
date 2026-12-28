@@ -194,13 +194,13 @@ bool RemoteControl::take(const Key& key, uint16_t arg, bool laptop) {
     replaced(key);
   } else if (walk_coming() && !laptop && (key.kind == Kind::Turn || key.kind == Kind::Speed)) {
     char what[160], d[48];
-    const bool ok = change_walk(key, true, what, sizeof what);
+    const uint8_t reason = change_walk(key, true, what, sizeof what);
+    const bool ok = reason == KILO_KEY_REASON_NONE;
     describe(arg, d, sizeof d);
     logf(log_, ok ? LogLevel::Info : LogLevel::Warn, "remote %s: %s", d, what);
     actions_++;
     if (!ok) failures_++;
-    outcome(&key, arg, ok ? KILO_KEY_OUTCOME_DONE : KILO_KEY_OUTCOME_REFUSED,
-            ok ? KILO_KEY_REASON_NONE : KILO_KEY_REASON_WALK, what);
+    outcome(&key, arg, ok ? KILO_KEY_OUTCOME_DONE : KILO_KEY_OUTCOME_REFUSED, reason, what);
     return true;
   } else if (phase_ != Phase::Idle) {
     // the same key again while its own wish is on its way: it is the wish already (no restart)
@@ -234,13 +234,12 @@ void RemoteControl::replaced(const Key& by) {
 
 void RemoteControl::poll() {
   step();
-  bool battery = false;
-  const char* refused = behaviour_ != nullptr ? behaviour_->trick_refused(&battery) : nullptr;
+  uint8_t reason = KILO_KEY_REASON_NONE;
+  const char* refused = behaviour_ != nullptr ? behaviour_->trick_refused(&reason) : nullptr;
   if (refused != nullptr) {  // the trick A5 asked for did not play: the key refused, as it comes
     failures_++;
     logf(log_, LogLevel::Warn, "remote %s: %s", asked_text_, refused);
-    outcome(key_for(key_command(asked_arg_)), asked_arg_, KILO_KEY_OUTCOME_REFUSED,
-            battery ? KILO_KEY_REASON_BATTERY : KILO_KEY_REASON_MODEL, refused);
+    outcome(key_for(key_command(asked_arg_)), asked_arg_, KILO_KEY_OUTCOME_REFUSED, reason, refused);
   }
 }
 
@@ -259,7 +258,10 @@ void RemoteControl::done(const char* what, bool failed) {
   logf(log_, failed ? LogLevel::Warn : LogLevel::Info, "remote %s: %s", text_, last_);
   const uint8_t reason =
       failed ? (reason_ != KILO_KEY_REASON_NONE ? reason_ : (uint8_t)KILO_KEY_REASON_OTHER) : (uint8_t)KILO_KEY_REASON_NONE;
-  outcome(key_, arg_, failed ? KILO_KEY_OUTCOME_REFUSED : KILO_KEY_OUTCOME_DONE, reason, last_);
+  outcome(key_, arg_, failed                          ? KILO_KEY_OUTCOME_REFUSED
+                      : key_->kind == Kind::Ignore    ? KILO_KEY_OUTCOME_NO_ACTION
+                                                      : KILO_KEY_OUTCOME_DONE,
+          reason, last_);
   if (want_ != nullptr) want_->end(failed ? KILO_WANT_STEP_REFUSED : KILO_WANT_STEP_STARTED, reason, last_);
   reason_ = KILO_KEY_REASON_NONE;
 }
@@ -361,7 +363,7 @@ void RemoteControl::begin(const Key& key, uint16_t arg, bool laptop) {
     note_ = "unfrozen, ";
   }
   if (want_kind(key) == KILO_WANT_KIND_WALK && !walking()) new_walk(key);
-  measure_next_ = !laptop && calib_key(key) && calib_held_ && req_.calib();  // C5 again, no key between: the self-measurement
+  measure_next_ = !laptop && measure_ != nullptr && calib_key(key) && calib_held_ && req_.calib();  // C5 again, no key between: the self-measurement
   calib_held_ = false;
   if (measure_ != nullptr && owner_.measuring()) {  // every key stops it first (into STAND)
     measure_->stop(text_);
@@ -449,8 +451,9 @@ void RemoteControl::dispatch(uint64_t now) {
         return;
       }
       char what[160];
-      if (change_walk(key, false, what, sizeof what)) done(what, false);
-      else refuse(what, KILO_KEY_REASON_WALK);
+      const uint8_t reason = change_walk(key, false, what, sizeof what);
+      if (reason == KILO_KEY_REASON_NONE) done(what, false);
+      else refuse(what, reason);
       return;
     }
     default:
@@ -520,7 +523,7 @@ bool RemoteControl::turn_to(const Key& key, const char** why) {
   return pattern_ != was || level_ != was_level || heading_ != was_heading || steer_ != was_steer;
 }
 
-bool RemoteControl::change_walk(const Key& key, bool coming, char* what, uint32_t n) {
+uint8_t RemoteControl::change_walk(const Key& key, bool coming, char* what, uint32_t n) {
   const engine::Gait* was = pattern_;
   const int was_level = level_, was_steer = steer_;
   const Heading was_heading = heading_;
@@ -534,12 +537,12 @@ bool RemoteControl::change_walk(const Key& key, bool coming, char* what, uint32_
       heading_ = was_heading;
       steer_ = was_steer;
       format(what, n, "walk failed: %s", a.detail);
-      return false;
+      return a.reason;
     }
     why = "";
   }
   walk_text(what, n, coming ? ", on its way" : "", why);
-  return true;
+  return KILO_KEY_REASON_NONE;
 }
 
 // The quick stop of a walk (planner/plan.h halt()), waited for, then a trick stopped, then arrive(). A get-up
@@ -607,7 +610,7 @@ void RemoteControl::arrive() {
     request::Answer a = take_posture(rest ? "rest" : "stand");
     if (!a.accepted) {
       format(what, sizeof what, "%s refused: the %s first refused: %s", name, rest ? "rest" : "stand", a.detail);
-      refuse(what, a.reason != KILO_KEY_REASON_NONE ? a.reason : (uint8_t)KILO_KEY_REASON_OTHER);
+      refuse(what, a.reason);
       return;
     }
     logf(log_, LogLevel::Info, "remote %s: he %s: the planned %s first, then %s", text_,
@@ -663,31 +666,29 @@ void RemoteControl::step() {
         return;
       }
       if (up_started_) {  // it ran and ended
-        bool battery = false;
-        const char* why = righting_->failed(&battery);
-        if (why == nullptr) {
+        const request::Answer up = righting_->ran();
+        if (up.accepted) {
           got_up_ = true;
           logf(log_, LogLevel::Info, "remote %s: up: now %s", text_, name);
           arrive();
           return;
         }
-        format(what, sizeof what, "%s refused: the get-up did not get him up: %s", name, why);
-        refuse(what, battery ? KILO_KEY_REASON_BATTERY : KILO_KEY_REASON_FALLEN);
+        format(what, sizeof what, "%s refused: the get-up did not get him up: %s", name, up.detail);
+        refuse(what, up.reason);
         return;
       }
       bool wait = false;
-      const char* why = righting_ != nullptr ? righting_->start(asker(), key_->kind != Kind::Righting, &wait)
-                                             : "no get-up in this mind";
-      if (why == nullptr) {
+      const request::Answer a = righting_->start(asker(), key_->kind != Kind::Righting, &wait);
+      if (a.accepted) {
         up_started_ = true;
         if (key_->kind == Kind::Righting) done("righting (the get-up; C7 stops it)", false);
         else logf(log_, LogLevel::Info, "remote %s: he is down: the get-up first, then %s", text_, name);
         return;
       }
       if (wait && now < deadline_) return;
-      format(what, sizeof what, "%s refused: %s", name, why);
-      if (key_->kind == Kind::Trick && notes_ != nullptr) notes_->refused(key_->name, why);
-      refuse(what, KILO_KEY_REASON_FALLEN);
+      format(what, sizeof what, "%s refused: %s", name, a.detail);
+      if (key_->kind == Kind::Trick && notes_ != nullptr) notes_->refused(key_->name, a.detail);
+      refuse(what, a.reason);
       return;
     }
     case Phase::StandFirst: {  // sitting or resting: the planned stand, then the key's move
@@ -707,7 +708,8 @@ void RemoteControl::step() {
       engine::PlanState s = maker_.state(ticket_);
       if (s == engine::PlanState::Planning && now < deadline_) return;
       if (s != engine::PlanState::Ready) {
-        refused_trick(s == engine::PlanState::Planning ? "not made in time" : maker_.why(ticket_), KILO_KEY_REASON_MODEL);
+        if (s == engine::PlanState::Planning) refused_trick("not made in time", KILO_KEY_REASON_MODEL);
+        else refused_trick(maker_.why(ticket_), maker_.reason(ticket_));
         return;
       }
       play_made();
@@ -715,14 +717,13 @@ void RemoteControl::step() {
     }
     case Phase::MeasureStand: {  // the second C5: standing, then the self-measurement once he is still
       if (now < measure_from_ + kMeasureSettleUs) return;
-      const char* why = measure_ != nullptr ? measure_->start() : "no self-measurement";
+      const request::Answer a = measure_->start();
       char what[112];
-      if (why == nullptr) {
+      if (a.accepted) {
         done("standing, measuring (about 2 minutes; any key stops it)", false);
       } else if (now >= deadline_) {
-        format(what, sizeof what, "standing, measure refused: %s", why);
-        bool battery = measure_ != nullptr && measure_->refused_battery();
-        refuse(what, battery ? KILO_KEY_REASON_BATTERY : KILO_KEY_REASON_OTHER);
+        format(what, sizeof what, "standing, measure refused: %s", a.detail);
+        refuse(what, a.reason);
       }
       return;
     }
@@ -788,7 +789,7 @@ void RemoteControl::play_made() {
   const tricks::Trick& t = *made.trick;
   request::Answer a = req_.ask(request::Request::play(asker(), t));
   if (!a.accepted) {
-    refused_trick(a.detail, KILO_KEY_REASON_MODEL);
+    refused_trick(a.detail, a.reason);
     return;
   }
   play_ = a.id;
@@ -876,11 +877,11 @@ void RemoteControl::act() {
     }
     case Kind::Righting: {  // (down: Phase::GetUp asked it) not down: the request path's refusal, and why
       bool wait = false;
-      why = righting_ != nullptr ? righting_->start(asker(), false, &wait) : "no righting";
-      if (why == nullptr) format(what, sizeof what, "righting (the get-up; C7 stops it)");
-      else format(what, sizeof what, "righting refused: %s", why);
-      if (why != nullptr) reason_ = KILO_KEY_REASON_WALK;
-      done(what, why != nullptr);
+      const request::Answer a = righting_->start(asker(), false, &wait);
+      if (a.accepted) format(what, sizeof what, "righting (the get-up; C7 stops it)");
+      else format(what, sizeof what, "righting refused: %s", a.detail);
+      reason_ = a.reason;
+      done(what, !a.accepted);
       return;
     }
     case Kind::Gait:

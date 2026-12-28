@@ -41,7 +41,7 @@ void Measure::on_telemetry(const kilo_telemetry_t& t) {
   } else if (gait_seen_ && abort_why_ == nullptr) {
     format(abort_buf_, sizeof abort_buf_, "the body left the stream (mode %s)", mode_name(t.mode));
     abort_why_ = abort_buf_;
-    abort_reason_ = t.mode == KILO_MODE_FALLEN ? KILO_MEASURE_END_FELL : KILO_MEASURE_END_ABORTED;
+    abort_reason_ = t.mode == KILO_MODE_FALLEN ? KILO_MEASURE_END_FELL : KILO_MEASURE_END_LEFT_STREAM;
     return;
   }
   if (t.mode == KILO_MODE_STREAM) watch(t, tick);
@@ -56,11 +56,11 @@ void Measure::on_event(const kilo_event_t& e) {
   } else if (e.code == KILO_EVENT_STREAM_STOPPED && gait_seen_) {
     abort_why_ = e.arg == 1 ? "the body settled after a POSE underrun (the stream was late)"
                             : "the body stopped the stream (a posture or an epoch bump took the legs)";
-    abort_reason_ = KILO_MEASURE_END_ABORTED;
+    abort_reason_ = e.arg == 1 ? KILO_MEASURE_END_UNDERRUN : KILO_MEASURE_END_LEFT_STREAM;
   } else if (e.code == KILO_EVENT_GOAL_REFUSED && ((uint16_t)e.arg >> 8) == KILO_MSG_POSE) {
     format(abort_buf_, sizeof abort_buf_, "the body refused POSE: %s", ack_status_name((uint8_t)(e.arg & 0xFF)));
     abort_why_ = abort_buf_;
-    abort_reason_ = KILO_MEASURE_END_ABORTED;
+    abort_reason_ = KILO_MEASURE_END_POSE_REFUSED;
   }
 }
 
@@ -75,7 +75,7 @@ void Measure::watch(const kilo_telemetry_t& t, int64_t tick) {
     fixed2(b, sizeof b, r);
     format(abort_buf_, sizeof abort_buf_, "tilted past %d deg (pitch %s roll %s)", (int)kAbortTiltDeg, a, b);
     abort_why_ = abort_buf_;
-    abort_reason_ = KILO_MEASURE_END_ABORTED;
+    abort_reason_ = KILO_MEASURE_END_TILTED;
     return;
   }
   const Planned& pl = ring_[ts % kRing];
@@ -93,7 +93,7 @@ void Measure::watch(const kilo_telemetry_t& t, int64_t tick) {
     format(abort_buf_, sizeof abort_buf_, "%d deg off the model's prediction (pitch %s roll %s)", (int)kAbortOffDeg,
            a, b);
     abort_why_ = abort_buf_;
-    abort_reason_ = KILO_MEASURE_END_ABORTED;
+    abort_reason_ = KILO_MEASURE_END_OFF_MODEL;
     return;
   }
   const Step* steps;
@@ -170,32 +170,37 @@ void Measure::watch(const kilo_telemetry_t& t, int64_t tick) {
   if (obs_ != nullptr) obs_->measure_tip(rec, ex.name, st.phase, how);
 }
 
-const char* Measure::start(const power::Battery& battery) {
-  refused_battery_ = false;
-  if (active()) return "already measuring";
+request::Answer Measure::refuse(uint8_t reason, const char* why) const {
+  request::Answer a;
+  a.reason = reason;
+  a.detail = why;
+  return a;
+}
+
+request::Answer Measure::start(const power::Battery& battery) {
+  if (active()) return refuse(KILO_KEY_REASON_HELD, "already measuring");
   const BodyState& st = link_.state();
   uint64_t now = clock_.now_us();
-  if (st.proto_ok == 0) return "protocol mismatch: refusing to drive";
+  if (st.proto_ok == 0) return refuse(KILO_KEY_REASON_NO_BODY, "protocol mismatch: refusing to drive");
   if (!st.has_telemetry || st.epoch == kNoEpoch || !st.alive(now, KILO_BODY_LOST_MS * 1000u))
-    return "no telemetry from the body";
+    return refuse(KILO_KEY_REASON_NO_BODY, "no telemetry from the body");
   const kilo_telemetry_t& t = st.telemetry;
-  if (battery.usb()) return "on USB power (no battery)";
+  if (battery.usb()) return refuse(KILO_KEY_REASON_USB_POWER, "on USB power (no battery)");
   uint16_t mv = 0;
   bool at_rest = false;
   battery.judge_mv(&mv, &at_rest);
   const uint16_t need = battery.marks().measure_min_mv;
   if (mv < need) {
-    refused_battery_ = true;
     format(why_, sizeof why_, "battery %u mV%s (needs %u)", (unsigned)mv, at_rest ? " at rest" : "", (unsigned)need);
-    return why_;
+    return refuse(KILO_KEY_REASON_BATTERY, why_);
   }
   if (t.mode != KILO_MODE_IDLE) {
     format(why_, sizeof why_, "not standing still (mode %s): B6 first", mode_name(t.mode));
-    return why_;
+    return refuse(KILO_KEY_REASON_NOT_STANDING, why_);
   }
   const Goal* g = link_.goal(KILO_MSG_SET_POSTURE);
   uint8_t posture = g != nullptr && g->len >= 2 ? g->payload[1] : 0xFF;
-  if (posture != KILO_POSTURE_STAND && posture != KILO_POSTURE_STANCE) return "not standing: B6 first";
+  if (posture != KILO_POSTURE_STAND && posture != KILO_POSTURE_STANCE) return refuse(KILO_KEY_REASON_NOT_STANDING, "not standing: B6 first");
   // level and still: the last TELEMETRY, and how much the last second's moved
   real p = deg(t.pitch), r = deg(t.roll);
   const auto& n = still_.numbers();
@@ -209,13 +214,10 @@ const char* Measure::start(const power::Battery& battery) {
     fixed2(c, sizeof c, moved);
     format(why_, sizeof why_, "not level and still (pitch %s roll %s, moved %s deg in 1 s; wants %d and %d)", a, b, c,
            (int)kLevelMaxDeg, (int)n.measure_moved_deg);
-    return why_;
+    return refuse(KILO_KEY_REASON_NOT_LEVEL, why_);
   }
   request::Answer body = req_.ask(request::Request::measuring(request::Asker::Measure));
-  if (!body.accepted) {
-    format(why_, sizeof why_, "%s", body.detail);
-    return why_;
-  }
+  if (!body.accepted) return body;
   grant_ = body.id;
   // go
   script_.reset();
@@ -243,7 +245,7 @@ const char* Measure::start(const power::Battery& battery) {
   phase_at_ = now;
   logf(log_, LogLevel::Info, "measure: starting (%u ticks at most, %u s; battery %u mV)", (unsigned)max_ticks(),
        (unsigned)((max_ticks() * KILO_TICK_MS + 999u) / 1000u), (unsigned)mv);
-  return nullptr;
+  return body;
 }
 
 void Measure::send_stance() {
@@ -253,15 +255,13 @@ void Measure::send_stance() {
 void Measure::stop(const char* why) {
   if (!active() || phase_ == Phase::Ending) return;
   format(why_, sizeof why_, "stopped by %s", why);
-  abort(why_, KILO_MEASURE_END_STOPPED);
+  finish(KILO_MEASURE_END_STOPPED, why_);
 }
-
-void Measure::abort(const char* why, uint8_t reason) { finish(reason, why); }
 
 void Measure::begin_stream(uint64_t now) {
   double body;
   if (!clock_est_.now(now, &body)) {
-    abort("no telemetry from the body", KILO_MEASURE_END_ABORTED);
+    finish(KILO_MEASURE_END_NO_TELEMETRY, "no telemetry from the body");
     return;
   }
   int64_t cur = (int64_t)body;
@@ -298,16 +298,16 @@ void Measure::begin_stream(uint64_t now) {
 void Measure::wake(uint64_t now) {
   const BodyState& st = link_.state();
   if (abort_why_ != nullptr) {
-    abort(abort_why_, abort_reason_);
+    finish(abort_reason_, abort_why_);
     return;
   }
   if (st.reboots != reboots_) {
-    abort("the body rebooted", KILO_MEASURE_END_ABORTED);
+    finish(KILO_MEASURE_END_BODY_RESTARTED, "the body rebooted");
     return;
   }
   if (st.epoch != epoch_) {
     format(abort_buf_, sizeof abort_buf_, "the body's epoch changed (%d -> %d)", epoch_, st.epoch);
-    abort(abort_buf_, KILO_MEASURE_END_ABORTED);
+    finish(KILO_MEASURE_END_BODY_RESTARTED, abort_buf_);
     return;
   }
   if (!link_.mind_alive()) {  // nothing goes out while the mind looks dead: the body holds, then settles
@@ -315,13 +315,13 @@ void Measure::wake(uint64_t now) {
       stalled_ = true;
       stalled_since_ = now;
     } else if (now - stalled_since_ > engine::kMindStallUs) {
-      abort("the mind's main loop stalled", KILO_MEASURE_END_ABORTED);
+      finish(KILO_MEASURE_END_MIND_STALLED, "the mind's main loop stalled");
     }
     return;
   }
   stalled_ = false;
   if (!gait_seen_ && now - stream_at_ > engine::kEnterTimeoutUs) {
-    abort("the body did not start the stream", KILO_MEASURE_END_ABORTED);
+    finish(KILO_MEASURE_END_NOT_STARTED, "the body did not start the stream");
     return;
   }
   double body;
@@ -439,7 +439,7 @@ void Measure::poll() {
           req_sent_ = true;
           req_seq_ = link_.req().seq;
         } else if (now - phase_at_ > engine::kSetStreamWaitUs) {
-          finish(KILO_MEASURE_END_ABORTED, "SET_STREAM could not be sent");
+          finish(KILO_MEASURE_END_NOT_STARTED, "SET_STREAM could not be sent");
         }
         return;
       }
@@ -448,7 +448,7 @@ void Measure::poll() {
       if (r.state != RequestState::Done || r.status != KILO_ACK_STATUS_OK) {
         format(abort_buf_, sizeof abort_buf_, "SET_STREAM %s",
                r.state == RequestState::Done ? ack_status_name(r.status) : "timed out");
-        finish(KILO_MEASURE_END_ABORTED, abort_buf_);
+        finish(KILO_MEASURE_END_NOT_STARTED, abort_buf_);
         return;
       }
       const Goal* g = link_.goal(KILO_MSG_SET_BALANCE);

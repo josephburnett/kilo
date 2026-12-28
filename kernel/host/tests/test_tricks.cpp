@@ -333,8 +333,7 @@ void test_stop_and_endings() {
   r.run_ms(200);
   r.body.event(KILO_EVENT_GOAL_REFUSED, (int16_t)((KILO_MSG_POSE << 8) | KILO_GOAL_REFUSED_REASON_LOW_BATT));
   r.run_ms(40);
-  // (why the board refused it: in the player's words only, worklist 180)
-  CHECK(r.player.result().state == PlayState::Failed && std::strstr(r.player.result().error, "LOW_BATT") != nullptr);
+  CHECK(r.player.result().state == PlayState::Failed && r.player.result().board_refused == KILO_GOAL_REFUSED_REASON_LOW_BATT);
 }
 
 void test_the_body_never_gets_there() {
@@ -383,8 +382,8 @@ void test_every_move_is_watched() {
     engine::Joints from;
     CHECK(engine::posture_joints(KILO_POSTURE_SIT, &from));
     CHECK(pr.build(planner::BodyModel(), t, false, &from));
-    CHECKF(pr.result().tips && pr.result().tip_frame == 1, "tips %d at %d: %s", (int)pr.result().tips,
-           pr.result().tip_frame, pr.result().why ? pr.result().why : "-");
+    CHECKF(pr.result().tips && pr.result().tip.frame == 1, "tips %d at %d: %s", (int)pr.result().tips,
+           pr.result().tip.frame, pr.result().why ? pr.result().why : "-");
     Rig r;
     r.link.set_goal(KILO_MSG_SET_POSTURE, sit, sizeof sit);
     r.run_ms(40);
@@ -860,17 +859,19 @@ void test_not_up() {
   CHECK(run(15, 15) == 0);
 }
 
-// The moves that turn him faster than the board's balance follows are named (model.h too_fast): the
+// The moves that turn him faster than the board's balance follows are told (model.h too_fast): the
 // rear-up's "lower", off the stand onto the front feet, nose down at about 115 deg/s at its peak.
 void test_too_fast() {
   static engine::Rear rear;
   CHECK(rear.build(planner::BodyModel(), engine::RearGoal()));
-  char out[200];
-  int n = too_fast(kBody, rear.trick(), kSpeedUnity, nullptr, nullptr, out, sizeof out);
-  const char* lower = std::strstr(out, "lower nose down ");
-  CHECKF(n >= 1 && lower != nullptr && std::atoi(lower + 16) > 100 && std::atoi(lower + 16) < 130, "%d: %s", n, out);
+  const TooFast f = too_fast(kBody, rear.trick(), kSpeedUnity, nullptr, nullptr);
+  bool lower = false;
+  for (int i = 0; i < f.n; i++)
+    lower = lower || (std::strcmp(rear.trick().frame_names[f.at[i].frame], "lower") == 0 && !f.at[i].roll && f.at[i].rate > 100 &&
+                      f.at[i].rate < 130);
+  CHECKF(lower, "%u moves faster than %d deg/s", f.n, f.follows);
   Trick t = still_trick();
-  CHECK(too_fast(kBody, t, kSpeedUnity, kZero, kZero, out, sizeof out) == 0 && out[0] == 0);
+  CHECK(too_fast(kBody, t, kSpeedUnity, kZero, kZero).n == 0);
 }
 
 // The move's knot (engine/predict.h). Boot 23: lying down from standing, the left front knee (j12) reaches

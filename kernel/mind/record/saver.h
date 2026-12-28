@@ -226,6 +226,7 @@ class Saver {
   bool data_waiting() const;
   uint32_t unsaved_bytes() const;
   void watch_behind(const Moment& m, uint64_t now);
+  void say(kilo_rec_card_t c, const char* what);
   void saved_ok(uint64_t now);
   void begin_save();
   void next_save_part();

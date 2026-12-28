@@ -171,6 +171,7 @@ class Maker {
     for (const auto& f : r_.of<kilo_rec_flash_t>(KILO_WALK_RECORD_FLASH)) {
       h.flash_us = at(f.t_us);
       say(h.flash, kilo_flash_outcome_name(f.v.outcome));
+      say(h.flash_error, kilo_flash_error_name(f.v.error));
       say(h.flash_why, r_.text(*f.item, 0));
       if (f.v.outcome == KILO_FLASH_OUTCOME_FLASHED) h.flashed = 1;
     }
@@ -317,6 +318,16 @@ class Maker {
     return watch::losing(body_, path, reading, e, r);
   }
 
+  // What NOT_UP made of a reading.
+  watch::NotUp short_of(const watch::Path& path, uint32_t us, const Watched& w, const int16_t start[2]) const {
+    watch::Expected e;
+    const uint32_t dead = watch::servo_dead_us(body_);
+    float at;
+    if (!watch::path_at(path, start, us > dead ? us - dead : 0, watch::kPitch, &at, &e.seg)) return {};
+    e.predicted[watch::kPitch] = w.predicted[watch::kPitch];
+    return watch::not_up(body_, path, us, (int16_t)watch::wrap_a16(w.expected[watch::kPitch] + w.off[watch::kPitch]), e);
+  }
+
   std::vector<Look> looks(const Play& p) const {
     std::vector<Look> out;
     std::unique_ptr<watch::Path> asked;
@@ -352,6 +363,15 @@ class Maker {
           l.room = 0;
         }
         out.push_back(l);
+        if (!l.roll && w.action == KILO_WATCH_ACTION_STOP && w.rule == KILO_WATCH_RULE_NOT_UP && path != nullptr) {
+          // how far his nose was from where the frame that stopped him has it, by the rule's own reckoning
+          const watch::NotUp q = short_of(*path, us, w, start);
+          l.rule = KILO_WATCH_RULE_NOT_UP;
+          l.takes = false, l.ahead = 0;
+          l.off = up * q.off * kA16, l.room = q.band * kA16, l.share = q.band > 0 ? fabs(l.off) / l.room : 0;
+          if (q.may) out.push_back(l);
+          continue;
+        }
         if (!l.roll || !w.watched || w.own_band || path == nullptr) continue;
         const watch::Losing q = losing(*path, us, w, start);
         if (!q.may) continue;
@@ -639,41 +659,98 @@ class Maker {
     return (int)h.count;
   }
 
-  // The motion sensor's raw samples: one is due every so many ticks as the board was asked for them (SET_STREAM; older
-  // minds asked for one a second). Not counted: across a restart of the board, a change of the rate, a lost block.
+  // The board reached its last key with none queued. It says so of a stream that is late and of a move that has ended or
+  // is held back (a gate, the watch) alike. A play's key goes out with the whole of its own time ahead of it, so none of
+  // them is late; a walk has a key for every tick, and is late when more of them were still to come.
+  void waited() {
+    kr_health& h = count("board waited for a pose", (int64_t)events_.size(), "events");
+    std::vector<int64_t> keys;
+    for (const auto& k : r_.of<kilo_pose_t>(KILO_WALK_RECORD_TX, KILO_MSG_POSE)) keys.push_back(k.t_us);
+    int ends = 0;
+    for (const auto& e : events_) {
+      if (e.v.code != KILO_EVENT_POSE_UNDERRUN) continue;
+      int64_t till = e.t_us;  // the end of the walk under way
+      for (const Walk& w : walks_)
+        if (w.run.begin_us <= e.t_us && w.run.end_us != kNoTime && e.t_us <= w.run.end_us) till = std::max(till, w.run.end_us);
+      const auto next = std::upper_bound(keys.begin(), keys.end(), e.t_us);
+      if (next != keys.end() && *next <= till) one(&h, e.t_us);
+      else ends++;
+    }
+    if (ends > 0) snprintf(h.detail, sizeof h.detail, "%d more as a move ended or was held", ends);
+  }
+
+  // The motion sensor's raw samples: one is due every so many of the board's ticks as it was asked for them (SET_STREAM;
+  // older minds asked for one a second), whether or not any ever came. The ticks are TELEMETRY's and the samples' own, so
+  // a stretch with none is counted when it ends: at the next sample, or where the asking, the board or the recording does.
+  // Not counted: across a restart of the board, a change of the rate, a lost block. When the Pi's loop stood still its
+  // frames come late and then all at once, less those the serial line lost: the ticks go on, and what is lost is counted.
   // Clipped: at the end of a count's 16 bits (2000 deg/s, 2 g), so he may have turned or been knocked harder.
   void raw_imu() {
-    const auto raw = r_.of<kilo_imu_raw_t>(KILO_WALK_RECORD_RX, KILO_MSG_IMU_RAW);
-    const auto asked = r_.of<kilo_set_stream_t>(KILO_WALK_RECORD_TX, KILO_MSG_SET_STREAM);
+    constexpr int64_t kStallUs = 5000000;                  // the longest the ticks may lag behind their arrival
+    constexpr int64_t kTakenUs = 2 * KILO_TICK_MS * 1000;  // an asking has reached the board
+    constexpr int64_t kAskedAgainUs = 2000000;             // after a restart the mind asks again within this
     const auto lost = r_.gaps();
     kr_health& h = count("motion samples missed", 0, "motion samples due");
-    kr_health& full = count("motion samples clipped", (int64_t)raw.size(), "motion samples");
-    size_t k = 0;
-    for (size_t i = 0; i < raw.size(); i++) {
-      const auto& v = raw[i].v;
+    kr_health& full = count("motion samples clipped", 0, "motion samples");
+    int64_t div = 0, from_us = kNoTime;            // asked for one in div ticks; due from this time on
+    int64_t now = 0, heard_us = kNoTime;           // the board's ticks since the start, and when the last was heard
+    int64_t late_us = 0;                           // how far the ticks heard are behind the time they are heard at
+    uint16_t tick = 0;
+    int64_t last = -1;                             // the tick of the last sample, or the first one from which they are due
+    bool came = false;                             // any since the asking
+    const auto over = [&](int64_t t) {             // the stretch since the last sample ends here
+      // (the sample of the newest tick may still be on its way)
+      const int64_t n = last < 0 || div == 0 ? 0 : (now - 1 - last) / div;
+      if (n > 0) h.of += n, one(&h, t, n);
+      last = -1;
+    };
+    for (const Item& i : r_.items()) {
+      if (i.flags & Item::kOld) continue;
+      if (i.kind == KILO_WALK_RECORD_TX && i.msg == KILO_MSG_SET_STREAM) {
+        const int64_t d = r_.as<kilo_set_stream_t>(i).imu_raw_div;
+        if (d != div) over(i.t_us), came = false;
+        if (d != div || last < 0) from_us = i.t_us + kTakenUs;
+        div = d;
+        continue;
+      }
+      const bool raw = i.kind == KILO_WALK_RECORD_RX && i.msg == KILO_MSG_IMU_RAW;
+      if (!raw && !(i.kind == KILO_WALK_RECORD_RX && i.msg == KILO_MSG_TELEMETRY)) continue;
+      const uint16_t t = raw ? r_.as<kilo_imu_raw_t>(i).tick : r_.as<kilo_telemetry_t>(i).tick;
+      const int64_t step = (int16_t)(uint16_t)(t - tick);
+      const bool gap = heard_us != kNoTime && std::any_of(lost.begin(), lost.end(), [&](const auto& g) {
+        return g.from_us < i.t_us && g.to_us > heard_us;
+      });
+      const int64_t behind = i.t_us - heard_us - step * KILO_TICK_MS * 1000;
+      if (heard_us != kNoTime && !gap && step >= -2 && behind <= kStallUs && -behind <= kLostUs + late_us) {
+        now += step;
+        late_us = std::clamp<int64_t>(late_us + behind, 0, kStallUs);
+      } else if (heard_us != kNoTime) {
+        over(heard_us);
+        late_us = 0;
+        if (!gap && div != 0) from_us = i.t_us + kAskedAgainUs;
+      }
+      tick = t, heard_us = i.t_us;
+      if (!raw) {
+        if (last < 0 && div != 0 && i.t_us >= from_us) last = now;
+        continue;
+      }
+      const auto v = r_.as<kilo_imu_raw_t>(i);
       for (const int16_t x : {v.accel_x, v.accel_y, v.accel_z, v.gyro_x, v.gyro_y, v.gyro_z})
         if (x == INT16_MAX || x == INT16_MIN) {
-          one(&full, raw[i].t_us);
+          one(&full, i.t_us);
           break;
         }
-      h.of++;
-      const size_t was = k;
-      while (k < asked.size() && asked[k].t_us < raw[i].t_us) k++;
-      const bool same = std::all_of(asked.begin() + (long)was, asked.begin() + (long)k, [&](const auto& a) {
-        return was > 0 && a.v.imu_raw_div == asked[was - 1].v.imu_raw_div;
-      });
-      if (i == 0 || k == 0 || !same || asked[k - 1].v.imu_raw_div == 0) continue;
-      const int64_t since = raw[i].t_us - raw[i - 1].t_us, ticks = (uint16_t)(v.tick - raw[i - 1].v.tick);
-      if (llabs(ticks * KILO_TICK_MS * 1000 - since) > kLostUs ||
-          std::any_of(lost.begin(), lost.end(), [&](const auto& g) { return g.from_us < raw[i].t_us && g.to_us > raw[i - 1].t_us; }))
-        continue;
-      const int64_t n = ticks / asked[k - 1].v.imu_raw_div - 1;
-      if (n > 0) h.of += n, one(&h, raw[i].t_us, n);
+      full.of++, h.of++;
+      const int64_t n = last < 0 || div == 0 ? 0 : (now - last) / div - 1;
+      if (n > 0) h.of += n, one(&h, i.t_us, n);
+      last = now, came = true;
     }
+    if (heard_us != kNoTime) over(heard_us);
+    if (div != 0 && !came && h.count > 0) say(h.detail, "none came after they were last asked for");
   }
 
   void health() {
-    c_.health.reserve(32);
+    c_.health.reserve(64);  // (count() gives references into it)
     {
       kr_health& h = count("blocks missing", c_.head.blocks_read + c_.head.blocks_missing, "blocks");
       for (const auto& g : r_.gaps()) one(&h, g.from_us != INT64_MIN ? g.from_us : g.to_us, g.n);
@@ -769,7 +846,31 @@ class Maker {
         if (n > line) one(&l, x.t_us, n - line), line = n;
       }
     }
-    event_count("board waited for a pose", KILO_EVENT_POSE_UNDERRUN);
+    if (r_.reasons()) {  // (an older recording has no CARD: not known, so not counted)
+      // what should have been on the card and was not, or late
+      const auto card = r_.of<kilo_rec_card_t>(KILO_WALK_RECORD_CARD);
+      const int64_t blocks = c_.head.blocks_read + c_.head.blocks_missing;
+      const struct {
+        const char* what;
+        uint8_t event;
+      } kinds[] = {{"times the saving fell behind", KILO_CARD_EVENT_BEHIND}, {"card calls that failed", KILO_CARD_EVENT_CALL_FAILED},
+                   {"card calls too slow", KILO_CARD_EVENT_CALL_SLOW}, {"blocks lost before they were saved", KILO_CARD_EVENT_BLOCKS_LOST},
+                   {"flash results not on the card", KILO_CARD_EVENT_RESULT_LOST}};
+      for (const auto& k : kinds) {
+        kr_health& h = count(k.what, blocks, "blocks to save");
+        bool on = false;  // BEHIND is said again each minute while it lasts
+        for (const auto& x : card) {
+          if (x.v.event == KILO_CARD_EVENT_SAVING_AGAIN) on = false;
+          if (x.v.event != k.event || (k.event == KILO_CARD_EVENT_BEHIND && on)) continue;
+          on = true;
+          one(&h, x.t_us, k.event == KILO_CARD_EVENT_BLOCKS_LOST ? x.v.count : 1);
+          if (k.event == KILO_CARD_EVENT_CALL_SLOW) worst(&h, x.t_us, x.v.took);
+          say(h.detail, x.v.why != KILO_CARD_WHY_NONE ? std::string(kilo_card_why_name(x.v.why)) + " " + std::string(r_.text(*x.item, 0))
+                                                      : std::string(r_.text(*x.item, 0)));
+        }
+      }
+    }
+    waited();
     {
       const auto stats = r_.of<kilo_stats_t>(KILO_WALK_RECORD_RX, KILO_MSG_STATS);
       kr_health& h = count("board ticks too long", (int64_t)stats.size(), "STATS");
@@ -786,6 +887,18 @@ class Maker {
     event_count("board's low battery", KILO_EVENT_LOW_BATTERY);
     event_count("gyro faults", KILO_EVENT_IMU_FAULT);
     raw_imu();
+    if (r_.reasons()) {  // (an older recording says it in its log's words alone)
+      const auto asks = r_.of<kilo_rec_board_ask_t>(KILO_WALK_RECORD_BOARD_ASK);
+      kr_health& h = count("board requests not granted", (int64_t)r_.of<kilo_hello_t>(KILO_WALK_RECORD_RX, KILO_MSG_HELLO).size(), "board greetings");
+      std::map<std::string, int> kinds;
+      for (const auto& a : asks) {
+        one(&h, a.t_us);
+        kinds[std::string(kilo_msg_name(a.v.msg)) + (a.v.answered ? std::string(" ") + kilo_ack_status_name(a.v.status) : std::string(" no answer"))]++;
+      }
+      std::string names;
+      for (const auto& k : kinds) names += (names.empty() ? "" : ", ") + std::to_string(k.second) + " " + k.first;
+      say(h.detail, names);
+    }
     {
       const auto power = r_.of<kilo_rec_pi_power_t>(KILO_WALK_RECORD_PI_POWER);
       kr_health& h = count("Pi's supply too low", (int64_t)power.size(), "looks");

@@ -3,6 +3,7 @@
 #ifndef KILO_MIND_PERCEPTION_EVENTS_H
 #define KILO_MIND_PERCEPTION_EVENTS_H
 #include <stdint.h>
+#include "proto/kilo_protocol.h"
 
 namespace kilo {
 namespace perception {
@@ -22,6 +23,9 @@ enum class Percept : uint8_t {
 };
 
 enum class TiltDirection : uint8_t { None, NoseDown, NoseUp, RightUp, LeftUp };
+
+static_assert((int)Percept::Near == KILO_PERCEPT_NEAR && (int)Percept::Startle == KILO_PERCEPT_STARTLE &&
+              (int)TiltDirection::LeftUp == KILO_TILT_DIRECTION_LEFT_UP);  // (the records': enum percept, tilt_direction)
 
 const char* percept_name(Percept p);              // "near", "picked_up", ...
 const char* tilt_direction_name(TiltDirection d);  // "nose_down", ...; "" for None

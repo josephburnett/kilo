@@ -9,7 +9,8 @@ What it prints, from the boot's flight recording (--card-log: the log saved with
 
 1. the run card (kilo.logs.card): the falls, what the watch stopped, the near misses, what was refused, the
    data's health, the surprises, on one screen; then the warnings in the mind's log, what the mind did of itself
-   (its wishes for a posture, the get-up's tries, the distance guard, the signals and sounds), and the pack
+   (its wishes for a posture, the get-up's tries, the distance guard, the signals and sounds), what he perceived,
+   what was asked of the board against what it answered (kilo.logs.board), and the pack
    (kilo.logs.lowpack): the lowest true voltage (the board's filter undone) and what played then, every failure
    sign on a low pack (the board's trips and restarts, the Pi's under-voltage flag and restarts, a servo giving
    way) with its voltages, the move and its frame, and how the boot ended (at rest or mid-move, the last
@@ -46,7 +47,7 @@ from collections import Counter, OrderedDict
 from pathlib import Path
 from typing import Any
 
-from kilo.logs import card, errors, events, flight, learn, lowpack, walkrec, watch
+from kilo.logs import board, card, errors, events, flight, learn, lowpack, walkrec, watch
 from kilo.core.recording import joint_travel
 from kilo.protocol import kilo_protocol as P
 
@@ -189,49 +190,82 @@ def warnings(s: flight.Stream) -> dict[str, int]:
     return dict(Counter(shape(g.text) for g in s.logs if g.level >= 2))
 
 
-def account(s: flight.Stream) -> list[str]:
-    """What the mind did of itself, a line for each kind of thing it did: how often, and each time it did not come off."""
-    def low(e: Any, v: int) -> str:
-        return e(v).name.lower().replace("_", " ")
+# What the mind did of itself: the records account() gathers, each as it was recorded, its enums by name.
+ACCOUNT = {"INTENT": {"event": P.IntentEvent, "goal": P.EstimateState, "state": P.EstimateState},
+           "INTENT_STEP": {"state": P.EstimateState, "to": P.EstimateState},
+           "WAY_TIPS": {"state": P.EstimateState, "to": P.EstimateState, "shift": P.ComShift},
+           "GET_UP": {}, "TRAVEL": {}, "TOO_FAST": {},
+           "GUARD": {"event": P.GuardEvent, "zone": P.GuardZone, "action": P.GuardAction},
+           "TRICK_CHOICE": {"event": P.TrickChoice}, "PERCEPT": {"percept": P.Percept, "direction": P.TiltDirection},
+           "OWN_MOVE": {}, "SIGNAL": {}, "SOUND": {}, "RESTART": {"by": P.RestartBy}}
+
+
+def account(s: flight.Stream) -> dict[str, list[dict[str, Any]]]:
+    """What the mind did of itself and what he perceived, by the kind of record that says so."""
+    def named(r: dict[str, Any], enums: dict[str, Any]) -> dict[str, Any]:
+        return {"t_s": round(s.uptime_s(r["t_us"]), 2), **{k: v for k, v in r.items() if k != "t_us"},
+                **{k: e(r[k]).name for k, e in enums.items()}}
+
+    return {kind: rows for kind, enums in ACCOUNT.items() if (rows := [named(r, enums) for r in s.records(kind)])}
+
+
+def account_lines(a: dict[str, list[dict[str, Any]]]) -> list[str]:
+    """account() in words, a line for each kind of thing: how often, and each time it did not come off."""
+    def low(name: str) -> str:
+        return name.lower().replace("_", " ")
 
     def at(r: dict[str, Any]) -> str:
-        return f"{s.uptime_s(r['t_us']):.1f} s"
+        return f"{r['t_s']:.1f} s"
 
     def tally(names: Any) -> str:
         return ", ".join(f"{n} x{k}" for n, k in Counter(names).most_common())
+
+    def of(kind: str) -> list[dict[str, Any]]:
+        return a.get(kind, [])
+
     L = []
-    ends = [r for r in s.records("INTENT") if r["event"] != P.IntentEvent.ASKED]
+    ends = [r for r in of("INTENT") if r["event"] != "ASKED"]
     if ends:
-        L.append("postures he went to: " + tally(f"{low(P.EstimateState, r['goal'])} {low(P.IntentEvent, r['event'])}" for r in ends))
-        L += [f"  {at(r)} to {low(P.EstimateState, r['goal'])}: gave up as {low(P.EstimateState, r['state'])} after "
-              f"{r['steps']} steps: {r['why']}" for r in ends if r["event"] == P.IntentEvent.GAVE_UP]
-    L += [f"  {at(r)} step {r['step']} ({r['move'] or 'the board'}) ended {low(P.EstimateState, r['state'])}, meant "
-          f"{low(P.EstimateState, r['to'])}" for r in s.records("INTENT_STEP") if r["ended"] and r["state"] != r["to"]]
-    for r in s.records("GET_UP"):
+        L.append("postures he went to: " + tally(f"{low(r['goal'])} {low(r['event'])}" for r in ends))
+        L += [f"  {at(r)} to {low(r['goal'])}: gave up as {low(r['state'])} after {r['steps']} steps: {r['why']}"
+              for r in ends if r["event"] == "GAVE_UP"]
+    L += [f"  {at(r)} step {r['step']} ({r['move'] or 'the board'}) ended {low(r['state'])}, meant {low(r['to'])}"
+          for r in of("INTENT_STEP") if r["ended"] and r["state"] != r["to"]]
+    L += [f"  {at(r)} {low(r['state'])} to {low(r['to'])}: {r['tried']} ways set aside, the best tips him onto his {r['point']} in "
+          f"frame {r['frame']}" + ("" if r["shift"] == "NONE" else f" with his weight {r['off']:g} mm {low(r['shift'])}")
+          + ("; none is left" if r["none"] else "") for r in of("WAY_TIPS")]
+    for r in of("GET_UP"):
         side = "left" if r["left"] else "right"
         L.append(f"get-up {at(r)} try {r['try_n']} over his {side} side: " + (("up" if r["up"] else "not up") if r["judged"] else
                  f"{r['start']} deg to go, {r['best']} at best; still {r['still']}, catch {r['catch']} +{r['catch_wait']} ms"))
     L += [f"joint past its travel {at(r)} {r['move']} frame {r['frame']}: joint {r['joint']} asked {r['asked']} deg, reaches "
-          f"{r['reached']:g}" for r in s.records("TRAVEL")]
-    guard = s.records("GUARD")
+          f"{r['reached']:g}" for r in of("TRAVEL")]
+    if fast := of("TOO_FAST"):
+        L.append(f"faster than the balance follows ({fast[0]['follows']} deg/s): " + tally(
+            f"{r['trick']} frame {r['frame']} {'roll' if r['roll_axis'] else 'nose down'} {r['rate']:+d}" for r in fast))
+    guard = of("GUARD")
     if guard:
-        zones = tally(low(P.GuardZone, r["zone"]) for r in guard if r["event"] == P.GuardEvent.ZONE)
-        L.append("distance guard: " + "; ".join(x for x in (zones and f"into {zones}", "" if zones else "no zone entered") if x))
-        L += [f"  {at(r)} {low(P.GuardAction, r['action'])} at {r['range']} mm"
+        zones = tally(low(r["zone"]) for r in guard if r["event"] == "ZONE")
+        L.append("distance guard: " + (f"into {zones}" if zones else "no zone entered"))
+        L += [f"  {at(r)} {low(r['action'])} at {r['range']} mm"
               + "".join(f", {k} {r[k]}" for k in ("why", "gait") if r[k]) for r in guard
-              if r["event"] == P.GuardEvent.ACTED or (r["event"] == P.GuardEvent.DECIDED and r["action"] != P.GuardAction.WATCH)]
-        L += [f"  {at(r)} switched {'on' if r['on'] else 'off'}" for r in guard if r["event"] == P.GuardEvent.SWITCHED]
-    tricks = s.records("TRICK_CHOICE")
-    if tricks:
-        L.append("random tricks: " + tally(f"{r['trick']} {low(P.TrickChoice, r['event'])}" + (f" ({r['why']})" if r["why"] else "") for r in tricks))
-    signals = s.records("SIGNAL")
-    if signals:
-        L.append("eye signals: " + tally(r["name"] for r in signals))
-    sounds = s.records("SOUND")
-    if sounds:
-        L.append("sounds: " + tally(r["name"] or r["asked"] for r in sounds))
-    L += [f"restart {at(r)} asked by {low(P.RestartBy, r['by'])}{', at rest first' if r['rest'] else ''}" for r in s.records("RESTART")]
-    return L
+              if r["event"] == "ACTED" or (r["event"] == "DECIDED" and r["action"] != "WATCH")]
+        L += [f"  {at(r)} switched {'on' if r['on'] else 'off'}" for r in guard if r["event"] == "SWITCHED"]
+    if of("PERCEPT"):
+        L.append("he perceived: " + tally(" ".join(x for x in (low(r["percept"]), low(r["direction"]).replace("none", "")) if x)
+                                          for r in of("PERCEPT")))
+        L += [f"  {at(r)} {low(r['percept'])}" for r in of("PERCEPT") if r["percept"] in ("PICKED_UP", "PUT_DOWN", "STARTLE")]
+    if of("OWN_MOVE"):
+        L.append(f"touch not judged for his own moves: {len(of('OWN_MOVE'))} times, "
+                 f"{sum(r['for_ms'] for r in of('OWN_MOVE')) / 1000:.0f} s asked for in all")
+    if of("TRICK_CHOICE"):
+        L.append("random tricks: " + tally(f"{r['trick']} {low(r['event'])}" + (f" ({r['why']})" if r["why"] else "")
+                                           for r in of("TRICK_CHOICE")))
+    if of("SIGNAL"):
+        L.append("eye signals: " + tally(r["name"] for r in of("SIGNAL")))
+    if of("SOUND"):
+        L.append("sounds: " + tally(r["name"] or r["asked"] for r in of("SOUND")))
+    return L + [f"restart {at(r)} asked by {low(r['by'])}{', at rest first' if r['rest'] else ''}" for r in of("RESTART")]
 
 
 def verdict(rows: list[dict[str, Any]]) -> str:
@@ -262,7 +296,7 @@ def check(s: flight.Stream, history: Path | None = None) -> dict[str, Any]:
     readings = learn.read_stream(s, judged=judged)
     lessons = learn.report(readings)
     pk = lowpack.of_stream(s)
-    return {"card": card.of_stream(s), "warnings": warnings(s), "account": account(s), "pack": None if pk is None else pk.to_dict(), "keys": keys(s), "moves": moves,
+    return {"card": card.of_stream(s), "warnings": warnings(s), "account": account(s), "board": board.of_stream(s), "pack": None if pk is None else pk.to_dict(), "keys": keys(s), "moves": moves,
             "table": table(moves), "learn": lessons, "errors": errors.boot_section(s, judged, readings, history)}
 
 
@@ -313,7 +347,9 @@ def format_check(c: dict[str, Any], path: str = "") -> str:
     for w, n in sorted(c["warnings"].items(), key=lambda x: -x[1]):
         L.append(f"  x{n}: {w[:110]}")
     if c["account"]:
-        L += ["", "what the mind did of itself"] + [f"  {x}" for x in c["account"]]
+        L += ["", "what the mind did of itself, and what he perceived"] + [f"  {x}" for x in account_lines(c["account"])]
+    L += ["", "the board: what was asked of it, and what it answered (kilo.logs.board)"]
+    L += [f"  {x}" for x in board.lines(c["board"])]
     if c.get("pack"):
         L += ["", "the pack (true = the board's filter undone; every failure sign; how the boot ended: kilo.logs.lowpack)"]
         L += lowpack.format_boot(lowpack.from_dict(c["pack"]))[1:]

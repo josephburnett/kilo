@@ -73,6 +73,7 @@ Mind::Mind(Serial& serial, Clock& clock, Log& platform_log, Listener* listener, 
   remote_.set_events(&recorder_);
   runner_.set_events(&recorder_);
   alive_.set_events(&recorder_);
+  reading_.set_events(&recorder_);
   remote_.set_trick_notes(this);
   remote_.set_measure(&measure_hook_);
   measure_.set_observer(this);
@@ -721,7 +722,14 @@ void Mind::sense(const kilo_telemetry_t& t) {
   record_posture();
 }
 
-void Mind::intent_moves() { percepts_.notify_self_motion(seconds(this), kPostureMoveS); }
+// The mind is about to move him: the percepts of touch look away for that long.
+void Mind::own_move(double seconds_long) {
+  percepts_.notify_self_motion(seconds(this), seconds_long);
+  const kilo_rec_own_move_t m = {(uint32_t)d_iround(seconds_long * 1000)};
+  recorder_.typed(KILO_WALK_RECORD_OWN_MOVE, &m, sizeof m);
+}
+
+void Mind::intent_moves() { own_move(kPostureMoveS); }
 
 void Mind::intent_gave_up_down() {
   gave_up_said_ = true;
@@ -747,28 +755,32 @@ void Mind::righting_began() {
 
 // The get-up for a wish: the guards a person's get-up keeps (get_up_held), then the request path's get_up().
 // Not the automatic righting's once-a-spell limit: a person asks again.
-const char* Mind::RightingHookImpl::start(request::Asker who, bool then, bool* wait) {
-  *wait = false;
+request::Answer Mind::RightingHookImpl::start(request::Asker who, bool then, bool* wait) {
+  request::Answer a;
   const char* held = m_.get_up_held(wait);
-  if (held != nullptr) return held;
-  request::Answer a = m_.req_.get_up(who, who == request::Asker::Laptop ? "laptop" : "remote");
+  if (held != nullptr) {
+    a.reason = KILO_KEY_REASON_FALLEN;
+    a.detail = held;
+    return a;
+  }
+  a = m_.req_.get_up(who, who == request::Asker::Laptop ? "laptop" : "remote");
   if (a.accepted) {
     m_.righting_began();
     m_.righting_quiet_ = then;
-    return nullptr;
   }
-  format(why_, sizeof why_, "%s", a.detail[0] != 0 ? a.detail : "refused");
-  return why_;
+  return a;
 }
 
-const char* Mind::RightingHookImpl::failed(bool* battery) {
-  *battery = m_.righting_battery_;
-  if (m_.intent_.reached() && !m_.kilo_.now.sensed.down()) return nullptr;
+request::Answer Mind::RightingHookImpl::ran() {
+  request::Answer a;
+  a.accepted = m_.intent_.reached() && !m_.kilo_.now.sensed.down();
+  if (a.accepted) return a;
   const char* down = m_.kilo_.now.sensed.down_words();
-  format(why_, sizeof why_, "%s", m_.righting_battery_ ? "the battery refused the get-up"
-                                  : !m_.intent_.reached() && m_.intent_.ended() != nullptr ? m_.intent_.ended()
-                                  : down != nullptr ? down : "he is still down");
-  return why_;
+  a.reason = m_.righting_battery_ ? KILO_KEY_REASON_BATTERY : KILO_KEY_REASON_FALLEN;
+  a.detail = m_.righting_battery_ ? "the battery refused the get-up"
+             : !m_.intent_.reached() && m_.intent_.ended() != nullptr ? m_.intent_.ended()
+             : down != nullptr ? down : "he is still down";
+  return a;
 }
 
 // The battery for one get-up try (the request path's rule, Requests::battery_allows): refused, the eyes'
@@ -874,9 +886,8 @@ void Mind::on_telemetry(const kilo_telemetry_t& t) {
       kilo_.now.sensed.still);
   for (int i = 0; i < ev.n; i++) {
     const perception::PerceptEvent& e = ev.e[i];
-    // Status: a hand near the sensor makes these several times a second (in the ring while a laptop reads it)
-    logf(log_.status(), LogLevel::Info, "percept %s%s%s", perception::percept_name(e.kind),
-         e.direction != perception::TiltDirection::None ? " " : "", perception::tilt_direction_name(e.direction));
+    const kilo_rec_percept_t p = {t.tick, (uint8_t)e.kind, (uint8_t)e.direction};
+    recorder_.typed(KILO_WALK_RECORD_PERCEPT, &p, sizeof p);
     if (e.kind == perception::Percept::Approaching && behaviour_active()) startle();
   }
   if (tap_ != nullptr) tap_->on_telemetry(t);
@@ -1270,13 +1281,13 @@ intent::State Mind::still() {
 // BLUE while still: the head straight at it (the behaviour tree may look elsewhere again later).
 void Mind::notice() {
   bool ok = client_look(link_, 0, 0);
-  percepts_.notify_self_motion(seconds(this), kLookMoveS);
+  own_move(kLookMoveS);
   logf(log_, LogLevel::Info, "guard: looks at it (the head ahead)%s", ok ? "" : ": refused");
 }
 
 // RED while sitting: the alive layer's lean back (a short trick on the legs, the head and the tail).
 bool Mind::flinch() {
-  percepts_.notify_self_motion(seconds(this), kTrickMoveS);
+  own_move(kTrickMoveS);
   bool ok = req_.lean_back(request::Asker::Guard);
   logf(log_, ok ? LogLevel::Info : LogLevel::Warn, "guard: leans back%s", ok ? "" : ": not played");
   return ok;
@@ -1291,7 +1302,7 @@ void Mind::posture_moves() {
   uint16_t now = g == nullptr || g->len < 4 ? 0xFFFFu : (uint16_t)(g->payload[1] | (g->payload[3] << 8));
   if (now == posture_seen_) return;
   posture_seen_ = now;
-  if (now != 0xFFFFu) percepts_.notify_self_motion(seconds(this), kPostureMoveS);
+  if (now != 0xFFFFu) own_move(kPostureMoveS);
 }
 
 // While the mind walks and the behaviour runner is off, the head looks straight ahead: the sensor is
@@ -1339,7 +1350,7 @@ bool Mind::alive_wake(bool calm) {
 // Something rushes at him in the random mode: he braces, unless the request path says who has him instead (recorded).
 void Mind::startle() {
   if (!req_.startle(runner_.root().safety(), sitting_variant_).accepted) return;
-  percepts_.notify_self_motion(seconds(this), kPostureMoveS);
+  own_move(kPostureMoveS);
   runner_.startle();
 }
 
@@ -1361,7 +1372,6 @@ void Mind::sit_and_behave() {
 
 // ---- the self-measurement, as the remote starts it (C5 twice) --------------------------------
 
-const char* Mind::MeasureHookImpl::start() { return m_.measure_.start(m_.kilo_.now.battery); }
 
 // ---- the behaviour runner, as the remote starts and stops it --------------------------------
 
@@ -1395,7 +1405,7 @@ bool Mind::RunnerHook::trick(const char** what) {
 }
 
 // The trick A5 asked for, refused after it was taken: the key's refusal (its refused signal, Mind::signal_events).
-const char* Mind::RunnerHook::trick_refused(bool* battery) { return m_.alive_.asked_refused(battery); }
+const char* Mind::RunnerHook::trick_refused(uint8_t* reason) { return m_.alive_.asked_refused(reason); }
 
 // ---- the behaviour layer's body -------------------------------------------------------------
 
@@ -1420,7 +1430,7 @@ void Mind::Body::snapshot(behaviour::Snapshot& out) {
 }
 
 bool Mind::Body::posture(const char* name, int8_t balance) {
-  m_.percepts_.notify_self_motion(seconds(&m_), kPostureMoveS);
+  m_.own_move(kPostureMoveS);
   if (m_.sitting_variant_ && (str_eq(name, "stand") || str_eq(name, "balance") || str_eq(name, "stance"))) {
     logf(m_.log_, LogLevel::Info, "behaviour: posture %s: sit (the sitting variant)", name);
     name = "sit";
@@ -1433,7 +1443,7 @@ bool Mind::Body::posture(const char* name, int8_t balance) {
 }
 
 bool Mind::Body::look(double pan, double tilt) {
-  m_.percepts_.notify_self_motion(seconds(&m_), kLookMoveS);
+  m_.own_move(kLookMoveS);
   return client_look(m_.link_, pan, tilt);
 }
 
@@ -1455,7 +1465,7 @@ uint32_t Mind::Body::play(const char* trick) {
     ticket_ = 0;
     return 0;
   }
-  m_.percepts_.notify_self_motion(seconds(&m_), kTrickMoveS);
+  m_.own_move(kTrickMoveS);
   making_ = kMadeHandle | ++seq_;
   poll();
   return making_ != 0 ? making_ : made_for_;

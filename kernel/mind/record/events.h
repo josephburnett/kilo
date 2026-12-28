@@ -36,6 +36,9 @@ class EventLog {
   // The random mode drew a trick or let one go (rec_trick_choice): event enum trick_choice, asked: for a key.
   virtual void trick_choice(uint8_t event, bool asked, const char* trick, const char* why) = 0;
 
+  // What the mind asked of the board at its start and did not get (link/body_reading.h).
+  virtual void board_ask(const kilo_rec_board_ask_t& /*a*/) {}
+
  protected:
   ~EventLog() = default;
 };

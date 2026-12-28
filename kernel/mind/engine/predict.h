@@ -68,6 +68,16 @@ constexpr real kBalanceMarginMm = 10;  // the board corrects a frame he stands o
 constexpr real kKnotDeg = Numbers<real>::Loops::Watch().knot_deg;         // a move's path this far off the straight line between its ends: a knot
 constexpr real kRoomMostDeg = 90;  // Prediction::room at most (a way with no edge in it)
 
+// Where and with which centre of mass a move tips him: the first of the models it is followed on that does.
+struct Tip {
+  int frame = -1;   // in the move into it; -1: it does not tip him
+  int model = -1;   // enum com_shift: the nominal, or the centre of mass off_mm to a side
+  int point = -1;   // what of him comes on the floor (engine/rest.h point_name)
+  real off_mm = 0;
+};
+// "his nose_l on the floor in frame 1", with the shift before it.
+void tip_text(const Tip& t, char* out, size_t n);
+
 struct Prediction {
   uint8_t n = 0;                                 // frames predicted (0: none)
   int16_t pitch[tricks::kMaxFrames] = {};        // TELEMETRY pitch (nose down +), a16, at each frame's end
@@ -93,9 +103,7 @@ struct Prediction {
   int16_t knot_pitch[tricks::kMaxFrames] = {};
   int16_t knot_roll[tricks::kMaxFrames] = {};
   bool tips = false;                             // the model says he goes over: refuse it
-  int tip_frame = -1;
-  int tip_model = -1;                            // ...in which model, the first that does (0: the nominal;
-                                                 // the centre of mass 1 left, 2 right, 3 forward, 4 back)
+  Tip tip;                                       // ...where, and in which model
   const char* why = nullptr;                     // tips: why, in words
   // he rocks (reported, not refused): a topple drops a point more than kDropMaxMm, or a corner stands more than
   // kStanceDeg off the nominal; what the planners of small and designed moves keep clear of

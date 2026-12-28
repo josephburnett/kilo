@@ -374,7 +374,7 @@ Answer Requests::start_make(const Request& r) {
     a.accepted = true;
     return a;
   }
-  a.reason = maker_.battery_refused(a.id) ? (uint8_t)KILO_KEY_REASON_BATTERY : (uint8_t)KILO_KEY_REASON_MODEL;
+  a.reason = maker_.reason(a.id);
   a.detail = maker_.why(a.id);
   return a;
 }
@@ -490,7 +490,7 @@ Answer Requests::get_up(Asker who, const char* words) {
     a = refuse(KILO_KEY_REASON_OTHER, "no posture intents");
   } else if (sensed_ == nullptr || !sensed_->down() || !intent::get_up_from(from)) {
     format(down_why_, sizeof down_why_, "he is %s: the get-up is only from a side or his back", intent::state_name(st));
-    a = refuse(KILO_KEY_REASON_OTHER, down_why_);
+    a = refuse(KILO_KEY_REASON_NOT_DOWN, down_why_);
   } else if (who == Asker::Mind && owner_.left_lying()) {
     a = refuse(KILO_KEY_REASON_LEFT_LYING, "nobody has moved him yet: only a person gets him up");
   } else {

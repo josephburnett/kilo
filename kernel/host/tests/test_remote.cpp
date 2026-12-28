@@ -117,12 +117,14 @@ struct FakeMeasure : MeasureHook {
   uint32_t grant = 0;
   bool on = false;
   int asks = 0, ready_after = 3, stops = 0;
-  const char* refusal = "not level and still";
-  const char* start() override {
-    if (++asks < ready_after) return refusal;
-    grant = req->ask(request::Request::measuring(request::Asker::Measure)).id;
+  request::Answer start() override {
+    request::Answer a;
+    a.reason = KILO_KEY_REASON_NOT_LEVEL;
+    if (++asks < ready_after) return a;
+    a = req->ask(request::Request::measuring(request::Asker::Measure));
+    grant = a.id;
     on = true;
-    return nullptr;
+    return a;
   }
   void stop(const char* why) override {
     on = false;
@@ -348,8 +350,7 @@ void test_posture_keys() {
     r.key("C5");
     r.key("C5", 8);
     for (int i = 0; i < 4000 && r.remote.busy(); i++) r.pass();
-    CHECKF(std::strcmp(r.remote.last(), "standing, measure refused: not level and still") == 0, "%s",
-           r.remote.last());
+    CHECKF(r.recs.last("C5", KILO_KEY_OUTCOME_REFUSED, KILO_KEY_REASON_NOT_LEVEL), "%s", r.remote.last());
     CHECK(r.remote.last_failed() && !r.measure.on && r.posture_goal() == KILO_POSTURE_STAND);
   }
   {  // a key during the wait cancels it, then acts
@@ -856,9 +857,7 @@ void test_rear_up_key() {
     r.run_ms((int)(ticks * 20) + 1500);
     CHECKF(!r.player.busy() && r.player.result().reason == tricks::kStopped, "reason %u", (unsigned)r.player.result().reason);
     // the way down turns him faster than the board's balance follows
-    char fast[200];
-    const engine::Prediction& p = r.player.prediction();
-    CHECK(tricks::too_fast(kBody, *r.player.trick(), tricks::kSpeedUnity, p.pitch, p.roll, fast, sizeof fast) > 0);
+    CHECK(r.player.result().fast.n > 0);
   }
   {  // a body that follows the model: the whole move, up, the hold on the stand, down, ends DONE in STAND
     Rig r;

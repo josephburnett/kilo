@@ -50,6 +50,8 @@ sign of Kilo (a mind kernel, kilorec/, body.json, body-result.txt).
 from __future__ import annotations
 
 import argparse
+import contextlib
+import json
 import os
 import re
 import shutil
@@ -133,6 +135,8 @@ def add_parser(sub: Any) -> None:
     s.add_argument("--steps", type=Path, metavar="FILE", help=argparse.SUPPRESS)  # card-via-windows.sh: the changes made
     s.add_argument("--space", type=int, metavar="BYTES", help=argparse.SUPPRESS)  # card-via-windows.sh: the partition's size
     s.add_argument("--lines", type=int, default=40, metavar="N", help="--status: the saved log's last N lines")
+    s.add_argument("--json", action="store_true",
+                   help="what was found (--status), fetched (--fetch) or written, as one JSON object; the words go to stderr")
     s.add_argument("--no-build", action="store_true",
                    help="do not build: the last kernel (kernel/build/kernel7.img) and the last body build "
                         "(~/.cache/kilo-build/body.bin)")
@@ -251,6 +255,13 @@ class CardWrite:
     card: Path
     say: Callable[[str], None] = print
     steps: list[tuple[str, ...]] = field(default_factory=list)
+    did: dict[str, Any] = field(default_factory=dict)  # what the write found and did, by its part (--json)
+
+    def tell(self, part: str, facts: dict[str, Any]) -> None:
+        """This part of the write is done: kept, and said."""
+        self.did[part] = facts
+        for line in write_lines(part, facts):
+            self.say(line)
 
     def put(self, name: str, data: bytes, tmp: str | None = None) -> bool:
         """name := data. False if the card has it already."""
@@ -277,13 +288,39 @@ class CardWrite:
         return "".join(" ".join(s) + "\n" for s in self.steps)
 
 
+def write_lines(part: str, f: dict[str, Any]) -> list[str]:
+    """What a write did in one of its parts (CardWrite.did), in words."""
+    if part == "kernel":
+        return [f"kernel: wrote {f['path']} ({f['size']} bytes, crc32 {f['crc32']}, read back)" if f["written"] else
+                f"kernel: {f['path']} is already this image ({f['size']} bytes); left as it is"]
+    if part == "boot_files":
+        out = [f"boot files: wrote {', '.join(f['written'])} from the repository (read back)"] if f["written"] else []
+        out += [f"boot files: {', '.join(f['same'])} already the repository's"] if f["same"] else []
+        return out + ([f"boot files: {', '.join(f['not_here'])} left as they are on the card: the Pi's firmware is not "
+                       f"downloaded here ({f['firmware_dir']}; make -C kernel boot)"] if f["not_here"] else [])
+    if part == "stale":
+        return [f"removed {', '.join(f['removed'])}: nothing reads them (no previous kernel or body image is kept; to go "
+                "back, build that commit and write it)"] if f["removed"] else []
+    if part == "body":
+        old = f["old_result"]
+        said = f" (it said: {old.get('outcome', '?')}, {old.get('image', '?')})" if old else ""
+        return [f"body: {f['path']} ({f['size']} bytes, crc32 {f['crc32']}) and {MANIFEST_FILE} (build {f['build']}) on the "
+                "card, read back"] + ([f"body: removed {RESULT_FILE}{said}: the mind decides afresh at the next boot"]
+                                      if f["result_removed"] else [])
+    if part == "boot_count":
+        if f["next"] is None:
+            return [f"boot count: {f['data_dir']} knows no boot; the card counts its own"]
+        return [f"boot count: {f['file']}: the next boot is {f['next']} or above the newest the card holds"
+                + (f" ({f['data_dir']} knows {f['known']})" if f["known"] != f["next"] - 1 else "")]
+    raise ValueError(part)
+
+
 def install_kernel(w: CardWrite, data: bytes) -> bool:
     """kernel7.img := data, through kernel7.new. False if it was already there."""
-    if not w.put(KERNEL_FILE, data, KERNEL_NEW):
-        w.say(f"kernel: {w.card / KERNEL_FILE} is already this image ({len(data)} bytes); left as it is")
-        return False
-    w.say(f"kernel: wrote {w.card / KERNEL_FILE} ({len(data)} bytes, crc32 {zlib.crc32(data):08x}, read back)")
-    return True
+    wrote = w.put(KERNEL_FILE, data, KERNEL_NEW)
+    w.tell("kernel", {"path": str(w.card / KERNEL_FILE), "size": len(data), "crc32": f"{zlib.crc32(data):08x}",
+                      "written": wrote})
+    return wrote
 
 
 def boot_files(firmware_dir: Path | None = None) -> tuple[dict[str, bytes], list[str]]:
@@ -303,14 +340,8 @@ def boot_files(firmware_dir: Path | None = None) -> tuple[dict[str, bytes], list
 def install_boot_files(w: CardWrite, firmware_dir: Path | None = None) -> None:
     have, missing = boot_files(firmware_dir)
     wrote = [n for n, data in have.items() if w.put(n, data)]
-    same = [n for n in have if n not in wrote]
-    if wrote:
-        w.say(f"boot files: wrote {', '.join(wrote)} from the repository (read back)")
-    if same:
-        w.say(f"boot files: {', '.join(same)} already the repository's")
-    if missing:
-        w.say(f"boot files: {', '.join(missing)} left as they are on the card: the Pi's firmware is not downloaded "
-              f"here ({firmware_dir or FIRMWARE_DIR}; make -C kernel boot)")
+    w.tell("boot_files", {"written": wrote, "same": [n for n in have if n not in wrote], "not_here": missing,
+                          "firmware_dir": str(firmware_dir or FIRMWARE_DIR)})
 
 
 def card_known(card: Path) -> list[int]:
@@ -329,7 +360,7 @@ def install_boot_count(w: CardWrite, data_dir: Path) -> int:
     on_card = card_known(w.card)
     n = max([known, *on_card])
     if n == 0:
-        w.say(f"boot count: {data_dir} knows no boot; the card counts its own")
+        w.tell("boot_count", {"next": None, "known": known, "file": None, "data_dir": str(data_dir)})
         return 0
     name = f"{REC_DIR}/b{n:05d}{KNOWN_EXT}"
     w.put(name, f"the highest boot {data_dir.name}/ knew when this card was written; the next is numbered above "
@@ -337,8 +368,7 @@ def install_boot_count(w: CardWrite, data_dir: Path) -> int:
     for b in on_card:
         if b != n:
             w.remove(f"{REC_DIR}/b{b:05d}{KNOWN_EXT}")
-    w.say(f"boot count: {name}: the next boot is {n + 1} or above the newest the card holds"
-          + (f" ({data_dir} knows {known})" if known != n else ""))
+    w.tell("boot_count", {"next": n + 1, "known": known, "file": name, "data_dir": str(data_dir)})
     return n
 
 
@@ -384,13 +414,10 @@ def install_body(w: CardWrite, data: bytes, m: Any) -> None:
         w.remove(BI.MANIFEST_FILE)
         w.put(BI.IMAGE_FILE, data)
     w.put(BI.MANIFEST_FILE, m.to_json().encode())
-    w.say(f"body: {card / BI.IMAGE_FILE} ({m.size} bytes, crc32 {m.crc32:08x}) and {BI.MANIFEST_FILE} "
-          f"(build {m.build:08x}) on the card, read back")
     old = read_result(card)
     w.remove(RESULT_NEW)
-    if w.remove(RESULT_FILE):
-        said = f" (it said: {old.get('outcome', '?')}, {old.get('image', '?')})" if old else ""
-        w.say(f"body: removed {RESULT_FILE}{said}: the mind decides afresh at the next boot")
+    w.tell("body", {"path": str(card / BI.IMAGE_FILE), "build": f"{m.build:08x}", "size": m.size,
+                    "crc32": f"{m.crc32:08x}", "old_result": old, "result_removed": w.remove(RESULT_FILE)})
 
 
 def kernel_build_id() -> str | None:
@@ -475,7 +502,7 @@ def prepare(args: argparse.Namespace, run: Callable[..., Any] = subprocess.run,
 def write_card(card: Path, plan: Plan, data_dir: Path, say: Callable[[str], None] = print,
                firmware_dir: Path | None = None) -> CardWrite:
     """Everything the repository puts on a card, in this order: the boot files, the kernel, the stale files
-    removed, the body, the boot count; then flushed. The changes made (CardWrite.steps)."""
+    removed, the body, the boot count; then flushed. The changes made (CardWrite.steps) and what it found (did)."""
     w = CardWrite(card, say)
     _, missing = boot_files(firmware_dir)
     cannot = [n for n in missing if not (card / n).is_file()]
@@ -489,10 +516,7 @@ def write_card(card: Path, plan: Plan, data_dir: Path, say: Callable[[str], None
         install_boot_files(w, firmware_dir)
         if plan.kernel is not None:
             install_kernel(w, plan.kernel)
-        gone = [n for n in STALE if w.remove(n)]
-        if gone:
-            say(f"removed {', '.join(gone)}: nothing reads them (no previous kernel or body image is kept; to go "
-                "back, build that commit and write it)")
+        w.tell("stale", {"removed": [n for n in STALE if w.remove(n)]})
         if plan.body is not None:
             install_body(w, plan.body[0], plan.body[1])
         install_boot_count(w, data_dir)
@@ -576,18 +600,43 @@ def text_tail(text: str, n: int) -> list[str]:
     return out[-n:] if n > 0 else []
 
 
+def about(r: dict[str, str] | None, man: Any) -> bool | None:
+    """Whether body-result.txt (parse_result) is of the image man (a body_image.Manifest); None: one is not there."""
+    if r is None or man is None:
+        return None
+    return r.get("image") == f"build {man.build:08x} size {man.size} crc32 {man.crc32:08x}"
+
+
+def cure(r: dict[str, str] | None) -> str | None:
+    """What puts right what the boot flash check found, by its outcome and error (enum flash_error): "nothing",
+    "charge" him, "write" the card again (the image on it is damaged, or it failed), "match" (the board and the mind
+    need software of one protocol), "again" (it looks again by itself at the next start). None: the file does not say."""
+    if r is None or "error" not in r:
+        return None
+    error = r["error"]
+    if error == "OTHER_PROTOCOL":
+        return "match"
+    if r.get("outcome") in ("same", "flashed"):
+        return "nothing"
+    return {"BATTERY": "charge", "FLASHER_BUSY": "again"}.get(error, "write")
+
+
+CURES = {"nothing": "nothing: the board runs the card's image",
+         "charge": "charge him, then switch him off and on",
+         "write": "write the card again (kilo card): it is not tried as it is",
+         "match": "put matching software on both: kilo update --host IP, or kilo card with his card in the reader",
+         "again": "switch him off and on: it looks again"}
+
+
 def result_lines(r: dict[str, str], man: Any) -> list[str]:
     """body-result.txt (parse_result) as --status and `kilo status --host` show it; man: the card's
     body.json (a body_image.Manifest), None if there is none."""
-    about = ""
-    if man is not None:
-        now = f"build {man.build:08x} size {man.size} crc32 {man.crc32:08x}"
-        about = (" (about the body.json on the card now)" if r.get("image") == now
-                 else " (about ANOTHER image than the body.json on the card now)")
-    out = [f"{RESULT_FILE}: outcome {r.get('outcome', '?').upper()}{about}"]
-    for k in ("image", "why", "body before", "body after", "error", "battery", "mind", "next boot"):
-        if k in r:
-            out.append(f"  {k}: {r[k]}")
+    of = {None: "", True: " (about the body.json on the card now)",
+          False: " (about ANOTHER image than the body.json on the card now)"}[about(r, man)]
+    out = [f"{RESULT_FILE}: outcome {r.get('outcome', '?').upper()}{of}"]
+    out += [f"  {k}: {r[k]}" for k in ("image", "error", "why", "body before", "body after", "battery", "mind") if k in r]
+    if (c := cure(r)) is not None:
+        out.append(f"  what to do: {CURES[c]}")
     if r.get("log"):
         out.append("  its log:")
         out += ["    " + x for x in r["log"].splitlines()]
@@ -603,148 +652,193 @@ def card_highest(card: Path) -> int:
     return max(nums, default=0)
 
 
-def source_lines(card: Path, data_dir: Path | None, firmware_dir: Path | None = None) -> list[str]:
+def source(card: Path, data_dir: Path | None, firmware_dir: Path | None = None) -> dict[str, Any]:
     """Where the card differs from what the repository would write: the boot files, the stale files, the boot
     count against data_dir (None: not compared)."""
-    out: list[str] = []
-    have, missing = boot_files(firmware_dir)
-    for n, data in have.items():
-        try:
-            same = (card / n).read_bytes() == data
-        except OSError:
-            out.append(f"{n}: MISSING (the repository's: kilo card writes it)")
-            continue
-        if not same:
-            out.append(f"{n}: DIFFERS from the repository's (the next kilo card write replaces it)")
-    if missing:
-        out.append(f"{', '.join(missing)}: not compared: the Pi's firmware is not downloaded here (make -C kernel boot)")
-    left = [n for n in STALE if (card / n).exists()]
-    if left:
-        out.append(f"{', '.join(left)}: left from before; nothing reads them (the next write removes them)")
+    have, not_here = boot_files(firmware_dir)
+    files = {n: (card / n).read_bytes() if (card / n).is_file() else None for n in have}
+    d: dict[str, Any] = {"missing": [n for n, data in files.items() if data is None],
+                         "differs": [n for n, data in files.items() if data is not None and data != have[n]],
+                         "not_compared": not_here, "stale": [n for n in STALE if (card / n).exists()], "boot_count": None}
     if data_dir is not None:
         from kilo.logs import index
 
         known, top = index.highest_boot(data_dir), card_highest(card)
-        line = f"boot count: the next boot is {top + 1} ({data_dir} knows boots up to {known})"
-        if top < known:
-            again = f"boot {known}" if top + 1 == known else f"boots {top + 1}-{known}"
+        d["boot_count"] = {"next": top + 1, "known": known, "data_dir": str(data_dir), "behind": top < known}
+    return d
+
+
+def source_lines(d: dict[str, Any]) -> list[str]:
+    out = [f"{n}: MISSING (the repository's: kilo card writes it)" for n in d["missing"]]
+    out += [f"{n}: DIFFERS from the repository's (the next kilo card write replaces it)" for n in d["differs"]]
+    if d["not_compared"]:
+        out.append(f"{', '.join(d['not_compared'])}: not compared: the Pi's firmware is not downloaded here (make -C kernel boot)")
+    if d["stale"]:
+        out.append(f"{', '.join(d['stale'])}: left from before; nothing reads them (the next write removes them)")
+    if (b := d["boot_count"]) is not None:
+        line = f"boot count: the next boot is {b['next']} ({b['data_dir']} knows boots up to {b['known']})"
+        if b["behind"]:
+            again = f"boot {b['known']}" if b["next"] == b["known"] else f"boots {b['next']}-{b['known']}"
             line += f": BEHIND: {again} would be numbered again (the next kilo card write sets the count)"
         out.append(line)
     return out
 
 
-def space_line(partition: int) -> str:
+def space(partition: int) -> dict[str, float]:
     """How long a run the card's partition of this many bytes keeps, at the table of streams' rates."""
     from kilo import streams
 
     pictures, bare = streams.card_minutes(partition)
-    return (f"room: the partition is {partition / 1048576:.0f} MB, {streams.card_room(partition) / 1048576:.0f} MB of it "
-            f"for recordings: about {pictures:.0f} minutes between two fetches with the camera's pictures "
-            f"({sum(streams.rates().values()) / 1000:.0f} KB/s; after that they are left out and the rest goes on), "
-            f"{bare / 60:.0f} hours without a camera")
+    return {"partition_bytes": partition, "recordings_bytes": streams.card_room(partition), "minutes": pictures,
+            "bytes_per_s": sum(streams.rates().values()), "minutes_without_camera": bare}
 
 
-def status_lines(card: Path, lines: int = 40, data_dir: Path | None = None,
-                 firmware_dir: Path | None = None, partition: int | None = None) -> list[str]:
+def space_line(d: dict[str, float]) -> str:
+    return (f"room: the partition is {d['partition_bytes'] / 1048576:.0f} MB, {d['recordings_bytes'] / 1048576:.0f} MB of it "
+            f"for recordings: about {d['minutes']:.0f} minutes between two fetches with the camera's pictures "
+            f"({d['bytes_per_s'] / 1000:.0f} KB/s; after that they are left out and the rest goes on), "
+            f"{d['minutes_without_camera'] / 60:.0f} hours without a camera")
+
+
+def status(card: Path, lines: int = 40, data_dir: Path | None = None, firmware_dir: Path | None = None,
+           partition: int | None = None) -> dict[str, Any]:
+    """What is on the card: what the repository wrote, and what the mind left."""
     from kilo.tools import body_image as BI
 
-    out: list[str] = []
-    img = card / KERNEL_FILE
-    if img.is_file():
-        data = img.read_bytes()
-        out.append(f"kernel7.img: {len(data)} bytes, crc32 {zlib.crc32(data):08x}, "
-                   + ("the mind kernel" if has_marker(data) else "NOT the mind kernel"))
-    else:
-        out.append("kernel7.img: MISSING: the Pi cannot boot this card")
-    out += source_lines(card, data_dir, firmware_dir)
+    img = (card / KERNEL_FILE).read_bytes() if (card / KERNEL_FILE).is_file() else None
+    d: dict[str, Any] = {
+        "kernel": None if img is None else {"size": len(img), "crc32": f"{zlib.crc32(img):08x}", "mind": has_marker(img)},
+        "source": source(card, data_dir, firmware_dir), "body_json": None, "body_json_error": None, "body_bin_error": None}
     man = None
     try:
         man = BI.Manifest.from_json((card / BI.MANIFEST_FILE).read_text())
-    except OSError:
-        out.append("body.json: none: no body firmware on the card (the mind flashes nothing)")
-    except BI.ImageError as e:
-        out.append(f"body.json: unreadable ({e})")
-    if man is not None:
-        try:
-            BI.check_image((card / BI.IMAGE_FILE).read_bytes(), man)
-            good = "body.bin matches it"
-        except (OSError, BI.ImageError) as e:
-            good = f"body.bin does NOT match it: {e}"
-        out.append(f"body.json: build {man.build:08x}, {man.size} bytes, crc32 {man.crc32:08x}; {good}")
+        d["body_json"] = {"build": f"{man.build:08x}", "size": man.size, "crc32": f"{man.crc32:08x}"}
+        BI.check_image((card / BI.IMAGE_FILE).read_bytes(), man)
+    except (OSError, BI.ImageError) as e:
+        if man is not None:
+            d["body_bin_error"] = str(e)
+        elif isinstance(e, BI.ImageError):
+            d["body_json_error"] = str(e)
     r = read_result(card)
-    if r is None and (card / RESULT_FILE).exists():
+    d["body_result"], d["body_result_there"] = r, (card / RESULT_FILE).exists()
+    d["body_result_about_it"], d["body_result_cure"] = about(r, man), cure(r)
+    d["room"] = None if partition is None else space(partition)
+    boots = recordings(card)
+    d["recordings_folder"] = (card / REC_DIR).is_dir()
+    d["boots"] = [{"boot": b.boot, "files": len(b.blocks), "bytes": b.block_bytes, "log": str(b.log) if b.log else None}
+                  for b in boots.values()]
+    last = next((b for b in reversed(list(boots.values())) if b.log), None)
+    d["log_tail"] = None
+    if last is not None and lines > 0:
+        d["log_tail"] = {"boot": last.boot, "path": str(last.log), "lines": log_tail(last.log, lines)}  # type: ignore[arg-type]
+    return d
+
+
+def status_lines(d: dict[str, Any]) -> list[str]:
+    from kilo.tools import body_image as BI
+
+    k, b, man = d["kernel"], d["body_json"], None
+    out = ["kernel7.img: MISSING: the Pi cannot boot this card" if k is None else
+           f"kernel7.img: {k['size']} bytes, crc32 {k['crc32']}, " + ("the mind kernel" if k["mind"] else "NOT the mind kernel")]
+    out += source_lines(d["source"])
+    if d["body_json_error"] is not None:
+        out.append(f"body.json: unreadable ({d['body_json_error']})")
+    elif b is None:
+        out.append("body.json: none: no body firmware on the card (the mind flashes nothing)")
+    else:
+        man = BI.Manifest(build=int(b["build"], 16), size=b["size"], crc32=int(b["crc32"], 16))
+        bad = d["body_bin_error"]
+        out.append(f"body.json: build {b['build']}, {b['size']} bytes, crc32 {b['crc32']}; "
+                   + ("body.bin matches it" if bad is None else f"body.bin does NOT match it: {bad}"))
+    if d["body_result"] is not None:
+        out += result_lines(d["body_result"], man)
+    elif d["body_result_there"]:
         out.append(f"{RESULT_FILE}: there, but not a result file the mind wrote")
-    elif r is None and man is not None:
+    elif b is not None:
         out.append(f"{RESULT_FILE}: none: the Pi has not booted from this card since kilo card wrote it (or it "
                    "could not write to the card)")
-    elif r is not None:
-        out += result_lines(r, man)
-    if partition is not None:
-        out.append(space_line(partition))
-    boots = recordings(card)
-    if not boots:
-        out.append(f"{REC_DIR}/: " + ("no recordings yet" if (card / REC_DIR).is_dir() else "none"))
+    if d["room"] is not None:
+        out.append(space_line(d["room"]))
+    if not d["boots"]:
+        out.append(f"{REC_DIR}/: " + ("no recordings yet" if d["recordings_folder"] else "none"))
         return out
-    out.append(f"{REC_DIR}/: recordings of {len(boots)} boots "
+    out.append(f"{REC_DIR}/: recordings of {len(d['boots'])} boots "
                "(kilo card PATH --fetch copies them):")
-    for b in boots.values():
-        out.append(f"  boot {b.boot}: {len(b.blocks)} block files, {b.block_bytes / 1048576:.1f} MB"
-                   + (", a saved log" if b.log else ""))
-    last = next((b for b in reversed(list(boots.values())) if b.log), None)
-    if last is not None and lines > 0:
-        tail = log_tail(last.log, lines)  # type: ignore[arg-type]
-        out.append(f"the last {len(tail)} lines of boot {last.boot}'s saved log ({last.log}):")
-        out += ["  " + x for x in tail]
+    out += [f"  boot {x['boot']}: {x['files']} block files, {x['bytes'] / 1048576:.1f} MB" + (", a saved log" if x["log"] else "")
+            for x in d["boots"]]
+    if (t := d["log_tail"]) is not None:
+        out.append(f"the last {len(t['lines'])} lines of boot {t['boot']}'s saved log ({t['path']}):")
+        out += ["  " + x for x in t["lines"]]
     return out
 
 
-def fetch(card: Path, out: Path, say: Callable[[str], None] = print) -> tuple[list[Path], list[int]]:
+@dataclass
+class Fetched:
+    """What a fetch from the card did (--json)."""
+    written: list[Path] = field(default_factory=list)
+    had: list[int] = field(default_factory=list)       # boots the folder holds whole already: left as they are
+    clash: list[int] = field(default_factory=list)     # another boot of the same number is there: refused
+    index: str | None = None
+
+    def to_dict(self) -> dict[str, Any]:
+        return {"written": [str(p) for p in self.written], "had": self.had, "clash": self.clash, "index": self.index}
+
+
+def fetch(card: Path, out: Path, say: Callable[[str], None] = print) -> Fetched:
     """Every boot on the card that the folder does not hold whole yet, in the folder's layout
     (kilo.recordings: rec-card-bN.krec, kilo-card-bN.log, a run-bN-... file per run): the same files
     ``kilo fetch --host`` writes for the same boot. A boot the folder has is left as it is; one of the same
-    number that is another boot (a card whose numbering started again) is refused, saying so. The files
-    written, and the boots refused."""
+    number that is another boot (a card whose numbering started again) is refused, saying so."""
     from kilo import recordings as R
 
-    written: list[Path] = []
-    have, clash = [], []
-    for b in recordings(card).values():
+    did = Fetched()
+    boots = recordings(card)
+    for b in boots.values():
         if R.have_boot(out, b.boot):
             first = R.first_block(b.blocks[0][1].read_bytes()) if b.blocks else b""
-            if first and not R.same_boot(out, b.boot, first):
-                clash.append(b.boot)
-            else:
-                have.append(b.boot)
+            (did.clash if first and not R.same_boot(out, b.boot, first) else did.had).append(b.boot)
             continue
         data = b"".join(p.read_bytes() for _, p in b.blocks) if b.blocks else None
         log = b.log.read_bytes() if b.log is not None else None
         w = R.write_boot(out, b.boot, data, log)
-        written += w.paths
+        did.written += w.paths
         for line in w.lines:
             say(line)
-    if have:
-        say(f"already in {out}, left as they are: {R.ranges(have)}")
-    for n in clash:
+    if did.had:
+        say(f"already in {out}, left as they are: {R.ranges(did.had)}")
+    for n in did.clash:
         say(f"boot {n}: NOT fetched: {R.boot_file(out, n)} is another boot of the same number (the card's "
             f"boot numbers started again?); fetch this card into another folder: --out DIR")
-    if not written and not have and not clash:
+    if not boots:
         say(f"no recordings on {card} ({REC_DIR}/ is empty or missing)")
-    boots = recordings(card)
-    fetched = {b: "card" for b in boots if R.boot_file(out, b) in written}
-    if boots and not clash:  # a card numbered afresh: its newest boot is not the folder's of that number
+    fetched = {b: "card" for b in boots if R.boot_file(out, b) in did.written}
+    if boots and not did.clash:  # a card numbered afresh: its newest boot is not the folder's of that number
         got = {n: (card / n).read_bytes() if (card / n).is_file() else None for n in R.CARD_FILES}
         for line in R.write_card_files(out, max(boots), got):
             say(line)
     if out.is_dir():
         from kilo.logs import index
 
-        say(f"index: {index.refresh(out, fetched)}")
-    return written, clash
+        did.index = index.refresh(out, fetched)
+        say(f"index: {did.index}")
+    return did
 
 
 # ---- the command ----------------------------------------------------------------------------
 
 def cmd_card(args: argparse.Namespace, run: Callable[..., Any] = subprocess.run) -> int:
+    """With --json what was found or done goes to stdout as one object, and what is said on the way to stderr."""
+    if not args.json:
+        return _card(args, run, lambda d: None)
+    did: dict[str, Any] = {}
+    with contextlib.redirect_stdout(sys.stderr):
+        code = _card(args, run, did.update)
+    if did:
+        print(json.dumps(did, indent=1, default=str))
+    return code
+
+
+def _card(args: argparse.Namespace, run: Callable[..., Any], give: Callable[[dict[str, Any]], None]) -> int:
     card: Path = args.path
     try:
         warnings = check_card(card, args.force, args.force_dir)
@@ -761,11 +855,14 @@ def cmd_card(args: argparse.Namespace, run: Callable[..., Any] = subprocess.run)
             size = args.space
             if size is None and _mounted_fat(card) is None:  # (a folder's file system is not the card's)
                 size = shutil.disk_usage(card).total
-            print("\n".join(status_lines(card, args.lines, Path(args.out).expanduser(), args.firmware, size)))
+            d = status(card, args.lines, Path(args.out).expanduser(), args.firmware, size)
+            give(d)
+            if not args.json:
+                print("\n".join(status_lines(d)))
             return EXIT_OK
         out = Path(args.out).expanduser()
         try:
-            written, clash = fetch(card, out)
+            did = fetch(card, out)
         except OSError as e:
             print(f"kilo card --fetch: {e}", file=sys.stderr)
             return EXIT_ERR
@@ -773,8 +870,9 @@ def cmd_card(args: argparse.Namespace, run: Callable[..., Any] = subprocess.run)
         from kilo.logs import refresh
 
         refresh.after_fetch(out)
-        run_card.print_new(written)
-        return EXIT_ERR if clash else EXIT_OK
+        run_card.print_new(did.written)
+        give(did.to_dict())
+        return EXIT_ERR if did.clash else EXIT_OK
     try:
         plan = prepare(args, run=run)
         for w in plan.warnings:
@@ -785,6 +883,7 @@ def cmd_card(args: argparse.Namespace, run: Callable[..., Any] = subprocess.run)
     except CardError as e:
         print(f"kilo card: {e}", file=sys.stderr)
         return EXIT_ERR
+    give({**w.did, "steps": w.steps, "warnings": warnings + plan.warnings})
     built = plan.kernel is not None and args.kernel is None and not args.no_build
     print("\n".join(next_boot_text(plan, built)).replace("kilo card PATH", f"kilo card {card}"))
     print(f"Unmount (eject) {card} before taking the card out.")

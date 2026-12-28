@@ -35,7 +35,7 @@ void Intent::travel_check() {
   if (c.frame < 0) return;
   int id = tricks::kCanonical[c.k], reach10 = planner::round_i(c.reached * 10);
   logf(log_, LogLevel::Info, "intent: the move %s asks joint %d for %d deg in frame %d: it reaches %d tenths", move_->name,
-       id, planner::round_i(c.asked), c.frame, reach10);
+       id, (int)planner::round_i(c.asked), c.frame, reach10);
   if (host_ != nullptr)
     host_->travel_cut({(uint8_t)c.frame, (uint8_t)id, (int16_t)planner::round_i(c.asked), (int16_t)reach10}, move_->name);
 }
@@ -219,6 +219,11 @@ void Intent::planned(engine::PlanState ps, uint64_t now) {
   if (phase_ == Phase::Plan && ps == engine::PlanState::Ready)
     logf(log_, LogLevel::Info, "intent: the way from %s to %s worked out in %u ms (%u rest steps)",
          state_name(from_), state_name(to_), (unsigned)((now - phase_at_) / 1000u), (unsigned)posture_.plan_steps());
+  const engine::PostureWay& way = posture_.way();
+  if (way.refused > 0 && host_ != nullptr)
+    host_->ways_tip({(uint8_t)from_, (uint8_t)to_, (uint8_t)way.refused, (uint8_t)(ps == engine::PlanState::Ready ? 0 : 1),
+                     (uint8_t)way.tip.model, (uint8_t)way.tip.frame, (uint16_t)planner::round_i(way.tip.off_mm * 10)},
+                    engine::point_name(way.tip.point));
   if (ps != engine::PlanState::Ready) {
     logf(log_, LogLevel::Warn, "intent: the engine has no move from %s to %s:", state_name(from_), state_name(to_));
     logf(log_, LogLevel::Warn, "intent: %s", posture_.why() != nullptr ? posture_.why() : "?");
@@ -234,12 +239,6 @@ void Intent::planned(engine::PlanState ps, uint64_t now) {
     }
     body_posture(State::Standing, now, request::Check::Judged, "out of the calibration pose, its way followed on the model");
     return;
-  }
-  if (posture_.way().refused > 0) {
-    logf(log_, LogLevel::Info, "intent: %d better way%s from %s to %s set aside: the model says %s him",
-         posture_.way().refused, posture_.way().refused == 1 ? "" : "s", state_name(from_), state_name(to_),
-         posture_.way().refused == 1 ? "it tips" : "they tip");
-    logf(log_, LogLevel::Info, "intent: the best: %s", posture_.way().why);
   }
   move_ = &posture_.trick();
   mirror_ = false;
@@ -375,12 +374,12 @@ void Intent::poll() {
           logf(log_, LogLevel::Info,
                "intent: step %d: %s -> %s by the get-up: a throw over his %s side, wind-up %d%% (try %d of %d)",
                steps_, state_name(from_), state_name(to_), mirror_ ? "left" : "right",
-               planner::round_i(pop_goal_.windup * 100), rightings_, kMaxRightings);
+               (int)planner::round_i(pop_goal_.windup * 100), rightings_, kMaxRightings);
         else
           logf(log_, LogLevel::Info,
                "intent: step %d: %s -> %s by the engine's move (%s; tempo %d%%; the weight %d mm inside at "
                "its worst, %d all at once)",
-               steps_, state_name(from_), state_name(to_), posture_.plan_text(), planner::round_i(tempo_ * 100),
+               steps_, state_name(from_), state_name(to_), posture_.plan_text(), (int)planner::round_i(tempo_ * 100),
                (int)planner::round_i(posture_.margin()), (int)planner::round_i(posture_.direct_margin()));
         step_did(false, from_, play_, move_->name);
         travel_check();
