@@ -19,7 +19,6 @@ constexpr int64_t kByteUs = 10 * 1000000 / KILO_BAUD;
 constexpr int kEventTicks = 30;   // an EVENT the other side has not after this long is one it does not have
 constexpr int kLostReadings = 25;  // so many readings in a row of another mode or epoch: this is not his state
 
-constexpr uint8_t kBalanceFlag = 0x10;  // POSE's until protocol 3.3: the support each key declares says it since
 
 struct Sent {
   int64_t at_us;  // whole at the board
@@ -60,7 +59,7 @@ Replay R;
 int32_t since_tick(uint16_t a, uint16_t b) { return (int16_t)(uint16_t)(a - b); }
 
 void hand(Sent s) {
-  if (s.msg == KILO_MSG_POSE) s.payload[3] &= (uint8_t)~kBalanceFlag;
+  if (s.msg == KILO_MSG_POSE) s.payload[3] &= (uint8_t)~KILO_POSE_OLD_FLAGS;
   g_lh.feed(frame(s.msg, s.seq, s.payload));
 }
 

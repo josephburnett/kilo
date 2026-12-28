@@ -49,7 +49,6 @@ struct Item {
   uint8_t msg;     // RX, TX: the frame's type
   uint8_t seq;     // ... its sequence number
   uint8_t flags;   // kOld, kMade
-  uint32_t order;  // the order they were made in, whatever their times and wherever `at` is
 };
 
 // A file's kind by its first bytes: ".krec", ".kwalk", "" neither (its blocks may still open).
@@ -165,7 +164,6 @@ class Recording {
   void read_blocks();
   void read_body(uint32_t at, uint32_t n, int64_t t0);
   void settle();
-  void unflag_keys();
 
   const char* why_ = "";
   std::string meta_;

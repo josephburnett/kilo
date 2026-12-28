@@ -35,6 +35,7 @@ bool segment_of(const Recording& r, const Run& run, bool tricks, int min_ticks, 
   for (const Sent& s : w.sent) {
     if ((s.pose.flags & kJoints) != (trick ? kJoints : 0)) continue;
     out->keys[s.tick] = s.pose;
+    out->keys[s.tick].flags &= (uint8_t)~KILO_POSE_OLD_FLAGS;  // (they are played to today's board)
   }
   if (out->keys.empty()) return false;
   const int64_t first = out->keys.begin()->first;

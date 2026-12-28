@@ -50,7 +50,7 @@ def records(rec: recording.Recording, made: bool = False) -> Iterator[tuple[int,
     """(kind, t_us, payload) of every record in the order they were made (a frame's: its type and sequence number,
     then its payload), without what a mind of before the typed records said otherwise; made: with it, by its time."""
     items, raw = rec.items[(rec.items["flags"] & (recording.OLD if made else recording.OLD | recording.MADE)) == 0], rec.bytes
-    for i in items if made else items[np.argsort(items["order"], kind="stable")]:
+    for i in items if made else items[np.argsort(items["at"])]:
         t, at, n, kind = i.tolist()[:4]
         yield kind, t, raw[at - 2 * (kind in (R.RX, R.TX)):at + n]
 
