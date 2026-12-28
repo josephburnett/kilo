@@ -11,6 +11,7 @@ from typing import Any
 from kilo.core import recording
 from kilo.logs import flight, walkrec
 from kilo.protocol import kilo_protocol as P
+from kilo.vbody.core import CoreBody
 
 Record = tuple[int, int, bytes]  # its time (us, the mind's clock), its kind, its payload
 HEADER = P.RecordBlockHeader.SIZE
@@ -111,6 +112,52 @@ class Tape:
 
     def walk(self) -> walkrec.Walk:
         return bare_walk(b"".join(packed(kind, t, p) for t, kind, p in sorted(self.records, key=lambda x: x[0])))
+
+
+class OnTape:
+    """A board (kilo.vbody.core CoreBody) and what a mind sends it, recorded as Kilo's mind records the line: each frame
+    sent with its sequence number, each the board sends when it was read."""
+
+    def __init__(self, core: Any, **meta: Any) -> None:
+        self.core, self.tape, self._said = core, Tape(**meta), 0
+
+    def send(self, msg: Any) -> None:
+        """Between two ticks, long enough before the next for the board to have it then."""
+        t = self.core.clock.us + 1000
+        self.tape.records.append(frame(P.WalkRecord.TX, t, msg, self.core._seq))
+        self.core.send(msg)
+
+    def step(self, n: int = 1) -> None:
+        for _ in range(n):
+            self.core.step()
+            for _, name, msg in self.core.sent[self._said:]:
+                self.tape.records.append(frame(P.WalkRecord.RX, self.core.clock.us + 8000, msg))
+            self._said = len(self.core.sent)
+
+    def stream(self) -> flight.Stream:
+        return self.tape.stream()
+
+
+def standing_nose_up(bump_a16: int = 0) -> OnTape:
+    """The board standing, its balance on at half the usual gain, his nose 10 deg up for 4 s; in the second half of them its
+    correction said ``bump_a16`` off."""
+    t = OnTape(CoreBody(), boot=99)
+    t.send(P.SetBalance(enable=1, kp_q8=128, kd_ms=30, deadband_deg=2, max_corr_deg=15))
+    t.step(20)
+    t.send(P.SetPosture(epoch=0, posture=P.Posture.STAND, transition_ticks=1, flags=0))
+    for i in range(400):
+        if i % 10 == 0:
+            t.send(P.Heartbeat())
+        if i in (80, 280):
+            t.core.set_attitude(-10.0 if i == 80 else 0.0)
+        t.step()
+    rx = [k for k, (_, kind, p) in enumerate(t.tape.records) if kind == P.WalkRecord.RX and p[0] == P.Telemetry.ID]
+    for k in rx[len(rx) // 2:]:
+        at, kind, p = t.tape.records[k]
+        m = P.Telemetry.unpack(p[2:])
+        m.corr_pitch += bump_a16
+        t.tape.records[k] = (at, kind, p[:2] + m.pack())
+    return t
 
 
 def walk_file(records: bytes, meta: str = "{}") -> bytes:

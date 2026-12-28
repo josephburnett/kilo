@@ -443,7 +443,7 @@ void test_query_and_commands() {
   r.up(1, &tick);
   // a query answered by its data reply
   CHECK(r.link.request(KILO_MSG_STATS_REQ, nullptr, 0));
-  CHECK(!r.link.request(KILO_MSG_PING, (const uint8_t*)"\1\2", 2));  // one at a time
+  CHECK(!r.link.request(KILO_MSG_PARAM_GET, (const uint8_t*)"\1", 1));  // one at a time
   std::vector<Sent> s = r.serial.take_sent();
   const Sent* q = find_sent(s, KILO_MSG_STATS_REQ);
   CHECK(q != nullptr);
@@ -469,14 +469,14 @@ void test_query_and_commands() {
   CHECK(r.link.req().state == RequestState::TimedOut && r.link.stats().timeouts == 1 && r.link.stats().retries == 3);
 
   // a query nobody answers retries with a fresh seq each time
-  CHECK(r.link.request(KILO_MSG_PING, (const uint8_t*)"\1\2", 2));
+  CHECK(r.link.request(KILO_MSG_PARAM_GET, (const uint8_t*)"\1", 1));
   for (int i = 0; i < 30; i++) r.step(10);
   s = r.serial.take_sent();
-  CHECK(count_type(s, KILO_MSG_PING) == 4);
+  CHECK(count_type(s, KILO_MSG_PARAM_GET) == 4);
   uint8_t last = 0;
   bool first = true, fresh = true;
   for (const Sent& f : s)
-    if (f.type == KILO_MSG_PING) {
+    if (f.type == KILO_MSG_PARAM_GET) {
       if (!first && f.seq == last) fresh = false;
       first = false;
       last = f.seq;
@@ -488,18 +488,18 @@ void test_query_and_commands() {
   uint8_t seq = r.link.req().seq;
   r.ack(seq, KILO_MSG_SET_STREAM, KILO_ACK_STATUS_BAD_ARG);
   r.ack(seq, KILO_MSG_SET_STREAM, KILO_ACK_STATUS_BAD_ARG);
-  r.ack((uint8_t)(seq + 100), KILO_MSG_REBOOT, KILO_ACK_STATUS_OK);
+  r.ack((uint8_t)(seq + 100), KILO_MSG_SET_STREAM, KILO_ACK_STATUS_OK);
   r.step();
   CHECK(r.link.req().state == RequestState::Done && r.link.req().status == KILO_ACK_STATUS_BAD_ARG);
   CHECK(r.link.stats().nacks == 1 && r.link.stats().dup_acks == 1 && r.link.stats().unmatched_acks == 1);
 
   // an OK ACK of a query: still waiting for the reply
-  CHECK(r.link.request(KILO_MSG_PING, (const uint8_t*)"\1\2", 2));
-  r.ack(r.link.req().seq, KILO_MSG_PING, KILO_ACK_STATUS_OK);
+  CHECK(r.link.request(KILO_MSG_PARAM_GET, (const uint8_t*)"\1", 1));
+  r.ack(r.link.req().seq, KILO_MSG_PARAM_GET, KILO_ACK_STATUS_OK);
   r.step();
   CHECK(r.link.req().state == RequestState::Waiting && r.link.req().acked);
-  kilo_pong_t pong = {0x0201, 5};
-  r.serial.feed_frame(KILO_MSG_PONG, 3, &pong, sizeof pong);
+  kilo_param_value_t value = {1, 5, 0, 9, 5};
+  r.serial.feed_frame(KILO_MSG_PARAM_VALUE, 3, &value, sizeof value);
   r.step();
   CHECK(r.link.req().state == RequestState::Done && r.link.req().status == KILO_ACK_STATUS_OK);
 

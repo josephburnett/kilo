@@ -27,8 +27,8 @@ def test_defaults_are_real():
 def message(name, fields):
     """The generated message of the vectors' JSON: its arrays' elements built, its bytes from hex."""
     kw = dict(fields)
-    if name == "BEEP":
-        kw["notes"] = [P.Note(**n) for n in kw["notes"]]
+    if name == "IMU_RAW":
+        kw["samples"] = [P.ImuSample(**n) for n in kw["samples"]]
     cls = P.MESSAGES[P.MsgId[name]]
     return cls(**{k: bytes.fromhex(v) if isinstance(v, str) else v for k, v in kw.items()})
 
@@ -75,7 +75,7 @@ def test_split_feed_round_trip():
     frames = []
     for i in range(200):
         tok = rnd.randrange(65536)
-        frames.append(Frame(P.MsgId.PING, i & 0xFF, P.Ping(token=tok).pack()))
+        frames.append(Frame(P.MsgId.EVENT, i & 0xFF, P.Event(code=1, tick=tok).pack()))
     wire = b"".join(c.encode(*f) for f in frames)
     d = c.new_decoder()
     out = []
@@ -89,9 +89,8 @@ def test_split_feed_round_trip():
 
 def test_messages_pack_errors_and_implied_counts():
     with pytest.raises(P.PayloadError):
-        P.Ping(token=70000).pack()
-    beep = P.Beep(notes=[P.Note(note=12, dur_10ms=10), P.Note(note=0, dur_10ms=5)]).pack()
-    assert beep == bytes([2, 12, 10, 0, 5])
+        P.Event(tick=70000).pack()
+    assert P.ImuRaw(tick=258, taken=1, samples=[P.ImuSample(accel_x=1, gyro_z=-1)]).pack() == bytes([2, 1, 1, 1, 1] + [0] * 9 + [255, 255])
     with pytest.raises(P.PayloadError):
         P.decode_payload(0x84, b"\x00")
 

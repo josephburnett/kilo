@@ -11,11 +11,11 @@
 #include <stdint.h>
 
 // What the mind cannot see directly. Per-joint lists in canonical order (pan, tilt, tail, shoulders LF RF RB LB,
-// knees LF RF RB LB); out: a16, -32768 limp. balance_corr: roll, pitch (a16). pose: pitch, roll, dh, xs.
+// knees LF RF RB LB); out: a16, -32768 limp. balance_corr: roll, pitch (a16).
 struct vb_state {
   int32_t tick, epoch, mode, posture, idle_moving, holder, reflex, reflex_posture, owner[11], out[11], head_ttl;
   int32_t wd_armed, wd_stage, wd_since, wd_limp_timer;
-  int32_t stream_state, pose_queued, stream_support, stream_flags, pose_dropped, pose_underruns, pose[4], limited;
+  int32_t stream_state, pose_queued, stream_support, stream_flags, pose_dropped, pose_underruns, limited;
   int32_t fall_state, fall_axis, fall_timer, balance_req, balance_enable, balance_active, balance_corr[2];
   int32_t batt_level, batt_mv, no_battery, imu_fault, events_queued;
 };
@@ -32,24 +32,42 @@ struct vb_battery_sample {
 struct vb_battery_reading {
   int32_t tick, filtered_mv, mv;
 };
-// The gains of a SET_BALANCE as they act on one axis, and a reading of that axis (a16, a16/s): ticks since the
-// reading before, and the correction (the first's is where the replay starts).
-struct vb_law {
-  int32_t active, kp_q8, kd_ms, deadband_deg, max_deg;
+// What the board says of itself at a tick: TELEMETRY's fields that are its own work ([0] pitch, [1] roll), and the
+// joints it drives (JOINTS; has_joints 0: not at this tick).
+struct vb_report {
+  int32_t mode, owners, flags, limited, pose_queued, support, epoch, ref[2], corr[2], has_joints, joints[11];
 };
-struct vb_law_reading {
-  int32_t ticks, measured, ref, rate, corr;
+// ... as he recorded it and as the replay of the same tick makes it. since: the ticks replayed without a break before it.
+struct vb_held {
+  int64_t t_us;
+  int32_t tick, since;
+  vb_report said, made;
+};
+// An EVENT he recorded (said), the replay made (made), or both.
+struct vb_event_held {
+  int64_t t_us;
+  int32_t tick, code, arg, said, made;
+};
+// A body link frame of a recording: its payload is n bytes from `at`; tx: the mind sent it.
+struct vb_frame {
+  int64_t t_us;
+  uint32_t at, n;
+  uint8_t tx, msg, seq;
+};
+struct vb_replayed {
+  int32_t readings, held, events, begun, lost, ticks;  // begun: how often it took him up; lost: ... had to let him go
 };
 
 extern "C" {
 // Power on: epoch 0 (a real one starts at a random epoch), limp, HELLO(cause, the firmware's build), EVENT BOOT and
 // what the IMU's brings; level, 8.1 V.
 void vb_cold(int imu_ok, int cause, uint32_t fw_build);
-// A reset with the PCA9685 still driving: the outputs held, the epoch the last one's successor, HELLO(cause). A
-// REBOOT the board acked does this too, as the AVR's watchdog.
+// A reset with the PCA9685 still driving: the outputs held, the epoch the last one's successor, HELLO(cause): as
+// the AVR's watchdog does it.
 void vb_warm(int cause);
 void vb_attitude(int pitch, int roll, int rate_pitch, int rate_roll, int rate_yaw);  // the IMU's from now on (a16)
 void vb_imu(int status);      // core/body.h ImuStatus from now on
+void vb_settling(int on);     // the attitude is another than the accelerometer's up (1), or the same (0: as it starts)
 void vb_battery(int counts);  // the pack's ADC counts, sampled as main.cpp does (< 0: no samples)
 void vb_supply(int counts);   // ...the bandgap's
 // The balance's corrections (a16) are these from the next tick on, whatever the IMU says: a recording's, so that
@@ -61,13 +79,15 @@ void vb_tick(void);
 int vb_take(uint8_t* wire, int room, int* boot_at);
 void vb_says(vb_state* out);
 
+// A recording through the board (board_replay.h): its frames in their order, and how much came of it; then the readings
+// and the events themselves, as many as it said.
+void vb_replay(const uint8_t* bytes, const vb_frame* frames, int n, vb_replayed* out);
+void vb_replay_take(vb_held* held, vb_event_held* events);
+
 // The board's own battery reading (core/battery.cpp) over recorded counts, from a board that has just started.
 void vb_battery_replay(vb_battery_sample* samples, int n);
 // ...and its filter undone over recorded readings.
 void vb_battery_undo(vb_battery_reading* readings, int n);
-// Its balance on one axis (core/balance.cpp balance_axis_step) over recorded readings, from the correction the
-// first of them has.
-void vb_law_replay(const vb_law* law, vb_law_reading* readings, int n);
 // Its leg (core/ik.cpp): a foot at x, z (mm, z down) as shoulder and knee a16. 0: out of reach.
 int vb_ik(int leg, float x, float z, int* shoulder, int* knee);
 }

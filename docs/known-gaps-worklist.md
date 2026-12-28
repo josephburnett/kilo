@@ -381,12 +381,11 @@ numbers and titles).
 34. **What Kilo does not record.**
     - Gap: no clock, so a boot no laptop reaches has no date. The board's
       joints come once a second, and are what it drives, not where the
-      servos are. The motion sensor makes about 100 samples a second; the
-      board keeps the newest of each tick and only that one is recorded.
+      servos are.
     - Why: a later model cannot be fitted to what was never kept.
-    - To close: the laptop's clock logged on connect; JOINTS every tick if a
-      fit needs them; the sensor's own rate only with another message and
-      board code.
+    - To close: the laptop's clock logged on connect. (The joints at every
+      tick come out of the board's code run over the recording:
+      `kilo.logs board`.)
 
 35. **Saving during a move has not run on Kilo.**
     - Gap: the card is written from the Pi's second core; on Kilo its
@@ -483,22 +482,19 @@ Where the code is not yet one path, one model and one stream.
     - To close: fixtures read from `data/`; one sound checked on Kilo once
       the speaker is in.
 
-46. **The board has no room, and solves legs the mind also solves.**
-    - Gap: 29,660 of 30,720 bytes; about 2 KB is a second leg solver for
-      foot-mode poses.
-    - Why: no board feature fits; two solvers must agree.
-    - To close: waits on the owner's decision.
-
-66. **The gyro reaches the Pi at half the rate the board reads it.**
-    - Gap: `TELEMETRY` comes at 25 a second outside walks and the
-      self-measurement; the board reads the gyro 50 times a second and acts
-      on every reading, so half of what its balance saw is not recorded.
-    - Why: a tip of a tenth of a second is three readings; the board's
-      correction cannot be replayed exactly.
-    - To close: every reading sent. At 41 bytes a frame `TELEMETRY` at 50 a
-      second costs 1.0 kB a second more on the link's 25 and nothing on the
-      board's flash; the tick and the rates alone in a frame of their own,
-      0.7 kB a second and some 100 bytes of flash.
+46. **The board solves legs the mind also solves.**
+    - Gap: about 1.2 KB of its flash (26.3 of 30.7 KB used) is a second leg
+      solver: a foot as two angles (`solve`, 442 bytes; `ik_fk`, 296) and the
+      ground under a foot that settles (`ground_plane`, 478). It serves a
+      walk's keys, whose legs are feet; STANCE; and the correction on the hind
+      legs.
+    - Why: two solvers must agree. No board feature waits for the room.
+    - To close: the mind would send a walk as joint angles, and the board
+      would need another way to put its correction into them: today a foot
+      off the ground gives up its share of it over four ticks and the
+      others carry the rest through the leg's length. That changes what the
+      servos do in every walk, so it is not a clean-up: it needs the walk's
+      dynamics compared both ways, and the owner's yes.
 
 67. **The filter still stands between a dip and the limits of the oldest boots.**
     - Gap: every limit read from boots before 44 has its true voltage from
@@ -542,22 +538,6 @@ Where the code is not yet one path, one model and one stream.
       return the Kilo after each frame, the watch compares the pose with
       the predicted one, the engine reads the pose; the laptop's copies
       reading the recorded posture; then item 42.
-
-57. **The board calls a move's planned end an underrun.**
-    - Gap: a move of keys (a get-up, a trick) ends by reaching its last
-      key with none queued, which is also how the board sees a stream
-      that came late. When the last key's tick falls between two
-      telemetry frames, the board gets there before the mind closes the
-      stream and sends `POSE_UNDERRUN`; one tick to the side it does not.
-      A move held back (a gate, the watch) sends it too. The run card tells
-      them apart in a recording (only a walk's stream can be late, with more
-      of its keys still to come), but `STATS.pose_underruns` cannot.
-    - Why: the board's own count holds ordinary endings and late
-      streams together, and `kilo status` shows only that.
-    - To close: the last key of a move says that it is the last (a flag
-      on `POSE`), and the board counts an underrun only after a key that
-      is not. Closed when moves that all ended as planned leave the
-      count at 0.
 
 ## The camera
 
@@ -695,8 +675,10 @@ Where the code is not yet one path, one model and one stream.
 56. **Not all that derives a stream is a stage.**
     - Gap: the camera's state is a part of older code (`[parts]` in
       `protocol/streams.toml`): no budget, no timing of its own, and no
-      recording can be run through it. The board's fusion, filter and balance are parts too; they run on the
-      board.
+      recording can be run through it. The attitude is made in the motion
+      sensor's own chip, by its maker's program: its inputs are recorded
+      (`IMU_RAW`) and it is checked against them (`TILT_RESIDUAL`), but it
+      cannot be run again.
     - Why: a derived value that cannot be derived again cannot be checked.
     - To close: the camera's state made a stage, then in
       `kernel/host/core/replay.h`.
@@ -715,22 +697,18 @@ Where the code is not yet one path, one model and one stream.
       that the report holds each boot against.
       `python -m kilo.streams` marks each stream nothing reads.
 
-59. **A repeated motion sample looks like a fresh one, and the samples at every tick have not run on Kilo.**
-    - Gap: in a tick with no fresh packet from the sensor the board sends the
-      last sample again under the new tick (`link_hal_imu_raw`), and nothing
-      in the record says so: boot 43 had 59 such ticks in all (`STATS`
-      `imu_stale`), and which they were is not known. Six counts equal to the
-      tick's before are a hint and not proof: at rest a fresh sample can read
-      the same. Once a second, with `JOINTS`, sending them took 0.4 ms of the
-      board's 20 ms tick, which is 5 to 10 ms long, and none was dropped
-      (boots 41 to 45); at every tick both are to be read again in the first
-      boot (`TICK_LOAD`, EVENT `TX_DROPPED`). The attitude is held against the
-      samples (`TILT_RESIDUAL`), in the recordings so far with TELEMETRY's
-      rates, 25 or 50 a second: in a fast roll (over 300 deg/s) they are too
-      few, and 5 to 13 degrees stay over.
-    - Why: a repeat reads as no change of the rate, and the sum is wrong by it.
-    - To close: a mark in `IMU_RAW`, or nothing sent in a tick without a fresh
-      packet; the fast rolls again with a sample a tick.
+59. **Every motion sample at every tick has not run on Kilo.**
+    - Gap: the board sends every sample its sensor makes, a tick's together,
+      and says when there was none (`IMU_RAW`). By the first boots' measure
+      (0.4 ms for 50 bytes, once a second) it costs 0.27 ms of the 20 ms
+      tick, and 1.7 of the line's 25 kB a second. The attitude was held
+      against TELEMETRY's rates so far, 25 or 50 a second: in a fast roll
+      (over 300 deg/s) they are too few, and 5 to 13 degrees stay over.
+    - Why: a sum of rates is as good as its samples.
+    - To close: the first boot with them: `TICK_LOAD`, the steps' times
+      (`kilo.logs boot`, the board's tick), EVENT `TX_DROPPED` none, the run
+      card's "ticks without a fresh motion sample" beside `STATS` `imu_stale`,
+      and the fast rolls again.
 
 60. **Derived values recorded as readings, and values recorded twice.**
     - Gap: pitch and roll are worked out on the board but are all that is
@@ -826,17 +804,6 @@ Where the code is not yet one path, one model and one stream.
       a copy can be mistaken for a second witness.
     - To close: the fields dropped, their readers taking the board's
       frame at the record's time.
-
-100. **Messages on the board's link that Kilo never sends.**
-    - Gap: `SET_BODY_POSE`, `BEEP`, `PING`, `PCA_READ`
-      and `REBOOT` are sent by nothing on Kilo, so their
-      answers `PONG` and `PCA_COUNTS` come only to a laptop
-      on the board's own cable; `BOARD_LOG` comes only from debug builds.
-      Each has a row in the table of streams and code on the board.
-    - Why: the board has about a kilobyte of flash left (item 46), and a
-      stream that never comes looks like one that is missing.
-    - To close: for each, a use on Kilo or its removal from the link and
-      the board.
 
 101. **Much of the model still reaches the mind's code as constants.**
     - Gap: the stages, the watch, the behaviour's choices, the percepts, the
@@ -952,14 +919,14 @@ Where the code is not yet one path, one model and one stream.
     - To close: the percepts a stage, or run as one by `kilo.logs stages`,
       with `OWN_MOVE` an input, and its events compared with `PERCEPT`.
 
-144. **Parts of the mind and the board run without a budget or a time.**
-    - Gap: eight stages run in the mechanism (`kernel/mind/stream/`); eight
-      parts (`protocol/streams.toml` `[parts]`) do not: the board's five,
-      the walking engine, the arbiter, the camera's state.
-    - Why: a part that runs long delays the loop and nothing says which;
-      a recording cannot be played through it by itself.
-    - To close: the mind's three each a stage, the old call deleted; the
-      board's judged from its `TICK_LOAD`.
+144. **The camera's state runs without a budget or a time.**
+    - Gap: it is the one part of the mind that makes a stream and is no
+      stage (`protocol/streams.toml` `[parts]`). The board's steps have a
+      budget and tell their time (`BOARD_TIMES`), but the budgets are chosen,
+      shares of the tick, and no boot has told a time yet.
+    - Why: a part that runs long delays the loop and nothing says which.
+    - To close: the camera's state a stage; the board's budgets set from the
+      first boots' longest.
 
 145. **The idle moves' sizes are typed in code.**
     - Gap: how far and how fast each small move goes
@@ -998,16 +965,6 @@ Where the code is not yet one path, one model and one stream.
       hold's reading, and the balance left on. Until then this is the one
       stated exception, and the recording shows it: `SET_BALANCE` off while
       `ACTIVITY` says MEASURE.
-
-152. **The board never says that it holds the calibration pose.**
-    - Gap: `TELEMETRY`'s mode CALIB is in the spec and never sent
-      (`body_mode()` in `body/src/core/body.cpp`), so in that pose, where
-      the board takes no pose of the mind's, it reports IDLE. The mind goes
-      by the goal it set (`Requests::calib()`).
-    - Why: what the board is in is the board's to say, and a recording
-      shows IDLE there.
-    - To close: the board sends the mode (a few bytes of its flash), or the
-      value leaves the spec.
 
 162. **Moves too far past what he has done to try.**
     - Gap: boxing, the high five, the hands up and the check-around hold
@@ -1238,16 +1195,17 @@ Where the code is not yet one path, one model and one stream.
     - To close: the owner's yes, for it changes when he waits; then the lean
       made of `RESIDUAL` alone (one term less).
 
-200. **The board says one mode, and a low pack hides a fall in it.**
-    - Gap: the board's mode names the first of low pack, lost link, fallen,
-      streaming, limp (`body_mode`, `body/src/core/body.cpp`). On a low pack
-      it never says FALLEN or STREAM, so the mind's `reflex`
-      (`state/sensed.cpp`) is off while the fall reflex holds him, and the
-      arbiter does not say the board moves him. His lying is then known by
-      the attitude alone, once he lies still.
+200. **On a low pack or a lost link no fall is looked for, and the mind does not use what the board says of it.**
+    - Gap: the pack's reflex (and the lost link's) lays him down and lets him
+      go limp, and the fall reflex is off meanwhile, so there is no `EVENT`
+      FELL or LYING. The board tells it by a flag of its own (`TELEMETRY`
+      DOWN: past the fall's angles, whatever the mode names), which the
+      laptop reads (`kilo.logs boot`); the mind still learns that he lies
+      from the attitude, once he is still.
     - Why: he is likeliest to fall when the pack gives out.
-    - To close: the fall as a flag of its own in `TELEMETRY` (board bytes,
-      item 46); until then `EVENT` FELL and LYING told to the estimate.
+    - To close: the state estimate takes DOWN as it takes the mode FALLEN
+      where the mode is LOW_BATT or LINK_LOST (`state/sensed.cpp`), not
+      elsewhere: a get-up and a roll are past those angles by design.
 
 201. **What counts as the board moving him is said two ways.**
     - Gap: the list is in `state/reading.h` (STREAM, FALLEN, CALIB, BOOT:
@@ -1297,14 +1255,15 @@ Where the code is not yet one path, one model and one stream.
     - Why: four estimates of one thing can differ, and three are not seen.
     - To close: they read the one the stage makes.
 
-212. **In the board's first second its attitude is not to be believed, and nothing says so.**
+212. **The mind takes the attitude as it comes while the board says it has not settled.**
     - Gap: in 15 of 45 boots the attitude swings 5 to 40 degrees within the
       first second or so after the board starts while the gyro reads nothing:
-      the sensor's own processor finds level (inference). The mind takes it as
-      it comes.
+      the sensor's own processor finds level (inference). The board now says
+      so (`TELEMETRY` SETTLING, until the accelerometer has agreed for
+      `[board_imu]` settled_ticks), and only the laptop reads it.
     - Why: the posture and a fall are judged on it.
-    - To close: `TILT_RESIDUAL` says when the two agree; the state estimate
-      waits for it, or the board does.
+    - To close: the state estimate waits for it. First a boot that has the
+      flag: how long it stays, and that it is off before the swing is not.
 
 213. **The lag between two sources is found in two places.**
     - Gap: `planner::best_lag` (the walk's roll against its plan, whole
@@ -1370,3 +1329,38 @@ Where the code is not yet one path, one model and one stream.
       the later stretches found in the first recording that has `CARD` and a
       sample at every tick. Closed when no boot has a silence of the board's
       over 100 ms that is not a restart.
+
+240. **The board's settling numbers are chosen.**
+    - Gap: `[board_imu]` settled_counts (2 degrees) and settled_ticks (10)
+      say when the attitude is believed. At rest the two are 0.2 degrees
+      apart, so 2 is wide; how the attitude nears level in the first second
+      is in no recording beside the accelerometer, which the mind asks for
+      only after it.
+    - Why: too tight and he is never believed when he starts in a hand, too
+      wide and the end of the swing is.
+    - To close: `IMU_RAW` with the attitude from the board's first second (the
+      streams asked for with the first HELLO), in several boots.
+
+241. **Between two readings the board's correction is replayed on a guess.**
+    - Gap: `TELEMETRY` has the attitude every other tick outside walks; the
+      replay of the board (`body/test/board_replay.h`) takes the straight
+      line. In boots 32 to 45 that leaves its corrections up to 0.69 degrees
+      off in a fast move, and nothing elsewhere.
+    - Why: a fault of the board's smaller than that would not show.
+    - To close: `TELEMETRY` at every tick while a play runs, as in a walk (1 kB
+      a second more).
+
+242. **The self-measurement's stream does not say its last key.**
+    - Gap: a play's and a walk's last key has the flag LAST; the
+      self-measurement (`kernel/mind/measure/`) ends its stream with a posture,
+      and one that comes a tick late is counted as a stream run dry (`STATS`
+      `pose_underruns`).
+    - Why: that count is to hold faults alone.
+    - To close: the script's last tick has the flag.
+
+243. **A flag of protocol 3.3 is dropped in three places.**
+    - Gap: POSE had a balance flag (0x10) until 3.4; the board refuses a key
+      with it today, so `learn/segment.cpp`, `kilo/tricks/board.py` and
+      `body/test/board_replay.cpp` each take it off a recorded key.
+    - Why: three copies of one fact.
+    - To close: the reader of recordings takes it off, once.

@@ -165,12 +165,6 @@ static double max_step(const int16_t* prev) {
   for (uint8_t k = 3; k < DRIVEN_COUNT; k++) m = std::fmax(m, std::fabs((b.arb.out[k] - prev[k]) / 16.0));
   return m;
 }
-static GoalResult pose(int16_t pitch_a16, int16_t roll_a16, int8_t dh, int8_t xs) {
-  uint8_t p[7] = {b.epoch, (uint8_t)pitch_a16, (uint8_t)(pitch_a16 >> 8), (uint8_t)roll_a16, (uint8_t)(roll_a16 >> 8),
-                  (uint8_t)dh, (uint8_t)xs};
-  return body_goal_pose(b, p);
-}
-
 // STANCE, settled, the link alive.
 static void stance(uint8_t flags = 0) {
   reset();
@@ -180,7 +174,7 @@ static void stance(uint8_t flags = 0) {
   tick(30);
 }
 
-// ---- STANCE, the pose terms and the foot nudge -------------------------------------
+// ---- STANCE -------------------------------------
 static void test_stance_pose() {
   stance();
   int16_t want_sh[4], want_kn[4];
@@ -191,37 +185,6 @@ static void test_stance_pose() {
   CHECK(ok);
   CHECK(b.arb.out[0] == 0 && b.arb.out[1] == 0 && b.arb.out[2] == 0);  // STAND's head
   CHECK(body_mode(b) == KILO_MODE_IDLE && b.arb.owner[3] == OWN_IDLE);
-  // Foot nudge: x-shift +10 mm moves every foot 10 mm forward (slewed at 1
-  // mm per tick).
-  double x0[4], z0[4];
-  for (int l = 0; l < 4; l++) out_foot(l, &x0[l], &z0[l]);
-  CHECK(pose(0, 0, 0, 10) == GOAL_OK);
-  tick();
-  double x, z;
-  out_foot(LEG_LF, &x, &z);
-  CHECK(std::fabs(x - x0[LEG_LF] - 1) < 0.2);
-  tick(20);
-  for (int l = 0; l < 4; l++) {
-    out_foot(l, &x, &z);
-    CHECKF(std::fabs(x - x0[l] - 10) < 0.3 && std::fabs(z - z0[l]) < 0.3, "nudge leg %d: dx %.2f dz %.2f", l,
-           x - x0[l], z - z0[l]);
-  }
-  // Pitch +10 deg (nose down): the back legs lengthen by (Lb/2) sin 10, the
-  // front ones shorten by as much. Roll +10 deg (right side up): the right
-  // legs by (W/2) sin 10. Height delta -8 mm: all of them.
-  CHECK(pose(160, 0, 0, 0) == GOAL_OK);
-  tick(40);
-  double dp = PARAM(LEG_LB_MM) / 2.0 * std::sin(10 * D2R), dr = PARAM(LEG_W_MM) / 2.0 * std::sin(10 * D2R);
-  for (int l = 0; l < 4; l++) {
-    out_foot(l, &x, &z);
-    CHECKF(std::fabs(z - z0[l] - (leg_front((uint8_t)l) ? -dp : dp)) < 0.3, "pitch leg %d: dz %.2f", l, z - z0[l]);
-  }
-  CHECK(pose(0, 160, -8, 0) == GOAL_OK);
-  tick(40);
-  for (int l = 0; l < 4; l++) {
-    out_foot(l, &x, &z);
-    CHECKF(std::fabs(z - z0[l] - (leg_left((uint8_t)l) ? -dr : dr) + 8) < 0.3, "roll leg %d: dz %.2f", l, z - z0[l]);
-  }
   // STANCE re-entered from another posture starts at the default height.
   b.stream.h = 280;
   posture(POSTURE_STAND);
@@ -292,14 +255,6 @@ static void test_stance_balance() {
   double r, p = run_board(-10, 0, 1.0, 200, true, &r);
   CHECKF(std::fabs(b.bal.ax[BAL_PITCH].corr) >= 15 * 16 - 1, "flipped: corr %d, pitch %.1f", b.bal.ax[BAL_PITCH].corr,
          p);
-  // A commanded pose is the target attitude: on a level floor with pitch
-  // +6 deg asked for, the body reads +6 deg, and balance does not fight it.
-  stance(KILO_POSTURE_FLAGS_BALANCE);
-  CHECK(pose(96, 0, 0, 0) == GOAL_OK);
-  p = run_board(0, 0, 1.0, 150, false, &r);
-  CHECKF(std::fabs(p - 6 - IMU_P) < 0.3 && b.bal.ax[BAL_PITCH].corr == 0, "pose pitch: %.2f, corr %d", p,
-         b.bal.ax[BAL_PITCH].corr);
-  CHECK(tlog.back().ref_pitch == 96 + KILO_POSTURE_STANCE_PITCH_A16);
   // Leaving the geometric balance for a joint-space posture zeroes it.
   posture(POSTURE_STAND);
   tick();
@@ -411,7 +366,7 @@ static void test_refusals() {
   m[30] = 0x1F;  // the four feet and the tail's tip
   CHECK(body_pose(b, m.data()) == GOAL_OK);
   stream_stop(b.stream);
-  m[30] = 0xF, m[3] = 0x80;  // an unknown flag
+  m[30] = 0xF, m[3] = 0x10;  // an unknown flag (the balance's own, till protocol 3.4)
   CHECK(body_pose(b, m.data()) == GOAL_BAD_ARG);
   m[3] = KILO_POSE_FLAGS_JOINT_LF, put(4, JOINT_OFF);  // a joint angle may not be left to IDLE
   CHECK(body_pose(b, m.data()) == GOAL_BAD_ARG);
@@ -589,6 +544,24 @@ static void test_underrun() {
   CHECK(b.stream.state == ST_PLAY && count_ev(EV_POSE_UNDERRUN) == 1);
   tick(KILO_POSE_HOLD_TICKS + 12);
   CHECK(count_ev(EV_POSE_UNDERRUN) == 2 && count_ev(EV_STREAM_STOPPED, 1) == 1);
+  // The same move whose last key says so: held and settled tick for tick alike, but told as reached, and not counted.
+  std::vector<int16_t> out[2];
+  for (int last = 0; last < 2; last++) {
+    stance();
+    const uint16_t under = b.stream.underruns;
+    Pose q = p;
+    for (int k = 1; k <= 3; k++) {
+      q.x[0] = 5 * k;
+      q.flags = (uint8_t)(p.flags | (last && k == 3 ? KILO_POSE_FLAGS_LAST : 0));
+      feet((uint16_t)(b.tick + 6 * k), q);
+    }
+    for (int i = 0; i < 40; i++) {
+      tick();
+      out[last].insert(out[last].end(), b.arb.out, b.arb.out + DRIVEN_COUNT);
+    }
+    CHECK(count_ev(EV_POSE_REACHED) == last && count_ev(EV_POSE_UNDERRUN) == !last && b.stream.underruns - under == !last);
+  }
+  CHECK(out[0] == out[1]);
 }
 
 // The settle on a leaning body: the lifted foot goes to the plane through
@@ -964,13 +937,15 @@ static void test_shares() {
   in.att.roll = 0;
 }
 
-// ---- TELEMETRY at 50 Hz with FEET at 50 Hz ------------------------------------------------
+// ---- Every stream a walk has, at 50 Hz, and the ring that holds a tick of them ------------------------------------------------
 // The TX ring drains as the UART does at 250 kbaud: 500 B per 20 ms tick
-// (the fake's ring is 95 B, as the firmware's 96 B).
+// (the fake's ring is the firmware's), and not at all within a tick here: a tick's
+// frames must all fit, with three motion samples in every one.
 static void test_budget() {
   stance(KILO_POSTURE_FLAGS_BALANCE);
   CHECK(body_goal_balance(b, BAL_KP99) == GOAL_OK);
-  send(KILO_MSG_SET_STREAM, {1, 0, 0});
+  send(KILO_MSG_SET_STREAM, {1, KILO_TICK_HZ, 1});
+  g_lh.raw.taken = g_lh.raw.n = 3;
   tick();
   g_lh.drain = 0;
   size_t t0 = tlog.size(), rx0 = 0;
@@ -994,7 +969,7 @@ static void test_budget() {
               n, frames, frames / 4.0, rx0, rx0 / 4.0);
   CHECK(n == 200 && link_counters().tx_dropped == 0 && count_ev(EV_TX_DROPPED) == 0);
   CHECK(m.mode == KILO_MODE_STREAM && m.pose_queued == KILO_POSE_LOOKAHEAD_TICKS && m.support == 0xF);
-  CHECK(m.ref_pitch == 24 && m.ref_roll == -48);  // the POSE prediction (the body pose is 0)
+  CHECK(m.ref_pitch == 24 && m.ref_roll == -48);  // the POSE prediction
   CHECK((m.flags & KILO_TELEMETRY_FLAGS_BALANCE_ACTIVE) && !(m.flags & KILO_TELEMETRY_FLAGS_BALANCE_HELD));
   // On two support feet: held, the reference still reported.
   p.sup = 0x5;

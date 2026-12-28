@@ -1,4 +1,5 @@
 #include "attitude.h"
+#include "../proto/kilo_protocol.h"
 #include "fx.h"
 
 static int16_t be16(const uint8_t* p) { return (int16_t)(((uint16_t)p[0] << 8) | p[1]); }
@@ -15,7 +16,7 @@ static inline int32_t mul(int16_t a, int16_t b) { return (int32_t)a * b; }
 // both avr-gcc and g++ (implementation-defined before C++20, relied on here).
 static inline int16_t q14(int32_t v) { return (int16_t)((v + 8192) >> 14); }
 
-bool attitude_from_quat(const int16_t q[4], Attitude& out) {
+bool attitude_from_quat(const int16_t q[4], Attitude& out, int16_t* g) {
   int16_t w = q[0], x = q[1], y = q[2], z = q[3];
   // Reject anything that is not close to a unit quaternion (a misaligned
   // FIFO read gives random bytes). Since |q|^2 <= 1.2, every product below
@@ -39,6 +40,7 @@ bool attitude_from_quat(const int16_t q[4], Attitude& out) {
   out.pitch = pitch;
   out.roll = roll;
   out.gz = gz;
+  if (g) g[0] = gx, g[1] = gy, g[2] = gz;
   return true;
 }
 
@@ -47,9 +49,15 @@ bool attitude_from_quat(const int16_t q[4], Attitude& out) {
 static int16_t gyro_to_a16s(int16_t raw) { return (int16_t)(((int32_t)raw * 999) >> 10); }
 
 bool attitude_from_packet(const uint8_t* pkt, Attitude& out) {
-  int16_t q[4];
+  int16_t q[4], g[3];
   attitude_quat_q14(pkt, q);
-  if (!attitude_from_quat(q, out)) return false;
+  if (!attitude_from_quat(q, out, g)) return false;
+  // The accelerometer (bytes 16..21) at rest reads up, on the same axes and to the same scale.
+  out.agrees = 1;
+  for (uint8_t i = 0; i < 3; i++) {
+    int32_t d = (int32_t)be16(pkt + 16 + 2 * i) - g[i];
+    if (d > KILO_BOARD_IMU_SETTLED_COUNTS || d < -KILO_BOARD_IMU_SETTLED_COUNTS) out.agrees = 0;
+  }
   // Body rates = d(roll)/dt and d(pitch)/dt of the angles above, so the
   // balance Kd term has the same sign as its Kp term. A positive rotation
   // about the sensor's x axis raises gy, so roll rate = +gx_gyro; a positive

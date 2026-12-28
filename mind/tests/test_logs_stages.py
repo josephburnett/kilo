@@ -117,7 +117,7 @@ def test_his_recordings_from_before_he_recorded_what_he_senses():
     p = pictures.report(s)
     assert (p["exposure"], p["exposure_none"], p["receiver"]) == (None, "BEFORE", None) and p["frames"]
     missed = next(h for h in card.of_stream(s)["health"] if h["what"] == "motion samples missed")
-    n = sum(isinstance(f.msg, P.ImuRaw) for f in s.frames)
+    n = sum(isinstance(f.msg, P.OldImuRaw) for f in s.frames)
     assert missed["of"] == n + missed["count"] and n > 100 and missed["count"] < 0.05 * n
 
 

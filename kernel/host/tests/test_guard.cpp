@@ -1367,7 +1367,7 @@ void test_alive_standing_idle() {
   CHECKF(r.mind.alive().moves() >= 3 && r.mind.alive().mode() == behaviour::Alive::Mode::Standing &&
              !r.mind.behaviour_active(),
          "moves %u mode %d", r.mind.alive().moves(), (int)r.mind.alive().mode());
-  CHECK(standing_seen && r.body.count(KILO_MSG_SET_BODY_POSE) == 0 && r.mind.alive().tricks_played() == 0);
+  CHECK(standing_seen && r.mind.alive().tricks_played() == 0);
   // the mix: over twelve minutes the body's moves come as often as their weights say, within three standard
   // deviations of that many draws; none the model says tips him reached the player
   for (int i = 0; i < 720000 / 4; i++) r.pass();
@@ -1498,8 +1498,7 @@ void test_alive_through_the_mind() {
   CHECKF(moves >= 6 && !repeat, "%u moves in 60 s, repeat %d", moves, repeat);
   CHECK(r.body.streams >= 3 && r.mind.alive().sitting());
   // standing: put the tree's posture to STAND (as explore does) and let the layer take it: its standing moves
-  // (alive_stand, the player's), the head and the tail in every one (the tree's hold between them), no
-  // SET_BODY_POSE
+  // (alive_stand, the player's), the head and the tail in every one (the tree's hold between them)
   CHECK(r.mind.requests().posture(request::Asker::Key, "stand", -1, "test").accepted);  // (the engine's move up; a direct latch would race an intent under way)
   uint32_t before = r.mind.alive().moves();
   bool stood = false;
@@ -1513,7 +1512,7 @@ void test_alive_through_the_mind() {
       CHECK((r.mind.player().trick()->joint_mask & 0x7u) == 0x7u);
     }
   }
-  CHECKF(stood && r.mind.alive().moves() > before && r.body.count(KILO_MSG_SET_BODY_POSE) == 0, "stood %d", (int)stood);
+  CHECKF(stood && r.mind.alive().moves() > before, "stood %d", (int)stood);
   r.key(B6);  // stops it: B6's stand
   r.run_ms(200);
   CHECK(!r.mind.behaviour_active() && r.until_posture(KILO_POSTURE_STAND, 2000));

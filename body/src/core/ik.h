@@ -36,7 +36,7 @@ inline bool leg_left(uint8_t leg) { return leg == LEG_LF || leg == LEG_LB; }
 // ---- Joint sign conventions -----------------------------------------------
 // There is no position feedback, so these come from the legacy posture
 // tables, checked on Kilo with the foot-nudge test (STANCE,
-// then SET_BODY_POSE x-shift +20 mm: the planted feet pushed the body back,
+// then all four feet asked 20 mm along x: the planted feet pushed the body back,
 // i.e. each foot moved FORWARD in the body frame; signs unchanged). What the tables say: in "up" (STAND) the front
 // legs are shoulder +30 / knee +30 and the back legs -30 / -30, i.e. front
 // and back are mirror images (Nybble's front "elbows" point back, its back

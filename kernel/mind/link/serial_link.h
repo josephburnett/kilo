@@ -20,7 +20,7 @@
 //   1.5 s, LIMP 10 s later) instead of being masked by the link.
 //
 // Goals and the epoch rule: epoch goals (SET_POSTURE,
-// SET_HEAD, SET_BODY_POSE) carry the epoch current when the mind set them.
+// SET_HEAD) carry the epoch current when the mind set them.
 // On any epoch change seen in TELEMETRY, EVENT or HELLO, on EVENT FELL /
 // WATCHDOG / LOW_BATTERY, and on a body reboot, motion goals from older
 // epochs are cleared (nothing is replayed). GOAL_REFUSED STALE drops the

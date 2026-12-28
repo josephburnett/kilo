@@ -16,7 +16,7 @@ uint8_t query_reply(uint8_t type);
 // A goal latched by the link and refreshed (every goal but HEARTBEAT).
 inline bool is_latched_goal(uint8_t type) { return kilo_msg_is_goal(type) && type != KILO_MSG_HEARTBEAT; }
 // The motion goals: goals whose payload starts with
-// the epoch byte (SET_POSTURE, SET_HEAD, SET_BODY_POSE). Cleared on an
+// the epoch byte (SET_POSTURE, SET_HEAD). Cleared on an
 // epoch change.
 inline bool is_epoch_goal(uint8_t type) { return kilo_msg_is_goal(type) && kilo_msg_has_epoch(type); }
 // A Pi->body stream (POSE): sent as made, never acked, refreshed or retried.
@@ -35,7 +35,7 @@ inline int16_t joint_travel_cut_q4(int16_t arg) {
 }
 
 // The body's control tick (KILO_TICK_MS: 50 Hz) and the wire's angle unit,
-// 1/16 degree ("a16": TELEMETRY's pitch and roll, SET_BODY_POSE, SET_HEAD).
+// 1/16 degree ("a16": TELEMETRY's pitch and roll, SET_HEAD).
 constexpr uint32_t kTickUs = KILO_TICK_MS * 1000u;
 constexpr double kTickS = KILO_TICK_MS / 1000.0;      // 0.02
 constexpr double kTicksPerS = 1000.0 / KILO_TICK_MS;  // 50
@@ -49,9 +49,9 @@ constexpr T from_a16(T a16) { return a16 / (T)16; }
 // What the board streams for the recording alone, each as a divisor of its 50 Hz tick (link/body_reading.h asks for
 // them after each body boot; the walker and the self-measurement keep them when they raise TELEMETRY to 50 a second):
 //   JOINTS   the body's own joint angles, once a second: 30 B a second on the link, 32 in the recording;
-//   IMU_RAW  the raw accelerometer and gyro of every sample the board takes, one a tick, whatever TELEMETRY's rate:
-//            1000 B a second on the link (4 % of what it carries), 1100 in the recording. The board sends it last in
-//            its tick and leaves it out when the line is full (EVENT TX_DROPPED); the run card counts what is missing.
+//   IMU_RAW  the raw accelerometer and gyro of every sample the sensor makes, those of a tick together, whatever TELEMETRY's
+//            rate: 1700 B a second on the link (7 % of what it carries), 1800 in the recording. The board sends it after
+//            what steers him and leaves it out when the line is full (EVENT TX_DROPPED); the run card counts what is missing.
 constexpr uint8_t kJointsDiv = 50;
 constexpr uint8_t kImuRawDiv = 1;
 

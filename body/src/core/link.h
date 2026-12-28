@@ -1,6 +1,6 @@
 // link: the body's end of the protocol: COBS/CRC
 // receive, dispatch of every message, ACK with de-duplication, HELLO,
-// the TELEMETRY / BATTERY_RAW / JOINTS / IMU_RAW streams and the EVENT queue, with the
+// the TELEMETRY / BATTERY_RAW / JOINTS / IMU_RAW / BOARD_TIMES streams and the EVENT queue, with the
 // TX drop priority.
 //
 // Pure logic like the rest of core/: the hardware is reached through the
@@ -36,11 +36,11 @@ void link_init(uint32_t build, uint16_t caps);
 // event queue like every other event.)
 void link_boot(uint8_t reset_cause, uint16_t last_alive);
 // Drain the RX ring and handle every complete frame. Never blocks, except
-// that a reply waits for TX room (one ring drain, < 4 ms; at most 8 ms, then
+// that a reply waits for TX room (one ring drain, < 6 ms; at most 8 ms, then
 // the reply is dropped and counted in tx_dropped).
 void link_poll(void);
 // Once per tick, after body_tick: queued events, then the streams due this
-// tick in priority order TELEMETRY > BATTERY_RAW > JOINTS > IMU_RAW, dropping what does
+// tick in priority order TELEMETRY > BATTERY_RAW > JOINTS > IMU_RAW > BOARD_TIMES, dropping what does
 // not fit. Events are never dropped: they wait in the queue.
 void link_tick(void);
 // Send the queued events that fit (link_tick calls this first).
@@ -73,9 +73,7 @@ void link_hal_sample(LinkSample* s);                   // and reset the "since" 
 // rx_overflow (UART ring), i2c_err. The link adds its own counters.
 void link_hal_stats(kilo_stats_t* s);
 uint16_t link_hal_imu_packets(void);                   // DMP packets since boot (wraps)
-void link_hal_imu_raw(int16_t raw[6]);                 // last packet: accel xyz, gyro xyz
-bool link_hal_pca_read(uint16_t counts[KILO_CHANNEL_COUNT]);           // false on an I2C error
-void link_hal_reboot(void);                            // after the ACK is queued
+void link_hal_imu_raw(kilo_imu_raw_t* m);              // this tick's samples: taken, n, samples (oldest first)
 // SET_EYES (led_mask, r, g, b): shown at once unless an echo is being
 // timed; then the goal's 5 Hz refresh shows it within 200 ms. Nothing is
 // stored (the body's RAM is full): every refresh is shown again (hal/eyes.h).

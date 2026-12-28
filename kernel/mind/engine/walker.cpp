@@ -530,6 +530,7 @@ bool Walker::wake(uint64_t now) {
     behind++;
     kilo_pose_t f;
     pack_pose((uint8_t)epoch_, tp, solver_.model(), &f);
+    if (solver_.done()) f.flags |= KILO_POSE_FLAGS_LAST;
     bool sent = link_.send_stream(KILO_MSG_POSE, (const uint8_t*)&f, sizeof f);
     if (sent) {
       stats_.sent++;

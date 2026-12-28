@@ -25,7 +25,8 @@ tel = [(f.t_us, f.msg) for f in s.frames if f.direction == "rx" and isinstance(f
 ticks = [m.tick for _, m in raw]
 assert ticks == list(range(ticks[0], ticks[0] + len(ticks))) and len(ticks) > 500, "a sample of every tick, in order"
 assert tel[-1][1].tick - ticks[-1] <= 0 and tel[0][1].tick <= ticks[0] < tel[0][1].tick + P.TICK_HZ, "from the start to the end"
-assert {m.accel_z for _, m in raw} == {16384}, "as the sensor gave them"
+assert all(m.taken == len(m.samples) == 2 for _, m in raw), "both samples of every tick"
+assert all(abs((x.accel_x**2 + x.accel_y**2 + x.accel_z**2) ** 0.5 - 16384) < 20 for _, m in raw for x in m.samples), "a g, as the sensor gave them"
 steps = {b.tick - a.tick for (_, a), (_, b) in zip(tel, tel[1:])}
 assert steps >= {1, 2}, f"TELEMETRY at rest and in a walk: {steps}"
 late = [t - raw[0][0] - (m.tick - ticks[0]) * P.TICK_MS * 1000 for t, m in raw]
@@ -56,7 +57,7 @@ assert len(counted) == 1 and counted[0]["frames"] > 0, counted
 
 span = (raw[-1][0] - raw[0][0]) / 1e6
 print(f"over {span:.1f} s:")
-for name, n, size in (("IMU_RAW", len(raw), 6 + 2 + P.ImuRaw.MAX_LEN), ("STILL", len(s.of(K.STILL)), LONG + P.RecStill.SIZE),
+for name, n, size in (("IMU_RAW", len(raw), 6 + 2 + P.ImuRaw.MIN_LEN + 2 * P.ImuSample.SIZE), ("STILL", len(s.of(K.STILL)), LONG + P.RecStill.SIZE),
                       ("RANGE", len(s.of(K.RANGE)), LONG + P.RecRange.SIZE), ("EXPOSURE", len(s.of(K.EXPOSURE)), LONG + P.RecExposure.SIZE)):
     print(f"  {name}: {n} records of {size} B, {n * size / span:.0f} B/s in the recording")
 print(f"  the whole recording: {sum(b.used for b in s.blocks) / span:.0f} B/s")

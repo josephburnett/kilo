@@ -45,11 +45,8 @@ def frame_cases():
         ("hello_req_seq7", "HELLO_REQ", 7, {}, ""),
         ("heartbeat", "HEARTBEAT", 42, {}, ""),
         ("heartbeat_seq255", "HEARTBEAT", 255, {}, "seq wrap edge"),
-        ("ping", "PING", 3, {"token": 0xBEEF}, ""),
-        ("ping_zero_token", "PING", 0, {"token": 0}, "zero payload bytes"),
         ("set_stream_default", "SET_STREAM", 4, {"telem_div": 2, "joints_div": 0, "imu_raw_div": 0}, ""),
         ("stats_req", "STATS_REQ", 5, {}, ""),
-        ("pca_read", "PCA_READ", 6, {}, ""),
         ("set_posture_rest_epoch255", "SET_POSTURE", 8,
          {"epoch": 255, "posture": 1, "transition_ticks": 50, "flags": 0}, "epoch byte first"),
         ("pose_walk", "POSE", 9,
@@ -65,18 +62,11 @@ def frame_cases():
          "four joint-mode legs (a paw up), fall-ok, eased; the tail left to IDLE"),
         ("set_head_hold", "SET_HEAD", 11,
          {"epoch": 3, "mode": 1, "pan": -480, "tilt": 160, "tail": 0, "max_speed_dps": 120}, ""),
-        ("set_body_pose", "SET_BODY_POSE", 12,
-         {"epoch": 3, "pitch": 80, "roll": -48, "dheight_mm": -5, "xshift_mm": 4}, ""),
         ("set_balance", "SET_BALANCE", 13,
          {"enable": 1, "kp_q8": 128, "kd_ms": 20, "deadband_deg": 1, "max_corr_deg": 15}, ""),
         ("set_eyes_left_green", "SET_EYES", 20, {"led_mask": 0x38, "r": 0, "g": 255, "b": 0}, ""),
-        ("beep_1", "BEEP", 21, {"notes": [{"note": 12, "dur_10ms": 10}]}, ""),
-        ("beep_8_max", "BEEP", 22,
-         {"notes": [{"note": n, "dur_10ms": d} for n, d in
-                    [(0, 5), (2, 5), (4, 5), (5, 5), (7, 5), (9, 5), (11, 5), (-12, 50)]]}, "max notes"),
         ("cal_get", "CAL_GET", 23, {}, ""),
         ("param_get", "PARAM_GET", 28, {"id": 1}, ""),
-        ("reboot", "REBOOT", 31, {"magic": 0x4B49}, ""),
         # Body -> Pi
         ("hello_boot", "HELLO", 0,
          {"proto_major": 3, "proto_minor": 0, "fw_build": 0xDEADBEEF, "reset_cause": 1,
@@ -91,8 +81,13 @@ def frame_cases():
         ("joints", "JOINTS", 2,
          {"tick": 100, "angle": [0, -160, 480, 720, 720, -720, -720, 160, 160, -160, -1440]}, ""),
         ("imu_raw", "IMU_RAW", 3,
-         {"tick": 101, "accel_x": 120, "accel_y": -340, "accel_z": 16384, "gyro_x": -5,
-          "gyro_y": 3, "gyro_z": 0}, ""),
+         {"tick": 101, "taken": 2, "samples": [
+             {"accel_x": 120, "accel_y": -340, "accel_z": 16384, "gyro_x": -5, "gyro_y": 3, "gyro_z": 0},
+             {"accel_x": 118, "accel_y": -338, "accel_z": 16380, "gyro_x": -4, "gyro_y": 3, "gyro_z": 1}]}, ""),
+        ("imu_raw_none", "IMU_RAW", 4, {"tick": 102, "taken": 0, "samples": []}, "no fresh sample"),
+        ("imu_raw_3_max", "IMU_RAW", 5, {"tick": 103, "taken": 5, "samples": [
+            {"accel_x": k, "accel_y": 0, "accel_z": 16384, "gyro_x": 0, "gyro_y": -k, "gyro_z": 0} for k in range(3)]}, "behind"),
+        ("board_times", "BOARD_TIMES", 6, {"stage": 7, "runs": 50, "max_us": 812, "sum_us": 39100}, ""),
         ("battery_raw", "BATTERY_RAW", 3, {"tick": 102, "pack_counts": 765, "supply_counts": 226}, ""),
         ("ack_ok", "ACK", 4, {"seq": 30, "type": 0x30, "status": 0}, ""),
         ("ack_bad_arg_param_get", "ACK", 5, {"seq": 18, "type": 0x3D, "status": 2}, ""),
@@ -106,17 +101,10 @@ def frame_cases():
          {"offset": [16, -32, 0, 0, 0, 0, 0, 0, 48, -48, 64, -64, 80, -80, 96, -96]}, ""),
         ("param_value", "PARAM_VALUE", 10,
          {"id": 0, "value": 500, "min": 100, "max": 5000, "default": 500}, ""),
-        ("pong", "PONG", 13, {"token": 0xBEEF, "tick": 777}, ""),
         ("stats", "STATS", 14,
          {"uptime_s": 86400, "overruns": 0, "max_tick_us": 9876, "stack_free_min": 212,
           "rx_crc_err": 1, "rx_overflow": 0, "i2c_err": 2, "imu_stale": 0, "dmp_rate_hz": 100,
           "pose_dropped": 3, "pose_underruns": 1}, ""),
-        ("pca_counts", "PCA_COUNTS", 15,
-         {"counts": [0x1000, 0x1000, 0x1000, 0, 0, 0, 0, 0, 307, 300, 290, 310, 205, 410, 205, 410]},
-         "full-off bit"),
-        ("log_max", "LOG", 16,
-         {"text": b"kilo: 60 byte log line ........................ end|".ljust(60, b"!").hex()},
-         "max payload 60 B"),
     ]
 
 
@@ -150,12 +138,12 @@ def build(P, C):
         c = C.crc16(body) ^ crc_xor
         return (C.cobs_encode(body + bytes([c & 0xFF, c >> 8])) + b"\x00").hex()
 
-    ping = bytes.fromhex(next(f for f in frames if f["name"] == "ping")["decoded"])
-    bp = next(f for f in frames if f["name"] == "beep_8_max")
+    asked = bytes.fromhex(next(f for f in frames if f["name"] == "set_stream_default")["decoded"])
+    raw = next(f for f in frames if f["name"] == "imu_raw")["payload"]  # tick (2 B), taken, n, the samples
     errors = [
         {"name": "crc_flipped", "wire": raw_frame(bytes([0x03, 0x03, 0xEF, 0xBE]), 0x0001),
          "error": "bad_crc"},
-        {"name": "payload_bit_flipped", "wire": (C.cobs_encode(ping[:2] + bytes([ping[2] ^ 0x10]) + ping[3:]) + b"\x00").hex(),
+        {"name": "payload_bit_flipped", "wire": (C.cobs_encode(asked[:2] + bytes([asked[2] ^ 0x10]) + asked[3:]) + b"\x00").hex(),
          "error": "bad_crc"},
         {"name": "doc_example_crc_swapped", "wire": "0201032e3e00", "error": "bad_crc"},
         {"name": "cobs_code_past_end", "wire": "0501020300", "error": "bad_cobs"},
@@ -166,16 +154,14 @@ def build(P, C):
          "error": "bad_length"},
         {"name": "encoded_too_long", "wire": (C.cobs_encode(bytes([0x8F, 0x00]) + b"x" * 61 + b"\x00\x00") + b"\x00").hex(),
          "error": "bad_length"},
-        {"name": "ping_payload_too_long", "wire": wire_of(0x03, 9, "efbe00"), "error": "bad_length",
-         "type": 0x03, "seq": 9},
+        {"name": "param_get_payload_too_long", "wire": wire_of(0x3D, 9, "0100"), "error": "bad_length",
+         "type": 0x3D, "seq": 9},
         {"name": "heartbeat_with_payload", "wire": wire_of(0x02, 10, "00"), "error": "bad_length",
          "type": 0x02, "seq": 10},
-        {"name": "beep_count_mismatch",
-         "wire": wire_of(0x31, 11, "07" + bp["payload"][2:]), "error": "bad_length", "type": 0x31, "seq": 11},
-        {"name": "beep_zero_notes", "wire": wire_of(0x31, 12, "00"), "error": "bad_length",
-         "type": 0x31, "seq": 12},
-        {"name": "log_empty", "wire": wire_of(0x8F, 13, ""), "error": "bad_length",
-         "type": 0x8F, "seq": 13},
+        {"name": "imu_raw_count_mismatch", "wire": wire_of(0x83, 11, raw[:6] + "03" + raw[8:]), "error": "bad_length",
+         "type": 0x83, "seq": 11},
+        {"name": "imu_raw_too_many", "wire": wire_of(0x83, 12, raw[:6] + "04" + "00" * 48), "error": "bad_length",
+         "type": 0x83, "seq": 12},
         {"name": "telemetry_short", "wire": wire_of(0x81, 14, "00" * 25), "error": "bad_length",
          "type": 0x81, "seq": 14},
         {"name": "unknown_pi_type", "wire": wire_of(0x7D, 15, ""), "error": "unknown_type",
@@ -198,17 +184,17 @@ def build(P, C):
     w = {f["name"]: f["wire"] for f in frames}
     streams = [
         {"name": "back_to_back_with_resync_zeros",
-         "bytes": "0000" + w["doc_hello_req_seq0"] + w["ping"] + "00" + w["telemetry"],
-         "expect": [{"ok": 0x01, "seq": 0}, {"ok": 0x03, "seq": 3}, {"ok": 0x81, "seq": 1}]},
+         "bytes": "0000" + w["doc_hello_req_seq0"] + w["set_stream_default"] + "00" + w["telemetry"],
+         "expect": [{"ok": 0x01, "seq": 0}, {"ok": 0x04, "seq": 4}, {"ok": 0x81, "seq": 1}]},
         {"name": "dropped_byte_damages_one_frame",
-         "bytes": w["ping"][:4] + w["ping"][6:] + w["set_head_hold"],
+         "bytes": w["stats"][:4] + w["stats"][6:] + w["set_head_hold"],
          "expect": [{"error": "bad_crc"}, {"ok": 0x12, "seq": 11}]},
         {"name": "garbage_then_frame",
          "bytes": "ffffff00" + w["heartbeat"],
          "expect": [{"error": "bad_cobs"}, {"ok": 0x02, "seq": 42}]},
         {"name": "overflow_then_frame",
-         "bytes": "01" * 70 + "00" + w["pong"],
-         "expect": [{"error": "overflow"}, {"ok": 0x89, "seq": 13}]},
+         "bytes": "01" * 70 + "00" + w["param_value"],
+         "expect": [{"error": "overflow"}, {"ok": 0x87, "seq": 10}]},
     ]
     for s in streams:
         got = []

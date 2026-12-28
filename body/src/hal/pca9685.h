@@ -38,7 +38,7 @@ uint8_t pca_init_cold(void);
 // change together at the STOP (MODE2.OCH = 0), so a pose is never half-new.
 uint8_t pca_write_all(const uint16_t counts[JOINT_COUNT]);
 
-// Read the 16 OFF counts back (PCA_COUNTS, warm boot).
+// Read the 16 OFF counts back (the warm boot).
 uint8_t pca_read_all(uint16_t counts[JOINT_COUNT]);
 
 #endif

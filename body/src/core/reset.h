@@ -17,20 +17,17 @@
 #include <stdint.h>
 
 #define RESET_MAGIC 0x4B4Cu  // "KL"
-#define RESET_REASON_NONE 0
-#define RESET_REASON_REQUESTED 0x5A  // set just before a REBOOT
 
 enum ResetCause : uint8_t {
   RESET_COLD = 0,             // magic invalid: power-on or RAM-losing brown-out
   RESET_FLASHED = 1,          // magic ok, different firmware build
-  RESET_REQUESTED = 2,        // REBOOT message
   RESET_WARM_UNEXPECTED = 3,  // watchdog hang, reset button, stray GPIO4 pulse
 };
 
 struct ResetRecord {
   uint16_t magic;
   uint32_t build;       // hash of the running firmware
-  uint8_t reason;
+  uint8_t unused;       // 0 (its place is kept: the firmware flashed next reads the record this one wrote)
   uint16_t alive_tick;  // tick-alive canary, written every tick
   uint8_t epoch;        // goal epoch, written every tick; this boot's start epoch after classify
 };

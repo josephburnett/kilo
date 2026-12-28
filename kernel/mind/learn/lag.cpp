@@ -141,7 +141,7 @@ struct Gathered {
     state::Sent sent;
     state::Reading reading;
     for (const Item& i : r.items()) {
-      if (i.flags & Item::kOld) continue;
+      if ((i.flags & Item::kOld) && i.msg != KILO_MSG_IMU_RAW) continue;
       if (i.kind == KILO_WALK_RECORD_TX) {
         if (i.msg == KILO_MSG_POSE || i.msg == KILO_MSG_SET_HEAD)
           sent.on_sent((uint64_t)i.t_us, i.msg, r.payload(i), (uint8_t)i.len, reading.t);
@@ -161,9 +161,9 @@ struct Gathered {
         board_s.push_back(board), mind_s.push_back((double)clock.taken_us / 1e6);
         late_ms.push_back((double)((int64_t)reading.at_us - clock.taken_us) / 1000);
       } else if (i.kind == KILO_WALK_RECORD_RX && i.msg == KILO_MSG_IMU_RAW && reading.count > 0) {
-        const auto m = r.as<kilo_imu_raw_t>(i);
-        const int64_t tick = clock.tick_of(m.tick);
-        add(cross::sample_of(body.numbers, m, tick, clock.taken_of(tick)));
+        Sample s[KILO_IMU_SAMPLES_MAX];
+        const int n = cross::samples_of(body.numbers, r.payload(i), i.len, clock, s);
+        for (int k = 0; k < n; k++) add(s[k]);
       } else if (i.kind == KILO_WALK_RECORD_RX && i.msg == KILO_MSG_JOINTS && reading.count > 0) {
         cross::Joints j;
         j.m = r.as<kilo_joints_t>(i);
@@ -175,6 +175,7 @@ struct Gathered {
   }
 
   void add(const Sample& s) {
+    if (s.older) return cross::put_older(&samples, s);
     if (!samples.empty() && s.at_us <= samples.back().at_us + KILO_TICK_MS * 500) {  // the same tick's, or time went back
       if (s.raw && s.tick == samples.back().tick) samples.back() = s;
       return;
