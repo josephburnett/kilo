@@ -1,7 +1,7 @@
 // wall: how far he really went in a walk toward a flat wall, by the distance sensor in his eyes, against how far the
 // plan's feet pushed him: the share of it that was ground ([model.travel] *_ground_frac).
 //
-// Reads, of the walk's span (learn/walk.h): TELEMETRY's new range readings, pitch, yaw rate and mode; the plan's feet;
+// Reads, of the walk's span (learn/walk.h): the range as the mind's state estimate has it (RANGE), TELEMETRY's pitch, yaw rate and mode; the plan's feet;
 // SET_HEAD and SET_POSTURE; WALK_TIMING, WALK_GOAL and WALK_ODOMETRY. Its numbers are [loops.wall]'s.
 //
 // The model says what each reading should be: the beam tilts with the body (the pitch less what the IMU reads level;
@@ -17,6 +17,7 @@
 #include <vector>
 #include "learn/stats.h"
 #include "learn/walk.h"
+#include "perception/range.h"
 #include "planner/model.h"
 
 namespace kilo {
@@ -28,8 +29,16 @@ struct Ranged {
 };
 Ranged ranged(const planner::BodyModel& m, double raw_mm, double pitch_deg, double heading_deg);
 
-// Why a reading is not used.
-enum class Left : uint8_t { No, Posture, NoEcho, TooFar, Head, NotStill, Floor, Turned, Jump, kCount };
+// What the mind made of a TELEMETRY's range (perception/range.h: its one filter), the state estimate run over the recording.
+struct Sighted {
+  int64_t t_us;
+  perception::Seen seen;  // what the last new reading was
+  bool has;               // it brought the range a new value: mm, the median of the last three
+  double mm;
+};
+
+// Why a reading is not used. Alone: the filter has too few near it in time for a range.
+enum class Left : uint8_t { No, Posture, NoEcho, TooFar, Head, NotStill, Floor, Turned, Alone, kCount };
 const char* left_name(Left l);
 
 // What makes a walk no measurement of a wall.
@@ -80,9 +89,10 @@ struct WallWalk {
   std::vector<AtSpeed> stretches;           // none: the travel was not measured
 };
 
+// offset: the gyro's as the walk begins, deg/s (GYRO_OFFSET); NAN: not known.
 // taped: the distances were measured with a tape too, so the speed of sound is no error of theirs.
 // False: not a walk forward with planned steps.
-bool wall_walk(const Walk& w, const planner::BodyModel& m, bool taped, WallWalk* out);
+bool wall_walk(const Walk& w, const std::vector<Sighted>& ranges, double offset, const planner::BodyModel& m, bool taped, WallWalk* out);
 
 // It says how far one gait goes of what its feet push: one gait straight at one wall, with enough readings used.
 bool says_ground(const WallWalk& w);

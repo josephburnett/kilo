@@ -42,7 +42,8 @@ struct Stretch {
   double nose_swing = NAN, nose_swing_plan = NAN;
   double corr_roll = NAN, corr_nose = NAN;  // the board's mean correction, deg (nose: TELEMETRY's pitch)
 };
-std::vector<Stretch> stretches_of(const Walk& w, const planner::BodyModel& m);
+// offset: the gyro's as the walk begins, deg/s (GYRO_OFFSET); NAN: not known.
+std::vector<Stretch> stretches_of(const Walk& w, double offset, const planner::BodyModel& m);
 
 inline Motion motion_of(uint8_t direction) {
   return direction == KILO_WALK_DIRECTION_LEFT || direction == KILO_WALK_DIRECTION_RIGHT ? Motion::Turn : Motion::Straight;

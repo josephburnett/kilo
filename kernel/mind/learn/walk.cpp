@@ -1,4 +1,5 @@
 #include "learn/walk.h"
+#include <math.h>
 #include <algorithm>
 
 namespace kilo {
@@ -64,18 +65,24 @@ std::map<int64_t, Tick> Walk::ticks() const {
   return out;
 }
 
+engine::Push push_between(const Sent& before, const Sent& s) {
+  int16_t x[2][4];
+  uint8_t down[2] = {before.support(), s.support()};
+  const Sent* at[2] = {&before, &s};
+  for (int k = 0; k < 2; k++)
+    for (int leg = 0; leg < 4; leg++) {
+      x[k][leg] = at[k]->pose.leg[2 * leg];
+      if (!at[k]->foot(leg)) down[k] &= (uint8_t)~(1u << leg);  // (joint angles say no foot)
+    }
+  return engine::push_of(x[0], down[0], x[1], down[1]);
+}
+
 std::map<int64_t, double> pushed(const std::map<int64_t, Sent>& feet) {
   std::map<int64_t, double> out;
   double x = 0;
   const Sent* before = nullptr;
   for (const auto& [tick, s] : feet) {
-    if (before != nullptr && tick == before->tick + 1) {
-      double sum = 0;
-      int n = 0;
-      for (int i = 0; i < 4; i++)
-        if (s.support() & before->support() & (1 << i)) sum += before->x(i) - s.x(i), n++;
-      if (n > 0) x += sum / n;
-    }
+    if (before != nullptr && tick == before->tick + 1) x += push_between(*before, s).mean;
     out[tick] = x;
     before = &s;
   }

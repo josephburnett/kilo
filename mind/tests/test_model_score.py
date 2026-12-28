@@ -12,6 +12,7 @@ import pytest
 from kilo import engine
 from kilo.measure import score as S
 from kilo.planner.model import BodyModel
+from kilo.protocol import kilo_protocol as P
 
 FIXTURE = Path(__file__).parent / "fixtures" / "model_score_2026_11_22.json"
 M = BodyModel()
@@ -32,9 +33,9 @@ def test_the_fixture_round_trips(segs, tmp_path):
 
 
 def test_the_model_predicts_the_held_out_recordings():
-    """The pinned score of the model in the spec on every recording the fit never saw (score.HOLDOUT: 17 walks and
+    """The pinned score of the model in the spec on every recording the fit never saw ([loops.fit] held_out_*: 17 walks and
     self-measurements, 13,761 ticks): it may get better; worse is a model change that has to say why."""
-    held = {f"rec-card-b{b:02d}.krec" for b, _ in S.HOLDOUT}
+    held = {f"rec-card-b{b:02d}.krec" for b in (*P.LOOP_FIT_HELD_OUT_BOOTS, P.LOOP_FIT_HELD_OUT_RUN[0])}
     segs = [s for s in S.load_segments([f for f in S.default_files() if Path(f).name in held]) if s.held_out]
     t = S.total([S.score(s, S.replay(s, M)) for s in segs])
     assert t["n"] > 13_000
@@ -77,7 +78,6 @@ def _trick_stream():
     """A trick run as the flight recorder keeps it: the `trick` MARK, a POSE per keyframe with every leg as
     joint angles (the front shoulders forward, held, then stand), and STREAM telemetry."""
     from kilo.logs import flight
-    from kilo.protocol import kilo_protocol as P
     from test_flight import T0, TEL_US, blocks, frame, mark, run_mark, tel
 
     stand = [30, 30, -30, -30, 30, 30, -30, -30]  # shoulders LF RF RB LB, knees LF RF RB LB (OpenCat degrees)
@@ -116,7 +116,6 @@ def _measure_stream(n: int = 80):
     measure_begin): a run of kind TRICK labelled by its "measure" MARK, its POSE keys every tick with four feet
     (flags 0, not joint angles), STREAM telemetry, the "end" MARK."""
     from kilo.logs import flight
-    from kilo.protocol import kilo_protocol as P
     from test_flight import T0, TEL_US, blocks, frame, mark, run_mark, tel
 
     recs = [run_mark(T0, 2, P.RunKind.TRICK, P.RunEvent.BEGIN),
@@ -157,9 +156,8 @@ def _trot_groups(fitted: bool = True) -> list[dict]:
     others (the longer swings, and the 6 mm lift)."""
     import json
 
-    from kilo.logs import learn
     gs = json.loads(TROT_ROCK.read_text())["groups"]
-    return [g for g in gs if ((g["swing_ticks"], g["lift_mm"]) == learn.ROCK_FITTED) == fitted]
+    return [g for g in gs if ((g["swing_ticks"], g["lift_mm"]) == (P.LOOP_ROCK_FITTED_SWING_TICKS, P.LOOP_ROCK_FITTED_LIFT_MM)) == fitted]
 
 
 def _trot_rms(m: BodyModel, extra_ms: float) -> tuple[float, float]:

@@ -201,7 +201,7 @@ struct kcd_event {
 // What the stages of the control loop made of a reading (state/sensed.h Sensed, power/battery.h Battery). count:
 // which reading; mode: the board's in it; asked: what the mind had asked (enum estimate_cmd). The state and its
 // fields as enum estimate_state has them; err_*: 1/16 deg, measured less the model's for the state; still_*:
-// perception/stillness.h Level and Held; the zones as perception/range.h Zone; the battery as spec now_battery;
+// perception/stillness.h Level and Held; the zones as perception/range.h Zone; the battery as power/battery.h PackNow;
 // range_mm (0: none) and floor_mm (as Sensed::floor_mm) in mm.
 struct kc_stages_says {
   uint64_t at_us, count, still_us;
@@ -213,7 +213,10 @@ struct kc_stages_says {
   uint8_t approach[11];  // the APPROACH record of it (rec_approach of the spec)
   uint8_t still[3];      // ... the STILL
   uint8_t range[8];      // ... the RANGE
-  uint8_t error[8];      // ... and the POSTURE_ERROR
+  uint8_t error[8];      // ... the POSTURE_ERROR
+  uint8_t has_pack;              // there is a pack to read, and:
+  uint8_t pack_expected[7];      // ... the PACK_EXPECTED
+  uint8_t pack_residual[4];      // ... and the PACK_RESIDUAL
 };
 
 struct kcd_rigid_says {

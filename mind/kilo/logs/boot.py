@@ -295,7 +295,7 @@ def check(s: flight.Stream, history: Path | None = None) -> dict[str, Any]:
     tr = trick_moves(s, judged, watch.stopped(crd))
     wk = walk_moves(s)
     moves = sorted(tr + wk + posture_moves(s), key=lambda r: r["t_s"])
-    readings = learn.read_stream(s, judged=judged)
+    readings = learn.read_stream(s)
     lessons = learn.report(readings)
     pk = lowpack.of_stream(s)
     return {"card": crd, "warnings": warnings(s), "account": account(s), "board": board.of_stream(s), "pack": None if pk is None else pk.to_dict(), "keys": keys(s), "moves": moves,

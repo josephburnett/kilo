@@ -21,14 +21,14 @@ def data() -> bytes:
 def test_every_reading_goes_through(data):
     r = stages.report(data)
     assert r["readings"] == len(flight.parse_blocks(data).telemetry())
-    assert r["records"]["POSTURE"] and r["records"]["BATTERY"] and r["moved"] == 0  # (the pictures are not here)
+    assert r["records"]["POSTURE"] and r["records"]["PACK_STATE"] and r["moved"] == 0  # (the pictures are not here)
     # most of what he recorded is what today's numbers make of it, whatever has been tuned since
     assert len(r["unlike"]) <= 0.2 * sum(r["records"].values())
 
 
 def test_other_numbers_give_other_beliefs(data):
     r = stages.report(data, {"loops.battery.rested_window_s": 1})
-    assert any(u["record"] == "BATTERY" for u in r["unlike"])
+    assert any(u["record"] == "PACK_STATE" for u in r["unlike"])
     with pytest.raises(ValueError, match="loops.battery.no_such"):
         stages.report(data, {"loops.battery.no_such": 1})
 

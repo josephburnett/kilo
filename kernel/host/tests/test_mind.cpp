@@ -1205,6 +1205,8 @@ void test_battery_judges_every_asker() {
     CHECK(signals() == before + 1 && r.signals(signals::Signal::Refused) == 0);  // (the orange one, as a trick key's)
     CHECK(!r.mind.walker().active() && recs.last("B4", KILO_KEY_OUTCOME_REFUSED, KILO_KEY_REASON_BATTERY) &&
           recs.asked(KILO_REQUEST_WHAT_WALK, false, KILO_KEY_REASON_BATTERY) == 1);
+    const auto pack = all<kilo_rec_pack_refusal_t>(r.records(), KILO_WALK_RECORD_PACK_REFUSAL);  // what it needed, what there was
+    CHECK(!pack.empty() && pack.back().v.mv < pack.back().v.need_mv && pack.back().v.need_mv == r.mind.requests().move_min_mv("crawl"));
     const request::Answer sit = r.mind.requests().posture(request::Asker::Laptop, "sit", -1, "test");
     CHECK(!sit.accepted && sit.reason == KILO_KEY_REASON_BATTERY);
     CHECK(r.mind.requests().posture(request::Asker::Laptop, "rest", -1, "test").accepted);

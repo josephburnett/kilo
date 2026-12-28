@@ -62,6 +62,7 @@ struct Play {
   int32_t elapsed_ms = -1, expected_ticks = -1;
   int64_t stop_us = kNoTime;        // stopped: from here the keys are the way down, not the frames
   int64_t watch_stop_us = kNoTime;  // stopped by the watch, here
+  bool off_balance() const { return watch_stop_us != kNoTime; }  // the one count of them: stopped by the watch on Kilo
   int32_t stop_cause = -1;          // enum stop_cause
   std::string stop_why;
   int32_t landing = 0;              // it went on into the planned way down
@@ -70,6 +71,15 @@ struct Play {
   bool has_verdict = false;  // (reached and load_frame may hold without it: an older play's own lines say them)
   Verdict verdict;
 };
+
+// The trick's frames (PLAY_FRAME) in the order it plays them, its loop played out (PLAY_START; one that repeats until it is
+// stopped: once), each as long as it takes at the play's speed. Of the records from lo to hi. None: not said.
+struct PlayedFrame {
+  int frame;         // the trick's
+  std::string name;  // "frame 3" where it has none
+  int32_t dur, hold;  // ticks: the way to it, the stay
+};
+std::vector<PlayedFrame> played_frames(const Recording& r, const Play& play, int64_t lo = INT64_MIN, int64_t hi = INT64_MAX);
 
 // What the watch made of one reading, whichever records say it: EXPECTED and, by its tick, RESIDUAL and JUDGED.
 // A recording from before them (host.walk_format 10) has a play's readings in WATCH: their residual is made here, by the
@@ -100,6 +110,12 @@ struct Span {
   int64_t from_us, to_us;  // to_us kNoTime: not over in it
   bool has(int64_t t) const { return t >= from_us && (to_us == kNoTime || t < to_us); }
 };
+// The pack as the mind held it, each time that changed: PACK_STATE, or BATTERY before it (host.walk_format 24).
+struct PackState {
+  int64_t t_us;
+  kilo_rec_pack_state_t v;
+};
+std::vector<PackState> pack_states(const Recording& r);
 std::vector<Span> sleeps(const Recording& r, int64_t lo = INT64_MIN, int64_t hi = INT64_MAX);
 std::vector<Span> maintenance(const Recording& r, int64_t lo = INT64_MIN, int64_t hi = INT64_MAX);
 std::vector<Span> maintenance_not_limp(const Recording& r);  // ... with the servos still on (no flag LIMP)

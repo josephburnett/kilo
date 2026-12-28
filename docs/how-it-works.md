@@ -102,11 +102,11 @@ of its own, and its output reaches the loop through a queue neither side
 waits at. Only the loop writes the recording. What he is and his battery
 (`state/sensed.h`, `power/battery.h`) are stages of the control loop itself:
 each reading of the board goes through both before anything acts on it. So
-are the three of the watch (`watch/stages.h`), the arbiter
-(`state/owner.h`), which says who has the body, and a walk's five: its plan
-(`engine/solve.h`), how that has him sway and turn, how far he leans off it
-(`engine/sway.h`), the gyro's offset and the heading hold
-(`engine/heading.h`).
+are the three of the watch (`watch/stages.h`), the two of the pack
+(`power/draw.h`), the arbiter (`state/owner.h`), which says who has the body,
+and a walk's five: its plan (`engine/solve.h`), how that has him sway and turn,
+how far he leans off it (`engine/sway.h`), the gyro's offset and the heading
+hold (`engine/heading.h`).
 
 A stage is handed the model's numbers with its inputs. So `python -m kilo.logs
 stages FILE` runs the same code over a recording, says where it now gives
@@ -130,8 +130,7 @@ measures each lag again (`kernel/mind/learn/lag.h`: one way for every pair);
 The board's code is held to the same rule: `python -m kilo.logs board` runs it
 (`body/src/core`, unchanged) over a recording, tick by tick, on the frames he
 was sent and the readings he took, and holds what it then says of itself (its
-reference, its correction, the feet it goes by, what a limit cut, its filtered
-pack, its mode, the joints it drives, its events) against what the board did
+reference, its correction, the feet it goes by, what a limit cut, its mode, the joints it drives, its events) against what the board did
 say. What is left over says where the board on Kilo is not the board of this
 source, and when.
 
@@ -148,10 +147,15 @@ recorded when it changes, so the last record before a moment holds then.
 
 What a recording teaches the model is worked out on the laptop alone, by plain
 functions of the recording's streams and the model (`kernel/mind/learn/`, not
-in the Pi's image): each says in its header which streams it reads, and its
-numbers are the model's. They keep no budget and record nothing: a run is
-gone over as often as wanted. They read the same records with the same
-reader, stillness and body model as the stages do.
+in the Pi's image). They are not in the form above: what they work out is no
+named stream and is not kept, the streams each reads are said in its header and
+not in the table, and its numbers are the model's as built in. What a play is
+evidence of (his legs held or gave way, he kept his balance or fell), what a
+held pose is, what a play took from the pack and how the battery a move needs
+follows are defined there once, for the limits, the reports and the errors
+alike. They read the same records with the same reader, stillness and body
+model as the stages do, and take the range, the gyro's offset, the pack at rest
+and what draws on the pack from the mind's own code run over the recording.
 
 ## The layers
 
@@ -406,9 +410,10 @@ Every move takes the same path, whoever asked for it.
    keeps the last reading, the pack at rest, the level judged against these
    marks and the tired latch; the eyes, the behaviour, the move rule, the
    flash check and the self-measurement all read it, and every change of it
-   is recorded (the BATTERY record), so the laptop reads the pack at rest
+   is recorded (the `PACK_STATE` record), so the laptop reads the pack at rest
    the mind judged by. A percent of the charge curve is only shown.
-   A refusal is logged with the numbers and recorded as a refused trick;
+   A refusal is recorded with the pack it was judged by and what the move
+   needs (`PACK_REFUSAL`), and the run card shows both;
    only a key's, the laptop's and the get-up's flash the eyes.
    Each move's dip is learned from its recorded plays on the pack in Kilo
    (`kilo log battery`, the table `[battery.pack]` in the spec); a move with
@@ -425,7 +430,22 @@ Every move takes the same path, whoever asked for it.
    written or Kilo is updated. The tests never lean on it: each gives the mind a table of
    its own. The reading is the body's: the pack
    sampled 10 times a second (the value changes every 0.10 s) through a
-   filter of 1.55 s, carried in every `TELEMETRY` frame, 25 a second. The
+   filter of 1.55 s, carried in every `TELEMETRY` frame, 25 a second.
+   The mind also predicts that reading (`kernel/mind/power/draw.h`). What he
+   does now is one of seven things (asleep, limp, lying, sitting, standing,
+   walking, a move), and the model has how far each draws the reading down
+   (`[battery.draw]`, fitted to every boot of the body he has by the same
+   command). The model's pack less that, through the board's filter, is what
+   the reading should be (`PACK_EXPECTED`); the reading less it is recorded
+   beside it (`PACK_RESIDUAL`), once a second and when what he does changes.
+   The model's pack then moves toward what the readings say, over a minute, so
+   it follows the charge, and a load that draws more than the model has shows
+   while it lasts. Nothing is decided by it: there is no current sensor, and
+   the marks judge the pack at rest, which is a reading. The run card lists
+   readings far off it, and `python -m kilo.logs stages` says how far off
+   each of the seven is, over any recording. How far the pack fell over each
+   stretch awake or asleep is recorded as the stretch ends (`PACK_STRETCH`);
+   `kilo log battery` lists them. The
    report also shows what each phase of a play drew, with the filter
    undone, so the costly part of a move can be seen. Each move has a design number
    (`[designs]` in the spec), raised when the move is redesigned: only plays

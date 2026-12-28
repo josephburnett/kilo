@@ -12,9 +12,10 @@ The board's own streams and the mind's requests of it that nothing else reads, e
     eyes       what his eyes were told to show, each for how long (SET_EYES)
     replay     the board's own code (body/src/core) run over what it was sent and what it read (body/test/board_replay.h),
                a tick at a time, and every value it reports of its own work held against what it did report: its
-               reference, its correction, the feet it goes by, what a limit cut, the pack's filtered reading, who has
+               reference, its correction, the feet it goes by, what a limit cut, who has
                the joints, its mode, the joints themselves and each EVENT. Between two readings the attitude is taken
-               on the straight line, so a correction may be a sixteenth of a degree or some off
+               on the straight line, so a correction may be a sixteenth of a degree or some off. (Its reading of the
+               pack is held against its filter over the raw counts by kilo.logs.battery)
     said       the lines of a debug build of the board (BOARD_LOG), and the servo counts asked for (PCA_COUNTS)
 
     python -m kilo.logs board FILE.krec ... [--json]     the replay alone, every disagreement with its time
@@ -83,17 +84,16 @@ def replayed(rec: recording.Recording) -> Replayed:
 
 
 def _fields(r: Replayed) -> dict[str, tuple[np.ndarray, np.ndarray, np.ndarray, float | None]]:
-    """Each value the board reports of its own work: which readings have it, as said, as made (deg, mV), and from how
+    """Each value the board reports of its own work: which readings have it, as said, as made (deg), and from how
     far off it is another one (None: from any)."""
     said, made, all_ = r.held["said"], r.held["made"], np.ones(len(r.held), bool)
-    deg, mv = limits()["joint_deg"], limits()["pack_mv"]
+    deg = limits()["joint_deg"]
     out: dict[str, tuple[np.ndarray, np.ndarray, np.ndarray, float | None]] = {
         k: (all_, said[k], made[k], None) for k in ("mode", "owners", "epoch", "support", "limited", "pose_queued")}
     out["flags"] = (all_, said["flags"] & ~NOT_ITS_OWN, made["flags"] & ~NOT_ITS_OWN, None)
     for k in ("ref", "corr"):
         for a, axis in enumerate(("pitch", "roll")):
             out[f"{k}_{axis}"] = (all_, said[k][:, a] / 16, made[k][:, a] / 16, deg)
-    out["batt_mv"] = (r.held["pack"] != 0, said["batt_mv"], made["batt_mv"], mv)
     has = said["has_joints"] != 0
     for k, name in enumerate(JOINT):
         out[f"joint {name}"] = (has, said["joints"][:, k] / 16, made["joints"][:, k] / 16, deg)

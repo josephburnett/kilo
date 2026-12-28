@@ -2,6 +2,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <algorithm>
+#include "util/median.h"
 
 namespace kilo {
 namespace learn {
@@ -27,12 +28,7 @@ double sd(const Values& v) {
   return sqrt(s / (double)(v.size() - 1));
 }
 
-double median(Values v) {
-  if (v.empty()) return NAN;
-  std::sort(v.begin(), v.end());
-  const size_t n = v.size();
-  return n % 2 ? v[n / 2] : (v[n / 2 - 1] + v[n / 2]) / 2;
-}
+double median(Values v) { return v.empty() ? NAN : kilo::median(v.data(), (int)v.size()); }
 
 double robust_sd(const Values& v) {
   if (v.size() < 2) return 0;
@@ -87,6 +83,41 @@ Weighted weighted_line(const std::vector<Point>& points, double least_spread) {
   for (const Point& p : points) l.rms += p.weight * (p.y - l.slope * p.x - l.at0) * (p.y - l.slope * p.x - l.at0);
   l.rms = sqrt(l.rms / sw);
   return l;
+}
+
+double percentile(Values v, double share) {
+  if (v.empty()) return NAN;
+  std::sort(v.begin(), v.end());
+  const double at = share * (double)(v.size() - 1);
+  const size_t i = (size_t)at;
+  return i + 1 < v.size() ? v[i] + (v[i + 1] - v[i]) * (at - (double)i) : v[i];
+}
+
+double spread_of_draws(const Values& draws) {
+  Values told;
+  for (double x : draws)
+    if (isfinite(x)) told.push_back(x);
+  if (told.empty() || told.size() < draws.size() / 2) return NAN;
+  return (percentile(told, 0.84) - percentile(told, 0.16)) / 2;
+}
+
+Values solve_told(std::vector<Values> a, Values b) {
+  const size_t n = b.size();
+  Values diagonal(n);
+  std::vector<bool> told(n, false);
+  for (size_t k = 0; k < n; k++) diagonal[k] = a[k][k];
+  for (size_t k = 0; k < n; k++) {  // (Gauss-Jordan on the diagonal: a is positive but for what it cannot tell)
+    if (!(a[k][k] > 1e-9 * diagonal[k])) continue;
+    told[k] = true;
+    for (size_t i = 0; i < n; i++) {
+      if (i == k) continue;
+      const double f = a[i][k] / a[k][k];
+      for (size_t j = k; j < n; j++) a[i][j] -= f * a[k][j];
+      b[i] -= f * b[k];
+    }
+  }
+  for (size_t k = 0; k < n; k++) b[k] = told[k] ? b[k] / a[k][k] : 0;
+  return b;
 }
 
 double neighbours_noise(const Values& v) {

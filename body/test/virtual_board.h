@@ -35,13 +35,12 @@ struct vb_battery_reading {
 // What the board says of itself at a tick: TELEMETRY's fields that are its own work ([0] pitch, [1] roll), and the
 // joints it drives (JOINTS; has_joints 0: not at this tick).
 struct vb_report {
-  int32_t mode, owners, flags, limited, pose_queued, support, epoch, batt_mv, ref[2], corr[2], has_joints, joints[11];
+  int32_t mode, owners, flags, limited, pose_queued, support, epoch, ref[2], corr[2], has_joints, joints[11];
 };
-// ... as he recorded it and as the replay of the same tick makes it. since: the ticks replayed without a break before it;
-// pack: the converter's counts were there, so batt_mv and the level are the replay's own.
+// ... as he recorded it and as the replay of the same tick makes it. since: the ticks replayed without a break before it.
 struct vb_held {
   int64_t t_us;
-  int32_t tick, since, pack;
+  int32_t tick, since;
   vb_report said, made;
 };
 // An EVENT he recorded (said), the replay made (made), or both.

@@ -432,6 +432,34 @@ def test_frames_the_board_left_out_are_counted():
     assert h["of"] == sum(f.direction == "rx" for f in s.frames)
 
 
+def test_a_refusal_for_the_battery_says_what_it_needed():
+    """PACK_REFUSAL beside the REQUEST refused for BATTERY: the pack's reading and the move's; another refusal has none."""
+    t = Tape(boot=9)
+    for at, reason in ((3, P.KeyReason.BATTERY), (60, P.KeyReason.MODEL)):
+        if reason == P.KeyReason.BATTERY:
+            t.typed(at * S, P.WalkRecord.PACK_REFUSAL, P.RecPackRefusal(mv=6300, at_rest=1, need_mv=6700, plays=2), {"move": "hi"})
+        t.typed(at * S + 1, P.WalkRecord.REQUEST, P.RecRequest(
+            asker=int(P.RequestAsker.IDLE), what=int(P.RequestWhat.PLAY), accepted=0, reason=int(reason)), {"name": "hi"})
+    assert [(r["reason"], r["pack_mv"], r["need_mv"]) for r in card.of_stream(t.stream())["refused"]] == \
+        [("BATTERY", 6300, 6700), ("MODEL", 0, 0)]
+
+
+def test_a_battery_reading_far_off_the_model_is_counted():
+    """PACK_RESIDUAL past [loops.card] pack_off_mv: how many, the furthest, and what drew then; not what was read in
+    maintenance."""
+    s = Tape(boot=9)
+    off = P.LOOP_CARD_PACK_OFF_MV
+    for t, load, mv in ((1, P.PackLoad.LIMP, 10), (2, P.PackLoad.WALKING, -off), (3, P.PackLoad.WALKING, 1 - off),
+                        (4, P.PackLoad.STANDING, off + 60), (7, P.PackLoad.LIMP, 900)):
+        s.typed(t * 1_000_000, P.WalkRecord.PACK_EXPECTED, P.RecPackExpected(tick=t, load=int(load), open_mv=8000, mv=7900))
+        s.typed(t * 1_000_000, P.WalkRecord.PACK_RESIDUAL, P.RecPackResidual(tick=t, off_mv=mv))
+        if t == 4:
+            s.typed(6_000_000, P.WalkRecord.ACTIVITY, P.NowActivity(holder=int(P.Activity.MAINTENANCE)))
+    h = next(h for h in card.of_stream(s.stream())["health"] if h["what"] == "battery readings off the model")
+    assert (h["count"], h["of"], h["worst"], h["n_at"]) == (2, 4, off + 60, 2)
+    assert h["detail"] == "1 standing, 1 walking"
+
+
 def test_what_did_not_get_onto_the_card_is_counted_where_it_is_recorded():
     """CARD (host.walk_format 22): BEHIND said each minute is one time; an older recording has no such count at all,
     never one of zero."""

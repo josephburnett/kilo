@@ -82,7 +82,7 @@ void meet(int64_t t_us, const kilo_event_t& e, bool said) {
 vb_report report(const kilo_telemetry_t& t) {
   vb_report r = {};
   r.mode = t.mode, r.owners = t.owners, r.flags = t.flags, r.limited = t.limited, r.pose_queued = t.pose_queued;
-  r.support = t.support, r.epoch = t.epoch, r.batt_mv = t.batt_mv;
+  r.support = t.support, r.epoch = t.epoch;
   r.ref[0] = t.ref_pitch, r.ref[1] = t.ref_roll, r.corr[0] = t.corr_pitch, r.corr[1] = t.corr_roll;
   return r;
 }
@@ -186,7 +186,7 @@ void run_to(const Reading& r) {
     }
   }
   R.since += n;
-  vb_held h = {r.t_us, z.tick, R.since, R.pack, report(z), report(made)};
+  vb_held h = {r.t_us, z.tick, R.since, report(z), report(made)};
   for (const kilo_joints_t& j : R.joints)
     if (j.tick == z.tick) {
       h.said.has_joints = h.made.has_joints = 1;
