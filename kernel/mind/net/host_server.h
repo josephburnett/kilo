@@ -107,7 +107,7 @@ namespace kilo {
 class ChangeGate {
  public:
   virtual const char* change_refusal() { return nullptr; }
-  // Whether he lies, so that the board may go without the mind (the Mind's lying()).
+  // Whether he lies, so that the board may go without the mind (the Mind's lying()): never while change_refusal() has a why.
   virtual bool lying() { return true; }
 
  protected:
@@ -356,7 +356,7 @@ class HostServer final : public record::BenchSink {
   bool send_status(int32_t client, uint8_t type, const void* st, uint32_t len, bool last, uint32_t& sent);
   void flash_begin(uint32_t i, uint8_t seq, const uint8_t* p);
   void flash_commit(uint32_t i, uint8_t seq);
-  // Why the body must not be flashed now (the battery, a walk or trick), or null; why: room for the text.
+  // Why the battery is too low for it, or null; why: room for the text.
   const char* flash_refusal(char* why, uint32_t n);
   bool change_refused(uint32_t i, uint8_t seq, uint8_t type, uint8_t what, bool as_he_is);
   void change(uint8_t what, uint8_t code, bool as_he_is, const char* why);

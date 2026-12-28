@@ -590,8 +590,7 @@ void HostServer::flash_commit(uint32_t i, uint8_t seq) {
 }
 
 // The pack at rest under the flash mark (Kilo's battery, the boot flash check's rule: a flash, or a kernel
-// written to the card, wants margin above the body's LOW trip; no reading, as on USB power, is no refusal),
-// or a walk or trick running (the ChangeGate).
+// written to the card, wants margin above the body's LOW trip; no reading, as on USB power, is no refusal).
 const char* HostServer::flash_refusal(char* why, uint32_t n) {
   uint16_t mv = 0;
   if (battery_ != nullptr && battery_->rested_mv(&mv) && mv < battery_->marks().flash_min_mv) {
@@ -599,17 +598,21 @@ const char* HostServer::flash_refusal(char* why, uint32_t n) {
            (unsigned)battery_->marks().flash_min_mv);
     return why;
   }
-  return change_gate_ != nullptr ? change_gate_->change_refusal() : nullptr;
+  return nullptr;
 }
 
-// FLASH_COMMIT, UPDATE_BEGIN and UPDATE_COMMIT: not now (flash_refusal), or he is not lying down: the board hears
-// nothing of the mind while it is flashed or the card written, so nobody would hold him or lay him down but its own
-// watchdog. True: answered, with the reason, and recorded.
+// FLASH_COMMIT, UPDATE_BEGIN and UPDATE_COMMIT: the battery (BUSY), or he does not lie (NOT_LYING, with what moves him): the
+// board hears nothing of the mind while it is flashed or the card written, so nobody would hold him or lay him down but its
+// own watchdog. He lies as LIE_DOWN says he does, by the same call. As he is: refused only while something moves him (BUSY).
+// True: answered, with the reason, and recorded.
 bool HostServer::change_refused(uint32_t i, uint8_t seq, uint8_t type, uint8_t what, bool as_he_is) {
   char busy[64];
   uint8_t code = KILO_HOST_RESULT_CODE_BUSY;
   const char* why = flash_refusal(busy, sizeof busy);
-  if (why == nullptr && !as_he_is && change_gate_ != nullptr && !change_gate_->lying()) code = KILO_HOST_RESULT_CODE_NOT_LYING, why = "";
+  if (why == nullptr && change_gate_ != nullptr) {
+    why = change_gate_->change_refusal();
+    if (!as_he_is && !change_gate_->lying()) code = KILO_HOST_RESULT_CODE_NOT_LYING, why = why != nullptr ? why : "";
+  }
   if (why == nullptr) return false;
   change(what, code, as_he_is, why);
   result(i, seq, type, code, why);

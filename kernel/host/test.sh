@@ -597,9 +597,13 @@ with HostLink.connect(sys.argv[1]) as hl:
         hl.update(open(sys.argv[2], "rb").read())
         raise SystemExit("the mind took a kernel while he stood")
     except HostRefused as e:
-        assert e.code == P.HostResultCode.NOT_LYING, e
-    try:
-        hl.update(open(sys.argv[2], "rb").read(), progress=seen.append, as_he_is=True)
+        assert e.code == P.HostResultCode.NOT_LYING, e  # (one of his idle moves playing or not)
+    lies = hl.lie_down()
+    while not lies.lying:
+        assert lies.why == P.KeyReason.NONE, lies
+        lies = hl.lie_down(ask=True)
+    try:  # at once: he lies, so an update may begin
+        hl.update(open(sys.argv[2], "rb").read(), progress=seen.append)
         raise SystemExit("the mind installed an image without the marker")
     except HostRefused as e:
         assert e.code == P.HostResultCode.IMAGE_BAD and "NOT_A_KERNEL" in e.text, e
@@ -652,7 +656,7 @@ check([(x["by"], x["rest"]) for x in r.all("RESTART")] == [(P.RestartBy.UPDATE, 
 changes = [(c["what"], c["code"], c["as_he_is"]) for c in r.all("CHANGE")]
 check(changes == [(W, R.NOT_LYING, 0), (W, R.OK, 0)], f"refused while he stood, begun once he lay: {changes}")
 began = r.all("CHANGE", code=R.OK)[0]["t_us"]
-ways = [(p.trick, p.reason) for p in events.plays(r.s) if p.begin_us < began]
+ways = [(p.trick, p.reason) for p in events.plays(r.s) if p.begin_us < began and p.trick.startswith("be_")]  # (not his idle moves)
 check(ways[-2:] == [("be_standing", "DONE"), ("be_resting", "DONE")], f"he stood, and was laid down by the model's way: {ways}")
 last = [x for x in r.all("REQUEST", what=P.RequestWhat.POSTURE, asker=P.RequestAsker.LAPTOP) if x["t_us"] < began][-1]
 check((last["posture"], last["accepted"]) == (P.Posture.REST, 1), f"asked for as the laptop's: {last}")
