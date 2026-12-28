@@ -57,6 +57,7 @@
 #ifndef KILO_MIND_ENGINE_POP_H
 #define KILO_MIND_ENGINE_POP_H
 #include <stdint.h>
+#include "engine/not_made.h"
 #include "engine/posture.h"
 #include "engine/rest.h"
 #include "tricks/model.h"
@@ -147,7 +148,8 @@ class Pop {
   bool build(const BodyModel& m, const PopGoal& g) { return build(m, g, m.on_back_pitch_deg, m.on_back_roll_deg); }
   const tricks::Trick& trick() const { return trick_; }
   bool mirror() const { return mirror_; }
-  const char* why() const { return why_; }
+  const NotMade& not_made() const { return why_; }
+  const char* why() const { return why_.words; }
   int throw_ticks() const { return throw_ticks_; }
   real head_clear_mm() const { return head_clear_; }  // the least, either way the pan may turn the head
   int lead_ms() const { return gates_[1].lead_ms; }
@@ -173,7 +175,7 @@ class Pop {
   Prediction own_;
   Joints pose_[3] = {};
   bool mirror_ = false;
-  const char* why_ = nullptr;
+  NotMade why_;
   int throw_ticks_ = 0;
   real head_clear_ = 0;
   real lie_pitch_ = 0, lie_roll_ = 0;

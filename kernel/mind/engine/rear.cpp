@@ -277,12 +277,16 @@ Tripod rigid(const BodyModel& m, const Joints& j) {
 }
 }  // namespace
 
-PlanState Rear::fail_at(const char* why, int frame, real value) {
-  format(why_buf_, sizeof why_buf_, "%s (in %s: %d)", why, frame_names_[frame], (int)round_i(value));
-  return fail(why_buf_);
+PlanState Rear::fail_at(uint8_t why, int frame, real value) {
+  NotMade n(why);
+  n.where = frame_names_[frame];
+  n.value = (int16_t)round_i(value);
+  format(why_buf_, sizeof why_buf_, "%s (in %s: %d)", n.words, n.where, (int)n.value);
+  n.words = why_buf_;
+  return fail(n);
 }
 
-PlanState Rear::fail(const char* why) {
+PlanState Rear::fail(const NotMade& why) {
   why_ = why;
   state_ = PlanState::Failed;
   return state_;
@@ -395,12 +399,12 @@ PlanState Rear::ask(const BodyModel& m, const RearGoal& g) {
   g_ = g;
   g_.tempo = clamp(g.tempo, kRearTempoMin, kRearTempoMax);
   g_.pitch_max = clamp(g.pitch_max, kRearMinTop, rear_pitch_cap(m));
-  why_ = nullptr;
+  why_ = NotMade();
   n_ = 0;
   pawed_ = false;
   have_crouch_ = have_stand_ = false;
   n_cand_ = n_stand_ = 0;
-  if (!posture_joints(KILO_POSTURE_STAND, &end_)) return fail("no standing pose");
+  if (!posture_joints(KILO_POSTURE_STAND, &end_)) return fail(NotMade(KILO_NOT_MADE_REACH));
   gi_ = 0;
   step_ = Step::Crouch;
   state_ = PlanState::Planning;
@@ -417,7 +421,7 @@ PlanState Rear::plan(const BodyModel& m, uint32_t steps) {
         // the crouch: on all four feet, each hind foot under its knee (the shin upright), the rear as low as
         // that allows, the least load; the tail centred and off the floor
         if (gi_ >= kCrouchN) {
-          if (!have_crouch_) return fail("no crouch with the hind feet under the knees");
+          if (!have_crouch_) return fail(NotMade(KILO_NOT_MADE_NO_CROUCH));
           gi_ = 0;
           n_cand_ = 0;
           step_ = Step::Settle;
@@ -458,7 +462,7 @@ PlanState Rear::plan(const BodyModel& m, uint32_t steps) {
         // the four feet still carrying him; the candidates by the least load, then the first the move from
         // the crouch gets there (SettlePath)
         if (gi_ >= kSettleN) {
-          if (n_cand_ == 0) return fail("no settle puts the tail's tip down with him on all four feet");
+          if (n_cand_ == 0) return fail(NotMade(KILO_NOT_MADE_NO_SETTLE));
           ci_ = 0;
           sn_ = 0;
           step_ = Step::SettlePath;
@@ -483,7 +487,7 @@ PlanState Rear::plan(const BodyModel& m, uint32_t steps) {
         break;
       }
       case Step::SettlePath: {
-        if (ci_ >= n_cand_) return fail("no settle he gets to from the crouch without a fall");
+        if (ci_ >= n_cand_) return fail(NotMade(KILO_NOT_MADE_SETTLE_FALLS));
         if (sn_ == 0) cur_ = crouch_rest_;
         if (!follow_step(m, crouch_, cand_[ci_].j)) break;
         if (!moved_ok(kMay) || (cur_.contacts & kFeet) == 0 || m_fabs(cur_.pitch - cand_[ci_].r.pitch) > 3) {
@@ -502,7 +506,7 @@ PlanState Rear::plan(const BodyModel& m, uint32_t steps) {
         // larger hind servo load (hundredths of a kg cm; the hip and the knee sharing it), then by the front
         // paws' height
         if (gi_ >= kStandN) {
-          if (n_stand_ == 0) return fail("no stand on the hind feet and the tail that the servos hold");
+          if (n_stand_ == 0) return fail(NotMade(KILO_NOT_MADE_NO_STAND));
           gi_ = 0;
           n_cand_ = 0;
           step_ = Step::Gather;
@@ -534,7 +538,7 @@ PlanState Rear::plan(const BodyModel& m, uint32_t steps) {
         // inside; the front legs straight down to the floor until then; the candidates by the most a hind
         // servo carries with the paws up (GatherPath tries them)
         if (gi_ >= kGatherN) {
-          if (n_cand_ == 0) return fail("no gather over the hind feet and the tail with the front feet on the floor");
+          if (n_cand_ == 0) return fail(NotMade(KILO_NOT_MADE_NO_GATHER));
           ci_ = 0;
           sn_ = seg_ = 0;
           step_ = Step::GatherPath;
@@ -573,7 +577,7 @@ PlanState Rear::plan(const BodyModel& m, uint32_t steps) {
         // from the settle (seg 0), on to the stand (seg 1), a sample at a time; the first pair that keeps him
         // on his feet and tail, never near an edge, without a fall, and ends on the stand
         int s = ci_ / kKeep, w = ci_ % kKeep;
-        if (s >= n_stand_) return fail("no way from the settle onto the hind feet and the tail");
+        if (s >= n_stand_) return fail(NotMade(KILO_NOT_MADE_NO_RISE));
         if (w >= n_cand_) {
           ci_ = (s + 1) * kKeep;
           sn_ = seg_ = 0;
@@ -623,17 +627,17 @@ PlanState Rear::plan(const BodyModel& m, uint32_t steps) {
         const Joints& from = fi_ == 0 ? end_ : poses_[fi_ - 1];
         if (!follow_step(m, from, poses_[fi_])) break;
         if ((along_.contacts & ~kMay) != 0)
-          return fail_at("something but the feet and the tail touches the floor", fi_, 0);
+          return fail_at(KILO_NOT_MADE_TOUCHES, fi_, 0);
         if (along_.drop > drop_) {
           drop_ = along_.drop;
           drop_at_ = fi_;
         }
-        if (along_.drop > kDropMaxMm) return fail_at("a fall (mm)", fi_, along_.drop);
+        if (along_.drop > kDropMaxMm) return fail_at(KILO_NOT_MADE_DROPS, fi_, along_.drop);
         if (along_.share_margin < edge_) {
           edge_ = along_.share_margin;
           edge_at_ = fi_;
         }
-        if (along_.share_margin < kEdgeMm) return fail_at("near the edge of what carries him (mm)", fi_, along_.share_margin);
+        if (along_.share_margin < kEdgeMm) return fail_at(KILO_NOT_MADE_NEAR_EDGE, fi_, along_.share_margin);
         // the servos: the peak, and how long they carry how much, counted as the predictor counts it (what he
         // is let carry is the player's to say: limits/limits.h)
         frame_load_[fi_] = along_.load_hi;
@@ -674,16 +678,16 @@ PlanState Rear::plan(const BodyModel& m, uint32_t steps) {
         if (++si_ <= sn_) break;
         sn_ = 0;
         if ((along_.contacts & ~kMay) != 0)
-          return fail_at("a stop would put him down on something but his feet or tail", fi_, 0);
+          return fail_at(KILO_NOT_MADE_STOP_TOUCHES, fi_, 0);
         if (along_.drop > stop_drop_) {
           stop_drop_ = along_.drop;
           stop_at_ = fi_;
         }
-        if (along_.drop > kDropMaxMm) return fail_at("a stop would drop him (mm)", fi_, along_.drop);
+        if (along_.drop > kDropMaxMm) return fail_at(KILO_NOT_MADE_STOP_DROPS, fi_, along_.drop);
         if (along_.share_margin < stop_margin_) stop_margin_ = along_.share_margin;
-        if (along_.share_margin < kEdgeMm) return fail_at("a stop near the edge of what carries him (mm)", fi_, along_.share_margin);
+        if (along_.share_margin < kEdgeMm) return fail_at(KILO_NOT_MADE_STOP_NEAR_EDGE, fi_, along_.share_margin);
         if (along_.pitch_hi > m_max(rests_[fi_].pitch, rests_[top_frame_].pitch) + kRearStopRiseDeg)
-          return fail_at("a stop would pitch him back", fi_, along_.pitch_hi);
+          return fail_at(KILO_NOT_MADE_STOP_PITCHES, fi_, along_.pitch_hi);
         fi_++;
         break;
       }
@@ -740,7 +744,7 @@ void Rear::frames() {
   add("recrouch", crouch_, move_ticks(settle_j_, crouch_, kRearSlowDps * tempo, ticks(10, tempo)), ticks(5, tempo), ease);
   add("stand", end_, move_ticks(crouch_, end_, kRearSlowDps * tempo, ticks(20, tempo)), ticks(10, tempo), ease);
   if (n_ >= kMaxFrames) {
-    fail("too many frames");
+    fail(NotMade(KILO_NOT_MADE_FRAMES));
     return;
   }
   // the landings: before the settle the straight line to STAND; the settle, back to the crouch; from the
@@ -769,7 +773,7 @@ void Rear::finish() {
   trick_.land_to = land_;
   const char* p = tricks::trick_problem(trick_);
   if (p != nullptr) {
-    fail(p);
+    fail(NotMade(KILO_NOT_MADE_BAD_TRICK, p));
     return;
   }
   state_ = PlanState::Ready;

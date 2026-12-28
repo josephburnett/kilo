@@ -49,9 +49,6 @@ class Watch {
 
   stream::Runner& stages() { return runner_; }  // the control loop's
   bool read(const At& at, const kilo_telemetry_t& t);
-  // A reading that a newer one came with: compared and recorded (EXPECTED flag ASIDE), and neither judged nor kept for
-  // the next one's: read() goes on as if it had not been.
-  void aside(const At& at, const kilo_telemetry_t& t);
   // The readings' attitude is to be believed (state/reading.h settled): without it nothing is compared.
   void believe(bool attitude) { believed_ = attitude; }
   const Expected& expected() const { return expected_; }

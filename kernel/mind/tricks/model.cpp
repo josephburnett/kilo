@@ -164,8 +164,8 @@ TooFast too_fast(const planner::BodyModel& m, const Trick& t, uint8_t speed_q6, 
     int32_t dp = 0, dr = 0;
     if (f >= p.n) break;
     const state::Moment* pitch = t.own != nullptr ? t.own->at : p.at;
-    dp = watch::wrap_a16(pitch[f].at[state::kPitch] - pitch[f - 1].at[state::kPitch]);
-    dr = watch::wrap_a16(p.at[f].at[state::kRoll] - p.at[f - 1].at[state::kRoll]);
+    dp = wrap_a16(pitch[f].at[state::kPitch] - pitch[f - 1].at[state::kPitch]);
+    dr = wrap_a16(p.at[f].at[state::kRoll] - p.at[f - 1].at[state::kRoll]);
     const bool on_roll = (dr < 0 ? -dr : dr) > (dp < 0 ? -dp : dp);
     const int32_t d = on_roll ? dr : dp;
     const planner::real rate = (planner::real)(d < 0 ? -d : d) / 16 / s * peak;

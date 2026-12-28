@@ -180,6 +180,9 @@ def _refused(rs: list[dict[str, Any]]) -> list[tuple[int, str]]:
         why = why[len(how):].lstrip(": ") if why.lower().startswith(how.lower()) else why
         if xs[0]["need_mv"]:
             why = f"{xs[0]['pack_mv']} mV, needs {xs[0]['need_mv']}"
+        if xs[0]["not_made"]:
+            why = "not made: " + xs[0]["not_made"].replace("_", " ").lower() + (
+                f" (in {xs[0]['where']}: {xs[0]['made_value']})" if xs[0]["where"] else "")
         if xs[0]["limit"] != P.LimitSays.NONE:  # (else a check that rests on no recorded play)
             why = P.MoveCheck(xs[0]["check"]).name.replace("_", " ").lower() + ": " + _evidence(
                 xs[0], xs[0]["check"] == P.MoveCheck.FALLS)

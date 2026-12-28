@@ -71,7 +71,7 @@ struct Now {
   camera::State camera;
   Want want;
   Owner owner;
-  explicit Now(const Body& b) : battery(b.numbers, b.battery), sensed(b, b.numbers), sent(b.numbers) {}
+  explicit Now(const Body& b) : battery(b.numbers, b.battery), sensed(b, b.numbers) {}
 };
 
 // Kilo's posture as it is recorded (spec now_posture): what he is and what was asked, in one.

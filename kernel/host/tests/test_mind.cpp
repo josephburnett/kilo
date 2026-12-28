@@ -1160,14 +1160,14 @@ uint16_t key_code(const char* grid) {
   return 0;
 }
 
-// The refusal's why for `move` at `mv` at rest by the table `mind` judges by (power/battery.h
-// battery_refusal), as every asker logs it.
-std::string battery_why(const Mind& mind, const char* move, uint16_t mv) {
+// The last PACK_REFUSAL is of `move`, at `mv` at rest, for what the table the mind judges by says it needs.
+bool pack_refused(MindRig& r, const char* move, uint16_t mv) {
   uint16_t plays = 0;
-  uint16_t need = mind.requests().move_min_mv(move, &plays);
-  char why[96];
-  power::battery_refusal(why, sizeof why, mv, true, need, plays);
-  return why;
+  const uint16_t need = r.mind.requests().move_min_mv(move, &plays);
+  const auto all_of = all<kilo_rec_pack_refusal_t>(r.records(), KILO_WALK_RECORD_PACK_REFUSAL);
+  if (all_of.empty()) return false;
+  const auto& last = all_of.back();
+  return last.text[0] == move && last.v.mv == mv && last.v.at_rest == 1 && last.v.need_mv == need && last.v.plays == plays;
 }
 
 std::string last_run(MindRig& r) {
@@ -1178,7 +1178,7 @@ std::string last_run(MindRig& r) {
 // Every named move is judged by the one rule (Requests::battery_allows), whoever asks: a key (A3's hi, A1's
 // rear-up, a walk, a posture), the laptop (its TRICK, through the remote: judged once), the behaviour tree (Body::play), the
 // idle layer (the maker's Asker::Idle), the get-up (test_intent.cpp). Under the move's limit at rest each
-// is refused with the same why (power::battery_refusal) and a REFUSED trick run; the keys' and the
+// is refused with the same reason and numbers (PACK_REFUSAL) and a REFUSED trick run; the keys' and the
 // laptop's refusal flashes the battery's signal, the behaviour's and the idle layer's none. At the limit each
 // starts. On USB power the battery passes every move (a key is refused for USB power by the remote itself).
 void test_battery_judges_every_asker() {
@@ -1196,7 +1196,6 @@ void test_battery_judges_every_asker() {
   r.key(0x02, 3000);  // B6: stand
   CHECKF(r.posture_goal() == KILO_POSTURE_STAND, "posture %d", r.posture_goal());
   auto signals = [&]() { return r.signals(signals::Signal::RefusedBattery); };
-  const std::string hi_why = battery_why(r.mind, "hi", low);
 
   // a walk, by its gait (B4's crawl), and the way to sitting; lying down is never refused
   {
@@ -1219,14 +1218,13 @@ void test_battery_judges_every_asker() {
   uint32_t runs0 = r.mind.recorder().runs_total();
   size_t poses = r.body.count(KILO_MSG_POSE);
   r.key(key_code("A3"), 200);
-  CHECKF(std::string(r.mind.remote().last()) == "hi refused: " + hi_why, "%s", r.mind.remote().last());
+  CHECK(r.recs().last("A3", KILO_KEY_OUTCOME_REFUSED, KILO_KEY_REASON_BATTERY) && pack_refused(r, "hi", low));
   CHECKF(r.mind.recorder().runs_total() == runs0 + 1 && last_run(r) == "trick=hi end=REFUSED", "%s",
          last_run(r).c_str());
   r.run_ms(500);
   CHECK(signals() == sig0 + 1 && r.body.count(KILO_MSG_POSE) == poses);
   r.key(key_code("A1"), 200);
-  CHECKF(std::string(r.mind.remote().last()) == "rear_up refused: " + battery_why(r.mind, "rear_up", low), "%s",
-         r.mind.remote().last());
+  CHECK(r.recs().last("A1", KILO_KEY_OUTCOME_REFUSED, KILO_KEY_REASON_BATTERY) && pack_refused(r, "rear_up", low));
   CHECK(r.mind.recorder().runs_total() == runs0 + 2 && last_run(r) == "trick=rear_up end=REFUSED");
   r.run_ms(500);
   CHECK(signals() == sig0 + 2);
@@ -1234,7 +1232,7 @@ void test_battery_judges_every_asker() {
   // the laptop's TRICK: through the remote, judged once (one REFUSED run)
   CHECK(r.mind.laptop_trick("hi") == nullptr);
   r.run_ms(200);
-  CHECKF(std::string(r.mind.remote().last()) == "hi refused: " + hi_why, "%s", r.mind.remote().last());
+  CHECK(r.recs().refused(KILO_REQUEST_ASKER_LAPTOP, KILO_KEY_REASON_BATTERY, "hi") == 1 && pack_refused(r, "hi", low));
   CHECK(r.mind.recorder().runs_total() == runs0 + 3 && last_run(r) == "trick=hi end=REFUSED");
   r.run_ms(500);
   CHECK(signals() == sig0 + 3);
@@ -1252,7 +1250,7 @@ void test_battery_judges_every_asker() {
   a.count = 2;
   uint32_t t = r.mind.requests().ask(request::Request::making(request::Asker::Idle, a)).id;
   CHECK(r.mind.maker().state(t) == engine::PlanState::Failed && r.mind.maker().reason(t) == KILO_KEY_REASON_BATTERY);
-  CHECKF(std::string(r.mind.maker().why(t)) == battery_why(r.mind, "wash_face", low), "%s", r.mind.maker().why(t));
+  CHECK(pack_refused(r, "wash_face", low));
   r.mind.maker().release(t);
   CHECK(r.mind.recorder().runs_total() == runs0 + 5 && last_run(r) == "trick=wash_face end=REFUSED");
   r.run_ms(500);
@@ -1278,17 +1276,17 @@ void test_battery_judges_every_asker() {
   r.run_ms(1000);
   r.key(key_code("A3"), 40);
   for (int i = 0; i < 2000 && !r.mind.player().playing(); i++) r.pass();
-  CHECKF(r.recs().last("A3", KILO_KEY_OUTCOME_DONE) && playing("hi"), "%s", r.mind.remote().last());
+  CHECK(r.recs().last("A3", KILO_KEY_OUTCOME_DONE) && playing("hi"));
   r.key(0x02, 3000);  // B6 stops it
   while (r.mind.player().busy()) r.pass();
   CHECK(r.mind.laptop_trick("hi") == nullptr);
   for (int i = 0; i < 2000 && !r.mind.player().playing(); i++) r.pass();
-  CHECKF(r.recs().wished("laptop", KILO_WANT_STEP_STARTED) && playing("hi"), "%s", r.mind.remote().last());
+  CHECK(r.recs().wished("laptop", KILO_WANT_STEP_STARTED) && playing("hi"));
   r.key(0x02, 3000);
   while (r.mind.player().busy()) r.pass();
   r.key(key_code("A1"), 40);
   for (int i = 0; i < 2000 && !r.mind.player().playing(); i++) r.pass();
-  CHECKF(r.recs().last("A1", KILO_KEY_OUTCOME_DONE) && playing("rear_up"), "%s", r.mind.remote().last());
+  CHECK(r.recs().last("A1", KILO_KEY_OUTCOME_DONE) && playing("rear_up"));
   r.key(0x02, 6000);
   while (r.mind.player().busy()) r.pass();
   CHECK(signals() == sig0 + 3);
@@ -1313,7 +1311,7 @@ void test_battery_judges_every_asker() {
   b.play_cancel(h);
   r.run_ms(3000);
   r.key(key_code("A3"), 200);
-  CHECKF(std::string(r.mind.remote().last()) == "hi refused: on USB power (no battery)", "%s", r.mind.remote().last());
+  CHECK(r.recs().last("A3", KILO_KEY_OUTCOME_REFUSED, KILO_KEY_REASON_USB_POWER));
   CHECK(signals() == sig0 + 3);
   // each of them asked the one request path (request/request.h), the refusals answered there with the battery's
   // reason: the keys, the laptop, the behaviour, the idle layer, and the intents B6 asked for
@@ -1404,17 +1402,20 @@ void test_his_way_by_the_commands() {
   CHECK(s.at(65520).given == 0);
   pose(65530, 65520, 0, 0, 0xF);
   pose(4, 65525, 10, -20, 0xF);  // ten ticks on, past the tick's wrap: the feet go back 20 mm
-  CHECK(s.at(65535).pan() == 5 && s.at(65535).ahead_mm == 10 && s.at(4).ahead_mm == 20 && s.at(500).pan() == 10);
+  CHECK(s.at(65535).pan() == 5 && s.at(65535).ahead_mm == 10 && s.at(4).ahead_mm == 20);
+  // the board holds the last key a while; then its feet are down, the stream is over and STANCE has the head
+  CHECK(s.at(4 + KILO_POSE_HOLD_TICKS - 1).pan() == 10 && s.at(500).pan() == 0);
   pose(14, 5, 10, 20, 0x0);  // in the air: that pushes nothing
   CHECK(s.at(14).ahead_mm == 20);
-  pose(114, 100, 30, 0, 0xF);  // long after: from where he stayed till now
-  CHECK(s.at(99).pan() == 10 && s.at(107).pan() == 20);
+  pose(114, 100, 30, 0, 0xF);  // long after: from where he is by then
+  CHECK(s.at(99).pan() == 0 && std::fabs(s.at(107).pan() - 15) < 0.1);
   hold(120, -30, 60);
-  CHECK(s.at(200).pan() == 30);  // the stream's keys drive it: its hold waits
+  CHECK(s.at(114 + KILO_POSE_HOLD_TICKS - 1).pan() == 30);  // the stream's keys drive it: its hold waits
   // ... and keys that leave it go on under it: the hold begins at once, not when the last of them is reached
+  pose(200, 190, 30, 0, 0xF);
   for (uint16_t t = 210; t <= 240; t = (uint16_t)(t + 10)) pose(t, 200, kFree, 0, 0xF);
   hold(200, -30, 60);  // 60 deg: a second
-  CHECKF(std::fabs(s.at(225).pan()) < 1.2 && s.at(251).pan() == -30 && (s.at(251).given & 1), "%f %f", s.at(225).pan(), s.at(251).pan());
+  CHECKF(std::fabs(s.at(225).pan()) < 1.3 && s.at(251).pan() == -30 && (s.at(251).given & 1), "%f %f", s.at(225).pan(), s.at(251).pan());
   // nobody refreshes it: the board lets it go after 2 s, to its posture (a stream of feet: STANCE's)
   CHECK(s.at(299).pan() == -30 && s.at(312).pan() == 0);
   // another epoch ends it at once

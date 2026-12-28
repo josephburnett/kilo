@@ -27,6 +27,7 @@
 #ifndef KILO_MIND_ENGINE_PEE_H
 #define KILO_MIND_ENGINE_PEE_H
 #include <stdint.h>
+#include "engine/not_made.h"
 #include "engine/gait.h"
 #include "engine/posture.h"
 #include "planner/model.h"
@@ -59,7 +60,8 @@ class Pee {
   // kPeeMarginMm inside the three feet, or a pose falls outside a leg's reach.
   bool build(const planner::BodyModel& m, const PeeGoal& g);
   const tricks::Trick& trick() const { return trick_; }
-  const char* why() const { return why_; }
+  const NotMade& not_made() const { return why_; }
+  const char* why() const { return why_.words; }
   real lean_dx() const { return dx_; }      // the body's shift over its feet, mm forward
   real lean_roll() const { return roll_; }  // degrees
   real margin() const { return margin_; }   // the least margin with the leg up (the feet's model), mm
@@ -68,7 +70,7 @@ class Pee {
   static constexpr int kFrames = 10;
   tricks::Keyframe frames_[kFrames] = {};
   tricks::Trick trick_ = {};
-  const char* why_ = nullptr;
+  NotMade why_;
   real dx_ = 0, roll_ = 0, margin_ = 0;
 };
 

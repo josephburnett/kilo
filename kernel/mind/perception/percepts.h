@@ -6,7 +6,7 @@
 //   approaching   something comes at him (approach.h), at most once per approach_cooldown_s
 //   tilted, level the tilt over tilt_deg for tilt_confirm_s, until under tilt_exit_deg as long; also while he moves himself
 //   picked up     the attitude went over pickup_deg in the window (pickup_unpowered_deg with the servos off) for
-//                 pickup_confirm_s; put down once he is calm for put_down_calm_s near where he rested
+//                 pickup_confirm_s and a fall is not why (TouchExpected::fall); put down once he is calm for put_down_calm_s near where he rested
 //   tap           a jolt on a quiet body, up within tap_rise_s and gone within tap_max_s
 //   pet           he is rocked gently to and fro
 //   startle       a jolt of startle_deg out of calm within startle_rise_s, or a turn of startle_rate_dps

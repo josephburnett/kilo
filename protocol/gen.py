@@ -376,7 +376,7 @@ def validate_host(spec: dict) -> None:
 
 # ---- the table of streams -------------------------------------------------------------------
 
-STREAM_KEYS = {"kind", "from", "of", "rec", "msg", "field", "hz", "walk_hz", "card", "network", "repository", "gives_way",
+STREAM_KEYS = {"kind", "from", "of", "rec", "msg", "field", "codes", "hz", "walk_hz", "card", "network", "repository", "gives_way",
                "mind", "laptop", "slot", "every", "bytes"}
 STAGE_KEYS = {"code", "doc", "id", "fn", "budget_us", "lossless", "loop", "work", "whole"}
 MOST_STAGES = 32
@@ -517,14 +517,19 @@ def validate_streams(spec: dict) -> None:
                 raise SpecError(f"stream {n}: no message {r['msg']} that way")
             if "field" in r and r["field"] not in [f["name"] for f in m["fields"]]:
                 raise SpecError(f"stream {n}: {r['msg']} has no field {r['field']}")
-        at = (r["rec"], r.get("msg"), r.get("field"))
-        if at in seen:
-            raise SpecError(f"streams {seen[at]} and {n} are the same record")
-        seen[at] = n
+            of = next((f.get("enum") for f in m["fields"] if f["name"] == "code"), None)
+            if "codes" in r and not (r["codes"] and set(r["codes"]) <= set(spec["enums"].get(of, {}))):
+                raise SpecError(f"stream {n}: codes are of {r['msg']}'s enum")
+        for at in [(r["rec"], r.get("msg"), r.get("field"), c) for c in r.get("codes", [None])]:
+            if at in seen:
+                raise SpecError(f"streams {seen[at]} and {n} are the same record")
+            seen[at] = n
     lost = [k for k in spec["enums"]["walk_record"] if not any(r["rec"] == k for r in rows.values())]
     lost += [m for m in msgs if not any(r.get("msg") == m for r in rows.values())]
     lost += [f"TELEMETRY.{f['name']}" for f in msgs["TELEMETRY"]["fields"]
              if not any(r.get("msg") == "TELEMETRY" and r.get("field") == f["name"] for r in rows.values())]
+    told = {c for r in rows.values() if r.get("msg") == "EVENT" for c in r.get("codes", [])}
+    lost += [f"EVENT.{c}" for c in spec["enums"]["event"] if told and c not in told]
     if lost:
         raise SpecError(f"streams: no row for {', '.join(lost)}")
     check_learning(spec)

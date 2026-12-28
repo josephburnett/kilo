@@ -71,12 +71,12 @@ void frame(tricks::Keyframe* f, const BodyModel& m, const Feet& p, int pan, int 
 }  // namespace
 
 bool Pee::build(const BodyModel& m, const PeeGoal& g) {
-  why_ = nullptr;
+  why_ = NotMade();
   real tempo = clamp(g.tempo, kPeeTempoMin, kPeeTempoMax);
   int twitches = g.twitches < 1 ? 1 : g.twitches > kPeeTwitchesMax ? kPeeTwitchesMax : g.twitches;
   bool sitting = g.from.in(KILO_POSTURE_SIT);
   if (!stands_or_sits(g.from)) {
-    why_ = "from STAND or SIT only";
+    why_ = NotMade(KILO_NOT_MADE_FROM);
     return false;
   }
   auto T = [&](int n) { return round_i((real)n / tempo) > 1 ? round_i((real)n / tempo) : 1; };
@@ -125,7 +125,7 @@ bool Pee::build(const BodyModel& m, const PeeGoal& g) {
   dx_ = dx;
   roll_ = roll;
   if (margin_ < kPeeMarginMm - (real)0.5) {
-    why_ = "no lean within the limits keeps the weight inside the three feet";
+    why_ = NotMade(KILO_NOT_MADE_LEAN);
     return false;
   }
   bool ok = true;
@@ -150,7 +150,7 @@ bool Pee::build(const BodyModel& m, const PeeGoal& g) {
   frame(&frames_[n++], m, base, 0, 0, 0, P(20), 0, &ok);
   if (sitting && !posture_frame(KILO_POSTURE_SIT, P(25), &frames_[n++])) ok = false;
   if (!ok) {
-    why_ = "a pose outside the leg's reach";
+    why_ = NotMade(KILO_NOT_MADE_REACH);
     return false;
   }
   trick_ = {};
@@ -172,7 +172,7 @@ bool Pee::build(const BodyModel& m, const PeeGoal& g) {
   trick_.stop_ticks = kPostureTicks;
   const char* p = tricks::trick_problem(trick_);
   if (p != nullptr) {
-    why_ = p;
+    why_ = NotMade(KILO_NOT_MADE_BAD_TRICK, p);
     return false;
   }
   return true;

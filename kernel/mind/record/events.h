@@ -42,7 +42,7 @@ class EventLog {
 
   // A move asked of its maker, and what was made of it (engine/make.h): name the move's.
   virtual void make(const kilo_rec_make_t& /*asked*/, const char* /*name*/) {}
-  virtual void made(const kilo_rec_made_t& /*m*/, const char* /*name*/, const char* /*why*/) {}
+  virtual void made(const kilo_rec_made_t& /*m*/, const char* /*name*/, const char* /*why*/, const char* /*where*/) {}
 
   // What the model said of a posture the board changes to by itself, and what the check found of it (the plays' the
   // recorder reads off the player; engine/move_records.h). name: the posture.

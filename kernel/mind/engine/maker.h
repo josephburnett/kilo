@@ -107,7 +107,7 @@ class TrickMaker final : public Making {
   void plan_ahead(const BodyModel& m, uint32_t steps) override;
   bool stretch_ahead() const { return warm_ && !stretch_.warmed(warm_goal_); }
   template <typename Engine>
-  PlanState said(PlanState s, const Engine& e) { return s == PlanState::Ready ? made(e.trick()) : s == PlanState::Failed ? failed(e.why()) : s; }
+  PlanState said(PlanState s, const Engine& e) { return s == PlanState::Ready ? made(e.trick()) : s == PlanState::Failed ? failed(e.not_made()) : s; }
 
   Kind kind_ = Kind::None;
   Skills skills_;

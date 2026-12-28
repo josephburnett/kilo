@@ -20,7 +20,8 @@
 #   from      whose value it is: a row of [stream_sources]; for a derived stream what makes it, a row of
 #             [stages] or [parts], with `of` naming the streams (or the sources no stream holds) it is made from
 #   rec       the record it is (enum walk_record), or it rides in: a body link frame in RX or TX, whose
-#             `msg` and, for one value of it, `field` say where
+#             `msg` and, for one value of it, `field` say where; `codes`: only those of a message whose `code` says
+#             whose it is (EVENT: every code in one row)
 #   hz        how often: records a second as a rule (the rate at rest); 0: when it changes or is asked for
 #   walk_hz   how often while he walks, for what is made only then (a tick, or a reading, of a walk)
 #   card, network, repository    the filter to each sink (enum sink_filter); ALL when not said
@@ -151,7 +152,8 @@ BATTERY_RAW = { kind = "reading", from = "pack", rec = "RX", msg = "BATTERY_RAW"
 IMU_RAW = { kind = "reading", from = "gyro", rec = "RX", msg = "IMU_RAW", hz = 50, slot = "cross::Samples", mind = ["mind/cross/checks.cpp", "mind/cross/settle.cpp"], laptop = ["core/run_card.cpp", "mind/learn/lag.cpp"] }
 BOARD_TIMES = { kind = "timing", from = "board", rec = "RX", msg = "BOARD_TIMES", hz = 10, laptop = ["logs/board.py"] }
 ACK = { kind = "belief", from = "board", rec = "RX", msg = "ACK", hz = 0, mind = ["mind/link/serial_link.cpp"], laptop = ["logs/trickrec.py", "logs/board.py"] }
-EVENT = { kind = "reading", from = "remote_eye", rec = "RX", msg = "EVENT", hz = 0, slot = "power::BoardSaid", mind = ["mind/mind.cpp"], laptop = ["logs/boot.py", "logs/lowpack.py", "core/run_card.cpp", "body/test/board_replay.cpp"] }
+KEY_PRESS = { kind = "reading", from = "remote_eye", rec = "RX", msg = "EVENT", codes = ["IR_KEY"], hz = 0, slot = "power::BoardSaid", mind = ["mind/mind.cpp"], laptop = ["logs/decode.py", "core/run_card.cpp"] }
+BOARD_EVENT = { kind = "reading", from = "board", rec = "RX", msg = "EVENT", codes = ["BOOT", "FELL", "LYING", "LOW_BATTERY", "BATTERY_OK", "WATCHDOG", "LINK_RESTORED", "IMU_FAULT", "IMU_OK", "STREAM_STOPPED", "GOAL_REFUSED", "EEPROM_SAVED", "TX_DROPPED", "POSE_UNDERRUN", "POSE_REACHED", "JOINT_TRAVEL"], hz = 0, slot = "power::BoardSaid", mind = ["mind/mind.cpp"], laptop = ["logs/boot.py", "logs/lowpack.py", "core/run_card.cpp", "body/test/board_replay.cpp"] }
 CAL_VALUES = { kind = "belief", from = "board", rec = "RX", msg = "CAL_VALUES", hz = 0, mind = ["mind/link/body_reading.cpp"], laptop = ["logs/index.py"] }
 PARAM_VALUE = { kind = "belief", from = "board", rec = "RX", msg = "PARAM_VALUE", hz = 0, mind = ["mind/link/body_reading.cpp"], laptop = ["logs/index.py"] }
 STATS = { kind = "timing", from = "board", rec = "RX", msg = "STATS", hz = 1, mind = ["mind/mind.cpp"], laptop = ["logs/events.py", "logs/boot.py", "logs/lowpack.py", "core/run_card.cpp"] }
@@ -219,7 +221,7 @@ TOO_FAST = { kind = "prediction", from = "mind", rec = "TOO_FAST", hz = 0, lapto
 BOARD_ASK = { kind = "belief", from = "mind", rec = "BOARD_ASK", hz = 0, laptop = ["core/run_card.cpp"] }
 PI_POWER = { kind = "reading", from = "pi", rec = "PI_POWER", hz = 0, mind = ["mind/mind.cpp"], laptop = ["logs/lowpack.py", "core/run_card.cpp"] }
 REQUEST = { kind = "command", from = "mind", rec = "REQUEST", hz = 0, laptop = ["core/run_card.cpp"] }
-PACK_STATE = { kind = "belief", from = "battery_now", of = ["BATTERY_MV", "BOARD_MODE", "BOARD_FLAGS", "EVENT"], rec = "PACK_STATE", hz = 0, slot = "power::Battery", mind = ["mind/request/request.cpp", "mind/power/battery.cpp"], laptop = ["core/learn_pack.cpp", "logs/stages.py"] }
+PACK_STATE = { kind = "belief", from = "battery_now", of = ["BATTERY_MV", "BOARD_MODE", "BOARD_FLAGS", "BOARD_EVENT"], rec = "PACK_STATE", hz = 0, slot = "power::Battery", mind = ["mind/request/request.cpp", "mind/power/battery.cpp"], laptop = ["core/learn_pack.cpp", "logs/stages.py"] }
 BATTERY = { kind = "belief", from = "mind", rec = "BATTERY", hz = 0, laptop = ["core/replay.cpp", "core/learn_pack.cpp"] }
 PACK_REFUSAL = { kind = "command", from = "mind", rec = "PACK_REFUSAL", hz = 0, laptop = ["core/run_card.cpp"] }
 PACK_STRETCH = { kind = "belief", from = "mind", rec = "PACK_STRETCH", hz = 0, laptop = ["logs/lowpack.py"] }
@@ -262,7 +264,7 @@ GYRO_OFFSET = { kind = "belief", from = "gyro_offset", of = ["RATE_YAW", "BOARD_
 HEADING = { kind = "residual", from = "walk_hold", of = ["RATE_YAW", "BOARD_MODE", "GYRO_OFFSET", "PLAN", "SWAY", "HEADING"], rec = "HEADING", hz = 0, walk_hz = 50, slot = "engine::HeadingHold", mind = ["mind/engine/solve.cpp"], laptop = ["logs/stages.py"] }
 # a move made: which, from where he is and with which numbers (MAKE), and what came of it (MADE)
 MAKE = { kind = "command", from = "mind", rec = "MAKE", hz = 0, slot = "engine::MakeAsk", mind = ["mind/engine/make.cpp"], laptop = ["core/moves.cpp"] }
-MADE = { kind = "command", from = "move_make", of = ["MAKE"], rec = "MADE", hz = 0, slot = "engine::Making", mind = ["mind/engine/maker.cpp", "mind/intent/intent.cpp", "mind/behaviour/alive.cpp"], laptop = ["core/moves.cpp"] }
+MADE = { kind = "command", from = "move_make", of = ["MAKE"], rec = "MADE", hz = 0, slot = "engine::Making", mind = ["mind/engine/maker.cpp", "mind/intent/intent.cpp", "mind/behaviour/alive.cpp"], laptop = ["core/moves.cpp", "core/run_card.cpp"] }
 # a move before it plays: where he starts it from (FORESEE; its frames are PLAY_FRAMEs), what the model says of it, whether
 # it may play, and where a stop would take him
 FORESEE = { kind = "command", from = "mind", rec = "FORESEE", hz = 0, slot = "engine::Foresee", mind = ["mind/engine/predict.cpp"], laptop = ["core/moves.cpp"] }
@@ -289,9 +291,9 @@ VERDICT = { kind = "belief", from = "mind", rec = "VERDICT", hz = 0, laptop = ["
 #   by      the command that runs it and writes, when refresh does not
 #   reads   what else reads what it makes (paths under mind/kilo/)
 [learning]
-play_shows = { over = "boot", fn = "limits.shows", makes = ["PLAY_SHOWS"], of = ["PLAY_BEGIN", "PLAY_START", "PLAY_END", "PLAY_STOP", "PLAY_FRAME", "PLAY_VERDICT", "POSE", "TICK", "PITCH", "ROLL", "EXPECTED", "RESIDUAL", "JUDGED", "EVENT", "POSTURE"], code = ["kernel/host/core/learn_play.cpp", "kernel/host/core/falls.cpp", "kernel/mind/learn/play.cpp"], doc = "how each play ended for his balance, whether his legs held or gave way, and what it asked of his servos" }
+play_shows = { over = "boot", fn = "limits.shows", makes = ["PLAY_SHOWS"], of = ["PLAY_BEGIN", "PLAY_START", "PLAY_END", "PLAY_STOP", "PLAY_FRAME", "PLAY_VERDICT", "POSE", "TICK", "PITCH", "ROLL", "EXPECTED", "RESIDUAL", "JUDGED", "BOARD_EVENT", "POSTURE"], code = ["kernel/host/core/learn_play.cpp", "kernel/host/core/falls.cpp", "kernel/mind/learn/play.cpp"], doc = "how each play ended for his balance, whether his legs held or gave way, and what it asked of his servos" }
 play_draws = { over = "boot", fn = "battery.draws", makes = ["PLAY_DRAWS", "PLAY_UNDRAWN"], of = ["PLAY_BEGIN", "PLAY_START", "PLAY_END", "PLAY_FRAME", "PLAY_VERDICT", "WALK_BEGIN", "WALK_GOAL", "WALK_END", "RUN", "BATTERY_MV", "PACK_STATE"], code = ["kernel/mind/learn/pack.cpp", "mind/kilo/logs/battery.py"], doc = "what each play and walk took from the pack, or why that is not known", reads = ["logs/battery.py"] }
-pack_low = { over = "boot", fn = "lowpack.told", makes = ["PACK_LOW"], of = ["BATTERY_RAW", "BATTERY_MV", "EVENT", "HELLO", "PI_POWER", "STATS", "RESTART", "PACK_STRETCH", "PLAY_BEGIN", "WALK_BEGIN"], code = ["mind/kilo/logs/lowpack.py"], doc = "the lowest the pack fell to, every sign that something failed on it, and how the boot ended" }
+pack_low = { over = "boot", fn = "lowpack.told", makes = ["PACK_LOW"], of = ["BATTERY_RAW", "BATTERY_MV", "BOARD_EVENT", "HELLO", "PI_POWER", "STATS", "RESTART", "PACK_STRETCH", "PLAY_BEGIN", "WALK_BEGIN"], code = ["mind/kilo/logs/lowpack.py"], doc = "the lowest the pack fell to, every sign that something failed on it, and how the boot ended" }
 pack_sags = { over = "boot", fn = "battery.sags", makes = ["PACK_SAGS"], of = ["BATTERY_MV", "BOARD_MODE", "BOARD_FLAGS", "ACTIVITY", "PRIOR", "POSE", "POSTURE"], code = ["kernel/mind/learn/pack.cpp"], doc = "how the reading goes with each thing he does, the charge's own way taken out: the sums a fit adds up" }
 walk_shows = { over = "boot", fn = "walks.shows", makes = ["WALK_SHOWS"], of = ["PLAN", "POSE", "PITCH", "ROLL", "RATE_YAW", "CORR_PITCH", "CORR_ROLL", "RANGE", "BATTERY_MV", "GYRO_OFFSET", "SWAY", "SET_HEAD", "SET_POSTURE", "WALK_BEGIN", "WALK_TIMING", "WALK_STOP", "WALK_GOAL", "WALK_ODOMETRY", "WALK_HEADING"], code = ["kernel/mind/learn/travel.cpp", "kernel/mind/learn/wall.cpp"], doc = "each stretch of a walk at one setting: how he turned and rocked against what was asked; and how far he went toward a wall" }
 trot_rocks = { over = "boot", fn = "learn.rocks", makes = ["TROT_ROCKS"], of = ["PLAN", "POSE", "ROLL", "BOARD_MODE", "WALK_BEGIN", "WALK_TIMING", "WALK_STOP"], code = ["kernel/mind/learn/rock.cpp"], doc = "each diagonal of a straight trot: how it rolled him and where its pair had landed" }

@@ -51,6 +51,7 @@
 #ifndef KILO_MIND_ENGINE_SKILL_H
 #define KILO_MIND_ENGINE_SKILL_H
 #include <stdint.h>
+#include "engine/not_made.h"
 #include "engine/posture.h"
 #include "engine/predict.h"
 #include "engine/rest.h"
@@ -168,7 +169,8 @@ class Skills {
   bool build(const BodyModel& m, const char* name, Use use = Use::Laptop, const Start& at = kOwnPosture);  // tests, tools
 
   const tricks::Trick& trick() const { return made_[cur_].trick; }
-  const char* why() const { return why_; }
+  const NotMade& not_made() const { return why_; }
+  const char* why() const { return why_.words; }
   int skill() const { return made_[cur_].skill; }  // the skill trick() is (-1: none)
   int first_row() const { return row0_; }  // the frame the original's first row is (after the way in)
   int trimmed() const { return trimmed_; }  // the original's last rows left out for the engine's way back
@@ -185,7 +187,7 @@ class Skills {
 
  private:
   enum class Step : uint8_t { In, Trim, Out, Path, Land, Ready };
-  PlanState fail(const char* why);
+  PlanState fail(const NotMade& why);
   void go_out(const BodyModel& m);
   bool land_step(const BodyModel& m, const Budget& b);  // the landings and the way back's margin: true when done
   void finish();
@@ -251,7 +253,7 @@ class Skills {
   Made made_[2];
   int cur_ = 0;
   const tricks::Trick* keep_ = nullptr;
-  const char* why_ = nullptr;
+  NotMade why_;
   char why_buf_[96] = {};
   // the rows' angles past what each joint reaches (its servo's travel, Kilo's calibration): clamped there
   // when made (butt_up asked the left front leg 17.5 and 27.75 deg past it), logged once a skill

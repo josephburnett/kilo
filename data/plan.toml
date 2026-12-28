@@ -37,7 +37,7 @@ answered = [
 ]
 
 [first_run_watch]
-items = [164, 163, 160, 261]
+items = [164, 160, 261]
 what = "whether what judges a move as it plays works on him as it does on the recordings"
 do = "On something soft: press A1 (rear up) once and A3 (hi) once, letting him finish. Then, from standing, have the laptop put him in maintenance and take him out again."
 minutes = 5
@@ -185,14 +185,14 @@ tool = "a number to type"
 [rush_at_him]
 items = [131, 251]
 what = "whether he startles when something really comes at him, and only then"
-do = "While he idles standing, push something flat (a book on its edge) toward his face from 1.5 m, five times fast and five times slowly. Then the same as he walks. Say the time of each."
+do = "Sit 1.5 m in front of him with a book on its edge. As each push begins press C1 (it does nothing, and marks the time). Push the book along the floor at his face to a hand's width, wait five seconds, draw it back: five times fast (under a second) and five times slowly (three seconds) while he stands still; the same ten while he plays by himself (A5); five fast ones while he walks at it. Then a minute in which people walk past and nobody means him."
 minutes = 10
 with = "hand"
 sets = ["loops.range.approach_mm_s", "loops.range.approach_readings"]
 tool = "python -m kilo.logs stages FILE"
 
 [touched_at_said_times]
-items = [301, 250]
+items = [301]
 what = "what a tap, a lift and a tilt feel like to him, and that he feels none when nobody is there"
 do = "Stand him up and leave him alone for two minutes. Then tap his back five times, lift him and put him down three times, and tilt him three times, some seconds between each. Say when you began."
 minutes = 5
@@ -203,7 +203,7 @@ tool = "python -m kilo.logs stages FILE"
 [wall_taped]
 items = [81]
 what = "how early he must stop for a wall"
-do = "Lay a tape from a bare wall. From 1.5 m, square to it, trot (A4) at it three times and walk (C4) at it three times. Each time write down how far from the wall his nose stopped."
+do = "Lay a tape from a bare wall. From 1.5 m, square to it, his head straight, trot (A4) at it three times and walk (C4) at it three times, with one press of B7 on the way, until he stops by himself. Each time write down how far from the wall his nose stopped."
 minutes = 15
 with = "tools"
 sets = ["sources.ultrasonic.lag_ms", "sources.ultrasonic.offset_mm", "loops.guard.react_margin_ms"]
@@ -212,8 +212,8 @@ tool = "python -m kilo.logs wall FILE --tape START END"
 [held_in_a_hand]
 items = [80]
 what = "how still a hand can hold him, so that he does not try to get up in one"
-do = "With him limp (A7, then maintenance on), hold him on his side as still as you can for a minute, then on his back for a minute. Say when."
-minutes = 3
+do = "With him limp (A7, then maintenance on), hold him in both hands clear of the floor as still as you can, a minute on his side and a minute on his back. Then lay him on the floor the same two ways, a minute each. Press C1 as each of the four begins: it does nothing, and marks the time."
+minutes = 5
 with = "hand"
 sets = ["loops.still.floor_dps", "loops.righting.lie_ms"]
 tool = "python -m kilo.logs replay FILE"

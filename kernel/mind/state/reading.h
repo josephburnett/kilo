@@ -6,9 +6,15 @@
 #define KILO_MIND_STATE_READING_H
 #include <stdint.h>
 #include "proto/kilo_protocol.h"
+#include "util/angle.h"
 
 namespace kilo {
 namespace state {
+
+// His attitude by a reading, a16: what the percepts, the stillness, the estimate, the watch and a move's start go by. What
+// is found to be off in it (the accelerometer's zeros, sources.gyro) is taken off here, for all of them at once. Not for
+// the checks of the sources against each other (cross/), which hold what was read.
+inline PitchRoll<int32_t> attitude_of(const kilo_telemetry_t& t) { return {t.pitch, t.roll}; }
 
 // The board is in LIMP: it takes no pose (a posture first).
 inline bool in_limp(const kilo_telemetry_t& t) { return t.mode == KILO_MODE_LIMP; }

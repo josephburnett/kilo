@@ -6,7 +6,6 @@ namespace learn {
 
 namespace {
 constexpr uint8_t kJoints = 0xF;  // POSE flags: every leg as joint angles
-constexpr uint8_t kPoseFlags = kJoints | KILO_POSE_FLAGS_FALL_OK | KILO_POSE_FLAGS_EASE;
 
 // The gaits it walked with, each once, in the order they came; the long trot is the trot.
 std::string gaits(const Walk& w) {
@@ -35,9 +34,7 @@ bool segment_of(const Recording& r, const Run& run, bool tricks, int min_ticks, 
   if (trick && !tricks) return false;
   for (const Sent& s : w.sent) {
     if ((s.pose.flags & kJoints) != (trick ? kJoints : 0)) continue;
-    kilo_pose_t& key = out->keys[s.tick] = s.pose;
-    key.flags &= kPoseFlags;  // (a flag of protocol 3.0's, which the board refuses a key for: what it asked for, the
-                              // correction, is here as recorded)
+    out->keys[s.tick] = s.pose;
   }
   if (out->keys.empty()) return false;
   const int64_t first = out->keys.begin()->first;

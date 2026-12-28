@@ -60,23 +60,6 @@ bool Watch::read(const At& at, const kilo_telemetry_t& t) {
   return true;
 }
 
-void Watch::aside(const At& at, const kilo_telemetry_t& t) {
-  if (path_.n == 0 || !believed_) return;
-  state::Reading reading;
-  reading.t = t;
-  Expected e;
-  Residual r;
-  runner_.run<streams::PlayExpect>(at.tick, 0, &e, path_, at, reading, expected_);
-  if (!e.any) return;
-  runner_.run<streams::PlayResidual>(at.tick, 0, &r, at, reading, e, residual_);
-  if (rec_ == nullptr) return;
-  kilo_rec_expected_t e_rec = expected_record(path_, at, e);
-  e_rec.flags |= KILO_EXPECTED_FLAGS_ASIDE;
-  rec_->typed(KILO_WALK_RECORD_EXPECTED, &e_rec, sizeof e_rec);
-  const kilo_rec_residual_t r_rec = residual_record(at, r);
-  rec_->typed(KILO_WALK_RECORD_RESIDUAL, &r_rec, sizeof r_rec);
-}
-
 const char* say(const Watch& w, char* buf, uint32_t cap) {
   const Judged& j = w.judged();
   const Residual& r = w.off();

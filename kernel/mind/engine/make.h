@@ -10,6 +10,7 @@
 #ifndef KILO_MIND_ENGINE_MAKE_H
 #define KILO_MIND_ENGINE_MAKE_H
 #include <stdint.h>
+#include "engine/not_made.h"
 #include "engine/pop.h"
 #include "engine/posture.h"
 #include "engine/work.h"
@@ -54,7 +55,8 @@ class Making {
   PlanState state() const { return state_; }
   const tricks::Trick* trick() const { return state_ == PlanState::Ready ? trick_ : nullptr; }
   bool mirror() const { return mirror_; }
-  const char* why() const { return why_ != nullptr ? why_ : ""; }  // Failed
+  const char* why() const { return why_.words != nullptr ? why_.words : ""; }  // Failed
+  const NotMade& not_made() const { return why_; }
   uint32_t steps() const { return steps_; }
   uint16_t passes() const { return passes_; }
   // Something is left to make ahead of time.
@@ -71,7 +73,7 @@ class Making {
     mirror_ = mirror;
     return PlanState::Ready;
   }
-  PlanState failed(const char* why) {
+  PlanState failed(const NotMade& why) {
     why_ = why;
     return PlanState::Failed;
   }
@@ -82,7 +84,7 @@ class Making {
   PlanState state_ = PlanState::None;
   const tricks::Trick* trick_ = nullptr;
   bool mirror_ = false;
-  const char* why_ = nullptr;
+  NotMade why_;
 };
 
 // The ways between postures.
@@ -96,7 +98,7 @@ class WayMaker final : public Making {
   PlanState begin(const BodyModel& m, const MakeAsk& a) override;
   PlanState plan(const BodyModel& m, const MakeAsk& a) override { return said(way_.plan(m, a.steps)); }
   void plan_ahead(const BodyModel& m, uint32_t steps) override { way_.warm(m, steps); }
-  PlanState said(PlanState s) { return s == PlanState::Ready ? made(way_.trick()) : s == PlanState::Failed ? failed(way_.why()) : s; }
+  PlanState said(PlanState s) { return s == PlanState::Ready ? made(way_.trick()) : s == PlanState::Failed ? failed(NotMade(KILO_NOT_MADE_NO_WAY, way_.why())) : s; }
   PostureMove way_;
 };
 

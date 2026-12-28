@@ -20,6 +20,7 @@ from kilo import cli, cli_card, cli_host, recordings as R
 from kilo.logs import flight
 from kilo.protocol import kilo_protocol as P
 from kilo.tools import body_image as BI
+from kilo.report import Report
 from built import MAGIC
 from test_card import make_card
 from test_flight import T0, TEL_US, blocks, log, run_mark, tel, trick_records
@@ -136,13 +137,20 @@ def files(d: Path) -> dict[str, bytes]:
     return {p.name: p.read_bytes() for p in sorted(d.iterdir()) if p.is_file()}
 
 
+def fetch(capsys, mind, out: Path) -> tuple[int, dict]:
+    """kilo fetch --host --json: its exit status and what it brought."""
+    capsys.readouterr()
+    code = cli.main(["fetch", "--host", mind.addr, "--out", str(out), "--json"])
+    return code, json.loads(capsys.readouterr().out)
+
+
 def test_card_and_network_give_the_same_files(setup, tmp_path, capsys):
     card, mind, boots = setup
     by_card, by_net = tmp_path / "by-card", tmp_path / "by-net"
     assert cli.main(["card", str(card), "--force-dir", "--force", "--fetch", "--out", str(by_card)]) == 0
-    assert cli.main(["fetch", "--host", mind.addr, "--out", str(by_net)]) == 0
-    out = capsys.readouterr().out
-    assert "not on the card (" in out and "boots 1-3" in out  # asked for, nothing there
+    code, did = fetch(capsys, mind, by_net)
+    assert code == 0 and did["boot"] == 6 and did["boots"] == [4, 5, 6]
+    assert did["gone"] == [1, 2, 3] and not did["had"] + did["clash"] + did["broke_off"]  # asked for, nothing there
     a, b = files(by_card), files(by_net)
     ia, ib = json.loads(a.pop("index.json")), json.loads(b.pop("index.json"))
     earlier = {n: v for n, v in b.items() if "-b6" not in n}
@@ -165,8 +173,7 @@ def test_card_and_network_give_the_same_files(setup, tmp_path, capsys):
     assert R.have_boot(by_net, 5) and not R.have_boot(by_net, 6)
     # the analysis reads them alike
     run = sorted(by_net.glob("run-b4-*-trick-1.krec"))[0]
-    assert cli.main(["log", "trick", str(run)]) == 0
-    assert "trick run 1: rear_up_2" in capsys.readouterr().out
+    assert run.read_bytes() == (by_card / run.name).read_bytes() and flight.load(run).run(1).kind == "trick"
 
 
 def test_both_routes_keep_the_card_s_body_files(setup, tmp_path, capsys):
@@ -194,10 +201,8 @@ def test_a_second_fetch_leaves_whole_boots(setup, tmp_path, capsys):
     assert cli.main(["fetch", "--host", mind.addr, "--out", str(out_dir)]) == 0
     before = files(out_dir)
     stamp = {p.name: p.stat().st_mtime_ns for p in out_dir.iterdir()}
-    capsys.readouterr()
-    assert cli.main(["fetch", "--host", mind.addr, "--out", str(out_dir)]) == 0
-    out = capsys.readouterr().out
-    assert "already in" in out and "boots 4-5" in out
+    code, did = fetch(capsys, mind, out_dir)
+    assert code == 0 and did["had"] == [4, 5] and did["boots"] == [6]
     assert files(out_dir) == before
     assert all(p.stat().st_mtime_ns == stamp[p.name] for p in out_dir.iterdir() if "-b6" not in p.name)
     asked = [f.boot for f in mind.got if isinstance(f, P.HostRecFetch) and f.what == P.RecFetchWhat.BLOCKS]
@@ -242,9 +247,8 @@ def test_a_dropped_link_keeps_nothing_of_the_boot_and_the_next_fetch_goes_on(set
     _, mind, boots = setup
     out_dir = tmp_path / "logs"
     mind.drop_at = 5
-    assert cli.main(["fetch", "--host", mind.addr, "--out", str(out_dir)]) == 1
-    err = capsys.readouterr().err
-    assert "boot 5: the download broke off" in err and "fetch again" in err
+    code, did = fetch(capsys, mind, out_dir)
+    assert code == 1 and did["broke_off"] == [5] and did["boots"] == [4]
     names = {p.name for p in out_dir.iterdir()}
     assert "rec-card-b4.krec" in names and not any("-b5" in n for n in names) and not any(".part" in n for n in names)
     mind.drop_at = None
@@ -266,8 +270,8 @@ def test_a_renumbered_card_is_not_mixed_in(setup, tmp_path, capsys):
     assert flight.read_file(out_dir / "rec-card-b4.krec")[1] == other[4]
     # over the network: the mind lists boot 4's runs at other times than the folder's
     mind.listed = {4: [(1, 999_000)], 5: []}
-    assert cli.main(["fetch", "--host", mind.addr, "--out", str(out_dir)]) == 1
-    assert "boot 4: NOT fetched" in capsys.readouterr().err
+    code, did = fetch(capsys, mind, out_dir)
+    assert code == 1 and did["clash"] == [4]
     mind.listed = {4: [(1, R.folder_runs(out_dir)[4][1] * 1000 + 300)]}
     assert cli.main(["fetch", "--host", mind.addr, "--out", str(out_dir)]) == 0
 
@@ -309,16 +313,18 @@ def test_why_he_is_not_driven(result, why, cure):
 
 
 @pytest.mark.parametrize("fw_build, proto_ok, ok", [(7, 1, True), (7, 0, False), (6, 1, False), (6, 0, False)])
-def test_update_judges_the_board_as_status_does(fw_build, proto_ok, ok, capsys):
+def test_update_judges_the_board_as_status_does(fw_build, proto_ok, ok):
     m = BI.make_manifest(bytes(100), 7)
     st = P.HostStatus(state=int(P.HostState.HAS_HELLO), proto_ok=proto_ok)
     st.hello.fw_build = fw_build
     result = (f"kilo-body-result 1\noutcome: {'same' if ok else 'refused'}\n"
               f"image: build {m.build:08x} size {m.size} crc32 {m.crc32:08x}\nwhy: a reason\n").encode()
     hl = SimpleNamespace(status=lambda: st, card_file=lambda what: result)
-    assert cli_host._check_body_back(hl, m, time.monotonic() + 5) == (cli_host.EXIT_OK if ok else cli_host.EXIT_ERR)
-    said = cli_host.undriven_lines(cli_host.undriven(st, cli_host.card_result(hl)))
-    assert bool(said) == (not proto_ok) and set(said) <= set(capsys.readouterr().err.splitlines())
+    said = Report("update")
+    assert cli_host._check_body_back(hl, m, time.monotonic() + 5, said) == (cli_host.EXIT_OK if ok else cli_host.EXIT_ERR)
+    assert [s["step"] for s in said.steps] == (["BODY", "FLASH_CHECK"] if ok else ["OTHER_BODY"])
+    held = cli_host.undriven(st, cli_host.card_result(hl))
+    assert bool(held) == (not proto_ok) and said.steps[0].get("undriven") == held and said.steps[0]["body"] == f"{fw_build:08x}"
 
 
 def test_same_runs_across_the_clock_s_wrap():

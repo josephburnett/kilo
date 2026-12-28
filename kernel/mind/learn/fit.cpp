@@ -3,6 +3,7 @@
 #include <atomic>
 #include <map>
 #include <thread>
+#include "util/angle.h"
 
 namespace kilo {
 namespace learn {
@@ -162,8 +163,12 @@ Attitudes residuals(const Attitudes& read, const Attitudes& predicted) {
     constexpr double kMost = KILO_LOOP_FIT_TILT_MAX_DEG, kLost = KILO_LOOP_FIT_LOST_DEG;
     const Attitude& r = read[i];
     if (!r.any() || fabs(r.pitch) >= kMost || fabs(r.roll) >= kMost) continue;
-    const Attitude off = {r.pitch - predicted[i].pitch, r.roll - predicted[i].roll};
-    out.push_back({isfinite(off.pitch) ? off.pitch : kLost, isfinite(off.roll) ? off.roll : kLost});
+    if (!predicted[i].any()) {
+      out.push_back({kLost, kLost});
+      continue;
+    }
+    const PitchRoll<double> off = tilt_off_deg(r.pitch, r.roll, predicted[i].pitch, predicted[i].roll);
+    out.push_back({off.pitch, off.roll});
   }
   return out;
 }

@@ -507,14 +507,13 @@ void TrickPlayer::release(int64_t cur) {
 }
 
 // A reading is of its tick, as the keys are: when the mind read it says nothing of him.
-void TrickPlayer::watch_reading(const kilo_telemetry_t& t, int64_t tick, uint64_t now, int64_t cur, bool newest) {
+void TrickPlayer::watch_reading(const kilo_telemetry_t& t, int64_t tick, uint64_t now, int64_t cur) {
   const uint64_t play = tick > base_ ? (uint64_t)(tick - base_) * kTickUs : 0;
   watch::At at;
   at.tick = t.tick;
   at.ms = watch_clock(play) / 1000u;
   at.held_ms = (uint16_t)(play / 1000u - at.ms);
   at.keys_left = have_key_;
-  if (!newest) return watch_.aside(at, t);
   if (!watch_.read(at, t)) return;
   char a[12];
   switch (watch_.judged().action) {
@@ -621,7 +620,8 @@ void TrickPlayer::poll() {
   if (const int came = unread_n_; came != 0) {
     unread_n_ = 0;
     bool stopping = stopped();
-    for (int i = 0; i < came; i++) watch_reading(unread_[i].t, unread_[i].tick, now, cur, i + 1 == came);
+    for (int i = 0; i < came && step_ == Step::Playing && stopped() == stopping; i++)
+      watch_reading(unread_[i].t, unread_[i].tick, now, cur);
     if (step_ != Step::Playing || stopped() != stopping) return;  // the watch stopped it
     // Someone else's goal or a reflex took the joints without an event seen.
     if (!result_.off_balance && !stopping_ && stream_seen_ && reading_.t.mode != KILO_MODE_STREAM) return ended(kPreempted, now);

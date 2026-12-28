@@ -320,6 +320,13 @@ def own_checks(move: str) -> bool:
     return bool(core.lib().kr_own_checks(move.encode()))
 
 
+def tilt_off(pitch: float, roll: float, from_pitch: float, from_roll: float) -> tuple[float, float]:
+    """How far one attitude is from another (pitch, roll, deg, as TELEMETRY has them), the shorter way round (util/angle.h)."""
+    out = (C.c_double * 2)()
+    core.lib().kr_tilt_off(pitch, roll, from_pitch, from_roll, out)
+    return out[0], out[1]
+
+
 def nearest_posture(nose_up: float, roll: float) -> int:
     """The P.Posture whose attitude by the model is nearest a reading's."""
     return core.lib().kr_nearest_posture(nose_up, roll)

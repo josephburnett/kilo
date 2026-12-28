@@ -46,6 +46,7 @@
 #include "planner/model.h"
 #include "proto/kilo_protocol.h"
 #include "state/moment.h"
+#include "util/angle.h"
 
 namespace kilo {
 namespace state {
@@ -183,12 +184,6 @@ inline uint32_t stop_acts_us(const BodyModel& m) {
 }
 // The axes the board's balance corrects on this support (POSE support bits): bit 0 the roll, bit 1 the pitch.
 uint8_t balance_axes(uint8_t support);
-// An angle difference (a16) the shorter way round: -180 (exclusive) .. 180 degrees.
-inline int32_t wrap_a16(int32_t d) {
-  while (d > 180 * 16) d -= 360 * 16;
-  while (d <= -180 * 16) d += 360 * 16;
-  return d;
-}
 
 }  // namespace watch
 }  // namespace kilo

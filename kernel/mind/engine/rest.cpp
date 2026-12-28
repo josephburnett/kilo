@@ -1,6 +1,7 @@
 #include "engine/rest.h"
 #include "tricks/model.h"
 #include "engine/work.h"
+#include "util/angle.h"
 
 namespace kilo {
 namespace engine {
@@ -642,9 +643,7 @@ Room tilt_room(const BodyModel& m, Servos s, const Joints& j, const Rest& r) {
     real p1 = 0, r1 = 0;
     telemetry_any(m, t, &p1, &r1);
     real dv = w < 2 ? r1 - r0 : p1 - p0;
-    while (dv > 180) dv -= 360;
-    while (dv <= -180) dv += 360;
-    out.deg[w] = m_fabs(dv);
+    out.deg[w] = m_fabs(wrap_deg(dv));
   }
   return out;
 }
@@ -662,10 +661,8 @@ real landed_room(const BodyModel& m, Servos s, const Joints& j, const Rest& r, c
   telemetry_any(m, r, &p0, &r0);
   telemetry_any(m, end, &p1, &r1);
   real dv = way < 2 ? r1 - r0 : p1 - p0;
-  while (dv > 180) dv -= 360;
-  while (dv <= -180) dv += 360;
   Room on = tilt_room(m, s, j, end);
-  return m_fabs(dv) + on.deg[way];
+  return m_fabs(wrap_deg(dv)) + on.deg[way];
 }
 
 WorstLoad worst_load(const BodyModel& m, Servos s, const Joints& j, const Rest& r) {
@@ -727,19 +724,11 @@ void Along::add_load(const WorstLoad& w) {
 real telemetry_pitch(const BodyModel& m, const Rest& r) { return -r.pitch + m.imu_pitch_deg; }
 real telemetry_roll(const BodyModel& m, const Rest& r) { return r.roll + m.imu_roll_deg; }
 
-namespace {
-real wrap180(real a) {
-  while (a > 180) a -= 360;
-  while (a <= -180) a += 360;
-  return a;
-}
-}  // namespace
-
 void telemetry_any(const BodyModel& m, const Rest& r, real* pitch, real* roll) {
   // the world's up in the body frame: the third row of body -> world
   real ux = r.R[2][0], uy = r.R[2][1], uz = r.R[2][2];
   real p = degrees(m_atan2(-ux, m_sqrt(uy * uy + uz * uz))) + m.imu_pitch_deg;
-  *roll = wrap180(degrees(m_atan2(-uy, uz)) + m.imu_roll_deg);
+  *roll = wrap_deg(degrees(m_atan2(-uy, uz)) + m.imu_roll_deg);
   if (uz < 0) p = p > 0 ? 180 - p : -180 - p;  // attitude.cpp's reflection upside down
   *pitch = p;
 }

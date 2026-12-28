@@ -112,7 +112,7 @@ are the three of the watch (`watch/stages.h`), the two of the pack
 and a walk's five: its plan (`engine/solve.h`), how that has him sway and turn,
 how far he leans off it (`engine/sway.h`), the gyro's offset and the heading
 hold (`engine/heading.h`). So are the three of touch: where he should be if nobody touches
-him, and whether a move of his own is why he is not (`perception/touch.h`); how far he is off that; and
+him, and whether a move of his own, or a fall, is why he is not (`perception/touch.h`); how far he is off that; and
 what it is, tilted, picked up, tapped, petted or startled, with what he sees
 (`perception/percepts.h`).
 
@@ -140,8 +140,8 @@ signal; and he does not get up by himself until the two have agreed after all. H
 gyro's samples carry it on from a moment before, less the board's, and the
 accelerometer's up less it while he is still (`TILT_*`). The joints as the
 commands have them, less what the board puts out (`JOINTS_*`); where the
-head is, is one belief (`state/pose.h`), carried on a tick at a time as the board does
-it: driven by a stream's keys, else held, else in its posture. How a
+head is, is one belief (`state/pose.h`), carried on a tick at a time by the
+board's own code, compiled into the mind (`state/board_head.h`). How a
 picture should have moved by the gyro and the head, less how it did
 (`SIGHT_*`), on sight's core. What each source is off by, how noisy and how
 late it is, is `[sources]` in the model, each number measured or marked as
@@ -343,7 +343,13 @@ his nose while he lies comes through the same filter. Whether what is ahead
 comes at him (`perception/approach.h`) is judged there too: how fast the range
 closes, less what his own walk explains. While his own turning or tilting
 swings the sensor's beam, the readings are of different things and nothing is
-judged; that too is recorded (`APPROACH`).
+judged; that too is recorded (`APPROACH`). The bound he goes by is chosen; what the
+measured one says of the same is recorded beside it.
+
+How far one attitude is from another is worked out in one place (`util/angle.h`), for
+the percepts, the watch, the estimate and the learning: a roll closes at 180 degrees,
+and a pitch is reflected once he is upside down, so on his back and over a side the
+plain difference is wrong by up to a whole turn.
 
 No other file should hold a body number. `mind/tests/test_one_model.py` fails
 if one repeats a number of the model's outright. It does not see a number that

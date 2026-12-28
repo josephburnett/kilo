@@ -728,7 +728,7 @@ engine::PlanState SmallMaker::begin(const planner::BodyModel& model, const engin
   AliveMove m = AliveMove::kCount;
   for (int i = 0; i < (int)AliveMove::kCount; i++)
     if (str_eq(alive_move_name((AliveMove)i), a.name)) m = (AliveMove)i;
-  if (m == AliveMove::kCount || !engine::stands_or_sits(a.from)) return failed("no such small move");
+  if (m == AliveMove::kCount || !engine::stands_or_sits(a.from)) return failed(engine::NotMade(KILO_NOT_MADE_NO_SUCH_MOVE));
   rng_ = SeededRandom(a.seed);
   const bool standing = a.from.in(KILO_POSTURE_STAND);
   if (standing)
@@ -739,7 +739,7 @@ engine::PlanState SmallMaker::begin(const planner::BodyModel& model, const engin
     plan_sit(m, a.share);
   const tricks::Trick& t = standing ? stand_ : sit_;
   const char* problem = tricks::trick_problem(t);
-  return problem == nullptr ? made(t) : failed(problem);
+  return problem == nullptr ? made(t) : failed(engine::NotMade(KILO_NOT_MADE_BAD_TRICK, problem));
 }
 
 // A small move asked of its maker, from the posture and the head he holds; the dice go on from where it left them.

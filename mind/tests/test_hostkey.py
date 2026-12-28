@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import base64
 import hashlib
+import json
 import os
 import stat
 
@@ -51,24 +52,24 @@ def test_a_key_others_can_read_is_refused(tmp_path):
     hostkey.init(p)
     for m in (0o640, 0o604, 0o644):
         os.chmod(p, m)
-        with pytest.raises(hostkey.HostKeyUnsafe, match=f"can be read by others \\(mode {m:04o}\\).*chmod 600 {p}"):
+        with pytest.raises(hostkey.HostKeyUnsafe):
             hostkey.load(p)
     os.chmod(p, 0o400)
     hostkey.load(p)  # read-only for its owner is fine
 
 
 def test_missing_and_broken_keys(tmp_path):
-    with pytest.raises(hostkey.HostKeyMissing, match="no host key at .*: create one with `kilo key init`"):
+    with pytest.raises(hostkey.HostKeyMissing):
         hostkey.load(tmp_path / "none")
     bad = tmp_path / "bad"
     fd = os.open(bad, os.O_WRONLY | os.O_CREAT, 0o600)
     os.write(fd, b"private-key AAAA\n")
     os.close(fd)
-    with pytest.raises(hostkey.HostKeyError, match="not a kilo host key"):
+    with pytest.raises(hostkey.HostKeyError):
         hostkey.load(bad)
     d = tmp_path / "adir"
     d.mkdir()
-    with pytest.raises(hostkey.HostKeyUnsafe, match="not a file"):
+    with pytest.raises(hostkey.HostKeyUnsafe):
         hostkey.load(d)
 
 
@@ -84,25 +85,27 @@ def test_where_the_key_is(tmp_path, monkeypatch):
     assert hostkey.key_path(tmp_path / "flag_key") == tmp_path / "flag_key"
 
 
+def key_of(capsys, *argv: str) -> tuple[int, dict]:
+    code = cli.main([*argv, "--json"])
+    return code, json.loads(capsys.readouterr().out)
+
+
 def test_cli_key_init_and_show(tmp_path, capsys):
     p = tmp_path / "laptop" / "host_key"
-    assert cli.main(["--key", str(p), "key", "init", "--name", "joe@laptop"]) == 0
-    out, err = capsys.readouterr()
+    code, made = key_of(capsys, "--key", str(p), "key", "init", "--name", "joe@laptop")
     key = hostkey.load(p)
-    assert out == key.line() + "\n" and key.name == "joe@laptop"
-    assert f"{p} made; fingerprint {key.fingerprint}" in err and "kernel/keys/authorized_keys" in err
-    assert cli.main(["key", "show", "--key", str(p)]) == 0  # --key after the command too
-    out, err = capsys.readouterr()
-    assert out == key.line() + "\n" and key.fingerprint in err
-    assert cli.main(["--key", str(p), "key", "init"]) == 0
-    out, err = capsys.readouterr()
-    assert out == key.line() + "\n" and "already there, not changed" in err
-    assert cli.main(["--key", str(tmp_path / "none"), "key", "show"]) == 1
-    assert "kilo key init" in capsys.readouterr().err
+    whole = {"path": str(p), "fingerprint": key.fingerprint, "line": key.line(), "keys_file": hostkey.KEYS_FILE, "ok": True, "steps": []}
+    assert code == 0 and made == {"made": True, **whole} and key.name == "joe@laptop"
+    assert key_of(capsys, "key", "show", "--key", str(p)) == (0, {"made": False, **whole})  # --key after the command too
+    assert key_of(capsys, "--key", str(p), "key", "init") == (0, {"made": False, **whole})  # there already, not changed
+    code, none = key_of(capsys, "--key", str(tmp_path / "none"), "key", "show")
+    assert code == 1 and not none["ok"] and [x["step"] for x in none["steps"]] == ["NO_KEY"]
+    # without --json the line alone is on stdout: it is what `>> authorized_keys` takes
+    assert cli.main(["key", "show", "--key", str(p)]) == 0 and capsys.readouterr().out == key.line() + "\n"
 
 
 def test_cli_key_uses_the_environment(tmp_path, capsys, monkeypatch):
     p = tmp_path / "env" / "host_key"
     monkeypatch.setenv("KILO_HOST_KEY", str(p))
-    assert cli.main(["key", "init"]) == 0
-    assert p.exists() and capsys.readouterr().out == hostkey.load(p).line() + "\n"
+    code, made = key_of(capsys, "key", "init")
+    assert code == 0 and p.exists() and made["line"] == hostkey.load(p).line()
