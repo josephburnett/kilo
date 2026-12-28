@@ -82,6 +82,11 @@ board_clock = { code = "kernel/mind/cross/checks.cpp", doc = "when each reading 
 tilt_check = { code = "kernel/mind/cross/checks.cpp", doc = "the board's attitude against its own gyro and accelerometer", fn = "cross::tilt_check", id = 21, budget_us = 200, loop = true }
 joints_check = { code = "kernel/mind/cross/checks.cpp", doc = "what the board drives the joints to against the keys sent", fn = "cross::joints_check", id = 22, budget_us = 200, loop = true }
 sight_check = { code = "kernel/mind/cross/checks.cpp", doc = "how the picture moved against the gyro and the head", fn = "cross::sight_check", id = 23, budget_us = 500 }
+gyro_offset = { code = "kernel/mind/engine/heading.cpp", doc = "what the gyro reads about the up axis when nothing turns, learned while he is still between walks", fn = "engine::gyro_offset", id = 24, budget_us = 100, loop = true }
+walk_plan = { code = "kernel/mind/engine/solve.cpp", doc = "a walk's next tick: the clock, the feet, the weight over the ones that stay down", fn = "engine::walk_plan", id = 25, budget_us = 500, loop = true }
+walk_sway = { code = "kernel/mind/engine/sway.cpp", doc = "how that tick has him sway on his legs, turn and go", fn = "engine::walk_sway", id = 26, budget_us = 200, loop = true }
+walk_lean = { code = "kernel/mind/engine/sway.cpp", doc = "how far off the plan's feet he leans, its steady part taken off: what holds a lift or lands a foot early", fn = "engine::walk_lean", id = 27, budget_us = 100, loop = true }
+walk_hold = { code = "kernel/mind/engine/heading.cpp", doc = "the turn less the one the model says, and the trim that steers against it", fn = "engine::walk_hold", id = 28, budget_us = 100, loop = true }
 
 # What else makes one stream of others: a part of a program that does more than that. No stage: the mechanism does
 # not run it, it has no budget and no time of its own, and a recording cannot be played through it by itself.
@@ -91,7 +96,6 @@ pack_filter = { code = "body/src/core/battery.h", doc = "the pack's samples scal
 board_reference = { code = "body/src/core/balance.cpp", doc = "the attitude the board balances to: the keys' predictions, between them where the tick is" }
 board_balance = { code = "body/src/core/balance.cpp", doc = "the correction through the legs on the floor" }
 board_limits = { code = "body/src/core/arbiter.cpp", doc = "which joints a limit cut" }
-engine = { code = "kernel/mind/engine/solve.cpp", doc = "a walk's tick planned on the model" }
 percepts = { code = "kernel/mind/perception/percepts.cpp", doc = "what he feels and sees: near, tilted, picked up, tapped, petted, startled, and when each is over" }
 camera_now = { code = "kernel/mind/camera/camera.cpp", doc = "whether the camera sends pictures, or why not" }
 
@@ -102,7 +106,7 @@ PITCH = { kind = "belief", from = "imu_fusion", of = ["gyro", "IMU_RAW"], rec = 
 ROLL = { kind = "belief", from = "imu_fusion", of = ["gyro", "IMU_RAW"], rec = "RX", msg = "TELEMETRY", field = "roll", hz = 25, mind = ["mind/state/sensed.cpp", "mind/perception/stillness.cpp", "mind/watch/stages.cpp"], laptop = ["logs/watch.py", "logs/errors.py", "logs/learn.py"] }
 RATE_PITCH = { kind = "reading", from = "gyro", rec = "RX", msg = "TELEMETRY", field = "rate_pitch", hz = 25, mind = ["mind/watch/stages.cpp", "mind/perception/stillness.cpp", "mind/perception/percepts.cpp"], laptop = ["logs/errors.py", "logs/trickrec.py"] }
 RATE_ROLL = { kind = "reading", from = "gyro", rec = "RX", msg = "TELEMETRY", field = "rate_roll", hz = 25, mind = ["mind/watch/stages.cpp", "mind/perception/stillness.cpp", "mind/perception/percepts.cpp", "mind/tricks/gate.cpp"], laptop = ["logs/errors.py", "logs/trickrec.py"] }
-RATE_YAW = { kind = "reading", from = "gyro", rec = "RX", msg = "TELEMETRY", field = "rate_yaw", hz = 25, mind = ["mind/watch/stages.cpp", "mind/perception/stillness.cpp", "mind/perception/percepts.cpp", "mind/engine/walker.cpp"], laptop = ["mind/learn/travel.cpp", "mind/learn/wall.cpp"] }
+RATE_YAW = { kind = "reading", from = "gyro", rec = "RX", msg = "TELEMETRY", field = "rate_yaw", hz = 25, mind = ["mind/watch/stages.cpp", "mind/perception/stillness.cpp", "mind/perception/percepts.cpp", "mind/engine/heading.cpp"], laptop = ["mind/learn/travel.cpp", "mind/learn/wall.cpp"] }
 DISTANCE = { kind = "reading", from = "ultrasonic", rec = "RX", msg = "TELEMETRY", field = "dist_mm", hz = 25, mind = ["mind/guard/guard.cpp"], laptop = ["mind/learn/wall.cpp"] }
 BATTERY_MV = { kind = "belief", from = "pack_filter", of = ["BATTERY_RAW"], rec = "RX", msg = "TELEMETRY", field = "batt_mv", hz = 25, mind = ["mind/power/battery.cpp"], laptop = ["logs/battery.py", "logs/lowpack.py", "logs/learn.py", "core/run_card.cpp"] }
 BOARD_MODE = { kind = "belief", from = "board", rec = "RX", msg = "TELEMETRY", field = "mode", hz = 25, mind = ["mind/state/sensed.cpp", "mind/tricks/player.cpp", "mind/intent/intent.cpp"], laptop = ["logs/errors.py", "logs/lowpack.py", "logs/learn.py"] }
@@ -110,10 +114,10 @@ OWNERS = { kind = "belief", from = "board", rec = "RX", msg = "TELEMETRY", field
 BOARD_FLAGS = { kind = "belief", from = "board", rec = "RX", msg = "TELEMETRY", field = "flags", hz = 25, mind = ["mind/state/sensed.cpp", "mind/tricks/player.cpp"], laptop = ["logs/errors.py", "logs/learn.py", "logs/battery.py"] }
 LAST_RX_SEQ = { kind = "timing", from = "board", rec = "RX", msg = "TELEMETRY", field = "last_rx_seq", hz = 25, laptop = ["logs/board.py"] }
 LIMITED = { kind = "residual", from = "board_limits", of = ["POSE"], rec = "RX", msg = "TELEMETRY", field = "limited", hz = 25, laptop = ["logs/boot.py", "logs/decode.py"] }
-REF_PITCH = { kind = "prediction", from = "board_reference", of = ["POSE"], rec = "RX", msg = "TELEMETRY", field = "ref_pitch", hz = 25, mind = ["mind/engine/walker.cpp"], laptop = ["logs/errors.py", "logs/walkrec.py"] }
-REF_ROLL = { kind = "prediction", from = "board_reference", of = ["POSE"], rec = "RX", msg = "TELEMETRY", field = "ref_roll", hz = 25, mind = ["mind/engine/walker.cpp"], laptop = ["logs/errors.py", "logs/walkrec.py"] }
-CORR_PITCH = { kind = "command", from = "board_balance", of = ["PITCH", "RATE_PITCH", "REF_PITCH", "SUPPORT"], rec = "RX", msg = "TELEMETRY", field = "corr_pitch", hz = 25, mind = ["mind/engine/walker.cpp"], laptop = ["logs/errors.py", "logs/learn.py", "mind/learn/travel.cpp"] }
-CORR_ROLL = { kind = "command", from = "board_balance", of = ["ROLL", "RATE_ROLL", "REF_ROLL", "SUPPORT"], rec = "RX", msg = "TELEMETRY", field = "corr_roll", hz = 25, mind = ["mind/engine/walker.cpp"], laptop = ["logs/errors.py", "logs/learn.py", "mind/learn/travel.cpp"] }
+REF_PITCH = { kind = "prediction", from = "board_reference", of = ["POSE"], rec = "RX", msg = "TELEMETRY", field = "ref_pitch", hz = 25, laptop = ["logs/errors.py", "logs/walkrec.py"] }
+REF_ROLL = { kind = "prediction", from = "board_reference", of = ["POSE"], rec = "RX", msg = "TELEMETRY", field = "ref_roll", hz = 25, laptop = ["logs/errors.py", "logs/walkrec.py"] }
+CORR_PITCH = { kind = "command", from = "board_balance", of = ["PITCH", "RATE_PITCH", "REF_PITCH", "SUPPORT"], rec = "RX", msg = "TELEMETRY", field = "corr_pitch", hz = 25, laptop = ["logs/errors.py", "logs/learn.py", "mind/learn/travel.cpp"] }
+CORR_ROLL = { kind = "command", from = "board_balance", of = ["ROLL", "RATE_ROLL", "REF_ROLL", "SUPPORT"], rec = "RX", msg = "TELEMETRY", field = "corr_roll", hz = 25, laptop = ["logs/errors.py", "logs/learn.py", "mind/learn/travel.cpp"] }
 POSE_QUEUED = { kind = "timing", from = "board", rec = "RX", msg = "TELEMETRY", field = "pose_queued", hz = 25, laptop = ["logs/walkrec.py"] }
 SUPPORT = { kind = "belief", from = "board_reference", of = ["POSE"], rec = "RX", msg = "TELEMETRY", field = "support", hz = 25, mind = ["mind/state/sensed.cpp"], laptop = ["logs/errors.py", "logs/learn.py"] }
 TICK_LOAD = { kind = "timing", from = "board", rec = "RX", msg = "TELEMETRY", field = "tick_load", hz = 25, laptop = ["logs/analysis.py"] }
@@ -133,7 +137,7 @@ STATS = { kind = "timing", from = "board", rec = "RX", msg = "STATS", hz = 1, mi
 PCA_COUNTS = { kind = "command", from = "board", rec = "RX", msg = "PCA_COUNTS", hz = 0, laptop = ["logs/board.py"] }
 BOARD_LOG = { kind = "belief", from = "board", rec = "RX", msg = "LOG", hz = 0, laptop = ["logs/board.py"] }
 # --- what the mind sends the board
-POSE = { kind = "command", from = "engine", of = ["TICK", "PITCH", "ROLL", "REF_PITCH", "REF_ROLL", "CORR_PITCH", "CORR_ROLL"], rec = "TX", msg = "POSE", hz = 0, mind = ["mind/state/pose.cpp"], laptop = ["core/asked.cpp", "logs/watch.py", "logs/learn.py", "logs/walkrec.py"] }
+POSE = { kind = "command", from = "mind", rec = "TX", msg = "POSE", hz = 0, mind = ["mind/state/pose.cpp"], laptop = ["core/asked.cpp", "logs/watch.py", "logs/learn.py", "logs/walkrec.py"] }
 SET_POSTURE = { kind = "command", from = "mind", rec = "TX", msg = "SET_POSTURE", hz = 0, laptop = ["logs/boot.py", "logs/learn.py", "logs/states.py"] }
 SET_HEAD = { kind = "command", from = "mind", rec = "TX", msg = "SET_HEAD", hz = 0, mind = ["mind/state/pose.cpp"], laptop = ["mind/learn/wall.cpp"] }
 SET_BODY_POSE = { kind = "command", from = "mind", rec = "TX", msg = "SET_BODY_POSE", hz = 0, laptop = ["logs/board.py"] }
@@ -150,8 +154,8 @@ CAL_GET = { kind = "command", from = "mind", rec = "TX", msg = "CAL_GET", hz = 0
 PARAM_GET = { kind = "command", from = "mind", rec = "TX", msg = "PARAM_GET", hz = 0, laptop = ["logs/board.py"] }
 REBOOT = { kind = "command", from = "mind", rec = "TX", msg = "REBOOT", hz = 0, laptop = ["logs/board.py"] }
 # --- the mind's records
-PLAN = { kind = "prediction", from = "engine", of = ["TICK", "PITCH", "ROLL"], rec = "PLAN", hz = 0, laptop = ["core/replay.cpp", "logs/walkrec.py", "core/run_card.cpp"] }
-PLANNER = { kind = "residual", from = "engine", of = ["PITCH", "ROLL", "REF_PITCH", "REF_ROLL"], rec = "PLANNER", hz = 0, laptop = ["logs/walkrec.py", "core/run_card.cpp"] }
+PLAN = { kind = "command", from = "walk_plan", of = ["WALK_ASK", "HEADING", "LEAN", "PLAN"], rec = "PLAN", hz = 0, slot = "engine::Solver", mind = ["mind/engine/walker.cpp", "mind/engine/sway.cpp", "mind/engine/heading.cpp"], laptop = ["core/replay.cpp", "logs/walkrec.py", "core/run_card.cpp"] }
+PLANNER = { kind = "residual", from = "walk_plan", of = ["WALK_ASK", "HEADING", "LEAN", "PLAN"], rec = "PLANNER", hz = 0, slot = "engine::Solver", laptop = ["logs/walkrec.py", "core/run_card.cpp"] }
 MARK = { kind = "belief", from = "mind", rec = "MARK", hz = 0, laptop = ["core/recording.cpp"] }
 LOG = { kind = "belief", from = "mind", rec = "LOG", hz = 1, laptop = ["logs/boot.py", "logs/events.py", "logs/index.py"] }
 RUN = { kind = "belief", from = "mind", rec = "RUN", hz = 0, laptop = ["logs/flight.py", "recordings.py"] }
@@ -227,6 +231,12 @@ TILT_EXPECTED = { kind = "prediction", from = "tilt_check", of = ["PITCH", "ROLL
 TILT_RESIDUAL = { kind = "residual", from = "tilt_check", of = ["PITCH", "ROLL", "RATE_PITCH", "RATE_ROLL", "RATE_YAW", "IMU_RAW", "BOARD_CLOCK"], rec = "TILT_RESIDUAL", hz = 2.5, slot = "cross::Tilt", laptop = ["logs/sources.py", "logs/stages.py"] }
 JOINTS_EXPECTED = { kind = "prediction", from = "joints_check", of = ["JOINTS", "BOARD_FLAGS", "POSE", "SET_HEAD"], rec = "JOINTS_EXPECTED", hz = 0, slot = "cross::JointsOff", laptop = ["logs/stages.py"] }
 JOINTS_RESIDUAL = { kind = "residual", from = "joints_check", of = ["JOINTS", "BOARD_FLAGS", "POSE", "SET_HEAD"], rec = "JOINTS_RESIDUAL", hz = 0, slot = "cross::JointsOff", laptop = ["logs/sources.py", "logs/stages.py"] }
+# a walk's loops: what was asked, what it has him do (SWAY), how far off he is (LEAN, HEADING) and what answers it
+WALK_ASK = { kind = "command", from = "mind", rec = "WALK_ASK", hz = 0, slot = "engine::Asked", mind = ["mind/engine/solve.cpp"], laptop = ["core/replay.cpp"] }
+SWAY = { kind = "prediction", from = "walk_sway", of = ["PLAN", "SWAY"], rec = "SWAY", hz = 0, slot = "engine::Sway", mind = ["mind/engine/walker.cpp", "mind/engine/heading.cpp"], laptop = ["logs/stages.py"] }
+LEAN = { kind = "residual", from = "walk_lean", of = ["RESIDUAL", "SWAY", "LEAN"], rec = "LEAN", hz = 0, slot = "engine::Lean", mind = ["mind/engine/solve.cpp"], laptop = ["logs/stages.py"] }
+GYRO_OFFSET = { kind = "belief", from = "gyro_offset", of = ["RATE_YAW", "BOARD_MODE", "STILL", "GYRO_OFFSET"], rec = "GYRO_OFFSET", hz = 0, slot = "engine::GyroBias", mind = ["mind/engine/heading.cpp"], laptop = ["logs/stages.py"] }
+HEADING = { kind = "residual", from = "walk_hold", of = ["RATE_YAW", "BOARD_MODE", "GYRO_OFFSET", "PLAN", "SWAY", "HEADING"], rec = "HEADING", hz = 0, slot = "engine::HeadingHold", mind = ["mind/engine/solve.cpp"], laptop = ["logs/stages.py"] }
 PATH = { kind = "prediction", from = "mind", rec = "PATH", hz = 0, slot = "watch::Path", mind = ["mind/watch/stages.cpp"], laptop = ["core/replay.cpp"] }
 WAY = { kind = "prediction", from = "mind", rec = "WAY", hz = 0, mind = ["mind/watch/stages.cpp"], laptop = ["core/replay.cpp", "core/run_card.cpp"] }
 EXPECTED = { kind = "prediction", from = "play_expect", of = ["PATH", "TICK", "ROLL", "PITCH", "EXPECTED"], rec = "EXPECTED", hz = 0, slot = "watch::Expected", mind = ["mind/watch/stages.cpp"], laptop = ["core/replay.cpp", "logs/events.py", "logs/stages.py", "logs/watch.py", "logs/trickrec.py", "core/run_card.cpp"] }

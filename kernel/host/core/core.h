@@ -317,6 +317,9 @@ int kc_replay_moved(const kc_replay* r, uint8_t* motion, uint8_t* blocks);
 // 1: the record just fed was an EXPECTED, whose path and reading came before it: what the watch makes of it, as the
 // payloads of the EXPECTED, RESIDUAL and JUDGED records.
 int kc_replay_watched(const kc_replay* r, uint8_t* expected, uint8_t* residual, uint8_t* judged);
+// What the stages of a walk made at the record just fed, as the payloads of the records they are; the answer says which:
+// 1 a LEAN's, 2 a HEADING's, 4 a PLAN's with its SWAY, 8 a GYRO_OFFSET's. 0: none (or a walk whose WALK_ASK is not there).
+int kc_replay_walked(const kc_replay* r, uint8_t* lean, uint8_t* heading, uint8_t* plan, uint8_t* sway, uint8_t* offset);
 // Who has the body as the arbiter has it after the last record fed (state/owner.h). 1: the record told it something.
 // ruled: something was asked in it, refused (why not empty: enum key_reason and the words) or not.
 struct kc_owner {

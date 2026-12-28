@@ -47,6 +47,10 @@
 // kHaltSquareMm from home steps there, the body levels, done. A gait change
 // goes through home (the legs step home, then the new gait starts).
 //
+// As a stage (walk_plan): what was asked (Asked), the heading hold's trim, how far he leans (engine/sway.h Lean) and the
+// solver as it was in, the solver one tick on out. The solver is all it carries, so the same tick can be planned again:
+// the quick stop does, and the laptop over a recording.
+//
 // Fixed-size state, no heap. Copyable (the walker keeps copies for the quick stop).
 #ifndef KILO_MIND_ENGINE_SOLVE_H
 #define KILO_MIND_ENGINE_SOLVE_H
@@ -56,6 +60,9 @@
 #include "planner/model.h"
 
 namespace kilo {
+namespace state {
+struct Body;
+}
 namespace engine {
 
 using planner::Attitude;
@@ -109,6 +116,15 @@ struct SolverConfig {
   bool lean = true;         // false: no weight target (the feet's path only)
 };
 
+// What is asked of a walk. The same asked twice changes nothing.
+struct Asked {
+  const Gait* gait = &default_gait();
+  Direction direction = Direction::Forward;
+  real speed_mm_s = 0;
+  real steer = 0, cadence = 0;  // Solver::set_steer, set_cadence
+  bool stop = false, halt = false;
+};
+
 struct SolverStats {
   uint32_t holds;    // ticks the gate held a lift
   uint32_t catches;
@@ -125,6 +141,7 @@ class Solver {
   // A new walk from four feet at home. speed < 0: the gait's default; start_height < 0: STANCE's.
   void start(const Gait& g, Direction d, real speed_mm_s, uint32_t tick, real start_height = -1, real steer = 0,
              real cadence = 0);
+  void start(const Asked& a, uint32_t tick) { start(*a.gait, a.direction, a.speed_mm_s, tick, -1, a.steer, a.cadence); }
   void set_speed(real speed_mm_s);
   void set_direction(Direction d);
   void set_steer(real steer);
@@ -142,6 +159,7 @@ class Solver {
     err_[0] = err_pitch;
     err_[1] = err_roll;
   }
+  void ask(const Asked& a);
   const TickPlan& next();
 
   Timing timing() const { return engine::timing(*gait_, speed_mm_s_, direction_, cadence_, trim_); }
@@ -272,6 +290,11 @@ class Solver {
   real prev_x_[kLegs] = {}, prev_z_[kLegs] = {};  // the last tick's planned feet
   bool has_prev_feet_ = false;
 };
+
+class HeadingHold;
+struct Lean;
+void walk_plan(const state::Body& body, const Asked& asked, const HeadingHold& heading, const Lean& lean, const Solver& before,
+               Solver* out);
 
 }  // namespace engine
 }  // namespace kilo

@@ -102,8 +102,11 @@ of its own, and its output reaches the loop through a queue neither side
 waits at. Only the loop writes the recording. What he is and his battery
 (`state/sensed.h`, `power/battery.h`) are stages of the control loop itself:
 each reading of the board goes through both before anything acts on it. So
-are the three of the watch (`watch/stages.h`) and the arbiter
-(`state/owner.h`), which says who has the body.
+are the three of the watch (`watch/stages.h`), the arbiter
+(`state/owner.h`), which says who has the body, and a walk's five: its plan
+(`engine/solve.h`), how that has him sway and turn, how far he leans off it
+(`engine/sway.h`), the gyro's offset and the heading hold
+(`engine/heading.h`).
 
 A stage is handed the model's numbers with its inputs. So `python -m kilo.logs
 stages FILE` runs the same code over a recording, says where it now gives
@@ -125,8 +128,8 @@ measures each lag again (`kernel/mind/learn/lag.h`: one way for every pair);
 `refresh` says when a lag is no longer the model's.
 
 What makes a stream without being run this way is listed in the table as a
-part, not a stage: the walking engine, the camera's state, and the board's
-own fusion and balance.
+part, not a stage: the camera's state, and the board's own fusion and
+balance.
 
 The state estimate's stage makes several streams at once: his posture
 (`POSTURE`), how still he is (`STILL`), how far off what is ahead of him is and
@@ -467,10 +470,17 @@ Every move takes the same path, whoever asked for it.
    of its own.
 
    After a stop the watch follows the way down, not the move that was left,
-   and stops nothing more. A walk is compared and never stopped by the watch:
-   the plan has his pitch but not the roll of his rocking on two feet, so the
-   roll is recorded as not predicted, with how far he was from where he
-   began. When a move starts, the log names any frame that turns him faster
+   and stops nothing more. A walk is compared too. The attitude of its feet
+   is not his: on two feet he falls until the next ones take him. So the
+   model has him as a body on four legs that spring and give
+   (`engine/sway.h`), and each tick of the plan says how he sways, turns and
+   goes on them. The watch takes the reading less that, judges it by the
+   rules a move is judged by and records what they say; it never stops a walk.
+   What acts on a walk is the same difference put back on the attitude of the
+   feet: past one bound no foot lifts, and past another, toward a foot in the
+   air, that foot lands at once (`[loops.walk]`). His turn is a loop of its
+   own, the heading hold: the turn the model says, the gyro's less it, a trim
+   of the strides against it. When a move starts, the log names any frame that turns him faster
    than the board's balance can follow (50 degrees a second).
 6. **Log.** Every move leaves a log line saying how far off the model it
    got, the peak servo load and the least margin from the tipping edge the model
@@ -705,7 +715,7 @@ behaviour, then the idle moves.
   sentences, marked as made; it is the only place that reads sentences.
   What the mind decides costs 40 to 100 bytes a second while he moves.
   The watch's records cost about 1.6 kB a second while a move
-  plays and 2.1 kB a second in a walk (0.05 of it the stages' timing), the
+  plays and 7 kB a second in a walk (0.05 of it the stages' timing), the
   path 19 bytes and 38 for each of its keys at the start of a move, and
   the loop's 0.1 kB a second, against 4 to 5 kB a second for the rest of the
   recording. Every record carries the Pi's time when it was written; a

@@ -9,10 +9,9 @@
 // Each records what it was given and what the stages made of it as it happens (watch/records.h: PATH and its WAYs;
 // EXPECTED, RESIDUAL, JUDGED a reading), straight into the flight recorder: nothing waits, nothing is lost here.
 //
-// The walks are followed too, and never stopped here: the plan has the attitude of the feet's plane but not the
-// rock of the two-foot phases, so the roll is not predicted and there is no room; the residual is what a
-// prediction can be fitted to. What acts on a walk: the lift gate and the early landing (engine/solve.h) and the
-// board's fall reflex.
+// A walk is followed too, by the sway the model has of it (engine/sway.h), and judged by the same rules; what they say
+// is recorded and stops nothing. What acts on a walk: the lift that waits and the foot that lands early, on the same
+// residual (engine/sway.h walk_lean, engine/solve.h), and the board's fall reflex.
 #ifndef KILO_MIND_WATCH_WATCH_H
 #define KILO_MIND_WATCH_WATCH_H
 #include <stdint.h>

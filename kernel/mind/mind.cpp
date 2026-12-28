@@ -36,7 +36,7 @@ Mind::Mind(Serial& serial, Clock& clock, Log& platform_log, Listener* listener, 
       host_(listener != nullptr ? *listener : no_listener_, link_, clock, log_, log_, cfg.mind_build),
       loop_(clock, kilo_.body, loop_notes_),
       move_watch_(clock, loop_, &recorder_),
-      walker_(link_, clock, log_, kilo_.body, kilo_.now.sensed.still, move_watch_),
+      walker_(link_, clock, log_, kilo_.body, kilo_.now.sensed, loop_, move_watch_),
       player_(link_, clock, log_, kilo_.body, kilo_.now.sensed.still, move_watch_),
       req_(link_, walker_, player_, kilo_.now.reading, kilo_.now.want, kilo_.now.owner, loop_, log_),
       body_(*this),
@@ -1194,12 +1194,16 @@ void Mind::metric_line(uint32_t i, char* out, uint32_t n) {
           format(out, n, "card_calls: core=%u loop=%u loop_max_us=%u", (unsigned)saver_->core_calls(),
                  (unsigned)saver_->loop_calls(), (unsigned)saver_->loop_max_us());
       } else if (i == 15 + power::Sleep::kMetricLines) {
-        len = format(out, n, "loop_stages:");
+        // the control loop's: the slowest run of any, and each that went over its budget (TIMES has them all)
+        uint8_t slowest = 0;
+        uint32_t most = 0;
+        for (uint8_t k = 0; k < streams::kStages; k++)
+          if (streams::kLoop[k] && loop_ledger_.stage(k).max_us >= most) slowest = k, most = loop_ledger_.stage(k).max_us;
+        len = format(out, n, "loop_stages: slowest=%s max_us=%u", kilo_stage_name(slowest), (unsigned)most);
         for (uint8_t k = 0; k < streams::kStages && len < n; k++) {
-          if (!streams::kLoop[k]) continue;
           const stream::Ledger::Stage& s = loop_ledger_.stage(k);
-          len += format(out + len, n - len, " %s=%u over=%u max_us=%u", kilo_stage_name(k), (unsigned)s.runs,
-                        (unsigned)s.over, (unsigned)s.max_us);
+          if (!streams::kLoop[k] || s.over == 0) continue;
+          len += format(out + len, n - len, " %s_over=%u", kilo_stage_name(k), (unsigned)s.over);
         }
       } else if (i == 16 + power::Sleep::kMetricLines) {
         // the stages of sight: each one's runs, those over its budget, those skipped, the slowest; and the

@@ -106,9 +106,12 @@ QUANTITIES: dict[str, Q] = {
     "way_roll": Q("way down", "deg", "a landing's or a way back's roll", (
         "model.servo_lag_ms", "model.servo_tau_ms", "model.correction.com_dy_mm"), (
         (12, "The predictor's legs do not give"),)),
-    "walk_nose_up": Q("walk pose", "deg", "a walk's nose up against the plan's", (
+    "walk_nose_up": Q("walk pose", "deg", "a walk's nose up against the model's sway", (
         "model.correction.imu_pitch_deg", "model.correction.servo_give"), (
-        (18, "The plan predicts no swing"), (3, "Tilt sensor offset, and what held poses keep"))),
+        (18, "The board is not told of the sway"), (3, "Tilt sensor offset, and what held poses keep"))),
+    "walk_roll": Q("walk pose", "deg", "a walk's roll against the model's sway", (
+        "model.correction.imu_roll_deg", "model.correction.com_dy_mm", "model.sway.leg_stiffness_g_s2", "model.sway.leg_damping_g_s"), (
+        (18, "The board is not told of the sway"), (16, "He pulls to the left"))),
     "past_room": Q("room", "deg", "how far past the room to tip the stop's reading went", (
         "model.correction.com_dz_mm", "model.correction.com_dy_mm", "model.foot_r_mm"), (
         (2, "Height of the centre of mass"), (24, "What the balance cannot take back"), (20, "Tipping margin"))),
@@ -132,10 +135,10 @@ QUANTITIES: dict[str, Q] = {
         (19, "The heading hold assumes the feet deliver the whole stride"))),
     "walk_roll_swing": Q("walk swing", "deg", "a walk's roll swing per step cycle (against the plan's own)", (
         "model.correction.servo_give", "model.servo_lag_ms", "model.servo_tau_ms"), (
-        (18, "The plan predicts no swing"), (11, "Each servo's own behaviour, and the sway"))),
+        (18, "The board is not told of the sway"), (11, "Each servo's own behaviour, and the sway"))),
     "walk_nose_up_swing": Q("walk swing", "deg", "a walk's nose-up swing per step cycle (against the plan's own)", (
         "model.correction.servo_give", "model.servo_lag_ms", "model.servo_tau_ms"), (
-        (18, "The plan predicts no swing"), (11, "Each servo's own behaviour, and the sway"))),
+        (18, "The board is not told of the sway"), (11, "Each servo's own behaviour, and the sway"))),
     "trot_rock": Q("walk swing", "deg", "the tip a straight trot's diagonals end with", (
         "model.travel.trot_rock_extra_ms",), ((17, "The trot's rock"),)),
     "ground_frac": Q("ground", "frac", "a walk's ground travel toward a wall, a share of the feet's", (

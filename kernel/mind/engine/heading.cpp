@@ -1,4 +1,6 @@
 #include "engine/heading.h"
+#include "engine/sway.h"
+#include "state/kilo.h"
 
 namespace kilo {
 namespace engine {
@@ -50,14 +52,8 @@ real wheels_dps(const planner::BodyModel& m, real v) {
   return m.track_mm > 0 ? 2 * v / m.track_mm * ((real)180.0 / kPi) : 0;
 }
 
-static int gait_of(const Gait& g) {
-  for (int i = 0; i < kGaits; i++)
-    if (&kGaitTable[i] == &g) return i;
-  return 0;
-}
-
 real straight_gain_dps(const planner::BodyModel& m, const Gait& g, real v) {
-  return model_wheel_share(m, gait_of(g), Motion::Straight) * wheels_dps(m, v);
+  return model_wheel_share(m, gait_index(g), Motion::Straight) * wheels_dps(m, v);
 }
 
 real model_wheel_share(const planner::BodyModel& m, int gait, Motion mo) {
@@ -85,7 +81,7 @@ HoldPlan hold_plan(const Solver& s) {
     p.gain_dps = straight_gain_dps(m, s.gait(), tm.speed_mm_s);
     p.hold = moving && s.steer() == 0 && p.gain_dps > 0;
   } else if (p.motion == Motion::Turn) {
-    real frac = model_wheel_share(m, gait_of(s.gait()), Motion::Turn);
+    real frac = model_wheel_share(m, gait_index(s.gait()), Motion::Turn);
     real full = frac * wheels_dps(m, kTurnFrac * tm.speed_mm_s);
     p.gain_dps = full;
     p.hold = moving && full > 0;
@@ -100,20 +96,20 @@ HoldPlan hold_plan(const Solver& s) {
   return p;
 }
 
-void HeadingHold::start(real own_dps) {
-  heading_ = target_ = ef_ = 0;
-  learned_ = clamp(own_dps, -kOwnMaxDps, kOwnMaxDps);
-  trim_ = rate_ = gain_ = 0;
-  motion_ = Motion::Straight;
-  holding_ = bound_ = false;
-  held_s_ = settled_s_ = settled_deg_ = settled_plan_deg_ = 0;
+HeadingHold::HeadingHold(const planner::BodyModel& model) {
+  for (int g = 0; g < kGaits; g++)
+    for (int mo = 0; mo < 2; mo++) own_[g][mo] = model_own_dps(model, g, (Motion)mo);
 }
 
-void HeadingHold::relearn(real own_dps) {
-  learned_ = clamp(own_dps, -kOwnMaxDps, kOwnMaxDps);
-  holding_ = false;
-  target_ = heading_;
-  ef_ = 0;
+void HeadingHold::start() {
+  if (key_ >= 0) own_[key_ / 2][key_ % 2] = learned_;
+  key_ = -1;
+  read_ = has_tick_ = false;
+  expected_ = off_ = 0;
+  heading_ = target_ = ef_ = 0;
+  learned_ = trim_ = rate_ = gain_ = 0;
+  motion_ = Motion::Straight;
+  holding_ = bound_ = false;
   held_s_ = settled_s_ = settled_deg_ = settled_plan_deg_ = 0;
 }
 
@@ -143,8 +139,20 @@ void HeadingHold::add(real yaw_dps, real dt_s) {
   if (!pinned) learned_ = clamp(learned_ + dl, -kOwnMaxDps, kOwnMaxDps);
 }
 
-void HeadingHold::apply(Solver& s) {
+void HeadingHold::apply(const Solver& s) {
   HoldPlan p = hold_plan(s);
+  // the own turn of the gait the solver walks now and of its motion (a gait change under way keeps the old one until
+  // the new gait starts: through home, no hold meanwhile)
+  const int key = gait_index(s.gait()) * 2 + (int)p.motion;
+  if (key != key_) {
+    if (key_ >= 0) own_[key_ / 2][key_ % 2] = learned_;
+    key_ = key;
+    learned_ = clamp(own_[key / 2][key % 2], -kOwnMaxDps, kOwnMaxDps);
+    holding_ = false;
+    target_ = heading_;
+    ef_ = 0;
+    held_s_ = settled_s_ = settled_deg_ = settled_plan_deg_ = 0;
+  }
   motion_ = p.motion;
   gain_ = p.gain_dps;
   filter_s_ = m_max(kErrFilterMinS, p.cycle_s * kErrFilterCycles);
@@ -166,7 +174,6 @@ void HeadingHold::apply(Solver& s) {
     trim_ = clamp(-(learned_ + kp * ef_) / gain_, -kTrimMax, kTrimMax);
   }
   if (m_fabs(trim_) >= kTrimMax - (real)1e-4) bound_ = true;
-  s.set_trim(trim_);
 }
 
 bool HeadingHold::settled_rate(real* dps, real* plan_dps) const {
@@ -174,6 +181,34 @@ bool HeadingHold::settled_rate(real* dps, real* plan_dps) const {
   *dps = settled_deg_ / settled_s_;
   if (plan_dps != nullptr) *plan_dps = settled_plan_deg_ / settled_s_;
   return true;
+}
+
+void gyro_offset(const state::Body&, const state::Reading& reading, const state::Sensed& still, const GyroBias& before,
+                 GyroBias* out) {
+  *out = before;
+  out->add(from_a16((real)reading.t.rate_yaw), still.still.still(perception::Still::Level) && reading.t.mode == KILO_MODE_IDLE);
+}
+
+void walk_hold(const state::Body&, const state::Reading& reading, const GyroBias& offset, const Solver& plan, const Sway& sway,
+               const HeadingHold& before, HeadingHold* out) {
+  *out = before;
+  out->read_ = false;
+  out->tick_ = reading.t.tick;
+  if (reading.count != 0 && reading.t.mode == KILO_MODE_STREAM) {
+    const uint16_t since = (uint16_t)(reading.t.tick - before.counted_);  // ticks since the last one counted
+    const bool first = !before.has_tick_, later = first || (since != 0 && since < 0x8000);
+    if (later) {
+      const real yaw = from_a16((real)reading.t.rate_yaw) - offset.bias();
+      const int64_t ticks = first ? 1 : since > kLostTicksMax ? kLostTicksMax : since;  // (readings lost)
+      out->read_ = true;
+      out->expected_ = sway.turn_dps + before.learned_;
+      out->off_ = yaw - out->expected_;
+      out->add(yaw, (real)ticks * kTickS);
+    }
+    out->counted_ = reading.t.tick;
+    out->has_tick_ = true;
+  }
+  out->apply(plan);
 }
 
 }  // namespace engine

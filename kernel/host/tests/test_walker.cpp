@@ -60,9 +60,9 @@ struct Rig : LinkListener {
   FakeClock clock;
   CaptureLog log;
   SerialLink link{serial, clock, log};
-  perception::Stillness still{ModelNumbers()};
+  state::Sensed sensed{kBody, kBody.numbers};
   WatchRig watch{clock, kBody};
-  Walker walker{link, clock, log, kBody, still, watch};
+  Walker walker{link, clock, log, kBody, sensed, watch.runner, watch};
   uint8_t body_seq = 0;
   uint16_t tick = 50;
   uint8_t epoch = 3;
@@ -91,7 +91,7 @@ struct Rig : LinkListener {
     return !walker.active() && !walker.ended_ok() && ends.walks == std::vector<uint8_t>{reason};
   }
   void on_telemetry(const kilo_telemetry_t& t) override {
-    still.on_telemetry(link.state().telemetry_at_us, t);
+    sensed.still.on_telemetry(link.state().telemetry_at_us, t);
     walker.on_telemetry(t);
   }
   void on_event(const kilo_event_t& e) override { walker.on_event(e); }
@@ -438,19 +438,21 @@ void test_turn_in_place_hold() {
   CHECK(r.walker.learned_own(*g.gait, Motion::Turn) < (real)KILO_MODEL_TRAVEL_WALK_TURN_YAW_DPS - (real)0.3);
 }
 
-// The watch follows a walk: the plan's pitch is predicted, the roll (the rock is not in the plan) said not to be, the
-// residual there on both; however far he rolls it asks for nothing, and it lets go when the walk is over.
+// The watch follows a walk by the model's sway, both axes predicted, the residual there on both. A roll past what he
+// stands on is judged by the rules a play is, and the rule named; however far he rolls it asks for nothing, and it lets
+// go when the walk is over.
 void test_the_watch_compares_the_walk_and_stops_nothing() {
   Rig r;
   r.up();
   r.walk();
   r.run_ms(600);
   CHECK(r.watch.path().move == KILO_WATCH_MOVE_WALK && r.watch.readings() > 10);
-  CHECK(r.watch.expected().any && r.watch.expected().predicted[watch::kPitch] && !r.watch.expected().predicted[watch::kRoll]);
+  CHECK(r.watch.expected().any && r.watch.expected().predicted[watch::kPitch] && r.watch.expected().predicted[watch::kRoll]);
+  CHECK((r.watch.judged().flags & KILO_JUDGED_FLAGS_WATCHED) != 0 && r.watch.judged().rule == KILO_WATCH_RULE_NONE);
   r.roll = -40 * 16;
   r.run_ms(200);
   CHECK(r.watch.off().off[watch::kRoll] < -30 * 16);
-  CHECK(r.watch.judged().action == KILO_WATCH_ACTION_NONE && r.watch.judged().flags == 0 && r.walker.active());
+  CHECK(r.watch.judged().action == KILO_WATCH_ACTION_NONE && r.watch.judged().rule == KILO_WATCH_RULE_ROOM && r.walker.active());
   r.event(KILO_EVENT_FELL, 0);
   r.run_ms(100);
   uint32_t n = r.watch.readings();

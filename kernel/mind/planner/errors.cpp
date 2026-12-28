@@ -11,42 +11,6 @@ static real round2(double v) {
   return (real)((double)i / 100.0);
 }
 
-void ErrorTracker::reset() {
-  head_ = 0;
-  count_ = 0;
-  n_ = 0;
-  offset_ = {0, 0};
-}
-
-Attitude ErrorTracker::add(int64_t tick, int16_t pitch, int16_t roll, int16_t ref_pitch, int16_t ref_roll,
-                           int16_t corr_pitch, int16_t corr_roll, const Attitude* ref) {
-  ErrorSample s;
-  s.tick = tick;
-  s.mp = from_a16((real)pitch);
-  s.mr = from_a16((real)roll);
-  if (ref == nullptr) {
-    s.rp = from_a16((real)ref_pitch);
-    s.rr = from_a16((real)ref_roll);
-  } else {
-    s.rp = ref->pitch;
-    s.rr = ref->roll;
-  }
-  s.cp = from_a16((real)corr_pitch);
-  s.cr = from_a16((real)corr_roll);
-  if (count_ < kErrWindowTicks) {
-    ring_[(head_ + count_) % kErrWindowTicks] = s;
-    count_++;
-  } else {  // full: the oldest goes
-    ring_[head_] = s;
-    head_ = (head_ + 1) % kErrWindowTicks;
-  }
-  real ep = s.mp - s.rp, er = s.mr - s.rr;
-  n_++;
-  real a = m_max(alpha_, (real)1.0 / (real)n_);
-  offset_ = {offset_.pitch + (ep - offset_.pitch) * a, offset_.roll + (er - offset_.roll) * a};
-  return {ep - offset_.pitch, er - offset_.roll};
-}
-
 bool estimate(const ErrorSamples& s, ErrorEstimate* out) {
   const int n = s.n;
   if (n < kErrMinSamples) return false;

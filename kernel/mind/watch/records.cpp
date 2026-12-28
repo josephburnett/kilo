@@ -14,7 +14,8 @@ kilo_rec_path_t path_record(const Path& p, bool fresh) {
   r.n = p.n;
   r.flags = (uint8_t)(bits(p.predicted[kRoll], KILO_PATH_FLAGS_ROLL, p.predicted[kPitch], KILO_PATH_FLAGS_PITCH) |
                       bits(p.rooms, KILO_PATH_FLAGS_ROOMS, p.may_hold, KILO_PATH_FLAGS_MAY_HOLD) |
-                      bits(p.cut, KILO_PATH_FLAGS_CUT, fresh, KILO_PATH_FLAGS_FRESH));
+                      bits(p.cut, KILO_PATH_FLAGS_CUT, fresh, KILO_PATH_FLAGS_FRESH) |
+                      (p.answered ? KILO_PATH_FLAGS_ANSWERED : 0));
   r.own_band = p.own_band;
   r.watch_from_ms = p.watch_from_us / 1000u;
   r.watch_until_ms = p.watch_until_us / 1000u;
@@ -50,6 +51,7 @@ void begin_path(const kilo_rec_path_t& r, Path* out) {
   out->rooms = (r.flags & KILO_PATH_FLAGS_ROOMS) != 0;
   out->may_hold = (r.flags & KILO_PATH_FLAGS_MAY_HOLD) != 0;
   out->cut = (r.flags & KILO_PATH_FLAGS_CUT) != 0;
+  out->answered = (r.flags & KILO_PATH_FLAGS_ANSWERED) != 0;
   out->own_band = r.own_band;
   out->watch_from_us = r.watch_from_ms * 1000u;
   out->watch_until_us = r.watch_until_ms * 1000u;
@@ -120,11 +122,6 @@ kilo_rec_judged_t judged_record(const At& at, const Judged& j) {
   r.room_pitch = j.room[kPitch];
   return r;
 }
-
-uint16_t plan_tick(const BodyModel& m, uint16_t reading_tick) {
-  return (uint16_t)(reading_tick - servo_dead_us(m) / (KILO_TICK_MS * 1000u));
-}
-int16_t walk_pitch(const BodyModel& m, int16_t plan_a16) { return (int16_t)(plan_a16 + planner::round_i(m.imu_pitch_deg * 16)); }
 
 }  // namespace watch
 }  // namespace kilo

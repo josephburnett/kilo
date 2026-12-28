@@ -70,7 +70,7 @@ void expect(const state::Body& body, const Path& path, const At& at, const state
     out->start[kRoll] = reading.t.roll;
     out->start[kPitch] = reading.t.pitch;
   }
-  const uint32_t dead = servo_dead_us(body), us = at.us(), play_us = at.play_us(), x = us > dead ? us - dead : 0;
+  const uint32_t dead = path.answered ? 0 : servo_dead_us(body), us = at.us(), play_us = at.play_us(), x = us > dead ? us - dead : 0;
   real now[2] = {};
   uint8_t seg = 0;
   out->any = path_at(path, out->start, x, kRoll, &now[kRoll], &seg) && path_at(path, out->start, x, kPitch, &now[kPitch], &seg);
@@ -81,9 +81,9 @@ void expect(const state::Body& body, const Path& path, const At& at, const state
     out->follow_us = x;
   }
   const uint32_t step = KILO_TICK_MS * 250u;  // a quarter tick
-  const real tau_us = body.servo_tau_ms * 1000;
+  const real tau_us = path.answered ? 0 : body.servo_tau_ms * 1000;
   while (out->follow_us < x) {
-    uint32_t dt = x - out->follow_us < step ? x - out->follow_us : step;
+    uint32_t dt = path.answered || x - out->follow_us < step ? x - out->follow_us : step;
     out->follow_us += dt;
     real k = tau_us > 0 ? 1 - planner::m_exp(-(real)dt / tau_us) : 1;
     for (int w = 0; w < 2; w++) {

@@ -12,15 +12,15 @@
 // run's carry its id:
 //   a walk       RUN BEGIN, WALK_BEGIN (the pack, the builds, the servos' lag in the model), WALK_GOAL (asked,
 //                changed, queued), WALK_TIMING (what the planner chose, at the stream's start and at each change),
-//                PLAN on each tick planned, PLANNER when its counters move, WALK_STOP; at its end WALK_ERROR,
-//                WALK_HEADING, WALK_ODOMETRY, WALK_END, RUN END
+//                WALK_ASK (the same as the solver takes it), SWAY and PLAN on each tick planned, PLANNER when its
+//                counters move, on each reading the watch's streams, LEAN and HEADING, WALK_STOP; at its end WALK_HEADING, WALK_ODOMETRY, WALK_END, RUN END
 //   a trick      (the player, polled) RUN BEGIN, PLAY_BEGIN, PLAY_FRAME for each keyframe, PLAY_START at its start on
 //                the body: the keyframes' times count from there; the watch's streams on each reading; PLAY_STOP: from
 //                there its keys are the landing's or the way back's; VERDICT, PLAY_END, RUN END. The alive layer's
 //                small moves are plays without a run: the same records, run 0.
 //   the self-    a run of kind TRICK (the host protocol has walks and tricks; its label tells it apart), label
 //   measurement  "measure=self end=REASON": MEASURE_BEGIN, MEASURE_STEP, MEASURE_BASE, MEASURE_TIP, MEASURE_END
-// Anywhere: START first of all, REQUEST, KEY, INTENT, CHOICE, TRICK_CHOICE, GUARD, SIGNAL, SOUND, LOOP once a second,
+// Anywhere: START first of all, GYRO_OFFSET, REQUEST, KEY, INTENT, CHOICE, TRICK_CHOICE, GUARD, SIGNAL, SOUND, LOOP once a second,
 // BOOT, FLASH, RESTART, PI_POWER, and the beliefs on each change (kNow).
 // The frames themselves (TELEMETRY: the measured pitch and roll at every
 // tick; the POSE keys and the end posture's SET_POSTURE) are in the stream anyway.
@@ -174,6 +174,7 @@ class Recorder final : public FrameTap, public engine::WalkObserver, public Log,
   // engine::WalkObserver
   void on_walk_mark(const engine::Walker& w, engine::WalkMark mark) override;
   void on_walk_tick(const engine::Walker& w, const engine::TickPlan& tp, bool sent) override;
+  void on_walk_stream(uint8_t kind, const void* data, uint32_t n) override { typed(kind, data, n); }
 
  private:
   void typed_at(uint64_t now, uint8_t kind, const void* s, uint32_t n, const char* a = nullptr,
