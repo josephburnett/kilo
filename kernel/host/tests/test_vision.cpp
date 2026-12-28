@@ -420,6 +420,21 @@ ShedSaid shed_said(const std::vector<Rec>& rs, uint8_t kind) {
   return s;
 }
 
+// What sight's core had no room for from the loop is counted and said, once for a loss: the pictures' check lacks it.
+void test_what_sight_did_not_get() {
+  VisionRig r;
+  r.start();
+  r.run_ms(1000);
+  constexpr uint32_t kMany = 400;
+  uint32_t room = 0;
+  for (uint32_t i = 0; i < kMany; i++) r.vision.heard(cross::Sample());
+  r.run_ms(100);
+  const ShedSaid heard = shed_said(ram_records(r.mind.recorder().flight()), KILO_WALK_RECORD_RX);
+  room = kMany - heard.count;
+  CHECKF(heard.why == KILO_SHED_WHY_SIGHT && heard.records == 1 && room >= 200 && room <= 256, "%u lost of %u", heard.count, kMany);
+  CHECK(shed_said(ram_records(r.mind.recorder().flight()), KILO_WALK_RECORD_TX).records == 0);
+}
+
 // No card at all: the pictures stop when they have had their part of the RAM, the raw ones first, and the
 // body's records have the rest.
 void test_ram_shedding() {
@@ -523,6 +538,7 @@ int main() {
   test_the_picture_moves();
   test_while_the_board_is_flashed();
   test_no_camera();
+  test_what_sight_did_not_get();
   test_ram_shedding();
   test_card();
   test_card_full();

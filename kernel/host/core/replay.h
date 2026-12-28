@@ -2,8 +2,8 @@
 // and battery_now of the control loop, the watch's three, self_motion of sight), with the model's numbers as they are or others. It takes
 // the recording's records one by one, in their order: the TELEMETRY, EVENTs and HELLOs received, and PRIOR, which
 // lies after the TELEMETRY it was first told with and before the next frame received or sent; so a TELEMETRY is run
-// once the next of them has come, or at finish(). Of the frames sent those state/pose.h Sent takes count. A POSTURE or a BATTERY record lies after what it was made of; of a
-// BATTERY's making only the time is taken, for the pack at rest's window moves on with it; of a POSTURE only what
+// once the next of them has come, or at finish(). Of the frames sent those state/pose.h Sent takes count. A POSTURE or a PACK_STATE record lies after what it was made of; of a
+// PACK_STATE's making only the time is taken, for the pack at rest's window moves on with it; of a POSTURE only what
 // was asked, in a recording from before PRIOR (its head and its lying are not told then).
 // The watch (play_expect, play_residual, play_judge) runs at each EXPECTED, on what it ran on: the path of the last
 // PATH and its WAYs, the reading of its tick, and its clock: watched().
@@ -12,6 +12,8 @@
 // at each PLAN, from the walk's WALK_ASK on; a tick planned again (the quick stop) from the solver before it: walked().
 // A recording from before WALK_ASK has none of them here; its walks are gone over from their PLAN and POSE
 // (record/plays.h watched()).
+// The pack against the model (power/draw.h) runs with every TELEMETRY after the battery, on who has the body (light
+// sleep); the posture asked is PRIOR's, before PRIOR the last SET_POSTURE sent.
 // The detectors of touch and of what is near (perception/percepts.h) run after the estimate, as in the mind: felt().
 // When they stand down for his own moves no record says, so a move of his may give an event Kilo did not have.
 // The arbiter runs at each TURN and each WANT, on the last reading: owner(). A recording from before TURN has its turns
@@ -29,6 +31,7 @@
 #include "engine/walk_records.h"
 #include "perception/percepts.h"
 #include "power/battery.h"
+#include "power/draw.h"
 #include "proto/kilo_streams.h"
 #include "state/kilo.h"
 #include "turns.h"
@@ -67,6 +70,13 @@ class Replay {
     streams::StateEstimate::run(body_, reading_, prior_, sent_, &sensed_);
     felt_ = &percepts_.update(reading_.t, (double)reading_.at_us / 1e6, sensed_.range, sensed_.approach, sensed_.still);
     streams::BatteryNow::run(body_, reading_, said_, &battery_);
+    state::Prior asked = prior_;
+    if (!told_) asked.asked = goal_;
+    const power::PackExpected before = pack_expected_;
+    const power::PackResidual off = pack_residual_;
+    streams::PackExpect::run(body_, reading_, owner_, asked, sent_, sensed_, before, off, &pack_expected_);
+    streams::PackResidual::run(body_, reading_, pack_expected_, &pack_residual_);
+    load_ = power::load_of(reading_, owner_, asked, sent_, sensed_);
     if (!walking_) {
       const engine::GyroBias before = offset_;
       streams::GyroOffset::run(body_, reading_, sensed_, before, &offset_);
@@ -84,6 +94,10 @@ class Replay {
   bool ruled() const { return ruled_; }
   bool turns() const { return turns_; }
   const power::Battery& battery() const { return battery_; }
+  const engine::GyroBias& offset() const { return offset_; }  // the gyro's, learned between walks
+  uint8_t load() const { return load_; }  // power/draw.h load_of at reading(), on USB power too
+  const power::PackExpected& pack_expected() const { return pack_expected_; }
+  const power::PackResidual& pack_residual() const { return pack_residual_; }
   // The events the detectors made of the reading the stages ran on with the last record fed; null: they did not run.
   const perception::PerceptEvents* felt() const { return felt_; }
 
@@ -346,7 +360,7 @@ class Replay {
       return false;
     }
     if (kind == KILO_WALK_RECORD_STILL || kind == KILO_WALK_RECORD_RANGE || kind == KILO_WALK_RECORD_APPROACH ||
-        kind == KILO_WALK_RECORD_POSTURE_ERROR)
+        kind == KILO_WALK_RECORD_POSTURE_ERROR || kind == KILO_WALK_RECORD_PACK_EXPECTED)
       return finish();
     if (kind == KILO_WALK_RECORD_POSTURE) {
       const bool ran = finish();
@@ -357,7 +371,7 @@ class Replay {
       }
       return ran;
     }
-    if (kind == KILO_WALK_RECORD_BATTERY) {
+    if (kind == KILO_WALK_RECORD_PACK_STATE || kind == KILO_WALK_RECORD_BATTERY) {  // (BATTERY: before PACK_STATE)
       const bool ran = finish();
       said_.at_us = t_us;
       streams::BatteryNow::run(body_, reading_, said_, &battery_);
@@ -365,6 +379,11 @@ class Replay {
     }
     if (kind == KILO_WALK_RECORD_TX && n >= 2) {
       if (data[0] == KILO_MSG_HELLO_REQ) hello_asked_ = true;
+      if (data[0] == KILO_MSG_SET_POSTURE && n >= 2 + sizeof(kilo_set_posture_t)) {
+        kilo_set_posture_t p;
+        memcpy(&p, data + 2, sizeof p);
+        goal_ = (uint8_t)intent::cmd_of_posture(p.posture);
+      }
       if (!state::Sent::takes(data[0])) return false;
       const bool ran = told_ && finish();  // (no PRIOR yet: what was asked may still come)
       sent_.on_sent(t_us, data[0], data + 2, (uint8_t)(n - 2), waiting_ ? next_ : reading_);
@@ -427,6 +446,10 @@ class Replay {
   bool turns_ = false, told_owner_ = false, ruled_ = false;  // turns_: the recording has TURNs
   state::Sensed sensed_;
   power::Battery battery_;
+  power::PackExpected pack_expected_;
+  power::PackResidual pack_residual_;
+  uint8_t load_ = KILO_PACK_LOAD_LIMP;
+  uint8_t goal_ = KILO_ESTIMATE_CMD_NONE;  // the last SET_POSTURE's, as PRIOR has it
   perception::Percepts percepts_{body_.numbers.loops.percepts};
   const perception::PerceptEvents* felt_ = nullptr;
   state::Reading reading_, next_;

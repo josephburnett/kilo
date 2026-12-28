@@ -471,7 +471,7 @@ class Maker {
       } else if (worst > 0) {
         c_.surprises.push_back(v);
       }
-      if (p.watch_stop_us != kNoTime) {
+      if (p.off_balance()) {
         kr_off o = past != nullptr ? row(p.trick, p.play_us, past) : v;
         o.t_us = at(p.watch_stop_us);
         for (const Watched& w : watch_)  // (its rule holds where the reading's numbers for it are not there)
@@ -552,6 +552,11 @@ class Maker {
     say(x.how, how);
     say(x.reason, reason);
     say(x.detail, detail);
+    if (strcmp(reason, kilo_key_reason_name(KILO_KEY_REASON_BATTERY)) == 0) {
+      int64_t near = kSameUs;
+      for (const auto& p : r_.of<kilo_rec_pack_refusal_t>(KILO_WALK_RECORD_PACK_REFUSAL))
+        if (llabs(p.t_us - t) <= near) near = llabs(p.t_us - t), x.pack_mv = p.v.mv, x.need_mv = p.v.need_mv;
+    }
     // the verdict of the move it is about: the nearest one refused at that moment
     int64_t nearest = kSameUs;
     for (const std::vector<Play>* list : {&not_played_, &plays_})
@@ -893,6 +898,23 @@ class Maker {
     event_count("joints past their travel", KILO_EVENT_JOINT_TRAVEL);
     event_count("board refused a goal", KILO_EVENT_GOAL_REFUSED);
     event_count("board's low battery", KILO_EVENT_LOW_BATTERY);
+    if (const auto off = r_.of<kilo_rec_pack_residual_t>(KILO_WALK_RECORD_PACK_RESIDUAL); r_.expects_pack() || !off.empty()) {
+      const auto expected = r_.of<kilo_rec_pack_expected_t>(KILO_WALK_RECORD_PACK_EXPECTED);
+      kr_health& h = count("battery readings off the model", 0, "battery readings judged");
+      std::map<std::string, int> loads;
+      for (size_t i = 0, k = 0; i < off.size(); i++) {
+        if (std::any_of(serviced_.begin(), serviced_.end(), [&](const Span& s) { return s.has(off[i].t_us); })) continue;
+        while (k + 1 < expected.size() && expected[k + 1].item < off[i].item) k++;  // (the one it is less: just before it)
+        h.of++;
+        worst(&h, off[i].t_us, off[i].v.off_mv);
+        if (abs(off[i].v.off_mv) < KILO_LOOP_CARD_PACK_OFF_MV) continue;
+        one(&h, off[i].t_us);
+        if (!expected.empty()) loads[lower(kilo_pack_load_name(expected[k].v.load))]++;
+      }
+      std::string names;
+      for (const auto& l : loads) names += (names.empty() ? "" : ", ") + std::to_string(l.second) + " " + l.first;
+      say(h.detail, names);
+    }
     event_count("gyro faults", KILO_EVENT_IMU_FAULT);
     raw_imu();
     if (r_.reasons()) {  // (an older recording says it in its log's words alone)

@@ -259,7 +259,7 @@ void test_joints() {
                         (ease ? KILO_POSE_FLAGS_EASE : 0));
     for (int leg = 0; leg < 4; leg++) p.leg[2 * leg] = (int16_t)(feet ? shoulder * 4 : shoulder * 16), p.leg[2 * leg + 1] = (int16_t)(feet ? 80 * 4 : 30 * 16);
     p.head[0] = (int16_t)(pan * 16), p.head[1] = p.head[2] = KILO_HEAD_NOT_HELD;
-    sent.on_sent(0, KILO_MSG_POSE, (const uint8_t*)&p, sizeof p, r.t);
+    sent.on_sent(0, KILO_MSG_POSE, (const uint8_t*)&p, sizeof p, r);
   };
   const auto ask = [&](uint16_t tick, int shoulder_a16, int pan_a16) {
     Joints j;
@@ -273,7 +273,7 @@ void test_joints() {
   key(120, 0, 0, false);
   r.t.flags = KILO_TELEMETRY_FLAGS_STREAM;
   JointsOff o = ask(110, 5, 0);
-  CHECKF(!o.any, "where a posture had the legs no key says");
+  CHECKF(o.residual.off[3] == kNoKey, "where a posture had the legs no key says");
   key(140, 40, 20, true);
   o = ask(130, 20 * 16, 10 * 16);
   CHECKF(o.any && o.residual.off[3] == 0 && o.residual.off[0] == 0 && o.residual.off[7] == 0 && o.residual.off[1] == kNoKey, "half way: %d %d",
@@ -283,7 +283,8 @@ void test_joints() {
   o = ask(500, 40 * 16, 20 * 16);
   CHECKF(o.any && o.residual.off[3] == 0, "it holds the last key while the stream lasts");
   r.t.flags = 0;
-  CHECKF(!ask(501, 40 * 16, 0).any, "no stream: a posture has them");
+  o = ask(501, 40 * 16, 20 * 16);
+  CHECKF(o.any && o.residual.off[3] == kNoKey && o.residual.off[0] == 0, "no stream: a posture has the legs; the head is known all the same");
   r.t.tick = 600;
   key(620, 10, 0, false, true);
   r.t.flags = KILO_TELEMETRY_FLAGS_STREAM;

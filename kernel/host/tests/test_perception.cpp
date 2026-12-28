@@ -11,6 +11,7 @@
 #include "perception/range.h"
 #include "perception/stillness.h"
 #include "tests/check.h"
+#include "tests/echo.h"
 #include "util/seeded_random.h"
 
 using namespace kilo;
@@ -86,7 +87,7 @@ Events feed(Us& det, const std::vector<double>& d) {
   for (size_t i = 0; i < d.size(); i++) {
     PerceptEvents e;
     const double t = (double)i * kUsDt;
-    det.range.feed(t, d[i] != kNoEcho ? (uint16_t)std::lround(d[i]) : 0, true, 0, kAhead);
+    det.range.feed(t, echo(d[i] != kNoEcho ? (uint16_t)std::lround(d[i]) : (uint16_t)0), 0, kAhead);
     det.approach.feed(t, det.range, 0, 0, 0, 0);
     static_cast<UltrasonicDetector&>(det).feed(t, det.range, det.approach, e);
     take(out, e);
@@ -338,7 +339,7 @@ void test_percepts() {
     Approach approach{kNumbers};
     Stillness still{kNumbers};
     const PerceptEvents& tell(const kilo_telemetry_t& m, double t) {
-      range.feed(t, m.dist_mm, (m.flags & KILO_TELEMETRY_FLAGS_DIST_FRESH) != 0, 0, kAhead);
+      range.feed(t, m, 0, kAhead);
       approach.feed(t, range, 0, 0, 0, 0);
       still.on_telemetry((uint64_t)std::llround(t * 1e6), m);
       return update(m, t, range, approach, still);
@@ -450,7 +451,7 @@ void test_his_own_motion() {
     uint8_t worst = KILO_APPROACH_STATE_NO_RANGE;
     for (int i = 0; i < 50; i++) {
       const double t = i * kImuDt;
-      r.feed(t, (uint16_t)std::lround(1500 - closing * t), i % 2 == 0, 0, kAhead);
+      r.feed(t, echo((uint16_t)std::lround(1500 - closing * t), i % 2 == 0), 0, kAhead);
       a.feed(t, r, own.yaw_dps, own.pan * t, own.down * t, own.ahead_mm_s * t);
       if (a.state() > worst) worst = a.state();
     }
@@ -476,13 +477,13 @@ void test_his_own_motion() {
 void test_the_floor_under_his_nose() {
   Range r(kNumbers);
   double mm = 0;
-  r.feed(0, 57, true, -1, kAhead);
+  r.feed(0, echo(57), -1, kAhead);
   CHECK(!r.echo(0, 2, &mm));
-  r.feed(0.08, 59, true, -1, kAhead);
+  r.feed(0.08, echo(59), -1, kAhead);
   CHECK(r.echo(0.08, 2, &mm) && mm == 59 && !r.has() && r.last() == Seen::Floor);
-  r.feed(0.16, 300, true, -1, kAhead);  // one stray echo
+  r.feed(0.16, echo(300), -1, kAhead);  // one stray echo
   CHECK(r.echo(0.16, 2, &mm) && mm == 59);
-  for (int i = 3; i < 13; i++) r.feed(i * 0.08, 0, true, -1, kAhead);
+  for (int i = 3; i < 13; i++) r.feed(i * 0.08, echo(0), -1, kAhead);
   CHECK(r.echo(0.96, 2, &mm) && mm > 0 && !r.echo(3.0, 2, &mm));
 }
 

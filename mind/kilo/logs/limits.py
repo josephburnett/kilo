@@ -141,9 +141,8 @@ def evidence(paths: list[str | Path], body: Any = None, of: int = P.BODY) -> Evi
             s = flight.load(path)
         except (OSError, ValueError):
             continue  # (kilo.logs.battery reports what it cannot read)
-        judged = [(p, watch.judged(p)) for p in watch.plays(s)]
-        facts = {f.t_us: f for f in learn.plays_of(s, str(path), judged)}
-        for p, _ in judged:
+        facts = {f.t_us: f for f in learn.plays_of(s, str(path))}
+        for p in watch.plays(s):
             fact = facts.get(p.t_us)
             if fact is None or fact.key in seen:
                 continue

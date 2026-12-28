@@ -89,7 +89,7 @@ struct Records {
   std::vector<std::string> choices;
   std::vector<Play> plays;
   std::vector<kilo_now_posture_t> postures;
-  std::vector<kilo_now_battery_t> batteries;
+  std::vector<kilo_rec_pack_state_t> batteries;
   std::vector<kilo_rec_pi_power_t> supply;
 
   Records() = default;
@@ -123,7 +123,7 @@ struct Records {
             if (p.run == fields<kilo_rec_play_end_t>(r).run) p.end = fields<kilo_rec_play_end_t>(r).reason;
           break;
         case KILO_WALK_RECORD_POSTURE: postures.push_back(fields<kilo_now_posture_t>(r)); break;
-        case KILO_WALK_RECORD_BATTERY: batteries.push_back(fields<kilo_now_battery_t>(r)); break;
+        case KILO_WALK_RECORD_PACK_STATE: batteries.push_back(fields<kilo_rec_pack_state_t>(r)); break;
         case KILO_WALK_RECORD_PI_POWER: supply.push_back(fields<kilo_rec_pi_power_t>(r)); break;
         default: break;
       }

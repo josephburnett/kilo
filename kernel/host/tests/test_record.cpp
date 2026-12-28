@@ -140,41 +140,39 @@ void test_records_from_boot() {
         texts(*k, sizeof(kilo_rec_key_t)).at(0) == "?");
 }
 
-// Kilo's battery (power/battery.h Battery) is recorded when it changes, not with every reading: a BATTERY
-// record with the pack at rest, the level and the marks (spec now_battery), which the laptop reads
-// (kilo.logs.battery.PackAtRest). A sag under a load is no change.
+// Kilo's battery (power/battery.h Battery) is recorded when it changes, not with every reading: a PACK_STATE
+// record with the pack at rest and the level, which the laptop reads
+// (kilo.logs.battery.Pack). A sag under a load is no change.
 void test_battery_records() {
   MindConfig cfg;
   Rig r(cfg);
   r.start();
   r.run_ms(2000);
   std::vector<Rec> rs = r.records();
-  size_t n = count_kind(rs, KILO_WALK_RECORD_BATTERY);
-  CHECKF(n >= 1 && n <= 4, "%zu BATTERY records in 2 s", n);
+  size_t n = count_kind(rs, KILO_WALK_RECORD_PACK_STATE);
+  CHECKF(n >= 1 && n <= 4, "%zu PACK_STATE records in 2 s", n);
   const Rec* last = nullptr;
-  for (const Rec* b = typed(rs, KILO_WALK_RECORD_BATTERY); b != nullptr;
-       b = typed(rs, KILO_WALK_RECORD_BATTERY, (size_t)(b - rs.data()) + 1))
+  for (const Rec* b = typed(rs, KILO_WALK_RECORD_PACK_STATE); b != nullptr;
+       b = typed(rs, KILO_WALK_RECORD_PACK_STATE, (size_t)(b - rs.data()) + 1))
     last = b;
-  CHECK(last != nullptr && last->payload.size() == sizeof(kilo_now_battery_t));
-  kilo_now_battery_t nb = fields<kilo_now_battery_t>(*last);
-  const power::BatteryMarks& m = r.mind.kilo().now.battery.marks();
-  CHECK(nb.level == KILO_PACK_LEVEL_OK && nb.tired == 0 && nb.rested_mv == 8000 && nb.reading_mv == 8000 &&
-        nb.need_mv == m.need_mv && nb.tired_mv == m.tired_mv && nb.clear_mv == m.clear_mv);
+  CHECK(last != nullptr && last->payload.size() == sizeof(kilo_rec_pack_state_t));
+  kilo_rec_pack_state_t nb = fields<kilo_rec_pack_state_t>(*last);
+  CHECK(nb.level == KILO_PACK_LEVEL_OK && nb.tired == 0 && nb.rested_mv == 8000);
   // a sag for a second: the reading follows it, nothing recorded
   r.body.batt_mv = 7000;
   r.run_ms(1000);
-  CHECK(count_kind(r.records(), KILO_WALK_RECORD_BATTERY) == n && r.mind.kilo().now.battery.reading_mv() == 7000);
+  CHECK(count_kind(r.records(), KILO_WALK_RECORD_PACK_STATE) == n && r.mind.kilo().now.battery.reading_mv() == 7000);
   // USB power: a change, recorded
   r.body.flags |= KILO_TELEMETRY_FLAGS_NO_BATTERY;
   r.run_ms(200);
   rs = r.records();
-  CHECK(count_kind(rs, KILO_WALK_RECORD_BATTERY) == n + 1);
+  CHECK(count_kind(rs, KILO_WALK_RECORD_PACK_STATE) == n + 1);
   last = nullptr;
-  for (const Rec* b = typed(rs, KILO_WALK_RECORD_BATTERY); b != nullptr;
-       b = typed(rs, KILO_WALK_RECORD_BATTERY, (size_t)(b - rs.data()) + 1))
+  for (const Rec* b = typed(rs, KILO_WALK_RECORD_PACK_STATE); b != nullptr;
+       b = typed(rs, KILO_WALK_RECORD_PACK_STATE, (size_t)(b - rs.data()) + 1))
     last = b;
-  CHECK(last != nullptr && fields<kilo_now_battery_t>(*last).level == KILO_PACK_LEVEL_USB &&
-        fields<kilo_now_battery_t>(*last).rested_mv == 0);
+  CHECK(last != nullptr && fields<kilo_rec_pack_state_t>(*last).level == KILO_PACK_LEVEL_USB &&
+        fields<kilo_rec_pack_state_t>(*last).rested_mv == 0);
 }
 
 // The behaviour's choices are typed records (CHOICE); Kilo's posture (POSTURE) is recorded on
@@ -255,7 +253,7 @@ void test_the_recording_replays() {
     same.feed(x.kind, x.t_us, p, (uint32_t)x.payload.size());
     changed.feed(x.kind, x.t_us, p, (uint32_t)x.payload.size());
     other_sides += changed.sensed().is() == intent::State::OnLeftSide;
-    unlike += power::differs(same.battery().now(), changed.battery().now());
+    unlike += power::differs(power::record(same.battery().now()), power::record(changed.battery().now()));
     if (x.kind == KILO_WALK_RECORD_POSTURE) {
       const kilo_now_posture_t rec = fields<kilo_now_posture_t>(x);
       const state::Sensed& s = same.sensed();
@@ -264,10 +262,10 @@ void test_the_recording_replays() {
       CHECKF(rec.state == (uint8_t)s.is() && rec.down == (s.down() ? 1 : 0) && rec.reflex == (s.reflex ? 1 : 0) &&
                  rec.resting == (uint8_t)s.estimator.resting() && rec.confidence == s.turn.confidence,
              "at %.3f s: recorded %u, replayed %u", (double)x.t_us / 1e6, rec.state, (unsigned)s.is());
-    } else if (x.kind == KILO_WALK_RECORD_BATTERY) {
-      const kilo_now_battery_t rec = fields<kilo_now_battery_t>(x);
+    } else if (x.kind == KILO_WALK_RECORD_PACK_STATE) {
+      const kilo_rec_pack_state_t rec = fields<kilo_rec_pack_state_t>(x);
       batteries++;
-      CHECKF(!power::differs(rec, same.battery().now()), "at %.3f s: %u mV at rest, replayed %u", (double)x.t_us / 1e6,
+      CHECKF(!power::differs(rec, power::record(same.battery().now())), "at %.3f s: %u mV at rest, replayed %u", (double)x.t_us / 1e6,
              rec.rested_mv, same.battery().now().rested_mv);
     } else if (x.kind == KILO_WALK_RECORD_TIMES) {
       const kilo_rec_times_t t = fields<kilo_rec_times_t>(x);
@@ -502,7 +500,7 @@ void test_trick_runs() {
   CHECK(same_watch_again(rs) >= 10);
   // the watch's streams for each reading of the play: what the model expected (both axes predicted) and how far off
   // it the reading was, what was made of it; and the stages' times, a second's together
-  size_t expected = 0, residuals = 0, judged = 0, timed[3] = {}, times = 0;
+  size_t expected = 0, residuals = 0, judged = 0, timed[3] = {}, times[streams::kStages] = {};
   for (const Rec& x : rs) {
     if (x.t_us < play->t_us || x.t_us > end->t_us + 40000) continue;
     if (x.kind == KILO_WALK_RECORD_EXPECTED) {
@@ -517,13 +515,14 @@ void test_trick_runs() {
     if (x.kind == KILO_WALK_RECORD_TIMING) CHECK(!streams::kLoop[fields<kilo_rec_timing_t>(x).stage]);  // (none over its budget)
     if (x.kind != KILO_WALK_RECORD_TIMES || x.t_us < play->t_us || x.t_us > end->t_us + 1040000) continue;
     kilo_rec_times_t t = fields<kilo_rec_times_t>(x);
-    times++;
+    times[t.stage]++;
     // once a reading; the arbiter besides at each thing it is told
     const size_t told = t.stage == KILO_STAGE_ARBITER ? count_kind(rs, KILO_WALK_RECORD_TURN) + count_kind(rs, KILO_WALK_RECORD_WANT) : 0;
     CHECK(t.runs > 0 && t.runs <= 51 + told && t.max_us <= t.sum_us);
     if (t.stage >= KILO_STAGE_PLAY_EXPECT && t.stage <= KILO_STAGE_PLAY_JUDGE) timed[t.stage - KILO_STAGE_PLAY_EXPECT] += t.runs;
   }
-  CHECKF(times <= 3 * (size_t)((end->t_us - play->t_us) / 1000000 + 3), "%zu TIMES", times);
+  for (uint32_t id = 0; id < streams::kStages; id++)  // (each stage's once a second)
+    CHECKF(times[id] <= (size_t)((end->t_us - play->t_us) / 1000000 + 3), "%s: %zu TIMES", kilo_stage_name((uint8_t)id), times[id]);
   CHECKF(expected >= 10 && residuals == expected && judged >= 1 && timed[0] >= expected && timed[1] >= expected &&
              timed[2] >= expected,
          "%zu EXPECTED, %zu RESIDUAL, %zu judged, timed %zu %zu %zu", expected, residuals, judged, timed[0], timed[1], timed[2]);

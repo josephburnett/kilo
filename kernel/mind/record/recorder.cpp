@@ -503,7 +503,7 @@ void Recorder::pi_power(uint8_t event, uint32_t throttled, uint32_t board_up_s, 
 }
 
 void Recorder::camera(const kilo_now_camera_t& c) { typed(KILO_WALK_RECORD_CAMERA, &c, sizeof c); }
-void Recorder::battery(const kilo_now_battery_t& b) { typed(KILO_WALK_RECORD_BATTERY, &b, sizeof b); }
+void Recorder::battery(const kilo_rec_pack_state_t& b) { typed(KILO_WALK_RECORD_PACK_STATE, &b, sizeof b); }
 
 // ---- records --------------------------------------------------------------------------------
 

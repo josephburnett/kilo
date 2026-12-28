@@ -183,7 +183,7 @@ def test_every_macro_of_a_model_number_has_a_reader():
     text = "\n".join(p.read_text() for d in ("kernel/mind", "kernel/src", "kernel/host/core", "body/src") for p in (REPO / d).rglob("*.[ch]*")
                      if p.suffix in (".h", ".cpp", ".c") and "proto" not in p.parts)
     made, read = (set(re.findall(rf"{at}\b(KILO_(?:MODEL|LOOP)_\w+)", t, re.M)) for at, t in ((r"^#define ", header), ("", text)))
-    laptops = {f"KILO_{n}" for n in re.findall(r"\bP\.(LOOP_\w+)", "\n".join(p.read_text() for p in sources()))}
+    laptops = {f"KILO_{n}{end}" for n in re.findall(r"\bP\.(LOOP_\w+)", "\n".join(p.read_text() for p in sources())) for end in ("", "_INIT")}
     assert len(made) > 200 and not made - read - laptops, sorted(made - read - laptops)
     model = kilo_spec.load()["model"]
     for table in (t.removeprefix("model.") for t in gen.HANDED if t.startswith("model.")):
@@ -200,14 +200,14 @@ DISTANCE_READ = re.compile(r"\b[mt]\w*\.dist_mm\b")
 
 def test_still_and_near_are_worked_out_in_one_place():
     """The gyro's rates are compared with a bound in the stillness percept alone (the bound of "at rest" comes
-    to it through the body model), and the distance sensor's reading is taken by the range alone. (learn/wall.cpp
-    still has a filter of its own: the worklist's 250.)"""
+    to it through the body model), and the distance sensor's reading is taken by the range alone: a fit over a recording
+    runs it (learn/wall.h, learn/lag.h)."""
     mind = {str(p.relative_to(REPO)): p.read_text() for p in (REPO / "kernel/mind").rglob("*.[ch]*")
             if p.suffix in (".h", ".cpp") and "proto" not in p.parts and "third_party" not in p.parts}
     assert "kernel/mind/sim/dynamics.cpp" in mind
     judged = {f for f, t in mind.items() if RATES_JUDGED.search(re.sub(r"//.*", "", t))}
     assert judged == set(STILLNESS)
-    assert {f for f, t in mind.items() if DISTANCE_READ.search(t)} == {RANGE, "kernel/mind/learn/wall.cpp"}
+    assert {f for f, t in mind.items() if DISTANCE_READ.search(t)} == {RANGE}
     assert mind[RANGE].count("m.dist_mm") == 1 and "Range::filter" in mind[RANGE]
 
 

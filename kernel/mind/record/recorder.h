@@ -114,7 +114,8 @@ class Recorder final : public FrameTap, public engine::WalkObserver, public Log,
   void pi_power(uint8_t event, uint32_t throttled, uint32_t board_up_s = 0, uint32_t mind_up_s = 0);
   // The battery as the mind judges it now (Kilo::now.battery), whenever it changed.
   void camera(const kilo_now_camera_t& c);
-  void battery(const kilo_now_battery_t& b);
+  void battery(const kilo_rec_pack_state_t& b);
+  void pack_refused(const kilo_rec_pack_refusal_t& r, const char* move) override { typed(KILO_WALK_RECORD_PACK_REFUSAL, &r, sizeof r, move); }
   // The boot flash check could not write its result to the card (flash/cardflash.h).
   void result_lost() {
     kilo_rec_card_t c = {};

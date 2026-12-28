@@ -41,7 +41,7 @@ int main() {
     kilo_pose_t p = {};
     p.tick = (uint16_t)(s.tick + 3);
     p.leg[1] = p.leg[3] = p.leg[5] = p.leg[7] = (int16_t)(320 + i % 5);
-    sent.on_sent(0, KILO_MSG_POSE, (const uint8_t*)&p, sizeof p, r.t);
+    sent.on_sent(0, KILO_MSG_POSE, (const uint8_t*)&p, sizeof p, r);
   }
   Tilt tilt;
   timed("tilt_check", streams::TiltCheck::kBudgetUs, [&](int) {

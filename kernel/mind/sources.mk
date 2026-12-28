@@ -93,6 +93,7 @@ MIND_SRCS += \
 	mind/remote/keys.cpp \
 	mind/remote/remote.cpp \
 	mind/power/battery.cpp \
+	mind/power/draw.cpp \
 	mind/power/sleep.cpp \
 	mind/request/request.cpp \
 	mind/camera/camera.cpp \

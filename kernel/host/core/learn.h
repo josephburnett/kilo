@@ -86,6 +86,126 @@ struct kl_segment_step {
   char experiment[20], phase[20];
 };
 
+// The battery (learn/pack.h, whose names these are), an entry for each of enum pack_load. NAN, or 0 where it is a
+// voltage: not known.
+constexpr int kKlLoads = 7;  // (learn_pack.cpp asserts them)
+constexpr int kKlLevels = 4;
+struct kl_pack_reading {
+  int64_t t_us;
+  int32_t mv, load, servos;
+};
+struct kl_dip {
+  int32_t why;  // enum DipWhy
+  int32_t rested_mv, low_mv, cut;
+  int64_t low_us, until_us;
+};
+struct kl_need {
+  char move[32];
+  int32_t limit_mv, plays, design, first_boot, last_boot;
+  int64_t last_ms;
+};
+struct kl_taken {
+  char move[32];
+  int32_t boot, dip_mv, design, design_now, whole;
+  int64_t t_us;
+};
+struct kl_counted {
+  int32_t why, limit_mv;  // why: enum NotCounted
+};
+struct kl_boot_charge {
+  double span_s;
+  int32_t points, servo_steps, spells;
+};
+struct kl_charge_point {
+  double t_s, spent[kKlLoads];
+  int32_t mv;
+};
+struct kl_spell {
+  double start_s, span_s, mv_per_min;
+  int32_t load, first_mv, last_mv;
+};
+struct kl_charge {
+  int32_t enough, used, fitted[kKlLoads], quartiles[kKlLoads * 3], told[kKlLevels], widest_mv, curve_span_mv, curve_enough;
+  double seconds[kKlLoads], full_s[kKlLoads], untold_s[kKlLoads], mv_per_min[kKlLoads], mv_per_min_sd[kKlLoads];
+  double factor[kKlLevels], factor_sd[kKlLevels], spec[kKlLevels], left_out_s;
+};
+struct kl_sag_sums {
+  double xx[kKlLoads * kKlLoads], xy[kKlLoads], seconds[kKlLoads], yy, n;
+};
+struct kl_sag {
+  int32_t boots, known[kKlLoads];
+  double seconds[kKlLoads], mv[kKlLoads], sd[kKlLoads], rms, rms_without;
+};
+
+// A play as evidence (learn/play.h; learn_play.cpp puts it together), NAN and -1 where a number is not known.
+struct kl_play {
+  char move[48], reason[32], why[256];
+  uint32_t run;
+  int64_t t_us, end_us;       // on the body; kNoTime: its end is not in the data
+  int32_t outcome;            // enum Outcome (kl_outcome_name)
+  int32_t legs;               // enum Legs: 0 says nothing, 1 held, 2 gave way
+  int32_t rule;               // enum watch_rule, that stopped it on Kilo or would have, rule_s into it
+  double rule_s;
+  int32_t rested_mv, low_mv;  // the pack before it and its lowest; 0: not known
+  double load_kgcm, over_s, margin_mm;
+  int32_t load_joint;         // canonical
+  int32_t by_watch, by_asking;  // whose numbers: the verdict of then, the predictor asked again
+  double worst_deg, worst_nose_up, worst_roll;  // measured less the model
+  int32_t own_path;           // a move with checks of its own
+  int32_t tips;               // the predictor asked again says he tips; -1: not asked
+};
+// A run of a play's frames on one support, held: what he read over it less what today's model predicts (deg).
+struct kl_held_run {
+  char move[48];
+  int64_t t_us;
+  int32_t first, last, support, n;
+  double s, model_nose_up, model_roll, off_nose_up, off_roll;
+};
+struct kl_pull {
+  double kgcm;
+  int32_t rested_mv, legs;
+};
+struct kl_strength {
+  int32_t held, gave, span_mv, enough, separates;
+  double high_kgcm, held_most, gave_least, kgcm, kgcm_sd, per_volt, per_volt_sd;
+};
+struct kl_kept {
+  double margin_mm;
+  int32_t held, own_path, tips;
+};
+struct kl_margin {
+  int32_t held, over, own_held, own_over, asked, over_refused, over_passed, held_refused, held_passed, known, overlap, enough, between;
+  double over_most, held_least, rule;
+};
+// A pose held (learn/held.h Hold), and what many holds say together.
+struct kl_hold {
+  char pose[64], kind[12];
+  int64_t t_us;
+  int32_t n;
+  double s, corr_nose_up, corr_roll, off_nose_up, off_roll;
+};
+struct kl_lasting {
+  double mean, sd;
+  int32_t off_zero;
+};
+// A trot's diagonal (learn/rock.h), and what they say.
+constexpr int kKlRoll = 40;
+struct kl_diagonal {
+  uint32_t boot, build;
+  int64_t tick;
+  int32_t direction, swing_ticks, sign, n_roll;
+  double speed, stride, lift, land, roll[kKlRoll];
+};
+struct kl_rock_group {
+  uint32_t build;
+  int32_t direction, swing_ticks, lift, diagonals, boots_at, n_boots;
+  double speed, stride, land, tip, tip_sd, model;
+};
+struct kl_rock_says {
+  int32_t groups, few, fitted;
+  double extra_ms, catch_deg, rms, fitted_rms, best_extra_ms, best_rms, longer_off;
+};
+
 // The model against a run (learn/fit.h Score), a number a fit may change (Param), how well one is known (Known, and each
 // part's best), and what a turn of the head or the tail does (Swing).
 struct kcd_score_says {
@@ -128,6 +248,39 @@ int kl_rocks(const kl_stretch* s, int n, kl_rock* o, int cap, uint32_t* boots, i
 int kl_ground_counts(double commanded_mm, double ground_err);
 void kl_ground_of(const double* counted, int n, kl_ground* o);
 
+// A recording's pack: its readings, the pack at rest just before a moment (mV; 0: not known, *covered 0: the recording
+// does not hold what it rests on), what a play took (next_us: the next move's start, kNoTime none).
+void* kl_pack_of(const void* r);
+void kl_pack_free(void* pack);
+int kl_pack_recorded(const void* pack);  // the rests are the mind's own (BATTERY)
+int kl_pack_readings(const void* pack, kl_pack_reading* o, int cap);
+int kl_pack_at(const void* pack, int64_t t_us, int boot_start, int* covered);
+void kl_pack_dip(const void* pack, int64_t begin_us, int64_t end_us, int64_t next_us, int boot_start, kl_dip* o);
+// The plays in time order put to the table of n moves (room for cap): how many moves it has then.
+int kl_count(kl_need* table, int n, int cap, const kl_taken* plays, int n_plays, int floor_mv, int empty_mv, int since_boot, kl_counted* o);
+// The boot's charge (0: none), start_us the mind's start; then its lists, as long as it says; and many boots' together.
+void* kl_charge_of(const void* pack, int64_t start_us, kl_boot_charge* o);
+void kl_charge_read(const void* charge, kl_charge_point* points, double* servo_steps, kl_spell* spells);
+void kl_charge_free(void* charge);
+void kl_charge_fit(const void* const* charges, int n, kl_charge* o);
+double kl_charge_pct(double mv);
+void kl_sag_of(const void* pack, kl_sag_sums* o);
+void kl_sag_fit(const kl_sag_sums* boots, int n, kl_sag* o);
+
+// The plays of a recording, each on the model; its held runs; its held poses.
+int kl_plays(const void* r, const void* pack, kl_play* o, int cap);
+int kl_held_runs(const void* r, const void* body, kl_held_run* o, int cap);
+int kl_holds(const void* r, kl_hold* o, int cap);
+const char* kl_outcome_name(int outcome);  // null past the last
+int kl_legs(int rule, int outcome);
+void kl_strength_of(const kl_pull* plays, int n, double hold_kgcm, kl_strength* o);
+void kl_margin_of(const kl_kept* plays, int n, kl_margin* o);
+void kl_lasting_of(const double* v, int n, kl_lasting* o);
+int kl_diagonals(const void* r, uint32_t run, int64_t lo, int64_t hi, kl_diagonal* o, int cap);  // the walk of that id (0: the only one), its records from lo to hi
+double kl_tip(const kl_diagonal* like, int n);
+int kl_rocking(const void* body, const kl_diagonal* all, int n, kl_rock_says* says, kl_rock_group* o, int cap, uint32_t* boots, int boots_cap);
+double kl_caught(const void* body, const kl_rock_group* groups, int n, double extra_ms, double* catch_deg);  // the rms
+
 // A run in which the mind streamed poses (learn/segment.h segment_of), and its lists, as long as it says; null: none.
 void* kl_segment_of(const void* r, uint32_t run, int tricks, int min_ticks, kl_segment* o);
 void kl_segment_read(const void* segment, kl_key* keys, kl_segment_tick* ticks, kl_segment_step* steps);
@@ -140,6 +293,7 @@ void kcd_runs_free(void* runs);
 void kcd_runs_add(void* runs, uint32_t boot, const double* start, const double* sent, const double* read, int n);
 void kcd_predict(const void* runs, const void* body, double* out);  // every run's ticks, one run after the other
 void kcd_score(const double* read, const double* predicted, int n, kcd_score_says* o);
+void kcd_total(const kcd_score_says* runs, int n, kcd_score_says* o);  // over every tick of them: n and the rms
 int kcd_param(int i, kcd_param_says* o);  // 0: no such
 double kcd_value_of(const void* body, int param);
 void kcd_set_value(void* body, int param, double v);

@@ -41,6 +41,7 @@
 #include "remote/keys.h"
 #include "state/kilo.h"
 #include "tests/check.h"
+#include "tests/echo.h"
 #include "tests/mind_rig.h"
 #include "tests/moves.h"
 #include "tricks/model.h"
@@ -79,7 +80,7 @@ void test_filter() {
   double t = 0;
   auto feed = [&](uint16_t mm, bool floor = false) {
     t += 0.08;
-    f.feed(t, mm, true, floor, kRange.ahead_min_mm);
+    f.feed(t, echo(mm), floor, kRange.ahead_min_mm);
   };
   feed(500);
   CHECK(!f.has());  // one reading is not enough
@@ -101,7 +102,7 @@ void test_filter() {
   // non-fresh telemetry between readings changes nothing
   feed(400);
   feed(410);
-  f.feed(t + 0.02, 50, false, false, kRange.ahead_min_mm);
+  f.feed(t + 0.02, echo(50, false), false, kRange.ahead_min_mm);
   CHECK(f.has() && f.mm() == 400);  // 300, 400, 410 in the window
 }
 
@@ -934,7 +935,7 @@ void test_sag_does_not_send_the_runner_to_rest() {
   CHECK(r.mind.behaviour_active() && r.mind.sitting_variant());
   CHECKF(r.posture_goal() != KILO_POSTURE_REST, "posture %d", r.posture_goal());  // SIT (or an alive move's trick)
   CHECK(!r.mind.tired() && r.mind.runner().context().state.battery_level == KILO_PACK_LEVEL_OK);
-  for (const kilo_now_battery_t& b : r.recs().batteries) CHECK(!b.tired);
+  for (const kilo_rec_pack_state_t& b : r.recs().batteries) CHECK(!b.tired);
   // the raw reading is still what the metrics and kilo status show
   CHECK(r.metric("battery", "mv") == "7600" && r.metric("battery", "min_mv") == "6900" &&
         r.metric("battery", "rested_mv") == "7600");
@@ -1015,9 +1016,8 @@ void test_low_at_rest_rests_and_the_eyes_are_orange() {
     CHECK(!r.mind.tired());
     run_watching(r, 21000, mismatches);
     CHECK(r.mind.tired() && r.mind.guard().eyes() == Eyes::Orange && rgb(r) == orange);
-    const kilo_now_battery_t b = r.recs().batteries.back();
-    CHECKF(b.tired == 1 && b.rested_mv == under - 1 && b.tired_mv == under && b.need_mv == marks.need_mv,
-           "tired %u at %u, under %u, a key's move %u", b.tired, b.rested_mv, b.tired_mv, b.need_mv);
+    const kilo_rec_pack_state_t b = r.recs().batteries.back();
+    CHECKF(b.tired == 1 && b.rested_mv == under - 1, "tired %u at %u, under %u", b.tired, b.rested_mv, under);
     kilo_host_guard_status_t st;
     r.mind.guard().fill(st);
     CHECK(st.eyes == KILO_GUARD_EYES_ORANGE && st.zone == KILO_GUARD_ZONE_GREEN);
@@ -1087,7 +1087,7 @@ void test_low_at_rest_rests_and_the_eyes_are_orange() {
     r.wall = false;
     r.body.mode = KILO_MODE_LOW_BATT;
     r.run_ms(1000);  // (and ready)
-    CHECK(r.mind.tired() && rgb(r) == orange && r.recs().batteries.back().board_low == 1);
+    CHECK(r.mind.tired() && rgb(r) == orange && r.recs().batteries.back().tired == 1 && r.mind.kilo().now.battery.now().board_low);
     r.body.mode = KILO_MODE_IDLE;
     r.run_ms(200);
     CHECK(!r.mind.tired() && rgb(r) == green);
