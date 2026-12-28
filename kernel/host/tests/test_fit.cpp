@@ -1,6 +1,7 @@
 // The model judged and fitted by the dynamics (learn/fit.h), on runs the dynamics made of a body with known numbers: the
 // score is of what counts, the fit gets the numbers back, each part's best is near them.
 #include "learn/fit.h"
+#include <string.h>
 #include <map>
 #include <string>
 #include "tests/check.h"
@@ -26,15 +27,50 @@ Played sway(uint32_t boot, const BodyModel& truth, double phase) {
   Played p;
   p.boot = boot;
   const auto home = stance_joints(truth, truth.stance_height(KILO_GAIT_STANCE_H_256));
-  std::copy(std::begin(home.a), std::end(home.a), p.start.a);
+  kilo::engine::set_joints(home, &p.start);
   for (int i = 0; i < 400; i++) {
-    kilo::sim::Row r = p.start;
+    kilo::sim::Row r;
+    std::copy(std::begin(home.a), std::end(home.a), r.a);
     const double a = 5 * sin(2 * kPi * i / 60 + phase), b = 4 * sin(2 * kPi * i / 45);
     for (int leg = 0; leg < 4; leg++) r.a[3 + leg] += a, r.a[7 + leg] += leg == 0 || leg == 3 ? b : -b;
     p.sent.push_back(r);
   }
   p.read = replay(p, truth);
   return p;
+}
+
+// The dynamics start from Kilo at a moment, on his feet or lying, and say where they have him as one.
+void test_a_moment_in_and_a_moment_out() {
+  using namespace kilo;
+  const BodyModel m;
+  state::Moment stand;
+  engine::set_joints(stance_joints(m, m.stance_height(KILO_GAIT_STANCE_H_256)), &stand);
+  for (const auto& [pitch, roll] : {std::pair<int, int>{0, 0}, {20, -30}, {5, -90}, {-179, 177}, {172, -176}}) {
+    state::Moment at = stand;
+    at.at[state::kPitch] = (int16_t)(pitch * 16), at.at[state::kRoll] = (int16_t)(roll * 16);
+    sim::Ask ask;
+    planner::real R[3][3];
+    ask.from(m, at, R);
+    const sim::World w(sim::Params(m, true), ask.start, 0, ask.R0);
+    const state::Moment is = w.moment();
+    CHECK(memcmp(is.joint, at.joint, sizeof is.joint) == 0);
+    // (the dynamics' own reading is not reflected upside down: compared as the way up)
+    engine::Rest a, b;
+    engine::orientation_of(pitch, roll, &a);
+    engine::orientation_of((planner::real)is.at[state::kPitch] / 16, (planner::real)is.at[state::kRoll] / 16, &b);
+    double same = 0;
+    for (int i = 0; i < 3; i++) same += a.R[2][i] * b.R[2][i];
+    CHECKF(same > cos(1.0 * kPi / 180), "%d %d: %f deg off", pitch, roll, acos(same) * 180 / kPi);
+  }
+  sim::Ask ask;
+  planner::real R[3][3];
+  ask.from(m, stand, R);
+  sim::World w(sim::Params(m), ask.start);
+  w.sent.push_back(w.start());
+  for (int i = 0; i < 50 * sim::World::kTickSteps; i++) w.step();
+  const state::Moment is = w.moment();
+  CHECK(is.support == 0xF && memcmp(is.joint, stand.joint, sizeof is.joint) == 0);
+  CHECKF(fabs(is.at[state::kPitch] / 16.0 - m.imu_pitch_deg) < 1 && fabs(is.at[state::kRoll] / 16.0 - m.imu_roll_deg) < 1, "%d %d", is.at[1], is.at[0]);
 }
 
 void test_what_counts_and_how_far_off_it_is() {
@@ -48,6 +84,8 @@ void test_what_counts_and_how_far_off_it_is() {
   const Score s = score(Attitudes{{3, 0}, {5, 0}});
   CHECK(s.n == 2 && near(s.bias[0], 4) && near(s.shape[0], 1) && near(s.rms[0], sqrt(17)) && s.rms[1] == 0);
   CHECK(score(Attitudes()).n == 0);
+  const Score two = total({s, score(Attitudes{{1, 2}, {1, 2}})});  // over all four readings
+  CHECK(two.n == 4 && near(two.bias[0], 2.5) && near(two.bias[1], 1) && near(two.rms[0], 3) && near(two.shape[0], sqrt(9 - 6.25)));
 }
 
 void test_the_numbers_by_name() {
@@ -124,6 +162,7 @@ void test_which_side_a_turn_moves_the_mass() {
 }  // namespace
 
 int main() {
+  test_a_moment_in_and_a_moment_out();
   test_what_counts_and_how_far_off_it_is();
   test_the_numbers_by_name();
   test_the_fit_finds_what_was_planted();

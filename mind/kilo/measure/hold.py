@@ -64,6 +64,7 @@ import numpy as np
 from kilo import engine as E
 from kilo.logs import stages
 from kilo.planner.model import BodyModel
+from kilo.protocol import kilo_protocol as P
 from kilo.tricks.model import CANONICAL, JOINT_NAMES, TICK_S
 
 FIXTURES = Path(__file__).resolve().parents[2] / "tests" / "fixtures"
@@ -116,13 +117,10 @@ def plays() -> list[Play]:
     return out
 
 
-STAND = [0, 0, 0, 30, 30, -30, -30, -30, -30, 30, 30]
-
-
 def follow(frames: list[Frame], n: int = 12) -> list[dict]:
     """Each frame's move followed as the engine does (n samples, each rest from the one before, from
     STAND): per frame its end rest and each sample's most loaded leg servo (kg cm)."""
-    prev_a, pitch = STAND, None
+    prev_a, pitch = P.POSTURE_ANGLES["stand"], None
     out = []
     for f in frames:
         loads = []

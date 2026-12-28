@@ -418,7 +418,12 @@ Every move takes the same path, whoever asked for it.
    nose, back, the Pi, a top edge or a front shoulder. The trick dynamics on
    the laptop (`kernel/mind/sim/dynamics.h`, not in the Pi's image: momentum,
    the servos' lag, the legs' give) give the same verdict on every one of the
-   original Nybble's tricks. A topple onto the next foot, or a corner that rocks onto
+   original Nybble's tricks. They are the one simulated Kilo: they start from him at a
+   moment, as the predictor does, and say him at each frame's end as one; with the board's own code
+   in the loop (`kernel/host/core/board_loop.h`) they are what the simulator, the virtual
+   body and the replay of a recording run. `kilo model score` replays every
+   recorded walk and play so, from the posture the board last held and with the keys as they were
+   sent, and says for each move how far the dynamics, and the keys' own attitudes, are from what he read. A topple onto the next foot, or a corner that rocks onto
    another stance, is a rock: reported, and kept out of the small idle moves,
    not refused (Kilo made such rocks in scratch and come here and held). The
    posture planner asks the predictor before it takes a way: a way that tips
