@@ -402,7 +402,7 @@ def check_limits(spec: dict) -> None:
     seen = set()
     for b in lim["plays"]:
         name = b.get("move")
-        if set(b) != {"move", *keys} or not all(isinstance(b[k], int) and 0 <= b[k] <= 0xFFFF for k in keys):
+        if set(b) - {"off_deg"} != {"move", *keys} or not all(isinstance(b[k], int) and 0 <= b[k] <= 0xFFFF for k in keys):
             raise SpecError(f"limits.plays: {name}: move, {', '.join(keys)} (integers)")
         if name in designs and not 1 <= b["design"] <= designs[name] or b["body"] not in ids:
             raise SpecError(f"limits.plays: {name}: a body of [[bodies]], its design at most its number in [designs]")

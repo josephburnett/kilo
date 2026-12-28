@@ -299,6 +299,9 @@ void test_the_battery_a_move_needs() {
 void test_what_a_play_says() {
   CHECK(outcome_of(true, true, true, false) == Outcome::Fell && outcome_of(false, true, true, false) == Outcome::OffBalance);
   CHECK(outcome_of(false, false, true, false) == Outcome::Held && outcome_of(false, false, false, true) == Outcome::Replaced);
+  // it ran to its end past what the watch allows: not held, and no fall; that he did not rise is his legs'
+  CHECK(outcome_of(false, false, true, false, KILO_WATCH_RULE_ROOM) == Outcome::Lurched && tells_balance(Outcome::Lurched));
+  CHECK(outcome_of(false, false, true, false, KILO_WATCH_RULE_NOT_UP) == Outcome::Held && outcome_of(true, false, true, false, KILO_WATCH_RULE_ROOM) == Outcome::Fell);
   CHECK(legs_of(KILO_WATCH_RULE_NOT_UP, Outcome::Fell) == Legs::GaveWay && legs_of(KILO_WATCH_RULE_NONE, Outcome::Held) == Legs::Held);
   CHECK(legs_of(KILO_WATCH_RULE_LOSING, Outcome::OffBalance) == Legs::None && legs_of(KILO_WATCH_RULE_NONE, Outcome::Stopped) == Legs::None);
   CHECK(legs_of(KILO_WATCH_RULE_ROOM, Outcome::Held) == Legs::None);  // (it ran on where today's watch stops it)

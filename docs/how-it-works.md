@@ -102,6 +102,9 @@ of its own, and its output reaches the loop through a queue neither side
 waits at. Only the loop writes the recording. What he is and his battery
 (`state/sensed.h`, `power/battery.h`) are stages of the control loop itself:
 each reading of the board goes through both before anything acts on it. So
+is making a move (`engine/make.h`): a trick, the way from one posture to another,
+a small move and the get-up are asked of one stage and made a slice at a time; what
+was asked is recorded, so the laptop makes the same move again. So
 are the three of the watch (`watch/stages.h`), the two of the pack
 (`power/draw.h`), a move's two before it plays, what the model says of it
 (`engine/predict.h`, a slice at a time) and the one check of it
@@ -371,7 +374,9 @@ Every move takes the same path, whoever asked for it.
    `pee.h`, `rear.h`, `pop.h`). Nothing is recorded and replayed, and the
    body stores no moves. The tricks (the original's, the paw wash, the
    stretch, the pee, the rear-up) are made by one maker (`maker.h`) for
-   whoever asks, one at a time, a slice of each loop pass.
+   whoever asks, one at a time, a slice of each loop pass. Whichever engine
+   makes a move, it is the stage `move_make` (`make.h`), and what it was asked
+   (which move, from Kilo at which moment, with which numbers) is recorded.
 3. **Check.** The predictor (`engine/predict.h`) follows the move on the
    model with the rest finder (`engine/rest.h`), and again with the centre of
    mass moved 3 mm each way. It gives each pose its predicted attitude and
@@ -627,7 +632,10 @@ A move starts from Kilo at a moment and is a row of them: his joints, his
 attitude, what he stands on and how far he can be tipped
 (`state/moment.h`). The predictor starts from the one he is in and gives one
 for each frame; a `POSE` key is made of one, and the watch compares a reading
-with one.
+with one. The one he is in is the posture he was asked into, or, with none
+asked since, the one the last play left him in: so a small move soon after
+another starts from where that ended, with the attitude and the support its
+keys have when the posture is latched.
 
 What the mind holds about him now is one structure (`kernel/mind/state/`):
 his battery, his posture (what was asked and by whom, what the estimate

@@ -70,6 +70,14 @@ def test_a_fall_after_the_stop_is_the_play_s():
     assert sum(b.fell for (move, _, _), b in ev.plays.items() if move == "hi") == 2
 
 
+def test_a_play_that_came_back_past_what_the_watch_allows_is_not_held():
+    """Boot 32's second "hi" ran to its end 21 degrees off the model: today's watch stops it, so it is no evidence that he
+    holds the move; the first, inside what is allowed, is, and says how far off he came."""
+    ev = evidence([DATA / "rec-card-b32.krec"])
+    b = ev.plays["hi", 1, 1]
+    assert (b.held, b.off, b.fell) == (1, 1, 0) and 5 < b.off_deg < 15
+
+
 def test_the_same_play_in_two_files_counts_once():
     one = evidence([DATA / "rec-card-b34.krec"])
     assert evidence([DATA / "rec-card-b34.krec", *sorted(DATA.glob("run-b34-*-trick-*.krec"))]) == one
@@ -78,13 +86,13 @@ def test_the_same_play_in_two_files_counts_once():
 def test_it_is_written_in_place():
     learned = kilo_spec.LEARNED.read_text()
     ev = limits.Evidence([limits.Load("hi", HIND, (1.0,) + (0.0,) * (LEVELS - 1), [3, 5])], [],
-                         {("hi", 1, 1): limits.Plays(1, 0, 1, 0, [3, 5])})
+                         {("hi", 1, 1): limits.Plays(1, 0, 1, 0, 2.5, [3, 5])})
     out = limits.with_evidence(learned, ev)
     spec = kilo_spec.load(out)
     assert spec["limits"]["load_held"] == [{"move": "hi", "group": "HIND_SHOULDER", "plays": 2, "first_boot": 3,
                                             "last_boot": 5, "past_s": [1.0] + [0.0] * (LEVELS - 1)}]
     assert spec["limits"]["load_gave"] == [] and spec["limits"]["body"] == P.BODY
-    assert spec["limits"]["plays"] == [{"move": "hi", "body": 1, "design": 1, "held": 1, "off": 0, "fell": 1, "gave": 0,
+    assert spec["limits"]["plays"] == [{"move": "hi", "body": 1, "design": 1, "held": 1, "off": 0, "fell": 1, "gave": 0, "off_deg": 2.5,
                                         "first_boot": 3, "last_boot": 5}]
     assert limits.with_evidence(out, limits.Evidence()) == limits.with_evidence(learned, limits.Evidence())
     assert spec["battery"] == kilo_spec.load(learned)["battery"]

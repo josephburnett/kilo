@@ -133,14 +133,14 @@ class Plays {
     const Judged j = judged(p);
     const auto& v = p.verdict;
     const int64_t fell = falls_.in(p.play_us, p.end_us);
-    const Outcome o = outcome_of(fell != kNoTime || p.reason == "FELL", p.off_balance(), p.end_us != kNoTime && p.reason == "DONE",
-                                 p.stop_cause == KILO_STOP_CAUSE_REPLACED);
-    f.outcome = (int32_t)o;
-    say(f.why, !p.stop_why.empty() ? p.stop_why : !p.why.empty() || o != Outcome::Replaced ? p.why : "replaced by a key");
     if (j.stopped()) {
       const kr_watched& w = j.seen[(size_t)j.says.stop];
       f.rule = w.rule, f.rule_s = rounded((double)(w.t_us - p.play_us) / 1e6, 2);
     }
+    const Outcome o = outcome_of(fell != kNoTime || p.reason == "FELL", p.off_balance(), p.end_us != kNoTime && p.reason == "DONE",
+                                 p.stop_cause == KILO_STOP_CAUSE_REPLACED, (uint8_t)f.rule);
+    f.outcome = (int32_t)o;
+    say(f.why, !p.stop_why.empty() ? p.stop_why : !p.why.empty() || o != Outcome::Replaced ? p.why : "replaced by a key");
     f.legs = (int32_t)legs_of((uint8_t)f.rule, o);
     f.rested_mv = pack.at(p.play_us);
     const int64_t until = (p.end_us != kNoTime ? p.end_us : p.play_us) + kPlayAfterUs;

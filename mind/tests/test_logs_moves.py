@@ -16,7 +16,7 @@ def plays(boot: int) -> list[dict]:
 
 @pytest.mark.parametrize("boot", [32, 44])
 def test_the_poses_sent_are_made_again(boot):
-    named = [p for p in plays(boot) if p["made"] != "nothing makes it" and not p["old_design"]]
+    named = [p for p in plays(boot) if p["made"] not in ("he has it no more", "its draw is not recorded") and not p["old_design"]]
     assert len(named) >= 8 and {p["made"] for p in named} == {"same"}
     # a way that took longer than it is made: the watch held the keys, or he was stopped before its end
     assert all(p["same_times"] == 1 or p["holds"] > 0 or p["reason"] != "DONE" for p in named)
@@ -45,3 +45,9 @@ def test_a_row_a_move():
     r = rows["rear_up", "stand"]
     assert r["plays"] == 2 and r["same_times"] + r["held_up"] == 2 and r["outcomes"] == {"held": 1, "fell": 1}
     assert "rear_up from stand: 2 plays" in moves.text([r])
+
+
+def test_a_move_he_has_no_more_is_said_to_be_one():
+    pee = [p for p in plays(21) if p["trick"] == "alive_pee_sit"]
+    assert len(pee) == 2 and {p["made"] for p in pee} == {"he has it no more"} and {p["refused"] for p in pee} == {"TIPS"}
+    assert "a move he has no more" in moves.text(moves.table(pee))

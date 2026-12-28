@@ -170,7 +170,8 @@ class Walker {
          const SolverConfig& config = SolverConfig());
 
   // From the owner's LinkListener.
-  void on_telemetry(const kilo_telemetry_t& t);
+  // r: the reading as the state has it; board: the board's clock with it in (cross/checks.h BoardClock), which outlives the walker.
+  void on_telemetry(const state::Reading& r, const BodyClock& board);
   void on_event(const kilo_event_t& e);
 
   // The planned stop (each leg steps home, the body levels, then STANCE).
@@ -203,7 +204,7 @@ class Walker {
   const Solver& solver() const { return solver_; }
   const Lean& lean() const { return lean_; }
   const Sway& sway() const { return sway_; }
-  const BodyClock& body_clock() const { return clock_est_; }
+  uint32_t clock_resets() const { return board_ != nullptr ? board_->resets() - resets_before_ : 0; }  // of the board's clock in this walk
   const HeadingHold& heading() const { return hold_; }
   const GyroBias& gyro_bias() const { return bias_; }
   // How far this walk (or the last) took him: the plan's push and the model's share of it on the floor.
@@ -226,8 +227,8 @@ class Walker {
   const char* start(const WalkGoal& goal);
 
   struct Tel {
-    kilo_telemetry_t t;
-    uint64_t rx_us;
+    state::Reading r;
+    int64_t tick;  // the board's, counted on
   };
   static constexpr int kQueue = 32;
   static constexpr int kSways = 64;
@@ -272,7 +273,8 @@ class Walker {
   kilo_rec_gyro_offset_t offset_said_ = {};
   bool held_ = false;         // the hold has run since the last wake
   bool bound_logged_ = false;
-  BodyClock clock_est_;
+  const BodyClock* board_ = nullptr;  // null: no reading yet
+  uint32_t resets_before_ = 0;
 
   WalkPhase phase_ = WalkPhase::Idle;
   WalkGoal goal_;
@@ -288,14 +290,6 @@ class Walker {
   bool restore_divs_ = false;  // SET_STREAM back to telem_div_before_, when the request slot is free
   bool posture_balance_ = false;
   uint64_t phase_at_ = 0;
-
-  // TELEMETRY seen, for the body clock at a walk's start (BodyState.history)
-  struct Seen {
-    uint16_t tick;
-    uint64_t rx_us;
-  };
-  Seen seen_[kClockWindow] = {};
-  int seen_head_ = 0, seen_n_ = 0;
 
   // what arrived since the last wake (the stream's _new_items)
   Tel tel_q_[kQueue] = {};

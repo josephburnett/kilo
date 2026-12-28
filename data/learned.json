@@ -59,8 +59,8 @@
    {"move":"crawl","boot":2,"t_us":142312136,"end_us":157575465,"reason":"DONE","rested_mv":7684,"low_mv":7564,"low_at_s":-7.56,"cut_by_next":false,"design":1,"reached":-1,"load_frame":-1,"phases":[]}
   ],
   "PLAY_SHOWS": [
-   {"t_us":18648766,"move":"rear_up","design":1,"outcome":"fell","legs":"-"},
-   {"t_us":42289102,"move":"rear_up","design":1,"outcome":"fell","legs":"-"}
+   {"t_us":18648766,"move":"rear_up","design":1,"outcome":"fell","legs":"-","off_deg":117.6},
+   {"t_us":42289102,"move":"rear_up","design":1,"outcome":"fell","legs":"-","off_deg":103.6}
   ],
   "SOURCE_LAGS": [
    {"source":"gyro","lag_ms":-3.214245,"pairs":2}
@@ -336,19 +336,19 @@
    {"move":"crawl","boot":8,"t_us":300492155,"end_us":308595584,"reason":"DONE","rested_mv":7309,"low_mv":7045,"low_at_s":0.36,"cut_by_next":false,"design":1,"reached":-1,"load_frame":-1,"phases":[]}
   ],
   "PLAY_SHOWS": [
-   {"t_us":56146488,"move":"rear_up","design":1,"outcome":"off balance","legs":"-"},
-   {"t_us":107924173,"move":"alive_sit","design":0,"outcome":"held","legs":"held"},
-   {"t_us":141608611,"move":"rear_up","design":1,"outcome":"off balance","legs":"-"},
-   {"t_us":166620803,"move":"alive_sit","design":0,"outcome":"held","legs":"held"},
-   {"t_us":174253217,"move":"alive_sit","design":0,"outcome":"stopped","legs":"-"},
-   {"t_us":195135682,"move":"alive_sit","design":0,"outcome":"held","legs":"held"},
-   {"t_us":203146487,"move":"alive_sit","design":0,"outcome":"held","legs":"held"},
-   {"t_us":212797263,"move":"alive_sit","design":0,"outcome":"stopped","legs":"-"},
-   {"t_us":230083051,"move":"alive_sit","design":0,"outcome":"held","legs":"held"},
-   {"t_us":236347661,"move":"alive_sit","design":0,"outcome":"held","legs":"held"},
-   {"t_us":246347969,"move":"alive_sit","design":0,"outcome":"stopped","legs":"-"},
-   {"t_us":257210338,"move":"alive_sit","design":0,"outcome":"held","legs":"held"},
-   {"t_us":263657581,"move":"alive_sit","design":0,"outcome":"fell","legs":"-"}
+   {"t_us":56146488,"move":"rear_up","design":1,"outcome":"off balance","legs":"-","off_deg":8.8},
+   {"t_us":107924173,"move":"alive_sit","design":0,"outcome":"held","legs":"held","off_deg":0.3},
+   {"t_us":141608611,"move":"rear_up","design":1,"outcome":"off balance","legs":"-","off_deg":8.6},
+   {"t_us":166620803,"move":"alive_sit","design":0,"outcome":"held","legs":"held","off_deg":0.3},
+   {"t_us":174253217,"move":"alive_sit","design":0,"outcome":"stopped","legs":"-","off_deg":0.1},
+   {"t_us":195135682,"move":"alive_sit","design":0,"outcome":"held","legs":"held","off_deg":0.3},
+   {"t_us":203146487,"move":"alive_sit","design":0,"outcome":"held","legs":"held","off_deg":1.6},
+   {"t_us":212797263,"move":"alive_sit","design":0,"outcome":"stopped","legs":"-","off_deg":0.8},
+   {"t_us":230083051,"move":"alive_sit","design":0,"outcome":"held","legs":"held","off_deg":0.4},
+   {"t_us":236347661,"move":"alive_sit","design":0,"outcome":"held","legs":"held","off_deg":1.4},
+   {"t_us":246347969,"move":"alive_sit","design":0,"outcome":"stopped","legs":"-","off_deg":0.3},
+   {"t_us":257210338,"move":"alive_sit","design":0,"outcome":"held","legs":"held","off_deg":0.5},
+   {"t_us":263657581,"move":"alive_sit","design":0,"outcome":"fell","legs":"-","off_deg":22.2}
   ],
   "SOURCE_LAGS": [
    {"source":"gyro","lag_ms":-3.770324,"pairs":2}
@@ -415,9 +415,9 @@
    {"move":"rear_up","boot":9,"t_us":29973533,"end_us":34415414,"reason":"STOPPED","rested_mv":7760,"low_mv":7579,"low_at_s":2.22,"cut_by_next":false,"design":1,"reached":-1,"load_frame":-1,"phases":[{"name":"frame 0","from_s":0.0,"to_s":0.66,"draw_mv":267,"mean_mv":7696,"low_mv":7643,"load_mv":7493},{"name":"frame 1","from_s":0.66,"to_s":1.84,"draw_mv":105,"mean_mv":7647,"low_mv":7642,"load_mv":7655},{"name":"frame 2","from_s":1.84,"to_s":3.02,"draw_mv":69,"mean_mv":7662,"low_mv":7648,"load_mv":7691},{"name":"frame 3","from_s":3.02,"to_s":3.62,"draw_mv":76,"mean_mv":7677,"low_mv":7675,"load_mv":7684},{"name":"frame 4","from_s":3.62,"to_s":4.44,"draw_mv":86,"mean_mv":7678,"low_mv":7672,"load_mv":7674},{"name":"after","from_s":4.44,"to_s":8.44,"draw_mv":138,"mean_mv":7626,"low_mv":7579,"load_mv":7622}]}
   ],
   "PLAY_SHOWS": [
-   {"t_us":6896708,"move":"rear_up","design":1,"outcome":"off balance","legs":"-"},
-   {"t_us":17836123,"move":"rear_up","design":1,"outcome":"off balance","legs":"-"},
-   {"t_us":29976655,"move":"rear_up","design":1,"outcome":"stopped","legs":"-"}
+   {"t_us":6896708,"move":"rear_up","design":1,"outcome":"off balance","legs":"-","off_deg":2.6},
+   {"t_us":17836123,"move":"rear_up","design":1,"outcome":"off balance","legs":"-","off_deg":4.4},
+   {"t_us":29976655,"move":"rear_up","design":1,"outcome":"stopped","legs":"-","off_deg":4.6}
   ]
  },
  "10": {
@@ -484,24 +484,24 @@
    {"move":"walk","boot":11,"t_us":266525535,"end_us":270928245,"reason":"DONE","rested_mv":7671,"low_mv":7527,"low_at_s":-1.18,"cut_by_next":false,"design":1,"reached":-1,"load_frame":-1,"phases":[]}
   ],
   "PLAY_SHOWS": [
-   {"t_us":29507761,"move":"rear_up_3","design":0,"outcome":"off balance","legs":"-"},
-   {"t_us":53557123,"move":"rear_up_3","design":0,"outcome":"off balance","legs":"-"},
-   {"t_us":63158954,"move":"rear_up_3","design":0,"outcome":"off balance","legs":"-"},
-   {"t_us":112474978,"move":"alive_sit","design":0,"outcome":"held","legs":"held"},
-   {"t_us":118071550,"move":"alive_sit","design":0,"outcome":"held","legs":"held"},
-   {"t_us":122521415,"move":"alive_sit","design":0,"outcome":"held","legs":"held"},
-   {"t_us":131826669,"move":"alive_sit","design":0,"outcome":"stopped","legs":"-"},
-   {"t_us":133377623,"move":"alive_sit","design":0,"outcome":"stopped","legs":"-"},
-   {"t_us":135856120,"move":"alive_sit","design":0,"outcome":"stopped","legs":"-"},
-   {"t_us":137891109,"move":"alive_sit","design":0,"outcome":"stopped","legs":"-"},
-   {"t_us":164448465,"move":"alive_sit","design":0,"outcome":"held","legs":"held"},
-   {"t_us":169489034,"move":"alive_sit","design":0,"outcome":"stopped","legs":"-"},
-   {"t_us":183142683,"move":"alive_sit","design":0,"outcome":"held","legs":"held"},
-   {"t_us":218901888,"move":"alive_sit","design":0,"outcome":"held","legs":"held"},
-   {"t_us":224208220,"move":"alive_sit","design":0,"outcome":"held","legs":"held"},
-   {"t_us":228577141,"move":"alive_sit","design":0,"outcome":"stopped","legs":"-"},
-   {"t_us":237174088,"move":"alive_sit","design":0,"outcome":"held","legs":"held"},
-   {"t_us":240570156,"move":"alive_sit","design":0,"outcome":"stopped","legs":"-"}
+   {"t_us":29507761,"move":"rear_up_3","design":0,"outcome":"off balance","legs":"-","off_deg":2.7},
+   {"t_us":53557123,"move":"rear_up_3","design":0,"outcome":"off balance","legs":"-","off_deg":12.1},
+   {"t_us":63158954,"move":"rear_up_3","design":0,"outcome":"off balance","legs":"-","off_deg":3.6},
+   {"t_us":112474978,"move":"alive_sit","design":0,"outcome":"held","legs":"held","off_deg":0.3},
+   {"t_us":118071550,"move":"alive_sit","design":0,"outcome":"held","legs":"held","off_deg":0.8},
+   {"t_us":122521415,"move":"alive_sit","design":0,"outcome":"held","legs":"held","off_deg":0.4},
+   {"t_us":131826669,"move":"alive_sit","design":0,"outcome":"stopped","legs":"-","off_deg":0.1},
+   {"t_us":133377623,"move":"alive_sit","design":0,"outcome":"stopped","legs":"-","off_deg":0.5},
+   {"t_us":135856120,"move":"alive_sit","design":0,"outcome":"stopped","legs":"-","off_deg":0.2},
+   {"t_us":137891109,"move":"alive_sit","design":0,"outcome":"stopped","legs":"-","off_deg":0.6},
+   {"t_us":164448465,"move":"alive_sit","design":0,"outcome":"held","legs":"held","off_deg":1.7},
+   {"t_us":169489034,"move":"alive_sit","design":0,"outcome":"stopped","legs":"-","off_deg":0.2},
+   {"t_us":183142683,"move":"alive_sit","design":0,"outcome":"held","legs":"held","off_deg":1.9},
+   {"t_us":218901888,"move":"alive_sit","design":0,"outcome":"held","legs":"held","off_deg":0.7},
+   {"t_us":224208220,"move":"alive_sit","design":0,"outcome":"held","legs":"held","off_deg":1.1},
+   {"t_us":228577141,"move":"alive_sit","design":0,"outcome":"stopped","legs":"-","off_deg":1.6},
+   {"t_us":237174088,"move":"alive_sit","design":0,"outcome":"held","legs":"held","off_deg":2.1},
+   {"t_us":240570156,"move":"alive_sit","design":0,"outcome":"stopped","legs":"-","off_deg":0.5}
   ],
   "SOURCE_LAGS": [
    {"source":"gyro","lag_ms":-5.047155,"pairs":2}
@@ -720,19 +720,19 @@
    {"move":"longtrot","boot":14,"t_us":119717929,"end_us":128820505,"reason":"DONE","rested_mv":7482,"low_mv":7199,"low_at_s":-1.54,"cut_by_next":true,"design":1,"reached":-1,"load_frame":-1,"phases":[]}
   ],
   "PLAY_SHOWS": [
-   {"t_us":8462699,"move":"alive_sit","design":0,"outcome":"stopped","legs":"-"},
-   {"t_us":36763939,"move":"alive_sit","design":0,"outcome":"held","legs":"held"},
-   {"t_us":44113205,"move":"alive_sit","design":0,"outcome":"held","legs":"held"},
-   {"t_us":50046554,"move":"alive_sit","design":0,"outcome":"held","legs":"held"},
-   {"t_us":53565017,"move":"alive_sit","design":0,"outcome":"held","legs":"held"},
-   {"t_us":58002394,"move":"alive_sit","design":0,"outcome":"held","legs":"held"},
-   {"t_us":63427628,"move":"alive_sit","design":0,"outcome":"held","legs":"held"},
-   {"t_us":67026519,"move":"alive_sit","design":0,"outcome":"held","legs":"held"},
-   {"t_us":70479517,"move":"alive_sit","design":0,"outcome":"held","legs":"held"},
-   {"t_us":76059288,"move":"alive_sit","design":0,"outcome":"stopped","legs":"-"},
-   {"t_us":86065334,"move":"alive_sit","design":0,"outcome":"stopped","legs":"-"},
-   {"t_us":129464776,"move":"alive_sit","design":0,"outcome":"held","legs":"held"},
-   {"t_us":137191272,"move":"alive_sit","design":0,"outcome":"fell","legs":"-"}
+   {"t_us":8462699,"move":"alive_sit","design":0,"outcome":"stopped","legs":"-","off_deg":1.1},
+   {"t_us":36763939,"move":"alive_sit","design":0,"outcome":"held","legs":"held","off_deg":1.1},
+   {"t_us":44113205,"move":"alive_sit","design":0,"outcome":"held","legs":"held","off_deg":0.2},
+   {"t_us":50046554,"move":"alive_sit","design":0,"outcome":"held","legs":"held","off_deg":1.9},
+   {"t_us":53565017,"move":"alive_sit","design":0,"outcome":"held","legs":"held","off_deg":0.1},
+   {"t_us":58002394,"move":"alive_sit","design":0,"outcome":"held","legs":"held","off_deg":0.3},
+   {"t_us":63427628,"move":"alive_sit","design":0,"outcome":"held","legs":"held","off_deg":1.8},
+   {"t_us":67026519,"move":"alive_sit","design":0,"outcome":"held","legs":"held","off_deg":1.3},
+   {"t_us":70479517,"move":"alive_sit","design":0,"outcome":"held","legs":"held","off_deg":0.8},
+   {"t_us":76059288,"move":"alive_sit","design":0,"outcome":"stopped","legs":"-","off_deg":1.0},
+   {"t_us":86065334,"move":"alive_sit","design":0,"outcome":"stopped","legs":"-","off_deg":0.4},
+   {"t_us":129464776,"move":"alive_sit","design":0,"outcome":"held","legs":"held","off_deg":1.6},
+   {"t_us":137191272,"move":"alive_sit","design":0,"outcome":"fell","legs":"-","off_deg":82.1}
   ],
   "SOURCE_LAGS": [
    {"source":"gyro","lag_ms":-4.148917,"pairs":2}
@@ -861,22 +861,22 @@
    {"move":"intent_righting_back","boot":16,"t_us":156193509,"end_us":158868054,"reason":"DONE","rested_mv":7741,"low_mv":7541,"low_at_s":-2.06,"cut_by_next":false,"design":1,"reached":-1,"load_frame":-1,"phases":[{"name":"frame 0","from_s":0.0,"to_s":1.1,"draw_mv":257,"mean_mv":7577,"low_mv":7541,"load_mv":7484},{"name":"frame 1","from_s":1.1,"to_s":1.66,"draw_mv":128,"mean_mv":7568,"low_mv":7563,"load_mv":7613},{"name":"frame 2","from_s":1.66,"to_s":2.66,"draw_mv":183,"mean_mv":7565,"low_mv":7546,"load_mv":7558},{"name":"after","from_s":2.67,"to_s":6.67,"draw_mv":24,"mean_mv":7666,"low_mv":7574,"load_mv":7717}]}
   ],
   "PLAY_SHOWS": [
-   {"t_us":30269758,"move":"alive_sit","design":0,"outcome":"stopped","legs":"-"},
-   {"t_us":65783982,"move":"alive_sit","design":0,"outcome":"held","legs":"held"},
-   {"t_us":70139590,"move":"alive_check_around_sit","design":0,"outcome":"held","legs":"held"},
-   {"t_us":74608562,"move":"alive_wash_face_sit","design":0,"outcome":"held","legs":"held"},
-   {"t_us":81273091,"move":"alive_sit","design":0,"outcome":"held","legs":"held"},
-   {"t_us":83657525,"move":"alive_stretch_sit","design":0,"outcome":"held","legs":"held"},
-   {"t_us":88269017,"move":"alive_sniff_sit","design":0,"outcome":"held","legs":"held"},
-   {"t_us":92835618,"move":"alive_sit","design":0,"outcome":"held","legs":"held"},
-   {"t_us":98351232,"move":"alive_sit","design":0,"outcome":"held","legs":"held"},
-   {"t_us":105258360,"move":"alive_sit","design":0,"outcome":"held","legs":"held"},
-   {"t_us":136157894,"move":"intent_righting_back","design":0,"outcome":"fell","legs":"-"},
-   {"t_us":139635240,"move":"intent_righting_back","design":0,"outcome":"fell","legs":"-"},
-   {"t_us":143117603,"move":"intent_righting_back","design":0,"outcome":"fell","legs":"-"},
-   {"t_us":149232444,"move":"intent_righting_back","design":0,"outcome":"fell","legs":"-"},
-   {"t_us":152716989,"move":"intent_righting_back","design":0,"outcome":"fell","legs":"-"},
-   {"t_us":156197658,"move":"intent_righting_back","design":0,"outcome":"fell","legs":"-"}
+   {"t_us":30269758,"move":"alive_sit","design":0,"outcome":"stopped","legs":"-","off_deg":0.4},
+   {"t_us":65783982,"move":"alive_sit","design":0,"outcome":"held","legs":"held","off_deg":0.9},
+   {"t_us":70139590,"move":"alive_check_around_sit","design":0,"outcome":"held","legs":"held","off_deg":14.4},
+   {"t_us":74608562,"move":"alive_wash_face_sit","design":0,"outcome":"held","legs":"held","off_deg":8.7},
+   {"t_us":81273091,"move":"alive_sit","design":0,"outcome":"held","legs":"held","off_deg":0.3},
+   {"t_us":83657525,"move":"alive_stretch_sit","design":0,"outcome":"held","legs":"held","off_deg":3.4},
+   {"t_us":88269017,"move":"alive_sniff_sit","design":0,"outcome":"held","legs":"held","off_deg":2.9},
+   {"t_us":92835618,"move":"alive_sit","design":0,"outcome":"held","legs":"held","off_deg":0.4},
+   {"t_us":98351232,"move":"alive_sit","design":0,"outcome":"held","legs":"held","off_deg":2.1},
+   {"t_us":105258360,"move":"alive_sit","design":0,"outcome":"held","legs":"held","off_deg":0.4},
+   {"t_us":136157894,"move":"intent_righting_back","design":0,"outcome":"fell","legs":"-","off_deg":356.9},
+   {"t_us":139635240,"move":"intent_righting_back","design":0,"outcome":"fell","legs":"-","off_deg":356.8},
+   {"t_us":143117603,"move":"intent_righting_back","design":0,"outcome":"fell","legs":"-","off_deg":356.1},
+   {"t_us":149232444,"move":"intent_righting_back","design":0,"outcome":"fell","legs":"-","off_deg":356.5},
+   {"t_us":152716989,"move":"intent_righting_back","design":0,"outcome":"fell","legs":"-","off_deg":354.6},
+   {"t_us":156197658,"move":"intent_righting_back","design":0,"outcome":"fell","legs":"-","off_deg":354.7}
   ],
   "SOURCE_LAGS": [
    {"source":"gyro","lag_ms":-5.560865,"pairs":2}
@@ -917,19 +917,19 @@
    {"move":"rear_up","boot":17,"t_us":157510559,"end_us":160572274,"reason":"STOPPED","rested_mv":7665,"low_mv":7476,"low_at_s":1.38,"cut_by_next":false,"design":1,"reached":-1,"load_frame":-1,"phases":[{"name":"frame 0","from_s":0.0,"to_s":0.3,"draw_mv":52,"mean_mv":7568,"low_mv":7565,"load_mv":7613},{"name":"frame 1","from_s":0.3,"to_s":0.82,"draw_mv":167,"mean_mv":7558,"low_mv":7548,"load_mv":7498},{"name":"frame 2","from_s":0.82,"to_s":1.58,"draw_mv":63,"mean_mv":7560,"low_mv":7551,"load_mv":7602},{"name":"frame 3","from_s":1.58,"to_s":1.82,"draw_mv":77,"mean_mv":7573,"low_mv":7571,"load_mv":7588},{"name":"frame 4","from_s":1.82,"to_s":2.46,"draw_mv":98,"mean_mv":7571,"low_mv":7567,"load_mv":7567},{"name":"frame 5","from_s":2.46,"to_s":3.06,"draw_mv":158,"mean_mv":7566,"low_mv":7548,"load_mv":7507},{"name":"after","from_s":3.06,"to_s":7.06,"draw_mv":137,"mean_mv":7523,"low_mv":7476,"load_mv":7528}]}
   ],
   "PLAY_SHOWS": [
-   {"t_us":73380592,"move":"alive_sit","design":0,"outcome":"held","legs":"held"},
-   {"t_us":76380864,"move":"alive_sit","design":0,"outcome":"held","legs":"held"},
-   {"t_us":79139419,"move":"alive_sit","design":0,"outcome":"held","legs":"held"},
-   {"t_us":81933391,"move":"alive_wash_face_sit","design":0,"outcome":"stopped","legs":"-"},
-   {"t_us":84958459,"move":"alive_stretch_sit","design":0,"outcome":"held","legs":"held"},
-   {"t_us":90330154,"move":"alive_sniff_sit","design":0,"outcome":"held","legs":"held"},
-   {"t_us":94572144,"move":"alive_sit","design":0,"outcome":"held","legs":"held"},
-   {"t_us":97372948,"move":"alive_pee_sit","design":0,"outcome":"held","legs":"held"},
-   {"t_us":103359403,"move":"alive_stretch_sit","design":0,"outcome":"stopped","legs":"-"},
-   {"t_us":111093395,"move":"alive_sit","design":0,"outcome":"stopped","legs":"-"},
-   {"t_us":116392539,"move":"alive_sniff_sit","design":0,"outcome":"stopped","legs":"-"},
-   {"t_us":146370568,"move":"rear_up","design":1,"outcome":"off balance","legs":"-"},
-   {"t_us":157512702,"move":"rear_up","design":1,"outcome":"off balance","legs":"-"}
+   {"t_us":73380592,"move":"alive_sit","design":0,"outcome":"held","legs":"held","off_deg":0.6},
+   {"t_us":76380864,"move":"alive_sit","design":0,"outcome":"held","legs":"held","off_deg":0.5},
+   {"t_us":79139419,"move":"alive_sit","design":0,"outcome":"held","legs":"held","off_deg":0.2},
+   {"t_us":81933391,"move":"alive_wash_face_sit","design":0,"outcome":"stopped","legs":"-","off_deg":8.6},
+   {"t_us":84958459,"move":"alive_stretch_sit","design":0,"outcome":"held","legs":"held","off_deg":2.6},
+   {"t_us":90330154,"move":"alive_sniff_sit","design":0,"outcome":"held","legs":"held","off_deg":1.6},
+   {"t_us":94572144,"move":"alive_sit","design":0,"outcome":"held","legs":"held","off_deg":1.5},
+   {"t_us":97372948,"move":"alive_pee_sit","design":0,"outcome":"held","legs":"held","off_deg":24.1},
+   {"t_us":103359403,"move":"alive_stretch_sit","design":0,"outcome":"stopped","legs":"-","off_deg":2.0},
+   {"t_us":111093395,"move":"alive_sit","design":0,"outcome":"stopped","legs":"-","off_deg":0.5},
+   {"t_us":116392539,"move":"alive_sniff_sit","design":0,"outcome":"stopped","legs":"-","off_deg":0.1},
+   {"t_us":146370568,"move":"rear_up","design":1,"outcome":"off balance","legs":"-","off_deg":11.2},
+   {"t_us":157512702,"move":"rear_up","design":1,"outcome":"off balance","legs":"-","off_deg":10.3}
   ],
   "WALK_SHOWS": [
    {"boot":17,"build":"7e92703c","kernel":"planner","run":1,"rows":[{"boot":17,"build":"7e92703c","kernel":"planner","run":1,"t_s":69.4,"gait":"walk","dir":"back","speed":40.0,"steer":0.0,"swing_ticks":11,"period_ms":960.0,"seconds":0.94,"rested_mv":7877,"low_mv":7663,"bias_dps":null,"yaw_dps":null,"wheels_dps":0.87,"roll_swing":null,"roll_swing_model":null,"pitch_swing":null,"pitch_swing_model":null,"corr_roll":-1.44,"corr_pitch":-1.69,"readings":47,"sway_roll":1.488534,"sway_pitch":0.7830087,"sway_roll_off":-1.658245,"sway_pitch_off":0.9148936,"would_stop":{}}],"wall":null,"heading":null}
@@ -966,8 +966,8 @@
    {"move":"trot","boot":18,"t_us":153842371,"end_us":165705926,"reason":"DONE","rested_mv":7419,"low_mv":7003,"low_at_s":-1.3,"cut_by_next":false,"design":1,"reached":-1,"load_frame":-1,"phases":[]}
   ],
   "PLAY_SHOWS": [
-   {"t_us":124337970,"move":"alive_sit","design":0,"outcome":"held","legs":"held"},
-   {"t_us":127187380,"move":"alive_sit","design":0,"outcome":"held","legs":"held"}
+   {"t_us":124337970,"move":"alive_sit","design":0,"outcome":"held","legs":"held","off_deg":0.5},
+   {"t_us":127187380,"move":"alive_sit","design":0,"outcome":"held","legs":"held","off_deg":0.9}
   ],
   "SOURCE_LAGS": [
    {"source":"gyro","lag_ms":-5.711816,"pairs":1}
@@ -1036,29 +1036,39 @@
    {"move":"be_resting","boot":19,"t_us":274968105,"end_us":276834110,"reason":"DONE","rested_mv":7925,"low_mv":7797,"low_at_s":-0.16,"cut_by_next":false,"design":1,"reached":-1,"load_frame":-1,"phases":[{"name":"frame 0","from_s":0.0,"to_s":0.6,"draw_mv":176,"mean_mv":7898,"low_mv":7865,"load_mv":7749},{"name":"frame 1","from_s":0.6,"to_s":1.24,"draw_mv":214,"mean_mv":7840,"low_mv":7806,"load_mv":7711},{"name":"frame 2","from_s":1.24,"to_s":1.84,"draw_mv":140,"mean_mv":7805,"low_mv":7797,"load_mv":7785},{"name":"after","from_s":1.86,"to_s":5.86,"draw_mv":37,"mean_mv":7857,"low_mv":7803,"load_mv":7888}]}
   ],
   "PLAY_SHOWS": [
-   {"t_us":17530108,"move":"be_standing","design":1,"outcome":"held","legs":"held"},
-   {"t_us":23738762,"move":"be_resting","design":0,"outcome":"held","legs":"held"},
-   {"t_us":36802395,"move":"be_standing","design":1,"outcome":"held","legs":"held"},
-   {"t_us":107071061,"move":"be_sitting","design":1,"outcome":"held","legs":"held"},
-   {"t_us":109803880,"move":"alive_check_around_sit","design":0,"outcome":"stopped","legs":"-"},
-   {"t_us":112231828,"move":"be_standing","design":1,"outcome":"held","legs":"held"},
-   {"t_us":115547169,"move":"be_sitting","design":1,"outcome":"held","legs":"held"},
-   {"t_us":117956653,"move":"alive_sit","design":0,"outcome":"held","legs":"held"},
-   {"t_us":122856010,"move":"alive_sit","design":0,"outcome":"held","legs":"held"},
-   {"t_us":125627566,"move":"alive_wash_face_sit","design":0,"outcome":"held","legs":"held"},
-   {"t_us":132165003,"move":"alive_sniff_sit","design":0,"outcome":"held","legs":"held"},
-   {"t_us":136562016,"move":"alive_sit","design":0,"outcome":"stopped","legs":"-"},
-   {"t_us":138948209,"move":"be_standing","design":1,"outcome":"held","legs":"held"},
+   {"t_us":17530108,"move":"be_standing","design":1,"outcome":"held","legs":"held","off_deg":2.2},
+   {"t_us":23738762,"move":"be_resting","design":0,"outcome":"held","legs":"held","off_deg":2.1},
+   {"t_us":36802395,"move":"be_standing","design":1,"outcome":"held","legs":"held","off_deg":2.1},
+   {"t_us":107071061,"move":"be_sitting","design":1,"outcome":"held","legs":"held","off_deg":1.9},
+   {"t_us":109803880,"move":"alive_check_around_sit","design":0,"outcome":"stopped","legs":"-","off_deg":1.9},
+   {"t_us":112231828,"move":"be_standing","design":1,"outcome":"held","legs":"held","off_deg":1.5},
+   {"t_us":115547169,"move":"be_sitting","design":1,"outcome":"held","legs":"held","off_deg":1.9},
+   {"t_us":117956653,"move":"alive_sit","design":0,"outcome":"held","legs":"held","off_deg":2.1},
+   {"t_us":122856010,"move":"alive_sit","design":0,"outcome":"held","legs":"held","off_deg":2.3},
+   {"t_us":125627566,"move":"alive_wash_face_sit","design":0,"outcome":"held","legs":"held","off_deg":3.8},
+   {"t_us":132165003,"move":"alive_sniff_sit","design":0,"outcome":"held","legs":"held","off_deg":2.9},
+   {"t_us":136562016,"move":"alive_sit","design":0,"outcome":"stopped","legs":"-","off_deg":1.5},
+   {"t_us":138948209,"move":"be_standing","design":1,"outcome":"held","legs":"held","off_deg":1.2},
    {"t_us":153727376,"move":"intent_righting_back","design":0,"outcome":"fell","legs":"-"},
    {"t_us":157234814,"move":"intent_righting_back","design":0,"outcome":"fell","legs":"-"},
    {"t_us":160756518,"move":"intent_righting_back","design":0,"outcome":"fell","legs":"-"},
-   {"t_us":172868114,"move":"be_standing","design":1,"outcome":"held","legs":"held"},
-   {"t_us":240395032,"move":"be_sitting","design":1,"outcome":"held","legs":"held"},
-   {"t_us":242552123,"move":"alive_sit","design":0,"outcome":"stopped","legs":"-"},
-   {"t_us":245073234,"move":"be_standing","design":1,"outcome":"held","legs":"held"},
-   {"t_us":271275840,"move":"be_sitting","design":1,"outcome":"held","legs":"held"},
-   {"t_us":274267840,"move":"alive_sit","design":0,"outcome":"stopped","legs":"-"},
-   {"t_us":274969164,"move":"be_resting","design":0,"outcome":"held","legs":"held"}
+   {"t_us":172868114,"move":"be_standing","design":1,"outcome":"held","legs":"held","off_deg":1.9},
+   {"t_us":240395032,"move":"be_sitting","design":1,"outcome":"held","legs":"held","off_deg":2.2},
+   {"t_us":242552123,"move":"alive_sit","design":0,"outcome":"stopped","legs":"-","off_deg":1.1},
+   {"t_us":245073234,"move":"be_standing","design":1,"outcome":"held","legs":"held","off_deg":1.5},
+   {"t_us":271275840,"move":"be_sitting","design":1,"outcome":"held","legs":"held","off_deg":1.6},
+   {"t_us":274267840,"move":"alive_sit","design":0,"outcome":"stopped","legs":"-","off_deg":0.0},
+   {"t_us":274969164,"move":"be_resting","design":0,"outcome":"held","legs":"held","off_deg":2.8}
+  ],
+  "POSE_LEANS": [
+   {"move":"be_resting","boot":19,"t_us":23738762,"frames":[0,1],"support":7,"s":0.7,"n":17,"model_nose_up":-11.81,"model_roll":-7.56,"d_nose_up":-0.74,"d_roll":0.88},
+   {"move":"alive_sit","boot":19,"t_us":122856010,"frames":[0,1],"support":15,"s":1.66,"n":40,"model_nose_up":23.09,"model_roll":0.5,"d_nose_up":-1.17,"d_roll":-1.93},
+   {"move":"alive_wash_face_sit","boot":19,"t_us":125627566,"frames":[1,8],"support":14,"s":4.2,"n":106,"model_nose_up":24.19,"model_roll":-10.4,"d_nose_up":-0.09,"d_roll":3.5},
+   {"move":"alive_sniff_sit","boot":19,"t_us":132165003,"frames":[3,8],"support":7,"s":1.5,"n":38,"model_nose_up":-22.05,"model_roll":-2.9,"d_nose_up":1.21,"d_roll":1.66},
+   {"move":"alive_sniff_sit","boot":19,"t_us":132165003,"frames":[9,10],"support":15,"s":0.68,"n":16,"model_nose_up":11.88,"model_roll":0.38,"d_nose_up":-1.25,"d_roll":-0.76},
+   {"move":"alive_sit","boot":19,"t_us":136562016,"frames":[0,0],"support":13,"s":0.62,"n":12,"model_nose_up":28.12,"model_roll":0.19,"d_nose_up":-0.38,"d_roll":-1.48},
+   {"move":"alive_sit","boot":19,"t_us":242552123,"frames":[0,0],"support":15,"s":0.9,"n":20,"model_nose_up":27.69,"model_roll":0.5,"d_nose_up":1.08,"d_roll":-0.94},
+   {"move":"be_resting","boot":19,"t_us":274969164,"frames":[1,2],"support":7,"s":0.7,"n":16,"model_nose_up":-11.81,"model_roll":-7.56,"d_nose_up":0.4,"d_roll":0.95}
   ],
   "SOURCE_LAGS": [
    {"source":"gyro","lag_ms":-2.453671,"pairs":2}
@@ -1170,21 +1180,31 @@
    {"move":"pop","boot":20,"t_us":285482472,"end_us":287359055,"reason":"DONE","rested_mv":7934,"low_mv":7568,"low_at_s":0.04,"cut_by_next":false,"design":1,"reached":-1,"load_frame":-1,"phases":[{"name":"frame 0","from_s":0.0,"to_s":0.82,"draw_mv":275,"mean_mv":7651,"low_mv":7635,"load_mv":7659},{"name":"frame 1","from_s":0.82,"to_s":1.14,"draw_mv":493,"mean_mv":7654,"low_mv":7631,"load_mv":7441},{"name":"frame 2","from_s":1.14,"to_s":1.5,"draw_mv":435,"mean_mv":7612,"low_mv":7607,"load_mv":7499},{"name":"after","from_s":1.88,"to_s":5.88,"draw_mv":174,"mean_mv":7690,"low_mv":7568,"load_mv":7760}]}
   ],
   "PLAY_SHOWS": [
-   {"t_us":26446760,"move":"be_standing","design":1,"outcome":"held","legs":"held"},
-   {"t_us":190596613,"move":"be_sitting","design":1,"outcome":"held","legs":"held"},
-   {"t_us":193331529,"move":"alive_sit","design":0,"outcome":"stopped","legs":"-"},
-   {"t_us":195515753,"move":"be_standing","design":1,"outcome":"held","legs":"held"},
-   {"t_us":198315574,"move":"be_sitting","design":1,"outcome":"held","legs":"held"},
-   {"t_us":201076952,"move":"alive_sit","design":0,"outcome":"held","legs":"held"},
-   {"t_us":205355705,"move":"alive_pee_sit","design":0,"outcome":"held","legs":"-"},
-   {"t_us":210355965,"move":"alive_check_around_sit","design":0,"outcome":"stopped","legs":"-"},
-   {"t_us":211836336,"move":"be_standing","design":1,"outcome":"held","legs":"held"},
-   {"t_us":219392640,"move":"rear_up","design":1,"outcome":"off balance","legs":"gave way"},
-   {"t_us":229253931,"move":"rear_up","design":1,"outcome":"off balance","legs":"gave way"},
-   {"t_us":248734197,"move":"rear_up","design":1,"outcome":"off balance","legs":"gave way"},
-   {"t_us":261257403,"move":"be_standing","design":1,"outcome":"held","legs":"held"},
+   {"t_us":26446760,"move":"be_standing","design":1,"outcome":"held","legs":"held","off_deg":2.8},
+   {"t_us":190596613,"move":"be_sitting","design":1,"outcome":"held","legs":"held","off_deg":2.1},
+   {"t_us":193331529,"move":"alive_sit","design":0,"outcome":"stopped","legs":"-","off_deg":1.2},
+   {"t_us":195515753,"move":"be_standing","design":1,"outcome":"held","legs":"held","off_deg":1.1},
+   {"t_us":198315574,"move":"be_sitting","design":1,"outcome":"held","legs":"held","off_deg":2.0},
+   {"t_us":201076952,"move":"alive_sit","design":0,"outcome":"held","legs":"held","off_deg":1.4},
+   {"t_us":205355705,"move":"alive_pee_sit","design":0,"outcome":"lurched","legs":"-","off_deg":37.3},
+   {"t_us":210355965,"move":"alive_check_around_sit","design":0,"outcome":"stopped","legs":"-","off_deg":0.2},
+   {"t_us":211836336,"move":"be_standing","design":1,"outcome":"held","legs":"held","off_deg":1.2},
+   {"t_us":219392640,"move":"rear_up","design":1,"outcome":"off balance","legs":"gave way","off_deg":15.2},
+   {"t_us":229253931,"move":"rear_up","design":1,"outcome":"off balance","legs":"gave way","off_deg":15.0},
+   {"t_us":248734197,"move":"rear_up","design":1,"outcome":"off balance","legs":"gave way","off_deg":14.6},
+   {"t_us":261257403,"move":"be_standing","design":1,"outcome":"held","legs":"held","off_deg":2.1},
    {"t_us":281399041,"move":"pop","design":1,"outcome":"fell","legs":"-"},
    {"t_us":285483533,"move":"pop","design":1,"outcome":"held","legs":"held"}
+  ],
+  "POSE_LEANS": [
+   {"move":"alive_sit","boot":20,"t_us":193331529,"frames":[0,1],"support":15,"s":1.52,"n":16,"model_nose_up":26.78,"model_roll":0.5,"d_nose_up":1.91,"d_roll":-0.88},
+   {"move":"alive_sit","boot":20,"t_us":201076952,"frames":[0,2],"support":15,"s":3.56,"n":82,"model_nose_up":26.79,"model_roll":0.5,"d_nose_up":1.01,"d_roll":-1.05},
+   {"move":"rear_up","boot":20,"t_us":219392640,"frames":[0,1],"support":15,"s":0.52,"n":14,"model_nose_up":-2.44,"model_roll":0.5,"d_nose_up":2.17,"d_roll":-1.0},
+   {"move":"rear_up","boot":20,"t_us":219392640,"frames":[2,6],"support":28,"s":4.28,"n":60,"model_nose_up":14.51,"model_roll":0.5,"d_nose_up":-0.88,"d_roll":1.89},
+   {"move":"rear_up","boot":20,"t_us":229253931,"frames":[0,1],"support":15,"s":0.52,"n":12,"model_nose_up":-2.44,"model_roll":0.5,"d_nose_up":3.68,"d_roll":-1.44},
+   {"move":"rear_up","boot":20,"t_us":229253931,"frames":[2,6],"support":28,"s":4.28,"n":54,"model_nose_up":14.51,"model_roll":0.5,"d_nose_up":-0.74,"d_roll":1.07},
+   {"move":"rear_up","boot":20,"t_us":248734197,"frames":[0,1],"support":15,"s":0.52,"n":13,"model_nose_up":-2.44,"model_roll":0.5,"d_nose_up":2.5,"d_roll":-1.43},
+   {"move":"rear_up","boot":20,"t_us":248734197,"frames":[2,6],"support":28,"s":4.28,"n":57,"model_nose_up":14.51,"model_roll":0.5,"d_nose_up":-1.05,"d_roll":1.08}
   ],
   "SOURCE_LAGS": [
    {"source":"gyro","lag_ms":-2.958874,"pairs":2}
@@ -1285,28 +1305,42 @@
    {"move":"be_resting","boot":21,"t_us":338883785,"end_us":340163024,"reason":"DONE","rested_mv":7587,"low_mv":7369,"low_at_s":-0.68,"cut_by_next":false,"design":1,"reached":-1,"load_frame":-1,"phases":[{"name":"frame 0","from_s":0.0,"to_s":0.64,"draw_mv":293,"mean_mv":7394,"low_mv":7369,"load_mv":7294},{"name":"frame 1","from_s":0.64,"to_s":1.24,"draw_mv":152,"mean_mv":7377,"low_mv":7369,"load_mv":7435},{"name":"after","from_s":1.28,"to_s":5.28,"draw_mv":25,"mean_mv":7499,"low_mv":7399,"load_mv":7562}]}
   ],
   "PLAY_SHOWS": [
-   {"t_us":21546912,"move":"be_standing","design":1,"outcome":"held","legs":"held"},
-   {"t_us":47544360,"move":"rear_up","design":1,"outcome":"off balance","legs":"-"},
-   {"t_us":61668715,"move":"be_standing","design":1,"outcome":"held","legs":"held"},
-   {"t_us":79006097,"move":"rear_up","design":1,"outcome":"off balance","legs":"-"},
-   {"t_us":102670596,"move":"be_standing","design":1,"outcome":"held","legs":"held"},
-   {"t_us":126554948,"move":"be_sitting","design":1,"outcome":"held","legs":"held"},
-   {"t_us":129291092,"move":"alive_sit","design":0,"outcome":"held","legs":"held"},
-   {"t_us":137705994,"move":"alive_sit","design":0,"outcome":"held","legs":"held"},
-   {"t_us":140284517,"move":"alive_sit","design":0,"outcome":"stopped","legs":"-"},
-   {"t_us":140516477,"move":"be_standing","design":1,"outcome":"held","legs":"held"},
-   {"t_us":182650764,"move":"rear_up","design":1,"outcome":"off balance","legs":"-"},
-   {"t_us":192345545,"move":"be_standing","design":1,"outcome":"held","legs":"held"},
-   {"t_us":217552443,"move":"rear_up","design":1,"outcome":"off balance","legs":"-"},
-   {"t_us":232776007,"move":"alive_pee_sit","design":0,"outcome":"held","legs":"-"},
-   {"t_us":239332121,"move":"alive_sit","design":0,"outcome":"held","legs":"held"},
-   {"t_us":241718599,"move":"alive_wash_face_sit","design":0,"outcome":"stopped","legs":"-"},
-   {"t_us":248558700,"move":"stretch_sit","design":0,"outcome":"held","legs":"held"},
-   {"t_us":252519018,"move":"alive_wash_face_sit","design":0,"outcome":"held","legs":"held"},
-   {"t_us":258679444,"move":"alive_pee_sit","design":0,"outcome":"held","legs":"-"},
-   {"t_us":265500576,"move":"alive_sit","design":0,"outcome":"held","legs":"held"},
-   {"t_us":268360439,"move":"be_standing","design":1,"outcome":"held","legs":"held"},
-   {"t_us":338884845,"move":"be_resting","design":0,"outcome":"held","legs":"held"}
+   {"t_us":21546912,"move":"be_standing","design":1,"outcome":"held","legs":"held","off_deg":2.6},
+   {"t_us":47544360,"move":"rear_up","design":1,"outcome":"off balance","legs":"-","off_deg":12.3},
+   {"t_us":61668715,"move":"be_standing","design":1,"outcome":"held","legs":"held","off_deg":1.6},
+   {"t_us":79006097,"move":"rear_up","design":1,"outcome":"off balance","legs":"-","off_deg":15.1},
+   {"t_us":102670596,"move":"be_standing","design":1,"outcome":"held","legs":"held","off_deg":1.6},
+   {"t_us":126554948,"move":"be_sitting","design":1,"outcome":"held","legs":"held","off_deg":2.4},
+   {"t_us":129291092,"move":"alive_sit","design":0,"outcome":"held","legs":"held","off_deg":1.9},
+   {"t_us":137705994,"move":"alive_sit","design":0,"outcome":"held","legs":"held","off_deg":1.7},
+   {"t_us":140284517,"move":"alive_sit","design":0,"outcome":"stopped","legs":"-","off_deg":0.1},
+   {"t_us":140516477,"move":"be_standing","design":1,"outcome":"held","legs":"held","off_deg":1.1},
+   {"t_us":182650764,"move":"rear_up","design":1,"outcome":"off balance","legs":"-","off_deg":15.0},
+   {"t_us":192345545,"move":"be_standing","design":1,"outcome":"held","legs":"held","off_deg":1.6},
+   {"t_us":217552443,"move":"rear_up","design":1,"outcome":"off balance","legs":"-","off_deg":14.6},
+   {"t_us":232776007,"move":"alive_pee_sit","design":0,"outcome":"lurched","legs":"-","off_deg":37.7},
+   {"t_us":239332121,"move":"alive_sit","design":0,"outcome":"held","legs":"held","off_deg":1.5},
+   {"t_us":241718599,"move":"alive_wash_face_sit","design":0,"outcome":"stopped","legs":"-","off_deg":4.8},
+   {"t_us":248558700,"move":"stretch_sit","design":0,"outcome":"held","legs":"held","off_deg":1.7},
+   {"t_us":252519018,"move":"alive_wash_face_sit","design":0,"outcome":"held","legs":"held","off_deg":4.6},
+   {"t_us":258679444,"move":"alive_pee_sit","design":0,"outcome":"lurched","legs":"-","off_deg":37.8},
+   {"t_us":265500576,"move":"alive_sit","design":0,"outcome":"held","legs":"held","off_deg":1.6},
+   {"t_us":268360439,"move":"be_standing","design":1,"outcome":"held","legs":"held","off_deg":1.1},
+   {"t_us":338884845,"move":"be_resting","design":0,"outcome":"held","legs":"held","off_deg":2.0}
+  ],
+  "POSE_LEANS": [
+   {"move":"rear_up","boot":21,"t_us":47544360,"frames":[2,6],"support":28,"s":2.16,"n":42,"model_nose_up":16.65,"model_roll":0.5,"d_nose_up":-4.85,"d_roll":0.21},
+   {"move":"rear_up","boot":21,"t_us":79006097,"frames":[2,7],"support":28,"s":2.86,"n":72,"model_nose_up":20.04,"model_roll":0.5,"d_nose_up":-7.41,"d_roll":-0.61},
+   {"move":"alive_sit","boot":21,"t_us":129291092,"frames":[0,0],"support":14,"s":0.54,"n":14,"model_nose_up":27.06,"model_roll":0.69,"d_nose_up":-0.16,"d_roll":-0.39},
+   {"move":"alive_sit","boot":21,"t_us":137705994,"frames":[2,3],"support":15,"s":0.86,"n":21,"model_nose_up":26.06,"model_roll":0.5,"d_nose_up":0.62,"d_roll":-1.58},
+   {"move":"rear_up","boot":21,"t_us":182650764,"frames":[2,6],"support":28,"s":2.16,"n":54,"model_nose_up":16.65,"model_roll":0.5,"d_nose_up":-4.96,"d_roll":0.95},
+   {"move":"rear_up","boot":21,"t_us":217552443,"frames":[2,6],"support":28,"s":2.16,"n":55,"model_nose_up":16.65,"model_roll":0.5,"d_nose_up":-4.19,"d_roll":0.41},
+   {"move":"alive_sit","boot":21,"t_us":239332121,"frames":[0,3],"support":15,"s":2.08,"n":51,"model_nose_up":26.06,"model_roll":0.5,"d_nose_up":1.01,"d_roll":-1.42},
+   {"move":"alive_wash_face_sit","boot":21,"t_us":241718599,"frames":[1,8],"support":14,"s":4.2,"n":106,"model_nose_up":24.19,"model_roll":-10.4,"d_nose_up":0.55,"d_roll":4.06},
+   {"move":"stretch_sit","boot":21,"t_us":248558700,"frames":[0,8],"support":15,"s":3.42,"n":84,"model_nose_up":-20.35,"model_roll":0.5,"d_nose_up":0.85,"d_roll":-0.29},
+   {"move":"alive_wash_face_sit","boot":21,"t_us":252519018,"frames":[1,8],"support":14,"s":4.2,"n":106,"model_nose_up":24.19,"model_roll":-10.4,"d_nose_up":0.52,"d_roll":4.07},
+   {"move":"alive_sit","boot":21,"t_us":265500576,"frames":[0,1],"support":15,"s":1.98,"n":48,"model_nose_up":26.72,"model_roll":0.5,"d_nose_up":1.57,"d_roll":-1.05},
+   {"move":"be_resting","boot":21,"t_us":338884845,"frames":[0,1],"support":7,"s":0.7,"n":16,"model_nose_up":-11.81,"model_roll":-7.56,"d_nose_up":-0.3,"d_roll":-0.09}
   ],
   "SOURCE_LAGS": [
    {"source":"gyro","lag_ms":-2.766014,"pairs":2}
@@ -1484,24 +1518,37 @@
    {"move":"trot","boot":22,"t_us":97141543,"end_us":109224033,"reason":"DONE","rested_mv":7760,"low_mv":7432,"low_at_s":-0.92,"cut_by_next":false,"design":1,"reached":-1,"load_frame":-1,"phases":[]}
   ],
   "PLAY_SHOWS": [
-   {"t_us":30600041,"move":"be_sitting","design":1,"outcome":"held","legs":"held"},
-   {"t_us":33390673,"move":"alive_sit","design":0,"outcome":"held","legs":"held"},
-   {"t_us":37774029,"move":"alive_sit","design":0,"outcome":"held","legs":"held"},
-   {"t_us":41254948,"move":"stretch_sit","design":0,"outcome":"held","legs":"held"},
-   {"t_us":45477197,"move":"alive_sit","design":0,"outcome":"held","legs":"held"},
-   {"t_us":47533121,"move":"wave_head","design":1,"outcome":"stopped","legs":"-"},
-   {"t_us":49523219,"move":"be_standing","design":1,"outcome":"held","legs":"held"},
-   {"t_us":52500053,"move":"be_sitting","design":1,"outcome":"held","legs":"held"},
-   {"t_us":54659685,"move":"dig","design":1,"outcome":"held","legs":"held"},
-   {"t_us":58380022,"move":"alive_sit","design":0,"outcome":"held","legs":"held"},
-   {"t_us":60958549,"move":"stretch_sit","design":0,"outcome":"held","legs":"held"},
-   {"t_us":66772383,"move":"butt_up","design":1,"outcome":"held","legs":"held"},
-   {"t_us":73282447,"move":"alive_sit","design":0,"outcome":"stopped","legs":"-"},
-   {"t_us":74644343,"move":"be_standing","design":1,"outcome":"stopped","legs":"-"},
-   {"t_us":81408618,"move":"rear_up","design":1,"outcome":"off balance","legs":"-"},
-   {"t_us":88263242,"move":"be_standing","design":1,"outcome":"held","legs":"held"},
-   {"t_us":89668218,"move":"rear_up","design":1,"outcome":"off balance","legs":"-"},
-   {"t_us":94684233,"move":"be_standing","design":1,"outcome":"held","legs":"held"}
+   {"t_us":30600041,"move":"be_sitting","design":1,"outcome":"held","legs":"held","off_deg":2.9},
+   {"t_us":33390673,"move":"alive_sit","design":0,"outcome":"held","legs":"held","off_deg":1.4},
+   {"t_us":37774029,"move":"alive_sit","design":0,"outcome":"held","legs":"held","off_deg":3.8},
+   {"t_us":41254948,"move":"stretch_sit","design":0,"outcome":"held","legs":"held","off_deg":2.7},
+   {"t_us":45477197,"move":"alive_sit","design":0,"outcome":"held","legs":"held","off_deg":3.4},
+   {"t_us":47533121,"move":"wave_head","design":1,"outcome":"stopped","legs":"-","off_deg":4.7},
+   {"t_us":49523219,"move":"be_standing","design":1,"outcome":"held","legs":"held","off_deg":5.2},
+   {"t_us":52500053,"move":"be_sitting","design":1,"outcome":"held","legs":"held","off_deg":2.6},
+   {"t_us":54659685,"move":"dig","design":1,"outcome":"held","legs":"held","off_deg":5.5},
+   {"t_us":58380022,"move":"alive_sit","design":0,"outcome":"held","legs":"held","off_deg":2.5},
+   {"t_us":60958549,"move":"stretch_sit","design":0,"outcome":"held","legs":"held","off_deg":3.0},
+   {"t_us":66772383,"move":"butt_up","design":1,"outcome":"held","legs":"held","off_deg":4.8},
+   {"t_us":73282447,"move":"alive_sit","design":0,"outcome":"stopped","legs":"-","off_deg":3.2},
+   {"t_us":74644343,"move":"be_standing","design":1,"outcome":"stopped","legs":"-","off_deg":0.6},
+   {"t_us":81408618,"move":"rear_up","design":1,"outcome":"off balance","legs":"-","off_deg":13.2},
+   {"t_us":88263242,"move":"be_standing","design":1,"outcome":"held","legs":"held","off_deg":5.0},
+   {"t_us":89668218,"move":"rear_up","design":1,"outcome":"off balance","legs":"-","off_deg":14.1},
+   {"t_us":94684233,"move":"be_standing","design":1,"outcome":"held","legs":"held","off_deg":4.6}
+  ],
+  "POSE_LEANS": [
+   {"move":"alive_sit","boot":22,"t_us":33390673,"frames":[0,0],"support":14,"s":1.36,"n":35,"model_nose_up":28.44,"model_roll":0.19,"d_nose_up":-0.26,"d_roll":-0.7},
+   {"move":"alive_sit","boot":22,"t_us":37774029,"frames":[0,1],"support":15,"s":2.18,"n":53,"model_nose_up":23.62,"model_roll":0.5,"d_nose_up":-1.03,"d_roll":-3.02},
+   {"move":"stretch_sit","boot":22,"t_us":41254948,"frames":[0,8],"support":15,"s":3.42,"n":84,"model_nose_up":-20.35,"model_roll":0.5,"d_nose_up":0.51,"d_roll":-0.64},
+   {"move":"alive_sit","boot":22,"t_us":45477197,"frames":[0,0],"support":13,"s":0.7,"n":18,"model_nose_up":27.62,"model_roll":0.25,"d_nose_up":-0.53,"d_roll":-2.5},
+   {"move":"dig","boot":22,"t_us":54659685,"frames":[28,30],"support":15,"s":0.74,"n":18,"model_nose_up":2.92,"model_roll":0.5,"d_nose_up":8.0,"d_roll":-1.54},
+   {"move":"alive_sit","boot":22,"t_us":58380022,"frames":[0,3],"support":15,"s":2.2,"n":54,"model_nose_up":26.06,"model_roll":0.5,"d_nose_up":0.43,"d_roll":-2.21},
+   {"move":"stretch_sit","boot":22,"t_us":60958549,"frames":[0,8],"support":15,"s":3.42,"n":85,"model_nose_up":-20.35,"model_roll":0.5,"d_nose_up":0.88,"d_roll":-0.84},
+   {"move":"butt_up","boot":22,"t_us":66772383,"frames":[1,4],"support":7,"s":2.78,"n":70,"model_nose_up":-23.33,"model_roll":-16.47,"d_nose_up":1.69,"d_roll":-0.48},
+   {"move":"butt_up","boot":22,"t_us":66772383,"frames":[5,6],"support":15,"s":0.7,"n":16,"model_nose_up":11.88,"model_roll":0.16,"d_nose_up":-0.93,"d_roll":-1.11},
+   {"move":"rear_up","boot":22,"t_us":81408618,"frames":[0,1],"support":15,"s":1.36,"n":34,"model_nose_up":7.88,"model_roll":0.5,"d_nose_up":0.42,"d_roll":-1.51},
+   {"move":"rear_up","boot":22,"t_us":89668218,"frames":[0,1],"support":15,"s":1.36,"n":35,"model_nose_up":7.88,"model_roll":0.5,"d_nose_up":0.56,"d_roll":-1.87}
   ],
   "SOURCE_LAGS": [
    {"source":"gyro","lag_ms":-6.482245,"pairs":2}
@@ -1572,14 +1619,20 @@
    {"move":"be_resting","boot":23,"t_us":403594190,"end_us":404896351,"reason":"DONE","rested_mv":6727,"low_mv":6612,"low_at_s":-0.04,"cut_by_next":false,"design":1,"reached":-1,"load_frame":0,"phases":[{"name":"frame 0","from_s":0.0,"to_s":0.64,"draw_mv":163,"mean_mv":6678,"low_mv":6658,"load_mv":6564},{"name":"frame 1","from_s":0.64,"to_s":1.24,"draw_mv":205,"mean_mv":6633,"low_mv":6614,"load_mv":6522},{"name":"after","from_s":1.3,"to_s":5.3,"draw_mv":83,"mean_mv":6623,"low_mv":6612,"load_mv":6644}]}
   ],
   "PLAY_SHOWS": [
-   {"t_us":33779409,"move":"be_standing","design":1,"outcome":"held","legs":"held"},
-   {"t_us":343511649,"move":"be_resting","design":0,"outcome":"held","legs":"held"},
-   {"t_us":346472213,"move":"be_standing","design":1,"outcome":"held","legs":"held"},
-   {"t_us":349471975,"move":"be_resting","design":0,"outcome":"held","legs":"held"},
-   {"t_us":352191987,"move":"be_standing","design":1,"outcome":"held","legs":"held"},
-   {"t_us":354372924,"move":"be_resting","design":0,"outcome":"held","legs":"held"},
-   {"t_us":356532604,"move":"be_standing","design":1,"outcome":"held","legs":"held"},
-   {"t_us":403595250,"move":"be_resting","design":0,"outcome":"held","legs":"held"}
+   {"t_us":33779409,"move":"be_standing","design":1,"outcome":"held","legs":"held","off_deg":2.0},
+   {"t_us":343511649,"move":"be_resting","design":0,"outcome":"held","legs":"held","off_deg":2.2},
+   {"t_us":346472213,"move":"be_standing","design":1,"outcome":"held","legs":"held","off_deg":1.8},
+   {"t_us":349471975,"move":"be_resting","design":0,"outcome":"held","legs":"held","off_deg":2.1},
+   {"t_us":352191987,"move":"be_standing","design":1,"outcome":"held","legs":"held","off_deg":1.8},
+   {"t_us":354372924,"move":"be_resting","design":0,"outcome":"held","legs":"held","off_deg":2.1},
+   {"t_us":356532604,"move":"be_standing","design":1,"outcome":"held","legs":"held","off_deg":1.6},
+   {"t_us":403595250,"move":"be_resting","design":0,"outcome":"held","legs":"held","off_deg":2.1}
+  ],
+  "POSE_LEANS": [
+   {"move":"be_resting","boot":23,"t_us":343511649,"frames":[0,1],"support":7,"s":0.7,"n":17,"model_nose_up":-11.81,"model_roll":-7.56,"d_nose_up":-0.02,"d_roll":0.14},
+   {"move":"be_resting","boot":23,"t_us":349471975,"frames":[0,1],"support":7,"s":0.7,"n":17,"model_nose_up":-11.81,"model_roll":-7.56,"d_nose_up":-0.07,"d_roll":0.03},
+   {"move":"be_resting","boot":23,"t_us":354372924,"frames":[0,1],"support":7,"s":0.7,"n":16,"model_nose_up":-11.81,"model_roll":-7.56,"d_nose_up":-0.08,"d_roll":0.09},
+   {"move":"be_resting","boot":23,"t_us":403595250,"frames":[0,1],"support":7,"s":0.7,"n":17,"model_nose_up":-11.81,"model_roll":-7.56,"d_nose_up":-0.06,"d_roll":0.38}
   ],
   "SOURCE_LAGS": [
    {"source":"gyro","lag_ms":-5.164508,"pairs":2}
@@ -1708,12 +1761,17 @@
    {"move":"be_resting","boot":24,"t_us":217728942,"end_us":219049992,"reason":"DONE","rested_mv":6954,"low_mv":6587,"low_at_s":0.8,"cut_by_next":false,"design":1,"reached":-1,"load_frame":0,"phases":[{"name":"frame 0","from_s":0.0,"to_s":0.64,"draw_mv":400,"mean_mv":6657,"low_mv":6636,"load_mv":6554},{"name":"frame 1","from_s":0.64,"to_s":1.24,"draw_mv":415,"mean_mv":6616,"low_mv":6605,"load_mv":6539},{"name":"after","from_s":1.28,"to_s":5.28,"draw_mv":329,"mean_mv":6607,"low_mv":6587,"load_mv":6625}]}
   ],
   "PLAY_SHOWS": [
-   {"t_us":87965558,"move":"be_standing","design":1,"outcome":"held","legs":"held"},
-   {"t_us":147006348,"move":"be_sitting","design":1,"outcome":"held","legs":"held"},
-   {"t_us":149366596,"move":"alive_sit","design":0,"outcome":"held","legs":"held"},
-   {"t_us":153029017,"move":"be_resting","design":0,"outcome":"held","legs":"held"},
-   {"t_us":176467844,"move":"be_standing","design":1,"outcome":"held","legs":"held"},
-   {"t_us":217769843,"move":"be_resting","design":0,"outcome":"held","legs":"held"}
+   {"t_us":87965558,"move":"be_standing","design":1,"outcome":"held","legs":"held","off_deg":1.9},
+   {"t_us":147006348,"move":"be_sitting","design":1,"outcome":"held","legs":"held","off_deg":2.7},
+   {"t_us":149366596,"move":"alive_sit","design":0,"outcome":"held","legs":"held","off_deg":2.0},
+   {"t_us":153029017,"move":"be_resting","design":0,"outcome":"held","legs":"held","off_deg":2.3},
+   {"t_us":176467844,"move":"be_standing","design":1,"outcome":"held","legs":"held","off_deg":1.2},
+   {"t_us":217769843,"move":"be_resting","design":0,"outcome":"held","legs":"held","off_deg":2.0}
+  ],
+  "POSE_LEANS": [
+   {"move":"alive_sit","boot":24,"t_us":149366596,"frames":[0,1],"support":15,"s":1.24,"n":30,"model_nose_up":25.47,"model_roll":0.5,"d_nose_up":-0.23,"d_roll":-1.75},
+   {"move":"be_resting","boot":24,"t_us":153029017,"frames":[1,2],"support":7,"s":0.7,"n":17,"model_nose_up":-11.81,"model_roll":-7.56,"d_nose_up":-0.06,"d_roll":0.47},
+   {"move":"be_resting","boot":24,"t_us":217769843,"frames":[0,1],"support":7,"s":0.7,"n":16,"model_nose_up":-11.81,"model_roll":-7.56,"d_nose_up":-0.38,"d_roll":0.6}
   ],
   "SOURCE_LAGS": [
    {"source":"gyro","lag_ms":-2.667368,"pairs":1}
@@ -1760,13 +1818,20 @@
    {"move":"be_standing","boot":25,"t_us":221643775,"end_us":222285722,"reason":"DONE","rested_mv":7524,"low_mv":7345,"low_at_s":-0.04,"cut_by_next":false,"design":1,"reached":-1,"load_frame":0,"phases":[{"name":"frame 0","from_s":0.0,"to_s":0.6,"draw_mv":278,"mean_mv":7374,"low_mv":7345,"load_mv":7246},{"name":"after","from_s":0.64,"to_s":4.64,"draw_mv":52,"mean_mv":7423,"low_mv":7345,"load_mv":7472}]}
   ],
   "PLAY_SHOWS": [
-   {"t_us":53578931,"move":"be_standing","design":1,"outcome":"held","legs":"held"},
-   {"t_us":56157084,"move":"be_resting","design":0,"outcome":"held","legs":"held"},
-   {"t_us":162933808,"move":"be_standing","design":1,"outcome":"held","legs":"held"},
-   {"t_us":205198664,"move":"rear_up","design":1,"outcome":"off balance","legs":"-"},
-   {"t_us":210458825,"move":"rear_up","design":1,"outcome":"off balance","legs":"-"},
-   {"t_us":215038054,"move":"rear_up","design":1,"outcome":"off balance","legs":"-"},
-   {"t_us":221644862,"move":"be_standing","design":1,"outcome":"held","legs":"held"}
+   {"t_us":53578931,"move":"be_standing","design":1,"outcome":"held","legs":"held","off_deg":2.7},
+   {"t_us":56157084,"move":"be_resting","design":0,"outcome":"held","legs":"held","off_deg":2.4},
+   {"t_us":162933808,"move":"be_standing","design":1,"outcome":"held","legs":"held","off_deg":2.1},
+   {"t_us":205198664,"move":"rear_up","design":1,"outcome":"off balance","legs":"-","off_deg":26.0},
+   {"t_us":210458825,"move":"rear_up","design":1,"outcome":"off balance","legs":"-","off_deg":25.0},
+   {"t_us":215038054,"move":"rear_up","design":1,"outcome":"off balance","legs":"-","off_deg":24.8},
+   {"t_us":221644862,"move":"be_standing","design":1,"outcome":"held","legs":"held","off_deg":3.0}
+  ],
+  "POSE_LEANS": [
+   {"move":"be_resting","boot":25,"t_us":56157084,"frames":[0,1],"support":7,"s":0.7,"n":16,"model_nose_up":-11.81,"model_roll":-7.56,"d_nose_up":0.08,"d_roll":0.91},
+   {"move":"rear_up","boot":25,"t_us":205198664,"frames":[0,1],"support":15,"s":1.6,"n":41,"model_nose_up":7.88,"model_roll":0.5,"d_nose_up":0.35,"d_roll":-1.91},
+   {"move":"rear_up","boot":25,"t_us":210458825,"frames":[0,1],"support":15,"s":1.6,"n":40,"model_nose_up":7.88,"model_roll":0.5,"d_nose_up":0.88,"d_roll":-1.85},
+   {"move":"rear_up","boot":25,"t_us":215038054,"frames":[0,1],"support":15,"s":1.6,"n":41,"model_nose_up":7.88,"model_roll":0.5,"d_nose_up":1.2,"d_roll":-1.75},
+   {"move":"rear_up","boot":25,"t_us":215038054,"frames":[2,3],"support":12,"s":1.48,"n":38,"model_nose_up":49.78,"model_roll":0.5,"d_nose_up":5.34,"d_roll":-9.76}
   ],
   "SOURCE_LAGS": [
    {"source":"gyro","lag_ms":-5.304248,"pairs":1}
@@ -1836,46 +1901,92 @@
    {"move":"be_resting","boot":26,"t_us":285017864,"end_us":286339439,"reason":"DONE","rested_mv":6958,"low_mv":6701,"low_at_s":0.64,"cut_by_next":false,"design":1,"reached":-1,"load_frame":0,"phases":[{"name":"frame 0","from_s":0.0,"to_s":0.64,"draw_mv":321,"mean_mv":6799,"low_mv":6763,"load_mv":6637},{"name":"frame 1","from_s":0.64,"to_s":1.24,"draw_mv":335,"mean_mv":6738,"low_mv":6718,"load_mv":6623},{"name":"after","from_s":1.28,"to_s":5.28,"draw_mv":236,"mean_mv":6719,"low_mv":6701,"load_mv":6722}]}
   ],
   "PLAY_SHOWS": [
-   {"t_us":16908639,"move":"be_standing","design":1,"outcome":"held","legs":"held"},
-   {"t_us":46818284,"move":"rear_up","design":1,"outcome":"held","legs":"held"},
-   {"t_us":56702880,"move":"rear_up","design":1,"outcome":"held","legs":"held"},
-   {"t_us":68588004,"move":"hi","design":1,"outcome":"fell","legs":"-"},
+   {"t_us":16908639,"move":"be_standing","design":1,"outcome":"held","legs":"held","off_deg":3.1},
+   {"t_us":46818284,"move":"rear_up","design":1,"outcome":"held","legs":"held","off_deg":18.7},
+   {"t_us":56702880,"move":"rear_up","design":1,"outcome":"held","legs":"held","off_deg":18.9},
+   {"t_us":68588004,"move":"hi","design":1,"outcome":"fell","legs":"-","off_deg":11.2},
    {"t_us":79913874,"move":"pop","design":1,"outcome":"held","legs":"held"},
-   {"t_us":95251078,"move":"table","design":1,"outcome":"held","legs":"held"},
-   {"t_us":101910670,"move":"handshake","design":1,"outcome":"held","legs":"held"},
-   {"t_us":106952251,"move":"scratch","design":1,"outcome":"held","legs":"held"},
-   {"t_us":112148386,"move":"kick","design":1,"outcome":"held","legs":"held"},
-   {"t_us":118245739,"move":"come_here","design":1,"outcome":"held","legs":"held"},
-   {"t_us":131614953,"move":"hi","design":1,"outcome":"fell","legs":"-"},
+   {"t_us":95251078,"move":"table","design":1,"outcome":"held","legs":"held","off_deg":1.4},
+   {"t_us":101910670,"move":"handshake","design":1,"outcome":"held","legs":"held","off_deg":2.3},
+   {"t_us":106952251,"move":"scratch","design":1,"outcome":"held","legs":"held","off_deg":5.5},
+   {"t_us":112148386,"move":"kick","design":1,"outcome":"held","legs":"held","off_deg":3.2},
+   {"t_us":118245739,"move":"come_here","design":1,"outcome":"held","legs":"held","off_deg":3.5},
+   {"t_us":131614953,"move":"hi","design":1,"outcome":"fell","legs":"-","off_deg":32.4},
    {"t_us":145476727,"move":"pop","design":1,"outcome":"held","legs":"held"},
-   {"t_us":160883367,"move":"alive_sit","design":0,"outcome":"off balance","legs":"-"},
-   {"t_us":164491120,"move":"alive_sit","design":0,"outcome":"held","legs":"held"},
-   {"t_us":170417704,"move":"alive_sit","design":0,"outcome":"held","legs":"held"},
-   {"t_us":175242647,"move":"alive_sit","design":0,"outcome":"held","legs":"held"},
-   {"t_us":178881475,"move":"alive_sit","design":0,"outcome":"held","legs":"held"},
-   {"t_us":182132729,"move":"alive_sit","design":0,"outcome":"held","legs":"held"},
-   {"t_us":185699254,"move":"alive_sit","design":0,"outcome":"held","legs":"held"},
-   {"t_us":189466978,"move":"alive_sit","design":0,"outcome":"held","legs":"held"},
-   {"t_us":196444855,"move":"alive_sit","design":0,"outcome":"held","legs":"held"},
-   {"t_us":203571577,"move":"alive_sit","design":0,"outcome":"held","legs":"held"},
-   {"t_us":210276610,"move":"alive_sit","design":0,"outcome":"held","legs":"held"},
-   {"t_us":213260829,"move":"alive_sit","design":0,"outcome":"held","legs":"held"},
-   {"t_us":216140155,"move":"good_boy","design":1,"outcome":"stopped","legs":"-"},
-   {"t_us":218937043,"move":"be_resting","design":0,"outcome":"held","legs":"held"},
-   {"t_us":223980444,"move":"be_sitting","design":1,"outcome":"held","legs":"held"},
-   {"t_us":227372178,"move":"stretch_sit","design":0,"outcome":"held","legs":"held"},
-   {"t_us":231389515,"move":"paw_wash_sit","design":0,"outcome":"held","legs":"held"},
-   {"t_us":238177588,"move":"be_resting","design":0,"outcome":"held","legs":"held"},
-   {"t_us":244878380,"move":"be_standing","design":1,"outcome":"held","legs":"held"},
-   {"t_us":246797142,"move":"handshake","design":1,"outcome":"held","legs":"held"},
-   {"t_us":251116429,"move":"scratch","design":1,"outcome":"held","legs":"held"},
-   {"t_us":254793968,"move":"kick","design":1,"outcome":"held","legs":"held"},
-   {"t_us":258735995,"move":"kick","design":1,"outcome":"held","legs":"held"},
-   {"t_us":262230531,"move":"come_here","design":1,"outcome":"stopped","legs":"-"},
-   {"t_us":285058906,"move":"be_resting","design":0,"outcome":"held","legs":"held"}
+   {"t_us":160883367,"move":"alive_sit","design":0,"outcome":"off balance","legs":"-","off_deg":28.0},
+   {"t_us":164491120,"move":"alive_sit","design":0,"outcome":"held","legs":"held","off_deg":2.0},
+   {"t_us":170417704,"move":"alive_sit","design":0,"outcome":"held","legs":"held","off_deg":2.3},
+   {"t_us":175242647,"move":"alive_sit","design":0,"outcome":"held","legs":"held","off_deg":2.2},
+   {"t_us":178881475,"move":"alive_sit","design":0,"outcome":"held","legs":"held","off_deg":1.9},
+   {"t_us":182132729,"move":"alive_sit","design":0,"outcome":"held","legs":"held","off_deg":2.1},
+   {"t_us":185699254,"move":"alive_sit","design":0,"outcome":"held","legs":"held","off_deg":2.0},
+   {"t_us":189466978,"move":"alive_sit","design":0,"outcome":"held","legs":"held","off_deg":2.2},
+   {"t_us":196444855,"move":"alive_sit","design":0,"outcome":"held","legs":"held","off_deg":2.4},
+   {"t_us":203571577,"move":"alive_sit","design":0,"outcome":"held","legs":"held","off_deg":2.3},
+   {"t_us":210276610,"move":"alive_sit","design":0,"outcome":"held","legs":"held","off_deg":2.8},
+   {"t_us":213260829,"move":"alive_sit","design":0,"outcome":"held","legs":"held","off_deg":2.2},
+   {"t_us":216140155,"move":"good_boy","design":1,"outcome":"stopped","legs":"-","off_deg":24.2},
+   {"t_us":218937043,"move":"be_resting","design":0,"outcome":"held","legs":"held","off_deg":2.6},
+   {"t_us":223980444,"move":"be_sitting","design":1,"outcome":"held","legs":"held","off_deg":2.0},
+   {"t_us":227372178,"move":"stretch_sit","design":0,"outcome":"held","legs":"held","off_deg":8.9},
+   {"t_us":231389515,"move":"paw_wash_sit","design":0,"outcome":"held","legs":"held","off_deg":1.9},
+   {"t_us":238177588,"move":"be_resting","design":0,"outcome":"held","legs":"held","off_deg":2.6},
+   {"t_us":244878380,"move":"be_standing","design":1,"outcome":"held","legs":"held","off_deg":1.8},
+   {"t_us":246797142,"move":"handshake","design":1,"outcome":"held","legs":"held","off_deg":2.1},
+   {"t_us":251116429,"move":"scratch","design":1,"outcome":"held","legs":"held","off_deg":6.0},
+   {"t_us":254793968,"move":"kick","design":1,"outcome":"held","legs":"held","off_deg":3.4},
+   {"t_us":258735995,"move":"kick","design":1,"outcome":"held","legs":"held","off_deg":3.4},
+   {"t_us":262230531,"move":"come_here","design":1,"outcome":"stopped","legs":"-","off_deg":3.3},
+   {"t_us":285058906,"move":"be_resting","design":0,"outcome":"held","legs":"held","off_deg":2.1}
   ],
   "PLAY_UNDRAWN": [
    {"move":"walk","boot":26,"t_us":160861151,"code":"NO_READING"}
+  ],
+  "POSE_LEANS": [
+   {"move":"rear_up","boot":26,"t_us":46818284,"frames":[0,1],"support":15,"s":1.78,"n":45,"model_nose_up":4.31,"model_roll":0.5,"d_nose_up":-0.24,"d_roll":-0.77},
+   {"move":"rear_up","boot":26,"t_us":46818284,"frames":[2,9],"support":12,"s":4.3,"n":108,"model_nose_up":47.83,"model_roll":0.5,"d_nose_up":3.52,"d_roll":-1.77},
+   {"move":"rear_up","boot":26,"t_us":56702880,"frames":[0,1],"support":15,"s":1.78,"n":45,"model_nose_up":4.31,"model_roll":0.5,"d_nose_up":-0.01,"d_roll":-1.05},
+   {"move":"rear_up","boot":26,"t_us":56702880,"frames":[2,9],"support":12,"s":4.3,"n":108,"model_nose_up":47.83,"model_roll":0.5,"d_nose_up":3.24,"d_roll":-1.56},
+   {"move":"hi","boot":26,"t_us":68588004,"frames":[2,4],"support":14,"s":1.34,"n":28,"model_nose_up":25.79,"model_roll":-9.08,"d_nose_up":0.17,"d_roll":6.23},
+   {"move":"table","boot":26,"t_us":95251078,"frames":[0,6],"support":15,"s":5.24,"n":130,"model_nose_up":-2.35,"model_roll":0.5,"d_nose_up":-0.45,"d_roll":-0.39},
+   {"move":"handshake","boot":26,"t_us":101910670,"frames":[2,8],"support":14,"s":1.86,"n":47,"model_nose_up":26.12,"model_roll":-4.0,"d_nose_up":-1.2,"d_roll":-0.07},
+   {"move":"handshake","boot":26,"t_us":101910670,"frames":[9,10],"support":15,"s":0.6,"n":14,"model_nose_up":11.94,"model_roll":0.31,"d_nose_up":-2.62,"d_roll":-1.19},
+   {"move":"scratch","boot":26,"t_us":106952251,"frames":[0,2],"support":15,"s":0.7,"n":18,"model_nose_up":7.15,"model_roll":0.5,"d_nose_up":3.13,"d_roll":-1.48},
+   {"move":"scratch","boot":26,"t_us":106952251,"frames":[3,13],"support":7,"s":0.96,"n":24,"model_nose_up":18.38,"model_roll":-12.31,"d_nose_up":0.35,"d_roll":-3.11},
+   {"move":"kick","boot":26,"t_us":112148386,"frames":[5,7],"support":14,"s":0.96,"n":25,"model_nose_up":-11.02,"model_roll":-1.21,"d_nose_up":-1.62,"d_roll":1.75},
+   {"move":"come_here","boot":26,"t_us":118245739,"frames":[15,25],"support":7,"s":0.6,"n":15,"model_nose_up":-3.95,"model_roll":-2.0,"d_nose_up":-0.33,"d_roll":-1.02},
+   {"move":"come_here","boot":26,"t_us":118245739,"frames":[36,46],"support":7,"s":0.6,"n":15,"model_nose_up":-3.95,"model_roll":-2.0,"d_nose_up":-0.27,"d_roll":-1.34},
+   {"move":"come_here","boot":26,"t_us":118245739,"frames":[57,67],"support":7,"s":0.6,"n":15,"model_nose_up":-3.95,"model_roll":-2.0,"d_nose_up":-0.05,"d_roll":-1.43},
+   {"move":"come_here","boot":26,"t_us":118245739,"frames":[78,88],"support":7,"s":0.6,"n":15,"model_nose_up":-3.95,"model_roll":-2.0,"d_nose_up":-0.11,"d_roll":-1.43},
+   {"move":"come_here","boot":26,"t_us":118245739,"frames":[99,106],"support":7,"s":1.38,"n":33,"model_nose_up":-3.59,"model_roll":-1.15,"d_nose_up":-0.12,"d_roll":-1.68},
+   {"move":"hi","boot":26,"t_us":131614953,"frames":[2,9],"support":14,"s":5.64,"n":142,"model_nose_up":25.91,"model_roll":-9.25,"d_nose_up":0.27,"d_roll":6.19},
+   {"move":"alive_sit","boot":26,"t_us":164491120,"frames":[0,0],"support":13,"s":1.0,"n":25,"model_nose_up":27.62,"model_roll":0.25,"d_nose_up":-0.03,"d_roll":-1.91},
+   {"move":"alive_sit","boot":26,"t_us":170417704,"frames":[1,1],"support":14,"s":0.6,"n":16,"model_nose_up":26.94,"model_roll":0.75,"d_nose_up":-0.48,"d_roll":-0.84},
+   {"move":"alive_sit","boot":26,"t_us":175242647,"frames":[0,1],"support":15,"s":2.22,"n":55,"model_nose_up":23.91,"model_roll":0.5,"d_nose_up":-0.67,"d_roll":-2.05},
+   {"move":"alive_sit","boot":26,"t_us":178881475,"frames":[0,1],"support":15,"s":1.72,"n":42,"model_nose_up":25.41,"model_roll":0.5,"d_nose_up":-0.1,"d_roll":-1.49},
+   {"move":"alive_sit","boot":26,"t_us":182132729,"frames":[0,1],"support":15,"s":2.24,"n":55,"model_nose_up":26.75,"model_roll":0.5,"d_nose_up":1.03,"d_roll":-1.75},
+   {"move":"alive_sit","boot":26,"t_us":185699254,"frames":[0,0],"support":13,"s":1.14,"n":29,"model_nose_up":27.62,"model_roll":0.25,"d_nose_up":0.16,"d_roll":-1.83},
+   {"move":"alive_sit","boot":26,"t_us":189466978,"frames":[0,1],"support":15,"s":1.72,"n":42,"model_nose_up":26.78,"model_roll":0.5,"d_nose_up":1.34,"d_roll":-2.1},
+   {"move":"alive_sit","boot":26,"t_us":196444855,"frames":[0,0],"support":13,"s":0.62,"n":16,"model_nose_up":27.81,"model_roll":0.25,"d_nose_up":0.38,"d_roll":-1.69},
+   {"move":"alive_sit","boot":26,"t_us":203571577,"frames":[0,1],"support":15,"s":1.6,"n":39,"model_nose_up":26.56,"model_roll":0.5,"d_nose_up":1.11,"d_roll":-2.11},
+   {"move":"alive_sit","boot":26,"t_us":210276610,"frames":[1,3],"support":14,"s":1.5,"n":37,"model_nose_up":26.19,"model_roll":0.25,"d_nose_up":0.62,"d_roll":-1.9},
+   {"move":"alive_sit","boot":26,"t_us":213260829,"frames":[0,0],"support":13,"s":1.08,"n":28,"model_nose_up":27.06,"model_roll":0.31,"d_nose_up":0.37,"d_roll":-1.92},
+   {"move":"be_resting","boot":26,"t_us":218937043,"frames":[1,2],"support":7,"s":0.7,"n":16,"model_nose_up":-11.81,"model_roll":-7.56,"d_nose_up":-0.33,"d_roll":-0.08},
+   {"move":"be_sitting","boot":26,"t_us":223980444,"frames":[1,2],"support":15,"s":0.7,"n":16,"model_nose_up":11.88,"model_roll":0.38,"d_nose_up":-1.2,"d_roll":-1.11},
+   {"move":"stretch_sit","boot":26,"t_us":227372178,"frames":[0,8],"support":15,"s":3.42,"n":85,"model_nose_up":-20.35,"model_roll":0.5,"d_nose_up":0.83,"d_roll":-0.28},
+   {"move":"paw_wash_sit","boot":26,"t_us":231389515,"frames":[0,1],"support":15,"s":0.74,"n":19,"model_nose_up":-2.31,"model_roll":3.0,"d_nose_up":0.2,"d_roll":-0.85},
+   {"move":"paw_wash_sit","boot":26,"t_us":231389515,"frames":[2,11],"support":13,"s":2.56,"n":64,"model_nose_up":-2.31,"model_roll":5.5,"d_nose_up":0.24,"d_roll":-1.58},
+   {"move":"paw_wash_sit","boot":26,"t_us":231389515,"frames":[12,14],"support":15,"s":1.2,"n":29,"model_nose_up":7.15,"model_roll":2.17,"d_nose_up":-2.34,"d_roll":-1.5},
+   {"move":"be_resting","boot":26,"t_us":238177588,"frames":[1,2],"support":7,"s":0.7,"n":16,"model_nose_up":-11.81,"model_roll":-7.56,"d_nose_up":-0.46,"d_roll":0.05},
+   {"move":"handshake","boot":26,"t_us":246797142,"frames":[2,8],"support":14,"s":1.86,"n":47,"model_nose_up":26.12,"model_roll":-4.0,"d_nose_up":-1.03,"d_roll":0.63},
+   {"move":"handshake","boot":26,"t_us":246797142,"frames":[9,10],"support":15,"s":0.6,"n":14,"model_nose_up":11.94,"model_roll":0.31,"d_nose_up":-1.92,"d_roll":-1.38},
+   {"move":"scratch","boot":26,"t_us":251116429,"frames":[0,2],"support":15,"s":0.7,"n":18,"model_nose_up":7.15,"model_roll":0.5,"d_nose_up":2.95,"d_roll":-1.7},
+   {"move":"scratch","boot":26,"t_us":251116429,"frames":[3,13],"support":7,"s":0.96,"n":24,"model_nose_up":18.38,"model_roll":-12.31,"d_nose_up":0.5,"d_roll":-3.46},
+   {"move":"kick","boot":26,"t_us":254793968,"frames":[5,7],"support":14,"s":0.96,"n":25,"model_nose_up":-11.02,"model_roll":-1.21,"d_nose_up":-1.19,"d_roll":1.59},
+   {"move":"kick","boot":26,"t_us":258735995,"frames":[5,7],"support":14,"s":0.96,"n":25,"model_nose_up":-11.02,"model_roll":-1.21,"d_nose_up":-1.24,"d_roll":1.56},
+   {"move":"come_here","boot":26,"t_us":262230531,"frames":[15,25],"support":7,"s":0.6,"n":16,"model_nose_up":-3.95,"model_roll":-2.0,"d_nose_up":-0.1,"d_roll":-1.27},
+   {"move":"come_here","boot":26,"t_us":262230531,"frames":[36,46],"support":7,"s":0.6,"n":16,"model_nose_up":-3.95,"model_roll":-2.0,"d_nose_up":0.03,"d_roll":-1.52},
+   {"move":"be_resting","boot":26,"t_us":285058906,"frames":[0,1],"support":7,"s":0.7,"n":16,"model_nose_up":-11.81,"model_roll":-7.56,"d_nose_up":-0.64,"d_roll":0.38}
   ],
   "SOURCE_LAGS": [
    {"source":"gyro","lag_ms":-5.146025,"pairs":2}
@@ -1984,42 +2095,78 @@
    {"move":"be_resting","boot":27,"t_us":235405568,"end_us":236687370,"reason":"DONE","rested_mv":7381,"low_mv":7204,"low_at_s":0.16,"cut_by_next":false,"design":1,"reached":-1,"load_frame":1,"phases":[{"name":"frame 0","from_s":0.0,"to_s":0.64,"draw_mv":231,"mean_mv":7269,"low_mv":7237,"load_mv":7150},{"name":"frame 1","from_s":0.64,"to_s":1.24,"draw_mv":237,"mean_mv":7220,"low_mv":7205,"load_mv":7144},{"name":"after","from_s":1.26,"to_s":5.26,"draw_mv":71,"mean_mv":7260,"low_mv":7204,"load_mv":7310}]}
   ],
   "PLAY_SHOWS": [
-   {"t_us":19718751,"move":"be_standing","design":1,"outcome":"held","legs":"held"},
-   {"t_us":27538672,"move":"alive_stand","design":0,"outcome":"held","legs":"held"},
-   {"t_us":38542269,"move":"alive_stand","design":0,"outcome":"held","legs":"held"},
-   {"t_us":47089657,"move":"alive_stand","design":0,"outcome":"stopped","legs":"-"},
-   {"t_us":86811998,"move":"rear_up","design":1,"outcome":"held","legs":"held"},
-   {"t_us":98042994,"move":"alive_sit","design":0,"outcome":"stopped","legs":"-"},
-   {"t_us":100431635,"move":"check_around","design":1,"outcome":"stopped","legs":"-"},
-   {"t_us":106042060,"move":"be_standing","design":1,"outcome":"held","legs":"held"},
-   {"t_us":107501642,"move":"be_sitting","design":1,"outcome":"held","legs":"held"},
-   {"t_us":111786989,"move":"butt_up","design":1,"outcome":"held","legs":"held"},
-   {"t_us":117879079,"move":"be_standing","design":1,"outcome":"held","legs":"held"},
-   {"t_us":122844685,"move":"be_sitting","design":1,"outcome":"held","legs":"held"},
-   {"t_us":125411814,"move":"alive_sit","design":0,"outcome":"held","legs":"held"},
-   {"t_us":128309485,"move":"alive_sit","design":0,"outcome":"held","legs":"held"},
-   {"t_us":132085149,"move":"alive_sit","design":0,"outcome":"stopped","legs":"-"},
-   {"t_us":137403659,"move":"be_standing","design":1,"outcome":"held","legs":"held"},
-   {"t_us":138845802,"move":"be_sitting","design":1,"outcome":"held","legs":"held"},
-   {"t_us":141118871,"move":"alive_sit","design":0,"outcome":"held","legs":"held"},
-   {"t_us":149179641,"move":"alive_sit","design":0,"outcome":"stopped","legs":"-"},
-   {"t_us":151564218,"move":"be_standing","design":1,"outcome":"held","legs":"held"},
-   {"t_us":155994449,"move":"paw_wash","design":0,"outcome":"held","legs":"held"},
-   {"t_us":160156340,"move":"be_sitting","design":1,"outcome":"held","legs":"held"},
-   {"t_us":162817293,"move":"alive_sit","design":0,"outcome":"held","legs":"held"},
-   {"t_us":169442063,"move":"alive_sit","design":0,"outcome":"held","legs":"held"},
-   {"t_us":171891781,"move":"alive_sit","design":0,"outcome":"held","legs":"held"},
-   {"t_us":179588840,"move":"alive_sit","design":0,"outcome":"held","legs":"held"},
-   {"t_us":184237881,"move":"alive_sit","design":0,"outcome":"held","legs":"held"},
-   {"t_us":191020375,"move":"alive_sit","design":0,"outcome":"stopped","legs":"-"},
-   {"t_us":195086391,"move":"be_standing","design":1,"outcome":"held","legs":"held"},
-   {"t_us":197494660,"move":"table","design":1,"outcome":"held","legs":"held"},
-   {"t_us":208304237,"move":"alive_stand","design":0,"outcome":"stopped","legs":"-"},
-   {"t_us":210861999,"move":"handshake","design":1,"outcome":"held","legs":"held"},
-   {"t_us":215993199,"move":"scratch","design":1,"outcome":"held","legs":"held"},
-   {"t_us":220537265,"move":"kick","design":1,"outcome":"held","legs":"held"},
-   {"t_us":226161179,"move":"come_here","design":1,"outcome":"held","legs":"held"},
-   {"t_us":235424926,"move":"be_resting","design":0,"outcome":"held","legs":"held"}
+   {"t_us":19718751,"move":"be_standing","design":1,"outcome":"held","legs":"held","off_deg":2.9},
+   {"t_us":27538672,"move":"alive_stand","design":0,"outcome":"held","legs":"held","off_deg":1.1},
+   {"t_us":38542269,"move":"alive_stand","design":0,"outcome":"held","legs":"held","off_deg":1.3},
+   {"t_us":47089657,"move":"alive_stand","design":0,"outcome":"stopped","legs":"-","off_deg":0.2},
+   {"t_us":86811998,"move":"rear_up","design":1,"outcome":"held","legs":"held","off_deg":18.8},
+   {"t_us":98042994,"move":"alive_sit","design":0,"outcome":"stopped","legs":"-","off_deg":1.0},
+   {"t_us":100431635,"move":"check_around","design":1,"outcome":"stopped","legs":"-","off_deg":5.0},
+   {"t_us":106042060,"move":"be_standing","design":1,"outcome":"held","legs":"held","off_deg":3.0},
+   {"t_us":107501642,"move":"be_sitting","design":1,"outcome":"held","legs":"held","off_deg":2.6},
+   {"t_us":111786989,"move":"butt_up","design":1,"outcome":"held","legs":"held","off_deg":3.6},
+   {"t_us":117879079,"move":"be_standing","design":1,"outcome":"held","legs":"held","off_deg":2.5},
+   {"t_us":122844685,"move":"be_sitting","design":1,"outcome":"held","legs":"held","off_deg":2.8},
+   {"t_us":125411814,"move":"alive_sit","design":0,"outcome":"held","legs":"held","off_deg":2.8},
+   {"t_us":128309485,"move":"alive_sit","design":0,"outcome":"held","legs":"held","off_deg":2.2},
+   {"t_us":132085149,"move":"alive_sit","design":0,"outcome":"stopped","legs":"-","off_deg":2.2},
+   {"t_us":137403659,"move":"be_standing","design":1,"outcome":"held","legs":"held","off_deg":3.3},
+   {"t_us":138845802,"move":"be_sitting","design":1,"outcome":"held","legs":"held","off_deg":2.8},
+   {"t_us":141118871,"move":"alive_sit","design":0,"outcome":"held","legs":"held","off_deg":2.2},
+   {"t_us":149179641,"move":"alive_sit","design":0,"outcome":"stopped","legs":"-","off_deg":2.0},
+   {"t_us":151564218,"move":"be_standing","design":1,"outcome":"held","legs":"held","off_deg":3.3},
+   {"t_us":155994449,"move":"paw_wash","design":0,"outcome":"held","legs":"held","off_deg":1.6},
+   {"t_us":160156340,"move":"be_sitting","design":1,"outcome":"held","legs":"held","off_deg":1.8},
+   {"t_us":162817293,"move":"alive_sit","design":0,"outcome":"held","legs":"held","off_deg":2.1},
+   {"t_us":169442063,"move":"alive_sit","design":0,"outcome":"held","legs":"held","off_deg":2.0},
+   {"t_us":171891781,"move":"alive_sit","design":0,"outcome":"held","legs":"held","off_deg":2.1},
+   {"t_us":179588840,"move":"alive_sit","design":0,"outcome":"held","legs":"held","off_deg":2.6},
+   {"t_us":184237881,"move":"alive_sit","design":0,"outcome":"held","legs":"held","off_deg":2.1},
+   {"t_us":191020375,"move":"alive_sit","design":0,"outcome":"stopped","legs":"-","off_deg":1.9},
+   {"t_us":195086391,"move":"be_standing","design":1,"outcome":"held","legs":"held","off_deg":3.2},
+   {"t_us":197494660,"move":"table","design":1,"outcome":"held","legs":"held","off_deg":1.4},
+   {"t_us":208304237,"move":"alive_stand","design":0,"outcome":"stopped","legs":"-","off_deg":1.0},
+   {"t_us":210861999,"move":"handshake","design":1,"outcome":"held","legs":"held","off_deg":2.2},
+   {"t_us":215993199,"move":"scratch","design":1,"outcome":"held","legs":"held","off_deg":6.5},
+   {"t_us":220537265,"move":"kick","design":1,"outcome":"held","legs":"held","off_deg":3.7},
+   {"t_us":226161179,"move":"come_here","design":1,"outcome":"held","legs":"held","off_deg":3.7},
+   {"t_us":235424926,"move":"be_resting","design":0,"outcome":"held","legs":"held","off_deg":6.8}
+  ],
+  "POSE_LEANS": [
+   {"move":"alive_stand","boot":27,"t_us":27538672,"frames":[0,1],"support":15,"s":3.84,"n":95,"model_nose_up":-3.59,"model_roll":-0.28,"d_nose_up":-0.7,"d_roll":-1.13},
+   {"move":"alive_stand","boot":27,"t_us":38542269,"frames":[0,1],"support":15,"s":3.62,"n":90,"model_nose_up":-2.31,"model_roll":2.0,"d_nose_up":0.02,"d_roll":0.26},
+   {"move":"alive_stand","boot":27,"t_us":47089657,"frames":[0,1],"support":15,"s":1.7,"n":41,"model_nose_up":-2.31,"model_roll":0.5,"d_nose_up":-0.25,"d_roll":0.08},
+   {"move":"rear_up","boot":27,"t_us":86811998,"frames":[0,1],"support":15,"s":1.78,"n":45,"model_nose_up":4.31,"model_roll":0.5,"d_nose_up":-0.27,"d_roll":-0.75},
+   {"move":"rear_up","boot":27,"t_us":86811998,"frames":[2,9],"support":12,"s":4.3,"n":108,"model_nose_up":47.83,"model_roll":0.5,"d_nose_up":3.04,"d_roll":-2.11},
+   {"move":"butt_up","boot":27,"t_us":111786989,"frames":[1,4],"support":7,"s":2.86,"n":72,"model_nose_up":-23.33,"model_roll":-16.47,"d_nose_up":1.28,"d_roll":-0.09},
+   {"move":"butt_up","boot":27,"t_us":111786989,"frames":[5,6],"support":15,"s":0.7,"n":17,"model_nose_up":11.88,"model_roll":0.16,"d_nose_up":-0.99,"d_roll":-0.63},
+   {"move":"alive_sit","boot":27,"t_us":125411814,"frames":[0,0],"support":13,"s":0.76,"n":20,"model_nose_up":28.56,"model_roll":0.81,"d_nose_up":-0.15,"d_roll":-2.46},
+   {"move":"alive_sit","boot":27,"t_us":128309485,"frames":[0,0],"support":13,"s":1.22,"n":31,"model_nose_up":27.5,"model_roll":0.25,"d_nose_up":-0.14,"d_roll":-2.1},
+   {"move":"alive_sit","boot":27,"t_us":132085149,"frames":[0,0],"support":13,"s":0.5,"n":13,"model_nose_up":27.06,"model_roll":0.31,"d_nose_up":0.48,"d_roll":-2.24},
+   {"move":"alive_sit","boot":27,"t_us":132085149,"frames":[1,1],"support":15,"s":1.32,"n":34,"model_nose_up":27.06,"model_roll":0.31,"d_nose_up":0.89,"d_roll":-0.6},
+   {"move":"alive_sit","boot":27,"t_us":141118871,"frames":[0,1],"support":15,"s":2.0,"n":49,"model_nose_up":26.75,"model_roll":0.5,"d_nose_up":1.17,"d_roll":-1.83},
+   {"move":"alive_sit","boot":27,"t_us":149179641,"frames":[0,1],"support":15,"s":0.58,"n":14,"model_nose_up":25.41,"model_roll":0.5,"d_nose_up":0.33,"d_roll":-1.81},
+   {"move":"paw_wash","boot":27,"t_us":155994449,"frames":[1,6],"support":13,"s":1.68,"n":42,"model_nose_up":-2.31,"model_roll":5.5,"d_nose_up":0.12,"d_roll":-1.54},
+   {"move":"paw_wash","boot":27,"t_us":155994449,"frames":[7,8],"support":15,"s":0.54,"n":12,"model_nose_up":-2.31,"model_roll":3.0,"d_nose_up":0.13,"d_roll":-0.41},
+   {"move":"alive_sit","boot":27,"t_us":162817293,"frames":[0,1],"support":15,"s":2.0,"n":49,"model_nose_up":26.56,"model_roll":0.5,"d_nose_up":1.18,"d_roll":-1.69},
+   {"move":"alive_sit","boot":27,"t_us":169442063,"frames":[0,1],"support":15,"s":1.36,"n":33,"model_nose_up":25.25,"model_roll":0.5,"d_nose_up":0.64,"d_roll":-1.65},
+   {"move":"alive_sit","boot":27,"t_us":171891781,"frames":[0,1],"support":15,"s":2.5,"n":61,"model_nose_up":26.84,"model_roll":0.5,"d_nose_up":1.53,"d_roll":-1.77},
+   {"move":"alive_sit","boot":27,"t_us":179588840,"frames":[0,1],"support":14,"s":2.54,"n":64,"model_nose_up":27.5,"model_roll":0.75,"d_nose_up":0.17,"d_roll":-1.01},
+   {"move":"alive_sit","boot":27,"t_us":184237881,"frames":[0,3],"support":15,"s":1.94,"n":47,"model_nose_up":26.06,"model_roll":0.5,"d_nose_up":0.7,"d_roll":-2.06},
+   {"move":"alive_sit","boot":27,"t_us":191020375,"frames":[1,1],"support":13,"s":0.88,"n":22,"model_nose_up":26.94,"model_roll":0.25,"d_nose_up":0.38,"d_roll":-1.7},
+   {"move":"table","boot":27,"t_us":197494660,"frames":[0,6],"support":15,"s":5.24,"n":130,"model_nose_up":-2.35,"model_roll":0.5,"d_nose_up":-0.14,"d_roll":-0.49},
+   {"move":"alive_stand","boot":27,"t_us":208304237,"frames":[0,4],"support":15,"s":1.16,"n":28,"model_nose_up":-2.31,"model_roll":0.5,"d_nose_up":0.19,"d_roll":-1.0},
+   {"move":"handshake","boot":27,"t_us":210861999,"frames":[2,8],"support":14,"s":1.86,"n":47,"model_nose_up":26.12,"model_roll":-4.0,"d_nose_up":-0.95,"d_roll":-0.25},
+   {"move":"handshake","boot":27,"t_us":210861999,"frames":[9,10],"support":15,"s":0.6,"n":14,"model_nose_up":11.94,"model_roll":0.31,"d_nose_up":-3.24,"d_roll":-1.49},
+   {"move":"scratch","boot":27,"t_us":215993199,"frames":[0,2],"support":15,"s":0.7,"n":18,"model_nose_up":7.15,"model_roll":0.5,"d_nose_up":3.39,"d_roll":-1.69},
+   {"move":"scratch","boot":27,"t_us":215993199,"frames":[3,13],"support":7,"s":0.96,"n":24,"model_nose_up":18.38,"model_roll":-12.31,"d_nose_up":0.77,"d_roll":-3.61},
+   {"move":"kick","boot":27,"t_us":220537265,"frames":[5,7],"support":14,"s":0.96,"n":25,"model_nose_up":-11.02,"model_roll":-1.21,"d_nose_up":-1.16,"d_roll":1.49},
+   {"move":"come_here","boot":27,"t_us":226161179,"frames":[15,25],"support":7,"s":0.6,"n":15,"model_nose_up":-3.95,"model_roll":-2.0,"d_nose_up":0.13,"d_roll":-1.35},
+   {"move":"come_here","boot":27,"t_us":226161179,"frames":[36,46],"support":7,"s":0.6,"n":15,"model_nose_up":-3.95,"model_roll":-2.0,"d_nose_up":0.3,"d_roll":-1.53},
+   {"move":"come_here","boot":27,"t_us":226161179,"frames":[57,67],"support":7,"s":0.6,"n":15,"model_nose_up":-3.95,"model_roll":-2.0,"d_nose_up":0.25,"d_roll":-1.4},
+   {"move":"come_here","boot":27,"t_us":226161179,"frames":[78,88],"support":7,"s":0.6,"n":15,"model_nose_up":-3.95,"model_roll":-2.0,"d_nose_up":0.31,"d_roll":-1.45},
+   {"move":"come_here","boot":27,"t_us":226161179,"frames":[99,106],"support":7,"s":1.38,"n":33,"model_nose_up":-3.59,"model_roll":-1.15,"d_nose_up":0.33,"d_roll":-1.79},
+   {"move":"be_resting","boot":27,"t_us":235424926,"frames":[0,1],"support":7,"s":0.7,"n":16,"model_nose_up":-11.81,"model_roll":-7.56,"d_nose_up":-0.23,"d_roll":0.46}
   ],
   "SOURCE_LAGS": [
    {"source":"gyro","lag_ms":-3.610509,"pairs":2}
@@ -2080,20 +2227,36 @@
    {"move":"be_resting","boot":28,"t_us":218701858,"end_us":220043036,"reason":"DONE","rested_mv":7465,"low_mv":7241,"low_at_s":-0.2,"cut_by_next":false,"design":1,"reached":-1,"load_frame":0,"phases":[{"name":"frame 0","from_s":0.0,"to_s":0.64,"draw_mv":279,"mean_mv":7315,"low_mv":7276,"load_mv":7186},{"name":"frame 1","from_s":0.64,"to_s":1.24,"draw_mv":294,"mean_mv":7256,"low_mv":7241,"load_mv":7171},{"name":"after","from_s":1.3,"to_s":5.3,"draw_mv":78,"mean_mv":7320,"low_mv":7244,"load_mv":7387}]}
   ],
   "PLAY_SHOWS": [
-   {"t_us":113619538,"move":"be_standing","design":1,"outcome":"held","legs":"held"},
-   {"t_us":122551364,"move":"alive_stand","design":0,"outcome":"held","legs":"held"},
-   {"t_us":129255038,"move":"alive_stand","design":0,"outcome":"held","legs":"held"},
-   {"t_us":135515345,"move":"rear_up","design":2,"outcome":"fell","legs":"-"},
+   {"t_us":113619538,"move":"be_standing","design":1,"outcome":"held","legs":"held","off_deg":2.4},
+   {"t_us":122551364,"move":"alive_stand","design":0,"outcome":"held","legs":"held","off_deg":0.1},
+   {"t_us":129255038,"move":"alive_stand","design":0,"outcome":"held","legs":"held","off_deg":0.1},
+   {"t_us":135515345,"move":"rear_up","design":2,"outcome":"fell","legs":"-","off_deg":13.3},
    {"t_us":145882380,"move":"pop","design":1,"outcome":"held","legs":"held"},
-   {"t_us":154235971,"move":"alive_stand","design":0,"outcome":"held","legs":"held"},
-   {"t_us":161197137,"move":"alive_stand","design":0,"outcome":"held","legs":"held"},
-   {"t_us":167533754,"move":"alive_stand","design":0,"outcome":"held","legs":"held"},
-   {"t_us":177165927,"move":"rear_up","design":2,"outcome":"off balance","legs":"-"},
-   {"t_us":191346401,"move":"alive_stand","design":0,"outcome":"held","legs":"held"},
-   {"t_us":198394127,"move":"alive_stand","design":0,"outcome":"held","legs":"held"},
-   {"t_us":202987198,"move":"rear_up","design":2,"outcome":"fell","legs":"-"},
+   {"t_us":154235971,"move":"alive_stand","design":0,"outcome":"held","legs":"held","off_deg":3.1},
+   {"t_us":161197137,"move":"alive_stand","design":0,"outcome":"held","legs":"held","off_deg":0.6},
+   {"t_us":167533754,"move":"alive_stand","design":0,"outcome":"held","legs":"held","off_deg":0.7},
+   {"t_us":177165927,"move":"rear_up","design":2,"outcome":"off balance","legs":"-","off_deg":16.4},
+   {"t_us":191346401,"move":"alive_stand","design":0,"outcome":"held","legs":"held","off_deg":0.8},
+   {"t_us":198394127,"move":"alive_stand","design":0,"outcome":"held","legs":"held","off_deg":0.5},
+   {"t_us":202987198,"move":"rear_up","design":2,"outcome":"fell","legs":"-","off_deg":12.1},
    {"t_us":213144205,"move":"pop","design":1,"outcome":"held","legs":"held"},
-   {"t_us":218742785,"move":"be_resting","design":0,"outcome":"held","legs":"held"}
+   {"t_us":218742785,"move":"be_resting","design":0,"outcome":"held","legs":"held","off_deg":1.9}
+  ],
+  "POSE_LEANS": [
+   {"move":"alive_stand","boot":28,"t_us":122551364,"frames":[0,1],"support":15,"s":2.46,"n":60,"model_nose_up":-2.31,"model_roll":0.5,"d_nose_up":-0.03,"d_roll":0.06},
+   {"move":"alive_stand","boot":28,"t_us":129255038,"frames":[0,3],"support":15,"s":2.36,"n":58,"model_nose_up":-2.31,"model_roll":0.5,"d_nose_up":-0.04,"d_roll":-0.02},
+   {"move":"rear_up","boot":28,"t_us":135515345,"frames":[0,2],"support":15,"s":1.9,"n":48,"model_nose_up":10.46,"model_roll":0.5,"d_nose_up":1.62,"d_roll":-0.32},
+   {"move":"rear_up","boot":28,"t_us":135515345,"frames":[4,5],"support":28,"s":1.3,"n":18,"model_nose_up":57.0,"model_roll":0.5,"d_nose_up":-4.07,"d_roll":-2.79},
+   {"move":"alive_stand","boot":28,"t_us":154235971,"frames":[0,3],"support":15,"s":2.32,"n":57,"model_nose_up":-2.31,"model_roll":0.5,"d_nose_up":0.04,"d_roll":-1.29},
+   {"move":"alive_stand","boot":28,"t_us":161197137,"frames":[0,1],"support":15,"s":2.04,"n":50,"model_nose_up":-2.31,"model_roll":0.5,"d_nose_up":-0.35,"d_roll":-0.6},
+   {"move":"alive_stand","boot":28,"t_us":167533754,"frames":[0,4],"support":15,"s":5.02,"n":124,"model_nose_up":-2.31,"model_roll":0.5,"d_nose_up":-0.38,"d_roll":-0.66},
+   {"move":"rear_up","boot":28,"t_us":177165927,"frames":[0,2],"support":15,"s":1.9,"n":48,"model_nose_up":10.46,"model_roll":0.5,"d_nose_up":1.53,"d_roll":-0.74},
+   {"move":"rear_up","boot":28,"t_us":177165927,"frames":[4,10],"support":28,"s":2.74,"n":69,"model_nose_up":57.0,"model_roll":0.5,"d_nose_up":-3.61,"d_roll":-1.64},
+   {"move":"alive_stand","boot":28,"t_us":191346401,"frames":[0,3],"support":15,"s":2.82,"n":70,"model_nose_up":-2.31,"model_roll":0.5,"d_nose_up":-0.12,"d_roll":-0.74},
+   {"move":"alive_stand","boot":28,"t_us":198394127,"frames":[0,3],"support":15,"s":3.02,"n":75,"model_nose_up":-2.31,"model_roll":0.5,"d_nose_up":0.16,"d_roll":-0.11},
+   {"move":"rear_up","boot":28,"t_us":202987198,"frames":[0,2],"support":15,"s":1.9,"n":48,"model_nose_up":10.46,"model_roll":0.5,"d_nose_up":1.65,"d_roll":-0.53},
+   {"move":"rear_up","boot":28,"t_us":202987198,"frames":[4,5],"support":28,"s":1.3,"n":19,"model_nose_up":57.0,"model_roll":0.5,"d_nose_up":-4.06,"d_roll":-3.84},
+   {"move":"be_resting","boot":28,"t_us":218742785,"frames":[0,1],"support":7,"s":0.7,"n":17,"model_nose_up":-11.81,"model_roll":-7.56,"d_nose_up":-0.06,"d_roll":0.36}
   ],
   "SOURCE_LAGS": [
    {"source":"gyro","lag_ms":-0.8217705,"pairs":2}
@@ -2149,11 +2312,17 @@
    {"move":"be_standing","boot":30,"t_us":17858268,"end_us":19180452,"reason":"DONE","rested_mv":7517,"low_mv":7054,"low_at_s":0.24,"cut_by_next":false,"design":1,"reached":-1,"load_frame":0,"phases":[{"name":"frame 0","from_s":0.0,"to_s":0.64,"draw_mv":621,"mean_mv":7171,"low_mv":7115,"load_mv":6896},{"name":"frame 1","from_s":0.64,"to_s":1.24,"draw_mv":573,"mean_mv":7086,"low_mv":7060,"load_mv":6944},{"name":"after","from_s":1.28,"to_s":5.28,"draw_mv":389,"mean_mv":7102,"low_mv":7054,"load_mv":7128}]}
   ],
   "PLAY_SHOWS": [
-   {"t_us":17903191,"move":"be_standing","design":1,"outcome":"held","legs":"held"},
-   {"t_us":27033642,"move":"alive_stand","design":0,"outcome":"held","legs":"held"},
-   {"t_us":32918173,"move":"alive_stand","design":0,"outcome":"held","legs":"held"},
-   {"t_us":44217912,"move":"alive_stand","design":0,"outcome":"held","legs":"held"},
-   {"t_us":50761892,"move":"alive_stand","design":0,"outcome":"held","legs":"held"}
+   {"t_us":17903191,"move":"be_standing","design":1,"outcome":"held","legs":"held","off_deg":2.4},
+   {"t_us":27033642,"move":"alive_stand","design":0,"outcome":"held","legs":"held","off_deg":0.2},
+   {"t_us":32918173,"move":"alive_stand","design":0,"outcome":"held","legs":"held","off_deg":0.3},
+   {"t_us":44217912,"move":"alive_stand","design":0,"outcome":"held","legs":"held","off_deg":0.8},
+   {"t_us":50761892,"move":"alive_stand","design":0,"outcome":"held","legs":"held","off_deg":0.6}
+  ],
+  "POSE_LEANS": [
+   {"move":"alive_stand","boot":30,"t_us":27033642,"frames":[0,1],"support":15,"s":2.22,"n":55,"model_nose_up":-2.31,"model_roll":0.5,"d_nose_up":-0.16,"d_roll":-0.06},
+   {"move":"alive_stand","boot":30,"t_us":32918173,"frames":[0,4],"support":15,"s":4.6,"n":114,"model_nose_up":-2.31,"model_roll":0.5,"d_nose_up":-0.31,"d_roll":-0.04},
+   {"move":"alive_stand","boot":30,"t_us":44217912,"frames":[0,1],"support":15,"s":3.02,"n":74,"model_nose_up":-3.06,"model_roll":-0.5,"d_nose_up":-0.53,"d_roll":-0.93},
+   {"move":"alive_stand","boot":30,"t_us":50761892,"frames":[0,1],"support":15,"s":2.3,"n":57,"model_nose_up":-2.31,"model_roll":0.5,"d_nose_up":-0.5,"d_roll":-0.5}
   ]
  },
  "31": {
@@ -2193,16 +2362,26 @@
    {"move":"be_resting","boot":31,"t_us":137909446,"end_us":139225269,"reason":"DONE","rested_mv":6902,"low_mv":6765,"low_at_s":-0.68,"cut_by_next":false,"design":1,"reached":-1,"load_frame":1,"phases":[{"name":"frame 0","from_s":0.0,"to_s":0.64,"draw_mv":149,"mean_mv":6784,"low_mv":6765,"load_mv":6753},{"name":"frame 1","from_s":0.64,"to_s":1.24,"draw_mv":102,"mean_mv":6772,"low_mv":6765,"load_mv":6800},{"name":"after","from_s":1.3,"to_s":5.3,"draw_mv":-63,"mean_mv":6891,"low_mv":6783,"load_mv":6965}]}
   ],
   "PLAY_SHOWS": [
-   {"t_us":10202177,"move":"be_standing","design":1,"outcome":"held","legs":"held"},
-   {"t_us":19287307,"move":"alive_stand","design":0,"outcome":"held","legs":"held"},
-   {"t_us":27666513,"move":"rear_up","design":4,"outcome":"off balance","legs":"-"},
-   {"t_us":42562301,"move":"alive_stand","design":0,"outcome":"stopped","legs":"-"},
-   {"t_us":74116604,"move":"alive_stand","design":0,"outcome":"stopped","legs":"-"},
-   {"t_us":78743427,"move":"be_sitting","design":1,"outcome":"held","legs":"held"},
-   {"t_us":81769291,"move":"alive_sit","design":0,"outcome":"held","legs":"held"},
-   {"t_us":84810631,"move":"be_resting","design":0,"outcome":"held","legs":"held"},
-   {"t_us":95826666,"move":"be_standing","design":1,"outcome":"held","legs":"held"},
-   {"t_us":137929455,"move":"be_resting","design":0,"outcome":"held","legs":"held"}
+   {"t_us":10202177,"move":"be_standing","design":1,"outcome":"held","legs":"held","off_deg":2.7},
+   {"t_us":19287307,"move":"alive_stand","design":0,"outcome":"held","legs":"held","off_deg":0.9},
+   {"t_us":27666513,"move":"rear_up","design":4,"outcome":"off balance","legs":"-","off_deg":14.0},
+   {"t_us":42562301,"move":"alive_stand","design":0,"outcome":"stopped","legs":"-","off_deg":0.6},
+   {"t_us":74116604,"move":"alive_stand","design":0,"outcome":"stopped","legs":"-","off_deg":0.2},
+   {"t_us":78743427,"move":"be_sitting","design":1,"outcome":"held","legs":"held","off_deg":1.6},
+   {"t_us":81769291,"move":"alive_sit","design":0,"outcome":"held","legs":"held","off_deg":1.4},
+   {"t_us":84810631,"move":"be_resting","design":0,"outcome":"held","legs":"held","off_deg":2.6},
+   {"t_us":95826666,"move":"be_standing","design":1,"outcome":"held","legs":"held","off_deg":2.4},
+   {"t_us":137929455,"move":"be_resting","design":0,"outcome":"held","legs":"held","off_deg":5.5}
+  ],
+  "POSE_LEANS": [
+   {"move":"alive_stand","boot":31,"t_us":19287307,"frames":[0,1],"support":15,"s":2.92,"n":72,"model_nose_up":-2.31,"model_roll":1.12,"d_nose_up":-0.03,"d_roll":-0.29},
+   {"move":"rear_up","boot":31,"t_us":27666513,"frames":[0,2],"support":15,"s":1.9,"n":48,"model_nose_up":10.46,"model_roll":0.5,"d_nose_up":1.96,"d_roll":-0.36},
+   {"move":"rear_up","boot":31,"t_us":27666513,"frames":[4,10],"support":28,"s":2.74,"n":69,"model_nose_up":68.56,"model_roll":0.5,"d_nose_up":-1.76,"d_roll":3.8},
+   {"move":"alive_stand","boot":31,"t_us":42562301,"frames":[0,3],"support":15,"s":2.96,"n":73,"model_nose_up":-2.31,"model_roll":0.5,"d_nose_up":-0.21,"d_roll":-0.5},
+   {"move":"alive_stand","boot":31,"t_us":74116604,"frames":[0,3],"support":15,"s":3.38,"n":83,"model_nose_up":-2.31,"model_roll":0.5,"d_nose_up":-0.25,"d_roll":-0.19},
+   {"move":"alive_sit","boot":31,"t_us":81769291,"frames":[0,3],"support":15,"s":2.18,"n":54,"model_nose_up":26.06,"model_roll":0.5,"d_nose_up":0.02,"d_roll":-1.37},
+   {"move":"be_resting","boot":31,"t_us":84810631,"frames":[1,2],"support":7,"s":0.7,"n":17,"model_nose_up":-11.81,"model_roll":-7.56,"d_nose_up":-0.54,"d_roll":0.96},
+   {"move":"be_resting","boot":31,"t_us":137929455,"frames":[0,1],"support":7,"s":0.7,"n":17,"model_nose_up":-11.81,"model_roll":-7.56,"d_nose_up":-0.57,"d_roll":0.82}
   ],
   "SOURCE_LAGS": [
    {"source":"gyro","lag_ms":-7.455977,"pairs":2}
@@ -2356,19 +2535,33 @@
    {"move":"be_resting","boot":32,"t_us":135039835,"end_us":136330524,"reason":"DONE","rested_mv":6987,"low_mv":6812,"low_at_s":0.2,"cut_by_next":false,"design":1,"reached":1,"load_frame":1,"phases":[{"name":"frame 0","from_s":0.0,"to_s":0.64,"draw_mv":239,"mean_mv":6896,"low_mv":6863,"load_mv":6748},{"name":"frame 1","from_s":0.64,"to_s":1.24,"draw_mv":239,"mean_mv":6843,"low_mv":6825,"load_mv":6748},{"name":"after","from_s":1.27,"to_s":5.27,"draw_mv":11,"mean_mv":6901,"low_mv":6812,"load_mv":6976}]}
   ],
   "PLAY_SHOWS": [
-   {"t_us":25951198,"move":"be_standing","design":1,"outcome":"held","legs":"held"},
-   {"t_us":34631046,"move":"alive_stand","design":0,"outcome":"held","legs":"held"},
-   {"t_us":39630108,"move":"rear_up","design":4,"outcome":"off balance","legs":"-"},
-   {"t_us":51467490,"move":"be_sitting","design":1,"outcome":"held","legs":"held"},
-   {"t_us":53698415,"move":"alive_sit","design":0,"outcome":"held","legs":"held"},
-   {"t_us":57380669,"move":"alive_sit","design":0,"outcome":"stopped","legs":"-"},
-   {"t_us":61095669,"move":"butt_up","design":1,"outcome":"held","legs":"held"},
-   {"t_us":67373786,"move":"be_resting","design":0,"outcome":"held","legs":"held"},
-   {"t_us":71253664,"move":"be_standing","design":1,"outcome":"held","legs":"held"},
-   {"t_us":100826594,"move":"hi","design":1,"outcome":"held","legs":"held"},
-   {"t_us":110903830,"move":"hi","design":1,"outcome":"held","legs":"-"},
-   {"t_us":119937750,"move":"kick","design":1,"outcome":"held","legs":"held"},
-   {"t_us":135064133,"move":"be_resting","design":0,"outcome":"held","legs":"held"}
+   {"t_us":25951198,"move":"be_standing","design":1,"outcome":"held","legs":"held","off_deg":2.6},
+   {"t_us":34631046,"move":"alive_stand","design":0,"outcome":"held","legs":"held","off_deg":0.2},
+   {"t_us":39630108,"move":"rear_up","design":4,"outcome":"off balance","legs":"-","off_deg":18.8},
+   {"t_us":51467490,"move":"be_sitting","design":1,"outcome":"held","legs":"held","off_deg":2.1},
+   {"t_us":53698415,"move":"alive_sit","design":0,"outcome":"held","legs":"held","off_deg":1.5},
+   {"t_us":57380669,"move":"alive_sit","design":0,"outcome":"stopped","legs":"-","off_deg":0.1},
+   {"t_us":61095669,"move":"butt_up","design":1,"outcome":"held","legs":"held","off_deg":3.4},
+   {"t_us":67373786,"move":"be_resting","design":0,"outcome":"held","legs":"held","off_deg":2.8},
+   {"t_us":71253664,"move":"be_standing","design":1,"outcome":"held","legs":"held","off_deg":2.0},
+   {"t_us":100826594,"move":"hi","design":1,"outcome":"held","legs":"held","off_deg":7.1},
+   {"t_us":110903830,"move":"hi","design":1,"outcome":"lurched","legs":"-","off_deg":21.4},
+   {"t_us":119937750,"move":"kick","design":1,"outcome":"held","legs":"held","off_deg":2.9},
+   {"t_us":135064133,"move":"be_resting","design":0,"outcome":"held","legs":"held","off_deg":4.6}
+  ],
+  "POSE_LEANS": [
+   {"move":"alive_stand","boot":32,"t_us":34631046,"frames":[0,3],"support":15,"s":2.74,"n":68,"model_nose_up":-2.31,"model_roll":0.5,"d_nose_up":0.12,"d_roll":0.06},
+   {"move":"rear_up","boot":32,"t_us":39630108,"frames":[0,2],"support":15,"s":1.9,"n":48,"model_nose_up":10.46,"model_roll":0.5,"d_nose_up":1.71,"d_roll":-0.27},
+   {"move":"rear_up","boot":32,"t_us":39630108,"frames":[4,10],"support":28,"s":2.74,"n":69,"model_nose_up":68.56,"model_roll":0.5,"d_nose_up":-1.86,"d_roll":3.22},
+   {"move":"alive_sit","boot":32,"t_us":53698415,"frames":[0,0],"support":13,"s":1.12,"n":28,"model_nose_up":28.12,"model_roll":0.19,"d_nose_up":-0.32,"d_roll":-1.38},
+   {"move":"butt_up","boot":32,"t_us":61095669,"frames":[1,4],"support":7,"s":2.88,"n":73,"model_nose_up":-23.33,"model_roll":-16.47,"d_nose_up":1.15,"d_roll":0.02},
+   {"move":"butt_up","boot":32,"t_us":61095669,"frames":[5,6],"support":15,"s":0.82,"n":20,"model_nose_up":11.88,"model_roll":0.16,"d_nose_up":-3.78,"d_roll":-0.25},
+   {"move":"be_resting","boot":32,"t_us":67373786,"frames":[1,2],"support":7,"s":0.7,"n":16,"model_nose_up":-11.81,"model_roll":-7.56,"d_nose_up":-0.83,"d_roll":0.69},
+   {"move":"hi","boot":32,"t_us":100826594,"frames":[2,10],"support":14,"s":5.58,"n":140,"model_nose_up":25.5,"model_roll":-9.42,"d_nose_up":0.29,"d_roll":6.47},
+   {"move":"hi","boot":32,"t_us":100826594,"frames":[11,12],"support":15,"s":0.7,"n":17,"model_nose_up":11.81,"model_roll":0.5,"d_nose_up":0.21,"d_roll":-1.69},
+   {"move":"hi","boot":32,"t_us":110903830,"frames":[2,10],"support":14,"s":5.46,"n":93,"model_nose_up":25.5,"model_roll":-9.42,"d_nose_up":0.49,"d_roll":7.18},
+   {"move":"kick","boot":32,"t_us":119937750,"frames":[5,7],"support":14,"s":0.96,"n":25,"model_nose_up":-11.02,"model_roll":-1.21,"d_nose_up":-1.6,"d_roll":1.88},
+   {"move":"be_resting","boot":32,"t_us":135064133,"frames":[0,1],"support":7,"s":0.7,"n":16,"model_nose_up":-11.81,"model_roll":-7.56,"d_nose_up":-0.29,"d_roll":0.53}
   ],
   "SOURCE_LAGS": [
    {"source":"gyro","lag_ms":-3.909953,"pairs":1},
@@ -2441,7 +2634,7 @@
    {"xx":[0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,5.380329,-5.308724,0.0,0.0,0.0,-0.07160554,0.0,-5.308724,5.245363,0.0,0.0,0.0,0.0633605,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,-0.07160554,0.0633605,0.0,0.0,0.0,0.008245043],"xy":[0.0,2778.174,-2741.651,0.0,0.0,0.0,-36.52366],"seconds":[0.0,4.903155,1.56314,0.0,0.0,0.0,0.118834],"yy":1642207.0,"n":181.0}
   ],
   "PLAY_SHOWS": [
-   {"t_us":17366165,"move":"be_standing","design":1,"outcome":"stopped","legs":"-"}
+   {"t_us":17366165,"move":"be_standing","design":1,"outcome":"stopped","legs":"-","off_deg":0.2}
   ],
   "PLAY_UNDRAWN": [
    {"move":"be_standing","boot":33,"t_us":17317889,"code":"NO_END"}
@@ -2478,11 +2671,16 @@
    {"move":"rear_up","boot":34,"t_us":9930525,"end_us":18337947,"reason":"DONE","rested_mv":7525,"low_mv":6578,"low_at_s":-1.4,"cut_by_next":true,"design":4,"reached":14,"load_frame":4,"phases":[{"name":"look","from_s":0.0,"to_s":0.4,"draw_mv":584,"mean_mv":6972,"low_mv":6968,"load_mv":6941},{"name":"crouch","from_s":0.4,"to_s":1.26,"draw_mv":680,"mean_mv":6941,"low_mv":6912,"load_mv":6845},{"name":"settle","from_s":1.26,"to_s":2.2,"draw_mv":709,"mean_mv":6895,"low_mv":6866,"load_mv":6816},{"name":"gather","from_s":2.2,"to_s":2.38,"draw_mv":827,"mean_mv":6860,"low_mv":6845,"load_mv":6698},{"name":"rear","from_s":2.38,"to_s":3.76,"draw_mv":985,"mean_mv":6717,"low_mv":6672,"load_mv":6540},{"name":"stretch","from_s":3.76,"to_s":4.36,"draw_mv":827,"mean_mv":6685,"low_mv":6681,"load_mv":6698},{"name":"bat_l","from_s":4.36,"to_s":4.54,"draw_mv":787,"mean_mv":6692,"low_mv":6690,"load_mv":6738},{"name":"unbat","from_s":4.54,"to_s":4.76,"draw_mv":878,"mean_mv":6688,"low_mv":6685,"load_mv":6647},{"name":"bat_r","from_s":4.76,"to_s":4.94,"draw_mv":856,"mean_mv":6684,"low_mv":6684,"load_mv":6669},{"name":"unbat","from_s":4.94,"to_s":5.16,"draw_mv":833,"mean_mv":6687,"low_mv":6685,"load_mv":6692},{"name":"fold","from_s":5.16,"to_s":5.5,"draw_mv":817,"mean_mv":6688,"low_mv":6685,"load_mv":6708},{"name":"lower","from_s":5.5,"to_s":6.14,"draw_mv":957,"mean_mv":6676,"low_mv":6646,"load_mv":6568},{"name":"resettle","from_s":6.14,"to_s":6.42,"draw_mv":1117,"mean_mv":6618,"low_mv":6604,"load_mv":6408},{"name":"recrouch","from_s":6.42,"to_s":7.36,"draw_mv":947,"mean_mv":6588,"low_mv":6578,"load_mv":6578},{"name":"stand","from_s":7.36,"to_s":8.32,"draw_mv":872,"mean_mv":6614,"low_mv":6597,"load_mv":6653},{"name":"after","from_s":8.35,"to_s":10.25,"draw_mv":739,"mean_mv":6692,"low_mv":6626,"load_mv":6786}]}
   ],
   "PLAY_SHOWS": [
-   {"t_us":5634457,"move":"be_standing","design":1,"outcome":"held","legs":"held"},
-   {"t_us":9983361,"move":"rear_up","design":4,"outcome":"held","legs":"held"}
+   {"t_us":5634457,"move":"be_standing","design":1,"outcome":"held","legs":"held","off_deg":3.1},
+   {"t_us":9983361,"move":"rear_up","design":4,"outcome":"held","legs":"held","off_deg":12.3}
   ],
   "PLAY_UNDRAWN": [
    {"move":"trot","boot":34,"t_us":20235025,"code":"NO_END"}
+  ],
+  "POSE_LEANS": [
+   {"move":"rear_up","boot":34,"t_us":9983361,"frames":[0,2],"support":15,"s":1.9,"n":48,"model_nose_up":10.46,"model_roll":0.5,"d_nose_up":1.86,"d_roll":-0.03},
+   {"move":"rear_up","boot":34,"t_us":9983361,"frames":[4,10],"support":28,"s":2.74,"n":69,"model_nose_up":68.56,"model_roll":0.5,"d_nose_up":-1.96,"d_roll":-3.86},
+   {"move":"rear_up","boot":34,"t_us":9983361,"frames":[12,14],"support":15,"s":2.0,"n":49,"model_nose_up":10.48,"model_roll":0.5,"d_nose_up":3.33,"d_roll":-0.28}
   ],
   "TROT_ROCKS": [
    {"boot":34,"build":"1adb2985","tick":1148,"direction":"forward","speed_mm_s":144.0,"stride_mm":27.4,"swing_ticks":8,"lift_mm":8.0,"land_mm":13.5,"sign":1,"roll":[1.625,1.8125,2.0,2.0,1.9375,2.0,2.125,1.9375,1.1875,0.8125,0.8125,0.875]},
@@ -2549,20 +2747,29 @@
    {"move":"wave_head","boot":35,"t_us":53502288,"end_us":57823817,"reason":"DONE","rested_mv":6751,"low_mv":6321,"low_at_s":0.12,"cut_by_next":true,"design":1,"reached":10,"load_frame":9,"phases":[{"name":"in","from_s":0.0,"to_s":0.6,"draw_mv":287,"mean_mv":6518,"low_mv":6496,"load_mv":6464},{"name":"r1","from_s":0.62,"to_s":1.0,"draw_mv":486,"mean_mv":6467,"low_mv":6443,"load_mv":6265},{"name":"r2","from_s":1.0,"to_s":1.16,"draw_mv":516,"mean_mv":6433,"low_mv":6430,"load_mv":6235},{"name":"r3","from_s":1.16,"to_s":1.54,"draw_mv":510,"mean_mv":6399,"low_mv":6388,"load_mv":6241},{"name":"r4","from_s":1.54,"to_s":1.92,"draw_mv":465,"mean_mv":6374,"low_mv":6365,"load_mv":6286},{"name":"r5","from_s":1.92,"to_s":2.3,"draw_mv":417,"mean_mv":6358,"low_mv":6355,"load_mv":6334},{"name":"r6","from_s":2.3,"to_s":2.68,"draw_mv":341,"mean_mv":6364,"low_mv":6358,"load_mv":6410},{"name":"r7","from_s":2.68,"to_s":3.06,"draw_mv":307,"mean_mv":6377,"low_mv":6371,"load_mv":6444},{"name":"r8","from_s":3.06,"to_s":3.72,"draw_mv":409,"mean_mv":6383,"low_mv":6365,"load_mv":6342},{"name":"back","from_s":3.72,"to_s":4.22,"draw_mv":478,"mean_mv":6353,"low_mv":6339,"load_mv":6273},{"name":"after","from_s":4.26,"to_s":4.41,"draw_mv":520,"mean_mv":6325,"low_mv":6321,"load_mv":6231}]}
   ],
   "PLAY_SHOWS": [
-   {"t_us":7509274,"move":"be_standing","design":1,"outcome":"held","legs":"held"},
-   {"t_us":16503792,"move":"be_sitting","design":1,"outcome":"held","legs":"held"},
-   {"t_us":18716425,"move":"alive_sit","design":0,"outcome":"stopped","legs":"-"},
-   {"t_us":21109383,"move":"rear_up","design":4,"outcome":"held","legs":"held"},
-   {"t_us":29887012,"move":"be_resting","design":0,"outcome":"replaced","legs":"-"},
-   {"t_us":31663017,"move":"be_resting","design":0,"outcome":"held","legs":"held"},
-   {"t_us":38502174,"move":"be_standing","design":1,"outcome":"held","legs":"held"},
-   {"t_us":47945822,"move":"be_resting","design":0,"outcome":"held","legs":"held"},
-   {"t_us":50092032,"move":"be_sitting","design":1,"outcome":"held","legs":"held"},
-   {"t_us":53562112,"move":"wave_head","design":1,"outcome":"held","legs":"held"},
-   {"t_us":58050212,"move":"dig","design":1,"outcome":"stopped","legs":"-"}
+   {"t_us":7509274,"move":"be_standing","design":1,"outcome":"held","legs":"held","off_deg":2.1},
+   {"t_us":16503792,"move":"be_sitting","design":1,"outcome":"held","legs":"held","off_deg":2.0},
+   {"t_us":18716425,"move":"alive_sit","design":0,"outcome":"stopped","legs":"-","off_deg":1.1},
+   {"t_us":21109383,"move":"rear_up","design":4,"outcome":"held","legs":"held","off_deg":15.4},
+   {"t_us":29887012,"move":"be_resting","design":0,"outcome":"replaced","legs":"-","off_deg":0.1},
+   {"t_us":31663017,"move":"be_resting","design":0,"outcome":"held","legs":"held","off_deg":1.6},
+   {"t_us":38502174,"move":"be_standing","design":1,"outcome":"held","legs":"held","off_deg":1.9},
+   {"t_us":47945822,"move":"be_resting","design":0,"outcome":"held","legs":"held","off_deg":6.6},
+   {"t_us":50092032,"move":"be_sitting","design":1,"outcome":"held","legs":"held","off_deg":1.6},
+   {"t_us":53562112,"move":"wave_head","design":1,"outcome":"held","legs":"held","off_deg":2.1},
+   {"t_us":58050212,"move":"dig","design":1,"outcome":"stopped","legs":"-","off_deg":3.6}
   ],
   "PLAY_UNDRAWN": [
    {"move":"dig","boot":35,"t_us":57968762,"code":"NO_END"}
+  ],
+  "POSE_LEANS": [
+   {"move":"rear_up","boot":35,"t_us":21109383,"frames":[0,2],"support":15,"s":1.9,"n":48,"model_nose_up":10.46,"model_roll":0.5,"d_nose_up":1.63,"d_roll":-0.73},
+   {"move":"rear_up","boot":35,"t_us":21109383,"frames":[4,10],"support":28,"s":2.74,"n":69,"model_nose_up":68.56,"model_roll":0.5,"d_nose_up":-2.2,"d_roll":-0.87},
+   {"move":"rear_up","boot":35,"t_us":21109383,"frames":[12,14],"support":15,"s":2.0,"n":49,"model_nose_up":10.48,"model_roll":0.5,"d_nose_up":3.59,"d_roll":-0.03},
+   {"move":"be_resting","boot":35,"t_us":31663017,"frames":[0,1],"support":7,"s":0.7,"n":16,"model_nose_up":-11.81,"model_roll":-7.56,"d_nose_up":-0.33,"d_roll":1.32},
+   {"move":"be_resting","boot":35,"t_us":47945822,"frames":[0,1],"support":7,"s":0.7,"n":16,"model_nose_up":-11.81,"model_roll":-7.56,"d_nose_up":-1.41,"d_roll":1.1},
+   {"move":"be_sitting","boot":35,"t_us":50092032,"frames":[1,2],"support":15,"s":0.7,"n":17,"model_nose_up":11.88,"model_roll":0.38,"d_nose_up":-2.34,"d_roll":-0.49},
+   {"move":"wave_head","boot":35,"t_us":53562112,"frames":[0,10],"support":15,"s":3.72,"n":92,"model_nose_up":10.62,"model_roll":0.5,"d_nose_up":0.6,"d_roll":-0.91}
   ],
   "SOURCE_LAGS": [
    {"source":"board","lag_ms":0.1771539,"pairs":1}
@@ -2637,7 +2844,7 @@
    {"move":"be_standing","boot":36,"t_us":20582590,"end_us":21923904,"reason":"DONE","rested_mv":7804,"low_mv":7702,"low_at_s":-0.24,"cut_by_next":false,"design":1,"reached":1,"load_frame":0,"phases":[{"name":"frame 0","from_s":0.0,"to_s":0.64,"draw_mv":124,"mean_mv":7723,"low_mv":7711,"load_mv":7680},{"name":"frame 1","from_s":0.64,"to_s":1.24,"draw_mv":95,"mean_mv":7712,"low_mv":7702,"load_mv":7709},{"name":"after","from_s":1.29,"to_s":5.29,"draw_mv":62,"mean_mv":7733,"low_mv":7711,"load_mv":7742}]}
   ],
   "PLAY_SHOWS": [
-   {"t_us":20630675,"move":"be_standing","design":1,"outcome":"held","legs":"held","past_s":{"FRONT_KNEE":[0.12,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0],"HIND_KNEE":[0.31,0.15,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0]}}
+   {"t_us":20630675,"move":"be_standing","design":1,"outcome":"held","legs":"held","past_s":{"FRONT_KNEE":[0.12,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0],"HIND_KNEE":[0.31,0.15,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0]},"off_deg":2.7}
   ]
  },
  "37": {
@@ -2676,15 +2883,26 @@
    {"move":"be_resting","boot":37,"t_us":62200892,"end_us":64142943,"reason":"DONE","rested_mv":7727,"low_mv":7591,"low_at_s":-0.8,"cut_by_next":false,"design":1,"reached":2,"load_frame":2,"phases":[{"name":"frame 0","from_s":0.0,"to_s":0.6,"draw_mv":214,"mean_mv":7656,"low_mv":7625,"load_mv":7513},{"name":"frame 1","from_s":0.6,"to_s":1.24,"draw_mv":215,"mean_mv":7615,"low_mv":7591,"load_mv":7512},{"name":"frame 2","from_s":1.24,"to_s":1.84,"draw_mv":70,"mean_mv":7609,"low_mv":7594,"load_mv":7657},{"name":"after","from_s":1.9,"to_s":5.9,"draw_mv":29,"mean_mv":7667,"low_mv":7621,"load_mv":7698}]}
   ],
   "PLAY_SHOWS": [
-   {"t_us":6587970,"move":"be_standing","design":1,"outcome":"held","legs":"held","past_s":{"FRONT_KNEE":[0.12,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0],"HIND_KNEE":[0.31,0.15,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0]}},
-   {"t_us":18526154,"move":"rear_up","design":4,"outcome":"held","legs":"held","past_s":{"HIND_SHOULDER":[5.18,1.67,1.0,0.81,0.74,0.63,0.53,0.39,0.18,0.0,0.0],"HIND_KNEE":[0.04,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0]}},
-   {"t_us":36760465,"move":"be_sitting","design":1,"outcome":"held","legs":"held","past_s":{}},
-   {"t_us":39234872,"move":"alive_sit","design":0,"outcome":"held","legs":"held","past_s":{}},
-   {"t_us":43268796,"move":"butt_up","design":1,"outcome":"held","legs":"held","past_s":{}},
-   {"t_us":49995272,"move":"alive_sit","design":0,"outcome":"held","legs":"held","past_s":{}},
-   {"t_us":53933969,"move":"alive_sit","design":0,"outcome":"held","legs":"held","past_s":{}},
-   {"t_us":57238599,"move":"alive_sit","design":0,"outcome":"held","legs":"held","past_s":{}},
-   {"t_us":62247134,"move":"be_resting","design":0,"outcome":"held","legs":"held","past_s":{"FRONT_KNEE":[0.19,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0],"HIND_KNEE":[0.4,0.26,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0]}}
+   {"t_us":6587970,"move":"be_standing","design":1,"outcome":"held","legs":"held","past_s":{"FRONT_KNEE":[0.12,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0],"HIND_KNEE":[0.31,0.15,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0]},"off_deg":3.2},
+   {"t_us":18526154,"move":"rear_up","design":4,"outcome":"held","legs":"held","past_s":{"HIND_SHOULDER":[5.18,1.67,1.0,0.81,0.74,0.63,0.53,0.39,0.18,0.0,0.0],"HIND_KNEE":[0.04,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0]},"off_deg":12.1},
+   {"t_us":36760465,"move":"be_sitting","design":1,"outcome":"held","legs":"held","past_s":{},"off_deg":3.4},
+   {"t_us":39234872,"move":"alive_sit","design":0,"outcome":"held","legs":"held","past_s":{},"off_deg":1.4},
+   {"t_us":43268796,"move":"butt_up","design":1,"outcome":"held","legs":"held","past_s":{},"off_deg":8.4},
+   {"t_us":49995272,"move":"alive_sit","design":0,"outcome":"held","legs":"held","past_s":{},"off_deg":1.4},
+   {"t_us":53933969,"move":"alive_sit","design":0,"outcome":"held","legs":"held","past_s":{},"off_deg":6.4},
+   {"t_us":57238599,"move":"alive_sit","design":0,"outcome":"held","legs":"held","past_s":{},"off_deg":2.4},
+   {"t_us":62247134,"move":"be_resting","design":0,"outcome":"held","legs":"held","past_s":{"FRONT_KNEE":[0.19,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0],"HIND_KNEE":[0.4,0.26,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0]},"off_deg":4.2}
+  ],
+  "POSE_LEANS": [
+   {"move":"rear_up","boot":37,"t_us":18526154,"frames":[0,2],"support":15,"s":1.9,"n":48,"model_nose_up":10.46,"model_roll":0.5,"d_nose_up":1.93,"d_roll":0.43},
+   {"move":"rear_up","boot":37,"t_us":18526154,"frames":[4,10],"support":28,"s":2.74,"n":69,"model_nose_up":68.56,"model_roll":0.5,"d_nose_up":-2.21,"d_roll":1.21},
+   {"move":"rear_up","boot":37,"t_us":18526154,"frames":[12,14],"support":15,"s":2.0,"n":49,"model_nose_up":10.48,"model_roll":0.5,"d_nose_up":3.39,"d_roll":0.97},
+   {"move":"butt_up","boot":37,"t_us":43268796,"frames":[1,4],"support":7,"s":3.26,"n":82,"model_nose_up":-23.33,"model_roll":-16.47,"d_nose_up":1.69,"d_roll":-0.17},
+   {"move":"butt_up","boot":37,"t_us":43268796,"frames":[5,6],"support":15,"s":1.6,"n":39,"model_nose_up":11.88,"model_roll":0.16,"d_nose_up":-8.1,"d_roll":0.63},
+   {"move":"alive_sit","boot":37,"t_us":49995272,"frames":[0,1],"support":15,"s":2.18,"n":53,"model_nose_up":26.72,"model_roll":0.5,"d_nose_up":0.7,"d_roll":-0.56},
+   {"move":"alive_sit","boot":37,"t_us":53933969,"frames":[0,0],"support":14,"s":0.64,"n":17,"model_nose_up":27.94,"model_roll":0.81,"d_nose_up":-0.68,"d_roll":0.41},
+   {"move":"alive_sit","boot":37,"t_us":57238599,"frames":[1,1],"support":15,"s":1.26,"n":32,"model_nose_up":27.06,"model_roll":0.69,"d_nose_up":0.86,"d_roll":-1.63},
+   {"move":"be_resting","boot":37,"t_us":62247134,"frames":[1,2],"support":7,"s":0.7,"n":17,"model_nose_up":-11.81,"model_roll":-7.56,"d_nose_up":0.62,"d_roll":0.98}
   ],
   "SOURCE_LAGS": [
    {"source":"gyro","lag_ms":-4.810918,"pairs":2}
@@ -2731,9 +2949,12 @@
    {"move":"be_standing","boot":38,"t_us":582679641,"end_us":583968740,"reason":"DONE","rested_mv":7616,"low_mv":7556,"low_at_s":0.08,"cut_by_next":false,"design":1,"reached":1,"load_frame":0,"phases":[{"name":"frame 0","from_s":0.0,"to_s":0.64,"draw_mv":114,"mean_mv":7584,"low_mv":7564,"load_mv":7502},{"name":"frame 1","from_s":0.64,"to_s":1.24,"draw_mv":48,"mean_mv":7566,"low_mv":7562,"load_mv":7568},{"name":"after","from_s":1.29,"to_s":5.29,"draw_mv":28,"mean_mv":7574,"low_mv":7556,"load_mv":7588}]}
   ],
   "PLAY_SHOWS": [
-   {"t_us":528905270,"move":"be_standing","design":1,"outcome":"held","legs":"held","past_s":{"FRONT_KNEE":[0.12,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0],"HIND_KNEE":[0.31,0.15,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0]}},
-   {"t_us":535422143,"move":"be_resting","design":0,"outcome":"held","legs":"held","past_s":{"FRONT_KNEE":[0.19,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0],"HIND_KNEE":[0.4,0.26,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0]}},
-   {"t_us":582680819,"move":"be_standing","design":1,"outcome":"held","legs":"held","past_s":{"FRONT_KNEE":[0.12,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0],"HIND_KNEE":[0.31,0.15,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0]}}
+   {"t_us":528905270,"move":"be_standing","design":1,"outcome":"held","legs":"held","past_s":{"FRONT_KNEE":[0.12,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0],"HIND_KNEE":[0.31,0.15,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0]},"off_deg":1.8},
+   {"t_us":535422143,"move":"be_resting","design":0,"outcome":"held","legs":"held","past_s":{"FRONT_KNEE":[0.19,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0],"HIND_KNEE":[0.4,0.26,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0]},"off_deg":1.6},
+   {"t_us":582680819,"move":"be_standing","design":1,"outcome":"held","legs":"held","past_s":{"FRONT_KNEE":[0.12,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0],"HIND_KNEE":[0.31,0.15,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0]},"off_deg":1.5}
+  ],
+  "POSE_LEANS": [
+   {"move":"be_resting","boot":38,"t_us":535422143,"frames":[0,1],"support":7,"s":0.7,"n":16,"model_nose_up":-11.81,"model_roll":-7.56,"d_nose_up":-0.85,"d_roll":0.77}
   ]
  },
  "39": {
@@ -2901,31 +3122,57 @@
    {"move":"pop","boot":44,"t_us":214452663,"end_us":216348006,"reason":"DONE","rested_mv":8290,"low_mv":8218,"low_at_s":-0.64,"cut_by_next":false,"design":1,"reached":3,"load_frame":-1,"phases":[{"name":"frame 0","from_s":0.0,"to_s":0.5,"draw_mv":130,"mean_mv":8266,"low_mv":8249,"load_mv":8160},{"name":"frame 1","from_s":0.5,"to_s":0.82,"draw_mv":-38,"mean_mv":8257,"low_mv":8249,"load_mv":8328},{"name":"frame 2","from_s":0.82,"to_s":1.14,"draw_mv":134,"mean_mv":8254,"low_mv":8242,"load_mv":8156},{"name":"frame 3","from_s":1.14,"to_s":1.5,"draw_mv":99,"mean_mv":8224,"low_mv":8218,"load_mv":8191},{"name":"after","from_s":1.89,"to_s":5.89,"draw_mv":5,"mean_mv":8264,"low_mv":8219,"load_mv":8285}]}
   ],
   "PLAY_SHOWS": [
-   {"t_us":86128777,"move":"be_standing","design":1,"outcome":"held","legs":"held","past_s":{"FRONT_KNEE":[0.12,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0],"HIND_KNEE":[0.31,0.15,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0]}},
-   {"t_us":107894405,"move":"rear_up","design":4,"outcome":"held","legs":"held","past_s":{"HIND_SHOULDER":[5.18,1.67,1.0,0.81,0.74,0.63,0.53,0.39,0.18,0.0,0.0],"HIND_KNEE":[0.04,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0]}},
-   {"t_us":117783975,"move":"be_sitting","design":1,"outcome":"held","legs":"held","past_s":{}},
-   {"t_us":120828913,"move":"alive_sit","design":0,"outcome":"held","legs":"held","past_s":{}},
-   {"t_us":125992188,"move":"alive_sit","design":0,"outcome":"stopped","legs":"-"},
-   {"t_us":127185610,"move":"alive_sit","design":0,"outcome":"stopped","legs":"-"},
-   {"t_us":129225606,"move":"be_standing","design":1,"outcome":"held","legs":"held","past_s":{}},
-   {"t_us":130803241,"move":"be_sitting","design":1,"outcome":"held","legs":"held","past_s":{}},
-   {"t_us":132285607,"move":"be_standing","design":1,"outcome":"held","legs":"held","past_s":{}},
-   {"t_us":133884767,"move":"be_sitting","design":1,"outcome":"held","legs":"held","past_s":{}},
-   {"t_us":136951900,"move":"alive_sit","design":0,"outcome":"stopped","legs":"-"},
-   {"t_us":153605601,"move":"hi","design":1,"outcome":"held","legs":"held","past_s":{"HIND_SHOULDER":[2.69,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0]}},
-   {"t_us":161814911,"move":"table","design":1,"outcome":"held","legs":"held","past_s":{}},
-   {"t_us":169250202,"move":"handshake","design":1,"outcome":"held","legs":"held","past_s":{}},
-   {"t_us":174236034,"move":"scratch","design":1,"outcome":"held","legs":"held","past_s":{"HIND_KNEE":[1.15,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0]}},
-   {"t_us":178886402,"move":"kick","design":1,"outcome":"held","legs":"held","past_s":{"FRONT_SHOULDER":[0.03,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0],"HIND_SHOULDER":[0.21,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0]}},
-   {"t_us":185525352,"move":"kick","design":1,"outcome":"held","legs":"held","past_s":{"FRONT_SHOULDER":[0.03,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0],"HIND_SHOULDER":[0.21,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0]}},
-   {"t_us":190782351,"move":"come_here","design":1,"outcome":"replaced","legs":"-"},
-   {"t_us":198877909,"move":"kick","design":1,"outcome":"held","legs":"held","past_s":{"FRONT_SHOULDER":[0.03,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0],"HIND_SHOULDER":[0.21,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0]}},
-   {"t_us":203095585,"move":"rear_up","design":4,"outcome":"fell","legs":"-"},
+   {"t_us":86128777,"move":"be_standing","design":1,"outcome":"held","legs":"held","past_s":{"FRONT_KNEE":[0.12,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0],"HIND_KNEE":[0.31,0.15,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0]},"off_deg":2.5},
+   {"t_us":107894405,"move":"rear_up","design":4,"outcome":"held","legs":"held","past_s":{"HIND_SHOULDER":[5.18,1.67,1.0,0.81,0.74,0.63,0.53,0.39,0.18,0.0,0.0],"HIND_KNEE":[0.04,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0]},"off_deg":10.5},
+   {"t_us":117783975,"move":"be_sitting","design":1,"outcome":"held","legs":"held","past_s":{},"off_deg":2.2},
+   {"t_us":120828913,"move":"alive_sit","design":0,"outcome":"held","legs":"held","past_s":{},"off_deg":1.1},
+   {"t_us":125992188,"move":"alive_sit","design":0,"outcome":"stopped","legs":"-","off_deg":1.2},
+   {"t_us":127185610,"move":"alive_sit","design":0,"outcome":"stopped","legs":"-","off_deg":1.2},
+   {"t_us":129225606,"move":"be_standing","design":1,"outcome":"held","legs":"held","past_s":{},"off_deg":7.0},
+   {"t_us":130803241,"move":"be_sitting","design":1,"outcome":"held","legs":"held","past_s":{},"off_deg":2.4},
+   {"t_us":132285607,"move":"be_standing","design":1,"outcome":"held","legs":"held","past_s":{},"off_deg":2.0},
+   {"t_us":133884767,"move":"be_sitting","design":1,"outcome":"held","legs":"held","past_s":{},"off_deg":2.4},
+   {"t_us":136951900,"move":"alive_sit","design":0,"outcome":"stopped","legs":"-","off_deg":1.0},
+   {"t_us":153605601,"move":"hi","design":1,"outcome":"held","legs":"held","past_s":{"HIND_SHOULDER":[2.69,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0]},"off_deg":8.6},
+   {"t_us":161814911,"move":"table","design":1,"outcome":"held","legs":"held","past_s":{},"off_deg":1.3},
+   {"t_us":169250202,"move":"handshake","design":1,"outcome":"held","legs":"held","past_s":{},"off_deg":2.6},
+   {"t_us":174236034,"move":"scratch","design":1,"outcome":"held","legs":"held","past_s":{"HIND_KNEE":[1.15,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0]},"off_deg":4.2},
+   {"t_us":178886402,"move":"kick","design":1,"outcome":"held","legs":"held","past_s":{"FRONT_SHOULDER":[0.03,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0],"HIND_SHOULDER":[0.21,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0]},"off_deg":3.7},
+   {"t_us":185525352,"move":"kick","design":1,"outcome":"held","legs":"held","past_s":{"FRONT_SHOULDER":[0.03,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0],"HIND_SHOULDER":[0.21,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0]},"off_deg":3.6},
+   {"t_us":190782351,"move":"come_here","design":1,"outcome":"replaced","legs":"-","off_deg":4.1},
+   {"t_us":198877909,"move":"kick","design":1,"outcome":"held","legs":"held","past_s":{"FRONT_SHOULDER":[0.03,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0],"HIND_SHOULDER":[0.21,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0]},"off_deg":3.7},
+   {"t_us":203095585,"move":"rear_up","design":4,"outcome":"fell","legs":"-","off_deg":22.9},
    {"t_us":214453733,"move":"pop","design":1,"outcome":"held","legs":"held","past_s":{"FRONT_SHOULDER":[0.05,0.05,0.02,0.02,0.02,0.0,0.0,0.0,0.0,0.0,0.0]}},
-   {"t_us":221650945,"move":"be_resting","design":0,"outcome":"held","legs":"held","past_s":{"FRONT_KNEE":[0.19,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0],"HIND_KNEE":[0.4,0.26,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0]}}
+   {"t_us":221650945,"move":"be_resting","design":0,"outcome":"held","legs":"held","past_s":{"FRONT_KNEE":[0.19,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0],"HIND_KNEE":[0.4,0.26,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0]},"off_deg":1.9}
   ],
   "PLAY_UNDRAWN": [
    {"move":"be_resting","boot":44,"t_us":221606997,"code":"ENDS_EARLY"}
+  ],
+  "POSE_LEANS": [
+   {"move":"rear_up","boot":44,"t_us":107894405,"frames":[0,2],"support":15,"s":1.9,"n":48,"model_nose_up":10.46,"model_roll":0.5,"d_nose_up":2.06,"d_roll":0.04},
+   {"move":"rear_up","boot":44,"t_us":107894405,"frames":[4,10],"support":28,"s":2.74,"n":69,"model_nose_up":68.56,"model_roll":0.5,"d_nose_up":-2.28,"d_roll":-4.28},
+   {"move":"rear_up","boot":44,"t_us":107894405,"frames":[12,14],"support":15,"s":2.0,"n":49,"model_nose_up":10.48,"model_roll":0.5,"d_nose_up":3.02,"d_roll":0.24},
+   {"move":"alive_sit","boot":44,"t_us":120828913,"frames":[0,2],"support":15,"s":3.84,"n":95,"model_nose_up":27.04,"model_roll":0.5,"d_nose_up":0.51,"d_roll":-0.6},
+   {"move":"alive_sit","boot":44,"t_us":125992188,"frames":[0,1],"support":15,"s":0.92,"n":22,"model_nose_up":24.53,"model_roll":0.5,"d_nose_up":-0.94,"d_roll":-1.11},
+   {"move":"alive_sit","boot":44,"t_us":127185610,"frames":[0,1],"support":15,"s":0.92,"n":22,"model_nose_up":24.53,"model_roll":0.5,"d_nose_up":-0.91,"d_roll":-1.08},
+   {"move":"alive_sit","boot":44,"t_us":136951900,"frames":[0,0],"support":14,"s":1.02,"n":26,"model_nose_up":27.62,"model_roll":0.75,"d_nose_up":-0.94,"d_roll":0.73},
+   {"move":"hi","boot":44,"t_us":153605601,"frames":[2,10],"support":14,"s":5.88,"n":147,"model_nose_up":25.5,"model_roll":-9.42,"d_nose_up":0.42,"d_roll":7.38},
+   {"move":"hi","boot":44,"t_us":153605601,"frames":[11,12],"support":15,"s":0.7,"n":17,"model_nose_up":11.81,"model_roll":0.5,"d_nose_up":-0.31,"d_roll":-0.95},
+   {"move":"table","boot":44,"t_us":161814911,"frames":[0,6],"support":15,"s":5.24,"n":130,"model_nose_up":-2.35,"model_roll":0.5,"d_nose_up":-0.43,"d_roll":-0.29},
+   {"move":"handshake","boot":44,"t_us":169250202,"frames":[2,8],"support":14,"s":1.86,"n":47,"model_nose_up":26.12,"model_roll":-4.0,"d_nose_up":-1.2,"d_roll":1.48},
+   {"move":"handshake","boot":44,"t_us":169250202,"frames":[9,10],"support":15,"s":0.6,"n":14,"model_nose_up":11.94,"model_roll":0.31,"d_nose_up":-2.87,"d_roll":-0.19},
+   {"move":"scratch","boot":44,"t_us":174236034,"frames":[0,2],"support":15,"s":0.7,"n":18,"model_nose_up":7.15,"model_roll":0.5,"d_nose_up":2.33,"d_roll":-0.89},
+   {"move":"scratch","boot":44,"t_us":174236034,"frames":[3,13],"support":7,"s":0.96,"n":25,"model_nose_up":18.38,"model_roll":-12.31,"d_nose_up":1.13,"d_roll":-2.15},
+   {"move":"kick","boot":44,"t_us":178886402,"frames":[5,7],"support":14,"s":0.96,"n":24,"model_nose_up":-11.02,"model_roll":-1.21,"d_nose_up":-1.87,"d_roll":2.23},
+   {"move":"kick","boot":44,"t_us":185525352,"frames":[5,7],"support":14,"s":0.96,"n":24,"model_nose_up":-11.02,"model_roll":-1.21,"d_nose_up":-1.91,"d_roll":2.6},
+   {"move":"come_here","boot":44,"t_us":190782351,"frames":[15,25],"support":7,"s":0.6,"n":15,"model_nose_up":-3.95,"model_roll":-2.0,"d_nose_up":-0.13,"d_roll":-1.1},
+   {"move":"come_here","boot":44,"t_us":190782351,"frames":[36,46],"support":7,"s":0.6,"n":15,"model_nose_up":-3.95,"model_roll":-2.0,"d_nose_up":-0.09,"d_roll":-1.45},
+   {"move":"come_here","boot":44,"t_us":190782351,"frames":[57,67],"support":7,"s":0.6,"n":15,"model_nose_up":-3.95,"model_roll":-2.0,"d_nose_up":0.03,"d_roll":-1.51},
+   {"move":"come_here","boot":44,"t_us":190782351,"frames":[78,88],"support":7,"s":0.6,"n":15,"model_nose_up":-3.95,"model_roll":-2.0,"d_nose_up":0.09,"d_roll":-1.57},
+   {"move":"kick","boot":44,"t_us":198877909,"frames":[5,7],"support":14,"s":0.96,"n":25,"model_nose_up":-11.02,"model_roll":-1.21,"d_nose_up":-1.68,"d_roll":2.44},
+   {"move":"rear_up","boot":44,"t_us":203095585,"frames":[0,2],"support":15,"s":1.9,"n":48,"model_nose_up":10.46,"model_roll":0.5,"d_nose_up":2.01,"d_roll":0.69},
+   {"move":"rear_up","boot":44,"t_us":203095585,"frames":[4,7],"support":28,"s":2.0,"n":31,"model_nose_up":68.56,"model_roll":0.5,"d_nose_up":-3.56,"d_roll":-4.61},
+   {"move":"be_resting","boot":44,"t_us":221650945,"frames":[0,1],"support":7,"s":0.7,"n":17,"model_nose_up":-11.81,"model_roll":-7.56,"d_nose_up":-0.35,"d_roll":0.07}
   ],
   "SOURCE_LAGS": [
    {"source":"gyro","lag_ms":-4.242392,"pairs":2},

@@ -122,7 +122,7 @@ class PlayFact:
     t_us: int
     uptime_s: float
     reason: str                 # how the mind ended it: DONE, STOPPED, FELL, PREEMPTED, FAILED, ?
-    outcome: str                # held, off balance (the watch), fell, replaced (a newer key's move ended it the
+    outcome: str                # held, lurched (to its end, past what the watch allows), off balance (the watch), fell, replaced (a newer key's move ended it the
     #                             safe way), stopped (asked: a key, the guard, the behaviour, the battery), failed
     why: str = ""
     run: int | None = None      # the run id (its PLAY_BEGIN's), when known
@@ -172,7 +172,7 @@ def plays_of(s: Any, loads: bool = False) -> list[PlayFact]:
     return out
 
 
-BALANCE = ("held", "off balance", "fell")   # the outcomes that say something of his balance
+BALANCE = ("held", "lurched", "off balance", "fell")   # the outcomes that say something of his balance
 
 
 # ---- 1. strength ----------------------------------------------------------------------------------
@@ -467,6 +467,37 @@ def poses(runs: list[HeldRun]) -> dict[str, Any]:
             row[what] = lasting([getattr(r, what) for r in rs])[0]
         rows.append(row)
     return {"poses": rows, "runs": len(runs)}
+
+
+def leans(s: Any, model: Any = None) -> list[dict[str, Any]]:
+    """POSE_LEANS of a boot, a stage of [learning] (kilo.logs.learning)."""
+    return [asdict(r) for r in held_runs(s)]
+
+
+THREE_FEET = tuple(k for k in SUPPORT if k < 0b10000 and k.bit_count() == 3)
+
+
+def on_three_feet(kept: Any) -> list[str]:
+    """What the model does not have (worklist items 12 and 160): how far off its roll he stands with a foot up, move by move,
+    with the plays; and what one lean for each move, or one for them all, would leave of a boot it was not taken from."""
+    from kilo.logs import learning
+
+    rows = [HeldRun(**r) for _, rs in sorted(kept.of("POSE_LEANS").items()) for r in rs if r["support"] in THREE_FEET]
+    if not rows:
+        return []
+    by: dict[str, dict[int, list[HeldRun]]] = {}
+    for r in rows:
+        by.setdefault(r.move, {}).setdefault(r.boot, []).append(r)
+    mean = lambda rs: sum(r.d_roll for r in rs) / len(rs)  # noqa: E731
+    out = []
+    for name, of in (("every move", None), *sorted(by.items())):
+        boots = {b: mean([r for r in rows if r.boot == b]) for b in sorted({r.boot for r in rows})} if of is None else {b: mean(v) for b, v in of.items()}
+        left = learning.leaves_middle(boots.values(), 0.0)
+        runs = rows if of is None else [r for v in of.values() for r in v]
+        out.append(f"on three feet, {name}: {len(runs)} runs in boots {learning.spans(sorted(boots))}, {left['nothing']:g} deg of roll off the model"
+                   + (f", {left['left_out']:g} on a boot left out with one lean added" if "left_out" in left else "")
+                   + ("" if of is None else ": " + ", ".join(f"b{r.boot} {r.t_us / 1e6:.0f} s {r.d_roll:+.1f}" for r in runs)))
+    return out
 
 
 # ---- the trot's rock ------------------------------------------------------------------------------

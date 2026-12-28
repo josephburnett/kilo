@@ -184,6 +184,10 @@ bool posture_moment(uint8_t posture, state::Moment* m) {
   return true;
 }
 
+bool same(const Start& a, const Start& b) {
+  return a.posture == b.posture && a.known == b.known && same(a.joints(), b.joints());
+}
+
 bool posture_frame(uint8_t posture, int dur, tricks::Keyframe* f) {
   int r = posture_row(posture);
   if (r < 0) return false;
@@ -552,13 +556,12 @@ PlanState PostureMove::ask(const BodyModel& m, const Joints& from, const Posture
   return start(m, from, g.posture, to, g);
 }
 
-PlanState PostureMove::ask_from(const BodyModel& m, uint8_t from, const PostureGoal& g) {
-  Joints fj;
-  if (!posture_joints(from, &fj)) {
+PlanState PostureMove::ask_from(const BodyModel& m, const Start& from, const PostureGoal& g) {
+  if (!from.known) {
     why_ = "not a posture to move from";
     return state_ = PlanState::Failed;
   }
-  return ask(m, fj, g);
+  return ask(m, from.joints(), g);
 }
 
 PlanState PostureMove::ask_to(const BodyModel& m, const Joints& from, const Joints& to, const PostureGoal& g) {
@@ -576,20 +579,37 @@ PlanState PostureMove::plan(const BodyModel& m, uint32_t steps) {
   return ready(m);
 }
 
+namespace {
+// Made ahead, the likeliest first: up from where he wakes, down again, sitting and back, lying from sitting and back.
+constexpr uint8_t kPairs[6][2] = {{KILO_POSTURE_REST, KILO_POSTURE_STAND}, {KILO_POSTURE_STAND, KILO_POSTURE_REST},
+                                  {KILO_POSTURE_STAND, KILO_POSTURE_SIT},  {KILO_POSTURE_SIT, KILO_POSTURE_STAND},
+                                  {KILO_POSTURE_SIT, KILO_POSTURE_REST},   {KILO_POSTURE_REST, KILO_POSTURE_SIT}};
+}  // namespace
+
+bool PostureMove::has(const Joints& from, const Joints& to) const {
+  for (const Kept& k : kept_)
+    if (k.valid && same(k.from, from) && same(k.to, to)) return true;
+  return false;
+}
+
+bool PostureMove::warmed() const {
+  for (const auto& p : kPairs) {
+    Joints from, to;
+    posture_joints(p[0], &from);
+    posture_joints(p[1], &to);
+    if (!has(from, to)) return false;
+  }
+  return true;
+}
+
 bool PostureMove::warm(const BodyModel& m, uint32_t steps) {
   if (state_ == PlanState::Planning) return false;  // the search is the move asked for's
-  // the likeliest first: up from where he wakes, down again, sitting and back, lying from sitting and back
-  static const uint8_t kPairs[6][2] = {{KILO_POSTURE_REST, KILO_POSTURE_STAND}, {KILO_POSTURE_STAND, KILO_POSTURE_REST},
-                                       {KILO_POSTURE_STAND, KILO_POSTURE_SIT},  {KILO_POSTURE_SIT, KILO_POSTURE_STAND},
-                                       {KILO_POSTURE_SIT, KILO_POSTURE_REST},   {KILO_POSTURE_REST, KILO_POSTURE_SIT}};
   Budget b(steps);
   for (const auto& p : kPairs) {
     Joints from, to;
     posture_joints(p[0], &from);
     posture_joints(p[1], &to);
-    bool have = false;
-    for (const Kept& k : kept_) have = have || (k.valid && same(k.from, from) && same(k.to, to));
-    if (have) continue;
+    if (has(from, to)) continue;
     if (!search_.is_for(from, to) || search_.done()) search_.begin(from, p[1], to);
     if (!search_.run(m, b)) return false;
     keep(search_);
@@ -601,7 +621,7 @@ bool PostureMove::build(const BodyModel& m, const Joints& from, const PostureGoa
   return ask(m, from, g) == PlanState::Ready || plan(m, kAllSteps) == PlanState::Ready;
 }
 
-bool PostureMove::build_from(const BodyModel& m, uint8_t from, const PostureGoal& g) {
+bool PostureMove::build_from(const BodyModel& m, const Start& from, const PostureGoal& g) {
   return ask_from(m, from, g) == PlanState::Ready || plan(m, kAllSteps) == PlanState::Ready;
 }
 

@@ -463,17 +463,18 @@ void kc_limit(const kc_body* b, const float* past_s, const kc_load_row* rows, in
   *o = {v.says, v.group, v.held, v.gave, v.thin(), v.kgcm, v.asks_s};
 }
 
-int kc_predict(const kc_body* b, const kc_trick* t, const float* from, int mirror, kc_prediction* o) {
-  *o = {};
-  if (t->n < 1 || t->n > kKcFrames) return 0;
-  static thread_local tricks::Keyframe kf[tricks::kMaxFrames];
+namespace {
+// A trick given from outside, its frames in kf. False: it has none, or too many.
+bool given_trick(const kc_trick* t, tricks::Keyframe kf[tricks::kMaxFrames], tricks::Trick* out) {
+  if (t->n < 1 || t->n > kKcFrames) return false;
   for (int i = 0; i < t->n; i++) {
     kf[i].dur = t->dur[i] < 1 ? 1 : t->dur[i];
     kf[i].hold = t->hold[i];
     kf[i].flags = t->flags[i];
     memcpy(kf[i].ang, &t->ang[i * kJoints], kJoints);
   }
-  tricks::Trick trick = {};
+  tricks::Trick& trick = *out;
+  trick = {};
   trick.name = "given";
   trick.legacy = "";
   trick.n_frames = (uint8_t)t->n;
@@ -482,6 +483,15 @@ int kc_predict(const kc_body* b, const kc_trick* t, const float* from, int mirro
   trick.repeats = (uint8_t)t->repeats;
   trick.end_posture = (uint8_t)t->end_posture;
   trick.frames = kf;
+  return true;
+}
+}  // namespace
+
+int kc_predict(const kc_body* b, const kc_trick* t, const float* from, int mirror, kc_prediction* o) {
+  *o = {};
+  tricks::Keyframe kf[tricks::kMaxFrames];
+  tricks::Trick trick;
+  if (!given_trick(t, kf, &trick)) return 0;
   state::Moment start;
   if (from != nullptr) set_joints(joints_of(from), &start);
   auto p = std::make_unique<Predictor>();
@@ -524,6 +534,25 @@ int kc_predict(const kc_body* b, const kc_trick* t, const float* from, int mirro
   say(o->rock_why, r.rock_why);
   return 1;
 }
+int kc_keys(const kc_trick* t, const float* pitch, const float* roll, const uint8_t* support, void* keys, int32_t* at, int cap) {
+  tricks::Keyframe kf[tricks::kMaxFrames];
+  tricks::Trick trick;
+  if (!given_trick(t, kf, &trick)) return 0;
+  tricks::KeySeq seq(trick);
+  tricks::TrickKey key;
+  int n = 0;
+  for (; n < cap && seq.next(&key); n++) {
+    state::Moment m;
+    for (int k = 0; k < kJoints; k++) m.joint[k] = tricks::trick_angle(trick, key.frame, (uint8_t)k, false);
+    m.at[state::kPitch] = (int16_t)planner::round_i(pitch[key.frame] * 16);
+    m.at[state::kRoll] = (int16_t)planner::round_i(roll[key.frame] * 16);
+    m.support = support[key.frame];
+    ((kilo_pose_t*)keys)[n] = state::pose_key(m, 0, 0, key.ease == tricks::kCosine ? KILO_POSE_FLAGS_EASE : 0);
+    at[n] = (int32_t)key.at;
+  }
+  return n;
+}
+
 void kc_tripod(const kc_body* b, const float* joints, kc_tripod_says* o) {
   Joints j = joints_of(joints);
   Tripod t = tripod(*b, j);

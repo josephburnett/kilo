@@ -206,6 +206,13 @@ class Recording:
             so.kr_moves(self._h, rows.ctypes.data, n)
         return _dicts(rows[:n])
 
+    def makes(self) -> list[dict[str, Any]]:
+        """Every move as it was asked of its maker, made again by the stage move_make (moves.cpp kr_make)."""
+        so = core.lib()
+        rows = np.zeros(so.kr_makes(self._h, None, 0), _dtype("kr_make"))
+        so.kr_makes(self._h, rows.ctypes.data, len(rows))
+        return _dicts(rows)
+
     def ask(self, play_us: int, own: bool) -> tuple[dict[str, Any], list[dict[str, Any]], list[tuple[int, int, bytes]]]:
         """A play's keys put to today's predictor (recording.h kr_ask): what it says of the move, of each frame, and
         the records of the watch's inputs, (kind, t_us, payload) each, for the replay (kilo.logs.stages); none for a

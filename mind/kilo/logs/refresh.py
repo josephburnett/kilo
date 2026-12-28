@@ -195,7 +195,7 @@ def refresh(folder: Path, write: bool = True, write_model: bool = False, cache: 
     """Everything derived from the folder: what is stale, what changed; written unless not write (and the single
     numbers only with write_model). path: the learned.toml (default the repository's)."""
     from kilo.cli_model import about_set, toml_set
-    from kilo.logs import index, plan
+    from kilo.logs import index, learn, plan
 
     res = Result()
     old = path.read_text()
@@ -236,7 +236,7 @@ def refresh(folder: Path, write: bool = True, write_model: bool = False, cache: 
         res.stale.append("[evidence] in protocol/learned.toml is not what the learned numbers rest on")
         res.lines += [f"evidence: {k}: {r['n']} {r['what']} in {len(r['boots'])} boots" for k, r in rows.items() if learning.evidence(new).get(k) != r]
         new = learning.with_evidence(new, rows)
-    res.evidence = learning.evidence_report(rows)
+    res.evidence = learning.evidence_report(rows) + learn.on_three_feet(learning.Kept.read(d.kept))
     if write and new != old:
         path.write_text(new)
         if path == kilo_spec.LEARNED:

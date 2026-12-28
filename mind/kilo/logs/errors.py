@@ -368,7 +368,7 @@ def play_residuals(s: Any, r: learn.Readings, bp: list[Any], boot: int, hold_kgc
     for p in r.plays:
         t = round(p.uptime_s, 2)
         d = _design(bp, p.move, p.t_us)
-        if p.tips is not None and not p.own_path and p.outcome in ("held", "off balance", "fell"):
+        if p.tips is not None and not p.own_path and p.outcome in learn.BALANCE:
             wrong = bool(p.tips) != (p.outcome != "held")
             out.append(Residual(boot, "verdict", f"{p.move} design {d}",
                                 f"{p.move} at {t:.0f} s: {'tips' if p.tips else 'plays'} today, {p.outcome}",

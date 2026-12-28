@@ -323,6 +323,22 @@ def predict(frames, start=None, mirror: bool = False, body: BodyModel | None = N
     return _predict(t, start, mirror, body)
 
 
+def keys(trick: Trick, attitudes, supports) -> list[tuple[int, P.Pose]]:
+    """The keys of a move as the player sends them (kernel/mind/tricks/model.h KeySeq, state/moment.h pose_key): (tick from
+    the play's first, the POSE, its epoch and tick 0) each. ``attitudes``: TELEMETRY's (pitch, roll) at each frame's end,
+    ``supports``: what he stands on there."""
+    t = _new("kc_trick")
+    t.n = len(trick.frames)
+    for i, f in enumerate(trick.frames):
+        w = f.to_wire()
+        t.dur[i], t.hold[i], t.flags[i] = w.dur, w.hold, int(w.flags)
+        t.ang[i * core.JOINTS:(i + 1) * core.JOINTS] = list(w.ang)
+    size, cap = len(P.Pose().pack()), 3 * t.n
+    raw, at = C.create_string_buffer(size * cap), (C.c_int32 * cap)()
+    n = core.lib().kc_keys(C.byref(t), core.floats(p for p, _ in attitudes), core.floats(r for _, r in attitudes), bytes(int(s) for s in supports), raw, at, cap)
+    return [(at[i], P.Pose.unpack(raw.raw[i * size:(i + 1) * size])) for i in range(n)]
+
+
 def limit(past_s, rows=None, body: BodyModel | None = None) -> dict:
     """What the recorded plays say of a servo load (``predict``'s past_s; kernel/mind/limits/limits.h): {says:
     P.LimitSays, group: P.ServoGroup, held, gave, thin (shown by few plays), kgcm, asks_s}. rows: (group, gave, plays, past_s) in place of the

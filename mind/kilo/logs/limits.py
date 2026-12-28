@@ -9,8 +9,9 @@ A limit that refuses a move is not typed: it is what the recorded plays show.
   A play in which he did not rise by the watch's own rule (NOT_UP, kernel/mind/watch/stages.h; learn.legs) shows that
   the group that carried the most GAVE under its curve, counted up to that reading. A play stopped for anything else
   says nothing of the servos. Plays with the same curve are one row, with how many they are.
-- **Balance** ([limits] plays): per move, body and design, how often it ended with him on his feet, how often the
-  watch stopped it as off balance, how often he went over (kernel/host/core/falls.h), and how often his legs gave way.
+- **Balance** ([limits] plays): per move, body and design, how often he held it (kernel/mind/learn/play.h Outcome: it ran
+  to its end, he did not go over and the watch of today would have let it) and how far off the model he then was at most, how
+  often he was off balance (the watch stopped it, or would have: he came back by himself), how often he went over (kernel/host/core/falls.h), and how often his legs gave way.
 
 Both are of the same plays, those of the body he has now ([[bodies]]; whose a recording is: record/reader.h body()).
 What other bodies did, and other designs, stays in the plays table as history and gives no credit. Their servos' loads
@@ -58,6 +59,7 @@ class Plays:
     off: int = 0
     fell: int = 0
     gave: int = 0
+    off_deg: float = 0.0     # the most he was off the model in one that held
     boots: list[int] = field(default_factory=list)
 
 
@@ -81,6 +83,8 @@ def shows(s: Any, model: Any = None, of: int = P.BODY) -> list[dict[str, Any]]:
             row["past_s"] = {g.name: past for g, past in f.past_s.items() if past[0] > 0}
         if f.gave_group is not None:
             row["gave"] = f.gave_group.name
+        if f.worst_deg is not None and f.move != "pop":  # (a get-up starts lying: the most he was off is the throw)
+            row["off_deg"] = f.worst_deg
         out.append(row)
     return out
 
@@ -98,12 +102,13 @@ def tally(rows: dict[int, list[dict[str, Any]]], bodies: dict[int, int]) -> Evid
                 if row is None:
                     to.append(row := Load(*load))
                 row.boots.append(boot)
-            if r["design"] and r["outcome"] in ("held", "off balance", "fell"):
+            if r["design"] and r["outcome"] in ("held", "lurched", "off balance", "fell"):
                 b = ev.plays.setdefault((r["move"], bodies[boot], r["design"]), Plays())
                 b.held += r["outcome"] == "held"
-                b.off += r["outcome"] == "off balance"
+                b.off += r["outcome"] in ("lurched", "off balance")
                 b.fell += r["outcome"] == "fell"
                 b.gave += r["legs"] == "gave way"
+                b.off_deg = max(b.off_deg, r.get("off_deg", 0.0) if r["outcome"] == "held" else 0.0)
                 b.boots.append(boot)
     for loads in (ev.held, ev.gave):
         loads.sort(key=lambda r: (r.group, r.past_s, r.move))
@@ -177,7 +182,7 @@ def text(ev: Evidence) -> str:
         out.append("]")
     out.append("plays = [")
     out += [f'  {{ move = "{name}", body = {body}, design = {design}, held = {b.held}, off = {b.off}, fell = {b.fell}, '
-            f"gave = {b.gave}, first_boot = {min(b.boots)}, last_boot = {max(b.boots)} }}," for (name, body, design), b in ev.plays.items()]
+            f"gave = {b.gave}, off_deg = {b.off_deg:.1f}, first_boot = {min(b.boots)}, last_boot = {max(b.boots)} }}," for (name, body, design), b in ev.plays.items()]
     out.append("]")
     return "\n".join(out) + "\n"
 
@@ -274,12 +279,12 @@ def main(args: Any) -> int:
     if args.json:
         print(json.dumps({"moves": rows, "wrongly": wrong}, indent=1))
         return 0
-    print(f"body {P.BODY}: {P.BODIES[P.BODY]}\n(plays: held/stopped off balance/fell; no credit from another body or design)")
+    print(f"body {P.BODY}: {P.BODIES[P.BODY]}\n(plays: held/off balance/fell; no credit from another body or design)")
     for r in rows:
         now, before = [], []
         for h in r["plays"]:
             here = h["body"] == P.BODY and h["design"] == P.MOVE_DESIGNS[r["move"]]
-            text = f"{h['held']}/{h['off']}/{h['fell']}" + ("" if not h["gave"] else f", legs gave way {h['gave']}")
+            text = f"{h['held']}/{h['off']}/{h['fell']}" + (f", up to {h['off_deg']:g} deg off the model" if h["off_deg"] else "") + ("" if not h["gave"] else f", legs gave way {h['gave']}")
             now.append(text) if here else before.append(f"body {h['body']} design {h['design']}: {text}")
         print(f"{r['move']:13s} {r['load_kgcm']:5.2f} kg cm  {_words(r)}; now {now[0] if now else 'none' if r['move'] in P.MOVE_DESIGNS else 'not counted'}"
               + (f"; before: {'; '.join(before)}" if before else ""))

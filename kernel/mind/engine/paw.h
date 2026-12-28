@@ -23,6 +23,7 @@
 #define KILO_MIND_ENGINE_PAW_H
 #include <stdint.h>
 #include "engine/gait.h"
+#include "engine/posture.h"
 #include "planner/model.h"
 #include "tricks/model.h"
 
@@ -46,7 +47,7 @@ constexpr int kPawStrokesMax = 8;
 struct PawGoal {
   real tempo = 1;   // 0.5..2: the trick's moves this many times as fast
   int strokes = 3;  // 1..kPawStrokesMax
-  uint8_t from = KILO_POSTURE_STAND;  // STAND or SIT (up to STAND first, and back down after): where he is
+  Start from;       // STAND or SIT (up to STAND first, and back down after): where he is
 };
 
 class PawWash {
