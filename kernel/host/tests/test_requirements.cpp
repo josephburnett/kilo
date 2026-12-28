@@ -49,7 +49,7 @@ void requirement_every_key_move_is_made() {
       CHECKF(made, "%s: the rear-up is not made: %s", k.grid, rear.why() ? rear.why() : "");
       if (made) {
         // the one rule along the move and every stop's way down
-        CHECKF(rear.edge() >= kEdgeMm && rear.drop() <= kDropMaxMm && rear.stop_drop() <= kDropMaxMm,
+        CHECKF(rear.edge() >= kLive.watch.com_uncertain_mm && rear.drop() <= kLive.change.drop_max_mm && rear.stop_drop() <= kLive.change.drop_max_mm,
                "%s: edge %.1f mm, topple %.1f, a stop's %.1f", k.grid, (double)rear.edge(), (double)rear.drop(),
                (double)rear.stop_drop());
         CHECKF(rear.stand().room_deg >= kLive.tripod_lean_deg, "%s: the balance's room on the stand %.1f deg",
@@ -148,7 +148,7 @@ void requirement_every_walk_level_stays_inside_the_body() {
     for (int sign : {1, -1}) {
       Direction d = sign > 0 ? Direction::Forward : Direction::Back;
       for (int lv = 1; lv <= remote::kSpeedSteps; lv++) {
-        real v = (real)(remote::speed_factor(g, sign * lv) * (double)default_speed(kLive, g));
+        real v = (real)(remote::speed_factor(kSpec.loops.levels, g, sign * lv) * (double)default_speed(kLive, g));
         const real trims[] = {(real)-0.3, kTrim, 0, (real)0.3};
         const real steers[] = {(real)0.5, (real)-0.5, 1, -1};
         for (int k = 0; k < 8; k++) {
@@ -231,7 +231,7 @@ planner::BodyModel moved(real dx, real dy, real dz) {
 // anywhere in its uncertainty bands (+-10 mm fore-aft, +-7 sideways, +-15 up and down) inside the four feet
 // with 10 mm to spare, and the worst tilt a tip can give far from the body's fall reflex.
 void requirement_the_self_measurement_is_safe() {
-  measure::Script s;
+  measure::Script s(kLive);
   measure::Pose p;
   bool f;
   uint32_t n = 0;
@@ -269,7 +269,7 @@ void requirement_the_self_measurement_is_safe() {
   std::printf("requirements: the self-measurement: %u ticks (%.1f s), x %d..%d z %d..%d mm, reach margin %.1f mm, the "
               "mass %.1f mm inside the feet at least, tilt at most %.1f deg (the mass anywhere in its bands)\n",
               n, n * 0.02, xmin, xmax, zmin, zmax, (double)reach_margin, (double)min_four, (double)max_tilt);
-  CHECK(n == measure::max_ticks() && n * 20 <= 130000);
+  CHECK(n == s.max_ticks() && n * 20 <= 130000);
   CHECKF(xmin >= -60 && xmax <= 60 && zmin >= 30 && zmax <= 95, "x %d..%d z %d..%d", xmin, xmax, zmin, zmax);  // FEET
   CHECKF(reach_margin >= 0.5, "reach margin %.2f mm", (double)reach_margin);
   CHECKF(min_four >= 10, "the mass %.2f mm inside the four feet", (double)min_four);

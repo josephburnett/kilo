@@ -294,7 +294,7 @@ struct PlayerRig {
   CaptureLog log;
   Bank bank = Bank::cat();
   TimedOutput out{clock};
-  SoundPlayer p{clock, log, 7};
+  SoundPlayer p{clock, log, 7, kSpec.loops.sound};
   PlayerRig() {
     p.set_sounds(bank.sounds.data(), (uint32_t)bank.sounds.size());
     p.set_output(&out);
@@ -351,7 +351,7 @@ void test_player_families_and_results() {
   // no sounds in the image, or no output
   FakeClock c2;
   CaptureLog l2;
-  SoundPlayer none(c2, l2, 1);
+  SoundPlayer none(c2, l2, 1, kSpec.loops.sound);
   CHECK(none.request("meow", "test") == KILO_SOUND_RESULT_NO_SOUNDS && none.refused_none() == 1);
   none.poll();
   kilo_host_sound_status_t st;
@@ -368,10 +368,10 @@ void test_player_queue_gap_and_stale() {
   CHECK(r.p.request("hiss", "b") == KILO_SOUND_RESULT_QUEUED);  // waits
   CHECK(r.p.request("trill", "c") == KILO_SOUND_RESULT_QUEUED);  // replaces it: newest wins
   CHECK(r.p.replaced() == 1 && std::strcmp(r.p.last()->name, "purr") == 0);
-  // the purr ends at about 1.58 s; the trill waited more than kStaleUs by then: dropped, not played late
+  // the purr ends at about 1.58 s; the trill waited more than stale_ms by then: dropped, not played late
   r.run_ms(3000);
   CHECK(r.p.stale() == 1 && r.p.played() == 1);
-  // the gap: a request right after a sound ends waits kGapUs
+  // the gap: a request right after a sound ends waits gap_ms
   CHECK(r.p.request("mew", "d") == KILO_SOUND_RESULT_QUEUED && r.p.played() == 2);
   int ms = 0;
   while (r.p.playing()) {
@@ -400,7 +400,7 @@ void test_player_queue_gap_and_stale() {
 // ---- the behaviour's chatter ------------------------------------------------------------------
 
 void test_chatter() {
-  Chatter c(3);
+  Chatter c(3, kSpec.loops.sound);
   double t = 0;
   std::vector<std::pair<double, std::string>> said;
   for (; t < 3600; t += 0.1)
@@ -409,21 +409,21 @@ void test_chatter() {
   for (auto& s : said) purrs += s.second == "purr";
   CHECKF(said.size() >= 20 && said.size() <= 80, "%zu sounds in an hour sitting", said.size());
   CHECKF(purrs * 2 > (int)said.size(), "%d purrs of %zu", purrs, said.size());
-  CHECK(said.front().first >= Chatter::kFirstMinS);
-  for (size_t i = 1; i < said.size(); i++) CHECK(said[i].first - said[i - 1].first >= Chatter::kSitMinS - 0.2);
+  CHECK(said.front().first >= kSpec.loops.sound.first_s[0]);
+  for (size_t i = 1; i < said.size(); i++) CHECK(said[i].first - said[i - 1].first >= kSpec.loops.sound.sit_s[0] - 0.2);
   // none, and nothing while quiet
-  Chatter d(3);
+  Chatter d(3, kSpec.loops.sound);
   int n = 0;
   for (t = 0; t < 600; t += 0.1) n += d.poll(t, Chatter::Mode::None, false) != nullptr;
   for (t = 600; t < 1200; t += 0.1) n += d.poll(t, Chatter::Mode::Sitting, true) != nullptr;
   CHECK(n == 0);
   // standing: rarer
-  Chatter e(3);
+  Chatter e(3, kSpec.loops.sound);
   int st = 0;
   for (t = 0; t < 3600; t += 0.1) st += e.poll(t, Chatter::Mode::Standing, false) != nullptr;
   CHECKF(st >= 3 && st < (int)said.size(), "%d sounds in an hour standing", st);
   // seeded
-  Chatter f(3);
+  Chatter f(3, kSpec.loops.sound);
   std::vector<std::pair<double, std::string>> again;
   for (t = 0; t < 3600; t += 0.1)
     if (const char* w = f.poll(t, Chatter::Mode::Sitting, false)) again.push_back({t, w});

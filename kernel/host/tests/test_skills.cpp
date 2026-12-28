@@ -62,8 +62,8 @@ void test_conversion() {
   CHECKF(most <= 11, "%.1f", (double)most);
   // timing, the original's transform(): row 1 from row 0 moves the left hind knee 40 deg at speed 8:
   // round(40 / 2) + 1 = 21 passes of 7.4 ms = 155 ms; its delay 2 x 50 ms; at the pace (test_the_pace)
-  CHECK(c.dur[1] == (155 * 100 / kPacePct + 10) / 20 &&
-        c.hold[1] == (100 * 100 / kPacePct + 10) / 20 && c.ease[1] == tricks::kCosine);
+  CHECK(c.dur[1] == (155 * 100 / kBody.tricks.pace_pct + 10) / 20 &&
+        c.hold[1] == (100 * 100 / kBody.tricks.pace_pct + 10) / 20 && c.ease[1] == tricks::kCosine);
   // the loop written out: rows 2 and 3 three times (2 + 2 x 3 + 2 rows); a repeat of row 2 from row 3 is
   // quicker than the first from row 1
   CHECK(c.rows == 10 && c.repeats == 0 && c.dur[4] < c.dur[2]);
@@ -74,7 +74,7 @@ void test_conversion() {
   CHECK(convert(kBody, kSkills[find_skill("come_here")], &c) && c.rows == 22 && c.loop_start == 0 && c.loop_end == 20 &&
         c.repeats == 5);
   // the posture (buttUp): one row, held 2 s
-  CHECK(convert(kBody, kSkills[find_skill("butt_up")], &c) && c.posture && c.rows == 1 && c.hold[0] == kSkillPostureHold);
+  CHECK(convert(kBody, kSkills[find_skill("butt_up")], &c) && c.posture && c.rows == 1 && c.hold[0] == kBody.tricks.posture_hold_ticks);
   // dig: 29 rows written out
   CHECK(convert(kBody, kSkills[find_skill("dig")], &c) && c.rows == 29 && c.repeats == 0);
 }
@@ -354,19 +354,19 @@ uint32_t ticks_of(const tricks::Trick& t, int from, int to) {
 // step asks a joint to move faster than the board's slew limit (SLEW_MAX_A16 a tick). Prints each trick's
 // length (its rows, and with the way in and out).
 void test_the_pace() {
-  CHECK(kPacePct > 0 && kPacePct <= 100);
+  CHECK(kBody.tricks.pace_pct > 0 && kBody.tricks.pace_pct <= 100);
   // hi's row 1 (40 deg at speed 8: 21 passes of 7.4 ms, 155 ms; its delay 100 ms), at the pace
   Converted c;
   CHECK(convert(kBody, kSkills[find_skill("hi")], &c));
-  int want_dur = (155 * 100 / kPacePct + KILO_TICK_MS / 2) / KILO_TICK_MS;
-  int want_hold = (100 * 100 / kPacePct + KILO_TICK_MS / 2) / KILO_TICK_MS;
+  int want_dur = (155 * 100 / kBody.tricks.pace_pct + KILO_TICK_MS / 2) / KILO_TICK_MS;
+  int want_hold = (100 * 100 / kBody.tricks.pace_pct + KILO_TICK_MS / 2) / KILO_TICK_MS;
   CHECKF(c.dur[1] == want_dur && c.hold[1] == want_hold, "hi row 1: %d + %d ticks (want %d + %d)", c.dur[1],
          c.hold[1], want_dur, want_hold);
   planner::BodyModel m;
   static Skills sk;
   const real slew = (real)160 / 16;  // SLEW_MAX_A16: 10 deg a tick
   std::printf("skills: the pace %u%% of the original's speed; seconds: the original's rows, then with the way in "
-              "and out\n", (unsigned)kPacePct);
+              "and out\n", (unsigned)kBody.tricks.pace_pct);
   for (int i = 0; i < kSkillCount; i++) {
     const char* name = kSkills[i].name;
     CHECKF(sk.build(m, name), "%s", name);
@@ -403,7 +403,7 @@ void test_hi_keeps_its_margin() {
     CHECK(sk.build(m, "hi", Use::Key, at));
     const tricks::Trick& t = sk.trick();
     const Screen& s = sk.made_screen();
-    CHECKF(sk.trimmed() == 1 && !s.risky && s.margin >= kPostureMarginMm && s.back_margin >= kPostureMarginMm,
+    CHECKF(sk.trimmed() == 1 && !s.risky && s.margin >= kBody.change.margin_mm && s.back_margin >= kBody.change.margin_mm,
            "from %u: trimmed %d margin %.1f back %.1f", (unsigned)at, sk.trimmed(), (double)s.margin,
            (double)s.back_margin);
     int last = sk.rows_end() - 1;
@@ -414,7 +414,7 @@ void test_hi_keeps_its_margin() {
       CHECKF(t.land_to != nullptr && t.land_to[f] == last, "frame %s lands %u", t.frame_names[f], (unsigned)t.land_to[f]);
       waves++;
     }
-    CHECK(waves == 6 && s.stop_margin >= kPostureMarginMm);
+    CHECK(waves == 6 && s.stop_margin >= kBody.change.margin_mm);
     for (int f = last; f < t.n_frames; f++) CHECK(t.land_to[f] == f);  // the way back goes on
   }
   // every trick a key may play: the way back keeps his weight inside what carries him, and those under the
@@ -423,7 +423,7 @@ void test_hi_keeps_its_margin() {
     if (!sk.build(m, kSkills[i].name, Use::Laptop, KILO_POSTURE_STAND)) continue;
     const Screen& s = sk.made_screen();
     CHECKF(s.back_margin > 0, "%s: %.1f", kSkills[i].name, (double)s.back_margin);
-    if (s.back_margin < kPostureMarginMm) std::printf("skills: %s: its way back keeps %.1f mm\n", kSkills[i].name, (double)s.back_margin);
+    if (s.back_margin < kBody.change.margin_mm) std::printf("skills: %s: its way back keeps %.1f mm\n", kSkills[i].name, (double)s.back_margin);
   }
   // on the scripted body: the second A3 while the paw waves lands through the paw put down, then stands
   Rig r(remote_on());

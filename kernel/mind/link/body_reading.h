@@ -18,7 +18,7 @@
 // The answers are frames like any other, so the flight recorder keeps them;
 // the log gets one line for the calibration and one for the params.
 //
-// Rate: a request at most every kGapUs (one body tick), and none while a
+// Rate: a request at most every kTickUs (one body tick), and none while a
 // walk or the self-measurement runs (they use the slot): 21 requests over
 // about half a second, about 500 bytes on the link both ways. It never
 // holds back the ready signal; a walk asked meanwhile waits for one
@@ -36,9 +36,8 @@ namespace kilo {
 
 class BodyReading {
  public:
-  static constexpr uint64_t kGapUs = 20000;
-
-  BodyReading(SerialLink& link, Clock& clock, Log& log) : link_(link), clock_(clock), log_(log) {}
+  BodyReading(SerialLink& link, Clock& clock, Log& log, const ModelNumbers::Loops::Feed& n)  // (n outlives it)
+      : num_(n), link_(link), clock_(clock), log_(log) {}
 
   // Who records what the board refused or did not answer (BOARD_ASK).
   void set_events(record::EventLog* events) { events_ = events; }
@@ -61,6 +60,7 @@ class BodyReading {
   uint32_t params_off_default() const { return off_default_; }
 
  private:
+  const ModelNumbers::Loops::Feed& num_;
   static constexpr int kSetStream = 0;
   static constexpr int kCal = 1;
   static constexpr int kParam0 = 2;  // kParam0 + id

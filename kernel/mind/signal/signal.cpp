@@ -46,8 +46,8 @@ const char* look_name(const Look& l) {
   return "other";
 }
 
-uint64_t EyeLanguage::length(Signal) {
-  return (uint64_t)kFlashes * (kFlashOnUs + kFlashOffUs);
+uint64_t EyeLanguage::length() const {
+  return (uint64_t)num_.flashes * ms_to_us(num_.flash_on_ms + num_.flash_off_ms);
 }
 
 void EyeLanguage::show(Signal s, uint64_t now) {
@@ -71,9 +71,9 @@ void EyeLanguage::show(Signal s, uint64_t now) {
   waiting_ = shot;
 }
 
-Look EyeLanguage::frame(Signal s, uint64_t t) {
-  uint64_t in = t % (kFlashOnUs + kFlashOffUs);
-  if (in >= kFlashOnUs) return kOff;
+Look EyeLanguage::frame(Signal s, uint64_t t) const {
+  uint64_t in = t % ms_to_us(num_.flash_on_ms + num_.flash_off_ms);
+  if (in >= ms_to_us(num_.flash_on_ms)) return kOff;
   switch (s) {
     case Signal::Refused: return kPurple;
     case Signal::RefusedBattery: return kOrange;  // three quick flashes: no; orange: the battery
@@ -94,7 +94,7 @@ static Look guard_look(guard::Eyes e) {
 }
 
 Look EyeLanguage::look(const State& st, uint64_t now) {
-  if (playing_.used && playing_.started && now - playing_.start >= length(playing_.s)) playing_.used = false;
+  if (playing_.used && playing_.started && now - playing_.start >= length()) playing_.used = false;
   if (!playing_.used && waiting_.used) {
     playing_ = waiting_;
     waiting_.used = false;
@@ -105,10 +105,10 @@ Look EyeLanguage::look(const State& st, uint64_t now) {
       playing_.started = true;
       playing_.start = now;
       shown_++;
-    } else if (now - playing_.asked > kWaitUs) {
+    } else if (now - playing_.asked > ms_to_us(num_.wait_ms)) {
       playing_.used = false;
       dropped_++;
-      if (waiting_.used && now - waiting_.asked > kWaitUs) {
+      if (waiting_.used && now - waiting_.asked > ms_to_us(num_.wait_ms)) {
         waiting_.used = false;
         dropped_++;
       }
@@ -118,9 +118,9 @@ Look EyeLanguage::look(const State& st, uint64_t now) {
   if (guard_says) return guard_look(st.guard);
   if (playing_.used && playing_.started) return frame(playing_.s, now - playing_.start);
   if (!ready_) return kOff;
-  if (st.maintenance) return st.limp || (now / kBusyHalfUs) % 2 == 0 ? kDimCyan : kOff;
-  if (st.asleep) return now % kSleepEveryUs < kSleepBlinkUs ? kDimGreen : kOff;
-  if (st.busy) return (now / kBusyHalfUs) % 2 == 0 ? kWhite : kOff;
+  if (st.maintenance) return st.limp || (now / ms_to_us(num_.busy_half_ms)) % 2 == 0 ? kDimCyan : kOff;
+  if (st.asleep) return now % ms_to_us(num_.sleep_every_ms) < ms_to_us(num_.sleep_blink_ms) ? kDimGreen : kOff;
+  if (st.busy) return (now / ms_to_us(num_.busy_half_ms)) % 2 == 0 ? kWhite : kOff;
   return guard_look(st.guard);
 }
 
@@ -129,7 +129,8 @@ void EyeDriver::poll(const Look& l, bool driven, uint64_t now) {
     has_ = false;
     return;
   }
-  const uint8_t p[KILO_SET_EYES_LEN] = {l.mask, l.r, l.g, l.b};
+  auto channel = [&](uint8_t thirds) { return (uint8_t)(num_.level * thirds / 3); };
+  const uint8_t p[KILO_SET_EYES_LEN] = {l.mask, channel(l.r), channel(l.g), channel(l.b)};
   // the link's goal is this look (a laptop may have set another, a STALE refusal dropped it)
   const Goal* g = link_.goal(KILO_MSG_SET_EYES);
   bool latched = g != nullptr && g->len == sizeof p;
@@ -143,7 +144,7 @@ void EyeDriver::poll(const Look& l, bool driven, uint64_t now) {
     changes_++;
     return;
   }
-  if (repeats_ >= 2 || now - last_us_ < kRepeatUs) return;
+  if (repeats_ >= num_.repeats || now - last_us_ < ms_to_us(num_.repeat_ms)) return;
   if (link_.set_goal(KILO_MSG_SET_EYES, p, sizeof p)) {  // the same again: marked to go out now
     repeats_++;
     last_us_ = now;

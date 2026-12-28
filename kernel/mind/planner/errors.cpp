@@ -11,9 +11,9 @@ static real round2(double v) {
   return (real)((double)i / 100.0);
 }
 
-bool estimate(const ErrorSamples& s, ErrorEstimate* out) {
+bool estimate(const BodyModel& m, const ErrorSamples& s, ErrorEstimate* out) {
   const int n = s.n;
-  if (n < kErrMinSamples) return false;
+  if (n < m.walk.error_min_samples) return false;
   double op = 0, orr = 0, cp = 0, cr = 0;
   for (int i = 0; i < n; i++) {
     const ErrorSample& x = s.at(i);
@@ -28,8 +28,8 @@ bool estimate(const ErrorSamples& s, ErrorEstimate* out) {
   for (int i = 0; i < n; i++) {
     const ErrorSample& x = s.at(i);
     double a = d_fabs((double)x.mp - x.rp - op), b = d_fabs((double)x.mr - x.rr - orr);
-    double m = a > b ? a : b;
-    if (m > spike) spike = m;
+    const double off = a > b ? a : b;
+    if (off > spike) spike = off;
   }
   out->samples = (uint32_t)n;
   out->offset_pitch_deg = round2(op);
@@ -39,7 +39,7 @@ bool estimate(const ErrorSamples& s, ErrorEstimate* out) {
   out->corr_roll_deg = round2(cr / n);
   int ticks = 0;
   out->lag_quality = 0;
-  out->has_lag = best_lag(s, -kErrMaxLagTicks, kErrMaxLagTicks, &ticks, &out->lag_quality);
+  out->has_lag = best_lag(m, s, -m.walk.error_lag_max_ticks, m.walk.error_lag_max_ticks, &ticks, &out->lag_quality);
   out->lag_ms = (real)ticks * kTickMs;
   return true;
 }
@@ -65,9 +65,9 @@ void pairs(const ErrorSamples& s, int k, bool rising, F of) {
 }  // namespace
 
 // By the Pearson correlation over the overlapping samples.
-bool best_lag(const ErrorSamples& s, int lo, int hi, int* ticks, real* quality) {
+bool best_lag(const BodyModel& m, const ErrorSamples& s, int lo, int hi, int* ticks, real* quality) {
   const int n = s.n;
-  if (n < kErrMinSamples) return false;
+  if (n < m.walk.error_min_samples) return false;
   double mean = 0;
   for (int i = 0; i < n; i++) mean += s.at(i).rr;
   mean /= n;
@@ -76,7 +76,7 @@ bool best_lag(const ErrorSamples& s, int lo, int hi, int* ticks, real* quality) 
     double d = s.at(i).rr - mean;
     var += d * d;
   }
-  if (d_sqrt(var / n) < kErrMinSwingDeg) return false;
+  if (d_sqrt(var / n) < m.walk.error_swing_min_deg) return false;
   bool rising = true;
   for (int i = 1; i < n; i++) rising = rising && s.at(i).tick > s.at(i - 1).tick;
   int best_k = 0;
@@ -85,16 +85,16 @@ bool best_lag(const ErrorSamples& s, int lo, int hi, int* ticks, real* quality) 
   for (int k = lo; k <= hi; k++) {
     double sa = 0, sb = 0;
     int cnt = 0;
-    pairs(s, k, rising, [&](const ErrorSample& p, const ErrorSample& m) {
+    pairs(s, k, rising, [&](const ErrorSample& p, const ErrorSample& q) {
       sa += p.rr;
-      sb += m.mr;
+      sb += q.mr;
       cnt++;
     });
-    if (cnt < kErrMinSamples / 2) continue;
+    if (cnt < m.walk.error_min_samples / 2) continue;
     const double ma = sa / cnt, mb = sb / cnt;
     double cov = 0, va = 0, vb = 0;
-    pairs(s, k, rising, [&](const ErrorSample& p, const ErrorSample& m) {
-      double a = p.rr - ma, b = m.mr - mb;
+    pairs(s, k, rising, [&](const ErrorSample& p, const ErrorSample& q) {
+      double a = p.rr - ma, b = q.mr - mb;
       cov += a * b;
       va += a * a;
       vb += b * b;

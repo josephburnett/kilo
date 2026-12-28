@@ -27,18 +27,18 @@ std::vector<planner::ErrorSample> samples(const kc_walk_reading* in, int n) {
 
 extern "C" {
 
-int kc_walk_error(const kc_walk_reading* in, int n, kc_walk_error_says* out) {
+int kc_walk_error(const kc_body* b, const kc_walk_reading* in, int n, kc_walk_error_says* out) {
   const std::vector<planner::ErrorSample> s = samples(in, n);
   planner::ErrorEstimate e = {};
-  if (!planner::estimate({s.data(), n, 0, n}, &e)) return 0;
+  if (!planner::estimate(*b, {s.data(), n, 0, n}, &e)) return 0;
   *out = {(int32_t)e.samples, e.has_lag,   e.offset_pitch_deg, e.offset_roll_deg, e.lag_ms,
           e.lag_quality,      e.spike_deg, e.corr_pitch_deg,   e.corr_roll_deg};
   return 1;
 }
 
-int kc_walk_lag(const kc_walk_reading* in, int n, int max_ticks, int* ticks, float* quality) {
+int kc_walk_lag(const kc_body* b, const kc_walk_reading* in, int n, int max_ticks, int* ticks, float* quality) {
   const std::vector<planner::ErrorSample> s = samples(in, n);
-  return planner::best_lag({s.data(), n, 0, n}, 0, max_ticks, ticks, quality);
+  return planner::best_lag(*b, {s.data(), n, 0, n}, 0, max_ticks, ticks, quality);
 }
 
 const char* kc_lies(const kc_body* b, float pitch, float roll) {

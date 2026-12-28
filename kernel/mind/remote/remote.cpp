@@ -8,25 +8,25 @@
 namespace kilo {
 namespace remote {
 
-double speed_factor(const engine::Gait& p, int level) {
+double speed_factor(const Levels& n, const engine::Gait& p, int level) {
   int m = level < 0 ? -level : level;
   if (m < 1) m = 1;
   if (m > kSpeedSteps) m = kSpeedSteps;
-  const double* f = engine::is_trot(p) ? kTrotSpeedFactors : str_eq(p.name, "crawl") ? kCrawlSpeedFactors : kWalkSpeedFactors;
+  const double* f = engine::is_trot(p) ? n.trot : str_eq(p.name, "crawl") ? n.crawl : n.walk;
   return f[m - 1];
 }
 
-int back_steps(const engine::Gait& p) { return engine::is_trot(p) ? kTrotBackSteps : kSpeedSteps; }
-int default_level(const engine::Gait& p) { return engine::is_trot(p) ? 3 : 4; }
+int back_steps(const Levels& n, const engine::Gait& p) { return engine::is_trot(p) ? n.trot_back : kSpeedSteps; }
+int default_level(const Levels& n, const engine::Gait& p) { return engine::is_trot(p) ? n.trot_start : n.start; }
 
-int matching_level(const engine::Gait& from, const engine::Gait& to, int level) {
+int matching_level(const Levels& n, const engine::Gait& from, const engine::Gait& to, int level) {
   const int sign = level < 0 ? -1 : 1;
-  const int most = sign < 0 ? back_steps(to) : kSpeedSteps;
-  const double f = speed_factor(from, level);
+  const int most = sign < 0 ? back_steps(n, to) : kSpeedSteps;
+  const double f = speed_factor(n, from, level);
   int best = 1;
   double best_d = 1e9;
   for (int m = 1; m <= most; m++) {
-    double d = d_fabs(speed_factor(to, sign * m) - f);
+    double d = d_fabs(speed_factor(n, to, sign * m) - f);
     if (d < best_d - 1e-9) {
       best_d = d;
       best = m;
@@ -36,12 +36,6 @@ int matching_level(const engine::Gait& from, const engine::Gait& to, int level) 
 }
 
 namespace {
-constexpr uint64_t kTrickStopWaitUs = 6000000;  // a stopped trick's end (the body leaving the stream; the rear-up lands the way it went up)
-// A key's trick made within this, or the key fails. The most work one takes: hi, about 40000
-// rest steps (its way in, the engine's way back from its paw put down, the landings), at most kPassRestSteps
-// a loop pass: about 0.8 s on the Pi (19 us a step), 2.5 s in the host tests' 4 ms passes.
-constexpr uint64_t kPlanUs = 6000000;
-
 int iabs(int v) { return v < 0 ? -v : v; }
 
 // "55.6": one decimal, as the walker logs its speed
@@ -82,12 +76,12 @@ double stop_timeout_s(const planner::BodyModel& m, double period_ms) {
       if (t > period_ms) period_ms = t;
     }
   }
-  return 2 * period_ms / 1000.0 + 3.5;  // the stride's ramp-down is up to 2 s
+  return m.feed.stop_strides * period_ms / 1000.0 + m.feed.stop_extra_ms / 1000.0;
 }
 
-RemoteControl::RemoteControl(SerialLink& link, request::Requests& requests, Clock& clock, Log& log)
-    : link_(link), req_(requests), owner_(requests.owner()), walker_(requests.walker()), player_(requests.player()), maker_(requests.maker()),
-      clock_(clock), log_(log), pattern_(engine::find_gait("walk")) {}
+RemoteControl::RemoteControl(SerialLink& link, request::Requests& requests, Clock& clock, Log& log, const ModelNumbers& n)
+    : num_(n.loops), link_(link), req_(requests), owner_(requests.owner()), walker_(requests.walker()), player_(requests.player()), maker_(requests.maker()),
+      clock_(clock), log_(log), pattern_(engine::find_gait("walk")), level_(n.loops.levels.start) {}
 
 request::Asker RemoteControl::asker() const {
   return laptop_ ? request::Asker::Laptop : request::Asker::Key;
@@ -104,7 +98,7 @@ bool RemoteControl::walk_coming() const {
 }
 
 double RemoteControl::speed_mm_s() const {
-  return speed_factor(*pattern_, level_) * (double)engine::default_speed(walker_.solver().model(), *pattern_);
+  return speed_factor(num_.levels, *pattern_, level_) * (double)engine::default_speed(walker_.solver().model(), *pattern_);
 }
 
 // What the level walks at, with the trim the gait walks straight with (the log's real mm/s).
@@ -113,9 +107,9 @@ engine::Timing RemoteControl::timing_now() const {
   return engine::timing(walker_.solver().model(), *pattern_, v, dir(), 0, walker_.straight_trim(*pattern_, v));
 }
 
-// The steer levels allowed now: the trot's long swing (+4, +5) at most kTrotFastSteerSteps.
+// The steer levels allowed now: the trot's long swing (+4, +5) at most trot_long_steer.
 int RemoteControl::steer_most() const {
-  return engine::is_trot(*pattern_) && level_ > kTrotLongFrom - 1 ? kTrotFastSteerSteps : kSteerSteps;
+  return engine::is_trot(*pattern_) && level_ > num_.levels.trot_long_from - 1 ? num_.levels.trot_long_steer : kSteerSteps;
 }
 
 void RemoteControl::key_seen(const Key& key) {
@@ -124,7 +118,7 @@ void RemoteControl::key_seen(const Key& key) {
 
 double RemoteControl::steer_value() const {
   if (steer_ == 0 || heading_ != Heading::Straight) return 0;
-  double v = kSteerLevels[iabs(steer_) - 1];
+  double v = num_.levels.steer[iabs(steer_) - 1];
   return steer_ > 0 ? v : -v;
 }
 
@@ -158,7 +152,7 @@ bool RemoteControl::walking() {
 
 void RemoteControl::reset_motion() {
   walk_ = 0;
-  level_ = default_level(*pattern_);
+  level_ = default_level(num_.levels, *pattern_);
   heading_ = Heading::Straight;
   steer_ = 0;
 }
@@ -353,7 +347,7 @@ void RemoteControl::begin(const Key& key, uint16_t arg, bool laptop) {
     note_ = "measurement stopped, ";  // then the key's own action, once it has ended
     set_step(KILO_WANT_STEP_STOPPING);
     phase_ = Phase::StopMeasure;
-    deadline_ = now + kTrickStopWaitUs;
+    deadline_ = now + ms_to_us(num_.remote.trick_stop_ms);
     return;
   }
   dispatch(now);
@@ -443,7 +437,7 @@ void RemoteControl::new_walk(const Key& key) {
   reset_motion();
   if (key.kind == Kind::Gait) {
     pattern_ = engine::find_gait(key.name);
-    level_ = default_level(*pattern_);
+    level_ = default_level(num_.levels, *pattern_);
   } else if (key.kind == Kind::Turn) {
     heading_ = str_eq(key.name, "left") ? Heading::Left : Heading::Right;
   } else {  // B7 forward, B5 backward, at the slowest level, in the gait last used
@@ -462,7 +456,7 @@ bool RemoteControl::turn_to(const Key& key, const char** why) {
     // turn in place: straight forward
     const engine::Gait* p = engine::find_gait(key.name);
     if (p != pattern_) {
-      level_ = matching_level(*pattern_, *p, level_);  // the nearest factor (into the trot backward: -3 at most)
+      level_ = matching_level(num_.levels, *pattern_, *p, level_);  // the nearest factor (into the trot backward: -3 at most)
       pattern_ = p;
     } else if (heading_ != Heading::Straight) {
       heading_ = Heading::Straight;
@@ -489,7 +483,7 @@ bool RemoteControl::turn_to(const Key& key, const char** why) {
       level_ = up ? 1 : -1;
     } else {  // forward: B7 faster, B5 slower; backward: B5 faster, B7 slower
       const bool forward = level_ > 0, quicker = up == forward;
-      const int most = forward ? kSpeedSteps : back_steps(*pattern_);
+      const int most = forward ? kSpeedSteps : back_steps(num_.levels, *pattern_);
       int m = iabs(level_) + (quicker ? 1 : -1);
       m = m > most ? most : m < 1 ? 1 : m;
       level_ = forward ? m : -m;
@@ -544,7 +538,7 @@ void RemoteControl::after_stops(uint64_t now) {
     set_step(KILO_WANT_STEP_STOPPING);
     stop_trick();
     phase_ = Phase::StopTrick;
-    deadline_ = now + kTrickStopWaitUs;
+    deadline_ = now + ms_to_us(num_.remote.trick_stop_ms);
     return;
   }
   if (now < settle_until_) {
@@ -574,7 +568,7 @@ void RemoteControl::arrive() {
     }
     phase_ = Phase::GetUp;
     up_started_ = false;
-    deadline_ = now + kGetUpWaitUs;
+    deadline_ = now + ms_to_us(num_.remote.get_up_ms);
     set_step(KILO_WANT_STEP_GETTING_UP);
     step();
     return;
@@ -596,7 +590,7 @@ void RemoteControl::arrive() {
                                      : "is limp",
          rest ? "rest" : "stand", name);
     phase_ = Phase::StandFirst;
-    deadline_ = now + kStandFirstUs;
+    deadline_ = now + ms_to_us(num_.remote.stand_ms);
     set_step(KILO_WANT_STEP_STANDING_UP);
     return;
   }
@@ -691,7 +685,7 @@ void RemoteControl::step() {
       return;
     }
     case Phase::MeasureStand: {  // the second C5: standing, then the self-measurement once he is still
-      if (now < measure_from_ + kMeasureSettleUs) return;
+      if (now < measure_from_ + ms_to_us(num_.remote.measure_settle_ms)) return;
       const request::Answer a = measure_->start();
       char what[112];
       if (a.accepted) {
@@ -752,7 +746,7 @@ void RemoteControl::start_trick() {
   }
   set_step(KILO_WANT_STEP_MAKING);
   phase_ = Phase::Plan;
-  deadline_ = clock_.now_us() + kPlanUs;
+  deadline_ = clock_.now_us() + ms_to_us(num_.remote.plan_ms);
 }
 
 // The key's trick made: play it.
@@ -821,7 +815,7 @@ void RemoteControl::act() {
         }
         phase_ = Phase::MeasureStand;
         measure_from_ = clock_.now_us();
-        deadline_ = measure_from_ + kMeasureWaitUs;
+        deadline_ = measure_from_ + ms_to_us(num_.remote.measure_wait_ms);
         logf(log_, LogLevel::Info, "remote %s: standing, then the self-measurement", text_);
         return;
       }

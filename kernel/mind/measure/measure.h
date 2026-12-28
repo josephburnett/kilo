@@ -10,7 +10,7 @@
 // ours or its TELEMETRY is older than KILO_BODY_LOST_MS; it is on USB power;
 // the pack at rest (Kilo's battery, power/battery.h Battery, as the tricks')
 // is under its self-measurement mark (spec [battery] measure_min_mv); it is not IDLE in STAND or
-// STANCE; it is not level and still (|pitch|, |roll| over kLevelMaxDeg, or
+// STANCE; it is not level and still (|pitch|, |roll| over measure.level_max_deg, or
 // either moved more than kMovedMaxDeg over the last second's TELEMETRY:
 // picked up, on a slope, still settling).
 //
@@ -24,9 +24,9 @@
 //    KILO_POSE_LOOKAHEAD_TICKS goes out as POSE with the rigid model's
 //    attitude and support for it (measure/script.h rigid_rest: "the model's
 //    prediction" in the recording); TELEMETRY watched for each sweep's tip
-//    (measure/script.h: the tilt toward the lifted foot kTipRiseDeg above
-//    the lifted hold's and risen kTipJumpDeg within kTipJumpTicks, or
-//    kTipUpFraction of the model's tip from the settle hold's during the
+//    (measure/script.h: the tilt toward the lifted foot measure.tip_rise_deg above
+//    the lifted hold's and risen measure.tip_jump_deg within measure.tip_jump_ticks, or
+//    measure.tip_up_share of the model's tip from the settle hold's during the
 //    lifted hold: Script::tip; a "base" line with both baselines and a
 //    "tip" line go into the recording) and for trouble;
 // 4. the end: once the last tick has played, STAND (which ends the stream on
@@ -37,7 +37,7 @@
 // key, B1 again among them), on EVENT FELL (the body's fall reflex has the
 // joints; STAND is refused until it lets go, as for any posture), on the
 // body leaving mode STREAM or refusing POSE, on a body reboot or epoch change, on
-// a tilt over kAbortTiltDeg, on a tilt kAbortOffDeg away from the model's
+// a tilt over measure.stop_tilt_deg, on a tilt measure.stop_off_deg away from the model's
 // prediction (less the offset it had at the start: an IMU offset is
 // expected), and on the mind's loop stalling.
 #ifndef KILO_MIND_MEASURE_MEASURE_H
@@ -74,10 +74,8 @@ enum class Phase : uint8_t { Idle, SetStream, Stance, Streaming, Finish, Ending 
 class Measure {
  public:
   // (the stream's waits are the pose feed's: planner/model.h feed, spec [loops.feed])
-  static constexpr real kLevelMaxDeg = kBuilt.loops.measure.level_max_deg;    // start: |pitch| and |roll| at most this
-  // ...and moved at most [loops.still] measure_moved_deg over window_ms (Stillness::moved)
-  static constexpr real kAbortTiltDeg = kBuilt.loops.measure.stop_tilt_deg;   // stop: a tilt past this (the body's fall reflex: 75)
-  static constexpr real kAbortOffDeg = kBuilt.loops.measure.stop_off_deg;    // stop: this far from the model's prediction (less the start's offset)
+  // It starts and stops by [loops.measure]; he is still when he moved at most [loops.still] measure_moved_deg over
+  // window_ms (Stillness::moved).
 
   // Its STANCE before the stream and its STAND at the end are asked of the request path (request/request.h)
   // as the Measure's: the board's own changes, unchecked.
@@ -171,7 +169,7 @@ class Measure {
   int base_exp_ = -1;           // the experiment whose settle hold the baseline is of
   real base_p_ = 0, base_r_ = 0;
   uint32_t base_n_ = 0;
-  real lift_p_ = 0, lift_r_ = 0;  // the lifted hold's last kTipBaseTicks, averaged
+  real lift_p_ = 0, lift_r_ = 0;  // the lifted hold's last measure.tip_base_ticks, averaged
   uint32_t lift_n_ = 0;
   bool base_marked_ = false;    // the "base" line written
   bool tip_fired_ = false;      // this sweep's tip seen

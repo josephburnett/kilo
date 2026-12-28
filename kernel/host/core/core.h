@@ -324,6 +324,7 @@ float kc_head_clear(const kc_body* b, const float* joints);  // engine/pop.h hea
 struct kc_replay;
 // With the model's numbers, but the n named (protocol/model.toml's tables, "loops.posture.side_deg") at values.
 // Null: a name is not one of them (why).
+int kc_numbers_ok(const char* const* names, const double* values, int n, char why[160]);  // 0 with *why: one cannot be set
 kc_replay* kc_replay_new(const char* const* names, const double* values, int n, char why[160]);
 void kc_replay_free(kc_replay* r);
 // Its records one by one, in their order; 1: the stages ran on a reading, and says has what they made of it.
@@ -367,8 +368,8 @@ int kc_state_meant(int asked);         // the resting state a posture asked for 
 // ---- what the mind judges as it runs, over a recording (replay.cpp)
 // The walk's error over all its readings, and the lag of its roll behind the prediction, 0 to max_ticks
 // (planner/errors.h). 0: too few, or a prediction that hardly moves.
-int kc_walk_error(const kc_walk_reading* in, int n, kc_walk_error_says* out);
-int kc_walk_lag(const kc_walk_reading* in, int n, int max_ticks, int* ticks, float* quality);
+int kc_walk_error(const kc_body* b, const kc_walk_reading* in, int n, kc_walk_error_says* out);
+int kc_walk_lag(const kc_body* b, const kc_walk_reading* in, int n, int max_ticks, int* ticks, float* quality);
 // The state the attitude (TELEMETRY degrees) alone names, still: intent/table.h state_name(), "UNKNOWN" for none.
 const char* kc_lies(const kc_body* b, float pitch, float roll);
 // Degrees still to turn to upright through the side the get-up throws over (tricks/model.h roll_to_go_a16).
@@ -450,7 +451,7 @@ struct kcd_measure_tick {
   double pitch, roll;
 };
 int kcd_measure_script(const void* body, kcd_measure_tick* out, int max);  // the ticks in all (out null: counted)
-const char* kcd_measure_step(int step, int phase);  // the step's experiment, or its phase
+const char* kcd_measure_step(const void* body, int step, int phase);  // the step's experiment, or its phase
 // A move on the rigid model (sim/rigid.h), from rest in the first of n poses (11 joints each); servos as kc_rest.
 void kcd_rigid(const void* b, int servos, const double* poses, int n, kcd_rigid_says* out);
 // Body -> world (rows) at TELEMETRY's pitch and roll, any way up (engine/rest.h orientation_of); STANCE's joints.

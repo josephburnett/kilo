@@ -191,7 +191,7 @@ class Maker {
     h.near_share = KILO_LOOP_CARD_NEAR_SHARE;
     h.near_deg = KILO_LOOP_CARD_NEAR_DEG;
     h.surprise_share = KILO_LOOP_CARD_SURPRISE_SHARE;
-    h.hold_kgcm = kSpec.model.servo.hold_kgcm;
+    h.hold_kgcm = numbers_.model.servo.hold_kgcm;
   }
 
   // ---- the falls --------------------------------------------------------------------------------------
@@ -499,7 +499,7 @@ class Maker {
 
   void walks() {
     const auto counts = r_.of<kilo_walk_planner_t>(KILO_WALK_RECORD_PLANNER);
-    const double catch_deg = kSpec.loops.walk.catch_deg;
+    const double catch_deg = numbers_.loops.walk.catch_deg;
     for (const Walk& w : walks_) {
       const int64_t from = w.run.begin_us, to = w.run.end_us != kNoTime ? w.run.end_us : INT64_MAX;
       kr_off big = row(w.name, from, nullptr);
@@ -975,6 +975,7 @@ class Maker {
     }
   }
 
+  const ModelNumbers numbers_;
   const Recording& r_;
   const Falls falls_;
   Card c_;

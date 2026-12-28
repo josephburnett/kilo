@@ -20,6 +20,7 @@ using namespace kilo::signals;
 namespace {
 
 constexpr uint64_t kMs = 1000;
+constexpr const auto& kEyes = kSpec.loops.eyes;
 const State kCalm = {guard::Eyes::Green, false, false};
 
 // The looks of one EyeLanguage from t0 to t1 (us), every 10 ms, with the same state.
@@ -42,12 +43,12 @@ void test_names_and_sounds() {
   const Look all[] = {kOff, kGreen, kBlue, kRed, kOrange, kWhite, kPurple, kDimGreen, kDimCyan};
   for (const Look& a : all)
     for (const Look& b : all) CHECK(&a == &b || !same(a, b));
-  CHECK(kGreen.g == guard::kEyeLevel && kOrange.g == guard::kOrangeGreen && kWhite.mask == 0x3F);
+  CHECK(kGreen.g == 3 && kOrange.g == 1 && kWhite.mask == 0x3F);
 }
 
 void test_patterns() {
   {  // not ready yet: dark, whatever the guard, busy or sleep say; then ready: steady green, for good
-    EyeLanguage e;
+    EyeLanguage e{kEyes};
     CHECK(!e.ready() && looks(e, kCalm, 0, 3000 * kMs) == std::vector<std::string>({"off"}));
     CHECK(same(e.look({guard::Eyes::Red, false, true}, 3000 * kMs), kOff) &&
           same(e.look({guard::Eyes::Blue, true, false}, 3000 * kMs), kOff));
@@ -58,7 +59,7 @@ void test_patterns() {
     CHECK(looks(e, kCalm, 6000 * kMs, 7000 * kMs) == std::vector<std::string>({"green"}));
   }
   {  // the steady states
-    EyeLanguage e;
+    EyeLanguage e{kEyes};
     e.show(Signal::Ready, 0);
     CHECK(looks(e, kCalm, 0, 3000 * kMs) == std::vector<std::string>({"green"}));
     CHECK(looks(e, {guard::Eyes::Orange, false, false}, 0, 1000 * kMs) == std::vector<std::string>({"orange"}));
@@ -75,7 +76,7 @@ void test_patterns() {
   }
   {  // maintenance, limp: steady dim cyan whatever the guard, sleep or busy say; a refused key's flash shows over it at
      // once. The servos still on: blinking
-    EyeLanguage e;
+    EyeLanguage e{kEyes};
     e.show(Signal::Ready, 0);
     const State st = {guard::Eyes::Red, true, true, true, true};
     CHECK(looks(e, {guard::Eyes::Red, true, true, true, false}, 0, 2000 * kMs) ==
@@ -92,18 +93,18 @@ void test_patterns() {
     const C cases[] = {{Signal::Done, "green"}, {Signal::Refused, "purple"}, {Signal::RefusedBattery, "orange"},
                        {Signal::Failed, "red"}, {Signal::GaveUp, "red"}};
     for (const C& c : cases) {
-      EyeLanguage e;
+      EyeLanguage e{kEyes};
       e.show(Signal::Ready, 0);
       e.show(c.s, 1000 * kMs);
       std::vector<std::string> l = looks(e, kCalm, 1000 * kMs, 3000 * kMs);
       std::vector<std::string> want = {c.colour, "off", c.colour, "off", c.colour, "off", "green"};
       CHECKF(l == want, "%s: %zu looks", signal_name(c.s), l.size());
       CHECK(e.shown() == 1 && e.dropped() == 0);
-      CHECK(EyeLanguage::length(c.s) == 900 * kMs);
+      CHECK(e.length() == 900 * kMs);
     }
   }
   {  // a one-shot over busy and over sleep, which come back after it
-    EyeLanguage e;
+    EyeLanguage e{kEyes};
     e.show(Signal::Ready, 0);
     e.show(Signal::Done, 0);
     std::vector<std::string> l = looks(e, {guard::Eyes::Green, false, true}, 0, 1500 * kMs);
@@ -114,7 +115,7 @@ void test_patterns() {
 void test_priorities() {
   const State blue = {guard::Eyes::Blue, false, false}, red = {guard::Eyes::Red, false, true};
   {  // the guard's blue and red win over busy, and over a flash already playing
-    EyeLanguage e;
+    EyeLanguage e{kEyes};
     e.show(Signal::Ready, 0);
     CHECK(same(e.look(red, 0), kRed) && same(e.look(blue, 600 * kMs), kBlue));
     e.show(Signal::Refused, 1000 * kMs);
@@ -123,7 +124,7 @@ void test_priorities() {
     CHECK(same(e.look(kCalm, 1350 * kMs), kPurple));  // gone: the flash goes on where its time is
   }
   {  // a one-shot asked while blue waits for green ...
-    EyeLanguage e;
+    EyeLanguage e{kEyes};
     e.show(Signal::Ready, 0);
     e.show(Signal::Done, 0);
     for (uint64_t t = 0; t < 2000 * kMs; t += 10 * kMs) CHECK(same(e.look(blue, t), kBlue));
@@ -132,15 +133,15 @@ void test_priorities() {
     CHECK(looks(e, kCalm, 2000 * kMs, 4000 * kMs) == std::vector<std::string>({"green", "off", "green", "off", "green", "off", "green"}));
   }
   {  // ... but at most kWaitUs: then it is dropped, not shown late
-    EyeLanguage e;
+    EyeLanguage e{kEyes};
     e.show(Signal::Ready, 0);
     e.show(Signal::Failed, 0);
-    for (uint64_t t = 0; t <= EyeLanguage::kWaitUs + 10 * kMs; t += 10 * kMs) e.look(blue, t);
+    for (uint64_t t = 0; t <= kEyes.wait_ms * kMs + 10 * kMs; t += 10 * kMs) e.look(blue, t);
     CHECK(e.dropped() == 1 && !e.playing());
     CHECK(looks(e, kCalm, 3100 * kMs, 5000 * kMs) == std::vector<std::string>({"green"}));
   }
   {  // one waits behind the playing one; a third replaces the waiting one
-    EyeLanguage e;
+    EyeLanguage e{kEyes};
     e.show(Signal::Ready, 0);
     e.show(Signal::Done, 0);
     e.look(kCalm, 0);
@@ -153,14 +154,14 @@ void test_priorities() {
     CHECK(e.shown() == 2 && e.dropped() == 1);
   }
   {  // the reprogramming white over everything, until ready (it worked) ...
-    EyeLanguage e;
+    EyeLanguage e{kEyes};
     e.show(Signal::Flashing, 0);
     CHECK(e.flashing() && same(e.look(red, 0), kWhite) && same(e.look(kCalm, 20000 * kMs), kWhite));
     e.show(Signal::Ready, 20000 * kMs);
     CHECK(!e.flashing() && looks(e, kCalm, 20000 * kMs, 22000 * kMs) == std::vector<std::string>({"green"}));
   }
   {  // ... or the failure's red flashes, before ready (at once: the guard is not shown yet), then dark
-    EyeLanguage e;
+    EyeLanguage e{kEyes};
     e.show(Signal::Flashing, 0);
     e.show(Signal::Failed, 20000 * kMs);
     CHECK(!e.flashing() && looks(e, blue, 20000 * kMs, 22000 * kMs) ==
@@ -169,14 +170,14 @@ void test_priorities() {
     CHECK(same(e.look(kCalm, 22000 * kMs), kGreen));
   }
   {  // a refused card flash before ready: purple x3, then dark until ready
-    EyeLanguage e;
+    EyeLanguage e{kEyes};
     CHECK(same(e.look(kCalm, 0), kOff));
     e.show(Signal::Refused, 1000 * kMs);
     CHECK(looks(e, kCalm, 1000 * kMs, 3000 * kMs) ==
           std::vector<std::string>({"purple", "off", "purple", "off", "purple", "off"}));
   }
   {  // the guard's hiss: a sound only, the eyes are the guard's red already
-    EyeLanguage e;
+    EyeLanguage e{kEyes};
     e.show(Signal::Ready, 0);
     e.show(Signal::GuardRed, 0);
     CHECK(!e.playing() && same(e.look(kCalm, 10 * kMs), kGreen) && e.shown() == 0);
@@ -189,7 +190,7 @@ struct LinkRig {
   FakeBody body;
   CaptureLog log;
   SerialLink link{body.serial, body.clock, log};
-  EyeDriver driver{link};
+  EyeDriver driver{link, kEyes};
   LinkRig() {
     body.eyes = true;
     link.connect();
@@ -215,7 +216,7 @@ void test_driver_repeats_a_change() {
   std::vector<Sent> s = r.body.of(KILO_MSG_SET_EYES);
   int purple = 0;
   for (size_t i = before; i < s.size(); i++)
-    if (s[i].payload.size() == 4 && s[i].payload[1] == kLevel && s[i].payload[3] == kLevel) purple++;
+    if (s[i].payload.size() == 4 && s[i].payload[1] == kEyes.level && s[i].payload[3] == kEyes.level) purple++;
   // the change and its two repeats (40 and 80 ms later), whatever the 5 Hz refresh adds
   CHECKF(purple >= 3 && purple <= 4, "%d purple SET_EYES in %u ms", purple,
          (unsigned)((r.body.clock.now_us() - t0) / 1000));
@@ -248,7 +249,8 @@ struct EyeRig : MindRig {
     std::vector<Sent> s = body.of(KILO_MSG_SET_EYES);
     for (size_t i = from; i < s.size(); i++) {
       if (s[i].payload.size() != 4) continue;
-      Look l = {s[i].payload[0], s[i].payload[1], s[i].payload[2], s[i].payload[3]};
+      auto thirds = [&](int k) { return (uint8_t)(s[i].payload[k] * 3 / kEyes.level); };  // (as look() has them)
+      Look l = {s[i].payload[0], thirds(1), thirds(2), thirds(3)};
       const char* n = look_name(l);
       if (out.empty() || out.back() != n) out.push_back(n);
     }

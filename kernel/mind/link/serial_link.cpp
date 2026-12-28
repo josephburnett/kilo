@@ -467,7 +467,7 @@ void SerialLink::on_event(const kilo_event_t& e) {
 }
 
 void SerialLink::on_hello(const kilo_hello_t& h, uint64_t now) {
-  bool solicited = (hello_solicited_ && now - hello_solicited_at_ < cfg_.hello_solicit_window_us) ||
+  bool solicited = (hello_solicited_ && now - hello_solicited_at_ < cfg_.hello_answer_us) ||
                    (req_.state == RequestState::Waiting && req_.type == KILO_MSG_HELLO_REQ);
   bool first = !state_.has_hello;
   bool changed = !first && !same_identity(state_.hello, h);
@@ -503,7 +503,7 @@ void SerialLink::reboot(uint64_t now, int16_t epoch, const char* why) {
   state_.reset_session();
   state_.epoch = epoch;
   clear_motion_goals(kNoEpoch, "reboot");
-  if (ever_reboot_ && now - last_reboot_at_ < cfg_.reboot_debounce_us) return;
+  if (ever_reboot_ && now - last_reboot_at_ < cfg_.reboot_once_us) return;
   ever_reboot_ = true;
   last_reboot_at_ = now;
   state_.reboots++;

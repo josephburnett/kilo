@@ -320,7 +320,10 @@ or chosen, and then what would measure it and which item of the worklist
 that is (`protocol/standing.toml`, and beside the body's own numbers
 `[model.about]`). The generator refuses a number that does not say.
 `python -m kilo.numbers` counts them by it, which is how much of the model
-is measured.
+is measured, and says of each chosen number what it waits for: a run of the
+plan (`data/plan.toml`), work on the laptop, or nothing that is planned. A
+number typed in the code instead is found by a scan (`python -m kilo.typed`)
+and refused unless `protocol/typed.toml` says why it is none of the model's.
 `protocol/gen.py` turns the spec into headers for C and modules for Python.
 Every build, and every import of `kilo.protocol`, runs it first, and nothing
 it makes is committed, so no program can hold an old number. `BodyModel`
@@ -328,8 +331,10 @@ it makes is committed, so no program can hold an old number. `BodyModel`
 the engine works on. It is made from one structure that holds every number
 (`ModelNumbers`, generated), and so are the stages and the beliefs. Give that
 structure another number and the same code runs with it: that is how a
-recording is replayed with a changed gain (`kilo.logs stages --set`) and how
-a number comes to be measured. The board, which has no room for structures,
+recording is replayed with a changed gain (`kilo.logs stages --set`), how
+the recorded plays are made again with another limit (`kilo.logs moves --set`), and how
+a number comes to be measured. The few that cannot be given are listed with why
+(`[built_in]` in `protocol/standing.toml`). The board, which has no room for structures,
 gets its own few as constants.
 
 The numbers the mind's loops and beliefs act by (gains, limits, waits,

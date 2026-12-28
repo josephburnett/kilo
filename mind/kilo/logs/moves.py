@@ -2,11 +2,14 @@
 poses are held against the keys that were sent, and the one check of a move on the model (kernel/mind/engine/check.h) says
 what it finds of it, beside what happened.
 
-    python -m kilo.logs moves [FILE|DIR ...] [--plays] [--json]     (default: data/)
+    python -m kilo.logs moves [FILE|DIR ...] [--set loops.change.margin_mm=9 ...] [--plays] [--json]     (default: data/)
 
 A play is made again of what was asked of its maker (MAKE), by the same stage. A recording from before MAKE does not say the
 tempo or the strokes: they are found by trying, and an idle move's draw cannot be. Every recorded ask is made again too,
 played or not, and held against what was made of it on Kilo (MADE).
+
+With --set the makers, the predictor and the check work on other numbers of the model, so a limit of a move can be judged on
+what he has done.
 
 Per move: its plays; how many are made again with the poses that were sent, how many otherwise (an older design, or the
 same design and other numbers of the model) or not at all (an idle move whose draw is not recorded; a move he has no more,
@@ -19,6 +22,7 @@ new records' (FORESEEN, CHECK, STOP_WAYS) is made again to the byte is in it too
 from __future__ import annotations
 
 import json
+import sys
 from collections import Counter
 from pathlib import Path
 from typing import Any
@@ -28,13 +32,13 @@ from kilo.protocol import kilo_protocol as P
 MADE = ("he has it no more", "same", "other poses", "not made today", "its draw is not recorded")  # enum kr_made
 
 
-def of(s: Any, source: str = "") -> list[dict[str, Any]]:
+def of(s: Any, source: str = "", numbers: dict[str, float] | None = None) -> list[dict[str, Any]]:
     """The recording's plays, each as kr_moves has it, with how it ended (learn.PlayFact) and whose body it was."""
     from kilo.logs import learn
 
     facts = {f.t_us: f for f in learn.plays_of(s)}
     out = []
-    for m in s.rec.moves():
+    for m in s.rec.moves(numbers):
         f = facts.get(m["t_us"])
         out.append(m | {"made": MADE[m["made"]], "source": source, "outcome": f.outcome if f else "?",
                         "reason": f.reason if f else "?", "boot": f.boot if f else 0,
@@ -106,8 +110,15 @@ def asks_text(makes: list[dict[str, Any]]) -> str:
 
 
 def main(args: Any) -> int:
+    from kilo import core
     from kilo.logs import flight
 
+    try:
+        numbers = core.set_of(args.set)
+        core.with_numbers(numbers, core.lib().kc_numbers_ok)
+    except ValueError as e:
+        print(f"moves: {e}", file=sys.stderr)
+        return 1
     plays: list[dict[str, Any]] = []
     makes: list[dict[str, Any]] = []
     for path in flight.recordings(args.files or ["data"]):
@@ -116,8 +127,8 @@ def main(args: Any) -> int:
         except (ValueError, OSError) as e:
             print(f"{path}: {e}")
             continue
-        plays += of(s, Path(path).name)
-        makes += s.rec.makes()
+        plays += of(s, Path(path).name, numbers)
+        makes += s.rec.makes(numbers)
     seen: set[tuple[str, int]] = set()  # (a run saved by itself is in its boot's recording too)
     once = [p for p in sorted(plays, key=lambda p: not p["source"].startswith("rec-card")) if (k := (p["trick"], p["boot"], p["t_us"])) not in seen and not seen.add(k)]
     if args.json:

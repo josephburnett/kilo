@@ -11,10 +11,10 @@
 // What this one does, from STAND (or SIT: up to STAND first, and back down at the end), like a cat that
 // leans away before it lifts the leg:
 // 1. the weight onto the three feet that stay down: the least body shift fore and aft and roll (roll costing
-//    kRollCost) that puts the centre of mass kPeeMarginMm inside the triangle of the two front feet and the
+//    pee.roll_cost) that puts the centre of mass pee.margin_mm inside the triangle of the two front feet and the
 //    left hind foot, with the right hind already where it will be lifted; held until the servos have it;
-// 2. the right hind foot just off the floor where it stood (kPeeOffMm), slowly, then up and out to the side
-//    of his belly (the original's raised pose, kPeeShoulder and kPeeKnee): with the lean the right side is up,
+// 2. the right hind foot just off the floor where it stood (pee.off_mm), slowly, then up and out to the side
+//    of his belly (the original's raised pose, pee.shoulder_deg and pee.knee_deg): with the lean the right side is up,
 //    so the leg shows lifted to the side; the head turned back toward it, the tail up;
 // 3. held, the tail twitching `twitches` times (the loop);
 // 4. the foot down where it was, the weight back, STAND (and SIT if he started sitting).
@@ -36,28 +36,17 @@
 namespace kilo {
 namespace engine {
 
-constexpr real kPeeMarginMm = kBuilt.loops.pee.margin_mm;  // the weight inside the three feet while the leg is up: the paw's 7 and
-                                   // the model's 3 mm of doubt about the centre of mass
-constexpr int kPeeShoulder = kSpec.loops.pee.shoulder_deg;   // the lifted leg: the original's raised pose (its row 2), thigh forward and
-constexpr int kPeeKnee = kSpec.loops.pee.knee_deg;        // up beside the belly, the lower leg straight out
-constexpr real kPeeOffMm = kBuilt.loops.pee.off_mm;     // first just off the floor where it stood
-constexpr int kPeeTail = kSpec.loops.pee.tail_deg;       // the tail up (degrees)
-constexpr int kPeeTwitch = kSpec.loops.pee.twitch_deg;     // ...and twitching this much
-constexpr int kPeePan = kSpec.loops.pee.pan_deg;       // the head turned back toward the leg (degrees; the player mirrors it)
-constexpr real kPeeTempoMin = kBuilt.loops.pee.tempo_min;
-constexpr real kPeeTempoMax = kBuilt.loops.pee.tempo_max;
-constexpr int kPeeTwitchesMax = kSpec.loops.pee.twitches_max;
-
+// The numbers of the move: [loops.pee] (m.pee).
 struct PeeGoal {
   real tempo = 1;           // 0.5..2: the trick's moves this many times as fast
-  int twitches = 2;         // 1..kPeeTwitchesMax
+  int twitches = 2;         // 1..pee.twitches_max
   Start from;               // STAND or SIT: where he is and goes back to
 };
 
 class Pee {
  public:
   // The trick for the right hind leg; false (why()) when no lean within the limits keeps the weight
-  // kPeeMarginMm inside the three feet, or a pose falls outside a leg's reach.
+  // pee.margin_mm inside the three feet, or a pose falls outside a leg's reach.
   bool build(const planner::BodyModel& m, const PeeGoal& g);
   const tricks::Trick& trick() const { return trick_; }
   const NotMade& not_made() const { return why_; }

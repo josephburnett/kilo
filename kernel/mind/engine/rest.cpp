@@ -23,7 +23,6 @@ using planner::radians;
 namespace {
 
 const int8_t kLimits[16][2] = KILO_JOINT_LIMITS_INIT;
-constexpr real kTouchMm = kBuilt.loops.foresee.touch_mm;  // a point this close to the floor touches it
 constexpr int kMaxTopples = 40;
 
 const char* const kNames[kPoints] = {
@@ -267,7 +266,7 @@ real applied_played(const BodyModel& m, Servos s, int k, real a, bool mirror) {
 
 TravelCut travel_cut(const BodyModel& m, Servos s, const tricks::Trick& t, bool mirror) {
   TravelCut c;
-  real worst = kTravelSlackDeg;
+  real worst = m.foresee.travel_slack_deg;
   for (int f = 0; f < t.n_frames; f++) {
     for (int k = 0; k < kJoints; k++) {
       int8_t v = t.frames[f].ang[k];
@@ -364,7 +363,7 @@ Rest rest(const BodyModel& m, Servos s, const Joints& j, const Rest* from) {
     int n = 0;
     touch = 0;
     for (int i = 0; i < kPoints; i++)
-      if (W[i].z - rad[i] <= kTouchMm) {
+      if (W[i].z - rad[i] <= m.foresee.touch_mm) {
         touch |= 1u << i;
         // (two body points never coincide on the floor)
         pts[n++] = {W[i].x, W[i].y, (int8_t)i};
@@ -507,11 +506,11 @@ LegLoad leg_load(const BodyModel& m, Servos s, const Joints& j, const Rest& r, b
     out.clear_mm = m_min(out.clear_mm, mul(r.R, P[kFootLF + leg]).z - rad[kFootLF + leg] - floor);
     out.clear_mm = m_min(out.clear_mm, mul(r.R, P[kKneeLF + leg]).z - rad[kKneeLF + leg] - floor);
   }
-  // what shares his weight: the points on the floor, and those within kShareMm of it (the legs give that
+  // what shares his weight: the points on the floor, and those within foresee.share_mm of it (the legs give that
   // much under load, so a foot the rigid rest finder has a hair off the floor still carries)
   uint32_t near = r.contacts;
   for (int i = 0; i < kPoints; i++)
-    if ((kMayCarry >> i & 1) && mul(r.R, P[i]).z - rad[i] - floor <= kShareMm) near |= 1u << i;
+    if ((kMayCarry >> i & 1) && mul(r.R, P[i]).z - rad[i] - floor <= m.foresee.share_mm) near |= 1u << i;
   uint32_t mine = (1u << (kFootLF + a)) | (1u << (kFootLF + b));
   if ((near & mine) == 0) return out;
   V3 c = mul(r.R, com(m, s, j));
@@ -566,7 +565,7 @@ real support_margin(const BodyModel& m, Servos s, const Joints& j, const Rest& r
   HullPt pts[kPoints], poly[kPoints];
   int n = 0;
   for (int i = 0; i < kPoints; i++)
-    if ((r.contacts >> i & 1) || ((kMayCarry >> i & 1) && W[i].z - rad[i] - floor <= kShareMm))
+    if ((r.contacts >> i & 1) || ((kMayCarry >> i & 1) && W[i].z - rad[i] - floor <= m.foresee.share_mm))
       pts[n++] = {W[i].x, W[i].y, (int8_t)i};
   V3 c = mul(r.R, com(m, s, j));
   int np = hull(pts, n, poly);
@@ -620,7 +619,7 @@ Room tilt_room(const BodyModel& m, Servos s, const Joints& j, const Rest& r) {
   HullPt pts[kPoints], poly[kPoints];
   int n = 0;
   for (int i = 0; i < kPoints; i++)
-    if ((r.contacts >> i & 1) || ((kMayCarry >> i & 1) && W[i].z - rad[i] - floor <= kShareMm))
+    if ((r.contacts >> i & 1) || ((kMayCarry >> i & 1) && W[i].z - rad[i] - floor <= m.foresee.share_mm))
       pts[n++] = {W[i].x, W[i].y, (int8_t)i};
   V3 c = mul(r.R, com(m, s, j));
   int np = hull(pts, n, poly);
@@ -651,7 +650,7 @@ Room tilt_room(const BodyModel& m, Servos s, const Joints& j, const Rest& r) {
 real landed_room(const BodyModel& m, Servos s, const Joints& j, const Rest& r, const Room& room, int way) {
   if (room.tip[way] <= 0) return -1;
   real T[3][3];
-  tip_turn(way, room.tip[way] + kTipPastDeg, T);
+  tip_turn(way, room.tip[way] + m.foresee.tip_past_deg, T);
   Rest t = r;
   matmul(T, r.R, t.R);
   Rest end = rest(m, s, j, &t);
@@ -788,9 +787,9 @@ void follow_sample(const BodyModel& m, Servos s, const Joints& a, const Joints& 
   *cur = rest(m, s, j, cur);
   along->add(*cur);
   // (support_margin() counts more supports than the rigid rest: never less than its margin; the hull only
-  // where that is under kEdgeMm)
+  // where that is under watch.com_uncertain_mm)
   if (cur->topples == 0)
-    along->share_margin = m_min(along->share_margin, cur->margin >= kEdgeMm ? cur->margin : support_margin(m, s, j, *cur));
+    along->share_margin = m_min(along->share_margin, cur->margin >= m.watch.com_uncertain_mm ? cur->margin : support_margin(m, s, j, *cur));
   along->add_load(worst_load(m, s, j, *cur));
 }
 

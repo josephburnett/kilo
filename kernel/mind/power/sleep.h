@@ -4,17 +4,17 @@
 //               reflex off too: he is inert) as soon as he lies still after
 //               the remote's A7: the remote's own A7 action (its planned
 //               stop, then REST) is done, the body is in no moving mode, and
-//               kLimpSettleUs have passed with nothing moving. A laptop
+//               limp_ms have passed with nothing moving. A laptop
 //               connected or asking does not hold this back. The body keeps
 //               running: its 50 Hz loop, the IMU, the IR receiver (keys
 //               still arrive as EVENT IR_KEY), TELEMETRY at 25/s (the battery
 //               trend comes from it), the link watchdog (the mind's heartbeat
 //               keeps going). He stays limp until a key that moves him.
-//   the Pi      if then nothing happens for kSleepAfterUs (no key, no laptop
+//   the Pi      if then nothing happens for after_ms (no key, no laptop
 //               connected or asking, nothing moving), the lowest power state
 //               from which the remote and the laptop still wake him: the
 //               platform's main loop idles between passes (Circle: wfi and
-//               one pass per kSleepLoopUs instead of a busy 1 ms loop; the
+//               one pass per loop_ms instead of a busy 1 ms loop; the
 //               loop reads asleep()); the ACT LED off but a blink every 5 s;
 //               the Ethernet PHY in its energy-detect power-down while no
 //               cable is in (below). A laptop needs the full-speed loop, so
@@ -22,7 +22,7 @@
 //               off is listed in kernel/src/power.h.
 //
 // He also goes to sleep on his own: awake, lying in REST with the servos
-// powered (Activity::lying_rest), and kIdleSleepUs with no remote key at
+// powered (Activity::lying_rest), and idle_ms with no remote key at
 // all, nothing busy, the body in no moving mode and no laptop holding the
 // body (a laptop merely connected or polling does not count): exactly as
 // after A7, Drowsy with the servos off at once. A standing Kilo is never
@@ -30,10 +30,10 @@
 //
 // States:
 //
-//   Awake    the default; A7 (a remote key the mind acts on), or kIdleSleepUs
+//   Awake    the default; A7 (a remote key the mind acts on), or idle_ms
 //            lying idle in REST -> Drowsy
 //   Drowsy   A7 stands: the servos go off once he lies still (above), and
-//            kSleepAfterUs of nothing happening are counted. Any activity
+//            after_ms of nothing happening are counted. Any activity
 //            restarts the count: a key that does nothing (C1, A1 when off,
 //            a held key's repeats, another remote's key, C7), a laptop
 //            connecting or sending a request, a
@@ -67,8 +67,8 @@
 // network stays up (the laptop fetches recordings over the cable). With no
 // link the PHY goes to its energy-detect power-down, where it wakes by
 // itself when a cable brings a signal; because a laptop's port may be in
-// the same mode (two such ports never see each other), every kNetRecheckUs
-// the PHY is fully on for kNetLookUs, sending link pulses. A link found
+// the same mode (two such ports never see each other), every net_every_ms
+// the PHY is fully on for net_look_ms, sending link pulses. A link found
 // keeps it on. Waking puts it back to normal.
 //
 // Off (set_enabled(false), KILO_LIGHT_SLEEP=0): none of it, the servo part
@@ -92,17 +92,9 @@
 namespace kilo {
 namespace power {
 
-constexpr uint64_t kSleepAfterUs = ms_to_us(kSpec.loops.sleep.after_ms);   // A7, then nothing for this long: light sleep
-// After A7, nothing moving for this long: the servos off. The remote's REST is a 0.5 s move
-// (SET_POSTURE's default POSTURE_TICKS, 25 ticks of 20 ms), the body's own REST 1 s
-// (REST_MOVE_TICKS, 50 ticks); the servos need a moment more to arrive.
-constexpr uint64_t kLimpSettleUs = ms_to_us(kSpec.loops.sleep.limp_ms);
-constexpr uint64_t kIdleSleepUs = ms_to_us(kSpec.loops.sleep.idle_ms);   // awake, lying in REST with nothing happening this long: as after A7
-constexpr uint32_t kSleepLoopUs = ms_to_us(kSpec.loops.sleep.loop_ms);       // the platform loop's period asleep (awake: 1 ms)
-constexpr uint64_t kNetRecheckUs = ms_to_us(kSpec.loops.sleep.net_every_ms);   // asleep with no link: a look for one this often
-constexpr uint64_t kNetLookUs = ms_to_us(kSpec.loops.sleep.net_look_ms);       // ... the PHY fully on this long
-constexpr uint64_t kFlushWaitUs = ms_to_us(kSpec.loops.sleep.save_wait_ms);    // the card saver's save before sleep: waited for at most this long
-constexpr uint64_t kSocPeriodUs = ms_to_us(kSpec.loops.sleep.soc_every_ms);    // the SoC's clock and temperature read this often
+// Its numbers are [loops.sleep]. limp_ms, how long nothing moves after A7 before the servos go off: the remote's REST is
+// a 0.5 s move (SET_POSTURE's default POSTURE_TICKS), the body's own 1 s (REST_MOVE_TICKS); the servos need a moment more
+// to arrive.
 
 enum class State : uint8_t { Awake = 0, Drowsy = 1, Asleep = 2 };
 const char* state_name(State s);
@@ -155,7 +147,8 @@ class Sleep {
   // LIMP is asked of the request path (request/request.h) as Sleep's; what wakes him from it is the key's own
   // move (intent/intent.h).
   // battery: Kilo's (Kilo::now.battery), whose voltage's trend is kept here, by power state.
-  Sleep(SerialLink& link, request::Requests& requests, Clock& clock, Log& log, const Battery& battery);
+  Sleep(SerialLink& link, request::Requests& requests, Clock& clock, Log& log, const Battery& battery,
+        const ModelNumbers::Loops::Sleep& n);  // (n outlives it)
   // Off (the default): it only keeps the battery trend; A7 is just rest, no limp.
   void set_enabled(bool on) { enabled_ = on; }
   bool enabled() const { return enabled_; }
@@ -170,8 +163,8 @@ class Sleep {
 
   State state() const { return state_; }
   bool asleep() const { return state_ == State::Asleep; }
-  // The platform loop's period now: kSleepLoopUs asleep, 0 (its own) otherwise.
-  uint32_t loop_period_us() const { return asleep() ? kSleepLoopUs : 0; }
+  // The platform loop's period now: loop_ms asleep, 0 (its own) otherwise.
+  uint32_t loop_period_us() const { return asleep() ? (uint32_t)ms_to_us(num_.loop_ms) : 0; }
   Net net() const { return net_; }
   const BatteryTrend& trend() const { return trend_; }
   uint32_t sleeps() const { return sleeps_; }
@@ -193,6 +186,7 @@ class Sleep {
   void metric_line(uint32_t i, char* out, uint32_t n) const;
 
  private:
+  const ModelNumbers::Loops::Sleep& num_;
   void set_state(State s, uint64_t now);
   void enter(uint64_t now);
   void wake(State to, const char* why, uint64_t now);

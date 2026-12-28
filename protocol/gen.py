@@ -30,7 +30,6 @@ from __future__ import annotations
 
 import argparse
 import fcntl
-import fnmatch
 import hashlib
 import json
 import math
@@ -556,7 +555,7 @@ def learned_numbers(spec: dict) -> list[str]:
 
 def sets(row: dict, number: str) -> bool:
     """Whether a learning stage sets the number: named whole, by its table, or with * for a part of a name."""
-    return any(fnmatch.fnmatchcase(number, p) or number.startswith(p + ".") for p in row.get("sets", ()))
+    return kilo_spec.named(number, row.get("sets", ()))
 
 
 def check_learning(spec: dict) -> None:
@@ -1075,7 +1074,7 @@ MODEL_TABLES = {
     "camera": {"hidden_left_pct": 0, "hidden_bottom_pct": 0},
     "camera_motion": {"cols": 0, "rows": 0, "search_pct": 0, "search_deg": 0, "search_turns": 0, "contrast_min": 0,
                       "texture_min": 0, "match_pct": 0, "agree_width_pct": 0, "blocks": 2, "fit_pct": 2, "margin_pct": 2,
-                      "agree_pct": 2, "lead_pct": 2},
+                      "agree_pct": 2, "lead_pct": 2, "rival_px": 0, "refine_px": 0, "group_min": 0, "proposals": 0, "align_rounds": 0},
     "travel": {"walk_ground_frac": 0, "trot_ground_frac": 0, "crawl_ground_frac": 0, "walk_steer_frac": 0,
                "trot_steer_frac": 0, "crawl_steer_frac": 0, "walk_turn_frac": 0, "trot_turn_frac": 0, "crawl_turn_frac": 0, "walk_yaw_dps": 0, "trot_yaw_dps": 0,
                "crawl_yaw_dps": 0, "walk_turn_yaw_dps": 0, "trot_turn_yaw_dps": 0, "crawl_turn_yaw_dps": 0,
@@ -1094,11 +1093,6 @@ def model_flat(md: dict) -> list[tuple[str, object]]:
 # of recordings (their thresholds are no part of the mind). Everything else reads the Numbers (kilo_model.h).
 BOARD_MODEL = ("SERVO_CZP", "SERVO_A2P_X1000", "SERVO_B_US")
 LAPTOP_LOOPS = ("card", "wall", "travel", "pack", "plays", "held", "rock", "fit")
-# The numbers that size memory: the code has them when it is built, so a run on other numbers cannot change them.
-SIZES = ("loops.walk.weight_horizon_ticks", "loops.feed.clock_window_frames", "loops.feed.clock_behind_ticks", "loops.feed.clock_reset_frames",
-         "loops.battery.trend_sample_s", "loops.battery.trend_samples", "loops.battery.trend_min_samples", "loops.battery.trend_settle_s",
-         "loops.battery.trend_segments", "model.servo.load_levels_kgcm", "model.camera_motion.cols",
-         "model.camera_motion.rows", "model.camera_motion.search_pct")
 
 
 def loops_flat(spec: dict, only: tuple[str, ...] | None = None) -> list[tuple[str, object]]:
@@ -1721,6 +1715,37 @@ def rests_on(spec: dict, key: str) -> str:
     return say
 
 
+def built_in(spec: dict) -> dict[str, str]:
+    """The numbers another run of the same code cannot be given, each with why ([built_in] in standing.toml): its key, or a
+    table's. Every number there is one of the model's, and so is every number that has no field in kilo_model.h."""
+    table, keys = spec["built_in"], set(numbers(spec))
+    if lost := [k for k in table if k not in keys and not any(n.startswith(k + ".") for n in keys)]:
+        raise SpecError(f"built_in: of no number: {', '.join(lost)}")
+    fields: set[str] = set()
+
+    def walk(d: dict, at: str) -> None:
+        for k, v in d.items():
+            walk(v, f"{at}{k}.") if isinstance(v, dict) else fields.add(at + k)
+
+    walk(number_tables(spec), "")
+    if lost := [n for n in keys - fields if at_or_above(table, n) is None]:
+        raise SpecError(f"built_in: no code can be given {', '.join(sorted(lost)[:5])}: say in [built_in] why")
+    return table
+
+
+def on_the_laptop(spec: dict) -> dict[str, str]:
+    """[on_the_laptop], every line of it of a chosen number."""
+    table, said = spec["on_the_laptop"], standings(spec)
+    if lost := [k for k in table if not any(w == "CHOSEN" and kilo_spec.named(n, [k]) for n, (w, _) in said.items())]:
+        raise SpecError(f"on_the_laptop: of no chosen number: {', '.join(lost)}")
+    return table
+
+
+def at_or_above(table: dict, key: str) -> str | None:
+    """The longest key of ``table`` that is the number's own or a table's it is in."""
+    return max((k for k in table if key == k or key.startswith(k + ".")), key=len, default=None)
+
+
 def standings(spec: dict) -> dict[str, tuple[str, str]]:
     """Where each number is from: its key -> (a word of STANDINGS, the text). [model]'s are in [model.about], [sources]'
     in their `says`, the rest in [standing]: there a key says it of a number or of a whole table, the longest that
@@ -1737,7 +1762,7 @@ def standings(spec: dict) -> dict[str, tuple[str, str]]:
             if text.startswith(("UNMEASURED: ", "NONE: ")):  # (the number is 0: check_sources)
                 text = "CHOSEN: 0 until it is measured: " + text.split(": ", 1)[1] + " (item 55)"
         else:
-            at = max((k for k in table if key == k or key.startswith(k + ".")), key=len, default=None)
+            at = at_or_above(table, key)
             if at is None:
                 raise SpecError(f"{key}: a number without a standing: say in [standing] where it is from")
             used.add(at)
@@ -1760,8 +1785,6 @@ def gen_model_h(spec: dict) -> str:
     spec's, a struct per table, a row of an array of tables under its name; and each(f), which hands f the
     spec's key and the field of every one. Code handed a Numbers can be run on other numbers (the laptop over a
     recording); code that reads a macro of kilo_protocol.h cannot."""
-    if set(SIZES) - set(numbers(spec)):
-        raise SpecError(f"SIZES: no number {', '.join(sorted(set(SIZES) - set(numbers(spec))))}")
     tables = number_tables(spec)
     # a number of [model] is the planner's real; elsewhere an integer is an integer
     fields: list[str] = []
@@ -1812,10 +1835,11 @@ def gen_model_h(spec: dict) -> str:
         "// Real: the planner's (planner/fmath.h), float on Kilo.", "template <class Real>", "struct Numbers {", *fields, "",
         "  // Every number: f(the spec's key, the field), an array as one field.", "  template <class F>",
         "  constexpr void each(F&& f) {", *calls, "  }", "",
-        "  // The ones that size memory: the code has them when it is built, another value given at a run is not heard.",
-        "  static constexpr const char* kSizes[] = {" + ", ".join(f'"{k}"' for k in SIZES) + "};", "};", "",
+        "  // The numbers (or whole tables) the code has when it is built, and why: another value given at a run is not heard.",
+        "  struct BuiltIn {", "    const char* key;", "    const char* why;", "  };", "  static constexpr BuiltIn kBuiltIn[] = {",
+        *(f'      {{"{k}", "{why}"}},' for k, why in built_in(spec).items()), "  };", "};", "",
         "// The mind's stages work on the numbers as the spec writes them.", "using ModelNumbers = Numbers<double>;",
-        "// The spec's own, for what sizes memory, and for what is asked where there is no body to ask.",
+        "// The spec's own, for what is built in (above) and where no other numbers are given.",
         "inline constexpr ModelNumbers kSpec{};", "",
         "}  // namespace kilo", "", "#endif", ""])
 
@@ -2434,6 +2458,9 @@ def gen_py_shared(spec: dict, w) -> None:
         w(f"MODEL_{k} = {tuple(v)!r}" if isinstance(v, list) else f"MODEL_{k} = {v!r}")
     w("# Where every number of the model is from (kilo.numbers): its key -> (the word, the text).")
     w("STANDINGS: dict[str, str] = {" + ", ".join(f"{k!r}: {v!r}" for k, v in STANDINGS.items()) + "}")
+    w("# ... which of the chosen ones need no run of his, and which no replay can be given ([on_the_laptop], [built_in]).")
+    w(f"ON_THE_LAPTOP: dict[str, str] = {on_the_laptop(spec)!r}")
+    w(f"BUILT_IN: dict[str, str] = {built_in(spec)!r}")
     w("STANDING: dict[str, tuple[str, str]] = {")
     for k, v in standings(spec).items():
         w(f"    {k!r}: {v!r},")

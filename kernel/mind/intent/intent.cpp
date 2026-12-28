@@ -57,7 +57,7 @@ bool Intent::be(State goal, int8_t balance, const char* who, const char** why, p
   bool again = active() && goal == goal_;
   goal_ = goal;
   balance_ = balance == 1;
-  tempo_ = planner::clamp(tempo, engine::kPostureTempoMin, engine::kPostureTempoMax);
+  tempo_ = planner::clamp(tempo, model_.change.tempo_min, model_.change.tempo_max);
   format(who_, sizeof who_, "%s", who != nullptr ? who : "");
   if (get_up) get_up_ = true;
   if (again) return true;  // the same goal while it is on its way: nothing new
@@ -234,7 +234,7 @@ void Intent::planned(engine::PlanState ps, uint64_t now) {
   if (from_calib_) {
     // out of the calibration pose the board takes no pose of ours: its own change, every joint at once. The
     // model has followed that way too, and it goes only if it keeps him on his feet
-    if (posture_.way().direct_margin() < engine::kPostureMarginMm) {
+    if (posture_.way().direct_margin() < model_.change.margin_mm) {
       give_up(from_, "the board's own way out of the calibration pose tips him");
       return;
     }

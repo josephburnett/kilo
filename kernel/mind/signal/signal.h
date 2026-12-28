@@ -21,7 +21,7 @@
 //      refused, the battery too low for it; red: failed or gave up). One at a
 //      time; one more may wait (the newer replaces
 //      it). Once he is ready a one-shot starts only while the guard is green
-//      and is dropped if that has not happened within kWaitUs (before, at
+//      and is dropped if that has not happened within wait_ms (before, at
 //      once: a refused or failed card flash);
 //   5. not ready yet (no Signal::Ready since power-on): dark. Ready is the
 //      Mind's (Mind::ready_step()): the body alive and its attitude to be believed, the boot-time card flash
@@ -39,7 +39,7 @@
 // show (or when the link's goal is not it: a laptop set another), plus the
 // link's own 5 Hz refresh. The body skips a SET_EYES that
 // arrives while an echo is being timed (up to 25 ms in every 80, body/src/
-// hal/eyes.h); so a change is sent again kRepeatUs and 2 x kRepeatUs later,
+// hal/eyes.h); so a change is sent again repeat_ms and 2 x repeat_ms later,
 // so that a quick flash is not lost or stretched to the next refresh.
 #ifndef KILO_MIND_SIGNAL_SIGNAL_H
 #define KILO_MIND_SIGNAL_SIGNAL_H
@@ -67,7 +67,7 @@ const char* signal_name(Signal s);
 // The sound for s (sound/ names), or null for none.
 const char* signal_sound(Signal s);
 
-// One SET_EYES: the LED mask and the colour.
+// One look: the LED mask and the colour.
 struct Look {
   uint8_t mask, r, g, b;
 };
@@ -75,17 +75,17 @@ bool same(const Look& a, const Look& b);
 // "green", "white", "off", ... for the log and the tests ("other" for anything else).
 const char* look_name(const Look& l);
 
-constexpr uint8_t kLevel = guard::kEyeLevel;  // every colour's channels at this level
-constexpr uint8_t kAll = 0x3F;                // all six LEDs
+constexpr uint8_t kAll = 0x3F;  // all six LEDs
+// The colours, each channel in thirds of the eyes' level ([loops.eyes] level).
 constexpr Look kOff = {kAll, 0, 0, 0};
-constexpr Look kGreen = {kAll, 0, kLevel, 0};
-constexpr Look kBlue = {kAll, 0, 0, kLevel};
-constexpr Look kRed = {kAll, kLevel, 0, 0};
-constexpr Look kOrange = {kAll, kLevel, guard::kOrangeGreen, 0};
-constexpr Look kWhite = {kAll, kLevel, kLevel, kLevel};
-constexpr Look kPurple = {kAll, kLevel, 0, kLevel};
-constexpr Look kDimGreen = {kAll, 0, kLevel / 3, 0};  // light sleep's blink
-constexpr Look kDimCyan = {kAll, 0, kLevel / 3, kLevel / 3};  // maintenance
+constexpr Look kGreen = {kAll, 0, 3, 0};
+constexpr Look kBlue = {kAll, 0, 0, 3};
+constexpr Look kRed = {kAll, 3, 0, 0};
+constexpr Look kOrange = {kAll, 3, 1, 0};
+constexpr Look kWhite = {kAll, 3, 3, 3};
+constexpr Look kPurple = {kAll, 3, 0, 3};
+constexpr Look kDimGreen = {kAll, 0, 1, 0};  // light sleep's blink
+constexpr Look kDimCyan = {kAll, 0, 1, 1};   // maintenance
 
 // What the eyes show when no one-shot plays.
 struct State {
@@ -98,36 +98,31 @@ struct State {
 
 class EyeLanguage {
  public:
-  static constexpr uint64_t kFlashOnUs = ms_to_us(kSpec.loops.eyes.flash_on_ms);   // a quick flash: on ...
-  static constexpr uint64_t kFlashOffUs = ms_to_us(kSpec.loops.eyes.flash_off_ms);  // ... then off
-  static constexpr int kFlashes = kSpec.loops.eyes.flashes;
-  static constexpr uint64_t kWaitUs = ms_to_us(kSpec.loops.eyes.wait_ms);     // a one-shot waits at most this long for the guard's green
-  static constexpr uint64_t kBusyHalfUs = ms_to_us(kSpec.loops.eyes.busy_half_ms);  // busy: half a second on, half a second off
-  static constexpr uint64_t kSleepEveryUs = ms_to_us(kSpec.loops.eyes.sleep_every_ms);  // light sleep: a blink every 5 s ...
-  static constexpr uint64_t kSleepBlinkUs = ms_to_us(kSpec.loops.eyes.sleep_blink_ms);   // ... this long
+  explicit EyeLanguage(const ModelNumbers::Loops::Eyes& n) : num_(n) {}  // (n outlives it)
 
   // A signal at now: a one-shot (Done .. Saved) queues; Flashing holds steady white until the next
   // signal; Ready ends the dark of power-on for good; GuardRed changes nothing here.
   void show(Signal s, uint64_t now);
   // What the eyes show at now (advances the one-shots: call it every pass).
   Look look(const State& st, uint64_t now);
-  // How long a one-shot takes.
-  static uint64_t length(Signal s);
+  // How long a one-shot takes ([loops.eyes]).
+  uint64_t length() const;
 
   bool flashing() const { return flashing_; }
   bool ready() const { return ready_; }
   bool playing() const { return playing_.used && playing_.started; }
   uint32_t asked(Signal s) const { return asked_[(int)s]; }  // times show() was given it
   uint32_t shown() const { return shown_; }      // one-shots that started
-  uint32_t dropped() const { return dropped_; }  // one-shots never shown (the guard not green for kWaitUs, replaced)
+  uint32_t dropped() const { return dropped_; }  // one-shots never shown (the guard not green for wait_ms, replaced)
 
  private:
+  const ModelNumbers::Loops::Eyes& num_;
   struct Shot {
     bool used, started;
     Signal s;
     uint64_t asked, start;
   };
-  static Look frame(Signal s, uint64_t t);  // a one-shot t after its start
+  Look frame(Signal s, uint64_t t) const;  // a one-shot t after its start
   Shot playing_ = {}, waiting_ = {};
   bool flashing_ = false;
   bool ready_ = false;
@@ -138,14 +133,14 @@ class EyeLanguage {
 // Sends what EyeLanguage::look() says as the SET_EYES goal.
 class EyeDriver {
  public:
-  static constexpr uint64_t kRepeatUs = 40000;  // a change goes out again this much later, twice
-  explicit EyeDriver(SerialLink& link) : link_(link) {}
+  EyeDriver(SerialLink& link, const ModelNumbers::Loops::Eyes& n) : num_(n), link_(link) {}  // (n outlives it)
   // Every pass. driven: the body takes SET_EYES (HELLO caps EYES); else nothing is sent.
   void poll(const Look& l, bool driven, uint64_t now);
   const Look& sent() const { return sent_; }
   uint32_t changes() const { return changes_; }
 
  private:
+  const ModelNumbers::Loops::Eyes& num_;
   SerialLink& link_;
   bool has_ = false;
   Look sent_ = {};

@@ -22,6 +22,8 @@ using namespace kilo::measure;
 
 namespace {
 
+static const planner::BodyModel kBody;  // Kilo's body: the (frozen) model as built
+
 // ---- the script against the model ---------------------------------------------------------------
 struct Tick {
   Pose pose;
@@ -33,10 +35,8 @@ struct Tick {
 
 // The script on the frozen model, tip (an experiment, a tick into its step `phase`) told as Measure tells it.
 std::vector<Tick> played(const char* tip_exp = nullptr, const char* phase = "", uint32_t at = 0) {
-  static const planner::BodyModel m;
-  const Step* st;
-  steps(&st);
-  Script s;
+  static const planner::BodyModel& m = kBody;
+  Script s(m);
   std::vector<Tick> out;
   Tick t;
   bool first;
@@ -51,7 +51,7 @@ std::vector<Tick> played(const char* tip_exp = nullptr, const char* phase = "", 
     }
     t.rest = rigid_rest(m, x, z, prev, &t.support);
     prev = t.support;
-    const Step& now = st[t.step];
+    const Step& now = s.at(t.step);
     if (tip_exp != nullptr && !std::strcmp(kExperimentTable[now.exp].name, tip_exp) && !std::strcmp(now.phase, phase) &&
         t.into == at)
       CHECK(s.tip((uint32_t)out.size()));
@@ -62,18 +62,18 @@ std::vector<Tick> played(const char* tip_exp = nullptr, const char* phase = "", 
 
 void test_script() {
   const planner::BodyModel m;
-  CHECK(std::fabs(m.stance_height(KILO_GAIT_STANCE_H_256) - kHomeZ) < (real)0.5);
-  const Step* st;
-  int n = steps(&st);
+  CHECK(std::fabs(m.stance_height(KILO_GAIT_STANCE_H_256) - home_z(m)) < (real)0.5);
+  const Script s(m);
+  const int n = s.steps();
   std::vector<Tick> all = played();
-  CHECK(all.size() == max_ticks() && all.back().step == n - 1);
+  CHECK(all.size() == s.max_ticks() && all.back().step == n - 1);
   int sweeps = 0;
   for (size_t i = 1; i < all.size(); i++) {
     CHECK(all[i].step == all[i - 1].step || (all[i].step == all[i - 1].step + 1 && all[i].into == 0));
     for (int k = 0; k < 4; k++) {
       // a sweep creeps, everything else ramps: no foot jumps (a stair is its 6 mm in two ticks, a lift 5 in three)
       int dx = std::abs(all[i].pose.x[k] - all[i - 1].pose.x[k]), dz = std::abs(all[i].pose.z[k] - all[i - 1].pose.z[k]);
-      CHECKF(dx <= (st[all[i].step].kind == StepKind::Sweep ? 1 : 6) && dz <= 6, "tick %zu: %d %d mm", i, dx, dz);
+      CHECKF(dx <= (s.at(all[i].step).kind == StepKind::Sweep ? 1 : 6) && dz <= 6, "tick %zu: %d %d mm", i, dx, dz);
     }
   }
   for (int e = 0; e < kExperiments; e++) {
@@ -82,7 +82,7 @@ void test_script() {
     // each sweep starts on the three feet the lifted one leaves, and ends tipped onto it by what the table says
     const Tick *a = nullptr, *b = nullptr;
     for (const Tick& t : all) {
-      if (st[t.step].exp != e || st[t.step].kind != StepKind::Sweep) continue;
+      if (s.at(t.step).exp != e || s.at(t.step).kind != StepKind::Sweep) continue;
       if (a == nullptr) a = &t;
       b = &t;
     }
@@ -102,20 +102,19 @@ void test_script() {
 }
 
 void test_a_tip_ends_its_sweep() {
-  const Step* st;
-  steps(&st);
+  const Script s(kBody);
   auto sweep = [&](const std::vector<Tick>& all, const char* exp) {
     std::vector<int> x;
     for (const Tick& t : all)
-      if (st[t.step].kind == StepKind::Sweep && !std::strcmp(kExperimentTable[st[t.step].exp].name, exp))
+      if (s.at(t.step).kind == StepKind::Sweep && !std::strcmp(kExperimentTable[s.at(t.step).exp].name, exp))
         x.push_back(t.pose.x[0]);
     return x;
   };
   std::vector<int> whole = sweep(played(), "edge_lf"), cut = sweep(played("edge_lf", "sweep", 30), "edge_lf");
-  CHECK(cut.size() < whole.size() && std::abs(cut.back() - cut[30]) == kTipExtraMm);
+  CHECK(cut.size() < whole.size() && std::abs(cut.back() - cut[30]) == kBody.measure.tip_extra_mm);
   // he tipped as the foot came up: only the last few millimetres are swept
   std::vector<int> up = sweep(played("edge_rf", "lifted", 3), "edge_rf");
-  CHECK(up.size() == (size_t)(kTipExtraMm * kTicksPerMm));
+  CHECK(up.size() == (size_t)(kBody.measure.tip_extra_mm * kBody.measure.ticks_per_mm));
 }
 
 // ---- C5 twice in the whole Mind ---------------------------------------------------------------------------
@@ -211,10 +210,10 @@ void test_full_run() {
   for (int i = 0; i < 1500 && r.measuring(); i++) r.run_ms(100);
   CHECKF(!r.measuring(), "still measuring after 150 s");
   // the body did what the model said: every sweep tipped where the model has its crossing, and ended early
-  uint32_t ticks = r.mind.measure().script().tick();
+  uint32_t ticks = r.mind.measure().script().tick(), most = r.mind.measure().script().max_ticks();
   CHECKF(r.mind.measure().ended_ok() && r.mind.measure().tips() == 8, "%s, %u tips", r.mind.measure().ended(),
          r.mind.measure().tips());
-  CHECKF(ticks < max_ticks() - 500 && ticks * 20 <= 120000, "%u ticks of %u", ticks, max_ticks());
+  CHECKF(ticks < most - 500 && ticks * 20 <= 120000, "%u ticks of %u", ticks, most);
   std::printf("measure: a run on a body that does what the model says: %u ticks (%.1f s), 8 tips\n", ticks,
               ticks * 0.02);
   // the stream: every script tick sent once, in order, 50 Hz TELEMETRY asked for and put back
@@ -234,7 +233,7 @@ void test_full_run() {
   std::vector<Sent> ss = r.body.of(KILO_MSG_SET_STREAM);
   // (the first is the boot reading's, link/body_reading.h); JOINTS and IMU_RAW kept once a second throughout
   CHECK(ss.size() >= 3 && ss[ss.size() - 2].payload[0] == 1 && ss.back().payload[0] == KILO_TELEMETRY_DEFAULT_DIV);
-  for (const Sent& s : ss) CHECK(s.payload[1] == kJointsDiv && s.payload[2] == kImuRawDiv);
+  for (const Sent& s : ss) CHECK(s.payload[1] == kSpec.loops.feed.joints_div && s.payload[2] == kSpec.loops.feed.imu_raw_div);
   // the end: STAND, the balance goal as it was
   const Goal* p = r.goal(KILO_MSG_SET_POSTURE);
   CHECK(p != nullptr && p->payload[1] == KILO_POSTURE_STAND);
@@ -273,9 +272,8 @@ void test_full_run() {
     CHECK(m.run == 1 && m.script == 3 && m.tip_rise == 150 && m.tip_jump == 100 && m.tip_jump_ticks == 8 &&
           m.tip_base_ticks == 10 && m.tip_up_pct == 60 && m.battery_mv > 0 && m.mass > 0);
   }
-  const Step* st;
   const auto steps = r.found<kilo_rec_measure_step_t>(KILO_WALK_RECORD_MEASURE_STEP);
-  CHECK((int)steps.size() == measure::steps(&st) && steps[0].v.step == 0 && steps[0].v.at == 0 &&
+  CHECK((int)steps.size() == r.mind.measure().script().steps() && steps[0].v.step == 0 && steps[0].v.at == 0 &&
         steps[0].text.at(0) == "level" && steps[0].text.at(1) == "level");
   const auto tips = r.found<kilo_rec_measure_tip_t>(KILO_WALK_RECORD_MEASURE_TIP);
   CHECK(tips.size() == 8 && r.found<kilo_rec_measure_base_t>(KILO_WALK_RECORD_MEASURE_BASE).size() == 8);
@@ -450,8 +448,8 @@ void test_tip() {
   for (int i = 0; i < 1500 && r.measuring(); i++) r.run_ms(100);
   CHECK(!r.measuring() && r.mind.measure().ended_ok() && r.mind.measure().tips() == 1);
   CHECK(r.tipped_lf() && r.lifted_pitch() == 0);
-  CHECKF(r.mind.measure().script().tick() < max_ticks() - 100, "%u of %u ticks", r.mind.measure().script().tick(),
-         max_ticks());
+  CHECKF(r.mind.measure().script().tick() < r.mind.measure().script().max_ticks() - 100, "%u of %u ticks", r.mind.measure().script().tick(),
+         r.mind.measure().script().max_ticks());
 }
 
 // A tripod's lean is not a tip: as the foot comes up the scripted body leans 1.8 deg toward it (legs
@@ -494,7 +492,7 @@ void test_lean_is_not_a_tip() {
     } else {
       CHECKF(r.mind.measure().tips() == 0 && r.found<kilo_rec_measure_tip_t>(KILO_WALK_RECORD_MEASURE_TIP).empty() && sweep_ticks >= 235, "%u tips, %u ticks",
              r.mind.measure().tips(), sweep_ticks);
-      CHECK(r.mind.measure().script().tick() == max_ticks());
+      CHECK(r.mind.measure().script().tick() == r.mind.measure().script().max_ticks());
     }
   }
 }

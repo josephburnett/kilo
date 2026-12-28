@@ -15,7 +15,7 @@ posture of the trick last played (protocol 2 recordings), or nothing while a POS
 
 The table counts TELEMETRY, by what was asked (rows) and what the estimate says (columns), over the
 stretches where the answer can be judged: the body IDLE (or LIMP), the same posture asked for at least
-ASKED_S. "Wrong" lists each stretch where a posture was asked and the estimate named another resting state.
+[loops.readers] asked_s. "Wrong" lists each stretch where a posture was asked and the estimate named another resting state.
 
 Then how far his attitude was from the model's own for the posture he was held to be in (POSTURE_ERROR, worked out
 again here on today's model): each still stretch counts once, by its mean; a posture whose error is past what the
@@ -40,8 +40,6 @@ from kilo.planner.model import BodyModel
 from kilo.protocol import kilo_protocol as P
 
 UPRIGHT = ("STANDING", "SITTING", "RESTING")
-STRETCH_MIN = 25  # readings of a still stretch that counts (a second)
-ASKED_S = 3.0   # a posture counts as held once it has been the one asked for this long
 
 
 def _names(call: str) -> tuple[str, ...]:
@@ -94,7 +92,7 @@ class Said:
     @property
     def judged(self) -> bool:
         return (self.mode in (int(P.Mode.IDLE), int(P.Mode.LIMP))
-                and self.t_us - self.asked_us >= ASKED_S * 1e6)
+                and self.t_us - self.asked_us >= P.LOOP_READERS_ASKED_S * 1e6)
 
     @property
     def wrong(self) -> bool:
@@ -166,7 +164,7 @@ class Table:
     def add(self, name: str, s: flight.Stream, rows: list[Said]) -> None:
         for against, still in itertools.groupby(rows, lambda r: r.against if r.judged else None):
             off = np.array([r.off for r in still])
-            if against in UPRIGHT and len(off) >= STRETCH_MIN:
+            if against in UPRIGHT and len(off) >= P.LOOP_READERS_HELD_READINGS:
                 self.errors.setdefault(against, []).append(tuple(off.mean(0).tolist()))
         run = False
         for r in rows:

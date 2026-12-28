@@ -65,7 +65,7 @@ PlanState Makers::go_on(MakeAsk* a, Making* m, uint32_t steps) {
 }
 
 void Makers::ahead(Making* m, uint32_t steps) {
-  if (steps == 0 || !m->ahead()) return;
+  if (steps == 0 || !m->ahead(loop_.body())) return;
   MakeAsk none;
   none.steps = steps;
   loop_.run<streams::MoveMake>(0, 0, m, none);

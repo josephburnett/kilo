@@ -303,6 +303,7 @@ struct kl_bound {
   double usual, most;
 };
 int kl_bounds(const void* r, kl_bound* o, int cap);
+int kl_waits(const void* r, kl_bound* o, int cap);  // each wait of the model to how long what it waits for took (learn/waits.h)
 
 // The plays of a recording, each on the model; its held runs; its held poses.
 int kl_plays(const void* r, const void* pack, int loads, kl_play* o, int cap);  // loads: what they asked of his servos too

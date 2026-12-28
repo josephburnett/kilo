@@ -68,12 +68,8 @@ def replay(recs: Iterable[tuple[int, int, bytes]], numbers: dict[str, float] | N
     the last record: kind None. felt: takes what the mind's detectors felt and saw (each a kc_percept as a dict); owner:
     a kc_owner, who has the body after each record; touched: takes the records of the loop of touch (kind, t_us, payload):
     TOUCH_EXPECTED at each reading, TOUCH_RESIDUAL when its second is full, each PERCEPT."""
-    so, numbers = core.lib(), numbers or {}
-    names = (C.c_char_p * len(numbers))(*(n.encode() for n in numbers))
-    why = C.create_string_buffer(160)
-    run = so.kc_replay_new(names, core.doubles(numbers.values()), len(numbers), why)
-    if not run:
-        raise ValueError(why.value.decode())
+    so = core.lib()
+    run = core.with_numbers(numbers, so.kc_replay_new)
     says, any_, t = core.struct("kc_stages_says")(), False, 0
     sight = [(k, C.create_string_buffer(P.RECORDS[k][0].SIZE)) for k in (R.MOTION, R.BLOCKS)]
     watch = [(k, C.create_string_buffer(P.RECORDS[k][0].SIZE)) for k in WATCH]
@@ -486,7 +482,7 @@ def report_text(r: dict[str, Any], most: int = 20) -> str:
 
 def main(args: argparse.Namespace) -> int:
     try:
-        numbers = {k: float(v) for k, _, v in (s.partition("=") for s in args.set)}
+        numbers = core.set_of(args.set)
         data, missing = flight.read_file(args.file)[1], ""
         try:
             data = pictures.rebuild(data, pictures.Store())

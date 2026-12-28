@@ -2,9 +2,9 @@
 //
 // A pose is the four feet as a POSE gives them (in mm): x mm fore-aft from under the
 // shoulder (+ forward), z mm below it, whole mm. Every pose is the home
-// pose (x 0, z kHomeZ: the body's STANCE) plus a step's offsets; a step
+// pose (x 0, z home_z(): the body's STANCE) plus a step's offsets; a step
 // moves to its offsets (Move, linearly, in integers), holds (Hold) or
-// sweeps the feet's x 1 mm every kTicksPerMm ticks toward its offsets
+// sweeps the feet's x 1 mm every ticks_per_mm ticks toward its offsets
 // (Sweep). A step may also hold the head and the tail (pan, tilt, tail
 // in whole degrees; else the posture's, STAND's 0 0 0). The experiments, in order:
 //
@@ -32,10 +32,10 @@
 //
 // A sweep ends early on a tip (Measure watches TELEMETRY):
 // lifting a foot leans the tripod by itself, so the baseline is the mean of the lifted hold's last
-// kTipBaseTicks, and a tip is the tilt toward the lifted foot kTipRiseDeg above it having risen
-// kTipJumpDeg within kTipJumpTicks. tip() then makes the sweep go on kTipExtraMm past the x of the tick
-// the tip was seen at; kTipUpFraction of the model's tip from the settle hold's tilt during the lifted
-// hold (he tipped as the foot came up) makes the sweep only kTipExtraMm long.
+// tip_base_ticks, and a tip is the tilt toward the lifted foot tip_rise_deg above it having risen
+// tip_jump_deg within tip_jump_ticks. tip() then makes the sweep go on tip_extra_mm past the x of the tick
+// the tip was seen at; tip_up_share of the model's tip from the settle hold's tilt during the lifted
+// hold (he tipped as the foot came up) makes the sweep only tip_extra_mm long.
 #ifndef KILO_MIND_MEASURE_SCRIPT_H
 #define KILO_MIND_MEASURE_SCRIPT_H
 #include <stdint.h>
@@ -44,48 +44,12 @@
 namespace kilo {
 namespace measure {
 
-using planner::kBuilt;
 using planner::real;
 
 constexpr int kScriptVersion = 3;
-constexpr int kHomeZ = (kSpec.gait.stance_h_256 * (kSpec.params.leg_l1_mm + kSpec.params.leg_l2_mm) + 128) / 256;  // STANCE's height, whole mm
-static_assert(kHomeZ == 76, "the script's poses are laid out about it");
-constexpr int kLiftMm = kSpec.loops.measure.lift_mm;           // a lifted foot's height: how far Kilo can tip before the floor catches him
-constexpr int kTicksPerMm = kSpec.loops.measure.ticks_per_mm;       // a sweep's pace (8.3 mm/s)
-constexpr int kTipExtraMm = kSpec.loops.measure.tip_extra_mm;       // a sweep goes on this far past the tip
-constexpr int kTipBaseTicks = kSpec.loops.measure.tip_base_ticks;    // the tip's baseline: the mean of the lifted hold's last ticks
-constexpr real kTipRiseDeg = kBuilt.loops.measure.tip_rise_deg;   // a tip: the tilt toward the lifted foot this far above the baseline
-constexpr real kTipJumpDeg = kBuilt.loops.measure.tip_jump_deg;   // ...and risen this much
-constexpr int kTipJumpTicks = kSpec.loops.measure.tip_jump_ticks;          // ...within this many ticks
-constexpr real kTipUpFraction = kBuilt.loops.measure.tip_up_share;  // tipped as the foot came up: this much of the model's tip from the
-                                            // settle hold's tilt, during the lifted hold
-constexpr int kLiftedTicks = kSpec.loops.measure.lifted_ticks;     // the lifted hold (its lean is data)
-constexpr int kHomeHold = kSpec.loops.measure.home_hold_ticks;        // an experiment's last hold, back at home
-constexpr int kStepPitchMm = kSpec.loops.measure.step_pitch_mm;      // the largest pitch stair: front legs this much shorter, back longer (5.6 deg)
-constexpr int kStepRollMm = kSpec.loops.measure.step_roll_mm;       // the largest roll stair: left legs shorter, right longer (7.0 deg)
-constexpr int kStairHold = kSpec.loops.measure.stair_hold_ticks;       // ticks a stair is held, after its kStairMove ticks of move
-constexpr int kStairMove = kSpec.loops.measure.stair_move_ticks;
-constexpr int kTwistX = kSpec.loops.measure.twist_x_mm;         // the twist steps' feet x: the body 20 mm forward
-constexpr int kSplayPitchMm = kSpec.loops.measure.splay_pitch_mm;     // the splay's pitch (5.6 deg)
-constexpr int kSplayOutMm = kSpec.loops.measure.splay_out_mm;      // front feet this far forward and back feet as far back
-constexpr int kSplayInMm = kSpec.loops.measure.splay_in_mm;       // ...and inward (the RB shoulder's reach)
-constexpr int kRollSweepMm = kSpec.loops.measure.roll_sweep_mm;      // a rolled sweep away from the lifted foot (7.0 deg)
-constexpr int kRollSweepBMm = kSpec.loops.measure.roll_sweep_toward_mm;     // ...and toward it (5.3 deg: deeper leaves the mass too near the side)
-constexpr int kSweepSpanMm = kSpec.loops.measure.sweep_span_mm;     // a sweep starts this far before the model's crossing and ends at most as far past
-constexpr int kRollSpanMm = kSpec.loops.measure.roll_span_mm;      // ...rolled (the feet's reach)
-constexpr int kRbBackMm = kSpec.loops.measure.rb_back_mm;         // edge_rb starts this much further back and ends at kRbMaxX:
-constexpr int kRbMaxX = kSpec.loops.measure.rb_most_mm;          // the RB shoulder's pulse clamp (Kilo's calibration) with RB up
-constexpr int kQuickUpTicks = kSpec.loops.measure.quick_up_ticks;     // a quick lift: kLiftMm up (or down) in 60 ms, a kick for the sway
-constexpr int kQuickHold = kSpec.loops.measure.quick_hold_ticks;       // ...held up this long
-constexpr int kQuickDownHold = kSpec.loops.measure.quick_down_ticks;   // ...and down again this long
-constexpr int kQuickRepeats = kSpec.loops.measure.quick_repeats;     // ...at each place
-constexpr int kQuickNearMm = kSpec.loops.measure.quick_near_mm;     // the places: the feet's x this far on the tripod's side of the crossing
-constexpr int kQuickFarMm = kSpec.loops.measure.quick_far_mm;      // ...and this far
-constexpr int kHeadPanDeg = kSpec.loops.measure.head_pan_deg;      // the head turned this far each way
-constexpr int kTailSwingDeg = kSpec.loops.measure.tail_swing_deg;    // the tail swung this far each way
-constexpr int kHeadMove = kSpec.loops.measure.turn_ticks;        // ...each turn in this many ticks
-constexpr int kHeadHold = kSpec.loops.measure.turn_hold_ticks;        // ...held this long
-constexpr int kHeadRepeats = kSpec.loops.measure.turn_repeats;      // ...each way this many times
+// The numbers of the script and of its watch: [loops.measure] (m.measure).
+// STANCE's height, whole mm: the poses are laid out about it.
+int home_z(const planner::BodyModel& m);
 
 enum class StepKind : uint8_t { Move, Hold, Sweep };
 
@@ -120,14 +84,13 @@ struct Pose {
   int8_t head[3];
 };
 
-// The steps (built once).
-int steps(const Step** out);
-// Ticks of the whole script with no sweep ended early.
-uint32_t max_ticks();
-
 class Script {
  public:
-  Script();
+  explicit Script(const planner::BodyModel& m);  // (which outlives it)
+  // Its steps, and its ticks with no sweep ended early.
+  int steps() const { return n_; }
+  const Step& at(int i) const { return steps_[i]; }
+  uint32_t max_ticks() const;
   void reset();
   // The next tick's pose (and whether it begins its step: a mark); false once over.
   bool next(Pose* out, bool* first);
@@ -151,7 +114,8 @@ class Script {
   uint32_t ticks_of(const Step& s) const;  // of the step under way
   static constexpr int kHistory = 64;
   void begin();
-  const Step* steps_;
+  const planner::BodyModel& m_;
+  Step steps_[kMaxSteps];
   int n_ = 0;
   int i_ = 0;
   uint32_t j_ = 0, t_ = 0;
@@ -171,9 +135,8 @@ class Script {
 };
 
 // The rigid model's rest for feet (xs, zs): all four feet on one plane
-// (within kTouchMm), else the tripod of the tick before (prev) while possible, else the possible
+// (within measure.touch_mm), else the tripod of the tick before (prev) while possible, else the possible
 // tripod with the most margin; *support the feet down.
-constexpr real kTouchMm = (real)0.1;
 planner::Attitude rigid_rest(const planner::BodyModel& m, const real xs[4], const real zs[4], uint8_t prev,
                              uint8_t* support);
 

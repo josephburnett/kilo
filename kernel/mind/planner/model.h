@@ -35,9 +35,8 @@ constexpr real kGmmS2 = (real)9810.0;
 
 // The loads (kg cm) a move's time is counted at (engine/servo_load.h).
 constexpr int kLoadLevels = (int)(sizeof kSpec.model.servo.load_levels_kgcm / sizeof kSpec.model.servo.load_levels_kgcm[0]);
-// The spec's own numbers in the planner's precision, for what sizes memory or has no model to ask.
-inline constexpr Numbers<real> kBuilt{};
-inline constexpr const real (&kLoadLevelsKgcm)[kLoadLevels] = kBuilt.model.servo.load_levels_kgcm;
+inline constexpr Numbers<real>::Model::Servo kServoLevels{};  // (in the planner's precision)
+inline constexpr const real (&kLoadLevelsKgcm)[kLoadLevels] = kServoLevels.load_levels_kgcm;
 
 struct Mass {
   real grams, x, y, z;  // a lumped mass at a point of the body frame
@@ -208,13 +207,25 @@ struct BodyModel {
   int stance_h_256;
   // the board's posture change when nothing says how long (the XFADE_TICKS param's default)
   uint8_t xfade_ticks;
-  // the numbers of the walk's stages, of his getting up and of the pose feed, a table of the spec each ([loops.*], which
-  // says what each is)
+  // the board's own posture change (its POSTURE_TICKS param): a move back to a posture is no quicker
+  int posture_ticks;
+  // the numbers of the walk's stages, of the moves' makers, the rest finder and the predictor, the trick dynamics, the
+  // self-measurement and the pose feed, a table of the spec each ([loops.*], which says what each is)
   Numbers<real>::Loops::Gaits gaits;
   Numbers<real>::Loops::Walk walk;
   Numbers<real>::Loops::Heading heading;
   Numbers<real>::Loops::Righting righting;
   Numbers<real>::Loops::Feed feed;
+  Numbers<real>::Loops::Watch watch;
+  Numbers<real>::Loops::RearUp rear_up;
+  Numbers<real>::Loops::WashFace wash_face;
+  Numbers<real>::Loops::Pee pee;
+  Numbers<real>::Loops::Stretch stretch;
+  Numbers<real>::Loops::Change change;
+  Numbers<real>::Loops::Foresee foresee;
+  Numbers<real>::Loops::Tricks tricks;
+  Numbers<real>::Loops::Sim sim;
+  Numbers<real>::Loops::Measure measure;
 
   real total_g() const;
   V2 hip(int leg) const;  // shoulder axle (x, y) in the body frame

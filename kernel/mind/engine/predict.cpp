@@ -47,7 +47,7 @@ PlanState Predictor::ask(const BodyModel& m, const tricks::Trick& t, bool mirror
   t_ = &t;
   poses_ = poses;
   n_models_ = corners ? kModels : 1;
-  off_mm_ = off_mm;
+  off_mm_ = off_mm = off_mm < 0 ? m.watch.com_uncertain_mm : off_mm;
   have_start_ = from != nullptr;
   if (from != nullptr) start_ = joints_of(*from);
   settled_ = settled && from != nullptr;
@@ -129,7 +129,7 @@ void Predictor::finish(int f, bool back) {
     for (int k = 0; k < kJoints; k++) at.joint[k] = tricks::trick_angle(*t_, (uint8_t)f, (uint8_t)k, mirror_);
     at.at[state::kPitch] = a16(telemetry_pitch(m_[0], r));
     at.at[state::kRoll] = a16(telemetry_roll(m_[0], r));
-    p_.four_feet[f] = r.contacts == kFeet && r.margin >= kBalanceMarginMm;
+    p_.four_feet[f] = r.contacts == kFeet && r.margin >= m_[0].foresee.balance_margin_mm;
     p_.tripod[f] = r.contacts == kHindTripod;
     at.support = support_at(m_[0], r);
     for (int w = 0; w < 4; w++) at.room[w / 2][w % 2] = room[w];
@@ -154,7 +154,7 @@ void Predictor::finish(int f, bool back) {
     }
     if (!(f == 0 && !have_start_)) {
       if (a.drop > p_.drop) p_.drop = a.drop;
-      if (a.drop > kDropMaxMm) rock(v == 0 ? "a topple, mm," : "a topple within the model's uncertainty, mm,", f, a.drop, kDropMaxMm);
+      if (a.drop > m_[0].change.drop_max_mm) rock(v == 0 ? "a topple, mm," : "a topple within the model's uncertainty, mm,", f, a.drop, m_[0].change.drop_max_mm);
     }
   }
   if (!(f == 0 && !have_start_)) {
@@ -177,7 +177,7 @@ void Predictor::finish(int f, bool back) {
 }
 
 // The move into frame f is followed (end_p, end_r: the nominal's TELEMETRY pitch and roll at its end): the
-// sample of its path furthest from the straight line between its ends is the knot, when kKnotDeg or more
+// sample of its path furthest from the straight line between its ends is the knot, when watch.knot_deg or more
 // (not for the loop's way back: the watch draws that move without one); the widening is the most the path
 // departs from the line the watch draws, through the knot.
 void Predictor::knot(int f, bool back, real end_p, real end_r) {
@@ -194,7 +194,7 @@ void Predictor::knot(int f, bool back, real end_p, real end_r) {
       best = i;
     }
   }
-  bool has = !back && best >= 0 && most >= kKnotDeg && path_u_[best] < (real)1;
+  bool has = !back && best >= 0 && most >= m_[0].watch.knot_deg && path_u_[best] < (real)1;
   if (!back) {
     p_.knot_u[f] = 0;
     if (has) {
@@ -308,7 +308,7 @@ PlanState Predictor::plan(uint32_t steps) {
         p_.spread_frame = f;
       }
       // a corner in another stance is a rock, not a wider band (the band stays the nominal's)
-      if (d > kStanceDeg) rock("within the model's uncertainty he rocks onto another stance: degrees off the nominal", f, d, kStanceDeg);
+      if (d > m_[0].foresee.stance_deg) rock("within the model's uncertainty he rocks onto another stance: degrees off the nominal", f, d, m_[0].foresee.stance_deg);
       else wide_ = m_max(wide_, d);
     }
     // the nominal's path, kept for the knot (the end is known once the move is done)
@@ -339,7 +339,7 @@ void Predictor::hold(const Prediction& p) {
 
 void Predictor::take(const BodyModel& m, const Foresee& a) {
   if (a.id != asked_ || state_ == PlanState::None) {
-    ask(m, *a.trick, a.mirror, a.known ? &a.from : nullptr, a.corners, kComUncertainMm, nullptr, a.settled);
+    ask(m, *a.trick, a.mirror, a.known ? &a.from : nullptr, a.corners, kOffByModel, nullptr, a.settled);
     asked_ = a.id;
     steps_ = slices_ = 0;
   }
