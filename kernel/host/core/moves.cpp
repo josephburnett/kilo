@@ -278,7 +278,7 @@ extern "C" int kr_moves(const void* h, kr_move* out, int cap, const char* const*
     CheckAsk c;
     c.trick = t;
     c.speed_q6 = play.speed > 0 ? (uint8_t)play.speed : tricks::kSpeedUnity;
-    c.evidence = limits::spec_evidence();
+    c.evidence = limits::spec_evidence(body->numbers);
     Checked checked;
     auto run = [&] {
       streams::MovePredict::run(*body, a, p.get());

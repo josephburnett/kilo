@@ -470,6 +470,13 @@ void test_the_lag_of_a_walk_is_found_to_a_part_of_a_tick() {
   WalkError e;
   CHECKF(walk_error(planner::BodyModel(), w, &e) && near(e.lag_ms, 2.5 * KILO_TICK_MS, 1) && near(e.offset_roll, 1.5, 0.2) && e.corr > 0.99, "%f %f", e.lag_ms, e.corr);
   CHECK(isnan(walk_lag(planner::BodyModel(), w, 0, 2).at) && near(walk_lag(planner::BodyModel(), w, 0, 10).at, 2.5, 0.05));  // (at the last lag looked at: it may lie beyond)
+  // one that is a whole number of ticks comes out as it is, wherever in his sway the walk begins and ends
+  for (int late = 1; late < 9; late++)
+    for (int n : {90, 287, 400}) {
+      std::vector<WalkReading> v;
+      for (int i = 0; i < n; i++) v.push_back({i, 0, 8 * sin(2 * kPi * (i - late) / 57 + n), 0, 8 * sin(2 * kPi * i / 57 + n), 0, 0});
+      CHECKF(near(walk_lag(planner::BodyModel(), v, 0, 10).at, late, 1e-6), "%f", walk_lag(planner::BodyModel(), v, 0, 10).at);
+    }
   w.resize(10);
   CHECK(!walk_error(planner::BodyModel(), w, &e));
 }

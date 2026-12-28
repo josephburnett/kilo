@@ -18,6 +18,7 @@
 #include "engine/solve.h"
 #include "engine/stretch.h"
 #include "engine/work.h"
+#include "learn/numbers.h"
 #include "limits/limits.h"
 
 using namespace kilo;
@@ -434,13 +435,13 @@ int kc_skill(const kc_body* b, const char* name, int at, kc_trick* t, char why[1
 
 // ---- the predictor and the rest finder
 void kc_balance(const char* move, int tips, int in_a_corner, kc_limit_says* o) {
-  const limits::Verdict v = limits::balance(limits::spec_evidence(), move, tricks::move_design(move), tips != 0, in_a_corner != 0);
+  const limits::Verdict v = limits::balance(limits::spec_evidence(learn::numbers()), move, tricks::move_design(move), tips != 0, in_a_corner != 0);
   *o = {v.says, v.group, v.held, v.gave, v.thin(), 0, 0};
 }
 void kc_limit(const kc_body* b, const float* past_s, const kc_load_row* rows, int n, kc_limit_says* o) {
   ServoLoad asks;
   memcpy(asks.past_s, past_s, sizeof asks.past_s);
-  limits::Evidence e = limits::spec_evidence();
+  limits::Evidence e = limits::spec_evidence(learn::numbers());
   std::vector<limits::LoadRow> given;
   for (int i = 0; i < n; i++) {
     limits::LoadRow r = {"given", (uint8_t)rows[i].group, (uint8_t)rows[i].gave, (uint16_t)rows[i].plays, 0, 0, {}};

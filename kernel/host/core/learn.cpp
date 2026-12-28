@@ -217,7 +217,7 @@ int kl_turnings(const void* body, const kl_stretch* s, int n, kl_turning* o, int
     x.boots_at = own.n, x.n_boots = (int32_t)t.boots.size();
     for (const Turning::Boot& b : t.boots) own.add({b.boot, b.own});
     x.seconds = t.seconds, x.wheels_least = t.wheels_least, x.wheels_most = t.wheels_most;
-    x.own = t.own, x.own_sd = t.own_sd, x.off = t.off, x.off_rms = t.off_rms;
+    x.own = t.own, x.own_sd = t.own_sd, x.own_tol = t.own_tol, x.share_tol = t.share_tol, x.off = t.off, x.off_rms = t.off_rms;
     x.by_wheels = trend_of(t.by_wheels), x.by_speed = trend_of(t.by_speed), x.by_pack = trend_of(t.by_pack);
     room.add(x);
   }

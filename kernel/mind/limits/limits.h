@@ -43,13 +43,13 @@ struct Rule {
   int held_min, thin_plays;
   engine::real fell_share;
 };
-Rule rule_of(const ModelNumbers& n);
+inline Rule rule_of(const ModelNumbers& n) { return {n.loops.evidence.held_min, n.loops.evidence.thin_plays, (engine::real)n.loops.evidence.fell_share}; }
 struct Evidence {
   const LoadRow* loads;
   uint32_t n_loads;
   const BalanceRow* balance;
   uint32_t n_balance;
-  Rule rule = {kSpec.loops.evidence.held_min, kSpec.loops.evidence.thin_plays, (engine::real)kSpec.loops.evidence.fell_share};
+  Rule rule = rule_of(kSpec);  // (until whoever judges by it gives the numbers he goes by)
 };
 Evidence spec_evidence(const ModelNumbers& n = kSpec);
 

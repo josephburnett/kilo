@@ -120,8 +120,9 @@ struct Others {
     for (const BalanceTally& r : t.balance)
       balance.push_back({r.move.c_str(), r.design, (uint16_t)r.held, (uint16_t)r.off, (uint16_t)r.fell});
   }
-  limits::Evidence e() const { const auto& n = numbers().loops.evidence;
-    return {loads.data(), (uint32_t)loads.size(), balance.data(), (uint32_t)balance.size(), {n.held_min, n.thin_plays, (engine::real)n.fell_share}}; }
+  limits::Evidence e() const {
+    return {loads.data(), (uint32_t)loads.size(), balance.data(), (uint32_t)balance.size(), limits::rule_of(numbers())};
+  }
 };
 }  // namespace
 
