@@ -41,6 +41,7 @@ from pathlib import Path
 from typing import Any, Callable
 
 from kilo import protocol
+from kilo.protocol import kilo_protocol as P
 from kilo.protocol import kilo_spec
 
 REPO = Path(__file__).resolve().parents[3]
@@ -158,9 +159,8 @@ def source_lags(folder: Path) -> list[Learned]:
     """How late each source is against the one it is held to ([sources] lag_ms), over the boots that say."""
     from kilo.logs import sources
 
-    c = kilo_spec.load()["loops"]["cross"]
     return [Learned(f"sources.{x['source']}", "lag_ms", "ms", x["told_ms"], x["lag_ms"], x["by_boot"], x["spread_ms"], len(x["by_boot"]),
-                    "lags", max(c["lag_tol_ms"], x["spread_ms"]), c["lag_boots_min"], "kilo.logs.sources", sets=False)
+                    "lags", max(P.LOOP_CROSS_LAG_TOL_MS, x["spread_ms"]), P.LOOP_CROSS_LAG_BOOTS_MIN, "kilo.logs.sources", sets=False)
             for x in sources.over_boots(folder) if x["told_ms"] is not None]
 
 

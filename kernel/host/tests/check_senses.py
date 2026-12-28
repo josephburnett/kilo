@@ -42,9 +42,9 @@ assert again["records"]["STILL"] > 3 and again["records"]["RANGE"] >= 1, again["
 n = again["records"]
 assert n["TILT_EXPECTED"] >= 2 * (n["BOARD_CLOCK"] - 2) and n["BOARD_CLOCK"] > 8 and n["TILT_RESIDUAL"] >= n["TILT_EXPECTED"], n
 assert n["JOINTS_EXPECTED"] == n["JOINTS_RESIDUAL"] >= 2 and n["SIGHT_EXPECTED"] > 50, n
-off = [x / 16 for j in s.records("JOINTS_RESIDUAL") for x in j["off"] if x != -32768]
+off = [x / 16 for j in s.of(K.JOINTS_RESIDUAL) for x in j.rec.off if x != -32768]
 print(f"joints: {len(off)} held to their keys, the worst {max(map(abs, off)):.2f} deg off with the board's balance on")
-assert not any(r["flags"] & P.TiltFlags.UNLIKE for r in s.records("TILT_RESIDUAL")), "TELEMETRY's rates are the raw samples'"
+assert max(map(abs, off)) < 0.2, "the board drives the joints where the keys have them"
 assert stages.report(data, {"loops.still.held_dps": 0.0})["unlike"], "other numbers, another stillness: it is compared"
 
 x = exposure(s)

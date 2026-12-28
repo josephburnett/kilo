@@ -16,6 +16,7 @@ from __future__ import annotations
 
 import argparse
 import ctypes as C
+import dataclasses
 import json
 import sys
 from collections import Counter
@@ -35,6 +36,7 @@ BATTERY = ("level", "tired", "board_low", "board_critical", "rested_mv")
 SENSED = {R.STILL: "still", R.RANGE: "range", R.APPROACH: "approach"}  # each as kc_stages_says has it
 WATCH = (R.EXPECTED, R.RESIDUAL, R.JUDGED)
 CHECKS = (R.BOARD_CLOCK, R.TILT_EXPECTED, R.TILT_RESIDUAL, R.JOINTS_EXPECTED, R.JOINTS_RESIDUAL, R.SIGHT_EXPECTED, R.SIGHT_RESIDUAL)
+SIGHT = CHECKS[-2:]
 
 
 def records(rec: recording.Recording) -> Iterator[tuple[int, int, bytes]]:
@@ -153,13 +155,21 @@ def report(data: bytes, numbers: dict[str, float] | None = None) -> dict[str, An
     now: dict[int, tuple[int, bytes, bytes]] = {}  # ... and as the stages have it: when, the record, the one before it
     source = recording.Recording(data)
     checked: dict[int, list[tuple[int, bytes]]] = {}  # CHECKS: when and what, still to be met with its record
+    looked: dict[tuple[int, int], tuple[int, bytes]] = {}  # SIGHT's as recorded, by the picture
     whole = bool(source.says["checks"]) and source.must_sense
     out["checks"] = bool(source.says["checks"])
     out["senses"], must = bool(source.says["senses"]), source.must_sense
 
-    def untold_check(kind: int, when: int, p: bytes) -> None:
-        if whole:
-            out["unlike"].append({"t_us": when, "record": R(kind).name, "recorded_replayed": {"recorded": (0, 1)}})
+    def hold(kind: int, when: int, again: bytes | None, said: bytes | None) -> None:
+        """A check's record as the stage makes it again and as he recorded it."""
+        name, cls = R(kind).name, P.RECORDS[kind][0]
+        out["records"][name] += said is not None
+        if again is not None and said is not None:
+            a, b = cls.unpack(said), cls.unpack(again)
+            if _far(a, b):
+                out["unlike"].append({"t_us": when, "record": name, "recorded_replayed": _apart(a, b)})
+        elif whole:  # (cut from later in a boot: a window may have begun elsewhere)
+            out["unlike"].append({"t_us": when, "record": name, "recorded_replayed": {"recorded": (int(said is not None), int(again is not None))}})
 
     def untold() -> None:
         """A change the stages make at the reading just done, that is in no record of it."""
@@ -180,16 +190,13 @@ def report(data: bytes, numbers: dict[str, float] | None = None) -> dict[str, An
         for k in CHECKS:
             if again is not None and k in again:
                 checked.setdefault(k, []).append((t, again[k]))
-        if kind in CHECKS:
-            out["records"][R(kind).name] += 1
+        if kind in SIGHT:  # (sight's worker has said it before the MOTION it came with is recorded: met at the end)
+            looked[kind, P.RECORDS[kind][0].unpack(p).seq] = t, p
+        elif kind in CHECKS:
             waiting = checked.setdefault(kind, [])
-            size = 2 if kind != R.SIGHT_EXPECTED and kind != R.SIGHT_RESIDUAL else 4  # its tick, or its picture's seq
-            while waiting and waiting[0][1][:size] != p[:size] and any(x[:size] == p[:size] for _, x in waiting):
-                untold_check(kind, *waiting.pop(0))
-            a, b = P.RECORDS[kind][0].unpack(p), P.RECORDS[kind][0].unpack(waiting.pop(0)[1]) if waiting and waiting[0][1][:size] == p[:size] else None
-            if b is None or _far(a, b):
-                if b is not None or whole:  # (cut from later in a boot: a window may have begun elsewhere)
-                    out["unlike"].append({"t_us": t, "record": R(kind).name, "recorded_replayed": _apart(a, b) if b is not None else {"made": (1, 0)}})
+            while waiting and waiting[0][1][:2] != p[:2] and any(x[:2] == p[:2] for _, x in waiting):  # (its tick)
+                hold(kind, *waiting.pop(0), None)
+            hold(kind, t, waiting.pop(0)[1] if waiting and waiting[0][1][:2] == p[:2] else None, p)
         if kind in (R.MOTION, R.BLOCKS):
             seen[kind, P.RECORDS[kind][0].unpack(p).seq] = t, p
         out["priors"] += kind == R.PRIOR
@@ -228,8 +235,14 @@ def report(data: bytes, numbers: dict[str, float] | None = None) -> dict[str, An
             x["worst_us"] = max(x["worst_us"], r.max_us)
     untold()
     for kind, waiting in checked.items():
-        for x in waiting:
-            untold_check(kind, *x)
+        for when, p in waiting:
+            if kind not in SIGHT:
+                hold(kind, when, p, None)
+                continue
+            when, said = looked.pop((kind, P.RECORDS[kind][0].unpack(p).seq), (when, None))
+            hold(kind, when, p, said)
+    for (kind, _), (when, p) in looked.items():
+        hold(kind, when, None, p)
     for (kind, seq), (t, p) in seen.items():
         cls, again = P.RECORDS[kind][0], made.get((kind, seq))
         a, b = cls.unpack(p), cls.unpack(again) if again is not None else None
@@ -245,7 +258,7 @@ def _far(a: Any, b: Any) -> bool:
     """Whether two records of a check differ by more than the last place of a number: the Pi's sine is not the laptop's to the
     last bit."""
     def flat(r: Any) -> list[int]:
-        return [x for f in r.__dataclass_fields__ for v in [getattr(r, f)] for x in (v if isinstance(v, list) else [v])]
+        return [x for f in dataclasses.fields(r) for v in [getattr(r, f.name)] for x in (v if isinstance(v, list) else [v])]
     return any(abs(x - y) > 1 for x, y in zip(flat(a), flat(b)))
 
 

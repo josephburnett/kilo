@@ -33,7 +33,6 @@ from kilo import core, pictures
 from kilo.core import recording
 from kilo.logs import flight, stages
 from kilo.protocol import kilo_protocol as P
-from kilo.protocol import kilo_spec
 
 R = P.WalkRecord
 DATA = Path(__file__).resolve().parents[3] / "data"
@@ -56,8 +55,9 @@ def quiets(rec: recording.Recording) -> list[dict[str, Any]]:
 
 
 def limits() -> dict[str, float]:
-    c = kilo_spec.load()["loops"]["cross"]
-    return {k: c[f"disagree_{k}"] for k in ("tilt_deg", "gravity_deg", "joint_deg", "late_ms", "roll_deg")}
+    """From how much on a residual is a disagreement."""
+    return {"tilt_deg": P.LOOP_CROSS_DISAGREE_TILT_DEG, "gravity_deg": P.LOOP_CROSS_DISAGREE_GRAVITY_DEG,
+            "joint_deg": P.LOOP_CROSS_DISAGREE_JOINT_DEG, "roll_deg": P.LOOP_CROSS_DISAGREE_ROLL_DEG, "late_ms": P.LOOP_CROSS_DISAGREE_LATE_MS}
 
 
 def residuals(rec: recording.Recording) -> dict[str, Any]:
