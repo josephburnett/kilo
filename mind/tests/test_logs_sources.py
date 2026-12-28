@@ -83,13 +83,13 @@ def test_what_he_recorded_of_a_check_is_held_to_what_it_makes_of_the_readings_ag
     def unlike(rec):
         return [u for u in stages.report(rec.blocks_data)["unlike"] if u["record"] in {k.name for k in stages.CHECKS}]
 
-    whole = rocking(20)
+    whole = rocking(P.HOST_WALK_FORMAT)
     n = stages.report(whole.blocks_data)["records"]
     assert n["TILT_RESIDUAL"] == n["TILT_EXPECTED"] > 30 and n["BOARD_CLOCK"] > 10 and not unlike(whole)
     assert not unlike(rocking(19)) and not unlike(rocking(19, leave_out=9))
-    (gone,) = unlike(rocking(20, leave_out=9))
+    (gone,) = unlike(rocking(P.HOST_WALK_FORMAT, leave_out=9))
     assert gone["recorded_replayed"] == {"recorded": (0, 1)}
-    assert {u["record"] for u in unlike(rocking(20, wrong=True))} == {"TILT_RESIDUAL"}
+    assert {u["record"] for u in unlike(rocking(P.HOST_WALK_FORMAT, wrong=True))} == {"TILT_RESIDUAL"}
     worst = sources.residuals(whole)["residuals"]["tilt roll"]["worst"]
     assert abs(worst) < 0.5
 

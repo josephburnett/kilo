@@ -11,7 +11,11 @@ what ran in a recording from before those records (host.walk_format 10), then wi
 model where the recording says them. It makes no path of its own: the library puts the keys to the predictor and gives
 the records of the watch's inputs (kernel/host/core/asked.cpp), and the replay runs the watch on them
 (kilo.logs.stages). From there both ways are one table, put together
-by the library (events.tally). A play is OFF BALANCE where the watch stopped it, or would have.
+by the library (events.tally).
+
+A play counts as OFF BALANCE when the watch stopped it on Kilo, and that is the run card's to say (its ``stops``:
+stopped()): there is one count. Where today's watch, run again, says otherwise of an old recording, the play's line
+says so beside it (would_stop).
 
 A play with no keys (protocol 2 recordings, boots up to 18) has no model to judge it by: its roll from where
 it started is reported.
@@ -200,12 +204,18 @@ def judged(p: Play) -> dict[str, Any]:
     return recorded(p) if any(w.action is not None for w in p.samples) else judge(p, own=True)
 
 
+def stopped(c: dict[str, Any]) -> set[int]:
+    """When each play began that the watch stopped on Kilo, by the run card (kilo.logs.card.of_stream): t_us."""
+    return {x["move_us"] + c["t0_us"] for x in c["stops"] if not x["walk"]}
+
+
 def judge_all(s: flight.Stream) -> list[dict[str, Any]]:
-    res = []
+    from kilo.logs import card  # (it reads learn, which reads this)
+
+    res, stops = [], stopped(card.of_stream(s))
     for p in plays(s):
         j = judged(p)
-        j["t_s"] = round(s.uptime_s(p.t_us), 2)
-        res.append(j)
+        res.append(dict(j, off_balance=p.t_us in stops, would_stop=j["off_balance"], t_s=round(s.uptime_s(p.t_us), 2)))
     return res
 
 
@@ -225,12 +235,14 @@ def format_report(rs: list[dict[str, Any]], path: str = "") -> str:
             line += f" roll {r.get('worst_roll', 0):+.1f} at +{r.get('worst_at_s', 0):.2f}s ({r.get('source')})"
         elif r.get("source"):
             line += f" {r['source']}"
+        if r.get("would_stop", r["off_balance"]) != r["off_balance"]:
+            line += "; today's watch would " + ("stop it" if r["would_stop"] else "let it go on" if r["by"] else "have no model to judge it by")
         if r.get("tips"):
             line += f"; THE MODEL SAYS HE TIPS: {r.get('why')}"
         L.append(line)
-        if r.get("off_balance") and r.get("onset"):
+        if r.get("onset"):
             o = r["onset"]
-            L.append(f"  {'':8s}   !!! OFF BALANCE at +{o['at_s']:.2f}s: roll {o['roll']:+.1f} against the model's "
+            L.append(f"  {'':8s}   !!! {'OFF BALANCE' if r['off_balance'] else 'past the rule'} at +{o['at_s']:.2f}s: roll {o['roll']:+.1f} against the model's "
                      f"{o['model_roll']:+.1f}, nose up {o['nose_up']:+.1f} against {o['model_nose_up']:+.1f}: the "
                      f"{o['axis']} {o['error']:+.1f} deg off at {o['rate']:+.0f} deg/s, "
                      + (f"{o['ahead']:+.1f} ahead, past its room {o['room']:.1f}" if o["rule"] == "ROOM"

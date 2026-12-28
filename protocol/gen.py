@@ -377,6 +377,7 @@ def validate_host(spec: dict) -> None:
 STREAM_KEYS = {"kind", "from", "of", "rec", "msg", "field", "hz", "card", "network", "repository", "gives_way",
                "mind", "laptop", "slot", "every", "bytes"}
 STAGE_KEYS = {"code", "doc", "id", "fn", "budget_us", "lossless", "loop", "work", "whole"}
+MOST_STAGES = 32
 SINKS = ("card", "network", "repository")
 
 
@@ -460,8 +461,8 @@ def validate_streams(spec: dict) -> None:
                       ("record kinds", list(spec["enums"]["walk_record"].values()))):
         if len(set(ids)) != len(ids):
             raise SpecError(f"streams: {what} {sorted({i for i in ids if ids.count(i) > 1})} are taken twice")
-    if sorted(s["id"] for s in stages.values() if "id" in s) != list(range(len(stages))):
-        raise SpecError("streams: stage ids count from 0, one each")
+    if not all(0 <= s["id"] < MOST_STAGES for s in stages.values() if "id" in s):
+        raise SpecError(f"streams: a stage id is under {MOST_STAGES} (each has its place in memory)")
     if set(spec["slots"]) - set(msgs):
         raise SpecError(f"streams: [slots] is of body link messages, one of {sorted(spec['slots'])} is not")
     for n, st in makers.items():
@@ -584,9 +585,11 @@ def gen_streams_h(spec: dict) -> str:
           "// ... and a place for each that does, for what is kept of it.", f"constexpr uint32_t kGivers = {len(ways)};",
           "constexpr uint32_t giver(uint8_t kind) {",
           "  return " + " : ".join(f"kind == KILO_WALK_RECORD_{k} ? {i}" for i, (_, k) in enumerate(ways)) + " : kGivers;", "}", ""]
-    by_id = sorted(run.values(), key=lambda s: s["id"])
+    # (an id nothing has: a budget of 0)
+    of_id = {s["id"]: s for s in run.values()}
+    by_id = [of_id.get(i, {"budget_us": 0}) for i in range(max(of_id) + 1)]
     L += [f"constexpr uint32_t kRecordKinds = {max(spec['enums']['walk_record'].values()) + 1};  // enum walk_record's, 0 with them",
-          f"constexpr uint32_t kStages = {len(run)};",
+          f"constexpr uint32_t kStages = {len(by_id)};  // enum stage's; one nothing has: no budget",
           "constexpr bool kLoop[kStages] = {" + ", ".join("true" if s.get("loop") else "false" for s in by_id) + "};",
           "constexpr uint32_t kBudgetUs[kStages] = {" +
           ", ".join(str(s["budget_us"]) for s in by_id) + "};", "",

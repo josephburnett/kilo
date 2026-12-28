@@ -1,10 +1,151 @@
 #include "state/owner.h"
+#include "state/want.h"
+#include "util/fmt.h"
 
 namespace kilo {
 namespace state {
 
-bool Owner::board_moves(uint8_t mode) {
-  return mode == KILO_MODE_STREAM || mode == KILO_MODE_FALLEN || mode == KILO_MODE_CALIB || mode == KILO_MODE_BOOT;
+void arbiter(const Body&, const Turn& turn, const Reading& reading, const kilo_now_want_t& want, Owner* o) {
+  const kilo_rec_turn_t& r = turn.r;
+  switch (r.event) {
+    case KILO_TURN_EVENT_ASKED: o->ruling_ = o->judge(turn, reading); break;
+    case KILO_TURN_EVENT_GIVEN: o->given(turn); break;
+    case KILO_TURN_EVENT_OVER:
+      if (r.what == KILO_ACTIVITY_TRICK || r.what == KILO_ACTIVITY_IDLE_MOVE) {
+        if (o->plays(r.id)) o->play_ = Owner::Play();
+      } else if (o->holds(r.id)) {
+        o->body_ = Owner::Has();
+      }
+      break;
+    case KILO_TURN_EVENT_MODE: o->mode(r.what, turn.has(KILO_TURN_FLAGS_ON), r.asker); break;
+    case KILO_TURN_EVENT_STEP: o->body_.still = turn.has(KILO_TURN_FLAGS_ON); break;
+    case KILO_TURN_EVENT_LEAVING: o->body_.leaving = true; break;
+    case KILO_TURN_EVENT_WISH:
+      o->wish_.on = pending(want);
+      o->wish_.kind = want.kind;
+      o->wish_.asker = want.asker;
+      format(o->wish_.name, sizeof o->wish_.name, "%s", turn.name);
+      break;
+    case KILO_TURN_EVENT_BOARD: o->board(reading, turn.has(KILO_TURN_FLAGS_ON)); break;
+    default: break;
+  }
+}
+
+void Owner::given(const Turn& turn) {
+  const kilo_rec_turn_t& r = turn.r;
+  if (person(r.asker) && !settles(r)) modes_ &= (uint8_t)~kLeftLying;  // a person moves him
+  if (turn.has(KILO_TURN_FLAGS_NO_GRANT)) return;
+  if (r.what == KILO_REQUEST_WHAT_PLAY) {
+    play_ = Play();
+    play_.id = r.id;
+    play_.asker = r.asker;
+    play_.small = turn.has(KILO_TURN_FLAGS_SMALL);
+    format(play_.name, sizeof play_.name, "%s", turn.name);
+    return;
+  }
+  const bool get_up = turn.has(KILO_TURN_FLAGS_GET_UP);
+  const bool same = r.what == KILO_REQUEST_WHAT_WALK ? walking() : r.what == KILO_REQUEST_WHAT_POSTURE && posing();
+  if (!same) {
+    body_ = Has();
+    body_.id = ++grants_;
+    body_.what = r.what == KILO_REQUEST_WHAT_WALK      ? KILO_ACTIVITY_WALK
+                 : r.what == KILO_REQUEST_WHAT_MEASURE ? KILO_ACTIVITY_MEASURE
+                                                       : KILO_ACTIVITY_POSTURE_MOVE;
+    body_.still = r.what == KILO_REQUEST_WHAT_POSTURE;  // it settles first
+  }
+  // the same walk changed, whoever changed it, or the same posture move going there now, by who ranks no lower
+  if (!same || r.what == KILO_REQUEST_WHAT_WALK || rank(r.asker) >= rank(body_.asker)) body_.asker = r.asker;
+  if (get_up) body_.what = KILO_ACTIVITY_GET_UP;
+  body_.posture = r.posture;
+  format(body_.name, sizeof body_.name, "%s", turn.name);
+}
+
+uint8_t Owner::mode_bit(uint8_t activity) {
+  switch (activity) {
+    case KILO_ACTIVITY_FLASH: return kFlash;
+    case KILO_ACTIVITY_UPDATE: return kUpdate;
+    case KILO_ACTIVITY_LAPTOP: return kLaptop;
+    case KILO_ACTIVITY_FROZEN: return kFrozen;
+    case KILO_ACTIVITY_BEHAVIOUR: return kBehaviour;
+    case KILO_ACTIVITY_MAINTENANCE: return kMaintenance;
+    default: return kAsleep;
+  }
+}
+
+void Owner::mode(uint8_t activity, bool on, uint8_t asker) {
+  const uint8_t bit = mode_bit(activity);
+  modes_ = (uint8_t)(on ? modes_ | bit : modes_ & ~bit);
+  if (bit == kMaintenance && !on) modes_ |= kLeftLying;
+  if (bit == kBehaviour && on && person(asker)) modes_ &= (uint8_t)~kLeftLying;
+}
+
+void Owner::board(const Reading& r, bool connected) {
+  board_ = 0;
+  if (r.any() && board_moves(r.t)) board_ |= KILO_ACTIVITY_FLAGS_BOARD;
+  if (!r.any() || !connected || servos_off(r.t)) board_ |= KILO_ACTIVITY_FLAGS_LIMP;
+  if (r.any() && streams(r.t)) board_ |= KILO_ACTIVITY_FLAGS_STREAM;
+}
+
+int Owner::rank(uint8_t asker) {
+  switch (asker) {
+    case KILO_REQUEST_ASKER_IDLE:
+    case KILO_REQUEST_ASKER_SLEEP: return 0;
+    case KILO_REQUEST_ASKER_BEHAVIOUR:
+    case KILO_REQUEST_ASKER_STARTLE:
+    case KILO_REQUEST_ASKER_MIND: return 1;
+    default: return 2;  // a person (a key, the laptop, the self-measurement he asked for) and the guard
+  }
+}
+
+bool Owner::settles(const kilo_rec_turn_t& r) {
+  if (r.what != KILO_REQUEST_WHAT_POSTURE || (r.flags & KILO_TURN_FLAGS_GET_UP)) return false;
+  return r.posture == KILO_POSTURE_LIMP || (r.posture == KILO_POSTURE_REST && person(r.asker));
+}
+
+Ruling Owner::judge(const Turn& asked, const Reading& reading) const {
+  const Ruling by = held(asked, reading);
+  if (by.why == nullptr && asked.has(KILO_TURN_FLAGS_GET_UP) && asked.r.asker == KILO_REQUEST_ASKER_MIND && left_lying())
+    return {KILO_KEY_REASON_LEFT_LYING, "nobody has moved him yet: only a person gets him up"};
+  return by;
+}
+
+Ruling Owner::held(const Turn& asked, const Reading& reading) const {
+  const kilo_rec_turn_t& r = asked.r;
+  const Ruling free;
+  auto by = [](const char* why) { return Ruling{KILO_KEY_REASON_HELD, why}; };
+  const bool posture = r.what == KILO_REQUEST_WHAT_POSTURE, get_up = posture && asked.has(KILO_TURN_FLAGS_GET_UP);
+  // a step of the move that has him
+  if (r.asker == KILO_REQUEST_ASKER_INTENT) return posing() ? free : by("it has the body no more");
+  if (r.asker == KILO_REQUEST_ASKER_MEASURE && posture) return measuring() ? free : by("it has the body no more");
+  if (linkless()) return by(words((modes_ & kFlash) != 0 ? KILO_ACTIVITY_FLASH : KILO_ACTIVITY_UPDATE));
+  if (!settles(r)) {
+    if (maintenance()) return {KILO_KEY_REASON_MAINTENANCE, words(KILO_ACTIVITY_MAINTENANCE)};
+    if (frozen() && !person(r.asker)) return {KILO_KEY_REASON_FROZEN, words(KILO_ACTIVITY_FROZEN)};
+  }
+  if (laptop() && r.asker != KILO_REQUEST_ASKER_LAPTOP && !maintenance())  // (maintenance lays him down whoever has him)
+    return {KILO_KEY_REASON_LAPTOP, words(KILO_ACTIVITY_LAPTOP)};
+  if (r.asker == KILO_REQUEST_ASKER_STARTLE) {
+    if (asleep()) return by(words(KILO_ACTIVITY_ASLEEP));
+    if (wish_.on || person(asker()) || asked.has(KILO_TURN_FLAGS_PROMISED)) return by("what a person asked for");
+  }
+  const bool limp = reading.limp(), calib = asked.has(KILO_TURN_FLAGS_CALIB);
+  if (r.what == KILO_REQUEST_WHAT_PLAY || r.what == KILO_REQUEST_WHAT_WALK) {
+    if (limp) return by("the servos are off: a posture first");
+    if (calib) return by("he holds the calibration pose: a posture first");
+  }
+  // the board's own change (REST, where he lies in LIMP and before a restart, apart): not from there either
+  if (posture && r.check == KILO_REQUEST_CHECK_UNCHECKED && r.posture != KILO_POSTURE_REST) {
+    if (limp) return by("the servos are off: stand, sit or rest first");
+    if (calib && r.posture != KILO_POSTURE_CALIB) return by("he holds the calibration pose: stand first");
+  }
+  if (playing() && (!posture || get_up)) return by("a trick is still playing: stop it first");
+  const bool himself = get_up && r.asker == KILO_REQUEST_ASKER_MIND;
+  if (mover() == KILO_ACTIVITY_IDLE) return himself && wish_.on ? by("a wish on its way (it asks the get-up itself)") : free;
+  if (measuring()) return body_.leaving ? free : by("the self-measurement is running");
+  if (himself) return by(words(mover()));
+  // where he is on his way to already: the same wish
+  if (posture && r.check == KILO_REQUEST_CHECK_PLANNED && posing_to(r.posture)) return free;
+  return rank(r.asker) < rank(asker()) ? by(words(mover())) : free;
 }
 
 uint16_t Owner::flags() const {
@@ -19,7 +160,7 @@ uint16_t Owner::flags() const {
                                                                  : (uint16_t)(1u << (body_.what - 1));
   }
   if (play_.id != 0) f |= play_.small ? KILO_ACTIVITY_FLAGS_IDLE_MOVE : KILO_ACTIVITY_FLAGS_TRICK;
-  if (want_.pending() || (play_.id != 0 && person(play_.asker))) f |= KILO_ACTIVITY_FLAGS_KEY;
+  if (wish_.on || (play_.id != 0 && person(play_.asker))) f |= KILO_ACTIVITY_FLAGS_KEY;
   return f;
 }
 
@@ -37,7 +178,7 @@ uint8_t Owner::holder() const {
 kilo_now_activity_t Owner::now() const {
   kilo_now_activity_t a;
   a.holder = holder();
-  a.asker = moving_named() ? asker() : want_.pending() ? want_.now().asker : kNobody;
+  a.asker = moving_named() ? asker() : wish_.on ? wish_.asker : kNobody;
   a.flags = flags();
   return a;
 }
@@ -84,7 +225,7 @@ const char* Owner::change_refusal() const {
     case KILO_ACTIVITY_IDLE_MOVE: return "a trick is playing";
     default: break;
   }
-  if (want_.pending()) return "a remote key's action is under way";
+  if (wish_.on) return "a remote key's action is under way";
   if (random()) return "the behaviour runner is on (B6 stops it)";
   return nullptr;
 }

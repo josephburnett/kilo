@@ -10,7 +10,7 @@ from pathlib import Path
 import pytest
 
 from kilo import engine
-from kilo.logs import events, flight, watch
+from kilo.logs import boot, card, events, flight, watch
 from kilo.logs.stages import expected
 from kilo.protocol import kilo_protocol as P
 from built import Tape
@@ -157,3 +157,15 @@ def test_the_play_line_with_and_without_its_design():
     ]:
         (p,) = events.plays(flight.of_log(f"1 I {text}\n"))
         assert (p.trick, p.mirror, p.design, p.base_tick) == (name, mirrored, design, tick)
+
+
+def test_the_count_is_the_run_cards():
+    """Boot 21: four rear-ups the watch stopped on Kilo; two pees nobody stopped, which the rule of today would. One count."""
+    s = flight.load(str(B21))
+    stops = watch.stopped(card.of_stream(s))
+    rows = watch.judge_all(s)
+    moves = {r["t_s"]: r for r in boot.trick_moves(s, [(p, watch.judged(p)) for p in watch.plays(s)], stops)}
+    assert [r["trick"] for r in rows if r["off_balance"]] == ["rear_up"] * len(stops) and len(stops) == 4
+    assert [r["trick"] for r in rows if r["would_stop"]] == ["rear_up"] + ["alive_pee_sit"] * 2
+    assert all(moves[r["t_s"]]["off_balance"] == r["off_balance"] for r in rows)
+    assert "4 OFF BALANCE" in watch.format_report(rows)

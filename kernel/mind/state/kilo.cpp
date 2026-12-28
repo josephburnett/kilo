@@ -30,7 +30,7 @@ bool differs(const kilo_now_posture_t& a, const kilo_now_posture_t& b) {
 }
 
 bool Kilo::rest_held(uint64_t now_us) const {
-  if (!now.sensed.board_rest) return false;
+  if (!now.sensed.board_rest || now.owner.walking() || now.owner.playing()) return false;
   const Asked& a = now.asked.now();
   if (a.source == KILO_POSTURE_SOURCE_GOAL) return a.posture == KILO_POSTURE_REST;
   const auto& n = body.numbers.loops.posture;

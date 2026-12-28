@@ -344,7 +344,6 @@ class RemoteControl {
   uint8_t needs_posture(uint8_t* where) const;
   void set_step(uint8_t step);     // the wish's step on its way
   void start_trick();
-  int mode() const;
   bool walking();
   void reset_motion();
   engine::Direction dir() const;

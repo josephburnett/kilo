@@ -21,8 +21,7 @@ void state_estimate(const Body& body, const Reading& r, const Prior& prior, cons
                    own.ahead_mm);
 
   s->reflex = t.mode == KILO_MODE_FALLEN;
-  s->board_rest = t.mode == KILO_MODE_IDLE && (t.flags & KILO_TELEMETRY_FLAGS_SERVOS_POWERED) &&
-                  !(t.flags & KILO_TELEMETRY_FLAGS_STREAM) && t.support == 0;
+  s->board_rest = t.mode == KILO_MODE_IDLE && !servos_off(t) && !streams(t) && t.support == 0;
   const intent::State before = s->is();
   const bool first = !s->estimator.started();
   if (s->estimator.feed({r.at_us, t.pitch, t.roll, s->still.for_us(perception::Still::Rest, r.at_us), t.mode,
@@ -65,6 +64,16 @@ kilo_rec_approach_t approach_record(const Reading& r, const Sensed& s) {
   o.own_mm_s = (int16_t)d_iround(d_min(32000, a.own_mm_s()));
   o.sweep = (int16_t)d_iround(d_min(32000, a.sweep_deg() * 16));
   return o;
+}
+
+kilo_rec_posture_error_t posture_error_record(const Reading& r, const Sensed& s) {
+  const intent::Residual& e = s.estimator.residual();
+  return {r.t.tick, (uint8_t)e.against, (uint8_t)(e.has_pitch ? 1 : 0), e.err_pitch, e.err_roll};
+}
+
+bool moved(const kilo_rec_posture_error_t& a, const kilo_rec_posture_error_t& said, double step_deg) {
+  return a.against != said.against || d_fabs(from_a16((double)a.err_pitch - said.err_pitch)) >= step_deg ||
+         d_fabs(from_a16((double)a.err_roll - said.err_roll)) >= step_deg;
 }
 
 bool Sensed::down() const {

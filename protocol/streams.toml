@@ -76,11 +76,12 @@ play_residual = { code = "kernel/mind/watch/stages.cpp", doc = "the reading less
 play_judge = { code = "kernel/mind/watch/stages.cpp", doc = "go on, hold or stop", fn = "watch::judge", id = 4, budget_us = 200, loop = true }
 reduce = { code = "kernel/mind/vision/stages.cpp", doc = "each square of raw pixels to one grey one, its mean", fn = "vision::reduce", id = 0, budget_us = 12000 }
 raw_pack = { code = "kernel/mind/vision/stages.cpp", doc = "a whole frame's 10-bit pixels packed, four in five bytes", fn = "vision::pack_raw", id = 1, budget_us = 20000, lossless = true }
+arbiter = { code = "kernel/mind/state/owner.cpp", doc = "who has the body: whether what is asked may have him, who is given him, and that he is let go", fn = "state::arbiter", id = 8, budget_us = 100, loop = true }
 self_motion = { code = "kernel/mind/vision/self_motion.cpp", doc = "how the picture moved since the one before it, and what each block of it did", fn = "vision::self_motion", work = "vision::SelfMotionWork", id = 7, budget_us = 15000 }
-board_clock = { code = "kernel/mind/cross/checks.cpp", doc = "when each reading of the board was taken, by the mind's clock", fn = "cross::board_clock", whole = true, id = 8, budget_us = 100, loop = true }
-tilt_check = { code = "kernel/mind/cross/checks.cpp", doc = "the board's attitude against its own gyro and accelerometer", fn = "cross::tilt_check", id = 9, budget_us = 200, loop = true }
-joints_check = { code = "kernel/mind/cross/checks.cpp", doc = "what the board drives the joints to against the keys sent", fn = "cross::joints_check", id = 10, budget_us = 200, loop = true }
-sight_check = { code = "kernel/mind/cross/checks.cpp", doc = "how the picture moved against the gyro and the head", fn = "cross::sight_check", id = 11, budget_us = 500 }
+board_clock = { code = "kernel/mind/cross/checks.cpp", doc = "when each reading of the board was taken, by the mind's clock", fn = "cross::board_clock", whole = true, id = 20, budget_us = 100, loop = true }
+tilt_check = { code = "kernel/mind/cross/checks.cpp", doc = "the board's attitude against its own gyro and accelerometer", fn = "cross::tilt_check", id = 21, budget_us = 200, loop = true }
+joints_check = { code = "kernel/mind/cross/checks.cpp", doc = "what the board drives the joints to against the keys sent", fn = "cross::joints_check", id = 22, budget_us = 200, loop = true }
+sight_check = { code = "kernel/mind/cross/checks.cpp", doc = "how the picture moved against the gyro and the head", fn = "cross::sight_check", id = 23, budget_us = 500 }
 
 # What else makes one stream of others: a part of a program that does more than that. No stage: the mechanism does
 # not run it, it has no budget and no time of its own, and a recording cannot be played through it by itself.
@@ -91,7 +92,6 @@ board_reference = { code = "body/src/core/balance.cpp", doc = "the attitude the 
 board_balance = { code = "body/src/core/balance.cpp", doc = "the correction through the legs on the floor" }
 board_limits = { code = "body/src/core/arbiter.cpp", doc = "which joints a limit cut" }
 engine = { code = "kernel/mind/engine/solve.cpp", doc = "a walk's tick planned on the model" }
-arbiter = { code = "kernel/mind/request/request.cpp", doc = "who has the body: granted and released as it is asked for" }
 camera_now = { code = "kernel/mind/camera/camera.cpp", doc = "whether the camera sends pictures, or why not" }
 
 [streams]
@@ -197,9 +197,11 @@ POSTURE = { kind = "belief", from = "state_estimate", of = ["PITCH", "ROLL", "RA
 APPROACH = { kind = "residual", from = "state_estimate", of = ["PITCH", "ROLL", "RATE_PITCH", "RATE_ROLL", "RATE_YAW", "BOARD_MODE", "BOARD_FLAGS", "SUPPORT", "DISTANCE", "PRIOR", "POSE", "SET_HEAD"], rec = "APPROACH", hz = 0, slot = "state::Sensed", mind = ["mind/perception/ultrasonic.cpp"], laptop = ["logs/stages.py"] }
 STILL = { kind = "belief", from = "state_estimate", of = ["PITCH", "ROLL", "RATE_PITCH", "RATE_ROLL", "RATE_YAW", "BOARD_MODE", "BOARD_FLAGS", "SUPPORT", "DISTANCE", "PRIOR", "POSE", "SET_HEAD"], rec = "STILL", hz = 0, slot = "state::Sensed", mind = ["mind/state/sensed.cpp", "mind/tricks/gate.h", "mind/perception/imu.cpp"], laptop = ["logs/stages.py"] }
 RANGE = { kind = "belief", from = "state_estimate", of = ["PITCH", "ROLL", "RATE_PITCH", "RATE_ROLL", "RATE_YAW", "BOARD_MODE", "BOARD_FLAGS", "SUPPORT", "DISTANCE", "PRIOR", "POSE", "SET_HEAD"], rec = "RANGE", hz = 0, slot = "state::Sensed", mind = ["mind/guard/guard.cpp", "mind/perception/ultrasonic.cpp"], laptop = ["logs/stages.py"] }
+POSTURE_ERROR = { kind = "residual", from = "state_estimate", of = ["PITCH", "ROLL", "RATE_PITCH", "RATE_ROLL", "RATE_YAW", "BOARD_MODE", "BOARD_FLAGS", "SUPPORT", "DISTANCE", "PRIOR", "POSE", "SET_HEAD"], rec = "POSTURE_ERROR", hz = 0, slot = "state::Sensed", laptop = ["logs/stages.py"] }
 PRIOR = { kind = "command", from = "mind", rec = "PRIOR", hz = 0, slot = "state::Prior", mind = ["mind/state/sensed.cpp"], laptop = ["logs/stages.py", "logs/states.py"] }
-ACTIVITY = { kind = "belief", from = "arbiter", of = ["BOARD_MODE", "REQUEST"], rec = "ACTIVITY", hz = 0, mind = ["mind/state/owner.cpp", "mind/mind.cpp"], laptop = ["core/run_card.cpp"] }
-WANT = { kind = "belief", from = "mind", rec = "WANT", hz = 0, mind = ["mind/state/want.cpp", "mind/remote/remote.cpp"], laptop = ["core/run_card.cpp"] }
+TURN = { kind = "command", from = "mind", rec = "TURN", hz = 0, slot = "state::Turn", mind = ["mind/state/owner.cpp"], laptop = ["core/replay.cpp", "logs/stages.py"] }
+ACTIVITY = { kind = "belief", from = "arbiter", of = ["TURN", "BOARD_MODE", "BOARD_FLAGS", "WANT"], rec = "ACTIVITY", hz = 0, slot = "state::Owner", mind = ["mind/request/request.cpp", "mind/mind.cpp"], laptop = ["core/run_card.cpp", "logs/stages.py"] }
+WANT = { kind = "belief", from = "mind", rec = "WANT", hz = 0, slot = "kilo_now_want_t", mind = ["mind/state/owner.cpp", "mind/remote/remote.cpp"], laptop = ["core/run_card.cpp"] }
 CAMERA = { kind = "belief", from = "camera_now", of = ["FRAME"], rec = "CAMERA", hz = 0, mind = ["mind/mind.cpp"] }
 FRAME = { kind = "reading", from = "camera", rec = "FRAME", hz = 15, slot = "camera::Frame", mind = ["mind/vision/worker.cpp"], laptop = ["logs/events.py", "logs/pictures.py", "core/run_card.cpp"] }
 CAMERA_COUNTERS = { kind = "timing", from = "camera", rec = "CAMERA_COUNTERS", hz = 0, laptop = ["logs/pictures.py"] }
@@ -211,7 +213,7 @@ SIGHT_EXPECTED = { kind = "prediction", from = "sight_check", of = ["MOTION", "I
 SIGHT_RESIDUAL = { kind = "residual", from = "sight_check", of = ["MOTION", "IMU_RAW", "POSE", "SET_HEAD"], rec = "SIGHT_RESIDUAL", hz = 15, slot = "cross::Sight", laptop = ["logs/sources.py", "logs/stages.py"] }
 BLOCKS = { kind = "belief", from = "self_motion", of = ["REDUCED", "REDUCED"], rec = "BLOCKS", hz = 1, slot = "vision::SelfMotionResult", card = "EVERY", network = "EVERY", every = "blocks_every_s", gives_way = 2, laptop = ["logs/stages.py"] }
 TIMING = { kind = "timing", from = "mind", rec = "TIMING", hz = 15, laptop = ["logs/events.py", "logs/pictures.py", "core/run_card.cpp"] }
-TIMES = { kind = "timing", from = "mind", rec = "TIMES", hz = 5, laptop = ["logs/stages.py", "core/run_card.cpp"] }
+TIMES = { kind = "timing", from = "mind", rec = "TIMES", hz = 6, laptop = ["logs/stages.py", "core/run_card.cpp"] }
 SHED = { kind = "timing", from = "mind", rec = "SHED", hz = 0, laptop = ["logs/events.py", "logs/pictures.py", "core/run_card.cpp"] }
 BOARD_CLOCK = { kind = "belief", from = "board_clock", of = ["TICK"], rec = "BOARD_CLOCK", hz = 1, slot = "cross::BoardClock", mind = ["mind/cross/checks.cpp"], laptop = ["logs/sources.py", "logs/stages.py"] }
 TILT_EXPECTED = { kind = "prediction", from = "tilt_check", of = ["PITCH", "ROLL", "RATE_PITCH", "RATE_ROLL", "RATE_YAW", "IMU_RAW", "BOARD_CLOCK"], rec = "TILT_EXPECTED", hz = 2.5, slot = "cross::Tilt", laptop = ["logs/stages.py"] }
