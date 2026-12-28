@@ -84,8 +84,7 @@ Known known(const Values& at, const std::vector<Costs>& costs, const std::functi
     all.push_back(best);
   }
   k.middle = median(all);
-  const double n = (double)all.size();
-  if (all.size() > 1) k.pm = sd(all) * sqrt((n - 1) / n) / sqrt(n);
+  if (all.size() > 1) k.pm = sd(all) / sqrt((double)all.size());
   return k;
 }
 
@@ -182,6 +181,16 @@ Score score(const Attitudes& r) {
     s.shape[a] = sqrt(about / s.n);
   }
   return s;
+}
+
+Score total(const std::vector<Score>& runs) {
+  Score t;
+  for (const Score& s : runs) {
+    t.n += s.n;
+    for (int a = 0; a < 2; a++) t.rms[a] += s.n * lin(s.rms[a]);
+  }
+  for (double& r : t.rms) r = t.n > 0 ? sqrt(r / t.n) : 0;
+  return t;
 }
 
 int params(const Param** out) {

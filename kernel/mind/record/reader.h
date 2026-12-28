@@ -125,6 +125,7 @@ class Recording {
   // self-measurement: an older one had these in its log's words or not at all, and none of them is a count of zero.
   bool reasons() const { return format_ >= 22; }
   bool checks() const { return format_ >= 21; }  // BOARD_CLOCK .. SIGHT_RESIDUAL: his sources against each other
+  bool expects_pack() const { return format_ >= 24; }  // PACK_STATE .. PACK_STRETCH
   bool bare() const { return bare_; }            // host.walk_format 1
 
   const uint8_t* payload(const Item& i) const { return bytes_.data() + i.at; }

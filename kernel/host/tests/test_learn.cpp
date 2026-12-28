@@ -1,5 +1,8 @@
 // What the recordings teach (learn/), on readings made with known numbers in them: the middles and lines the fits count
 // with, a range reading corrected for how he stands, the push of the plan's feet.
+#include "core/over.h"
+#include "learn/pack.h"
+#include "learn/play.h"
 #include "learn/segment.h"
 #include "learn/stats.h"
 #include "learn/travel.h"
@@ -50,6 +53,9 @@ void test_the_noise_of_one_reading_from_its_neighbours() {
   }
   CHECKF(near(neighbours_noise(v), 5, 0.5), "%f", neighbours_noise(v));
   CHECK(near(neighbours_noise(even), 0));
+  Values ranges;  // each the median of the last three: its own noise is 0.67 of a reading's
+  for (size_t i = 2; i < v.size(); i++) ranges.push_back(median({v[i - 2], v[i - 1], v[i]}));
+  CHECKF(near(kMedianOfThreeHides * neighbours_noise(ranges), 0.67 * 5, 0.35), "%f", kMedianOfThreeHides * neighbours_noise(ranges));
 }
 
 void test_a_reading_corrected_for_pitch_place_and_heading() {
@@ -148,7 +154,7 @@ void test_a_stretch_says_the_turn_asked_and_the_turn_made() {
   const auto ticks = w.ticks();
   CHECK(ticks.size() == kWalkTicks && ticks.begin()->first == kFirst && ticks.rbegin()->first == kFirst + kWalkTicks - 1);
   const planner::BodyModel m;
-  const auto all = stretches_of(w, m);
+  const auto all = stretches_of(w, offset_before(w), m);
   CHECK(all.size() == 1);
   if (all.empty()) return;
   const Stretch& s = all[0];
@@ -221,9 +227,88 @@ void test_the_swing_by_gait_and_speed() {
   CHECK(r[0].stretches == 10 && near(r[0].seconds, 50));
 }
 
+constexpr int64_t kReadingUs = 40000;
+
+// A pack read every 40 ms: each stretch so long (s) in a state, which draws so much (mV), while the charge falls by so much
+// a minute.
+struct Drawing {
+  uint8_t load;
+  double s, sag;
+};
+Pack pack_read(const std::vector<Drawing>& stretches, double full_mv, double fall_per_min) {
+  std::vector<PackReading> readings;
+  std::vector<PackRest> rests;
+  double through = 0;
+  int64_t t = 1000000;
+  const int64_t start = t;
+  for (const Drawing& d : stretches)
+    for (const int64_t end = t + (int64_t)(d.s * 1e6); t < end; t += kReadingUs) {
+      through += (d.sag - through) * power::filtered(ModelNumbers(), readings.empty() ? 1e9 : kReadingUs / 1e6);
+      const double mv = full_mv - (double)(t - start) / 6e7 * fall_per_min;
+      readings.push_back({t, (uint16_t)lround(mv - through), d.load, d.load != KILO_PACK_LOAD_LIMP});
+      rests.push_back({t, (uint16_t)lround(mv)});
+    }
+  return Pack(readings, rests, false, {});
+}
+
+void test_what_each_state_draws_is_found() {
+  constexpr uint8_t kLimp = KILO_PACK_LOAD_LIMP, kStand = KILO_PACK_LOAD_STANDING, kWalk = KILO_PACK_LOAD_WALKING;
+  std::vector<SagSums> boots;
+  for (int b = 0; b < 6; b++)
+    boots.push_back(sag_of(pack_read({{kLimp, 20, 0}, {kStand, 15. + b, 70}, {kWalk, 20, 130}, {kStand, 10, 70}}, 8300 - 100 * b, 30)));
+  const Sag s = sag(boots);
+  CHECK(s.boots == 6 && s.known[kStand] && s.known[kWalk] && !s.known[KILO_PACK_LOAD_LYING] && isnan(s.sd[KILO_PACK_LOAD_LYING]));
+  CHECKF(near(s.mv[kStand], 70, 1) && near(s.mv[kWalk], 130, 1) && s.mv[kLimp] == 0 && s.mv[KILO_PACK_LOAD_LYING] == 0, "%f %f", s.mv[kStand], s.mv[kWalk]);
+  CHECKF(s.rms < 1 && s.rms_without > 10 && s.sd[kStand] < 1, "%f of %f", s.rms, s.rms_without);
+}
+
+void test_what_a_play_took() {
+  // 20 s at rest, a play of 2 s that draws 300 mV, rest again
+  const Pack p = pack_read({{KILO_PACK_LOAD_STANDING, 25, 0}, {KILO_PACK_LOAD_MOVE, 2, 300}, {KILO_PACK_LOAD_STANDING, 10, 0}}, 8000, 0);
+  const int64_t begin = 26000000, end = 28000000;
+  Dip d = dip_of(p, begin, end, recording::kNoTime, true);
+  CHECKF(d.why == DipWhy::Known && d.rested_mv == 8000 && !d.cut && d.low_us >= end - kReadingUs && near(8000 - d.low_mv, 300 * (1 - exp(-2 / 1.55)), 3),
+         "%d mV", d.low_mv);
+  d = dip_of(p, begin, end, end - 1000000, true);  // the next move began in it
+  CHECK(d.why == DipWhy::Known && d.cut && d.low_us < end - 1000000);
+  CHECK(dip_of(p, 3000000, 4000000, recording::kNoTime, false).why == DipWhy::NotCovered);  // 2 s of readings before it
+  CHECK(dip_of(p, 3000000, 4000000, recording::kNoTime, true).why == DipWhy::Known);        // ... and the boot's start
+  CHECK(dip_of(p, begin, end + 7000000, recording::kNoTime, true).why == DipWhy::EndsEarly);
+  CHECK(dip_of(p, 900000, 950000, recording::kNoTime, true).why == DipWhy::NoRest);
+  // read in maintenance it teaches nothing
+  const Pack charged(p.all(), {{1000000, 8000}}, true, {{20000000, 40000000}});
+  CHECK(charged.at(15000000) == 8000 && charged.at(26000000) == 0 && charged.at(59000000) == 0 && charged.pack().size() < p.pack().size());
+}
+
+void test_the_battery_a_move_needs() {
+  std::vector<Need> table = {{"hi", 7000, 2, 1, 3, 4, 5000}};
+  const auto play = [](const char* move, int boot, int64_t ms, int dip) { return Taken{move, boot, ms * 1000, dip, 1, 1, true}; };
+  std::vector<Taken> plays = {play("hi", 4, 5000, 900), play("hi", 4, 6000, 200), play("kick", 5, 100, 401), play("kick", 2, 100, 900)};
+  Taken redesigned = play("kick", 6, 100, 900), short_one = play("kick", 6, 200, 900), other = play("nothing", 6, 300, 900);
+  redesigned.design_now = 2, short_one.whole = false, other.design_now = 0;
+  for (const Taken& t : {redesigned, short_one, other}) plays.push_back(t);
+  const auto c = count(&table, plays, 6000, 6600, 3);
+  CHECK(c[0].why == NotCounted::Already && c[1].why == NotCounted::Counted && c[1].limit_mv == 6600);
+  CHECK(c[2].limit_mv == 6501 && c[3].why == NotCounted::BeforeThePack);  // from empty; rounded up
+  CHECK(c[4].why == NotCounted::OtherDesign && c[5].why == NotCounted::NotWhole && c[6].why == NotCounted::NotJudged);
+  CHECK(table.size() == 2 && table[0].plays == 3 && table[0].last_ms == 6000 && table[1].move == "kick" && table[1].plays == 1 && table[1].first_boot == 5);
+}
+
+void test_what_a_play_says() {
+  CHECK(outcome_of(true, true, true, false) == Outcome::Fell && outcome_of(false, true, true, false) == Outcome::OffBalance);
+  CHECK(outcome_of(false, false, true, false) == Outcome::Held && outcome_of(false, false, false, true) == Outcome::Replaced);
+  CHECK(legs_of(KILO_WATCH_RULE_NOT_UP, Outcome::Fell) == Legs::GaveWay && legs_of(KILO_WATCH_RULE_NONE, Outcome::Held) == Legs::Held);
+  CHECK(legs_of(KILO_WATCH_RULE_LOSING, Outcome::OffBalance) == Legs::None && legs_of(KILO_WATCH_RULE_NONE, Outcome::Stopped) == Legs::None);
+  CHECK(legs_of(KILO_WATCH_RULE_ROOM, Outcome::Held) == Legs::None);  // (it ran on where today's watch stops it)
+}
+
 }  // namespace
 
 int main() {
+  test_what_each_state_draws_is_found();
+  test_what_a_play_took();
+  test_the_battery_a_move_needs();
+  test_what_a_play_says();
   test_a_result_is_rounded_as_the_exact_number_lies();
   test_middles_and_spreads();
   test_a_line_through_points();

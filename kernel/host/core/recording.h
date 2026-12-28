@@ -181,6 +181,7 @@ struct kr_refused {
   // when a check on the model refused the move (enum move_check, else 0): the evidence it rested on, as kr_load's
   int32_t check, limit, limit_group, limit_held, limit_gave;
   double limit_kgcm, limit_s;
+  int32_t pack_mv, need_mv;  // refused for the pack: what there was and what the move needs (PACK_REFUSAL); 0: not that
 };
 
 struct kr_load {

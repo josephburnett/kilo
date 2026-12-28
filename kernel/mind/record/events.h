@@ -32,6 +32,8 @@ class EventLog {
   virtual void want(const kilo_now_want_t& w, const char* grid, const char* name, const char* detail) = 0;
   // A named move refused for the battery (the request path's gate): a REFUSED trick run, with why.
   virtual void move_refused(const char* move, const char* why) = 0;
+  // ... and the numbers of it, just before (rec_pack_refusal).
+  virtual void pack_refused(const kilo_rec_pack_refusal_t& /*r*/, const char* /*move*/) {}
   // The behaviour chose another activity (rec_choice): its name, why, the drives in percent.
   virtual void choice(const char* chosen, const char* reason, uint8_t energy, uint8_t curiosity, uint8_t sociability,
                       uint8_t arousal) = 0;

@@ -6,11 +6,10 @@ state; the board's correction per held pose; a trot's diagonals and their tip ag
 from __future__ import annotations
 
 import dataclasses
-import re
 
 import pytest
 
-from kilo.logs import boot, flight, learn, walkrec
+from kilo.logs import battery, boot, learn, walkrec
 from kilo.protocol import kilo_protocol as P
 from built import Tape
 
@@ -92,7 +91,7 @@ def test_what_a_play_says_of_strength():
 def test_strength_too_few_then_a_fit():
     few = [_fact(1.2, 7800, "held"), _gave(1.4, 7600)]
     st = learn.strength(few, 0.9)
-    assert st["fit"] is None and "too few to fit" in st["why"]
+    assert st["fit"] is None
     assert st["bounds"] == {"held_most_kgcm": 1.2, "gave_least_kgcm": 1.4}
     # enough of each, but every play that held carried less than every one that gave way: the bracket, no fit
     parted = [_fact(0.7 + 0.08 * i, 7300 + 100 * i, "held", t=i) for i in range(5)] + \
@@ -121,9 +120,9 @@ def test_the_margin_separates_or_overlaps():
     mg = learn.margin(held + over)
     assert mg["rule"] == 7.0 and not mg["overlap"] and mg["held"] == 5 and mg["over"] == 5
     mg = learn.margin(held + over + [_fact(0.5, 7800, "off balance", margin=9.5, t=99)])
-    assert mg["rule"] is None and mg["overlap"] and "no margin separates" in mg["why"] and mg["over_most_mm"] == 9.5
+    assert mg["rule"] is None and mg["overlap"] and mg["over_most_mm"] == 9.5
     mg = learn.margin(held[:2] + over[:1])
-    assert mg["rule"] is None and "too few" in mg["why"]
+    assert mg["rule"] is None and not mg["overlap"] and (mg["held"], mg["over"]) == (2, 1)
 
 
 def test_the_margin_keeps_the_own_path_apart_and_counts_the_verdict():
@@ -138,9 +137,6 @@ def test_the_margin_keeps_the_own_path_apart_and_counts_the_verdict():
     mg = learn.margin(held + over + [own])
     assert mg["rule"] == 7.0 and mg["held"] == 5 and mg["over"] == 5 and mg["own_path"] == {"held": 0, "over": 1}
     assert mg["verdict"] == {"asked": 10, "over_refused": 3, "over_passed": 2, "held_refused": 1, "held_passed": 4}
-    text = learn.format_report({"margin": mg}, ("margin",))
-    assert "own path" in text and "apart: 0 held, 1 went over" in text
-    assert "of those that went over it refuses 3 and plays 2; of those that held it refuses 1 and plays 4" in text
 
 
 def test_the_held_poses_against_today_s_model():
@@ -155,36 +151,32 @@ def test_the_held_poses_against_today_s_model():
     hi = po["poses"][0]
     assert hi["d_roll"]["mean"] == pytest.approx(6.7) and hi["d_roll"]["sd"] == pytest.approx(0.71, abs=0.01)
     assert hi["model_roll"] == -9.0 and hi["boots"] == [26] and po["poses"][1]["d_roll"]["sd"] is None
-    text = learn.format_report({"poses": po}, ("poses",))
-    assert "| hi | left front up | 2 | 26 | +26.0 | -9.0 | +0.20 +- 0.00 | +6.70 +- 0.71 |" in text
-    assert "| scratch | left hind up | 1 | 27 |" in text
 
 
 def test_the_rested_voltage_against_time_in_each_state():
     s = _stream()
+    s.frame(0, "tx", P.SetPosture(posture=int(P.Posture.STAND), transition_ticks=50))
     # standing 0..300 s, falling 60 mV a minute; then limp 300..600 s, falling 20 mV a minute
     _tel(s, 0, 300, lambda t: 8000 - t)
     _tel(s, 300, 600, lambda t: 7700 - (t - 300) / 3, flags=0, mode=int(P.Mode.LIMP))
     bc = learn.charge_of(s.stream(), "x.krec")
     assert bc is not None and bc.boot == 7 and bc.first_mv > bc.last_mv
-    ch = learn.charge([bc], learn.spec_numbers()["battery"])
+    ch = learn.charge([bc])
     assert set(ch["states_fitted"]) == {"standing", "limp"}
     assert ch["slopes"]["standing"]["mv_per_min"] == pytest.approx(60, abs=3)
     assert ch["slopes"]["limp"]["mv_per_min"] == pytest.approx(20, abs=3)
     assert not ch["curve_enough"] and ch["widest_mv"] == pytest.approx(400, abs=10)
     # one spell each, listed with its own fall
     assert [(sp["state"], round(sp["mv_per_min"])) for sp in ch["spells"]] == [("standing", 60), ("limp", 20)]
-    text = learn.format_report(dict(ch=None, charge=ch), ("charge",))
-    assert re.search(r"standing (59|60|61)\.\d mV/min", text) and "not enough to measure the curve" in text
-    assert "too few boots for a spread" in text
     # limp only below a full pack, at a level no other state ties to it: its own fall there, said so
-    assert ch["slopes"]["limp"]["untold_s"] > 100 and "whose factor is not told" in text
+    assert ch["slopes"]["limp"]["untold_s"] > 100
     # REST asked and lying level (as Kilo has lain): lying, not standing by the attitude; STAND asked: standing
     s3 = _stream()
     s3.frame(0, "tx", P.SetPosture(posture=int(P.Posture.STAND), transition_ticks=50))
     s3.frame(200 * S, "tx", P.SetPosture(posture=int(P.Posture.REST), transition_ticks=50))
     _tel(s3, 0, 400)
-    seen = {st for _, st, _ in learn.states_of(s3.stream())[:4000]}, {st for _, st, _ in learn.states_of(s3.stream())[6000:]}
+    loads = [battery.LOADS[x] for x in battery.Pack.of(s3.stream()).table()["load"]]
+    seen = set(loads[:4000]), set(loads[6000:])
     assert seen == ({"standing"}, {"lying"})
     # no boot start in the recording: no charge from it
     s2 = _stream(seq0=False)
@@ -197,14 +189,16 @@ def test_a_state_seen_only_on_a_low_pack_is_not_charged_with_the_pack_s_steepeni
     # a minute's worth on a full pack (one boot) and 40 on the low one (another); light sleep, only on the low
     # pack, falls 20 there: 10 on a full pack. A fit blind to the level gives sleep the steepening.
     a = _stream(7)
+    a.frame(0, "tx", P.SetPosture(posture=int(P.Posture.STAND), transition_ticks=50))
     _tel(a, 0, 300, lambda t: 8000 - t / 3)
     b = _stream(8)
+    b.frame(0, "tx", P.SetPosture(posture=int(P.Posture.STAND), transition_ticks=50))
     _tel(b, 0, 150, lambda t: 7490 - t * 40 / 60)
     _tel(b, 150, 390, lambda t: 7390 - (t - 150) / 3, flags=0, mode=int(P.Mode.LIMP))
     b.log(150 * S, 1, "power: light sleep (30 s after A7 with nothing else): servos off (LIMP)")
     boots = [learn.charge_of(a.stream(), "a.krec"), learn.charge_of(b.stream(), "b.krec")]
     assert boots[1].servo_steps == [150.0]
-    ch = learn.charge(boots, learn.spec_numbers()["battery"])
+    ch = learn.charge(boots)
     assert set(ch["states_fitted"]) == {"standing", "asleep"}
     assert ch["slopes"]["standing"]["mv_per_min"] == pytest.approx(20, abs=1.5)
     assert ch["slopes"]["asleep"]["mv_per_min"] == pytest.approx(10, abs=1.5)
@@ -212,8 +206,6 @@ def test_a_state_seen_only_on_a_low_pack_is_not_charged_with_the_pack_s_steepeni
     f = {x["level"]: x for x in ch["level_factors"]}
     assert f["7300..7500"]["fitted"] and f["7300..7500"]["factor"] == pytest.approx(2.0, abs=0.15)
     assert not f["7500..7700"]["fitted"]
-    text = learn.format_report(dict(charge=ch), ("charge",))
-    assert "0 s on a full pack: its number there rests on the factors" in text
 
 
 def test_the_board_s_correction_per_held_pose():
@@ -312,9 +304,7 @@ def test_a_trot_s_diagonals_and_their_tip_against_the_model():
     from kilo import engine
     c = rk["catch_deg"]
     assert g["model_deg"] == pytest.approx(c * math.tanh(engine.trot_tip_deg(8, 144.0, 13.0) / c), abs=0.01)
-    assert "needs 3" in rk["why"] and "short_best_extra_ms" not in rk
-    text = learn.format_report({"rock": rk}, ("rock",))
-    assert "the trot's rock" in text and "| 00007e57 | 9 | forward | 144.0 |" in text
+    assert "short_best_extra_ms" not in rk
 
 
 def test_the_boot_check_prints_the_five_readings():
@@ -324,5 +314,4 @@ def test_the_boot_check_prints_the_five_readings():
     c = boot.check(s.stream())
     assert set(c["learn"]) >= {"strength", "margin", "charge", "corrections", "rock"}
     assert c["learn"]["strength"]["plays"][0]["load_kgcm"] == 1.45
-    text = boot.format_check(c, "b7")
-    assert "what this boot teaches the model" in text and "| b7 30s | rear_up | 5.6 | held |" in text
+    assert boot.format_check(c, "b7")

@@ -51,6 +51,13 @@
 #                 (what played). Written by `kilo log battery --write` from the recordings
 #                 given, of any pack: the hardware's limits are not the pack's. A bound is
 #                 kept only while its boot is not among them.
+# [battery.draw]  how far what he does draws the pack's reading (TELEMETRY batt_mv) down, for each of enum pack_load
+#                 (kernel/mind/power/draw.h load_of): what the mind expects the pack to read (PACK_EXPECTED).
+#   body, boots   the body ([[bodies]]) whose recordings they are of, and how many of those had something drawn
+#   seconds       how long he did it in them; 0: never seen, and its sag not known
+#   sag_mv        the reading's fall under it, against limp
+#   sag_sd_mv     its spread over the boots drawn again
+#                 Written by `kilo log battery --write` (kernel/mind/learn/pack.h says how).
 [battery]
 move_floor_mv = 5000
 
@@ -72,6 +79,13 @@ rear_up = { limit_mv = 5306, plays = 3, design = 4, first_boot = 37, last_boot =
 scratch = { limit_mv = 5881, plays = 1, design = 1, first_boot = 44, last_boot = 44, last_ms = 174197 }
 table = { limit_mv = 5873, plays = 1, design = 1, first_boot = 44, last_boot = 44, last_ms = 161783 }
 trot = { limit_mv = 5239, plays = 4, design = 1, first_boot = 37, last_boot = 44, last_ms = 139945 }
+
+[battery.draw]
+body = 2
+boots = 5
+seconds = [0, 7728, 113, 13, 498, 35, 107]
+sag_mv = [0, 0, 64, 35, 71, 134, 96]
+sag_sd_mv = [0, 0, 11, 6, 9, 6, 21]
 
 [battery.bounds]
 board_limp = { survived_mv = 6023, survived_boot = 35, failed_mv = 0, failed_boot = 0, failed_ms = 0, failed_move = "" }
@@ -259,7 +273,7 @@ trot_turn_frac = 0.14
 crawl_turn_frac = 0.20
 walk_yaw_dps = 4.3
 trot_yaw_dps = 0.0
-crawl_yaw_dps = 1.1
+crawl_yaw_dps = 1.0
 walk_turn_yaw_dps = 3.8
 trot_turn_yaw_dps = 3.8
 crawl_turn_yaw_dps = 0.0
@@ -293,8 +307,8 @@ servo_tau_ms = ["...and then closes 63 % of the gap in this time", "ms", "fitted
 "correction.tripod_lean_deg" = ["on the hind feet and the tail tip alone he stands leaned up to this far off the model's level, either side", "deg", "measured: the rear-up's stand settled 1.7 to 3.7 to his right (three plays, mind/tests/fixtures/rear_up_stand_2026_12_10_b28.json); an older tripod 1.1 to 3.0 to his left"]
 "tail.sign" = ["+1: a positive tail angle swings the tip left, -1 right", "", "NOT KNOWN; the owner's report (2026-12-04, in SIT at -60 the tip lies on his left) says -1"]
 "head.pan_sign" = ["+1: a positive head turn looks left, -1 right, 0 not known", "", "inferred from the lying fit to the recorded get-ups (2026-12-01), not seen"]
-"travel.walk_ground_frac" = ["the walk: the share of the feet's push the body really goes (1 = no slip)", "", "kilo log wall on three walks at 58 mm/s (0.81, 0.78, 0.69; sd 0.06; kilo.logs.walks over data/)"]
-"travel.trot_ground_frac" = ["the trot: the same", "", "assumed: no clean wall measurement of the step clock's trot (the tuned planner's went 0.52)"]
+"travel.walk_ground_frac" = ["the walk: the share of the feet's push the body really goes (1 = no slip)", "", "kilo log wall on three walks at 58 mm/s (0.81, 0.78, 0.69), the first of which no longer counts: he had turned 65 degrees (kilo.logs.walks over data/)"]
+"travel.trot_ground_frac" = ["the trot: the same", "", "assumed: one clean wall measurement of the step clock's trot went 0.71 (the tuned planner's 0.52)"]
 "travel.crawl_ground_frac" = ["the crawl: the same", "", "assumed: one short crawl toward a wall went 1.06 over 120 mm"]
 "travel.walk_steer_frac" = ["the walk, forward or back: a stride difference turns him this share of what it would turn two wheels his feet apart", "", "the walk's share turning in place; its straight walks agree (0.27 +- 0.1) but cannot fix it alone (kilo.logs.walks)"]
 "travel.trot_steer_frac" = ["the trot: the same", "", "fitted to 22 straight stretches in 8 boots: 0.102 +- 0.012 (kilo.logs.walks)"]
@@ -304,7 +318,7 @@ servo_tau_ms = ["...and then closes 63 % of the gap in this time", "ms", "fitted
 "travel.crawl_turn_frac" = ["the crawl: the same", "", "not measured: the walk's (the same legs' order)"]
 "travel.walk_yaw_dps" = ["the walk's own turn walking straight (+ left): what the heading hold steers off", "deg/s", "18 stretches in six boots: +0.9 to +6.9 by boot, sd 2.0 (kilo.logs.walks)"]
 "travel.trot_yaw_dps" = ["the trot: the same", "deg/s", "31 straight stretches in 13 boots: -2.2 to +4.0 by boot, sd 1.7; the mean over boots (kilo.logs.walks over data/)"]
-"travel.crawl_yaw_dps" = ["the crawl: the same", "deg/s", "6 straight stretches in 3 boots: -0.2 to +1.9 by boot, sd 1.1; the mean over boots (kilo.logs.walks over data/)"]
+"travel.crawl_yaw_dps" = ["the crawl: the same", "deg/s", "6 straight stretches in 3 boots: -0.2 to +1.6 by boot, sd 1.1; the mean over boots (kilo.logs.walks over data/)"]
 "travel.walk_turn_yaw_dps" = ["the walk's own turn turning in place (+ left)", "deg/s", "six turns in four boots: +2.6 to +5.9 by boot (kilo.logs.walks)"]
 "travel.trot_turn_yaw_dps" = ["the trot: the same", "deg/s", "11 turns in place in 7 boots: -0.7 to +9.2 by boot, sd 4.0; the mean over boots (kilo.logs.walks over data/)"]
 "travel.crawl_turn_yaw_dps" = ["the crawl: the same", "deg/s", "not measured"]
@@ -353,7 +367,7 @@ plays = [
   { move = "dig", body = 1, design = 1, held = 1, off = 0, fell = 0, gave = 0, first_boot = 22, last_boot = 22 },
   { move = "handshake", body = 1, design = 1, held = 3, off = 0, fell = 0, gave = 0, first_boot = 26, last_boot = 27 },
   { move = "handshake", body = 2, design = 1, held = 1, off = 0, fell = 0, gave = 0, first_boot = 44, last_boot = 44 },
-  { move = "hi", body = 1, design = 1, held = 1, off = 1, fell = 2, gave = 0, first_boot = 26, last_boot = 32 },
+  { move = "hi", body = 1, design = 1, held = 2, off = 0, fell = 2, gave = 0, first_boot = 26, last_boot = 32 },
   { move = "hi", body = 2, design = 1, held = 1, off = 0, fell = 0, gave = 0, first_boot = 44, last_boot = 44 },
   { move = "kick", body = 1, design = 1, held = 5, off = 0, fell = 0, gave = 0, first_boot = 26, last_boot = 32 },
   { move = "kick", body = 2, design = 1, held = 3, off = 0, fell = 0, gave = 0, first_boot = 44, last_boot = 44 },

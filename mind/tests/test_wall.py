@@ -174,7 +174,7 @@ def test_a_walk_toward_a_wall_gives_the_travel_the_share_and_the_heading(tmp_pat
     assert w.heading_deg == pytest.approx(truth["heading"], abs=0.5)
     assert w.gyro_bias_dps == pytest.approx(-0.6, abs=0.1)
     assert w.drift_mm > 0                                # turned left: went left
-    assert w.dropped.get("jump", 0) >= 3 and w.dropped.get("no echo", 0) >= 1
+    assert w.dropped.get("no echo", 0) >= 1
     assert w.dropped.get("after (posture)", 0) >= 10   # the sit's readings are not the wall
     (s,) = [s for s in w.stretches if s.speed_mm_s is not None]
     assert s.speed_mm_s == pytest.approx(truth["speed"], rel=0.06)

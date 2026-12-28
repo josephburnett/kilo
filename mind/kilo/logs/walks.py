@@ -6,7 +6,7 @@ wall.h, which say how; their numbers are ``[loops.travel]`` and ``[loops.wall]``
 each walk once, and prints. Per stretch:
 
 - what was asked: the gait, the direction, the speed, the steer, the swing, its seconds, and the build;
-- the pack: the pack at rest before the walk (battery.PackAtRest) and the lowest reading during the stretch;
+- the pack: the pack at rest before the walk (battery.Pack) and the lowest reading during the stretch;
 - the turn: the gyro's yaw rate (+ = the nose turning left) against what the plan's feet ask as two wheels would, and
   the gait's own turn it leaves;
 - the rock: the roll and the pitch's swing per step cycle, measured and as the plan's prediction had it;
@@ -143,7 +143,7 @@ def walk_fact(s: Any, run: Any, model: Any = None, boot: int | None = None) -> W
                      "commanded_mm": round(ww.commanded_mm, 1), "ground_frac": ww.ground_frac,
                      "ground_frac_err": ww.ground_frac_err, "fit_ground_frac": ww.fit_ground_frac,
                      "readings": ww.used}
-    rested = learn.rested_at(battery.PackAtRest(s), run.begin_us) if run.begin_us is not None else None
+    rested = battery.Pack.of(s).at(run.begin_us) if run.begin_us is not None else None
     if rested is None:
         rested = begin["battery_mv"] or None
     at_s = s.uptime_s(run.begin_us) if run.begin_us is not None else 0.0

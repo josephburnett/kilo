@@ -3,6 +3,7 @@
 #include "proto/kilo_protocol.h"
 #include "state/reading.h"
 #include "util/dmath.h"
+#include "util/median.h"
 
 namespace kilo {
 namespace perception {
@@ -14,20 +15,6 @@ uint64_t us(double s) { return (uint64_t)(s * 1e6 + 0.5); }
 TiltDirection direction(double dp, double dr) {
   if (d_fabs(dp) >= d_fabs(dr)) return dp > 0 ? TiltDirection::NoseDown : TiltDirection::NoseUp;
   return dr > 0 ? TiltDirection::RightUp : TiltDirection::LeftUp;
-}
-
-// The median of v[0..n) (sorted in place)
-double median(double* v, int n) {
-  for (int i = 1; i < n; i++) {
-    double x = v[i];
-    int j = i - 1;
-    while (j >= 0 && v[j] > x) {
-      v[j + 1] = v[j];
-      j--;
-    }
-    v[j + 1] = x;
-  }
-  return n % 2 ? v[n / 2] : (v[n / 2 - 1] + v[n / 2]) / 2;
 }
 
 double mean(const double* v, int n) {

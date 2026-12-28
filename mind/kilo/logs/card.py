@@ -178,6 +178,8 @@ def _refused(rs: list[dict[str, Any]]) -> list[tuple[int, str]]:
     for (key, what, how, reason), xs in sorted(by.items(), key=lambda kv: (-len(kv[1]), kv[1][0]["t_us"])):
         why = xs[0]["detail"]
         why = why[len(how):].lstrip(": ") if why.lower().startswith(how.lower()) else why
+        if xs[0]["need_mv"]:
+            why = f"{xs[0]['pack_mv']} mV, needs {xs[0]['need_mv']}"
         if xs[0]["limit"] != P.LimitSays.NONE:  # (else a check that rests on no recorded play)
             why = P.MoveCheck(xs[0]["check"]).name.replace("_", " ").lower() + ": " + _evidence(
                 xs[0], xs[0]["check"] == P.MoveCheck.FALLS)
@@ -197,7 +199,7 @@ def _health(hs: list[dict[str, Any]], so_far: str) -> tuple[list[tuple[int, str]
         at = _times(h["at_us"][:h["n_at"]])
         text = f"{h['what']}: {h['count']} of {h['of']} {h['of_what']}" + (f", first at {at} s" if at else "")
         if h["worst"]:
-            unit = " deg" if "travel" in h["what"] else " ms"
+            unit = " deg" if "travel" in h["what"] else " mV" if "battery" in h["what"] else " ms"
             text += f"; worst {h['worst']:+.1f}{unit} at {_s(h['worst_us'])}" if "deg" in unit else \
                     f"; worst {h['worst']:.1f}{unit} at {_s(h['worst_us'])}"
         rows.append((recording.NO_TIME, text + (f" ({h['detail'].replace('SKIPPED_', '').lower()})" if h["detail"] else "")))

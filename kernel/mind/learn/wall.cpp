@@ -1,6 +1,5 @@
 #include "learn/wall.h"
 #include <algorithm>
-#include "perception/range.h"
 #include "perception/stillness.h"
 
 namespace kilo {
@@ -9,6 +8,7 @@ namespace learn {
 namespace {
 constexpr double kTickS = KILO_TICK_MS / 1000.0;
 constexpr double kStrayMm = KILO_LOOP_WALL_STRAY_MM, kSkipS = KILO_LOOP_WALL_STEADY_SKIP_S;
+constexpr int kShared = 3;  // a range is the median of the last three readings (perception/range.h): one in three is new
 constexpr int64_t kSettleUs = KILO_LOOP_WALL_HEAD_SETTLE_MS * 1000ll;
 
 // When the head was straight ahead: from kSettleUs after it was told to be, or was let go (it follows the posture,
@@ -56,7 +56,7 @@ struct Range {
 
 const char* left_name(Left l) {
   static const char* const kNames[] = {"",      "after (posture)", "no echo", "too far", "head not straight", "not standing still",
-                                       "floor", "turned too far",  "jump"};
+                                       "floor", "turned too far",  "alone"};
   return l < Left::kCount ? kNames[(int)l] : nullptr;
 }
 
@@ -73,7 +73,7 @@ Ranged ranged(const planner::BodyModel& m, double raw_mm, double pitch_deg, doub
   return {wall, along - (raw_mm + m.outline.nose_x), wall - along};
 }
 
-bool wall_walk(const Walk& w, const planner::BodyModel& m, bool taped, WallWalk* out) {
+bool wall_walk(const Walk& w, const std::vector<Sighted>& ranges, double offset, const planner::BodyModel& m, bool taped, WallWalk* out) {
   *out = WallWalk();
   WallWalk& o = *out;
   std::fill(std::begin(o.err), std::end(o.err), NAN);
@@ -127,21 +127,16 @@ bool wall_walk(const Walk& w, const planner::BodyModel& m, bool taped, WallWalk*
   for (const auto& d : w.of<kilo_rec_walk_odometry_t>(KILO_WALK_RECORD_WALK_ODOMETRY))
     o.mind_pushed = d.v.pushed / 10.0, o.mind_travel = d.v.travel / 10.0, o.mind_ground = d.v.ground_frac / 1000.0;
 
-  // how still he was at each reading, and the heading: the yaw rate less what it read standing still before
+  // how still he was at each reading, and the heading: the yaw rate less the gyro's offset
   std::vector<bool> held;
   perception::Stillness still{ModelNumbers()};
-  Values offsets;
   for (const Read& x : w.read) {
     still.on_telemetry((uint64_t)x.t_us, x.t);
     held.push_back(still.still(perception::Still::Held));
-    if (x.tick < k0 && held.back()) offsets.push_back(x.t.rate_yaw / 16.0);
   }
   std::vector<double> heading(w.read.size(), 0.0);
-  double offset_err = 0;
-  o.offset_known = offsets.size() >= KILO_LOOP_WALL_OFFSET_MIN_READINGS;
+  o.offset_known = !isnan(offset);
   if (o.offset_known) {
-    const double offset = median(offsets);
-    offset_err = std::max((double)KILO_LOOP_WALL_OFFSET_ERR_MIN_DPS, kMedianSd * robust_sd(offsets) / sqrt((double)offsets.size()));
     o.offset = rounded(offset, 3);
     for (size_t i = 1; i < w.read.size(); i++)
       if (w.read[i].tick > k0)
@@ -165,40 +160,32 @@ bool wall_walk(const Walk& w, const planner::BodyModel& m, bool taped, WallWalk*
 
   // each new reading as the wall's distance, or why it is none
   const Head head(w);
-  const ModelNumbers numbers;
-  const perception::Range floor(numbers);
   std::vector<Range> good;
   auto leave = [&o](Left why) { o.readings++, o.left[(int)why]++; };
+  size_t at_range = 0;
   for (size_t i = 0; i < w.read.size(); i++) {
     const Read& x = w.read[i];
     if (!(x.t.flags & KILO_TELEMETRY_FLAGS_DIST_FRESH)) continue;
+    while (at_range < ranges.size() && ranges[at_range].t_us < x.t_us) at_range++;
+    if (at_range == ranges.size() || ranges[at_range].t_us != x.t_us) continue;
+    const Sighted& s = ranges[at_range];
     const double t = (double)(x.tick - k0) * kTickS, pitch = x.t.pitch / 16.0;
-    const double from_mm = floor.floor_from(pitch - m.imu_pitch_deg);
     if (x.t_us >= until_us) leave(Left::Posture);
     else if (t < -KILO_LOOP_WALL_STILL_WINDOW_S || t > o.seconds + KILO_LOOP_WALL_END_WINDOW_S) continue;
-    else if (x.t.dist_mm == 0) leave(Left::NoEcho);
-    else if (x.t.dist_mm > numbers.loops.range.max_mm) leave(Left::TooFar);
+    else if (s.seen == perception::Seen::NoEcho) leave(Left::NoEcho);
+    else if (s.seen == perception::Seen::TooFar) leave(Left::TooFar);
     else if (!head.straight(x.t_us, x.t.flags & KILO_TELEMETRY_FLAGS_HEAD_HELD)) leave(Left::Head);
     else if (x.tick < k0 && (x.t_us < stood_us || x.t.mode != KILO_MODE_IDLE || !held[i])) leave(Left::NotStill);
-    else if (from_mm > 0 && from_mm <= x.t.dist_mm) leave(Left::Floor);
+    else if (s.seen == perception::Seen::Floor) leave(Left::Floor);
     else if (fabs(heading[i]) > KILO_LOOP_WALL_HEADING_MAX_DEG) leave(Left::Turned);
+    else if (!s.has) leave(Left::Alone);
     else {
-      const Ranged r = ranged(m, x.t.dist_mm, pitch, heading[i]);
+      const Ranged r = ranged(m, s.mm, pitch, heading[i]);
       o.pitch_corr = std::max(o.pitch_corr, fabs(r.by_pitch));
       o.heading_corr = std::max(o.heading_corr, fabs(r.by_heading));
       good.push_back({t, heading[i], pushed_at(push, (double)x.tick - lag_ticks) - push.at(k0), r.wall});
       o.readings++;
     }
-  }
-  {
-    std::vector<Range> kept;
-    for (size_t i = 0; i < good.size(); i++) {  // a stray echo: one reading far off its neighbours
-      Values near;
-      for (size_t j = i < 2 ? 0 : i - 2; j < std::min(good.size(), i + 3); j++) near.push_back(good[j].wall);
-      if (near.size() >= 3 && fabs(good[i].wall - median(near)) > KILO_LOOP_WALL_JUMP_MM) o.left[(int)Left::Jump]++;
-      else kept.push_back(good[i]);
-    }
-    good = kept;
   }
   o.used = (int)good.size();
   if (o.used < KILO_LOOP_WALL_MIN_READINGS) return true;
@@ -207,7 +194,7 @@ bool wall_walk(const Walk& w, const planner::BodyModel& m, bool taped, WallWalk*
   Values at, walls;
   for (const Range& g : good) at.push_back(g.pushed), walls.push_back(g.wall);
   const Line all = robust_line(at, walls, kStrayMm);
-  o.noise = rounded(neighbours_noise(walls), 1);
+  o.noise = rounded(kMedianOfThreeHides * neighbours_noise(walls), 1);
   const double sigma = std::max(o.noise, 1.0);
   if (all.any) {
     o.fit_ground = rounded(-all.b, 4), o.fit_ground_se = rounded(all.b_se, 4);
@@ -227,10 +214,10 @@ bool wall_walk(const Walk& w, const planner::BodyModel& m, bool taped, WallWalk*
     e.still = e.n >= KILO_LOOP_WALL_STILL_MIN_READINGS;
     if (e.still) {
       e.mm = rounded(median(stood), 1);
-      err[(int)term] = kMedianSd * sigma / sqrt((double)e.n);
+      err[(int)term] = kMedianSd * sigma / sqrt((double)e.n / kShared);
     } else if (all.any) {
       e.mm = rounded(all.a + all.b * pushed_mm, 1);
-      err[(int)term] = hypot(sigma / sqrt((double)good.size()), all.b_se * o.commanded / 2);
+      err[(int)term] = hypot(sigma / sqrt((double)good.size() / kShared), all.b_se * o.commanded / 2);
     } else {
       e.n = 0;
     }
@@ -248,7 +235,7 @@ bool wall_walk(const Walk& w, const planner::BodyModel& m, bool taped, WallWalk*
     const auto next = turned.upper_bound(k1);
     const double last = next == turned.begin() ? 0 : std::prev(next)->second;
     o.heading = rounded(last, 1);
-    o.heading_err = rounded(offset_err * o.seconds, 2);
+    o.heading_err = rounded(KILO_LOOP_WALL_OFFSET_ERR_DPS * o.seconds, 2);
     err[(int)Term::Heading] = o.end.mm * fabs(sin(radians(last))) * radians(o.heading_err);
     // sideways: he went along his heading at the pace the readings say
     const double share = o.commanded != 0 ? o.travel / o.commanded : 1;

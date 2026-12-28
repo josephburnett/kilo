@@ -8,7 +8,7 @@ the rest is the mind's library's (kernel/mind/learn/fit.h, which says how, and s
 in protocol/model.toml): it plays those on the dynamics with a body model, which predicts what TELEMETRY would have read.
 
 The score of a model is the rms of (read - predicted) over the streaming ticks of a set of segments, pitch and roll
-apart. Two sets, fixed by boot (``HOLDOUT``): the fit may look at the first only; the second says whether what it found
+apart. Two sets, fixed by boot (``held_out_*``): the fit may look at the first only; the second says whether what it found
 predicts what it never saw. ``fit`` finds the model numbers that predict the fit set best, and ``spread`` gives each
 number's +- by each boot's own best value.
 
@@ -42,14 +42,6 @@ from kilo.protocol import kilo_protocol as P
 from kilo.tricks import dynamics as D
 
 A16 = 16.0
-# The held-out recordings: never seen by the fit. Boot 14 (old trot, long trot, crawl, walk), 16 and 17 (the
-# new walk and trot), the second self-measurement run of boot 15 (Kilo turned round), and boot
-# 21 (the engine's walks and trots, the newest; boots 18 to 20 are in the fit set).
-HOLDOUT = ((14, None), (16, None), (17, None), (15, 2), (21, None))
-# Boots left out altogether: boot 3 was walked with Kilo held in a hand,
-# so what his feet did says nothing about the floor.
-EXCLUDE_BOOTS = (3,)
-
 
 # ---- the recordings, one stream per boot -------------------------------------------------------------
 def default_files() -> list[str]:
@@ -99,7 +91,7 @@ class Segment:
 
     @property
     def held_out(self) -> bool:
-        return any(self.boot == b and (r is None or self.run == r) for b, r in HOLDOUT)
+        return self.boot in P.LOOP_FIT_HELD_OUT_BOOTS or [self.boot, self.run] == list(P.LOOP_FIT_HELD_OUT_RUN)
 
     @cached_property
     def plan(self) -> np.ndarray:
@@ -124,14 +116,14 @@ class Segment:
         out = np.empty((self.n, len(D.JOINTS)))
         corr = np.round(self.corr * A16).astype(int).tolist()
         todo = sorted(self.keys)
-        for i in range(-STAND_TICKS, self.n):
+        for i in range(-P.LOOP_FIT_STAND_TICKS, self.n):
             if i % 5 == 0:
                 b.send(P.Heartbeat())
             if i == 0:
                 s = b.state()
                 start, epoch, t0 = np.array(s["out"]) / A16, s["epoch"], s["tick"] + 1 - self.k0
             if i >= 0:
-                while todo and todo[0] <= self.k0 + i + KEYS_AHEAD and b.state()["pose_queued"] < BOARD_KEYS:
+                while todo and todo[0] <= self.k0 + i + KEYS_AHEAD and b.state()["pose_queued"] < P.LOOP_FIT_BOARD_KEYS:
                     k = todo.pop(0)
                     b.send(replace(self.keys[k], epoch=epoch, tick=(t0 + k) & 0xFFFF))
                 b.board.vb_correct(corr[i][1], corr[i][0])
@@ -192,7 +184,7 @@ def load_segments(paths=None, tricks: bool = False) -> list[Segment]:
     if rec:
         for boot, s in boots(rec).items():
             out += segments_of(boot, s, tricks=tricks)
-    return [s for s in out if s.boot not in EXCLUDE_BOOTS]
+    return [s for s in out if s.boot not in P.LOOP_FIT_LEFT_OUT_BOOTS]
 
 
 def save_segments(segs: list[Segment], path) -> Path:
@@ -202,8 +194,6 @@ def save_segments(segs: list[Segment], path) -> Path:
 
 
 # ---- the replay -----------------------------------------------------------------------------------------
-STAND_TICKS = 40       # the board stands this long before a segment's first tick
-BOARD_KEYS = 4         # keys waiting on the board (its queue holds POSE_DEPTH, body/src/core/stream.h)
 KEYS_AHEAD = P.POSE_MAX_AHEAD_TICKS - 1  # how far ahead of its tick a key may be sent
 
 
@@ -226,14 +216,11 @@ def score(seg: Segment, pred: np.ndarray) -> dict:
 
 def total(scores: list[dict]) -> dict:
     """The rms over every tick of several segments' scores."""
-    n = sum(s["n"] for s in scores)
-    if not n:
+    Says, o = core.struct("kcd_score_says"), core.struct("kcd_score_says")()
+    core.lib().kcd_total((Says * (len(scores) + 1))(*(Says(**s) for s in scores)), len(scores), C.byref(o))
+    if not o.n:
         return {"n": 0}
-    out = {"n": n}
-    for k in ("pitch", "roll"):
-        out[f"rms_{k}"] = math.sqrt(sum(s["n"] * s[f"rms_{k}"] ** 2 for s in scores) / n)
-    out["rms"] = math.sqrt((out["rms_pitch"] ** 2 + out["rms_roll"] ** 2) / 2)
-    return out
+    return {"n": o.n, "rms_pitch": o.rms_pitch, "rms_roll": o.rms_roll, "rms": math.sqrt((o.rms_pitch ** 2 + o.rms_roll ** 2) / 2)}
 
 
 # ---- the model's numbers by name ------------------------------------------------------------------------

@@ -100,7 +100,7 @@ namespace {
 int says_of(const kc_replay* r, bool ran, kc_stages_says* o) {
   if (!ran) return 0;
   const kilo::state::Sensed& s = r->run.sensed();
-  const kilo_now_battery_t& b = r->run.battery().now();
+  const kilo::power::PackNow& b = r->run.battery().now();
   *o = {};
   const kilo::intent::Estimate& e = s.estimator.estimate();
   o->at_us = r->run.reading().at_us;
@@ -132,6 +132,13 @@ int says_of(const kc_replay* r, bool ran, kc_stages_says* o) {
   const kilo_rec_range_t range = kilo::state::range_record(r->run.reading(), s);
   static_assert(sizeof range == sizeof o->range, "core.h's rec_range");
   memcpy(o->range, &range, sizeof range);
+  o->has_pack = r->run.pack_expected().any;
+  const kilo_rec_pack_expected_t pack = kilo::power::expected_record(r->run.pack_expected());
+  static_assert(sizeof pack == sizeof o->pack_expected, "core.h's rec_pack_expected");
+  memcpy(o->pack_expected, &pack, sizeof pack);
+  const kilo_rec_pack_residual_t off = kilo::power::residual_record(r->run.pack_expected(), r->run.pack_residual());
+  static_assert(sizeof off == sizeof o->pack_residual, "core.h's rec_pack_residual");
+  memcpy(o->pack_residual, &off, sizeof off);
   const kilo_rec_posture_error_t error = kilo::state::posture_error_record(r->run.reading(), s);
   static_assert(sizeof error == sizeof o->error, "core.h's rec_posture_error");
   memcpy(o->error, &error, sizeof error);
@@ -140,7 +147,7 @@ int says_of(const kc_replay* r, bool ran, kc_stages_says* o) {
   o->board_low = b.board_low;
   o->board_critical = b.board_critical;
   o->rested_mv = b.rested_mv;
-  o->need_mv = b.need_mv;
+  o->need_mv = r->run.battery().marks().need_mv;
   return 1;
 }
 }  // namespace

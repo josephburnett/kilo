@@ -12,6 +12,8 @@
 //         (spec now_*):
 //           battery   power/battery.h Battery: the last reading, the pack at rest, the level judged against
 //                     the marks, the tired latch, made by the stage battery_now;
+//           pack_expected, pack_residual  power/draw.h: what the pack should read now with what draws on it, and how far
+//                     off it is, made by the stages pack_expect and pack_residual;
 //           reading   state/reading.h Reading: the last TELEMETRY, when it came and which one it is;
 //           sensed    state/sensed.h Sensed: what he is, made of the readings by the stage state_estimate: how
 //                     still and since when, how far off what is ahead of him is, the posture he is in, down;
@@ -34,6 +36,7 @@
 #include "camera/camera.h"
 #include "planner/model.h"
 #include "power/battery.h"
+#include "power/draw.h"
 #include "proto/kilo_model.h"
 #include "state/asked.h"
 #include "state/moment.h"
@@ -59,6 +62,8 @@ struct Body : planner::BodyModel {
 
 struct Now {
   power::Battery battery;
+  power::PackExpected pack_expected;
+  power::PackResidual pack_residual;
   Reading reading;
   Sensed sensed;
   Asking asked;

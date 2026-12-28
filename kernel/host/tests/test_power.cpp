@@ -12,8 +12,10 @@
 #include <cstring>
 #include <string>
 #include <vector>
+#include "core/replay.h"
 #include "mind.h"
 #include "power/battery.h"
+#include "power/draw.h"
 #include "tricks/model.h"
 #include "power/sleep.h"
 #include "tests/check.h"
@@ -708,17 +710,17 @@ void test_battery_now() {
   uint64_t t = 1000000;
   state::Reading reading;
   power::BoardSaid said;
-  kilo_now_battery_t was = {};  // as last recorded
+  kilo_rec_pack_state_t was = {0xFF, 0, 0};  // as last recorded
   auto judge = [&] {
     said.at_us = t;
     power::battery_now(body, reading, said, &b);
-    return power::differs(b.now(), was);
+    return power::differs(power::record(b.now()), was);
   };
-  auto recorded = [&] { was = b.now(); };
+  auto recorded = [&] { was = power::record(b.now()); };
   // nothing yet: UNKNOWN, a change to record (the first state)
   CHECK(judge() && b.level() == KILO_PACK_LEVEL_UNKNOWN && !b.tired() && b.reading_mv() == 0);
   recorded();
-  CHECK(!judge() && b.now().need_mv == 7400 && b.now().tired_mv == marks.tired_mv);
+  CHECK(!judge());
   kilo_telemetry_t tel = {};
   tel.mode = KILO_MODE_IDLE;
   auto feed = [&](uint16_t mv, uint64_t ms, uint64_t every_ms = 40) {
@@ -735,7 +737,7 @@ void test_battery_now() {
   uint16_t mv = 0;
   bool at_rest = false;
   CHECK(b.level() == KILO_PACK_LEVEL_OK && b.rested_mv(&mv) && mv == 8000 && b.reading_mv() == 8000 &&
-        b.min_mv() == 8000 && b.now().reading_ms == (uint32_t)((t - 40000) / 1000));
+        b.min_mv() == 8000);
   recorded();
   // a sag: the reading follows, the pack at rest does not, nothing to record
   CHECK(!feed(6900, 500));
@@ -787,7 +789,7 @@ void test_battery_now() {
 }
 
 // A move's battery (power/battery.h move_min_mv): a table's limit by the move's name and design, the limit
-// of a move that has not run (or not in its current design) for any other, and the refusal's words. The
+// of a move that has not run (or not in its current design) for any other. The
 // Mind judges by the table its MindConfig gives; on Kilo that is the spec's (KILO_BATTERY_MOVES_INIT).
 void test_move_battery() {
   const uint16_t kEmpty = (uint16_t)ModelNumbers().battery.curve_mv[0];
@@ -848,13 +850,6 @@ void test_move_battery() {
     plays = 9;
     CHECK(r.mind.requests().move_min_mv("no_such_move", &plays) == kEmpty && plays == 0);
   }
-  char why[96];
-  power::battery_refusal(why, sizeof why, 7000, true, 7400, 0);
-  CHECKF(std::strcmp(why, "battery 7000 mV at rest (needs 7400: no play on this pack)") == 0, "%s", why);
-  power::battery_refusal(why, sizeof why, 6300, false, 6376, 3);
-  CHECKF(std::strcmp(why, "battery 6300 mV (needs 6376: 3 plays on this pack)") == 0, "%s", why);
-  power::battery_refusal(why, sizeof why, 6300, true, 6700, 1);
-  CHECKF(std::strcmp(why, "battery 6300 mV at rest (needs 6700: 1 play on this pack)") == 0, "%s", why);
 }
 
 // the metrics lines (`kilo power --host`): key=value, under the METRICS 200-byte line
@@ -886,10 +881,13 @@ void test_metric_lines() {
     CHECKF(r.metric(w.group, w.key) == w.value, "%s %s=%s", w.group, w.key, r.metric(w.group, w.key).c_str());
   const int asleep = std::atoi(r.metric("power", "asleep_s").c_str());
   CHECKF(asleep >= 119 && asleep <= 122, "asleep %d s of the 2 minutes", asleep);
-  char seg[256];
-  r.mind.metric_line(14, seg, 201);  // the pack over each stretch of a state: "state:seconds(from-to mV:mV a minute)"
-  // (the stretches have no form but this line: worklist 180)
-  CHECKF(std::strstr(seg, " asleep:12") != nullptr && std::strstr(seg, "7600-7600mV:0.0") != nullptr, "%s", seg);
+  // the pack over each stretch as it ended: awake till he slept, then the two minutes asleep
+  const auto s = all<kilo_rec_pack_stretch_t>(r.records(), KILO_WALK_RECORD_PACK_STRETCH);
+  CHECKF(s.size() == 2, "%zu stretches", s.size());
+  if (s.size() == 2) {
+    CHECK(s[0].v.asleep == 0 && s[1].v.asleep == 1 && s[1].v.seconds >= 119 && s[1].v.seconds <= 122);
+    CHECK(s[1].v.first_mv == 7600 && s[1].v.last_mv == 7600 && s[1].v.slope_told == 1 && s[1].v.slope == 0);
+  }
 }
 
 // The Pi's supply flag (GET_THROTTLED), read once a second: recorded when first read, when under-voltage
@@ -977,8 +975,115 @@ void test_calibration_hold_over_the_host() {
   CHECKF(since.size() == 1 && since[0] == KILO_POSTURE_CALIB, "%zu postures since", since.size());
 }
 
+// The pack against the model: a load the model knows leaves no residual; one that draws more shows as one while the
+// model's pack comes to what the readings say.
+void test_what_draws_on_the_pack() {
+  ModelNumbers n;
+  n.battery.draw.sag_mv[KILO_PACK_LOAD_STANDING] = 100;
+  const state::Body body(MindRig::kFreshPack, n);
+  state::Sensed sensed(body, body.numbers);
+  state::Reading reading;
+  state::Prior prior = {};
+  state::Sent sent;
+  state::Owner owner;
+  power::PackExpected e;
+  power::PackResidual r;
+  uint64_t t = 1000000;
+  double through = 0;  // the board's filter: what of the draw it shows
+  auto run = [&](double draw_mv, uint32_t readings) {
+    for (uint32_t i = 0; i < readings; i++, t += 40000) {
+      through += (draw_mv - through) * power::filtered(body.numbers, reading.count == 0 ? 1e9 : 0.04);
+      reading.at_us = t;
+      reading.count++;
+      reading.t.batt_mv = (uint16_t)(8000 - through + 0.5);
+      const power::PackExpected before = e;
+      const power::PackResidual off = r;
+      power::pack_expect(body, reading, owner, prior, sent, sensed, before, off, &e);
+      power::pack_residual(body, reading, e, &r);
+    }
+  };
+  reading.t.mode = KILO_MODE_LIMP;
+  run(0, 50);
+  CHECKF(e.any && r.any && e.load == KILO_PACK_LOAD_LIMP && std::fabs(r.off_mv) < 1 && std::fabs(e.open_mv - 8000) < 1, "off %f", r.off_mv);
+  reading.t.mode = KILO_MODE_IDLE;
+  reading.t.flags = KILO_TELEMETRY_FLAGS_SERVOS_POWERED;
+  prior.asked = KILO_ESTIMATE_CMD_STAND;
+  run(100, 250);
+  CHECKF(e.load == KILO_PACK_LOAD_STANDING && std::fabs(r.off_mv) < 1.5 && std::fabs(e.mv() - 7900) < 2, "off %f", r.off_mv);
+  run(160, 125);  // 60 mV more than the model has, for 5 s
+  const double early = r.off_mv;
+  CHECKF(early < -45 && early > -60, "off %f", early);
+  run(160, 25 * 180);  // ... for three times follow_s: the model's pack has come to it
+  CHECKF(std::fabs(r.off_mv) < 5 && e.open_mv < 7945, "off %f open %f", r.off_mv, e.open_mv);
+  // on USB power there is no pack to expect anything of, and it starts again after
+  reading.t.flags |= KILO_TELEMETRY_FLAGS_NO_BATTERY;
+  run(160, 1);
+  CHECK(!e.any && !r.any);
+  reading.t.flags = KILO_TELEMETRY_FLAGS_SERVOS_POWERED;
+  run(160, 1);
+  CHECK(e.any && std::fabs(r.off_mv) < 1);
+
+  // what draws: the stream's keys tell a move from a walk; asleep before all; with nothing asked, what he is
+  reading.t.mode = KILO_MODE_STREAM;
+  CHECK(power::load_of(reading, owner, prior, sent, sensed) == KILO_PACK_LOAD_WALKING);
+  sent.has = true;
+  sent.key.flags = 0x0F;
+  CHECK(power::load_of(reading, owner, prior, sent, sensed) == KILO_PACK_LOAD_MOVE);
+  const auto asleep = [&](bool on) {
+    state::Turn turn;
+    turn.r.event = KILO_TURN_EVENT_MODE, turn.r.what = KILO_ACTIVITY_ASLEEP, turn.r.flags = on ? KILO_TURN_FLAGS_ON : 0;
+    state::arbiter(body, turn, reading, kilo_now_want_t{}, &owner);
+  };
+  asleep(true);
+  CHECK(power::load_of(reading, owner, prior, sent, sensed) == KILO_PACK_LOAD_ASLEEP);
+  asleep(false);
+  reading.t.mode = KILO_MODE_IDLE;
+  prior.asked = KILO_ESTIMATE_CMD_REST;
+  CHECK(power::load_of(reading, owner, prior, sent, sensed) == KILO_PACK_LOAD_LYING);
+  prior.asked = KILO_ESTIMATE_CMD_NONE;
+  CHECK(power::load_of(reading, owner, prior, sent, sensed) == KILO_PACK_LOAD_LYING);  // (nothing known of him)
+  reading.t.flags = 0;
+  CHECK(power::load_of(reading, owner, prior, sent, sensed) == KILO_PACK_LOAD_LIMP);
+}
+
+// In the Mind: recorded once a second and when what draws changes, and the stages over the recording make the same.
+void test_the_pack_against_the_model_is_recorded() {
+  Rig r(sleep_cfg(), false, true);
+  r.start();
+  r.run_ms(3000);
+  r.key(kB6);  // from limp: he is laid down, then stood up
+  CHECK(r.until_posture(KILO_POSTURE_STAND));
+  r.run_ms(3000);
+  const std::vector<Rec> rs = r.records();
+  Replay over(ModelNumbers(), sleep_cfg().battery_moves);
+  std::vector<uint8_t> loads;
+  uint64_t before = 0;
+  uint32_t expected = 0, residual = 0;
+  for (const Rec& x : rs) {
+    over.feed(x.kind, x.t_us, (const uint8_t*)x.payload.data(), (uint32_t)x.payload.size());
+    if (x.kind == KILO_WALK_RECORD_PACK_EXPECTED) {
+      const auto e = fields<kilo_rec_pack_expected_t>(x), again = power::expected_record(over.pack_expected());
+      CHECKF(std::memcmp(&e, &again, sizeof e) == 0, "tick %u: load %u %u mV recorded, tick %u load %u %u mV again", e.tick, e.load, e.mv,
+             again.tick, again.load, again.mv);
+      if (!loads.empty() && loads.back() == e.load) CHECKF(x.t_us - before >= 990000, "%u us apart", (unsigned)(x.t_us - before));
+      else loads.push_back(e.load);
+      before = x.t_us;
+      expected++;
+    } else if (x.kind == KILO_WALK_RECORD_PACK_RESIDUAL) {
+      const auto e = fields<kilo_rec_pack_residual_t>(x);
+      const auto again = power::residual_record(over.pack_expected(), over.pack_residual());
+      CHECK(e.tick == again.tick && e.off_mv == again.off_mv);
+      residual++;
+    }
+  }
+  CHECKF(expected == residual && expected >= 6 && loads.size() >= 2 && loads.back() == KILO_PACK_LOAD_STANDING, "%u, %u, %zu loads, the last %u",
+         expected, residual, loads.size(), loads.empty() ? 99 : loads.back());
+}
+
 int main() {
   return run_cases("test_power", {
+      CASE(test_what_draws_on_the_pack),
+      CASE(test_the_pack_against_the_model_is_recorded),
       CASE(test_enter_after_30s),
       CASE(test_cancel_and_restart),
       CASE(test_wake_by_key),

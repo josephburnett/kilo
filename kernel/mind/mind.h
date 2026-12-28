@@ -460,7 +460,11 @@ class Mind final : public LinkListener,
   kilo_rec_posture_error_t error_said_ = {};  // ... (POSTURE_ERROR)
   power::BoardSaid board_said_;
   uint64_t battery_at_us_ = 0;          // battery_now ran last
-  kilo_now_battery_t battery_said_ = {};  // Kilo's battery and posture as last recorded
+  uint64_t draw_said_us_ = 0;           // PACK_EXPECTED recorded last (0: none), and what drew then
+  uint8_t draw_load_ = 0;
+  uint32_t stretches_said_ = 0;         // the battery trend's, recorded (PACK_STRETCH)
+  bool battery_said_once_ = false;
+  kilo_rec_pack_state_t battery_said_ = {};  // Kilo's battery and posture as last recorded
   kilo_now_posture_t posture_said_ = {};
   bool posture_said_once_ = false;
   void sense(const kilo_telemetry_t& t);  // Kilo::now.reading and .sensed, every TELEMETRY
@@ -516,6 +520,9 @@ class Mind final : public LinkListener,
   // The battery (Kilo::now.battery): the stage battery_now on every TELEMETRY, on what the board says of its
   // supply besides, and every kBatteryEveryUs without either; a change is the log's line for tired and a record.
   void judge_battery(uint32_t seq);
+  // The pack against the model (Kilo::now.pack_expected, pack_residual): the stages on every TELEMETRY, their records
+  // [loops.battery] expect_every_ms apart and when what draws changes.
+  void judge_draw();
   // The camera (Kilo::now.camera), kCameraEveryUs apart: a change in the log and as the CAMERA record, and what
   // its receiver counted as CAMERA_COUNTERS: with the first frame, once a minute, and when a frame was spoiled.
   static constexpr uint64_t kCameraEveryUs = 100000;

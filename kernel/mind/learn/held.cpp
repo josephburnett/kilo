@@ -1,0 +1,154 @@
+#include "learn/held.h"
+#include <algorithm>
+#include <map>
+#include "engine/posture.h"
+#include "perception/stillness.h"
+#include "proto/kilo_names.h"
+
+namespace kilo {
+namespace learn {
+
+using namespace recording;
+
+namespace {
+constexpr int64_t kBeforeUs = 200000, kAfterUs = 1000000;  // a move has him from this long before it to this long after
+constexpr int64_t kGapUs = 200000;                         // a hold ends where readings are missing for this long
+constexpr int64_t kWalkEndUs = 300000;                     // a walk's last strides are its stop
+constexpr double kHeldMinS = KILO_LOOP_HELD_MIN_S;
+constexpr double kArriveS = 0.3;                           // a frame counts as held this long after its last key
+constexpr int kRangeA16 = 480;                             // POSE carries its attitude within +-30 deg
+constexpr double kA16 = 1 / 16.0;
+
+int64_t us(double s) { return (int64_t)(s * 1e6); }
+
+struct Label {
+  std::string pose, kind;
+  bool operator==(const Label& o) const { return pose == o.pose && kind == o.kind; }
+};
+struct Busy {
+  int64_t from, to;
+};
+}  // namespace
+
+uint8_t nearest_posture(double nose_up, double roll) {
+  uint8_t best = KILO_POSTURE_STAND;
+  double least = 1e9;
+  for (const uint8_t p : {KILO_POSTURE_STAND, KILO_POSTURE_SIT, KILO_POSTURE_REST}) {
+    planner::real pitch = 0, right_up = 0;
+    if (!engine::posture_attitude(p, &pitch, &right_up)) continue;
+    const double d = hypot(nose_up + pitch, roll - right_up);
+    if (d < least) least = d, best = p;
+  }
+  return best;
+}
+
+std::vector<Hold> holds_of(const Recording& r) {
+  const auto tel = r.of<kilo_telemetry_t>(KILO_WALK_RECORD_RX, KILO_MSG_TELEMETRY);
+  const std::vector<Play> all = plays(r);
+  std::map<int64_t, Label> labels;  // by the reading's time
+  std::vector<Busy> busy;
+  const auto label = [&](int64_t from, int64_t to, const Label& l) {
+    for (const auto& t : tel)
+      if (t.t_us >= from && t.t_us <= to) labels[t.t_us] = l;
+  };
+  for (const Run& run : runs(r)) {
+    if (run.begin_us == kNoTime) continue;
+    const bool walk = run.kind == KILO_RUN_KIND_WALK;
+    const int64_t end = run.end_us != kNoTime ? run.end_us : walk ? r.last_us() : run.begin_us;
+    busy.push_back({run.begin_us - kBeforeUs, end + kAfterUs});
+    if (walk) {
+      std::vector<At<kilo_rec_walk_goal_t>> steps;
+      for (const auto& g : r.of<kilo_rec_walk_goal_t>(KILO_WALK_RECORD_WALK_GOAL))
+        if (g.v.run == run.id && g.v.step != KILO_WALK_GOAL_STEP_QUEUED) steps.push_back(g);
+      for (size_t i = 0; i < steps.size(); i++) {
+        std::string way = kilo_walk_direction_name(steps[i].v.direction);
+        for (char& c : way) c = (char)tolower(c);
+        char speed[16] = "?";
+        if (steps[i].v.speed_asked >= 0) snprintf(speed, sizeof speed, "%.0f mm/s", steps[i].v.speed_asked / 10.0);
+        label(steps[i].t_us + us(KILO_LOOP_HELD_WALK_SETTLE_S), (i + 1 < steps.size() ? steps[i + 1].t_us : end) - kWalkEndUs,
+              {"walk " + std::string(r.text(*steps[i].item, 0)) + " " + way + " " + speed, "walk"});
+      }
+      continue;
+    }
+    const auto play = std::find_if(all.begin(), all.end(), [&](const Play& p) { return p.run == run.id; });
+    if (play == all.end() || play->play_us == kNoTime) continue;
+    const int64_t stop = play->stop_us != kNoTime ? play->stop_us : play->end_us != kNoTime ? play->end_us : end;
+    int32_t at = 0;
+    for (const PlayedFrame& f : played_frames(r, *play)) {
+      const int64_t from = play->play_us + us((at + f.dur) * (KILO_TICK_MS / 1000.0) + kArriveS);
+      at += f.dur + f.hold;
+      const int64_t to = std::min(play->play_us + us(at * (KILO_TICK_MS / 1000.0)), stop);
+      if (to - from >= us(kHeldMinS)) label(from, to, {play->trick + " " + f.name, "frame"});
+    }
+  }
+  for (const Play& p : all)
+    if (p.play_us != kNoTime) busy.push_back({p.play_us - kBeforeUs, (p.end_us != kNoTime ? p.end_us : p.play_us) + kAfterUs});
+
+  const auto sets = r.of<kilo_set_posture_t>(KILO_WALK_RECORD_TX, KILO_MSG_SET_POSTURE);
+  std::vector<int64_t> changes;
+  for (const Busy& b : busy) changes.push_back(b.from), changes.push_back(b.to);
+  for (const auto& s : sets) changes.push_back(s.t_us);
+  std::sort(changes.begin(), changes.end());
+  perception::Stillness still{ModelNumbers()};
+  size_t set = 0;
+  for (const auto& t : tel) {
+    still.on_telemetry((uint64_t)t.t_us, t.v);
+    while (set < sets.size() && sets[set].t_us <= t.t_us) set++;
+    if (labels.count(t.t_us) || t.v.mode != KILO_MODE_IDLE || !(t.v.flags & KILO_TELEMETRY_FLAGS_SERVOS_POWERED) ||
+        !still.still(perception::Still::Held) ||
+        std::any_of(busy.begin(), busy.end(), [&](const Busy& b) { return b.from <= t.t_us && t.t_us <= b.to; }))
+      continue;
+    const auto last = std::upper_bound(changes.begin(), changes.end(), t.t_us);
+    if (last != changes.begin() && t.t_us - *(last - 1) < us(KILO_LOOP_HELD_SETTLE_S)) continue;
+    const uint8_t asked = set > 0 ? sets[set - 1].v.posture : (uint8_t)KILO_POSTURE_LIMP;
+    const bool told = asked != KILO_POSTURE_LIMP && asked != KILO_POSTURE_CALIB && asked != KILO_POSTURE_ZERO;
+    const uint8_t is = told ? asked : nearest_posture(-t.v.pitch * kA16, t.v.roll * kA16);
+    labels[t.t_us] = {std::string(kilo_posture_name(is)) + (told ? "" : " (by attitude)"), "posture"};
+  }
+
+  std::vector<Hold> out;
+  std::vector<const At<kilo_telemetry_t>*> now;  // the stretch of one label so far
+  const Label* of = nullptr;
+  const auto close = [&]() {
+    if (of == nullptr || now.empty()) return;
+    const double s = (double)(now.back()->t_us - now.front()->t_us) / 1e6;
+    if (s < kHeldMinS) return;
+    Values corr_nose, corr_roll, nose, roll;
+    for (const auto* t : now) {
+      const kilo_telemetry_t& v = t->v;
+      corr_nose.push_back(-v.corr_pitch * kA16), corr_roll.push_back(v.corr_roll * kA16);
+      if (v.ref_pitch == 0 && v.ref_roll == 0) continue;
+      // (a reference at the end of POSE's range is the range's end, not the model's attitude)
+      if (abs(v.ref_pitch) < kRangeA16) nose.push_back(-(v.pitch - v.ref_pitch) * kA16);
+      if (abs(v.ref_roll) < kRangeA16) roll.push_back((v.roll - v.ref_roll) * kA16);
+    }
+    out.push_back({of->pose, of->kind, now.front()->t_us, rounded(s, 2), (int)now.size(), rounded(mean(corr_nose), 3),
+                   rounded(mean(corr_roll), 3), rounded(mean(nose), 3), rounded(mean(roll), 3)});
+  };
+  int64_t before = INT64_MIN;
+  for (const auto& t : tel) {
+    const auto l = labels.find(t.t_us);
+    const Label* is = l == labels.end() ? nullptr : &l->second;
+    const bool same = is == of || (is != nullptr && of != nullptr && *is == *of);
+    if (!same || (before != INT64_MIN && t.t_us - before > kGapUs)) {
+      close();
+      now.clear();
+      of = is;
+    }
+    if (is != nullptr) now.push_back(&t);
+    before = t.t_us;
+  }
+  close();
+  return out;
+}
+
+Lasting lasting(const Values& v) {
+  Lasting l;
+  l.mean = mean(v), l.sd = sd(v);
+  l.off_zero = v.size() >= KILO_LOOP_HELD_MIN_HOLDS && fabs(l.mean) >= KILO_LOOP_HELD_MIN_OFF_DEG &&
+               fabs(l.mean) > 2 * l.sd / sqrt((double)v.size());
+  return l;
+}
+
+}  // namespace learn
+}  // namespace kilo

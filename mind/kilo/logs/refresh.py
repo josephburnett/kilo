@@ -14,7 +14,10 @@ In this order:
    by more than OWN_TOL is reported; with ``--write`` its new value (one decimal) and its ``[model.about]``
    source are written, when it is measured in MIN_BOOTS boots or more (fewer: reported, not written, and not
    counted as stale);
-4. **how late each source is** (``[sources]`` ``lag_ms``, kilo.logs.sources): the middle over the boots that say,
+4. **how far each gait goes of what its feet push** (``[model.travel]`` ``*_ground_frac``, kilo.logs.walks): the mean over
+   boots of the walks toward a wall that count, against the spec's, reported and written the same way when it is
+   further off than such a walk may be out (``[loops.travel]`` ``ground_err_max``);
+5. **how late each source is** (``[sources]`` ``lag_ms``, kilo.logs.sources): the middle over the boots that say,
    against the model's, reported the same way when it is further off than ``[loops.cross]`` ``lag_tol_ms`` and the
    boots' own spread, from ``lag_boots_min`` boots on. It is kept by hand (protocol/model.toml): never written.
 
@@ -34,6 +37,7 @@ import contextlib
 import hashlib
 import io
 import json
+import statistics
 import sys
 import tempfile
 from dataclasses import asdict, dataclass, field
@@ -46,8 +50,8 @@ from kilo.protocol import kilo_spec
 
 REPO = Path(__file__).resolve().parents[3]
 OWN_TOL = 0.1          # deg/s: an own turn this close to the mean over boots is the mean
-MIN_BOOTS = 2          # an own turn is written only from this many boots or more
-CACHE_VERSION = 6
+MIN_BOOTS = 2          # an own turn or a ground share is written only from this many boots or more
+CACHE_VERSION = 7
 CODE = (("mind/kilo", (".py",)), ("kernel/mind", (".h", ".cpp")), ("kernel/host/core", (".h", ".cpp")))  # what derives
 CACHE_DIR = Path.home() / ".cache" / "kilo" / "refresh"
 HINT = "run python -m kilo.logs refresh"
@@ -68,6 +72,7 @@ class Learned:
     tol: float               # this close is the same
     boots_min: int           # known from this many boots or more
     tool: str                # what measures it
+    digits: int = 1          # it is written with
     sets: bool = True        # --write sets it (learned.toml's); else a person does (model.toml's)
 
     @property
@@ -92,13 +97,14 @@ class Learned:
 
     @property
     def value(self) -> str:
-        return f"{self.mean:.1f}"
+        return f"{self.mean:.{self.digits}f}"
 
     def source(self) -> str:
         """Its [model.about] source: where the number comes from."""
         vals = list(self.by_boot.values())
-        sd = f", sd {self.sd:.1f}" if self.sd is not None else ""
-        return (f"{self.count} {self.what} in {self.boots} boots: {min(vals):+.1f} to {max(vals):+.1f} by boot{sd}; "
+        n = self.digits
+        sd = f", sd {self.sd:.{n}f}" if self.sd is not None else ""
+        return (f"{self.count} {self.what} in {self.boots} boots: {min(vals):+.{n}f} to {max(vals):+.{n}f} by boot{sd}; "
                 f"the mean over boots ({self.tool} over data/)")
 
 
@@ -155,6 +161,25 @@ def own_turns(folder: Path, learned: str) -> list[Learned]:
     return out
 
 
+def ground_shares(folder: Path, learned: str) -> list[Learned]:
+    """How far each gait goes of what its feet push, over the walks toward a wall that count, against the spec's."""
+    from kilo.logs import walks
+
+    travel = kilo_spec.load(learned)["model"]["travel"]
+    out = []
+    for g in walks.ground(walks.data_facts(folder), walks.live_model(learned)):
+        by: dict[str, list[float]] = {}
+        for w in g["walks"]:
+            if w["counted"]:
+                by.setdefault(str(w["boot"]), []).append(w["ground_frac"])
+        if by:
+            boots = {b: statistics.fmean(v) for b, v in by.items()}
+            key = f"{g['gait']}_ground_frac"
+            out.append(Learned("model.travel", key, "of the push", float(travel[key]), statistics.fmean(boots.values()), boots, g["sd"],
+                               g["counted"], "walks toward a wall", P.LOOP_TRAVEL_GROUND_ERR_MAX, MIN_BOOTS, "kilo.logs.walks", digits=2))
+    return out
+
+
 def source_lags(folder: Path) -> list[Learned]:
     """How late each source is against the one it is held to ([sources] lag_ms), over the boots that say."""
     from kilo.logs import sources
@@ -197,7 +222,7 @@ def derive(folder: Path, learned: str, cache: bool = True) -> Derived:
     ix = index.text(index.build(folder, index.load(folder)))
     new, held = _battery(folder, learned)
     new = _limits(folder, new)
-    d = Derived(ix, new, held, own_turns(folder, learned) + source_lags(folder))
+    d = Derived(ix, new, held, own_turns(folder, learned) + ground_shares(folder, learned) + source_lags(folder))
     if cache:
         CACHE_DIR.mkdir(parents=True, exist_ok=True)
         tmp = cp.with_suffix(".part")
@@ -312,8 +337,8 @@ def refresh(folder: Path, write: bool = True, write_model: bool = False, cache: 
     for o in d.numbers:
         if not o.differs:
             continue
-        line = (f"{o.table.removeprefix('model.')}: {o.key} {o.spec:+.1f} {o.unit} in the spec, the recordings {o.mean:+.2f} ({o.off:+.2f}; "
-                f"{o.count} {o.what} in {o.boots} boots{'' if o.sd is None else f', sd {o.sd:.1f}'})")
+        line = (f"{o.table.removeprefix('model.')}: {o.key} {o.spec:+.{o.digits}f} {o.unit} in the spec, the recordings {o.mean:+.2f} ({o.off:+.2f}; "
+                f"{o.count} {o.what} in {o.boots} boots{'' if o.sd is None else f', sd {o.sd:.{o.digits}f}'})")
         if not o.writable:
             res.held.append(line + f": measured in fewer than {o.boots_min} boots, not written")
             continue
