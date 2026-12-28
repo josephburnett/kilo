@@ -45,6 +45,7 @@ void Sent::to(uint16_t tick) {
   if (!began_ || (int16_t)(tick - head_.tick()) < 0) {  // the first there is, or the board started again
     began_ = true;
     head_.at_tick(tick);
+    asked_ = (uint16_t)(tick - kAnswerTicks - 1);
     before_ = head_;
     for (Was& w : was_) w = say(head_);
     return;
@@ -74,7 +75,7 @@ void Sent::on_reading(const Reading& r) {
   } else if (had) {
     head_.reflex_ends(later(asked_, reflex_tick_));
   }
-  if (!has && in_limp(r.t) && later(r.t.tick, (uint16_t)(asked_ + kAnswerTicks))) head_.limp();
+  if (!has && later(r.t.tick, (uint16_t)(asked_ + kAnswerTicks))) in_limp(r.t) ? head_.limp() : head_.not_limp();
   was_[tick_of(head_)] = say(head_);
   before_ = head_;
 }

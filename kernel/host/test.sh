@@ -983,6 +983,7 @@ END
     twice 24 --remote --seed 3
     recorded run/recording.blocks <<'EOF'
 r = Run(sys.argv[1])
+r.made_again(P.MoveMaker.WAY)
 O, W, S = P.KeyOutcome, P.RequestWhat, P.EstimateState
 keys = r.keys()
 print("  ", keys)
@@ -1099,6 +1100,7 @@ END
     twice 20 --remote --seed 3
     recorded run/recording.blocks <<'EOF'
 r = Run(sys.argv[1])
+r.made_again(P.MoveMaker.WAY)
 S, E = P.EstimateState, P.IntentEvent
 asked = [(i["goal"], i["state"]) for i in r.all("INTENT", event=E.ASKED)]
 check(asked == [(S.STANDING, S.RESTING), (S.RESTING, S.STANDING), (S.STANDING, S.RESTING)],
@@ -1151,6 +1153,7 @@ END
     twice 52 --remote --seed 3
     recorded run/recording.blocks <<'EOF'
 r = Run(sys.argv[1])
+r.made_again(P.MoveMaker.WAY, P.MoveMaker.GET_UP)
 S, E, A, W = P.EstimateState, P.IntentEvent, P.RequestAsker, P.RequestWhat
 check(r.keys() == [("B6", "DONE", "NONE"), ("B1", "REFUSED", "NOT_DOWN")], f"B1 refused standing: {r.keys()}")
 of = {n: [e.arg for e in r.body_sent(P.Event) if e.code == P.EventCode[n]] for n in ("FELL", "LYING")}
@@ -1298,6 +1301,8 @@ moves_again() {  # moves_again <recording> <moves at least>
 from kilo.logs import moves
 r = Run(sys.argv[1])
 made = [m for m in moves.of(r.s) if m["again"] >= 0]
+r.made_again(P.MoveMaker.TRICK)
+check(all(m["asked"] == 1 and m["made"] == "same" for m in made), f"of their recorded asks: {[(m['trick'], m['asked'], m['made']) for m in made]}")
 check(len(made) >= int(sys.argv[2]), f"{len(made)} moves made again")
 check(all(m["again"] == 1 for m in made), str([(m["trick"], m["differs"]) for m in made if m["again"] != 1]))
 r.some("STOP_WAYS", ways=lambda n: n > 0)

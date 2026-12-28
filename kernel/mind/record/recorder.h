@@ -86,6 +86,10 @@ class Recorder final : public FrameTap, public engine::WalkObserver, public Log,
   void laptop_asked();
   // EventLog: a key's outcome, a move refused for the battery, the behaviour's choice.
   void foreseen(const char* name, const kilo_rec_foresee_t& asked, const kilo_rec_foreseen_t& says, const kilo_rec_check_t& check) override;
+  void make(const kilo_rec_make_t& asked, const char* name) override { typed_at(clock_.now_us(), KILO_WALK_RECORD_MAKE, &asked, sizeof asked, name); }
+  void made(const kilo_rec_made_t& m, const char* name, const char* why, const char* where) override {
+    typed_at(clock_.now_us(), KILO_WALK_RECORD_MADE, &m, sizeof m, name, why, where);
+  }
   void move_refused(const char* move, const char* why) override { trick_refused(move, why); }
   void key_outcome(uint16_t arg, const char* grid, const char* label, uint8_t outcome, uint8_t reason,
                    const char* detail) override;
@@ -116,9 +120,6 @@ class Recorder final : public FrameTap, public engine::WalkObserver, public Log,
   // The battery as the mind judges it now (Kilo::now.battery), whenever it changed.
   void camera(const kilo_now_camera_t& c);
   void battery(const kilo_rec_pack_state_t& b);
-  void not_made(const kilo_rec_not_made_t& r, const char* move, const char* where) override {
-    typed(KILO_WALK_RECORD_NOT_MADE, &r, sizeof r, move, where);
-  }
   void pack_refused(const kilo_rec_pack_refusal_t& r, const char* move) override { typed(KILO_WALK_RECORD_PACK_REFUSAL, &r, sizeof r, move); }
   // The boot flash check could not write its result to the card (flash/cardflash.h).
   void result_lost() {

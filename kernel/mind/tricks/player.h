@@ -7,7 +7,7 @@
 //
 // A play (start()):
 // 1. Waits for the body to be heard on this connection, its epoch and its
-//    clock (TELEMETRY: BodyClock), at most kStartWaitUs.
+//    clock (the stage board_clock's, link/body_clock.h), at most kStartWaitUs.
 // 2. Clears the latched SET_POSTURE goal (a refresh would end the stream),
 //    then sends the keys (KeySeq: per frame its move's end, a step's jump,
 //    its hold's end) as POSE with every leg as joint angles, the head joints
@@ -159,7 +159,8 @@ class TrickPlayer {
   const engine::Foresee& foresee() const { return ask_; }  // what it was asked of
 
   // From the owner's LinkListener.
-  void on_telemetry(const kilo_telemetry_t& t);
+  // r: the reading as the state has it; board: the board's clock with it in (cross/checks.h BoardClock), which outlives the player.
+  void on_telemetry(const state::Reading& r, const BodyClock& board);
   void on_event(const kilo_event_t& e);
 
   // The end posture over transition_ticks (kTrickStopTicks: the trick's own
@@ -240,7 +241,8 @@ class TrickPlayer {
   SerialLink& link_;
   Clock& clock_;
   Log& log_;
-  BodyClock body_;
+  const BodyClock* board_ = nullptr;  // null: no reading yet
+  state::Reading reading_;            // the last
 
   Step step_ = Step::Idle;
   const Trick* trick_ = nullptr;

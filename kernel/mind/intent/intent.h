@@ -128,8 +128,8 @@ class Intent {
   bool be(State goal, int8_t balance = -1, const char* who = "", const char** why = nullptr,
           planner::real tempo = 1, bool get_up = false);
   // The engine's last move (its way, margin and trick), for the tests and the log.
-  const engine::PostureMove& posture_move() const { return posture_; }
-  void forget_moves() { posture_.forget(); }  // (for the tests) the moves worked out ahead forgotten
+  const engine::PostureMove& posture_move() const { return posture_.way(); }
+  void forget_moves() { posture_.way().forget(); }  // (for the tests) the moves worked out ahead forgotten
   // Someone else takes the body, or C7: stop a move under way, forget the intent. reason: enum key_reason.
   void cancel(const char* why, uint8_t reason = KILO_KEY_REASON_REPLACED);
   // The intent's work. Never blocks. After the trick player's collect() and poll().
@@ -160,6 +160,7 @@ class Intent {
   void enter(Phase p, uint64_t now);
   void decide(State st, uint64_t now);
   void start_step(const Step& e, State st, uint64_t now);
+  engine::PlanState make_way(uint8_t from, planner::real tempo);
   void planned(engine::PlanState ps, uint64_t now);
   // The posture goal (check: where he is already, the board's own change, or LIMP).
   bool latch(uint8_t posture, bool balance, request::Check check);
@@ -193,12 +194,13 @@ class Intent {
   State from_ = State::Unknown;     // the state the step under way began in
   State to_ = State::Unknown;       // ...and where it means to end
   const tricks::Trick* move_ = nullptr;
-  engine::PostureMove posture_;     // the engine's move under way (an Engine step)
+  engine::MakeAsk make_;            // the move asked of its maker
+  engine::WayMaker posture_;        // the engine's move under way (an Engine step)
   const planner::BodyModel& model_;  // Kilo's body (state/kilo.h Body), the request path's
   planner::real tempo_ = 1;
   bool from_calib_ = false;         // the way being worked out is the board's own, out of the calibration pose
   bool mirror_ = false;             // the move plays mirrored (the get-up over his left side)
-  engine::Pop pop_;                 // the get-up under way (a Right step)
+  engine::GetUpMaker pop_;                 // the get-up under way (a Right step)
   engine::PopGoal pop_goal_;
   engine::PopHistory pop_history_;  // ...and what the tries before it did
   bool pop_judge_ = false;          // a try has ended: Check says whether he is up (pop_judged)

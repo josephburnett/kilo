@@ -32,6 +32,7 @@ class BoardHead {
   void reflex_begins();              // it holds him as he is, then lays him down: when, no reading says
   void reflex_ends(bool posture_kept);  // ... and he lies as REST has him; kept: a posture was asked since
   void limp();
+  void not_limp();                   // it holds a posture: one nobody here heard of, if it was limp till now
 
   bool streams() const;
   int16_t a16(int joint) const;      // put out last, or where it was when it was let go
@@ -42,6 +43,7 @@ class BoardHead {
   bool there(int joint, const int16_t* stream) const;
   alignas(8) uint8_t body_[576];     // the board's Body (board_head.cpp)
   bool reflex_ = false;
+  bool guess_ = false;               // which posture IDLE holds is not known
   bool geo_ = false;                 // the correction goes through the feet: the head has none of it
   uint8_t sure_ = 0, ever_ = 0;
 };

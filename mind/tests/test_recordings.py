@@ -173,7 +173,7 @@ def test_card_and_network_give_the_same_files(setup, tmp_path, capsys):
     assert R.have_boot(by_net, 5) and not R.have_boot(by_net, 6)
     # the analysis reads them alike
     run = sorted(by_net.glob("run-b4-*-trick-1.krec"))[0]
-    assert run.read_bytes() == (by_card / run.name).read_bytes() and [r.kind for r in flight.load(run).runs] == ["trick"]
+    assert run.read_bytes() == (by_card / run.name).read_bytes() and flight.load(run).run(1).kind == "trick"
 
 
 def test_both_routes_keep_the_card_s_body_files(setup, tmp_path, capsys):

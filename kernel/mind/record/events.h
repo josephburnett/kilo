@@ -34,13 +34,15 @@ class EventLog {
   virtual void move_refused(const char* move, const char* why) = 0;
   // ... and the numbers of it, just before (rec_pack_refusal).
   virtual void pack_refused(const kilo_rec_pack_refusal_t& /*r*/, const char* /*move*/) {}
-  // A move that could not be made, and why (rec_not_made); where: the frame it is found in.
-  virtual void not_made(const kilo_rec_not_made_t& /*r*/, const char* /*move*/, const char* /*where*/) {}
   // The behaviour chose another activity (rec_choice): its name, why, the drives in percent.
   virtual void choice(const char* chosen, const char* reason, uint8_t energy, uint8_t curiosity, uint8_t sociability,
                       uint8_t arousal) = 0;
   // The random mode drew a trick or let one go (rec_trick_choice): event enum trick_choice, asked: for a key.
   virtual void trick_choice(uint8_t event, bool asked, const char* trick, const char* why) = 0;
+
+  // A move asked of its maker, and what was made of it (engine/make.h): name the move's.
+  virtual void make(const kilo_rec_make_t& /*asked*/, const char* /*name*/) {}
+  virtual void made(const kilo_rec_made_t& /*m*/, const char* /*name*/, const char* /*why*/, const char* /*where*/) {}
 
   // What the model said of a posture the board changes to by itself, and what the check found of it (the plays' the
   // recorder reads off the player; engine/move_records.h). name: the posture.

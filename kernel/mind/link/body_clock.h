@@ -1,6 +1,7 @@
 // body_clock: the board's clock by the mind's. Every reading of the board carries the tick it was taken in; the mind
 // knows only when it read it from the line, some of a loop pass after it came. Both the tick to send a pose for
-// (the walker, the player, the self-measurement) and when a reading was taken (cross/checks.h board_clock) come from here.
+// (the walker, the player, the self-measurement) and when a reading was taken come from the one of the stage board_clock
+// (cross/checks.h).
 #ifndef KILO_MIND_LINK_BODY_CLOCK_H
 #define KILO_MIND_LINK_BODY_CLOCK_H
 #include <stdint.h>

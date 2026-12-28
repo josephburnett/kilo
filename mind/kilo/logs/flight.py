@@ -165,7 +165,7 @@ class Stream:
         messages: dict[tuple[int, int, bool], Any] = {}
         out = []
         raw = self.rec.bytes
-        for t, at, n, kind, typ, seq, flags in self._items(P.WalkRecord.RX, P.WalkRecord.TX).tolist():
+        for t, at, n, kind, typ, seq, flags, _ in self._items(P.WalkRecord.RX, P.WalkRecord.TX).tolist():
             old, payload = bool(flags & recording.OLD), raw[at:at + n]
             cls = (P.OLD_MESSAGES if old else P.MESSAGES).get(typ)
             alone = cls is not None and (not cls._FMT.size if old else typ in _ALONE)  # (no rows of nothing)

@@ -88,6 +88,16 @@ class Run:
     def mind_sent(self, message: type) -> list[Any]:
         return [f.msg for f in self.s.frames if f.direction == "tx" and isinstance(f.msg, message)]
 
+    def made_again(self, *makers: P.MoveMaker) -> None:
+        """What was asked of the makers of moves was made, and the stage move_make makes the same of it again; each of these
+        was asked."""
+        makes = self.s.rec.makes()
+        check({m["maker"] for m in makes} >= set(makers), f"{self.path}: asked of the makers: {makes}")
+        check(not [m for m in makes if m["made"] and not m["alike"]], f"{self.path}: not made again alike: {makes}")
+        crcs = {m["crc"] for m in self.s.records("MADE") if m["ready"]}
+        plays = self.s.records("PLAY_BEGIN")
+        check(all(p["crc"] in crcs for p in plays if p["play"]), f"{self.path}: a play of no recorded making: {plays}")
+
     def link_is_clean(self) -> None:
         """Every byte from the board was a good frame, and the board took every one of the mind's."""
         check(self.s.records("LOOP"), f"{self.path}: no LOOP")

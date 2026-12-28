@@ -153,6 +153,7 @@ class Skills {
  public:
   // Screen skill i (or every skill: screen_all), at most `steps` rest steps; true when done.
   bool screen_all(const BodyModel& m, uint32_t steps);
+  bool all_screened() const { return si_ >= kSkillCount; }
   bool screened(int i) const { return i >= 0 && i < kSkillCount && screens_[i].done; }
   const Screen& screen(int i) const { return screens_[i]; }
   // A skill a key or the random mode may play: screened and not risky.
@@ -162,10 +163,10 @@ class Skills {
   // skill, risky for a key or the random mode, no way made). Asked again for the same, it goes on.
   // at: the posture he is in (STAND, SIT or REST: the trick starts there and comes back to it; another,
   // kOwnPosture: the skill's own, the one nearer its first row).
-  PlanState ask(const BodyModel& m, const char* name, Use use, uint8_t at = kOwnPosture);
+  PlanState ask(const BodyModel& m, const char* name, Use use, const Start& at = kOwnPosture);
   PlanState plan(const BodyModel& m, uint32_t steps);
   PlanState state() const { return state_; }
-  bool build(const BodyModel& m, const char* name, Use use = Use::Laptop, uint8_t at = kOwnPosture);  // tests, tools
+  bool build(const BodyModel& m, const char* name, Use use = Use::Laptop, const Start& at = kOwnPosture);  // tests, tools
 
   const tricks::Trick& trick() const { return made_[cur_].trick; }
   const NotMade& not_made() const { return why_; }
@@ -205,7 +206,8 @@ class Skills {
   PlanState state_ = PlanState::None;
   Step step_ = Step::In;
   int want_ = -1;
-  uint8_t want_at_ = 0, home_ = KILO_POSTURE_STAND;  // asked from; the posture it starts from and returns to
+  Start want_at_;                       // asked from
+  uint8_t home_ = KILO_POSTURE_STAND;   // the posture it starts from and returns to
   Use use_ = Use::Laptop;
   Converted c_;
   Joints base_ = {};
@@ -240,7 +242,7 @@ class Skills {
   // is never written); trick() is made_[cur_]
   struct Made {
     int skill = -1;
-    uint8_t at = 0;
+    Start at;
     tricks::Keyframe frames[tricks::kMaxFrames] = {};
     Prediction own;  // the attitudes of its angles as worked out
     const char* names[tricks::kMaxFrames] = {};

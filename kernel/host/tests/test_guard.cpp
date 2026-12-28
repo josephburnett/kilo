@@ -1231,6 +1231,7 @@ void test_alive_moves() {
   // every sitting trick inside the limits, never the head
   for (int i = 0; i < 400; i++) {
     behaviour::AliveMove m = (behaviour::AliveMove)(i % (int)behaviour::AliveMove::kCount);
+    if (m == behaviour::AliveMove::Flinch) continue;  // (the guard's, with the head: never drawn)
     const tricks::Trick& t = a.plan_sit_move(m);
     const char* why = tricks::trick_problem(t);
     CHECKF(why == nullptr, "%s: %s", behaviour::alive_move_name(m), why ? why : "");
@@ -1266,7 +1267,7 @@ struct AliveRig : LinkListener {
   void on_telemetry(const kilo_telemetry_t& t) override {
     asks.heard(link);
     sensed.still.on_telemetry(link.state().telemetry_at_us, t);
-    player.on_telemetry(t);
+    player.on_telemetry(watch.reading, watch.board.clock);
   }
   void on_event(const kilo_event_t& e) override { player.on_event(e); }
   void pass(behaviour::Alive::Mode mode, uint8_t where) {
@@ -1800,8 +1801,10 @@ void test_asked_trick_refused_by_the_model() {
   for (int i = 0; i < 15000 && r.signals(signals::Signal::Refused) == 0; i++) r.pass();
   r.run_ms(500);
   CHECK(r.recs().refused(-1, KILO_KEY_REASON_MODEL, "play_dead") >= 1);
-  const auto not_made = all<kilo_rec_not_made_t>(r.records(), KILO_WALK_RECORD_NOT_MADE);  // and why, as a code
-  CHECK(!not_made.empty() && not_made.back().v.why == KILO_NOT_MADE_RISKY && not_made.back().text[0] == "play_dead");
+  const auto not_made = all<kilo_rec_made_t>(r.records(), KILO_WALK_RECORD_MADE);  // and why, as a code
+  bool risky = false;
+  for (const auto& m : not_made) risky = risky || (!m.v.ready && m.v.why_not == KILO_NOT_MADE_RISKY && m.text[0] == "play_dead");
+  CHECK(risky);
   CHECKF(r.signals(signals::Signal::Refused) == 1 && r.signals(signals::Signal::RefusedBattery) == 0, "%u refused signals",
          (unsigned)r.signals(signals::Signal::Refused));
 }

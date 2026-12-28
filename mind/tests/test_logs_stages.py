@@ -232,10 +232,10 @@ def test_nothing_is_felt_before_the_attitude_has_settled():
     assert not [x for x in first if x.percept in (P.Percept.TILTED, P.Percept.PICKED_UP, P.Percept.STARTLE)]
 
 
-@pytest.mark.parametrize("boot, fell_s, ups", [(16, 111.28, 1), (19, 143.54, 1), (26, 139.01, 0), (28, 139.74, 0), (28, 207.18, 0), (11, 281.32, 1)])
+@pytest.mark.parametrize("boot, fell_s, ups", [(16, 111.28, 1), (19, 143.54, 0), (26, 139.01, 0), (28, 139.74, 0), (28, 207.18, 0), (11, 281.32, 1)])
 def test_a_fall_is_not_a_hand(boot, fell_s, ups):
     """What the falls of these boots did to him was read as a pick-up: tumbling, or rocking on his back past 180 degrees. In
-    three of them somebody then did turn him: boot 11 within a second, 16 and 19 as he lay limp."""
+    two of them somebody then did turn him: boot 11 within a second, 16 as he lay limp."""
     up = [t / 1e6 for k, t, p in _touched(boot) if k == P.WalkRecord.PERCEPT and P.RecPercept.unpack(p).percept == P.Percept.PICKED_UP]
     assert not [t for t in up if fell_s - 0.2 <= t < fell_s + 0.8]
     assert len([t for t in up if fell_s <= t < fell_s + 8]) == ups

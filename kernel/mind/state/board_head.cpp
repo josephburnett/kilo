@@ -39,14 +39,14 @@ void BoardHead::at_tick(uint16_t tick) { of(body_).tick = tick; }
 
 void BoardHead::pose(const kilo_pose_t& p) {
   board::Body& b = of(body_);
-  // (it takes a pose from a posture alone; which one it holds may not have been heard yet)
-  const uint8_t idle = board::arbiter_idle_posture(b.arb);
-  if (idle == board::POSTURE_LIMP || idle == board::POSTURE_CALIB) board::arbiter_set_idle(b.arb, board::POSTURE_HOLD, 0);
+  not_limp();  // (it takes a pose from a posture alone)
   b.epoch = p.epoch;
   board::body_pose(b, reinterpret_cast<const uint8_t*>(&p));
+  if (board::arbiter_idle_posture(b.arb) == board::POSTURE_STANCE) guess_ = false;
 }
 
 void BoardHead::posture(const kilo_set_posture_t& p) {
+  guess_ = false;
   board::body_goal_posture(of(body_), of(body_).epoch, p.posture, p.transition_ticks, p.flags);
 }
 
@@ -81,10 +81,20 @@ void BoardHead::reflex_ends(bool posture_kept) {
   reflex_ = false;
   board::arbiter_reflex_release(a);
   for (int k = 0; k < kJoints; k++) a.out[k] = a.last_on[k] = board::posture_angle(board::POSTURE_REST, (uint8_t)k);
-  if (!posture_kept) board::arbiter_set_idle(a, board::POSTURE_REST, 1);
+  if (!posture_kept) board::arbiter_set_idle(a, board::POSTURE_REST, 1), guess_ = false;
 }
 
-void BoardHead::limp() { board::arbiter_set_idle(of(body_).arb, board::POSTURE_LIMP, 0); }
+void BoardHead::limp() {
+  board::arbiter_set_idle(of(body_).arb, board::POSTURE_LIMP, 0);
+  guess_ = false;
+}
+
+void BoardHead::not_limp() {
+  board::Arbiter& a = of(body_).arb;
+  if (board::arbiter_idle_posture(a) != board::POSTURE_LIMP) return;
+  board::arbiter_set_idle(a, board::POSTURE_STAND, 0);
+  guess_ = true;
+}
 
 bool BoardHead::streams() const { return board::stream_on(of(body_).stream); }
 
@@ -126,7 +136,7 @@ bool BoardHead::there(int k, const int16_t* stream) const {
     if (b.stream.state == board::ST_PLAY && b.stream.cur.tick != b.tick) return false;  // on its way to a key
     to = stream[k];
   } else {
-    if (board::arbiter_idle_moving(a)) return false;
+    if (guess_ || board::arbiter_idle_moving(a)) return false;
     to = board::posture_angle(a.idle.posture, (uint8_t)k);
   }
   if (a.owner[k] != board::OWN_PI_HOLD && !geo_) to = (int16_t)(to + board::balance_joint(b.bal, (uint8_t)k));

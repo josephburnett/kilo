@@ -1,5 +1,5 @@
 // not_made: why a move could not be made, from the engine that found it so (engine/paw.h, pee.h, stretch.h, rear.h,
-// skill.h) to the maker that records it (NOT_MADE) and whoever tells a person. The code is the fact (enum not_made); the
+// skill.h, pop.h) to the stage that records it (engine/make.h, MADE) and whoever tells a person. The code is the fact (enum not_made); the
 // words are its sentence, kept here once.
 #ifndef KILO_MIND_ENGINE_NOT_MADE_H
 #define KILO_MIND_ENGINE_NOT_MADE_H

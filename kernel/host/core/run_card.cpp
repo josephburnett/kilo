@@ -559,11 +559,11 @@ class Maker {
     }
     if (strcmp(reason, kilo_key_reason_name(KILO_KEY_REASON_MODEL)) == 0) {
       int64_t near = kSameUs;
-      for (const auto& m : r_.of<kilo_rec_not_made_t>(KILO_WALK_RECORD_NOT_MADE)) {
-        if (llabs(m.t_us - t) > near) continue;
+      for (const auto& m : r_.of<kilo_rec_made_t>(KILO_WALK_RECORD_MADE)) {
+        if (m.v.ready || llabs(m.t_us - t) > near) continue;
         near = llabs(m.t_us - t);
-        say(x.not_made, kilo_not_made_name(m.v.why));
-        say(x.where, r_.text(*m.item, 1));
+        say(x.not_made, kilo_not_made_name(m.v.why_not));
+        say(x.where, r_.text(*m.item, 2));
         x.made_value = m.v.value;
       }
     }

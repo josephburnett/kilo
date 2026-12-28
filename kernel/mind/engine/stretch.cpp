@@ -73,22 +73,22 @@ StretchGoal Stretch::clamped(const StretchGoal& g) {
 }
 
 bool Stretch::same_goal(const StretchGoal& a, const StretchGoal& b) {
-  return a.from == b.from && a.tempo == b.tempo && a.depth == b.depth && a.shake.amp_mm == b.shake.amp_mm &&
+  return same(a.from, b.from) && a.tempo == b.tempo && a.depth == b.depth && a.shake.amp_mm == b.shake.amp_mm &&
          a.shake.half_ticks == b.shake.half_ticks && a.shake.cycles == b.shake.cycles &&
          a.shake.tail_deg == b.shake.tail_deg;
 }
 
 // What was made last for goal g's posture (STAND, SIT), if it was for g (clamped).
-Stretch::Made* Stretch::made_for(const StretchGoal& g) {
-  if (g.from != KILO_POSTURE_STAND && g.from != KILO_POSTURE_SIT) return nullptr;
-  Made& k = made_[g.from == KILO_POSTURE_SIT ? 1 : 0];
+const Stretch::Made* Stretch::made_for(const StretchGoal& g) const {
+  if (!stands_or_sits(g.from)) return nullptr;
+  const Made& k = made_[g.from.in(KILO_POSTURE_SIT) ? 1 : 0];
   return k.valid && same_goal(k.g, g) ? &k : nullptr;
 }
 
 // What was made for g_: its trick (t, its frames frames_[0..n_-1]) or why there is none.
 void Stretch::remember(const NotMade& why, const tricks::Trick* t, real margin, real pitch) {
-  if (g_.from != KILO_POSTURE_STAND && g_.from != KILO_POSTURE_SIT) return;
-  Made& k = made_[g_.from == KILO_POSTURE_SIT ? 1 : 0];
+  if (!stands_or_sits(g_.from)) return;
+  Made& k = made_[g_.from.in(KILO_POSTURE_SIT) ? 1 : 0];
   k.g = g_;
   k.why = why;
   if (t != nullptr) {
@@ -127,9 +127,8 @@ PlanState Stretch::ask(const BodyModel& m, const StretchGoal& goal) {
     return state_ = PlanState::Ready;
   }
   Joints stand;
-  if ((g_.from != KILO_POSTURE_STAND && g_.from != KILO_POSTURE_SIT) || !posture_joints(g_.from, &base_) ||
-      !posture_joints(KILO_POSTURE_STAND, &stand))
-    return fail(NotMade(KILO_NOT_MADE_FROM));
+  if (!stands_or_sits(g_.from) || !posture_joints(KILO_POSTURE_STAND, &stand)) return fail(NotMade(KILO_NOT_MADE_FROM));
+  base_ = g_.from.joints();
   // the stretch: from STAND's feet, the front ones `depth` of the way to straight out in front, the hind
   // ones drawn forward at standing depth; the head up, the tail low
   pose_ = stand;
@@ -150,7 +149,7 @@ PlanState Stretch::ask(const BodyModel& m, const StretchGoal& goal) {
   // original's pace
   n_ = 0;
   pg_ = PostureGoal();
-  pg_.posture = g_.from;
+  pg_.posture = g_.from.posture;
   pg_.tempo = clamp(g_.tempo, kPostureTempoMin, kPostureTempoMax);
   pg_.rate = kDownRate * g_.tempo / pg_.tempo;  // (the posture planner's tempo range is narrower: the rest in the pace)
   step_ = Step::Down;
@@ -208,7 +207,7 @@ PlanState Stretch::finish() {
   if (trace_.lost() || margin < kStretchMarginMm)
     return fail(NotMade(KILO_NOT_MADE_EDGE));
   tricks::Trick t = {};
-  t.name = g_.from == KILO_POSTURE_SIT ? "stretch_sit" : "stretch_stand";
+  t.name = g_.from.in(KILO_POSTURE_SIT) ? "stretch_sit" : "stretch_stand";
   t.design = tricks::move_design("stretch");
   t.legacy = "";
   t.n_frames = (uint8_t)n_;
@@ -218,7 +217,7 @@ PlanState Stretch::finish() {
   t.joint_mask = 0;
   for (int k = 0; k < kJoints; k++) t.joint_mask = (uint16_t)(t.joint_mask | (1u << tricks::kCanonical[k]));
   t.flags = 0;
-  t.end_posture = g_.from;
+  t.end_posture = g_.from.posture;
   t.exp_roll = 0;
   t.exp_pitch = 0;
   t.frames = frames_;
@@ -241,6 +240,13 @@ bool Stretch::warm(const BodyModel& m, const StretchGoal& g, uint32_t steps) {
     if (ask(m, w) == PlanState::Planning && plan(m, b.remaining()) == PlanState::Planning) return false;
   }
   return true;
+}
+
+bool Stretch::warmed(const StretchGoal& g) const {
+  StretchGoal stand = clamped(g), sit = stand;
+  stand.from = KILO_POSTURE_STAND;
+  sit.from = KILO_POSTURE_SIT;
+  return made_for(stand) != nullptr && made_for(sit) != nullptr;
 }
 
 bool Stretch::build(const BodyModel& m, const StretchGoal& g) {

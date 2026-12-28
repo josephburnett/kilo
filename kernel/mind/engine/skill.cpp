@@ -325,20 +325,20 @@ void Skills::add(const char* label, const Joints& j, uint8_t dur, uint8_t hold, 
   n_++;
 }
 
-PlanState Skills::ask(const BodyModel& m, const char* name, Use use, uint8_t at) {
+PlanState Skills::ask(const BodyModel& m, const char* name, Use use, const Start& at) {
   int i = find_skill(name);
   if (i < 0) {
     want_ = -1;
     return fail(NotMade(KILO_NOT_MADE_NO_SUCH_MOVE));
   }
-  if (state_ == PlanState::Planning && i == want_ && at == want_at_) {
+  if (state_ == PlanState::Planning && i == want_ && same(at, want_at_)) {
     use_ = use;
     return state_;
   }
   why_ = NotMade();
   use_ = use;
   for (int k = 0; k < 2; k++) {
-    if (made_[k].skill != i || made_[k].at != at) continue;
+    if (made_[k].skill != i || !same(made_[k].at, at)) continue;
     cur_ = k;  // made before: the same again
     if (use != Use::Laptop && made_[k].screen.risky) {
       format(why_buf_, sizeof why_buf_, "risky by the model (%s): only from the laptop", made_[k].screen.why);
@@ -353,8 +353,9 @@ PlanState Skills::ask(const BodyModel& m, const char* name, Use use, uint8_t at)
   if (!convert(m, kSkills[i], &c_)) return fail(NotMade(KILO_NOT_MADE_NO_SUCH_MOVE));
   want_ = i;
   want_at_ = at;
-  home_ = at == KILO_POSTURE_STAND || at == KILO_POSTURE_SIT || at == KILO_POSTURE_REST ? at : c_.from;
-  posture_joints(home_, &base_);
+  const Start start = stands_or_sits(at) || at.in(KILO_POSTURE_REST) ? at : Start(c_.from);
+  home_ = start.posture;
+  base_ = start.joints();
   n_ = 0;
   pg_ = PostureGoal();
   pg_.posture = home_;
@@ -645,7 +646,7 @@ void Skills::finish() {
   state_ = PlanState::Ready;
 }
 
-bool Skills::build(const BodyModel& m, const char* name, Use use, uint8_t at) {
+bool Skills::build(const BodyModel& m, const char* name, Use use, const Start& at) {
   if (ask(m, name, use, at) == PlanState::Planning) plan(m, kAllSteps);
   return state_ == PlanState::Ready;
 }

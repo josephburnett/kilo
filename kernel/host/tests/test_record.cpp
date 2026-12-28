@@ -516,9 +516,9 @@ void test_trick_runs() {
     if (x.kind != KILO_WALK_RECORD_TIMES || x.t_us < play->t_us || x.t_us > end->t_us + 1040000) continue;
     kilo_rec_times_t t = fields<kilo_rec_times_t>(x);
     times[t.stage]++;
-    // once a reading; the arbiter besides at each thing it is told
+    // once a reading; the arbiter besides at each thing it is told; the makers a slice a pass
     const size_t told = t.stage == KILO_STAGE_ARBITER ? count_kind(rs, KILO_WALK_RECORD_TURN) + count_kind(rs, KILO_WALK_RECORD_WANT) : 0;
-    CHECK(t.runs > 0 && t.runs <= 51 + told && t.max_us <= t.sum_us);
+    CHECK(t.runs > 0 && (t.stage == KILO_STAGE_MOVE_MAKE || t.runs <= 51 + told) && t.max_us <= t.sum_us);
     if (t.stage >= KILO_STAGE_PLAY_EXPECT && t.stage <= KILO_STAGE_PLAY_JUDGE) timed[t.stage - KILO_STAGE_PLAY_EXPECT] += t.runs;
   }
   for (uint32_t id = 0; id < streams::kStages; id++)  // (each stage's once a second)

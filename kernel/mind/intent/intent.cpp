@@ -148,11 +148,18 @@ void Intent::start_step(const Step& e, State st, uint64_t now) {
       pop_goal_ = engine::pop_plan(st == State::OnBack, st == State::OnLeftSide, roll, pop_history_,
                                    engine::pop_reach(model_));
       // the move from where he lies (without a reading: on his back)
-      bool ok = b.has_telemetry ? pop_.build(model_, pop_goal_, (planner::real)b.telemetry.pitch / 16,
-                                             (planner::real)roll / 16)
-                                : pop_.build(model_, pop_goal_);
-      if (!ok) {
-        give_up(st, pop_.why() != nullptr ? pop_.why() : "the engine has no get-up");
+      make_ = engine::MakeAsk();
+      make_.maker = KILO_MOVE_MAKER_GET_UP;
+      make_.asker = KILO_REQUEST_ASKER_INTENT;
+      make_.name = engine::kPopName;
+      make_.from = engine::Start(KILO_POSTURE_LIMP);
+      make_.from.known = b.has_telemetry;
+      make_.from.at.at[state::kPitch] = b.telemetry.pitch;
+      make_.from.at.at[state::kRoll] = roll;
+      make_.left = pop_goal_.left;
+      make_.share = pop_goal_.windup;
+      if (req_.makers().begin(&make_, &pop_) != engine::PlanState::Ready) {
+        give_up(st, pop_.why()[0] != 0 ? pop_.why() : "the engine has no get-up");
         return;
       }
       // the battery for this try (a move's battery, as every key's trick)
@@ -167,7 +174,7 @@ void Intent::start_step(const Step& e, State st, uint64_t now) {
       n_.rightings++;
       from_ = st;
       to_ = e.to;
-      move_ = &pop_.trick();
+      move_ = pop_.trick();
       mirror_ = pop_.mirror();
       move_started_ = false;
       steps_++;
@@ -176,15 +183,12 @@ void Intent::start_step(const Step& e, State st, uint64_t now) {
     }
     case StepKind::Engine: {
       from_calib_ = false;
-      engine::PostureGoal pg;
-      pg.posture = posture_of(e.to);
-      pg.tempo = tempo_;
       from_ = st;
       to_ = e.to;
-      engine::PlanState ps = posture_.ask_from(model_, posture_of(st), pg);
+      engine::PlanState ps = make_way(posture_of(st), tempo_);
       if (ps == engine::PlanState::Planning) {
         enter(Phase::Plan, now);  // worked out a slice a pass; he holds still meanwhile
-        ps = posture_.plan(model_, engine::slice_left());
+        ps = req_.makers().go_on(&make_, &posture_, engine::slice_left());
       }
       planned(ps, now);
       return;
@@ -197,34 +201,47 @@ void Intent::start_step(const Step& e, State st, uint64_t now) {
   }
 }
 
+// The way from a posture to to_ asked of its maker.
+engine::PlanState Intent::make_way(uint8_t from, planner::real tempo) {
+  make_ = engine::MakeAsk();
+  make_.maker = KILO_MOVE_MAKER_WAY;
+  make_.asker = KILO_REQUEST_ASKER_INTENT;
+  make_.to = posture_of(to_);
+  const char* name = engine::posture_move(make_.to);
+  make_.name = name != nullptr ? name : "";
+  make_.from = from;
+  make_.tempo = tempo;
+  return req_.makers().begin(&make_, &posture_);
+}
+
 // An Engine step's move: Ready, it plays (Move); Failed, the body's own change; still Planning, wait (Plan).
 void Intent::planned(engine::PlanState ps, uint64_t now) {
   if (ps == engine::PlanState::Planning) return;
   if (phase_ == Phase::Plan && ps == engine::PlanState::Ready)
     logf(log_, LogLevel::Info, "intent: the way from %s to %s worked out in %u ms (%u rest steps)",
-         state_name(from_), state_name(to_), (unsigned)((now - phase_at_) / 1000u), (unsigned)posture_.plan_steps());
-  const engine::PostureWay& way = posture_.way();
+         state_name(from_), state_name(to_), (unsigned)((now - phase_at_) / 1000u), (unsigned)posture_.way().plan_steps());
+  const engine::PostureWay& way = posture_.way().way();
   if (way.refused > 0 && host_ != nullptr)
     host_->ways_tip({(uint8_t)from_, (uint8_t)to_, (uint8_t)way.refused, (uint8_t)(ps == engine::PlanState::Ready ? 0 : 1),
                      (uint8_t)way.tip.model, (uint8_t)way.tip.frame, (uint16_t)planner::round_i(way.tip.off_mm * 10)},
                     engine::point_name(way.tip.point));
   if (ps != engine::PlanState::Ready) {
     logf(log_, LogLevel::Warn, "intent: the engine has no move from %s to %s:", state_name(from_), state_name(to_));
-    logf(log_, LogLevel::Warn, "intent: %s", posture_.why() != nullptr ? posture_.why() : "?");
+    logf(log_, LogLevel::Warn, "intent: %s", posture_.why());
     give_up(from_, "the engine found no way");
     return;
   }
   if (from_calib_) {
     // out of the calibration pose the board takes no pose of ours: its own change, every joint at once. The
     // model has followed that way too, and it goes only if it keeps him on his feet
-    if (posture_.direct_margin() < engine::kPostureMarginMm) {
+    if (posture_.way().direct_margin() < engine::kPostureMarginMm) {
       give_up(from_, "the board's own way out of the calibration pose tips him");
       return;
     }
     body_posture(State::Standing, now, request::Check::Judged);  // (out of the calibration pose, its way followed on the model)
     return;
   }
-  move_ = &posture_.trick();
+  move_ = posture_.trick();
   mirror_ = false;
   move_started_ = false;
   steps_++;
@@ -232,7 +249,7 @@ void Intent::planned(engine::PlanState ps, uint64_t now) {
 }
 
 void Intent::warm() {
-  if (phase_ != Phase::Plan) posture_.warm(model_, engine::slice_left());
+  if (phase_ != Phase::Plan) req_.makers().ahead(&posture_, engine::slice_left());
 }
 
 // A try of the get-up has ended: what it did, for the log and the next try's plan (engine::pop_plan).
@@ -262,12 +279,10 @@ void Intent::pop_judged(State st) {
 
 void Intent::decide(State st, uint64_t now) {
   if (req_.calib() && steps_ < numbers_.steps_max) {
-    engine::PostureGoal pg;
-    pg.posture = KILO_POSTURE_STAND;
     from_ = st;
     to_ = State::Standing;
     from_calib_ = true;
-    engine::PlanState ps = posture_.ask_from(model_, KILO_POSTURE_CALIB, pg);
+    engine::PlanState ps = make_way(KILO_POSTURE_CALIB, 1);
     if (ps == engine::PlanState::Planning) enter(Phase::Plan, now);
     planned(ps, now);
     return;
@@ -333,7 +348,7 @@ void Intent::poll() {
       enter(Phase::Settle, now);
       return;
     case Phase::Plan:
-      planned(posture_.plan(model_, engine::slice_left()), now);
+      planned(req_.makers().go_on(&make_, &posture_, engine::slice_left()), now);
       return;
     case Phase::Move: {
       if (!move_started_) {
@@ -356,8 +371,8 @@ void Intent::poll() {
           logf(log_, LogLevel::Info,
                "intent: step %d: %s -> %s by the engine's move (%s; tempo %d%%; the weight %d mm inside at "
                "its worst, %d all at once)",
-               steps_, state_name(from_), state_name(to_), posture_.plan_text(), (int)planner::round_i(tempo_ * 100),
-               (int)planner::round_i(posture_.margin()), (int)planner::round_i(posture_.direct_margin()));
+               steps_, state_name(from_), state_name(to_), posture_.way().plan_text(), (int)planner::round_i(tempo_ * 100),
+               (int)planner::round_i(posture_.way().margin()), (int)planner::round_i(posture_.way().direct_margin()));
         step_did(false, from_, play_, move_->name);
         travel_check();
         return;

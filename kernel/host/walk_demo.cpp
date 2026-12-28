@@ -16,6 +16,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include "cross/checks.h"
 #include "state/kilo.h"
 #include "link/names.h"
 #include "link/serial_link.h"
@@ -35,10 +36,15 @@ void on_signal(int) { g_stop = 1; }
 
 // What the body reported, forwarded to the walker.
 struct Watch : LinkListener {
-  Watch(Walker& w, const SerialLink& l, perception::Stillness& s) : walker(w), link(l), still(s) {}
+  Watch(Walker& w, const SerialLink& l, perception::Stillness& s, const state::Body& b) : walker(w), link(l), still(s), body(b) {}
   void on_telemetry(const kilo_telemetry_t& t) override {
     still.on_telemetry(link.state().telemetry_at_us, t);
-    walker.on_telemetry(t);
+    reading.heard_us = link.state().telemetry_at_us;
+    reading.count++;
+    reading.t = t;
+    cross::board_clock(body, reading, {}, &board);
+    cross::time_reading(board, &reading);
+    walker.on_telemetry(reading, board.clock);
     if (t.mode == KILO_MODE_STREAM) {
       gait_frames++;
       supports |= 1u << (t.support & 0xF);  // which support sets were seen
@@ -54,6 +60,9 @@ struct Watch : LinkListener {
   Walker& walker;
   const SerialLink& link;
   perception::Stillness& still;
+  const state::Body& body;
+  state::Reading reading;
+  cross::BoardClock board;
   uint32_t gait_frames = 0;
   uint32_t supports = 0;
   uint32_t refused = 0, fell = 0, underruns = 0;
@@ -127,7 +136,7 @@ int main(int argc, char** argv) {
   static stream::Runner runner(clock, body, notes);
   static watch::Watch model_watch(clock, runner);
   static Walker walker(link, clock, log, body, sensed, runner, model_watch);  // static: the walker holds the solver, a few KB
-  Watch watch(walker, link, sensed.still);
+  Watch watch(walker, link, sensed.still, body);
   link.set_listener(&watch);
   link.connect();
 

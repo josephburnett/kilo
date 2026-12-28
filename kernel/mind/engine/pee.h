@@ -29,6 +29,7 @@
 #include <stdint.h>
 #include "engine/not_made.h"
 #include "engine/gait.h"
+#include "engine/posture.h"
 #include "planner/model.h"
 #include "tricks/model.h"
 
@@ -50,7 +51,7 @@ constexpr int kPeeTwitchesMax = 6;
 struct PeeGoal {
   real tempo = 1;           // 0.5..2: the trick's moves this many times as fast
   int twitches = 2;         // 1..kPeeTwitchesMax
-  uint8_t from = KILO_POSTURE_STAND;  // STAND or SIT: where he is and goes back to
+  Start from;               // STAND or SIT: where he is and goes back to
 };
 
 class Pee {

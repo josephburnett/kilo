@@ -6,7 +6,6 @@ namespace engine {
 const char* not_made_words(uint8_t why) {
   switch (why) {
     case KILO_NOT_MADE_NO_SUCH_MOVE: return "no such move";
-    case KILO_NOT_MADE_PLAYING: return "it plays now";
     case KILO_NOT_MADE_FROM: return "from STAND or SIT only";
     case KILO_NOT_MADE_REACH: return "a pose outside a leg's reach";
     case KILO_NOT_MADE_LEAN: return "no lean within the limits keeps the weight inside the three feet";
@@ -27,6 +26,7 @@ const char* not_made_words(uint8_t why) {
     case KILO_NOT_MADE_STOP_DROPS: return "a stop would drop him (mm)";
     case KILO_NOT_MADE_STOP_NEAR_EDGE: return "a stop near the edge of what carries him (mm)";
     case KILO_NOT_MADE_STOP_PITCHES: return "a stop would pitch him back (deg)";
+    case KILO_NOT_MADE_HEAD_MEETS_LEG: return "the head would meet a front leg";
     default: return "?";
   }
 }
