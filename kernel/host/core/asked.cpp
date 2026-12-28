@@ -59,6 +59,10 @@ uint8_t posture_before(const Recording& r, int64_t t_us) {
 
 }  // namespace
 
+extern "C" void kr_tilt_off(double pitch, double roll, double from_pitch, double from_roll, double out[2]) {
+  const PitchRoll<double> off = tilt_off_deg(pitch, roll, from_pitch, from_roll);
+  out[0] = off.pitch, out[1] = off.roll;
+}
 extern "C" int kr_nearest_posture(double nose_up, double roll) { return learn::nearest_posture(nose_up, roll); }
 
 namespace kilo {

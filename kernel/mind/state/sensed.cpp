@@ -70,6 +70,7 @@ kilo_rec_approach_t approach_record(const Reading& r, const Sensed& s) {
   o.closing_mm_s = (int16_t)d_iround(d_max(-32000, d_min(32000, a.closing_mm_s())));
   o.own_mm_s = (int16_t)d_iround(d_min(32000, a.own_mm_s()));
   o.sweep = (int16_t)d_iround(d_min(32000, a.sweep_deg() * 16));
+  o.hourly = a.hourly();
   return o;
 }
 

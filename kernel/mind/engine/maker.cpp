@@ -108,6 +108,11 @@ void Maker::fail(Entry& e, const char* why, uint8_t reason) {
   e.why = why;
 }
 
+void Maker::fail(Entry& e, const NotMade& why) {
+  fail(e, why.words, KILO_KEY_REASON_MODEL);
+  if (events_ != nullptr) events_->not_made({why.why, (uint8_t)e.a.at, why.value, e.ticket}, e.a.name, why.where);
+}
+
 uint32_t Maker::ask(const MoveAsk& a) {
   const int who = (int)a.who;
   Entry& e = entries_[who];
@@ -209,14 +214,14 @@ void Maker::start(Entry& e) {
   const int who = (int)(&e - entries_);
   switch (e.kind) {
     case Kind::None:
-      fail(e, "no such move");
+      fail(e, NotMade(KILO_NOT_MADE_NO_SUCH_MOVE));
       return;
     case Kind::Skill: {
       Use use = e.a.who == Asker::Laptop ? Use::Laptop : e.a.who == Asker::Key ? Use::Key : Use::Random;
       skills_.keep(player_.trick());  // the last started, playing or ended (its end posture is read after)
       PlanState s = skills_.ask(model_, e.a.name, use, e.a.at);
       if (s == PlanState::Ready) ready_skill(e);
-      else if (s == PlanState::Failed) fail(e, skills_.why());
+      else if (s == PlanState::Failed) fail(e, skills_.not_made());
       else {
         e.state = PlanState::Planning;
         making_ = who;
@@ -224,37 +229,37 @@ void Maker::start(Entry& e) {
       return;
     }
     case Kind::Rear: {
-      if (plays(rear_.trick())) return fail(e, "the rear-up plays now");
-      if (rear_.ask(model_, RearGoal()) == PlanState::Failed) return fail(e, rear_.why());
+      if (plays(rear_.trick())) return fail(e, NotMade(KILO_NOT_MADE_PLAYING));
+      if (rear_.ask(model_, RearGoal()) == PlanState::Failed) return fail(e, rear_.not_made());
       e.state = PlanState::Planning;
       making_ = who;
       return;
     }
     case Kind::Paw: {
-      if (plays(paw_.trick())) return fail(e, "the face wash plays now");
+      if (plays(paw_.trick())) return fail(e, NotMade(KILO_NOT_MADE_PLAYING));
       PawGoal g;
       g.from = e.a.at == KILO_POSTURE_SIT ? KILO_POSTURE_SIT : KILO_POSTURE_STAND;
       g.tempo = e.a.tempo;
       g.strokes = e.a.count;
       if (paw_.build(model_, g)) ready(e, paw_.trick(), 0);
-      else fail(e, paw_.why());
+      else fail(e, paw_.not_made());
       return;
     }
     case Kind::Pee: {
-      if (plays(pee_.trick())) return fail(e, "the pee plays now");
+      if (plays(pee_.trick())) return fail(e, NotMade(KILO_NOT_MADE_PLAYING));
       PeeGoal g;
       g.from = e.a.at == KILO_POSTURE_SIT ? KILO_POSTURE_SIT : KILO_POSTURE_STAND;
       g.tempo = e.a.tempo;
       g.twitches = e.a.count;
       if (pee_.build(model_, g)) ready(e, pee_.trick(), 0);
-      else fail(e, pee_.why());
+      else fail(e, pee_.not_made());
       return;
     }
     case Kind::Stretch: {
-      if (plays(stretch_.trick())) return fail(e, "the stretch plays now");
+      if (plays(stretch_.trick())) return fail(e, NotMade(KILO_NOT_MADE_PLAYING));
       PlanState s = stretch_.ask(model_, stretch_goal(e.a));
       if (s == PlanState::Ready) ready(e, stretch_.trick(), 0);
-      else if (s == PlanState::Failed) fail(e, stretch_.why());
+      else if (s == PlanState::Failed) fail(e, stretch_.not_made());
       else {
         e.state = PlanState::Planning;
         making_ = who;
@@ -271,12 +276,12 @@ void Maker::step(Entry& e) {
       skills_.keep(player_.trick());  // the last started, playing or ended (its end posture is read after)
       s = skills_.plan(model_, slice_left());
       if (s == PlanState::Ready) ready_skill(e);
-      else if (s == PlanState::Failed) fail(e, skills_.why());
+      else if (s == PlanState::Failed) fail(e, skills_.not_made());
       break;
     case Kind::Rear:
       s = rear_.plan(model_, slice_left());
       if (s == PlanState::Ready) ready_rear(e);
-      else if (s == PlanState::Failed) fail(e, rear_.why());
+      else if (s == PlanState::Failed) fail(e, rear_.not_made());
       break;
     case Kind::Stretch:
       s = stretch_.plan(model_, slice_left());
@@ -285,10 +290,10 @@ void Maker::step(Entry& e) {
       if (plays(stretch_.trick())) return;
       s = stretch_.ask(model_, stretch_goal(e.a));
       if (s == PlanState::Ready) ready(e, stretch_.trick(), 0);
-      else if (s == PlanState::Failed) fail(e, stretch_.why());
+      else if (s == PlanState::Failed) fail(e, stretch_.not_made());
       break;
     default:
-      fail(e, "no such move");
+      fail(e, NotMade(KILO_NOT_MADE_NO_SUCH_MOVE));
       break;
   }
   if (s != PlanState::Planning) making_ = -1;

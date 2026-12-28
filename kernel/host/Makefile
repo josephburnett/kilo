@@ -321,13 +321,13 @@ bench: benches
 # Only the compiler's own headers (stdint.h, stddef.h, stdarg.h), no libc's;
 # then a static link with -nostdlib against stubs of the allowed functions:
 # any other undefined symbol (printf, sqrt, operator new, __cxa_*) fails it.
-FREE := -ffreestanding -nostdinc -isystem $(shell $(CXX) -print-file-name=include) \
+FREE := -ffreestanding -nostdinc -isystem $(shell $(CXX) -print-file-name=include) -isystem tests/freestanding \
         -fno-stack-protector -fno-pie -fno-asynchronous-unwind-tables -O2 $(WARN) $(FPFLAGS)
 FREE_OBJS := $(CORE_CXX:%.cpp=$(B)/free/%.o) $(CORE_C:%.c=$(B)/free/%.o)
-# memcpy memset memcmp: circle/util.h. The rest: the toolchain's libm, which
+# memcpy memmove memset memcmp: circle/util.h. The rest: the toolchain's libm, which
 # Circle links (STDLIB_SUPPORT 1), the planner's float functions (planner/fmath.h;
 # GCC turns a sinf and a cosf of the same angle into sincosf).
-ALLOWED := memcpy memset memcmp sinf cosf sincosf tanf atanf atan2f
+ALLOWED := memcpy memmove memset memcmp sinf cosf sincosf tanf atanf atan2f
 
 $(B)/free/%.o: $(KERNEL)/%.cpp
 	@mkdir -p $(dir $@)

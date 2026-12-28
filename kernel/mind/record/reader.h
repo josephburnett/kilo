@@ -49,6 +49,7 @@ struct Item {
   uint8_t msg;     // RX, TX: the frame's type
   uint8_t seq;     // ... its sequence number
   uint8_t flags;   // kOld, kMade
+  uint32_t order;  // the order they were made in, whatever their times and wherever `at` is
 };
 
 // A file's kind by its first bytes: ".krec", ".kwalk", "" neither (its blocks may still open).
@@ -124,7 +125,7 @@ class Recording {
   // PERCEPT, OWN_MOVE, CARD, WAY_TIPS, TOO_FAST, and a reason's code for every refusal of a flash, a key and the
   // self-measurement: an older one had these in its log's words or not at all, and none of them is a count of zero.
   bool reasons() const { return format_ >= 22; }
-  bool feels() const { return format_ >= 27; }   // TOUCH_EXPECTED, TOUCH_RESIDUAL, and a PERCEPT only once the board's attitude has settled
+  bool feels() const { return format_ >= 28; }   // TOUCH_EXPECTED, TOUCH_RESIDUAL, and a PERCEPT only once the board's attitude has settled
   bool checks() const { return format_ >= 21; }  // BOARD_CLOCK .. SIGHT_RESIDUAL: his sources against each other
   bool expects_pack() const { return format_ >= 24; }  // PACK_STATE .. PACK_STRETCH
   bool bare() const { return bare_; }            // host.walk_format 1
@@ -163,6 +164,7 @@ class Recording {
   void read_blocks();
   void read_body(uint32_t at, uint32_t n, int64_t t0);
   void settle();
+  void unflag_keys();
 
   const char* why_ = "";
   std::string meta_;

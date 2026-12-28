@@ -2,7 +2,7 @@
 #include <algorithm>
 #include <array>
 #include "cross/checks.h"
-#include "perception/range.h"
+#include "perception/approach.h"
 #include "proto/kilo_streams.h"
 
 namespace kilo {
@@ -141,7 +141,7 @@ struct Gathered {
     joints.said.resize(ls.size());
     const cross::BoardProto board;  // (the clock is asked for the time alone)
     cross::BoardClock clock;
-    state::Sent sent(body.numbers);
+    state::Sent sent;
     state::Reading reading;
     for (const Item& i : r.items()) {
       if ((i.flags & Item::kOld) && i.msg != KILO_MSG_IMU_RAW) continue;
@@ -292,12 +292,13 @@ void sights(const Gathered& g, Pair* x, Pair* y, Pair* roll) {
 void range(const Gathered& g, Pair* p) {
   const auto& c = g.body.numbers.loops.cross;
   const auto& n = g.body.numbers.loops.range;
+  const double window_us = perception::speed_window_s(g.body.numbers) * 1e6;
   size_t next = 0;
   for (size_t i = 0; i < g.ranges.size(); i++) {
     const Way& b = g.ranges[i];
-    while (next < i && (double)(b.at_us - g.ranges[next].at_us) > n.speed_window_s * 1e6) next++;
+    while (next < i && (double)(b.at_us - g.ranges[next].at_us) > window_us) next++;
     const Way& a = g.ranges[next];
-    if (next == 0 || (double)(b.at_us - a.at_us) < 0.8 * n.speed_window_s * 1e6) continue;
+    if (next == 0 || (double)(b.at_us - a.at_us) < 0.8 * window_us) continue;
     double lo[2] = {INFINITY, INFINITY}, hi[2] = {-INFINITY, -INFINITY}, yaw = 0;
     for (size_t k = next; k <= i; k++) {
       lo[0] = std::min(lo[0], g.ranges[k].pan), hi[0] = std::max(hi[0], g.ranges[k].pan);

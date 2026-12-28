@@ -201,7 +201,7 @@ struct Residuals {
   void next(const kilo_telemetry_t& t, watch::Expected e, const watch::At& at, bool rated, Watched* w) {
     if (at.us() <= had.us) had = watch::Residual();  // another move
     if (!rated && had.any)
-      for (int a = 0; a < 2; a++) e.rate[a] = (float)watch::wrap_a16(e.at[a] - before.at[a]) * 1e6f / (float)(at.us() - had.us);
+      for (int a = 0; a < 2; a++) e.rate[a] = (float)wrap_a16(e.at[a] - before.at[a]) * 1e6f / (float)(at.us() - had.us);
     state::Reading reading;
     reading.t = t;
     watch::Residual now;

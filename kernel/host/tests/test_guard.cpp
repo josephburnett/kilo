@@ -1757,7 +1757,7 @@ void test_asked_trick_refused_for_the_battery() {
   CHECK(r.recs().last("A5", KILO_KEY_OUTCOME_REFUSED, KILO_KEY_REASON_BATTERY));  // ...then refused
   CHECKF(r.signals(signals::Signal::RefusedBattery) == 1 && r.signals(signals::Signal::Refused) == 0 &&
              r.recs().refused(KILO_REQUEST_ASKER_IDLE, KILO_KEY_REASON_BATTERY) == 1,
-         "%s: %u orange", r.mind.remote().last(), (unsigned)r.signals(signals::Signal::RefusedBattery));
+         "%u orange", (unsigned)r.signals(signals::Signal::RefusedBattery));
   // the layer's own draws on the same pack: refused, silent
   uint32_t failures = r.mind.alive().trick_failures();
   for (int i = 0; i < 120000 / 4; i++) r.pass();
@@ -1788,18 +1788,20 @@ void test_asked_trick_refused_by_the_model() {
     for (int i = 0; i < 20000 && (r.mind.player().busy() || r.mind.alive().trick_asked()); i++) r.pass();
     uint32_t played = r.mind.alive().tricks_played();
     r.key(A5, 200);
-    CHECKF(!r.mind.remote().last_failed(), "%s", r.mind.remote().last());
+    CHECK(!r.mind.remote().last_failed());
     drawn = all<kilo_rec_trick_choice_t>(r.records(), KILO_WALK_RECORD_TRICK_CHOICE).back().text.at(0) == "play_dead";
     if (drawn) break;
     for (int i = 0; i < 20000 && r.mind.alive().tricks_played() == played; i++) r.pass();
-    CHECKF(r.mind.alive().tricks_played() == played + 1 && r.signals(signals::Signal::Refused) + r.signals(signals::Signal::RefusedBattery) == 0, "%s: %u played",
-           r.mind.remote().last(), (unsigned)r.mind.alive().tricks_played());
+    CHECKF(r.mind.alive().tricks_played() == played + 1 && r.signals(signals::Signal::Refused) + r.signals(signals::Signal::RefusedBattery) == 0, "%u played",
+           (unsigned)r.mind.alive().tricks_played());
   }
   std::printf("alive: play dead drawn at A5's press %d\n", presses + 1);
   CHECK(drawn);
   for (int i = 0; i < 15000 && r.signals(signals::Signal::Refused) == 0; i++) r.pass();
   r.run_ms(500);
-  CHECKF(r.recs().refused(-1, KILO_KEY_REASON_MODEL, "play_dead") >= 1, "%s", r.mind.remote().last());
+  CHECK(r.recs().refused(-1, KILO_KEY_REASON_MODEL, "play_dead") >= 1);
+  const auto not_made = all<kilo_rec_not_made_t>(r.records(), KILO_WALK_RECORD_NOT_MADE);  // and why, as a code
+  CHECK(!not_made.empty() && not_made.back().v.why == KILO_NOT_MADE_RISKY && not_made.back().text[0] == "play_dead");
   CHECKF(r.signals(signals::Signal::Refused) == 1 && r.signals(signals::Signal::RefusedBattery) == 0, "%u refused signals",
          (unsigned)r.signals(signals::Signal::Refused));
 }

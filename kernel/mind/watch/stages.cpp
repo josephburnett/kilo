@@ -119,11 +119,11 @@ void residual(const state::Body& body, const At& at, const state::Reading& readi
   if (!expected.any) return;
   out->any = true;
   out->us = at.us();
-  const int16_t meas[2] = {reading.t.roll, reading.t.pitch};
   real rate[2];
   attitude_rates(reading.t, body.numbers.loops.watch.steepest_deg, rate);
+  const PitchRoll<int32_t> off = tilt_off_a16(reading.t.pitch, reading.t.roll, expected.at[kPitch], expected.at[kRoll]);
+  out->off[kRoll] = sat16(off.roll), out->off[kPitch] = sat16(off.pitch);
   for (int w = 0; w < 2; w++) {
-    out->off[w] = sat16(wrap_a16((int32_t)meas[w] - expected.at[w]));
     out->rate[w] = rate[w] - expected.rate[w];
   }
   // the readings of the time the board's correction acts in, and the one before them

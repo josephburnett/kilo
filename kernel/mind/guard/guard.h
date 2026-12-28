@@ -143,7 +143,7 @@ class DistanceGuard {
  public:
   // Its stops and walks back are asked of the request path (request/request.h) as the Guard's.
   // sensed: Kilo::now.sensed, whose range it acts on. n: the model's numbers, Kilo::body's (it keeps the reference).
-  DistanceGuard(SerialLink& link, request::Requests& requests, Clock& clock, Log& log, const state::Sensed& sensed,
+  DistanceGuard(SerialLink& link, request::Requests& requests, Clock& clock, const state::Sensed& sensed,
                 const ModelNumbers& n);
   void set_host(GuardHost* host) { host_ = host; }
   void set_enabled(bool on);
@@ -211,7 +211,6 @@ class DistanceGuard {
   const state::Owner& owner_;
   const engine::Walker& walker_;
   Clock& clock_;
-  Log& log_;
   GuardHost* host_ = nullptr;
   bool on_ = kDefaultOn;
   const state::Sensed& sensed_;

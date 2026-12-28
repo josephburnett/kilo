@@ -132,9 +132,10 @@ def judge(p: Play, own: bool = False) -> dict[str, Any]:
     t0 = tel[0][1]
     out["start"] = {"nose_up": round(-t0.pitch / 16, 1), "roll": round(t0.roll / 16, 1)}
     if not p.keys:  # no prediction possible: the roll from its start
-        worst = max(tel, key=lambda r: abs(r[1].roll / 16 - t0.roll / 16))
-        d = worst[1].roll / 16 - t0.roll / 16
-        out.update(source="none (no POSE keys): the roll from its start, not judged", worst=round(abs(d), 1),
+        def rolled(r: Any) -> float:
+            return abs(recording.tilt_off(0, r[1].roll / 16, 0, t0.roll / 16)[1])
+        worst = max(tel, key=rolled)
+        out.update(source="none (no POSE keys): the roll from its start, not judged", worst=round(rolled(worst), 1),
                    worst_roll=round(worst[1].roll / 16, 1), worst_at_s=round((worst[0] - p.t_us) / 1e6, 2))
         return out
     a = p.asked(own)

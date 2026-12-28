@@ -2,6 +2,7 @@
 #include "link/consts.h"
 #include "perception/percepts.h"
 #include "state/kilo.h"
+#include "util/angle.h"
 #include "util/median.h"
 
 namespace kilo {
@@ -19,6 +20,25 @@ int TouchExpected::from(double s) const {
   int i = n_;
   while (i > 0 && (*this)[i - 1].t >= now().t - s - 1e-9) i--;
   return i;
+}
+
+bool TouchExpected::falls(const state::Body& body, const state::Reading& r, const state::Sensed& s) {
+  const auto& n = body.numbers.fall;
+  const int ticks = (uint16_t)(r.t.tick - tick_);
+  tick_ = r.t.tick;
+  // (his back reads past 90 in pitch, and past a side in roll)
+  const bool past = d_max(d_fabs(from_a16((double)r.t.pitch)), d_fabs(from_a16((double)r.t.roll))) > n.deg;
+  past_ = !past || s.reflex ? 0 : past_ + (past_ == 0 ? 1 : ticks);
+  if (!r.settled || state::servos_off(r.t)) return false;
+  intent::State lies;
+  if (s.reflex) return s.estimator.attitude_class(r.t.pitch, r.t.roll, &lies);
+  return past && past_ <= n.samples;
+}
+
+TouchExpected::At TouchExpected::beside(int i, const At& from) const {
+  const At& a = (*this)[i];
+  const PitchRoll<double> off = tilt_off_deg(a.pitch, a.roll, from.pitch, from.roll);
+  return {a.t, from.pitch + off.pitch, from.roll + off.roll};
 }
 
 void touch_expect(const state::Body& body, const state::Reading& r, const state::Sensed& sensed, const OwnMove& own, const Percepts& before,
@@ -45,6 +65,7 @@ void touch_expect(const state::Body& body, const state::Reading& r, const state:
   }
   e->mode_ = r.t.mode;
   e->own = moves;
+  e->fall = e->falls(body, r, sensed);
   if (!r.settled) {  // the board started: where he is is not known yet, so nothing is off it, and it is learned anew
     e->n_ = 0;
     e->judged = e->before = false;
@@ -62,7 +83,10 @@ void touch_expect(const state::Body& body, const state::Reading& r, const state:
       sensed.still.calm(r.at_us, us(n.settle_s))) {
     double p = 0, q = 0;
     const int from = e->from(n.settle_s);
-    for (int i = from; i < e->n_; i++) p += (*e)[i].pitch, q += (*e)[i].roll;
+    for (int i = from; i < e->n_; i++) {
+      const TouchExpected::At a = e->beside(i, (*e)[from]);
+      p += a.pitch, q += a.roll;
+    }
     p /= e->n_ - from, q /= e->n_ - from;
     if (d_max(d_fabs(p), d_fabs(q)) <= n.reference_max_deg) e->pitch = p, e->roll = q;
     e->learns_ = false;
@@ -71,8 +95,12 @@ void touch_expect(const state::Body& body, const state::Reading& r, const state:
   const double hi = t - n.before_gap_s, lo = hi - n.before_window_s;
   double p[TouchExpected::kKept], q[TouchExpected::kKept];
   int k = 0;
-  for (int i = 0; i < e->n_; i++)
-    if ((*e)[i].t >= lo && (*e)[i].t <= hi) p[k] = (*e)[i].pitch, q[k++] = (*e)[i].roll;
+  for (int i = 0, from = -1; i < e->n_; i++) {
+    if ((*e)[i].t < lo || (*e)[i].t > hi) continue;
+    if (from < 0) from = i;
+    const TouchExpected::At a = e->beside(i, (*e)[from]);
+    p[k] = a.pitch, q[k++] = a.roll;
+  }
   e->before = k >= 5;
   if (!e->before) return;
   e->before_pitch = median(p, k);
@@ -81,7 +109,8 @@ void touch_expect(const state::Body& body, const state::Reading& r, const state:
 }
 
 kilo_rec_touch_expected_t TouchExpected::record(uint16_t tick) const {
-  return {tick, (uint8_t)((judged ? KILO_TOUCH_FLAGS_JUDGED : 0) | (own ? KILO_TOUCH_FLAGS_OWN : 0) | (learns_ ? 0 : KILO_TOUCH_FLAGS_LEARNED)),
+  return {tick, (uint8_t)((judged ? KILO_TOUCH_FLAGS_JUDGED : 0) | (own ? KILO_TOUCH_FLAGS_OWN : 0) | (learns_ ? 0 : KILO_TOUCH_FLAGS_LEARNED) |
+                          (fall ? KILO_TOUCH_FLAGS_FALL : 0)),
           a16(pitch), a16(roll)};
 }
 
@@ -99,7 +128,8 @@ void touch_residual(const state::Body& body, const state::Reading& r, const stat
   const auto& n = body.numbers.loops.percepts;
   const double t = seconds(r), pitch = from_a16((double)r.t.pitch), roll = from_a16((double)r.t.roll);
   o->t = t;
-  o->tilt_pitch = e.known() ? pitch - e.pitch : 0, o->tilt_roll = e.known() ? roll - e.roll : 0;
+  const PitchRoll<double> tilt = e.known() ? tilt_off_deg(pitch, roll, e.pitch, e.roll) : PitchRoll<double>{0, 0};
+  o->tilt_pitch = tilt.pitch, o->tilt_roll = tilt.roll;
   const Moved m = sensed.still.moved(r.at_us, us(n.pickup_window_s));
   o->moved = from_a16((double)m.a16);
   o->moved_readings = m.readings;
@@ -108,7 +138,7 @@ void touch_residual(const state::Body& body, const state::Reading& r, const stat
 
   o->jolt_known = e.before;
   if (e.before) {
-    o->jolt = d_max(d_fabs(pitch - e.before_pitch), d_fabs(roll - e.before_roll));
+    o->jolt = tilt_off_deg(pitch, roll, e.before_pitch, e.before_roll).most();
     const auto drop = [&] { o->head_ = (o->head_ + 1) % TouchResidual::kJolts, o->n_--; };
     if (o->n_ == TouchResidual::kJolts) drop();
     o->jolts_[(o->head_ + o->n_++) % TouchResidual::kJolts] = {t, o->jolt};
@@ -131,7 +161,7 @@ void touch_residual(const state::Body& body, const state::Reading& r, const stat
     kilo_rec_touch_residual_t& s = o->second;
     s.readings++;
     s.tilt = most(s.tilt, to_a16(d_max(d_fabs(o->tilt_pitch), d_fabs(o->tilt_roll))));
-    s.moved = most(s.moved, to_a16(o->moved));
+    if (!e.fall) s.moved = most(s.moved, to_a16(o->moved));
     s.jolt = most(s.jolt, to_a16(o->jolt));
     s.turns = most(s.turns, o->turns);
     if (o->rock_known) s.rock = most(s.rock, to_a16(o->rock));
@@ -145,7 +175,10 @@ void TouchResidual::rocking(const ModelNumbers::Loops::Percepts& c, const TouchE
   if (!rock_known) return;
   rock = -1;
   for (int axis = 0; axis < 2; axis++) {  // pitch, then roll: the one with the larger swing
-    const auto at = [&](int i) { return axis == 0 ? e[w + i].pitch : e[w + i].roll; };
+    const auto at = [&](int i) {
+      const TouchExpected::At a = e.beside(w + i, e[w]);
+      return axis == 0 ? a.pitch : a.roll;
+    };
     double lo = at(0), hi = lo;
     for (int i = 0; i < n; i++) {  // smoothed over three samples
       x_[i] = i == 0 || i == n - 1 ? at(i) : (at(i - 1) + at(i) + at(i + 1)) / 3;

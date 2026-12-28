@@ -23,6 +23,7 @@
 #ifndef KILO_MIND_ENGINE_STRETCH_H
 #define KILO_MIND_ENGINE_STRETCH_H
 #include <stdint.h>
+#include "engine/not_made.h"
 #include "engine/posture.h"
 #include "tricks/model.h"
 
@@ -79,7 +80,8 @@ class Stretch {
   bool build(const BodyModel& m, const StretchGoal& g);
 
   const tricks::Trick& trick() const { return trick_; }
-  const char* why() const { return why_; }
+  const NotMade& not_made() const { return why_; }
+  const char* why() const { return why_.words; }
   real margin() const { return margin_; }       // the least margin along it, mm (the rest finder)
   real pitch() const { return pitch_; }         // the stretch's nose-down pitch, degrees
   int shake_from() const { return shake_from_; }  // the frame the shake starts at
@@ -92,20 +94,20 @@ class Stretch {
     tricks::Trick trick;
     real margin, pitch;
     int shake_from;
-    const char* why = nullptr;
+    NotMade why;
     bool valid = false;
   };
   static StretchGoal clamped(const StretchGoal& g);
   static bool same_goal(const StretchGoal& a, const StretchGoal& b);
   Made* made_for(const StretchGoal& g);
-  void remember(const char* why, const tricks::Trick* t, real margin, real pitch);
-  PlanState fail(const char* why);
+  void remember(const NotMade& why, const tricks::Trick* t, real margin, real pitch);
+  PlanState fail(const NotMade& why);
   PlanState finish();
 
   // what ask() gave (only ask() sets it, so making another never touches a stretch that plays)
   tricks::Keyframe out_[tricks::kMaxFrames] = {};
   tricks::Trick trick_ = {};
-  const char* why_ = nullptr;
+  NotMade why_;
   real margin_ = 0, pitch_ = 0;
   int shake_from_ = 0;
   // the one being made

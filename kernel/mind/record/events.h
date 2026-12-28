@@ -34,6 +34,8 @@ class EventLog {
   virtual void move_refused(const char* move, const char* why) = 0;
   // ... and the numbers of it, just before (rec_pack_refusal).
   virtual void pack_refused(const kilo_rec_pack_refusal_t& /*r*/, const char* /*move*/) {}
+  // A move that could not be made, and why (rec_not_made); where: the frame it is found in.
+  virtual void not_made(const kilo_rec_not_made_t& /*r*/, const char* /*move*/, const char* /*where*/) {}
   // The behaviour chose another activity (rec_choice): its name, why, the drives in percent.
   virtual void choice(const char* chosen, const char* reason, uint8_t energy, uint8_t curiosity, uint8_t sociability,
                       uint8_t arousal) = 0;

@@ -397,8 +397,8 @@ def test_cli_host_unreachable(capsys):
     s.bind(("127.0.0.1", 0))
     port = s.getsockname()[1]
     s.close()
-    assert cli.main(["--timeout", "1", "--host", f"127.0.0.1:{port}", "status"]) == 1
-    assert "cannot reach the mind" in capsys.readouterr().err
+    assert cli.main(["--timeout", "1", "--host", f"127.0.0.1:{port}", "status", "--json"]) == 1
+    assert [s["step"] for s in json.loads(capsys.readouterr().out)["steps"]] == ["NO_CONNECTION"]
 
 
 # ---- kernel updates (UPDATE_*) ----------------------------------------------------------
@@ -456,15 +456,26 @@ def test_update_refused(mind):
     assert mind.update_begin.flags == int(P.UpdateFlags.FORCE)
 
 
-def test_cli_update(mind, tmp_path):
+def update(capsys, mind, *argv: object) -> tuple[int, dict]:
+    """kilo update --host --no-body --json: its exit status, and its steps by their code (the last of each)."""
+    code = cli.main(["update", "--host", mind.addr, "--no-body", *map(str, argv), "--json"])
+    d = json.loads(capsys.readouterr().out)
+    assert d["ok"] == (code == 0)
+    return code, {s["step"]: s for s in d["steps"]}
+
+
+def test_cli_update(mind, tmp_path, capsys):
     img = tmp_path / "kernel7.img"
     img.write_bytes(kernel_bytes(3000))
-    assert cli.main(["update", "--host", mind.addr, "--no-body", "--kernel", str(img), "--wait", "5"]) == 0
-    assert bytes(mind.update_data) == img.read_bytes()
+    code, did = update(capsys, mind, "--kernel", img, "--wait", "5")
+    assert code == 0 and bytes(mind.update_data) == img.read_bytes()
+    assert did["DONE"]["bytes"] == 3000 and did["DONE"]["crc32"] == did["SENDING"]["crc32"] == zlib.crc32(img.read_bytes())
+    assert [k for k in did if k in ("BEFORE", "SENDING", "DONE", "BACK")] == ["BEFORE", "SENDING", "DONE", "BACK"]
     asked = mind.names()
     assert "STATUS_REQ" in asked[asked.index("UPDATE_COMMIT"):]  # it looked at the mind that came back
     n = len(asked)
-    assert cli.main(["--host", mind.addr, "update", "--no-body", "--kernel", str(img), "--wait", "0"]) == 0
+    code, did = update(capsys, mind, "--kernel", img, "--wait", "0")
+    assert code == 0 and "NOT_WAITING" in did and "BACK" not in did
     asked = mind.names()[n:]
     assert asked[-1] == "UPDATE_COMMIT"  # --wait 0: it did not
 
@@ -472,44 +483,45 @@ def test_cli_update(mind, tmp_path):
 def test_cli_update_refuses_locally(mind, tmp_path, capsys):
     loader = tmp_path / "loader.img"
     loader.write_bytes(kernel_bytes(2000, marker=False))
-    assert cli.main(["update", "--host", mind.addr, "--no-body", "--kernel", str(loader)]) == 1
+    code, did = update(capsys, mind, "--kernel", loader)
     errors, _ = check_kernel(loader.read_bytes(), loader, False, hostkey.load())
-    assert len(errors) == 1 and errors[0] in capsys.readouterr().err  # why, in the check's own words
+    assert code == 1 and list(did) == ["NOT_READY"] and len(errors) == 1 and errors[0] in did["NOT_READY"]["why"]  # the check's own
     empty = tmp_path / "empty.img"
     empty.write_bytes(b"")
-    assert cli.main(["update", "--host", mind.addr, "--no-body", "--kernel", str(empty)]) == 1
-    assert cli.main(["update", "--host", mind.addr, "--no-body", "--kernel", str(tmp_path / "missing.img")]) == 1
+    for bad in (empty, tmp_path / "missing.img"):
+        code, did = update(capsys, mind, "--kernel", bad)
+        assert code == 1 and list(did) == ["NOT_READY"]
     assert mind.got == []  # nothing reached the mind
-    assert cli.main(["update", "--host", mind.addr, "--no-body", "--kernel", str(loader), "--force", "--wait", "0"]) == 0
+    assert cli.main(["update", "--host", mind.addr, "--no-body", "--kernel", str(loader), "--force", "--wait", "0", "--json"]) == 0
+    said = json.loads(capsys.readouterr().out)["steps"]
     assert bytes(mind.update_data) == loader.read_bytes() and mind.update_begin.flags == int(P.UpdateFlags.FORCE)
     _, warnings = check_kernel(loader.read_bytes(), loader, True, hostkey.load())
-    err = capsys.readouterr().err
-    assert warnings and all(w in err for w in warnings)
+    assert warnings and [s["why"] for s in said if s["step"] == "WARNING"] == warnings
 
 
 def test_cli_update_failures(mind, tmp_path, capsys):
     img = tmp_path / "kernel7.img"
     img.write_bytes(kernel_bytes(3000))
     mind.update_fail = int(P.UpdateError.WRITE_FAILED)
-    assert cli.main(["update", "--host", mind.addr, "--no-body", "--kernel", str(img)]) == 1
-    assert cli_host.UPDATE_ERROR_HELP["WRITE_FAILED"] in capsys.readouterr().err
+    code, did = update(capsys, mind, "--kernel", img)
+    assert code == 1 and "WRITE_FAILED" in (did.get("FAILED") or did.get("IMAGE_REFUSED") or did["REFUSED"])["why"] and "DONE" not in did
     mind.update_fail = None
     mind.update_store = False
-    assert cli.main(["update", "--host", mind.addr, "--no-body", "--kernel", str(img)]) == 1
-    assert "UNSUPPORTED" in capsys.readouterr().err  # (enum host_result_code)
+    code, did = update(capsys, mind, "--kernel", img)
+    assert code == 1 and did["REFUSED"]["why"] == "UNSUPPORTED"  # (enum host_result_code)
 
 
 def test_cli_update_mind_does_not_come_back(mind, tmp_path, capsys):
     img = tmp_path / "kernel7.img"
     img.write_bytes(kernel_bytes(1000))
     mind.update_stays_down = True
-    assert cli.main(["update", "--host", mind.addr, "--no-body", "--kernel", str(img), "--wait", "0.5"]) == 1
-    assert bytes(mind.update_data) == img.read_bytes() and cli_host.NOT_BACK in capsys.readouterr().err
+    code, did = update(capsys, mind, "--kernel", img, "--wait", "0.5")
+    assert code == 1 and bytes(mind.update_data) == img.read_bytes() and did["NOT_BACK"]["waited_s"] == 0.5
 
 
 def test_cli_update_needs_host(capsys):
-    assert cli.main(["update"]) == 1
-    assert "needs --host" in capsys.readouterr().err
+    assert cli.main(["update", "--json"]) == 1
+    assert [s["step"] for s in json.loads(capsys.readouterr().out)["steps"]] == ["NOT_FOUND"]
 
 
 # ---- the secure layer (kilo.hostsecure, kilo.hostkey) --------------------------------------
@@ -528,19 +540,16 @@ def test_a_key_the_mind_does_not_know(host_key, tmp_path):
 def test_cli_with_a_key_the_mind_does_not_know(host_key, capsys):
     m = FakeMind([bytes(32)])
     try:
-        assert cli.main(["--host", m.addr, "status"]) == 1
-        err = capsys.readouterr().err
-        assert err.startswith("kilo status: the mind does not know this laptop's key") and err.count("\n") == 1
-        assert "kilo update --host" in err and "card reader" in err and "make -C kernel" in err
+        assert cli.main(["--host", m.addr, "status", "--json"]) == 1
+        assert [s["step"] for s in json.loads(capsys.readouterr().out)["steps"]] == ["KEY_REFUSED"]
     finally:
         m.close()
 
 
 def test_cli_without_a_key(mind, tmp_path, capsys, monkeypatch):
     monkeypatch.setenv("KILO_HOST_KEY", str(tmp_path / "none"))
-    assert cli.main(["--host", mind.addr, "status"]) == 1
-    err = capsys.readouterr().err
-    assert "no host key at" in err and "kilo key init" in err and err.count("\n") == 1
+    assert cli.main(["--host", mind.addr, "status", "--json"]) == 1
+    assert [s["step"] for s in json.loads(capsys.readouterr().out)["steps"]] == ["NO_KEY"]
     with pytest.raises(HostKeyProblem):
         HostLink.connect(mind.addr)
     assert mind.got == []
@@ -548,8 +557,8 @@ def test_cli_without_a_key(mind, tmp_path, capsys, monkeypatch):
 
 def test_cli_key_option(mind, tmp_path, capsys):
     other, _ = hostkey.init(tmp_path / "other_key")
-    assert cli.main(["--key", str(other.path), "--host", mind.addr, "status"]) == 1  # the mind knows the default
-    assert "does not know this laptop's key" in capsys.readouterr().err
+    assert cli.main(["--key", str(other.path), "--host", mind.addr, "status", "--json"]) == 1  # the mind knows the default
+    assert [s["step"] for s in json.loads(capsys.readouterr().out)["steps"]] == ["KEY_REFUSED"]
     mind.keys.append(other.public)
     assert cli.main(["status", "--host", mind.addr, "--key", str(other.path)]) == 0
 
@@ -627,8 +636,8 @@ def test_every_host_command_takes_key(mind, tmp_path, capsys, monkeypatch):
     img.write_bytes(bytes(body))
     assert cli.main(["update", "--host", mind.addr, "--no-body", "--kernel", str(img), "--wait", "0", "--key", k]) == 0
     capsys.readouterr()
-    assert cli.main(["--host", mind.addr, "status"]) == 1  # without --key: $KILO_HOST_KEY, which is missing
-    assert "kilo key init" in capsys.readouterr().err
+    assert cli.main(["--host", mind.addr, "status", "--json"]) == 1  # without --key: $KILO_HOST_KEY, which is missing
+    assert [s["step"] for s in json.loads(capsys.readouterr().out)["steps"]] == ["NO_KEY"]
 
 
 def test_a_refused_send_uses_no_nonce(mind):

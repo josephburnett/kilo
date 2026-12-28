@@ -175,7 +175,8 @@ def tick_table(w: Walk) -> list[dict[str, Any]]:
                  lifting=None if t["lifting"] is None else _legs(t["lifting"]), mode=None if t["mode"] is None else proto2.mode_name(t["mode"]))
         r["t_ms"] = r["pose_sent_ms"] if r["telem_ms"] is None else r["telem_ms"]
         if r["telem_ms"] is not None and r["pred_pitch"] is not None:
-            r["err_pitch"], r["err_roll"] = r["meas_pitch"] - r["pred_pitch"], r["meas_roll"] - r["pred_roll"]
+            r["err_pitch"], r["err_roll"] = recording.tilt_off(
+                r["meas_pitch"], r["meas_roll"], r["pred_pitch"], r["pred_roll"])
         if r["telem_ms"] is not None and r["pose_sent_ms"] is not None:
             r["lead_ms"] = round(r["telem_ms"] - r["pose_sent_ms"], 3)
         rows.append(r)

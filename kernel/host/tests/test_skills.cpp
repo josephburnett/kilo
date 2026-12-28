@@ -188,7 +188,7 @@ void test_each_is_made() {
     static Skills key;
     PlanState ks = key.ask(m, name, Use::Key);
     if (ks == PlanState::Planning) ks = key.plan(m, kAllSteps);
-    CHECKF((ks == PlanState::Failed) == risky, "%s: %s", name, key.why());
+    CHECKF((ks == PlanState::Failed) == risky && (key.not_made().why == KILO_NOT_MADE_RISKY) == risky, "%s: %s", name, key.why());
     // a slice at a time: no pass over its budget (and the rest() under way), the same trick
     CHECK(sliced.ask(m, name, Use::Laptop) == PlanState::Planning);
     int passes = 0;

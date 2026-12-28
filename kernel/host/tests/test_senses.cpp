@@ -139,8 +139,8 @@ void test_still_and_range() {
   }
 }
 
-// A pass of the loop held up in a play until two readings have come: both are compared, the older one beside the newer
-// (EXPECTED flag ASIDE), and the watch run over the recording says the same of each.
+// A pass of the loop held up in a play until two readings have come: both are compared and judged, in their order, and the
+// watch run over the recording says the same of each.
 void test_two_readings_in_a_pass() {
   Rig r;
   r.body.support = 0xF;
@@ -156,8 +156,9 @@ void test_two_readings_in_a_pass() {
   CHECK(r.until_posture(KILO_POSTURE_REST));
   r.run_ms(200);
   auto run = std::make_unique<Replay>(ModelNumbers(), MindRig::kFreshPack);
-  int aside = 0, compared = 0, first = -1, last = -1;
+  int together = 0, compared = 0, first = -1, last = -1;
   std::vector<uint16_t> heard;
+  uint64_t said_us = 0;
   for (const Rec& x : r.records()) {
     run->feed(x.kind, x.t_us, (const uint8_t*)x.payload.data(), (uint32_t)x.payload.size());
     if (x.kind == KILO_WALK_RECORD_RX && (uint8_t)x.payload[0] == KILO_MSG_TELEMETRY) 
@@ -165,14 +166,15 @@ void test_two_readings_in_a_pass() {
     if (x.kind != KILO_WALK_RECORD_EXPECTED) continue;
     const auto e = fields<kilo_rec_expected_t>(x);
     CHECKF(run->watched() != nullptr && same(run->watched()->e, x.payload), "EXPECTED of tick %u", e.tick);
-    aside += (e.flags & KILO_EXPECTED_FLAGS_ASIDE) != 0;
+    together += compared != 0 && x.t_us == said_us;  // (its pass had another)
+    said_us = x.t_us;
     compared++;
     if (first < 0) first = e.tick;
     last = e.tick;
   }
   int there = 0;
   for (uint16_t t : heard) there += t >= first && t <= last;
-  CHECKF(aside >= 1 && aside <= 2 && compared == there, "%d beside another, %d compared of %d", aside, compared, there);
+  CHECKF(together >= 1 && together <= 2 && compared == there, "%d with another, %d compared of %d", together, compared, there);
 }
 
 // While the board says its attitude is settling nothing is made of it: 50 degrees over he is in no posture and feels

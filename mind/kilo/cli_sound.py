@@ -16,12 +16,12 @@ from __future__ import annotations
 
 import argparse
 import json
-import sys
 from typing import Any
 
 from kilo import EXIT_ERR, EXIT_OK
 from kilo.hostlink import enum_name
 from kilo.protocol import kilo_protocol as P
+from kilo.report import Report
 
 ACTIONS = ("status", "list", "play", "on", "off", "volume")
 NAME_MAX = P.HostSound.MAX_LEN - 2  # SOUND.name: 15 bytes
@@ -81,6 +81,12 @@ def _play_value(args: argparse.Namespace) -> str | None:
     return v.strip().lower()
 
 
+def _wrong(args: argparse.Namespace, step: str, line: str) -> int:
+    said = Report(f"sound {args.action}", args.json)
+    said.problem(step, line)
+    return said.end(EXIT_ERR)
+
+
 def cmd_sound(args: argparse.Namespace, hl: Any) -> int:
     action = args.action
     if action == "list":
@@ -98,12 +104,9 @@ def cmd_sound(args: argparse.Namespace, hl: Any) -> int:
     if action == "play":
         name = _play_value(args)
         if not name:
-            print("kilo sound play: name a sound or a family (kilo sound list)", file=sys.stderr)
-            return EXIT_ERR
+            return _wrong(args, "NO_NAME", "name a sound or a family (kilo sound list)")
         if len(name.encode()) > NAME_MAX:
-            print(f"kilo sound play: {name!r}: names are at most {NAME_MAX} characters",
-                  file=sys.stderr)
-            return EXIT_ERR
+            return _wrong(args, "LONG_NAME", f"{name!r}: names are at most {NAME_MAX} characters")
         st = hl.sound(P.SoundOp.PLAY, name=name)
     elif action == "volume":
         try:
@@ -111,8 +114,7 @@ def cmd_sound(args: argparse.Namespace, hl: Any) -> int:
         except (TypeError, ValueError):
             vol = -1
         if not 0 <= vol <= 100:
-            print("kilo sound volume: a number 0..100", file=sys.stderr)
-            return EXIT_ERR
+            return _wrong(args, "BAD_VOLUME", "a number 0..100")
         st = hl.sound(P.SoundOp.VOLUME, volume=vol)
     elif action in ("on", "off"):
         st = hl.sound(P.SoundOp.ON if action == "on" else P.SoundOp.OFF)

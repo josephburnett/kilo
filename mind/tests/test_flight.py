@@ -402,9 +402,10 @@ def test_joint_travel_decoded(tmp_path, capsys):
 
 
 def test_record_commands_need_host(capsys):
-    for argv in (["runs"], ["record", "status"], ["bench", "sd"], ["metrics"]):
+    for argv in (["runs", "--json"], ["record", "status", "--json"], ["bench", "sd", "--json"]):
         assert cli.main(argv) == 1
-        assert "needs --host" in capsys.readouterr().err
+        assert [s["step"] for s in json.loads(capsys.readouterr().out)["steps"]] == ["NOT_FOUND"]
+    assert cli.main(["metrics"]) == 1
 
 
 # ---- the CLI against a fake mind -------------------------------------------------------
@@ -511,9 +512,9 @@ def test_cli_runs_list_and_fetch(rmind, tmp_path, capsys):
     js = json.loads(capsys.readouterr().out)
     assert js[0]["kind"] == "trick" and js[0]["trick"] == "rear_up_2" and js[1]["boot"] == 6
     assert (js[0]["boot"], js[0]["run"], js[0]["end"]) == (None, 3, "FELL") and (js[1]["run"], js[1]["saved"]) == (2, True)
-    assert cli.main(["--host", rmind.addr, "runs", "--fetch", "last", "--out", str(tmp_path)]) == 0
+    assert cli.main(["--host", rmind.addr, "runs", "--fetch", "last", "--out", str(tmp_path), "--json"]) == 0
     files = sorted(tmp_path.glob("run-b7-*s-trick-3.krec"))  # the name a whole fetch of boot 7 gives it
-    assert len(files) == 1
+    assert len(files) == 1 and json.loads(capsys.readouterr().out) == {"files": [str(files[0])], "running": [], "failed": []}
     meta, data = flight.read_file(files[0])
     # what the data says, and that it is from the boot Kilo is in: nothing of the fetch (kilo.recordings)
     assert data == rmind.data and meta == {"boot": 7, "what": "blocks",

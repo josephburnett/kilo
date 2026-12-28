@@ -50,7 +50,7 @@ def records(rec: recording.Recording, made: bool = False) -> Iterator[tuple[int,
     """(kind, t_us, payload) of every record in the order they were made (a frame's: its type and sequence number,
     then its payload), without what a mind of before the typed records said otherwise; made: with it, by its time."""
     items, raw = rec.items[(rec.items["flags"] & (recording.OLD if made else recording.OLD | recording.MADE)) == 0], rec.bytes
-    for i in items if made else items[np.argsort(items["at"])]:
+    for i in items if made else items[np.argsort(items["order"], kind="stable")]:
         t, at, n, kind = i.tolist()[:4]
         yield kind, t, raw[at - 2 * (kind in (R.RX, R.TX)):at + n]
 
@@ -252,6 +252,7 @@ def report(data: bytes, numbers: dict[str, float] | None = None) -> dict[str, An
     out["checks"] = bool(source.says["checks"])
     out["senses"], must = bool(source.says["senses"]), source.must_sense
     out["feels"] = bool(source.says["feels"])
+    out["approaches"], comes = [], None  # what came at him, by the bound he goes by and by the measured one (APPROACH)
     touched: list[tuple[int, int, bytes]] = []
     felt_said: list[tuple[int, int, bytes]] = []
 
@@ -311,6 +312,15 @@ def report(data: bytes, numbers: dict[str, float] | None = None) -> dict[str, An
             at = says.count
             out["readings"] += 1
             d = P.RecBoardDown.unpack(bytes(says.board_down))
+            a = P.RecApproach.unpack(bytes(says.approach))
+            rush = a.state == P.ApproachState.APPROACHING
+            if rush or a.hourly:
+                if comes is None:
+                    out["approaches"].append(comes := {"t_us": says.at_us, "range_mm": a.range_mm, "left_mm_s": 0, "acted_on": False, "hourly": False})
+                comes["left_mm_s"] = max(comes["left_mm_s"], a.closing_mm_s - a.own_mm_s)
+                comes["acted_on"], comes["hourly"] = comes["acted_on"] or rush, comes["hourly"] or bool(a.hourly)
+            else:
+                comes = None
             out["unsaid_down"] += bool(d.would and not d.down)
             if says.has_pack:
                 e = P.RecPackExpected.unpack(bytes(says.pack_expected))
@@ -465,6 +475,9 @@ def report_text(r: dict[str, Any], most: int = 20) -> str:
         out.append(f"  {u['t_us'] / 1e6:9.3f} s {u['record']}: {_words(u['recorded_replayed'])}")
     if len(r["unlike"]) > most:
         out.append(f"  ... and {len(r['unlike']) - most} more (--json has all)")
+    if came := r["approaches"]:
+        out.append(f"approach    {len(came)} came at him, {sum(a['hourly'] for a in came)} by the measured bound (approach_hourly_mm_s) too: "
+                   + ", ".join(f"{a['t_us'] / 1e6:.1f} s at {a['left_mm_s']} mm/s" + ("" if a["hourly"] else " (not)") for a in came[:most]))
     for name, x in r["times"].items():
         out.append(f"stage       {name}: {x['runs']} runs, mean {x['sum_us'] / x['runs']:.1f} us, worst {x['worst_us']} us "
                    f"of {x['budget_us']}")

@@ -64,9 +64,9 @@ void frame(tricks::Keyframe* f, const BodyModel& m, const Pose& p, int pan, int 
 }  // namespace
 
 bool PawWash::build(const BodyModel& m, const PawGoal& g) {
-  why_ = nullptr;
+  why_ = NotMade();
   if (g.from != KILO_POSTURE_STAND && g.from != KILO_POSTURE_SIT) {
-    why_ = "from STAND or SIT only";
+    why_ = NotMade(KILO_NOT_MADE_FROM);
     return false;
   }
   real tempo = clamp(g.tempo, kPawTempoMin, kPawTempoMax);
@@ -107,7 +107,7 @@ bool PawWash::build(const BodyModel& m, const PawGoal& g) {
   dx_ = dx;
   roll_ = roll;
   if (margin_ < kPawMarginMm - (real)0.5) {
-    why_ = "no lean within the limits keeps the weight inside the three feet";
+    why_ = NotMade(KILO_NOT_MADE_LEAN);
     return false;
   }
   bool ok = true;
@@ -136,7 +136,7 @@ bool PawWash::build(const BodyModel& m, const PawGoal& g) {
   if (sitting && !posture_frame(KILO_POSTURE_SIT, T(25) > kPostureTicks ? T(25) : kPostureTicks, &frames_[n++]))
     ok = false;
   if (!ok) {
-    why_ = "a pose outside the leg's reach";
+    why_ = NotMade(KILO_NOT_MADE_REACH);
     return false;
   }
   trick_ = {};
@@ -157,7 +157,7 @@ bool PawWash::build(const BodyModel& m, const PawGoal& g) {
   trick_.stop_ticks = kPostureTicks;
   const char* p = tricks::trick_problem(trick_);
   if (p != nullptr) {
-    why_ = p;
+    why_ = NotMade(KILO_NOT_MADE_BAD_TRICK, p);
     return false;
   }
   return true;

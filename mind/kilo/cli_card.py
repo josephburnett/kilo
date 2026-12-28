@@ -50,8 +50,6 @@ sign of Kilo (a mind kernel, kilorec/, body.json, body-result.txt).
 from __future__ import annotations
 
 import argparse
-import contextlib
-import json
 import os
 import re
 import shutil
@@ -67,6 +65,7 @@ from kilo import kernel_image as KI
 from kilo.kernel_image import DEFAULT_KERNEL, KERNEL_DIR, KERNEL_FILE, KERNEL_NEW, KERNEL_STALE, has_marker
 from kilo.log import DEFAULT_DIR_TEXT
 from kilo.tools.body_image import IMAGE_FILE, MANIFEST_FILE
+from kilo.report import told
 
 RESULT_FILE, RESULT_NEW = "body-result.txt", "body-result.new"  # kernel/mind/flash/cardflash.h
 RESULT_MAGIC = "kilo-body-result 1"
@@ -841,14 +840,7 @@ def fetch(card: Path, out: Path, say: Callable[[str], None] = print) -> Fetched:
 
 def cmd_card(args: argparse.Namespace, run: Callable[..., Any] = subprocess.run) -> int:
     """With --json what was found or done goes to stdout as one object, and what is said on the way to stderr."""
-    if not args.json:
-        return _card(args, run, lambda d: None)
-    did: dict[str, Any] = {}
-    with contextlib.redirect_stdout(sys.stderr):
-        code = _card(args, run, did.update)
-    if did:
-        print(json.dumps(did, indent=1, default=str))
-    return code
+    return told(args.json, lambda did: _card(args, run, did.update))
 
 
 def _card(args: argparse.Namespace, run: Callable[..., Any], give: Callable[[dict[str, Any]], None]) -> int:

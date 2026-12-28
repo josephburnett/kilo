@@ -12,6 +12,7 @@
 #include "learn/pack.h"
 #include "learn/play.h"
 #include "learn/rock.h"
+#include "util/angle.h"
 
 using namespace kilo;
 using namespace kilo::learn;
@@ -150,7 +151,8 @@ class Plays {
       f.worst_deg = std::max(fabs(f.worst_nose_up), fabs(f.worst_roll));
     } else if (p.has_verdict && v.has_worst) {
       f.worst_deg = abs(v.worst) * kA16;
-      if (v.found) f.worst_nose_up = rounded(-(v.measured[1] - v.model[1]) * kA16, 2), f.worst_roll = rounded((v.measured[0] - v.model[0]) * kA16, 2);
+      const PitchRoll<int32_t> off = tilt_off_a16(v.measured[1], v.measured[0], v.model[1], v.model[0]);
+      if (v.found) f.worst_nose_up = rounded(-off.pitch * kA16, 2), f.worst_roll = rounded(off.roll * kA16, 2);
     } else if (j.by == Judged::Nothing && !readings(p).empty()) {
       bool get_up;
       if (!keys(p, &get_up)) from_the_start(p, &f);
@@ -218,7 +220,7 @@ class Plays {
     const auto tel = readings(p);
     double most = -1;
     for (const auto* t : tel) {
-      const double d = fabs((t->v.roll - tel[0]->v.roll) * kA16);
+      const double d = abs(wrap_a16(t->v.roll - tel[0]->v.roll)) * kA16;
       if (d > most) most = d, f->worst_roll = rounded(t->v.roll * kA16, 1);
     }
     f->worst_deg = rounded(most, 1);

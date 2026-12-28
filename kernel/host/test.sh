@@ -1477,7 +1477,7 @@ section_find_by_name() {  # kilo find --ask against the mind's mDNS responder (b
     kill $pid
     "$PYTHON" - "find.json" <<'EOF'
 import json, sys
-f = json.load(open(sys.argv[1]))
+f = json.load(open(sys.argv[1]))["found"]
 assert [(x["name"], x["address"], x["port"], x["build"]) for x in f] == [("kilo.local", "192.168.88.9", 5300, "2d7789e1")], f
 print(f"   kilo find: {f[0]['name']} {f[0]['address']} port {f[0]['port']} build {f[0]['build']} ({f[0]['via']})")
 EOF

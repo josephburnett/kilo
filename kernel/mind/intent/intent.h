@@ -163,7 +163,7 @@ class Intent {
   void planned(engine::PlanState ps, uint64_t now);
   // The posture goal (check: where he is already, the board's own change, or LIMP).
   bool latch(uint8_t posture, bool balance, request::Check check);
-  void body_posture(State to, uint64_t now, request::Check check, const char* why);
+  void body_posture(State to, uint64_t now, request::Check check);
   void finish(bool reached, const char* why);
   void give_up(State st, const char* why);
   void did(uint8_t event, const char* why, uint32_t took_ms = 0);  // enum intent_event

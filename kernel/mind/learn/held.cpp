@@ -4,6 +4,7 @@
 #include "engine/posture.h"
 #include "perception/stillness.h"
 #include "proto/kilo_names.h"
+#include "util/angle.h"
 
 namespace kilo {
 namespace learn {
@@ -36,7 +37,8 @@ uint8_t nearest_posture(double nose_up, double roll) {
   for (const uint8_t p : {KILO_POSTURE_STAND, KILO_POSTURE_SIT, KILO_POSTURE_REST}) {
     planner::real pitch = 0, right_up = 0;
     if (!engine::posture_attitude(p, &pitch, &right_up)) continue;
-    const double d = hypot(nose_up + pitch, roll - right_up);
+    const PitchRoll<double> off = tilt_off_deg(-nose_up, roll, pitch, right_up);
+    const double d = hypot(off.pitch, off.roll);
     if (d < least) least = d, best = p;
   }
   return best;
@@ -119,8 +121,9 @@ std::vector<Hold> holds_of(const Recording& r) {
       corr_nose.push_back(-v.corr_pitch * kA16), corr_roll.push_back(v.corr_roll * kA16);
       if (v.ref_pitch == 0 && v.ref_roll == 0) continue;
       // (a reference at the end of POSE's range is the range's end, not the model's attitude)
-      if (abs(v.ref_pitch) < kRangeA16) nose.push_back(-(v.pitch - v.ref_pitch) * kA16);
-      if (abs(v.ref_roll) < kRangeA16) roll.push_back((v.roll - v.ref_roll) * kA16);
+      const PitchRoll<int32_t> off = tilt_off_a16(v.pitch, v.roll, v.ref_pitch, v.ref_roll);
+      if (abs(v.ref_pitch) < kRangeA16) nose.push_back(-off.pitch * kA16);
+      if (abs(v.ref_roll) < kRangeA16) roll.push_back(off.roll * kA16);
     }
     out.push_back({of->pose, of->kind, now.front()->t_us, rounded(s, 2), (int)now.size(), rounded(mean(corr_nose), 3),
                    rounded(mean(corr_roll), 3), rounded(mean(nose), 3), rounded(mean(roll), 3)});

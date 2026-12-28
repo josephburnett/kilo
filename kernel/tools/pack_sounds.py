@@ -32,6 +32,7 @@ plus this checkout's generated protocol table (mind/kilo/protocol, stdlib only).
 from __future__ import annotations
 
 import argparse
+import json
 import math
 import re
 import struct
@@ -54,7 +55,11 @@ MAX_SOUNDS = 255               # SOUND_STATUS.sounds is a u8
 
 
 class PackError(Exception):
-    pass
+    """why: its code; facts: what goes with it (--json)."""
+
+    def __init__(self, why: str, words: str, **facts: object) -> None:
+        super().__init__(words)
+        self.why, self.facts = why, facts
 
 
 @dataclass
@@ -104,16 +109,16 @@ def _read(path: Path) -> tuple[list[float], int, str]:
             ch, width, rate, n = w.getnchannels(), w.getsampwidth(), w.getframerate(), w.getnframes()
             raw = w.readframes(n)
     except (wave.Error, EOFError, OSError) as e:
-        raise PackError(f"{path}: not a PCM WAV file kilo can read ({e}); save it as 16-bit PCM WAV") from None
+        raise PackError("NOT_WAV", f"{path}: not a PCM WAV file kilo can read ({e}); save it as 16-bit PCM WAV") from None
     if ch not in (1, 2):
-        raise PackError(f"{path}: {ch} channels; mono or stereo only")
+        raise PackError("CHANNELS", f"{path}: {ch} channels; mono or stereo only", channels=ch)
     if not MIN_RATE <= rate <= TOP_RATE:
-        raise PackError(f"{path}: {rate} Hz; {MIN_RATE} to {TOP_RATE} Hz only")
+        raise PackError("RATE", f"{path}: {rate} Hz; {MIN_RATE} to {TOP_RATE} Hz only", rate=rate)
     if width not in (1, 2, 3, 4):
-        raise PackError(f"{path}: {8 * width}-bit samples; 8, 16, 24 or 32-bit PCM only")
+        raise PackError("WIDTH", f"{path}: {8 * width}-bit samples; 8, 16, 24 or 32-bit PCM only")
     frames = len(raw) // (width * ch)
     if frames < 2:
-        raise PackError(f"{path}: no samples")
+        raise PackError("EMPTY", f"{path}: no samples")
     if width == 1:  # unsigned
         vals = [(b - 128) / 128.0 for b in raw[:frames * ch]]
     elif width == 2:
@@ -143,7 +148,7 @@ def _downsample(vals: list[float], rate: int, to: int) -> list[float]:
 def pack_file(path: Path, normalise: bool = True) -> Packed:
     name = path.stem.lower()
     if not NAME_RE.match(name):
-        raise PackError(f"{path}: the name {name!r} is not one kilo takes: a-z, 0-9 and _, at most {NAME_MAX} "
+        raise PackError("NAME", f"{path}: the name {name!r} is not one kilo takes: a-z, 0-9 and _, at most {NAME_MAX} "
                         "characters (rename the file)")
     vals, rate, what = _read(path)
     if rate > MAX_RATE:
@@ -166,11 +171,11 @@ def pack_dir(src: Path, normalise: bool = True) -> list[Packed]:
     for p in files:
         k = p.stem.lower()
         if k in seen:
-            raise PackError(f"{p}: the same name as {seen[k]} ({k})")
+            raise PackError("SAME_NAME", f"{p}: the same name as {seen[k]} ({k})")
         seen[k] = p
         out.append(pack_file(p, normalise))
     if len(out) > MAX_SOUNDS:
-        raise PackError(f"{src}: {len(out)} sounds; at most {MAX_SOUNDS}")
+        raise PackError("TOO_MANY", f"{src}: {len(out)} sounds; at most {MAX_SOUNDS}")
     return out
 
 
@@ -180,9 +185,10 @@ def check_budget(sounds: list[Packed], budget: int) -> None:
         return
     big = sorted(sounds, key=lambda s: -len(s.data))[:5]
     largest = ", ".join(f"{s.name} {len(s.data) / 1024:.0f} KB ({s.seconds:.1f} s)" for s in big)
-    raise PackError(f"the sounds take {total / 1024:.0f} KB, over the budget of {budget / 1024:.0f} KB "
+    raise PackError("BUDGET", f"the sounds take {total / 1024:.0f} KB, over the budget of {budget / 1024:.0f} KB "
                     f"(about {budget / MAX_RATE:.0f} s at {MAX_RATE} Hz); the largest: {largest}. "
-                    "Shorten or remove some, or save them at a lower rate (11025 Hz halves a sound).")
+                    "Shorten or remove some, or save them at a lower rate (11025 Hz halves a sound).",
+                    bytes=total, budget=budget, largest=[s.name for s in big])
 
 
 # ---- writing ---------------------------------------------------------------------------------
@@ -231,6 +237,12 @@ def summary(sounds: list[Packed], budget: int) -> str:
             f"samples in the image (budget {budget / 1024:.0f} KB)")
 
 
+def as_data(sounds: list[Packed], budget: int, changed: bool) -> dict[str, object]:
+    return {"ok": True, "changed": changed, "budget": budget, "bytes": sum(len(s.data) for s in sounds),
+            "sounds": [{"name": s.name, "seconds": round(s.seconds, 3), "rate": s.rate, "bytes": len(s.data), "source": s.source,
+                        "peak_db": s.peak_db if s.peak_db != float("-inf") else None, "gain": s.gain} for s in sounds]}
+
+
 def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     ap.add_argument("src", type=Path, help="the sounds' directory (kernel/sounds)")
@@ -239,6 +251,7 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--report", action="store_true", help="every sound's line, even when nothing changed")
     ap.add_argument("--no-normalise", action="store_true", help="keep each file's own level")
     ap.add_argument("--shown-as", default=None, help="the directory's name in messages")
+    ap.add_argument("--json", action="store_true", help="the report, or why there is none, as one JSON object")
     a = ap.parse_args(argv)
     shown = a.shown_as or str(a.src)
     try:
@@ -246,6 +259,8 @@ def main(argv: list[str] | None = None) -> int:
         check_budget(sounds, a.budget)
     except PackError as e:
         print(f"pack_sounds: {e}", file=sys.stderr)
+        if a.json:
+            print(json.dumps({"ok": False, "why": e.why, **e.facts}))
         return 1
     text = render(sounds, shown)
     old = a.out.read_text() if a.out.exists() else None
@@ -253,6 +268,9 @@ def main(argv: list[str] | None = None) -> int:
     if changed:
         a.out.parent.mkdir(parents=True, exist_ok=True)
         a.out.write_text(text)
+    if a.json:
+        print(json.dumps(as_data(sounds, a.budget, changed)))
+        return 0
     if changed or a.report:
         for ln in report_lines(sounds, a.budget):
             print(ln)

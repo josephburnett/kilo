@@ -309,7 +309,7 @@ bool Skills::screen_all(const BodyModel& m, uint32_t steps) {
 
 bool is_row(const char* s) { return s[0] == 'r' && s[1] >= '0' && s[1] <= '9'; }
 
-PlanState Skills::fail(const char* why) {
+PlanState Skills::fail(const NotMade& why) {
   why_ = why;
   return state_ = PlanState::Failed;
 }
@@ -329,28 +329,28 @@ PlanState Skills::ask(const BodyModel& m, const char* name, Use use, uint8_t at)
   int i = find_skill(name);
   if (i < 0) {
     want_ = -1;
-    return fail("no such skill");
+    return fail(NotMade(KILO_NOT_MADE_NO_SUCH_MOVE));
   }
   if (state_ == PlanState::Planning && i == want_ && at == want_at_) {
     use_ = use;
     return state_;
   }
-  why_ = nullptr;
+  why_ = NotMade();
   use_ = use;
   for (int k = 0; k < 2; k++) {
     if (made_[k].skill != i || made_[k].at != at) continue;
     cur_ = k;  // made before: the same again
     if (use != Use::Laptop && made_[k].screen.risky) {
       format(why_buf_, sizeof why_buf_, "risky by the model (%s): only from the laptop", made_[k].screen.why);
-      return fail(why_buf_);
+      return fail(NotMade(KILO_NOT_MADE_RISKY, why_buf_));
     }
     return state_ = PlanState::Ready;
   }
   if (use != Use::Laptop && screened(i) && screens_[i].risky) {
     format(why_buf_, sizeof why_buf_, "risky by the model (%s): only from the laptop", screens_[i].why);
-    return fail(why_buf_);
+    return fail(NotMade(KILO_NOT_MADE_RISKY, why_buf_));
   }
-  if (!convert(m, kSkills[i], &c_)) return fail("not a skill this plays");
+  if (!convert(m, kSkills[i], &c_)) return fail(NotMade(KILO_NOT_MADE_NO_SUCH_MOVE));
   want_ = i;
   want_at_ = at;
   home_ = at == KILO_POSTURE_STAND || at == KILO_POSTURE_SIT || at == KILO_POSTURE_REST ? at : c_.from;
@@ -447,7 +447,7 @@ PlanState Skills::plan(const BodyModel& m, uint32_t steps) {
       reach_worst_ = 0;
       reach_joint_ = -1;
       for (int r = 0; r < c_.rows; r++) {
-        if (n_ >= tricks::kMaxFrames - 1) return fail("too many frames");
+        if (n_ >= tricks::kMaxFrames - 1) return fail(NotMade(KILO_NOT_MADE_FRAMES));
         uint8_t dur = c_.dur[r];
         if (r == 0 && in_made) dur = c_.loop_start == 0 && c_.repeats > 1 ? c_.dur[0] : 1;
         Joints j = c_.pose[r];
@@ -490,14 +490,14 @@ PlanState Skills::plan(const BodyModel& m, uint32_t steps) {
     back_planned_ = ps == PlanState::Ready;
     if (ps == PlanState::Ready) {
       const tricks::Trick& t = posture_.trick();
-      if (n_ + t.n_frames > tricks::kMaxFrames) return fail("too many frames");
+      if (n_ + t.n_frames > tricks::kMaxFrames) return fail(NotMade(KILO_NOT_MADE_FRAMES));
       for (int i = 0; i < t.n_frames; i++) {
         Joints j;
         for (int k = 0; k < kJoints; k++) j.a[k] = (real)t.frames[i].ang[k];
         add("back", j, t.frames[i].dur, t.frames[i].hold, t.frames[i].flags);
       }
     } else {  // the straight line at the posture pace
-      if (n_ >= tricks::kMaxFrames) return fail("too many frames");
+      if (n_ >= tricks::kMaxFrames) return fail(NotMade(KILO_NOT_MADE_FRAMES));
       real span = leg_distance(poses_[n_ - 1], base_);
       for (int k = 0; k < 3; k++) span = m_max(span, m_fabs(poses_[n_ - 1].a[k] - base_.a[k]));
       real ticks = m_max((real)kStageMinTicks, span / kRateDegPerTick);
@@ -628,7 +628,7 @@ void Skills::finish() {
   t.land_to = o.land;
   const char* p = tricks::trick_problem(t);
   if (p != nullptr) {
-    fail(p);
+    fail(NotMade(KILO_NOT_MADE_BAD_TRICK, p));
     return;
   }
   o.trick = t;
@@ -639,7 +639,7 @@ void Skills::finish() {
   screens_[want_] = s;  // the prediction as made is the skill's screen from now on
   if (use_ != Use::Laptop && s.risky) {
     format(why_buf_, sizeof why_buf_, "risky by the model (%s): only from the laptop", s.why);
-    fail(why_buf_);
+    fail(NotMade(KILO_NOT_MADE_RISKY, why_buf_));
     return;
   }
   state_ = PlanState::Ready;

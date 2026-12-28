@@ -20,7 +20,8 @@
 #   from      whose value it is: a row of [stream_sources]; for a derived stream what makes it, a row of
 #             [stages] or [parts], with `of` naming the streams (or the sources no stream holds) it is made from
 #   rec       the record it is (enum walk_record), or it rides in: a body link frame in RX or TX, whose
-#             `msg` and, for one value of it, `field` say where
+#             `msg` and, for one value of it, `field` say where; `codes`: only those of a message whose `code` says
+#             whose it is (EVENT: every code in one row)
 #   hz        how often: records a second as a rule (the rate at rest); 0: when it changes or is asked for
 #   walk_hz   how often while he walks, for what is made only then (a tick, or a reading, of a walk)
 #   card, network, repository    the filter to each sink (enum sink_filter); ALL when not said
@@ -149,7 +150,8 @@ BATTERY_RAW = { kind = "reading", from = "pack", rec = "RX", msg = "BATTERY_RAW"
 IMU_RAW = { kind = "reading", from = "gyro", rec = "RX", msg = "IMU_RAW", hz = 50, slot = "cross::Samples", mind = ["mind/cross/checks.cpp"], laptop = ["core/run_card.cpp", "mind/learn/lag.cpp"] }
 BOARD_TIMES = { kind = "timing", from = "board", rec = "RX", msg = "BOARD_TIMES", hz = 10, laptop = ["logs/board.py"] }
 ACK = { kind = "belief", from = "board", rec = "RX", msg = "ACK", hz = 0, mind = ["mind/link/serial_link.cpp"], laptop = ["logs/trickrec.py", "logs/board.py"] }
-EVENT = { kind = "reading", from = "remote_eye", rec = "RX", msg = "EVENT", hz = 0, slot = "power::BoardSaid", mind = ["mind/mind.cpp"], laptop = ["logs/boot.py", "logs/lowpack.py", "core/run_card.cpp", "body/test/board_replay.cpp"] }
+KEY_PRESS = { kind = "reading", from = "remote_eye", rec = "RX", msg = "EVENT", codes = ["IR_KEY"], hz = 0, slot = "power::BoardSaid", mind = ["mind/mind.cpp"], laptop = ["logs/decode.py", "core/run_card.cpp"] }
+BOARD_EVENT = { kind = "reading", from = "board", rec = "RX", msg = "EVENT", codes = ["BOOT", "FELL", "LYING", "LOW_BATTERY", "BATTERY_OK", "WATCHDOG", "LINK_RESTORED", "IMU_FAULT", "IMU_OK", "STREAM_STOPPED", "GOAL_REFUSED", "EEPROM_SAVED", "TX_DROPPED", "POSE_UNDERRUN", "POSE_REACHED", "JOINT_TRAVEL"], hz = 0, slot = "power::BoardSaid", mind = ["mind/mind.cpp"], laptop = ["logs/boot.py", "logs/lowpack.py", "core/run_card.cpp", "body/test/board_replay.cpp"] }
 CAL_VALUES = { kind = "belief", from = "board", rec = "RX", msg = "CAL_VALUES", hz = 0, mind = ["mind/link/body_reading.cpp"], laptop = ["logs/index.py"] }
 PARAM_VALUE = { kind = "belief", from = "board", rec = "RX", msg = "PARAM_VALUE", hz = 0, mind = ["mind/link/body_reading.cpp"], laptop = ["logs/index.py"] }
 STATS = { kind = "timing", from = "board", rec = "RX", msg = "STATS", hz = 1, mind = ["mind/mind.cpp"], laptop = ["logs/events.py", "logs/boot.py", "logs/lowpack.py", "core/run_card.cpp"] }
@@ -217,8 +219,9 @@ TOO_FAST = { kind = "prediction", from = "mind", rec = "TOO_FAST", hz = 0, lapto
 BOARD_ASK = { kind = "belief", from = "mind", rec = "BOARD_ASK", hz = 0, laptop = ["core/run_card.cpp"] }
 PI_POWER = { kind = "reading", from = "pi", rec = "PI_POWER", hz = 0, mind = ["mind/mind.cpp"], laptop = ["logs/lowpack.py", "core/run_card.cpp"] }
 REQUEST = { kind = "command", from = "mind", rec = "REQUEST", hz = 0, laptop = ["core/run_card.cpp"] }
-PACK_STATE = { kind = "belief", from = "battery_now", of = ["BATTERY_MV", "BOARD_MODE", "BOARD_FLAGS", "EVENT"], rec = "PACK_STATE", hz = 0, slot = "power::Battery", mind = ["mind/request/request.cpp", "mind/power/battery.cpp"], laptop = ["core/learn_pack.cpp", "logs/stages.py"] }
+PACK_STATE = { kind = "belief", from = "battery_now", of = ["BATTERY_MV", "BOARD_MODE", "BOARD_FLAGS", "BOARD_EVENT"], rec = "PACK_STATE", hz = 0, slot = "power::Battery", mind = ["mind/request/request.cpp", "mind/power/battery.cpp"], laptop = ["core/learn_pack.cpp", "logs/stages.py"] }
 BATTERY = { kind = "belief", from = "mind", rec = "BATTERY", hz = 0, laptop = ["core/replay.cpp", "core/learn_pack.cpp"] }
+NOT_MADE = { kind = "belief", from = "mind", rec = "NOT_MADE", hz = 0, laptop = ["core/run_card.cpp"] }
 PACK_REFUSAL = { kind = "command", from = "mind", rec = "PACK_REFUSAL", hz = 0, laptop = ["core/run_card.cpp"] }
 PACK_STRETCH = { kind = "belief", from = "mind", rec = "PACK_STRETCH", hz = 0, laptop = ["logs/battery.py"] }
 PACK_EXPECTED = { kind = "prediction", from = "pack_expect", of = ["BATTERY_MV", "BOARD_MODE", "BOARD_FLAGS", "ACTIVITY", "PRIOR", "POSE", "POSTURE", "PACK_EXPECTED", "PACK_RESIDUAL"], rec = "PACK_EXPECTED", hz = 1, slot = "power::PackExpected", mind = ["mind/power/draw.cpp"], laptop = ["core/replay.cpp", "core/run_card.cpp", "logs/stages.py"] }

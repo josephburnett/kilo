@@ -39,6 +39,7 @@
 #include "engine/rear.h"
 #include "engine/skill.h"
 #include "engine/stretch.h"
+#include "record/events.h"
 #include "tricks/player.h"
 #include "util/log.h"
 
@@ -95,6 +96,7 @@ class Maker {
   explicit Maker(const tricks::TrickPlayer& player, Log* log = nullptr);
   // The judge of every ask's battery (null: none, every move may start).
   void set_battery(BatteryJudge* judge) { battery_ = judge; }
+  void set_events(record::EventLog* events) { events_ = events; }
 
   PlanState state(uint32_t ticket) const;  // Planning, Ready, Failed (why()); Failed for a ticket let go
   const char* why(uint32_t ticket) const;
@@ -138,7 +140,8 @@ class Maker {
   bool plays(const tricks::Trick& t) const { return playing() == &t; }
   void start(Entry& e);
   void step(Entry& e);
-  void fail(Entry& e, const char* why, uint8_t reason = KILO_KEY_REASON_MODEL);
+  void fail(Entry& e, const char* why, uint8_t reason);  // it may not be made: the battery's, another's
+  void fail(Entry& e, const NotMade& why);               // it cannot be: recorded (NOT_MADE)
   void ready_skill(Entry& e);
   void ready(Entry& e, const tricks::Trick& t, real load);
   void ready_rear(Entry& e);  // and the model's loads, stand and margins into the log
@@ -148,6 +151,7 @@ class Maker {
 
   const tricks::TrickPlayer& player_;
   Log* log_;
+  record::EventLog* events_ = nullptr;
   BatteryJudge* battery_ = nullptr;
   const BodyModel& model_;
   Skills skills_;

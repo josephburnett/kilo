@@ -207,6 +207,8 @@ struct kr_refused {
   int32_t check, limit, limit_group, limit_held, limit_gave;
   double limit_kgcm, limit_s;
   int32_t pack_mv, need_mv;  // refused for the pack: what there was and what the move needs (PACK_REFUSAL); 0: not that
+  char not_made[16], where[24];  // the move could not be made: enum not_made's name, the frame it is found in (NOT_MADE); "": not that
+  int32_t made_value;            // ... and how much
 };
 
 struct kr_load {
@@ -276,6 +278,7 @@ uint8_t* kr_ask(const void* r, int64_t play_us, int own, kr_asked* o, kr_asked_f
 int kr_moves(const void* r, kr_move* out, int cap);
 int kr_own_checks(const char* name);  // engine/maker.h checks_of: by its own (the rear-up, the get-up)
 int kr_nearest_posture(double nose_up, double roll);  // the posture whose attitude by the model is nearest
+void kr_tilt_off(double pitch, double roll, double from_pitch, double from_roll, double out[2]);  // util/angle.h tilt_off, deg
 int kr_watch(const void* r, int64_t lo, int64_t hi, kr_watched* o, int cap);
 int kr_tally(const kr_watched* w, int n, kr_tally_t* o, kr_tally_frame* frames, int cap);  // how many frames
 int kr_file_kind(const uint8_t* data, uint64_t n);  // reader.h kind_of_file: 0 neither, 1 .krec, 2 .kwalk

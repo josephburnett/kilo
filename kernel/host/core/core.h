@@ -210,7 +210,7 @@ struct kc_stages_says {
   uint16_t rested_mv, need_mv;
   int16_t err_pitch, err_roll;
   double range_mm, floor_mm;
-  uint8_t approach[11];  // the APPROACH record of it (rec_approach of the spec)
+  uint8_t approach[12];  // the APPROACH record of it (rec_approach of the spec)
   uint8_t still[3];      // ... the STILL
   uint8_t range[8];      // ... the RANGE
   uint8_t error[8];      // ... the POSTURE_ERROR

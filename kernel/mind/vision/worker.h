@@ -87,7 +87,7 @@ class Worker {
   stream::Channel<Packed, 1> raw_;
   stream::Channel<FromBody, 256> body_;  // 1.5 s of all there is; what finds no room: lost_
   cross::Samples samples_;               // the worker's own, of what came through it
-  state::Sent sent_{numbers_};
+  state::Sent sent_;
   cross::Sight sight_;
   SelfMotionWork work_;
   stream::Every raw_every_{numbers_.loops.sight.raw_every_s * 1000000ull};

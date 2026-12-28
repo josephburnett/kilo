@@ -449,16 +449,19 @@ def test_frames_the_board_left_out_are_counted():
     assert h["of"] == sum(f.direction == "rx" for f in s.frames)
 
 
-def test_a_refusal_for_the_battery_says_what_it_needed():
-    """PACK_REFUSAL beside the REQUEST refused for BATTERY: the pack's reading and the move's; another refusal has none."""
+def test_a_refusal_says_what_it_needed_or_why_the_move_was_not_made():
+    """PACK_REFUSAL beside the REQUEST refused for BATTERY: the pack's reading and the move's; NOT_MADE beside one for MODEL."""
     t = Tape(boot=9)
     for at, reason in ((3, P.KeyReason.BATTERY), (60, P.KeyReason.MODEL)):
         if reason == P.KeyReason.BATTERY:
             t.typed(at * S, P.WalkRecord.PACK_REFUSAL, P.RecPackRefusal(mv=6300, at_rest=1, need_mv=6700, plays=2), {"move": "hi"})
+        else:
+            t.typed(at * S, P.WalkRecord.NOT_MADE, P.RecNotMade(why=int(P.NotMade.DROPS), start=255, value=31, ticket=5),
+                    {"move": "rear_up", "where": "rise"})
         t.typed(at * S + 1, P.WalkRecord.REQUEST, P.RecRequest(
             asker=int(P.RequestAsker.IDLE), what=int(P.RequestWhat.PLAY), accepted=0, reason=int(reason)), {"name": "hi"})
-    assert [(r["reason"], r["pack_mv"], r["need_mv"]) for r in card.of_stream(t.stream())["refused"]] == \
-        [("BATTERY", 6300, 6700), ("MODEL", 0, 0)]
+    assert [(r["reason"], r["pack_mv"], r["need_mv"], r["not_made"], r["where"], r["made_value"])
+            for r in card.of_stream(t.stream())["refused"]] == [("BATTERY", 6300, 6700, "", "", 0), ("MODEL", 0, 0, "DROPS", "rise", 31)]
 
 
 def test_a_battery_reading_far_off_the_model_is_counted():

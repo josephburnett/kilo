@@ -1,4 +1,5 @@
 #include "perception/stillness.h"
+#include "util/angle.h"
 
 namespace kilo {
 namespace perception {
@@ -28,7 +29,7 @@ void Stillness::on_telemetry(uint64_t at_us, const kilo_telemetry_t& t, bool set
   step(Still::Held, tilt < (int32_t)(n_.held_dps * 16), at_us);
   bool floor = settled && rate_a16_ < (int32_t)(n_.floor_dps * 16);
   const int32_t drift = (int32_t)(n_.floor_drift_deg * 16);
-  if (floor && still(Still::Floor)) floor = iabs(t.pitch - floor_pitch_) < drift && iabs(t.roll - floor_roll_) < drift;
+  if (floor && still(Still::Floor)) floor = tilt_off_a16(t.pitch, t.roll, floor_pitch_, floor_roll_).most() < drift;
   step(Still::Floor, floor, at_us);
   if (readings(Still::Floor) == 1) {
     floor_pitch_ = t.pitch;
@@ -43,25 +44,21 @@ void Stillness::on_telemetry(uint64_t at_us, const kilo_telemetry_t& t, bool set
   else seen_head_ = (seen_head_ + 1) % kSeen;
 }
 
+// (each against the window's first: how far he went has no seam in it)
 Moved Stillness::moved(uint64_t at_us, uint64_t window_us) const {
   Moved m;
-  int32_t lo_p = 0, hi_p = 0, lo_r = 0, hi_r = 0;
-  uint64_t first = 0;
+  PitchRoll<int32_t> lo = {0, 0}, hi = {0, 0};
+  const Seen* first = nullptr;
   for (int i = 0; i < seen_n_; i++) {
     const Seen& s = seen_[(seen_head_ + i) % kSeen];
     if (s.at_us > at_us || at_us - s.at_us > window_us) continue;
-    if (m.readings++ == 0) {
-      first = s.at_us;
-      lo_p = hi_p = s.pitch;
-      lo_r = hi_r = s.roll;
-    }
-    lo_p = s.pitch < lo_p ? s.pitch : lo_p;
-    hi_p = imax(hi_p, s.pitch);
-    lo_r = s.roll < lo_r ? s.roll : lo_r;
-    hi_r = imax(hi_r, s.roll);
-    m.span_us = s.at_us - first;
+    if (m.readings++ == 0) first = &s;
+    const PitchRoll<int32_t> off = tilt_off_a16(s.pitch, s.roll, first->pitch, first->roll);
+    lo = {off.pitch < lo.pitch ? off.pitch : lo.pitch, off.roll < lo.roll ? off.roll : lo.roll};
+    hi = {imax(hi.pitch, off.pitch), imax(hi.roll, off.roll)};
+    m.span_us = s.at_us - first->at_us;
   }
-  m.a16 = imax(hi_p - lo_p, hi_r - lo_r);
+  m.a16 = imax(hi.pitch - lo.pitch, hi.roll - lo.roll);
   return m;
 }
 

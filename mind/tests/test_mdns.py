@@ -15,7 +15,7 @@ import time
 
 import pytest
 
-from kilo import cli, mdns
+from kilo import cli, hostlink, mdns
 
 
 # ---- a fake responder ---------------------------------------------------------------------
@@ -154,11 +154,11 @@ def test_nothing_answers(responder):
 
 
 def test_the_network_is_off_in_tests():
-    with pytest.raises(mdns.MdnsError, match="disabled"):
+    with pytest.raises(mdns.MdnsError):
         mdns.resolve()
 
 
-def test_host_address(monkeypatch, capsys):
+def test_host_address(monkeypatch):
     assert mdns.host_address("192.168.88.9") == "192.168.88.9"
     assert mdns.host_address("10.0.0.1:5301") == "10.0.0.1:5301"
     assert mdns.host_address("example.com") == "example.com"
@@ -173,39 +173,41 @@ def test_host_address(monkeypatch, capsys):
     assert mdns.host_address("Kilo.Local:5302") == "192.168.88.8:5302"
     assert mdns.host_address(None) == "192.168.88.8"
     assert seen == ["kilo.local", "Kilo.Local", "kilo.local"]
-    err = capsys.readouterr().err
-    assert "kilo: found kilo.local at 192.168.88.8, build abcd1234" in err
-    assert "kilo: no --host: found kilo.local at 192.168.88.8" in err
 
 
 # ---- the CLI ------------------------------------------------------------------------------
+def find(capsys, *argv: str) -> tuple[int, dict]:
+    """kilo find --json: its exit status and what it found."""
+    code = cli.main(["find", *argv, "--json"])
+    return code, json.loads(capsys.readouterr().out)
+
+
+def steps(d: dict) -> list[str]:
+    return [x["step"] for x in d["steps"]]
+
+
 def test_cli_find(responder, capsys):
     r = responder()
-    assert cli.main(["find", "--ask", f"{r.addr[0]}:{r.addr[1]}", "--timeout", "1"]) == 0
-    out = capsys.readouterr().out
-    assert "kilo.local  192.168.88.9  port 5300  build 2d7789e1" in out
-    assert "kilo status --host kilo.local" in out
-    assert cli.main(["find", "--ask", f"{r.addr[0]}:{r.addr[1]}", "--json"]) == 0
-    d = json.loads(capsys.readouterr().out)
-    assert d == [{"name": "kilo.local", "address": "192.168.88.9", "port": 5300, "build": "2d7789e1",
-                  "host": "192.168.88.9", "via": d[0]["via"]}]
+    code, d = find(capsys, "--ask", f"{r.addr[0]}:{r.addr[1]}", "--timeout", "1")
+    assert code == 0 and d["ok"] and d["name"] == "kilo.local" and not d["steps"] and not d["ignored"]
+    assert d["found"] == [{"name": "kilo.local", "address": "192.168.88.9", "port": 5300, "build": "2d7789e1",
+                           "host": "192.168.88.9", "via": d["found"][0]["via"]}]
 
 
 def test_cli_find_build_over_the_host_channel(responder, capsys, monkeypatch):
-    """No TXT in the answer: the build comes from STATUS (here: no mind there, so `?`)."""
+    """No TXT in the answer: the build comes from STATUS (here: no mind there, so none)."""
     r = responder(service=False, address="127.0.0.1")
     from kilo import hostlink
 
     monkeypatch.setattr(hostlink, "DEFAULT_PORT", 1)  # nothing listens: STATUS fails at once
-    assert cli.main(["find", "--ask", f"{r.addr[0]}:{r.addr[1]}", "--timeout", "0.5"]) == 0
-    cap = capsys.readouterr()
-    assert "kilo.local  127.0.0.1  port ? (no service answer)  build ?" in cap.out
-    assert "STATUS failed" in cap.err
+    code, d = find(capsys, "--ask", f"{r.addr[0]}:{r.addr[1]}", "--timeout", "0.5")
+    assert code == 0 and [(f["address"], f["port"], f["build"]) for f in d["found"]] == [("127.0.0.1", None, None)]
+    assert steps(d) == ["NO_STATUS"]
 
 
 def test_cli_find_nothing(capsys):
-    assert cli.main(["find"]) == 1
-    assert "kilo find: mDNS is disabled here" in capsys.readouterr().err
+    code, d = find(capsys)
+    assert code == 1 and not d["ok"] and steps(d) == ["CANNOT_ASK"]  # (mDNS is off in the tests)
 
 
 def test_cli_host_local_name_is_resolved(responder, capsys, monkeypatch):
@@ -218,13 +220,18 @@ def test_cli_host_local_name_is_resolved(responder, capsys, monkeypatch):
     real = mdns.resolve
     monkeypatch.setattr(mdns, "resolve", lambda name, timeout=1.5, service=True, targets=None:
                         real(name, 0.5, service, targets=[r.addr]))
-    assert cli.main(["status", "--host", "kilo.local"]) == 1
-    err = capsys.readouterr().err
-    assert f"kilo: found kilo.local at 127.0.0.1:{port}, build 2d7789e1" in err
-    assert f"127.0.0.1:{port}" in err.splitlines()[-1]
+    asked: list[str] = []
+    connect = hostlink.HostLink.connect
+
+    def heard(address, *a, **kw):
+        asked.append(address)
+        return connect(address, *a, **kw)
+
+    monkeypatch.setattr(hostlink.HostLink, "connect", heard)
+    assert cli.main(["status", "--host", "kilo.local", "--json"]) == 1
+    assert steps(json.loads(capsys.readouterr().out)) == ["NO_CONNECTION"] and asked == [f"127.0.0.1:{port}"]
     # a host-only command without --host finds it the same way
-    assert cli.main(["walks"]) == 1
-    assert f"kilo: no --host: found kilo.local at 127.0.0.1:{port}" in capsys.readouterr().err
+    assert cli.main(["walks"]) == 1 and asked == [f"127.0.0.1:{port}"] * 2
 
 
 # ---- other devices on the network ---------------------------------------------------------
@@ -275,7 +282,7 @@ def test_a_stray_answer_is_not_a_kilo(stray):
     s = stray()
     ignored: list[str] = []
     assert mdns.resolve(targets=[s.addr], timeout=0.6, ignored=ignored) == []
-    assert len(ignored) == 1 and ignored[0].startswith("127.0.0.1: not a Kilo's answer (printer.local")
+    assert len(ignored) == 1 and "printer.local" in ignored[0]
 
 
 def test_a_stray_answer_beside_kilo(responder, stray):
@@ -290,7 +297,7 @@ def test_a_stray_claiming_kilo_local_is_set_aside(responder, stray):
     ignored: list[str] = []
     found = mdns.resolve(targets=[s.addr, r.addr], timeout=1.0, ignored=ignored)
     assert [(f.address, f.build) for f in found] == [("192.168.88.9", "2d7789e1")]
-    assert any("192.168.88.19: answered for kilo.local but not for _kilo._tcp.local" in x for x in ignored)
+    assert any("192.168.88.19" in x for x in ignored)
 
 
 def test_find_never_returns_a_stray(stray, monkeypatch):
@@ -299,15 +306,11 @@ def test_find_never_returns_a_stray(stray, monkeypatch):
     monkeypatch.setattr(mdns, "resolve", lambda name, timeout=1.5, service=True, targets=None, ignored=None:
                         real(name, 0.5, service, targets=[s.addr], ignored=ignored))
     monkeypatch.setattr(mdns, "interfaces", lambda: ["192.168.88.2"])
-    with pytest.raises(mdns.MdnsError, match="no answer for kilo.local"):
+    with pytest.raises(mdns.MdnsError):
         mdns.find()
 
 
 def test_cli_find_a_stray_only(stray, capsys):
     s = stray()
-    ask = ["find", "--ask", f"{s.addr[0]}:{s.addr[1]}", "--timeout", "0.5"]
-    assert cli.main(ask) == 1
-    cap = capsys.readouterr()
-    assert "no answer for kilo.local" in cap.err and "ignored" not in cap.err and "443" not in cap.out + cap.err
-    assert cli.main(ask + ["-v"]) == 1
-    assert "kilo find: ignored 127.0.0.1: not a Kilo's answer (printer.local" in capsys.readouterr().err
+    code, d = find(capsys, "--ask", f"{s.addr[0]}:{s.addr[1]}", "--timeout", "0.5")
+    assert code == 1 and d["found"] == [] and steps(d) == ["NO_ANSWER"] and len(d["ignored"]) == 1 and "printer.local" in d["ignored"][0]

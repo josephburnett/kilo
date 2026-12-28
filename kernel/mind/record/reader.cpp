@@ -111,6 +111,7 @@ bool Recording::open(const uint8_t* data, size_t n) {
   } else {
     read_blocks();
   }
+  unflag_keys();
   settle();
   if (!facts()) {
     make_typed_records(this);
@@ -138,7 +139,7 @@ void Recording::open_log(const char* text, size_t n) {
     body += p + 3;
     while (body.back() == '\r') body.pop_back();
     Item it{(int64_t)(t * (seconds ? 1e6 : 1e3) + 0.5), (uint32_t)bytes_.size(), (uint32_t)body.size(),
-            KILO_WALK_RECORD_LOG, 0, 0, 0};
+            KILO_WALK_RECORD_LOG, 0, 0, 0, (uint32_t)bytes_.size()};
     bytes_.insert(bytes_.end(), body.begin(), body.end());
     items_.push_back(it);
   }
@@ -196,7 +197,7 @@ void Recording::read_body(uint32_t start, uint32_t n, int64_t t0) {
       bad_records_++;
       return;
     }
-    Item it{t0 + r.t_us, start + r.at, r.len, r.kind, 0, 0, 0};
+    Item it{t0 + r.t_us, start + r.at, r.len, r.kind, 0, 0, 0, start + r.at};
     if (is_frame(r.kind)) {
       if (r.len < 2) {
         bad_records_++;
@@ -237,7 +238,7 @@ uint16_t Recording::body() const {
 
 void Recording::make(int64_t t_us, uint8_t kind, const void* rec, uint32_t size,
                      std::initializer_list<std::string_view> texts, uint8_t msg) {
-  Item it{t_us, (uint32_t)bytes_.size(), 0, kind, msg, 0, Item::kMade};
+  Item it{t_us, (uint32_t)bytes_.size(), 0, kind, msg, 0, Item::kMade, (uint32_t)bytes_.size()};
   const uint8_t* r = (const uint8_t*)rec;
   bytes_.insert(bytes_.end(), r, r + size);
   bool first = true;
@@ -248,6 +249,22 @@ void Recording::make(int64_t t_us, uint8_t kind, const void* rec, uint32_t size,
   }
   it.len = (uint32_t)bytes_.size() - it.at;
   items_.push_back(it);
+}
+
+// POSE had a flag for the balance until protocol 3.4; the support each key declares says it since, and the board refuses
+// a key with it. Here once, for all who play or compare a recorded key: read without it, the file's own bytes left alone.
+void Recording::unflag_keys() {
+  constexpr uint8_t kBalance = 0x10;
+  constexpr uint32_t kFrame = 2, kFlags = offsetof(kilo_pose_t, flags);  // (a frame's type and number lie before its payload)
+  for (Item& i : items_) {
+    if (i.kind != KILO_WALK_RECORD_TX || i.msg != KILO_MSG_POSE || (i.flags & Item::kOld) || i.len <= kFlags) continue;
+    if (!(bytes_[i.at + kFlags] & kBalance)) continue;
+    const uint32_t from = i.at - kFrame, to = (uint32_t)bytes_.size();
+    bytes_.resize(to + kFrame + i.len);
+    memcpy(&bytes_[to], &bytes_[from], kFrame + i.len);
+    i.at = to + kFrame;
+    bytes_[i.at + kFlags] &= (uint8_t)~kBalance;
+  }
 }
 
 void Recording::settle() {

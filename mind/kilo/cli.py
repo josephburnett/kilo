@@ -164,6 +164,8 @@ def build_parser() -> argparse.ArgumentParser:
                    help="seconds to wait for the mind to come back after its reboot and for the checks of both "
                         "builds (default 60; 0: do not wait)")
 
+    s.add_argument("--json", action="store_true", help="each step with its code and facts, as one JSON object at the end")
+
     __import__("kilo.cli_record").cli_record.add_parsers(sub)  # kilo runs (walks), record, bench, metrics
     __import__("kilo.cli_power").cli_power.add_parsers(sub)  # kilo power: light sleep, the battery trend
     __import__("kilo.cli_measure").cli_measure.add_parser(sub)  # kilo measure: the self-measurement (C5 twice)
@@ -195,6 +197,7 @@ def build_parser() -> argparse.ArgumentParser:
                     "rebuild (make -C kernel) and install the kernel (kilo update --host from a laptop the mind "
                     "knows, or the SD card).")
     s.add_argument("action", choices=("init", "show"))
+    s.add_argument("--json", action="store_true", help="the key's file, fingerprint and public line, as JSON")
     s.add_argument("--name", default=None, help="init: the key's name in the public line (default user@hostname)")
 
     s = sub.add_parser("log", help="log tools: summary|replay|states|plot|walk|trick|run|wall|battery|learn|walks "
@@ -241,18 +244,23 @@ def cmd_log(args: argparse.Namespace) -> int:
 def cmd_key(args: argparse.Namespace) -> int:
     """`kilo key init|show`: this laptop's key for the host channel (kilo.hostkey)."""
     from kilo import hostkey
+    from kilo.report import Report
 
+    said = Report(f"key {args.action}", args.json)
     try:
         if args.action == "init":
             key, made = hostkey.init(args.key, args.name)
         else:
             key, made = hostkey.load(args.key), False
-    except hostkey.HostKeyError as e:
-        print(f"kilo key {args.action}: {e}", file=sys.stderr)
-        return EXIT_ERR
-    except OSError as e:
-        print(f"kilo key {args.action}: {e}", file=sys.stderr)
-        return EXIT_ERR
+    except hostkey.HostKeyMissing as e:
+        said.problem("NO_KEY", str(e))
+        return said.end(EXIT_ERR)
+    except (hostkey.HostKeyError, OSError) as e:
+        said.problem("KEY_UNUSABLE", str(e))
+        return said.end(EXIT_ERR)
+    said.facts = {"made": made, "path": str(key.path), "fingerprint": key.fingerprint, "line": key.line(), "keys_file": hostkey.KEYS_FILE}
+    if args.json:
+        return said.end(EXIT_OK)
     if args.action == "init":
         state = "made" if made else "already there, not changed"
         print(f"kilo key: {key.path} {state}; fingerprint {key.fingerprint}", file=sys.stderr)
