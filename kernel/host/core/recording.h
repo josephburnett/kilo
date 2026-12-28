@@ -152,6 +152,7 @@ struct kr_make {
   int32_t alike;                // ... and this one's is the same (but the slices it took)
   int32_t steps, passes;        // on Kilo
   int32_t steps_now;
+  char differs[16];             // the first field of its MADE that is another
   char move[24];
 };
 
@@ -289,7 +290,21 @@ int kr_plays(const void* r, int64_t lo, int64_t hi, kr_play* o, int cap);
 uint8_t* kr_ask(const void* r, int64_t play_us, int own, kr_asked* o, kr_asked_frame* frames, int cap, uint32_t* n);
 // Every play that was sent keys, made again by today's planner and put to the one check; how many there are.
 // (names, values: numbers of the model other than the spec's, core/numbers.h set_numbers; -1 with *why: one cannot be set)
-int kr_moves(const void* r, kr_move* out, int cap, const char* const* names, const double* values, int n_set, char why[160]);
+// had: the evidence he was checked by ([limits] of the build that played them); null: today's.
+struct kr_load_row {
+  char move[48];
+  int32_t group, gave, plays, first_boot, last_boot;
+  float past_s[11];
+};
+struct kr_balance_row {
+  char move[48];
+  int32_t from, design, held, off, fell;  // from: enum posture; 255: any (evidence from before it was told apart)
+};
+struct kr_evidence {
+  int32_t loads, plays;  // how many rows
+};
+int kr_moves(const void* r, const kr_evidence* had, const kr_load_row* loads, const kr_balance_row* plays, kr_move* out, int cap,
+             const char* const* names, const double* values, int n_set, char why[160]);
 int kr_makes(const void* r, kr_make* out, int cap, const char* const* names, const double* values, int n_set, char why[160]);
 int kr_own_checks(const char* name);  // engine/maker.h checks_of: by its own (the rear-up, the get-up)
 int kr_nearest_posture(double nose_up, double roll);  // the posture whose attitude by the model is nearest

@@ -24,7 +24,7 @@
 [hold_each_move]
 items = [173, 20]
 what = "which moves he can be trusted with on the body he has: most rest on one play or none"
-do = "On the floor, something soft beside him: press each of A3, B3, C3, A2, B2 and C2 three times, letting him finish each."
+do = "On the floor, something soft beside him: press each of A3, B3, C3, A2, B2 and C2 three times, letting him finish each. Have him standing (B6) before each C2: sitting he is stopped in it every time, and no longer tries."
 minutes = 10
 with = "floor"
 sets = ["limits.plays", "limits.load_held", "battery.pack"]
@@ -145,7 +145,7 @@ answered = [
 ]
 
 [walks_of_this_body]
-items = [16, 50, 190, 191, 300]
+items = [16, 50, 190, 300]
 what = "how he sways and which way he pulls with the new battery and the camera, and how long planning a step takes him"
 do = "On a level floor with 3 m free: C4 (walk) for half a minute, B6. A4 (trot) for half a minute, B6. Once on a full battery and once on a low one. Say what floor it was."
 minutes = 5
@@ -172,7 +172,7 @@ answered = [{ of = "PACK_LOW", where = { rested_span_mv = { least = 1260 } } }]
 
 [pack_to_its_end]
 items = [30, 31]
-what = "at what voltage something on him gives out"
+what = "at what voltage something on him gives out (the lowest pack of this body so far is 7.4 V)"
 do = "After the low-battery signal, keep pressing A7 and B6 in turn until he lies down by himself and goes limp."
 minutes = 20
 with = "charge"
@@ -231,7 +231,7 @@ records = ["loops.still"]
 tool = "python -m kilo.logs replay FILE"
 
 [first_seconds]
-items = [240, 59, 204]
+items = [240, 59]
 what = "how long after a start his sense of level can be trusted, and how long each part of the board's and the mind's work takes"
 do = "Switch him on three times, standing him on a level floor each time, and leave him a minute."
 minutes = 5
@@ -255,7 +255,7 @@ answered = [
 ]
 
 [camera_on]
-items = [48, 49, 62, 63, 74]
+items = [49, 62, 63]
 what = "that the camera works as built, what it costs, and how its brightness follows the light"
 do = "With the camera connected, switch him on facing something you know. After a minute cover the lens with a hand for five seconds and uncover it, three times."
 minutes = 5
@@ -358,9 +358,9 @@ records = ["loops.alive.stand_margin_mm", "alive.stand_load_kgcm", "loops.wash_f
 tool = "python -m kilo.logs moves"
 answered = [
   { of = "PLAY_SHOWS", where = { move = "alive_stand", outcome = "held" }, n = 10 },
-  { of = "PLAY_SHOWS", where = { move = "alive_wash_face_sit", outcome = "held" }, n = 2 },
-  { of = "PLAY_SHOWS", where = { move = "alive_pee_sit", outcome = "held" }, n = 2 },
-  { of = "PLAY_SHOWS", where = { move = "alive_stretch_sit", outcome = "held" }, n = 2 },
+  { of = "PLAY_SHOWS", where = { move = "wash_face", outcome = "held" }, n = 2 },
+  { of = "PLAY_SHOWS", where = { move = "pee", outcome = "held" }, n = 2 },
+  { of = "PLAY_SHOWS", where = { move = "stretch", outcome = "held" }, n = 2 },
 ]
 
 [gets_up_by_himself]
@@ -482,9 +482,9 @@ tool = "a number to type"
 [seated_pee_filmed]
 items = [332]
 what = "which way he goes when he pees from sitting, and what carries him then"
-do = "Let the random mode (A5) run until he pees from sitting, or ask for it from the laptop, and film him from the side, the camera low. Three times. Keep the film; say what his feet, his haunches and his tail do."
+do = "Not before the pee is made otherwise: he fell in the one play of it from sitting (boot 51) and does not try it again as it is. Then: let the random mode (A5) run until he pees from sitting, or ask for it from the laptop, and film him from the side, the camera low. Three times. Keep the film; say what his feet, his haunches and his tail do."
 minutes = 10
 with = "tools"
 sets = []
 tool = "python -m kilo.logs trick FILE"
-answered = [{ of = "PLAY_SHOWS", where = { move = "alive_pee_sit" }, n = 3 }]
+answered = [{ of = "PLAY_SHOWS", where = { move = "pee", from = "SIT" }, n = 3 }]

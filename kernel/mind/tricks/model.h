@@ -121,6 +121,7 @@ struct Trick {
   uint16_t design = 0;
 };
 constexpr uint8_t kNoLanding = 0xFF;
+constexpr const char* kBoardChange = "the board's own change";  // Trick.name of one the board makes by itself (engine/posture.h)
 // The moves that turn him faster than the board's balance follows ([balance] slew_deg_per_tick a tick): per
 // frame from 1 on, the attitude change of the move into it by its prediction (the pitch: the keys' own) over its time
 // at speed_q6, at the cosine ease's peak (pi/2 x the mean). Saying so is all it does: a move is the owner's to change.
@@ -144,10 +145,17 @@ uint16_t trick_crc16(const Trick& t);
 // model.py trick_id_for: a stable 1..254 tag, crc_hqx(header(0)[1:] + frames,
 // 0xFFFF) % 254 + 1, the header packed as the 11 B the body's store took.
 uint8_t trick_id_for(const Trick& t);
-// The design number of the move asked for by `name` (spec [designs]: "hi", "rear_up", "wash_face", "pop"):
-// raised when the move is redesigned, so its battery (power/battery.h move_min_mv) and kilo log battery
-// count only plays of its current design. 0: no such move.
-uint16_t move_design(const char* name);
+// Which move a play of this name is: the one definition, for whoever asks (the check, the battery, the learning over the
+// recordings). A move made in variants plays under the variant's name ("pee_sit") and is asked for, limited and learned
+// under its own ("pee").
+struct MoveId {
+  const char* move;     // the name it is asked for by; a name nobody knows: itself
+  uint16_t design = 0;  // spec [designs], raised when the move is redesigned, so that only plays of its current design count
+                        // for it (limits/limits.h, power/battery.h move_min_mv); 0: a move with none, and nothing is learned of it
+  bool known = false;   // false: no name of a move, which whoever finds it records (CHECK found NO_DESIGN)
+};
+MoveId move_of(const char* played);
+inline uint16_t move_design(const char* name) { return move_of(name).design; }
 // model.py problems(): null when the player can play it, else the first
 // problem. Checks the frame count, loop, joint mask (every leg joint is
 // the stream's: a trick drives all eight; the head joints it may leave),

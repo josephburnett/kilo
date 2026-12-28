@@ -461,7 +461,13 @@ void test_the_plays_as_evidence_and_judged_by_the_other_boots() {
   CHECK(t.loads.size() == 1 && t.loads[0].group == 1 && !t.loads[0].gave && t.loads[0].boots.size() == 1);
   const std::vector<Judged> j = balance_judged(plays);
   CHECK(j[2].failed_allowed() && j[2].says.held == 2 && j[0].held_refused() && j[1].says.gave == 1);
-  CHECK(j[3].says.says == KILO_LIMIT_SAYS_PROBE && !j[4].any && !loads_judged(plays, 1)[0].any);
+  CHECK(j[3].says.says == KILO_LIMIT_SAYS_PROBE && j[4].any && !j[4].held && !loads_judged(plays, 1)[0].any);
+  // a stop is a failure as the fall was, and one from sitting says nothing of those from another posture
+  plays[2].outcome = Outcome::OffBalance;
+  CHECK(balance_judged(plays)[2].failed_allowed() && balance_judged(plays)[0].held_refused());
+  plays[2].from = KILO_POSTURE_SIT;
+  const std::vector<Judged> apart = balance_judged(plays);
+  CHECK(apart[2].says.says == KILO_LIMIT_SAYS_PROBE && apart[0].says.says == KILO_LIMIT_SAYS_HELD && tally(plays).balance.size() == 3);
 }
 
 void test_the_lag_of_a_walk_is_found_to_a_part_of_a_tick() {

@@ -203,9 +203,9 @@ class Residual:
 def _design(bp: list[Any], move: str, t_us: int) -> int:
     """The design of the play of ``move`` around t_us (kilo.logs.battery's reading of its PLAY_BEGIN), 1 when
     no counted play holds it."""
-    from kilo.tricks.skills import ENGINE_MOVE_VARIANTS
+    from kilo import engine
 
-    name = ENGINE_MOVE_VARIANTS.get(move, move)
+    name = engine.move_of(move)[0]
     for p in bp:
         if p.move == name and p.t_us - 2_000_000 <= t_us <= p.end_us:
             return p.design

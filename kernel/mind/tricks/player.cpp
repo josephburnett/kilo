@@ -356,6 +356,7 @@ bool TrickPlayer::predict_step(uint64_t now) {
   engine::CheckAsk ask;
   ask.trick = trick_;
   ask.speed_q6 = speed_;
+  if (ask_.known) ask.from = engine::posture_of(ask_.from);
   ask.evidence = evidence_;
   runner_.run<streams::MoveCheck>(result_.play, 0, &result_.check, ask, predictor_);
   return say_check();
@@ -384,7 +385,7 @@ bool TrickPlayer::say_check() {
       return true;
     case KILO_MOVE_CHECK_NO_PREDICTION: format(error_, sizeof error_, "refused: no prediction from the model"); break;
     case KILO_MOVE_CHECK_FALLS:
-      format(error_, sizeof error_, "refused: he fell %u of %u on this body (%u) with this design (%u)", (unsigned)c.limit.gave,
+      format(error_, sizeof error_, "refused: he fell or lost his balance in %u of %u from here on this body (%u) with this design (%u)", (unsigned)c.limit.gave,
              (unsigned)(c.limit.gave + c.limit.held), (unsigned)KILO_BODY, (unsigned)move_design(trick_->name));
       break;
     case KILO_MOVE_CHECK_TIPS:

@@ -107,7 +107,7 @@ owed = [0.4, 0.4, 0.6, 0.6]
 "sizes of buffers and counts of things in the code, a type's largest value, rounding, steps of a search and how near is equal" = [2, 4]
 
 ["kernel/mind/engine/posture.cpp"]
-"sizes of buffers and counts of things in the code, a type's largest value, rounding, steps of a search and how near is equal" = [0.5, 3, 3, 4, 7, 255, 255]
+"sizes of buffers and counts of things in the code, a type's largest value, rounding, steps of a search and how near is equal" = [0.5, 3, 3, 3, 4, 7, 255, 255]
 
 ["kernel/mind/engine/posture.h"]
 "sizes of buffers and counts of things in the code, a type's largest value, rounding, steps of a search and how near is equal" = [3, 6, 8, 81]

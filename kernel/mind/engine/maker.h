@@ -55,8 +55,6 @@ const char* asker_name(uint8_t asker);  // "a key", "the laptop", "the behaviour
 
 using tricks::Checks;
 Checks checks_of(const char* name);  // of a move by its name
-// The name a trick is asked for by, of one as it plays (its variant's: "paw_wash_sit" is "wash_face"); another's: itself.
-const char* asked_as(const char* played);
 // Of a move's frames as they are named, the first of its planned way down, from where a stop goes on with the frames
 // themselves (tricks/model.h land_to); n: none of it is known.
 int way_down_from(const char* name, const char* const* names, int n);

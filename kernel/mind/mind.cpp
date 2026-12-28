@@ -660,6 +660,7 @@ void Mind::stats(uint64_t now) {
         r.reply_len == sizeof(kilo_stats_t)) {
       kilo_stats_t st;
       mem_copy(&st, r.reply, sizeof st);
+      board_proto_.up_s = st.uptime_s;
       logf(log_.status(), LogLevel::Info,
            "body STATS: uptime %u s overruns %u max tick %u us rx_crc_err %u rx_overflow %u pose_dropped %u "
            "pose_underruns %u batt_scale %u pm",
@@ -698,7 +699,7 @@ void Mind::on_connection(bool connected, bool alive) {
 }
 
 void Mind::on_hello(const kilo_hello_t& hello, bool solicited) {
-  board_proto_.minor = hello.proto_minor;
+  board_proto_.hello(hello.proto_minor);
   if (tap_ != nullptr) tap_->on_hello(hello, solicited);
 }
 

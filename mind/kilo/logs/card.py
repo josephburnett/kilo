@@ -6,7 +6,9 @@ Every fetch prints it for each new boot (`kilo card PATH --fetch`, `kilo fetch -
 kernel library's (kernel/host/core/run_card.cpp says how each is judged); this lays them out: at most LINES lines of
 WIDTH columns, always the same sections in the same order, each a count over the whole boot with the time of each
 instance (seconds of the mind's uptime, as its log counts), and a count of zero said with what it was looked for in.
-When a boot has more to say than fits, a section lists its worst and gives the others' times.
+When a boot has more to say than fits, a section lists its worst and gives the others' times; then the zero counts are
+named without what they were looked for in; the surprises' rows go;
+the falls are cut last of all.
 
 A boot fetched while Kilo was in it is partial: the card says up to when, and every "none" is of it so far.
 A boot with blocks missing says so at its top and beside every "none": nothing is known of what was in them.
@@ -147,7 +149,7 @@ class _Section:
             out.append(_cut("  also " + "; ".join(text.split(" of ")[0] for _, text in rest)))
         elif rest:
             at = _times(sorted(t for ts in self.times[self.shown:] for t in ts if _there(t)))
-            out += textwrap.wrap(f"  and {len(rest)} more" + (f" at {at} s" if at else ""), WIDTH, subsequent_indent="    ")
+            out += textwrap.wrap(f"  {'and ' if self.shown else ''}{len(rest)}{' more' if self.shown else ''}" + (f" at {at} s" if at else ""), WIDTH, subsequent_indent="    ")
         return out
 
 
@@ -162,9 +164,9 @@ GROUP = {P.ServoGroup.FRONT_SHOULDER: "front shoulders", P.ServoGroup.HIND_SHOUL
 def _evidence(o: dict[str, Any], falls: bool = False) -> str:
     """What a probe or a refusal rested on: what it asks, and the recorded plays that asked as much."""
     if falls:
-        return f"fell {o['limit_gave']} of {o['limit_gave'] + o['limit_held']} on this body with this design"
+        return f"fell or was stopped in {o['limit_gave']} of {o['limit_gave'] + o['limit_held']} from there on this body with this design"
     if not o["limit_s"]:
-        return "its first play on this body with this design"
+        return "its first play from there on this body with this design"
     return (f"{GROUP[P.ServoGroup(o['limit_group'])]} past {o['limit_kgcm']:.2f} kg cm for {o['limit_s']:.2f} s; as much "
             f"held in {o['limit_held']} recorded plays, gave way in {o['limit_gave']}")
 
@@ -193,7 +195,8 @@ def _refused(rs: list[dict[str, Any]]) -> list[tuple[int, str]]:
     return out
 
 
-def _health(hs: list[dict[str, Any]], so_far: str) -> tuple[list[tuple[int, str]], list[str]]:
+def _health(hs: list[dict[str, Any]], so_far: str) -> tuple[list[tuple[int, str]], list[str], list[str]]:
+    """The counts that are not zero, a row each; the zero ones with what each was looked for in, and by name alone."""
     rows, clean = [], {}
     for h in hs:
         if h["count"] == 0:
@@ -208,7 +211,8 @@ def _health(hs: list[dict[str, Any]], so_far: str) -> tuple[list[tuple[int, str]
         rows.append((recording.NO_TIME, text + (f" ({h['detail'].replace('SKIPPED_', '').lower()})" if h["detail"] else "")))
     none = so_far + "; ".join((f"0 of {of} {what}" if of else f"no {what} recorded") + ": " + ", ".join(names)
                      for (of, what), names in clean.items())
-    return rows, textwrap.wrap(none, WIDTH - 2, initial_indent="  ", subsequent_indent="  ", break_on_hyphens=False)
+    names = f"{so_far}none of: " + ", ".join(what for of in clean.values() for what in of)
+    return rows, *(textwrap.wrap(x, WIDTH - 2, initial_indent="  ", subsequent_indent="  ", break_on_hyphens=False) for x in (none, names))
 
 
 def text(c: dict[str, Any]) -> str:
@@ -255,7 +259,7 @@ def text(c: dict[str, Any]) -> str:
     moves = f"{c['plays']} plays, {c['walks']} walks"
     blind = c["plays_verdict"] + c["plays_bare"]
     unwatched = "" if not blind else f"; {blind} plays unwatched, {c['plays_bare']} with no verdict"
-    rows, clean = _health(c["health"], "so far " if partial else "")
+    rows, clean, clean_names = _health(c["health"], "so far " if partial else "")
     big = [o for o in c["surprises"] if o["share"] >= c["surprise_share"] or (not o["room_deg"] and abs(o["off_deg"]) >= c["near_deg"])]
     obs = [(recording.NO_TIME, f"{o['file']} (\"{o['play']}\"): the recording has {len(c['fells']) or 'no'} FELL; read it: "
             "the card cannot tell what it says") for o in c["observations"]]
@@ -297,11 +301,17 @@ def text(c: dict[str, Any]) -> str:
 
     lines = lay_out()
     while len(lines) > LINES:
-        s = max(ss, key=lambda s: (s.shown - s.least, s.shown))
-        if s.shown <= 1:
+        more = [s for s in ss if s.shown > 1 and s is not ss[0]]
+        if not more and clean is not clean_names:  # (before a fall goes)
+            clean = clean_names
+            lines = lay_out()
+            continue
+        # (a surprise's own row says little that the stop's or the near miss's does not)
+        if not (more := more or [s for s in (ss[7], ss[0]) if s.shown > (s is ss[0])][:1]):
             break
+        s = max(more, key=lambda s: (s.shown - s.least, s.shown))
         s.shown -= 1 if s.shown < len(s.rows) else 2  # (the first cut costs a line: "and N more")
-        s.shown = max(s.shown, 1)
+        s.shown = max(s.shown, int(s is not ss[7]))
         lines = lay_out()
     return "\n".join(lines)
 

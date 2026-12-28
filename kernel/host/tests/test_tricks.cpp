@@ -1124,6 +1124,8 @@ void test_the_one_check() {
     engine::CheckAsk ask;
     ask.trick = &t;
     ask.evidence = e;
+    ask.from = engine::posture_of(a.from);
+    CHECK(ask.from == at);
     engine::Checked c;
     engine::move_check(kBody, ask, p, &c);
     CHECK(c.done);
@@ -1138,8 +1140,19 @@ void test_the_one_check() {
          scratch.refused, scratch.found);
   const engine::Checked five = check(test::skill("high_five", KILO_POSTURE_SIT), KILO_POSTURE_SIT, none);
   CHECKF((five.found & KILO_MOVE_FOUND_MARGINS) && !(five.found & KILO_MOVE_FOUND_TIPS) && five.margin != nullptr, "%u", five.found);
-  // a move the recordings show him fall in is refused, whoever made it
-  const limits::BalanceRow fell[] = {{"scratch", move_design("scratch"), 1, 0, 2}};
+  // a move the recordings show him fall in is refused, whoever made it and under whatever name it plays; from there
+  static engine::Pee sitting;
+  engine::PeeGoal goal;
+  goal.from = KILO_POSTURE_SIT;
+  CHECK(sitting.build(kBody, goal) && move_of(sitting.trick().name).known);
+  const limits::BalanceRow pees[] = {{"pee", KILO_POSTURE_SIT, move_design("pee"), 0, 0, 1}};
+  CHECK(check(sitting.trick(), KILO_POSTURE_SIT, {nullptr, 0, pees, 1}).refused == KILO_MOVE_CHECK_FALLS);
+  CHECK(check(sitting.trick(), KILO_POSTURE_SIT, none).balance.says == KILO_LIMIT_SAYS_PROBE);
+  // a name nobody knows is a finding
+  Trick stranger = sitting.trick();
+  stranger.name = "a new move";
+  CHECK((check(stranger, KILO_POSTURE_SIT, {nullptr, 0, pees, 1}).found & KILO_MOVE_FOUND_NO_DESIGN) && !(pee.found & KILO_MOVE_FOUND_NO_DESIGN));
+  const limits::BalanceRow fell[] = {{"scratch", KILO_POSTURE_STAND, move_design("scratch"), 1, 0, 2}};
   CHECK(check(test::skill("scratch", KILO_POSTURE_STAND), KILO_POSTURE_STAND, {nullptr, 0, fell, 1}).refused == KILO_MOVE_CHECK_FALLS);
   // a prediction kept is the same prediction
   const engine::Prediction kept = p.result();

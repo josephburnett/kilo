@@ -69,12 +69,19 @@ void test_a_load_that_gave() {
 }
 
 void test_balance_by_the_plays() {
-  const BalanceRow rows[] = {{"hi", 1, 4, 2, 1}, {"kick", 2, 1, 0, 1}};
-  const Evidence e = {nullptr, 0, rows, 2};
+  constexpr uint8_t kStand = KILO_POSTURE_STAND, kSit = KILO_POSTURE_SIT;
+  const BalanceRow rows[] = {{"hi", kStand, 1, 4, 2, 1}, {"kick", kStand, 2, 1, 0, 1}, {"come_here", kSit, 1, 0, 3, 0}, {"come_here", kStand, 1, 2, 0, 0}};
+  const Evidence e = {nullptr, 0, rows, 4};
   const auto says = [&](const char* move, uint16_t design, bool tips = false, bool corner = false) {
-    return (int)balance(e, move, design, tips, corner).says;
+    return (int)balance(e, move, design, kStand, tips, corner).says;
   };
-  CHECK(says("hi", 1) == KILO_LIMIT_SAYS_HELD && balance(e, "hi", 1, false, false).gave == 1);
+  // a stop by the watch failed as a fall did
+  CHECK(says("hi", 1) == KILO_LIMIT_SAYS_HELD && balance(e, "hi", 1, kStand, false, false).gave == 3);
+  const Verdict sitting = balance(e, "come_here", 1, kSit, false, false);
+  CHECK(sitting.says == KILO_LIMIT_SAYS_FAILS && sitting.held == 0 && sitting.gave == 3);
+  // from another posture it is another thing; not known from which: all of it together
+  CHECK(says("come_here", 1) == KILO_LIMIT_SAYS_HELD && balance(e, "hi", 1, kSit, false, false).says == KILO_LIMIT_SAYS_PROBE);
+  CHECK(balance(e, "come_here", 1, kAnyPosture, false, false).says == KILO_LIMIT_SAYS_FAILS);
   CHECK(says("hi", 1, true) == KILO_LIMIT_SAYS_HELD);  // he has been seen to hold what the model says tips him
   CHECK(says("kick", 2) == KILO_LIMIT_SAYS_FAILS);
   // another design, or no play of it on this body: a probe, but where the model itself says he tips
@@ -111,7 +118,7 @@ void test_the_mind_plays_probes_and_refuses() {
   // hands up: his weight on the hind shoulders for seconds
   const LoadRow all = row(kHind, false, 5, kLoadLevels, 60), other = row(kFront, false, 5, kLoadLevels, 60);
   const LoadRow gave = row(kHind, true, 1, 1, 0.1);
-  const BalanceRow held[] = {{"hands_up", tricks::move_design("hands_up"), 4, 0, 0}};
+  const BalanceRow held[] = {{"hands_up", KILO_POSTURE_STAND, tricks::move_design("hands_up"), 4, 0, 0}};
   Asked a = ask("hands_up", Evidence{&all, 1, held, 1});
   CHECKF(a.result.check.refused == KILO_MOVE_CHECK_NONE && a.verdict.limit == KILO_LIMIT_SAYS_HELD && a.verdict.limit_held == 5,
          "refused %d limit %d", (int)a.result.check.refused, (int)a.verdict.limit);
@@ -128,7 +135,7 @@ void test_the_mind_plays_probes_and_refuses() {
   a = ask("hands_up", Evidence{&gave, 1, nullptr, 0});
   CHECK(a.result.check.refused == KILO_MOVE_CHECK_SERVO_LOAD && a.verdict.limit == KILO_LIMIT_SAYS_FAILS && a.verdict.limit_gave == 1);
   // he fell in it more often than not: refused, whatever it asks of his servos
-  const BalanceRow fell = {"table", tricks::move_design("table"), 1, 0, 2};
+  const BalanceRow fell = {"table", KILO_POSTURE_STAND, tricks::move_design("table"), 1, 0, 2};
   a = ask("table", Evidence{&all, 1, &fell, 1});
   CHECK(a.result.check.refused == KILO_MOVE_CHECK_FALLS && a.verdict.limit == KILO_LIMIT_SAYS_FAILS && a.verdict.limit_gave == 2);
 }

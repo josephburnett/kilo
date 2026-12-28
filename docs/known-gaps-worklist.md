@@ -42,7 +42,8 @@ numbers and titles).
 
 4. **Foot rectangle length.**
    - Gap: the model has 123 mm front to back; a tape says 133, the
-     self-measurement 132. The trot fits either.
+     self-measurement 132, the two of boot 51 133.2 +- 3.4 and 133.6 +- 2.8. The
+     trot fits either.
    - Why: every stability margin is computed in it.
    - To close: a fore-aft lean to the tipping point.
 
@@ -61,9 +62,11 @@ numbers and titles).
    - To close: a ruler, a scale, a look at the pan.
 
 7. **Tail direction.**
-   - Gap: `[model.tail] sign` +1 is unmeasured; the owner saw -1.
+   - Gap: `[model.tail] sign` +1 is unmeasured; the owner saw -1, twice.
+     The two self-measurements of boot 51 lean the same way and are within their
+     noise (the roll at + less at -: -0.060 +- 0.035 and -0.032 +- 0.032 deg).
    - Why: 1 mm of centre of mass; the scratch's roll.
-   - To close: the self-measurement's tail experiment.
+   - To close: one look from behind at a commanded swing (`tail_and_pan` in the plan).
 
 8. **What the tail tip carries.**
    - Gap: its stiffness and grip are estimates. The floor's grip shares
@@ -100,7 +103,9 @@ numbers and titles).
 11. **Each servo's own behaviour, and the sway.**
     - Gap: per-servo lag, speed and give are defaults. What the
       self-measurements recorded fit (`kilo model fit`) explains themselves
-      and predicts the walks worse, so none is taken. The rear-up's way
+      and predicts the walks worse, so none is taken (boot 51's two complete
+      ones as well: lag 48 and 38 ms, the time constant 60 and 79, each +- 10 to 12, as
+      the model has it; no leg's give told from the others'). The rear-up's way
       down runs 3 to 6° ahead of the model. Whether the dynamics ring after a
       kick as he does is not checked.
     - Why: an uneven servo rolls him unpredicted.
@@ -259,7 +264,8 @@ numbers and titles).
       hind feet stay put while his hips tilt; the tail's tip is within
       4 mm of the middle. The dynamics do not move him: no change tried
       gives a quarter of it. Inference: his right hind leg folds ahead of
-      the left.
+      the left. Both rear-ups of boot 51 show it again (12.5 and 15.9° off to his
+      right), the stand leaning to his right in one and to his left in the other.
     - Why: the landing, not the plan, saved him.
     - To close: the way down filmed from behind in slow motion, the hips
       in view; then that leg's giving way in the model.
@@ -333,6 +339,8 @@ numbers and titles).
       over in none of their 20 bodies, scratch in 2 (sitting) and 4 (standing), his weight
       3 mm to the left among them, and the rear-up in none (of its seven plays as it is made now
       one fell and two were stopped).
+      Boot 51's "hi" from sitting leaned 5.6° the same way and was not stopped, its kick 5.7° with the same
+      paw up.
     - Why: a late stop is a fall.
     - To close: the left hind shoulder's angle measured with a protractor in "hi" (held on
       the calibration's way, from sitting), against the -73 it is sent: item 331.
@@ -400,7 +408,8 @@ numbers and titles).
       full pack, off the charger, in one boot; mask that interrupt.
 
 30. **Where the hardware gives out on a low pack.**
-    - Gap: nothing has failed yet; the lowest pack seen is 6.07 V. From the
+    - Gap: nothing has failed for the voltage alone yet; the lowest pack seen is 6.02 V, of the
+      first pack; this one was never under 7.4 V (its longest boot, 45, ended at 7.63 at rest). From the
       parts (inference) the board fails near 5.2 V and the Pi under 5.5.
       The board's supply scale is uncalibrated.
     - Why: the rule's floor and every limit rest on it.
@@ -583,19 +592,10 @@ Where the code is not yet one path, one model and one stream.
 
 ## The camera
 
-48. **The camera has not run on Kilo.**
-    - Gap: the driver, our interrupt handler, the moment the receiver
-      takes a buffer's address and the order of the colours come from the
-      driver's source and Linux's, not from a picture. Which way up it is
-      mounted is not known, and nothing turns the picture.
-    - Why: a wrong guess shows only on Kilo.
-    - To close: a boot with it connected; its log lines, `kilo camera
-      status` with no short frames, and a picture of something known.
-
 49. **What the camera costs is not measured.**
-    - Gap: its current from the pack, the loop's longest pass while frames
-      come and while one is sent, and the frames a second the network
-      carries. It runs all the time, in light sleep too.
+    - Gap: its current from the pack, and the frames a second the network
+      carries while the loop goes on (with pictures coming the loop's longest pass after
+      the start was 5.8 ms of 20, boot 51). It runs all the time, in light sleep too.
     - Why: the pack is small, and a late pass is a late pose.
     - To close: `CAMERA_COUNTERS` and the loop's record from a
       boot with it and one without; then decide when it runs.
@@ -617,17 +617,15 @@ Where the code is not yet one path, one model and one stream.
       driver.
 
 71. **The picture's motion has not been held against the gyro or the head on Kilo.**
-    - Gap: the check is there (`SIGHT_EXPECTED`, `SIGHT_RESIDUAL`), and no
-      recording has fed it: `MOTION` is newer than the last boot with the
-      camera (45). The turn about the optical axis is judged as it is, the
+    - Gap: the check is there (`SIGHT_EXPECTED`, `SIGHT_RESIDUAL`), and one
+      boot has fed it (51: 9623 motions). The turn about the optical axis is judged as it is, the
       shift only once the lens's scale is in the model (72). What it finds is
       reported (`kilo.logs.sources`) and nothing on Kilo acts on it.
     - Why: a thing that fills most of the picture and moves by itself, and a
       texture that repeats further apart than the search range, look like his
       own motion to the picture alone; and the picture is what can show the
       gyro's drift.
-    - To close: the first boot with the camera, the head panned and he turned;
-      then motions that disagree are not used as his own.
+    - To close: what `kilo.logs.sources` finds of boot 51 and of one more; then motions that disagree are not used as his own.
 
 72. **The lens's scale and the camera's delay are not in the model.**
     - Gap: how many pixels of the picture a degree of turning is, how the
@@ -656,13 +654,6 @@ Where the code is not yet one path, one model and one stream.
       trusts it.
     - To close: the quality set against the residual to the gyro (item 71),
       with `kilo.logs stages --set` over recorded walks and head moves.
-
-74. **What the picture motion costs on the Pi is an estimate.**
-    - Gap: its budget (15 ms, `self_motion` in `protocol/streams.toml`) is
-      from the laptop's time, scaled by one other calculation timed on
-      both, which can be off by a factor of two.
-    - Why: a stage over its budget is left out of the next picture.
-    - To close: `kilo.logs pictures` on a boot that has it (its `TIMING`).
 
 50. **The body changed and the learned numbers did not start again.**
     - Gap: a new battery (heavier, further back) and a camera are on him.
@@ -793,7 +784,7 @@ Where the code is not yet one path, one model and one stream.
 
 63. **Sight's budgets and picture size are not set from what was measured.**
     - Gap: on Kilo `reduce` takes 1.3 ms of the 12 it may and `raw_pack`
-      5.9 of 20 (boot 44), at 16 frames a second; the budgets are still
+      5.9 of 20 (boots 44 and 51), and `self_motion` 9.5 of 15 (51), at 16 frames a second; the budgets are still
       the first guesses. The reduced picture's 80x60 was chosen from the
       card's speed on its bench, not with pictures going to it.
     - Why: a budget far above the time spent notices nothing.
@@ -1003,25 +994,21 @@ Where the code is not yet one path, one model and one stream.
       grows a quarter of a second a run, a design that loads him less, or
       dropped.
 
-164. **The watch has not judged a move on Kilo as it is now.**
-    - Gap: its rules, its path and its records are tested on recordings of
-      minds before it and on the tests' body.
+164. **The watch as it is now has judged one run on Kilo.**
+    - Gap: in boot 51 it judged 63 plays, and stopped six: the two that fell, the rear-up, which he landed, and
+      `come_here` three times, where in the first he was already coming back. Its three stages took 101 us at most.
+      Whether those three were needless cannot be told from the recording.
     - Why: a rule that stops good moves, or a path that is not the one the
       laptop makes of the keys, shows only there.
-    - To close, on the first run with a rear-up and a "hi":
-      `test_the_path_rebuilt_from_the_keys_is_the_one_kilo_made` on that
-      recording's `PATH` and `WAY`; every stop's rule and reading against the
-      laptop's run of the same records (`kilo.logs.stages`); `TIMES` of the
-      three stages against their budgets; `EXPECTED` against `TELEMETRY`
-      (one for each); needless stops counted, the "hi" first (item 160). In the
-      same run one `kilo maintenance on` from standing, read in the
-      recording: the run card says when he went limp, `ACTIVITY` names
-      nobody else until it is over, and no picture is in it.
+    - To close: `test_the_path_rebuilt_from_the_keys_is_the_one_kilo_made` on boot 51's `PATH` and `WAY`;
+      every stop's rule and reading against the laptop's run of the same records (`kilo.logs.stages`); one
+      `kilo maintenance on` from standing read in a recording: the run card says when he went limp, `ACTIVITY`
+      names nobody else until it is over, and no picture is in it.
 
 165. **A good rear-up comes one reading short of being stopped.**
     - Gap: boot 44's rear-up that played out was past `LOSING` on one
       reading at 2.69 s, 118 % of what it allows, as he came up onto the
-      stand; two in a row stop a move. Only seven rear-ups have played out,
+      stand; two in a row stop a move. Boot 51's was too, at 2.58 s, 107 %. Only eight rear-ups have played out,
       so how often two come is not known.
     - Why: a needless stop there spoils the trick.
     - To close: ten more rear-ups on Kilo with their `RESIDUAL`; if two in a
@@ -1070,20 +1057,15 @@ Where the code is not yet one path, one model and one stream.
       lean and the room of every recorded play), and the screen replaced by it.
 
 173. **What he holds rests on few plays of the body he has.**
-    - Gap: three boots with the new pack hold plays (`[[bodies]]` 2, from boot
-      36): most moves have none or one. One held play lets a move play, even
-      where the model says he tips; one fall and one held play refuse it
-      (`[loops.evidence]`, one rule for his servos and his balance). `kilo.logs limits`
-      calls each such move THIN and names his falls on the body before: "hi"
-      plays on one held play (boot 44), and fell in two of four before
-      (boot 26; a third came back past what the watch allows, boot 32).
-      Put to the evidence of the other boots, 11 of 125 plays were judged
-      wrongly: 6 that fell were to play, 5 that held were refused (every
-      refresh names them). Of 17 plays allowed on one held play he fell in 3, of
-      8 on two in none, of 18 on three to nine in 3, of 64 on more in none: asking
-      for three plays in place of one would not have kept him from falling. Six
-      moves play on fewer than three plays now: "hi", "handshake", "scratch", "table",
-      "butt_up" and the rear-up. The
+    - Gap: most moves have none or one play on the body he has (`[[bodies]]` 2, from boot 36), and
+      what he holds is told apart by the posture he begins in, so there are fewer of each. One held play
+      lets a move play, even where the model says he tips; one failure and one held play refuse it
+      (`[loops.evidence]`, one rule for his servos and his balance; a fall and a stop off balance both
+      fail). `kilo.logs limits` calls each such move THIN and names his falls on the body before.
+      Put to the evidence of the other boots, 9 of 177 plays were judged
+      wrongly: 3 that failed were to play, 6 that held were refused (every
+      refresh names them). Of 16 plays allowed on one held play he failed in none, of
+      16 on two in 2, of 26 on three to nine in 1, of 62 on more in none. The
       boot the body changed is taken from the pack's dip, and the camera may
       have come some boots later. A pack change is still told twice: the body
       in `[[bodies]]`, the battery table by `--new-pack` (`test_data` holds
@@ -1125,6 +1107,7 @@ Where the code is not yet one path, one model and one stream.
 177. **The random mode tries moves for the first time by itself.**
     - Gap: a move this body has not held yet plays as a probe, whoever asks;
       in the random mode nobody need be watching.
+      In boot 51 the pee from sitting was such a first try, and he fell.
     - Why: a first try is the likeliest to tip him; a recording of one is
       also how the limits are learned.
     - To close: the owner picks. (a) The random mode never probes: it plays
@@ -1162,18 +1145,6 @@ Where the code is not yet one path, one model and one stream.
     - To close: walks with the body he has now; then the fit again on every
       other boot, the board's correction as an input, and a leg's own
       spring where the boots left out gain by it.
-
-191. **The walk's loops have not run on Kilo.**
-    - Gap: the five stages' budgets (`protocol/streams.toml`) are chosen;
-      their times on the Pi are not measured. `walk_plan`'s 500 us is likely
-      too little for most ticks there: it still runs, and each tick over it
-      is a `TIMING` record. The records of a walk grew by
-      some 5 kB a second (`SWAY`, `LEAN`, `HEADING`, `JUDGED`).
-    - Why: a stage that is slow there would delay the pose feed, and nothing
-      here shows it.
-    - To close, on the first walk: the five budgets set from its `TIMES`,
-      the ticks sent late in `WALK_END`, and `kilo.logs stages` on the
-      recording: every `PLAN`, `SWAY`, `LEAN` and `HEADING` made again alike.
 
 193. **The lift gate and the early landing count his sway as an error.**
     - Gap: both act on how far he is off the attitude of the plan's feet
@@ -1213,11 +1184,6 @@ Where the code is not yet one path, one model and one stream.
     - Why: two copies can disagree.
     - To close: `REQUEST` keeps the answer (reason, words, id) and names its
       turn; its readers take the rest from there.
-
-204. **The arbiter's budget is chosen, not measured.**
-    - Gap: `[stages]` gives it 100 us; it has run on the laptop only.
-    - Why: a budget nobody measured says nothing when it is passed.
-    - To close: `TIMES` of the first boot with format 20.
 
 220. **What the laptop learns is not all in the stream form.**
     - Gap: `kilo log learn` works its tables out of the recordings again and not
@@ -1322,19 +1288,15 @@ Where the code is not yet one path, one model and one stream.
     - To close: the keys carry the path's, and `Trick.own` stays the
       get-up's alone. The board's balance reference moves by as much.
 
-261. **What the model says of a move has been timed on Kilo once, and never in a walk.**
-    - Gap: one live reading (d16862ef, limp, not from a fetched recording): a slice of
-      `move_make`, 64 rest steps, took up to 4.2 ms, and a pass of the loop at most 6.5 ms of
-      the tick's 20. The budgets of `move_make` and `move_predict` (7 and 5.5 ms) are chosen: the laptop's
-      times of every trick's slices scaled by it, with margin; so is `move_check`'s. With a walk
-      on top while moves are made ahead a pass is estimated at up to about 11 ms: nothing has
-      shown it. A stop's ways are followed with what each pass has left while
-      the move plays; whether they are done before it ends is not known there.
+261. **A pass that walks and makes a move ahead has not been seen.**
+    - Gap: a slice of `move_make` takes 4.7 ms at worst and one of `move_predict` 4.0 (boot 51,
+      each budget a third over that), and the loop's longest pass was 5.8 ms of the tick's 20, 5.4 while he
+      walked. Whether a slice and a walk's tick (1.5 ms) ever met in one pass is not known. A stop's
+      ways are followed with what each pass has left while the move plays; whether they are done before
+      it ends is not looked at.
     - Why: a slice that is slow on the Pi delays the pose feed.
-    - To close: in the first recorded walk after a start, `TIMES` of `move_make` and the walk's stages
-      and the loop's longest pass, held to 11 ms; on the first run with a trick `TIMES` of the three,
-      `FORESEEN`'s steps and passes, and which plays have a `STOP_WAYS`. A pass that is too long: fewer
-      `loops.mind.slice_steps`, at the price of a later start (`standing.toml`).
+    - To close: the passes of boot 51 and the next with both a `TIMING` of `walk_plan` and of a slice; and
+      the plays with no `STOP_WAYS`.
 
 262. **A design number was not raised when its move changed.**
     - Gap: `dig` and `butt_up` were cut to the reach of the left front leg's
@@ -1361,12 +1323,13 @@ Where the code is not yet one path, one model and one stream.
       number set against them.
 
 281. **The stages' budgets are guesses.**
-    - Gap: the budgets of the mind's stages and of the board's steps are
-      chosen (`python -m kilo.numbers stages`, `board_stages`); those with an
-      item of their own are 63, 74, 191, 204 and 261.
+    - Gap: the budgets of three of the mind's stages and of three of the board's steps are set
+      from boot 51 (the worst run and three tenths more); the others are
+      chosen (`python -m kilo.numbers stages`, `board_stages`), many ten times what they took there
+      (`kilo.logs stages` on it). Sight's are item 63.
     - Why: a budget far above the time spent notices nothing, one below it
       drops work.
-    - To close: `TIMES` and `BOARD_TIMES` of several boots of this build, and
+    - To close: `TIMES` and `BOARD_TIMES` of one more boot of this build, and
       each budget set near the worst seen.
 
 283. **Two ideas of when a foot touches the floor.**
@@ -1533,7 +1496,7 @@ Where the code is not yet one path, one model and one stream.
 
 330. **On four feet he reads up to a degree off the model to his right.**
     - Gap: standing still in STAND within a play he reads 0.8° of roll less than the model
-      (28 stretches), by boot from +0.2 (37) to -1.3 (26, 32), and not more or less with the date.
+      (28 stretches), by boot from +0.2 (37) to -1.3 (26, 32), -0.2 in 51, and not more or less with the date.
       `imu_roll_deg` (0.5) is fitted to the walks. Seated it is the same (-0.1 to -1.9).
     - Why: it is in every residual of a play, and was taken for a lean on three feet.
     - To close: the stand's own roll, each boot, as the offset of the source (`[sources]`), if
@@ -1548,11 +1511,14 @@ Where the code is not yet one path, one model and one stream.
       attitude read: a step the attitude does not follow is the dead band.
 
 332. **The pee from sitting tips him back, and the dynamics have him stay up.**
-    - Gap: in its three recorded plays (boots 20 and 21, an older design) he sat back as the
+    - Gap: in its three recorded plays of an older design (boots 20 and 21) he sat back as the
       hind leg went up, to 21 to 23° nose up and 14 to 24° onto his right; the dynamics end 16°
       nose down and 15 onto his left, 24 and 20° rms off.
     - Why: the model says a move holds that did not.
-    - To close: item 331; the design he has now played once, recorded.
+      The design he has now fell too, later in the move, as the raised foot had come down and his weight moved back
+      onto it (boot 51; `data/observations/b51-pee-fell.md`); to his right, where the model has him rise to his left.
+    - To close: item 331; the move made otherwise (the lean held until the foot that came down carries), then filmed
+      (`seated_pee_filmed`). As it is made now he no longer plays it from sitting.
 
 333. **The predictor and the dynamics differ on the way between poses.**
     - Gap: both start from the same moment and say him at each frame's end. Where a pose is
@@ -1680,13 +1646,13 @@ Where the code is not yet one path, one model and one stream.
       play to play with the same keys; then where the tail tip lands put to the replay.
 
 371. **A trick that is not made ahead starts seconds after its key.**
-    - Gap: the laptop's times scaled to the Pi (`loops.mind.slice_steps`, one live reading) put
+    - Gap: measured in boot 51, from `MAKE`: `come_here` 1.7 s, handshake 1.4, scratch and kick 0.6, "hi" sitting, table and
+      the rear-up 0.2; from the key, with what he was doing ended first, up to 2.9 s. The laptop's times scaled to the Pi (`loops.mind.slice_steps`, one live reading) put
       the making of "hi" from standing and its check at 3.0 s, `butt_up` sitting at 3.0,
       `cheers` sitting at 2.5, `come_here` at 2.0 to 2.2, the rest under 1.6. Only the
       ways between postures and the stretch are made ahead.
     - Why: whoever pressed the key does not know whether it was heard.
-    - To close: `MAKE` to `PLAY_START` of the tricks in the next recording with some; then
-      what the search repeats, or the tricks of the keys made ahead.
+    - To close: what the search repeats, or the tricks of the keys made ahead.
 
 372. **By how much the dynamics may get worse at a move is chosen.**
     - Gap: `loops.readers.worse_share` and `worse_deg`: a tenth and 0.05° over what
@@ -1706,3 +1672,52 @@ Where the code is not yet one path, one model and one stream.
       reflection of item 290 is in the figure: nobody has looked.
     - To close: the plays read by half seconds as boot 34's rear-up in item 370, and the owner's
       notes of those boots.
+
+390. **Whether a leg carried cannot be told.**
+    - Gap: nothing measures a joint or a foot: `JOINTS` is the angle the board drives, so its residual is 0 for a leg that
+      folds, slides or lands badly. The pee's fall in boot 51 and the rear-up's way down (item 23) both come down to it.
+    - Why: a fall whose cause cannot be seen comes again.
+    - To close: the move filmed from the side of the leg; or a servo that reports its angle; or a contact under each foot.
+
+391. **He does not know that he stands on something with an edge.**
+    - Gap: boot 51 took place on a table. The distance sensor looks ahead and not down, and nothing else would tell him.
+    - Why: a walk or a fall there ends on the floor.
+    - To close: the owner picks: he is kept off tables; or he looks down before each walk (the head tilted, the range
+      against the floor's, `floor_mm`) and does not walk where the floor is missing.
+
+392. **A small move begins while somebody still has hold of him.**
+    - Gap: in boot 51 `PUT_DOWN` came 5 s before the knock, with him 8° nose down where the posture has 2.3 and still being
+      handled, and an idle move began half a second later.
+    - Why: he moves in somebody's hands, and it is no evidence of the move.
+    - To close: `POSTURE_ERROR` in what lets an idle move begin; the bound from the errors recorded at the start of every idle
+      move that held.
+
+393. **He takes about three seconds to stop a walk.**
+    - Gap: 2.8 s from a hand at 42 mm to standing still, 3.9 s from a trick's key (boot 51).
+    - Why: he walks on into what the guard saw.
+    - To close: a stop from the stride he is in: the feet in the air put down where they are, held against `WALK_END`.
+
+394. **A stopped play lowers the battery its move needs.**
+    - Gap: `come_here` needs 5211 mV by three plays stopped a third of a second in, which drew next to nothing.
+      What counts is past the frame of the peak load by the plan, not by what was drawn. Today 6600 mV at rest is asked of every
+      move whatever its own number, so nothing goes by it.
+    - Why: should that floor come down, the number would let him start on a pack too low.
+    - To close: `[battery.pack]` from the plays that ran to their end, or as far as their heaviest frame by the clock.
+
+395. **The rear-up is one failure from being refused.**
+    - Gap: of its five plays on this body he held three, was stopped in one and fell in one; stops count. Put to the other
+      boots' plays the evidence is wrong of 9 of 177 plays, five of them good rear-ups it would refuse.
+    - Why: item 23's roll on the way down is what fails, and the trick with it.
+    - To close: items 23 and 24; `ten_rear_ups` in the plan.
+
+396. **Kilo's word for a pressed key that his record refuses is only the refused signal.**
+    - Gap: `come_here` pressed as he sits is refused now, where from standing it may be tried; the planned stand before a move
+      (as for the rear-up) is not used for it.
+    - Why: a key should do what it says when there is a way.
+    - To close: the owner picks: he stands up first where only the posture is what the record speaks against.
+
+397. **A joint is reported past its travel at 0.00°, and REST asks for what a knee cannot reach.**
+    - Gap: of boot 51's 26 `JOINT_TRAVEL` events six are 0.00° past; nine are the left front knee on every way into or out of
+      REST (asked -45, reaches -32).
+    - Why: a report that is always there is not read.
+    - To close: on the board, an event only when it is past; REST's knee at what it reaches.

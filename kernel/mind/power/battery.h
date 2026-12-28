@@ -65,6 +65,17 @@ bool tired(bool was, bool low_mode, bool has, uint16_t rested_mv, const BatteryM
 // 6376: 3 plays on this pack)"; " at rest" when mv is RestedBattery's.
 void battery_refusal(char* out, uint32_t cap, uint16_t mv, bool at_rest, uint16_t need, uint16_t plays);
 
+// What is a reading of the pack, for everything that goes by one (the draw's stages, the run card's lowest, the bounds, what
+// the plays teach). TELEMETRY's: there is one, and the board does not say it has no battery (USB power, or a conversion of
+// its reference taken for the pack).
+inline bool reads_pack(const kilo_telemetry_t& t) { return t.batt_mv != 0 && (t.flags & KILO_TELEMETRY_FLAGS_NO_BATTERY) == 0; }
+// BATTERY_RAW's: its two counts are of two inputs. Where a conversion was late (the board's first after a start, or its
+// tick's wrap) both are of the same one, the pack or the reference, and neither can be told from the other.
+inline bool reads_pack(const kilo_battery_raw_t& r, const ModelNumbers& n) {
+  const int apart = r.pack_counts > r.supply_counts ? r.pack_counts - r.supply_counts : r.supply_counts - r.pack_counts;
+  return r.pack_counts != 0 && apart > n.loops.battery.one_input_counts;
+}
+
 // The pack at rest (Battery keeps one; at a wall the guard
 // backed Kilo off, then the behaviour runner's low-battery branch laid him
 // down in REST: lying still he read 7408 mV, above the 20 % mark of

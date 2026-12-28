@@ -61,13 +61,19 @@ void settle(const state::Body& body, const state::Reading& r, const Samples& raw
   if (first || again) {
     *s = Settle();
     s->any_ = true;
-    const bool young = r.t.tick < most;
-    s->waited_ = young ? r.t.tick : 0;
+    // (a sensor started again begins now, unless the tick jumped: then the board did, half its range or more after the last
+    // reading. Of a board whose tick has wrapped, or that waits for nothing, the tick says no age)
+    const bool young = (first || step > (int)most) && r.t.tick < most && !board.tick_wrapped() && (flag || !board.tells_settling());
+    s->waited_ = s->before_ = young ? r.t.tick : 0;
     s->began_ = flag && (again || young);
     s->from_ = again ? clock.clock.tick() : 0;
     s->record.how = KILO_SETTLED_HOW_WAITS;
     s->due = true;
   } else {
+    if (s->before_ != 0 && board.tick_wrapped()) {  // (its age is heard within a second of it: it was no start)
+      s->waited_ -= s->before_;
+      s->before_ = 0, s->began_ = false;
+    }
     s->waited_ += (uint32_t)step;
     if (!s->settled || s->unproven()) s->compare(n, raw, clock.clock.tick(), pitch, roll);
   }

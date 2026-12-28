@@ -263,6 +263,12 @@ def report(data: bytes, numbers: dict[str, float] | None = None) -> dict[str, An
         elif whole and (kind != R.SETTLED or source.says["settles"]):  # (cut from later in a boot: a window may have begun elsewhere)
             out["unlike"].append({"t_us": when, "record": name, "recorded_replayed": {"recorded": (int(said is not None), int(again is not None))}})
 
+    def ran(stage: int, runs: int, sum_us: int, worst_us: int, over: bool = False) -> None:
+        name = P.Stage(stage).name.lower()
+        x = out["times"].setdefault(name, {"runs": 0, "sum_us": 0, "worst_us": 0, "over": 0, "budget_us": STAGES[name].budget_us})
+        x["runs"], x["sum_us"], x["over"] = x["runs"] + runs, x["sum_us"] + sum_us, x["over"] + over
+        x["worst_us"] = max(x["worst_us"], worst_us)
+
     def untold() -> None:
         """A change the stages make at the reading just done, that is in no record of it."""
         for k, (when, p, before) in now.items():
@@ -356,11 +362,11 @@ def report(data: bytes, numbers: dict[str, float] | None = None) -> dict[str, An
                 out["unlike"].append({"t_us": t, "record": P.WalkRecord(kind).name, "recorded_replayed": _apart(a, b)})
         elif kind == R.TIMES:
             r = P.RecTimes.unpack(p)
-            name = P.Stage(r.stage).name.lower()
-            x = out["times"].setdefault(name, {"runs": 0, "sum_us": 0, "worst_us": 0, "budget_us": STAGES[name].budget_us})
-            x["runs"] += r.runs
-            x["sum_us"] += r.sum_us
-            x["worst_us"] = max(x["worst_us"], r.max_us)
+            ran(r.stage, r.runs, r.sum_us, r.max_us)
+        elif kind == R.TIMING:  # (every run of a stage of the camera's; of the loop's one over its budget, which TIMES leaves out)
+            r = P.RecTiming.unpack(p[:P.RecTiming.SIZE])
+            if r.result in (P.StageResult.RAN, P.StageResult.OVERRAN):
+                ran(r.stage, 1, r.took_us, r.took_us, r.result == P.StageResult.OVERRAN)
     untold()
     for kind, waiting in checked.items():
         for when, p in waiting:
@@ -476,7 +482,7 @@ def report_text(r: dict[str, Any], most: int = 20) -> str:
                    + ", ".join(f"{a['t_us'] / 1e6:.1f} s at {a['left_mm_s']} mm/s" + ("" if a["hourly"] else " (not)") for a in came[:most]))
     for name, x in r["times"].items():
         out.append(f"stage       {name}: {x['runs']} runs, mean {x['sum_us'] / x['runs']:.1f} us, worst {x['worst_us']} us "
-                   f"of {x['budget_us']}")
+                   f"of {x['budget_us']}" + (f"; {x['over']} runs over the budget of the build that ran" if x["over"] else ""))
     return "\n".join(out)
 
 

@@ -398,17 +398,18 @@ def check_limits(spec: dict) -> None:
                 raise SpecError(f"limits.{table}: {r['move']}: a group of enums.servo_group, plays 1..65535")
             if len(past) != levels or not 600 > past[0] > 0 or past != sorted(past, reverse=True) or past[-1] < 0:
                 raise SpecError(f"limits.{table}: {r['move']}: past_s, a time per load level, never longer at a heavier one")
+    postures = ("STAND", "SIT", "REST", "LIMP")  # LIMP: a get-up, from where he lay
     keys = ("body", "design", "held", "off", "fell", "gave", "first_boot", "last_boot")
     seen = set()
     for b in lim["plays"]:
         name = b.get("move")
-        if set(b) - {"off_deg"} != {"move", *keys} or not all(isinstance(b[k], int) and 0 <= b[k] <= 0xFFFF for k in keys):
-            raise SpecError(f"limits.plays: {name}: move, {', '.join(keys)} (integers)")
+        if set(b) - {"off_deg"} != {"move", "from", *keys} or b["from"] not in postures or not all(isinstance(b[k], int) and 0 <= b[k] <= 0xFFFF for k in keys):
+            raise SpecError(f"limits.plays: {name}: move, from (one of {', '.join(postures)}), {', '.join(keys)} (integers)")
         if name in designs and not 1 <= b["design"] <= designs[name] or b["body"] not in ids:
             raise SpecError(f"limits.plays: {name}: a body of [[bodies]], its design at most its number in [designs]")
-        if (name, b["body"], b["design"]) in seen:
-            raise SpecError(f"limits.plays: {name}: one row for a body and a design")
-        seen.add((name, b["body"], b["design"]))
+        if (name, b["body"], b["design"], b["from"]) in seen:
+            raise SpecError(f"limits.plays: {name}: one row for a body, a design and a posture")
+        seen.add((name, b["body"], b["design"], b["from"]))
 
 
 SOURCE_WORDS = ("MEASURED: ", "GIVEN: ", "UNMEASURED: ", "NONE: ")
@@ -1557,14 +1558,14 @@ def gen_c_shared(spec: dict, w) -> None:
     loads = [] if lim["body"] != body else [(r, gave) for gave, t in ((0, "load_held"), (1, "load_gave")) for r in lim[t]]
     plays = [r for r in lim["plays"] if r["body"] == body]
     w("/* What this body has been shown to do (spec [limits], limits/limits.h): {move, servo group, gave way, plays, first and")
-    w("   last boot, the 0.01 s past each load level} per curve; {move, design, held, off balance, fell} per move. */")
+    w("   last boot, the 0.01 s past each load level} per curve; {move, posture he began in, design, held, off balance, fell} per move. */")
     w(f"#define KILO_LIMITS_LOAD_COUNT {len(loads)}")
     w("#define KILO_LIMITS_LOADS_INIT { " + ", ".join(
         f"{{\"{r['move']}\", {groups[r['group']]}, {gave}, {r['plays']}u, {r['first_boot']}u, {r['last_boot']}u, "
         + "{" + ", ".join(f"{round(x * 100)}u" for x in r["past_s"]) + "}}" for r, gave in loads) + " }")
     w(f"#define KILO_LIMITS_BALANCE_COUNT {len(plays)}")
     w("#define KILO_LIMITS_BALANCE_INIT { " + ", ".join(
-        f"{{\"{b['move']}\", {b['design']}u, {b['held']}u, {b['off']}u, {b['fell']}u}}" for b in plays) + " }")
+        f"{{\"{b['move']}\", {spec['enums']['posture'][b['from']]}u, {b['design']}u, {b['held']}u, {b['off']}u, {b['fell']}u}}" for b in plays) + " }")
     md = spec["model"]
     w("/* Kilo's servos as the board drives them (spec [model.servo]; the rest of the model: kilo_model.h). */")
     flat = dict(model_flat(md))

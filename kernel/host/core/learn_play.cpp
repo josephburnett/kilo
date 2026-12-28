@@ -131,7 +131,10 @@ class Plays {
     f.rule_s = f.load_kgcm = f.over_s = f.margin_mm = f.worst_deg = f.worst_nose_up = f.worst_roll = NAN;
     f.load_joint = f.tips = f.gave_group = -1;
     f.own_path = kr_own_checks(p.trick.c_str());
-    f.design = p.design;
+    const tricks::MoveId is = tricks::move_of(p.trick.c_str());
+    say(f.asked, is.move);
+    f.design = is.design != 0 ? p.design : 0, f.known = is.known;
+    f.from = p.get_up ? (uint8_t)KILO_POSTURE_LIMP : recording::began_from(r_, p);
     const Judged j = judged(p);
     const auto& v = p.verdict;
     const int64_t fell = falls_.in(p.play_us, p.end_us);

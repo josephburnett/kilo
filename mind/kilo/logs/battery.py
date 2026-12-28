@@ -85,11 +85,10 @@ from typing import Any, NamedTuple
 
 import numpy as np
 
-from kilo import core
+from kilo import core, engine
 from kilo.core import recording
 from kilo.protocol import kilo_protocol as P
 from kilo.protocol import kilo_spec
-from kilo.tricks.skills import ENGINE_MOVE_VARIANTS
 
 RESTED_S = P.LOOP_BATTERY_RESTED_WINDOW_S  # the pack at rest: the highest reading of this long, as on Kilo
 POST_S = P.LOOP_PACK_PLAY_AFTER_S  # after the end: the filtered reading's lag
@@ -154,13 +153,26 @@ def _array(name: str, rows: list[tuple]) -> Any:
     return (core.board_header().structs[name] * len(rows))(*rows)
 
 
-def replayed(s: Any) -> Any:
-    """The recording's BATTERY_RAW frames as the board's own code reads them (body/test/virtual_board.h
+def _samples(s: Any, reported: bool) -> list[Any]:
+    """What the board said of its battery that reads the pack (kernel/mind/power/battery.h reads_pack), from each start of the board
+    to the next: BATTERY_RAW's, or TELEMETRY's readings."""
+    call = core.lib().kl_pack_samples
+    x = np.zeros(call(s.rec._h, reported, None, 0), recording._dtype("kl_pack_sample"))
+    call(s.rec._h, reported, x.ctypes.data, len(x))
+    x = x[(x["t_us"] >= s._lo) & (x["t_us"] <= s._hi)]
+    return [x[x["restarts"] == k] for k in np.unique(x["restarts"])]
+
+
+def replayed(s: Any) -> tuple[list[int], list[Any]]:
+    """The recording's BATTERY_RAW frames that read the pack as the board's own code reads them (body/test/virtual_board.h
     vb_battery_sample), and when each came (us)."""
-    raw = [(f.t_us, f.msg) for f in s.frames if f.direction == "rx" and isinstance(f.msg, P.BatteryRaw)]
-    a = _array("vb_battery_sample", [(m.tick, m.pack_counts, m.supply_counts) for _, m in raw])
-    core.board().vb_battery_replay(a, len(a))
-    return [t for t, _ in raw], a
+    at, out = [], []
+    for x in _samples(s, False):
+        a = _array("vb_battery_sample", list(zip(x["tick"].tolist(), x["pack_counts"].tolist(), x["supply_counts"].tolist())))
+        core.board().vb_battery_replay(a, len(a))
+        at += x["t_us"].tolist()
+        out += list(a)
+    return at, out
 
 
 def pack(s: Any) -> list[tuple[int, int]]:
@@ -170,10 +182,12 @@ def pack(s: Any) -> list[tuple[int, int]]:
     at, a = replayed(s)
     if at:
         return outside(maintenance(s), [(t, x.mv) for t, x in zip(at, a) if x.mv >= P.BOARD_BATTERY_NO_BATTERY_BELOW_MV])
-    tel = [(t, m) for t, m in s.telemetry() if m.batt_mv and not int(m.flags) & int(P.TelemetryFlags.NO_BATTERY)]
-    a = _array("vb_battery_reading", [(m.tick, m.batt_mv) for _, m in tel])
-    core.board().vb_battery_undo(a, len(a))
-    return outside(maintenance(s), [(t, x.mv) for (t, _), x in zip(tel, a) if x.mv >= 0])
+    out = []
+    for x in _samples(s, True):
+        a = _array("vb_battery_reading", list(zip(x["tick"].tolist(), x["mv"].tolist())))
+        core.board().vb_battery_undo(a, len(a))
+        out += [(t, r.mv) for t, r in zip(x["t_us"].tolist(), a) if r.mv >= 0]
+    return outside(maintenance(s), out)
 
 
 def against_reported(s: Any) -> list[int]:
@@ -353,7 +367,7 @@ def plays_of(s: Any) -> tuple[list[Play], list[Skip]]:
     starts = sorted({t for t, r in s.run_marks if r.event == P.RunEvent.BEGIN}
                     | {e.begin_us for e in every if not e.run})  # (the alive layer's small moves: no run)
     for e in runs:
-        name = ENGINE_MOVE_VARIANTS.get(e.trick, e.trick)  # the name it is asked for
+        name = engine.move_of(e.trick)[0]  # the name it is asked for
         run = s.run(e.run)
         begin = run.begin_us if run is not None and run.begin_us is not None else e.begin_us
         end = run.end_us if run is not None else None

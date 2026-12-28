@@ -453,9 +453,13 @@ void SmallMaker::plan_stand(const state::Body& model, AliveMove m, double scale,
   };
   F f[kMaxSteps];
   int n = 0;
-  auto add = [&](double d, double h) -> F* {
+  // (its two times in braces: drawn in that order by every compiler, so that the laptop makes the move Kilo made)
+  struct Times {
+    double dur, hold;
+  };
+  auto add = [&](Times t) -> F* {
     if (n >= kMaxSteps - 1) return nullptr;
-    f[n] = {{0, 0, 0, 0}, 0, 0, 0, d, h, false, false};
+    f[n] = {{0, 0, 0, 0}, 0, 0, 0, t.dur, t.hold, false, false};
     return &f[n++];
   };
   auto look = [&](F* k, double s, double pan_lo, double pan_hi) {
@@ -477,29 +481,29 @@ void SmallMaker::plan_stand(const state::Body& model, AliveMove m, double scale,
   const bool body = !head_move(m) && !tail_move(m);
   switch (m) {
     case AliveMove::Look: {  // the head turned and tilted, held; now and then the other way too
-      look(add(draw(o.look_turn_s), draw(o.look_hold_s)), side, o.look_pan_from_deg, own.stand_look_pan_deg);
+      look(add({draw(o.look_turn_s), draw(o.look_hold_s)}), side, o.look_pan_from_deg, own.stand_look_pan_deg);
       if (rng_.random() < o.look_back_chance)
-        look(add(draw(o.look_back_turn_s), draw(o.look_back_hold_s)), -side, o.look_pan_from_deg, own.stand_look_pan_deg);
+        look(add({draw(o.look_back_turn_s), draw(o.look_back_hold_s)}), -side, o.look_pan_from_deg, own.stand_look_pan_deg);
       break;
     }
     case AliveMove::Glance: {  // a quick look to a side, a moment, back
-      F* k = add(draw(o.glance_turn_s), draw(o.glance_hold_s));
+      F* k = add({draw(o.glance_turn_s), draw(o.glance_hold_s)});
       look(k, side, o.glance_pan_from_deg, own.stand_look_pan_deg);
       if (k != nullptr) k->tilt = draw(o.glance_tilt_deg);
       break;
     }
     case AliveMove::Scan: {  // a slow scan from one side to the other
       double tilt = draw(o.scan_tilt_deg);
-      F* k = add(draw(o.scan_turn_s), draw(o.scan_hold_s));
+      F* k = add({draw(o.scan_turn_s), draw(o.scan_hold_s)});
       look(k, side, o.scan_pan_from_deg, own.stand_look_pan_deg);
       if (k != nullptr) k->tilt = tilt;
-      k = add(draw(o.scan_across_s), draw(o.scan_end_s));
+      k = add({draw(o.scan_across_s), draw(o.scan_end_s)});
       look(k, -side, o.scan_pan_from_deg, own.stand_look_pan_deg);
       if (k != nullptr) k->tilt = tilt + draw(o.scan_tilt_change_deg);
       break;
     }
     case AliveMove::Cock: {  // the head up (or down) a little to one side, held, as at a sound
-      F* k = add(draw(o.cock_turn_s), draw(o.cock_hold_s));
+      F* k = add({draw(o.cock_turn_s), draw(o.cock_hold_s)});
       look(k, side, o.cock_pan_deg[0], o.cock_pan_deg[1]);
       if (k != nullptr)
         k->tilt = rng_.random() < o.cock_up_chance ? rng_.uniform(o.cock_tilt_from_deg, own.stand_look_tilt_hi_deg)
@@ -508,58 +512,59 @@ void SmallMaker::plan_stand(const state::Body& model, AliveMove m, double scale,
     }
     case AliveMove::Tail: {  // a swish: one way, the other, a little back
       double a = draw(o.tail_deg);
-      tail_at(add(draw(o.tail_turn_s), draw(o.tail_hold_s)), side * a);
-      tail_at(add(draw(o.tail_turn_s), draw(o.tail_hold_s)), -side * a);
-      tail_at(add(draw(o.tail_turn_s), draw(o.tail_hold_s)), side * a * o.tail_last_share);
+      tail_at(add({draw(o.tail_turn_s), draw(o.tail_hold_s)}), side * a);
+      tail_at(add({draw(o.tail_turn_s), draw(o.tail_hold_s)}), -side * a);
+      tail_at(add({draw(o.tail_turn_s), draw(o.tail_hold_s)}), side * a * o.tail_last_share);
       break;
     }
     case AliveMove::Wave: {  // a slow wave, side to side, dying away
       double a = rng_.uniform(o.wave_from_deg, own.tail_side_deg);
       for (int i = 0; i < 4; i++)
-        tail_at(add(draw(o.wave_turn_s), o.wave_hold_s), (i % 2 == 0 ? side : -side) * a * (1 - o.wave_fade * i));
+        tail_at(add({draw(o.wave_turn_s), o.wave_hold_s}), (i % 2 == 0 ? side : -side) * a * (1 - o.wave_fade * i));
       break;
     }
     case AliveMove::Twitch: {  // the tail flicks: two quick small ones
       double a = draw(o.twitch_deg);
-      tail_at(add(draw(o.twitch_turn_s), o.twitch_hold_s), side * a);
-      tail_at(add(draw(o.twitch_turn_s), draw(o.twitch_rest_s)), 0);
-      tail_at(add(draw(o.twitch_turn_s), o.twitch_hold_s), side * a);
+      tail_at(add({draw(o.twitch_turn_s), o.twitch_hold_s}), side * a);
+      tail_at(add({draw(o.twitch_turn_s), draw(o.twitch_rest_s)}), 0);
+      tail_at(add({draw(o.twitch_turn_s), o.twitch_hold_s}), side * a);
       break;
     }
     case AliveMove::TailSide: {  // the tail laid to one side, held a while
-      tail_at(add(draw(o.tail_side_turn_s), draw(o.tail_side_hold_s)), side * rng_.uniform(o.tail_side_from_deg, own.tail_side_deg));
+      F* k = add({draw(o.tail_side_turn_s), draw(o.tail_side_hold_s)});
+      tail_at(k, side * rng_.uniform(o.tail_side_from_deg, own.tail_side_deg));
       break;
     }
     case AliveMove::Shift: {  // the weight onto one side's feet
-      F* k = add(draw(o.body_turn_s), draw(o.body_hold_s));
+      F* k = add({draw(o.body_turn_s), draw(o.body_hold_s)});
       if (k != nullptr) k->p = {0, side * draw(o.shift_roll_deg), 0, 0};
       break;
     }
     case AliveMove::Lean: {  // forward or back over the feet
-      F* k = add(draw(o.body_turn_s), draw(o.body_hold_s));
+      F* k = add({draw(o.body_turn_s), draw(o.body_hold_s)});
       if (k != nullptr) k->p = {side * draw(o.lean_pitch_deg), 0, 0, side * draw(o.lean_mm)};
       break;
     }
     case AliveMove::Height: {  // a little crouch, or up a little
-      F* k = add(draw(o.body_turn_s), draw(o.body_hold_s));
+      F* k = add({draw(o.body_turn_s), draw(o.body_hold_s)});
       if (k != nullptr) k->p = {0, 0, side < 0 ? -draw(o.crouch_mm) : draw(o.rise_mm), 0};
       break;
     }
     case AliveMove::Dip: {  // a shoulder dipping
-      F* k = add(draw(o.body_turn_s), draw(o.body_hold_s));
+      F* k = add({draw(o.body_turn_s), draw(o.body_hold_s)});
       if (k != nullptr) k->p = {draw(o.dip_pitch_deg), side * draw(o.dip_roll_deg), -draw(o.dip_mm), 0};
       break;
     }
     case AliveMove::Sway: {
       double a = draw(o.sway_roll_deg);
-      F* k = add(draw(o.sway_turn_s), o.sway_hold_s);
+      F* k = add({draw(o.sway_turn_s), o.sway_hold_s});
       if (k != nullptr) k->p = {0, side * a, 0, 0};
-      k = add(draw(o.sway_across_s), o.sway_hold_s);
+      k = add({draw(o.sway_across_s), o.sway_hold_s});
       if (k != nullptr) k->p = {0, -side * a, 0, 0};
       break;
     }
     default: {  // Stretch (and any other): nose down, a little lower, held
-      F* k = add(draw(o.stretch_turn_s), draw(o.stretch_hold_s));
+      F* k = add({draw(o.stretch_turn_s), draw(o.stretch_hold_s)});
       if (k != nullptr) k->p = {draw(o.stretch_pitch_deg), 0, -draw(o.stretch_mm), -draw(o.stretch_mm)};
       break;
     }
@@ -575,8 +580,8 @@ void SmallMaker::plan_stand(const state::Body& model, AliveMove m, double scale,
       swish_along(0);  // the tail with the look
     } else if (r < o.head_after_chance) {  // the tail after it
       double a = draw(o.after_deg);
-      tail_at(add(draw(o.after_turn_s), o.after_hold_s), side * a);
-      tail_at(add(draw(o.after_turn_s), o.after_hold_s), -side * a * o.after_back_share);
+      tail_at(add({draw(o.after_turn_s), o.after_hold_s}), side * a);
+      tail_at(add({draw(o.after_turn_s), o.after_hold_s}), -side * a * o.after_back_share);
     }
   } else if (rng_.random() < o.tail_look_chance) {
     look(&f[0], side, o.look_pan_from_deg, own.stand_look_pan_deg);

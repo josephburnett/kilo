@@ -11,7 +11,7 @@ from kilo.logs import flight, learning, walkrec
 from kilo.protocol import kilo_protocol as P
 from kilo.protocol import kilo_spec
 from kilo.planner.model import GAITS
-from kilo.tricks.skills import ENGINE_MOVE_VARIANTS, ENGINE_MOVES, ENGINE_SKILLS
+from kilo.tricks.skills import ENGINE_MOVES, ENGINE_SKILLS
 from built import Tape, blocks
 
 S = 1_000_000
@@ -330,11 +330,6 @@ def test_the_engine_moves_count_under_the_name_they_are_asked_for():
     assert [p.move for p in ps] == ["wash_face", "stretch"]
     new, applied, _ = B.apply(B.Table(6000, 7400, 1, {}), ps, D1)
     assert set(new.moves) == {"wash_face", "stretch"} and all(lim is not None for _, lim, _, _ in applied)
-    # every variant name is one the kernel's engine sets (engine/paw.cpp, pee.cpp, stretch.cpp)
-    engine = Path(__file__).resolve().parents[2] / "kernel" / "mind" / "engine"
-    src = "".join((engine / f).read_text() for f in ("paw.cpp", "pee.cpp", "stretch.cpp"))
-    for variant, asked in ENGINE_MOVE_VARIANTS.items():
-        assert f'"{variant}"' in src and asked in ENGINE_MOVES
 
 
 def test_the_play_carries_its_design():

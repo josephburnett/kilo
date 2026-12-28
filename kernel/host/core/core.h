@@ -288,8 +288,10 @@ struct kc_limit_says {
   int32_t thin;  // shown by few plays (limits.h Verdict::thin)
   float kgcm, asks_s;
 };
-// A move's balance by the plays of his body in its design now (limits::balance), by the spec's evidence.
-void kc_balance(const char* move, int tips, int in_a_corner, kc_limit_says* out);
+// A move's balance by the plays of his body in its design now from posture `from` (limits::balance), by the spec's evidence.
+void kc_balance(const char* move, int from, int tips, int in_a_corner, kc_limit_says* out);
+// Which move a play of this name is (tricks/model.h move_of): the name it is asked for by; *design 0: none, *known 0: no move's name.
+const char* kc_move_of(const char* played, int* design, int* known);
 void kc_limit(const kc_body* b, const float* past_s, const kc_load_row* rows, int n, kc_limit_says* out);
 
 // ---- the predictor and the rest finder

@@ -13,8 +13,11 @@
 // gave way under what more plays held are left out: it was not the load.
 // The evidence is of the body he has ([[bodies]]): what another one held or fell in is history (spec [limits] plays)
 // and no credit. Whether he keeps his balance in a move is shown by the plays of that move in its design now
-// ([designs]), so a new body or a new design starts with none and its first play is a probe; and a move refused for
-// his falls stays refused until one of the two changes: on this body, made this way, the recordings say he falls.
+// ([designs]) from the posture he is in: from sitting he throws himself up where from standing he only leans. So a new body,
+// a new design or another posture starts with none and its first play is a probe. A play the watch stopped off balance failed
+// as one he fell in did: the watch stops him where the board can no longer take the error back, and whether he would have
+// come back is not known. A move refused for its failures stays refused until the body or the design changes: on this body,
+// made this way, from there, the recordings say he does not hold it.
 #ifndef KILO_MIND_LIMITS_LIMITS_H
 #define KILO_MIND_LIMITS_LIMITS_H
 #include <stdint.h>
@@ -31,9 +34,11 @@ struct LoadRow {
   uint16_t past_cs[engine::kLoadLevels];
 };
 
+constexpr uint8_t kAnyPosture = 0xFF;
 struct BalanceRow {
   const char* move;
-  uint16_t design, held, off, fell;  // off: stopped by the watch, neither held nor fell
+  uint8_t from;                      // enum posture: he began it there; kAnyPosture: evidence that does not say
+  uint16_t design, held, off, fell;  // off: the watch stopped it, or would have: neither held nor fell
 };
 
 // The mind judges by the one its MindConfig gives (MindConfig::limits): on Kilo spec_evidence().
@@ -56,7 +61,7 @@ Evidence spec_evidence(const ModelNumbers& n = kSpec);
 struct Verdict {
   uint8_t says = KILO_LIMIT_SAYS_NONE;  // enum limit_says
   uint8_t group = 0;                    // the servos it is about (load())
-  uint16_t held = 0, gave = 0;          // the plays that held as much, that gave way under no more
+  uint16_t held = 0, gave = 0;          // the plays that held as much, that gave way under no more; of his balance: held, failed
   engine::real kgcm = 0, asks_s = 0;    // where it is furthest past what its group held: more than kgcm for asks_s
   bool refuses() const { return says == KILO_LIMIT_SAYS_UNTRIED || says == KILO_LIMIT_SAYS_FAILS; }
   // Shown by so few plays that the next can turn it ([loops.evidence] thin_plays): told, nothing goes by it.
@@ -65,10 +70,10 @@ struct Verdict {
 };
 // The servos: the worst of the groups. NONE: no group is past the first level.
 Verdict load(const Evidence& e, const engine::ServoLoad& asks, engine::real step_s);
-// The balance of `move` as `design` (0: no named move): HELD or FAILS (he fell in as many as he held, or more). Neither
-// recorded: PROBE, but where the model says he tips (tips) and not only with his centre of mass off by what it may
-// be (in_a_corner): NONE.
-Verdict balance(const Evidence& e, const char* move, uint16_t design, bool tips, bool in_a_corner);
+// The balance of `move` (tricks/model.h MoveId) as `design` (0: a move with none) from posture `from` (kAnyPosture: not known,
+// the plays from all of them): HELD, or FAILS (gave: he fell, or had to be stopped off balance). Neither recorded: PROBE, but
+// where the model says he tips (tips) and not only with his centre of mass off by what it may be (in_a_corner): NONE.
+Verdict balance(const Evidence& e, const char* move, uint16_t design, uint8_t from, bool tips, bool in_a_corner);
 
 }  // namespace limits
 }  // namespace kilo
