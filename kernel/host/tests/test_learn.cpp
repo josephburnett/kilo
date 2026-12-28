@@ -298,6 +298,7 @@ void test_what_a_play_says() {
   CHECK(outcome_of(false, false, true, false) == Outcome::Held && outcome_of(false, false, false, true) == Outcome::Replaced);
   CHECK(legs_of(KILO_WATCH_RULE_NOT_UP, Outcome::Fell) == Legs::GaveWay && legs_of(KILO_WATCH_RULE_NONE, Outcome::Held) == Legs::Held);
   CHECK(legs_of(KILO_WATCH_RULE_LOSING, Outcome::OffBalance) == Legs::None && legs_of(KILO_WATCH_RULE_NONE, Outcome::Stopped) == Legs::None);
+  CHECK(legs_of(KILO_WATCH_RULE_ROOM, Outcome::Held) == Legs::None);  // (it ran on where today's watch stops it)
 }
 
 }  // namespace

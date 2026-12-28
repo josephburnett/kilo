@@ -989,7 +989,7 @@ void test_what_draws_on_the_pack() {
   state::Reading reading;
   state::Prior prior = {};
   state::Sent sent;
-  kilo_now_activity_t activity = {};
+  state::Owner owner;
   power::PackExpected e;
   power::PackResidual r;
   uint64_t t = 1000000;
@@ -1002,7 +1002,7 @@ void test_what_draws_on_the_pack() {
       reading.t.batt_mv = (uint16_t)(8000 - through + 0.5);
       const power::PackExpected before = e;
       const power::PackResidual off = r;
-      power::pack_expect(body, reading, activity, prior, sent, sensed, before, off, &e);
+      power::pack_expect(body, reading, owner, prior, sent, sensed, before, off, &e);
       power::pack_residual(body, reading, e, &r);
     }
   };
@@ -1029,20 +1029,25 @@ void test_what_draws_on_the_pack() {
 
   // what draws: the stream's keys tell a move from a walk; asleep before all; with nothing asked, what he is
   reading.t.mode = KILO_MODE_STREAM;
-  CHECK(power::load_of(reading, activity, prior, sent, sensed) == KILO_PACK_LOAD_WALKING);
+  CHECK(power::load_of(reading, owner, prior, sent, sensed) == KILO_PACK_LOAD_WALKING);
   sent.has = true;
   sent.key.flags = 0x0F;
-  CHECK(power::load_of(reading, activity, prior, sent, sensed) == KILO_PACK_LOAD_MOVE);
-  activity.flags = KILO_ACTIVITY_FLAGS_ASLEEP;
-  CHECK(power::load_of(reading, activity, prior, sent, sensed) == KILO_PACK_LOAD_ASLEEP);
-  activity.flags = 0;
+  CHECK(power::load_of(reading, owner, prior, sent, sensed) == KILO_PACK_LOAD_MOVE);
+  const auto asleep = [&](bool on) {
+    state::Turn turn;
+    turn.r.event = KILO_TURN_EVENT_MODE, turn.r.what = KILO_ACTIVITY_ASLEEP, turn.r.flags = on ? KILO_TURN_FLAGS_ON : 0;
+    state::arbiter(body, turn, reading, kilo_now_want_t{}, &owner);
+  };
+  asleep(true);
+  CHECK(power::load_of(reading, owner, prior, sent, sensed) == KILO_PACK_LOAD_ASLEEP);
+  asleep(false);
   reading.t.mode = KILO_MODE_IDLE;
   prior.asked = KILO_ESTIMATE_CMD_REST;
-  CHECK(power::load_of(reading, activity, prior, sent, sensed) == KILO_PACK_LOAD_LYING);
+  CHECK(power::load_of(reading, owner, prior, sent, sensed) == KILO_PACK_LOAD_LYING);
   prior.asked = KILO_ESTIMATE_CMD_NONE;
-  CHECK(power::load_of(reading, activity, prior, sent, sensed) == KILO_PACK_LOAD_LYING);  // (nothing known of him)
+  CHECK(power::load_of(reading, owner, prior, sent, sensed) == KILO_PACK_LOAD_LYING);  // (nothing known of him)
   reading.t.flags = 0;
-  CHECK(power::load_of(reading, activity, prior, sent, sensed) == KILO_PACK_LOAD_LIMP);
+  CHECK(power::load_of(reading, owner, prior, sent, sensed) == KILO_PACK_LOAD_LIMP);
 }
 
 // In the Mind: recorded once a second and when what draws changes, and the stages over the recording make the same.

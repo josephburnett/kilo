@@ -16,22 +16,31 @@ posture of the trick last played (protocol 2 recordings), or nothing while a POS
 The table counts TELEMETRY, by what was asked (rows) and what the estimate says (columns), over the
 stretches where the answer can be judged: the body IDLE (or LIMP), the same posture asked for at least
 ASKED_S. "Wrong" lists each stretch where a posture was asked and the estimate named another resting state.
+
+Then how far his attitude was from the model's own for the posture he was held to be in (POSTURE_ERROR, worked out
+again here on today's model): each still stretch counts once, by its mean; a posture whose error is past what the
+estimate allows for ([loops.posture] model_error_deg) is said, for it is the model that is off, or his body has changed.
 """
 
 from __future__ import annotations
 
 import functools
+import itertools
 import sys
 from collections import Counter
 from dataclasses import dataclass, field, replace
 from pathlib import Path
 from typing import Any, Iterator
 
+import numpy as np
+
 from kilo import core
 from kilo.logs import flight, proto2, stages
 from kilo.planner.model import BodyModel
 from kilo.protocol import kilo_protocol as P
 
+UPRIGHT = ("STANDING", "SITTING", "RESTING")
+STRETCH_MIN = 25  # readings of a still stretch that counts (a second)
 ASKED_S = 3.0   # a posture counts as held once it has been the one asked for this long
 
 
@@ -79,6 +88,8 @@ class Said:
     changed: bool
     err_pitch: float    # deg, measured minus the model's for the state
     err_roll: float
+    against: str        # the state whose attitude by the model the reading is held against; UNKNOWN: none
+    off: tuple[float, float]  # deg, nose up and roll: how far it is from that
 
     @property
     def judged(self) -> bool:
@@ -131,9 +142,10 @@ def said(s: flight.Stream) -> list[Said]:
     for *_, o, _ in stages.replay(stages.records(s.rec) if told else _rebuilt(s)):
         if o is None or o.count == len(out):
             continue
-        a, (t, m) = asked[o.asked], tel[len(out)]
+        a, (t, m), e = asked[o.asked], tel[len(out)], P.RecPostureError.unpack(bytes(o.error))
         out.append(Said(t, m, o.mode, a, out[-1].asked_us if out and out[-1].asked == a else t, states[o.state],
-                        o.confidence, bool(o.changed), o.err_pitch / 16, o.err_roll / 16))
+                        o.confidence, bool(o.changed), o.err_pitch / 16, o.err_roll / 16, states[e.against],
+                        (-e.err_pitch / 16, e.err_roll / 16)))
     return out
 
 
@@ -149,8 +161,13 @@ class Table:
 
     counts: Counter = field(default_factory=Counter)  # (asked, state) -> TELEMETRY
     wrong: list[tuple[str, flight.Stream, Said, Said]] = field(default_factory=list)  # each stretch: its first, its last
+    errors: dict[str, list[tuple[float, float]]] = field(default_factory=dict)  # state -> each still stretch's mean error
 
     def add(self, name: str, s: flight.Stream, rows: list[Said]) -> None:
+        for against, still in itertools.groupby(rows, lambda r: r.against if r.judged else None):
+            off = np.array([r.off for r in still])
+            if against in UPRIGHT and len(off) >= STRETCH_MIN:
+                self.errors.setdefault(against, []).append(tuple(off.mean(0).tolist()))
         run = False
         for r in rows:
             if r.judged:
@@ -175,6 +192,14 @@ class Table:
         out += [f"  {name} {s.uptime_s(a.t_us):8.1f} s for {(b.t_us - a.t_us) / 1e6:5.1f} s: asked {a.asked}, estimate "
                 f"{a.state}, pitch {a.msg.pitch / 16:+.1f} roll {a.msg.roll / 16:+.1f} at its start"
                 for name, s, a, b in self.wrong]
+        if self.errors:
+            out.append("\nhis attitude less the model's for the posture (deg): stretches, mean, spread (sd), the farthest")
+        for state, e in self.errors.items():
+            off = np.array(e)
+            far = np.abs(off).max(0)
+            out.append(f"  {state:9s} {len(off):4d}  " + "  ".join(
+                f"{n} {m:+5.1f} sd {sd:4.1f} at most {x:4.1f}" for n, m, sd, x in zip(("nose up", "roll"), off.mean(0), off.std(0), far))
+                       + ("   <-- past the model's own error" if np.abs(off.mean(0)).max() > P.LOOP_POSTURE_MODEL_ERROR_DEG else ""))
         return "\n".join(out)
 
 

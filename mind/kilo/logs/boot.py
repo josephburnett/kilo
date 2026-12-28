@@ -98,12 +98,13 @@ def _why_stopped(s: flight.Stream, end_us: int, why: str) -> str:
     return max(cause)[1] if cause else "?"
 
 
-def trick_moves(s: flight.Stream, judged: list[tuple[watch.Play, dict[str, Any]]] | None = None) -> list[dict[str, Any]]:
+def trick_moves(s: flight.Stream, judged: list[tuple[watch.Play, dict[str, Any]]], stops: set[int]) -> list[dict[str, Any]]:
+    """stops: the plays the watch stopped (watch.stopped, the run card's)."""
     out = []
-    for p, j in judged if judged is not None else [(p, watch.judged(p)) for p in watch.plays(s)]:
+    for p, j in judged:
         hi = p.end_us if p.end_us is not None else p.t_us + 10_000_000
         row: dict[str, Any] = {"kind": "trick", "move": p.name, "t_s": round(s.uptime_s(p.t_us), 2),
-                               "ended": p.reason, "off_balance": bool(j.get("off_balance")),
+                               "ended": p.reason, "off_balance": p.t_us in stops, "would_stop": bool(j.get("off_balance")),
                                "source": j.get("source", "")}
         ax = j.get("axes")
         if ax:
@@ -256,13 +257,14 @@ def check(s: flight.Stream, history: Path | None = None) -> dict[str, Any]:
     """The whole boot's check. ``history``: a recordings folder with its index.json, whose earlier boots say
     what this boot's errors against the model were expected to be (kilo.logs.errors); None: no expectation."""
     judged = [(p, watch.judged(p)) for p in watch.plays(s)]
-    tr = trick_moves(s, judged)
+    crd = card.of_stream(s)
+    tr = trick_moves(s, judged, watch.stopped(crd))
     wk = walk_moves(s)
     moves = sorted(tr + wk + posture_moves(s), key=lambda r: r["t_s"])
     readings = learn.read_stream(s)
     lessons = learn.report(readings)
     pk = lowpack.of_stream(s)
-    return {"card": card.of_stream(s), "warnings": warnings(s), "account": account(s), "pack": None if pk is None else pk.to_dict(), "keys": keys(s), "moves": moves,
+    return {"card": crd, "warnings": warnings(s), "account": account(s), "pack": None if pk is None else pk.to_dict(), "keys": keys(s), "moves": moves,
             "table": table(moves), "learn": lessons, "errors": errors.boot_section(s, judged, readings, history)}
 
 
@@ -360,6 +362,8 @@ def format_check(c: dict[str, Any], path: str = "") -> str:
             line += " " + ", ".join(ev)
         if r.get("off_balance"):
             line += "   <<<<<<<<<< OFF BALANCE"
+        elif r.get("would_stop"):
+            line += "   (today's watch would stop it)"
         L.append(line)
     L += ["", "| move | times played | worst nose up / roll off the model (deg) | verdict | ended | note |",
           "|---|---|---|---|---|---|"]

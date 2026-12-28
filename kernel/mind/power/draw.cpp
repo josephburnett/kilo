@@ -20,10 +20,10 @@ double filtered(const ModelNumbers& n, double dt_s) {
   return share(dt_s, n.board_battery.sample_ticks * (KILO_TICK_MS / 1000.0) * ((1 << n.board_battery.filter_shift) - 0.5));
 }
 
-uint8_t load_of(const state::Reading& reading, const kilo_now_activity_t& activity, const state::Prior& prior, const state::Sent& sent,
+uint8_t load_of(const state::Reading& reading, const state::Owner& owner, const state::Prior& prior, const state::Sent& sent,
                 const state::Sensed& sensed) {
   const uint8_t mode = reading.t.mode;
-  if (activity.flags & KILO_ACTIVITY_FLAGS_ASLEEP) return KILO_PACK_LOAD_ASLEEP;
+  if (owner.asleep()) return KILO_PACK_LOAD_ASLEEP;
   if (mode == KILO_MODE_STREAM) return sent.has && (sent.key.flags & kJoints) == kJoints ? KILO_PACK_LOAD_MOVE : KILO_PACK_LOAD_WALKING;
   if (mode == KILO_MODE_FALLEN || mode == kOldTrick || mode == kOldRecovering) return KILO_PACK_LOAD_MOVE;
   if (mode == KILO_MODE_LIMP || mode == KILO_MODE_LINK_LOST || mode == KILO_MODE_BOOT || mode == KILO_MODE_LOW_BATT ||
@@ -39,7 +39,7 @@ uint8_t load_of(const state::Reading& reading, const kilo_now_activity_t& activi
   return where == KILO_POSTURE_STAND ? KILO_PACK_LOAD_STANDING : where == KILO_POSTURE_SIT ? KILO_PACK_LOAD_SITTING : KILO_PACK_LOAD_LYING;
 }
 
-void pack_expect(const state::Body& body, const state::Reading& reading, const kilo_now_activity_t& activity, const state::Prior& prior,
+void pack_expect(const state::Body& body, const state::Reading& reading, const state::Owner& owner, const state::Prior& prior,
                  const state::Sent& sent, const state::Sensed& sensed, const PackExpected& before, const PackResidual& off, PackExpected* out) {
   const ModelNumbers& n = body.numbers;
   PackExpected e;
@@ -47,7 +47,7 @@ void pack_expect(const state::Body& body, const state::Reading& reading, const k
   e.at_us = reading.at_us;
   e.tick = reading.t.tick;
   if (e.any) {
-    e.load = load_of(reading, activity, prior, sent, sensed);
+    e.load = load_of(reading, owner, prior, sent, sensed);
     const double sag = n.battery.draw.sag_mv[e.load];
     const double dt_s = before.any ? (double)(reading.at_us - before.at_us) / 1e6 : 0;
     if (!before.any || !off.any || reading.at_us < before.at_us || dt_s > n.loops.battery.lost_s) {

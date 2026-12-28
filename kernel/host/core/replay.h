@@ -7,20 +7,24 @@
 // was asked, in a recording from before PRIOR (its head and its lying are not told then).
 // The watch (play_expect, play_residual, play_judge) runs at each EXPECTED, on what it ran on: the path of the last
 // PATH and its WAYs (a walk's attitude: PLAN's), the reading of its tick, and its clock: watched().
-// The pack against the model (power/draw.h) runs with every TELEMETRY after the battery, on who has the body as ACTIVITY
-// says it (light sleep); the posture asked is PRIOR's, before PRIOR the last SET_POSTURE sent.
+// The pack against the model (power/draw.h) runs with every TELEMETRY after the battery, on who has the body (light
+// sleep); the posture asked is PRIOR's, before PRIOR the last SET_POSTURE sent.
 // The detectors of touch and of what is near (perception/percepts.h) run after the estimate, as in the mind: felt().
 // When they stand down for his own moves no record says, so a move of his may give an event Kilo did not have.
+// The arbiter runs at each TURN and each WANT, on the last reading: owner(). A recording from before TURN has its turns
+// made of what else it says (turns.h).
 // The reduced pictures are put together from their parts (a recording with their bytes: kilo.pictures rebuild) and
 // each run against the one before it: moved().
 #ifndef KILO_HOST_CORE_REPLAY_H
 #define KILO_HOST_CORE_REPLAY_H
+#include <stdio.h>
 #include <string.h>
 #include "perception/percepts.h"
 #include "power/battery.h"
 #include "power/draw.h"
 #include "proto/kilo_streams.h"
 #include "state/kilo.h"
+#include "turns.h"
 #include "watch/records.h"
 
 namespace kilo {
@@ -34,6 +38,144 @@ class Replay {
   bool feed(uint8_t kind, uint64_t t_us, const uint8_t* data, uint32_t n) {
     moved_ = false;
     felt_ = nullptr;
+    told_owner_ = ruled_ = false;
+    if (turn(kind, data, n)) return false;
+    const bool ran = take(kind, t_us, data, n);
+    if (!turns_) {
+      state::Turn t[Turns::kMost];
+      const int k = old_.of(kind, data, n, owner_, sensed_.down(), t);
+      for (int i = 0; i < k; i++) tell(t[i]);
+    }
+    return ran;
+  }
+  // The last TELEMETRY's turn, with nothing after it.
+  bool finish() {
+    if (!waiting_) return false;
+    waiting_ = false;
+    reading_ = next_;
+    said_.at_us = reading_.at_us;
+    streams::StateEstimate::run(body_, reading_, prior_, sent_, &sensed_);
+    felt_ = &percepts_.update(reading_.t, (double)reading_.at_us / 1e6, sensed_.range, sensed_.approach, sensed_.still);
+    streams::BatteryNow::run(body_, reading_, said_, &battery_);
+    state::Prior asked = prior_;
+    if (!told_) asked.asked = goal_;
+    const power::PackExpected before = pack_expected_;
+    const power::PackResidual off = pack_residual_;
+    streams::PackExpect::run(body_, reading_, owner_, asked, sent_, sensed_, before, off, &pack_expected_);
+    streams::PackResidual::run(body_, reading_, pack_expected_, &pack_residual_);
+    load_ = power::load_of(reading_, owner_, asked, sent_, sensed_);
+    return true;
+  }
+
+  const state::Reading& reading() const { return reading_; }
+  const state::Prior& prior() const { return prior_; }  // what the mind told the estimate with it
+  const state::Sensed& sensed() const { return sensed_; }
+  // Who has the body, as the arbiter has it; told(): the last record fed told it something; ruled(): what was asked in
+  // it, owner().ruling() says of it.
+  const state::Owner& owner() const { return owner_; }
+  bool told() const { return told_owner_; }
+  bool ruled() const { return ruled_; }
+  bool turns() const { return turns_; }
+  const power::Battery& battery() const { return battery_; }
+  uint8_t load() const { return load_; }  // power/draw.h load_of at reading(), on USB power too
+  const power::PackExpected& pack_expected() const { return pack_expected_; }
+  const power::PackResidual& pack_residual() const { return pack_residual_; }
+  // The events the detectors made of the reading the stages ran on with the last record fed; null: they did not run.
+  const perception::PerceptEvents* felt() const { return felt_; }
+
+  // How the picture moved, when the last record fed made one whole that has one before it; else null.
+  const vision::SelfMotionResult* moved() const { return moved_ ? &motion_ : nullptr; }
+
+  // What the watch's stages made of the reading of the last record fed, an EXPECTED; null: it was none, or its path
+  // or its reading is not in the recording. As their records.
+  struct Watched {
+    kilo_rec_expected_t e;
+    kilo_rec_residual_t r;
+    kilo_rec_judged_t j;
+  };
+  const Watched* watched() const { return watched_ ? &saw_ : nullptr; }
+
+ private:
+  void tell(const state::Turn& t) {
+    streams::Arbiter::run(body_, t, waiting_ ? next_ : reading_, want_, &owner_);
+    told_owner_ = true;
+    ruled_ = ruled_ || t.r.event == KILO_TURN_EVENT_ASKED;
+  }
+  // The arbiter's inputs; true: the record was one.
+  bool turn(uint8_t kind, const uint8_t* data, uint32_t n) {
+    state::Turn t;
+    char name[24];
+    if (kind == KILO_WALK_RECORD_START) {
+      kilo_rec_start_t s;
+      record_as(data, n, &s, &name);
+      turns_ = turns_ || s.walk_format >= 20;
+    }
+    if (kind == KILO_WALK_RECORD_TURN) {
+      turns_ = true;
+      t.name = record_as(data, n, &t.r, &name);
+    } else if (kind == KILO_WALK_RECORD_WANT) {
+      char grid[24];
+      record_as(data, n, &want_, &grid);
+      const uint32_t at = (uint32_t)(sizeof want_ + strlen(grid) + 1);  // the name comes after the grid
+      snprintf(name, sizeof name, "%.*s", (int)(n > at ? strnlen((const char*)data + at, n - at) : 0), (const char*)data + at);
+      t.name = name;
+    } else {
+      return false;
+    }
+    tell(t);
+    return true;
+  }
+
+  // The watch's inputs; true: the record was one.
+  bool watch_record(uint8_t kind, const uint8_t* data, uint32_t n) {
+    if (kind == KILO_WALK_RECORD_PATH && n >= sizeof(kilo_rec_path_t)) {
+      kilo_rec_path_t p;
+      memcpy(&p, data, sizeof p);
+      watch::begin_path(p, &path_);
+      ways_ = p.n;
+      expected_ = watch::Expected();
+      residual_ = watch::Residual();
+      if (p.flags & KILO_PATH_FLAGS_FRESH) judged_ = watch::Judged();
+      return true;
+    }
+    if (kind == KILO_WALK_RECORD_WAY && n >= sizeof(kilo_rec_way_t)) {
+      kilo_rec_way_t w;
+      memcpy(&w, data, sizeof w);
+      watch::add_way(w, &path_);
+      return true;
+    }
+    if (kind == KILO_WALK_RECORD_PLAN && n >= sizeof(kilo_walk_plan_t)) {
+      kilo_walk_plan_t p;
+      memcpy(&p, data, sizeof p);
+      if (p.sent) plan_[p.tick % kPlan] = {true, (uint16_t)p.tick, p.pitch};
+      return true;
+    }
+    if (kind != KILO_WALK_RECORD_EXPECTED || n < sizeof(kilo_rec_expected_t)) return false;
+    kilo_rec_expected_t e;
+    memcpy(&e, data, sizeof e);
+    const state::Reading& reading = waiting_ ? next_ : reading_;
+    if (path_.n == 0 || path_.n != ways_ || path_.move != e.move || reading.count == 0 || reading.t.tick != e.tick) return true;
+    if (path_.move == KILO_WATCH_MOVE_WALK) {
+      const uint16_t of = watch::plan_tick(body_, e.tick);
+      const Plan& p = plan_[of % kPlan];
+      if (!p.any || p.tick != of) return true;
+      path_.seg[0].at[watch::kPitch] = watch::walk_pitch(body_, p.pitch);
+    }
+    const watch::At at = watch::at_of(e);
+    const watch::Expected e0 = expected_;
+    const watch::Residual r0 = residual_;
+    const watch::Judged j0 = judged_;
+    streams::PlayExpect::run(body_, path_, at, reading, e0, &expected_);
+    if (!expected_.any) return true;
+    streams::PlayResidual::run(body_, at, reading, expected_, r0, &residual_);
+    streams::PlayJudge::run(body_, path_, at, reading, expected_, residual_, j0, &judged_);
+    saw_ = {watch::expected_record(path_, at, expected_), watch::residual_record(at, residual_), watch::judged_record(at, judged_)};
+    watched_ = true;
+    return true;
+  }
+
+  // What a record is to the other stages; true: they ran.
+  bool take(uint8_t kind, uint64_t t_us, const uint8_t* data, uint32_t n) {
     if (kind == KILO_WALK_RECORD_REDUCED) {
       picture(data, n);
       return false;
@@ -46,13 +188,8 @@ class Replay {
       return false;
     }
     if (kind == KILO_WALK_RECORD_STILL || kind == KILO_WALK_RECORD_RANGE || kind == KILO_WALK_RECORD_APPROACH ||
-        kind == KILO_WALK_RECORD_PACK_EXPECTED)
+        kind == KILO_WALK_RECORD_POSTURE_ERROR || kind == KILO_WALK_RECORD_PACK_EXPECTED)
       return finish();
-    if (kind == KILO_WALK_RECORD_ACTIVITY && n >= sizeof activity_next_) {  // (from the next reading on)
-      memcpy(&activity_next_, data, sizeof activity_next_);
-      if (!waiting_) activity_ = activity_next_;
-      return false;
-    }
     if (kind == KILO_WALK_RECORD_POSTURE) {
       const bool ran = finish();
       if (!told_ && n == sizeof(kilo_now_posture_t)) {  // (no PRIOR yet: the posture asked, as it was recorded)
@@ -106,97 +243,6 @@ class Replay {
     }
     return ran;
   }
-  // The last TELEMETRY's turn, with nothing after it.
-  bool finish() {
-    if (!waiting_) return false;
-    waiting_ = false;
-    reading_ = next_;
-    said_.at_us = reading_.at_us;
-    streams::StateEstimate::run(body_, reading_, prior_, sent_, &sensed_);
-    felt_ = &percepts_.update(reading_.t, (double)reading_.at_us / 1e6, sensed_.range, sensed_.approach, sensed_.still);
-    streams::BatteryNow::run(body_, reading_, said_, &battery_);
-    state::Prior asked = prior_;
-    if (!told_) asked.asked = goal_;
-    const power::PackExpected before = pack_expected_;
-    const power::PackResidual off = pack_residual_;
-    streams::PackExpect::run(body_, reading_, activity_, asked, sent_, sensed_, before, off, &pack_expected_);
-    load_ = power::load_of(reading_, activity_, asked, sent_, sensed_);
-    streams::PackResidual::run(body_, reading_, pack_expected_, &pack_residual_);
-    activity_ = activity_next_;
-    return true;
-  }
-
-  const state::Reading& reading() const { return reading_; }
-  const state::Prior& prior() const { return prior_; }  // what the mind told the estimate with it
-  const state::Sensed& sensed() const { return sensed_; }
-  const power::Battery& battery() const { return battery_; }
-  uint8_t load() const { return load_; }  // power/draw.h load_of at reading(), on USB power too
-  const power::PackExpected& pack_expected() const { return pack_expected_; }
-  const power::PackResidual& pack_residual() const { return pack_residual_; }
-  // The events the detectors made of the reading the stages ran on with the last record fed; null: they did not run.
-  const perception::PerceptEvents* felt() const { return felt_; }
-
-  // How the picture moved, when the last record fed made one whole that has one before it; else null.
-  const vision::SelfMotionResult* moved() const { return moved_ ? &motion_ : nullptr; }
-
-  // What the watch's stages made of the reading of the last record fed, an EXPECTED; null: it was none, or its path
-  // or its reading is not in the recording. As their records.
-  struct Watched {
-    kilo_rec_expected_t e;
-    kilo_rec_residual_t r;
-    kilo_rec_judged_t j;
-  };
-  const Watched* watched() const { return watched_ ? &saw_ : nullptr; }
-
- private:
-  // The watch's inputs; true: the record was one.
-  bool watch_record(uint8_t kind, const uint8_t* data, uint32_t n) {
-    if (kind == KILO_WALK_RECORD_PATH && n >= sizeof(kilo_rec_path_t)) {
-      kilo_rec_path_t p;
-      memcpy(&p, data, sizeof p);
-      watch::begin_path(p, &path_);
-      ways_ = p.n;
-      expected_ = watch::Expected();
-      residual_ = watch::Residual();
-      if (p.flags & KILO_PATH_FLAGS_FRESH) judged_ = watch::Judged();
-      return true;
-    }
-    if (kind == KILO_WALK_RECORD_WAY && n >= sizeof(kilo_rec_way_t)) {
-      kilo_rec_way_t w;
-      memcpy(&w, data, sizeof w);
-      watch::add_way(w, &path_);
-      return true;
-    }
-    if (kind == KILO_WALK_RECORD_PLAN && n >= sizeof(kilo_walk_plan_t)) {
-      kilo_walk_plan_t p;
-      memcpy(&p, data, sizeof p);
-      if (p.sent) plan_[p.tick % kPlan] = {true, (uint16_t)p.tick, p.pitch};
-      return true;
-    }
-    if (kind != KILO_WALK_RECORD_EXPECTED || n < sizeof(kilo_rec_expected_t)) return false;
-    kilo_rec_expected_t e;
-    memcpy(&e, data, sizeof e);
-    const state::Reading& reading = waiting_ ? next_ : reading_;
-    if (path_.n == 0 || path_.n != ways_ || path_.move != e.move || reading.count == 0 || reading.t.tick != e.tick) return true;
-    if (path_.move == KILO_WATCH_MOVE_WALK) {
-      const uint16_t of = watch::plan_tick(body_, e.tick);
-      const Plan& p = plan_[of % kPlan];
-      if (!p.any || p.tick != of) return true;
-      path_.seg[0].at[watch::kPitch] = watch::walk_pitch(body_, p.pitch);
-    }
-    const watch::At at = watch::at_of(e);
-    const watch::Expected e0 = expected_;
-    const watch::Residual r0 = residual_;
-    const watch::Judged j0 = judged_;
-    streams::PlayExpect::run(body_, path_, at, reading, e0, &expected_);
-    if (!expected_.any) return true;
-    streams::PlayResidual::run(body_, at, reading, expected_, r0, &residual_);
-    streams::PlayJudge::run(body_, path_, at, reading, expected_, residual_, j0, &judged_);
-    saw_ = {watch::expected_record(path_, at, expected_), watch::residual_record(at, residual_), watch::judged_record(at, judged_)};
-    watched_ = true;
-    return true;
-  }
-
   void picture(const uint8_t* data, uint32_t n) {
     kilo_rec_picture_t h;
     if (n < sizeof h) return;
@@ -219,11 +265,14 @@ class Replay {
   }
 
   state::Body body_;
+  state::Owner owner_;
+  kilo_now_want_t want_ = {};
+  Turns old_;
+  bool turns_ = false, told_owner_ = false, ruled_ = false;  // turns_: the recording has TURNs
   state::Sensed sensed_;
   power::Battery battery_;
   power::PackExpected pack_expected_;
   power::PackResidual pack_residual_;
-  kilo_now_activity_t activity_ = {}, activity_next_ = {};
   uint8_t load_ = KILO_PACK_LOAD_LIMP;
   uint8_t goal_ = KILO_ESTIMATE_CMD_NONE;  // the last SET_POSTURE's, as PRIOR has it
   perception::Percepts percepts_{body_.numbers.loops.percepts};

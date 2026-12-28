@@ -496,6 +496,7 @@ struct FakeSource : PerceptSource {
 };
 
 struct FakeEvents : record::EventLog {
+  void turn(const kilo_rec_turn_t&, const char*) override {}
   std::vector<std::string> chosen, reasons;
   void key_outcome(uint16_t, const char*, const char*, uint8_t, uint8_t, const char*) override {}
   void request(uint8_t, uint8_t, bool, uint8_t, uint8_t, uint8_t, uint32_t, const char*, const char*) override {}

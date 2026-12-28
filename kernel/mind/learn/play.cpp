@@ -17,7 +17,7 @@ Outcome outcome_of(bool fell, bool off_balance, bool done, bool replaced) {
 }
 
 Legs legs_of(uint8_t rule, Outcome o) {
-  return rule == KILO_WATCH_RULE_NOT_UP ? Legs::GaveWay : o == Outcome::Held ? Legs::Held : Legs::None;
+  return rule == KILO_WATCH_RULE_NOT_UP ? Legs::GaveWay : o == Outcome::Held && rule == KILO_WATCH_RULE_NONE ? Legs::Held : Legs::None;
 }
 
 Strength strength(const std::vector<Pull>& plays, double hold_kgcm) {

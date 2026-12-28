@@ -419,3 +419,30 @@ def test_write_is_refused_when_the_recordings_are_behind_the_table(tmp_path, mon
     assert after.since_boot == 1 and after.moves["hi"].plays == 1 and after.moves["hi"].last_boot == 2
     # both at once: refused
     assert B.main(_args(tmp_path, args.files, card_reset=1, new_pack=1)) == 2
+
+
+def test_what_each_state_draws_round_trips():
+    """[battery.draw] is written as the spec holds it, a number for each of enum pack_load, limp the reference."""
+    text = LEARNED.read_text()
+    d = kilo_spec.load(text)["battery"]["draw"]
+    was = B.Draw(d["boots"], d["seconds"], d["sag_mv"], d["sag_sd_mv"], 0.0, 0.0)
+    assert B.with_draw(text, was) == text and len(was.sag_mv) == len(B.LOADS)
+    assert was.sag_mv[P.PackLoad.LIMP] == 0
+    other = B.Draw(3, [1] * 7, [5] * 7, [1] * 7, 0.0, 0.0)
+    assert kilo_spec.load(B.with_draw(text, other))["battery"]["draw"]["sag_mv"] == [5] * 7
+
+
+def test_a_steady_boot_says_what_standing_draws():
+    """Limp, then standing, then limp: the reading falls through the board's filter by what standing draws."""
+    s = _stream(seq0=True)
+    s.frame(0, "tx", P.SetPosture(posture=int(P.Posture.STAND), transition_ticks=50))
+    mv = 8000.0
+    for k in range(2500):
+        up = 750 <= k < 1750
+        mv += ((8000 - 90 if up else 8000) - mv) * (1 - 2.718281828 ** (-0.04 / 1.55))
+        s.frame(k * 40_000, "rx", P.Telemetry(batt_mv=round(mv), mode=int(P.Mode.IDLE if up else P.Mode.LIMP),
+                                              flags=int(P.TelemetryFlags.SERVOS_POWERED) if up else 0))
+    x = B.core.struct("kl_sag_sums")()
+    B.core.lib().kl_sag_of(B.Pack.of(s.stream()).h, B.C.byref(x))
+    d = B.Draw.of({1: x})
+    assert d.sag_mv[P.PackLoad.STANDING] == pytest.approx(90, abs=2) and d.boots == 1 and d.sag_sd_mv == [0] * 7

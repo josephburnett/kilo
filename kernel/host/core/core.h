@@ -212,7 +212,8 @@ struct kc_stages_says {
   double range_mm, floor_mm;
   uint8_t approach[11];  // the APPROACH record of it (rec_approach of the spec)
   uint8_t still[3];      // ... the STILL
-  uint8_t range[8];      // ... and the RANGE
+  uint8_t range[8];      // ... the RANGE
+  uint8_t error[8];      // ... the POSTURE_ERROR
   uint8_t has_pack;              // there is a pack to read, and:
   uint8_t pack_expected[7];      // ... the PACK_EXPECTED
   uint8_t pack_residual[4];      // ... and the PACK_RESIDUAL
@@ -319,6 +320,15 @@ int kc_replay_moved(const kc_replay* r, uint8_t* motion, uint8_t* blocks);
 // 1: the record just fed was an EXPECTED, whose path and reading came before it: what the watch makes of it, as the
 // payloads of the EXPECTED, RESIDUAL and JUDGED records.
 int kc_replay_watched(const kc_replay* r, uint8_t* expected, uint8_t* residual, uint8_t* judged);
+// Who has the body as the arbiter has it after the last record fed (state/owner.h). 1: the record told it something.
+// ruled: something was asked in it, refused (why not empty: enum key_reason and the words) or not.
+struct kc_owner {
+  uint8_t holder, asker;
+  uint16_t flags;
+  uint8_t left_lying, turns, ruled, reason;  // turns: the recording says what it was told (TURN)
+  char name[24], why[80];
+};
+int kc_replay_owner(const kc_replay* r, kc_owner* out);
 // The events the detectors made of the reading the last call ran the stages on (0: it ran none, or none came): how
 // many, the first `max` of them in out. t: the mind's clock, s. (sense.cpp)
 int kc_replay_felt(const kc_replay* r, kc_percept* out, int max);

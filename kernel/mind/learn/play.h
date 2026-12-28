@@ -3,7 +3,8 @@
 // voltage and the margin a move keeps are all from here. Its numbers are [loops.plays]'s.
 //
 // A play (record/plays.h Play) counts when it began on the body and neither failed nor was refused. A fall in it is
-// kernel/host/core/falls.h's; whether he went off balance the watch's (its stop, on Kilo or run again: judged.h beside it).
+// kernel/host/core/falls.h's; whether he went off balance the watch's stop on Kilo (Play::off_balance, as the run card
+// counts them). What today's watch would have done with an old recording is only its rule (legs_of).
 #ifndef KILO_MIND_LEARN_PLAY_H
 #define KILO_MIND_LEARN_PLAY_H
 #include <stdint.h>
@@ -14,15 +15,15 @@
 namespace kilo {
 namespace learn {
 
-// How it ended, for his balance: he fell in it; the watch stopped it, or would have; it ran to its end; a newer key's move
+// How it ended, for his balance: he fell in it; the watch stopped it; it ran to its end; a newer key's move
 // took its place; a stop was asked for (a key, the guard, the behaviour, the battery), which says nothing of him.
 enum class Outcome : uint8_t { Held, OffBalance, Fell, Replaced, Stopped, kCount };
 const char* outcome_name(Outcome o);  // "held", "off balance", ...
 Outcome outcome_of(bool fell, bool off_balance, bool done, bool replaced);
 inline bool tells_balance(Outcome o) { return o == Outcome::Held || o == Outcome::OffBalance || o == Outcome::Fell; }
 
-// What it says of the servos: GaveWay: the watch's rule NOT_UP (his front feet lifted and he did not rise); Held: he was
-// where the model said to its end; None: any other stop, or a fall.
+// What it says of the servos: GaveWay: the watch's rule NOT_UP (his front feet lifted and he did not rise); Held: it ran
+// to its end and no rule of the watch, on Kilo or run again, had him off the model; None: anything else.
 enum class Legs : uint8_t { None, Held, GaveWay };
 Legs legs_of(uint8_t rule, Outcome o);  // rule: enum watch_rule, that stopped it or would have
 

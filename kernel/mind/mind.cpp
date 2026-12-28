@@ -38,7 +38,7 @@ Mind::Mind(Serial& serial, Clock& clock, Log& platform_log, Listener* listener, 
       move_watch_(clock, loop_, &recorder_),
       walker_(link_, clock, log_, kilo_.body, kilo_.now.sensed.still, move_watch_),
       player_(link_, clock, log_, kilo_.body, kilo_.now.sensed.still, move_watch_),
-      req_(link_, walker_, player_, kilo_.now.owner, log_),
+      req_(link_, walker_, player_, kilo_.now.reading, kilo_.now.want, kilo_.now.owner, loop_, log_),
       body_(*this),
       runner_(body_, personality(cfg), log_, cfg.seed),
       runner_hook_(*this),
@@ -305,12 +305,7 @@ void Mind::poll() {
   act.host_clients = listener_ != nullptr ? host_.clients() : 0;
   act.maintenance = kilo_.now.owner.maintenance();
   act.host_holds = kilo_.now.owner.laptop() && !act.maintenance;  // (in maintenance nobody poses him)
-  {  // lying in REST, powered, and no walk or trick
-    const state::Owner& a = kilo_.now.owner;
-    act.lying_rest = link_.state().has_telemetry && link_.connected() && !a.walking() &&
-                     !a.playing() &&
-                     kilo_.rest_held(clock_.now_us());
-  }
+  act.lying_rest = link_.connected() && kilo_.rest_held(clock_.now_us());
   sleep_.poll(act);
   sound_events();
   ready_step();
@@ -413,7 +408,7 @@ void Mind::judge_draw() {
   const power::PackExpected before = now.pack_expected;
   const power::PackResidual off = now.pack_residual;
   const uint32_t seq = now.reading.count;
-  loop_.run<streams::PackExpect>(seq, 0, &now.pack_expected, now.reading, now.owner.now(), prior_, now.sent, now.sensed, before, off);
+  loop_.run<streams::PackExpect>(seq, 0, &now.pack_expected, now.reading, now.owner, prior_, now.sent, now.sensed, before, off);
   loop_.run<streams::PackResidual>(seq, 0, &now.pack_residual, now.reading, now.pack_expected);
   const power::PackExpected& e = now.pack_expected;
   if (!e.any) {
@@ -711,7 +706,7 @@ void Mind::sense(const kilo_telemetry_t& t) {
   ask_posture();
   state::Prior p;
   p.asked = (uint8_t)kilo_.now.asked.now().cmd();
-  p.lying = floor_lying() ? 1 : 0;
+  p.lying = kilo_.laid_down() ? 1 : 0;
   p.head_tilt = (int16_t)d_iround(head_tilt_now() * 16);
   p.ahead_mm = (uint16_t)d_iround(guard_.ahead_mm() * 16);
   if (r.count == 1 || p.asked != prior_.asked || p.lying != prior_.lying || p.head_tilt != prior_.head_tilt ||
@@ -728,6 +723,11 @@ void Mind::sense(const kilo_telemetry_t& t) {
   const kilo_rec_range_t range = state::range_record(r, s);
   if (r.count == 1 || state::says_else(range, range_said_)) recorder_.typed(KILO_WALK_RECORD_RANGE, &range, sizeof range);
   range_said_ = range;
+  const kilo_rec_posture_error_t error = state::posture_error_record(r, s);
+  if (r.count == 1 || state::moved(error, error_said_, kilo_.body.numbers.loops.posture.error_step_deg)) {
+    recorder_.typed(KILO_WALK_RECORD_POSTURE_ERROR, &error, sizeof error);
+    error_said_ = error;
+  }
   if (s.approach.state() != came) {
     const kilo_rec_approach_t a = state::approach_record(r, s);
     recorder_.typed(KILO_WALK_RECORD_APPROACH, &a, sizeof a);
@@ -1184,7 +1184,7 @@ void Mind::metric_line(uint32_t i, char* out, uint32_t n) {
         }
         len = format(out, n, "stages: frames=%u", (unsigned)vision_->ledger().frames());
         for (uint8_t k = 0; k < streams::kStages && len < n; k++) {
-          if (streams::kLoop[k]) continue;
+          if (streams::kLoop[k] || streams::kBudgetUs[k] == 0) continue;
           const stream::Ledger::Stage& s = vision_->ledger().stage(k);
           len += format(out + len, n - len, " %s=%u over=%u skipped=%u max_us=%u", kilo_stage_name(k), (unsigned)s.runs,
                         (unsigned)s.over, (unsigned)s.skipped, (unsigned)s.max_us);
@@ -1221,14 +1221,6 @@ double Mind::head_held(int field) const {
   if (g == nullptr || g->payload[1] != KILO_HEAD_MODE_HOLD) return 0;
   int16_t v = (int16_t)(g->payload[field] | (g->payload[field + 1] << 8));
   return v == KILO_HEAD_NOT_HELD ? 0 : from_a16((double)v);
-}
-
-// Lying with the head down, for the guard (the ultrasonic reads the floor then, 54-63 mm): by what was asked
-// (Kilo::now.asked lying(): REST or LIMP, A7, light sleep, the fall reflex's REST) and no walk, or
-// the body limp by itself.
-bool Mind::floor_lying() const {
-  const state::Owner& a = kilo_.now.owner;
-  return a.limp() || (kilo_.now.asked.now().lying() && !a.walking());
 }
 
 // A key that would walk forward now (remote.h): the gait keys from standing, out of a turn in place

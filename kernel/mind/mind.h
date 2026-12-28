@@ -175,8 +175,9 @@ class Mind final : public LinkListener,
 
   LogRing& log() { return log_; }
   SerialLink& link() { return link_; }
-  engine::Walker& walker() { return walker_; }
-  tricks::TrickPlayer& player() { return player_; }
+  // (asked for a move, or stopped, through the request path alone)
+  const engine::Walker& walker() const { return walker_; }
+  const tricks::TrickPlayer& player() const { return player_; }
   const watch::Watch& move_watch() const { return move_watch_; }
   request::Requests& requests() { return req_; }
   const request::Requests& requests() const { return req_; }
@@ -404,7 +405,6 @@ class Mind final : public LinkListener,
   bool liveness(uint64_t now);
   void ir_key(const kilo_event_t& e);
   bool forward_key(const remote::Key& key) const;
-  bool floor_lying() const;
   double head_held(int field) const;  // the SET_HEAD goal's pan (2) or tilt (4) in degrees, 0 when not held
   void startle();
   void behaviour_mode(uint8_t asker = state::kNobody);  // the behaviour runner began (who asked) or stopped: told to the request path
@@ -448,6 +448,7 @@ class Mind final : public LinkListener,
   state::Prior prior_ = {};             // what the state estimate is told besides the reading, as last recorded
   kilo_rec_still_t still_said_ = {};    // ... and what it made of it (STILL, RANGE), as last recorded
   kilo_rec_range_t range_said_ = {};
+  kilo_rec_posture_error_t error_said_ = {};  // ... (POSTURE_ERROR)
   power::BoardSaid board_said_;
   uint64_t battery_at_us_ = 0;          // battery_now ran last
   uint64_t draw_said_us_ = 0;           // PACK_EXPECTED recorded last (0: none), and what drew then

@@ -62,6 +62,7 @@ struct Play {
   int32_t elapsed_ms = -1, expected_ticks = -1;
   int64_t stop_us = kNoTime;        // stopped: from here the keys are the way down, not the frames
   int64_t watch_stop_us = kNoTime;  // stopped by the watch, here
+  bool off_balance() const { return watch_stop_us != kNoTime; }  // the one count of them: stopped by the watch on Kilo
   int32_t stop_cause = -1;          // enum stop_cause
   std::string stop_why;
   int32_t landing = 0;              // it went on into the planned way down

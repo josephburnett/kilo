@@ -18,6 +18,7 @@
 #include <stdint.h>
 #include "proto/kilo_model.h"
 #include "proto/kilo_protocol.h"
+#include "state/owner.h"
 #include "state/pose.h"
 #include "state/reading.h"
 #include "state/sensed.h"
@@ -32,7 +33,7 @@ constexpr int kLoads = KILO_PACK_LOAD_MOVE + 1;
 
 // asked: the posture asked, or left in (it says how he holds himself when nothing moves him, for lying level he reads as
 // he stands); with none, what the estimate has him in.
-uint8_t load_of(const state::Reading& reading, const kilo_now_activity_t& activity, const state::Prior& prior, const state::Sent& sent,
+uint8_t load_of(const state::Reading& reading, const state::Owner& owner, const state::Prior& prior, const state::Sent& sent,
                 const state::Sensed& sensed);
 
 struct PackExpected {
@@ -49,7 +50,7 @@ struct PackResidual {
 };
 
 // before, off: what they made of the reading before.
-void pack_expect(const state::Body& body, const state::Reading& reading, const kilo_now_activity_t& activity, const state::Prior& prior,
+void pack_expect(const state::Body& body, const state::Reading& reading, const state::Owner& owner, const state::Prior& prior,
                  const state::Sent& sent, const state::Sensed& sensed, const PackExpected& before, const PackResidual& off, PackExpected* out);
 void pack_residual(const state::Body& body, const state::Reading& reading, const PackExpected& expected, PackResidual* out);
 

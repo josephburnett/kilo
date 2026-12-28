@@ -131,8 +131,7 @@ class Plays {
     const Judged j = judged(p);
     const auto& v = p.verdict;
     const int64_t fell = falls_.in(p.play_us, p.end_us);
-    const bool off = j.stopped() || (p.has_verdict && v.off_balance) || p.watch_stop_us != kNoTime;
-    const Outcome o = outcome_of(fell != kNoTime || p.reason == "FELL", off, p.end_us != kNoTime && p.reason == "DONE",
+    const Outcome o = outcome_of(fell != kNoTime || p.reason == "FELL", p.off_balance(), p.end_us != kNoTime && p.reason == "DONE",
                                  p.stop_cause == KILO_STOP_CAUSE_REPLACED);
     f.outcome = (int32_t)o;
     say(f.why, !p.stop_why.empty() ? p.stop_why : !p.why.empty() || o != Outcome::Replaced ? p.why : "replaced by a key");

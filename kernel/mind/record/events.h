@@ -23,6 +23,8 @@ class EventLog {
   // none), id the play or the maker's ticket; name what was asked, detail why it was refused.
   virtual void request(uint8_t asker, uint8_t what, bool accepted, uint8_t reason, uint8_t check, uint8_t posture,
                        uint32_t id, const char* name, const char* detail) = 0;
+  // What the arbiter is told (rec_turn; kernel/mind/state/owner.h), before it hears it; name: what is asked for or began.
+  virtual void turn(const kilo_rec_turn_t& t, const char* name) = 0;
   // Who has the body changed (state/owner.h, now_activity): granted, released or taken; name the move under way.
   virtual void activity(const kilo_now_activity_t& a, const char* name) = 0;
   // The wish changed (state/want.h, now_want): grid the key's ("laptop"), name what was asked, detail why it

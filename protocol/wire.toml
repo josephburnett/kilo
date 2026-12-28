@@ -820,7 +820,7 @@ flash_baud = 115200            # optiboot's UART rate (the link's is link.baud)
 update_max_image = 4194304     # B: the largest mind kernel UPDATE_BEGIN.image_size may give (the Circle kernel's buffer, 4 MB)
 update_chunk_max = 200         # UPDATE_DATA data bytes per frame (as FLASH_DATA)
 update_marker = "KILO-MIND-KERNEL-1"  # must be in an image UPDATE_COMMIT installs unless FORCE: the mind kernel embeds it (kernel/src/kernel.cpp), no other file does
-walk_format = 20               # WALK_DATA's bytes: flight-recorder blocks (record_block_header + records); 3: the typed records (walk_record PLAY_BEGIN..) beside the text ones; 4: REQUEST; 5: the battery's (BATTERY); 6: the posture's and the activity's (POSTURE in place of STATE, ACTIVITY); 7: the wish (WANT), a key's REPLACED, a stop's REPLACED; 8: the camera's (CAMERA); 9: the camera's frames and pictures, the stages' timing, what was shed (FRAME .. RAW, long records); 10: the watch's streams (EXPECTED, RESIDUAL, JUDGED in place of WATCH; VERDICT in place of PLAY_VERDICT), the loop's stages' times (TIMES); 11: what the state estimate was told (PRIOR), the picture's own motion (MOTION, BLOCKS); 12: what the watch was given (PATH, WAY, the hold in EXPECTED), its fitted growth in RESIDUAL; 13: nothing decided is said in words only (START, TRICK_CHOICE .. FLASH; no MARK is written); 14: a REQUEST for the end of what had the body (RELEASE) and for the self-measurement, a walk's id, the holders FROZEN and MAINTENANCE; 15: a rise that did not come (NOT_UP in JUDGED); 16: what the recorded plays say of a move (VERDICT limit); 17: whether something comes at him, or his own motion hides it (APPROACH); 18: whose body it is (START body), a get-up of his own refused because nobody has moved him yet (LEFT_LYING); 19: how still he is and how far off what is ahead of him is (STILL, RANGE), how the camera exposes and what its receiver counts (EXPOSURE, CAMERA_COUNTERS); 20: the pack against the model (PACK_EXPECTED, PACK_RESIDUAL); bump on any change
+walk_format = 21               # WALK_DATA's bytes: flight-recorder blocks (record_block_header + records); 3: the typed records (walk_record PLAY_BEGIN..) beside the text ones; 4: REQUEST; 5: the battery's (BATTERY); 6: the posture's and the activity's (POSTURE in place of STATE, ACTIVITY); 7: the wish (WANT), a key's REPLACED, a stop's REPLACED; 8: the camera's (CAMERA); 9: the camera's frames and pictures, the stages' timing, what was shed (FRAME .. RAW, long records); 10: the watch's streams (EXPECTED, RESIDUAL, JUDGED in place of WATCH; VERDICT in place of PLAY_VERDICT), the loop's stages' times (TIMES); 11: what the state estimate was told (PRIOR), the picture's own motion (MOTION, BLOCKS); 12: what the watch was given (PATH, WAY, the hold in EXPECTED), its fitted growth in RESIDUAL; 13: nothing decided is said in words only (START, TRICK_CHOICE .. FLASH; no MARK is written); 14: a REQUEST for the end of what had the body (RELEASE) and for the self-measurement, a walk's id, the holders FROZEN and MAINTENANCE; 15: a rise that did not come (NOT_UP in JUDGED); 16: what the recorded plays say of a move (VERDICT limit); 17: whether something comes at him, or his own motion hides it (APPROACH); 18: whose body it is (START body), a get-up of his own refused because nobody has moved him yet (LEFT_LYING); 19: how still he is and how far off what is ahead of him is (STILL, RANGE), how the camera exposes and what its receiver counts (EXPOSURE, CAMERA_COUNTERS); 20: what the arbiter is told (TURN), how far the attitude is from the posture's own (POSTURE_ERROR); 21: the pack against the model (PACK_EXPECTED, PACK_RESIDUAL); bump on any change
 walk_text_max = 120            # WALK_INFO text bytes
 walk_chunk_max = 200           # WALK_DATA data bytes per frame
 camera_chunk_max = 230         # CAMERA_DATA data bytes per frame: whole groups of 4 pixels (5 bytes) of GBRG10P
@@ -1023,8 +1023,10 @@ STILL = 67                     # rec_still: by which bounds he is still changed
 RANGE = 68                     # rec_range: how far off what is ahead of him is, or its zones, changed
 EXPOSURE = 69                  # rec_exposure: how the camera's sensor exposes changed
 CAMERA_COUNTERS = 70           # rec_camera_counters: what the camera's receiver has counted since the start
-PACK_EXPECTED = 71             # rec_pack_expected: what the model expects the pack to read at one TELEMETRY: once a second, and when what draws on it changes
-PACK_RESIDUAL = 72             # rec_pack_residual: that reading less it
+TURN = 71                      # rec_turn: what the arbiter was told (kernel/mind/state/owner.h): asked, given, over, a mode; what the wish says it hears from WANT
+POSTURE_ERROR = 72             # rec_posture_error: how far his attitude is from the model's for the posture he is held to be in
+PACK_EXPECTED = 140            # rec_pack_expected: what the model expects the pack to read at one TELEMETRY: once a second, and when what draws on it changes
+PACK_RESIDUAL = 141            # rec_pack_residual: that reading less it
 
 [enums.trick_choice]           # rec_trick_choice.event
 DRAWN = 0                      # the next to play
@@ -1251,6 +1253,24 @@ POSTURE = 2                    # a SET_POSTURE goal (posture: which)
 MAKE = 3                       # a move asked of the maker (id: the ticket); its play is a PLAY
 RELEASE = 4                    # what had the body has it no more (asker: whose it was; id: the PLAY's, or the grant's its request was given; reason: why)
 MEASURE = 5                    # the self-measurement
+
+[enums.turn_event]             # rec_turn.event: what the arbiter is told (kernel/mind/state/owner.h)
+ASKED = 0                      # may this move him now? It rules (the REQUEST that follows says how it came out)
+GIVEN = 1                      # what was asked began: he is the asker's (NO_GRANT: accepted, and he is nobody's for it)
+OVER = 2                       # what had him has ended (id: the play's, or the grant's)
+MODE = 3                       # a mode began (ON) or ended (what: enum activity)
+STEP = 4                       # the posture move lets him settle (ON) or moves him
+LEAVING = 5                    # the self-measurement is at its end: whoever asks next may have him
+WISH = 6                       # the wish changed: never recorded, each WANT record is one
+BOARD = 7                      # what the last TELEMETRY says of the board counts now, connected (ON) or not: recorded when that changed something
+
+[flags.turn_flags]             # rec_turn.flags
+ON = 0                         # MODE, STEP, BOARD: on
+GET_UP = 1                     # ASKED, GIVEN: the posture is the get-up's
+SMALL = 2                      # ASKED, GIVEN: a play that is one of the alive layer's small moves
+CALIB = 3                      # ASKED: the posture goal latched is the calibration pose, where the board takes no pose
+PROMISED = 4                   # ASKED: the random mode has a trick a person asked for, waiting or playing
+NO_GRANT = 5                   # GIVEN: a posture goal only latched, or a posture that waits for a trick's end
 
 [enums.request_check]          # rec_request.check: what judged the motion the request produces
 PLANNED = 0                    # planned on the model, checked for tipping and load, watched while it plays
@@ -1538,6 +1558,17 @@ fields = [
   { name = "lying", type = "u8", note = "1: lying with the head down (REST or LIMP asked and no walk, or limp by itself): what the distance sensor reads is the floor" },
   { name = "head_tilt", type = "i16", unit = "a16", note = "where the head's tilt is held, nose up +" },
   { name = "ahead_mm", type = "u16", unit = "mm", scale = 16, note = "the room ahead a forward walk needs now (kernel guard/guard.h ahead_mm)" },
+]
+
+[structs.rec_posture_error]    # 8 B: POSTURE_ERROR: with the first reading, when it is against another state, and when it moved by [loops.posture] error_step_deg
+record = "POSTURE_ERROR"
+texts = []
+fields = [
+  { name = "tick", type = "u16", note = "the TELEMETRY's" },
+  { name = "against", type = "u8", enum = "estimate_state", note = "the state whose attitude by the model is meant: the one the reading was judged to be, or when none fits the one asked; UNKNOWN: no prediction (he moves, is on his back or his end, or nothing was asked)" },
+  { name = "has_pitch", type = "u8", note = "0: on a side the model says the roll alone" },
+  { name = "err_pitch", type = "i16", unit = "a16", note = "measured less the model's, TELEMETRY's sign" },
+  { name = "err_roll", type = "i16", unit = "a16" },
 ]
 
 [structs.rec_approach]         # 11 B: APPROACH
@@ -2533,6 +2564,19 @@ fields = [
   { name = "check", type = "u8", enum = "request_check" },
   { name = "posture", type = "u8", note = "POSTURE: enum posture; else 255" },
   { name = "id", type = "u32", note = "PLAY: the player's play; MAKE: the maker's ticket; WALK, MEASURE, a planned POSTURE: the grant; RELEASE: of what; else 0" },
+]
+
+[structs.rec_turn]             # 10 B: TURN: one thing the arbiter is told
+record = "TURN"
+texts = ["name"]
+fields = [
+  { name = "event", type = "u8", enum = "turn_event" },
+  { name = "what", type = "u8", note = "ASKED, GIVEN: enum request_what; OVER: what had him, enum activity (TRICK, IDLE_MOVE: a play); MODE: which, enum activity; else 0" },
+  { name = "asker", type = "u8", note = "who (enum request_asker; 255: nobody)" },
+  { name = "check", type = "u8", enum = "request_check", note = "ASKED, GIVEN of a posture: what judged the motion" },
+  { name = "posture", type = "u8", note = "ASKED, GIVEN of a posture: enum posture; else 255" },
+  { name = "flags", type = "u8", flags = "turn_flags" },
+  { name = "id", type = "u32", note = "GIVEN of a play: the player's play; OVER: which play or grant; else 0" },
 ]
 
 [structs.host_link_stats]      # 80 B: the mind's link counters (kernel/mind/link/stats.h)

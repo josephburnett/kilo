@@ -451,7 +451,7 @@ class Maker {
       } else if (worst > 0) {
         c_.surprises.push_back(v);
       }
-      if (p.watch_stop_us != kNoTime) {
+      if (p.off_balance()) {
         kr_off o = past != nullptr ? row(p.trick, p.play_us, past) : v;
         o.t_us = at(p.watch_stop_us);
         for (const Watched& w : watch_)  // (its rule holds where the reading's numbers for it are not there)
