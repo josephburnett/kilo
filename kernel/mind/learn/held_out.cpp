@@ -1,5 +1,7 @@
 #include "learn/held_out.h"
+#include <algorithm>
 #include <map>
+#include <tuple>
 #include "limits/limits.h"
 #include "util/seeded_random.h"
 
@@ -60,40 +62,73 @@ HeldOut held_out(const std::vector<Miss>& misses) {
   return o;
 }
 
-namespace {
-// The evidence of every boot but one, laid out as the mind has it.
-struct Others {
-  std::vector<limits::LoadRow> loads;
-  std::vector<limits::BalanceRow> balance;
-  limits::Evidence e() const { return {loads.data(), (uint32_t)loads.size(), balance.data(), (uint32_t)balance.size()}; }
-};
-Others without(const std::vector<Shown>& plays, uint32_t boot) {
-  Others o;
+bool Shown::tells_loads() const {
+  bool asked = gave_group >= 0;
+  for (const auto& group : past_s) asked = asked || group[0] > 0;
+  return asked && legs != Legs::None;
+}
+
+Tally tally(const std::vector<Shown>& plays) {
+  Tally t;
   for (const Shown& p : plays) {
-    if (p.boot == boot) continue;
     for (int g = 0; g < engine::kServoGroups; g++) {
-      if (p.past_s[g][0] <= 0 || p.legs == Legs::None || (p.legs == Legs::GaveWay && g != p.gave_group)) continue;
-      limits::LoadRow r = {p.move.c_str(), (uint8_t)g, p.legs == Legs::GaveWay, 1, (uint16_t)p.boot, (uint16_t)p.boot, {}};
-      for (int l = 0; l < engine::kLoadLevels; l++) r.past_cs[l] = (uint16_t)lrint(p.past_s[g][l] * 100);
-      o.loads.push_back(r);
+      if (!p.tells_loads() || p.past_s[g][0] <= 0 || (p.legs == Legs::GaveWay && g != p.gave_group)) continue;
+      LoadTally r = {p.move, g, p.legs == Legs::GaveWay, {}, {}};
+      std::copy_n(p.past_s[g], engine::kLoadLevels, r.past_s.begin());
+      const auto like = std::find_if(t.loads.begin(), t.loads.end(), [&](const LoadTally& x) {
+        return x.move == r.move && x.group == r.group && x.gave == r.gave && x.past_s == r.past_s;
+      });
+      (like == t.loads.end() ? *t.loads.insert(like, r) : *like).boots.push_back(p.boot);
     }
     if (p.design == 0 || !tells_balance(p.outcome)) continue;
-    limits::BalanceRow* row = nullptr;
-    for (limits::BalanceRow& r : o.balance)
-      if (r.design == p.design && p.move == r.move) row = &r;
-    if (row == nullptr) o.balance.push_back({p.move.c_str(), p.design, 0, 0, 0}), row = &o.balance.back();
-    (p.outcome == Outcome::Held ? row->held : p.outcome == Outcome::Fell ? row->fell : row->off)++;
+    auto row = std::find_if(t.balance.begin(), t.balance.end(), [&](const BalanceTally& x) {
+      return x.move == p.move && x.body == p.body && x.design == p.design;
+    });
+    if (row == t.balance.end()) row = t.balance.insert(row, {p.move, p.body, p.design, 0, 0, 0, 0, 0, {}});
+    const bool held = p.outcome == Outcome::Held;
+    (held ? row->held : p.outcome == Outcome::Fell ? row->fell : row->off)++;
+    row->gave += p.legs == Legs::GaveWay;
+    if (held) row->off_deg = std::max(row->off_deg, p.off_deg);
+    row->boots.push_back(p.boot);
   }
-  return o;
+  std::sort(t.loads.begin(), t.loads.end(), [](const LoadTally& a, const LoadTally& b) {
+    return std::tie(a.group, a.past_s, a.move) < std::tie(b.group, b.past_s, b.move);
+  });
+  std::sort(t.balance.begin(), t.balance.end(), [](const BalanceTally& a, const BalanceTally& b) {
+    return std::tie(a.move, a.body, a.design) < std::tie(b.move, b.body, b.design);
+  });
+  return t;
 }
+
+namespace {
+// The evidence of every boot of a play's body but its own, laid out as the mind has it.
+struct Others {
+  Tally t;
+  std::vector<limits::LoadRow> loads;
+  std::vector<limits::BalanceRow> balance;
+  Others(const std::vector<Shown>& plays, const Shown& but) {
+    std::vector<Shown> others;
+    for (const Shown& p : plays)
+      if (p.boot != but.boot && p.body == but.body) others.push_back(p);
+    t = tally(others);
+    for (const LoadTally& r : t.loads) {
+      const uint16_t n = (uint16_t)r.boots.size();
+      loads.push_back({r.move.c_str(), (uint8_t)r.group, r.gave, n, (uint16_t)r.boots.front(), (uint16_t)r.boots.back(), {}});
+      for (int l = 0; l < engine::kLoadLevels; l++) loads.back().past_cs[l] = (uint16_t)lrint(r.past_s[(size_t)l] * 100);
+    }
+    for (const BalanceTally& r : t.balance)
+      balance.push_back({r.move.c_str(), r.design, (uint16_t)r.held, (uint16_t)r.off, (uint16_t)r.fell});
+  }
+  limits::Evidence e() const { return {loads.data(), (uint32_t)loads.size(), balance.data(), (uint32_t)balance.size()}; }
+};
 }  // namespace
 
 std::vector<int> loads_judged(const std::vector<Shown>& plays, engine::real step_s) {
   std::vector<int> says;
   for (const Shown& p : plays) {
     says.push_back(-1);
-    if (p.legs == Legs::None) continue;
-    const Others others = without(plays, p.boot);
+    if (!p.tells_loads()) continue;
+    const Others others(plays, p);
     engine::ServoLoad asks;
     for (int g = 0; g < engine::kServoGroups; g++)
       for (int l = 0; l < engine::kLoadLevels; l++) asks.past_s[g][l] = p.past_s[g][l];
@@ -107,7 +142,7 @@ std::vector<int> balance_judged(const std::vector<Shown>& plays) {
   for (const Shown& p : plays) {
     says.push_back(-1);
     if (p.design == 0 || (p.outcome != Outcome::Held && p.outcome != Outcome::Fell)) continue;
-    says.back() = limits::balance(without(plays, p.boot).e(), p.move.c_str(), p.design, false, false).says;
+    says.back() = limits::balance(Others(plays, p).e(), p.move.c_str(), p.design, false, false).says;
   }
   return says;
 }

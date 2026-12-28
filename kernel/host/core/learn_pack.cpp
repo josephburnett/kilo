@@ -5,6 +5,7 @@
 #include <algorithm>
 #include <memory>
 #include "learn.h"
+#include "learn/evidence.h"
 #include "learn/held_out.h"
 #include "learn/pack.h"
 #include "over.h"
@@ -57,16 +58,59 @@ std::vector<Shown> shown_in(const kl_shown* plays, int n) {
   for (int i = 0; i < n; i++) {
     const kl_shown& x = plays[i];
     Shown& s = all[(size_t)i];
-    s.move = x.move, s.design = (uint16_t)x.design, s.boot = x.boot, s.outcome = (Outcome)x.outcome, s.legs = (Legs)x.legs;
+    s.move = x.move, s.design = (uint16_t)x.design, s.boot = x.boot, s.body = (uint8_t)x.body, s.off_deg = x.off_deg, s.outcome = (Outcome)x.outcome, s.legs = (Legs)x.legs;
     s.gave_group = x.gave_group;
     static_assert(sizeof s.past_s == sizeof x.past_s);
     memcpy(s.past_s, x.past_s, sizeof s.past_s);
   }
   return all;
 }
+Rests rests_in(const kl_rests* x) {
+  Rests r;
+  if (x == nullptr) return r;
+  r.boots = x->boots, r.his_body = x->his_body != 0, r.tally = x->tally != 0, r.by_hand = x->by_hand != 0;
+  if (x->boots_min > 0) r.boots_min = x->boots_min;
+  r.told = x->told, r.value = x->value, r.tolerance = x->tolerance;
+  r.left_out = x->left_out, r.left_out_sd = x->left_out_sd, r.nothing = x->nothing;
+  return r;
+}
 }  // namespace
 
 extern "C" {
+
+void kl_ruled(const kl_rests* now, const kl_rests* was, int accepted, kl_ruling* o) {
+  const Ruling r = ruled(rests_in(now), rests_in(was), accepted != 0);
+  *o = {r.differs, r.enough, r.worse, r.refused, r.writes, (r.cautions & kFewBoots) != 0, (r.cautions & kNotHisBody) != 0,
+        (r.cautions & kNoBetterThanNone) != 0};
+}
+void kl_tally(const kl_shown* plays, int n, kl_load_tally* loads, int* n_loads, kl_balance_tally* balance, int* n_balance, uint32_t* boots, int cap) {
+  const Tally t = tally(shown_in(plays, n));
+  int at = 0, i = 0;
+  const auto of = [&](const std::vector<uint32_t>& theirs, int32_t* from, int32_t* many) {
+    *from = at, *many = (int32_t)theirs.size();
+    for (uint32_t b : theirs)
+      if (at++ < cap) boots[at - 1] = b;
+  };
+  *n_loads = (int)t.loads.size(), *n_balance = (int)t.balance.size();
+  for (const LoadTally& r : t.loads) {
+    if (i >= cap) break;
+    kl_load_tally& x = loads[i++];
+    x = {};
+    say(x.move, r.move);
+    x.group = r.group, x.gave = r.gave;
+    copy(x.past_s, r.past_s);
+    of(r.boots, &x.boots_at, &x.n_boots);
+  }
+  i = 0;
+  for (const BalanceTally& r : t.balance) {
+    if (i >= cap) break;
+    kl_balance_tally& x = balance[i++];
+    x = {};
+    say(x.move, r.move);
+    x.body = r.body, x.design = r.design, x.held = r.held, x.off = r.off, x.fell = r.fell, x.gave = r.gave, x.off_deg = r.off_deg;
+    of(r.boots, &x.boots_at, &x.n_boots);
+  }
+}
 
 void kl_held_out_middle(const double* boots, int n, int median, double told, kl_held_out* o) {
   *o = said(held_out(Values(boots, boots + n), median != 0 ? Middle::Median : Middle::Mean, told));

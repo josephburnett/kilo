@@ -22,7 +22,6 @@ Two kinds of number, and one rule each for what the residual does ([loops.eviden
 from __future__ import annotations
 
 import ctypes as C
-import functools
 import importlib
 import json
 import math
@@ -60,21 +59,13 @@ class Shows:
     digits: int = 1                   # it is written with
     tally: bool = False               # it says what happened, not what will
     sets: bool = True                 # the refresh may write it (else its file is kept by hand)
-    refused: bool = False             # an estimate that leaves more of the boots left out than when it was last written
+    refused: bool = False             # an estimate that got worse, and nobody took (ruled())
     leaves: dict[str, float] = field(default_factory=dict)  # left_out, left_out_sd, told, nothing (held_out.h)
-    boots_min: int = BOOTS_MIN
+    boots_min: int = 0                # 0: [loops.evidence]'s
 
     @property
     def off(self) -> float:
         return self.value - self.told
-
-    @property
-    def differs(self) -> bool:
-        return self.value is not None and abs(self.off) > self.tol
-
-    @property
-    def writable(self) -> bool:
-        return len(self.boots) >= self.boots_min
 
     @property
     def text(self) -> str:
@@ -101,11 +92,18 @@ class Shows:
         return {"now": round(sum(now) / len(now), self.digits + 1), "now_boots": len(now)} if 0 < len(now) < len(self.by_boot) else {}
 
 
-def worse(now: dict[str, Any], was: dict[str, Any] | None) -> bool:
-    """What a number leaves of the boots left out got worse since it was last written ([loops.evidence] worse_sds)."""
-    if was is None or "left_out" not in now or "left_out" not in was:
-        return False
-    return now["left_out"] > was["left_out"] + P.LOOP_EVIDENCE_WORSE_SDS * was.get("left_out_sd", 0.0)
+def ruled(e: dict[str, Any], was: dict[str, Any] | None = None, x: Shows | None = None, accepted: bool = False) -> Any:
+    """What a row of [evidence] allows and what makes little of it (kernel/mind/learn/evidence.h; a kl_ruling): ``was``: the
+    row it was last written with; ``x``: the number it is of, with the recordings' value."""
+    def rests(r: dict[str, Any], **more: Any) -> Any:
+        nan = lambda k: r.get(k, math.nan)  # noqa: E731
+        return core.struct("kl_rests")(boots=len(r["boots"]), his_body=P.BODY in r["bodies"], left_out=nan("left_out"),
+                                       left_out_sd=nan("left_out_sd"), nothing=nan("nothing"), **{"told": math.nan, "value": math.nan, **more})
+    now = rests(e) if x is None else rests(e, tally=x.tally, by_hand=not x.sets, boots_min=x.boots_min, tolerance=x.tol,
+                                           **({} if x.value is None else {"told": x.told, "value": x.value}))
+    out = core.struct("kl_ruling")()
+    core.lib().kl_ruled(C.byref(now), None if was is None else C.byref(rests(was)), accepted, C.byref(out))
+    return out
 
 
 # ---- the residual on what a number was not learned from: the library's -------------------------------------
@@ -213,9 +211,10 @@ def over_all(kept: Kept, learned: str, stages: Iterable[str] | None = None, acce
         out, more, why = _call(st.fn)(kept, learned)
         held += why
         for x in more:
-            if not worse(x.row(kept.bodies), was.get(x.number)):
+            rule = ruled(x.row(kept.bodies), was.get(x.number), x, x.number in accept)
+            x.refused = bool(rule.refused)
+            if not rule.worse:
                 continue
-            x.refused = not x.tally and x.number not in accept
             held.append(f"{x.number}: off by {x.leaves['left_out']:g} {x.unit} on a boot left out, {was[x.number]['left_out']:g} when it was last "
                         "written: WORSE" + (f"; not written (refresh --accept {x.number} takes it)" if x.refused else ""))
         if not any(x.refused for x in more if x.value is None):  # (a table the stage wrote)
@@ -231,8 +230,9 @@ def rows_of(shows: list[Shows], bodies: dict[int, int], learned: str, written: I
     for x in shows:
         if x.refused:
             continue
-        if x.value is None and x.boots or not x.differs or x.number in written:
-            out[x.number] = x.row(bodies)
+        row = x.row(bodies)
+        if x.value is None and x.boots or not ruled(row, None, x).differs or x.number in written:
+            out[x.number] = row
         elif x.number not in out:
             out[x.number] = {"by": x.by, "bodies": [], "boots": [], "n": 0, "what": x.what, "unit": x.unit}
     return out
@@ -258,19 +258,14 @@ def with_evidence(learned: str, rows: dict[str, dict[str, Any]]) -> str:
     return learned[:at] + _HEAD + "".join(f'"{k}" = {_toml(rows[k])}\n' for k in sorted(rows))
 
 
-@functools.cache
-def _bodies() -> list[int]:
-    return sorted(P.BODIES)
-
-
 def cautions(number: str, e: dict[str, Any]) -> list[str]:
     """What makes little of a learned number: told, by [loops.evidence]; nothing goes by it but the reader."""
-    out = []
-    if len(e["boots"]) < BOOTS_MIN:
+    r, out = ruled(e), []
+    if r.few_boots:
         out.append(f"it rests on {len(e['boots']) or 'no'} boot{'' if len(e['boots']) == 1 else 's'}")
-    if e["boots"] and _bodies()[-1] not in e["bodies"]:
+    if r.not_his_body:
         out.append("no boot of the body he has now is among them")
-    if "left_out" in e and "nothing" in e and e["left_out"] >= e["nothing"]:
+    if r.no_better_than_none:
         out.append(f"it tells a boot left out no better ({e['left_out']:g} {e['unit']}) than no number would ({e['nothing']:g})")
     return out
 

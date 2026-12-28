@@ -208,8 +208,28 @@ struct kl_miss {
 struct kl_shown {
   char move[48];
   uint32_t boot;
-  int32_t design, outcome, legs, gave_group;
+  int32_t body, design, outcome, legs, gave_group;
   float past_s[kKlGroups * kKlLevelsAsked];
+  double off_deg;
+};
+// The plays as the evidence the mind judges by; the boots of a row's plays are n_boots of the list from boots_at.
+struct kl_load_tally {
+  char move[48];
+  int32_t group, gave, boots_at, n_boots;
+  float past_s[kKlLevelsAsked];
+};
+struct kl_balance_tally {
+  char move[48];
+  int32_t body, design, held, off, fell, gave, boots_at, n_boots;
+  double off_deg;
+};
+// What a learned number rests on and what that allows (learn/evidence.h, whose names these are). boots_min 0: the rule's own.
+struct kl_rests {
+  int32_t boots, his_body, tally, by_hand, boots_min;
+  double told, value, tolerance, left_out, left_out_sd, nothing;
+};
+struct kl_ruling {
+  int32_t differs, enough, worse, refused, writes, few_boots, not_his_body, no_better_than_none;
 };
 // A trot's diagonal (learn/rock.h), and what they say.
 constexpr int kKlRoll = 40;
@@ -296,6 +316,9 @@ void kl_held_out_sag(const kl_sag_sums* boots, int n, const double* told, kl_hel
 void kl_held_out_misses(const kl_miss* misses, int n, kl_held_out* o);
 // Each play put to the evidence of the other boots: his balance, or with a body (its step past what was shown) his servos. What it
 // says of each (enum limit_says; -1: not judged), and whether that was wrong.
+void kl_ruled(const kl_rests* now, const kl_rests* was, int accepted, kl_ruling* o);  // was null: never written
+// How many rows of each there are; the first of them, as many as there is room for (cap: of each list).
+void kl_tally(const kl_shown* plays, int n, kl_load_tally* loads, int* n_loads, kl_balance_tally* balance, int* n_balance, uint32_t* boots, int cap);
 void kl_judged(const kl_shown* plays, int n, const void* body, int32_t* says, int32_t* wrong);
 
 // How each bound a loop goes by stands to what the loop leaves over in the recording (learn/bound.h Stands, whose names these are):

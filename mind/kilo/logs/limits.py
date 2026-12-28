@@ -44,30 +44,12 @@ _TABLES = re.compile(r"^\[limits\]\n.*?^plays = \[\n.*?^\]\n", re.M | re.S)
 
 
 @dataclass
-class Load:
-    """Plays that asked the same of a group of servos."""
-    move: str
-    group: P.ServoGroup
-    past_s: tuple[float, ...]
-    boots: list[int] = field(default_factory=list)
-
-
-@dataclass
-class Plays:
-    """How a move's plays on one body, of one design, ended."""
-    held: int = 0
-    off: int = 0
-    fell: int = 0
-    gave: int = 0
-    off_deg: float = 0.0     # the most he was off the model in one that held
-    boots: list[int] = field(default_factory=list)
-
-
-@dataclass
 class Evidence:
-    held: list[Load] = field(default_factory=list)
-    gave: list[Load] = field(default_factory=list)
-    plays: dict[tuple[str, int, int], Plays] = field(default_factory=dict)  # (move, body, design)
+    """The plays as the evidence the mind judges by (kernel/mind/learn/held_out.h Tally), each row with the boot of each of
+    its plays."""
+    held: list[dict[str, Any]] = field(default_factory=list)  # kl_load_tally: move, group, past_s, boots
+    gave: list[dict[str, Any]] = field(default_factory=list)
+    plays: list[dict[str, Any]] = field(default_factory=list)  # kl_balance_tally: move, body, design, held, off, fell, gave, off_deg, boots
 
 
 def shows(s: Any, model: Any = None, of: int = P.BODY) -> list[dict[str, Any]]:
@@ -89,50 +71,36 @@ def shows(s: Any, model: Any = None, of: int = P.BODY) -> list[dict[str, Any]]:
     return out
 
 
+def _shown(rows: dict[int, list[dict[str, Any]]], bodies: dict[int, int]) -> tuple[Any, list[tuple[int, dict[str, Any]]]]:
+    """PLAY_SHOWS of every boot as the library's kl_shown, and each one's boot and row."""
+    from kilo.logs import learn
+
+    flat = [(boot, r) for boot, plays in sorted(rows.items()) for r in plays]
+    out = (core.struct("kl_shown") * (len(flat) + 1))()
+    for x, (boot, r) in zip(out, flat):
+        x.move, x.boot, x.body, x.design, x.outcome = r["move"].encode()[:47], boot, bodies[boot], r["design"], learn.outcomes()[r["outcome"]]
+        x.legs, x.gave_group, x.off_deg = learn.LEGS.index(r["legs"]), P.ServoGroup[r["gave"]] if "gave" in r else -1, r.get("off_deg", 0.0)
+        for name, past in r.get("past_s", {}).items():
+            at = P.ServoGroup[name] * len(past)
+            x.past_s[at:at + len(past)] = past
+    return out, flat
+
+
 def tally(rows: dict[int, list[dict[str, Any]]], bodies: dict[int, int]) -> Evidence:
     """PLAY_SHOWS of every boot as the evidence the mind judges by."""
-    ev = Evidence()
-    for boot, plays in sorted(rows.items()):
-        for r in plays:
-            for name, past in r.get("past_s", {}).items():
-                if "gave" in r and name != r["gave"]:
-                    continue
-                to, load = ev.gave if "gave" in r else ev.held, (r["move"], P.ServoGroup[name], tuple(past))
-                row = next((x for x in to if (x.move, x.group, x.past_s) == load), None)
-                if row is None:
-                    to.append(row := Load(*load))
-                row.boots.append(boot)
-            if r["design"] and r["outcome"] in ("held", "lurched", "off balance", "fell"):
-                b = ev.plays.setdefault((r["move"], bodies[boot], r["design"]), Plays())
-                b.held += r["outcome"] == "held"
-                b.off += r["outcome"] in ("lurched", "off balance")
-                b.fell += r["outcome"] == "fell"
-                b.gave += r["legs"] == "gave way"
-                b.off_deg = max(b.off_deg, r.get("off_deg", 0.0) if r["outcome"] == "held" else 0.0)
-                b.boots.append(boot)
-    for loads in (ev.held, ev.gave):
-        loads.sort(key=lambda r: (r.group, r.past_s, r.move))
-    ev.plays = dict(sorted(ev.plays.items()))
+    a, flat = _shown(rows, bodies)
+    cap = (len(P.ServoGroup) + 1) * len(flat) + 1
+    loads, balance = (core.struct("kl_load_tally") * cap)(), (core.struct("kl_balance_tally") * cap)()
+    boots, n, m = (C.c_uint32 * cap)(), C.c_int(), C.c_int()
+    core.lib().kl_tally(a, len(flat), loads, C.byref(n), balance, C.byref(m), boots, cap)
+    row = lambda x: {**core.as_dict(x), "boots": boots[x.boots_at:x.boots_at + x.n_boots]}  # noqa: E731
+    ev = Evidence(plays=[row(x) for x in balance[:m.value]])
+    for x in loads[:n.value]:
+        (ev.gave if x.gave else ev.held).append({**row(x), "group": P.ServoGroup(x.group)})
     return ev
 
 
 # ---- the evidence judged by itself --------------------------------------------------------------------
-
-def _shown(rows: dict[int, list[dict[str, Any]]]) -> Any:
-    from kilo.logs import learn
-
-    T = core.struct("kl_shown")
-    flat = [(boot, r) for boot, plays in sorted(rows.items()) for r in plays]
-    out = (T * (len(flat) + 1))()
-    for x, (boot, r) in zip(out, flat):
-        x.move, x.boot, x.design, x.outcome = r["move"].encode()[:47], boot, r["design"], learn.outcomes()[r["outcome"]]
-        legs = "gave way" if "gave" in r else "held" if r.get("past_s") else "-"
-        x.legs, x.gave_group = learn.LEGS.index(legs), P.ServoGroup[r["gave"]] if "gave" in r else -1
-        for name, past in r.get("past_s", {}).items():
-            at = P.ServoGroup[name] * len(past)
-            x.past_s[at:at + len(past)] = past
-    return out, len(flat)
-
 
 @dataclass
 class Judged:
@@ -145,15 +113,10 @@ class Judged:
 
 def judged(rows: dict[int, list[dict[str, Any]]], bodies: dict[int, int], what: str) -> list[Judged]:
     """what: "loads" (his servos: the body he has) or "balance" (every body by its own plays)."""
-    out = []
-    for body in sorted(set(bodies.values())) if what == "balance" else [P.BODY]:
-        of = {b: r for b, r in rows.items() if bodies[b] == body}
-        a, n = _shown(of)
-        says, wrong = (C.c_int32 * (n + 1))(), (C.c_int32 * (n + 1))()
-        core.lib().kl_judged(a, n, engine._on(None) if what == "loads" else None, says, wrong)
-        flat = [(boot, r) for boot, plays in sorted(of.items()) for r in plays]
-        out += [Judged(boot, r, P.LimitSays(x), bool(w)) for (boot, r), x, w in zip(flat, says, wrong) if x >= 0]
-    return out
+    a, flat = _shown(rows, bodies)
+    says, wrong = (C.c_int32 * (len(flat) + 1))(), (C.c_int32 * (len(flat) + 1))()
+    core.lib().kl_judged(a, len(flat), engine._on(None) if what == "loads" else None, says, wrong)
+    return [Judged(boot, r, P.LimitSays(x), bool(w)) for (boot, r), x, w in zip(flat, says, wrong) if x >= 0]
 
 
 def learn(kept: Any, learned: str) -> tuple[str, list[Any], list[str]]:
@@ -163,8 +126,8 @@ def learn(kept: Any, learned: str) -> tuple[str, list[Any], list[str]]:
     rows, out = kept.of("PLAY_SHOWS"), []
     ev = tally(rows, kept.bodies)
     for number, what, of, boots in (
-            ("limits.load_held", "loads", "plays whose servos held or gave way", [b for r in ev.held + ev.gave for b in r.boots]),
-            ("limits.plays", "balance", "plays that ended on his feet or fell", [b for p in ev.plays.values() for b in p.boots])):
+            ("limits.load_held", "loads", "plays whose servos held or gave way", [b for r in ev.held + ev.gave for b in r["boots"]]),
+            ("limits.plays", "balance", "plays that ended on his feet or fell", [b for p in ev.plays for b in p["boots"]])):
         j = judged(rows, kept.bodies, what)
         out.append(Shows(number, "limits_learn", sorted(set(boots)), len(j), of, "of them judged wrongly", tally=True,
                          leaves={"left_out": round(sum(x.wrong for x in j) / len(j), 3)} if j else {}))
@@ -177,12 +140,12 @@ def text(ev: Evidence) -> str:
     out = ["[limits]", f"body = {P.BODY}"]
     for name, rows in (("load_held", ev.held), ("load_gave", ev.gave)):
         out.append(f"{name} = [")
-        out += [f'  {{ move = "{r.move}", group = "{r.group.name}", plays = {len(r.boots)}, first_boot = {min(r.boots)}, '
-                f"last_boot = {max(r.boots)}, past_s = [{', '.join(f'{x:.2f}' for x in r.past_s)}] }}," for r in rows]
+        out += [f'  {{ move = "{r["move"]}", group = "{r["group"].name}", plays = {len(r["boots"])}, first_boot = {min(r["boots"])}, '
+                f"last_boot = {max(r['boots'])}, past_s = [{', '.join(f'{x:.2f}' for x in r['past_s'])}] }}," for r in rows]
         out.append("]")
     out.append("plays = [")
-    out += [f'  {{ move = "{name}", body = {body}, design = {design}, held = {b.held}, off = {b.off}, fell = {b.fell}, '
-            f"gave = {b.gave}, off_deg = {b.off_deg:.1f}, first_boot = {min(b.boots)}, last_boot = {max(b.boots)} }}," for (name, body, design), b in ev.plays.items()]
+    out += [f'  {{ move = "{b["move"]}", body = {b["body"]}, design = {b["design"]}, held = {b["held"]}, off = {b["off"]}, fell = {b["fell"]}, '
+            f"gave = {b['gave']}, off_deg = {b['off_deg']:.1f}, first_boot = {min(b['boots'])}, last_boot = {max(b['boots'])} }}," for b in ev.plays]
     out.append("]")
     return "\n".join(out) + "\n"
 

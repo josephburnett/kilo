@@ -217,12 +217,14 @@ def refresh(folder: Path, write: bool = True, write_model: bool = False, cache: 
         res.stale.append("the battery table, its bounds or the limits in protocol/learned.toml are not what the recordings give")
         res.lines += [*_battery_lines(old, d.learned), *_limit_lines(old, d.learned)] or ["learned.toml: its layout changed"]
     new, written = d.learned, []
+    bodies = learning.Kept.read(d.kept).bodies
     for o in d.shows:
-        if not o.differs or o.refused:
+        rule = learning.ruled(o.row(bodies), None, o)
+        if not rule.differs or o.refused:
             continue
         line = _show_line(o)
-        if not o.writable:
-            res.held.append(line + f": measured in fewer than {o.boots_min} boots, not written")
+        if not rule.enough:
+            res.held.append(line + f": measured in fewer than {o.boots_min or learning.BOOTS_MIN} boots, not written")
             continue
         table, key = o.number.rsplit(".", 1)
         res.stale.append(f"[{table}] {key} is not what the recordings show over the boots "
@@ -231,7 +233,7 @@ def refresh(folder: Path, write: bool = True, write_model: bool = False, cache: 
         if write_model and o.sets:
             new = about_set(toml_set(new, table, key, o.text), o.number.removeprefix("model."), o.source())
             written.append(o.number)
-    rows = learning.rows_of(d.shows, learning.Kept.read(d.kept).bodies, new, written)
+    rows = learning.rows_of(d.shows, bodies, new, written)
     if rows != learning.evidence(new):
         res.stale.append("[evidence] in protocol/learned.toml is not what the learned numbers rest on")
         res.lines += [f"evidence: {k}: {r['n']} {r['what']} in {len(r['boots'])} boots" for k, r in rows.items() if learning.evidence(new).get(k) != r]

@@ -76,10 +76,11 @@ def test_a_number_that_tells_a_boot_left_out_no_better_than_none_is_told():
 
 
 def test_worse_is_by_more_than_its_own_spread():
-    was = {"left_out": 1.0, "left_out_sd": 0.3}
-    assert not learning.worse({"left_out": 1.0 + 0.3 * P.LOOP_EVIDENCE_WORSE_SDS}, was)
-    assert learning.worse({"left_out": 1.01 + 0.3 * P.LOOP_EVIDENCE_WORSE_SDS}, was)
-    assert not learning.worse({"left_out": 9.0}, None) and not learning.worse({}, was)
+    of = {"boots": [40, 41], "bodies": [2]}
+    was = {**of, "left_out": 1.0, "left_out_sd": 0.25}
+    assert not learning.ruled({**of, "left_out": 1.0 + 0.25 * P.LOOP_EVIDENCE_WORSE_SDS}, was).worse
+    assert learning.ruled({**of, "left_out": 1.01 + 0.25 * P.LOOP_EVIDENCE_WORSE_SDS}, was).worse
+    assert not learning.ruled({**of, "left_out": 9.0}).worse and not learning.ruled(of, was).worse
 
 
 @pytest.mark.parametrize("boot", (38, 44))
