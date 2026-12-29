@@ -87,26 +87,23 @@ void play_on(const Trick& t, uint8_t speed_q6, const engine::Prediction& p, watc
   for (uint8_t f = 0; f < t.n_frames; f++) l.add(f);
 }
 
-void landing_path(const Trick& t, uint8_t speed_q6, const engine::Prediction& p, uint8_t first, uint32_t at_us,
-                  watch::Path* out) {
-  Layer l = {t, speed_q6, p, at_us / us(1), -2, out};
-  l.begin(KILO_WATCH_MOVE_LANDING);
-  if (!out->predicted[kPitch]) return;
-  for (uint32_t f = first; f < t.n_frames; f++) l.add((uint8_t)f);
-}
-
-void way_back_path(const state::Moment& to, uint32_t ticks, uint8_t frame, uint32_t at_us, watch::Path* out) {
+void way_out_path(const Trick& t, const engine::WayOut& w, const engine::Prediction& p, uint32_t at_us, watch::Path* out) {
+  if (w.landing()) {
+    Layer l = {t, w.speed_q6, p, at_us / us(1), -2, out};
+    l.begin(KILO_WATCH_MOVE_LANDING);
+    if (!out->predicted[kPitch]) return;
+    for (uint32_t f = w.first; f < t.n_frames; f++) l.add((uint8_t)f);
+    return;
+  }
   *out = watch::Path();
   out->move = KILO_WATCH_MOVE_WAY_BACK;
   out->predicted[kRoll] = out->predicted[kPitch] = true;
-  out->n = 1;
-  watch::Segment& s = out->seg[0];
-  s = watch::Segment();
-  static_cast<state::Moment&>(s) = to;
-  s.frame = frame;
+  watch::Segment s;
+  static_cast<state::Moment&>(s) = w.at[0];
+  s.frame = w.frame;
   s.eased = true;
-  s.from_us = at_us;
-  s.to_us = s.end_us = at_us + us(ticks);
+  uint32_t acc = at_us / us(1);
+  lay(s, w.frames[0].dur, 0, &acc, out);
 }
 
 }  // namespace tricks

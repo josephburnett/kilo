@@ -1,11 +1,11 @@
-// stops: where a stop would take him, from each frame of a move. A stop goes on into the planned way down
-// (tricks/model.h Trick.land_to) or straight back to the end posture (tricks/player.cpp stop_stream), and either way is
-// a move of its own: it can tip him, and it asks something of his servos. So each is followed by the one predictor as
-// any move is (its five models), from the moment the model has him in at that frame, attitude and all.
+// stops: where a stop would take him, from each frame of a move. The way out of it (engine/way_out.h) is the one the
+// player sends, and it is a move of its own: it can tip him, and it asks something of his servos. So each is followed by
+// the one predictor as any move is (its five models), from the moment the model has him in there, attitude and all.
 //
-// What it finds is recorded (STOP_WAYS) and refuses nothing. A way is followed from the ends of the frames: a stop comes
-// anywhere along one, and what lies between two ends is not looked at. The player works it out while the move plays,
-// in what the pass has left over, so nothing waits for it; the laptop at once.
+// What it finds is recorded (STOP_WAYS) and refuses nothing. A stop comes anywhere along a frame: it is followed from half
+// way into each and from its end. The predictor has no time in it (engine/predict.h): how fast he is turning when the way begins
+// is not looked at. The player works it out while the move plays, in what the pass has left over, so nothing waits
+// for it; the laptop at once.
 //
 //   begin()   the move as it plays (its prediction, mirrored with it), its frames' times and landings kept
 //   next()    the next way to put to the predictor (engine/predict.h move_predict), null: all are done
@@ -14,6 +14,7 @@
 #define KILO_MIND_ENGINE_STOPS_H
 #include <stdint.h>
 #include "engine/predict.h"
+#include "engine/way_out.h"
 #include "limits/limits.h"
 
 namespace kilo {
@@ -38,20 +39,25 @@ struct StopFound {
 class StopWays {
  public:
   void begin(const tricks::Trick& t, uint8_t speed_q6, const Prediction& p, const limits::Evidence& e, const BodyModel& m);
-  void drop() { n_ = 0; f_ = 0; found_ = StopFound(); }
+  void drop() { n_ = 0; i_ = 0; ask_.trick = nullptr; found_ = StopFound(); }
   const Foresee* next();
   void took(const Prediction& p);
   const StopFound& found() const { return found_; }
 
  private:
-  bool seen(int f) const;  // an earlier frame's stop is the same way
-  uint8_t n_ = 0, end_ = 0, stop_ticks_ = 0;
-  int f_ = 0;
+  // Stop i: half way into frame i / 2, or at its end.
+  int stops() const { return 2 * n_; }
+  state::Moment at(int i) const;
+  uint8_t lands(int i) const { return t_.land_to != nullptr && t_.land_to[i / 2] < n_ ? t_.land_to[i / 2] : tricks::kNoLanding; }
+  bool seen(int i) const;  // an earlier one is the same way
+  uint8_t n_ = 0, speed_q6_ = tricks::kSpeedUnity;
+  uint32_t stop_ticks_ = 0;
+  int i_ = 0;
   const Prediction* p_ = nullptr;
-  uint8_t dur_[tricks::kMaxFrames] = {}, hold_[tricks::kMaxFrames] = {}, land_[tricks::kMaxFrames] = {};
+  tricks::Trick t_ = {};
   limits::Evidence evidence_ = {};
   real step_s_ = 0;
-  tricks::Keyframe frames_[tricks::kMaxFrames] = {};
+  WayOut out_;
   tricks::Trick way_ = {};
   Foresee ask_;
   StopFound found_;

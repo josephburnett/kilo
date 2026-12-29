@@ -76,6 +76,7 @@ void kr_say(const void* h, kr_says_t* o) {
   o->senses = r.senses();
   o->checks = r.checks();
   o->settles = r.settles();
+  o->lands = r.lands();
   o->feels = r.feels();
   o->restart_asked = !r.of<kilo_rec_restart_t>(KILO_WALK_RECORD_RESTART).empty();
 }

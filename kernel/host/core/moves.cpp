@@ -331,7 +331,7 @@ extern "C" int kr_moves(const void* h, const kr_evidence* had, const kr_load_row
       const kilo_rec_stop_ways_t w = stop_ways_record(play.run, s);
       const char* d = x == nullptr || memcmp(&f, x, sizeof f) != 0         ? "FORESEEN"
                       : y == nullptr || memcmp(&g, y, sizeof g) != 0       ? "CHECK"
-                      : z != nullptr && memcmp(&w, z, sizeof w) != 0       ? "STOP_WAYS"
+                      : r.leaves_at_once() && z != nullptr && memcmp(&w, z, sizeof w) != 0 ? "STOP_WAYS"
                                                                            : nullptr;
       o.again = d == nullptr;
       say(o.differs, d);

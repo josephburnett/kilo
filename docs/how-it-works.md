@@ -125,7 +125,12 @@ His sources are held against each other by four stages (`kernel/mind/cross/check
 watch and record and change nothing he does, but the first: when each reading of the
 board was taken, by the mind's clock (`BOARD_CLOCK`). Every reader goes by
 that time and not by when the mind read it (`state/reading.h`), a play by the
-board's tick itself, which its keys count in. A fifth stage (`cross/settle.h`) says when the
+board's tick itself, which its keys count in. A fifth (`cross/landing.h`) says when
+he came down hard from his feet (`HARD_LANDING`): the gyro had him turning faster than any
+landing he stands through, and the accelerometer felt the floor stop it. The board tells
+a fall only by an attitude past its limits, and one onto his face ends nearly level; for the run card and for what is
+counted for and against a move it is a fall like the board's own.
+A sixth stage (`cross/settle.h`) says when the
 board's attitude is to be believed: for some seconds after the board starts it is
 up to 50 degrees off while its sensor finds level (the board says so itself,
 `SETTLING`, until its accelerometer points where the attitude has up; for a recording of an
@@ -470,11 +475,17 @@ Every move takes the same path, whoever asked for it.
    agree on every trick, and the record says where: a finding that refuses
    other moves and not this one is marked. The rear-up is made with checks of
    its own (`engine/rear.h`).
-   A stop is a move too: into the planned way down, or straight back. The
-   ways a stop would take from each frame are followed like any move
-   (`engine/stops.h`) while the move plays, in what a pass of the loop has
-   left, and recorded (`STOP_WAYS`): how many tip him, and what they ask of
-   his servos. They refuse nothing.
+   A stop is a move too: into the planned way down, or straight back. It
+   begins at the first tick that can still be changed, as a walk's quick stop does, from
+   where the move has him then and on the feet he has down there; what the
+   board still holds of the move is replaced. One description of it
+   (`engine/way_out.h`) makes the keys that are sent and the ways that are
+   followed beforehand like any move (`engine/stops.h`), from half way into
+   each frame and from its end, while the move plays, in what a pass of the
+   loop has left. They are recorded (`STOP_WAYS`): how many tip him, and what
+   they ask of his servos. They refuse nothing, and they do not say how he
+   lands: the predictor has no time in it, so a stop on two feet may still
+   end hard.
    What his servos may be asked is not a typed number. It is what his
    recordings show (`[limits]`, `kernel/mind/limits/limits.h`): after every
    fetch the laptop puts the keys of every recorded play to the predictor

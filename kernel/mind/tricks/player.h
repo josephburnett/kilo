@@ -30,10 +30,11 @@
 //    the stream: the body takes the posture from where the trick left the
 //    joints), cleared again once the body has left the stream; then Done
 //    DONE. A trick that loops until stopped never gets there.
-// 4. stop() (or the watch, below): in a frame with a landing (Trick.land_to) the keys go on from the landing
-//    frame to the trick's end, then Done STOPPED; otherwise one last key, the end posture's joints with
-//    the attitude the model predicts there (spec [[postures]]), reached over the transition asked for
-//    (the trick's stop_ticks by default), then the end posture latched and Done STOPPED (result().guard
+// 4. stop() (or the watch, below): the way out of it (engine/way_out.h), from the first tick that can still be changed on
+//    (link/body_clock.h open_tick()): in a frame with a landing (Trick.land_to) the frames from there to the trick's
+//    end, otherwise straight to the end posture over the transition asked for (the trick's stop_ticks by default). A
+//    key goes out once the one before it is reached, so the body may hold one a second and more ahead: every such one is
+//    replaced by where the way out has him at its tick. Then the end posture latched and Done STOPPED (result().guard
 //    says which guard). A get-up (FALL_OK) stops with the end posture at once (the board's change). EVENT FELL: Done FELL (the fall reflex has the
 //    joints). The stream ended by someone else (EVENT STREAM_STOPPED, an
 //    epoch change, the body leaving mode STREAM): Done PREEMPTED. POSE
@@ -43,7 +44,7 @@
 //
 // While it plays, every TELEMETRY goes to the watch (watch/watch.h) with the path the model predicts (tricks/path.h),
 // and the player does what the watch says (enum watch_action):
-//   HOLD   no further key goes out (the body finishes the keys it has, at most the look-ahead, and holds that
+//   HOLD   no further key goes out (the body finishes the keys it has, the move it is on to its end, and holds that
 //          pose); the watch's clock runs on to that last key and stops there;
 //   GO_ON  the keys go on, each that much later;
 //   STOP   he is off balance: result().off_balance, and the trick stops as by 4.
@@ -68,6 +69,7 @@
 #include "engine/check.h"
 #include "engine/predict.h"
 #include "engine/stops.h"
+#include "engine/way_out.h"
 #include "engine/walker.h"
 #include "limits/limits.h"
 #include "request/ends.h"
@@ -182,11 +184,11 @@ class TrickPlayer {
   // Who hears that a play is over (the request path, which granted it the body).
   void set_ends(request::MoveEnds* ends) { ends_ = ends; }
   bool busy() const { return step_ != Step::Idle; }
-  // Stopped, on its way back: the last key (the end posture, its predicted attitude) is out, not reached.
-  bool stopping() const { return stopping_ && step_ == Step::Playing; }
+  // Stopped, on its way straight back to the end posture, not there yet.
+  bool stopping() const { return stopped() && !out_.landing(); }
   // Stopped (a guard, a key): on the planned way down (a landing) or on the way back to the end posture;
   // the keys after it no longer follow the frames' times from the play.
-  bool stopped() const { return (landing_ || stopping_) && step_ == Step::Playing; }
+  bool stopped() const { return leaving_ && step_ == Step::Playing; }
   const PlayResult& result() const { return result_; }
   // The play before the last start() (a play that ended and a new one started in the same loop pass: how
   // the first ended).
@@ -207,9 +209,9 @@ class TrickPlayer {
   uint32_t keys_sent() const { return sent_; }
   // Stopped on the planned way down (Trick.land_to): the frame playing then and the one it goes on from.
   bool landing(uint8_t* from, uint8_t* to) const {
-    *from = land_from_;
-    *to = land_to_;
-    return landing_;
+    *from = out_.frame;
+    *to = out_.first;
+    return leaving_ && out_.landing();
   }
 
  private:
@@ -226,8 +228,10 @@ class TrickPlayer {
 
   bool begin(uint64_t now);
   bool send_key(const TrickKey& k, bool last);
+  // Where the model has him at the end of frame `f`, as its key says it.
+  state::Moment key_moment(uint8_t f) const;
   // The key that has him in `m` at body tick `tick`, sent and kept; false: the link did not take it.
-  bool send_moment(const state::Moment& m, int64_t tick, uint8_t flags);
+  bool send_moment(const state::Moment& m, int64_t tick, uint8_t flags, uint8_t frame);
   void end_posture(uint8_t ticks);
   void fail(const char* why);
   void ended(uint8_t reason, uint64_t now);  // the stream is over: Ending (or Done at once for FELL, PREEMPTED)
@@ -283,10 +287,15 @@ class TrickPlayer {
   static constexpr int kCacheSize = 6;
   Cached cache_[kCacheSize] = {};
   uint8_t cache_next_ = 0;
-  bool land();
-  bool landing_ = false;   // stopped: on the trick's planned way down (Trick.land_to)
-  uint8_t land_from_ = 0, land_to_ = 0;
-  bool stopping_ = false;  // stopped: the last key, the end posture with its predicted attitude, sent
+  // A stop (ticks: the straight way back's): out of what plays, the one way every stop goes.
+  void leave(uint32_t ticks, uint64_t now);
+  void send_way(int64_t cur);
+  bool leaving_ = false;    // stopped: on the way out
+  engine::WayOut out_;
+  engine::WayKey way_[engine::kMostWayKeys] = {};
+  int way_n_ = 0, way_i_ = 0;  // its keys, those sent
+  int64_t way_at_ = 0;         // the tick it begins at
+  int64_t queued_to_ = 0;      // the last tick the body holds a key of the move for
   // the watch: a reading to it and what it says done; its clock (us since the play, less the holds), the hold
   void watch_reading(const kilo_telemetry_t& t, int64_t tick, uint64_t now, int64_t cur);
   uint32_t watch_clock(uint64_t play_us) const;
@@ -303,14 +312,12 @@ class TrickPlayer {
   bool holding_ = false;
   uint64_t hold_at_ = 0;  // (since the play's first tick, us)
   uint64_t held_us_ = 0;
-  void stop_stream(uint8_t ticks, uint64_t now);
-  void cancel_queued(int64_t cur);  // the keys queued on the body, not reached: replaced by the last reached
   struct Sent {
     int64_t tick;
     state::Moment m;  // as sent (its attitude cut to what POSE carries)
-    uint8_t flags;
+    uint8_t flags, frame;
   };
-  static constexpr uint32_t kRing = 8;
+  static constexpr uint32_t kRing = engine::kMostQueued;
   Sent ring_[kRing] = {};
   uint32_t ring_n_ = 0;
   // the gates (model.h TrickGate): the next one, its state, and how far the keys after it were pushed back
