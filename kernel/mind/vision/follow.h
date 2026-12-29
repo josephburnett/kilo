@@ -8,7 +8,9 @@
 //      from there by what the track itself did beyond the turn in the picture before: a near thing he walks past
 //      goes on as it went. When the gyro or the head's keys do not say how he turned (none heard, a gap), the
 //      picture's own motion stands in (MOTION of the same two pictures); when that cannot be used either, the place
-//      it had.
+//      it had. A track that is not found where the gyro has it is looked for once more where the picture's own
+//      motion has it, when that is another place: the lens's scale and the delays between the gyro, the head and the
+//      camera are not measured, and in a fast turn a wrong one of them puts every track pixels off.
 //   2. Search. The track's look, a patch kept from when it began, turned by how far the picture has rolled since
 //      (the gyro's sum: no orientation is worked out from the picture), is held against the picture at every
 //      `search_step_px` within `search_px` of the predicted place (`search_new_px` for a track begun in the picture
@@ -87,7 +89,7 @@ struct Followed {
   bool shared_any = false;
   Shared shared = {};
   uint8_t both = 0;       // how many those were
-  int16_t off_x = 0, off_y = 0;  // where they are, less where the turn has them: the mean over those not marked, 1/256 px
+  int16_t off_x = 0, off_y = 0;  // where they are, less where the turn has them: the middle one of them, 1/256 px
   Kept kept[Tracks::kMost];
 };
 

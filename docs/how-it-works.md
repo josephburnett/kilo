@@ -1060,7 +1060,10 @@ once a picture.
   keys say the point should now be, and on from there by what the track
   itself did beyond the turn in the picture before, as a near thing he
   walks past goes on as it went. When the gyro does not say, the picture's
-  own motion (`MOTION`) stands in. The look, turned by how far the gyro
+  own motion (`MOTION`) stands in; and a track not found where the gyro
+  has it is looked for once more where `MOTION` has it, since the lens's
+  scale and the delays between gyro, head and camera are not measured
+  yet. The look, turned by how far the gyro
   says the picture has rolled since it was taken, is held against the
   picture there by the measure the blocks of `self_motion` have, and
   placed to a fraction of a pixel by the same code. A match under the

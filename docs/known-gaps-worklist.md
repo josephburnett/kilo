@@ -791,14 +791,12 @@ Where the code is not yet one path, one model and one stream.
     - To close: `took_us` and the changes in the first boot with the camera;
       the lag that best explains the pictures' brightness, in the model.
 
-63. **Sight's budgets and picture size are not set from what was measured.**
-    - Gap: `half` has not run on Kilo: it may take 6 ms, and by the bench takes what `reduce` does. On Kilo `reduce` takes 1.3 ms of the 12 it may and `raw_pack`
-      5.9 of 20 (boots 44 and 51), and `self_motion` 9.5 of 15 (51), at 16 frames a second; the budgets are still
-      the first guesses. The reduced picture's 80x60 was chosen from the
-      card's speed on its bench, not with pictures going to it.
-    - Why: a budget far above the time spent notices nothing.
-    - To close: the budgets set near the worst time seen; `kilo.logs
-      pictures` for the card, and `loops.sight.picture_bin` 4 if it has
+63. **The reduced picture's size is not set from what was measured.**
+    - Gap: the reduced picture's 80x60 was chosen from the card's speed on its bench, not with pictures going to it. (The
+      budgets of `reduce`, `self_motion` and `raw_pack` are their worst times in boots 51 and 52, 1.3, 9.5 and 6.0 ms, and
+      three tenths more; those of `half`, `points` and `follow` are item 471.)
+    - Why: a finer picture may give a better motion, if there is time and room for it.
+    - To close: `kilo.logs pictures` for the card, and `loops.sight.picture_bin` 4 if it has
       room for finer pictures and `self_motion` time for them.
 
 64. **A card fetched only over the network fills up.**
@@ -1336,7 +1334,7 @@ Where the code is not yet one path, one model and one stream.
     - Gap: the budgets of three of the mind's stages and of three of the board's steps are set
       from boot 51 (the worst run and three tenths more); the others are
       chosen (`python -m kilo.numbers stages`, `board_stages`), many ten times what they took there
-      (`kilo.logs stages` on it). Sight's are item 63.
+      (`kilo.logs stages` on it). Sight's are item 471.
     - Why: a budget far above the time spent notices nothing, one below it
       drops work.
     - To close: `TIMES` and `BOARD_TIMES` of one more boot of this build, and
@@ -1785,7 +1783,9 @@ Where the code is not yet one path, one model and one stream.
     - Gap: boots 51 and 52, pictures against the one before that can be used: where the two say 0.5 to 1 degree the picture's x moves 1.58 and 1.22 pixels a degree
       (the lens's length says 1.40 at the middle, 1.5 for the whole picture), where they say 2 to 4 degrees 0.93 and 1.30, where 4 to 9 0.49 (51). A made
       pan of 2.7 degrees a picture, blurred, noisy and a row at a time, gives 1.49, so it is not the stage alone.
-    - Why: `follow` looks for a point where the gyro and the head say it is: in a fast turn it looks in the wrong place.
+    - Why: `follow` looks for a point where the gyro and the head say it is: in a fast turn it looks in the wrong place first,
+      and finds the point only where `MOTION` has it (on a made pan with the lens told a third too long, 97 % of tracks stay
+      right to half a pixel; `TRACKS_RESIDUAL` turn_x, turn_y say how far the two places lie apart).
     - To close: the same split by who turned (the head's keys, the body's gyro) over the next boots: the head lags its keys more than
       `model.servo_lag_ms` and servo_tau_ms say, or a picture's stamp is later than its light by more than its rows and its exposure.
 
@@ -1819,8 +1819,13 @@ Where the code is not yet one path, one model and one stream.
 
 471. **The time points and follow take on Kilo is worked out, not measured.**
     - Gap: their budgets are their times on the server over a made walk, times what `self_motion` takes on Kilo over what it
-      takes on the server (`kernel/host/tests/bench_points.cpp`). The Pi's cache and its memory are not the server's, and the
-      two stages touch 77 KB a picture where `self_motion` touches 5.
+      takes on the server (`kernel/host/tests/bench_points.cpp`: 13 to 19 times, by how busy the server was). So worked out, at worst `half`
+      takes 2.6 ms, `points` 6.0 and `follow` 16.3; their budgets are 6, 8 and 20. The Pi's cache and its memory are not the server's, and the
+      two stages touch 77 KB a picture where `self_motion` touches 5. With `reduce` (2), `self_motion` (12) and the two
+      checks the budgets come to 49 ms of a picture's 61.7, and to 57 in the one picture in 75 that is also packed whole.
+      When time is short the stage that could not end before the next picture is left out and says so (`TIMING`): the
+      whole frame first, then `follow` (its tracks are carried on by the turn), then `points`. What bounds their work is
+      `[model.points]` cells_most and `[model.follow]` tracks_most.
     - Why: sight's stages share one picture's 61.7 ms; one that runs over is left out of the next picture.
     - To close: `TIMING` of `half`, `points` and `follow` in the first boot that runs them (`kilo.logs pictures`), and the
       budgets, `cells_most` and `tracks_most` set from it.

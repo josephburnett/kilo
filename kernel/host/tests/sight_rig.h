@@ -15,6 +15,7 @@
 #include "tests/mind_rig.h"
 #include "vision/follow.h"
 #include "vision/points.h"
+#include "vision/stages.h"
 
 namespace sight {
 
@@ -24,14 +25,7 @@ using kilo::vision::Points;
 using kilo::vision::Working;
 
 // The working picture of a frame.
-inline void working_of(const state::Body&, const camera::Frame& f, Working* out) {
-  out->seq = f.seq, out->t_us = f.t_us;
-  out->width = (uint16_t)(f.width / 2), out->height = (uint16_t)(f.height / 2);
-  for (uint32_t y = 0; y < out->height; y++) {
-    const uint16_t *a = f.pixels + 2 * y * f.stride, *b = a + f.stride;
-    for (uint32_t x = 0; x < out->width; x++) out->px[y * out->width + x] = (uint8_t)((a[2 * x] + a[2 * x + 1] + b[2 * x] + b[2 * x + 1]) >> 4);
-  }
-}
+inline void working_of(const state::Body& body, const camera::Frame& f, Working* out) { kilo::vision::half(body, f, out); }
 
 // How the sensor exposes, as EXPOSURE has it, for so many ms of light.
 inline camera::Exposure exposed(double ms) {
@@ -88,6 +82,7 @@ struct Front {
   std::unique_ptr<Replay> replay;
   double exposure_ms = 0;
   bool gyro = true;  // false: follow is told nothing of the body
+  const state::Body* wrong = nullptr;  // the stages go by this model in place of the one the run was made with
   // After each picture: the working picture, its points and tracks.
   std::function<void(uint32_t seq, const Working&, const Points&, const Followed&)> each;
   Followed followed;
@@ -111,6 +106,7 @@ struct Front {
     const state::Sent unsent;
     uint32_t seq = 0;
     motion = {};
+    const state::Body& body = wrong != nullptr ? *wrong : this->body;
     for (const made::Record& r : m.run->records()) {
       while (seq < m.scene->frames() && seq < most && (int64_t)m.scene->t_us(seq + 1) <= r.t_us) {
         seq++;

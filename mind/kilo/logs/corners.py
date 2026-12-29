@@ -5,8 +5,9 @@ a recording, by the mind's own code (kernel/host/core/core.h kc_frame_points: th
 
 A recording holds one whole frame in [loops.sight] raw_every_s, so no two working pictures in a row: what can be said of
 his own pictures is how many corners one holds, how they are spread over the grid's squares, and, of two frames with
-nothing moving between them, how many corners of the first are found again in the second and how near. Every square is
-asked (`cells_most` is set past their number), as when he has no tracks yet.
+nothing moving between them, how many corners of the first are found again in the second and how near, and how much a
+pixel of the working picture differs between the two: its noise. Every square is asked (`cells_most` is set past
+their number), as when he has no tracks yet.
 
 The pictures come from the store outside the repository (kilo.pictures); nothing of them is written anywhere.
 """

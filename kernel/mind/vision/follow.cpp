@@ -154,6 +154,18 @@ bool can_begin(const Working& p, const View& view, int32_t x, int32_t y) {
          view.clear({cx - kHalfPatch, cy - kHalfPatch, cx + kHalfPatch + 1, cy + kHalfPatch + 1});
 }
 
+// The middle one of n values (they are put in order), held within 16 bits.
+int32_t middle(int32_t* v, int n) {
+  for (int i = 1; i < n; ++i) {
+    const int32_t x = v[i];
+    int j = i;
+    for (; j > 0 && v[j - 1] > x; --j) v[j] = v[j - 1];
+    v[j] = x;
+  }
+  const int32_t mid = v[n / 2];
+  return mid < -32767 ? -32767 : mid > 32767 ? 32767 : mid;
+}
+
 int64_t apart2(const Kept& a, int32_t x, int32_t y) {
   const int64_t dx = a.x - x, dy = a.y - y;
   return dx * dx + dy * dy;
@@ -190,7 +202,8 @@ void follow(const state::Body& body, const Working& picture, const Points& point
   if (!f.turn_known) way[0] = way[1] = way[2] = 0;
   for (int k = 0; k < 3; ++k) f.turn[k] = (int16_t)d_iround(d_clamp(way[k] * 256, -32767, 32767));
   const SelfMotion& m = motion.motion;
-  f.by_motion = !first && !f.turn_known && m.seq == picture.seq && m.before == f.seq && m.quality != 0;
+  const bool moved_known = !first && m.seq == picture.seq && m.before == f.seq && m.quality != 0;
+  f.by_motion = !f.turn_known && moved_known;
   f.roll += f.turn_known ? f.turn[2] : f.by_motion ? m.roll : 0;
   f.t_us = picture.t_us;
   f.seq = picture.seq;
@@ -199,11 +212,14 @@ void follow(const state::Body& body, const Working& picture, const Points& point
   const double rad = (double)planner::radians((planner::real)(m.roll / 256.0));
   const double mc = (double)planner::m_cos((planner::real)rad), ms = (double)planner::m_sin((planner::real)rad);
   const int32_t mid_x = picture.width * kSubPx / 2, mid_y = picture.height * kSubPx / 2;
+  const auto by_picture = [&](int32_t x0, int32_t y0, int32_t* rx, int32_t* ry) {
+    const double x = x0 - mid_x, y = y0 - mid_y;
+    *rx = mid_x + d_iround(mc * x - ms * y) + m.shift_x * by;
+    *ry = mid_y + d_iround(ms * x + mc * y) + m.shift_y * by;
+  };
   const auto turned = [&](const Kept& k, int32_t* rx, int32_t* ry) {
     if (f.by_motion) {
-      const double x = k.x - mid_x, y = k.y - mid_y;
-      *rx = mid_x + d_iround(mc * x - ms * y) + m.shift_x * by;
-      *ry = mid_y + d_iround(ms * x + mc * y) + m.shift_y * by;
+      by_picture(k.x, k.y, rx, ry);
       return true;
     }
     double nx, ny, tx, ty;
@@ -212,8 +228,8 @@ void follow(const state::Body& body, const Working& picture, const Points& point
   };
 
   // Each track: where the turn has it, where it is.
-  int64_t off_x = 0, off_y = 0;
-  int unmarked = 0;
+  int32_t off_x[Tracks::kMost], off_y[Tracks::kMost];
+  int offs = 0;
   bool was[Tracks::kMost];
   for (int i = 0; i < f.n; ++i) {
     Kept& k = f.kept[i];
@@ -231,7 +247,15 @@ void follow(const state::Body& body, const Working& picture, const Points& point
     const bool told = f.turn_known || f.by_motion;
     const int reach = told && (k.age == 0 || !was_seen) ? set.search_new : set.search;
     Found at;
-    if (out.say != TracksSay::OK || !find(set, picture, view, k, f.roll, px, py, reach, &at)) {
+    bool found = out.say == TracksSay::OK && find(set, picture, view, k, f.roll, px, py, reach, &at);
+    if (!found && out.say == TracksSay::OK && f.turn_known && moved_known) {
+      // Not where the gyro and the head have it: where the picture's own motion has it, when that is another place. (The
+      // lens's scale, the head's delay and the picture's own are not measured: in a fast turn the two are pixels apart.)
+      int32_t mx, my;
+      by_picture(k.was_x, k.was_y, &mx, &my);
+      if (abs_i(mx - px) > kSubPx || abs_i(my - py) > kSubPx) found = find(set, picture, view, k, f.roll, mx, my, set.search, &at);
+    }
+    if (!found) {
       // not seen: carried on by the turn; gone once that takes it out of the picture or it was not seen too often
       k.x = rx, k.y = ry;
       const int cx = rx >> 8, cy = ry >> 8;
@@ -247,13 +271,13 @@ void follow(const state::Body& body, const Working& picture, const Points& point
     if (k.age < 255) ++k.age;
     k.lost = 0;
     k.moved = f.turn_known && (abs_i(k.own_x) > set.own || abs_i(k.own_y) > set.own);
-    if (f.turn_known && !k.moved) off_x += k.own_x, off_y += k.own_y, ++unmarked;
+    if (f.turn_known && was_seen) off_x[offs] = k.own_x, off_y[offs++] = k.own_y;
     if (at.cost > set.refresh_cost && can_begin(picture, view, k.x, k.y)) {
       take_look(picture, k.x, k.y, k.look);
       k.roll = f.roll;
     }
   }
-  if (unmarked > 0) f.off_x = int16_t(div_round(off_x, unmarked)), f.off_y = int16_t(div_round(off_y, unmarked));
+  if (offs > 0) f.off_x = int16_t(middle(off_x, offs)), f.off_y = int16_t(middle(off_y, offs));
   // Two that have come to one place: the younger goes.
   for (int i = 0; i < f.n; ++i)
     for (int j = i + 1; j < f.n; ++j) {
@@ -412,7 +436,8 @@ bool describe(const Working& p, uint16_t x, uint16_t y, double upright_deg, uint
 
 int described_apart(const uint8_t a[kDescribed], const uint8_t b[kDescribed]) {
   int n = 0;
-  for (int i = 0; i < kDescribed; ++i) n += __builtin_popcount(uint8_t(a[i] ^ b[i]));
+  for (int i = 0; i < kDescribed; ++i)
+    for (uint8_t v = uint8_t(a[i] ^ b[i]); v != 0; v = uint8_t(v & (v - 1))) ++n;  // each bit set, counted off
   return n;
 }
 

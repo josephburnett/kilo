@@ -3196,7 +3196,7 @@ fields = [
   { name = "x", type = "i16", unit = "px/256", note = "of the reduced picture, as MOTION's: the tracks' shared shift less its shift (flags MOTION)" },
   { name = "y", type = "i16", unit = "px/256" },
   { name = "roll", type = "i16", unit = "deg/256" },
-  { name = "turn_x", type = "i16", unit = "px/256", note = "of the working picture: where the tracks are less where the gyro, the head and the lens have them, the mean over those not marked (flags TURN)" },
+  { name = "turn_x", type = "i16", unit = "px/256", note = "of the working picture: where the tracks are less where the gyro, the head and the lens have them, the middle one of them (flags TURN)" },
   { name = "turn_y", type = "i16", unit = "px/256" },
   { name = "spread", type = "u16", unit = "px/256", note = "of the reduced picture: rms distance of the agreeing tracks from their shared motion" },
   { name = "tracks", type = "u8", note = "tracks seen in this picture and the one before" },

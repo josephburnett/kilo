@@ -16,8 +16,8 @@
 // at most `cells_most` a picture, each in its turn by the picture's number: what the stage costs is so many squares'
 // work and no more, whatever the picture holds. A picture with no tracks yet is covered in cells / cells_most pictures.
 //
-// Why this one: three were run on the same made pictures, turned, rolled and brought nearer by known amounts, with
-// noise (kernel/host/tests/test_points.cpp holds this one to what it gave). The segment test (16 pixels on a ring,
+// Why this one: three were run on the same made pictures, a far wall of random patches turned, rolled and brought nearer
+// by known amounts, with noise (kernel/host/tests/test_points.cpp holds this one to what it gives on made rooms). The segment test (16 pixels on a ring,
 // 9 in a row brighter or darker, scored by how far) found 57 to 82 % of its places again at 2 grey levels of noise
 // and 14 to 47 % within half a pixel, its places a median 0.6 to 0.8 px off: its score is the contrast of one ring,
 // which says little of where a patch can be held. The gradient matrix found 61 to 88 % again, 32 to 81 % within half

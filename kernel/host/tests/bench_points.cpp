@@ -47,7 +47,7 @@ int main(int argc, char** argv) {
   const double on_kilo_us = argc > 1 ? atof(argv[1]) : 8984;
   ModelNumbers n;
   made::Seeing real;
-  real.exposure_ms = 16, real.exposure_steps = 4, real.rows_ms = 15, real.noise = 6;
+  real.exposure_ms = 16, real.exposure_steps = 2, real.rows_ms = 15, real.noise = 6;
   n.sources.camera.lag_ms = 15.5;
   const state::Body body(MindRig::kFreshPack, n);
   made::Made m;
@@ -64,7 +64,7 @@ int main(int argc, char** argv) {
   Times t_motion, t_points, t_follow, t_half;
   uint32_t seq = 0;
   for (const made::Record& r : m.run->records()) {
-    while (seq < m.scene->frames() && (int64_t)m.scene->t_us(seq + 1) <= r.t_us) {
+    while (seq < m.scene->frames() && seq < 110 && (int64_t)m.scene->t_us(seq + 1) <= r.t_us) {
       seq++;
       const camera::Frame f = m.scene->frame(seq);
       vision::reduce(body, f, &reduced[seq % 2]);

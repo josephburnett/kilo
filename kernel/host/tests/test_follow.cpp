@@ -141,6 +141,25 @@ void test_no_gyro() {
   for (const auto& r : f.told.residual) CHECK(!(r.flags & KILO_TRACKS_FLAGS_TURN) && r.moved == 0);
 }
 
+// ---- when the model of the lens is wrong ----------------------------------------------------------------------------------
+void test_wrong_lens() {
+  // The stages told a lens a third longer than the one the pictures are of: the gyro's turn puts every track pixels off
+  // in a pan of 15 px a picture. They are found where the picture's own motion has them, and the residual says how far off.
+  ModelNumbers n;
+  n.model.camera.focal *= 1.35f;
+  sight::Front f(body(), "pan", 3);
+  f.wrong = body_with(n);
+  f.run(80);
+  say("pan, the lens wrong", f.told);
+  double worst = 0;
+  for (const auto& r : f.told.residual)
+    if (r.flags & KILO_TRACKS_FLAGS_TURN) worst = std::max(worst, std::hypot(r.turn_x / 256.0, r.turn_y / 256.0));
+  std::printf("  ... the tracks lie up to %.1f px from where the gyro and that lens have them\n", worst);
+  CHECKF(f.told.half_pct() >= 93 && f.told.life() >= 15 && f.told.per_picture() > 80, "%.1f %% right, life %.1f, %.0f tracks a picture", f.told.half_pct(),
+         f.told.life(), f.told.per_picture());
+  CHECKF(worst > 3 && worst < 12, "the residual shows it: %.1f px", worst);
+}
+
 // ---- smeared and dark pictures ------------------------------------------------------------------------------------------
 void test_says() {
   // a turn that smears the picture past what follow takes: no track is seen in those pictures, and they are back after
@@ -282,6 +301,6 @@ void test_describe() {
 int main() {
   std::vector<Case> cases;
   for (const Bound& b : kBounds) cases.push_back({std::string(b.name) + (b.his_camera ? "_his_camera" : ""), [&b] { test_made(b); }});
-  for (const Case& c : {CASE(test_form), CASE(test_no_gyro), CASE(test_says), CASE(test_marks_and_motion), CASE(test_describe)}) cases.push_back(c);
+  for (const Case& c : {CASE(test_form), CASE(test_no_gyro), CASE(test_wrong_lens), CASE(test_says), CASE(test_marks_and_motion), CASE(test_describe)}) cases.push_back(c);
   return run_cases("test_follow", cases);
 }
