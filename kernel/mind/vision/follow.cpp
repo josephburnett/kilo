@@ -25,7 +25,7 @@ struct Settings {
   double hold_us;
   template <class F>
   explicit Settings(const F& f)
-      : room(min_i(int(f.room_px), kPointEdge - kHalfPatch - 2)), search(int(f.search_px)), search_new(int(f.search_new_px)), step(max_i(1, int(f.search_step_px))),
+      : room(min_i(int(f.room_px), kPointEdge - kHalfPatch - 2)), search(int(f.search_px)), search_new(int(f.search_new_px)), step(max_i(1, int(f.search_every_px))),
         least_cost(kCostFull - int(f.match_pct) * kCostFull / 100), refresh_cost(kCostFull - int(f.refresh_pct) * kCostFull / 100),
         lost(int(f.lost_pictures)), apart(int(f.apart_px * kSubPx)), merge(int(f.merge_px * kSubPx)), own(int(f.own_px * kSubPx)),
         rounds(int(f.align_rounds)), blur_16(int(16 * f.blur_px)),
@@ -412,7 +412,8 @@ bool describe(const Working& p, uint16_t x, uint16_t y, double upright_deg, uint
 
 int described_apart(const uint8_t a[kDescribed], const uint8_t b[kDescribed]) {
   int n = 0;
-  for (int i = 0; i < kDescribed; ++i) n += __builtin_popcount(uint8_t(a[i] ^ b[i]));
+  for (int i = 0; i < kDescribed; ++i)
+    for (int bit = 0; bit < 8; ++bit) n += (a[i] ^ b[i]) >> bit & 1;  // (no popcount: the core has no library for it)
   return n;
 }
 

@@ -836,7 +836,8 @@ behaviour, then the idle moves.
   picture in 256 MB of RAM and saves it to the SD card, always, once a second, moving or not: a
   save's card calls run on the Pi's second core (`kernel/src/cores.h`),
   handed over 16 KB at a time, so a card call of 30 to 100 ms never holds up
-  the main loop or a pose, and a power cut loses about the last second. The
+  the main loop or a pose, and a power cut loses about the last second, or up to
+  four on a card that takes half a megabyte a second. The
   status line `card_calls` counts the calls each core made, and data that
   has waited 30 s for the card is a warning that says why. Pictures are most
   of the bytes, and what sight makes alone gives way: when too much waits for the card,

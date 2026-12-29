@@ -64,6 +64,12 @@ Frame3 body_in_world(const Where& w);
 Frame3 head_in_body(const planner::BodyModel& m, const Head& h);
 Frame3 camera_in_head(const Body& body);
 Frame3 sensor_in_head(const Body& body);
+// What the distance sensor hears: how far off its axis a thing may be, and how steeply its beam must meet a face (degrees between
+// the two) for the echo to come back: the floor's angle when the cone's lower edge first hears that.
+struct Hears {
+  double cone = 0, steep = 0;
+};
+Hears sensor_hears(const Body& body);
 // The function everything uses: where the camera is, given where he is and his joints.
 Frame3 camera_in_world(const Body& body, const Where& w, const Head& h);
 Frame3 sensor_in_world(const Body& body, const Where& w, const Head& h);
@@ -73,6 +79,8 @@ Frame3 sensor_in_world(const Body& body, const Where& w, const Head& h);
 bool seen_at(const Body& body, const P3& in_camera, double* u, double* v);
 // The other way: which way a place in the picture looks, in the camera's frame, as long along the optical axis as 1.
 P3 looks_along(const Body& body, double u, double v);
+// The rows are read one after another: how long after the first a place's row is, ms.
+double row_after_ms(const Body& body, double v);
 // His own face is there and nothing of the room is seen (spec [model.camera] hidden_*).
 bool his_face(const Body& body, double u, double v);
 // How many pixels of a picture `width` across a small turn moves its middle, a degree.

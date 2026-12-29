@@ -438,7 +438,7 @@ void test_the_tracks() {
     if (x.kind == KILO_WALK_RECORD_POINTS) {
       const kilo_rec_points_t p = as<kilo_rec_points_t>(x.payload);
       points++;
-      CHECKF(p.say == KILO_TRACKS_SAY_OK && p.level > 80 && p.level < 170 && p.blur == 0xFFFF, "%u: say %u, level %u, blur %u", (unsigned)p.seq, p.say, p.level, p.blur);
+      CHECKF(p.say == KILO_TRACKS_SAY_OK && p.level > 80 && p.level < 170 && (p.blur == 0 || (p.blur == 0xFFFF && points <= 2)), "%u: say %u, level %u, blur %u", (unsigned)p.seq, p.say, p.level, p.blur);
     } else if (x.kind == KILO_WALK_RECORD_TRACKS) {
       const kilo_rec_tracks_t t = as<kilo_rec_tracks_t>(x.payload);
       tracks++;
@@ -461,7 +461,7 @@ void test_the_tracks() {
       if (o.flags & KILO_TRACKS_FLAGS_TURN && o.tracks > 40) marked += o.moved * 10 >= o.tracks * 9;
       if (!(o.flags & KILO_TRACKS_FLAGS_MOTION)) continue;
       with_motion++;
-      CHECKF(std::abs(o.x) <= 80 && std::abs(o.y) <= 80 && std::abs(o.roll) <= 100 && o.agreeing >= 40, "%u: %d %d px/256, %d deg/256, %u of %u agree",
+      CHECKF(std::abs(o.x) <= 80 && std::abs(o.y) <= 80 && std::abs(o.roll) <= 100 && o.agreeing >= 30 && o.agreeing * 10 >= o.tracks * 8, "%u: %d %d px/256, %d deg/256, %u of %u agree",
              (unsigned)o.seq, o.x, o.y, o.roll, o.agreeing, o.tracks);
     }
   }
@@ -470,8 +470,8 @@ void test_the_tracks() {
   CHECKF(with_motion >= frames - 12 && held > 2000 && went * 100 >= held * 95 && marked >= frames / 2,
          "%u held to MOTION; %u of %u track steps went with the wall; marked as moving by itself in %u pictures", (unsigned)with_motion, (unsigned)went,
          (unsigned)held, (unsigned)marked);
-  // (one whole frame in five seconds: the first)
-  CHECKF(tracked == 1 && tracked_n >= 30, "the recording's whole frames through the stages again: %u, %u tracks", (unsigned)tracked, (unsigned)tracked_n);
+  // (one working picture a second)
+  CHECKF(tracked == (frames + 14) / 15 && tracked_n >= 30 * tracked, "the recording's working pictures through the stages again: %u, %u tracks", (unsigned)tracked, (unsigned)tracked_n);
 }
 
 // A flash has the UART for seconds and the body is silent; the worker goes on, and the loop goes on taking what
@@ -503,7 +503,7 @@ void test_while_the_board_is_flashed() {
     frames++;
   }
   size_t raw = pictures(rs, KILO_WALK_RECORD_RAW).size(), small = pictures(rs, KILO_WALK_RECORD_REDUCED).size();
-  CHECKF(frames >= 175 && timings == 4 * frames - 3 + raw && small == frames && raw == 3, "%u frames, %u timings, %zu, %zu",
+  CHECKF(frames >= 175 && timings == 7 * frames - 3 + raw && small == frames && raw == 3, "%u frames, %u timings, %zu, %zu",
          (unsigned)frames, (unsigned)timings, small, raw);
 }
 
@@ -640,6 +640,7 @@ void test_a_session_moves_nothing() {
 // are in the recording.
 void test_the_estimators_worker() {
   VisionRig r;
+  r.cam.silent = true;  // (sight's core hands it nothing: the tracks are the test's)
   Order map(r.body.clock, r.mind.kilo().body);
   r.mind.attach_map(map, false);
   CHECK(r.mind.kilo().around != nullptr && !r.mind.kilo().around->here.any);
@@ -752,7 +753,7 @@ void test_card() {
   r.start();
   r.run_ms(20000);
   CHECK(r.mind.recorder().shed(KILO_WALK_RECORD_RAW) == 0 && r.mind.recorder().shed(KILO_WALK_RECORD_REDUCED) == 0);
-  CHECKF(r.saver.behind_max_s() <= 3 && r.saver.cap() == (512ull - KILO_HOST_RECORD_CARD_RESERVE_MB) << 20,
+  CHECKF(r.saver.behind_max_s() <= 4 && r.saver.cap() == (512ull - KILO_HOST_RECORD_CARD_RESERVE_MB) << 20,
          "%u s behind, room for %u MB", (unsigned)r.saver.behind_max_s(), (unsigned)(r.saver.cap() >> 20));
   r.core.extra_us = 60000000;  // one call that takes a minute
   r.run_ms(1500);

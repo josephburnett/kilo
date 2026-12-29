@@ -792,7 +792,7 @@ Where the code is not yet one path, one model and one stream.
       the lag that best explains the pictures' brightness, in the model.
 
 63. **Sight's budgets and picture size are not set from what was measured.**
-    - Gap: `half` has not run on Kilo: it may take 6 ms, and by the bench takes what `reduce` does. On Kilo `reduce` takes 1.3 ms of the 12 it may and `raw_pack`
+    - Gap: `half` has not run on Kilo: it may take 6 ms; on the laptop it takes three times what `reduce` does (0.18 ms, 0.06), so some 3 ms on Kilo. On Kilo `reduce` takes 1.3 ms of the 12 it may and `raw_pack`
       5.9 of 20 (boots 44 and 51), and `self_motion` 9.5 of 15 (51), at 16 frames a second; the budgets are still
       the first guesses. The reduced picture's 80x60 was chosen from the
       card's speed on its bench, not with pictures going to it.
@@ -1778,6 +1778,7 @@ Where the code is not yet one path, one model and one stream.
       card may keep up; its bench on another card had 33 ms a call, 0.5 MB a second, and then 55 MB wait at the end and take
       three minutes to go, and a power-off in them loses the end of the recording, the body's records with it. The whole frames give way
       meanwhile, and the others until less than shed_raw_kb waits.
+      Without a session such a card is up to 4 seconds behind with the pictures there are now (`test_vision`), where it was 2.
     - Why: a session is asked for to look at what follows points; a gap in it is what it was to avoid.
     - To close: one session on Kilo: `SHED`, `CARD` and the loop's longest pass in it; then session_s and session_kb from what it shows.
 

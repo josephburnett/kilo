@@ -492,7 +492,7 @@ owed = [2]
 "formatting, sizes, a warning's rate" = [8]
 
 ["kernel/mind/vision/follow.cpp"]
-"a byte's and a word's largest value, bits" = [8, 255, 255, 255, 255, 255]
+"a byte's and a word's largest value, bits" = [8, 8, 255, 255, 255, 255, 255]
 
 ["kernel/mind/vision/follow.h"]
 "the sizes of what it keeps" = [12, 32]
@@ -592,7 +592,7 @@ owed = [90]
 "units, sizes of a printed report, figures' looks, an older recording's codes, how near in time two records are one thing" = [40, 110]
 
 ["mind/kilo/logs/corners.py"]
-"the picture's size, a table's, a circle's halves" = [0.5, 1.5, 160, 240, 320]
+"the picture's size, a table's, a circle's halves" = [0.5, 1.5, 240, 320, 1024]
 
 ["mind/kilo/logs/decode.py"]
 "units, sizes of a printed report, figures' looks, an older recording's codes, how near in time two records are one thing" = [0.3, 16, 20, 500000]

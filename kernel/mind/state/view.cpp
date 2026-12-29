@@ -93,6 +93,11 @@ Frame3 sensor_in_head(const Body& body) {
   return f;
 }
 
+Hears sensor_hears(const Body& body) {
+  const auto& s = body.numbers.model.sensor;
+  return {(double)s.ultrasonic_cone_deg, (double)(s.ultrasonic_floor_tilt_deg + s.ultrasonic_cone_deg)};
+}
+
 Frame3 camera_in_world(const Body& body, const Where& w, const Head& h) {
   return body_in_world(w).of(head_in_body(body, h)).of(camera_in_head(body));
 }
@@ -133,6 +138,8 @@ P3 looks_along(const Body& body, double u, double v) {
   }
   return {x * r / at, y * r / at, 1};
 }
+
+double row_after_ms(const Body& body, double v) { return body.numbers.model.camera.rows_ms * v; }
 
 bool his_face(const Body& body, double u, double v) {
   const auto& c = body.numbers.model.camera;

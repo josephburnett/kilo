@@ -11,7 +11,7 @@
 //      it had.
 //   2. Search. The track's look, a patch kept from when it began, turned by how far the picture has rolled since
 //      (the gyro's sum: no orientation is worked out from the picture), is held against the picture at every
-//      `search_step_px` within `search_px` of the predicted place (`search_new_px` for a track begun in the picture
+//      `search_every_px` within `search_px` of the predicted place (`search_new_px` for a track begun in the picture
 //      before, whose own motion is not known yet), unless it matches where it is predicted well enough to need no new
 //      look. The measure is
 //      match.h's cost: one less the correlation squared, so neither brightness nor contrast counts; the same as a
