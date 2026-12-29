@@ -91,7 +91,7 @@ def _trick_stream():
         msg = P.Pose(epoch=4, tick=tick, flags=0xF, leg=legs(a), head=[-32768] * 3, pitch=-32 if j < 2 else 0, roll=0)
         recs.append(frame(P.WalkRecord.TX, T0 + 2 + j * 20 * TEL_US, msg))
     for j in range(80):
-        recs.append(tel(T0 + 3 + j * TEL_US, 1000 + j, mode=P.Mode.STREAM))
+        recs.append(tel(T0 + 3 + j * TEL_US, 1000 + j, nose_up=-2.3, roll=0.5, mode=P.Mode.STREAM))
     recs.append(run_mark(T0 + 90 * TEL_US, 4, P.RunKind.TRICK, P.RunEvent.END))
     return flight.parse_blocks(blocks(recs))
 

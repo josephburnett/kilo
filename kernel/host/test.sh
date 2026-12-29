@@ -615,7 +615,7 @@ EOF
     play "wait 3
 ir 0x02
 until 15 posture stand
-wait 2"  # (the REST the laptop's hold ended with, and up again)
+wait 2"
     kilo update --host "$H" --no-body --kernel "kernel7.img" --wait 20 > "cli_update.txt" 2>&1 &
     CLI_PID=$!
     set +e
@@ -1172,13 +1172,12 @@ check(steps == [(S.RESTING, S.STANDING, "be_standing"), (S.STANDING, S.RESTING, 
 check(all(s["state"] == s["to"] for s in r.all("INTENT_STEP", ended=1)), "each step ended where it was meant to")
 r.in_order(("REQUEST", dict(asker=P.RequestAsker.INTENT, what=P.RequestWhat.POSTURE, posture=P.Posture.REST, accepted=1)),
            ("PLAY_BEGIN", dict(trick="be_standing")))  # a move is refused in LIMP: REST first
-# Up, the hind legs go first; down, the front: where the first key has each pair (LF RF RB LB, shoulder and knee).
-for play, first in (("be_standing", slice(4, 8)), ("be_resting", slice(0, 4))):
+# From the level rest and to it the legs go all at once (the model's plan): one pose, the whole way.
+for play in ("be_standing", "be_resting"):
     p = [p for p in events.plays(r.s) if p.trick == play][0]
     check(p.reason == "DONE", f"the body played {play}: {p.reason}")
     keys = [f.msg.leg for f in r.s.between(p.begin_us, p.end_us).frames if f.direction == "tx" and isinstance(f.msg, P.Pose)]
-    other = slice(0, 4) if first.start else slice(4, 8)
-    check(list(keys[0][first]) == list(keys[-1][first]) and list(keys[0][other]) != list(keys[-1][other]), f"{play}: {keys}")
+    check(keys and all(list(k) == list(keys[0]) for k in keys), f"{play}: {keys}")
 # (the virtual body reads level; the model expects the 2.3 deg of Kilo's sensor: not quite sure of him)
 stood = [p for p in events.postures(r.s) if p.state == "STANDING" and p.asked == "stand"]
 check(stood and stood[0].confidence >= P.LOOP_RIGHTING_CONFIDENCE_PCT and abs(stood[0].pitch_deg) < 1, f"seen to stand: {stood[:1]}")
@@ -1432,7 +1431,7 @@ check(any(r["trick"] == "rear_up" for r in rng) and any(r["key"] for r in rng), 
 print(f"   kilo log trick: {len(a['keyframes'])} keyframes, {a['telemetry']} telemetry ticks, end {a['end']['reason']}, "
       f"error mean {a['error']['mean_deg']:+.1f} deg (the virtual body does not tip); range: {len(rng)} rows")
 EOF
-    play "wait 8"  # the REST that the laptop's hold ended with, and its save
+    play "wait 8"  # its save
     stop_mind
     rear_up_stopped mind.blocks
     mv mind.log mind1.log
@@ -1464,8 +1463,8 @@ r = Run(sys.argv[1])
 plays = [(p["trick"], P.PlayEnd(p["reason"]).name) for p in r.all("PLAY_END", run=lambda n: n > 0)]  # (0: a small idle move)
 runs = json.load(open("flight2_runs.json"))
 earlier = [(x["boot"], x["run"], x["kind"], x["trick"], x["end"], x["saved"]) for x in runs if x["boot"]]
-# the stand, the trick, then the REST the laptop's hold ends with (the engine's move)
-check(earlier == [(1, i + 1, "trick", *play, True) for i, play in enumerate(plays)] and len(plays) == 3 and
+# the stand and the trick: he stays as he is when the laptop lets go
+check(earlier == [(1, i + 1, "trick", *play, True) for i, play in enumerate(plays)] and len(plays) == 2 and
       plays[1] == ("rear_up", "STOPPED"), f"the next boot lists the first boot's runs: {earlier}, recorded: {plays}")
 saved = Path("card/kilorec/b00001.log").read_text()
 check(saved == Path("netfetch/kilo-card-b1.log").read_text() == Path("cardfetch/kilo-card-b1.log").read_text(), "boot 1's saved log")

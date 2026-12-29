@@ -1,7 +1,7 @@
 """kilo.logs.learn: what every recording can still teach the model, on small made-up recordings: a play's
 servo load, servo and margin from the mind's watch MARK and its outcome; the strength fit and its refusal
 when the plays are too few; the margin's separation or overlap; the rested voltage against the time in each
-state; the board's correction per held pose; a trot's diagonals and their tip against the model's pendulum."""
+state; the board's correction per held pose; a trot's diagonals and their tip against the model's sway."""
 
 from __future__ import annotations
 

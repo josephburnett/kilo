@@ -13,7 +13,7 @@ unit. Each is read by the code that already reads it (nothing here computes a re
 - **walk turn** (kilo.logs.walks): per stretch of a walk at one setting, the gyro's yaw rate against the
   model's share of what the feet ask plus the gait's own turn;
 - **walk swing** (kilo.logs.walks, learn.rock): the roll's and the nose up's swing per step cycle against the
-  plan's, and each straight trot's rock against the model's pendulum;
+  plan's, and each straight trot's rock against how the model has him sway;
 - **ground** (kilo.logs.wall through walks): the ground fraction of a walk toward a wall, where it counts;
 - **battery** (kilo.logs.battery): each counted play's dip against the dip the battery table allows the move
   (its limit less the floor);
@@ -310,7 +310,7 @@ def pose_residuals(s: Any, r: learn.Readings, bp: list[Any], boot: int) -> list[
 
 def walk_residuals(r: learn.Readings, boot: int, model: Any = None) -> list[Residual]:
     """Each walk's stretches against [model.travel] today (the turn) and against the plan's own swing; its
-    ground fraction toward a wall where it counts; each straight trot's rock against the pendulum."""
+    ground fraction toward a wall where it counts; each straight trot's rock against his sway on the model."""
     from kilo.logs import walks
     from kilo.planner.model import BodyModel
 

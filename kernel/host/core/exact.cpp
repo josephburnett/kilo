@@ -23,7 +23,6 @@ void kcd_stance_com(const void* b, int h_256, double* out) {
   V3 c = M(b).stance_com(h_256);
   memcpy(out, &c, sizeof c);
 }
-double kcd_tau(const void* b, double h) { return M(b).tau_s(h); }
 void kcd_com(const void* b, const double* xs, const double* zs, double* out) {
   V3 c = M(b).com(xs, zs);
   out[0] = c.x;

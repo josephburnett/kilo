@@ -233,6 +233,8 @@ std::unique_ptr<watch::Path> asked_path(const Recording& r, const Play& play, bo
   o->start = from;
   state::Moment start;
   engine::posture_moment(from, &start);
+  engine::Foresee kilo;  // (his own predictor had no start before he had read himself)
+  const bool known = !foreseen_as(r, play, &kilo) || kilo.known;
   const auto body = std::make_unique<planner::BodyModel>();
   auto path = std::make_unique<watch::Path>();
   o->margin_mm = 1e9;
@@ -276,7 +278,7 @@ std::unique_ptr<watch::Path> asked_path(const Recording& r, const Play& play, bo
       t.watch_until = (uint8_t)((o->named ? trick.size() : fs.size()) - 1);
     }
     auto p = std::make_unique<engine::Predictor>();
-    if (!p->build(*body, t, false, &start)) return nullptr;
+    if (!p->build(*body, t, false, known || lo > 0 ? &start : nullptr)) return nullptr;
     const engine::Prediction& q = p->result();
     if (q.tips && !o->tips) {
       o->tips = 1;

@@ -1482,7 +1482,7 @@ Where the code is not yet one path, one model and one stream.
       dynamics a give in each joint and a stiff floor (`[model.contact]`, `sag_deg_per_kg_cm`),
       the predictor none. Over the same walks the sway leaves what item 140 says, the
       dynamics 1.1° of pitch and 1.4 of roll in the trot (`kilo model score`).
-      Where the trot lands is the sway's too: the pendulum it had of its own is gone.
+      Where the trot lands is the sway's too.
     - Why: a number learned for one does not reach the others.
     - To close: the sway's springs worked out of the joints' give, and the walks' residual no worse.
 

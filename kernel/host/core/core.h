@@ -374,7 +374,6 @@ double kcd_min_reach(const void* b);
 int kcd_reachable(const void* b, double x, double z);
 double kcd_stance_height(const void* b, int h_256);
 void kcd_stance_com(const void* b, int h_256, double* out);
-double kcd_tau(const void* b, double com_height_mm);
 void kcd_com(const void* b, const double* xs, const double* zs, double* out);
 void kcd_ik(const void* b, int leg, double x, double z, double* out);  // theta1, theta2, radians
 void kcd_fk(const void* b, double t1, double t2, double* out);         // x, z

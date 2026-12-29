@@ -253,7 +253,6 @@ struct BodyModel {
   real response_alpha(real tick_ms = 20) const {
     return servo_tau_ms <= 0 ? (real)1.0 : (real)1.0 - m_exp(-tick_ms / servo_tau_ms);
   }
-  real tau_s(real com_height_mm) const { return m_sqrt(m_max(com_height_mm, 1) / kGmmS2); }
 
   bool reachable(real x, real z) const;
   // Foot (x, z) -> (theta1, theta2) radians, the distance clamped to the workspace.
