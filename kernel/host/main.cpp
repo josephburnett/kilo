@@ -392,6 +392,8 @@ int main(int argc, char** argv) {
   mind.attach_camera(pattern);
   static vision::Worker vision(clock, pattern, mind.kilo().body);  // the loop runs it here (vision/worker.h)
   if (with_camera) mind.attach_vision(vision, false);
+  static map::Worker around(clock, mind.kilo().body);
+  if (with_camera) mind.attach_map(around, false);
   mind.start();
   if (card_flash != nullptr) {
     mind.hold_ready(true);  // not ready until the check is over (as on the Pi)

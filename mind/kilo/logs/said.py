@@ -87,6 +87,12 @@ def _request(r: dict[str, Any]) -> str | None:
     return None if r["accepted"] else f"{who}: refused{_reason(r)}"
 
 
+def _sight_session(r: dict[str, Any]) -> str:
+    if r["event"] == "BEGAN":
+        return f"sight session: every picture is recorded for {r['for_s']} s"
+    return f"sight session over ({low(r['event'])}) after {r['for_s']} s, {r['pictures']} pictures"
+
+
 def _guard(r: dict[str, Any]) -> str:
     at = "nothing seen" if r["range"] < 0 else f"{r['range']} mm"
     if r["event"] == "SWITCHED":
@@ -188,6 +194,7 @@ def _event(r: dict[str, Any]) -> str | None:
 WORDS: dict[str, Callable[[dict[str, Any]], str | None]] = {
     "KEY": _key, "REQUEST": _request, "GUARD": _guard, "INTENT": _intent, "INTENT_STEP": _step, "GET_UP": _get_up,
     "WAY_TIPS": _way_tips, "TRAVEL": _travel, "SETTLED": _settled, "POSTURE": _posture, "PACK_REFUSAL": _pack, "SILENCE": _silence, "EVENT": _event,
+    "SIGHT_SESSION": _sight_session,
     "START": lambda r: None,
     "PLAY_BEGIN": lambda r: f"plays {r['trick']}{', mirrored' if r['mirror'] else ''}",
     "PLAY_STOP": lambda r: f"{r['trick']} stopped ({low(r['cause'])}{', OFF BALANCE' if r['off_balance'] else ''})" + _because(r["why"]),

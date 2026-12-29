@@ -211,6 +211,20 @@ def cmd_maintenance(args: argparse.Namespace, hl: HostLink) -> int:
     return EXIT_OK
 
 
+def cmd_sight(args: argparse.Namespace, hl: HostLink) -> int:
+    """`kilo sight session on|off|status --host IP`."""
+    s = hl.sight_session({"off": 0, "on": 1}.get(args.mode, 2))
+    refused = s.why != P.KeyReason.NONE
+    if args.json:
+        print(json.dumps(P.to_dict(s), indent=2))
+    elif refused:
+        print("no sight session: " + ("he is in maintenance (kilo maintenance off)" if s.why == P.KeyReason.MAINTENANCE else "the camera sends no pictures"))
+    else:
+        print(f"sight session ON: every picture is recorded for {s.left_s} s more, {s.pictures} so far" if s.on else
+              f"sight session off; {s.pictures} pictures in the last one")
+    return EXIT_ERR if refused else EXIT_OK
+
+
 def cmd_trick(args: argparse.Namespace, hl: HostLink) -> int:
     """`kilo trick NAME --host IP`: TRICK, the original firmware's tricks."""
     name = args.name.strip()
@@ -1038,7 +1052,7 @@ def _prepare_flash(args: argparse.Namespace) -> int | None:
 
 HOST_COMMANDS = {"status": cmd_status, "posture": cmd_posture, "monitor": cmd_monitor, "log": cmd_log,
                  "flash": cmd_flash, "reboot": cmd_reboot, "update": cmd_update, "guard": cmd_guard,
-                 "maintenance": cmd_maintenance,
+                 "maintenance": cmd_maintenance, "sight": cmd_sight,
                  "trick": cmd_trick,
                  **cli_record.HOST_COMMANDS, "power": cli_power.cmd_power, "sound": cli_sound.cmd_sound,
                  "camera": cli_camera.cmd_camera,

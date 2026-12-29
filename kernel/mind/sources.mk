@@ -111,8 +111,11 @@ MIND_SRCS += \
 	mind/state/want.cpp \
 	mind/mind.cpp
 
-# Sight (vision/): the stages that work on the camera's pictures, and the worker that runs them.
+# Sight: what every worker of it is (stream/worker.cpp); vision/: the stages that work on the camera's pictures, and the worker
+# that runs them; map/: the one that works out where he is.
 MIND_SRCS += \
+	mind/stream/worker.cpp \
+	mind/map/worker.cpp \
 	mind/vision/stages.cpp \
 	mind/vision/self_motion.cpp \
 	mind/vision/points.cpp \

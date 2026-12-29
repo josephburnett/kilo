@@ -840,9 +840,10 @@ behaviour, then the idle moves.
   status line `card_calls` counts the calls each core made, and data that
   has waited 30 s for the card is a warning that says why. Pictures are most
   of the bytes, and what sight makes alone gives way: when too much waits for the card,
-  or recordings nobody has fetched fill most of it, first the raw pictures
-  and then the reduced ones and their blocks are left out, and a `SHED`
-  record counts them.
+  or recordings nobody has fetched fill most of it, first the raw pictures,
+  then the working ones and last the reduced ones and their blocks are left out, and a `SHED`
+  record counts them. The three come to 77, 77 and 72 KB a second; everything else to 4 while
+  he rests, so an hour awake is 0.83 GB on the card.
   What the body, the plans and the requests write is never left out for a
   picture (`[loops.sight]` `shed_*` in the model). The card keeps the newest
   recordings up to what its partition holds, less a reserve
@@ -973,9 +974,14 @@ behaviour, then the idle moves.
 - **Sight** (`vision/worker.h`, `vision/stages.h`). The Pi's third core looks
   at each frame. The stage `reduce` averages it to a grey 80x60 picture, 8x8
   of the sensor's pixels to one, small enough to keep every one; the newest
-  few stay in memory for the stages after it. Every 5 s `raw_pack` keeps one
-  frame whole. Both go into the recording with the frame's number and
-  nothing else. How the sensor exposes, which it chooses by itself, is a
+  few stay in memory for the stages after it. `half` averages it the same way to
+  the working picture, 320x240, which the stages that follow points work on; one a
+  second is recorded. Every 5 s `raw_pack` keeps one
+  frame whole. All go into the recording with the frame's number and
+  nothing else. In a sight session (`kilo sight session on --host`) every working
+  picture is recorded, 1.2 MB a second, for a minute; it ends by itself, when it is
+  ended and when maintenance begins, goes through the one request path (`SIGHT` in
+  `REQUEST`) and moves nothing. What the card is behind with then waits in the RAM. How the sensor exposes, which it chooses by itself, is a
   reading of its own (`EXPOSURE`): once a frame, after the stages, the same
   core asks the sensor over its control bus, for at most 5 ms and only when the
   next frame is further off than that, and records the answer when it changed.
@@ -1080,8 +1086,11 @@ once a picture.
   the outline of a thing. Checked against his roll: a level line tilts as
   he tilts.
 
-**The back half: the estimator.** It runs on the Pi's fourth core, which is
-free, and never on the control loop's. Its state is where he is and the map.
+**The back half: the estimator.** It runs on the Pi's fourth core
+(`kernel/mind/map/worker.h`), never on the control loop's, in the same kind of worker as sight's
+(`kernel/mind/stream/worker.h`). A picture's stages run once the body's streams have
+come as far as the picture, and are given no more than that, so they give the
+same on Kilo and over a recording. Its state is where he is and the map.
 
 - Where he is: x, y and heading in the world, his speed, the gyro's drift
   in heading, and how far a step really carries him, each with its
@@ -1129,7 +1138,7 @@ look a stage may ask for a window of the full picture where a thing is; the
 whole picture is never worked at full size.
 
 **What is around Kilo now.** The map, the grid and the things are one
-structure beside "what Kilo is now", kept by the estimator and read by
+structure (`kernel/mind/state/around.h`) beside "what Kilo is now", kept by the estimator and read by
 everything above it. Behaviour never reads a picture: it asks who and what
 is here, where, how sure, and what is near what.
 

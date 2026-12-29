@@ -1,5 +1,5 @@
 // pictures: the repository's filter on the picture streams, on a recording's blocks. The repository is public
-// and keeps no pictures: the sink "repository" of REDUCED and RAW has the filter DIGEST (protocol/streams.toml),
+// and keeps no pictures: the sink "repository" of REDUCED, HALF and RAW has the filter DIGEST (protocol/streams.toml),
 // and this is that filter. Each picture record's bytes are replaced by their size and digest
 // (kilo_picture_digest_t); the bytes go to the caller, who keeps them elsewhere (mind/kilo/pictures.py), and
 // rebuild() puts them back: the recording byte for byte as it was.

@@ -6,9 +6,12 @@
 #include <map>
 #include <vector>
 #include "flash/flasher.h"
+#include "map/worker.h"
+#include "tests/records.h"
 #include "vision/worker.h"
 #include "core/replay.h"
 #include "made_pictures.h"
+#include "proto/kilo_names.h"
 #include "record/saver.h"
 #include "stream/stage.h"
 #include "tests/blocks.h"
@@ -139,7 +142,17 @@ void test_reduce() {
   vision::reduce(state::Body(power::spec_moves(), finer), f, &r);
   CHECKF(r.width == 6 && r.height == 4 && r.px[0] == 100 && r.px[2] == 75 && r.px[4] == 255 && r.px[2 * 6] == 3,
          "a square of 4: %u %u %u %u", r.px[0], r.px[2], r.px[4], r.px[2 * 6]);  // (255 / 16 / 4)
+  // the working picture, by the same reading of the sensor's pixels: the least square there is
+  static vision::Working half;
+  f.t_us = 77;
+  vision::half(a_body(), f, &half);
+  CHECK(half.seq == 9 && half.t_us == 77 && half.width == kW / 2 && half.height == kH / 2);
+  const auto of = [&](uint32_t x, uint32_t y) { return half.px[y * (kW / 2) + x]; };
+  CHECKF(of(0, 0) == 100 && of(4, 0) == 75 && of(8, 0) == 255 && of(0, 4) == 255 / 16 && of(1, 4) == 0 && of(4, 4) == 1023 * 3 / 16 && of(5, 4) == 255,
+         "%u %u %u %u %u %u", of(0, 0), of(4, 0), of(8, 0), of(0, 4), of(1, 4), of(4, 4));
   f.width = camera::kWidth + 4;
+  vision::half(a_body(), f, &half);
+  CHECK(half.width == 0);
   vision::reduce(a_body(), f, &r);
   static vision::Packed p;
   vision::pack_raw(a_body(), f, &p);
@@ -152,6 +165,36 @@ struct Picture {
   kilo_rec_picture_t head;
   std::string data;
   uint32_t parts = 0;
+};
+
+// The estimator's worker with one stage of the test's: what it was handed, and how far the body's streams had come then.
+struct Order final : map::Worker {
+  struct Run {
+    uint32_t frame;
+    uint64_t t_us;
+    int64_t sample_us, sample_before_us;  // the newest of the samples it had, and the one before it
+    uint32_t reading;
+    uint16_t key;
+  };
+  std::vector<Run> runs;
+  struct Times {
+    static constexpr uint8_t kId = KILO_STAGE_HALF;  // (any id of a stage that is not the control loop's: its TIMING)
+    static constexpr uint32_t kBudgetUs = 1000;
+    static constexpr bool kLoop = false;
+    using Out = state::Around;
+    static void run(const state::Body&, const vision::Tracks& tracks, const state::Around& before, state::Around* out) {
+      *out = before;
+      out->here.any = true;
+      out->here.frame = tracks.frame;
+      out->here.x += 1;
+    }
+  };
+  using map::Worker::Worker;
+  void picture(const Seen& seen) override {
+    const int n = samples_.size();
+    runs.push_back({seen.tracks.frame, seen.t_us, n > 0 ? samples_.last().at_us : -1, n > 1 ? samples_[n - 2].at_us : -1, reading_.count, sent_.key.tick});
+    if (runner_.run<Times>(seen.tracks.frame, seen.next_us, around_.claim(), seen.tracks, before())) around_.publish();
+  }
 };
 
 struct VisionRig : MindRig {
@@ -197,8 +240,8 @@ void test_no_pictures_in_maintenance() {
     for (uint8_t k : kinds) n += count_kind(rs, k);
     return n;
   };
-  const std::initializer_list<uint8_t> sight = {KILO_WALK_RECORD_FRAME, KILO_WALK_RECORD_REDUCED, KILO_WALK_RECORD_RAW,
-                                                KILO_WALK_RECORD_MOTION, KILO_WALK_RECORD_BLOCKS};
+  const std::initializer_list<uint8_t> sight = {KILO_WALK_RECORD_FRAME, KILO_WALK_RECORD_REDUCED, KILO_WALK_RECORD_HALF,
+                                                KILO_WALK_RECORD_RAW, KILO_WALK_RECORD_MOTION, KILO_WALK_RECORD_BLOCKS};
   const size_t seen = counts(sight), heard = counts({KILO_WALK_RECORD_RX});
   CHECK(seen > 0);
   r.run_ms(10000);
@@ -227,15 +270,19 @@ void test_the_streams() {
       CHECK(t.result == KILO_STAGE_RESULT_RAN);
       ran[t.stage]++;
     }
-    CHECK(x.kind != KILO_WALK_RECORD_SHED);
+    if (x.kind == KILO_WALK_RECORD_SHED) {
+      const kilo_rec_shed_t e = as<kilo_rec_shed_t>(x.payload);
+      CHECKF(false, "shed %s, why %u, %u at %.2f s", kilo_walk_record_name(e.kind), e.why, (unsigned)e.count, x.t_us / 1e6);
+    }
   }
-  std::map<uint32_t, Picture> small = pictures(rs, KILO_WALK_RECORD_REDUCED), raw = pictures(rs, KILO_WALK_RECORD_RAW);
+  std::map<uint32_t, Picture> small = pictures(rs, KILO_WALK_RECORD_REDUCED), raw = pictures(rs, KILO_WALK_RECORD_RAW),
+                              half = pictures(rs, KILO_WALK_RECORD_HALF);
   CHECKF(frames.size() >= 160 && small.size() == frames.size() && raw.size() == 3, "%zu frames, %zu reduced, %zu raw",
          frames.size(), small.size(), raw.size());
   CHECK(ran[KILO_STAGE_REDUCE] == frames.size() && ran[KILO_STAGE_RAW_PACK] == raw.size() &&
-        ran[KILO_STAGE_SELF_MOTION] == frames.size() - 1);
-  CHECK(ran[KILO_STAGE_HALF] == frames.size() && ran[KILO_STAGE_POINTS] == frames.size() && ran[KILO_STAGE_FOLLOW] == frames.size() &&
-        ran[KILO_STAGE_TRACKS_CHECK] == frames.size());
+        ran[KILO_STAGE_SELF_MOTION] == frames.size() - 1 && ran[KILO_STAGE_HALF] == frames.size());
+  CHECKF(half.size() == (frames.size() + 14) / 15, "%zu working pictures of %zu frames: one a second", half.size(), frames.size());
+  CHECK(ran[KILO_STAGE_POINTS] == frames.size() && ran[KILO_STAGE_FOLLOW] == frames.size() && ran[KILO_STAGE_TRACKS_CHECK] == frames.size());
   // each picture is its own frame's: made again here from the pattern
   std::vector<uint16_t> px((size_t)camera::kWidth * camera::kHeight);
   static vision::Reduced want_small;
@@ -257,6 +304,17 @@ void test_the_streams() {
     CHECK(p.head.format == KILO_CAMERA_FORMAT_GREY8 && p.head.flags == 0 && p.head.width == 80 && p.head.height == 60);
     CHECK(p.data.size() == 4800 && p.head.bytes == 4800 && std::memcmp(p.data.data(), want_small.px, 4800) == 0);
   }
+  static vision::Working want_half;
+  for (const auto& kv : half) {
+    CHECKF(kv.first % 15 == 1, "one a second: %u", (unsigned)kv.first);
+    vision::half(a_body(), frame(kv.first), &want_half);
+    const Picture& p = kv.second;
+    CHECK(p.head.format == KILO_CAMERA_FORMAT_GREY8 && p.head.width == 320 && p.head.height == 240 && p.head.bytes == 76800);
+    if (kv.first == half.rbegin()->first && p.data.size() < 76800) continue;  // (the recording ends in it)
+    CHECK(p.data.size() == 76800 && std::memcmp(p.data.data(), want_half.px, 76800) == 0);
+  }
+  CHECKF(r.vision.half(0) != nullptr && r.vision.half(0)->seq == frames.back() && r.vision.half(1)->seq == frames.back() - 1,
+         "the newest two stay for the next stages, recorded or not");
   uint32_t last = 0;
   for (const auto& kv : raw) {
     const Picture& p = kv.second;
@@ -445,7 +503,7 @@ void test_while_the_board_is_flashed() {
     frames++;
   }
   size_t raw = pictures(rs, KILO_WALK_RECORD_RAW).size(), small = pictures(rs, KILO_WALK_RECORD_REDUCED).size();
-  CHECKF(frames >= 175 && timings == 3 * frames - 3 + raw && small == frames && raw == 3, "%u frames, %u timings, %zu, %zu",
+  CHECKF(frames >= 175 && timings == 4 * frames - 3 + raw && small == frames && raw == 3, "%u frames, %u timings, %zu, %zu",
          (unsigned)frames, (unsigned)timings, small, raw);
 }
 
@@ -511,6 +569,134 @@ void test_what_sight_did_not_get() {
   CHECK(shed_said(ram_records(r.mind.recorder().flight()), KILO_WALK_RECORD_TX).records == 0);
 }
 
+// A sight session: every working picture is recorded until it has had its time, was ended or he is put into maintenance; it goes
+// through the one request path, is refused where it cannot be, and moves nothing.
+void test_a_sight_session() {
+  VisionRig r(256u << 20);
+  const uint32_t lasts = (uint32_t)a_body().numbers.loops.sight.session_s;
+  r.start();
+  r.run_ms(3000);
+  const auto recs = [&r] { return ram_records(r.mind.recorder().flight()); };
+  const auto halves = [&] { return pictures(recs(), KILO_WALK_RECORD_HALF).size(); };
+  const size_t asks = all<kilo_rec_request_t>(recs(), KILO_WALK_RECORD_REQUEST).size();
+  CHECK(r.mind.sight_session(2).on == 0);
+  kilo_host_sight_session_status_t st = r.mind.sight_session(1);
+  CHECKF(st.on == 1 && st.left_s == lasts && st.why == KILO_KEY_REASON_NONE, "on %u, %u s left", st.on, st.left_s);
+  size_t from = halves();
+  r.run_ms(4000);
+  st = r.mind.sight_session(2);
+  CHECKF(halves() - from >= 58 && st.left_s == lasts - 4 && st.pictures >= 58, "%zu in 4 s, %u said", halves() - from, (unsigned)st.pictures);
+  CHECK(r.mind.sight_session(0).on == 0);
+  r.run_ms(500);
+  from = halves();
+  r.run_ms(4000);
+  CHECKF(halves() - from >= 3 && halves() - from <= 5, "one a second again: %zu in 4 s", halves() - from);
+  // by itself
+  r.mind.sight_session(1);
+  r.run_ms(lasts * 1000 + 100);
+  CHECK(r.mind.sight_session(2).on == 0);
+  // maintenance ends it and refuses another
+  r.mind.sight_session(1);
+  r.run_ms(1000);
+  kilo_host_maintenance_status_t m = {};
+  CHECK(r.mind.maintenance(1, &m) == nullptr);
+  st = r.mind.sight_session(2);
+  CHECK(st.on == 0);
+  st = r.mind.sight_session(1);
+  CHECK(st.on == 0 && st.why == KILO_KEY_REASON_MAINTENANCE);
+  const std::vector<Rec> rs = recs();
+  std::vector<uint8_t> events;
+  for (const auto& e : all<kilo_rec_sight_session_t>(rs, KILO_WALK_RECORD_SIGHT_SESSION)) {
+    events.push_back(e.v.event);
+    if (e.v.event == KILO_SIGHT_SESSION_EVENT_TIME) CHECKF(e.v.for_s == lasts && e.v.pictures >= lasts * 15 - 2, "%u s, %u pictures", e.v.for_s, (unsigned)e.v.pictures);
+  }
+  const std::vector<uint8_t> want = {KILO_SIGHT_SESSION_EVENT_BEGAN, KILO_SIGHT_SESSION_EVENT_ASKED, KILO_SIGHT_SESSION_EVENT_BEGAN,
+                                     KILO_SIGHT_SESSION_EVENT_TIME, KILO_SIGHT_SESSION_EVENT_BEGAN, KILO_SIGHT_SESSION_EVENT_MAINTENANCE};
+  CHECK(events == want);
+  size_t sessions = 0, refused = 0;
+  const auto asked = all<kilo_rec_request_t>(rs, KILO_WALK_RECORD_REQUEST);
+  for (size_t i = asks; i < asked.size(); i++)
+    if (asked[i].v.what == KILO_REQUEST_WHAT_SIGHT) sessions++, refused += !asked[i].v.accepted;
+  CHECKF(sessions == 5 && refused == 1, "%zu asked, %zu refused", sessions, refused);
+  CHECK(shed_said(rs, KILO_WALK_RECORD_HALF).records == 0);
+}
+
+// Nothing of a session moves him: up to its end the board is sent what it was sent without one.
+void test_a_session_moves_nothing() {
+  std::vector<std::pair<uint8_t, std::vector<uint8_t>>> sent[2];
+  for (int with = 0; with < 2; with++) {
+    VisionRig r;
+    r.start();
+    r.run_ms(3000);
+    if (with) CHECK(r.mind.sight_session(1).on == 1);
+    r.run_ms(5000);
+    for (const Sent& s : r.body.sent) sent[with].push_back({s.type, s.payload});
+  }
+  CHECKF(sent[0] == sent[1], "%zu frames, %zu with a session", sent[0].size(), sent[1].size());
+}
+
+// The estimator's worker: a picture's tracks wait until the body's streams have come as far as the picture, its stage then has
+// them up to that moment and no further, each picture once and in order; what it makes is there for everybody, and its times
+// are in the recording.
+void test_the_estimators_worker() {
+  VisionRig r;
+  Order map(r.body.clock, r.mind.kilo().body);
+  r.mind.attach_map(map, false);
+  CHECK(r.mind.kilo().around != nullptr && !r.mind.kilo().around->here.any);
+  r.start();
+  r.run_ms(1500);
+  uint32_t handed = 0, late = 0;
+  std::vector<uint64_t> stamps;
+  for (; handed < 60; handed++) {
+    vision::Tracks t = {};
+    t.frame = 100 + handed;
+    // a picture is handed over some way after it came, as sight's core takes its time; now and then the body is behind it
+    const uint64_t stamp = r.body.clock.t - (handed % 7 == 0 ? 0 : 30000);
+    late += handed % 7 == 0;
+    stamps.push_back(stamp);
+    map.hand(t, stamp, 66667);
+    r.run_ms(68);
+  }
+  r.run_ms(200);
+  CHECKF(map.runs.size() == handed, "%zu runs of %u", map.runs.size(), handed);
+  uint32_t reading = 0;
+  for (size_t i = 0; i < map.runs.size(); i++) {
+    const Order::Run& x = map.runs[i];
+    CHECK(x.frame == 100 + i && x.t_us == stamps[i]);
+    CHECKF(x.sample_us >= (int64_t)x.t_us && x.sample_before_us < (int64_t)x.t_us, "picture %zu at %lld: samples to %lld, before it %lld", i,
+           (long long)x.t_us, (long long)x.sample_us, (long long)x.sample_before_us);
+    CHECK(x.reading >= reading);
+    reading = x.reading;
+  }
+  CHECK(late > 5 && reading > 100);
+  const state::Around& around = *r.mind.kilo().around;
+  CHECKF(around.here.any && around.here.frame == 99 + handed && around.here.x == handed, "the newest: %u, made of the one before each time: %.0f",
+         (unsigned)around.here.frame, around.here.x);
+  size_t times = 0;
+  for (const auto& t : all<kilo_rec_timing_t>(ram_records(r.mind.recorder().flight()), KILO_WALK_RECORD_TIMING))
+    times += t.v.stage == KILO_STAGE_HALF && t.v.seq >= 100 && t.v.result == KILO_STAGE_RESULT_RAN && t.v.took_us == 0;
+  CHECKF(times >= handed, "%zu of its times recorded", times);
+  // the body silent: a picture is not kept waiting for ever
+  r.body.telemetry_on = r.body.imu_raw = false;
+  vision::Tracks t = {};
+  t.frame = 500;
+  map.hand(t, r.body.clock.t + 1000, 66667);
+  r.run_ms(50);
+  CHECK(map.runs.back().frame != 500);
+  r.run_ms(100);
+  CHECK(map.runs.back().frame == 500);
+  // no room: counted and said, the pictures it has kept whole; closed, it takes no more
+  for (uint32_t i = 0; i < 12; i++) t.frame = 600 + i, map.hand(t, r.body.clock.t, 66667);
+  r.run_ms(100);
+  const ShedSaid lost = shed_said(ram_records(r.mind.recorder().flight()), KILO_WALK_RECORD_FRAME);
+  CHECKF(lost.why == KILO_SHED_WHY_MAP && lost.count == 4 && map.runs.back().frame == 607, "%u lost, the last run %u", (unsigned)lost.count, (unsigned)map.runs.back().frame);
+  map.close();
+  const size_t runs = map.runs.size();
+  map.hand(t, r.body.clock.t, 66667);
+  r.run_ms(300);
+  CHECK(map.runs.size() == runs && map.idle());
+}
+
 // No card at all: the pictures stop when they have had their part of the RAM, the raw ones first, and the
 // body's records have the rest.
 void test_ram_shedding() {
@@ -520,8 +706,9 @@ void test_ram_shedding() {
   const record::FlightStore& f = r.mind.recorder().flight();
   std::vector<Rec> rs = ram_records(f);
   CHECKF(f.dropped_blocks() == 0 && f.used_bytes() < (3u << 20), "%u B used", (unsigned)f.used_bytes());
-  ShedSaid raw = shed_said(rs, KILO_WALK_RECORD_RAW), small = shed_said(rs, KILO_WALK_RECORD_REDUCED);
-  CHECK(raw.why == KILO_SHED_WHY_RAM && small.why == KILO_SHED_WHY_RAM && raw.first_us < small.first_us);
+  ShedSaid raw = shed_said(rs, KILO_WALK_RECORD_RAW), half = shed_said(rs, KILO_WALK_RECORD_HALF), small = shed_said(rs, KILO_WALK_RECORD_REDUCED);
+  CHECK(raw.why == KILO_SHED_WHY_RAM && half.why == KILO_SHED_WHY_RAM && small.why == KILO_SHED_WHY_RAM);
+  CHECKF(raw.first_us < half.first_us && half.first_us < small.first_us, "the whole frames go first, then the working pictures");
   uint32_t got_raw = (uint32_t)pictures(rs, KILO_WALK_RECORD_RAW).size(), got = (uint32_t)pictures(rs, KILO_WALK_RECORD_REDUCED).size();
   // (the last count said is up to a second old)
   CHECKF(got_raw + r.mind.recorder().shed(KILO_WALK_RECORD_RAW) == r.vision.ledger().stage(KILO_STAGE_RAW_PACK).runs, "%u raw", got_raw);
@@ -565,7 +752,7 @@ void test_card() {
   r.start();
   r.run_ms(20000);
   CHECK(r.mind.recorder().shed(KILO_WALK_RECORD_RAW) == 0 && r.mind.recorder().shed(KILO_WALK_RECORD_REDUCED) == 0);
-  CHECKF(r.saver.behind_max_s() <= 2 && r.saver.cap() == (512ull - KILO_HOST_RECORD_CARD_RESERVE_MB) << 20,
+  CHECKF(r.saver.behind_max_s() <= 3 && r.saver.cap() == (512ull - KILO_HOST_RECORD_CARD_RESERVE_MB) << 20,
          "%u s behind, room for %u MB", (unsigned)r.saver.behind_max_s(), (unsigned)(r.saver.cap() >> 20));
   r.core.extra_us = 60000000;  // one call that takes a minute
   r.run_ms(1500);
@@ -583,10 +770,10 @@ void test_card() {
 void test_card_full() {
   for (bool known : {false, true}) {
     FakeCard card;
-    card.files["kilorec/b00007-s0000000.krc"] = std::vector<uint8_t>(9500000);
+    card.files["kilorec/b00007-s0000000.krc"] = std::vector<uint8_t>(19400000);  // (room for the first moment's pictures)
     if (known) card.files["kilorec/b7.known"] = {};
     CardVisionRig r(card);
-    r.saver.set_cap(10000000);
+    r.saver.set_cap(20000000);
     r.start();
     r.run_ms(8000);
     CHECKF(r.saver.boot() == 8 && (known ? r.saver.unfetched_pct() < 75 : r.saver.unfetched_pct() >= 95), "%u %%",
@@ -616,6 +803,9 @@ int main() {
   test_while_the_board_is_flashed();
   test_no_camera();
   test_what_sight_did_not_get();
+  test_a_sight_session();
+  test_a_session_moves_nothing();
+  test_the_estimators_worker();
   test_ram_shedding();
   test_card();
   test_card_full();

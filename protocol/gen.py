@@ -664,7 +664,7 @@ def gen_streams_h(spec: dict) -> str:
               f"  static void run(const state::Body& body, {args}, Out* out) {{ {s['fn']}(body, "
               f"{', '.join(call)}, out); }}", "};", ""]
     ways = sorted((r["gives_way"], r["rec"]) for r in spec["streams"].values() if r.get("gives_way"))
-    L += ["// When there is no room: 1 is dropped first, then 2; 0 never.", "constexpr uint8_t gives_way(uint8_t kind) {",
+    L += ["// When there is no room: 1 is dropped first, then 2, then 3; 0 never.", "constexpr uint8_t gives_way(uint8_t kind) {",
           "  return " + " : ".join(f"kind == KILO_WALK_RECORD_{k} ? {g}" for g, k in ways) + " : 0;", "}",
           "// ... and a place for each that does, for what is kept of it.", f"constexpr uint32_t kGivers = {len(ways)};",
           "constexpr uint32_t giver(uint8_t kind) {",

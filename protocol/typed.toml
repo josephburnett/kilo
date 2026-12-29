@@ -376,6 +376,7 @@ owed = [1.5]
 
 ["kernel/mind/record/recorder.cpp"]
 "the recorder's format, sizes and times, and an older recording's words" = [0.5, 0.5, 0.5, 0.5, 254, 32767, 32767, 65534, 1000000, 5000000]
+"how the RAM's ring is shared, in eighths" = [4]
 
 ["kernel/mind/record/recorder.h"]
 "the recorder's format, sizes and times, and an older recording's words" = [256]
@@ -497,10 +498,13 @@ owed = [2]
 "the pictures' sizes, the cost's scale, whole-number arithmetic" = [2, 2, 2, 2, 2, 30, 40, 255, 256, 256]
 
 ["kernel/mind/vision/stages.h"]
-"the pictures' sizes, the cost's scale, whole-number arithmetic" = [4]
+"the pictures' sizes, the cost's scale, whole-number arithmetic" = [2, 4]
 
 ["kernel/mind/vision/tracks.h"]
 "the most tracks there are, and an enum's values" = [2, 3, 160]
+
+["kernel/mind/vision/working.h"]
+"the working picture's size: half the sensor's frame" = [240, 320]
 
 ["kernel/mind/watch/records.cpp"]
 "sizes, a type's largest value" = [32767, 32767]
@@ -552,7 +556,7 @@ owed = [90]
 "the laptop's own waits for the network, and the secure channel's sizes" = [32]
 
 ["mind/kilo/hostlink.py"]
-"the laptop's own waits for the network, and the secure channel's sizes" = [0.2, 0.2, 0.2, 0.2, 0.2, 2, 2, 2, 3, 3, 5, 5, 20, 30, 32, 60, 64, 120, 120, 256, 256, 65536, 4294967295]
+"the laptop's own waits for the network, and the secure channel's sizes" = [0.2, 0.2, 0.2, 0.2, 0.2, 2, 2, 2, 2, 3, 3, 5, 5, 20, 30, 32, 60, 64, 120, 120, 256, 256, 65536, 4294967295]
 
 ["mind/kilo/hostsecure.py"]
 "the laptop's own waits for the network, and the secure channel's sizes" = [16, 32, 48]

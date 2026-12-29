@@ -105,6 +105,12 @@ def build_parser() -> argparse.ArgumentParser:
     s.add_argument("mode", nargs="?", choices=["on", "off", "status"], default="status")
     s.add_argument("--json", action="store_true")
 
+    s = sub.add_parser("sight", help="what he sees: a session in which every working picture is recorded; it ends by itself")
+    s = s.add_subparsers(dest="what", required=True).add_parser(
+        "session", help="record every working picture from now on, stop it, or how it stands; it never moves him")
+    s.add_argument("mode", nargs="?", choices=["on", "off", "status"], default="status")
+    s.add_argument("--json", action="store_true")
+
     s = sub.add_parser("guard", help="the distance guard: on, off, or how it stands")
     s.add_argument("mode", nargs="?", choices=["on", "off", "status"], default="status")
     s.add_argument("--json", action="store_true")

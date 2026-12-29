@@ -98,6 +98,7 @@ enum class What : uint8_t {
   Make = KILO_REQUEST_WHAT_MAKE,
   Release = KILO_REQUEST_WHAT_RELEASE,  // (recorded, never asked)
   Measure = KILO_REQUEST_WHAT_MEASURE,
+  Sight = KILO_REQUEST_WHAT_SIGHT,      // a sight session (vision/worker.h): nothing moves him, so the arbiter is not asked
 };
 
 // What judged the motion (enum request_check).
@@ -135,6 +136,8 @@ struct Request {
   static Request small_move(Asker who, const tricks::Trick& t);  // the alive layer's; its lean back the guard asks
   static Request making(Asker who, const engine::MakeAsk& a);  // (its asker: who)
   static Request measuring(Asker who);
+  bool on = false;  // Sight: it begins, else it ends
+  static Request looking(Asker who, bool on);
 };
 
 struct Answer {
@@ -180,6 +183,9 @@ class Requests final : public engine::BatteryJudge, public MoveEnds, public stat
     sent_ = sent;
   }
 
+  // ... and who begins and ends a sight session (the Mind's): why it cannot, or null.
+  using Look = const char* (*)(void* mind, bool on);
+  void set_look(Look look, void* mind) { look_ = look, look_ctx_ = mind; }
   // The one entry: start what r asks, or refuse it; recorded either way.
   Answer ask(const Request& r);
   // The walk of a wish on its way (state/want.h), not started yet, changed: r is what it will ask once he can walk.
@@ -274,6 +280,7 @@ class Requests final : public engine::BatteryJudge, public MoveEnds, public stat
   Answer latch(const Request& r);
   Answer start_make(const Request& r);
   Answer start_measure(const Request& r);
+  Answer look(const Request& r);
   // r as the arbiter is told it (event: enum turn_event).
   state::Turn turn(uint8_t event, const Request& r, const char* name) const;
   // The arbiter told: recorded, then its stage run.
@@ -309,6 +316,8 @@ class Requests final : public engine::BatteryJudge, public MoveEnds, public stat
   state::Asking* asking_ = nullptr;
   const state::Sent* sent_ = nullptr;
   measure::Measure* measure_ = nullptr;
+  Look look_ = nullptr;
+  void* look_ctx_ = nullptr;
   const state::Reading& reading_;
   state::Want& want_;
   state::Owner& owner_;  // the stage's output

@@ -27,7 +27,7 @@ still in it (over the network, the boot he is running) is partial: it carries
 "live": true and "to_s", his uptime at the last thing in it. The next
 fetch replaces it with all there is by then, and once it has ended, whole.
 
-The pictures in a boot (its records REDUCED and RAW) do not go into the folder, which may be the public
+The pictures in a boot (its records REDUCED, HALF and RAW) do not go into the folder, which may be the public
 repository's: each one's size and SHA-256 are there in its place, and its bytes go to the picture store
 (kilo.pictures), from which the recording as Kilo made it can be put together again.
 

@@ -84,6 +84,7 @@
 #include "power/battery.h"
 #include "power/sleep.h"
 #include "record/metrics.h"
+#include "map/worker.h"
 #include "vision/worker.h"
 #include "record/recorder.h"
 #include "record/saver.h"
@@ -167,6 +168,8 @@ class Mind final : public LinkListener,
   // The worker that looks at the camera's frames (vision/worker.h), made on that camera and on kilo().body; it
   // outlives the Mind. own_core: someone else runs its step(); else the loop does, a frame a pass. Before start().
   void attach_vision(vision::Worker& v, bool own_core);
+  // The worker that works out where he is (map/worker.h), as that one. What it has around him is kilo().around.
+  void attach_map(map::Worker& m, bool own_core);
   record::Saver* saver() { return saver_; }
   record::Metrics& metrics() { return metrics_; }
   // Nothing moves and nothing needs the loop: the card may be written.
@@ -298,6 +301,8 @@ class Mind final : public LinkListener,
   // The laptop's MAINTENANCE (net/host_server.h).
   const char* maintenance(uint8_t mode, kilo_host_maintenance_status_t* st);
   uint8_t maintenance_held();
+  // The laptop's SIGHT_SESSION: every working picture recorded for a while, or no more (vision/worker.h).
+  kilo_host_sight_session_status_t sight_session(uint8_t mode);
   // The laptop's LIE_DOWN: before the mind leaves the board alone.
   kilo_host_lying_t lie_down(bool down);
 
@@ -371,6 +376,7 @@ class Mind final : public LinkListener,
           .accepted;
     }
     const char* maintenance(uint8_t mode, kilo_host_maintenance_status_t* st) override { return m_.maintenance(mode, st); }
+    kilo_host_sight_session_status_t sight_session(uint8_t mode) override { return m_.sight_session(mode); }
     kilo_host_lying_t lie_down(bool down) override { return m_.lie_down(down); }
     void holds(bool control, bool flash, bool update) override {
       m_.req_.mode(KILO_ACTIVITY_FLASH, flash);
@@ -547,7 +553,10 @@ class Mind final : public LinkListener,
   void sight_step();
   camera::Camera* camera_ = nullptr;
   vision::Worker* vision_ = nullptr;
-  bool vision_own_core_ = false;
+  map::Worker* map_ = nullptr;
+  bool vision_own_core_ = false, map_own_core_ = false;
+  // Both of sight's cores are told what is heard from the body and said to it.
+  void sight_heard(const cross::Sample& s, const state::Reading* r = nullptr);
   uint64_t camera_next_us_ = 0, camera_counted_us_ = 0;
   uint32_t camera_spoiled_ = 0;  // frames dropped, short or with errors, as recorded last
   // Signs of a failing supply (docs/how-it-works.md, the battery), each a warning with the pack's voltage and

@@ -186,7 +186,8 @@ DBL := -DKILO_PLANNER_DOUBLE -Dkilo=kilo_exact
 LIB_OBJS := $(CORE_CXX:%.cpp=$(B)/pic/%.o) $(CORE_C:%.c=$(B)/pic/%.o) $(B)/pic/host/core/core.o $(B)/pic/host/core/sense.o $(B)/pic/host/core/replay.o $(B)/pic/host/core/asked.o $(B)/pic/host/core/moves.o \
             $(B)/pic/dbl/host/core/exact.o $(B)/pic/dbl/host/core/play.o $(B)/pic/dbl/host/core/board_loop.o $(B)/pic/dbl/host/core/fit.o $(EXACT_SRCS:%.cpp=$(B)/pic/dbl/%.o) \
             $(READER_SRCS:%.cpp=$(B)/pic/%.o) $(B)/pic/host/core/recording.o $(B)/pic/host/core/falls.o $(B)/pic/host/core/run_card.o \
-            $(LEARN_SRCS:%.cpp=$(B)/pic/%.o) $(B)/pic/host/core/learn.o $(B)/pic/host/core/learn_pack.o $(B)/pic/host/core/learn_play.o $(B)/pic/host/core/learn_loops.o $(B)/pic/host/core/learn_score.o $(B)/pic/host/core/learn_waits.o $(B)/pic/host/core/cross.o
+            $(LEARN_SRCS:%.cpp=$(B)/pic/%.o) $(B)/pic/host/core/learn.o $(B)/pic/host/core/learn_pack.o $(B)/pic/host/core/learn_play.o $(B)/pic/host/core/learn_loops.o $(B)/pic/host/core/learn_score.o $(B)/pic/host/core/learn_waits.o $(B)/pic/host/core/cross.o \
+            $(B)/pic/host/made_run.o $(B)/pic/host/made_scene.o $(B)/pic/host/made_recording.o
 FRZ_OBJS := $(LIB_OBJS:$(B)/pic/%=$(B)/frz/%)
 PIC := -fPIC -fno-semantic-interposition
 # What the laptop read of the headers' structs (mind/kilo/core/header.py), checked by the compiler in both
@@ -271,7 +272,7 @@ $(B)/libkiloboard-frozen.so: $(FRZ_BOARD_OBJS)
 $(B)/libkiloboard.so $(B)/libkiloboard-frozen.so:
 	$(CXX) -shared -Wl,--no-undefined -Wl,-Bsymbolic $^ -o $@
 .PHONY: core
-core: $(B)/libkilocore.so $(B)/libkilocore-frozen.so $(B)/libkiloboard.so $(B)/libkiloboard-frozen.so
+core: $(B)/made-recording $(B)/libkilocore.so $(B)/libkilocore-frozen.so $(B)/libkiloboard.so $(B)/libkiloboard-frozen.so
 
 # ---- unit tests (sanitizers, own objects, the frozen model) ----------------------------------
 # (The recorder's tests read what it wrote with the reader, record/reader.h.)
@@ -285,14 +286,19 @@ $(B)/san/%.o: $(KERNEL)/%.c
 	$(CC) $(CFLAGS) $(SAN) -O1 -MMD -MP -c $< -o $@
 $(B)/test_card_hand: tests/test_card_hand.cpp $(KERNEL)/mind/record/card_hand.cpp
 	$(CXX) $(CXXFLAGS) -fsanitize=thread -g -O1 -MMD -MP $^ -o $@ -pthread
-# The made runs and rooms (made_run.h, made_scene.h): a ray a pixel, so as fast as the compiler has it, no sanitizers.
-MADE_SRCS := made_run.cpp made_scene.cpp
+# The made runs and rooms (made_run.h, made_scene.h) and recordings of them (made_recording.h): a ray a pixel, so as fast as the
+# compiler has it, no sanitizers.
+MADE_SRCS := made_run.cpp made_scene.cpp made_recording.cpp
 MADE_OBJS := $(MADE_SRCS:%.cpp=$(B)/made/%.o)
 $(B)/made/%.o: %.cpp $(FROZEN_H)
 	@mkdir -p $(dir $@)
 	$(CXX) $(CXXFLAGS) $(FROZEN_CXX) -O3 -fno-trapping-math -MMD -MP -c $< -o $@
 # (The tests on them go through whole runs of pictures: on the library's optimised objects, not the sanitized ones.)
 FAST_OBJS := $(CORE_CXX:%.cpp=$(B)/frz/%.o) $(CORE_C:%.c=$(B)/frz/%.o) $(READER_SRCS:%.cpp=$(B)/frz/%.o) $(LEARN_SRCS:%.cpp=$(B)/frz/%.o)
+# The same on the live model, for the laptop: in the library, and as a program that writes a recording.
+$(B)/pic/host/made%.o: CXXFLAGS += -O3 -fno-trapping-math
+$(B)/made-recording: $(B)/pic/host/made_main.o $(LIB_OBJS)
+	$(CXX) $^ -o $@
 $(MADE_TESTS:%=$(B)/%): $(B)/%: tests/%.cpp $(MADE_OBJS) $(FAST_OBJS) $(FROZEN_H)
 	$(CXX) $(CXXFLAGS) $(FROZEN_CXX) -MMD -MP $< $(MADE_OBJS) $(FAST_OBJS) -o $@
 $(B)/%: tests/%.cpp $(SAN_OBJS) $(FROZEN_H)
