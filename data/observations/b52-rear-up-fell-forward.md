@@ -1,11 +1,15 @@
 boot: 52
-play: the rear-ups of this boot (six were asked; the report does not say which)
+play: the four rear-ups of this boot (26.4, 75.8, 85.0 and 97.0 s)
 source: the owner, in conversation after the run
 
-He fell forward a few times trying to rear up.
+He fell forward, hard, more than twice trying to rear up, and rolled to the
+side after one of them.
 
-How sure: one person's report, given the same day. The board's record of the
-same boot has two tumbles, each "to his right, on his back": the direction
-does not agree with the report and is to be settled from the gyro.
+How sure: one person's report, given the same day. The recording agrees: four
+rear-ups, each stopped by the watch; in three he came down nose first at 340
+to 400 degrees a second, and in two (the first and the fourth) he went over
+his right side onto his back, which are the only two the board reports as
+falls. The session first read the board's two falls as the whole of it; that
+was wrong.
 
-Numbers: none.
+Numbers: none from the owner.
