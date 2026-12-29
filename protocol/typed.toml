@@ -257,6 +257,29 @@ owed = [100000]
 ["kernel/mind/link/uart_errors.h"]
 "the wire's sizes and units" = [2, 3, 4, 5]
 
+["kernel/mind/map/adjust.cpp"]
+"counts and sizes, a coin's half, rounding" = [3, 3, 6, 6, 9, 9, 9, 257, 257, 32767, 32768, 65535]
+"a keyframe nothing says the way to is held where it is by this little, so that the equations have an answer" = [0.0001, 0.01]
+owed = [10]
+
+["kernel/mind/map/adjust.h"]
+"counts and sizes, a coin's half, rounding" = [3]
+
+["kernel/mind/map/estimate.cpp"]
+"counts and sizes, a coin's half, rounding" = [32, 48, 96, 4096]
+"a variance stays above nothing" = [0.0001, 0.0001]
+owed = [10000]
+
+["kernel/mind/map/estimate.h"]
+"counts and sizes, a coin's half, rounding" = [5, 8, 12, 16, 32, 64, 64, 2048]
+
+["kernel/mind/map/num.h"]
+"counts and sizes, a coin's half, rounding" = [24]
+"pi" = [3.141592653589793]
+
+["kernel/mind/map/stages.cpp"]
+"counts and sizes, a coin's half, rounding" = [3]
+
 ["kernel/mind/measure/measure.cpp"]
 "counts and sizes of the script, POSE's largest attitude" = [480, 480, 1000000]
 owed = [25]

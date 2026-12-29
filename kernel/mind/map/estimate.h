@@ -4,8 +4,8 @@
 //
 // The estimator, and why this one. Three parts, each with a bounded cost:
 //
-//   The filter: where he is, four numbers (x, y, heading, the gyro's drift about up) with their covariance, an
-//     extended Kalman filter. Between pictures his feet's push and the gyro's turn carry it on (the prediction); a
+//   The filter: where he is, four numbers (x, y, heading, the gyro's drift about up) with their covariance (and a
+//     fifth beside them, how far a push carries him, learned a stretch at a time), an extended Kalman filter. Between pictures his feet's push and the gyro's turn carry it on (the prediction); a
 //     picture's tracks correct it, all at once, in information form, a few rounds, each track weighed by how well its
 //     landmark's distance is known, a track too far off for any place of his to explain left out (the gate), one
 //     further off than usual counting for less (Huber). The cost is one 2 x 4 row a track and one 4 x 4 solve a
@@ -20,7 +20,7 @@
 //   Why not every landmark in the one filter: a hundred landmarks of three numbers with his four are 304; a picture
 //   of a hundred tracks then costs a hundred updates of a 304 x 304 covariance, some 2 x 10^7 multiply-adds, 0.2 to
 //   0.4 s on the Pi's core at 15 pictures a second. The split above costs under a thousandth of that
-//   (kernel/host/tests/bench_map.cpp measures it) and gives up what a full filter keeps: how a landmark's error goes with his own.
+//   (kernel/host/tests/test_map.cpp times it) and gives up what a full filter keeps: how a landmark's error goes with his own.
 //   What that would hide is put back by hand, in three places, each tested against truth:
 //     - what all tracks of a picture share (the lens, the attitude) is not averaged away: at most
 //       [loops.map] seen_like tracks count as independent;
@@ -202,7 +202,6 @@ struct Estimate {
   // ---- the stretch since the last keyframe ----
   struct Stretch {
     uint32_t pictures = 0;
-    double x = 0, y = 0, th = 0;  // where it began
     double push = 0, gyro = 0, s = 0;
     double ox = 0, oy = 0, oth = 0;   // by push and gyro alone, in the last keyframe's own axes
     double var_place = 0, var_th = 0, drifted = 0;

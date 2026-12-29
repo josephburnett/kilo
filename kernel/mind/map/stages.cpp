@@ -3,7 +3,6 @@
 #include "cross/turn.h"
 #include "engine/posture.h"
 #include "map/num.h"
-#include "planner/fmath.h"
 
 namespace kilo {
 namespace map {
@@ -67,9 +66,8 @@ void where_now(const state::Body& body, const vision::Tracks& tracks, const came
     double pan[2], tilt[2];
     cross::head_turned(body, pose, tick, tick, pan, tilt);
     s.view = view_of(body, how, {pan[1], tilt[1]});
-    const double c = planner::m_cos(planner::radians((planner::real)how.pitch)) * planner::m_cos(planner::radians((planner::real)how.roll));
     // (how far off level, by the small-angle rule: enough to tell tipped over from standing)
-    s.tilt_deg = (float)d_sqrt(how.pitch * how.pitch + how.roll * how.roll) * (c > 0 ? 1.0f : 2.0f);
+    s.tilt_deg = d_fabs(how.pitch) > 90 || d_fabs(how.roll) > 90 ? 180.0f : (float)d_sqrt(how.pitch * how.pitch + how.roll * how.roll);
     // the distance sensor's reading of that TELEMETRY, when it is no older than a picture
     s.range = telemetry.t.dist_mm != 0 && t_us - (double)telemetry.at_us < 1e6 / 10;
     s.range_mm = telemetry.t.dist_mm;

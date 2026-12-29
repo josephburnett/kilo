@@ -33,7 +33,7 @@ struct AdjustWork {
   float rho[kLandmarks], var[kLandmarks];
   float hpr[kLandmarks][kPoses];  // each landmark's part of the equations, kept for its own answer
   float hrr[kLandmarks], br[kLandmarks];
-  bool free_rho[kLandmarks];
+  bool free_rho[kLandmarks];      // (and, finding himself again, which landmarks are tried)
 };
 
 // What the slow side has to do after this picture: nothing (false), or work whose answer is in `out`, its serial

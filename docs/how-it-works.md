@@ -1077,6 +1077,23 @@ free, and never on the control loop's. Its state is where he is and the map.
   uncertainty, and he finds himself again by matching the picture to the
   keyframes.
 
+As built (`kernel/mind/map/`, the stages `where_now` and `map_adjust`): the filter holds x, y, heading and the gyro's
+drift; a landmark is a direction from its keyframe and an inverse distance, a candidate until that distance is known
+to a share of itself and placed from then on. A candidate tells his heading only while the camera has not left where
+it was first seen, and its distance is worked on picture by picture; a placed one tells his place, and only the
+adjustment moves it. One camera's map has no size of its own, and his steps give it one that is off by exactly the
+share of his feet's push he really goes, everywhere, which no picture shows. So the filter and the map are kept in
+"map millimetres", and one more number says how long a map millimetre is: the floor (the camera's height over
+landmarks on it) and the distance sensor set it, and everything said in real millimetres carries its uncertainty.
+How far a push carries him is learned from each stretch between two keyframes. His speed is said, not estimated:
+the push since the last picture by that share. What he says of his own uncertainty adds, to the filter's, that of
+the keyframe his landmarks hang on (each keyframe is as unsure as he was when he took it) and that of the scale.
+A track that misses its landmark while the rest of the picture holds is set aside (`MOVING`) and its landmark
+forgotten; a placed landmark that is not where it should be, from several keyframes running, is forgotten. When he
+finds himself again somewhere else than he held, he is put there at once and `FOUND` says from where to where:
+whoever keeps a place from before moves it by that, and `WHERE` counts the finds. `docs/known-gaps-worklist.md`
+items 485 to 497 say what of this is not built or not good enough yet.
+
 **Residuals, which are streams and are what he learns from.** Reprojection:
 the lens and how the camera sits in the head. Steps against sight: how far
 each gait really carries and turns him (`model.travel`), on every walk in

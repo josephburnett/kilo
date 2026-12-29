@@ -3,6 +3,7 @@
 #ifndef KILO_HOST_TESTS_MAP_RIG_H
 #define KILO_HOST_TESTS_MAP_RIG_H
 #include <algorithm>
+#include <chrono>
 #include <cmath>
 #include <cstdio>
 #include <memory>
@@ -42,6 +43,8 @@ struct Run {
   int placed = 0;                                 // landmarks placed at the end
   double landmark_med = 0, landmark_covered = 0;  // their distance's error as a share of it (median); the share within three deviations
   double share = 0, sd_share = 0, drift_dps = 0;
+  double step_us = 0, step_worst_us = 0;          // the estimator's time a picture on this machine: mean, and the longest
+  double adjust_us = 0, adjust_worst_us = 0;      // ... and the slow side's, each time it had work
   double seen_rms = 0;                            // px, mean of the pictures'
   std::vector<kilo_rec_where_t> where;
   std::vector<kilo_rec_seen_residual_t> seen;
@@ -54,6 +57,14 @@ struct Run {
   std::vector<kilo_rec_moving_t> moving;
   std::vector<kilo_rec_map_adjusted_t> adjusted_records;
   std::vector<double> error_mm, error_deg;        // at each picture
+  std::vector<double> step_times, adjust_times;   // us, each run
+  // The middle one of a run's times, and the one only a twentieth are longer than: what the machine's other work adds
+  // to a single run (whole milliseconds, now and then) is in neither.
+  static double part(std::vector<double> v, double q) {
+    if (v.empty()) return 0;
+    std::sort(v.begin(), v.end());
+    return v[(size_t)(q * (v.size() - 1))];
+  }
 };
 
 struct Ask {
@@ -65,14 +76,22 @@ struct Ask {
 
 inline void run(made::Maker& mk, const Ask& ask, Run* r) {
   map::Estimate& e = *r->e;
-  int covered = 0, heading_covered = 0;
+  int covered = 0, heading_covered = 0, worked_n = 0;
   double seen_sum = 0;
   const auto truly = std::make_unique<state::Body>(power::spec_moves(), mk.numbers);
   const auto body = std::make_unique<state::Body>(power::spec_moves(), ask.numbers);
   for (int i = 0; i < ask.pictures; i++) {
     const map::Seen& s = mk.next(i, *truly, *body);
+    const auto t0 = std::chrono::steady_clock::now();
     map::step(*body, s, *r->adjusted, &e);
-    if (ask.adjust) map::adjust(*body, e, r->work.get(), r->adjusted.get());
+    const auto t1 = std::chrono::steady_clock::now();
+    const bool worked = ask.adjust && map::adjust(*body, e, r->work.get(), r->adjusted.get());
+    const double took = std::chrono::duration<double, std::micro>(t1 - t0).count();
+    const double slow = std::chrono::duration<double, std::micro>(std::chrono::steady_clock::now() - t1).count();
+    r->step_us += took / ask.pictures, r->step_worst_us = std::max(r->step_worst_us, took);
+    r->step_times.push_back(took);
+    if (worked) r->adjust_times.push_back(slow);
+    if (worked) r->adjust_us += slow, r->adjust_worst_us = std::max(r->adjust_worst_us, slow), worked_n++;
     const auto& t = e.told;
     r->where.push_back(t.w);
     if (t.seen) r->seen.push_back(t.s), seen_sum += t.s.rms / 256.0;
@@ -106,6 +125,7 @@ inline void run(made::Maker& mk, const Ask& ask, Run* r) {
     if (i == ask.pictures - 1) r->place_end = err, r->heading_end = eh, r->sd_end = std::sqrt(std::max(cov[0][0], cov[1][1]));
   }
   const int n = r->pictures = ask.pictures;
+  if (worked_n > 0) r->adjust_us /= worked_n;
   r->place_rms = std::sqrt(r->place_rms / n), r->heading_rms = std::sqrt(r->heading_rms / n);
   r->place_covered = (double)covered / n, r->heading_covered = (double)heading_covered / n;
   r->finds = e.finds;
@@ -117,7 +137,6 @@ inline void run(made::Maker& mk, const Ask& ask, Run* r) {
   int within = 0;
   for (int i = 0; i < map::kLandmarks; i++) {
     const map::Landmark& l = e.landmark[i];
-    r->keys += 0;
     if (!l.placed()) continue;
     float p[3];
     e.place(l, p);
@@ -147,10 +166,12 @@ inline void print(const char* name, const Run& r) {
   std::printf("wide %+.4f moving %d ", wide_of(r), (int)r.moving.size());
   for (const auto& f : r.found) std::printf("[found at %u: %d alike %d held, %.0f %.0f %.1f -> %.0f %.0f %.1f lost %d] ", f.frame, f.alike, f.held, f.was_x / 10.0, f.was_y / 10.0, f.was_heading / 100.0, f.x / 10.0, f.y / 10.0, f.heading / 100.0, f.lost);
   std::printf("%-22s place rms %6.1f worst %6.1f end %6.1f mm (sd %6.1f) covered %3.0f%% | heading rms %5.2f worst %5.2f end %5.2f deg covered %3.0f%% | "
-              "landmarks %3d off %4.1f%% covered %3.0f%% | keys %2d adjusts %2d lost %3d finds %d | share %.3f +-%.3f drift %+.3f | seen %.2f px\n",
+              "landmarks %3d off %4.1f%% covered %3.0f%% | keys %2d adjusts %2d lost %3d finds %d | share %.3f +-%.3f drift %+.3f | seen %.2f px | "
+              "a picture %.0f us (19 in 20 under %.0f), the slow side %.0f us (19 in 20 under %.0f)\n",
               name, r.place_rms, r.place_worst, r.place_end, r.sd_end, r.place_covered * 100, r.heading_rms, r.heading_worst, r.heading_end,
               r.heading_covered * 100, r.placed, r.landmark_med * 100, r.landmark_covered * 100, r.keys, r.adjusts, r.lost, r.finds, r.share,
-              r.sd_share, r.drift_dps, r.seen_rms);
+              r.sd_share, r.drift_dps, r.seen_rms, Run::part(r.step_times, 0.5), Run::part(r.step_times, 0.95), Run::part(r.adjust_times, 0.5),
+              Run::part(r.adjust_times, 0.95));
 }
 
 }  // namespace map_rig

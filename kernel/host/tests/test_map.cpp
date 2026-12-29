@@ -5,6 +5,8 @@
 #include <cstring>
 
 #include "check.h"
+#include "learn/sight.h"
+#include "third_party/monocypher/monocypher.h"
 #include "map_rig.h"
 
 using namespace map_rig;
@@ -276,11 +278,18 @@ void share_wrong() {
   CHECKF(std::fabs(r.share - 0.7 * model) < 3 * r.sd_share, "share %.3f +- %.3f", r.share, r.sd_share);
   CHECKF(r.place_covered > 0.97, "%.2f", r.place_covered);
   CHECKF(r.place_end < 80, "%.1f mm", r.place_end);
-  // STEP_RESIDUAL itself: over the stretches where the floor holds the map's size, sight's way over the feet's push
-  double push = 0, ahead = 0;
-  for (const auto& s : r.steps)
-    if ((s.flags & KILO_MAP_RESIDUAL_FLAGS_SCALE_HELD) && !(s.flags & KILO_MAP_RESIDUAL_FLAGS_LOST)) push += s.push, ahead += s.ahead;
-  CHECKF(push > 5000 && std::fabs(ahead / push - 0.7 * model) < 0.06 * model, "by the residuals %.3f", push > 0 ? ahead / push : 0);
+  // what STEP_RESIDUAL teaches (learn/sight.h): over the stretches where the floor holds the map's size
+  const learn::StepShare taught = learn::step_share(r.steps.data(), (int)r.steps.size(), 30);
+  CHECKF(taught.stretches >= 10 && std::fabs(taught.share - 0.7 * model) < 0.09 * model, "taught %.3f +- %.3f from %d stretches", taught.share,
+         taught.sd, taught.stretches);
+  // ... and with the model's share right, that it is
+  made::Maker right = maker();
+  right.path = mk.path;
+  Run was;
+  run(right, ask, &was);
+  const learn::StepShare same = learn::step_share(was.steps.data(), (int)was.steps.size(), 30);
+  CHECKF(std::fabs(same.share - model) < 0.09 * model, "taught %.3f where it is %.3f", same.share, model);
+  if (g_print) std::printf("  taught: %.3f +- %.3f (truly %.3f); with the model right %.3f +- %.3f (truly %.3f)\n", taught.share, taught.sd, 0.7 * model, same.share, same.sd, model);
 }
 
 // ---- his lens is 5% longer than the model has it: the gyro's turn against sight's finds it ----
@@ -304,8 +313,13 @@ void lens_wrong() {
   right.numbers = ask.numbers, right.path = mk.path;
   Run was;
   run(right, ask, &was);
-  CHECKF(std::fabs(wide_of(was)) < 0.012, "wide %.4f with the lens right", wide_of(was));
-  CHECKF(wide_of(r) > wide_of(was) + 0.012, "wide %.4f, with the lens right %.4f", wide_of(r), wide_of(was));
+  // (pictures and WHEREs go one to one here: every picture was held against the map)
+  CHECK(r.seen.size() == r.where.size() - 1 && was.seen.size() == was.where.size() - 1);
+  const learn::LensWide wrong = learn::lens_wide(r.seen.data(), r.where.data() + 1, (int)r.seen.size(), 100);
+  const learn::LensWide good = learn::lens_wide(was.seen.data(), was.where.data() + 1, (int)was.seen.size(), 100);
+  CHECKF(good.pictures > 100 && std::fabs(good.wide) < 0.012, "wide %.4f with the lens right", good.wide);
+  CHECKF(wrong.wide > good.wide + 0.012, "wide %.4f, with the lens right %.4f", wrong.wide, good.wide);
+  if (g_print) std::printf("  lens 5%% long: wide %+.4f over %d pictures; right: %+.4f\n", wrong.wide, wrong.pictures, good.wide);
   // and what is left of each picture is larger
   CHECKF(r.seen_rms > 1.3 * was.seen_rms, "%.2f px, with the lens right %.2f", r.seen_rms, was.seen_rms);
 }
@@ -427,6 +441,22 @@ void same_again_and_bounded() {
   for (const auto& k : a.keyframes) taken += (k.flags & KILO_MAP_ITEM_FLAGS_NEW) != 0, forgotten += (k.flags & KILO_MAP_ITEM_FLAGS_FORGOTTEN) != 0;
   CHECKF(taken > map::kKeys && taken - forgotten <= map::kKeys && a.keys <= map::kKeys, "%d taken, %d forgotten, %d held", taken, forgotten, a.keys);
   CHECK(a.e->key[0].used && a.e->key[0].id == 1);  // the first one stays
+  // its memory is fixed and of this size: the estimate with the whole map, what the slow side hands back, what it works in
+  CHECKF(sizeof(map::Estimate) < 512 * 1024 && sizeof(map::Adjusted) < 64 * 1024 && sizeof(map::AdjustWork) < 512 * 1024, "%zu %zu %zu",
+         sizeof(map::Estimate), sizeof(map::Adjusted), sizeof(map::AdjustWork));
+  if (g_print) {
+    // what this machine takes for the key exchange the Pi times at its start (2330 us there): the factor from here to the Pi
+    uint8_t secret[32] = {9, 1}, open[32];
+    double least = 1e12;
+    for (int i = 0; i < 200; i++) {
+      const auto t = std::chrono::steady_clock::now();
+      crypto_x25519_public_key(open, secret);
+      least = std::min(least, std::chrono::duration<double, std::micro>(std::chrono::steady_clock::now() - t).count());
+    }
+    std::printf("  X25519 here %.1f us: the Pi is about %.0f times slower\n", least, 2330 / least);
+  }
+  if (g_print) std::printf("  memory: the estimate and map %zu KB, the slow side's answer %zu KB, its work %zu KB\n", sizeof(map::Estimate) / 1024,
+                           sizeof(map::Adjusted) / 1024, sizeof(map::AdjustWork) / 1024);
 }
 
 }  // namespace
