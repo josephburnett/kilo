@@ -16,8 +16,8 @@
 // are taken up to it. What the body's streams do not reach (a gap in the samples, a picture nobody dated) is said
 // (WHERE NO_BODY) and costs him his heading's sureness, not his place.
 //
-// What a track looks like (map::Look) is not in TRACKS yet: until the front half says it in a stream of its own, the
-// estimator runs without looks, which is without finding himself again and without forgetting what has gone.
+// What a track looks like comes with TRACKS, once for each track (vision/tracks.h); the stage keeps the looks of the
+// tracks that go on, by their numbers, so the estimator has a look for every track that was told of.
 #ifndef KILO_MIND_MAP_STAGES_H
 #define KILO_MIND_MAP_STAGES_H
 #include "camera/camera.h"
@@ -35,7 +35,7 @@ void where_now(const state::Body& body, const vision::Tracks& tracks, const came
                const state::Reading& telemetry, const state::Sent& pose, const Adjusted& map_adjusted, Estimate* out);
 void map_adjust(const state::Body& body, const Estimate& where, AdjustWork& work, Adjusted* out);
 // Whether map_adjust has anything to do after this picture.
-inline bool adjust_due(const Estimate& where) { return where.key_new || where.lost; }
+inline bool adjust_due(const Estimate& where) { return where.key_new || where.astray(); }
 
 void around_of(const Estimate& e, uint64_t t_us, state::Around* out);
 

@@ -133,12 +133,23 @@ void Mind::attach_vision(vision::Worker& v, bool own_core) {
   vision_ = &v;
   vision_own_core_ = own_core;
   v.hands_to(map_);
-  req_.set_look([](void* mind, bool on) -> const char* {
+  req_.set_look([](void* mind, bool on, bool session) -> const char* {
     Mind& m = *static_cast<Mind*>(mind);
     if (on && m.kilo_.now.camera.now().state != KILO_CAMERA_STATE_CAPTURING) return "the camera sends no pictures";
-    m.vision_->session(m.recorder_, on, m.clock_.now_us());
+    const uint8_t who = session ? KILO_SIGHT_USE_SESSION : KILO_SIGHT_USE_MODE;
+    if (session) m.vision_->session(m.recorder_, on, m.clock_.now_us());
+    m.sight_use((uint8_t)(on ? m.kilo_.now.sight.by | who : m.kilo_.now.sight.by & ~who), on ? KILO_SIGHT_SESSION_EVENT_BEGAN : KILO_SIGHT_SESSION_EVENT_ASKED);
     return nullptr;
   }, this);
+}
+
+// Who has sight in use now (state/kilo.h Sight): said when it changes, and sight's worker told.
+void Mind::sight_use(uint8_t by, uint8_t why) {
+  if (by == kilo_.now.sight.by) return;
+  kilo_.now.sight.by = by;
+  const kilo_rec_sight_use_t r = {by, why};
+  recorder_.typed(KILO_WALK_RECORD_SIGHT_USE, &r, sizeof r);
+  if (vision_ != nullptr) vision_->use(by != 0);
 }
 
 void Mind::attach_map(map::Worker& m, bool own_core) {
@@ -236,10 +247,23 @@ bool Mind::liveness(uint64_t now) {
 
 // What the workers of sight made since the last pass goes into the recorder, and what is around him to whoever asks.
 void Mind::sight_step() {
+  // Asleep or in maintenance sight rests: nothing is taken and nothing recorded. And no picture is recorded of him lying
+  // there: sight goes out of use when he goes limp, falls asleep or is put into maintenance.
+  const state::Owner& o = kilo_.now.owner;
+  const bool rests = o.maintenance() || o.asleep();
+  const uint8_t ends = o.maintenance() ? KILO_SIGHT_SESSION_EVENT_MAINTENANCE : o.limp() ? KILO_SIGHT_SESSION_EVENT_LIMP
+                       : o.asleep()    ? KILO_SIGHT_SESSION_EVENT_ASLEEP : 0;
+  if (ends != 0 && kilo_.now.sight.in_use()) {
+    if (vision_ != nullptr) vision_->session(recorder_, false, clock_.now_us(), ends);
+    sight_use(0, ends);
+  }
   if (vision_ != nullptr) {
+    vision_->close(rests);
     if (!vision_own_core_) vision_->step();
     vision_->record(recorder_, clock_.now_us(), saver_ != nullptr ? saver_->saved_seq() : 0,
                     saver_ != nullptr ? saver_->unfetched_pct() : 0);
+    if ((kilo_.now.sight.by & KILO_SIGHT_USE_SESSION) != 0 && !vision_->in_session())  // (it had its time)
+      sight_use((uint8_t)(kilo_.now.sight.by & ~KILO_SIGHT_USE_SESSION), KILO_SIGHT_SESSION_EVENT_TIME);
   }
   if (map_ != nullptr) {
     if (!map_own_core_) map_->step();
@@ -639,11 +663,6 @@ const char* Mind::maintenance(uint8_t mode, kilo_host_maintenance_status_t* st) 
   } else if (mode == 0 && o.maintenance()) {
     req_.mode(KILO_ACTIVITY_MAINTENANCE, false);
     logf(log_, LogLevel::Info, "maintenance off: he lies as he is until he is asked to move");
-  }
-  if (mode != 2) {
-    if (vision_ != nullptr) vision_->close(o.maintenance());
-    if (vision_ != nullptr && o.maintenance()) vision_->session(recorder_, false, clock_.now_us(), KILO_SIGHT_SESSION_EVENT_MAINTENANCE);
-    if (map_ != nullptr) map_->close(o.maintenance());
   }
   if (why != nullptr) logf(log_, LogLevel::Warn, "maintenance: he was not laid down: %s", why);
   ask_posture();  // what was just asked is asked now: the answer rests on it

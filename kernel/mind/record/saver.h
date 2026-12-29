@@ -11,6 +11,9 @@
 //   bBBBBB.log           boot B's log history, "t_ms L text" a line, and the
 //                        session metrics ("t_ms M ...") at most once a
 //                        minute and after each run, appended
+//   (kilomap/map.kmap    his map (map/store.h): no recording. It is read once, after the scan, and handed to whoever keeps the
+//                        map (MapStore); written as map.new, the old one removed, then renamed, when that one has a map
+//                        to save; a file he would not load is renamed map.aside; forgetting the map removes it)
 //   bN.known             the laptop's: every boot up to N is in the repository
 //                        (mind/kilo/cli_card.py). The files of later boots
 //                        are nobody's but the card's yet: unfetched_pct() of
@@ -94,6 +97,27 @@ class BenchSink {
   ~BenchSink() = default;
 };
 
+// Who keeps the map (the Mind, for the estimator's worker: map/worker.h): the saver reads the card's file for it at the
+// start and writes it when asked. The saver knows nothing of what is in it.
+class MapStore {
+ public:
+  // Where the card's file is read to at the start (most: its room), and that it is there: n bytes (0: the card has none, or
+  // one too large to be his).
+  virtual uint8_t* map_room(uint32_t* most) = 0;
+  virtual void map_read(uint32_t n) = 0;
+  // A map to save (null: none): it stays as it is until map_saved() says how that went (false: the card did not take
+  // it, and it is tried again as every save is).
+  virtual const uint8_t* map_to_save(uint32_t* n) = 0;
+  virtual void map_saved(bool ok) = 0;
+  // What is to be done with the card's file, asked until it is done (map_filed()): nothing, set aside, or removed.
+  enum class File : uint8_t { Keep, Aside, Remove };
+  virtual File map_file() = 0;
+  virtual void map_filed() = 0;
+
+ protected:
+  ~MapStore() = default;
+};
+
 // An earlier boot's run, from its .run file.
 struct CardRun {
   uint32_t boot;
@@ -129,6 +153,8 @@ class Saver {
   // card: the loop's calls; hand: the save's calls, run by the card's core on the same card.
   Saver(Clock& clock, Log& log, Recorder& recorder, LogRing& ring, RecordCard& card, CardHand& hand);
   void set_metrics(MetricsSource* m) { metrics_ = m; }
+  void set_map(MapStore* m) { map_ = m; }
+  uint32_t map_saves() const { return map_saves_; }
   // The recordings' share of the card (the tests; otherwise from its size, when it is first read).
   void set_cap(uint64_t bytes) {
     cap_bytes_ = bytes;
@@ -203,10 +229,11 @@ class Saver {
  private:
   enum class Phase : uint8_t { NoCard, Scan, Idle };
   enum class Job : uint8_t {
-    None, ScanDir, ScanList, ScanClean, ScanRuns,
+    None, ScanDir, ScanList, ScanClean, ScanRuns, ScanMap,
     ReaderClose, BlocksOpen, BlocksWrite, BlocksClose,
     RunsCreate, RunsWrite, RunsClose, RunsRemove, RunsRename,
     LogOpen, LogWrite, LogClose, Cap, Abort,  // a save's: the card core's calls
+    MapCreate, MapWrite, MapClose, MapRemove, MapRename, MapAsideRemove, MapAside, MapDrop,  // ... the map's file
     BenchCreate, BenchWrite, BenchSync, BenchClose, BenchRemove,
   };
   struct File {
@@ -247,6 +274,9 @@ class Saver {
   RecordCard& card_;
   CardHand& hand_;
   MetricsSource* metrics_ = nullptr;
+  MapStore* map_ = nullptr;
+  uint32_t map_off_ = 0, map_n_ = 0, map_saves_ = 0;  // of the map being written, or read at the start
+  bool map_part() const;
 
   Phase phase_ = Phase::NoCard;
   Job job_ = Job::None;

@@ -150,7 +150,7 @@ struct Maker {
       if (keep.size() >= vision::Tracks::kMost) break;
       if (taken[k]) continue;
       taken[k] = true;
-      keep.push_back({next_id_++, k, 1});
+      keep.push_back({next_id_++, k, 0});
       point_of[keep.back().id] = k;
       begun++;
     }

@@ -1,5 +1,6 @@
 #include "map/worker.h"
 #include "state/kilo.h"
+#include "util/mem.h"
 
 namespace kilo {
 namespace map {
@@ -19,9 +20,69 @@ void Worker::hand(const vision::Tracks& tracks, uint64_t t_us, uint32_t period_u
   wake();
 }
 
+uint8_t Worker::begin(const uint8_t* file, uint32_t n) {
+  if (file != file_ && n != 0 && n <= sizeof file_) mem_copy(file_, file, n);
+  begin_n_ = n <= sizeof file_ ? n : 0;
+  __atomic_store_n(&begin_asked_, 1u, __ATOMIC_RELEASE);
+  wake();
+  return stored(file_, begin_n_).event;
+}
+
+Worker::Holds Worker::holds() const {
+  const uint32_t w = __atomic_load_n(&holds_, __ATOMIC_RELAXED);
+  Holds h;
+  h.keys = (uint16_t)(w & 0xFF), h.landmarks = (uint16_t)(w >> 8 & 0xFFF);
+  h.begun = (w >> 20 & 1) != 0, h.lost = (w >> 21 & 1) != 0, h.adrift = (w >> 22 & 1) != 0;
+  return h;
+}
+
+void Worker::count() {
+  uint32_t keys = 0, landmarks = 0;
+  for (int i = 0; i < kKeys; i++) keys += estimate_.key[i].used;
+  for (int i = 0; i < kLandmarks; i++) landmarks += estimate_.landmark[i].placed();
+  __atomic_store_n(&holds_, keys | landmarks << 8 | (uint32_t)estimate_.began << 20 | (uint32_t)estimate_.astray() << 21 | (uint32_t)estimate_.adrift << 22,
+                   __ATOMIC_RELAXED);
+}
+
+// The map into the file's bytes, for the loop to hand to the card. False: the last one is still on its way there.
+bool Worker::pack(uint64_t now_us) {
+  if (__atomic_load_n(&packed_, __ATOMIC_ACQUIRE) != 0) return false;
+  const uint32_t n = map::pack(estimate_, file_);
+  changed_ = false, packed_us_ = now_us;
+  __atomic_store_n(&packed_, n, __ATOMIC_RELEASE);
+  return true;
+}
+
 bool Worker::work(bool closed) {
   const auto& sight = numbers_.loops.sight;
   const uint64_t now = clock_.now_us(), kept = (uint64_t)sight.body_keep_ms * 1000u, wait = (uint64_t)sight.body_wait_ms * 1000u;
+  if (!begun_) {
+    // (no picture is taken before he knows what map he has: those that find no room meanwhile are said, SHED MAP)
+    if (__atomic_load_n(&begin_asked_, __ATOMIC_ACQUIRE) == 0) {
+      if (now > kept) take_body(now - kept);
+      return false;
+    }
+    Stored s = stored(file_, begin_n_);
+    if (s.event == KILO_MAP_FILE_EVENT_LOADED && !unpack(file_, begin_n_, &estimate_)) s.event = KILO_MAP_FILE_EVENT_DAMAGED;
+    notes_.put(KILO_WALK_RECORD_MAP_FILE, kilo_rec_map_file_t{s.event, s.version, s.keys, s.landmarks, s.bytes, s.crc});
+    begun_ = true;
+    count();
+    __atomic_store_n(&began_, s.event, __ATOMIC_RELEASE);
+    return true;
+  }
+  if (__atomic_load_n(&clear_asked_, __ATOMIC_ACQUIRE) != 0) {
+    __atomic_store_n(&clear_asked_, 0u, __ATOMIC_RELEASE);
+    __atomic_store_n(&save_asked_, 0u, __ATOMIC_RELEASE);
+    const Estimate::Heard heard = estimate_.heard;  // (what the body said last is no part of the map)
+    estimate_ = Estimate();
+    estimate_.heard = heard;
+    adjusted_.serial = 0, adjusted_.adjusted = adjusted_.found = adjusted_.again = false;
+    changed_ = false;
+    notes_.put(KILO_WALK_RECORD_MAP_FILE, kilo_rec_map_file_t{KILO_MAP_FILE_EVENT_CLEARED, 0, 0, 0, 0, 0});
+    count();
+    return true;
+  }
+  if (__atomic_load_n(&save_asked_, __ATOMIC_ACQUIRE) != 0 && (!changed_ || pack(now))) __atomic_store_n(&save_asked_, 0u, __ATOMIC_RELEASE);
   while (closed && seen_.front() != nullptr) seen_.pop();
   const Seen* s = seen_.front();
   if (s == nullptr) {
@@ -45,6 +106,11 @@ void Worker::picture(const Seen& seen) {
   if (!runner_.run<streams::WhereNow>(seq, seen.next_us, &estimate_, seen.tracks, frame, samples_, reading_, sent_, adjusted_)) return;
   if (adjust_due(estimate_)) runner_.run<streams::MapAdjust>(seq, seen.next_us, &adjusted_, estimate_, adjust_work_);
   tell(estimate_.told);
+  count();
+  // The map for the card: after a keyframe (or what the slow side made of one), and not while he is adrift in the
+  // card's own map, whose file is then still the better one.
+  changed_ = changed_ || estimate_.key_new || estimate_.told.adjusted || estimate_.told.found;
+  if (changed_ && estimate_.key_new && clock_.now_us() >= packed_us_ + (uint64_t)numbers_.loops.map.save_every_s * 1000000u) pack(clock_.now_us());
   state::Around* a = around_.claim();
   if (a == nullptr) return;  // (the loop has not looked for three pictures: what it has stays)
   around_of(estimate_, seen.t_us, a);

@@ -47,7 +47,7 @@ bool Worker::work(bool closed) {
     half_.publish();
     track(*half_.back(0), f.seq, next);
   }
-  if (raw_every_.due(f.t_us) && runner_.run<streams::RawPack>(f.seq, next, raw_.claim(), f)) {
+  if (__atomic_load_n(&in_use_, __ATOMIC_ACQUIRE) != 0 && raw_every_.due(f.t_us) && runner_.run<streams::RawPack>(f.seq, next, raw_.claim(), f)) {
     raw_.publish();
     raw_every_.took(f.t_us);
   }
@@ -70,7 +70,7 @@ void Worker::track(const Working& w, uint32_t seq, uint64_t next) {
   }
   const SelfMotionResult* m = motion_.back(0);
   kilo_rec_tracks_t* to = tracks_.claim();
-  if (!runner_.run<streams::Follow>(seq, next, to != nullptr ? &followed_ : nullptr, w, points_, m != nullptr ? *m : no_motion_, samples_, sent_, follow_work_))
+  if (!runner_.run<streams::Follow>(seq, next, to != nullptr ? &followed_ : nullptr, w, points_, m != nullptr ? *m : no_motion_, samples_, reading_, sent_, follow_work_))
     return;
   record_of(followed_, to);
   tracks_.publish();
@@ -123,10 +123,11 @@ bool Worker::send(record::Recorder& rec, C& from, uint32_t* at, uint8_t kind, ui
   return true;
 }
 
-// A working picture the filter takes, as any other; the others are let go.
+// A working picture the filter takes, as any other; the others are let go, and all of them while sight is not in use.
 bool Worker::send_half(record::Recorder& rec, uint32_t unsaved_seq, uint32_t card_pct) {
   const Working* p = half_.front();
-  while (half_at_ == 0 && p != nullptr && !in_session_ && !half_every_.due(p->t_us)) {
+  const bool in_use = __atomic_load_n(&in_use_, __ATOMIC_ACQUIRE) != 0;
+  while (half_at_ == 0 && p != nullptr && (!in_use || (!in_session_ && !half_every_.due(p->t_us)))) {
     half_.pop();
     p = half_.front();
   }
@@ -174,6 +175,8 @@ void Worker::record(record::Recorder& rec, uint64_t now_us, uint32_t unsaved_seq
     if (rec.admit(numbers_, KILO_WALK_RECORD_TRACKS, t->seq, unsaved_seq, card_pct)) rec.tracks(*t);
     tracks_.pop();
   }
+  // (a whole frame packed before sight went out of use is let go, unless it is under way)
+  if (raw_at_ == 0 && raw_.front() != nullptr && __atomic_load_n(&in_use_, __ATOMIC_ACQUIRE) == 0) raw_.pop();
   if (!send(rec, reduced_, &reduced_at_, KILO_WALK_RECORD_REDUCED, KILO_CAMERA_FORMAT_GREY8, unsaved_seq, card_pct) &&
       !send_half(rec, unsaved_seq, card_pct))
     send(rec, raw_, &raw_at_, KILO_WALK_RECORD_RAW, KILO_CAMERA_FORMAT_GBRG10P, unsaved_seq, card_pct);

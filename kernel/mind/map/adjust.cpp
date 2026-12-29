@@ -200,8 +200,9 @@ bool find(const state::Body& body, const Estimate& e, AdjustWork* work, Adjusted
   bool* tried = work->free_rho;
   for (int j = 0; j < kLandmarks; j++) {
     const Landmark& l = e.landmark[j];
-    tried[j] = l.placed() && l.track == kNoTrack && (l.flags & Landmark::kLook);
-    if (!tried[j] || e.lost) continue;
+    // (adrift, he looks for himself in the map he was given, not in the piece he has made since)
+    tried[j] = l.placed() && (l.flags & Landmark::kLook) && (e.adrift ? !e.key[l.key].adrift : l.track == kNoTrack);
+    if (!tried[j] || e.astray()) continue;
     float u, v;
     tried[j] = landing(body, cams[l.key], here, l.m, l.rho, &u, &v, nullptr, nullptr, nullptr) && u > -kWide / 4 && u < kWide * 5 / 4 &&
                v > -kHigh / 4 && v < kHigh * 5 / 4;
@@ -213,7 +214,8 @@ bool find(const state::Body& body, const Estimate& e, AdjustWork* work, Adjusted
   } pair[kSeen];
   int pairs = 0, of_key[kKeys] = {};
   for (int i = 0; i < e.last_n; i++) {
-    if (e.last[i].slot != kNone && e.landmark[e.last[i].slot].placed()) continue;  // (it holds on to the map already)
+    // (it holds on to the map already)
+    if (!e.last_looked[i] || (!e.adrift && e.last[i].slot != kNone && e.landmark[e.last[i].slot].placed())) continue;
     int best = kNone, least = 257, next = 257;
     for (int j = 0; j < kLandmarks; j++) {
       if (!tried[j]) continue;
@@ -224,6 +226,10 @@ bool find(const state::Body& body, const Estimate& e, AdjustWork* work, Adjusted
     if (best == kNone || least > k.look_bits || next - least < k.look_lead_bits) continue;
     pair[pairs++] = {(uint8_t)i, (int16_t)best}, of_key[e.landmark[best].key]++;
   }
+#ifdef KILO_MAP_DEBUG
+  { int tried_n = 0, looked = 0; for (int j = 0; j < kLandmarks; j++) tried_n += tried[j]; for (int i = 0; i < e.last_n; i++) looked += e.last_looked[i];
+    __builtin_printf("find at %u: tracks %d looked %d tried %d pairs %d lost %d adrift %d\n", e.frame, e.last_n, looked, tried_n, pairs, e.lost, e.adrift); }
+#endif
   if (pairs < k.found_min) return false;
   int most = 0;
   for (int i = 0; i < kKeys; i++)
@@ -267,6 +273,9 @@ bool find(const state::Body& body, const Estimate& e, AdjustWork* work, Adjusted
       for (int i = 0; i < 9; i++) best_P[i] = H[i];
     }
   }
+#ifdef KILO_MAP_DEBUG
+  __builtin_printf("  best_in %d\n", best_in);
+#endif
   if (best_in < k.found_min) return false;
   // Where he held himself to be, to within what the two can be apart: those landmarks are only followed again. Else he
   // is somewhere else than he held, which is believed when he is lost, or when more landmarks say so than hold now.
@@ -275,8 +284,8 @@ bool find(const state::Body& body, const Estimate& e, AdjustWork* work, Adjusted
   const double dx = best[0] - e.x, dy = best[1] - e.y, dth = wrapped(best[2] - e.th);
   const double far2 = k.gate_sd * k.gate_sd * (e.P[0][0] + e.P[1][1] + best_P[0] + best_P[4] + k.key_place_mm * k.key_place_mm / (e.scale * e.scale));
   const double turn2 = k.gate_sd * k.gate_sd * (e.P[2][2] + best_P[8] + e.view_var);
-  out->again = !e.lost && dx * dx + dy * dy <= far2 && dth * dth <= turn2;
-  if (!out->again && !e.lost) {
+  out->again = !e.astray() && dx * dx + dy * dy <= far2 && dth * dth <= turn2;
+  if (!out->again && !e.astray()) {
     // (not lost, he is believed to be somewhere else only where he says he may be, and by twice what holds now)
     const double jump2 = k.gate_sd * k.gate_sd * (cov[0][0] + cov[1][1]) / (e.scale * e.scale);
     if (best_in < 2 * e.last_placed || dx * dx + dy * dy > jump2 + far2 || dth * dth > k.gate_sd * k.gate_sd * cov[2][2] + turn2) return false;
@@ -301,7 +310,7 @@ bool find(const state::Body& body, const Estimate& e, AdjustWork* work, Adjusted
 }  // namespace
 
 bool adjust(const state::Body& body, const Estimate& e, AdjustWork* work, Adjusted* out) {
-  if (!e.key_new && !e.lost) return false;
+  if (!e.key_new && !e.astray()) return false;
   out->adjusted = out->found = out->again = false;
   bool any = false;
   if (e.key_new) any = bundle(body, e, work, out);

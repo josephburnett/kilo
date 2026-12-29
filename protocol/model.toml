@@ -1316,6 +1316,7 @@ range_floor_mm = 30.0           # a landmark lower than this is a mark on the fl
 range_min = 3                  # landmarks in the beam that must lie at one distance (to range_sd_pct) for the reading to say how large the map is
 look_bits = 48                 # of the 256 bits of a look this many may differ for two to be the same thing ...
 look_lead_bits = 16            # ... and the next best must differ by this many more
+save_every_s = 30               # s: the map goes onto the card when a keyframe was taken, no more often than this (and when he goes limp or into maintenance)
 found_min = 10                 # landmarks of a keyframe whose looks a picture must hold, and which must land where one place of his puts them, for him to be there
 
 # His sources held against each other (cross/checks.h on Kilo; learn/lag.h over a recording): over how long two are

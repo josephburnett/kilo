@@ -74,7 +74,7 @@ int main(int argc, char** argv) {
       before = followed;
       t_follow.add(timed([&] {
         followed = before;
-        vision::follow(body, working, points, motion, replay.samples(), replay.sent(), follow_work, &followed);
+        vision::follow(body, working, points, motion, replay.samples(), replay.reading(), replay.sent(), follow_work, &followed);
       }));
     }
     replay.feed(r.kind, (uint64_t)r.t_us, (const uint8_t*)r.payload.data(), (uint32_t)r.payload.size());

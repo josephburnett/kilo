@@ -74,6 +74,9 @@ Hears sensor_hears(const Body& body);
 Frame3 camera_in_world(const Body& body, const Where& w, const Head& h);
 Frame3 sensor_in_world(const Body& body, const Where& w, const Head& h);
 
+// How far clockwise what a camera sees is turned from upright, degrees: 0 when down in the world is down in its picture.
+double upright_deg(const Frame3& camera_in_world);
+
 // The lens. Where in the picture a point of the camera's frame is seen; false: it is behind, or so far aside that the
 // distortion's numbers no longer hold. It may lie outside the picture (u, v not in 0 to 1).
 bool seen_at(const Body& body, const P3& in_camera, double* u, double* v);

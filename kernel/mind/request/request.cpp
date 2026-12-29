@@ -73,6 +73,12 @@ Request Request::looking(Asker who, bool on) {
   return r;
 }
 
+Request Request::seeing(Asker who, bool on) {
+  Request r = looking(who, on);
+  r.what = What::SightUse;
+  return r;
+}
+
 Requests::Requests(SerialLink& link, engine::Walker& walker, tricks::TrickPlayer& player, const state::Reading& reading,
                    state::Want& want, state::Owner& owner, stream::Runner& loop, Log& log)
     : link_(link), player_(player), log_(log), walker_(walker), makers_(loop), maker_(player, makers_, &log), reading_(reading), want_(want), owner_(owner),
@@ -425,6 +431,7 @@ const char* Requests::name_of(const Request& r) const {
     case What::Make: return r.make.name;
     case What::Measure: return "measure";
     case What::Sight: return r.on ? "session on" : "session off";
+    case What::SightUse: return r.on ? "sight on" : "sight off";
     case What::Release: break;
   }
   return "";
@@ -440,8 +447,11 @@ void Requests::record(const Request& r, const Answer& a, const char* name) {
 }
 
 Answer Requests::look(const Request& r) {
+  // No picture is recorded of him lying there: not in maintenance, not limp, not asleep.
   if (r.on && owner_.maintenance()) return refuse(KILO_KEY_REASON_MAINTENANCE, "in maintenance no picture is recorded");
-  if (const char* why = look_ != nullptr ? look_(look_ctx_, r.on) : "nothing looks at pictures") return refuse(KILO_KEY_REASON_OTHER, why);
+  if (r.on && owner_.limp()) return refuse(KILO_KEY_REASON_OTHER, "he is limp: no picture is recorded");
+  if (r.on && owner_.asleep()) return refuse(KILO_KEY_REASON_OTHER, "he is asleep: no picture is recorded");
+  if (const char* why = look_ != nullptr ? look_(look_ctx_, r.on, r.what == What::Sight) : "nothing looks at pictures") return refuse(KILO_KEY_REASON_OTHER, why);
   Answer a;
   a.accepted = true;
   return a;
@@ -449,7 +459,7 @@ Answer Requests::look(const Request& r) {
 
 Answer Requests::ask(const Request& r) {
   Answer a;
-  const state::Ruling by = r.what == What::Sight ? state::Ruling() : ruled(r);
+  const state::Ruling by = r.what == What::Sight || r.what == What::SightUse ? state::Ruling() : ruled(r);
   if (by.why != nullptr) a = refuse(by.reason, by.why);
   else switch (r.what) {
     case What::Play: a = start_play(r); break;
@@ -457,7 +467,8 @@ Answer Requests::ask(const Request& r) {
     case What::Posture: a = latch(r); break;
     case What::Make: a = start_make(r); break;
     case What::Measure: a = start_measure(r); break;
-    case What::Sight: a = look(r); break;
+    case What::Sight:
+    case What::SightUse: a = look(r); break;
     case What::Release: a = refuse(KILO_KEY_REASON_OTHER, "not something to ask for"); break;
   }
   record(r, a, name_of(r));

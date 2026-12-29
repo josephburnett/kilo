@@ -4,15 +4,16 @@
 //
 //   FRAME      every frame the worker got to (a gap in seq is one it did not): seq and when, nothing else
 //   REDUCED    every frame, small and grey; the last few stay in memory for the stages after it (reduced())
-//   HALF       every frame, the working picture, half the frame's width; the last few stay in memory (half()). Recorded: one in
-//              [loops.sight] half_every_s; in a sight session every one (session())
+//   HALF       every frame, the working picture, half the frame's width; the last few stay in memory (half()). Recorded only
+//              while sight is in use (use(): state/kilo.h Sight): one in [loops.sight] half_every_s; in a sight session every
+//              one (session())
 //   MOTION     how each picture moved since the one before it; BLOCKS what every block of it did, for one pair in
 //              [loops.sight] blocks_every_s
 //   SIGHT_*    what the motion before should have been by the gyro and the head (cross/checks.h sight_check), and what is
 //              left: by what the loop hands over of the body; a picture late, so that all of it has come
 //   POINTS     what each working picture gave of corners, or why none; TRACKS the points he follows in it (follow.h), what
 //              the back half of sight reads; TRACKS_RESIDUAL what they did together less MOTION and less the camera's turn
-//   RAW        one whole frame in [loops.sight] raw_every_s, as the sensor sent it
+//   RAW        one whole frame in [loops.sight] raw_every_s, as the sensor sent it, while sight is in use: else none is packed
 //   EXPOSURE   how the sensor exposes, when that changed: asked once a frame after everything else, and not when the
 //              next frame is too near ([loops.sight] exposure_us)
 //   TIMING     each stage's every run, or why it did not run
@@ -52,6 +53,8 @@ class Worker final : public stream::Worker {
   void session(record::Recorder& rec, bool on, uint64_t now_us, uint8_t why = KILO_SIGHT_SESSION_EVENT_ASKED);
   uint32_t session_left_s(uint64_t now_us) const { return in_session_ ? (uint32_t)((session_ends_us_ - now_us + 999999) / 1000000) : 0; }
   bool in_session() const { return in_session_; }
+  // Whether sight is in use (state/kilo.h Sight): only then are the working picture and the whole frame recorded.
+  void use(bool on) { __atomic_store_n(&in_use_, on ? 1u : 0u, __ATOMIC_RELEASE); }
   // Where each picture's tracks go besides the recording: the worker that works out where he is (null: nowhere).
   void hands_to(map::Worker* m) { map_ = m; }
   uint32_t session_pictures() const { return session_pictures_; }
@@ -90,6 +93,7 @@ class Worker final : public stream::Worker {
   stream::Every blocks_every_{numbers_.loops.sight.blocks_every_s * 1000000ull};
   stream::Every half_every_{numbers_.loops.sight.half_every_s * 1000000ull};
   bool in_session_ = false;
+  uint32_t in_use_ = 0;
   uint64_t session_from_us_ = 0, session_ends_us_ = 0;
   uint32_t session_pictures_ = 0;
 };

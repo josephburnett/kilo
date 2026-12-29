@@ -23,7 +23,16 @@ struct Which {
   static bool of(const std::string& mark, Which* out);
   bool make(const kilo::state::Body& body, Made* out) const;
 };
-// session: with a sight session on from its first picture, so that every working picture is in it. Empty: no such name.
+// How a run is recorded.
+struct How {
+  bool session = false;                 // a sight session is on from its first picture: every working picture is in it
+  uint32_t dark_from = 0, dark_to = 0;  // the frames from the one to the other show nothing: a hand over the lens
+  const std::vector<uint8_t>* map = nullptr;  // the map he begins with, as the card's file has it (map/store.h); null: none
+  std::vector<uint8_t>* map_after = nullptr;  // takes the map as he would save it at the end
+};
+// A run through the workers of sight and the recorder: its blocks, back to back. mark: the MARK it begins with.
+std::vector<uint8_t> recording_of(Made& m, const std::string& mark, const kilo::state::Body& body, const How& how = How());
+// ... of a named one. Empty: no such name.
 std::vector<uint8_t> recording_of(const Which& which, const kilo::state::Body& body, bool session = false);
 
 }  // namespace made

@@ -102,6 +102,12 @@ Frame3 camera_in_world(const Body& body, const Where& w, const Head& h) {
   return body_in_world(w).of(head_in_body(body, h)).of(camera_in_head(body));
 }
 
+double upright_deg(const Frame3& cam) {
+  // down in the world, in the camera's axes (x to the right of its picture, y down it): the third row of its axes, turned over
+  const double right = -cam.R[2][0], down = -cam.R[2][1];
+  return (double)planner::degrees(planner::m_atan2((planner::real)-right, (planner::real)down));
+}
+
 Frame3 sensor_in_world(const Body& body, const Where& w, const Head& h) {
   return body_in_world(w).of(head_in_body(body, h)).of(sensor_in_head(body));
 }

@@ -560,7 +560,7 @@ class Replay {
     const vision::SelfMotionResult none = {};
     const vision::SelfMotionResult& m = motion_.motion.seq == h.seq ? motion_ : none;
     streams::Points::run(body_, s.working, *s.followed, samples_, sent_, exposed_, s.points_work, &s.points);
-    streams::Follow::run(body_, s.working, s.points, m, samples_, sent_, s.follow_work, s.followed.get());
+    streams::Follow::run(body_, s.working, s.points, m, samples_, waiting_ ? next_ : reading_, sent_, s.follow_work, s.followed.get());
     streams::TracksCheck::run(body_, *s.followed, m, &s.off);
     tracked_ = true;
   }

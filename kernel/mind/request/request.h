@@ -99,6 +99,7 @@ enum class What : uint8_t {
   Release = KILO_REQUEST_WHAT_RELEASE,  // (recorded, never asked)
   Measure = KILO_REQUEST_WHAT_MEASURE,
   Sight = KILO_REQUEST_WHAT_SIGHT,      // a sight session (vision/worker.h): nothing moves him, so the arbiter is not asked
+  SightUse = KILO_REQUEST_WHAT_SIGHT_USE,  // sight put to use by a mode, or no longer (state/kilo.h Sight): as little moves him
 };
 
 // What judged the motion (enum request_check).
@@ -136,8 +137,9 @@ struct Request {
   static Request small_move(Asker who, const tricks::Trick& t);  // the alive layer's; its lean back the guard asks
   static Request making(Asker who, const engine::MakeAsk& a);  // (its asker: who)
   static Request measuring(Asker who);
-  bool on = false;  // Sight: it begins, else it ends
-  static Request looking(Asker who, bool on);
+  bool on = false;  // Sight, SightUse: it begins, else it ends
+  static Request looking(Asker who, bool on);  // a sight session
+  static Request seeing(Asker who, bool on);   // sight in use for as long as the asker's mode lasts
 };
 
 struct Answer {
@@ -183,8 +185,9 @@ class Requests final : public engine::BatteryJudge, public MoveEnds, public stat
     sent_ = sent;
   }
 
-  // ... and who begins and ends a sight session (the Mind's): why it cannot, or null.
-  using Look = const char* (*)(void* mind, bool on);
+  // ... and who puts sight to use and ends that (the Mind's; session: a sight session, else the mode's switch): why it
+  // cannot, or null.
+  using Look = const char* (*)(void* mind, bool on, bool session);
   void set_look(Look look, void* mind) { look_ = look, look_ctx_ = mind; }
   // The one entry: start what r asks, or refuse it; recorded either way.
   Answer ask(const Request& r);

@@ -553,6 +553,7 @@ class Mind final : public LinkListener,
   // its receiver counted as CAMERA_COUNTERS: with the first frame, once a minute, and when a frame was spoiled.
   void camera_step(uint64_t now);
   void sight_step();
+  void sight_use(uint8_t by, uint8_t why);
   camera::Camera* camera_ = nullptr;
   vision::Worker* vision_ = nullptr;
   map::Worker* map_ = nullptr;

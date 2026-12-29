@@ -64,7 +64,18 @@ struct Body : planner::BodyModel {
   Body& operator=(const Body&) = delete;
 };
 
+// Whether sight is in use, and by what (flags sight_use): the one switch for the pictures a person could look at. The
+// working picture and the whole frame are recorded only while it is on; what sight makes of them (REDUCED, TRACKS, where he
+// is) is recorded whenever he is awake and not in maintenance. It is asked for through the request path (request.h: a
+// sight session, or a mode that looks about) and goes off by itself when he goes limp, falls asleep or is put into
+// maintenance. SIGHT_USE says each change.
+struct Sight {
+  uint8_t by = 0;
+  bool in_use() const { return by != 0; }
+};
+
 struct Now {
+  Sight sight;
   power::Battery battery;
   power::PackExpected pack_expected;
   power::PackResidual pack_residual;

@@ -8,10 +8,17 @@
 // moment the picture came, and have been given no more than that: samples_, sent_ and reading_ are then what they were at
 // that moment, however late the core got to it. (A stage that works at an earlier moment, the picture's light, finds it in
 // their history.) A body that says nothing is not waited for longer than [loops.sight] body_wait_ms, or than the next picture.
+//
+// The map outlives a boot as a file on the card (map/store.h). The worker takes no picture until it has been told how he
+// begins (begin(): with the card's file, or with none); it packs the map for the card when a keyframe was taken, no
+// more often than [loops.map] save_every_s, and when asked (he goes limp, or into maintenance); and forgets it when
+// asked (clear()). MAP_FILE says each. Reading and writing the card is the loop's side and the saver's
+// (record/saver.h): here are only the bytes.
 #ifndef KILO_MIND_MAP_WORKER_H
 #define KILO_MIND_MAP_WORKER_H
 #include <stdint.h>
 #include "map/stages.h"
+#include "map/store.h"
 #include "state/around.h"
 #include "stream/worker.h"
 #include "vision/tracks.h"
@@ -31,6 +38,29 @@ class Worker : public stream::Worker {
   void hand(const vision::Tracks& tracks, uint64_t t_us, uint32_t period_us);
 
   // ---- the loop's side ----
+  // How he begins, once, before the first picture is taken: with the map of this file (file_room(), n bytes of it filled:
+  // the card's), or with none (n 0). What came of it (enum map_file_event; over a recording, where the caller is the
+  // worker's own core, at once): began().
+  uint8_t* file_room() { return file_; }
+  uint8_t begin(const uint8_t* file, uint32_t n);
+  uint8_t began() const { return __atomic_load_n(&began_, __ATOMIC_ACQUIRE); }  // 0xFF: not yet
+  // The map packed for the card, when there is one to save (null: none): it stays as it is until saved() says the card
+  // has it, or has not.
+  const uint8_t* to_save(uint32_t* n) const {
+    *n = __atomic_load_n(&packed_, __ATOMIC_ACQUIRE);
+    return *n != 0 ? file_ : nullptr;
+  }
+  void saved() { __atomic_store_n(&packed_, 0u, __ATOMIC_RELEASE); }
+  // Pack it now (he goes limp, or into maintenance; a laptop asks), whether a keyframe was taken or not.
+  void save_now() { __atomic_store_n(&save_asked_, 1u, __ATOMIC_RELEASE); }
+  // Forget the map: he begins anew where he stands.
+  void clear() { __atomic_store_n(&clear_asked_, 1u, __ATOMIC_RELEASE); }
+  // The map as the last picture left it, in numbers (they may be a picture old).
+  struct Holds {
+    uint16_t keys = 0, landmarks = 0;
+    bool begun = false, lost = false, adrift = false;
+  };
+  Holds holds() const;
   void record(record::Recorder& rec, uint64_t now_us);
   // The newest there is, for Kilo::around: it stays as it is until this is asked again.
   const state::Around& around();
@@ -52,11 +82,20 @@ class Worker : public stream::Worker {
  private:
   bool work(bool closed) override;
   void tell(const Estimate::Told& told);
+  void count();
+  bool pack(uint64_t now_us);
   Estimate estimate_;
   Adjusted adjusted_;
   AdjustWork adjust_work_;
   stream::Channel<Seen, 8> seen_;  // half a second of pictures
   uint32_t lost_ = 0, lost_said_ = 0;
+  // the map's file: read into before the start, packed into after it
+  uint8_t file_[kFileMost];
+  uint32_t begin_n_ = 0, begin_asked_ = 0, packed_ = 0, save_asked_ = 0, clear_asked_ = 0;
+  uint8_t began_ = 0xFF;
+  bool begun_ = false, changed_ = false;  // the worker's own: begin() was taken in; the map is not as it was packed last
+  uint64_t packed_us_ = 0;
+  uint32_t holds_ = 0;  // Holds, in one word
 };
 
 }  // namespace map

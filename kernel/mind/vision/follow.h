@@ -29,6 +29,9 @@
 // again, at the place just found, only when the match has fallen under `refresh_pct` and is still accepted: the
 // thing has come nearer or is seen from another side. Each taking adds one refinement's error to the place, no
 // more.
+// What a track looks like (describe, below) is said once, in the picture it began in or one soon after: at most
+// Tracks::kLooks a picture, the oldest track without one first, so that the stage's time stays bounded. Upright is by
+// the board's attitude at the last reading and the head's keys: it need be right to a few degrees only.
 // Two tracks that have come within `merge_px` of each other are one: the younger goes. A corner of points with
 // no track within `apart_px` begins a new one, while there are fewer than `tracks_most`: the stage's time goes with
 // how many it follows, and that number is its bound.
@@ -46,6 +49,7 @@
 #include "cross/samples.h"
 #include "proto/kilo_protocol.h"
 #include "state/pose.h"
+#include "state/reading.h"
 #include "vision/points.h"
 #include "vision/self_motion.h"
 
@@ -70,6 +74,7 @@ struct Kept {
   int32_t was_x, was_y;  // ... in the picture before
   int32_t own_x, own_y;  // what it did beyond the turn, the last time it was seen, 1/256 px a picture
   int32_t roll;        // how far the picture had rolled when its look was taken (Followed::roll then)
+  bool described;      // what it looks like has been said (Tracks::look)
   uint8_t look[kLook * kLook];
 };
 
@@ -97,8 +102,9 @@ struct FollowWork {
   Block blocks[Tracks::kMost];
 };
 
+// telemetry: the last reading, for which way is up in the picture (what a track looks like is said upright).
 void follow(const state::Body& body, const Working& picture, const Points& points, const SelfMotionResult& motion,
-            const cross::Samples& imu_raw, const state::Sent& sent, FollowWork& work, Followed* io);
+            const cross::Samples& imu_raw, const state::Reading& telemetry, const state::Sent& sent, FollowWork& work, Followed* io);
 
 // The tracks' shared motion less the picture's own (MOTION, when it is of the same picture and can be used), and how
 // far they lie from where the camera's turn has them.
@@ -108,8 +114,9 @@ struct TracksOff {
 };
 void tracks_check(const state::Body& body, const Followed& followed, const SelfMotionResult& motion, TracksOff* out);
 
-// TRACKS as it is recorded.
+// TRACKS as it is recorded, and what the back half is handed, from its record.
 void record_of(const Followed& f, kilo_rec_tracks_t* out);
+void tracks_of(const kilo_rec_tracks_t& r, Tracks* out);
 
 // What a point looks like, for finding the place again much later, from another side or in other light: kDescribed
 // bytes of bits, each whether one small spot near it is brighter than another (the spots: the same pairs every time,
@@ -117,7 +124,7 @@ void record_of(const Followed& f, kilo_rec_tracks_t* out);
 // upright (his roll and the head's), so the bits are of the thing and not of how he held his head. Two looks of one
 // place differ in few bits, two places in about half (described_apart counts them).
 // False: the point is too near the picture's edge.
-constexpr int kDescribed = 32;
+constexpr int kDescribed = Tracks::kLookBytes;
 constexpr int kDescribedReach = 12;
 bool describe(const Working& picture, uint16_t x, uint16_t y, double upright_deg, uint8_t out[kDescribed]);
 int described_apart(const uint8_t a[kDescribed], const uint8_t b[kDescribed]);

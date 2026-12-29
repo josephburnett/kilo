@@ -104,6 +104,10 @@ MADE_TESTS += test_points test_follow
 TESTS += test_points test_follow
 # Where he is and the map (map/): made rooms and paths with exact truth, and what he says of them held against it.
 TESTS += test_map
+# The whole of sight: made pictures through both workers into a recording, held against the run's truth; the estimator
+# over that recording again; the map across a restart.
+MADE_TESTS += test_sight
+TESTS += test_sight
 # Kilo measures himself (measure/): the script, its poses' safety, its sweeps on the model, C5 twice in the Mind.
 TESTS += test_measure
 # The state estimate and the intents (intent/): the estimate and the steps on their own, B6 and A7 in the Mind.

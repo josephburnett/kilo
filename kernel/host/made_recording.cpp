@@ -44,6 +44,12 @@ bool Which::make(const state::Body& body, Made* out) const {
 std::vector<uint8_t> recording_of(const Which& which, const state::Body& body, bool session) {
   Made m;
   if (!which.make(body, &m)) return {};
+  How how;
+  how.session = session;
+  return recording_of(m, which.mark(), body, how);
+}
+
+std::vector<uint8_t> recording_of(Made& m, const std::string& mark, const state::Body& body, const How& how) {
   Set clock;
   clock.t = (uint64_t)Run::kBegins;
   Nobody nobody;
@@ -51,11 +57,12 @@ std::vector<uint8_t> recording_of(const Which& which, const state::Body& body, b
   record::Recorder rec(clock, link);
   std::vector<uint8_t> mem(256u << 20);
   rec.attach(mem.data(), (uint32_t)mem.size(), 0, 0);
-  const std::string mark = which.mark();
   rec.flight().append(KILO_WALK_RECORD_MARK, clock.t, mark.data(), (uint32_t)mark.size());
 
   Scene& scene = *m.scene;
-  MadeCamera camera(clock, true, [&scene](uint32_t x, uint32_t y, uint32_t seq) { return scene.pixels(seq)[y * kilo::camera::kWidth + x]; });
+  MadeCamera camera(clock, true, [&scene, &how](uint32_t x, uint32_t y, uint32_t seq) {
+    return seq >= how.dark_from && seq <= how.dark_to && how.dark_to != 0 ? (uint16_t)0 : scene.pixels(seq)[y * kilo::camera::kWidth + x];
+  });
   const uint32_t line_ns = (uint32_t)lround(body.numbers.model.camera.rows_ms * 1e6 / kilo::camera::kHeight);
   const double exposed_ns = scene.seeing().exposure_ms * 1e6;
   camera.exposes = [=](uint32_t) { return kilo::camera::Exposure{(uint32_t)lround(16 * exposed_ns / line_ns) + 1, 16, (uint16_t)line_ns}; };
@@ -64,7 +71,9 @@ std::vector<uint8_t> recording_of(const Which& which, const state::Body& body, b
   const auto body_said = std::make_unique<Replay>(body.numbers);  // the board's clock and what follows of it, as the mind has them
   body_said->tells(vision.get());
   body_said->tells(map.get());
-  if (session) vision->session(rec, true, clock.t);
+  vision->hands_to(map.get());
+  map->begin(how.map != nullptr ? how.map->data() : nullptr, how.map != nullptr ? (uint32_t)how.map->size() : 0);
+  if (how.session) vision->session(rec, true, clock.t);
 
   size_t next = 0;
   const std::vector<Record>& records = m.run->records();
@@ -82,6 +91,15 @@ std::vector<uint8_t> recording_of(const Which& which, const state::Body& body, b
     if (t <= m.run->to_us()) vision->step();
     map->step();
     vision->record(rec, clock.t, rec.flight().next_seq(), 0);
+    map->record(rec, clock.t);
+  }
+  if (how.map_after != nullptr) {
+    uint32_t n = 0;
+    map->saved();  // (whatever it packed on the way)
+    map->save_now();
+    for (int i = 0; i < 4 && map->to_save(&n) == nullptr; i++) map->step();
+    const uint8_t* file = map->to_save(&n);
+    how.map_after->assign(file, file + n);
     map->record(rec, clock.t);
   }
   const record::FlightStore& f = rec.flight();

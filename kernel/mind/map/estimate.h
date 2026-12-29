@@ -56,7 +56,7 @@ namespace map {
 constexpr int kLandmarks = 2048;               // the map's most: what goes when it is full is forget_*'s rule
 constexpr int kKeys = 64;
 constexpr int kSeen = vision::Tracks::kMost;   // tracks in a picture
-constexpr uint16_t kNoTrack = 0xFFFF;
+using vision::kNoTrack;
 constexpr int kNone = -1;
 
 // What a landmark looked like where it was first seen, as the front half describes a track: 256 bits, alike when few differ.
@@ -71,9 +71,9 @@ struct Landmark {
   uint8_t key = 0;             // its keyframe's slot
   uint8_t stray = 0;           // pictures in a row it missed its place
   uint8_t gone = 0;            // keyframes in a row from which it should have been seen and was not
-  uint16_t id = 0;             // 1.., never used again
-  uint16_t track = kNoTrack;   // the track it is followed as now
-  uint16_t first_track = 0;
+  uint16_t id = 0;             // 1..: no two landmarks of the map have one number (it comes round after 65535)
+  uint16_t track = kNoTrack;   // the track it is followed as now: its number, while that is the track's (vision/tracks.h)
+  uint16_t first_track = 0;    // the number of the track it was begun from, as TRACKS had it at its keyframe's picture
   uint32_t seen_frame = 0;     // the last picture it was in
   float m[3] = {};             // which way it lay from the keyframe's camera, in that camera's axes
   float rho = 0, var = 0;      // one over its distance along that (1 / map mm), and how unsure
@@ -90,6 +90,8 @@ struct Key {
     float u, v;         // where it was in this keyframe's picture, px
   };
   bool used = false;
+  bool adrift = false;  // taken while he was adrift (Estimate::adrift): where it is in the map is not known yet
+  bool tell = false;    // it came with the card's map: the recording is still to be told of it
   uint16_t id = 0;
   uint32_t frame = 0;
   double time_s = 0;
@@ -124,6 +126,11 @@ struct Seen {
   float range_mm = 0;
   const vision::Tracks* tracks = nullptr;
   const Look* looks = nullptr;   // one for each track of the picture, or none
+  const bool* looked = nullptr;  // which of those are there (none: all of them)
+  bool looks_of(int i) const { return looks != nullptr && (looked == nullptr || looked[i]); }
+  // A track's number is its own for this many frames after it was last seen ([model.follow] lost_pictures: follow may
+  // still bring it back); past that the number is free (vision/tracks.h).
+  uint32_t number_holds = 0;
 };
 
 // What the slow side worked out (map/adjust.h), for the estimator to take in at its next picture.
@@ -178,6 +185,16 @@ struct Estimate {
   double share_sd() const { return d_sqrt(scale * scale * P[4][4] + gain * gain * scale_var); }
   bool began = false;
   bool lost = false;
+  // He began with a map from the card (map/store.h) and has not found himself in it yet: where he says he is, is where
+  // his steps and the piece of map he has made since the start have him from where he began, not a place in that map.
+  // What he takes meanwhile (Key::adrift) is moved with him when a picture's looks find him in it.
+  bool adrift = false;
+  bool astray() const { return lost || adrift; }  // he does not know where he is in the map
+  struct Loaded {
+    bool any = false;
+    uint16_t keys = 0, landmarks = 0;
+    double scale = 1, scale_var = 0, gain = 0, gain_var = 0, pushed = 0;
+  } loaded;
   uint8_t finds = 0;
   uint32_t frame = 0;
   uint32_t pictures = 0;      // taken in so far
@@ -191,12 +208,24 @@ struct Estimate {
   Landmark landmark[kLandmarks];
   Key key[kKeys];
   uint16_t next_landmark = 1, next_key = 1;
+  bool numbers_round = false;  // the landmarks' numbers have come round (or came with the card's map): one in use is passed over
 
   // ---- what the stage last heard of the body (map/stages.h) ----
   struct Heard {
     bool any = false;
     double t_us = 0;       // the last picture's moment
     double ahead_mm = 0;   // how far his feet had pushed him by then
+    // What each track looks like, as far as the front half has said: by its number, while that is the track's ...
+    struct Kept {
+      bool any = false, looked = false;
+      uint16_t track = 0;
+      uint32_t frame = 0;  // the last picture it was in
+      Look look;
+    } kept[kSeen];
+    // ... and for the tracks of the picture at hand, in their order
+    int16_t at[kSeen] = {};
+    bool looked[kSeen] = {};
+    Look look[kSeen];
   } heard;
 
   // ---- the stretch since the last keyframe ----
@@ -216,6 +245,7 @@ struct Estimate {
     float u, v;
   } last[kSeen];
   Look last_look[kSeen];
+  bool last_looked[kSeen] = {};
   uint8_t last_n = 0;
   bool last_looks = false;
   bool last_level = false;
@@ -242,9 +272,11 @@ struct Estimate {
     kilo_rec_keyframe_t key[kKeysMost];
     kilo_rec_landmark_t landmark[kLandmarksMost];
   } told;
-  // The tracks set aside as moving: no landmark is begun from one again. The last kAside of them.
+  // The tracks set aside as moving: no landmark is begun from one again. The last kAside of them, each while its
+  // number is still its own (aside_frame: the last frame it was seen in).
   static constexpr int kAside = 64;
   uint16_t aside[kAside] = {};
+  uint32_t aside_frame[kAside] = {};
   uint8_t asides = 0, aside_at = 0;
   bool is_aside(uint16_t track) const {
     for (int i = 0; i < asides; i++)

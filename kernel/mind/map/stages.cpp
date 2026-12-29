@@ -4,6 +4,7 @@
 #include "engine/posture.h"
 #include "map/num.h"
 #include "perception/range.h"
+#include "util/mem.h"
 
 namespace kilo {
 namespace map {
@@ -26,9 +27,36 @@ void where_now(const state::Body& body, const vision::Tracks& tracks, const came
   const ModelNumbers& n = body.numbers;
   Seen s;
   s.frame = tracks.frame, s.tracks = &tracks;
+  s.number_holds = (uint32_t)n.model.follow.lost_pictures;
+  Estimate::Heard& heard = out->heard;
+  // What each track looks like: a look is said once, so it is kept by the track's number for as long as that number
+  // is the track's.
+  for (int j = 0; j < kSeen; j++)
+    if (heard.kept[j].any && tracks.frame - heard.kept[j].frame > s.number_holds) heard.kept[j].any = false;
+  for (int i = 0; i < tracks.n; i++) {
+    int at = kNone, room = kNone;
+    for (int j = 0; j < kSeen && at == kNone; j++) {
+      if (!heard.kept[j].any) room = room == kNone ? j : room;
+      else if (heard.kept[j].track == tracks.of[i].id) at = j;
+    }
+    if (at != kNone && tracks.of[i].age == 0) heard.kept[at].looked = false;  // (the number is a new track's)
+    if (at == kNone && room != kNone) at = room, heard.kept[at].any = true, heard.kept[at].track = tracks.of[i].id, heard.kept[at].looked = false;
+    heard.at[i] = (int16_t)at;
+    if (at != kNone) heard.kept[at].frame = tracks.frame;
+  }
+  for (int k = 0; k < tracks.looks && k < (int)vision::Tracks::kLooks; k++) {
+    const int i = tracks.look_of[k];
+    if (i >= tracks.n || heard.at[i] == kNone) continue;
+    mem_copy(heard.kept[heard.at[i]].look.b, tracks.look[k], sizeof(Look::b));
+    heard.kept[heard.at[i]].looked = true;
+  }
+  for (int i = 0; i < tracks.n; i++) {
+    heard.looked[i] = heard.at[i] != kNone && heard.kept[heard.at[i]].looked;
+    if (heard.looked[i]) heard.look[i] = heard.kept[heard.at[i]].look;
+  }
+  s.looks = heard.look, s.looked = heard.looked;
   const bool dated = frame.seq == tracks.frame && frame.t_us != 0 && imu_raw.size() > 0;
   const double t_us = (double)frame.t_us - n.sources.camera.lag_ms * 1000, gap_us = n.loops.cross.gap_ms * 1000.0;
-  Estimate::Heard& heard = out->heard;
   // the servos are as far behind their keys as [model] says: his feet's push is taken that much earlier
   const double behind = (body.servo_lag_ms + body.servo_tau_ms) / KILO_TICK_MS;
   double tick = 0, ahead = heard.ahead_mm;
@@ -83,7 +111,7 @@ void around_of(const Estimate& e, uint64_t t_us, state::Around* out) {
   state::Here& h = out->here;
   double cov[3][3];
   e.world(&h.x, &h.y, cov);
-  h.any = e.began, h.lost = e.lost, h.t_us = t_us, h.frame = e.frame;
+  h.any = e.began, h.lost = e.astray(), h.t_us = t_us, h.frame = e.frame;
   h.x_sd = d_sqrt(cov[0][0]), h.y_sd = d_sqrt(cov[1][1]);
   h.heading = e.th / kRad, h.heading_sd = d_sqrt(cov[2][2]) / kRad;
   h.speed = e.told.w.speed, h.speed_sd = h.speed * (e.share() > 0 ? e.share_sd() / e.share() : 0);

@@ -183,7 +183,7 @@ void test_says() {
       seq++;
       sight::working_of(told_late(), scene.frame(seq), &w);
       kilo::vision::points(told_late(), w, fo, replay.samples(), replay.sent(), sight::exposed(seeing.exposure_ms), pw, &p);
-      kilo::vision::follow(told_late(), w, p, no_motion, replay.samples(), replay.sent(), fw, &fo);
+      kilo::vision::follow(told_late(), w, p, no_motion, replay.samples(), replay.reading(), replay.sent(), fw, &fo);
       if (fo.tracks.say == Say::BLURRED) smeared++, during += fo.tracks.n;
       if (seq == 14)
         for (unsigned i = 0; i < fo.tracks.n; i++) at_first.insert(fo.tracks.of[i].id);

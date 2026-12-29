@@ -174,7 +174,7 @@ int64_t apart2(const Kept& a, int32_t x, int32_t y) {
 }  // namespace
 
 void follow(const state::Body& body, const Working& picture, const Points& points, const SelfMotionResult& motion,
-            const cross::Samples& raw, const state::Sent& sent, FollowWork& work, Followed* io) {
+            const cross::Samples& raw, const state::Reading& telemetry, const state::Sent& sent, FollowWork& work, Followed* io) {
   Followed& f = *io;
   const Settings set(body.numbers.model.follow);
   Tracks& out = f.tracks;
@@ -182,7 +182,7 @@ void follow(const state::Body& body, const Working& picture, const Points& point
   // (a picture smeared too far for new points may still show the tracks there are)
   const bool smeared = points.blur != 0xFFFF && points.blur > set.blur_16;
   out.say = points.say != TracksSay::BLURRED ? points.say : smeared ? TracksSay::BLURRED : TracksSay::OK;
-  out.n = out.begun = out.dropped = 0;
+  out.n = out.begun = out.dropped = out.looks = 0;
   mem_zero(out.moved, sizeof out.moved);
   f.shared_any = false;
   f.both = 0;
@@ -317,9 +317,9 @@ void follow(const state::Body& body, const Working& picture, const Points& point
     bool near = false;
     for (int j = 0; j < f.n && !near; ++j) near = apart2(f.kept[j], x, y) < int64_t(set.apart) * set.apart;
     if (near) continue;
-    // (the numbers come round after 65536 tracks: one a live track has is passed over)
+    // (the numbers come round after 65536 tracks: one a live track has is passed over, and the one that is nobody's)
     for (bool taken = true; taken; f.next_id += taken) {
-      taken = false;
+      taken = f.next_id == kNoTrack;
       for (int j = 0; j < f.n && !taken; ++j) taken = f.kept[j].id == f.next_id;
     }
     Kept& k = f.kept[f.n++];
@@ -338,6 +338,24 @@ void follow(const state::Body& body, const Working& picture, const Points& point
     if (!k.seen) continue;
     if (k.moved) out.moved[out.n / 8] |= uint8_t(1u << (out.n % 8));
     out.of[out.n++] = {k.id, uint16_t(k.x / (kSubPx / kPlace)), uint16_t(k.y / (kSubPx / kPlace)), k.age, k.match};
+  }
+  // What the tracks look like, for those nobody was told of yet.
+  double upright = 0;
+  if (telemetry.any() && telemetry.settled && !telemetry.failed()) {
+    state::Where how;
+    state::body_attitude(body, telemetry.t.pitch / 16.0, telemetry.t.roll / 16.0, &how);
+    const double tick = raw.size() > 0 ? raw.tick_at((double)picture.t_us) : 0;
+    double pan[2], tilt[2];
+    cross::head_turned(body, sent, tick, tick, pan, tilt);
+    upright = state::upright_deg(state::camera_in_world(body, how, {pan[1], tilt[1]}));
+  }
+  for (int i = 0, at = 0; i < f.n && out.looks < Tracks::kLooks; ++i) {
+    Kept& k = f.kept[i];
+    if (!k.seen) continue;
+    const int of = at++;
+    if (k.described || !describe(picture, out.of[of].x, out.of[of].y, upright, out.look[out.looks])) continue;
+    k.described = true;
+    out.look_of[out.looks++] = uint8_t(of);
   }
 }
 
@@ -381,6 +399,24 @@ void record_of(const Followed& f, kilo_rec_tracks_t* out) {
     out->match[i] = t.of[i].match;
   }
   mem_copy(out->moved, t.moved, sizeof t.moved);
+  static_assert(sizeof out->look == sizeof t.look && sizeof out->look_of == sizeof t.look_of, "a place for every look");
+  out->looks = t.looks;
+  mem_copy(out->look_of, t.look_of, sizeof t.look_of);
+  mem_copy(out->look, t.look, sizeof t.look);
+}
+
+void tracks_of(const kilo_rec_tracks_t& r, Tracks* out) {
+  mem_zero(out, sizeof *out);
+  out->frame = r.seq;
+  out->say = (TracksSay)r.say;
+  out->n = r.n <= Tracks::kMost ? r.n : (uint8_t)Tracks::kMost;
+  out->begun = r.begun;
+  out->dropped = r.dropped;
+  for (unsigned i = 0; i < out->n; ++i) out->of[i] = {r.id[i], r.x[i], r.y[i], r.age[i], r.match[i]};
+  mem_copy(out->moved, r.moved, sizeof out->moved);
+  out->looks = r.looks <= Tracks::kLooks ? r.looks : (uint8_t)Tracks::kLooks;
+  mem_copy(out->look_of, r.look_of, sizeof out->look_of);
+  mem_copy(out->look, r.look, sizeof out->look);
 }
 
 // ---- what a point looks like, for much later --------------------------------------------------------------------

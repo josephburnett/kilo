@@ -116,7 +116,7 @@ struct Front {
         working_of(body, f, &working);
         const cross::Samples& s = gyro ? replay->samples() : none;
         kilo::vision::points(body, working, followed, s, gyro ? replay->sent() : unsent, exposed(exposure_ms), points_work, &points);
-        kilo::vision::follow(body, working, points, motion, s, gyro ? replay->sent() : unsent, follow_work, &followed);
+        kilo::vision::follow(body, working, points, motion, s, replay->reading(), gyro ? replay->sent() : unsent, follow_work, &followed);
         kilo::vision::TracksOff off;
         kilo::vision::tracks_check(body, followed, motion, &off);
         if (off.any) told.residual.push_back(off.residual);
