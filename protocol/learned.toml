@@ -275,7 +275,7 @@ walk_turn_frac = 0.20
 trot_turn_frac = 0.14
 crawl_turn_frac = 0.20
 walk_yaw_dps = 4.0
-trot_yaw_dps = 0.0
+trot_yaw_dps = -0.1
 crawl_yaw_dps = 1.1
 walk_turn_yaw_dps = 3.8
 trot_turn_yaw_dps = 3.8
@@ -320,7 +320,7 @@ servo_tau_ms = ["...and then closes 63 % of the gap in this time", "ms", "MEASUR
 "travel.trot_turn_frac" = ["the trot: the same", "", "LEARNED: fitted to nine turns at 144 mm/s in five boots: 0.140 +- 0.006 (kilo.logs.walks)"]
 "travel.crawl_turn_frac" = ["the crawl: the same", "", "CHOSEN: not measured: the walk's (the same legs' order); to measure it: recorded crawls that turn (kilo.logs.walks) (item 15)"]
 "travel.walk_yaw_dps" = ["the walk's own turn walking straight (+ left): what the heading hold steers off", "deg/s", "LEARNED: 20 straight stretches in 7 boots: +1.0 to +6.4 by boot, sd 1.9; the middle over boots (python -m kilo.logs refresh over data/)"]
-"travel.trot_yaw_dps" = ["the trot: the same", "deg/s", "LEARNED: 31 straight stretches in 13 boots: -2.2 to +4.0 by boot, sd 1.7; the mean over boots (kilo.logs.walks over data/)"]
+"travel.trot_yaw_dps" = ["the trot: the same", "deg/s", "LEARNED: 33 straight stretches in 14 boots: -2.5 to +4.0 by boot, sd 1.8; the middle over boots (python -m kilo.logs refresh over data/)"]
 "travel.crawl_yaw_dps" = ["the crawl: the same", "deg/s", "LEARNED: 7 straight stretches in 4 boots: -0.2 to +1.6 by boot, sd 0.9; the middle over boots (python -m kilo.logs refresh over data/)"]
 "travel.walk_turn_yaw_dps" = ["the walk's own turn turning in place (+ left)", "deg/s", "LEARNED: six turns in four boots: +2.6 to +5.9 by boot (kilo.logs.walks)"]
 "travel.trot_turn_yaw_dps" = ["the trot: the same", "deg/s", "LEARNED: 11 turns in place in 7 boots: -0.7 to +9.2 by boot, sd 4.0; the mean over boots (kilo.logs.walks over data/)"]
@@ -481,7 +481,7 @@ plays = [
 "model.travel.trot_steer_frac" = { by = "share_learn", bodies = [1, 2], boots = [19, 20, 21, 22, 23, 26, 27, 31, 32, 34, 35, 37, 44], n = 31, what = "straight stretches, steered or trimmed", unit = "deg/s", left_out = 2.17, left_out_sd = 0.316, nothing = 3.44 }
 "model.travel.trot_turn_frac" = { by = "share_learn", bodies = [1, 2], boots = [20, 21, 22, 26, 27, 37, 44], n = 11, what = "turns in place", unit = "deg/s", left_out = 5.22, left_out_sd = 0.642, nothing = 25.2 }
 "model.travel.trot_turn_yaw_dps" = { by = "turn_learn", bodies = [1, 2], boots = [20, 21, 22, 26, 27, 37, 44], n = 11, what = "turns in place", unit = "deg/s", left_out = 4.26, left_out_sd = 0.566, nothing = 5.31, now = 0.19, now_boots = 2 }
-"model.travel.trot_yaw_dps" = { by = "turn_learn", bodies = [1, 2], boots = [19, 20, 21, 22, 23, 26, 27, 31, 32, 34, 35, 37, 44], n = 31, what = "straight stretches", unit = "deg/s", left_out = 1.74, left_out_sd = 0.366, nothing = 1.61, now = -0.2, now_boots = 2 }
+"model.travel.trot_yaw_dps" = { by = "turn_learn", bodies = [1, 2], boots = [19, 20, 21, 22, 23, 26, 27, 31, 32, 34, 35, 37, 44, 52], n = 33, what = "straight stretches", unit = "deg/s", left_out = 1.81, left_out_sd = 0.407, nothing = 1.69, now = -0.96, now_boots = 3 }
 "model.travel.walk_ground_frac" = { by = "ground_learn", bodies = [1], boots = [20], n = 2, what = "walks toward a wall", unit = "of the push" }
 "model.travel.walk_steer_frac" = { by = "share_learn", bodies = [], boots = [], n = 0, what = "straight stretches, steered or trimmed", unit = "deg/s" }
 "model.travel.walk_turn_frac" = { by = "share_learn", bodies = [1], boots = [21, 24, 31, 32], n = 6, what = "turns in place", unit = "deg/s", left_out = 1.21, left_out_sd = 0.378, nothing = 15.4 }
