@@ -1288,6 +1288,7 @@ rest_mm2_s = 0.1               # mm^2 a second: ... and time alone, whatever he 
 turn_deg2_s = 0.01             # deg^2 a second: how unsure the gyro's turn leaves his heading, its noise apart
 drift_sd_dps = 0.5             # deg/s: how far the gyro's resting reading about up may be off the model's at the start
 drift_walk_dps2_s = 0.0001     # (deg/s)^2 a second: how fast it wanders
+drift_turn_dps = 3.0           # deg/s: turning faster than this about up, sight says nothing of the gyro's drift (a drift and a distance look the same then)
 tossed_dps = 250.0              # deg/s: turned faster than this about any axis he is being thrown about: his place is no longer carried by his steps ...
 tossed_mm = 150.0               # ... but is unsure by this much more for each picture of it
 share_sd = 0.2                 # how far the share of his feet's push he really goes may be off the model's

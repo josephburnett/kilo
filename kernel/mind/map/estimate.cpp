@@ -434,6 +434,9 @@ void take_key(const ModelNumbers& n, const Lens& lens, const Seen& s, const Came
   in_world(*e, key.C);
   // as he saw from here, so its landmarks lie: the attitude's error then stays in them
   key.C[2][2] += n.sources.gyro.gravity_noise_deg * n.sources.gyro.gravity_noise_deg * kRad * kRad;
+  // ... and, taken in a turn, what the gyro's drift may have turned him since the last one: sight does not show it then
+  // (the same drift in every stretch: the deviations add up, not their squares)
+  if (e->stretch.turned) key.C[2][2] = (d_sqrt(key.C[2][2]) + e->stretch.drifted) * (d_sqrt(key.C[2][2]) + e->stretch.drifted);
   key.came = Key::Came();
   if (e->newest != kNone && !(e->stretch.flags & (KILO_MAP_RESIDUAL_FLAGS_LOST | KILO_MAP_RESIDUAL_FLAGS_NO_BODY))) {
     const Estimate::Stretch& st = e->stretch;
@@ -604,6 +607,8 @@ void step(const ModelNumbers& n, const Lens& lens, const Seen& s, const Adjusted
   for (int i = 0; i < kKeys; i++)
     if (e->key[i].used) keys[i] = camera_at(e->key[i].x, e->key[i].y, e->key[i].th, e->key[i].view, e->scale);
   Camera cam = camera_at(e->x, e->y, e->th, s.view, e->scale);
+  const bool turning = s.dt_s > 0 && d_fabs(s.turned_rad) > k.drift_turn_dps * kRad * s.dt_s;
+  if (turning) e->stretch.turned = true;
   const float noise = (float)(k.seen_px * k.seen_px), gate = (float)(k.gate_sd * k.gate_sd), base = (float)(k.depth_base_sd * k.depth_base_sd);
   int in = 0;
   double before = 0;
@@ -631,12 +636,16 @@ void step(const ModelNumbers& n, const Lens& lens, const Seen& s, const Adjusted
         }
         h.ru = h.u - pu, h.rv = h.v - pv;
         // A landmark counts for less along the line its distance moves it on, by how unsure that distance is; one
-        // not placed yet for nothing along it (kUnknown), so that what it says is what any distance would. How
+        // not placed yet for nothing once the camera has left where it was first seen (kUnknown): it tells his
+        // heading while he turns about the camera, and then waits for its distance. How
         // far a step of his moves one whose distance is not known hangs on that distance too: it helps to find
         // where he is, but he is held to know his place no better for it. So the covariance is worked out as if such
         // a landmark told his heading only, with what his place may do to it as noise (Rc); the answer with all of it.
-        const float var = l.placed() ? l.var : l.var + kUnknown * l.rho * l.rho;
-        float R[3] = {noise + var * h.Jr[0] * h.Jr[0], var * h.Jr[0] * h.Jr[1], noise + var * h.Jr[1] * h.Jr[1]};
+        float R[3] = {noise + l.var * h.Jr[0] * h.Jr[0], l.var * h.Jr[0] * h.Jr[1], noise + l.var * h.Jr[1] * h.Jr[1]};
+        if (!l.placed()) {  // (every way, not along that line alone: the line itself is only as good as his place)
+          const float any = kUnknown * l.rho * l.rho * (h.Jr[0] * h.Jr[0] + h.Jr[1] * h.Jr[1]);
+          R[0] += any, R[2] += any;
+        }
         h.heading_only = !l.placed();
         if (h.heading_only) {
           float Rc[3] = {R[0], R[1], R[2]};
@@ -694,9 +703,18 @@ void step(const ModelNumbers& n, const Lens& lens, const Seen& s, const Adjusted
       solve(F, N, rhs);
       e->x += rhs[0], e->y += rhs[1], e->th = wrapped(e->th + rhs[2]), e->drift += rhs[3], e->gain += rhs[4];
     }
+    double before_P[N][N];
+    for (int i = 0; i < N; i++)
+      for (int j = 0; j < N; j++) before_P[i][j] = e->P[i][j];
     if (in > 0 && invert(Lc, N))
       for (int i = 0; i < N; i++)
         for (int j = 0; j < N; j++) e->P[i][j] = Lc[i * N + j];
+    // While he turns, a drift of the gyro and the distances of what he sees look the same (the camera swings
+    // sideways on the neck): sight then says nothing of the drift, which stays as it was, as unsure as it was.
+    if (turning) {
+      e->drift = prior[3];
+      for (int i = 0; i < N; i++) e->P[3][i] = e->P[i][3] = i == 3 ? before_P[3][3] : 0;
+    }
     cam = camera_at(e->x, e->y, e->th, s.view, e->scale);
   }
 

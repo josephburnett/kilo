@@ -190,6 +190,7 @@ struct Estimate {
     double ox = 0, oy = 0, oth = 0;   // by push and gyro alone, in the last keyframe's own axes
     double var_place = 0, var_th = 0, drifted = 0;
     uint8_t flags = 0;
+    bool turned = false;  // he turned in it
   } stretch;
 
   // ---- the last picture, for the slow side ----

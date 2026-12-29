@@ -108,9 +108,10 @@ inline void run(made::Maker& mk, const Ask& ask, Run* r) {
     heading_covered += std::fabs(eh) <= 3 * sdh;
     r->lost += e.lost;
     if (ask.print && (i % (getenv("EVERY") ? atoi(getenv("EVERY")) : 15) == 0 || i == ask.pictures - 1))
-      std::printf("  %4d at %7.1f %7.1f %6.1f  err %6.1f mm %5.2f deg  sd %6.1f %6.1f mm %5.2f deg  held %3d keys %2d%s scale %.3f +-%.3f drift %.3f\n", i,
+      std::printf("  %4d at %7.1f %7.1f %6.1f  err %6.1f mm %5.2f deg  sd %6.1f %6.1f mm %5.2f deg  held %3d keys %2d%s scale %.3f +-%.3f drift %.3f +-%.3f placed %d\n", i,
                   x, y, e.th * 180 / M_PI, err, eh, std::sqrt(cov[0][0]), std::sqrt(cov[1][1]), std::sqrt(cov[2][2]) * 180 / M_PI,
-                  t.w.held, (int)r->keyframes.size(), e.lost ? " LOST" : "", e.scale, std::sqrt(e.scale_var), e.drift * 180 / M_PI);
+                  t.w.held, (int)r->keyframes.size(), e.lost ? " LOST" : "", e.scale, std::sqrt(e.scale_var), e.drift * 180 / M_PI, std::sqrt(e.P[3][3]) * 180 / M_PI,
+                  (int)std::count_if(e.landmark, e.landmark + map::kLandmarks, [](const map::Landmark& l) { return l.placed(); }));
     if (i == ask.pictures - 1) r->place_end = err, r->heading_end = eh, r->sd_end = std::sqrt(std::max(cov[0][0], cov[1][1]));
   }
   const int n = r->pictures = ask.pictures;
