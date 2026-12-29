@@ -487,4 +487,4 @@ minutes = 10
 with = "tools"
 sets = []
 tool = "python -m kilo.logs trick FILE"
-answered = [{ of = "PLAY_SHOWS", where = { move = "pee_sit", design = 2 }, n = 3 }]
+answered = [{ of = "PLAY_SHOWS", where = { move = "pee", from = "SIT", design = 2 }, n = 3 }]

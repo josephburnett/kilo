@@ -174,9 +174,14 @@ def test_what_each_move_rests_on():
         assert (x["plays"] or 0) == sum(p["held"] + p["off"] + p["fell"] for p in mine) and bool(x["boots"]) == bool(mine)
         assert x["may"] == "REFUSED" or x["thin"] or x["plays"] is None or x["plays"] >= P.LOOP_EVIDENCE_THIN_PLAYS
         assert x["servos"] != "HELD" or x["servos_plays"] >= len(x["servos_boots"]) > 0
-    # sitting he fell in the pee and was stopped in come_here each time: neither plays from there again, and both may be tried standing
-    assert rows["pee", "SIT"]["may"] == rows["come_here", "SIT"]["may"] == "REFUSED"
-    assert rows["pee", "STAND"]["may"] == rows["come_here", "STAND"]["may"] == "PROBE"
+    # a move whose plays from there, as it is made now, failed as often as they held is refused; one with none is no more than tried
+    for x in rows.values():
+        mine = [p for p in plays if (p["move"], p["body"], p["design"], p["from"]) == (x["move"], P.BODY, x["design"], x["from"])]
+        if x["design"] and mine:
+            held, failed = mine[0]["held"], mine[0]["off"] + mine[0]["fell"]
+            assert not failed or (x["may"] == "REFUSED") == (held <= P.LOOP_EVIDENCE_FELL_SHARE * failed), x
+        assert mine or not x["design"] or x["may"] != "PLAYS", x
+    assert rows["come_here", "SIT"]["may"] == "REFUSED"  # stopped each of three times
 
 
 def test_a_play_counts_for_the_move_it_is():
@@ -198,3 +203,14 @@ def test_every_name_a_recording_has_is_a_move_s():
     assert {r["move"] for r in plays if r["design"]} <= set(P.MOVE_DESIGNS) and not {r["move"] for r in plays if not r["design"]} & set(P.MOVE_DESIGNS)
     assert engine.move_of("pee_sit") == ("pee", P.MOVE_DESIGNS["pee"], True) and engine.move_of("alive_sit") == ("alive_sit", 0, True)
     assert engine.move_of("a new move") == ("a new move", 0, False)
+
+
+def test_a_failure_refuses_the_design_it_was_in():
+    """The pee of design 1 fell in its one play from sitting (boot 51): that design is refused there. What is made otherwise
+    since is another move to the evidence: it has no play, and is a first try."""
+    fell = [p for p in kilo_spec.load()["limits"]["plays"] if (p["move"], p["body"], p["from"]) == ("pee", 2, "SIT") and p["design"] == 1]
+    assert [(p["held"], p["off"], p["fell"]) for p in fell] == [(0, 0, 1)]
+    row = {**_played("pee", "fell", **{"from": "SIT"})}
+    for design, says in ((1, P.LimitSays.FAILS), (2, P.LimitSays.PROBE)):
+        rows = {51: [row], 52: [{**row, "design": design}]}
+        assert limits.judged(rows, dict.fromkeys(rows, 2), "balance")[1].says == says

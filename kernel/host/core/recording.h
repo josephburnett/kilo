@@ -140,6 +140,7 @@ struct kr_move {
   double stop_edge_mm, stop_load_kgcm;
   char stop_tip[32];
   int32_t again;                // its FORESEEN, CHECK and STOP_WAYS made again: 1 alike, 0 not, -1 it has none or cannot be
+  int32_t other_design;         // ... it cannot: it is of another design ([designs]) than its maker makes now
   char differs[48];             // ... the record that is not
 };
 enum kr_made { KR_MADE_NOT = 0, KR_MADE_SAME = 1, KR_MADE_OTHER = 2, KR_MADE_FAILED = 3, KR_MADE_DRAWN = 4 };
@@ -150,6 +151,7 @@ struct kr_make {
   int32_t id, maker;            // enum move_maker
   int32_t made;                 // 1: its MADE is there; 0: nobody waited for it
   int32_t alike;                // ... and this one's is the same (but the slices it took)
+  int32_t other_design;         // ... or is of another design ([designs]), which the maker of then alone could make again: not compared
   int32_t steps, passes;        // on Kilo
   int32_t steps_now;
   char differs[16];             // the first field of its MADE that is another

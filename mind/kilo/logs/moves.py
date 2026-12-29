@@ -19,7 +19,8 @@ ended, by the learning's own words (kilo.logs.learn: held, off balance, fell, re
 
 Whether a play's records (FORESEEN, CHECK, STOP_WAYS) and an ask's (MADE) come out again to the byte is in it too. That is
 of the code alone, so it is worked out from what Kilo had: the numbers of the model and the recorded plays ([limits]) of the
-commit his mind was built from (its PLAY_BEGIN's), read out of the repository. What today's say is all the rest.
+commit his mind was built from (its PLAY_BEGIN's), read out of the repository. What today's say is all the rest. A move of
+another design ([designs]) than its maker makes now is counted apart: only the code of then could make it again.
 """
 
 from __future__ import annotations
@@ -88,7 +89,7 @@ def of(s: Any, source: str = "", numbers: dict[str, float] | None = None) -> lis
     out = []
     for m in s.rec.moves(numbers):
         if m["t_us"] in again:
-            m |= {k: again[m["t_us"]][k] for k in ("again", "differs")}
+            m |= {k: again[m["t_us"]][k] for k in ("again", "differs", "other_design")}
         f = facts.get(m["t_us"])
         out.append(m | {"made": MADE[m["made"]], "source": source, "outcome": f.outcome if f else "?",
                         "reason": f.reason if f else "?", "boot": f.boot if f else 0,
@@ -115,7 +116,7 @@ def table(plays: list[dict[str, Any]]) -> list[dict[str, Any]]:
                     "refused": dict(Counter(p["refused"] for p in ps)), "found": sorted({f.name for p in ps for f in P.MoveFound if f in p["found"]}),
                     "over": sum(p["over"] for p in ps), "tip": last["tip"], "ways": last["ways"], "stop_tips": max(p["stop_tips"] for p in ps),
                     "stop_nominal": max(p["stop_nominal"] for p in ps), "stop_limit": P.LimitSays(max(p["stop_limit"] for p in ps)).name,
-                    "outcomes": dict(Counter(p["outcome"] for p in ps)), "again": sum(p["again"] == 1 for p in ps), "not_again": sum(p["again"] == 0 for p in ps),
+                    "outcomes": dict(Counter(p["outcome"] for p in ps)), "again": sum(p["again"] == 1 for p in ps), "not_again": sum(p["again"] == 0 for p in ps), "design_gone": sum(p["other_design"] for p in ps),
                     "differs": dict(Counter(p["differs"] for p in ps if p["again"] == 0))})
     return out
 
@@ -142,6 +143,8 @@ def text(rows: list[dict[str, Any]]) -> str:
                    + (f"; {r['over']} where a finding is its maker's to answer" if r["over"] else ""))
         out.append(f"    a stop: {r['stop_tips']} of {r['ways']} ways tip him, {r['stop_nominal']} with his weight where the model has it; what they ask: {r['stop_limit'].lower()}")
         out.append(f"    what happened: {_count(r['outcomes'])}")
+        if r["design_gone"]:
+            out.append(f"    its records not made again: {r['design_gone']} of a design its maker does not make now")
         if r["again"] or r["not_again"]:
             out.append(f"    its records made again: {r['again']} alike, {r['not_again']} not" + (f" ({_count(r['differs'])})" if r["differs"] else ""))
     return "\n".join(out)
@@ -152,11 +155,11 @@ def asks_text(makes: list[dict[str, Any]]) -> str:
     out = []
     for maker in P.MoveMaker:
         ms = [m for m in makes if m["maker"] == maker]
-        done = [m for m in ms if m["made"]]
+        done, gone = [m for m in ms if m["made"]], [m for m in ms if m["other_design"]]
         if ms:
-            out.append(f"asked of the maker {maker.name.lower()}: {len(ms)}, {len(done)} made, {sum(m['alike'] for m in done)} made again alike; "
+            out.append(f"asked of the maker {maker.name.lower()}: {len(ms)}, {len(done)} made, {sum(m['alike'] for m in done)} made again alike{f', {len(gone)} of a design it does not make now' if gone else ''}; "
                        f"at most {max((m['steps'] for m in done), default=0)} steps in {max((m['passes'] for m in done), default=0)} slices")
-            out += [f"    not alike: {m['move']} at {m['t_us'] / 1e6:.1f} s ({m['differs']})" for m in done if not m["alike"]]
+            out += [f"    not alike: {m['move']} at {m['t_us'] / 1e6:.1f} s ({m['differs']})" for m in done if not m["alike"] and not m["other_design"]]
     return "\n".join(out)
 
 

@@ -1113,7 +1113,8 @@ Where the code is not yet one path, one model and one stream.
 177. **The random mode tries moves for the first time by itself.**
     - Gap: a move this body has not held yet plays as a probe, whoever asks;
       in the random mode nobody need be watching.
-      In boot 51 the pee from sitting was such a first try, and he fell.
+      In boot 51 the pee from sitting was such a first try, and he fell. As it is made now (design 2) it has no
+      play, so it is a first try again, and the random mode may pick it.
     - Why: a first try is the likeliest to tip him; a recording of one is
       also how the limits are learned.
     - To close: the owner picks. (a) The random mode never probes: it plays
@@ -1740,7 +1741,8 @@ Where the code is not yet one path, one model and one stream.
       Every play came back by itself within 0.2 s of the stop, to +1.8, +2.3 and +3.1°, on the stop's way: whether he would have in the move is not known.
       On Kilo the check found nothing: the original's tricks are predicted with the nominal model alone (`tricks/player.cpp`: the
       four others only for `Checks::Predictor`), and a rock is found only with the others (the laptop: 10.7° of 10, in frame 6). Found, it would not have refused: ROCKS
-      never does (`engine/check.h`), and a move with no play that held or fell is a probe.
+      never does (`engine/check.h`), and a move with no play from there is a probe. Its three stops refuse it from
+      sitting now; from standing it may be tried.
     - Why: the check cannot refuse what the model does not see, and says nothing of what it left out.
     - To close: the owner says how he is to come from sitting; the dynamics' roll as he is thrown up against
       recorded ones (boxing, "hands up", item 333), with his weight's place and the legs' give, before it judges any.

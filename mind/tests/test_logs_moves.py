@@ -4,6 +4,7 @@ from pathlib import Path
 
 import pytest
 
+from kilo import engine
 from kilo.logs import flight, moves
 from kilo.protocol import kilo_protocol as P
 
@@ -54,11 +55,16 @@ def test_a_move_he_has_no_more_is_said_to_be_one():
 
 
 def test_a_recording_s_moves_are_made_again_of_what_kilo_had():
-    """Boot 51: every ask comes out again as his maker made it, the small moves' dice too; and what the model and the check said of
-    each play is said again, by the numbers and the recorded plays of the build that ran, but for the pee: that build looked
-    its limit up under a name nothing is filed by."""
+    """Boot 51: every ask comes out again as his maker made it, the small moves' dice too, and what the model and the check said
+    of each play is said again, by the numbers and the recorded plays of the build that ran. A move of another design than
+    its maker makes now is told as one, and is the only kind that is not."""
     s = flight.load(DATA / "rec-card-b51.krec")
+    then = {(b["trick"], b["design"]) for b in s.records("PLAY_BEGIN")}
+    gone = {name for name, design in then if design and design != engine.move_of(name)[1]}
     makes = [m for m in moves.makes_of(s) if m["made"]]
-    assert len(makes) == 62 and all(m["alike"] for m in makes)
-    again = [p for p in moves.of(s) if p["again"] >= 0]
-    assert len(again) > 50 and [(p["trick"], p["differs"]) for p in again if not p["again"]] == [("pee_sit", "CHECK")]
+    assert len(makes) == 62 and all(m["alike"] or m["other_design"] for m in makes)
+    assert {m["move"] for m in makes if m["other_design"]} == {engine.move_of(n)[0] for n in gone}
+    plays = moves.of(s)
+    assert {p["trick"] for p in plays if p["other_design"]} == gone and all(p["again"] == -1 for p in plays if p["other_design"])
+    again = [p for p in plays if p["again"] >= 0]
+    assert len(again) > 50 and all(p["again"] for p in again)

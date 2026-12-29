@@ -219,12 +219,13 @@ extern "C" int kr_makes(const void* h, kr_make* out, int cap, const char* const*
     if (then == nullptr) continue;
     o.made = 1, o.steps = (int32_t)then->steps, o.passes = then->passes;
     now.steps = then->steps, now.passes = then->passes;  // (what was made ahead took none)
+    o.other_design = now.ready && then->ready && now.design != then->design;
+    if (o.other_design) continue;
     o.alike = memcmp(&now, then, sizeof now) == 0;
     say(o.differs, o.alike                       ? nullptr
                    : now.ready != then->ready    ? "ready"
                    : now.frames != then->frames  ? "frames"
                    : now.crc != then->crc        ? "crc"
-                   : now.design != then->design  ? "design"
                                                  : "other");
   }
   return n;
@@ -319,7 +320,8 @@ extern "C" int kr_moves(const void* h, const kr_evidence* had, const kr_load_row
       ways.took(q->result());
     }
     const StopFound& s = ways.found();
-    if (asked && t != &keys) {
+    o.other_design = t != &keys && t->design != 0 && play.design != t->design;
+    if (asked && t != &keys && !o.other_design) {
       const kilo_rec_foreseen_t *x = of_run(seen, play.run, play.begin_us, INT64_MAX);
       const kilo_rec_check_t* y = of_run(checks, play.run, play.begin_us, INT64_MAX);
       const kilo_rec_stop_ways_t* z = of_run(stopped, play.run, play.begin_us, INT64_MAX);
