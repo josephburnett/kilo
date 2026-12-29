@@ -7,6 +7,7 @@
 #include <vector>
 #include "flash/flasher.h"
 #include <algorithm>
+#include <cmath>
 #include "map/worker.h"
 #include "tests/records.h"
 #include "vision/worker.h"
@@ -871,6 +872,10 @@ void test_the_map_on_the_card() {
     CHECKF((st.flags & KILO_MAP_STATUS_BEGUN) != 0 && st.began == KILO_MAP_FILE_EVENT_NONE && st.keys >= 1 && st.saves == 0,
            "%u keyframes, %u landmarks, flags %02x; %d pictures, the camera's place unknown in %d, nothing of the body in %d", st.keys, st.landmarks, st.flags, wheres,
            no_view, no_body);
+    // what is around him is there for everything above: where he is, by the estimator, a picture or two old
+    const state::Around& around = *r.mind.kilo().around;
+    CHECKF(around.here.any && !around.here.lost && around.here.frame > 60 && std::fabs(around.here.x) < 5 && std::fabs(around.here.heading) < 1,
+           "around: any %d, lost %d, picture %u, at %.1f mm", around.here.any, around.here.lost, (unsigned)around.here.frame, around.here.x);
     kilo_host_maintenance_status_t m = {};
     CHECK(r.mind.maintenance(1, &m) == nullptr);
     r.run_ms(4000);

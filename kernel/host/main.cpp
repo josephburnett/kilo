@@ -32,6 +32,8 @@
 //
 // --record-out: at the end, the flight recorder's blocks as they are in RAM, to FILE (the tests compare runs).
 //
+// --pictures: --camera, and sight's worker is told from the start that sight is in use (vision/worker.h use()), so the working
+// picture and the whole frame are recorded as they are while a session or a mode has it in use.
 // --camera: a camera that sends a generated test pattern (made_pictures.h); without it, no camera, as on a
 // Pi with nothing in the connector.
 //
@@ -172,6 +174,7 @@ int usage() {
           "  --lockstep SOCKET  a virtual body on one simulated clock with this program (kilo.vbody.core --lockstep)\n"
           "  --record-out FILE  the flight recorder's blocks at the end\n"
           "  --camera       a camera that sends a generated test pattern (else: no camera)\n"
+          "  --pictures     --camera, with sight in use from the start: its pictures are recorded\n"
           "  --light-sleep  the remote's A7: LIMP once he lies still, the sleep 30 s of nothing later\n"
           "                 (mind/power/sleep.h; the loop\n"
           "                 itself does not slow down here; KILO_LIGHT_SLEEP on the Pi)\n"
@@ -228,7 +231,7 @@ int main(int argc, char** argv) {
   cfg.mind_build = (uint32_t)KILO_MIND_BUILD;
   cfg.stats_period_ms = 1000;
   bool seeded = false;
-  bool with_camera = false;
+  bool with_camera = false, pictures = false;
   for (int i = 1; i < argc; i++) {
     char* end;
     if (strcmp(argv[i], "--port") == 0 && i + 1 < argc) {
@@ -258,6 +261,8 @@ int main(int argc, char** argv) {
       verbose = true;
     } else if (strcmp(argv[i], "--camera") == 0) {
       with_camera = true;
+    } else if (strcmp(argv[i], "--pictures") == 0) {
+      with_camera = pictures = true;
     } else if (strcmp(argv[i], "--remote") == 0) {
       cfg.remote = true;
     } else if (strcmp(argv[i], "--seed") == 0 && i + 1 < argc) {
@@ -390,6 +395,7 @@ int main(int argc, char** argv) {
   mind.attach_camera(pattern);
   static vision::Worker vision(clock, pattern, mind.kilo().body);  // the loop runs it here (vision/worker.h)
   if (with_camera) mind.attach_vision(vision, false);
+  if (pictures) vision.use(true);
   static map::Worker around(clock, mind.kilo().body);
   if (with_camera) mind.attach_map(around, false);
   mind.start();

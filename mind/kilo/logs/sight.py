@@ -50,11 +50,12 @@ def where(s: flight.Stream) -> dict[str, Any] | None:
     return {
         "pictures": len(ws), "lost": sum(bool(w["flags"] & F.LOST) for w in ws), "no_view": sum(bool(w["flags"] & F.NO_VIEW) for w in ws),
         "no_body": sum(bool(w["flags"] & F.NO_BODY) for w in ws), "size_told": sum(bool(w["flags"] & F.SCALE_HELD) for w in ws),
-        "finds": [{"frame": f["frame"], "alike": f["alike"], "held": f["held"], "jumped_mm": round(math.hypot(f["x"] - f["was_x"], f["y"] - f["was_y"]) / 10)}
+        "finds": [{"frame": f["frame"], "alike": f["alike"], "held": f["held"], "jumped_mm": round(math.hypot(f["x"] - f["was_x"], f["y"] - f["was_y"]))}
                   for f in s.records("FOUND")],
-        "at_end": {"x_mm": last["x"] / 10, "y_mm": last["y"] / 10, "heading_deg": last["heading"] / 100, "sd_x_mm": last["sd_x"] / 10,
-                   "sd_y_mm": last["sd_y"] / 10, "sd_heading_deg": last["sd_heading"] / 100, "lost": bool(last["flags"] & F.LOST),
-                   "held": last["held"], "share": last["share"] / 1000, "sd_share": last["sd_share"] / 1000},
+        # (the reader gives a field in its own unit: mm, degrees, a share)
+        "at_end": {"x_mm": last["x"], "y_mm": last["y"], "heading_deg": last["heading"], "sd_x_mm": last["sd_x"],
+                   "sd_y_mm": last["sd_y"], "sd_heading_deg": last["sd_heading"], "lost": bool(last["flags"] & F.LOST),
+                   "held": last["held"], "share": last["share"], "sd_share": last["sd_share"]},
         "keyframes": {"taken": sum(k["flags"] == I.NEW for k in keys), "forgotten": sum(bool(k["flags"] & I.FORGOTTEN) for k in keys)},
         "landmarks": {"placed": sum(bool(m["flags"] & I.NEW) for m in marks), "moved": sum(bool(m["flags"] & I.MOVED) for m in marks),
                       "forgotten": sum(bool(m["flags"] & I.FORGOTTEN) for m in marks), "on_the_floor": sum(bool(m["flags"] & I.FLOOR) and bool(m["flags"] & I.NEW) for m in marks)},
@@ -62,10 +63,10 @@ def where(s: flight.Stream) -> dict[str, Any] | None:
         "file": [{"event": P.MapFileEvent(f["event"]).name, "keys": f["keys"], "landmarks": f["landmarks"], "bytes": f["bytes"]} for f in s.records("MAP_FILE")],
         "seen": {"pictures": len(seen), "rms_px": round(mean(r["rms"] for r in seen) / 256, 2), "out_pct": round(100 * sum(r["out"] for r in seen) / sum(r["seen"] for r in seen), 1),
                  "wide": round(sum(r["wide"] / 1e4 * r["wide_px2"] for r in seen) / w2, 4) if (w2 := sum(r["wide_px2"] for r in seen)) else None} if seen else None,
-        "steps": {"stretches": len(steps), "share": round(median(r["share"] for r in steps) / 1000, 3), "off_mm": round(mean(abs(r["off"]) for r in steps) / 10, 1),
+        "steps": {"stretches": len(steps), "share": round(median(r["share"] for r in steps), 3), "off_mm": round(mean(abs(r["off"]) for r in steps), 1),
                   "size_told": sum(bool(r["flags"] & P.MapResidualFlags.SCALE_HELD) for r in steps)} if steps else None,
-        "turns": {"stretches": len(turns), "off_deg": round(mean(abs(r["off"]) for r in turns) / 100, 2), "drift_dps": turns[-1]["drift"] / 1000,
-                  "sd_drift_dps": turns[-1]["sd_drift"] / 1000} if turns else None,
+        "turns": {"stretches": len(turns), "off_deg": round(mean(abs(r["off"]) for r in turns), 2), "drift_dps": turns[-1]["drift"],
+                  "sd_drift_dps": turns[-1]["sd_drift"]} if turns else None,
         "range": {"readings": len(ranges), **{k.lower(): v for k, v in Counter(P.RangeMapFlags(r["flags"]).name if r["flags"] else "HELD" for r in ranges).items()},
                   "off_mm": round(mean(abs(r["off"]) for r in used)) if used else None} if ranges else None,
         "truth": core.as_dict(truth) if core.lib().kl_where_truth_of(s.rec._h, C.byref(truth)) else None,

@@ -4,7 +4,8 @@
                                          but too little RAM for the pictures
 
 Every reduced picture is the pattern averaged square by square, every working one likewise, one a second, and every raw one is the pattern; none is missing. Its
-motion is recorded for every one but the first, and the stage run over the recording gives the same records.
+motion is recorded for every one but the first, and the stage run over the recording gives the same records; so does
+the estimator of where he is, from the recording's tracks.
 What the body was sent and answered, and every planned tick, is the same with pictures, without and with some left
 out. Through the repository's filter and back the recording is the same bytes, and the copy holds no picture."""
 
@@ -24,7 +25,7 @@ from kilo.protocol import kilo_protocol as P
 W, H, BIN = 640, 480, P.LOOP_SIGHT_PICTURE_BIN
 K = P.WalkRecord
 OF_SIGHT = (K.CAMERA, K.FRAME, K.EXPOSURE, K.CAMERA_COUNTERS, K.TIMING, K.SHED, K.REDUCED, K.HALF, K.RAW, K.MOTION, K.BLOCKS, K.SIGHT_EXPECTED, K.SIGHT_RESIDUAL, K.POINTS, K.TRACKS,
-            K.TRACKS_RESIDUAL, K.LOG, K.LOOP)
+            K.TRACKS_RESIDUAL, K.LOG, K.LOOP, *stages.MAP)
 
 
 def pattern(seq: int) -> np.ndarray:
@@ -66,6 +67,10 @@ again = stages.report(seen)
 assert not again["unlike"] and again["records"]["MOTION"] == again["moved"] == len(frames) - 1, again
 assert again["records"]["BLOCKS"] == len(s.of(K.BLOCKS)) >= len(frames) // 15 - 1 and again["records"]["POSTURE"], again
 assert again["records"]["SIGHT_EXPECTED"] >= len(frames) - 6, again["records"]  # a picture late, and once there are samples
+# where he is: the estimator ran on every picture's tracks, and over the recording alone it makes the same records
+where = again["map"]
+assert where["recorded"] >= len(frames) - 20 and where["again"] == where["recorded"] and where["unlike"] == 0 and where["began"] == "NONE", where
+assert again["records"]["WHERE"] >= len(frames) - 20, again["records"]
 
 compare("with and without the camera", others(seen), others(blind))
 compare("with and without room for the pictures", others(seen), others(short))

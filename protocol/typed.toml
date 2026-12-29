@@ -266,7 +266,7 @@ owed = [10]
 "counts and sizes, a coin's half, rounding" = [3]
 
 ["kernel/mind/map/estimate.cpp"]
-"counts and sizes, a coin's half, rounding" = [32, 48, 96, 4096]
+"counts and sizes, a coin's half, rounding" = [32, 64, 96, 4096]
 "a variance stays above nothing" = [0.0001, 0.0001]
 owed = [10000]
 

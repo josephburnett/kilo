@@ -146,7 +146,7 @@ ROLL = { kind = "belief", from = "imu_fusion", of = ["gyro", "IMU_RAW"], rec = "
 RATE_PITCH = { kind = "reading", from = "gyro", rec = "RX", msg = "TELEMETRY", field = "rate_pitch", hz = 25, mind = ["mind/watch/stages.cpp", "mind/perception/stillness.cpp", "mind/perception/touch.cpp"], laptop = ["logs/trickrec.py", "body/test/board_replay.cpp"] }
 RATE_ROLL = { kind = "reading", from = "gyro", rec = "RX", msg = "TELEMETRY", field = "rate_roll", hz = 25, mind = ["mind/watch/stages.cpp", "mind/perception/stillness.cpp", "mind/perception/touch.cpp", "mind/tricks/gate.cpp"], laptop = ["logs/trickrec.py", "body/test/board_replay.cpp"] }
 RATE_YAW = { kind = "reading", from = "gyro", rec = "RX", msg = "TELEMETRY", field = "rate_yaw", hz = 25, mind = ["mind/watch/stages.cpp", "mind/perception/stillness.cpp", "mind/perception/touch.cpp", "mind/engine/heading.cpp"], laptop = ["mind/learn/travel.cpp", "mind/learn/wall.cpp", "body/test/board_replay.cpp"] }
-DISTANCE = { kind = "reading", from = "ultrasonic", rec = "RX", msg = "TELEMETRY", field = "dist_mm", hz = 25, mind = ["mind/perception/range.cpp", "mind/map/stages.cpp"] }
+DISTANCE = { kind = "reading", from = "ultrasonic", rec = "RX", msg = "TELEMETRY", field = "dist_mm", hz = 25, mind = ["mind/perception/range.cpp"] }
 BATTERY_MV = { kind = "belief", from = "pack_filter", of = ["BATTERY_RAW"], rec = "RX", msg = "TELEMETRY", field = "batt_mv", hz = 25, mind = ["mind/power/battery.cpp"], laptop = ["logs/battery.py", "logs/lowpack.py", "core/learn_pack.cpp", "core/run_card.cpp"] }
 BOARD_MODE = { kind = "belief", from = "board", rec = "RX", msg = "TELEMETRY", field = "mode", hz = 25, mind = ["mind/state/sensed.cpp", "mind/tricks/player.cpp", "mind/intent/intent.cpp", "mind/state/pose.cpp", "mind/perception/touch.cpp"], laptop = ["logs/errors.py", "logs/lowpack.py", "mind/learn/held.cpp", "body/test/board_replay.cpp"] }
 OWNERS = { kind = "belief", from = "board", rec = "RX", msg = "TELEMETRY", field = "owners", hz = 25, laptop = ["logs/board.py", "body/test/board_replay.cpp"] }
@@ -283,7 +283,7 @@ LANDMARK = { kind = "belief", from = "where_now", of = ["TRACKS", "FRAME", "IMU_
 MOVING = { kind = "belief", from = "where_now", of = ["TRACKS", "FRAME", "IMU_RAW", "PITCH", "ROLL", "DISTANCE", "POSE", "SET_HEAD", "SET_POSTURE", "MAP_ADJUSTED"], rec = "MOVING", hz = 0, slot = "map::Estimate", laptop = ["logs/sight.py", "logs/stages.py"] }
 FOUND = { kind = "belief", from = "where_now", of = ["TRACKS", "FRAME", "IMU_RAW", "PITCH", "ROLL", "DISTANCE", "POSE", "SET_HEAD", "SET_POSTURE", "MAP_ADJUSTED"], rec = "FOUND", hz = 0, slot = "map::Estimate", laptop = ["logs/sight.py", "logs/stages.py"] }
 MAP_ADJUSTED = { kind = "belief", from = "map_adjust", of = ["WHERE"], rec = "MAP_ADJUSTED", hz = 0, slot = "map::Adjusted", mind = ["mind/map/estimate.cpp"], laptop = ["logs/sight.py", "logs/stages.py"] }
-MAP_FILE = { kind = "command", from = "mind", rec = "MAP_FILE", hz = 0, live = true, laptop = ["logs/sight.py", "core/mapped.h"] }
+MAP_FILE = { kind = "command", from = "mind", rec = "MAP_FILE", hz = 0, live = true, laptop = ["logs/sight.py", "logs/stages.py"] }
 TIMING = { kind = "timing", from = "mind", rec = "TIMING", hz = 15, laptop = ["logs/events.py", "logs/pictures.py", "core/run_card.cpp"] }
 TIMES = { kind = "timing", from = "mind", rec = "TIMES", hz = 8, laptop = ["logs/stages.py", "core/run_card.cpp"] }
 SHED = { kind = "timing", from = "mind", rec = "SHED", hz = 0, laptop = ["logs/events.py", "logs/pictures.py", "core/run_card.cpp"] }

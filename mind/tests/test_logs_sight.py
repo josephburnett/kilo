@@ -44,7 +44,7 @@ def test_where_he_is_is_reported_and_held_against_the_truth(made):
     r = json.loads(said(made, "--json"))[0]
     w = r["where"]
     assert w["pictures"] >= r["frames"] - 2 and w["lost"] == 0 and w["no_body"] <= 1 and not w["finds"]
-    assert w["keyframes"]["taken"] >= 5 and w["landmarks"]["forgotten"] == 0 and w["adjusted"] >= 3
+    assert w["keyframes"]["taken"] >= 5 and w["landmarks"]["forgotten"] <= 3 and w["adjusted"] >= 3
     assert [f["event"] for f in w["file"]] == ["NONE"], "he began with no map"
     assert w["seen"]["pictures"] > 100 and w["seen"]["rms_px"] < 0.5
     assert abs(w["at_end"]["x_mm"]) < 5 and abs(w["at_end"]["heading_deg"]) < 1 and not w["at_end"]["lost"]

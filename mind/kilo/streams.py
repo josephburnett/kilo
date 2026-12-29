@@ -43,10 +43,10 @@ def card_room(partition: int) -> int:
     return min(max(room, least), P.HOST_RECORD_CARD_MAX_MB << 20)
 
 
-def card_minutes(partition: int) -> tuple[float, float]:
+def card_minutes(partition: int, in_use: bool = False) -> tuple[float, float]:
     """How long a run the room holds: until reduced pictures stop (those not fetched have taken
-    loops.sight.shed_reduced_pct of it), and without a camera."""
-    r = rates()
+    loops.sight.shed_reduced_pct of it), and without a camera. in_use: with sight in use all the while."""
+    r = rates(in_use=in_use)
     whole = sum(r.values())
     seen = sum(v for n, v in r.items() if of_camera(n))
     room = card_room(partition)

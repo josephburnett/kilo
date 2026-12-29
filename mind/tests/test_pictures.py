@@ -239,11 +239,17 @@ def test_the_rates_and_the_cards_room():
     assert STREAMS["RAW"].bytes == size(w * h * 5 // 4)
     assert STREAMS["REDUCED"].bytes == size((w // P.LOOP_SIGHT_PICTURE_BIN) * (h // P.LOOP_SIGHT_PICTURE_BIN))
     assert STREAMS["HALF"].bytes == size((w // 2) * (h // 2))
-    r = streams.rates()
-    assert r["RAW"] == pytest.approx(STREAMS["RAW"].bytes / P.LOOP_SIGHT_RAW_EVERY_S)
+    r, used = streams.rates(), streams.rates(in_use=True)
+    assert used["RAW"] == pytest.approx(STREAMS["RAW"].bytes / P.LOOP_SIGHT_RAW_EVERY_S)
+    assert "RAW" not in r and "HALF" not in r and "REDUCED" in r and "TRACKS" in r and "WHERE" in r, "no picture a person could look at unless sight is in use"
+    assert set(used) - set(r) == {"RAW", "HALF"} and STREAMS["RAW"].in_use and STREAMS["HALF"].in_use
     assert "HEARTBEAT" not in r, "counted, not stored"
     small, large = streams.card_minutes(512 << 20), streams.card_minutes(16 << 30)
-    assert 25 < small[0] < 60 and small[1] > 40 * small[0] and large[0] > 30 * small[0]
+    assert 30 < small[0] < 70 and small[1] > 40 * small[0] and large[0] > 30 * small[0]
+    looking = streams.card_minutes(512 << 20, in_use=True)
+    assert 25 < looking[0] < 30 and looking[1] == small[1], "with sight in use all the while"
+    cost = streams.card_cost()
+    assert cost["maintenance"] < 5000 < 90_000 < cost["awake"] < 110_000 < 240_000 < cost["in_use"] < 270_000 < 1_200_000 < cost["session"] < 1_500_000
     assert streams.card_room(16 << 20) == P.HOST_RECORD_CARD_CAP_MB << 20
     room = cli_card.space(512 << 20)
     assert (room["minutes"], room["minutes_without_camera"]) == small and room["bytes_per_s"] == sum(r.values())

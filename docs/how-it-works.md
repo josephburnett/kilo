@@ -1263,7 +1263,11 @@ drawn room is seen from a known path and the right answer is known exactly,
 then against recordings. `python -m kilo.logs corners` says what `points`
 finds in his own whole frames, and how much of it again in the next frame
 while he is still; `kilo.logs stages` runs `points` and `follow` over the
-whole pictures a recording has. Nothing sight believes moves him until its
+whole pictures a recording has, and the estimator over its `TRACKS`. The
+whole of it is held against truth in one test (`kernel/host/tests/test_sight.cpp`):
+made pictures through both workers into a recording, where he says he is
+against where the run had him, a hand over the lens, and the map across a
+restart. Nothing sight believes moves him until its
 residuals over recordings say it can be trusted, and what it then may ask
 for goes through the same check as any other request.
 

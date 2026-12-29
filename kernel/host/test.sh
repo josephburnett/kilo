@@ -319,7 +319,9 @@ section_laptop_camera() {
     sed 's/^/   /' cli_camera_stream.txt
     "$PYTHON" "$HERE/tests/check_pictures.py" "$CAMDIR" || { echo "FAILED: the pictures are not the test pattern"; exit 1; }
     rm -rf "$CAMDIR"
-    # a sight session: every working picture, until it is ended; none in maintenance
+    # a sight session: every working picture, until it is ended; none while he lies limp, none in maintenance
+    ! kilo sight session on --host "$H" --json > cli_session_limp.json || fail "a session of him lying limp"
+    kilo --host "$H" posture stand --for 1 > /dev/null
     kilo sight session on --host "$H" --json > cli_session_on.json
     kilo monitor --host "$H" --duration 1 > /dev/null || true
     kilo sight session --host "$H" --json > cli_session.json
@@ -329,12 +331,15 @@ section_laptop_camera() {
     stop_mind
     recorded mind.blocks <<'EOF'
 r = Run(sys.argv[1])
+holds("cli_session_limp.json", on=0, why=P.KeyReason.LIMP)
 holds("cli_session_on.json", on=1, left_s=P.LOOP_SIGHT_SESSION_S, why=0)
 holds("cli_session.json", on=1, pictures=lambda n: n > 0)
 holds("cli_session_off.json", on=0)
-r.in_order(("REQUEST", {"what": P.RequestWhat.SIGHT, "accepted": 1}), ("SIGHT_SESSION", {"event": P.SightSessionEvent.BEGAN}),
+r.in_order(("REQUEST", {"what": P.RequestWhat.SIGHT, "accepted": 0, "reason": P.KeyReason.LIMP}),
+           ("REQUEST", {"what": P.RequestWhat.SIGHT, "accepted": 1}), ("SIGHT_SESSION", {"event": P.SightSessionEvent.BEGAN}),
            ("SIGHT_SESSION", {"event": P.SightSessionEvent.ASKED, "pictures": lambda n: n > 0}),
            ("REQUEST", {"what": P.RequestWhat.SIGHT, "accepted": 0, "reason": P.KeyReason.MAINTENANCE}))
+r.in_order(("SIGHT_USE", {"by": P.SightUse.SESSION, "why": P.SightSessionEvent.BEGAN}), ("SIGHT_USE", {"by": 0, "why": P.SightSessionEvent.ASKED}))
 now = holds("cli_camera.json", now__state="capturing", now__error=lambda e: e in (0, "none"), now__fps=15)["now"]
 check((now["sensor"], now["width"], now["height"], now["format"]) == (0x5647, 640, 480, "GBRG10P"), f"kilo camera: {now}")
 r.some("CAMERA", state=P.CameraState.CAPTURING, error=0, sensor=now["sensor"], width=now["width"], height=now["height"], fps=15)
@@ -353,14 +358,14 @@ ir 0xE2      # C7: freeze (the quick stop)
 wait 2
 end
 END
-    twice 12 --remote --seed 3 --camera
+    twice 12 --remote --seed 3 --pictures
     local r
     for r in blind short; do  # the same without the camera, and with too little RAM for the pictures
         mkdir -p $r
         cp script.txt $r/
     done
     (cd blind && one_run 12 --remote --seed 3 && [ "$status" -eq 0 ]) || fail "the run without the camera"
-    (cd short && one_run 12 --remote --seed 3 --camera --record-mb 2 && [ "$status" -eq 0 ]) || fail "the run short of RAM"
+    (cd short && one_run 12 --remote --seed 3 --pictures --record-mb 2 && [ "$status" -eq 0 ]) || fail "the run short of RAM"
     recorded run/recording.blocks <<'EOF'
 r = Run(sys.argv[1])
 r.some("WALK_END", ok=1, streamed=1)

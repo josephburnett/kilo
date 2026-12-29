@@ -26,6 +26,11 @@ copy the file to the other one if it needs them. From both,
 `kilo.pictures.rebuild_file` gives the recording as Kilo made it, and
 `python -m kilo.logs pictures FILE --export` the pictures.
 
+Nor is his map in here. It is a file of its own on the card (`kilomap/map.kmap`),
+of the rooms he lives in; a fetch backs it up in `~/kilo-logs/maps/` on the
+machine that fetched it and leaves it on the card. What a recording holds of
+the map are numbers: where he said he was, the keyframes and the landmarks.
+
 Never edit, rename or recompress a recording. If something in one is wrong,
 say so in an observation or in the index's notes.
 
@@ -60,7 +65,7 @@ prints them all, with what reads each. Of what he senses:
 | gyro and accelerometer | `IMU_RAW`: every sample the sensor makes, 100 a second, those of a tick of the board's together (before protocol 3.8 the newest of each tick) | the attitude and the rates (`TELEMETRY`), how still he is (`STILL`) |
 | distance sensor | `TELEMETRY` `dist_mm`, 25 or 50 a second (a new reading: `DIST_FRESH`) | how far off what is ahead is, and its zone (`RANGE`); whether it comes at him (`APPROACH`) |
 | battery | `BATTERY_RAW`, 10 a second | `TELEMETRY` `batt_mv`, `BATTERY` |
-| camera | `FRAME` each picture's time, `RAW` one whole picture in 5 s, `HALF` one working picture a second (in a sight session, `SIGHT_SESSION`, every one), `EXPOSURE` the shutter time and gain the sensor chose, `CAMERA_COUNTERS` the frames whole and spoiled | `REDUCED`, `MOTION`, `BLOCKS` |
+| camera | `FRAME` each picture's time, while sight is in use (`SIGHT_USE`; from format 36 on, always before) `RAW` one whole picture in 5 s and `HALF` one working picture a second (in a sight session, `SIGHT_SESSION`, every one), `EXPOSURE` the shutter time and gain the sensor chose, `CAMERA_COUNTERS` the frames whole and spoiled | `REDUCED`, `MOTION`, `BLOCKS`; the points he follows (`POINTS`, `TRACKS`); where he is and the map (`WHERE`, `KEYFRAME`, `LANDMARK`, `FOUND`, `MOVING`, `MAP_ADJUSTED`, `MAP_FILE`) and what they leave (`SEEN_RESIDUAL`, `STEP_RESIDUAL`, `HEADING_RESIDUAL`, `RANGE_MAP_RESIDUAL`) |
 
 What the arbiter was told, one thing at a time, is `TURN` (from format 20 on); who then had the body, `ACTIVITY`.
 How far his attitude is from the model's for the posture he is held to be in is `POSTURE_ERROR` (from 20 on).

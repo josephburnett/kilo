@@ -494,7 +494,7 @@ def _far(a: Any, b: Any) -> bool:
 
 def _apart(a: Any, b: Any) -> dict[str, tuple[Any, Any]]:
     """The fields that differ (a None: no such record)."""
-    return {f: (getattr(a, f, None), getattr(b, f)) for f in b.__dataclass_fields__ if getattr(a, f, None) != getattr(b, f)}
+    return {f: (getattr(a, f, None), getattr(b, f)) for f in b.__dataclass_fields__ if f.islower() and not f.startswith("_") and getattr(a, f, None) != getattr(b, f)}
 
 
 def _words(d: dict[str, tuple[int, int]]) -> str:

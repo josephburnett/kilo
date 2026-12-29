@@ -110,13 +110,20 @@ void Range::filter(double t, uint16_t raw_mm, bool fresh, double floor_mm) {
   // one reading left in the window: the last range holds until stale_s
 }
 
+bool Range::echo_of(const ModelNumbers::Loops::Range& n, const kilo_telemetry_t& m, uint16_t* mm) {
+  *mm = m.dist_mm;
+  return (m.flags & KILO_TELEMETRY_FLAGS_DIST_FRESH) != 0 && is_echo(n, *mm);
+}
+
 void Range::feed(double t, const kilo_telemetry_t& m, double floor_mm, double ahead_mm) {
   fresh_ = (m.flags & KILO_TELEMETRY_FLAGS_DIST_FRESH) != 0;
   if (!started_) {
     started_ = true;
     seen_t_ = t;
   }
-  filter(t, m.dist_mm, fresh_, floor_mm);
+  uint16_t raw = 0;
+  echo_of(n_, m, &raw);
+  filter(t, raw, fresh_, floor_mm);
   ahead_ = next_zone(ahead_, has_, mm_, ahead_mm, n_.near_mm, n_.ahead_exit_mm, n_.near_exit_mm);
   stand_ = next_zone(stand_, has_, mm_, n_.stand_blue_mm, n_.stand_red_mm, n_.stand_blue_exit_mm, n_.stand_red_exit_mm);
   if (reading()) seen_t_ = t;

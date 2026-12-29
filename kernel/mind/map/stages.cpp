@@ -98,9 +98,9 @@ void where_now(const state::Body& body, const vision::Tracks& tracks, const came
     // (how far off level, by the small-angle rule: enough to tell tipped over from standing)
     s.tilt_deg = d_fabs(how.pitch) > 90 || d_fabs(how.roll) > 90 ? 180.0f : (float)d_sqrt(how.pitch * how.pitch + how.roll * how.roll);
     // what the distance sensor read, when that is an echo and of now (perception/range.h says what an echo is)
-    s.range = (telemetry.t.flags & KILO_TELEMETRY_FLAGS_DIST_FRESH) != 0 && perception::Range::is_echo(n.loops.range, telemetry.t.dist_mm) &&
-              t_us - (double)telemetry.at_us < 1e6 / 10;
-    s.range_mm = (float)telemetry.t.dist_mm;
+    uint16_t echo_mm = 0;
+    s.range = perception::Range::echo_of(n.loops.range, telemetry.t, &echo_mm) && t_us - (double)telemetry.at_us < 1e6 / 10;
+    s.range_mm = (float)echo_mm;
   }
   step(body, s, map_adjusted, out);
 }

@@ -247,7 +247,7 @@ void range_against_map(const ModelNumbers& n, const Seen& s, const Camera& cam, 
   const float cone = fcos(n.model.sensor.ultrasonic_cone_deg * kRad);
   float nearest = 0, nearest_sd = 0;
   int which = kNone;
-  static constexpr int kMost = 48;
+  static constexpr int kMost = 64;  // landmarks in the beam that are looked at, at most
   float fars[kMost];
   int in_beam = 0;
   for (int i = 0; i < kLandmarks; i++) {
