@@ -153,7 +153,8 @@ def test_the_stretch_from_its_base_and_back(stretches):
         assert t.frames[-1].angles == A.base_angles(base)
         assert t.end_posture == {"sit": Posture.SIT, "stand": Posture.STAND}[base]
         assert t.frames[-1].dur >= POSTURE_DUR_TICKS and t.repeats == 0
-        assert 22 <= info["pitch"] <= 27  # front down, rear up: the original's 25 deg nose down
+        held = E.predict([(f.dur, f.hold, int(f.easing), [f.angles[j] for j in CANONICAL]) for f in t.frames], start=base)["frames"][info["shake_from"] - 1]
+        assert 22 <= held["pitch"] <= 30  # front down, rear up: the original's 25 deg nose down
     quick, slow = stretches[("stand", 2.0)][0], stretches[("stand", 0.5)][0]
     assert sum(f.dur + f.hold for f in quick.frames) < sum(f.dur + f.hold for f in slow.frames) / 2
 

@@ -551,7 +551,7 @@ def test_the_stand_on_the_floor(stand_plays):
 def test_the_stand_the_corrected_model_holds(stand_plays):
     """On the body model he leans up to tripod_lean_deg (3.7) either way on the hind feet and the tail, and the
     hind shoulder on that side carries the more. The stand played (hind shoulders 40, knees -110, 57 deg nose
-    up) then carries 0.93 kg cm, past hold_kgcm (0.71 level), and under 58 deg no stand passes: refused. Its
+    up) then carries 0.93 kg cm, past hold_kgcm (0.71 level), and under 58 deg none has all it is meant to have: the one that misses least is made. Its
     hind knees, folded back to 5 deg from the end of the left one's travel, leave the board's balance under a
     degree of roll to take back. The engine stands him on the one the servos hold least loaded among those
     that leave the balance room to take back tripod_lean_deg: hips 45, knees -80, 68.5 deg nose up (the hips 5
@@ -561,7 +561,7 @@ def test_the_stand_the_corrected_model_holds(stand_plays):
     knees -105 (69.1, 0.60) are passed over for want of that room."""
     fx, _ = stand_plays
     t, info = E.rear(pitch_max=58)
-    assert t is None and info["why"] == "no stand on the hind feet and the tail that the servos hold"
+    assert t is not None and info["misses"] > 0
     played = fx["frames"][4]["angles"]
     leaned = E.rest(played, "calibrated", start_pitch=55.0)
     level = E.rest(played, "calibrated", start_pitch=55.0, body=STUDY)
