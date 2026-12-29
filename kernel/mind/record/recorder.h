@@ -43,7 +43,7 @@
 namespace kilo {
 namespace record {
 
-// The storage the platforms allocate, of the Pi's 1 GB: about a quarter of an hour with the camera's pictures (227 KB/s
+// The storage the platforms allocate, of the Pi's 1 GB: about a quarter of an hour with the camera's pictures (247 KB/s
 // of them), most of a day without (4 KB/s idle, 7 KB/s walking).
 constexpr uint32_t kStoreBytes = 256u << 20;
 
