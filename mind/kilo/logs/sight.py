@@ -13,32 +13,24 @@ from __future__ import annotations
 
 import argparse
 import json
-import math
 import sys
 from pathlib import Path
 from typing import Any
 
-from kilo import core
 from kilo.logs import flight, pictures
+from kilo.protocol import kilo_protocol as P
 from kilo.protocol.kilo_streams import STAGES
 
 SIGHT = tuple(n for n, s in STAGES.items() if not s.loop)  # the stages of sight's two cores
-
-
-def tracks(s: flight.Stream) -> dict[str, Any] | None:
-    """kl_tracks_of: None: the recording has no TRACKS."""
-    out = core.struct("kl_tracks")()
-    if not core.lib().kl_tracks_of(s.rec._h, out):
-        return None
-    return {k: None if isinstance(v, float) and math.isnan(v) else v for k, v in core.as_dict(out).items()}
 
 
 def report(path: Path) -> dict[str, Any]:
     s = flight.load(path)
     p = pictures.report(s)
     return {"file": path.name, "frames": p["frames"], "missed": p["missed"], "pictures": p["pictures"], "shed": p["shed"],
-            "stages": {n: x for n, x in p["stages"].items() if n in SIGHT}, "tracks": tracks(s),
-            "sessions": [{k: r[k] for k in ("event", "for_s", "pictures")} for r in s.records("SIGHT_SESSION")]}
+            "stages": {n: x for n, x in p["stages"].items() if n in SIGHT}, "tracks": pictures.followed(s),
+            "sessions": [{"event": P.SightSessionEvent(r["event"]).name, "for_s": r["for_s"], "pictures": r["pictures"]}
+                         for r in s.records("SIGHT_SESSION")]}
 
 
 def _n(v: float | None, places: int = 1) -> str:
@@ -67,7 +59,8 @@ def text(r: dict[str, Any]) -> str:
                        "said of what could not be seen")
     for n, x in r["stages"].items():
         skipped = ", ".join(f"{k.removeprefix('SKIPPED_').lower()} {v}" for k, v in x["skipped"].items())
-        out.append(f"  stage      {n}: {x['runs']} runs, mean {x['mean_us']} us, worst {x['worst_us']} of {x['budget_us']}"
+        took = f"mean {x['mean_us']} us, worst {x['worst_us']} of {x['budget_us']}" if not (t and t["made"]) else "not timed: its clock stands still"
+        out.append(f"  stage      {n}: {x['runs']} runs, {took}"
                    + (f"; {x['over']} over" if x["over"] else "") + (f"; left out: {skipped}" if skipped else ""))
     for k, e in r["shed"].items():
         out.append(f"  NOT KEPT   {k}: {e['count']} ({', '.join(e['why']) or 'before this stretch'})")

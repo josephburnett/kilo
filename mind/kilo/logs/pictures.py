@@ -17,7 +17,9 @@ repository's recordings hold only the pictures' digests, so the bytes come from 
 from __future__ import annotations
 
 import argparse
+import ctypes as C
 import json
+import math
 import sys
 from collections import Counter
 from pathlib import Path
@@ -26,7 +28,7 @@ from typing import Any
 
 import numpy as np
 
-from kilo import camera, pictures
+from kilo import camera, core, pictures
 from kilo.logs import events, flight
 from kilo.protocol import kilo_protocol as P
 from kilo.protocol.kilo_streams import STAGES
@@ -66,23 +68,24 @@ def motion(s: flight.Stream) -> dict[str, Any]:
             "doubts": dict(Counter(P.MotionDoubt(m.doubt).name for m in ms if m.quality == 0).most_common())}
 
 
-def tracks(s: flight.Stream) -> dict[str, Any] | None:
-    """The points he followed (POINTS, TRACKS): how many a picture, how many pictures gave none and why, and how long a
-    track was seen. None: none recorded."""
-    ts = [r.rec for r in s.of(P.WalkRecord.TRACKS)]
-    if not ts:
+def followed(s: flight.Stream) -> dict[str, Any] | None:
+    """The points he followed, counted by the core library (kernel/host/core/tracks.h kl_tracks). None: no TRACKS."""
+    out = core.struct("kl_tracks")()
+    if not core.lib().kl_tracks_of(s.rec._h, C.byref(out)):
         return None
-    first: dict[int, int] = {}
-    last: dict[int, int] = {}
-    for k, t in enumerate(ts):
-        for i in t.id[:t.n]:
-            first.setdefault(i, k)
-            last[i] = k
-    lives = sorted(last[i] - first[i] + 1 for i in first)
+    return {k: None if isinstance(v, float) and math.isnan(v) else v for k, v in core.as_dict(out).items()}
+
+
+def tracks(s: flight.Stream) -> dict[str, Any] | None:
+    """The points he followed (followed()), and what TRACKS and POINTS say besides: why there were none, how many are marked,
+    how far a picture was smeared. None: none recorded."""
+    if (f := followed(s)) is None:
+        return None
+    ts = [r.rec for r in s.of(P.WalkRecord.TRACKS)]
     ps = [r.rec for r in s.of(P.WalkRecord.POINTS)]
-    return {"pictures": len(ts), "tracks_mean": round(mean(t.n for t in ts), 1), "begun": sum(t.begun for t in ts),
+    return {"pictures": f["pictures"], "tracks_mean": None if f["tracks"] is None else round(f["tracks"], 1), "begun": sum(t.begun for t in ts),
             "dropped": sum(t.dropped for t in ts), "says": dict(Counter(P.TracksSay(t.say).name for t in ts).most_common()),
-            "seen_pictures_middle": lives[len(lives) // 2] if lives else None, "marked": sum(bin(b).count("1") for t in ts for b in t.moved),
+            "seen_pictures_middle": f["life"], "marked": sum(bin(b).count("1") for t in ts for b in t.moved),
             "points_mean": round(mean(p.n for p in ps), 1) if ps else None,
             "smeared_px_most": round(max((p.blur for p in ps if p.blur != 0xFFFF), default=0) / 16, 1) if ps else None}
 
