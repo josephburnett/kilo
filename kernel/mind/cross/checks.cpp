@@ -2,6 +2,7 @@
 #include "engine/rest.h"
 #include "planner/fmath.h"
 #include "state/kilo.h"
+#include "state/view.h"
 #include "tricks/model.h"
 #include "util/dmath.h"
 
@@ -176,8 +177,8 @@ bool head_turned(const state::Body& body, const state::Sent& sent, double tick0,
 void sight_check(const state::Body& body, const vision::SelfMotionResult& m, const Samples& raw, const state::Sent& sent, Sight* o) {
   o->any = o->seen = false;
   if (raw.size() == 0 || m.before_us == 0 || m.t_us <= m.before_us) return;
-  const auto& camera = body.numbers.sources.camera;
-  const double early = camera.lag_ms * 1000, from = (double)m.before_us - early, to = (double)m.t_us - early;
+  const auto& sensor = body.numbers.sources.camera;
+  const double early = sensor.lag_ms * 1000, from = (double)m.before_us - early, to = (double)m.t_us - early;
   double turned[3] = {0, 0, 0}, pan[2], tilt[2], way[3];
   if (!over(raw, from, to, gap_us(body), [&](double dt, const double* rate) {
         for (int k = 0; k < 3; k++) turned[k] += rate[k] * dt;
@@ -192,9 +193,9 @@ void sight_check(const state::Body& body, const vision::SelfMotionResult& m, con
   o->residual = {};
   o->residual.seq = m.motion.seq;
   o->residual.roll = whole(m.motion.roll - way[2] * 256);
-  if (camera.lens_px_per_deg == 0) return;
-  o->residual.x = whole(m.motion.shift_x - way[0] * camera.lens_px_per_deg * 256);
-  o->residual.y = whole(m.motion.shift_y - way[1] * camera.lens_px_per_deg * 256);
+  const double px = state::px_per_deg(body, (int)camera::kWidth / body.numbers.loops.sight.picture_bin);
+  o->residual.x = whole(m.motion.shift_x - way[0] * px * 256);
+  o->residual.y = whole(m.motion.shift_y - way[1] * px * 256);
   o->residual.flags = KILO_SIGHT_FLAGS_SCALE;
 }
 

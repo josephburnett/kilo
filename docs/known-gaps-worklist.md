@@ -624,8 +624,8 @@ Where the code is not yet one path, one model and one stream.
 
 71. **The picture's motion has not been held against the gyro or the head on Kilo.**
     - Gap: the check is there (`SIGHT_EXPECTED`, `SIGHT_RESIDUAL`), and one
-      boot has fed it (51: 9623 motions). The turn about the optical axis is judged as it is, the
-      shift only once the lens's scale is in the model (72). What it finds is
+      boot has fed it (51: 9623 motions). The turn about the optical axis is judged; the
+      shift is held to the lens's length and not judged until that is measured (72). What it finds is
       reported (`kilo.logs.sources`) and nothing on Kilo acts on it.
     - Why: a thing that fills most of the picture and moves by itself, and a
       texture that repeats further apart than the search range, look like his
@@ -633,19 +633,22 @@ Where the code is not yet one path, one model and one stream.
       gyro's drift.
     - To close: what `kilo.logs.sources` finds of boot 51 and of one more; then motions that disagree are not used as his own.
 
-72. **The lens's scale and the camera's delay are not in the model.**
-    - Gap: how many pixels of the picture a degree of turning is, how the
-      camera sits in the head, the lens's distortion, and how long after
-      the light a frame's time stamp comes are unknown (`[sources.camera]`: 0,
-      UNMEASURED). `kilo.logs.sources` measures the scale and the delay
-      from any recording that has `MOTION`, or its pictures: boot 44 has a
-      panned head, and its pictures are on the laptop only. The rows are read
-      one after another, so a fast turn also skews a picture.
+72. **The lens, where the camera sits and its delay are not measured.**
+    - Gap: the lens's length is its maker's (`[model.camera]` focal: 52.9
+      degrees across); that it bends nothing, meets the picture in its
+      middle and looks straight ahead from beside his right ear is chosen, and how
+      long after the light a frame's time stamp comes is unknown
+      (`[sources.camera]` lag_ms 0). `kilo.logs.sources` measures the scale and
+      the delay from any recording that has `MOTION`. That scale is the whole
+      picture's, not the middle's: a turn moves the edges further, on made
+      scenes 7 % more than the lens's length says. The rows are read one
+      after another over 15 ms, so a fast turn also skews a picture.
     - Why: a shift in pixels cannot be compared with a rate in degrees a
-      second without them.
+      second without them, and every landmark's place rests on them.
     - To close: recordings with the head panned and the body turned; the
       scale and the delay that make the picture's motion and the gyro's
-      agree, as numbers of the model with their spread.
+      agree; then the centre, the bend, the place and the turn in the head from
+      what the landmarks miss by, as numbers of the model with their spread.
 
 73. **The picture motion's settings are chosen, not measured.**
     - Gap: the search range, the texture a block needs and the marks of
@@ -1761,3 +1764,11 @@ Where the code is not yet one path, one model and one stream.
       2.6 to 4.7° off in roll at most.
     - Why: a stop that is quicker on the model may rock him more than it says.
     - To close: `WALK_STOP` to `WALK_END` and the roll against the keys' in the next recorded crawls' stops, against boot 51's.
+
+455. **Where the distance sensor sits in his head, and how wide it hears, is not measured.**
+    - Gap: the model has its place three times, and they do not agree: `[model.sensor]` ultrasonic_place_mm (chosen: 38 mm ahead of the
+      neck, level with the axles, 88 mm up as he stands), ultrasonic_height_mm (80, "taken a little low", what the range's floor goes by) and the
+      outline's nose (what the walks at a wall are read with, `learn/wall.cpp`). Its cone, 15 degrees off its axis, is chosen.
+    - Why: a range is a point of the map only when it is known from where, which way and how wide the sensor heard it.
+    - To close: a ruler from the neck and from the floor to the sensor's front, and a box moved into its beam from the side at 500 mm until it reads;
+      then the height and the wall's reading worked out from the one place (`state/view.h` sensor_in_world).
