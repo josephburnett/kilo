@@ -1100,6 +1100,20 @@ charger). A kind is a belief gathered over several views. For a closer
 look a stage may ask for a window of the full picture where a thing is; the
 whole picture is never worked at full size.
 
+**What moves.** The map is of what stays put, and he must not take a
+moving thing for a fixed one, or he would misplace himself by it. A point
+that lands where no motion of his own explains is not forced into the map:
+it is set aside and followed on its own. Points set aside that move
+together are a moving thing, with a place, a speed and a direction, carried
+on between pictures like anything else he follows. Nothing in the map is
+for ever: a landmark not found where it should be, several times, from
+where it should be visible, is forgotten, and so is a thing that has gone;
+a blocked cell of the grid that is later seen through becomes free. So a
+cup that was on the table and is now in a hand stops being part of the
+room, is a moving thing while it moves, and becomes part of the room again
+where it is put down. Each thing keeps what it has been seen to do: stayed
+put, moved by itself, or been moved.
+
 **What is around Kilo now.** The map, the grid and the things are one
 structure beside "what Kilo is now", kept by the estimator and read by
 everything above it. Behaviour never reads a picture: it asks who and what
