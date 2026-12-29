@@ -158,6 +158,7 @@ def test_the_board_says_all_that_its_program_takes_from_the_spec():
     for change, moves in ((lambda s: s["postures"][0]["angles"].__setitem__(7, -31), True), (lambda s: s["postures"][0].update(roll_deg=1.5), True),
                           (lambda s: s["joints"][0].update(hi=119), True), (lambda s: s["model"]["servo"]["czp"].__setitem__(8, 110), True),
                           (lambda s: s["fall"].update(deg=74), True), (lambda s: s["loops"]["walk"].update(gate_deg=99), False),
+                          (lambda s: s["flags"]["turn_flags"].update(NEW=7), False), (lambda s: s["enums"]["key_reason"].update(NEW=99), False),
                           (lambda s: s["designs"].update(pee=99), False), (lambda s: s["postures"][0].update(roll_deg=0.5), False)):
         other = copy.deepcopy(spec)
         change(other)

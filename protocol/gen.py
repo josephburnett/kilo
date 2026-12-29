@@ -1173,8 +1173,8 @@ def c_comment(f: dict) -> str:
     return f" /* {'; '.join(bits)} */" if bits else ""
 
 
-# The enums the board's program knows: those of its messages' fields, and the ones its code names besides.
-BOARD_ENUMS = ("ack_status", "board_stage", "event", "goal_refused_reason", "head_mode", "mode", "owner", "posture", "reset_cause")
+# The enums the board's program knows besides those of its messages' fields.
+BOARD_ENUMS = {"goal_refused_reason", "owner"}
 
 
 def gen_c(spec: dict) -> str:
@@ -1205,6 +1205,8 @@ def c_and_board(spec: dict) -> tuple[str, str]:
     def b(line: str) -> None:  # a line the board is built from
         w(line)
         board.append(line)
+
+    told = {kind: {f[kind] for m in spec["messages"] for f in m["fields"] if kind in f} for kind in ("enum", "flags")}
 
     meta, link = spec["meta"], spec["link"]
     w(f"/* {HEADER_NOTE}")
@@ -1261,17 +1263,18 @@ def c_and_board(spec: dict) -> tuple[str, str]:
     w("")
     w("/* ---- Enums ---- */")
     for ename, vals in spec["enums"].items():
-        e = b if ename in BOARD_ENUMS else w
+        e = b if ename in told["enum"] | BOARD_ENUMS else w
         e(f"enum kilo_{ename} {{")
         for vn, vv in vals.items():
             e(f"    KILO_{ename.upper()}_{vn} = {vv},")
         e("};")
         e("")
-    b("/* ---- Bit flags (masks) ---- */")
+    w("/* ---- Bit flags (masks) ---- */")
     for fname, bits in spec["flags"].items():
+        e = b if fname in told["flags"] else w
         for bn, bv in bits.items():
-            b(f"#define KILO_{fname.upper()}_{bn} (1u << {bv})")
-        b("")
+            e(f"#define KILO_{fname.upper()}_{bn} (1u << {bv})")
+        e("")
     w("/* ---- Shared element structs ---- */")
     for sname, s in spec.get("structs", {}).items():
         if not s["fields"]:

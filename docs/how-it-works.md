@@ -820,8 +820,10 @@ behaviour, then the idle moves.
   the laptop does: the get-up he would start by himself is refused, and
   recorded so (`LEFT_LYING`). So a dip in the power while he is worked on
   does not set him moving. From then on he gets up by himself after every
-  fall, whatever was switched on or off in between. Put down on his side in
-  maintenance he has not fallen: he stays so until he is asked.
+  fall, whatever was switched on or off in between. A fall is going down
+  while his servos hold him (`Sensed::fell`). Put on his side in
+  maintenance, limp or in the calibration pose he has not fallen: he stays so
+  until he is asked, or A5 lets him.
 
 `docs/keys-and-signals.md` lists the keys and what the eyes show.
 

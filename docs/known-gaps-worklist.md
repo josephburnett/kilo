@@ -1037,11 +1037,11 @@ Where the code is not yet one path, one model and one stream.
     - Gap: these rest on no recording: the room and the topple of a change of posture
       (`[loops.change] margin_mm`, `drop_max_mm`); the rear-up's
       (`[loops.rear_up] side_mm`, `paw_clear_mm`, `head_clear_mm`,
-      `back_margin_deg`, `stop_rise_deg`, and `hold_kgcm` for its crouch and
+      `back_margin_deg`, and `hold_kgcm` for its crouch and
       stand); what the predictor counts as another stance or a landing
-      (`[loops.foresee]`); the face wash's, the pee's and the stretch's
-      `margin_mm`. They keep a way or a pose from being made; no made move is
-      refused by them.
+      (`[loops.foresee]`); the face wash's and the pee's
+      `margin_mm`. The change of posture's keep a way from being made; the others
+      choose the pose that keeps most of them. No move is refused by them.
     - Why: the same doubt as with the servo load: a limit nobody measured,
       taken for a fact.
     - To close: the balance evidence as curves like the servos' (the topple, the
@@ -1084,7 +1084,7 @@ Where the code is not yet one path, one model and one stream.
     - To close: ask him.
 
 176. **A board the mind may not drive shows only dark eyes.**
-    - Gap: when the board's program speaks another protocol than the mind and
+    - Gap: when the board's program is not built from the mind's spec (another protocol, or other tables: HELLO `board_spec`) and
       the flash at the start was refused or failed, he lies still with dark
       eyes. The recording (`FLASH`), `body-result.txt` and `kilo status` say
       why; the person beside him sees nothing, since the mind may not send
@@ -1755,8 +1755,8 @@ Where the code is not yet one path, one model and one stream.
     - To close: the plays of each trick after some runs of A5; if these two lag, the idle layer asks for the planned stand first.
 
 444. **The level rest has not been seen on Kilo.**
-    - Gap: REST with both front knees at what the left one reaches is the model's; the board holds it by the same table, so it needs the
-      board's program and the mind's from the same build.
+    - Gap: REST with both front knees at what the left one reaches is the model's; the board holds it by the same table (a mind does not
+      drive a board that has another: HELLO `board_spec`).
     - Why: the state estimate, light sleep and the way up go by the attitude he has there.
     - To close: the rests of the next boot: roll against the model's, the feet that carry him, and the first way up out of one.
 
@@ -1765,3 +1765,36 @@ Where the code is not yet one path, one model and one stream.
       them can be told (`python -m kilo.logs moves`).
     - Why: an expectation nobody scores is a stream nobody judges.
     - To close: the first run with the random mode: the plays by what was expected of each, held and failed.
+
+500. **How often the trot's landing is at its bound is not known.**
+    - Gap: the sway may ask for a landing further out than `[loops.walk] trot_land_past_mm` (6 mm, chosen) lets it; `PLANNER`
+      `at_bound` counts those pairs, and no recording has it yet.
+    - Why: at the bound he rocks more than he need, or the sway asks for what is not so.
+    - To close: `at_bound` beside the tips of the first recorded trots (`python -m kilo.logs walk`); the bound from them.
+
+501. **A number of the link that only the mind uses makes another board.**
+    - Gap: `board_spec` is of the whole of `[link]`, `[[messages]]` and `[[params]]`, some of which only the mind reads (its retries, the
+      goals' rate). One that changes has the mind refuse a board that would do.
+    - Why: it costs a flash that was not needed, never a wrong pose.
+    - To close: those numbers in a table of the mind's own (`[loops.link]` has the others).
+
+502. **What still keeps a move from being made on the model's word.**
+    - Gap: the planner of a change of posture finds no way where every one of them comes nearer the edge than `[loops.change] margin_mm` or
+      tips him (`NO_WAY`; the stretch goes by it too), and the get-up is not made where his head would meet a front leg.
+      Neither happens on today's model.
+    - Why: with other numbers a posture key would be refused for what is only expected.
+    - To close: the least bad way taken and the check's findings recorded, as the rear-up's maker does; ask the owner first, for
+      a change of posture is most of what he does.
+
+503. **A rear-up that misses some of what it is meant to have has not been made on Kilo.**
+    - Gap: where no crouch, gather or stand keeps every number of `[loops.rear_up]` the one that misses fewest is made
+      (`RearStand::misses`, in the log's words only), after up to 2.7 times the search.
+    - Why: today's numbers give one that misses none, so this path has run in tests alone.
+    - To close: the misses in a record, once a build's model has any.
+
+504. **A fall while the board was not heard is taken for a hand's doing.**
+    - Gap: he has fallen where he went down with his servos on by TELEMETRY (`Sensed::fell`). Falling as the link was lost, he is heard
+      again limp and on his side, and does not get up by himself; nor does he after being dropped while limp.
+    - Why: he waits for a key where he would have got up.
+    - To close: the board's own word that it was a fall (EVENT FELL, or its count in STATS) in the state estimate, if a recording
+      ever has the case.
