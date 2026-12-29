@@ -59,6 +59,11 @@ int main() {
     tilt.from_any = true, tilt.from_us = clock.taken_us - 400000;  // (a whole window at each)
     streams::TiltCheck::run(body, r, samples, clock, &tilt);
   });
+  auto lies = std::make_unique<state::Sensed>(body, body.numbers);
+  timed("landing", streams::Landing::kBudgetUs, [&](int) {
+    Landing afresh;  // (every sample kept is gone over)
+    streams::Landing::run(body, samples, *lies, &afresh);
+  });
   Joints j;
   j.m.tick = r.t.tick;
   JointsOff off;

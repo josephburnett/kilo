@@ -19,7 +19,7 @@
 // The arbiter runs at each TURN and each WANT, on the last reading: owner(). A recording from before TURN has its turns
 // made of what else it says (turns.h).
 // The checks of his sources against each other (cross/checks.h) run on the frames as they come: board_clock, settle and tilt_check
-// at each TELEMETRY, joints_check at each JOINTS, sight_check at each MOTION, on the one before it, as sight's worker
+// at each TELEMETRY, landing at each IMU_RAW, joints_check at each JOINTS, sight_check at each MOTION, on the one before it, as sight's worker
 // does; so they need no picture. checked() says which ran. When the pictures came: FRAME.
 // The reduced pictures are put together from their parts (a recording with their bytes: kilo.pictures rebuild) and
 // each run against the one before it: moved().
@@ -29,6 +29,7 @@
 #include <stdio.h>
 #include <string.h>
 #include "cross/checks.h"
+#include "cross/landing.h"
 #include "cross/settle.h"
 #include "engine/walk_records.h"
 #include "perception/percepts.h"
@@ -57,6 +58,10 @@ class Replay {
     walked_ = {};
     if (turn(kind, data, n)) return false;
     const bool ran = take(kind, t_us, data, n);
+    if (kind == KILO_WALK_RECORD_RX && n >= 2 && data[0] == KILO_MSG_IMU_RAW && clock_.heard_us != 0) {  // (on what he is by the reading before it)
+      streams::Landing::run(body_, samples_, sensed_, &landing_);
+      if (landing_.due) checked_.landing = &landing_;
+    }
     if (!turns_) {
       state::Turn t[Turns::kMost];
       const int k = old_.of(kind, data, n, owner_, sensed_.down(), t);
@@ -115,6 +120,7 @@ class Replay {
     const cross::BoardClock* clock = nullptr;  // (at each TELEMETRY; its record() when `due`)
     const cross::Settle* settle = nullptr;
     const cross::Tilt* tilt = nullptr;
+    const cross::Landing* landing = nullptr;
     const cross::JointsOff* joints = nullptr;
     const cross::Sight* sight = nullptr;
   };
@@ -551,6 +557,7 @@ class Replay {
   } timed_ = {};  // the TELEMETRY being fed
   cross::Samples samples_;
   cross::Tilt tilt_;
+  cross::Landing landing_;
   cross::JointsOff joints_;
   cross::Sight sight_;
   struct Frame {

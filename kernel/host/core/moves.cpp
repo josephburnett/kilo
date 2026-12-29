@@ -261,7 +261,7 @@ static bool ends_as_then(uint32_t boot, uint8_t posture) {
 }
 
 // host.walk_format from which the check says what it expects, and refuses nothing for it: an older one's is of another check.
-constexpr uint32_t kExpects = 34;
+constexpr uint32_t kExpects = 35;
 
 extern "C" int kr_moves(const void* h, const kr_evidence* had, const kr_load_row* loads, const kr_balance_row* played, kr_move* out, int cap,
                         const char* const* names, const double* values, int n_set, char why[160]) {
@@ -343,12 +343,12 @@ extern "C" int kr_moves(const void* h, const kr_evidence* had, const kr_load_row
       const kilo_rec_stop_ways_t w = stop_ways_record(play.run, s);
       const char* d = x == nullptr || memcmp(&f, x, sizeof f) != 0         ? "FORESEEN"
                       : y == nullptr || (r.format() >= kExpects && memcmp(&g, y, sizeof g) != 0) ? "CHECK"
-                      : z != nullptr && ends_as_then(r.boot(), t->end_posture) && memcmp(&w, z, sizeof w) != 0 ? "STOP_WAYS"
+                      : r.leaves_at_once() && z != nullptr && ends_as_then(r.boot(), t->end_posture) && memcmp(&w, z, sizeof w) != 0 ? "STOP_WAYS"
                                                                            : nullptr;
       o.again = d == nullptr;
       say(o.differs, d);
     }
-    if (!a.corners) {  // (what the check finds of it with every model followed: before host.walk_format 34 some were followed on the nominal alone)
+    if (!a.corners) {  // (what the check finds of it with every model followed: before host.walk_format 35 some were followed on the nominal alone)
       a.corners = true;
       a.id++;
       run();

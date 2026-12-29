@@ -247,6 +247,9 @@ numbers and titles).
     - Gap: the board draws the raised side's hind foot up at a gain chosen
       on the simulator (`tripod_share_256`); what that rolls Kilo is not
       measured.
+      In boot 52's fourth rear-up it went from 1.9 to 5.5° in the 0.8 s he stood, and from 5.9 to its limit, 15°, in the
+      half second after the stop, while his lean grew from 5 to 28°. In the first it grew to 6.2° and he did come level again,
+      while his nose, which nothing corrects there, sank at 17 to 20° a second.
     - Why: without it the leaned-on shoulder is overloaded.
     - To close: a step in the correction on the stand, and the roll.
 
@@ -268,6 +271,8 @@ numbers and titles).
       gives a quarter of it. Inference: his right hind leg folds ahead of
       the left. Both rear-ups of boot 51 show it again (12.5 and 15.9° off to his
       right), the stand leaning to his right in one and to his left in the other.
+      Boot 52's four leaned right before any way down: in the push up he turned 6 to 11° to his right and was at -5 to -9° of roll
+      as he arrived. The same inference fits both (item 419).
     - Why: the landing, not the plan, saved him.
     - To close: the way down filmed from behind in slow motion, the hips
       in view; then that leg's giving way in the model.
@@ -284,9 +289,12 @@ numbers and titles).
       simulation: the simulated bodies all land from boot 44's fall if it
       starts at 4.29 s, two of four at 4.37 s, if the hind leg springs
       back once the weight is off it. "Lower" pitches faster than the
-      correction follows. The rule has not yet run on Kilo:
-      without it a stop with the roll 22.9° off, inside the room, still
-      ended in a fall.
+      correction follows. The rule has now run on Kilo: it stopped all four rear-ups of boot 52, at 8.8, 6.5, 5.2 and 11.2° off to
+      his right, and none came down well: three onto his face, two over his right side. The way down began up to
+      a second late in them, so they do not say what a stop does for him; now it begins at once, which has not run on Kilo
+      (item 415). Two rear-ups went over sideways from the stand (boot 44, boot 52's fourth): both were past 6° to his right
+      0.6 to 1.0 s before the stop, creeping, which a rule that asks for growth lets by; the stands that held reached 5.4° right
+      and 6.8° left.
     - Why: a late stop is a fall.
     - To close: measure how far and how fast a hind shoulder's give comes
       back when it is unloaded: the attitude against the angles the board
@@ -944,6 +952,8 @@ Where the code is not yet one path, one model and one stream.
 149. **One recorded rear-up is far off the model.**
     - Gap: replayed on the dynamics, boot 20's three rear-ups are 6.3 to 6.5° rms off
       Kilo in pitch; the ones made since boot 28 that ran on are 2.0 to 2.8° (boot 51: 2.8 and 2.4).
+      Boot 52's four, each ending in a fall, are far off from the stop on: they belong with the falls, not in what the model is
+      scored by.
     - Why: `data/model-accuracy.json` has all the rear-ups together (4.8° in pitch), these among them.
     - To close: the cause found in boot 20's plays.
 
@@ -991,7 +1001,8 @@ Where the code is not yet one path, one model and one stream.
 165. **A good rear-up comes one reading short of being stopped.**
     - Gap: boot 44's rear-up that played out was past `LOSING` on one
       reading at 2.69 s, 118 % of what it allows, as he came up onto the
-      stand; two in a row stop a move. Boot 51's was too, at 2.58 s, 107 %. Only eight rear-ups have played out,
+      stand; two in a row stop a move. Boot 51's was too, at 2.58 s, 107 %. Boot 52's fourth had one at 2.74 s, was let go on, and went
+      over a second later: one reading there tells neither way. Only eight rear-ups have played out,
       so how often two come is not known.
     - Why: a needless stop there spoils the trick.
     - To close: ten more rear-ups on Kilo with their `RESIDUAL`; if two in a
@@ -1585,7 +1596,8 @@ Where the code is not yet one path, one model and one stream.
       keys say of it is 3.2 off in roll, so the dynamics make it worse. Until he is up they agree to half a degree; on the
       stand he reads 3 to 10° less roll than they have, growing for three seconds, and down again they
       agree. Boot 51 has both sides with the same keys: 3 to 4° to his right in one play, 4 to 5 to his left in the next, where
-      the keys have 0.5, each held from the first second on the stand to the last (4.7 and 5.3° rms off in roll on the dynamics). So it is in boot 44's (run 4: 7 to 9° less); in boots 31 and 32 he reads 4 to 6 more, in 35 and 37
+      the keys have 0.5, each held from the first second on the stand to the last (4.7 and 5.3° rms off in roll on the dynamics).
+      Boot 52's fourth, the only one of its four that stood, leaned 5 to 7° to his right from the first moment on. So it is in boot 44's (run 4: 7 to 9° less); in boots 31 and 32 he reads 4 to 6 more, in 35 and 37
       they are within 2.
     - Why: which side he leans to on the tripod is what the rear-up falls by, and the dynamics cannot
       say it. All the rear-ups together are 9° rms off in roll, 8 by the keys.
@@ -1623,11 +1635,13 @@ Where the code is not yet one path, one model and one stream.
 390. **Whether a leg carried cannot be told.**
     - Gap: nothing measures a joint or a foot: `JOINTS` is the angle the board drives, so its residual is 0 for a leg that
       folds, slides or lands badly. The pee's fall in boot 51 and the rear-up's way down (item 23) both come down to it.
+      An indirect sign: how far he turns while he pushes up. Over the nine rear-ups of this body the turn and the roll he arrives with go together
+      (an analysis' figure, 0.90): 5° and less in those that stood, 6 to 11° to his right in boot 52's four.
     - Why: a fall whose cause cannot be seen comes again.
     - To close: the move filmed from the side of the leg; or a servo that reports its angle; or a contact under each foot.
 
 391. **He does not know that he stands on something with an edge.**
-    - Gap: boot 51 took place on a table. The distance sensor looks ahead and not down, and nothing else would tell him.
+    - Gap: boots 51 and 52 took place on a table (the owner keeps him there and watches him). The distance sensor looks ahead and not down, and nothing else would tell him.
     - Why: a walk or a fall there ends on the floor.
     - To close: the owner picks: he is kept off tables; or he looks down before each walk (the head tilted, the range
       against the floor's, `floor_mm`) and does not walk where the floor is missing.
@@ -1638,6 +1652,12 @@ Where the code is not yet one path, one model and one stream.
       move whatever its own number, so nothing goes by it.
     - Why: should that floor come down, the number would let him start on a pack too low.
     - To close: `[battery.pack]` from the plays that ran to their end, or as far as their heaviest frame by the clock.
+
+395. **The rear-up fails more often than it holds.**
+    - Gap: of its nine plays on this body he held three, was stopped in one and fell in five (a hard landing is a fall), all four
+      of boot 52 among them.
+    - Why: item 23's roll on the way down is what fails, and the trick with it.
+    - To close: items 23 and 24; `ten_rear_ups` in the plan.
 
 405. **His left front knee ends 13° short of what the original's rest asks.**
     - Gap: its servo ends at -32.3° (its zero, 141), so REST has both front knees at -32 (`[[postures]]` `legs`; taken from the
@@ -1672,6 +1692,44 @@ Where the code is not yet one path, one model and one stream.
     - Why: a stop that is quicker on the model may rock him more than it says.
     - To close: `WALK_STOP` to `WALK_END` and the roll against the keys' in the next recorded crawls' stops, against boot 51's.
 
+415. **A stop on two feet may still end hard.**
+    - Gap: the way down now begins two ticks after a stop, with the balance told the feet he has down (it waited for the last key sent,
+      up to 1.04 s, in boot 52's rear-ups; 0.67 s in the pee of boot 51). On the dynamics, the rear-up stopped where boot 52's were (2.72, 2.74, 2.76 and 3.78 s) on 72 bodies (hind legs
+      softer, weight to his right) ends over sideways in 116 of 288 (124 before), hard on his face in 7 (1 before), on his feet in 165 (163 before): no
+      safer to speak of. The dynamics do not fall onto his face where Kilo did, so they cannot say what the freeze did.
+      Other ways down, the same stops: the front legs out in 0.16 s with the hind legs as now: none hard on his face, 146 sideways; the front
+      legs first and then the hind: none, 168; twice as fast: 83 hard; half as fast: 28 hard, 116 sideways.
+    - Why: he is stopped because he is falling, and the way out is made for one who stands.
+    - To close: a stop on the hind feet recorded with the way down as it is now; only if he still
+      falls, another way down, which shows: none of those tried is better on both counts.
+
+416. **The check of the stops has no time in it.**
+    - Gap: it follows the very way the player sends, from half way into each frame and from its end (`engine/stops.h`), and found nothing against
+      boot 52's rear-ups before (11 ways, none tips) or now (21, none): the predictor is rigid and at rest, and he was turning at 250° a
+      second when stopped. It now follows about twice as many ways, in what the loop has left over: how long that takes on Kilo is not known.
+    - Why: it says a stop is safe that is not.
+    - To close: the stops on the dynamics, on the laptop, as part of what a move is judged by before it goes onto him.
+
+417. **What a hard landing is rests on six falls of two boots.**
+    - Gap: `[loops.landing]`: turning 320° a second and more, then 1.6 g and more. The three onto his face turned at 382 to 407, the most a
+      landing he stood through had is 293. The accelerometer ends at 2 g an axis, so how hard is not known past that. It is recorded every tick only since boot 48:
+      before, only the gyro can be asked, and it has no other fall forward past 300° a second in boots 1 to 47.
+    - Why: a fall not told counts for the move.
+    - To close: the next falls and the hardest landings he stands through (`HARD_LANDING`, the run card).
+
+418. **The watch's hold lets the move he is on run to its end.**
+    - Gap: HOLD sends no further key, but the one the body has may be a second ahead: he goes on to it and stands still only then.
+      The watch's clock knows that. Boot 51 held three plays four times.
+    - Why: he is held because he is off the model, and goes on moving.
+    - To close: how far he got in the holds recorded; if it matters, the hold taken where he is, as a stop is.
+
+419. **Why he leans to his right as he rears up: a soft right hind leg, or his weight.**
+    - Gap: on the dynamics boot 52's four rear-ups are fitted alike by the right hind leg giving half as much again as the left (`servo_give` 1.5) and
+      by the centre of mass 8 mm to his right (`com_dy_mm`). Nothing recorded separates them; neither number is changed. Why boot 51, on the same build,
+      did not lean so is not known.
+    - Why: a new push up has to allow for the one that is true.
+    - To close: `data/plan.toml` `hind_legs_give`, and the kitchen scale (item 1).
+
 440. **The trot that lands by the sway has not been walked.**
     - Gap: on the model he then rocks 0.03 to 0.2° rms at every level. The sway leaves most of the recorded rock unexplained
       (item 17), so how much of this he shows is not known.
@@ -1687,7 +1745,7 @@ Where the code is not yet one path, one model and one stream.
 
 442. **Three tricks ask more of his servos than anything recorded.**
     - Gap: high five, handstand and push-up are more than a step past what any group of leg servos held on this body
-      (`python -m kilo.logs limits`). They were refused for that; now they play, from the laptop and in the random mode.
+      (`python -m kilo.logs limits`). They play all the same, from the laptop and in the random mode.
     - Why: a servo that stalls draws the pack down and heats up; nobody has seen one of his do it.
     - To close: one play of each: `NOT_UP`, the pack's dip and `load_held` or `load_gave` after it.
 
@@ -1703,7 +1761,7 @@ Where the code is not yet one path, one model and one stream.
     - To close: the rests of the next boot: roll against the model's, the feet that carry him, and the first way up out of one.
 
 445. **What the check expects has not been scored on a play made under it.**
-    - Gap: `CHECK` says how each play is expected to end from host.walk_format 34 on. Of the older recordings only today's word on
+    - Gap: `CHECK` says how each play is expected to end from host.walk_format 35 on. Of the older recordings only today's word on
       them can be told (`python -m kilo.logs moves`).
     - Why: an expectation nobody scores is a stream nobody judges.
     - To close: the first run with the random mode: the plays by what was expected of each, held and failed.

@@ -21,6 +21,7 @@ struct kr_says_t {
   int32_t feels;     // ... TOUCH_EXPECTED and TOUCH_RESIDUAL, by today's percepts (feels())
   int32_t checks;    // ... BOARD_CLOCK, TILT_*, JOINTS_* and SIGHT_* (checks())
   int32_t settles;   // ... SETTLED (settles())
+  int32_t lands;     // ... HARD_LANDING (lands())
 };
 
 // A stretch of the recording's bytes (a MARK's word, key or value: of the text it was given).
@@ -167,6 +168,7 @@ struct kr_card {
   uint32_t mind_build, body_build;
   int32_t body_proto, body_starts, flashed, battery_first_mv, battery_low_mv, battery_last_mv;
   int64_t battery_low_us;
+  int32_t lands;  // it can say whether he came down hard (falls.h told())
   int32_t telemetry, events, states, plays, plays_watched, plays_verdict, plays_bare, walks, presses;
   int32_t requests, watch_samples;
   int32_t replaced;  // keys whose wish a newer key took the place of: not refused
@@ -184,7 +186,7 @@ struct kr_fell {
 };
 
 // A fall: from the board's FELL (or the mind's own "down" without one) until he was up again. fells: the board's
-// FELLs in it (0: the mind saw him lie, the board felt nothing).
+// FELLs in it (0: the mind saw him lie, the board felt nothing; or he came down hard and did not go over: up_us is t_us).
 struct kr_fall {
   int64_t t_us;
   int32_t fells, mind, axis;
@@ -196,6 +198,8 @@ struct kr_fall {
   int64_t up_us;
   char up_as[16], up_by[12];
   int32_t tries, over_left, last;
+  int32_t hard;  // it began with a hard landing (falls.h): how he turned into it (deg/s), and the knock
+  double turn_nose_down, turn_roll, jolt_g;
 };
 
 // A move held against the model at one moment: what the watch stopped, a near miss, a surprise. share: of the

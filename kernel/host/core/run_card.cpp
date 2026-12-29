@@ -7,7 +7,8 @@
 //   falls     every FELL of the board's; what comes while he is still down (the reflex tripping again as he is
 //             turned) belongs to the same fall, which lasts until he is upright (intent::upright) by the mind's own
 //             account (POSTURE, STATE), or by the state estimate run over the recording where it has none. And
-//             the mind's "down" with no FELL.
+//             the mind's "down" with no FELL. And every hard landing (falls.h): one after which he goes over in the
+//             same move is the beginning of that fall.
 //   loads     plays whose servo load, as the model gives it, is past what the planners keep a held pose under.
 //   probes    plays a step past what he has been shown to do (limits/limits.h): what the recorded plays said of it,
 //             and how it ended.
@@ -213,19 +214,32 @@ class Maker {
       }
   }
 
+  // Until when what befalls him at t is of the move he is in, or was.
+  int64_t whose_till(int64_t t) const {
+    int64_t out = t;
+    for (const Play& p : plays_)
+      if (p.play_us <= t && t <= falls_.until(p.play_us, p.end_us)) out = falls_.until(p.play_us, p.end_us);
+    for (const Walk& w : walks_)
+      if (w.run.begin_us <= t && t <= falls_.until(w.run.begin_us, w.run.end_us)) out = falls_.until(w.run.begin_us, w.run.end_us);
+    return out;
+  }
+
   void falls() {
+    c_.head.lands = falls_.told();
     const std::vector<Moment>& ms = falls_.moments();
     c_.head.states = (int32_t)ms.size();
     struct Begin {
       int64_t t;
       int32_t arg;
       bool board;
+      const Hard* hard;
     };
     std::vector<Begin> begins;
     for (const auto& e : events_)
-      if (e.v.code == KILO_EVENT_FELL) begins.push_back({e.t_us, e.v.arg, true});
+      if (e.v.code == KILO_EVENT_FELL) begins.push_back({e.t_us, e.v.arg, true, nullptr});
     for (const Moment& m : ms)
-      if (m.down) begins.push_back({m.t_us, 0, false});
+      if (m.down) begins.push_back({m.t_us, 0, false, nullptr});
+    for (const Hard& h : falls_.hard()) begins.push_back({h.t_us, 0, false, &h});
     std::stable_sort(begins.begin(), begins.end(), [](const Begin& a, const Begin& b) { return a.t < b.t; });
     int64_t down_till = INT64_MIN;
     for (const Begin& b : begins) {
@@ -234,10 +248,24 @@ class Maker {
         f.t_us = at(b.t);
         f.up_us = kNoTime;
         what_he_did(b.t, &f);
+        // after a hard landing he goes over in the same move, or stays on his feet
+        int64_t down_us = b.t;
+        if (b.hard != nullptr) {
+          const int64_t till = whose_till(b.t);
+          const auto over = std::find_if(begins.begin(), begins.end(), [&](const Begin& x) { return x.hard == nullptr && x.t >= b.t && x.t <= till; });
+          f.hard = 1, f.turn_nose_down = b.hard->v.rate_pitch, f.turn_roll = b.hard->v.rate_roll, f.jolt_g = b.hard->v.jolt / 1000.0;
+          if (over == begins.end()) {
+            f.up_us = f.t_us;
+            down_till = till;
+            c_.falls.push_back(f);
+            continue;
+          }
+          down_us = over->t;
+        }
         int64_t up_us = kNoTime;
         intent::State lay = intent::State::Unknown;
         for (const Moment& m : ms) {
-          if (m.t_us <= b.t) continue;
+          if (m.t_us <= down_us) continue;
           if (lay == intent::State::Unknown && intent::fallen(m.state)) lay = m.state;
           if (!m.upright()) continue;
           up_us = m.t_us;
@@ -248,10 +276,11 @@ class Maker {
         f.up_us = at(up_us);
         down_till = up_us == kNoTime ? INT64_MAX : up_us;
         f.last = up_us == kNoTime;
-        got_up(b.t, down_till, &f);
+        got_up(down_us, down_till, &f);
         c_.falls.push_back(f);
       }
       kr_fall& f = c_.falls.back();
+      if (b.hard != nullptr) continue;
       if (!b.board) {
         f.mind = 1;
         continue;

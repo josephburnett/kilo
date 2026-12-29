@@ -72,6 +72,7 @@
 #include "intent/intent.h"
 #include "link/body_reading.h"
 #include "util/str.h"
+#include "cross/landing.h"
 #include "cross/settle.h"
 #include "link/serial_link.h"
 #include "measure/measure.h"
@@ -445,6 +446,7 @@ class Mind final : public LinkListener,
   cross::BoardProto board_proto_;
   cross::BoardClock board_clock_;
   cross::Settle settle_;
+  cross::Landing landing_;
   cross::Samples samples_;
   cross::Tilt tilt_;
   cross::JointsOff joints_off_;

@@ -126,6 +126,9 @@ class Recording {
   // self-measurement: an older one had these in its log's words or not at all, and none of them is a count of zero.
   bool reasons() const { return format_ >= 22; }
   bool feels() const { return format_ >= 30; }   // TOUCH_EXPECTED, TOUCH_RESIDUAL, and a PERCEPT only once the board's attitude has settled
+  bool lands() const { return format_ >= 34; }   // HARD_LANDING
+  // A stop leaves at once, and STOP_WAYS follows the way it takes: an older one's are of ways nobody played.
+  bool leaves_at_once() const { return format_ >= 34; }
   bool checks() const { return format_ >= 21; }  // BOARD_CLOCK .. SIGHT_RESIDUAL: his sources against each other
   bool silences() const { return format_ >= 31; }  // SILENCE
   bool settles() const { return format_ >= 29; } // SETTLED

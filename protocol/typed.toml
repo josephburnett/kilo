@@ -169,6 +169,9 @@ owed = [3, 4, 5, 20]
 ["kernel/mind/engine/walker.h"]
 "sizes of buffers and counts of things in the code, a type's largest value, rounding, steps of a search and how near is equal" = [16, 32, 64]
 
+["kernel/mind/engine/way_out.h"]
+"counts: the keys the board can hold and what they are cut into" = [8, 8]
+
 ["kernel/mind/engine/work.h"]
 "sizes of buffers and counts of things in the code, a type's largest value, rounding, steps of a search and how near is equal" = [41]
 
@@ -369,7 +372,7 @@ owed = [1.5]
 "the recorder's format, sizes and times, and an older recording's words" = [0.5]
 
 ["kernel/mind/record/reader.h"]
-"the recorder's format, sizes and times, and an older recording's words" = [2, 2, 3, 13, 19, 21, 22, 24, 29, 30, 31]
+"the recorder's format, sizes and times, and an older recording's words" = [2, 2, 3, 13, 19, 21, 22, 24, 29, 30, 31, 34, 34]
 
 ["kernel/mind/record/recorder.cpp"]
 "the recorder's format, sizes and times, and an older recording's words" = [0.5, 0.5, 0.5, 0.5, 254, 32767, 32767, 65534, 1000000, 5000000]
@@ -426,6 +429,9 @@ owed = [0.6, 0.8]
 ["kernel/mind/state/board_head.h"]
 "enumerators, joints' indices, sizes" = [3]
 
+["kernel/mind/state/moment.h"]
+"a part of a way is said in this many" = [1024]
+
 ["kernel/mind/state/owner.cpp"]
 "enumerators, joints' indices, sizes" = [16, 16]
 
@@ -454,11 +460,8 @@ owed = [2]
 ["kernel/mind/tricks/model.h"]
 "a frame's format, sizes, a turn's half" = [2, 2, 2, 2, 3, 3, 16, 48, 64, 128, 255]
 
-["kernel/mind/tricks/player.cpp"]
-"a frame's format, sizes, a turn's half" = [3, 1024]
-
 ["kernel/mind/tricks/player.h"]
-"a frame's format, sizes, a turn's half" = [2, 3, 4, 6, 8]
+"a frame's format, sizes, a turn's half" = [2, 3, 4, 6]
 
 ["kernel/mind/update/updater.h"]
 "sizes of blocks read and written" = [2048, 16384]
@@ -489,6 +492,9 @@ owed = [2]
 
 ["kernel/mind/vision/stages.h"]
 "the pictures' sizes, the cost's scale, whole-number arithmetic" = [4]
+
+["kernel/mind/vision/tracks.h"]
+"the pictures' sizes, the cost's scale, whole-number arithmetic" = [2, 3, 160]
 
 ["kernel/mind/watch/records.cpp"]
 "sizes, a type's largest value" = [32767, 32767]

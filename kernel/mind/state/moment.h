@@ -38,13 +38,18 @@ inline kilo_pose_t pose_key(const Moment& m, uint8_t epoch, uint16_t tick, uint8
   return k;
 }
 
-// On the straight way from one to the other, `part` of 1024 along: where he is on it (support and room: the first's).
+// On the straight way from one to the other, `part` of 1024 along: where he is on it. On the way he stands on what both
+// ends have on the floor, as the board has it (body/src/core/stream.cpp advance()): a foot that is to leave it carries
+// nothing any more, one that is to come down nothing yet. The room there is the way's, the second's.
 inline Moment between(const Moment& a, const Moment& b, int32_t part) {
   auto mix = [part](int16_t x, int16_t y) { return (int16_t)(x + (y - x) * part / 1024); };
   Moment m = a;
   for (uint32_t k = 0; k < KILO_JOINT_COUNT; k++)
     if (a.joint[k] != (int16_t)KILO_HEAD_NOT_HELD && b.joint[k] != (int16_t)KILO_HEAD_NOT_HELD) m.joint[k] = mix(a.joint[k], b.joint[k]);
   for (int w = 0; w < 2; w++) m.at[w] = mix(a.at[w], b.at[w]);
+  if (part <= 0) return m;
+  m.support = part < 1024 ? (uint8_t)(a.support & b.support) : b.support;
+  for (int w = 0; w < 2; w++) m.room[w][0] = b.room[w][0], m.room[w][1] = b.room[w][1];
   return m;
 }
 

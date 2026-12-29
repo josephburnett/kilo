@@ -80,6 +80,24 @@ struct FakeBody {
     bool ease;
   };
   std::vector<ModelKey> model_keys;
+  // As the board queues one (body/src/core/stream.h): in tick order, in the place of one for the same tick; with the queue
+  // full the latest makes room, and one later than all is dropped.
+  void queue(const ModelKey& k) {
+    if (k.tick <= (int32_t)tick) return;
+    size_t i = model_keys.size();
+    while (i > 0 && model_keys[i - 1].tick >= k.tick) i--;
+    if (i < model_keys.size() && model_keys[i].tick == k.tick) {
+      model_keys[i] = k;
+      return;
+    }
+    size_t waiting = 0;
+    for (const ModelKey& q : model_keys) waiting += q.tick > (int32_t)tick;
+    if (waiting >= KILO_POSE_DEPTH) {
+      if (i == model_keys.size()) return;
+      model_keys.pop_back();
+    }
+    model_keys.insert(model_keys.begin() + (long)i, k);
+  }
   int32_t tick_unwrapped(uint16_t t16) const { return (int32_t)tick + (int16_t)(t16 - tick); }
   bool following() const { return follow_model && !model_keys.empty(); }
   // where the keys have him at tick `at` (as commanded)
@@ -183,7 +201,9 @@ struct FakeBody {
           if (model_keys.empty()) model_keys.push_back({(int32_t)tick, held, false});
           state::Moment to = held;
           to.at[state::kPitch] = k.pitch, to.at[state::kRoll] = k.roll;
-          model_keys.push_back({tick_unwrapped(k.tick), to, (k.flags & KILO_POSE_FLAGS_EASE) != 0});
+          for (int l = 0; l < 4; l++) to.joint[3 + l] = k.leg[2 * l], to.joint[7 + l] = k.leg[2 * l + 1];
+          to.support = k.support;
+          queue({tick_unwrapped(k.tick), to, (k.flags & KILO_POSE_FLAGS_EASE) != 0});
         } else
           model_keys.clear();  // a walk's feet
       }

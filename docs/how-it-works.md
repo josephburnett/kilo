@@ -125,7 +125,12 @@ His sources are held against each other by four stages (`kernel/mind/cross/check
 watch and record and change nothing he does, but the first: when each reading of the
 board was taken, by the mind's clock (`BOARD_CLOCK`). Every reader goes by
 that time and not by when the mind read it (`state/reading.h`), a play by the
-board's tick itself, which its keys count in. A fifth stage (`cross/settle.h`) says when the
+board's tick itself, which its keys count in. A fifth (`cross/landing.h`) says when
+he came down hard from his feet (`HARD_LANDING`): the gyro had him turning faster than any
+landing he stands through, and the accelerometer felt the floor stop it. The board tells
+a fall only by an attitude past its limits, and one onto his face ends nearly level; for the run card and for what is
+counted for and against a move it is a fall like the board's own.
+A sixth stage (`cross/settle.h`) says when the
 board's attitude is to be believed: for some seconds after the board starts it is
 up to 50 degrees off while its sensor finds level (the board says so itself,
 `SETTLING`, until its accelerometer points where the attitude has up; for a recording of an
@@ -474,11 +479,17 @@ Every move takes the same path, whoever asked for it.
    them against how the plays ended. What does keep a move from starting is a
    battery too low for it, a motion sensor that has failed, a pose his servos
    cannot reach, or no way to it from the posture he is in.
-   A stop is a move too: into the planned way down, or straight back. The
-   ways a stop would take from each frame are followed like any move
-   (`engine/stops.h`) while the move plays, in what a pass of the loop has
-   left, and recorded (`STOP_WAYS`): how many tip him, and what they ask of
-   his servos. They refuse nothing.
+   A stop is a move too: into the planned way down, or straight back. It
+   begins at the first tick that can still be changed, as a walk's quick stop does, from
+   where the move has him then and on the feet he has down there; what the
+   board still holds of the move is replaced. One description of it
+   (`engine/way_out.h`) makes the keys that are sent and the ways that are
+   followed beforehand like any move (`engine/stops.h`), from half way into
+   each frame and from its end, while the move plays, in what a pass of the
+   loop has left. They are recorded (`STOP_WAYS`): how many tip him, and what
+   they ask of his servos. They refuse nothing, and they do not say how he
+   lands: the predictor has no time in it, so a stop on two feet may still
+   end hard.
    What his servos may be asked is not a typed number. It is what his
    recordings show (`[limits]`, `kernel/mind/limits/limits.h`): after every
    fetch the laptop puts the keys of every recorded play to the predictor
@@ -1004,6 +1015,145 @@ behaviour, then the idle moves.
   of the other pairs are not kept.
 - **Sound** (`sound/`). Plays packed WAV files on the Pi's audio jack. No
   speaker is wired, so nothing may depend on being heard.
+
+## Sight, the map and where he is
+
+One moving camera leaves two things unknown at once: where things are, and
+where he is. Neither can be found alone, so they are found together, from
+points that can be found again in picture after picture. This is the
+problem robotics calls simultaneous localisation and mapping, with one
+camera, a gyro, a distance sensor and his own steps as its sources; he also
+chooses where to look next, which is active vision. It is built in the
+same form as the rest of him: streams, stages, sources that check each
+other, and numbers in the model.
+
+**What is predicted and what is measured.** The picture is never predicted.
+Each picture is measured: points are found in it and matched to those he
+already follows. Prediction happens only in the geometry: where a point he
+has a place for should land in this picture, given where he thinks he is.
+The miss on those few points (the reprojection residual) is what corrects
+his place and the points' places. The gyro, the head's joints and his steps
+say how the camera moved between pictures, so the search for each point is
+small and a wrong match shows as a miss no motion explains.
+
+**Frames of reference.** The world: fixed to the floor where he first
+stood in a boot, z up. The body: his frame, placed in the world by where he
+is (x, y, heading) with roll, pitch and height from the board's attitude and
+the posture's geometry. The head: on the body by the pan and tilt joints.
+The camera and the distance sensor: fixed in the head by numbers of the
+model (`[model.camera]`, `[model.sensor]`), the lens by its focal length,
+centre and distortion. Every one of these numbers is learned from
+recordings or measured; none is typed as fact.
+
+**The front half: from a picture to tracks.** It runs on the sight core,
+once a picture.
+
+- `reduce` and `self_motion` stay as they are: the whole picture's shift
+  and turn at 80x60, held against the gyro and the head. They cost little
+  and are the first check that the camera and the gyro agree.
+- `half` makes the working picture, 320x240 grey. Points need this much;
+  80x60 does not hold them.
+- `points` finds corners in the working picture: places where the
+  brightness turns sharply in two directions, a fixed number at most,
+  spread evenly over the picture. A picture blurred by his own turning (the
+  gyro's rate and the exposure say so) gives none, and that is recorded.
+- `follow` matches each track to the new picture: it looks where the
+  gyro, the head and the last estimate say the point should be, compares the
+  patch around it, and keeps the match or drops the track. New corners
+  become new tracks. Its output, `TRACKS`, is the one thing the back half
+  reads: for each track its number, where it is in the picture, how old it
+  is and how good the match was (`vision/tracks.h`).
+- `lines` (later): long straight edges, for where the floor ends and for
+  the outline of a thing. Checked against his roll: a level line tilts as
+  he tilts.
+
+**The back half: the estimator.** It runs on the Pi's fourth core, which is
+free, and never on the control loop's. Its state is where he is and the map.
+
+- Where he is: x, y and heading in the world, his speed, the gyro's drift
+  in heading, and how far a step really carries him, each with its
+  uncertainty. Between pictures it is carried on by his steps (the walk's
+  model of travel) and the gyro. This is the prediction.
+- The map: landmarks (points with a place in the world and an uncertainty)
+  and keyframes (pictures from which landmarks were first placed, with
+  where he was and what each landmark looked like there).
+- Each picture's tracks correct where he is (a small, fixed cost per
+  picture). A new keyframe is taken when he has moved or turned enough;
+  then, more slowly and giving way first when time is short, the last few
+  keyframes and their landmarks are adjusted together so that every
+  landmark lands where it was seen in every one of them.
+- Scale. One camera cannot tell a small near room from a large far one.
+  Three sources give the size, and each is a source with its own offset,
+  noise and delay in `[sources]`: the camera's height above the floor (the
+  posture and the head's joints), his steps, and the distance sensor, whose
+  reading is the depth of the map along its beam.
+- Lost. When too few tracks hold (a fall, a fast turn, a hand over the
+  lens), where he is is carried on by steps and gyro with growing
+  uncertainty, and he finds himself again by matching the picture to the
+  keyframes.
+
+**Residuals, which are streams and are what he learns from.** Reprojection:
+the lens and how the camera sits in the head. Steps against sight: how far
+each gait really carries and turns him (`model.travel`), on every walk in
+view of anything. Gyro heading against sight: the gyro's drift. The distance
+sensor against the map's depth: the sensor's offset and delay, and the
+map's scale. Each has a learning stage over recordings like every other
+number.
+
+**The grid.** Beside the landmarks, a flat grid of the floor around him:
+each cell free, blocked or unknown, with how sure. The distance sensor's
+beam clears cells up to its echo and blocks the cell at it; landmarks above
+the floor block theirs; floor seen clear frees it. A drop (a table's edge)
+is floor that ends with nothing standing on it. Walking plans against the
+grid; the border between known and unknown cells is where there is more to
+see.
+
+**Things.** Landmarks that stand together and move together (or stay
+together) are one thing: a number, a place, a size, how sure, when last
+seen, and, when something has said so, a kind (a person, a face, a cup, his
+charger). A kind is a belief gathered over several views. For a closer
+look a stage may ask for a window of the full picture where a thing is; the
+whole picture is never worked at full size.
+
+**What moves.** The map is of what stays put, and he must not take a
+moving thing for a fixed one, or he would misplace himself by it. A point
+that lands where no motion of his own explains is not forced into the map:
+it is set aside and followed on its own. Points set aside that move
+together are a moving thing, with a place, a speed and a direction, carried
+on between pictures like anything else he follows. Nothing in the map is
+for ever: a landmark not found where it should be, several times, from
+where it should be visible, is forgotten, and so is a thing that has gone;
+a blocked cell of the grid that is later seen through becomes free. So a
+cup that was on the table and is now in a hand stops being part of the
+room, is a moving thing while it moves, and becomes part of the room again
+where it is put down. Each thing keeps what it has been seen to do: stayed
+put, moved by itself, or been moved.
+
+**What is around Kilo now.** The map, the grid and the things are one
+structure beside "what Kilo is now", kept by the estimator and read by
+everything above it. Behaviour never reads a picture: it asks who and what
+is here, where, how sure, and what is near what.
+
+**Choosing where to look.** Every landmark, cell and thing carries its
+uncertainty. A look (turning the head), a step aside (which shows depth) or
+a walk to somewhere is chosen for how much it is expected to reduce that:
+towards the border of the known floor for a room, round a thing for its
+shape. These are requests like any other, through the one request path;
+sight has no way of its own to move him.
+
+**Recording.** `TRACKS` every picture, keyframes and landmarks when they
+change, where he is every picture, and every residual. The back half can be
+run again from `TRACKS` and the body's streams alone, on the laptop, with
+other numbers. The front half needs pictures: the working picture is kept
+once a second, and every one of them in a sight session a laptop asks
+for. Pictures never go into the repository; tracks and landmarks are
+numbers and do.
+
+**Proof before use.** Each stage is first held against made scenes, where a
+drawn room is seen from a known path and the right answer is known exactly,
+then against recordings. Nothing sight believes moves him until its
+residuals over recordings say it can be trusted, and what it then may ask
+for goes through the same check as any other request.
 
 ## Rules that constrain changes
 

@@ -312,6 +312,15 @@ with = "tools"
 sets = ["model.tail.sign", "model.head.pan_sign"]
 tool = "a number to type"
 
+[hind_legs_give]
+items = [419, 23, 390]
+what = "whether his right hind leg gives more under a load than his left one, or his weight sits to his right"
+do = "Switched on and standing: a kitchen scale under one hind foot, books of the same height under the other three. Press down on his rump above that leg until the scale shows 200 g more, and read with a ruler how far the hip sinks. Three times, then the same with the other hind leg. Write all six down, and which leg."
+minutes = 10
+with = "tools"
+sets = ["model.correction.servo_give"]
+tool = "a number to type"
+
 [self_measurement]
 items = [10, 11, 13]
 what = "how strong and how quick each of his legs is"

@@ -7,6 +7,7 @@
 #define KILO_MIND_TRICKS_PATH_H
 #include <stdint.h>
 #include "engine/predict.h"
+#include "engine/way_out.h"
 #include "tricks/model.h"
 #include "watch/stages.h"
 
@@ -19,12 +20,9 @@ void play_path(const Trick& t, uint8_t speed_q6, const engine::Prediction& p, wa
 // The frames of a further trick, played once straight after what `out` has, predicted from where that ends (a move of
 // more frames than a trick holds, its loop written out: the laptop's).
 void play_on(const Trick& t, uint8_t speed_q6, const engine::Prediction& p, watch::Path* out);
-// Its planned way down: the frames from `first` to the last, the first way beginning at at_us. (From any play path:
-// what play_path gave, less what is not played any more.)
-void landing_path(const Trick& t, uint8_t speed_q6, const engine::Prediction& p, uint8_t first, uint32_t at_us,
-                  watch::Path* out);
-// Straight back to `to` (a posture's moment), eased, over `ticks` from at_us.
-void way_back_path(const state::Moment& to, uint32_t ticks, uint8_t frame, uint32_t at_us, watch::Path* out);
+// The way out of it (engine/way_out.h), beginning at at_us: its planned way down with what the prediction says of those frames, or
+// straight back.
+void way_out_path(const Trick& t, const engine::WayOut& w, const engine::Prediction& p, uint32_t at_us, watch::Path* out);
 
 }  // namespace tricks
 }  // namespace kilo

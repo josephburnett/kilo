@@ -290,22 +290,16 @@ void test_stop_and_endings() {
   uint16_t at = r.body.tick;
   r.player.stop();
   r.run_ms(40);
-  std::vector<kilo_pose_t> k = r.keys();
-  // the keys the body had queued and not reached: sent again for their ticks as where it is now (boot 22:
-  // a stop in the last 60 ms before a step still played it), then the way back
-  CHECK(k.size() >= before + 2 && r.player.busy());
-  for (size_t i = before; i + 1 < k.size(); i++)
-    CHECK(std::memcmp(k[i].leg, k[before].leg, sizeof k[i].leg) == 0 && (int16_t)(k[i].tick - at) > 0);
-  const kilo_pose_t& last = k.back();
+  CHECK(r.keys().size() >= before + 2 && r.player.stopping());
+  CHECK(r.run_until([&] { return !r.player.busy(); }, 3000));
+  const kilo_pose_t last = r.keys().back();
   engine::Joints end;
   planner::real sp = 0, sr = 0;
   CHECK(engine::posture_joints(KILO_POSTURE_STAND, &end) && engine::posture_attitude(KILO_POSTURE_STAND, &sp, &sr));
   CHECKF(last.leg[0] == (int16_t)(end.a[3] * 16) && last.leg[1] == (int16_t)(end.a[7] * 16) &&
              last.pitch == (int16_t)planner::round_i(sp * 16) && last.roll == (int16_t)planner::round_i(sr * 16) &&
-             (last.flags & KILO_POSE_FLAGS_EASE) && (int16_t)(last.tick - at) >= (int)ru->stop_ticks - 2,
+             (last.flags & KILO_POSE_FLAGS_LAST) && (int16_t)(last.tick - at) >= (int)ru->stop_ticks - 2,
          "the stop key: tick +%d, pitch %d", (int)(int16_t)(last.tick - at), last.pitch);
-  CHECK(r.player.stopping());
-  CHECK(r.run_until([&] { return !r.player.busy(); }, 3000));
   auto p = r.postures();
   CHECK(!p.empty() && p.back().first == KILO_POSTURE_STAND);
   CHECK(r.player.result().state == PlayState::Done && r.player.result().reason == tricks::kStopped);
@@ -334,6 +328,76 @@ void test_stop_and_endings() {
   r.body.event(KILO_EVENT_GOAL_REFUSED, (int16_t)((KILO_MSG_POSE << 8) | KILO_GOAL_REFUSED_REASON_LOW_BATT));
   r.run_ms(40);
   CHECK(r.player.result().state == PlayState::Failed && r.player.result().board_refused == KILO_GOAL_REFUSED_REASON_LOW_BATT);
+}
+
+// A stop anywhere in a move (boot 52's rear-ups: stopped in the push up and on the stand, he stayed as he was for up to a
+// second, his front paws folded, and the board balanced him on four feet when he was on two). Wherever it comes: the body
+// goes on as it was asked to the first tick that can still be changed, then at once on the way out, in the time that has; no
+// key of the move left plays any more; and on the way to a frame he stands on nothing that is not down at both its ends.
+// The check of the stops (engine/stops.h) has followed that very way, from the same place.
+void a_stop_anywhere(const Trick& t, uint8_t from_posture, bool mirror, int every, int* landed, int* straight) {
+  uint32_t total = 0;
+  CHECK(total_ticks(t, kSpeedUnity, &total));
+  for (uint32_t when = 4; when + 6 < total; when += (uint32_t)every) {
+    Rig r;
+    uint8_t goal[4] = {0, from_posture, 0, 0};
+    r.link.set_goal(KILO_MSG_SET_POSTURE, goal, sizeof goal);
+    r.run_ms(40);
+    test::play(r.player, t, mirror);
+    CHECK(r.run_until([&] { return r.player.playing(); }, 4000));
+    CHECK(r.run_until([&] { return (uint16_t)(r.body.tick - r.player.base_tick()) >= when; }, 20000));
+    const FakeBody was = r.body;  // the keys it holds, had nobody stopped him
+    const int32_t at = (int32_t)r.body.tick - 1 + kSpec.loops.feed.replan_ahead_ticks;
+    r.player.stop();
+    r.run_ms(8);
+    uint8_t from = 0, to = 0;
+    const bool lands = r.player.landing(&from, &to);
+    (lands ? *landed : *straight)++;
+    const engine::Prediction& p = r.player.prediction();
+    const state::Moment a = was.commanded(at);
+    state::Moment end;
+    CHECK(engine::posture_moment(t.end_posture, &end));
+    if (!lands) from = to = 0;
+    // the frames of the way, each at its tick
+    int32_t tick = at;
+    uint8_t before = a.support;
+    for (int f = lands ? to : 0; f < (lands ? t.n_frames : 1); f++) {
+      const state::Moment& want = lands ? p.at[f] : end;
+      const int32_t dur = lands ? t.frames[f].dur : (t.stop_ticks != 0 ? t.stop_ticks : KILO_PARAM_XFADE_TICKS_DEFAULT), hold = lands ? t.frames[f].hold : 0;
+      CHECK(r.run_until([&] { return (int32_t)r.body.tick >= tick + dur - 1; }, 8000));
+      for (int32_t x = tick + 1; x < tick + dur; x++) {
+        const uint8_t on = r.body.commanded(x).support;
+        CHECKF((on & ~(before & want.support)) == 0, "%s stopped at %u: on %02x at +%d, on its way from %02x to %02x", t.name, when, on,
+               (int)(x - at), before, want.support);
+      }
+      const state::Moment is = r.body.commanded(tick + dur);
+      for (int k = 3; k < engine::kJoints; k++)
+        CHECKF(std::abs(is.joint[k] - want.joint[k]) <= 1, "%s stopped at %u, frame %d: joint %d at %d, not %d, %d ticks after the stop", t.name,
+               when, f, k, is.joint[k], want.joint[k], (int)(tick + dur - at));
+      tick += dur + hold;
+      before = want.support;
+    }
+    // as it began he was where the move had him, to a tick (when the board began the first key is its own to say)
+    const state::Moment began = r.body.commanded(at), near[2] = {was.commanded(at - 1), was.commanded(at + 1)};
+    for (int k = 3; k < engine::kJoints; k++)
+      CHECKF(std::min(near[0].joint[k], near[1].joint[k]) - 1 <= began.joint[k] && began.joint[k] <= std::max(near[0].joint[k], near[1].joint[k]) + 1,
+             "%s stopped at %u: joint %d at %d, not %d", t.name, when, k, began.joint[k], a.joint[k]);
+    CHECK(r.run_until([&] { return !r.player.busy(); }, 12000) && r.player.result().reason == tricks::kStopped);
+  }
+}
+void test_a_stop_anywhere() {
+  static engine::Rear rear;
+  CHECK(rear.build(planner::BodyModel(), engine::RearGoal()));
+  int landed = 0, straight = 0;
+  a_stop_anywhere(rear.trick(), KILO_POSTURE_STAND, false, 9, &landed, &straight);
+  CHECKF(landed > 10 && straight > 1, "%d %d", landed, straight);
+  for (bool mirror : {false, true}) a_stop_anywhere(test::skill("hi", KILO_POSTURE_STAND), KILO_POSTURE_STAND, mirror, 13, &landed, &straight);
+  static engine::PostureMove sit;
+  engine::PostureGoal g;
+  g.posture = KILO_POSTURE_SIT;
+  CHECK(sit.build_from(planner::BodyModel(), KILO_POSTURE_STAND, g));
+  a_stop_anywhere(sit.trick(), KILO_POSTURE_STAND, false, 7, &landed, &straight);
+  std::printf("a stop anywhere: %d into a planned way down, %d straight back\n", landed, straight);
 }
 
 void test_the_body_never_gets_there() {
@@ -743,9 +807,11 @@ void test_room_watch() {
     w.path.move = KILO_WATCH_MOVE_LANDING;
     CHECK(first_stop(w, [](double x) { return 60.0 * x; }) == 0 && w.r.off[0] > 100 * 16);
     w = Stages();
-    state::Moment level;
-    level.support = 15;
-    way_back_path(level, 25, 1, 0, &w.path);
+    engine::WayOut level;
+    level.frame = level.n = 1;
+    level.at[0].support = 15;
+    level.frames[0].dur = 25;
+    way_out_path(t, level, still, 0, &w.path);
     CHECK(first_stop(w, [](double x) { return 60.0 * x; }) == 0 && w.r.off[0] > 100 * 16);
   }
   {  // no prediction: nothing is compared
@@ -1219,6 +1285,7 @@ int main() {
       CASE(test_timing),
       CASE(test_plays_through_the_stream_to_done),
       CASE(test_stop_and_endings),
+      CASE(test_a_stop_anywhere),
       CASE(test_the_rear_up_balances_on_the_tripod),
       CASE(test_every_move_says_what_he_stands_on),
       CASE(test_the_body_never_gets_there),
