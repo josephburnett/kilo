@@ -28,6 +28,8 @@ import json
 import math
 import sys
 from collections import Counter
+from collections.abc import Iterator
+from dataclasses import dataclass
 from statistics import mean, median
 from pathlib import Path
 from typing import Any
@@ -78,30 +80,44 @@ def where(s: flight.Stream) -> dict[str, Any] | None:
     }
 
 
+@dataclass
+class Grid:
+    """The grid of the floor at a moment, in the map's own mm (GRID_AT): the corner of cell 0, 0, a cell's side, how many
+    along each side, and what each cell that was ever said is (GRID_CELLS)."""
+    t_us: int
+    x0: float
+    y0: float
+    cell: float
+    side: int
+    cells: dict[tuple[int, int], int]
+
+
+def grids(s: flight.Stream) -> Iterator[Grid]:
+    """The grid after each record of it: each cell what GRID_CELLS last said of it, moved as GRID_AT says."""
+    g = Grid(0, 0.0, 0.0, 0.0, 0, {})
+    said = [{**r, "cells": c} for r, c in zip(s.records("GRID_CELLS"), s.whole("GRID_CELLS", "cells"))]
+    for r in sorted(s.records("GRID_AT") + said, key=lambda r: (r["t_us"], "n" in r)):
+        if "event" in r:
+            cells: dict[tuple[int, int], int] = {}
+            if r["event"] == P.GridEvent.MOVED and g.cell:
+                di, dj = round((r["x0"] - g.x0) / g.cell), round((r["y0"] - g.y0) / g.cell)
+                cells = {(i - di, j - dj): v for (i, j), v in g.cells.items() if 0 <= i - di < r["side"] and 0 <= j - dj < r["side"]}
+            g = Grid(r["t_us"], r["x0"], r["y0"], r["cell"], r["side"], cells)
+        else:
+            new = {(r["cells"][3 * k], r["cells"][3 * k + 1]): r["cells"][3 * k + 2] for k in range(r["n"])}
+            g = Grid(r["t_us"], g.x0, g.y0, g.cell, g.side, {**g.cells, **new})
+        yield g
+
+
 def grid(s: flight.Stream) -> dict[str, Any] | None:
-    """The grid of the floor at the end, as its records say it: each cell what GRID_CELLS last said of it, moved as GRID_AT
-    says. None: no grid in the recording."""
+    """The grid of the floor at the end, as its records say it (grids()). None: no grid in the recording."""
     ats = s.records("GRID_AT")
     if not ats:
         return None
-    E, F = P.GridEvent, P.Floor
-    cells: dict[tuple[int, int], int] = {}
-    x0 = y0 = cell = 0.0
-    events: Counter[str] = Counter()
-    said = [{**r, "cells": c} for r, c in zip(s.records("GRID_CELLS"), s.whole("GRID_CELLS", "cells"))]
-    for r in sorted(ats + said, key=lambda r: (r["t_us"], "n" in r)):
-        if "event" in r:
-            events[E(r["event"]).name] += 1
-            if r["event"] == E.MOVED and cell:
-                di, dj = round((r["x0"] - x0) / cell), round((r["y0"] - y0) / cell)
-                cells = {(i - di, j - dj): v for (i, j), v in cells.items() if 0 <= i - di < r["side"] and 0 <= j - dj < r["side"]}
-            else:
-                cells = {}
-            x0, y0, cell = r["x0"], r["y0"], r["cell"]
-        else:
-            for k in range(r["n"]):
-                i, j, v = r["cells"][3 * k: 3 * k + 3]
-                cells[(i, j)] = v
+    F = P.Floor
+    *_, last = grids(s)
+    cells, x0, y0, cell = last.cells, last.x0, last.y0, last.cell
+    events = Counter(P.GridEvent(r["event"]).name for r in ats)
     is_ = Counter(F(v & 3).name for v in cells.values())
     floor = sum(1 for v in cells.values() if v & 3 == F.FREE and v & 4)
     rs = s.records("RANGE_GRID_RESIDUAL")
@@ -138,6 +154,14 @@ def drawn(g: dict[str, Any]) -> list[str]:
         rows.append("".join("K" if (i, j) == he else " " if (v := cells.get((i, j), 0)) & 3 == 0 else mark.get(v & 3, "=" if v & 4 else ".")
                             for j in range(j1, j0 - 1, -1)).rstrip())
     return rows
+
+
+def act_text(c: dict[str, Any]) -> str:
+    """What a choice (ACT_CHOICE) would have him do."""
+    act = P.Act(c["act"]).name
+    what = {"LOOK": f" pan {c['pan']} tilt {c['tilt']}", "FIND": f" pan {c['pan']} tilt {c['tilt']}" if not c["turn"] else f" turn {c['turn']:.0f} deg",
+            "TURN": f" turn {c['turn']:.0f} deg", "NONE": ""}.get(act, f" to {c['x']}, {c['y']} mm")
+    return act.lower() + what
 
 
 def acts(s: flight.Stream) -> dict[str, Any] | None:
@@ -244,9 +268,7 @@ def text(r: dict[str, Any]) -> str:
             out.append(f"  exploring  {'began' if m == 'MODE_ON' else 'ended'}")
         out.append("  chosen     " + (", ".join(f"{v} {k.lower()}" for k, v in a["choices"].items()) or "nothing"))
         for c in a["last"]:
-            what = {"LOOK": f"pan {c['pan']} tilt {c['tilt']}", "FIND": f"pan {c['pan']} tilt {c['tilt']}" if not c["turn"] else f"turn {c['turn']:.0f} deg",
-                    "TURN": f"turn {c['turn']:.0f} deg", "NONE": ""}.get(c["act"], f"to {c['x']}, {c['y']} mm")
-            out.append(f"  choice     picture {c['frame']}: {c['act'].lower()} {what}: {c['gain']:.1f} cells' worth in {c['cost_s']:.1f} s" + (" (lost)" if c["lost"] else "")
+            out.append(f"  choice     picture {c['frame']}: {act_text({**c, 'act': P.Act[c['act']]})}: {c['gain']:.1f} cells' worth in {c['cost_s']:.1f} s" + (" (lost)" if c["lost"] else "")
                        + "; a second of each: " + ", ".join(f"{k.lower()} {v:.2f}" for k, v in c["scores"].items() if v)
                        + f"; {c['known']} cells known, {c['walkable']} floor, {c['placed']} landmarks, {c['weak']} without a distance")
         if a["began"]:

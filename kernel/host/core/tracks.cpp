@@ -33,6 +33,20 @@ struct Truth {
   std::vector<double> off;
   int unseen = 0;
 
+  // A MARK that says which made run this is, and its name into `name`.
+  void told(const std::string& mark, char (&name)[24]) {
+    made::Which which;
+    if (!made::Which::of(mark, &which)) return;
+    body = std::make_unique<state::Body>(power::spec_moves());
+    if (which.make(*body, &m)) snprintf(name, sizeof name, "%s", which.scene.c_str());
+  }
+  // Where the run had him at the light of a picture; false: nothing says.
+  bool stood(uint32_t frame, state::Where* w) const {
+    if (m.scene == nullptr || frame == 0 || frame > m.scene->frames()) return false;
+    *w = m.run->where(m.scene->light_us(frame));
+    return true;
+  }
+
   void see(uint32_t seq, uint32_t id, double x, double y) {
     const double u = x / vision::kWorkingW, v = y / vision::kWorkingH;
     const auto p = points.find(id);
@@ -73,10 +87,7 @@ int kl_tracks_of(const void* recording, kl_tracks* o) {
   int with = 0;
   for (const recording::Item& i : r.items()) {
     if (i.kind == KILO_WALK_RECORD_MARK) {
-      made::Which which;
-      if (!made::Which::of(std::string(r.chars(i)), &which)) continue;
-      truth.body = std::make_unique<state::Body>(power::spec_moves());
-      if (which.make(*truth.body, &truth.m)) snprintf(o->made, sizeof o->made, "%s", which.scene.c_str());
+      truth.told(std::string(r.chars(i)), o->made);
       continue;
     }
     if (i.kind != KILO_WALK_RECORD_TRACKS || i.len < sizeof(kilo_rec_tracks_t)) continue;
@@ -121,17 +132,14 @@ int kl_where_truth_of(const void* recording, kl_where_truth* o) {
   int covered = 0, heading_covered = 0;
   for (const recording::Item& i : r.items()) {
     if (i.kind == KILO_WALK_RECORD_MARK) {
-      made::Which which;
-      if (!made::Which::of(std::string(r.chars(i)), &which)) continue;
-      truth.body = std::make_unique<state::Body>(power::spec_moves());
-      if (which.make(*truth.body, &truth.m)) snprintf(o->made, sizeof o->made, "%s", which.scene.c_str());
+      truth.told(std::string(r.chars(i)), o->made);
       continue;
     }
-    if (i.kind != KILO_WALK_RECORD_WHERE || i.len < sizeof(kilo_rec_where_t) || truth.m.scene == nullptr) continue;
+    if (i.kind != KILO_WALK_RECORD_WHERE || i.len < sizeof(kilo_rec_where_t)) continue;
     kilo_rec_where_t w;
     memcpy(&w, r.payload(i), sizeof w);
-    if ((w.flags & KILO_WHERE_FLAGS_LOST) != 0 || w.frame == 0 || w.frame > truth.m.scene->frames()) continue;
-    const state::Where t = truth.m.run->where(truth.m.scene->light_us(w.frame));
+    state::Where t;
+    if ((w.flags & KILO_WHERE_FLAGS_LOST) != 0 || !truth.stood(w.frame, &t)) continue;
     const double ex = w.x / 10.0 - t.x, ey = w.y / 10.0 - t.y, far = hypot(ex, ey), eh = remainder(w.heading / 100.0 - t.heading, 360.0);
     o->held++;
     place += far * far, heading += eh * eh;
@@ -146,6 +154,31 @@ int kl_where_truth_of(const void* recording, kl_where_truth* o) {
   o->place_mm = sqrt(place / o->held), o->heading_deg = sqrt(heading / o->held);
   o->place_covered = (double)covered / o->held, o->heading_covered = (double)heading_covered / o->held;
   return 1;
+}
+
+int kl_path_of(const void* recording, kl_stood* o, int cap) {
+  const auto& r = *static_cast<const recording::Recording*>(recording);
+  Truth truth;
+  char name[24];
+  std::map<uint32_t, int64_t> came;  // by frame
+  int n = 0;
+  for (const recording::Item& i : r.items()) {
+    if (i.kind == KILO_WALK_RECORD_MARK) truth.told(std::string(r.chars(i)), name);
+    if (i.kind == KILO_WALK_RECORD_FRAME && i.len >= sizeof(kilo_rec_frame_t)) {
+      kilo_rec_frame_t f;
+      memcpy(&f, r.payload(i), sizeof f);
+      came[f.seq] = (int64_t)((uint64_t)f.t_us_hi << 32 | f.t_us_lo);
+    }
+    if (i.kind != KILO_WALK_RECORD_WHERE || i.len < sizeof(kilo_rec_where_t) || n++ >= cap) continue;
+    kilo_rec_where_t w;
+    memcpy(&w, r.payload(i), sizeof w);
+    const auto t = came.find(w.frame);
+    kl_stood& s = o[n - 1];
+    s = {w.frame, (w.flags & KILO_WHERE_FLAGS_LOST) != 0, t != came.end() ? t->second : i.t_us, w.x / 10.0, w.y / 10.0, w.heading / 100.0, NAN, NAN, NAN};
+    state::Where at;
+    if (truth.stood(w.frame, &at)) s.true_x = at.x, s.true_y = at.y, s.true_heading = at.heading;
+  }
+  return n;
 }
 
 }  // extern "C"

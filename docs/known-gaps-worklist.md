@@ -2264,3 +2264,46 @@ Where the code is not yet one path, one model and one stream.
       file is then set aside as one from a card that came late is; the next map he makes takes its name.
     - Why: a good map lost to a slow moment.
     - To close: one nobody read left under its name, with the new map kept apart until he is found in one of them.
+
+585. **The exported files have not been opened by COLMAP, evo or ROS.**
+    - Gap: none of the three is on the server. The formats were taken from COLMAP's documentation and lens code, evo's page and
+      `map_server`'s source, and tests read each file back by those rules. PLY's header is from memory. Rerun has opened a made run.
+    - Why: a rule misread is misread the same way in the writer and in the test.
+    - To close: a made recording's export through `colmap model_analyzer`, `evo_ape tum truth.tum path.tum`, MeshLab and `map_server`.
+
+586. **No recording of his own has been exported.**
+    - Gap: no boot in `data/` has `TRACKS`. Every export so far is of a made room.
+    - Why: his own have gaps, times he is lost and pictures once a second, so few keyframes will have theirs.
+    - To close: the first boot with sight in use, through `kilo.logs export` and `kilo.logs rerun`; if too few keyframes have a picture, the
+      working picture recorded at each keyframe.
+
+587. **Rerun's page has not been seen in a browser.**
+    - Gap: the page and its data answer on their ports, and Rerun's own program drew the same run; no browser that could run was on the
+      server. The ssh way in is untried. The relay keeps 2 GiB and drops the oldest past that, so a long sight session
+      loses its beginning in the page (the file keeps it).
+    - Why: it is how the owner would look at a run.
+    - To close: one run opened from his own machine.
+
+588. **Rerun draws the followed points beside the landmarks once the lens has a distortion.**
+    - Gap: its camera is a plain pinhole. `[model.camera]` distortion is 0 today because it is not measured.
+    - Why: a miss at the edge of the picture would look like an error of his.
+    - To close: when the distortion is learned, the pictures and points straightened by the mind's lens before they are drawn.
+
+589. **There is no MCAP export.**
+    - Gap: Foxglove and ROS 2 tools read MCAP. No library for it is installed, and it needs a schema a message beside the file.
+    - Why: Rerun shows the same streams, so little is missing until somebody uses those tools.
+    - To close: the `mcap` package as an optional one, as Rerun is, and the streams `kilo.logs.rerun` shows as its messages.
+
+590. **The room is points, not surfaces.**
+    - Gap: the export has the landmarks he placed, some hundreds. COLMAP can make a dense model from pictures with known
+      cameras, but it needs many overlapping pictures and a graphics card for the dense step.
+    - Why: a picture of the room a person would recognise.
+    - To close: a sight session (every working picture) of one slow look about, its keyframes' cameras from the export, and COLMAP's
+      dense steps on a machine that can run them.
+
+591. **His estimator has not been held against other systems on a known dataset.**
+    - Gap: it is proven on made rooms and not on data others have published results for, such as EuRoC.
+    - Why: a made room shares its lens and body with the estimator; a dataset does not.
+    - To close: a reader that turns a dataset's camera and IMU into his streams (`HALF` and `FRAME` from the pictures, `IMU_RAW` and the attitude
+      from the IMU), its lens and its camera's place in the model for that run, and a way to run without steps and distance sensor, which it has
+      not; then `path.tum` against the dataset's truth by `evo`.

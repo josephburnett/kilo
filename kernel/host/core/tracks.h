@@ -31,9 +31,19 @@ struct kl_where_truth {
   double place_covered, heading_covered;  // the share of them in which he is no further off than three of his own deviations
 };
 
+// One WHERE: where he said he was, and where a made run had him then (NAN: there is no truth).
+struct kl_stood {
+  uint32_t frame;
+  int32_t lost;
+  int64_t t_us;                // the picture's (FRAME), or the record's where the recording does not say that
+  double x, y, heading;        // mm, degrees
+  double true_x, true_y, true_heading;
+};
+
 extern "C" {
 int kl_tracks_of(const void* r, kl_tracks* o);  // 0: the recording has no TRACKS
 int kl_where_truth_of(const void* r, kl_where_truth* o);  // 0: no WHERE, or no truth
+int kl_path_of(const void* r, kl_stood* o, int cap);  // how many WHERE there are; those that fit are in o
 }
 
 #endif
