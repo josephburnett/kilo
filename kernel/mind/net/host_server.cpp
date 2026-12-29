@@ -361,6 +361,18 @@ void HostServer::handle(uint32_t i, const HostFrame& f, uint64_t now) {
       reply(i, f.seq, &st, sizeof st, KILO_HOST_MSG_MAINTENANCE_STATUS);
       return;
     }
+    case KILO_HOST_MSG_SIGHT_SESSION: {
+      if (p[0] > 2) return result(i, f.seq, f.type, KILO_HOST_RESULT_CODE_BAD_ARG, "mode: 0 off, 1 on, 2 ask");
+      const kilo_host_sight_session_status_t st = posture_hook_ != nullptr ? posture_hook_->sight_session(p[0]) : kilo_host_sight_session_status_t{};
+      reply(i, f.seq, &st, sizeof st, KILO_HOST_MSG_SIGHT_SESSION_STATUS);
+      return;
+    }
+    case KILO_HOST_MSG_MAP: {
+      if (p[0] > 2) return result(i, f.seq, f.type, KILO_HOST_RESULT_CODE_BAD_ARG, "mode: 0 ask, 1 forget the map, 2 save it now");
+      const kilo_host_map_status_t st = posture_hook_ != nullptr ? posture_hook_->map(p[0]) : kilo_host_map_status_t{};
+      reply(i, f.seq, &st, sizeof st, KILO_HOST_MSG_MAP_STATUS);
+      return;
+    }
     case KILO_HOST_MSG_LIE_DOWN: {
       if (p[0] != 1 && p[0] != 2) return result(i, f.seq, f.type, KILO_HOST_RESULT_CODE_BAD_ARG, "mode: 1 lie down, 2 ask");
       if (p[0] == 1 && !is_controller) return result(i, f.seq, f.type, KILO_HOST_RESULT_CODE_NOT_CONTROLLER, "take control first");

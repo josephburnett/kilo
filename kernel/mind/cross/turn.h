@@ -26,6 +26,9 @@ void apart(const Up& read, const Up& expected, double* pitch_deg, double* roll_d
 // How a picture moves (deg: to the right, down, clockwise as seen) when the body turned by `body` (pitch, roll, yaw) and the
 // head from (pan0, tilt0) to (pan1, tilt1): pan + left, tilt + nose up. The camera looks along the head.
 void picture_turn(const double body[3], double pan0, double tilt0, double pan1, double tilt1, double out[3]);
+// Where a point of the picture goes under such a turn. x to the right and y down from where the lens looks, in focal
+// lengths, so no lens is in it: the caller's lens takes a pixel there and back. False: it goes behind the camera.
+bool picture_place(const double turn[3], double x, double y, double* to_x, double* to_y);
 
 }  // namespace cross
 }  // namespace kilo

@@ -13,7 +13,7 @@ using namespace kilo::vision;
 using made::Look;
 using made::Motion;
 using made::Reduced;
-using made::Scene;
+using made::Plane;
 
 namespace {
 
@@ -153,13 +153,13 @@ void test_face(int width) {
 void test_nothing_to_go_by(int width) {
   struct Case {
     const char* name;
-    Scene scene;
+    Plane scene;
     double gain;
     bool repeated;
   };
-  const Case cases[] = {{"flat", Scene::FLAT, 1, false},      {"shaded", Scene::SHADED, 1, false},
-                        {"dark", Scene::ROOM, 0.05, false},   {"stripes", Scene::STRIPES, 1, false},
-                        {"tiles", Scene::TILES, 1, true},     {"squares", Scene::SQUARES, 1, true}};
+  const Case cases[] = {{"flat", Plane::FLAT, 1, false},      {"shaded", Plane::SHADED, 1, false},
+                        {"dark", Plane::ROOM, 0.05, false},   {"stripes", Plane::STRIPES, 1, false},
+                        {"tiles", Plane::TILES, 1, true},     {"squares", Plane::SQUARES, 1, true}};
   for (const Case& c : cases)
     for (int i = 0; i < 6; ++i) {
       Look l;

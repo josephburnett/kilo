@@ -36,6 +36,8 @@ class Channel {
   const T* front() const {
     return __atomic_load_n(&published_, __ATOMIC_ACQUIRE) == taken_ ? nullptr : &slot_[taken_ % N];
   }
+  // How many there are, front() the oldest.
+  uint32_t waiting() const { return __atomic_load_n(&published_, __ATOMIC_ACQUIRE) - taken_; }
   // Done with front(): its slot is the writer's again.
   void pop() { __atomic_store_n(&taken_, taken_ + 1, __ATOMIC_RELEASE); }
 

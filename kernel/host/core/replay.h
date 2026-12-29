@@ -23,11 +23,18 @@
 // does; so they need no picture. checked() says which ran. When the pictures came: FRAME.
 // The reduced pictures are put together from their parts (a recording with their bytes: kilo.pictures rebuild) and
 // each run against the one before it: moved().
+// The whole pictures (HALF, the working picture itself; RAW, a whole frame, through half first) go through points, follow
+// and tracks_check as sight's worker runs them, each on the tracks the one before left: tracked(). Between two that are
+// not one after the other the camera's turn is not asked for (the gyro's samples are not kept that long), so the tracks
+// are looked for where they were.
+// Where he is and the map (map/) are worked out by their own worker, which this tells of the body as the mind does: mapped.h.
 #ifndef KILO_HOST_CORE_REPLAY_H
 #define KILO_HOST_CORE_REPLAY_H
 #include <stddef.h>
 #include <stdio.h>
 #include <string.h>
+#include <memory>
+#include <vector>
 #include "cross/checks.h"
 #include "cross/landing.h"
 #include "cross/settle.h"
@@ -38,6 +45,8 @@
 #include "power/draw.h"
 #include "proto/kilo_streams.h"
 #include "state/kilo.h"
+#include "stream/worker.h"
+#include "mapped.h"
 #include "turns.h"
 #include "watch/records.h"
 
@@ -48,9 +57,12 @@ class Replay {
   explicit Replay(const ModelNumbers& n = ModelNumbers(), const power::MoveTable& moves = power::spec_moves())
       : body_(moves, n), sensed_(body_, body_.numbers), battery_(body_.numbers, body_.battery), hold_(body_) {}
 
+  // A worker of sight (stream/worker.h) is told what the recording heard of the body and said to it, as the mind tells its own; the
+  // caller hands it its pictures and runs its step().
+  void tells(stream::Worker* w) { workers_.push_back(w); }
   // A record (kind: enum walk_record; data: its payload). True: the stages ran, on reading().
   bool feed(uint8_t kind, uint64_t t_us, const uint8_t* data, uint32_t n) {
-    moved_ = false;
+    moved_ = tracked_ = false;
     felt_ = false;
     checked_ = {};
     check(kind, t_us, data, n);
@@ -95,6 +107,7 @@ class Replay {
     return true;
   }
 
+  const state::Body& body() const { return body_; }
   const state::Reading& reading() const { return reading_; }
   const state::Prior& prior() const { return prior_; }  // what the mind told the estimate with it
   const state::Sensed& sensed() const { return sensed_; }
@@ -130,6 +143,10 @@ class Replay {
 
   // How the picture moved, when the last record fed made one whole that has one before it; else null.
   const vision::SelfMotionResult* moved() const { return moved_ ? &motion_ : nullptr; }
+  // The tracks, when the last record fed made a working picture or a raw one whole; else null. pointed(), tracks_off(): its.
+  const vision::Followed* tracked() const { return tracked_ ? front_->followed.get() : nullptr; }
+  const vision::Points& pointed() const { return front_->points; }
+  const vision::TracksOff& tracks_off() const { return front_->off; }
 
   // What the watch's stages made of the reading of the last record fed, an EXPECTED; null: it was none, or its path
   // or its reading is not in the recording. As their records.
@@ -220,13 +237,18 @@ class Replay {
       if (settle_.due) checked_.settle = &settle_;
       timed_ = {r.at_us, r.settled};
       checked_.clock = &clock_;
-      samples_.add(cross::sample_of(r.t, clock_.clock.tick(), clock_.taken_us));
+      const cross::Sample s = cross::sample_of(r.t, clock_.clock.tick(), clock_.taken_us);
+      samples_.add(s);
+      for (stream::Worker* w : workers_) w->heard(s, &r);
       streams::TiltCheck::run(body_, r, samples_, clock_, &tilt_);
       if (tilt_.any()) checked_.tilt = &tilt_;
     } else if (type == KILO_MSG_IMU_RAW && clock_.heard_us != 0) {
       cross::Sample s[KILO_IMU_SAMPLES_MAX];
       const int k = cross::samples_of(body_.numbers, data, n, clock_, s);
-      for (int i = 0; i < k; i++) samples_.add(s[i]);
+      for (int i = 0; i < k; i++) {
+        samples_.add(s[i]);
+        for (stream::Worker* w : workers_) w->heard(s[i]);
+      }
     } else if (type == KILO_MSG_JOINTS && n == sizeof(kilo_joints_t)) {
       cross::Joints j;
       memcpy(&j.m, data, sizeof j.m);
@@ -381,6 +403,16 @@ class Replay {
       picture(data, n);
       return false;
     }
+    if (kind == KILO_WALK_RECORD_HALF || kind == KILO_WALK_RECORD_RAW) {
+      whole_picture(kind, data, n);
+      return false;
+    }
+    if (kind == KILO_WALK_RECORD_EXPOSURE && n >= sizeof(kilo_rec_exposure_t)) {
+      kilo_rec_exposure_t e;
+      memcpy(&e, data, sizeof e);
+      exposed_.lines_q4 = e.lines, exposed_.gain_q4 = e.gain, exposed_.line_ns = e.line_ns;
+      return false;
+    }
     watched_ = false;
     if (walk_record(kind, data, n) || watch_record(kind, data, n)) return false;
     if (kind == KILO_WALK_RECORD_OWN_MOVE && n >= sizeof(kilo_rec_own_move_t)) {
@@ -426,6 +458,7 @@ class Replay {
       const bool ran = told_ && finish();  // (no PRIOR yet: what was asked may still come)
       if (!own_moves_) moves_by(data[0], t_us, data + 2, n - 2);
       sent_.on_sent(t_us, data[0], data + 2, (uint8_t)(n - 2), waiting_ ? next_ : reading_);
+      for (stream::Worker* w : workers_) w->said(t_us, data[0], data + 2, (uint8_t)(n - 2), waiting_ ? next_ : reading_);
       return ran;
     }
     if (kind != KILO_WALK_RECORD_RX || n < 2) return false;
@@ -494,7 +527,49 @@ class Replay {
     moved_ = true;
   }
 
+  // A part of a working picture or of a raw one; whole: through the front half of sight.
+  void whole_picture(uint8_t kind, const uint8_t* data, uint32_t n) {
+    kilo_rec_picture_t h;
+    if (n < sizeof h) return;
+    memcpy(&h, data, sizeof h);
+    n -= sizeof h;
+    if (front_ == nullptr) front_ = std::make_unique<Front>();
+    Front& s = *front_;
+    const bool raw = kind == KILO_WALK_RECORD_RAW;
+    // (the parts of a raw picture and of the working ones lie between each other: each kind is put together by itself)
+    uint8_t* to = raw ? s.packed.data : s.half;
+    uint32_t& got = s.got[raw];
+    if (h.offset == 0) got = 0;
+    if (h.flags != 0 || h.bytes > (raw ? sizeof s.packed.data : sizeof s.half) || h.offset != got || n > h.bytes - got)
+      return;  // its bytes are not here, or a part is missing
+    memcpy(to + got, data + sizeof h, n);
+    got += n;
+    if (got != h.bytes) return;
+    got = 0;
+    if (s.followed->t_us != 0 && h.seq <= s.followed->seq) return;  // (a frame he kept both ways: once; an older one that came whole later: not)
+    const uint64_t t_us = frames_[h.seq % kFrames].seq == h.seq ? frames_[h.seq % kFrames].t_us : 0;
+    if (raw) {
+      if ((uint32_t)h.width * h.height / 4u * 5u != h.bytes || h.width > camera::kWidth || h.height > camera::kHeight) return;
+      s.px.resize((size_t)h.width * h.height);
+      camera::unpack(s.packed.data, h.bytes, s.px.data());
+      camera::Frame f;
+      f.pixels = s.px.data(), f.stride = h.width, f.width = h.width, f.height = h.height, f.seq = h.seq, f.t_us = t_us;
+      streams::Half::run(body_, f, &s.working);
+    } else {
+      if ((uint32_t)h.width * h.height != h.bytes) return;
+      memcpy(s.working.px, s.half, h.bytes);
+      s.working.seq = h.seq, s.working.t_us = t_us, s.working.width = h.width, s.working.height = h.height;
+    }
+    const vision::SelfMotionResult none = {};
+    const vision::SelfMotionResult& m = motion_.motion.seq == h.seq ? motion_ : none;
+    streams::Points::run(body_, s.working, *s.followed, samples_, sent_, exposed_, s.points_work, &s.points);
+    streams::Follow::run(body_, s.working, s.points, m, samples_, waiting_ ? next_ : reading_, sent_, s.follow_work, s.followed.get());
+    streams::TracksCheck::run(body_, *s.followed, m, &s.off);
+    tracked_ = true;
+  }
+
   state::Body body_;
+  std::vector<stream::Worker*> workers_;
   state::Owner owner_;
   kilo_now_want_t want_ = {};
   Turns old_;
@@ -544,7 +619,22 @@ class Replay {
   Watched saw_ = {};
   vision::Reduced pictures_[2] = {};
   uint32_t newest_ = 0, got_ = 0, whole_ = 0;
-  bool moved_ = false;
+  bool moved_ = false, tracked_ = false;
+  // The front half of sight: large, and only a recording with whole pictures needs it.
+  struct Front {
+    vision::Packed packed = {};
+    std::vector<uint16_t> px;
+    vision::Working working = {};
+    uint8_t half[sizeof(vision::Working::px)] = {};
+    uint32_t got[2] = {};  // of a working picture, of a raw one
+    vision::Points points = {};
+    std::unique_ptr<vision::Followed> followed = std::make_unique<vision::Followed>();
+    vision::TracksOff off;
+    vision::PointsWork points_work;
+    vision::FollowWork follow_work;
+  };
+  std::unique_ptr<Front> front_;
+  camera::Exposure exposed_;
   vision::SelfMotionWork work_;
   vision::SelfMotionResult motion_ = {};
   Checked checked_;
@@ -575,6 +665,7 @@ class Replay {
 struct kc_replay {
   explicit kc_replay(const kilo::ModelNumbers& n) : run(n) {}
   kilo::Replay run;
+  std::unique_ptr<kilo::Mapped> mapped;  // the estimator of where he is, when asked for (kc_replay_maps)
 };
 
 #endif

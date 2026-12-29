@@ -30,10 +30,16 @@
     python -m kilo.logs errors [DIR] [--boot N] [--json] [--no-cache]   how wrong the model was on each boot: every
                               residual (measured - model), the surprises against the earlier boots, a score per
                               area and boot (kilo.logs.errors)
-    python -m kilo.logs pictures FILE.krec [--against FILE] [--json] | --export [--out DIR] [--kind raw|reduced]
+    python -m kilo.logs pictures FILE.krec [--against FILE] [--json] | --export [--out DIR] [--kind raw|half|reduced]
                               the camera's frames, each stage's time against its budget, what was not kept, whether
                               the loop is slower for it; or the pictures as PNG, outside the repository
                               (kilo.logs.pictures)
+    python -m kilo.logs corners FILE.krec ... [--set NAME=VALUE ...] [--json]   the corners the stage `points` finds in
+                              his own whole frames: how many, and how many of them again in the next frame while
+                              he is still (kilo.logs.corners)
+    python -m kilo.logs sight FILE.krec|DIR ... [--json]   a row a boot: the pictures, the points he followed in them and for how
+                              long, each stage's time against its budget, what was left out and why; of a made
+                              recording also how far the points are from the truth (kilo.logs.sight)
     python -m kilo.logs stages FILE.krec [--set loops.posture.side_deg=50 ...] [--json]   the recording's readings
                               through the control loop's stages as this source has them, or with other numbers of
                               the model, against what he recorded; and what they cost him (kilo.logs.stages)
@@ -174,8 +180,12 @@ def build_parser() -> argparse.ArgumentParser:
     pc.add_argument("--against", metavar="FILE", help="compare the loop with this recording's")
     pc.add_argument("--export", action="store_true", help="write the pictures instead of the report")
     pc.add_argument("--out", type=Path, default=None, metavar="DIR", help="--export: here (never in the repository)")
-    pc.add_argument("--kind", choices=("reduced", "raw"), default=None, help="--export: only these")
+    pc.add_argument("--kind", choices=("reduced", "half", "raw"), default=None, help="--export: only these")
     pc.add_argument("--json", action="store_true")
+    st = sub.add_parser("sight", help="what sight made of each boot: the points he followed and for how long, the stages' times, "
+                                      "what was left out; a made recording against its truth (kilo.logs.sight)")
+    st.add_argument("files", nargs="+", metavar="FILE|DIR")
+    st.add_argument("--json", action="store_true")
     bd = sub.add_parser("board", help="the board's own code over what it was sent and read, against what it reported "
                                       "(kilo.logs.board)")
     bd.add_argument("files", nargs="+", metavar="FILE.krec")
@@ -185,7 +195,14 @@ def build_parser() -> argparse.ArgumentParser:
     sg.add_argument("file")
     sg.add_argument("--set", action="append", default=[], metavar="NAME=VALUE", help="another number of the model, by "
                                                                                     "its table (loops.posture.side_deg)")
+    sg.add_argument("--map", metavar="FILE", help="the map he began the boot with, as it was backed up before it (kilo fetch, "
+                                                  "kilo card --fetch): where he is is then worked out again from it")
     sg.add_argument("--json", action="store_true")
+    co = sub.add_parser("corners", help="the corners of his own whole frames, by the stage points (kilo.logs.corners)")
+    co.add_argument("file", nargs="+", metavar="FILE.krec")
+    co.add_argument("--set", action="append", default=[], metavar="NAME=VALUE", help="another number of the model, by its table "
+                                                                                    "(model.points.corner_min)")
+    co.add_argument("--json", action="store_true")
     so = sub.add_parser("sources", help="what his sources say of each other, boot by boot: how late, how noisy and how far "
                                         "off each is, and where two disagree (kilo.logs.sources)")
     so.add_argument("files", nargs="*", help="recordings, or folders of boots (default: data/)")
@@ -362,6 +379,10 @@ def main(argv: list[str] | None = None) -> int:
         from kilo.logs import index
 
         return index.main(args)
+    if args.cmd == "sight":
+        from kilo.logs import sight
+
+        return sight.main(args)
     if args.cmd == "pictures":
         from kilo.logs import pictures
 
@@ -374,6 +395,10 @@ def main(argv: list[str] | None = None) -> int:
         from kilo.logs import stages
 
         return stages.main(args)
+    if args.cmd == "corners":
+        from kilo.logs import corners
+
+        return corners.main(args)
     if args.cmd == "sources":
         from kilo.logs import sources
 

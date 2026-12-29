@@ -55,5 +55,19 @@ void picture_turn(const double body[3], double pan0, double tilt0, double pan1, 
   out[2] = -(f * ct + up * st);  // clockwise from behind: anticlockwise
 }
 
+bool picture_place(const double turn[3], double x, double y, double* to_x, double* to_y) {
+  // the turn as one about an axis (x right, y down, z ahead): what he sees goes right about y, down about -x, clockwise about z
+  const Up w = {-turn[1] * kRad, turn[0] * kRad, turn[2] * kRad}, p = {x, y, 1};
+  const double angle = d_sqrt(w.x * w.x + w.y * w.y + w.z * w.z);
+  // (Rodrigues: p + s (w x p) + c (w x (w x p)), s = sin a / a, c = (1 - cos a) / a^2)
+  const double s = angle > 1e-6 ? sin_deg(angle / kRad) / angle : 1, c = angle > 1e-6 ? (1 - cos_deg(angle / kRad)) / (angle * angle) : 0.5;
+  const Up a = crossed(w, p), b = crossed(w, a);
+  const double z = p.z + s * a.z + c * b.z;
+  if (!(z > 0.1)) return false;
+  *to_x = (p.x + s * a.x + c * b.x) / z;
+  *to_y = (p.y + s * a.y + c * b.y) / z;
+  return true;
+}
+
 }  // namespace cross
 }  // namespace kilo

@@ -312,6 +312,14 @@ void kc_follow(const kc_body* b, int servos, const float* a, const float* to, fl
 void kc_points(const kc_body* b, int servos, const float* joints, float* xyz, float* radius, float* com);
 float kc_head_clear(const kc_body* b, const float* joints);  // engine/pop.h head_clear_mm
 
+// ---- the corners of one whole frame (vision/points.h): a frame taken out of a recording through the stages half and points,
+// with the model's numbers but the n named. px: the sensor's 10-bit pixels, row after row. seq: the frame's (whose turn each
+// square has goes by it). x, y (1/16 px of the working picture), score: room for 160 of each. How many points; -1: no such
+// frame, or a name is not one of the model's (why). say (enum tracks_say), level: Points'. working: the working picture
+// itself, 320 x 240 grey, where it is asked for (not null).
+int kc_frame_points(const char* const* names, const double* values, int n, char why[160], const uint16_t* px, int width, int height,
+                    uint32_t seq, uint16_t* x, uint16_t* y, uint16_t* score, int* say, int* level, uint8_t* working);
+
 // ---- a recording through the stages (replay.h)
 struct kc_replay;
 // With the model's numbers, but the n named (protocol/model.toml's tables, "loops.posture.side_deg") at values.
@@ -325,6 +333,22 @@ int kc_replay_finish(kc_replay* r, kc_stages_says* says);
 // 1: the record just fed made a reduced picture whole, with one before it: how it moved, as the payloads of the MOTION
 // and the BLOCKS record of it (rec_motion, rec_blocks of the spec).
 int kc_replay_moved(const kc_replay* r, uint8_t* motion, uint8_t* blocks);
+// 1: the record just fed made a working picture or a whole frame whole: what points, follow and tracks_check make of it, as
+// the payloads of the POINTS, TRACKS and TRACKS_RESIDUAL records (rec_points, rec_tracks, rec_tracks_residual).
+int kc_replay_tracked(const kc_replay* r, uint8_t* points, uint8_t* tracks, uint8_t* residual);
+// The estimator of where he is and the map (kernel/mind/map/, by core/mapped.h) runs with this replay from here on: asked
+// before the first record is fed. file, n: the map he began the boot with, as the card's file had it (n 0: none); 0: it
+// is no map he would load. The records its stages made of the record just fed, k from 0: its kind (enum walk_record) and
+// its payload's bytes in out; 0: no more.
+int kc_replay_maps(kc_replay* r, const uint8_t* file, int n);
+int kc_replay_mapped(const kc_replay* r, int k, uint8_t* out, int cap, int* bytes);
+// What a file of the map says of itself (kernel/mind/map/store.h stored()); 1: one he would load.
+struct kc_map_file_says {
+  int event;  // enum map_file_event: LOADED, or why not
+  int version, keys, landmarks;
+  uint32_t bytes, crc;
+};
+int kc_map_file(const uint8_t* file, int n, kc_map_file_says* out);
 // 1: the record just fed was an EXPECTED, whose path and reading came before it: what the watch makes of it, as the
 // payloads of the EXPECTED, RESIDUAL and JUDGED records.
 int kc_replay_watched(const kc_replay* r, uint8_t* expected, uint8_t* residual, uint8_t* judged);

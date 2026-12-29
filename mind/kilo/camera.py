@@ -25,9 +25,9 @@ GAMMA = 2.2
 
 
 def check_outside_repo(path: Path) -> Path:
-    """path, unless it lies in this checkout (ValueError): photos and videos never go into the repository."""
+    """path, unless it lies in this checkout (ValueError): photos and videos never go into the repository, nor does his map."""
     if path.resolve().is_relative_to(REPO):
-        raise ValueError(f"{path} is inside the repository ({REPO}): pictures are not kept there")
+        raise ValueError(f"{path} is inside the repository ({REPO}): pictures and his map are not kept there")
     return path
 
 

@@ -31,6 +31,8 @@
 //                     arrive, or why not;
 //           want      state/want.h Want: the wish, what a key or the laptop asked him to end up doing, on
 //                     its way there (the newest key wins), recorded on every change.
+//   Around  what is around him now (state/around.h): where he is in the world, the landmarks, the floor and the things, kept
+//         by the estimator on a core of its own. Kilo has where the newest whole one lies.
 #ifndef KILO_MIND_STATE_KILO_H
 #define KILO_MIND_STATE_KILO_H
 #include "camera/camera.h"
@@ -38,6 +40,7 @@
 #include "power/battery.h"
 #include "power/draw.h"
 #include "proto/kilo_model.h"
+#include "state/around.h"
 #include "state/asked.h"
 #include "state/lying.h"
 #include "state/moment.h"
@@ -61,7 +64,18 @@ struct Body : planner::BodyModel {
   Body& operator=(const Body&) = delete;
 };
 
+// Whether sight is in use, and by what (flags sight_use): the one switch for the pictures a person could look at. The
+// working picture and the whole frame are recorded only while it is on; what sight makes of them (REDUCED, TRACKS, where he
+// is) is recorded whenever he is awake and not in maintenance. It is asked for through the request path (request.h: a
+// sight session, or a mode that looks about) and goes off by itself when he goes limp, falls asleep or is put into
+// maintenance. SIGHT_USE says each change.
+struct Sight {
+  uint8_t by = 0;
+  bool in_use() const { return by != 0; }
+};
+
 struct Now {
+  Sight sight;
   power::Battery battery;
   power::PackExpected pack_expected;
   power::PackResidual pack_residual;
@@ -93,6 +107,7 @@ uint8_t posture_at(const Now& now);
 struct Kilo {
   Body body;
   Now now;
+  const Around* around = &kNothingAround;  // the newest, never null; it stays as it is until the mind's next pass
   // n: the model's numbers, others than the source's (null: the source's).
   explicit Kilo(const power::MoveTable& moves, const ModelNumbers* n = nullptr) : body(moves, n != nullptr ? *n : kSpec), now(body) {}
   Kilo(const Kilo&) = delete;  // Now refers to Body

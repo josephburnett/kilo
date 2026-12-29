@@ -58,7 +58,7 @@ owed = [1.5]
 "sizes of buffers, how often it is said, rounding, pi" = [256]
 
 ["kernel/mind/cross/turn.cpp"]
-"sizes of buffers, how often it is said, rounding, pi" = [3.141592653589793]
+"sizes of buffers, how often it is said, rounding, pi" = [0.1, 0.5, 3.141592653589793]
 
 ["kernel/mind/engine/clock.cpp"]
 "sizes of buffers and counts of things in the code, a type's largest value, rounding, steps of a search and how near is equal" = [0.0001, 0.5, 0.5]
@@ -257,6 +257,36 @@ owed = [100000]
 ["kernel/mind/link/uart_errors.h"]
 "the wire's sizes and units" = [2, 3, 4, 5]
 
+["kernel/mind/map/adjust.cpp"]
+"counts and sizes, a coin's half, rounding" = [3, 3, 6, 6, 9, 9, 9, 257, 257, 32767, 32768, 65535]
+"a keyframe nothing says the way to is held where it is by this little, so that the equations have an answer" = [0.0001, 0.01]
+owed = [10]
+
+["kernel/mind/map/adjust.h"]
+"counts and sizes, a coin's half, rounding" = [3]
+
+["kernel/mind/map/estimate.cpp"]
+"counts and sizes, a coin's half, rounding" = [32, 64, 96, 4096]
+"a variance stays above nothing" = [0.0001, 0.0001]
+owed = [10000]
+
+["kernel/mind/map/estimate.h"]
+"counts and sizes, a coin's half, rounding" = [5, 8, 12, 16, 32, 64, 64, 2048]
+
+["kernel/mind/map/store.cpp"]
+"the file's layout: where its header's numbers lie" = [8]
+
+["kernel/mind/map/store.h"]
+"the file's layout: its header's length, a number's bytes" = [2, 80]
+
+["kernel/mind/map/num.h"]
+"counts and sizes, a coin's half, rounding" = [24]
+"pi" = [3.141592653589793]
+
+["kernel/mind/map/stages.cpp"]
+"counts and sizes, a coin's half, rounding" = [3]
+"a quarter turn: past it he is on his back" = [90, 90]
+
 ["kernel/mind/measure/measure.cpp"]
 "counts and sizes of the script, POSE's largest attitude" = [480, 480, 1000000]
 owed = [25]
@@ -376,6 +406,7 @@ owed = [1.5]
 
 ["kernel/mind/record/recorder.cpp"]
 "the recorder's format, sizes and times, and an older recording's words" = [0.5, 0.5, 0.5, 0.5, 254, 32767, 32767, 65534, 1000000, 5000000]
+"how the RAM's ring is shared, in eighths" = [4]
 
 ["kernel/mind/record/recorder.h"]
 "the recorder's format, sizes and times, and an older recording's words" = [256]
@@ -423,6 +454,9 @@ owed = [0.6, 0.8]
 ["kernel/mind/sound/sound.h"]
 "the sound output's format and sizes" = [15, 256]
 
+["kernel/mind/state/around.h"]
+"the sizes of its tables, and an enum's values" = [2, 2, 3, 3, 4, 32, 128, 512]
+
 ["kernel/mind/state/board_head.cpp"]
 "enumerators, joints' indices, sizes" = [8]
 
@@ -447,6 +481,9 @@ owed = [2]
 
 ["kernel/mind/state/sensed.cpp"]
 "enumerators, joints' indices, sizes" = [5]
+
+["kernel/mind/state/view.cpp"]
+"pi, and rounds enough for the last digit" = [1.5707963267948966, 12]
 
 ["kernel/mind/stream/ledger.h"]
 "sizes, how often times are told" = [1000000]
@@ -484,17 +521,37 @@ owed = [2]
 ["kernel/mind/util/str.h"]
 "formatting, sizes, a warning's rate" = [8]
 
+["kernel/mind/vision/follow.cpp"]
+"a byte's and a word's largest value, bits" = [8, 255, 255, 255, 255, 255]
+"the largest a record's 16 bits hold" = [32767, 32767]
+
+["kernel/mind/vision/follow.h"]
+"the sizes of what it keeps" = [12]
+
+["kernel/mind/vision/match.h"]
+"whole-number arithmetic, a square root's digits, sizes" = [8, 16, 20, 24, 31, 200, 256, 256, 1024, 16384]
+
+["kernel/mind/vision/points.cpp"]
+"pi, rounding, a word's largest value" = [0.5, 2, 2, 3.141592653589793, 65535]
+
+["kernel/mind/vision/points.h"]
+"the sizes of what it works in" = [16, 24, 32]
+
 ["kernel/mind/vision/self_motion.cpp"]
-"the pictures' sizes, the cost's scale, whole-number arithmetic" = [0.5, 2, 2, 4, 8, 16, 24, 25, 31, 64, 100, 100, 200, 255, 256, 1024, 1144, 16384, 16384, 65535]
+"the pictures' sizes, the cost's scale, whole-number arithmetic" = [0.5, 2, 2, 4, 25, 64, 100, 100, 255, 1144, 16384, 65535]
 
 ["kernel/mind/vision/self_motion.h"]
-"the pictures' sizes, the cost's scale, whole-number arithmetic" = [2, 2, 2, 2, 2, 30, 40, 255, 256, 256]
+"the pictures' sizes, the cost's scale, whole-number arithmetic" = [2, 2, 2, 2, 2, 30, 40, 255, 255, 256]
 
 ["kernel/mind/vision/stages.h"]
-"the pictures' sizes, the cost's scale, whole-number arithmetic" = [4]
+"the pictures' sizes, the cost's scale, whole-number arithmetic" = [2, 4]
 
 ["kernel/mind/vision/tracks.h"]
-"the pictures' sizes, the cost's scale, whole-number arithmetic" = [2, 3, 160]
+"the most tracks there are, and an enum's values" = [2, 3, 160]
+"the looks said in a picture at most, and a look's bytes" = [8, 32]
+
+["kernel/mind/vision/working.h"]
+"the working picture's size: half the sensor's frame" = [240, 320]
 
 ["kernel/mind/watch/records.cpp"]
 "sizes, a type's largest value" = [32767, 32767]
@@ -546,7 +603,7 @@ owed = [90]
 "the laptop's own waits for the network, and the secure channel's sizes" = [32]
 
 ["mind/kilo/hostlink.py"]
-"the laptop's own waits for the network, and the secure channel's sizes" = [0.2, 0.2, 0.2, 0.2, 0.2, 2, 2, 2, 3, 3, 5, 5, 20, 30, 32, 60, 64, 120, 120, 256, 256, 65536, 4294967295]
+"the laptop's own waits for the network, and the secure channel's sizes" = [0.2, 0.2, 0.2, 0.2, 0.2, 2, 2, 2, 2, 3, 3, 5, 5, 20, 30, 32, 60, 64, 120, 120, 256, 256, 65536, 4294967295]
 
 ["mind/kilo/hostsecure.py"]
 "the laptop's own waits for the network, and the secure channel's sizes" = [16, 32, 48]
@@ -565,6 +622,9 @@ owed = [90]
 
 ["mind/kilo/logs/card.py"]
 "units, sizes of a printed report, figures' looks, an older recording's codes, how near in time two records are one thing" = [40, 110]
+
+["mind/kilo/logs/corners.py"]
+"the picture's size, a table's, a circle's halves" = [0.5, 1.5, 240, 320, 1024]
 
 ["mind/kilo/logs/decode.py"]
 "units, sizes of a printed report, figures' looks, an older recording's codes, how near in time two records are one thing" = [0.3, 16, 20, 500000]
@@ -586,6 +646,9 @@ owed = [90]
 
 ["mind/kilo/logs/lowpack.py"]
 "units, sizes of a printed report, figures' looks, an older recording's codes, how near in time two records are one thing" = [0.2, 1000]
+
+["mind/kilo/logs/pictures.py"]
+"a word's largest value: not known" = [65535]
 
 ["mind/kilo/logs/proto2.py"]
 "units, sizes of a printed report, figures' looks, an older recording's codes, how near in time two records are one thing" = [3, 4, 6, 11, 17, 255]

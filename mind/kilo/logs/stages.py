@@ -22,6 +22,7 @@ import dataclasses
 import json
 import sys
 from collections import Counter
+from pathlib import Path
 from typing import Any, Iterable, Iterator
 
 import numpy as np
@@ -44,6 +45,13 @@ STRUCTS = {**{k: c for k, (c, _) in P.RECORDS.items()}, R.PLAN: P.WalkPlan}  # w
 CHECKS = (R.BOARD_CLOCK, R.SETTLED, R.HARD_LANDING, R.TILT_EXPECTED, R.TILT_RESIDUAL, R.JOINTS_EXPECTED, R.JOINTS_RESIDUAL, R.SIGHT_EXPECTED, R.SIGHT_RESIDUAL)
 SIGHT = CHECKS[-2:]
 TOUCH = (R.TOUCH_EXPECTED, R.TOUCH_RESIDUAL, R.PERCEPT)
+# where he is and the map: what the estimator's two stages make (kernel/mind/map/), and its file's word
+MAP = (R.WHERE, R.SEEN_RESIDUAL, R.STEP_RESIDUAL, R.HEADING_RESIDUAL, R.RANGE_MAP_RESIDUAL, R.KEYFRAME, R.LANDMARK, R.FOUND, R.MAP_ADJUSTED, R.MOVING, R.MAP_FILE)
+
+
+def of_the_estimator(kind: int, p: bytes) -> bool:
+    """Whether a record is one the estimator's worker makes (that the card took the map is the loop's to say)."""
+    return kind in MAP and not (kind == R.MAP_FILE and P.RecMapFile.unpack(p).event in (P.MapFileEvent.SAVED, P.MapFileEvent.SAVE_FAILED))
 
 
 def records(rec: recording.Recording, made: bool = False) -> Iterator[tuple[int, int, bytes]]:
@@ -57,7 +65,8 @@ def records(rec: recording.Recording, made: bool = False) -> Iterator[tuple[int,
 
 def replay(recs: Iterable[tuple[int, int, bytes]], numbers: dict[str, float] | None = None,
            felt: list[dict[str, Any]] | None = None, owner: Any | None = None,
-           touched: list[tuple[int, int, bytes]] | None = None) -> Iterator[
+           touched: list[tuple[int, int, bytes]] | None = None, mapped: list[tuple[int, int, bytes]] | None = None,
+           map_file: bytes = b"") -> Iterator[
         tuple[int | None, int, bytes, Any | None, dict[int, bytes] | None]]:
     """The records, each with what the stages say after it (a kc_stages_says, the same one each time; None before the
     first reading), and the records the stages make of it by kind: MOTION and BLOCKS for one that makes a reduced picture
@@ -67,11 +76,14 @@ def replay(recs: Iterable[tuple[int, int, bytes]], numbers: dict[str, float] | N
     TELEMETRY is run when the next frame or belief comes (what was asked follows it), the last one at the end, after
     the last record: kind None. felt: takes what the mind's detectors felt and saw (each a kc_percept as a dict); owner:
     a kc_owner, who has the body after each record; touched: takes the records of the loop of touch (kind, t_us, payload):
-    TOUCH_EXPECTED at each reading, TOUCH_RESIDUAL when its second is full, each PERCEPT."""
+    TOUCH_EXPECTED at each reading, TOUCH_RESIDUAL when its second is full, each PERCEPT; mapped: takes the records of
+    the estimator of where he is (kind, t_us, payload: MAP), run from the TRACKS and the body's streams as the recording
+    says he ran it (kernel/host/core/mapped.h), begun with map_file, the map the card had at the start (none: without)."""
     so = core.lib()
     run = core.with_numbers(numbers, so.kc_replay_new)
     says, any_, t = core.struct("kc_stages_says")(), False, 0
     sight = [(k, C.create_string_buffer(P.RECORDS[k][0].SIZE)) for k in (R.MOTION, R.BLOCKS)]
+    tracked = [(k, C.create_string_buffer(P.RECORDS[k][0].SIZE)) for k in (R.POINTS, R.TRACKS, R.TRACKS_RESIDUAL)]
     watch = [(k, C.create_string_buffer(P.RECORDS[k][0].SIZE)) for k in WATCH]
     walk = [(k, C.create_string_buffer(STRUCTS[k].SIZE)) for k in WALK]
     check, size = C.create_string_buffer(64), C.c_int()
@@ -86,13 +98,23 @@ def replay(recs: Iterable[tuple[int, int, bytes]], numbers: dict[str, float] | N
                 one = P.RECORDS[k][0].SIZE
                 touched.extend((int(k), t, b.raw[i * one:(i + 1) * one]) for i in range(many))
 
+    def placed() -> None:
+        k = 0
+        while mapped is not None and (kind_ := so.kc_replay_mapped(run, k, check, len(check), C.byref(size))):
+            mapped.append((kind_, t, check.raw[:size.value]))
+            k += 1
+
     try:
+        if mapped is not None and not so.kc_replay_maps(run, map_file, len(map_file)):
+            raise ValueError("the map given is none he would load")
         for kind, t, p in recs:
             any_ = bool(so.kc_replay_feed(run, int(kind), t, p, len(p), C.byref(says))) or any_
             feel()
+            placed()
             if owner is not None:
                 so.kc_replay_owner(run, C.byref(owner))
             made = (sight if so.kc_replay_moved(run, *(b for _, b in sight)) else
+                    tracked if so.kc_replay_tracked(run, *(b for _, b in tracked)) else
                     watch if so.kc_replay_watched(run, *(b for _, b in watch)) else ())
             if not made and (there := so.kc_replay_walked(run, *(b for _, b in walk))):
                 made = [x for x, bit in zip(walk, WALK_SAYS) if there & bit]
@@ -103,7 +125,10 @@ def replay(recs: Iterable[tuple[int, int, bytes]], numbers: dict[str, float] | N
             yield kind, t, p, says if any_ else None, recs_made or None
         if so.kc_replay_finish(run, C.byref(says)):
             feel()
+            placed()
             yield None, t, b"", says, None
+        else:
+            placed()
     finally:
         so.kc_replay_free(run)
 
@@ -232,8 +257,9 @@ def watched(recs: Iterable[tuple[int, int, bytes]], numbers: dict[str, float] | 
             yield (t, *(P.RECORDS[k][0].unpack(made[k]) for k in WATCH))
 
 
-def report(data: bytes, numbers: dict[str, float] | None = None) -> dict[str, Any]:
-    out: dict[str, Any] = {"readings": 0, "priors": 0, "records": Counter(), "unlike": [], "times": {}, "pack": {}, "moved": 0, "unwatched": 0, "doubts": Counter()}
+def report(data: bytes, numbers: dict[str, float] | None = None, map_file: bytes = b"") -> dict[str, Any]:
+    out: dict[str, Any] = {"readings": 0, "priors": 0, "records": Counter(), "unlike": [], "times": {}, "pack": {}, "moved": 0, "unwatched": 0, "doubts": Counter(),
+                           "tracked": {"pictures": 0, "tracks": 0, "begun": 0, "dropped": 0, "says": Counter()}, "tracks_recorded": {"pictures": 0, "tracks": 0}}
     at = 0
     seen: dict[tuple[int, int], tuple[int, bytes]] = {}  # (kind, the picture's frame): the record
     made: dict[tuple[int, int], bytes] = {}
@@ -251,6 +277,8 @@ def report(data: bytes, numbers: dict[str, float] | None = None) -> dict[str, An
     out["approaches"], comes = [], None  # what came at him, by the bound he goes by and by the measured one (APPROACH)
     touched: list[tuple[int, int, bytes]] = []
     felt_said: list[tuple[int, int, bytes]] = []
+    mapped: list[tuple[int, int, bytes]] = []
+    mapped_said: list[tuple[int, int, bytes]] = []
 
     def hold(kind: int, when: int, again: bytes | None, said: bytes | None) -> None:
         """A check's record as the stage makes it again and as he recorded it."""
@@ -276,9 +304,11 @@ def report(data: bytes, numbers: dict[str, float] | None = None) -> dict[str, An
                 out["unlike"].append({"t_us": when, "record": R(k).name, "recorded_replayed": _apart(
                     *(P.RECORDS[k][0].unpack(x) if x else None for x in (said.get(k, (0, b""))[1], p)))})
 
-    for kind, t, p, says, again in replay(records(source), numbers, touched=touched):
+    for kind, t, p, says, again in replay(records(source), numbers, touched=touched, mapped=mapped, map_file=map_file):
         if kind in TOUCH:
             felt_said.append((int(kind), t, p))
+        if kind is not None and of_the_estimator(kind, p):
+            mapped_said.append((int(kind), t, p))
         if kind == R.EXPECTED:
             watch = again or {}
             out["unwatched"] += again is None  # its PATH, its tick or its reading is not there
@@ -294,6 +324,18 @@ def report(data: bytes, numbers: dict[str, float] | None = None) -> dict[str, An
             made[R.MOTION, m.seq], made[R.BLOCKS, m.seq] = again[R.MOTION], again[R.BLOCKS]
             out["moved"] += 1
             out["doubts"][P.MotionDoubt(m.doubt).name if m.quality == 0 else "used"] += 1
+        elif again is not None and R.TRACKS in again:
+            # (the tracks of a recording begin where its first whole picture is, his own where he began: counted, not held
+            # one to one)
+            tr, said_tr = P.RecTracks.unpack(again[R.TRACKS]), out["tracked"]
+            said_tr["pictures"] += 1
+            said_tr["tracks"] += tr.n
+            said_tr["begun"] += tr.begun
+            said_tr["dropped"] += tr.dropped
+            said_tr["says"][P.TracksSay(tr.say).name] += 1
+        if kind == R.TRACKS:
+            out["tracks_recorded"]["pictures"] += 1
+            out["tracks_recorded"]["tracks"] += P.RecTracks.unpack(p).n
         if kind == R.SWAY:
             sway = p
         for k in CHECKS:
@@ -384,6 +426,7 @@ def report(data: bytes, numbers: dict[str, float] | None = None) -> dict[str, An
         out["records"][P.WalkRecord(kind).name] += 1
         if p != again:
             out["unlike"].append({"t_us": t, "record": P.WalkRecord(kind).name, "recorded_replayed": _apart(a, b)})
+    _mapped(out, mapped_said, [m for m in mapped if of_the_estimator(m[0], m[2])], bool(map_file))
     _touches(out, felt_said, touched, must)
     out["owner"] = who = owners(source)
     out["records"]["ACTIVITY"] = who["activities"]
@@ -391,6 +434,27 @@ def report(data: bytes, numbers: dict[str, float] | None = None) -> dict[str, An
     if who["turns"] and who["whole"]:  # (else what he was told is made up of other records: said by itself)
         out["unlike"] += who["unlike"] + who["ruled"]
     return out
+
+
+def _mapped(out: dict[str, Any], said: list[tuple[int, int, bytes]], again: list[tuple[int, int, bytes]], given: bool) -> None:
+    """Where he is and the map as he recorded them against the same made again from the recording's TRACKS and the body's
+    streams: the estimator's records, one after another in the order it made them. A boot that began with the card's
+    map gives the same only when it is gone over with that map (given); without it the two are counted and not held
+    against each other."""
+    began = next((P.RecMapFile.unpack(p).event for k, _, p in said if k == R.MAP_FILE), None)
+    out["map"] = m = {"recorded": len(said), "again": len(again), "began": P.MapFileEvent(began).name if began is not None else None,
+                      "held": began != P.MapFileEvent.LOADED or given, "unlike": 0}
+    if not said or not m["held"]:
+        return
+    for (k, t, p), (k2, _, p2) in zip(said, again):
+        out["records"][R(k).name] += 1
+        if (k, p) != (k2, p2):
+            m["unlike"] += 1
+            a, b = P.RECORDS[k][0].unpack(p), P.RECORDS[k2][0].unpack(p2)
+            out["unlike"].append({"t_us": t, "record": R(k).name, "recorded_replayed": _apart(a, b) if k == k2 else {"record": (R(k).name, R(k2).name)}})
+    if len(said) != len(again):
+        out["unlike"].append({"t_us": said[min(len(said), len(again)) - 1][1] if again else said[0][1], "record": "WHERE",
+                              "recorded_replayed": {"records": (len(said), len(again))}})
 
 
 def _touches(out: dict[str, Any], said: list[tuple[int, int, bytes]], again: list[tuple[int, int, bytes]], whole: bool) -> None:
@@ -430,7 +494,7 @@ def _far(a: Any, b: Any) -> bool:
 
 def _apart(a: Any, b: Any) -> dict[str, tuple[Any, Any]]:
     """The fields that differ (a None: no such record)."""
-    return {f: (getattr(a, f, None), getattr(b, f)) for f in b.__dataclass_fields__ if getattr(a, f, None) != getattr(b, f)}
+    return {f: (getattr(a, f, None), getattr(b, f)) for f in b.__dataclass_fields__ if f.islower() and not f.startswith("_") and getattr(a, f, None) != getattr(b, f)}
 
 
 def _words(d: dict[str, tuple[int, int]]) -> str:
@@ -443,7 +507,7 @@ def _words(d: dict[str, tuple[int, int]]) -> str:
 def report_text(r: dict[str, Any], most: int = 20) -> str:
     n = sum(r["records"].values())
     out = [f"readings    {r['readings']} through the stages, {r['priors']} changes of what was asked",
-           f"records     {', '.join(f'{r["records"][k]} {k}' for k in ('POSTURE', 'STILL', 'RANGE', 'APPROACH', 'PACK_STATE', 'PACK_EXPECTED', 'PACK_RESIDUAL', 'POSTURE_ERROR', 'BOARD_DOWN', 'ACTIVITY', 'EXPECTED', 'RESIDUAL', 'JUDGED', 'PLAN', 'SWAY', 'LEAN', 'HEADING', 'GYRO_OFFSET', 'MOTION', 'BLOCKS', *(c.name for c in (*TOUCH, *CHECKS))) if r['records'][k])}: "
+           f"records     {', '.join(f'{r["records"][k]} {k}' for k in ('POSTURE', 'STILL', 'RANGE', 'APPROACH', 'PACK_STATE', 'PACK_EXPECTED', 'PACK_RESIDUAL', 'POSTURE_ERROR', 'BOARD_DOWN', 'ACTIVITY', 'EXPECTED', 'RESIDUAL', 'JUDGED', 'PLAN', 'SWAY', 'LEAN', 'HEADING', 'GYRO_OFFSET', 'MOTION', 'BLOCKS', *(c.name for c in (*TOUCH, *CHECKS, *MAP))) if r['records'][k])}: "
            f"{n - len(r['unlike'])} alike, {len(r['unlike'])} not"]
     if not r["senses"]:
         out.append("no STILL, RANGE   the recording is from before them: worked out here, with none of his own to compare")
@@ -456,6 +520,15 @@ def report_text(r: dict[str, Any], most: int = 20) -> str:
     if r["moved"]:
         out.append(f"pictures    {r['moved']} against the one before: {r['doubts']['used']} motions to be used; not: "
                    + (", ".join(f"{k} {v}" for k, v in r["doubts"].most_common() if k != "used") or "none"))
+    if (tr := r["tracked"])["pictures"]:
+        was = r["tracks_recorded"]
+        out.append(f"tracks      {tr['pictures']} whole pictures through points and follow: {tr['tracks'] / tr['pictures']:.0f} tracks a picture, "
+                   f"{tr['begun']} begun, {tr['dropped']} dropped; said: " + ", ".join(f"{k} {v}" for k, v in tr["says"].most_common())
+                   + (f"; he recorded {was['tracks'] / was['pictures']:.0f} a picture in {was['pictures']}" if was["pictures"] else ""))
+    if (m := r["map"])["recorded"] or m["again"]:
+        out.append(f"where       {m['again']} records of where he is and the map made again from the tracks and the body's streams; he recorded {m['recorded']}"
+                   + (f": {m['unlike']} not alike" if m["held"] and m["recorded"] else "")
+                   + ("" if m["held"] else "; not held against each other: he began with the card's map, which is not given (--map FILE)"))
     if r.get("missing"):
         out.append(f"pictures    not run: {r['missing']}")
     if r["unwatched"]:
@@ -491,7 +564,7 @@ def main(args: argparse.Namespace) -> int:
             data = pictures.rebuild(data, pictures.Store())
         except pictures.Missing as e:
             missing = str(e)
-        r = {**report(data, numbers), "missing": missing}
+        r = {**report(data, numbers, Path(args.map).read_bytes() if args.map else b""), "missing": missing}
     except (OSError, ValueError) as e:
         print(f"stages: {e}", file=sys.stderr)
         return 1

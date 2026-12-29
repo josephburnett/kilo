@@ -95,10 +95,11 @@ int main() {
     fr.stride = fr.width = camera::kWidth;
     fr.height = camera::kHeight;
     static vision::Reduced small;
+    static vision::Working half;
     static vision::Packed raw;
     static const state::Body body(power::MoveTable{nullptr, 0, 7400});
     kilo_rec_picture_t h = {};
-    Stat reduce, pack, part;
+    Stat reduce, halved, pack, part;
     for (int k = 0; k < 500; k++) {
       px[(size_t)k] = (uint16_t)k;
       double a = now_us();
@@ -106,11 +107,16 @@ int main() {
       double b = now_us();
       vision::pack_raw(body, fr, &raw);
       double c = now_us();
+      vision::half(body, fr, &half);
+      halved.add(now_us() - c);
+      c = now_us();
       rec.picture(KILO_WALK_RECORD_RAW, h, raw.data, KILO_HOST_RECORD_PICTURE_PART);
       reduce.add(b - a);
       pack.add(c - b);
       part.add(now_us() - c);
     }
+    std::printf("sight: a working picture %.0f us mean, %.0f us max (budget %u)\n", halved.mean(), halved.max,
+                (unsigned)streams::kBudgetUs[KILO_STAGE_HALF]);
     std::printf("sight: a reduced picture %.0f us mean, %.0f us max (budget %u); a raw one packed %.0f us mean, %.0f us "
                 "max (budget %u); a part of one into the recorder %.1f us mean, %.0f us max\n",
                 reduce.mean(), reduce.max, (unsigned)streams::kBudgetUs[KILO_STAGE_REDUCE], pack.mean(), pack.max,

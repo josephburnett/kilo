@@ -211,6 +211,21 @@ def cmd_maintenance(args: argparse.Namespace, hl: HostLink) -> int:
     return EXIT_OK
 
 
+def cmd_sight(args: argparse.Namespace, hl: HostLink) -> int:
+    """`kilo sight session on|off|status --host IP`."""
+    s = hl.sight_session({"off": 0, "on": 1}.get(args.mode, 2))
+    refused = s.why != P.KeyReason.NONE
+    if args.json:
+        print(json.dumps(P.to_dict(s), indent=2))
+    elif refused:
+        print("no sight session: " + {P.KeyReason.MAINTENANCE: "he is in maintenance (kilo maintenance off)", P.KeyReason.LIMP: "he is limp: no picture is recorded of him lying there",
+                                      P.KeyReason.ASLEEP: "he is asleep"}.get(s.why, "the camera sends no pictures"))
+    else:
+        print(f"sight session ON: every picture is recorded for {s.left_s} s more, {s.pictures} so far" if s.on else
+              f"sight session off; {s.pictures} pictures in the last one")
+    return EXIT_ERR if refused else EXIT_OK
+
+
 def cmd_trick(args: argparse.Namespace, hl: HostLink) -> int:
     """`kilo trick NAME --host IP`: TRICK, the original firmware's tricks."""
     name = args.name.strip()
@@ -1036,9 +1051,29 @@ def _prepare_flash(args: argparse.Namespace) -> int | None:
     return None
 
 
-HOST_COMMANDS = {"status": cmd_status, "posture": cmd_posture, "monitor": cmd_monitor, "log": cmd_log,
+def cmd_map(args: argparse.Namespace, hl: HostLink) -> int:
+    """`kilo map [clear|save|status] --host IP`: what his map holds, and what the card has of it."""
+    m = hl.map({"clear": 1, "save": 2}.get(args.mode, 0))
+    if args.json:
+        print(json.dumps(P.to_dict(m), indent=2))
+        return EXIT_OK
+    F = P.MapStatus
+    if not m.flags & F.RUNS:
+        print("no map: nothing works out where he is")
+        return EXIT_ERR
+    began = {P.MapFileEvent.LOADED: "he began with the card's map", P.MapFileEvent.OTHER_VERSION: "the card's map was of another version: set aside",
+             P.MapFileEvent.DAMAGED: "the card's map was damaged: set aside"}.get(m.began, "the card had no map")
+    where = "not begun yet" if not m.flags & F.BEGUN else "he has not found himself in it since the start" if m.flags & F.ADRIFT else "he is lost in it" if m.flags & F.LOST else "he knows where he is in it"
+    print(f"map: {m.keys} keyframes, {m.landmarks} landmarks; {where}; {began}")
+    print(f"card: saved {m.saves} times in this boot" + (f", {m.saved_bytes} B the last time" if m.saved_bytes else "") + (f"; {m.failed} times the card did not take it" if m.failed else ""))
+    if args.mode == "clear":
+        print("forgotten: he begins a new map where he stands, and the card's file is removed")
+    return EXIT_OK
+
+
+HOST_COMMANDS = {"status": cmd_status, "map": cmd_map, "posture": cmd_posture, "monitor": cmd_monitor, "log": cmd_log,
                  "flash": cmd_flash, "reboot": cmd_reboot, "update": cmd_update, "guard": cmd_guard,
-                 "maintenance": cmd_maintenance,
+                 "maintenance": cmd_maintenance, "sight": cmd_sight,
                  "trick": cmd_trick,
                  **cli_record.HOST_COMMANDS, "power": cli_power.cmd_power, "sound": cli_sound.cmd_sound,
                  "camera": cli_camera.cmd_camera,
