@@ -6272,8 +6272,8 @@
    "files": {
     "card-b54-body-result.txt": 461,
     "card-b54-body.json": 71,
-    "kilo-card-b54.log": 10178,
-    "rec-card-b54.krec": 448460
+    "kilo-card-b54.log": 180001,
+    "rec-card-b54.krec": 20393599
    },
    "boot": 54,
    "mind_build": "d16862ef",
@@ -6316,10 +6316,10 @@
    "protocol": "3.8",
    "started": "2026-12-29T01:06:31Z",
    "started_from": "a laptop's clock at a network fetch during the boot less the mind's uptime then",
-   "duration_s": 76.0,
+   "duration_s": 4342.1,
    "battery_mv": {
     "first": 8247,
-    "last": 8210
+    "last": 7961
    },
    "pack": {
     "lowest": {
@@ -6329,15 +6329,97 @@
      "playing": "at rest"
     },
     "signs": [],
-    "ended": null
+    "ended": {
+     "at_s": 4342.14,
+     "mid_move": false,
+     "playing": "at rest",
+     "true_mv": null,
+     "filtered_mv": null,
+     "last_move": "none",
+     "update": false
+    }
    },
    "moves": [],
-   "partial_to_s": 76.0,
+   "partial_to_s": null,
    "fetched_by": "network",
    "fetched_at": "2026-12-29T01:06:56Z",
    "laptop_clock": {
     "laptop": "2026-12-29T01:06:56Z",
     "uptime_s": 25.0
+   },
+   "notes": "",
+   "observations": []
+  },
+  {
+   "files": {
+    "card-b55-body-result.txt": 461,
+    "card-b55-body.json": 71,
+    "kilo-card-b55.log": 12513,
+    "rec-card-b55.krec": 963924
+   },
+   "boot": 55,
+   "mind_build": "d16862ef",
+   "options": [
+    "BEHAVIOUR=0",
+    "LIGHT_SLEEP=1",
+    "SOUND=1",
+    "MDNS=1",
+    "BOOT_PROBE=1",
+    "PLANNER_BENCH=0"
+   ],
+   "calibration": [
+    -17.0,
+    6.0,
+    -5.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    11.0,
+    -3.0,
+    14.0,
+    2.0,
+    -21.0,
+    7.0,
+    7.0,
+    1.0
+   ],
+   "params": {
+    "read": 19,
+    "off_default": {}
+   },
+   "body": [
+    {
+     "build": "d16862ef",
+     "protocol": "3.8"
+    }
+   ],
+   "protocol": "3.8",
+   "started": "2026-12-29T21:55:59Z",
+   "started_from": "a laptop's clock at a network fetch during the boot less the mind's uptime then",
+   "duration_s": 132.6,
+   "battery_mv": {
+    "first": 8410,
+    "last": 8338
+   },
+   "pack": {
+    "lowest": {
+     "true_mv": 8317,
+     "filtered_mv": 8349,
+     "at_s": 30.03,
+     "playing": "at rest"
+    },
+    "signs": [],
+    "ended": null
+   },
+   "moves": [],
+   "partial_to_s": 132.6,
+   "fetched_by": "network",
+   "fetched_at": "2026-12-29T21:57:20Z",
+   "laptop_clock": {
+    "laptop": "2026-12-29T21:57:20Z",
+    "uptime_s": 80.7
    },
    "notes": "",
    "observations": []
