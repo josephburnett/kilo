@@ -1,6 +1,7 @@
 """The spec's files as one (protocol/py/kilo_spec.py) and what the generator makes of them (protocol/gen.py)."""
 from __future__ import annotations
 
+import copy
 import os
 import re
 import shutil
@@ -140,3 +141,24 @@ def test_a_built_in_number_is_one_there_is_and_no_number_is_left_without_a_way_i
         gen.built_in({**spec, "built_in": {k: v for k, v in spec["built_in"].items() if k != "stages"}})
     with pytest.raises(gen.SpecError, match="on_the_laptop: of no chosen number: loops.eyes.level"):
         gen.on_the_laptop({**spec, "on_the_laptop": {"loops.eyes.level": "x"}})
+
+
+def test_the_board_says_all_that_its_program_takes_from_the_spec():
+    """KILO_BOARD_SPEC is of every name of kilo_protocol.h the board's code uses, so a posture, a limit or a zero that
+    moves makes another board, and a number only the mind reads does not."""
+    spec = gen.load_spec()
+    defined = lambda c: set(re.findall(r"#define (KILO_\w+)", c)) | set(re.findall(r"(?m)^ +(KILO_\w+) = ", c))
+    body = [p for p in (PROTOCOL.parent / "body").rglob("*") if p.suffix in (".cpp", ".h", ".ino") and "test" not in p.parts and "proto" not in p.parts]
+    used = {n for p in body for n in re.findall(r"\bKILO_\w+", p.read_text())}
+    assert len(used) > 100
+    beside = {"KILO_PROTO_MAJOR", "KILO_PROTO_MINOR", "KILO_BOARD_SPEC"}  # (HELLO's own)
+    assert used & defined(gen.gen_c(spec)) - defined(gen.board_part(spec)) == beside
+
+    was = gen.board_spec(spec)
+    for change, moves in ((lambda s: s["postures"][0]["angles"].__setitem__(7, -31), True), (lambda s: s["postures"][0].update(roll_deg=1.5), True),
+                          (lambda s: s["joints"][0].update(hi=119), True), (lambda s: s["model"]["servo"]["czp"].__setitem__(8, 110), True),
+                          (lambda s: s["fall"].update(deg=74), True), (lambda s: s["loops"]["walk"].update(gate_deg=99), False),
+                          (lambda s: s["designs"].update(pee=99), False), (lambda s: s["postures"][0].update(roll_deg=0.5), False)):
+        other = copy.deepcopy(spec)
+        change(other)
+        assert (gen.board_spec(other) != was) == moves

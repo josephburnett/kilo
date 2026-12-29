@@ -293,18 +293,15 @@ def pose_residuals(s: Any, r: learn.Readings, bp: list[Any], boot: int) -> list[
         if h.kind != "posture":
             continue
         name = h.pose.replace(" (by attitude)", "")
-        att = P.POSTURE_ATTITUDE.get(name.lower())   # TELEMETRY pitch (nose down +), roll
-        if (was := P.OLD_POSTURES.get(name.lower())) and boot <= was[2]:
-            att = was[:2]
         ms = [m for t, m in tel if h.t_us <= t <= h.t_us + h.s * 1e6]
-        if att is None or not ms:
+        if h.at_nose_up is None or not ms:
             continue
         t = round(s.uptime_s(h.t_us), 2)
         nose = sum(-m.pitch for m in ms) / A16 / len(ms)
         roll = sum(m.roll for m in ms) / A16 / len(ms)
         w = f"{h.pose} at {t:.0f} s, {h.s:.1f} s held"
-        out.append(Residual(boot, "posture_nose_up", name, w, round(nose + att[0], 2), h.off_nose_up, t))
-        out.append(Residual(boot, "posture_roll", name, w, round(roll - att[1], 2), h.off_roll, t))
+        out.append(Residual(boot, "posture_nose_up", name, w, round(nose - h.at_nose_up, 2), h.off_nose_up, t))
+        out.append(Residual(boot, "posture_roll", name, w, round(roll - h.at_roll, 2), h.off_roll, t))
     return out
 
 

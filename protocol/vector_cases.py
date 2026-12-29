@@ -70,8 +70,7 @@ def frame_cases():
         # Body -> Pi
         ("hello_boot", "HELLO", 0,
          {"proto_major": 3, "proto_minor": 0, "fw_build": 0xDEADBEEF, "reset_cause": 1,
-          "last_alive_tick": 0, "caps": 0x1D, "max_payload": 60, "pose_depth": 5,
-          "joint_count": 11, "reserved": 0, "epoch": 0}, "unsolicited on boot"),
+          "last_alive_tick": 0, "caps": 0x1D, "board_spec": 0x1234ABCD, "epoch": 0}, "unsolicited on boot"),
         ("telemetry", "TELEMETRY", 1,
          {"tick": 51234, "pitch": -35, "roll": 12, "rate_pitch": 160, "rate_roll": -16,
           "rate_yaw": 0, "dist_mm": 312, "batt_mv": 7820, "mode": 3, "owners": 0x11,
@@ -244,7 +243,7 @@ def host_frame_cases():
     Every host message at least once; nested payloads as dicts."""
     tel = {"tick": 51234, "pitch": -35, "roll": 12, "batt_mv": 7820, "mode": 2, "flags": 0x0084, "epoch": 3}
     hello = {"proto_major": 2, "proto_minor": 0, "fw_build": 0x45524F43, "reset_cause": 0,
-             "max_payload": 60, "joint_count": 11, "epoch": 3}
+             "board_spec": 0x1234ABCD, "epoch": 3}
     link = {"frames_rx": 1200, "frames_tx": 340, "bytes_rx": 52000, "bytes_tx": 4100, "heartbeats": 30}
     event = {"code": 13, "arg": 0x100A, "tick": 51000, "epoch": 3}
     return [

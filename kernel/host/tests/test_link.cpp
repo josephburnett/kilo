@@ -131,12 +131,13 @@ void test_hello_good() {
   CHECK(r.link.stats().frames_rx == 2 && r.link.stats().decode_error_total() == 0);
 }
 
-void test_hello_of_another_protocol(uint8_t major, uint8_t minor) {
+// A board of another protocol, or whose program is built from another spec (its postures, say): never driven.
+void test_hello_of_another_board(uint8_t major, uint8_t minor, uint32_t spec = KILO_BOARD_SPEC) {
   Rig r;
   r.link.connect();
   r.step();
   kilo_hello_t h = body_hello(0);
-  h.proto_major = major, h.proto_minor = minor;
+  h.proto_major = major, h.proto_minor = minor, h.board_spec = spec;
   r.serial.feed_hello(1, h);
   r.step();
   CHECK(r.link.state().proto_ok == 0);
@@ -624,9 +625,10 @@ void test_uart_errors() {
 int main() {
   test_uart_errors();
   test_hello_good();
-  test_hello_of_another_protocol(KILO_PROTO_MAJOR - 1, KILO_PROTO_MINOR);
-  test_hello_of_another_protocol(KILO_PROTO_MAJOR, KILO_PROTO_MINOR - 1);
-  test_hello_of_another_protocol(KILO_PROTO_MAJOR, KILO_PROTO_MINOR + 1);
+  test_hello_of_another_board(KILO_PROTO_MAJOR - 1, KILO_PROTO_MINOR);
+  test_hello_of_another_board(KILO_PROTO_MAJOR, KILO_PROTO_MINOR - 1);
+  test_hello_of_another_board(KILO_PROTO_MAJOR, KILO_PROTO_MINOR + 1);
+  test_hello_of_another_board(KILO_PROTO_MAJOR, KILO_PROTO_MINOR, KILO_BOARD_SPEC ^ 1);
   test_decode_errors();
   test_what_loop_says_of_the_link();
   test_epoch_change_clears_motion_goals();

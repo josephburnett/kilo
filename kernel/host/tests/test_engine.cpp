@@ -9,6 +9,7 @@
 // bends the strides against a turn, within its bounds. How well the
 // walks rock and predict is the simulator's (mind/tests/walksim.py), not
 // this file's.
+#include <algorithm>
 #include <cmath>
 #include <cstdio>
 #include <cstring>
@@ -731,6 +732,50 @@ void test_the_trot_lands_by_the_sway() {
     }
 }
 
+// Where the pair of the left front foot came down each time in these ticks, ahead of half its stride (mm).
+std::vector<double> landings(Solver& s, Swaying& w, int ticks) {
+  std::vector<double> at;
+  bool up = false;
+  for (int t = 0; t < ticks; t++) {
+    w.next();
+    const bool down = s.last().support >> LF & 1;
+    if (up && down) at.push_back((double)(s.foot_x(LF) - s.strides()[0] / 2));
+    up = !down;
+  }
+  return at;
+}
+
+// What asks for a landing past the bound (his weight 15 mm further ahead, or 25 back) has him land at the bound, which the
+// planner's count says, and no further asking is kept: with his weight back where the model has it he lands within a few
+// steps where he did before.
+void test_the_trot_comes_back_from_its_bound() {
+  for (const int ahead : {15, -25}) {
+    static BodyModel m = kBody;
+    m = kBody;
+    static Solver s;
+    s = Solver(m);
+    s.start(*find_gait("trot"), Direction::Forward, 144, 0);
+    Swaying w(s);
+    const double before = landings(s, w, 400).back();
+    const uint32_t none = s.stats().at_bound;
+    m.com_dx_mm = kBody.com_dx_mm + (real)ahead;
+    const double pushed = landings(s, w, 600).back();
+    const uint32_t bound = s.stats().at_bound;
+    m.com_dx_mm = kBody.com_dx_mm;
+    const std::vector<double> after = landings(s, w, 400);
+    CHECK(s.stats().at_bound - bound <= 1);  // (nothing holds him there)
+    const double past = (double)kBody.walk.trot_land_past_mm, half = (double)s.strides()[0] / 2;
+    std::printf("engine: the trot's landing %.1f, his weight %+d mm %.1f, back %.1f %.1f .. %.1f; %u at the bound\n", before, ahead, pushed,
+                after[0], after[3], after.back(), (unsigned)(bound - none));
+    CHECKF(none == 0 && bound > 5, "%u and %u pairs at the bound", (unsigned)none, (unsigned)bound);
+    CHECKF(std::fabs(pushed - (ahead > 0 ? past : -half - past)) < 0.3, "pushed %+d mm he lands at %.1f", ahead, pushed);
+    // (from step to step he lands within a millimetre and a half of where he rocks least)
+    CHECKF(after.size() > 12 && *std::max_element(after.begin() + 6, after.end()) - before < 2.5 &&
+               before - *std::min_element(after.begin() + 6, after.end()) < 2.5,
+           "back at %.1f, before %.1f", after.back(), before);
+  }
+}
+
 // The sway (engine/sway.h): stopped on four feet he stands as the feet do, level on what the sensor reads; the trot, whose
 // feet say nothing of it, takes him onto two of them on every pair; and a turn asked is the model's share of the wheels'.
 void test_the_sway() {
@@ -1049,6 +1094,7 @@ int main() {
       CASE(test_the_trim_keeps_the_speed),
       CASE(test_the_odometry),
       CASE(test_the_trot_lands_by_the_sway),
+      CASE(test_the_trot_comes_back_from_its_bound),
       CASE(test_the_sway),
       CASE(test_the_levels_are_honest),
   });

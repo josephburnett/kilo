@@ -44,6 +44,16 @@ static real trot_land(const BodyModel& m, real s, real shift) {
   return s >= 0 ? clamp(at, -past, half + past) : clamp(at, half - past, past);
 }
 
+// The shifts past which trot_land moves neither side's landing any further.
+static void trot_shifts(const BodyModel& m, const real s[2], real* lo, real* hi) {
+  *lo = *hi = 0;
+  for (int side = 0; side < 2; side++) {
+    const real past = m.walk.trot_land_past_mm, over = past + m_fabs(s[side]) / 2;  // back over half the stride, and past the shoulder
+    *lo = m_min(*lo, s[side] >= 0 ? -over : -past);
+    *hi = m_max(*hi, s[side] >= 0 ? past : over);
+  }
+}
+
 static real lift_at(real h, int j, int w) { return h * ((real)1.0 - m_cos(2 * kPi * (real)j / (real)w)) / 2; }
 
 // ---- the legs' kinematics: one tick of the clock, the swings and the slide ---------------------
@@ -152,7 +162,7 @@ void Solver::start(const Gait& g, Direction d, real speed_mm_s, uint32_t tick, r
   for (int k = 0; k < kHorizon; k++) path_dx_[k] = path_roll_[k] = 0;
   dx_ = roll_ = dx_prev_ = roll_prev_ = 0;
   has_last_ = false;
-  stats_ = {0, 0, 0, m_inf()};
+  stats_ = {0, 0, 0, m_inf(), 0};
   apply_timing();
   k_.stance = stance_tgt_;
   begin_gait();
@@ -294,11 +304,16 @@ bool Solver::home() const {
 // Where the pair that lifts now (w ticks of swing) is to land, ahead of half a stride: where he rocks least while it carries him.
 // How he sways from now on is followed on the one prediction of it (engine/sway.h) with two landings, trot_land_try_mm either
 // side of the last; his roll goes with the landing as good as in a line, so the two say where its squares are the least, from
-// the pair's touchdown to the next pair's, both as the servos answer them. trot_land_share of the way there is taken each step.
-real Solver::trot_shift(int w, const Sway* now) const {
+// the pair's touchdown to the next pair's, both as the servos answer them. trot_land_share of the way there is taken each step,
+// and the shift goes no further than a landing does (trot_shifts): asked for more, it stays there (stats().at_bound), and is
+// back as soon as the sway asks for less.
+real Solver::trot_shift(int w, const Sway* now) {
   constexpr int kMost = Sway::kMostAhead;
   const auto& n = model_->walk;
-  const real at[2] = {k_.shift - n.trot_land_try_mm, k_.shift + n.trot_land_try_mm};
+  real lo, hi;
+  trot_shifts(*model_, s_tgt_, &lo, &hi);
+  const real last = clamp(k_.shift, lo, hi);  // (the strides may be others since)
+  const real at[2] = {m_max(lo, last - n.trot_land_try_mm), m_min(hi, last + n.trot_land_try_mm)};
   const int answered = round_i(lag_) + round_i(model_->servo_tau_ms / kTickMs);
   const int from = w + 1 + answered, to = m_min(2 * (w + 1) + answered, kMost);
   real roll[2][kMost];
@@ -333,9 +348,11 @@ real Solver::trot_shift(int w, const Sway* now) const {
     num += mean * d;
     den += d * d;
   }
-  if (den <= 0) return k_.shift;
-  const real off = (at[0] - at[1]) * num / den;  // from the last landing to the best
-  return k_.shift + n.trot_land_share * clamp(off, -n.trot_land_past_mm, n.trot_land_past_mm);
+  if (den <= (real)1e-6) return last;  // (the two rock him alike: they say nothing of a better one)
+  const real off = (at[0] + at[1]) / 2 + (at[0] - at[1]) * num / den - last;  // from the last landing to the best
+  const real next = last + n.trot_land_share * clamp(off, -n.trot_land_past_mm, n.trot_land_past_mm);
+  if (next < lo || next > hi) stats_.at_bound++;
+  return clamp(next, lo, hi);
 }
 
 // A w-tick swing from where the foot is to `to` turns no joint more than trot_joint_deg_per_tick.

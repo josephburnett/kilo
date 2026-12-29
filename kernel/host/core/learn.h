@@ -206,7 +206,7 @@ struct kl_hold {
   char pose[64], kind[12];
   int64_t t_us;
   int32_t n, as_asked;
-  double s, corr_nose_up, corr_roll, nose_up, roll, off_nose_up, off_roll;
+  double s, corr_nose_up, corr_roll, nose_up, roll, off_nose_up, off_roll, at_nose_up, at_roll;
 };
 struct kl_lasting {
   double mean, sd;

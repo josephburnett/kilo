@@ -13,7 +13,7 @@ struct Tape {
   std::vector<uint8_t> mem = std::vector<uint8_t>(32 * record::kBlockBytes);
   record::FlightStore f;
   explicit Tape(uint16_t format = 0, uint16_t body = 0, uint32_t boot = 7) {  // 0: a mind from before START
-    const kilo_rec_start_t s = {1000000, 0, format, body};
+    const kilo_rec_start_t s = {1000000, 0, format, body, 0};
     f.attach(mem.data(), (uint32_t)mem.size(), format != 0 ? &s : nullptr);
     f.set_boot(boot);
   }

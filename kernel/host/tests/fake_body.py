@@ -29,6 +29,7 @@ def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument("--silent", action="store_true")
     ap.add_argument("--proto-major", type=int, default=P.PROTO_MAJOR)
+    ap.add_argument("--board-spec", type=lambda x: int(x, 0), default=P.BOARD_SPEC)
     args = ap.parse_args()
     master, slave = os.openpty()
     tty.setraw(master)
@@ -46,8 +47,7 @@ def main() -> int:
         for f in dec.feed(data):
             if isinstance(f, C.Frame) and f.type == P.MsgId.HELLO_REQ:
                 hello = P.Hello(proto_major=args.proto_major, proto_minor=P.PROTO_MINOR, fw_build=0x46414B45,  # "FAKE"
-                                reset_cause=P.ResetCause.COLD, max_payload=P.MAX_PAYLOAD,
-                                joint_count=P.JOINT_COUNT)
+                                reset_cause=P.ResetCause.COLD, board_spec=args.board_spec)
                 out += C.build_frame(P.MsgId.HELLO, seq & 0xFF, hello.pack())
                 seq += 1
         if time.monotonic() >= next_telemetry:

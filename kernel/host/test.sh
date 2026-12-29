@@ -7,7 +7,7 @@
 #   test_*        the C++ unit tests (sanitizers); test_record's recordings are then read by the laptop's reader;
 #   generated     the Noise layer's known answers are current;
 #   the rest      kilo-mind-host, the mind as a program, against the virtual body (the real body core), a silent
-#                 body, a protocol-1 body, a fake optiboot, and the laptop's `kilo` commands against it;
+#                 body, a body of another program, a fake optiboot, and the laptop's `kilo` commands against it;
 #   bench         last and alone: the engine's cost per tick on this machine.
 #
 # Time: the program and its body share one simulated clock (body_port.h, mind/kilo/vbody/lockstep.py), so a run
@@ -268,14 +268,19 @@ EOF
     pty_run silent 1 "$PYTHON" "$HERE/tests/fake_body.py" --silent
     [ "$status" -eq 1 ] || { cat silent.mind.log; fail "exit status $status, want 1"; }
     recorded silent.blocks <<< 'check(not [f for f in Run(sys.argv[1]).s.frames if f.direction == "rx"], "a silent body was heard")'
-    # a protocol-1 body: exit 2, refusing to drive
-    pty_run proto1 2 "$PYTHON" "$HERE/tests/fake_body.py" --proto-major 1
-    [ "$status" -eq 2 ] || { cat proto1.mind.log; fail "exit status $status, want 2"; }
-    recorded proto1.blocks <<'EOF'
+    # a body of protocol 1, and one built from another spec: exit 2, refusing to drive
+    local other
+    for other in "--proto-major 1" "--board-spec 1"; do
+        pty_run other 2 "$PYTHON" "$HERE/tests/fake_body.py" $other
+        [ "$status" -eq 2 ] || { cat other.mind.log; fail "$other: exit status $status, want 2"; }
+        recorded other.blocks <<'EOF'
 r = Run(sys.argv[1])
-check([h.proto_major for h in r.body_sent(P.Hello)] == [1], "its HELLO")
-check(not r.mind_sent(P.SetPosture) and not r.mind_sent(P.Pose), "a body of another protocol was driven")
+own = [s["board_spec"] for s in r.some("START")]
+check(all(1 in (h.proto_major, h.board_spec) and h.board_spec != 0 for h in r.body_sent(P.Hello)) and r.body_sent(P.Hello), "its HELLO")
+check(set(own) == {P.BOARD_SPEC}, f"what the mind says it is built from: {own}")
+check(not r.mind_sent(P.SetPosture) and not r.mind_sent(P.Pose), "a body of another program was driven")
 EOF
+    done
 }
 
 # ---- the laptop interface: kilo --host against kilo-mind-host --listen ----------------------------------------

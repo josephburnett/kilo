@@ -303,10 +303,12 @@ def test_status_reads_the_card(setup, tmp_path, capsys, monkeypatch):
     ({"outcome": "same", "why": "", "error": "NONE"}, None, "match"),
     ({"outcome": "refused", "why": "6.4 V", "next boot": "checked again: charge the battery first"}, "6.4 V", "charge"),
     (None, None, "match")])
-def test_why_he_is_not_driven(result, why, cure):
+@pytest.mark.parametrize("older, differs", [(1, "protocol"), (0, "model")])
+def test_why_he_is_not_driven(result, why, cure, older, differs):
     """What `kilo status` and `kilo update` say of a board his mind does not drive is one judgement."""
     st = P.HostStatus(state=int(P.HostState.HAS_HELLO), proto_ok=0)
-    assert cli_host.undriven(st, result) == {"why": why, "cure": cure, "error": (result or {}).get("error")}
+    st.hello.proto_major, st.hello.proto_minor = P.PROTO_MAJOR, P.PROTO_MINOR - older
+    assert cli_host.undriven(st, result) == {"differs": differs, "why": why, "cure": cure, "error": (result or {}).get("error")}
     st.proto_ok = 1
     assert cli_host.undriven(st, result) is None
     assert cli_host.undriven(P.HostStatus(state=0, proto_ok=-1), result) is None  # no HELLO: nothing known of its protocol

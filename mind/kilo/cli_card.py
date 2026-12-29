@@ -616,7 +616,7 @@ OLD_NEXT_BOOT = (("nothing to do", "nothing"), ("checked again: charge the batte
 def cure(r: dict[str, str] | None) -> str | None:
     """What puts right what the boot flash check found, by its outcome and error (enum flash_error): "nothing",
     "charge" him, "write" the card again (the image on it is damaged, or it failed), "match" (the board and the mind
-    need software of one protocol), "again" (it looks again by itself at the next start). None: the file does not say."""
+    need software of one spec), "again" (it looks again by itself at the next start). None: the file does not say."""
     if r is None:
         return None
     if "next boot" in r:

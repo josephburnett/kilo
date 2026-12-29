@@ -270,13 +270,14 @@ name = "stance"
 pitch_deg = 2.3
 roll_deg = 0.5
 
-# A posture as the board held it before its row above changed: what the recordings up to last_boot are read with. Nothing on
-# Kilo reads it. REST: both front knees asked for -45, the left one ending at -32.3, so that he lay on three feet, rolled.
+# A posture as the board held it before its row above changed: what is read of a board whose protocol (its HELLO in the
+# recording) is under `until`, the protocol from which it holds the row above. A row that changes moves the protocol, so the
+# recording says it, whatever boot it is of. Nothing on Kilo reads it. REST: both front knees asked for -45, the left one ending at -32.3, so that he lay on three feet, rolled.
 [[old_postures]]
 name = "rest"
 pitch_deg = 2.3
 roll_deg = -7.8
-last_boot = 54
+until = "3.9"
 
 # Joint limits, whole degrees in the joint (OpenCat) convention, by
 # legacy joint id 0..15 (every id, in order; from the legacy src/OpenCat.h angleLimit[], git history).

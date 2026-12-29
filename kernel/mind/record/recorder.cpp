@@ -90,7 +90,7 @@ Recorder::Recorder(Clock& clock, const SerialLink& link) : clock_(clock), link_(
 
 void Recorder::attach(uint8_t* storage, uint32_t bytes, uint32_t mind_build, uint64_t start_us) {
   mind_build_ = mind_build;
-  const kilo_rec_start_t s = {(uint32_t)start_us, (uint32_t)(start_us >> 32), KILO_HOST_WALK_FORMAT, KILO_BODY};
+  const kilo_rec_start_t s = {(uint32_t)start_us, (uint32_t)(start_us >> 32), KILO_HOST_WALK_FORMAT, KILO_BODY, KILO_BOARD_SPEC};
   flight_.attach(storage, bytes, &s);
 }
 
@@ -791,13 +791,14 @@ void Recorder::on_walk_tick(const engine::Walker& w, const engine::TickPlan& tp,
   const kilo_walk_plan_t p = engine::plan_record(tp, sent);
   flight_.append(KILO_WALK_RECORD_PLAN, now, &p, sizeof p);
   const engine::SolverStats& s = w.solver().stats();
-  if (s.holds != last_.holds || s.catches != last_.catches || s.waits != last_.waits) {
+  if (s.holds != last_.holds || s.catches != last_.catches || s.waits != last_.waits || s.at_bound != last_.at_bound) {
     kilo_walk_planner_t q;
     q.tick = tp.tick;
     q.holds = s.holds;
     q.catches = s.catches;
     q.waits = s.waits;
     q.min_margin = mm10(s.min_margin);
+    q.at_bound = s.at_bound;
     flight_.append(KILO_WALK_RECORD_PLANNER, now, &q, sizeof q);
     last_ = s;
   }

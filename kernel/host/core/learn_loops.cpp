@@ -21,6 +21,7 @@ struct Residuals {
 Residuals left_over(const recording::Recording& r) {
   Residuals out;
   const std::vector<recording::Span> serviced = recording::maintenance(r);
+  const BoardPostures postures(r);
   over_records(r, [&](const Replay& over, bool reading) {
     const Replay::Checked& c = over.checked();
     if (c.clock != nullptr && c.clock->due) out.add("board late", c.clock->record().late_max_us / 1000.0);
@@ -37,9 +38,9 @@ Residuals left_over(const recording::Recording& r) {
     const kilo_rec_posture_error_t e = state::posture_error_record(over.reading(), over.sensed());
     // (the posture he is in and his servos hold: limp he lies as he fell)
     if (e.against == (uint8_t)over.sensed().is() && over.sensed().upright() && (over.reading().t.flags & KILO_TELEMETRY_FLAGS_SERVOS_POWERED) != 0) {
-      // (against the attitude the posture had in that boot)
+      // (against the attitude his board held the posture at)
       double pitch = 0, roll = 0;
-      attitude_in(r.boot(), over.sensed().where(), &pitch, &roll);
+      postures.attitude(t, over.sensed().where(), &pitch, &roll);
       const PitchRoll<double> off = tilt_off_deg(over.reading().t.pitch / 16.0, over.reading().t.roll / 16.0, pitch, roll);
       if (e.has_pitch) out.add("posture off", off.pitch);
       out.add("posture off", off.roll);

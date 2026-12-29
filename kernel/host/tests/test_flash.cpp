@@ -191,7 +191,8 @@ class FakeOptiboot final : public Serial {
     uint8_t n = kilo_frame_encode(KILO_MSG_TELEMETRY, 1, (const uint8_t*)&t, sizeof t, wire);
     out_.insert(out_.end(), wire, wire + n);
   }
-  uint8_t minor = KILO_PROTO_MINOR;  // the protocol the firmware speaks; flashed: this one's
+  uint8_t minor = KILO_PROTO_MINOR;  // the protocol the firmware speaks, and the spec it is built from; flashed: this one's
+  uint32_t spec = KILO_BOARD_SPEC;
   void send_hello() {
     {
       kilo_hello_t h;
@@ -200,8 +201,7 @@ class FakeOptiboot final : public Serial {
       h.proto_minor = minor;
       h.fw_build = build;
       h.reset_cause = cause_;
-      h.max_payload = KILO_MAX_PAYLOAD;
-      h.joint_count = KILO_JOINT_COUNT;
+      h.board_spec = spec;
       h.epoch = 1;
       uint8_t wire[KILO_MAX_WIRE];
       uint8_t n = kilo_frame_encode(KILO_MSG_HELLO, 0, (const uint8_t*)&h, sizeof h, wire);
@@ -216,7 +216,7 @@ class FakeOptiboot final : public Serial {
     mode = Mode::App;
     in_.clear();
     uint32_t was = build;
-    if (flashed) build = new_build, minor = KILO_PROTO_MINOR;
+    if (flashed) build = new_build, minor = KILO_PROTO_MINOR, spec = KILO_BOARD_SPEC;
     // body core/reset.cpp: another build than the record's is FLASHED, else WARM_UNEXPECTED.
     cause_ = build != was ? KILO_RESET_CAUSE_FLASHED : KILO_RESET_CAUSE_WARM_UNEXPECTED;
     hello_due_ = true;
@@ -1293,13 +1293,13 @@ void test_card_flash_boots() {
   }
 }
 
-// A board one protocol behind (the same major): from its HELLO on it is driven by nothing, the card's image goes on
-// before anything else, and it is driven once it answers with this mind's protocol. While its flash is refused it stays
-// undriven.
-void test_a_board_behind_is_flashed_never_driven() {
-  static Rig r;
+// A board one protocol behind (the same major), or of this protocol and built from another spec: from its HELLO on it is
+// driven by nothing, the card's image goes on before anything else, and it is driven once it answers with this mind's.
+// While its flash is refused it stays undriven.
+void test_a_board_behind_is_flashed_never_driven(uint8_t minor, uint32_t spec) {
+  Rig r;
   FakeStore card;
-  r.body.minor = KILO_PROTO_MINOR - 1;
+  r.body.minor = minor, r.body.spec = spec;
   r.body.new_build = card_image(card, 31234, 0x3D441EC0, 7).build;
   const uint8_t stand[] = {0, KILO_POSTURE_STAND, 0, 0};
   const kilo_pose_t pose = {};
@@ -1321,12 +1321,12 @@ void test_a_board_behind_is_flashed_never_driven() {
     r.pass();
     b.cf.poll(true);
     const BodyState& s = r.link.state();
-    if (!s.has_hello || s.hello.proto_minor == KILO_PROTO_MINOR || r.flasher.owns_uart()) continue;
+    if (!s.has_hello || (s.hello.proto_minor == KILO_PROTO_MINOR && s.hello.board_spec == KILO_BOARD_SPEC) || r.flasher.owns_uart()) continue;
     old++;
     CHECK(s.proto_ok == 0 && !drives());
   }
-  CHECKF(old > 0 && b.cf.outcome() == CardOutcome::Flashed, "%d ms on the old protocol, %s", old, card_outcome_name(b.cf.outcome()));
-  CHECK(r.link.state().hello.proto_minor == KILO_PROTO_MINOR && r.link.state().proto_ok == 1);
+  CHECKF(old > 0 && b.cf.outcome() == CardOutcome::Flashed, "%d ms on the old program, %s", old, card_outcome_name(b.cf.outcome()));
+  CHECK(r.link.state().hello.board_spec == KILO_BOARD_SPEC && r.link.state().proto_ok == 1);
   r.body.send_telemetry(8000);
   for (int i = 0; i < 100; i++) r.clock.advance_ms(1), r.pass();
   CHECK(r.link.contact() && drives());
@@ -1599,7 +1599,8 @@ int main(int argc, char** argv) {
   test_card_record();
   test_card_decide();
   test_card_flash_boots();
-  test_a_board_behind_is_flashed_never_driven();
+  test_a_board_behind_is_flashed_never_driven(KILO_PROTO_MINOR - 1, KILO_BOARD_SPEC);
+  test_a_board_behind_is_flashed_never_driven(KILO_PROTO_MINOR, ~KILO_BOARD_SPEC);
   test_a_board_left_undriven_says_why();
   test_card_flash_refused();
   test_card_flash_failed_not_retried();

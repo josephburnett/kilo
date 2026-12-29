@@ -252,11 +252,11 @@ struct Had {
 };
 }  // namespace
 
-// Whether the posture a stop ends in was in that boot what it is today ([[old_postures]]): the way to another is no other's.
-static bool ends_as_then(uint32_t boot, uint8_t posture) {
+// Whether the posture a stop ends in was then what it is today ([[old_postures]]): the way to another is no other's.
+static bool ends_as_then(const learn::BoardPostures& postures, int64_t t_us, uint8_t posture) {
   double pitch = 0, roll = 0;
   planner::real now_pitch = 0, now_roll = 0;
-  return !learn::attitude_in(boot, posture, &pitch, &roll) || !engine::posture_attitude(posture, &now_pitch, &now_roll) ||
+  return !postures.attitude(t_us, posture, &pitch, &roll) || !engine::posture_attitude(posture, &now_pitch, &now_roll) ||
          (pitch == now_pitch && roll == now_roll);
 }
 
@@ -274,6 +274,7 @@ extern "C" int kr_moves(const void* h, const kr_evidence* had, const kr_load_row
   const Had evidence(had, loads, played, body->numbers);
   const auto checks = r.of<kilo_rec_check_t>(KILO_WALK_RECORD_CHECK);
   const auto stopped = r.of<kilo_rec_stop_ways_t>(KILO_WALK_RECORD_STOP_WAYS);
+  const learn::BoardPostures postures(r);
   int n = 0;
   for (const Play& play : plays(r)) {
     if (play.play_us == kNoTime || (play.end_us != kNoTime && (play.reason == "FAILED" || play.reason == "REFUSED"))) continue;
@@ -343,7 +344,7 @@ extern "C" int kr_moves(const void* h, const kr_evidence* had, const kr_load_row
       const kilo_rec_stop_ways_t w = stop_ways_record(play.run, s);
       const char* d = x == nullptr || memcmp(&f, x, sizeof f) != 0         ? "FORESEEN"
                       : y == nullptr || (r.format() >= kExpects && memcmp(&g, y, sizeof g) != 0) ? "CHECK"
-                      : r.leaves_at_once() && z != nullptr && ends_as_then(r.boot(), t->end_posture) && memcmp(&w, z, sizeof w) != 0 ? "STOP_WAYS"
+                      : r.leaves_at_once() && z != nullptr && ends_as_then(postures, play.play_us, t->end_posture) && memcmp(&w, z, sizeof w) != 0 ? "STOP_WAYS"
                                                                            : nullptr;
       o.again = d == nullptr;
       say(o.differs, d);

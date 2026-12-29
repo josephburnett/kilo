@@ -246,7 +246,7 @@ void test_whose_body_it_is() {
     CHECKF(r.body() == x.body, "boot %u, START %u: body %u", (unsigned)x.boot, (unsigned)x.says, (unsigned)r.body());
   }
   Tape w(0, 0, 40);  // formats 13 to 17 wrote a START that ends before the body
-  w.typed(KILO_WALK_RECORD_START, kT0, kilo_rec_start_t{1000000, 0, 17, 9}, "", offsetof(kilo_rec_start_t, body));
+  w.typed(KILO_WALK_RECORD_START, kT0, kilo_rec_start_t{1000000, 0, 17, 9, 0}, "", offsetof(kilo_rec_start_t, body));
   Recording r;
   CHECK(open(w.bytes(), &r) && r.format() == 17 && r.body() == 2);
 }

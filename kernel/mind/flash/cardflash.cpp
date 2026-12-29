@@ -284,7 +284,7 @@ void CardFlash::decide() {
         format(why_, sizeof why_, "the battery: %u mV at rest, under %u mV: too low to flash safely",
                (unsigned)f.rested_mv, (unsigned)f.flash_min_mv);
       else if (error == KILO_FLASH_ERROR_OTHER_PROTOCOL)  // (an image's fault is in why_ already)
-        format(why_, sizeof why_, "the body speaks another protocol than this mind, and %s",
+        format(why_, sizeof why_, "the body's program is not built for this mind (another protocol, or other tables), and %s",
                f.has_manifest ? "the card's image is what it runs" : "the card has no image for it (no body.json)");
       logf(log_, LogLevel::Warn, "boot flash check: %s, %s: NOT flashing:", body, card);
       logf(log_, LogLevel::Warn, "boot flash check: %s", why_);
@@ -360,7 +360,7 @@ void CardFlash::finish_flash() {
   if (s.phase == KILO_FLASH_PHASE_DONE) {
     format(why_, sizeof why_, "flashed build %08x; the body's HELLO after it reports build %08x reset %s%s",
            (unsigned)s.build, (unsigned)s.fw_build, reset_cause_name(s.reset_cause),
-           other_protocol() ? "; it speaks another protocol than this mind" : "");
+           other_protocol() ? "; it is not built for this mind (another protocol, or other tables)" : "");
     over(CardOutcome::Flashed, s.error, why_);
     record(CardOutcome::Flashed, s.error, why_);  // no signal: the Mind's ready (dark -> green) follows, which ends the white
   } else {

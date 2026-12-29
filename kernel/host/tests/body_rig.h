@@ -55,7 +55,6 @@ struct FakeBody {
 
   void hello() {
     kilo_hello_t h = body_hello(epoch);
-    h.pose_depth = KILO_POSE_DEPTH;
     h.caps = eyes ? KILO_HELLO_CAPS_EYES : 0;
     serial.feed_hello(seq++, h);
   }

@@ -24,6 +24,7 @@ int64_t us(double s) { return (int64_t)(s * 1e6); }
 
 struct Label {
   std::string pose, kind;
+  uint8_t posture = 0xFF;  // enum posture; 0xFF: none
   bool operator==(const Label& o) const { return pose == o.pose && kind == o.kind; }
 };
 struct Busy {
@@ -33,13 +34,20 @@ struct Busy {
 
 namespace {
 constexpr struct {
-  int row, roll, pitch, last_boot;
+  int row, roll, pitch, until;
 } kOldPostures[] = KILO_OLD_POSTURES_INIT;
 }  // namespace
 
-bool attitude_in(uint32_t boot, uint8_t posture, double* pitch, double* roll) {
+BoardPostures::BoardPostures(const Recording& r) {
+  for (const auto& h : r.of<kilo_hello_t>(KILO_WALK_RECORD_RX, KILO_MSG_HELLO)) spoke_.push_back({h.t_us, h.v.proto_major * 100 + h.v.proto_minor});
+}
+
+bool BoardPostures::attitude(int64_t t_us, uint8_t posture, double* pitch, double* roll) const {
+  int proto = spoke_.empty() ? 0 : spoke_.front().second;
+  for (const auto& s : spoke_)
+    if (s.first <= t_us) proto = s.second;
   for (const auto& was : kOldPostures)
-    if (boot != 0 && boot <= (uint32_t)was.last_boot && engine::posture_row(posture) == was.row) {
+    if (proto != 0 && proto < was.until && engine::posture_row(posture) == was.row) {
       *pitch = was.pitch * kA16, *roll = was.roll * kA16;
       return true;
     }
@@ -49,11 +57,11 @@ bool attitude_in(uint32_t boot, uint8_t posture, double* pitch, double* roll) {
   return true;
 }
 
-uint8_t nearest_posture(uint32_t boot, double nose_up, double roll) {
+uint8_t BoardPostures::nearest(int64_t t_us, double nose_up, double roll) const {
   uint8_t best = KILO_POSTURE_STAND;
   double least = 1e9, pitch = 0, right_up = 0;
   for (const uint8_t p : {KILO_POSTURE_STAND, KILO_POSTURE_SIT, KILO_POSTURE_REST}) {
-    if (!attitude_in(boot, p, &pitch, &right_up)) continue;
+    if (!attitude(t_us, p, &pitch, &right_up)) continue;
     const PitchRoll<double> off = tilt_off_deg(-nose_up, roll, pitch, right_up);
     const double d = hypot(off.pitch, off.roll);
     if (d < least) least = d, best = p;
@@ -65,6 +73,7 @@ std::vector<Hold> holds_of(const Recording& r) {
   auto tel = r.of<kilo_telemetry_t>(KILO_WALK_RECORD_RX, KILO_MSG_TELEMETRY);
   tel.erase(std::remove_if(tel.begin(), tel.end(), [](const auto& t) { return state::sensor_failed(t.v); }), tel.end());  // (a frozen attitude holds nothing)
   const std::vector<Play> all = plays(r);
+  const BoardPostures postures(r);
   std::map<int64_t, Label> labels;  // by the reading's time
   std::vector<Busy> busy;
   const auto label = [&](int64_t from, int64_t to, const Label& l) {
@@ -122,8 +131,8 @@ std::vector<Hold> holds_of(const Recording& r) {
     if (last != changes.begin() && t.t_us - *(last - 1) < us(numbers().loops.held.settle_s)) continue;
     const uint8_t asked = set > 0 ? sets[set - 1].v.posture : (uint8_t)KILO_POSTURE_LIMP;
     const bool told = asked != KILO_POSTURE_LIMP && asked != KILO_POSTURE_CALIB && asked != KILO_POSTURE_ZERO;
-    const uint8_t is = told ? asked : nearest_posture(r.boot(), -t.v.pitch * kA16, t.v.roll * kA16);
-    labels[t.t_us] = {std::string(kilo_posture_name(is)) + (told ? "" : " (by attitude)"), "posture"};
+    const uint8_t is = told ? asked : postures.nearest(t.t_us, -t.v.pitch * kA16, t.v.roll * kA16);
+    labels[t.t_us] = {std::string(kilo_posture_name(is)) + (told ? "" : " (by attitude)"), "posture", is};
   }
 
   std::vector<Hold> out;
@@ -146,8 +155,11 @@ std::vector<Hold> holds_of(const Recording& r) {
     }
     Hold h;
     h.pose = of->pose, h.kind = of->kind, h.t_us = now.front()->t_us, h.s = rounded(s, 2), h.n = (int)now.size();
-    h.as_asked = of->kind != "posture" || of->pose.rfind(kilo_posture_name(nearest_posture(r.boot(), mean(is_nose), mean(is_roll))), 0) == 0 ||
-                 (of->pose == "STANCE" && nearest_posture(r.boot(), mean(is_nose), mean(is_roll)) == KILO_POSTURE_STAND);
+    const uint8_t nearest = postures.nearest(h.t_us, mean(is_nose), mean(is_roll));
+    h.as_asked = of->kind != "posture" || of->pose.rfind(kilo_posture_name(nearest), 0) == 0 ||
+                 (of->pose == "STANCE" && nearest == KILO_POSTURE_STAND);
+    double pitch = 0, right_up = 0;
+    if (of->kind == "posture" && postures.attitude(h.t_us, of->posture, &pitch, &right_up)) h.at_nose_up = -pitch, h.at_roll = right_up;
     h.corr_nose_up = rounded(mean(corr_nose), 3), h.corr_roll = rounded(mean(corr_roll), 3);
     h.nose_up = rounded(mean(is_nose), 3), h.roll = rounded(mean(is_roll), 3);
     h.off_nose_up = rounded(mean(nose), 3), h.off_roll = rounded(mean(roll), 3);

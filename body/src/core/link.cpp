@@ -132,10 +132,7 @@ static void send_hello(void) {
   h.reset_cause = L.reset_cause;
   h.last_alive_tick = L.last_alive;
   h.caps = L.caps;
-  h.max_payload = KILO_MAX_PAYLOAD;
-  h.pose_depth = POSE_DEPTH;
-  h.joint_count = DRIVEN_COUNT;
-  h.reserved = 0;
+  h.board_spec = KILO_BOARD_SPEC;
   h.epoch = B->epoch;
   emit(KILO_MSG_HELLO, &h, sizeof h, true);
 }
