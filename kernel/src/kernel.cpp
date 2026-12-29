@@ -157,6 +157,7 @@ CKernel::CKernel (void)
 	m_pPower (0),
 	m_pCamera (0),
 	m_pVision (0),
+	m_pMap (0),
 #if KILO_SOUND
 	m_pSound (0),
 #endif
@@ -276,6 +277,9 @@ boolean CKernel::Initialize (void)
 	// What looks at its frames, on core 2 (cores.h, started last below).
 	m_pVision = new vision::Worker (m_Clock, *m_pCamera, m_pMind->kilo ().body);
 	m_pMind->attach_vision (*m_pVision, true);
+	// ... and what works out where he is, on core 3.
+	m_pMap = new map::Worker (m_Clock, m_pMind->kilo ().body);
+	m_pMind->attach_map (*m_pMap, true);
 
 	kilo::Serial *pSerial = OpenSerial ();
 	if (pSerial == 0)
@@ -344,7 +348,7 @@ boolean CKernel::Initialize (void)
 	m_pCardHand = new record::CardHand;
 	m_pMind->attach_saver (*new record::Saver (m_Clock, *m_pLog, m_pMind->recorder (), m_pMind->log (),
 						   *pRecordCard, *m_pCardHand));
-	m_pCores = new CKiloCores (CMemorySystem::Get (), m_pCardHand, pRecordCard, m_pVision);
+	m_pCores = new CKiloCores (CMemorySystem::Get (), m_pCardHand, pRecordCard, m_pVision, m_pMap);
 
 	// The clock reads nearly the same at every boot, so the core's
 	// clock-based seed would repeat (seq, type) pairs inside the body's
@@ -367,15 +371,20 @@ boolean CKernel::Initialize (void)
 	// The other cores, truly last (Circle starts them after everything else
 	// is set up). If core 1 does not start, the hand-over is closed: nothing
 	// is saved, and the saver's BEHIND says so in the log. If core 2 does
-	// not, nothing looks at the camera's frames: the loop never does it itself.
+	// not, nothing looks at the camera's frames, and if core 3 does not nothing works
+	// out where he is: the loop never does either itself.
 	m_pCores->Start ();
 	if (m_pCores->VisionRuns ())
 	{
-		logf (*m_pLog, LogLevel::Info, "camera: core 2 looks at its frames (core 3 halted)");
+		logf (*m_pLog, LogLevel::Info, "camera: core 2 looks at its frames");
 	}
 	else
 	{
 		logf (*m_pLog, LogLevel::Error, "camera: core 2 did not start: no picture is looked at or recorded");
+	}
+	if (!m_pCores->MapRuns ())
+	{
+		logf (*m_pLog, LogLevel::Error, "map: core 3 did not start: where he is is not worked out");
 	}
 	if (m_pCores->CardRuns ())
 	{

@@ -72,6 +72,7 @@ def replay(recs: Iterable[tuple[int, int, bytes]], numbers: dict[str, float] | N
     run = core.with_numbers(numbers, so.kc_replay_new)
     says, any_, t = core.struct("kc_stages_says")(), False, 0
     sight = [(k, C.create_string_buffer(P.RECORDS[k][0].SIZE)) for k in (R.MOTION, R.BLOCKS)]
+    tracked = [(k, C.create_string_buffer(P.RECORDS[k][0].SIZE)) for k in (R.POINTS, R.TRACKS, R.TRACKS_RESIDUAL)]
     watch = [(k, C.create_string_buffer(P.RECORDS[k][0].SIZE)) for k in WATCH]
     walk = [(k, C.create_string_buffer(STRUCTS[k].SIZE)) for k in WALK]
     check, size = C.create_string_buffer(64), C.c_int()
@@ -93,6 +94,7 @@ def replay(recs: Iterable[tuple[int, int, bytes]], numbers: dict[str, float] | N
             if owner is not None:
                 so.kc_replay_owner(run, C.byref(owner))
             made = (sight if so.kc_replay_moved(run, *(b for _, b in sight)) else
+                    tracked if so.kc_replay_tracked(run, *(b for _, b in tracked)) else
                     watch if so.kc_replay_watched(run, *(b for _, b in watch)) else ())
             if not made and (there := so.kc_replay_walked(run, *(b for _, b in walk))):
                 made = [x for x, bit in zip(walk, WALK_SAYS) if there & bit]
@@ -233,7 +235,8 @@ def watched(recs: Iterable[tuple[int, int, bytes]], numbers: dict[str, float] | 
 
 
 def report(data: bytes, numbers: dict[str, float] | None = None) -> dict[str, Any]:
-    out: dict[str, Any] = {"readings": 0, "priors": 0, "records": Counter(), "unlike": [], "times": {}, "pack": {}, "moved": 0, "unsaid_down": 0, "unwatched": 0, "doubts": Counter()}
+    out: dict[str, Any] = {"readings": 0, "priors": 0, "records": Counter(), "unlike": [], "times": {}, "pack": {}, "moved": 0, "unsaid_down": 0, "unwatched": 0, "doubts": Counter(),
+                           "tracked": {"pictures": 0, "tracks": 0, "begun": 0, "dropped": 0, "says": Counter()}, "tracks_recorded": {"pictures": 0, "tracks": 0}}
     at = 0
     seen: dict[tuple[int, int], tuple[int, bytes]] = {}  # (kind, the picture's frame): the record
     made: dict[tuple[int, int], bytes] = {}
@@ -294,6 +297,18 @@ def report(data: bytes, numbers: dict[str, float] | None = None) -> dict[str, An
             made[R.MOTION, m.seq], made[R.BLOCKS, m.seq] = again[R.MOTION], again[R.BLOCKS]
             out["moved"] += 1
             out["doubts"][P.MotionDoubt(m.doubt).name if m.quality == 0 else "used"] += 1
+        elif again is not None and R.TRACKS in again:
+            # (the tracks of a recording begin where its first whole picture is, his own where he began: counted, not held
+            # one to one)
+            tr, said_tr = P.RecTracks.unpack(again[R.TRACKS]), out["tracked"]
+            said_tr["pictures"] += 1
+            said_tr["tracks"] += tr.n
+            said_tr["begun"] += tr.begun
+            said_tr["dropped"] += tr.dropped
+            said_tr["says"][P.TracksSay(tr.say).name] += 1
+        if kind == R.TRACKS:
+            out["tracks_recorded"]["pictures"] += 1
+            out["tracks_recorded"]["tracks"] += P.RecTracks.unpack(p).n
         if kind == R.SWAY:
             sway = p
         for k in CHECKS:
@@ -459,6 +474,11 @@ def report_text(r: dict[str, Any], most: int = 20) -> str:
     if r["moved"]:
         out.append(f"pictures    {r['moved']} against the one before: {r['doubts']['used']} motions to be used; not: "
                    + (", ".join(f"{k} {v}" for k, v in r["doubts"].most_common() if k != "used") or "none"))
+    if (tr := r["tracked"])["pictures"]:
+        was = r["tracks_recorded"]
+        out.append(f"tracks      {tr['pictures']} whole pictures through points and follow: {tr['tracks'] / tr['pictures']:.0f} tracks a picture, "
+                   f"{tr['begun']} begun, {tr['dropped']} dropped; said: " + ", ".join(f"{k} {v}" for k, v in tr["says"].most_common())
+                   + (f"; he recorded {was['tracks'] / was['pictures']:.0f} a picture in {was['pictures']}" if was["pictures"] else ""))
     if r.get("missing"):
         out.append(f"pictures    not run: {r['missing']}")
     if r["unwatched"]:

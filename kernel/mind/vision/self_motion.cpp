@@ -1,5 +1,6 @@
 #include "vision/self_motion.h"
 #include "state/kilo.h"
+#include "vision/match.h"
 
 namespace kilo {
 namespace vision {
@@ -32,7 +33,6 @@ struct Settings {
 
 constexpr int kReach = Work::kReach;
 constexpr int kSide = Work::kSide;
-constexpr int kCostFull = 200;   // a cost: 0 the same, 200 nothing alike
 constexpr int kCostCap = 100;    // the search cuts each block's cost off here
 constexpr int kDegQ16 = 1144;    // a degree in radians, 1/65536
 
@@ -41,60 +41,11 @@ static_assert(kCostCap * 2 == kCostFull, "the search skips the division from hal
 static_assert(kSmallW * kSmallH <= 25 * kBlocks, "a small block's sums fit 32 bits");
 static_assert(kBlocks <= 255, "block counts are bytes");
 
-struct Rect {
-  int x0, y0, x1, y1;  // x1, y1 not in it
-  int w() const { return x1 - x0; }
-  int h() const { return y1 - y0; }
-};
-
-int max_i(int a, int b) { return a > b ? a : b; }
-int min_i(int a, int b) { return a < b ? a : b; }
-int abs_i(int a) { return a < 0 ? -a : a; }
-
-// Division rounded to the nearest, halves away from zero; den > 0.
-int64_t div_round(int64_t num, int64_t den) { return num >= 0 ? (num + den / 2) / den : -((-num + den / 2) / den); }
-
-uint32_t isqrt(uint64_t v) {
-  uint64_t r = 0, bit = uint64_t(1) << 62;
-  while (bit > v) bit >>= 2;
-  for (; bit; bit >>= 2) {
-    if (v >= r + bit) {
-      v -= r + bit;
-      r = (r >> 1) + bit;
-    } else {
-      r >>= 1;
-    }
-  }
-  return uint32_t(r);
-}
-
 // 0 at range[0] or below, 100 at range[1] or above.
 int score(int v, const int range[2]) {
   if (v <= range[0]) return 0;
   if (v >= range[1]) return 100;
   return max_i(1, (v - range[0]) * 100 / (range[1] - range[0]));
-}
-
-// The cost of two windows of n pixels, from their sums (and an's variance x n^2): 1 - correlation^2.
-int cost_of(int64_t cov, uint64_t va, uint64_t vb) {
-  if (cov <= 0 || vb == 0) return kCostFull;
-  // Each below 2^31, so the squares hold in 64 bits; then the quotient in 32 (the A7 divides those itself).
-  const int top = 64 - __builtin_clzll(va | vb);
-  if (top > 31) {
-    const int down = (top - 30) / 2 * 2;
-    va >>= down;
-    vb >>= down;
-    cov >>= down;
-  }
-  uint64_t num = uint64_t(cov) * uint64_t(cov), den = va * vb;
-  if (den == 0) return kCostFull;
-  const int size = 64 - __builtin_clzll(den);
-  if (size > 24) {
-    num >>= size - 24;
-    den >>= size - 24;
-  }
-  const uint32_t alike = uint32_t(num) * kCostFull / uint32_t(den);
-  return alike >= uint32_t(kCostFull) ? 0 : kCostFull - int(alike);
 }
 
 struct Sums {
@@ -150,22 +101,6 @@ void shrink(const Reduced& p, int scale, uint16_t* mid, uint16_t* small) {
       small[y * kSmallW + x] = uint16_t((r0[2 * x] + r0[2 * x + 1] + r1[2 * x] + r1[2 * x + 1] + 2) >> 2);
   }
 }
-
-// ---- where he sees past himself ---------------------------------------------------------------------------
-// His face is in the picture's lower left corner, below a straight edge from its left side to its bottom.
-class View {
- public:
-  template <class Camera>  // the model's: [model.camera], shares of the picture
-  View(const Camera& c, int w, int h)
-      : w_(w), h_(h), up_(int(h * c.hidden_left_pct / 100)), along_(int(w * c.hidden_bottom_pct / 100)) {}
-  // The whole rectangle is in the picture and none of it under his face: its lower left corner is not.
-  bool clear(const Rect& r) const {
-    return r.x0 >= 0 && r.y0 >= 0 && r.x1 <= w_ && r.y1 <= h_ && r.x0 * up_ + (h_ - r.y1) * along_ >= along_ * up_;
-  }
-
- private:
-  int w_, h_, up_, along_;  // px: the picture; how far up its left side and along its bottom his face reaches
-};
 
 // ---- 1. the search ----------------------------------------------------------------------------------------
 struct Guess {
@@ -323,30 +258,13 @@ void measure(const Settings& set, const Reduced& before, const Reduced& after, c
   if (!view.clear({r.x0 + gone_x - margin, r.y0 + gone_y - margin, r.x1 + gone_x + margin, r.y1 + gone_y + margin}))
     return;
 
-  // Its texture: the gradients (twice them: right less left) and their products.
-  const int n = r.w() * r.h();
-  int32_t gxx = 0, gxy = 0, gyy = 0, sum = 0, sum2 = 0;
-  const int cols = r.w(), stride = before.width;
-  int16_t *to_x = k.gx, *to_y = k.gy;
-  for (int y = r.y0; y < r.y1; ++y, to_x += cols, to_y += cols) {
-    const uint8_t* p = before.px + y * stride + r.x0;
-    for (int x = 0; x < cols; ++x) {
-      const int gx = p[x + 1] - p[x - 1], gy = p[x + stride] - p[x - stride], v = p[x];
-      to_x[x] = int16_t(gx);
-      to_y[x] = int16_t(gy);
-      gxx += gx * gx;
-      gxy += gx * gy;
-      gyy += gy * gy;
-      sum += v;
-      sum2 += v * v;
-    }
-  }
-  const int64_t apart = int64_t(gxx) - gyy;
-  const int64_t weakest =
-      (int64_t(gxx) + gyy - isqrt(uint64_t(apart * apart) + 4 * uint64_t(int64_t(gxy) * gxy))) / 2;
-  const int64_t texture = 4 * weakest / n;  // twice the gradient, squared: x 4; and 1/16
-  out.texture = uint16_t(texture > 65535 ? 65535 : texture);
-  if (texture < set.texture_min_16) {
+  // Its texture: the gradients and their products.
+  const int n = r.w() * r.h(), cols = r.w(), stride = before.width;
+  const uint8_t* first = before.px + r.y0 * stride + r.x0;
+  const Texture t = texture(first, stride, cols, r.h(), k.gx, k.gy);
+  const int64_t rough = 4 * t.weakest() / n;  // twice the gradient, squared: x 4; and 1/16
+  out.texture = uint16_t(rough > 65535 ? 65535 : rough);
+  if (rough < set.texture_min_16) {
     out.state = KILO_BLOCK_STATE_FLAT;
     return;
   }
@@ -369,71 +287,11 @@ void measure(const Settings& set, const Reduced& before, const Reduced& after, c
       }
     }
 
-  // The picture itself, fractions of a pixel: brightness and contrast are taken out at every step.
-  const int64_t va = int64_t(sum2) * n - int64_t(sum) * sum;
-  const int64_t det = int64_t(gxx) * gyy - int64_t(gxy) * gxy;
-  if (va <= 0 || det <= 0) return;
-  const int start_x = scale * bx * kSubPx, start_y = scale * by * kSubPx;
-  int dx = start_x, dy = start_y, cost = kCostFull;
-  for (int step = 0; step <= set.align_rounds; ++step) {
-    // The second picture under the block at (dx, dy), 1/16 grey level.
-    const int ix = dx >> 8, iy = dy >> 8, fx = dx & 255, fy = dy & 255;
-    // A row of it between the columns, 1/256; then between two such rows.
-    uint16_t rows[2][kMaxWidth / kCols];
-    const auto between = [&](int y, uint16_t* row) {
-      const uint8_t* p = after.px + y * after.width + r.x0 + ix;
-      for (int x = 0; x < cols; ++x) row[x] = uint16_t(p[x] * (256 - fx) + p[x + 1] * fx);
-    };
-    between(r.y0 + iy, rows[0]);
-    int32_t sb = 0, sab = 0;
-    int64_t sbb = 0;
-    int16_t* q = k.patch;
-    for (int y = r.y0; y < r.y1; ++y, q += cols) {
-      const uint8_t* a = before.px + y * stride + r.x0;
-      const uint16_t* r0 = rows[(y - r.y0) & 1];
-      uint16_t* r1 = rows[(y - r.y0 + 1) & 1];
-      between(y + iy + 1, r1);
-      uint32_t row2 = 0;
-      for (int x = 0; x < cols; ++x) {
-        const int v = int((r0[x] * uint32_t(256 - fy) + r1[x] * uint32_t(fy) + 2048) >> 12);
-        q[x] = int16_t(v);
-        sb += v;
-        row2 += uint32_t(v * v);
-        sab += v * a[x];
-      }
-      sbb += row2;
-    }
-    const int64_t vb = sbb * n - int64_t(sb) * sb;
-    if (vb < 256) return;
-    cost = cost_of(int64_t(sab) * n - int64_t(sum) * sb, uint64_t(va), uint64_t(vb));
-    if (step == set.align_rounds) break;
-    // Contrast: the first picture's over the second's, 1/4096 (vb is x 256: 16 squared).
-    const int gain = int(isqrt((uint64_t(va) << 24) / uint64_t(vb / 256)));
-    if (gain < 1024 || gain > 16384) return;
-    const int mean_a = (16 * sum + n / 2) / n, mean_b = (sb + n / 2) / n;
-    int64_t ex = 0, ey = 0;
-    q = k.patch;
-    const int16_t *px = k.gx, *py = k.gy;
-    for (int y = r.y0; y < r.y1; ++y, q += cols, px += cols, py += cols) {
-      const uint8_t* a = before.px + y * stride + r.x0;
-      int32_t rx = 0, ry = 0;
-      for (int x = 0; x < cols; ++x) {
-        const int e = (((q[x] - mean_b) * gain) >> 12) - (16 * a[x] - mean_a);
-        rx += px[x] * e;
-        ry += py[x] * e;
-      }
-      ex += rx;
-      ey += ry;
-    }
-    // Newton's step: twice the gradient, 1/16 grey: x 2 / 16 x 256.
-    const int mx = int(div_round(-32 * (gyy * ex - gxy * ey), det));
-    const int my = int(div_round(-32 * (gxx * ey - gxy * ex), det));
-    if (mx == 0 && my == 0) break;
-    dx += max_i(-kSubPx, min_i(kSubPx, mx));
-    dy += max_i(-kSubPx, min_i(kSubPx, my));
-    if (abs_i(dx - start_x) > room || abs_i(dy - start_y) > room) return;
-    if (abs_i(mx) + abs_i(my) <= 8) step = set.align_rounds - 1;  // under 1/32 px: only the match there
-  }
+  // The picture itself, fractions of a pixel.
+  int dx = scale * bx * kSubPx, dy = scale * by * kSubPx, cost;
+  if (!align(first, stride, after.px + r.y0 * after.width + r.x0, after.width, cols, r.h(), t, k.gx, k.gy, k.patch,
+             set.align_rounds, room, &dx, &dy, &cost))
+    return;
   out.match = uint8_t((kCostFull - cost) * 100 / kCostFull);
   if (out.match < set.match_pct) return;
   out.dx = int16_t(dx);
@@ -529,6 +387,7 @@ int consensus(const Settings& set, Block* blocks, const int* use, int n, int sca
         best = t;
       }
     }
+  spread = 0;
   if (best_off == UINT32_MAX) return 0;
   refit(blocks, use, n, agree2, best);
   refit(blocks, use, n, agree2, best);
@@ -549,6 +408,12 @@ int consensus(const Settings& set, Block* blocks, const int* use, int n, int sca
 int angle(int s) {
   const int64_t s3 = int64_t(s) * s * s / (int64_t(6) << 28);
   return int(div_round((s + s3) * 14668, 16384));  // 180 / pi x 256 = 14667.7
+}
+
+// The motion of the picture's middle.
+Shared middle(const Rigid& best) {
+  return {int16_t(best.qx - ((best.c * best.px - best.s * best.py + 8192) >> 14)),
+          int16_t(best.qy - ((best.s * best.px + best.c * best.py + 8192) >> 14)), int16_t(angle(best.s)), 0, 0};
 }
 
 }  // namespace
@@ -618,10 +483,26 @@ void self_motion(const state::Body& body, const Reduced& after, const Reduced& b
   test(score(agreeing, set.blocks), KILO_MOTION_DOUBT_DISAGREE);
   if (m.others) test(score((agreeing - m.others) * 100 / max_i(agreeing, 1), set.lead_pct), KILO_MOTION_DOUBT_TWO_MOTIONS);
   if (m.quality == 0) return;
-  // The motion of the picture's middle.
-  m.shift_x = int16_t(best.qx - ((best.c * best.px - best.s * best.py + 8192) >> 14));
-  m.shift_y = int16_t(best.qy - ((best.s * best.px + best.c * best.py + 8192) >> 14));
-  m.roll = int16_t(angle(best.s));
+  const Shared to = middle(best);
+  m.shift_x = to.shift_x;
+  m.shift_y = to.shift_y;
+  m.roll = to.roll;
+}
+
+bool shared_motion(const state::Body& body, Block* blocks, int n, int width, Shared* out) {
+  const Settings set(body.numbers.model.camera_motion);
+  int use[kMostShared];
+  n = min_i(n, kMostShared);
+  for (int i = 0; i < n; ++i) use[i] = i;
+  Rigid best;
+  uint16_t spread = 0;
+  const int agreeing = consensus(set, blocks, use, n, width / kMidW, true, best, spread);
+  *out = {};
+  if (agreeing < 2) return false;
+  *out = middle(best);
+  out->spread = spread;
+  out->agreeing = uint8_t(agreeing);
+  return true;
 }
 
 void record_of(const SelfMotionResult& r, kilo_rec_blocks_t* out) {

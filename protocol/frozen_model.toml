@@ -109,8 +109,16 @@ damping_g_s = 15000.0
 [model.sensor]
 ultrasonic_height_mm = 80
 ultrasonic_floor_tilt_deg = 12
+ultrasonic_place_mm = [38.0, 0.0, -19.0]
+ultrasonic_cone_deg = 15.0
 
 [model.camera]
+focal = 1.0
+centre = [0.5, 0.5]
+distortion = [0.0, 0.0]
+place_mm = [15.0, -18.0, 45.0]
+turned_deg = [0.0, 0.0, 0.0]
+rows_ms = 15.0
 hidden_left_pct = 40
 hidden_bottom_pct = 42
 
@@ -134,6 +142,32 @@ refine_px = 2
 group_min = 3
 proposals = 300
 align_rounds = 6
+
+[model.points]
+patch_px = 7
+corner_min = 40.0
+cell_px = 20
+cells_most = 48
+dark_level = 12
+blur_px = 2.0
+
+[model.follow]
+look_px = 15
+patch_px = 9
+room_px = 2
+search_px = 4
+search_new_px = 8
+search_every_px = 2
+match_pct = 70
+refresh_pct = 85
+lost_pictures = 2
+apart_px = 10.0
+merge_px = 3.0
+own_px = 2.0
+hold_ms = 40
+align_rounds = 6
+blur_px = 5.0
+tracks_most = 160
 
 [model.travel]
 walk_ground_frac = 0.76

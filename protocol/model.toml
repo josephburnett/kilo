@@ -1253,10 +1253,17 @@ quiet_ms = 2000                # a started camera with no whole frame for this l
 exposure_us = 5000             # us: the sensor is asked how it exposes for at most this long, and only when the next frame is further off. A guess: six short transfers at 400 kHz come to about 800 (EXPOSURE took_us says)
 raw_every_s = 5                # s: the RAW stream's filter: one whole raw picture in this long
 blocks_every_s = 1             # s: the BLOCKS stream's filter: they can be made again from the REDUCED pictures; this many tell whether that gives the same
+body_wait_ms = 100             # ms: a picture's tracks wait this long for what the body said up to the moment it came, then the estimator goes on without (map/worker.h)
+body_keep_ms = 500             # ms: ... and what the body said is kept this long for a picture still to come: longer than one takes through sight's core
+half_every_s = 1               # s: the HALF stream's filter: one working picture in this long; in a sight session every one
+session_s = 60                 # s: a sight session ends by itself after this long: 80 MB of working pictures, and the RAM holds what the card is behind with
 shed_raw_kb = 4096             # KB of RAM waiting for the card (at most 1/4 of the ring) from which RAW pictures are not recorded ...
+shed_half_kb = 6144            # ... no HALF (at most 3/8 of it) ...
 shed_reduced_kb = 8192         # ... and REDUCED ones and BLOCKS (at most 1/2 of it), so that the body's records always have room and a power-off loses little of them
 shed_raw_pct = 75              # of the card's room taken by boots nobody has fetched: from here no RAW ...
+shed_half_pct = 82             # ... from here no HALF ...
 shed_reduced_pct = 90          # ... and from here no REDUCED or BLOCKS, so sight never pushes out the body's records
+session_kb = 98304             # KB of RAM waiting for the card up to which a sight session's pictures but RAW are kept (at most 1/2 of the ring), and until it is behind by less than shed_raw_kb again: what a power-off then loses
 
 # His sources held against each other (cross/checks.h on Kilo; learn/lag.h over a recording): over how long two are
 # compared, and how the delay between them is looked for. What each source is off by is [sources].
@@ -1278,6 +1285,7 @@ disagree_tilt_deg = 5.0        # deg: the attitude is another than the gyro says
 disagree_gravity_deg = 2.0     # deg: ...than the accelerometer says ...
 disagree_joint_deg = 1.0       # deg: ...a joint than its keys say, where the board added nothing ...
 disagree_roll_deg = 2.0        # deg: ...a picture's turn than the gyro and the head say
+disagree_tracks_px = 0.5       # px of the reduced picture: ...what the tracks did together than the picture's own motion (on made rooms 0.1 at worst)
 disagree_late_ms = 20.0        # ms: a reading read this much later than it was taken: a tick
 clock_min_s = 100              # s: the board's second is held against the mind's over this much at least
 lag_tol_ms = 5.0               # ms: the model's delay is another than the recordings' from this on (and from their spread on)
@@ -1866,14 +1874,32 @@ damping_g_s = 15000.0
 
 # The ultrasonic sensor in the head (the distance guard, kernel/mind/guard):
 # its height above the floor standing (taken a little low), and the beam's
-# downward tilt past which the floor is in view.
+# downward tilt past which the floor is in view. Where its front is from the neck (ahead, left, up: the head's own frame,
+# state/view.h), and how far off its axis it still hears an echo.
 [model.sensor]
 ultrasonic_height_mm = 80
 ultrasonic_floor_tilt_deg = 12
+ultrasonic_place_mm = [38.0, 0.0, -19.0]
+ultrasonic_cone_deg = 15.0
 
-# Where his own face is in his picture: its lower left corner, below a straight edge from the left side to the
-# bottom. Nothing of the room is seen there.
+# The camera (state/view.h): what its lens does with a ray, where it sits in the head, and where his own face is in his picture.
+#   focal            the lens's length as a share of the picture's width: how large a thing is in the picture. The same for the
+#                    raw picture, the working one and the reduced one
+#   centre           where the lens's axis meets the picture, as shares of its width and height
+#   distortion       how much further from the centre than a straight lens a ray lands: 1 + k1 r^2 + k2 r^4, r its distance from
+#                    the axis as a share of its length along it
+#   place_mm         the lens from the neck: ahead, left, up (the owner: it looks through the gap at his right ear)
+#   turned_deg       how it is turned in the head: to the left, up, its right side up
+#   rows_ms          from its first row's light to its last row's: the rows are read one after another
+#   hidden_*         his face: the lower left corner, below a straight edge from the left side to the bottom. Nothing of the
+#                    room is seen there
 [model.camera]
+focal = 1.0045
+centre = [0.5, 0.5]
+distortion = [0.0, 0.0]
+place_mm = [15.0, -18.0, 45.0]
+turned_deg = [0.0, 0.0, 0.0]
+rows_ms = 15.24
 hidden_left_pct = 40
 hidden_bottom_pct = 42
 
@@ -1902,6 +1928,37 @@ refine_px = 2
 group_min = 3
 proposals = 300
 align_rounds = 6
+
+# The corners of a working picture (kernel/mind/vision/points.h), 320 x 240 grey. The measurement's own settings, as
+# [model.camera_motion]'s: chosen on made scenes with known truth (kernel/host/tests/test_points.cpp), to be judged again
+# on his own pictures.
+[model.points]
+patch_px = 7
+corner_min = 40.0
+cell_px = 20
+cells_most = 48
+dark_level = 12
+blur_px = 2.0
+
+# The points he follows from picture to picture (kernel/mind/vision/follow.h), in pixels of the working picture. Chosen on
+# made scenes (kernel/host/tests/test_follow.cpp), to be judged again on his own pictures.
+[model.follow]
+look_px = 15
+patch_px = 9
+room_px = 2
+search_px = 4
+search_new_px = 8
+search_every_px = 2
+match_pct = 70
+refresh_pct = 85
+lost_pictures = 2
+apart_px = 10.0
+merge_px = 3.0
+own_px = 2.0
+hold_ms = 40
+align_rounds = 6
+blur_px = 5.0
+tracks_most = 160
 
 # The distance guard's quick stop (kernel/mind/guard/guard.h): how far he goes after the halt,
 # slack + v^2 / 2 decel. The decelerations are the planner's own stop (the support feet's travel from
@@ -1995,12 +2052,10 @@ lag = "NONE: it is asked once a second, and keeps what came between (the since-b
 [sources.camera]
 against = "the gyro and the head's keys"
 noise_ms = 0.001
-lens_px_per_deg = 0.0          # of the reduced picture ([loops.sight] picture_bin 8: 80 x 60)
 lag_ms = 0.0
 [sources.camera.says]
-offset = "UNMEASURED: how it sits in the head: what is left of the picture's turn when he pans, once the lens is known"
+offset = "UNMEASURED: how it sits in the head (model.camera place_mm, turned_deg): what is left of the picture's turn when he pans"
 noise = "MEASURED: from one frame's time to the next, 61.704 ms: b44 and b45, 5500 frames; the lines of one frame are read one after another over most of that"
-lens = "UNMEASURED: b44 and b45 have no MOTION and their pictures are not on every machine: the first boot that records MOTION with the head panned gives it (kilo.logs.sources, picture x: scale)"
 lag = "UNMEASURED: the same boot (kilo.logs.sources, picture roll and x: lag)"
 exposure_lag = "UNMEASURED: how many frames after EXPOSURE a picture is the first exposed so: the pictures' brightness against EXPOSURE in that boot"
 
@@ -2073,8 +2128,38 @@ lower_leg_at = ["...its centre this share of the way from knee to foot", "", "CH
 "contact.damping_g_s" = ["...and its damping", "g/s", "CHOSEN: about half of critical; to measure it: a foot dragged with a spring scale; a drop on one foot recorded (item 68)"]
 "sensor.ultrasonic_height_mm" = ["the distance sensor above the floor, standing", "mm", "CHOSEN: estimate (taken a little low); to measure it: a ruler from the floor to the sensor; the tilt at which the reading becomes the floor's (item 6)"]
 "sensor.ultrasonic_floor_tilt_deg" = ["looking down more than this, the sensor sees the floor", "deg", "CHOSEN: estimate; to measure it: a ruler from the floor to the sensor; the tilt at which the reading becomes the floor's (item 6)"]
+"sensor.ultrasonic_place_mm" = ["the distance sensor's front from the neck: ahead, left, up", "mm", "CHOSEN: as far ahead as the outline's nose, which the walks at a wall are read with (learn/wall.cpp), level with the shoulder axles (88 mm up as he stands, where ultrasonic_height_mm has 80, taken low); to measure it: a ruler from the neck to the sensor (item 455)"]
+"sensor.ultrasonic_cone_deg" = ["how far off its axis the sensor still hears an echo", "deg", "CHOSEN: the usual reach of its kind; to measure it: a box moved into the beam from the side at a known distance until it reads (item 455)"]
+"camera.focal" = ["the lens's length, as a share of the picture's width", "", "GIVEN: 3.60 mm (its maker) over 640 pixels of 5.6 um, four of the sensor's (its driver's mode): 52.9 deg across; to be measured: item 72"]
+"camera.centre" = ["where the lens's axis meets the picture: shares of its width and height", "", "CHOSEN: the middle; to measure it: what landmarks miss by over the picture, a head move seen at its edges (item 72)"]
+"camera.distortion" = ["how far past a straight lens a ray lands: k1 of r^2, k2 of r^4", "", "CHOSEN: none; to measure it: what landmarks miss by towards the picture's corners (item 72)"]
+"camera.place_mm" = ["the lens from the neck: ahead, left, up", "mm", "CHOSEN: beside his right ear, where the owner says it looks out; to measure it: a ruler from the neck to the lens; near landmarks as he pans (item 72)"]
+"camera.turned_deg" = ["how the camera is turned in the head: to the left, up, its right side up", "deg", "CHOSEN: straight; to measure it: which way the picture goes when he pans and tilts, and a level edge while he stands level (item 72)"]
+"camera.rows_ms" = ["from the light of the picture's first row to its last row's", "ms", "GIVEN: 480 rows of 31.748 us, the line's time the sensor says (EXPOSURE line_ns, b51 to b54)"]
 "camera.hidden_left_pct" = ["his face hides the picture's left side from the bottom up to this share of its height", "%", "MEASURED: on 998 pairs of his own reduced pictures of boot 44 in which the rest moved, the blurred edge (about 2 of 60 rows) counted as face"]
 "camera.hidden_bottom_pct" = ["... and its bottom from the left to this share of its width", "%", "MEASURED: as hidden_left_pct; the blurred edge is about 6 of 80 columns"]
+"points.patch_px" = ["the patch a corner's score is of, a side (odd)", "px", "CHOSEN: on made scenes; to measure it: the first sight session's working pictures through the stage with other values (item 470)"]
+"points.corner_min" = ["a corner's patch has at least this mean squared gradient in its weakest direction", "(grey levels/px)^2", "CHOSEN: on made scenes; to measure it: the first sight session's working pictures through the stage with other values (item 470)"]
+"points.cell_px" = ["the grid's squares, a side: one point each", "px", "CHOSEN: on made scenes; to measure it: the first sight session's working pictures through the stage with other values (item 470)"]
+"points.cells_most" = ["so many of the squares that hold no track are asked for a point a picture, each in its turn", "", "CHOSEN: by the stage's time on the host, times what self_motion takes on Kilo over the host; to measure it: TIMING of the stage in the first sight session (item 471)"]
+"points.dark_level" = ["a picture whose mean brightness is under this holds no points", "grey levels", "CHOSEN: on made scenes; to measure it: the first sight session's working pictures through the stage with other values (item 470)"]
+"points.blur_px" = ["no new point is taken from a picture his turning smeared further than this", "px", "CHOSEN: on made scenes; to measure it: the first sight session's working pictures through the stage with other values (item 470)"]
+"follow.look_px" = ["a track's look, a side (odd): the patch compared and room to turn it", "px", "CHOSEN: on made scenes; to measure it: the first sight session's working pictures through the stage with other values (item 470)"]
+"follow.patch_px" = ["the patch of the look that is held against the picture, a side (odd)", "px", "CHOSEN: on made scenes; to measure it: the first sight session's working pictures through the stage with other values (item 470)"]
+"follow.room_px" = ["the placing to a fraction of a pixel may go this far from where it began", "px", "CHOSEN: on made scenes; to measure it: the first sight session's working pictures through the stage with other values (item 470)"]
+"follow.search_px" = ["a track is looked for this far from where it is predicted", "px", "CHOSEN: on made scenes; to measure it: the first sight session's working pictures through the stage with other values (item 470)"]
+"follow.search_new_px" = ["... one begun in the picture before, or when the gyro did not say how he turned", "px", "CHOSEN: on made scenes; to measure it: the first sight session's working pictures through the stage with other values (item 470)"]
+"follow.search_every_px" = ["the places looked at are this far apart; the refinement does the rest", "px", "CHOSEN: on made scenes; to measure it: the first sight session's working pictures through the stage with other values (item 470)"]
+"follow.match_pct" = ["a track is seen where its look matches at least this well (the correlation squared)", "%", "CHOSEN: on made scenes; to measure it: the first sight session's working pictures through the stage with other values (item 470)"]
+"follow.refresh_pct" = ["its look is taken again when the match is under this", "%", "CHOSEN: on made scenes; to measure it: the first sight session's working pictures through the stage with other values (item 470)"]
+"follow.lost_pictures" = ["a track not seen in more pictures in a row than this is dropped", "pictures", "CHOSEN: on made scenes; to measure it: the first sight session's working pictures through the stage with other values (item 470)"]
+"follow.apart_px" = ["a corner begins a track when none is within this", "px", "CHOSEN: on made scenes; to measure it: the first sight session's working pictures through the stage with other values (item 470)"]
+"follow.merge_px" = ["two tracks within this of each other are one", "px", "CHOSEN: on made scenes; to measure it: the first sight session's working pictures through the stage with other values (item 470)"]
+"follow.own_px" = ["a track further than this from where the camera's turn has it is marked as moving otherwise", "px", "CHOSEN: on made scenes; to measure it: the first sight session's working pictures through the stage with other values (item 470)"]
+"follow.hold_ms" = ["the gyro's last rates stand for what is not heard of it yet, at most this long", "ms", "CHOSEN: on made scenes; to measure it: the first sight session's working pictures through the stage with other values (item 470)"]
+"follow.blur_px" = ["a picture his turning smeared further than this shows no track", "px", "CHOSEN: on made scenes; to measure it: the first sight session's working pictures through the stage with other values (item 470)"]
+"follow.tracks_most" = ["he follows at most this many at once (vision/tracks.h has room for 160)", "", "CHOSEN: by the stage's time on the host, times what self_motion takes on Kilo over the host; to measure it: TIMING of the stage in the first sight session (item 471)"]
+"follow.align_rounds" = ["a look is moved onto its match in at most this many steps", "", "CHOSEN: on made scenes; to measure it: the first sight session's working pictures through the stage with other values (item 470)"]
 "camera_motion.cols" = ["the grid of blocks the picture is matched in: across", "", "CHOSEN: a block is 10 px of an 80 x 60 picture, 20 of a 160 x 120 one; to measure it: kilo.logs stages --set over recorded walks and head moves, against the gyro (item 73)"]
 "camera_motion.rows" = ["...and down", "", "CHOSEN: as cols; to measure it: kilo.logs stages --set over recorded walks and head moves, against the gyro (item 73)"]
 "camera_motion.search_pct" = ["the largest shift between two frames it looks for, each way, as a share of the picture's width", "%", "CHOSEN: how fast his picture moves is not measured; to measure it: kilo.logs stages --set over recorded walks and head moves, against the gyro (item 73)"]

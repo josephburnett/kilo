@@ -632,8 +632,8 @@ Where the code is not yet one path, one model and one stream.
 
 71. **The picture's motion has not been held against the gyro or the head on Kilo.**
     - Gap: the check is there (`SIGHT_EXPECTED`, `SIGHT_RESIDUAL`), and one
-      boot has fed it (51: 9623 motions). The turn about the optical axis is judged as it is, the
-      shift only once the lens's scale is in the model (72). What it finds is
+      boot has fed it (51: 9623 motions). The turn about the optical axis is judged; the
+      shift is held to the lens's length and not judged until that is measured (72). What it finds is
       reported (`kilo.logs.sources`) and nothing on Kilo acts on it.
     - Why: a thing that fills most of the picture and moves by itself, and a
       texture that repeats further apart than the search range, look like his
@@ -641,19 +641,22 @@ Where the code is not yet one path, one model and one stream.
       gyro's drift.
     - To close: what `kilo.logs.sources` finds of boot 51 and of one more; then motions that disagree are not used as his own.
 
-72. **The lens's scale and the camera's delay are not in the model.**
-    - Gap: how many pixels of the picture a degree of turning is, how the
-      camera sits in the head, the lens's distortion, and how long after
-      the light a frame's time stamp comes are unknown (`[sources.camera]`: 0,
-      UNMEASURED). `kilo.logs.sources` measures the scale and the delay
-      from any recording that has `MOTION`, or its pictures: boot 44 has a
-      panned head, and its pictures are on the laptop only. The rows are read
-      one after another, so a fast turn also skews a picture.
+72. **The lens, where the camera sits and its delay are not measured.**
+    - Gap: the lens's length is its maker's (`[model.camera]` focal: 52.9
+      degrees across); that it bends nothing, meets the picture in its
+      middle and looks straight ahead from beside his right ear is chosen, and how
+      long after the light a frame's time stamp comes is unknown
+      (`[sources.camera]` lag_ms 0). `kilo.logs.sources` measures the scale and
+      the delay from any recording that has `MOTION`. That scale is the whole
+      picture's, not the middle's: a turn moves the edges further, on made
+      scenes 6 % more than the lens's length says. The rows are read one
+      after another over 15 ms, so a fast turn also skews a picture.
     - Why: a shift in pixels cannot be compared with a rate in degrees a
-      second without them.
+      second without them, and every landmark's place rests on them.
     - To close: recordings with the head panned and the body turned; the
       scale and the delay that make the picture's motion and the gyro's
-      agree, as numbers of the model with their spread.
+      agree; then the centre, the bend, the place and the turn in the head from
+      what the landmarks miss by, as numbers of the model with their spread.
 
 73. **The picture motion's settings are chosen, not measured.**
     - Gap: the search range, the texture a block needs and the marks of
@@ -796,14 +799,12 @@ Where the code is not yet one path, one model and one stream.
     - To close: `took_us` and the changes in the first boot with the camera;
       the lag that best explains the pictures' brightness, in the model.
 
-63. **Sight's budgets and picture size are not set from what was measured.**
-    - Gap: on Kilo `reduce` takes 1.3 ms of the 12 it may and `raw_pack`
-      5.9 of 20 (boots 44 and 51), and `self_motion` 9.5 of 15 (51), at 16 frames a second; the budgets are still
-      the first guesses. The reduced picture's 80x60 was chosen from the
-      card's speed on its bench, not with pictures going to it.
-    - Why: a budget far above the time spent notices nothing.
-    - To close: the budgets set near the worst time seen; `kilo.logs
-      pictures` for the card, and `loops.sight.picture_bin` 4 if it has
+63. **The reduced picture's size is not set from what was measured.**
+    - Gap: the reduced picture's 80x60 was chosen from the card's speed on its bench, not with pictures going to it. (The
+      budgets of `reduce`, `self_motion` and `raw_pack` are their worst times in boots 51 and 52, 1.3, 9.5 and 6.0 ms, and
+      three tenths more; those of `half`, `points` and `follow` are item 471.)
+    - Why: a finer picture may give a better motion, if there is time and room for it.
+    - To close: `kilo.logs pictures` for the card, and `loops.sight.picture_bin` 4 if it has
       room for finer pictures and `self_motion` time for them.
 
 64. **A card fetched only over the network fills up.**
@@ -1344,7 +1345,7 @@ Where the code is not yet one path, one model and one stream.
     - Gap: the budgets of three of the mind's stages and of three of the board's steps are set
       from boot 51 (the worst run and three tenths more); the others are
       chosen (`python -m kilo.numbers stages`, `board_stages`), many ten times what they took there
-      (`kilo.logs stages` on it). Sight's are item 63.
+      (`kilo.logs stages` on it). Sight's are item 471.
     - Why: a budget far above the time spent notices nothing, one below it
       drops work.
     - To close: `TIMES` and `BOARD_TIMES` of one more boot of this build, and
@@ -1813,3 +1814,160 @@ Where the code is not yet one path, one model and one stream.
       did not lean so is not known.
     - Why: a new push up has to allow for the one that is true.
     - To close: `data/plan.toml` `hind_legs_give`, and the kitchen scale (item 1).
+
+455. **Where the distance sensor sits in his head, and how wide it hears, is not measured.**
+    - Gap: the model has its place three times, and they do not agree: `[model.sensor]` ultrasonic_place_mm (chosen: 38 mm ahead of the
+      neck, level with the axles, 88 mm up as he stands), ultrasonic_height_mm (80, "taken a little low", what the range's floor goes by) and the
+      outline's nose (what the walks at a wall are read with, `learn/wall.cpp`). Its cone, 15 degrees off its axis, is chosen.
+    - Why: a range is a point of the map only when it is known from where, which way and how wide the sensor heard it.
+    - To close: a ruler from the neck and from the floor to the sensor's front, and a box moved into its beam from the side at 500 mm until it reads;
+      then the height and the wall's reading worked out from the one place (`state/view.h` sensor_in_world).
+
+456. **How far the card falls behind in a sight session is not known.**
+    - Gap: a session records 1.4 MB a second for `[loops.sight]` session_s. The slowest of 646 card calls of 16 KB in boot 52 took 13 ms, so the
+      card may keep up; its bench on another card had 33 ms a call, 0.5 MB a second, and then 55 MB wait at the end and take
+      three minutes to go, and a power-off in them loses the end of the recording, the body's records with it. The whole frames give way
+      meanwhile, and the others until less than shed_raw_kb waits.
+      Without a session such a card is up to 4 seconds behind with the pictures there are now (`test_vision`), where it was 2.
+    - Why: a session is asked for to look at what follows points; a gap in it is what it was to avoid.
+    - To close: one session on Kilo: `SHED`, `CARD` and the loop's longest pass in it; then session_s and session_kb from what it shows.
+
+457. **In a fast turn his pictures move less than the gyro and the head say.**
+    - Gap: boots 51 and 52, pictures against the one before that can be used: where the two say 0.5 to 1 degree the picture's x moves 1.58 and 1.22 pixels a degree
+      (the lens's length says 1.40 at the middle, 1.5 for the whole picture), where they say 2 to 4 degrees 0.93 and 1.30, where 4 to 9 0.49 (51). A made
+      pan of 2.7 degrees a picture, blurred, noisy and a row at a time, gives 1.49, so it is not the stage alone.
+    - Why: `follow` looks for a point where the gyro and the head say it is: in a fast turn it looks in the wrong place first,
+      and finds the point only where `MOTION` has it (on a made pan with the lens told a third too long, 97 % of tracks stay
+      right to half a pixel; `TRACKS_RESIDUAL` turn_x, turn_y say how far the two places lie apart).
+    - To close: the same split by who turned (the head's keys, the body's gyro) over the next boots: the head lags its keys more than
+      `model.servo_lag_ms` and servo_tau_ms say, or a picture's stamp is later than its light by more than its rows and its exposure.
+
+458. **How long the estimator waits for the body is chosen.**
+    - Gap: `[loops.sight]` body_wait_ms and body_keep_ms: a picture's tracks wait up to 100 ms for the samples of their moment, which
+      come some 5 ms after it; what the body said is kept half a second for a picture still under way on sight's core.
+    - Why: too short and a picture is worked out without the turn it was taken in.
+    - To close: the estimator's `TIMING` start against `FRAME`, once it runs on Kilo.
+
+459. **Where his own face is in the picture is worked out twice.**
+    - Gap: `state/view.h` his_face() for a place, and `self_motion` in whole pixels of its own picture, which its records are made again by
+      bit for bit. They are up to a pixel apart.
+    - Why: two definitions of one edge drift apart.
+    - To close: `self_motion` on his_face(), and MOTION of a boot with pictures compared before and after.
+
+460. **The made scenes leave out what a real room does to a picture.**
+    - Gap: no light that changes, no shine, no shadow, no colour, nothing that moves by itself, and a noise nobody has measured; the servos
+      follow the keys exactly as late as the model has them, and his feet do not slip but by one share. The distance sensor hears a flat
+      face at any angle steeper than one, chosen from the tilt at which it first hears the floor.
+    - Why: a stage that is right on them can still be wrong in the owner's room.
+    - To close: the noise from two pictures in a row of him still (HALF, a session); a thing that moves in a scene when a stage has to tell one.
+
+470. **The settings of points and follow are chosen on made rooms.**
+    - Gap: what makes a corner, the grid, how far a track is looked for, when a match counts and when a look is taken again
+      (`[model.points]`, `[model.follow]`) are set on made rooms with exact truth (`kernel/host/tests/test_points.cpp`,
+      `test_follow.cpp`): flat faces of random patches, sharp to the pixel. His own pictures have other corners, other noise
+      and soft edges. On whole raw frames of his (item 472) the same settings find corners; whether they are followed is not known.
+    - Why: a bound that is right for a made wall may drop his real tracks, or keep wrong ones.
+    - To close: a sight session (every working picture kept), its pictures through the stages with other values
+      (`kilo.logs stages --set`), scored by how long tracks live and by `TRACKS_RESIDUAL`.
+
+471. **The time points and follow take on Kilo is worked out, not measured.**
+    - Gap: their budgets are their times on the server over a made walk, times what `self_motion` takes on Kilo over what it
+      takes on the server (`kernel/host/tests/bench_points.cpp`: 13 to 19 times, by how busy the server was). So worked out, at worst `half`
+      takes 2.6 ms, `points` 6.0 and `follow` 16.3; their budgets are 6, 8 and 20. The Pi's cache and its memory are not the server's, and the
+      two stages touch 77 KB a picture where `self_motion` touches 5. With `reduce` (2), `self_motion` (12) and the two
+      checks the budgets come to 49 ms of a picture's 61.7, and to 57 in the one picture in 75 that is also packed whole.
+      When time is short the stage that could not end before the next picture is left out and says so (`TIMING`): the
+      whole frame first, then `follow` (its tracks are carried on by the turn), then `points`. What bounds their work is
+      `[model.points]` cells_most and `[model.follow]` tracks_most.
+    - Why: sight's stages share one picture's 61.7 ms; one that runs over is left out of the next picture.
+    - To close: `TIMING` of `half`, `points` and `follow` in the first boot that runs them (`kilo.logs pictures`), and the
+      budgets, `cells_most` and `tracks_most` set from it.
+
+472. **No two working pictures in a row from Kilo exist.**
+    - Gap: his recordings hold a whole frame every 5 s and the reduced 80 x 60 pictures, so `follow` has run only on made
+      rooms, and across the 5 s between two whole frames. On his own whole frames `points` finds fewer corners than in a
+      made room (`python -m kilo.logs corners`): 46 a frame in boot 51 and 41 in boot 52 (the middle frame) where a made room
+      gives 110, and 6 in boot 45, whose pictures are dim (a mean brightness of 57 of 255 at most). They are the same
+      ones again: of boot 45's 2191 pairs of frames 5 s apart with him still, the middle pair has 83 % of its corners
+      within 1.5 px in the other frame and 57 % within half a pixel.
+    - Why: the made rooms say the method is right; only his pictures say it sees.
+    - To close: the first sight session must show, picture by picture: how many tracks there are standing, panning the head,
+      and walking; how long they live; `TRACKS_RESIDUAL` against `MOTION` within the made rooms' 0.3 px of the reduced
+      picture; what the gyro's turn leaves (its `turn_x`, `turn_y`: the lens's scale and the camera's delay, both
+      unmeasured); and how many pictures are said smeared.
+
+473. **His camera gathers light for 16 ms, and what he sees while he trots is smeared past following.**
+    - Gap: the sensor sets its own exposure and indoors sits at its longest, 15.94 ms (boot 52, every picture). A turn of
+      56 degrees a second smears the picture 5 px in that time, `follow`'s bound, and 22 a second 2 px, `points`'. In boot 51's walks
+      half the gyro's readings are under 11 degrees a second and nine in ten under 33; in boot 52's trot half are over 48.
+      On made pictures a steady smear of 5 px still leaves 96 % of tracks right to half a pixel; past it nothing is followed.
+    - Why: where he most needs to know how he moves, he sees least.
+    - To close: the owner's decision (shorter exposure and more gain, so more noise; or tracks only between the trot's
+      beats), then the exposure set by the mind and a sight session in a trot.
+
+474. **A track's number comes round.**
+    - Gap: `vision/tracks.h` gives a track 16 bits and says a number is never used twice in a boot. On made runs 3 to 6
+      tracks begin a picture, 45 to 90 a second: the numbers come round after 12 to 24 minutes. `follow` passes over a
+      number a live track has; one dropped long ago is given again.
+    - Why: whoever keeps a number longer than the track lives (a landmark's history) would take a new point for an old one.
+    - To close: 32 bits in `Track` and in `TRACKS`, or the back half told that a number holds only while its track is seen.
+
+475. **A track that leaves the picture is a new one when it comes back.**
+    - Gap: he rocks, the picture swings by some tens of pixels, and the tracks at its edge end; the same corners begin new
+      tracks a quarter of a second later. `follow` carries an unseen track on by the turn for `lost_pictures` only, and
+      not past the picture's edge.
+    - Why: a point seen over a long time says more of where it is than two seen briefly.
+    - To close: tracks carried outside the picture for some pictures and looked for when the turn brings them back, held
+      to the made sway's truth; or the back half's landmarks found again by their description.
+
+476. **A corner between a near thing and what is behind it is followed as if it were a point.**
+    - Gap: where a box's edge crosses a line of the wall behind, the picture has a corner that is at no one place in the
+      room and slides as he walks. On the made walk 8 tracks of 331 went more than 2 px off the point they began on,
+      and 65 track-pictures of 15 600 were on a point by then hidden. In the made turn 8 of the 9 wrong tracks were marked as
+      moving otherwise than the turn; walking straight, few are.
+    - Why: the estimator takes each track for one point of the world.
+    - To close: the back half's reprojection residual on the made walk drops them; counted there.
+
+477. **A look is not reshaped as he comes nearer or sees a thing from another side.**
+    - Gap: the look is turned by his roll and nothing else. On the made walk 92 % of tracks are within half a pixel
+      against 98 % when only the head turns, and a look is taken again when the match falls, each time adding the
+      placing's own error.
+    - Why: the tracks of near things, which say most of how far he went, are the least exact.
+    - To close: the look scaled and slanted by the back half's estimate of where the point is, once there is one.
+
+478. **Nothing learns from TRACKS_RESIDUAL yet.**
+    - Gap: `python -m kilo.logs sources` reads it and says where the tracks and `MOTION` disagree. Its `turn_x` and
+      `turn_y` hold what the lens's scale and the camera's delay leave, and no learning stage fits either from it.
+    - Why: the lens and the delay are what every predicted place goes by.
+    - To close: a stage of `[learning]` over a sight session with the head panning: the scale from `turn_*` against the
+      turn, the delay as `learn/lag.h` measures the others.
+
+479. **The rows of a picture are of different moments, and follow takes them as one.**
+    - Gap: the sensor reads a picture a row at a time over some 15 ms (`[model.camera]` rows_ms, unmeasured), so its top
+      is of an earlier moment than its bottom. `follow` predicts every track's place for one moment
+      (`[sources.camera]` lag_ms, unmeasured, 0). On made pictures taken a row at a time over 15 ms, the model told the
+      delay of the picture's middle, a rocking walk has as many tracks within half a pixel as with all rows at once
+      (95 %); how long his own rows take, and how fast he really rocks, is not known.
+    - Why: while he turns, a track's place depends on its row.
+    - To close: `rows_ms` measured (a sight session with a fast pan: vertical edges lean), then each track predicted for
+      its own row's moment.
+
+480. **A picture unsharp for another reason than his turning is not told.**
+    - Gap: `points` says BLURRED from the gyro, the head and the exposure. A hand close to the lens, a thing that rushes
+      past, or a lens out of focus gives few or no corners and the say is OK.
+    - Why: "nothing to see" and "cannot see" ask for different things.
+    - To close: the picture's own sharpness (the gradient sums `points` has) beside the gyro's, on recorded pictures of
+      both kinds.
+
+481. **When a picture is too dark for points is chosen.**
+    - Gap: `[model.points]` dark_level, a mean brightness of 12 of 255, with nothing of his own behind it. In dim light
+      the sensor raises its gain first (1.3 to 15.5 in boot 52), so the noise grows long before the picture is dark.
+    - Why: corners of noise begin tracks that die at once.
+    - To close: the noise of two whole frames taken while he is still, against `EXPOSURE`'s gain; `corner_min` set
+      from it.
+
+482. **A point's description is made and nothing keeps one.**
+    - Gap: `vision/follow.h` `describe` gives 256 bits of what a point looks like, upright by his roll; on made
+      pictures the same point differs in 16 bits a while later, another point in 128. No stage calls it, and it is not recorded.
+    - Why: finding a place again when he is lost needs it.
+    - To close: the back half keeps one for each landmark of a keyframe, and its stream.

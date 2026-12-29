@@ -13,7 +13,7 @@
 //                 own balance and limits, or a disagreement
 //   sight_check   every MOTION, a picture late, on sight's core: the picture turns against the camera: the body by the
 //                 gyro, the head by its keys as late as a servo follows them. The turn about the optical axis needs no lens;
-//                 the shift is held to it once the lens's scale is in the model
+//                 the shift is held to it by the lens's length (state/view.h px_per_deg)
 #ifndef KILO_MIND_CROSS_CHECKS_H
 #define KILO_MIND_CROSS_CHECKS_H
 #include <stdint.h>
@@ -93,6 +93,11 @@ void joints_check(const state::Body& body, const Joints& joints, const state::Re
 // Where the head was between two of the board's ticks, as late as the servos follow its keys (deg: pan + left, tilt + nose
 // up). False: it moved, and which way a pan turns it is not known.
 bool head_turned(const state::Body& body, const state::Sent& sent, double tick0, double tick1, double pan[2], double tilt[2]);
+// How the picture turned from one moment to another (the camera's: a picture's time), by the gyro and the head: picture_turn's
+// (turn.h). hold_us: the gyro's last rates stand for what is not heard of it yet, this long at most (0: every sample has to
+// be there). False: they do not say.
+bool picture_turned(const state::Body& body, const Samples& imu_raw, const state::Sent& sent, double from_us, double to_us,
+                    double hold_us, double way[3]);
 struct Sight {
   bool any = false, seen = false;  // expected is said; the residual too (the MOTION can be used)
   kilo_rec_sight_expected_t expected = {};

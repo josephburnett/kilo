@@ -2,9 +2,9 @@
 // and where each is in the working picture. `follow` makes it; the estimator (map/) reads it and
 // nothing else of sight. docs/how-it-works.md, "Sight, the map and where he is".
 #pragma once
-#include <cstdint>
+#include <stdint.h>
 
-namespace vision {
+namespace kilo::vision {
 
 // One followed point in one picture.
 struct Track {
@@ -26,6 +26,9 @@ struct Tracks {
   uint8_t begun;       // of them, new in this picture
   uint8_t dropped;     // tracks of the picture before that were not found again
   Track of[kMost];
+  // Bit i (of byte i / 8): `of[i]` is not where the camera's turn alone would have it: it is near and he is passing it,
+  // or it moves by itself. Nothing is marked in a picture the gyro did not say the turn of.
+  uint8_t moved[kMost / 8];
 };
 
-}  // namespace vision
+}  // namespace kilo::vision

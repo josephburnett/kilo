@@ -60,7 +60,7 @@ prints them all, with what reads each. Of what he senses:
 | gyro and accelerometer | `IMU_RAW`: every sample the sensor makes, 100 a second, those of a tick of the board's together (before protocol 3.8 the newest of each tick) | the attitude and the rates (`TELEMETRY`), how still he is (`STILL`) |
 | distance sensor | `TELEMETRY` `dist_mm`, 25 or 50 a second (a new reading: `DIST_FRESH`) | how far off what is ahead is, and its zone (`RANGE`); whether it comes at him (`APPROACH`) |
 | battery | `BATTERY_RAW`, 10 a second | `TELEMETRY` `batt_mv`, `BATTERY` |
-| camera | `FRAME` each picture's time, `RAW` one whole picture in 5 s, `EXPOSURE` the shutter time and gain the sensor chose, `CAMERA_COUNTERS` the frames whole and spoiled | `REDUCED`, `MOTION`, `BLOCKS` |
+| camera | `FRAME` each picture's time, `RAW` one whole picture in 5 s, `HALF` one working picture a second (in a sight session, `SIGHT_SESSION`, every one), `EXPOSURE` the shutter time and gain the sensor chose, `CAMERA_COUNTERS` the frames whole and spoiled | `REDUCED`, `MOTION`, `BLOCKS` |
 
 What the arbiter was told, one thing at a time, is `TURN` (from format 20 on); who then had the body, `ACTIVITY`.
 How far his attitude is from the model's for the posture he is held to be in is `POSTURE_ERROR` (from 20 on).

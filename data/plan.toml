@@ -271,7 +271,7 @@ what = "how much of the picture a degree of turning is, so that what he sees can
 do = "With the camera on, in a bright room: let him sit and look around by himself for two minutes (A5, then A7), then turn him slowly by hand a quarter turn each way."
 minutes = 4
 with = "camera"
-sets = ["sources.camera.lens_px_per_deg", "sources.camera.lag_ms", "stages.self_motion"]
+sets = ["model.camera.focal", "sources.camera.lag_ms", "stages.self_motion"]
 records = ["model.camera_motion"]
 tool = "python -m kilo.logs sources FILE"
 answered = [{ of = "SOURCE_LAGS", where = { source = "camera" } }]
