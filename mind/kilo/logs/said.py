@@ -13,6 +13,7 @@ A line is for a person and may change: tools and tests read the rows.
 
 from __future__ import annotations
 
+import math
 from typing import Any, Callable
 
 import numpy as np
@@ -176,6 +177,10 @@ def not_lying(why: str) -> str:
             "NO_BODY": "his board fell silent while he was up, and he may still be: look at him, and if he lies, again with --as-he-is"}.get(why, f"lying down was refused ({low(why)})")
 
 
+def _landing(r: dict[str, Any]) -> str:
+    return f"he came down hard: turning {math.hypot(r['rate_pitch'], r['rate_roll']):.0f} deg/s, then {r['jolt']:.1f} g"
+
+
 def _event(r: dict[str, Any]) -> str | None:
     if r["code"] in ("POSE_REACHED", "BOOT") or (r["code"] == "STREAM_STOPPED" and r["arg"] == 0):
         return None  # (as planned; a start says itself: HELLO, SETTLED)
@@ -187,7 +192,7 @@ def _event(r: dict[str, Any]) -> str | None:
 
 WORDS: dict[str, Callable[[dict[str, Any]], str | None]] = {
     "KEY": _key, "REQUEST": _request, "GUARD": _guard, "INTENT": _intent, "INTENT_STEP": _step, "GET_UP": _get_up,
-    "WAY_TIPS": _way_tips, "TRAVEL": _travel, "SETTLED": _settled, "POSTURE": _posture, "PACK_REFUSAL": _pack, "SILENCE": _silence, "EVENT": _event,
+    "WAY_TIPS": _way_tips, "TRAVEL": _travel, "SETTLED": _settled, "HARD_LANDING": _landing, "POSTURE": _posture, "PACK_REFUSAL": _pack, "SILENCE": _silence, "EVENT": _event,
     "START": lambda r: None,
     "PLAY_BEGIN": lambda r: f"plays {r['trick']}{', mirrored' if r['mirror'] else ''}",
     "PLAY_STOP": lambda r: f"{r['trick']} stopped ({low(r['cause'])}{', OFF BALANCE' if r['off_balance'] else ''})" + _because(r["why"]),

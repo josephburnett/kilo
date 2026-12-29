@@ -30,6 +30,40 @@ state::Body* body_with(const ModelNumbers& n) {
   return kept.back().get();
 }
 
+// ---- a hard landing ------------------------------------------------------------------------------------
+// He turns `dps` nose down at his fastest, over half a second, and is stopped by a knock of `g`; how many the stage tells.
+int landings(double dps, double g, bool down, cross::Landing* last) {
+  const state::Body& b = *body_with(ModelNumbers());
+  const auto& gyro = b.numbers.sources.gyro;
+  state::Sensed sensed(b, b.numbers);
+  sensed.reflex = down;
+  Samples samples;
+  cross::Landing l;
+  int told = 0;
+  for (int i = 0; i < 100; i++) {
+    Sample s;
+    s.tick = 1000 + i, s.at_us = 5000000 + i * (int64_t)kTickUs, s.raw = true;
+    s.rate[0] = i < 25 ? 0 : i < 50 ? dps * (i - 24) / 25 : 0;
+    const double feels = i == 50 ? g : i == 51 ? g / 2 : 1;
+    for (int k = 0; k < 3; k++) s.accel[k] = (k == 2 ? feels : 0) + gyro.accel_offset_counts[k] / gyro.counts_per_g;
+    samples.add(s);
+    streams::Landing::run(b, samples, sensed, &l);
+    if (!l.due) continue;
+    told++;
+    *last = l;
+    CHECKF(l.record.tick == 1050 && (i - 50) * KILO_TICK_MS >= b.numbers.loops.landing.within_ms, "tick %u told at %d", l.record.tick, 1000 + i);
+  }
+  return told;
+}
+void test_landing() {
+  cross::Landing l;
+  CHECK(landings(400, 3, false, &l) == 1 && l.record.rate_pitch == 400 && l.record.rate_roll == 0 && l.record.jolt == 3000);
+  CHECK(landings(-400, 2, false, &l) == 1 && l.record.rate_pitch == -400);
+  CHECK(landings(400, 3, true, &l) == 0);    // down already: that fall's own rocking, or a get-up's throw
+  CHECK(landings(260, 2.5, false, &l) == 0);  // a landing he stands through
+  CHECK(landings(400, 1.2, false, &l) == 0);  // nothing stopped him
+}
+
 // ---- turning -------------------------------------------------------------------------------------------
 void test_up() {
   for (double pitch : {-170.0, -100.0, -60.0, 0.0, 26.0, 80.0, 110.0})
@@ -641,6 +675,7 @@ void test_recorded() {
 int main() {
   test_up();
   test_picture_turn();
+  test_landing();
   test_samples();
   test_board_clock();
   test_a_board_that_settles();

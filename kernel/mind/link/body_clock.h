@@ -27,6 +27,17 @@ class BodyClock {
   }
   // The body's tick (fractional) at local time t_us; false before any TELEMETRY.
   bool now(uint64_t t_us, double* tick) const;
+  // The first tick a stop can still change: a pose for the one before may be on the wire already ([loops.feed]
+  // replan_ahead_ticks). Whatever plays goes on as it was planned until there, and the way out of it begins there: a
+  // walk's (engine/walker.h halt()) and a trick's or a posture move's (tricks/player.h stop()). -1: before any TELEMETRY.
+  template <class Feed>
+  int64_t open_tick(uint64_t t_us, const Feed& n) const {
+    double tick = 0;
+    if (!now(t_us, &tick)) return -1;
+    int64_t whole = (int64_t)tick;
+    if ((double)whole > tick) whole--;
+    return whole + n.replan_ahead_ticks;
+  }
   int64_t tick() const { return tick_; }
   uint32_t resets() const { return resets_; }
   // How much later than the least delayed frame of the window one came (us, at rx_us with tick()'s number).

@@ -15,7 +15,7 @@
 namespace kilo {
 namespace learn {
 
-// How it ended, for his balance: he fell in it; the watch stopped it; it ran to its end; a newer key's move
+// How it ended, for his balance: he fell in it (he went over, or came down hard: falls.h); the watch stopped it; it ran to its end; a newer key's move
 // took its place; a stop was asked for (a key, the guard, the behaviour, the battery), which says nothing of him.
 // Held: it ran to its end, he did not go over, and today's watch, run over his readings, would have let it. One that ran to
 // its end past what the watch allows Lurched: nobody stopped it and he came back, which is no evidence that the move is

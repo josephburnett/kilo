@@ -20,6 +20,7 @@ falls the recording has. What the words mean is for whoever reads them: the card
 from __future__ import annotations
 
 import json
+import math
 import re
 import sys
 import textwrap
@@ -35,6 +36,7 @@ LINES, WIDTH = 40, 110
 LAY = {"ON_LEFT_SIDE": "on his left side", "ON_RIGHT_SIDE": "on his right side", "ON_BACK": "on his back", "ON_END": "on end"}
 # EVENT FELL's arg (protocol/wire.toml enum event): + roll is his right side up
 WAY = {1: "to his left", -1: "to his right", 2: "forward", -2: "backward"}
+NO_JOLTS = "; hard landings not known"  # (its accelerometer is not in it every tick)
 
 
 def _joint(j: int) -> str:
@@ -82,14 +84,25 @@ def observations(c: dict[str, Any], files: list[Path]) -> list[dict[str, Any]]:
 
 # ---- the screen -----------------------------------------------------------------------------------------
 
+def _hard(f: dict[str, Any]) -> str:
+    nose, roll = f["turn_nose_down"], f["turn_roll"]
+    way = ("on his face" if nose > 0 else "on his tail") if abs(nose) >= abs(roll) else "to his left" if roll > 0 else "to his right"
+    return f"hard {way}, {math.hypot(nose, roll):.0f} deg/s, {f['jolt_g']:.1f} g"
+
+
 def _fall(f: dict[str, Any], fells: list[dict[str, Any]]) -> str:
-    way = WAY.get(f["axis"], "")
+    way = WAY.get(f["axis"], "") if f["fells"] else ""
     doing = f["move"] or "no move under way"
     if f["move"]:
         doing += f" {(f['t_us'] - f['move_us']) / 1e6:+.1f} s" + (f", frame {f['frame']}" if f["frame"] >= 0 else "")
     if _there(f["stop_us"]):
         doing += ", stopped by the watch"
     lay = LAY.get(f["lay"], "")
+    if f["hard"]:
+        if not (f["fells"] or f["mind"]):
+            return f"{doing.replace('stopped by the watch', 'stopped')}; {_hard(f)}; did not go over"
+        hard = _hard(f)
+        way = hard if way and way in hard else f"{hard}, then over {way}".strip()
     if not _there(f["up_us"]):
         end = "not up again in the recording" + (f" ({f['tries']} tries)" if f["tries"] else "")
     else:
@@ -97,11 +110,11 @@ def _fall(f: dict[str, Any], fells: list[dict[str, Any]]) -> str:
             f["up_by"], f"asked by {f['up_by'].lower()}")
         turn = f" over his {'left' if f['over_left'] else 'right'} side, try {f['tries']}" if f["tries"] else ""
         end = f"up {(f['up_us'] - f['t_us']) / 1e6:.1f} s later {how}{turn}" + (f" ({f['up_as'].lower()})" if f["up_as"] else "")
-    again = [x for x in fells if x["t_us"] != f["t_us"]]
+    again = fells[1:]  # (the first is this fall)
     if again:  # the reflex tripping again before he was up
         end += f"; one tumble, FELL {f['fells']} times: also " + ", ".join(
             f"{_s(x['t_us'])} {WAY.get(x['axis'], '')}".strip() for x in again)
-    who = "" if f["fells"] else "lying, the board felt no fall; "
+    who = "" if f["fells"] or f["hard"] else "lying, the board felt no fall; "
     return f"{who}{doing}; {', '.join(x for x in (way, lay) if x) or '-'}; {end}"
 
 
@@ -266,7 +279,7 @@ def text(c: dict[str, Any]) -> str:
     held = f"; the watch held {c['held_plays']} plays back {c['holds']} times" if c["holds"] else ""
     replaced = f"; {c['replaced']} key{'s' if c['replaced'] != 1 else ''} replaced by a newer one" if c["replaced"] else ""
     ss = [
-        sect("falls", [(f["t_us"], _fall(f, [x for x in c["fells"] if x["fall"] == i])) for i, f in enumerate(c["falls"])], c["events"], f"board events, {c['states']} states", least=6),
+        sect("falls", [(f["t_us"], _fall(f, [x for x in c["fells"] if x["fall"] == i])) for i, f in enumerate(c["falls"])], c["events"], f"board events, {c['states']} states{'' if c['lands'] else NO_JOLTS}", least=6),
         sect("stopped", [(o["t_us"], _stop(o)) for o in c["stops"]], c["plays"] + c["walks"], f"moves: {moves}", least=3),
         sect("near misses", [(o["t_us"], _off(o)) for o in c["near"]], c["plays"] + c["walks"], f"moves: {moves}", unwatched + held,
              least=3),
@@ -282,11 +295,14 @@ def text(c: dict[str, Any]) -> str:
     ]
     if c["refused"]:
         ss[3].count = f"{len(c['refused'])} of {c['presses']} key presses and {c['requests']} requests{replaced}"
-    felt, lying = len(c["fells"]), sum(not f["fells"] for f in c["falls"])
+    felt, hard = len(c["fells"]), sum(bool(f["hard"]) for f in c["falls"])
+    stood = sum(bool(f["hard"] and not f["fells"] and not f["mind"]) for f in c["falls"])  # ... and did not go over
+    lying = sum(not f["fells"] for f in c["falls"]) - stood
     if c["falls"]:
-        tumbles = len(c["falls"]) - lying
+        tumbles = len(c["falls"]) - lying - stood
         ss[0].count = (f"{felt} FELL in {tumbles} tumble{'s' if tumbles != 1 else ''}" if felt else "none felt by the board") + (
-            f", and {lying} x lying with no FELL from the board (set down by hand?)" if lying else "")
+            f", and {lying} x lying with no FELL (set down by hand?)" if lying else "") + (
+            f"; {hard} hard landing{'s' if hard != 1 else ''}, {stood} without going over" if hard else "" if c["lands"] else NO_JOLTS)
         ss[0].times = [sorted(x["t_us"] for x in c["fells"] if x["fall"] == i) or [f["t_us"]] for i, f in enumerate(c["falls"])]
     if big:
         ss[7].count = f"{len(big)} of {len(c['surprises'])} moves over {c['surprise_share']:.0%} of the room; the least room left first"

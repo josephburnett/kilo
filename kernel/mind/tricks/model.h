@@ -196,14 +196,6 @@ class KeySeq {
   KeySeq() = default;
   // The next key; false after the last.
   bool next(TrickKey* k);
-  // Go on from frame `frame`'s move, its key `at` ticks after the trick's start plus the move (a trick that
-  // plays once: the landing, Trick.land_to).
-  void seek(uint8_t frame, uint32_t at) {
-    frame_ = frame;
-    phase_ = 0;
-    done_ = false;
-    at_ = at;
-  }
 
  private:
   const Trick* t_ = nullptr;

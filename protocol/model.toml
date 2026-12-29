@@ -1283,6 +1283,12 @@ clock_min_s = 100              # s: the board's second is held against the mind'
 lag_tol_ms = 5.0               # ms: the model's delay is another than the recordings' from this on (and from their spread on)
 lag_boots_min = 3              # boots a delay is said to be another than the model's from
 
+# A hard landing (cross/landing.h): he came down from his feet still turning fast, and the floor stopped him.
+[loops.landing]
+turn_dps = 320.0               # deg/s: he turned at least this fast, nose or side, ...
+jolt_g = 1.6                   # g: ...and felt a knock of at least this ...
+within_ms = 100.0              # ms: ...within this of it, at its hardest within this again
+
 # The original firmware's tricks (engine/skill.h).
 [loops.tricks]
 pace_pct = 50                  # they play at this % of its speed: 100 = its transform() pace, 50 = every move and pause twice as long (its own pace is too fast for him)

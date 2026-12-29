@@ -276,17 +276,15 @@ struct Rig : LinkListener {
   double speed() { return (double)walker.solver().timing().speed_mm_s; }
 };
 
-// The rear-up stopped where it has no landing: its last key, STAND's joints, at least its stop's ticks on
-// from the stop, just asked (tricks/player.h stop_stream).
+// The rear-up stopped where it has no landing: on its way straight back to STAND's joints over its stop's ticks (what
+// plays from the stop on is what the watch compares him with).
 bool stopped_to_stand(Rig& r, uint8_t stop) {
-  uint8_t from = 0, to = 0;
-  const std::vector<Sent> k = r.body.of(KILO_MSG_POSE);
   engine::Joints end;
-  if (r.player.landing(&from, &to) || k.empty() || !engine::posture_joints(KILO_POSTURE_STAND, &end)) return false;
-  kilo_pose_t last;
-  std::memcpy(&last, k.back().payload.data(), sizeof last);
-  return last.leg[0] == (int16_t)(end.a[3] * 16) && last.leg[1] == (int16_t)(end.a[7] * 16) &&
-         (int16_t)(last.tick - r.body.tick) >= (int)stop - (int)KILO_POSE_LOOKAHEAD_TICKS;
+  const watch::Path& way = r.watch.path();
+  if (!r.player.stopping() || way.move != KILO_WATCH_MOVE_WAY_BACK || way.n != 1 || !engine::posture_joints(KILO_POSTURE_STAND, &end)) return false;
+  for (int k = 3; k < engine::kJoints; k++)
+    if (way.seg[0].joint[k] != (int16_t)(end.a[k] * 16)) return false;
+  return way.seg[0].to_us - way.seg[0].from_us == stop * (uint32_t)KILO_TICK_MS * 1000u;
 }
 // Stopped on the planned way down.
 bool landed(Rig& r) {

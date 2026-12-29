@@ -11,7 +11,7 @@ A limit that refuses a move is not typed: it is what the recorded plays show.
   says nothing of the servos. Plays with the same curve are one row, with how many they are.
 - **Balance** ([limits] plays): per move (kernel/mind/tricks/model.h move_of), body, design and the posture he began it in, how often he held it (kernel/mind/learn/play.h Outcome: it ran
   to its end, he did not go over and the watch of today would have let it) and how far off the model he then was at most, how
-  often he was off balance (the watch stopped it, or would have), how often he went over (kernel/host/core/falls.h), and how often his legs gave way.
+  often he was off balance (the watch stopped it, or would have), how often he went over or came down hard (kernel/host/core/falls.h), and how often his legs gave way.
 
 Both are of the same plays, those of the body he has now ([[bodies]]; whose a recording is: record/reader.h body()).
 What other bodies did, and other designs, stays in the plays table as history and gives no credit. Their servos' loads

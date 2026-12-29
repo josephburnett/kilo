@@ -140,6 +140,7 @@ int kc_replay_checked(const kc_replay* r, int k, uint8_t* out, int cap, int* byt
   if (kind == 0 && c.settle != nullptr) kind = give(KILO_WALK_RECORD_SETTLED, c.settle->record);
   if (kind == 0 && c.tilt != nullptr && c.tilt->gyro) kind = give(KILO_WALK_RECORD_TILT_EXPECTED, c.tilt->expected);
   if (kind == 0 && c.tilt != nullptr) kind = give(KILO_WALK_RECORD_TILT_RESIDUAL, c.tilt->residual);
+  if (kind == 0 && c.landing != nullptr) kind = give(KILO_WALK_RECORD_HARD_LANDING, c.landing->record);
   if (kind == 0 && c.joints != nullptr) kind = give(KILO_WALK_RECORD_JOINTS_EXPECTED, c.joints->expected);
   if (kind == 0 && c.joints != nullptr) kind = give(KILO_WALK_RECORD_JOINTS_RESIDUAL, c.joints->residual);
   if (kind == 0 && c.sight != nullptr) kind = give(KILO_WALK_RECORD_SIGHT_EXPECTED, c.sight->expected);

@@ -156,15 +156,10 @@ void Walker::halt(uint8_t as) {
   }
 }
 
-// The solver put back to the first tick the body has not played yet (its
-// tick + replan_ahead_ticks: the POSE for the next one may be on the wire), so
+// The solver put back to the first tick that can still be changed (link/body_clock.h open_tick()), so
 // the next wake solves and sends those ticks again. Returns how many.
 uint32_t Walker::replan_from_now() {
-  double body;
-  if (board_ == nullptr || !board_->now(clock_.now_us(), &body)) return 0;
-  int64_t cur = (int64_t)body;
-  if ((double)cur > body) cur--;
-  int64_t from = cur + feed().replan_ahead_ticks;
+  const int64_t from = board_ != nullptr ? board_->open_tick(clock_.now_us(), feed()) : -1;
   if (from < 0 || from >= (int64_t)solver_.tick()) return 0;
   Snap& s = snaps_[(uint32_t)from % (uint32_t)kSnaps];
   if (!s.used || s.tick != (uint32_t)from) return 0;

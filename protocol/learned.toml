@@ -399,7 +399,7 @@ plays = [
   { move = "rear_up", body = 1, design = 2, from = "STAND", held = 0, off = 1, fell = 2, gave = 0, off_deg = 0.0, first_boot = 28, last_boot = 28 },
   { move = "rear_up", body = 1, design = 4, from = "SIT", held = 1, off = 0, fell = 0, gave = 0, off_deg = 15.4, first_boot = 35, last_boot = 35 },
   { move = "rear_up", body = 1, design = 4, from = "STAND", held = 1, off = 2, fell = 0, gave = 0, off_deg = 12.3, first_boot = 31, last_boot = 34 },
-  { move = "rear_up", body = 2, design = 4, from = "STAND", held = 3, off = 3, fell = 3, gave = 0, off_deg = 12.5, first_boot = 37, last_boot = 52 },
+  { move = "rear_up", body = 2, design = 4, from = "STAND", held = 3, off = 1, fell = 5, gave = 0, off_deg = 12.5, first_boot = 37, last_boot = 52 },
   { move = "scratch", body = 1, design = 1, from = "STAND", held = 3, off = 0, fell = 0, gave = 0, off_deg = 6.5, first_boot = 26, last_boot = 27 },
   { move = "scratch", body = 2, design = 1, from = "REST", held = 1, off = 0, fell = 0, gave = 0, off_deg = 9.8, first_boot = 51, last_boot = 51 },
   { move = "scratch", body = 2, design = 1, from = "SIT", held = 1, off = 0, fell = 0, gave = 0, off_deg = 10.4, first_boot = 52, last_boot = 52 },

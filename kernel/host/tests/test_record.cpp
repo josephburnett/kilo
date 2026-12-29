@@ -1098,7 +1098,7 @@ void test_saver() {
     s.set_cap(40000);
     walk_once(r);
     r.run_ms(10000);
-    CHECKF(s.card_bytes() <= 40000 + 70000 && s.files() >= 1, "%u B in %u files", (unsigned)s.card_bytes(), (unsigned)s.files());
+    CHECKF(s.card_bytes() <= 40000 + 75000 && s.files() >= 1, "%u B in %u files", (unsigned)s.card_bytes(), (unsigned)s.files());
     // delete every earlier boot's
     uint32_t files = 0;
     CHECK(s.request_delete(0xFFFFFFFFu, &files));

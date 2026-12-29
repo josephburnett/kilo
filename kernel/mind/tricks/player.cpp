@@ -123,8 +123,7 @@ uint32_t TrickPlayer::start(const Trick& trick, const state::Moment* from, bool 
     predicting_ = !hit;
   }
   stops_.drop();
-  landing_ = false;
-  stopping_ = false;
+  leaving_ = false;
   holding_ = false;
   hold_at_ = held_us_ = 0;
   watch_.end();
@@ -173,28 +172,6 @@ void TrickPlayer::gate_feed(const kilo_telemetry_t& tm) {
   gate_wait_.feed(t.gates[gate_], tm, mirror_, still_);
 }
 
-// A stop while a frame with a landing plays (Trick.land_to): the keys go on from the landing frame (its
-// move from the pose last sent), to the trick's end; true if so.
-bool TrickPlayer::land() {
-  const Trick& t = *trick_;
-  if (t.land_to == nullptr || landing_ || sent_ == 0) return false;
-  uint8_t to = t.land_to[last_frame_];
-  if (to == kNoLanding || to >= t.n_frames) return false;
-  landing_ = true;
-  land_from_ = last_frame_;
-  land_to_ = to;
-  int64_t cur = body_tick_now(clock_.now_us());
-  release(cur);
-  cancel_queued(cur);
-  seq_.seek(to, (uint32_t)(last_sent_ - base_ - shift_));
-  have_key_ = seq_.next(&key_);
-  all_sent_ = !have_key_;
-  // from here he is compared with the way down, not with the move he left
-  landing_path(t, speed_, prediction(), to, (uint32_t)((last_sent_ - base_ - shift_) * kTickUs), &watch_.path());
-  watch_.follow(false);
-  return true;
-}
-
 void TrickPlayer::stop(int transition_ticks, uint8_t cause) {
   if (step_ == Step::Starting) {  // nothing sent: it ends here, stopped (not a failure)
     result_.stop_cause = cause;
@@ -203,81 +180,76 @@ void TrickPlayer::stop(int transition_ticks, uint8_t cause) {
     finish();
     return;
   }
-  if (step_ != Step::Playing || stopping_) return;
+  if (step_ != Step::Playing || leaving_) return;
   result_.stop_cause = cause;
-  if (land()) return;
-  uint8_t t = transition_ticks == kTrickStopTicks ? stop_ticks() : (uint8_t)transition_ticks;
-  stop_stream(t, clock_.now_us());
+  leave(transition_ticks == kTrickStopTicks ? stop_ticks() : (uint32_t)transition_ticks, clock_.now_us());
 }
 
-// A stop or a landing: the keys the body has queued but not reached yet (at most the look-ahead) would
-// still play (the rear-up went on to 43 deg nose up after its roll guard fired). Each is sent
-// again for its tick as the pose the body is at now (on its way from the last key reached to the next: a
-// key for a queued tick replaces it), so the body holds where it is until the way back or down begins.
-void TrickPlayer::cancel_queued(int64_t cur) {
-  if (cur < 0 || ring_n_ == 0) return;
-  uint32_t n = ring_n_ < kRing ? ring_n_ : kRing;
-  // the last key reached (or, none yet, the posture he started from at the play's start) and the next one
-  const Sent* reached = nullptr;
-  const Sent* next = nullptr;
-  for (uint32_t i = 0; i < n; i++) {
-    const Sent& s = ring_[(ring_n_ - 1 - i) % kRing];
-    if (s.tick <= cur) {
-      reached = &s;
-      break;
+// Out of what plays (engine/way_out.h). Until the first tick that can still be changed the keys play on as they were sent;
+// from where they have him then the way out goes, and the keys the body holds for later are replaced by it. A get-up
+// (FALL_OK: he is down, no posture to predict) or an end posture with no joints: the posture at once, the board's own change.
+void TrickPlayer::leave(uint32_t ticks, uint64_t now) {
+  const int64_t cur = body_tick_now(now);
+  int64_t at = board_ != nullptr ? board_->open_tick(now, model_.feed) : -1;
+  release(cur);
+  if (!(trick_->flags & kTrickFallOk) && at >= 0 && sent_ != 0) {
+    // the last key he has reached by then and the first after it, and every one the body holds for later
+    Sent before = {base_, ask_.from, 0, 0};
+    const Sent* next = nullptr;
+    bool known = ask_.known;
+    int32_t queued[kRing];
+    int n = 0;
+    for (uint32_t i = ring_n_ > kRing ? ring_n_ - kRing : 0; i < ring_n_; i++) {
+      const Sent& s = ring_[i % kRing];
+      if (s.tick <= at) before = s, known = true;
+      else if (next == nullptr) next = &s;
     }
-    next = &s;
-  }
-  if (next == nullptr) return;  // nothing queued
-  Sent start = {};
-  if (reached == nullptr) {
-    if (!ask_.known) return;
-    start = {base_, next->m, next->flags};
-    for (uint32_t k = 3; k < KILO_JOINT_COUNT; k++) start.m.joint[k] = ask_.from.joint[k];
-    reached = &start;
-  }
-  // where the body is now on its way from the one to the other (straight: near enough for a hold)
-  int64_t span = next->tick - reached->tick;
-  int32_t f = span > 0 ? (int32_t)((cur - reached->tick) * 1024 / span) : 1024;
-  f = f < 0 ? 0 : f > 1024 ? 1024 : f;
-  const state::Moment hold = state::between(reached->m, next->m, f);
-  const uint8_t flags = (uint8_t)(reached->flags & ~(KILO_POSE_FLAGS_EASE | KILO_POSE_FLAGS_LAST));
-  for (uint32_t i = 0; i < n; i++) {
-    Sent& s = ring_[(ring_n_ - 1 - i) % kRing];
-    if (s.tick <= cur) break;
-    const kilo_pose_t k = state::pose_key(hold, (uint8_t)epoch_, (uint16_t)(s.tick & 0xFFFF), flags);
-    if (link_.send_stream(KILO_MSG_POSE, (const uint8_t*)&k, sizeof k)) {
-      s.m = hold;
-      s.flags = flags;
+    // (from where he began is not known: the first key is played out)
+    if (!known) before = *next, at = next->tick, next = nullptr;
+    for (uint32_t i = ring_n_ > kRing ? ring_n_ - kRing : 0; i < ring_n_; i++)
+      if (ring_[i % kRing].tick > at) queued[n++] = (int32_t)(ring_[i % kRing].tick - at);
+    state::Moment from = before.m;
+    if (next != nullptr) {
+      const planner::real u = (planner::real)(at - before.tick) / (planner::real)(next->tick - before.tick);
+      from = state::between(before.m, next->m, planner::round_i(((next->flags & KILO_POSE_FLAGS_EASE) ? eased(u) : u) * 1024));
     }
-  }
-}
-
-// The way back from a stop: one last key, the end posture's joints with the attitude the model predicts
-// there (engine::posture_attitude: the board's reference all the way, so its error is still the model's),
-// reached over `ticks` from where the queued keys leave him (at most the look-ahead, 60 ms, still to play);
-// the end posture is latched once the body is there, as at the end of a trick. A get-up (FALL_OK: he is
-// down, no posture to predict) or an end posture with no joints: the posture at once, the board's own change.
-void TrickPlayer::stop_stream(uint8_t ticks, uint64_t now) {
-  state::Moment back;
-  int64_t cur = body_tick_now(now);
-  cancel_queued(cur);
-  if (!(trick_->flags & kTrickFallOk) && cur >= 0 && engine::posture_moment(trick_->end_posture, &back)) {
-    int64_t tick = cur + (ticks > kLookahead ? ticks : kLookahead);
-    if (tick <= last_sent_) tick = last_sent_ + (ticks > 0 ? ticks : 1);
-    if (send_moment(back, tick, KILO_POSE_FLAGS_EASE | KILO_POSE_FLAGS_LAST)) {
-      have_key_ = false;
-      all_sent_ = true;
-      stopping_ = true;
-      way_back_path(back, (uint32_t)(tick - cur), last_frame_, watch_clock(since_base(now)) / 1000u * 1000u, &watch_.path());
+    const uint8_t frame = next != nullptr && before.tick != at ? next->frame : before.frame;
+    if (engine::way_out(*trick_, speed_, prediction(), frame, from, ticks > (uint32_t)kLookahead ? ticks : (uint32_t)kLookahead, &out_)) {
+      if (out_.landing())
+        for (uint8_t f = 0; f < out_.n; f++) out_.at[f] = key_moment((uint8_t)(out_.first + f));
+      way_n_ = engine::way_keys(out_, queued, n, way_);
+      way_i_ = 0;
+      way_at_ = at;
+      queued_to_ = last_sent_;
+      last_sent_ = cur;
+      leaving_ = true;
+      have_key_ = all_sent_ = false;
+      // from here he is compared with the way out, not with the move he left
+      const int64_t us = (at - base_) * kTickUs - (int64_t)held_us_;
+      way_out_path(*trick_, out_, prediction(), us > 0 ? (uint32_t)us : 0, &watch_.path());
       watch_.follow(false);
-      holding_ = false;
+      send_way(cur);
       return;
     }
   }
   watch_.end();
-  end_posture(ticks);
+  end_posture((uint8_t)ticks);
   ended(kStopped, now);
+}
+
+// The way's keys due: each once the one before it is within the look-ahead, and at once those before a key of the move the
+// body still holds, as many as it has room for (one more pushes that key out).
+void TrickPlayer::send_way(int64_t cur) {
+  int ahead = 0;
+  for (int i = 0; i < way_i_; i++) ahead += way_at_ + way_[i].at > cur;
+  for (; way_i_ < way_n_; way_i_++, ahead++) {
+    const engine::WayKey& k = way_[way_i_];
+    const int64_t tick = way_at_ + k.at;
+    if (last_sent_ > cur + kLookahead && !(tick <= queued_to_ && ahead + 1 < (int)KILO_POSE_DEPTH)) return;
+    const uint8_t flags = (uint8_t)((k.eased ? KILO_POSE_FLAGS_EASE : 0) | (way_i_ + 1 == way_n_ ? KILO_POSE_FLAGS_LAST : 0));
+    if (!send_moment(k.m, tick, flags, out_.frame)) return;  // (the line is full: the next pass)
+  }
+  all_sent_ = true;
 }
 
 void TrickPlayer::fail(const char* why) {
@@ -486,18 +458,18 @@ void TrickPlayer::watch_reading(const kilo_telemetry_t& t, int64_t tick, uint64_
     case KILO_WATCH_ACTION_STOP:
       result_.guard = watch::say(watch_, guard_, sizeof guard_);
       result_.off_balance = true;
-      if (!land()) stop_stream(stop_ticks(), now);
+      leave(stop_ticks(), now);
       return;
     default:
       return;
   }
 }
 
-bool TrickPlayer::send_moment(const state::Moment& m, int64_t tick, uint8_t flags) {
+bool TrickPlayer::send_moment(const state::Moment& m, int64_t tick, uint8_t flags, uint8_t frame) {
   const kilo_pose_t k = state::pose_key(m, (uint8_t)epoch_, (uint16_t)(tick & 0xFFFF), flags);
   if (!link_.send_stream(KILO_MSG_POSE, (const uint8_t*)&k, sizeof k)) return false;
   Sent& s = ring_[ring_n_++ % kRing];
-  s = {tick, m, k.flags};
+  s = {tick, m, k.flags, frame};
   s.m.at[state::kPitch] = k.pitch;
   s.m.at[state::kRoll] = k.roll;
   last_sent_ = tick;
@@ -505,30 +477,34 @@ bool TrickPlayer::send_moment(const state::Moment& m, int64_t tick, uint8_t flag
   return true;
 }
 
-bool TrickPlayer::send_key(const TrickKey& k, bool last) {
+// The moment the model has him in at a frame's key: its joints, the attitude (the board's reference and the zero of its
+// error), what he stands on (what the board balances through).
+state::Moment TrickPlayer::key_moment(uint8_t f) const {
   const Trick& t = *trick_;
-  // (a key closer than the look-ahead could arrive after its tick: it waits, and so do the ones after it)
-  int64_t tick = base_ + shift_ + (int64_t)k.at;
-  if (tick < base_ + kLookahead) tick = base_ + kLookahead;
-  if (sent_ != 0 && tick <= last_sent_) tick = last_sent_ + 1;
-  // the moment the model has him in at this key: its joints, the attitude (the board's reference and the zero of its
-  // error), what he stands on (what the board balances through)
-  state::Moment m = prediction().at[k.frame];
-  uint8_t flags = k.ease == kCosine ? KILO_POSE_FLAGS_EASE : 0;
-  if (last) flags |= KILO_POSE_FLAGS_LAST;
+  state::Moment m = prediction().at[f];
   if (t.flags & kTrickFallOk) {
-    flags |= KILO_POSE_FLAGS_FALL_OK;
     const int p = m.at[state::kPitch], r = m.at[state::kRoll];
     // lying: past what POSE carries it says none (0, 0), and the watch holds the readings to the model's
     if (p < KILO_POSE_PITCH_MIN || p > KILO_POSE_PITCH_MAX || r < KILO_POSE_ROLL_MIN || r > KILO_POSE_ROLL_MAX)
       m.at[state::kPitch] = m.at[state::kRoll] = 0;
   } else if (t.own != nullptr) {  // a skill's own (engine/skill.h)
-    m.at[state::kPitch] = t.own->at[k.frame].at[state::kPitch];
-    m.at[state::kRoll] = (int16_t)(mirror_ ? -t.own->at[k.frame].at[state::kRoll] : t.own->at[k.frame].at[state::kRoll]);
+    m.at[state::kPitch] = t.own->at[f].at[state::kPitch];
+    m.at[state::kRoll] = (int16_t)(mirror_ ? -t.own->at[f].at[state::kRoll] : t.own->at[f].at[state::kRoll]);
   }
-  if (!send_moment(m, tick, flags)) return false;
+  return m;
+}
+
+bool TrickPlayer::send_key(const TrickKey& k, bool last) {
+  // (a key closer than the look-ahead could arrive after its tick: it waits, and so do the ones after it)
+  int64_t tick = base_ + shift_ + (int64_t)k.at;
+  if (tick < base_ + kLookahead) tick = base_ + kLookahead;
+  if (sent_ != 0 && tick <= last_sent_) tick = last_sent_ + 1;
+  uint8_t flags = k.ease == kCosine ? KILO_POSE_FLAGS_EASE : 0;
+  if (last) flags |= KILO_POSE_FLAGS_LAST;
+  if (trick_->flags & kTrickFallOk) flags |= KILO_POSE_FLAGS_FALL_OK;
+  if (!send_moment(key_moment(k.frame), tick, flags, k.frame)) return false;
   last_frame_ = k.frame;
-  if (!landing_ && !stopping_ && k.frame > result_.reached) result_.reached = k.frame;
+  if (k.frame > result_.reached) result_.reached = k.frame;
   return true;
 }
 
@@ -559,6 +535,7 @@ void TrickPlayer::poll() {
     seen_gate_telemetry_ = reading_.count;
     gate_feed(reading_.t);
   }
+  if (leaving_) send_way(cur);
   while (have_key_ && (sent_ == 0 || last_sent_ <= cur + kLookahead)) {
     if (holding_) break;
     if (sent_ != 0 && gate_blocks(key_, cur)) break;
@@ -569,19 +546,19 @@ void TrickPlayer::poll() {
   }
   if (const int came = unread_n_; came != 0) {
     unread_n_ = 0;
-    bool stopping = stopped();
-    for (int i = 0; i < came && step_ == Step::Playing && stopped() == stopping; i++)
+    const bool left = stopped();
+    for (int i = 0; i < came && step_ == Step::Playing && stopped() == left; i++)
       watch_reading(unread_[i].t, unread_[i].tick, now, cur);
-    if (step_ != Step::Playing || stopped() != stopping) return;  // the watch stopped it
+    if (step_ != Step::Playing || stopped() != left) return;  // the watch stopped it
     // Someone else's goal or a reflex took the joints without an event seen.
-    if (!result_.off_balance && !stopping_ && stream_seen_ && reading_.t.mode != KILO_MODE_STREAM) return ended(kPreempted, now);
+    if (!result_.off_balance && !stopping() && stream_seen_ && reading_.t.mode != KILO_MODE_STREAM) return ended(kPreempted, now);
   }
   // The end: the body's own tick has reached the last key.
   if (all_sent_ && board_->tick() >= last_sent_) {
     end_posture(0);
-    return ended(landing_ || stopping_ ? kStopped : kDone, now);
+    return ended(leaving_ ? kStopped : kDone, now);
   }
-  if (all_sent_ && now > played_at_ && board_->tick() < last_sent_ &&
+  if (now > played_at_ && (all_sent_ ? board_->tick() < last_sent_ : leaving_) &&
       now - played_at_ > (uint64_t)((last_sent_ - base_) * kTickUs) + ms_to_us(model_.feed.play_late_ms)) {
     format(error_, sizeof error_, "the body did not reach the last key within %u ms", (unsigned)model_.feed.play_late_ms);
     fail(error_);

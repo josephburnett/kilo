@@ -1017,6 +1017,8 @@ void Mind::check_frame(uint8_t type, const uint8_t* payload, uint8_t len) {
       samples_.add(s[k]);
       if (vision_ != nullptr) vision_->heard(s[k]);
     }
+    loop_.run<streams::Landing>(kilo_.now.reading.count, 0, &landing_, samples_, kilo_.now.sensed);
+    if (landing_.due) recorder_.typed(KILO_WALK_RECORD_HARD_LANDING, &landing_.record, sizeof landing_.record);
   } else if (type == KILO_MSG_JOINTS && len == sizeof(kilo_joints_t)) {
     cross::Joints j;
     mem_copy(&j.m, payload, sizeof j.m);
