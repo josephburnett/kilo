@@ -88,7 +88,8 @@ def grid(s: flight.Stream) -> dict[str, Any] | None:
     cells: dict[tuple[int, int], int] = {}
     x0 = y0 = cell = 0.0
     events: Counter[str] = Counter()
-    for r in sorted(ats + s.records("GRID_CELLS"), key=lambda r: (r["t_us"], "n" in r)):
+    said = [{**r, "cells": c} for r, c in zip(s.records("GRID_CELLS"), s.whole("GRID_CELLS", "cells"))]
+    for r in sorted(ats + said, key=lambda r: (r["t_us"], "n" in r)):
         if "event" in r:
             events[E(r["event"]).name] += 1
             if r["event"] == E.MOVED and cell:
@@ -147,6 +148,7 @@ def acts(s: flight.Stream) -> dict[str, Any] | None:
     A, E = P.Act, P.ActEvent
     done = [a for a in did if a["event"] == E.DONE and a["act"] != A.NONE]
     kinds = ("LOOK", "TURN", "WALK", "PASS", "FIND")
+    chosen = [{**c, "score": [v / 100 for v in w]} for c, w in zip(chosen, s.whole("ACT_CHOICE", "score"))]  # (hundredths a second)
     return {"choices": dict(Counter(A(c["act"]).name for c in chosen)),
             "last": [{"frame": c["frame"], "act": A(c["act"]).name, "pan": c["pan"], "tilt": c["tilt"], "turn": c["turn"], "x": c["x"], "y": c["y"],
                       "gain": c["gain"], "cost_s": c["cost"], "known": c["known"], "walkable": c["walkable"], "placed": c["placed"], "weak": c["weak"],

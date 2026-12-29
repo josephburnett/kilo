@@ -153,11 +153,15 @@ void test_behaviour_from_the_remote() {
   CHECK(r.recs().done("B6"));
   // C7: the same runner in the exploring mode's setting; A5 puts it back into the random mode's; A7 ends it
   r.until_posture(KILO_POSTURE_STAND);
-  r.body.event(KILO_EVENT_IR_KEY, 0xE2);  // C7
-  r.run_ms(300);
+  const auto key_done = [&r](uint16_t key) {  // (what moves him ends first: some seconds)
+    r.body.event(KILO_EVENT_IR_KEY, (int16_t)key);
+    r.run_ms(40);
+    for (int i = 0; i < 20000 / 4 && r.mind.remote().busy(); i++) r.pass();
+    r.run_ms(100);
+  };
+  key_done(0xE2);  // C7
   CHECK(r.mind.behaviour_active() && r.mind.exploring() && r.recs().done("C7") && r.signals(signals::Signal::Refused) == 0);
-  r.body.event(KILO_EVENT_IR_KEY, 0xE0);  // A5
-  r.run_ms(300);
+  key_done(0xE0);  // A5
   CHECK(r.mind.behaviour_active() && !r.mind.exploring() && r.recs().done("A5"));
   r.body.event(KILO_EVENT_IR_KEY, 0xA2);  // A7
   r.run_ms(100);
@@ -535,7 +539,7 @@ void test_every_key_in_every_mode(const Mode& m, int k) {
   const bool serviced = m.holder == KILO_ACTIVITY_MAINTENANCE;  // only A7 acts then
   const bool no_action = key.kind == remote::Kind::Ignore && !serviced;
   const bool a7 = key.kind == remote::Kind::Posture && std::strcmp(key.name, "rest") == 0;
-  const bool a7_stops = m.holder == KILO_ACTIVITY_LAPTOP && a7;  // A7 lays him down whoever has him
+  const bool a7_stops = m.holder == KILO_ACTIVITY_LAPTOP && a7;  // A7 stops him whoever has him
   const bool c7 = key.kind == remote::Kind::Behaviour && std::strcmp(key.name, "explore") == 0;
   const bool explored = std::strcmp(m.name, "exploring") == 0;
   const bool refusal = out->outcome == KILO_KEY_OUTCOME_REFUSED || signalled;
@@ -566,6 +570,7 @@ void test_every_key_in_every_mode(const Mode& m, int k) {
     CHECKF(out->reason != KILO_KEY_REASON_NONE, "%s, %s: refused without a reason", m.name, key.grid);
   } else {
     CHECKF(!owner.laptop() || a7_stops, "%s, %s: it acted while the laptop's side has the body", m.name, key.grid);
+    if (a7_stops) CHECKF(asked_all() == asked && r.mind.kilo().now.want.step() == KILO_WANT_STEP_CLEARED, "%s, %s: it asked for something", m.name, key.grid);
     // C7 puts him into the exploring mode from every mode it acts in; exploring, C7 again leaves him in it, and every
     // other key that acts takes him out
     if (c7) CHECKF(r.mind.exploring(), "%s, %s: not exploring after it", m.name, key.grid);
@@ -587,7 +592,8 @@ void test_every_key_in_every_mode(const Mode& m, int k) {
     // ... and he ends doing what it asked: a walk key walks, B6 and A7 end standing and resting
     if (walk_key && !measuring)
       CHECKF(r.mind.walker().active(), "%s, %s: a walk key, and no walk", m.name, key.grid);
-    if (key.kind == remote::Kind::Posture && (std::strcmp(key.name, "stand") == 0 || std::strcmp(key.name, "rest") == 0)) {
+    // (A7 while a laptop holds him stops what moves him and asks nothing: he stays as he is)
+    if (!a7_stops && key.kind == remote::Kind::Posture && (std::strcmp(key.name, "stand") == 0 || std::strcmp(key.name, "rest") == 0)) {
       // the posture goal, or the get-up's own end standing (B6 while the get-up plays: it goes on)
       const bool stand = std::strcmp(key.name, "stand") == 0;
       r.until([](KeyRig& k) { return !k.mind.intent().active(); }, 15000);
@@ -596,7 +602,7 @@ void test_every_key_in_every_mode(const Mode& m, int k) {
       CHECKF(there, "%s, %s: ends in posture %d, state %d", m.name, key.grid, r.posture_goal(),
              (int)r.mind.estimator().state());
     }
-    const bool moved = !kept && (key.kind == remote::Kind::Trick || key.kind == remote::Kind::Gait ||
+    const bool moved = !kept && !a7_stops && (key.kind == remote::Kind::Trick || key.kind == remote::Kind::Gait ||
                                  key.kind == remote::Kind::Turn || key.kind == remote::Kind::Speed ||
                                  key.kind == remote::Kind::Posture || key.kind == remote::Kind::Righting);
     // ... and what had him before is recorded as released (not a posture move sent elsewhere, nor a walk changed: the
@@ -665,7 +671,7 @@ void test_the_laptops_posture_after_its_take() {
 }
 
 // A laptop that takes him while he walks by a key: the walk is stopped by its quick stop, and the recording says that
-// it gave way (RELEASE, REPLACED). A7 stops what the laptop has him do and lays him down; the laptop still holds him.
+// it gave way (RELEASE, REPLACED). A7 stops what the laptop has him do; the laptop still holds him.
 void test_a_laptop_stops_a_keys_walk() {
   MindConfig cfg = MindRig::remote_cfg();
   cfg.seed = 7;
@@ -686,12 +692,13 @@ void test_a_laptop_stops_a_keys_walk() {
   CHECK(r.mind.requests().posture(request::Asker::Laptop, "sit", -1, "laptop").accepted);
   CHECK(r.until([](KeyRig& k) { return k.mind.player().playing(); }, 4000));
   r.press(0xA2);  // A7
-  CHECK(r.until([](KeyRig& k) { return k.posture_goal() == KILO_POSTURE_REST && !k.mind.intent().active(); }, 15000));
-  CHECK(r.recs().done("A7") && r.mind.kilo().now.owner.laptop() && r.signals(signals::Signal::Refused) == 0);
+  r.run_ms(200);
+  CHECK(!r.mind.intent().active() && r.recs().done("A7") && r.mind.kilo().now.owner.laptop() && r.signals(signals::Signal::Refused) == 0);
+  CHECK(r.posture_goal() != KILO_POSTURE_REST && r.mind.kilo().now.want.step() == KILO_WANT_STEP_CLEARED);
   // every other key is refused while it holds him
   r.press(0x02);  // B6
   r.run_ms(100);
-  CHECK(r.recs().last("B6", KILO_KEY_OUTCOME_REFUSED, KILO_KEY_REASON_LAPTOP) && r.posture_goal() == KILO_POSTURE_REST);
+  CHECK(r.recs().last("B6", KILO_KEY_OUTCOME_REFUSED, KILO_KEY_REASON_LAPTOP));
 }
 
 // The guard's lean back over one of the sitting moves: that is stopped, and he leans back once it has ended.

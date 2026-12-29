@@ -922,8 +922,8 @@ void test_the_pis_supply_flag() {
 // The calibration hold over the host channel:
 // a laptop holds the calibration posture (kilo posture calib --host: control
 // with keepalive, POSTURE CALIB) for as long as it takes, with light
-// sleep, the remote and the behaviour layer on: nothing drops the pose, A7 is
-// ignored while the laptop holds the body, and a second client can read
+// sleep, the remote and the behaviour layer on: nothing drops the pose, A7 only
+// stops what moves him while the laptop holds the body, and a second client can read
 // the calibration (kilo cal show) while the pose is held.
 void test_calibration_hold_over_the_host() {
   MindConfig c = sleep_cfg();
@@ -964,7 +964,7 @@ void test_calibration_hold_over_the_host() {
   }
   CHECKF(held && r.state() == State::Awake, "held %d state %s behaviour %d controller %d",
          held, power::state_name(r.state()), r.mind.behaviour_active(), (int)r.mind.host().controller());
-  CHECK(r.recs().last("A7", KILO_KEY_OUTCOME_REFUSED, KILO_KEY_REASON_LAPTOP));
+  CHECK(r.recs().last("A7", KILO_KEY_OUTCOME_DONE));  // (A7 stops him where he is while a laptop holds him: nothing moved, nothing asked)
   bool status = false;
   for (const HostFrame& f : b.take()) status = status || (f.type == KILO_HOST_MSG_CAL_STATUS && f.seq == 1);
   CHECK(status);

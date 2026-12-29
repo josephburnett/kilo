@@ -782,9 +782,9 @@ behaviour, then the idle moves.
   (`kernel/host/tests/test_mind.cpp`) presses every key in every mode and
   checks this, and `test_the_newest_key_wins` presses keys in quick
   succession.
-- **Refusals.** Maintenance and a laptop holding the body (only A7 acts: it
-  stops him and lays him down, and pressed while he is on his way down stops
-  him where he is),
+- **Refusals.** Maintenance (only A7 acts: it lays him down, and pressed
+  while he is on his way down stops him where he is), a laptop holding the
+  body (only A7 acts: it stops him where he is),
   a move the model says tips him, too little battery, a get-up that is not
   possible (on his nose or tail) or does not get him up, and a forward walk
   into something the guard sees ahead.
@@ -1191,7 +1191,8 @@ and when he goes limp or into maintenance; it is read at the start. A start
 is not where he was when it was saved, nor at the map's origin: he begins
 not knowing where he is in it (`WHERE` says lost), makes a piece of map of
 his own from where he stands, and is in the old map from the picture whose
-looks find him there; the piece made meanwhile is let go. A file of another
+looks find him there; the piece made meanwhile is let go, its grid with it,
+and the card's grid is his. A file of another
 version, or a damaged one, is set aside on the card and not loaded.
 `MAP_FILE` says each of these. The map is of the rooms he lives in, so it is
 never data of the repository: a fetch backs it up beside the pictures'
@@ -1220,10 +1221,11 @@ when the beam passes through where it was, and floor he has not looked at
 for long is to be looked at again. Three things tell it. The distance
 sensor's beam, along where it went at this picture: an echo from something
 that stands frees the cells up to it and blocks those where it ended; an
-echo from the floor, by the range's own rule for what the floor's echo is,
-says there is floor where it came from; and when the beam looks at the
-floor and the floor does not answer, the cell where it should have is marked
-as a place the floor may end. Landmarks whose place is known well: on the
+echo from where the floor would answer (no nearer than the cone's near rim
+meets the floor, no further than its far rim does) says there is floor
+where it came from; and when the beam looks at the floor and the floor does
+not answer, the cell where it should have is marked as a place the floor
+may end. Landmarks whose place is known well: on the
 floor they free their cell, above it and no higher than he is they block
 it. And where he stands is floor. The grid is written only while he knows
 where he is: lost, nothing he hears is put anywhere. It moves with him by
@@ -1232,11 +1234,16 @@ whole cells, is recorded as the cells that changed (`GRID_AT`,
 
 *Floor he may walk on* is a narrower thing than a free cell: a free cell
 that he has stood on, that the beam looking down has heard as floor (and
-the ground between that and his feet, when it is no further than a foot's
-length or so: under his head no beam reaches), or on which a mark was seen.
+the ground between that and the middle of his feet, when it is no further
+than `floor_fill_mm`: under his head no beam reaches), or on which a mark
+was seen whose place is known to `landmark_sd_mm`.
 A cell the level beam passed over is free and not floor: nothing stands
 there as high as his head, and whether there is floor nobody has said. He
 cannot see a drop. A table's edge is where the cells that are floor end.
+And floor is only as good as where he holds himself to be: when that is
+moved between two pictures by more than his steps carry him (he found
+himself somewhere else, the map's size was told anew), all floor is taken
+back and is to be heard, seen or stood on again.
 
 The check against a source: before a reading is put in, what the grid had
 along the beam is held against it (`RANGE_GRID_RESIDUAL`): the distance to
@@ -1320,9 +1327,16 @@ whole pictures a recording has, and the estimator over its `TRACKS`. The
 whole of it is held against truth in one test (`kernel/host/tests/test_sight.cpp`):
 made pictures through both workers into a recording, where he says he is
 against where the run had him, a hand over the lens, and the map across a
-restart. Nothing sight believes moves him until its
-residuals over recordings say it can be trusted, and what it then may ask
-for goes through the same check as any other request.
+restart. The exploring mode is held against truth in rooms he moves
+through by himself (`kernel/host/tests/test_explore.cpp`, `explore_rig.h`):
+the whole mind against a body that goes as the mind's own walker has it go,
+the distance sensor hearing a made room, and each picture's tracks put where
+the true lens has points of the room; what he then knows of the floor,
+where he says he is, what he chose, and that he walked into nothing and off
+nothing. Outside the exploring mode nothing sight believes moves him. In
+it, what sight would have him do is asked through the same check as any
+other request, and the guard and the watch hold for it as for a key; its
+residuals over recordings are what says how far it can be trusted.
 
 The made scenes (`kernel/host/made_run.h`, `made_scene.h`) are ground truth, not
 a likeness. What Kilo does in one is planned by the walk's own solver, with

@@ -2068,8 +2068,8 @@ Where the code is not yet one path, one model and one stream.
 
 511. **Nothing learns from what an act gave against what was expected.**
     - Gap: `[loops.explore]`'s gains and costs are chosen. `ACT` records each act's expected gain and what the grid and the map
-      had more after it. In the made furnished room the acts that ended as meant were expected to give about 1200 cells' worth in
-      10 minutes and gave about 2800: a look gives several times what is counted for it (the beam's width, the landmarks a
+      had more after it. In the made furnished room the acts that ended as meant were expected to give about 1500 cells' worth in
+      10 minutes and gave about 2900: a look gives several times what is counted for it (the beam's width, the landmarks a
       picture places), and a walk less. A choice whose act did not end as meant is not taken again as it stands, and that is all
       the chooser hears of it: it is on another core and is told nothing by the loop.
     - Why: he does first what scores best, so a wrong score is time spent on the wrong act.
@@ -2088,8 +2088,8 @@ Where the code is not yet one path, one model and one stream.
 
 514. **A thing that moves is not in the grid as a moving thing.**
     - Gap: in the made room a box moved while he explored went from the grid where it had stood (6 blocked cells, then 0) once the
-      beam passed through or the cells fell back; where it now stood the grid had it only after he looked there, and until then
-      the cells there stayed floor he may walk on (4 of them). He did not walk into it: the guard and the beam's echo are what
+      beam passed through or the cells fell back; where it now stood the grid had nothing of it four minutes later (he had not looked
+      there), and 5 cells stayed floor he may walk on where it stands. He did not walk into it: the guard and the beam's echo are what
       keep him out. A person walking through is blocked cells that linger up to some minutes when not looked at again.
     - To close: item 494's moving things written into the grid as they go; the cells of a track set aside (`MOVING`) not blocked.
 
@@ -2125,7 +2125,7 @@ Where the code is not yet one path, one model and one stream.
 519. **Where he holds himself to be jumps, and the grid is written from it.**
     - Gap: in the made rooms the estimator moved him by 70 to 170 mm while he stood still, a few times in 10 minutes (he found
       himself again from too few looks, item 503; the map's size was told anew, item 490), and after 10 minutes and 2.3 m he was
-      86 mm off, on the table 160 mm. Cells written before such a jump lie where he then was not. The grid takes floor back at a
+      86 mm off, on the table 160 mm, with the box moved 122 mm. Cells written before such a jump lie where he then was not. The grid takes floor back at a
       jump and keeps the rest. Back at a place he knows he does not close the loop (item 488), so the grid of a long way round
       does not meet itself.
     - To close: items 488, 490 and 503; then the grid moved with the adjustment's keyframes.

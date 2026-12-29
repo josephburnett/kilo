@@ -1283,7 +1283,7 @@ void Mind::ir_key(const kilo_event_t& e) {
     return;
   }
   // the laptop's side has the body (its controller, a flash, an update): refused, and the person beside him sees it;
-  // but A7 stops him and lays him down whoever has him
+  // but A7 stops him where he is whoever has him
   const bool rest = key->kind == remote::Kind::Posture && str_eq(key->name, "rest");
   if (o.laptop() && (o.linkless() || !rest)) {
     const char* who = state::Owner::words(o.linkless() ? o.holder() : (uint8_t)KILO_ACTIVITY_LAPTOP);

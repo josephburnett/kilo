@@ -78,10 +78,11 @@ put for a few seconds and goes on), the watch stops a walk that goes wrong, a lo
 recovered, and after a fall he gets up, does not know where he is, and looks about until he does.
 
 He walks only where something has told him there is floor: where he stands, where his distance sensor, looking down,
-heard the floor (and the ground between that and his feet, a foot's length or so), and where he has seen a mark on the
-floor and knows its place. He cannot see a drop. On a table that means: he does not walk past where he has heard the
-table's top, which ends at its edge; but a gap narrower than the reach under his head he would not notice, and a wrong
-belief of where he is moves the floor he knows with it. Stay with him on a table.
+heard the floor (and the ground between that and his feet, when that is no more than about 30 cm ahead of them), and
+where he has seen a mark on the floor and knows its place to about 3 cm. He cannot see a drop. On a table that means: he does not walk past where he has heard the
+table's top, which ends at its edge; but a gap in it nearer than that he would not notice, and when he is wrong about
+where he is, the floor he knows is wrong with him (a sudden correction of where he is makes him forget all floor and
+look again; a slow drift does not). Stay with him on a table.
 
 | In the exploring mode | does |
 |---|---|
@@ -103,8 +104,9 @@ belief of where he is moves the floor he knows with it. Stay with him on a table
 | while a laptop holds him, in maintenance, during a flash or an update | refused, with the refused signal |
 | his motion sensor has failed | refused, with the refused signal |
 
-There is no key that freezes him. What the freeze did besides is A7's: A7 stops him and lays him down while a laptop
-holds him, and A7 pressed while he is on his way down, there or in maintenance, stops him where he is.
+There is no key that freezes him. What the freeze did besides is A7's: while a laptop holds him, A7 stops him where
+he is (it moves him nowhere, and every other key is refused then); and in maintenance A7 pressed while he is on his
+way down stops him where he is.
 
 **When his motion sensor has failed.** The board says so. Nothing can then
 tell him whether he does what the model says, and the board neither balances
@@ -127,7 +129,8 @@ his eyes give the refused signal, it does not yet; the board goes on trying ever
 stand after a minute, switch him off and on with him lying still.
 
 **The laptop.** What the laptop asks he keeps doing when it lets go of him or the
-connection drops: he stays as he is, as after a key.
+connection drops: he stays as he is, as after a key. While a laptop holds him every key is
+refused but A7, which stops him where he is and moves him nowhere.
 
 **Maintenance.** For charging him or working on him, from the laptop:
 `kilo maintenance on --host IP` (`off`, `status`). He lies down, goes limp

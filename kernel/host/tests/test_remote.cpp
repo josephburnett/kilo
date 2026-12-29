@@ -681,7 +681,7 @@ void test_explore_key() {
   CHECK(r.does_in_full("A5") && r.runner.on && !r.runner.explores && r.runner.stops == 2 && r.runner.starts == 3);
   CHECK(r.does_in_full("C7") && r.runner.on && r.runner.explores && r.runner.stops == 3 && r.runner.starts == 4 && r.runner.tricks == 0);
   // every other key ends it and does its own action
-  const char* others[] = {"B6", "A7", "B7", "B5", "A4", "B4", "C4", "A6", "C6", "C5", "A1", "B1"};
+  const char* others[] = {"B6", "A7", "B7", "B5", "A4", "B4", "C4", "A6", "C6", "C5", "A1"};  // (B1 needs the mind's get-up: test_mind)
   for (const char* g : others) {
     if (!r.runner.exploring()) {
       r.key_done("B6");

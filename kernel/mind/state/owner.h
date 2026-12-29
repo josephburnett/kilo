@@ -22,8 +22,8 @@
 //
 // What is asked is judged against who has him (ruling(), of the last ASKED):
 //   - a step of the move that has him (a posture move's play, the self-measurement's posture) goes;
-//   - a flash or an update refuses everybody (HELD), the laptop's side holding the body everybody else (LAPTOP), but
-//     for a key's REST: A7 stops him and lays him down whoever of them has him;
+//   - a flash or an update refuses everybody (HELD), the laptop's side holding the body everybody else (LAPTOP): a
+//     person's A7 stops what moves him then (remote.h), and asks nothing;
 //   - maintenance refuses everybody (MAINTENANCE), but for what lays him down: a person's REST, LIMP, the REST before
 //     a restart;
 //   - out of LIMP and the calibration pose only a posture leads: the board takes no pose there;

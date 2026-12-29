@@ -81,27 +81,6 @@ struct Told {
   int lost = 0, finds = 0;
 };
 
-// His grid about him as text, x up the page: '#' blocked, '=' floor he may walk on, '.' free, 'v' the floor did not answer; 'K' he
-// (by his own word), 'T' where he truly is; and beside it the truth: '#' something stands, '.' floor.
-void draw(const ExploreRig& r, int half = 24) {
-  const state::Around& a = *r.mind.kilo().around;
-  const state::Grid& g = a.grid;
-  int ci = 0, cj = 0, ti = -1, tj = -1;
-  if (!g.cell_of(a.here.x, a.here.y, &ci, &cj)) return;
-  g.cell_of(r.x, r.y, &ti, &tj);
-  for (int i = ci + half; i >= ci - half; i--) {
-    std::string row, truth;
-    for (int j = cj + half; j >= cj - half; j--) {
-      const bool in = i >= 0 && j >= 0 && i < state::Grid::kSide && j < state::Grid::kSide;
-      const state::Cell c = in ? g.at[i][j] : state::Cell();
-      row += i == ci && j == cj ? 'K' : i == ti && j == tj ? 'T' : c.is() == state::Floor::BLOCKED ? '#' : c.is() == state::Floor::DROP ? 'v' : c.walkable() ? '=' : c.is() == state::Floor::FREE ? '.' : ' ';
-      const double x = (g.x0 + (i + 0.5) * g.cell_mm) * g.mm, y = (g.y0 + (j + 0.5) * g.cell_mm) * g.mm;
-      truth += i == ti && j == tj ? 'T' : r.blocked(x, y, 0) ? '#' : r.no_floor(x, y) ? ' ' : '.';
-    }
-    std::printf("    |%s|   |%s|\n", row.c_str(), truth.c_str());
-  }
-}
-
 // He stands up and is put into the exploring mode.
 bool begin(ExploreRig& r) {
   r.attach_recorder(96u << 20);
@@ -137,19 +116,6 @@ void test_a_furnished_room() {
   ExploreRig r(cfg());
   furnished(r);
   CHECK(begin(r));
-  if (getenv("DBG")) {
-    const int every = atoi(getenv("DBG"));
-    for (int k = 0; k < 600000 / every; k++) {
-      r.run_ms((uint32_t)every);
-      const auto& e = r.worker->estimate();
-      const auto& w = e.told.w;
-      std::printf("t %5.0f fl %02x held %3d/%3d lost %d | here %7.1f %7.1f %7.2f truth %7.1f %7.1f %7.2f off %5.0f mm | head %5.1f %5.1f dist %4u | act %d | finds %d scale %.3f gain %.3f share %.3f | gone %4.0f | known %4d walk %4d | guard %d\n",
-                  k * every / 1000.0, w.flags, w.held, (int)r.followed.size(), (int)e.lost, w.x / 10.0, w.y / 10.0, w.heading / 100.0, r.x, r.y, std::remainder(r.heading, 360.0),
-                  std::hypot(w.x / 10.0 - r.x, w.y / 10.0 - r.y), r.head().pan, r.head().tilt, r.body.dist_mm, r.mind.kilo().around->choice.act, e.finds, e.scale, e.gain, e.share(),
-                  r.gone_mm, r.mind.kilo().around->grid.known, r.mind.kilo().around->grid.walkable, (int)r.mind.guard().action());
-    }
-    return;
-  }
   std::printf("exploring a furnished room, knowing nothing at the start:\n");
   Told at[3];
   const double minutes[3] = {2, 5, 10};
@@ -158,7 +124,6 @@ void test_a_furnished_room() {
     r.run_ms((uint32_t)((minutes[k] - done) * 60000));
     done = minutes[k];
     at[k] = told("furnished", minutes[k], r);
-    if (getenv("DRAW")) draw(r);
     CHECKF(r.mind.exploring(), "after %.0f min: no longer exploring", minutes[k]);
   }
   const Told& end = at[2];
@@ -233,6 +198,7 @@ void test_a_box_is_moved() {
   r.move(0, to_x, to_y, 6);
   r.run_ms(240000);
   const Told t = told("moved box", 7, r);
+  std::printf("  moved box            | cells he holds to be floor where something stands now: %d\n", t.at.wrong_floor);
   std::printf("  moved box            | moved to %.0f, %.0f; blocked cells about where it was: %d, then %d; about where it is: %d\n", to_x, to_y, before, blocked_about(was.x, was.y),
               blocked_about(to_x, to_y));
   CHECKF(r.bumps == 0 && r.drops == 0, "he walked into something %d times", r.bumps);
@@ -358,16 +324,6 @@ state::Floor at(const map::Gridded& g, double x, double y, bool* floor = nullptr
 void test_what_the_beam_says() {
   const auto e = std::make_unique<map::Estimate>();
   const auto g = std::make_unique<map::Gridded>();
-  if (getenv("BEAMS"))
-    for (double tilt = 0; tilt >= -80; tilt -= 5) {
-      stand(e.get(), 0, tilt, -1, 0);
-      const map::Beam b = map::beam_of(body(), *e, e->last_view);
-      double px = 0, py = 0;
-      if (b.floor_mm > 0) b.floor_at(b.rim_mm, &px, &py);
-      const double nominal = perception::Range::floor_from(body().numbers.loops.range, body().numbers.model.sensor, b.down_deg, body().numbers.model.sensor.ultrasonic_height_mm);
-      std::printf("tilt %4.0f: sensor %5.1f ahead %5.1f high, looks %5.1f down | floor from %6.1f (by the stand's height %6.1f), rim %6.1f, axis %6.1f, far %7.1f | the rim's echo comes from %6.1f mm ahead of his shoulders\n",
-                  tilt, b.ox, b.high, b.down_deg, b.floor_mm, nominal, b.rim_mm, b.axis_mm, b.far_mm, px);
-    }
   // level, an echo at 600 mm: free up to it (and not floor), blocked at it; what he stands on is floor
   stand(e.get(), 0, 0, 600, 0);
   map::grid_now(body(), *e, g.get());
