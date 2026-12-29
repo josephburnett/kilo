@@ -11,7 +11,7 @@ mind's loop is slower for it (the LOOP record: the seconds with stages running a
 against another recording's).
 
 --export writes the pictures as PNG files outside the repository (default ~/kilo-logs/camera/<recording>/): the
-repository's recordings hold only the pictures' digests, so the bytes come from the picture store (kilo.pictures).
+repository's recordings hold only the pictures' digests, so the bytes come from the picture store (kilo.private).
 """
 
 from __future__ import annotations
@@ -28,7 +28,7 @@ from typing import Any
 
 import numpy as np
 
-from kilo import camera, core, pictures
+from kilo import camera, core, private
 from kilo.logs import events, flight
 from kilo.protocol import kilo_protocol as P
 from kilo.protocol.kilo_streams import STAGES
@@ -184,7 +184,7 @@ def image(p: events.PictureEvent, data: bytes) -> np.ndarray:
     return camera.to_rgb(camera.unpack(data, p.width, p.height))
 
 
-def export(s: flight.Stream, out: Path, kinds: list[str], store: pictures.Store) -> tuple[int, int]:
+def export(s: flight.Stream, out: Path, kinds: list[str], store: private.Store) -> tuple[int, int]:
     """Every whole picture of the kinds as out/<kind>-<seq>.png; how many, and how many could not be (a part
     missing here, or in the store)."""
     camera.check_outside_repo(out)
@@ -197,7 +197,7 @@ def export(s: flight.Stream, out: Path, kinds: list[str], store: pictures.Store)
                 continue
             try:
                 data = p.data(lambda sha: next_of(store, boots, sha))
-            except pictures.Missing:
+            except private.Missing:
                 bad += 1
                 continue
             camera.write_png(out / f"{name}-{p.seq:07d}.png", image(p, data))
@@ -205,25 +205,25 @@ def export(s: flight.Stream, out: Path, kinds: list[str], store: pictures.Store)
     return done, bad
 
 
-def next_of(store: pictures.Store, boots: list[int], sha: bytes) -> bytes:
+def next_of(store: private.Store, boots: list[int], sha: bytes) -> bytes:
     """The bytes from the first of the recording's boots that has them (it is of one boot, but for the blocks
     from before the card gave him its number: 0)."""
     for b in dict.fromkeys(boots):
         try:
             return store.get(b, sha)
-        except pictures.Missing:
+        except private.Missing:
             continue
-    raise pictures.Missing(f"sha256 {sha.hex()[:12]}.. is not in {store.root}")
+    raise private.Missing(f"sha256 {sha.hex()[:12]}.. is not in {store.root}")
 
 
 def main(args: argparse.Namespace) -> int:
     try:
-        s = flight.load(args.file)
+        s = flight.load(args.file) if args.export else private.load_room(args.file)
         against = flight.load(args.against) if args.against else None
         if args.export:
             out = camera.check_outside_repo(args.out or camera.DEFAULT_DIR / Path(args.file).stem)
-            done, bad = export(s, out, [args.kind] if args.kind else list(KINDS), pictures.Store())
-            print(f"{done} pictures -> {out}" + (f"; {bad} not whole, or not in {pictures.STORE_DIR}" if bad else ""))
+            done, bad = export(s, out, [args.kind] if args.kind else list(KINDS), private.Store())
+            print(f"{done} pictures -> {out}" + (f"; {bad} not whole, or not in {private.STORE_DIR}" if bad else ""))
             return 0
     except (OSError, ValueError) as e:
         print(f"pictures: {e}", file=sys.stderr)

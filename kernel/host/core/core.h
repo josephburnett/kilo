@@ -76,7 +76,7 @@ struct kc_stretch_says {
 // A posture move (engine/posture.h PostureWay). via 0: straight there.
 struct kc_posture_says {
   float margin, direct;
-  int32_t via, stages, refused;
+  int32_t via, stages, refused, least_bad;
   char plan[176], why[160];
 };
 

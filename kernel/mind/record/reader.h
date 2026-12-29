@@ -38,7 +38,9 @@
 namespace kilo {
 namespace recording {
 
-constexpr uint32_t kNotABlock = 0xFFFFFFFFu;  // a block's seq: bytes that were no block (record/pictures.h)
+constexpr uint32_t kNotABlock = 0xFFFFFFFFu;  // a block's seq: bytes that were no block (record/private.h)
+// The longest a block is: the mind's, and the record the repository's filter begins one with (KEPT_APART).
+constexpr uint32_t kBlockMost = KILO_HOST_RECORD_BLOCK_BYTES + sizeof(kilo_walk_record_long_header_t) + sizeof(kilo_rec_kept_apart_t);
 
 struct Item {
   static constexpr uint8_t kOld = 1, kMade = 2;
@@ -126,6 +128,7 @@ class Recording {
   // self-measurement: an older one had these in its log's words or not at all, and none of them is a count of zero.
   bool reasons() const { return format_ >= 22; }
   bool feels() const { return format_ >= 30; }   // TOUCH_EXPECTED, TOUCH_RESIDUAL, and a PERCEPT only once the board's attitude has settled
+  bool cores() const { return format_ >= 37; }   // CORE_FAULT
   bool lands() const { return format_ >= 34; }   // HARD_LANDING
   // A stop leaves at once, and STOP_WAYS follows the way it takes: an older one's are of ways nobody played.
   bool leaves_at_once() const { return format_ >= 34; }

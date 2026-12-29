@@ -364,10 +364,8 @@ Answer Requests::latch(const Request& r) {
   // the board's own change takes the legs from whatever had them
   if (r.who != Asker::Intent && r.who != Asker::Measure) take("another posture was asked for");
   if (!send_posture(link_, r.posture, r.ticks, r.flags)) return refuse(KILO_KEY_REASON_OTHER, "the link refused SET_POSTURE");
-  if (r.check == Check::Unchecked) {
-    unchecked_++;
-    follow_board(r);
-  }
+  unchecked_ += r.check == Check::Unchecked;
+  if (r.check == Check::Unchecked || r.check == Check::Judged) follow_board(r);
   given(r, name_of(r), true);
   // an intent's own goal: who asked the intent
   if (asking_ != nullptr) asking_->asked_by(r.who == Asker::Intent ? owner_.asker() : (uint8_t)r.who);
@@ -451,8 +449,10 @@ Answer Requests::look(const Request& r) {
   if (r.on && owner_.maintenance()) return refuse(KILO_KEY_REASON_MAINTENANCE, "in maintenance no picture is recorded");
   if (r.on && owner_.limp()) return refuse(KILO_KEY_REASON_LIMP, "he is limp: no picture is recorded");
   if (r.on && owner_.asleep()) return refuse(KILO_KEY_REASON_ASLEEP, "he is asleep: no picture is recorded");
-  if (const char* why = look_ != nullptr ? look_(look_ctx_, r.on, r.what == What::Sight) : "nothing looks at pictures") return refuse(KILO_KEY_REASON_OTHER, why);
-  Answer a;
+  Answer a = refuse(KILO_KEY_REASON_OTHER, "nothing looks at pictures");
+  if (look_ != nullptr) a.reason = look_(look_ctx_, r.on, r.what == What::Sight, &a.detail);
+  if (look_ == nullptr || a.reason != KILO_KEY_REASON_NONE) return a;
+  a = Answer();
   a.accepted = true;
   return a;
 }

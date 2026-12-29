@@ -78,3 +78,19 @@ def test_the_code_a_row_names_is_there():
                 assert f.is_file(), f"{s.name}: {f}"
                 if s.field:  # a value of a frame is read by its name
                     assert s.field in f.read_text(), f"{s.name}: {p} does not name {s.field}"
+
+
+# What sight's stages make that is about him, or of the picture as a whole, and stays in the public repository: where he is, how sure,
+# how far off each source is, how many points and how smeared, how the picture moved. (BLOCKS: the shift of 48 squares, no brightness.)
+ABOUT_HIM = {"WHERE", "SEEN_RESIDUAL", "STEP_RESIDUAL", "HEADING_RESIDUAL", "RANGE_MAP_RESIDUAL", "FOUND", "MAP_ADJUSTED",
+             "POINTS", "TRACKS_RESIDUAL", "MOTION", "BLOCKS", "SIGHT_EXPECTED", "SIGHT_RESIDUAL"}
+
+
+def test_nothing_the_room_could_be_drawn_from_goes_into_the_repository():
+    """Every stream sight's stages make (the ones on its two cores) has the repository's filter DIGEST, but for those named above. A new
+    one that holds points, looks, places of things or cells of the floor belongs under DIGEST (protocol/streams.toml), not in the list."""
+    sight = {n for n, s in STAGES.items() if not s.loop}
+    assert {"where_now", "map_adjust", "follow", "half"} <= sight
+    made = {n: s for n, s in STREAMS.items() if s.source in sight}
+    assert {n for n, s in made.items() if s.repository != "DIGEST"} == ABOUT_HIM
+    assert {"TRACKS", "KEYFRAME", "LANDMARK", "MOVING", "REDUCED", "HALF", "RAW"} <= {n for n, s in made.items() if s.repository == "DIGEST"}

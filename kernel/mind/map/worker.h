@@ -39,10 +39,10 @@ class Worker : public stream::Worker {
 
   // ---- the loop's side ----
   // How he begins, once, before the first picture is taken: with the map of this file (file_room(), n bytes of it filled:
-  // the card's), or with none (n 0). What came of it (enum map_file_event; over a recording, where the caller is the
-  // worker's own core, at once): began().
+  // the card's), or with none (n 0; none: why, enum map_file_event). What came of it (over a recording, where the caller is
+  // the worker's own core, at once): began().
   uint8_t* file_room() { return file_; }
-  uint8_t begin(const uint8_t* file, uint32_t n);
+  void begin(const uint8_t* file, uint32_t n, uint8_t none = KILO_MAP_FILE_EVENT_NONE);
   uint8_t began() const { return __atomic_load_n(&began_, __ATOMIC_ACQUIRE); }  // 0xFF: not yet
   // The map packed for the card, when there is one to save (null: none): it stays as it is until saved() says the card
   // has it, or has not.
@@ -92,7 +92,7 @@ class Worker : public stream::Worker {
   // the map's file: read into before the start, packed into after it
   uint8_t file_[kFileMost];
   uint32_t begin_n_ = 0, begin_asked_ = 0, packed_ = 0, save_asked_ = 0, clear_asked_ = 0;
-  uint8_t began_ = 0xFF;
+  uint8_t began_ = 0xFF, none_ = KILO_MAP_FILE_EVENT_NONE;
   bool begun_ = false, changed_ = false;  // the worker's own: begin() was taken in; the map is not as it was packed last
   uint64_t packed_us_ = 0;
   uint32_t holds_ = 0;  // Holds, in one word

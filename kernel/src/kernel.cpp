@@ -196,6 +196,7 @@ boolean CKernel::Initialize (void)
 	{
 		return FALSE;
 	}
+	m_Logger.RegisterPanicHandler (CCoreFaults::Panic);
 
 	// The mind core: the remote on, balance on (above). The laptop interface's network seams first: the Mind's host
 	// server serves them, the net task (last, below) fills them. Nothing
@@ -371,20 +372,8 @@ boolean CKernel::Initialize (void)
 	// is set up). If core 1 does not start, the hand-over is closed: nothing
 	// is saved, and the saver's BEHIND says so in the log. If core 2 does
 	// not, nothing looks at the camera's frames, and if core 3 does not nothing works
-	// out where he is: the loop never does either itself.
+	// out where he is: the loop never does either itself, and the Mind says it (CORE_FAULT).
 	m_pCores->Start ();
-	if (m_pCores->VisionRuns ())
-	{
-		logf (*m_pLog, LogLevel::Info, "camera: core 2 looks at its frames");
-	}
-	else
-	{
-		logf (*m_pLog, LogLevel::Error, "camera: core 2 did not start: no picture is looked at or recorded");
-	}
-	if (!m_pCores->MapRuns ())
-	{
-		logf (*m_pLog, LogLevel::Error, "map: core 3 did not start: where he is is not worked out");
-	}
 	if (m_pCores->CardRuns ())
 	{
 		logf (*m_pLog, LogLevel::Info, "card: core 1 runs the saver's card calls");

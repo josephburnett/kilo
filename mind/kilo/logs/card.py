@@ -252,6 +252,9 @@ def text(c: dict[str, Any]) -> str:
             _cut("battery      " + (f"{c['battery_first_mv'] / 1000:.2f} V first, {c['battery_low_mv'] / 1000:.2f} V lowest at "
                                     f"{_s(c['battery_low_us'])}, {c['battery_last_mv'] / 1000:.2f} V last{skipped}"
                                     if c["battery_first_mv"] else f"no reading in {where} (0 of {c['telemetry']} TELEMETRY){skipped}"))]
+    if c["power_on"]:
+        head.append(_cut(f"sight's draw the pack reads {c['power_on_mv'] - c['power_off_mv']:+d} mV against the model while the points and the map are worked on "
+                         f"({c['power_on']} readings, {c['power_off']} without, his load {P.PackLoad(c['power_load']).name.lower()})"))
     if serviced:
         head.append(_cut("maintenance  " + ", ".join(f"{_s(a)} to {_s(b) if _there(b) else 'the end'}" for a, b in serviced)
                          + ": nothing might move him; no pictures, no battery learning"))

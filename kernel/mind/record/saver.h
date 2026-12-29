@@ -13,7 +13,8 @@
 //                        minute and after each run, appended
 //   (kilomap/map.kmap    his map (map/store.h): no recording. It is read once, after the scan, and handed to whoever keeps the
 //                        map (MapStore); written as map.new, the old one removed, then renamed, when that one has a map
-//                        to save; a file he would not load is renamed map.aside; forgetting the map removes it)
+//                        to save (a start that finds map.new alone, the power gone between the two, renames it then); a file
+//                        he would not load is renamed map.aside; forgetting the map removes it)
 //   bN.known             the laptop's: every boot up to N is in the repository
 //                        (mind/kilo/cli_card.py). The files of later boots
 //                        are nobody's but the card's yet: unfetched_pct() of
@@ -108,7 +109,7 @@ class MapStore {
   virtual uint8_t* map_room(uint32_t* most) = 0;
   virtual void map_read(uint32_t n) = 0;
   // A map to save (null: none): it stays as it is until map_saved() says how that went (false: the card did not take
-  // it, and it is tried again as every save is).
+  // it, and it is tried again as every save is; or map_to_save() had it no longer, and nothing of it took the old one's place).
   virtual const uint8_t* map_to_save(uint32_t* n) = 0;
   virtual void map_saved(bool ok) = 0;
   // What is to be done with the card's file, asked until it is done (map_filed()): nothing, set aside, or removed.
@@ -138,6 +139,7 @@ class Saver {
   static constexpr uint64_t kMetricsEveryUs = 60000000ull;  // the metrics into the log this often (and after a run)
   static constexpr uint64_t kRetryUs = 2000000ull;      // a failed card call: the save again after this ...
   static constexpr uint64_t kRetryMaxUs = 60000000ull;  // ... doubling up to this, for as long as it takes
+  static constexpr uint64_t kNoCardUs = 5000000ull;     // no card for this long since it was first asked for: there is none
   static constexpr uint64_t kSlowSayUs = 10000000ull;   // a slow call's warning at most this often
   static constexpr uint64_t kBehindUs = 30000000ull;    // nothing saved this long with data waiting: BEHIND
   static constexpr uint64_t kBehindRepeatUs = 60000000ull;   // BEHIND said again this often while it lasts
@@ -205,6 +207,11 @@ class Saver {
   void fill_status(kilo_host_rec_status_t& s) const;
   uint8_t state() const;
   bool scanned() const { return phase_ != Phase::Scan && phase_ != Phase::NoCard; }
+  // No card has been there, or none that can be read, for kNoCardUs of asking: nobody waits for it any longer. (One that
+  // comes later is still scanned and saved to.)
+  bool no_card() const { return !scanned() && no_card_us_ != 0 && clock_.now_us() - no_card_us_ >= kNoCardUs; }
+  // The map is on its way to the card: what map_to_save() gave is being written, or takes the old one's place.
+  bool map_saving() const { return job_ >= Job::MapCreate && job_ <= Job::MapRename; }
   uint32_t boot() const { return boot_; }
   uint32_t writes() const { return writes_; }
   // Saves that put a run's end on the card (its post-roll included).
@@ -235,7 +242,7 @@ class Saver {
     ReaderClose, BlocksOpen, BlocksWrite, BlocksClose,
     RunsCreate, RunsWrite, RunsClose, RunsRemove, RunsRename,
     LogOpen, LogWrite, LogClose, Cap, Abort,  // a save's: the card core's calls
-    MapCreate, MapWrite, MapClose, MapRemove, MapRename, MapAsideRemove, MapAside, MapDrop,  // ... the map's file
+    MapCreate, MapWrite, MapClose, MapRemove, MapRename, MapAsideRemove, MapAside, MapDropNew, MapDrop,  // ... the map's file
     BenchCreate, BenchWrite, BenchSync, BenchClose, BenchRemove,
   };
   struct File {
@@ -279,6 +286,8 @@ class Saver {
   MapStore* map_ = nullptr;
   uint32_t map_off_ = 0, map_n_ = 0, map_saves_ = 0;  // of the map being written, or read at the start
   bool map_part() const;
+  enum class New : uint8_t { NotAsked, ToName, Named };  // the scan, with no map there: whether a new one is that was not yet given its name
+  New map_new_ = New::NotAsked;
 
   Phase phase_ = Phase::NoCard;
   Job job_ = Job::None;
@@ -288,6 +297,7 @@ class Saver {
   uint64_t last_run_saved_us_ = 0;
   uint64_t last_metrics_us_ = 0;
   uint64_t backoff_until_ = 0;
+  uint64_t no_card_us_ = 0;                 // the card was first asked for and was not there, or did not read; 0: it was
   uint64_t backoff_us_ = 0;
   uint32_t failures_ = 0;                   // in a row
   uint32_t writes_ = 0, write_max_us_ = 0, slow_ = 0, errors_ = 0;

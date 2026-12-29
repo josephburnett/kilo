@@ -71,6 +71,7 @@ kilo_rec_made_t made_record(uint32_t id, const Making& m) {
   r.design = t->design;
   r.end = t->end_posture;
   r.mirror = m.mirror() ? 1 : 0;
+  r.misses = (int16_t)m.misses();
   return r;
 }
 

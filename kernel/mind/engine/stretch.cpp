@@ -88,6 +88,7 @@ void Stretch::remember(const NotMade& why, const tricks::Trick* t) {
     for (int i = 0; i < n_; i++) k.frames[i] = frames_[i];
     k.trick = *t;
     k.shake_from = shake_at_;
+    k.misses = bad_ways_;
   }
   k.valid = true;
 }
@@ -113,6 +114,7 @@ PlanState Stretch::ask(const BodyModel& m, const StretchGoal& goal) {
     trick_ = k->trick;
     trick_.frames = out_;
     shake_from_ = k->shake_from;
+    misses_ = k->misses;
     return state_ = PlanState::Ready;
   }
   Joints stand;
@@ -136,7 +138,7 @@ PlanState Stretch::ask(const BodyModel& m, const StretchGoal& goal) {
   pose_.a[kTailJ] = m.stretch.tail_deg;
   // down there, held, the shake, back: the ways from the posture planner (from SIT: up first), at the
   // original's pace
-  n_ = 0;
+  n_ = bad_ways_ = 0;
   pg_ = PostureGoal();
   pg_.posture = g_.from.posture;
   pg_.tempo = clamp(g_.tempo, m.change.tempo_min, m.change.tempo_max);
@@ -154,6 +156,7 @@ PlanState Stretch::plan(const BodyModel& m, uint32_t steps) {
     if (ps == PlanState::Planning) return state_;
     if (ps != PlanState::Ready) return fail(NotMade(KILO_NOT_MADE_NO_WAY, posture_.why()));
     const tricks::Trick& t = posture_.trick();
+    bad_ways_ += posture_.way().least_bad;
     if (step_ == Step::Down) {
       for (int i = 0; i < t.n_frames; i++) frames_[n_++] = t.frames[i];
       tricks::Keyframe held = frames_[n_ - 1];

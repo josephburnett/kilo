@@ -749,11 +749,18 @@ def gen_records_h(spec: dict) -> str:
         "  uint8_t n;", "  const FieldRow* fields;", "};", "struct StreamRow {", "  const char* name;", "  uint8_t kind;",
         "  uint8_t msg;", '  const char* field;  // "": the whole record', "};", "", *defs, "",
         "constexpr LayoutRow kLayouts[] = {", *rows, "};", "constexpr StreamRow kStreams[] = {", *streams, "};",
-        "// The records the repository keeps the digest of (their stream's filter there).",
-        "constexpr bool kept_as_digest(uint8_t kind) {",
-        "  return " + " || ".join(f"kind == KILO_WALK_RECORD_{r['rec']}" for r in spec["streams"].values()
-                                  if r.get("repository") == "DIGEST") + ";", "}", "",
+        "// The records the repository keeps the digest of (their stream's filter there): a part of a picture (rec_picture), and those",
+        "// of a struct of their own (rec_kept_apart).",
+        *(line for name, own in (("is_picture", False), ("is_of_the_room", True)) for line in (
+            f"constexpr bool {name}(uint8_t kind) {{", "  return " + " || ".join(f"kind == KILO_WALK_RECORD_{k}" for k in private_records(spec, own)) + ";", "}")), "",
         "}  // namespace recording", "}  // namespace kilo", "", "#endif", ""])
+
+
+def private_records(spec: dict, own: bool) -> list[str]:
+    """The records that do not go into the repository (their stream's filter there is DIGEST); own: those with a struct of
+    their own, else the pictures'."""
+    structs = {s["record"] for s in spec["structs"].values() if "record" in s}
+    return [r["rec"] for r in spec["streams"].values() if r.get("repository") == "DIGEST" and (r["rec"] in structs) == own]
 
 
 def gen_streams_py(spec: dict) -> str:

@@ -9,7 +9,7 @@ nothing moving between them, how many corners of the first are found again in th
 pixel of the working picture differs between the two: its noise. Every square is asked (`cells_most` is set past
 their number), as when he has no tracks yet.
 
-The pictures come from the store outside the repository (kilo.pictures); nothing of them is written anywhere.
+The pictures come from the store outside the repository (kilo.private); nothing of them is written anywhere.
 """
 
 from __future__ import annotations
@@ -24,7 +24,7 @@ from typing import Any
 
 import numpy as np
 
-from kilo import camera, core, pictures
+from kilo import camera, core, private
 from kilo.logs import events, flight
 from kilo.logs.pictures import next_of
 from kilo.protocol import kilo_protocol as P
@@ -78,7 +78,7 @@ def again(a: np.ndarray, b: np.ndarray) -> dict[str, Any]:
     return {"of": int(len(a)), "within": [int((d < r).sum()) for r in AGAIN_PX], "middle_px": round(float(np.median(near)), 3) if len(near) else None}
 
 
-def measure(path: Path, numbers: dict[str, float], store: pictures.Store) -> dict[str, Any]:
+def measure(path: Path, numbers: dict[str, float], store: private.Store) -> dict[str, Any]:
     s = flight.load(path)
     boots = [b.boot for b in s.blocks]
     cell = int(numbers.get("model.points.cell_px", P.MODEL_POINTS_CELL_PX))
@@ -89,7 +89,7 @@ def measure(path: Path, numbers: dict[str, float], store: pictures.Store) -> dic
     for p in events.pictures(s, P.WalkRecord.RAW):
         try:
             data = p.data(lambda sha: next_of(store, boots, sha))
-        except (pictures.Missing, ValueError):
+        except (private.Missing, ValueError):
             missing += 1
             continue
         got = points(camera.unpack(data, p.width, p.height), p.seq, numbers)
@@ -140,7 +140,7 @@ def report_text(r: dict[str, Any]) -> str:
 def main(args: argparse.Namespace) -> int:
     try:
         numbers = core.set_of(args.set or [])
-        store = pictures.Store()
+        store = private.Store()
         rs = [measure(Path(f), numbers, store) for f in args.file]
     except (OSError, ValueError) as e:
         print(f"corners: {e}", file=sys.stderr)

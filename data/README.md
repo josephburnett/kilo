@@ -18,18 +18,36 @@ for byte, refresh `index.json`, and print each new boot's run card
 (`python -m kilo.logs card FILE` prints it again). Then check the index, commit the new
 files and push, so the other machine has them.
 
-No picture is in here. A boot with the camera's pictures in it is written
-with each picture's size and SHA-256 in its place; the pictures themselves go
-to `~/kilo-logs/pictures/bN.pictures` on the machine that fetched it. They
-are private and are not in the repository, so they are only on that machine:
-copy the file to the other one if it needs them. From both,
-`kilo.pictures.rebuild_file` gives the recording as Kilo made it, and
+No picture is in here, and nothing from which the room Kilo lives in could be
+drawn: not the points he follows and what they look like (`TRACKS`), not the
+keyframes and landmarks of his map (`KEYFRAME`, `LANDMARK`), not where a thing
+that moved was seen (`MOVING`), nor any cell of a floor plan, whatever stream
+it comes in. A boot with these in it is written with each picture's size and
+SHA-256 in its place, and in each block one record (`KEPT_APART`) in the place
+of all the others: which they were, how many, and their size and SHA-256
+together. The bytes go to `~/kilo-logs/pictures/bN.pictures` on the machine
+that fetched it. They are private and are not in the repository, so they are
+only on that machine: copy the file to the other one if it needs them. From
+both, `kilo.private.rebuild_file` gives the recording as Kilo made it, and
 `python -m kilo.logs pictures FILE --export` the pictures.
 
 Nor is his map in here. It is a file of its own on the card (`kilomap/map.kmap`),
 of the rooms he lives in; a fetch backs it up in `~/kilo-logs/maps/` on the
-machine that fetched it and leaves it on the card. What a recording holds of
-the map are numbers: where he said he was, the keyframes and the landmarks.
+machine that fetched it and leaves it on the card.
+
+What a recording in here can still tell of the room: the way he went, from
+where he first stood, and how unsure he was of it (`WHERE`, `FOUND`); how many
+points he saw and how far each source was off (`SEEN_RESIDUAL`,
+`STEP_RESIDUAL`, `HEADING_RESIDUAL`, `RANGE_MAP_RESIDUAL`); how big his map
+was (`MAP_FILE`); how the picture shifted (`MOTION`, `BLOCKS`); and how far off
+the distance sensor heard something ahead of him (`TELEMETRY`), which along his
+way says roughly where some walls and furniture stood. It cannot tell what
+anything looked like, nor where any point he saw was.
+
+A new stream follows the same rule: one from which the room could be drawn has
+`repository = "DIGEST"` in `protocol/streams.toml`, and
+`mind/tests/test_streams.py` fails for a stream of sight's that has not and is
+not named there as one about him.
 
 Never edit, rename or recompress a recording. If something in one is wrong,
 say so in an observation or in the index's notes.
@@ -40,7 +58,7 @@ For boot N (the number Kilo's card gives each boot):
 
 | File | What it is |
 |---|---|
-| `rec-card-bN.krec` | the whole boot's flight recording: every frame between the Pi and the board, every log line, every planned move, and the digests of the camera's pictures |
+| `rec-card-bN.krec` | the whole boot's flight recording: every frame between the Pi and the board, every log line, every planned move, and the digests of the camera's pictures and of what the room could be drawn from |
 | `kilo-card-bN.log` | the boot's log as the Pi saved it; its first lines name the mind's build and options and the board's build |
 | `run-bN-<s>s-<kind>-<id>.krec` | one walk or trick cut from the boot, starting `<s>` seconds after the Pi started |
 | `run-bN-....kilolog` | the same walk's frames, from fetches by older tools; the recording beside it holds them too |

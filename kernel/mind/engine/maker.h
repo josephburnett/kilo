@@ -85,6 +85,8 @@ class TrickMaker final : public Making {
   // What a making of this kind would write over: the trick it made last (null: it keeps clear of it by itself).
   const tricks::Trick* writes(Kind k) const;
 
+  int misses() const override { return kind_ == Kind::Rear ? rear_.stand().misses : kind_ == Kind::Stretch ? stretch_.misses() : 0; }
+
   const Skills& skills() const { return skills_; }
   const Rear& rear() const { return rear_; }  // the rear-up as last made (its loads, its stand)
 

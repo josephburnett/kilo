@@ -6,6 +6,11 @@
 //   the loop's    heard(), said(): the body link's streams, handed over; take(): the small records into the flight
 //                 recorder; close(), idle(): for a restart and maintenance
 //
+// A worker that fails, fails alone. A fault on its core ends that core's work for the rest of the boot (fault(), called by the
+// platform's handler on the core itself, src/cores.h), and so does a turn of its work that does not end (look(), the loop's
+// watch): step() does nothing any more, what it is handed is let go, and what it had made whole is still taken. CORE_FAULT
+// says which core, the stage that was running and where; Kilo::now.sight.failed holds it.
+//
 // On the Pi step() has a core of its own (src/cores.h), so nothing of it is the control loop's; in the host program and the
 // tests the loop calls it itself, once a pass, so a run is the same every time.
 #ifndef KILO_MIND_STREAM_WORKER_H
@@ -26,8 +31,16 @@ class Worker {
   // ---- the worker's side ----
   // One turn of its work; false when there was nothing to do.
   bool step();
+  // The work on its core is over: what ended it (enum core_fault_kind), at which instruction, asking for which address,
+  // called from where. On the core that failed, in the state the fault left it: it only writes down. The first is kept.
+  void fault(uint8_t kind, uint32_t pc = 0, uint32_t at = 0, uint32_t lr = 0);
 
   // ---- the loop's side ----
+  // Once a pass: whether its work has failed, and whether a turn of it has lasted too long ([loops.sight] hang_ms).
+  // True the first time it has: said (fallen()) is what CORE_FAULT records.
+  bool look(uint64_t now_us);
+  bool failed() const { return __atomic_load_n(&fault_state_, __ATOMIC_ACQUIRE) != kWorks; }
+  const kilo_rec_core_fault_t& fallen() const { return fault_; }
   // A sample of the motion sensor (r: the reading, when it is one's); a frame sent that says where the joints are to be
   // (state::Sent), with the last reading then. One that finds no room is counted (SHED).
   void heard(const cross::Sample& s, const state::Reading* r = nullptr);
@@ -35,7 +48,7 @@ class Worker {
   // Nothing more to be done by the worker (a restart comes; maintenance: until it is over): idle() once what is under
   // way is done. What it had made is still recorded.
   void close(bool on = true) { __atomic_store_n(&closed_, on ? 1u : 0u, __ATOMIC_SEQ_CST); }
-  bool idle() const { return __atomic_load_n(&busy_, __ATOMIC_SEQ_CST) == 0; }
+  bool idle() const { return __atomic_load_n(&busy_, __ATOMIC_SEQ_CST) == 0 || failed(); }
   // What the stages' records said so far.
   const Ledger& ledger() const { return ledger_; }
   // Over a recording (stream/stage.h Recorded): its stages' runs go as the recording says they went, and whoever runs the
@@ -49,8 +62,8 @@ class Worker {
   void set_wake(Wake wake, void* ctx) { wake_ = wake, wake_ctx_ = ctx; }
 
  protected:
-  // why: SHED's word for what this worker had no room for.
-  Worker(Clock& clock, const state::Body& body, uint8_t why);
+  // why: SHED's word for what this worker had no room for. core: the one it has on the Pi.
+  Worker(Clock& clock, const state::Body& body, uint8_t why, uint8_t core);
   ~Worker() = default;
 
   // The worker's own: false when there was nothing to do. closed: it takes nothing new.
@@ -89,6 +102,10 @@ class Worker {
 
   Channel<FromBody, 256> body_;  // 1.5 s of all there is; what finds no room: lost_
   uint32_t busy_ = 0, closed_ = 0;
+  uint32_t turns_ = 0;  // begun so far
+  enum : uint32_t { kWorks = 0, kFails = 1, kSaid = 2 };  // (kFails: fault_ is being written)
+  uint32_t fault_state_ = kWorks;
+  kilo_rec_core_fault_t fault_ = {};
   Wake wake_ = nullptr;
   void* wake_ctx_ = nullptr;
 
@@ -96,6 +113,9 @@ class Worker {
   const uint8_t why_;
   // What found no room in body_, samples and frames sent, since the boot; and as recorded last.
   uint32_t lost_[2] = {}, lost_said_[2] = {};
+  uint32_t turn_seen_ = 0;    // look(): the turn under way at the pass before, and since when
+  uint64_t turn_from_us_ = 0;
+  bool told_ = false;
 };
 
 }  // namespace stream

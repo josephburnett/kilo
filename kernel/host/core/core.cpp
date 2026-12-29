@@ -392,6 +392,7 @@ int kc_posture(const kc_body* b, const float* from, int to, float tempo, kc_tric
   says->via = mv->via();
   says->stages = mv->stages();
   says->refused = mv->way().refused;
+  says->least_bad = mv->way().least_bad;
   say(says->plan, mv->plan_text());
   put(mv->trick(), t);
   return 1;

@@ -27,9 +27,9 @@ still in it (over the network, the boot he is running) is partial: it carries
 "live": true and "to_s", his uptime at the last thing in it. The next
 fetch replaces it with all there is by then, and once it has ended, whole.
 
-The pictures in a boot (its records REDUCED, HALF and RAW) do not go into the folder, which may be the public
+What is private in a boot (the pictures, and the records its owner's rooms could be drawn from) does not go into the folder, which may be the public
 repository's: each one's size and SHA-256 are there in its place, and its bytes go to the picture store
-(kilo.pictures), from which the recording as Kilo made it can be put together again.
+(kilo.private), from which the recording as Kilo made it can be put together again.
 
 Each file is written under a temporary name and renamed into place,
 rec-card-bN.krec last: a boot whose rec-card file is there and not live is
@@ -54,7 +54,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, Callable
 
-from kilo import pictures
+from kilo import private
 from kilo.core import recording
 from kilo.logs import flight
 from kilo.protocol import kilo_protocol as P
@@ -172,7 +172,7 @@ def same_boot(out: Path, boot: int, first: bytes) -> bool:
         _, have = flight.read_file(boot_file(out, boot))
     except (OSError, ValueError):
         return False
-    return bool(first) and have.startswith(pictures.to_repository(first, None))
+    return bool(first) and have.startswith(private.to_repository(first, None))
 
 
 _RUN_NAME = re.compile(r"^run-b(\d+)-(\d+)s-[a-z]+-(\d+)\.krec$")
@@ -227,8 +227,8 @@ class Written:
 
 
 def write_blocks(path: Path, meta: dict, data: bytes) -> bytes:
-    """Fetched blocks as the .krec path, without their pictures (kilo.pictures); the blocks as written."""
-    kept = pictures.to_repository(data, pictures.Store())
+    """Fetched blocks as the .krec path, without what is private (kilo.private); the blocks as written."""
+    kept = private.to_repository(data, private.Store())
     flight.write_file(path, meta, kept)
     return kept
 
@@ -236,7 +236,7 @@ def write_blocks(path: Path, meta: dict, data: bytes) -> bytes:
 def write_run(out: Path, boot: int, run: flight.RunSpan, data: bytes, live: bool = False) -> tuple[Path, str]:
     """One run's file from the blocks around it, and a note."""
     meta = run_meta(boot, run.kind, run.id, live)
-    data = pictures.to_repository(data, pictures.Store())
+    data = private.to_repository(data, private.Store())
     s = flight.parse_blocks(data, meta)
     start_s = int((run.begin_us if run.begin_us is not None else (s.t_first_us or 0)) / 1e6)
     stem = run_stem(out, boot, start_s, run.kind, run.id)
@@ -259,7 +259,7 @@ def write_boot(out: Path, boot: int, data: bytes | None, log: bytes | None, live
         return w
     meta = boot_meta(boot, live)
     fetched = len(data)
-    data = pictures.to_repository(data, pictures.Store())
+    data = private.to_repository(data, private.Store())
     s = flight.parse_blocks(data, meta)
     tag = ""
     if live and s.t_last_us is not None:
@@ -284,9 +284,10 @@ def write_boot(out: Path, boot: int, data: bytes | None, log: bytes | None, live
     w.paths.append(rec)
     w.lines.append(f"boot {boot}: {fetched} bytes, {len(s.blocks)} blocks, {len(s.runs)} runs -> {rec}{tag}"
                    + (f" ({len(s.bad_blocks)} damaged blocks skipped)" if s.bad_blocks else ""))
-    if s.parts:
-        w.lines.append(f"  its pictures ({sum(p.size for p in s.parts)} bytes) -> {pictures.STORE_DIR}; the "
-                       "recordings folder has their digests")
+    room = s.of(P.WalkRecord.KEPT_APART)
+    if s.parts or room:
+        w.lines.append(f"  its pictures ({sum(p.size for p in s.parts)} bytes) and what the room could be drawn from "
+                       f"({sum(r.rec.bytes for r in room)} bytes) -> {private.STORE_DIR}; the recordings folder has their digests")
     w.lines += run_lines
     return w
 

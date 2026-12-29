@@ -178,3 +178,24 @@ def test_played_on_the_dynamics_at_every_corner(moves):
             for name, p in D.bands():
                 r = _judge(t, a, b, p)
                 assert _ok(r, b) == [], (a, b, tempo, name, _ok(r, b))
+
+
+def test_every_way_is_made_on_every_body():
+    """A change of posture is refused on no body: the dynamics' twenty, and four whose weight is far from where the model has it. Where
+    none of the ways keeps his weight inside and holds, the least bad is made and says so, and ends exactly where it is to."""
+    bodies = [(name, p.body) for name, p in D.bands()]
+    assert len(bodies) == 20
+    far = [(f"{k} {v:+d}", replace(D.NOMINAL.body, **{k: getattr(D.NOMINAL.body, k) + v})) for k in ("com_dx_mm", "com_dy_mm") for v in (-30, 30)]
+    least_bad = {}
+    for name, body in bodies + far:
+        for a, b in PAIRS:
+            t, info = EN.posture(a, b, body=body)
+            assert t is not None, (name, a, b, info)
+            t.validate()
+            assert [t.frames[-1].angles[j] for j in CANONICAL] == angles(b)
+            assert info["least_bad"] or info["margin"] >= MARGIN_MM, (name, a, b, info)
+            if info["least_bad"]:
+                least_bad[name, a, b] = info
+                assert info["margin"] < MARGIN_MM or info["refused"], (name, a, b, info)
+    assert not [k for k in least_bad if k[0] in dict(bodies)], "on the twenty a way that keeps its margin and holds is there for each"
+    assert least_bad, "with his weight that far off one is not"

@@ -9,8 +9,8 @@ import sys
 
 import pytest
 
-from kilo import core
-from kilo.logs import sight, sources
+from kilo import core, private
+from kilo.logs import flight, sight, sources, stages
 
 
 def said(*args) -> str:
@@ -69,3 +69,25 @@ def test_a_recording_of_his_has_no_truth():
     r = sight.report(sources.DATA / "rec-card-b51.krec")
     assert r["frames"] > 9000 and r["tracks"] is None and set(r["stages"]) == {"reduce", "raw_pack", "self_motion", "sight_check"}
     assert "none recorded" in sight.text(r) and r["where"] is None and "nothing recorded (WHERE)" in sight.text(r)
+
+
+def test_over_the_repositorys_copy(made, tmp_path, monkeypatch):
+    """What the repository keeps of a recording of sight: where he was, no point and no landmark. With the store beside it the
+    same is made of it again as of the recording itself; without, what cannot be run again is said, and nothing is called wrong for it."""
+    monkeypatch.setattr(private, "STORE_DIR", tmp_path / "store")
+    meta, data = flight.read_file(made)
+    f = tmp_path / "rec-card-b0.krec"
+    flight.write_file(f, meta, private.to_repository(data, private.Store()))
+    assert private.load(f)[0].rec.blocks_data == data and private.load(f)[1] == ""
+    whole = json.loads(json.dumps(sight.report(made)))
+    assert {**json.loads(json.dumps(sight.report(f))), "file": ""} == {**whole, "file": ""} and not whole["apart"]
+    assert stages.report(private.whole(flight.read_file(f)[1])[0])["map"] == stages.report(data)["map"]
+
+    monkeypatch.setattr(private, "STORE_DIR", tmp_path / "nothing")
+    r = sight.report(f)
+    assert r["apart"]["TRACKS"] == whole["tracks"]["pictures"] and r["apart"]["LANDMARK"] > 0 and r["tracks"] is None
+    assert r["where"]["at_end"] == whole["where"]["at_end"] and r["where"]["seen"] == whole["where"]["seen"] and sight.text(r)
+    kept, missing = private.whole(flight.read_file(f)[1])
+    again = stages.report(kept)
+    assert missing and {"where_now", "follow", "points", "self_motion"} <= again["not_run"].keys() and not again["map"]["held"] and again["map"]["recorded"]
+    assert not {u["record"] for u in again["unlike"]} & {k.name for k in stages.MAP} and stages.report_text({**again, "missing": missing})
