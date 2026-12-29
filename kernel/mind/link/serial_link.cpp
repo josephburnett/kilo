@@ -489,8 +489,8 @@ void SerialLink::on_hello(const kilo_hello_t& h, uint64_t now) {
        h.proto_major, h.proto_minor, (unsigned)h.fw_build, reset_cause_name(h.reset_cause),
        (unsigned)h.caps, h.epoch, solicited ? "" : " (unsolicited)");
   if (state_.proto_ok == 0)
-    logf(log_, LogLevel::Error, "protocol %u.%u != expected %u.%u: refusing to drive; flash the body",
-         h.proto_major, h.proto_minor, KILO_PROTO_MAJOR, KILO_PROTO_MINOR);
+    logf(log_, LogLevel::Error, "protocol %u.%u spec %08x != expected %u.%u %08x: refusing to drive; flash the body",
+         h.proto_major, h.proto_minor, (unsigned)h.board_spec, KILO_PROTO_MAJOR, KILO_PROTO_MINOR, (unsigned)KILO_BOARD_SPEC);
   notify_reboot();
   notify_cleared();
   if (listener_ != nullptr) listener_->on_hello(state_.hello, solicited);

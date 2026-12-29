@@ -1,7 +1,7 @@
 // The reader of recordings (record/reader.h) on what the recorder's own store wrote (record/flight.h): the
 // records and frames as they went in, a struct older or newer than this one, protocol 2's frames, a recording
-// from before the typed records, a saved log, named streams, plays, damage, and the repository's picture filter
-// (record/pictures.h) there and back.
+// from before the typed records, a saved log, named streams, plays, damage, and the repository's filter on what is private
+// (record/private.h) there and back.
 #include <cstdio>
 #include <cstring>
 #include <map>
@@ -9,7 +9,7 @@
 #include <vector>
 #include "record/flight.h"
 #include "record/old_text.h"
-#include "record/pictures.h"
+#include "record/private.h"
 #include "record/plays.h"
 #include "record/reader.h"
 #include "tests/check.h"
@@ -246,7 +246,7 @@ void test_whose_body_it_is() {
     CHECKF(r.body() == x.body, "boot %u, START %u: body %u", (unsigned)x.boot, (unsigned)x.says, (unsigned)r.body());
   }
   Tape w(0, 0, 40);  // formats 13 to 17 wrote a START that ends before the body
-  w.typed(KILO_WALK_RECORD_START, kT0, kilo_rec_start_t{1000000, 0, 17, 9}, "", offsetof(kilo_rec_start_t, body));
+  w.typed(KILO_WALK_RECORD_START, kT0, kilo_rec_start_t{1000000, 0, 17, 9, 0}, "", offsetof(kilo_rec_start_t, body));
   Recording r;
   CHECK(open(w.bytes(), &r) && r.format() == 17 && r.body() == 2);
 }
@@ -344,22 +344,22 @@ void test_pictures_out_and_back() {
     w.log(kT0 + s * 66000 + 1, "between");
   }
   std::vector<uint8_t> whole = w.bytes();
-  const PictureStore store = {put, get};
+  const PrivateStore store = {put, get};
   const std::string piece = made.substr(1000, 24);
   const auto holds = [&](const std::vector<uint8_t>& b) { return std::string(b.begin(), b.end()).find(piece) != std::string::npos; };
   for (const bool damaged : {false, true}) {
     if (damaged) whole[record::kBlockHeader + 300] ^= 1;
-    const std::vector<uint8_t> out = without_pictures(whole.data(), (uint32_t)whole.size(), store);
+    const std::vector<uint8_t> out = without_private(whole.data(), (uint32_t)whole.size(), store);
     CHECK(holds(whole) && !holds(out) && out.size() < whole.size() / 4);
     std::vector<uint8_t> back;
-    CHECK(with_pictures(out.data(), (uint32_t)out.size(), store, &back) && back == whole);
+    CHECK(with_private(out.data(), (uint32_t)out.size(), store, &back) && back == whole);
     Recording a, b;
     CHECK(open(whole, &a) && open(out, &b) && a.items().size() == b.items().size());
   }
-  const std::vector<uint8_t> out = without_pictures(whole.data(), (uint32_t)whole.size(), store);
+  const std::vector<uint8_t> out = without_private(whole.data(), (uint32_t)whole.size(), store);
   kept.clear();
   std::vector<uint8_t> back;
-  CHECK(!with_pictures(out.data(), (uint32_t)out.size(), store, &back));
+  CHECK(!with_private(out.data(), (uint32_t)out.size(), store, &back));
 }
 
 }  // namespace

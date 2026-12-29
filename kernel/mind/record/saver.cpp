@@ -203,7 +203,11 @@ void Saver::poll(const Moment& m) {
   if (now < backoff_until_) return;
   // The loop's own calls: only in a quiet pass.
   if (phase_ == Phase::NoCard) {
-    if (!m.safe || !card_.ready()) return;  // the first ready() mounts the card
+    if (!m.safe) return;
+    if (!card_.ready()) {  // the first ready() mounts the card
+      if (no_card_us_ == 0) no_card_us_ = now;
+      return;
+    }
     phase_ = Phase::Scan;
     job_ = Job::ScanDir;
   }
@@ -245,12 +249,14 @@ void Saver::step_scan() {
       RecordCard::Result r = card_.make_dir(kDir);
       if (!timed_ok(r, t0, "making kilorec/")) {
         phase_ = Phase::NoCard;  // the scan again after the back-off
+        if (no_card_us_ == 0) no_card_us_ = t0;
         return;
       }
       r = card_.list_begin(kDir);
       if (r != RecordCard::Result::Ok) {
         failure("listing kilorec/");
         phase_ = Phase::NoCard;
+        if (no_card_us_ == 0) no_card_us_ = t0;
         return;
       }
       job_ = Job::ScanList;
@@ -374,10 +380,22 @@ void Saver::step_scan() {
         job_ = Job::None;
       };
       if (room == nullptr) return done(0);
+      if (!file_open_ && map_new_ == New::ToName) {
+        // (the power went after the old one was removed and before the new one had its name: it is given it now)
+        const RecordCard::Result r = card_.rename(kMapNew, kMap);
+        timed(t0, "renaming a map saved and not yet named");
+        if (r != RecordCard::Result::Ok) return done(0);
+        map_new_ = New::Named;
+        return;
+      }
       if (!file_open_) {
         card_.make_dir(kMapDir);
         const RecordCard::Result r = card_.open(kMap);
         timed(t0, "opening the map");
+        if (r == RecordCard::Result::Missing && map_new_ == New::NotAsked) {
+          map_new_ = New::ToName;
+          return;
+        }
         if (r != RecordCard::Result::Ok) return done(0);
         file_open_ = true;
         return;
@@ -466,7 +484,7 @@ void Saver::next_save_part() {
   if (map_part()) {
     uint32_t n = 0;
     const MapStore::File file = map_->map_file();
-    job_ = file == MapStore::File::Aside ? Job::MapAsideRemove : file == MapStore::File::Remove ? Job::MapDrop : Job::MapCreate;
+    job_ = file == MapStore::File::Aside ? Job::MapAsideRemove : file == MapStore::File::Remove ? Job::MapDropNew : Job::MapCreate;
     if (job_ == Job::MapCreate) map_->map_to_save(&n), map_n_ = n, map_off_ = 0;
     return;
   }
@@ -721,7 +739,7 @@ void Saver::issue_save() {
       case Job::MapWrite: {
         uint32_t n = 0;
         const uint8_t* from = map_->map_to_save(&n);
-        if (from == nullptr || n != map_n_ || map_off_ >= map_n_) {  // (all of it written)
+        if (from == nullptr || n != map_n_ || map_off_ >= map_n_) {  // (all of it written, or there is no more of it to write)
           job_ = Job::MapClose;
           continue;
         }
@@ -745,6 +763,9 @@ void Saver::issue_save() {
         return;
       case Job::MapAside:
         hand_over(CardCall::Op::Rename, kMap, kMapAside, 0, "setting the map aside");
+        return;
+      case Job::MapDropNew:  // (first: alone on the card it would be taken for the map at the next start)
+        hand_over(CardCall::Op::Remove, kMapNew, nullptr, 0, "removing a map half saved");
         return;
       case Job::MapDrop:
         hand_over(CardCall::Op::Remove, kMap, nullptr, 0, "removing the map");
@@ -774,7 +795,7 @@ void Saver::complete_save() {
     return;
   }
   if (r == RecordCard::Result::Missing && (job_ == Job::RunsRemove || job_ == Job::Cap || job_ == Job::MapRemove ||
-                                           job_ == Job::MapAsideRemove || job_ == Job::MapAside || job_ == Job::MapDrop))
+                                           job_ == Job::MapAsideRemove || job_ == Job::MapAside || job_ == Job::MapDropNew || job_ == Job::MapDrop))
     r = RecordCard::Result::Ok;  // a remove of what is not there
   if (job_ == Job::Abort) {  // the close after a failure: done whatever it says
     job_ = Job::None;
@@ -786,7 +807,7 @@ void Saver::complete_save() {
       job_ == Job::RunsRename || job_ == Job::LogWrite || job_ == Job::LogClose)
     writes_++;
   if (r != RecordCard::Result::Ok) {
-    if (job_ >= Job::MapCreate && job_ <= Job::MapRename) map_->map_saved(false);
+    if (map_saving()) map_->map_saved(false);
     failure(what);
     return;
   }
@@ -799,6 +820,11 @@ void Saver::complete_save() {
       map_off_ += pend_n_;
       return;
     case Job::MapClose:
+      if (map_off_ < map_n_) {  // (cut short: the old one keeps its place)
+        map_->map_saved(false);
+        next_save_part();
+        return;
+      }
       job_ = Job::MapRemove;
       return;
     case Job::MapRemove:
@@ -811,6 +837,9 @@ void Saver::complete_save() {
       return;
     case Job::MapAsideRemove:
       job_ = Job::MapAside;
+      return;
+    case Job::MapDropNew:
+      job_ = Job::MapDrop;
       return;
     case Job::MapAside:
     case Job::MapDrop:

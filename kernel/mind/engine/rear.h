@@ -46,18 +46,20 @@
 // Of those the one whose larger hind load (shoulder or knee) is the least, and of equal loads the one with the
 // front paws highest: the stand the bones carry most of, the servos least likely to give way. The more upright
 // the stand, the nearer the hips come over the feet and the less they carry, so the least-loaded stand is
-// near the cap. When none passes the rear-up is refused ("no stand on the hind feet and the tail that the
-// servos hold"). The gather: every hind pose whose rest with the paws folded is on the
+// near the cap. When none passes all, one that misses the fewest of them is taken (RearStand::misses), and so for the
+// crouch, the settle and the gather: what is expected of the move is the one check's to say (engine/check.h: EDGE, ROCKS,
+// TIPS, the servos' evidence), and no reason not to make it. It is not made only where no pose he can reach is a crouch on four
+// feet, puts the tail down, or stands on the hind feet and the tail alone. The gather: every hind pose whose rest with the paws folded is on the
 // hind feet and the tail tip rear_up.side_mm inside, with the front legs (by the legs' own geometry, BodyModel::ik)
 // reaching straight down to the floor under the front shoulders; tried by the least load once the paws fold,
-// the first whose way from the settle and on to the stand passes the checks below.
+// the first whose way from the settle and on to the stand is as below; with none, the first of each.
 //
-// Checked on the model before he moves, the same for every move: only the feet and the tail tip touch the
+// How the way is chosen on the model: only the feet and the tail tip touch the
 // floor; no topple drops a point more than change.drop_max_mm (the posture moves' limit: a rock onto a foot, not a
 // fall); the centre of mass at least watch.com_uncertain_mm inside what carries him wherever he rests (engine/predict.h:
 // the one rule every move is judged by); the front paws rear_up.paw_clear_mm off the floor on the stand; the head rear_up.head_clear_mm from the front
 // legs; every joint inside what its servo reaches; every eased move long enough that its fastest moment stays
-// inside the body's slew. Every stop's way down is followed too (Step::Stops).
+// inside the body's slew. Where a stop would take him is followed as of every move (engine/stops.h, STOP_WAYS).
 //
 // While it plays (watch/watch.h, the player): the nose up the model predicts along the path, the
 // roll the predictor's, watched by the one rule every move has (the room the model leaves him each way and
@@ -139,6 +141,7 @@ real tripod_room_deg(const BodyModel& m, const Joints& j);
 // Where the rest finder has him on the stand, on his hind feet and the tail tip, and what carries him there;
 // and the gather's and the settle's.
 struct RearStand {
+  int misses = 0;               // how much of what the crouch, the gather and the stand are meant to have they have not
   real pitch = 0;               // TELEMETRY nose up
   real margin = 0;              // the centre of mass inside the hind feet and the tail tip, mm
   real sh_kgcm = 0, kn_kgcm = 0;  // each hind shoulder's and knee's servo
@@ -184,9 +187,6 @@ class Rear {
   const char* edge_where() const { return frame_names_[edge_at_]; }
   real drop() const { return drop_; }
   const char* drop_where() const { return frame_names_[drop_at_]; }
-  real stop_margin() const { return stop_margin_; }     // the least on any stop's way down
-  const char* stop_where() const { return frame_names_[stop_at_]; }
-  real stop_drop() const { return stop_drop_; }         // the largest topple on a stop's way down, mm
   uint8_t landing(int i) const { return land_[i]; }
   bool pawed() const { return pawed_; }
   const char* frame_name(int i) const { return frame_names_[i]; }
@@ -203,23 +203,25 @@ class Rear {
   real frame_load(int i) const { return frame_load_[i]; }
 
  private:
-  enum class Step : uint8_t { Crouch, Settle, SettlePath, Stand, Gather, GatherPath, Path, Stops };
+  enum class Step : uint8_t { Crouch, Settle, SettlePath, Stand, Gather, GatherPath, Path };
   struct Cand {
     Joints j;
     Rest r;
+    int misses;  // how much of what it is meant to have it has not
     real score;
   };
+  static constexpr int kAllMissed = 100;  // more than there is to miss
   static constexpr int kKeep = 8;
   Cand cand_[kKeep] = {}, stands_[kKeep] = {};  // the settles or the gathers; the stands
   int n_cand_ = 0, n_stand_ = 0, ci_ = 0;
-  static void keep(Cand* list, int* n, const Cand& c);  // into list by the least score (the kKeep best)
+  static void keep(Cand* list, int* n, const Cand& c);  // into list: those with the fewest misses, the kKeep best of them by the least score
   PlanState fail(const NotMade& why);
-  PlanState fail_at(uint8_t why, int frame, real value);
-  char why_buf_[112] = {};
+  int stand_misses(const BodyModel& m, const Joints& j, const Rest& r, int most, RearStand* out) const;
   bool stand_ok(const BodyModel& m, const Joints& j, const Rest& r, RearStand* out) const;
   bool front_down(const BodyModel& m, const Joints& tucked, const Rest& r, Joints* out) const;
   void add(const char* name, const Joints& j, int dur, int hold, uint8_t flags);
   int move_ticks(const Joints& a, const Joints& b, real dps, int least) const;
+  void risen(const BodyModel& m, int s, int w);
   void frames();
   void finish(const BodyModel& m);
   // a move followed a sample at a time from a to b (cur_ the rest it starts from); true once done (along_ and
@@ -237,12 +239,16 @@ class Rear {
   Joints crouch_ = {};
   Rest crouch_rest_ = {};
   bool have_crouch_ = false;
+  int crouch_misses_ = 0;
+  static constexpr real kAnyPitch = 360;
+  // what the crouches tried so far had no settle for: looked at now are those that miss this much, their pitch under that; the
+  // steepest tried since
+  int crouch_from_ = 0;
+  real crouch_under_ = kAnyPitch, crouch_top_ = -kAnyPitch;
   real crouch_pitch_ = 0, crouch_shank_ = 0, crouch_load_ = 0, crouch_sh_ = 0, crouch_kn_ = 0;
   // the stand, the settle and the gather
   Joints stand_j_ = {}, settle_j_ = {}, gather_j_ = {};
   Rest stand_rest_ = {}, settle_rest_ = {}, gather_rest_ = {};
-  bool have_stand_ = false;
-  real stand_bin_ = 0, stand_load_ = 0;
   RearStand stand_ = {};
   // the frames as they are made
   int n_ = 0, top_frame_ = 0, down_frame_ = 0, settle_frame_ = 0;
@@ -253,10 +259,9 @@ class Rear {
   // the checks a sample at a time
   int fi_ = 0, si_ = 0, sn_ = 0;
   Rest cur_ = {};
-  Rest rests_[kMaxFrames] = {};  // where the rest finder has him at each frame's end
   Along along_;
-  real edge_ = 0, stop_margin_ = 0, stop_drop_ = 0, drop_ = 0;
-  int edge_at_ = 0, drop_at_ = 0, stop_at_ = 0;
+  real edge_ = 0, drop_ = 0;
+  int edge_at_ = 0, drop_at_ = 0;
   uint8_t land_[kMaxFrames] = {};
   real load_peak_ = 0;
   ServoLoad load_[2];

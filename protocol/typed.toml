@@ -84,14 +84,8 @@ owed = [1.5]
 ["kernel/mind/engine/move_records.cpp"]
 "sizes of buffers and counts of things in the code, a type's largest value, rounding, steps of a search and how near is equal" = [16777216]
 
-["kernel/mind/engine/paw.cpp"]
-"sizes of buffers and counts of things in the code, a type's largest value, rounding, steps of a search and how near is equal" = [0.05, 0.1, 0.5, 0.5, 0.5, 0.5, 0.5, 0.5, 40, 127, 127, 127, 127, 255, 255]
-
 ["kernel/mind/engine/paw.h"]
 "sizes of buffers and counts of things in the code, a type's largest value, rounding, steps of a search and how near is equal" = [3]
-
-["kernel/mind/engine/pee.cpp"]
-"sizes of buffers and counts of things in the code, a type's largest value, rounding, steps of a search and how near is equal" = [0.05, 0.1, 0.5, 0.5, 0.5, 0.5, 0.5, 60, 127, 127, 127, 127, 255, 255]
 
 ["kernel/mind/engine/pee.h"]
 "sizes of buffers and counts of things in the code, a type's largest value, rounding, steps of a search and how near is equal" = [2, 10]
@@ -120,7 +114,7 @@ owed = [0.4, 0.4, 0.6, 0.6]
 owed = [15]
 
 ["kernel/mind/engine/rear.h"]
-"sizes of buffers and counts of things in the code, a type's largest value, rounding, steps of a search and how near is equal" = [8, 90]
+"sizes of buffers and counts of things in the code, a type's largest value, rounding, steps of a search and how near is equal" = [8, 90, 100, 360]
 
 ["kernel/mind/engine/rest.cpp"]
 "sizes of buffers and counts of things in the code, a type's largest value, rounding, steps of a search and how near is equal" = [0.0001, 0.001, 0.9, 40, 90]
@@ -162,6 +156,9 @@ owed = [3, 4, 5, 20]
 
 ["kernel/mind/engine/walk_records.cpp"]
 "sizes of buffers and counts of things in the code, a type's largest value, rounding, steps of a search and how near is equal" = [62, 62]
+
+["kernel/mind/engine/three_feet.h"]
+"sizes of buffers and counts of things in the code, a type's largest value, rounding, steps of a search and how near is equal" = [0.05, 0.1, 0.5, 8, 60]
 
 ["kernel/mind/engine/walker.cpp"]
 "sizes of buffers and counts of things in the code, a type's largest value, rounding, steps of a search and how near is equal" = [480, 480, 480, 480]
@@ -411,11 +408,14 @@ owed = [1.5]
 ["kernel/mind/record/plays.cpp"]
 "the recorder's format, sizes and times, and an older recording's words" = [2, 150000, 1000000]
 
+["kernel/mind/record/private.cpp"]
+"the recorder's format, sizes and times, and an older recording's words" = [256]
+
 ["kernel/mind/record/reader.cpp"]
 "the recorder's format, sizes and times, and an older recording's words" = [0.5]
 
 ["kernel/mind/record/reader.h"]
-"the recorder's format, sizes and times, and an older recording's words" = [2, 2, 3, 13, 19, 21, 22, 24, 29, 30, 31, 34, 34]
+"the recorder's format, sizes and times, and an older recording's words" = [2, 2, 3, 13, 19, 21, 22, 24, 29, 30, 31, 34, 34, 37]
 
 ["kernel/mind/record/recorder.cpp"]
 "the recorder's format, sizes and times, and an older recording's words" = [0.5, 0.5, 0.5, 0.5, 254, 32767, 32767, 65534, 1000000, 5000000]
@@ -428,7 +428,7 @@ owed = [1.5]
 "the recorder's format, sizes and times, and an older recording's words" = [16, 16, 64, 64, 256]
 
 ["kernel/mind/record/saver.h"]
-"the recorder's format, sizes and times, and an older recording's words" = [3, 256, 1024, 1000000, 2000000, 10000000, 30000000, 60000000, 60000000, 60000000]
+"the recorder's format, sizes and times, and an older recording's words" = [3, 256, 1024, 1000000, 2000000, 5000000, 10000000, 30000000, 60000000, 60000000, 60000000]
 
 ["kernel/mind/remote/keys.h"]
 "counts of levels and keys, a line's length" = [21]
@@ -465,7 +465,7 @@ owed = [0.6, 0.8]
 "the sound output's format and sizes" = [15, 256]
 
 ["kernel/mind/state/around.h"]
-"the sizes of its tables, and an enum's values" = [2, 3, 4, 32, 128, 512]
+"the sizes of its tables, and an enum's values" = [128, 512]
 
 ["kernel/mind/state/board_head.cpp"]
 "enumerators, joints' indices, sizes" = [8]
@@ -497,6 +497,9 @@ owed = [2]
 
 ["kernel/mind/stream/ledger.h"]
 "sizes, how often times are told" = [1000000]
+
+["kernel/mind/stream/worker.h"]
+"enumerators, joints' indices, sizes" = [2]
 
 ["kernel/mind/tricks/gate.cpp"]
 "a frame's format, sizes, a turn's half" = [180]

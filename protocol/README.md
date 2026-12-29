@@ -79,7 +79,12 @@ the full contract: the queue, the timing, the limits, the refusals, what
 happens when the stream runs out, and how balance uses the predicted
 attitude.
 
-The mind refuses to drive a body whose protocol (`proto_major` or `proto_minor`) differs from its own.
+The mind refuses to drive a body that is not built from its own spec: whose protocol (`proto_major` or
+`proto_minor`) differs, or whose `HELLO.board_spec` does. That is a digest `gen.py` makes of all the
+board's program takes from the spec (`board_part`), and of nothing else: the messages with their kinds, the
+link's numbers it goes by, and the tables and limits of the model.
+So a change to a posture, a joint's limit or a servo's zero needs the board flashed, whether or not
+anybody moved the protocol's number for it.
 
 ## The host channel
 
@@ -131,7 +136,9 @@ the frozen model to the same keys.
    must be the last field. The payload is at most 60 bytes.
 2. Add a case for a new message in `vector_cases.py`; the generator insists
    that every type has a vector.
-3. Bump `proto_minor` for an addition and `proto_major` for a layout change.
+3. Bump `proto_minor` for an addition, and `proto_major` for a change after which the mind could no longer read the
+   board's HELLO. A posture the board holds that changes moves `proto_minor` too: a recording is read with the
+   posture its board had by that number (`[[old_postures]]`).
 4. Run `protocol/test.sh`, `body/tools/host_tests.sh`, `kernel/host/test.sh`
    and the pytest in `mind/`. Changing a shared default changes the board's
    image, so the board must be flashed.

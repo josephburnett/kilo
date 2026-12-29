@@ -63,7 +63,7 @@ Every builder's task starts from these rules.
 - Nothing Kilo visibly does changes unless the task says so. List every visible change in plain words:
   the situation, before, now. Decisions about how he looks or behaves come back as options with a
   recommendation.
-- The repository is public: no photos or picture data in it.
+- The repository is public: no photos or picture data in it, and nothing his room could be drawn from (`data/README.md`).
 - The board is nearly full: `bash body/tools/size_check.sh` must pass.
 - Do not renumber the worklist; take new numbers after the last one and say which.
 - Stay inside the files your task gives you. Name any file you edited outside them.

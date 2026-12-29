@@ -223,7 +223,7 @@ void Run::say() {
 
   kilo_hello_t hello = {};
   hello.proto_major = KILO_PROTO_MAJOR, hello.proto_minor = KILO_PROTO_MINOR;
-  hello.max_payload = KILO_MAX_PAYLOAD, hello.joint_count = KILO_JOINT_COUNT, hello.pose_depth = KILO_POSE_DEPTH;
+  hello.board_spec = KILO_BOARD_SPEC;
   hello.epoch = kEpoch;
   put(false, kBegins - 1000, KILO_MSG_HELLO, bytes(hello));
 

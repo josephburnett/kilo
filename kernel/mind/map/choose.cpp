@@ -86,7 +86,7 @@ struct Scorer {
   }
 
   void looks() {
-    const double speed = body.numbers.head.speed_dps > 0 ? body.numbers.head.speed_dps : 1;
+    const double speed = kSpec.head.speed_dps > 0 ? kSpec.head.speed_dps : 1;
     const double see = angle(0.5, body.numbers.model.camera.focal) / kRad;  // half of what the picture is wide
     for (int p = 0; p < kPans; p++)
       for (int t = 0; t < kTilts; t++) {
@@ -139,7 +139,36 @@ struct Scorer {
     return sum * n.floor_gain;
   }
 
+  // How unsure he is of where he stands (mm, one standard deviation, the worse way): what the grid says of a place is
+  // off by that much from where he would come to stand.
+  double unsure_mm() const {
+    double x, y, cov[3][3];
+    e.world(&x, &y, cov);
+    return root(cov[0][0] > cov[1][1] ? cov[0][0] : cov[1][1]);
+  }
+  // How far from where he is his hind feet come as he turns on the spot.
+  double swing_mm() const {
+    const auto& p = body.numbers.params;
+    return root((double)p.leg_lb_mm * p.leg_lb_mm + (double)p.leg_w_mm * p.leg_w_mm / 4);
+  }
+  // A turn on the spot swings his hind feet about him: nothing blocked and no floor's end the grid has within that, the
+  // margin and what he is unsure of.
+  bool may_turn() const {
+    if (!(g.cell_mm > 0)) return true;
+    const double mm = e.scale * g.cell_mm;
+    const int room = (int)planner::ceil_i((real)((swing_mm() + n.margin_mm + unsure_mm()) / mm));
+    int ci, cj;
+    if (!cell_at(g, e.x, e.y, &ci, &cj)) return true;
+    for (int di = -room; di <= room; di++)
+      for (int dj = -room; dj <= room; dj++) {
+        const int i = ci + di, j = cj + dj;
+        if (di * di + dj * dj > room * room || i < 0 || j < 0 || i >= kSide || j >= kSide) continue;
+        if (g.at[i][j].is() == Floor::BLOCKED || g.at[i][j].is() == Floor::DROP) return false;
+      }
+    return true;
+  }
   void turns() {
+    if (!e.lost && !may_turn()) return;
     const double wide = d_fabs(n.look_pan_deg[0]) + body.numbers.loops.grid.clear_deg + 180.0 / kSectors;
     for (const double by : n.turn_deg)
       for (int side = 0; side < 2; side++) {
@@ -158,10 +187,11 @@ struct Scorer {
     *i = ci + a - kHalf, *j = cj + b - kHalf;
     return a >= kHalf - half && a <= kHalf + half && b >= kHalf - half && b <= kHalf + half && *i >= 0 && *j >= 0 && *i < kSide && *j < kSide;
   }
-  // Where he may stand: floor all about for his feet's width, and nothing blocked or no floor's end within that and the margin.
+  // Where he may stand: floor all about for his feet's width, and nothing blocked or no floor's end as far as his feet swing
+  // when he turns there, the margin and what he is unsure of his place.
   void standable() {
     const double mm = e.scale * g.cell_mm;
-    const int feet = d_iround(body.numbers.params.leg_w_mm / mm), room = (int)planner::ceil_i((real)((body.numbers.params.leg_w_mm + n.margin_mm) / mm));
+    const int feet = d_iround(body.numbers.params.leg_w_mm / mm), room = (int)planner::ceil_i((real)((swing_mm() + n.margin_mm + unsure_mm()) / mm));
     for (int a = 0; a < kWin; a++)
       for (int b = 0; b < kWin; b++) {
         int i, j;

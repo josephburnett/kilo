@@ -219,7 +219,8 @@ def cmd_sight(args: argparse.Namespace, hl: HostLink) -> int:
         print(json.dumps(P.to_dict(s), indent=2))
     elif refused:
         print("no sight session: " + {P.KeyReason.MAINTENANCE: "he is in maintenance (kilo maintenance off)", P.KeyReason.LIMP: "he is limp: no picture is recorded of him lying there",
-                                      P.KeyReason.ASLEEP: "he is asleep"}.get(s.why, "the camera sends no pictures"))
+                                      P.KeyReason.ASLEEP: "he is asleep",
+                                      P.KeyReason.CORE_FAILED: "sight's core has failed (kilo log says how): nothing looks at a picture before he is started again"}.get(s.why, "the camera sends no pictures"))
     else:
         print(f"sight session ON: every picture is recorded for {s.left_s} s more, {s.pictures} so far" if s.on else
               f"sight session off; {s.pictures} pictures in the last one")
@@ -361,15 +362,18 @@ def card_status_lines(d: dict[str, Any]) -> list[str]:
 
 
 def undriven(st: Any, result: dict[str, str] | None) -> dict[str, Any] | None:
-    """His board speaks another protocol than his mind, which does not drive it: why the flash at the start did not
+    """His board's program is not built from his mind's spec (its protocol, or its tables of the model: `differs`), so his mind
+    does not drive it: why the flash at the start did not
     put it right (None: the card's body-result.txt, ``result``, does not say), and the cure (kilo.cli_card.CURES):
-    "charge" him, or "match" the software of the two. None when it speaks his mind's, or has not spoken."""
+    "charge" him, or "match" the software of the two. None when it is his mind's, or has not spoken."""
     from kilo.cli_card import cure
 
     if not st.state & P.HostState.HAS_HELLO or st.proto_ok:
         return None
     r = result or {}
-    return {"why": r.get("why") if r.get("outcome") in ("refused", "failed", "flashed") else None,
+    of = (st.hello.proto_major, st.hello.proto_minor)
+    return {"differs": "model" if of == (P.PROTO_MAJOR, P.PROTO_MINOR) else "protocol",
+            "why": r.get("why") if r.get("outcome") in ("refused", "failed", "flashed") else None,
             "error": r.get("error"), "cure": "charge" if cure(result) == "charge" else "match"}
 
 
@@ -381,6 +385,8 @@ def undriven_lines(u: dict[str, Any] | None) -> list[str]:
 
     return ["He cannot move, and his eyes stay dark: the software on the board in his body does not match his mind's, "
             "so his mind does not drive it.",
+            "  what differs: " + ("the numbers built into both, his postures, limits or servo zeros among them"
+                                  if u["differs"] == "model" else "the language the two speak"),
             "  why it was not put right at the start: "
             + (u["why"] or "the report on his card (body-result.txt) is missing or says nothing of it"),
             f"  what to do: {CURES[u['cure']]}"]
@@ -1062,7 +1068,7 @@ def cmd_map(args: argparse.Namespace, hl: HostLink) -> int:
         print("no map: nothing works out where he is")
         return EXIT_ERR
     began = {P.MapFileEvent.LOADED: "he began with the card's map", P.MapFileEvent.OTHER_VERSION: "the card's map was of another version: set aside",
-             P.MapFileEvent.DAMAGED: "the card's map was damaged: set aside"}.get(m.began, "the card had no map")
+             P.MapFileEvent.DAMAGED: "the card's map was damaged: set aside", P.MapFileEvent.NO_CARD: "no card was there to read one from"}.get(m.began, "the card had no map")
     where = "not begun yet" if not m.flags & F.BEGUN else "he has not found himself in it since the start" if m.flags & F.ADRIFT else "he is lost in it" if m.flags & F.LOST else "he knows where he is in it"
     print(f"map: {m.keys} keyframes, {m.landmarks} landmarks; {where}; {began}")
     print(f"grid: {m.known} cells of the floor known ({m.known * (m.cell / 1000) ** 2:.2f} m2), {m.walkable} of them floor he may walk on "

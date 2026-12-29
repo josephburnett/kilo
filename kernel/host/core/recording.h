@@ -1,5 +1,5 @@
 // recording: Kilo's recordings through the library: opened, their records, streams and plays (kernel/mind/record/
-// reader.h, plays.h), the repository's picture filter (record/pictures.h), and the run card (run_card.cpp), as
+// reader.h, plays.h), the repository's filter on what is private (record/private.h), and the run card (run_card.cpp), as
 // calls and structs the laptop's Python reads from this header (core.h).
 //
 // Times are the mind's clock in microseconds; kNoTime (INT64_MIN) is "not in the data".
@@ -155,6 +155,7 @@ struct kr_make {
   int32_t other_design;         // ... or is of another design ([designs]), which the maker of then alone could make again: not compared
   int32_t steps, passes;        // on Kilo
   int32_t steps_now;
+  int32_t misses, misses_now;   // how much of what it is meant to have it has not (MADE misses), on Kilo and made again
   char differs[16];             // the first field of its MADE that is another
   char move[24];
 };
@@ -168,6 +169,9 @@ struct kr_card {
   uint32_t mind_build, body_build;
   int32_t body_proto, body_starts, flashed, battery_first_mv, battery_low_mv, battery_last_mv;
   int64_t battery_low_us;
+  // What sight costs him: under one load (pack_load), how far the pack read off the model (PACK_RESIDUAL, the middle one, mV) in the
+  // seconds the points and the map were worked on, and in those they were not; how many of each. 0 of either: not known.
+  int32_t power_load, power_on_mv, power_off_mv, power_on, power_off;
   int32_t lands;  // it can say whether he came down hard (falls.h told())
   int32_t telemetry, events, states, plays, plays_watched, plays_verdict, plays_bare, walks, presses;
   int32_t requests, watch_samples;
@@ -322,9 +326,9 @@ uint8_t* kr_as_file(const char* meta, uint32_t n_meta, const uint8_t* data, uint
 
 typedef void (*kr_put_fn)(uint32_t boot, const uint8_t* data, uint32_t n, uint8_t* sha256);
 typedef int32_t (*kr_get_fn)(uint32_t boot, const uint8_t* sha256, uint8_t* data, uint32_t n);
-// The bytes come back in a buffer of their own (kr_free); null: a picture is not in the store.
-uint8_t* kr_without_pictures(const uint8_t* blocks, uint32_t n, kr_put_fn put, uint32_t* n_out);
-uint8_t* kr_with_pictures(const uint8_t* kept, uint32_t n, kr_get_fn get, uint32_t* n_out);
+// The bytes come back in a buffer of their own (kr_free); null: something of it is not in the store.
+uint8_t* kr_without_private(const uint8_t* blocks, uint32_t n, kr_put_fn put, uint32_t* n_out);
+uint8_t* kr_with_private(const uint8_t* kept, uint32_t n, kr_get_fn get, uint32_t* n_out);
 void kr_free(uint8_t* p);
 void kr_unpack(const uint8_t* packed, uint32_t n, uint16_t* px);  // camera/camera.h unpack
 

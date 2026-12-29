@@ -467,8 +467,10 @@ Every move takes the same path, whoever asked for it.
    another stance, is a rock: reported, and kept out of the small idle moves,
    no more (Kilo made such rocks in scratch and come here and held). The
    posture planner asks the predictor before it takes a way: a way that tips
-   him is set aside for its next best, and there is no move only when none
-   holds.
+   him is set aside for its next best. When none keeps his weight as far inside
+   as it is meant to and holds, the least bad is the move (`MADE` misses,
+   `WAY_TIPS`): what is expected of it is the check's to say, as of any other,
+   and a posture asked for is not refused for it.
    One check (`engine/check.h`) judges that prediction for every move, and
    says how the move is expected to end: he holds it, nobody knows (a probe),
    or he fails. It goes by his recorded plays, and where none says anything by
@@ -477,8 +479,8 @@ Every move takes the same path, whoever asked for it.
    what tells. What was found and what was expected are recorded before
    anything moves (`FORESEEN`, `CHECK`), and `python -m kilo.logs moves` holds
    them against how the plays ended. What does keep a move from starting is a
-   battery too low for it, a motion sensor that has failed, a pose his servos
-   cannot reach, or no way to it from the posture he is in.
+   battery too low for it, a motion sensor that has failed, or a pose his
+   servos cannot reach.
    A stop is a move too: into the planned way down, or straight back. It
    begins at the first tick that can still be changed, as a walk's quick stop does, from
    where the move has him then and on the feet he has down there; what the
@@ -785,7 +787,7 @@ behaviour, then the idle moves.
 - **Refusals.** Maintenance (only A7 acts: it lays him down, and pressed
   while he is on his way down stops him where he is), a laptop holding the
   body (only A7 acts: it stops him where he is),
-  a move the model says tips him, too little battery, a get-up that is not
+  a pose his servos cannot reach, too little battery, a get-up that is not
   possible (on his nose or tail) or does not get him up, and a forward walk
   into something the guard sees ahead.
 - **The guard** overrides a key only for walking forward into an obstacle.
@@ -827,8 +829,10 @@ behaviour, then the idle moves.
   the laptop does: the get-up he would start by himself is refused, and
   recorded so (`LEFT_LYING`). So a dip in the power while he is worked on
   does not set him moving. From then on he gets up by himself after every
-  fall, whatever was switched on or off in between. Put down on his side in
-  maintenance he has not fallen: he stays so until he is asked.
+  fall, whatever was switched on or off in between. A fall is going down
+  while his servos hold him (`Sensed::fell`). Put on his side in
+  maintenance, limp or in the calibration pose he has not fallen: he stays so
+  until he is asked, or A5 lets him.
 
 `docs/keys-and-signals.md` lists the keys and what the eyes show.
 
@@ -1011,11 +1015,21 @@ behaviour, then the idle moves.
   Which way the head pointed is in the body's streams, at the
   same time. `kilo.logs pictures` says how the stages kept to their time and
   what was left out, and `--export` writes the pictures as PNG files.
-- **Pictures and the repository.** The repository is public and keeps no
-  picture. Its filter (`kernel/mind/record/pictures.h`; the store is
-  `mind/kilo/pictures.py`), which every fetch goes through, puts each picture's size and SHA-256 in its place; the pictures
-  go to a store outside the repository (`~/kilo-logs/pictures/`), and the two
-  together give the recording back byte for byte.
+- **What stays out of the repository.** The repository is public. It keeps
+  no picture, and nothing from which the room he lives in could be drawn: no
+  point he follows, no look of one, no keyframe, no landmark, no cell of a
+  floor. That is the rule for any stream to come, too: one that says what is
+  around him, and not where he is or how well he knows it, has the filter
+  `DIGEST` for the repository in `protocol/streams.toml`
+  (`mind/tests/test_streams.py` lists the streams of sight that may do
+  without). The filter (`kernel/mind/record/private.h`; the store is
+  `mind/kilo/private.py`), which every fetch goes through, puts each
+  picture's size and SHA-256 in its place, and in each block one record
+  (`KEPT_APART`) in the place of all the room's records: which they were, how
+  many, and the SHA-256 of them all together. The bytes go to a store outside
+  the repository (`~/kilo-logs/pictures/`), and the two together give the
+  recording back byte for byte. Without the store the stages that read what
+  is not there are not run again, and `kilo.logs stages` names them.
 - **The picture's own motion** (`vision/self_motion.h`). From two
   reduced pictures in a row: how far the picture shifted and turned, what
   each block of it did, and how far that can be trusted. It matches
@@ -1116,9 +1130,21 @@ once a picture.
   not of how he held his head. `follow` makes it once for each track, a
   few a picture so that its time stays bounded, and hands it on with the
   tracks. The estimator keeps it with the landmark the track becomes.
-- `lines` (later): long straight edges, for where the floor ends and for
+- `lines` (later: not built): long straight edges, for where the floor ends and for
   the outline of a thing. Checked against his roll: a level line tilts as
   he tilts.
+
+**A core that fails.** Sight's core and the estimator's run new arithmetic on
+every picture, and nothing else waits for them. A fault on one of them (an
+address that is not there, a check that failed) ends that core's work for the
+rest of the boot and nothing more: the platform's handler (`kernel/src/cores.h`)
+tells its worker, the core sleeps, and the loop goes on with every key and
+every protection. A turn of its work that lasts longer than `[loops.sight]`
+`hang_ms` counts as one. `CORE_FAULT` says which core, what it was, the stage
+that was running and the instruction, `Kilo::now.sight.failed` holds it, sight goes
+out of use, and what is around him is unknown. Core 0, and core 1 with the
+card, still stop everything: the board then lays him down by itself. None of it
+has been tried on a Pi, and memory a fault has spoilt is not undone (the worklist).
 
 **The back half: the estimator.** It runs on the Pi's fourth core
 (`kernel/mind/map/worker.h`), never on the control loop's, in the same kind of worker as sight's
@@ -1193,7 +1219,10 @@ not knowing where he is in it (`WHERE` says lost), makes a piece of map of
 his own from where he stands, and is in the old map from the picture whose
 looks find him there; the piece made meanwhile is let go, its grid with it,
 and the card's grid is his. A file of another
-version, or a damaged one, is set aside on the card and not loaded.
+version, or a damaged one, is set aside on the card and not loaded. The
+card has a whole one at every moment of a save (the new one is written beside
+the old, which is removed before the new one takes its name; a start that
+finds only the new one takes that). With no card to read he begins with none.
 `MAP_FILE` says each of these. The map is of the rooms he lives in, so it is
 never data of the repository: a fetch backs it up beside the pictures'
 store, a card written from the repository keeps it, and `kilo map --host`
@@ -1211,6 +1240,9 @@ grid as a small map, and lists what he chose and what each act gave. What
 teaches the model from them is a learning stage over recordings like every
 other number's; the worklist says which of those are not in the table yet.
 
+The parts marked *later* from here on are the design and not the program:
+nothing makes them and nothing reads them yet (the worklist has each).
+
 **The grid.** Beside the landmarks, a flat grid of the floor around him
 (`kernel/mind/map/grid.h`, the stage `grid_now` after `where_now` on the
 estimator's core): square cells in the map's frame, each free, blocked or
@@ -1222,7 +1254,8 @@ for long is to be looked at again. Three things tell it. The distance
 sensor's beam, along where it went at this picture: an echo from something
 that stands frees the cells up to it and blocks those where it ended; an
 echo from where the floor would answer (no nearer than the cone's near rim
-meets the floor, no further than its far rim does) says there is floor
+meets the floor, no further than its far rim does, or than the shallowest
+way the model has the floor answer) says there is floor
 where it came from; and when the beam looks at the floor and the floor does
 not answer, the cell where it should have is marked as a place the floor
 may end. Landmarks whose place is known well: on the
@@ -1250,7 +1283,7 @@ along the beam is held against it (`RANGE_GRID_RESIDUAL`): the distance to
 the first blocked cell less the reading, a reading of something the grid did
 not have, and nothing heard where it had something.
 
-**Things.** Landmarks that stand together and move together (or stay
+**Things** (later). Landmarks that stand together and move together (or stay
 together) are one thing: a number, a place, a size, how sure, when last
 seen, and, when something has said so, a kind (a person, a face, a cup, his
 charger). A kind is a belief gathered over several views. For a closer
@@ -1260,21 +1293,24 @@ whole picture is never worked at full size.
 **What moves.** The map is of what stays put, and he must not take a
 moving thing for a fixed one, or he would misplace himself by it. A point
 that lands where no motion of his own explains is not forced into the map:
-it is set aside and followed on its own. Points set aside that move
+it is set aside (`MOVING`). Nothing in the map is for ever: a landmark not
+found where it should be, several times, from where it should be visible, is
+forgotten.
+
+Later: a point set aside is followed on its own. Points set aside that move
 together are a moving thing, with a place, a speed and a direction, carried
-on between pictures like anything else he follows. Nothing in the map is
-for ever: a landmark not found where it should be, several times, from
-where it should be visible, is forgotten, and so is a thing that has gone;
-a blocked cell of the grid that is later seen through becomes free. So a
-cup that was on the table and is now in a hand stops being part of the
+on between pictures like anything else he follows. A thing that has gone is
+forgotten; a blocked cell of the grid that is later seen through becomes
+free. So a cup that was on the table and is now in a hand stops being part of the
 room, is a moving thing while it moves, and becomes part of the room again
 where it is put down. Each thing keeps what it has been seen to do: stayed
 put, moved by itself, or been moved.
 
-**What is around Kilo now.** The map, the grid and the things are one
-structure (`kernel/mind/state/around.h`) beside "what Kilo is now", kept by the estimator and read by
-everything above it. Behaviour never reads a picture: it asks who and what
-is here, where, how sure, and what is near what.
+**What is around Kilo now.** Where he is and the landmarks are in one
+structure (`kernel/mind/state/around.h`) beside "what Kilo is now", kept by
+the estimator for everything above it; the grid has its place in it and is
+empty, and nothing above reads any of it yet. Behaviour is never to read a
+picture: it asks here what is around him, where and how sure.
 
 **Choosing where to look.** Each act he could take to know more is scored by
 what it is expected to show, in cells' worth of what he does not know, for
@@ -1283,10 +1319,13 @@ the seconds it should take (`kernel/mind/map/choose.h`, the stage
 one of a few pans and tilts of the head, for the cells nobody has said
 anything of along the beam, the ground not yet floor before his feet, and
 any way the camera has not looked from near here. A turn on the spot: the
-unknown cells it brings within the head's reach. A walk: to a border of the
+unknown cells it brings within the head's reach; none is offered while
+something blocked or an end of the floor is within the swing of his hind
+feet. A walk: to a border of the
 floor he knows, a cell he may stand on beside ground nobody has said is
-floor, reached only over floor he may walk on with his feet's width and a
-margin from anything blocked; what is asked for is one short straight leg
+floor, reached only over floor he may walk on with his feet's width, and
+as far from anything blocked or an end of the floor as his feet swing in a
+turn, a margin and what he is unsure of his place; what is asked for is one short straight leg
 of the way, and then he looks again. A short walk aside when he follows
 many points whose distance he does not know: passing them shows it. And
 lost: a look or a turn to where the map has most landmarks to know himself
@@ -1315,8 +1354,10 @@ for through the request path by a sight session from a laptop or by the
 exploring mode, and off by itself when he goes limp, falls asleep or is
 put into maintenance. While it is on the working picture is kept once a
 second and a whole frame every few seconds; in a sight session every
-working picture. `SIGHT_USE` says each change. Pictures never go into the
-repository; tracks and landmarks are numbers and do.
+working picture. `SIGHT_USE` says each change. Of all this the
+repository keeps where he is, how sure, and what each source was off by; the
+pictures, `TRACKS`, `KEYFRAME`, `LANDMARK` and `MOVING` stay outside it ("What
+stays out of the repository", above).
 
 **Proof before use.** Each stage is first held against made scenes, where a
 drawn room is seen from a known path and the right answer is known exactly,

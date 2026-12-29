@@ -11,7 +11,7 @@ import pytest
 import test_card
 from built import MAGIC, Tape, blocks
 from kilo.core import recording
-from kilo.logs import card, flight
+from kilo.logs import card, flight, said
 from kilo.protocol import kilo_protocol as P
 from test_flight import T0, log, tel, trick_records
 
@@ -466,12 +466,58 @@ def test_a_refusal_says_what_it_needed_or_why_the_move_was_not_made():
         if reason == P.KeyReason.BATTERY:
             t.typed(at * S, P.WalkRecord.PACK_REFUSAL, P.RecPackRefusal(mv=6300, at_rest=1, need_mv=6700, plays=2), {"move": "hi"})
         else:
-            t.typed(at * S, P.WalkRecord.MADE, P.RecMade(id=5, ready=0, why_not=int(P.NotMade.DROPS), value=31),
+            t.typed(at * S, P.WalkRecord.MADE, P.RecMade(id=5, ready=0, why_not=int(P.NotMade.DROPS), misses=31),
                     {"trick": "rear_up", "why": "a fall", "where": "rise"})
         t.typed(at * S + 1, P.WalkRecord.REQUEST, P.RecRequest(
             asker=int(P.RequestAsker.IDLE), what=int(P.RequestWhat.PLAY), accepted=0, reason=int(reason)), {"name": "hi"})
     assert [(r["reason"], r["pack_mv"], r["need_mv"], r["not_made"], r["where"], r["made_value"])
             for r in card.of_stream(t.stream())["refused"]] == [("BATTERY", 6300, 6700, "", "", 0), ("MODEL", 0, 0, "DROPS", "rise", 31)]
+
+
+def test_a_core_of_sights_that_failed_is_counted_and_said():
+    """CORE_FAULT (host.walk_format 37): which core, what it was, in which stage; an older recording has no such count."""
+    for fmt in (36, 37):
+        t = Tape(boot=5)
+        t.typed(0, P.WalkRecord.START, P.RecStart(walk_format=fmt))
+        if fmt == 37:
+            t.typed(9 * S, P.WalkRecord.CORE_FAULT, P.RecCoreFault(core=3, kind=int(P.CoreFaultKind.DATA), stage=int(P.Stage.WHERE_NOW), pc=0x8124, at=0xDEAD0000))
+        c = card.of_stream(t.stream())
+        rows = [h for h in c["health"] if h["what"] == "cores of sight that failed"]
+        assert [(h["count"], h["of"], h["at_us"][0], h["detail"]) for h in rows] == ([] if fmt == 36 else [(1, 2, 9 * S, "3 data in WHERE_NOW at 0x8124")])
+        assert fmt == 36 or ("cores of sight that failed: 1 of 2" in card.text(c) and "FAILED" in (said.line(*said.rows(t.stream())[-1][1:]) or ""))
+
+
+def test_what_sights_cores_draw_is_read_off_the_pack():
+    """The pack against the model (PACK_RESIDUAL) with the points and the map worked on and without, under one load; nothing where
+    either is not there."""
+    for both in (True, False):
+        t = Tape(boot=5)
+        t.typed(0, P.WalkRecord.START, P.RecStart(walk_format=P.HOST_WALK_FORMAT))
+        for i in range(1, 41):
+            at, on = i * S, i <= 20 or not both
+            if on:
+                t.typed(at - 40_000, P.WalkRecord.TIMING, P.RecTiming(stage=int(P.Stage.FOLLOW), result=int(P.StageResult.RAN), seq=i, took_us=9000))
+            load = P.PackLoad.LIMP if i % 10 else P.PackLoad.MOVE
+            t.typed(at, P.WalkRecord.PACK_EXPECTED, P.RecPackExpected(tick=i, load=int(load), open_mv=8000, mv=8000))
+            t.typed(at + 1, P.WalkRecord.PACK_RESIDUAL, P.RecPackResidual(tick=i, off_mv=-500 if load == P.PackLoad.MOVE else -35 if on else 5))
+        c = card.of_stream(t.stream())
+        got = (c["power_on_mv"], c["power_off_mv"], c["power_on"], c["power_off"])
+        assert got == ((-35, 5, 18, 18) if both else (0, 0, 0, 0)) and ("sight's draw" in card.text(c)) == both
+        assert not both or (c["power_load"] == P.PackLoad.LIMP and "-40 mV" in card.text(c))
+
+
+def test_a_board_that_is_not_his_minds_is_counted():
+    """START says what of the spec the mind and its board must have alike, each HELLO what the board has; a recording from
+    before START said it has no such count."""
+    what = "boards not built from his mind's spec"
+    for own, count in ((0, None), (77, 1)):
+        t = Tape(boot=5)
+        t.typed(0, P.WalkRecord.START, P.RecStart(walk_format=P.HOST_WALK_FORMAT, board_spec=own))
+        for at, spec in ((1, 78), (30, 77)):  # (flashed between the two)
+            t.frame(at * S, "rx", P.Hello(proto_major=P.PROTO_MAJOR, proto_minor=P.PROTO_MINOR, board_spec=spec))
+        c = card.of_stream(t.stream())
+        rows = [h for h in c["health"] if h["what"] == what]
+        assert [(h["count"], h["of"]) for h in rows] == ([] if count is None else [(count, 2)])
 
 
 def test_a_start_whose_attitude_was_never_confirmed_is_counted():

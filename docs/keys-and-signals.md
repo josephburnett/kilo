@@ -179,13 +179,16 @@ on the hind feet up to about 70 degrees nose up, where the hind servos carry
 the least: he stands leaned to one side there, and the hind leg on that side
 carries the more. The stand leaves the hind legs room for the board to take
 that lean back. If no stand keeps the hind servos under what they hold with
-that room, A1 gives the refused signal and the log says why.
+that room, he tries the one that comes nearest to it.
 
 **B1, get up.** Lying on a side or his back, he rights himself once he lies
-still. The mind also does this by itself once he has lain still for 2 s,
-once per spell on the floor. Not before a key or the laptop has moved him
-since he was switched on: until then he is limp and stays as he
-lies; and not where he was put down in maintenance. A5 there lets him get up by himself. A key always asks again. Refused when he is not
+still. After a fall the mind also does this by itself once he has lain still for 2 s,
+once per spell on the floor. A fall is what happens to him while his servos hold him.
+Turned over by hand while he is limp (after A7, or once he has gone to sleep) or
+in the calibration pose he has not fallen, and stays as he is laid; so he does in
+maintenance, and before a key or the laptop has moved him since he was switched
+on. Once he has been up again, also after maintenance, a fall counts as before. A5
+lets him get up by himself wherever he lies. A key always asks again. Refused when he is not
 lying there.
 
 **C5 twice.** C5 pressed twice with no key between runs the

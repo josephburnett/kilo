@@ -357,21 +357,23 @@ PlanState Skills::plan(const BodyModel& m, uint32_t steps) {
     }
     PlanState ps = posture_.plan(m, b.remaining());
     if (ps == PlanState::Planning) return state_;
+    // (where the planner has only a least bad way, the trick has a line of its own: the original's)
+    const bool way = ps == PlanState::Ready && !posture_.way().least_bad;
     if (step_ == Step::Trim) {
       trim_asked_ = false;
-      if (ps != PlanState::Ready) {
+      if (!way) {
         go_out(m);
         continue;
       }
       if (log_ != nullptr && !(trim_logged_ >> want_ & 1u)) {
         trim_logged_ |= 1u << want_;
         int was = (int)round_i(m_max(trim_margin_, 0) * 10), keep = (int)round_i(m.change.margin_mm * 10);
-        int way = (int)round_i(posture_.margin() * 10);
+        int inside = (int)round_i(posture_.margin() * 10);
         logf(*log_, LogLevel::Info,
              "skill %s: its row %s, the original's way back, keeps %d.%d mm in the model (the posture margin %d.%d): "
              "the engine's way back from %s keeps %d.%d, played that way",
              kSkills[want_].name, kRowNames[last_], was / 10, was % 10, keep / 10, keep % 10, kRowNames[last_ - 1],
-             way / 10, way % 10);
+             inside / 10, inside % 10);
       }
       n_--;  // the row left out
       last_--;
@@ -379,7 +381,7 @@ PlanState Skills::plan(const BodyModel& m, uint32_t steps) {
       continue;
     }
     if (step_ == Step::In) {
-      if (ps == PlanState::Ready) {  // the posture move's way to the first row, then the row (a tick: it is there)
+      if (way) {  // the posture move's way to the first row, then the row (a tick: it is there)
         const tricks::Trick& t = posture_.trick();
         for (int i = 0; i < t.n_frames && n_ < tricks::kMaxFrames - 1; i++) {
           Joints j;
@@ -434,8 +436,8 @@ PlanState Skills::plan(const BodyModel& m, uint32_t steps) {
       continue;
     }
     // Step::Out: back to the posture
-    back_planned_ = ps == PlanState::Ready;
-    if (ps == PlanState::Ready) {
+    back_planned_ = way;
+    if (way) {
       const tricks::Trick& t = posture_.trick();
       if (n_ + t.n_frames > tricks::kMaxFrames) return fail(NotMade(KILO_NOT_MADE_FRAMES));
       for (int i = 0; i < t.n_frames; i++) {

@@ -129,23 +129,51 @@ uint8_t* Mind::MapKeeper::map_room(uint32_t* most) {
   return m_.map_ != nullptr && !asked_ ? m_.map_->file_room() : nullptr;
 }
 
-// The card's file is read (n 0: it has none): he begins with it, if it is one he loads; one that is not is set aside.
+// The card's file is read (n 0: it has none): he begins with it, if it is one he loads.
 void Mind::MapKeeper::map_read(uint32_t n) {
   if (m_.map_ == nullptr || asked_) return;
   asked_ = true;
-  const uint8_t event = m_.map_->begin(m_.map_->file_room(), n);
-  if (event == KILO_MAP_FILE_EVENT_OTHER_VERSION || event == KILO_MAP_FILE_EVENT_DAMAGED) file_ = File::Aside;
+  m_.map_->begin(m_.map_->file_room(), n);
+}
+
+void Mind::MapKeeper::no_card() {
+  if (m_.map_ == nullptr || asked_) return;
+  asked_ = true;
+  m_.map_->begin(nullptr, 0, KILO_MAP_FILE_EVENT_NO_CARD);
+}
+
+// The one word on the file is the worker's: it has read all of it (a file whole by its header may still say what cannot be).
+// One he does not load is set aside, and so is one nobody has read (a card that came too late).
+void Mind::MapKeeper::look() {
+  if (judged_ || m_.map_ == nullptr || m_.map_->began() == 0xFF) return;
+  judged_ = true;
+  const uint8_t event = m_.map_->began();
+  if (event != KILO_MAP_FILE_EVENT_LOADED && event != KILO_MAP_FILE_EVENT_NONE && file_ == File::Keep) file_ = File::Aside;
+}
+
+void Mind::MapKeeper::forget() {
+  m_.map_->clear();
+  // One packed and not yet on the card is of the map he forgets. One on its way there stays as it is until the card is done
+  // with it: the worker packs no other into the same bytes meanwhile, and what is saved then is not said of the next.
+  if (m_.saver_ != nullptr && m_.saver_->map_saving()) forgotten_ = true;
+  else m_.map_->saved();
+  file_ = File::Remove;
 }
 
 const uint8_t* Mind::MapKeeper::map_to_save(uint32_t* n) {
   *n = 0;
-  return m_.map_ != nullptr && asked_ && file_ == File::Keep ? m_.map_->to_save(n) : nullptr;
+  return judged_ && file_ == File::Keep ? m_.map_->to_save(n) : nullptr;
 }
 
 void Mind::MapKeeper::map_saved(bool ok) {
   uint32_t n = 0;
   const uint8_t* file = m_.map_ != nullptr ? m_.map_->to_save(&n) : nullptr;
   if (file == nullptr) return;
+  if (forgotten_) {
+    forgotten_ = false;
+    m_.map_->saved();
+    return;
+  }
   const map::Stored s = map::stored(file, n);
   const kilo_rec_map_file_t r = {(uint8_t)(ok ? KILO_MAP_FILE_EVENT_SAVED : KILO_MAP_FILE_EVENT_SAVE_FAILED), s.version, s.keys, s.landmarks, n, s.crc};
   m_.recorder_.typed(KILO_WALK_RECORD_MAP_FILE, &r, sizeof r);
@@ -160,17 +188,15 @@ void Mind::MapKeeper::map_saved(bool ok) {
 kilo_host_map_status_t Mind::map_asked(uint8_t mode) {
   kilo_host_map_status_t st = {};
   if (map_ == nullptr) return st;
-  if (mode == 1 && map_keeper_.asked_) {
-    map_->clear();
-    map_->saved();  // (one packed and not yet on the card is of the map he forgets)
-    map_keeper_.file_ = record::MapStore::File::Remove;
+  if (mode == 1) {
+    map_keeper_.forget();
   } else if (mode == 2) {
     map_->save_now();
   }
   const map::Worker::Holds h = map_->holds();
   st.keys = h.keys, st.landmarks = h.landmarks;
   st.known = h.known, st.walkable = h.walkable, st.cell = (uint16_t)kilo_.body.numbers.loops.grid.cell_mm;
-  st.flags = (uint8_t)(KILO_MAP_STATUS_RUNS | (h.begun ? KILO_MAP_STATUS_BEGUN : 0) | (h.lost ? KILO_MAP_STATUS_LOST : 0) | (h.adrift ? KILO_MAP_STATUS_ADRIFT : 0));
+  st.flags = (uint8_t)(((kilo_.now.sight.failed & KILO_SIGHT_PART_PLACING) == 0 ? KILO_MAP_STATUS_RUNS : 0) | (h.begun ? KILO_MAP_STATUS_BEGUN : 0) | (h.lost ? KILO_MAP_STATUS_LOST : 0) | (h.adrift ? KILO_MAP_STATUS_ADRIFT : 0));
   st.began = map_->began() != 0xFF ? map_->began() : (uint8_t)KILO_MAP_FILE_EVENT_NONE;
   st.saved_bytes = map_keeper_.saved_bytes_;
   st.saves = saver_ != nullptr ? (uint16_t)saver_->map_saves() : 0, st.failed = map_keeper_.failed_;
@@ -189,14 +215,29 @@ void Mind::attach_vision(vision::Worker& v, bool own_core) {
   vision_ = &v;
   vision_own_core_ = own_core;
   v.hands_to(map_);
-  req_.set_look([](void* mind, bool on, bool session) -> const char* {
+  req_.set_look([](void* mind, bool on, bool session, const char** why) -> uint8_t {
     Mind& m = *static_cast<Mind*>(mind);
-    if (on && m.kilo_.now.camera.now().state != KILO_CAMERA_STATE_CAPTURING) return "the camera sends no pictures";
+    if (on && (m.kilo_.now.sight.failed & KILO_SIGHT_PART_SEEING) != 0) {
+      *why = "sight's core has failed: nothing looks at a picture before the next start";
+      return KILO_KEY_REASON_CORE_FAILED;
+    }
+    if (on && m.kilo_.now.camera.now().state != KILO_CAMERA_STATE_CAPTURING) {
+      *why = "the camera sends no pictures";
+      return KILO_KEY_REASON_OTHER;
+    }
     const uint8_t who = session ? KILO_SIGHT_USE_SESSION : KILO_SIGHT_USE_MODE;
     if (session) m.vision_->session(m.recorder_, on, m.clock_.now_us());
     m.sight_use((uint8_t)(on ? m.kilo_.now.sight.by | who : m.kilo_.now.sight.by & ~who), on ? KILO_SIGHT_SESSION_EVENT_BEGAN : KILO_SIGHT_SESSION_EVENT_ASKED);
-    return nullptr;
+    return KILO_KEY_REASON_NONE;
   }, this);
+}
+
+// Sight's core or the estimator's has failed (stream/worker.h): said once, and held in Kilo::now for whoever asks for it.
+void Mind::sight_failed(stream::Worker& w, uint8_t part) {
+  if (!w.look(clock_.now_us())) return;
+  kilo_.now.sight.failed |= part;
+  const kilo_rec_core_fault_t& f = w.fallen();
+  recorder_.typed(KILO_WALK_RECORD_CORE_FAULT, &f, sizeof f);
 }
 
 // Who has sight in use now (state/kilo.h Sight): said when it changes, and sight's worker told.
@@ -302,7 +343,16 @@ bool Mind::liveness(uint64_t now) {
 void Mind::sight_rules() {
   const state::Owner& o = kilo_.now.owner;
   const bool rests = o.maintenance() || o.asleep(), down = o.limp() || o.maintenance();
-  const uint8_t ends = o.maintenance() ? KILO_SIGHT_SESSION_EVENT_MAINTENANCE : o.limp() ? KILO_SIGHT_SESSION_EVENT_LIMP
+  if (vision_ != nullptr) sight_failed(*vision_, KILO_SIGHT_PART_SEEING);
+  if (map_ != nullptr) sight_failed(*map_, KILO_SIGHT_PART_PLACING);
+  // A core of sight's failed while he explores: the mode goes by what those cores make, so it ends (what it had him do is
+  // stopped as a key stops it) and says why; he stands as he is and every key acts.
+  if (kilo_.now.sight.failed != 0 && exploring()) {
+    logf(log_, LogLevel::Warn, "exploring ended: a core of sight's has failed (CORE_FAULT says which and how)");
+    explore(false, KILO_KEY_REASON_CORE_FAILED);
+    runner_hook_.stop();
+  }
+  const uint8_t ends = (kilo_.now.sight.failed & KILO_SIGHT_PART_SEEING) != 0 ? KILO_SIGHT_SESSION_EVENT_FAILED : o.maintenance() ? KILO_SIGHT_SESSION_EVENT_MAINTENANCE : o.limp() ? KILO_SIGHT_SESSION_EVENT_LIMP
                        : o.asleep()    ? KILO_SIGHT_SESSION_EVENT_ASLEEP : 0;
   if (ends != 0 && kilo_.now.sight.in_use()) {
     if (vision_ != nullptr) vision_->session(recorder_, false, clock_.now_us(), ends);
@@ -327,8 +377,10 @@ void Mind::sight_step() {
       sight_use((uint8_t)(kilo_.now.sight.by & ~KILO_SIGHT_USE_SESSION), KILO_SIGHT_SESSION_EVENT_TIME);
   }
   if (map_ != nullptr) {
-    // With no card there is no map to wait for: he begins with none. (With one, the saver says when it has read it.)
-    if (!map_keeper_.asked_ && (saver_ == nullptr || saver_->scanned())) map_keeper_.map_read(0);
+    // (With a card, the saver says when it has read it. Scanned and not asked: the card's scan was over before this worker was there.)
+    if (saver_ == nullptr || saver_->no_card()) map_keeper_.no_card();
+    else if (saver_->scanned()) map_keeper_.map_read(0);
+    map_keeper_.look();
     if (!map_own_core_) map_->step();
     map_->record(recorder_, clock_.now_us());
     kilo_.around = &map_->around();
@@ -1046,13 +1098,14 @@ uint64_t Mind::lying_still_us() const {
   return still < lain ? still : lain;
 }
 
-// Automatic righting, once a pass: down (Kilo::now.sensed down()) on a side or his back, settled, as still
+// Automatic righting, once a pass: fallen (Kilo::now.sensed fell) and down on a side or his back, settled, as still
 // as on a floor for lie_ms, he gets up by himself with the same move as B1. Not: on his end (the
 // get-up has no way from there), in the first boot_ms, with
 // the state estimate unsure, while carried or held (not that still), during the self-measurement, while a
 // laptop holds control, while anything else moves him, after this lying spell's get-up (tried, given up,
 // refused for the battery, stopped by a key) or in one maintenance found him in, until he is up again or a person asks
-// (A5 too: RunnerHook), and before he is started (state/owner.h; the request path refuses it once a spell, LEFT_LYING).
+// (A5 too: RunnerHook), before he is started, and where he has not fallen but was turned over limp or in the calibration pose
+// (state/owner.h; the request path refuses both once a spell, LEFT_LYING).
 // The battery is judged per try (the intent asks battery_allows). Why it waits is logged once a spell and on each change.
 void Mind::righting_step() {
   uint64_t now = clock_.now_us();
@@ -1060,14 +1113,14 @@ void Mind::righting_step() {
   const intent::Estimate& e = is.estimator.estimate();
   if (!is.down() || !intent::get_up_from(e.state)) {
     if (is.upright()) {
-      lie_spent_ = false;  // up again: the next fall's get-up is his own again
+      lie_spent_ = lie_asked_ = false;  // up again: the next fall's get-up is his own again
       lie_held_ = nullptr;
     }
     lie_from_us_ = 0;
     return;
   }
   if (lie_from_us_ == 0) lie_from_us_ = now;
-  if (kilo_.now.owner.maintenance()) lie_spent_ = true;  // put down by hand, limp: no fall
+  if (kilo_.now.owner.maintenance()) lie_spent_ = true;  // put down by hand, whatever his servos did: no fall
   bool wait = false;
   const char* held = lie_spent_                               ? "this spell's get-up is over: B1 or any move key asks again"
                      : now - started_us_ < ms_to_us(righting().boot_ms)   ? "just after the start"
@@ -1082,7 +1135,7 @@ void Mind::righting_step() {
     lie_held_ = held;
     return;
   }
-  request::Answer a = req_.get_up(request::Asker::Mind, "automatic");
+  request::Answer a = req_.get_up(request::Asker::Mind, "automatic", !is.fell && !lie_asked_);
   if (!a.accepted) {
     lie_spent_ = true;
     return;
@@ -1646,7 +1699,7 @@ void Mind::sit_and_behave() {
 bool Mind::RunnerHook::start(request::Asker who, bool exploring, const char** what) {
   Mind& m = m_;
   *what = nullptr;
-  if (state::Owner::person((uint8_t)who)) m.lie_spent_ = false;  // a person asks: lying, he gets up by himself for it
+  if (state::Owner::person((uint8_t)who)) m.lie_spent_ = false, m.lie_asked_ = true;  // a person asks: lying, he gets up by himself for it
   if (m.behaviour_active()) {
     m.explore(exploring);
     return true;
@@ -1657,6 +1710,10 @@ bool Mind::RunnerHook::start(request::Asker who, bool exploring, const char** wh
   }
   if (m.runner_.poweroff_requested()) {
     *what = "the wind-down asked for poweroff";
+    return false;
+  }
+  if (exploring && m.kilo_.now.sight.failed != 0) {
+    *what = "a core of sight's has failed: he cannot explore before the next start";
     return false;
   }
   if (m.behaviour_on_) m.runner_.restart();  // stopped before (by the remote): a fresh run
@@ -1688,19 +1745,19 @@ bool Mind::RunnerHook::look_about(const char** what) {
 
 // The behaviour's setting: the exploring mode's (C7), or the random mode's (A5). Exploring, sight is in use (asked of the
 // request path: with no camera he explores by what the behaviour does without one); ACT says when it began and ended.
-void Mind::explore(bool on) {
+void Mind::explore(bool on, uint8_t why) {
   behaviour::Context& ctx = runner_.context();
   if (on == ctx.exploring) return;
   ctx.exploring = on;
   ctx.data.acting = ctx.data.look_about = false;
-  const kilo_rec_act_t a = {0, KILO_ACT_NONE, (uint8_t)(on ? KILO_ACT_EVENT_MODE_ON : KILO_ACT_EVENT_MODE_OFF), KILO_KEY_REASON_NONE, 0, 0, 0, 0, 0, 0, 0};
+  const kilo_rec_act_t a = {0, KILO_ACT_NONE, (uint8_t)(on ? KILO_ACT_EVENT_MODE_ON : KILO_ACT_EVENT_MODE_OFF), why, 0, 0, 0, 0, 0, 0, 0};
   recorder_.typed(KILO_WALK_RECORD_ACT, &a, sizeof a);
   if (on || (kilo_.now.sight.by & KILO_SIGHT_USE_MODE) != 0) sight_wanted(on);
 }
 
 // A5 while the runner runs: one of the alive layer's tricks (behaviour/alive.h).
 bool Mind::RunnerHook::trick(const char** what) {
-  m_.lie_spent_ = false;  // (as start())
+  m_.lie_spent_ = false, m_.lie_asked_ = true;  // (as start())
   return m_.alive_.request_trick((double)m_.clock_.now_us() / 1e6, what);
 }
 

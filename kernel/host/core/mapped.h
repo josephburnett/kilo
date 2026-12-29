@@ -35,7 +35,8 @@ class Mapped final : stream::Recorded {
   // The map he began the boot with, as the card's file had it (map/store.h). False: it is none he would load.
   bool begin_with(const uint8_t* file, uint32_t n) {
     begun_ = true;
-    return worker_->begin(file, n) == KILO_MAP_FILE_EVENT_LOADED;
+    worker_->begin(file, n);
+    return map::stored(file, n).event == KILO_MAP_FILE_EVENT_LOADED;
   }
 
   // One record, after Replay::feed() of the same. made(): the records the estimator's stages made of it.

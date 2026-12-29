@@ -286,7 +286,8 @@ Beam beam_of(const state::Body& body, const Estimate& e, const View& v) {
   if (b.floor_mm > 0) {
     b.axis_mm = b.high / down;
     b.rim_mm = b.high / sine(d_min(b.down_deg + cone, 90.0) * kRad);
-    b.far_mm = (b.down_deg - cone > 1 ? b.high / sine((b.down_deg - cone) * kRad) : most) * (1 + num.loops.grid.floor_far_pct / 100);
+    // (the floor answers no shallower than state::sensor_hears() has it: the furthest of it the cone can hear)
+    b.far_mm = d_min(b.high / sine(d_max(b.down_deg - cone, state::sensor_hears(body).steep) * kRad), most) * (1 + num.loops.grid.floor_far_pct / 100);
     b.floor_in_reach = b.axis_mm <= most;
   }
   return b;

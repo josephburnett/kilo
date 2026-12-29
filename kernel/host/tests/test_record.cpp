@@ -403,7 +403,7 @@ void test_walk_run() {
   CHECK(count_kind(rs, KILO_WALK_RECORD_WALK_HEADING) == 1 && count_kind(rs, KILO_WALK_RECORD_WALK_ERROR) == 0);
   const auto start = all<kilo_rec_start_t>(rs, KILO_WALK_RECORD_START);
   CHECK(start.size() == rec.flight().blocks() && start[0].v.walk_format == KILO_HOST_WALK_FORMAT &&
-        start[0].v.body == KILO_BODY);  // each block says it
+        start[0].v.body == KILO_BODY && start[0].v.board_spec == KILO_BOARD_SPEC);  // each block says it
   CHECK(count_kind(rs, KILO_WALK_RECORD_RUN) == 2);
   const engine::StreamStats& ss = r.mind.walker().stream_stats();
   CHECK(count_kind(rs, KILO_WALK_RECORD_PLAN) == ss.sent + ss.skipped && run->feet == ss.sent &&

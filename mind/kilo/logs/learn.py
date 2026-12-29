@@ -392,6 +392,14 @@ class Hold:
     as_asked: bool              # he was in that posture, not still in another
     off_nose_up: float | None   # measured - reference (None: no reference: the balance off)
     off_roll: float | None
+    at_nose_up: float | None    # a posture's: the attitude his board held it at then
+    at_roll: float | None
+
+    @property
+    def as_today(self) -> bool:
+        """He was held at what the posture is today."""
+        pitch, roll = P.POSTURE_ATTITUDE[self.pose.lower()]
+        return self.at_nose_up is not None and abs(self.at_nose_up + pitch) <= 1 / 16 and abs(self.at_roll - roll) <= 1 / 16
 
 
 def holds_of(s: Any) -> list[Hold]:
@@ -401,7 +409,7 @@ def holds_of(s: Any) -> list[Hold]:
     if boot is None:
         return []
     return [Hold(h["pose"], h["kind"], boot, h["t_us"], h["s"], h["n"], h["corr_nose_up"], h["corr_roll"], h["nose_up"], h["roll"], bool(h["as_asked"]),
-                 _known(h["off_nose_up"]), _known(h["off_roll"])) for h in _rows(core.lib().kl_holds, "kl_hold", s.rec._h)]
+                 _known(h["off_nose_up"]), _known(h["off_roll"]), _known(h["at_nose_up"]), _known(h["at_roll"])) for h in _rows(core.lib().kl_holds, "kl_hold", s.rec._h)]
 
 
 def holds(s: Any, model: Any = None) -> list[dict[str, Any]]:
@@ -419,10 +427,9 @@ def learn_postures(kept: Any, learned: str) -> tuple[str, list[Any], list[str]]:
     by: dict[str, dict[int, list[Hold]]] = {}
     for boot, rows in sorted(kept.of("POSE_HOLDS").items()):
         for r in rows:
-            if boot <= P.OLD_POSTURES.get(r["pose"].lower(), (0, 0, 0))[2]:  # (he held another there)
-                continue
-            if r["kind"] == "posture" and " (" not in r["pose"] and r["as_asked"]:
-                by.setdefault(r["pose"].lower(), {}).setdefault(boot, []).append(Hold(**r))
+            h = Hold(**r)
+            if h.kind == "posture" and " (" not in h.pose and h.as_asked and h.as_today:
+                by.setdefault(h.pose.lower(), {}).setdefault(boot, []).append(h)
     for pose, of in sorted(by.items()):
         for key, sign, at, corr in (("pitch_deg", -1, "nose_up", "corr_nose_up"), ("roll_deg", 1, "roll", "corr_roll")):
             number = f"postures.{pose}.{key}"

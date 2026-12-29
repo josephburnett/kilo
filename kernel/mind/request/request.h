@@ -129,6 +129,7 @@ struct Request {
   uint8_t ticks = 0;
   uint8_t flags = 0;
   bool get_up = false;
+  bool by_hand = false;  // ... his own (Asker::Mind), and he has not fallen: he was turned over (enum turn_flags BY_HAND)
   // Make
   engine::MakeAsk make;
 
@@ -190,8 +191,8 @@ class Requests final : public engine::BatteryJudge, public MoveEnds, public stat
   }
 
   // ... and who puts sight to use and ends that (the Mind's; session: a sight session, else the mode's switch): why it
-  // cannot, or null.
-  using Look = const char* (*)(void* mind, bool on, bool session);
+  // cannot (enum key_reason, and the words), or NONE.
+  using Look = uint8_t (*)(void* mind, bool on, bool session, const char** why);
   void set_look(Look look, void* mind) { look_ = look, look_ctx_ = mind; }
   // The one entry: start what r asks, or refuse it; recorded either way.
   Answer ask(const Request& r);
@@ -206,7 +207,7 @@ class Requests final : public engine::BatteryJudge, public MoveEnds, public stat
   Answer be(Asker who, intent::State goal, int8_t balance, const char* words, double tempo = 1.0);
   // The get-up: from a side or his back (or moving since he lay so) to standing, the intent's Right step.
   // Asked by the Mind's righting (its guards), and for a wish (a key, the laptop) while he is down.
-  Answer get_up(Asker who, const char* words);
+  Answer get_up(Asker who, const char* words, bool by_hand = false);
   // Something rushes at him in the random mode: he braces (stand, the board's balance on; sitting: the guard has had
   // him sit, and he leans back as he does for it). tree: the tree's own reason not to (its safety branch), or null.
   Answer startle(const char* tree, bool sitting);

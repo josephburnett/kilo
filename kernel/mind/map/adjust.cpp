@@ -226,10 +226,6 @@ bool find(const state::Body& body, const Estimate& e, AdjustWork* work, Adjusted
     if (best == kNone || least > k.look_bits || next - least < k.look_lead_bits) continue;
     pair[pairs++] = {(uint8_t)i, (int16_t)best}, of_key[e.landmark[best].key]++;
   }
-#ifdef KILO_MAP_DEBUG
-  { int tried_n = 0, looked = 0; for (int j = 0; j < kLandmarks; j++) tried_n += tried[j]; for (int i = 0; i < e.last_n; i++) looked += e.last_looked[i];
-    __builtin_printf("find at %u: tracks %d looked %d tried %d pairs %d lost %d adrift %d\n", e.frame, e.last_n, looked, tried_n, pairs, e.lost, e.adrift); }
-#endif
   if (pairs < k.found_min) return false;
   int most = 0;
   for (int i = 0; i < kKeys; i++)
@@ -273,9 +269,6 @@ bool find(const state::Body& body, const Estimate& e, AdjustWork* work, Adjusted
       for (int i = 0; i < 9; i++) best_P[i] = H[i];
     }
   }
-#ifdef KILO_MAP_DEBUG
-  __builtin_printf("  best_in %d\n", best_in);
-#endif
   if (best_in < k.found_min) return false;
   // Where he held himself to be, to within what the two can be apart: those landmarks are only followed again. Else he
   // is somewhere else than he held, which is believed when he is lost, or when more landmarks say so than hold now.

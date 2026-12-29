@@ -358,24 +358,25 @@ def _buffer(call: Any, data: bytes, fn: Any) -> bytes | None:
         core.lib().kr_free(at)
 
 
-def without_pictures(blocks: bytes, keep: Any) -> bytes:
-    """The blocks with each picture's digest in its bytes' place; keep(boot, bytes) stores them: their SHA-256."""
+def without_private(blocks: bytes, keep: Any) -> bytes:
+    """The blocks as the repository keeps them (kernel/mind/record/private.h): digests in place of the pictures' bytes and of the
+    records the room could be drawn from; keep(boot, bytes) stores what is taken out: its SHA-256."""
     def put(boot: int, data: Any, n: int, sha: Any) -> None:
         C.memmove(sha, keep(boot, C.string_at(data, n)), 32)
-    out = _buffer(core.lib().kr_without_pictures, bytes(blocks), _PUT(put))
+    out = _buffer(core.lib().kr_without_private, bytes(blocks), _PUT(put))
     assert out is not None
     return out
 
 
-def with_pictures(kept: bytes, get: Any) -> bytes | None:
-    """The blocks with their pictures back; get(boot, sha256) gives a picture's bytes, None: not there."""
+def with_private(kept: bytes, get: Any) -> bytes | None:
+    """The blocks as they were; get(boot, sha256) gives what was kept under it, None: not there."""
     def give(boot: int, sha: Any, data: Any, n: int) -> int:
         got = get(boot, C.string_at(sha, 32))
         if got is None or len(got) != n:
             return 0
         C.memmove(data, got, n)
         return 1
-    return _buffer(core.lib().kr_with_pictures, bytes(kept), _GET(give))
+    return _buffer(core.lib().kr_with_private, bytes(kept), _GET(give))
 
 
 def unpack_raw(data: bytes) -> np.ndarray:

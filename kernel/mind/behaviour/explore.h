@@ -34,7 +34,7 @@ namespace behaviour {
 
 class Explore : public Node {
  public:
-  explicit Explore(const ModelNumbers& n = kSpec) : Node("explore_acts"), n_(n.loops.explore), head_dps_(n.head.speed_dps) {}
+  explicit Explore(const ModelNumbers& n = kSpec) : Node("explore_acts"), n_(n.loops.explore), head_dps_(kSpec.head.speed_dps) {}
   void halt() override;
   uint32_t acts() const { return acts_; }
 

@@ -227,6 +227,30 @@ void test_lost_and_found() {
   CHECKF(r.bumps == 0, "into something %d times", r.bumps);
 }
 
+// A core of sight's fails while he explores (the estimator's, in the middle of a walk or a look): the mode ends and says why,
+// what it had him do is stopped, C7 is refused until the next start, and every other key acts.
+void test_a_core_fails_while_he_explores() {
+  ExploreRig r(cfg());
+  furnished(r);
+  CHECK(begin(r));
+  r.run_ms(40000);
+  CHECK(r.mind.exploring());
+  r.worker->fault(KILO_CORE_FAULT_KIND_DATA, 0x8124, 0xDEAD0000u, 0x9000);
+  r.run_ms(3000);
+  CHECK(!r.mind.exploring() && !r.mind.behaviour_active() && !r.mind.walker().active());
+  const std::vector<Rec> rs = r.records();
+  CHECK(count_kind(rs, KILO_WALK_RECORD_CORE_FAULT) == 1);
+  const auto acts = all<kilo_rec_act_t>(rs, KILO_WALK_RECORD_ACT);
+  int ended = 0;
+  for (const auto& a : acts) ended += a.v.event == KILO_ACT_EVENT_MODE_OFF && a.v.reason == KILO_KEY_REASON_CORE_FAILED;
+  CHECKF(ended == 1, "%d ACT records say the mode ended for the core", ended);
+  const uint32_t refused = r.signals(signals::Signal::Refused);
+  r.key(kC7, 2000);
+  CHECK(!r.mind.exploring() && r.signals(signals::Signal::Refused) == refused + 1 && r.recs().last("C7", KILO_KEY_OUTCOME_REFUSED));
+  r.key(0xA2);  // A7
+  CHECK(r.until_posture(KILO_POSTURE_REST, 15000) && r.recs().last("A7", KILO_KEY_OUTCOME_DONE));
+}
+
 // The recording alone gives the grid and the choices again: the estimator's stages over it (core/mapped.h) make the
 // same records.
 void test_the_recording_gives_it_again() {
@@ -448,6 +472,7 @@ int main() {
       CASE(test_a_table),
       CASE(test_a_box_is_moved),
       CASE(test_lost_and_found),
+      CASE(test_a_core_fails_while_he_explores),
       CASE(test_the_recording_gives_it_again),
       CASE(test_what_they_cost),
   });

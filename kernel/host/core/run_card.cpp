@@ -37,6 +37,7 @@
 #include "asked.h"
 #include "engine/solve.h"
 #include "falls.h"
+#include "learn/stats.h"
 #include "recording.h"
 #include "remote/keys.h"
 #include "state/kilo.h"
@@ -593,7 +594,7 @@ class Maker {
         near = llabs(m.t_us - t);
         say(x.not_made, kilo_not_made_name(m.v.why_not));
         say(x.where, r_.text(*m.item, 2));
-        x.made_value = m.v.value;
+        x.made_value = m.v.misses;
       }
     }
     // the verdict of the move it is about: the nearest one refused at that moment
@@ -806,7 +807,35 @@ class Maker {
     if (div != 0 && !came && h.count > 0) say(h.detail, "none came after they were last asked for");
   }
 
+  // The pack against the model with sight's two cores at work and without, under the load there is most of both of: the model has the
+  // electronics as one draw, so what the cores add shows as the difference.
+  void sight_power() {
+    const auto expected = r_.of<kilo_rec_pack_expected_t>(KILO_WALK_RECORD_PACK_EXPECTED);
+    std::vector<int64_t> at_work;
+    for (const auto& t : r_.of<kilo_rec_timing_t>(KILO_WALK_RECORD_TIMING))
+      if ((t.v.stage == KILO_STAGE_FOLLOW || t.v.stage == KILO_STAGE_WHERE_NOW) && t.v.result <= KILO_STAGE_RESULT_OVERRAN) at_work.push_back(t.t_us);
+    std::map<int, std::vector<double>> off[2];  // by load
+    size_t k = 0;
+    for (const auto& x : r_.of<kilo_rec_pack_residual_t>(KILO_WALK_RECORD_PACK_RESIDUAL)) {
+      while (k + 1 < expected.size() && expected[k + 1].item < x.item) k++;
+      if (expected.empty()) return;
+      const auto after = std::upper_bound(at_work.begin(), at_work.end(), x.t_us);
+      const bool on = after != at_work.begin() && x.t_us - *(after - 1) < 1000000;
+      off[on][expected[k].v.load].push_back(x.v.off_mv);
+    }
+    size_t most = 0;
+    for (auto& [load, on] : off[1]) {
+      auto& without = off[0][load];
+      const size_t n = std::min(on.size(), without.size());
+      if (n <= most) continue;
+      most = n;
+      c_.head.power_load = load, c_.head.power_on_mv = (int32_t)lround(learn::median(on)), c_.head.power_off_mv = (int32_t)lround(learn::median(without));
+      c_.head.power_on = (int32_t)on.size(), c_.head.power_off = (int32_t)without.size();
+    }
+  }
+
   void health() {
+    sight_power();
     c_.health.reserve(64);  // (count() gives references into it)
     {
       kr_health& h = count("blocks missing", c_.head.blocks_read + c_.head.blocks_missing, "blocks");
@@ -832,7 +861,7 @@ class Maker {
       kr_health& h = count(pictures ? "pictures not kept" : "records not kept", records, "records");
       std::map<uint8_t, int64_t> last;  // SHED counts since the boot
       for (const auto& s : sheds) {
-        if (kept_as_digest(s.v.kind) != pictures || s.v.why == KILO_SHED_WHY_SIGHT) continue;
+        if (is_picture(s.v.kind) != pictures || s.v.why == KILO_SHED_WHY_SIGHT) continue;
         if (s.v.why != KILO_SHED_WHY_RECORDED_AGAIN) one(&h, s.t_us, 0);
         last[s.v.kind] = std::max<int64_t>(last[s.v.kind], s.v.count);
       }
@@ -936,6 +965,19 @@ class Maker {
         }
       }
     }
+    if (r_.cores()) {
+      const auto faults = r_.of<kilo_rec_core_fault_t>(KILO_WALK_RECORD_CORE_FAULT);
+      kr_health& h = count("cores of sight that failed", 2, "cores");
+      std::string names;
+      for (const auto& f : faults) {
+        one(&h, f.t_us);
+        char where[24];
+        snprintf(where, sizeof where, " at 0x%x", (unsigned)f.v.pc);
+        names += (names.empty() ? "" : ", ") + std::to_string(f.v.core) + " " + lower(kilo_core_fault_kind_name(f.v.kind)) +
+                 (f.v.stage != 0xFF ? std::string(" in ") + kilo_stage_name(f.v.stage) : std::string()) + (f.v.pc != 0 ? where : "");
+      }
+      say(h.detail, names);
+    }
     waited();
     {
       const auto stats = r_.of<kilo_stats_t>(KILO_WALK_RECORD_RX, KILO_MSG_STATS);
@@ -1009,6 +1051,16 @@ class Maker {
       blind_ways_down(said);
     }
     raw_imu();
+    if (const auto starts = r_.of<kilo_rec_start_t>(KILO_WALK_RECORD_START); !starts.empty() && starts.front().v.board_spec != 0) {
+      const auto hellos = r_.of<kilo_hello_t>(KILO_WALK_RECORD_RX, KILO_MSG_HELLO);
+      kr_health& h = count("boards not built from his mind's spec", (int64_t)hellos.size(), "board greetings");
+      for (const auto& x : hellos) {
+        if (x.v.proto_major == KILO_PROTO_MAJOR && x.v.proto_minor == KILO_PROTO_MINOR && x.v.board_spec == starts.front().v.board_spec) continue;
+        one(&h, x.t_us);
+        snprintf(h.detail, sizeof h.detail, "protocol %u.%u, spec %08x, his mind's %08x: not driven", x.v.proto_major, x.v.proto_minor, (unsigned)x.v.board_spec,
+                 (unsigned)starts.front().v.board_spec);
+      }
+    }
     if (r_.reasons()) {  // (an older recording says it in its log's words alone)
       const auto asks = r_.of<kilo_rec_board_ask_t>(KILO_WALK_RECORD_BOARD_ASK);
       kr_health& h = count("board requests not granted", (int64_t)r_.of<kilo_hello_t>(KILO_WALK_RECORD_RX, KILO_MSG_HELLO).size(), "board greetings");

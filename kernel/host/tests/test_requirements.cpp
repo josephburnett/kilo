@@ -49,10 +49,9 @@ void requirement_every_key_move_is_made() {
       bool made = rear.build(kLive, RearGoal());
       CHECKF(made, "%s: the rear-up is not made: %s", k.grid, rear.why() ? rear.why() : "");
       if (made) {
-        // the one rule along the move and every stop's way down
-        CHECKF(rear.edge() >= kLive.watch.com_uncertain_mm && rear.drop() <= kLive.change.drop_max_mm && rear.stop_drop() <= kLive.change.drop_max_mm,
-               "%s: edge %.1f mm, topple %.1f, a stop's %.1f", k.grid, (double)rear.edge(), (double)rear.drop(),
-               (double)rear.stop_drop());
+        // it has all it is meant to have, along the move too
+        CHECKF(rear.stand().misses == 0 && rear.edge() >= kLive.watch.com_uncertain_mm && rear.drop() <= kLive.change.drop_max_mm,
+               "%s: %d missed, edge %.1f mm, topple %.1f", k.grid, rear.stand().misses, (double)rear.edge(), (double)rear.drop());
         CHECKF(rear.stand().room_deg >= kLive.tripod_lean_deg, "%s: the balance's room on the stand %.1f deg",
                k.grid, (double)rear.stand().room_deg);
       }

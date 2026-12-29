@@ -29,7 +29,9 @@ struct BodyState {
   bool has_hello = false;
   kilo_hello_t hello{};
   uint64_t hello_at_us = 0;
-  int8_t proto_ok = -1;  // -1 no HELLO yet, else 1: the protocol this mind was built with, major and minor; 0: another
+  // -1 no HELLO yet, else 1: the board is built from this mind's spec (its protocol, major and minor, and all its program
+  // takes from the model: KILO_BOARD_SPEC); 0: from another
+  int8_t proto_ok = -1;
   uint32_t reboots = 0;
 
   bool has_event = false;

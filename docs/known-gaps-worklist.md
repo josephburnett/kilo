@@ -1038,11 +1038,11 @@ Where the code is not yet one path, one model and one stream.
     - Gap: these rest on no recording: the room and the topple of a change of posture
       (`[loops.change] margin_mm`, `drop_max_mm`); the rear-up's
       (`[loops.rear_up] side_mm`, `paw_clear_mm`, `head_clear_mm`,
-      `back_margin_deg`, `stop_rise_deg`, and `hold_kgcm` for its crouch and
+      `back_margin_deg`, and `hold_kgcm` for its crouch and
       stand); what the predictor counts as another stance or a landing
-      (`[loops.foresee]`); the face wash's, the pee's and the stretch's
-      `margin_mm`. They keep a way or a pose from being made; no made move is
-      refused by them.
+      (`[loops.foresee]`); the face wash's and the pee's
+      `margin_mm`. The change of posture's keep a way from being made; the others
+      choose the pose that keeps most of them. No move is refused by them.
     - Why: the same doubt as with the servo load: a limit nobody measured,
       taken for a fact.
     - To close: the balance evidence as curves like the servos' (the topple, the
@@ -1085,7 +1085,7 @@ Where the code is not yet one path, one model and one stream.
     - To close: ask him.
 
 176. **A board the mind may not drive shows only dark eyes.**
-    - Gap: when the board's program speaks another protocol than the mind and
+    - Gap: when the board's program is not built from the mind's spec (another protocol, or other tables: HELLO `board_spec`) and
       the flash at the start was refused or failed, he lies still with dark
       eyes. The recording (`FLASH`), `body-result.txt` and `kilo status` say
       why; the person beside him sees nothing, since the mind may not send
@@ -1756,13 +1756,13 @@ Where the code is not yet one path, one model and one stream.
     - To close: the plays of each trick after some runs of A5; if these two lag, the idle layer asks for the planned stand first.
 
 444. **The level rest has not been seen on Kilo.**
-    - Gap: REST with both front knees at what the left one reaches is the model's; the board holds it by the same table, so it needs the
-      board's program and the mind's from the same build.
+    - Gap: REST with both front knees at what the left one reaches is the model's; the board holds it by the same table (a mind does not
+      drive a board that has another: HELLO `board_spec`).
     - Why: the state estimate, light sleep and the way up go by the attitude he has there.
     - To close: the rests of the next boot: roll against the model's, the feet that carry him, and the first way up out of one.
 
 445. **What the check expects has not been scored on a play made under it.**
-    - Gap: `CHECK` says how each play is expected to end from host.walk_format 35 on. Of the older recordings only today's word on
+    - Gap: `CHECK` says how each play is expected to end from host.walk_format 36 on. Of the older recordings only today's word on
       them can be told (`python -m kilo.logs moves`).
     - Why: an expectation nobody scores is a stream nobody judges.
     - To close: the first run with the random mode: the plays by what was expected of each, held and failed.
@@ -1963,7 +1963,8 @@ Where the code is not yet one path, one model and one stream.
       them on. `python -m kilo.logs sight` reads all four residuals and says what each left.
     - Why: a residual nothing learns from teaches nobody.
     - To close: once a recording of his holds the streams: `step_shows` and `lens_shows` over a boot, `step_told` and `lens_told`
-      over all (told, not written: the wall sets the ground fractions, and the focal length is kept by hand), each with its boots left out.
+      over all (told, not written: the wall sets the ground fractions, and the focal length is kept by hand), each with its boots left out. Then
+      `protocol/streams.toml` names `learn/sight.cpp` as a reader of them again.
 
 492. **The lens's focal length is told as too long or too short, not by how much.**
     - Gap: `SEEN_RESIDUAL` wide reads a quarter to a half of the lens's error (away from the picture's middle a longer lens moves
@@ -1971,7 +1972,8 @@ Where the code is not yet one path, one model and one stream.
       4 degrees off in heading while saying 0.5: a wrong lens makes him sure and wrong.
     - Why: the focal length is the maker's number (item 72); 5% off is likely.
     - To close: the estimator run over a recorded look-about with other focal lengths (`kilo.logs scores`' way), the one that leaves
-      least of `SEEN_RESIDUAL` before; `sources.camera.lens_px_per_deg` is the same number at 80 pixels and is derived from it then.
+      least of `SEEN_RESIDUAL` before, into `model.camera.focal`, the one number of the lens there is (what a degree is in pixels is
+      worked out from it).
 
 493. **The slow side's time grows with the map.**
     - Gap: finding himself again holds every track's look against every placed landmark he does not follow: on the host 0.4 to
@@ -1989,13 +1991,13 @@ Where the code is not yet one path, one model and one stream.
       his walk) is told from a near one only after it has dragged the scale by some per cent. The front half's own mark
       (`Tracks::moved`) is not read. In a made room with nothing moving, 5 to 50 still points are set aside in a walk of 2 to 3 m.
     - Why: people and what they carry are most of what happens in a room.
-    - To close: a stage that takes `MOVING` and `TRACKS` and holds the tracks that move together as one thing (`state/around.h`
-      Thing: place, size, speed), carried on between pictures; a thing still for some seconds gives its tracks back; the landmarks
+    - To close: a stage that takes `MOVING` and `TRACKS` and holds the tracks that move together as one thing (a place, a size and
+      a speed, beside the landmarks in `state/around.h`), carried on between pictures; a thing still for some seconds gives its tracks back; the landmarks
       of a thing that stood still and then moved go together.
 
 495. **The things are not made.**
     - Gap: `state::Around` has where he is, the landmarks, the grid of the floor (`map/grid.h`) and what he would best do next;
-      its things stay empty.
+      it has no place for things.
     - Why: behaviour asks about things.
     - To close: item 513.
 
@@ -2025,15 +2027,15 @@ Where the code is not yet one path, one model and one stream.
       a fetch made after the boot before (`~/kilo-logs/maps/map-after-bN-CRC.kmap`). Two boots with no fetch between them leave
       no backup of the map the second began with; `stages` then counts the records and does not hold them against each other.
     - Why: what cannot be gone over again cannot be tried with other numbers.
-    - To close: the map he loaded recorded with the boot through the pictures' filter (its bytes to the store outside the
+    - To close: the map he loaded recorded with the boot through the filter of what is private (its bytes to the store outside the
       repository, a digest in the repository), or the card keeping the file of each boot's start until it is fetched.
 
 502. **The map on the card has not run on Kilo.**
     - Gap: the file (`map/store.h`: 64 keyframes and 2048 landmarks are 290 KB at most; 8 keyframes and 163 landmarks of a made
       walk were 29 KB) is read at the start in quiet passes of the loop, 4 KB a pass, and written by the card's core after a
       keyframe, at most every `[loops.map]` save_every_s (30, CHOSEN), and when he goes limp or into maintenance. None of the
-      times is measured: the read at the start (no picture is taken before it is over), the save beside the recordings', what a
-      power cut in the rename leaves (`map.new` beside the old file: the old one is loaded). While he has not found himself in a
+      times is measured: the read at the start (no picture is taken before it is over), the save beside the recordings', and a power cut in the
+      middle of it (tested on a made card: with the old one still there that is loaded; with only the whole new one, that is). While he has not found himself in a
       loaded map the slow side holds every track's look against every landmark's each picture: about 30 to 60 ms on the Pi by
       the count, against its budget of 30, so it runs every other picture then.
     - Why: a start that waits on the card, or a save that holds up the recordings, would show only on Kilo.
@@ -2082,7 +2084,7 @@ Where the code is not yet one path, one model and one stream.
       `HEADING_RESIDUAL` over turns.
 
 513. **Things are not made.**
-    - Gap: landmarks that stand together are not held as one thing with a place and a size (`state/around.h` Thing), so
+    - Gap: landmarks that stand together are not held as one thing with a place and a size (`state/around.h` has no place for things), so
       nothing can be gone round for its shape, and the chooser scores cells and single landmarks only.
     - To close: a stage after the grid that groups placed landmarks and blocked cells that touch; item 494 for those that move.
 
@@ -2093,16 +2095,18 @@ Where the code is not yet one path, one model and one stream.
       keep him out. A person walking through is blocked cells that linger up to some minutes when not looked at again.
     - To close: item 494's moving things written into the grid as they go; the cells of a track set aside (`MOVING`) not blocked.
 
-515. **He cannot see a drop.**
+515. **He sees a drop only where he has looked down at it.**
     - Gap: floor he may walk on is only where something said so: where he stands, where the beam looking down heard the floor
       (and the ground between that and his feet when it is no further than 350 mm), and where a mark on the floor is placed to
-      30 mm. A gap in the floor narrower than that reach under his head is not seen. Floor is taken back when where he holds
-      himself to be jumps by more than 30 mm beyond his steps; a slow drift of it moves the floor he knows with it. On the made
-      table (750 by 800 mm, the edge 300 mm ahead) he did not walk off in 5 minutes, and held 2 to 3 cells of floor a cell and
-      more past the edge, as they lay from him, while his place was 160 mm off.
+      30 mm. A gap in the floor narrower than that reach under his head is not seen. An end of the floor is a cell where the
+      beam looked down and no floor answered as near as the model has the floor answer (`map/grid.cpp` beam_of far_mm, by
+      `state::sensor_hears`); an edge beside or behind him that he has not looked at is ground he does not know, and his hind
+      feet swing over such ground when he turns. Floor is taken back when where he holds himself to be jumps by more than
+      30 mm beyond his steps; a slow drift of it moves the floor he knows with it. On the made table (750 by 800 mm, the edge
+      300 mm ahead) he did not walk off in 5 minutes, and held 1 cell of floor a cell and more past the edge.
     - Why: he is kept on tables.
-    - To close: a look down past the edge that tells (the beam's no-floor cells are there: `Floor::DROP`; the picture's long
-      edges, `lines`, are not); then a walk refused toward a cell that is an end of the floor.
+    - To close: the picture's long edges (`lines`) as a second source of where the floor ends; a turn only over ground he
+      knows, once he can know the ground behind him.
 
 516. **Where the floor's echo comes from is two rules, and neither is measured.**
     - Gap: the range (`perception/range.h` floor_from, which the guard goes by) takes a reading for the floor's from 0.75 of where
@@ -2161,3 +2165,83 @@ Where the code is not yet one path, one model and one stream.
     - Gap: `kilo.logs stages` works out who had him with no frozen mode: a refusal for it in such a recording is told as one the
       arbiter would not make now.
     - To close: nothing, unless such a recording is to be gone over.
+
+545. **How often the trot's landing is at its bound is not known.**
+    - Gap: the sway may ask for a landing further out than `[loops.walk] trot_land_past_mm` (6 mm, chosen) lets it; `PLANNER`
+      `at_bound` counts those pairs, and no recording has it yet.
+    - Why: at the bound he rocks more than he need, or the sway asks for what is not so.
+    - To close: `at_bound` beside the tips of the first recorded trots (`python -m kilo.logs walk`); the bound from them.
+
+547. **What still keeps a move from being made on the model's word.**
+    - Gap: the get-up is not made where his head would meet a front leg. It does not happen on today's model. (A change of posture is
+      always made: item 554.)
+    - Why: with other numbers he would stay lying for what is only expected.
+    - To close: the throw that comes nearest without touching, or the touch as a finding of the check, once the model's head is
+      measured.
+
+548. **A move that misses some of what it is meant to have has not been made on Kilo.**
+    - Gap: where no crouch, gather or stand keeps every number of `[loops.rear_up]` the one that misses fewest is made, after up to
+      2.7 times the search; `MADE` misses counts them and `python -m kilo.logs moves` shows them.
+    - Why: today's numbers give one that misses none, so this path has run in tests alone.
+    - To close: the first `MADE` with misses in a recording, held against what the play did.
+
+549. **A fall while the board was not heard is taken for a hand's doing.**
+    - Gap: he has fallen where he went down with his servos on by TELEMETRY (`Sensed::fell`). Falling as the link was lost, he is heard
+      again limp and on his side, and does not get up by himself; nor does he after being dropped while limp.
+    - Why: he waits for a key where he would have got up.
+    - To close: the board's own word that it was a fall (EVENT FELL, or its count in STATS) in the state estimate, if a recording
+      ever has the case.
+
+550. **What a core that fails leaves has not been tried on a Pi.**
+    - Gap: a fault on sight's core or the estimator's ends that core alone (`kernel/src/cores.h` CCoreFaults, `stream/worker.h`). The
+      record, the state and the loop going on are tested on the laptop; the way there is not: the exception's own stack on cores 2
+      and 3, the address registers, the sleep with interrupts off, Circle's panic handler for its own checks.
+    - Why: it is there for a moment nobody chooses.
+    - To close: a build with a read of an address that is not there after a minute, once in each core's stage, on Kilo lying on the
+      floor: `CORE_FAULT` twice, everything else as before; then the build without it.
+
+551. **Some faults of sight's cores can still stop the loop.**
+    - Gap: a wild write lands anywhere, and a stack that runs over its 128 KB runs into the next core's without a word. A fault in the
+      few instructions in which core 2 holds the camera's lock leaves it held, and the camera's interrupt on core 0 then waits for ever
+      (none of them can fail by itself, but for memory already spoilt). A fault on core 1 (the card) halts all
+      the cores, as one on core 0 does.
+    - Why: then he is without a mind until he is switched off and on; the board lays him down.
+    - To close: a mark at each stack's end looked at by the loop once a second; core 1's fault as sight's, with the saver told that no
+      call of its comes back.
+
+552. **His steps and the distance sensor together still say roughly where walls stand.**
+    - Gap: where he is (`WHERE`, `FOUND`), the grid and the place he chose to walk to are kept out of the repository (`DIGEST`).
+      What was asked of his legs, the gyro and `STEP_RESIDUAL` are public, and added up they give a rough way of his; `TELEMETRY`
+      dist_mm along it gives a rough outline of what he walked beside.
+    - Why: the rule is that the room cannot be drawn from what is public.
+    - To close: the owner's word on whether dead reckoning from the body's own streams is near enough to matter; if so, the
+      distance readings of boots with sight in use under `DIGEST`.
+
+553. **What three busy cores draw is not measured.**
+    - Gap: cores 2 and 3 work whenever he is awake, and the model of the pack has one draw for the electronics
+      (`[battery.draw]`), learned with core 3 asleep and core 2 at a fifth of what it does now.
+    - Why: a pack that sags further trips a mark sooner, and the Pi's supply may dip under a walk.
+    - To close: in the first run: the run card's "sight's draw" (the pack against the model with the points and the map worked on
+      and without, under one load: he must lie or sit in maintenance and out of it for some minutes each) and its count "Pi's
+      supply too low"; from them the draw, by `python -m kilo.logs battery`.
+
+554. **A change of posture that is only the least bad has not been made on Kilo.**
+    - Gap: where no way between two postures keeps the weight `[loops.change]` margin_mm inside and holds in all the predictor's
+      models, the one that goes least wrong is made (`MADE` misses 1, `WAY_TIPS` none), and the check says what is expected.
+      The search ends at the first way under the margin that is judged, so one further out that would hold is not looked for.
+    - Why: on today's numbers every way keeps its margin, on all twenty bodies of the dynamics, so this path has run in tests alone.
+    - To close: the first `MADE` of a way with misses in a recording, held against what he did.
+
+555. **The numbers in the map file's header are not under its checksum.**
+    - Gap: the CRC of `kilomap/map.kmap` is of what follows the header; the scale, the share and the counts on are in the header, and
+      a bit of them that turned is noticed only when it makes them impossible.
+    - Why: a wrong scale is a wrong map, believed.
+    - To close: the CRC over the header too (its own field left out) at the file's next version.
+
+556. **What a turn on the spot turns him about is not measured.**
+    - Gap: the estimator has a turn change his heading and leave his place (the body's origin, at his shoulders) where it was, and
+      the made rooms move him so. The chooser keeps anything blocked and any end of the floor out of the swing of his hind feet
+      about that point. A turn about the middle of his feet would move the origin sideways by up to half the feet's distance.
+    - Why: where he is after a turn, and what his feet pass over in it.
+    - To close: a recording with sight in use of turns on the spot: `STEP_RESIDUAL` and `WHERE` across each turn say how far the
+      origin moved; then the turn's centre as a number of the model that the estimator, the chooser and the made rooms go by.

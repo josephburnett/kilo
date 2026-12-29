@@ -49,8 +49,8 @@
 //   reported, not a verdict. The corners do not see it: a corner past the edge topples onto the next point
 //   down by the rigid finder (a haunch, a knee), a small turn, while on the trick dynamics (the servos' lag,
 //   the legs' give, his momentum) he may go on over. As a verdict it would also refuse moves that hold in
-//   every band of the dynamics (dig, kick, sniff standing); so the planners that make moves (engine/rear.h)
-//   keep watch.com_uncertain_mm, and the tricks on the keys are told by it.
+//   every band of the dynamics (dig, kick, sniff standing); so the maker of the rear-up
+//   (engine/rear.h) chooses ways that keep watch.com_uncertain_mm where there are any, and the one check finds it (EDGE).
 #ifndef KILO_MIND_ENGINE_PREDICT_H
 #define KILO_MIND_ENGINE_PREDICT_H
 #include <stdint.h>
@@ -129,6 +129,10 @@ struct Prediction {
   // A get-up's (engine/pop.h, which works its own out): the measured attitude more than this off `at` stops it (a16,
   // watch/stages.h GET_UP_BAND); it lies, and has no feet and no room.
   int16_t band = 0;
+  // Whether he tips or rocks in it (flags move_found).
+  uint8_t found() const {
+    return (uint8_t)((tips ? KILO_MOVE_FOUND_TIPS : 0) | (tips && tip.model > 0 ? KILO_MOVE_FOUND_CORNER : 0) | (rocks ? KILO_MOVE_FOUND_ROCKS : 0));
+  }
 };
 // The same played mirrored: every moment's sides swapped, the roll and the servo loaded most with them.
 void mirrored(const Prediction& p, Prediction* out);

@@ -749,11 +749,18 @@ def gen_records_h(spec: dict) -> str:
         "  uint8_t n;", "  const FieldRow* fields;", "};", "struct StreamRow {", "  const char* name;", "  uint8_t kind;",
         "  uint8_t msg;", '  const char* field;  // "": the whole record', "};", "", *defs, "",
         "constexpr LayoutRow kLayouts[] = {", *rows, "};", "constexpr StreamRow kStreams[] = {", *streams, "};",
-        "// The records the repository keeps the digest of (their stream's filter there).",
-        "constexpr bool kept_as_digest(uint8_t kind) {",
-        "  return " + " || ".join(f"kind == KILO_WALK_RECORD_{r['rec']}" for r in spec["streams"].values()
-                                  if r.get("repository") == "DIGEST") + ";", "}", "",
+        "// The records the repository keeps the digest of (their stream's filter there): a part of a picture (rec_picture), and those",
+        "// of a struct of their own (rec_kept_apart).",
+        *(line for name, own in (("is_picture", False), ("is_of_the_room", True)) for line in (
+            f"constexpr bool {name}(uint8_t kind) {{", "  return " + " || ".join(f"kind == KILO_WALK_RECORD_{k}" for k in private_records(spec, own)) + ";", "}")), "",
         "}  // namespace recording", "}  // namespace kilo", "", "#endif", ""])
+
+
+def private_records(spec: dict, own: bool) -> list[str]:
+    """The records that do not go into the repository (their stream's filter there is DIGEST); own: those with a struct of
+    their own, else the pictures'."""
+    structs = {s["record"] for s in spec["structs"].values() if "record" in s}
+    return [r["rec"] for r in spec["streams"].values() if r.get("repository") == "DIGEST" and (r["rec"] in structs) == own]
 
 
 def gen_streams_py(spec: dict) -> str:
@@ -889,8 +896,9 @@ def validate_shared(spec: dict) -> None:
             if not -30 <= p[k] <= 30:
                 raise SpecError(f"posture {p['name']}.{k}: -30..30 (a POSE's attitude range)")
     for p in spec["old_postures"]:
-        if set(p) != {"name", "pitch_deg", "roll_deg", "last_boot"} or p["name"] not in POSTURE_ROWS[:3]:
-            raise SpecError("old_postures: name (rest, sit or stand), pitch_deg, roll_deg, last_boot")
+        if set(p) != {"name", "pitch_deg", "roll_deg", "until"} or p["name"] not in POSTURE_ROWS[:3] or \
+                not 200 <= proto_of(p["until"]) <= spec["meta"]["proto_major"] * 100 + spec["meta"]["proto_minor"]:
+            raise SpecError("old_postures: name (rest, sit or stand), pitch_deg, roll_deg, until (a protocol there has been: \"3.9\")")
     b = spec["balance"]
     if set(b) != {"kp_q8", "kd_ms", "deadband_deg", "max_corr_deg", "limit_deg", "tripod_share_256",
                   "slew_deg_per_tick", "lowpass_shift", "hold_ticks", "share_ramp_ticks", "high_side_fifths",
@@ -1079,6 +1087,12 @@ def validate_shared(spec: dict) -> None:
 POSTURE_ROWS = ["rest", "sit", "stand", "calib", "stance"]
 
 
+def proto_of(said: str) -> int:
+    """"3.9" as HELLO's readers have it: major x 100 + minor."""
+    major, minor = said.split(".")
+    return int(major) * 100 + int(minor)
+
+
 def a16(deg: float) -> int:
     """Degrees as the wire's 1/16 degree, rounded half away from zero."""
     v = abs(deg) * 16
@@ -1174,9 +1188,47 @@ def c_comment(f: dict) -> str:
     return f" /* {'; '.join(bits)} */" if bits else ""
 
 
+# The enums the board's program knows besides those of its messages' fields.
+BOARD_ENUMS = {"goal_refused_reason", "owner"}
+# The numbers of [link] its program does not name: how often and how long the mind asks, and what of the wire's format its frame code
+# has in itself. (tests/test_spec.py holds the list to the board's code, both ways.)
+LINK_NOT_THE_BOARDS = {"header_bytes", "crc_bytes", "max_decoded", "delimiter", "crc_init", "crc_poly", "crc_check", "telemetry_default_div",
+                       "telemetry_default_hz", "goal_refresh_hz", "pose_lookahead_ticks", "settling_proto_minor", "pose_old_flags", "heartbeat_idle_ms",
+                       "mind_alive_ms", "cmd_retry_ms", "cmd_max_retries", "body_lost_ms", "hello_poll_hz", "goal_refused_min_interval_ms",
+                       "reset_pulse_ms"}
+
+
 def gen_c(spec: dict) -> str:
-    L = []
+    return c_and_board(spec)[0]
+
+
+def board_part(spec: dict) -> str:
+    """The lines of kilo_protocol.h the board's program is built from, but for the protocol's number: what its image and
+    the mind's must have alike."""
+    return c_and_board(spec)[1]
+
+
+def board_spec(spec: dict) -> int:
+    """KILO_BOARD_SPEC: the board says it (HELLO), and the mind drives no board that says another than its own."""
+    return digest_of(board_part(spec))
+
+
+def digest_of(c: str) -> int:
+    """32 bits of a digest of C code, its comments and blanks off."""
+    return int(_digest(" ".join(re.sub(r"/\*.*?\*/", "", c, flags=re.S).split()).encode())[:8], 16)
+
+
+def c_and_board(spec: dict) -> tuple[str, str]:
+    L: list[str] = []
+    board: list[str] = []
     w = L.append
+
+    def b(line: str) -> None:  # a line the board is built from
+        w(line)
+        board.append(line)
+
+    told = {kind: {f[kind] for m in spec["messages"] for f in m["fields"] if kind in f} for kind in ("enum", "flags")}
+
     meta, link = spec["meta"], spec["link"]
     w(f"/* {HEADER_NOTE}")
     w(" *")
@@ -1215,33 +1267,35 @@ def gen_c(spec: dict) -> str:
     for k, v in link.items():
         suffix = "UL" if v > 0xFFFF else "u"
         val = f"0x{v:04X}{suffix}" if k in ("crc_init", "crc_poly", "crc_check", "pca_full_off_bit") else f"{v}{suffix}"
-        w(f"#define KILO_{k.upper()} {val}")
-    w("")
-    w("/* ---- Message ids ---- */")
-    w("enum kilo_msg_id {")
+        (w if k in LINK_NOT_THE_BOARDS else b)(f"#define KILO_{k.upper()} {val}")
+    b("")
+    b("/* ---- Message ids ---- */")
+    b("enum kilo_msg_id {")
     for m in spec["messages"]:
-        w(f"    KILO_MSG_{m['name']} = 0x{m['id']:02X},")
-    w("};")
-    w("")
-    w("/* ---- Message kinds (ack class) ---- */")
-    w("enum kilo_kind {")
+        b(f"    KILO_MSG_{m['name']} = 0x{m['id']:02X},")
+    b("};")
+    b("")
+    b("/* ---- Message kinds (ack class) ---- */")
+    b("enum kilo_kind {")
     for i, k in enumerate(KINDS):
-        w(f"    KILO_KIND_{k.upper()} = {i},")
-    w("    KILO_KIND_UNKNOWN = 255")
-    w("};")
-    w("")
+        b(f"    KILO_KIND_{k.upper()} = {i},")
+    b("    KILO_KIND_UNKNOWN = 255")
+    b("};")
+    b("")
     w("/* ---- Enums ---- */")
     for ename, vals in spec["enums"].items():
-        w(f"enum kilo_{ename} {{")
+        e = b if ename in told["enum"] | BOARD_ENUMS else w
+        e(f"enum kilo_{ename} {{")
         for vn, vv in vals.items():
-            w(f"    KILO_{ename.upper()}_{vn} = {vv},")
-        w("};")
-        w("")
+            e(f"    KILO_{ename.upper()}_{vn} = {vv},")
+        e("};")
+        e("")
     w("/* ---- Bit flags (masks) ---- */")
     for fname, bits in spec["flags"].items():
+        e = b if fname in told["flags"] else w
         for bn, bv in bits.items():
-            w(f"#define KILO_{fname.upper()}_{bn} (1u << {bv})")
-        w("")
+            e(f"#define KILO_{fname.upper()}_{bn} (1u << {bv})")
+        e("")
     w("/* ---- Shared element structs ---- */")
     for sname, s in spec.get("structs", {}).items():
         if not s["fields"]:
@@ -1258,39 +1312,39 @@ def gen_c(spec: dict) -> str:
             w(f"KILO_STATIC_ASSERT(offsetof(kilo_{sname}_t, {c_ident(f['name'])}) == {off}, kilo_sa_{sname}_{f['name']});")
             off += field_size(spec, f)
         w("")
-    w("/* ---- Payloads ---- */")
+    b("/* ---- Payloads ---- */")
     for m in spec["messages"]:
         lay = layout(spec, m)
         lname = m["name"].lower()
-        w(f"/* 0x{m['id']:02X} {m['name']}: {m['kind']}{', epoch' if m.get('epoch') else ''}"
+        b(f"/* 0x{m['id']:02X} {m['name']}: {m['kind']}{', epoch' if m.get('epoch') else ''}"
           f"{', reply to ' + m['reply_to'] if 'reply_to' in m else ''}. {m['doc']} */")
         if lay["tail"]:
             t = lay["tail"]
-            w(f"#define KILO_{m['name']}_MIN_LEN {lay['min']}u")
-            w(f"#define KILO_{m['name']}_MAX_LEN {lay['max']}u")
-            w(f"#define KILO_{m['name']}_LEN_FOR(n) ({lay['fixed']}u + {t['elem']}u * (uint8_t)(n))")
+            b(f"#define KILO_{m['name']}_MIN_LEN {lay['min']}u")
+            b(f"#define KILO_{m['name']}_MAX_LEN {lay['max']}u")
+            b(f"#define KILO_{m['name']}_LEN_FOR(n) ({lay['fixed']}u + {t['elem']}u * (uint8_t)(n))")
         else:
-            w(f"#define KILO_{m['name']}_LEN {lay['fixed']}u")
+            b(f"#define KILO_{m['name']}_LEN {lay['fixed']}u")
         if not m["fields"]:
-            w("")
+            b("")
             continue
-        w(f"typedef struct KILO_PACKED kilo_{lname}_s {{")
+        b(f"typedef struct KILO_PACKED kilo_{lname}_s {{")
         for f in m["fields"]:
             if f["type"] == "bytes":
-                w(f"    uint8_t {c_ident(f['name'])}[{f['max']}];{c_comment(f)} /* {f['min']}..{f['max']} B, length implied */")
+                b(f"    uint8_t {c_ident(f['name'])}[{f['max']}];{c_comment(f)} /* {f['min']}..{f['max']} B, length implied */")
             elif "count_field" in f:
-                w(f"    kilo_{f['type']}_t {c_ident(f['name'])}[{f['max']}]; /* {f['count_field']} = {f['min']}..{f['max']} */")
+                b(f"    kilo_{f['type']}_t {c_ident(f['name'])}[{f['max']}]; /* {f['count_field']} = {f['min']}..{f['max']} */")
             else:
-                w(f"    {c_scalar_decl(f)}{c_comment(f)}")
-        w(f"}} kilo_{lname}_t;")
-        w(f"KILO_STATIC_ASSERT(sizeof(kilo_{lname}_t) == {lay['max']}, kilo_sa_{lname}_size);")
+                b(f"    {c_scalar_decl(f)}{c_comment(f)}")
+        b(f"}} kilo_{lname}_t;")
+        b(f"KILO_STATIC_ASSERT(sizeof(kilo_{lname}_t) == {lay['max']}, kilo_sa_{lname}_size);")
         for f in m["fields"]:
-            w(f"KILO_STATIC_ASSERT(offsetof(kilo_{lname}_t, {c_ident(f['name'])}) == {lay['offsets'][f['name']]}, kilo_sa_{lname}_{f['name']});")
+            b(f"KILO_STATIC_ASSERT(offsetof(kilo_{lname}_t, {c_ident(f['name'])}) == {lay['offsets'][f['name']]}, kilo_sa_{lname}_{f['name']});")
         for f in m["fields"]:
             if "range" in f:  # the field's valid raw values (the body refuses others BAD_ARG)
-                w(f"#define KILO_{m['name']}_{f['name'].upper()}_MIN ({f['range'][0]})")
-                w(f"#define KILO_{m['name']}_{f['name'].upper()}_MAX ({f['range'][1]})")
-        w("")
+                b(f"#define KILO_{m['name']}_{f['name'].upper()}_MIN ({f['range'][0]})")
+                b(f"#define KILO_{m['name']}_{f['name'].upper()}_MAX ({f['range'][1]})")
+        b("")
     # helpers
     w("/* ---- Per-type helpers ---- */")
     w("enum kilo_len_status { KILO_LEN_OK = 0, KILO_LEN_BAD = 1, KILO_LEN_UNKNOWN_TYPE = 2 };")
@@ -1349,20 +1403,20 @@ def gen_c(spec: dict) -> str:
     w("    }")
     w("}")
     w("")
-    w("/* Kind (ack class) of a type, or KILO_KIND_UNKNOWN. */")
-    w("static inline uint8_t kilo_msg_kind(uint8_t type)")
-    w("{")
-    w("    switch (type) {")
+    b("/* Kind (ack class) of a type, or KILO_KIND_UNKNOWN. */")
+    b("static inline uint8_t kilo_msg_kind(uint8_t type)")
+    b("{")
+    b("    switch (type) {")
     for k in KINDS:
         ms = [m for m in msgs if m["kind"] == k]
         for m in ms:
-            w(f"    case KILO_MSG_{m['name']}:")
-        w(f"        return KILO_KIND_{k.upper()};")
-    w("    default:")
-    w("        return KILO_KIND_UNKNOWN;")
-    w("    }")
-    w("}")
-    w("")
+            b(f"    case KILO_MSG_{m['name']}:")
+        b(f"        return KILO_KIND_{k.upper()};")
+    b("    default:")
+    b("        return KILO_KIND_UNKNOWN;")
+    b("    }")
+    b("}")
+    b("")
 
     def mask_fn(name: str, doc: str, pred) -> None:
         groups: dict[int, int] = {}
@@ -1370,18 +1424,18 @@ def gen_c(spec: dict) -> str:
             if pred(m):
                 groups[m["id"] >> 4] = groups.get(m["id"] >> 4, 0) | (1 << (m["id"] & 15))
         names = ", ".join(m["name"] for m in msgs if pred(m))
-        w(f"/* {doc} ({names}). A bit mask per high nibble: smaller than a switch on AVR. */")
-        w(f"static inline uint8_t {name}(uint8_t type)")
-        w("{")
-        w("    uint16_t m;")
-        w("    switch (type >> 4) {")
+        b(f"/* {doc} ({names}). A bit mask per high nibble: smaller than a switch on AVR. */")
+        b(f"static inline uint8_t {name}(uint8_t type)")
+        b("{")
+        b("    uint16_t m;")
+        b("    switch (type >> 4) {")
         for g in sorted(groups):
-            w(f"    case {g}u: m = 0x{groups[g]:04X}u; break;")
-        w("    default: return 0u;")
-        w("    }")
-        w("    return (uint8_t)((m >> (type & 15u)) & 1u);")
-        w("}")
-        w("")
+            b(f"    case {g}u: m = 0x{groups[g]:04X}u; break;")
+        b("    default: return 0u;")
+        b("    }")
+        b("    return (uint8_t)((m >> (type & 15u)) & 1u);")
+        b("}")
+        b("")
 
     mask_fn("kilo_msg_is_goal", "Nonzero for a goal: never acked; rejections are EVENT GOAL_REFUSED",
             lambda m: m["kind"] == "goal")
@@ -1390,26 +1444,34 @@ def gen_c(spec: dict) -> str:
     mask_fn("kilo_msg_has_epoch", "Nonzero if the type's payload begins with the goal epoch byte",
             lambda m: bool(m.get("epoch")))
     params = sorted(spec.get("params", []), key=lambda p: p["id"])
-    w("/* ---- The board's parameters (PARAM_GET) ---- */")
-    w("enum kilo_param_id {")
+    b("/* ---- The board's parameters (PARAM_GET) ---- */")
+    b("enum kilo_param_id {")
     for p in params:
-        w(f"    KILO_PARAM_{p['name']} = {p['id']}, /* {p['unit']}: {p['doc']} */")
-    w("};")
-    w(f"#define KILO_PARAM_COUNT {len(params)}u")
+        b(f"    KILO_PARAM_{p['name']} = {p['id']}, /* {p['unit']}: {p['doc']} */")
+    b("};")
+    b(f"#define KILO_PARAM_COUNT {len(params)}u")
     for p in params:
-        w(f"#define KILO_PARAM_{p['name']}_DEFAULT {p['default']}")
-        w(f"#define KILO_PARAM_{p['name']}_MIN {p['min']}")
-        w(f"#define KILO_PARAM_{p['name']}_MAX {p['max']}")
-    w("/* Initializer for an int16_t [KILO_PARAM_COUNT][3] table of {min, max, default}, in id order. */")
-    w("#define KILO_PARAM_TABLE_INIT { \\")
+        b(f"#define KILO_PARAM_{p['name']}_DEFAULT {p['default']}")
+        b(f"#define KILO_PARAM_{p['name']}_MIN {p['min']}")
+        b(f"#define KILO_PARAM_{p['name']}_MAX {p['max']}")
+    b("/* Initializer for an int16_t [KILO_PARAM_COUNT][3] table of {min, max, default}, in id order. */")
+    b("#define KILO_PARAM_TABLE_INIT { \\")
     for p in params:
-        w(f"    {{{p['min']}, {p['max']}, {p['default']}}}, /* {p['name']} */ \\")
-    w("}")
-    w("/* Initializer for an int16_t [KILO_PARAM_COUNT] array of defaults, in id order. */")
-    w("#define KILO_PARAM_DEFAULTS_INIT { " + ", ".join(str(p["default"]) for p in params) + " }")
+        b(f"    {{{p['min']}, {p['max']}, {p['default']}}}, /* {p['name']} */ \\")
+    b("}")
+    b("/* Initializer for an int16_t [KILO_PARAM_COUNT] array of defaults, in id order. */")
+    b("#define KILO_PARAM_DEFAULTS_INIT { " + ", ".join(str(p["default"]) for p in params) + " }")
     mask = sum(1 << p["id"] for p in params if p.get("model"))
     w("/* Bit id set: the mind's model and planner use this param's default, never the body's value. */")
     w(f"#define KILO_PARAM_MODEL_MASK 0x{mask:08X}u")
+    b("")
+    gen_c_board(spec, b)
+    w("/* SET_HEAD: the mind's default slew (deg/s) and target limit (deg). */")
+    w(f"#define KILO_HEAD_SPEED_DPS {spec['head']['speed_dps']}")
+    w(f"#define KILO_HEAD_MAX_DEG {spec['head']['max_deg']}")
+    w("/* A digest of what the board's program takes from the spec: its messages, and its tables of the model")
+    w("   (protocol/gen.py board_part). HELLO says it: a board and a mind that differ in it are not each other's. */")
+    w(f"#define KILO_BOARD_SPEC 0x{digest_of(chr(10).join(board)):08X}UL")
     w("")
     gen_c_shared(spec, w)
     gen_c_host(spec, w)
@@ -1462,23 +1524,23 @@ def gen_c(spec: dict) -> str:
     w("#endif")
     w("")
     w("#endif /* KILO_PROTOCOL_H */")
-    return "\n".join(L) + "\n"
+    return "\n".join(L) + "\n", "\n".join(board) + "\n"
 
 
-def gen_c_shared(spec: dict, w) -> None:
-    """Shared defaults and limits: #defines and table initializers only (no
-    objects), so a unit pays nothing for what it does not use and a table
-    lives where its user declares it (PROGMEM on the AVR: flash, never RAM)."""
-    def num(v: int) -> str:
-        return f"({v})" if v < 0 else str(v)
+def num(v: int) -> str:
+    return f"({v})" if v < 0 else str(v)
 
+
+def gen_c_board(spec: dict, w) -> None:
+    """What the board's program takes from the model, and no more (tests/test_spec.py): #defines and table initializers
+    only (no objects), so a unit pays nothing for what it does not use and a table lives where its user declares it
+    (PROGMEM on the AVR: flash, never RAM)."""
     g = spec["gait"]
-    w("/* ---- Shared defaults and limits (spec [gait], [[joints]], [balance], [head], [loops], [battery], [model]) ---- */")
+    w("/* ---- Shared defaults and limits (spec [gait], [[joints]], [[postures]], [balance], [head], [fall], [model.servo]) ---- */")
     w(f"#define KILO_GAIT_STANCE_H_256 {g['stance_h_256']} /* STANCE's body height, /256 of L1 + L2 */")
     w("/* Joint limits, whole degrees, by legacy joint id. */")
     for j in spec["joints"]:
         n = j["name"].upper()
-        w(f"#define KILO_JOINT_{n}_ID {j['id']}")
         w(f"#define KILO_JOINT_{n}_LO {num(j['lo'])}")
         w(f"#define KILO_JOINT_{n}_HI {num(j['hi'])}")
     w("/* Initializer for an int8_t [KILO_CHANNEL_COUNT][2] table of {lo, hi}, in id order. */")
@@ -1499,10 +1561,6 @@ def gen_c_shared(spec: dict, w) -> None:
             w(f"    {{{{{', '.join(str(a) for a in p['angles'])}}}, {a16(p['roll_deg'])}, {a16(p['pitch_deg'])}}}, "
               f"/* {p['name']} */ \\")
     w("}")
-    old = spec["old_postures"]
-    w("/* ... as the board held them before (spec [[old_postures]]: the laptop's, for older recordings): row, roll, pitch, the last boot. */")
-    w(f"#define KILO_OLD_POSTURES {len(old)}")
-    w("#define KILO_OLD_POSTURES_INIT { " + ", ".join(f"{{KILO_POSTURE_ROW_{p['name'].upper()}, {a16(p['roll_deg'])}, {a16(p['pitch_deg'])}, {p['last_boot']}}}" for p in old) + " }")
     st = spec["postures"][-1]
     w(f"#define KILO_POSTURE_STANCE_ROLL_A16 {num(a16(st['roll_deg']))}")
     w(f"#define KILO_POSTURE_STANCE_PITCH_A16 {num(a16(st['pitch_deg']))}")
@@ -1524,9 +1582,7 @@ def gen_c_shared(spec: dict, w) -> None:
       + ", ".join(f"{{{r}, {p}}}" for r, p in b["joint_gain"]) + " }")
     w(f"#define KILO_BALANCE_HIGH_SIDE_FIFTHS {b['high_side_fifths']}")
     h = spec["head"]
-    w("/* SET_HEAD: the mind's default slew (deg/s) and target limit (deg); the i16 that leaves a joint to its owner. */")
-    w(f"#define KILO_HEAD_SPEED_DPS {h['speed_dps']}")
-    w(f"#define KILO_HEAD_MAX_DEG {h['max_deg']}")
+    w("/* SET_HEAD: the i16 that leaves a joint to its owner. */")
     w(f"#define KILO_HEAD_NOT_HELD ((int16_t)({h['not_held'] + 1} - 1))")
     w("/* The fall reflex: the tilt past which he has fallen (deg); the pitch's on the tripod of the hind feet and the tail. */")
     w(f"#define KILO_FALL_DEG {spec['fall']['deg']}")
@@ -1543,6 +1599,26 @@ def gen_c_shared(spec: dict, w) -> None:
                 w(f"#define KILO_{table.upper()}_{k.upper()}_INIT {{{', '.join(map(str, v))}}}")
             else:
                 w(f"#define KILO_{table.upper()}_{k.upper()} {v}")
+    md = spec["model"]
+    w("/* Kilo's servos as the board drives them (spec [model.servo]; the rest of the model: kilo_model.h). */")
+    flat = dict(model_flat(md))
+    for k in BOARD_MODEL:
+        w(f"#define KILO_MODEL_{k}_INIT {{{', '.join(num(x) for x in flat[k])}}}" if isinstance(flat[k], list) else
+          f"#define KILO_MODEL_{k} {num(flat[k])}")
+    reach_256, knee_q12 = model_fixed(md)
+    w("/* The body's IK limits in integers: d <= REACH_256 / 256 (L1 + L2); d^2 >= L1^2 + L2^2 - L1 L2 KNEE_2COS_Q12")
+    w("   / 4096, the knee bend <= KNEE_MAX_DEG. */")
+    w(f"#define KILO_MODEL_REACH_256 {reach_256}")
+    w(f"#define KILO_MODEL_KNEE_2COS_Q12 {knee_q12}")
+    w("")
+
+
+def gen_c_shared(spec: dict, w) -> None:
+    """What the mind and the laptop read as macros besides: #defines and table initializers only, as gen_c_board."""
+    old = spec["old_postures"]
+    w("/* ... as the board held them before (spec [[old_postures]]: the laptop's, for older recordings): row, roll, pitch, the protocol (major x 100 + minor) from which it no longer did. */")
+    w(f"#define KILO_OLD_POSTURES {len(old)}")
+    w("#define KILO_OLD_POSTURES_INIT { " + ", ".join(f"{{KILO_POSTURE_ROW_{p['name'].upper()}, {a16(p['roll_deg'])}, {a16(p['pitch_deg'])}, {proto_of(p['until'])}}}" for p in old) + " }")
     w("/* The alive layer: a standing idle move keeps every leg servo at or under this load (kg cm; chosen). */")
     w(f"#define KILO_ALIVE_STAND_LOAD_KGCM {spec['alive']['stand_load_kgcm']}")
     w("/* What the laptop's readers of recordings go by: what each number is and its unit, spec [loops.*]. (The mind")
@@ -1582,17 +1658,6 @@ def gen_c_shared(spec: dict, w) -> None:
     w(f"#define KILO_LIMITS_BALANCE_COUNT {len(plays)}")
     w("#define KILO_LIMITS_BALANCE_INIT { " + ", ".join(
         f"{{\"{b['move']}\", {spec['enums']['posture'][b['from']]}u, {b['design']}u, {b['held']}u, {b['off']}u, {b['fell']}u}}" for b in plays) + " }")
-    md = spec["model"]
-    w("/* Kilo's servos as the board drives them (spec [model.servo]; the rest of the model: kilo_model.h). */")
-    flat = dict(model_flat(md))
-    for k in BOARD_MODEL:
-        w(f"#define KILO_MODEL_{k}_INIT {{{', '.join(num(x) for x in flat[k])}}}" if isinstance(flat[k], list) else
-          f"#define KILO_MODEL_{k} {num(flat[k])}")
-    reach_256, knee_q12 = model_fixed(md)
-    w("/* The body's IK limits in integers: d <= REACH_256 / 256 (L1 + L2); d^2 >= L1^2 + L2^2 - L1 L2 KNEE_2COS_Q12")
-    w("   / 4096, the knee bend <= KNEE_MAX_DEG. */")
-    w(f"#define KILO_MODEL_REACH_256 {reach_256}")
-    w(f"#define KILO_MODEL_KNEE_2COS_Q12 {knee_q12}")
     w("")
 
 
@@ -2039,6 +2104,7 @@ def gen_py(spec: dict) -> str:
     w("")
     w(f"PROTO_MAJOR = {meta['proto_major']}")
     w(f"PROTO_MINOR = {meta['proto_minor']}")
+    w(f"BOARD_SPEC = 0x{board_spec(spec):08X}  # what the board's program takes from the spec, digested (HELLO)")
     for k, v in link.items():
         val = f"0x{v:04X}" if k in ("crc_init", "crc_poly", "crc_check", "pca_full_off_bit") else str(v)
         w(f"{k.upper()} = {val}")
@@ -2441,9 +2507,6 @@ def gen_py_shared(spec: dict, w) -> None:
     w("# side up +), degrees: the body's balance reference and the zero of the error it reports.")
     w("POSTURE_ATTITUDE: dict[str, tuple[float, float]] = {"
       + ", ".join(f"{p['name']!r}: ({p['pitch_deg']!r}, {p['roll_deg']!r})" for p in spec["postures"]) + "}")
-    w("# ... and before (spec [[old_postures]]): name -> (pitch, roll, the last boot with it).")
-    w("OLD_POSTURES: dict[str, tuple[float, float, int]] = {" + ", ".join(
-        f"{p['name']!r}: ({p['pitch_deg']!r}, {p['roll_deg']!r}, {p['last_boot']})" for p in spec["old_postures"]) + "}")
     b = spec["balance"]
     w("# SET_BALANCE defaults (field name -> raw value); dead band and clamp above BALANCE_LIMIT_DEG are BAD_ARG.")
     w("BALANCE_DEFAULTS: dict[str, int] = {"

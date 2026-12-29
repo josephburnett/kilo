@@ -216,9 +216,11 @@ extern "C" int kr_makes(const void* h, kr_make* out, int cap, const char* const*
     say(o.move, asks.name[i].c_str());
     kilo_rec_made_t now = made_record(ask.id, makers->make(*body, make_of(ask, asks.name[i].c_str())));
     o.steps_now = (int32_t)now.steps;
+    o.misses_now = now.ready ? now.misses : 0;
     const kilo_rec_made_t* then = asks.made_of(i);
     if (then == nullptr) continue;
     o.made = 1, o.steps = (int32_t)then->steps, o.passes = then->passes;
+    o.misses = then->ready ? then->misses : 0;
     now.steps = then->steps, now.passes = then->passes;  // (what was made ahead took none)
     o.other_design = now.ready && then->ready && now.design != then->design;
     if (o.other_design) continue;
@@ -227,6 +229,7 @@ extern "C" int kr_makes(const void* h, kr_make* out, int cap, const char* const*
                    : now.ready != then->ready    ? "ready"
                    : now.frames != then->frames  ? "frames"
                    : now.crc != then->crc        ? "crc"
+                   : now.misses != then->misses  ? "misses"
                                                  : "other");
   }
   return n;
@@ -252,16 +255,16 @@ struct Had {
 };
 }  // namespace
 
-// Whether the posture a stop ends in was in that boot what it is today ([[old_postures]]): the way to another is no other's.
-static bool ends_as_then(uint32_t boot, uint8_t posture) {
+// Whether the posture a stop ends in was then what it is today ([[old_postures]]): the way to another is no other's.
+static bool ends_as_then(const learn::BoardPostures& postures, int64_t t_us, uint8_t posture) {
   double pitch = 0, roll = 0;
   planner::real now_pitch = 0, now_roll = 0;
-  return !learn::attitude_in(boot, posture, &pitch, &roll) || !engine::posture_attitude(posture, &now_pitch, &now_roll) ||
+  return !postures.attitude(t_us, posture, &pitch, &roll) || !engine::posture_attitude(posture, &now_pitch, &now_roll) ||
          (pitch == now_pitch && roll == now_roll);
 }
 
-// host.walk_format from which the check says what it expects, and refuses nothing for it: an older one's is of another check.
-constexpr uint32_t kExpects = 35;
+// host.walk_format from which CHECK holds all that the check finds today (EDGE the last), and refuses nothing for it: an older one's is of another check.
+constexpr uint32_t kExpects = 36;
 
 extern "C" int kr_moves(const void* h, const kr_evidence* had, const kr_load_row* loads, const kr_balance_row* played, kr_move* out, int cap,
                         const char* const* names, const double* values, int n_set, char why[160]) {
@@ -274,6 +277,7 @@ extern "C" int kr_moves(const void* h, const kr_evidence* had, const kr_load_row
   const Had evidence(had, loads, played, body->numbers);
   const auto checks = r.of<kilo_rec_check_t>(KILO_WALK_RECORD_CHECK);
   const auto stopped = r.of<kilo_rec_stop_ways_t>(KILO_WALK_RECORD_STOP_WAYS);
+  const learn::BoardPostures postures(r);
   int n = 0;
   for (const Play& play : plays(r)) {
     if (play.play_us == kNoTime || (play.end_us != kNoTime && (play.reason == "FAILED" || play.reason == "REFUSED"))) continue;
@@ -343,7 +347,7 @@ extern "C" int kr_moves(const void* h, const kr_evidence* had, const kr_load_row
       const kilo_rec_stop_ways_t w = stop_ways_record(play.run, s);
       const char* d = x == nullptr || memcmp(&f, x, sizeof f) != 0         ? "FORESEEN"
                       : y == nullptr || (r.format() >= kExpects && memcmp(&g, y, sizeof g) != 0) ? "CHECK"
-                      : r.leaves_at_once() && z != nullptr && ends_as_then(r.boot(), t->end_posture) && memcmp(&w, z, sizeof w) != 0 ? "STOP_WAYS"
+                      : r.leaves_at_once() && z != nullptr && ends_as_then(postures, play.play_us, t->end_posture) && memcmp(&w, z, sizeof w) != 0 ? "STOP_WAYS"
                                                                            : nullptr;
       o.again = d == nullptr;
       say(o.differs, d);

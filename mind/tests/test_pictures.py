@@ -1,9 +1,10 @@
-"""The camera's records on the laptop: the repository's filter takes every picture out and the store puts it back
-exactly, also from recordings that are cut short or damaged; a fetch does both; the readers and the report; the
+"""The camera's records on the laptop: the repository's filter takes every picture out, and every record the room he lives in
+could be drawn from, and the store puts them back exactly, also from recordings that are cut short or damaged; a fetch does both; the readers and the report; the
 pictures as PNG, never inside the repository. Only generated patterns: no photo is in the tests."""
 
 from __future__ import annotations
 
+import functools
 import random
 import zlib
 from pathlib import Path
@@ -11,7 +12,7 @@ from pathlib import Path
 import numpy as np
 import pytest
 
-from kilo import camera, cli_card, pictures, recordings as R, streams
+from kilo import camera, cli_card, private, recordings as R, streams
 from kilo.logs import __main__ as logs_main, events, flight, pictures as LP
 from kilo.protocol import kilo_protocol as P
 from kilo.protocol.kilo_streams import STAGES, STREAMS
@@ -44,7 +45,19 @@ def block(seq: int, records: list[tuple[int, bytes]], t0: int) -> bytes:
                   skipped=0)
 
 
-def seen(frames: int = 20, raw_at: tuple[int, ...] = (3,)) -> bytes:
+def of_the_room(s: int) -> list[tuple[int, bytes]]:
+    """A picture's tracks with their looks, and now and then a keyframe, a landmark of a few small numbers and a track that moved."""
+    rng = random.Random(5000 + s)
+    out = [(K.TRACKS, P.RecTracks(seq=s, n=160, looks=8, id=[s] * 160, x=[rng.randrange(10240) for _ in range(160)], y=[rng.randrange(7680) for _ in range(160)],
+                                  age=[1] * 160, match=[9] * 160, moved=[0] * 20, look_of=list(range(8)), look=list(rng.randbytes(256))).pack())]
+    if s % 5 == 0:
+        out += [(K.KEYFRAME, P.RecKeyframe(id=s, frame=s, x=rng.randrange(1 << 30), y=rng.randrange(1 << 30)).pack()),
+                (K.LANDMARK, P.RecLandmark(id=s, key=s, x=rng.randrange(30000), y=rng.randrange(30000), z=rng.randrange(30000), sd=77).pack()),
+                (K.MOVING, P.RecMoving(frame=s, track=s, u=rng.randrange(60000), v=rng.randrange(60000)).pack())]
+    return out
+
+
+def seen(frames: int = 20, raw_at: tuple[int, ...] = (3,), half_at: tuple[int, ...] = (2, 9)) -> bytes:
     """A recording as Kilo makes it: each frame's records, some of the body's between them."""
     recs: list[tuple[int, bytes]] = []
     for s in range(1, frames + 1):
@@ -52,6 +65,10 @@ def seen(frames: int = 20, raw_at: tuple[int, ...] = (3,)) -> bytes:
         recs.append((K.TIMING, P.RecTiming(stage=P.Stage.REDUCE, result=P.StageResult.RAN, seq=s, start_us=T0 + s * 66667,
                                            took_us=1000 + s).pack()))
         recs += picture(K.REDUCED, s, 80, 60, P.CameraFormat.GREY8, pattern(s, 4800))
+        if s in half_at:
+            recs += picture(K.HALF, s, 320, 240, P.CameraFormat.GREY8, pattern(2000 + s, 76800))
+        recs += of_the_room(s)
+        recs.append((K.WHERE, P.RecWhere(frame=s, x=10 * s).pack()))
         if s in raw_at:
             recs += picture(K.RAW, s, 640, 480, P.CameraFormat.GBRG10P, pattern(1000 + s, 384000))
         recs.append((K.LOG, bytes([1]) + f"frame {s}".encode()))
@@ -59,44 +76,78 @@ def seen(frames: int = 20, raw_at: tuple[int, ...] = (3,)) -> bytes:
 
 
 @pytest.fixture
-def store(tmp_path, monkeypatch) -> pictures.Store:
-    monkeypatch.setattr(pictures, "STORE_DIR", tmp_path / "pictures")
-    return pictures.Store()
+def store(tmp_path, monkeypatch) -> private.Store:
+    monkeypatch.setattr(private, "STORE_DIR", tmp_path / "pictures")
+    return private.Store()
 
 
-def holds_pixels(data: bytes, frames: int = 20) -> bool:
-    """Whether any stretch of a generated picture is in data."""
-    return any(p[at:at + 24] in data for s in list(range(1, frames + 1)) + [1003]
-               for p in [pattern(s, 4800 if s < 1000 else 384000)] for at in range(0, len(p), 1000))
+@functools.cache
+def private_bytes(frames: int = 20) -> tuple[bytes, ...]:
+    """A piece of every part of every generated picture, of every list and look of the tracks, and each small record of the room."""
+    out = []
+    for seq, n in [(s, 4800) for s in range(1, frames + 1)] + [(1003, 384000), (2002, 76800), (2009, 76800)]:
+        whole = pattern(seq, n)
+        out += [whole[at:at + 24] for at in range(0, n, 1000)]
+    for s in range(1, frames + 1):
+        for kind, data in of_the_room(s):
+            x, look = P.RecTracks._FMT.size - 256 - 8 - 1 - 20 - 3 * 160 - 3 * 320, P.RecTracks._FMT.size - 256  # (its first lists, its looks)
+            out += [data[x + 320:x + 344], data[look:look + 32]] if kind == K.TRACKS else [data[2:]]
+    return tuple(out)
+
+
+def holds_private(data: bytes) -> bool:
+    """Whether any of it is in data."""
+    return any(x in data for x in private_bytes())
 
 
 def test_the_filter_takes_every_picture_out_and_the_store_puts_it_back(store):
     data = seen()
-    kept = pictures.to_repository(data, store)
-    assert len(kept) < 20_000 < len(data) and holds_pixels(data) and not holds_pixels(kept)
-    assert pictures.rebuild(kept, pictures.Store()) == data
-    assert pictures.to_repository(kept, store) == kept, "filtered once is filtered"
+    kept = private.to_repository(data, store)
+    assert len(kept) < 40_000 < len(data) and all(x in data for x in private_bytes()) and not holds_private(kept)
+    assert private.rebuild(kept, private.Store()) == data
+    assert private.to_repository(kept, store) == kept, "filtered once is filtered"
     s, whole = flight.parse_blocks(kept), flight.parse_blocks(data)
     assert not s.bad_blocks and s.bad_records == 0 and len(s.logs) == 20
     assert [(p.t_us, p.kind, p.head.seq, p.head.offset, p.size) for p in s.parts] == \
         [(p.t_us, p.kind, p.head.seq, p.head.offset, p.size) for p in whole.parts]
+    # of the room, and where he was in it: what it was and how many; none of it
+    gone = private.apart(s.rec)
+    assert (gone["TRACKS"], gone["KEYFRAME"], gone["LANDMARK"], gone["MOVING"], gone["WHERE"], len(s.of(K.WHERE))) == (20, 4, 4, 4, 20, 0)
+    assert not (s.of(K.TRACKS) or s.of(K.KEYFRAME) or s.of(K.LANDMARK) or s.of(K.MOVING)) and len(whole.of(K.TRACKS)) == 20
+    assert private.apart(whole.rec) == {} == private.not_run(whole.rec)
+    # what cannot be run again over it is said, and what of it is not here
+    lacks = private.not_run(s.rec)
+    assert lacks["where_now"] == ["TRACKS"] and lacks["self_motion"] == ["REDUCED"] and "HALF" in lacks["points"] and "state_estimate" not in lacks
     size = store.path(BOOT).stat().st_size
-    pictures.to_repository(data, pictures.Store())
+    private.to_repository(data, private.Store())
     assert store.path(BOOT).stat().st_size == size, "the same bytes are kept once"
 
 
 def test_a_recording_without_pictures_stays_as_it_is(store):
     data = blocks([tel(T0 + i * 40_000, i) for i in range(500)] + [log(T0 + 1, "x")])
-    assert pictures.to_repository(data, store) == data and not store.root.exists()
+    assert private.to_repository(data, store) == data and not store.root.exists()
+
+
+def test_a_full_block_with_little_of_the_room_in_it(store):
+    """What stands for a landmark taken out is longer than it: a block that was full is then longer than the mind makes them, and
+    is read and put together again all the same."""
+    one = (K.LANDMARK, P.RecLandmark(id=1, key=1, x=1234, y=2345, z=345).pack())
+    for room in range(0, 200, 7):
+        recs = [one, *((K.LOG, bytes([1]) + bytes([65 + i % 20]) * 200) for i in range(77)), (K.LOG, bytes([1]) + b"z" * room)]
+        data = block(0, recs, T0)
+        kept = private.to_repository(data, store)
+        assert private.rebuild(kept, store) == data and private.to_repository(kept, store) == kept and one[1] not in kept
+        a, b = flight.parse_blocks(kept), flight.parse_blocks(data)
+        assert not a.bad_blocks and len(a.logs) == len(b.logs) == 78 and private.apart(a.rec) == {"LANDMARK": 1}
 
 
 def test_cut_and_damaged_recordings(store):
     data = seen(raw_at=(3,))
     for cut in (len(data) - 1, len(data) - 5000, 40_000, 40_020, 16_000, 100, 40, 20, 3):
         part = data[:cut]
-        kept = pictures.to_repository(part, store)
-        assert pictures.rebuild(kept, store) == part, cut
-        assert cut < 200 or not holds_pixels(kept), cut
+        kept = private.to_repository(part, store)
+        assert private.rebuild(kept, store) == part, cut
+        assert cut < 200 or not holds_private(kept), cut
         if cut < 4:  # not even a block's magic
             continue
         a, b = flight.parse_blocks(kept), flight.parse_blocks(part)
@@ -109,26 +160,26 @@ def test_cut_and_damaged_recordings(store):
         if rng.random() < 0.5:  # and a file cut within a block, the next file after it
             at = rng.randrange(len(bad))
             bad[at:at + rng.randrange(1, 20_000)] = b""
-        kept = pictures.to_repository(bytes(bad), store)
-        assert pictures.rebuild(kept, store) == bytes(bad)
-        assert not holds_pixels(kept)
+        kept = private.to_repository(bytes(bad), store)
+        assert private.rebuild(kept, store) == bytes(bad)
+        assert not holds_private(kept)
         assert len(flight.parse_blocks(kept).logs) >= 20 - 3 * 4, "only the damaged blocks lose their other records"
 
 
 def test_the_store(store, tmp_path):
-    kept = pictures.to_repository(seen(), store)
+    kept = private.to_repository(seen(), store)
     f = store.path(BOOT)
     whole = f.read_bytes()
     f.write_bytes(whole[:-7])  # its last write was cut short
-    with pytest.raises(pictures.Missing):
-        pictures.rebuild(kept, pictures.Store())
-    pictures.to_repository(seen(), pictures.Store())
-    assert pictures.rebuild(kept, pictures.Store()) == seen()
+    with pytest.raises(private.Missing):
+        private.rebuild(kept, private.Store())
+    private.to_repository(seen(), private.Store())
+    assert private.rebuild(kept, private.Store()) == seen()
     f.write_bytes(whole[:100] + bytes([whole[100] ^ 1]) + whole[101:])
-    with pytest.raises(pictures.Missing, match="damaged"):
-        pictures.rebuild(kept, pictures.Store())
+    with pytest.raises(private.Missing, match="damaged"):
+        private.rebuild(kept, private.Store())
     with pytest.raises(ValueError, match="inside the repository"):
-        pictures.Store(REPO / "data" / "pictures")
+        private.Store(REPO / "data" / "pictures")
 
 
 def test_a_fetch_splits(store, tmp_path):
@@ -140,8 +191,8 @@ def test_a_fetch_splits(store, tmp_path):
     assert any("its pictures" in x for x in said)
     rec = R.boot_file(out, BOOT)
     for f in out.iterdir():
-        assert not holds_pixels(f.read_bytes()), f
-    assert pictures.rebuild_file(rec) == data
+        assert not holds_private(f.read_bytes()), f
+    assert private.rebuild_file(rec) == data
     before = rec.read_bytes()
     said.clear()
     cli_card.fetch(card, out, said.append)  # the same boot: known by its first block, though that is filtered now
@@ -152,7 +203,7 @@ def test_nothing_in_data_holds_a_picture():
     """The repository is public: every recording in data/ has its pictures' digests, never their bytes."""
     for f in sorted((REPO / "data").glob("*.krec")):
         _, data = flight.read_file(f)
-        assert pictures.to_repository(data, None) == data, f"{f.name}: fetched without the repository's filter"
+        assert private.to_repository(data, None) == data, f"{f.name}: fetched without the repository's filter"
     for f in (REPO / "data").rglob("*"):
         assert f.suffix not in (".png", ".jpg", ".jpeg", ".pictures", ".mp4"), f
 

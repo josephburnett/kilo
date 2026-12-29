@@ -107,6 +107,7 @@ struct SolverStats {
   uint32_t catches;
   uint32_t waits;    // ticks a lift waited for the weight
   real min_margin;   // inf until a tick on three feet
+  uint32_t at_bound;  // the trot: pairs the sway would have land further out than they may
 };
 
 struct Sway;  // engine/sway.h
@@ -219,7 +220,7 @@ class Solver {
   bool leg_home(int leg) const;
   void skip_wait(uint8_t steps_home);
   int trot_swing(uint8_t legs, const Sway* now);
-  real trot_shift(int w, const Sway* now) const;
+  real trot_shift(int w, const Sway* now);
   bool swing_ok(int leg, real to, int w) const;
   void solve_lean(const Ctx& now, bool advanced);
   real lift_margin(const Ctx& c) const;

@@ -9,6 +9,7 @@
 // bends the strides against a turn, within its bounds. How well the
 // walks rock and predict is the simulator's (mind/tests/walksim.py), not
 // this file's.
+#include <algorithm>
 #include <cmath>
 #include <cstdio>
 #include <cstring>
@@ -731,6 +732,50 @@ void test_the_trot_lands_by_the_sway() {
     }
 }
 
+// Where the pair of the left front foot came down each time in these ticks, ahead of half its stride (mm).
+std::vector<double> landings(Solver& s, Swaying& w, int ticks) {
+  std::vector<double> at;
+  bool up = false;
+  for (int t = 0; t < ticks; t++) {
+    w.next();
+    const bool down = s.last().support >> LF & 1;
+    if (up && down) at.push_back((double)(s.foot_x(LF) - s.strides()[0] / 2));
+    up = !down;
+  }
+  return at;
+}
+
+// What asks for a landing past the bound (his weight 15 mm further ahead, or 25 back) has him land at the bound, which the
+// planner's count says, and no further asking is kept: with his weight back where the model has it he lands within a few
+// steps where he did before.
+void test_the_trot_comes_back_from_its_bound() {
+  for (const int ahead : {15, -25}) {
+    static BodyModel m = kBody;
+    m = kBody;
+    static Solver s;
+    s = Solver(m);
+    s.start(*find_gait("trot"), Direction::Forward, 144, 0);
+    Swaying w(s);
+    const double before = landings(s, w, 400).back();
+    const uint32_t none = s.stats().at_bound;
+    m.com_dx_mm = kBody.com_dx_mm + (real)ahead;
+    const double pushed = landings(s, w, 600).back();
+    const uint32_t bound = s.stats().at_bound;
+    m.com_dx_mm = kBody.com_dx_mm;
+    const std::vector<double> after = landings(s, w, 400);
+    CHECK(s.stats().at_bound - bound <= 1);  // (nothing holds him there)
+    const double past = (double)kBody.walk.trot_land_past_mm, half = (double)s.strides()[0] / 2;
+    std::printf("engine: the trot's landing %.1f, his weight %+d mm %.1f, back %.1f %.1f .. %.1f; %u at the bound\n", before, ahead, pushed,
+                after[0], after[3], after.back(), (unsigned)(bound - none));
+    CHECKF(none == 0 && bound > 5, "%u and %u pairs at the bound", (unsigned)none, (unsigned)bound);
+    CHECKF(std::fabs(pushed - (ahead > 0 ? past : -half - past)) < 0.3, "pushed %+d mm he lands at %.1f", ahead, pushed);
+    // (from step to step he lands within a millimetre and a half of where he rocks least)
+    CHECKF(after.size() > 12 && *std::max_element(after.begin() + 6, after.end()) - before < 2.5 &&
+               before - *std::min_element(after.begin() + 6, after.end()) < 2.5,
+           "back at %.1f, before %.1f", after.back(), before);
+  }
+}
+
 // The sway (engine/sway.h): stopped on four feet he stands as the feet do, level on what the sensor reads; the trot, whose
 // feet say nothing of it, takes him onto two of them on every pair; and a turn asked is the model's share of the wheels'.
 void test_the_sway() {
@@ -837,17 +882,18 @@ void test_the_servo_loads() {
 void test_the_rear_up() {
   // The stand the hind servos hold least loaded (each hind foot as he stands leaned toward it, [model.correction]
   // tripod_lean_deg) with room for the board's balance to take that lean back: near rear_pitch_cap. Under 58 deg
-  // no stand passes: refused, why said
+  // no stand has all it is meant to have: the one that misses least is made, and says so
   {
     static Rear low;
     RearGoal g;
     g.pitch_max = 58;
-    CHECK(!low.build(planner::BodyModel(), g) && low.not_made().why == KILO_NOT_MADE_NO_STAND);
+    CHECK(low.build(planner::BodyModel(), g) && low.stand().misses > 0);
   }
   const planner::BodyModel m;
   static Rear whole, sliced, quick;
   CHECKF(whole.build(m, RearGoal()), "%s", whole.why() ? whole.why() : "");
   const tricks::Trick& t = whole.trick();
+  CHECK(whole.stand().misses == 0);
   CHECK(tricks::trick_problem(t) == nullptr && t.end_posture == KILO_POSTURE_STAND && t.nominal_band && !t.may_hold &&
         t.land_to != nullptr && t.frame_names != nullptr);
   const RearStand& st = whole.stand();
@@ -884,9 +930,9 @@ void test_the_rear_up() {
   // the gather within 5 deg of the settle (the front feet stay down), rear_up.side_mm inside the hind feet and the tail tip once the paws lift
   CHECKF(std::fabs((double)(st.gather_pitch - st.settle_pitch)) < 5 && st.gather_margin >= kBody.rear_up.side_mm, "%.1f %.1f",
          (double)st.gather_pitch, (double)st.settle_pitch);
-  // along the whole move and every stop's way down: the one rule, no fall
-  CHECKF(whole.edge() >= kBody.watch.com_uncertain_mm && whole.drop() <= kBody.change.drop_max_mm && whole.stop_drop() <= kBody.change.drop_max_mm, "%.1f %.1f %.1f",
-         (double)whole.edge(), (double)whole.drop(), (double)whole.stop_drop());
+  // along the whole move: clear of the edge, no fall (where a stop takes him: engine/stops.h)
+  CHECKF(whole.edge() >= kBody.watch.com_uncertain_mm && whole.drop() <= kBody.change.drop_max_mm, "%.1f %.1f",
+         (double)whole.edge(), (double)whole.drop());
   CHECKF(whole.load_peak() > m.hold_kgcm && whole.over_up_s() > 0 && whole.over_down_s() > 0, "%.3f %.3f %.3f",
          (double)whole.load_peak(), (double)whole.over_up_s(), (double)whole.over_down_s());
   CHECK(whole.load_joint() == shoulder(planner::RB));
@@ -941,22 +987,22 @@ void test_the_rear_up() {
   tricks::total_ticks(t, tricks::kSpeedUnity, &a);
   tricks::total_ticks(quick.trick(), tricks::kSpeedUnity, &b);
   CHECKF(b < a && quick.stand().pitch == st.pitch, "%u vs %u", b, a);
-  // asked lower than any stand the servos hold: refused
+  // where no pose he can reach has him on the hind feet and the tail alone there is no such move: a tail that points up
   {
     static Rear capped;
-    RearGoal g;
-    g.pitch_max = kBody.rear_up.least_pitch_deg;
-    CHECK(!capped.build(m, g) && capped.not_made().why != KILO_NOT_MADE_NONE);
+    planner::BodyModel up;
+    up.tail.droop_deg = -60;
+    CHECK(!capped.build(up, RearGoal()) && capped.not_made().why != KILO_NOT_MADE_NONE);
   }
   std::printf("engine: rear-up stand: %.1f deg nose up, the paws %.0f mm up (%.0f stretched), the muzzle %.0f, the hips "
               "%.0f; hind shoulders %.2f, knees %.2f, tail %.4f kg cm (%.0f g on the tip); legs %.0f/%.0f; the gather "
-              "%.0f/%.0f at %.1f deg, %.1f mm inside, %.2f kg cm; edge %.1f mm in %s; drop %.1f mm in %s; stop drop %.1f; "
+              "%.0f/%.0f at %.1f deg, %.1f mm inside, %.2f kg cm; edge %.1f mm in %s; drop %.1f mm in %s; "
               "over %.0f ms up, %.0f down; peak %.2f in %s; room %.1f deg (knee %.1f), over backward %.1f past\n",
               (double)st.pitch, (double)st.paw_mm, (double)st.reach_mm, (double)st.nose_mm, (double)st.hip_mm,
               (double)st.sh_kgcm, (double)st.kn_kgcm, (double)st.tail_kgcm, (double)st.tail_g, (double)st.sh,
               (double)st.kn, (double)st.gather_sh, (double)st.gather_kn, (double)st.gather_pitch,
               (double)st.gather_margin, (double)st.gather_kgcm, (double)whole.edge(), whole.edge_where(),
-              (double)whole.drop(), whole.drop_where(), (double)whole.stop_drop(), (double)whole.over_up_s() * 1000,
+              (double)whole.drop(), whole.drop_where(), (double)whole.over_up_s() * 1000,
               (double)whole.over_down_s() * 1000, (double)whole.load_peak(), whole.load_where(), (double)st.room_deg,
               (double)st.room_kn_deg, (double)st.back_deg);
   uint32_t at = 0;  // each frame: its end (the move and the hold, at 1x), the nose up and the most load
@@ -1049,6 +1095,7 @@ int main() {
       CASE(test_the_trim_keeps_the_speed),
       CASE(test_the_odometry),
       CASE(test_the_trot_lands_by_the_sway),
+      CASE(test_the_trot_comes_back_from_its_bound),
       CASE(test_the_sway),
       CASE(test_the_levels_are_honest),
   });

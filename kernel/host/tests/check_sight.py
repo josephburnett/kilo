@@ -16,7 +16,7 @@ from pathlib import Path
 
 import numpy as np
 
-from kilo import camera, pictures
+from kilo import camera, private
 from kilo.core import recording
 from kilo.logs import events, flight, stages
 from kilo.logs.pictures import report, report_text
@@ -69,7 +69,7 @@ assert again["records"]["BLOCKS"] == len(s.of(K.BLOCKS)) >= len(frames) // 15 - 
 assert again["records"]["SIGHT_EXPECTED"] >= len(frames) - 6, again["records"]  # a picture late, and once there are samples
 # where he is: the estimator ran on every picture's tracks, and over the recording alone it makes the same records
 where = again["map"]
-assert where["recorded"] >= len(frames) - 20 and where["again"] == where["recorded"] and where["unlike"] == 0 and where["began"] == "NONE", where
+assert where["recorded"] >= len(frames) - 20 and where["again"] == where["recorded"] and where["unlike"] == 0 and where["began"] == "NO_CARD", where
 assert again["records"]["WHERE"] >= len(frames) - 20, again["records"]
 
 compare("with and without the camera", others(seen), others(blind))
@@ -78,7 +78,9 @@ shed = Counter(e.kind for e in events.sheds(flight.parse_blocks(short)) if e.why
 assert shed["RAW"] and shed["HALF"] and shed["REDUCED"], f"left out for want of room: {dict(shed)}"
 
 with tempfile.TemporaryDirectory() as d:
-    store = pictures.Store(Path(d))
-    kept = pictures.to_repository(seen, store)
-    assert pictures.rebuild(kept, store) == seen and small[0].data(None) not in kept and half[0].data(None) not in kept
+    store = private.Store(Path(d))
+    kept = private.to_repository(seen, store)
+    assert private.rebuild(kept, store) == seen and small[0].data(None) not in kept and half[0].data(None) not in kept
+    gone = private.apart(flight.parse_blocks(kept).rec)
+    assert {"TRACKS", "HALF", "REDUCED"} <= gone.keys() and gone["TRACKS"] == len(s.of(K.TRACKS)) and not flight.parse_blocks(kept).of(K.TRACKS), gone
 print(report_text(report(s)))

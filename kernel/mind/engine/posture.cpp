@@ -289,7 +289,8 @@ bool Trace::step(const BodyModel& m, const Budget& b) {
 // staging, or the posture it goes through) and the search runs again from what it knows: each staging's
 // margin, exact or a bound (a dropped one is followed again only if its bound could now win), and each
 // posture's stagings to it and on from it. So the next best costs the ways through and its judging, not a
-// whole search.
+// whole search. The first best that does not keep change.margin_mm is judged too, and ends the search: it, or one set
+// aside before it, is the least bad.
 
 bool WaySearch::is_for(const Joints& from, const Joints& to) const {
   return job_ != Job::Idle && same(from, from_) && same(to, to_);
@@ -306,6 +307,7 @@ void WaySearch::begin(const Joints& from, uint8_t to_posture, const Joints& to) 
   }
   for (int v = 0; v < kVias; v++) via_known_[v] = via_out_[v] = false;
   way_ = PostureWay();
+  least_is_ = kFine;
   search();
 }
 
@@ -399,7 +401,7 @@ void WaySearch::next_via(const BodyModel& m) {
 // The way through mid_: p0_ to it, then p1 on from it, followed as one (the orientation carried through); it
 // must keep change.tie_mm more than the best.
 void WaySearch::whole_begin(const BodyModel& m, const Plan& p1) {
-  if (p0_.n + p1.n > kMaxStages) {
+  if (p0_.n + p1.n > kMaxStages || p1.n == 0) {  // (none on from it is left)
     vi_++;
     next_via(m);
     return;
@@ -425,7 +427,7 @@ bool WaySearch::run(const BodyModel& m, const Budget& b) {
         judge_asked_ = true;
       }
       if (judge_.plan(b.remaining()) == PlanState::Planning) break;
-      judged(judge_.state() == PlanState::Ready ? &judge_.result() : nullptr);
+      judged(m, judge_.state() == PlanState::Ready ? &judge_.result() : nullptr);
       continue;
     }
     if (job_ == Job::Whole) {
@@ -477,35 +479,45 @@ bool WaySearch::run(const BodyModel& m, const Budget& b) {
   return done();
 }
 
-void WaySearch::finish(const BodyModel& m) {
-  way_.n = best_.n;
-  for (int i = 0; i < best_.n; i++) way_.at[i] = best_.at[i];
-  way_.margin = best_.margin;
-  way_.via = via_;
+void WaySearch::take(const Plan& p, uint8_t via) {
+  way_.n = p.n;
+  for (int i = 0; i < p.n; i++) way_.at[i] = p.at[i];
+  way_.margin = p.margin;
+  way_.via = via;
   char a[84], b[84];
-  way_text(best_.way[0], a, sizeof a);
-  if (via_ != 0) {
-    way_text(best_.way[1], b, sizeof b);
-    format(way_.text, sizeof way_.text, "%s; %s; %s", a, posture_word(via_), b);
+  way_text(p.way[0], a, sizeof a);
+  if (via != 0) {
+    way_text(p.way[1], b, sizeof b);
+    format(way_.text, sizeof way_.text, "%s; %s; %s", a, posture_word(via), b);
   } else {
     format(way_.text, sizeof way_.text, "%s", a);
   }
-  if (best_.n > 0 && best_.margin >= m.change.margin_mm) {
-    job_ = Job::Judge;  // the predictor's verdict before it is taken
-    judge_asked_ = false;
-  } else {
-    job_ = Job::Done;  // no way keeps change.margin_mm (PostureMove says why)
-  }
+  job_ = Job::Done;
 }
 
-void WaySearch::judged(const Prediction* p) {
-  // (no prediction to be had: taken, and the player decides, as for any trick)
-  if (p == nullptr || !p->tips) {
-    job_ = Job::Done;
-    return;
+void WaySearch::finish(const BodyModel& /*m*/) {
+  if (best_.n == 0) {  // every one was set aside
+    way_.least_bad = true;
+    return take(least_, least_via_);
   }
-  if (way_.refused == 0) way_.tip = p->tip;  // the best way's: why, if none holds
-  way_.refused++;
+  job_ = Job::Judge;  // the predictor's verdict before it is taken
+  judge_asked_ = false;
+}
+
+void WaySearch::judged(const BodyModel& m, const Prediction* p) {
+  const bool tips = p != nullptr && p->tips;  // (no prediction to be had: the player decides, as for any trick)
+  const bool inside = best_.margin >= m.change.margin_mm;
+  if (inside && !tips) return take(best_, via_);
+  const uint8_t is = !tips ? kNear : p->tip.model != KILO_COM_SHIFT_NONE ? kTipsOff : kTips;
+  if (least_is_ == kFine || is < least_is_) least_ = best_, least_via_ = via_, least_is_ = is;  // (they come the furthest inside first)
+  if (tips) {
+    if (way_.refused == 0) way_.tip = p->tip;
+    way_.refused++;
+  }
+  if (!inside) {  // no other keeps more
+    way_.least_bad = true;
+    return take(least_, least_via_);
+  }
   if (via_ == 0) out_[best_.way[0]] = true;
   else via_out_[best_vi_] = true;
   search();
@@ -643,17 +655,6 @@ bool PostureMove::build_to(const BodyModel& m, const Joints& from, const Joints&
 
 // The trick of way_ from `from` at the goal's tempo (way_trick), its attitude at the end the model's.
 bool PostureMove::timed(const BodyModel& m, const Joints& from, const Joints& to, const PostureGoal& g) {
-  if (way_.margin < m.change.margin_mm || way_.n == 0) {
-    if (way_.refused > 0) {
-      const size_t n = format(why_buf_, sizeof why_buf_, "every way there that keeps the weight inside tips him (%d); the best: ",
-                              way_.refused);
-      if (n < sizeof why_buf_) tip_text(way_.tip, why_buf_ + n, sizeof why_buf_ - n);
-      why_ = why_buf_;
-    } else {
-      why_ = "no way there keeps the weight inside what carries him";
-    }
-    return false;
-  }
   real tempo = clamp(g.tempo, m.change.tempo_min, m.change.tempo_max);
   way_trick(m, from, way_.at, way_.n, g.posture, tempo, g.rate > 0 ? g.rate : m.change.rate_deg_per_tick, frames_, &trick_);
   Rest end = rest(m, kServos, to);

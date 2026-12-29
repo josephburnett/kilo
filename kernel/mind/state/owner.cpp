@@ -103,8 +103,9 @@ bool Owner::settles(const kilo_rec_turn_t& r) {
 
 Ruling Owner::judge(const Turn& asked, const Reading& reading) const {
   const Ruling by = held(asked, reading);
-  if (by.why == nullptr && asked.has(KILO_TURN_FLAGS_GET_UP) && asked.r.asker == KILO_REQUEST_ASKER_MIND && !started())
-    return {KILO_KEY_REASON_LEFT_LYING, "nobody has moved him since he was switched on: only a person gets him up"};
+  if (by.why != nullptr || !asked.has(KILO_TURN_FLAGS_GET_UP) || asked.r.asker != KILO_REQUEST_ASKER_MIND) return by;
+  if (!started()) return {KILO_KEY_REASON_LEFT_LYING, "nobody has moved him since he was switched on: only a person gets him up"};
+  if (asked.has(KILO_TURN_FLAGS_BY_HAND)) return {KILO_KEY_REASON_LEFT_LYING, "he was turned over by hand and has not fallen: only a person gets him up"};
   return by;
 }
 

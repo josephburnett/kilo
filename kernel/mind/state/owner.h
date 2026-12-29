@@ -35,7 +35,7 @@
 //   - otherwise rank decides (rank(): a person and the guard, then the behaviour's tree, then the alive layer and light
 //     sleep): equal or higher takes the body, lower is refused (HELD). A startle ranks as the tree does, but gives way
 //     to all a person asked, on its way or playing. The get-up he starts by himself takes it from nobody, nor before a
-//     wish on its way, nor before he is started (LEFT_LYING).
+//     wish on its way, nor before he is started, nor where he has not fallen but was turned over by hand (LEFT_LYING both).
 // So who may act does not hang on who asks first in a pass.
 //
 // now() is the ACTIVITY record of it (spec now_activity, enum activity): the holder is the first of flags.

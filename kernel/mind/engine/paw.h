@@ -24,7 +24,7 @@
 #include <stdint.h>
 #include "engine/not_made.h"
 #include "engine/gait.h"
-#include "engine/posture.h"
+#include "engine/three_feet.h"
 #include "planner/model.h"
 #include "tricks/model.h"
 
@@ -43,21 +43,21 @@ struct PawGoal {
 
 class PawWash {
  public:
-  // The trick for the left paw; false (why()) when no lean within the limits keeps the weight
-  // wash_face.margin_mm inside the three feet, or a pose falls outside a joint's limits.
+  // The trick for the left paw; false (why()) when a pose falls outside a joint's limits. Where no lean within the limits
+  // keeps the weight wash_face.margin_mm inside the three feet he leans as far as they let him, and margin() says how near it is.
   bool build(const planner::BodyModel& m, const PawGoal& g);
   const tricks::Trick& trick() const { return trick_; }
   const NotMade& not_made() const { return why_; }
   const char* why() const { return why_.words; }
-  real lean_dx() const { return dx_; }      // the body's shift over its feet, mm forward
-  real lean_roll() const { return roll_; }  // degrees, right side up +
-  real margin() const { return margin_; }   // the least margin with the paw up (and stroking), mm
+  real lean_dx() const { return lean_.dx; }      // the body's shift over its feet, mm forward
+  real lean_roll() const { return lean_.roll; }  // degrees, right side up +
+  real margin() const { return lean_.margin; }   // the least margin with the paw up (and stroking), mm
 
  private:
   tricks::Keyframe frames_[9] = {};
   tricks::Trick trick_ = {};
   NotMade why_;
-  real dx_ = 0, roll_ = 0, margin_ = 0;
+  OverThree lean_;
 };
 
 }  // namespace engine

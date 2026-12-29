@@ -20,8 +20,8 @@ void move_check(const state::Body& body, const CheckAsk& ask, const Predictor& f
     out->refused = KILO_MOVE_CHECK_NO_PREDICTION;
     return;
   }
-  if (p.tips) out->found |= KILO_MOVE_FOUND_TIPS | (p.tip.model > 0 ? KILO_MOVE_FOUND_CORNER : 0);
-  if (p.rocks) out->found |= KILO_MOVE_FOUND_ROCKS;
+  out->found |= p.found();
+  if (p.edge < body.watch.com_uncertain_mm) out->found |= KILO_MOVE_FOUND_EDGE;
   ServoLoad asks;
   asks.add(p.load, (real)tricks::kSpeedUnity / ask.speed_q6);  // (slower holds longer)
   out->load = limits::load(ask.evidence, asks, body.probe_step_s);

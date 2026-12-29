@@ -32,7 +32,7 @@ void BodyState::on_hello(const kilo_hello_t& h, uint64_t now_us) {
   has_hello = true;
   hello_at_us = now_us;
   epoch = h.epoch;
-  proto_ok = h.proto_major == KILO_PROTO_MAJOR && h.proto_minor == KILO_PROTO_MINOR ? 1 : 0;
+  proto_ok = h.proto_major == KILO_PROTO_MAJOR && h.proto_minor == KILO_PROTO_MINOR && h.board_spec == KILO_BOARD_SPEC ? 1 : 0;
 }
 
 void BodyState::reset_session() {

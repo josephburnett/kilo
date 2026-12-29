@@ -444,7 +444,9 @@ class Mind final : public LinkListener,
   bool forward_key(const remote::Key& key) const;
   double head_held(int field) const;  // the SET_HEAD goal's pan (2) or tilt (4) in degrees, 0 when not held
   void startle();
-  void explore(bool on);  // the behaviour's setting: the exploring mode's, or the random mode's
+  // The behaviour's setting: the exploring mode's, or the random mode's. why: what ended the exploring mode besides a key
+  // (enum key_reason: a core of sight's failed).
+  void explore(bool on, uint8_t why = KILO_KEY_REASON_NONE);
   void behaviour_mode(uint8_t asker = state::kNobody);  // the behaviour runner began (who asked) or stopped: told to the request path
   void stats(uint64_t now);
   void lap(const char* what);  // the part of the pass called `what` ends now (watch_)
@@ -550,6 +552,7 @@ class Mind final : public LinkListener,
   uint64_t idle_since_us_ = 0;
   uint32_t idle_keys_ = 0;
   bool lie_spent_ = false;          // this lying spell's automatic get-up is used (tried, refused or stopped, or no fall: maintenance)
+  bool lie_asked_ = false;          // a person has let him up by himself in this lying spell (A5), whether or not he fell
   const char* lie_held_ = nullptr;  // why it waits (logged once a spell, on a change)
   uint32_t auto_rightings_ = 0;     // automatic get-ups started
   void eyes_step();
@@ -582,8 +585,16 @@ class Mind final : public LinkListener,
     void map_saved(bool ok) override;
     File map_file() override { return file_; }
     void map_filed() override { file_ = File::Keep; }
+    // He begins with none: there is no card.
+    void no_card();
+    // Once a pass: what the worker made of the file is known, and one he does not load is set aside.
+    void look();
+    // Forget it: the worker's, and the card's.
+    void forget();
     File file_ = File::Keep;
-    bool asked_ = false;        // the worker has been told how he begins
+    bool asked_ = false;        // the worker has been told how he begins ...
+    bool judged_ = false;       // ... and has said what came of it: nothing goes onto the card before
+    bool forgotten_ = false;    // what is on its way to the card is of a map he has forgotten since
     uint32_t saved_bytes_ = 0;  // the file last put on the card
     uint16_t failed_ = 0;
 
@@ -592,6 +603,7 @@ class Mind final : public LinkListener,
   } map_keeper_{*this};
   bool was_down_ = false;  // limp or in maintenance at the pass before: the map is saved as he goes
   void sight_use(uint8_t by, uint8_t why);
+  void sight_failed(stream::Worker& w, uint8_t part);
   camera::Camera* camera_ = nullptr;
   vision::Worker* vision_ = nullptr;
   map::Worker* map_ = nullptr;
