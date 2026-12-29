@@ -28,7 +28,7 @@ still in it (over the network, the boot he is running) is partial: it carries
 fetch replaces it with all there is by then, and once it has ended, whole.
 
 What is private in a boot (the pictures, and the records its owner's rooms could be drawn from) does not go into the folder, which may be the public
-repository's: each one's size and SHA-256 are there in its place, and its bytes go to the picture store
+repository's: each one's size and SHA-256 are there in its place, and its bytes go to the store
 (kilo.private), from which the recording as Kilo made it can be put together again.
 
 Each file is written under a temporary name and renamed into place,

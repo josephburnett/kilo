@@ -1937,7 +1937,7 @@ fields = [
 [structs.picture_digest]       # 36 B: in place of a picture record's bytes in the repository (picture_flags DIGEST)
 fields = [
   { name = "bytes", type = "u32", unit = "B", note = "how many were there" },
-  { name = "sha256", type = "u8", count = 32, note = "of them: they are in the picture store under it" },
+  { name = "sha256", type = "u8", count = 32, note = "of them: they are in the store (mind/kilo/private.py) under it" },
 ]
 
 [structs.rec_kept_apart]       # 60 B: KEPT_APART, written by the repository's filter (kernel/mind/record/private.h), never by the mind

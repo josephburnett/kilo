@@ -11,7 +11,7 @@ mind's loop is slower for it (the LOOP record: the seconds with stages running a
 against another recording's).
 
 --export writes the pictures as PNG files outside the repository (default ~/kilo-logs/camera/<recording>/): the
-repository's recordings hold only the pictures' digests, so the bytes come from the picture store (kilo.private).
+repository's recordings hold only the pictures' digests, so the bytes come from the store (kilo.private).
 """
 
 from __future__ import annotations

@@ -482,7 +482,7 @@ def test_a_core_of_sights_that_failed_is_counted_and_said():
             t.typed(9 * S, P.WalkRecord.CORE_FAULT, P.RecCoreFault(core=3, kind=int(P.CoreFaultKind.DATA), stage=int(P.Stage.WHERE_NOW), pc=0x8124, at=0xDEAD0000))
         c = card.of_stream(t.stream())
         rows = [h for h in c["health"] if h["what"] == "cores of sight that failed"]
-        assert [(h["count"], h["of"], h["at_us"][0], h["detail"]) for h in rows] == ([] if fmt == 36 else [(1, 2, 9 * S, "3 data in where_now at 0x8124")])
+        assert [(h["count"], h["of"], h["at_us"][0], h["detail"]) for h in rows] == ([] if fmt == 36 else [(1, 2, 9 * S, "3 data in WHERE_NOW at 0x8124")])
         assert fmt == 36 or ("cores of sight that failed: 1 of 2" in card.text(c) and "FAILED" in (said.line(*said.rows(t.stream())[-1][1:]) or ""))
 
 

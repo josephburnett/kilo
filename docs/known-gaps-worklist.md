@@ -2027,7 +2027,7 @@ Where the code is not yet one path, one model and one stream.
       a fetch made after the boot before (`~/kilo-logs/maps/map-after-bN-CRC.kmap`). Two boots with no fetch between them leave
       no backup of the map the second began with; `stages` then counts the records and does not hold them against each other.
     - Why: what cannot be gone over again cannot be tried with other numbers.
-    - To close: the map he loaded recorded with the boot through the pictures' filter (its bytes to the store outside the
+    - To close: the map he loaded recorded with the boot through the filter of what is private (its bytes to the store outside the
       repository, a digest in the repository), or the card keeping the file of each boot's start until it is fetched.
 
 502. **The map on the card has not run on Kilo.**

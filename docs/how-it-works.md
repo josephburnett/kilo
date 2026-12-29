@@ -1136,7 +1136,8 @@ every protection. A turn of its work that lasts longer than `[loops.sight]`
 `hang_ms` counts as one. `CORE_FAULT` says which core, what it was, the stage
 that was running and the instruction, `Kilo::now.sight.failed` holds it, sight goes
 out of use, and what is around him is unknown. Core 0, and core 1 with the
-card, still stop everything: the board then lays him down by itself.
+card, still stop everything: the board then lays him down by itself. None of it
+has been tried on a Pi, and memory a fault has spoilt is not undone (the worklist).
 
 **The back half: the estimator.** It runs on the Pi's fourth core
 (`kernel/mind/map/worker.h`), never on the control loop's, in the same kind of worker as sight's
