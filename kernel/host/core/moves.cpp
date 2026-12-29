@@ -15,6 +15,8 @@
 #include "behaviour/personality.h"
 #include "engine/maker.h"
 #include "engine/move_records.h"
+#include "engine/posture.h"
+#include "learn/held.h"
 #include "recording.h"
 #include "state/kilo.h"
 
@@ -250,6 +252,14 @@ struct Had {
 };
 }  // namespace
 
+// Whether the posture a stop ends in was in that boot what it is today ([[old_postures]]): the way to another is no other's.
+static bool ends_as_then(uint32_t boot, uint8_t posture) {
+  double pitch = 0, roll = 0;
+  planner::real now_pitch = 0, now_roll = 0;
+  return !learn::attitude_in(boot, posture, &pitch, &roll) || !engine::posture_attitude(posture, &now_pitch, &now_roll) ||
+         (pitch == now_pitch && roll == now_roll);
+}
+
 // host.walk_format from which the check says what it expects, and refuses nothing for it: an older one's is of another check.
 constexpr uint32_t kExpects = 34;
 
@@ -333,7 +343,7 @@ extern "C" int kr_moves(const void* h, const kr_evidence* had, const kr_load_row
       const kilo_rec_stop_ways_t w = stop_ways_record(play.run, s);
       const char* d = x == nullptr || memcmp(&f, x, sizeof f) != 0         ? "FORESEEN"
                       : y == nullptr || (r.format() >= kExpects && memcmp(&g, y, sizeof g) != 0) ? "CHECK"
-                      : z != nullptr && memcmp(&w, z, sizeof w) != 0       ? "STOP_WAYS"
+                      : z != nullptr && ends_as_then(r.boot(), t->end_posture) && memcmp(&w, z, sizeof w) != 0 ? "STOP_WAYS"
                                                                            : nullptr;
       o.again = d == nullptr;
       say(o.differs, d);
