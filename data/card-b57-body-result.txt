@@ -1,0 +1,11 @@
+kilo-body-result 1
+outcome: same
+image: build 052de66b size 26508 crc32 cb923384
+error: NONE
+why: the body already runs the card's build
+body before: build 052de66b
+battery: 8335 mV at rest
+mind: build 052de66b, 572 ms after the link came up
+log:
+  0.663 I SD: FAT partition mounted in 538 ms (card 537 ms; the main loop waited)
+  0.677 I boot flash check: the body runs build 052de66b, the card has build 052de66b (26508 bytes): no flash (card read in 551 ms)
