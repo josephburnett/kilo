@@ -1600,7 +1600,7 @@ int main(int argc, char** argv) {
   test_card_decide();
   test_card_flash_boots();
   test_a_board_behind_is_flashed_never_driven(KILO_PROTO_MINOR - 1, KILO_BOARD_SPEC);
-  test_a_board_behind_is_flashed_never_driven(KILO_PROTO_MINOR, ~KILO_BOARD_SPEC);
+  test_a_board_behind_is_flashed_never_driven(KILO_PROTO_MINOR, KILO_BOARD_SPEC ^ 1);
   test_a_board_left_undriven_says_why();
   test_card_flash_refused();
   test_card_flash_failed_not_retried();

@@ -270,10 +270,10 @@ EOF
     recorded silent.blocks <<< 'check(not [f for f in Run(sys.argv[1]).s.frames if f.direction == "rx"], "a silent body was heard")'
     # a body of protocol 1, and one built from another spec: exit 2, refusing to drive
     local other
-    for other in "--proto-major 1" "--board-spec 1"; do
-        pty_run other 2 "$PYTHON" "$HERE/tests/fake_body.py" $other
-        [ "$status" -eq 2 ] || { cat other.mind.log; fail "$other: exit status $status, want 2"; }
-        recorded other.blocks <<'EOF'
+    for other in proto-major board-spec; do
+        pty_run "$other" 2 "$PYTHON" "$HERE/tests/fake_body.py" "--$other" 1
+        [ "$status" -eq 2 ] || { cat "$other.mind.log"; fail "$other: exit status $status, want 2"; }
+        recorded "$other.blocks" <<'EOF'
 r = Run(sys.argv[1])
 own = [s["board_spec"] for s in r.some("START")]
 check(all(1 in (h.proto_major, h.board_spec) and h.board_spec != 0 for h in r.body_sent(P.Hello)) and r.body_sent(P.Hello), "its HELLO")

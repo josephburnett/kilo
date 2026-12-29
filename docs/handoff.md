@@ -21,12 +21,12 @@ done or on the worklist, delete it.
    sends about 0.7 MB a second and stops saving while a laptop reads (the new build does neither), so
    give the fetch no time limit and expect most of an hour. The pictures in a boot do not go into the
    repository: check what the fetch writes into `data/` before committing.
-2. Update Kilo with `kilo update`, after the owner's yes. The body protocol goes from 3.6 to 3.7, so the
+2. Update Kilo with `kilo update`, after the owner's yes. The body protocol goes from 3.8 to 3.9, so the
    board and the Pi change together. The first start flashes the board with dark eyes. If that flash is
    refused or fails he lies limp and dark, and `kilo status` and the card's `body-result.txt` say why. A
    charged pack keeps the flash from being refused.
 3. Read the first start: the board's calibration line and "0 off the spec's default" in the log, HELLO
-   3.7, both builds the same, and his standing pitch and roll against boot 44.
+   3.9, both builds the same, and his standing pitch and roll against boot 54.
 4. The first floor run, with the owner. Tell him before it:
    - in the random mode (A5) he now tries every trick he has, also those he is expected to fall in:
      on something soft, with somebody near;
