@@ -135,6 +135,26 @@ group_min = 3
 proposals = 300
 align_rounds = 6
 
+[model.points]
+corner_min = 40.0
+cell_px = 20
+cells_most = 48
+dark_level = 12
+blur_px = 1.5
+
+[model.follow]
+search_px = 4
+search_new_px = 8
+search_step_px = 2
+match_pct = 70
+refresh_pct = 85
+lost_pictures = 2
+apart_px = 10.0
+merge_px = 3.0
+own_px = 2.0
+hold_ms = 40
+align_rounds = 6
+
 [model.travel]
 walk_ground_frac = 0.76
 trot_ground_frac = 1.0

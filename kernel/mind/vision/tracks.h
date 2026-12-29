@@ -26,6 +26,9 @@ struct Tracks {
   uint8_t begun;       // of them, new in this picture
   uint8_t dropped;     // tracks of the picture before that were not found again
   Track of[kMost];
+  // Bit i (of byte i / 8): `of[i]` is not where the camera's turn alone would have it: it is near and he is passing it,
+  // or it moves by itself. Nothing is marked in a picture the gyro did not say the turn of.
+  uint8_t moved[kMost / 8];
 };
 
 }  // namespace vision

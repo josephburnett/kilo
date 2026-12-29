@@ -41,6 +41,7 @@
 
 #include "proto/kilo_model.h"
 #include "proto/kilo_protocol.h"
+#include "vision/match.h"
 #include "vision/stages.h"
 
 namespace kilo {
@@ -57,7 +58,6 @@ constexpr int kMaxWidth = 2 * kMidW, kMaxHeight = 2 * kMidH;
 constexpr int kCols = int(Numbers<float>().model.camera_motion.cols), kRows = int(Numbers<float>().model.camera_motion.rows);
 constexpr int kSearchPct = int(Numbers<float>().model.camera_motion.search_pct);
 constexpr int kBlocks = kCols * kRows;
-constexpr int kSubPx = 256;    // shifts and places are in 1/256 of a pixel
 constexpr int kSubDeg = 256;   // turns are in 1/256 of a degree
 
 struct Block {
@@ -78,6 +78,18 @@ struct SelfMotionResult {
 };
 // ... those as they are recorded (BLOCKS).
 void record_of(const SelfMotionResult& r, kilo_rec_blocks_t* out);
+
+// What several places of a picture did together: the consensus self_motion's blocks have, for anything measured as they
+// are (follow's tracks). blocks: n of them (kMostShared at most), each with its x, y, dx, dy and the state DIFFERS;
+// those that go with the motion are AGREES after. width: of the picture their pixels are of (80 or 160). False: no
+// two of them go together.
+constexpr int kMostShared = 255;
+struct Shared {
+  int16_t shift_x, shift_y, roll;  // MOTION's
+  uint16_t spread;
+  uint8_t agreeing;
+};
+bool shared_motion(const state::Body& body, Block* blocks, int n, int width, Shared* out);
 
 // The working memory: the caller's, fixed, nothing in it is kept from one call to the next.
 struct SelfMotionWork {

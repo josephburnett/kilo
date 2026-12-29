@@ -312,15 +312,19 @@ $(B)/bench_walks: tests/bench_walks.cpp $(CORE_OBJS)
 # The picture's own motion, a pair of pictures.
 $(B)/bench_self_motion: tests/bench_self_motion.cpp $(CORE_OBJS)
 	$(CXX) $(CXXFLAGS) $< $(CORE_OBJS) -o $@
+# Points and follow, a picture.
+$(B)/bench_points: tests/bench_points.cpp $(CORE_OBJS)
+	$(CXX) $(CXXFLAGS) $< $(CORE_OBJS) -o $@
 # The checks of his sources against each other.
 $(B)/bench_cross: tests/bench_cross.cpp $(CORE_OBJS)
 	$(CXX) $(CXXFLAGS) $< $(CORE_OBJS) -o $@
-benches: $(B)/bench_cross $(B)/bench_engine $(B)/bench_noise $(B)/bench_walks $(B)/bench_self_motion
+benches: $(B)/bench_cross $(B)/bench_engine $(B)/bench_noise $(B)/bench_walks $(B)/bench_self_motion $(B)/bench_points
 bench: benches
 	$(B)/bench_engine
 	$(B)/bench_noise
 	$(B)/bench_walks
 	$(B)/bench_self_motion
+	$(B)/bench_points
 	$(B)/bench_cross
 
 # ---- freestanding check -----------------------------------------------------

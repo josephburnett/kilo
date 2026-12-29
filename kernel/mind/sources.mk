@@ -114,6 +114,9 @@ MIND_SRCS += \
 MIND_SRCS += \
 	mind/vision/stages.cpp \
 	mind/vision/self_motion.cpp \
+	mind/vision/points.cpp \
+	mind/vision/follow.cpp \
+	mind/state/view.cpp \
 	mind/vision/worker.cpp
 
 # The flight recorder (record/): every frame, log line, walk and trick in RAM, the card saver (its saves run

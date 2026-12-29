@@ -1544,6 +1544,17 @@ UNLIKE = 0x04                  # TELEMETRY's rates were not the raw sample's of 
 [flags.sight_flags]            # rec_sight_residual.flags
 SCALE = 0x01                   # x and y are said: the lens's scale is in the model
 
+[flags.tracks_flags]           # rec_tracks_residual.flags
+TURN = 0x01                    # the gyro and the head said how the camera turned: turn_x, turn_y and moved are said
+MOTION = 0x02                  # x, y and roll are said: the tracks share a motion and the MOTION can be used
+BY_MOTION = 0x04               # the gyro did not say the turn: the tracks were looked for where the MOTION has them
+
+[enums.tracks_say]             # rec_tracks.say (kernel/mind/vision/tracks.h TracksSay)
+OK = 0
+BLURRED = 1                    # his own turning smeared the picture: no points are taken from it, no track is looked for
+DARK = 2                       # too dark to hold points
+NO_PICTURE = 3                 # there was no working picture
+
 [enums.pi_power_event]         # rec_pi_power.event
 FIRST = 0                      # the first read of the flags
 NOW = 1                        # a flag is set now (under-voltage, throttled, the soft temperature limit)
@@ -3125,6 +3136,37 @@ fields = [
   { name = "y", type = "i16", unit = "px/256" },
   { name = "roll", type = "i16", unit = "deg/256" },
   { name = "flags", type = "u8", flags = "sight_flags" },
+]
+
+[structs.rec_tracks]           # 1308 B: TRACKS, a track's values under one index (kernel/mind/vision/tracks.h Tracks), the oldest track first
+fields = [
+  { name = "seq", type = "u32", note = "the frame of the picture (FRAME)" },
+  { name = "say", type = "u8", enum = "tracks_say", note = "why there are none, or fewer" },
+  { name = "n", type = "u8", note = "tracks seen in this picture: the first n of each list" },
+  { name = "begun", type = "u8", note = "of them, new in this picture" },
+  { name = "dropped", type = "u8", note = "tracks of the picture before that were not seen in this one" },
+  { name = "id", type = "u16", count = 160, note = "the track's number: the same point keeps it from picture to picture" },
+  { name = "x", type = "u16", count = 160, unit = "px/16", note = "where it is in the working picture, from its top left corner" },
+  { name = "y", type = "u16", count = 160, unit = "px/16" },
+  { name = "age", type = "u8", count = 160, unit = "pictures", note = "it has been followed over, held at 255" },
+  { name = "match", type = "u8", count = 160, note = "how alike the patch there is to the track's look: 255 the same" },
+  { name = "moved", type = "u8", count = 20, note = "bit i of byte i / 8: track i is not where the camera's turn alone has it" },
+]
+
+[structs.rec_tracks_residual]  # 20 B: TRACKS_RESIDUAL: what the tracks did together less the picture's own motion (MOTION), and less the camera's turn
+texts = []
+fields = [
+  { name = "seq", type = "u32", note = "the later picture (TRACKS, MOTION)" },
+  { name = "x", type = "i16", unit = "px/256", note = "of the reduced picture, as MOTION's: the tracks' shared shift less its shift (flags MOTION)" },
+  { name = "y", type = "i16", unit = "px/256" },
+  { name = "roll", type = "i16", unit = "deg/256" },
+  { name = "turn_x", type = "i16", unit = "px/256", note = "of the working picture: where the tracks are less where the gyro, the head and the lens have them, the mean over those not marked (flags TURN)" },
+  { name = "turn_y", type = "i16", unit = "px/256" },
+  { name = "spread", type = "u16", unit = "px/256", note = "of the reduced picture: rms distance of the agreeing tracks from their shared motion" },
+  { name = "tracks", type = "u8", note = "tracks seen in this picture and the one before" },
+  { name = "agreeing", type = "u8", note = "of them, those that move together" },
+  { name = "moved", type = "u8", note = "tracks marked: not where the camera's turn alone has them" },
+  { name = "flags", type = "u8", flags = "tracks_flags" },
 ]
 
 [structs.rec_pi_power]         # 13 B: PI_POWER
