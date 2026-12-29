@@ -6,6 +6,11 @@
 namespace kilo {
 namespace state {
 
+namespace {
+Around nothing;  // (all 0: no room in the image)
+}
+const Around& kNothingAround = nothing;
+
 kilo_now_posture_t posture_now(const Now& now) {
   const Asked& a = now.asked.now();
   const Sensed& s = now.sensed;

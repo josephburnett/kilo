@@ -104,6 +104,7 @@ MIND_SRCS += \
 	mind/state/asked.cpp \
 	mind/state/kilo.cpp \
 	mind/state/sensed.cpp \
+	mind/state/view.cpp \
 	mind/state/pose.cpp \
 	mind/state/board_head.cpp \
 	mind/state/owner.cpp \

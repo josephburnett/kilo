@@ -1915,14 +1915,32 @@ damping_g_s = 15000.0
 
 # The ultrasonic sensor in the head (the distance guard, kernel/mind/guard):
 # its height above the floor standing (taken a little low), and the beam's
-# downward tilt past which the floor is in view.
+# downward tilt past which the floor is in view. Where its front is from the neck (ahead, left, up: the head's own frame,
+# state/view.h), and how far off its axis it still hears an echo.
 [model.sensor]
 ultrasonic_height_mm = 80
 ultrasonic_floor_tilt_deg = 12
+ultrasonic_place_mm = [38.0, 0.0, -19.0]
+ultrasonic_cone_deg = 15.0
 
-# Where his own face is in his picture: its lower left corner, below a straight edge from the left side to the
-# bottom. Nothing of the room is seen there.
+# The camera (state/view.h): what its lens does with a ray, where it sits in the head, and where his own face is in his picture.
+#   focal            the lens's length as a share of the picture's width: how large a thing is in the picture. The same for the
+#                    raw picture, the working one and the reduced one
+#   centre           where the lens's axis meets the picture, as shares of its width and height
+#   distortion       how much further from the centre than a straight lens a ray lands: 1 + k1 r^2 + k2 r^4, r its distance from
+#                    the axis as a share of its length along it
+#   place_mm         the lens from the neck: ahead, left, up (the owner: it looks through the gap at his right ear)
+#   turned_deg       how it is turned in the head: to the left, up, its right side up
+#   rows_ms          from its first row's light to its last row's: the rows are read one after another
+#   hidden_*         his face: the lower left corner, below a straight edge from the left side to the bottom. Nothing of the
+#                    room is seen there
 [model.camera]
+focal = 1.0045
+centre = [0.5, 0.5]
+distortion = [0.0, 0.0]
+place_mm = [15.0, -18.0, 45.0]
+turned_deg = [0.0, 0.0, 0.0]
+rows_ms = 15.24
 hidden_left_pct = 40
 hidden_bottom_pct = 42
 
@@ -2044,12 +2062,10 @@ lag = "NONE: it is asked once a second, and keeps what came between (the since-b
 [sources.camera]
 against = "the gyro and the head's keys"
 noise_ms = 0.001
-lens_px_per_deg = 0.0          # of the reduced picture ([loops.sight] picture_bin 8: 80 x 60)
 lag_ms = 0.0
 [sources.camera.says]
-offset = "UNMEASURED: how it sits in the head: what is left of the picture's turn when he pans, once the lens is known"
+offset = "UNMEASURED: how it sits in the head (model.camera place_mm, turned_deg): what is left of the picture's turn when he pans"
 noise = "MEASURED: from one frame's time to the next, 61.704 ms: b44 and b45, 5500 frames; the lines of one frame are read one after another over most of that"
-lens = "UNMEASURED: b44 and b45 have no MOTION and their pictures are not on every machine: the first boot that records MOTION with the head panned gives it (kilo.logs.sources, picture x: scale)"
 lag = "UNMEASURED: the same boot (kilo.logs.sources, picture roll and x: lag)"
 exposure_lag = "UNMEASURED: how many frames after EXPOSURE a picture is the first exposed so: the pictures' brightness against EXPOSURE in that boot"
 
@@ -2122,6 +2138,14 @@ lower_leg_at = ["...its centre this share of the way from knee to foot", "", "CH
 "contact.damping_g_s" = ["...and its damping", "g/s", "CHOSEN: about half of critical; to measure it: a foot dragged with a spring scale; a drop on one foot recorded (item 68)"]
 "sensor.ultrasonic_height_mm" = ["the distance sensor above the floor, standing", "mm", "CHOSEN: estimate (taken a little low); to measure it: a ruler from the floor to the sensor; the tilt at which the reading becomes the floor's (item 6)"]
 "sensor.ultrasonic_floor_tilt_deg" = ["looking down more than this, the sensor sees the floor", "deg", "CHOSEN: estimate; to measure it: a ruler from the floor to the sensor; the tilt at which the reading becomes the floor's (item 6)"]
+"sensor.ultrasonic_place_mm" = ["the distance sensor's front from the neck: ahead, left, up", "mm", "CHOSEN: as far ahead as the outline's nose, which the walks at a wall are read with (learn/wall.cpp), level with the shoulder axles (88 mm up as he stands, where ultrasonic_height_mm has 80, taken low); to measure it: a ruler from the neck to the sensor (item 455)"]
+"sensor.ultrasonic_cone_deg" = ["how far off its axis the sensor still hears an echo", "deg", "CHOSEN: the usual reach of its kind; to measure it: a box moved into the beam from the side at a known distance until it reads (item 455)"]
+"camera.focal" = ["the lens's length, as a share of the picture's width", "", "GIVEN: 3.60 mm (its maker) over 640 pixels of 5.6 um, four of the sensor's (its driver's mode): 52.9 deg across; to be measured: item 72"]
+"camera.centre" = ["where the lens's axis meets the picture: shares of its width and height", "", "CHOSEN: the middle; to measure it: what landmarks miss by over the picture, a head move seen at its edges (item 72)"]
+"camera.distortion" = ["how far past a straight lens a ray lands: k1 of r^2, k2 of r^4", "", "CHOSEN: none; to measure it: what landmarks miss by towards the picture's corners (item 72)"]
+"camera.place_mm" = ["the lens from the neck: ahead, left, up", "mm", "CHOSEN: beside his right ear, where the owner says it looks out; to measure it: a ruler from the neck to the lens; near landmarks as he pans (item 72)"]
+"camera.turned_deg" = ["how the camera is turned in the head: to the left, up, its right side up", "deg", "CHOSEN: straight; to measure it: which way the picture goes when he pans and tilts, and a level edge while he stands level (item 72)"]
+"camera.rows_ms" = ["from the light of the picture's first row to its last row's", "ms", "GIVEN: 480 rows of 31.749 us, the line's time the sensor says (EXPOSURE line_ns, b44 to b54)"]
 "camera.hidden_left_pct" = ["his face hides the picture's left side from the bottom up to this share of its height", "%", "MEASURED: on 998 pairs of his own reduced pictures of boot 44 in which the rest moved, the blurred edge (about 2 of 60 rows) counted as face"]
 "camera.hidden_bottom_pct" = ["... and its bottom from the left to this share of its width", "%", "MEASURED: as hidden_left_pct; the blurred edge is about 6 of 80 columns"]
 "camera_motion.cols" = ["the grid of blocks the picture is matched in: across", "", "CHOSEN: a block is 10 px of an 80 x 60 picture, 20 of a 160 x 120 one; to measure it: kilo.logs stages --set over recorded walks and head moves, against the gyro (item 73)"]

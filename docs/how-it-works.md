@@ -1140,6 +1140,24 @@ then against recordings. Nothing sight believes moves him until its
 residuals over recordings say it can be trusted, and what it then may ask
 for goes through the same check as any other request.
 
+The made scenes (`kernel/host/made_run.h`, `made_scene.h`) are ground truth, not
+a likeness. What Kilo does in one is planned by the walk's own solver, with
+the sway the model gives it and the head as the board's own rules move it, so
+where he is at every moment is known exactly; the gyro's samples, the attitude,
+the keys and the distance sensor's echoes are made from that. The room is flat
+faces with a pattern of random patches. A ray for every pixel of the sensor
+goes out from where the lens is and through what it does to it, and a pixel is
+the pattern's mean over the patch it sees, so the frame is the sensor's own
+format with every edge in its place to a small part of a pixel, and any place
+in a picture can be asked for the point of the room it shows, and any point of
+the room for its place in any picture, or what hides it. Blur, noise, the rows
+read one after another, a gyro that drifts and steps that carry him less than
+they should are options, each a number. The mind's own check of the picture
+against the gyro and the head agrees with them, which proves the two halves of
+the scene against each other. Where the camera is, given where he is and his
+joints, is one function for the scenes, the estimator and the checks
+(`kernel/mind/state/view.h`).
+
 ## Rules that constrain changes
 
 - Plan every move on the one model. No special-case constants.
