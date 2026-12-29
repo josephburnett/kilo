@@ -62,6 +62,7 @@ struct Run {
   std::vector<kilo_rec_keyframe_t> keyframes;
   std::vector<kilo_rec_landmark_t> landmarks;
   std::vector<kilo_rec_found_t> found;
+  std::vector<kilo_rec_moving_t> moving;
   std::vector<kilo_rec_map_adjusted_t> adjusted_records;
   std::vector<double> error_mm, error_deg;        // at each picture
 };
@@ -90,6 +91,7 @@ inline void run(made::Maker& mk, const Ask& ask, Run* r) {
     if (t.heading) r->headings.push_back(t.h);
     if (t.range) r->ranges.push_back(t.r);
     if (t.found) r->found.push_back(t.f);
+    for (int k = 0; k < t.movings; k++) r->moving.push_back(t.moving[k]);
     if (t.adjusted) r->adjusted_records.push_back(t.a), r->adjusts++;
     for (int k = 0; k < t.keys; k++) r->keyframes.push_back(t.key[k]);
     for (int k = 0; k < t.landmarks; k++) r->landmarks.push_back(t.landmark[k]);
@@ -147,7 +149,13 @@ inline void run(made::Maker& mk, const Ask& ask, Run* r) {
   r->landmark_covered = off.empty() ? 1 : (double)within / off.size();
 }
 
+inline double wide_of(const Run& r) {  // SEEN_RESIDUAL's wide over a run, each picture by what it rests on
+  double num = 0, den = 0;
+  for (const auto& s : r.seen) num += s.wide / 1e4 * s.wide_px2, den += s.wide_px2;
+  return den > 0 ? num / den : 0;
+}
 inline void print(const char* name, const Run& r) {
+  std::printf("wide %+.4f ", wide_of(r));
   std::printf("%-22s place rms %6.1f worst %6.1f end %6.1f mm (sd %6.1f) covered %3.0f%% | heading rms %5.2f worst %5.2f end %5.2f deg covered %3.0f%% | "
               "landmarks %3d off %4.1f%% covered %3.0f%% | keys %2d adjusts %2d lost %3d finds %d | share %.3f +-%.3f drift %+.3f | seen %.2f px\n",
               name, r.place_rms, r.place_worst, r.place_end, r.sd_end, r.place_covered * 100, r.heading_rms, r.heading_worst, r.heading_end,

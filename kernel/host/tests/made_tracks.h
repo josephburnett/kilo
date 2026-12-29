@@ -23,6 +23,7 @@ using namespace kilo;
 struct Point {
   float p[3];
   float n[3];  // which way its face looks: it is seen from that side only
+  bool gone = false;  // taken away
 };
 
 // Where he truly is at a picture, and how he holds himself.
@@ -77,6 +78,7 @@ struct Maker {
   map::Lens lens;        // the true one
   map::Mount mount;      // how the camera truly sits
   std::function<Truth(int)> path;
+  std::function<void(int, Room&)> moved;  // what moves in the room before picture i, if anything does
   double hz = 15;
   double share = 0.75;          // of his feet's push he truly goes
   double slip = 0.03;           // each picture's push is off by this share of itself (one deviation)
@@ -112,6 +114,7 @@ struct Maker {
   const map::Seen& next(int i, const map::Mount& believed) {
     before = truth;
     truth = path(i);
+    if (moved) moved(i, room);
     const map::Camera cam = map::camera_at(truth.x, truth.y, truth.th, view(mount, truth), 1);
     // which points are in the picture
     std::vector<std::pair<float, float>> at(room.points.size(), {-1, -1});
@@ -120,6 +123,7 @@ struct Maker {
       const Point& p = room.points[k];
       float rel[3], pc[3], u, v;
       float facing = 0;
+      if (p.gone) continue;
       for (int c = 0; c < 3; c++) rel[c] = p.p[c] - cam.t[c], facing += rel[c] * p.n[c];
       map::mul_t(cam.R, rel, pc);
       if (facing >= 0 || pc[2] < 80 || !lens.project(pc, &u, &v)) continue;

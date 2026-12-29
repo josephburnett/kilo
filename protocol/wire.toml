@@ -1017,6 +1017,7 @@ RANGE_MAP_RESIDUAL = 204       # rec_range_map_residual: the distance sensor's r
 KEYFRAME = 205                 # rec_keyframe: a keyframe taken, moved by the adjustment or forgotten
 LANDMARK = 206                 # rec_landmark: a landmark placed, moved or forgotten
 FOUND = 207                    # rec_found: he found himself again by a keyframe's looks: where he held himself to be, and where he is
+MOVING = 209                   # rec_moving: a track set aside: it lands where no motion of his own puts its landmark, so it moves by itself, or was matched wrongly
 MAP_ADJUSTED = 208             # rec_map_adjusted: the last keyframes and their landmarks adjusted together: what it left, and how far it moved them
 SETTLED = 225                  # rec_settled: the wait for the attitude after a start of the motion sensor began, or is over, and how; or the sensor has failed
 SILENCE = 230                  # rec_silence: the board heard nothing of the mind for longer than it waits before it stops him
@@ -2485,8 +2486,8 @@ fields = [
   { name = "rms", type = "u16", unit = "px/256", note = "of those that held, after his place was corrected" },
   { name = "x", type = "i16", unit = "px/256", note = "their mean: to the right" },
   { name = "y", type = "i16", unit = "px/256", note = "down" },
-  { name = "wide", type = "i16", unit = "0.0001", note = "how much further from where each was first seen they landed than they should: the lens's focal length is that share too short" },
-  { name = "wide_px2", type = "u32", unit = "px^2", note = "what that rests on: the squares of how far they had gone, added up" },
+  { name = "wide", type = "i16", unit = "0.0001", note = "how much further the tracks went since the picture before than the camera's turn alone takes them (the gyro's and the head's), as a share of that: while he only turns, the lens's focal length is that share longer than the model's" },
+  { name = "wide_px2", type = "u32", unit = "px^2", note = "what that rests on: the squares of how far the turn takes them, added up" },
   { name = "roll", type = "i16", unit = "deg/256", note = "how far they landed turned about the picture's centre, clockwise" },
   { name = "before", type = "u16", unit = "px/256", note = "rms before the correction: the prediction's own miss" },
 ]
@@ -2580,6 +2581,19 @@ fields = [
   { name = "y", type = "i32", unit = "0.1 mm" },
   { name = "heading", type = "i16", unit = "0.01 deg" },
   { name = "lost", type = "u8", note = "1: he was lost; 0: he came back to a place he knew" },
+]
+
+[structs.rec_moving]           # 15 B: MOVING, when a track is set aside; TRACKS says where it goes from then on
+record = "MOVING"
+texts = []
+fields = [
+  { name = "frame", type = "u32" },
+  { name = "track", type = "u16", note = "the track (TRACKS): no landmark is begun from it again" },
+  { name = "landmark", type = "u16", note = "the landmark it was, forgotten with this (rec_landmark.id)" },
+  { name = "u", type = "u16", unit = "px/16", note = "where the track is in the picture" },
+  { name = "v", type = "u16", unit = "px/16" },
+  { name = "miss", type = "u16", unit = "px/16", note = "how far that is from where the landmark should land" },
+  { name = "placed", type = "u8", note = "1: the landmark's distance was known: it stood still before; 0: it never settled" },
 ]
 
 [structs.rec_map_adjusted]     # 16 B: MAP_ADJUSTED

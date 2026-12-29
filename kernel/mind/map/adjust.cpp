@@ -185,14 +185,127 @@ bool bundle(const ModelNumbers& n, const Lens& lens, const Estimate& e, AdjustWo
   return true;
 }
 
+// Himself found again: the looks of the picture's tracks against the looks of the landmarks he does not follow.
+bool find(const ModelNumbers& n, const Lens& lens, const Estimate& e, Adjusted* out) {
+  const auto& k = n.loops.map;
+  if (!e.last_looks || !e.last_level || e.last_n < k.found_min) return false;
+  // the keyframes tried: the nearest to where he holds himself to be
+  int tried[kKeys], tries = 0;
+  bool is_tried[kKeys] = {};
+  for (int round = 0; round < k.found_keys && round < kKeys; round++) {
+    int best = kNone;
+    double least = 0;
+    for (int i = 0; i < kKeys; i++) {
+      if (!e.key[i].used || is_tried[i]) continue;
+      const double far = (e.key[i].x - e.x) * (e.key[i].x - e.x) + (e.key[i].y - e.y) * (e.key[i].y - e.y);
+      if (best == kNone || far < least) best = i, least = far;
+    }
+    if (best == kNone) break;
+    is_tried[best] = true, tried[tries++] = best;
+  }
+  // each track's landmark by its look: the most alike, when clearly more alike than the next
+  struct Pair {
+    uint8_t at;
+    int16_t slot;
+  } pair[kSeen];
+  int pairs = 0, of_key[kKeys] = {};
+  for (int i = 0; i < e.last_n; i++) {
+    // (one that holds on to a landmark of those keyframes already is not looked for)
+    if (e.last[i].slot != kNone && e.landmark[e.last[i].slot].placed() && is_tried[e.landmark[e.last[i].slot].key]) continue;
+    int best = kNone, least = 257, next = 257;
+    for (int j = 0; j < kLandmarks; j++) {
+      const Landmark& l = e.landmark[j];
+      if (!l.placed() || l.track != kNoTrack || !(l.flags & Landmark::kLook) || !is_tried[l.key]) continue;
+      const int bits = unlike(l.look, e.last_look[i]);
+      if (bits < least) next = least, least = bits, best = j;
+      else if (bits < next) next = bits;
+    }
+    if (best == kNone || least > k.look_bits || next - least < k.look_lead_bits) continue;
+    pair[pairs++] = {(uint8_t)i, (int16_t)best}, of_key[e.landmark[best].key]++;
+  }
+  if (pairs < k.found_min) return false;
+  int most = tried[0];
+  for (int i = 0; i < tries; i++)
+    if (of_key[tried[i]] > of_key[most]) most = tried[i];
+  Camera cams[kKeys];
+  for (int i = 0; i < kKeys; i++)
+    if (e.key[i].used) cams[i] = camera_at(e.key[i].x, e.key[i].y, e.key[i].th, e.key[i].view, e.scale);
+  // one place of his that puts them where the tracks are: looked for from where he holds himself to be, and from
+  // where that keyframe was taken
+  const double starts[2][3] = {{e.x, e.y, e.th}, {e.key[most].x, e.key[most].y, e.key[most].th}};
+  const double noise = k.seen_px * k.seen_px, gate = k.gate_sd * k.gate_sd;
+  int best_in = 0;
+  double best[3] = {}, best_P[9] = {};
+  for (int st = 0; st < 2; st++) {
+    double x = starts[st][0], y = starts[st][1], th = starts[st][2], H[9];
+    int in = 0;
+    for (int round = 0; round < 10; round++) {
+      const Camera cam = camera_at(x, y, th, e.last_view, e.scale);
+      double b[3] = {0, 0, 0};
+      for (int i = 0; i < 9; i++) H[i] = i % 4 == 0 ? 1e-9 : 0;
+      in = 0;
+      for (int p = 0; p < pairs; p++) {
+        const Landmark& l = e.landmark[pair[p].slot];
+        float u, v, Jc[2][3], Jr[2];
+        if (!landing(lens, cams[l.key], cam, l.m, l.rho, &u, &v, Jc, nullptr, Jr)) continue;
+        const double ru = e.last[pair[p].at].u - u, rv = e.last[pair[p].at].v - v;
+        const double sd2 = noise + l.var * (Jr[0] * Jr[0] + Jr[1] * Jr[1]), off = (ru * ru + rv * rv) / sd2;
+        in += off <= gate;
+        // (far from the answer nearly all miss: each counts for less the further off, none for nothing)
+        const double wt = 1 / (sd2 * (1 + off / gate));
+        for (int a = 0; a < 3; a++) {
+          b[a] += wt * (Jc[0][a] * ru + Jc[1][a] * rv);
+          for (int c = 0; c < 3; c++) H[a * 3 + c] += wt * (Jc[0][a] * Jc[0][c] + Jc[1][a] * Jc[1][c]);
+        }
+      }
+      double L[9];
+      for (int i = 0; i < 9; i++) L[i] = H[i];
+      if (!factor(L, 3)) break;
+      solve(L, 3, b);
+      x += b[0], y += b[1], th = wrapped(th + b[2]);
+    }
+    if (in > best_in && invert(H, 3)) {
+      best_in = in, best[0] = x, best[1] = y, best[2] = th;
+      for (int i = 0; i < 9; i++) best_P[i] = H[i];
+    }
+  }
+  if (best_in < k.found_min) return false;
+  // Where he held himself to be, to within what the two can be apart: those landmarks are only followed again. Else he
+  // is somewhere else than he held, which is believed when he is lost, or when more landmarks say so than hold now.
+  double cov[3][3], x_mm, y_mm;
+  e.world(&x_mm, &y_mm, cov);
+  const double dx = best[0] - e.x, dy = best[1] - e.y, dth = wrapped(best[2] - e.th);
+  const double far2 = k.gate_sd * k.gate_sd * (e.P[0][0] + e.P[1][1] + best_P[0] + best_P[4] + k.key_place_mm * k.key_place_mm / (e.scale * e.scale));
+  const double turn2 = k.gate_sd * k.gate_sd * (e.P[2][2] + best_P[8] + e.view_var);
+  out->again = !e.lost && dx * dx + dy * dy <= far2 && dth * dth <= turn2;
+  if (!out->again && !e.lost && best_in <= e.last_placed) return false;
+  out->found = !out->again, out->found_frame = e.frame;
+  out->x = best[0], out->y = best[1], out->th = best[2];
+  for (int i = 0; i < 3; i++)
+    for (int j = 0; j < 3; j++) out->P[i][j] = best_P[i * 3 + j] * (pairs > k.seen_like ? (double)pairs / k.seen_like : 1);
+  out->key_slot = (uint8_t)most, out->alike = (uint8_t)pairs, out->held = (uint8_t)best_in, out->binds = 0;
+  const Camera cam = camera_at(best[0], best[1], best[2], e.last_view, e.scale);
+  for (int p = 0; p < pairs; p++) {
+    const Landmark& l = e.landmark[pair[p].slot];
+    float u, v, Jr[2];
+    if (!landing(lens, cams[l.key], cam, l.m, l.rho, &u, &v, nullptr, nullptr, Jr)) continue;
+    const double ru = e.last[pair[p].at].u - u, rv = e.last[pair[p].at].v - v;
+    if (ru * ru + rv * rv > gate * (noise + l.var * (Jr[0] * Jr[0] + Jr[1] * Jr[1]))) continue;
+    out->bind[out->binds++] = {e.last[pair[p].at].track, (uint16_t)pair[p].slot, l.id};
+  }
+  return true;
+}
+
 }  // namespace
 
 bool adjust(const ModelNumbers& n, const Lens& lens, const Estimate& e, AdjustWork* work, Adjusted* out) {
-  if (!e.key_new) return false;
-  out->adjusted = out->found = false;
-  if (!bundle(n, lens, e, work, out)) return false;
-  out->serial++;
-  return true;
+  if (!e.key_new && !e.lost) return false;
+  out->adjusted = out->found = out->again = false;
+  bool any = false;
+  if (e.key_new) any = bundle(n, lens, e, work, out);
+  any = find(n, lens, e, out) || any;
+  if (any) out->serial++;
+  return any;
 }
 
 }  // namespace map

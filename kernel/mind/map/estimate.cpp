@@ -18,7 +18,7 @@ int32_t s32(double v) { return (int32_t)clamped(v, -2147483647.0, 2147483647.0);
 uint8_t u8(double v) { return (uint8_t)clamped(v, 0, 255); }
 
 constexpr float kRhoLeast = 1e-6f;  // a landmark is no further than a kilometre: its inverse distance stays positive
-constexpr int kHash = 1024;         // more than twice the landmarks
+constexpr int kHash = 4096;         // more than twice the landmarks
 constexpr float kUnknown = 1e4f;    // a distance not known is taken to be unsure by a hundred times itself
 
 // Which landmark each track is, for one picture.
@@ -319,6 +319,19 @@ void take_in(const Adjusted& a, Estimate* e) {
     }
     e->told.adjusted = true, e->told.a = a.record;
   }
+  if (a.again) {  // landmarks he had lost sight of, where they should be: followed again, nothing else changes
+    for (int i = 0; i < a.binds; i++) {
+      const Adjusted::Bind& b = a.bind[i];
+      Landmark& l = e->landmark[b.slot];
+      if (!l.used() || l.id != b.id || l.track != kNoTrack) continue;
+      bool free = true;
+      for (int j = 0; j < kLandmarks && free; j++) free = !(e->landmark[j].used() && e->landmark[j].track == b.track && e->landmark[j].placed());
+      if (!free) continue;
+      for (int j = 0; j < kLandmarks; j++)
+        if (e->landmark[j].used() && e->landmark[j].track == b.track) forget_landmark(e, j);
+      l.track = b.track, l.stray = 0, l.gone = 0;
+    }
+  }
   if (a.found && e->key[a.key_slot].used) {
     kilo_rec_found_t& f = e->told.f;
     f = {};
@@ -342,7 +355,18 @@ void take_in(const Adjusted& a, Estimate* e) {
         if (young.placed()) young.track = kNoTrack;
         else forget_landmark(e, j);
       }
-      l.track = b.track, l.stray = 0;
+      l.track = b.track, l.stray = 0, l.gone = 0;
+    }
+    // What else he follows hangs on where he held himself to be, not on where he is: it is let go (a landmark
+    // never placed is forgotten), and begun again, or found again, from here.
+    for (int j = 0; j < kLandmarks; j++) {
+      Landmark& l = e->landmark[j];
+      if (!l.used() || l.track == kNoTrack) continue;
+      bool bound = false;
+      for (int i = 0; i < a.binds && !bound; i++) bound = a.bind[i].slot == j && a.bind[i].id == l.id;
+      if (bound) continue;
+      l.track = kNoTrack;
+      if (!l.placed()) forget_landmark(e, j);
     }
     e->ref = a.key_slot;
     e->lost = false, e->unheld = 0;
@@ -432,9 +456,11 @@ void take_key(const ModelNumbers& n, const Lens& lens, const Seen& s, const Came
   key.used = true, key.id = e->next_key++, key.frame = s.frame, key.time_s = e->time_s;
   key.x = e->x, key.y = e->y, key.th = e->th, key.view = s.view;
   in_world(*e, key.C);
-  // as he saw from here, so its landmarks lie: the attitude's error then stays in them
+  // as he saw from here, so its landmarks lie: the attitude's error then stays in them, and so does what he was off
+  // the keyframe he hung on (key_place_mm)
   key.C[2][2] += n.sources.gyro.gravity_noise_deg * n.sources.gyro.gravity_noise_deg * kRad * kRad;
   // ... and, taken in a turn, what the gyro's drift may have turned him since the last one: sight does not show it then
+  key.C[0][0] += k.key_place_mm * k.key_place_mm / (e->scale * e->scale), key.C[1][1] += k.key_place_mm * k.key_place_mm / (e->scale * e->scale);
   // (the same drift in every stretch: the deviations add up, not their squares)
   if (e->stretch.turned) key.C[2][2] = (d_sqrt(key.C[2][2]) + e->stretch.drifted) * (d_sqrt(key.C[2][2]) + e->stretch.drifted);
   key.came = Key::Came();
@@ -448,9 +474,32 @@ void take_key(const ModelNumbers& n, const Lens& lens, const Seen& s, const Came
   for (int i = 0; i < helds; i++)
     if (held[i].in) key.obs[key.n++] = {(uint16_t)held[i].slot, e->landmark[held[i].slot].id, held[i].u, held[i].v};
   const vision::Tracks& t = *s.tracks;
+  // A placed landmark he does not follow, which should be in this picture: with a track near where it should land
+  // that looks like it, it is still there (the slow side makes the two one again: map/adjust.h). One not there
+  // from gone_keys keyframes in a row is forgotten: nothing in the map is for ever. (Without looks nothing can be
+  // said to be missing.)
+  bool taken[kSeen] = {};
+  for (int i = 0; i < kLandmarks && s.looks != nullptr && !e->lost; i++) {
+    Landmark& l = e->landmark[i];
+    if (!l.placed() || l.track != kNoTrack || !(l.flags & Landmark::kLook) || l.key == slot) continue;
+    float u, v;
+    const Camera a = camera_at(e->key[l.key].x, e->key[l.key].y, e->key[l.key].th, e->key[l.key].view, e->scale);
+    if (!landing(lens, a, cam, l.m, l.rho, &u, &v, nullptr, nullptr, nullptr)) continue;
+    const float edge = (float)k.refind_px;
+    if (u < edge || v < edge || u > lens.width - edge || v > lens.height - edge) continue;
+    int best = kNone, least = k.look_bits + 1;
+    for (int j = 0; j < t.n; j++) {
+      const float du = t.of[j].x / 16.0f - u, dv = t.of[j].y / 16.0f - v;
+      if (du * du + dv * dv > edge * edge || e->is_aside(t.of[j].id)) continue;
+      const int bits = unlike(l.look, s.looks[j]);
+      if (bits < least) least = bits, best = j;
+    }
+    if (best != kNone) l.gone = 0;
+    else if (++l.gone >= k.gone_keys) forget_landmark(e, i);
+  }
   const float down = -fsin(k.floor_down_deg * kRad);
   for (int i = 0; i < t.n; i++) {
-    if (bound.of(*e, t.of[i].id) != kNone) continue;
+    if (taken[i] || bound.of(*e, t.of[i].id) != kNone || e->is_aside(t.of[i].id)) continue;
     const float u = t.of[i].x / 16.0f, v = t.of[i].y / 16.0f;
     const int at = landmark_slot(e);
     if (at == kNone) break;
@@ -584,6 +633,30 @@ void step(const ModelNumbers& n, const Lens& lens, const Seen& s, const Adjusted
   bound.build(*e);
   Held held[kSeen];
   int helds = 0;
+  float flow[kSeen][2];
+  bool flowed[kSeen];
+  for (int i = 0; i < t.n; i++) {  // how far each track went since the picture before
+    flowed[i] = false;
+    for (int j = 0; j < e->last_n && !flowed[i]; j++)
+      if (e->last[j].track == t.of[i].id) flowed[i] = true, flow[i][0] = t.of[i].x / 16.0f - e->last[j].u, flow[i][1] = t.of[i].y / 16.0f - e->last[j].v;
+  }
+  // How far they went against how far the camera's turn alone takes them (the gyro's and the head's, his place
+  // apart): while he does not step, what is left over, as a share of how far they went, is the lens's.
+  double wide = 0, wide2 = 0;
+  if (view && e->last_level && e->pictures > 1) {
+    const Camera turned = camera_at(e->x, e->y, e->th, s.view, e->scale);
+    for (int i = 0; i < t.n; i++) {
+      if (!flowed[i]) continue;
+      const float u = t.of[i].x / 16.0f, v = t.of[i].y / 16.0f;
+      float ray[3], way[3], now[3], pu, pv;
+      lens.ray(u - flow[i][0], v - flow[i][1], ray);
+      mul(e->last_camera.R, ray, way), mul_t(turned.R, way, now);
+      if (!lens.project(now, &pu, &pv)) continue;
+      // (against how far the turn says they go, not how far they went: the track's own noise is in that twice)
+      const float tu = pu - (u - flow[i][0]), tv = pv - (v - flow[i][1]);
+      wide += (u - pu) * tu + (v - pv) * tv, wide2 += tu * tu + tv * tv;
+    }
+  }
   e->last_n = t.n, e->last_looks = s.looks != nullptr, e->last_level = view, e->last_view = s.view;
   for (int i = 0; i < t.n; i++) {
     const float u = t.of[i].x / 16.0f, v = t.of[i].y / 16.0f;
@@ -720,7 +793,8 @@ void step(const ModelNumbers& n, const Lens& lens, const Seen& s, const Adjusted
 
   // ---- what is left, and each landmark's distance ----
   if (helds > 0) {
-    double sum2 = 0, mx = 0, my = 0, wide = 0, wide2 = 0, roll = 0, roll2 = 0;
+    double sum2 = 0, mx = 0, my = 0, roll = 0, roll2 = 0;
+    float misses[kSeen];
     int out = 0;
     in = 0;
     for (int i = 0; i < helds; i++) {
@@ -760,18 +834,34 @@ void step(const ModelNumbers& n, const Lens& lens, const Seen& s, const Adjusted
       }
       if (!h.in) {
         out++;
-        if (++l.stray >= k.stray_pictures) {  // the track is something else by now
-          l.track = kNoTrack, l.stray = 0, e->last[h.at].slot = kNone;
-          if (!l.placed()) forget_landmark(e, h.slot);
-        }
+        misses[i] = h.front ? fsqrt(h.ru * h.ru + h.rv * h.rv) : 0;
         continue;
       }
-      l.stray = 0;
+      l.stray = 0, l.gone = 0;
       in++;
       sum2 += h.ru * h.ru + h.rv * h.rv, mx += h.ru, my += h.rv;
-      const float du = h.u - l.u, dv = h.v - l.v, cu = h.u - lens.cx, cv = h.v - lens.cy;
-      wide += h.ru * du + h.rv * dv, wide2 += du * du + dv * dv;
+      const float cu = h.u - lens.cx, cv = h.v - lens.cy;
       roll += cu * h.rv - cv * h.ru, roll2 += cu * cu + cv * cv;
+    }
+    // What missed its place while the rest of the picture held moves by itself (or is a wrong match): after
+    // stray_pictures in a row the track is set aside, said so (MOVING), and its landmark is no part of the map.
+    // A picture most of which misses says he is somewhere else, not that the room moved: nothing is set aside by it.
+    for (int i = 0; i < helds; i++) {
+      const Held& h = held[i];
+      Landmark& l = e->landmark[h.slot];
+      if (h.in || !l.used()) continue;
+      if (in < k.held_min || out * 2 > in) continue;
+      if (++l.stray < k.stray_pictures) continue;
+      if (e->told.movings < Estimate::Told::kMovingMost) {
+        kilo_rec_moving_t& m = e->told.moving[e->told.movings++];
+        m = {};
+        m.frame = s.frame, m.track = l.track, m.landmark = (l.flags & Landmark::kTold) ? l.id : 0;
+        m.u = u16(h.u * 16), m.v = u16(h.v * 16), m.miss = u16(misses[i] * 16), m.placed = l.placed();
+      }
+      e->aside[e->aside_at] = l.track, e->aside_at = (uint8_t)((e->aside_at + 1) % Estimate::kAside);
+      if (e->asides < Estimate::kAside) e->asides++;
+      e->last[h.at].slot = kNone;
+      forget_landmark(e, h.slot);
     }
     kilo_rec_seen_residual_t& r = e->told.s;
     r = {};
@@ -786,13 +876,16 @@ void step(const ModelNumbers& n, const Lens& lens, const Seen& s, const Adjusted
   }
 
   // ---- lost, or not; which keyframe he hangs on ----
+  // Lost once too few landmarks hold for lost_pictures; no longer once enough placed ones do: those of the map he
+  // had, when he finds himself in it again (FOUND), or those of the piece he has made since.
   e->unheld = in >= k.held_min ? 0 : e->unheld + 1;
-  if (in >= k.held_min) e->lost = false;
-  else if (e->unheld >= (uint32_t)k.lost_pictures) e->lost = true;
+  if (e->unheld >= (uint32_t)k.lost_pictures) e->lost = true;
   {
-    int count[kKeys] = {}, best = kNone;
+    int count[kKeys] = {}, best = kNone, placed = 0;
     for (int i = 0; i < helds; i++)
-      if (held[i].in && e->landmark[held[i].slot].placed()) count[e->landmark[held[i].slot].key]++;
+      if (held[i].in && e->landmark[held[i].slot].placed()) count[e->landmark[held[i].slot].key]++, placed++;
+    if (placed >= k.held_min) e->lost = false;
+    e->last_placed = u8(placed);
     for (int i = 0; i < kKeys; i++) {
       if (!e->key[i].used || count[i] < k.held_min) continue;
       if (best == kNone || e->key[i].C[0][0] + e->key[i].C[1][1] < e->key[best].C[0][0] + e->key[best].C[1][1]) best = i;
@@ -824,6 +917,8 @@ void step(const ModelNumbers& n, const Lens& lens, const Seen& s, const Adjusted
     bound.build(*e);
     take_key(n, lens, s, cam, held, helds, bound, e);
   }
+
+  e->last_camera = cam;
 
   // ---- where he is, said ----
   kilo_rec_where_t& w = e->told.w;

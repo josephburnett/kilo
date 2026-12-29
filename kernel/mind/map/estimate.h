@@ -52,8 +52,8 @@
 namespace kilo {
 namespace map {
 
-constexpr int kLandmarks = 512;                // the map's most: what goes when it is full is forget_*'s rule
-constexpr int kKeys = 32;
+constexpr int kLandmarks = 2048;               // the map's most: what goes when it is full is forget_*'s rule
+constexpr int kKeys = 64;
 constexpr int kSeen = vision::Tracks::kMost;   // tracks in a picture
 constexpr uint16_t kNoTrack = 0xFFFF;
 constexpr int kNone = -1;
@@ -69,6 +69,7 @@ struct Landmark {
   uint8_t flags = 0;
   uint8_t key = 0;             // its keyframe's slot
   uint8_t stray = 0;           // pictures in a row it missed its place
+  uint8_t gone = 0;            // keyframes in a row from which it should have been seen and was not
   uint16_t id = 0;             // 1.., never used again
   uint16_t track = kNoTrack;   // the track it is followed as now
   uint16_t first_track = 0;
@@ -142,8 +143,9 @@ struct Adjusted {
   } landmark[kLandmarks];
   bool adjusted = false;
   kilo_rec_map_adjusted_t record = {};
-  // found again: where he is by a keyframe's looks, and which track is which landmark
-  bool found = false;
+  // found again: where he is by a keyframe's looks, and which track is which landmark. `again`: he is where he
+  // held himself to be, and only follows those landmarks again
+  bool found = false, again = false;
   uint32_t found_frame = 0;
   double x = 0, y = 0, th = 0, P[3][3] = {};
   uint8_t key_slot = 0, alike = 0, held = 0;
@@ -151,6 +153,13 @@ struct Adjusted {
   struct Bind {
     uint16_t track, slot, id;
   } bind[kSeen];
+};
+
+// A camera in the map: its axes in the world's, and where it is (map mm).
+struct Camera {
+  float R[3][3] = {};
+  float t[3] = {};
+  float o[2] = {};  // the floor under him
 };
 
 struct Estimate {
@@ -205,10 +214,15 @@ struct Estimate {
   bool last_level = false;
   View last_view;
   bool key_new = false;  // a keyframe was taken at the last picture: the slow side has work
+  uint8_t last_placed = 0;  // placed landmarks that held in the last picture
+  Camera last_camera;       // where the camera was at it, as he then held
 
   // ---- what the last picture made, as its records ----
   struct Told {
     static constexpr int kKeysMost = 12, kLandmarksMost = 32;
+    static constexpr int kMovingMost = 16;
+    uint8_t movings = 0;
+    kilo_rec_moving_t moving[kMovingMost];
     bool where = false, seen = false, step = false, heading = false, range = false, found = false, adjusted = false;
     kilo_rec_where_t w = {};
     kilo_rec_seen_residual_t s = {};
@@ -221,6 +235,15 @@ struct Estimate {
     kilo_rec_keyframe_t key[kKeysMost];
     kilo_rec_landmark_t landmark[kLandmarksMost];
   } told;
+  // The tracks set aside as moving: no landmark is begun from one again. The last kAside of them.
+  static constexpr int kAside = 64;
+  uint16_t aside[kAside] = {};
+  uint8_t asides = 0, aside_at = 0;
+  bool is_aside(uint16_t track) const {
+    for (int i = 0; i < asides; i++)
+      if (aside[i] == track) return true;
+    return false;
+  }
   uint16_t tell_from = 0;  // where the search for landmarks to tell goes on
 
   // Where he is in real mm, and how sure (x, y, heading): the filter's, the keyframe's it hangs on, the scale's.
@@ -236,12 +259,6 @@ double model_share(const ModelNumbers& n);
 void step(const ModelNumbers& n, const Lens& lens, const Seen& seen, const Adjusted& adjusted, Estimate* e);
 
 // ---- shared with the slow side ----
-// A camera in the map: its axes in the world's, and where it is (map mm).
-struct Camera {
-  float R[3][3];
-  float t[3];
-  float o[2];  // the floor under him
-};
 Camera camera_at(double x, double y, double th, const View& v, double scale);
 // Where a landmark of the keyframe's camera `a` lands in the camera `c`. False: behind it. Jc: d(u, v) by where `c`'s
 // owner is (x, y, heading); Ja: by where the keyframe is; Jr: by the inverse distance. Any may be null.
