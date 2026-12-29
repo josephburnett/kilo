@@ -1,4 +1,6 @@
 #include "learn/walk.h"
+#include "link/consts.h"
+#include "engine/heading.h"
 #include <math.h>
 #include <algorithm>
 #include "state/reading.h"
@@ -76,6 +78,32 @@ engine::Push push_between(const Sent& before, const Sent& s) {
       if (!at[k]->foot(leg)) down[k] &= (uint8_t)~(1u << leg);  // (joint angles say no foot)
     }
   return engine::push_of(x[0], down[0], x[1], down[1]);
+}
+
+void each_sway(const Walk& w, const planner::BodyModel& m, const std::function<void(int64_t, const Tick&, const engine::Sway&)>& each) {
+  engine::Sway sway;
+  int64_t swayed = 0;  // the tick of that sway
+  int gait = 0;
+  bool turning = false;
+  size_t set = 0;
+  for (const auto& [tick, t] : w.ticks()) {
+    for (; set < w.settings.size() && w.settings[set].tick <= tick; set++) {
+      if (!w.settings[set].walking) continue;
+      const engine::Gait* g = engine::find_gait(w.settings[set].gait.c_str());
+      gait = engine::gait_index(g != nullptr ? *g : engine::default_gait());
+      turning = engine::motion_of((engine::Direction)w.settings[set].v.direction) == engine::Motion::Turn;
+    }
+    if (t.plan != nullptr && t.sent != nullptr && t.sent->four_feet()) {
+      engine::TickPlan now = {};
+      now.tick = (uint32_t)tick, now.support = t.plan->support, now.lifting = t.plan->lifting;
+      now.pitch = from_a16((float)t.plan->pitch), now.roll = from_a16((float)t.plan->roll);
+      for (int leg = 0; leg < 4; leg++) now.xq[leg] = t.sent->pose.leg[2 * leg], now.zq[leg] = t.sent->pose.leg[2 * leg + 1];
+      const engine::Sway before = sway;
+      engine::sway(m, now, gait, turning, before, &sway);
+      swayed = tick;
+    }
+    if (sway.any && tick - swayed <= KILO_POSE_LOOKAHEAD_TICKS) each(tick, t, sway);
+  }
 }
 
 std::map<int64_t, double> pushed(const std::map<int64_t, Sent>& feet) {

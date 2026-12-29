@@ -27,6 +27,7 @@
 #include "remote/keys.h"
 #include "remote/remote.h"
 #include "tests/check.h"
+#include "tests/swaying.h"
 #include "util/str.h"
 
 using namespace kilo;
@@ -115,10 +116,11 @@ Level level_walk(const Gait& g, Direction d, real v, real trim, real steer) {
   s.start(g, d, v, 0, -1, steer, 0);
   s.set_trim(trim);
   Level out;
-  TickPlan prev = s.next();
+  test::Swaying w(s);
+  TickPlan prev = w.plan();
   const planner::BodyModel& m = s.model();
   for (int t = 1; t < 1000; t++) {
-    TickPlan p = s.next();
+    TickPlan p = w.plan();
     if (t > 250) {
       out.fastest = std::fmax(out.fastest, joint_step(prev, p, m));
       if (bits(p.lifting) == 1) out.margin = std::fmin(out.margin, (double)p.margin);
@@ -185,15 +187,16 @@ void requirement_the_guard_stops_in_time() {
           for (int at = 0; at < period; at += (quick ? 2 : period)) {
             Solver& p = g_s;
             p.start(*pat, Direction::Forward, (real)(default_speed(kLive, *pat) * f), 0, -1, (real)steer);
-            TickPlan prev = p.next();
-            for (int t = 0; t < 250 + at; t++) prev = p.next();
+            test::Swaying w(p);
+            TickPlan prev = w.plan();
+            for (int t = 0; t < 250 + at; t++) prev = w.plan();
             v = (double)p.timing().speed_mm_s;
             double moved = 0;
             if (quick) p.halt();
             else p.stop();
             int t = 0;
             for (; t < 1000 && !p.done(); t++) {
-              TickPlan cur = p.next();
+              TickPlan cur = w.plan();
               double s = 0;
               int n = 0;
               for (int i = 0; i < planner::kLegs; i++)

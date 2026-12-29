@@ -39,6 +39,10 @@ struct CheckAsk {
   limits::Evidence evidence = {};
 };
 
+// How it is to end (enum move_expects) by what his plays say of his balance and of his servos, and by whether the model has him
+// go over in it.
+uint8_t expected(const limits::Verdict& balance, const limits::Verdict& load, bool goes_over);
+
 struct Checked {
   bool done = false;
   uint8_t refused = KILO_MOVE_CHECK_NONE;  // enum move_check

@@ -698,19 +698,11 @@ min_s = 0.6                    # s: a shorter hold is not counted
 min_holds = 3                  # a pose's mean is judged with this many holds ...
 min_off_deg = 0.3              # deg: ...and only when it is at least this (a reading is 1/16)
 
-# The trot's rock against the model's pendulum (kernel/mind/learn/rock.h, on the laptop only). Chosen by hand.
+# The trot's rock against how the model has him sway (kernel/mind/learn/rock.h, on the laptop only). Chosen by hand.
 [loops.rock]
 settle_ticks = 30              # ticks: a diagonal counts this long after its speed was set
 least = 4                      # a group's tip is read from this many diagonals ...
 draws = 200                    # ...and its spread is over its diagonals drawn again this many times
-fitted_swing_ticks = 8         # ticks: the trots [model.travel] trot_rock_extra_ms is fitted to: their swing ...
-fitted_lift_mm = 8             # mm: ...and how high they lift the feet
-fit_groups = 3                 # groups of them before a fit is told
-catch_from_deg = 1.5           # deg: where the lifted feet may catch him: from here ...
-catch_step_deg = 0.05          # deg: ...in steps of this ...
-catches = 51                   # ...this many
-extra_most_ms = 200            # ms: the extra time is looked for up to this ...
-extra_step_ms = 2              # ms: ...in steps of this
 
 # The model's numbers found by prediction: what he was sent replayed on the dynamics against what the tilt sensor read
 # (kernel/mind/learn/fit.h, on the laptop only). First each number a fit may change: the step its slope is taken over
@@ -796,7 +788,9 @@ trot_step_mm_per_tick = 5.4    # mm a tick: a swing carrying a foot d mm takes a
 trot_joint_deg_per_tick = 8.0  # deg a tick: no joint faster in a swing that is not the steady trot's
 trot_side_mm_per_tick = 4.75   # mm a tick of swing: one side's stride in the trot is at most this ...
 trot_side_less_mm = 0.5        # mm: ...less this
-trot_land_past_mm = 6.0        # mm: a pair lands at most this far past half its stride
+trot_land_past_mm = 6.0        # mm: a pair lands at most this far past half its stride, and past its shoulder the other way
+trot_land_try_mm = 3.0         # mm: the sway is asked of two landings, this far either side of the last ...
+trot_land_share = 0.5          # ...and each step's landing goes this share of the way to the one it says rocks him least: all of it at once and two steps answer each other
 home_mm = 1.5                  # mm: a stopping leg this close to home does not step again
 halt_ramp_ticks = 6            # ticks: the quick stop brings the strides to 0 over this
 halt_hold_ticks = 10           # ticks: ...and lifts no foot for this long

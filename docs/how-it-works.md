@@ -204,12 +204,12 @@ says so after every fetch, and leaves it as it is: what to do about it is a pers
 to say. When the residual of an estimate got worse, the new value is told and
 not written (`kernel/mind/learn/evidence.h` holds these rules). A tally, which says what happened and not what will (what he has
 been shown to hold, the battery a move took), is written whatever it leaves.
-How much evidence is enough, for a number and for a limit that refuses a
-move, is one table: `[loops.evidence]` in `model.toml`. The limits have a
+How much evidence is enough, for a number and for what is expected of a
+move, is one table: `[loops.evidence]` in `model.toml`. What is expected has a
 residual too: each recorded play is judged by what the other boots showed, as
 the mind would have judged it, and every refresh says how many it would have
-got wrong and which. `python -m kilo.logs limits` says of each move what its
-permission rests on.
+got wrong and which. `python -m kilo.logs limits` says of each move what is
+expected of it and what that rests on.
 
 A gain, a wait or a number of the body that nobody measured is scored the same
 way (`kernel/mind/learn/score.h`): the stage it belongs to is run over the
@@ -313,7 +313,10 @@ The body never depends on the mind for safety:
   mind plans and streams with the `FALL_OK` flag.
 - **Battery.** The body goes limp below 5.0 V (2.5 V a cell) held for a
   second, until a restart: the one guard on the cells under load. Just above
-  it, below 5.1 V for 5 s, it lies down and refuses motion. It reads the pack
+  it, below 5.1 V for 5 s, it lies down and refuses motion. No fall reflex acts
+  meanwhile, but if he goes over the board says so (`TELEMETRY` `DOWN`), and
+  for the mind he is down from that moment: it starts nothing into it and
+  leaves the board to finish. It reads the pack
   against its own 5 V, which sags with the pack below about 6.4 V (a guess
   from the regulator and diode on the board), so it also reads its 1.1 V
   reference and scales the pack's reading by how far the 5 V has sagged
@@ -457,19 +460,20 @@ Every move takes the same path, whoever asked for it.
    sent, and says for each move how far the dynamics, and the keys' own attitudes, are from what he read;
    `--keep` writes that into `data/model-accuracy.json`, and a test holds the dynamics to it (`[loops.readers] worse_*`). A topple onto the next foot, or a corner that rocks onto
    another stance, is a rock: reported, and kept out of the small idle moves,
-   not refused (Kilo made such rocks in scratch and come here and held). The
+   no more (Kilo made such rocks in scratch and come here and held). The
    posture planner asks the predictor before it takes a way: a way that tips
    him is set aside for its next best, and there is no move only when none
    holds.
-   One check (`engine/check.h`) judges that prediction for every move. What it
-   finds is one thing and what refuses is another, and both are recorded
-   (`FORESEEN`, `CHECK`). A move that tips him is refused before anything
-   moves. The original Nybble's tricks are held to named margins instead
-   (`[loops.check]`: how far he may roll, pitch and topple, and on what he may
-   rest): past one, a trick plays only when the laptop asks. The two do not
-   agree on every trick, and the record says where: a finding that refuses
-   other moves and not this one is marked. The rear-up is made with checks of
-   its own (`engine/rear.h`).
+   One check (`engine/check.h`) judges that prediction for every move, and
+   says how the move is expected to end: he holds it, nobody knows (a probe),
+   or he fails. It goes by his recorded plays, and where none says anything by
+   whether the model has him go over. It refuses nothing for that: every trick
+   he has may be played, one that failed the last time too, for the play is
+   what tells. What was found and what was expected are recorded before
+   anything moves (`FORESEEN`, `CHECK`), and `python -m kilo.logs moves` holds
+   them against how the plays ended. What does keep a move from starting is a
+   battery too low for it, a motion sensor that has failed, a pose his servos
+   cannot reach, or no way to it from the posture he is in.
    A stop is a move too: into the planned way down, or straight back. The
    ways a stop would take from each frame are followed like any move
    (`engine/stops.h`) while the move plays, in what a pass of the loop has
@@ -481,16 +485,16 @@ Every move takes the same path, whoever asked for it.
    and writes down what each group of servos carried and for how long, in
    the plays that held and in those where he did not rise (the watch's own rule
    `NOT_UP`). A move that
-   asks no more than what held plays. One that asks as much as what gave way
-   is refused, unless more plays held as much. In between, or past anything
-   tried, a move plays as a probe if it is one step past what held: 0.1 kg cm
-   heavier and a quarter of a second longer, or as much as another group of
-   the same servos held. Further than that it is refused as untested, so the
-   limit is come up to over runs and never jumped past. The watch is on in a
+   asks no more than what held is expected to hold. One that asks as much as
+   what gave way is expected to fail, unless more plays held as much. In
+   between, or past anything tried, it is a probe, and the record says whether
+   it is one step past what held (0.1 kg cm heavier and a quarter of a second
+   longer, or as much as another group of the same servos held) or further.
+   The watch is on in a
    probe as in any move, and its recording moves the limit, up or down. His
    balance is judged the same way beside the predictor's verdict: a named move
    that has not played yet is a probe, unless the model says plainly that he
-   tips, and one that failed as often as he held it is refused: he fell in
+   tips, and one that failed as often as he held it is expected to fail: he fell in
    it, or the watch had to stop him off balance, since nobody knows whether he
    would have come back. The posture he began it in counts, too: what he holds
    from standing says nothing of the same move from sitting. A move played in
@@ -499,13 +503,9 @@ Every move takes the same path, whoever asked for it.
    (`kernel/host/core/falls.h`). All of this counts only for the body he has
    (`[[bodies]]` in `protocol/model.toml`: a new pack or a new part is a new
    body) and for the move as it is made now (`[designs]`): what a lighter body
-   held says nothing of this one. So a new body starts with every move a probe
-   or untested, and a move refused for its failures stays refused from there until his body
-   or its design changes. The older plays are kept as history. Every recording
+   held says nothing of this one. So a new body starts with every move a probe. The older plays are kept as history. Every recording
    says which body it is of. `python -m kilo.logs limits` lists every move:
-   what it asks, whether it may play and why, and its plays. A get-up is never refused for what it asks: nothing
-   is safer. The check that refused a move, and what the plays said of it, are
-   recorded (`CHECK`; `VERDICT` `refused`, `limit`).
+   what it asks, what is expected of it and why, and its plays.
    `python -m kilo.logs moves` makes every recorded play again from the posture
    he was in, holds its poses against the keys that were sent, and puts it to
    the check beside what happened; the records are held against the ones made
@@ -663,12 +663,12 @@ Every move takes the same path, whoever asked for it.
    had and whether it held, went off balance or fell; the pack at rest
    against the time spent lying, sitting, standing, walking and asleep; the
    board's balance correction in each pose it held; and the tip each trot's
-   diagonals end with against the model's pendulum. `kilo log learn
+   diagonals end with against the one his sway has. `kilo log learn
    RECORDINGS` reads the same over every recording (and the plays the test
    fixtures hold) and fits them: servo strength against voltage, the margin
    that separates the plays that held from those that fell, the fall of the
    pack per state and how much faster it falls as it empties, the poses
-   whose correction always goes the same way, the trot's rock number. Each
+   whose correction always goes the same way. Each
    fit says when the plays are too few for it.
    The boot check ends with what the run says about the model
    (`kilo.logs.errors`). Every number the model predicts and the recording
@@ -755,8 +755,8 @@ behaviour, then the idle moves.
   keys. From wherever he is the remote takes him there through the request
   module: what moves him ends the safe way (a walk's planned stop, a trick's
   way back or landing, recorded as replaced by a key), from a side or his
-  back the checked get-up comes first, sitting or resting a walk stands up
-  first, then the key's move. A key that comes while an earlier one is on
+  back the checked get-up comes first; sitting or resting, he stands up first for a walk
+  and for a trick that begins standing only (the rear-up, and come here), then the key's move. A key that comes while an earlier one is on
   its way replaces it. A speed or turn key while a walk is on its way does
   not: it changes that walk, by the rules it follows while he walks, and
   the change is recorded as a walk request. The same key again goes on. The get-up is never
@@ -794,7 +794,8 @@ behaviour, then the idle moves.
   trick that plays or lands is never written over.
 - **The laptop.** A laptop that takes control owns the body: a walk or a
   posture move under way is stopped, keys but C7 are refused and the
-  behaviour pauses until it lets go.
+  behaviour pauses until it lets go. When it does, or the connection drops, he
+  stays as he is, as after a key.
 - **Maintenance.** The laptop switches it on while he is charged or worked
   on. He is laid down by the checked path and goes limp, every request to
   move is refused, and the sight worker takes no pictures; the battery, the
@@ -804,11 +805,12 @@ behaviour, then the idle moves.
   `mind/kilo/logs/battery.py`). It is kept nowhere: a restart ends it. The
   laptop command that restarts him says so, and an update switches it on
   again.
-- **Left lying.** From every start, and from the end of maintenance, he
-  stays as he lies: the get-up he would start by himself is refused, and
-  recorded so (`LEFT_LYING`), until a key or the laptop has moved him or
-  switched the random mode on. So a dip in the power while he is worked on
-  does not set him moving.
+- **Started.** Switched on he is limp, and nothing moves him until a key or
+  the laptop does: the get-up he would start by himself is refused, and
+  recorded so (`LEFT_LYING`). So a dip in the power while he is worked on
+  does not set him moving. From then on he gets up by himself after every
+  fall, whatever was switched on or off in between. Put down on his side in
+  maintenance he has not fallen: he stays so until he is asked.
 
 `docs/keys-and-signals.md` lists the keys and what the eyes show.
 
@@ -831,7 +833,9 @@ behaviour, then the idle moves.
   scores: it asks for a startle through the request path, which he always
   gives unless a person's move, the laptop, a fall or a tired battery has
   him (recorded as refused). The alive layer adds small idle moves of head,
-  tail and body. Each is planned and watched like any move.
+  tail and body, and now and then one of his tricks: any he has that begins in the posture
+  he is in, those on no key and those played least more often (`[loops.alive]` `trick_no_key_weight`,
+  `trick_plays_halve`). Each is planned and watched like any move.
 - **Flight recorder** (`record/`). Keeps every frame, log line, move and
   picture in 256 MB of RAM and saves it to the SD card, always, once a second, moving or not: a
   save's card calls run on the Pi's second core (`kernel/src/cores.h`),

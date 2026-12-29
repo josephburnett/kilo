@@ -5,11 +5,9 @@ namespace kilo {
 namespace engine {
 
 using planner::ceil_i;
-using planner::m_exp;
 using planner::m_fabs;
 using planner::m_max;
 using planner::m_min;
-using planner::m_sqrt;
 using planner::round_i;
 
 // LF RF RB LB. The walk lifts LB, LF, RB, RF; the trot LF+RB, then RF+LB; the crawl as the walk, slower, its four-foot
@@ -25,8 +23,8 @@ GaitNumbers numbers_of(const planner::BodyModel& m, const Gait& g) {
   const int i = gait_index(g);
   GaitNumbers n;
   for (int k = 0; k < 4; k++) n.gap_share[k] = (real)t.gap_share[i][k];
-  n.swing_ticks = g.pendulum ? m.walk.trot_swing_min_ticks : t.swing_ticks[i];
-  n.cycle_ticks = g.pendulum ? (real)(2 * (n.swing_ticks + 1)) : t.cycle_ticks[i];
+  n.swing_ticks = g.trots ? m.walk.trot_swing_min_ticks : t.swing_ticks[i];
+  n.cycle_ticks = g.trots ? (real)(2 * (n.swing_ticks + 1)) : t.cycle_ticks[i];
   n.stride_mm = t.stride_mm[i];
   n.step_h_mm = t.step_h_mm[i];
   n.body_h_256 = t.body_h_256[i];
@@ -80,35 +78,6 @@ int trot_swing_for(const planner::BodyModel& m, real speed_mm_s) {
   return w < n.trot_swing_max_ticks ? w : n.trot_swing_max_ticks;
 }
 
-Pendulum trot_pendulum(const planner::BodyModel& m, const Gait& g) {
-  planner::V3 c = m.stance_com(m.gaits.body_h_256[gait_index(g)]);
-  return {c.x, c.z, m.trot_rock_extra_ms};
-}
-
-static real pendulum_x(const Pendulum& p, int w) {  // the effective time on one diagonal over the pendulum's time constant
-  real tau = m_sqrt(p.com_h_mm / planner::kGmmS2);
-  return ((real)(w - 1) * kTickMs + p.extra_ms) / (real)1000.0 / tau;
-}
-
-real pendulum_k(const Pendulum& p, int w) {
-  real x = pendulum_x(p, w);
-  real e = m_exp(x), ei = (real)1.0 / e;
-  real sh = (e - ei) / 2, ch = (e + ei) / 2;
-  return (sh - x) / (ch - (real)1.0);
-}
-
-real pendulum_land_x(const Pendulum& p, int w, real v) {
-  return p.com_x_mm + pendulum_k(p, w) * v * m_sqrt(p.com_h_mm / planner::kGmmS2);
-}
-
-real pendulum_tip_deg(const planner::BodyModel& m, const Pendulum& p, int w, real v, real land_mm) {
-  real tau = m_sqrt(p.com_h_mm / planner::kGmmS2), x = pendulum_x(p, w), e = m_exp(x);
-  real sh = (e - 1 / e) / 2, ch = (e + 1 / e) / 2;
-  real diag = m_sqrt(m.track_mm * m.track_mm + m.length_mm * m.length_mm);
-  real fall = m.track_mm / diag * ((p.com_x_mm - land_mm) * (ch - 1) + v * tau * (sh - x));
-  return planner::degrees(m.length_mm / diag * fall / p.com_h_mm);
-}
-
 void offsets(const planner::BodyModel& m, const Gait& g, int w, real cycle, real out[kLegs], bool reverse) {
   const GaitNumbers own = numbers_of(m, g);
   real total = 0;
@@ -142,7 +111,7 @@ static Timing trot_timing(const planner::BodyModel& m, const Gait& g, real v, bo
 
 Timing timing(const planner::BodyModel& m, const Gait& g, real speed_mm_s, Direction d, real cadence, real bend) {
   real v = m_fabs(speed_mm_s);
-  if (g.pendulum) return trot_timing(m, g, v, d == Direction::Back, cadence);
+  if (g.trots) return trot_timing(m, g, v, d == Direction::Back, cadence);
   const auto& n = m.walk;
   const GaitNumbers own = numbers_of(m, g);
   real c = cadence > 0 ? m_min(n.cadence_max, m_max(n.cadence_min, cadence)) : (real)1.0;
@@ -222,7 +191,7 @@ real side_cap(const planner::BodyModel& m, const Gait& g, int swing_ticks) {
 real default_speed(const planner::BodyModel& m, const Gait& g) { return numbers_of(m, g).default_mm_s; }
 
 void speed_range(const planner::BodyModel& m, const Gait& g, real* lo, real* hi) {
-  if (g.pendulum) {
+  if (g.trots) {
     *lo = trot_timing(m, g, 0, false, 0).speed_mm_s;
     *hi = m.walk.trot_top_mm_s;
     return;

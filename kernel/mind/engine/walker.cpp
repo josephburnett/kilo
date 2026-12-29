@@ -491,7 +491,7 @@ bool Walker::wake(uint64_t now) {
     before.asked = asked_;
     before.p = solver_;
     before.sway = sway_;
-    runner_.run<streams::WalkPlan>(before.tick, 0, &solver_, asked_, hold_, lean_, before.p);
+    runner_.run<streams::WalkPlan>(before.tick, 0, &solver_, asked_, hold_, lean_, before.sway, before.p);
     runner_.run<streams::WalkSway>(before.tick, 0, &sway_, solver_, before.sway);
     const TickPlan& tp = solver_.last();
     odo_.add(sway_, hold_.heading());

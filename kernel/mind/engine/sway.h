@@ -13,7 +13,7 @@
 // The feet are the ones sent, as the servos answer them ([model] servo_lag_ms dead, then servo_tau_ms). Nothing says
 // which feet are down: a lifted foot carries nothing because it is short, and one that comes down carries as it
 // arrives. Height, pitch and roll move, small angles; he turns over his feet, which do not slip, so the mass's height
-// counts in the inertia and pulls him further over (the inverted pendulum engine/gait.h Pendulum lands the trot by).
+// counts in the inertia and pulls him further over: the trot lands by it (engine/solve.h).
 // A plan that tips the model over (past the attitude a POSE may carry; the small angles hold no further) says nothing
 // of him: it stands up again and goes on, and the step is counted (overs). If he does go over, he is off it by all of it.
 // Not in it: the board's correction, that the feet slip, that the legs differ.
@@ -74,8 +74,10 @@ struct Sway {
   uint8_t support = 0;
 };
 
-// One tick more: the plan's, in this gait (the table's index) and motion. walk_sway() is this on the solver's last.
-void sway(const state::Body& body, const TickPlan& plan, int gait, bool turning, const Sway& before, Sway* out);
+// One tick more: the plan's, in this gait (the table's index) and motion; or the solver's last, on its own model (walk_sway()
+// is that).
+void sway(const BodyModel& m, const TickPlan& plan, int gait, bool turning, const Sway& before, Sway* out);
+void sway(const Solver& plan, const Sway& before, Sway* out);
 void walk_sway(const state::Body& body, const Solver& plan, const Sway& before, Sway* out);
 
 // The watch's path of a walk (watch/stages.h): one way, whose end is the sway of the reading's tick.

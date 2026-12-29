@@ -131,7 +131,7 @@ def test_a_play_is_put_to_the_other_boots():
     loads = {1: [_played("a", "held", legs="held", past_s=past(4, 2.0))], 2: [_played("b", "held", legs="held", past_s=past(4, 1.0))],
              3: [_played("c", "held", legs="held", past_s=past(8, 3.0))]}
     says = {x.play["move"]: (x.says, x.wrong) for x in limits.judged(loads, dict.fromkeys(loads, P.BODY), "loads")}
-    assert says["b"] == (P.LimitSays.HELD, "") and says["c"] == (P.LimitSays.UNTRIED, "refused")
+    assert says["b"] == (P.LimitSays.HELD, "") and says["c"] == (P.LimitSays.UNTRIED, "")
 
 
 def test_a_limit_on_few_plays_is_told_as_thin_and_is_a_limit_all_the_same():
@@ -168,20 +168,20 @@ def test_what_each_move_rests_on():
     his body in its design now, and one on fewer than the rule's count is said to be thin."""
     r = subprocess.run([sys.executable, "-m", "kilo.logs", "limits", "--json"], capture_output=True, text=True, check=True)
     rows, plays = {(x["move"], x["from"]): x for x in json.loads(r.stdout)["rests"]}, kilo_spec.load()["limits"]["plays"]
-    assert {"PLAYS", "PROBE", "REFUSED"} == {x["may"] for x in rows.values()}
+    assert {"HOLDS", "PROBE", "FAILS"} == {x["expects"] for x in rows.values()}
     for x in rows.values():
         mine = [p for p in plays if (p["move"], p["body"], p["design"], p["from"]) == (x["move"], P.BODY, x["design"], x["from"])]
         assert (x["plays"] or 0) == sum(p["held"] + p["off"] + p["fell"] for p in mine) and bool(x["boots"]) == bool(mine)
-        assert x["may"] == "REFUSED" or x["thin"] or x["plays"] is None or x["plays"] >= P.LOOP_EVIDENCE_THIN_PLAYS
+        assert x["thin"] or x["plays"] is None or x["plays"] >= P.LOOP_EVIDENCE_THIN_PLAYS
         assert x["servos"] != "HELD" or x["servos_plays"] >= len(x["servos_boots"]) > 0
-    # a move whose plays from there, as it is made now, failed as often as they held is refused; one with none is no more than tried
+    # a move whose plays from there, as it is made now, failed as often as they held is expected to fail; of one with none nothing is known
     for x in rows.values():
         mine = [p for p in plays if (p["move"], p["body"], p["design"], p["from"]) == (x["move"], P.BODY, x["design"], x["from"])]
         if x["design"] and mine:
             held, failed = mine[0]["held"], mine[0]["off"] + mine[0]["fell"]
-            assert not failed or (x["may"] == "REFUSED") == (held <= P.LOOP_EVIDENCE_FELL_SHARE * failed), x
-        assert mine or not x["design"] or x["may"] != "PLAYS", x
-    assert rows["come_here", "SIT"]["may"] == "REFUSED"  # stopped each of three times
+            assert not failed or (x["expects"] == "FAILS") == (held <= P.LOOP_EVIDENCE_FELL_SHARE * failed), x
+        assert mine or not x["design"] or x["expects"] != "HOLDS", x
+    assert rows["come_here", "SIT"]["expects"] == "FAILS"  # stopped each of three times
 
 
 def test_a_play_counts_for_the_move_it_is():

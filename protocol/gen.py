@@ -1106,7 +1106,7 @@ MODEL_TABLES = {
     "travel": {"walk_ground_frac": 0, "trot_ground_frac": 0, "crawl_ground_frac": 0, "walk_steer_frac": 0,
                "trot_steer_frac": 0, "crawl_steer_frac": 0, "walk_turn_frac": 0, "trot_turn_frac": 0, "crawl_turn_frac": 0, "walk_yaw_dps": 0, "trot_yaw_dps": 0,
                "crawl_yaw_dps": 0, "walk_turn_yaw_dps": 0, "trot_turn_yaw_dps": 0, "crawl_turn_yaw_dps": 0,
-               "trot_rock_extra_ms": 0, "walk_stop_decel_mm_s2": 0, "trot_stop_decel_mm_s2": 0,
+               "walk_stop_decel_mm_s2": 0, "trot_stop_decel_mm_s2": 0,
                "stop_slack_mm": 0, "crawl_stop_mm": 0},
 }
 

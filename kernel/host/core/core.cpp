@@ -6,6 +6,7 @@
 #include <vector>
 #include "core/numbers.h"
 #include "core/replay.h"
+#include "engine/check.h"
 #include "engine/heading.h"
 #include "engine/paw.h"
 #include "engine/pee.h"
@@ -95,6 +96,7 @@ struct kc_walk {
   BodyModel body;
   Solver solver;
   HeadingHold hold;
+  engine::Sway sway;
   bool holding = false;
 };
 
@@ -258,7 +260,9 @@ int kc_walk_next(kc_walk* w, const float* yaw, int n, kc_tick* o) {
     w->hold.apply(w->solver);
     w->solver.set_trim(w->hold.trim());
   }
-  const TickPlan& p = w->solver.next();
+  const TickPlan& p = w->solver.next(&w->sway);
+  const engine::Sway before = w->sway;
+  engine::sway(w->solver, before, &w->sway);
   o->tick = p.tick;
   o->support = p.support;
   o->lifting = p.lifting;
@@ -438,6 +442,11 @@ void kc_balance(const char* move, int from, int tips, int in_a_corner, kc_limit_
   const tricks::MoveId is = tricks::move_of(move);
   const limits::Verdict v = limits::balance(limits::spec_evidence(learn::numbers()), is.move, is.design, (uint8_t)from, tips != 0, in_a_corner != 0);
   *o = {v.says, v.group, v.held, v.gave, v.thin(), 0, 0};
+}
+int kc_expected(int balance_says, int load_says, int goes_over) {
+  limits::Verdict balance, load;
+  balance.says = (uint8_t)balance_says, load.says = (uint8_t)load_says;
+  return engine::expected(balance, load, goes_over != 0);
 }
 const char* kc_move_of(const char* played, int* design, int* known) {
   const tricks::MoveId is = tricks::move_of(played);

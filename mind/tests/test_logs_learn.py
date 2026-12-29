@@ -287,10 +287,9 @@ def test_a_trot_s_diagonals_and_their_tip_against_the_model():
     (g,) = rk["groups"]
     assert (g["build"], g["boots"], g["diagonals"], g["swing_ticks"], g["lift_mm"]) == ("00007e57", [9], 9, 8, 8)
     assert g["tip_deg"] == pytest.approx(learn.rock_tip(ds), abs=0.005)
-    from kilo import engine
-    c = rk["catch_deg"]
-    assert g["model_deg"] == pytest.approx(c * math.tanh(engine.trot_tip_deg(8, 144.0, 13.0) / c), abs=0.01)
-    assert "short_best_extra_ms" not in rk
+    # ... and the model's, the same of the sway at the same ticks (kernel/mind/engine/sway.h)
+    assert all(len(x.sway) == len(x.roll) for x in ds)
+    assert g["model_deg"] == pytest.approx(learn.rock_tip([replace(x, roll=x.sway) for x in ds]), abs=0.005) and rk["rms_deg"] == pytest.approx(abs(g["off_deg"]), abs=0.01)
 
 
 def test_the_boot_check_prints_the_five_readings():

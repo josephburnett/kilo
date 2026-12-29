@@ -161,9 +161,8 @@ struct BodyModel {
   // the share of the support feet's push he really goes over the floor, by gait (the walker's
   // odometry, engine/walker.h; `kilo log wall` measures it)
   real ground_frac[3];
-  // the trot's rock (engine/gait.h Pendulum): each diagonal rocks him as if it lasted this much longer
-  // than the plan's two-foot ticks
-  real trot_rock_extra_ms;
+  // a leg on the floor as a spring and a damper, as he sways walking (engine/sway.h)
+  real leg_stiffness_g_s2, leg_damping_g_s;
   // the quick stop's way (spec [model.travel]; the distance guard, guard/guard.h): its deceleration by gait,
   // the slack at any speed, the crawl's lean as the legs square up
   struct Stop {

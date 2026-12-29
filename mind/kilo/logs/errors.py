@@ -137,7 +137,7 @@ QUANTITIES: dict[str, Q] = {
         "model.correction.servo_give", "model.servo_lag_ms", "model.servo_tau_ms"), (
         (18, "The board is not told of the sway"), (11, "Each servo's own behaviour, and the sway"))),
     "trot_rock": Q("walk swing", "deg", "the tip a straight trot's diagonals end with", (
-        "model.travel.trot_rock_extra_ms",), ((17, "The trot's rock"),)),
+        "model.sway.*",), ((17, "The trot's rock"),)),
     "ground_frac": Q("ground", "frac", "a walk's ground travel toward a wall, a share of the feet's", (
         "model.travel.{gait}_ground_frac",), ((14, "Ground travel of the trot and the crawl"),)),
     "dip": Q("battery", "mV", "a play's dip in the pack, against the table's", (
@@ -333,7 +333,7 @@ def walk_residuals(r: learn.Readings, boot: int, model: Any = None) -> list[Resi
                                 round(f.wall["ground_frac"] - m.ground_frac_of(f.wall["gait"]), 3), None, None,
                                 f.wall["gait"]))
     if r.diagonals:
-        rk = learn.rock(r.diagonals, m)
+        rk = learn.rock(r.diagonals)
         for g in rk["groups"]:
             out.append(Residual(boot, "trot_rock", f"trot {g['dir']} swing {g['swing_ticks']} lift {g['lift_mm']}",
                                 f"trot {g['dir']} {g['speed_mm_s']:.0f} mm/s, {g['diagonals']} diagonals",

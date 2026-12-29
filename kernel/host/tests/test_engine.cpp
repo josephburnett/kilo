@@ -26,6 +26,7 @@
 #include "proto/kilo_protocol.h"
 #include "remote/remote.h"
 #include "tests/check.h"
+#include "tests/swaying.h"
 
 using namespace kilo;
 using namespace kilo::engine;
@@ -661,19 +662,7 @@ void test_the_trim_keeps_the_speed() {
 // The walker's odometry (engine/walker.h Odometer): the feet's push x the ground fraction, along the
 // heading; ticks solved again from a copy of the solver (the quick stop) are not counted twice.
 Solver g_copy;
-// A walk's ticks with its sway, as the walker makes them.
-struct Swaying {
-  const state::Body body{power::MoveTable{nullptr, 0, 7400}};
-  Solver& s;
-  Sway now;
-  explicit Swaying(Solver& solver) : s(solver) {}
-  const Sway& next() {
-    s.next();
-    const Sway before = now;
-    walk_sway(body, s, before, &now);
-    return now;
-  }
-};
+using test::Swaying;
 void test_the_odometry() {
   Solver& s = g_s;
   s.start(*find_gait("walk"), Direction::Forward, 58, 0);
@@ -684,7 +673,7 @@ void test_the_odometry() {
     o.add(at, 0);
     ref.add(at, 0);
   }
-  const double share = w.body.ground_frac[0], secs = o.ticks() * 0.02;
+  const double share = kBody.ground_frac[0], secs = o.ticks() * 0.02;
   CHECKF(std::fabs(o.pushed_mm() / secs - 58) < 4, "pushed %.0f mm in %.1f s", (double)o.pushed_mm(), secs);
   CHECKF(std::fabs(o.travel_mm() - share * o.pushed_mm()) < 0.05 && std::fabs(o.x_mm() - o.travel_mm()) < 0.01 &&
              std::fabs(o.y_mm()) < 0.01,
@@ -711,8 +700,39 @@ void test_the_odometry() {
          (double)q.y_mm());
 }
 
+// Where the trot lands a pair (engine/solve.h trot_shift()): at every level, forward and back, the sway the solver lands by has
+// him rock a few tenths of a degree, and less than half of what the same trot does landing half a stride out, as it would
+// for a body whose sway nobody followed.
+void test_the_trot_lands_by_the_sway() {
+  for (Direction d : {Direction::Forward, Direction::Back})
+    for (real v : {(real)57.6, (real)100.8, (real)144, (real)180, (real)201.6}) {
+      if (d == Direction::Back && v > 150) continue;
+      double rms[2] = {}, land = 0;
+      for (int by = 0; by < 2; by++) {
+        static BodyModel m = kBody;
+        m.walk.trot_land_share = by == 0 ? kBody.walk.trot_land_share : 0;  // 0: half a stride, always
+        static Solver s;
+        s = Solver(m);
+        s.start(*find_gait("trot"), d, v, 0);
+        Swaying w(s);
+        int n = 0;
+        for (int t = 0; t < 500; t++) {
+          const Sway& at = w.next();
+          if (t < 200) continue;
+          const double roll = (double)at.at[kRollAxis] / 16 - (double)at.level[kRollAxis];
+          rms[by] += roll * roll, n++;
+          if (by == 0 && s.last().support == 0xF) land = (double)s.foot_x(LF);
+        }
+        rms[by] = std::sqrt(rms[by] / n);
+        CHECK(w.now.overs == 0);
+      }
+      std::printf("engine: the trot %s %.1f mm/s: rocks %.2f deg rms, %.2f half a stride out\n", direction_name(d), (double)v, rms[0], rms[1]);
+      CHECKF(rms[0] < 0.4 && rms[0] < 0.5 * rms[1], "%s %.1f: %.2f of %.2f (lands at %.1f)", direction_name(d), (double)v, rms[0], rms[1], land);
+    }
+}
+
 // The sway (engine/sway.h): stopped on four feet he stands as the feet do, level on what the sensor reads; the trot, whose
-// feet say nothing of it, rocks him from side to side on every pair; and a turn asked is the model's share of the wheels'.
+// feet say nothing of it, takes him onto two of them on every pair; and a turn asked is the model's share of the wheels'.
 void test_the_sway() {
   Solver& s = g_s;
   Swaying w(s);
@@ -729,7 +749,7 @@ void test_the_sway() {
     two += n == 2;
     CHECK(at.room_deg[kRollAxis] > 10 && at.room_deg[kPitchAxis] > at.room_deg[kRollAxis]);
   }
-  CHECKF(hi - lo > 2 * 16 && hi - lo < 12 * 16 && two > 50, "%.1f deg from side to side, %u ticks on two feet", (hi - lo) / 16.0,
+  CHECKF(hi - lo < 2 * 16 && two > 50, "%.1f deg from side to side, %u ticks on two feet", (hi - lo) / 16.0,
          (unsigned)two);
   s.stop();
   for (int t = 0; t < 400; t++) w.next();
@@ -744,7 +764,7 @@ void test_the_sway() {
   for (int t = 0; t < 100; t++) {
     const Sway before = w.now;
     p.tick++;
-    sway(w.body, p, 0, false, before, &w.now);
+    sway(kBody, p, 0, false, before, &w.now);
     most = std::fmax(most, std::fabs(w.now.swing_deg(kRollAxis)));
   }
   CHECKF(w.now.overs > 0 && most > 20 && most < 45, "over %u times, %.0f deg at most", (unsigned)w.now.overs, most);
@@ -1028,6 +1048,7 @@ int main() {
       CASE(test_the_turn_in_place_is_held),
       CASE(test_the_trim_keeps_the_speed),
       CASE(test_the_odometry),
+      CASE(test_the_trot_lands_by_the_sway),
       CASE(test_the_sway),
       CASE(test_the_levels_are_honest),
   });

@@ -94,7 +94,7 @@ void stages() {
       timed(streams::WalkLean::kId, [&] { streams::WalkLean::run(g_body, reading, s0, l0, &lean); });
       timed(streams::WalkHold::kId, [&] { streams::WalkHold::run(g_body, reading, offset, before, s0, h0, &hold); });
       timed(streams::GyroOffset::kId, [&] { streams::GyroOffset::run(g_body, reading, sensed, o0, &offset); });
-      timed(streams::WalkPlan::kId, [&] { streams::WalkPlan::run(g_body, asked, hold, lean, before, &solver); });
+      timed(streams::WalkPlan::kId, [&] { streams::WalkPlan::run(g_body, asked, hold, lean, s0, before, &solver); });
       timed(streams::WalkSway::kId, [&] { streams::WalkSway::run(g_body, solver, s0, &sway); });
     }
   }

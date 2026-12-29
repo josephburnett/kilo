@@ -823,7 +823,7 @@ void test_rear_up_key() {
     r.key("A4", 800);
     CHECK(r.walker.active());
     CHECK(r.does_in_full("A1") && !r.walker.active());
-    r.run_ms(100);  // the player's first keys
+    for (int i = 0; i < 400 && !r.player.playing(); i++) r.pass();  // (made, then followed)
     CHECKF(r.player.playing() && std::strcmp(r.player.trick()->name, "rear_up") == 0 && r.remote.level() == 3,
            "playing %d level %d", (int)r.player.playing(), r.remote.level());
   }

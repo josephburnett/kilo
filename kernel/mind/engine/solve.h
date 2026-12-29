@@ -10,8 +10,8 @@
 // 2. The step clock advances (unless the solver waits, below) and says which
 //    legs lift now. A lifted foot swings swing_ticks on a cosine path to its
 //    landing: half a stride ahead of its shoulder (the walk's and the crawl's
-//    centred under the model's centre of mass), or the trot's pendulum point
-//    (gait.h). The feet on the ground slide back at their side's speed.
+//    centred under the model's centre of mass; the trot's shifted to where the
+//    sway has him rock least: engine/sway.h trot_shift(), from how he sways now). The feet on the ground slide back at their side's speed.
 // 3. The weight (the solver proper). Over the next kHorizon ticks the clock
 //    and the feet are known; at every one of those ticks with a foot in the
 //    air and three on the ground, the centre of mass must be the gait's
@@ -49,8 +49,8 @@
 // down, or when the weight is where its lift needs it. A gait change
 // goes through home (the legs step home, then the new gait starts).
 //
-// As a stage (walk_plan): what was asked (Asked), the heading hold's trim, how far he leans (engine/sway.h Lean) and the
-// solver as it was in, the solver one tick on out. The solver is all it carries, so the same tick can be planned again:
+// As a stage (walk_plan): what was asked (Asked), the heading hold's trim, how far he leans (engine/sway.h Lean), how he
+// sways by the plan so far (Sway) and the solver as it was in, the solver one tick on out. The solver is all it carries, so the same tick can be planned again:
 // the quick stop does, and the laptop over a recording.
 //
 // Fixed-size state, no heap. Copyable (the walker keeps copies for the quick stop).
@@ -109,6 +109,8 @@ struct SolverStats {
   real min_margin;   // inf until a tick on three feet
 };
 
+struct Sway;  // engine/sway.h
+
 class Solver {
  public:
   // model: Kilo's body (state/kilo.h Body), which outlives the solver. Default: none (a snapshot to copy into).
@@ -137,7 +139,8 @@ class Solver {
     err_[1] = err_roll;
   }
   void ask(const Asked& a);
-  const TickPlan& next();
+  // now: how he sways by the plan so far; null: standing level.
+  const TickPlan& next(const Sway* now = nullptr);
 
   Timing timing() const { return engine::timing(*model_, *gait_, speed_mm_s_, direction_, cadence_, trim_); }
   const Gait& gait() const { return *gait_; }
@@ -196,9 +199,8 @@ class Solver {
     int caught_t[kLegs] = {};
     real caught_lift[kLegs] = {};
     real lift[kLegs] = {};  // this tick's
-    real land[2] = {}, slot_s[2] = {};  // the trot: this step's landing per side, the stride it was for
+    real shift = 0;         // the trot: this step's landing, ahead of half a stride
     void step(const BodyModel& m, const Ctx& c, bool wait);
-    real trot_land(int leg) const;
     uint8_t swinging() const;
   };
   static constexpr int kHistMax = 32;
@@ -209,15 +211,15 @@ class Solver {
   Ctx context() const;
   real height_target() const;
   real centre_target() const;
-  real land_for(int side) const;
   bool home() const;
   bool homing() const { return stopping_ || pending_ != nullptr; }
   // the walk and the crawl backward lift in the reversed order (offsets())
-  bool reversed() const { return !gait_->pendulum && direction_ == Direction::Back; }
+  bool reversed() const { return !gait_->trots && direction_ == Direction::Back; }
   bool strides_gone() const;
   bool leg_home(int leg) const;
   void skip_wait(uint8_t steps_home);
-  int trot_swing(uint8_t legs);
+  int trot_swing(uint8_t legs, const Sway* now);
+  real trot_shift(int w, const Sway* now) const;
   bool swing_ok(int leg, real to, int w) const;
   void solve_lean(const Ctx& now, bool advanced);
   real lift_margin(const Ctx& c) const;
@@ -271,7 +273,7 @@ class Solver {
 
 class HeadingHold;
 struct Lean;
-void walk_plan(const state::Body& body, const Asked& asked, const HeadingHold& heading, const Lean& lean, const Solver& before,
+void walk_plan(const state::Body& body, const Asked& asked, const HeadingHold& heading, const Lean& lean, const Sway& sway, const Solver& before,
                Solver* out);
 
 }  // namespace engine
