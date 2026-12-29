@@ -3,7 +3,7 @@
 //
 //   where_now    once a picture: makes of the body's streams what the estimator takes (how far the gyro turned him
 //                about up and his feet pushed him since the picture before, how the camera stood by his attitude and
-//                the head's joints, the distance sensor's reading), takes in what map_adjust last worked out, and
+//                the head's joints, how far off what is ahead of him is as the state estimate has it (RANGE)), takes in what map_adjust last worked out, and
 //                runs the estimator. Its records are in Estimate::told: WHERE and SEEN_RESIDUAL every picture, the
 //                rest when they change.
 //   map_adjust   after a picture at which a keyframe was taken, or while he is lost: the slow side. It gives way
@@ -25,12 +25,14 @@
 #include "state/around.h"
 #include "state/pose.h"
 #include "state/reading.h"
+#include "state/sensed.h"
 
 namespace kilo {
 namespace map {
 
 void where_now(const state::Body& body, const vision::Tracks& tracks, const camera::Frame& frame, const cross::Samples& imu_raw,
-               const state::Reading& telemetry, const state::Sent& pose, const Adjusted& map_adjusted, Estimate* out);
+               const state::Reading& telemetry, const state::Sensed& posture, const state::Sent& pose, const Adjusted& map_adjusted,
+               Estimate* out);
 void map_adjust(const state::Body& body, const Estimate& where, AdjustWork& work, Adjusted* out);
 // Whether map_adjust has anything to do after this picture.
 inline bool adjust_due(const Estimate& where) { return where.key_new || where.lost; }

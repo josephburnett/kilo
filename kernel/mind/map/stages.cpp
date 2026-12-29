@@ -21,7 +21,8 @@ double height_at(const state::Body& body, const state::Sent& sent, const state::
 }  // namespace
 
 void where_now(const state::Body& body, const vision::Tracks& tracks, const camera::Frame& frame, const cross::Samples& imu_raw,
-               const state::Reading& telemetry, const state::Sent& pose, const Adjusted& map_adjusted, Estimate* out) {
+               const state::Reading& telemetry, const state::Sensed& posture, const state::Sent& pose, const Adjusted& map_adjusted,
+               Estimate* out) {
   const ModelNumbers& n = body.numbers;
   Seen s;
   s.frame = tracks.frame, s.tracks = &tracks;
@@ -68,9 +69,10 @@ void where_now(const state::Body& body, const vision::Tracks& tracks, const came
     s.view = view_of(body, how, {pan[1], tilt[1]});
     // (how far off level, by the small-angle rule: enough to tell tipped over from standing)
     s.tilt_deg = d_fabs(how.pitch) > 90 || d_fabs(how.roll) > 90 ? 180.0f : (float)d_sqrt(how.pitch * how.pitch + how.roll * how.roll);
-    // the distance sensor's reading of that TELEMETRY, when it is no older than a picture
-    s.range = telemetry.t.dist_mm != 0 && t_us - (double)telemetry.at_us < 1e6 / 10;
-    s.range_mm = telemetry.t.dist_mm;
+    // how far off what is ahead of him is: the one filter of the distance sensor (perception/range.h), when its
+    // reading is of now
+    s.range = posture.range.has() && posture.range.renewed() && t_us - (double)telemetry.at_us < 1e6 / 10;
+    s.range_mm = (float)posture.range.mm();
   }
   step(body, s, map_adjusted, out);
 }
