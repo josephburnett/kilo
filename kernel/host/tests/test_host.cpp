@@ -2,7 +2,7 @@
 // protocol/vectors/host_frames.json (flattened by flatten_vectors.py), the
 // RAM log ring, and HostServer driven through fake connections, a fake UART
 // and a fake clock: replies and their seqs, the control rules (one
-// controller, observers refused, REST on release, close and keepalive
+// controller, observers refused, he stays as he is on release, close and keepalive
 // timeout), TELEM rate, the log tail, out-of-step
 // streams and back-pressure.
 #include <algorithm>
@@ -319,7 +319,7 @@ void test_control_rules() {
   const HostFrame* sa = find(ra, KILO_HOST_MSG_STATUS);
   CHECK(sb != nullptr && sb->payload[offsetof(kilo_host_status_t, controller)] == KILO_HOST_CONTROLLER_OTHER);
   CHECK(sa != nullptr && sa->payload[offsetof(kilo_host_status_t, controller)] == KILO_HOST_CONTROLLER_YOU);
-  // Release: REST, and control is free for b.
+  // Release: he stays as he is, and control is free for b.
   uint8_t give[2] = {0, 0};
   b.send(KILO_HOST_MSG_CONTROL, 6, give, 2);  // b has nothing to give up
   a.send(KILO_HOST_MSG_CONTROL, 6, give, 2);
@@ -327,23 +327,17 @@ void test_control_rules() {
   CHECK(result_code(b.take(), 6) == KILO_HOST_RESULT_CODE_NOT_CONTROLLER);
   CHECK(result_code(a.take(), 6) == KILO_HOST_RESULT_CODE_OK && r.server.controller() == -1);
   g = posture_goal(r.link);
-  CHECK(g != nullptr && g->payload[1] == KILO_POSTURE_REST);
-  // b takes control, stands, then its socket closes: REST.
+  CHECK(g != nullptr && g->payload[1] == KILO_POSTURE_STAND);
+  // b takes control, sits, then its socket closes: he stays sitting.
+  kilo_host_posture_t sit = {KILO_POSTURE_SIT, 0, 0};
   b.send(KILO_HOST_MSG_CONTROL, 7, take, 2);
-  b.send(KILO_HOST_MSG_POSTURE, 8, &stand, sizeof stand);
+  b.send(KILO_HOST_MSG_POSTURE, 8, &sit, sizeof sit);
   r.pass();
-  CHECK(r.server.controller() == 1 && posture_goal(r.link)->payload[1] == KILO_POSTURE_STAND);
+  CHECK(r.server.controller() == 1 && posture_goal(r.link)->payload[1] == KILO_POSTURE_SIT);
   b.peer_closed = true;
   r.pass();
-  CHECK(r.server.controller() == -1 && !b.open && posture_goal(r.link)->payload[1] == KILO_POSTURE_REST);
+  CHECK(r.server.controller() == -1 && !b.open && posture_goal(r.link)->payload[1] == KILO_POSTURE_SIT);
   CHECK(r.server.stats().control_lost == 2);
-  // The REST goes out on the link (REST is not a motion goal: no contact needed).
-  r.serial.take_sent();
-  r.run_ms(250);
-  bool rest_sent = false;
-  for (const Sent& s : r.serial.take_sent())
-    if (s.type == KILO_MSG_SET_POSTURE && s.payload.size() == 4 && s.payload[1] == KILO_POSTURE_REST) rest_sent = true;
-  CHECK(rest_sent);
 }
 
 void test_keepalive() {
@@ -363,11 +357,11 @@ void test_keepalive() {
   r.pass();
   CHECK(r.server.controller() == 0 && posture_goal(r.link)->payload[1] == KILO_POSTURE_STAND);
   CHECK(find(a.take(), KILO_HOST_MSG_RESULT) != nullptr);  // the two replies; KEEPALIVE has none
-  // Silent for 2 s: control lost, REST; the connection stays open.
+  // Silent for 2 s: control lost, he stays standing; the connection stays open.
   r.run_ms(1900, 10);
   CHECK(r.server.controller() == 0);
   r.run_ms(200, 10);
-  CHECK(r.server.controller() == -1 && posture_goal(r.link)->payload[1] == KILO_POSTURE_REST && a.open);
+  CHECK(r.server.controller() == -1 && posture_goal(r.link)->payload[1] == KILO_POSTURE_STAND && a.open);
   // Without keepalive, silence keeps control.
   uint8_t take[2] = {1, 0};
   a.send(KILO_HOST_MSG_CONTROL, 3, take, 2);

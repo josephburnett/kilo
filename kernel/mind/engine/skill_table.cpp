@@ -20,7 +20,7 @@ const SkillInfo kSkills[kSkillCount] = {
     {"boxing", "bx", "boxing", original::bx},
     {"cheers", "chr", "cheers (a paw raised)", original::chr},
     {"check_around", "ck", "looks around", original::ck},
-    {"come_here", "cmh", "come here (beckons)", original::cmh},
+    {"come_here", "cmh", "come here (beckons)", original::cmh, true},
     {"dig", "dg", "digs", original::dg},
     {"high_five", "fiv", "high five", original::fiv},
     {"good_boy", "gdb", "good boy", original::gdb},

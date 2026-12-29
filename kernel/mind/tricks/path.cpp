@@ -39,8 +39,7 @@ struct Layer {
     out->predicted[kPitch] = out->predicted[kRoll] = p.n == t.n_frames;
     out->own_band = p.band;
     out->rooms = p.n == t.n_frames && p.band == 0;
-    // the rear-up is not held: it stands there on its hind feet
-    out->may_hold = out->rooms && t.checks != Checks::Own && move == KILO_WATCH_MOVE_PLAY;
+    out->may_hold = out->rooms && t.may_hold && move == KILO_WATCH_MOVE_PLAY;
   }
 
   void add(uint8_t f) {

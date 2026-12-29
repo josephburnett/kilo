@@ -7,7 +7,7 @@ today, and so what works here:
     kilo --host IP status [--json] [--lines N]     the mind and body builds, the body's HELLO and state, link
                                                    counters, and the card: body.json, body-result.txt, the saved
                                                    boots (what kilo card PATH --status reads)
-    kilo --host IP posture NAME [--transition T] [--for S]   hold a posture; REST when it ends
+    kilo --host IP posture NAME [--transition T] [--for S]   take a posture; he stays in it after
     kilo --host IP monitor [--rate HZ] [--duration S] [--json]   live telemetry
     kilo log --host IP [--lines N] [--level L] [--duration S] [--no-follow] [--save [DIR]]
                                                    the mind's log: all it kept (or the last N lines), then live,
@@ -25,7 +25,7 @@ today, and so what works here:
                                                    reboots into it, and this checks both builds when it is back
     kilo fetch --host IP [--out DIR]               every saved boot DIR lacks, as kilo card PATH --fetch
     kilo guard [on|off|status] --host IP [--json]  the distance guard
-    kilo trick NAME --host IP      one of the original firmware's tricks, the risky ones too
+    kilo trick NAME --host IP      one of his tricks
     kilo camera [status|snap [-o FILE]|stream [--fps N] [--for S] [--dir DIR]] --host IP   Kilo's camera
                                              (kilo.cli_camera)
     kilo sound [status|list|play NAME|on|off|volume N] --host IP [--json]   Kilo's sounds (kilo.cli_sound)
@@ -47,7 +47,7 @@ key file, or a mind that does not know the key: one line saying what to
 do, exit status 1.
 
 ``posture`` takes control with keepalive and releases it at the end (Ctrl-C,
-``--for``); the mind then latches REST.
+``--for``); he stays as he is.
 If this process dies instead, the mind sees the socket close (or, if the
 machine vanished, two seconds without a keepalive) and does the same.
 """
@@ -428,8 +428,8 @@ def cmd_posture(args: argparse.Namespace, hl: HostLink) -> int:
             time.sleep(0.1)
     except KeyboardInterrupt:
         pass
-    hl.release_control()  # the mind latches REST
-    print("released: the mind latched REST")
+    hl.release_control()
+    print("released: he stays as he is")
     return EXIT_OK
 
 
@@ -1019,7 +1019,7 @@ def _prepare_update(args: argparse.Namespace) -> int | None:
 
 def _release(hl: HostLink) -> None:
     try:
-        hl.release_control()  # the mind latches REST
+        hl.release_control()
     except HostError:
         pass
 

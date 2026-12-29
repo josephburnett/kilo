@@ -3,7 +3,7 @@
 // as one kilo::Mind (mind/mind.h), as kernel/host/main.cpp runs it on
 // Linux: the body link, the laptop interface over Ethernet, the
 // walker, the trick player, perception, the IR remote and the behaviour
-// runner (the runner off unless built with KILO_BEHAVIOUR=1),
+// runner (the remote's A5 starts it),
 // flashing the body from the laptop or the SD card, writing a new
 // kernel onto the SD card from the laptop (`kilo update --host`), and the
 // flight recorder (every link frame, log line, walk and trick in RAM from
@@ -204,7 +204,6 @@ boolean CKernel::Initialize (void)
 	MindConfig Config;
 	Config.mind_build = (uint32_t) KILO_BUILD;
 	Config.remote = RemoteOn;
-	Config.behaviour = KILO_BEHAVIOUR != 0;
 	Config.balance = BalanceOn;
 	// The behaviour RNG's seed: 32 bits, so that the logged seed (the
 	// runner logs it as %u) replays the same choices.
@@ -235,9 +234,9 @@ boolean CKernel::Initialize (void)
 	// The first line names the build and every build option (options.h) as NAME=VALUE without the KILO_
 	// (the line stays under kLogLineMax): the index of the recordings reads them (mind/kilo/logs/index.py).
 	logf (*m_pLog, LogLevel::Info,
-	      "Kilo mind, build %08x (%s), options BEHAVIOUR=%d LIGHT_SLEEP=%d SOUND=%d "
+	      "Kilo mind, build %08x (%s), options LIGHT_SLEEP=%d SOUND=%d "
 	      "MDNS=%d BOOT_PROBE=%d PLANNER_BENCH=%d",
-	      (unsigned) KILO_BUILD, KiloMindKernelMarker, KILO_BEHAVIOUR,
+	      (unsigned) KILO_BUILD, KiloMindKernelMarker,
 	      KILO_LIGHT_SLEEP, KILO_SOUND, KILO_MDNS, KILO_BOOT_PROBE, KILO_PLANNER_BENCH);
 	for (unsigned i = 0; i < kAuthorizedKeyCount; i++)
 	{
@@ -331,7 +330,7 @@ boolean CKernel::Initialize (void)
 	{	// the build line's facts as data (rec_boot), the stream's first typed record
 		kilo_rec_boot_t Boot;
 		Boot.build = KILO_BUILD;
-		Boot.behaviour = KILO_BEHAVIOUR;
+		Boot.behaviour = 0;  // the field the recordings keep: he only starts limp
 		Boot.record_save = 1;  // the field the recordings keep: saving is always on
 		Boot.light_sleep = KILO_LIGHT_SLEEP;
 		Boot.sound = KILO_SOUND;

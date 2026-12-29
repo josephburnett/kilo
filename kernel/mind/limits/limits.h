@@ -1,11 +1,11 @@
-// limits: what Kilo may be asked, by what he has been shown to do. A limit that refuses a move is not a typed
-// number: it is the recorded plays (spec [limits], written by kilo.logs.limits from every recording), and a move is
-// judged against them:
-//   HELD     plays that asked as much held, more than gave way under no more: it plays;
-//   FAILS    as many gave way or more: refused;
-//   PROBE    nothing recorded says either way, and it is a step past what held: it plays, recorded as a probe, with
-//            the watch on. Its recording is what moves the limit;
-//   UNTRIED  further than a step: refused, so that the limit is come up to and not jumped past.
+// limits: what Kilo is expected to hold, by what he has been shown to do. A limit is not a typed number: it is the
+// recorded plays (spec [limits], written by kilo.logs.limits from every recording), and a move is judged against them:
+//   HELD     plays that asked as much held, more than gave way under no more;
+//   FAILS    as many gave way or more;
+//   PROBE    nothing recorded says either way, and it is a step past what held;
+//   UNTRIED  nothing recorded says, and it is further than a step.
+// None refuses a move: it is what the check expects of it (expects(); engine/check.h), and each play tests that. Its
+// recording is what moves the limit.
 // How many plays are enough, and how many falls outweigh them, is [loops.evidence]'s, for the servos and for his balance alike.
 // What a move asks is a curve (engine/servo_load.h): how long each group of leg servos carries more than each load
 // level. A curve asks as much as another where it is no shorter at any level. A step is one load level heavier and
@@ -16,8 +16,7 @@
 // ([designs]) from the posture he is in: from sitting he throws himself up where from standing he only leans. So a new body,
 // a new design or another posture starts with none and its first play is a probe. A play the watch stopped off balance failed
 // as one he fell in did: the watch stops him where the board can no longer take the error back, and whether he would have
-// come back is not known. A move refused for its failures stays refused until the body or the design changes: on this body,
-// made this way, from there, the recordings say he does not hold it.
+// come back is not known.
 #ifndef KILO_MIND_LIMITS_LIMITS_H
 #define KILO_MIND_LIMITS_LIMITS_H
 #include <stdint.h>
@@ -63,7 +62,10 @@ struct Verdict {
   uint8_t group = 0;                    // the servos it is about (load())
   uint16_t held = 0, gave = 0;          // the plays that held as much, that gave way under no more; of his balance: held, failed
   engine::real kgcm = 0, asks_s = 0;    // where it is furthest past what its group held: more than kgcm for asks_s
-  bool refuses() const { return says == KILO_LIMIT_SAYS_UNTRIED || says == KILO_LIMIT_SAYS_FAILS; }
+  // What it lets one expect of a play (enum move_expects; HOLDS too where it asks nothing a limit is about).
+  uint8_t expects() const {
+    return says == KILO_LIMIT_SAYS_FAILS ? KILO_MOVE_EXPECTS_FAILS : says >= KILO_LIMIT_SAYS_PROBE ? KILO_MOVE_EXPECTS_PROBE : KILO_MOVE_EXPECTS_HOLDS;
+  }
   // Shown by so few plays that the next can turn it ([loops.evidence] thin_plays): told, nothing goes by it.
   bool thin() const { return (says == KILO_LIMIT_SAYS_HELD || says == KILO_LIMIT_SAYS_FAILS) && held + gave < thin_plays; }
   int thin_plays = 0;  // the rule's

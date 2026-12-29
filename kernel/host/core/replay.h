@@ -365,7 +365,7 @@ class Replay {
       b.any = true;
       b.solver = solver_;
       b.sway = sway_;
-      streams::WalkPlan::run(body_, asked_, hold_, lean_, b.solver, &solver_);
+      streams::WalkPlan::run(body_, asked_, hold_, lean_, b.sway, b.solver, &solver_);
       streams::WalkSway::run(body_, solver_, b.sway, &sway_);
       if (r.sent) sways_[r.tick % kSways] = sway_;
       walked_.p = engine::plan_record(solver_.last(), r.sent != 0);

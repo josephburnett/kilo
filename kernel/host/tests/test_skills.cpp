@@ -1,7 +1,6 @@
 // The original firmware's tricks as engine moves (engine/skill.h), on the laptop: the conversion of the
 // original's keyframes (joint order, sign and zero) against poses whose meaning is plain (sitting,
-// standing, hi's raised paw), its timing against the original's formula; the model's screen and which
-// tricks it calls risky (derived, not listed here: the keys and the random mode follow from it); every
+// standing, hi's raised paw), its timing against the original's formula; every
 // trick made whole and a slice at a time; every trick played to its end through the Mind on the scripted
 // body (no physics: the timing, the stream and the way back, not how he balances), from standing and from
 // sitting, and back to where it started; each key of rows 2 and 3; a second press stops it; the one maker
@@ -98,7 +97,6 @@ void test_sign_and_zero_by_the_model() {
   CHECKF(std::fabs(nose_up - 30) < 6, "good boy %.1f (the original: 30)", (double)nose_up);
 }
 
-// The screen: which tricks the model calls risky, and that the keys and the random mode follow from it.
 // Butt_up asked the left front leg 17.5 and 27.75 degrees past its servo's travel. Made, every row's
 // leg angle is what its joint reaches (clamped there), and the cuts are counted.
 void test_rows_clamped_to_reach() {
@@ -114,62 +112,6 @@ void test_rows_clamped_to_reach() {
     }
 }
 
-void test_the_screen_decides() {
-  const Numbers<real>::Loops::Check n;  // [loops.check]
-  planner::BodyModel m;
-  static Skills sk;
-  CHECK(sk.screen_all(m, kAllSteps));
-  std::string risky;
-  for (int i = 0; i < kSkillCount; i++) {
-    const Screen& s = sk.screen(i);
-    CHECK(s.done);
-    // the verdict is the prediction's: recomputed from its numbers here
-    bool r = (s.contacts & ~kMayCarry) != 0 || s.roll_most > n.margin_roll_deg || s.nose_up_lo < -n.margin_nose_down_deg ||
-             s.nose_up_hi > n.margin_nose_up_deg || s.drop > n.margin_drop_mm;
-    CHECKF(r == s.risky && (s.why[0] != 0) == r, "%s", kSkills[i].name);
-    if (s.risky) risky += std::string(kSkills[i].name) + " ";
-    std::printf("skills: %-13s %-5s worst lean %5.1f deg, topple %4.1f mm, servo load %.2f kg cm"
-                "%s%s\n", kSkills[i].name, s.from == KILO_POSTURE_SIT ? "sit" : "stand", (double)s.worst(),
-                (double)s.drop, (double)s.load, s.risky ? ", risky: " : "", s.why);
-  }
-  // what the model says today: play dead and the handstand among them
-  CHECK(sk.screen(find_skill("play_dead")).risky && sk.screen(find_skill("handstand")).risky);
-  // high five: risky (it tips on the way, and sits back on more than his feet, knees and haunches)
-  const Screen& five = sk.screen(find_skill("high_five"));
-  CHECKF(five.risky && five.drop > n.margin_drop_mm, "%s", five.why);
-  // every key of rows 2 and 3 plays a trick the model passes
-  int keyed = 0;
-  for (const remote::Key& k : remote::kKeyTable) {
-    if (k.kind != remote::Kind::Trick || std::strcmp(k.grid, "A1") == 0) continue;
-    keyed++;
-    int i = find_skill(k.name);
-    CHECKF(i >= 0 && sk.allowed(i), "%s %s", k.grid, k.name);
-  }
-  CHECK(keyed == 6);
-  // the six asked for (A3 hi, B3 push-ups, C3 handshake, A2 scratch, B2 kick, C2 boxing), each on its key unless
-  // the model tips it; then the safest others in its place (the least worst lean), in the order of the keys
-  const char* asked[6] = {"hi", "push_up", "handshake", "scratch", "kick", "boxing"};
-  const char* grid[6] = {"A3", "B3", "C3", "A2", "B2", "C2"};
-  bool taken[kSkillCount] = {};
-  for (const char* a : asked) taken[find_skill(a)] = true;
-  for (int g = 0; g < 6; g++) {
-    int want = find_skill(asked[g]);
-    if (sk.screen(want).risky) {
-      int best = -1;
-      for (int i = 0; i < kSkillCount; i++)
-        if (!taken[i] && sk.allowed(i) && (best < 0 || sk.screen(i).worst() < sk.screen(best).worst())) best = i;
-      want = best;
-      taken[best] = true;
-    }
-    const remote::Key* k = nullptr;
-    for (const remote::Key& x : remote::kKeyTable)
-      if (std::strcmp(x.grid, grid[g]) == 0) k = &x;
-    CHECKF(k != nullptr && want >= 0 && std::strcmp(k->name, kSkills[want].name) == 0, "%s: %s, the model says %s",
-           grid[g], k ? k->name : "?", want >= 0 ? kSkills[want].name : "?");
-  }
-  std::printf("skills: risky by the model: %s\n", risky.c_str());
-}
-
 // Each trick made from its own posture, whole and a slice at a time; from standing and from sitting.
 void test_each_is_made() {
   planner::BodyModel m;
@@ -183,14 +125,8 @@ void test_each_is_made() {
            "%s", name);
     // its design number (spec [designs]), carried by the move as made
     CHECKF(tricks::move_design(name) != 0 && t.design == tricks::move_design(name), "%s", name);
-    // risky: a key or the random mode is refused, saying why; the laptop is not
-    bool risky = whole.made_screen().risky;
-    static Skills key;
-    PlanState ks = key.ask(m, name, Use::Key);
-    if (ks == PlanState::Planning) ks = key.plan(m, kAllSteps);
-    CHECKF((ks == PlanState::Failed) == risky && (key.not_made().why == KILO_NOT_MADE_RISKY) == risky, "%s: %s", name, key.why());
     // a slice at a time: no pass over its budget (and the rest() under way), the same trick
-    CHECK(sliced.ask(m, name, Use::Laptop) == PlanState::Planning);
+    CHECK(sliced.ask(m, name) == PlanState::Planning);
     int passes = 0;
     for (; passes < 5000 && sliced.state() == PlanState::Planning; passes++) {
       begin_pass((uint32_t)kSpec.loops.mind.slice_steps);
@@ -201,10 +137,10 @@ void test_each_is_made() {
     CHECKF(sliced.state() == PlanState::Ready && tricks::trick_crc16(sliced.trick()) == tricks::trick_crc16(t), "%s",
            name);
     // asked again: kept, at once
-    CHECK(sliced.ask(m, name, Use::Laptop) == PlanState::Ready);
+    CHECK(sliced.ask(m, name) == PlanState::Ready);
     // from the other posture: it starts and ends there
     uint8_t other = t.end_posture == KILO_POSTURE_SIT ? KILO_POSTURE_STAND : KILO_POSTURE_SIT;
-    CHECKF(whole.build(m, name, Use::Laptop, other) && whole.trick().end_posture == other, "%s from %u", name,
+    CHECKF(whole.build(m, name, other) && whole.trick().end_posture == other, "%s from %u", name,
            (unsigned)other);
   }
 }
@@ -241,17 +177,16 @@ void test_every_trick_plays_to_its_end() {
       CHECKF(r.mind.laptop_trick(name) == nullptr, "%s", name);
       CHECKF(play_out(r, 60000), "%s did not end", name);
       const tricks::PlayResult& p = r.mind.player().result();
-      // A move whose predicted attitude leaves the POSE's +-30 degrees (the risky ones: boxing, hands up, hug,
+      // A move whose predicted attitude leaves the POSE's +-30 degrees (boxing, hands up, hug,
       // play dead) cannot be followed by this rig's body, which reports the POSE's (clamped) attitude: the
       // mind's watch finds it off the model there and stops it, as it should a body that did not go where the
       // model said. On Kilo the body goes there (or the watch stops it).
       const tricks::Trick* tr = r.mind.player().trick();
-      // What asks more of his servos than a step past anything he has been shown to hold is refused, the laptop's too
-      const bool heavy = p.check.limit.says == KILO_LIMIT_SAYS_UNTRIED;
-      std::printf("skills: %s: limit_says %d, held %u\n", name, (int)p.check.limit.says, (unsigned)p.check.limit.held);
-      CHECKF(p.check.refused == (heavy ? KILO_MOVE_CHECK_UNTRIED : KILO_MOVE_CHECK_NONE), "%s: refused %d", name, (int)p.check.refused);
-      if (!std::strcmp(name, "high_five") || !std::strcmp(name, "handstand") || !std::strcmp(name, "push_up")) CHECKF(heavy, "%s", name);
-      if (heavy) continue;
+      // none is refused, whatever is expected of it (the three that ask more of his servos than a step past what they held too)
+      std::printf("skills: %s: expects %d, limit_says %d, held %u\n", name, (int)p.check.expects, (int)p.check.limit.says, (unsigned)p.check.limit.held);
+      CHECKF(p.check.refused == KILO_MOVE_CHECK_NONE && p.check.expects != KILO_MOVE_EXPECTS_NOT_SAID, "%s: refused %d", name, (int)p.check.refused);
+      if (!std::strcmp(name, "high_five") || !std::strcmp(name, "handstand") || !std::strcmp(name, "push_up"))
+        CHECKF(p.check.limit.says == KILO_LIMIT_SAYS_UNTRIED && p.check.expects != KILO_MOVE_EXPECTS_HOLDS, "%s", name);
       bool beyond = false;
       for (int f = 0; tr != nullptr && tr->own != nullptr && f < tr->n_frames; f++)
         for (int16_t a16 : tr->own->at[f].at) beyond = beyond || a16 > 30 * 16 || a16 < -30 * 16;
@@ -308,7 +243,7 @@ void test_the_keys() {
                r.mind.player().trick()->end_posture == KILO_POSTURE_STAND,  // (back to it: the stop's posture)
            "%s: %d %d", k.name, (int)p.state, (int)p.reason);
   }
-  // a risky trick from the laptop plays
+  // one that is on no key plays from the laptop, and so do the engine's own; a name nobody knows does not
   Rig r(remote_on());
   r.key(0x02, 200);
   CHECK(r.mind.laptop_trick("play_dead") == nullptr);
@@ -400,10 +335,10 @@ void test_hi_keeps_its_margin() {
   static Skills sk;
   const uint8_t from[2] = {KILO_POSTURE_STAND, KILO_POSTURE_SIT};
   for (uint8_t at : from) {
-    CHECK(sk.build(m, "hi", Use::Key, at));
+    CHECK(sk.build(m, "hi", at));
     const tricks::Trick& t = sk.trick();
-    const Screen& s = sk.made_screen();
-    CHECKF(sk.trimmed() == 1 && !s.risky && s.margin >= kBody.change.margin_mm && s.back_margin >= kBody.change.margin_mm,
+    const SkillPath& s = sk.path();
+    CHECKF(sk.trimmed() == 1 && s.margin >= kBody.change.margin_mm && s.back_margin >= kBody.change.margin_mm,
            "from %u: trimmed %d margin %.1f back %.1f", (unsigned)at, sk.trimmed(), (double)s.margin,
            (double)s.back_margin);
     int last = sk.rows_end() - 1;
@@ -420,8 +355,8 @@ void test_hi_keeps_its_margin() {
   // every trick a key may play: the way back keeps his weight inside what carries him, and those under the
   // posture margin are named
   for (int i = 0; i < kSkillCount; i++) {
-    if (!sk.build(m, kSkills[i].name, Use::Laptop, KILO_POSTURE_STAND)) continue;
-    const Screen& s = sk.made_screen();
+    if (!sk.build(m, kSkills[i].name, KILO_POSTURE_STAND)) continue;
+    const SkillPath& s = sk.path();
     CHECKF(s.back_margin > 0, "%s: %.1f", kSkills[i].name, (double)s.back_margin);
     if (s.back_margin < kBody.change.margin_mm) std::printf("skills: %s: its way back keeps %.1f mm\n", kSkills[i].name, (double)s.back_margin);
   }
@@ -522,7 +457,7 @@ void test_one_maker_for_every_asker() {
   uint32_t i2 = test::ask(r.maker, idle);
   CHECKF(r.maker.state(i2) == PlanState::Failed && r.maker.reason(i2) == KILO_KEY_REASON_HELD, "%s",
          r.maker.why(i2));
-  CHECK(r.made(k1) == PlanState::Ready && r.maker.ready(k1)->skill && r.maker.state(i1) == PlanState::Failed);
+  CHECK(r.made(k1) == PlanState::Ready && r.maker.state(i1) == PlanState::Failed);
   i2 = test::ask(r.maker, idle);  // made and not yet played: held for the key
   CHECKF(r.maker.state(i2) == PlanState::Failed && r.maker.reason(i2) == KILO_KEY_REASON_HELD, "%s",
          r.maker.why(i2));
@@ -557,7 +492,7 @@ void test_one_maker_for_every_asker() {
   // the laptop's ask goes before the behaviour's and the idle moves', after a key's
   MakeAsk laptop = idle;
   laptop.asker = KILO_REQUEST_ASKER_LAPTOP;
-  laptop.name = "play_dead";  // risky by the model: the laptop's alone
+  laptop.name = "play_dead";
   uint32_t l1 = test::ask(r.maker, laptop);
   CHECK(r.maker.state(i3) == PlanState::Failed && r.made(l1) == PlanState::Ready);
   MakeAsk tree = idle;
@@ -565,8 +500,8 @@ void test_one_maker_for_every_asker() {
   tree.name = "play_dead";
   r.maker.release(l1);
   uint32_t b1 = test::ask(r.maker, tree);
-  CHECKF(r.maker.state(b1) == PlanState::Failed && r.maker.reason(b1) == KILO_KEY_REASON_MODEL, "%s",
-         r.maker.why(b1));
+  CHECKF(r.made(b1) == PlanState::Ready, "%s", r.maker.why(b1));  // whoever asks
+  r.maker.release(b1);
   // the engine's own moves, made at once; one unknown
   MakeAsk paw = idle;
   paw.name = "wash_face";
@@ -577,13 +512,13 @@ void test_one_maker_for_every_asker() {
   CHECK(r.maker.state(test::ask(r.maker, paw)) == PlanState::Failed);
 }
 
-// Every move the maker makes, the get-up, the walks and the ways to stand and sit have their design number (spec [designs]: the battery table
+// Every move the maker makes, the get-up, the walks and the ways to stand, sit and lie have their design number (spec [designs]: the battery table
 // and kilo log battery count a play toward its own design only); the spec names exactly those moves.
 void test_every_move_carries_its_design() {
-  CHECK(KILO_MOVE_DESIGN_COUNT == kSkillCount + 10);
-  for (const char* name : {"rear_up", "wash_face", "pee", "stretch", "pop", "walk", "trot", "crawl", "be_standing", "be_sitting"})
+  CHECK(KILO_MOVE_DESIGN_COUNT == kSkillCount + 11);
+  for (const char* name : {"rear_up", "wash_face", "pee", "stretch", "pop", "walk", "trot", "crawl", "be_standing", "be_sitting", "be_resting"})
     CHECKF(tricks::move_design(name) != 0, "%s", name);
-  CHECK(tricks::move_design("be_resting") == 0 && tricks::move_design(nullptr) == 0);
+  CHECK(tricks::move_design("alive_sit") == 0 && tricks::move_design(nullptr) == 0);
   MakerRig r;
   for (const char* name : {"rear_up", "wash_face", "pee", "stretch", "hi"}) {
     MakeAsk a;
@@ -608,7 +543,6 @@ int main() {
       CASE(test_conversion),
       CASE(test_sign_and_zero_by_the_model),
       CASE(test_rows_clamped_to_reach),
-      CASE(test_the_screen_decides),
       CASE(test_each_is_made),
       CASE(test_every_trick_plays_to_its_end),
       CASE(test_the_keys),

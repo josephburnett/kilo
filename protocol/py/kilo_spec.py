@@ -11,6 +11,7 @@ Standard library only.
 from __future__ import annotations
 
 import fnmatch
+import math
 import tomllib
 from collections.abc import Iterable
 from pathlib import Path
@@ -80,7 +81,24 @@ def join(texts: dict[str, str]) -> dict[str, Any]:
             merge(spec, tomllib.loads(text), owner, name)
         except tomllib.TOMLDecodeError as e:
             raise SpecError(f"{name}: {e}") from None
+    within_travel(spec)
     return spec
+
+
+def within_travel(spec: dict[str, Any]) -> None:
+    """[[postures]] that say ``legs = "level"``: both legs of a pair, front or hind, go no further than the servo of either
+    does ([model.servo] czp, pulse_us: kernel/mind/planner/model.cpp reach()), a whole degree inside it, so that he is level in it."""
+    servo = spec.get("model", {}).get("servo", {})
+    driven = [j["id"] for j in spec.get("joints", ()) if j["driven"]]
+    ends = [(us - servo["b_us"]) * 1000 / servo["a2p_x1000"] for us in servo["pulse_us"]] if servo else []
+    for p in spec.get("postures", ()):
+        if p.get("legs") != "level":
+            continue
+        for a, b in ((3, 4), (5, 6), (7, 8), (9, 10)):  # (canonical order: the shoulders LF RF, RB LB, the knees the same)
+            spans = [sorted((e - servo["czp"][j]) * servo["dir"][j] for e in ends) for j in (driven[a], driven[b])]
+            lo, hi = math.ceil(max(s[0] for s in spans)), math.floor(min(s[1] for s in spans))
+            for k in (a, b):
+                p["angles"][k] = min(hi, max(lo, p["angles"][k]))
 
 
 def goes_by(patterns: Iterable[str], numbers: Iterable[str]) -> set[str]:

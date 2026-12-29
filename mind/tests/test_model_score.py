@@ -91,7 +91,7 @@ def _trick_stream():
         msg = P.Pose(epoch=4, tick=tick, flags=0xF, leg=legs(a), head=[-32768] * 3, pitch=-32 if j < 2 else 0, roll=0)
         recs.append(frame(P.WalkRecord.TX, T0 + 2 + j * 20 * TEL_US, msg))
     for j in range(80):
-        recs.append(tel(T0 + 3 + j * TEL_US, 1000 + j, mode=P.Mode.STREAM))
+        recs.append(tel(T0 + 3 + j * TEL_US, 1000 + j, nose_up=-2.3, roll=0.5, mode=P.Mode.STREAM))
     recs.append(run_mark(T0 + 90 * TEL_US, 4, P.RunKind.TRICK, P.RunEvent.END))
     return flight.parse_blocks(blocks(recs))
 
@@ -144,52 +144,6 @@ def test_the_self_measurement_is_a_segment_of_its_own():
         g = segs[0]
         assert g.n == 80 and len(g.keys) == 80
         assert g.keys[-1][1] == g.k0 + 79 and g.keys[-1][2].leg[1] == 78 * 4 and np.isfinite(g.meas).all()
-
-
-
-# ---- the trot's rock ------------------------------------------------------------------------------
-TROT_ROCK = Path(__file__).parent / "fixtures" / "trot_rock.json"
-
-
-def _trot_groups(fitted: bool = True) -> list[dict]:
-    """The fixture's groups: those trot_rock_extra_ms is fitted to (an 8-tick swing lifting 8 mm), or the
-    others (the longer swings, and the 6 mm lift)."""
-    import json
-
-    gs = json.loads(TROT_ROCK.read_text())["groups"]
-    return [g for g in gs if ((g["swing_ticks"], g["lift_mm"]) == (P.LOOP_ROCK_FITTED_SWING_TICKS, P.LOOP_ROCK_FITTED_LIFT_MM)) == fitted]
-
-
-def _trot_rms(m: BodyModel, extra_ms: float) -> tuple[float, float]:
-    """(rms, catch) over the fitted groups: the tips the pendulum gives (kilo.engine.trot_tip_deg, at the
-    pairs' recorded landing) against the recorded ones, with the catch that fits them best (the feet's
-    catch is the referee's own: the engine lands each pair where the tip is 0, which no catch changes)."""
-    from kilo.logs import learn
-    return learn.rock_catch(_trot_groups(), m, extra_ms)
-
-
-def test_the_trot_pendulum_predicts_the_recorded_rock():
-    """The trot lands each pair where its pendulum ends the diagonal upright, on the model's centre of
-    mass and trot_rock_extra_ms. On every recorded 8-tick trot (eleven groups of three kernels' trots,
-    forward and back, 355 diagonals) that pendulum predicts the tip each diagonal ended with within
-    0.9 deg rms, and the number that fits them best is within 12 ms of the model's (the boots disagree
-    with each other by more than the diagonals within a boot: resampling the builds puts the best
-    number between 67 and 90 ms). The servos' dead time and response (50 + 70 ms) in its place miss by
-    more than half as much again: it is a number of its own. The longer swings are not fitted by any
-    number (worklist "The trot's rock")."""
-    # the tip is 0 at one landing, rising with how far short of it the pair lands, and it is where the engine lands
-    # a pair: further ahead the faster the walk
-    lands = []
-    for w, v in ((8, 144.0), (11, 201.6), (8, -57.6)):
-        a, b = engine.trot_tip_deg(w, v, 0.0), engine.trot_tip_deg(w, v, 10.0)
-        lands.append(10.0 * a / (a - b))
-        assert a > b and abs(engine.trot_tip_deg(w, v, lands[-1])) < 1e-3
-    assert lands[1] > lands[0] > M.stance_com()[0] > lands[2]
-    rms, catch = _trot_rms(M, M.trot_rock_extra_ms)
-    assert rms < 0.9 and 1.5 < catch < 4.0, (rms, catch)
-    best = min((_trot_rms(M, float(e))[0], e) for e in range(0, 201, 2))
-    assert abs(best[1] - M.trot_rock_extra_ms) <= 12, best
-    assert _trot_rms(M, M.servo_lag_ms + M.servo_tau_ms)[0] > 1.5 * rms
 
 
 # The pinned score (degrees rms) of the spec's model on the held-out recordings (0.83 / 1.22).

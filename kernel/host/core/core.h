@@ -290,6 +290,7 @@ struct kc_limit_says {
 };
 // A move's balance by the plays of his body in its design now from posture `from` (limits::balance), by the spec's evidence.
 void kc_balance(const char* move, int from, int tips, int in_a_corner, kc_limit_says* out);
+int kc_expected(int balance_says, int load_says, int goes_over);  // engine/check.h expected(): enum move_expects
 // Which move a play of this name is (tricks/model.h move_of): the name it is asked for by; *design 0: none, *known 0: no move's name.
 const char* kc_move_of(const char* played, int* design, int* known);
 void kc_limit(const kc_body* b, const float* past_s, const kc_load_row* rows, int n, kc_limit_says* out);
@@ -335,7 +336,7 @@ int kc_replay_walked(const kc_replay* r, uint8_t* lean, uint8_t* heading, uint8_
 struct kc_owner {
   uint8_t holder, asker;
   uint16_t flags;
-  uint8_t left_lying, turns, ruled, reason;  // turns: the recording says what it was told (TURN)
+  uint8_t started, turns, ruled, reason;  // turns: the recording says what it was told (TURN)
   char name[24], why[80];
 };
 int kc_replay_owner(const kc_replay* r, kc_owner* out);
@@ -361,7 +362,6 @@ int kc_state_meant(int asked);         // the resting state a posture asked for 
 const char* kc_lies(const kc_body* b, float pitch, float roll);
 // Degrees still to turn to upright through the side the get-up throws over (tricks/model.h roll_to_go_a16).
 float kc_roll_to_go(float roll, int left);
-float kc_trot_tip(const kc_body* b, int swing_ticks, float speed_mm_s, float land_mm);  // engine/gait.h pendulum_tip_deg
 int kc_phase_ticks(int n, int speed_q6);    // ...phase_ticks
 float kc_floor_mm(float tilt_down_deg);     // perception/range.h Range::floor_from
 
@@ -374,7 +374,6 @@ double kcd_min_reach(const void* b);
 int kcd_reachable(const void* b, double x, double z);
 double kcd_stance_height(const void* b, int h_256);
 void kcd_stance_com(const void* b, int h_256, double* out);
-double kcd_tau(const void* b, double com_height_mm);
 void kcd_com(const void* b, const double* xs, const double* zs, double* out);
 void kcd_ik(const void* b, int leg, double x, double z, double* out);  // theta1, theta2, radians
 void kcd_fk(const void* b, double t1, double t2, double* out);         // x, z

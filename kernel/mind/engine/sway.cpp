@@ -37,9 +37,7 @@ Push push_of(const int16_t before_xq[kLegs], uint8_t before_support, const int16
   return p;
 }
 
-void sway(const state::Body& body, const TickPlan& plan, int gait, bool turning, const Sway& before, Sway* out) {
-  const planner::BodyModel& m = body;
-  const auto& legs = body.numbers.model.sway;
+void sway(const BodyModel& m, const TickPlan& plan, int gait, bool turning, const Sway& before, Sway* out) {
   Sway& o = *out;
   o = before;
   o.tick = plan.tick;
@@ -80,7 +78,7 @@ void sway(const state::Body& body, const TickPlan& plan, int gait, bool turning,
 
   // the body on its legs, through the tick
   const V3 com = m.com(x1, z1);
-  const real mass = m.total_g(), k = (real)legs.leg_stiffness_g_s2, c = (real)legs.leg_damping_g_s;
+  const real mass = m.total_g(), k = m.leg_stiffness_g_s2, c = m.leg_damping_g_s;
   real longest = 0;
   for (int leg = 0; leg < kLegs; leg++) longest = m_max(longest, z1[leg]);
   const real high = longest + m.foot_r_mm + com.z;
@@ -144,9 +142,11 @@ void sway(const state::Body& body, const TickPlan& plan, int gait, bool turning,
   o.any = true;
 }
 
-void walk_sway(const state::Body& body, const Solver& plan, const Sway& before, Sway* out) {
-  sway(body, plan.last(), gait_index(plan.gait()), motion_of(plan.direction()) == Motion::Turn, before, out);
+void sway(const Solver& plan, const Sway& before, Sway* out) {
+  sway(plan.model(), plan.last(), gait_index(plan.gait()), motion_of(plan.direction()) == Motion::Turn, before, out);
 }
+
+void walk_sway(const state::Body&, const Solver& plan, const Sway& before, Sway* out) { sway(plan, before, out); }
 
 void walk_path(watch::Path* path) {
   *path = watch::Path();

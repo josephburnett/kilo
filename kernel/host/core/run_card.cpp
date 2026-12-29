@@ -461,7 +461,7 @@ class Maker {
     for (const Play& p : plays_) {
       const double worst = p.has_verdict && p.verdict.has_worst ? abs(p.verdict.worst) * kA16 : 0;
       const auto& of = p.verdict;
-      const bool over = of.loaded && of.load / 100.0 > c_.head.hold_kgcm, probe = of.limit == KILO_LIMIT_SAYS_PROBE;
+      const bool over = of.loaded && of.load / 100.0 > c_.head.hold_kgcm, probe = of.limit >= KILO_LIMIT_SAYS_PROBE;  // (nothing says it holds, or his plays say it does not)
       if (p.has_verdict && !of.refused && (over || probe)) {
         kr_load l{};
         say(l.move, p.trick);

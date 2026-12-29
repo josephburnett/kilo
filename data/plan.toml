@@ -28,7 +28,7 @@ do = "On the floor, something soft beside him: press each of A3, B3, C3, A2, B2 
 minutes = 10
 with = "floor"
 sets = ["limits.plays", "limits.load_held", "battery.pack"]
-records = ["loops.check", "loops.foresee", "loops.watch", "model.servo.hold_kgcm", "model.servo.probe_step_s", "model.servo.link_ms"]
+records = ["loops.foresee", "loops.watch", "model.servo.hold_kgcm", "model.servo.probe_step_s", "model.servo.link_ms"]
 tool = "python -m kilo.logs limits"
 answered = [
   { of = "PLAY_SHOWS", where = { move = "hi", outcome = "held" }, n = 3 },

@@ -43,7 +43,7 @@
 // The trot (planner/trot.h) swings a leg
 // 8 ticks up to 150 mm/s, so up to +3 it steps as the trot always did; at
 // +4 (180 mm/s) and +5 (201.6) its swing is 10 and 11 ticks and its stride
-// 41 and 50 mm, built up a tick a step. Its pendulum was fitted to straight
+// 41 and 50 mm, built up a tick a step. Its rock was only ever read off straight
 // trots, so there the steer is at most trot_long_steer level (0.25; A6
 // / C6 go no further there). Backward it stops at -3 (144 mm/s, the 8-tick
 // swing): its long swing backward never walked on the floor.
@@ -141,9 +141,8 @@
 //   trick, stop a walk, then ask the request path (request/request.h) for the move made from the model
 //   (Phase::Plan, a slice a pass by the maker, at most plan_ms) and for its play: a skill from its posture (STAND
 //   or SIT, taken by the engine's posture move) through the original's poses
-//   and back. Refused ("<trick> refused: <why>", a log line, a REFUSED run) when the model predicts it
-//   puts him on his side or back, his nose, or over (only the laptop plays
-//   those: laptop_trick()), and as A1 on the battery.
+//   and back. Refused ("<trick> refused: <why>", a log line, a REFUSED run) when it cannot be made, and as A1 on the
+//   battery; not for what the check expects of it (engine/check.h). The laptop's trick goes the same way (laptop_trick()).
 // - A trick key while a trick is under way: the same trick's key again
 //   changes nothing ("playing already"); another trick's key replaces it:
 //   the playing one comes down by its safe landing (as a stop), then the new
@@ -288,8 +287,8 @@ class RemoteControl {
   // Every key the Mind hears, also those that never reach perform() (C1, a laptop holding
   // the body): any but C5 means the next C5 is a first press again.
   void key_seen(const Key& key);
-  // The laptop asks for one of the original's tricks by name (host TRICK, kilo trick NAME --host): as a
-  // row 2-3 key, risky ones too. False (a log line) when there is no such trick.
+  // The laptop asks for one of his tricks by name (engine/maker.h find_trick) (host TRICK, kilo trick NAME --host): as a
+  // trick key. False (a log line) when there is no such trick.
   bool laptop_trick(const char* name);
   // The laptop asks for a named posture (host POSTURE stand, sit, rest, calib; balance 1: with the
   // board's balance): as B6, A7 or C5, the wish the same. False when refused at once.

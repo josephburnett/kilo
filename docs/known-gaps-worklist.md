@@ -190,18 +190,14 @@ numbers and titles).
     - To close: item 5, walks at each pack level, the floor noted.
 
 17. **The trot's rock.**
-    - Gap: above 150 mm/s every trot ends 2.0 to 2.7° tipped whatever the
-      landing (`trot_rock_extra_ms`); a fixed fall time fits better. One
-      plan ends up to 3.3° apart between boots. The rock is in the model
-      twice: the landing is chosen by a pendulum of its own
-      (`engine/gait.h` `Pendulum`), while the sway (`engine/sway.h`) predicts
-      the whole of it. Off the sway the trots at 180 and 202 mm/s are 1.3°
-      rms in roll and 0.7° in pitch, and lean 0.7 to 0.8° right side up and 0.5 to
-      0.7° nose down on average; at 144 mm/s 0.9 and 0.5, no lean.
+    - Gap: the trot lands each pair where the sway (`engine/sway.h`) has him rock least, and over the
+      recorded trots, whose pairs landed elsewhere, 36 groups of like diagonals (840 of
+      them, boots 2 to 44) end 1.56° rms off the tip the sway has. The sway has the
+      side right for 29 of the 36. Above 150 mm/s every trot ended 1.3 to 3.1° tipped away from the front foot in
+      the air; the sway has 0.3 to 1.6 of it, and at 160 and 166 mm/s the other side; at 144 mm/s one plan ends up to 4° apart between boots, which no plan explains.
+      Reading by reading the roll is 1.27° rms off the sway, 1.56 about its own mean.
     - Why: it tilts every diagonal.
-    - To close: the landing that the sway says ends a diagonal upright, in
-      place of the pendulum (it changes how he trots: the owner's yes); fast
-      trots with it and as now.
+    - To close: item 440; then the sway's two numbers fitted to the trots of this body as well (item 190).
 
 18. **The board is not told of the sway.**
     - Gap: the attitude a walk's `POSE` carries, which the board balances
@@ -479,18 +475,6 @@ numbers and titles).
 
 Where the code is not yet one path, one model and one stream.
 
-37. **The original's tricks are held to other margins than every other move.**
-    - Gap: one check judges every move (`engine/check.h`), but for the
-      original's tricks it goes by the margins of `[loops.check]`, which are
-      chosen, and not by whether the model tips him. The two disagree: the
-      margins stop boxing, the high five and the hands up, which the model
-      has rock and not go over; they pass scratch, which goes over with his
-      weight 3 mm to the left (it held in all four recorded plays).
-    - Why: one verdict for every move.
-    - To close: the owner says which: the margins kept for the tricks, or
-      the verdict every other move has. Either is `Trick.checks` in
-      `engine/skill.cpp` and nothing else.
-
 39. **The board's own posture changes are not watched.**
     - Gap: into the calibration pose, the rest before a restart, the
       self-measurement's stance and its stand at the end, the board moves him
@@ -699,13 +683,6 @@ Where the code is not yet one path, one model and one stream.
       maintenance is. The recordings made on the charger without
       maintenance (`data/observations/new-battery-and-camera.md`) are
       still read as the pack's own.
-
-52. **The laptop borrows him where a key sets what he does.**
-    - Gap: the laptop's posture command holds him while it stays
-      connected and he goes to rest when it lets go or the cable drops.
-    - Why: two behaviours for one request.
-    - To close: the laptop's posture sets the wish as the key does and
-      leaves; when the laptop goes away he holds still where he is.
 
 55. **Not every source is checked against another, and the owner's reports are not readings.**
     - Gap: each source has its table in the model (`[sources]`), its offset,
@@ -1057,21 +1034,18 @@ Where the code is not yet one path, one model and one stream.
       `JUDGED`; what he stands on, sensed (item 160).
 
 170. **Limits that refuse a move and are chosen.**
-    - Gap: these rest on no recording: the margins the original's tricks keep
-      (`[loops.check]`); the room and the topple of a change of posture
+    - Gap: these rest on no recording: the room and the topple of a change of posture
       (`[loops.change] margin_mm`, `drop_max_mm`); the rear-up's
       (`[loops.rear_up] side_mm`, `paw_clear_mm`, `head_clear_mm`,
       `back_margin_deg`, `stop_rise_deg`, and `hold_kgcm` for its crouch and
       stand); what the predictor counts as another stance or a landing
       (`[loops.foresee]`); the face wash's, the pee's and the stretch's
-      `margin_mm`; the nominal
-      verdict that he tips, which a recorded play can overrule only for a
-      named move without attitudes of its own.
+      `margin_mm`. They keep a way or a pose from being made; no made move is
+      refused by them.
     - Why: the same doubt as with the servo load: a limit nobody measured,
-      taken for a fact. The screen is also a second judge of tipping beside
-      the predictor.
+      taken for a fact.
     - To close: the balance evidence as curves like the servos' (the topple, the
-      lean and the room of every recorded play), and the screen replaced by it.
+      lean and the room of every recorded play), and these numbers from them.
 
 173. **What he holds rests on few plays of the body he has.**
     - Gap: most moves have none or one play on the body he has (`[[bodies]]` 2, from boot 36), and
@@ -1121,37 +1095,6 @@ Where the code is not yet one path, one model and one stream.
       for some seconds since it started. What it shows is the owner's to
       decide.
 
-177. **The random mode tries moves for the first time by itself.**
-    - Gap: a move this body has not held yet plays as a probe, whoever asks;
-      in the random mode nobody need be watching.
-      In boot 51 the pee from sitting was such a first try, and he fell. As it is made now (design 2) it has no
-      play, so it is a first try again, and the random mode may pick it.
-    - Why: a first try is the likeliest to tip him; a recording of one is
-      also how the limits are learned.
-    - To close: the owner picks. (a) The random mode never probes: it plays
-      only what he has held, so on a new body it does little until keys have
-      tried the moves. (b) It probes only when a person asked, with A5 again
-      or a trick key; what he picks by himself is only what he has held.
-      (c) As now: he learns most, and may fall with nobody near.
-
-179. **Built to start in the random mode, he does not get up from a fall.**
-    - Gap: with `KILO_BEHAVIOUR=1` the random mode starts with nobody asking,
-      so he stays "left lying" (`state/owner.h`) while he sits, stands and
-      plays by himself. If he falls, the get-up he would start is refused
-      once (`LEFT_LYING`) and he lies there with the servos on. A5 does not
-      help: the mode is on already, so the key asks for a trick, which he
-      cannot do lying. B1, B6 or the laptop gets him up. The default build,
-      where A5 starts the mode, gets up by itself; but after A5 and then
-      maintenance on and off it is in the same state: the mode runs, he is
-      "left lying", and a fall leaves him down.
-    - Why: a robot that moves by itself but cannot get up by itself; and the
-      rule that he stays as he lies from every start covers only the get-up,
-      not the random mode's own first moves.
-    - To close: the owner picks. (a) The option goes: the random mode starts
-      only with A5. (b) Choosing that build counts as a person starting the
-      mode, so he gets up by himself, also when he was switched on lying on
-      his side. (c) The mode waits, lying still, until a key or the laptop
-      first moves him, and then runs as after A5.
 190. **What the sway leaves out.**
     - Gap: turning in place at the trot he leans to the outside by about a
       degree (1.2° left turning left, 0.7° right turning right) and reads up
@@ -1174,21 +1117,6 @@ Where the code is not yet one path, one model and one stream.
       is told from it only by the bound.
     - To close: the owner's yes, for it changes when he waits; then the lean
       made of `RESIDUAL` alone (one term less).
-
-200. **On a low pack or a lost link no fall is looked for, and nothing goes by what the board says of it.**
-    - Gap: the pack's reflex (and the lost link's) lays him down and lets him
-      go limp, and the fall reflex is off meanwhile, so there is no `EVENT`
-      FELL or LYING. The board tells it by a flag of its own (`TELEMETRY`
-      DOWN). The state estimate records what it says, how he lies by the
-      attitude and that he would be down by it (`BOARD_DOWN`, `would`);
-      `kilo.logs stages` counts the readings in which the mind had him
-      otherwise. The mind still learns that he lies from the attitude, once
-      he is still.
-    - Why: he is likeliest to fall when the pack gives out.
-    - To close: decided whether he counts as fallen then (what the keys and the
-      behaviour do with him changes); `Sensed::down()` takes
-      `board_says.would`, not elsewhere: a get-up and a roll are past those
-      angles by design.
 
 202. **The Pi's planner bench asks the engines, not who has the body.**
     - Gap: `kernel/src/kernel.cpp` runs its bench when the walker and the
@@ -1565,6 +1493,7 @@ Where the code is not yet one path, one model and one stream.
       dynamics a give in each joint and a stiff floor (`[model.contact]`, `sag_deg_per_kg_cm`),
       the predictor none. Over the same walks the sway leaves what item 140 says, the
       dynamics 1.1° of pitch and 1.4 of roll in the trot (`kilo model score`).
+      Where the trot lands is the sway's too.
     - Why: a number learned for one does not reach the others.
     - To close: the sway's springs worked out of the joints' give, and the walks' residual no worse.
 
@@ -1730,36 +1659,23 @@ Where the code is not yet one path, one model and one stream.
     - Why: item 23's roll on the way down is what fails, and the trick with it.
     - To close: items 23 and 24; `ten_rear_ups` in the plan.
 
-396. **Kilo's word for a pressed key that his record refuses is only the refused signal.**
-    - Gap: `come_here` pressed as he sits is refused now, where from standing it may be tried; the planned stand before a move
-      (as for the rear-up) is not used for it.
-    - Why: a key should do what it says when there is a way.
-    - To close: the owner picks: he stands up first where only the posture is what the record speaks against.
-
-405. **REST asks his left front knee for -45°, 13° past the end of its servo.**
-    - Gap: the servo ends at -32.3° (its zero, 141); the other knees end at 106.3 (right front),
-      46.3 (right hind; SIT asks 45) and -114.3 (left hind), the shoulders at 62.3 (left front; REST asks 60, the walks up to 72:
-      cut 1.5 to 3° in boot 51), -90.3, 95 and 91. No other posture asks past an end. The end is right: in 21 of 24 rests of 17 boots he reads 7.3 to
-      9.1° onto his right, which the model has with the knee at -32 (7.8) and not at -45 (level); the other three lay
-      in the other stance that pose has. Asked for -32 he lies the same, but the knee then starts up with the other
-      one, and the model has no way up from lying with the weight 7.5 mm inside (at -45: 8.4, the first 13° being nothing).
-    - Why: the board says "past its travel" at every rest and every way out of it (67 times in all boots), and he lies crooked,
-      on three feet.
-    - To close: the owner picks. (a) Both front knees at -32: he lies level on four feet, his chest some 4° higher, the weight 34 mm inside
-      lying and on the way up, no event. (b) The servo's horn put on again some 13° round, and its zero measured. (c) As now.
+405. **His left front knee ends 13° short of what the original's rest asks.**
+    - Gap: its servo ends at -32.3° (its zero, 141), so REST has both front knees at -32 (`[[postures]]` `legs`; taken from the
+      servos' zeros): he lies level by the model, 0.5° of roll and 2.1° nose up on the sensor, his weight 34 mm inside the four feet, where the 21 recorded rests read 7.3 to 9.1° onto his right. The
+      shoulders end at 62.3 (left front; the walks ask up to 72, cut 1.5 to 3° in boot 51), -90.3, 95 and 91.
+    - Why: his chest lies some 4° higher than he was made to, and a later refit changes his rest again.
+    - To close: the servo's horn put on again some 13° round and its zero measured: REST follows the new number. Before that, the
+      next boot's rests: roll within 2° of level, on four feet, and no "past its travel" event (item 444).
 
 407. **come_here from sitting goes the other way than the model has it.**
     - Gap: three plays (boot 51), each stopped a third of a second in. He goes from 25° nose up to level at 190 to 217° a second and
       over his right, to -9.6, -9.6 and -7.8° at the stop, where the predictor has +3.1 to 4.2; it has no time in it, so no
       momentum. The dynamics have the side and the moment, not the size: -2.9° at 0.24 s and back to +2.4 at 0.36; the same in all 20 bodies.
-      Every play came back by itself within 0.2 s of the stop, to +1.8, +2.3 and +3.1°, on the stop's way: whether he would have in the move is not known.
-      On Kilo the check found nothing: the original's tricks are predicted with the nominal model alone (`tricks/player.cpp`: the
-      four others only for `Checks::Predictor`), and a rock is found only with the others (the laptop: 10.7° of 10, in frame 6). Found, it would not have refused: ROCKS
-      never does (`engine/check.h`), and a move with no play from there is a probe. Its three stops refuse it from
-      sitting now; from standing it may be tried.
-    - Why: the check cannot refuse what the model does not see, and says nothing of what it left out.
-    - To close: the owner says how he is to come from sitting; the dynamics' roll as he is thrown up against
-      recorded ones (boxing, "hands up", item 333), with his weight's place and the legs' give, before it judges any.
+      He is stood up first now, for a key and the laptop, and the random mode draws it only while he stands (`engine/skill_table.cpp`),
+      so this way of it is not played any more; what the model lacks is there for every move that throws him up.
+    - Why: the check expects nothing of what the model does not see.
+    - To close: the dynamics' roll as he is thrown up against
+      recorded ones (boxing, "hands up", item 333), with his weight's place and the legs' give.
 
 408. **How far off his posture he may be to start a move by himself is one posture's own spread.**
     - Gap: `loops.posture` spreads times spread_deg, 3.9°, off the model's attitude: the 171 recorded idle moves begun in their posture were
@@ -1813,3 +1729,39 @@ Where the code is not yet one path, one model and one stream.
       did not lean so is not known.
     - Why: a new push up has to allow for the one that is true.
     - To close: `data/plan.toml` `hind_legs_give`, and the kitchen scale (item 1).
+
+440. **The trot that lands by the sway has not been walked.**
+    - Gap: on the model he then rocks 0.03 to 0.2° rms at every level. The sway leaves most of the recorded rock unexplained
+      (item 17), so how much of this he shows is not known.
+    - Why: a landing by a prediction that is off lands him off.
+    - To close: straight trots at 58, 144 and 202 mm/s, forward and back, ten seconds each; `python -m kilo.logs refresh` then tells
+      their tips beside the sway's (`rock_told`).
+
+441. **What the trot's landing costs on the Pi is not measured.**
+    - Gap: at each lift `walk_plan` follows the sway over two landings, some 60 of its ticks. The Pi takes 28 us a tick (boot 51, 42 at
+      worst), so 1.7 to 2.5 ms once a step, against a budget of 2 ms and a tick of 20.
+    - Why: a run over its budget is a `TIMING` record at every step, and time the pose feed does not have.
+    - To close: `TIMES` of `walk_plan` in the first recorded trot; the budget set from it.
+
+442. **Three tricks ask more of his servos than anything recorded.**
+    - Gap: high five, handstand and push-up are more than a step past what any group of leg servos held on this body
+      (`python -m kilo.logs limits`). They play all the same, from the laptop and in the random mode.
+    - Why: a servo that stalls draws the pack down and heats up; nobody has seen one of his do it.
+    - To close: one play of each: `NOT_UP`, the pack's dip and `load_held` or `load_gave` after it.
+
+443. **In the random mode a trick that begins standing only comes only while he stands.**
+    - Gap: the rear-up and come here are not in the draw while he sits, where he is most of the time; they are on keys.
+    - Why: they are played less than the draw's weights say.
+    - To close: the plays of each trick after some runs of A5; if these two lag, the idle layer asks for the planned stand first.
+
+444. **The level rest has not been seen on Kilo.**
+    - Gap: REST with both front knees at what the left one reaches is the model's; the board holds it by the same table, so it needs the
+      board's program and the mind's from the same build.
+    - Why: the state estimate, light sleep and the way up go by the attitude he has there.
+    - To close: the rests of the next boot: roll against the model's, the feet that carry him, and the first way up out of one.
+
+445. **What the check expects has not been scored on a play made under it.**
+    - Gap: `CHECK` says how each play is expected to end from host.walk_format 35 on. Of the older recordings only today's word on
+      them can be told (`python -m kilo.logs moves`).
+    - Why: an expectation nobody scores is a stream nobody judges.
+    - To close: the first run with the random mode: the plays by what was expected of each, held and failed.

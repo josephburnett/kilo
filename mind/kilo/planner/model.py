@@ -145,11 +145,6 @@ class BodyModel(_Fields):
         core.lib().kcd_stance_com(self._p, h_256, o)
         return o[0], o[1], o[2]
 
-    def tau_s(self, com_height_mm: float) -> float:
-        """The inverted pendulum's time constant: a tilt grows as e^(t / tau)
-        once the mass is past the edge of its support."""
-        return core.lib().kcd_tau(self._p, com_height_mm)
-
     # ---- the leg ---------------------------------------------------------------------
     def reachable(self, x: float, z: float) -> bool:
         return bool(core.lib().kcd_reachable(self._p, x, z))

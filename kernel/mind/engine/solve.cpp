@@ -37,6 +37,13 @@ static real smooth01(real s) {  // 0..1 -> 0..1 with zero slope at both ends
 constexpr int kShoulder[kLegs] = {8, 9, 10, 11};
 constexpr int kKnee[kLegs] = {12, 13, 14, 15};
 
+// Where a pair of the trot lands on a side whose stride is s: half the stride and the shift, at most trot_land_past_mm past half
+// the stride, and as far past the shoulder the other way.
+static real trot_land(const BodyModel& m, real s, real shift) {
+  const real past = m.walk.trot_land_past_mm, half = s / 2, at = half + shift;
+  return s >= 0 ? clamp(at, -past, half + past) : clamp(at, half - past, past);
+}
+
 static real lift_at(real h, int j, int w) { return h * ((real)1.0 - m_cos(2 * kPi * (real)j / (real)w)) / 2; }
 
 // ---- the legs' kinematics: one tick of the clock, the swings and the slide ---------------------
@@ -84,7 +91,7 @@ void Solver::Kin::step(const BodyModel& m, const Ctx& c, bool wait) {
       continue;
     }
     real sj = (real)j[leg] / (real)w[leg];
-    real to = c.trot ? trot_land(leg) : s[side] / (real)2.0 + centre;
+    real to = c.trot ? trot_land(m, s[side], shift) : s[side] / (real)2.0 + centre;
     x[leg] = x0[leg] + (to - x0[leg]) * smooth01(sj);
     lift[leg] = lift_at(hl[leg], j[leg], w[leg]);
     if (j[leg] >= w[leg]) {  // touchdown
@@ -92,15 +99,6 @@ void Solver::Kin::step(const BodyModel& m, const Ctx& c, bool wait) {
       lift[leg] = 0;
     }
   }
-}
-
-// The trot's landing: this step's pendulum point, its shift from half a stride scaled with the
-// stride as it slews (as the trot walked on the floor).
-real Solver::Kin::trot_land(int leg) const {
-  int side = kLeft[leg] ? 0 : 1;
-  real st = slot_s[side];
-  if (m_fabs(st) < (real)1e-6) return s[side] / (real)2.0;
-  return s[side] / (real)2.0 - (st / (real)2.0 - land[side]) * m_min((real)1.0, m_max((real)0.0, s[side] / st));
 }
 
 uint8_t Solver::Kin::swinging() const {
@@ -163,21 +161,21 @@ void Solver::start(const Gait& g, Direction d, real speed_mm_s, uint32_t tick, r
 // The clock for the gait now: its first lift start_ticks from now.
 void Solver::begin_gait() {
   Timing tm = timing();
-  real cycle = gait_->pendulum ? own_.cycle_ticks : tm.cycle_ticks;
+  real cycle = gait_->trots ? own_.cycle_ticks : tm.cycle_ticks;
   real off[kLegs];
-  offsets(*model_, *gait_, gait_->pendulum ? own_.swing_ticks : tm.swing_ticks, cycle, off, reversed());
+  offsets(*model_, *gait_, gait_->trots ? own_.swing_ticks : tm.swing_ticks, cycle, off, reversed());
   real first = 1;
   for (int leg = 0; leg < kLegs; leg++) first = m_min(first, off[leg]);
   k_.clock.start(off, cycle, first - (real)model_->walk.start_ticks / cycle);
   lw_ = model_->walk.trot_swing_min_ticks;
-  for (int i = 0; i < 2; i++) k_.land[i] = k_.slot_s[i] = 0;
+  k_.shift = 0;
 }
 
 void Solver::apply_timing() {
   Timing tm = timing();
   w_tgt_ = tm.swing_ticks;
   stance_tgt_ = tm.stance_ticks;
-  if (!gait_->pendulum) {  // the lifts' places in the cycle for this swing and cadence
+  if (!gait_->trots) {  // the lifts' places in the cycle for this swing and cadence
     real off[kLegs];
     offsets(*model_, *gait_, w_tgt_, tm.cycle_ticks, off, reversed());
     k_.clock.retarget(off);
@@ -190,7 +188,7 @@ void Solver::aim_strides(const Timing& tm) {
   if (homing()) {
     s_tgt_[0] = s_tgt_[1] = 0;
   } else {
-    real cap = gait_->pendulum ? model_->walk.trot_side_mm_per_tick * (real)trot_swing_for(*model_, tm.speed_mm_s) - model_->walk.trot_side_less_mm
+    real cap = gait_->trots ? model_->walk.trot_side_mm_per_tick * (real)trot_swing_for(*model_, tm.speed_mm_s) - model_->walk.trot_side_less_mm
                                : side_cap(*model_, *gait_, tm.swing_ticks);
     side_strides(*model_, direction_, tm.stride_mm, s_tgt_, steer_ + trim_, cap);
   }
@@ -293,15 +291,51 @@ bool Solver::home() const {
   return true;
 }
 
-// Where this side's pair lands at the target stride: the trot pendulum's balanced point, no
-// further out than half the stride + trot_land_past_mm, forward never behind the shoulder, backward never ahead.
-real Solver::land_for(int side) const {
-  real s = s_tgt_[side];
-  if (homing() || m_fabs(s) < (real)1e-6) return s / (real)2.0;
-  int w = trot_swing_for(*model_, timing().speed_mm_s);
-  real v = s / (((real)w + model_->walk.trot_stance_plus_ticks) * kTickS);
-  real x = pendulum_land_x(trot_pendulum(*model_, *gait_), w, v);
-  return s > 0 ? m_min(s / (real)2.0 + model_->walk.trot_land_past_mm, m_max((real)0.0, x)) : m_max(s / (real)2.0 - model_->walk.trot_land_past_mm, m_min((real)0.0, x));
+// Where the pair that lifts now (w ticks of swing) is to land, ahead of half a stride: where he rocks least while it carries him.
+// How he sways from now on is followed on the one prediction of it (engine/sway.h) with two landings, trot_land_try_mm either
+// side of the last; his roll goes with the landing as good as in a line, so the two say where its squares are the least, from
+// the pair's touchdown to the next pair's, both as the servos answer them. trot_land_share of the way there is taken each step.
+real Solver::trot_shift(int w, const Sway* now) const {
+  constexpr int kMost = Sway::kMostAhead;
+  const auto& n = model_->walk;
+  const real at[2] = {k_.shift - n.trot_land_try_mm, k_.shift + n.trot_land_try_mm};
+  const int answered = round_i(lag_) + round_i(model_->servo_tau_ms / kTickMs);
+  const int from = w + 1 + answered, to = m_min(2 * (w + 1) + answered, kMost);
+  real roll[2][kMost];
+  for (int i = 0; i < 2; i++) {
+    Kin k = k_;
+    k.shift = at[i];
+    Ctx c = context();
+    c.w_new = w;
+    c.next_cycle = (real)(2 * (w + 1));
+    Sway s = now != nullptr ? *now : Sway();
+    TickPlan p = {};
+    for (int t = 0; t < to; t++) {
+      k.step(*model_, c, false);
+      c.next_cycle = 0;
+      p.tick = tick_ + (uint32_t)t;
+      p.support = 0;
+      real zs[kLegs];
+      leg_lengths(*model_, k.x, k.h, 0, 0, zs);
+      for (int leg = 0; leg < kLegs; leg++) {
+        p.xq[leg] = (int16_t)round_i(k.x[leg] * 4);
+        p.zq[leg] = (int16_t)round_i((zs[leg] - k.lift[leg]) * 4);
+        if (k.lift[leg] <= (real)1e-6) p.support |= (uint8_t)(1u << leg);
+      }
+      const Sway before = s;
+      sway(*model_, p, gait_index(*gait_), false, before, &s);
+      roll[i][t] = s.tilt[kRollAxis];
+    }
+  }
+  real num = 0, den = 0;
+  for (int t = from; t < to; t++) {
+    const real d = roll[1][t] - roll[0][t], mean = (roll[1][t] + roll[0][t]) / 2;
+    num += mean * d;
+    den += d * d;
+  }
+  if (den <= 0) return k_.shift;
+  const real off = (at[0] - at[1]) * num / den;  // from the last landing to the best
+  return k_.shift + n.trot_land_share * clamp(off, -n.trot_land_past_mm, n.trot_land_past_mm);
 }
 
 // A w-tick swing from where the foot is to `to` turns no joint more than trot_joint_deg_per_tick.
@@ -325,17 +359,15 @@ bool Solver::swing_ok(int leg, real to, int w) const {
 // speed's, at most a tick longer than the last pair's (the build-up) and at most a tick shorter,
 // long enough for the step it carries, and away from the steady trot long enough for no joint to
 // pass trot_joint_deg_per_tick. Sets this step's landing.
-int Solver::trot_swing(uint8_t legs) {
+int Solver::trot_swing(uint8_t legs, const Sway* now) {
   const auto& n = model_->walk;
   const int w_min = n.trot_swing_min_ticks, w_most = n.trot_swing_max_ticks + n.trot_swing_over_ticks;
   const bool going_home = homing();
   int wt = trot_swing_for(*model_, timing().speed_mm_s);
   int w = going_home ? w_min : (wt < lw_ + 1 ? wt : lw_ + 1);
   real to[kLegs] = {};
-  for (int side = 0; side < 2; side++) {
-    k_.land[side] = land_for(side);
-    k_.slot_s[side] = s_tgt_[side];
-  }
+  const bool goes = !going_home && m_max(m_fabs(s_tgt_[0]), m_fabs(s_tgt_[1])) > (real)1e-6;
+  if (!goes) k_.shift = 0;
   for (int leg = 0; leg < kLegs; leg++) {
     if (!(legs & (1u << leg))) continue;
     int side = kLeft[leg] ? 0 : 1;
@@ -343,9 +375,7 @@ int Solver::trot_swing(uint8_t legs) {
     if (going_home) {
       to[leg] = sc / (real)2.0;
     } else {
-      real lt = k_.land[side], st = s_tgt_[side];
-      real lc = m_fabs(st) > (real)1e-6 ? sc / (real)2.0 - (st / (real)2.0 - lt) * m_min((real)1.0, m_max((real)0.0, sc / st))
-                                         : sc / (real)2.0;
+      const real lt = trot_land(*model_, s_tgt_[side], k_.shift), lc = trot_land(*model_, sc, k_.shift);  // (by the last step's shift)
       to[leg] = m_fabs(lc - k_.x[leg]) > m_fabs(lt - k_.x[leg]) ? lc : lt;
     }
     real d = m_fabs(to[leg] - k_.x[leg]) + m_fabs(sc) / m_max((real)1.0, k_.stance);
@@ -364,6 +394,7 @@ int Solver::trot_swing(uint8_t legs) {
     }
   }
   lw_ = w;
+  if (goes) k_.shift = trot_shift(w, now);
   return w;
 }
 
@@ -377,7 +408,7 @@ Solver::Ctx Solver::context() const {
   c.centre_tgt = centre_target();
   c.w_new = w_tgt_;
   c.step_h = own_.step_h_mm;
-  c.trot = gait_->pendulum;
+  c.trot = gait_->trots;
   c.allow = 0xF;
   c.hold_clock = false;
   c.next_cycle = 0;
@@ -538,7 +569,7 @@ void Solver::skip_wait(uint8_t steps_home) {
   if (next >= 0 && due >= 1 && k_.clock.ahead(next) > due) k_.clock.skip_to(next, due);
 }
 
-const TickPlan& Solver::next() {
+const TickPlan& Solver::next(const Sway* now) {
   work().solver_ticks++;
   const auto& n = model_->walk;
   // a gait change: once every leg is home, the new gait from its first lift
@@ -586,7 +617,7 @@ const TickPlan& Solver::next() {
   if (wait) held_++;
   else if (due != 0) held_ = 0;
   if (due != 0 && c.trot && !wait) {
-    c.w_new = trot_swing(due);
+    c.w_new = trot_swing(due, now);
     c.next_cycle = (real)(2 * (c.w_new + 1));
   }
   // a swinging leg lands at once when the body tips toward it
@@ -668,13 +699,13 @@ const TickPlan& Solver::next() {
   return out;
 }
 
-void walk_plan(const state::Body&, const Asked& asked, const HeadingHold& heading, const Lean& lean, const Solver& before,
-               Solver* out) {
+void walk_plan(const state::Body&, const Asked& asked, const HeadingHold& heading, const Lean& lean, const Sway& sway,
+               const Solver& before, Solver* out) {
   *out = before;
   out->ask(asked);
   out->set_trim(heading.trim());
   out->observe(lean.err[kPitchAxis], lean.err[kRollAxis]);
-  out->next();
+  out->next(&sway);
 }
 
 void Solver::lagged(real* pitch, real* roll) const {

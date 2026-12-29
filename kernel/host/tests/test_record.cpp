@@ -181,12 +181,11 @@ void test_battery_records() {
 void test_choice_and_state_records() {
   MindConfig cfg;
   cfg.remote = true;
-  cfg.behaviour = true;
   cfg.seed = 3;
   Rig r(cfg);
   r.start();
-  r.run_ms(4000);
-  const uint32_t ticks = r.mind.runner().ticks(), want = (4000 + 100) / 100;  // (start() ran 100 ms)
+  r.key(0xE0, 4100);  // A5
+  const uint32_t ticks = r.mind.runner().ticks(), want = 4100 / 100;
   CHECKF(ticks + 1 >= want && ticks <= want + 1, "%u ticks of the behaviour in 4.1 s: not 10 a second", (unsigned)ticks);
   std::vector<Rec> rs = r.records();
   size_t choices = 0, states = 0, activities = 0;
@@ -541,9 +540,9 @@ void test_trick_runs() {
     if (x.kind != KILO_WALK_RECORD_TIMES || x.t_us < play->t_us || x.t_us > end->t_us + 1040000) continue;
     kilo_rec_times_t t = fields<kilo_rec_times_t>(x);
     times[t.stage]++;
-    // once a reading; the arbiter besides at each thing it is told; the makers a slice a pass
+    // once a reading; the arbiter besides at each thing it is told; the makers and the predictor a slice a pass
     const size_t told = t.stage == KILO_STAGE_ARBITER ? count_kind(rs, KILO_WALK_RECORD_TURN) + count_kind(rs, KILO_WALK_RECORD_WANT) : 0;
-    CHECK(t.runs > 0 && (t.stage == KILO_STAGE_MOVE_MAKE || t.runs <= 51 + told) && t.max_us <= t.sum_us);
+    CHECK(t.runs > 0 && (t.stage == KILO_STAGE_MOVE_MAKE || t.stage == KILO_STAGE_MOVE_PREDICT || t.runs <= 51 + told) && t.max_us <= t.sum_us);
     if (t.stage >= KILO_STAGE_PLAY_EXPECT && t.stage <= KILO_STAGE_PLAY_JUDGE) timed[t.stage - KILO_STAGE_PLAY_EXPECT] += t.runs;
   }
   for (uint32_t id = 0; id < streams::kStages; id++)  // (each stage's once a second)

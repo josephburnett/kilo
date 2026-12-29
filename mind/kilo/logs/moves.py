@@ -13,8 +13,8 @@ what he has done.
 
 Per move: its plays; how many are made again with the poses that were sent, how many otherwise (an older design, or the
 same design and other numbers of the model) or not at all (an idle move whose draw is not recorded; a move he has no more,
-whose verdict is of the keys that were sent and refuses nothing he plays); what the check
-finds and whether it refuses; the ways a stop would take that tip him (kernel/mind/engine/stops.h); and how the plays
+whose check is of the keys that were sent); what the check
+finds and what it expects (holds, a probe, fails), and how often what happened agreed; the ways a stop would take that tip him (kernel/mind/engine/stops.h); and how the plays
 ended, by the learning's own words (kilo.logs.learn: held, off balance, fell, replaced, stopped).
 
 Whether a play's records (FORESEEN, CHECK, STOP_WAYS) and an ask's (MADE) come out again to the byte is in it too. That is
@@ -93,7 +93,7 @@ def of(s: Any, source: str = "", numbers: dict[str, float] | None = None) -> lis
         f = facts.get(m["t_us"])
         out.append(m | {"made": MADE[m["made"]], "source": source, "outcome": f.outcome if f else "?",
                         "reason": f.reason if f else "?", "boot": f.boot if f else 0,
-                        "refused": P.MoveCheck(m["refused"]).name, "found": P.MoveFound(m["found"]),
+                        "refused": P.MoveCheck(m["refused"]).name, "expects": P.MoveExpects(m["expects"]).name, "found": P.MoveFound(m["found"]),
                         "old_design": MADE[m["made"]] in ("same", "other poses", "not made today") and m["design"] not in (-1, m["today"]) and m["today"] != 0})
     return out
 
@@ -113,8 +113,8 @@ def table(plays: list[dict[str, Any]]) -> list[dict[str, Any]]:
                     "other": sum(p["made"] == "other poses" for p in now), "off": max((p["most_diff"] for p in now if p["made"] == "other poses"), default=0.0),
                     "not_made": sum(p["made"] == "not made today" for p in now), "gone": sum(p["made"] == "he has it no more" for p in ps),
                     "drawn": sum(p["made"] == "its draw is not recorded" for p in ps), "asked": sum(p["asked"] for p in ps),
-                    "refused": dict(Counter(p["refused"] for p in ps)), "found": sorted({f.name for p in ps for f in P.MoveFound if f in p["found"]}),
-                    "over": sum(p["over"] for p in ps), "tip": last["tip"], "ways": last["ways"], "stop_tips": max(p["stop_tips"] for p in ps),
+                    "found": sorted({f.name for p in ps for f in P.MoveFound if f in p["found"]}),
+                    "expects": {e.name: dict(Counter(p["outcome"] for p in ps if p["expects"] == e.name)) for e in P.MoveExpects if any(p["expects"] == e.name for p in ps)}, "tip": last["tip"], "ways": last["ways"], "stop_tips": max(p["stop_tips"] for p in ps),
                     "stop_nominal": max(p["stop_nominal"] for p in ps), "stop_limit": P.LimitSays(max(p["stop_limit"] for p in ps)).name,
                     "outcomes": dict(Counter(p["outcome"] for p in ps)), "again": sum(p["again"] == 1 for p in ps), "not_again": sum(p["again"] == 0 for p in ps), "design_gone": sum(p["other_design"] for p in ps),
                     "differs": dict(Counter(p["differs"] for p in ps if p["again"] == 0))})
@@ -139,8 +139,7 @@ def text(rows: list[dict[str, Any]]) -> str:
         out.append(f"{r['move']} from {r['from']}: {r['plays']} plays ({_count({k: n for k, n in made.items() if n})}"
                    + (f"; the most a joint is off {r['off']:.0f} deg" if r["other"] else "") + ")")
         found = ", ".join(r["found"]).lower() or "nothing"
-        out.append(f"    the check: found {found}{' (his ' + r['tip'] + ' on the floor)' if r['tip'] else ''}; refused by {_count(r['refused'])}"
-                   + (f"; {r['over']} where a finding is its maker's to answer" if r["over"] else ""))
+        out.append(f"    the check: found {found}{' (his ' + r['tip'] + ' on the floor)' if r['tip'] else ''}; it expects: {'; '.join(f'{e.lower()}, and what happened: {_count(c)}' for e, c in r['expects'].items())}")
         out.append(f"    a stop: {r['stop_tips']} of {r['ways']} ways tip him, {r['stop_nominal']} with his weight where the model has it; what they ask: {r['stop_limit'].lower()}")
         out.append(f"    what happened: {_count(r['outcomes'])}")
         if r["design_gone"]:
@@ -192,7 +191,7 @@ def main(args: Any) -> int:
             print(f"{p['source']} {p['t_us'] / 1e6:.1f} s {p['trick']} from {P.Posture(p['start']).name.lower()}: {p['made']}"
                   + (f" (from frame {p['first_diff']}, {p['most_diff']:.0f} deg)" if p["first_diff"] >= 0 else "")
                   + (f" design {p['design']}, now {p['today']}" if p["old_design"] else "")
-                  + f"; check {p['refused'].lower()}, found {', '.join(f.name for f in P.MoveFound if f in p['found']).lower() or 'nothing'}; {p['outcome']}")
+                  + f"; expected: {p['expects'].lower()}, found {', '.join(f.name for f in P.MoveFound if f in p['found']).lower() or 'nothing'}; {p['outcome']}")
         return 0
     print(text(table(once)))
     if makes:

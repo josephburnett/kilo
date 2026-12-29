@@ -371,6 +371,12 @@ def balance(move: str, start: int, tips: bool = False, in_a_corner: bool = False
     return {"says": P.LimitSays(d["says"]), "held": d["held"], "gave": d["gave"], "thin": bool(d["thin"])}
 
 
+def expected(balance_says: int, load_says: int, goes_over: bool) -> Any:
+    """How a move is to end (P.MoveExpects) by what his plays say of his balance in it and of his servos (``balance``, ``limit``) and
+    whether the model has him go over (kernel/mind/engine/check.h expected())."""
+    return P.MoveExpects(core.lib().kc_expected(int(balance_says), int(load_says), int(goes_over)))
+
+
 def tripod(angles, body: BodyModel | None = None) -> dict:
     """The hind feet and tail tripod's statics of eleven joint angles (canonical order; kernel/mind/engine/
     rear.h tripod()): {pitch, hip_h, ..., sh, kn, given, room}."""
@@ -452,13 +458,6 @@ def fallen(pitch: float, roll: float) -> bool:
 def roll_to_go(roll: float, left: bool) -> float:
     """Degrees still to turn to upright going round through the side the get-up throws over (180 on his back)."""
     return core.lib().kc_roll_to_go(roll, int(left))
-
-
-def trot_tip_deg(swing_ticks: int, speed_mm_s: float, land_mm: float, body: BodyModel | None = None) -> float:
-    """The tip a trot's diagonal ends with (kernel/mind/engine/gait.h pendulum_tip_deg): degrees of roll, +
-    toward the front foot in the air, for a pair that landed land_mm ahead of its shoulders at speed_mm_s (+
-    forward)."""
-    return core.lib().kc_trot_tip(_on(body), swing_ticks, speed_mm_s, land_mm)
 
 
 def floor_mm(tilt_down_deg: float) -> float:

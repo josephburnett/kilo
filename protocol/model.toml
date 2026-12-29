@@ -232,19 +232,20 @@ stance_h_256 = 205             # STANCE's body height when IDLE enters it from a
 #              LF RF RB LB, knees LF RF RB LB): the original Nybble's postures (legacy/InstinctNybble.h
 #              rest, sit, up, calib), but SIT's hind shoulders -80, their joint limit (the original
 #              asked -90 and its own limit table clamped it to -80, as the body always has)
+#   legs       "level": both legs of a pair go no further than the servo of either does (protocol/py/kilo_spec.py
+#              within_travel, by [model.servo] czp), so that he is level. REST asks its front knees for -45, and the left
+#              one's servo ends at -32.3: both go to -32 until its horn is refitted and its zero (czp) with it
 #   pitch_deg, roll_deg  the attitude the one body model predicts TELEMETRY reads there (pitch nose
 #              down +, roll right side up +; the rest finder, kernel/mind/engine/rest.h, with the
-#              servos as Kilo's calibration reaches them: REST's left front knee stops at -32, so he
-#              rests on three feet, rolled (-45 is asked of it all the same: asked for -32, that knee starts
-#              up before the other's foot carries, and the model has no safe way up from lying: item 405);
-#              kernel/host/tests/test_engine.cpp checks these against the model, so they change when [model] does). The body's balance reference in that
+#              servos as Kilo's calibration reaches them; kernel/host/tests/test_engine.cpp checks these against the model, so they change when [model] does). The body's balance reference in that
 #              posture and, always, its TELEMETRY ref_*: measured minus ref is the error against the
 #              model whatever holds the legs.
 [[postures]]
 name = "rest"
 angles = [-30, -80, -45, 60, 60, -60, -60, -45, -45, 45, 45]
-pitch_deg = 2.3
-roll_deg = -7.8
+legs = "level"
+pitch_deg = -2.1
+roll_deg = 0.5
 
 [[postures]]
 name = "sit"
@@ -268,6 +269,14 @@ roll_deg = 0.5
 name = "stance"
 pitch_deg = 2.3
 roll_deg = 0.5
+
+# A posture as the board held it before its row above changed: what the recordings up to last_boot are read with. Nothing on
+# Kilo reads it. REST: both front knees asked for -45, the left one ending at -32.3, so that he lay on three feet, rolled.
+[[old_postures]]
+name = "rest"
+pitch_deg = 2.3
+roll_deg = -7.8
+last_boot = 54
 
 # Joint limits, whole degrees in the joint (OpenCat) convention, by
 # legacy joint id 0..15 (every id, in order; from the legacy src/OpenCat.h angleLimit[], git history).
@@ -520,15 +529,6 @@ offset_agree_dps = 2.0         # deg/s: readings refused as turns that lie withi
 offset_seed_readings = 25      # still readings in a row whose mean is the first offset
 offset_reseed_readings = 50    # refused readings in a row that agree and replace the offset
 
-# The one check of a move on the model (engine/check.h): the margins one of the original's tricks keeps to play from a
-# key or in the random mode, on the nominal model. Chosen, not measured. They are stricter than the verdict every other
-# move has (he tips: he comes to rest on what he only touches once he has gone over), and pass what it refuses.
-[loops.check]
-margin_roll_deg = 30.0         # deg: rolled further, he is on his side
-margin_nose_down_deg = 45.0    # deg: the body's nose down further, he is on his nose
-margin_nose_up_deg = 60.0      # deg: the body's nose up further, he goes over backward (the board's fall detector: 75)
-margin_drop_mm = 15.0          # mm: a topple that drops a point of him further, he falls over on the way
-
 # The pose feed (engine/walker.h, tricks/player.h, measure/measure.h): the estimate of the board's tick the
 # keys are sent against, and how long each part of a stream waits. How far ahead and how many: [link] pose_*.
 [loops.feed]
@@ -683,8 +683,8 @@ run_min_readings = 3           # ...with this many readings
 # of is learn/play.h's, and whose it is [[bodies]]' and [designs]'. How a move stands by it: limits/limits.h. How a number
 # is put to the boots it was not learned from: learn/held_out.h. All chosen: no recording says how much is enough.
 [loops.evidence]
-held_min = 1                   # plays that held let a move play again: this many at least ...
-fell_share = 1.0               # ...and more than this many times those that failed (he fell, the watch stopped him off balance, his legs gave way); else it is refused
+held_min = 1                   # a move is expected to hold on this many plays that held at least ...
+fell_share = 1.0               # ...and more than this many times those that failed (he fell, the watch stopped him off balance, his legs gave way); else to fail
 thin_plays = 3                 # a limit that rests on fewer plays than this is told as thin; it is a limit all the same
 boots_min = 2                  # a number over the boots is written from this many boots on
 worse_sds = 1.0                # what it leaves of the boots left out may be this many of its own spreads over what it left when last written: further, it is told and not written
@@ -707,19 +707,11 @@ min_s = 0.6                    # s: a shorter hold is not counted
 min_holds = 3                  # a pose's mean is judged with this many holds ...
 min_off_deg = 0.3              # deg: ...and only when it is at least this (a reading is 1/16)
 
-# The trot's rock against the model's pendulum (kernel/mind/learn/rock.h, on the laptop only). Chosen by hand.
+# The trot's rock against how the model has him sway (kernel/mind/learn/rock.h, on the laptop only). Chosen by hand.
 [loops.rock]
 settle_ticks = 30              # ticks: a diagonal counts this long after its speed was set
 least = 4                      # a group's tip is read from this many diagonals ...
 draws = 200                    # ...and its spread is over its diagonals drawn again this many times
-fitted_swing_ticks = 8         # ticks: the trots [model.travel] trot_rock_extra_ms is fitted to: their swing ...
-fitted_lift_mm = 8             # mm: ...and how high they lift the feet
-fit_groups = 3                 # groups of them before a fit is told
-catch_from_deg = 1.5           # deg: where the lifted feet may catch him: from here ...
-catch_step_deg = 0.05          # deg: ...in steps of this ...
-catches = 51                   # ...this many
-extra_most_ms = 200            # ms: the extra time is looked for up to this ...
-extra_step_ms = 2              # ms: ...in steps of this
 
 # The model's numbers found by prediction: what he was sent replayed on the dynamics against what the tilt sensor read
 # (kernel/mind/learn/fit.h, on the laptop only). First each number a fit may change: the step its slope is taken over
@@ -805,7 +797,9 @@ trot_step_mm_per_tick = 5.4    # mm a tick: a swing carrying a foot d mm takes a
 trot_joint_deg_per_tick = 8.0  # deg a tick: no joint faster in a swing that is not the steady trot's
 trot_side_mm_per_tick = 4.75   # mm a tick of swing: one side's stride in the trot is at most this ...
 trot_side_less_mm = 0.5        # mm: ...less this
-trot_land_past_mm = 6.0        # mm: a pair lands at most this far past half its stride
+trot_land_past_mm = 6.0        # mm: a pair lands at most this far past half its stride, and past its shoulder the other way
+trot_land_try_mm = 3.0         # mm: the sway is asked of two landings, this far either side of the last ...
+trot_land_share = 0.5          # ...and each step's landing goes this share of the way to the one it says rocks him least: all of it at once and two steps answer each other
 home_mm = 1.5                  # mm: a stopping leg this close to home does not step again
 halt_ramp_ticks = 6            # ticks: the quick stop brings the strides to 0 over this
 halt_hold_ticks = 10           # ticks: ...and lifts no foot for this long
@@ -1375,6 +1369,8 @@ stand_look_tilt_hi_deg = 20    # deg: ...to this far up (STAND's head: level)
 tail_side_deg = 40             # deg: standing tail moves: this far to each side
 idle_stand_s = 4               # s: he has stood idle this long before the standing moves begin by themselves
 trick_every_s = 40.0           # s: the mean wait between two tricks (drawn from 0.5 to 1.5 times it)
+trick_no_key_weight = 4.0      # the draw of the next trick is over all he has: one on no key counts this many times one on a key ...
+trick_plays_halve = 2.0        # ...and each counts half once it has been played this many times on this body and of its design, a third after twice as many ...
 trick_speed = 0.75             # the engine's tricks at this tempo (1.0: their own pace)
 trick_wait_s = 10              # s: a trick asked for waits this long for him to sit or stand ...
 trick_settle_s = 0.6           # s: ...and starts no sooner than this after he does
@@ -1552,8 +1548,9 @@ butt_up = 1
 walk = 1
 trot = 1
 crawl = 1
-be_standing = 1
-be_sitting = 1
+be_standing = 2
+be_sitting = 2
+be_resting = 2
 rear_up = 4
 wash_face = 1
 pee = 2

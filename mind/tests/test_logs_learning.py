@@ -39,9 +39,9 @@ def refused(spec, change) -> str:
 def test_every_learned_number_has_one_stage(spec):
     assert len(gen.learned_numbers(spec)) > 30
     assert "one stage of [learning] sets" in refused(spec, lambda s: s["learning"].pop("body_fit"))
-    assert "one stage of [learning] sets" in refused(spec, lambda s: s["learning"]["rock_learn"].update(sets=["model.travel.*"]))
+    assert "one stage of [learning] sets" in refused(spec, lambda s: s["learning"]["limits_learn"].update(sets=["model.travel.*"]))
     assert "no such stream" in refused(spec, lambda s: s["learning"]["need_learn"].update(of=["PLAY_DREAMS"]))
-    assert "nothing reads" in refused(spec, lambda s: s["learning"]["rock_learn"].update(of=["WALK_SHOWS"]))
+    assert "nothing reads" in refused(spec, lambda s: s["learning"]["limits_learn"].update(of=["WALK_SHOWS"]))
     # What "held" means goes by the watch's bounds: nothing made of it may set one, straight from it or through a stage between.
     assert "was judged" in refused(spec, lambda s: s["learning"]["limits_learn"].update(sets=["limits", "loops.watch.losing_band_deg"]))
     assert "was judged" in refused(spec, lambda s: s["learning"]["play_shows"].update(sets=["loops.watch"]))

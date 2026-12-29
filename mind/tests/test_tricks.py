@@ -243,6 +243,6 @@ def test_engine_skills_match_the_mind():
     token, in order."""
     import re
     src = (Path(__file__).resolve().parents[2] / "kernel/mind/engine/skill_table.cpp").read_text()
-    rows = re.findall(r'\{"(\w+)", "(\w+)", "[^"]*", original::\w+\}', src)
+    rows = re.findall(r'\{"(\w+)", "(\w+)", "[^"]*", original::\w+(?:, true)?\}', src)
     assert rows == list(ENGINE_SKILLS.items())
     assert all(t in legacy.parse_file() for t in ENGINE_SKILLS.values())

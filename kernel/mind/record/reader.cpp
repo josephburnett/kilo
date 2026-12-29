@@ -226,6 +226,12 @@ void Recording::read_body(uint32_t start, uint32_t n, int64_t t0) {
   }
 }
 
+uint32_t Recording::boot() const {
+  for (const Block& b : blocks_)
+    if (b.read()) return b.boot;
+  return 0;
+}
+
 uint16_t Recording::body() const {
   static constexpr uint16_t kBodies[][2] = KILO_BODIES_INIT;  // {id, first boot (0: not known)}
   uint16_t body = body_;

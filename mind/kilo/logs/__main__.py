@@ -21,10 +21,10 @@
     python -m kilo.logs learn FILE|DIR ... [--only strength,margin,charge,corrections,poses,rock,walks] [--json]
                               what every recording can still teach the model: servo strength against the pack's
                               voltage, the tipping margin, the pack's charge, the board's corrections per pose, every held pose against today's model,
-                              the trot's rock against the model's pendulum, each walk's turn, ground travel and
+                              the trot's rock against how the model has him sway, each walk's turn, ground travel and
                               swing against [model.travel] (kilo.logs.learn; the whole-boot check prints them for its boot)
-    python -m kilo.logs limits [--json]   each move: what it asks of him, whether he may play it by what the recordings
-                              show (plays, probe, refused), its plays on this body and before (kilo.logs.limits)
+    python -m kilo.logs limits [--json]   each move: what it asks of him and how it is expected to end by what the recordings
+                              show (holds, probe, fails), its plays on this body and before (kilo.logs.limits)
     python -m kilo.logs walks [FILE|DIR ...] [--json]   every walk against [model.travel] and the fits
                               (kilo.logs.walks)
     python -m kilo.logs errors [DIR] [--boot N] [--json] [--no-cache]   how wrong the model was on each boot: every

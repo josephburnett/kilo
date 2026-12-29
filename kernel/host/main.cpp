@@ -3,7 +3,7 @@
 // USB adapter, or, with --lockstep, a virtual body that shares one simulated
 // clock with it (body_port.h; the tests). It runs what the Circle kernel runs: the link (HELLO,
 // HEARTBEAT, goals), the walker, the trick player and perception, and with
-// --remote the IR remote, with --behaviour the behaviour runner; it logs
+// --remote the IR remote (its A5 the behaviour runner); it logs
 // link statistics once a second, with a STATS_REQ to the body each second
 // to exercise the command path. With --listen it also serves the laptop
 // channel (mind/net/host_server.h) on a TCP port, for
@@ -26,7 +26,7 @@
 // which the Circle kernel builds in), so the tests use throwaway keys.
 //
 //   kilo-mind-host --port /dev/pts/N | --lockstep SOCKET [--listen [ADDR:]PORT] [--authorized-keys FILE] [--reset-fifo PATH]
-//                  [--card DIR] [--duration S] [--verbose] [--remote] [--behaviour] [--seed N] [--balance]
+//                  [--card DIR] [--duration S] [--verbose] [--remote] [--seed N] [--balance]
 //                  [--camera] [--record-out FILE] [--set NUMBER=VALUE ...]
 // --set: a number of the model other than the spec's ("loops.eyes.flashes=5"), for a study.
 //
@@ -167,7 +167,7 @@ void record_loop(Mind& mind, const Window& w) {
 int usage() {
   fprintf(stderr,
           "usage: kilo-mind-host --port PATH | --lockstep SOCKET [--listen [ADDR:]PORT] [--authorized-keys FILE] [--reset-fifo PATH]\n"
-          "                      [--card DIR] [--duration SECONDS] [--verbose] [--remote] [--behaviour] [--seed N]\n"
+          "                      [--card DIR] [--duration SECONDS] [--verbose] [--remote] [--seed N]\n"
           "                      [--balance] [--record-mb N] [--light-sleep] [--camera] [--record-out FILE]\n"
           "  --lockstep SOCKET  a virtual body on one simulated clock with this program (kilo.vbody.core --lockstep)\n"
           "  --record-out FILE  the flight recorder's blocks at the end\n"
@@ -260,8 +260,6 @@ int main(int argc, char** argv) {
       with_camera = true;
     } else if (strcmp(argv[i], "--remote") == 0) {
       cfg.remote = true;
-    } else if (strcmp(argv[i], "--behaviour") == 0) {
-      cfg.behaviour = true;
     } else if (strcmp(argv[i], "--seed") == 0 && i + 1 < argc) {
       cfg.seed = strtoull(argv[++i], &end, 10);
       if (*end != '\0') return usage();
@@ -453,7 +451,7 @@ int main(int argc, char** argv) {
   }
   log_stats(log, link, window);
   record_loop(mind, window);
-  if (cfg.behaviour || mind.runner().ticks() > 0)  // from the start, or the remote's A5
+  if (mind.runner().ticks() > 0)
     logf(log, LogLevel::Info, "behaviour: %u ticks, %u overruns%s", (unsigned)mind.runner().ticks(),
          (unsigned)mind.runner().overruns(), mind.poweroff_requested() ? ", poweroff requested" : "");
   if (record_out != nullptr && !write_blocks(record_out, mind.recorder().flight())) {

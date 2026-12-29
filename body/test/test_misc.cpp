@@ -127,9 +127,16 @@ int main() {
     // The angles as the original's, in the joint limits (its own limit table clamped SIT's hind
     // shoulders' -90 to -80, as the body does).
     static const int J[11] = {0, 1, 2, 8, 9, 10, 11, 12, 13, 14, 15};
-    for (int k = 0; k < 11; k++)
+    for (int k = 0; k < 11; k++) {
+      // (REST's front knees go no further than the left one's servo does: spec [[postures]] legs)
+      if (p.id == POSTURE_REST && (J[k] == 12 || J[k] == 13)) {
+        const int is = posture_angle(p.id, (uint8_t)k);
+        CHECKF(is > v[4 + J[k]] * 16 && is < 0 && is == posture_angle(p.id, 7), "rest joint %d: %d", J[k], is);
+        continue;
+      }
       CHECKF(posture_angle(p.id, (uint8_t)k) == joint_clamp(J[k], (int16_t)(v[4 + J[k]] * 16)), "%s joint %d", p.name,
              J[k]);
+    }
   }
   // The attitude: the model's (spec [[postures]]), not the original's header bytes.
   struct Row {

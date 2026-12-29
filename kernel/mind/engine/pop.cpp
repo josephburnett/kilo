@@ -275,7 +275,6 @@ bool Pop::build(const BodyModel& m, const PopGoal& goal, real start_pitch, real 
   // until the throw begins (the wind-up's own move rocks him, up to 16 degrees past his
   // back and back again; it is not watched)
   static const char* const kNames[kPopFrames] = {"the wind-up", "the wind-up, settling", "the throw", "the catch"};
-  trick_.checks = tricks::Checks::Own;
   trick_.own = &own_;
   trick_.watch_from = kPopWatchFrom;
   trick_.watch_until = kPopWatchUntil;

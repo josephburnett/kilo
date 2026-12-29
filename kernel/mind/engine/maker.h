@@ -16,7 +16,7 @@
 //    The move is Ready at once when it is made already (a skill made before from the
 //    same posture, the stretch made ahead) or quick to make (the face wash, the pee); else Planning: one
 //    move is made at a time, a slice a loop pass (poll(), engine/work.h); else Failed, and why() says why
-//    (no such move, the model says it tips him, ...). Asked again for the same, it goes on: the same ticket.
+//    (no such move, no way made, ...). Asked again for the same, it goes on: the same ticket.
 // 2. Whose move is made: an ask replaces the one being made, or made and not yet played, of an asker after
 //    it; that asker's ticket is Failed ("gave way to ...") and it never gets that move. An ask while an
 //    asker before it has a move being made, or made and not yet played, is Failed ("the planner is
@@ -28,8 +28,7 @@
 //    two, and never write the one the player last started; the others are refused while theirs plays).
 // Every move made carries its design number (tricks/model.h Trick.design: spec [designs], where the rule
 // for raising it is), set by its engine, as the get-up's engine/pop.h sets its own.
-// Between makes, with what is left of the pass: the stretch made ahead (warm_stretch()) and every skill
-// screened by the model (Skills::screen_all: what the idle layer draws from).
+// Between makes, with what is left of the pass: the stretch made ahead (warm_stretch()).
 #ifndef KILO_MIND_ENGINE_MAKER_H
 #define KILO_MIND_ENGINE_MAKER_H
 #include <stdint.h>
@@ -53,8 +52,13 @@ namespace engine {
 constexpr int kAskers = 4;  // first first, enum request_asker's first: KEY, LAPTOP, BEHAVIOUR, IDLE
 const char* asker_name(uint8_t asker);  // "a key", "the laptop", "the behaviour", "the idle moves"
 
-using tricks::Checks;
-Checks checks_of(const char* name);  // of a move by its name
+// Every trick he has, by its name: the original's, then the engine's own.
+constexpr int kTricks = kSkillCount + 4;
+const char* trick_name(int i);
+int find_trick(const char* name);  // -1: none
+// Of a move by its name: its band is the nominal model's (Trick.nominal_band); it has a path of its own (the rear-up, the get-up).
+bool nominal_band(const char* name);
+bool own_path(const char* name);
 // Of a move's frames as they are named, the first of its planned way down, from where a stop goes on with the frames
 // themselves (tricks/model.h land_to); n: none of it is known.
 int way_down_from(const char* name, const char* const* names, int n);
@@ -88,7 +92,6 @@ class TrickMaker final : public Making {
   PlanState begin(const state::Body& m, const MakeAsk& a) override;
   PlanState plan(const state::Body& m, const MakeAsk& a) override;
   void plan_ahead(const state::Body& m, uint32_t steps) override;
-  bool stretch_ahead(const state::Body& m) const;
   template <typename Engine>
   PlanState said(PlanState s, const Engine& e) { return s == PlanState::Ready ? made(e.trick()) : s == PlanState::Failed ? failed(e.not_made()) : s; }
 
@@ -106,8 +109,6 @@ class TrickMaker final : public Making {
 struct Made {
   const tricks::Trick* trick = nullptr;
   real load = 0;      // the most a leg servo carries along it, kg cm (the model; 0: the player's prediction says)
-  bool skill = false;  // one of the original's: screen is its prediction as made
-  Screen screen;
   // What the model says of it, for the asker's line: "from stand (the model's worst lean 12.0 deg)", "up to
   // 31.0 deg nose up (the model)"
   char what[80] = "made from the model";
@@ -126,7 +127,7 @@ class Maker {
   const Made* ready(uint32_t ticket) const;  // Ready: the move; else null
   void release(uint32_t ticket);  // the asker is done with it: played, or not wanted (a make under way stops)
   // Whether the named move is made from posture `at` (enum posture): one of the original's from STAND, SIT or
-  // REST (its way in, engine/skill.h); the face wash, the pee and the stretch from STAND or SIT; the rear-up
+  // REST (its way in, engine/skill.h), but one begun standing only; the face wash, the pee and the stretch from STAND or SIT; the rear-up
   // from STAND only. From anywhere else its asker takes him to standing first (the planned stand).
   static bool starts_from(const char* name, uint8_t at);
   // Once a loop pass: the move being made, then the work ahead, a slice (engine/work.h).

@@ -64,7 +64,6 @@ extern "C" void kr_tilt_off(double pitch, double roll, double from_pitch, double
   const PitchRoll<double> off = tilt_off_deg(pitch, roll, from_pitch, from_roll);
   out[0] = off.pitch, out[1] = off.roll;
 }
-extern "C" int kr_nearest_posture(double nose_up, double roll) { return learn::nearest_posture(nose_up, roll); }
 
 namespace kilo {
 namespace recording {
@@ -177,7 +176,7 @@ uint8_t began_from(const Recording& r, const Play& play) {
   if (const uint8_t from = posture_before(r, play.play_us); from != 0xFF) return from;
   const int64_t end = play.end_us != kNoTime ? play.end_us : play.play_us + kNoEndUs;
   for (const auto& t : r.of<kilo_telemetry_t>(KILO_WALK_RECORD_RX, KILO_MSG_TELEMETRY))
-    if (t.t_us >= play.play_us && t.t_us <= end) return learn::nearest_posture(-t.v.pitch / 16.0, t.v.roll / 16.0);
+    if (t.t_us >= play.play_us && t.t_us <= end) return learn::nearest_posture(r.boot(), -t.v.pitch / 16.0, t.v.roll / 16.0);
   return KILO_POSTURE_STAND;  // (nothing of him in it)
 }
 
@@ -221,8 +220,7 @@ std::unique_ptr<watch::Path> asked_path(const Recording& r, const Play& play, bo
 
   // each a trick's length: today's predictor asked as the player asks it, and what the player makes of that
   const std::vector<PathFrame> said = paths(r, from_us, end + kKeyBeforeUs);
-  const engine::Checks checks = engine::checks_of(play.trick.c_str());
-  o->own_checks = checks == engine::Checks::Own;
+  o->own_path = engine::own_path(play.trick.c_str());
   const OwnPath lying = o->get_up ? own_path(r, said, play.mirror, from_us, end) : OwnPath();
   if (o->get_up && (!o->named || (int)lying.roll.size() < n)) return nullptr;  // (what it expected of itself is not said)
   const auto modelled = std::count_if(said.begin(), said.end(), [](const PathFrame& f) { return f.modelled & 1; });
@@ -234,6 +232,8 @@ std::unique_ptr<watch::Path> asked_path(const Recording& r, const Play& play, bo
   o->start = from;
   state::Moment start;
   engine::posture_moment(from, &start);
+  engine::Foresee kilo;  // (his own predictor had no start before he had read himself)
+  const bool known = !foreseen_as(r, play, &kilo) || kilo.known;
   const auto body = std::make_unique<planner::BodyModel>();
   auto path = std::make_unique<watch::Path>();
   o->margin_mm = 1e9;
@@ -258,7 +258,7 @@ std::unique_ptr<watch::Path> asked_path(const Recording& r, const Play& play, bo
       land[i] = f.down ? (uint8_t)i : tricks::kNoLanding;
     }
     if (sent != nullptr) sent->insert(sent->end(), kf, kf + t.n_frames);
-    t.checks = checks;
+    t.nominal_band = engine::nominal_band(play.trick.c_str());
     if (o->get_up) {
       auto p = std::make_unique<engine::Prediction>();
       p->n = t.n_frames;
@@ -272,12 +272,12 @@ std::unique_ptr<watch::Path> asked_path(const Recording& r, const Play& play, bo
       tricks::play_path(t, tricks::kSpeedUnity, *p, path.get());
       break;
     }
-    if (checks == engine::Checks::Own) {  // the rear-up: until it stands up at the end
+    if (o->own_path) {  // the rear-up: until it stands up at the end
       t.watch_from = engine::kRearWatchFrom;
       t.watch_until = (uint8_t)((o->named ? trick.size() : fs.size()) - 1);
     }
     auto p = std::make_unique<engine::Predictor>();
-    if (!p->build(*body, t, false, &start)) return nullptr;
+    if (!p->build(*body, t, false, known || lo > 0 ? &start : nullptr)) return nullptr;
     const engine::Prediction& q = p->result();
     if (q.tips && !o->tips) {
       o->tips = 1;
@@ -286,7 +286,6 @@ std::unique_ptr<watch::Path> asked_path(const Recording& r, const Play& play, bo
     if (q.margin < o->margin_mm) o->margin_mm = q.margin, o->margin_frame = lo + q.margin_frame;
     if (q.load_kgcm > o->load_kgcm) o->load_kgcm = q.load_kgcm, o->load_joint = q.load_joint;
     o->over_s += q.over_s;
-    if (checks != engine::Checks::Predictor && !p->build(*body, t, false, &start, false)) return nullptr;
     engine::Prediction as = p->result();
     if (own)
       for (int i = 0; i < t.n_frames; i++) {  // with the attitudes of the mind's own model
@@ -403,7 +402,7 @@ bool asked_load(const Recording& r, const Play& play, double until_s, engine::Se
 }  // namespace recording
 }  // namespace kilo
 
-extern "C" int kr_own_checks(const char* name) { return engine::checks_of(name) == engine::Checks::Own; }
+extern "C" int kr_own_path(const char* name) { return engine::own_path(name); }
 
 extern "C" uint8_t* kr_ask(const void* h, int64_t play_us, int own, kr_asked* o, kr_asked_frame* frames, int cap, uint32_t* n_out) {
   *n_out = 0;

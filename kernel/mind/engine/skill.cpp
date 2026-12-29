@@ -1,5 +1,4 @@
 #include "engine/skill.h"
-#include "engine/check.h"
 #include "util/fmt.h"
 #include "util/str.h"
 
@@ -249,8 +248,7 @@ bool Straight::step(const BodyModel& m, const Budget& bud) {
 // ---- Skills ---------------------------------------------------------------------------------
 
 namespace {
-// The path as its screen: the margins it keeps, by the one check's rule (engine/check.h).
-void fill_screen(Screen* s, const Prediction& p, uint8_t from) {
+void fill(SkillPath* s, const Prediction& p) {
   s->load = p.load_kgcm;
   s->start_pitch = p.nose_start;
   s->nose_up_lo = p.nose_lo;
@@ -258,14 +256,6 @@ void fill_screen(Screen* s, const Prediction& p, uint8_t from) {
   s->roll_most = p.roll_most;
   s->margin = p.margin;
   s->drop = p.topple;
-  s->contacts = p.touched;
-  s->back_margin = 1e9f;
-  s->stop_margin = 1e9f;
-  s->from = from;
-  s->done = true;
-  const char* why = past_margins(Numbers<real>::Loops::Check(), p);
-  s->risky = why != nullptr;
-  s->why = why != nullptr ? why : "";
 }
 // A trick only as the predictor follows it on the poses given.
 void follow_as(tricks::Trick* t, const tricks::Keyframe* frames, int n) {
@@ -274,38 +264,6 @@ void follow_as(tricks::Trick* t, const tricks::Keyframe* frames, int n) {
   t->frames = frames;
 }
 }  // namespace
-
-bool Skills::screen_all(const BodyModel& m, uint32_t steps) {
-  Budget b(steps);
-  while (si_ < kSkillCount) {
-    if (!b.left()) return false;
-    if (!screen_busy_) {
-      Converted c;
-      if (!convert(m, kSkills[si_], &c)) {
-        screens_[si_].done = true;
-        screens_[si_].risky = true;
-        screens_[si_].why = "not a skill this plays";
-        si_++;
-        continue;
-      }
-      Joints base;
-      posture_joints(c.from, &base);
-      for (int i = 0; i < c.rows; i++) screen_at_[i] = c.pose[i];
-      screen_at_[c.rows] = base;  // and back
-      screens_[si_].from = c.from;
-      follow_as(&screen_trick_, screen_frames_, c.rows + 1);
-      state::Moment at;
-      set_joints(base, &at);
-      screen_path_.ask(m, screen_trick_, false, &at, false, 0, screen_at_);
-      screen_busy_ = true;
-    }
-    if (screen_path_.plan(b.remaining()) == PlanState::Planning) return false;
-    fill_screen(&screens_[si_], screen_path_.result(), screens_[si_].from);
-    screen_busy_ = false;
-    si_++;
-  }
-  return true;
-}
 
 bool is_row(const char* s) { return s[0] == 'r' && s[1] >= '0' && s[1] <= '9'; }
 
@@ -325,30 +283,18 @@ void Skills::add(const char* label, const Joints& j, uint8_t dur, uint8_t hold, 
   n_++;
 }
 
-PlanState Skills::ask(const BodyModel& m, const char* name, Use use, const Start& at) {
+PlanState Skills::ask(const BodyModel& m, const char* name, const Start& at) {
   int i = find_skill(name);
   if (i < 0) {
     want_ = -1;
     return fail(NotMade(KILO_NOT_MADE_NO_SUCH_MOVE));
   }
-  if (state_ == PlanState::Planning && i == want_ && same(at, want_at_)) {
-    use_ = use;
-    return state_;
-  }
+  if (state_ == PlanState::Planning && i == want_ && same(at, want_at_)) return state_;
   why_ = NotMade();
-  use_ = use;
   for (int k = 0; k < 2; k++) {
     if (made_[k].skill != i || !same(made_[k].at, at)) continue;
     cur_ = k;  // made before: the same again
-    if (use != Use::Laptop && made_[k].screen.risky) {
-      format(why_buf_, sizeof why_buf_, "risky by the model (%s): only from the laptop", made_[k].screen.why);
-      return fail(NotMade(KILO_NOT_MADE_RISKY, why_buf_));
-    }
     return state_ = PlanState::Ready;
-  }
-  if (use != Use::Laptop && screened(i) && screens_[i].risky) {
-    format(why_buf_, sizeof why_buf_, "risky by the model (%s): only from the laptop", screens_[i].why);
-    return fail(NotMade(KILO_NOT_MADE_RISKY, why_buf_));
   }
   if (!convert(m, kSkills[i], &c_)) return fail(NotMade(KILO_NOT_MADE_NO_SUCH_MOVE));
   want_ = i;
@@ -583,8 +529,8 @@ bool Skills::land_step(const BodyModel& m, const Budget& b) {
 }
 
 void Skills::finish(const BodyModel& m) {
-  Screen s;
-  fill_screen(&s, path_.result(), home_);
+  SkillPath s;
+  fill(&s, path_.result());
   s.back_margin = back_margin_;
   s.stop_margin = stop_margin_;
   if (log_ != nullptr && back_margin_ < m.change.margin_mm && !(thin_logged_ >> want_ & 1u)) {
@@ -621,7 +567,7 @@ void Skills::finish(const BodyModel& m) {
   t.exp_pitch = (int8_t)clamp((real)round_i((real)o.own.at[n_ - 1].at[state::kPitch] / 16), -127, 127);
   t.frames = o.frames;
   t.stop_ticks = (uint8_t)m.change.stop_ticks;
-  t.checks = tricks::Checks::Screen;
+  t.nominal_band = true;
   t.own = &o.own;
   t.frame_names = o.names;
   t.watch_from = 0;
@@ -635,19 +581,13 @@ void Skills::finish(const BodyModel& m) {
   o.trick = t;
   o.skill = want_;
   o.at = want_at_;
-  o.screen = s;
+  o.path = s;
   cur_ = w;
-  screens_[want_] = s;  // the prediction as made is the skill's screen from now on
-  if (use_ != Use::Laptop && s.risky) {
-    format(why_buf_, sizeof why_buf_, "risky by the model (%s): only from the laptop", s.why);
-    fail(NotMade(KILO_NOT_MADE_RISKY, why_buf_));
-    return;
-  }
   state_ = PlanState::Ready;
 }
 
-bool Skills::build(const BodyModel& m, const char* name, Use use, const Start& at) {
-  if (ask(m, name, use, at) == PlanState::Planning) plan(m, kAllSteps);
+bool Skills::build(const BodyModel& m, const char* name, const Start& at) {
+  if (ask(m, name, at) == PlanState::Planning) plan(m, kAllSteps);
   return state_ == PlanState::Ready;
 }
 

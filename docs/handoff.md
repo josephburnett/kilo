@@ -28,10 +28,11 @@ done or on the worklist, delete it.
 3. Read the first start: the board's calibration line and "0 off the spec's default" in the log, HELLO
    3.7, both builds the same, and his standing pitch and roll against boot 44.
 4. The first floor run, with the owner. Tell him before it:
-   - leave the random mode (A5) off at first: in it he tries moves for the first time by himself;
+   - in the random mode (A5) he now tries every trick he has, also those he is expected to fall in:
+     on something soft, with somebody near;
    - the first rear-up (A1) and "hi" (A3) on something soft: on the body he has now the rear-up fell in
      one of three and "hi" has played once;
-   - switched on lying on his side he now stays there until a key or the laptop moves him.
+   - switched on lying on his side he stays there until a key or the laptop moves him.
 5. After the run, read the run card whole, then check what the reviewer asked for:
    - the recorded path and stops of a rear-up and a "hi" against the laptop's rebuild of them;
    - each stage's recorded time against its budget (the self-motion stage's budget has never been
@@ -51,8 +52,7 @@ done or on the worklist, delete it.
 - The model still has the old 58 g battery. The seller lists 106 g for the new one; it is not written
   into the model until the owner weighs him. A new weight must apply only to plays of the new body.
 - Open decisions for the owner, on the worklist: how lively he is at each battery level (175), dark eyes
-  on an undriven board (176), the random mode probing by itself (177), and what to do with high five,
-  handstand, push-up, boxing and angry, which probing cannot reach.
+  on an undriven board (176).
 
 ## What lived only on the laptop
 

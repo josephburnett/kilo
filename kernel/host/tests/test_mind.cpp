@@ -73,10 +73,11 @@ void test_remote_through_the_mind() {
 void test_behaviour_through_the_mind() {
   MindConfig cfg;
   cfg.remote = true;
-  cfg.behaviour = true;
   cfg.seed = 3;
   Rig r(cfg);
   r.run_ms(400);
+  r.body.event(KILO_EVENT_IR_KEY, 0xE0);  // A5
+  r.run_ms(500);
   uint32_t ticks = r.mind.runner().ticks();
   CHECKF(ticks >= 4 && ticks <= 6, "%u ticks in 0.5 s", ticks);  // 10 Hz
   CHECK(r.until_posture(KILO_POSTURE_SIT, 3000) && r.recs().chose("idle"));  // (once the estimate settles)
@@ -1166,11 +1167,11 @@ void test_c7_in_maintenance() {
 }
 
 // Left lying on his side, nobody having moved him: he stays limp where he lies, long past the time his own get-up
-// waits. One refusal is recorded, once.
-void check_he_stays_lying(KeyRig& r) {
+// waits. asks_once: not started, his own get-up is asked and refused once.
+void check_he_stays_lying(KeyRig& r, int asks_once) {
   const state::Owner& o = r.mind.kilo().now.owner;
   const size_t asks = r.recs().asks.size();
-  bool limp = o.left_lying();
+  bool limp = true;
   for (uint32_t i = 0; i < (kSpec.loops.righting.boot_ms + 10 * kSpec.loops.righting.lie_ms + 60000) / 4; i++) {
     r.pass();
     limp = limp && o.limp() && o.mover() == KILO_ACTIVITY_IDLE;
@@ -1182,7 +1183,7 @@ void check_he_stays_lying(KeyRig& r) {
     granted += q.accepted && q.what != KILO_REQUEST_WHAT_RELEASE;
     refused += !q.accepted && q.asker == KILO_REQUEST_ASKER_MIND && q.reason == KILO_KEY_REASON_LEFT_LYING;
   }
-  CHECKF(limp && refused == 1 && granted == 0, "limp all along %d, refused %d, granted %d", (int)limp, refused, granted);
+  CHECKF(limp && refused == asks_once && granted == 0, "limp all along %d, refused %d, granted %d", (int)limp, refused, granted);
 }
 
 bool getting_up(KeyRig& k) { return k.mind.kilo().now.owner.getting_up(); }
@@ -1212,19 +1213,20 @@ void test_he_stays_lying_after_a_start() {
     r.body.mode = KILO_MODE_LIMP;
     r.body.roll = -89 * 16;
     CHECK(r.until([](KeyRig& k) { return k.mind.estimator().state() == intent::State::OnRightSide; }, 3000));
-    check_he_stays_lying(r);
-    // laid down limp by the laptop he is not moved: still left lying
+    check_he_stays_lying(r, 1);
+    // laid down limp by the laptop he is not moved: still not started
     r.mind.requests().posture(request::Asker::Laptop, "limp", -1, "test");
     r.run_ms(5 * kSpec.loops.righting.lie_ms);
-    CHECKF(r.mind.kilo().now.owner.left_lying() && !getting_up(r), "%s: moved by a limp", by.name);
+    CHECKF(!r.mind.kilo().now.owner.started() && !getting_up(r), "%s: moved by a limp", by.name);
     by.ask(r);
     CHECKF(r.until(getting_up, 3 * kSpec.loops.righting.lie_ms), "%s: he stays lying", by.name);
-    CHECKF(!r.mind.kilo().now.owner.left_lying() && r.mind.kilo().now.owner.asker() == by.asker, "%s: by %u", by.name,
+    CHECKF(r.mind.kilo().now.owner.started() && r.mind.kilo().now.owner.asker() == by.asker, "%s: by %u", by.name,
            r.mind.kilo().now.owner.asker());
   }
 }
 
-// Maintenance over while he lies on his side: the same, though a key had moved him before it.
+// Maintenance over while he lies on his side: he was put down so and has not fallen, so he stays until a key asks. He is
+// started all the same: once he has been up, his next fall is followed by his own get-up.
 void test_he_stays_lying_after_maintenance() {
   MindConfig cfg = MindRig::remote_cfg();
   cfg.seed = 7;
@@ -1237,9 +1239,39 @@ void test_he_stays_lying_after_maintenance() {
   CHECK(r.until([](KeyRig& k) { return k.mind.kilo().now.owner.limp(); }, 30000));
   r.run_ms(kSpec.loops.righting.boot_ms + 2 * kSpec.loops.righting.lie_ms);  // the first minute after a start is no reason
   maintain(r, 0);
-  check_he_stays_lying(r);
+  CHECK(o.started());
+  check_he_stays_lying(r, 0);
   r.press(0x4A);  // B1
-  CHECK(r.until(getting_up, 5000) && !o.left_lying());
+  CHECK(r.until(getting_up, 5000));
+  CHECK(r.until([](KeyRig& k) { return !getting_up(k) && !k.mind.kilo().now.sensed.down(); }, 30000));
+  CHECK(on_his_side(r));  // up, he falls
+  CHECK(r.until(getting_up, 30000) && o.asker() == KILO_REQUEST_ASKER_MIND);
+}
+
+// Every trick key as he sits and as he rests: those that begin standing only (the rear-up, come here) stand him up first by
+// the planned stand, the others play from where he is; none is refused, whatever is expected of it.
+void test_the_tricks_that_begin_standing() {
+  for (const char* from : {"sit", "rest"})
+    for (const remote::Key& k : remote::kKeyTable) {
+      if (k.kind != remote::Kind::Trick) continue;
+      const uint8_t at = from[0] == 's' ? KILO_POSTURE_SIT : KILO_POSTURE_REST;
+      MindConfig cfg = MindRig::remote_cfg();
+      cfg.seed = 7;
+      KeyRig r(cfg);
+      CHECK(stand_up(r));
+      r.mind.requests().posture(request::Asker::Key, from, -1, "test");
+      CHECK(r.until([](KeyRig& q) { return q.posture_goal() != KILO_POSTURE_STAND && q.posture_goal() >= 0 && !q.mind.intent().active(); }, 9000));
+      CHECKF(r.posture_goal() == at, "%s", from);
+      const size_t stood = r.recs().played("be_standing");
+      r.press(k.command);
+      for (uint32_t t = 0; t < 12000 && r.recs().played(k.name) == 0; t += 400) r.run_ms(400);
+      const bool first = !engine::Maker::starts_from(k.name, at);
+      const Records recs = r.recs();
+      CHECKF(recs.played(k.name) == 1 && recs.done(k.grid) && recs.played("be_standing") == stood + (first ? 1 : 0) &&
+                 recs.wished(k.grid, KILO_WANT_STEP_STANDING_UP) == first,
+             "%s (%s) as he does %s: played %zu, stood up %zu times", k.grid, k.name, from, recs.played(k.name), recs.played("be_standing") - stood);
+      CHECK(first == (std::strcmp(k.name, "rear_up") == 0 || std::strcmp(k.name, "come_here") == 0));
+    }
 }
 
 // Keys in quick succession: only the last is done, every earlier one says it was replaced (none dropped, none
@@ -1697,6 +1729,7 @@ int main() {
       CASE(test_lying_is_one_answer),
       CASE(test_he_stays_lying_after_a_start),
       CASE(test_he_stays_lying_after_maintenance),
+      CASE(test_the_tricks_that_begin_standing),
       CASE(test_the_newest_key_wins),
       CASE(test_battery_judges_every_asker),
       CASE(test_pose_from_the_stream),

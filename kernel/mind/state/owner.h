@@ -18,8 +18,8 @@
 //                maintenance  the laptop's, while he is charged or worked on, until the laptop ends it or a restart:
 //                             everybody is refused, a person too; only what lays him down goes.
 //              Neither has a flag (activity_flags): the holder alone tells them.
-//              From the start, and again from the end of maintenance, he is left lying: until a person's request has
-//              moved him, or a person has switched the random mode on, the get-up he starts alone is refused.
+//              started: a person has moved him since he was switched on, or has switched the random mode on. Until
+//              then he is limp and the get-up he starts alone is refused; from then on nothing takes it back.
 //   the board  what TELEMETRY says of it: moving him by itself, limp, streaming. Readings, nobody's grant.
 //   the wish   a key's or the laptop's, on its way (state/want.h): the move that comes next.
 //
@@ -37,7 +37,7 @@
 //   - otherwise rank decides (rank(): a person and the guard, then the behaviour's tree, then the alive layer and light
 //     sleep): equal or higher takes the body, lower is refused (HELD). A startle ranks as the tree does, but gives way
 //     to all a person asked, on its way or playing. The get-up he starts by himself takes it from nobody, nor before a
-//     wish on its way, nor before a person has moved him (LEFT_LYING).
+//     wish on its way, nor before he is started (LEFT_LYING).
 // So who may act does not hang on who asks first in a pass.
 //
 // now() is the ACTIVITY record of it (spec now_activity, enum activity): the holder is the first of flags.
@@ -127,7 +127,7 @@ class Owner {
   bool asleep() const { return (modes_ & kAsleep) != 0; }
   bool maintenance() const { return (modes_ & kMaintenance) != 0; }
   bool on(uint8_t activity) const { return (modes_ & mode_bit(activity)) != 0; }  // a mode, by its enum activity
-  bool left_lying() const { return (modes_ & kLeftLying) != 0; }
+  bool started() const { return (modes_ & kStarted) != 0; }
 
   // ---- the board ---------------------------------------------------------------------------------------
   bool board_moving() const { return (board_ & KILO_ACTIVITY_FLAGS_BOARD) != 0; }
@@ -204,7 +204,7 @@ class Owner {
     char name[24] = {};
   };
   static constexpr uint8_t kFlash = 1, kUpdate = 2, kLaptop = 4, kFrozen = 8, kBehaviour = 16, kAsleep = 32,
-                           kMaintenance = 64, kLeftLying = 128;
+                           kMaintenance = 64, kStarted = 128;
 
   static uint8_t mode_bit(uint8_t activity);
   Ruling held(const Turn& asked, const Reading& reading) const;  // judge(), but for who has moved him
@@ -217,7 +217,7 @@ class Owner {
   Wish wish_;
   Ruling ruling_;
   uint32_t grants_ = 0;  // the last grant's number
-  uint8_t modes_ = kLeftLying;
+  uint8_t modes_ = 0;
   uint16_t board_ = KILO_ACTIVITY_FLAGS_LIMP;  // no TELEMETRY yet
 };
 

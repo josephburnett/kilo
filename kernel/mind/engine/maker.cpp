@@ -23,10 +23,21 @@ static_assert(KILO_REQUEST_ASKER_KEY < KILO_REQUEST_ASKER_LAPTOP && KILO_REQUEST
 Maker::Maker(const tricks::TrickPlayer& player, Makers& makers, Log* log)
     : player_(player), log_(log), model_(player.model()), makers_(makers), tricks_(log) {}
 
-Checks checks_of(const char* name) {
-  if (find_skill(name) >= 0) return Checks::Screen;
-  return str_eq(name, kRearName) || str_eq(name, kPopName) ? Checks::Own : Checks::Predictor;
+namespace {
+const char* const kOwnTricks[] = {kRearName, "wash_face", "pee", "stretch"};
+static_assert(kSkillCount + (int)(sizeof kOwnTricks / sizeof kOwnTricks[0]) == kTricks, "every trick he has");
+}  // namespace
+
+const char* trick_name(int i) { return i < 0 || i >= kTricks ? "" : i < kSkillCount ? kSkills[i].name : kOwnTricks[i - kSkillCount]; }
+
+int find_trick(const char* name) {
+  for (int i = kSkillCount; i < kTricks; i++)
+    if (str_eq(name, trick_name(i))) return i;
+  return find_skill(name);
 }
+
+bool nominal_band(const char* name) { return find_skill(name) >= 0 || str_eq(name, kRearName); }
+bool own_path(const char* name) { return str_eq(name, kRearName) || str_eq(name, kPopName); }
 
 int way_down_from(const char* name, const char* const* names, int n) {
   int at = n;
@@ -51,7 +62,9 @@ TrickMaker::Kind TrickMaker::kind_of(const char* name) {
 
 bool Maker::starts_from(const char* name, uint8_t at) {
   switch (TrickMaker::kind_of(name)) {
-    case Kind::Skill: return at == KILO_POSTURE_STAND || at == KILO_POSTURE_SIT || at == KILO_POSTURE_REST;
+    case Kind::Skill:
+      return at == KILO_POSTURE_STAND ||
+             (!kSkills[find_skill(name)].standing_first && (at == KILO_POSTURE_SIT || at == KILO_POSTURE_REST));
     case Kind::Paw:
     case Kind::Pee:
     case Kind::Stretch: return at == KILO_POSTURE_STAND || at == KILO_POSTURE_SIT;
@@ -161,13 +174,11 @@ void Maker::ready(Entry& e) {
 }
 
 void Maker::say_skill(Entry& e) {
-  e.made.skill = true;
-  e.made.screen = skills().made_screen();
-  e.made.load = e.made.screen.load;
+  const SkillPath& path = skills().path();
+  e.made.load = path.load;
   char lean[16];
-  format_fixed(lean, sizeof lean, planner::fixed_i(e.made.screen.worst(), 1), 1);
-  format(e.made.what, sizeof e.made.what, "from %s (the model's worst lean %s deg%s)",
-         posture_word(e.made.trick->end_posture), lean, e.made.screen.risky ? ", RISKY" : "");
+  format_fixed(lean, sizeof lean, planner::fixed_i(path.worst(), 1), 1);
+  format(e.made.what, sizeof e.made.what, "from %s (the model's worst lean %s deg)", posture_word(e.made.trick->end_posture), lean);
 }
 
 void Maker::say_rear(Entry& e) {
@@ -227,11 +238,9 @@ StretchGoal stretch_goal(const MakeAsk& a) {
 PlanState TrickMaker::begin(const state::Body& m, const MakeAsk& a) {
   kind_ = kind_of(a.name);
   switch (kind_) {
-    case Kind::Skill: {
-      const Use use = a.asker == KILO_REQUEST_ASKER_LAPTOP ? Use::Laptop : a.asker == KILO_REQUEST_ASKER_KEY ? Use::Key : Use::Random;
+    case Kind::Skill:
       skills_.keep(a.last);  // the last started, playing or ended (its end posture is read after)
-      return said(skills_.ask(m, a.name, use, a.from), skills_);
-    }
+      return said(skills_.ask(m, a.name, a.from), skills_);
     case Kind::Rear: return said(rear_.ask(m, RearGoal()), rear_);
     case Kind::Paw: {
       PawGoal g;
@@ -268,15 +277,11 @@ PlanState TrickMaker::plan(const state::Body& m, const MakeAsk& a) {
   }
 }
 
-bool TrickMaker::stretch_ahead(const state::Body& m) const { return warm_ && !stretch_.warmed(m, warm_goal_); }
-bool TrickMaker::ahead(const state::Body& m) const { return stretch_ahead(m) || !skills_.all_screened(); }
+bool TrickMaker::ahead(const state::Body& m) const { return warm_ && !stretch_.warmed(m, warm_goal_); }
 
 // (Not beside a making of the same engine: it would be the same memory.)
 void TrickMaker::plan_ahead(const state::Body& m, uint32_t steps) {
-  Budget b(steps);
-  const bool making = state() == PlanState::Planning;
-  if (stretch_ahead(m) && !(making && kind_ == Kind::Stretch)) stretch_.warm(m, warm_goal_, b.remaining());
-  if (!(making && kind_ == Kind::Skill)) skills_.screen_all(m, b.remaining());
+  if (!(state() == PlanState::Planning && kind_ == Kind::Stretch)) stretch_.warm(m, warm_goal_, steps);
 }
 
 // ---- who gets which move made ------------------------------------------------------------------------------

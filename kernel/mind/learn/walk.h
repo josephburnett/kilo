@@ -4,6 +4,7 @@
 // Reads PLAN, POSE (FEET in protocol 2), TELEMETRY, SET_HEAD, SET_POSTURE and the walk's own records of the run's span.
 #ifndef KILO_MIND_LEARN_WALK_H
 #define KILO_MIND_LEARN_WALK_H
+#include <functional>
 #include <map>
 #include <string>
 #include <vector>
@@ -89,6 +90,10 @@ struct Walk {
 // How far the feet on the floor pushed him from one tick to the next, as Kilo reckons it (engine/sway.h push_of); a leg
 // sent as joint angles is no foot.
 engine::Push push_between(const Sent& before, const Sent& s);
+
+// Each tick of the walk with how the model has him sway then (engine/sway.h), by the feet as they were sent and m's numbers;
+// nothing where the plan has said none for longer than the board plays ahead.
+void each_sway(const Walk& w, const planner::BodyModel& m, const std::function<void(int64_t, const Tick&, const engine::Sway&)>& each);
 
 // How far the plan had pushed the body forward by each tick (mm).
 std::map<int64_t, double> pushed(const std::map<int64_t, Sent>& feet);

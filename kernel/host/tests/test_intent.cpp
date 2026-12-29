@@ -304,16 +304,6 @@ void test_estimate_in_the_mind() {
   CHECK(!r.mind.intent().active() && r.plays == 0);
 }
 
-// Whether a move's first keyframe has these legs' joints (shoulder and knee) where its last one has them, and moves
-// none after: they go first.
-constexpr int kFront[] = {3, 4, 7, 8}, kHind[] = {5, 6, 9, 10};  // (canonical: LF RF RB LB, the shoulders, then the knees)
-bool legs_there_first(const tricks::Trick& t, const int (&legs)[4]) {
-  for (int j : legs)
-    for (int f = 0; f < t.n_frames; f++)
-      if (t.frames[f].ang[j] != t.frames[t.n_frames - 1].ang[j]) return false;
-  return true;
-}
-
 // The engine's moves between the postures (engine/posture.h), from each posture to each other.
 void test_engine_moves() {
   planner::BodyModel m;
@@ -336,12 +326,9 @@ void test_engine_moves() {
       CHECKF(mv.margin() >= model().change.margin_mm && mv.margin() >= mv.direct_margin(), "%s to %s: %d mm",
              engine::posture_word(a), engine::posture_word(b), (int)mv.margin());
       // what the moves ask past what a joint reaches (the intent's travel_check, known before it is sent):
-      // only REST's left front knee, -45 where its servo (zero 141) stops at -32.3; nothing else
+      // nothing (REST's front knees go as far as the left one's servo does)
       engine::TravelCut cut = engine::travel_cut(m, engine::Servos::Calibrated, t, false);
-      bool rest = a == KILO_POSTURE_REST || b == KILO_POSTURE_REST;
-      CHECKF(rest ? cut.frame >= 0 && tricks::kCanonical[cut.k] == 12 && cut.asked == -45 &&
-                        cut.reached > (planner::real)-32.4 && cut.reached < (planner::real)-32.2
-                  : cut.frame < 0,
+      CHECKF(cut.frame < 0,
              "%s to %s: frame %d joint %d asked %.1f reaches %.1f", engine::posture_word(a), engine::posture_word(b),
              cut.frame, cut.k, (double)cut.asked, (double)cut.reached);
       // the tempo: half the pace takes twice as long, the same way
@@ -356,16 +343,13 @@ void test_engine_moves() {
   g.posture = KILO_POSTURE_SIT;
   g.tempo = 1;
   CHECK(mv.build_from(m, KILO_POSTURE_STAND, g) && mv.stages() == 1 && mv.trick().frames[0].dur == 25);
-  // up from REST: the hind legs first (the body's own all-at-once comes within 4 mm of the edge)
-  g.posture = KILO_POSTURE_STAND;
-  CHECK(mv.build_from(m, KILO_POSTURE_REST, g) && mv.stages() == 2 && mv.direct_margin() < 4);
-  CHECKF(legs_there_first(mv.trick(), kHind) && !legs_there_first(mv.trick(), kFront), "%s", mv.plan_text());
-  // down to REST: the front first; between sitting and resting: through standing, in one move
-  g.posture = KILO_POSTURE_REST;
-  CHECK(mv.build_from(m, KILO_POSTURE_STAND, g) && mv.stages() == 2);
-  CHECK(mv.build_from(m, KILO_POSTURE_SIT, g) && mv.via() == KILO_POSTURE_STAND && mv.stages() == 3);
-  g.posture = KILO_POSTURE_SIT;
-  CHECK(mv.build_from(m, KILO_POSTURE_REST, g) && mv.via() == KILO_POSTURE_STAND && mv.stages() == 3);
+  // and lying, level on his four feet: straight there too, from and to both, his weight far inside them all the way
+  for (uint8_t to : {KILO_POSTURE_STAND, KILO_POSTURE_SIT}) {
+    g.posture = to;
+    CHECKF(mv.build_from(m, KILO_POSTURE_REST, g) && mv.stages() == 1 && mv.margin() > 30, "up: %s", mv.plan_text());
+    g.posture = KILO_POSTURE_REST;
+    CHECKF(mv.build_from(m, to, g) && mv.stages() == 1 && mv.margin() > 30, "down: %s", mv.plan_text());
+  }
 }
 
 // The planner takes a way only if the predictor (engine/predict.h, five models) says it holds. With Kilo's
@@ -431,7 +415,7 @@ void test_the_way_holds_in_every_model() {
     std::printf("posture: with a way set aside, worked out in %u rest steps (%u judging the nominal best only)\n",
                 (unsigned)sliced.plan_steps(), (unsigned)nominal.plan_steps());
   }
-  // 2. up from REST, the centre of mass 3 mm forward and 3 mm left of Kilo's, the corners 9 mm off: the one
+  // 2. up from a crooked REST (both front knees asked for -45, past the end of the left one's servo), the centre of mass 3 mm forward and 3 mm left of Kilo's, the corners 9 mm off: the one
   // way that keeps the weight inside (the hind legs first) puts his nose down with the centre of mass forward.
   // No move, once, and why; asked again, the same answer at once (the way is kept with its verdict)
   {
@@ -441,7 +425,11 @@ void test_the_way_holds_in_every_model() {
     g.posture = KILO_POSTURE_STAND;
     judged = engine::PostureMove();
     judged.judge_uncertainty(9);
-    CHECK(!judged.build_from(m, KILO_POSTURE_REST, g) && judged.state() == engine::PlanState::Failed);
+    Joints crooked, stand;
+    engine::posture_joints(KILO_POSTURE_REST, &crooked);
+    engine::posture_joints(KILO_POSTURE_STAND, &stand);
+    crooked.a[7] = crooked.a[8] = -45;
+    CHECK(!judged.build_to(m, crooked, stand, g) && judged.state() == engine::PlanState::Failed);
     std::string why_s = judged.why() != nullptr ? judged.why() : "";
     const char* why = why_s.c_str();
     const engine::Tip& tip = judged.way().tip;
@@ -449,7 +437,7 @@ void test_the_way_holds_in_every_model() {
                std::strcmp(engine::point_name(tip.point), "nose_l") == 0,
            "%d: %s", judged.way().refused, why);
     std::printf("posture: no way: %s\n", why);
-    CHECK(judged.ask_from(m, KILO_POSTURE_REST, g) == engine::PlanState::Failed && judged.plan_steps() == 0 &&
+    CHECK(judged.ask_to(m, crooked, stand, g) == engine::PlanState::Failed && judged.plan_steps() == 0 &&
           judged.why() != nullptr && why_s == judged.why());
   }
 }
@@ -550,7 +538,7 @@ void test_plan_phase_in_the_mind() {
   std::printf("intent: B6 with the way to work out: %d passes of planning, then the move\n", planning);
   CHECKF(planning > 1 && r.plays == 1 && r.played("be_standing") == 1,
          "planning %d plays %d", planning, r.plays);
-  CHECK(heartbeats > 0);
+  CHECKF(heartbeats > 0 || planning * 4 < (int)KILO_HEARTBEAT_IDLE_MS, "%d passes with no heartbeat", planning);
   r.run_ms(3000);
   CHECK(r.mind.intent().reached() && r.state() == State::Standing);
 }
@@ -562,10 +550,9 @@ void test_rest_to_stand() {
   CHECKF(r.state() == State::Resting, "state %s", state_name(r.state()));
   r.key(0x02, 200);  // B6: be STANDING
   CHECK(r.mind.intent().active() && r.mind.intent().goal() == State::Standing);
-  r.run_ms(400);
+  r.run_ms(100);
   CHECKF(r.plays == 1 && r.played("be_standing") == 1, "plays %d", r.plays);
-  CHECK(std::string(r.mind.intent().posture_move().plan_text()) ==
-        "hind shoulders+hind knees, then front shoulders+front knees");
+  CHECK(std::string(r.mind.intent().posture_move().plan_text()) == "all at once");
   CHECK(r.posture_goal() == -1);  // the trick has the body: no posture goal under it
   // B6 again while the move plays (the second press stopped it and the body's own STAND took him
   // up): nothing changes, the engine's move goes on
@@ -576,8 +563,7 @@ void test_rest_to_stand() {
          r.mind.intent().ended() != nullptr ? r.mind.intent().ended() : "-");
   CHECK(r.state() == State::Standing && r.posture_goal() == KILO_POSTURE_STAND);
   CHECK(r.ended(KILO_INTENT_EVENT_REACHED, State::Standing, 1, 0));
-  // sit from there (the behaviour's posture goes the same way, here quicker), then rest: one move,
-  // through standing
+  // sit from there (the behaviour's posture goes the same way, here quicker), then rest: one move, straight there
   r.mind.requests().posture(request::Asker::Key, "sit", -1, "test", 1.5).accepted;
   r.run_ms(4000);
   CHECK(r.state() == State::Sitting && r.plays == 2 && r.posture_goal() == KILO_POSTURE_SIT);
@@ -587,7 +573,7 @@ void test_rest_to_stand() {
   CHECKF(r.state() == State::Resting && r.plays == 3 && r.mind.intent().reached(), "state %s plays %d",
          state_name(r.state()), r.plays);
   CHECK(r.played("be_resting") == 1 && r.ended(KILO_INTENT_EVENT_REACHED, State::Resting, 1, 0));
-  CHECK(std::string(r.mind.intent().posture_move().plan_text()).rfind("all at once; stand; front shoulders", 0) == 0);
+  CHECK(std::string(r.mind.intent().posture_move().plan_text()) == "all at once");
   const Intent::Counters& c = r.mind.intent().counters();
   CHECKF(c.asked == 3 && c.reached == 3 && c.moves == 3 && c.gave_up == 0 && c.failed_steps == 0,
          "asked %u reached %u moves %u", (unsigned)c.asked, (unsigned)c.reached, (unsigned)c.moves);
@@ -667,7 +653,7 @@ int by_himself(const Rig& r) { return (int)r.mind.requests().asked(request::Aske
 const double kBootS = kNumbers.loops.righting.boot_ms / 1e3;
 const uint32_t kLieMs = kNumbers.loops.righting.lie_ms;
 
-// Standing, and a person asked it: before that his own get-up is refused (state/owner.h left_lying()).
+// Standing, and a person asked it: before that his own get-up is refused (state/owner.h started()).
 void stood_by_a_person(Rig& r) {
   r.put(KILO_POSTURE_STAND, "stand");
   CHECK(r.mind.requests().posture(request::Asker::Laptop, "stand", -1, "test").accepted);
@@ -960,7 +946,7 @@ void test_random_mode_trick_per_press() {
   std::printf("intent: A5 while he lies down for a nap: %s %.1f s later\n", r.mind.alive().last_trick(),
               (double)r.body.clock.t / 1e6 - t0);
   CHECKF(lay && r.mind.alive().tricks_played() == before + 1 && r.played("be_sitting") == 1 &&
-             std::strstr(r.mind.alive().last_trick(), "_sit") != nullptr,
+             engine::Maker::starts_from(tricks::move_of(r.mind.alive().last_trick()).move, KILO_POSTURE_SIT),
          "lay %d, %u tricks", lay, r.mind.alive().tricks_played() - before);
   r.run_ms(15000);  // done: the tree naps again
   CHECKF(r.state() == State::Resting && !r.mind.alive().trick_asked(),

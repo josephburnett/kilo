@@ -31,12 +31,29 @@ struct Busy {
 };
 }  // namespace
 
-uint8_t nearest_posture(double nose_up, double roll) {
+namespace {
+constexpr struct {
+  int row, roll, pitch, last_boot;
+} kOldPostures[] = KILO_OLD_POSTURES_INIT;
+}  // namespace
+
+bool attitude_in(uint32_t boot, uint8_t posture, double* pitch, double* roll) {
+  for (const auto& was : kOldPostures)
+    if (boot != 0 && boot <= (uint32_t)was.last_boot && engine::posture_row(posture) == was.row) {
+      *pitch = was.pitch * kA16, *roll = was.roll * kA16;
+      return true;
+    }
+  planner::real p = 0, r = 0;
+  if (!engine::posture_attitude(posture, &p, &r)) return false;
+  *pitch = p, *roll = r;
+  return true;
+}
+
+uint8_t nearest_posture(uint32_t boot, double nose_up, double roll) {
   uint8_t best = KILO_POSTURE_STAND;
-  double least = 1e9;
+  double least = 1e9, pitch = 0, right_up = 0;
   for (const uint8_t p : {KILO_POSTURE_STAND, KILO_POSTURE_SIT, KILO_POSTURE_REST}) {
-    planner::real pitch = 0, right_up = 0;
-    if (!engine::posture_attitude(p, &pitch, &right_up)) continue;
+    if (!attitude_in(boot, p, &pitch, &right_up)) continue;
     const PitchRoll<double> off = tilt_off_deg(-nose_up, roll, pitch, right_up);
     const double d = hypot(off.pitch, off.roll);
     if (d < least) least = d, best = p;
@@ -105,7 +122,7 @@ std::vector<Hold> holds_of(const Recording& r) {
     if (last != changes.begin() && t.t_us - *(last - 1) < us(numbers().loops.held.settle_s)) continue;
     const uint8_t asked = set > 0 ? sets[set - 1].v.posture : (uint8_t)KILO_POSTURE_LIMP;
     const bool told = asked != KILO_POSTURE_LIMP && asked != KILO_POSTURE_CALIB && asked != KILO_POSTURE_ZERO;
-    const uint8_t is = told ? asked : nearest_posture(-t.v.pitch * kA16, t.v.roll * kA16);
+    const uint8_t is = told ? asked : nearest_posture(r.boot(), -t.v.pitch * kA16, t.v.roll * kA16);
     labels[t.t_us] = {std::string(kilo_posture_name(is)) + (told ? "" : " (by attitude)"), "posture"};
   }
 
@@ -129,8 +146,8 @@ std::vector<Hold> holds_of(const Recording& r) {
     }
     Hold h;
     h.pose = of->pose, h.kind = of->kind, h.t_us = now.front()->t_us, h.s = rounded(s, 2), h.n = (int)now.size();
-    h.as_asked = of->kind != "posture" || of->pose.rfind(kilo_posture_name(nearest_posture(mean(is_nose), mean(is_roll))), 0) == 0 ||
-                 (of->pose == "STANCE" && nearest_posture(mean(is_nose), mean(is_roll)) == KILO_POSTURE_STAND);
+    h.as_asked = of->kind != "posture" || of->pose.rfind(kilo_posture_name(nearest_posture(r.boot(), mean(is_nose), mean(is_roll))), 0) == 0 ||
+                 (of->pose == "STANCE" && nearest_posture(r.boot(), mean(is_nose), mean(is_roll)) == KILO_POSTURE_STAND);
     h.corr_nose_up = rounded(mean(corr_nose), 3), h.corr_roll = rounded(mean(corr_roll), 3);
     h.nose_up = rounded(mean(is_nose), 3), h.roll = rounded(mean(is_roll), 3);
     h.off_nose_up = rounded(mean(nose), 3), h.off_roll = rounded(mean(roll), 3);

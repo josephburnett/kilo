@@ -132,7 +132,6 @@ const char* posture_word(uint8_t posture) {
 
 const PostureRow kPostureRows[KILO_POSTURE_ROWS] = KILO_POSTURE_TABLE_INIT;
 
-namespace {
 int posture_row(uint8_t posture) {
   switch (posture) {
     case KILO_POSTURE_REST:
@@ -148,7 +147,6 @@ int posture_row(uint8_t posture) {
       return -1;
   }
 }
-}  // namespace
 
 bool posture_joints(uint8_t posture, Joints* j) {
   int r = posture_row(posture);

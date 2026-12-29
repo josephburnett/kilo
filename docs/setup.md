@@ -81,7 +81,7 @@ they do. By hand, `kilo-mind-host --port` runs against the virtual body in real 
 for an interpreter that has pytest and the `kilo` package's dependencies.
 
 Kilo's model changes as he learns his body, so the tests are split by
-which model they run on. A property of the code (the predictor refuses a
+which model they run on. A property of the code (the predictor finds a
 pose that tips, a plan stays inside the servo limits) is tested on the
 frozen model, `protocol/frozen_model.toml`: every kernel unit test is
 built on it and the Python tests load it. What Kilo needs of his own body

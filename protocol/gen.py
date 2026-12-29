@@ -123,6 +123,7 @@ def frozen_spec() -> dict:
     frozen = tomllib.loads(FROZEN.read_text())
     spec["model"] = {**frozen["model"], "about": spec["model"]["about"]}
     spec["limits"], spec["bodies"] = frozen["limits"], frozen["bodies"]
+    kilo_spec.within_travel(spec)
     try:
         return whole(spec)
     except SpecError as e:
@@ -872,7 +873,7 @@ def validate_shared(spec: dict) -> None:
     driven = [j for j in joints if j["driven"]]
     for p in postures:
         has = "angles" in p
-        if set(p) != {"name", "pitch_deg", "roll_deg"} | ({"angles"} if has else set()):
+        if set(p) - {"legs"} != {"name", "pitch_deg", "roll_deg"} | ({"angles"} if has else set()) or p.get("legs", "level") != "level":
             raise SpecError(f"posture {p['name']}: unexpected or missing keys")
         if has != (p["name"] != "stance"):
             raise SpecError("postures: every posture has angles but STANCE (the body's IK)")
@@ -882,6 +883,9 @@ def validate_shared(spec: dict) -> None:
         for k in ("pitch_deg", "roll_deg"):
             if not -30 <= p[k] <= 30:
                 raise SpecError(f"posture {p['name']}.{k}: -30..30 (a POSE's attitude range)")
+    for p in spec["old_postures"]:
+        if set(p) != {"name", "pitch_deg", "roll_deg", "last_boot"} or p["name"] not in POSTURE_ROWS[:3]:
+            raise SpecError("old_postures: name (rest, sit or stand), pitch_deg, roll_deg, last_boot")
     b = spec["balance"]
     if set(b) != {"kp_q8", "kd_ms", "deadband_deg", "max_corr_deg", "limit_deg", "tripod_share_256",
                   "slew_deg_per_tick", "lowpass_shift", "hold_ticks", "share_ramp_ticks", "high_side_fifths",
@@ -1106,7 +1110,7 @@ MODEL_TABLES = {
     "travel": {"walk_ground_frac": 0, "trot_ground_frac": 0, "crawl_ground_frac": 0, "walk_steer_frac": 0,
                "trot_steer_frac": 0, "crawl_steer_frac": 0, "walk_turn_frac": 0, "trot_turn_frac": 0, "crawl_turn_frac": 0, "walk_yaw_dps": 0, "trot_yaw_dps": 0,
                "crawl_yaw_dps": 0, "walk_turn_yaw_dps": 0, "trot_turn_yaw_dps": 0, "crawl_turn_yaw_dps": 0,
-               "trot_rock_extra_ms": 0, "walk_stop_decel_mm_s2": 0, "trot_stop_decel_mm_s2": 0,
+               "walk_stop_decel_mm_s2": 0, "trot_stop_decel_mm_s2": 0,
                "stop_slack_mm": 0, "crawl_stop_mm": 0},
 }
 
@@ -1487,6 +1491,10 @@ def gen_c_shared(spec: dict, w) -> None:
             w(f"    {{{{{', '.join(str(a) for a in p['angles'])}}}, {a16(p['roll_deg'])}, {a16(p['pitch_deg'])}}}, "
               f"/* {p['name']} */ \\")
     w("}")
+    old = spec["old_postures"]
+    w("/* ... as the board held them before (spec [[old_postures]]: the laptop's, for older recordings): row, roll, pitch, the last boot. */")
+    w(f"#define KILO_OLD_POSTURES {len(old)}")
+    w("#define KILO_OLD_POSTURES_INIT { " + ", ".join(f"{{KILO_POSTURE_ROW_{p['name'].upper()}, {a16(p['roll_deg'])}, {a16(p['pitch_deg'])}, {p['last_boot']}}}" for p in old) + " }")
     st = spec["postures"][-1]
     w(f"#define KILO_POSTURE_STANCE_ROLL_A16 {num(a16(st['roll_deg']))}")
     w(f"#define KILO_POSTURE_STANCE_PITCH_A16 {num(a16(st['pitch_deg']))}")
@@ -2425,6 +2433,9 @@ def gen_py_shared(spec: dict, w) -> None:
     w("# side up +), degrees: the body's balance reference and the zero of the error it reports.")
     w("POSTURE_ATTITUDE: dict[str, tuple[float, float]] = {"
       + ", ".join(f"{p['name']!r}: ({p['pitch_deg']!r}, {p['roll_deg']!r})" for p in spec["postures"]) + "}")
+    w("# ... and before (spec [[old_postures]]): name -> (pitch, roll, the last boot with it).")
+    w("OLD_POSTURES: dict[str, tuple[float, float, int]] = {" + ", ".join(
+        f"{p['name']!r}: ({p['pitch_deg']!r}, {p['roll_deg']!r}, {p['last_boot']})" for p in spec["old_postures"]) + "}")
     b = spec["balance"]
     w("# SET_BALANCE defaults (field name -> raw value); dead band and clamp above BALANCE_LIMIT_DEG are BAD_ARG.")
     w("BALANCE_DEFAULTS: dict[str, int] = {"
