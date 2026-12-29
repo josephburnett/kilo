@@ -13,7 +13,7 @@
 //                 own balance and limits, or a disagreement
 //   sight_check   every MOTION, a picture late, on sight's core: the picture turns against the camera: the body by the
 //                 gyro, the head by its keys as late as a servo follows them. The turn about the optical axis needs no lens;
-//                 the shift is held to it once the lens's scale is in the model
+//                 the shift is held to it by the lens's length (state/view.h px_per_deg)
 #ifndef KILO_MIND_CROSS_CHECKS_H
 #define KILO_MIND_CROSS_CHECKS_H
 #include <stdint.h>

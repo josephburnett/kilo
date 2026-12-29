@@ -2,6 +2,7 @@
 #include "engine/rest.h"
 #include "planner/fmath.h"
 #include "state/kilo.h"
+#include "state/view.h"
 #include "tricks/model.h"
 #include "util/dmath.h"
 
@@ -191,7 +192,6 @@ bool picture_turned(const state::Body& body, const Samples& raw, const state::Se
 
 void sight_check(const state::Body& body, const vision::SelfMotionResult& m, const Samples& raw, const state::Sent& sent, Sight* o) {
   o->any = o->seen = false;
-  const auto& camera = body.numbers.sources.camera;
   double way[3];
   if (m.before_us == 0 || !picture_turned(body, raw, sent, (double)m.before_us, (double)m.t_us, 0, way)) return;
   o->any = true;
@@ -201,9 +201,9 @@ void sight_check(const state::Body& body, const vision::SelfMotionResult& m, con
   o->residual = {};
   o->residual.seq = m.motion.seq;
   o->residual.roll = whole(m.motion.roll - way[2] * 256);
-  if (camera.lens_px_per_deg == 0) return;
-  o->residual.x = whole(m.motion.shift_x - way[0] * camera.lens_px_per_deg * 256);
-  o->residual.y = whole(m.motion.shift_y - way[1] * camera.lens_px_per_deg * 256);
+  const double px = state::px_per_deg(body, (int)camera::kWidth / body.numbers.loops.sight.picture_bin);
+  o->residual.x = whole(m.motion.shift_x - way[0] * px * 256);
+  o->residual.y = whole(m.motion.shift_y - way[1] * px * 256);
   o->residual.flags = KILO_SIGHT_FLAGS_SCALE;
 }
 

@@ -95,6 +95,10 @@ TESTS += test_cross
 TESTS += test_exposure
 # The picture's own motion (vision/self_motion): made pictures moved by known amounts, at both sizes.
 TESTS += test_self_motion
+# Where the camera is and what it sees (state/view.h), and the made runs and rooms the tests of sight stand on. MADE_TESTS: the
+# tests that use those (made_run.h, made_scene.h).
+MADE_TESTS := test_made
+TESTS += test_made
 # Kilo measures himself (measure/): the script, its poses' safety, its sweeps on the model, C5 twice in the Mind.
 TESTS += test_measure
 # The state estimate and the intents (intent/): the estimate and the steps on their own, B6 and A7 in the Mind.
@@ -277,6 +281,16 @@ $(B)/san/%.o: $(KERNEL)/%.c
 	$(CC) $(CFLAGS) $(SAN) -O1 -MMD -MP -c $< -o $@
 $(B)/test_card_hand: tests/test_card_hand.cpp $(KERNEL)/mind/record/card_hand.cpp
 	$(CXX) $(CXXFLAGS) -fsanitize=thread -g -O1 -MMD -MP $^ -o $@ -pthread
+# The made runs and rooms (made_run.h, made_scene.h): a ray a pixel, so as fast as the compiler has it, no sanitizers.
+MADE_SRCS := made_run.cpp made_scene.cpp
+MADE_OBJS := $(MADE_SRCS:%.cpp=$(B)/made/%.o)
+$(B)/made/%.o: %.cpp $(FROZEN_H)
+	@mkdir -p $(dir $@)
+	$(CXX) $(CXXFLAGS) $(FROZEN_CXX) -O3 -fno-trapping-math -MMD -MP -c $< -o $@
+# (The tests on them go through whole runs of pictures: on the library's optimised objects, not the sanitized ones.)
+FAST_OBJS := $(CORE_CXX:%.cpp=$(B)/frz/%.o) $(CORE_C:%.c=$(B)/frz/%.o) $(READER_SRCS:%.cpp=$(B)/frz/%.o) $(LEARN_SRCS:%.cpp=$(B)/frz/%.o)
+$(MADE_TESTS:%=$(B)/%): $(B)/%: tests/%.cpp $(MADE_OBJS) $(FAST_OBJS) $(FROZEN_H)
+	$(CXX) $(CXXFLAGS) $(FROZEN_CXX) -MMD -MP $< $(MADE_OBJS) $(FAST_OBJS) -o $@
 $(B)/%: tests/%.cpp $(SAN_OBJS) $(FROZEN_H)
 	$(CXX) $(CXXFLAGS) $(FROZEN_CXX) $(SAN) -O1 -MMD -MP $< $(SAN_OBJS) -o $@
 EXACT_TEST_OBJS := $(EXACT_SRCS:%.cpp=$(B)/frz/dbl/%.o) $(B)/frz/mind/proto/crc16.o

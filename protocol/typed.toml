@@ -423,6 +423,9 @@ owed = [0.6, 0.8]
 ["kernel/mind/sound/sound.h"]
 "the sound output's format and sizes" = [15, 256]
 
+["kernel/mind/state/around.h"]
+"the sizes of its tables, and an enum's values" = [2, 2, 3, 3, 4, 32, 128, 512]
+
 ["kernel/mind/state/board_head.cpp"]
 "enumerators, joints' indices, sizes" = [8]
 
@@ -444,6 +447,9 @@ owed = [2]
 
 ["kernel/mind/state/sensed.cpp"]
 "enumerators, joints' indices, sizes" = [5]
+
+["kernel/mind/state/view.cpp"]
+"pi, and rounds enough for the last digit" = [1.5707963267948966, 12]
 
 ["kernel/mind/stream/ledger.h"]
 "sizes, how often times are told" = [1000000]
@@ -492,6 +498,9 @@ owed = [2]
 
 ["kernel/mind/vision/stages.h"]
 "the pictures' sizes, the cost's scale, whole-number arithmetic" = [4]
+
+["kernel/mind/vision/tracks.h"]
+"the most tracks there are, and an enum's values" = [2, 3, 160]
 
 ["kernel/mind/watch/records.cpp"]
 "sizes, a type's largest value" = [32767, 32767]

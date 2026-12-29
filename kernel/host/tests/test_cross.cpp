@@ -509,7 +509,8 @@ void test_joints() {
 // ---- the picture --------------------------------------------------------------------------------------------------
 void test_sight() {
   ModelNumbers n = numbers();
-  n.sources.camera.lens_px_per_deg = 0, n.sources.camera.lag_ms = 0;
+  n.sources.camera.lag_ms = 0;
+  n.model.camera.focal = 1.5 / (80 * kPi / 180);  // 1.5 px a degree
   Samples s;
   for (int i = 0; i < 40; i++) {
     Sample x;
@@ -525,9 +526,7 @@ void test_sight() {
   Sight o;
   sight_check(*body_with(n), m, s, sent, &o);
   CHECKF(o.any && o.seen && o.expected.x == 3 * 256 && o.expected.y == 256 && o.expected.roll == 2 * 256, "%d %d %d", o.expected.x, o.expected.y, o.expected.roll);
-  CHECKF(o.residual.seq == 9 && o.residual.roll == -256 && !(o.residual.flags & KILO_SIGHT_FLAGS_SCALE) && o.residual.x == 0, "no scale: the shift is not judged");
-  n.sources.camera.lens_px_per_deg = 1.5;
-  sight_check(*body_with(n), m, s, sent, &o);
+  CHECK(o.residual.seq == 9 && o.residual.roll == -256);
   CHECKF((o.residual.flags & KILO_SIGHT_FLAGS_SCALE) && o.residual.x == 384 && o.residual.y == -128, "%d %d", o.residual.x, o.residual.y);
   m.motion.quality = 0;
   sight_check(*body_with(n), m, s, sent, &o);

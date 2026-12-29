@@ -109,8 +109,16 @@ damping_g_s = 15000.0
 [model.sensor]
 ultrasonic_height_mm = 80
 ultrasonic_floor_tilt_deg = 12
+ultrasonic_place_mm = [38.0, 0.0, -19.0]
+ultrasonic_cone_deg = 15.0
 
 [model.camera]
+focal = 1.0
+centre = [0.5, 0.5]
+distortion = [0.0, 0.0]
+place_mm = [15.0, -18.0, 45.0]
+turned_deg = [0.0, 0.0, 0.0]
+rows_ms = 15.0
 hidden_left_pct = 40
 hidden_bottom_pct = 42
 
