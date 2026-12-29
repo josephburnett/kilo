@@ -309,7 +309,6 @@ int kr_moves(const void* r, const kr_evidence* had, const kr_load_row* loads, co
              const char* const* names, const double* values, int n_set, char why[160]);
 int kr_makes(const void* r, kr_make* out, int cap, const char* const* names, const double* values, int n_set, char why[160]);
 int kr_own_path(const char* name);  // engine/maker.h own_path (the rear-up, the get-up)
-int kr_nearest_posture(double nose_up, double roll);  // the posture whose attitude by the model is nearest
 void kr_tilt_off(double pitch, double roll, double from_pitch, double from_roll, double out[2]);  // util/angle.h tilt_off, deg
 int kr_watch(const void* r, int64_t lo, int64_t hi, kr_watched* o, int cap);
 int kr_tally(const kr_watched* w, int n, kr_tally_t* o, kr_tally_frame* frames, int cap);  // how many frames

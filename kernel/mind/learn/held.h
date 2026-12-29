@@ -14,8 +14,11 @@
 namespace kilo {
 namespace learn {
 
-// The posture (enum posture: STAND, SIT, REST) whose attitude by the model is nearest a reading's (deg).
-uint8_t nearest_posture(double nose_up, double roll);
+// The attitude a posture had in a boot (TELEMETRY's, deg): the model's, or what the board held it at then ([[old_postures]]).
+// False: a posture without one.
+bool attitude_in(uint32_t boot, uint8_t posture, double* pitch, double* roll);
+// The posture (enum posture: STAND, SIT, REST) whose attitude in that boot is nearest a reading's (deg).
+uint8_t nearest_posture(uint32_t boot, double nose_up, double roll);
 
 // A stretch in which the board held one pose: a posture (the last SET_POSTURE, or the nearest by the attitude; settle_s
 // after the last move, the servos on, still), a walk's stance by gait and speed asked, or a trick's frame.

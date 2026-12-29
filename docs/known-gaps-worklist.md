@@ -192,8 +192,8 @@ numbers and titles).
 17. **The trot's rock.**
     - Gap: the trot lands each pair where the sway (`engine/sway.h`) has him rock least, and over the
       recorded trots, whose pairs landed elsewhere, 36 groups of like diagonals (840 of
-      them, boots 2 to 44) end 1.56° rms off the tip the sway has, where the pendulum it landed by before left 2.54. The sway has the
-      side right for 29 of the 36, the pendulum had 22. Above 150 mm/s every trot ended 1.3 to 3.1° tipped away from the front foot in
+      them, boots 2 to 44) end 1.56° rms off the tip the sway has. The sway has the
+      side right for 29 of the 36. Above 150 mm/s every trot ended 1.3 to 3.1° tipped away from the front foot in
       the air; the sway has 0.3 to 1.6 of it, and at 160 and 166 mm/s the other side; at 144 mm/s one plan ends up to 4° apart between boots, which no plan explains.
       Reading by reading the roll is 1.27° rms off the sway, 1.56 about its own mean.
     - Why: it tilts every diagonal.
@@ -1673,8 +1673,7 @@ Where the code is not yet one path, one model and one stream.
     - To close: `WALK_STOP` to `WALK_END` and the roll against the keys' in the next recorded crawls' stops, against boot 51's.
 
 440. **The trot that lands by the sway has not been walked.**
-    - Gap: on the model he then rocks 0.03 to 0.2° rms at every level, where by the pendulum it was 0.6 to 0.9. The landings move
-      by 0.3 mm (144 mm/s) to 2.2 (202 mm/s), backward by 1.7 mm at most. The sway leaves most of the recorded rock unexplained
+    - Gap: on the model he then rocks 0.03 to 0.2° rms at every level. The sway leaves most of the recorded rock unexplained
       (item 17), so how much of this he shows is not known.
     - Why: a landing by a prediction that is off lands him off.
     - To close: straight trots at 58, 144 and 202 mm/s, forward and back, ten seconds each; `python -m kilo.logs refresh` then tells

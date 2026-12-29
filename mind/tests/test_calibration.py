@@ -6,6 +6,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import math
 import re
 from pathlib import Path
 
@@ -14,6 +15,7 @@ import pytest
 from kilo import calibration as C
 from kilo import cli_cal
 from kilo.log import DEFAULT_DIR
+from kilo.logs import learning
 from kilo.protocol import kilo_protocol as P
 from kilo.protocol import kilo_spec
 from kilo.planner.model import BodyModel, zeros_in
@@ -61,6 +63,20 @@ def test_the_zeros_are_what_the_board_reported():
     assert said and all(z == {j: zeros_in(b, czp)[j] for j in C.DRIVEN} for b, z in said.items()), said
     for z in spec["old_zeros"]:  # each row is of a boot that reports it, and no longer so
         assert z["last_boot"] in said and czp[z["joint"]] != z["czp"], z
+
+
+def test_the_postures_are_what_he_was_in():
+    """Every recorded hold of a posture that was changed since lies nearer what its boot is read with ([[old_postures]] up to
+    their last boot, the model's after) than the other: a boot made with an older build moves last_boot."""
+    kept = learning.Kept.read((DEFAULT_DIR / learning.KEPT).read_text())
+    seen = 0
+    for name, (*was, last) in P.OLD_POSTURES.items():
+        for boot, rows in kept.of("POSE_HOLDS").items():
+            for h in (h for h in rows if h["kind"] == "posture" and h["pose"] == name.upper() and h["as_asked"]):
+                off = [math.hypot(-h["nose_up"] - p, h["roll"] - r) for p, r in (was, P.POSTURE_ATTITUDE[name])]
+                assert off[boot > last] < off[boot <= last], (boot, h)
+                seen += 1
+    assert seen > 10
 
 
 def test_asked_table_is_current():

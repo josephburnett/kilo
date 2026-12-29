@@ -64,7 +64,6 @@ extern "C" void kr_tilt_off(double pitch, double roll, double from_pitch, double
   const PitchRoll<double> off = tilt_off_deg(pitch, roll, from_pitch, from_roll);
   out[0] = off.pitch, out[1] = off.roll;
 }
-extern "C" int kr_nearest_posture(double nose_up, double roll) { return learn::nearest_posture(nose_up, roll); }
 
 namespace kilo {
 namespace recording {
@@ -177,7 +176,7 @@ uint8_t began_from(const Recording& r, const Play& play) {
   if (const uint8_t from = posture_before(r, play.play_us); from != 0xFF) return from;
   const int64_t end = play.end_us != kNoTime ? play.end_us : play.play_us + kNoEndUs;
   for (const auto& t : r.of<kilo_telemetry_t>(KILO_WALK_RECORD_RX, KILO_MSG_TELEMETRY))
-    if (t.t_us >= play.play_us && t.t_us <= end) return learn::nearest_posture(-t.v.pitch / 16.0, t.v.roll / 16.0);
+    if (t.t_us >= play.play_us && t.t_us <= end) return learn::nearest_posture(r.boot(), -t.v.pitch / 16.0, t.v.roll / 16.0);
   return KILO_POSTURE_STAND;  // (nothing of him in it)
 }
 

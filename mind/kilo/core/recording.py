@@ -341,11 +341,6 @@ def tilt_off(pitch: float, roll: float, from_pitch: float, from_roll: float) -> 
     return out[0], out[1]
 
 
-def nearest_posture(nose_up: float, roll: float) -> int:
-    """The P.Posture whose attitude by the model is nearest a reading's."""
-    return core.lib().kr_nearest_posture(nose_up, roll)
-
-
 def _buffer(call: Any, data: bytes, fn: Any) -> bytes | None:
     n = C.c_uint32()
     at = call(data, len(data), C.cast(fn, C.c_void_p), C.byref(n))

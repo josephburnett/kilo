@@ -114,11 +114,6 @@ def plays(s: flight.Stream) -> list[Play]:
     return out
 
 
-def start_posture(nose_up: float, roll: float) -> str:
-    """The posture (stand, sit, rest) whose attitude by the model is nearest a move's first reading."""
-    return P.Posture(recording.nearest_posture(nose_up, roll)).name.lower()
-
-
 def judge(p: Play, own: bool = False) -> dict[str, Any]:
     """The play against today's model (own: the attitudes of its own mind's, where the recording has them), by the
     mind's watch run again, with the predictor's verdict."""

@@ -119,6 +119,7 @@ class Recording {
   // Whose recording it is ([[bodies]]): the body its START says the build was for, or a later one its boot is dated to
   // (first_boot: a recording from before START, or a build that did not know of the change yet). 0: no boot in it.
   uint16_t body() const;
+  uint32_t boot() const;  // his boot it is of, by its first block that reads. 0: none
   bool facts() const { return format_ >= 13; }   // everything the mind did is a record: no words are read
   bool senses() const { return format_ >= 19; }  // STILL, RANGE, EXPOSURE, CAMERA_COUNTERS: he records them himself
   // PERCEPT, OWN_MOVE, CARD, WAY_TIPS, TOO_FAST, and a reason's code for every refusal of a flash, a key and the
