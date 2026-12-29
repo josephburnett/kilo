@@ -39,7 +39,7 @@ const char* look_name(const Look& l) {
     const char* name;
   };
   static const Named kNames[] = {{&kOff, "off"},       {&kGreen, "green"},   {&kBlue, "blue"},
-                                 {&kRed, "red"},       {&kOrange, "orange"}, {&kWhite, "white"},
+                                 {&kRed, "red"},       {&kOrange, "orange"}, {&kWhite, "white"}, {&kYellow, "yellow"},
                                  {&kPurple, "purple"}, {&kDimGreen, "dim green"}, {&kDimCyan, "dim cyan"}};
   for (const Named& n : kNames)
     if (same(*n.look, l)) return n.name;
@@ -121,6 +121,7 @@ Look EyeLanguage::look(const State& st, uint64_t now) {
   if (st.maintenance) return st.limp || (now / ms_to_us(num_.busy_half_ms)) % 2 == 0 ? kDimCyan : kOff;
   if (st.asleep) return now % ms_to_us(num_.sleep_every_ms) < ms_to_us(num_.sleep_blink_ms) ? kDimGreen : kOff;
   if (st.busy) return (now / ms_to_us(num_.busy_half_ms)) % 2 == 0 ? kWhite : kOff;
+  if (st.exploring && st.guard == guard::Eyes::Green) return kYellow;  // (every other colour says what a person must act on: it stays)
   return guard_look(st.guard);
 }
 

@@ -71,6 +71,7 @@
 #define KILO_MIND_RECORD_SAVER_H
 #include <stdint.h>
 #include "platform.h"
+#include "proto/kilo_model.h"
 #include "proto/kilo_protocol.h"
 #include "record/card_hand.h"
 #include "record/recorder.h"
@@ -108,6 +109,8 @@ class MapStore {
   // one too large to be his).
   virtual uint8_t* map_room(uint32_t* most) = 0;
   virtual void map_read(uint32_t n) = 0;
+  // The file is not to be read into that room yet (its keeper still has the bytes): asked again at the next pass.
+  virtual bool map_wait() { return false; }
   // A map to save (null: none): it stays as it is until map_saved() says how that went (false: the card did not take
   // it, and it is tried again as every save is; or map_to_save() had it no longer, and nothing of it took the old one's place).
   virtual const uint8_t* map_to_save(uint32_t* n) = 0;
@@ -139,7 +142,6 @@ class Saver {
   static constexpr uint64_t kMetricsEveryUs = 60000000ull;  // the metrics into the log this often (and after a run)
   static constexpr uint64_t kRetryUs = 2000000ull;      // a failed card call: the save again after this ...
   static constexpr uint64_t kRetryMaxUs = 60000000ull;  // ... doubling up to this, for as long as it takes
-  static constexpr uint64_t kNoCardUs = 5000000ull;     // no card for this long since it was first asked for: there is none
   static constexpr uint64_t kSlowSayUs = 10000000ull;   // a slow call's warning at most this often
   static constexpr uint64_t kBehindUs = 30000000ull;    // nothing saved this long with data waiting: BEHIND
   static constexpr uint64_t kBehindRepeatUs = 60000000ull;   // BEHIND said again this often while it lasts
@@ -207,9 +209,9 @@ class Saver {
   void fill_status(kilo_host_rec_status_t& s) const;
   uint8_t state() const;
   bool scanned() const { return phase_ != Phase::Scan && phase_ != Phase::NoCard; }
-  // No card has been there, or none that can be read, for kNoCardUs of asking: nobody waits for it any longer. (One that
+  // No card has been there, or none that can be read, for [loops.map] no_card_s of asking: nobody waits for it any longer. (One that
   // comes later is still scanned and saved to.)
-  bool no_card() const { return !scanned() && no_card_us_ != 0 && clock_.now_us() - no_card_us_ >= kNoCardUs; }
+  bool no_card() const { return !scanned() && no_card_us_ != 0 && clock_.now_us() - no_card_us_ >= (uint64_t)(kSpec.loops.map.no_card_s * 1e6); }
   // The map is on its way to the card: what map_to_save() gave is being written, or takes the old one's place.
   bool map_saving() const { return job_ >= Job::MapCreate && job_ <= Job::MapRename; }
   uint32_t boot() const { return boot_; }

@@ -1,7 +1,7 @@
 """What of a recording does not go into the repository, and the store that holds it.
 
 A recording as Kilo made it has pictures in it (REDUCED, HALF, RAW) and records from which the room he lives in could be drawn
-(TRACKS, KEYFRAME, LANDMARK, MOVING). The repository is public and keeps none of them: its sink has the filter DIGEST for those
+(TRACKS, WHERE, KEYFRAME, LANDMARK, MOVING, FOUND, GRID_AT, GRID_CELLS, FOOTING, ACT_CHOICE: every stream the table marks DIGEST). The repository is public and keeps none of them: its sink has the filter DIGEST for those
 streams (protocol/streams.toml [streams]), and this is that filter. Everything written from a fetch goes through
 ``to_repository``: each picture's bytes are replaced by their size and SHA-256 (``P.PictureDigest``), the room's records of a block by
 one record of which they were and the SHA-256 of them all (``P.RecKeptApart``), everything else stays as it is, and the bytes go into the

@@ -40,7 +40,7 @@ void test_names_and_sounds() {
   CHECK(signal_sound(Signal::Flashing) == nullptr && std::strcmp(signal_sound(Signal::RefusedBattery), "hiss") == 0);
   CHECK(std::strcmp(signal_name(Signal::GaveUp), "gave_up") == 0);
   // the colours: the guard's own levels, every one distinct
-  const Look all[] = {kOff, kGreen, kBlue, kRed, kOrange, kWhite, kPurple, kDimGreen, kDimCyan};
+  const Look all[] = {kOff, kGreen, kBlue, kRed, kOrange, kWhite, kPurple, kDimGreen, kDimCyan, kYellow};
   for (const Look& a : all)
     for (const Look& b : all) CHECK(&a == &b || !same(a, b));
   CHECK(kGreen.g == 3 && kOrange.g == 1 && kWhite.mask == 0x3F);
@@ -63,6 +63,16 @@ void test_patterns() {
     e.show(Signal::Ready, 0);
     CHECK(looks(e, kCalm, 0, 3000 * kMs) == std::vector<std::string>({"green"}));
     CHECK(looks(e, {guard::Eyes::Orange, false, false}, 0, 1000 * kMs) == std::vector<std::string>({"orange"}));
+    // the exploring mode: yellow where green would show, and nothing else gives way to it
+    const auto exploring = [](guard::Eyes g, bool asleep = false, bool busy = false, bool maintenance = false, bool limp = false) {
+      return State{g, asleep, busy, maintenance, limp, true};
+    };
+    CHECK(looks(e, exploring(guard::Eyes::Green), 0, 1000 * kMs) == std::vector<std::string>({"yellow"}));
+    CHECK(looks(e, exploring(guard::Eyes::Orange), 0, 1000 * kMs) == std::vector<std::string>({"orange"}));
+    CHECK(looks(e, exploring(guard::Eyes::Blue), 0, 1000 * kMs) == std::vector<std::string>({"blue"}));
+    CHECK(looks(e, exploring(guard::Eyes::Red), 0, 1000 * kMs) == std::vector<std::string>({"red"}));
+    CHECK(looks(e, exploring(guard::Eyes::Green, false, true), 0, 1000 * kMs) == std::vector<std::string>({"white", "off"}));
+    CHECK(looks(e, exploring(guard::Eyes::Green, false, false, true, true), 0, 1000 * kMs) == std::vector<std::string>({"dim cyan"}));
     // busy: white half a second, dark half a second
     std::vector<std::string> busy = looks(e, {guard::Eyes::Green, false, true}, 0, 2000 * kMs);
     CHECK(busy == std::vector<std::string>({"white", "off", "white", "off"}));
@@ -293,6 +303,27 @@ void test_mind_ready_and_refused_key() {
   CHECK(r.signals(signals::Signal::Refused) == 1);
 }
 
+// C7: his eyes are yellow while the exploring mode is on and green again when another key has ended it; a key refused
+// meanwhile still flashes purple over it.
+void test_mind_exploring_is_yellow() {
+  MindConfig c = MindRig::remote_cfg();
+  c.battery_moves = MindRig::kFreshPack;
+  EyeRig r(c);
+  r.start(1500);
+  CHECK(r.sent_looks(0).back() == "green");
+  size_t from = r.body.count(KILO_MSG_SET_EYES);
+  r.key(0xE2);  // C7
+  r.run_ms(1500);
+  CHECK(r.mind.exploring());
+  std::vector<std::string> l = r.sent_looks(from);
+  CHECKF(!l.empty() && l.back() == "yellow", "%zu looks, the last %s", l.size(), l.empty() ? "-" : l.back().c_str());
+  from = r.body.count(KILO_MSG_SET_EYES);
+  r.key(0x02);  // B6
+  r.run_ms(1500);
+  l = r.sent_looks(from);
+  CHECKF(!r.mind.exploring() && !l.empty() && l.back() == "green", "exploring %d, the last look %s", (int)r.mind.exploring(), l.empty() ? "-" : l.back().c_str());
+}
+
 void test_mind_ready_waits_for_the_card_check() {
   // the boot-time card flash check holds ready: dark (the body alive, the guard green) until it is over
   EyeRig r(MindRig::remote_cfg());
@@ -373,6 +404,7 @@ int main() {
   test_priorities();
   test_driver_repeats_a_change();
   test_mind_ready_and_refused_key();
+  test_mind_exploring_is_yellow();
   test_mind_ready_waits_for_the_card_check();
   test_mind_measure_busy();
   test_mind_measure_stops_itself();

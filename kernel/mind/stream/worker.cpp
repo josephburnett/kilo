@@ -72,12 +72,23 @@ void Worker::said(uint64_t at_us, uint8_t type, const uint8_t* payload, uint8_t 
   wake();
 }
 
+void Worker::told(const state::OffFeet& off_feet) {
+  FromBody* b = claim(true);
+  if (b == nullptr) return;
+  b->type = kOffFeet;
+  b->off_feet = off_feet;
+  body_.publish();
+  wake();
+}
+
 bool Worker::take_body(uint64_t until_us) {
   while (const FromBody* b = body_.front()) {
     // (the samples of one tick come the newest first: those older than it belong to it, so what comes next says that it is whole)
     const bool of_the_last = b->type == 0 && b->sample.older;
     if (!of_the_last && samples_.size() != 0 && samples_.last().at_us >= 0 && (uint64_t)samples_.last().at_us >= until_us) return true;
-    if (b->type != 0) {
+    if (b->type == kOffFeet) {
+      off_feet_ = b->off_feet;
+    } else if (b->type != 0) {
       sent_.on_sent(b->at_us, b->type, b->payload, b->len, b->now);
     } else {
       samples_.add(b->sample);

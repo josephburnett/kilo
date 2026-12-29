@@ -139,28 +139,46 @@ void follow(const ModelNumbers::Loops::Grid& n, double x, double y, uint32_t fra
   say_at(g, frame, KILO_GRID_EVENT_MOVED, &out->told);
 }
 
-// The beam at this picture: what the grid had along it, then what the reading says of the cells.
-void beam(const state::Body& body, const Estimate& e, Pen& pen, Gridded::Told* told) {
+// What a new reading of the distance sensor is at this picture: the beam, what the grid had along it (the first blocked
+// cell along the axis; 0: none), and whether it is something that stands, the floor, or no floor where it should have
+// answered. The one place that says what an echo of the floor is.
+struct Heard {
+  Beam b;
+  double reading = 0, expected = 0;
+  bool is_floor = false, no_floor = false, thing = false;
+};
+Heard heard_of(const state::Body& body, const Estimate& e, const Grid& g) {
   const ModelNumbers& num = body.numbers;
-  const auto& n = num.loops.grid;
-  const Beam b = beam_of(body, e, e.last_view);
-  if (!b.any) return;
-  const double mm = e.scale, most = num.loops.range.max_mm, reading = e.heard.range_echo ? (double)e.heard.range_mm : 0;
-  // The check: the first blocked cell along the axis, as the grid had it.
-  const Grid& g = pen.g;
-  double expected = 0;
+  Heard h;
+  h.b = beam_of(body, e, e.last_view);
+  const Beam& b = h.b;
+  if (!b.any) return h;
+  const double mm = e.scale, most = num.loops.range.max_mm;
+  h.reading = e.heard.range_echo ? (double)e.heard.range_mm : 0;
   const double reach = b.ground(b.floor_in_reach ? d_min(b.axis_mm, most) : most);
-  for (double t = g.cell_mm / 2; t <= reach && expected == 0; t += g.cell_mm / 2) {
+  for (double t = g.cell_mm / 2; g.cell_mm > 0 && t <= reach && h.expected == 0; t += g.cell_mm / 2) {
     int i, j;
     if (!cell_at(g, b.ox + b.gx * t, b.oy + b.gy * t, &i, &j)) break;
-    if (g.at[i][j].is() == Floor::BLOCKED) expected = t * mm / b.flat;
+    if (g.at[i][j].is() == Floor::BLOCKED) h.expected = t * mm / b.flat;
   }
   // An echo from where the floor would answer is the floor's, unless the grid has something standing just there: then it
   // is that thing again.
-  const bool known_thing = expected > 0 && d_fabs(reading - expected) <= g.cell_mm * mm;
-  const bool is_floor = reading > 0 && b.floor_mm > 0 && reading >= b.floor_mm && reading <= b.far_mm && !known_thing;
-  const bool no_floor = b.floor_in_reach && !is_floor && !known_thing && (reading == 0 || reading > b.far_mm);
-  const bool thing = reading > 0 && !is_floor && !no_floor;
+  const bool known_thing = h.expected > 0 && d_fabs(h.reading - h.expected) <= g.cell_mm * mm;
+  h.is_floor = h.reading > 0 && b.floor_mm > 0 && h.reading >= b.floor_mm && h.reading <= b.far_mm && !known_thing;
+  h.no_floor = b.floor_in_reach && !h.is_floor && !known_thing && (h.reading == 0 || h.reading > b.far_mm);
+  h.thing = h.reading > 0 && !h.is_floor && !h.no_floor;
+  return h;
+}
+
+// The beam at this picture: what the grid had along it, then what the reading says of the cells.
+void beam(const state::Body& body, const Estimate& e, const Heard& h, Pen& pen, Gridded::Told* told) {
+  const ModelNumbers& num = body.numbers;
+  const auto& n = num.loops.grid;
+  const Beam& b = h.b;
+  if (!b.any) return;
+  const double mm = e.scale, reading = h.reading, expected = h.expected;
+  const bool is_floor = h.is_floor, no_floor = h.no_floor, thing = h.thing;
+  const Grid& g = pen.g;
   told->range = true;
   told->r = {e.frame, u16(reading), u16(expected), (int16_t)(reading > 0 && expected > 0 ? s16(reading - expected) : 0), u16(b.floor_mm),
              (uint8_t)((reading > 0 ? KILO_RANGE_GRID_FLAGS_ECHO : 0) | (is_floor ? KILO_RANGE_GRID_FLAGS_FLOOR : 0) |
@@ -173,21 +191,15 @@ void beam(const state::Body& body, const Estimate& e, Pen& pen, Gridded::Told* t
     pen.sector(b.ox, b.oy, b.gx, b.gy, 0, at - n.clear_short_mm / mm, clear_tan, [&](int i, int j) { pen.free(i, j, false); });
     pen.sector(b.ox, b.oy, b.gx, b.gy, at - g.cell_mm / 2, at + g.cell_mm / 2, block_tan, [&](int i, int j) { pen.block(i, j, n.block_step, false); });
   } else if (is_floor) {
-    double px, py;
-    b.floor_at(reading, &px, &py);
-    double fx, fy;
-    feet_of(num, e, &fx, &fy);
-    const double from = root((px - fx) * (px - fx) + (py - fy) * (py - fy));
-    if (from > 0 && from <= n.floor_fill_mm / mm)
-      pen.sector(fx, fy, (px - fx) / from, (py - fy) / from, 0, from, 0, [&](int i, int j) { pen.free(i, j, true); });
-    else
-      pen.sector(b.ox, b.oy, b.gx, b.gy, 0, b.ground(reading) - n.clear_short_mm / mm, clear_tan, [&](int i, int j) { pen.free(i, j, false); });
-    pen.about(px, py, n.floor_patch_mm / mm, [&](int i, int j) { pen.free(i, j, true); });
+    // nothing stands between him and where the floor answered (that it is floor there is the footing's to say: floor_known)
+    pen.sector(b.ox, b.oy, b.gx, b.gy, 0, b.ground(reading) - n.clear_short_mm / mm, clear_tan, [&](int i, int j) { pen.free(i, j, false); });
   } else if (no_floor) {
-    // nothing stood nearer than the floor should be; where the axis should have met the floor it did not answer
-    const double at = b.ground(b.axis_mm);
+    // nothing stood nearer than the floor should be; and the nearest ground that should have answered, where the cone's
+    // near rim meets the floor, did not
+    const double at = root(d_max(b.rim_mm * b.rim_mm - b.high * b.high, 0)) / mm;
     pen.sector(b.ox, b.oy, b.gx, b.gy, 0, b.ground(b.floor_mm) - n.clear_short_mm / mm, clear_tan, [&](int i, int j) { pen.free(i, j, false); });
-    pen.sector(b.ox, b.oy, b.gx, b.gy, at - g.cell_mm / 2, at + g.cell_mm / 2, 0, [&](int i, int j) {
+    // (the cell that place lies in, whichever way the beam crosses it)
+    pen.about(b.ox + b.gx * at, b.oy + b.gy * at, g.cell_mm / 4, [&](int i, int j) {
       if (!pen.g.at[i][j].walkable()) pen.block(i, j, n.drop_step, true);  // (floor he has heard or stood on is not unsaid by one silence)
     });
   }
@@ -210,14 +222,17 @@ void landmarks(const ModelNumbers& num, const Estimate& e, Pen& pen, uint16_t* a
   }
 }
 
-// Where he stands is floor: his feet's rectangle.
-void stood(const ModelNumbers& num, const Estimate& e, Pen& pen) {
-  const double mm = e.scale, c = cosine(e.th), s = sine(e.th), more = num.loops.grid.stood_mm;
-  const double back = (num.params.leg_lb_mm + more) / mm, ahead = more / mm, aside = (num.params.leg_w_mm + more) / mm;
-  const double mid = (ahead - back) / 2, half = (ahead + back) / 2;
-  pen.about(e.x + c * mid, e.y + s * mid, half + aside, [&](int i, int j) {
-    const double dx = middle(pen.g, i, pen.g.x0) - e.x, dy = middle(pen.g, j, pen.g.y0) - e.y, along = dx * c + dy * s, across = dy * c - dx * s;
-    if (along >= -back && along <= ahead && d_fabs(across) <= aside) pen.free(i, j, true);
+// The floor he knows from where he stands (map/footing.h: where his feet stand, where the floor was heard, where a mark on
+// it is seen, and the ground between) is floor in the grid, at where he holds himself to be.
+void floor_known(const Estimate& e, const Footing& f, Pen& pen) {
+  if (!f.any()) return;
+  const double mm = e.scale, c = cosine(e.th), s = sine(e.th);
+  // (about him as far as any of its places lies)
+  double far = 0;
+  for (int k = 0; k < f.n; k++) far = d_max(far, root(((double)f.spot[k].x - f.x) * (f.spot[k].x - f.x) + ((double)f.spot[k].y - f.y) * (f.spot[k].y - f.y)));
+  pen.about(e.x, e.y, far / mm, [&](int i, int j) {
+    const double dx = (middle(pen.g, i, pen.g.x0) - e.x) * mm, dy = (middle(pen.g, j, pen.g.y0) - e.y) * mm;
+    if (footing_room(f, dx * c + dy * s, dy * c - dx * s) >= 0) pen.free(i, j, true);
   });
 }
 
@@ -318,13 +333,26 @@ void grid_now(const state::Body& body, const Estimate& e, Gridded* out) {
   const auto& n = num.loops.grid;
   out->told = Gridded::Told();
   if (!e.began) return;
-  // found in the card's map: its grid is his, and the piece's is let go
-  if (out->adrift && !e.adrift) {
-    const bool from_file = out->kept_any;
-    if (from_file) out->own = out->kept, out->kept_any = false;
+  // Something his steps do not explain moved him: the grid he had is of where he was. With a map to find himself in it is
+  // kept until he does; with none it begins anew.
+  if (e.thrown != out->thrown && out->own.cell_mm > 0) {
+    if (e.adrift && !out->kept_any) out->kept = out->own, out->kept_any = true;
+    begin(&out->own, n.cell_mm, e.x, e.y);
+    all_unsaid(out);
+    out->was = false;
+    say_at(out->own, e.frame, e.adrift ? KILO_GRID_EVENT_KEPT : KILO_GRID_EVENT_BEGAN, &out->told);
+  }
+  out->thrown = e.thrown;
+  if (e.let_go != out->let_go) out->kept_any = false, out->let_go = e.let_go;  // (the map he let go of: its grid with it)
+  // found in the map he was adrift in: the grid kept for it is his
+  const bool found = out->adrift && !e.adrift;
+  if (found) {
+    const bool kept = out->kept_any;
+    if (kept) out->own = out->kept, out->kept_any = false;
     else begin(&out->own, n.cell_mm, e.x, e.y);
     all_unsaid(out);
-    say_at(out->own, e.frame, from_file ? KILO_GRID_EVENT_FROM_FILE : KILO_GRID_EVENT_LET_GO, &out->told);
+    out->was = false, out->jumps++;
+    say_at(out->own, e.frame, kept ? KILO_GRID_EVENT_FROM_FILE : KILO_GRID_EVENT_LET_GO, &out->told);
   }
   out->adrift = e.adrift;
   if (!(out->own.cell_mm > 0)) {
@@ -333,25 +361,46 @@ void grid_now(const state::Body& body, const Estimate& e, Gridded* out) {
   }
   out->own.mm = e.scale;
   Pen pen{n, out->own, out->unsaid};
+  // Floor is of the stand it was heard, seen or stood on in: every cell's is taken back.
+  const auto no_floor = [&] {
+    for (int i = 0; i < kSide; i++)
+      for (int j = 0; j < kSide; j++)
+        if (out->own.at[i][j].bits & Cell::kFloor) {
+          const bool walked = out->own.at[i][j].walkable();
+          out->own.at[i][j].bits &= (uint8_t)~Cell::kFloor;
+          pen.settle(i, j, walked);
+        }
+  };
+  if (found) no_floor();  // (it came with the kept grid: floor of an earlier stand)
   decay(n, e.time_s, pen, &out->decayed);
-  // (lost, where he is is carried on by his steps alone: nothing he then hears is put anywhere)
-  if (!e.lost && e.last_level) {
+  // A new reading of the distance sensor with his head at rest: what it is, for the grid and for the floor about his feet.
+  const double rest = num.loops.footing.head_rest_deg;
+  const bool rests = d_fabs(e.heard.head.pan - out->head_pan) < rest && d_fabs(e.heard.head.tilt - out->head_tilt) < rest;
+  out->head_pan = e.heard.head.pan, out->head_tilt = e.heard.head.tilt;
+  Heard h;
+  FloorEcho echo;
+  if (e.heard.level && e.heard.range_fresh) {
+    h = heard_of(body, e, out->own);
+    if (h.b.any && h.is_floor && rests) {
+      double px, py;
+      h.b.floor_at(h.reading, &px, &py);
+      const double c = cosine(e.th), s = sine(e.th), dx = (px - e.x) * e.scale, dy = (py - e.y) * e.scale;
+      echo.any = true, echo.ahead = c * dx + s * dy, echo.left = c * dy - s * dx, echo.reading = h.reading;
+    }
+  }
+  // (while he does not know where he is in the map, nothing he hears is put anywhere in it)
+  if (!e.astray() && e.last_level) {
     // moved further than his steps carry him: the floor he knew is of another place
     const double dt = e.time_s - out->was_s, far = root((e.x - out->was_x) * (e.x - out->was_x) + (e.y - out->was_y) * (e.y - out->was_y)) * e.scale;
-    if (out->was && dt >= 0 && far > 2 * d_fabs((double)e.told.w.speed) * dt + n.jump_mm)
-      for (int i = 0; i < kSide; i++)
-        for (int j = 0; j < kSide; j++)
-          if (out->own.at[i][j].bits & Cell::kFloor) {
-            const bool walked = out->own.at[i][j].walkable();
-            out->own.at[i][j].bits &= (uint8_t)~Cell::kFloor;
-            pen.settle(i, j, walked);
-          }
+    if (out->was && dt >= 0 && far > 2 * d_fabs((double)e.told.w.speed) * dt + n.jump_mm) no_floor(), out->jumps++;
     out->was = true, out->was_x = e.x, out->was_y = e.y, out->was_s = e.time_s;
     follow(n, e.x, e.y, e.frame, out);
-    if (e.heard.range_fresh) beam(body, e, pen, &out->told);
+    if (e.heard.range_fresh) beam(body, e, h, pen, &out->told);
     landmarks(num, e, pen, &out->landmark_at);
-    stood(num, e, pen);
   }
+  footing_now(body, e, echo, &out->footed);
+  if (!e.astray() && e.heard.level && (out->footed.changed || e.pictures % (uint32_t)(num.loops.footing.floor_every > 0 ? num.loops.footing.floor_every : 1) == 0))
+    floor_known(e, out->footed.now, pen);
   say(num, e.frame, out);
 }
 

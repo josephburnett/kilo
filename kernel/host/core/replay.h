@@ -413,6 +413,12 @@ class Replay {
       exposed_.lines_q4 = e.lines, exposed_.gain_q4 = e.gain, exposed_.line_ns = e.line_ns;
       return false;
     }
+    if (kind == KILO_WALK_RECORD_OFF_FEET && n >= sizeof(kilo_rec_off_feet_t)) {  // (the mind's word, told on as it told it)
+      off_feet_.by = data[0];
+      if (off_feet_.by != KILO_OFF_FEET_NONE) off_feet_.count++;
+      for (stream::Worker* w : workers_) w->told(off_feet_);
+      return false;
+    }
     watched_ = false;
     if (walk_record(kind, data, n) || watch_record(kind, data, n)) return false;
     if (kind == KILO_WALK_RECORD_OWN_MOVE && n >= sizeof(kilo_rec_own_move_t)) {
@@ -582,6 +588,7 @@ class Replay {
   uint8_t goal_ = KILO_ESTIMATE_CMD_NONE;  // the last SET_POSTURE's, as PRIOR has it
   perception::OwnMove own_move_;
   bool own_moves_ = false;  // the recording says them (OWN_MOVE)
+  state::OffFeet off_feet_;
   uint8_t postured_[2] = {0xFF, 0xFF};
   int16_t looked_[2] = {KILO_HEAD_NOT_HELD, KILO_HEAD_NOT_HELD};
   perception::TouchExpected touch_expected_;

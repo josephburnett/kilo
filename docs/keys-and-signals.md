@@ -77,12 +77,16 @@ for his own: the distance guard stops a walk into something and refuses one that
 put for a few seconds and goes on), the watch stops a walk that goes wrong, a low battery lays him down until it has
 recovered, and after a fall he gets up, does not know where he is, and looks about until he does.
 
-He walks only where something has told him there is floor: where he stands, where his distance sensor, looking down,
-heard the floor (and the ground between that and his feet, when that is no more than about 30 cm ahead of them), and
-where he has seen a mark on the floor and knows its place to about 3 cm. He cannot see a drop. On a table that means: he does not walk past where he has heard the
-table's top, which ends at its edge; but a gap in it nearer than that he would not notice, and when he is wrong about
-where he is, the floor he knows is wrong with him (a sudden correction of where he is makes him forget all floor and
-look again; a slow drift does not). Stay with him on a table.
+He puts a foot only where something has told him there is floor, as it lies from his own body and not from where his
+map has him: where his four feet stand, where his distance sensor, looking down, heard the floor, where a mark on the
+floor is in his picture now, and the ground between such places. He cannot see a drop, and a hole or a notch in a
+table's top between two places he heard he would not notice. So before each walk he looks down ahead and to both
+sides, and walks a short leg (about 10 cm) no further than he heard; he turns on the spot only with floor known all
+about him, which on a bare table he never has behind him: there he goes ahead to the edge, stops and looks. A top
+that gives no echo and has no marks moves him nowhere. A walk or a turn stops at once when his pictures stop, when he
+no longer knows where he is, or when his place is corrected under him. After a fall, a lift by hand and a trick he
+does not know where he is and only looks until he does. In this mode the guard backs him off, and he plays a trick,
+only onto floor he knows; else he stays. None of this has run on him yet: stay with him on a table.
 
 | In the exploring mode | does |
 |---|---|
@@ -104,9 +108,18 @@ look again; a slow drift does not). Stay with him on a table.
 | while a laptop holds him, in maintenance, during a flash or an update | refused, with the refused signal |
 | his motion sensor has failed | refused, with the refused signal |
 
-There is no key that freezes him. What the freeze did besides is A7's: while a laptop holds him, A7 stops him where
-he is (it moves him nowhere, and every other key is refused then); and in maintenance A7 pressed while he is on his
-way down stops him where he is.
+There is no key that freezes him, and no one key stops him at once in every mode. What stops him:
+
+| He | is stopped by |
+|---|---|
+| walks, turns, plays a trick, is in the random or the exploring mode | B6 (he stands) or A7 (he lies down); any other key ends the exploring mode too |
+| is held by a laptop | A7: he stops where he is and is moved nowhere (every other key is refused then) |
+| is on his way down in maintenance | A7: he stops where he is, servos on, until A7 or `kilo maintenance on` again |
+| moves from one posture to another | no key: B6 and A7 take him on to standing or to lying |
+| gets up after a fall | no key |
+
+Nothing holds him still against the guard, his own get-up and his idle moves but maintenance. C7, which used to be
+the stop, now starts the mode that walks: B6 is the stop.
 
 **When his motion sensor has failed.** The board says so. Nothing can then
 tell him whether he does what the model says, and the board neither balances
@@ -217,6 +230,7 @@ What the eyes show, highest priority first:
 | dark with a dim green blink every 5 s | Light sleep. |
 | slow white blink | Busy with a job he must not be disturbed in (the self-measurement, the get-up). |
 | steady green | Ready, nothing in front. |
+| steady yellow | The exploring mode is on (C7), nothing in front and the battery not low: where the eyes would be green. Every other signal shows over it as it does over green. |
 | steady orange | Ready, nothing in front, and the battery is low: just above where the keys' moves would be refused for it. The random mode and the exploring mode rest then too. |
 
 Blue and red show in every state once he is ready, but not in maintenance;

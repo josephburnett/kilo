@@ -131,6 +131,7 @@ MIND_SRCS += \
 	mind/map/estimate.cpp \
 	mind/map/adjust.cpp \
 	mind/map/stages.cpp \
+	mind/map/footing.cpp \
 	mind/map/grid.cpp \
 	mind/map/choose.cpp \
 	mind/map/store.cpp

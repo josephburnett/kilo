@@ -29,6 +29,19 @@ void Worker::begin(const uint8_t* file, uint32_t n, uint8_t none) {
   wake();
 }
 
+bool Worker::hold_file() {
+  uint32_t none = 0;
+  __atomic_compare_exchange_n(&late_, &none, 1u, false, __ATOMIC_ACQ_REL, __ATOMIC_ACQUIRE);
+  return __atomic_load_n(&late_, __ATOMIC_ACQUIRE) == 2;
+}
+
+void Worker::begin_late(uint32_t n) {
+  begin_n_ = n <= sizeof file_ ? n : 0;
+  __atomic_store_n(&began_, (uint8_t)0xFF, __ATOMIC_RELEASE);
+  __atomic_store_n(&late_, 3u, __ATOMIC_RELEASE);
+  wake();
+}
+
 Worker::Holds Worker::holds() const {
   const uint32_t w = __atomic_load_n(&holds_, __ATOMIC_RELAXED);
   Holds h;
@@ -50,9 +63,10 @@ void Worker::count() {
 
 // The map into the file's bytes, for the loop to hand to the card. False: the last one is still on its way there.
 bool Worker::pack(uint64_t now_us) {
-  if (__atomic_load_n(&packed_, __ATOMIC_ACQUIRE) != 0) return false;
+  if (__atomic_load_n(&packed_, __ATOMIC_ACQUIRE) != 0 || __atomic_load_n(&late_, __ATOMIC_ACQUIRE) != 0) return false;
   const uint32_t n = map::pack(estimate_, gridded_, file_);
   changed_ = false, packed_us_ = now_us;
+  if (stored(file_, n).landmarks == 0) return true;  // (keyframes with no landmark placed are no map: nothing to save)
   __atomic_store_n(&packed_, n, __ATOMIC_RELEASE);
   return true;
 }
@@ -68,10 +82,38 @@ bool Worker::work(bool closed) {
     }
     Stored s = stored(file_, begin_n_);
     if (begin_n_ == 0) s.event = none_;
+    if (s.event == KILO_MAP_FILE_EVENT_LOADED && s.landmarks == 0) s.event = KILO_MAP_FILE_EVENT_NONE;  // (no landmark placed: no map)
     if (s.event == KILO_MAP_FILE_EVENT_LOADED && !unpack(file_, begin_n_, &estimate_, &gridded_)) s.event = KILO_MAP_FILE_EVENT_DAMAGED;
     notes_.put(KILO_WALK_RECORD_MAP_FILE, kilo_rec_map_file_t{s.event, s.version, s.keys, s.landmarks, s.bytes, s.crc});
     begun_ = true;
     count();
+    __atomic_store_n(&began_, s.event, __ATOMIC_RELEASE);
+    return true;
+  }
+  // A late card's file (hold_file(), begin_late()): the bytes are let go of here, on the core that packs into them; and
+  // when the file is in them he begins anew with it.
+  const uint32_t late = __atomic_load_n(&late_, __ATOMIC_ACQUIRE);
+  if (late == 1) {
+    __atomic_store_n(&packed_, 0u, __ATOMIC_RELEASE);  // (one packed of the map he made without a card: the card's is the older)
+    __atomic_store_n(&late_, 2u, __ATOMIC_RELEASE);
+    return true;
+  }
+  if (late == 3) {
+    Stored s = stored(file_, begin_n_);
+    if (begin_n_ == 0 || (s.event == KILO_MAP_FILE_EVENT_LOADED && s.landmarks == 0)) s.event = KILO_MAP_FILE_EVENT_NONE;
+    if (s.event == KILO_MAP_FILE_EVENT_LOADED) {
+      const Estimate::Heard heard = estimate_.heard;  // (what the body said last is no part of the map)
+      grid_clear(estimate_.frame, &gridded_);
+      if (gridded_.told.at) notes_.put(KILO_WALK_RECORD_GRID_AT, gridded_.told.a);
+      if (!unpack(file_, begin_n_, &estimate_, &gridded_)) s.event = KILO_MAP_FILE_EVENT_DAMAGED;
+      estimate_.heard = heard;
+      adjusted_.serial = 0, adjusted_.adjusted = adjusted_.found = adjusted_.again = false;
+      chosen_ = Chosen();
+      changed_ = false;
+    }
+    notes_.put(KILO_WALK_RECORD_MAP_FILE, kilo_rec_map_file_t{s.event, s.version, s.keys, s.landmarks, s.bytes, s.crc});
+    count();
+    __atomic_store_n(&late_, 0u, __ATOMIC_RELEASE);
     __atomic_store_n(&began_, s.event, __ATOMIC_RELEASE);
     return true;
   }
@@ -112,7 +154,7 @@ void Worker::picture(const Seen& seen) {
   const uint32_t seq = seen.tracks.frame;
   camera::Frame frame;
   frame.seq = seq, frame.t_us = seen.t_us;
-  if (!runner_.run<streams::WhereNow>(seq, seen.next_us, &estimate_, seen.tracks, frame, samples_, reading_, sent_, adjusted_)) return;
+  if (!runner_.run<streams::WhereNow>(seq, seen.next_us, &estimate_, seen.tracks, frame, samples_, reading_, sent_, off_feet_, adjusted_)) return;
   const bool gridded = runner_.run<streams::GridNow>(seq, seen.next_us, &gridded_, estimate_);
   if (adjust_due(estimate_)) runner_.run<streams::MapAdjust>(seq, seen.next_us, &adjusted_, estimate_, adjust_work_);
   const bool chose = runner_.run<streams::ActChoose>(seq, seen.next_us, &chosen_, estimate_, gridded_, choose_work_);
@@ -122,6 +164,7 @@ void Worker::picture(const Seen& seen) {
     if (g.at) notes_.put(KILO_WALK_RECORD_GRID_AT, g.a);
     if (g.range) notes_.put(KILO_WALK_RECORD_RANGE_GRID_RESIDUAL, g.r);
     for (int i = 0; i < g.cells; i++) notes_.put(KILO_WALK_RECORD_GRID_CELLS, g.c[i]);
+    if (gridded_.footed.told) notes_.put(KILO_WALK_RECORD_FOOTING, gridded_.footed.r);
   }
   if (chose && chosen_.told) notes_.put(KILO_WALK_RECORD_ACT_CHOICE, chosen_.c);
   count();

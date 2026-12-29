@@ -1,4 +1,5 @@
 #include "behaviour/explore.h"
+#include "map/footing.h"
 #include "planner/fmath.h"
 #include "util/angle.h"
 #include "util/dmath.h"
@@ -11,6 +12,7 @@ namespace {
 
 using planner::real;
 double off(double deg) { return wrap_deg<double>(deg); }  // an angle's shorter way
+constexpr double kRadian = 3.14159265358979323846 / 180;
 uint16_t u16(double v) { return (uint16_t)d_round(d_clamp(v, 0, 65535)); }
 
 bool walks(uint8_t act) { return act == KILO_ACT_WALK || act == KILO_ACT_PASS; }
@@ -50,15 +52,50 @@ void Explore::end(Context& ctx, uint8_t event, uint8_t reason) {
   done_frame_ = a != nullptr ? a->here.frame : done_frame_;
 }
 
-bool Explore::start_walk(Context& ctx, bool turn) {
+// Why an act that moves him may not begin or go on (enum act_event; 0: it may): where he is must have been told just now,
+// he must know it, it must not have been moved under him since the act's legs began, and there must be floor he knows
+// from where he stands.
+uint8_t Explore::unfit(Context& ctx, const state::Around& a) const {
+  if (!map::place_fresh(a, (uint64_t)(ctx.now * 1e6), num_)) return KILO_ACT_EVENT_STALE;
+  if (a.here.lost) return KILO_ACT_EVENT_LOST;
+  if (a.here.jumps != jumps_) return KILO_ACT_EVENT_JUMPED;
+  if (!a.footing.any()) return KILO_ACT_EVENT_UNSAFE;
+  return 0;
+}
+
+// The turn or the leg is asked of the request path, from where his steps have him now.
+bool Explore::start_walk(Context& ctx, const state::Around& a, bool turn) {
+  const state::Footing& f = a.footing;
+  if (turn) {
+    if (map::footing_turn(num_, f, turn_) < d_fabs(turn_)) {  // (the floor he knows does not hold his feet through it)
+      end(ctx, KILO_ACT_EVENT_UNSAFE);
+      return false;
+    }
+  } else {
+    // as far as the floor he knows holds his feet, less what he goes before a stale place is seen to be one
+    go_ = d_min((double)act_.leg_mm, map::footing_ahead(num_, f, n_.leg_most_mm) - n_.fresh_s * n_.walk_mm_s);
+    if (go_ < n_.leg_least_mm) {
+      end(ctx, KILO_ACT_EVENT_UNSAFE);
+      return false;
+    }
+  }
   const uint8_t why = ctx.body->walk(turn, turn_ > 0, n_.walk_mm_s);
   if (why != KILO_KEY_REASON_NONE) {
     end(ctx, KILO_ACT_EVENT_REFUSED, why);
     return false;
   }
   ours_ = true;
+  from_x_ = f.x, from_y_ = f.y, from_th_ = f.th;
   phase_ = turn ? Phase::Turn : Phase::Walk, phase_at_ = ctx.now;
+  until_ = ctx.now + ((turn ? d_fabs(turn_) / n_.turn_dps : go_ / n_.walk_mm_s) + n_.settle_s) * n_.timeout_x;
   return true;
+}
+
+// What his legs do is stopped, and the act is over when he stands.
+void Explore::stop(Context& ctx, uint8_t event) {
+  ctx.body->walk_stop();
+  ended_ = event, reason_ = KILO_KEY_REASON_NONE;
+  phase_ = Phase::Stop, phase_at_ = ctx.now;
 }
 
 void Explore::begin(Context& ctx, const state::Around& a) {
@@ -93,6 +130,7 @@ void Explore::begin(Context& ctx, const state::Around& a) {
 
 void Explore::step(Context& ctx, const state::Around& a) {
   const state::Here& h = a.here;
+  const state::Footing& f = a.footing;
   const double now = ctx.now;
   switch (phase_) {
     case Phase::Look:
@@ -104,10 +142,10 @@ void Explore::step(Context& ctx, const state::Around& a) {
         return;
       }
       const bool turn = !walks(act_.act) || d_fabs(act_.turn) > n_.aim_deg;
-      turn_ = act_.turn, from_heading_ = h.heading;
+      turn_ = act_.turn, jumps_ = h.jumps;
       turned_ = !turn;
-      const double takes = turn ? d_fabs(turn_) / n_.turn_dps : 0;
-      if (start_walk(ctx, turn)) until_ = now + (takes + n_.leg_most_mm / n_.walk_mm_s + n_.settle_s) * n_.timeout_x;
+      if (const uint8_t no = unfit(ctx, a)) end(ctx, no);  // (not begun)
+      else start_walk(ctx, a, turn);
       return;
     }
     case Phase::Turn: {
@@ -116,16 +154,14 @@ void Explore::step(Context& ctx, const state::Around& a) {
         end(ctx, KILO_ACT_EVENT_STOPPED);
         return;
       }
-      const bool blind = !h.any || h.lost;
-      const double turned = blind ? (now - phase_at_) * n_.turn_dps : d_fabs(off(h.heading - from_heading_));
-      const bool wrong_way = !blind && off(h.heading - from_heading_) * turn_ < -n_.turn_lead_deg * d_fabs(turn_);
-      if (turned >= d_fabs(turn_) - n_.turn_lead_deg || wrong_way) {
-        ctx.body->walk_stop();
-        ended_ = KILO_ACT_EVENT_DONE, reason_ = KILO_KEY_REASON_NONE;
-        phase_ = Phase::Stop, phase_at_ = now;
-      } else if (now >= until_) {
-        end(ctx, KILO_ACT_EVENT_TIMEOUT);
+      if (const uint8_t no = unfit(ctx, a)) {
+        stop(ctx, no);
+        return;
       }
+      // how far his own turn has him (the gyro's, as the floor he knows is carried by it)
+      const double turned = off((f.th - from_th_) / kRadian);
+      if (d_fabs(turned) >= d_fabs(turn_) - n_.turn_lead_deg || turned * turn_ < -n_.turn_lead_deg * d_fabs(turn_)) stop(ctx, KILO_ACT_EVENT_DONE);
+      else if (now >= until_) stop(ctx, KILO_ACT_EVENT_TIMEOUT);
       return;
     }
     case Phase::Walk: {
@@ -134,22 +170,15 @@ void Explore::step(Context& ctx, const state::Around& a) {
         end(ctx, KILO_ACT_EVENT_STOPPED);
         return;
       }
-      const double c = (double)planner::m_cos(planner::radians((real)h.heading)), s = (double)planner::m_sin(planner::radians((real)h.heading));
-      bool floor = h.any && !h.lost;
-      for (int k = 1; k <= 2 && floor; k++) {
-        int i, j;
-        const double d = n_.ahead_mm * k / 2;  // (half way there, and there)
-        floor = a.grid.cell_of(h.x + c * d, h.y + s * d, &i, &j) && a.grid.at[i][j].walkable();
+      if (const uint8_t no = unfit(ctx, a)) {
+        stop(ctx, no);
+        return;
       }
-      const double dx = act_.x - h.x, dy = act_.y - h.y, left = dx * c + dy * s;
-      const bool there = left <= n_.stop_short_mm || dx * dx + dy * dy <= n_.arrive_mm * n_.arrive_mm;
-      if (!floor || there) {
-        ctx.body->walk_stop();
-        ended_ = floor ? KILO_ACT_EVENT_DONE : KILO_ACT_EVENT_UNSAFE, reason_ = KILO_KEY_REASON_NONE;
-        phase_ = Phase::Stop, phase_at_ = now;
-      } else if (now >= until_) {
-        end(ctx, KILO_ACT_EVENT_TIMEOUT);
-      }
+      // how far his own steps have him along the leg, and how far ahead the floor he knows still holds his feet
+      const double gone = (f.x - from_x_) * (double)planner::m_cos((real)from_th_) + (f.y - from_y_) * (double)planner::m_sin((real)from_th_);
+      if (gone >= go_ - n_.stop_short_mm) stop(ctx, KILO_ACT_EVENT_DONE);
+      else if (map::footing_ahead(num_, f, n_.leg_most_mm) < n_.stop_short_mm) stop(ctx, KILO_ACT_EVENT_UNSAFE);
+      else if (now >= until_) stop(ctx, KILO_ACT_EVENT_TIMEOUT);
       return;
     }
     case Phase::Stop:
@@ -157,7 +186,8 @@ void Explore::step(Context& ctx, const state::Around& a) {
       ours_ = false;
       if (ended_ == KILO_ACT_EVENT_DONE && walks(act_.act) && !turned_) {  // the turn is done: now the leg
         turned_ = true;
-        start_walk(ctx, false);
+        if (const uint8_t no = unfit(ctx, a)) end(ctx, no);
+        else start_walk(ctx, a, false);
         return;
       }
       end(ctx, ended_, reason_);

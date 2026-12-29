@@ -179,9 +179,13 @@ void DistanceGuard::quick_stop(uint64_t now, const char* why) {
 
 // Back off: the walk running turns backward, or (standing) a backward walk starts; back_s once it walks back.
 void DistanceGuard::back_off(uint64_t now, const char* why) {
-  pullbacks_++;
   hisses_++;
   backs_++;
+  if (host_ != nullptr && !host_->may_back(n_.back_mm_s * n_.back_s)) {
+    quick_stop(now, "very close, and no floor known behind him: the quick stop");
+    return;
+  }
+  pullbacks_++;
   engine::WalkGoal g = walker_.goal();
   if (!owner_.walking()) {  // standing: a slow walk (the walk pattern: three feet down at every tick)
     g = engine::WalkGoal();
@@ -315,7 +319,7 @@ void DistanceGuard::poll() {
     }
     case Action::Stopping:
       if (zone_ == Zone::Red && backs_ < n_.backs_max && owner_.walking() && !turns_slowly(gait_) &&
-          walker_.goal().direction == engine::Direction::Forward) {
+          walker_.goal().direction == engine::Direction::Forward && (host_ == nullptr || host_->may_back(n_.back_mm_s * n_.back_s))) {
         // RED during BLUE's stop: back off once it has stopped (the back walk waits for the stop)
         red_new_ = false;
         pullbacks_++;

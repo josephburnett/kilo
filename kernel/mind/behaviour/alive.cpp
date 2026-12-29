@@ -139,7 +139,7 @@ int Alive::pick_trick(int avoid, uint8_t from) {
 // (Not up, he is sat up for it.)
 uint8_t Alive::posture_for_trick() const { return held_ == intent::State::Standing ? KILO_POSTURE_STAND : KILO_POSTURE_SIT; }
 
-bool Alive::trick_due(double now) const { return pending_ || (trick_at_ > 0 && now >= trick_at_); }
+bool Alive::trick_due(double now) const { return pending_ || (trick_at_ > 0 && now >= trick_at_ && (!exploring_ || floor_)); }
 
 void Alive::chose(uint8_t event, bool asked, int k, const char* why) {
   if (events_ != nullptr && k >= 0) events_->trick_choice(event, asked, engine::trick_name(k), why);

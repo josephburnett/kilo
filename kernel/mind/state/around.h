@@ -23,7 +23,11 @@ namespace state {
 // Where he is: his body's origin over the floor (state/view.h Where, whose attitude and height are the board's and the posture's).
 struct Here {
   bool any = false;            // the estimator has said where he is; false: nothing below means anything
-  bool lost = false;           // too few landmarks hold it: it is carried on by his steps and the gyro alone, and grows unsure
+  // He does not know where he is in the map (map/estimate.h Estimate::astray, the one meaning of it): too few landmarks hold, or he
+  // has a map (the card's, or his own before something threw him) and has not found himself in it yet. What he says of his place is
+  // then his steps' and the gyro's alone, and nothing may go by it.
+  bool lost = false;
+  uint8_t jumps = 0;           // counts on each time his place was moved by more than his steps carry him (map/grid.h): he found himself, the map's size was told anew
   uint64_t t_us = 0;           // the moment it is of, by the mind's clock
   uint32_t frame = 0;          // the last picture in it (FRAME)
   double x = 0, x_sd = 0;      // mm
@@ -93,15 +97,48 @@ struct Choice {
   uint32_t frame = 0;          // the picture it was chosen at
   float pan = 0, tilt = 0;     // LOOK, FIND: degrees
   float turn = 0;              // TURN: degrees, + left; WALK, PASS: the turn to face the target, as he then stood
-  float x = 0, y = 0;          // WALK, PASS: where to (mm, the world's)
+  float x = 0, y = 0;          // WALK, PASS: where to (mm, the world's), as the map has it: said, not steered by
+  float leg_mm = 0;            // WALK, PASS: how far ahead the leg goes once he faces it
   float gain = 0, cost_s = 0;  // what it is expected to give (cells' worth), and how long it should take
   uint16_t placed = 0;         // landmarks placed then
+};
+
+// The floor about his feet as he knows it from where he stands (map/footing.h keeps it, and says what it holds): the
+// places something has said are floor, each as it lies from his own body, in a frame his steps and the gyro alone carry
+// him through. It does not go by where the map has him.
+struct Footing {
+  static constexpr int kSpots = 64;
+  enum : uint8_t { STOOD, HEARD, SEEN };  // a foot of his stands or stood there; the distance sensor heard the floor there; a mark on the floor is seen there
+  struct Spot {
+    float x = 0, y = 0;        // mm, in that frame
+    float off = 0;             // mm: how far off that its source may have it
+    float carried = 0;         // `carried` as it was taken
+    uint8_t kind = STOOD;
+    uint16_t stand = 0;        // the stand it was taken in or after (`stand` then)
+  };
+  double x = 0, y = 0, th = 0; // his body's origin in the frame (mm, rad + left)
+  double carried = 0;          // mm: how far off his steps may have carried him so far, in all
+  uint16_t stand = 0;          // counts on each time he has come to stand somewhere else
+  int n = 0;
+  Spot spot[kSpots];
+  // The ground those places enclose, taken as floor (what lies between places that are floor is floor): the lines
+  // about it, from a to b with the ground to the left; each end may lie off by its `off`. Once for the places of
+  // this stand, of this and the one before, of the last three, and of all: a place is floor when any of them has it inside
+  // (what he knows well from here is not made unsure by an older place beyond it).
+  struct Edge {
+    float ax = 0, ay = 0, bx = 0, by = 0, a_off = 0, b_off = 0;
+  };
+  static constexpr int kLevels = 4;
+  int edges[kLevels] = {};
+  Edge edge[kLevels][kSpots];
+  bool any() const { return edges[0] >= 3 || edges[1] >= 3 || edges[2] >= 3 || edges[3] >= 3; }
 };
 
 struct Around {
   Here here;
   Landmarks landmarks;
   Grid grid;
+  Footing footing;
   Choice choice;
 };
 

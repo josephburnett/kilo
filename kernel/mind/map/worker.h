@@ -44,6 +44,12 @@ class Worker : public stream::Worker {
   uint8_t* file_room() { return file_; }
   void begin(const uint8_t* file, uint32_t n, uint8_t none = KILO_MAP_FILE_EVENT_NONE);
   uint8_t began() const { return __atomic_load_n(&began_, __ATOMIC_ACQUIRE); }  // 0xFF: not yet
+  // A card that came after he began without one: its file is read into file_room() after all. hold_file(): nothing more is
+  // packed into those bytes; true once the worker has let go of them (asked each pass until then). begin_late(): n bytes of the
+  // file are there (0: the card has none): he begins anew with that map, as at a start, and the piece he made meanwhile is
+  // let go. began() is 0xFF until the worker has taken it, and then what came of it.
+  bool hold_file();
+  void begin_late(uint32_t n);
   // The map packed for the card, when there is one to save (null: none): it stays as it is until saved() says the card
   // has it, or has not.
   const uint8_t* to_save(uint32_t* n) const {
@@ -75,6 +81,8 @@ class Worker : public stream::Worker {
   // The estimator's stages on one picture.
   virtual void picture(const Seen& seen);
   stream::Channel<state::Around, 3> around_;  // (one the loop reads, one waiting, one being written)
+  Estimate estimate_;
+  Adjusted adjusted_;
 
  public:
   // The estimate as the last picture left it: for the tests and the laptop, which run this worker by themselves.
@@ -87,8 +95,6 @@ class Worker : public stream::Worker {
   void tell(const Estimate::Told& told);
   void count();
   bool pack(uint64_t now_us);
-  Estimate estimate_;
-  Adjusted adjusted_;
   AdjustWork adjust_work_;
   Gridded gridded_;
   Chosen chosen_;
@@ -98,6 +104,7 @@ class Worker : public stream::Worker {
   // the map's file: read into before the start, packed into after it
   uint8_t file_[kFileMost];
   uint32_t begin_n_ = 0, begin_asked_ = 0, packed_ = 0, save_asked_ = 0, clear_asked_ = 0;
+  uint32_t late_ = 0;  // a late card's file: 0 none, 1 the bytes asked for, 2 let go of, 3 the file is in them
   uint8_t began_ = 0xFF, none_ = KILO_MAP_FILE_EVENT_NONE;
   bool begun_ = false, changed_ = false;  // the worker's own: begin() was taken in; the map is not as it was packed last
   uint64_t packed_us_ = 0;

@@ -629,6 +629,36 @@ void test_sight_in_use() {
   CHECKF(asked == 4 && refused == 1, "%zu asked through the request path, %zu refused", asked, refused);
 }
 
+// C7 pressed while he is limp, as he is after every start: sight is refused then (no picture of him lying there), and the
+// exploring mode asks for it again once he is up, so the pictures a person could look at are recorded while he explores.
+void test_c7_from_limp_has_sight_in_use_once_he_is_up() {
+  VisionRig r(64u << 20, made::pattern, false);
+  r.body.mode = KILO_MODE_LIMP;
+  r.start();
+  r.run_ms(3000);
+  const auto recs = [&r] { return ram_records(r.mind.recorder().flight()); };
+  const auto looked = [&] { return pictures(recs(), KILO_WALK_RECORD_HALF).size(); };
+  CHECK(r.mind.kilo().now.owner.limp() && !r.mind.kilo().now.sight.in_use());
+  r.key(0xE2);  // C7
+  r.run_ms(200);
+  CHECK(r.mind.exploring() && !r.mind.kilo().now.sight.in_use() && looked() == 0);
+  CHECK(r.until_posture(KILO_POSTURE_STAND, 20000));
+  r.run_ms(8000);
+  CHECKF(r.mind.exploring() && r.mind.kilo().now.sight.by == KILO_SIGHT_USE_MODE && looked() >= 5, "exploring %d, sight in use by %u, %zu working pictures recorded",
+         (int)r.mind.exploring(), r.mind.kilo().now.sight.by, looked());
+  size_t asked = 0, refused_limp = 0, accepted = 0;
+  for (const auto& q : all<kilo_rec_request_t>(recs(), KILO_WALK_RECORD_REQUEST))
+    if (q.v.what == KILO_REQUEST_WHAT_SIGHT_USE) asked++, refused_limp += !q.v.accepted && q.v.reason == KILO_KEY_REASON_LIMP, accepted += q.v.accepted;
+  // asked as the mode began (refused: limp) and again when he was no longer limp: no more often than what he is changed
+  CHECKF(refused_limp == 1 && accepted == 1 && asked <= 4, "%zu asked: %zu refused for limp, %zu accepted", asked, refused_limp, accepted);
+  const auto uses = all<kilo_rec_sight_use_t>(recs(), KILO_WALK_RECORD_SIGHT_USE);
+  CHECK(uses.size() == 1 && uses[0].v.by == KILO_SIGHT_USE_MODE);
+  // another key ends the mode, and its use of sight with it
+  r.key(0x02);  // B6
+  r.run_ms(500);
+  CHECK(!r.mind.exploring() && !r.mind.kilo().now.sight.in_use());
+}
+
 // A sight session: every working picture is recorded until it has had its time, was ended or he is put into maintenance; it goes
 // through the one request path, is refused where it cannot be, and moves nothing.
 void test_a_sight_session() {
@@ -1108,7 +1138,7 @@ void test_the_map_goes_no_way_unsaid() {
     CHECK(!r.files().empty() && r.files()[0] == KILO_MAP_FILE_EVENT_DAMAGED && r.mind.map_asked(0).began == KILO_MAP_FILE_EVENT_DAMAGED);
     CHECK(c.files[kSetAside] == lies);
   }
-  {  // no card: he begins without one and says so; one that comes later keeps the map nobody read
+  {  // no card: he begins without one and says so; one that comes later has its map read, and he begins anew with it
     FakeCard c;
     of_a_card({{kFile, kept}}, &c);
     c.present = false;
@@ -1120,12 +1150,23 @@ void test_the_map_goes_no_way_unsaid() {
     CHECK(r.files() == std::vector<uint8_t>{KILO_MAP_FILE_EVENT_NO_CARD} && r.mind.map_asked(0).keys >= 1);
     CHECK(count_kind(ram_records(r.mind.recorder().flight()), KILO_WALK_RECORD_WHERE) > 20);
     c.present = true;
+    r.run_ms(6000);
+    const map::Stored was = map::stored(kept.data(), (uint32_t)kept.size());
+    CHECKF(r.files() == (std::vector<uint8_t>{KILO_MAP_FILE_EVENT_NO_CARD, KILO_MAP_FILE_EVENT_LOADED}) && r.mind.map_asked(0).began == KILO_MAP_FILE_EVENT_LOADED &&
+               r.map->estimate().loaded.keys == was.keys,
+           "%zu MAP_FILE records, the last %u; began %u; %u keyframes of the card's %u", r.files().size(), r.files().empty() ? 255 : r.files().back(), r.mind.map_asked(0).began,
+           r.map->estimate().loaded.keys, was.keys);
+    CHECKF(c.files.count(kSetAside) == 0 && c.files[kFile] == kept, "set aside: %zu; the card's file is as it was: %d", c.files.count(kSetAside), (int)(c.files[kFile] == kept));
+    // ... and the pictures go on with it: where he is is said again
+    const size_t wheres = count_kind(ram_records(r.mind.recorder().flight()), KILO_WALK_RECORD_WHERE);
+    r.run_ms(3000);
+    CHECK(count_kind(ram_records(r.mind.recorder().flight()), KILO_WALK_RECORD_WHERE) > wheres + 20);
     kilo_host_maintenance_status_t m = {};
     CHECK(r.mind.maintenance(1, &m) == nullptr);
     r.run_ms(6000);
-    CHECKF(c.files[kSetAside] == kept, "%zu bytes set aside", c.files[kSetAside].size());
-    CHECKF(r.files().back() == KILO_MAP_FILE_EVENT_SAVED && c.files.count(kFile) == 1 && c.files[kFile] != kept, "the last said %u, %zu bytes on the card, scanned %d",
-           r.files().back(), c.files[kFile].size(), (int)r.saver.scanned());
+    const map::Stored now = map::stored(c.files[kFile].data(), (uint32_t)c.files[kFile].size());
+    CHECKF(r.files().back() == KILO_MAP_FILE_EVENT_SAVED && now.event == KILO_MAP_FILE_EVENT_LOADED && now.keys >= was.keys && c.files.count(kSetAside) == 0,
+           "the last said %u; %u keyframes on the card (%u before)", r.files().back(), now.keys, was.keys);
   }
   {  // forgotten while it is on its way to the card: nothing of it stays, and no map is said to be saved that is not
     FakeCard c;
@@ -1209,6 +1250,7 @@ int main(int argc, char**) {
   test_no_camera();
   test_what_sight_did_not_get();
   test_sight_in_use();
+  test_c7_from_limp_has_sight_in_use_once_he_is_up();
   test_a_sight_session();
   test_no_sight_limp_or_asleep();
   test_a_core_that_fails();

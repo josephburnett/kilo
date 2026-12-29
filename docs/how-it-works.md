@@ -1204,6 +1204,18 @@ same on Kilo and over a recording. Its state is where he is and the map.
   not follow, and one place of his that puts enough of them where the
   tracks are (`FOUND` says from where to where: whoever keeps a place from
   before moves it by that).
+- Thrown. A fall, a hand that lifts him, a trick and a get-up move him in
+  ways his steps do not explain. The mind says so from what he is and who
+  has his body (`OFF_FEET`: one more stream the estimator takes), and from
+  that picture he does not know where he is, at once: he is adrift in the
+  map he had, exactly as at a start with a map from the card, what he
+  followed is let go, and the piece he makes meanwhile is let go when a
+  picture's looks find him in the map again (`WHERE` says `THROWN`).
+- One meaning of "he does not know where he is": lost, or adrift in a map
+  he has not found himself in (`Estimate::astray`, `Here::lost`). The grid,
+  the choice and the exploring mode all go by that one word: nothing is
+  written into the grid, no turn and no walk is chosen or carried on, and
+  he looks with his head until he has found himself.
 - What does not stay. A track that misses its landmark while the rest of
   the picture holds is set aside (`MOVING`) and its landmark forgotten; a
   placed landmark that is not where it should be, from several keyframes
@@ -1219,7 +1231,9 @@ not knowing where he is in it (`WHERE` says lost), makes a piece of map of
 his own from where he stands, and is in the old map from the picture whose
 looks find him there; the piece made meanwhile is let go, its grid with it,
 and the card's grid is his. A file of another
-version, or a damaged one, is set aside on the card and not loaded. The
+version, or a damaged one, is set aside on the card and not loaded. A card
+that is ready only after he has begun without one (`[loops.map]`
+`no_card_s`) has its map read then, and he begins anew with it. The
 card has a whole one at every moment of a save (the new one is written beside
 the old, which is removed before the new one takes its name; a start that
 finds only the new one takes that). With no card to read he begins with none.
@@ -1240,8 +1254,9 @@ grid as a small map, and lists what he chose and what each act gave. What
 teaches the model from them is a learning stage over recordings like every
 other number's; the worklist says which of those are not in the table yet.
 
-The parts marked *later* from here on are the design and not the program:
-nothing makes them and nothing reads them yet (the worklist has each).
+What follows is built but for the parts marked *later*: those are the
+design and not the program, nothing makes them and nothing reads them yet
+(the worklist has each).
 
 **The grid.** Beside the landmarks, a flat grid of the floor around him
 (`kernel/mind/map/grid.h`, the stage `grid_now` after `where_now` on the
@@ -1257,18 +1272,21 @@ echo from where the floor would answer (no nearer than the cone's near rim
 meets the floor, no further than its far rim does, or than the shallowest
 way the model has the floor answer) says there is floor
 where it came from; and when the beam looks at the floor and the floor does
-not answer, the cell where it should have is marked as a place the floor
-may end. Landmarks whose place is known well: on the
+not answer, the nearest ground that should have answered (where the cone's
+near rim meets the floor) is marked as a place the floor may end. Landmarks
+whose place is known well: on the
 floor they free their cell, above it and no higher than he is they block
 it. And where he stands is floor. The grid is written only while he knows
-where he is: lost, nothing he hears is put anywhere. It moves with him by
+where he is in the map: otherwise nothing he hears is put anywhere. It moves with him by
 whole cells, is recorded as the cells that changed (`GRID_AT`,
-`GRID_CELLS`), and is saved with the map.
+`GRID_CELLS`), and is saved with the map. A grid that came with a map he
+was adrift in (the card's, or his own after something threw him) is his
+again when he finds himself in that map.
 
-*Floor he may walk on* is a narrower thing than a free cell: a free cell
-that he has stood on, that the beam looking down has heard as floor (and
-the ground between that and the middle of his feet, when it is no further
-than `floor_fill_mm`: under his head no beam reaches), or on which a mark
+*Floor* in the grid is a narrower thing than a free cell: a free cell that
+lay in the floor about his feet at some picture (below: where he stood,
+where the beam looking down heard the floor, where a mark on it was seen,
+and the ground between), or on which a mark
 was seen whose place is known to `landmark_sd_mm`.
 A cell the level beam passed over is free and not floor: nothing stands
 there as high as his head, and whether there is floor nobody has said. He
@@ -1276,7 +1294,49 @@ cannot see a drop. A table's edge is where the cells that are floor end.
 And floor is only as good as where he holds himself to be: when that is
 moved between two pictures by more than his steps carry him (he found
 himself somewhere else, the map's size was told anew), all floor is taken
-back and is to be heard, seen or stood on again.
+back and is to be heard, seen or stood on again; and each such move is
+counted for whoever moves him. Floor that came with a kept grid is floor of
+an earlier stand: as that grid becomes his none of it is floor he may walk
+on, and it may only tell him where to look.
+
+**The floor a foot may go on.** The grid lies in the map, and the map's
+word on where he is can be off by more than a table's edge allows: by a
+foot's length after some minutes, with jumps. So the grid chooses, and does
+not permit. What lets a foot go anywhere is a second, smaller thing that
+does not go through his place at all (`kernel/mind/map/footing.h`, made by
+the same stage; `FOOTING`): the floor about his feet *as it lies from his
+own body*. The rule:
+
+- A place is floor when something said so from where he stands: his four
+  feet stand there, level (and a little about them); the distance sensor,
+  looking down with the head at rest, heard the floor there, off by no more
+  than its cone is wide at that distance; or a mark on the floor is in the
+  picture now, at the place its ray meets the floor, when the map agrees
+  that it is a mark on the floor and where it lies from him.
+- The ground between such places is floor: a table's top and a room's floor
+  have no hole or notch that he could tell. So the floor he knows is the
+  ground those places enclose, and each line about it is as unsure as the
+  two places it runs between.
+- His steps and the gyro alone carry those places with him, and each is as
+  much further off as they may have carried him wrong since it was taken: a
+  share of the way pushed, and for a turn on the spot the way between his
+  shoulders and the middle of his feet for each radian, since what a turn
+  turns him about is not measured. A place that may be too far off is let
+  go. Everything is let go when something his steps do not explain moves
+  him, and when nothing says how he went.
+- A move is allowed when that floor holds all four feet, as the model has
+  his legs, along the whole of their way and a step's length further, inside
+  every line by what that line may be off and by what the way itself may
+  carry him wrong: a walk ahead, the guard's walk back, a turn on the spot
+  through its whole swing (about his shoulders and about the middle of his
+  feet, both), and a trick of his own by room about each foot.
+
+What follows from it is plain and meant: with the floor heard only straight
+ahead he does not walk, since nothing has said that both front feet have
+floor; he looks down to both sides first. He turns on the spot only where
+he has floor all about him, which on a bare table he never has behind him:
+there he walks ahead in short legs to the edge, stops, and looks. A floor
+that gives no echo and shows no mark moves him nowhere.
 
 The check against a source: before a reading is put in, what the grid had
 along the beam is held against it (`RANGE_GRID_RESIDUAL`): the distance to
@@ -1306,11 +1366,14 @@ room, is a moving thing while it moves, and becomes part of the room again
 where it is put down. Each thing keeps what it has been seen to do: stayed
 put, moved by itself, or been moved.
 
-**What is around Kilo now.** Where he is and the landmarks are in one
+**What is around Kilo now.** Where he is, the landmarks, the grid, the
+floor about his feet and what he would best do next are in one
 structure (`kernel/mind/state/around.h`) beside "what Kilo is now", kept by
-the estimator for everything above it; the grid has its place in it and is
-empty, and nothing above reads any of it yet. Behaviour is never to read a
-picture: it asks here what is around him, where and how sure.
+the estimator for everything above it, a whole one after each picture. The
+exploring mode, the guard's back-off and the mode's tricks read it;
+`Things` has no place in it yet. Behaviour never reads a
+picture: it asks here what is around him, where and how sure, and how old
+that is.
 
 **Choosing where to look.** Each act he could take to know more is scored by
 what it is expected to show, in cells' worth of what he does not know, for
@@ -1321,23 +1384,39 @@ anything of along the beam, the ground not yet floor before his feet, and
 any way the camera has not looked from near here. A turn on the spot: the
 unknown cells it brings within the head's reach; none is offered while
 something blocked or an end of the floor is within the swing of his hind
-feet. A walk: to a border of the
+feet, nor unless the floor about his feet holds all four through the swing.
+A walk: to a border of the
 floor he knows, a cell he may stand on beside ground nobody has said is
 floor, reached only over floor he may walk on with his feet's width, and
 as far from anything blocked or an end of the floor as his feet swing in a
 turn, a margin and what he is unsure of his place; what is asked for is one short straight leg
-of the way, and then he looks again. A short walk aside when he follows
+of the way, as long as the floor about his feet holds them (after the turn
+to face it when it holds them through that, else straight ahead), and then
+he looks again. A look down is worth the ground it would add to the floor
+about his feet. A short walk aside when he follows
 many points whose distance he does not know: passing them shows it. And
-lost: a look or a turn to where the map has most landmarks to know himself
-by, from where he last knew himself. The best is the choice
+while he does not know where he is: a look to where the map has most
+landmarks to know himself by, from where he last knew himself, or the ways
+he has not looked; never a turn or a walk. The best is the choice
 (`ACT_CHOICE`, with the best of each kind), part of what is around him.
 
 Sight has no way of its own to move him. The exploring mode (C7; the
 behaviour `explore` in its exploring setting, `kernel/mind/behaviour/explore.h`)
 takes the choice and asks for it as any behaviour asks: the head by a look
 request, a turn and a walk by walk requests, through the one request path.
-While he walks, the ground just before his front feet must be floor he may
-walk on and he must know where he is, or it stops the walk. What each act
+A turn begins only when the floor about his feet holds them through it, a
+leg goes no further than it holds them, measured by his own steps, and
+stops when it no longer does. And an act that moves him begins and goes on
+only while where he is was told a moment ago (`[loops.explore]` `fresh_s`),
+he knows where he is, and his place has not been moved under him: when the
+pictures stop, the estimator's core falls behind, he is lost or his place
+jumps, the walk or the turn is stopped at once by the same request path,
+and `ACT` says which. Nothing is walked or turned by time alone. The
+guard's back-off and the mode's own tricks are asked of the same floor: in
+the exploring mode he backs off or plays a trick only where it holds his
+feet for it, and else stays and looks. Sight is in use while the mode
+lasts: asked for as it begins, and again whenever what refused it is over
+(C7 is pressed while he is limp after every start). What each act
 gave, the cells and landmarks known more at the first picture after it, is
 recorded beside what was expected (`ACT`): the residual that says how good
 the scoring is. Nothing learns from it yet.
@@ -1374,7 +1453,12 @@ the whole mind against a body that goes as the mind's own walker has it go,
 the distance sensor hearing a made room, and each picture's tracks put where
 the true lens has points of the room; what he then knows of the floor,
 where he says he is, what he chose, and that he walked into nothing and off
-nothing. Outside the exploring mode nothing sight believes moves him. In
+nothing. On made tables each of his four feet is held against the top's
+edges at every tick: other sizes and seeds, starts at an edge and at a
+corner, his place forced off slowly and at once, steps that carry him
+further than the model says, a top that gives no echo or shows no mark, a
+card's map from another start, a fall, a lift and a trick, pictures that
+stop in a walk and in a turn, and the guard asking him back at an edge. Outside the exploring mode nothing sight believes moves him. In
 it, what sight would have him do is asked through the same check as any
 other request, and the guard and the watch hold for it as for a key; its
 residuals over recordings are what says how far it can be trusted.

@@ -20,7 +20,7 @@ double height_at(const state::Body& body, const state::Sent& sent, const state::
 }
 
 void where_now(const state::Body& body, const vision::Tracks& tracks, const camera::Frame& frame, const cross::Samples& imu_raw,
-               const state::Reading& telemetry, const state::Sent& pose, const Adjusted& map_adjusted, Estimate* out) {
+               const state::Reading& telemetry, const state::Sent& pose, const state::OffFeet& off_feet, const Adjusted& map_adjusted, Estimate* out) {
   const ModelNumbers& n = body.numbers;
   Seen s;
   s.frame = tracks.frame, s.tracks = &tracks;
@@ -103,6 +103,9 @@ void where_now(const state::Body& body, const vision::Tracks& tracks, const came
     heard.how = how, heard.head = {pan[1], tilt[1]};
   }
   heard.range_fresh = heard.range_fresh && s.level, heard.range_echo = s.range, heard.range_mm = s.range_mm;
+  heard.level = s.level;
+  s.thrown = off_feet.by != KILO_OFF_FEET_NONE || off_feet.count != heard.off_feet;
+  heard.off_feet = off_feet.count;
   step(body, s, map_adjusted, out);
 }
 
@@ -110,11 +113,12 @@ void map_adjust(const state::Body& body, const Estimate& where, AdjustWork& work
 
 void around_of(const Estimate& e, const Gridded& grid, const Chosen& chosen, uint64_t t_us, state::Around* out) {
   out->grid = grid.own;
+  out->footing = grid.footed.now;
   out->choice = chosen.now;
   state::Here& h = out->here;
   double cov[3][3];
   e.world(&h.x, &h.y, cov);
-  h.any = e.began, h.lost = e.astray(), h.t_us = t_us, h.frame = e.frame;
+  h.any = e.began, h.lost = e.astray(), h.jumps = grid.jumps, h.t_us = t_us, h.frame = e.frame;
   h.x_sd = d_sqrt(cov[0][0]), h.y_sd = d_sqrt(cov[1][1]);
   h.heading = e.th / kRad, h.heading_sd = d_sqrt(cov[2][2]) / kRad;
   h.speed = e.told.w.speed, h.speed_sd = h.speed * (e.share() > 0 ? e.share_sd() / e.share() : 0);

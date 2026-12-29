@@ -140,6 +140,22 @@ def drawn(g: dict[str, Any]) -> list[str]:
     return rows
 
 
+def footing(s: flight.Stream) -> dict[str, Any] | None:
+    """The floor about his feet as he knew it from where he stood (FOOTING, kernel/mind/map/footing.h): how far it let his feet go, and what
+    moved him that his steps do not explain (OFF_FEET). None: neither in the recording."""
+    fs, off = s.records("FOOTING"), s.records("OFF_FEET")
+    if not fs and not off:
+        return None
+    G = P.FootingFlags
+    held = [f for f in fs if f["flags"] & G.ANY]
+    return {"said": len(fs), "none": len(fs) - len(held), "cleared": sum(bool(f["flags"] & G.CLEARED) for f in fs),
+            "ahead_most_mm": max((f["ahead"] for f in held), default=0), "back_most_mm": max((f["back"] for f in held), default=0),
+            "turn_most_deg": max((max(f["left"], f["right"]) for f in held), default=0), "room_most_mm": max((f["room"] for f in held), default=0),
+            "could_walk": sum(f["ahead"] > 0 for f in held), "could_turn": sum(max(f["left"], f["right"]) > 0 for f in held),
+            "last": ({k: fs[-1][k] for k in ("frame", "stood", "heard", "seen", "ahead", "back", "left", "right", "room", "carried")} if fs else None),
+            "off_feet": dict(Counter(P.OffFeet(o["by"]).name for o in off if o["by"] != P.OffFeet.NONE))}
+
+
 def acts(s: flight.Stream) -> dict[str, Any] | None:
     """What he chose to do to know more, and what each act of the exploring mode gave. None: neither in the recording."""
     chosen, did = s.records("ACT_CHOICE"), s.records("ACT")
@@ -167,7 +183,7 @@ def report(path: Path) -> dict[str, Any]:
     p = pictures.report(s)
     return {"file": path.name, "apart": private.apart(s.rec), "frames": p["frames"], "missed": p["missed"], "pictures": p["pictures"], "shed": p["shed"],
             "stages": {n: x for n, x in p["stages"].items() if n in SIGHT}, "tracks": pictures.followed(s), "where": where(s),
-            "grid": grid(s), "acts": acts(s),
+            "grid": grid(s), "footing": footing(s), "acts": acts(s),
             "in_use": [{"by": [f.name for f in P.SightUse if r["by"] & f], "why": P.SightSessionEvent(r["why"]).name} for r in s.records("SIGHT_USE")],
             "sessions": [{"event": P.SightSessionEvent(r["event"]).name, "for_s": r["for_s"], "pictures": r["pictures"]}
                          for r in s.records("SIGHT_SESSION")]}
@@ -239,6 +255,15 @@ def text(r: dict[str, Any]) -> str:
             out.append(f"  residual   distance sensor against the grid: {x['readings']} readings, {x['echoes']} echoes, {x['floor']} of the floor, {x['no_floor']} with no floor "
                        f"where the beam looked at it; {x['expected']} where the grid had something" + (f", {x['off_mm']} mm off it" if x["off_mm"] is not None else "")
                        + f"; {x['new']} of something the grid did not have, {x['gone']} of nothing where it had something")
+    if (f := r["footing"]) is not None:
+        if f["said"]:
+            x = f["last"]
+            out.append(f"  footing    the floor he knew from where he stood, said {f['said']} times ({f['none']} with none, let go {f['cleared']} times): it let him walk in "
+                       f"{f['could_walk']} and turn in {f['could_turn']}; at most {f['ahead_most_mm']} mm ahead, {f['back_most_mm']} back, a turn of {f['turn_most_deg']:.0f} deg; "
+                       f"at the end {x['ahead']} mm ahead, {x['back']} back, {x['left']:.0f} deg left, {x['right']:.0f} right, from {x['stood']} places stood on, "
+                       f"{x['heard']} heard and {x['seen']} seen")
+        if f["off_feet"]:
+            out.append("  off feet   moved by what his steps do not explain: " + ", ".join(f"{v} by a {k.lower()}" for k, v in f["off_feet"].items()))
     if (a := r["acts"]) is not None:
         for m in a["modes"]:
             out.append(f"  exploring  {'began' if m == 'MODE_ON' else 'ended'}")

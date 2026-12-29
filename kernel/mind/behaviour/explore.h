@@ -6,12 +6,18 @@
 //
 // One act at a time, each begun only when nothing but a small move of his own has him:
 //   LOOK, FIND  the head to the pan and tilt, held for as long as the choice said it takes.
-//   TURN        standing (he is stood up first): a turn on the spot, stopped when where he is says he has turned that
-//               far (lost: when it should have taken that long).
+//   TURN        standing (he is stood up first): a turn on the spot, stopped when his own turn (the gyro's) has him
+//               that far.
 //   WALK, PASS  the turn to face the place first when it lies further off his heading than aim_deg, then ahead at
-//               walk_mm_s, stopped stop_short_mm before the place. While he walks the ground ahead_mm before his front
-//               feet must be floor he may walk on (state::Cell walkable) and he must know where he is, or the walk is
-//               stopped (UNSAFE). A walk into something is the guard's to stop, as any walk.
+//               walk_mm_s for the leg the choice gave, stopped stop_short_mm before its end by his own steps. A walk
+//               into something is the guard's to stop, as any walk.
+// What moves his feet goes by the floor he knows from where he stands, never by where the map has him (map/footing.h):
+// a turn begins only when that floor holds all four feet through its whole swing, a leg goes no further than it holds
+// them, and a leg under way is stopped when it no longer holds them for the stop's own way (UNSAFE). And an act that
+// moves him begins and goes on only while where he is was told no longer ago than fresh_s (STALE: pictures stopped, the
+// estimator's core is behind), he knows where he is (LOST) and his place has not been moved under him since the
+// act's legs began (JUMPED): otherwise it is stopped at once, by the same request path, and the record says which.
+// Nothing is turned or walked by time alone.
 // An act that is refused, or whose walk another ended, is over: the next choice is taken, and not that one again as it
 // stands. He does not take a choice made
 // of a picture older than the end of his last act.
@@ -34,7 +40,7 @@ namespace behaviour {
 
 class Explore : public Node {
  public:
-  explicit Explore(const ModelNumbers& n = kSpec) : Node("explore_acts"), n_(n.loops.explore), head_dps_(kSpec.head.speed_dps) {}
+  explicit Explore(const ModelNumbers& n = kSpec) : Node("explore_acts"), num_(n), n_(n.loops.explore), head_dps_(kSpec.head.speed_dps) {}
   void halt() override;
   uint32_t acts() const { return acts_; }
 
@@ -46,9 +52,12 @@ class Explore : public Node {
   void begin(Context& ctx, const state::Around& a);
   void end(Context& ctx, uint8_t event, uint8_t reason = KILO_KEY_REASON_NONE);
   void said(Context& ctx, uint8_t event, uint8_t reason, const state::Around* a);
-  bool start_walk(Context& ctx, bool turn);
+  bool start_walk(Context& ctx, const state::Around& a, bool turn);
+  void stop(Context& ctx, uint8_t event);
+  uint8_t unfit(Context& ctx, const state::Around& a) const;
   void step(Context& ctx, const state::Around& a);
 
+  const ModelNumbers& num_;
   const ModelNumbers::Loops::Explore& n_;
   const double head_dps_;
   Phase phase_ = Phase::Idle;
@@ -56,7 +65,10 @@ class Explore : public Node {
   bool ours_ = false;            // the walk under way is the one this act began
   bool turned_ = false;          // a walk's turn is done
   double began_ = 0, until_ = 0, phase_at_ = 0, ahead_at_ = 0;
-  double from_heading_ = 0, turn_ = 0;   // Turn: where he began, and how far to go
+  double turn_ = 0;              // Turn: how far to go
+  double go_ = 0;                // Walk: how far the leg goes
+  double from_x_ = 0, from_y_ = 0, from_th_ = 0;  // where the turn or the leg began, in the frame his steps carry him through (state::Footing)
+  uint8_t jumps_ = 0;            // Here::jumps as the act's legs began
   uint16_t known_before_ = 0, placed_before_ = 0;
   uint8_t ended_ = KILO_ACT_EVENT_DONE, reason_ = KILO_KEY_REASON_NONE;
   uint32_t done_frame_ = 0;      // the picture his last act ended at: a choice is of a later one

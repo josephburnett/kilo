@@ -126,14 +126,27 @@ void Mind::attach_saver(record::Saver& saver) {
 
 uint8_t* Mind::MapKeeper::map_room(uint32_t* most) {
   *most = map::kFileMost;
-  return m_.map_ != nullptr && !asked_ ? m_.map_->file_room() : nullptr;
+  return m_.map_ != nullptr && (!asked_ || (late_ && !late_read_)) ? m_.map_->file_room() : nullptr;
 }
 
-// The card's file is read (n 0: it has none): he begins with it, if it is one he loads.
+// A card that came after he began without one (MAP_FILE NO_CARD): its map is read after all, once the worker has let go of
+// the bytes the file is read into.
+bool Mind::MapKeeper::map_wait() {
+  if (m_.map_ == nullptr || !asked_ || late_read_ || m_.map_->began() != KILO_MAP_FILE_EVENT_NO_CARD) return false;
+  late_ = true;
+  return !m_.map_->hold_file();
+}
+
+// The card's file is read (n 0: it has none): he begins with it, if it is one he loads. Read late, he begins anew with it.
 void Mind::MapKeeper::map_read(uint32_t n) {
-  if (m_.map_ == nullptr || asked_) return;
-  asked_ = true;
-  m_.map_->begin(m_.map_->file_room(), n);
+  if (m_.map_ == nullptr) return;
+  if (!asked_) {
+    asked_ = true;
+    m_.map_->begin(m_.map_->file_room(), n);
+  } else if (late_ && !late_read_) {
+    late_read_ = true, judged_ = false;
+    m_.map_->begin_late(n);
+  }
 }
 
 void Mind::MapKeeper::no_card() {
@@ -143,12 +156,12 @@ void Mind::MapKeeper::no_card() {
 }
 
 // The one word on the file is the worker's: it has read all of it (a file whole by its header may still say what cannot be).
-// One he does not load is set aside, and so is one nobody has read (a card that came too late).
+// One he does not load is set aside. (With no card there is none to set aside: one that comes later is read then, map_wait().)
 void Mind::MapKeeper::look() {
   if (judged_ || m_.map_ == nullptr || m_.map_->began() == 0xFF) return;
   judged_ = true;
   const uint8_t event = m_.map_->began();
-  if (event != KILO_MAP_FILE_EVENT_LOADED && event != KILO_MAP_FILE_EVENT_NONE && file_ == File::Keep) file_ = File::Aside;
+  if (event != KILO_MAP_FILE_EVENT_LOADED && event != KILO_MAP_FILE_EVENT_NONE && event != KILO_MAP_FILE_EVENT_NO_CARD && file_ == File::Keep) file_ = File::Aside;
 }
 
 void Mind::MapKeeper::forget() {
@@ -358,6 +371,12 @@ void Mind::sight_rules() {
     if (vision_ != nullptr) vision_->session(recorder_, false, clock_.now_us(), ends);
     sight_use(0, ends);
   }
+  // The exploring mode has sight in use whenever it may: asked of the request path as it begins, and again each time what he
+  // is has changed since it was refused (C7 is pressed while he is limp after every start: he is asked for again once he is up).
+  if (exploring() && (kilo_.now.sight.by & KILO_SIGHT_USE_MODE) == 0 && sight_state() != sight_asked_as_) {
+    sight_asked_as_ = sight_state();
+    sight_wanted(true);
+  }
   if (rests != sight_rests_) {
     sight_rests_ = rests;
     if (vision_ != nullptr) vision_->close(rests);
@@ -365,6 +384,39 @@ void Mind::sight_rules() {
   }
   if (down && !was_down_ && map_ != nullptr) map_->save_now();
   was_down_ = down;
+}
+
+// What the request path's answer to "sight in use" hangs on, as one number that is never 0: asked again when it is another.
+uint32_t Mind::sight_state() const {
+  const state::Owner& o = kilo_.now.owner;
+  return 1u | (uint32_t)o.limp() << 1 | (uint32_t)o.maintenance() << 2 | (uint32_t)o.asleep() << 3 | (uint32_t)kilo_.now.sight.failed << 4 |
+         (uint32_t)kilo_.now.camera.now().state << 8;
+}
+
+// Whether something his steps do not explain moves him (state/reading.h OffFeet), from what he is and who has his body: said
+// when it changes (OFF_FEET) and told to the estimator's core, for which where he is then no longer goes on from where he was.
+void Mind::off_feet_now() {
+  const state::Owner& o = kilo_.now.owner;
+  const uint8_t by = kilo_.now.sensed.down() ? KILO_OFF_FEET_FALL : percepts_.picked_up() ? KILO_OFF_FEET_HAND : o.trick() || o.getting_up() ? KILO_OFF_FEET_PLAY
+                     : o.limp() ? KILO_OFF_FEET_LIMP : KILO_OFF_FEET_NONE;
+  state::OffFeet& f = kilo_.now.off_feet;
+  if (by == f.by) return;
+  f.by = by;
+  if (by != KILO_OFF_FEET_NONE) f.count++;
+  const kilo_rec_off_feet_t r = {by};
+  recorder_.typed(KILO_WALK_RECORD_OFF_FEET, &r, sizeof r);
+  if (map_ != nullptr) map_->told(f);
+}
+
+const state::Footing* Mind::footing() const {
+  return map::place_fresh(*kilo_.around, clock_.now_us(), kilo_.body.numbers) ? &kilo_.around->footing : nullptr;
+}
+
+// The guard's back-off: in the exploring mode only onto floor he knows from where he stands.
+bool Mind::may_back(double mm) {
+  if (!exploring()) return true;
+  const state::Footing* floor = footing();
+  return floor != nullptr && map::footing_ahead(kilo_.body.numbers, *floor, mm, true) >= mm;
 }
 
 void Mind::sight_step() {
@@ -382,6 +434,7 @@ void Mind::sight_step() {
     else if (saver_->scanned()) map_keeper_.map_read(0);
     map_keeper_.look();
     if (!map_own_core_) map_->step();
+    off_feet_now();
     map_->record(recorder_, clock_.now_us());
     kilo_.around = &map_->around();
   }
@@ -453,7 +506,8 @@ void Mind::poll() {
     // what was asked and where the estimate has him; a posture move, the get-up, a walk or a key's action
     // (a trick being made, a walk being stopped ...) has the body: the layer waits
     // ... and so while an act of the exploring mode is under way (behaviour/explore.h): its pauses are the layer's
-    alive_.set_exploring(exploring());
+    const state::Footing* floor = exploring() ? footing() : nullptr;
+    alive_.set_exploring(exploring(), floor != nullptr && map::footing_about(kilo_.body.numbers, *floor) >= kilo_.body.numbers.loops.footing.trick_room_mm);
     alive_.poll((double)clock_.now_us() / 1e6, mode, kilo_.now.owner.alive_waits() || (exploring() && runner_.context().data.acting), calm, head_held(2),
                 head_held(4), kilo_.now.asked.now().posture, kilo_.now.sensed);
   }
@@ -669,7 +723,7 @@ void Mind::supply_step(uint64_t now) {
 
 // The alive layer's Standing mode (behaviour/alive.h): the runner off, nothing asked of him for
 // [loops.alive] idle_stand_s (no key, no walk, no posture move, no trick but the layer's own moves, the remote
-// idle, the guard only watching), no laptop holding the body, not frozen, not measuring, awake. Whether he
+// idle, the guard only watching), no laptop holding the body, not measuring, awake. Whether he
 // is standing is the layer's (the posture latched) and the state estimate's.
 bool Mind::idle_standing() {
   uint64_t now = clock_.now_us();
@@ -815,7 +869,7 @@ kilo_host_lying_t Mind::lie_down(bool down) {
 void Mind::eyes_step() {
   uint64_t now = clock_.now_us();
   bool busy = kilo_.now.owner.measuring() || remote_.measure_pending() || (righting_on_ && kilo_.now.owner.getting_up());
-  signals::State st = {guard_.eyes(), sleep_.asleep(), busy, kilo_.now.owner.maintenance(), kilo_.now.owner.limp()};
+  signals::State st = {guard_.eyes(), sleep_.asleep(), busy, kilo_.now.owner.maintenance(), kilo_.now.owner.limp(), exploring()};
   eye_driver_.poll(eyes_.look(st, now), guard_.eyes_driven(), now);
 }
 
@@ -1752,7 +1806,8 @@ void Mind::explore(bool on, uint8_t why) {
   ctx.data.acting = ctx.data.look_about = false;
   const kilo_rec_act_t a = {0, KILO_ACT_NONE, (uint8_t)(on ? KILO_ACT_EVENT_MODE_ON : KILO_ACT_EVENT_MODE_OFF), why, 0, 0, 0, 0, 0, 0, 0};
   recorder_.typed(KILO_WALK_RECORD_ACT, &a, sizeof a);
-  if (on || (kilo_.now.sight.by & KILO_SIGHT_USE_MODE) != 0) sight_wanted(on);
+  sight_asked_as_ = 0;  // (on: sight_rules asks, now and whenever what refused it is over)
+  if (!on && (kilo_.now.sight.by & KILO_SIGHT_USE_MODE) != 0) sight_wanted(false);
 }
 
 // A5 while the runner runs: one of the alive layer's tricks (behaviour/alive.h).

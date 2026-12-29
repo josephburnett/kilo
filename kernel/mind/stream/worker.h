@@ -45,6 +45,9 @@ class Worker {
   // (state::Sent), with the last reading then. One that finds no room is counted (SHED).
   void heard(const cross::Sample& s, const state::Reading* r = nullptr);
   void said(uint64_t at_us, uint8_t type, const uint8_t* payload, uint8_t len, const state::Reading& now);
+  // Whether something his steps do not explain moves him (state/reading.h OffFeet), as it changes: in its place among what the
+  // body said, so a picture's stages have it as it was at the picture.
+  void told(const state::OffFeet& off_feet);
   // Nothing more to be done by the worker (a restart comes; maintenance: until it is over): idle() once what is under
   // way is done. What it had made is still recorded.
   void close(bool on = true) { __atomic_store_n(&closed_, on ? 1u : 0u, __ATOMIC_SEQ_CST); }
@@ -87,11 +90,14 @@ class Worker {
   cross::Samples samples_;  // the worker's own, of what came through it
   state::Sent sent_;
   state::Reading reading_;  // the last
+  state::OffFeet off_feet_;
 
  private:
+  static constexpr uint8_t kOffFeet = 0xFF;  // (no frame's type)
   // One thing from the body link.
   struct FromBody {
-    uint8_t type = 0;  // of a frame sent; 0: a sample, of a reading when `now` is one
+    uint8_t type = 0;  // of a frame sent; 0: a sample, of a reading when `now` is one; kOffFeet: `off_feet`
+    state::OffFeet off_feet;
     uint64_t at_us = 0;
     uint8_t len = 0;
     uint8_t payload[sizeof(kilo_pose_t)] = {};

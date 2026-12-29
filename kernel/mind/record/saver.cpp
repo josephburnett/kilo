@@ -370,6 +370,7 @@ void Saver::step_scan() {
     case Job::ScanMap: {
       // His map, a chunk a pass, to whoever keeps it. No file, or one that cannot be read whole: he begins with none
       // (one too long to be his is left where it is, and set aside when the keeper says so).
+      if (map_ != nullptr && !file_open_ && map_->map_wait()) return;
       uint32_t most = 0;
       uint8_t* room = map_ != nullptr ? map_->map_room(&most) : nullptr;
       const auto done = [this](uint32_t n) {

@@ -18,9 +18,16 @@
 //          reached over such cells only. The gain is the ground not known within see_mm of it; the cost the way
 //          there. What is asked for is one straight leg of the way, no longer than leg_most_mm: he looks again then.
 //   PASS   a leg aside, base_mm, when he follows weak_min points whose distance he does not know: passing them shows it.
-//   FIND   lost: a look (or a turn) to where the map has most placed landmarks to know himself by, from where he
-//          last knew himself; with none, the ways he has not looked.
-// Lost, only FIND is scored: a walk goes by a grid he cannot place himself in.
+//   FIND   he does not know where he is: a look to where the map has most placed landmarks to know himself by, from
+//          where he last knew himself; with none (and adrift in a map he has not found himself in), the ways he has
+//          not looked.
+// The grid says which way is worth going. Whether his feet may go there is said by the floor he knows from where he
+// stands (map/footing.h), and by nothing else: a turn is offered only when that floor holds all four feet through its
+// swing; a walk's leg is as long as it holds them, after the turn to face it when it holds them through that, else
+// straight ahead when the place lies within the head's reach aside; a leg under leg_least_mm is not offered. A look down
+// is worth the ground it would add to that floor.
+// While he does not know where he is in the map (Estimate::astray: lost, or adrift in a map he has not found himself
+// in) only FIND is scored, and FIND is a look: no turn and no walk.
 //
 // What it predicts (the gain) is held against what the act then gave by the mode that carried it out (ACT).
 #ifndef KILO_MIND_MAP_CHOOSE_H
@@ -42,6 +49,7 @@ struct Chosen {
     bool any = false;
     double x = 0, y = 0, th = 0;
   } looked[kPans][kTilts];
+  bool astray = false;  // as the last picture had him
   bool told = false;
   kilo_rec_act_choice_t c = {};
 };

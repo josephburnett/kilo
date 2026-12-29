@@ -123,6 +123,8 @@ struct Seen {
   bool level = false;            // his attitude is to be believed, and the view with it
   float tilt_deg = 0;            // how far off level he is
   View view;                     // in real mm
+  // Something his steps do not explain moves him, as the mind holds it (state/reading.h OffFeet), or has since the picture before.
+  bool thrown = false;
   bool range = false;            // a fresh reading of the distance sensor
   float range_mm = 0;
   const vision::Tracks* tracks = nullptr;
@@ -190,7 +192,25 @@ struct Estimate {
   // his steps and the piece of map he has made since the start have him from where he began, not a place in that map.
   // What he takes meanwhile (Key::adrift) is no part of that map, and is let go when a picture's looks find him in it.
   bool adrift = false;
-  bool astray() const { return lost || adrift; }  // he does not know where he is in the map
+  // He does not know where he is in the map: the one meaning of it, for everything that goes by his place (state/around.h
+  // Here::lost): the grid is not written, no walk or turn is chosen or carried on, and he looks until he finds himself.
+  // With no landmark placed there is no map to be lost in: he is where his steps have him from where he began, and what he
+  // needs is for the camera to move (a step), so that the points he follows get a distance (map/choose.h offers it).
+  bool astray() const { return lost || adrift; }
+  // Something his steps do not explain has moved him (Seen::thrown): counted, and whether it still does. From its first
+  // picture he is adrift in the map he had, as at a start with a map from the card, until a picture's looks find him in it.
+  uint32_t thrown = 0;
+  bool thrown_now = false;
+  // Adrift for this long of pictures that could be held against the map; and how often he has let go of a map he could
+  // not find himself in ([loops.map] adrift_most_s): the piece he made meanwhile is then his map.
+  double adrift_s = 0;
+  uint8_t let_go = 0;
+  // How far his steps have carried and turned him so far, by themselves (real mm ahead as he then headed, rad + left), and
+  // how often nothing said how he went: for what is kept as it lies from his own body (map/footing.h).
+  struct Stepped {
+    double ahead = 0, turned = 0;
+    uint32_t breaks = 0;
+  } stepped;
   struct Loaded {
     bool any = false;
     uint16_t keys = 0, landmarks = 0;
@@ -216,11 +236,13 @@ struct Estimate {
     bool any = false;
     double t_us = 0;       // the last picture's moment
     double ahead_mm = 0;   // how far his feet had pushed him by then
+    uint32_t off_feet = 0; // OffFeet::count as the last picture had it
     // The distance sensor at the last picture, for the grid (map/grid.h): a reading new at it (fresh), whether it is an
     // echo, and how far; and how he held his head, for the looks that can be chosen (map/choose.h).
     bool range_fresh = false, range_echo = false;
     float range_mm = 0;
     state::Where how;      // his height, pitch and roll (x, y and heading are not read)
+    bool level = false;    // ... as the board's attitude has them at this picture (it is to be believed), whatever the picture shows
     state::Head head;
     // What each track looks like, as far as the front half has said: by its number, while that is the track's ...
     struct Kept {

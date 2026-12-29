@@ -222,6 +222,7 @@ class Mind final : public LinkListener,
   intent::State still() override;
   void notice() override;
   bool flinch() override;
+  bool may_back(double mm) override;
   // ChangeGate: no board flash or kernel update while a walk or trick runs.
   const char* change_refusal() override;
   // How he lies now (state/lying.h).
@@ -574,6 +575,11 @@ class Mind final : public LinkListener,
   void camera_step(uint64_t now);
   void sight_step();
   void sight_rules();
+  void off_feet_now();
+  // The floor about his feet as he knows it from where he stands, when it is of now (map/footing.h place_fresh); else null.
+  const state::Footing* footing() const;
+  uint32_t sight_asked_as_ = 0;  // what he was (sight_state()) when the exploring mode last asked for sight; 0: not asked
+  uint32_t sight_state() const;
   bool sight_rests_ = false;
   // The map's file between the estimator's worker and the card (record/saver.h MapStore).
   class MapKeeper final : public record::MapStore {
@@ -581,6 +587,7 @@ class Mind final : public LinkListener,
     explicit MapKeeper(Mind& m) : m_(m) {}
     uint8_t* map_room(uint32_t* most) override;
     void map_read(uint32_t n) override;
+    bool map_wait() override;
     const uint8_t* map_to_save(uint32_t* n) override;
     void map_saved(bool ok) override;
     File map_file() override { return file_; }
@@ -593,6 +600,7 @@ class Mind final : public LinkListener,
     void forget();
     File file_ = File::Keep;
     bool asked_ = false;        // the worker has been told how he begins ...
+    bool late_ = false, late_read_ = false;  // a card came after he began without one: its map is being read; has been
     bool judged_ = false;       // ... and has said what came of it: nothing goes onto the card before
     bool forgotten_ = false;    // what is on its way to the card is of a map he has forgotten since
     uint32_t saved_bytes_ = 0;  // the file last put on the card

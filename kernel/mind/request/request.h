@@ -230,7 +230,7 @@ class Requests final : public engine::BatteryJudge, public MoveEnds, public stat
   const char* self_get_up_held() const;
   // What refuses his own way down to lying now, whatever moves him (Owner::mode_refusal).
   state::Ruling self_lie_down_held() const;
-  // A mode begins or ends, said by the part it is of (what: enum activity FLASH, UPDATE, LAPTOP, FROZEN, BEHAVIOUR,
+  // A mode begins or ends, said by the part it is of (what: enum activity FLASH, UPDATE, LAPTOP, BEHAVIOUR,
   // ASLEEP, MAINTENANCE). As the laptop's side takes the body, the self-measurement, a walk and any posture move not
   // its own are stopped (a walk by its quick stop; released REPLACED).
   // asker: who switched it, where a person's hand in it counts (BEHAVIOUR: state/owner.h started()).

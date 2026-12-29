@@ -8,7 +8,7 @@
 //   tricks (below).
 // - Standing: the runner is off and he has stood idle a while (the Mind:
 //   nothing asked of him for [loops.alive] idle_stand_s, standing, no laptop holding the
-//   body, not frozen, not measuring, the guard only watching, awake).
+//   body, not measuring, the guard only watching, awake).
 //   Standing moves only, the head's looks among them; no tricks, no sitting.
 //
 // Every move is a short trick of the movement engine played by the trick
@@ -194,9 +194,10 @@ class Alive {
   void poll(double now, Mode mode, bool moving, bool calm, double head_pan, double head_tilt, uint8_t asked,
             const state::Sensed& sensed);
   // The setting of the behaviour (tree.h Context::exploring): exploring, the tricks come at the exploring mode's rate.
-  void set_exploring(bool on) {
+  // floor: there is floor he knows about his feet for a trick (map/footing.h): exploring, a trick of his own waits for it.
+  void set_exploring(bool on, bool floor) {
     if (on != exploring_) trick_at_ = 0;  // (the wait for the next is drawn anew)
-    exploring_ = on;
+    exploring_ = on, floor_ = floor;
   }
   // At once: a move under way or a trick stopped (back to its posture), the sitting looks' head straight.
   void stop();
@@ -314,7 +315,7 @@ class Alive {
   uint16_t drawn_plays_[engine::kTricks] = {};  // of each trick, played by this layer since the start
   int last_trick_ = -1, pending_k_ = -1, queued_k_ = -1;
   bool pending_ = false, queued_ = false, asked_playing_ = false;
-  bool exploring_ = false;
+  bool exploring_ = false, floor_ = true;
   double trick_at_ = 0, pending_at_ = 0;
   uint32_t tricks_ = 0, trick_failures_ = 0;
   char what_[96] = {};

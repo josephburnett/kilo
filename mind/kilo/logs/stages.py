@@ -48,7 +48,7 @@ TOUCH = (R.TOUCH_EXPECTED, R.TOUCH_RESIDUAL, R.PERCEPT)
 # where he is and the map, the grid of the floor and what he would best do next: what the estimator's stages make
 # (kernel/mind/map/), and its file's word
 MAP = (R.WHERE, R.SEEN_RESIDUAL, R.STEP_RESIDUAL, R.HEADING_RESIDUAL, R.RANGE_MAP_RESIDUAL, R.KEYFRAME, R.LANDMARK, R.FOUND, R.MAP_ADJUSTED, R.MOVING, R.MAP_FILE,
-       R.GRID_AT, R.GRID_CELLS, R.RANGE_GRID_RESIDUAL, R.ACT_CHOICE)
+       R.GRID_AT, R.GRID_CELLS, R.RANGE_GRID_RESIDUAL, R.FOOTING, R.ACT_CHOICE)
 
 
 def of_the_estimator(kind: int, p: bytes) -> bool:
