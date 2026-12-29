@@ -878,7 +878,7 @@ void test_too_fast() {
   CHECK(too_fast(kBody, t, kSpeedUnity, said(0, 0)).n == 0);
 }
 
-// The move's knot (engine/predict.h). Boot 23: lying down from standing, the left front knee (j12) reaches
+// The move's knot (engine/predict.h). Boot 23: lying down from standing to a rest that asks both front knees for -45, the left front knee (j12) reaches
 // the end of its servo's travel about five sixths of the way through the posture move's first move, and only
 // then does he roll about 7 degrees onto his right side; standing up he is level again a fifth of the way
 // into the last move. The model's path has both; the straight line between the frame ends had the roll
@@ -891,10 +891,14 @@ void test_the_watch_follows_the_bend() {
     mv = engine::PostureMove();
     engine::PostureGoal g;
     g.posture = down ? KILO_POSTURE_REST : KILO_POSTURE_STAND;
-    CHECK(mv.build_from(m, down ? KILO_POSTURE_STAND : KILO_POSTURE_REST, g));
+    engine::Joints stand, crooked;
+    engine::posture_joints(KILO_POSTURE_STAND, &stand);
+    engine::posture_joints(KILO_POSTURE_REST, &crooked);
+    crooked.a[7] = crooked.a[8] = -45;  // past the end of the left one's servo
+    CHECK(mv.build_to(m, down ? stand : crooked, down ? crooked : stand, g));
     const Trick& t = mv.trick();
     state::Moment from;
-    CHECK(engine::posture_moment(down ? KILO_POSTURE_STAND : KILO_POSTURE_REST, &from));
+    engine::set_joints(down ? stand : crooked, &from);
     static engine::Predictor pr;
     CHECK(pr.build(m, t, false, &from));
     const engine::Prediction& p = pr.result();

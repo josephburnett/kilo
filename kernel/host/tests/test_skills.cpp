@@ -1,7 +1,6 @@
 // The original firmware's tricks as engine moves (engine/skill.h), on the laptop: the conversion of the
 // original's keyframes (joint order, sign and zero) against poses whose meaning is plain (sitting,
-// standing, hi's raised paw), its timing against the original's formula; the model's screen and which
-// tricks it calls risky (derived, not listed here: the keys and the random mode follow from it); every
+// standing, hi's raised paw), its timing against the original's formula; every
 // trick made whole and a slice at a time; every trick played to its end through the Mind on the scripted
 // body (no physics: the timing, the stream and the way back, not how he balances), from standing and from
 // sitting, and back to where it started; each key of rows 2 and 3; a second press stops it; the one maker
@@ -519,7 +518,7 @@ void test_every_move_carries_its_design() {
   CHECK(KILO_MOVE_DESIGN_COUNT == kSkillCount + 10);
   for (const char* name : {"rear_up", "wash_face", "pee", "stretch", "pop", "walk", "trot", "crawl", "be_standing", "be_sitting"})
     CHECKF(tricks::move_design(name) != 0, "%s", name);
-  CHECK(tricks::move_design("be_resting") == 0 && tricks::move_design(nullptr) == 0);
+  CHECK(tricks::move_design("alive_sit") == 0 && tricks::move_design(nullptr) == 0);
   MakerRig r;
   for (const char* name : {"rear_up", "wash_face", "pee", "stretch", "hi"}) {
     MakeAsk a;

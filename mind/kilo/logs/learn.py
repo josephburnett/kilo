@@ -598,6 +598,8 @@ def _diagonals(diags: list[Diagonal]) -> Any:
 
 def diagonals_of(w: Any, boot: int | None = None, model: Any = None) -> list[Diagonal]:
     """Every diagonal of a straight, unsteered trot in a walk (walkrec.Walk), whole and streamed."""
+    from kilo.planner.model import BodyModel
+
     if w.stream is None:
         return []
     return [Diagonal(boot, w.build, d["tick"], P.WalkDirection(d["direction"]).name.lower(), d["speed"], d["stride"],

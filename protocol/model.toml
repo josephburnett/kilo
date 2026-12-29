@@ -232,19 +232,20 @@ stance_h_256 = 205             # STANCE's body height when IDLE enters it from a
 #              LF RF RB LB, knees LF RF RB LB): the original Nybble's postures (legacy/InstinctNybble.h
 #              rest, sit, up, calib), but SIT's hind shoulders -80, their joint limit (the original
 #              asked -90 and its own limit table clamped it to -80, as the body always has)
+#   legs       "level": both legs of a pair go no further than the servo of either does (protocol/py/kilo_spec.py
+#              within_travel, by [model.servo] czp), so that he is level. REST asks its front knees for -45, and the left
+#              one's servo ends at -32.3: both go to -32 until its horn is refitted and its zero (czp) with it
 #   pitch_deg, roll_deg  the attitude the one body model predicts TELEMETRY reads there (pitch nose
 #              down +, roll right side up +; the rest finder, kernel/mind/engine/rest.h, with the
-#              servos as Kilo's calibration reaches them: REST's left front knee stops at -32, so he
-#              rests on three feet, rolled (-45 is asked of it all the same: asked for -32, that knee starts
-#              up before the other's foot carries, and the model has no safe way up from lying: item 405);
-#              kernel/host/tests/test_engine.cpp checks these against the model, so they change when [model] does). The body's balance reference in that
+#              servos as Kilo's calibration reaches them; kernel/host/tests/test_engine.cpp checks these against the model, so they change when [model] does). The body's balance reference in that
 #              posture and, always, its TELEMETRY ref_*: measured minus ref is the error against the
 #              model whatever holds the legs.
 [[postures]]
 name = "rest"
 angles = [-30, -80, -45, 60, 60, -60, -60, -45, -45, 45, 45]
-pitch_deg = 2.3
-roll_deg = -7.8
+legs = "level"
+pitch_deg = -2.1
+roll_deg = 0.5
 
 [[postures]]
 name = "sit"
@@ -1533,8 +1534,9 @@ butt_up = 1
 walk = 1
 trot = 1
 crawl = 1
-be_standing = 1
-be_sitting = 1
+be_standing = 2
+be_sitting = 2
+be_resting = 2
 rear_up = 4
 wash_face = 1
 pee = 2

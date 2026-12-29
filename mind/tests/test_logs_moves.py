@@ -29,14 +29,14 @@ def test_a_move_made_otherwise_since_is_told():
     assert set(old) == {"butt_up", "dig"} and old["butt_up"]["first_diff"] > 0 and old["butt_up"]["most_diff"] > 0
 
 
-def test_the_check_says_what_it_finds_and_what_refuses():
+def test_the_check_says_what_it_finds_and_what_it_expects():
     by = {p["trick"]: p for b in (24, 32, 37, 44) for p in plays(b)}
     rear = by["rear_up"]
-    assert rear["refused"] == "NONE" and rear["over"] == 1 and rear["found"] & P.MoveFound.MARGINS and rear["edge_mm"] >= 3
+    assert rear["refused"] == "NONE" and rear["expects"] != "NOT_SAID" and rear["edge_mm"] >= 3
     scratch = next(p for b in range(19, 39) if (DATA / f"rec-card-b{b}.krec").exists() for p in plays(b) if p["trick"] == "scratch")
-    # one of the original's: the model with his weight 3 mm to the left has him over, and its own margins let it play
-    assert scratch["found"] & P.MoveFound.TIPS and scratch["found"] & P.MoveFound.CORNER and not scratch["found"] & P.MoveFound.MARGINS
-    assert scratch["refused"] == "NONE" and scratch["over"] == 1 and scratch["tip"] == "lf_hip" and scratch["outcome"] == "held"
+    # the model with his weight 3 mm to the left has him over, and his plays have him hold it
+    assert scratch["found"] & P.MoveFound.TIPS and scratch["found"] & P.MoveFound.CORNER
+    assert scratch["refused"] == "NONE" and scratch["expects"] == "HOLDS" and scratch["tip"] == "lf_hip" and scratch["outcome"] == "held"
     hi = by["hi"]
     assert hi["ways"] >= 8 and hi["stop_tips"] == 0 and hi["stop_edge_mm"] > 3
 
@@ -45,12 +45,12 @@ def test_a_row_a_move():
     rows = {(r["move"], r["from"]): r for r in moves.table(plays(44))}
     r = rows["rear_up", "stand"]
     assert r["plays"] == 2 and r["same_times"] + r["held_up"] == 2 and r["outcomes"] == {"held": 1, "fell": 1}
-    assert "rear_up from stand: 2 plays" in moves.text([r])
+    assert "rear_up from stand: 2 plays" in moves.text([r]) and sum(sum(c.values()) for c in r["expects"].values()) == 2
 
 
 def test_a_move_he_has_no_more_is_said_to_be_one():
     pee = [p for p in plays(21) if p["trick"] == "alive_pee_sit"]
-    assert len(pee) == 2 and {p["made"] for p in pee} == {"he has it no more"} and {p["refused"] for p in pee} == {"TIPS"}
+    assert len(pee) == 2 and {p["made"] for p in pee} == {"he has it no more"} and {(p["refused"], p["expects"]) for p in pee} == {("NONE", "FAILS")}
     assert "a move he has no more" in moves.text(moves.table(pee))
 
 

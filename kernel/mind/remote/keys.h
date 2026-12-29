@@ -14,9 +14,8 @@
 //   A2 0x10 scratch           B2 0x38 kick              C2 0x5A come here
 //           rows 3 and 2 (Kind::Trick): the original firmware's
 //           tricks, made from the model (engine/skill.h);
-//           again: back to the posture it started from. Push-ups and boxing
-//           are on no key: the model has push-ups roll him onto his side and
-//           boxing fall back, so they play only from the laptop.
+//           again: back to the posture it started from. The others are on no
+//           key: they come in the random mode and from the laptop.
 //   A1 0x42 rear up (the engine's, engine/rear.h; again or any key: down
 //           the way he went up)
 //   B1 0x4A the get-up (Kind::Righting): lying on a side

@@ -304,16 +304,6 @@ void test_estimate_in_the_mind() {
   CHECK(!r.mind.intent().active() && r.plays == 0);
 }
 
-// Whether a move's first keyframe has these legs' joints (shoulder and knee) where its last one has them, and moves
-// none after: they go first.
-constexpr int kFront[] = {3, 4, 7, 8}, kHind[] = {5, 6, 9, 10};  // (canonical: LF RF RB LB, the shoulders, then the knees)
-bool legs_there_first(const tricks::Trick& t, const int (&legs)[4]) {
-  for (int j : legs)
-    for (int f = 0; f < t.n_frames; f++)
-      if (t.frames[f].ang[j] != t.frames[t.n_frames - 1].ang[j]) return false;
-  return true;
-}
-
 // The engine's moves between the postures (engine/posture.h), from each posture to each other.
 void test_engine_moves() {
   planner::BodyModel m;
@@ -336,12 +326,9 @@ void test_engine_moves() {
       CHECKF(mv.margin() >= model().change.margin_mm && mv.margin() >= mv.direct_margin(), "%s to %s: %d mm",
              engine::posture_word(a), engine::posture_word(b), (int)mv.margin());
       // what the moves ask past what a joint reaches (the intent's travel_check, known before it is sent):
-      // only REST's left front knee, -45 where its servo (zero 141) stops at -32.3; nothing else
+      // nothing (REST's front knees go as far as the left one's servo does)
       engine::TravelCut cut = engine::travel_cut(m, engine::Servos::Calibrated, t, false);
-      bool rest = a == KILO_POSTURE_REST || b == KILO_POSTURE_REST;
-      CHECKF(rest ? cut.frame >= 0 && tricks::kCanonical[cut.k] == 12 && cut.asked == -45 &&
-                        cut.reached > (planner::real)-32.4 && cut.reached < (planner::real)-32.2
-                  : cut.frame < 0,
+      CHECKF(cut.frame < 0,
              "%s to %s: frame %d joint %d asked %.1f reaches %.1f", engine::posture_word(a), engine::posture_word(b),
              cut.frame, cut.k, (double)cut.asked, (double)cut.reached);
       // the tempo: half the pace takes twice as long, the same way
@@ -356,16 +343,13 @@ void test_engine_moves() {
   g.posture = KILO_POSTURE_SIT;
   g.tempo = 1;
   CHECK(mv.build_from(m, KILO_POSTURE_STAND, g) && mv.stages() == 1 && mv.trick().frames[0].dur == 25);
-  // up from REST: the hind legs first (the body's own all-at-once comes within 4 mm of the edge)
-  g.posture = KILO_POSTURE_STAND;
-  CHECK(mv.build_from(m, KILO_POSTURE_REST, g) && mv.stages() == 2 && mv.direct_margin() < 4);
-  CHECKF(legs_there_first(mv.trick(), kHind) && !legs_there_first(mv.trick(), kFront), "%s", mv.plan_text());
-  // down to REST: the front first; between sitting and resting: through standing, in one move
-  g.posture = KILO_POSTURE_REST;
-  CHECK(mv.build_from(m, KILO_POSTURE_STAND, g) && mv.stages() == 2);
-  CHECK(mv.build_from(m, KILO_POSTURE_SIT, g) && mv.via() == KILO_POSTURE_STAND && mv.stages() == 3);
-  g.posture = KILO_POSTURE_SIT;
-  CHECK(mv.build_from(m, KILO_POSTURE_REST, g) && mv.via() == KILO_POSTURE_STAND && mv.stages() == 3);
+  // and lying, level on his four feet: straight there too, from and to both, his weight far inside them all the way
+  for (uint8_t to : {KILO_POSTURE_STAND, KILO_POSTURE_SIT}) {
+    g.posture = to;
+    CHECKF(mv.build_from(m, KILO_POSTURE_REST, g) && mv.stages() == 1 && mv.margin() > 30, "up: %s", mv.plan_text());
+    g.posture = KILO_POSTURE_REST;
+    CHECKF(mv.build_from(m, to, g) && mv.stages() == 1 && mv.margin() > 30, "down: %s", mv.plan_text());
+  }
 }
 
 // The planner takes a way only if the predictor (engine/predict.h, five models) says it holds. With Kilo's

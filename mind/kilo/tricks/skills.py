@@ -17,6 +17,6 @@ ENGINE_SKILLS = {
     "sniff": "snf", "table": "tbl", "wave_head": "wh", "butt_up": "buttUp",
 }
 
-# The engine's own designed moves the random mode plays (kernel/mind/behaviour/alive.cpp): the face wash
-# (engine/paw.h), the pee (engine/pee.h) and the stretch (engine/stretch.h), each from SIT or STAND.
-ENGINE_MOVES = ("wash_face", "pee", "stretch")
+# The engine's own designed moves (kernel/mind/engine/maker.cpp trick_name): the rear-up (engine/rear.h), begun standing only,
+# the face wash (engine/paw.h), the pee (engine/pee.h) and the stretch (engine/stretch.h), each from SIT or STAND.
+ENGINE_MOVES = ("rear_up", "wash_face", "pee", "stretch")

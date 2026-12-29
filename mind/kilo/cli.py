@@ -24,7 +24,7 @@ what is done on this machine (keys, SD cards, downloaded recordings).
     kilo power | FILE.krec   light sleep and the battery's trend (kilo.cli_power)
     kilo camera [status|snap|stream]        Kilo's camera: how it is, a picture, a stream (kilo.cli_camera)
     kilo sound [status|list|play NAME|on|off|volume N]   Kilo's sounds (kilo.cli_sound)
-    kilo trick NAME              one of the original firmware's tricks, risky ones too
+    kilo trick NAME              one of his tricks
     kilo model show|score|fit|scale   the one body model, and what recordings say of it (kilo.cli_model)
     kilo measure fetch           Kilo's last self-measurement (C5 twice), fetched and fitted (kilo.cli_measure)
     kilo log summary|replay|states|plot|walk|trick|run|wall|battery|learn FILE ...   (walk, trick, run, wall, battery,
@@ -54,9 +54,9 @@ from kilo.protocol import kilo_protocol as P
 EXIT_USAGE = 2
 
 # The original firmware's tricks the mind plays (kernel/mind/engine/skill_table.cpp): kilo trick NAME.
-from kilo.tricks.skills import ENGINE_SKILLS  # noqa: E402
+from kilo.tricks.skills import ENGINE_MOVES, ENGINE_SKILLS  # noqa: E402
 
-TRICK_NAMES = tuple(ENGINE_SKILLS)
+TRICK_NAMES = (*ENGINE_SKILLS, *ENGINE_MOVES)
 
 
 # ---- argument parsing -------------------------------------------------------------
@@ -113,12 +113,12 @@ def build_parser() -> argparse.ArgumentParser:
     __import__("kilo.cli_sound").cli_sound.add_parser(sub)  # kilo sound (cli_sound.py)
 
     s = sub.add_parser(
-        "trick", help="play one of the original firmware's tricks over --host, the risky ones too; "
+        "trick", help="play one of his tricks over --host; "
                       "again while it plays: stop it",
-        description="Ask the mind to play one of the original Nybble firmware's tricks. The mind makes it from "
+        description="Ask the mind to play one of his tricks. The mind makes it from "
                     "the body model and plays it as a remote key would: from its posture (stand or sit), "
-                    "through the original's poses and back. Only from here: the ones the model calls risky "
-                    "(he may end on his side or back). While a trick plays, any `kilo trick` stops it. What "
+                    "and back. None is kept from him for what is expected of it: `kilo.logs limits` says "
+                    "which he may end on his side or back in. While a trick plays, any `kilo trick` stops it. What "
                     "happened is in `kilo log --host IP` and in the recordings (`kilo runs --host IP --fetch "
                     "last`, then `kilo log trick FILE`). Names: " + ", ".join(TRICK_NAMES) + "; or the "
                     "original's short names (pu, hsk, ...).")

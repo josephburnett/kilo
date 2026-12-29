@@ -25,7 +25,7 @@ today, and so what works here:
                                                    reboots into it, and this checks both builds when it is back
     kilo fetch --host IP [--out DIR]               every saved boot DIR lacks, as kilo card PATH --fetch
     kilo guard [on|off|status] --host IP [--json]  the distance guard
-    kilo trick NAME --host IP      one of the original firmware's tricks, the risky ones too
+    kilo trick NAME --host IP      one of his tricks
     kilo camera [status|snap [-o FILE]|stream [--fps N] [--for S] [--dir DIR]] --host IP   Kilo's camera
                                              (kilo.cli_camera)
     kilo sound [status|list|play NAME|on|off|volume N] --host IP [--json]   Kilo's sounds (kilo.cli_sound)

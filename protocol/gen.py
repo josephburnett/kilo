@@ -123,6 +123,7 @@ def frozen_spec() -> dict:
     frozen = tomllib.loads(FROZEN.read_text())
     spec["model"] = {**frozen["model"], "about": spec["model"]["about"]}
     spec["limits"], spec["bodies"] = frozen["limits"], frozen["bodies"]
+    kilo_spec.within_travel(spec)
     try:
         return whole(spec)
     except SpecError as e:
@@ -872,7 +873,7 @@ def validate_shared(spec: dict) -> None:
     driven = [j for j in joints if j["driven"]]
     for p in postures:
         has = "angles" in p
-        if set(p) != {"name", "pitch_deg", "roll_deg"} | ({"angles"} if has else set()):
+        if set(p) - {"legs"} != {"name", "pitch_deg", "roll_deg"} | ({"angles"} if has else set()) or p.get("legs", "level") != "level":
             raise SpecError(f"posture {p['name']}: unexpected or missing keys")
         if has != (p["name"] != "stance"):
             raise SpecError("postures: every posture has angles but STANCE (the body's IK)")

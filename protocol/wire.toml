@@ -3755,7 +3755,7 @@ name = "TRICK"
 id = 0x5C
 dir = "client_to_mind"
 kind = "command"
-doc = "One of the original firmware's tricks by name (kilo trick NAME --host): the mind makes it from the model and plays it as a remote key would, the ones the model calls risky too (only from here). It sets the wish as a key does (kernel state/want.h): the newest key or TRICK wins; a trick playing ends the safe way first, the same trick again goes on. Answered by RESULT: OK (text: asked), BAD_ARG (no such trick), BUSY (a client holds the body). What happened is in the log and the flight recorder. Any client."
+doc = "One of his tricks by name (kilo trick NAME --host): the mind makes it from the model and plays it as a remote key would. It sets the wish as a key does (kernel state/want.h): the newest key or TRICK wins; a trick playing ends the safe way first, the same trick again goes on. Answered by RESULT: OK (text: asked), BAD_ARG (no such trick), BUSY (a client holds the body). What happened is in the log and the flight recorder. Any client."
 fields = [
   { name = "name", type = "bytes", min = 1, max = 15, note = "Kilo's name or the original's token (ASCII, no null)" },
 ]
