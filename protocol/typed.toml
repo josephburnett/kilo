@@ -61,8 +61,7 @@ owed = [1.5]
 "sizes of buffers, how often it is said, rounding, pi" = [256]
 
 ["kernel/mind/cross/turn.cpp"]
-"sizes of buffers, how often it is said, rounding, pi" = [3.141592653589793]
-"a small turn's limit of the turning formula, a point too near the camera's own plane to be seen" = [0.1, 0.5]
+"sizes of buffers, how often it is said, rounding, pi" = [0.1, 0.5, 3.141592653589793]
 
 ["kernel/mind/engine/clock.cpp"]
 "sizes of buffers and counts of things in the code, a type's largest value, rounding, steps of a search and how near is equal" = [0.0001, 0.5, 0.5]
@@ -493,19 +492,20 @@ owed = [2]
 "formatting, sizes, a warning's rate" = [8]
 
 ["kernel/mind/vision/follow.cpp"]
-"the pictures' sizes, the cost's scale, whole-number arithmetic" = [8, 255, 255, 255, 255, 255, 32767, 32767]
+"a byte's and a word's largest value, bits" = [8, 255, 255, 255, 255, 255]
+"the largest a record's 16 bits hold" = [32767, 32767]
 
 ["kernel/mind/vision/follow.h"]
-"the pictures' sizes, the cost's scale, whole-number arithmetic" = [12, 32]
+"the sizes of what it keeps" = [12, 32]
 
 ["kernel/mind/vision/match.h"]
-"the pictures' sizes, the cost's scale, whole-number arithmetic" = [8, 16, 20, 24, 31, 200, 256, 256, 1024, 16384]
+"whole-number arithmetic, a square root's digits, sizes" = [8, 16, 20, 24, 31, 200, 256, 256, 1024, 16384]
 
 ["kernel/mind/vision/points.cpp"]
-"the pictures' sizes, the cost's scale, whole-number arithmetic" = [0.5, 2, 2, 3.141592653589793, 65535]
+"pi, rounding, a word's largest value" = [0.5, 2, 2, 3.141592653589793, 65535]
 
 ["kernel/mind/vision/points.h"]
-"the pictures' sizes, the cost's scale, whole-number arithmetic" = [16, 24, 32]
+"the sizes of what it works in" = [16, 24, 32]
 
 ["kernel/mind/vision/self_motion.cpp"]
 "the pictures' sizes, the cost's scale, whole-number arithmetic" = [0.5, 2, 2, 4, 25, 64, 100, 100, 255, 1144, 16384, 65535]
@@ -593,7 +593,7 @@ owed = [90]
 "units, sizes of a printed report, figures' looks, an older recording's codes, how near in time two records are one thing" = [40, 110]
 
 ["mind/kilo/logs/corners.py"]
-"the working picture's size and how many tracks the mind's headers have room for; how near a corner counts as found again" = [0.5, 1.5, 160, 240, 320]
+"the picture's size, a table's, a circle's halves" = [0.5, 1.5, 240, 320, 1024]
 
 ["mind/kilo/logs/decode.py"]
 "units, sizes of a printed report, figures' looks, an older recording's codes, how near in time two records are one thing" = [0.3, 16, 20, 500000]
@@ -617,7 +617,7 @@ owed = [90]
 "units, sizes of a printed report, figures' looks, an older recording's codes, how near in time two records are one thing" = [0.2, 1000]
 
 ["mind/kilo/logs/pictures.py"]
-"a record's value for not known" = [65535]
+"a word's largest value: not known" = [65535]
 
 ["mind/kilo/logs/proto2.py"]
 "units, sizes of a printed report, figures' looks, an older recording's codes, how near in time two records are one thing" = [3, 4, 6, 11, 17, 255]

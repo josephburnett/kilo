@@ -29,7 +29,7 @@ from kilo.logs import events, flight
 from kilo.logs.pictures import next_of
 from kilo.protocol import kilo_protocol as P
 
-MOST = 160            # vision/tracks.h Tracks::kMost
+ROOM = 1024           # more corners than the stage has memory for
 WORKING = (320, 240)  # vision/working.h
 AGAIN_PX = (1.5, 0.5)
 
@@ -38,7 +38,7 @@ def points(px: np.ndarray, seq: int, numbers: dict[str, float]) -> dict[str, Any
     """The frame's corners: x, y (px of the working picture), score; what the stage said, and the picture's brightness."""
     so = core.lib()
     px = np.ascontiguousarray(px, np.uint16)
-    x, y, score = ((C.c_uint16 * MOST)() for _ in range(3))
+    x, y, score = ((C.c_uint16 * ROOM)() for _ in range(3))
     say, level = C.c_int(), C.c_int()
     working = np.zeros((WORKING[1], WORKING[0]), np.uint8)
     n = core.with_numbers({"model.points.cells_most": 1000, **numbers}, lambda names, values, k, why: so.kc_frame_points(

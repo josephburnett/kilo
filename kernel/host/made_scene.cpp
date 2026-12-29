@@ -301,13 +301,12 @@ Seen Scene::sees(uint32_t seq, const P3& at, double* u, double* v) const {
 
 double Scene::echo_mm(int64_t t) const {
   const state::Body& body = run_.body();
-  const auto& s = body.numbers.model.sensor;
+  const state::Hears hears = state::sensor_hears(body);
   const state::Frame3 at = state::sensor_in_world(body, run_.where(t), run_.head(t));
-  // the cone's lower edge meets the floor so steeply when the sensor first hears it
-  const double least = sin((s.ultrasonic_floor_tilt_deg + s.ultrasonic_cone_deg) * kPi / 180);
+  const double least = sin(hears.steep * kPi / 180);
   double best = 0;
-  for (int ring = 0; ring <= (int)ceil(s.ultrasonic_cone_deg); ring++) {
-    const double off = std::min((double)ring, s.ultrasonic_cone_deg) * kPi / 180;
+  for (int ring = 0; ring <= (int)ceil(hears.cone); ring++) {
+    const double off = std::min((double)ring, hears.cone) * kPi / 180;
     const int round = ring == 0 ? 1 : 6 * ring;  // a degree apart
     for (int k = 0; k < round; k++) {
       const double a = 2 * kPi * k / round;

@@ -62,7 +62,7 @@ struct Seeing {
   // the noise a guess: nobody has measured it.
   static Seeing his(const kilo::state::Body& body) {
     Seeing s;
-    s.exposure_ms = 10, s.exposure_steps = 4, s.rows_ms = body.numbers.model.camera.rows_ms, s.noise = 6;
+    s.exposure_ms = 10, s.exposure_steps = 4, s.rows_ms = kilo::state::row_after_ms(body, 1), s.noise = 6;
     return s;
   }
 };

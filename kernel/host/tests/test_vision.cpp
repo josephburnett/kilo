@@ -438,7 +438,7 @@ void test_the_tracks() {
     if (x.kind == KILO_WALK_RECORD_POINTS) {
       const kilo_rec_points_t p = as<kilo_rec_points_t>(x.payload);
       points++;
-      CHECKF(p.say == KILO_TRACKS_SAY_OK && p.level > 80 && p.level < 170 && (p.blur == 0xFFFF || p.blur < 16), "%u: say %u, level %u, blur %u", (unsigned)p.seq, p.say, p.level, p.blur);
+      CHECKF(p.say == KILO_TRACKS_SAY_OK && p.level > 80 && p.level < 170 && (p.blur == 0 || (p.blur == 0xFFFF && points <= 2)), "%u: say %u, level %u, blur %u", (unsigned)p.seq, p.say, p.level, p.blur);
     } else if (x.kind == KILO_WALK_RECORD_TRACKS) {
       const kilo_rec_tracks_t t = as<kilo_rec_tracks_t>(x.payload);
       tracks++;
@@ -461,7 +461,7 @@ void test_the_tracks() {
       if (o.flags & KILO_TRACKS_FLAGS_TURN && o.tracks > 40) marked += o.moved * 10 >= o.tracks * 9;
       if (!(o.flags & KILO_TRACKS_FLAGS_MOTION)) continue;
       with_motion++;
-      CHECKF(std::abs(o.x) <= 80 && std::abs(o.y) <= 80 && std::abs(o.roll) <= 100 && o.agreeing * 10 >= o.tracks * 8, "%u: %d %d px/256, %d deg/256, %u of %u agree",
+      CHECKF(std::abs(o.x) <= 80 && std::abs(o.y) <= 80 && std::abs(o.roll) <= 100 && o.agreeing >= 30 && o.agreeing * 10 >= o.tracks * 8, "%u: %d %d px/256, %d deg/256, %u of %u agree",
              (unsigned)o.seq, o.x, o.y, o.roll, o.agreeing, o.tracks);
     }
   }
@@ -470,9 +470,8 @@ void test_the_tracks() {
   CHECKF(with_motion >= frames - 12 && held > 2000 && went * 100 >= held * 95 && marked >= frames / 2,
          "%u held to MOTION; %u of %u track steps went with the wall; marked as moving by itself in %u pictures", (unsigned)with_motion, (unsigned)went,
          (unsigned)held, (unsigned)marked);
-  // (a working picture a second, and the first whole frame)
-  CHECKF(tracked >= 3 && tracked_n >= 30 * tracked, "the recording's whole pictures through the stages again: %u, %u tracks", (unsigned)tracked,
-         (unsigned)tracked_n);
+  // (one working picture a second)
+  CHECKF(tracked == (frames + 14) / 15 && tracked_n >= 30 * tracked, "the recording's working pictures through the stages again: %u, %u tracks", (unsigned)tracked, (unsigned)tracked_n);
 }
 
 // A flash has the UART for seconds and the body is silent; the worker goes on, and the loop goes on taking what

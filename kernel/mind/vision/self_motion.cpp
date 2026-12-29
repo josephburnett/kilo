@@ -387,6 +387,7 @@ int consensus(const Settings& set, Block* blocks, const int* use, int n, int sca
         best = t;
       }
     }
+  spread = 0;
   if (best_off == UINT32_MAX) return 0;
   refit(blocks, use, n, agree2, best);
   refit(blocks, use, n, agree2, best);

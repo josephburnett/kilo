@@ -1776,6 +1776,7 @@ Where the code is not yet one path, one model and one stream.
       card may keep up; its bench on another card had 33 ms a call, 0.5 MB a second, and then 55 MB wait at the end and take
       three minutes to go, and a power-off in them loses the end of the recording, the body's records with it. The whole frames give way
       meanwhile, and the others until less than shed_raw_kb waits.
+      Without a session such a card is up to 4 seconds behind with the pictures there are now (`test_vision`), where it was 2.
     - Why: a session is asked for to look at what follows points; a gap in it is what it was to avoid.
     - To close: one session on Kilo: `SHED`, `CARD` and the loop's longest pass in it; then session_s and session_kb from what it shows.
 

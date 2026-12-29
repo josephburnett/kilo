@@ -25,7 +25,7 @@ struct Settings {
   double hold_us;
   template <class F>
   explicit Settings(const F& f)
-      : room(min_i(int(f.room_px), kPointEdge - kHalfPatch - 2)), search(int(f.search_px)), search_new(int(f.search_new_px)), step(max_i(1, int(f.search_step_px))),
+      : room(min_i(int(f.room_px), kPointEdge - kHalfPatch - 2)), search(int(f.search_px)), search_new(int(f.search_new_px)), step(max_i(1, int(f.search_every_px))),
         least_cost(kCostFull - int(f.match_pct) * kCostFull / 100), refresh_cost(kCostFull - int(f.refresh_pct) * kCostFull / 100),
         lost(int(f.lost_pictures)), apart(int(f.apart_px * kSubPx)), merge(int(f.merge_px * kSubPx)), own(int(f.own_px * kSubPx)),
         rounds(int(f.align_rounds)), blur_16(int(16 * f.blur_px)),

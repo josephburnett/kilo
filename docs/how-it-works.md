@@ -836,14 +836,15 @@ behaviour, then the idle moves.
   picture in 256 MB of RAM and saves it to the SD card, always, once a second, moving or not: a
   save's card calls run on the Pi's second core (`kernel/src/cores.h`),
   handed over 16 KB at a time, so a card call of 30 to 100 ms never holds up
-  the main loop or a pose, and a power cut loses about the last second. The
+  the main loop or a pose, and a power cut loses about the last second, or up to
+  four on a card that takes half a megabyte a second. The
   status line `card_calls` counts the calls each core made, and data that
   has waited 30 s for the card is a warning that says why. Pictures are most
   of the bytes, and what sight makes alone gives way: when too much waits for the card,
   or recordings nobody has fetched fill most of it, first the raw pictures,
   then the working ones and last the reduced ones and their blocks are left out, and a `SHED`
-  record counts them. The three come to 77, 77 and 72 KB a second; everything else to 4 while
-  he rests, so an hour awake is 0.83 GB on the card.
+  record counts them. The three come to 77, 77 and 72 KB a second, the points followed in them to 20;
+  everything else to 5 while he rests, so an hour awake is 0.91 GB on the card.
   What the body, the plans and the requests write is never left out for a
   picture (`[loops.sight]` `shed_*` in the model). The card keeps the newest
   recordings up to what its partition holds, less a reserve
