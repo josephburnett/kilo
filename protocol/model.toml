@@ -1258,6 +1258,57 @@ shed_reduced_kb = 8192         # ... and REDUCED ones and BLOCKS (at most 1/2 of
 shed_raw_pct = 75              # of the card's room taken by boots nobody has fetched: from here no RAW ...
 shed_reduced_pct = 90          # ... and from here no REDUCED or BLOCKS, so sight never pushes out the body's records
 
+# Where he is and the map (kernel/mind/map/): the estimator that holds a picture's tracks against its landmarks and is
+# carried on between pictures by his feet's push and the gyro. Its own settings: none is a fact of his body. Chosen on made
+# scenes with exact truth (kernel/host/tests/test_map.cpp); the first recorded sight session judges them
+# (SEEN_RESIDUAL, STEP_RESIDUAL, HEADING_RESIDUAL, RANGE_MAP_RESIDUAL). "Map mm" are millimetres by his steps; the
+# floor and the distance sensor say how long one really is.
+[loops.map]
+seen_px = 0.6                  # px of the working picture: how far off its place a track is (one standard deviation)
+seen_like = 20                 # at most this many tracks count as saying something each of its own: what all of a picture's share (the lens, the attitude) does not average away
+gate_sd = 3.5                  # a track this many standard deviations off where its landmark should land is not the landmark: a wrong match, or a thing that moved
+soft_sd = 1.5                  # from here on a track counts for less (Huber)
+rounds = 2                     # times a picture's correction is worked out again from where it put him
+held_min = 6                   # landmarks that must hold for a picture to say where he is ...
+lost_pictures = 5              # ... and after this many pictures in which fewer did he is lost
+tilt_most_deg = 35.0            # tipped further than this off level the camera's place is not known: the picture is not held against the map
+depth_first_mm = 1000.0         # a new landmark is first taken to be this far off ...
+depth_first_sd = 3.0           # ... its inverse distance that many times itself unsure: from a quarter of that to "very far" is one deviation
+depth_base_sd = 4.0            # a landmark's distance is worked on once the camera is this many of his own place's deviations from where it was first seen
+placed_pct = 15.0               # a landmark is placed once its distance is known to this share of itself
+stray_pictures = 4             # a landmark that missed its place this many pictures in a row is dropped
+key_move_mm = 90.0              # a keyframe is taken when he has gone this far from the last one ...
+key_turn_deg = 12.0             # ... or the camera has turned this far ...
+key_new_pct = 45.0              # ... or this share of a picture's tracks have no landmark yet ...
+key_gap = 4                    # ... but not sooner than this many pictures after the last
+key_like_mm = 60.0              # when the map is full, the keyframe that goes is the one nearest another: nearer than this it is as good as that one ...
+key_like_deg = 10.0             # ... if it looks the same way to within this
+slip_mm2_mm = 0.4              # mm^2 a mm pushed: how unsure each step leaves where he is, ahead and aside
+rest_mm2_s = 0.1               # mm^2 a second: ... and time alone, whatever he does
+turn_deg2_s = 0.01             # deg^2 a second: how unsure the gyro's turn leaves his heading, its noise apart
+drift_sd_dps = 0.5             # deg/s: how far the gyro's resting reading about up may be off the model's at the start
+drift_walk_dps2_s = 0.0001     # (deg/s)^2 a second: how fast it wanders
+tossed_dps = 250.0              # deg/s: turned faster than this about any axis he is being thrown about: his place is no longer carried by his steps ...
+tossed_mm = 150.0               # ... but is unsure by this much more for each picture of it
+share_sd = 0.2                 # how far the share of his feet's push he really goes may be off the model's
+share_walk_m = 0.0004          # its variance grows by this for each metre pushed: the floor and the gait change it
+scale_walk_m = 0.0001          # how long a map mm is: its variance, as a share, grows by this for each metre gone: a map made by one camera drifts in size
+scale_push_mm = 300.0          # the floor and the distance sensor say how large the map is once his feet have pushed him this far: before, its size is the camera's swing on the neck
+floor_down_deg = 8.0            # a landmark seen this far below level may lie on the floor
+floor_min = 6                  # landmarks on the floor that say how large the map is, at least
+floor_band_pct = 6.0            # they agree on it to this share
+height_sd_pct = 5.0             # how well the camera's height above the floor is known, as a share of it
+range_cone_deg = 15.0           # the distance sensor hears what is this far off its axis at most
+range_sd_pct = 12.0             # how far its reading and the nearest landmark in the beam are apart at most as a rule, as a share of the reading
+adjust_keys = 5                # keyframes adjusted together
+adjust_rounds = 3              # times over
+range_floor_mm = 30.0           # a landmark lower than this is a mark on the floor, which the sensor does not hear
+range_min = 3                  # landmarks in the beam that must lie at one distance (to range_sd_pct) for the reading to say how large the map is
+look_bits = 48                 # of the 256 bits of a look this many may differ for two to be the same thing ...
+look_lead_bits = 16            # ... and the next best must differ by this many more
+found_min = 10                 # landmarks of a keyframe whose looks a picture must hold, and which must land where one place of his puts them, for him to be there
+found_keys = 6                 # keyframes a picture's looks are held against at a time
+
 # His sources held against each other (cross/checks.h on Kilo; learn/lag.h over a recording): over how long two are
 # compared, and how the delay between them is looked for. What each source is off by is [sources].
 [loops.cross]

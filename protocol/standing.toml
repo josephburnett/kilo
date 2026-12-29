@@ -172,6 +172,7 @@ battery = "LEARNED: kilo.logs.battery, kilo.logs.lowpack over data/ (python -m k
 "loops.battery" = "CHOSEN: to measure it: PACK_RESIDUAL over data/ (kilo.logs battery) (item 221)"
 "loops.sight" = "CHOSEN: to measure it: kilo.logs pictures: the card's room and the camera's times (item 63)"
 "loops.cross" = "CHOSEN: to measure it: the checks' residuals over data/ (kilo.logs sources) (item 55)"
+"loops.map" = "CHOSEN: on made scenes with exact truth; to measure it: the first recorded sight session: what SEEN_RESIDUAL, STEP_RESIDUAL, HEADING_RESIDUAL and RANGE_MAP_RESIDUAL leave with other values (kilo.logs stages --set) (item 485)"
 "loops.tricks.legacy_step_us" = "GIVEN: worked out from the original firmware's code"
 "loops.tricks.legacy_delay_ms" = "GIVEN: the original firmware's code"
 "loops.tricks" = "STYLE: his own pace is too fast for him"

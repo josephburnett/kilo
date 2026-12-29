@@ -1,0 +1,253 @@
+// estimate: where he is and the map (docs/how-it-works.md, "Sight, the map and where he is"): the back half of sight.
+// It reads one thing of sight, a picture's tracks (vision/tracks.h), and of the body the gyro's turn, his feet's push,
+// his attitude, the head's joints and the distance sensor. It moves nothing, and nothing that moves him reads it.
+//
+// The estimator, and why this one. Three parts, each with a bounded cost:
+//
+//   The filter: where he is, four numbers (x, y, heading, the gyro's drift about up) with their covariance, an
+//     extended Kalman filter. Between pictures his feet's push and the gyro's turn carry it on (the prediction); a
+//     picture's tracks correct it, all at once, in information form, a few rounds, each track weighed by how well its
+//     landmark's distance is known, a track too far off for any place of his to explain left out (the gate), one
+//     further off than usual counting for less (Huber). The cost is one 2 x 4 row a track and one 4 x 4 solve a
+//     picture, whatever the map's size.
+//   The landmarks: each a direction from the keyframe it was first seen in and an inverse distance along it with a
+//     variance, a filter of one number each. A direction and an inverse distance say "somewhere along this ray,
+//     perhaps very far" from the first view on, so a new landmark tells his heading at once and his place as its
+//     distance comes to be known; a stand and pan never gives it one (no parallax, no gain).
+//   The adjustment (map/adjust.h), the slow side: the last few keyframes' places and their landmarks' distances
+//     solved together so that every landmark lands where each of them saw it; and himself found again by a keyframe's looks.
+//
+//   Why not every landmark in the one filter: a hundred landmarks of three numbers with his four are 304; a picture
+//   of a hundred tracks then costs a hundred updates of a 304 x 304 covariance, some 2 x 10^7 multiply-adds, 0.2 to
+//   0.4 s on the Pi's core at 15 pictures a second. The split above costs under a thousandth of that
+//   (kernel/host/tests/bench_map.cpp measures it) and gives up what a full filter keeps: how a landmark's error goes with his own.
+//   What that would hide is put back by hand, in three places, each tested against truth:
+//     - what all tracks of a picture share (the lens, the attitude) is not averaged away: at most
+//       [loops.map] seen_like tracks count as independent;
+//     - a keyframe is as unsure in the world as he was when he took it. The filter's covariance is how well he is
+//       known against the map; what he says of the world (WHERE) adds the covariance of the keyframe his landmarks
+//       hang on. Far from the start that grows; back in sight of an old keyframe it falls to that one's;
+//     - the map's size. One camera cannot tell a small near room from a large far one, and steps alone cannot either:
+//       he goes some share of what his feet push, and a map made from steps is too large by exactly that share
+//       everywhere, which no picture shows. So the filter and the map are kept in "map millimetres" (his steps at the
+//       model's share), in which that share is no error at all, and one more number, the scale, says how long a map
+//       millimetre is. Only what knows a real length sets it: the camera's height over landmarks on the floor, and the
+//       distance sensor along its beam. Everything said in real millimetres carries its uncertainty.
+//
+// So the state the design names is here as: x, y, heading and the gyro's drift in the filter; the share of his feet's
+// push he goes as the scale times the model's share; his speed not estimated but said (the push since the last
+// picture by that share): nothing but his steps and sight tells his speed, and both are in the filter already.
+//
+// Numbers: [loops.map]. Float for a landmark and a pixel; double for where he is and the covariances, which add up
+// small steps over a whole boot.
+#ifndef KILO_MIND_MAP_ESTIMATE_H
+#define KILO_MIND_MAP_ESTIMATE_H
+#include <stdint.h>
+#include "map/view.h"
+#include "proto/kilo_model.h"
+#include "proto/kilo_protocol.h"
+#include "util/dmath.h"
+#include "vision/tracks.h"
+
+namespace kilo {
+namespace map {
+
+constexpr int kLandmarks = 512;                // the map's most: what goes when it is full is forget_*'s rule
+constexpr int kKeys = 32;
+constexpr int kSeen = vision::Tracks::kMost;   // tracks in a picture
+constexpr uint16_t kNoTrack = 0xFFFF;
+constexpr int kNone = -1;
+
+// What a landmark looked like where it was first seen, as the front half describes a track: 256 bits, alike when few differ.
+struct Look {
+  uint8_t b[32] = {};
+};
+int unlike(const Look& a, const Look& b);  // the bits that differ
+
+struct Landmark {
+  enum : uint8_t { kUsed = 0x01, kPlaced = 0x02, kFloor = 0x04, kLook = 0x08, kTell = 0x10, kTold = 0x20, kMoved = 0x40 };
+  uint8_t flags = 0;
+  uint8_t key = 0;             // its keyframe's slot
+  uint8_t stray = 0;           // pictures in a row it missed its place
+  uint16_t id = 0;             // 1.., never used again
+  uint16_t track = kNoTrack;   // the track it is followed as now
+  uint16_t first_track = 0;
+  uint32_t seen_frame = 0;     // the last picture it was in
+  float m[3] = {};             // which way it lay from the keyframe's camera, in that camera's axes
+  float rho = 0, var = 0;      // one over its distance along that (1 / map mm), and how unsure
+  float floor_rho = 0;         // one over the distance at which that ray meets the floor (1 / mm); 0: it looks level or up
+  float u = 0, v = 0;          // where it was in the keyframe's picture, px
+  Look look;
+  bool used() const { return flags & kUsed; }
+  bool placed() const { return flags & kPlaced; }
+};
+
+struct Key {
+  struct Obs {
+    uint16_t slot, id;  // the landmark
+    float u, v;         // where it was in this keyframe's picture, px
+  };
+  bool used = false;
+  uint16_t id = 0;
+  uint32_t frame = 0;
+  double time_s = 0;
+  double x = 0, y = 0, th = 0;  // where he was: map mm, rad
+  View view;
+  double C[3][3] = {};          // how well that is known in the world (x, y, heading)
+  // How his feet's push and the gyro's turn alone have him come here from the keyframe before, in that one's own
+  // axes (map mm, rad), and how unsure: what holds the adjustment's keyframes to each other besides sight.
+  struct Came {
+    bool any = false;
+    uint8_t from = 0;      // that keyframe's slot
+    uint16_t from_id = 0;
+    double x = 0, y = 0, th = 0;
+    double var_place = 0, var_th = 0;
+  } came;
+  uint8_t n = 0;
+  Obs obs[kSeen];
+};
+
+// What the body's streams and the picture say at one picture, as the stage (map/stages.h) hands it over.
+struct Seen {
+  uint32_t frame = 0;
+  double dt_s = 0;               // since the picture before
+  bool body = false;             // the gyro's samples and the feet's keys reach from the picture before to this one
+  double push_mm = 0;            // how far his feet pushed him ahead since
+  double turned_rad = 0;         // how far the gyro has him turned about up since (+ left), the model's offset taken off
+  double rate_dps = 0;           // the fastest he turned about any axis since
+  bool level = false;            // his attitude is to be believed, and the view with it
+  float tilt_deg = 0;            // how far off level he is
+  View view;                     // in real mm
+  bool range = false;            // a fresh reading of the distance sensor
+  float range_mm = 0;
+  const vision::Tracks* tracks = nullptr;
+  const Look* looks = nullptr;   // one for each track of the picture, or none
+};
+
+// What the slow side worked out (map/adjust.h), for the estimator to take in at its next picture.
+struct Adjusted {
+  static constexpr int kKeysMost = 8;
+  uint32_t serial = 0;  // counts on with each: one is taken in once
+  uint8_t keys = 0;
+  struct KeyTo {
+    uint8_t slot;
+    uint16_t id;
+    double x, y, th;
+  } key[kKeysMost];
+  uint16_t landmarks = 0;
+  struct LandmarkTo {
+    uint16_t slot, id;
+    float rho, var;
+    bool placed;  // its distance is known well enough now
+  } landmark[kLandmarks];
+  bool adjusted = false;
+  kilo_rec_map_adjusted_t record = {};
+  // found again: where he is by a keyframe's looks, and which track is which landmark
+  bool found = false;
+  uint32_t found_frame = 0;
+  double x = 0, y = 0, th = 0, P[3][3] = {};
+  uint8_t key_slot = 0, alike = 0, held = 0;
+  uint8_t binds = 0;
+  struct Bind {
+    uint16_t track, slot, id;
+  } bind[kSeen];
+};
+
+struct Estimate {
+  // ---- where he is: map mm, rad, rad/s ----
+  static constexpr int kStates = 5;
+  double x = 0, y = 0, th = 0, drift = 0;
+  double gain = 0;                  // map mm he goes for each mm his feet push
+  double P[kStates][kStates] = {};  // of those five, in that order
+  double scale = 1, scale_var = 0;  // how many mm a map mm is
+  double time_s = 0;                // since the first picture
+  double pushed = 0;                // mm his feet have pushed him so far, either way
+  double view_var = 0;              // rad^2: how well the attitude tells which way the camera looks
+  // The share of his feet's push he goes, in real mm, and how sure.
+  double share() const { return gain * scale; }
+  double share_sd() const { return d_sqrt(scale * scale * P[4][4] + gain * gain * scale_var); }
+  bool began = false;
+  bool lost = false;
+  uint8_t finds = 0;
+  uint32_t frame = 0;
+  uint32_t pictures = 0;      // taken in so far
+  uint32_t unheld = 0;        // pictures in a row with too few landmarks held
+  uint32_t scale_from = 0;    // landmarks on the floor and readings of the range the scale rests on now
+  int ref = kNone;            // the keyframe his landmarks hang on
+  int newest = kNone;         // the last keyframe taken
+  uint32_t taken = 0;         // the Adjusted taken in last
+
+  // ---- the map ----
+  Landmark landmark[kLandmarks];
+  Key key[kKeys];
+  uint16_t next_landmark = 1, next_key = 1;
+
+  // ---- the stretch since the last keyframe ----
+  struct Stretch {
+    uint32_t pictures = 0;
+    double x = 0, y = 0, th = 0;  // where it began
+    double push = 0, gyro = 0, s = 0;
+    double ox = 0, oy = 0, oth = 0;   // by push and gyro alone, in the last keyframe's own axes
+    double var_place = 0, var_th = 0, drifted = 0;
+    uint8_t flags = 0;
+  } stretch;
+
+  // ---- the last picture, for the slow side ----
+  struct Last {
+    uint16_t track;
+    int16_t slot;  // its landmark, or kNone
+    float u, v;
+  } last[kSeen];
+  Look last_look[kSeen];
+  uint8_t last_n = 0;
+  bool last_looks = false;
+  bool last_level = false;
+  View last_view;
+  bool key_new = false;  // a keyframe was taken at the last picture: the slow side has work
+
+  // ---- what the last picture made, as its records ----
+  struct Told {
+    static constexpr int kKeysMost = 12, kLandmarksMost = 32;
+    bool where = false, seen = false, step = false, heading = false, range = false, found = false, adjusted = false;
+    kilo_rec_where_t w = {};
+    kilo_rec_seen_residual_t s = {};
+    kilo_rec_step_residual_t st = {};
+    kilo_rec_heading_residual_t h = {};
+    kilo_rec_range_map_residual_t r = {};
+    kilo_rec_found_t f = {};
+    kilo_rec_map_adjusted_t a = {};
+    uint8_t keys = 0, landmarks = 0;
+    kilo_rec_keyframe_t key[kKeysMost];
+    kilo_rec_landmark_t landmark[kLandmarksMost];
+  } told;
+  uint16_t tell_from = 0;  // where the search for landmarks to tell goes on
+
+  // Where he is in real mm, and how sure (x, y, heading): the filter's, the keyframe's it hangs on, the scale's.
+  void world(double* x_mm, double* y_mm, double cov[3][3]) const;
+  // Where a landmark is in the world, real mm. False: its distance is not known at all.
+  bool place(const Landmark& l, float out[3]) const;
+};
+
+// The share of his feet's push he goes when nothing says which gait pushes: the middle of the model's.
+double model_share(const ModelNumbers& n);
+
+// One picture. `lens` and the view in `seen` are the model's ([model.camera]).
+void step(const ModelNumbers& n, const Lens& lens, const Seen& seen, const Adjusted& adjusted, Estimate* e);
+
+// ---- shared with the slow side ----
+// A camera in the map: its axes in the world's, and where it is (map mm).
+struct Camera {
+  float R[3][3];
+  float t[3];
+  float o[2];  // the floor under him
+};
+Camera camera_at(double x, double y, double th, const View& v, double scale);
+// Where a landmark of the keyframe's camera `a` lands in the camera `c`. False: behind it. Jc: d(u, v) by where `c`'s
+// owner is (x, y, heading); Ja: by where the keyframe is; Jr: by the inverse distance. Any may be null.
+bool landing(const Lens& lens, const Camera& a, const Camera& c, const float m[3], float rho, float* u, float* v,
+             float Jc[2][3], float Ja[2][3], float Jr[2]);
+
+}  // namespace map
+}  // namespace kilo
+
+#endif

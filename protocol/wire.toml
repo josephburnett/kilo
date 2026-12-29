@@ -1008,6 +1008,16 @@ CHECK = 182                    # rec_check: what the one check found of it, and 
 STOP_WAYS = 183                # rec_stop_ways: where a stop would take him from its frames, by the model
 MAKE = 190                     # rec_make: a move asked of its maker: which, from where he is, with which numbers
 MADE = 191                     # rec_made: the move made of it, or why there is none
+TRACKS = 199                   # the front half's (vision/tracks.h): here until its own record is merged, so that the estimator's stage can name what it reads
+WHERE = 200                    # rec_where: where he is by sight, his steps and the gyro, how sure, and whether he is lost: once a picture
+SEEN_RESIDUAL = 201            # rec_seen_residual: where his landmarks landed in a picture less where they should have, summed up
+STEP_RESIDUAL = 202            # rec_step_residual: how far his feet pushed him between two keyframes against how far sight has him gone
+HEADING_RESIDUAL = 203         # rec_heading_residual: how far the gyro has him turned between two keyframes against sight
+RANGE_MAP_RESIDUAL = 204       # rec_range_map_residual: the distance sensor's reading less the map's depth along its beam
+KEYFRAME = 205                 # rec_keyframe: a keyframe taken, moved by the adjustment or forgotten
+LANDMARK = 206                 # rec_landmark: a landmark placed, moved or forgotten
+FOUND = 207                    # rec_found: he found himself again by a keyframe's looks: where he held himself to be, and where he is
+MAP_ADJUSTED = 208             # rec_map_adjusted: the last keyframes and their landmarks adjusted together: what it left, and how far it moved them
 SETTLED = 225                  # rec_settled: the wait for the attitude after a start of the motion sensor began, or is over, and how; or the sensor has failed
 SILENCE = 230                  # rec_silence: the board heard nothing of the mind for longer than it waits before it stops him
 CHANGE = 245                   # rec_change: the laptop asked for the board to be flashed or for a new kernel on the card: it began, or why not
@@ -1445,6 +1455,31 @@ ROLL = 1                       # the roll's rate alone under it
 FLOOR = 2                      # as still as on a floor, no hand holding him
 LEVEL = 3                      # pitch and roll rates so small that the yaw rate is the gyro's own offset
 HELD = 4                       # a pose held, not a move
+
+[flags.where_flags]            # rec_where.flags
+LOST = 0                       # too few landmarks hold: he is carried on by his steps and the gyro alone
+NO_VIEW = 1                    # the picture was not held against the map: none came, it was blurred or dark, or he is tipped too far for the camera's place to be known
+NO_BODY = 2                    # the gyro's samples or the feet's keys did not reach this picture: the turn since the last one is not known
+SCALE_HELD = 3                 # the map's size is held by the floor or the distance sensor, not by his steps alone
+KEYFRAME = 4                   # a keyframe was taken at this picture
+FOUND = 5                      # he found himself again at this picture (FOUND says from where)
+
+[flags.map_residual_flags]     # rec_step_residual.flags, rec_heading_residual.flags
+SCALE_HELD = 0                 # the map's size was held by the floor or the distance sensor over the stretch: sight's way is its own
+LOST = 1                       # he was lost in the stretch: sight says nothing of it
+NO_BODY = 2                    # the body's streams did not reach all of it
+
+[flags.range_map_flags]        # rec_range_map_residual.flags
+UNEXPLAINED = 0                # the map has nothing in the beam: the reading is not held against it
+FLOOR = 1                      # the beam looks at the floor: not held against the map
+USED = 2                       # the reading set the map's size
+GATED = 3                      # further off the map than the two can be apart: something the map does not hold
+
+[flags.map_item_flags]         # rec_keyframe.flags, rec_landmark.flags
+NEW = 0                        # taken, or placed
+MOVED = 1                      # by the adjustment, or as the map's size became known
+FORGOTTEN = 2                  # no longer in the map
+FLOOR = 3                      # a landmark on the floor: its distance is the camera's height's
 
 [flags.range_flags]            # rec_range.flags
 CLEAR = 0                      # nothing closer than [loops.range] clear_mm, or nothing seen for long enough
@@ -2417,6 +2452,148 @@ fields = [
   { name = "passes", type = "u16", note = "slices it took" },
   { name = "why_not", type = "u8", enum = "not_made", note = "not ready: why (the text says it); where: the frame it is found in" },
   { name = "value", type = "i16", note = "... and how much, where why_not says so" },
+]
+
+[structs.rec_where]            # 32 B: WHERE, once a picture
+record = "WHERE"
+texts = []
+fields = [
+  { name = "frame", type = "u32", note = "the picture (FRAME seq)" },
+  { name = "x", type = "i32", unit = "0.1 mm", note = "ahead of where he first stood in the boot" },
+  { name = "y", type = "i32", unit = "0.1 mm", note = "to the left of it" },
+  { name = "heading", type = "i16", unit = "0.01 deg", note = "+ left, -180 to 180" },
+  { name = "speed", type = "i16", unit = "mm/s", note = "ahead: his feet's push since the picture before, by the share of it he goes" },
+  { name = "drift", type = "i16", unit = "0.001 deg/s", note = "what the gyro reads about up when nothing turns, less the model's" },
+  { name = "share", type = "u16", unit = "0.001", note = "how far he goes of what his feet push" },
+  { name = "sd_x", type = "u16", unit = "0.1 mm", note = "how sure: one standard deviation, the map's size and the keyframes' own places in it" },
+  { name = "sd_y", type = "u16", unit = "0.1 mm" },
+  { name = "corr", type = "i8", unit = "1/127", note = "how x and y go together" },
+  { name = "sd_heading", type = "u16", unit = "0.01 deg" },
+  { name = "sd_share", type = "u16", unit = "0.001" },
+  { name = "held", type = "u8", note = "landmarks that landed where the map has them" },
+  { name = "finds", type = "u8", note = "how often he has found himself again: a place kept from before a find is moved by its FOUND" },
+  { name = "flags", type = "u8", flags = "where_flags" },
+]
+
+[structs.rec_seen_residual]    # 22 B: SEEN_RESIDUAL, each picture held against the map
+record = "SEEN_RESIDUAL"
+texts = []
+fields = [
+  { name = "frame", type = "u32" },
+  { name = "seen", type = "u8", note = "tracks with a landmark" },
+  { name = "out", type = "u8", note = "of them, too far off for any place of his to explain: a wrong match, or something that moved" },
+  { name = "rms", type = "u16", unit = "px/256", note = "of those that held, after his place was corrected" },
+  { name = "x", type = "i16", unit = "px/256", note = "their mean: to the right" },
+  { name = "y", type = "i16", unit = "px/256", note = "down" },
+  { name = "wide", type = "i16", unit = "0.0001", note = "how much further from where each was first seen they landed than they should: the lens's focal length is that share too short" },
+  { name = "wide_px2", type = "u32", unit = "px^2", note = "what that rests on: the squares of how far they had gone, added up" },
+  { name = "roll", type = "i16", unit = "deg/256", note = "how far they landed turned about the picture's centre, clockwise" },
+  { name = "before", type = "u16", unit = "px/256", note = "rms before the correction: the prediction's own miss" },
+]
+
+[structs.rec_step_residual]    # 22 B: STEP_RESIDUAL, at each keyframe: the stretch since the one before
+record = "STEP_RESIDUAL"
+texts = []
+fields = [
+  { name = "frame", type = "u32", note = "the picture it ends at" },
+  { name = "pictures", type = "u16", note = "how many it is long" },
+  { name = "push", type = "i16", unit = "0.1 mm", note = "how far his feet pushed him ahead in it (POSE)" },
+  { name = "ahead", type = "i16", unit = "0.1 mm", note = "how far sight has him gone: along his heading at its start" },
+  { name = "aside", type = "i16", unit = "0.1 mm", note = "to the left of it" },
+  { name = "turn", type = "i16", unit = "0.01 deg", note = "how far sight has him turned" },
+  { name = "share", type = "u16", unit = "0.001", note = "the share of the push he goes, as the estimator holds it at the end" },
+  { name = "sd_share", type = "u16", unit = "0.001" },
+  { name = "off", type = "i16", unit = "0.1 mm", note = "ahead less the push by that share: what the steps did not say" },
+  { name = "floor", type = "u8", note = "landmarks on the floor the map's size rests on" },
+  { name = "flags", type = "u8", flags = "map_residual_flags" },
+]
+
+[structs.rec_heading_residual] # 17 B: HEADING_RESIDUAL, at each keyframe: the stretch since the one before
+record = "HEADING_RESIDUAL"
+texts = []
+fields = [
+  { name = "frame", type = "u32" },
+  { name = "ms", type = "u16", unit = "ms", note = "how long the stretch is; 65535: longer" },
+  { name = "gyro", type = "i16", unit = "0.01 deg", note = "how far the gyro has him turned about up in it, the model's offset taken off" },
+  { name = "sight", type = "i16", unit = "0.01 deg", note = "how far sight has" },
+  { name = "off", type = "i16", unit = "0.01 deg", note = "the gyro's less sight's" },
+  { name = "drift", type = "i16", unit = "0.001 deg/s", note = "the gyro's drift as the estimator holds it at the end" },
+  { name = "sd_drift", type = "u16", unit = "0.001 deg/s" },
+  { name = "flags", type = "u8", flags = "map_residual_flags" },
+]
+
+[structs.rec_range_map_residual]  # 13 B: RANGE_MAP_RESIDUAL, each picture with a reading of the distance sensor
+record = "RANGE_MAP_RESIDUAL"
+texts = []
+fields = [
+  { name = "frame", type = "u32" },
+  { name = "range", type = "u16", unit = "mm", note = "the reading (TELEMETRY)" },
+  { name = "map", type = "u16", unit = "mm", note = "the nearest landmark in the beam, along it; 0: none" },
+  { name = "off", type = "i16", unit = "mm", note = "the reading less that" },
+  { name = "landmark", type = "u16", note = "which (rec_landmark.id)" },
+  { name = "flags", type = "u8", flags = "range_map_flags" },
+]
+
+[structs.rec_keyframe]         # 25 B: KEYFRAME
+record = "KEYFRAME"
+texts = []
+fields = [
+  { name = "id", type = "u16", note = "its number, 1.., never used again in a boot" },
+  { name = "frame", type = "u32", note = "the picture it was taken at" },
+  { name = "x", type = "i32", unit = "0.1 mm" },
+  { name = "y", type = "i32", unit = "0.1 mm" },
+  { name = "heading", type = "i16", unit = "0.01 deg" },
+  { name = "sd_x", type = "u16", unit = "0.1 mm", note = "how well its own place in the world is known" },
+  { name = "sd_y", type = "u16", unit = "0.1 mm" },
+  { name = "sd_heading", type = "u16", unit = "0.01 deg" },
+  { name = "begun", type = "u8", note = "landmarks first seen from it" },
+  { name = "seen", type = "u8", note = "landmarks seen from it" },
+  { name = "flags", type = "u8", flags = "map_item_flags" },
+]
+
+[structs.rec_landmark]         # 15 B: LANDMARK
+record = "LANDMARK"
+texts = []
+fields = [
+  { name = "id", type = "u16", note = "its number, 1.., never used again in a boot" },
+  { name = "key", type = "u16", note = "the keyframe it was first seen from (rec_keyframe.id)" },
+  { name = "track", type = "u16", note = "the track it was begun from (TRACKS)" },
+  { name = "x", type = "i16", unit = "mm", note = "where it is in the world" },
+  { name = "y", type = "i16", unit = "mm" },
+  { name = "z", type = "i16", unit = "mm", note = "above the floor" },
+  { name = "sd", type = "u16", unit = "mm", note = "how well its distance from that keyframe is known; 65535: not at all" },
+  { name = "flags", type = "u8", flags = "map_item_flags" },
+]
+
+[structs.rec_found]            # 29 B: FOUND
+record = "FOUND"
+texts = []
+fields = [
+  { name = "frame", type = "u32" },
+  { name = "key", type = "u16", note = "the keyframe whose looks he knew (rec_keyframe.id)" },
+  { name = "alike", type = "u8", note = "landmarks of it whose look a track of the picture has" },
+  { name = "held", type = "u8", note = "of them, those that land where one place of his puts them" },
+  { name = "was_x", type = "i32", unit = "0.1 mm", note = "where he held himself to be" },
+  { name = "was_y", type = "i32", unit = "0.1 mm" },
+  { name = "was_heading", type = "i16", unit = "0.01 deg" },
+  { name = "x", type = "i32", unit = "0.1 mm", note = "where he is" },
+  { name = "y", type = "i32", unit = "0.1 mm" },
+  { name = "heading", type = "i16", unit = "0.01 deg" },
+  { name = "lost", type = "u8", note = "1: he was lost; 0: he came back to a place he knew" },
+]
+
+[structs.rec_map_adjusted]     # 16 B: MAP_ADJUSTED
+record = "MAP_ADJUSTED"
+texts = []
+fields = [
+  { name = "frame", type = "u32", note = "the picture whose keyframe set it off" },
+  { name = "keys", type = "u8", note = "keyframes adjusted" },
+  { name = "rounds", type = "u8" },
+  { name = "landmarks", type = "u16" },
+  { name = "before", type = "u16", unit = "px/256", note = "rms of where the landmarks landed in those keyframes less where they should have" },
+  { name = "after", type = "u16", unit = "px/256" },
+  { name = "moved", type = "u16", unit = "0.1 mm", note = "the furthest a keyframe went" },
+  { name = "turned", type = "i16", unit = "0.01 deg", note = "the newest keyframe's turn" },
 ]
 
 [structs.rec_play_start]       # 10 B: PLAY_START
