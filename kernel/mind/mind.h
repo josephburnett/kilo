@@ -191,6 +191,8 @@ class Mind final : public LinkListener,
   behaviour::Runner& runner() { return runner_; }
   power::Sleep& sleep() { return sleep_; }
   bool behaviour_active() const { return behaviour_on_ && !runner_.stopped(); }
+  // The behaviour runs in the exploring mode's setting (C7), not the random mode's (A5).
+  bool exploring() const { return behaviour_active() && runner_.context().exploring; }
   bool poweroff_requested() const { return runner_.poweroff_requested(); }
   // A laptop's controller sent REBOOT (and has its OK): restart the platform.
   bool reboot_requested() const { return host_.reboot_requested(); }
@@ -320,6 +322,13 @@ class Mind final : public LinkListener,
     void snapshot(behaviour::Snapshot& out) override;
     bool posture(const char* name, int8_t balance) override;
     bool look(double pan, double tilt) override;
+    const state::Around* around() override { return m_.kilo_.around->here.any ? m_.kilo_.around : nullptr; }
+    uint8_t walk(bool turn, bool left, double mm_s) override;
+    void walk_stop() override;
+    bool walking() override { return m_.kilo_.now.owner.walking(); }
+    bool standing() override;
+    bool free() override;
+    void acted(const kilo_rec_act_t& a) override { m_.recorder_.typed(KILO_WALK_RECORD_ACT, &a, sizeof a); }
     uint32_t play(const char* trick) override;
     behaviour::Status play_status(uint32_t handle) override;
     void play_cancel(uint32_t handle) override;
@@ -341,8 +350,10 @@ class Mind final : public LinkListener,
   class RunnerHook final : public remote::BehaviourHook {
    public:
     explicit RunnerHook(Mind& m) : m_(m) {}
-    bool start(request::Asker who, const char** what) override;
+    bool start(request::Asker who, bool exploring, const char** what) override;
     void stop() override;
+    bool exploring() override { return m_.exploring(); }
+    bool look_about(const char** what) override;
     bool trick(const char** what) override;
     const char* trick_refused(uint8_t* reason) override;
 
@@ -433,6 +444,7 @@ class Mind final : public LinkListener,
   bool forward_key(const remote::Key& key) const;
   double head_held(int field) const;  // the SET_HEAD goal's pan (2) or tilt (4) in degrees, 0 when not held
   void startle();
+  void explore(bool on);  // the behaviour's setting: the exploring mode's, or the random mode's
   void behaviour_mode(uint8_t asker = state::kNobody);  // the behaviour runner began (who asked) or stopped: told to the request path
   void stats(uint64_t now);
   void lap(const char* what);  // the part of the pass called `what` ends now (watch_)

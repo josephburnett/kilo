@@ -756,7 +756,7 @@ flash_baud = 115200            # optiboot's UART rate (the link's is link.baud)
 update_max_image = 4194304     # B: the largest mind kernel UPDATE_BEGIN.image_size may give (the Circle kernel's buffer, 4 MB)
 update_chunk_max = 200         # UPDATE_DATA data bytes per frame (as FLASH_DATA)
 update_marker = "KILO-MIND-KERNEL-1"  # must be in an image UPDATE_COMMIT installs unless FORCE: the mind kernel embeds it (kernel/src/kernel.cpp), no other file does
-walk_format = 36               # WALK_DATA's bytes: flight-recorder blocks (record_block_header + records); 3: the typed records (walk_record PLAY_BEGIN..) beside the text ones; 4: REQUEST; 5: the battery's (BATTERY); 6: the posture's and the activity's (POSTURE in place of STATE, ACTIVITY); 7: the wish (WANT), a key's REPLACED, a stop's REPLACED; 8: the camera's (CAMERA); 9: the camera's frames and pictures, the stages' timing, what was shed (FRAME .. RAW, long records); 10: the watch's streams (EXPECTED, RESIDUAL, JUDGED in place of WATCH; VERDICT in place of PLAY_VERDICT), the loop's stages' times (TIMES); 11: what the state estimate was told (PRIOR), the picture's own motion (MOTION, BLOCKS); 12: what the watch was given (PATH, WAY, the hold in EXPECTED), its fitted growth in RESIDUAL; 13: nothing decided is said in words only (START, TRICK_CHOICE .. FLASH; no MARK is written); 14: a REQUEST for the end of what had the body (RELEASE) and for the self-measurement, a walk's id, the holders FROZEN and MAINTENANCE; 15: a rise that did not come (NOT_UP in JUDGED); 16: what the recorded plays say of a move (VERDICT limit); 17: whether something comes at him, or his own motion hides it (APPROACH); 18: whose body it is (START body), a get-up of his own refused because nobody has moved him yet (LEFT_LYING); 19: how still he is and how far off what is ahead of him is (STILL, RANGE), how the camera exposes and what its receiver counts (EXPOSURE, CAMERA_COUNTERS); 20: what the arbiter is told (TURN), how far the attitude is from the posture's own (POSTURE_ERROR); 21: his sources held against each other (BOARD_CLOCK .. SIGHT_RESIDUAL); 22: what he perceives and when the mind has the percepts look away (PERCEPT, OWN_MOVE), what kept a thing from the card (CARD), which ways between postures tip him (WAY_TIPS), a play faster than the balance follows (TOO_FAST), what the board was asked at its start and did not give (BOARD_ASK), and each reason a flash, a self-measurement and a key was refused or ended by (flash_error JSON_SYNTAX .., measure_end REPLACED .., key_reason NOT_DOWN ..); 23: the walk's loops (WALK_ASK, SWAY, LEAN, HEADING, GYRO_OFFSET), a walk's EXPECTED with the sway of both axes, no WALK_ERROR (LEAN and RESIDUAL have it); 24: the pack as the mind holds it, without a copy of the board's words (PACK_STATE in place of BATTERY), and against the model (PACK_EXPECTED, PACK_RESIDUAL), what a move it refused needed (PACK_REFUSAL), its fall over each stretch awake or asleep (PACK_STRETCH); 25: the board's protocol 3.8 (every motion sample of a tick in IMU_RAW, BOARD_TIMES, POSE_REACHED, the flags SETTLING and DOWN); 26: what the model says of a move before it plays (FORESEE, FORESEEN), what the one check finds of it (CHECK) and where a stop would take him (STOP_WAYS); 27: what touches him against what the model has (TOUCH_EXPECTED, TOUCH_RESIDUAL), what the board says of him being down (BOARD_DOWN), a reading compared beside a newer one (EXPECTED flag ASIDE), what sight did not get (SHED SIGHT), no tilt of the head in PRIOR; 28: what was asked of the makers and what they made (MAKE, MADE); 29: whether and how the attitude came to be believed after a start (SETTLED); 30: a fall that is why he moves (TOUCH_EXPECTED flag FALL), every reading judged (no EXPECTED flag ASIDE), what comes at him by the measured bound (APPROACH hourly), why a move could not be made as a code (MADE why_not); 31: an attitude nobody saw confirmed, and a motion sensor that failed (SETTLED UNSEEN, FAULT), what that stops and refuses (stop_cause, key_reason NO_SENSOR), and how long the board heard nothing of the mind (SILENCE); 32: a board flash or a kernel update that began or was refused, and why (CHANGE); 33: a move whose name is no move's (CHECK found NO_DESIGN), and in CHECK and VERDICT a stop by the watch counted with the falls, from the posture he began in; 34: that he came down hard (HARD_LANDING), a stop's keys from where he is then (PLAY_STOP), and STOP_WAYS of the way a stop really takes, from half way along the frames too; 35: how a move is expected to end (CHECK expects), which refuses nothing, and he is down by the board's word (BOARD_DOWN); 36: sight's working picture, points and tracks (HALF, POINTS, TRACKS with what each track looks like, TRACKS_RESIDUAL), a sight session and sight in use (SIGHT_SESSION, SIGHT_USE, and their REQUEST), where he is and the map (WHERE .. MAP_ADJUSTED, MOVING), the map's file on the card (MAP_FILE), what the estimator's core did not get (SHED MAP); bump on any change
+walk_format = 37               # WALK_DATA's bytes: flight-recorder blocks (record_block_header + records); 3: the typed records (walk_record PLAY_BEGIN..) beside the text ones; 4: REQUEST; 5: the battery's (BATTERY); 6: the posture's and the activity's (POSTURE in place of STATE, ACTIVITY); 7: the wish (WANT), a key's REPLACED, a stop's REPLACED; 8: the camera's (CAMERA); 9: the camera's frames and pictures, the stages' timing, what was shed (FRAME .. RAW, long records); 10: the watch's streams (EXPECTED, RESIDUAL, JUDGED in place of WATCH; VERDICT in place of PLAY_VERDICT), the loop's stages' times (TIMES); 11: what the state estimate was told (PRIOR), the picture's own motion (MOTION, BLOCKS); 12: what the watch was given (PATH, WAY, the hold in EXPECTED), its fitted growth in RESIDUAL; 13: nothing decided is said in words only (START, TRICK_CHOICE .. FLASH; no MARK is written); 14: a REQUEST for the end of what had the body (RELEASE) and for the self-measurement, a walk's id, the holders FROZEN and MAINTENANCE; 15: a rise that did not come (NOT_UP in JUDGED); 16: what the recorded plays say of a move (VERDICT limit); 17: whether something comes at him, or his own motion hides it (APPROACH); 18: whose body it is (START body), a get-up of his own refused because nobody has moved him yet (LEFT_LYING); 19: how still he is and how far off what is ahead of him is (STILL, RANGE), how the camera exposes and what its receiver counts (EXPOSURE, CAMERA_COUNTERS); 20: what the arbiter is told (TURN), how far the attitude is from the posture's own (POSTURE_ERROR); 21: his sources held against each other (BOARD_CLOCK .. SIGHT_RESIDUAL); 22: what he perceives and when the mind has the percepts look away (PERCEPT, OWN_MOVE), what kept a thing from the card (CARD), which ways between postures tip him (WAY_TIPS), a play faster than the balance follows (TOO_FAST), what the board was asked at its start and did not give (BOARD_ASK), and each reason a flash, a self-measurement and a key was refused or ended by (flash_error JSON_SYNTAX .., measure_end REPLACED .., key_reason NOT_DOWN ..); 23: the walk's loops (WALK_ASK, SWAY, LEAN, HEADING, GYRO_OFFSET), a walk's EXPECTED with the sway of both axes, no WALK_ERROR (LEAN and RESIDUAL have it); 24: the pack as the mind holds it, without a copy of the board's words (PACK_STATE in place of BATTERY), and against the model (PACK_EXPECTED, PACK_RESIDUAL), what a move it refused needed (PACK_REFUSAL), its fall over each stretch awake or asleep (PACK_STRETCH); 25: the board's protocol 3.8 (every motion sample of a tick in IMU_RAW, BOARD_TIMES, POSE_REACHED, the flags SETTLING and DOWN); 26: what the model says of a move before it plays (FORESEE, FORESEEN), what the one check finds of it (CHECK) and where a stop would take him (STOP_WAYS); 27: what touches him against what the model has (TOUCH_EXPECTED, TOUCH_RESIDUAL), what the board says of him being down (BOARD_DOWN), a reading compared beside a newer one (EXPECTED flag ASIDE), what sight did not get (SHED SIGHT), no tilt of the head in PRIOR; 28: what was asked of the makers and what they made (MAKE, MADE); 29: whether and how the attitude came to be believed after a start (SETTLED); 30: a fall that is why he moves (TOUCH_EXPECTED flag FALL), every reading judged (no EXPECTED flag ASIDE), what comes at him by the measured bound (APPROACH hourly), why a move could not be made as a code (MADE why_not); 31: an attitude nobody saw confirmed, and a motion sensor that failed (SETTLED UNSEEN, FAULT), what that stops and refuses (stop_cause, key_reason NO_SENSOR), and how long the board heard nothing of the mind (SILENCE); 32: a board flash or a kernel update that began or was refused, and why (CHANGE); 33: a move whose name is no move's (CHECK found NO_DESIGN), and in CHECK and VERDICT a stop by the watch counted with the falls, from the posture he began in; 34: that he came down hard (HARD_LANDING), a stop's keys from where he is then (PLAY_STOP), and STOP_WAYS of the way a stop really takes, from half way along the frames too; 35: how a move is expected to end (CHECK expects), which refuses nothing, and he is down by the board's word (BOARD_DOWN); 36: sight's working picture, points and tracks (HALF, POINTS, TRACKS with what each track looks like, TRACKS_RESIDUAL), a sight session and sight in use (SIGHT_SESSION, SIGHT_USE, and their REQUEST), where he is and the map (WHERE .. MAP_ADJUSTED, MOVING), the map's file on the card (MAP_FILE), what the estimator's core did not get (SHED MAP); 37: the grid of the floor (GRID_AT, GRID_CELLS) and the distance sensor against it (RANGE_GRID_RESIDUAL), what he would best do next to know more and how each such act came out (ACT_CHOICE, ACT), a look as a request (REQUEST what HEAD), no freeze (C7 puts him into the exploring mode: the holder FROZEN and the reason FROZEN are of older recordings); bump on any change
 walk_text_max = 120            # WALK_INFO text bytes
 walk_chunk_max = 200           # WALK_DATA data bytes per frame
 camera_chunk_max = 230         # CAMERA_DATA data bytes per frame: whole groups of 4 pixels (5 bytes) of GBRG10P
@@ -1026,6 +1026,11 @@ FOUND = 207                    # rec_found: he found himself again by a keyframe
 MOVING = 209                   # rec_moving: a track set aside: it lands where no motion of his own puts its landmark, so it moves by itself, or was matched wrongly
 MAP_ADJUSTED = 208             # rec_map_adjusted: the last keyframes and their landmarks adjusted together: what it left, and how far it moved them
 MAP_FILE = 210                 # rec_map_file: the map and its file on the card: loaded at the start, set aside, saved, cleared
+GRID_AT = 211                  # rec_grid_at: the grid of the floor began, moved with him, was let go or came with the card's map: where its corner is
+GRID_CELLS = 212               # rec_grid_cells: the cells of the grid that are now something else than last said: free, blocked, a floor that ends, unknown; floor he may walk on
+RANGE_GRID_RESIDUAL = 213      # rec_range_grid_residual: the distance sensor's reading less what the grid had along its beam
+ACT_CHOICE = 214               # rec_act_choice: what he would best do next to know more of what is around him, with what each kind of act is expected to give
+ACT = 215                      # rec_act: the exploring mode began or ended, an act of it began, or ended: how, and what it gave against what was expected
 SETTLED = 225                  # rec_settled: the wait for the attitude after a start of the motion sensor began, or is over, and how; or the sensor has failed
 SILENCE = 230                  # rec_silence: the board heard nothing of the mind for longer than it waits before it stops him
 CHANGE = 245                   # rec_change: the laptop asked for the board to be flashed or for a new kernel on the card: it began, or why not
@@ -1301,14 +1306,14 @@ LAPTOP = 2                     # a laptop client holds the body
 DISTANCE_GUARD = 3             # a forward key while the distance guard holds
 BATTERY = 4                    # the battery's rule for this move
 USB_POWER = 5                  # on USB power (no battery)
-FROZEN = 6                     # C7 froze Kilo: only B6 or A7 act
+FROZEN = 6                     # (recordings before format 37) C7 froze Kilo: only B6 or A7 act
 FALLEN = 7                     # a move off his feet while he lies on a side or his back
 MODEL = 8                      # the model refused the move (tipping, servo load) or it could not be made
 NO_BODY = 9                    # no TELEMETRY from the body, or no link
 WALK = 10                      # the walk could not start or change
 HELD = 11                      # another move has the body and this asker does not take it from it (detail: which)
 REPLACED = 12                  # RELEASE: another request took the body
-STOPPED = 13                   # RELEASE: stopped as asked (B6, C7, the guard)
+STOPPED = 13                   # RELEASE: stopped as asked (B6, A7, the guard); the lie-down A7 stopped in maintenance
 BOARD = 14                     # RELEASE: the board ended it (its reflex, a posture, a restart, an epoch bump); a play or a walk refused: it has just started, and his attitude is not to be believed yet (SETTLED)
 MAINTENANCE = 15               # Kilo is in maintenance: nothing may move him
 LEFT_LYING = 16                # the get-up he starts by himself: nobody has moved him since the start (older builds: or since maintenance ended)
@@ -1363,7 +1368,7 @@ MAKING = 5                     # the move made from the model
 STARTED = 6                    # the move plays (or the posture move began): the wish is done
 REFUSED = 7                    # a step on the way was refused or failed (reason): dropped, the refused signal
 REPLACED = 8                   # a newer key replaced it before it started
-CLEARED = 9                    # C7 cleared it
+CLEARED = 9                    # A7 stopped him on his way down in maintenance (before format 37: C7 cleared it)
 
 [enums.request_asker]          # rec_request.asker: who asked the request path for a move
 KEY = 0                        # a remote key (kernel/mind/remote/remote.h)
@@ -1386,6 +1391,7 @@ RELEASE = 4                    # what had the body has it no more (asker: whose 
 MEASURE = 5                    # the self-measurement
 SIGHT = 6                      # a sight session: every working picture is recorded for a while; nothing moves him
 SIGHT_USE = 7                  # sight put to use by a mode, or no longer: pictures are recorded while it is; nothing moves him
+HEAD = 8                       # a look: the head held at a pan and a tilt (SET_HEAD); his legs are nobody's for it
 
 [enums.sight_session_event]    # rec_sight_session.event
 BEGAN = 0
@@ -1474,7 +1480,7 @@ ASLEEP = 13
 LIMP = 14
 STREAM = 15
 POSTURE_CHECK = 16
-FROZEN = 17                    # C7's hold, nothing moving him. No flag of its own: a standing mode is told by the holder alone
+FROZEN = 17                    # (recordings before format 37) C7's hold, nothing moving him. No flag of its own
 MAINTENANCE = 18               # maintenance (the laptop's MAINTENANCE): the holder for as long as it lasts, whatever else flags say; no flag of its own. Readers leave these spans out of what they learn
 
 [flags.activity_flags]         # now_activity.flags: everything that has the body, in the order of enum activity (bit n: activity n + 1)
@@ -1520,6 +1526,48 @@ UNEXPLAINED = 0                # the map has nothing in the beam: the reading is
 FLOOR = 1                      # the beam looks at the floor: not held against the map
 USED = 2                       # the reading set the map's size
 GATED = 3                      # further off the map than the two can be apart: something the map does not hold
+
+[enums.grid_event]             # rec_grid_at.event (kernel/mind/map/grid.h)
+BEGAN = 0                      # a grid begins about where he stands, every cell unknown
+MOVED = 1                      # he came near its edge: it is moved by whole cells, and what left it is forgotten
+CLEARED = 2                    # he was asked to forget the map: the grid with it
+FROM_FILE = 3                  # he found himself in the card's map: its grid is his now, and the one of the piece he made meanwhile is let go
+LET_GO = 4                     # he found himself in the card's map, which has no grid: the one of the piece he made meanwhile is let go
+
+[enums.floor]                  # what a cell of the grid is (kernel/mind/state/around.h Floor)
+UNKNOWN = 0                    # nothing has said, or what was said is too old
+FREE = 1                       # nothing stands there
+BLOCKED = 2                    # something stands there
+DROP = 3                       # the floor was not heard where the beam should have met it: it may end there
+
+[flags.range_grid_flags]       # rec_range_grid_residual.flags
+ECHO = 0                       # the sensor heard something
+FLOOR = 1                      # ... the floor, where the beam should meet it
+EXPECTED = 2                   # the grid had a blocked cell along the beam within the sensor's reach
+NO_FLOOR = 3                   # the beam looks at the floor within its reach and the floor did not answer
+
+[enums.act]                    # rec_act_choice.act, rec_act.act (kernel/mind/map/choose.h)
+NONE = 0                       # nothing is worth its cost now
+LOOK = 1                       # turn the head: cells and bearings not seen from here (pan, tilt)
+TURN = 2                       # turn on the spot: what the head cannot reach from here (turn)
+WALK = 3                       # walk to the border of the floor he knows (x, y), through floor he may walk on
+PASS = 4                       # a short walk aside (x, y): things whose distance is poorly known show it as he passes
+FIND = 5                       # he is lost: look to where the map has most to know himself by (pan, tilt)
+
+[flags.act_flags]              # rec_act_choice.flags
+LOST = 0                       # he does not know where he is in the map
+NO_GRID = 1                    # there is no grid yet
+
+[enums.act_event]              # rec_act.event (kernel/mind/behaviour/explore.h)
+MODE_ON = 0                    # the exploring mode began (C7)
+MODE_OFF = 1                   # ... ended (a key, the laptop, his motion sensor)
+BEGAN = 2                      # an act chosen is asked for
+DONE = 3                       # it ended as meant: gained says what it gave
+REFUSED = 4                    # the request path refused it (reason)
+STOPPED = 5                    # what it asked for was ended by another (the guard, the watch)
+TIMEOUT = 6                    # it did not come to its end in the time it should take
+UNSAFE = 7                     # the floor ahead is no longer floor he may walk on, or he no longer knows where he is: the walk is stopped
+ASKED = 8                      # C7 again: a look around now, whatever it is expected to give
 
 [flags.map_item_flags]         # rec_keyframe.flags, rec_landmark.flags
 NEW = 0                        # taken, or placed
@@ -2668,6 +2716,77 @@ fields = [
   { name = "landmarks", type = "u16" },
   { name = "bytes", type = "u32", note = "the file's length" },
   { name = "crc", type = "u32", note = "the CRC-32 its header gives: which map it is" },
+]
+
+[structs.rec_grid_at]          # 15 B: GRID_AT
+record = "GRID_AT"
+texts = []
+fields = [
+  { name = "frame", type = "u32" },
+  { name = "x0", type = "i32", unit = "mm", note = "the corner of cell 0, 0, the least in x and y, in the map's own mm (his steps: WHERE's less the map's size)" },
+  { name = "y0", type = "i32", unit = "mm" },
+  { name = "cell", type = "u16", unit = "0.1 mm", note = "a cell's side" },
+  { name = "event", type = "u8", enum = "grid_event" },
+]
+
+[structs.rec_grid_cells]       # 38 B: GRID_CELLS, up to 11 cells a record, a few records a picture
+record = "GRID_CELLS"
+texts = []
+fields = [
+  { name = "frame", type = "u32" },
+  { name = "n", type = "u8", note = "cells in it" },
+  { name = "cells", type = "u8", count = 33, note = "each three bytes: i (along x), j (along y), and what it is now: bits 0-1 enum floor, bit 2 floor he may walk on, bits 3-7 how sure (0 to 31)" },
+]
+
+[structs.rec_range_grid_residual]  # 13 B: RANGE_GRID_RESIDUAL, each picture with a new reading of the distance sensor while he knows where he is
+record = "RANGE_GRID_RESIDUAL"
+texts = []
+fields = [
+  { name = "frame", type = "u32" },
+  { name = "range", type = "u16", unit = "mm", note = "the reading; 0: no echo" },
+  { name = "grid", type = "u16", unit = "mm", note = "the first blocked cell along the beam as the grid had it before this reading, along the beam; 0: none within reach" },
+  { name = "off", type = "i16", unit = "mm", note = "the reading less that, when both are there" },
+  { name = "floor", type = "u16", unit = "mm", note = "from where on a reading is the floor's at this tilt; 0: no floor in the beam" },
+  { name = "flags", type = "u8", flags = "range_grid_flags" },
+]
+
+[structs.rec_act_choice]       # 38 B: ACT_CHOICE, when what is best changes
+record = "ACT_CHOICE"
+texts = []
+fields = [
+  { name = "frame", type = "u32" },
+  { name = "serial", type = "u16", note = "counts on with each choice" },
+  { name = "act", type = "u8", enum = "act" },
+  { name = "flags", type = "u8", flags = "act_flags" },
+  { name = "pan", type = "i8", unit = "deg", note = "LOOK, FIND: where the head goes" },
+  { name = "tilt", type = "i8", unit = "deg" },
+  { name = "turn", type = "i16", unit = "0.1 deg", note = "TURN: how far, + left; WALK, PASS: the turn before the walk" },
+  { name = "x", type = "i16", unit = "mm", note = "WALK, PASS: where to, in the world (WHERE's)" },
+  { name = "y", type = "i16", unit = "mm" },
+  { name = "gain", type = "u16", unit = "0.1", note = "what the act is expected to give: cells' worth of what he does not know" },
+  { name = "cost", type = "u16", unit = "0.01 s", note = "how long it should take" },
+  { name = "known", type = "u16", note = "cells of the grid that are free, blocked or an end of the floor now" },
+  { name = "walkable", type = "u16", note = "cells he may walk on" },
+  { name = "placed", type = "u16", note = "landmarks placed" },
+  { name = "weak", type = "u8", note = "landmarks he follows whose distance is not known yet" },
+  { name = "score", type = "u16", count = 5, unit = "0.01 /s", note = "the best gain a second of each kind of act: LOOK, TURN, WALK, PASS, FIND; 0: none to choose" },
+]
+
+[structs.rec_act]              # 18 B: ACT
+record = "ACT"
+texts = []
+fields = [
+  { name = "serial", type = "u16", note = "the choice it carries out (rec_act_choice.serial); 0: none" },
+  { name = "act", type = "u8", enum = "act" },
+  { name = "event", type = "u8", enum = "act_event" },
+  { name = "reason", type = "u8", enum = "key_reason", note = "REFUSED: the request path's reason" },
+  { name = "took", type = "u16", unit = "0.01 s", note = "from BEGAN" },
+  { name = "expected", type = "u16", unit = "0.1", note = "the gain the choice gave it" },
+  { name = "known_before", type = "u16", note = "cells known and landmarks placed as it began ..." },
+  { name = "placed_before", type = "u16" },
+  { name = "known", type = "u16", note = "... and at the first picture after it ended" },
+  { name = "placed", type = "u16" },
+  { name = "off", type = "i16", unit = "0.1", note = "DONE: what it gave (cells and landmarks more) less what was expected" },
 ]
 
 [structs.rec_moving]           # 15 B: MOVING, when a track is set aside; TRACKS says where it goes from then on
@@ -4068,6 +4187,9 @@ fields = [
   { name = "saved_bytes", type = "u32", note = "the file last put on the card in this boot; 0: none yet" },
   { name = "saves", type = "u16", note = "times it was saved in this boot" },
   { name = "failed", type = "u16", note = "... and times the card did not take it" },
+  { name = "known", type = "u16", note = "cells of the grid of the floor that are free, blocked or an end of the floor now" },
+  { name = "walkable", type = "u16", note = "... and those he may walk on" },
+  { name = "cell", type = "u16", unit = "mm", note = "a cell's side" },
 ]
 
 [[host_messages]]

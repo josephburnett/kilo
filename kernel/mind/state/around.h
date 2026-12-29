@@ -15,6 +15,7 @@
 #ifndef KILO_MIND_STATE_AROUND_H
 #define KILO_MIND_STATE_AROUND_H
 #include <stdint.h>
+#include "proto/kilo_protocol.h"
 
 namespace kilo {
 namespace state {
@@ -49,22 +50,53 @@ struct Landmarks {
   Landmark of[kMost];
 };
 
-// The floor around him in square cells.
+// The floor around him in square cells (map/grid.h keeps it). A cell holds steps of evidence, which fall back towards
+// unknown with time, and what that makes it now.
 enum class Floor : uint8_t {
-  UNKNOWN = 0,                 // nothing has said
-  FREE = 1,                    // floor with nothing on it
-  BLOCKED = 2,                 // something stands there
-  DROP = 3,                    // the floor ends there and nothing stands on it: an edge
+  UNKNOWN = KILO_FLOOR_UNKNOWN,  // nothing has said, or what was said is too old
+  FREE = KILO_FLOOR_FREE,        // nothing stands there
+  BLOCKED = KILO_FLOOR_BLOCKED,  // something stands there
+  DROP = KILO_FLOOR_DROP,        // the floor did not answer where the beam should have met it: it may end there
 };
 struct Cell {
-  Floor is = Floor::UNKNOWN;
-  uint8_t sure = 0;            // %
+  enum : uint8_t { kIs = 0x03, kFloor = 0x04, kNoFloor = 0x08, kSaid = 0x70 };
+  int8_t odds = 0;             // steps: + something stands there (kNoFloor: the floor ends there), - nothing does
+  uint8_t bits = 0;            // kIs: what it is (Floor); kFloor: floor he has stood on, heard or seen marks on; kSaid: as last recorded
+  Floor is() const { return (Floor)(bits & kIs); }
+  // Floor he may walk on: nothing stands there, and something has said that there is floor.
+  bool walkable() const { return (bits & (kIs | kFloor)) == ((uint8_t)Floor::FREE | kFloor); }
+  int sure() const { return odds < 0 ? -odds : odds; }  // steps, of [loops.grid] sure_most
 };
 struct Grid {
   static constexpr int kSide = 128;
   double cell_mm = 0;          // a cell's side; 0: there is no grid yet
-  double x0 = 0, y0 = 0;       // the world's place of the corner of cell [0][0] that is least in x and y
+  double x0 = 0, y0 = 0;       // where the corner of cell [0][0] that is least in x and y lies
+  // The grid lies in the map's own mm (his steps); `mm` is how long one of those is. Here and the landmarks are in real mm.
+  double mm = 1;
+  uint16_t known = 0;          // cells that are free, blocked or an end of the floor
+  uint16_t walkable = 0;       // cells he may walk on
   Cell at[kSide][kSide];       // [i][j]: from x0 + i and y0 + j cells on, a cell long
+  // The cell a place of the world (real mm) lies in. False: outside the grid, or there is none.
+  bool cell_of(double x, double y, int* i, int* j) const {
+    if (!(cell_mm > 0)) return false;
+    const double a = (x / mm - x0) / cell_mm, b = (y / mm - y0) / cell_mm;
+    if (!(a >= 0 && b >= 0 && a < kSide && b < kSide)) return false;
+    *i = (int)a, *j = (int)b;
+    return true;
+  }
+};
+
+// What he would best do next to know more of what is around him (map/choose.h): for the mode that explores to ask for.
+struct Choice {
+  uint16_t serial = 0;         // counts on with each; 0: none yet
+  uint8_t act = KILO_ACT_NONE; // enum act
+  bool lost = false;           // chosen while he did not know where he is
+  uint32_t frame = 0;          // the picture it was chosen at
+  float pan = 0, tilt = 0;     // LOOK, FIND: degrees
+  float turn = 0;              // TURN: degrees, + left; WALK, PASS: the turn to face the target, as he then stood
+  float x = 0, y = 0;          // WALK, PASS: where to (mm, the world's)
+  float gain = 0, cost_s = 0;  // what it is expected to give (cells' worth), and how long it should take
+  uint16_t placed = 0;         // landmarks placed then
 };
 
 // What landmarks that stand and move together are: one thing.
@@ -90,6 +122,7 @@ struct Around {
   Landmarks landmarks;
   Grid grid;
   Things things;
+  Choice choice;
 };
 
 // Before the estimator has said anything.

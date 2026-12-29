@@ -6,7 +6,7 @@
 // to right, rows 1-7 bottom to top (B7 is the top middle). The map
 // (remote.h says what each key does):
 //
-//   A7 0xA2 sleep (rest)      B7 0x62 faster            C7 0xE2 freeze
+//   A7 0xA2 sleep (rest)      B7 0x62 faster            C7 0xE2 explore
 //   A6 0x22 turn left / steer B6 0x02 stand and stop    C6 0xC2 turn right / steer
 //   A5 0xE0 behaviour         B5 0xA8 slower            C5 0x90 calibration posture
 //   A4 0x68 trot              B4 0x98 crawl             C4 0xB0 walk
@@ -43,14 +43,14 @@ namespace remote {
 
 constexpr uint16_t kRepeat = 0x100;
 
-enum class Kind : uint8_t { Ignore, Posture, Gait, Speed, Turn, Freeze, Behaviour, Trick, Righting };
+enum class Kind : uint8_t { Ignore, Posture, Gait, Speed, Turn, Behaviour, Trick, Righting };
 
 struct Key {
   uint8_t command;     // NEC command byte
   const char* grid;    // "B7"
   const char* legacy;  // what the legacy firmware did with it
   Kind kind;           // what the mind does
-  const char* name;    // the posture, the gait pattern, the turn ("left"), "faster" / "slower", or the trick
+  const char* name;    // the posture, the gait pattern, the turn ("left"), "faster" / "slower", the trick, or the behaviour's setting ("": the random mode; "explore")
   const char* label;   // what the key does, for the log ("stand", "faster", "none")
 };
 

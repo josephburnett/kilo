@@ -50,7 +50,9 @@ class Range {
   // Where the beam meets the floor when it is tilted down_deg below level: 0 when it does not (sensor
   // ultrasonic_floor_tilt_deg or less); readings from the return on are the floor (the sensor
   // ultrasonic_height_mm above it standing).
-  double floor_from(double tilt_down_deg) const;
+  double floor_from(double tilt_down_deg) const { return floor_from(n_, sensor_, tilt_down_deg, sensor_.ultrasonic_height_mm); }
+  // ... with the sensor height_mm above the floor (the grid's: his head as he holds it now).
+  static double floor_from(const ModelNumbers::Loops::Range& n, const ModelNumbers::Model::Sensor& sensor, double tilt_down_deg, double height_mm);
   // One TELEMETRY: from where on a reading of the sensor is the floor (0: no floor in view; < 0: every reading), and
   // the room a forward walk needs now. t in seconds.
   void feed(double t, const kilo_telemetry_t& m, double floor_mm, double ahead_mm);

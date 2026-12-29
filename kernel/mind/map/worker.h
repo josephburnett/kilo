@@ -1,7 +1,7 @@
 // map: the worker that works out where he is (stream/worker.h, on core 3): the back half of sight (docs/how-it-works.md, "Sight, the
 // map and where he is"). Sight's core hands it each picture's tracks (vision/tracks.h), the loop what it hears of the body
-// and says to it; it runs the estimator's stages on them (picture(): where_now, then map_adjust when a keyframe was taken or he
-// is lost), and what they make goes two ways: their records by its notes, as every worker's, which record() puts into the
+// and says to it; it runs the estimator's stages on them (picture(): where_now, the grid of the floor, map_adjust when a keyframe was
+// taken or he is lost, and last what he would best do next, which so gives way first), and what they make goes two ways: their records by its notes, as every worker's, which record() puts into the
 // recorder; and what is around him to the loop (around()), which everything above reads.
 //
 // The order is the same on Kilo and over a recording. A picture's stages run once the body's streams have come as far as the
@@ -58,6 +58,7 @@ class Worker : public stream::Worker {
   // The map as the last picture left it, in numbers (they may be a picture old).
   struct Holds {
     uint16_t keys = 0, landmarks = 0;
+    uint16_t known = 0, walkable = 0;  // cells of the grid: free, blocked or an end of the floor; floor he may walk on
     bool begun = false, lost = false, adrift = false;
   };
   Holds holds() const;
@@ -78,6 +79,8 @@ class Worker : public stream::Worker {
  public:
   // The estimate as the last picture left it: for the tests and the laptop, which run this worker by themselves.
   const Estimate& estimate() const { return estimate_; }
+  const Gridded& gridded() const { return gridded_; }
+  const Chosen& chosen() const { return chosen_; }
 
  private:
   bool work(bool closed) override;
@@ -87,6 +90,9 @@ class Worker : public stream::Worker {
   Estimate estimate_;
   Adjusted adjusted_;
   AdjustWork adjust_work_;
+  Gridded gridded_;
+  Chosen chosen_;
+  ChooseWork choose_work_;
   stream::Channel<Seen, 8> seen_;  // half a second of pictures
   uint32_t lost_ = 0, lost_said_ = 0;
   // the map's file: read into before the start, packed into after it
@@ -95,7 +101,7 @@ class Worker : public stream::Worker {
   uint8_t began_ = 0xFF;
   bool begun_ = false, changed_ = false;  // the worker's own: begin() was taken in; the map is not as it was packed last
   uint64_t packed_us_ = 0;
-  uint32_t holds_ = 0;  // Holds, in one word
+  uint32_t holds_ = 0, cells_ = 0;  // Holds, in two words
 };
 
 }  // namespace map

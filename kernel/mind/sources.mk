@@ -92,6 +92,7 @@ MIND_SRCS += \
 	mind/behaviour/library.cpp \
 	mind/behaviour/runner.cpp \
 	mind/behaviour/alive.cpp \
+	mind/behaviour/explore.cpp \
 	mind/guard/guard.cpp \
 	mind/remote/client.cpp \
 	mind/remote/keys.cpp \
@@ -129,6 +130,8 @@ MIND_SRCS += \
 	mind/map/estimate.cpp \
 	mind/map/adjust.cpp \
 	mind/map/stages.cpp \
+	mind/map/grid.cpp \
+	mind/map/choose.cpp \
 	mind/map/store.cpp
 
 # The flight recorder (record/): every frame, log line, walk and trick in RAM, the card saver (its saves run

@@ -84,8 +84,8 @@ void Alive::enter(intent::State v, double now) {
   held_ = v;
   entered_ = now;
   next_at_ = now + n_.settle_s + draw_from(rng_, n_.first_pause_s);
-  if (trick_at_ == 0 && pers_.alive_trick_every_s > 0)
-    trick_at_ = now + pers_.alive_trick_every_s * trick_rng_.uniform(n_.trick_every_spread[0], n_.trick_every_spread[1]);
+  if (trick_at_ == 0 && trick_every() > 0)
+    trick_at_ = now + trick_every() * trick_rng_.uniform(n_.trick_every_spread[0], n_.trick_every_spread[1]);
   if (v == intent::State::Standing) {
     logf(log_, LogLevel::Info, "alive: standing (%s)", mode_ == Mode::Random ? "the random mode" : "idle");
   } else if (v == intent::State::Sitting) {
@@ -247,7 +247,7 @@ bool Alive::play_trick(double now) {
     pending_at_ = now;
   }
   asked_playing_ = asked;
-  double every = pers_.alive_trick_every_s > 0 ? pers_.alive_trick_every_s : 0;
+  double every = trick_every() > 0 ? trick_every() : 0;
   bool standing = held_ == intent::State::Standing;
   const engine::Made* made = maker_.ready(ticket_);
   const tricks::Trick* t = made != nullptr ? made->trick : nullptr;

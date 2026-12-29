@@ -79,6 +79,14 @@ Request Request::seeing(Asker who, bool on) {
   return r;
 }
 
+Request Request::head(Asker who, double pan_deg, double tilt_deg) {
+  Request r;
+  r.who = who;
+  r.what = What::Head;
+  r.pan = pan_deg, r.tilt = tilt_deg;
+  return r;
+}
+
 Requests::Requests(SerialLink& link, engine::Walker& walker, tricks::TrickPlayer& player, const state::Reading& reading,
                    state::Want& want, state::Owner& owner, stream::Runner& loop, Log& log)
     : link_(link), player_(player), log_(log), walker_(walker), makers_(loop), maker_(player, makers_, &log), reading_(reading), want_(want), owner_(owner),
@@ -432,6 +440,7 @@ const char* Requests::name_of(const Request& r) const {
     case What::Measure: return "measure";
     case What::Sight: return r.on ? "session on" : "session off";
     case What::SightUse: return r.on ? "sight on" : "sight off";
+    case What::Head: return "look";
     case What::Release: break;
   }
   return "";
@@ -457,13 +466,25 @@ Answer Requests::look(const Request& r) {
   return a;
 }
 
+// A look moves his head and nothing else: no grant, and nobody's move is stopped for it. Who holds him by a mode keeps
+// his head too.
+Answer Requests::head(const Request& r) {
+  if (owner_.maintenance()) return refuse(KILO_KEY_REASON_MAINTENANCE, state::Owner::words(KILO_ACTIVITY_MAINTENANCE));
+  if (owner_.linkless()) return refuse(KILO_KEY_REASON_HELD, state::Owner::words(owner_.holder()));
+  if (owner_.laptop() && r.who != Asker::Laptop) return refuse(KILO_KEY_REASON_LAPTOP, state::Owner::words(KILO_ACTIVITY_LAPTOP));
+  if (!client_look(link_, r.pan, r.tilt)) return refuse(KILO_KEY_REASON_OTHER, "the link refused SET_HEAD");
+  Answer a;
+  a.accepted = true;
+  return a;
+}
+
 namespace {
 constexpr const char* kBoardHasHim = "his board lays him down on a low battery or a lost link, and he fell";
 }  // namespace
 
 Answer Requests::ask(const Request& r) {
   Answer a;
-  const state::Ruling by = r.what == What::Sight || r.what == What::SightUse ? state::Ruling() : ruled(r);
+  const state::Ruling by = r.what == What::Sight || r.what == What::SightUse || r.what == What::Head ? state::Ruling() : ruled(r);
   if (by.why != nullptr) a = refuse(by.reason, by.why);
   else if (board_has_him() && (r.what == What::Play || r.what == What::Walk)) a = refuse(KILO_KEY_REASON_BOARD, kBoardHasHim);
   else switch (r.what) {
@@ -474,6 +495,7 @@ Answer Requests::ask(const Request& r) {
     case What::Measure: a = start_measure(r); break;
     case What::Sight:
     case What::SightUse: a = look(r); break;
+    case What::Head: a = head(r); break;
     case What::Release: a = refuse(KILO_KEY_REASON_OTHER, "not something to ask for"); break;
   }
   record(r, a, name_of(r));

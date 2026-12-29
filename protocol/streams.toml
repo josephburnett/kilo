@@ -115,6 +115,8 @@ touch_residual = { code = "kernel/mind/perception/touch.cpp", doc = "how far he 
 percepts = { code = "kernel/mind/perception/percepts.cpp", doc = "what he feels and sees: near, coming at him, tilted, picked up, tapped, petted, startled, and when each is over", fn = "perception::percepts", id = 14, budget_us = 100, loop = true }
 where_now = { code = "kernel/mind/map/stages.cpp", doc = "where he is and the map: a picture's tracks held against the landmarks, carried on between pictures by his feet's push and the gyro", fn = "map::where_now", id = 15, other_core = true, budget_us = 6000 }
 map_adjust = { code = "kernel/mind/map/stages.cpp", doc = "the last keyframes and their landmarks adjusted together, and himself found again by a keyframe's looks: the slow side, which gives way first", fn = "map::map_adjust", work = "map::AdjustWork", id = 16, budget_us = 30000 }
+grid_now = { code = "kernel/mind/map/grid.cpp", doc = "the grid of the floor: what the distance sensor's beam, the landmarks and where he stands say of each cell, falling back to unknown with time; and the reading against what the grid had", fn = "map::grid_now", id = 36, budget_us = 3000 }
+act_choose = { code = "kernel/mind/map/choose.cpp", doc = "what he would best do next to know more: each look, turn and walk scored by what it is expected to show for the time it takes; it gives way first", fn = "map::act_choose", work = "map::ChooseWork", id = 37, budget_us = 8000 }
 
 # What else makes one stream of others: a chip's own program, or a part of a program that does more than that. No stage: the mechanism does
 # not run it, it has no budget and no time of its own, and a recording cannot be played through it by itself.
@@ -284,6 +286,11 @@ MOVING = { kind = "belief", from = "where_now", of = ["TRACKS", "FRAME", "IMU_RA
 FOUND = { kind = "belief", from = "where_now", of = ["TRACKS", "FRAME", "IMU_RAW", "PITCH", "ROLL", "DISTANCE", "POSE", "SET_HEAD", "SET_POSTURE", "MAP_ADJUSTED"], rec = "FOUND", hz = 0, slot = "map::Estimate", laptop = ["logs/sight.py", "logs/stages.py"] }
 MAP_ADJUSTED = { kind = "belief", from = "map_adjust", of = ["WHERE"], rec = "MAP_ADJUSTED", hz = 0, slot = "map::Adjusted", mind = ["mind/map/estimate.cpp"], laptop = ["logs/sight.py", "logs/stages.py"] }
 MAP_FILE = { kind = "command", from = "mind", rec = "MAP_FILE", hz = 0, live = true, laptop = ["logs/sight.py", "logs/stages.py"] }
+GRID_AT = { kind = "belief", from = "grid_now", of = ["WHERE"], rec = "GRID_AT", hz = 0, slot = "map::Gridded", mind = ["mind/map/choose.cpp"], laptop = ["logs/sight.py", "logs/stages.py"] }
+GRID_CELLS = { kind = "belief", from = "grid_now", of = ["WHERE"], rec = "GRID_CELLS", hz = 2, slot = "map::Gridded", mind = ["mind/map/choose.cpp", "mind/behaviour/explore.cpp"], laptop = ["logs/sight.py", "logs/stages.py"] }
+RANGE_GRID_RESIDUAL = { kind = "residual", from = "grid_now", of = ["WHERE"], rec = "RANGE_GRID_RESIDUAL", hz = 3, slot = "map::Gridded", laptop = ["logs/sight.py", "logs/stages.py"] }
+ACT_CHOICE = { kind = "prediction", from = "act_choose", of = ["WHERE", "GRID_CELLS"], rec = "ACT_CHOICE", hz = 0, slot = "map::Chosen", mind = ["mind/behaviour/explore.cpp"], laptop = ["logs/sight.py", "logs/stages.py"] }
+ACT = { kind = "residual", from = "mind", rec = "ACT", hz = 0, live = true, laptop = ["logs/sight.py"] }
 TIMING = { kind = "timing", from = "mind", rec = "TIMING", hz = 15, laptop = ["logs/events.py", "logs/pictures.py", "core/run_card.cpp"] }
 TIMES = { kind = "timing", from = "mind", rec = "TIMES", hz = 8, laptop = ["logs/stages.py", "core/run_card.cpp"] }
 SHED = { kind = "timing", from = "mind", rec = "SHED", hz = 0, laptop = ["logs/events.py", "logs/pictures.py", "core/run_card.cpp"] }

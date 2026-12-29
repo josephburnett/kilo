@@ -169,6 +169,7 @@ kilo_host_map_status_t Mind::map_asked(uint8_t mode) {
   }
   const map::Worker::Holds h = map_->holds();
   st.keys = h.keys, st.landmarks = h.landmarks;
+  st.known = h.known, st.walkable = h.walkable, st.cell = (uint16_t)kilo_.body.numbers.loops.grid.cell_mm;
   st.flags = (uint8_t)(KILO_MAP_STATUS_RUNS | (h.begun ? KILO_MAP_STATUS_BEGUN : 0) | (h.lost ? KILO_MAP_STATUS_LOST : 0) | (h.adrift ? KILO_MAP_STATUS_ADRIFT : 0));
   st.began = map_->began() != 0xFF ? map_->began() : (uint8_t)KILO_MAP_FILE_EVENT_NONE;
   st.saved_bytes = map_keeper_.saved_bytes_;
@@ -399,7 +400,9 @@ void Mind::poll() {
                                                                         : behaviour::Alive::Mode::Off;
     // what was asked and where the estimate has him; a posture move, the get-up, a walk or a key's action
     // (a trick being made, a walk being stopped ...) has the body: the layer waits
-    alive_.poll((double)clock_.now_us() / 1e6, mode, kilo_.now.owner.alive_waits(), calm, head_held(2),
+    // ... and so while an act of the exploring mode is under way (behaviour/explore.h): its pauses are the layer's
+    alive_.set_exploring(exploring());
+    alive_.poll((double)clock_.now_us() / 1e6, mode, kilo_.now.owner.alive_waits() || (exploring() && runner_.context().data.acting), calm, head_held(2),
                 head_held(4), kilo_.now.asked.now().posture, kilo_.now.sensed);
   }
   lap("the alive layer (a trick made)");
@@ -702,7 +705,7 @@ void Mind::signal_events() {
 // Maintenance, from the laptop: the mode first, so that nothing else is granted, then he is laid down as A7 lays him
 // down, whatever he was doing (a get-up under way ends first); light sleep's part takes the servos off once he lies
 // still (power/sleep.h). Down on a side or his back he is not got up for it: limp where he lies. Asked again while it
-// is on, he is laid down again (C7 stopped him on the way). It is kept nowhere but here: a restart ends it, and who
+// is on, he is laid down again (A7 stopped him on the way). It is kept nowhere but here: a restart ends it, and who
 // asks for one is told so (kilo reboot, kilo update). Over, he lies as he is: that spell is no fall (righting_step).
 const char* Mind::maintenance(uint8_t mode, kilo_host_maintenance_status_t* st) {
   const state::Owner& o = kilo_.now.owner;
@@ -741,7 +744,7 @@ uint8_t Mind::maintenance_held() {
   const state::Owner& o = kilo_.now.owner;
   const state::Lying l = lying();
   if (!o.maintenance() || l.limp) return KILO_KEY_REASON_NONE;
-  return o.frozen() ? (uint8_t)KILO_KEY_REASON_FROZEN : l.why;
+  return l.why;
 }
 
 state::Lying Mind::lying() { return kilo_.lying(clock_.now_us(), link_.state().alive(clock_.now_us(), kBodyLostUs)); }
@@ -924,7 +927,7 @@ void Mind::sensor_failed() {
 // Off the floor with a motion sensor that has failed, whatever he was doing: he is laid down as A7 lays him down, the one
 // move the request path still lets play (Requests::unbelieved); as it fails, and again once a pass while he is still up and
 // nothing is laying him down (a key came between; what refused it has let go). Who holds him by a mode keeps him, and it is
-// recorded once by whom: a laptop, until it lets go; frozen (C7), until B6 or A7. So does the calibration pose, until
+// recorded once by whom: a laptop, until it lets go. So does the calibration pose, until
 // he is asked out of it. In maintenance he is laid down
 // already. If the way down cannot be made he is let go limp (Intent::give_up).
 void Mind::blind_step() {
@@ -1263,7 +1266,7 @@ void Mind::ir_key(const kilo_event_t& e) {
     if (&remote::kKeyTable[k] == key) metrics_.key_counts[k]++;
   remote_.key_seen(*key);  // C5's second press must follow C5 with no other key between (remote.h)
   const state::Owner& o = kilo_.now.owner;
-  if (o.maintenance() && !o.linkless()) {  // A7 acts, and C7 while something moves him; the remote refuses the rest
+  if (o.maintenance() && !o.linkless()) {  // A7 acts (on his way down it stops him); the remote refuses the rest
     recorder_.key_arrived(arg, key->grid, key->label);
     remote_.perform(*key, arg);
     return;
@@ -1280,8 +1283,9 @@ void Mind::ir_key(const kilo_event_t& e) {
     return;
   }
   // the laptop's side has the body (its controller, a flash, an update): refused, and the person beside him sees it;
-  // but C7 stops him whoever has him
-  if (o.laptop() && (o.linkless() || key->kind != remote::Kind::Freeze)) {
+  // but A7 stops him and lays him down whoever has him
+  const bool rest = key->kind == remote::Kind::Posture && str_eq(key->name, "rest");
+  if (o.laptop() && (o.linkless() || !rest)) {
     const char* who = state::Owner::words(o.linkless() ? o.holder() : (uint8_t)KILO_ACTIVITY_LAPTOP);
     recorder_.key_outcome(arg, key->grid, key->label, KILO_KEY_OUTCOME_REFUSED,
                           o.linkless() ? KILO_KEY_REASON_HELD : KILO_KEY_REASON_LAPTOP, who);
@@ -1619,6 +1623,11 @@ void Mind::startle() {
 
 // BLUE (after the stop) and RED (after backing off): sit, and the behaviour runner's sitting variant.
 void Mind::sit_and_behave() {
+  if (exploring()) {  // he sits for it, and goes on from there when the mode's next act asks for his legs (behaviour/explore.h)
+    runner_.context().data.forget_goals();
+    req_.posture(request::Asker::Guard, "sit", -1, "guard");
+    return;
+  }
   sitting_variant_ = true;
   if (behaviour_active()) {
     runner_.context().data.forget_goals();  // the tree re-asserts its posture, now as a sit
@@ -1626,7 +1635,7 @@ void Mind::sit_and_behave() {
     return;
   }
   const char* what = nullptr;
-  if (runner_hook_.start(request::Asker::Guard, &what)) req_.posture(request::Asker::Guard, "sit", -1, "guard");
+  if (runner_hook_.start(request::Asker::Guard, false, &what)) req_.posture(request::Asker::Guard, "sit", -1, "guard");
 }
 
 // ---- the self-measurement, as the remote starts it (C5 twice) --------------------------------
@@ -1634,11 +1643,14 @@ void Mind::sit_and_behave() {
 
 // ---- the behaviour runner, as the remote starts and stops it --------------------------------
 
-bool Mind::RunnerHook::start(request::Asker who, const char** what) {
+bool Mind::RunnerHook::start(request::Asker who, bool exploring, const char** what) {
   Mind& m = m_;
   *what = nullptr;
   if (state::Owner::person((uint8_t)who)) m.lie_spent_ = false;  // a person asks: lying, he gets up by himself for it
-  if (m.behaviour_active()) return true;
+  if (m.behaviour_active()) {
+    m.explore(exploring);
+    return true;
+  }
   if (m.kilo_.now.reading.failed()) {
     *what = "his motion sensor has failed: he can only lie down";
     return false;
@@ -1650,6 +1662,7 @@ bool Mind::RunnerHook::start(request::Asker who, const char** what) {
   if (m.behaviour_on_) m.runner_.restart();  // stopped before (by the remote): a fresh run
   m.behaviour_on_ = true;
   m.behaviour_mode((uint8_t)who);
+  m.explore(exploring);
   m.runner_started_us_ = m.clock_.now_us();
   format(what_, sizeof what_, "seed %u, personality %s", (unsigned)m.cfg_.seed, personality(m.cfg_).name);
   *what = what_;  // in the remote's line (one line per key)
@@ -1658,9 +1671,31 @@ bool Mind::RunnerHook::start(request::Asker who, const char** what) {
 
 void Mind::RunnerHook::stop() {
   m_.runner_.stop();
+  m_.explore(false);
   m_.behaviour_mode();
   m_.alive_.stop();
   m_.sitting_variant_ = false;
+}
+
+// C7 while he explores: a look around now (behaviour/explore.h).
+bool Mind::RunnerHook::look_about(const char** what) {
+  m_.runner_.context().data.look_about = true;
+  const kilo_rec_act_t a = {0, KILO_ACT_LOOK, KILO_ACT_EVENT_ASKED, KILO_KEY_REASON_NONE, 0, 0, 0, 0, 0, 0, 0};
+  m_.recorder_.typed(KILO_WALK_RECORD_ACT, &a, sizeof a);
+  *what = "exploring: a look around";
+  return true;
+}
+
+// The behaviour's setting: the exploring mode's (C7), or the random mode's (A5). Exploring, sight is in use (asked of the
+// request path: with no camera he explores by what the behaviour does without one); ACT says when it began and ended.
+void Mind::explore(bool on) {
+  behaviour::Context& ctx = runner_.context();
+  if (on == ctx.exploring) return;
+  ctx.exploring = on;
+  ctx.data.acting = ctx.data.look_about = false;
+  const kilo_rec_act_t a = {0, KILO_ACT_NONE, (uint8_t)(on ? KILO_ACT_EVENT_MODE_ON : KILO_ACT_EVENT_MODE_OFF), KILO_KEY_REASON_NONE, 0, 0, 0, 0, 0, 0, 0};
+  recorder_.typed(KILO_WALK_RECORD_ACT, &a, sizeof a);
+  if (on || (kilo_.now.sight.by & KILO_SIGHT_USE_MODE) != 0) sight_wanted(on);
 }
 
 // A5 while the runner runs: one of the alive layer's tricks (behaviour/alive.h).
@@ -1706,7 +1741,36 @@ bool Mind::Body::posture(const char* name, int8_t balance) {
 
 bool Mind::Body::look(double pan, double tilt) {
   m_.own_move(m_.touches().look_move_s);
-  return client_look(m_.link_, pan, tilt);
+  return m_.req_.ask(request::Request::head(request::Asker::Behaviour, pan, tilt)).accepted;
+}
+
+// The exploring mode's walk: a turn on the spot, or ahead. Ahead it is refused, as a key's is, while the distance guard
+// holds or something is nearer than a walk would stop for (guard/guard.h).
+uint8_t Mind::Body::walk(bool turn, bool left, double mm_s) {
+  char why[112];
+  if (!turn && m_.guard_.refuses_forward(why, sizeof why)) {
+    m_.guard_.count_refused();
+    return KILO_KEY_REASON_DISTANCE_GUARD;
+  }
+  engine::WalkGoal g;
+  g.direction = turn ? (left ? engine::Direction::Left : engine::Direction::Right) : engine::Direction::Forward;
+  if (!turn) g.speed_mm_s = (planner::real)mm_s;
+  const request::Answer a = m_.req_.ask(request::Request::walking(request::Asker::Behaviour, g));
+  return a.accepted ? (uint8_t)KILO_KEY_REASON_NONE : a.reason != KILO_KEY_REASON_NONE ? a.reason : (uint8_t)KILO_KEY_REASON_OTHER;
+}
+
+void Mind::Body::walk_stop() {
+  if (m_.kilo_.now.owner.walking()) m_.req_.halt_walk();
+}
+
+bool Mind::Body::standing() {
+  const state::Owner& o = m_.kilo_.now.owner;
+  return m_.still() == intent::State::Standing && !o.posing() && !o.trick();
+}
+
+bool Mind::Body::free() {
+  const state::Owner& o = m_.kilo_.now.owner;
+  return !o.alive_waits() && !o.trick() && !o.measuring();
 }
 
 uint32_t Mind::Body::play(const char* trick) {

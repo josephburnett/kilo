@@ -64,7 +64,7 @@
 // he holds and back to it: drawn by weight (pick_trick()), those on no key and those played least before the others, and
 // whatever the check expects of it: a play is how that is found out. One that begins standing only comes while he
 // stands. The engine's own moves at alive.trick_speed x their pace (the stretch made ahead at it), the original's at
-// theirs; the wait between two is drawn from 0.5 to 1.5 x alive.trick_every_s, and the same trick never
+// theirs; the wait between two is drawn from 0.5 to 1.5 x alive.trick_every_s (in the exploring mode [loops.explore] trick_every_s), and the same trick never
 // comes twice in a row. A trick the maker refuses (its battery, as every
 // named move's: Requests::battery_allows) is not played: a TRICK_CHOICE record, no signal (one a
 // key asked for: below), and the next is drawn after the same wait. The small moves are not judged for
@@ -193,6 +193,11 @@ class Alive {
   // settled in and his attitude against the posture's (Kilo::now.sensed). now in seconds.
   void poll(double now, Mode mode, bool moving, bool calm, double head_pan, double head_tilt, uint8_t asked,
             const state::Sensed& sensed);
+  // The setting of the behaviour (tree.h Context::exploring): exploring, the tricks come at the exploring mode's rate.
+  void set_exploring(bool on) {
+    if (on != exploring_) trick_at_ = 0;  // (the wait for the next is drawn anew)
+    exploring_ = on;
+  }
   // At once: a move under way or a trick stopped (back to its posture), the sitting looks' head straight.
   void stop();
   // The guard's lean back while sitting (a trick on the legs, the head and the tail); false if the
@@ -268,6 +273,7 @@ class Alive {
   void refuse_asked(const char* name, const char* why, uint8_t reason);
   bool play_trick(double now);
   double trick_speed() const;
+  double trick_every() const { return exploring_ ? pers_.exploring_trick_every_s : pers_.alive_trick_every_s; }
   bool trick_due(double now) const;
 
   SerialLink& link_;
@@ -308,6 +314,7 @@ class Alive {
   uint16_t drawn_plays_[engine::kTricks] = {};  // of each trick, played by this layer since the start
   int last_trick_ = -1, pending_k_ = -1, queued_k_ = -1;
   bool pending_ = false, queued_ = false, asked_playing_ = false;
+  bool exploring_ = false;
   double trick_at_ = 0, pending_at_ = 0;
   uint32_t tricks_ = 0, trick_failures_ = 0;
   char what_[96] = {};

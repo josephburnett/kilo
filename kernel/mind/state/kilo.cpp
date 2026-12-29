@@ -80,7 +80,7 @@ Lying Kilo::lying(uint64_t now_us, bool heard) const {
           : now.lay && (asked.source == KILO_POSTURE_SOURCE_NONE || asked.lying()) ? KILO_LIES_LOST_LYING  // (nobody asked him up since)
                                         : KILO_LIES_LOST_UP;
   if (o.limp() || rests || o.mover() != KILO_ACTIVITY_IDLE || now.want.pending() || asked.posture == KILO_POSTURE_LIMP) return l;
-  if (o.frozen()) l.why = KILO_KEY_REASON_FROZEN;
+  if (now.want.step() == KILO_WANT_STEP_CLEARED) l.why = KILO_KEY_REASON_STOPPED;  // (A7 stopped him on his way down: remote.h)
   else if (now.sensed.down()) l.why = KILO_KEY_REASON_FALLEN;
   else if (!asked.lying()) {  // (else the board's reading of it is on its way)
     l.why = now.want.step() == KILO_WANT_STEP_REFUSED ? now.want.now().reason : (uint8_t)KILO_KEY_REASON_NONE;

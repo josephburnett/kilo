@@ -160,6 +160,7 @@ Library::Library(const Personality& cfg)
       scan_repeat_(&scan_, cfg.explore_looks, name_with(n_repeat_, sizeof n_repeat_, "Repeat(", cfg.explore_looks, ")")),
       explore_center_(0, 0, "look_center"),
       explore_seq_("explore_seq", explore_c_, 3),
+      explore_way_("explore_way", explore_way_c_, 2),
       // nap
       nap_posture_(cfg.nap_posture, -1),
       head_down_(0, -10, "head_down"),
@@ -203,6 +204,8 @@ Library::Library(const Personality& cfg)
   explore_c_[0] = &explore_posture_;
   explore_c_[1] = &scan_repeat_;
   explore_c_[2] = &explore_center_;
+  explore_way_c_[0] = &explore_acts_;
+  explore_way_c_[1] = &explore_seq_;
   nap_c_[0] = &nap_posture_;
   nap_c_[1] = &head_down_;
   nap_c_[2] = &nap_forever_;
@@ -224,7 +227,7 @@ Library::Library(const Personality& cfg)
   lb_c_[1] = &lb_forever_;
 
   behaviours_[kIdle] = {"idle", &idle_seq_, Activity::Idle, 0.0};
-  behaviours_[kExplore] = {"explore", &explore_seq_, Activity::Explore, 0.0};
+  behaviours_[kExplore] = {"explore", &explore_way_, Activity::Explore, 0.0};
   behaviours_[kNap] = {"nap", &nap_seq_, Activity::Rest, cfg.nap_min_s};
   behaviours_[kGreet] = {"greet", &greet_gate_, Activity::Social, 0.0};
   behaviours_[kStartle] = {"startle", &startle_seq_, Activity::Active, 0.0};
