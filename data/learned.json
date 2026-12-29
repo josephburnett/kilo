@@ -17,7 +17,7 @@
    {"number":"loops.percepts.startle_rate_dps","what":"seconds his own doing did not move him","n":528,"past":0,"usual":2.95,"most":4.0},
    {"number":"loops.percepts.pet_min_deg","what":"seconds his own doing did not move him","n":528,"past":4,"usual":6.53,"most":6.56},
    {"number":"loops.card.pack_off_mv","what":"readings of the pack","n":13817,"past":2510,"usual":300.97,"most":305.29},
-   {"number":"loops.posture.model_error_deg","what":"readings of an axis in a posture held","n":25954,"past":6,"usual":7.06,"most":13.5},
+   {"number":"loops.posture.model_error_deg","what":"readings of an axis in a posture held","n":25954,"past":0,"usual":3.62,"most":5.94},
    {"number":"loops.cross.disagree_tilt_deg","what":"readings of an axis he turned about","n":2738,"past":0,"usual":0.11,"most":0.17},
    {"number":"loops.cross.disagree_late_ms","what":"seconds, the latest reading of each","n":526,"past":5,"usual":1604.44,"most":1625.44}
   ],
@@ -87,23 +87,23 @@
    {"t_us":42289102,"move":"rear_up","design":1,"from":"STAND","outcome":"fell","legs":"-","off_deg":103.6}
   ],
   "POSE_HOLDS": [
-   {"pose":"STAND","kind":"posture","boot":2,"t_us":25529468,"s":3.2,"n":81,"corr_nose_up":-0.001,"corr_roll":0.0,"nose_up":-1.935,"roll":-0.497,"as_asked":true,"off_nose_up":null,"off_roll":null},
-   {"pose":"STAND","kind":"posture","boot":2,"t_us":30208327,"s":11.84,"n":297,"corr_nose_up":0.0,"corr_roll":0.001,"nose_up":-1.703,"roll":-0.47,"as_asked":true,"off_nose_up":null,"off_roll":null},
-   {"pose":"STAND","kind":"posture","boot":2,"t_us":49050698,"s":4.72,"n":119,"corr_nose_up":0.0,"corr_roll":0.0,"nose_up":-1.851,"roll":-0.764,"as_asked":true,"off_nose_up":null,"off_roll":null},
-   {"pose":"walk trot right 144 mm/s","kind":"walk","boot":2,"t_us":55010050,"s":4.24,"n":213,"corr_nose_up":0.004,"corr_roll":-0.005,"nose_up":-1.901,"roll":1.522,"as_asked":true,"off_nose_up":null,"off_roll":null},
-   {"pose":"walk walk forward 92 mm/s","kind":"walk","boot":2,"t_us":64610777,"s":0.76,"n":39,"corr_nose_up":0.375,"corr_roll":0.0,"nose_up":-1.402,"roll":-0.756,"as_asked":true,"off_nose_up":null,"off_roll":null},
-   {"pose":"walk trot forward 166 mm/s","kind":"walk","boot":2,"t_us":66691062,"s":1.68,"n":85,"corr_nose_up":0.625,"corr_roll":0.0,"nose_up":-1.039,"roll":-0.006,"as_asked":true,"off_nose_up":null,"off_roll":null},
-   {"pose":"walk trot right 180 mm/s","kind":"walk","boot":2,"t_us":71311238,"s":2.38,"n":120,"corr_nose_up":0.623,"corr_roll":0.004,"nose_up":-1.745,"roll":1.954,"as_asked":true,"off_nose_up":null,"off_roll":null},
-   {"pose":"walk trot left 144 mm/s","kind":"walk","boot":2,"t_us":78471319,"s":0.86,"n":44,"corr_nose_up":0.625,"corr_roll":0.062,"nose_up":-2.036,"roll":-0.896,"as_asked":true,"off_nose_up":null,"off_roll":null},
-   {"pose":"walk trot left 166 mm/s","kind":"walk","boot":2,"t_us":80651378,"s":0.78,"n":40,"corr_nose_up":0.625,"corr_roll":0.077,"nose_up":-0.816,"roll":-1.414,"as_asked":true,"off_nose_up":null,"off_roll":null},
-   {"pose":"walk trot right 144 mm/s","kind":"walk","boot":2,"t_us":82751369,"s":2.26,"n":114,"corr_nose_up":0.002,"corr_roll":0.005,"nose_up":-1.676,"roll":1.048,"as_asked":true,"off_nose_up":null,"off_roll":null},
-   {"pose":"walk trot forward 166 mm/s","kind":"walk","boot":2,"t_us":87471949,"s":0.86,"n":44,"corr_nose_up":0.0,"corr_roll":0.0,"nose_up":-1.013,"roll":0.399,"as_asked":true,"off_nose_up":null,"off_roll":null},
-   {"pose":"walk trot forward 180 mm/s","kind":"walk","boot":2,"t_us":89652623,"s":5.8,"n":291,"corr_nose_up":0.004,"corr_roll":0.001,"nose_up":-1.691,"roll":0.129,"as_asked":true,"off_nose_up":null,"off_roll":null},
-   {"pose":"walk trot forward 144 mm/s","kind":"walk","boot":2,"t_us":117172922,"s":1.52,"n":77,"corr_nose_up":0.0,"corr_roll":0.0,"nose_up":-1.916,"roll":0.181,"as_asked":true,"off_nose_up":null,"off_roll":null},
-   {"pose":"walk trot back 144 mm/s","kind":"walk","boot":2,"t_us":123093428,"s":0.62,"n":32,"corr_nose_up":0.0,"corr_roll":0.0,"nose_up":-3.053,"roll":-0.287,"as_asked":true,"off_nose_up":null,"off_roll":null},
-   {"pose":"walk trot back 58 mm/s","kind":"walk","boot":2,"t_us":125393765,"s":0.64,"n":33,"corr_nose_up":0.0,"corr_roll":0.0,"nose_up":-2.633,"roll":-0.939,"as_asked":true,"off_nose_up":null,"off_roll":null},
-   {"pose":"walk trot left 58 mm/s","kind":"walk","boot":2,"t_us":127733353,"s":8.6,"n":431,"corr_nose_up":0.0,"corr_roll":0.001,"nose_up":-2.856,"roll":-0.593,"as_asked":true,"off_nose_up":null,"off_roll":null},
-   {"pose":"walk crawl forward 22 mm/s","kind":"walk","boot":2,"t_us":143315135,"s":13.94,"n":698,"corr_nose_up":0.505,"corr_roll":0.061,"nose_up":-1.796,"roll":-0.665,"as_asked":true,"off_nose_up":-1.928,"off_roll":0.016}
+   {"pose":"STAND","kind":"posture","boot":2,"t_us":25529468,"s":3.2,"n":81,"corr_nose_up":-0.001,"corr_roll":0.0,"nose_up":-1.935,"roll":-0.497,"as_asked":true,"off_nose_up":null,"off_roll":null,"at_nose_up":-2.3125,"at_roll":0.5},
+   {"pose":"STAND","kind":"posture","boot":2,"t_us":30208327,"s":11.84,"n":297,"corr_nose_up":0.0,"corr_roll":0.001,"nose_up":-1.703,"roll":-0.47,"as_asked":true,"off_nose_up":null,"off_roll":null,"at_nose_up":-2.3125,"at_roll":0.5},
+   {"pose":"STAND","kind":"posture","boot":2,"t_us":49050698,"s":4.72,"n":119,"corr_nose_up":0.0,"corr_roll":0.0,"nose_up":-1.851,"roll":-0.764,"as_asked":true,"off_nose_up":null,"off_roll":null,"at_nose_up":-2.3125,"at_roll":0.5},
+   {"pose":"walk trot right 144 mm/s","kind":"walk","boot":2,"t_us":55010050,"s":4.24,"n":213,"corr_nose_up":0.004,"corr_roll":-0.005,"nose_up":-1.901,"roll":1.522,"as_asked":true,"off_nose_up":null,"off_roll":null,"at_nose_up":null,"at_roll":null},
+   {"pose":"walk walk forward 92 mm/s","kind":"walk","boot":2,"t_us":64610777,"s":0.76,"n":39,"corr_nose_up":0.375,"corr_roll":0.0,"nose_up":-1.402,"roll":-0.756,"as_asked":true,"off_nose_up":null,"off_roll":null,"at_nose_up":null,"at_roll":null},
+   {"pose":"walk trot forward 166 mm/s","kind":"walk","boot":2,"t_us":66691062,"s":1.68,"n":85,"corr_nose_up":0.625,"corr_roll":0.0,"nose_up":-1.039,"roll":-0.006,"as_asked":true,"off_nose_up":null,"off_roll":null,"at_nose_up":null,"at_roll":null},
+   {"pose":"walk trot right 180 mm/s","kind":"walk","boot":2,"t_us":71311238,"s":2.38,"n":120,"corr_nose_up":0.623,"corr_roll":0.004,"nose_up":-1.745,"roll":1.954,"as_asked":true,"off_nose_up":null,"off_roll":null,"at_nose_up":null,"at_roll":null},
+   {"pose":"walk trot left 144 mm/s","kind":"walk","boot":2,"t_us":78471319,"s":0.86,"n":44,"corr_nose_up":0.625,"corr_roll":0.062,"nose_up":-2.036,"roll":-0.896,"as_asked":true,"off_nose_up":null,"off_roll":null,"at_nose_up":null,"at_roll":null},
+   {"pose":"walk trot left 166 mm/s","kind":"walk","boot":2,"t_us":80651378,"s":0.78,"n":40,"corr_nose_up":0.625,"corr_roll":0.077,"nose_up":-0.816,"roll":-1.414,"as_asked":true,"off_nose_up":null,"off_roll":null,"at_nose_up":null,"at_roll":null},
+   {"pose":"walk trot right 144 mm/s","kind":"walk","boot":2,"t_us":82751369,"s":2.26,"n":114,"corr_nose_up":0.002,"corr_roll":0.005,"nose_up":-1.676,"roll":1.048,"as_asked":true,"off_nose_up":null,"off_roll":null,"at_nose_up":null,"at_roll":null},
+   {"pose":"walk trot forward 166 mm/s","kind":"walk","boot":2,"t_us":87471949,"s":0.86,"n":44,"corr_nose_up":0.0,"corr_roll":0.0,"nose_up":-1.013,"roll":0.399,"as_asked":true,"off_nose_up":null,"off_roll":null,"at_nose_up":null,"at_roll":null},
+   {"pose":"walk trot forward 180 mm/s","kind":"walk","boot":2,"t_us":89652623,"s":5.8,"n":291,"corr_nose_up":0.004,"corr_roll":0.001,"nose_up":-1.691,"roll":0.129,"as_asked":true,"off_nose_up":null,"off_roll":null,"at_nose_up":null,"at_roll":null},
+   {"pose":"walk trot forward 144 mm/s","kind":"walk","boot":2,"t_us":117172922,"s":1.52,"n":77,"corr_nose_up":0.0,"corr_roll":0.0,"nose_up":-1.916,"roll":0.181,"as_asked":true,"off_nose_up":null,"off_roll":null,"at_nose_up":null,"at_roll":null},
+   {"pose":"walk trot back 144 mm/s","kind":"walk","boot":2,"t_us":123093428,"s":0.62,"n":32,"corr_nose_up":0.0,"corr_roll":0.0,"nose_up":-3.053,"roll":-0.287,"as_asked":true,"off_nose_up":null,"off_roll":null,"at_nose_up":null,"at_roll":null},
+   {"pose":"walk trot back 58 mm/s","kind":"walk","boot":2,"t_us":125393765,"s":0.64,"n":33,"corr_nose_up":0.0,"corr_roll":0.0,"nose_up":-2.633,"roll":-0.939,"as_asked":true,"off_nose_up":null,"off_roll":null,"at_nose_up":null,"at_roll":null},
+   {"pose":"walk trot left 58 mm/s","kind":"walk","boot":2,"t_us":127733353,"s":8.6,"n":431,"corr_nose_up":0.0,"corr_roll":0.001,"nose_up":-2.856,"roll":-0.593,"as_asked":true,"off_nose_up":null,"off_roll":null,"at_nose_up":null,"at_roll":null},
+   {"pose":"walk crawl forward 22 mm/s","kind":"walk","boot":2,"t_us":143315135,"s":13.94,"n":698,"corr_nose_up":0.505,"corr_roll":0.061,"nose_up":-1.796,"roll":-0.665,"as_asked":true,"off_nose_up":-1.928,"off_roll":0.016,"at_nose_up":null,"at_roll":null}
   ],
   "SOURCE_LAGS": [
    {"source":"gyro","lag_ms":-1.827515,"pairs":2}
@@ -225,14 +225,14 @@
    {"move":"crawl","boot":3,"t_us":462440632,"end_us":481387621,"reason":"STOPPED","rested_mv":7797,"low_mv":7623,"low_at_s":0.5,"cut_by_next":false,"design":1,"reached":-1,"load_frame":-1,"phases":[]}
   ],
   "POSE_HOLDS": [
-   {"pose":"walk crawl forward 22 mm/s","kind":"walk","boot":3,"t_us":399500457,"s":11.02,"n":552,"corr_nose_up":-0.51,"corr_roll":0.314,"nose_up":1.352,"roll":-1.157,"as_asked":true,"off_nose_up":1.204,"off_roll":-0.493},
-   {"pose":"STANCE","kind":"posture","boot":3,"t_us":422571210,"s":1.03,"n":27,"corr_nose_up":-0.005,"corr_roll":-3.25,"nose_up":0.884,"roll":5.299,"as_asked":true,"off_nose_up":null,"off_roll":null},
-   {"pose":"STANCE","kind":"posture","boot":3,"t_us":426320860,"s":1.04,"n":27,"corr_nose_up":0.005,"corr_roll":-3.62,"nose_up":0.882,"roll":5.697,"as_asked":true,"off_nose_up":null,"off_roll":null},
-   {"pose":"STANCE","kind":"posture","boot":3,"t_us":437081106,"s":5.8,"n":146,"corr_nose_up":-0.165,"corr_roll":0.003,"nose_up":2.166,"roll":1.089,"as_asked":true,"off_nose_up":null,"off_roll":null},
-   {"pose":"walk crawl forward 22 mm/s","kind":"walk","boot":3,"t_us":446302639,"s":1.26,"n":64,"corr_nose_up":0.003,"corr_roll":0.901,"nose_up":1.453,"roll":-8.922,"as_asked":true,"off_nose_up":1.293,"off_roll":0.905},
-   {"pose":"STANCE","kind":"posture","boot":3,"t_us":454243040,"s":1.28,"n":33,"corr_nose_up":0.017,"corr_roll":0.492,"nose_up":1.307,"roll":-2.909,"as_asked":true,"off_nose_up":null,"off_roll":null},
-   {"pose":"STANCE","kind":"posture","boot":3,"t_us":460442043,"s":1.76,"n":45,"corr_nose_up":-0.003,"corr_roll":-0.018,"nose_up":1.106,"roll":1.175,"as_asked":true,"off_nose_up":null,"off_roll":null},
-   {"pose":"walk crawl forward 22 mm/s","kind":"walk","boot":3,"t_us":463443697,"s":17.64,"n":881,"corr_nose_up":2.199,"corr_roll":-0.621,"nose_up":-1.247,"roll":3.177,"as_asked":true,"off_nose_up":-0.907,"off_roll":3.266}
+   {"pose":"walk crawl forward 22 mm/s","kind":"walk","boot":3,"t_us":399500457,"s":11.02,"n":552,"corr_nose_up":-0.51,"corr_roll":0.314,"nose_up":1.352,"roll":-1.157,"as_asked":true,"off_nose_up":1.204,"off_roll":-0.493,"at_nose_up":null,"at_roll":null},
+   {"pose":"STANCE","kind":"posture","boot":3,"t_us":422571210,"s":1.03,"n":27,"corr_nose_up":-0.005,"corr_roll":-3.25,"nose_up":0.884,"roll":5.299,"as_asked":true,"off_nose_up":null,"off_roll":null,"at_nose_up":-2.3125,"at_roll":0.5},
+   {"pose":"STANCE","kind":"posture","boot":3,"t_us":426320860,"s":1.04,"n":27,"corr_nose_up":0.005,"corr_roll":-3.62,"nose_up":0.882,"roll":5.697,"as_asked":true,"off_nose_up":null,"off_roll":null,"at_nose_up":-2.3125,"at_roll":0.5},
+   {"pose":"STANCE","kind":"posture","boot":3,"t_us":437081106,"s":5.8,"n":146,"corr_nose_up":-0.165,"corr_roll":0.003,"nose_up":2.166,"roll":1.089,"as_asked":true,"off_nose_up":null,"off_roll":null,"at_nose_up":-2.3125,"at_roll":0.5},
+   {"pose":"walk crawl forward 22 mm/s","kind":"walk","boot":3,"t_us":446302639,"s":1.26,"n":64,"corr_nose_up":0.003,"corr_roll":0.901,"nose_up":1.453,"roll":-8.922,"as_asked":true,"off_nose_up":1.293,"off_roll":0.905,"at_nose_up":null,"at_roll":null},
+   {"pose":"STANCE","kind":"posture","boot":3,"t_us":454243040,"s":1.28,"n":33,"corr_nose_up":0.017,"corr_roll":0.492,"nose_up":1.307,"roll":-2.909,"as_asked":true,"off_nose_up":null,"off_roll":null,"at_nose_up":-2.3125,"at_roll":0.5},
+   {"pose":"STANCE","kind":"posture","boot":3,"t_us":460442043,"s":1.76,"n":45,"corr_nose_up":-0.003,"corr_roll":-0.018,"nose_up":1.106,"roll":1.175,"as_asked":true,"off_nose_up":null,"off_roll":null,"at_nose_up":-2.3125,"at_roll":0.5},
+   {"pose":"walk crawl forward 22 mm/s","kind":"walk","boot":3,"t_us":463443697,"s":17.64,"n":881,"corr_nose_up":2.199,"corr_roll":-0.621,"nose_up":-1.247,"roll":3.177,"as_asked":true,"off_nose_up":-0.907,"off_roll":3.266,"at_nose_up":null,"at_roll":null}
   ],
   "SOURCE_LAGS": [
    {"source":"gyro","lag_ms":1.661218,"pairs":2}
@@ -357,19 +357,19 @@
    {"move":"trot","boot":6,"t_us":126960903,"end_us":134484863,"reason":"DONE","rested_mv":7234,"low_mv":6809,"low_at_s":-2.16,"cut_by_next":false,"design":1,"reached":-1,"load_frame":-1,"phases":[]}
   ],
   "POSE_HOLDS": [
-   {"pose":"STAND (by attitude)","kind":"posture","boot":6,"t_us":3989628,"s":55.45,"n":1433,"corr_nose_up":0.0,"corr_roll":0.0,"nose_up":-1.813,"roll":-2.625,"as_asked":true,"off_nose_up":null,"off_roll":null},
-   {"pose":"SIT (by attitude)","kind":"posture","boot":6,"t_us":62799245,"s":1.24,"n":32,"corr_nose_up":0.0,"corr_roll":0.0,"nose_up":24.412,"roll":-22.359,"as_asked":true,"off_nose_up":null,"off_roll":null},
-   {"pose":"SIT (by attitude)","kind":"posture","boot":6,"t_us":64199994,"s":0.72,"n":19,"corr_nose_up":0.0,"corr_roll":0.0,"nose_up":23.549,"roll":-22.974,"as_asked":true,"off_nose_up":null,"off_roll":null},
-   {"pose":"STAND (by attitude)","kind":"posture","boot":6,"t_us":68679995,"s":7.2,"n":181,"corr_nose_up":0.0,"corr_roll":0.0,"nose_up":-1.28,"roll":-1.872,"as_asked":true,"off_nose_up":null,"off_roll":null},
-   {"pose":"REST (by attitude)","kind":"posture","boot":6,"t_us":82400717,"s":7.04,"n":177,"corr_nose_up":0.0,"corr_roll":0.0,"nose_up":-1.809,"roll":-7.782,"as_asked":true,"off_nose_up":null,"off_roll":null},
-   {"pose":"REST (by attitude)","kind":"posture","boot":6,"t_us":91120690,"s":10.6,"n":266,"corr_nose_up":0.0,"corr_roll":0.0,"nose_up":-1.777,"roll":-7.571,"as_asked":true,"off_nose_up":null,"off_roll":null},
-   {"pose":"walk trot right 144 mm/s","kind":"walk","boot":6,"t_us":123623455,"s":2.26,"n":108,"corr_nose_up":1.012,"corr_roll":0.005,"nose_up":-2.266,"roll":1.306,"as_asked":true,"off_nose_up":null,"off_roll":null},
-   {"pose":"walk trot forward 230 mm/s","kind":"walk","boot":6,"t_us":130323333,"s":1.12,"n":55,"corr_nose_up":0.938,"corr_roll":0.062,"nose_up":-1.215,"roll":1.557,"as_asked":true,"off_nose_up":null,"off_roll":null},
-   {"pose":"walk trot back 40 mm/s","kind":"walk","boot":6,"t_us":132764005,"s":1.42,"n":68,"corr_nose_up":0.958,"corr_roll":0.074,"nose_up":-3.163,"roll":0.247,"as_asked":true,"off_nose_up":null,"off_roll":null},
-   {"pose":"walk walk forward 80 mm/s","kind":"walk","boot":6,"t_us":145484064,"s":2.14,"n":108,"corr_nose_up":0.0,"corr_roll":0.0,"nose_up":-1.738,"roll":1.351,"as_asked":true,"off_nose_up":null,"off_roll":null},
-   {"pose":"walk crawl forward 22 mm/s","kind":"walk","boot":6,"t_us":148944992,"s":3.12,"n":157,"corr_nose_up":0.0,"corr_roll":0.0,"nose_up":-2.637,"roll":-0.778,"as_asked":true,"off_nose_up":null,"off_roll":null},
-   {"pose":"walk crawl back 40 mm/s","kind":"walk","boot":6,"t_us":153385099,"s":2.86,"n":144,"corr_nose_up":0.0,"corr_roll":0.0,"nose_up":-2.902,"roll":2.724,"as_asked":true,"off_nose_up":null,"off_roll":null},
-   {"pose":"STANCE","kind":"posture","boot":6,"t_us":159165565,"s":0.92,"n":22,"corr_nose_up":0.0,"corr_roll":0.0,"nose_up":-2.5,"roll":1.213,"as_asked":true,"off_nose_up":null,"off_roll":null}
+   {"pose":"STAND (by attitude)","kind":"posture","boot":6,"t_us":3989628,"s":55.45,"n":1433,"corr_nose_up":0.0,"corr_roll":0.0,"nose_up":-1.813,"roll":-2.625,"as_asked":true,"off_nose_up":null,"off_roll":null,"at_nose_up":-2.3125,"at_roll":0.5},
+   {"pose":"SIT (by attitude)","kind":"posture","boot":6,"t_us":62799245,"s":1.24,"n":32,"corr_nose_up":0.0,"corr_roll":0.0,"nose_up":24.412,"roll":-22.359,"as_asked":true,"off_nose_up":null,"off_roll":null,"at_nose_up":26.125,"at_roll":0.5},
+   {"pose":"SIT (by attitude)","kind":"posture","boot":6,"t_us":64199994,"s":0.72,"n":19,"corr_nose_up":0.0,"corr_roll":0.0,"nose_up":23.549,"roll":-22.974,"as_asked":true,"off_nose_up":null,"off_roll":null,"at_nose_up":26.125,"at_roll":0.5},
+   {"pose":"STAND (by attitude)","kind":"posture","boot":6,"t_us":68679995,"s":7.2,"n":181,"corr_nose_up":0.0,"corr_roll":0.0,"nose_up":-1.28,"roll":-1.872,"as_asked":true,"off_nose_up":null,"off_roll":null,"at_nose_up":-2.3125,"at_roll":0.5},
+   {"pose":"REST (by attitude)","kind":"posture","boot":6,"t_us":82400717,"s":7.04,"n":177,"corr_nose_up":0.0,"corr_roll":0.0,"nose_up":-1.809,"roll":-7.782,"as_asked":true,"off_nose_up":null,"off_roll":null,"at_nose_up":-2.3125,"at_roll":-7.8125},
+   {"pose":"REST (by attitude)","kind":"posture","boot":6,"t_us":91120690,"s":10.6,"n":266,"corr_nose_up":0.0,"corr_roll":0.0,"nose_up":-1.777,"roll":-7.571,"as_asked":true,"off_nose_up":null,"off_roll":null,"at_nose_up":-2.3125,"at_roll":-7.8125},
+   {"pose":"walk trot right 144 mm/s","kind":"walk","boot":6,"t_us":123623455,"s":2.26,"n":108,"corr_nose_up":1.012,"corr_roll":0.005,"nose_up":-2.266,"roll":1.306,"as_asked":true,"off_nose_up":null,"off_roll":null,"at_nose_up":null,"at_roll":null},
+   {"pose":"walk trot forward 230 mm/s","kind":"walk","boot":6,"t_us":130323333,"s":1.12,"n":55,"corr_nose_up":0.938,"corr_roll":0.062,"nose_up":-1.215,"roll":1.557,"as_asked":true,"off_nose_up":null,"off_roll":null,"at_nose_up":null,"at_roll":null},
+   {"pose":"walk trot back 40 mm/s","kind":"walk","boot":6,"t_us":132764005,"s":1.42,"n":68,"corr_nose_up":0.958,"corr_roll":0.074,"nose_up":-3.163,"roll":0.247,"as_asked":true,"off_nose_up":null,"off_roll":null,"at_nose_up":null,"at_roll":null},
+   {"pose":"walk walk forward 80 mm/s","kind":"walk","boot":6,"t_us":145484064,"s":2.14,"n":108,"corr_nose_up":0.0,"corr_roll":0.0,"nose_up":-1.738,"roll":1.351,"as_asked":true,"off_nose_up":null,"off_roll":null,"at_nose_up":null,"at_roll":null},
+   {"pose":"walk crawl forward 22 mm/s","kind":"walk","boot":6,"t_us":148944992,"s":3.12,"n":157,"corr_nose_up":0.0,"corr_roll":0.0,"nose_up":-2.637,"roll":-0.778,"as_asked":true,"off_nose_up":null,"off_roll":null,"at_nose_up":null,"at_roll":null},
+   {"pose":"walk crawl back 40 mm/s","kind":"walk","boot":6,"t_us":153385099,"s":2.86,"n":144,"corr_nose_up":0.0,"corr_roll":0.0,"nose_up":-2.902,"roll":2.724,"as_asked":true,"off_nose_up":null,"off_roll":null,"at_nose_up":null,"at_roll":null},
+   {"pose":"STANCE","kind":"posture","boot":6,"t_us":159165565,"s":0.92,"n":22,"corr_nose_up":0.0,"corr_roll":0.0,"nose_up":-2.5,"roll":1.213,"as_asked":true,"off_nose_up":null,"off_roll":null,"at_nose_up":-2.3125,"at_roll":0.5}
   ],
   "TROT_ROCKS": [
    {"boot":6,"build":"21d13ba7","tick":24370,"direction":"forward","speed_mm_s":187.2,"stride_mm":35.6,"swing_ticks":8,"lift_mm":8.0,"land_mm":18.0,"sign":1,"roll":[3.0625,3.0,2.9375,2.875,2.5625,1.375,1.5,0.4375,-0.5,-0.8125,-0.0625,0.875],"sway":[-0.0625,-0.1875,0.1875,0.5,0.625,0.6875,0.6875,0.6875,0.75,0.8125,0.9375,0.6875]},
@@ -498,29 +498,29 @@
    {"t_us":263657581,"move":"alive_sit","design":0,"from":"SIT","outcome":"fell","legs":"-","off_deg":22.2}
   ],
   "POSE_HOLDS": [
-   {"pose":"STAND","kind":"posture","boot":8,"t_us":63862673,"s":14.92,"n":374,"corr_nose_up":1.073,"corr_roll":0.0,"nose_up":26.926,"roll":-0.104,"as_asked":false,"off_nose_up":null,"off_roll":-0.104},
-   {"pose":"walk crawl forward 22 mm/s","kind":"walk","boot":8,"t_us":88224561,"s":1.52,"n":77,"corr_nose_up":0.488,"corr_roll":-0.239,"nose_up":-2.13,"roll":-1.725,"as_asked":true,"off_nose_up":-2.17,"off_roll":0.714},
-   {"pose":"walk walk forward 80 mm/s","kind":"walk","boot":8,"t_us":91064611,"s":1.3,"n":66,"corr_nose_up":0.515,"corr_roll":-0.369,"nose_up":-1.986,"roll":-4.056,"as_asked":true,"off_nose_up":-2.089,"off_roll":0.698},
-   {"pose":"walk walk forward 80 mm/s","kind":"walk","boot":8,"t_us":93685487,"s":1.66,"n":84,"corr_nose_up":0.422,"corr_roll":0.221,"nose_up":-1.879,"roll":-5.123,"as_asked":true,"off_nose_up":-1.965,"off_roll":1.876},
-   {"pose":"walk walk forward 80 mm/s","kind":"walk","boot":8,"t_us":96665254,"s":5.44,"n":273,"corr_nose_up":0.375,"corr_roll":-0.375,"nose_up":-1.73,"roll":1.056,"as_asked":true,"off_nose_up":null,"off_roll":null},
-   {"pose":"walk walk back 40 mm/s","kind":"walk","boot":8,"t_us":103425875,"s":1.6,"n":81,"corr_nose_up":0.379,"corr_roll":-0.377,"nose_up":-2.877,"roll":-0.17,"as_asked":true,"off_nose_up":null,"off_roll":null},
-   {"pose":"SIT","kind":"posture","boot":8,"t_us":117425465,"s":1.72,"n":44,"corr_nose_up":0.176,"corr_roll":0.0,"nose_up":-2.197,"roll":-0.804,"as_asked":false,"off_nose_up":null,"off_roll":null},
-   {"pose":"walk trot left 144 mm/s","kind":"walk","boot":8,"t_us":130806574,"s":9.46,"n":474,"corr_nose_up":0.376,"corr_roll":0.002,"nose_up":-2.285,"roll":-0.593,"as_asked":true,"off_nose_up":null,"off_roll":null},
-   {"pose":"STAND","kind":"posture","boot":8,"t_us":149267029,"s":10.04,"n":252,"corr_nose_up":1.144,"corr_roll":0.0,"nose_up":26.858,"roll":-0.496,"as_asked":false,"off_nose_up":null,"off_roll":-0.496},
-   {"pose":"walk trot forward 144 mm/s","kind":"walk","boot":8,"t_us":160527561,"s":0.9,"n":46,"corr_nose_up":0.062,"corr_roll":0.0,"nose_up":-1.401,"roll":1.118,"as_asked":true,"off_nose_up":null,"off_roll":null},
-   {"pose":"walk trot back 40 mm/s","kind":"walk","boot":8,"t_us":163268538,"s":1.5,"n":76,"corr_nose_up":0.065,"corr_roll":0.007,"nose_up":-3.454,"roll":0.117,"as_asked":true,"off_nose_up":null,"off_roll":null},
-   {"pose":"SIT","kind":"posture","boot":8,"t_us":172467475,"s":1.56,"n":40,"corr_nose_up":1.5,"corr_roll":0.0,"nose_up":26.5,"roll":-0.688,"as_asked":true,"off_nose_up":null,"off_roll":-0.688},
-   {"pose":"walk crawl forward 22 mm/s","kind":"walk","boot":8,"t_us":176109238,"s":2.84,"n":143,"corr_nose_up":0.442,"corr_roll":-0.036,"nose_up":-1.869,"roll":-1.337,"as_asked":true,"off_nose_up":-2.06,"off_roll":0.031},
-   {"pose":"walk walk forward 80 mm/s","kind":"walk","boot":8,"t_us":180269269,"s":3.42,"n":172,"corr_nose_up":0.721,"corr_roll":-0.235,"nose_up":-1.972,"roll":2.868,"as_asked":true,"off_nose_up":-2.054,"off_roll":-0.191},
-   {"pose":"walk walk forward 80 mm/s","kind":"walk","boot":8,"t_us":186188805,"s":2.14,"n":108,"corr_nose_up":1.007,"corr_roll":0.056,"nose_up":-1.519,"roll":0.804,"as_asked":true,"off_nose_up":null,"off_roll":null},
-   {"pose":"walk walk back 40 mm/s","kind":"walk","boot":8,"t_us":189630253,"s":2.38,"n":120,"corr_nose_up":0.449,"corr_roll":0.129,"nose_up":-2.929,"roll":-0.16,"as_asked":true,"off_nose_up":null,"off_roll":null},
-   {"pose":"SIT","kind":"posture","boot":8,"t_us":201668770,"s":1.24,"n":32,"corr_nose_up":1.25,"corr_roll":0.0,"nose_up":26.75,"roll":-0.701,"as_asked":true,"off_nose_up":null,"off_roll":-0.701},
-   {"pose":"SIT","kind":"posture","boot":8,"t_us":209709226,"s":2.88,"n":73,"corr_nose_up":1.172,"corr_roll":0.0,"nose_up":26.833,"roll":-0.496,"as_asked":true,"off_nose_up":null,"off_roll":-0.496},
-   {"pose":"walk walk left 80 mm/s","kind":"walk","boot":8,"t_us":217071010,"s":6.7,"n":336,"corr_nose_up":0.13,"corr_roll":0.003,"nose_up":-2.533,"roll":-0.902,"as_asked":true,"off_nose_up":null,"off_roll":null},
-   {"pose":"SIT","kind":"posture","boot":8,"t_us":243311094,"s":2.8,"n":71,"corr_nose_up":1.688,"corr_roll":0.0,"nose_up":26.314,"roll":-0.688,"as_asked":true,"off_nose_up":null,"off_roll":-0.688},
-   {"pose":"walk trot forward 144 mm/s","kind":"walk","boot":8,"t_us":250512280,"s":1.68,"n":85,"corr_nose_up":1.188,"corr_roll":0.062,"nose_up":-1.077,"roll":1.118,"as_asked":true,"off_nose_up":null,"off_roll":null},
-   {"pose":"walk trot back 40 mm/s","kind":"walk","boot":8,"t_us":253512733,"s":1.4,"n":71,"corr_nose_up":1.201,"corr_roll":0.073,"nose_up":-2.912,"roll":0.034,"as_asked":true,"off_nose_up":null,"off_roll":null},
-   {"pose":"walk crawl forward 22 mm/s","kind":"walk","boot":8,"t_us":301495305,"s":6.78,"n":335,"corr_nose_up":0.0,"corr_roll":0.0,"nose_up":-2.632,"roll":-1.004,"as_asked":true,"off_nose_up":null,"off_roll":null}
+   {"pose":"STAND","kind":"posture","boot":8,"t_us":63862673,"s":14.92,"n":374,"corr_nose_up":1.073,"corr_roll":0.0,"nose_up":26.926,"roll":-0.104,"as_asked":false,"off_nose_up":null,"off_roll":-0.104,"at_nose_up":-2.3125,"at_roll":0.5},
+   {"pose":"walk crawl forward 22 mm/s","kind":"walk","boot":8,"t_us":88224561,"s":1.52,"n":77,"corr_nose_up":0.488,"corr_roll":-0.239,"nose_up":-2.13,"roll":-1.725,"as_asked":true,"off_nose_up":-2.17,"off_roll":0.714,"at_nose_up":null,"at_roll":null},
+   {"pose":"walk walk forward 80 mm/s","kind":"walk","boot":8,"t_us":91064611,"s":1.3,"n":66,"corr_nose_up":0.515,"corr_roll":-0.369,"nose_up":-1.986,"roll":-4.056,"as_asked":true,"off_nose_up":-2.089,"off_roll":0.698,"at_nose_up":null,"at_roll":null},
+   {"pose":"walk walk forward 80 mm/s","kind":"walk","boot":8,"t_us":93685487,"s":1.66,"n":84,"corr_nose_up":0.422,"corr_roll":0.221,"nose_up":-1.879,"roll":-5.123,"as_asked":true,"off_nose_up":-1.965,"off_roll":1.876,"at_nose_up":null,"at_roll":null},
+   {"pose":"walk walk forward 80 mm/s","kind":"walk","boot":8,"t_us":96665254,"s":5.44,"n":273,"corr_nose_up":0.375,"corr_roll":-0.375,"nose_up":-1.73,"roll":1.056,"as_asked":true,"off_nose_up":null,"off_roll":null,"at_nose_up":null,"at_roll":null},
+   {"pose":"walk walk back 40 mm/s","kind":"walk","boot":8,"t_us":103425875,"s":1.6,"n":81,"corr_nose_up":0.379,"corr_roll":-0.377,"nose_up":-2.877,"roll":-0.17,"as_asked":true,"off_nose_up":null,"off_roll":null,"at_nose_up":null,"at_roll":null},
+   {"pose":"SIT","kind":"posture","boot":8,"t_us":117425465,"s":1.72,"n":44,"corr_nose_up":0.176,"corr_roll":0.0,"nose_up":-2.197,"roll":-0.804,"as_asked":false,"off_nose_up":null,"off_roll":null,"at_nose_up":26.125,"at_roll":0.5},
+   {"pose":"walk trot left 144 mm/s","kind":"walk","boot":8,"t_us":130806574,"s":9.46,"n":474,"corr_nose_up":0.376,"corr_roll":0.002,"nose_up":-2.285,"roll":-0.593,"as_asked":true,"off_nose_up":null,"off_roll":null,"at_nose_up":null,"at_roll":null},
+   {"pose":"STAND","kind":"posture","boot":8,"t_us":149267029,"s":10.04,"n":252,"corr_nose_up":1.144,"corr_roll":0.0,"nose_up":26.858,"roll":-0.496,"as_asked":false,"off_nose_up":null,"off_roll":-0.496,"at_nose_up":-2.3125,"at_roll":0.5},
+   {"pose":"walk trot forward 144 mm/s","kind":"walk","boot":8,"t_us":160527561,"s":0.9,"n":46,"corr_nose_up":0.062,"corr_roll":0.0,"nose_up":-1.401,"roll":1.118,"as_asked":true,"off_nose_up":null,"off_roll":null,"at_nose_up":null,"at_roll":null},
+   {"pose":"walk trot back 40 mm/s","kind":"walk","boot":8,"t_us":163268538,"s":1.5,"n":76,"corr_nose_up":0.065,"corr_roll":0.007,"nose_up":-3.454,"roll":0.117,"as_asked":true,"off_nose_up":null,"off_roll":null,"at_nose_up":null,"at_roll":null},
+   {"pose":"SIT","kind":"posture","boot":8,"t_us":172467475,"s":1.56,"n":40,"corr_nose_up":1.5,"corr_roll":0.0,"nose_up":26.5,"roll":-0.688,"as_asked":true,"off_nose_up":null,"off_roll":-0.688,"at_nose_up":26.125,"at_roll":0.5},
+   {"pose":"walk crawl forward 22 mm/s","kind":"walk","boot":8,"t_us":176109238,"s":2.84,"n":143,"corr_nose_up":0.442,"corr_roll":-0.036,"nose_up":-1.869,"roll":-1.337,"as_asked":true,"off_nose_up":-2.06,"off_roll":0.031,"at_nose_up":null,"at_roll":null},
+   {"pose":"walk walk forward 80 mm/s","kind":"walk","boot":8,"t_us":180269269,"s":3.42,"n":172,"corr_nose_up":0.721,"corr_roll":-0.235,"nose_up":-1.972,"roll":2.868,"as_asked":true,"off_nose_up":-2.054,"off_roll":-0.191,"at_nose_up":null,"at_roll":null},
+   {"pose":"walk walk forward 80 mm/s","kind":"walk","boot":8,"t_us":186188805,"s":2.14,"n":108,"corr_nose_up":1.007,"corr_roll":0.056,"nose_up":-1.519,"roll":0.804,"as_asked":true,"off_nose_up":null,"off_roll":null,"at_nose_up":null,"at_roll":null},
+   {"pose":"walk walk back 40 mm/s","kind":"walk","boot":8,"t_us":189630253,"s":2.38,"n":120,"corr_nose_up":0.449,"corr_roll":0.129,"nose_up":-2.929,"roll":-0.16,"as_asked":true,"off_nose_up":null,"off_roll":null,"at_nose_up":null,"at_roll":null},
+   {"pose":"SIT","kind":"posture","boot":8,"t_us":201668770,"s":1.24,"n":32,"corr_nose_up":1.25,"corr_roll":0.0,"nose_up":26.75,"roll":-0.701,"as_asked":true,"off_nose_up":null,"off_roll":-0.701,"at_nose_up":26.125,"at_roll":0.5},
+   {"pose":"SIT","kind":"posture","boot":8,"t_us":209709226,"s":2.88,"n":73,"corr_nose_up":1.172,"corr_roll":0.0,"nose_up":26.833,"roll":-0.496,"as_asked":true,"off_nose_up":null,"off_roll":-0.496,"at_nose_up":26.125,"at_roll":0.5},
+   {"pose":"walk walk left 80 mm/s","kind":"walk","boot":8,"t_us":217071010,"s":6.7,"n":336,"corr_nose_up":0.13,"corr_roll":0.003,"nose_up":-2.533,"roll":-0.902,"as_asked":true,"off_nose_up":null,"off_roll":null,"at_nose_up":null,"at_roll":null},
+   {"pose":"SIT","kind":"posture","boot":8,"t_us":243311094,"s":2.8,"n":71,"corr_nose_up":1.688,"corr_roll":0.0,"nose_up":26.314,"roll":-0.688,"as_asked":true,"off_nose_up":null,"off_roll":-0.688,"at_nose_up":26.125,"at_roll":0.5},
+   {"pose":"walk trot forward 144 mm/s","kind":"walk","boot":8,"t_us":250512280,"s":1.68,"n":85,"corr_nose_up":1.188,"corr_roll":0.062,"nose_up":-1.077,"roll":1.118,"as_asked":true,"off_nose_up":null,"off_roll":null,"at_nose_up":null,"at_roll":null},
+   {"pose":"walk trot back 40 mm/s","kind":"walk","boot":8,"t_us":253512733,"s":1.4,"n":71,"corr_nose_up":1.201,"corr_roll":0.073,"nose_up":-2.912,"roll":0.034,"as_asked":true,"off_nose_up":null,"off_roll":null,"at_nose_up":null,"at_roll":null},
+   {"pose":"walk crawl forward 22 mm/s","kind":"walk","boot":8,"t_us":301495305,"s":6.78,"n":335,"corr_nose_up":0.0,"corr_roll":0.0,"nose_up":-2.632,"roll":-1.004,"as_asked":true,"off_nose_up":null,"off_roll":null,"at_nose_up":null,"at_roll":null}
   ],
   "SOURCE_LAGS": [
    {"source":"gyro","lag_ms":-2.992221,"pairs":2}
@@ -608,7 +608,7 @@
    {"t_us":29976655,"move":"rear_up","design":1,"from":"SIT","outcome":"stopped","legs":"-","off_deg":4.6}
   ],
   "POSE_HOLDS": [
-   {"pose":"STAND","kind":"posture","boot":9,"t_us":28155416,"s":1.6,"n":41,"corr_nose_up":1.213,"corr_roll":0.0,"nose_up":26.788,"roll":-1.688,"as_asked":false,"off_nose_up":null,"off_roll":-1.688}
+   {"pose":"STAND","kind":"posture","boot":9,"t_us":28155416,"s":1.6,"n":41,"corr_nose_up":1.213,"corr_roll":0.0,"nose_up":26.788,"roll":-1.688,"as_asked":false,"off_nose_up":null,"off_roll":-1.688,"at_nose_up":-2.3125,"at_roll":0.5}
   ],
   "WAIT_TAKES": [
    {"number":"loops.link.hello_answer_ms","what":"answers to a HELLO_REQ","n":1,"past":0,"usual":4.2,"most":4.2},
@@ -725,23 +725,23 @@
    {"t_us":240570156,"move":"alive_sit","design":0,"from":"SIT","outcome":"stopped","legs":"-","off_deg":0.5}
   ],
   "POSE_HOLDS": [
-   {"pose":"STAND","kind":"posture","boot":11,"t_us":39836536,"s":10.92,"n":274,"corr_nose_up":1.493,"corr_roll":0.001,"nose_up":26.495,"roll":-0.961,"as_asked":false,"off_nose_up":null,"off_roll":-0.961},
-   {"pose":"STAND","kind":"posture","boot":11,"t_us":61636796,"s":1.28,"n":33,"corr_nose_up":1.583,"corr_roll":0.002,"nose_up":26.417,"roll":-0.312,"as_asked":false,"off_nose_up":null,"off_roll":-0.312},
-   {"pose":"STAND","kind":"posture","boot":11,"t_us":73477911,"s":9.52,"n":239,"corr_nose_up":1.449,"corr_roll":0.0,"nose_up":26.552,"roll":-0.44,"as_asked":false,"off_nose_up":null,"off_roll":-0.44},
-   {"pose":"walk trot right 144 mm/s","kind":"walk","boot":11,"t_us":92479560,"s":1.96,"n":99,"corr_nose_up":1.085,"corr_roll":-0.083,"nose_up":-2.241,"roll":1.032,"as_asked":true,"off_nose_up":null,"off_roll":null},
-   {"pose":"walk trot right 144 mm/s","kind":"walk","boot":11,"t_us":97619428,"s":1.0,"n":51,"corr_nose_up":0.5,"corr_roll":-0.197,"nose_up":-2.058,"roll":1.238,"as_asked":true,"off_nose_up":null,"off_roll":null},
-   {"pose":"walk trot left 144 mm/s","kind":"walk","boot":11,"t_us":99939557,"s":0.74,"n":38,"corr_nose_up":0.401,"corr_roll":-0.099,"nose_up":-2.459,"roll":0.663,"as_asked":true,"off_nose_up":null,"off_roll":null},
-   {"pose":"walk walk forward 80 mm/s","kind":"walk","boot":11,"t_us":106440181,"s":4.36,"n":219,"corr_nose_up":0.795,"corr_roll":-0.072,"nose_up":-1.42,"roll":1.112,"as_asked":true,"off_nose_up":null,"off_roll":null},
-   {"pose":"SIT","kind":"posture","boot":11,"t_us":128040593,"s":1.96,"n":50,"corr_nose_up":1.511,"corr_roll":0.0,"nose_up":26.49,"roll":0.415,"as_asked":true,"off_nose_up":null,"off_roll":0.415},
-   {"pose":"walk walk left 80 mm/s","kind":"walk","boot":11,"t_us":141842173,"s":11.76,"n":589,"corr_nose_up":0.452,"corr_roll":0.004,"nose_up":-2.584,"roll":-0.722,"as_asked":true,"off_nose_up":null,"off_roll":null},
-   {"pose":"walk trot forward 144 mm/s","kind":"walk","boot":11,"t_us":176103804,"s":5.5,"n":276,"corr_nose_up":1.386,"corr_roll":0.041,"nose_up":-1.119,"roll":0.921,"as_asked":true,"off_nose_up":null,"off_roll":null},
-   {"pose":"walk trot left 144 mm/s","kind":"walk","boot":11,"t_us":187784267,"s":5.08,"n":255,"corr_nose_up":0.028,"corr_roll":-0.016,"nose_up":-1.896,"roll":-0.353,"as_asked":true,"off_nose_up":null,"off_roll":null},
-   {"pose":"walk crawl forward 22 mm/s","kind":"walk","boot":11,"t_us":199705327,"s":4.08,"n":205,"corr_nose_up":0.607,"corr_roll":-0.066,"nose_up":-1.866,"roll":-1.673,"as_asked":true,"off_nose_up":-2.043,"off_roll":1.109},
-   {"pose":"walk crawl forward 28 mm/s","kind":"walk","boot":11,"t_us":205404663,"s":10.18,"n":510,"corr_nose_up":0.463,"corr_roll":-0.042,"nose_up":-1.94,"roll":1.253,"as_asked":true,"off_nose_up":-2.033,"off_roll":0.748},
-   {"pose":"walk crawl right 22 mm/s","kind":"walk","boot":11,"t_us":243466550,"s":4.34,"n":218,"corr_nose_up":0.185,"corr_roll":-0.107,"nose_up":-1.941,"roll":0.345,"as_asked":true,"off_nose_up":-1.918,"off_roll":0.676},
-   {"pose":"walk trot right 144 mm/s","kind":"walk","boot":11,"t_us":249127097,"s":5.72,"n":287,"corr_nose_up":0.138,"corr_roll":-0.051,"nose_up":-1.837,"roll":-0.655,"as_asked":true,"off_nose_up":-1.864,"off_roll":1.0},
-   {"pose":"walk trot forward 144 mm/s","kind":"walk","boot":11,"t_us":256167871,"s":9.14,"n":458,"corr_nose_up":0.065,"corr_roll":-0.357,"nose_up":-1.141,"roll":1.195,"as_asked":true,"off_nose_up":null,"off_roll":null},
-   {"pose":"walk walk forward 80 mm/s","kind":"walk","boot":11,"t_us":267527651,"s":3.08,"n":155,"corr_nose_up":0.239,"corr_roll":-0.031,"nose_up":-1.454,"roll":0.733,"as_asked":true,"off_nose_up":null,"off_roll":null}
+   {"pose":"STAND","kind":"posture","boot":11,"t_us":39836536,"s":10.92,"n":274,"corr_nose_up":1.493,"corr_roll":0.001,"nose_up":26.495,"roll":-0.961,"as_asked":false,"off_nose_up":null,"off_roll":-0.961,"at_nose_up":-2.3125,"at_roll":0.5},
+   {"pose":"STAND","kind":"posture","boot":11,"t_us":61636796,"s":1.28,"n":33,"corr_nose_up":1.583,"corr_roll":0.002,"nose_up":26.417,"roll":-0.312,"as_asked":false,"off_nose_up":null,"off_roll":-0.312,"at_nose_up":-2.3125,"at_roll":0.5},
+   {"pose":"STAND","kind":"posture","boot":11,"t_us":73477911,"s":9.52,"n":239,"corr_nose_up":1.449,"corr_roll":0.0,"nose_up":26.552,"roll":-0.44,"as_asked":false,"off_nose_up":null,"off_roll":-0.44,"at_nose_up":-2.3125,"at_roll":0.5},
+   {"pose":"walk trot right 144 mm/s","kind":"walk","boot":11,"t_us":92479560,"s":1.96,"n":99,"corr_nose_up":1.085,"corr_roll":-0.083,"nose_up":-2.241,"roll":1.032,"as_asked":true,"off_nose_up":null,"off_roll":null,"at_nose_up":null,"at_roll":null},
+   {"pose":"walk trot right 144 mm/s","kind":"walk","boot":11,"t_us":97619428,"s":1.0,"n":51,"corr_nose_up":0.5,"corr_roll":-0.197,"nose_up":-2.058,"roll":1.238,"as_asked":true,"off_nose_up":null,"off_roll":null,"at_nose_up":null,"at_roll":null},
+   {"pose":"walk trot left 144 mm/s","kind":"walk","boot":11,"t_us":99939557,"s":0.74,"n":38,"corr_nose_up":0.401,"corr_roll":-0.099,"nose_up":-2.459,"roll":0.663,"as_asked":true,"off_nose_up":null,"off_roll":null,"at_nose_up":null,"at_roll":null},
+   {"pose":"walk walk forward 80 mm/s","kind":"walk","boot":11,"t_us":106440181,"s":4.36,"n":219,"corr_nose_up":0.795,"corr_roll":-0.072,"nose_up":-1.42,"roll":1.112,"as_asked":true,"off_nose_up":null,"off_roll":null,"at_nose_up":null,"at_roll":null},
+   {"pose":"SIT","kind":"posture","boot":11,"t_us":128040593,"s":1.96,"n":50,"corr_nose_up":1.511,"corr_roll":0.0,"nose_up":26.49,"roll":0.415,"as_asked":true,"off_nose_up":null,"off_roll":0.415,"at_nose_up":26.125,"at_roll":0.5},
+   {"pose":"walk walk left 80 mm/s","kind":"walk","boot":11,"t_us":141842173,"s":11.76,"n":589,"corr_nose_up":0.452,"corr_roll":0.004,"nose_up":-2.584,"roll":-0.722,"as_asked":true,"off_nose_up":null,"off_roll":null,"at_nose_up":null,"at_roll":null},
+   {"pose":"walk trot forward 144 mm/s","kind":"walk","boot":11,"t_us":176103804,"s":5.5,"n":276,"corr_nose_up":1.386,"corr_roll":0.041,"nose_up":-1.119,"roll":0.921,"as_asked":true,"off_nose_up":null,"off_roll":null,"at_nose_up":null,"at_roll":null},
+   {"pose":"walk trot left 144 mm/s","kind":"walk","boot":11,"t_us":187784267,"s":5.08,"n":255,"corr_nose_up":0.028,"corr_roll":-0.016,"nose_up":-1.896,"roll":-0.353,"as_asked":true,"off_nose_up":null,"off_roll":null,"at_nose_up":null,"at_roll":null},
+   {"pose":"walk crawl forward 22 mm/s","kind":"walk","boot":11,"t_us":199705327,"s":4.08,"n":205,"corr_nose_up":0.607,"corr_roll":-0.066,"nose_up":-1.866,"roll":-1.673,"as_asked":true,"off_nose_up":-2.043,"off_roll":1.109,"at_nose_up":null,"at_roll":null},
+   {"pose":"walk crawl forward 28 mm/s","kind":"walk","boot":11,"t_us":205404663,"s":10.18,"n":510,"corr_nose_up":0.463,"corr_roll":-0.042,"nose_up":-1.94,"roll":1.253,"as_asked":true,"off_nose_up":-2.033,"off_roll":0.748,"at_nose_up":null,"at_roll":null},
+   {"pose":"walk crawl right 22 mm/s","kind":"walk","boot":11,"t_us":243466550,"s":4.34,"n":218,"corr_nose_up":0.185,"corr_roll":-0.107,"nose_up":-1.941,"roll":0.345,"as_asked":true,"off_nose_up":-1.918,"off_roll":0.676,"at_nose_up":null,"at_roll":null},
+   {"pose":"walk trot right 144 mm/s","kind":"walk","boot":11,"t_us":249127097,"s":5.72,"n":287,"corr_nose_up":0.138,"corr_roll":-0.051,"nose_up":-1.837,"roll":-0.655,"as_asked":true,"off_nose_up":-1.864,"off_roll":1.0,"at_nose_up":null,"at_roll":null},
+   {"pose":"walk trot forward 144 mm/s","kind":"walk","boot":11,"t_us":256167871,"s":9.14,"n":458,"corr_nose_up":0.065,"corr_roll":-0.357,"nose_up":-1.141,"roll":1.195,"as_asked":true,"off_nose_up":null,"off_roll":null,"at_nose_up":null,"at_roll":null},
+   {"pose":"walk walk forward 80 mm/s","kind":"walk","boot":11,"t_us":267527651,"s":3.08,"n":155,"corr_nose_up":0.239,"corr_roll":-0.031,"nose_up":-1.454,"roll":0.733,"as_asked":true,"off_nose_up":null,"off_roll":null,"at_nose_up":null,"at_roll":null}
   ],
   "SOURCE_LAGS": [
    {"source":"gyro","lag_ms":-4.826037,"pairs":2}
@@ -909,9 +909,9 @@
    {"move":"longtrot","boot":13,"t_us":126794493,"end_us":139656386,"reason":"DONE","rested_mv":7717,"low_mv":7288,"low_at_s":-1.14,"cut_by_next":true,"design":1,"reached":-1,"load_frame":-1,"phases":[]}
   ],
   "POSE_HOLDS": [
-   {"pose":"walk walk back 40 mm/s","kind":"walk","boot":13,"t_us":122336495,"s":2.14,"n":108,"corr_nose_up":2.988,"corr_roll":-0.084,"nose_up":-1.145,"roll":0.19,"as_asked":true,"off_nose_up":null,"off_roll":null},
-   {"pose":"walk longtrot forward 160 mm/s","kind":"walk","boot":13,"t_us":127796647,"s":2.04,"n":103,"corr_nose_up":0.75,"corr_roll":0.062,"nose_up":-1.005,"roll":1.495,"as_asked":true,"off_nose_up":null,"off_roll":null},
-   {"pose":"walk longtrot forward 200 mm/s","kind":"walk","boot":13,"t_us":132137237,"s":7.2,"n":361,"corr_nose_up":0.802,"corr_roll":0.087,"nose_up":-1.31,"roll":1.695,"as_asked":true,"off_nose_up":null,"off_roll":null}
+   {"pose":"walk walk back 40 mm/s","kind":"walk","boot":13,"t_us":122336495,"s":2.14,"n":108,"corr_nose_up":2.988,"corr_roll":-0.084,"nose_up":-1.145,"roll":0.19,"as_asked":true,"off_nose_up":null,"off_roll":null,"at_nose_up":null,"at_roll":null},
+   {"pose":"walk longtrot forward 160 mm/s","kind":"walk","boot":13,"t_us":127796647,"s":2.04,"n":103,"corr_nose_up":0.75,"corr_roll":0.062,"nose_up":-1.005,"roll":1.495,"as_asked":true,"off_nose_up":null,"off_roll":null,"at_nose_up":null,"at_roll":null},
+   {"pose":"walk longtrot forward 200 mm/s","kind":"walk","boot":13,"t_us":132137237,"s":7.2,"n":361,"corr_nose_up":0.802,"corr_roll":0.087,"nose_up":-1.31,"roll":1.695,"as_asked":true,"off_nose_up":null,"off_roll":null,"at_nose_up":null,"at_roll":null}
   ],
   "TROT_ROCKS": [
    {"boot":13,"build":"0a4c7465","tick":13481,"direction":"forward","speed_mm_s":160.0,"stride_mm":33.6,"swing_ticks":9,"lift_mm":8.0,"land_mm":10.0,"sign":-1,"roll":[-0.8125,-0.1875,1.0,1.0625,1.125,1.0625,1.625,2.25,2.625,3.0625,3.5,3.6875,3.25],"sway":[2.3125,1.75,1.0625,0.5625,0.3125,0.125,-0.125,-0.4375,-0.8125,-1.25,-1.25,-0.75,-0.0625]},
@@ -1024,22 +1024,22 @@
    {"t_us":137191272,"move":"alive_sit","design":0,"from":"SIT","outcome":"fell","legs":"-","off_deg":82.1}
   ],
   "POSE_HOLDS": [
-   {"pose":"walk walk back 40 mm/s","kind":"walk","boot":14,"t_us":5214926,"s":2.14,"n":106,"corr_nose_up":0.203,"corr_roll":0.025,"nose_up":-2.888,"roll":0.292,"as_asked":true,"off_nose_up":null,"off_roll":null},
-   {"pose":"walk longtrot forward 160 mm/s","kind":"walk","boot":14,"t_us":15395915,"s":1.9,"n":96,"corr_nose_up":0.812,"corr_roll":0.062,"nose_up":-1.141,"roll":0.988,"as_asked":true,"off_nose_up":null,"off_roll":null},
-   {"pose":"walk longtrot forward 200 mm/s","kind":"walk","boot":14,"t_us":20996445,"s":1.42,"n":72,"corr_nose_up":0.812,"corr_roll":0.062,"nose_up":-1.098,"roll":1.236,"as_asked":true,"off_nose_up":null,"off_roll":null},
-   {"pose":"walk longtrot forward 200 mm/s","kind":"walk","boot":14,"t_us":23736840,"s":3.36,"n":169,"corr_nose_up":0.812,"corr_roll":0.062,"nose_up":-1.118,"roll":1.889,"as_asked":true,"off_nose_up":null,"off_roll":null},
-   {"pose":"walk longtrot forward 200 mm/s","kind":"walk","boot":14,"t_us":28416369,"s":6.74,"n":338,"corr_nose_up":0.8,"corr_roll":0.079,"nose_up":-0.93,"roll":1.586,"as_asked":true,"off_nose_up":null,"off_roll":null},
-   {"pose":"SIT","kind":"posture","boot":14,"t_us":42175843,"s":1.72,"n":44,"corr_nose_up":0.812,"corr_roll":0.0,"nose_up":27.188,"roll":-1.371,"as_asked":true,"off_nose_up":null,"off_roll":-1.371},
-   {"pose":"SIT","kind":"posture","boot":14,"t_us":48816304,"s":1.0,"n":26,"corr_nose_up":1.0,"corr_roll":0.0,"nose_up":27.0,"roll":-1.125,"as_asked":true,"off_nose_up":null,"off_roll":-1.125},
-   {"pose":"SIT","kind":"posture","boot":14,"t_us":62377449,"s":0.84,"n":22,"corr_nose_up":0.812,"corr_roll":0.0,"nose_up":27.188,"roll":-1.287,"as_asked":true,"off_nose_up":null,"off_roll":-1.287},
-   {"pose":"walk crawl forward 22 mm/s","kind":"walk","boot":14,"t_us":90079289,"s":1.22,"n":62,"corr_nose_up":0.069,"corr_roll":0.479,"nose_up":-1.623,"roll":-8.559,"as_asked":true,"off_nose_up":-1.778,"off_roll":1.412},
-   {"pose":"walk crawl forward 22 mm/s","kind":"walk","boot":14,"t_us":94219332,"s":9.38,"n":470,"corr_nose_up":0.339,"corr_roll":0.06,"nose_up":-1.808,"roll":2.14,"as_asked":true,"off_nose_up":-1.935,"off_roll":0.568},
-   {"pose":"walk crawl forward 26 mm/s","kind":"walk","boot":14,"t_us":106800856,"s":2.96,"n":149,"corr_nose_up":0.393,"corr_roll":-0.185,"nose_up":-1.858,"roll":3.111,"as_asked":true,"off_nose_up":-1.985,"off_roll":0.075},
-   {"pose":"walk walk forward 92 mm/s","kind":"walk","boot":14,"t_us":111080759,"s":5.48,"n":275,"corr_nose_up":0.169,"corr_roll":-0.368,"nose_up":-1.41,"roll":0.951,"as_asked":true,"off_nose_up":-1.91,"off_roll":0.569},
-   {"pose":"walk longtrot forward 160 mm/s","kind":"walk","boot":14,"t_us":120721202,"s":0.62,"n":32,"corr_nose_up":0.25,"corr_roll":0.062,"nose_up":-1.301,"roll":1.049,"as_asked":true,"off_nose_up":null,"off_roll":null},
-   {"pose":"walk longtrot forward 200 mm/s","kind":"walk","boot":14,"t_us":123001729,"s":5.5,"n":276,"corr_nose_up":0.371,"corr_roll":-0.578,"nose_up":-1.435,"roll":0.784,"as_asked":true,"off_nose_up":null,"off_roll":null},
-   {"pose":"SIT","kind":"posture","boot":14,"t_us":135660538,"s":1.2,"n":31,"corr_nose_up":0.688,"corr_roll":0.0,"nose_up":27.312,"roll":-1.321,"as_asked":true,"off_nose_up":null,"off_roll":-1.321},
-   {"pose":"SIT","kind":"posture","boot":14,"t_us":142941641,"s":0.92,"n":24,"corr_nose_up":0.352,"corr_roll":-0.005,"nose_up":-2.531,"roll":-0.794,"as_asked":false,"off_nose_up":null,"off_roll":null}
+   {"pose":"walk walk back 40 mm/s","kind":"walk","boot":14,"t_us":5214926,"s":2.14,"n":106,"corr_nose_up":0.203,"corr_roll":0.025,"nose_up":-2.888,"roll":0.292,"as_asked":true,"off_nose_up":null,"off_roll":null,"at_nose_up":null,"at_roll":null},
+   {"pose":"walk longtrot forward 160 mm/s","kind":"walk","boot":14,"t_us":15395915,"s":1.9,"n":96,"corr_nose_up":0.812,"corr_roll":0.062,"nose_up":-1.141,"roll":0.988,"as_asked":true,"off_nose_up":null,"off_roll":null,"at_nose_up":null,"at_roll":null},
+   {"pose":"walk longtrot forward 200 mm/s","kind":"walk","boot":14,"t_us":20996445,"s":1.42,"n":72,"corr_nose_up":0.812,"corr_roll":0.062,"nose_up":-1.098,"roll":1.236,"as_asked":true,"off_nose_up":null,"off_roll":null,"at_nose_up":null,"at_roll":null},
+   {"pose":"walk longtrot forward 200 mm/s","kind":"walk","boot":14,"t_us":23736840,"s":3.36,"n":169,"corr_nose_up":0.812,"corr_roll":0.062,"nose_up":-1.118,"roll":1.889,"as_asked":true,"off_nose_up":null,"off_roll":null,"at_nose_up":null,"at_roll":null},
+   {"pose":"walk longtrot forward 200 mm/s","kind":"walk","boot":14,"t_us":28416369,"s":6.74,"n":338,"corr_nose_up":0.8,"corr_roll":0.079,"nose_up":-0.93,"roll":1.586,"as_asked":true,"off_nose_up":null,"off_roll":null,"at_nose_up":null,"at_roll":null},
+   {"pose":"SIT","kind":"posture","boot":14,"t_us":42175843,"s":1.72,"n":44,"corr_nose_up":0.812,"corr_roll":0.0,"nose_up":27.188,"roll":-1.371,"as_asked":true,"off_nose_up":null,"off_roll":-1.371,"at_nose_up":26.125,"at_roll":0.5},
+   {"pose":"SIT","kind":"posture","boot":14,"t_us":48816304,"s":1.0,"n":26,"corr_nose_up":1.0,"corr_roll":0.0,"nose_up":27.0,"roll":-1.125,"as_asked":true,"off_nose_up":null,"off_roll":-1.125,"at_nose_up":26.125,"at_roll":0.5},
+   {"pose":"SIT","kind":"posture","boot":14,"t_us":62377449,"s":0.84,"n":22,"corr_nose_up":0.812,"corr_roll":0.0,"nose_up":27.188,"roll":-1.287,"as_asked":true,"off_nose_up":null,"off_roll":-1.287,"at_nose_up":26.125,"at_roll":0.5},
+   {"pose":"walk crawl forward 22 mm/s","kind":"walk","boot":14,"t_us":90079289,"s":1.22,"n":62,"corr_nose_up":0.069,"corr_roll":0.479,"nose_up":-1.623,"roll":-8.559,"as_asked":true,"off_nose_up":-1.778,"off_roll":1.412,"at_nose_up":null,"at_roll":null},
+   {"pose":"walk crawl forward 22 mm/s","kind":"walk","boot":14,"t_us":94219332,"s":9.38,"n":470,"corr_nose_up":0.339,"corr_roll":0.06,"nose_up":-1.808,"roll":2.14,"as_asked":true,"off_nose_up":-1.935,"off_roll":0.568,"at_nose_up":null,"at_roll":null},
+   {"pose":"walk crawl forward 26 mm/s","kind":"walk","boot":14,"t_us":106800856,"s":2.96,"n":149,"corr_nose_up":0.393,"corr_roll":-0.185,"nose_up":-1.858,"roll":3.111,"as_asked":true,"off_nose_up":-1.985,"off_roll":0.075,"at_nose_up":null,"at_roll":null},
+   {"pose":"walk walk forward 92 mm/s","kind":"walk","boot":14,"t_us":111080759,"s":5.48,"n":275,"corr_nose_up":0.169,"corr_roll":-0.368,"nose_up":-1.41,"roll":0.951,"as_asked":true,"off_nose_up":-1.91,"off_roll":0.569,"at_nose_up":null,"at_roll":null},
+   {"pose":"walk longtrot forward 160 mm/s","kind":"walk","boot":14,"t_us":120721202,"s":0.62,"n":32,"corr_nose_up":0.25,"corr_roll":0.062,"nose_up":-1.301,"roll":1.049,"as_asked":true,"off_nose_up":null,"off_roll":null,"at_nose_up":null,"at_roll":null},
+   {"pose":"walk longtrot forward 200 mm/s","kind":"walk","boot":14,"t_us":123001729,"s":5.5,"n":276,"corr_nose_up":0.371,"corr_roll":-0.578,"nose_up":-1.435,"roll":0.784,"as_asked":true,"off_nose_up":null,"off_roll":null,"at_nose_up":null,"at_roll":null},
+   {"pose":"SIT","kind":"posture","boot":14,"t_us":135660538,"s":1.2,"n":31,"corr_nose_up":0.688,"corr_roll":0.0,"nose_up":27.312,"roll":-1.321,"as_asked":true,"off_nose_up":null,"off_roll":-1.321,"at_nose_up":26.125,"at_roll":0.5},
+   {"pose":"SIT","kind":"posture","boot":14,"t_us":142941641,"s":0.92,"n":24,"corr_nose_up":0.352,"corr_roll":-0.005,"nose_up":-2.531,"roll":-0.794,"as_asked":false,"off_nose_up":null,"off_roll":null,"at_nose_up":26.125,"at_roll":0.5}
   ],
   "SOURCE_LAGS": [
    {"source":"gyro","lag_ms":-3.576799,"pairs":2}
@@ -1218,13 +1218,13 @@
    {"t_us":156197658,"move":"intent_righting_back","design":0,"from":"LIMP","outcome":"fell","legs":"-","off_deg":36.1}
   ],
   "POSE_HOLDS": [
-   {"pose":"walk walk back 40 mm/s","kind":"walk","boot":16,"t_us":26323389,"s":2.62,"n":132,"corr_nose_up":0.371,"corr_roll":-0.414,"nose_up":-2.227,"roll":0.501,"as_asked":true,"off_nose_up":null,"off_roll":null},
-   {"pose":"walk walk forward 58 mm/s","kind":"walk","boot":16,"t_us":33865000,"s":3.4,"n":171,"corr_nose_up":0.438,"corr_roll":0.0,"nose_up":-1.868,"roll":0.389,"as_asked":true,"off_nose_up":null,"off_roll":null},
-   {"pose":"walk walk back 23 mm/s","kind":"walk","boot":16,"t_us":39264332,"s":1.5,"n":76,"corr_nose_up":0.438,"corr_roll":0.0,"nose_up":-2.02,"roll":0.4,"as_asked":true,"off_nose_up":null,"off_roll":null},
-   {"pose":"walk walk forward 23 mm/s","kind":"walk","boot":16,"t_us":42084133,"s":1.12,"n":57,"corr_nose_up":0.438,"corr_roll":0.0,"nose_up":-1.871,"roll":0.083,"as_asked":true,"off_nose_up":null,"off_roll":null},
-   {"pose":"walk walk forward 72 mm/s","kind":"walk","boot":16,"t_us":45344990,"s":2.54,"n":128,"corr_nose_up":0.438,"corr_roll":0.0,"nose_up":-2.158,"roll":0.157,"as_asked":true,"off_nose_up":null,"off_roll":null},
-   {"pose":"walk walk forward 72 mm/s","kind":"walk","boot":16,"t_us":49204468,"s":6.82,"n":342,"corr_nose_up":0.438,"corr_roll":0.0,"nose_up":-1.886,"roll":0.312,"as_asked":true,"off_nose_up":null,"off_roll":null},
-   {"pose":"walk trot forward 202 mm/s","kind":"walk","boot":16,"t_us":57344698,"s":7.46,"n":374,"corr_nose_up":0.478,"corr_roll":0.01,"nose_up":-1.08,"roll":1.4,"as_asked":true,"off_nose_up":null,"off_roll":null}
+   {"pose":"walk walk back 40 mm/s","kind":"walk","boot":16,"t_us":26323389,"s":2.62,"n":132,"corr_nose_up":0.371,"corr_roll":-0.414,"nose_up":-2.227,"roll":0.501,"as_asked":true,"off_nose_up":null,"off_roll":null,"at_nose_up":null,"at_roll":null},
+   {"pose":"walk walk forward 58 mm/s","kind":"walk","boot":16,"t_us":33865000,"s":3.4,"n":171,"corr_nose_up":0.438,"corr_roll":0.0,"nose_up":-1.868,"roll":0.389,"as_asked":true,"off_nose_up":null,"off_roll":null,"at_nose_up":null,"at_roll":null},
+   {"pose":"walk walk back 23 mm/s","kind":"walk","boot":16,"t_us":39264332,"s":1.5,"n":76,"corr_nose_up":0.438,"corr_roll":0.0,"nose_up":-2.02,"roll":0.4,"as_asked":true,"off_nose_up":null,"off_roll":null,"at_nose_up":null,"at_roll":null},
+   {"pose":"walk walk forward 23 mm/s","kind":"walk","boot":16,"t_us":42084133,"s":1.12,"n":57,"corr_nose_up":0.438,"corr_roll":0.0,"nose_up":-1.871,"roll":0.083,"as_asked":true,"off_nose_up":null,"off_roll":null,"at_nose_up":null,"at_roll":null},
+   {"pose":"walk walk forward 72 mm/s","kind":"walk","boot":16,"t_us":45344990,"s":2.54,"n":128,"corr_nose_up":0.438,"corr_roll":0.0,"nose_up":-2.158,"roll":0.157,"as_asked":true,"off_nose_up":null,"off_roll":null,"at_nose_up":null,"at_roll":null},
+   {"pose":"walk walk forward 72 mm/s","kind":"walk","boot":16,"t_us":49204468,"s":6.82,"n":342,"corr_nose_up":0.438,"corr_roll":0.0,"nose_up":-1.886,"roll":0.312,"as_asked":true,"off_nose_up":null,"off_roll":null,"at_nose_up":null,"at_roll":null},
+   {"pose":"walk trot forward 202 mm/s","kind":"walk","boot":16,"t_us":57344698,"s":7.46,"n":374,"corr_nose_up":0.478,"corr_roll":0.01,"nose_up":-1.08,"roll":1.4,"as_asked":true,"off_nose_up":null,"off_roll":null,"at_nose_up":null,"at_roll":null}
   ],
   "SOURCE_LAGS": [
    {"source":"gyro","lag_ms":-5.234133,"pairs":2}
@@ -1300,9 +1300,9 @@
    {"t_us":157512702,"move":"rear_up","design":1,"from":"STAND","outcome":"off balance","legs":"-","off_deg":10.3}
   ],
   "POSE_HOLDS": [
-   {"pose":"walk walk back 40 mm/s","kind":"walk","boot":17,"t_us":69429324,"s":2.62,"n":132,"corr_nose_up":1.227,"corr_roll":-1.62,"nose_up":-1.5,"roll":-1.025,"as_asked":true,"off_nose_up":null,"off_roll":null},
-   {"pose":"STAND","kind":"posture","boot":17,"t_us":151951352,"s":4.4,"n":111,"corr_nose_up":1.32,"corr_roll":-0.001,"nose_up":26.682,"roll":0.137,"as_asked":false,"off_nose_up":null,"off_roll":0.137},
-   {"pose":"STAND","kind":"posture","boot":17,"t_us":163111964,"s":1.44,"n":37,"corr_nose_up":1.557,"corr_roll":-0.002,"nose_up":26.443,"roll":0.328,"as_asked":false,"off_nose_up":null,"off_roll":0.328}
+   {"pose":"walk walk back 40 mm/s","kind":"walk","boot":17,"t_us":69429324,"s":2.62,"n":132,"corr_nose_up":1.227,"corr_roll":-1.62,"nose_up":-1.5,"roll":-1.025,"as_asked":true,"off_nose_up":null,"off_roll":null,"at_nose_up":null,"at_roll":null},
+   {"pose":"STAND","kind":"posture","boot":17,"t_us":151951352,"s":4.4,"n":111,"corr_nose_up":1.32,"corr_roll":-0.001,"nose_up":26.682,"roll":0.137,"as_asked":false,"off_nose_up":null,"off_roll":0.137,"at_nose_up":-2.3125,"at_roll":0.5},
+   {"pose":"STAND","kind":"posture","boot":17,"t_us":163111964,"s":1.44,"n":37,"corr_nose_up":1.557,"corr_roll":-0.002,"nose_up":26.443,"roll":0.328,"as_asked":false,"off_nose_up":null,"off_roll":0.328,"at_nose_up":-2.3125,"at_roll":0.5}
   ],
   "WAIT_TAKES": [
    {"number":"loops.link.hello_answer_ms","what":"answers to a HELLO_REQ","n":1,"past":0,"usual":3.1,"most":3.1},
@@ -1363,15 +1363,15 @@
    {"t_us":127187380,"move":"alive_sit","design":0,"from":"SIT","outcome":"held","legs":"held","off_deg":0.9}
   ],
   "POSE_HOLDS": [
-   {"pose":"walk walk forward 58 mm/s","kind":"walk","boot":18,"t_us":37418859,"s":3.6,"n":181,"corr_nose_up":0.827,"corr_roll":0.384,"nose_up":-1.849,"roll":0.2,"as_asked":true,"off_nose_up":-1.809,"off_roll":0.061},
-   {"pose":"walk walk forward 72 mm/s","kind":"walk","boot":18,"t_us":42579456,"s":0.76,"n":39,"corr_nose_up":0.963,"corr_roll":0.699,"nose_up":-1.737,"roll":0.112,"as_asked":true,"off_nose_up":-1.753,"off_roll":0.145},
-   {"pose":"walk walk forward 72 mm/s","kind":"walk","boot":18,"t_us":44659719,"s":7.84,"n":393,"corr_nose_up":0.788,"corr_roll":0.26,"nose_up":-1.981,"roll":0.207,"as_asked":true,"off_nose_up":-2.016,"off_roll":0.228},
-   {"pose":"walk walk back 58 mm/s","kind":"walk","boot":18,"t_us":64300150,"s":8.32,"n":417,"corr_nose_up":1.098,"corr_roll":-0.549,"nose_up":-2.028,"roll":-0.733,"as_asked":true,"off_nose_up":null,"off_roll":null},
-   {"pose":"walk crawl back 22 mm/s","kind":"walk","boot":18,"t_us":73941205,"s":15.5,"n":776,"corr_nose_up":0.664,"corr_roll":-0.208,"nose_up":-1.692,"roll":0.013,"as_asked":true,"off_nose_up":-1.823,"off_roll":0.227},
-   {"pose":"walk crawl right 22 mm/s","kind":"walk","boot":18,"t_us":92141491,"s":30.92,"n":1547,"corr_nose_up":0.574,"corr_roll":0.04,"nose_up":-1.921,"roll":1.938,"as_asked":true,"off_nose_up":-2.008,"off_roll":0.654},
-   {"pose":"walk trot forward 144 mm/s","kind":"walk","boot":18,"t_us":154844524,"s":1.1,"n":56,"corr_nose_up":0.0,"corr_roll":0.0,"nose_up":-1.753,"roll":0.698,"as_asked":true,"off_nose_up":null,"off_roll":null},
-   {"pose":"walk trot forward 202 mm/s","kind":"walk","boot":18,"t_us":159145303,"s":1.9,"n":96,"corr_nose_up":0.0,"corr_roll":0.0,"nose_up":-1.128,"roll":1.569,"as_asked":true,"off_nose_up":null,"off_roll":null},
-   {"pose":"walk trot forward 202 mm/s","kind":"walk","boot":18,"t_us":162764909,"s":2.64,"n":133,"corr_nose_up":0.0,"corr_roll":0.0,"nose_up":-1.351,"roll":1.633,"as_asked":true,"off_nose_up":null,"off_roll":null}
+   {"pose":"walk walk forward 58 mm/s","kind":"walk","boot":18,"t_us":37418859,"s":3.6,"n":181,"corr_nose_up":0.827,"corr_roll":0.384,"nose_up":-1.849,"roll":0.2,"as_asked":true,"off_nose_up":-1.809,"off_roll":0.061,"at_nose_up":null,"at_roll":null},
+   {"pose":"walk walk forward 72 mm/s","kind":"walk","boot":18,"t_us":42579456,"s":0.76,"n":39,"corr_nose_up":0.963,"corr_roll":0.699,"nose_up":-1.737,"roll":0.112,"as_asked":true,"off_nose_up":-1.753,"off_roll":0.145,"at_nose_up":null,"at_roll":null},
+   {"pose":"walk walk forward 72 mm/s","kind":"walk","boot":18,"t_us":44659719,"s":7.84,"n":393,"corr_nose_up":0.788,"corr_roll":0.26,"nose_up":-1.981,"roll":0.207,"as_asked":true,"off_nose_up":-2.016,"off_roll":0.228,"at_nose_up":null,"at_roll":null},
+   {"pose":"walk walk back 58 mm/s","kind":"walk","boot":18,"t_us":64300150,"s":8.32,"n":417,"corr_nose_up":1.098,"corr_roll":-0.549,"nose_up":-2.028,"roll":-0.733,"as_asked":true,"off_nose_up":null,"off_roll":null,"at_nose_up":null,"at_roll":null},
+   {"pose":"walk crawl back 22 mm/s","kind":"walk","boot":18,"t_us":73941205,"s":15.5,"n":776,"corr_nose_up":0.664,"corr_roll":-0.208,"nose_up":-1.692,"roll":0.013,"as_asked":true,"off_nose_up":-1.823,"off_roll":0.227,"at_nose_up":null,"at_roll":null},
+   {"pose":"walk crawl right 22 mm/s","kind":"walk","boot":18,"t_us":92141491,"s":30.92,"n":1547,"corr_nose_up":0.574,"corr_roll":0.04,"nose_up":-1.921,"roll":1.938,"as_asked":true,"off_nose_up":-2.008,"off_roll":0.654,"at_nose_up":null,"at_roll":null},
+   {"pose":"walk trot forward 144 mm/s","kind":"walk","boot":18,"t_us":154844524,"s":1.1,"n":56,"corr_nose_up":0.0,"corr_roll":0.0,"nose_up":-1.753,"roll":0.698,"as_asked":true,"off_nose_up":null,"off_roll":null,"at_nose_up":null,"at_roll":null},
+   {"pose":"walk trot forward 202 mm/s","kind":"walk","boot":18,"t_us":159145303,"s":1.9,"n":96,"corr_nose_up":0.0,"corr_roll":0.0,"nose_up":-1.128,"roll":1.569,"as_asked":true,"off_nose_up":null,"off_roll":null,"at_nose_up":null,"at_roll":null},
+   {"pose":"walk trot forward 202 mm/s","kind":"walk","boot":18,"t_us":162764909,"s":2.64,"n":133,"corr_nose_up":0.0,"corr_roll":0.0,"nose_up":-1.351,"roll":1.633,"as_asked":true,"off_nose_up":null,"off_roll":null,"at_nose_up":null,"at_roll":null}
   ],
   "SOURCE_LAGS": [
    {"source":"gyro","lag_ms":-5.675875,"pairs":1}
@@ -1484,13 +1484,13 @@
    {"t_us":274969164,"move":"be_resting","design":1,"from":"SIT","outcome":"held","legs":"held","off_deg":2.8}
   ],
   "POSE_HOLDS": [
-   {"pose":"walk trot forward 144 mm/s","kind":"walk","boot":19,"t_us":41842789,"s":6.26,"n":314,"corr_nose_up":0.244,"corr_roll":0.01,"nose_up":-2.725,"roll":0.632,"as_asked":true,"off_nose_up":null,"off_roll":null},
-   {"pose":"walk crawl forward 22 mm/s","kind":"walk","boot":19,"t_us":64743920,"s":17.2,"n":861,"corr_nose_up":0.36,"corr_roll":-0.011,"nose_up":-2.12,"roll":0.097,"as_asked":true,"off_nose_up":-2.124,"off_roll":0.458},
-   {"pose":"walk walk forward 58 mm/s","kind":"walk","boot":19,"t_us":84904545,"s":12.16,"n":609,"corr_nose_up":0.743,"corr_roll":0.353,"nose_up":-1.959,"roll":0.191,"as_asked":true,"off_nose_up":-1.982,"off_roll":0.3},
-   {"pose":"walk crawl forward 22 mm/s","kind":"walk","boot":19,"t_us":206450274,"s":8.76,"n":439,"corr_nose_up":1.011,"corr_roll":-0.049,"nose_up":-2.176,"roll":0.657,"as_asked":true,"off_nose_up":-2.182,"off_roll":0.368},
-   {"pose":"walk walk forward 58 mm/s","kind":"walk","boot":19,"t_us":219990872,"s":7.38,"n":370,"corr_nose_up":0.956,"corr_roll":0.397,"nose_up":-1.787,"roll":0.179,"as_asked":true,"off_nose_up":-1.81,"off_roll":0.335},
-   {"pose":"walk trot forward 144 mm/s","kind":"walk","boot":19,"t_us":234711956,"s":4.8,"n":241,"corr_nose_up":0.372,"corr_roll":0.114,"nose_up":-2.146,"roll":0.905,"as_asked":true,"off_nose_up":null,"off_roll":null},
-   {"pose":"walk crawl forward 22 mm/s","kind":"walk","boot":19,"t_us":253133359,"s":17.24,"n":863,"corr_nose_up":0.351,"corr_roll":-0.013,"nose_up":-2.112,"roll":0.504,"as_asked":true,"off_nose_up":-2.115,"off_roll":0.372}
+   {"pose":"walk trot forward 144 mm/s","kind":"walk","boot":19,"t_us":41842789,"s":6.26,"n":314,"corr_nose_up":0.244,"corr_roll":0.01,"nose_up":-2.725,"roll":0.632,"as_asked":true,"off_nose_up":null,"off_roll":null,"at_nose_up":null,"at_roll":null},
+   {"pose":"walk crawl forward 22 mm/s","kind":"walk","boot":19,"t_us":64743920,"s":17.2,"n":861,"corr_nose_up":0.36,"corr_roll":-0.011,"nose_up":-2.12,"roll":0.097,"as_asked":true,"off_nose_up":-2.124,"off_roll":0.458,"at_nose_up":null,"at_roll":null},
+   {"pose":"walk walk forward 58 mm/s","kind":"walk","boot":19,"t_us":84904545,"s":12.16,"n":609,"corr_nose_up":0.743,"corr_roll":0.353,"nose_up":-1.959,"roll":0.191,"as_asked":true,"off_nose_up":-1.982,"off_roll":0.3,"at_nose_up":null,"at_roll":null},
+   {"pose":"walk crawl forward 22 mm/s","kind":"walk","boot":19,"t_us":206450274,"s":8.76,"n":439,"corr_nose_up":1.011,"corr_roll":-0.049,"nose_up":-2.176,"roll":0.657,"as_asked":true,"off_nose_up":-2.182,"off_roll":0.368,"at_nose_up":null,"at_roll":null},
+   {"pose":"walk walk forward 58 mm/s","kind":"walk","boot":19,"t_us":219990872,"s":7.38,"n":370,"corr_nose_up":0.956,"corr_roll":0.397,"nose_up":-1.787,"roll":0.179,"as_asked":true,"off_nose_up":-1.81,"off_roll":0.335,"at_nose_up":null,"at_roll":null},
+   {"pose":"walk trot forward 144 mm/s","kind":"walk","boot":19,"t_us":234711956,"s":4.8,"n":241,"corr_nose_up":0.372,"corr_roll":0.114,"nose_up":-2.146,"roll":0.905,"as_asked":true,"off_nose_up":null,"off_roll":null,"at_nose_up":null,"at_roll":null},
+   {"pose":"walk crawl forward 22 mm/s","kind":"walk","boot":19,"t_us":253133359,"s":17.24,"n":863,"corr_nose_up":0.351,"corr_roll":-0.013,"nose_up":-2.112,"roll":0.504,"as_asked":true,"off_nose_up":-2.115,"off_roll":0.372,"at_nose_up":null,"at_roll":null}
   ],
   "POSE_LEANS": [
    {"move":"be_resting","boot":19,"t_us":23738762,"frames":[0,1],"support":7,"s":0.7,"n":17,"model_nose_up":-11.81,"model_roll":-7.56,"d_nose_up":-0.74,"d_roll":0.88},
@@ -1650,24 +1650,24 @@
    {"t_us":285483533,"move":"pop","design":1,"from":"LIMP","outcome":"held","legs":"held"}
   ],
   "POSE_HOLDS": [
-   {"pose":"walk walk forward 58 mm/s","kind":"walk","boot":20,"t_us":34666884,"s":23.14,"n":1158,"corr_nose_up":0.631,"corr_roll":0.306,"nose_up":-1.919,"roll":0.647,"as_asked":true,"off_nose_up":-1.907,"off_roll":0.299},
-   {"pose":"walk walk forward 72 mm/s","kind":"walk","boot":20,"t_us":59408935,"s":5.5,"n":276,"corr_nose_up":0.789,"corr_roll":0.332,"nose_up":-1.84,"roll":0.854,"as_asked":true,"off_nose_up":-1.837,"off_roll":0.703},
-   {"pose":"walk crawl forward 22 mm/s","kind":"walk","boot":20,"t_us":76408274,"s":7.72,"n":387,"corr_nose_up":0.451,"corr_roll":-0.068,"nose_up":-2.147,"roll":0.444,"as_asked":true,"off_nose_up":-2.147,"off_roll":-0.032},
-   {"pose":"walk crawl forward 28 mm/s","kind":"walk","boot":20,"t_us":85748821,"s":22.0,"n":1101,"corr_nose_up":0.331,"corr_roll":0.02,"nose_up":-2.069,"roll":0.316,"as_asked":true,"off_nose_up":-2.07,"off_roll":-0.249},
-   {"pose":"walk trot forward 144 mm/s","kind":"walk","boot":20,"t_us":118550820,"s":1.52,"n":77,"corr_nose_up":0.0,"corr_roll":0.0,"nose_up":-1.776,"roll":0.178,"as_asked":true,"off_nose_up":null,"off_roll":null},
-   {"pose":"walk trot forward 202 mm/s","kind":"walk","boot":20,"t_us":121731245,"s":6.46,"n":324,"corr_nose_up":0.006,"corr_roll":-0.007,"nose_up":-1.028,"roll":0.711,"as_asked":true,"off_nose_up":null,"off_roll":null},
-   {"pose":"walk trot back 58 mm/s","kind":"walk","boot":20,"t_us":138791186,"s":1.4,"n":71,"corr_nose_up":0.005,"corr_roll":0.004,"nose_up":-1.782,"roll":-0.147,"as_asked":true,"off_nose_up":null,"off_roll":null},
-   {"pose":"walk trot right 144 mm/s","kind":"walk","boot":20,"t_us":141671356,"s":9.5,"n":476,"corr_nose_up":0.07,"corr_roll":0.008,"nose_up":-2.103,"roll":0.969,"as_asked":true,"off_nose_up":null,"off_roll":null},
-   {"pose":"walk walk forward 58 mm/s","kind":"walk","boot":20,"t_us":159693733,"s":1.24,"n":63,"corr_nose_up":0.831,"corr_roll":0.165,"nose_up":-2.434,"roll":0.256,"as_asked":true,"off_nose_up":-2.465,"off_roll":0.486},
-   {"pose":"walk walk forward 58 mm/s","kind":"walk","boot":20,"t_us":163214636,"s":0.84,"n":43,"corr_nose_up":1.858,"corr_roll":-0.022,"nose_up":-1.637,"roll":2.125,"as_asked":true,"off_nose_up":-1.637,"off_roll":1.115},
-   {"pose":"walk walk forward 67 mm/s","kind":"walk","boot":20,"t_us":165374725,"s":2.5,"n":126,"corr_nose_up":1.38,"corr_roll":-0.231,"nose_up":-1.714,"roll":0.629,"as_asked":true,"off_nose_up":-1.73,"off_roll":0.515},
-   {"pose":"walk walk forward 58 mm/s","kind":"walk","boot":20,"t_us":178593483,"s":11.18,"n":538,"corr_nose_up":0.781,"corr_roll":0.269,"nose_up":-1.924,"roll":0.969,"as_asked":true,"off_nose_up":-1.905,"off_roll":0.601},
-   {"pose":"rear_up frame 5","kind":"frame","boot":20,"t_us":222674671,"s":1.64,"n":42,"corr_nose_up":0.0,"corr_roll":0.0,"nose_up":14.089,"roll":2.298,"as_asked":true,"off_nose_up":null,"off_roll":null},
-   {"pose":"SIT","kind":"posture","boot":20,"t_us":226875143,"s":2.16,"n":51,"corr_nose_up":1.987,"corr_roll":0.0,"nose_up":26.017,"roll":-0.686,"as_asked":true,"off_nose_up":null,"off_roll":-0.686},
-   {"pose":"rear_up frame 5","kind":"frame","boot":20,"t_us":232514713,"s":1.68,"n":39,"corr_nose_up":0.0,"corr_roll":0.0,"nose_up":14.099,"roll":1.109,"as_asked":true,"off_nose_up":null,"off_roll":null},
-   {"pose":"SIT","kind":"posture","boot":20,"t_us":236754881,"s":11.76,"n":272,"corr_nose_up":1.846,"corr_roll":0.0,"nose_up":26.155,"roll":-0.607,"as_asked":true,"off_nose_up":null,"off_roll":-0.607},
-   {"pose":"rear_up frame 5","kind":"frame","boot":20,"t_us":251995931,"s":1.68,"n":42,"corr_nose_up":0.0,"corr_roll":0.0,"nose_up":14.122,"roll":1.1,"as_asked":true,"off_nose_up":null,"off_roll":null},
-   {"pose":"SIT","kind":"posture","boot":20,"t_us":256236203,"s":4.8,"n":118,"corr_nose_up":2.06,"corr_roll":0.0,"nose_up":25.942,"roll":-0.671,"as_asked":true,"off_nose_up":null,"off_roll":-0.671}
+   {"pose":"walk walk forward 58 mm/s","kind":"walk","boot":20,"t_us":34666884,"s":23.14,"n":1158,"corr_nose_up":0.631,"corr_roll":0.306,"nose_up":-1.919,"roll":0.647,"as_asked":true,"off_nose_up":-1.907,"off_roll":0.299,"at_nose_up":null,"at_roll":null},
+   {"pose":"walk walk forward 72 mm/s","kind":"walk","boot":20,"t_us":59408935,"s":5.5,"n":276,"corr_nose_up":0.789,"corr_roll":0.332,"nose_up":-1.84,"roll":0.854,"as_asked":true,"off_nose_up":-1.837,"off_roll":0.703,"at_nose_up":null,"at_roll":null},
+   {"pose":"walk crawl forward 22 mm/s","kind":"walk","boot":20,"t_us":76408274,"s":7.72,"n":387,"corr_nose_up":0.451,"corr_roll":-0.068,"nose_up":-2.147,"roll":0.444,"as_asked":true,"off_nose_up":-2.147,"off_roll":-0.032,"at_nose_up":null,"at_roll":null},
+   {"pose":"walk crawl forward 28 mm/s","kind":"walk","boot":20,"t_us":85748821,"s":22.0,"n":1101,"corr_nose_up":0.331,"corr_roll":0.02,"nose_up":-2.069,"roll":0.316,"as_asked":true,"off_nose_up":-2.07,"off_roll":-0.249,"at_nose_up":null,"at_roll":null},
+   {"pose":"walk trot forward 144 mm/s","kind":"walk","boot":20,"t_us":118550820,"s":1.52,"n":77,"corr_nose_up":0.0,"corr_roll":0.0,"nose_up":-1.776,"roll":0.178,"as_asked":true,"off_nose_up":null,"off_roll":null,"at_nose_up":null,"at_roll":null},
+   {"pose":"walk trot forward 202 mm/s","kind":"walk","boot":20,"t_us":121731245,"s":6.46,"n":324,"corr_nose_up":0.006,"corr_roll":-0.007,"nose_up":-1.028,"roll":0.711,"as_asked":true,"off_nose_up":null,"off_roll":null,"at_nose_up":null,"at_roll":null},
+   {"pose":"walk trot back 58 mm/s","kind":"walk","boot":20,"t_us":138791186,"s":1.4,"n":71,"corr_nose_up":0.005,"corr_roll":0.004,"nose_up":-1.782,"roll":-0.147,"as_asked":true,"off_nose_up":null,"off_roll":null,"at_nose_up":null,"at_roll":null},
+   {"pose":"walk trot right 144 mm/s","kind":"walk","boot":20,"t_us":141671356,"s":9.5,"n":476,"corr_nose_up":0.07,"corr_roll":0.008,"nose_up":-2.103,"roll":0.969,"as_asked":true,"off_nose_up":null,"off_roll":null,"at_nose_up":null,"at_roll":null},
+   {"pose":"walk walk forward 58 mm/s","kind":"walk","boot":20,"t_us":159693733,"s":1.24,"n":63,"corr_nose_up":0.831,"corr_roll":0.165,"nose_up":-2.434,"roll":0.256,"as_asked":true,"off_nose_up":-2.465,"off_roll":0.486,"at_nose_up":null,"at_roll":null},
+   {"pose":"walk walk forward 58 mm/s","kind":"walk","boot":20,"t_us":163214636,"s":0.84,"n":43,"corr_nose_up":1.858,"corr_roll":-0.022,"nose_up":-1.637,"roll":2.125,"as_asked":true,"off_nose_up":-1.637,"off_roll":1.115,"at_nose_up":null,"at_roll":null},
+   {"pose":"walk walk forward 67 mm/s","kind":"walk","boot":20,"t_us":165374725,"s":2.5,"n":126,"corr_nose_up":1.38,"corr_roll":-0.231,"nose_up":-1.714,"roll":0.629,"as_asked":true,"off_nose_up":-1.73,"off_roll":0.515,"at_nose_up":null,"at_roll":null},
+   {"pose":"walk walk forward 58 mm/s","kind":"walk","boot":20,"t_us":178593483,"s":11.18,"n":538,"corr_nose_up":0.781,"corr_roll":0.269,"nose_up":-1.924,"roll":0.969,"as_asked":true,"off_nose_up":-1.905,"off_roll":0.601,"at_nose_up":null,"at_roll":null},
+   {"pose":"rear_up frame 5","kind":"frame","boot":20,"t_us":222674671,"s":1.64,"n":42,"corr_nose_up":0.0,"corr_roll":0.0,"nose_up":14.089,"roll":2.298,"as_asked":true,"off_nose_up":null,"off_roll":null,"at_nose_up":null,"at_roll":null},
+   {"pose":"SIT","kind":"posture","boot":20,"t_us":226875143,"s":2.16,"n":51,"corr_nose_up":1.987,"corr_roll":0.0,"nose_up":26.017,"roll":-0.686,"as_asked":true,"off_nose_up":null,"off_roll":-0.686,"at_nose_up":26.125,"at_roll":0.5},
+   {"pose":"rear_up frame 5","kind":"frame","boot":20,"t_us":232514713,"s":1.68,"n":39,"corr_nose_up":0.0,"corr_roll":0.0,"nose_up":14.099,"roll":1.109,"as_asked":true,"off_nose_up":null,"off_roll":null,"at_nose_up":null,"at_roll":null},
+   {"pose":"SIT","kind":"posture","boot":20,"t_us":236754881,"s":11.76,"n":272,"corr_nose_up":1.846,"corr_roll":0.0,"nose_up":26.155,"roll":-0.607,"as_asked":true,"off_nose_up":null,"off_roll":-0.607,"at_nose_up":26.125,"at_roll":0.5},
+   {"pose":"rear_up frame 5","kind":"frame","boot":20,"t_us":251995931,"s":1.68,"n":42,"corr_nose_up":0.0,"corr_roll":0.0,"nose_up":14.122,"roll":1.1,"as_asked":true,"off_nose_up":null,"off_roll":null,"at_nose_up":null,"at_roll":null},
+   {"pose":"SIT","kind":"posture","boot":20,"t_us":256236203,"s":4.8,"n":118,"corr_nose_up":2.06,"corr_roll":0.0,"nose_up":25.942,"roll":-0.671,"as_asked":true,"off_nose_up":null,"off_roll":-0.671,"at_nose_up":26.125,"at_roll":0.5}
   ],
   "POSE_LEANS": [
    {"move":"alive_sit","boot":20,"t_us":193331529,"frames":[0,1],"support":15,"s":1.52,"n":16,"model_nose_up":26.78,"model_roll":0.5,"d_nose_up":1.91,"d_roll":-0.88},
@@ -1823,27 +1823,27 @@
    {"t_us":338884845,"move":"be_resting","design":1,"from":"STAND","outcome":"held","legs":"held","off_deg":2.0}
   ],
   "POSE_HOLDS": [
-   {"pose":"SIT","kind":"posture","boot":21,"t_us":55628222,"s":2.28,"n":58,"corr_nose_up":1.015,"corr_roll":0.001,"nose_up":26.989,"roll":-0.94,"as_asked":true,"off_nose_up":null,"off_roll":-0.94},
-   {"pose":"SIT","kind":"posture","boot":21,"t_us":59428256,"s":2.0,"n":51,"corr_nose_up":0.195,"corr_roll":0.009,"nose_up":27.859,"roll":-1.006,"as_asked":true,"off_nose_up":null,"off_roll":-1.006},
-   {"pose":"rear_up top","kind":"frame","boot":21,"t_us":84029449,"s":0.64,"n":17,"corr_nose_up":0.0,"corr_roll":0.0,"nose_up":17.029,"roll":6.401,"as_asked":true,"off_nose_up":null,"off_roll":null},
-   {"pose":"SIT","kind":"posture","boot":21,"t_us":88509405,"s":13.92,"n":349,"corr_nose_up":0.841,"corr_roll":0.0,"nose_up":27.159,"roll":-1.527,"as_asked":true,"off_nose_up":null,"off_roll":-1.527},
-   {"pose":"walk walk left 58 mm/s","kind":"walk","boot":21,"t_us":106252995,"s":5.7,"n":286,"corr_nose_up":0.097,"corr_roll":0.536,"nose_up":-1.615,"roll":-2.03,"as_asked":true,"off_nose_up":-1.623,"off_roll":-0.266},
-   {"pose":"walk walk forward 23 mm/s","kind":"walk","boot":21,"t_us":116132778,"s":9.8,"n":491,"corr_nose_up":0.783,"corr_roll":0.221,"nose_up":-1.896,"roll":0.814,"as_asked":true,"off_nose_up":-1.905,"off_roll":0.364},
-   {"pose":"SIT","kind":"posture","boot":21,"t_us":135511768,"s":1.96,"n":50,"corr_nose_up":1.258,"corr_roll":0.0,"nose_up":26.741,"roll":-1.125,"as_asked":true,"off_nose_up":null,"off_roll":-1.125},
-   {"pose":"walk walk back 23 mm/s","kind":"walk","boot":21,"t_us":144614613,"s":3.22,"n":162,"corr_nose_up":0.44,"corr_roll":0.051,"nose_up":-2.102,"roll":0.821,"as_asked":true,"off_nose_up":-2.102,"off_roll":0.43},
-   {"pose":"walk walk back 23 mm/s","kind":"walk","boot":21,"t_us":149154015,"s":5.98,"n":300,"corr_nose_up":0.517,"corr_roll":-0.028,"nose_up":-1.902,"roll":1.154,"as_asked":true,"off_nose_up":-1.905,"off_roll":0.378},
-   {"pose":"SIT","kind":"posture","boot":21,"t_us":190753828,"s":1.36,"n":35,"corr_nose_up":1.057,"corr_roll":0.0,"nose_up":26.946,"roll":-0.688,"as_asked":true,"off_nose_up":null,"off_roll":-0.688},
-   {"pose":"walk walk right 58 mm/s","kind":"walk","boot":21,"t_us":194316001,"s":8.56,"n":429,"corr_nose_up":0.548,"corr_roll":0.291,"nose_up":-1.633,"roll":2.643,"as_asked":true,"off_nose_up":-1.61,"off_roll":0.839},
-   {"pose":"walk walk right 58 mm/s","kind":"walk","boot":21,"t_us":204336137,"s":2.32,"n":117,"corr_nose_up":0.212,"corr_roll":0.057,"nose_up":-1.935,"roll":0.711,"as_asked":true,"off_nose_up":-1.938,"off_roll":-0.194},
-   {"pose":"SIT","kind":"posture","boot":21,"t_us":225635636,"s":5.72,"n":144,"corr_nose_up":0.676,"corr_roll":0.0,"nose_up":27.326,"roll":-1.25,"as_asked":true,"off_nose_up":null,"off_roll":-1.25},
-   {"pose":"stretch_sit frame 0","kind":"frame","boot":21,"t_us":249397494,"s":1.44,"n":37,"corr_nose_up":0.0,"corr_roll":0.0,"nose_up":-25.465,"roll":0.23,"as_asked":true,"off_nose_up":null,"off_roll":null},
-   {"pose":"walk trot forward 202 mm/s","kind":"walk","boot":21,"t_us":281160233,"s":8.08,"n":405,"corr_nose_up":0.0,"corr_roll":0.0,"nose_up":-1.145,"roll":1.13,"as_asked":true,"off_nose_up":null,"off_roll":null},
-   {"pose":"walk trot forward 202 mm/s","kind":"walk","boot":21,"t_us":290560108,"s":8.7,"n":436,"corr_nose_up":0.157,"corr_roll":1.791,"nose_up":-1.588,"roll":1.976,"as_asked":true,"off_nose_up":null,"off_roll":null},
-   {"pose":"walk trot right 144 mm/s","kind":"walk","boot":21,"t_us":303180739,"s":5.94,"n":298,"corr_nose_up":0.0,"corr_roll":0.062,"nose_up":-2.229,"roll":0.894,"as_asked":true,"off_nose_up":null,"off_roll":null},
-   {"pose":"walk trot forward 58 mm/s","kind":"walk","boot":21,"t_us":310441337,"s":2.66,"n":134,"corr_nose_up":0.0,"corr_roll":0.062,"nose_up":-2.52,"roll":0.274,"as_asked":true,"off_nose_up":null,"off_roll":null},
-   {"pose":"walk trot right 144 mm/s","kind":"walk","boot":21,"t_us":316601112,"s":1.94,"n":98,"corr_nose_up":0.314,"corr_roll":0.011,"nose_up":-2.335,"roll":0.622,"as_asked":true,"off_nose_up":null,"off_roll":null},
-   {"pose":"walk trot forward 144 mm/s","kind":"walk","boot":21,"t_us":320281794,"s":0.98,"n":50,"corr_nose_up":0.0,"corr_roll":0.0,"nose_up":-2.044,"roll":0.435,"as_asked":true,"off_nose_up":null,"off_roll":null},
-   {"pose":"walk trot forward 202 mm/s","kind":"walk","boot":21,"t_us":322922142,"s":15.0,"n":751,"corr_nose_up":0.022,"corr_roll":-0.002,"nose_up":-1.625,"roll":1.166,"as_asked":true,"off_nose_up":null,"off_roll":null}
+   {"pose":"SIT","kind":"posture","boot":21,"t_us":55628222,"s":2.28,"n":58,"corr_nose_up":1.015,"corr_roll":0.001,"nose_up":26.989,"roll":-0.94,"as_asked":true,"off_nose_up":null,"off_roll":-0.94,"at_nose_up":26.125,"at_roll":0.5},
+   {"pose":"SIT","kind":"posture","boot":21,"t_us":59428256,"s":2.0,"n":51,"corr_nose_up":0.195,"corr_roll":0.009,"nose_up":27.859,"roll":-1.006,"as_asked":true,"off_nose_up":null,"off_roll":-1.006,"at_nose_up":26.125,"at_roll":0.5},
+   {"pose":"rear_up top","kind":"frame","boot":21,"t_us":84029449,"s":0.64,"n":17,"corr_nose_up":0.0,"corr_roll":0.0,"nose_up":17.029,"roll":6.401,"as_asked":true,"off_nose_up":null,"off_roll":null,"at_nose_up":null,"at_roll":null},
+   {"pose":"SIT","kind":"posture","boot":21,"t_us":88509405,"s":13.92,"n":349,"corr_nose_up":0.841,"corr_roll":0.0,"nose_up":27.159,"roll":-1.527,"as_asked":true,"off_nose_up":null,"off_roll":-1.527,"at_nose_up":26.125,"at_roll":0.5},
+   {"pose":"walk walk left 58 mm/s","kind":"walk","boot":21,"t_us":106252995,"s":5.7,"n":286,"corr_nose_up":0.097,"corr_roll":0.536,"nose_up":-1.615,"roll":-2.03,"as_asked":true,"off_nose_up":-1.623,"off_roll":-0.266,"at_nose_up":null,"at_roll":null},
+   {"pose":"walk walk forward 23 mm/s","kind":"walk","boot":21,"t_us":116132778,"s":9.8,"n":491,"corr_nose_up":0.783,"corr_roll":0.221,"nose_up":-1.896,"roll":0.814,"as_asked":true,"off_nose_up":-1.905,"off_roll":0.364,"at_nose_up":null,"at_roll":null},
+   {"pose":"SIT","kind":"posture","boot":21,"t_us":135511768,"s":1.96,"n":50,"corr_nose_up":1.258,"corr_roll":0.0,"nose_up":26.741,"roll":-1.125,"as_asked":true,"off_nose_up":null,"off_roll":-1.125,"at_nose_up":26.125,"at_roll":0.5},
+   {"pose":"walk walk back 23 mm/s","kind":"walk","boot":21,"t_us":144614613,"s":3.22,"n":162,"corr_nose_up":0.44,"corr_roll":0.051,"nose_up":-2.102,"roll":0.821,"as_asked":true,"off_nose_up":-2.102,"off_roll":0.43,"at_nose_up":null,"at_roll":null},
+   {"pose":"walk walk back 23 mm/s","kind":"walk","boot":21,"t_us":149154015,"s":5.98,"n":300,"corr_nose_up":0.517,"corr_roll":-0.028,"nose_up":-1.902,"roll":1.154,"as_asked":true,"off_nose_up":-1.905,"off_roll":0.378,"at_nose_up":null,"at_roll":null},
+   {"pose":"SIT","kind":"posture","boot":21,"t_us":190753828,"s":1.36,"n":35,"corr_nose_up":1.057,"corr_roll":0.0,"nose_up":26.946,"roll":-0.688,"as_asked":true,"off_nose_up":null,"off_roll":-0.688,"at_nose_up":26.125,"at_roll":0.5},
+   {"pose":"walk walk right 58 mm/s","kind":"walk","boot":21,"t_us":194316001,"s":8.56,"n":429,"corr_nose_up":0.548,"corr_roll":0.291,"nose_up":-1.633,"roll":2.643,"as_asked":true,"off_nose_up":-1.61,"off_roll":0.839,"at_nose_up":null,"at_roll":null},
+   {"pose":"walk walk right 58 mm/s","kind":"walk","boot":21,"t_us":204336137,"s":2.32,"n":117,"corr_nose_up":0.212,"corr_roll":0.057,"nose_up":-1.935,"roll":0.711,"as_asked":true,"off_nose_up":-1.938,"off_roll":-0.194,"at_nose_up":null,"at_roll":null},
+   {"pose":"SIT","kind":"posture","boot":21,"t_us":225635636,"s":5.72,"n":144,"corr_nose_up":0.676,"corr_roll":0.0,"nose_up":27.326,"roll":-1.25,"as_asked":true,"off_nose_up":null,"off_roll":-1.25,"at_nose_up":26.125,"at_roll":0.5},
+   {"pose":"stretch_sit frame 0","kind":"frame","boot":21,"t_us":249397494,"s":1.44,"n":37,"corr_nose_up":0.0,"corr_roll":0.0,"nose_up":-25.465,"roll":0.23,"as_asked":true,"off_nose_up":null,"off_roll":null,"at_nose_up":null,"at_roll":null},
+   {"pose":"walk trot forward 202 mm/s","kind":"walk","boot":21,"t_us":281160233,"s":8.08,"n":405,"corr_nose_up":0.0,"corr_roll":0.0,"nose_up":-1.145,"roll":1.13,"as_asked":true,"off_nose_up":null,"off_roll":null,"at_nose_up":null,"at_roll":null},
+   {"pose":"walk trot forward 202 mm/s","kind":"walk","boot":21,"t_us":290560108,"s":8.7,"n":436,"corr_nose_up":0.157,"corr_roll":1.791,"nose_up":-1.588,"roll":1.976,"as_asked":true,"off_nose_up":null,"off_roll":null,"at_nose_up":null,"at_roll":null},
+   {"pose":"walk trot right 144 mm/s","kind":"walk","boot":21,"t_us":303180739,"s":5.94,"n":298,"corr_nose_up":0.0,"corr_roll":0.062,"nose_up":-2.229,"roll":0.894,"as_asked":true,"off_nose_up":null,"off_roll":null,"at_nose_up":null,"at_roll":null},
+   {"pose":"walk trot forward 58 mm/s","kind":"walk","boot":21,"t_us":310441337,"s":2.66,"n":134,"corr_nose_up":0.0,"corr_roll":0.062,"nose_up":-2.52,"roll":0.274,"as_asked":true,"off_nose_up":null,"off_roll":null,"at_nose_up":null,"at_roll":null},
+   {"pose":"walk trot right 144 mm/s","kind":"walk","boot":21,"t_us":316601112,"s":1.94,"n":98,"corr_nose_up":0.314,"corr_roll":0.011,"nose_up":-2.335,"roll":0.622,"as_asked":true,"off_nose_up":null,"off_roll":null,"at_nose_up":null,"at_roll":null},
+   {"pose":"walk trot forward 144 mm/s","kind":"walk","boot":21,"t_us":320281794,"s":0.98,"n":50,"corr_nose_up":0.0,"corr_roll":0.0,"nose_up":-2.044,"roll":0.435,"as_asked":true,"off_nose_up":null,"off_roll":null,"at_nose_up":null,"at_roll":null},
+   {"pose":"walk trot forward 202 mm/s","kind":"walk","boot":21,"t_us":322922142,"s":15.0,"n":751,"corr_nose_up":0.022,"corr_roll":-0.002,"nose_up":-1.625,"roll":1.166,"as_asked":true,"off_nose_up":null,"off_roll":null,"at_nose_up":null,"at_roll":null}
   ],
   "POSE_LEANS": [
    {"move":"rear_up","boot":21,"t_us":47544360,"frames":[2,6],"support":28,"s":2.16,"n":42,"model_nose_up":16.65,"model_roll":0.5,"d_nose_up":-4.85,"d_roll":0.21},
@@ -2076,14 +2076,14 @@
    {"t_us":94684233,"move":"be_standing","design":1,"from":"SIT","outcome":"held","legs":"held","off_deg":4.6}
   ],
   "POSE_HOLDS": [
-   {"pose":"walk trot forward 202 mm/s","kind":"walk","boot":22,"t_us":23460553,"s":4.66,"n":234,"corr_nose_up":0.139,"corr_roll":-0.002,"nose_up":-1.613,"roll":1.042,"as_asked":true,"off_nose_up":null,"off_roll":null},
-   {"pose":"stretch_sit frame 0","kind":"frame","boot":22,"t_us":42080677,"s":1.44,"n":37,"corr_nose_up":0.0,"corr_roll":0.0,"nose_up":-26.127,"roll":-0.382,"as_asked":true,"off_nose_up":0.061,"off_roll":-0.882},
-   {"pose":"stretch_sit frame 0","kind":"frame","boot":22,"t_us":61761686,"s":1.48,"n":38,"corr_nose_up":0.0,"corr_roll":0.0,"nose_up":-25.975,"roll":-0.6,"as_asked":true,"off_nose_up":0.212,"off_roll":-1.1},
-   {"pose":"butt_up r0","kind":"frame","boot":22,"t_us":68722527,"s":1.64,"n":42,"corr_nose_up":0.0,"corr_roll":0.0,"nose_up":-20.912,"roll":-16.93,"as_asked":true,"off_nose_up":0.338,"off_roll":-0.368},
-   {"pose":"walk trot right 144 mm/s","kind":"walk","boot":22,"t_us":76702985,"s":2.84,"n":143,"corr_nose_up":-0.006,"corr_roll":-0.049,"nose_up":-2.124,"roll":0.85,"as_asked":true,"off_nose_up":null,"off_roll":null},
-   {"pose":"SIT","kind":"posture","boot":22,"t_us":87042962,"s":1.0,"n":26,"corr_nose_up":1.062,"corr_roll":0.0,"nose_up":26.938,"roll":-1.627,"as_asked":true,"off_nose_up":null,"off_roll":-1.627},
-   {"pose":"walk trot left 144 mm/s","kind":"walk","boot":22,"t_us":98144870,"s":5.4,"n":271,"corr_nose_up":0.0,"corr_roll":0.0,"nose_up":-0.953,"roll":-0.751,"as_asked":true,"off_nose_up":null,"off_roll":null},
-   {"pose":"walk trot right 144 mm/s","kind":"walk","boot":22,"t_us":104864302,"s":4.04,"n":203,"corr_nose_up":-0.001,"corr_roll":0.012,"nose_up":-1.951,"roll":0.931,"as_asked":true,"off_nose_up":null,"off_roll":null}
+   {"pose":"walk trot forward 202 mm/s","kind":"walk","boot":22,"t_us":23460553,"s":4.66,"n":234,"corr_nose_up":0.139,"corr_roll":-0.002,"nose_up":-1.613,"roll":1.042,"as_asked":true,"off_nose_up":null,"off_roll":null,"at_nose_up":null,"at_roll":null},
+   {"pose":"stretch_sit frame 0","kind":"frame","boot":22,"t_us":42080677,"s":1.44,"n":37,"corr_nose_up":0.0,"corr_roll":0.0,"nose_up":-26.127,"roll":-0.382,"as_asked":true,"off_nose_up":0.061,"off_roll":-0.882,"at_nose_up":null,"at_roll":null},
+   {"pose":"stretch_sit frame 0","kind":"frame","boot":22,"t_us":61761686,"s":1.48,"n":38,"corr_nose_up":0.0,"corr_roll":0.0,"nose_up":-25.975,"roll":-0.6,"as_asked":true,"off_nose_up":0.212,"off_roll":-1.1,"at_nose_up":null,"at_roll":null},
+   {"pose":"butt_up r0","kind":"frame","boot":22,"t_us":68722527,"s":1.64,"n":42,"corr_nose_up":0.0,"corr_roll":0.0,"nose_up":-20.912,"roll":-16.93,"as_asked":true,"off_nose_up":0.338,"off_roll":-0.368,"at_nose_up":null,"at_roll":null},
+   {"pose":"walk trot right 144 mm/s","kind":"walk","boot":22,"t_us":76702985,"s":2.84,"n":143,"corr_nose_up":-0.006,"corr_roll":-0.049,"nose_up":-2.124,"roll":0.85,"as_asked":true,"off_nose_up":null,"off_roll":null,"at_nose_up":null,"at_roll":null},
+   {"pose":"SIT","kind":"posture","boot":22,"t_us":87042962,"s":1.0,"n":26,"corr_nose_up":1.062,"corr_roll":0.0,"nose_up":26.938,"roll":-1.627,"as_asked":true,"off_nose_up":null,"off_roll":-1.627,"at_nose_up":26.125,"at_roll":0.5},
+   {"pose":"walk trot left 144 mm/s","kind":"walk","boot":22,"t_us":98144870,"s":5.4,"n":271,"corr_nose_up":0.0,"corr_roll":0.0,"nose_up":-0.953,"roll":-0.751,"as_asked":true,"off_nose_up":null,"off_roll":null,"at_nose_up":null,"at_roll":null},
+   {"pose":"walk trot right 144 mm/s","kind":"walk","boot":22,"t_us":104864302,"s":4.04,"n":203,"corr_nose_up":-0.001,"corr_roll":0.012,"nose_up":-1.951,"roll":0.931,"as_asked":true,"off_nose_up":null,"off_roll":null,"at_nose_up":null,"at_roll":null}
   ],
   "POSE_LEANS": [
    {"move":"alive_sit","boot":22,"t_us":33390673,"frames":[0,0],"support":14,"s":1.36,"n":35,"model_nose_up":28.44,"model_roll":0.19,"d_nose_up":-0.26,"d_roll":-0.7},
@@ -2197,8 +2197,8 @@
    {"t_us":403595250,"move":"be_resting","design":1,"from":"STAND","outcome":"held","legs":"held","off_deg":2.1}
   ],
   "POSE_HOLDS": [
-   {"pose":"walk trot forward 144 mm/s","kind":"walk","boot":23,"t_us":371973749,"s":6.22,"n":312,"corr_nose_up":0.0,"corr_roll":0.0,"nose_up":-2.289,"roll":-0.089,"as_asked":true,"off_nose_up":0.024,"off_roll":-0.589},
-   {"pose":"walk trot forward 202 mm/s","kind":"walk","boot":23,"t_us":380394480,"s":11.64,"n":583,"corr_nose_up":0.001,"corr_roll":-0.001,"nose_up":-1.491,"roll":0.611,"as_asked":true,"off_nose_up":0.822,"off_roll":0.111}
+   {"pose":"walk trot forward 144 mm/s","kind":"walk","boot":23,"t_us":371973749,"s":6.22,"n":312,"corr_nose_up":0.0,"corr_roll":0.0,"nose_up":-2.289,"roll":-0.089,"as_asked":true,"off_nose_up":0.024,"off_roll":-0.589,"at_nose_up":null,"at_roll":null},
+   {"pose":"walk trot forward 202 mm/s","kind":"walk","boot":23,"t_us":380394480,"s":11.64,"n":583,"corr_nose_up":0.001,"corr_roll":-0.001,"nose_up":-1.491,"roll":0.611,"as_asked":true,"off_nose_up":0.822,"off_roll":0.111,"at_nose_up":null,"at_roll":null}
   ],
   "POSE_LEANS": [
    {"move":"be_resting","boot":23,"t_us":343511649,"frames":[0,1],"support":7,"s":0.7,"n":17,"model_nose_up":-11.81,"model_roll":-7.56,"d_nose_up":-0.02,"d_roll":0.14},
@@ -2362,9 +2362,9 @@
    {"t_us":217769843,"move":"be_resting","design":1,"from":"STAND","outcome":"held","legs":"held","off_deg":2.0}
   ],
   "POSE_HOLDS": [
-   {"pose":"walk walk left 58 mm/s","kind":"walk","boot":24,"t_us":92484232,"s":20.82,"n":1042,"corr_nose_up":-0.254,"corr_roll":1.116,"nose_up":-1.956,"roll":-1.964,"as_asked":true,"off_nose_up":0.357,"off_roll":-0.627},
-   {"pose":"walk walk right 58 mm/s","kind":"walk","boot":24,"t_us":115224747,"s":30.9,"n":1546,"corr_nose_up":-0.554,"corr_roll":-0.108,"nose_up":-2.947,"roll":2.504,"as_asked":true,"off_nose_up":-0.634,"off_roll":0.151},
-   {"pose":"walk walk forward 23 mm/s","kind":"walk","boot":24,"t_us":202609583,"s":3.54,"n":178,"corr_nose_up":0.0,"corr_roll":0.0,"nose_up":-2.476,"roll":-0.097,"as_asked":true,"off_nose_up":-0.164,"off_roll":-0.465}
+   {"pose":"walk walk left 58 mm/s","kind":"walk","boot":24,"t_us":92484232,"s":20.82,"n":1042,"corr_nose_up":-0.254,"corr_roll":1.116,"nose_up":-1.956,"roll":-1.964,"as_asked":true,"off_nose_up":0.357,"off_roll":-0.627,"at_nose_up":null,"at_roll":null},
+   {"pose":"walk walk right 58 mm/s","kind":"walk","boot":24,"t_us":115224747,"s":30.9,"n":1546,"corr_nose_up":-0.554,"corr_roll":-0.108,"nose_up":-2.947,"roll":2.504,"as_asked":true,"off_nose_up":-0.634,"off_roll":0.151,"at_nose_up":null,"at_roll":null},
+   {"pose":"walk walk forward 23 mm/s","kind":"walk","boot":24,"t_us":202609583,"s":3.54,"n":178,"corr_nose_up":0.0,"corr_roll":0.0,"nose_up":-2.476,"roll":-0.097,"as_asked":true,"off_nose_up":-0.164,"off_roll":-0.465,"at_nose_up":null,"at_roll":null}
   ],
   "POSE_LEANS": [
    {"move":"alive_sit","boot":24,"t_us":149366596,"frames":[0,1],"support":15,"s":1.24,"n":30,"model_nose_up":25.47,"model_roll":0.5,"d_nose_up":-0.23,"d_roll":-1.75},
@@ -2445,11 +2445,11 @@
    {"t_us":221644862,"move":"be_standing","design":1,"from":"SIT","outcome":"held","legs":"held","off_deg":3.0}
   ],
   "POSE_HOLDS": [
-   {"pose":"walk walk forward 58 mm/s","kind":"walk","boot":25,"t_us":169802586,"s":2.76,"n":139,"corr_nose_up":-0.176,"corr_roll":0.292,"nose_up":-2.517,"roll":0.567,"as_asked":true,"off_nose_up":-0.205,"off_roll":-0.166},
-   {"pose":"walk walk forward 64 mm/s","kind":"walk","boot":25,"t_us":173882761,"s":14.92,"n":747,"corr_nose_up":-0.327,"corr_roll":0.224,"nose_up":-2.633,"roll":0.288,"as_asked":true,"off_nose_up":-0.32,"off_roll":-0.526},
-   {"pose":"walk walk forward 23 mm/s","kind":"walk","boot":25,"t_us":191285348,"s":5.6,"n":281,"corr_nose_up":-0.254,"corr_roll":0.381,"nose_up":-2.847,"roll":0.749,"as_asked":true,"off_nose_up":-0.534,"off_roll":-0.265},
-   {"pose":"walk walk forward 58 mm/s","kind":"walk","boot":25,"t_us":201765376,"s":1.02,"n":52,"corr_nose_up":-0.058,"corr_roll":0.212,"nose_up":-2.487,"roll":0.131,"as_asked":true,"off_nose_up":-0.174,"off_roll":0.02},
-   {"pose":"rear_up up","kind":"frame","boot":25,"t_us":218124192,"s":0.68,"n":18,"corr_nose_up":0.0,"corr_roll":0.0,"nose_up":59.618,"roll":-12.344,"as_asked":true,"off_nose_up":null,"off_roll":-12.844}
+   {"pose":"walk walk forward 58 mm/s","kind":"walk","boot":25,"t_us":169802586,"s":2.76,"n":139,"corr_nose_up":-0.176,"corr_roll":0.292,"nose_up":-2.517,"roll":0.567,"as_asked":true,"off_nose_up":-0.205,"off_roll":-0.166,"at_nose_up":null,"at_roll":null},
+   {"pose":"walk walk forward 64 mm/s","kind":"walk","boot":25,"t_us":173882761,"s":14.92,"n":747,"corr_nose_up":-0.327,"corr_roll":0.224,"nose_up":-2.633,"roll":0.288,"as_asked":true,"off_nose_up":-0.32,"off_roll":-0.526,"at_nose_up":null,"at_roll":null},
+   {"pose":"walk walk forward 23 mm/s","kind":"walk","boot":25,"t_us":191285348,"s":5.6,"n":281,"corr_nose_up":-0.254,"corr_roll":0.381,"nose_up":-2.847,"roll":0.749,"as_asked":true,"off_nose_up":-0.534,"off_roll":-0.265,"at_nose_up":null,"at_roll":null},
+   {"pose":"walk walk forward 58 mm/s","kind":"walk","boot":25,"t_us":201765376,"s":1.02,"n":52,"corr_nose_up":-0.058,"corr_roll":0.212,"nose_up":-2.487,"roll":0.131,"as_asked":true,"off_nose_up":-0.174,"off_roll":0.02,"at_nose_up":null,"at_roll":null},
+   {"pose":"rear_up up","kind":"frame","boot":25,"t_us":218124192,"s":0.68,"n":18,"corr_nose_up":0.0,"corr_roll":0.0,"nose_up":59.618,"roll":-12.344,"as_asked":true,"off_nose_up":null,"off_roll":-12.844,"at_nose_up":null,"at_roll":null}
   ],
   "POSE_LEANS": [
    {"move":"be_resting","boot":25,"t_us":56157084,"frames":[0,1],"support":7,"s":0.7,"n":16,"model_nose_up":-11.81,"model_roll":-7.56,"d_nose_up":0.08,"d_roll":0.91},
@@ -2589,23 +2589,23 @@
    {"move":"walk","boot":26,"t_us":160861151,"code":"NO_READING"}
   ],
   "POSE_HOLDS": [
-   {"pose":"walk trot forward 202 mm/s","kind":"walk","boot":26,"t_us":25746059,"s":3.3,"n":166,"corr_nose_up":0.002,"corr_roll":0.003,"nose_up":-1.628,"roll":1.081,"as_asked":true,"off_nose_up":0.685,"off_roll":0.581},
-   {"pose":"walk trot left 144 mm/s","kind":"walk","boot":26,"t_us":30867176,"s":5.88,"n":295,"corr_nose_up":0.001,"corr_roll":0.001,"nose_up":-1.668,"roll":-0.498,"as_asked":true,"off_nose_up":0.645,"off_roll":-0.998},
-   {"pose":"walk trot forward 58 mm/s","kind":"walk","boot":26,"t_us":38487042,"s":5.92,"n":297,"corr_nose_up":-0.002,"corr_roll":-0.006,"nose_up":-2.908,"roll":0.02,"as_asked":true,"off_nose_up":-0.596,"off_roll":-0.48},
-   {"pose":"rear_up up","kind":"frame","boot":26,"t_us":50086288,"s":0.64,"n":17,"corr_nose_up":0.0,"corr_roll":0.0,"nose_up":52.375,"roll":-0.956,"as_asked":true,"off_nose_up":null,"off_roll":-1.456},
-   {"pose":"rear_up up","kind":"frame","boot":26,"t_us":59966778,"s":0.64,"n":17,"corr_nose_up":0.0,"corr_roll":0.0,"nose_up":52.015,"roll":-0.691,"as_asked":true,"off_nose_up":null,"off_roll":-1.191},
-   {"pose":"SIT","kind":"posture","boot":26,"t_us":66484673,"s":1.88,"n":49,"corr_nose_up":0.0,"corr_roll":0.004,"nose_up":26.589,"roll":-1.503,"as_asked":true,"off_nose_up":0.464,"off_roll":-2.003},
-   {"pose":"walk trot right 144 mm/s","kind":"walk","boot":26,"t_us":86009584,"s":3.38,"n":170,"corr_nose_up":-0.006,"corr_roll":-0.022,"nose_up":-2.46,"roll":0.887,"as_asked":true,"off_nose_up":-0.147,"off_roll":0.388},
-   {"pose":"walk trot forward 202 mm/s","kind":"walk","boot":26,"t_us":92369607,"s":1.74,"n":88,"corr_nose_up":-0.003,"corr_roll":-0.006,"nose_up":-1.844,"roll":0.577,"as_asked":true,"off_nose_up":0.468,"off_roll":0.077},
-   {"pose":"table r4","kind":"frame","boot":26,"t_us":98489134,"s":1.64,"n":42,"corr_nose_up":0.0,"corr_roll":0.0,"nose_up":-2.942,"roll":0.484,"as_asked":true,"off_nose_up":-0.379,"off_roll":-0.016},
-   {"pose":"STAND","kind":"posture","boot":26,"t_us":126403405,"s":5.01,"n":127,"corr_nose_up":0.0,"corr_roll":0.0,"nose_up":-2.438,"roll":-0.254,"as_asked":true,"off_nose_up":-0.125,"off_roll":-0.754},
-   {"pose":"walk trot right 144 mm/s","kind":"walk","boot":26,"t_us":150672147,"s":2.64,"n":133,"corr_nose_up":-0.016,"corr_roll":-0.023,"nose_up":-2.563,"roll":0.861,"as_asked":true,"off_nose_up":-0.25,"off_roll":0.361},
-   {"pose":"walk trot left 144 mm/s","kind":"walk","boot":26,"t_us":154832503,"s":1.04,"n":53,"corr_nose_up":-0.018,"corr_roll":0.08,"nose_up":-2.379,"roll":-0.175,"as_asked":true,"off_nose_up":-0.066,"off_roll":-0.675},
-   {"pose":"walk trot forward 202 mm/s","kind":"walk","boot":26,"t_us":158712653,"s":1.84,"n":93,"corr_nose_up":0.004,"corr_roll":0.013,"nose_up":-1.127,"roll":1.178,"as_asked":true,"off_nose_up":1.185,"off_roll":0.678},
-   {"pose":"SIT","kind":"posture","boot":26,"t_us":194533707,"s":1.68,"n":43,"corr_nose_up":0.0,"corr_roll":0.048,"nose_up":27.0,"roll":-1.541,"as_asked":true,"off_nose_up":0.875,"off_roll":-2.041},
-   {"pose":"SIT","kind":"posture","boot":26,"t_us":201293885,"s":2.04,"n":52,"corr_nose_up":0.0,"corr_roll":0.311,"nose_up":26.912,"roll":-1.809,"as_asked":true,"off_nose_up":0.787,"off_roll":-2.309},
-   {"pose":"SIT","kind":"posture","boot":26,"t_us":208695073,"s":1.36,"n":35,"corr_nose_up":0.0,"corr_roll":0.25,"nose_up":26.861,"roll":-1.752,"as_asked":true,"off_nose_up":0.736,"off_roll":-2.252},
-   {"pose":"stretch_sit frame 0","kind":"frame","boot":26,"t_us":228174975,"s":1.48,"n":38,"corr_nose_up":0.0,"corr_roll":0.0,"nose_up":-25.783,"roll":0.151,"as_asked":true,"off_nose_up":0.342,"off_roll":-0.349}
+   {"pose":"walk trot forward 202 mm/s","kind":"walk","boot":26,"t_us":25746059,"s":3.3,"n":166,"corr_nose_up":0.002,"corr_roll":0.003,"nose_up":-1.628,"roll":1.081,"as_asked":true,"off_nose_up":0.685,"off_roll":0.581,"at_nose_up":null,"at_roll":null},
+   {"pose":"walk trot left 144 mm/s","kind":"walk","boot":26,"t_us":30867176,"s":5.88,"n":295,"corr_nose_up":0.001,"corr_roll":0.001,"nose_up":-1.668,"roll":-0.498,"as_asked":true,"off_nose_up":0.645,"off_roll":-0.998,"at_nose_up":null,"at_roll":null},
+   {"pose":"walk trot forward 58 mm/s","kind":"walk","boot":26,"t_us":38487042,"s":5.92,"n":297,"corr_nose_up":-0.002,"corr_roll":-0.006,"nose_up":-2.908,"roll":0.02,"as_asked":true,"off_nose_up":-0.596,"off_roll":-0.48,"at_nose_up":null,"at_roll":null},
+   {"pose":"rear_up up","kind":"frame","boot":26,"t_us":50086288,"s":0.64,"n":17,"corr_nose_up":0.0,"corr_roll":0.0,"nose_up":52.375,"roll":-0.956,"as_asked":true,"off_nose_up":null,"off_roll":-1.456,"at_nose_up":null,"at_roll":null},
+   {"pose":"rear_up up","kind":"frame","boot":26,"t_us":59966778,"s":0.64,"n":17,"corr_nose_up":0.0,"corr_roll":0.0,"nose_up":52.015,"roll":-0.691,"as_asked":true,"off_nose_up":null,"off_roll":-1.191,"at_nose_up":null,"at_roll":null},
+   {"pose":"SIT","kind":"posture","boot":26,"t_us":66484673,"s":1.88,"n":49,"corr_nose_up":0.0,"corr_roll":0.004,"nose_up":26.589,"roll":-1.503,"as_asked":true,"off_nose_up":0.464,"off_roll":-2.003,"at_nose_up":26.125,"at_roll":0.5},
+   {"pose":"walk trot right 144 mm/s","kind":"walk","boot":26,"t_us":86009584,"s":3.38,"n":170,"corr_nose_up":-0.006,"corr_roll":-0.022,"nose_up":-2.46,"roll":0.887,"as_asked":true,"off_nose_up":-0.147,"off_roll":0.388,"at_nose_up":null,"at_roll":null},
+   {"pose":"walk trot forward 202 mm/s","kind":"walk","boot":26,"t_us":92369607,"s":1.74,"n":88,"corr_nose_up":-0.003,"corr_roll":-0.006,"nose_up":-1.844,"roll":0.577,"as_asked":true,"off_nose_up":0.468,"off_roll":0.077,"at_nose_up":null,"at_roll":null},
+   {"pose":"table r4","kind":"frame","boot":26,"t_us":98489134,"s":1.64,"n":42,"corr_nose_up":0.0,"corr_roll":0.0,"nose_up":-2.942,"roll":0.484,"as_asked":true,"off_nose_up":-0.379,"off_roll":-0.016,"at_nose_up":null,"at_roll":null},
+   {"pose":"STAND","kind":"posture","boot":26,"t_us":126403405,"s":5.01,"n":127,"corr_nose_up":0.0,"corr_roll":0.0,"nose_up":-2.438,"roll":-0.254,"as_asked":true,"off_nose_up":-0.125,"off_roll":-0.754,"at_nose_up":-2.3125,"at_roll":0.5},
+   {"pose":"walk trot right 144 mm/s","kind":"walk","boot":26,"t_us":150672147,"s":2.64,"n":133,"corr_nose_up":-0.016,"corr_roll":-0.023,"nose_up":-2.563,"roll":0.861,"as_asked":true,"off_nose_up":-0.25,"off_roll":0.361,"at_nose_up":null,"at_roll":null},
+   {"pose":"walk trot left 144 mm/s","kind":"walk","boot":26,"t_us":154832503,"s":1.04,"n":53,"corr_nose_up":-0.018,"corr_roll":0.08,"nose_up":-2.379,"roll":-0.175,"as_asked":true,"off_nose_up":-0.066,"off_roll":-0.675,"at_nose_up":null,"at_roll":null},
+   {"pose":"walk trot forward 202 mm/s","kind":"walk","boot":26,"t_us":158712653,"s":1.84,"n":93,"corr_nose_up":0.004,"corr_roll":0.013,"nose_up":-1.127,"roll":1.178,"as_asked":true,"off_nose_up":1.185,"off_roll":0.678,"at_nose_up":null,"at_roll":null},
+   {"pose":"SIT","kind":"posture","boot":26,"t_us":194533707,"s":1.68,"n":43,"corr_nose_up":0.0,"corr_roll":0.048,"nose_up":27.0,"roll":-1.541,"as_asked":true,"off_nose_up":0.875,"off_roll":-2.041,"at_nose_up":26.125,"at_roll":0.5},
+   {"pose":"SIT","kind":"posture","boot":26,"t_us":201293885,"s":2.04,"n":52,"corr_nose_up":0.0,"corr_roll":0.311,"nose_up":26.912,"roll":-1.809,"as_asked":true,"off_nose_up":0.787,"off_roll":-2.309,"at_nose_up":26.125,"at_roll":0.5},
+   {"pose":"SIT","kind":"posture","boot":26,"t_us":208695073,"s":1.36,"n":35,"corr_nose_up":0.0,"corr_roll":0.25,"nose_up":26.861,"roll":-1.752,"as_asked":true,"off_nose_up":0.736,"off_roll":-2.252,"at_nose_up":26.125,"at_roll":0.5},
+   {"pose":"stretch_sit frame 0","kind":"frame","boot":26,"t_us":228174975,"s":1.48,"n":38,"corr_nose_up":0.0,"corr_roll":0.0,"nose_up":-25.783,"roll":0.151,"as_asked":true,"off_nose_up":0.342,"off_roll":-0.349,"at_nose_up":null,"at_roll":null}
   ],
   "POSE_LEANS": [
    {"move":"rear_up","boot":26,"t_us":46818284,"frames":[0,1],"support":15,"s":1.78,"n":45,"model_nose_up":4.31,"model_roll":0.5,"d_nose_up":-0.24,"d_roll":-0.77},
@@ -2820,23 +2820,23 @@
    {"t_us":235424926,"move":"be_resting","design":1,"from":"STAND","outcome":"held","legs":"held","off_deg":6.8}
   ],
   "POSE_HOLDS": [
-   {"pose":"STAND","kind":"posture","boot":27,"t_us":35156536,"s":3.16,"n":80,"corr_nose_up":0.0,"corr_roll":0.0,"nose_up":-2.625,"roll":0.478,"as_asked":true,"off_nose_up":-0.312,"off_roll":-0.022},
-   {"pose":"walk walk forward 23 mm/s","kind":"walk","boot":27,"t_us":50798760,"s":1.24,"n":63,"corr_nose_up":-0.143,"corr_roll":0.264,"nose_up":-2.604,"roll":0.723,"as_asked":true,"off_nose_up":-0.292,"off_roll":0.46},
-   {"pose":"walk walk forward 64 mm/s","kind":"walk","boot":27,"t_us":54078138,"s":1.68,"n":85,"corr_nose_up":-0.393,"corr_roll":0.254,"nose_up":-3.195,"roll":0.945,"as_asked":true,"off_nose_up":-0.882,"off_roll":0.285},
-   {"pose":"walk trot forward 144 mm/s","kind":"walk","boot":27,"t_us":57658427,"s":0.88,"n":45,"corr_nose_up":-0.364,"corr_roll":0.415,"nose_up":-3.454,"roll":0.629,"as_asked":true,"off_nose_up":-1.217,"off_roll":1.065},
-   {"pose":"walk trot forward 144 mm/s","kind":"walk","boot":27,"t_us":60119240,"s":0.66,"n":34,"corr_nose_up":-0.375,"corr_roll":0.438,"nose_up":-1.949,"roll":2.013,"as_asked":true,"off_nose_up":0.364,"off_roll":1.513},
-   {"pose":"walk trot forward 180 mm/s","kind":"walk","boot":27,"t_us":62099071,"s":3.18,"n":160,"corr_nose_up":-0.366,"corr_roll":0.425,"nose_up":-1.391,"roll":2.121,"as_asked":true,"off_nose_up":0.922,"off_roll":1.621},
-   {"pose":"walk trot right 144 mm/s","kind":"walk","boot":27,"t_us":68958791,"s":5.7,"n":286,"corr_nose_up":-0.005,"corr_roll":0.065,"nose_up":-2.265,"roll":1.276,"as_asked":true,"off_nose_up":0.048,"off_roll":0.776},
-   {"pose":"walk trot forward 202 mm/s","kind":"walk","boot":27,"t_us":80739988,"s":1.84,"n":93,"corr_nose_up":0.019,"corr_roll":-0.022,"nose_up":-1.673,"roll":0.904,"as_asked":true,"off_nose_up":0.64,"off_roll":0.404},
-   {"pose":"rear_up up","kind":"frame","boot":27,"t_us":90079285,"s":0.64,"n":17,"corr_nose_up":0.0,"corr_roll":0.0,"nose_up":51.625,"roll":-1.526,"as_asked":true,"off_nose_up":null,"off_roll":-2.026},
-   {"pose":"SIT","kind":"posture","boot":27,"t_us":96566589,"s":1.27,"n":33,"corr_nose_up":0.0,"corr_roll":0.0,"nose_up":26.848,"roll":-1.25,"as_asked":true,"off_nose_up":0.723,"off_roll":-1.75},
-   {"pose":"butt_up r0","kind":"frame","boot":27,"t_us":113800838,"s":1.68,"n":43,"corr_nose_up":0.0,"corr_roll":0.0,"nose_up":-21.33,"roll":-16.578,"as_asked":true,"off_nose_up":-0.08,"off_roll":-0.016},
-   {"pose":"SIT","kind":"posture","boot":27,"t_us":146682015,"s":2.28,"n":58,"corr_nose_up":0.0,"corr_roll":0.188,"nose_up":26.812,"roll":-1.686,"as_asked":true,"off_nose_up":0.688,"off_roll":-2.186},
-   {"pose":"SIT","kind":"posture","boot":27,"t_us":168163134,"s":1.04,"n":27,"corr_nose_up":0.0,"corr_roll":0.0,"nose_up":26.986,"roll":-1.5,"as_asked":true,"off_nose_up":0.861,"off_roll":-2.0},
-   {"pose":"SIT","kind":"posture","boot":27,"t_us":177803811,"s":1.56,"n":40,"corr_nose_up":0.0,"corr_roll":0.083,"nose_up":26.939,"roll":-1.586,"as_asked":true,"off_nose_up":0.814,"off_roll":-2.086},
-   {"pose":"SIT","kind":"posture","boot":27,"t_us":189004041,"s":1.8,"n":46,"corr_nose_up":0.0,"corr_roll":0.062,"nose_up":26.75,"roll":-1.562,"as_asked":true,"off_nose_up":0.625,"off_roll":-2.062},
-   {"pose":"table r4","kind":"frame","boot":27,"t_us":200724101,"s":1.64,"n":42,"corr_nose_up":0.0,"corr_roll":0.0,"nose_up":-2.682,"roll":0.387,"as_asked":true,"off_nose_up":-0.119,"off_roll":-0.113},
-   {"pose":"STAND","kind":"posture","boot":27,"t_us":206164256,"s":1.92,"n":49,"corr_nose_up":0.003,"corr_roll":0.011,"nose_up":-2.152,"roll":-0.423,"as_asked":true,"off_nose_up":0.161,"off_roll":-0.923}
+   {"pose":"STAND","kind":"posture","boot":27,"t_us":35156536,"s":3.16,"n":80,"corr_nose_up":0.0,"corr_roll":0.0,"nose_up":-2.625,"roll":0.478,"as_asked":true,"off_nose_up":-0.312,"off_roll":-0.022,"at_nose_up":-2.3125,"at_roll":0.5},
+   {"pose":"walk walk forward 23 mm/s","kind":"walk","boot":27,"t_us":50798760,"s":1.24,"n":63,"corr_nose_up":-0.143,"corr_roll":0.264,"nose_up":-2.604,"roll":0.723,"as_asked":true,"off_nose_up":-0.292,"off_roll":0.46,"at_nose_up":null,"at_roll":null},
+   {"pose":"walk walk forward 64 mm/s","kind":"walk","boot":27,"t_us":54078138,"s":1.68,"n":85,"corr_nose_up":-0.393,"corr_roll":0.254,"nose_up":-3.195,"roll":0.945,"as_asked":true,"off_nose_up":-0.882,"off_roll":0.285,"at_nose_up":null,"at_roll":null},
+   {"pose":"walk trot forward 144 mm/s","kind":"walk","boot":27,"t_us":57658427,"s":0.88,"n":45,"corr_nose_up":-0.364,"corr_roll":0.415,"nose_up":-3.454,"roll":0.629,"as_asked":true,"off_nose_up":-1.217,"off_roll":1.065,"at_nose_up":null,"at_roll":null},
+   {"pose":"walk trot forward 144 mm/s","kind":"walk","boot":27,"t_us":60119240,"s":0.66,"n":34,"corr_nose_up":-0.375,"corr_roll":0.438,"nose_up":-1.949,"roll":2.013,"as_asked":true,"off_nose_up":0.364,"off_roll":1.513,"at_nose_up":null,"at_roll":null},
+   {"pose":"walk trot forward 180 mm/s","kind":"walk","boot":27,"t_us":62099071,"s":3.18,"n":160,"corr_nose_up":-0.366,"corr_roll":0.425,"nose_up":-1.391,"roll":2.121,"as_asked":true,"off_nose_up":0.922,"off_roll":1.621,"at_nose_up":null,"at_roll":null},
+   {"pose":"walk trot right 144 mm/s","kind":"walk","boot":27,"t_us":68958791,"s":5.7,"n":286,"corr_nose_up":-0.005,"corr_roll":0.065,"nose_up":-2.265,"roll":1.276,"as_asked":true,"off_nose_up":0.048,"off_roll":0.776,"at_nose_up":null,"at_roll":null},
+   {"pose":"walk trot forward 202 mm/s","kind":"walk","boot":27,"t_us":80739988,"s":1.84,"n":93,"corr_nose_up":0.019,"corr_roll":-0.022,"nose_up":-1.673,"roll":0.904,"as_asked":true,"off_nose_up":0.64,"off_roll":0.404,"at_nose_up":null,"at_roll":null},
+   {"pose":"rear_up up","kind":"frame","boot":27,"t_us":90079285,"s":0.64,"n":17,"corr_nose_up":0.0,"corr_roll":0.0,"nose_up":51.625,"roll":-1.526,"as_asked":true,"off_nose_up":null,"off_roll":-2.026,"at_nose_up":null,"at_roll":null},
+   {"pose":"SIT","kind":"posture","boot":27,"t_us":96566589,"s":1.27,"n":33,"corr_nose_up":0.0,"corr_roll":0.0,"nose_up":26.848,"roll":-1.25,"as_asked":true,"off_nose_up":0.723,"off_roll":-1.75,"at_nose_up":26.125,"at_roll":0.5},
+   {"pose":"butt_up r0","kind":"frame","boot":27,"t_us":113800838,"s":1.68,"n":43,"corr_nose_up":0.0,"corr_roll":0.0,"nose_up":-21.33,"roll":-16.578,"as_asked":true,"off_nose_up":-0.08,"off_roll":-0.016,"at_nose_up":null,"at_roll":null},
+   {"pose":"SIT","kind":"posture","boot":27,"t_us":146682015,"s":2.28,"n":58,"corr_nose_up":0.0,"corr_roll":0.188,"nose_up":26.812,"roll":-1.686,"as_asked":true,"off_nose_up":0.688,"off_roll":-2.186,"at_nose_up":26.125,"at_roll":0.5},
+   {"pose":"SIT","kind":"posture","boot":27,"t_us":168163134,"s":1.04,"n":27,"corr_nose_up":0.0,"corr_roll":0.0,"nose_up":26.986,"roll":-1.5,"as_asked":true,"off_nose_up":0.861,"off_roll":-2.0,"at_nose_up":26.125,"at_roll":0.5},
+   {"pose":"SIT","kind":"posture","boot":27,"t_us":177803811,"s":1.56,"n":40,"corr_nose_up":0.0,"corr_roll":0.083,"nose_up":26.939,"roll":-1.586,"as_asked":true,"off_nose_up":0.814,"off_roll":-2.086,"at_nose_up":26.125,"at_roll":0.5},
+   {"pose":"SIT","kind":"posture","boot":27,"t_us":189004041,"s":1.8,"n":46,"corr_nose_up":0.0,"corr_roll":0.062,"nose_up":26.75,"roll":-1.562,"as_asked":true,"off_nose_up":0.625,"off_roll":-2.062,"at_nose_up":26.125,"at_roll":0.5},
+   {"pose":"table r4","kind":"frame","boot":27,"t_us":200724101,"s":1.64,"n":42,"corr_nose_up":0.0,"corr_roll":0.0,"nose_up":-2.682,"roll":0.387,"as_asked":true,"off_nose_up":-0.119,"off_roll":-0.113,"at_nose_up":null,"at_roll":null},
+   {"pose":"STAND","kind":"posture","boot":27,"t_us":206164256,"s":1.92,"n":49,"corr_nose_up":0.003,"corr_roll":0.011,"nose_up":-2.152,"roll":-0.423,"as_asked":true,"off_nose_up":0.161,"off_roll":-0.923,"at_nose_up":-2.3125,"at_roll":0.5}
   ],
   "POSE_LEANS": [
    {"move":"alive_stand","boot":27,"t_us":27538672,"frames":[0,1],"support":15,"s":3.84,"n":95,"model_nose_up":-3.59,"model_roll":-0.28,"d_nose_up":-0.7,"d_roll":-1.13},
@@ -2966,16 +2966,16 @@
    {"t_us":218742785,"move":"be_resting","design":1,"from":"STAND","outcome":"held","legs":"held","off_deg":1.9}
   ],
   "POSE_HOLDS": [
-   {"pose":"STAND","kind":"posture","boot":28,"t_us":128317765,"s":0.72,"n":19,"corr_nose_up":0.0,"corr_roll":0.0,"nose_up":-2.375,"roll":0.562,"as_asked":true,"off_nose_up":-0.062,"off_roll":0.062},
-   {"pose":"STAND","kind":"posture","boot":28,"t_us":134558070,"s":0.72,"n":19,"corr_nose_up":0.0,"corr_roll":0.0,"nose_up":-2.312,"roll":0.444,"as_asked":true,"off_nose_up":0.0,"off_roll":-0.056},
-   {"pose":"rear_up rear","kind":"frame","boot":28,"t_us":138558398,"s":0.68,"n":18,"corr_nose_up":0.0,"corr_roll":0.0,"nose_up":52.517,"roll":-4.139,"as_asked":true,"off_nose_up":null,"off_roll":-4.639},
-   {"pose":"STAND","kind":"posture","boot":28,"t_us":159279428,"s":1.68,"n":43,"corr_nose_up":0.0,"corr_roll":0.001,"nose_up":-2.517,"roll":0.031,"as_asked":true,"off_nose_up":-0.205,"off_roll":-0.469},
-   {"pose":"STAND","kind":"posture","boot":28,"t_us":166119869,"s":1.2,"n":31,"corr_nose_up":0.0,"corr_roll":0.0,"nose_up":-2.688,"roll":-0.188,"as_asked":true,"off_nose_up":-0.375,"off_roll":-0.688},
-   {"pose":"STAND","kind":"posture","boot":28,"t_us":176079970,"s":0.88,"n":23,"corr_nose_up":0.0,"corr_roll":0.0,"nose_up":-2.688,"roll":-0.125,"as_asked":true,"off_nose_up":-0.375,"off_roll":-0.625},
-   {"pose":"rear_up rear","kind":"frame","boot":28,"t_us":180239982,"s":0.64,"n":17,"corr_nose_up":0.0,"corr_roll":0.0,"nose_up":52.926,"roll":-1.173,"as_asked":true,"off_nose_up":null,"off_roll":-1.673},
-   {"pose":"STAND","kind":"posture","boot":28,"t_us":188083559,"s":3.04,"n":77,"corr_nose_up":0.0,"corr_roll":0.0,"nose_up":-2.421,"roll":-0.244,"as_asked":true,"off_nose_up":-0.109,"off_roll":-0.744},
-   {"pose":"STAND","kind":"posture","boot":28,"t_us":197281116,"s":0.88,"n":23,"corr_nose_up":-0.046,"corr_roll":-0.005,"nose_up":-0.845,"roll":1.424,"as_asked":true,"off_nose_up":1.467,"off_roll":0.924},
-   {"pose":"rear_up rear","kind":"frame","boot":28,"t_us":206040778,"s":0.64,"n":17,"corr_nose_up":0.0,"corr_roll":0.0,"nose_up":52.662,"roll":-4.544,"as_asked":true,"off_nose_up":null,"off_roll":-5.044}
+   {"pose":"STAND","kind":"posture","boot":28,"t_us":128317765,"s":0.72,"n":19,"corr_nose_up":0.0,"corr_roll":0.0,"nose_up":-2.375,"roll":0.562,"as_asked":true,"off_nose_up":-0.062,"off_roll":0.062,"at_nose_up":-2.3125,"at_roll":0.5},
+   {"pose":"STAND","kind":"posture","boot":28,"t_us":134558070,"s":0.72,"n":19,"corr_nose_up":0.0,"corr_roll":0.0,"nose_up":-2.312,"roll":0.444,"as_asked":true,"off_nose_up":0.0,"off_roll":-0.056,"at_nose_up":-2.3125,"at_roll":0.5},
+   {"pose":"rear_up rear","kind":"frame","boot":28,"t_us":138558398,"s":0.68,"n":18,"corr_nose_up":0.0,"corr_roll":0.0,"nose_up":52.517,"roll":-4.139,"as_asked":true,"off_nose_up":null,"off_roll":-4.639,"at_nose_up":null,"at_roll":null},
+   {"pose":"STAND","kind":"posture","boot":28,"t_us":159279428,"s":1.68,"n":43,"corr_nose_up":0.0,"corr_roll":0.001,"nose_up":-2.517,"roll":0.031,"as_asked":true,"off_nose_up":-0.205,"off_roll":-0.469,"at_nose_up":-2.3125,"at_roll":0.5},
+   {"pose":"STAND","kind":"posture","boot":28,"t_us":166119869,"s":1.2,"n":31,"corr_nose_up":0.0,"corr_roll":0.0,"nose_up":-2.688,"roll":-0.188,"as_asked":true,"off_nose_up":-0.375,"off_roll":-0.688,"at_nose_up":-2.3125,"at_roll":0.5},
+   {"pose":"STAND","kind":"posture","boot":28,"t_us":176079970,"s":0.88,"n":23,"corr_nose_up":0.0,"corr_roll":0.0,"nose_up":-2.688,"roll":-0.125,"as_asked":true,"off_nose_up":-0.375,"off_roll":-0.625,"at_nose_up":-2.3125,"at_roll":0.5},
+   {"pose":"rear_up rear","kind":"frame","boot":28,"t_us":180239982,"s":0.64,"n":17,"corr_nose_up":0.0,"corr_roll":0.0,"nose_up":52.926,"roll":-1.173,"as_asked":true,"off_nose_up":null,"off_roll":-1.673,"at_nose_up":null,"at_roll":null},
+   {"pose":"STAND","kind":"posture","boot":28,"t_us":188083559,"s":3.04,"n":77,"corr_nose_up":0.0,"corr_roll":0.0,"nose_up":-2.421,"roll":-0.244,"as_asked":true,"off_nose_up":-0.109,"off_roll":-0.744,"at_nose_up":-2.3125,"at_roll":0.5},
+   {"pose":"STAND","kind":"posture","boot":28,"t_us":197281116,"s":0.88,"n":23,"corr_nose_up":-0.046,"corr_roll":-0.005,"nose_up":-0.845,"roll":1.424,"as_asked":true,"off_nose_up":1.467,"off_roll":0.924,"at_nose_up":-2.3125,"at_roll":0.5},
+   {"pose":"rear_up rear","kind":"frame","boot":28,"t_us":206040778,"s":0.64,"n":17,"corr_nose_up":0.0,"corr_roll":0.0,"nose_up":52.662,"roll":-4.544,"as_asked":true,"off_nose_up":null,"off_roll":-5.044,"at_nose_up":null,"at_roll":null}
   ],
   "POSE_LEANS": [
    {"move":"alive_stand","boot":28,"t_us":122551364,"frames":[0,1],"support":15,"s":2.46,"n":60,"model_nose_up":-2.31,"model_roll":0.5,"d_nose_up":-0.03,"d_roll":0.06},
@@ -3077,8 +3077,8 @@
    {"t_us":50761892,"move":"alive_stand","design":0,"from":"STAND","outcome":"held","legs":"held","off_deg":0.6}
   ],
   "POSE_HOLDS": [
-   {"pose":"STAND","kind":"posture","boot":30,"t_us":40900517,"s":3.08,"n":78,"corr_nose_up":0.0,"corr_roll":0.0,"nose_up":-2.625,"roll":0.452,"as_asked":true,"off_nose_up":-0.312,"off_roll":-0.048},
-   {"pose":"STAND","kind":"posture","boot":30,"t_us":60500519,"s":2.96,"n":75,"corr_nose_up":0.0,"corr_roll":0.0,"nose_up":-2.812,"roll":-0.014,"as_asked":true,"off_nose_up":-0.5,"off_roll":-0.514}
+   {"pose":"STAND","kind":"posture","boot":30,"t_us":40900517,"s":3.08,"n":78,"corr_nose_up":0.0,"corr_roll":0.0,"nose_up":-2.625,"roll":0.452,"as_asked":true,"off_nose_up":-0.312,"off_roll":-0.048,"at_nose_up":-2.3125,"at_roll":0.5},
+   {"pose":"STAND","kind":"posture","boot":30,"t_us":60500519,"s":2.96,"n":75,"corr_nose_up":0.0,"corr_roll":0.0,"nose_up":-2.812,"roll":-0.014,"as_asked":true,"off_nose_up":-0.5,"off_roll":-0.514,"at_nose_up":-2.3125,"at_roll":0.5}
   ],
   "POSE_LEANS": [
    {"move":"alive_stand","boot":30,"t_us":27033642,"frames":[0,1],"support":15,"s":2.22,"n":55,"model_nose_up":-2.31,"model_roll":0.5,"d_nose_up":-0.16,"d_roll":-0.06},
@@ -3155,12 +3155,12 @@
    {"t_us":137929455,"move":"be_resting","design":1,"from":"STAND","outcome":"held","legs":"held","off_deg":5.5}
   ],
   "POSE_HOLDS": [
-   {"pose":"rear_up rear","kind":"frame","boot":31,"t_us":30738538,"s":0.68,"n":18,"corr_nose_up":0.0,"corr_roll":-1.344,"nose_up":66.424,"roll":4.535,"as_asked":true,"off_nose_up":null,"off_roll":4.035},
-   {"pose":"STAND","kind":"posture","boot":31,"t_us":39180228,"s":3.16,"n":80,"corr_nose_up":0.0,"corr_roll":0.0,"nose_up":-2.184,"roll":0.341,"as_asked":true,"off_nose_up":0.128,"off_roll":-0.159},
-   {"pose":"walk walk right 58 mm/s","kind":"walk","boot":31,"t_us":48040145,"s":12.64,"n":633,"corr_nose_up":-0.446,"corr_roll":0.022,"nose_up":-2.658,"roll":3.13,"as_asked":true,"off_nose_up":-0.345,"off_roll":0.395},
-   {"pose":"walk trot forward 144 mm/s","kind":"walk","boot":31,"t_us":101082579,"s":4.62,"n":232,"corr_nose_up":0.0,"corr_roll":0.0,"nose_up":-3.026,"roll":0.4,"as_asked":true,"off_nose_up":-0.713,"off_roll":-0.1},
-   {"pose":"walk trot forward 58 mm/s","kind":"walk","boot":31,"t_us":113343340,"s":7.02,"n":352,"corr_nose_up":0.0,"corr_roll":0.0,"nose_up":-3.446,"roll":-0.303,"as_asked":true,"off_nose_up":-1.134,"off_roll":-0.803},
-   {"pose":"walk trot forward 202 mm/s","kind":"walk","boot":31,"t_us":128544626,"s":8.54,"n":428,"corr_nose_up":0.0,"corr_roll":0.0,"nose_up":-1.653,"roll":1.245,"as_asked":true,"off_nose_up":0.659,"off_roll":0.745}
+   {"pose":"rear_up rear","kind":"frame","boot":31,"t_us":30738538,"s":0.68,"n":18,"corr_nose_up":0.0,"corr_roll":-1.344,"nose_up":66.424,"roll":4.535,"as_asked":true,"off_nose_up":null,"off_roll":4.035,"at_nose_up":null,"at_roll":null},
+   {"pose":"STAND","kind":"posture","boot":31,"t_us":39180228,"s":3.16,"n":80,"corr_nose_up":0.0,"corr_roll":0.0,"nose_up":-2.184,"roll":0.341,"as_asked":true,"off_nose_up":0.128,"off_roll":-0.159,"at_nose_up":-2.3125,"at_roll":0.5},
+   {"pose":"walk walk right 58 mm/s","kind":"walk","boot":31,"t_us":48040145,"s":12.64,"n":633,"corr_nose_up":-0.446,"corr_roll":0.022,"nose_up":-2.658,"roll":3.13,"as_asked":true,"off_nose_up":-0.345,"off_roll":0.395,"at_nose_up":null,"at_roll":null},
+   {"pose":"walk trot forward 144 mm/s","kind":"walk","boot":31,"t_us":101082579,"s":4.62,"n":232,"corr_nose_up":0.0,"corr_roll":0.0,"nose_up":-3.026,"roll":0.4,"as_asked":true,"off_nose_up":-0.713,"off_roll":-0.1,"at_nose_up":null,"at_roll":null},
+   {"pose":"walk trot forward 58 mm/s","kind":"walk","boot":31,"t_us":113343340,"s":7.02,"n":352,"corr_nose_up":0.0,"corr_roll":0.0,"nose_up":-3.446,"roll":-0.303,"as_asked":true,"off_nose_up":-1.134,"off_roll":-0.803,"at_nose_up":null,"at_roll":null},
+   {"pose":"walk trot forward 202 mm/s","kind":"walk","boot":31,"t_us":128544626,"s":8.54,"n":428,"corr_nose_up":0.0,"corr_roll":0.0,"nose_up":-1.653,"roll":1.245,"as_asked":true,"off_nose_up":0.659,"off_roll":0.745,"at_nose_up":null,"at_roll":null}
   ],
   "POSE_LEANS": [
    {"move":"alive_stand","boot":31,"t_us":19287307,"frames":[0,1],"support":15,"s":2.92,"n":72,"model_nose_up":-2.31,"model_roll":1.12,"d_nose_up":-0.03,"d_roll":-0.29},
@@ -3361,12 +3361,12 @@
    {"t_us":135064133,"move":"be_resting","design":1,"from":"STAND","outcome":"held","legs":"held","off_deg":4.6}
   ],
   "POSE_HOLDS": [
-   {"pose":"rear_up rear","kind":"frame","boot":32,"t_us":42723853,"s":0.64,"n":17,"corr_nose_up":0.0,"corr_roll":-0.338,"nose_up":66.228,"roll":3.147,"as_asked":true,"off_nose_up":null,"off_roll":2.647},
-   {"pose":"butt_up r0","kind":"frame","boot":32,"t_us":63125315,"s":1.64,"n":42,"corr_nose_up":0.0,"corr_roll":0.0,"nose_up":-21.411,"roll":-16.46,"as_asked":true,"off_nose_up":-0.161,"off_roll":0.103},
-   {"pose":"walk walk right 58 mm/s","kind":"walk","boot":32,"t_us":75167062,"s":10.0,"n":501,"corr_nose_up":0.0,"corr_roll":0.0,"nose_up":-2.556,"roll":3.014,"as_asked":true,"off_nose_up":-0.244,"off_roll":0.216},
-   {"pose":"walk trot forward 144 mm/s","kind":"walk","boot":32,"t_us":87187792,"s":3.08,"n":155,"corr_nose_up":0.0,"corr_roll":0.0,"nose_up":-2.833,"roll":0.213,"as_asked":true,"off_nose_up":-0.52,"off_roll":-0.287},
-   {"pose":"walk trot forward 180 mm/s","kind":"walk","boot":32,"t_us":91588866,"s":5.9,"n":296,"corr_nose_up":0.0,"corr_roll":0.0,"nose_up":-1.81,"roll":0.813,"as_asked":true,"off_nose_up":0.503,"off_roll":0.313},
-   {"pose":"STAND","kind":"posture","boot":32,"t_us":125210274,"s":0.92,"n":24,"corr_nose_up":0.0,"corr_roll":0.0,"nose_up":-2.688,"roll":-0.562,"as_asked":true,"off_nose_up":-0.375,"off_roll":-1.062}
+   {"pose":"rear_up rear","kind":"frame","boot":32,"t_us":42723853,"s":0.64,"n":17,"corr_nose_up":0.0,"corr_roll":-0.338,"nose_up":66.228,"roll":3.147,"as_asked":true,"off_nose_up":null,"off_roll":2.647,"at_nose_up":null,"at_roll":null},
+   {"pose":"butt_up r0","kind":"frame","boot":32,"t_us":63125315,"s":1.64,"n":42,"corr_nose_up":0.0,"corr_roll":0.0,"nose_up":-21.411,"roll":-16.46,"as_asked":true,"off_nose_up":-0.161,"off_roll":0.103,"at_nose_up":null,"at_roll":null},
+   {"pose":"walk walk right 58 mm/s","kind":"walk","boot":32,"t_us":75167062,"s":10.0,"n":501,"corr_nose_up":0.0,"corr_roll":0.0,"nose_up":-2.556,"roll":3.014,"as_asked":true,"off_nose_up":-0.244,"off_roll":0.216,"at_nose_up":null,"at_roll":null},
+   {"pose":"walk trot forward 144 mm/s","kind":"walk","boot":32,"t_us":87187792,"s":3.08,"n":155,"corr_nose_up":0.0,"corr_roll":0.0,"nose_up":-2.833,"roll":0.213,"as_asked":true,"off_nose_up":-0.52,"off_roll":-0.287,"at_nose_up":null,"at_roll":null},
+   {"pose":"walk trot forward 180 mm/s","kind":"walk","boot":32,"t_us":91588866,"s":5.9,"n":296,"corr_nose_up":0.0,"corr_roll":0.0,"nose_up":-1.81,"roll":0.813,"as_asked":true,"off_nose_up":0.503,"off_roll":0.313,"at_nose_up":null,"at_roll":null},
+   {"pose":"STAND","kind":"posture","boot":32,"t_us":125210274,"s":0.92,"n":24,"corr_nose_up":0.0,"corr_roll":0.0,"nose_up":-2.688,"roll":-0.562,"as_asked":true,"off_nose_up":-0.375,"off_roll":-1.062,"at_nose_up":-2.3125,"at_roll":0.5}
   ],
   "POSE_LEANS": [
    {"move":"alive_stand","boot":32,"t_us":34631046,"frames":[0,3],"support":15,"s":2.74,"n":68,"model_nose_up":-2.31,"model_roll":0.5,"d_nose_up":0.12,"d_roll":0.06},
@@ -3525,9 +3525,9 @@
    {"move":"trot","boot":34,"t_us":20235025,"code":"NO_END"}
   ],
   "POSE_HOLDS": [
-   {"pose":"rear_up rear","kind":"frame","boot":34,"t_us":13056311,"s":0.68,"n":18,"corr_nose_up":0.0,"corr_roll":0.212,"nose_up":66.115,"roll":-1.438,"as_asked":true,"off_nose_up":null,"off_roll":-1.938},
-   {"pose":"walk trot forward 144 mm/s","kind":"walk","boot":34,"t_us":21237516,"s":1.96,"n":99,"corr_nose_up":0.0,"corr_roll":0.0,"nose_up":-2.066,"roll":1.555,"as_asked":true,"off_nose_up":0.247,"off_roll":1.055},
-   {"pose":"walk trot forward 202 mm/s","kind":"walk","boot":34,"t_us":24857585,"s":1.56,"n":79,"corr_nose_up":0.0,"corr_roll":0.0,"nose_up":0.304,"roll":0.469,"as_asked":true,"off_nose_up":2.616,"off_roll":-0.031}
+   {"pose":"rear_up rear","kind":"frame","boot":34,"t_us":13056311,"s":0.68,"n":18,"corr_nose_up":0.0,"corr_roll":0.212,"nose_up":66.115,"roll":-1.438,"as_asked":true,"off_nose_up":null,"off_roll":-1.938,"at_nose_up":null,"at_roll":null},
+   {"pose":"walk trot forward 144 mm/s","kind":"walk","boot":34,"t_us":21237516,"s":1.96,"n":99,"corr_nose_up":0.0,"corr_roll":0.0,"nose_up":-2.066,"roll":1.555,"as_asked":true,"off_nose_up":0.247,"off_roll":1.055,"at_nose_up":null,"at_roll":null},
+   {"pose":"walk trot forward 202 mm/s","kind":"walk","boot":34,"t_us":24857585,"s":1.56,"n":79,"corr_nose_up":0.0,"corr_roll":0.0,"nose_up":0.304,"roll":0.469,"as_asked":true,"off_nose_up":2.616,"off_roll":-0.031,"at_nose_up":null,"at_roll":null}
   ],
   "POSE_LEANS": [
    {"move":"rear_up","boot":34,"t_us":9983361,"frames":[0,2],"support":15,"s":1.9,"n":48,"model_nose_up":10.46,"model_roll":0.5,"d_nose_up":1.86,"d_roll":-0.03},
@@ -3635,9 +3635,9 @@
    {"move":"dig","boot":35,"t_us":57968762,"code":"NO_END"}
   ],
   "POSE_HOLDS": [
-   {"pose":"walk trot forward 202 mm/s","kind":"walk","boot":35,"t_us":12100801,"s":3.44,"n":173,"corr_nose_up":-0.017,"corr_roll":-0.023,"nose_up":-1.56,"roll":1.775,"as_asked":true,"off_nose_up":0.753,"off_roll":1.275},
-   {"pose":"rear_up rear","kind":"frame","boot":35,"t_us":24180064,"s":0.68,"n":18,"corr_nose_up":0.0,"corr_roll":0.062,"nose_up":65.944,"roll":0.08,"as_asked":true,"off_nose_up":null,"off_roll":-0.42},
-   {"pose":"walk trot back 58 mm/s","kind":"walk","boot":35,"t_us":41862904,"s":5.18,"n":260,"corr_nose_up":0.0,"corr_roll":0.0,"nose_up":-3.186,"roll":-0.257,"as_asked":true,"off_nose_up":-0.874,"off_roll":-0.757}
+   {"pose":"walk trot forward 202 mm/s","kind":"walk","boot":35,"t_us":12100801,"s":3.44,"n":173,"corr_nose_up":-0.017,"corr_roll":-0.023,"nose_up":-1.56,"roll":1.775,"as_asked":true,"off_nose_up":0.753,"off_roll":1.275,"at_nose_up":null,"at_roll":null},
+   {"pose":"rear_up rear","kind":"frame","boot":35,"t_us":24180064,"s":0.68,"n":18,"corr_nose_up":0.0,"corr_roll":0.062,"nose_up":65.944,"roll":0.08,"as_asked":true,"off_nose_up":null,"off_roll":-0.42,"at_nose_up":null,"at_roll":null},
+   {"pose":"walk trot back 58 mm/s","kind":"walk","boot":35,"t_us":41862904,"s":5.18,"n":260,"corr_nose_up":0.0,"corr_roll":0.0,"nose_up":-3.186,"roll":-0.257,"as_asked":true,"off_nose_up":-0.874,"off_roll":-0.757,"at_nose_up":null,"at_roll":null}
   ],
   "POSE_LEANS": [
    {"move":"rear_up","boot":35,"t_us":21109383,"frames":[0,2],"support":15,"s":1.9,"n":48,"model_nose_up":10.46,"model_roll":0.5,"d_nose_up":1.63,"d_roll":-0.73},
@@ -3822,10 +3822,10 @@
    {"t_us":62247134,"move":"be_resting","design":1,"from":"SIT","outcome":"held","legs":"held","past_s":{"FRONT_KNEE":[0.19,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0],"HIND_KNEE":[0.4,0.26,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0]},"off_deg":4.2}
   ],
   "POSE_HOLDS": [
-   {"pose":"walk trot forward 202 mm/s","kind":"walk","boot":37,"t_us":13680643,"s":2.88,"n":145,"corr_nose_up":0.033,"corr_roll":-0.05,"nose_up":-1.469,"roll":1.871,"as_asked":true,"off_nose_up":0.843,"off_roll":1.371},
-   {"pose":"rear_up rear","kind":"frame","boot":37,"t_us":21619234,"s":0.64,"n":17,"corr_nose_up":0.0,"corr_roll":-0.004,"nose_up":65.875,"roll":1.592,"as_asked":true,"off_nose_up":null,"off_roll":1.092},
-   {"pose":"walk trot right 144 mm/s","kind":"walk","boot":37,"t_us":29160806,"s":2.84,"n":143,"corr_nose_up":0.006,"corr_roll":-0.001,"nose_up":-1.946,"roll":1.262,"as_asked":true,"off_nose_up":0.367,"off_roll":0.762},
-   {"pose":"butt_up r0","kind":"frame","boot":37,"t_us":45300563,"s":1.64,"n":42,"corr_nose_up":0.125,"corr_roll":0.0,"nose_up":-20.432,"roll":-16.305,"as_asked":true,"off_nose_up":0.818,"off_roll":0.257}
+   {"pose":"walk trot forward 202 mm/s","kind":"walk","boot":37,"t_us":13680643,"s":2.88,"n":145,"corr_nose_up":0.033,"corr_roll":-0.05,"nose_up":-1.469,"roll":1.871,"as_asked":true,"off_nose_up":0.843,"off_roll":1.371,"at_nose_up":null,"at_roll":null},
+   {"pose":"rear_up rear","kind":"frame","boot":37,"t_us":21619234,"s":0.64,"n":17,"corr_nose_up":0.0,"corr_roll":-0.004,"nose_up":65.875,"roll":1.592,"as_asked":true,"off_nose_up":null,"off_roll":1.092,"at_nose_up":null,"at_roll":null},
+   {"pose":"walk trot right 144 mm/s","kind":"walk","boot":37,"t_us":29160806,"s":2.84,"n":143,"corr_nose_up":0.006,"corr_roll":-0.001,"nose_up":-1.946,"roll":1.262,"as_asked":true,"off_nose_up":0.367,"off_roll":0.762,"at_nose_up":null,"at_roll":null},
+   {"pose":"butt_up r0","kind":"frame","boot":37,"t_us":45300563,"s":1.64,"n":42,"corr_nose_up":0.125,"corr_roll":0.0,"nose_up":-20.432,"roll":-16.305,"as_asked":true,"off_nose_up":0.818,"off_roll":0.257,"at_nose_up":null,"at_roll":null}
   ],
   "POSE_LEANS": [
    {"move":"rear_up","boot":37,"t_us":18526154,"frames":[0,2],"support":15,"s":1.9,"n":48,"model_nose_up":10.46,"model_roll":0.5,"d_nose_up":1.93,"d_roll":0.43},
@@ -4191,15 +4191,15 @@
    {"move":"be_resting","boot":44,"t_us":221606997,"code":"ENDS_EARLY"}
   ],
   "POSE_HOLDS": [
-   {"pose":"walk trot forward 144 mm/s","kind":"walk","boot":44,"t_us":91462462,"s":2.12,"n":107,"corr_nose_up":-0.218,"corr_roll":0.413,"nose_up":-2.469,"roll":1.291,"as_asked":true,"off_nose_up":-0.188,"off_roll":0.824},
-   {"pose":"walk trot forward 202 mm/s","kind":"walk","boot":44,"t_us":95122061,"s":3.46,"n":174,"corr_nose_up":-0.244,"corr_roll":0.423,"nose_up":-1.804,"roll":1.309,"as_asked":true,"off_nose_up":0.509,"off_roll":0.809},
-   {"pose":"walk trot right 144 mm/s","kind":"walk","boot":44,"t_us":100203046,"s":5.36,"n":269,"corr_nose_up":-0.018,"corr_roll":-0.03,"nose_up":-2.485,"roll":1.349,"as_asked":true,"off_nose_up":-0.173,"off_roll":0.849},
-   {"pose":"rear_up rear","kind":"frame","boot":44,"t_us":110982796,"s":0.64,"n":17,"corr_nose_up":0.0,"corr_roll":1.982,"nose_up":65.776,"roll":-4.103,"as_asked":true,"off_nose_up":null,"off_roll":-4.603},
-   {"pose":"walk trot forward 144 mm/s","kind":"walk","boot":44,"t_us":140945009,"s":3.02,"n":152,"corr_nose_up":-0.015,"corr_roll":0.016,"nose_up":-2.374,"roll":0.556,"as_asked":true,"off_nose_up":-0.062,"off_roll":0.056},
-   {"pose":"walk crawl forward 22 mm/s","kind":"walk","boot":44,"t_us":146264416,"s":4.74,"n":238,"corr_nose_up":-0.001,"corr_roll":-0.024,"nose_up":-2.857,"roll":-1.672,"as_asked":true,"off_nose_up":-0.544,"off_roll":-0.827},
-   {"pose":"table r4","kind":"frame","boot":44,"t_us":165024738,"s":1.68,"n":43,"corr_nose_up":0.0,"corr_roll":0.0,"nose_up":-2.91,"roll":0.618,"as_asked":true,"off_nose_up":-0.347,"off_roll":0.118},
-   {"pose":"STAND","kind":"posture","boot":44,"t_us":184185291,"s":1.12,"n":29,"corr_nose_up":0.0,"corr_roll":0.0,"nose_up":-2.812,"roll":0.0,"as_asked":true,"off_nose_up":-0.5,"off_roll":-0.5},
-   {"pose":"rear_up rear","kind":"frame","boot":44,"t_us":206187053,"s":0.64,"n":17,"corr_nose_up":0.0,"corr_roll":1.349,"nose_up":65.07,"roll":-3.842,"as_asked":true,"off_nose_up":null,"off_roll":-4.342}
+   {"pose":"walk trot forward 144 mm/s","kind":"walk","boot":44,"t_us":91462462,"s":2.12,"n":107,"corr_nose_up":-0.218,"corr_roll":0.413,"nose_up":-2.469,"roll":1.291,"as_asked":true,"off_nose_up":-0.188,"off_roll":0.824,"at_nose_up":null,"at_roll":null},
+   {"pose":"walk trot forward 202 mm/s","kind":"walk","boot":44,"t_us":95122061,"s":3.46,"n":174,"corr_nose_up":-0.244,"corr_roll":0.423,"nose_up":-1.804,"roll":1.309,"as_asked":true,"off_nose_up":0.509,"off_roll":0.809,"at_nose_up":null,"at_roll":null},
+   {"pose":"walk trot right 144 mm/s","kind":"walk","boot":44,"t_us":100203046,"s":5.36,"n":269,"corr_nose_up":-0.018,"corr_roll":-0.03,"nose_up":-2.485,"roll":1.349,"as_asked":true,"off_nose_up":-0.173,"off_roll":0.849,"at_nose_up":null,"at_roll":null},
+   {"pose":"rear_up rear","kind":"frame","boot":44,"t_us":110982796,"s":0.64,"n":17,"corr_nose_up":0.0,"corr_roll":1.982,"nose_up":65.776,"roll":-4.103,"as_asked":true,"off_nose_up":null,"off_roll":-4.603,"at_nose_up":null,"at_roll":null},
+   {"pose":"walk trot forward 144 mm/s","kind":"walk","boot":44,"t_us":140945009,"s":3.02,"n":152,"corr_nose_up":-0.015,"corr_roll":0.016,"nose_up":-2.374,"roll":0.556,"as_asked":true,"off_nose_up":-0.062,"off_roll":0.056,"at_nose_up":null,"at_roll":null},
+   {"pose":"walk crawl forward 22 mm/s","kind":"walk","boot":44,"t_us":146264416,"s":4.74,"n":238,"corr_nose_up":-0.001,"corr_roll":-0.024,"nose_up":-2.857,"roll":-1.672,"as_asked":true,"off_nose_up":-0.544,"off_roll":-0.827,"at_nose_up":null,"at_roll":null},
+   {"pose":"table r4","kind":"frame","boot":44,"t_us":165024738,"s":1.68,"n":43,"corr_nose_up":0.0,"corr_roll":0.0,"nose_up":-2.91,"roll":0.618,"as_asked":true,"off_nose_up":-0.347,"off_roll":0.118,"at_nose_up":null,"at_roll":null},
+   {"pose":"STAND","kind":"posture","boot":44,"t_us":184185291,"s":1.12,"n":29,"corr_nose_up":0.0,"corr_roll":0.0,"nose_up":-2.812,"roll":0.0,"as_asked":true,"off_nose_up":-0.5,"off_roll":-0.5,"at_nose_up":-2.3125,"at_roll":0.5},
+   {"pose":"rear_up rear","kind":"frame","boot":44,"t_us":206187053,"s":0.64,"n":17,"corr_nose_up":0.0,"corr_roll":1.349,"nose_up":65.07,"roll":-3.842,"as_asked":true,"off_nose_up":null,"off_roll":-4.342,"at_nose_up":null,"at_roll":null}
   ],
   "POSE_LEANS": [
    {"move":"rear_up","boot":44,"t_us":107894405,"frames":[0,2],"support":15,"s":1.9,"n":48,"model_nose_up":10.46,"model_roll":0.5,"d_nose_up":2.06,"d_roll":0.04},
@@ -4625,21 +4625,21 @@
    {"t_us":580213226,"move":"be_resting","design":1,"from":"SIT","outcome":"held","legs":"held","past_s":{"FRONT_KNEE":[0.19,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0],"HIND_KNEE":[0.4,0.26,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0]},"off_deg":2.6}
   ],
   "POSE_HOLDS": [
-   {"pose":"SIT","kind":"posture","boot":51,"t_us":15237778,"s":1.2,"n":31,"corr_nose_up":0.0,"corr_roll":0.0,"nose_up":25.438,"roll":-1.25,"as_asked":true,"off_nose_up":-0.688,"off_roll":-1.75},
-   {"pose":"SIT","kind":"posture","boot":51,"t_us":25999282,"s":0.8,"n":21,"corr_nose_up":0.0,"corr_roll":0.0,"nose_up":25.554,"roll":-1.068,"as_asked":true,"off_nose_up":-0.571,"off_roll":-1.568},
-   {"pose":"STAND","kind":"posture","boot":51,"t_us":314852423,"s":1.72,"n":44,"corr_nose_up":-0.003,"corr_roll":0.001,"nose_up":-2.074,"roll":1.061,"as_asked":true,"off_nose_up":0.239,"off_roll":0.561},
-   {"pose":"STAND","kind":"posture","boot":51,"t_us":326212939,"s":2.2,"n":56,"corr_nose_up":0.0,"corr_roll":0.0,"nose_up":-2.121,"roll":0.943,"as_asked":true,"off_nose_up":0.192,"off_roll":0.443},
-   {"pose":"walk walk back 23 mm/s","kind":"walk","boot":51,"t_us":393677457,"s":2.12,"n":107,"corr_nose_up":0.025,"corr_roll":-0.164,"nose_up":-2.401,"roll":-0.974,"as_asked":true,"off_nose_up":-0.089,"off_roll":-1.402},
-   {"pose":"walk crawl back 9 mm/s","kind":"walk","boot":51,"t_us":397117435,"s":11.14,"n":558,"corr_nose_up":-0.004,"corr_roll":0.021,"nose_up":-2.609,"roll":-0.505,"as_asked":true,"off_nose_up":-0.297,"off_roll":-0.619},
-   {"pose":"STAND","kind":"posture","boot":51,"t_us":414657317,"s":3.04,"n":77,"corr_nose_up":0.0,"corr_roll":0.0,"nose_up":-2.571,"roll":-1.027,"as_asked":true,"off_nose_up":-0.259,"off_roll":-1.527},
-   {"pose":"rear_up rear","kind":"frame","boot":51,"t_us":422577643,"s":0.68,"n":18,"corr_nose_up":0.0,"corr_roll":0.889,"nose_up":65.507,"roll":-3.066,"as_asked":true,"off_nose_up":null,"off_roll":-3.566},
-   {"pose":"STAND","kind":"posture","boot":51,"t_us":430378235,"s":3.72,"n":94,"corr_nose_up":0.0,"corr_roll":0.0,"nose_up":-2.662,"roll":-1.107,"as_asked":true,"off_nose_up":-0.35,"off_roll":-1.607},
-   {"pose":"walk crawl left 22 mm/s","kind":"walk","boot":51,"t_us":436599029,"s":4.94,"n":248,"corr_nose_up":0.007,"corr_roll":-0.008,"nose_up":-2.328,"roll":-1.344,"as_asked":true,"off_nose_up":-0.015,"off_roll":-1.131},
-   {"pose":"walk crawl forward 26 mm/s","kind":"walk","boot":51,"t_us":442859079,"s":7.18,"n":360,"corr_nose_up":-0.022,"corr_roll":0.167,"nose_up":-2.717,"roll":-0.452,"as_asked":true,"off_nose_up":-0.405,"off_roll":-1.099},
-   {"pose":"walk walk back 40 mm/s","kind":"walk","boot":51,"t_us":451980257,"s":2.34,"n":118,"corr_nose_up":-0.034,"corr_roll":-0.247,"nose_up":-2.612,"roll":-0.306,"as_asked":true,"off_nose_up":-0.3,"off_roll":-0.754},
-   {"pose":"SIT","kind":"posture","boot":51,"t_us":469980038,"s":0.8,"n":21,"corr_nose_up":0.0,"corr_roll":0.0,"nose_up":26.881,"roll":-0.863,"as_asked":true,"off_nose_up":0.756,"off_roll":-1.363},
-   {"pose":"table r4","kind":"frame","boot":51,"t_us":486340978,"s":1.64,"n":42,"corr_nose_up":0.0,"corr_roll":0.001,"nose_up":-2.67,"roll":-0.25,"as_asked":true,"off_nose_up":-0.107,"off_roll":-0.75},
-   {"pose":"rear_up rear","kind":"frame","boot":51,"t_us":550664574,"s":0.64,"n":17,"corr_nose_up":0.0,"corr_roll":-1.452,"nose_up":66.426,"roll":4.647,"as_asked":true,"off_nose_up":null,"off_roll":4.147}
+   {"pose":"SIT","kind":"posture","boot":51,"t_us":15237778,"s":1.2,"n":31,"corr_nose_up":0.0,"corr_roll":0.0,"nose_up":25.438,"roll":-1.25,"as_asked":true,"off_nose_up":-0.688,"off_roll":-1.75,"at_nose_up":26.125,"at_roll":0.5},
+   {"pose":"SIT","kind":"posture","boot":51,"t_us":25999282,"s":0.8,"n":21,"corr_nose_up":0.0,"corr_roll":0.0,"nose_up":25.554,"roll":-1.068,"as_asked":true,"off_nose_up":-0.571,"off_roll":-1.568,"at_nose_up":26.125,"at_roll":0.5},
+   {"pose":"STAND","kind":"posture","boot":51,"t_us":314852423,"s":1.72,"n":44,"corr_nose_up":-0.003,"corr_roll":0.001,"nose_up":-2.074,"roll":1.061,"as_asked":true,"off_nose_up":0.239,"off_roll":0.561,"at_nose_up":-2.3125,"at_roll":0.5},
+   {"pose":"STAND","kind":"posture","boot":51,"t_us":326212939,"s":2.2,"n":56,"corr_nose_up":0.0,"corr_roll":0.0,"nose_up":-2.121,"roll":0.943,"as_asked":true,"off_nose_up":0.192,"off_roll":0.443,"at_nose_up":-2.3125,"at_roll":0.5},
+   {"pose":"walk walk back 23 mm/s","kind":"walk","boot":51,"t_us":393677457,"s":2.12,"n":107,"corr_nose_up":0.025,"corr_roll":-0.164,"nose_up":-2.401,"roll":-0.974,"as_asked":true,"off_nose_up":-0.089,"off_roll":-1.402,"at_nose_up":null,"at_roll":null},
+   {"pose":"walk crawl back 9 mm/s","kind":"walk","boot":51,"t_us":397117435,"s":11.14,"n":558,"corr_nose_up":-0.004,"corr_roll":0.021,"nose_up":-2.609,"roll":-0.505,"as_asked":true,"off_nose_up":-0.297,"off_roll":-0.619,"at_nose_up":null,"at_roll":null},
+   {"pose":"STAND","kind":"posture","boot":51,"t_us":414657317,"s":3.04,"n":77,"corr_nose_up":0.0,"corr_roll":0.0,"nose_up":-2.571,"roll":-1.027,"as_asked":true,"off_nose_up":-0.259,"off_roll":-1.527,"at_nose_up":-2.3125,"at_roll":0.5},
+   {"pose":"rear_up rear","kind":"frame","boot":51,"t_us":422577643,"s":0.68,"n":18,"corr_nose_up":0.0,"corr_roll":0.889,"nose_up":65.507,"roll":-3.066,"as_asked":true,"off_nose_up":null,"off_roll":-3.566,"at_nose_up":null,"at_roll":null},
+   {"pose":"STAND","kind":"posture","boot":51,"t_us":430378235,"s":3.72,"n":94,"corr_nose_up":0.0,"corr_roll":0.0,"nose_up":-2.662,"roll":-1.107,"as_asked":true,"off_nose_up":-0.35,"off_roll":-1.607,"at_nose_up":-2.3125,"at_roll":0.5},
+   {"pose":"walk crawl left 22 mm/s","kind":"walk","boot":51,"t_us":436599029,"s":4.94,"n":248,"corr_nose_up":0.007,"corr_roll":-0.008,"nose_up":-2.328,"roll":-1.344,"as_asked":true,"off_nose_up":-0.015,"off_roll":-1.131,"at_nose_up":null,"at_roll":null},
+   {"pose":"walk crawl forward 26 mm/s","kind":"walk","boot":51,"t_us":442859079,"s":7.18,"n":360,"corr_nose_up":-0.022,"corr_roll":0.167,"nose_up":-2.717,"roll":-0.452,"as_asked":true,"off_nose_up":-0.405,"off_roll":-1.099,"at_nose_up":null,"at_roll":null},
+   {"pose":"walk walk back 40 mm/s","kind":"walk","boot":51,"t_us":451980257,"s":2.34,"n":118,"corr_nose_up":-0.034,"corr_roll":-0.247,"nose_up":-2.612,"roll":-0.306,"as_asked":true,"off_nose_up":-0.3,"off_roll":-0.754,"at_nose_up":null,"at_roll":null},
+   {"pose":"SIT","kind":"posture","boot":51,"t_us":469980038,"s":0.8,"n":21,"corr_nose_up":0.0,"corr_roll":0.0,"nose_up":26.881,"roll":-0.863,"as_asked":true,"off_nose_up":0.756,"off_roll":-1.363,"at_nose_up":26.125,"at_roll":0.5},
+   {"pose":"table r4","kind":"frame","boot":51,"t_us":486340978,"s":1.64,"n":42,"corr_nose_up":0.0,"corr_roll":0.001,"nose_up":-2.67,"roll":-0.25,"as_asked":true,"off_nose_up":-0.107,"off_roll":-0.75,"at_nose_up":null,"at_roll":null},
+   {"pose":"rear_up rear","kind":"frame","boot":51,"t_us":550664574,"s":0.64,"n":17,"corr_nose_up":0.0,"corr_roll":-1.452,"nose_up":66.426,"roll":4.647,"as_asked":true,"off_nose_up":null,"off_roll":4.147,"at_nose_up":null,"at_roll":null}
   ],
   "POSE_LEANS": [
    {"move":"alive_sit","boot":51,"t_us":9728343,"frames":[0,1],"support":15,"s":2.16,"n":53,"model_nose_up":25.75,"model_roll":0.5,"d_nose_up":-0.8,"d_roll":-1.62},
@@ -4806,13 +4806,13 @@
    {"t_us":138070494,"move":"be_resting","design":1,"from":"SIT","outcome":"held","legs":"held","past_s":{"FRONT_KNEE":[0.19,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0],"HIND_KNEE":[0.4,0.26,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0]},"off_deg":4.0}
   ],
   "POSE_HOLDS": [
-   {"pose":"walk trot forward 202 mm/s","kind":"walk","boot":52,"t_us":12037440,"s":6.06,"n":304,"corr_nose_up":0.016,"corr_roll":0.017,"nose_up":-1.943,"roll":0.022,"as_asked":true,"off_nose_up":0.37,"off_roll":-0.478},
-   {"pose":"walk trot right 144 mm/s","kind":"walk","boot":52,"t_us":42538878,"s":2.86,"n":144,"corr_nose_up":0.0,"corr_roll":0.0,"nose_up":-3.51,"roll":0.774,"as_asked":true,"off_nose_up":-1.198,"off_roll":0.274},
-   {"pose":"walk trot forward 101 mm/s","kind":"walk","boot":52,"t_us":48679943,"s":3.98,"n":200,"corr_nose_up":-0.007,"corr_roll":-0.026,"nose_up":-2.118,"roll":2.267,"as_asked":true,"off_nose_up":0.195,"off_roll":1.767},
-   {"pose":"STAND","kind":"posture","boot":52,"t_us":67839550,"s":0.92,"n":24,"corr_nose_up":15.0,"corr_roll":-15.0,"nose_up":-21.013,"roll":37.927,"as_asked":true,"off_nose_up":-18.701,"off_roll":37.427},
-   {"pose":"STAND","kind":"posture","boot":52,"t_us":94881429,"s":0.88,"n":23,"corr_nose_up":0.0,"corr_roll":0.0,"nose_up":-2.81,"roll":-0.128,"as_asked":true,"off_nose_up":-0.497,"off_roll":-0.628},
-   {"pose":"STAND","kind":"posture","boot":52,"t_us":96801738,"s":0.76,"n":20,"corr_nose_up":-0.009,"corr_roll":0.003,"nose_up":-1.081,"roll":1.331,"as_asked":true,"off_nose_up":1.231,"off_roll":0.831},
-   {"pose":"rear_up rear","kind":"frame","boot":52,"t_us":100842083,"s":0.68,"n":18,"corr_nose_up":0.0,"corr_roll":3.924,"nose_up":65.622,"roll":-6.795,"as_asked":true,"off_nose_up":null,"off_roll":-7.295}
+   {"pose":"walk trot forward 202 mm/s","kind":"walk","boot":52,"t_us":12037440,"s":6.06,"n":304,"corr_nose_up":0.016,"corr_roll":0.017,"nose_up":-1.943,"roll":0.022,"as_asked":true,"off_nose_up":0.37,"off_roll":-0.478,"at_nose_up":null,"at_roll":null},
+   {"pose":"walk trot right 144 mm/s","kind":"walk","boot":52,"t_us":42538878,"s":2.86,"n":144,"corr_nose_up":0.0,"corr_roll":0.0,"nose_up":-3.51,"roll":0.774,"as_asked":true,"off_nose_up":-1.198,"off_roll":0.274,"at_nose_up":null,"at_roll":null},
+   {"pose":"walk trot forward 101 mm/s","kind":"walk","boot":52,"t_us":48679943,"s":3.98,"n":200,"corr_nose_up":-0.007,"corr_roll":-0.026,"nose_up":-2.118,"roll":2.267,"as_asked":true,"off_nose_up":0.195,"off_roll":1.767,"at_nose_up":null,"at_roll":null},
+   {"pose":"STAND","kind":"posture","boot":52,"t_us":67839550,"s":0.92,"n":24,"corr_nose_up":15.0,"corr_roll":-15.0,"nose_up":-21.013,"roll":37.927,"as_asked":true,"off_nose_up":-18.701,"off_roll":37.427,"at_nose_up":-2.3125,"at_roll":0.5},
+   {"pose":"STAND","kind":"posture","boot":52,"t_us":94881429,"s":0.88,"n":23,"corr_nose_up":0.0,"corr_roll":0.0,"nose_up":-2.81,"roll":-0.128,"as_asked":true,"off_nose_up":-0.497,"off_roll":-0.628,"at_nose_up":-2.3125,"at_roll":0.5},
+   {"pose":"STAND","kind":"posture","boot":52,"t_us":96801738,"s":0.76,"n":20,"corr_nose_up":-0.009,"corr_roll":0.003,"nose_up":-1.081,"roll":1.331,"as_asked":true,"off_nose_up":1.231,"off_roll":0.831,"at_nose_up":-2.3125,"at_roll":0.5},
+   {"pose":"rear_up rear","kind":"frame","boot":52,"t_us":100842083,"s":0.68,"n":18,"corr_nose_up":0.0,"corr_roll":3.924,"nose_up":65.622,"roll":-6.795,"as_asked":true,"off_nose_up":null,"off_roll":-7.295,"at_nose_up":null,"at_roll":null}
   ],
   "POSE_LEANS": [
    {"move":"scratch","boot":52,"t_us":20592164,"frames":[0,2],"support":15,"s":0.7,"n":18,"model_nose_up":7.15,"model_roll":0.5,"d_nose_up":2.66,"d_roll":-1.64},
