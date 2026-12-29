@@ -107,6 +107,17 @@ def _map_file(r: dict[str, Any]) -> str:
             "SAVE_FAILED": "map NOT saved: the card did not take it", "CLEARED": "map forgotten: he begins a new one"}[r["event"]]
 
 
+def _act(r: dict[str, Any]) -> str:
+    """What the exploring mode did (kernel/mind/behaviour/explore.h)."""
+    what = low(r["act"])
+    return {"MODE_ON": "exploring: begun", "MODE_OFF": "exploring: ended", "ASKED": "exploring: a look around asked for",
+            "BEGAN": f"exploring: {what}",
+            "DONE": f"exploring: {what} done in {r['took']:.1f} s: {r['expected'] + r['off']:.0f} cells' worth more known, {r['expected']:.0f} expected",
+            "REFUSED": f"exploring: {what} refused ({low(r['reason'])})", "STOPPED": f"exploring: {what} stopped by another",
+            "TIMEOUT": f"exploring: {what} given up: it took too long",
+            "UNSAFE": f"exploring: {what} stopped: no floor he knows ahead, or he does not know where he is"}[r["event"]]
+
+
 def _guard(r: dict[str, Any]) -> str:
     at = "nothing seen" if r["range"] < 0 else f"{r['range']} mm"
     if r["event"] == "SWITCHED":
@@ -212,7 +223,7 @@ def _event(r: dict[str, Any]) -> str | None:
 WORDS: dict[str, Callable[[dict[str, Any]], str | None]] = {
     "KEY": _key, "REQUEST": _request, "GUARD": _guard, "INTENT": _intent, "INTENT_STEP": _step, "GET_UP": _get_up,
     "WAY_TIPS": _way_tips, "TRAVEL": _travel, "SETTLED": _settled, "HARD_LANDING": _landing, "POSTURE": _posture, "PACK_REFUSAL": _pack, "SILENCE": _silence, "EVENT": _event,
-    "SIGHT_SESSION": _sight_session, "SIGHT_USE": _sight_use, "MAP_FILE": _map_file,
+    "SIGHT_SESSION": _sight_session, "SIGHT_USE": _sight_use, "MAP_FILE": _map_file, "ACT": _act,
     "START": lambda r: None,
     "PLAY_BEGIN": lambda r: f"plays {r['trick']}{', mirrored' if r['mirror'] else ''}",
     "PLAY_STOP": lambda r: f"{r['trick']} stopped ({low(r['cause'])}{', OFF BALANCE' if r['off_balance'] else ''})" + _because(r["why"]),
