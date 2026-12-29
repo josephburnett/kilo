@@ -4,6 +4,8 @@
 // first, each counted, never a record of the body's.
 #include <cstring>
 #include <functional>
+#include <dirent.h>
+#include <fstream>
 #include <map>
 #include <vector>
 #include "flash/flasher.h"
@@ -948,11 +950,13 @@ struct CardVisionRig : VisionRig {
     card_core = &core;
     mind.attach_saver(saver);
   }
-  std::vector<Rec> on_card(uint32_t boot) {
+  std::vector<Rec> on_card(uint32_t boot) { return on(card.files, boot); }
+  // The records of a boot in what a card holds (or held: FakeCard::on_open).
+  static std::vector<Rec> on(const std::map<std::string, std::vector<uint8_t>>& files, uint32_t boot) {
     std::vector<Rec> out;
     char pre[32];
     std::snprintf(pre, sizeof pre, "kilorec/b%05u-s", (unsigned)boot);
-    for (const auto& kv : card.files) {
+    for (const auto& kv : files) {
       if (kv.first.compare(0, std::strlen(pre), pre) != 0) continue;
       std::vector<Block> bs;
       CHECK(parse_blocks(kv.second.data(), kv.second.size(), &bs));
@@ -1001,7 +1005,11 @@ void test_card() {
 struct Boot : CardVisionRig {
   std::unique_ptr<map::Worker> map;
   // (a wall that stands still before him: corners to follow, and a keyframe of them)
-  explicit Boot(FakeCard& c) : CardVisionRig(c, 64u << 20, [](uint32_t x, uint32_t y, uint32_t seq) { return wall(x, y, seq, 0); }), map(new map::Worker(body.clock, mind.kilo().body)) { mind.attach_map(*map, false); }
+  // own_core: nobody steps the estimator's worker but the test (on the Pi: its core).
+  explicit Boot(FakeCard& c, bool own_core = false)
+      : CardVisionRig(c, 64u << 20, [](uint32_t x, uint32_t y, uint32_t seq) { return wall(x, y, seq, 0); }), map(new map::Worker(body.clock, mind.kilo().body)) {
+    mind.attach_map(*map, own_core);
+  }
   std::vector<uint8_t> files() {
     std::vector<uint8_t> out;
     for (const auto& f : all<kilo_rec_map_file_t>(ram_records(mind.recorder().flight()), KILO_WALK_RECORD_MAP_FILE)) out.push_back(f.v.event);
@@ -1206,6 +1214,133 @@ void test_the_map_goes_no_way_unsaid() {
   }
 }
 
+// A map saved by a boot before a wall, as the card's file has it.
+std::vector<uint8_t> a_map_saved() {
+  FakeCard card;
+  const auto own = std::make_unique<Boot>(card);
+  Boot& r = *own;
+  r.card.write_us = 1000;
+  r.start();
+  r.run_ms(8000);
+  kilo_host_maintenance_status_t m = {};
+  CHECK(r.mind.maintenance(1, &m) == nullptr);
+  r.run_ms(4000);
+  const std::vector<uint8_t> kept = card.files[kFile];
+  CHECK(map::stored(kept.data(), (uint32_t)kept.size()).event == KILO_MAP_FILE_EVENT_LOADED);
+  return kept;
+}
+
+// Nothing about the map's file keeps him from starting, and a start that ends in it leaves on the card how far it got.
+void test_a_start_does_not_hang_on_the_map() {
+  const std::vector<uint8_t> kept = a_map_saved();
+  if (kept.empty()) return;
+  const char* kLog = "kilorec/b00001.log";
+  {  // when the map's file is first touched, the card already has this boot's log and its recording, which says the map is next
+    FakeCard c;
+    c.files[kFile] = kept;
+    std::map<std::string, std::vector<uint8_t>> then;
+    int opens = 0;
+    c.on_open = [&](const char* path) {
+      if (std::string(path) == kFile && opens++ == 0) then = c.files;
+    };
+    const auto own = std::make_unique<Boot>(c);
+    Boot& r = *own;
+    r.card.write_us = 1000;
+    r.start();
+    r.run_ms(5000);
+    const std::vector<Rec> recs = CardVisionRig::on(then, 1);
+    int next = 0;
+    for (const auto& x : all<kilo_rec_card_t>(recs, KILO_WALK_RECORD_CARD)) next += x.v.event == KILO_CARD_EVENT_MAP_NEXT;
+    CHECKF(opens >= 1 && then.count(kLog) == 1 && !then[kLog].empty() && next == 1 && count_kind(recs, KILO_WALK_RECORD_MAP_FILE) == 0,
+           "the map's file opened %d times; before the first the card had %zu bytes of the boot's log, %zu records of it, MAP_NEXT %d times", opens,
+           then.count(kLog) == 1 ? then[kLog].size() : 0, recs.size(), next);
+    CHECK(!r.files().empty() && r.files()[0] == KILO_MAP_FILE_EVENT_LOADED && !r.saver.map_due());
+  }
+  {  // the estimator's core stops with the file in its hands: the file is set aside and said, and everything else goes on
+    FakeCard c;
+    c.files[kFile] = kept;
+    const auto own = std::make_unique<Boot>(c, true);
+    Boot& r = *own;
+    r.card.write_us = 1000;
+    r.start();
+    for (int i = 0; i < 8000 && !(r.saver.scanned() && !r.saver.map_due()); i++) r.run_ms(1);
+    CHECK(r.saver.scanned() && !r.saver.map_due() && r.map->began() == 0xFF);
+    r.map->fault(KILO_CORE_FAULT_KIND_DATA, 0x1234, 0x5678, 0x9abc);
+    r.run_ms(2000);
+    const size_t log = c.files[kLog].size();
+    const size_t heard = count_kind(ram_records(r.mind.recorder().flight()), KILO_WALK_RECORD_RX);
+    r.run_ms(3000);
+    CHECK(r.files() == std::vector<uint8_t>{KILO_MAP_FILE_EVENT_LOAD_FAILED} && r.mind.map_asked(0).began == KILO_MAP_FILE_EVENT_LOAD_FAILED);
+    CHECKF(c.files.count(kFile) == 0 && c.files[kSetAside] == kept, "%zu bytes set aside", c.files[kSetAside].size());
+    CHECK(r.mind.kilo().now.sight.failed == KILO_SIGHT_PART_PLACING && count_kind(ram_records(r.mind.recorder().flight()), KILO_WALK_RECORD_CORE_FAULT) == 1);
+    CHECKF(count_kind(ram_records(r.mind.recorder().flight()), KILO_WALK_RECORD_RX) > heard + 100 && c.files[kLog].size() >= log && r.saver.errors() == 0,
+           "%zu frames of the body recorded after it", count_kind(ram_records(r.mind.recorder().flight()), KILO_WALK_RECORD_RX) - heard);
+  }
+  {  // ... stopped before the file came to it: the file had no part in that and stays
+    FakeCard c;
+    c.files[kFile] = kept;
+    const auto own = std::make_unique<Boot>(c, true);
+    Boot& r = *own;
+    r.card.write_us = 1000;
+    r.map->fault(KILO_CORE_FAULT_KIND_NOT_STARTED);
+    r.start();
+    r.run_ms(5000);
+    CHECK(r.files().empty() && c.files[kFile] == kept && c.files.count(kSetAside) == 0 && !r.saver.map_due());
+  }
+  {  // a card that takes no save: the map is waited for no longer than a card is, and he begins without it
+    FakeCard c;
+    c.files[kFile] = kept;
+    c.fail_writes = 1 << 30;
+    int opens = 0;
+    c.on_open = [&](const char* path) { opens += std::string(path) == kFile; };
+    const auto own = std::make_unique<Boot>(c);
+    Boot& r = *own;
+    r.card.write_us = 1000;
+    r.start();
+    r.run_ms(12000);
+    CHECK(r.files() == std::vector<uint8_t>{KILO_MAP_FILE_EVENT_NO_CARD} && opens == 0 && c.files[kFile] == kept);
+    CHECK(count_kind(ram_records(r.mind.recorder().flight()), KILO_WALK_RECORD_WHERE) > 20);
+  }
+}
+
+// Every map a fetch has backed up on this machine (~/kilo-logs/maps: his own, never in the repository) is one he
+// starts with: taken in or set aside, said either way, and the boot's files are on the card. None there: not run.
+void test_the_maps_backed_up() {
+  const char* home = std::getenv("HOME");
+  const std::string dir = std::string(home != nullptr ? home : "") + "/kilo-logs/maps";
+  std::map<uint32_t, std::vector<uint8_t>> maps;  // by their CRC: each once
+  if (DIR* d = opendir(dir.c_str())) {
+    while (const dirent* e = readdir(d)) {
+      const std::string name = e->d_name;
+      if (name.size() < 5 || name.compare(name.size() - 5, 5, ".kmap") != 0) continue;
+      std::ifstream in(dir + "/" + name, std::ios::binary);
+      std::vector<uint8_t> bytes((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
+      if (!bytes.empty() && maps.size() < 4) maps[map::stored(bytes.data(), (uint32_t)bytes.size()).crc] = bytes;
+    }
+    closedir(d);
+  }
+  if (maps.empty()) std::printf("  (no map backed up in %s: his own maps were not run)\n", dir.c_str());
+  for (const auto& kv : maps) {
+    const std::vector<uint8_t>& file = kv.second;
+    const map::Stored s = map::stored(file.data(), (uint32_t)file.size());
+    FakeCard c;
+    c.files[kFile] = file;
+    const auto own = std::make_unique<Boot>(c);
+    Boot& r = *own;
+    r.card.write_us = 1000;
+    r.start();
+    r.run_ms(6000);
+    const std::vector<uint8_t> said = r.files();
+    const kilo_host_map_status_t st = r.mind.map_asked(0);
+    std::printf("  a map backed up: version %u, %u keyframes, %u landmarks, %s, %u bytes: he says %u; then %u keyframes, %u cells known\n", s.version, s.keys,
+                s.landmarks, s.grid ? "a grid" : "no grid", s.bytes, said.empty() ? 255 : said[0], st.keys, st.known);
+    CHECK(!said.empty() && said[0] == s.event && st.began == s.event);
+    CHECK(s.event == KILO_MAP_FILE_EVENT_LOADED ? c.files.count(kSetAside) == 0 : c.files[kSetAside] == file);
+    CHECK(c.files.count("kilorec/b00001.log") == 1 && !r.on_card(1).empty() && r.mind.kilo().now.sight.failed == 0);
+    CHECK(count_kind(ram_records(r.mind.recorder().flight()), KILO_WALK_RECORD_WHERE) > 20);
+  }
+}
+
 // A card nearly full of a boot nobody has fetched: no picture is written over it, the body's records go on; the
 // same card with that boot fetched (bN.known) takes pictures.
 void test_card_full() {
@@ -1237,6 +1372,8 @@ int main(int argc, char**) {
   if (argc > 1) {  // (one test by itself, while working on it)
     test_the_map_on_the_card();
     test_the_map_goes_no_way_unsaid();
+    test_a_start_does_not_hang_on_the_map();
+    test_the_maps_backed_up();
     return report("test_vision");
   }
   test_runner();
@@ -1262,6 +1399,8 @@ int main(int argc, char**) {
   test_card_full();
   test_the_map_on_the_card();
   test_the_map_goes_no_way_unsaid();
+  test_a_start_does_not_hang_on_the_map();
+  test_the_maps_backed_up();
   std::printf("  sizeof(Worker) %zu B\n", sizeof(vision::Worker));
   return report("vision");
 }

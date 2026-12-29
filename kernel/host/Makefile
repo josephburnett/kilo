@@ -196,7 +196,7 @@ DBL := -DKILO_PLANNER_DOUBLE -Dkilo=kilo_exact
 LIB_OBJS := $(CORE_CXX:%.cpp=$(B)/pic/%.o) $(CORE_C:%.c=$(B)/pic/%.o) $(B)/pic/host/core/core.o $(B)/pic/host/core/sense.o $(B)/pic/host/core/replay.o $(B)/pic/host/core/asked.o $(B)/pic/host/core/moves.o \
             $(B)/pic/dbl/host/core/exact.o $(B)/pic/dbl/host/core/play.o $(B)/pic/dbl/host/core/board_loop.o $(B)/pic/dbl/host/core/fit.o $(EXACT_SRCS:%.cpp=$(B)/pic/dbl/%.o) \
             $(READER_SRCS:%.cpp=$(B)/pic/%.o) $(B)/pic/host/core/recording.o $(B)/pic/host/core/falls.o $(B)/pic/host/core/run_card.o \
-            $(LEARN_SRCS:%.cpp=$(B)/pic/%.o) $(B)/pic/host/core/learn.o $(B)/pic/host/core/learn_pack.o $(B)/pic/host/core/learn_play.o $(B)/pic/host/core/learn_loops.o $(B)/pic/host/core/learn_score.o $(B)/pic/host/core/learn_waits.o $(B)/pic/host/core/cross.o $(B)/pic/host/core/tracks.o \
+            $(LEARN_SRCS:%.cpp=$(B)/pic/%.o) $(B)/pic/host/core/learn.o $(B)/pic/host/core/learn_pack.o $(B)/pic/host/core/learn_play.o $(B)/pic/host/core/learn_loops.o $(B)/pic/host/core/learn_score.o $(B)/pic/host/core/learn_waits.o $(B)/pic/host/core/cross.o $(B)/pic/host/core/tracks.o $(B)/pic/host/core/atlas.o \
             $(B)/pic/host/made_run.o $(B)/pic/host/made_scene.o $(B)/pic/host/made_recording.o
 FRZ_OBJS := $(LIB_OBJS:$(B)/pic/%=$(B)/frz/%)
 PIC := -fPIC -fno-semantic-interposition
@@ -205,7 +205,7 @@ PIC := -fPIC -fno-semantic-interposition
 HEADER_PY := $(REPO)/mind/kilo/core/header.py
 LAYOUT := $(B)/gen/layout.cpp
 LAYOUT_OBJS := $(B)/pic/gen/layout.o $(B)/pic/dbl/gen/layout.o
-$(LAYOUT): $(HEADER_PY) core/core.h core/recording.h core/learn.h core/cross.h core/tracks.h $(PROTOCOL)/c/kilo_model.h $(addprefix $(KERNEL)/mind/,record/reader.h record/old_text.h planner/model.h)
+$(LAYOUT): $(HEADER_PY) core/core.h core/recording.h core/learn.h core/cross.h core/tracks.h core/atlas.h $(PROTOCOL)/c/kilo_model.h $(addprefix $(KERNEL)/mind/,record/reader.h record/old_text.h planner/model.h)
 	$(PYTHON) $(HEADER_PY) core $@
 	@touch $@
 $(LAYOUT_OBJS): $(LAYOUT)

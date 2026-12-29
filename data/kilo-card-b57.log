@@ -1,0 +1,397 @@
+1 I Kilo mind, build 052de66b (KILO-MIND-KERNEL-1), options LIGHT_SLEEP=1 SOUND=1 MDNS=1 BOOT_PROBE=1 PLANNER_BENCH=0
+3 I host: authorized key 1 of 1: 1d104bb805e1b051 joe@rtb
+4 I sound: PWM on the 3.5 mm jack, 44100 Hz, range 5669, chunks of 512 frames, idle stopped
+6 I power: ARM 600 MHz, SoC 19 C, throttled 0x0; light sleep on (A7: servos off 3 s after, the Pi after 30 s of nothing)
+30 I camera: the sensor answers at I2C address 0x36, chip id 0x5647 (OV5647), try 1
+31 I camera: the receiver's power: the firmware answered (state 1)
+56 I camera: format 640x480, 10-bit Bayer GBRG, 15 frames/s; exposure, gain and white balance the sensor's own
+74 I camera: started, waiting for frames; 5 buffers, 3000 KB of memory (their cache cleaned in 563 us)
+78 I body link on ttyS1 (PL011, GPIO14/15), 250000 baud
+79 I flight recorder: 256 MB of RAM, 16 KB blocks; log history 4096 lines
+80 I balance on by default (Kp 253/256)
+81 I IR remote on
+81 I state estimate on; stand, sit and rest are the engine's moves from the model
+86 I righting: lying still on a side or his back for 2 s he gets up by himself (the engine's get-up, 3 tries, then limp); B1 asks for it too
+91 I distance guard on (walking forward BLUE from 200 mm, RED below 150 mm; otherwise BLUE below 120, RED below 80)
+97 I sound: 7 sounds (11.2 s) in the image, on, volume 70
+101 I link connected
+116 I card: core 1 runs the saver's card calls
+122 I power: the Pi's supply: no under-voltage (get_throttled 0x0), its flag read once a second
+123 I logger: Circle 51.1.1 started on Raspberry Pi 2 Model B 1GB
+123 I timer: SpeedFactor is 1.51
+123 I camera1: Camera Module 1 initialized
+134 I body alive
+224 I camera: the first frame at 0.916 s, 72 ms after its start: 640x480, seq 3
+1119 W PL011 line errors: break 1 overrun 1 (FIFO 1, RX ring full 0) framing 0 parity 0 other 0; baud switches with bytes still queued 0; RX ring at most 53 of 2047 b
+1123 I HELLO proto 3.9 build 052de66b reset COLD caps 0x1f epoch 6
+1123 I first HELLO 1.884 s after the kernel started (answering HELLO_REQ)
+1653 I SD: FAT partition mounted in 530 ms (card 529 ms; the main loop waited)
+1666 I boot flash check: the body runs build 052de66b, the card has build 052de66b (26508 bytes): no flash (card read in 543 ms)
+1666 I emmc: Found a valid version 4.xx SD card
+3291 I USB scan for Ethernet: done, 1624 ms (the main loop waited)
+3291 I network: asking DHCP as kilo; 169.254.75.73 if no lease 3000 ms after the link is up
+3294 I event WATCHDOG arg=0 epoch=7
+3296 I usbdev0-1: Device ven424-9514, dev9-0-2 found (HS)
+3296 I usbdev0-1: Interface int9-0-1 found
+3296 W usbdev0-1: Function is not supported
+3296 I usbdev0-1: Interface int9-0-2 found
+3296 W PL011 line errors: break 1 overrun 2 (FIFO 1, RX ring full 1) framing 0 parity 0 other 0; baud switches with bytes still queued 0; RX ring at most 2047 of 2047
+3297 I usbdev0-1: Using device/interface int9-0-2
+3297 I usbdev0-1: Device ven424-ec00 found (HS)
+3297 I usbdev0-1: Using device/interface ven424-ec00
+3304 I card: kilorec/ has 0 files (0 KB) of earlier boots; this is boot 57
+3304 I card: room for 16384 MB of recordings; 0% of it is boots nobody has fetched (after boot 56)
+3309 I event LINK_RESTORED arg=0 epoch=7
+3345 D CAL_GET seq=48: no answer, retry 1
+3349 I body calibration (deg, joints 0-15): -17.00 +6.00 -5.00 +0.00 +0.00 +0.00 +0.00 +0.00 +11.00 -3.00 +14.00 +2.00 -21.00 +7.00 +7.00 +1.00
+4161 M session: uptime_s=3 mind_build=052de66b boot=57
+4161 M keys: pressed=0 acted=0 ignored=0 no_action=0 laptop_held=0 repeats=0 failed=0
+4161 M walks: started=0 ok=0 holds=0 catches=0
+4161 M tricks: started=0 | off_balance=0 | model_refused=0 | adapted=0 |
+4161 M refusals: total=0
+4161 M body: falls=0 lying=0 watchdog=1 low_battery=0 events=2 reboots=0 battery_mv=8317 battery_min_mv=8317
+4161 M link: rx=125 tx=24 heartbeats=5 decode_errors=2 crc=1 cobs=1 overflow=0 tx_deferred=0 tx_short=0
+4161 M record: ram_used=187715 ram_capacity=268435456 blocks=12 dropped_blocks=0 records=676 heartbeats=5 runs=0 loop_max_us=3289 period_max_us=2169696 long_passes=0 quiet_stalls=0
+4161 M card: state=saving save_on=1 boot=57 saved_seq=11 unsaved=7491 bytes=150870 files=1 writes=12 write_max_us=12446 write_max_what=creating_a_block_file slow=0 errors=0 troubles=0 unsaved_max_s=0
+4161 M guard: on=1 zone=green action=watch eyes=green eyes_driven=1 zone_changes=0 stops=0 pullbacks=0 refused=0 releases=0 reactions=0 hisses=0 readings=0 dropouts=7 floor_ignored=15 min_mm=-1
+4161 M alive: moves=0 looks=0 sit_failures=0 redraws=0 tricks=0 trick_failures=0
+4161 M power: state=awake for_s=4 light_sleep=on sleeps=0 wakes=0 last_wake=- awake_s=4 drowsy_s=0 asleep_s=0 servos=off limps=0 idle_sleeps=0
+4161 M power_hw: net=on net_device=yes net_saves=0 net_looks=0 net_errors=0 card_flushes=0 arm_mhz=600 temp_c=19 throttled=0x0
+4161 M battery: mv=8317 min_mv=8317 mv_per_min_1m=? 5m=? 15m=? 30m=? this_state=? samples=0 rested_mv=8332
+4161 M power_segments: none
+4161 M sound: on=1 volume=70 sounds=7 state=playing played=1 requests=1 unknown=0 dropped=0 replaced=0 stale=0 last=mew starts=1 late=0 interval_max_us=11612 callback_max_us=17 callback_mean_us=13
+4161 M state: now=MOVING confidence=0 changes=1 MOVING=1
+4161 M intents: asked=0 reached=0 gave_up=0 cancelled=0 moves=0 body_postures=0 failed_steps=0 get_ups=0 automatic=0 left_limp=0 battery_refused=0
+4161 M card_calls: core=14 loop=5 loop_max_us=5645
+4161 M loop_stages: slowest=MOVE_MAKE max_us=3132
+4161 M stages: frames=53 shed_raw=0 shed_half=0 shed_reduced=0 REDUCE=22 max_us=1121 over=0 skipped=31 SELF_MOTION=21 max_us=7822 WHERE_NOW=1 max_us=961 SIGHT_CHECK=20 max_us=21 POINTS=21 max_us=3897 FOLLOW=21 
+3720 I body params: 19 of 19 read, 0 off the spec's default
+5170 I event IR_KEY 0x0002 epoch=7
+6672 I intent: step 1: RESTING -> STANDING by the engine's move (all at once; tempo 100%; the weight 34 mm inside at its worst, 34 all at once)
+7331 I event POSE_REACHED arg=9 epoch=7
+7353 I event STREAM_STOPPED arg=0 epoch=7
+8212 M session: uptime_s=7 mind_build=052de66b boot=57
+8212 M keys: pressed=1 acted=1 ignored=0 no_action=0 laptop_held=0 repeats=1 failed=0 B6=1
+8212 M walks: started=0 ok=0 holds=0 catches=0
+8212 M tricks: started=1 DONE=1 | off_balance=0 | model_refused=0 | adapted=0 | be_standing=1
+8212 M refusals: total=0
+8212 M body: falls=0 lying=0 watchdog=1 low_battery=0 events=6 reboots=0 battery_mv=8196 battery_min_mv=8188
+8212 M link: rx=537 tx=115 heartbeats=23 decode_errors=2 crc=1 cobs=1 overflow=0 tx_deferred=0 tx_short=0
+8212 M record: ram_used=877199 ram_capacity=268435456 blocks=54 dropped_blocks=0 records=2822 heartbeats=23 runs=1 loop_max_us=5828 period_max_us=2169696 long_passes=0 quiet_stalls=0
+8212 M card: state=saving save_on=1 boot=57 saved_seq=53 unsaved=8847 bytes=625855 files=1 writes=76 write_max_us=12446 write_max_what=creating_a_block_file slow=0 errors=0 troubles=0 unsaved_max_s=3
+8212 M guard: on=1 zone=green action=watch eyes=green eyes_driven=1 zone_changes=0 stops=0 pullbacks=0 refused=0 releases=0 reactions=0 hisses=0 readings=4 dropouts=7 floor_ignored=61 min_mm=-1
+8212 M alive: moves=0 looks=0 sit_failures=0 redraws=0 tricks=0 trick_failures=0
+8212 M power: state=awake for_s=8 light_sleep=on sleeps=0 wakes=0 last_wake=- awake_s=8 drowsy_s=0 asleep_s=0 servos=on limps=0 idle_sleeps=0
+8212 M power_hw: net=on net_device=yes net_saves=0 net_looks=0 net_errors=0 card_flushes=0 arm_mhz=600 temp_c=19 throttled=0x0
+8212 M battery: mv=8196 min_mv=8188 mv_per_min_1m=? 5m=? 15m=? 30m=? this_state=? samples=0 rested_mv=8332
+8212 M power_segments: none
+8212 M sound: on=1 volume=70 sounds=7 state=idle played=1 requests=1 unknown=0 dropped=0 replaced=0 stale=0 last=mew starts=1 late=0 interval_max_us=11621 callback_max_us=72 callback_mean_us=60
+8212 M state: now=MOVING confidence=0 changes=5 UNKNOWN=1 MOVING=3 RESTING=1
+8212 M intents: asked=1 reached=0 gave_up=0 cancelled=0 moves=1 body_postures=0 failed_steps=0 get_ups=0 automatic=0 left_limp=0 battery_refused=0
+8212 M card_calls: core=96 loop=5 loop_max_us=5645
+8212 M loop_stages: slowest=MOVE_PREDICT max_us=3293
+8212 M stages: frames=119 shed_raw=0 shed_half=0 shed_reduced=0 REDUCE=88 max_us=1141 over=0 skipped=31 SELF_MOTION=87 max_us=7822 WHERE_NOW=66 max_us=1107 MAP_ADJUST=62 max_us=425 SIGHT_CHECK=86 max_us=32 POIN
+10124 W no Ethernet link after 10 s: is the cable in?
+10211 I event IR_KEY 0x00e2 epoch=7
+11212 I alive: standing (the random mode)
+12612 I alive: standing (the random mode)
+14012 I alive: standing (the random mode)
+15211 I alive: standing (the random mode)
+16612 I alive: standing (the random mode)
+18312 I alive: standing (the random mode)
+19512 I alive: standing (the random mode)
+20811 I alive: standing (the random mode)
+22111 I alive: standing (the random mode)
+25212 I alive: standing (the random mode)
+25372 I event POSE_REACHED arg=8 epoch=7
+25394 I event STREAM_STOPPED arg=0 epoch=7
+25734 I alive: standing (the random mode)
+33616 I alive: standing (the random mode)
+34532 I event POSE_REACHED arg=46 epoch=7
+34536 I alive: standing (the random mode)
+34537 I alive: standing (the random mode)
+34538 I alive: standing (the random mode)
+34539 I alive: standing (the random mode)
+34540 I alive: standing (the random mode)
+34541 I alive: standing (the random mode)
+34542 I alive: standing (the random mode)
+34543 I alive: standing (the random mode)
+34544 I alive: standing (the random mode)
+34546 I alive: standing (the random mode)
+34547 I alive: standing (the random mode)
+34548 I alive: standing (the random mode)
+34549 I alive: standing (the random mode)
+34550 I alive: standing (the random mode)
+34551 I alive: standing (the random mode)
+34552 I alive: standing (the random mode)
+34553 I event STREAM_STOPPED arg=0 epoch=7
+34553 I alive: standing (the random mode)
+34554 I alive: standing (the random mode)
+34555 I alive: standing (the random mode)
+34556 I alive: standing (the random mode)
+34557 I alive: standing (the random mode)
+34558 I alive: standing (the random mode)
+34559 I alive: standing (the random mode)
+34561 I alive: standing (the random mode)
+34562 I alive: standing (the random mode)
+34563 I alive: standing (the random mode)
+34564 I alive: standing (the random mode)
+34565 I alive: standing (the random mode)
+34566 I alive: standing (the random mode)
+34567 I alive: standing (the random mode)
+34568 I alive: standing (the random mode)
+34569 I alive: standing (the random mode)
+34570 I alive: standing (the random mode)
+34571 I alive: standing (the random mode)
+34572 I alive: standing (the random mode)
+34573 I alive: standing (the random mode)
+34574 I alive: standing (the random mode)
+34576 I alive: standing (the random mode)
+34896 I intent: step 1: STANDING -> SITTING by the engine's move (all at once; tempo 100%; the weight 34 mm inside at its worst, 34 all at once)
+35532 I event POSE_REACHED arg=9 epoch=7
+35553 I event STREAM_STOPPED arg=0 epoch=7
+36536 M session: uptime_s=35 mind_build=052de66b boot=57
+36536 M keys: pressed=2 acted=2 ignored=0 no_action=0 laptop_held=0 repeats=2 failed=0 C7=1 B6=1
+36536 M walks: started=0 ok=0 holds=0 catches=0
+36536 M tricks: started=2 DONE=2 | off_balance=0 | model_refused=0 | adapted=0 | be_standing=1 be_sitting=1
+36536 M refusals: total=0
+36536 M body: falls=0 lying=0 watchdog=1 low_battery=0 events=14 reboots=0 battery_mv=8184 battery_min_mv=8167
+36536 M link: rx=3293 tx=833 heartbeats=158 decode_errors=2 crc=1 cobs=1 overflow=0 tx_deferred=0 tx_short=0
+36536 M record: ram_used=10433988 ram_capacity=268435456 blocks=637 dropped_blocks=0 records=19278 heartbeats=158 runs=2 loop_max_us=5828 period_max_us=2169696 long_passes=0 quiet_stalls=0
+36536 M card: state=saving save_on=1 boot=57 saved_seq=636 unsaved=13764 bytes=8213041 files=1 writes=823 write_max_us=86383 write_max_what=writing_blocks slow=0 errors=0 troubles=0 unsaved_max_s=3
+36536 M guard: on=1 zone=green action=holding eyes=green eyes_driven=1 zone_changes=5 stops=0 pullbacks=0 refused=0 releases=0 reactions=1 hisses=0 readings=223 dropouts=8 floor_ignored=195 min_mm=-1
+36536 M alive: moves=2 looks=0 sit_failures=0 redraws=0 tricks=0 trick_failures=0 stretch=1 twitch=1
+36536 M power: state=awake for_s=36 light_sleep=on sleeps=0 wakes=0 last_wake=- awake_s=36 drowsy_s=0 asleep_s=0 servos=on limps=0 idle_sleeps=0
+36536 M power_hw: net=on net_device=yes net_saves=0 net_looks=0 net_errors=0 card_flushes=0 arm_mhz=600 temp_c=25 throttled=0x0
+36536 M battery: mv=8184 min_mv=8167 mv_per_min_1m=-147.0 5m=-147.0 15m=-147.0 30m=-147.0 this_state=? samples=3 rested_mv=8254
+36536 M power_segments: none
+36536 M sound: on=1 volume=70 sounds=7 state=idle played=1 requests=1 unknown=0 dropped=0 replaced=0 stale=0 last=mew starts=1 late=0 interval_max_us=11621 callback_max_us=72 callback_mean_us=60
+36536 M state: now=MOVING confidence=0 changes=11 UNKNOWN=1 MOVING=6 STANDING=3 RESTING=1
+36536 M intents: asked=3 reached=2 gave_up=0 cancelled=0 moves=2 body_postures=0 failed_steps=0 get_ups=0 automatic=0 left_limp=0 battery_refused=0
+36536 M card_calls: core=998 loop=5 loop_max_us=5645
+36536 M loop_stages: slowest=MOVE_PREDICT max_us=3520
+36536 M stages: frames=578 shed_raw=0 shed_half=0 shed_reduced=0 REDUCE=547 max_us=1237 over=0 skipped=31 RAW_PACK=6 max_us=5948 SELF_MOTION=546 max_us=8052 WHERE_NOW=525 max_us=1970 MAP_ADJUST=521 max_us=2868 S
+36375 I alive: sitting
+37014 I intent: step 1: SITTING -> STANDING by the engine's move (all at once; tempo 100%; the weight 34 mm inside at its worst, 34 all at once)
+37653 I event POSE_REACHED arg=9 epoch=7
+37674 I event STREAM_STOPPED arg=0 epoch=7
+38553 M session: uptime_s=37 mind_build=052de66b boot=57
+38553 M keys: pressed=2 acted=2 ignored=0 no_action=0 laptop_held=0 repeats=2 failed=0 C7=1 B6=1
+38553 M walks: started=0 ok=0 holds=0 catches=0
+38553 M tricks: started=3 DONE=3 | off_balance=0 | model_refused=0 | adapted=0 | be_standing=2 be_sitting=1
+38553 M refusals: total=0
+38553 M body: falls=0 lying=0 watchdog=1 low_battery=0 events=16 reboots=0 battery_mv=8242 battery_min_mv=8167
+38553 M link: rx=3491 tx=886 heartbeats=167 decode_errors=2 crc=1 cobs=1 overflow=0 tx_deferred=0 tx_short=0
+38553 M record: ram_used=10919130 ram_capacity=268435456 blocks=667 dropped_blocks=0 records=20484 heartbeats=167 runs=3 loop_max_us=5828 period_max_us=2169696 long_passes=0 quiet_stalls=0
+38553 M card: state=saving save_on=1 boot=57 saved_seq=666 unsaved=7386 bytes=8609029 files=1 writes=866 write_max_us=86383 write_max_what=writing_blocks slow=0 errors=0 troubles=0 unsaved_max_s=3
+38553 M guard: on=1 zone=green action=watch eyes=green eyes_driven=1 zone_changes=5 stops=0 pullbacks=0 refused=0 releases=1 reactions=1 hisses=0 readings=247 dropouts=10 floor_ignored=195 min_mm=-1
+38553 M alive: moves=2 looks=0 sit_failures=0 redraws=0 tricks=0 trick_failures=0 stretch=1 twitch=1
+38553 M power: state=awake for_s=38 light_sleep=on sleeps=0 wakes=0 last_wake=- awake_s=38 drowsy_s=0 asleep_s=0 servos=on limps=0 idle_sleeps=0
+38553 M power_hw: net=on net_device=yes net_saves=0 net_looks=0 net_errors=0 card_flushes=0 arm_mhz=600 temp_c=25 throttled=0x0
+38553 M battery: mv=8242 min_mv=8167 mv_per_min_1m=-147.0 5m=-147.0 15m=-147.0 30m=-147.0 this_state=? samples=3 rested_mv=8254
+38553 M power_segments: none
+38553 M sound: on=1 volume=70 sounds=7 state=idle played=1 requests=1 unknown=0 dropped=0 replaced=0 stale=0 last=mew starts=1 late=0 interval_max_us=11621 callback_max_us=72 callback_mean_us=60
+38553 M state: now=MOVING confidence=0 changes=13 UNKNOWN=1 MOVING=7 STANDING=3 SITTING=1 RESTING=1
+38553 M intents: asked=4 reached=3 gave_up=0 cancelled=0 moves=3 body_postures=0 failed_steps=0 get_ups=0 automatic=0 left_limp=0 battery_refused=0
+38553 M card_calls: core=1051 loop=5 loop_max_us=5645
+38553 M loop_stages: slowest=MOVE_PREDICT max_us=3520
+38553 M stages: frames=610 shed_raw=0 shed_half=0 shed_reduced=0 REDUCE=579 max_us=1237 over=0 skipped=31 RAW_PACK=6 max_us=5948 SELF_MOTION=578 max_us=8052 WHERE_NOW=558 max_us=1970 MAP_ADJUST=554 max_us=2868 S
+38496 I alive: standing (the random mode)
+41232 I event IR_KEY 0x00e2 epoch=7
+41674 I event STREAM_STOPPED arg=0 epoch=7
+42412 I alive: standing (the random mode)
+43612 I alive: standing (the random mode)
+44812 I alive: standing (the random mode)
+46011 I alive: standing (the random mode)
+47211 I alive: standing (the random mode)
+49616 I alive: standing (the random mode)
+50014 I event POSE_REACHED arg=20 epoch=7
+50034 I event STREAM_STOPPED arg=0 epoch=7
+50377 I intent: step 1: STANDING -> SITTING by the engine's move (all at once; tempo 100%; the weight 34 mm inside at its worst, 34 all at once)
+51012 I event POSE_REACHED arg=9 epoch=7
+51035 I event STREAM_STOPPED arg=0 epoch=7
+52048 M session: uptime_s=51 mind_build=052de66b boot=57
+52048 M keys: pressed=3 acted=3 ignored=0 no_action=0 laptop_held=0 repeats=3 failed=0 C7=2 B6=1
+52048 M walks: started=0 ok=0 holds=0 catches=0
+52048 M tricks: started=4 DONE=4 | off_balance=0 | model_refused=0 | adapted=0 | be_standing=2 be_sitting=2
+52048 M refusals: total=0
+52048 M body: falls=0 lying=0 watchdog=1 low_battery=0 events=23 reboots=0 battery_mv=8217 battery_min_mv=8167
+52048 M link: rx=4806 tx=1222 heartbeats=229 decode_errors=2 crc=1 cobs=1 overflow=0 tx_deferred=0 tx_short=0
+52048 M record: ram_used=15529637 ram_capacity=268435456 blocks=948 dropped_blocks=0 records=28253 heartbeats=229 runs=4 loop_max_us=5828 period_max_us=2169696 long_passes=0 quiet_stalls=0
+52048 M card: state=saving save_on=1 boot=57 saved_seq=947 unsaved=13989 bytes=12358914 files=1 writes=1227 write_max_us=86383 write_max_what=writing_blocks slow=0 errors=0 troubles=0 unsaved_max_s=3
+52048 M guard: on=1 zone=green action=holding eyes=green eyes_driven=1 zone_changes=11 stops=0 pullbacks=0 refused=0 releases=1 reactions=2 hisses=0 readings=388 dropouts=10 floor_ignored=222 min_mm=-1
+52048 M alive: moves=4 looks=0 sit_failures=0 redraws=0 tricks=0 trick_failures=0 stretch=1 scan=1 cock=1 twitch=1
+52048 M power: state=awake for_s=52 light_sleep=on sleeps=0 wakes=0 last_wake=- awake_s=52 drowsy_s=0 asleep_s=0 servos=on limps=0 idle_sleeps=0
+52048 M power_hw: net=on net_device=yes net_saves=0 net_looks=0 net_errors=0 card_flushes=0 arm_mhz=600 temp_c=27 throttled=0x0
+52048 M battery: mv=8217 min_mv=8167 mv_per_min_1m=-52.2 5m=-52.2 15m=-52.2 30m=-52.2 this_state=? samples=5 rested_mv=8256
+52048 M power_segments: none
+52048 M sound: on=1 volume=70 sounds=7 state=idle played=1 requests=1 unknown=0 dropped=0 replaced=0 stale=0 last=mew starts=1 late=0 interval_max_us=11621 callback_max_us=72 callback_mean_us=60
+52048 M state: now=MOVING confidence=0 changes=19 UNKNOWN=1 MOVING=10 STANDING=6 SITTING=1 RESTING=1
+52048 M intents: asked=5 reached=4 gave_up=0 cancelled=0 moves=4 body_postures=0 failed_steps=0 get_ups=0 automatic=0 left_limp=0 battery_refused=0
+52048 M card_calls: core=1481 loop=5 loop_max_us=5645
+52048 M loop_stages: slowest=MOVE_PREDICT max_us=3705
+52048 M stages: frames=829 shed_raw=0 shed_half=0 shed_reduced=0 REDUCE=798 max_us=1254 over=0 skipped=31 RAW_PACK=9 max_us=5973 SELF_MOTION=797 max_us=8147 WHERE_NOW=777 max_us=1970 MAP_ADJUST=773 max_us=3209 S
+51857 I alive: sitting
+51914 I intent: step 1: SITTING -> STANDING by the engine's move (all at once; tempo 100%; the weight 34 mm inside at its worst, 34 all at once)
+52554 I event STREAM_STOPPED arg=0 epoch=7
+53391 M session: uptime_s=52 mind_build=052de66b boot=57
+53391 M keys: pressed=3 acted=3 ignored=0 no_action=0 laptop_held=0 repeats=3 failed=0 C7=2 B6=1
+53391 M walks: started=0 ok=0 holds=0 catches=0
+53391 M tricks: started=5 DONE=5 | off_balance=0 | model_refused=0 | adapted=0 | be_standing=3 be_sitting=2
+53391 M refusals: total=0
+53391 M body: falls=0 lying=0 watchdog=1 low_battery=0 events=24 reboots=0 battery_mv=8218 battery_min_mv=8167
+53391 M link: rx=4939 tx=1255 heartbeats=234 decode_errors=2 crc=1 cobs=1 overflow=0 tx_deferred=0 tx_short=0
+53391 M record: ram_used=15867423 ram_capacity=268435456 blocks=969 dropped_blocks=0 records=29118 heartbeats=234 runs=5 loop_max_us=5828 period_max_us=2169696 long_passes=0 quiet_stalls=0
+53391 M card: state=saving save_on=1 boot=57 saved_seq=968 unsaved=7711 bytes=12605121 files=1 writes=1267 write_max_us=86383 write_max_what=writing_blocks slow=0 errors=0 troubles=0 unsaved_max_s=3
+53391 M guard: on=1 zone=green action=watch eyes=green eyes_driven=1 zone_changes=11 stops=0 pullbacks=0 refused=0 releases=2 reactions=2 hisses=0 readings=402 dropouts=13 floor_ignored=222 min_mm=-1
+53391 M alive: moves=4 looks=0 sit_failures=0 redraws=0 tricks=0 trick_failures=0 stretch=1 scan=1 cock=1 twitch=1
+53391 M power: state=awake for_s=53 light_sleep=on sleeps=0 wakes=0 last_wake=- awake_s=53 drowsy_s=0 asleep_s=0 servos=on limps=0 idle_sleeps=0
+53391 M power_hw: net=on net_device=yes net_saves=0 net_looks=0 net_errors=0 card_flushes=0 arm_mhz=600 temp_c=27 throttled=0x0
+53391 M battery: mv=8218 min_mv=8167 mv_per_min_1m=-52.2 5m=-52.2 15m=-52.2 30m=-52.2 this_state=? samples=5 rested_mv=8256
+53391 M power_segments: none
+53391 M sound: on=1 volume=70 sounds=7 state=idle played=1 requests=1 unknown=0 dropped=0 replaced=0 stale=0 last=mew starts=1 late=0 interval_max_us=11621 callback_max_us=72 callback_mean_us=60
+53391 M state: now=MOVING confidence=0 changes=21 UNKNOWN=1 MOVING=11 STANDING=6 SITTING=2 RESTING=1
+53391 M intents: asked=6 reached=5 gave_up=0 cancelled=0 moves=5 body_postures=0 failed_steps=0 get_ups=0 automatic=0 left_limp=0 battery_refused=0
+53391 M card_calls: core=1536 loop=5 loop_max_us=5645
+53391 M loop_stages: slowest=MOVE_PREDICT max_us=3705
+53391 M stages: frames=851 shed_raw=0 shed_half=0 shed_reduced=0 REDUCE=820 max_us=1254 over=0 skipped=31 RAW_PACK=9 max_us=5973 SELF_MOTION=819 max_us=8147 WHERE_NOW=799 max_us=1970 MAP_ADJUST=795 max_us=3209 S
+53377 I alive: standing (the random mode)
+59115 I event STREAM_STOPPED arg=0 epoch=7
+66595 I event STREAM_STOPPED arg=0 epoch=7
+75196 I event STREAM_STOPPED arg=0 epoch=7
+82974 I event POSE_REACHED arg=81 epoch=7
+82996 I event STREAM_STOPPED arg=0 epoch=7
+90996 I event STREAM_STOPPED arg=0 epoch=7
+98436 I event STREAM_STOPPED arg=0 epoch=7
+106277 I event STREAM_STOPPED arg=0 epoch=7
+107211 I alive: standing (the random mode)
+108511 I alive: standing (the random mode)
+110212 I alive: standing (the random mode)
+111411 I alive: standing (the random mode)
+113918 M session: uptime_s=113 mind_build=052de66b boot=57
+113918 M keys: pressed=3 acted=3 ignored=0 no_action=0 laptop_held=0 repeats=3 failed=0 C7=2 B6=1
+113918 M walks: started=0 ok=0 holds=0 catches=0
+113918 M tricks: started=5 DONE=5 | off_balance=0 | model_refused=0 | adapted=0 | be_standing=3 be_sitting=2
+113918 M refusals: total=0
+113918 M body: falls=0 lying=0 watchdog=1 low_battery=0 events=32 reboots=0 battery_mv=8224 battery_min_mv=8167
+113918 M link: rx=10816 tx=2605 heartbeats=526 decode_errors=2 crc=1 cobs=1 overflow=0 tx_deferred=0 tx_short=0
+113918 M record: ram_used=36103698 ram_capacity=268435456 blocks=2204 dropped_blocks=0 records=64332 heartbeats=526 runs=5 loop_max_us=5828 period_max_us=2169696 long_passes=0 quiet_stalls=0
+113918 M card: state=saving save_on=1 boot=57 saved_seq=2203 unsaved=9746 bytes=28863831 files=2 writes=2778 write_max_us=86383 write_max_what=writing_blocks slow=0 errors=0 troubles=0 unsaved_max_s=3
+113918 M guard: on=1 zone=green action=watch eyes=green eyes_driven=1 zone_changes=11 stops=0 pullbacks=0 refused=0 releases=2 reactions=2 hisses=0 readings=1038 dropouts=13 floor_ignored=343 min_mm=-1
+113918 M alive: moves=12 looks=0 sit_failures=0 redraws=0 tricks=0 trick_failures=0 shift=1 look=1 stretch=1 tail=1 glance=2 scan=2 cock=1 twitch=2 tail_side=1
+113918 M power: state=awake for_s=113 light_sleep=on sleeps=0 wakes=0 last_wake=- awake_s=113 drowsy_s=0 asleep_s=0 servos=on limps=0 idle_sleeps=0
+113918 M power_hw: net=on net_device=yes net_saves=0 net_looks=0 net_errors=0 card_flushes=0 arm_mhz=600 temp_c=30 throttled=0x0
+113918 M battery: mv=8224 min_mv=8167 mv_per_min_1m=-20.4 5m=-16.0 15m=-16.0 30m=-16.0 this_state=-20.4 samples=11 rested_mv=8261
+113918 M power_segments: none
+113918 M sound: on=1 volume=70 sounds=7 state=idle played=1 requests=1 unknown=0 dropped=0 replaced=0 stale=0 last=mew starts=1 late=0 interval_max_us=11621 callback_max_us=72 callback_mean_us=60
+113918 M state: now=STANDING confidence=40 changes=36 UNKNOWN=1 MOVING=18 STANDING=14 SITTING=2 RESTING=1
+113918 M intents: asked=6 reached=6 gave_up=0 cancelled=0 moves=5 body_postures=0 failed_steps=0 get_ups=0 automatic=0 left_limp=0 battery_refused=0
+113918 M card_calls: core=3334 loop=5 loop_max_us=5645
+113918 M loop_stages: slowest=MOVE_PREDICT max_us=3735
+113918 M stages: frames=1832 shed_raw=0 shed_half=0 shed_reduced=0 REDUCE=1801 max_us=1254 over=0 skipped=31 RAW_PACK=21 max_us=5973 SELF_MOTION=1800 max_us=8147 WHERE_NOW=1780 max_us=2081 MAP_ADJUST=1776 max_us=
+115512 I alive: standing (the random mode)
+117312 I alive: standing (the random mode)
+117617 I event POSE_REACHED arg=160 epoch=7
+117638 I event STREAM_STOPPED arg=0 epoch=7
+118711 I alive: standing (the random mode)
+125358 I event STREAM_STOPPED arg=0 epoch=7
+134177 I event POSE_REACHED arg=54 epoch=7
+134199 I event STREAM_STOPPED arg=0 epoch=7
+138557 I event IR_KEY 0x00a2 epoch=7
+138557 I power: A7: light sleep in 30 s unless something happens; the servos off once he lies still (3 s)
+138817 I event POSE_REACHED arg=13 epoch=7
+138838 I event STREAM_STOPPED arg=0 epoch=7
+139181 I intent: step 1: STANDING -> RESTING by the engine's move (all at once; tempo 100%; the weight 34 mm inside at its worst, 34 all at once)
+139858 I event POSE_REACHED arg=9 epoch=7
+139878 I event STREAM_STOPPED arg=0 epoch=7
+140724 M session: uptime_s=139 mind_build=052de66b boot=57
+140724 M keys: pressed=4 acted=4 ignored=0 no_action=0 laptop_held=0 repeats=5 failed=0 A7=1 C7=2 B6=1
+140724 M walks: started=0 ok=0 holds=0 catches=0
+140724 M tricks: started=6 DONE=6 | off_balance=0 | model_refused=0 | adapted=0 | be_standing=3 be_sitting=2 be_resting=1
+140724 M refusals: total=0
+140724 M body: falls=0 lying=0 watchdog=1 low_battery=0 events=44 reboots=0 battery_mv=8116 battery_min_mv=8116
+140724 M link: rx=13428 tx=3205 heartbeats=657 decode_errors=2 crc=1 cobs=1 overflow=0 tx_deferred=0 tx_short=0
+140724 M record: ram_used=44784503 ram_capacity=268435456 blocks=2734 dropped_blocks=0 records=80277 heartbeats=657 runs=6 loop_max_us=5828 period_max_us=2169696 long_passes=0 quiet_stalls=0
+140724 M card: state=saving save_on=1 boot=57 saved_seq=2733 unsaved=7031 bytes=35822154 files=3 writes=3440 write_max_us=86383 write_max_what=writing_blocks slow=0 errors=0 troubles=0 unsaved_max_s=3
+140724 M guard: on=1 zone=green action=watch eyes=green eyes_driven=1 zone_changes=11 stops=0 pullbacks=0 refused=0 releases=2 reactions=2 hisses=0 readings=1300 dropouts=14 floor_ignored=415 min_mm=-1
+140724 M alive: moves=15 looks=0 sit_failures=0 redraws=0 tricks=0 trick_failures=0 shift=1 look=2 stretch=1 tail=1 glance=2 scan=3 cock=1 wave=1 twitch=2 tail_side=1
+140724 M power: state=drowsy for_s=1 light_sleep=on sleeps=0 wakes=0 last_wake=- awake_s=139 drowsy_s=1 asleep_s=0 servos=on limps=0 idle_sleeps=0
+140724 M power_hw: net=on net_device=yes net_saves=0 net_looks=0 net_errors=0 card_flushes=0 arm_mhz=600 temp_c=31 throttled=0x0
+140724 M battery: mv=8116 min_mv=8116 mv_per_min_1m=-22.8 5m=-14.9 15m=-14.9 30m=-14.9 this_state=-17.1 samples=13 rested_mv=8241
+140724 M power_segments: none
+140724 M sound: on=1 volume=70 sounds=7 state=idle played=1 requests=1 unknown=0 dropped=0 replaced=0 stale=0 last=mew starts=1 late=0 interval_max_us=11621 callback_max_us=72 callback_mean_us=60
+140724 M state: now=MOVING confidence=0 changes=45 UNKNOWN=1 MOVING=23 STANDING=18 SITTING=2 RESTING=1
+140724 M intents: asked=7 reached=6 gave_up=0 cancelled=0 moves=6 body_postures=0 failed_steps=0 get_ups=0 automatic=0 left_limp=0 battery_refused=0
+140724 M card_calls: core=4132 loop=5 loop_max_us=5645
+140724 M loop_stages: slowest=MOVE_PREDICT max_us=3735
+140724 M stages: frames=2266 shed_raw=0 shed_half=0 shed_reduced=0 REDUCE=2235 max_us=1280 over=0 skipped=31 RAW_PACK=26 max_us=5973 SELF_MOTION=2234 max_us=8147 WHERE_NOW=2214 max_us=2321 MAP_ADJUST=2210 max_us=
+142899 I power: A7, lying still: servos off (LIMP): inert until a key moves him
+151404 I Ethernet link up, 151281 ms after the net task started
+154404 W no DHCP lease 3000 ms after the link came up: link-local 169.254.75.73/16 (DHCP keeps trying)
+154404 I listening on 169.254.75.73:5300 (link-local fallback): kilo status --host 169.254.75.73
+155163 I mDNS: kilo.local and kilo._kilo._tcp.local (port 5300, build 052de66b) at 169.254.75.73: kilo find, kilo status --host kilo.local
+155658 W dhcp: No response from server. Retrying.
+155666 I dhcp: IP address is 192.168.88.12
+155666 I DHCP lease arrived after the link-local fallback
+155666 I listening on 192.168.88.12:5300 (DHCP lease): kilo status --host 192.168.88.12
+155670 I mDNS: kilo.local and kilo._kilo._tcp.local (port 5300, build 052de66b) at 192.168.88.12: kilo find, kilo status --host kilo.local
+170703 M session: uptime_s=169 mind_build=052de66b boot=57
+170703 M keys: pressed=4 acted=4 ignored=0 no_action=0 laptop_held=0 repeats=5 failed=0 A7=1 C7=2 B6=1
+170703 M walks: started=0 ok=0 holds=0 catches=0
+170703 M tricks: started=6 DONE=6 | off_balance=0 | model_refused=0 | adapted=0 | be_standing=3 be_sitting=2 be_resting=1
+170703 M refusals: total=0
+170703 M body: falls=0 lying=0 watchdog=1 low_battery=0 events=44 reboots=0 battery_mv=8251 battery_min_mv=8116
+170703 M link: rx=16336 tx=3982 heartbeats=807 decode_errors=2 crc=1 cobs=1 overflow=0 tx_deferred=0 tx_short=0
+170703 M record: ram_used=50087948 ram_capacity=268435456 blocks=3058 dropped_blocks=0 records=95805 heartbeats=807 runs=6 loop_max_us=5828 period_max_us=2169696 long_passes=0 quiet_stalls=0
+170703 M card: state=saving save_on=1 boot=57 saved_seq=3057 unsaved=2060 bytes=39338515 files=3 writes=3901 write_max_us=86383 write_max_what=writing_blocks slow=0 errors=0 troubles=0 unsaved_max_s=3
+170703 M guard: on=1 zone=green action=watch eyes=green eyes_driven=1 zone_changes=11 stops=0 pullbacks=0 refused=0 releases=2 reactions=2 hisses=0 readings=1300 dropouts=252 floor_ignored=551 min_mm=-1
+170703 M alive: moves=15 looks=0 sit_failures=0 redraws=0 tricks=0 trick_failures=0 shift=1 look=2 stretch=1 tail=1 glance=2 scan=3 cock=1 wave=1 twitch=2 tail_side=1
+170703 M power: state=drowsy for_s=31 light_sleep=on sleeps=0 wakes=0 last_wake=- awake_s=139 drowsy_s=31 asleep_s=0 servos=off limps=1 idle_sleeps=0
+170703 M power_hw: net=on net_device=yes net_saves=0 net_looks=0 net_errors=0 card_flushes=1 arm_mhz=600 temp_c=32 throttled=0x0
+170703 M battery: mv=8251 min_mv=8116 mv_per_min_1m=38.4 5m=-7.4 15m=-7.4 30m=-7.4 this_state=-1.6 samples=16 rested_mv=8255
+170703 M power_segments: none
+170703 M sound: on=1 volume=70 sounds=7 state=idle played=1 requests=1 unknown=0 dropped=0 replaced=0 stale=0 last=mew starts=1 late=0 interval_max_us=11621 callback_max_us=72 callback_mean_us=60
+170703 M state: now=RESTING confidence=57 changes=48 UNKNOWN=1 MOVING=24 STANDING=18 SITTING=2 RESTING=3
+170703 M intents: asked=7 reached=7 gave_up=0 cancelled=0 moves=6 body_postures=0 failed_steps=0 get_ups=0 automatic=0 left_limp=0 battery_refused=0
+170703 M card_calls: core=4737 loop=5 loop_max_us=5645
+170703 M loop_stages: slowest=MOVE_PREDICT max_us=3735
+170703 M stages: frames=2752 shed_raw=0 shed_half=0 shed_reduced=0 REDUCE=2721 max_us=1280 over=0 skipped=31 RAW_PACK=26 max_us=5973 SELF_MOTION=2720 max_us=8147 WHERE_NOW=2700 max_us=2321 MAP_ADJUST=2696 max_us=
+169952 I power: light sleep (30 s after A7 with nothing else): servos off (LIMP already), the loop idles 10 ms a pass, Ethernet kept on (a cable is in); battery 8251 mV
+208511 I mDNS: first query answered, from 192.168.88.10 port 35900 (unicast reply)
+210478 I host: connection from 192.168.88.10:48414 (slot 0)
+210487 I host: client 0 connected (1 open)
+210487 I power: awake (laptop) after 40 s asleep; battery 8263 mV, ? mV/min while asleep; A7 still holds: asleep again after 30 s of nothing
+210600 I noise: client 0: handshake with key 1d104bb805e1b051 (joe@rtb) in 10.8 ms, slowest step 2740 us
+210600 I host: client 0 is a client (1 of 4)
+210606 I maintenance on: he lies down and goes limp; nothing may move him
+210613 I host: client 0 closed
+212835 I host: connection from 192.168.88.10:48424 (slot 0)
+212836 I host: client 0 connected (1 open)
+212877 I noise: client 0: handshake with key 1d104bb805e1b051 (joe@rtb) in 10.5 ms, slowest step 2638 us
+212877 I host: client 0 is a client (1 of 4)
+213448 I host: client 0 closed
+223625 I host: connection from 192.168.88.10:42492 (slot 0)
+223626 I host: client 0 connected (1 open)
+223661 I noise: client 0: handshake with key 1d104bb805e1b051 (joe@rtb) in 10.2 ms, slowest step 2636 us
+223661 I host: client 0 is a client (1 of 4)
+231658 M session: uptime_s=230 mind_build=052de66b boot=57
+231658 M keys: pressed=4 acted=4 ignored=0 no_action=0 laptop_held=0 repeats=5 failed=0 A7=1 C7=2 B6=1
+231658 M walks: started=0 ok=0 holds=0 catches=0
+231658 M tricks: started=6 DONE=6 | off_balance=0 | model_refused=0 | adapted=0 | be_standing=3 be_sitting=2 be_resting=1
+231658 M refusals: total=0
+231658 M body: falls=0 lying=0 watchdog=1 low_battery=0 events=44 reboots=0 battery_mv=8258 battery_min_mv=8116
+231658 M link: rx=22249 tx=5588 heartbeats=1097 decode_errors=2 crc=1 cobs=1 overflow=0 tx_deferred=0 tx_short=0
+231658 M record: ram_used=71925854 ram_capacity=268435456 blocks=4391 dropped_blocks=0 records=106329 heartbeats=1097 runs=6 loop_max_us=5828 period_max_us=2169696 long_passes=0 quiet_stalls=0
+231658 M card: state=saving save_on=1 boot=57 saved_seq=4390 unsaved=94 bytes=39733904 files=3 writes=6581 write_max_us=86383 write_max_what=writing_blocks slow=0 errors=0 troubles=0 unsaved_max_s=3
+231658 M guard: on=1 zone=green action=watch eyes=green eyes_driven=1 zone_changes=11 stops=0 pullbacks=0 refused=0 releases=2 reactions=2 hisses=0 readings=1300 dropouts=935 floor_ignored=630 min_mm=-1
+231658 M alive: moves=15 looks=0 sit_failures=0 redraws=0 tricks=0 trick_failures=0 shift=1 look=2 stretch=1 tail=1 glance=2 scan=3 cock=1 wave=1 twitch=2 tail_side=1
+231658 M power: state=drowsy for_s=20 light_sleep=on sleeps=1 wakes=1 last_wake=laptop awake_s=139 drowsy_s=51 asleep_s=40 servos=off limps=1 idle_sleeps=0
+231658 M power_hw: net=on net_device=yes net_saves=0 net_looks=0 net_errors=0 card_flushes=1 arm_mhz=600 temp_c=32 throttled=0x0
+231658 M battery: mv=8258 min_mv=8116 mv_per_min_1m=3.9 5m=6.4 15m=6.4 30m=6.4 this_state=? samples=22 rested_mv=8263
+231658 M power_segments: asleep:41s:8253-8260mV:? awake:170s:8271-8251mV:-1.6
+231658 M sound: on=1 volume=70 sounds=7 state=idle played=2 requests=2 unknown=0 dropped=0 replaced=0 stale=0 last=mew starts=2 late=0 interval_max_us=11621 callback_max_us=74 callback_mean_us=59
+231658 M state: now=RESTING confidence=56 changes=48 UNKNOWN=1 MOVING=24 STANDING=18 SITTING=2 RESTING=3
+231658 M intents: asked=7 reached=7 gave_up=0 cancelled=0 moves=6 body_postures=0 failed_steps=0 get_ups=0 automatic=0 left_limp=0 battery_refused=0
+231658 M card_calls: core=8757 loop=7 loop_max_us=5645
+231658 M loop_stages: slowest=MOVE_PREDICT max_us=3735
+231658 M stages: frames=2756 shed_raw=0 shed_half=0 shed_reduced=0 REDUCE=2725 max_us=1280 over=0 skipped=31 RAW_PACK=26 max_us=5973 SELF_MOTION=2723 max_us=8147 over=0 skipped=1 WHERE_NOW=2702 max_us=2321 MAP_AD

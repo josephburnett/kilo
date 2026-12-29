@@ -648,6 +648,9 @@ owed = [90]
 ["mind/kilo/logs/events.py"]
 "units, sizes of a printed report, figures' looks, an older recording's codes, how near in time two records are one thing" = [16, 255, 255, 3276.8, 4294967295]
 
+["mind/kilo/logs/export.py"]
+"the other programs' formats and units: metres, map_server's thresholds" = [0.001, 0.196, 0.65]
+
 ["mind/kilo/logs/index.py"]
 "units, sizes of a printed report, figures' looks, an older recording's codes, how near in time two records are one thing" = [1000000]
 
@@ -671,6 +674,9 @@ owed = [90]
 
 ["mind/kilo/logs/refresh.py"]
 "units, sizes of a printed report, figures' looks, an older recording's codes, how near in time two records are one thing" = [9]
+
+["mind/kilo/logs/rerun.py"]
+"ports, sizes and colours of a drawing, half a cell" = [0.006, 0.015, 0.1, 0.5, 0.5, 1.5, 2.5, 90, 90, 160, 9090, 9876]
 
 ["mind/kilo/logs/sources.py"]
 "units, sizes of a printed report, figures' looks, an older recording's codes, how near in time two records are one thing" = [1.4826, 1.4826, 2, 8, 12, 32768]

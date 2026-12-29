@@ -290,7 +290,7 @@ FOUND = { kind = "belief", from = "where_now", of = ["TRACKS", "FRAME", "IMU_RAW
 MAP_ADJUSTED = { kind = "belief", from = "map_adjust", of = ["WHERE"], rec = "MAP_ADJUSTED", hz = 0, slot = "map::Adjusted", mind = ["mind/map/estimate.cpp"], laptop = ["logs/sight.py", "logs/stages.py"] }
 KEPT_APART = { kind = "timing", from = "repository_filter", of = ["TRACKS", "WHERE", "KEYFRAME", "LANDMARK", "MOVING", "FOUND", "GRID_AT", "GRID_CELLS", "FOOTING", "ACT_CHOICE"], rec = "KEPT_APART", hz = 0, card = "NONE", network = "NONE", laptop = ["private.py", "logs/stages.py"] }
 CORE_FAULT = { kind = "reading", from = "pi", rec = "CORE_FAULT", hz = 0, live = true, laptop = ["core/run_card.cpp"] }
-MAP_FILE = { kind = "command", from = "mind", rec = "MAP_FILE", hz = 0, live = true, laptop = ["logs/sight.py", "logs/stages.py"] }
+MAP_FILE = { kind = "command", from = "mind", rec = "MAP_FILE", hz = 0, live = true, laptop = ["logs/sight.py", "logs/stages.py", "core/run_card.cpp"] }
 GRID_AT = { kind = "belief", from = "grid_now", of = ["WHERE"], rec = "GRID_AT", hz = 0, slot = "map::Gridded", repository = "DIGEST", mind = ["mind/map/choose.cpp"], laptop = ["logs/sight.py", "logs/stages.py"] }
 GRID_CELLS = { kind = "belief", from = "grid_now", of = ["WHERE"], rec = "GRID_CELLS", hz = 2, slot = "map::Gridded", repository = "DIGEST", mind = ["mind/map/choose.cpp", "mind/behaviour/explore.cpp"], laptop = ["logs/sight.py", "logs/stages.py"] }
 RANGE_GRID_RESIDUAL = { kind = "residual", from = "grid_now", of = ["WHERE"], rec = "RANGE_GRID_RESIDUAL", hz = 3, slot = "map::Gridded", laptop = ["logs/sight.py", "logs/stages.py"] }

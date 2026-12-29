@@ -93,7 +93,7 @@ struct Pen {
 };
 
 void begin(Grid* g, double cell_mm, double x, double y) {
-  *g = Grid();
+  renew(g);
   g->cell_mm = cell_mm;
   g->x0 = (d_round(x / cell_mm) - kSide / 2) * cell_mm, g->y0 = (d_round(y / cell_mm) - kSide / 2) * cell_mm;
 }
@@ -324,7 +324,7 @@ uint8_t said_of(const ModelNumbers& n, const Cell& c) {
 
 void grid_clear(uint32_t frame, Gridded* g) {
   const double cell = g->own.cell_mm;
-  *g = Gridded();
+  renew(g);
   if (cell > 0) say_at(g->own, frame, KILO_GRID_EVENT_CLEARED, &g->told);
 }
 
@@ -421,7 +421,7 @@ bool grid_unpack(const uint8_t* in, Gridded* g) {
   double head[4];
   mem_copy(head, in, sizeof head);
   Grid& to = g->kept;
-  to = Grid();
+  renew(&to);
   g->kept_any = false;
   if (!(head[0] > 1 && head[0] < 1000) || !d_isfinite(head[1]) || !d_isfinite(head[2])) return false;
   to.cell_mm = head[0], to.x0 = head[1], to.y0 = head[2];

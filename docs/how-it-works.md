@@ -1225,7 +1225,13 @@ same on Kilo and over a recording. Its state is where he is and the map.
 (`kernel/mind/map/store.h`), apart from the recordings: the keyframes, the
 landmarks with their looks, the scale, his steps' share and the grid. It is written
 when a keyframe was taken, no more often than `[loops.map]` `save_every_s`,
-and when he goes limp or into maintenance; it is read at the start. A start
+and when he goes limp or into maintenance; it is read at the start, after
+the first save, so that the boot's recording and log are on the card and
+say the map is next (`CARD` MAP_NEXT): a start that ends in the map leaves
+that, and the run card counts it. Nothing about the file keeps him from
+starting: it is waited for no longer than a card is (he then begins
+without, as with no card), and one over which the estimator's core stops
+is set aside (`MAP_FILE` LOAD_FAILED) while everything else goes on. A start
 is not where he was when it was saved, nor at the map's origin: he begins
 not knowing where he is in it (`WHERE` says lost), makes a piece of map of
 his own from where he stands, and is in the old map from the picture whose
@@ -1237,7 +1243,11 @@ that is ready only after he has begun without one (`[loops.map]`
 card has a whole one at every moment of a save (the new one is written beside
 the old, which is removed before the new one takes its name; a start that
 finds only the new one takes that). With no card to read he begins with none.
-`MAP_FILE` says each of these. The map is of the rooms he lives in, so it is
+`MAP_FILE` says each of these. The map is larger than a core's stack on
+the Pi (`kCoreStackBytes`), which nothing guards: it is never built on a
+stack (`renew()`), the Pi's build stops at a function whose frame is more
+than a quarter of one, and the tests measure how deep the estimator goes.
+The map is of the rooms he lives in, so it is
 never data of the repository: a fetch backs it up beside the pictures'
 store, a card written from the repository keeps it, and `kilo map --host`
 shows what it holds, the grid's size too, and can have him forget it.
@@ -1462,6 +1472,24 @@ stop in a walk and in a turn, and the guard asking him back at an edge. Outside 
 it, what sight would have him do is asked through the same check as any
 other request, and the guard and the watch hold for it as for a key; its
 residuals over recordings are what says how far it can be trusted.
+
+**Looking at what he has seen.** `python -m kilo.logs export FILE --out DIR`
+writes a boot as files the usual programs of this field open, in metres and
+in his world's axes. COLMAP opens `colmap/`: a camera a keyframe, with its working
+picture where the recording has one, and a point a placed landmark with every
+place it was seen. MeshLab and CloudCompare open `landmarks.ply`, which has for each
+point how unsure its distance is and whether it lies on the floor. `evo` reads
+`path.tum`, and for a made recording holds it against `truth.tum`. ROS's `map_server`
+loads `grid.yaml` and `grid.pgm`, in which an end of the floor counts as blocked. `python -m
+kilo.logs rerun FILE` puts the same run on a time line for the Rerun viewer: pictures, followed
+points, the camera, the landmarks as they came, the grid, the distance sensor's
+beam, when he was lost and what he chose; with `--serve` the viewer is a page
+for a browser, on this machine alone and reached from another through ssh. The
+map in both is the estimator's own, run again over the recording through the core
+library (`kernel/host/core/atlas.h`); the laptop's side changes only
+conventions. A boot begun with the card's map needs that map (`--map`). COLMAP's
+RADIAL camera is his lens exactly; Rerun's camera has no bend. Everything
+exported describes the home he lives in, so a place inside the repository is refused.
 
 The made scenes (`kernel/host/made_run.h`, `made_scene.h`) are ground truth, not
 a likeness. What Kilo does in one is planned by the walk's own solver, with

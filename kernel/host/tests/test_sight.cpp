@@ -14,7 +14,9 @@
 #include "made_recording.h"
 #include "power/battery.h"
 #include "tests/check.h"
+#include "tests/fakes.h"
 #include "tests/records.h"
+#include "tests/stack_rig.h"
 
 using namespace kilo;
 
@@ -261,6 +263,30 @@ void test_the_map_across_a_restart() {
   const map::Stored was = map::stored(map.data(), (uint32_t)map.size()), now = map::stored(after.data(), (uint32_t)after.size());
   CHECKF(now.event == KILO_MAP_FILE_EVENT_LOADED && now.keys > was.keys, "the map after it: %u keyframes (%u before)", now.keys, was.keys);
   same_again("second boot", rs, &map);
+
+  // A core's stack on the Pi holds every turn of the estimator's worker with half of it to spare: the whole second boot
+  // over again (the card's map taken in, himself found in it, the slow side) and a map taken in and forgotten, each on
+  // a stack that is measured. (A map built on the stack to be copied to its place is two and a half of a core's stacks.)
+  // And both workers with the made camera that feeds them here, one inside the other, stay within one.
+  const size_t again_deep = stack_used([&] { again(rs, &map); });
+  const size_t forget_deep = stack_used([&] {
+    FakeClock clock;
+    const auto worker = std::make_unique<map::Worker>(clock, body());
+    worker->begin(map.data(), (uint32_t)map.size());
+    worker->step();
+    worker->clear();
+    worker->step();
+    CHECK(worker->began() == KILO_MAP_FILE_EVENT_LOADED && worker->holds().keys == 0);
+  });
+  made::How once_more = how;
+  once_more.map_after = nullptr;
+  size_t blocks = 0;
+  const size_t boot_deep = stack_used([&] { blocks = made::recording_of(m, "made second boot", body(), once_more).size(); });
+  CHECKF(again_deep <= kCoreStackBytes / 2 && forget_deep <= kCoreStackBytes / 2 && blocks != 0 && boot_deep <= kCoreStackBytes,
+         "the stack at its deepest: %zu bytes for the estimator over a boot that begins with a map, %zu taking a map in and forgetting it, %zu for both workers and the "
+         "made camera; a core has %u", again_deep, forget_deep, boot_deep, (unsigned)kCoreStackBytes);
+  std::printf("    the stack at its deepest: the estimator %zu bytes, a map taken in and forgotten %zu, both workers and the made camera %zu; a core has %u\n", again_deep,
+              forget_deep, boot_deep, (unsigned)kCoreStackBytes);
 
   // what is not his map is not loaded
   std::vector<uint8_t> other = map, torn = map, bent = map;

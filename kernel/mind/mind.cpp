@@ -142,9 +142,15 @@ void Mind::MapKeeper::map_read(uint32_t n) {
   if (m_.map_ == nullptr) return;
   if (!asked_) {
     asked_ = true;
+    if (m_.map_->failed()) {  // (its core stopped before the file came: the file had no part in that, and stays)
+      judged_ = true;
+      return;
+    }
+    read_ = n;
     m_.map_->begin(m_.map_->file_room(), n);
   } else if (late_ && !late_read_) {
     late_read_ = true, judged_ = false;
+    read_ = n;
     m_.map_->begin_late(n);
   }
 }
@@ -158,7 +164,19 @@ void Mind::MapKeeper::no_card() {
 // The one word on the file is the worker's: it has read all of it (a file whole by its header may still say what cannot be).
 // One he does not load is set aside. (With no card there is none to set aside: one that comes later is read then, map_wait().)
 void Mind::MapKeeper::look() {
-  if (judged_ || m_.map_ == nullptr || m_.map_->began() == 0xFF) return;
+  if (judged_ || m_.map_ == nullptr) return;
+  if (m_.map_->began() == 0xFF) {
+    // Its core stopped, or its turn did not end (stream/worker.h look()), before it said how he begins: nobody waits for
+    // that word. The file it had in its hands is set aside, so that the next start is not the same again.
+    if (!asked_ || !m_.map_->failed()) return;
+    judged_ = true;
+    if (read_ == 0) return;
+    file_ = File::Aside, file_failed_ = true;
+    const map::Stored s = map::stored(m_.map_->file_room(), read_);
+    const kilo_rec_map_file_t r = {KILO_MAP_FILE_EVENT_LOAD_FAILED, s.version, s.keys, s.landmarks, read_, s.crc};
+    m_.recorder_.typed(KILO_WALK_RECORD_MAP_FILE, &r, sizeof r);
+    return;
+  }
   judged_ = true;
   const uint8_t event = m_.map_->began();
   if (event != KILO_MAP_FILE_EVENT_LOADED && event != KILO_MAP_FILE_EVENT_NONE && event != KILO_MAP_FILE_EVENT_NO_CARD && file_ == File::Keep) file_ = File::Aside;
@@ -210,7 +228,7 @@ kilo_host_map_status_t Mind::map_asked(uint8_t mode) {
   st.keys = h.keys, st.landmarks = h.landmarks;
   st.known = h.known, st.walkable = h.walkable, st.cell = (uint16_t)kilo_.body.numbers.loops.grid.cell_mm;
   st.flags = (uint8_t)(((kilo_.now.sight.failed & KILO_SIGHT_PART_PLACING) == 0 ? KILO_MAP_STATUS_RUNS : 0) | (h.begun ? KILO_MAP_STATUS_BEGUN : 0) | (h.lost ? KILO_MAP_STATUS_LOST : 0) | (h.adrift ? KILO_MAP_STATUS_ADRIFT : 0));
-  st.began = map_->began() != 0xFF ? map_->began() : (uint8_t)KILO_MAP_FILE_EVENT_NONE;
+  st.began = map_->began() != 0xFF ? map_->began() : (uint8_t)(map_keeper_.file_failed_ ? KILO_MAP_FILE_EVENT_LOAD_FAILED : KILO_MAP_FILE_EVENT_NONE);
   st.saved_bytes = map_keeper_.saved_bytes_;
   st.saves = saver_ != nullptr ? (uint16_t)saver_->map_saves() : 0, st.failed = map_keeper_.failed_;
   return st;
@@ -431,7 +449,7 @@ void Mind::sight_step() {
   if (map_ != nullptr) {
     // (With a card, the saver says when it has read it. Scanned and not asked: the card's scan was over before this worker was there.)
     if (saver_ == nullptr || saver_->no_card()) map_keeper_.no_card();
-    else if (saver_->scanned()) map_keeper_.map_read(0);
+    else if (saver_->scanned() && !saver_->map_due()) map_keeper_.map_read(0);
     map_keeper_.look();
     if (!map_own_core_) map_->step();
     off_feet_now();

@@ -122,12 +122,12 @@ bool Worker::work(bool closed) {
     __atomic_store_n(&save_asked_, 0u, __ATOMIC_RELEASE);
     const Estimate::Heard heard = estimate_.heard;  // (what the body said last is no part of the map)
     const uint32_t frame = estimate_.frame;
-    estimate_ = Estimate();
+    renew(&estimate_);
     estimate_.heard = heard;
     adjusted_.serial = 0, adjusted_.adjusted = adjusted_.found = adjusted_.again = false;
     grid_clear(frame, &gridded_);
     if (gridded_.told.at) notes_.put(KILO_WALK_RECORD_GRID_AT, gridded_.told.a);
-    chosen_ = Chosen();
+    renew(&chosen_);
     changed_ = false;
     notes_.put(KILO_WALK_RECORD_MAP_FILE, kilo_rec_map_file_t{KILO_MAP_FILE_EVENT_CLEARED, 0, 0, 0, 0, 0});
     count();

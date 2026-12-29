@@ -1068,7 +1068,8 @@ def cmd_map(args: argparse.Namespace, hl: HostLink) -> int:
         print("no map: nothing works out where he is")
         return EXIT_ERR
     began = {P.MapFileEvent.LOADED: "he began with the card's map", P.MapFileEvent.OTHER_VERSION: "the card's map was of another version: set aside",
-             P.MapFileEvent.DAMAGED: "the card's map was damaged: set aside", P.MapFileEvent.NO_CARD: "no card was there to read one from"}.get(m.began, "the card had no map")
+             P.MapFileEvent.DAMAGED: "the card's map was damaged: set aside", P.MapFileEvent.NO_CARD: "no card was there to read one from",
+             P.MapFileEvent.LOAD_FAILED: "the card's map was not taken in (the estimator's core stopped): set aside"}.get(m.began, "the card had no map")
     where = "not begun yet" if not m.flags & F.BEGUN else "he has not found himself in it since the start" if m.flags & F.ADRIFT else "he is lost in it" if m.flags & F.LOST else "he knows where he is in it"
     print(f"map: {m.keys} keyframes, {m.landmarks} landmarks; {where}; {began}")
     print(f"grid: {m.known} cells of the floor known ({m.known * (m.cell / 1000) ** 2:.2f} m2), {m.walkable} of them floor he may walk on "

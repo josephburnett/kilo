@@ -104,7 +104,8 @@ def _map_file(r: dict[str, Any]) -> str:
     return {"NONE": "map: the card has none, he begins a new one", "LOADED": f"map: the card's is his ({holds}); he is somewhere in it",
             "OTHER_VERSION": "map: the card's is of another version: set aside, he begins a new one",
             "DAMAGED": "map: the card's is damaged: set aside, he begins a new one", "SAVED": f"map saved on the card ({holds})",
-            "NO_CARD": "map: no card to read one from, he begins a new one", "SAVE_FAILED": "map NOT saved: the card did not take it", "CLEARED": "map forgotten: he begins a new one"}[r["event"]]
+            "NO_CARD": "map: no card to read one from, he begins a new one", "SAVE_FAILED": "map NOT saved: the card did not take it", "CLEARED": "map forgotten: he begins a new one",
+            "LOAD_FAILED": "map: the card's was not taken in (the estimator's core stopped): set aside, no map in this boot"}[r["event"]]
 
 
 def _core_fault(r: dict[str, Any]) -> str:

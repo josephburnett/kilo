@@ -2201,7 +2201,10 @@ Where the code is not yet one path, one model and one stream.
       floor: `CORE_FAULT` twice, everything else as before; then the build without it.
 
 551. **Some faults of sight's cores can still stop the loop.**
-    - Gap: a wild write lands anywhere, and a stack that runs over its 128 KB runs into the next core's without a word. A fault in the
+    - Gap: a wild write lands anywhere, and a stack that runs over its 128 KB runs into the next core's without a word (a map
+      built on the estimator's stack did, and took core 0's with it: every start that found a map file stopped. No frame of ours
+      is now more than a quarter of a stack, by the Pi's build, and the estimator's depth is measured on the laptop, 57 KB;
+      the depth of the loop, the card's core and sight's front half is not measured, and nothing looks at run time). A fault in the
       few instructions in which core 2 holds the camera's lock leaves it held, and the camera's interrupt on core 0 then waits for ever
       (none of them can fail by itself, but for memory already spoilt). A fault on core 1 (the card) halts all
       the cores, as one on core 0 does.
@@ -2245,6 +2248,22 @@ Where the code is not yet one path, one model and one stream.
     - Why: where he is after a turn, and what his feet pass over in it.
     - To close: a recording with sight in use of turns on the spot: `STEP_RESIDUAL` and `WHERE` across each turn say how far the
       origin moved; then the turn's centre as a number of the model that the estimator, the chooser and the made rooms go by.
+
+557. **A start that finds a map file has not run on Kilo since it stopped him.**
+    - Gap: the estimator's worker built the map on its stack to copy it into place, 324 KB on a stack of 128 KB, which wrote over
+      the stacks of the other cores: the first start with a map file on the card, and every one after it, ended with his eyes
+      green and nothing alive. The map is now made where it lies, and the laptop's tests take in the very file (and every map
+      backed up in `~/kilo-logs/maps/`); that it was the cause is read from the Pi's build, not seen on Kilo.
+    - Why: until then the cause is the best account of the evidence, not a start that worked.
+    - To close: a start with a map file on the card: `MAP_FILE` LOADED in the boot's recording, keys and the network alive; and
+      one with the old build's file put back, the same.
+
+558. **A map the card gives too late is set aside, not kept for the next start.**
+    - Gap: the map's file is read after the first save, by the card's core. A card that takes no save, or one an update, a flash or
+      a laptop's download has, for 5 s after the recordings are listed has him begin without it (`MAP_FILE` NO_CARD), and the
+      file is then set aside as one from a card that came late is; the next map he makes takes its name.
+    - Why: a good map lost to a slow moment.
+    - To close: one nobody read left under its name, with the new map kept apart until he is found in one of them.
 
 565. **The numbers of the floor about his feet are chosen on made tables.**
     - Gap: `[loops.footing]` (how far about his feet is floor, how far off his steps may carry a place before it is let go, how level
@@ -2309,3 +2328,46 @@ Where the code is not yet one path, one model and one stream.
 574. **A walk's `asked` way to end at once has no caller.**
     - Gap: `engine::Walker::abort(why, asked)`: nobody passes `asked` since the freeze went.
     - To close: the parameter removed with the walk engine's next change.
+
+585. **The exported files have not been opened by COLMAP, evo or ROS.**
+    - Gap: none of the three is on the server. The formats were taken from COLMAP's documentation and lens code, evo's page and
+      `map_server`'s source, and tests read each file back by those rules. PLY's header is from memory. Rerun has opened a made run.
+    - Why: a rule misread is misread the same way in the writer and in the test.
+    - To close: a made recording's export through `colmap model_analyzer`, `evo_ape tum truth.tum path.tum`, MeshLab and `map_server`.
+
+586. **No recording of his own has been exported.**
+    - Gap: no boot in `data/` has `TRACKS`. Every export so far is of a made room.
+    - Why: his own have gaps, times he is lost and pictures once a second, so few keyframes will have theirs.
+    - To close: the first boot with sight in use, through `kilo.logs export` and `kilo.logs rerun`; if too few keyframes have a picture, the
+      working picture recorded at each keyframe.
+
+587. **Rerun's page has not been seen in a browser.**
+    - Gap: the page and its data answer on their ports, and Rerun's own program drew the same run; no browser that could run was on the
+      server. The ssh way in is untried. The relay keeps 2 GiB and drops the oldest past that, so a long sight session
+      loses its beginning in the page (the file keeps it).
+    - Why: it is how the owner would look at a run.
+    - To close: one run opened from his own machine.
+
+588. **Rerun draws the followed points beside the landmarks once the lens has a distortion.**
+    - Gap: its camera is a plain pinhole. `[model.camera]` distortion is 0 today because it is not measured.
+    - Why: a miss at the edge of the picture would look like an error of his.
+    - To close: when the distortion is learned, the pictures and points straightened by the mind's lens before they are drawn.
+
+589. **There is no MCAP export.**
+    - Gap: Foxglove and ROS 2 tools read MCAP. No library for it is installed, and it needs a schema a message beside the file.
+    - Why: Rerun shows the same streams, so little is missing until somebody uses those tools.
+    - To close: the `mcap` package as an optional one, as Rerun is, and the streams `kilo.logs.rerun` shows as its messages.
+
+590. **The room is points, not surfaces.**
+    - Gap: the export has the landmarks he placed, some hundreds. COLMAP can make a dense model from pictures with known
+      cameras, but it needs many overlapping pictures and a graphics card for the dense step.
+    - Why: a picture of the room a person would recognise.
+    - To close: a sight session (every working picture) of one slow look about, its keyframes' cameras from the export, and COLMAP's
+      dense steps on a machine that can run them.
+
+591. **His estimator has not been held against other systems on a known dataset.**
+    - Gap: it is proven on made rooms and not on data others have published results for, such as EuRoC.
+    - Why: a made room shares its lens and body with the estimator; a dataset does not.
+    - To close: a reader that turns a dataset's camera and IMU into his streams (`HALF` and `FRAME` from the pictures, `IMU_RAW` and the attitude
+      from the IMU), its lens and its camera's place in the model for that run, and a way to run without steps and distance sensor, which it has
+      not; then `path.tum` against the dataset's truth by `evo`.

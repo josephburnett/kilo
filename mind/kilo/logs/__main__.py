@@ -40,6 +40,10 @@
     python -m kilo.logs sight FILE.krec|DIR ... [--json]   a row a boot: the pictures, the points he followed in them and for how
                               long, each stage's time against its budget, what was left out and why; of a made
                               recording also how far the points are from the truth (kilo.logs.sight)
+    python -m kilo.logs export FILE.krec [--map MAPFILE] --out DIR   what he has seen, as files COLMAP, MeshLab, evo and ROS
+                              open, outside the repository (kilo.logs.export)
+    python -m kilo.logs rerun FILE.krec [--map MAPFILE] [--out FILE.rrd | --serve]   the run to scrub through in Rerun's
+                              viewer (kilo.logs.rerun)
     python -m kilo.logs stages FILE.krec [--set loops.posture.side_deg=50 ...] [--json]   the recording's readings
                               through the control loop's stages as this source has them, or with other numbers of
                               the model, against what he recorded; and what they cost him (kilo.logs.stages)
@@ -186,6 +190,17 @@ def build_parser() -> argparse.ArgumentParser:
                                       "what was left out; a made recording against its truth (kilo.logs.sight)")
     st.add_argument("files", nargs="+", metavar="FILE|DIR")
     st.add_argument("--json", action="store_true")
+    ex = sub.add_parser("export", help="what he has seen, as files COLMAP, MeshLab, evo and ROS open: the map, his path, the floor "
+                                       "(kilo.logs.export); they describe the home he lives in: never into the repository")
+    rn = sub.add_parser("rerun", help="a run to scrub through in Rerun's viewer: pictures, points, the camera, the map, the floor, "
+                                      "what he chose (kilo.logs.rerun); never into the repository")
+    for q in (ex, rn):
+        q.add_argument("file", metavar="FILE.krec")
+        q.add_argument("--map", metavar="MAPFILE", help="the map he began the boot with, as it was backed up before it")
+    ex.add_argument("--out", type=Path, required=True, metavar="DIR", help="a new folder outside the repository (one inside it is refused)")
+    to = rn.add_mutually_exclusive_group()
+    to.add_argument("--out", type=Path, default=None, metavar="FILE.rrd", help="the file to write (default in ~/kilo-logs/rerun/; one inside the repository is refused)")
+    to.add_argument("--serve", action="store_true", help="show it as a page for a browser, instead of a file")
     bd = sub.add_parser("board", help="the board's own code over what it was sent and read, against what it reported "
                                       "(kilo.logs.board)")
     bd.add_argument("files", nargs="+", metavar="FILE.krec")
@@ -383,6 +398,14 @@ def main(argv: list[str] | None = None) -> int:
         from kilo.logs import sight
 
         return sight.main(args)
+    if args.cmd == "export":
+        from kilo.logs import export
+
+        return export.main(args)
+    if args.cmd == "rerun":
+        from kilo.logs import rerun
+
+        return rerun.main(args)
     if args.cmd == "pictures":
         from kilo.logs import pictures
 
