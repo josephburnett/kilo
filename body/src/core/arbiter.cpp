@@ -40,23 +40,18 @@ static inline int16_t balance_layer(uint8_t k, uint8_t own, int16_t base, const 
 // Travel (step 4): joint k's cut this tick (0: within its servo's travel, or
 // limp). A run past the travel is told once: when its cut stops growing
 // (the pose is held there, or backs off), with its largest cut, or when it
-// ends still growing.
+// ends still growing. A run whose cut is less than the EVENT can say (0 of
+// its quarter degrees) is not told, unless it goes on to one that is not.
+#define TRAVEL_SHIFT 2  // a16 to the EVENT's quarter degrees
 KILO_NOINLINE static void travel_track(Arbiter& a, uint8_t k, int16_t cut, EventQueue* ev, uint16_t tick,
                                        uint8_t epoch) {
   int16_t peak = a.travel[k];
   uint16_t bit = (uint16_t)(1u << k);
   int16_t ac = cut < 0 ? (int16_t)-cut : cut, ap = peak < 0 ? (int16_t)-peak : peak;
-  bool tell = false;
-  if (cut == 0) {
-    tell = peak != 0;
-    a.travel[k] = 0;
-  } else if (ac > ap) {
-    a.travel[k] = cut;
-  } else {
-    tell = true;
-  }
+  bool tell = ac <= ap && ap >> TRAVEL_SHIFT;  // (within again: ac is 0)
+  if (cut == 0 || ac > ap) a.travel[k] = cut;
   if (tell && !(a.travel_told & bit) && ev) {
-    int16_t q = (int16_t)(peak >> 2);  // quarter degrees
+    int16_t q = (int16_t)(peak >> TRAVEL_SHIFT);
     if (q > 2047) q = 2047;
     if (q < -2048) q = -2048;
     events_push(*ev, EV_JOINT_TRAVEL, (int16_t)((uint16_t)joint_id(k) << 12 | ((uint16_t)q & 0xFFFu)), tick,

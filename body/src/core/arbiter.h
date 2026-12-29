@@ -118,7 +118,8 @@ inline bool arbiter_idle_moving(const Arbiter& a) { return a.idle.i < a.idle.n; 
 // ev (null: none): where EVENT JOINT_TRAVEL goes, stamped tick and epoch:
 // once per run of a joint past its servo's travel, when the cut stops
 // growing (or the run ends first), arg = joint id << 12 | the largest cut
-// in quarter degrees (12 bits, signed, saturated).
+// in quarter degrees (12 bits, signed, saturated); a cut under one of them
+// is not told.
 void arbiter_run(Arbiter& a, uint16_t counts[JOINT_COUNT], const Balance* bal,
                  const int16_t* j = 0, bool stream = false, EventQueue* ev = 0, uint16_t tick = 0,
                  uint8_t epoch = 0);

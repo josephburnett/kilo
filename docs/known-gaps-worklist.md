@@ -1733,14 +1733,6 @@ Where the code is not yet one path, one model and one stream.
     - To close: the owner picks. (a) Both front knees at -32: he lies level on four feet, his chest some 4° higher, the weight 34 mm inside
       lying and on the way up, no event. (b) The servo's horn put on again some 13° round, and its zero measured. (c) As now.
 
-406. **An angle 0.00° past its servo's end is told as past its travel.**
-    - Gap: the board tells `JOINT_TRAVEL` for any cut, and says it in quarter degrees, so a cut under
-      a quarter is told as 0.00: 19 of the 35 of the right hind knee, whose end (46.3) is a degree from SIT's 45
-      and which the balance pushes over it.
-    - Why: an event of nothing hides those that are something.
-    - To close: in `travel_track` (`body/src/core/arbiter.cpp`) no event under `loops.foresee.travel_slack_deg`, as the
-      model counts it.
-
 407. **come_here from sitting goes the other way than the model has it.**
     - Gap: three plays (boot 51), each stopped a third of a second in. He goes from 25° nose up to level at 190 to 217° a second and
       over his right, to -9.6, -9.6 and -7.8° at the stop, where the predictor has +3.1 to 4.2; it has no time in it, so no

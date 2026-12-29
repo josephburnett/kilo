@@ -45,6 +45,8 @@ static Mpu mpu;
 static PcaModel pca;
 static bool mpu_attached;
 static bool g_feed_dmp = true;  // the DMP delivers packets once enabled
+// What the converter reads on each input: the pack at 8.1 V, the bandgap at a 5 V supply.
+static const uint16_t kPackCounts = 803, kBandgapCounts = 224;
 
 static void dmp_packet(uint8_t* p) {
   std::memset(p, 0, DMP_PACKET_SIZE);
@@ -58,6 +60,10 @@ uint32_t clock_micros(void) {
   while (UCSR0B & _BV(UDRIE0)) {
     isr_USART_UDRE();
     if (UCSR0B & _BV(UDRIE0)) g_tx.push_back((uint8_t)UDR0);
+  }
+  if (ADCSRA & _BV(ADSC)) {  // a conversion is over long before the next tick
+    ADC = (ADMUX & 0x0F) == ADC_BANDGAP ? kBandgapCounts : kPackCounts;
+    ADCSRA = (uint8_t)(ADCSRA & ~_BV(ADSC));
   }
   // The DMP produces a packet every 5 ms while it is enabled.
   if (g_feed_dmp && mpu_attached && (mpu.regs[0x6A] & 0x80) && (int32_t)(g_now - g_next_pkt) >= 0) {
@@ -83,7 +89,7 @@ static void attach_mpu(bool on) {
 
 // Power the fake board up (RAM-preserving or not is up to the caller's
 // sys_reset_record) and run main() until `run_us` after the loop starts.
-static void boot(uint32_t run_us, bool with_mpu = true) {
+static void boot(uint32_t run_us, bool with_mpu = true, uint32_t clock_at = 1000) {
   fake_avr_reset();
   mpu.reset();
   mpu.writes_armed_at_boot = 0;
@@ -92,8 +98,8 @@ static void boot(uint32_t run_us, bool with_mpu = true) {
   g_tx.clear();
   g_in_loop = false;
   g_stop_after = run_us;
-  g_now = 1000;
-  g_next_pkt = 0;
+  g_now = clock_at;
+  g_next_pkt = clock_at;
   imu_present = imu_reinit = 0;
   imu_retry_at = 0;
   try {
@@ -290,6 +296,51 @@ int main() {
     run_more(100000);
     link_hal_imu_raw(&raw);
     CHECKF(raw.taken == 0 && raw.n == 0, "%d taken by a tick that read none", raw.taken);
+  }
+
+  // ---- the pack and the bandgap, from the start and across the wrap of the tick (every 21 min 51 s) ----
+  {
+    pca.power_on();
+    boot(1000000);
+    g_body.tick = 65536 - 100;  // (a hundred ticks before it, on the phase the tick would have)
+    run_more(4000000);
+    CHECKF(g_body.tick > 90 && g_body.tick < 110, "tick %u", g_body.tick);
+    int n = 0, wrong_pack = 0, wrong_supply = 0, no_battery = 0, late = 0, wrapped = 0;
+    uint16_t last = 0;
+    for (const Frame& f : frames()) {
+      if (f.type == KILO_MSG_TELEMETRY) {
+        kilo_telemetry_t t;
+        std::memcpy(&t, f.p.data(), sizeof t);
+        no_battery += (t.flags & KILO_TELEMETRY_FLAGS_NO_BATTERY) != 0;
+      }
+      if (f.type != KILO_MSG_BATTERY_RAW) continue;
+      kilo_battery_raw_t r;
+      std::memcpy(&r, f.p.data(), sizeof r);
+      wrong_pack += r.pack_counts != kPackCounts;
+      wrong_supply += r.supply_counts != kBandgapCounts && r.supply_counts != 0;
+      const uint16_t since = (uint16_t)(r.tick - last);
+      if (n++ && since < 1000) late += since < BATT_SAMPLE_TICKS || since > BATT_SAMPLE_TICKS + 1;  // (not the test's own jump)
+      wrapped += r.tick < last && since < 1000;
+      last = r.tick;
+    }
+    CHECKF(n >= 48 && wrapped == 1, "%d samples, %d wraps", n, wrapped);
+    CHECKF(wrong_pack == 0, "%d of the pack's samples are not the pack's", wrong_pack);
+    CHECKF(wrong_supply == 0, "%d of the bandgap's samples are not the bandgap's", wrong_supply);
+    CHECKF(no_battery == 0, "NO_BATTERY in %d TELEMETRY", no_battery);
+    CHECKF(late == 0, "%d samples off their cadence", late);
+  }
+
+  // ---- an IMU that fails 40 min after the start: retried at once (the clock is then past half of its wrap) ----
+  {
+    pca.power_on();
+    boot(1000000, true, 2400000000u);
+    CHECK(imu_present == 1 && !g_body.imu_fault && mpu.device_resets == 1);
+    attach_mpu(false);
+    run_more(2000000);
+    CHECK(g_body.imu_fault && body_mode(g_body) == 1);
+    attach_mpu(true);
+    run_more(8000000);
+    CHECKF(!g_body.imu_fault && mpu.device_resets == 2, "%d resets", (int)mpu.device_resets);
   }
 
   return report("hal_main");

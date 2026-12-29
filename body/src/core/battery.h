@@ -42,6 +42,7 @@ struct Battery {
   uint16_t bg_q4;      // the bandgap's counts against the supply, filtered, x16 (0: none yet)
   uint16_t bg_min_q4;  // ...their lowest since boot: the supply regulated (0: none yet)
   uint16_t cut_q10;    // the pack's reading is cut by this / 1024 (0: the supply regulated)
+  uint8_t on_bandgap;  // the converter's input is the bandgap (0: the pack, as it starts)
   uint8_t bg_n;        // bandgap samples so far, to BG_SETTLE (the first are not trusted)
   uint8_t seeded;
   uint8_t no_battery;  // < 3 V: running from USB; battery reflexes off
@@ -50,6 +51,13 @@ struct Battery {
 };
 
 #define BATT_SAMPLE_TICKS KILO_BOARD_BATTERY_SAMPLE_TICKS  // spec [board_battery]: 10 Hz
+
+// A conversion starts at the end of this tick: the pack's at phase 0 of BATT_SAMPLE_TICKS, the bandgap's at phase 3,
+// each only with its own input switched in, at least two ticks before. So the two take turns, whatever the tick does:
+// 65535 and the 0 after it are both phase 0, and the second is not the pack's turn.
+inline bool battery_due(const Battery& b, uint16_t tick) {
+  return (uint8_t)(tick % BATT_SAMPLE_TICKS) == (b.on_bandgap ? 3 : 0);
+}
 
 void battery_init(Battery& b);
 

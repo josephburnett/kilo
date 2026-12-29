@@ -21,6 +21,7 @@ uint8_t scripted_agrees = 1;  // vb_settling()
 bool corrected = false;  // vb_correct()
 int16_t correction[2];
 int batt_counts = kLevelBattery, supply_counts = -1;
+bool started = false;  // the converter works on a sample
 uint16_t counts[16];
 uint32_t build = 0;  // HELLO.fw_build
 size_t taken = 0;   // bytes of g_lh.tx already taken
@@ -33,6 +34,7 @@ void board_boot(bool warm, uint8_t cause, uint8_t epoch, uint16_t last_alive, bo
   int16_t held[DRIVEN_COUNT];
   if (warm) memcpy(held, g_body.arb.out, sizeof held);
   body_init(g_body, warm ? held : nullptr, imu_ok, epoch);
+  started = false;
   // The PCA's counts are kept across a warm reset (the chip kept driving); everything else starts over.
   uint16_t pca[16];
   for (int c = 0; c < 16; c++) pca[c] = warm ? g_lh.pca[c] : (uint16_t)PCA_FULL_OFF;
@@ -128,11 +130,13 @@ void vb_tick(void) {
   } else {
     g_lh.raw.taken = g_lh.raw.n = 0;
   }
-  // main.cpp's phases of the two conversions
-  in.batt_valid = batt_counts >= 0 && b.tick && b.tick % BATT_SAMPLE_TICKS == 0;
-  if (in.batt_valid) in.batt_counts = (uint16_t)batt_counts;
-  in.bg_valid = supply_counts >= 0 && b.tick % BATT_SAMPLE_TICKS == 3;
-  if (in.bg_valid) in.bg_counts = (uint16_t)supply_counts;
+  if (started) {  // main.cpp: the conversion begun at the end of the last tick, then the other input
+    in.bg_valid = b.batt.on_bandgap && supply_counts >= 0;
+    in.batt_valid = !b.batt.on_bandgap && batt_counts >= 0;
+    if (in.bg_valid) in.bg_counts = (uint16_t)supply_counts;
+    if (in.batt_valid) in.batt_counts = (uint16_t)batt_counts;
+    b.batt.on_bandgap ^= 1;
+  }
   link_poll();  // (before the correction below: a goal of the balance's does not undo it)
   if (corrected) {  // the loop at rest (no gain) steps from here to the correction asked: its low-pass takes its share
     constexpr int kWhole = 1 << KILO_BALANCE_LOWPASS_SHIFT;
@@ -144,6 +148,7 @@ void vb_tick(void) {
     }
   }
   board_tick(in, nullptr);
+  started = battery_due(b.batt, b.tick);
 }
 
 int vb_take(uint8_t* wire, int room, int* at) {
